@@ -1072,7 +1072,8 @@ export class UI {
   setTidalMode(
     active: boolean,
     remaining: number,
-    cooldowns: Array<{ remaining: number; total: number }>,
+    cooldowns: readonly number[],
+    totals: readonly number[],
   ): void {
     document.body.classList.toggle('tidal-active', active);
     this.tidalPanel.classList.toggle('hidden', !active);
@@ -1084,16 +1085,16 @@ export class UI {
       this.tidalPanel.classList.toggle('is-fading', remaining < 5);
     }
     for (let i = 0; i < this.tidalButtons.length; i++) {
-      const state = cooldowns[i];
-      if (!state) continue;
-      const ratio = state.total > 0 ? Math.max(0, Math.min(1, state.remaining / state.total)) : 0;
+      const remainingTime = cooldowns[i] ?? 0;
+      const total = totals[i] ?? 1;
+      const ratio = total > 0 ? Math.max(0, Math.min(1, remainingTime / total)) : 0;
       if (Math.abs((this.lastTidalCooldowns[i] ?? -1) - ratio) < 0.01) continue;
       this.lastTidalCooldowns[i] = ratio;
       const button = this.tidalButtons[i];
       button.classList.toggle('cooling', ratio > 0.01);
       const cd = button.querySelector<HTMLElement>('.tidal-cd');
       if (cd) {
-        cd.textContent = ratio > 0.01 ? state.remaining.toFixed(1) : '';
+        cd.textContent = ratio > 0.01 ? remainingTime.toFixed(1) : '';
       }
     }
   }

@@ -93,6 +93,7 @@ const CHARGE_KEYS: Record<'rasengan' | 'zoltraak' | 'thunder', string> = {
   thunder: 'Digit0',
 };
 /** Key 8 releases the stance; the remaining eleven keys map to the eleven forms. */
+const TIDAL_FORM_TOTALS = TIDAL_FORMS.map((form) => form.cooldown);
 const TIDAL_FORM_KEYS: Record<string, number> = {
   Digit1: 0,
   Digit2: 1,
@@ -1244,10 +1245,8 @@ export class Game {
     this.ui.setTidalMode(
       this.tidalTimer > 0,
       this.tidalTimer,
-      TIDAL_FORMS.map((form, index) => ({
-        remaining: this.tidalFormCooldowns[index] ?? 0,
-        total: form.cooldown,
-      })),
+      this.tidalFormCooldowns,
+      TIDAL_FORM_TOTALS,
     );
 
     const boss = this.enemies.activeBoss;
@@ -2571,7 +2570,7 @@ export class Game {
     const wasActive = this.tidalTimer > 0;
     this.tidalTimer = 0;
     this.vfx.setTidalAura(false);
-    this.ui.setTidalMode(false, 0, []);
+    this.ui.setTidalMode(false, 0, [], []);
     this.tidalFormCooldowns.fill(0);
     if (!wasActive) return;
     if (reason === 'released') {
@@ -3745,7 +3744,7 @@ export class Game {
     this.tidalTimer = 0;
     this.tidalFormCooldowns.fill(0);
     this.vfx.setTidalAura(false);
-    this.ui.setTidalMode(false, 0, []);
+    this.ui.setTidalMode(false, 0, [], []);
     this.ui.setCharge(null);
   }
 
