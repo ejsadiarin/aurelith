@@ -70,6 +70,10 @@
           <path d="M4 6l7 6-7 6M12 6l7 6-7 6" />
           <path d="M2 12h4M12 12h4M20 12h2" />
         </symbol>
+        <symbol id="i-jump" viewBox="0 0 24 24">
+          <path d="M12 20V4M6.5 9.5L12 4l5.5 5.5" />
+          <path d="M4 21h16M5.5 16.5l2-1M18.5 16.5l-2-1" />
+        </symbol>
         <symbol id="i-satchel" viewBox="0 0 24 24">
           <path d="M5.5 8.5h13l1.2 11H4.3l1.2-11z" />
           <path d="M8.5 9V6.5a3.5 3.5 0 017 0V9M9 13h6" />
@@ -170,7 +174,7 @@
         <span class="dot"></span>
         <span>Click a Hollow to strike</span>
         <span class="dot"></span>
-        <span><kbd>Shift</kbd> dash · <kbd>1–8</kbd> magic</span>
+        <span><kbd>Space</kbd> jump · <kbd>Shift</kbd> dash · <kbd>1–8</kbd> magic</span>
       </div>
     </div>
 
@@ -435,11 +439,10 @@
             <span class="slot-name">Dawnmend</span>
           </button>
           <div class="hotbar-divider"></div>
-          <button class="spell-slot" data-spell="step" type="button" data-ui title="Aetherstep — Space">
+          <button id="btn-jump" class="spell-slot jump-slot" type="button" data-ui title="Jump — Space">
             <span class="slot-key space-key">SPC</span>
-            <span class="slot-icon"><svg><use href="#i-step"></use></svg></span>
-            <span class="slot-cd"></span>
-            <span class="slot-name">Aetherstep</span>
+            <span class="slot-icon"><svg><use href="#i-jump"></use></svg></span>
+            <span class="slot-name">Jump</span>
           </button>
           <div class="hotbar-divider"></div>
           <button id="btn-dash" class="spell-slot dash-slot" type="button" data-ui title="Dash — Shift">
@@ -584,8 +587,8 @@
             <div><kbd>Click</kbd><span>Move · target · strike</span></div>
             <div><kbd>1 — 4</kbd><span>Cast attuned magic</span></div>
             <div><kbd>5 — 8</kbd><span>Unleash mythic arts</span></div>
-            <div><kbd>Shift</kbd><span>Quick dash · 0.5s cooldown</span></div>
-            <div><kbd>Space</kbd><span>Aetherstep through danger</span></div>
+            <div><kbd>Shift</kbd><span>Dash forward · 0.5s cooldown</span></div>
+            <div><kbd>Space</kbd><span>Jump</span></div>
             <div><kbd>E</kbd><span>Awaken · interact</span></div>
             <div><kbd>I · K</kbd><span>Reliquary · Constellation</span></div>
           </div>

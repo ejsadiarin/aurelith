@@ -22,10 +22,10 @@ npm run preview    # serve the production build
 
 - A hand-built, procedurally modelled 3D valley: meadow, ruins, waterfall, floating islands, shrine stones and the Crownless Arch.
 - A living valley: shader-driven wind gusts, cloud shadows crossing the meadow, layered tree canopy motion, drifting ground mist, sun shafts, a waterfall rainbow, pond ripples and wing-beating birds.
-- Third-person movement and **click-to-mark** combat. Once a Hollow is marked, your path's basic attack fires automatically while you move, dodge and weave spells.
-- Four attuned spells plus Aetherstep: Starfall, Frost Nova, Solar Lance and Dawnmend.
+- Third-person movement and **click-to-strike** combat. Click a Hollow to mark it, then click again to attack. Basic attacks are fully manual and can be spammed as the cooldown allows.
+- Four attuned spells — Starfall, Frost Nova, Solar Lance and Dawnmend — plus Space to jump and Shift to dash forward.
 - Four mythic arts inspired by classic anime: Zoltraak, Hollow Purple, Rasengan and Tidal Breathing, unlocked in the Constellation and cast with `5`–`8`.
-- Three paths for the last Dawnsworn: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity and basic attack.
+- Three paths for the last Dawnsworn: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity, basic attack and free starting skills; every constellation node remains unlockable by every path.
 - Choose **Seraphine** or **Elian**; both can walk any of the three paths, with their own modelled face, body, class outfits, portraits and class-select art.
 - Tick **Unlock everything** on the path screen for a sandbox run: level 15, every skill and mythic art, four legendary relics, replayable Halo Stones and the Crownless Arch open from the start.
 - Three shrine sieges ending in a boss encounter with the Hollow Warden.
@@ -42,7 +42,7 @@ npm run preview    # serve the production build
 | Input | Action |
 | --- | --- |
 | `WASD` / click ground | Walk |
-| Click a Hollow | Mark it; your basic attack fires automatically |
+| Click a Hollow | Mark it, then click again to strike |
 | `1` | Starfall |
 | `2` | Frost Nova |
 | `3` | Solar Lance (unlock in Constellation) |
@@ -51,8 +51,8 @@ npm run preview    # serve the production build
 | `6` | Hollow Purple (mythic art) |
 | `7` | Rasengan (mythic art) |
 | `8` | Tidal Breathing (mythic art) |
-| `Shift` | Quick dash (0.5s cooldown) |
-| `Space` | Aetherstep |
+| `Shift` | Dash forward (0.5s cooldown) |
+| `Space` | Jump |
 | `E` | Awaken a Halo Stone / enter the arch |
 | `I` | Reliquary (press again to close) |
 | `K` | Constellation (press again to close) |

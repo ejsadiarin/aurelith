@@ -1,4 +1,4 @@
-import type { ClassId } from './types';
+import type { ClassId, SkillId } from './types';
 
 export interface HeroClassDefinition {
   id: ClassId;
@@ -30,6 +30,8 @@ export interface HeroClassDefinition {
   dashColor: number;
   /** Four short pitch lines shown on the class card. */
   traits: string[];
+  /** Free nodes learned at the start; the whole tree stays open to every path. */
+  startingSkills: SkillId[];
 }
 
 export const HERO_CLASSES: Record<ClassId, HeroClassDefinition> = {
@@ -54,12 +56,13 @@ export const HERO_CLASSES: Record<ClassId, HeroClassDefinition> = {
     basicGlyph: 'i-bolt',
     basicDescription: 'A swift mote of starfire. Click a Hollow to loose it.',
     basicRange: 13,
-    basicCooldown: 0.78,
+    basicCooldown: 0.62,
     basicDamage: 0.84,
     basicKind: 'bolt',
     basicColor: 0xffd889,
     dashColor: 0x9ff6e7,
     traits: ['Highest spellpower', 'Deep focus pool', 'Starbolt at range', 'Mythic arts excel'],
+    startingSkills: ['ember', 'lance'],
   },
   warrior: {
     id: 'warrior',
@@ -82,12 +85,13 @@ export const HERO_CLASSES: Record<ClassId, HeroClassDefinition> = {
     basicGlyph: 'i-sword',
     basicDescription: 'A wide sword arc that cuts every Hollow at close range.',
     basicRange: 4.8,
-    basicCooldown: 0.72,
+    basicCooldown: 0.58,
     basicDamage: 1.28,
     basicKind: 'cleave',
     basicColor: 0xffcf83,
     dashColor: 0xffc27a,
     traits: ['+45% vitality', '12% damage reduction', 'Cleaving melee basic', 'Shift dash closes gaps'],
+    startingSkills: ['well', 'mend'],
   },
   ranger: {
     id: 'ranger',
@@ -110,12 +114,13 @@ export const HERO_CLASSES: Record<ClassId, HeroClassDefinition> = {
     basicGlyph: 'i-bow',
     basicDescription: 'A fast, long-range arrow with a high chance to critically strike.',
     basicRange: 16.5,
-    basicCooldown: 0.56,
+    basicCooldown: 0.44,
     basicDamage: 0.82,
     basicKind: 'arrow',
     basicColor: 0xa9f5d8,
     dashColor: 0xa9f5d8,
     traits: ['+12% movement', '+10% critical chance', '16.5m basic range', 'Shift dash weaves the field'],
+    startingSkills: ['ember', 'crit'],
   },
 };
 

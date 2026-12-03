@@ -723,6 +723,45 @@ export class SpellVfx {
     }
   }
 
+  /** A soft ground ring and dust for a jump takeoff or landing. */
+  jumpDust(at: THREE.Vector3, color = 0xf0e2c4, scale = 1): void {
+    if (this.disposed) return;
+    const s = clamp(scale, 0.6, 1.6);
+    this.spawnRing('ring', at, {
+      color,
+      from: 0.22 * s,
+      to: 1.15 * s,
+      duration: 0.32 + s * 0.09,
+      opacity: 0.24,
+      spin: -1.8,
+      fadeIn: 0.02,
+      fadeOut: 0.66,
+      lift: 0.035,
+      aspectX: 1,
+      aspectY: 0.72,
+    });
+    this.spawnFlash(at.x, at.y + 0.3, at.z, color, 0.24, 1.05 * s, 0.24, 'glow', 1, 0.7, 0.38, 0.3);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU + rand(-0.35, 0.35);
+      const speed = rand(0.9, 2.4) * s;
+      this.starP(
+        at.x + Math.cos(a) * rand(0.12, 0.5),
+        at.y + rand(0.04, 0.28),
+        at.z + Math.sin(a) * rand(0.12, 0.5),
+        Math.cos(a) * speed,
+        rand(0.3, 1.25) * s,
+        Math.sin(a) * speed,
+        rand(0.22, 0.5),
+        rand(0.06, 0.12),
+        0,
+        i % 3 === 0 ? WARM_WHITE : color,
+        rand(1.3, 1.9),
+        0.9,
+        1.4,
+      );
+    }
+  }
+
   /** Blue and red orbiting motes collapsing toward a point. */
   convergence(at: THREE.Vector3, colorA = AZURE, colorB = ROSE): void {
     if (this.disposed) return;

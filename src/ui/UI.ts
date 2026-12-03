@@ -75,6 +75,7 @@ export interface UICallbacks {
   onVictoryContinue: () => void;
   onToggleMute: () => void;
   onDash: () => void;
+  onJump: () => void;
   onPanelOpened: (panel: PanelName) => void;
   onPanelClosed: () => void;
   onReturnToTitle: () => void;
@@ -165,6 +166,7 @@ export class UI {
   private readonly sandboxLabel = document.querySelector<HTMLElement>('.sandbox-toggle');
   private readonly vitalsPanel = byId('hud-vitals');
   private readonly btnDash = byId<HTMLButtonElement>('btn-dash');
+  private readonly btnJump = byId<HTMLButtonElement>('btn-jump');
   private readonly hudTitle = byId('hud-title');
   private readonly journalPath = byId('journal-path');
   private readonly hpFill = byId('hud-hp-fill');
@@ -372,6 +374,7 @@ export class UI {
         <span class="class-epithet">${cls.epithet}</span>
         <span class="class-description">${cls.description}</span>
         <span class="class-traits">${cls.traits.map((trait) => `<span>✦ ${trait}</span>`).join('')}</span>
+        <span class="class-starting">First light · ${cls.startingSkills.map((skill) => skillById(skill)?.name ?? skill).join(' · ')}</span>
         <span class="class-flavor">“${cls.flavor}”</span>
         <span class="class-choose">Take this path <svg><use href="#i-arrow"></use></svg></span>
       </button>`;
@@ -685,6 +688,11 @@ export class UI {
     this.btnDash.addEventListener('click', () => {
       this.hideSpellTooltip();
       this.callbacks.onDash();
+    });
+
+    this.btnJump.addEventListener('click', () => {
+      this.hideSpellTooltip();
+      this.callbacks.onJump();
     });
 
     byId('btn-gear').addEventListener('click', () => this.togglePanel('gear'));
@@ -1503,7 +1511,6 @@ export class UI {
       'nova',
       'beam',
       'mend',
-      'step',
       'zoltraak',
       'purple',
       'rasengan',

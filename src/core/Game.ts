@@ -133,7 +133,6 @@ export class Game {
   private castKind: 'bolt' | 'nova' | 'beam' | 'heal' = 'bolt';
   private hurtTimer = 0;
   private moveTarget: THREE.Vector3 | null = null;
-  private autoApproach = false;
   private selectedEnemy: Enemy | null = null;
   private activeShrine: ShrineId | null = null;
   private bossSpawned = false;
@@ -158,15 +157,15 @@ export class Game {
   private cameraLookTarget = new THREE.Vector3();
   private cameraLead = new THREE.Vector3();
   private cameraLeadTarget = new THREE.Vector3();
-  private cameraCombatLook = new THREE.Vector3();
-  private cameraCombatLookTarget = new THREE.Vector3();
-  private cameraCombatOffset = 0;
   private aimMarkerTarget = new THREE.Vector3();
   private aimMarkerPlaced = false;
   private dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number } | null = null;
   private dashEmit = 0;
   private dashColor = 0x9ff6e7;
   private dashCooldown = 0;
+  private jumpOffset = 0;
+  private jumpVelocity = 0;
+  private airborne = false;
   private hitstop = 0;
   private fovKick = 0;
   private rollKick = 0;
@@ -297,6 +296,7 @@ export class Game {
       onVictoryContinue: () => this.continueAfterVictory(),
       onToggleMute: () => this.toggleMute(),
       onDash: () => this.performShiftDash(),
+      onJump: () => this.jump(),
       onPanelOpened: () => this.onPanelOpened(),
       onPanelClosed: () => this.onPanelClosed(),
       onReturnToTitle: () => this.returnToTitle(),
@@ -438,7 +438,7 @@ export class Game {
           this.castSpell('breath');
           break;
         case 'Space':
-          this.castSpell('step');
+          this.jump();
           break;
         case 'ShiftLeft':
         case 'ShiftRight':
@@ -496,14 +496,13 @@ export class Game {
       if (enemy) {
         this.selectEnemy(enemy);
         this.tryBasicAttack();
-        this.fireHint('mark', 'The Hollow is marked. Your attack will answer on its own.', 3600);
+        this.fireHint('mark', 'The Hollow is marked. Strike again to attack. Shift dashes.', 3600);
         return;
       }
       const ground = this.groundAtPointer();
       if (!ground) return;
       this.moveTarget = ground.clone();
       this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
-      this.autoApproach = false;
       this.clearTarget();
       this.spawnClickRipple(this.moveTarget);
       this.fireHint('walked', 'The meadow answers. Seek the three Halo Stones.', 3600);
@@ -515,8 +514,8 @@ export class Game {
         const dx = event.clientX - this.lastPointer.x;
         const dy = event.clientY - this.lastPointer.y;
         this.lastPointer.set(event.clientX, event.clientY);
-        this.cameraYaw -= dx * 0.0052;
-        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0032, 0.19, 0.95);
+        this.cameraYaw -= dx * 0.0045;
+        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0028, 0.19, 0.95);
       }
     };
 
@@ -745,7 +744,7 @@ export class Game {
       if (this.introTime >= INTRO_DURATION) {
         this.mode = 'playing';
         this.cameraYaw = 0;
-        this.fireHint('move', 'Click the meadow to walk · WASD carries you · Shift dashes', 5000);
+        this.fireHint('move', 'Click the meadow to walk · WASD moves · Space jumps · Shift dashes', 5200);
       }
       this.renderHUD(dt, false);
       return;
@@ -782,7 +781,6 @@ export class Game {
       this.updatePendingBeams(dt);
       this.updatePendingNovas(dt);
       this.updatePendingArts(dt);
-      this.autoAttack(dt);
       this.updateInteractionTarget();
       this.updateVictoryCountdown(dt);
       this.updateAim();
@@ -812,6 +810,7 @@ export class Game {
 
   private updateMovement(dt: number): number {
     if (!this.pilgrim || this.pilgrim.dead) return 0;
+    this.updateJump(dt);
     if (this.dash) {
       const dash = this.dash;
       dash.t += dt;
@@ -819,7 +818,7 @@ export class Game {
       const ease = 1 - (1 - u) * (1 - u) * (1 - u);
       this.playerPos.x = THREE.MathUtils.lerp(dash.from.x, dash.to.x, ease);
       this.playerPos.z = THREE.MathUtils.lerp(dash.from.z, dash.to.z, ease);
-      this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+      this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z) + this.jumpOffset;
       this.playerFacing = Math.atan2(dash.to.x - dash.from.x, dash.to.z - dash.from.z);
       this.dashEmit -= dt;
       if (this.dashEmit <= 0 && u < 0.92) {
@@ -859,7 +858,6 @@ export class Game {
     const usingKeys = Math.hypot(dx, dz) > 0.01;
     if (usingKeys) {
       this.moveTarget = null;
-      this.autoApproach = false;
     } else if (this.moveTarget) {
       dx = this.moveTarget.x - this.playerPos.x;
       dz = this.moveTarget.z - this.playerPos.z;
@@ -867,23 +865,14 @@ export class Game {
         this.moveTarget = null;
         return 0;
       }
-    } else if (this.selectedEnemy?.alive && this.autoApproach) {
-      const distance = distanceXZ(this.playerPos, this.selectedEnemy.pos);
-      const stopDistance = this.pilgrim.basicRange - 0.8;
-      if (distance > stopDistance) {
-        dx = this.selectedEnemy.pos.x - this.playerPos.x;
-        dz = this.selectedEnemy.pos.z - this.playerPos.z;
-      }
     }
 
     const length = Math.hypot(dx, dz);
     if (length < 0.001) {
-      this.playerPos.y = THREE.MathUtils.damp(
-        this.playerPos.y,
-        this.world.heightAt(this.playerPos.x, this.playerPos.z),
-        18,
-        dt,
-      );
+      const ground = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+      this.playerPos.y = this.airborne
+        ? ground + this.jumpOffset
+        : THREE.MathUtils.damp(this.playerPos.y, ground, 18, dt);
       return 0;
     }
     dx /= length;
@@ -916,7 +905,9 @@ export class Game {
     if (slope < 2.1) {
       this.playerPos.x = nextX;
       this.playerPos.z = nextZ;
-      this.playerPos.y = THREE.MathUtils.damp(this.playerPos.y, nextHeight, 24, dt);
+      this.playerPos.y = this.airborne
+        ? nextHeight + this.jumpOffset
+        : THREE.MathUtils.damp(this.playerPos.y, nextHeight, 24, dt);
       this.playerFacing = Math.atan2(dx, dz);
       return speed * arrival;
     }
@@ -947,6 +938,10 @@ export class Game {
     this.mageLod.update(this.camera.position.distanceTo(this.playerPos));
     this.mage.root.position.copy(this.playerPos);
     this.mage.setFacing(this.playerFacing, false);
+    const jumpLean = this.airborne
+      ? THREE.MathUtils.clamp(this.jumpVelocity * 0.014, -0.07, 0.075)
+      : 0;
+    this.mage.root.rotation.x = THREE.MathUtils.damp(this.mage.root.rotation.x, jumpLean, 9, dt);
     if (this.castTimer > 0) this.castTimer = Math.max(0, this.castTimer - dt);
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
@@ -1016,46 +1011,9 @@ export class Game {
   }
 
   private updateFollowCamera(dt: number, slow: boolean): void {
-    const keyboardMoving =
-      this.keys.has('KeyW') ||
-      this.keys.has('KeyA') ||
-      this.keys.has('KeyS') ||
-      this.keys.has('KeyD') ||
-      this.keys.has('ArrowUp') ||
-      this.keys.has('ArrowDown') ||
-      this.keys.has('ArrowLeft') ||
-      this.keys.has('ArrowRight');
-    if (
-      !this.orbitDragging &&
-      !this.panelPaused &&
-      this.mode === 'playing' &&
-      this.pilgrim &&
-      !this.pilgrim.dead &&
-      !keyboardMoving &&
-      (this.moveTarget !== null || this.autoApproach)
-    ) {
-      const focus = this.selectedEnemy?.alive ? this.selectedEnemy.pos : this.moveTarget;
-      if (focus) {
-        const dx = focus.x - this.playerPos.x;
-        const dz = focus.z - this.playerPos.z;
-        if (Math.hypot(dx, dz) > 0.35) {
-          const targetYaw = Math.atan2(-dx, -dz);
-          const lambda = this.selectedEnemy?.alive ? 0.85 : 0.75;
-          this.cameraYaw = dampAngle(this.cameraYaw, targetYaw, lambda, dt);
-        }
-      }
-    }
-    const combatOffsetTarget =
-      this.mode === 'playing' && (this.inCombat || this.selectedEnemy?.alive) ? 0.65 : 0;
-    this.cameraCombatOffset = THREE.MathUtils.damp(
-      this.cameraCombatOffset,
-      combatOffsetTarget,
-      2.8,
-      dt,
-    );
     this.cameraDistance = THREE.MathUtils.damp(
       this.cameraDistance,
-      this.cameraDistanceTarget + this.cameraCombatOffset,
+      this.cameraDistanceTarget,
       8,
       dt,
     );
@@ -1072,24 +1030,10 @@ export class Game {
     }
     this.cameraLead.lerp(this.cameraLeadTarget, 1 - Math.exp(-2.8 * dt));
 
-    if (this.mode === 'playing' && this.selectedEnemy?.alive) {
-      const dx = this.selectedEnemy.pos.x - this.playerPos.x;
-      const dz = this.selectedEnemy.pos.z - this.playerPos.z;
-      const distance = Math.hypot(dx, dz);
-      const strength = Math.min(2.1, 0.6 + distance * 0.1);
-      if (distance > 0.001) {
-        this.cameraCombatLookTarget.set((dx / distance) * strength, 0.18, (dz / distance) * strength);
-      }
-    } else {
-      this.cameraCombatLookTarget.set(0, 0, 0);
-    }
-    this.cameraCombatLook.lerp(this.cameraCombatLookTarget, 1 - Math.exp(-3.2 * dt));
-
     _vecB
       .copy(this.playerPos)
       .add(_vecA.set(0, 1.55, 0))
-      .add(this.cameraLead)
-      .add(this.cameraCombatLook);
+      .add(this.cameraLead);
     this.cameraLookTarget.lerp(_vecB, lookDamping);
 
     if (this.mode === 'playing' && this.pilgrim && !this.pilgrim.dead) {
@@ -1106,9 +1050,8 @@ export class Game {
     }
     this.camera.lookAt(this.cameraLookTarget);
 
-    const combatFov = this.mode === 'playing' && (this.inCombat || this.selectedEnemy?.alive) ? 0.8 : 0;
     const speedFov = Math.min(2.2, Math.max(0, this.playerSpeed - 2.5) * 0.36);
-    const targetFov = 55 + combatFov + speedFov + this.fovKick;
+    const targetFov = 55 + speedFov + this.fovKick;
     this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 4.6, dt);
     const nextFov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);
     if (Math.abs(nextFov - this.camera.fov) > 0.002) {
@@ -1386,10 +1329,9 @@ export class Game {
     return null;
   }
 
-  private selectEnemy(enemy: Enemy, approach = true): void {
+  private selectEnemy(enemy: Enemy): void {
     this.selectedEnemy = enemy;
     this.enemies.setSelected(enemy);
-    this.autoApproach = approach;
     this.moveTarget = null;
   }
 
@@ -1411,7 +1353,7 @@ export class Game {
     }
     const distance = distanceXZ(this.playerPos, target.pos);
     if (distance > cls.basicRange) {
-      this.autoApproach = true;
+      this.showPlayerStatus('Out of range');
       return false;
     }
     const stats = this.pilgrim.stats;
@@ -1517,17 +1459,6 @@ export class Game {
         enemy.slowTimer = 3.2;
       }
     }
-  }
-
-  private autoAttack(dt: number): void {
-    if (!this.pilgrim || this.mode !== 'playing') return;
-    const target = this.selectedEnemy;
-    if (!target?.alive) return;
-    const distance = distanceXZ(this.playerPos, target.pos);
-    if (distance <= this.pilgrim.basicRange && this.pilgrim.cooldowns.bolt <= 0) {
-      this.tryBasicAttack();
-    }
-    void dt;
   }
 
   private updateStrikes(dt: number): void {
@@ -1958,6 +1889,35 @@ export class Game {
     });
   }
 
+  private updateJump(dt: number): void {
+    if (!this.airborne) return;
+    this.jumpVelocity -= 16.5 * dt;
+    this.jumpOffset += this.jumpVelocity * dt;
+    if (this.jumpOffset <= 0) {
+      this.jumpOffset = 0;
+      this.jumpVelocity = 0;
+      this.airborne = false;
+      this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 1.2);
+    }
+  }
+
+  private jump(): void {
+    if (
+      !this.pilgrim ||
+      this.mode !== 'playing' ||
+      this.ui.hasOpenPanel() ||
+      this.pilgrim.dead ||
+      this.airborne
+    ) {
+      return;
+    }
+    this.airborne = true;
+    this.jumpVelocity = 5.6;
+    this.jumpOffset = 0.001;
+    this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 0.85);
+    this.audio.jump();
+  }
+
   private performShiftDash(): void {
     if (
       !this.pilgrim ||
@@ -1992,8 +1952,8 @@ export class Game {
       dz -= rightZ;
     }
     if (Math.hypot(dx, dz) < 0.01) {
-      dx = Math.sin(this.playerFacing);
-      dz = Math.cos(this.playerFacing);
+      dx = -Math.sin(this.cameraYaw);
+      dz = -Math.cos(this.cameraYaw);
     }
     const length = Math.hypot(dx, dz) || 1;
     dx /= length;
@@ -2012,7 +1972,6 @@ export class Game {
     );
     const to = new THREE.Vector3(nextX, this.world.heightAt(nextX, nextZ), nextZ);
     this.playerFacing = Math.atan2(dx, dz);
-    this.autoApproach = false;
     this.moveTarget = null;
     this.dashColor = HERO_CLASSES[this.pilgrim.classId].dashColor;
     this.dash = { from, to, t: 0, dur: 0.14 };
@@ -2053,7 +2012,6 @@ export class Game {
     const to = new THREE.Vector3(nextX, this.world.heightAt(nextX, nextZ), nextZ);
     this.playerFacing = Math.atan2(dx, dz);
     this.moveTarget = null;
-    this.autoApproach = false;
     this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.5);
     this.dash = { from, to, t: 0, dur: 0.16 };
     this.dashColor = 0x9ff6e7;
@@ -2203,6 +2161,9 @@ export class Game {
     this.camera.updateProjectionMatrix();
     this.dash = null;
     this.dashCooldown = 0;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.airborne = false;
     this.fovKick = 0;
     this.rollKick = 0;
     this.camera.position.copy(this.getFollowPosition());
@@ -2348,7 +2309,7 @@ export class Game {
       this.handleBossDefeated();
     } else if (this.selectedEnemy === enemy) {
       const next = this.enemies.nearest(this.playerPos, 11, enemy);
-      if (next) this.selectEnemy(next, true);
+      if (next) this.selectEnemy(next);
       else this.clearTarget();
     }
 
@@ -2453,6 +2414,9 @@ export class Game {
     this.castTimer = 0;
     this.dash = null;
     this.dashCooldown = 0;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.airborne = false;
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
@@ -2504,6 +2468,9 @@ export class Game {
     this.camera.updateProjectionMatrix();
     this.dash = null;
     this.dashCooldown = 0;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.airborne = false;
     this.fovKick = 0;
     this.rollKick = 0;
     this.camera.position.copy(this.getFollowPosition());
@@ -2656,6 +2623,9 @@ export class Game {
     this.camera.updateProjectionMatrix();
     this.dash = null;
     this.dashCooldown = 0;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.airborne = false;
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
@@ -2761,6 +2731,9 @@ export class Game {
     this.playerSpeed = 0;
     this.dash = null;
     this.dashCooldown = 0;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.airborne = false;
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;

@@ -273,6 +273,16 @@ export class AudioDirector {
     this.noise(out, t + 0.05, 0.9, { type: 'bandpass', f0: 1400, f1: 2800, peak: 0.025, attack: 0.3, q: 1.2 });
   }
 
+  /** Soft lift and thump for a jump. */
+  jump(): void {
+    const out = this.beginSfx(0.45, this.randomPan(0.12));
+    if (!out || !this.engine) return;
+    const t = this.engine.ctx.currentTime + 0.008;
+    this.noise(out, t, 0.2, { type: 'bandpass', f0: 340, f1: 780, peak: 0.045, attack: 0.04, q: 0.85 });
+    this.tone(out, t, 0.2, { type: 'sine', f0: 138, f1: 196, peak: 0.03, attack: 0.025, cutoff: 620 });
+    this.tone(out, t + 0.03, 0.16, { type: 'triangle', f0: 220, f1: 300, peak: 0.012, attack: 0.03, cutoff: 1200 });
+  }
+
   /** Short airy whoosh for the Shift dash. */
   dash(): void {
     const out = this.beginSfx(0.55, this.randomPan(0.2));

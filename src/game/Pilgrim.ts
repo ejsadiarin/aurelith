@@ -140,6 +140,7 @@ export class Pilgrim {
       if (sandbox) {
         this.enterSandbox();
       } else {
+        this.addStartingSkills();
         this.recompute(true);
         this.hp = this.stats.maxHp;
         this.mana = this.stats.maxMana;
@@ -158,6 +159,10 @@ export class Pilgrim {
   setHero(heroId: HeroId): void {
     if (!isHeroId(heroId)) return;
     this.heroId = heroId;
+  }
+
+  private addStartingSkills(): void {
+    for (const id of HERO_CLASSES[this.classId].startingSkills) this.skills.add(id);
   }
 
   /** A testing run with every art, star and relic already open. */
@@ -491,6 +496,7 @@ export class Pilgrim {
         if (validSkills.has(raw as SkillId)) this.skills.add(raw as SkillId);
       }
     }
+    this.addStartingSkills();
 
     const fallback = starterEquipment();
     const loadedEquipped = save.equipped ?? ({} as Partial<Record<ItemSlot, Item | null>>);
