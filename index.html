@@ -95,6 +95,10 @@
 
     <div id="title-screen" class="screen-layer title-screen">
       <div class="title-haze"></div>
+      <button id="btn-title-sound" class="title-sound icon-btn" type="button" title="Toggle sound" aria-label="Toggle sound" data-ui>
+        <svg class="sound-on"><use href="#i-sound"></use></svg>
+        <svg class="sound-off"><use href="#i-muted"></use></svg>
+      </button>
       <div class="title-ornament title-ornament-top">
         <span class="line"></span>
         <svg viewBox="0 0 60 20" aria-hidden="true"><path d="M0 10h20M40 10h20M30 2l3 8 9-3-6 7 6 7-9-3-3 8-3-8-9 3 6-7-6-7 9 3 3-8z"/></svg>
@@ -122,6 +126,7 @@
           <span class="btn-ornament">✦</span>
         </button>
         <button id="btn-new" class="btn btn-quiet hidden" type="button">Begin Anew</button>
+        <p id="title-save-note" class="title-save-note hidden"></p>
       </div>
       <div class="title-meta">
         <span>THE HALO FIELDS</span>
@@ -137,7 +142,7 @@
       </div>
     </div>
 
-    <div id="ui" class="game-ui" aria-live="polite">
+    <div id="ui" class="game-ui">
       <div class="fx-vignette"></div>
       <div class="fx-grain"></div>
 
@@ -145,11 +150,12 @@
         <section class="vitals hud-reveal" data-delay="0">
           <div class="portrait-frame">
             <div class="portrait-sigil">
-              <svg viewBox="0 0 64 64" aria-hidden="true">
-                <circle cx="32" cy="32" r="25" />
-                <path d="M32 8l4.4 17.6L54 32l-17.6 6.4L32 56l-4.4-17.6L10 32l17.6-6.4L32 8z" class="fill" />
-              </svg>
+              <img id="hud-portrait-image" class="portrait-image" alt="" />
             </div>
+            <svg class="portrait-progress" viewBox="0 0 72 72" aria-hidden="true">
+              <circle class="portrait-progress-track" cx="36" cy="36" r="34" pathLength="100" />
+              <circle id="hud-xp-ring" class="portrait-progress-arc" cx="36" cy="36" r="34" pathLength="100" />
+            </svg>
             <span id="hud-level" class="level-chip">1</span>
           </div>
           <div class="vitals-body">
@@ -223,7 +229,28 @@
           <span class="boss-ornament">✦</span>
         </div>
         <div class="boss-track"><div id="boss-fill" class="boss-fill"></div><i class="boss-tick"></i><i class="boss-tick tick-two"></i></div>
+        <div class="boss-meta">
+          <span id="boss-phase" class="boss-phase">PHASE I · THE KEEPER</span>
+          <span id="boss-hp-text" class="boss-hp-text">100%</span>
+        </div>
         <p id="boss-sub" class="boss-sub">Keeper of the Crownless Arch</p>
+      </div>
+
+      <div id="target-ui" class="target-ui hidden" data-kind="wisp">
+        <span class="target-ornament target-ornament-left">✦</span>
+        <div class="target-shell">
+          <div class="target-heading">
+            <span id="target-kind" class="target-kind">HOLLOW</span>
+            <span id="target-name-ui" class="target-name">Hollow Wisp</span>
+            <span id="target-level-ui" class="target-level">LV 1</span>
+          </div>
+          <div class="target-health"><div id="target-hp-fill" class="target-health-fill"></div></div>
+          <div class="target-foot">
+            <span id="target-hp-text">38 / 38</span>
+            <span class="target-threat" id="target-threat">AETHER-THIN</span>
+          </div>
+        </div>
+        <span class="target-ornament target-ornament-right">✦</span>
       </div>
 
       <div class="side-left">
@@ -231,6 +258,9 @@
           <div class="minimap-ring">
             <canvas id="minimap" width="320" height="320" aria-label="Map of the Halo Fields"></canvas>
             <div class="minimap-compass">N</div>
+            <div class="minimap-cardinal minimap-east">E</div>
+            <div class="minimap-cardinal minimap-south">S</div>
+            <div class="minimap-cardinal minimap-west">W</div>
             <div class="minimap-rim"></div>
           </div>
           <div class="minimap-label">
@@ -241,7 +271,7 @@
       </div>
 
       <div class="side-right">
-        <div id="toast-stack" class="toast-stack"></div>
+        <div id="toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
       </div>
 
       <div class="center-stage">
@@ -267,8 +297,7 @@
 
       <div class="hotbar-wrap hud-reveal" data-delay="4">
         <div class="hotbar-context">
-          <span id="hotbar-target">✦</span>
-          <div class="hotbar-context-rule"></div>
+          <span class="context-mark">✦</span>
           <span id="hotbar-objective">Seek the Halo Stones</span>
         </div>
         <div class="hotbar">

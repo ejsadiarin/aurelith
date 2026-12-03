@@ -36,6 +36,19 @@ interface ClickRipple {
   duration: number;
 }
 
+interface PendingBeam {
+  timer: number;
+  from: THREE.Vector3;
+  end: THREE.Vector3;
+  damage: number;
+}
+
+interface PendingNova {
+  timer: number;
+  radius: number;
+  damage: number;
+}
+
 interface InteractTarget {
   kind: 'shrine' | 'crown';
   shrine?: ShrineId;
@@ -58,6 +71,12 @@ function smoothstep(value: number): number {
 
 function distanceXZ(a: THREE.Vector3, b: THREE.Vector3): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+/** Frame-rate independent angular damping along the shortest arc. */
+function dampAngle(current: number, target: number, lambda: number, dt: number): number {
+  const delta = ((target - current + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  return current + delta * (1 - Math.exp(-lambda * dt));
 }
 
 function parseShrineGroup(groupId: string): ShrineId | null {
@@ -118,7 +137,26 @@ export class Game {
   private cameraYaw = 0;
   private cameraPitch = 0.3;
   private cameraDistance = 9.8;
+  private cameraDistanceTarget = 9.8;
   private cameraLookTarget = new THREE.Vector3();
+  private cameraLead = new THREE.Vector3();
+  private cameraLeadTarget = new THREE.Vector3();
+  private cameraCombatLook = new THREE.Vector3();
+  private cameraCombatLookTarget = new THREE.Vector3();
+  private cameraCombatOffset = 0;
+  private aimMarkerTarget = new THREE.Vector3();
+  private aimMarkerPlaced = false;
+  private dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number } | null = null;
+  private dashEmit = 0;
+  private hitstop = 0;
+  private fovKick = 0;
+  private rollKick = 0;
+
+  private frameSamples = 0;
+  private frameAccumulator = 0;
+  private qualityScale = 1;
+  private qualityCooldown = 0;
+  private qualityWarmup = 0;
   private introFromPos = new THREE.Vector3();
   private introFromLook = new THREE.Vector3();
   private introTime = 0;
@@ -129,6 +167,8 @@ export class Game {
   private shakeTime = 0;
   private shakeTimer = 0;
   private strikeQueue: PendingStrike[] = [];
+  private pendingBeams: PendingBeam[] = [];
+  private pendingNovas: PendingNova[] = [];
   private clickRipples: ClickRipple[] = [];
   private hintSet = new Set<string>();
   private aimMarker: THREE.Group;
@@ -141,6 +181,7 @@ export class Game {
   private saveAccumulator = 0;
   private panelPaused = false;
   private uiBossVisible = false;
+  private preferredMuted = false;
   private disposers: (() => void)[] = [];
   private destroyed = false;
 
@@ -279,8 +320,9 @@ export class Game {
     }
     this.ui.hideBoot();
     const save = Pilgrim.load();
-    this.ui.showTitle(Pilgrim.hasSave(), save?.bossDefeated ?? false);
-    this.ui.setMuted(save?.muted ?? false);
+    this.preferredMuted = save?.muted ?? localStorage.getItem('aurelith.muted') === '1';
+    this.ui.showTitle(Pilgrim.hasSave(), save);
+    this.ui.setMuted(this.preferredMuted);
   }
 
   private setupResize(): void {
@@ -307,14 +349,29 @@ export class Game {
     const keydown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented) return;
       if (event.code === 'Escape') {
-        if (this.mode === 'title') return;
         const handled = this.ui.handleEscape();
         if (!handled && this.mode === 'playing') this.ui.openPanel('journal');
         event.preventDefault();
         return;
       }
-      if (this.ui.hasOpenPanel()) return;
-      if (this.mode === 'title') return;
+      if (this.ui.hasOpenPanel()) {
+        if (this.ui.isConfirmOpen()) return;
+        if (event.code === 'KeyI') this.ui.togglePanel('gear');
+        else if (event.code === 'KeyK') this.ui.togglePanel('skills');
+        else if (event.code === 'KeyM') this.toggleMute();
+        return;
+      }
+      if (this.mode === 'title') {
+        const interactiveTarget =
+          event.target instanceof HTMLElement &&
+          event.target.closest('button, a, input, label, select, textarea') !== null;
+        if (event.code === 'KeyM') this.toggleMute();
+        else if ((event.code === 'Enter' || event.code === 'Space') && !interactiveTarget) {
+          event.preventDefault();
+          this.ui.activateTitlePrimary();
+        }
+        return;
+      }
 
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
         event.preventDefault();
@@ -393,7 +450,8 @@ export class Game {
       if (event.button !== 0) return;
       if (this.mode !== 'playing') return;
       updatePointer(event);
-      const enemy = this.pickEnemy();
+      const enemy =
+        this.pickEnemy() ?? this.pickEnemyNearScreen(event.clientX, event.clientY);
       if (enemy) {
         this.selectEnemy(enemy);
         this.tryBasicAttack();
@@ -438,11 +496,12 @@ export class Game {
     const wheel = (event: WheelEvent): void => {
       if (this.ui.hasOpenPanel()) return;
       event.preventDefault();
-      this.cameraDistance = THREE.MathUtils.clamp(
-        this.cameraDistance + Math.sign(event.deltaY) * 0.85,
+      this.cameraDistanceTarget = THREE.MathUtils.clamp(
+        this.cameraDistanceTarget + Math.sign(event.deltaY) * 0.85,
         6.2,
         17.5,
       );
+      this.pointerDirty = true;
     };
 
     const contextmenu = (event: Event): void => event.preventDefault();
@@ -558,12 +617,70 @@ export class Game {
     try {
       this.update(dt);
       this.composer.render();
+      this.updateAdaptiveQuality(raw);
     } catch (error) {
       console.error('AURELITH encountered an error in the render loop.', error);
     }
   }
 
+  private renderPixelRatio(): number {
+    const base = Math.min(window.devicePixelRatio || 1, 1.65);
+    return Math.max(0.72, base * this.qualityScale);
+  }
+
+  private applyQualityScale(): void {
+    const ratio = this.renderPixelRatio();
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.setPixelRatio(ratio);
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.fxaa.material.uniforms['resolution'].value.set(
+      1 / (window.innerWidth * ratio),
+      1 / (window.innerHeight * ratio),
+    );
+  }
+
+  /**
+   * Keeps the experience fluid on weaker GPUs rather than dropping the entire
+   * frame rate. Resolution eases down before visual effects are sacrificed.
+   */
+  private updateAdaptiveQuality(raw: number): void {
+    if (this.mode !== 'playing' || this.ui.hasOpenPanel() || document.hidden) {
+      this.frameSamples = 0;
+      this.frameAccumulator = 0;
+      return;
+    }
+    const sample = Math.min(0.12, Math.max(0.001, raw));
+    if (this.qualityWarmup < 2.5) {
+      this.qualityWarmup += sample;
+      return;
+    }
+    this.frameAccumulator += sample;
+    this.frameSamples += 1;
+    this.qualityCooldown -= sample;
+    if (this.frameSamples < 120) return;
+    const average = this.frameAccumulator / this.frameSamples;
+    this.frameSamples = 0;
+    this.frameAccumulator = 0;
+    if (this.qualityCooldown > 0) return;
+    if (average > 0.027 && this.qualityScale > 0.73) {
+      this.qualityScale = Math.max(0.72, this.qualityScale - 0.12);
+      this.qualityCooldown = 3.5;
+      this.applyQualityScale();
+    } else if (average < 0.0165 && this.qualityScale < 1) {
+      this.qualityScale = Math.min(1, this.qualityScale + 0.05);
+      this.qualityCooldown = 5;
+      this.applyQualityScale();
+    }
+  }
+
   private update(dt: number): void {
+    // Heavy impacts earn a beat of stillness; the simulation eases for a few
+    // frames while the camera keeps its momentum.
+    if (this.hitstop > 0) {
+      this.hitstop = Math.max(0, this.hitstop - dt);
+      dt *= 0.18;
+    }
     const panelOpen = this.ui.hasOpenPanel();
 
     if (this.mode === 'title') {
@@ -620,6 +737,8 @@ export class Game {
       this.updateCombatState(dt);
       this.updateStrikes(dt);
       this.enemies.update(dt, this.elapsed, this.playerPos, Boolean(this.pilgrim && !this.pilgrim.dead), this.camera);
+      this.updatePendingBeams(dt);
+      this.updatePendingNovas(dt);
       this.autoAttack(dt);
       this.updateInteractionTarget();
       this.updateVictoryCountdown(dt);
@@ -641,7 +760,7 @@ export class Game {
     this.world.update(dt, this.elapsed, this.playerPos);
     this.vfx.update(dt, this.elapsed);
     this.updateTargetMarker();
-    this.updateAimMarker();
+    this.updateAimMarker(dt);
     this.updateRipples(dt);
     this.renderHUD(dt, this.inCombat);
     this.updateBossUI();
@@ -650,6 +769,26 @@ export class Game {
 
   private updateMovement(dt: number): number {
     if (!this.pilgrim || this.pilgrim.dead) return 0;
+    if (this.dash) {
+      const dash = this.dash;
+      dash.t += dt;
+      const u = Math.min(1, dash.t / dash.dur);
+      const ease = 1 - (1 - u) * (1 - u) * (1 - u);
+      this.playerPos.x = THREE.MathUtils.lerp(dash.from.x, dash.to.x, ease);
+      this.playerPos.z = THREE.MathUtils.lerp(dash.from.z, dash.to.z, ease);
+      this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+      this.playerFacing = Math.atan2(dash.to.x - dash.from.x, dash.to.z - dash.from.z);
+      this.dashEmit -= dt;
+      if (this.dashEmit <= 0 && u < 0.92) {
+        this.dashEmit = 0.045;
+        this.vfx.stepTrail(this.playerPos, 0x9ff6e7);
+      }
+      if (u >= 1) {
+        this.dash = null;
+        this.vfx.streakBurst(this.playerPos, 0x9ff6e7, 0.85, 6);
+      }
+      return 9.2 * (1 - u * 0.55);
+    }
     let dx = 0;
     let dz = 0;
     const forwardX = -Math.sin(this.cameraYaw);
@@ -694,11 +833,22 @@ export class Game {
     }
 
     const length = Math.hypot(dx, dz);
-    if (length < 0.001) return 0;
+    if (length < 0.001) {
+      this.playerPos.y = THREE.MathUtils.damp(
+        this.playerPos.y,
+        this.world.heightAt(this.playerPos.x, this.playerPos.z),
+        18,
+        dt,
+      );
+      return 0;
+    }
     dx /= length;
     dz /= length;
     const speed = this.pilgrim.stats.moveSpeed;
-    const step = speed * dt;
+    const arrival = this.moveTarget
+      ? 0.28 + 0.72 * smoothstep(Math.min(1, distanceXZ(this.playerPos, this.moveTarget) / 1.6))
+      : 1;
+    const step = speed * dt * arrival;
     let nextX = THREE.MathUtils.clamp(this.playerPos.x + dx * step, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
     let nextZ = THREE.MathUtils.clamp(
       this.playerPos.z + dz * step,
@@ -716,15 +866,15 @@ export class Game {
     }
 
     const nextHeight = this.world.heightAt(nextX, nextZ);
-    const currentHeight = this.playerPos.y;
+    const currentHeight = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     // Keep the pilgrim off near-vertical cliff faces while allowing rolling meadow slopes.
     const slope = Math.abs(nextHeight - currentHeight) / Math.max(0.001, step);
     if (slope < 2.1) {
       this.playerPos.x = nextX;
       this.playerPos.z = nextZ;
-      this.playerPos.y = nextHeight;
+      this.playerPos.y = THREE.MathUtils.damp(this.playerPos.y, nextHeight, 24, dt);
       this.playerFacing = Math.atan2(dx, dz);
-      return speed;
+      return speed * arrival;
     }
     if (this.moveTarget) this.moveTarget = null;
     this.playerFacing = Math.atan2(dx, dz);
@@ -821,11 +971,80 @@ export class Game {
   }
 
   private updateFollowCamera(dt: number, slow: boolean): void {
+    const keyboardMoving =
+      this.keys.has('KeyW') ||
+      this.keys.has('KeyA') ||
+      this.keys.has('KeyS') ||
+      this.keys.has('KeyD') ||
+      this.keys.has('ArrowUp') ||
+      this.keys.has('ArrowDown') ||
+      this.keys.has('ArrowLeft') ||
+      this.keys.has('ArrowRight');
+    if (
+      !this.orbitDragging &&
+      !this.panelPaused &&
+      this.mode === 'playing' &&
+      this.pilgrim &&
+      !this.pilgrim.dead &&
+      !keyboardMoving &&
+      (this.moveTarget !== null || this.autoApproach)
+    ) {
+      const focus = this.selectedEnemy?.alive ? this.selectedEnemy.pos : this.moveTarget;
+      if (focus) {
+        const dx = focus.x - this.playerPos.x;
+        const dz = focus.z - this.playerPos.z;
+        if (Math.hypot(dx, dz) > 0.35) {
+          const targetYaw = Math.atan2(-dx, -dz);
+          const lambda = this.selectedEnemy?.alive ? 0.85 : 0.75;
+          this.cameraYaw = dampAngle(this.cameraYaw, targetYaw, lambda, dt);
+        }
+      }
+    }
+    const combatOffsetTarget =
+      this.mode === 'playing' && (this.inCombat || this.selectedEnemy?.alive) ? 0.65 : 0;
+    this.cameraCombatOffset = THREE.MathUtils.damp(
+      this.cameraCombatOffset,
+      combatOffsetTarget,
+      2.8,
+      dt,
+    );
+    this.cameraDistance = THREE.MathUtils.damp(
+      this.cameraDistance,
+      this.cameraDistanceTarget + this.cameraCombatOffset,
+      8,
+      dt,
+    );
     const damping = 1 - Math.exp(-(slow ? 2.1 : 6.2) * dt);
     const lookDamping = 1 - Math.exp(-(slow ? 2.8 : 8.5) * dt);
     const desired = this.getFollowPosition();
     this.camera.position.lerp(desired, damping);
-    _vecB.copy(this.playerPos).add(_vecA.set(0, 1.55, 0));
+
+    if (this.mode === 'playing' && this.playerSpeed > 0.35) {
+      const lead = Math.min(1, this.playerSpeed / 6.35) * 0.55;
+      this.cameraLeadTarget.set(Math.sin(this.playerFacing) * lead, 0, Math.cos(this.playerFacing) * lead);
+    } else {
+      this.cameraLeadTarget.set(0, 0, 0);
+    }
+    this.cameraLead.lerp(this.cameraLeadTarget, 1 - Math.exp(-2.8 * dt));
+
+    if (this.mode === 'playing' && this.selectedEnemy?.alive) {
+      const dx = this.selectedEnemy.pos.x - this.playerPos.x;
+      const dz = this.selectedEnemy.pos.z - this.playerPos.z;
+      const distance = Math.hypot(dx, dz);
+      const strength = Math.min(2.1, 0.6 + distance * 0.1);
+      if (distance > 0.001) {
+        this.cameraCombatLookTarget.set((dx / distance) * strength, 0.18, (dz / distance) * strength);
+      }
+    } else {
+      this.cameraCombatLookTarget.set(0, 0, 0);
+    }
+    this.cameraCombatLook.lerp(this.cameraCombatLookTarget, 1 - Math.exp(-3.2 * dt));
+
+    _vecB
+      .copy(this.playerPos)
+      .add(_vecA.set(0, 1.55, 0))
+      .add(this.cameraLead)
+      .add(this.cameraCombatLook);
     this.cameraLookTarget.lerp(_vecB, lookDamping);
 
     if (this.mode === 'playing' && this.pilgrim && !this.pilgrim.dead) {
@@ -841,6 +1060,24 @@ export class Game {
       if (this.shakeTime <= 0) this.shakeTimer = 0;
     }
     this.camera.lookAt(this.cameraLookTarget);
+
+    const combatFov = this.mode === 'playing' && (this.inCombat || this.selectedEnemy?.alive) ? 0.8 : 0;
+    const speedFov = Math.min(2.2, Math.max(0, this.playerSpeed - 2.5) * 0.36);
+    const targetFov = 55 + combatFov + speedFov + this.fovKick;
+    this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 4.6, dt);
+    const nextFov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);
+    if (Math.abs(nextFov - this.camera.fov) > 0.002) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.rollKick = THREE.MathUtils.damp(this.rollKick, 0, 5.8, dt);
+    if (Math.abs(this.rollKick) > 0.0004) this.camera.rotateZ(this.rollKick);
+  }
+
+  private combatKick(strength: number): void {
+    this.fovKick = Math.min(9, this.fovKick + strength);
+    this.rollKick += (Math.random() - 0.5) * strength * 0.009;
+    this.hitstop = Math.max(this.hitstop, Math.min(0.075, strength * 0.012));
   }
 
   private updateVictoryCamera(dt: number): void {
@@ -861,9 +1098,15 @@ export class Game {
     if (!this.pilgrim) return;
     this.ui.updateVitals(this.pilgrim, inCombat);
     this.ui.setTarget(
-      this.selectedEnemy?.alive ? this.enemyDisplayName(this.selectedEnemy) : null,
-      this.selectedEnemy?.hp,
-      this.selectedEnemy?.maxHp,
+      this.selectedEnemy?.alive
+        ? {
+            name: this.enemyDisplayName(this.selectedEnemy),
+            hp: this.selectedEnemy.hp,
+            maxHp: this.selectedEnemy.maxHp,
+            kind: this.selectedEnemy.kind,
+            level: this.selectedEnemy.level,
+          }
+        : null,
     );
     this.ui.updateMinimap(
       this.playerPos,
@@ -921,12 +1164,16 @@ export class Game {
     }
     if (!this.pointerDirty) {
       if (this.aimPoint) {
-        this.aimMarker.position.set(this.aimPoint.x, this.world.heightAt(this.aimPoint.x, this.aimPoint.z) + 0.06, this.aimPoint.z);
+        this.aimMarkerTarget.set(
+          this.aimPoint.x,
+          this.world.heightAt(this.aimPoint.x, this.aimPoint.z) + 0.06,
+          this.aimPoint.z,
+        );
         this.aimRing.scale.setScalar(1 + Math.sin(this.elapsed * 3) * 0.08);
       }
       return;
     }
-    if (this.elapsed - this.lastAimSample < 0.045) return;
+    if (this.elapsed - this.lastAimSample < 0.028) return;
     this.lastAimSample = this.elapsed;
     this.pointerDirty = false;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
@@ -945,13 +1192,21 @@ export class Game {
       return;
     }
     this.aimPoint = ground;
-    this.aimMarker.position.set(ground.x, this.world.heightAt(ground.x, ground.z) + 0.055, ground.z);
+    this.aimMarkerTarget.set(ground.x, this.world.heightAt(ground.x, ground.z) + 0.055, ground.z);
+    if (!this.aimMarker.visible || !this.aimMarkerPlaced) {
+      this.aimMarker.position.copy(this.aimMarkerTarget);
+      this.aimMarkerPlaced = true;
+    }
     this.aimMarker.visible = true;
   }
 
-  private updateAimMarker(): void {
+  private updateAimMarker(dt: number): void {
     if (this.aimMarker.visible) {
+      const follow = 1 - Math.exp(-24 * dt);
+      this.aimMarker.position.lerp(this.aimMarkerTarget, follow);
       this.aimRing.scale.setScalar(1 + Math.sin(this.elapsed * 3.2) * 0.075);
+    } else {
+      this.aimMarkerPlaced = false;
     }
   }
 
@@ -1013,6 +1268,26 @@ export class Game {
   private pickEnemy(): Enemy | null {
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     return this.enemies.raycast(this.raycaster);
+  }
+
+  /** Slightly forgiving hit test for small or swiftly moving Hollow. */
+  private pickEnemyNearScreen(screenX: number, screenY: number, tolerance = 42): Enemy | null {
+    let best: Enemy | null = null;
+    let bestDistance = tolerance;
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive) continue;
+      _screen.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.5, enemy.pos.z);
+      _screen.project(this.camera);
+      if (_screen.z < -1 || _screen.z > 1) continue;
+      const x = (_screen.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-_screen.y * 0.5 + 0.5) * window.innerHeight;
+      const distance = Math.hypot(x - screenX, y - screenY);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = enemy;
+      }
+    }
+    return best;
   }
 
   private groundAtPointer(): THREE.Vector3 | null {
@@ -1112,7 +1387,6 @@ export class Game {
     this.pilgrim.startCooldown('bolt', SPELLS.bolt.cooldown);
     this.ui.pulseSpell('bolt');
     this.playerFacing = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
-    this.autoApproach = false;
     this.combatTimer = 5;
 
     this.strikeQueue.push({
@@ -1127,6 +1401,46 @@ export class Game {
       crit,
     });
     return true;
+  }
+
+  private updatePendingBeams(dt: number): void {
+    for (const beam of this.pendingBeams) beam.timer -= dt;
+    const ready = this.pendingBeams.filter((beam) => beam.timer <= 0);
+    this.pendingBeams = this.pendingBeams.filter((beam) => beam.timer > 0);
+    for (const beam of ready) {
+      this.vfx.beam(beam.from, beam.end, 0xffd37d);
+      const targets = this.enemies.enemiesAlongLine(this.playerPos, beam.end, 1.6);
+      for (const enemy of targets) {
+        const { damage, crit } = this.rollDamage(beam.damage);
+        this.enemies.damage(enemy, damage, crit);
+      }
+      this.audio.cast('beam');
+      this.audio.impact(true);
+      this.shake(0.32, 0.5);
+      this.combatKick(4);
+    }
+  }
+
+  private updatePendingNovas(dt: number): void {
+    if (!this.pilgrim) return;
+    for (const nova of this.pendingNovas) nova.timer -= dt;
+    const ready = this.pendingNovas.filter((nova) => nova.timer <= 0);
+    this.pendingNovas = this.pendingNovas.filter((nova) => nova.timer > 0);
+    for (const nova of ready) {
+      const center = this.playerPos.clone();
+      this.vfx.nova(_vecA.set(center.x, center.y + 0.18, center.z), 0x8ef3e2, nova.radius);
+      this.audio.cast('nova');
+      this.audio.impact(false);
+      this.shake(0.15, 0.3);
+      this.combatKick(2);
+      const targets = this.enemies.enemiesInRadius(center, nova.radius);
+      for (const enemy of targets) {
+        const { damage, crit } = this.rollDamage(nova.damage);
+        this.enemies.damage(enemy, damage, crit);
+        enemy.slowFactor = 0.52;
+        enemy.slowTimer = 3.2;
+      }
+    }
   }
 
   private autoAttack(dt: number): void {
@@ -1152,7 +1466,10 @@ export class Game {
           this.enemies.damage(strike.enemy, strike.baseDamage, Boolean(strike.crit));
         }
         this.audio.impact(strike.crit);
-        if (strike.crit) this.shake(0.14, 0.24);
+        if (strike.crit) {
+          this.shake(0.14, 0.24);
+          this.combatKick(1.2);
+        }
       } else {
         this.vfx.impact(strike.center, strike.color, Math.max(0.7, strike.radius * 0.5));
         const targets = this.enemies.enemiesInRadius(strike.center, strike.radius);
@@ -1162,6 +1479,7 @@ export class Game {
         }
         this.audio.impact(strike.heavy);
         this.shake(strike.heavy ? 0.4 : 0.18, strike.heavy ? 0.55 : 0.26);
+        this.combatKick(strike.heavy ? 2.8 : 0.9);
       }
     }
   }
@@ -1180,6 +1498,16 @@ export class Game {
       return;
     }
     this.castSpell(spell);
+  }
+
+  /** A conjured circle at the staff head that snaps shut as the spell leaves. */
+  private spellFlourish(color: number, scale = 1): void {
+    if (!this.mage) return;
+    this.mage.root.updateMatrixWorld(true);
+    const at = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    const view = new THREE.Vector3().subVectors(this.camera.position, at);
+    this.vfx.sigil(at, view, color, scale);
+    this.vfx.streakBurst(at, color, scale * 0.45, 3);
   }
 
   private castSpell(spell: Exclude<SpellId, 'bolt'>): void {
@@ -1264,13 +1592,20 @@ export class Game {
     if (!this.pilgrim) return;
     const radius = 4.1;
     const base = this.pilgrim.stats.spellPower * 2.05;
+    this.spellFlourish(0xffcf7d, 1.15);
+    this.vfx.targetRune(
+      _vecA.set(target.x, this.world.heightAt(target.x, target.z) + 0.06, target.z),
+      0xffcf7d,
+      radius,
+      0.62,
+    );
     this.vfx.meteor(target, radius, 0xffcf7d);
     this.audio.cast('nova');
     this.mage.cast('nova');
     this.castKind = 'nova';
     this.castTimer = 0.55;
     this.strikeQueue.push({
-      timer: 0.52,
+      timer: 0.84,
       kind: 'area',
       center: target.clone(),
       radius,
@@ -1279,31 +1614,18 @@ export class Game {
       heavy: true,
     });
     this.shake(0.2, 0.3);
+    this.combatKick(2.6);
   }
 
   private castNova(): void {
     if (!this.pilgrim) return;
     const radius = 6.1 * this.pilgrim.stats.novaScale;
-    const center = this.playerPos.clone();
     const damage = this.pilgrim.stats.spellPower * 1.35 * this.pilgrim.stats.novaScale;
-    this.vfx.nova(
-      _vecA.set(center.x, center.y + 0.18, center.z),
-      0x8ef3e2,
-      radius,
-    );
-    this.audio.cast('nova');
+    this.spellFlourish(0x8ef3e2, 1.25);
     this.mage.cast('nova');
     this.castKind = 'nova';
     this.castTimer = 0.55;
-    const targets = this.enemies.enemiesInRadius(center, radius);
-    for (const enemy of targets) {
-      const { damage: rolled, crit } = this.rollDamage(damage);
-      this.enemies.damage(enemy, rolled, crit);
-      enemy.slowFactor = 0.52;
-      enemy.slowTimer = 3.2;
-    }
-    this.audio.impact(false);
-    this.shake(0.15, 0.3);
+    this.pendingNovas.push({ timer: 0.34, radius, damage });
   }
 
   private castBeam(target: THREE.Vector3): void {
@@ -1319,25 +1641,24 @@ export class Game {
       .clone()
       .add(direction.multiplyScalar(22))
       .add(new THREE.Vector3(0, 1.1, 0));
-    this.vfx.beam(from, end, 0xffd37d);
+    this.spellFlourish(0xffd37d, 1.25);
     this.audio.cast('beam');
     this.mage.cast('beam');
     this.castKind = 'beam';
     this.castTimer = 0.6;
-    const targets = this.enemies.enemiesAlongLine(this.playerPos, end, 1.6);
-    const damage = this.pilgrim.stats.spellPower * 3.15;
-    for (const enemy of targets) {
-      const { damage: rolled, crit } = this.rollDamage(damage);
-      this.enemies.damage(enemy, rolled, crit);
-    }
-    this.audio.impact(true);
-    this.shake(0.32, 0.5);
+    this.pendingBeams.push({
+      timer: 0.28,
+      from,
+      end,
+      damage: this.pilgrim.stats.spellPower * 3.15,
+    });
   }
 
   private castMend(): void {
     if (!this.pilgrim) return;
     const amount = this.pilgrim.stats.maxHp * 0.35;
     const healed = this.pilgrim.heal(amount);
+    this.spellFlourish(0xa9f5c8, 1);
     this.vfx.heal(this.playerPos.clone());
     this.audio.cast('heal');
     this.mage.cast('heal');
@@ -1362,7 +1683,7 @@ export class Game {
     dx /= length;
     dz /= length;
     const distance = Math.min(6.6, Math.max(2.8, length));
-    const old = this.playerPos.clone();
+    const from = this.playerPos.clone();
     const nextX = THREE.MathUtils.clamp(
       this.playerPos.x + dx * distance,
       -PLAYER_BOUNDS.x,
@@ -1373,20 +1694,24 @@ export class Game {
       PLAYER_BOUNDS.zMin,
       PLAYER_BOUNDS.zMax,
     );
-    this.playerPos.set(nextX, this.world.heightAt(nextX, nextZ), nextZ);
+    const to = new THREE.Vector3(nextX, this.world.heightAt(nextX, nextZ), nextZ);
     this.playerFacing = Math.atan2(dx, dz);
     this.moveTarget = null;
-    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.4);
-    this.vfx.impact(old.setY(this.world.heightAt(old.x, old.z) + 0.6), 0x9ff6e7, 0.7);
-    this.vfx.bolt(
-      old.clone().setY(old.y + 1),
-      this.playerPos.clone().setY(this.playerPos.y + 1),
+    this.autoApproach = false;
+    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.5);
+    this.dash = { from, to, t: 0, dur: 0.16 };
+    this.dashEmit = 0;
+    this.vfx.aetherstep(
+      from.clone().setY(this.world.heightAt(from.x, from.z)),
+      to,
       0x9ff6e7,
     );
     this.audio.cast('bolt');
     this.mage.cast('bolt');
     this.castKind = 'bolt';
     this.castTimer = 0.32;
+    this.shake(0.1, 0.22);
+    this.combatKick(4.2);
   }
 
   private updateVictoryCountdown(dt: number): void {
@@ -1516,6 +1841,12 @@ export class Game {
     this.cameraYaw = 0;
     this.cameraPitch = 0.3;
     this.cameraDistance = 9.8;
+    this.cameraDistanceTarget = 9.8;
+    this.camera.fov = 55;
+    this.camera.updateProjectionMatrix();
+    this.dash = null;
+    this.fovKick = 0;
+    this.rollKick = 0;
     this.camera.position.copy(this.getFollowPosition());
     this.cameraLookTarget.copy(this.playerPos).add(_vecA.set(0, 1.55, 0));
     this.camera.lookAt(this.cameraLookTarget);
@@ -1619,9 +1950,6 @@ export class Game {
     );
     if (screen) {
       this.ui.spawnDamage(screen.x, screen.y, amount, crit ? 'crit' : 'normal');
-    }
-    if (enemy === this.selectedEnemy) {
-      this.ui.setTarget(this.enemyDisplayName(enemy), enemy.hp, enemy.maxHp);
     }
     if (crit) this.shake(0.1, 0.18);
   }
@@ -1747,6 +2075,7 @@ export class Game {
     this.audio.hurt();
     this.ui.flashDamage();
     this.shake(heavy ? 0.5 : 0.22, heavy ? 0.6 : 0.3);
+    this.combatKick(heavy ? 2.6 : 1.0);
     const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.45, this.playerPos.z);
     if (screen) {
       this.ui.spawnCombatText(screen.x, screen.y, `−${Math.round(result.actual || result.absorbed)}`, 'hurt');
@@ -1762,6 +2091,10 @@ export class Game {
     this.mode = 'dead';
     this.playerSpeed = 0;
     this.castTimer = 0;
+    this.dash = null;
+    this.hitstop = 0;
+    this.fovKick = 0;
+    this.rollKick = 0;
     this.clearTarget();
     this.aimMarker.visible = false;
     this.ui.showDeath();
@@ -1795,6 +2128,8 @@ export class Game {
     this.lastAlpha = 1;
     this.moveTarget = null;
     this.strikeQueue = [];
+    this.pendingBeams = [];
+    this.pendingNovas = [];
     this.enemies.resetForRespawn();
     this.clearTarget();
     this.ui.hideBoss();
@@ -1802,6 +2137,12 @@ export class Game {
     this.cameraYaw = 0;
     this.cameraPitch = 0.3;
     this.cameraDistance = 9.8;
+    this.cameraDistanceTarget = 9.8;
+    this.camera.fov = 55;
+    this.camera.updateProjectionMatrix();
+    this.dash = null;
+    this.fovKick = 0;
+    this.rollKick = 0;
     this.camera.position.copy(this.getFollowPosition());
     this.cameraLookTarget.copy(this.playerPos).add(_vecA.set(0, 1.55, 0));
     this.camera.lookAt(this.cameraLookTarget);
@@ -1813,13 +2154,15 @@ export class Game {
 
   private toggleMute(): void {
     if (!this.pilgrim) {
-      const current = localStorage.getItem('aurelith.muted') === '1';
-      localStorage.setItem('aurelith.muted', current ? '0' : '1');
-      this.audio.setMuted(!current);
-      this.ui.setMuted(!current);
+      this.preferredMuted = !this.preferredMuted;
+      localStorage.setItem('aurelith.muted', this.preferredMuted ? '1' : '0');
+      this.audio.setMuted(this.preferredMuted);
+      this.ui.setMuted(this.preferredMuted);
       return;
     }
     this.pilgrim.muted = !this.pilgrim.muted;
+    this.preferredMuted = this.pilgrim.muted;
+    localStorage.setItem('aurelith.muted', this.preferredMuted ? '1' : '0');
     this.audio.setMuted(this.pilgrim.muted);
     this.ui.setMuted(this.pilgrim.muted);
     this.audio.ui();
@@ -1900,6 +2243,7 @@ export class Game {
     this.started = true;
     this.ui.closePanels(false);
     this.pilgrim = new Pilgrim(save);
+    this.pilgrim.muted = this.preferredMuted;
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setMuted(this.pilgrim.muted);
     this.hintSet.clear();
@@ -1919,6 +2263,8 @@ export class Game {
     this.victoryTimer = 0;
     this.victoryShown = false;
     this.strikeQueue = [];
+    this.pendingBeams = [];
+    this.pendingNovas = [];
     this.clearTarget();
     this.aimMarker.visible = false;
     this.moveTarget = null;
@@ -1929,6 +2275,13 @@ export class Game {
     this.cameraYaw = 0;
     this.cameraPitch = 0.3;
     this.cameraDistance = 9.8;
+    this.cameraDistanceTarget = 9.8;
+    this.camera.fov = 55;
+    this.camera.updateProjectionMatrix();
+    this.dash = null;
+    this.hitstop = 0;
+    this.fovKick = 0;
+    this.rollKick = 0;
 
     for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
       this.world.awakenShrine(id, this.pilgrim.litShrines[id]);
@@ -2013,14 +2366,22 @@ export class Game {
     this.mode = 'title';
     this.started = false;
     this.ui.closePanels(false);
-    this.ui.showTitle(Pilgrim.hasSave(), this.pilgrim.bossDefeated);
+    this.ui.showTitle(Pilgrim.hasSave(), this.pilgrim.toSave());
     this.ui.hideBoss();
     this.uiBossVisible = false;
     this.ui.setInteraction(null);
     this.clearTarget();
     this.enemies.clearAllEnemies(true);
     this.strikeQueue = [];
+    this.pendingBeams = [];
+    this.pendingNovas = [];
     this.playerSpeed = 0;
+    this.dash = null;
+    this.hitstop = 0;
+    this.fovKick = 0;
+    this.rollKick = 0;
+    this.camera.fov = 55;
+    this.camera.updateProjectionMatrix();
     this.playerPos.copy(this.world.locations.start);
     this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     this.playerFacing = Math.PI;

@@ -18,8 +18,8 @@ import {
   hash01,
   lerp,
   limbGeometry,
-  lockGeometry,
   loftZ,
+  mergeStaticMeshes,
   ribbonGeometry,
   smoothstep,
   smootherstep,
@@ -55,6 +55,7 @@ const CAST_DURATION: Record<CastKind, number> = {
 interface MageMats {
   skin: THREE.MeshToonMaterial;
   skinShade: THREE.MeshToonMaterial;
+  faceSkin: THREE.MeshToonMaterial;
   hair: THREE.MeshToonMaterial;
   plum: THREE.MeshToonMaterial;
   plumLight: THREE.MeshToonMaterial;
@@ -68,6 +69,7 @@ interface MageMats {
   sclera: THREE.MeshToonMaterial;
   pupil: THREE.MeshToonMaterial;
   lip: THREE.MeshToonMaterial;
+  lipLight: THREE.MeshToonMaterial;
   brow: THREE.MeshToonMaterial;
   glove: THREE.MeshToonMaterial;
   gold: THREE.MeshStandardMaterial;
@@ -83,7 +85,7 @@ interface MageMats {
 }
 
 interface HairChain {
-  joints: THREE.Group[];
+  joints: THREE.Bone[];
   baseX: Float32Array;
   baseZ: Float32Array;
   curX: Float32Array;
@@ -163,16 +165,24 @@ export class Mage {
   private readonly shards: OrbitShard[] = [];
   private readonly capeSheets: CapeSheet[] = [];
   private readonly hairChains: HairChain[] = [];
+  private readonly hairBones: THREE.Bone[] = [];
+  private hairSkinPositions: number[] = [];
+  private hairSkinNormals: number[] = [];
+  private hairSkinColors: number[] = [];
+  private hairSkinTriangles: number[] = [];
+  private hairSkinBoneIndex: number[] = [];
+  private hairSkinBoneWeight: number[] = [];
+  private hairSkinned: THREE.SkinnedMesh | null = null;
   private readonly skirtPanels: SkirtPanel[] = [];
   private readonly eyeGroups: THREE.Group[] = [];
   private readonly browGroups: THREE.Group[] = [];
   private braidGroup: THREE.Group | null = null;
 
   private readonly hairMatColors: [THREE.Color, THREE.Color][] = [
-    [new THREE.Color(0xf7e9c7), new THREE.Color(0xd9b06a)],
-    [new THREE.Color(0xe8d3a9), new THREE.Color(0xc7964f)],
-    [new THREE.Color(0xfbf1dc), new THREE.Color(0xe9cc8f)],
-    [new THREE.Color(0xcdb080), new THREE.Color(0xaa7c42)],
+    [new THREE.Color(0xe7cf98), new THREE.Color(0xbe8c43)],
+    [new THREE.Color(0xd9bc7c), new THREE.Color(0xa97732)],
+    [new THREE.Color(0xf2e2b6), new THREE.Color(0xd2a75b)],
+    [new THREE.Color(0xba9a66), new THREE.Color(0x825c2c)],
   ];
 
   private readonly staffCrystalMat: THREE.MeshStandardMaterial;
@@ -237,7 +247,7 @@ export class Mage {
   constructor(scene: THREE.Scene) {
     this.root.name = 'Seraphine';
     this.gradient = createToonGradient([102, 176, 255]);
-    this.skinGradient = createToonGradient([62, 142, 255]);
+    this.skinGradient = createToonGradient([70, 120, 170, 215, 255]);
     this.mats = this.createMaterials();
 
     this.spin = new THREE.Group();
@@ -347,6 +357,22 @@ export class Mage {
       }
     });
 
+    // Collapse static detail that shares an animated parent and material.
+    // Bones remain separate so hands, hair chains, cape, staff and eyes still move.
+    const protectedMeshes = new Set<THREE.Mesh>();
+    protectedMeshes.add(this.staffOrb);
+    protectedMeshes.add(this.staffGlow);
+    protectedMeshes.add(this.staffHalo);
+    for (const sheet of this.capeSheets) protectedMeshes.add(sheet.mesh);
+    for (const shard of this.shards) protectedMeshes.add(shard.mesh as THREE.Mesh);
+    this.root.userData.mergeStats = mergeStaticMeshes(this.root, protectedMeshes);
+    // Hair shadows throw long stripe artefacts across the face at gameplay
+    // shadow-map resolution. Hair still receives light and casts no shadow.
+    this.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.material === this.mats.hair) mesh.castShadow = false;
+    });
+
     this.fadeEntries = collectFadeEntries(this.root);
 
     this.setFacing(0, true);
@@ -428,6 +454,7 @@ export class Mage {
     return {
       skin: toon(sg, 0xf1c9b0),
       skinShade: toon(sg, 0xe2b096),
+      faceSkin: toon(sg, 0xffffff, { vertexColors: true }),
       hair: toon(sg, 0xffffff, { vertexColors: true, side: THREE.DoubleSide }),
       plum: toon(g, 0x2d2437),
       plumLight: toon(g, 0x3a2c48),
@@ -441,6 +468,7 @@ export class Mage {
       sclera: toon(sg, 0xfff3e4),
       pupil: toon(sg, 0x241a20),
       lip: toon(sg, 0xb86563),
+      lipLight: toon(sg, 0xd08480),
       brow: toon(sg, 0x3a2a24),
       glove: toon(g, 0x2b2227),
       gold,
@@ -502,20 +530,18 @@ export class Mage {
       m.skin,
     );
 
-    // Neck.
-    addMesh(
-      this.neck,
-      this.revolveRings(
-        [
-          { y: -0.045, rx: 0.043, rz: 0.038 },
-          { y: -0.01, rx: 0.037, rz: 0.034 },
-          { y: 0.04, rx: 0.033, rz: 0.031 },
-          { y: 0.078, rx: 0.035, rz: 0.034 },
-        ],
-        14,
-      ),
-      m.skin,
+    // Neck — painted with a soft under-jaw shadow.
+    const neckGeo = this.revolveRings(
+      [
+        { y: -0.045, rx: 0.044, rz: 0.039 },
+        { y: -0.012, rx: 0.037, rz: 0.034 },
+        { y: 0.035, rx: 0.033, rz: 0.031 },
+        { y: 0.075, rx: 0.035, rz: 0.034 },
+      ],
+      16,
     );
+    this.paintFaceGeometry(neckGeo, 'neck');
+    addMesh(this.neck, neckGeo, m.faceSkin);
 
     // Gold neckline piping.
     const topPoints: THREE.Vector3[] = [];
@@ -559,7 +585,7 @@ export class Mage {
         const rr = 0.1 + 0.02 * Math.sin(t * Math.PI);
         pts.push(new THREE.Vector3(Math.sin(theta) * rr, y, Math.cos(theta) * rr * 0.78));
       }
-      addMesh(this.torso, tubeGeometry(pts, 0.0028, 14, 4, false), m.gold, false);
+      addMesh(this.torso, tubeGeometry(pts, 0.0028, 8, 4, false), m.gold, false);
     }
 
     // Back lacing: eyelets and crossed cords in warm gold.
@@ -643,6 +669,9 @@ export class Mage {
     drop.scale.set(0.75, 1.4, 0.75);
     drop.position.set(0, -0.03, 0.035);
     this.neck.add(drop);
+
+    // A fitted high-front yoke with a deep V fills the chest.
+    this.buildChestYoke();
 
     // Left shoulder mantle: layered cloth over the cape's anchor.
     this.buildShoulderMantle();
@@ -731,6 +760,109 @@ export class Mage {
     return geo;
   }
 
+  /** Fitted high-front bodice yoke with a deep V neckline. */
+  private buildChestYoke(): void {
+    const m = this.mats;
+    const cols = 13;
+    const rows = 4;
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const topEdge: THREE.Vector3[] = [];
+    const leftEdge: THREE.Vector3[] = [];
+    const rightEdge: THREE.Vector3[] = [];
+    const radii = [
+      { y: -0.03, rx: 0.132, rz: 0.097 },
+      { y: 0.02, rx: 0.134, rz: 0.098 },
+      { y: 0.065, rx: 0.13, rz: 0.095 },
+      { y: 0.105, rx: 0.117, rz: 0.086 },
+      { y: 0.145, rx: 0.089, rz: 0.073 },
+    ];
+    const sample = (y: number): { rx: number; rz: number } => {
+      if (y <= radii[0].y) return radii[0];
+      for (let i = 0; i < radii.length - 1; i++) {
+        const a = radii[i];
+        const b = radii[i + 1];
+        if (y <= b.y) {
+          const t = (y - a.y) / (b.y - a.y);
+          return { rx: lerp(a.rx, b.rx, t), rz: lerp(a.rz, b.rz, t) };
+        }
+      }
+      return radii[radii.length - 1];
+    };
+
+    for (let r = 0; r <= rows; r++) {
+      const t = r / rows;
+      for (let c = 0; c < cols; c++) {
+        const u = (c / (cols - 1)) * 2 - 1;
+        const topY = 0.07 + 0.072 * Math.pow(Math.abs(u), 1.12);
+        const bottomY = -0.02;
+        const y = lerp(bottomY, topY, t);
+        const x = u * lerp(0.097, 0.074, t);
+        const rr = sample(y);
+        const z = rr.rz * Math.sqrt(Math.max(0, 1 - (x / rr.rx) * (x / rr.rx))) + 0.0045;
+        positions.push(x, y, z);
+        if (r === 0) {
+          if (c === 0) leftEdge.push(new THREE.Vector3(x, y, z + 0.002));
+          if (c === cols - 1) rightEdge.push(new THREE.Vector3(x, y, z + 0.002));
+        }
+        if (r === rows) topEdge.push(new THREE.Vector3(x, y, z + 0.002));
+        if (c === 0 && r > 0) leftEdge.push(new THREE.Vector3(x, y, z + 0.002));
+        if (c === cols - 1 && r > 0) rightEdge.push(new THREE.Vector3(x, y, z + 0.002));
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        const a = r * cols + c;
+        const b = (r + 1) * cols + c;
+        const cc = (r + 1) * cols + c + 1;
+        const d = r * cols + c + 1;
+        indices.push(a, d, cc, a, cc, b);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    addMesh(this.chest, geo, m.plumLight);
+
+    addMesh(this.chest, tubeGeometry(topEdge, 0.0026, 40, 4, false), m.gold, false);
+    addMesh(this.chest, tubeGeometry(leftEdge, 0.0015, 18, 3, false), m.gold, false);
+    addMesh(this.chest, tubeGeometry(rightEdge, 0.0015, 18, 3, false), m.gold, false);
+    // Fine boning lines on the yoke.
+    for (const u of [-0.42, 0.42]) {
+      const pts: THREE.Vector3[] = [];
+      for (let r = 0; r <= rows; r++) {
+        const t = r / rows;
+        const topY = 0.07 + 0.072 * Math.pow(Math.abs(u), 1.12);
+        const y = lerp(-0.02, topY, t);
+        const x = u * lerp(0.097, 0.074, t);
+        const rr = sample(y);
+        const z = rr.rz * Math.sqrt(Math.max(0, 1 - (x / rr.rx) * (x / rr.rx))) + 0.006;
+        pts.push(new THREE.Vector3(x, y, z));
+      }
+      addMesh(this.chest, tubeGeometry(pts, 0.0013, 16, 3, false), m.gold, false);
+    }
+    // A small sun clasp at the V point.
+    const vY = 0.07;
+    const rr = sample(vY);
+    const sun = new THREE.Group();
+    sun.position.set(0, vY + 0.008, rr.rz + 0.008);
+    this.chest.add(sun);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.011, 12), m.gold);
+    sun.add(disc);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      const ray = new THREE.Mesh(new THREE.ConeGeometry(0.0016, 0.009, 3), m.gold);
+      ray.position.set(Math.cos(a) * 0.016, Math.sin(a) * 0.016, 0);
+      ray.rotation.z = a - Math.PI / 2;
+      sun.add(ray);
+    }
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.006, 0), m.aether);
+    gem.scale.set(0.7, 1.3, 0.45);
+    gem.position.z = 0.006;
+    sun.add(gem);
+  }
+
   private buildShoulderMantle(): void {
     const m = this.mats;
     const group = new THREE.Group();
@@ -746,9 +878,9 @@ export class Mage {
       pos: [number, number, number];
       material: THREE.Material;
     }> = [
-      { len: 0.25, wTop: 0.055, wBot: 0.15, rot: [-0.45, 0.15, 0.42], pos: [0.02, -0.005, 0.035], material: m.wine },
-      { len: 0.31, wTop: 0.06, wBot: 0.175, rot: [0.0, 1.35, 0.5], pos: [0.052, -0.01, 0.0], material: m.wineDeep },
-      { len: 0.27, wTop: 0.055, wBot: 0.16, rot: [0.35, -0.1, 0.4], pos: [0.01, -0.005, -0.035], material: m.wine },
+      { len: 0.18, wTop: 0.045, wBot: 0.12, rot: [-0.35, 0.12, 0.4], pos: [0.02, -0.005, 0.035], material: m.wine },
+      { len: 0.22, wTop: 0.05, wBot: 0.14, rot: [0.0, 1.35, 0.42], pos: [0.052, -0.01, 0.0], material: m.wineDeep },
+      { len: 0.2, wTop: 0.045, wBot: 0.13, rot: [0.3, -0.1, 0.38], pos: [0.01, -0.005, -0.03], material: m.wine },
     ];
     for (let i = 0; i < layers.length; i++) {
       const L = layers[i];
@@ -934,55 +1066,55 @@ export class Mage {
     addMesh(this.hips, underGeo, m.wineDeep);
     addMesh(this.hips, tubeGeometry(underRim, 0.0028, 40, 4, false), m.goldCloth, false);
 
-    // A short wine peplum with gold hems over the long panels.
-    const peplumAngles = [0.15, 0.95, 1.75, Math.PI, -1.8, -1.0, -0.2];
+    // A short asymmetric wine drape over the left hip and back.
+    const peplumAngles = [0.35, 1.15, 1.9];
     for (const angle of peplumAngles) {
       const g = new THREE.Group();
       g.position.set(Math.sin(angle) * 0.108, 0.03, Math.cos(angle) * 0.097);
       g.rotation.y = angle;
       g.rotation.x = 0.05;
       this.hips.add(g);
-      const len = 0.13 + 0.035 * Math.abs(Math.sin(angle));
+      const len = 0.22 + 0.06 * Math.abs(Math.sin(angle));
       addMesh(
         g,
         ribbonGeometry({
           length: len,
-          widthTop: 0.075,
-          widthBottom: 0.14,
-          rows: 2,
+          widthTop: 0.09,
+          widthBottom: 0.19,
+          rows: 3,
           columns: 3,
-          ridge: 0.005,
-          curveZ: 0.035,
+          ridge: 0.006,
+          curveZ: 0.045,
         }),
         m.wine,
       );
       const hem = addMesh(
         g,
         ribbonGeometry({
-          length: 0.012,
-          widthTop: 0.138,
-          widthBottom: 0.138,
+          length: 0.01,
+          widthTop: 0.185,
+          widthBottom: 0.185,
           rows: 1,
           columns: 3,
-          ridge: 0.002,
+          ridge: 0.0015,
         }),
         m.goldCloth,
         false,
       );
-      hem.position.set(0, -len + 0.002, 0.035);
+      hem.position.set(0, -len + 0.002, 0.045);
     }
 
     // Long asymmetric skirt panels.
     const panels: Array<{ angle: number; len: number; w: number; material: THREE.Material; lining: boolean; phase: number }> = [
-      { angle: 0.45, len: 0.5, w: 0.098, material: m.skirtDark, lining: true, phase: 0.1 },
-      { angle: -0.5, len: 0.44, w: 0.09, material: m.skirtDark, lining: true, phase: 2.1 },
-      { angle: 1.02, len: 0.57, w: 0.108, material: m.skirtLight, lining: true, phase: 4.2 },
-      { angle: -1.08, len: 0.52, w: 0.102, material: m.skirtLight, lining: false, phase: 1.4 },
-      { angle: 1.55, len: 0.64, w: 0.12, material: m.skirtDark, lining: true, phase: 3.6 },
-      { angle: -1.6, len: 0.59, w: 0.115, material: m.skirtLight, lining: false, phase: 5.1 },
-      { angle: 2.1, len: 0.73, w: 0.128, material: m.skirtDark, lining: true, phase: 2.8 },
-      { angle: -2.15, len: 0.68, w: 0.122, material: m.skirtLight, lining: true, phase: 0.4 },
-      { angle: Math.PI, len: 0.8, w: 0.135, material: m.skirtDark, lining: true, phase: 4.7 },
+      { angle: 0.45, len: 0.58, w: 0.104, material: m.skirtDark, lining: true, phase: 0.1 },
+      { angle: -0.5, len: 0.52, w: 0.096, material: m.skirtDark, lining: true, phase: 2.1 },
+      { angle: 1.02, len: 0.63, w: 0.112, material: m.skirtLight, lining: true, phase: 4.2 },
+      { angle: -1.08, len: 0.58, w: 0.106, material: m.skirtLight, lining: false, phase: 1.4 },
+      { angle: 1.55, len: 0.7, w: 0.124, material: m.skirtDark, lining: true, phase: 3.6 },
+      { angle: -1.6, len: 0.65, w: 0.118, material: m.skirtLight, lining: false, phase: 5.1 },
+      { angle: 2.1, len: 0.77, w: 0.13, material: m.skirtDark, lining: true, phase: 2.8 },
+      { angle: -2.15, len: 0.72, w: 0.124, material: m.skirtLight, lining: true, phase: 0.4 },
+      { angle: Math.PI, len: 0.84, w: 0.138, material: m.skirtDark, lining: true, phase: 4.7 },
     ];
 
     for (const p of panels) {
@@ -1474,180 +1606,281 @@ export class Mage {
   // Head, face, circlet
   // =========================================================================
 
+  /**
+   * Bake gentle painterly skin modelling into vertex colours: warm cheeks,
+   * a soft eye-socket shade, a lit brow/forehead plane and a cooler jaw
+   * and nape. Kept low-contrast so it reads as skin rather than make-up.
+   */
+  private paintFaceGeometry(
+    geo: THREE.BufferGeometry,
+    kind: 'head' | 'neck' | 'ear' | 'lid' | 'simple',
+  ): void {
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const colors = new Float32Array(pos.count * 3);
+    const base = new THREE.Color(0xf1c9b0);
+    const blush = new THREE.Color(0xe6a08b);
+    const shade = new THREE.Color(0xd6a18a);
+    const cool = new THREE.Color(0xe2b198);
+    const light = new THREE.Color(0xf9ddc6);
+    const col = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      col.copy(base);
+      if (kind === 'head') {
+        const front = smoothstep(-0.006, 0.032, z);
+        const back = 1 - smoothstep(-0.02, 0.03, z);
+        col.lerp(cool, back * 0.11);
+        // Cheek warmth.
+        const chx = Math.abs(x) - 0.052;
+        const chy = y - 0.038;
+        const cheek = Math.exp(-(chx * chx) / 0.00115 - (chy * chy) / 0.00105) * 0.22 * front;
+        col.lerp(blush, cheek);
+        // Soft sockets, warmed rather than grey.
+        const ex = Math.abs(x) - 0.041;
+        const ey = y - 0.085;
+        const socket = Math.exp(-(ex * ex) / 0.00075 - (ey * ey) / 0.00035) * 0.09;
+        col.lerp(shade, socket);
+        col.lerp(blush, Math.exp(-(ex * ex) / 0.001 - (ey * ey) / 0.0005) * 0.04);
+        // Forehead / central facial light.
+        const browLight = Math.exp(-(x * x) / 0.0032 - (y - 0.138) * (y - 0.138) / 0.005) * 0.07 * front;
+        col.lerp(light, browLight);
+        const noseLight = Math.exp(-(x * x) / 0.00018 - (y - 0.063) * (y - 0.063) / 0.0014) * 0.06 * front;
+        col.lerp(light, noseLight);
+        // Jaw and lower cheek shade.
+        const jaw = (1 - smoothstep(0.0, 0.045, y)) * smoothstep(0.022, 0.07, Math.abs(x)) * 0.12;
+        col.lerp(shade, jaw);
+        // Warmth at the nose tip and chin.
+        const tip = Math.exp(-(x * x) / 0.00016 - (y - 0.046) * (y - 0.046) / 0.00035) * 0.08;
+        col.lerp(blush, tip * front);
+      } else if (kind === 'neck') {
+        const front = smoothstep(-0.01, 0.028, z);
+        const underJaw = smoothstep(0.015, 0.07, y) * 0.11;
+        col.lerp(shade, underJaw);
+        col.lerp(light, smoothstep(0.0, 0.05, y) * front * 0.05);
+        col.lerp(cool, (1 - front) * 0.07);
+      } else if (kind === 'ear') {
+        col.lerp(blush, 0.09);
+        col.lerp(shade, 0.05);
+      } else if (kind === 'lid') {
+        col.lerp(shade, 0.12);
+        col.lerp(blush, 0.04);
+      } else {
+        col.lerp(light, 0.02);
+      }
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  }
+
   private buildHead(): void {
     const m = this.mats;
 
-    addMesh(
-      this.head,
-      this.revolveRings(
-        [
-          { y: -0.004, rx: 0.04, rz: 0.052 },
-          { y: 0.012, rx: 0.06, rz: 0.075 },
-          { y: 0.028, rx: 0.078, rz: 0.091 },
-          { y: 0.05, rx: 0.092, rz: 0.102 },
-          { y: 0.078, rx: 0.101, rz: 0.108, cz: 0.001 },
-          { y: 0.108, rx: 0.105, rz: 0.109, cz: 0.001 },
-          { y: 0.14, rx: 0.1, rz: 0.104 },
-          { y: 0.17, rx: 0.087, rz: 0.092 },
-          { y: 0.192, rx: 0.063, rz: 0.07 },
-          { y: 0.205, rx: 0.032, rz: 0.038 },
-        ],
-        24,
-        false,
-        true,
-      ),
-      m.skin,
+    const headGeo = this.revolveRings(
+      [
+        { y: -0.012, rx: 0.032, rz: 0.05, cz: 0.004 },
+        { y: 0.002, rx: 0.047, rz: 0.066, cz: 0.005 },
+        { y: 0.018, rx: 0.062, rz: 0.08, cz: 0.005 },
+        { y: 0.036, rx: 0.077, rz: 0.088, cz: 0.004 },
+        { y: 0.056, rx: 0.088, rz: 0.096, cz: 0.003 },
+        { y: 0.077, rx: 0.0955, rz: 0.1025, cz: 0.002 },
+        { y: 0.1, rx: 0.1, rz: 0.104 },
+        { y: 0.125, rx: 0.0985, rz: 0.1015 },
+        { y: 0.152, rx: 0.09, rz: 0.094 },
+        { y: 0.177, rx: 0.074, rz: 0.081 },
+        { y: 0.197, rx: 0.05, rz: 0.057 },
+        { y: 0.208, rx: 0.021, rz: 0.026 },
+      ],
+      30,
+      false,
+      true,
     );
+    this.paintFaceGeometry(headGeo, 'head');
+    addMesh(this.head, headGeo, m.faceSkin);
 
-    // Jawline / chin soft plane.
-    const chin = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 8), m.skin);
-    chin.scale.set(1.0, 0.5, 0.7);
-    chin.position.set(0, 0.008, 0.056);
-    this.head.add(chin);
-
-    // Ears, slightly pointed.
+    // Elegant pointed ears.
     for (const s of [1, -1] as const) {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.02, 9, 7), m.skin);
-      ear.scale.set(0.55, 1.35, 0.8);
-      ear.position.set(s * 0.101, 0.074, -0.002);
-      ear.rotation.z = s * 0.12;
-      this.head.add(ear);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.025, 5), m.skin);
-      tip.position.set(s * 0.106, 0.094, -0.004);
-      tip.rotation.z = -s * 0.25;
-      this.head.add(tip);
-      const inner = new THREE.Mesh(new THREE.SphereGeometry(0.01, 7, 5), m.skinShade);
-      inner.scale.set(0.45, 1.1, 0.5);
-      inner.position.set(s * 0.103, 0.072, 0.006);
+      const earGeo = new THREE.SphereGeometry(0.019, 10, 7);
+      earGeo.scale(0.58, 1.22, 0.78);
+      earGeo.translate(s * 0.099, 0.072, -0.003);
+      const rotate = new THREE.Matrix4().makeRotationZ(s * 0.1);
+      earGeo.applyMatrix4(rotate);
+      this.paintFaceGeometry(earGeo, 'ear');
+      addMesh(this.head, earGeo, m.faceSkin);
+      const tipGeo = new THREE.ConeGeometry(0.007, 0.024, 5);
+      tipGeo.translate(s * 0.103, 0.093, -0.004);
+      tipGeo.applyMatrix4(new THREE.Matrix4().makeRotationZ(-s * 0.23));
+      this.paintFaceGeometry(tipGeo, 'ear');
+      addMesh(this.head, tipGeo, m.faceSkin);
+      const inner = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 7, 5), m.skinShade);
+      inner.scale.set(0.42, 1.0, 0.45);
+      inner.position.set(s * 0.101, 0.072, 0.005);
       this.head.add(inner);
     }
 
-    // Eyes, with a soft upper lid for a calmer, more painted expression.
-    const eyeZ = 0.1;
+    // Eyes — almond apertures with a calm, slightly hooded upper lid.
+    const eyeZ = 0.0995;
     for (const s of [1, -1] as const) {
       const eyeGroup = new THREE.Group();
-      eyeGroup.position.set(s * 0.041, 0.083, eyeZ);
-      eyeGroup.rotation.set(0, s * 0.22, s * 0.035);
+      eyeGroup.position.set(s * 0.0375, 0.079, eyeZ);
+      eyeGroup.rotation.set(0, s * 0.18, s * 0.045);
       this.head.add(eyeGroup);
       this.eyeGroups.push(eyeGroup);
 
-      const liner = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), m.pupil);
-      liner.scale.set(0.0245, 0.0122, 0.0058);
+      const liner = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 9), m.pupil);
+      liner.scale.set(0.0205, 0.0092, 0.0044);
       eyeGroup.add(liner);
-      const sclera = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), m.sclera);
-      sclera.scale.set(0.0188, 0.0089, 0.005);
-      sclera.position.z = 0.0042;
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 9), m.sclera);
+      sclera.scale.set(0.0164, 0.0074, 0.004);
+      sclera.position.z = 0.0036;
       eyeGroup.add(sclera);
       const iris = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), m.iris);
-      iris.scale.set(0.0074, 0.0085, 0.0037);
-      iris.position.set(0, 0.0002, 0.0082);
+      iris.scale.set(0.0066, 0.0074, 0.0031);
+      iris.position.set(0, 0.0001, 0.0070);
       eyeGroup.add(iris);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), m.pupil);
-      pupil.scale.set(0.0028, 0.0044, 0.0018);
-      pupil.position.set(0, 0.0002, 0.0107);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(1, 9, 6), m.pupil);
+      pupil.scale.set(0.0024, 0.0038, 0.0016);
+      pupil.position.set(0, 0.0001, 0.0090);
       eyeGroup.add(pupil);
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0021, 6, 5), m.eyeGlint);
-      glint.position.set(-0.002, 0.003, 0.0124);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0017, 6, 5), m.eyeGlint);
+      glint.position.set(-0.0017, 0.0024, 0.0104);
       eyeGroup.add(glint);
 
-      // Upper lid, skin over the top of the iris.
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), m.skin);
-      lid.scale.set(0.0262, 0.0105, 0.0065);
-      lid.position.set(0, 0.0118, 0.0072);
-      eyeGroup.add(lid);
+      // A narrow upper lid in the socket's own shade.
+      const lidGeo = new THREE.SphereGeometry(1, 12, 7);
+      lidGeo.scale(0.0215, 0.0062, 0.0052);
+      lidGeo.translate(0, 0.0116, 0.0060);
+      this.paintFaceGeometry(lidGeo, 'lid');
+      addMesh(eyeGroup, lidGeo, m.faceSkin, false);
 
-      // Upper lash line with a small outer flick.
+      // Upper lash line with a small outer wing, mirrored for each eye.
       const lashPts = [
-        new THREE.Vector3(-0.0235, 0.0035, 0.0115),
-        new THREE.Vector3(-0.006, 0.0102, 0.0135),
-        new THREE.Vector3(0.016, 0.0085, 0.0122),
-        new THREE.Vector3(0.0255, 0.0045, 0.0098),
+        new THREE.Vector3(-0.0186, 0.0021, 0.0096),
+        new THREE.Vector3(-0.0055, 0.0076, 0.0114),
+        new THREE.Vector3(0.0115, 0.0076, 0.0104),
+        new THREE.Vector3(0.0205, 0.0056, 0.0089),
+        new THREE.Vector3(0.0245, 0.0068, 0.0074),
       ];
-      const lash = addMesh(eyeGroup, tubeGeometry(lashPts, 0.0013, 10, 4, false), m.pupil, false);
+      for (const p of lashPts) p.x *= s;
+      const lash = addMesh(eyeGroup, tubeGeometry(lashPts, 0.00115, 12, 4, false), m.pupil, false);
       lash.castShadow = false;
+      const lowerLashPts = [
+        new THREE.Vector3(0.0035, -0.0066, 0.0086),
+        new THREE.Vector3(0.0125, -0.0069, 0.0080),
+        new THREE.Vector3(0.0195, -0.0039, 0.0070),
+      ];
+      for (const p of lowerLashPts) p.x *= s;
+      const lowerLash = addMesh(eyeGroup, tubeGeometry(lowerLashPts, 0.0005, 8, 3, false), m.brow, false);
+      lowerLash.castShadow = false;
 
-      // Eyebrow: low, softly arched, warmer.
+      // Eyebrow: low, confident, with a restrained arch, mirrored.
       const brow = new THREE.Group();
-      brow.position.set(s * 0.043, 0.1115, 0.1);
+      brow.position.set(s * 0.0395, 0.1032, 0.1005);
       brow.rotation.y = s * 0.16;
       this.head.add(brow);
       this.browGroups.push(brow);
       const browPts = [
-        new THREE.Vector3(-0.025, 0.0005, 0),
-        new THREE.Vector3(-0.008, 0.0042, 0.003),
-        new THREE.Vector3(0.014, 0.0026, 0.001),
-        new THREE.Vector3(0.029, -0.0045, -0.0015),
+        new THREE.Vector3(-0.022, 0.0003, 0),
+        new THREE.Vector3(-0.006, 0.0031, 0.0026),
+        new THREE.Vector3(0.012, 0.0031, 0.0018),
+        new THREE.Vector3(0.026, 0.0009, -0.0004),
       ];
-      addMesh(brow, tubeGeometry(browPts, 0.0029, 10, 4, false), m.brow, false);
+      for (const p of browPts) p.x *= s;
+      addMesh(brow, tubeGeometry(browPts, 0.0022, 12, 4, false), m.brow, false);
     }
 
-    // Nose: a soft bridge and a small tip, no hard nostril geometry.
-    const bridge = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 7), m.skin);
-    bridge.scale.set(0.58, 2.0, 0.72);
-    bridge.position.set(0, 0.06, 0.1015);
-    this.head.add(bridge);
-    const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 8, 7), m.skin);
-    noseTip.scale.set(0.95, 0.66, 0.82);
-    noseTip.position.set(0, 0.0495, 0.1075);
-    this.head.add(noseTip);
-    const noseShade = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), m.skinShade);
-    noseShade.scale.set(1.25, 0.3, 0.45);
-    noseShade.position.set(0, 0.0435, 0.1035);
-    this.head.add(noseShade);
+    // Nose — soft bridge, rounded tip and subtle wings.
+    const bridgeGeo = new THREE.SphereGeometry(0.009, 9, 8);
+    bridgeGeo.scale(0.6, 1.9, 0.78);
+    bridgeGeo.translate(0, 0.06, 0.1022);
+    this.paintFaceGeometry(bridgeGeo, 'simple');
+    addMesh(this.head, bridgeGeo, m.faceSkin);
+    const noseGeo = new THREE.SphereGeometry(0.0084, 9, 7);
+    noseGeo.scale(0.92, 0.64, 0.88);
+    noseGeo.translate(0, 0.0465, 0.1085);
+    this.paintFaceGeometry(noseGeo, 'simple');
+    addMesh(this.head, noseGeo, m.faceSkin);
+    for (const s of [1, -1] as const) {
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.0058, 7, 5), m.skinShade);
+      wing.scale.set(1.05, 0.42, 0.6);
+      wing.position.set(s * 0.0078, 0.0435, 0.105);
+      this.head.add(wing);
+    }
 
-    // Mouth: a small, slightly smiling rose mouth.
+    // Mouth — closed, gently smiling, two-tone lips with a soft seam.
     const mouth = new THREE.Group();
-    mouth.position.set(0, 0.024, 0.1045);
+    mouth.position.set(0, 0.027, 0.1045);
     this.head.add(mouth);
-    const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(0.009, 10, 7), m.lip);
-    lowerLip.scale.set(1.7, 0.58, 0.62);
-    lowerLip.position.set(0, -0.003, 0.001);
+    const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 8), m.lipLight);
+    lowerLip.scale.set(1.7, 0.55, 0.6);
+    lowerLip.position.set(0, -0.0038, 0.0018);
     mouth.add(lowerLip);
     for (const s of [1, -1] as const) {
-      const upperLobe = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), m.lip);
-      upperLobe.scale.set(1.4, 0.48, 0.64);
-      upperLobe.position.set(s * 0.0052, 0.0018, 0.0015);
+      const upperLobe = new THREE.Mesh(new THREE.SphereGeometry(0.0058, 9, 6), m.lip);
+      upperLobe.scale.set(1.45, 0.44, 0.56);
+      upperLobe.position.set(s * 0.005, 0.0007, 0.0016);
       upperLobe.rotation.z = -s * 0.12;
       mouth.add(upperLobe);
+      const corner = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 6, 4), m.lip);
+      corner.scale.set(1.7, 0.48, 0.45);
+      corner.position.set(s * 0.0132, 0.0014, 0.001);
+      mouth.add(corner);
     }
-    const mouthSeam = new THREE.Mesh(new THREE.SphereGeometry(0.005, 6, 4), m.wineDeep);
-    mouthSeam.scale.set(2.6, 0.22, 0.45);
-    mouthSeam.position.set(0, -0.0002, 0.0053);
-    mouth.add(mouthSeam);
+    const seamPts = [
+      new THREE.Vector3(-0.0138, 0.0026, 0.0040),
+      new THREE.Vector3(-0.005, -0.0009, 0.0056),
+      new THREE.Vector3(0.005, -0.0009, 0.0056),
+      new THREE.Vector3(0.0138, 0.003, 0.0040),
+    ];
+    const seam = addMesh(mouth, tubeGeometry(seamPts, 0.0007, 10, 3, false), m.wineDeep, false);
+    seam.castShadow = false;
+    // Philtrum shade.
+    const philtrum = new THREE.Mesh(new THREE.SphereGeometry(0.004, 6, 4), m.skinShade);
+    philtrum.scale.set(0.3, 1.0, 0.22);
+    philtrum.position.set(0, 0.008, 0.103);
+    this.head.add(philtrum);
 
-    // Earrings.
+    // Earrings and a tiny ear cuff.
     for (const s of [1, -1] as const) {
-      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.0115, 0.0018, 3, 12), m.gold);
-      hoop.position.set(s * 0.107, 0.052, 0.009);
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.0105, 0.0016, 3, 12), m.gold);
+      hoop.position.set(s * 0.103, 0.051, 0.008);
       hoop.rotation.y = Math.PI / 2;
       this.head.add(hoop);
-      const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.0065, 0), m.aether);
-      drop.scale.set(0.7, 1.5, 0.7);
-      drop.position.set(s * 0.108, 0.03, 0.01);
+      const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.0062, 0), m.aether);
+      drop.scale.set(0.65, 1.5, 0.65);
+      drop.position.set(s * 0.104, 0.030, 0.010);
       this.head.add(drop);
+      if (s === 1) {
+        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0012, 3, 10, Math.PI * 1.3), m.goldBright);
+        cuff.position.set(s * 0.100, 0.083, 0.002);
+        cuff.rotation.x = Math.PI / 2;
+        cuff.rotation.z = 0.3;
+        this.head.add(cuff);
+      }
     }
 
-    // Circlet resting on the hair.
-    const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.0032, 4, 32), m.goldBright);
+    // Circlet resting on the hairline.
+    const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.119, 0.003, 4, 36), m.goldBright);
     circlet.rotation.x = Math.PI / 2;
     circlet.position.y = 0.158;
-    circlet.scale.z = 0.94;
+    circlet.scale.z = 0.93;
     this.head.add(circlet);
-    const circletGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.012, 0), m.aether);
-    circletGem.scale.set(0.8, 1.5, 0.55);
-    circletGem.position.set(0, 0.169, 0.114);
+    const circletGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.0115, 0), m.aether);
+    circletGem.scale.set(0.75, 1.55, 0.5);
+    circletGem.position.set(0, 0.168, 0.111);
     this.head.add(circletGem);
-    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.035, 3), m.goldBright);
-    crest.position.set(0, 0.19, 0.109);
+    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.005, 0.033, 3), m.goldBright);
+    crest.position.set(0, 0.188, 0.106);
     crest.rotation.x = 0.22;
     this.head.add(crest);
-
-    // A few tiny gold pins at the circlet.
     for (const s of [1, -1] as const) {
       for (let i = 0; i < 2; i++) {
-        const pin = new THREE.Mesh(new THREE.ConeGeometry(0.0032, 0.018, 3), m.gold);
-        const a = s * (0.5 + i * 0.28);
-        pin.position.set(Math.sin(a) * 0.118, 0.165, Math.cos(a) * 0.111);
+        const pin = new THREE.Mesh(new THREE.ConeGeometry(0.003, 0.017, 3), m.gold);
+        const a = s * (0.5 + i * 0.3);
+        pin.position.set(Math.sin(a) * 0.115, 0.165, Math.cos(a) * 0.108);
         pin.rotation.z = -a;
         this.head.add(pin);
       }
@@ -1665,51 +1898,58 @@ export class Mage {
     const capGeo = new THREE.SphereGeometry(
       0.122,
       26,
-      16,
-      THREE.MathUtils.degToRad(110),
-      THREE.MathUtils.degToRad(320),
+      14,
+      THREE.MathUtils.degToRad(138),
+      THREE.MathUtils.degToRad(264),
       0,
-      Math.PI * 0.63,
+      Math.PI * 0.62,
     );
     const capPos = capGeo.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < capPos.count; i++) {
       const x = capPos.getX(i);
       const y = capPos.getY(i);
       const z = capPos.getZ(i);
-      const wobble = 1 + 0.018 * Math.sin(x * 38 + y * 31) + 0.012 * Math.cos(z * 47 - y * 22);
-      capPos.setXYZ(i, x * wobble, y * wobble, z * wobble);
+      const azimuth = Math.atan2(x, z);
+      const groove = 1 + 0.012 * Math.sin(azimuth * 18 + y * 24) + 0.006 * Math.cos(y * 54);
+      const wobble = 1 + 0.016 * Math.sin(x * 38 + y * 31) + 0.01 * Math.cos(z * 47 - y * 22);
+      capPos.setXYZ(i, x * wobble * groove, y * wobble, z * wobble * groove);
     }
     capGeo.computeVertexNormals();
     const cap = new THREE.Mesh(capGeo, m.hair);
-    cap.scale.set(1.018, 1.05, 1.035);
-    cap.position.set(0, 0.106, -0.01);
+    cap.scale.set(0.995, 0.94, 0.955);
+    cap.position.set(0, 0.104, -0.012);
     cap.castShadow = true;
     cap.receiveShadow = true;
     const capColors = new Float32Array(capPos.count * 3);
-    const ivory = new THREE.Color(0xf7ead0);
-    const rootShade = new THREE.Color(0xd8bf94);
+    const ivory = new THREE.Color(0xd3ae6b);
+    const rootShade = new THREE.Color(0x9d7744);
     for (let i = 0; i < capPos.count; i++) {
+      const x = capPos.getX(i);
       const y = capPos.getY(i);
+      const z = capPos.getZ(i);
       const t = clamp(y / 0.125, 0, 1);
       this.tmpColor.copy(rootShade).lerp(ivory, t);
-      capColors[i * 3] = this.tmpColor.r;
-      capColors[i * 3 + 1] = this.tmpColor.g;
-      capColors[i * 3 + 2] = this.tmpColor.b;
+      const azimuth = Math.atan2(z, x);
+      const band = 0.9 + 0.1 * Math.pow(0.5 + 0.5 * Math.sin(azimuth * 15 + y * 22), 1.4);
+      const partShadow = 1 - 0.16 * Math.exp(-((x + 0.02) * (x + 0.02)) / 0.00022) * smoothstep(0.09, 0.18, y);
+      capColors[i * 3] = this.tmpColor.r * band * partShadow;
+      capColors[i * 3 + 1] = this.tmpColor.g * band * partShadow;
+      capColors[i * 3 + 2] = this.tmpColor.b * band * partShadow;
     }
     capGeo.setAttribute('color', new THREE.Float32BufferAttribute(capColors, 3));
     this.head.add(cap);
 
-    // Hair part and hairline rim.
+    // Hair part and hairline rim — a soft side part.
     const partPts = [
-      new THREE.Vector3(0.0, 0.214, 0.055),
-      new THREE.Vector3(0.0, 0.209, 0.0),
-      new THREE.Vector3(0.006, 0.185, -0.062),
-      new THREE.Vector3(0.0, 0.146, -0.108),
+      new THREE.Vector3(-0.022, 0.213, 0.058),
+      new THREE.Vector3(-0.018, 0.209, 0.0),
+      new THREE.Vector3(-0.006, 0.185, -0.06),
+      new THREE.Vector3(0.0, 0.146, -0.106),
     ];
     const partGeo = tubeGeometry(partPts, 0.0018, 14, 4, false);
     const partPos = partGeo.getAttribute('position') as THREE.BufferAttribute;
     const partColors = new Float32Array(partPos.count * 3);
-    const partC = new THREE.Color(0xdac49c);
+    const partC = new THREE.Color(0x8f6b3b);
     for (let i = 0; i < partPos.count; i++) {
       partColors[i * 3] = partC.r;
       partColors[i * 3 + 1] = partC.g;
@@ -1741,18 +1981,21 @@ export class Mage {
       claspGroup.add(ray);
     }
 
+    // A braided crown arcs from the part around the back of the head.
+    this.buildCrownBraid();
+
     // Crown-cover locks: these drape across the cap so it never reads as a dome.
     const crownCovers: Array<{ x: number; z: number; len: number; w: number; rz: number; pal: number }> = [
-      { x: -0.078, z: -0.03, len: 0.2, w: 0.075, rz: -0.26, pal: 3 },
-      { x: -0.03, z: -0.015, len: 0.23, w: 0.088, rz: -0.1, pal: 1 },
-      { x: 0.028, z: -0.015, len: 0.23, w: 0.088, rz: 0.1, pal: 2 },
-      { x: 0.076, z: -0.03, len: 0.2, w: 0.075, rz: 0.26, pal: 3 },
+      { x: -0.08, z: -0.028, len: 0.21, w: 0.078, rz: -0.24, pal: 3 },
+      { x: -0.032, z: -0.012, len: 0.25, w: 0.09, rz: -0.09, pal: 1 },
+      { x: 0.03, z: -0.012, len: 0.25, w: 0.09, rz: 0.1, pal: 2 },
+      { x: 0.078, z: -0.028, len: 0.21, w: 0.078, rz: 0.24, pal: 3 },
     ];
     for (let i = 0; i < crownCovers.length; i++) {
       const c = crownCovers[i];
       this.addHairChain({
-        anchor: new THREE.Vector3(c.x, 0.188, c.z),
-        lengths: [0.1, 0.1],
+        anchor: new THREE.Vector3(c.x, 0.19, c.z),
+        lengths: [0.12, 0.12],
         width: c.w,
         tipScale: 0.29,
         restX: 0.24,
@@ -1774,9 +2017,9 @@ export class Mage {
     for (const s of [1, -1] as const) {
       this.addHairChain({
         anchor: new THREE.Vector3(s * 0.038, 0.212, 0.028),
-        lengths: [0.08, 0.08, 0.06],
-        width: 0.073,
-        tipScale: 0.22,
+        lengths: [0.1, 0.09, 0.07],
+        width: 0.075,
+        tipScale: 0.18,
         restX: 0.45,
         restZ: s * 0.13,
         bendX: [0, -0.08, -0.12],
@@ -1812,6 +2055,61 @@ export class Mage {
       rows: 3,
     });
 
+    // Four swept crown locks cover the top of the cap and give a clear part.
+    const crownSweeps = [
+      { x: -0.072, z: 0.02, w: 0.078, rz: -0.16, pal: 1 },
+      { x: -0.028, z: 0.03, w: 0.085, rz: -0.05, pal: 2 },
+      { x: 0.024, z: 0.03, w: 0.085, rz: 0.06, pal: 1 },
+      { x: 0.072, z: 0.02, w: 0.078, rz: 0.17, pal: 0 },
+    ];
+    for (let i = 0; i < crownSweeps.length; i++) {
+      const c = crownSweeps[i];
+      this.addHairChain({
+        anchor: new THREE.Vector3(c.x, 0.211, c.z),
+        lengths: [0.09, 0.1, 0.08],
+        width: c.w,
+        tipScale: 0.18,
+        restX: 1.12,
+        restZ: c.rz,
+        bendX: [0, -0.3, -0.42],
+        bendZ: [0, c.rz * 0.5, c.rz * 0.8],
+        palette: c.pal,
+        phase: 0.5 + i * 1.1,
+        flutter: 0.008,
+        stiffness: 8,
+        response: 0.5,
+        ridge: -0.004,
+        curveZ: -0.015,
+        columns: 4,
+        rows: 3,
+      });
+    }
+    // Back-of-crown cover locks hide the cap and soften the bun's base.
+    for (const c of [
+      { x: -0.062, z: -0.05, rz: -0.22, pal: 1 },
+      { x: 0.0, z: -0.064, rz: 0.02, pal: 2 },
+      { x: 0.062, z: -0.05, rz: 0.22, pal: 0 },
+    ]) {
+      this.addHairChain({
+        anchor: new THREE.Vector3(c.x, 0.206, c.z),
+        lengths: [0.1, 0.1, 0.075],
+        width: 0.086,
+        tipScale: 0.16,
+        restX: 0.95,
+        restZ: c.rz,
+        bendX: [0, -0.32, -0.38],
+        bendZ: [0, c.rz * 0.5, c.rz * 0.8],
+        palette: c.pal,
+        phase: 2.2 + c.x * 8,
+        flutter: 0.008,
+        stiffness: 8.2,
+        response: 0.5,
+        ridge: -0.004,
+        curveZ: -0.01,
+        columns: 4,
+        rows: 3,
+      });
+    }
     // Gathered half-up locks beneath the clasp.
     for (const g of [
       { x: -0.04, rz: -0.34, pal: 1 },
@@ -1820,9 +2118,9 @@ export class Mage {
     ]) {
       this.addHairChain({
         anchor: new THREE.Vector3(g.x, 0.145, -0.128),
-        lengths: [0.1, 0.09],
-        width: 0.042,
-        tipScale: 0.2,
+        lengths: [0.12, 0.1],
+        width: 0.056,
+        tipScale: 0.16,
         restX: 0.18,
         restZ: g.rz,
         bendX: [0, 0.1],
@@ -1841,22 +2139,22 @@ export class Mage {
 
     // Deep underlayer: width and warmth behind the main locks.
     const under: Array<{ x: number; fan: number; len: number; w: number; phase: number }> = [
-      { x: -0.088, fan: -0.22, len: 0.52, w: 0.082, phase: 1.3 },
-      { x: -0.03, fan: -0.06, len: 0.58, w: 0.09, phase: 2.7 },
-      { x: 0.03, fan: 0.06, len: 0.57, w: 0.09, phase: 3.6 },
-      { x: 0.088, fan: 0.22, len: 0.51, w: 0.082, phase: 4.1 },
+      { x: -0.102, fan: -0.18, len: 0.55, w: 0.105, phase: 1.3 },
+      { x: -0.036, fan: -0.05, len: 0.61, w: 0.115, phase: 2.7 },
+      { x: 0.036, fan: 0.05, len: 0.6, w: 0.115, phase: 3.6 },
+      { x: 0.102, fan: 0.18, len: 0.54, w: 0.105, phase: 4.1 },
     ];
     for (let i = 0; i < under.length; i++) {
       const c = under[i];
       this.addHairChain({
-        anchor: new THREE.Vector3(c.x, 0.125, -0.108),
+        anchor: new THREE.Vector3(c.x, 0.122, -0.11),
         lengths: [c.len * 0.35, c.len * 0.34, c.len * 0.31],
         width: c.w,
-        tipScale: 0.34,
-        restX: 0.13,
+        tipScale: 0.3,
+        restX: 0.15,
         restZ: c.fan,
-        bendX: [0, 0.06, -0.02],
-        bendZ: [0, c.fan * 0.8, c.fan * 0.6],
+        bendX: [0, 0.06, -0.025],
+        bendZ: [0, c.fan * 0.7, c.fan * 0.45],
         palette: 3,
         phase: c.phase,
         flutter: 0.02,
@@ -1869,7 +2167,7 @@ export class Mage {
       });
     }
 
-    // Main long locks: eight overlapping ribbons for a full fall of hair.
+    // Main long locks: a full, overlapping fall of hair.
     const mains: Array<{
       x: number;
       y: number;
@@ -1881,14 +2179,14 @@ export class Mage {
       phase: number;
       bendX: number[];
     }> = [
-      { x: -0.1, y: 0.145, z: -0.086, lengths: [0.21, 0.2, 0.18], w: 0.062, pal: 1, fan: -0.26, phase: 0.4, bendX: [0, -0.02, 0.04] },
-      { x: -0.073, y: 0.153, z: -0.099, lengths: [0.24, 0.23, 0.2], w: 0.07, pal: 0, fan: -0.18, phase: 1.0, bendX: [0, 0.02, 0.05] },
-      { x: -0.045, y: 0.159, z: -0.108, lengths: [0.26, 0.25, 0.22], w: 0.073, pal: 2, fan: -0.09, phase: 1.7, bendX: [0, 0.03, 0.04] },
-      { x: -0.015, y: 0.162, z: -0.113, lengths: [0.28, 0.27, 0.24], w: 0.07, pal: 0, fan: -0.03, phase: 2.4, bendX: [0, 0.04, 0.05] },
-      { x: 0.016, y: 0.161, z: -0.112, lengths: [0.27, 0.26, 0.24], w: 0.071, pal: 2, fan: 0.03, phase: 3.1, bendX: [0, 0.03, 0.05] },
-      { x: 0.047, y: 0.157, z: -0.106, lengths: [0.25, 0.24, 0.21], w: 0.072, pal: 1, fan: 0.1, phase: 3.8, bendX: [0, 0.02, 0.04] },
-      { x: 0.076, y: 0.149, z: -0.096, lengths: [0.23, 0.22, 0.19], w: 0.066, pal: 2, fan: 0.19, phase: 4.5, bendX: [0, 0.0, 0.04] },
-      { x: 0.101, y: 0.14, z: -0.082, lengths: [0.2, 0.19, 0.17], w: 0.058, pal: 0, fan: 0.27, phase: 5.2, bendX: [0, -0.02, 0.04] },
+      { x: -0.11, y: 0.142, z: -0.084, lengths: [0.22, 0.21, 0.19], w: 0.086, pal: 1, fan: -0.2, phase: 0.4, bendX: [0, -0.02, 0.05] },
+      { x: -0.082, y: 0.15, z: -0.098, lengths: [0.25, 0.24, 0.21], w: 0.098, pal: 0, fan: -0.13, phase: 1.0, bendX: [0, 0.02, 0.05] },
+      { x: -0.052, y: 0.158, z: -0.108, lengths: [0.27, 0.26, 0.23], w: 0.102, pal: 2, fan: -0.06, phase: 1.7, bendX: [0, 0.035, 0.045] },
+      { x: -0.018, y: 0.162, z: -0.112, lengths: [0.29, 0.28, 0.25], w: 0.098, pal: 0, fan: -0.02, phase: 2.4, bendX: [0, 0.04, 0.03] },
+      { x: 0.018, y: 0.162, z: -0.112, lengths: [0.28, 0.27, 0.25], w: 0.1, pal: 2, fan: 0.03, phase: 3.1, bendX: [0, 0.03, 0.045] },
+      { x: 0.052, y: 0.157, z: -0.106, lengths: [0.26, 0.25, 0.22], w: 0.1, pal: 1, fan: 0.08, phase: 3.8, bendX: [0, 0.025, 0.04] },
+      { x: 0.083, y: 0.149, z: -0.095, lengths: [0.24, 0.23, 0.2], w: 0.09, pal: 2, fan: 0.15, phase: 4.5, bendX: [0, 0.0, 0.04] },
+      { x: 0.111, y: 0.138, z: -0.078, lengths: [0.21, 0.2, 0.18], w: 0.08, pal: 0, fan: 0.22, phase: 5.2, bendX: [0, -0.02, 0.04] },
     ];
     for (let i = 0; i < mains.length; i++) {
       const b = mains[i];
@@ -1896,14 +2194,14 @@ export class Mage {
         anchor: new THREE.Vector3(b.x, b.y, b.z),
         lengths: b.lengths,
         width: b.w,
-        tipScale: 0.14,
+        tipScale: 0.12,
         restX: 0.07,
         restZ: b.fan,
         bendX: b.bendX,
-        bendZ: [0, b.fan * 0.4, b.fan * 0.7],
+        bendZ: [0, b.fan * 0.45, b.fan * 0.8],
         palette: b.pal,
         phase: b.phase,
-        flutter: 0.017,
+        flutter: 0.016,
         stiffness: 7.2,
         response: 1,
         ridge: -0.006,
@@ -1912,24 +2210,50 @@ export class Mage {
         rows: 3,
       });
       if (i === 2 || i === 5) {
-        const cuff = new THREE.Mesh(new THREE.TorusGeometry(b.w * 0.44, 0.0028, 3, 10), m.gold);
+        const cuff = new THREE.Mesh(new THREE.TorusGeometry(b.w * 0.38, 0.0028, 3, 10), m.gold);
         cuff.rotation.x = Math.PI / 2;
-        cuff.position.y = -0.11;
-        chain.joints[2].add(cuff);
+        cuff.position.y = -0.12;
+        chain.joints[1].add(cuff);
       }
       if (i === 3) {
-        const bead = new THREE.Mesh(new THREE.OctahedronGeometry(0.006, 0), m.goldBright);
+        const bead = new THREE.Mesh(new THREE.OctahedronGeometry(0.0062, 0), m.goldBright);
         bead.position.y = -b.lengths[2] + 0.006;
         chain.joints[2].add(bead);
       }
     }
 
+    // Short over-layer locks that sit over the main fall and catch highlights.
+    const over: Array<{ x: number; z: number; lengths: number[]; w: number; fan: number; pal: number; phase: number }> = [
+      { x: -0.074, z: -0.122, lengths: [0.17, 0.16, 0.14], w: 0.082, fan: -0.16, pal: 2, phase: 0.7 },
+      { x: -0.006, z: -0.13, lengths: [0.2, 0.18, 0.16], w: 0.09, fan: 0.03, pal: 0, phase: 2.1 },
+      { x: 0.066, z: -0.124, lengths: [0.17, 0.16, 0.14], w: 0.08, fan: 0.17, pal: 2, phase: 4.6 },
+    ];
+    for (const o of over) {
+      this.addHairChain({
+        anchor: new THREE.Vector3(o.x, 0.158, o.z),
+        lengths: o.lengths,
+        width: o.w,
+        tipScale: 0.16,
+        restX: 0.16,
+        restZ: o.fan,
+        bendX: [0, 0.02, 0.03],
+        bendZ: [0, o.fan * 0.4, o.fan * 0.6],
+        palette: o.pal,
+        phase: o.phase,
+        flutter: 0.02,
+        stiffness: 6.8,
+        response: 1.05,
+        ridge: -0.004,
+        curveZ: -0.018,
+        columns: 3,
+        rows: 3,
+      });
+    }
+
     // Fine, luminous over-strands.
     const highlights: Array<{ x: number; z: number; lengths: number[]; w: number; fan: number; phase: number }> = [
-      { x: -0.078, z: -0.117, lengths: [0.18, 0.18, 0.16], w: 0.019, fan: -0.2, phase: 0.8 },
       { x: -0.032, z: -0.124, lengths: [0.21, 0.2, 0.18], w: 0.018, fan: -0.07, phase: 1.5 },
       { x: 0.04, z: -0.123, lengths: [0.21, 0.2, 0.18], w: 0.018, fan: 0.08, phase: 3.4 },
-      { x: 0.085, z: -0.115, lengths: [0.18, 0.18, 0.16], w: 0.017, fan: 0.21, phase: 4.7 },
     ];
     for (let i = 0; i < highlights.length; i++) {
       const h = highlights[i];
@@ -1984,16 +2308,16 @@ export class Mage {
     for (const s of [1, -1] as const) {
       this.addHairChain({
         anchor: new THREE.Vector3(s * 0.101, 0.148, 0.026),
-        lengths: [0.14, 0.13, 0.11],
-        width: 0.043,
-        tipScale: 0.11,
+        lengths: [0.15, 0.14, 0.12],
+        width: 0.046,
+        tipScale: 0.08,
         restX: -0.06,
-        restZ: s * 0.12,
+        restZ: s * 0.1,
         bendX: [0, -0.02, 0.0],
-        bendZ: [0, s * 0.05, s * 0.04],
+        bendZ: [0, s * 0.04, s * 0.04],
         palette: s === 1 ? 2 : 0,
         phase: 0.7 + s * 0.3,
-        flutter: 0.017,
+        flutter: 0.015,
         stiffness: 7,
         response: 1.15,
         ridge: 0.002,
@@ -2003,16 +2327,16 @@ export class Mage {
       });
       this.addHairChain({
         anchor: new THREE.Vector3(s * 0.098, 0.132, -0.038),
-        lengths: [0.16, 0.15, 0.13],
-        width: 0.054,
-        tipScale: 0.15,
+        lengths: [0.18, 0.17, 0.15],
+        width: 0.058,
+        tipScale: 0.12,
         restX: 0.1,
-        restZ: s * 0.18,
+        restZ: s * 0.15,
         bendX: [0, 0.02, 0.0],
-        bendZ: [0, s * 0.05, s * 0.05],
+        bendZ: [0, s * 0.04, s * 0.05],
         palette: s === 1 ? 1 : 3,
         phase: 1.9 + s * 0.4,
-        flutter: 0.022,
+        flutter: 0.02,
         stiffness: 6.4,
         response: 1.1,
         ridge: -0.004,
@@ -2037,14 +2361,18 @@ export class Mage {
       phase: number;
       cols: number;
     }> = [
-      { x: 0.012, y: 0.203, z: 0.073, segs: [0.045, 0.04, 0.032], w: 0.055, rx: -0.72, rz: 0.28, bendX: [0, 0.25, 0.18], bendZ: [0, 0.12, 0.08], pal: 2, phase: 0.2, cols: 4 },
-      { x: -0.016, y: 0.204, z: 0.071, segs: [0.048, 0.043, 0.035], w: 0.058, rx: -0.7, rz: -0.3, bendX: [0, 0.24, 0.16], bendZ: [0, -0.12, -0.08], pal: 1, phase: 0.8, cols: 4 },
-      { x: 0.052, y: 0.198, z: 0.06, segs: [0.055, 0.05, 0.04], w: 0.048, rx: -0.5, rz: 0.45, bendX: [0, 0.16, 0.12], bendZ: [0, 0.18, 0.12], pal: 1, phase: 1.5, cols: 3 },
-      { x: -0.058, y: 0.196, z: 0.058, segs: [0.058, 0.052, 0.042], w: 0.05, rx: -0.48, rz: -0.47, bendX: [0, 0.14, 0.12], bendZ: [0, -0.18, -0.12], pal: 2, phase: 2.4, cols: 3 },
-      { x: 0.086, y: 0.186, z: 0.038, segs: [0.06, 0.055, 0.045], w: 0.036, rx: -0.3, rz: 0.6, bendX: [0, 0.1, 0.06], bendZ: [0, 0.14, 0.1], pal: 0, phase: 3.2, cols: 3 },
-      { x: -0.088, y: 0.184, z: 0.036, segs: [0.062, 0.056, 0.046], w: 0.037, rx: -0.28, rz: -0.62, bendX: [0, 0.1, 0.06], bendZ: [0, -0.14, -0.1], pal: 3, phase: 4.0, cols: 3 },
-      { x: -0.002, y: 0.204, z: 0.078, segs: [0.035, 0.03], w: 0.022, rx: -0.8, rz: 0.1, bendX: [0, 0.16], bendZ: [0, 0.04], pal: 2, phase: 5.1, cols: 2 },
-      { x: 0.035, y: 0.202, z: 0.07, segs: [0.04, 0.035], w: 0.018, rx: -0.65, rz: 0.25, bendX: [0, 0.1], bendZ: [0, 0.08], pal: 0, phase: 5.6, cols: 2 },
+      { x: -0.005, y: 0.188, z: 0.078, segs: [0.042, 0.035, 0.028], w: 0.062, rx: -0.42, rz: 0.1, bendX: [0, -0.01, 0.02], bendZ: [0, 0.06, 0.04], pal: 2, phase: 2.2, cols: 3 },
+      { x: -0.072, y: 0.184, z: 0.072, segs: [0.035, 0.03, 0.025], w: 0.052, rx: -0.35, rz: -0.22, bendX: [0, -0.03, 0.02], bendZ: [0, -0.04, -0.02], pal: 3, phase: 1.1, cols: 3 },
+      { x: -0.028, y: 0.188, z: 0.075, segs: [0.04, 0.033, 0.027], w: 0.06, rx: -0.4, rz: 0.18, bendX: [0, -0.02, 0.02], bendZ: [0, 0.08, 0.05], pal: 1, phase: 1.9, cols: 3 },
+      { x: 0.014, y: 0.187, z: 0.074, segs: [0.04, 0.035, 0.028], w: 0.055, rx: -0.38, rz: 0.35, bendX: [0, -0.01, 0.02], bendZ: [0, 0.1, 0.06], pal: 2, phase: 2.6, cols: 3 },
+      { x: 0.06, y: 0.18, z: 0.065, segs: [0.04, 0.035, 0.028], w: 0.046, rx: -0.3, rz: 0.44, bendX: [0, 0.0, 0.02], bendZ: [0, 0.09, 0.05], pal: 1, phase: 3.3, cols: 3 },
+      { x: -0.03, y: 0.2, z: 0.075, segs: [0.05, 0.045, 0.035], w: 0.062, rx: -0.9, rz: 0.42, bendX: [0, 0.3, 0.2], bendZ: [0, 0.2, 0.14], pal: 2, phase: 0.2, cols: 4 },
+      { x: -0.015, y: 0.201, z: 0.072, segs: [0.055, 0.048, 0.038], w: 0.056, rx: -0.88, rz: 0.28, bendX: [0, 0.28, 0.18], bendZ: [0, 0.16, 0.11], pal: 1, phase: 0.8, cols: 4 },
+      { x: 0.008, y: 0.199, z: 0.069, segs: [0.05, 0.045, 0.035], w: 0.05, rx: -0.84, rz: 0.45, bendX: [0, 0.24, 0.15], bendZ: [0, 0.14, 0.1], pal: 2, phase: 2.9, cols: 3 },
+      { x: -0.05, y: 0.194, z: 0.064, segs: [0.055, 0.05, 0.04], w: 0.052, rx: -0.65, rz: -0.32, bendX: [0, 0.18, 0.11], bendZ: [0, -0.1, -0.07], pal: 0, phase: 1.5, cols: 3 },
+      { x: 0.035, y: 0.196, z: 0.06, segs: [0.05, 0.045, 0.038], w: 0.045, rx: -0.58, rz: 0.4, bendX: [0, 0.15, 0.1], bendZ: [0, 0.11, 0.07], pal: 2, phase: 2.4, cols: 3 },
+      { x: -0.075, y: 0.187, z: 0.045, segs: [0.05, 0.045, 0.038], w: 0.038, rx: -0.4, rz: -0.36, bendX: [0, 0.1, 0.06], bendZ: [0, -0.07, -0.05], pal: 3, phase: 3.2, cols: 3 },
+      { x: 0.06, y: 0.189, z: 0.047, segs: [0.05, 0.045, 0.038], w: 0.038, rx: -0.36, rz: 0.4, bendX: [0, 0.08, 0.05], bendZ: [0, 0.07, 0.04], pal: 0, phase: 4.0, cols: 3 },
     ];
     for (const f of fringe) {
       this.addHairChain({
@@ -2070,6 +2398,61 @@ export class Mage {
 
     // Side braid, built as three twisted strands with gold cuffs.
     this.buildBraid();
+    // A coiled half-up knot gives the crown a rounded, styled silhouette.
+    this.buildHairKnot();
+    this.finalizeHairMesh();
+  }
+
+  private buildHairKnot(): void {
+    const m = this.mats;
+    const center = new THREE.Vector3(0, 0.207, -0.045);
+    const topColor = new THREE.Color(0xe2c98e);
+    const tipColor = new THREE.Color(0xb98644);
+    for (let loop = 0; loop < 3; loop++) {
+      const points: THREE.Vector3[] = [];
+      const count = 22;
+      for (let i = 0; i <= count; i++) {
+        const t = i / count;
+        const a = t * TAU + loop * 1.9;
+        const r = 0.04 * (1 - 0.25 * Math.abs(Math.sin(a)));
+        points.push(
+          new THREE.Vector3(
+            center.x + Math.cos(a) * r,
+            center.y + Math.sin(a) * 0.026 + loop * 0.009,
+            center.z + Math.sin(a * 1.15 + loop) * 0.02 + 0.006,
+          ),
+        );
+      }
+      const geo = tubeGeometry(points, 0.014, 22, 4, false);
+      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      const colors = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const t = clamp((pos.getY(i) - 0.17) / 0.09, 0, 1);
+        this.tmpColor.copy(topColor).lerp(tipColor, t);
+        const edge = 0.94 + 0.06 * Math.sin(i * 0.9);
+        colors[i * 3] = this.tmpColor.r * edge;
+        colors[i * 3 + 1] = this.tmpColor.g * edge;
+        colors[i * 3 + 2] = this.tmpColor.b * edge;
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      addMesh(this.head, geo, m.hair, true);
+    }
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.004, 3, 16), m.gold);
+    cuff.position.set(0, 0.187, -0.043);
+    cuff.rotation.x = Math.PI / 2.2;
+    this.head.add(cuff);
+    // Two crossed pins with aether heads.
+    for (const s of [1, -1] as const) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.09, 4), m.goldBright);
+      pin.position.set(s * 0.018, 0.223, -0.045);
+      pin.rotation.z = s * 0.9;
+      pin.rotation.x = 0.2;
+      this.head.add(pin);
+      const bead = new THREE.Mesh(new THREE.OctahedronGeometry(0.006, 0), m.aether);
+      bead.position.set(s * 0.041, 0.237, -0.045);
+      bead.scale.set(0.7, 1.3, 0.6);
+      this.head.add(bead);
+    }
   }
 
   private addHairChain(opts: {
@@ -2091,55 +2474,122 @@ export class Mage {
     bendX?: number[];
     bendZ?: number[];
   }): HairChain {
-    const m = this.mats;
-    const root = new THREE.Group();
+    const baseBone = this.hairBones.length;
+    const root = new THREE.Bone();
+    root.name = 'hair-bone';
     root.position.copy(opts.anchor);
     this.head.add(root);
-    const joints: THREE.Group[] = [root];
+    this.hairBones.push(root);
+
+    const joints: THREE.Bone[] = [root];
     const baseX: number[] = [opts.restX];
     const baseZ: number[] = [opts.restZ];
-    let total = 0;
-    for (const l of opts.lengths) total += l;
-
-    let consumed = 0;
-    for (let i = 0; i < opts.lengths.length; i++) {
-      // Each segment hangs from the joint above it. Create the joint first,
-      // then the ribbon pivots at that joint's origin.
-      if (i > 0) {
-        const joint = new THREE.Group();
-        joint.position.y = -opts.lengths[i - 1];
-        joints[i - 1].add(joint);
-        joints.push(joint);
-        baseX.push(opts.bendX?.[i] ?? opts.restX * 0.32 + 0.014 * i);
-        baseZ.push(opts.bendZ?.[i] ?? opts.restZ * 0.18);
-      }
-      const parent = joints[i];
-      const len = opts.lengths[i];
-      const t0 = consumed / total;
-      const t1 = (consumed + len) / total;
-      consumed += len;
-      const col = this.hairMatColors[opts.palette % this.hairMatColors.length];
-      const topColor = this.tmpColor.copy(col[0]).lerp(col[1], t0 * 0.8).clone();
-      const botColor = this.tmpColor.copy(col[0]).lerp(col[1], Math.min(1, t1 * 1.08)).clone();
-      const wTop = opts.width * lerp(1, opts.tipScale, t0);
-      const wBot = opts.width * lerp(1, opts.tipScale, t1);
-      const geo = lockGeometry({
-        length: len,
-        widthTop: wTop,
-        widthBottom: wBot,
-        thicknessTop: Math.max(0.0035, wTop * 0.34),
-        thicknessBottom: Math.max(0.0018, wBot * 0.3),
-        rows: opts.rows ?? 3,
-        radial: 6,
-        curveX: 0,
-        curveZ: opts.curveZ,
-        colorTop: topColor,
-        colorBottom: botColor,
-        edgeShade: 0.05,
-      });
-      const mesh = addMesh(parent, geo, m.hair);
-      mesh.castShadow = true;
+    for (let i = 1; i < opts.lengths.length; i++) {
+      const bone = new THREE.Bone();
+      bone.name = 'hair-bone';
+      bone.position.y = -opts.lengths[i - 1];
+      joints[i - 1].add(bone);
+      joints.push(bone);
+      this.hairBones.push(bone);
+      baseX.push(opts.bendX?.[i] ?? opts.restX * 0.32 + 0.014 * i);
+      baseZ.push(opts.bendZ?.[i] ?? opts.restZ * 0.18);
     }
+
+    const total = opts.lengths.reduce((a, b) => a + b, 0);
+    const cum: number[] = [0];
+    for (const length of opts.lengths) cum.push(cum[cum.length - 1] + length);
+    const rows = Math.max(4, opts.lengths.length * 2 - 1);
+    const radial = opts.width >= 0.075 ? 6 : 5;
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const triangles: number[] = [];
+    const boneIndices: number[] = [];
+    const boneWeights: number[] = [];
+    const palette = this.hairMatColors[opts.palette % this.hairMatColors.length];
+    const topColor = palette[0];
+    const tipColor = palette[1];
+
+    for (let r = 0; r <= rows; r++) {
+      const t = r / rows;
+      const distance = total * t;
+      let seg = 0;
+      while (seg < opts.lengths.length - 1 && distance > cum[seg + 1]) seg++;
+      const localT = clamp((distance - cum[seg]) / Math.max(0.0001, opts.lengths[seg]), 0, 1);
+      const nextWeight = seg < opts.lengths.length - 1 ? smoothstep(0, 1, localT) : 0;
+      const width =
+        opts.width *
+        lerp(1, opts.tipScale, Math.pow(t, 0.92)) *
+        (1 + 0.055 * Math.sin(Math.PI * t));
+      const thickness = Math.max(0.0022, width * lerp(0.44, 0.26, t));
+      const centreZ = opts.curveZ * t * t;
+      const y = opts.anchor.y - distance;
+      this.tmpColor.copy(topColor).lerp(tipColor, Math.min(1, t * 1.06));
+      const rootShade = lerp(0.74, 1, smoothstep(0, 0.14, t));
+      const strandPhase = opts.phase * 1.7;
+      for (let j = 0; j < radial; j++) {
+        const a = (j / radial) * TAU;
+        const sa = Math.sin(a);
+        const ca = Math.cos(a);
+        const lobe = 1 + 0.04 * Math.sin(a * 3 + strandPhase + t * 2.6);
+        positions.push(
+          opts.anchor.x + sa * width * 0.5 * lobe,
+          y,
+          opts.anchor.z + centreZ + ca * thickness * 0.5 * lobe,
+        );
+        const edge =
+          (0.93 + 0.1 * ca + 0.04 * Math.sin(a * 3 + strandPhase + t * 19)) * rootShade;
+        colors.push(
+          this.tmpColor.r * edge,
+          this.tmpColor.g * edge,
+          this.tmpColor.b * edge,
+        );
+        const currentBone = baseBone + seg;
+        const nextBone = baseBone + Math.min(seg + 1, opts.lengths.length - 1);
+        boneIndices.push(currentBone, nextBone, 0, 0);
+        boneWeights.push(1 - nextWeight, nextWeight, 0, 0);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let j = 0; j < radial; j++) {
+        const j2 = (j + 1) % radial;
+        const a = r * radial + j;
+        const b = r * radial + j2;
+        const c = (r + 1) * radial + j2;
+        const d = (r + 1) * radial + j;
+        triangles.push(a, d, c, a, c, b);
+      }
+    }
+    // Closed tip.
+    const tipIndex = positions.length / 3;
+    this.tmpColor.copy(topColor).lerp(tipColor, 1);
+    positions.push(opts.anchor.x, opts.anchor.y - total, opts.anchor.z + opts.curveZ);
+    colors.push(this.tmpColor.r, this.tmpColor.g, this.tmpColor.b);
+    boneIndices.push(baseBone + opts.lengths.length - 1, 0, 0, 0);
+    boneWeights.push(1, 0, 0, 0);
+    const lastRing = rows * radial;
+    for (let j = 0; j < radial; j++) {
+      const j2 = (j + 1) % radial;
+      triangles.push(tipIndex, lastRing + j, lastRing + j2);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(triangles);
+    geo.computeVertexNormals();
+    const normals = geo.getAttribute('normal') as THREE.BufferAttribute;
+    const offset = this.hairSkinPositions.length / 3;
+    for (let i = 0; i < positions.length; i++) this.hairSkinPositions.push(positions[i]);
+    for (let i = 0; i < normals.count; i++) {
+      this.hairSkinNormals.push(normals.getX(i), normals.getY(i), normals.getZ(i));
+    }
+    for (let i = 0; i < colors.length; i++) this.hairSkinColors.push(colors[i]);
+    for (let i = 0; i < triangles.length; i++) this.hairSkinTriangles.push(triangles[i] + offset);
+    for (let i = 0; i < boneIndices.length; i++) {
+      this.hairSkinBoneIndex.push(boneIndices[i]);
+      this.hairSkinBoneWeight.push(boneWeights[i]);
+    }
+    geo.dispose();
 
     const chain: HairChain = {
       joints,
@@ -2154,6 +2604,124 @@ export class Mage {
     };
     this.hairChains.push(chain);
     return chain;
+  }
+
+  /**
+   * One skinned mesh carries every hair lock. Bones retain the authored
+   * two/three-joint lag chains, but the cost is a single draw call and the
+   * locks bend smoothly across segment boundaries.
+   */
+  private finalizeHairMesh(): void {
+    if (this.hairSkinPositions.length === 0) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.hairSkinPositions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.hairSkinNormals, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.hairSkinColors, 3));
+    geo.setAttribute(
+      'skinIndex',
+      new THREE.Uint16BufferAttribute(new Uint16Array(this.hairSkinBoneIndex), 4),
+    );
+    geo.setAttribute(
+      'skinWeight',
+      new THREE.Float32BufferAttribute(new Float32Array(this.hairSkinBoneWeight), 4),
+    );
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(this.hairSkinTriangles), 1));
+    geo.computeBoundingSphere();
+
+    const mesh = new THREE.SkinnedMesh(geo, this.mats.hair);
+    mesh.name = 'SeraphineHair';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    this.head.add(mesh);
+    this.root.updateMatrixWorld(true);
+    mesh.bind(new THREE.Skeleton(this.hairBones));
+    for (const chain of this.hairChains) {
+      for (let i = 0; i < chain.joints.length; i++) {
+        chain.joints[i].rotation.x = chain.baseX[i];
+        chain.joints[i].rotation.z = chain.baseZ[i];
+      }
+    }
+    this.root.updateMatrixWorld(true);
+    this.hairSkinned = mesh;
+    this.hairSkinPositions = [];
+    this.hairSkinNormals = [];
+    this.hairSkinColors = [];
+    this.hairSkinTriangles = [];
+    this.hairSkinBoneIndex = [];
+    this.hairSkinBoneWeight = [];
+  }
+
+  private buildCrownBraid(): void {
+    const m = this.mats;
+    const points = [
+      new THREE.Vector3(-0.026, 0.213, 0.05),
+      new THREE.Vector3(-0.056, 0.218, -0.004),
+      new THREE.Vector3(-0.042, 0.21, -0.074),
+      new THREE.Vector3(0.01, 0.185, -0.119),
+      new THREE.Vector3(0.07, 0.145, -0.114),
+      new THREE.Vector3(0.106, 0.104, -0.059),
+      new THREE.Vector3(0.113, 0.079, -0.004),
+    ];
+    const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.5);
+    const center = new THREE.Vector3(0, 0.1, 0);
+    const topColor = new THREE.Color(0xf5e5c2);
+    const tipColor = new THREE.Color(0xd5ac6b);
+    const radial = new THREE.Vector3();
+    const tangent = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    for (let strand = 0; strand < 3; strand++) {
+      const strandPts: THREE.Vector3[] = [];
+      const samples = 30;
+      for (let i = 0; i <= samples; i++) {
+        const t = i / samples;
+        const p = curve.getPoint(t);
+        tangent.copy(curve.getTangent(t)).normalize();
+        radial.copy(p).sub(center).normalize();
+        side.crossVectors(tangent, radial).normalize();
+        const angle = t * Math.PI * 5.2 + (strand / 3) * TAU;
+        const r = 0.0075 * (1 - 0.18 * t);
+        strandPts.push(
+          new THREE.Vector3(
+            p.x + radial.x * 0.005 + (radial.x * Math.cos(angle) + side.x * Math.sin(angle)) * r,
+            p.y + radial.y * 0.005 + (radial.y * Math.cos(angle) + side.y * Math.sin(angle)) * r,
+            p.z + radial.z * 0.005 + (radial.z * Math.cos(angle) + side.z * Math.sin(angle)) * r,
+          ),
+        );
+      }
+      const geo = tubeGeometry(strandPts, 0.0044, 26, 4, false);
+      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      const colors = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const t = clamp(-(pos.getY(i) - 0.21) / 0.27, 0, 1);
+        this.tmpColor.copy(topColor).lerp(tipColor, t);
+        colors[i * 3] = this.tmpColor.r;
+        colors[i * 3 + 1] = this.tmpColor.g;
+        colors[i * 3 + 2] = this.tmpColor.b;
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      addMesh(this.head, geo, m.hair, true);
+    }
+    // Gold cuffs and a small dawnstone at the braid's end.
+    for (const t of [0.25, 0.72]) {
+      const p = curve.getPoint(t);
+      radial.copy(p).sub(center).normalize();
+      tangent.copy(curve.getTangent(t)).normalize();
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0022, 3, 12), m.gold);
+      cuff.position.set(p.x + radial.x * 0.012, p.y + radial.y * 0.012, p.z + radial.z * 0.012);
+      cuff.lookAt(
+        cuff.position.x + tangent.x,
+        cuff.position.y + tangent.y,
+        cuff.position.z + tangent.z,
+      );
+      this.head.add(cuff);
+    }
+    const end = curve.getPoint(0.985);
+    radial.copy(end).sub(center).normalize();
+    const bead = new THREE.Mesh(new THREE.OctahedronGeometry(0.011, 0), m.aether);
+    bead.scale.set(0.7, 1.4, 0.7);
+    bead.position.set(end.x + radial.x * 0.022, end.y + radial.y * 0.022, end.z + radial.z * 0.022);
+    this.head.add(bead);
   }
 
   private buildBraid(): void {
@@ -2285,18 +2853,18 @@ export class Mage {
           0.13 * t -
           0.05 * t * u +
           0.055 * u * u * (1 - 0.45 * t) +
-          0.032 * foldA * Math.pow(t, 0.8) +
-          0.014 * foldB * t * t -
-          0.03 * billow * t * (0.4 + 0.6 * t) +
+          0.045 * foldA * Math.pow(t, 0.8) +
+          0.022 * foldB * t * t -
+          0.04 * billow * t * (0.4 + 0.6 * t) +
           0.009 * Math.sin(t * 4.2 + u * 2.1) * t +
           backZ;
         positions.push(x, y, z);
         if (hasColors) {
           const fold = 0.5 + 0.5 * foldA;
-          const seam = Math.abs(u - 0.36) < 0.016 || Math.abs(u - 0.72) < 0.012 ? 0.86 : 1;
-          let shade = 0.62 + 0.26 * fold + 0.15 * (1 - t) + 0.06 * u;
+          const seam = Math.abs(u - 0.36) < 0.016 || Math.abs(u - 0.72) < 0.012 ? 0.84 : 1;
+          let shade = 0.58 + 0.3 * fold + 0.16 * (1 - t) + 0.06 * u;
           shade *= seam;
-          shade = clamp(shade, 0.5, 1.07);
+          shade = clamp(shade, 0.42, 1.07);
           colors.push(shade, shade * 0.94, shade * 0.97);
         }
       }
@@ -2359,7 +2927,7 @@ export class Mage {
       const r = 0.021 + 0.002;
       helix.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
     }
-    addMesh(this.staff, tubeGeometry(helix, 0.0034, 90, 4, false), m.gold, false);
+    addMesh(this.staff, tubeGeometry(helix, 0.0034, 38, 4, false), m.gold, false);
 
     // Grip.
     addMesh(
@@ -2705,8 +3273,8 @@ export class Mage {
     if (this.hurtActive) {
       this.hurtTime += dt;
       const hp = this.hurtTime;
-      this.hurtW = clamp(1 - hp / 0.46, 0, 1);
-      if (hp >= 0.5) {
+      this.hurtW = 1 - smoothstep(0, 0.5, hp);
+      if (hp >= 0.55) {
         this.hurtActive = false;
         this.hurtW = 0;
       }
@@ -2760,7 +3328,7 @@ export class Mage {
 
     // ---- base locomotion -------------------------------------------------
     let hipX =
-      idle * 0.012 * Math.sin(t * 0.55) +
+      idle * (0.016 * Math.sin(t * 0.48) + 0.005 * Math.sin(t * 0.21)) +
       move * 0.016 * Math.sin(phase + 0.35) +
       run * 0.006 * Math.sin(phase + 0.2);
     let hipY =
@@ -2769,36 +3337,49 @@ export class Mage {
       move * (0.008 + 0.01 * run) +
       move * (0.012 + 0.026 * run) * Math.cos(2 * phase + Math.PI);
     let hipZ = move * 0.008;
-    let hipYaw = move * 0.1 * Math.sin(phase) + idle * 0.018 * Math.sin(t * 0.31);
-    let hipRoll = idle * 0.015 * Math.sin(t * 0.55 + 0.5) + move * 0.026 * Math.sin(phase + 0.3);
+    const turnBank = clamp(this.turnRate * 0.016, -0.09, 0.09);
+    let hipYaw = move * 0.08 * Math.sin(phase) + idle * 0.018 * Math.sin(t * 0.31);
+    let hipRoll =
+      idle * 0.018 * Math.sin(t * 0.47 + 0.5) +
+      move * 0.022 * Math.sin(phase + 0.4) +
+      turnBank;
     let hipPitch = move * 0.015 + run * 0.04;
-    let torsoYaw = move * 0.045 * Math.sin(phase) + idle * 0.012 * Math.sin(t * 0.27 + 1.1);
+    let torsoYaw = move * 0.042 * Math.sin(phase - 0.08) + idle * 0.012 * Math.sin(t * 0.27 + 1.1);
     let torsoPitch = move * 0.03 + run * 0.075 + breath * 0.007 * idle;
     let torsoRoll = -hipRoll * 0.3 + idle * 0.008 * Math.sin(t * 0.42 + 1.3) + move * 0.008 * Math.sin(phase + 1);
-    let chestYaw = move * -0.115 * Math.sin(phase) + idle * 0.016 * Math.sin(t * 0.22);
+    let chestYaw = move * -0.118 * Math.sin(phase - 0.16) + idle * 0.016 * Math.sin(t * 0.22);
     let chestPitch = move * 0.018 + run * 0.095 + breath * (0.012 * idle + 0.006);
-    let chestRoll = -hipRoll * 0.34 + idle * 0.007 * Math.sin(t * 0.4 + 2);
+    let chestRoll = -hipRoll * 0.34 + idle * 0.007 * Math.sin(t * 0.4 + 2) - turnBank * 0.25;
     let neckYaw = -chestYaw * 0.28;
     let neckPitch = -chestPitch * 0.22 + breath2 * 0.008;
     let neckRoll = -chestRoll * 0.3;
     let headYaw = -chestYaw * 0.55 - torsoYaw * 0.25 + this.lookYaw;
     let headPitch = -chestPitch * 0.55 - torsoPitch * 0.2 + this.lookPitch + breath2 * 0.006;
-    let headRoll = -chestRoll * 0.3 + idle * 0.008 * Math.sin(t * 0.37 + 0.4);
+    let headRoll =
+      -chestRoll * 0.3 +
+      idle * (0.009 * Math.sin(t * 0.37 + 0.4) + 0.006 * Math.sin(t * 0.17 + 1.8));
 
     // Arms. Right holds the staff; left is free.
-    let armLUpperX = -0.015 + 0.42 * Math.sin(phase) * move + 0.03 * Math.sin(t * 0.7) * idle;
+    let armLUpperX =
+      -0.015 +
+      0.46 * Math.sin(phase - 0.18) * move +
+      0.03 * Math.sin(t * 0.7) * idle;
     let armLUpperY = 0.04;
     let armLUpperZ = 0.11 + 0.008 * breath * idle;
-    let armLElbowX = -(0.22 + 0.3 * move + 0.18 * Math.max(0, -Math.sin(phase)) * move);
+    let armLElbowX = -(
+      0.3 +
+      0.3 * move +
+      0.18 * Math.max(0, -Math.sin(phase - 0.22)) * move
+    );
     let armLElbowZ = 0.03;
-    let armLWristX = 0.07;
+    let armLWristX = 0.06 + 0.08 * Math.sin(phase - 0.5) * move;
     let armLWristZ = 0.02;
-    let armRUpperX = 0.02 - 0.11 * Math.sin(phase) * move;
+    let armRUpperX = 0.02 - 0.13 * Math.sin(phase - 0.13) * move;
     let armRUpperY = -0.05;
     let armRUpperZ = -0.095 - 0.012 * breath * idle;
-    let armRElbowX = -(0.34 + 0.06 * run) - 0.025 * Math.sin(phase) * move;
+    let armRElbowX = -(0.37 + 0.07 * run) - 0.02 * Math.sin(phase - 0.15) * move;
     let armRElbowZ = -0.015;
-    let armRWristX = 0.13;
+    let armRWristX = 0.13 + 0.015 * Math.sin(phase - 0.4) * move;
     let armRWristZ = -0.03;
     let clavLZ = 0.018 + breath * 0.006 * idle;
     let clavRZ = -0.018 - breath * 0.006 * idle;
@@ -3029,7 +3610,7 @@ export class Mage {
     this.spin.rotation.y = this.castSpin;
 
     // ---- leg IK ----------------------------------------------------------
-    const stride = lerp(0.92, 1.78, run);
+    const stride = lerp(0.92, 1.6, run);
     const amp = move;
     const lift = (0.06 + 0.09 * run) * move;
     this.computeFootCycle(phase / TAU, stride, lift, this.footData, 0);
@@ -3047,8 +3628,10 @@ export class Mage {
     const hipWorldY = hipY - 0.012;
     solveTwoBone(this.thighL, this.kneeL, this.ankleL, hipWorldY, footLZ, footLY, THIGH_LEN, SHIN_LEN, footLPitch);
     solveTwoBone(this.thighR, this.kneeR, this.ankleR, hipWorldY, footRZ, footRY, THIGH_LEN, SHIN_LEN, footRPitch);
-    this.thighL.rotation.z = 0.016;
-    this.thighR.rotation.z = -0.016;
+    this.thighL.rotation.z = 0.016 - hipRoll;
+    this.thighR.rotation.z = -0.016 - hipRoll;
+    this.thighL.rotation.y = -hipYaw;
+    this.thighR.rotation.y = -hipYaw;
     this.ankleL.rotation.y = 0.035;
     this.ankleR.rotation.y = -0.035;
 
@@ -3082,7 +3665,7 @@ export class Mage {
     const browLift = castW * 0.05 - h * 0.1;
     for (let i = 0; i < this.browGroups.length; i++) {
       const s = i === 0 ? 1 : -1;
-      this.browGroups[i].rotation.z = s * (0.022 + browLift);
+      this.browGroups[i].rotation.z = s * (0.012 + browLift);
     }
 
     // Braid secondary.

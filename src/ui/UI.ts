@@ -1,3 +1,4 @@
+import portraitUrl from '../assets/seraphine-bust.webp';
 import type { Enemy } from '../game/Enemies';
 import {
   RARITIES,
@@ -20,6 +21,7 @@ import type {
   ItemSlot,
   PanelName,
   Rarity,
+  SaveData,
   ShrineId,
   SkillId,
   SpellId,
@@ -32,6 +34,14 @@ export interface QuestState {
   bossAvailable: boolean;
   bossActive: boolean;
   bossDefeated: boolean;
+}
+
+export interface TargetInfo {
+  name: string;
+  hp: number;
+  maxHp: number;
+  kind: 'wisp' | 'golem' | 'warden';
+  level: number;
 }
 
 export interface UICallbacks {
@@ -108,7 +118,9 @@ export class UI {
   private lootItemId: string | null = null;
   private newItemCount = 0;
   private lastTargetText = '';
+  private lastTargetHp = -1;
   private hasSave = false;
+  private readonly spellSlots = Array.from(document.querySelectorAll<HTMLButtonElement>('.spell-slot'));
 
   private readonly titleScreen = byId('title-screen');
   private readonly bootScreen = byId('boot-screen');
@@ -116,18 +128,28 @@ export class UI {
   private readonly btnBegin = byId<HTMLButtonElement>('btn-begin');
   private readonly btnContinue = byId<HTMLButtonElement>('btn-continue');
   private readonly btnNew = byId<HTMLButtonElement>('btn-new');
+  private readonly btnTitleSound = byId<HTMLButtonElement>('btn-title-sound');
+  private readonly titleSaveNote = byId('title-save-note');
   private readonly hpFill = byId('hud-hp-fill');
   private readonly hpText = byId('hud-hp-text');
   private readonly mpFill = byId('hud-mp-fill');
   private readonly mpText = byId('hud-mp-text');
   private readonly xpFill = byId('hud-xp-fill');
   private readonly xpText = byId('hud-xp-text');
+  private readonly xpRing = byId<SVGCircleElement>('hud-xp-ring');
   private readonly levelText = byId('hud-level');
+  private readonly portraitImage = byId<HTMLImageElement>('hud-portrait-image');
   private readonly combatState = byId('hud-combat-state');
   private readonly objectiveText = byId('objective-text');
   private readonly objectiveProgress = byId('objective-progress');
   private readonly objectiveDots = byId('objective-dots');
-  private readonly hotbarTarget = byId('hotbar-target');
+  private readonly targetUi = byId('target-ui');
+  private readonly targetKind = byId('target-kind');
+  private readonly targetName = byId('target-name-ui');
+  private readonly targetLevel = byId('target-level-ui');
+  private readonly targetFill = byId('target-hp-fill');
+  private readonly targetHpText = byId('target-hp-text');
+  private readonly targetThreat = byId('target-threat');
   private readonly hotbarObjective = byId('hotbar-objective');
   private readonly interaction = byId('interaction-prompt');
   private readonly interactionText = byId('interaction-text');
@@ -142,6 +164,8 @@ export class UI {
   private readonly bossName = byId('boss-name');
   private readonly bossSub = byId('boss-sub');
   private readonly bossFill = byId('boss-fill');
+  private readonly bossPhase = byId('boss-phase');
+  private readonly bossHpText = byId('boss-hp-text');
   private readonly damageLayer = byId('damage-layer');
   private readonly screenFlash = byId('screen-flash');
   private readonly banner = byId('banner');
@@ -172,13 +196,33 @@ export class UI {
   private readonly minimapCanvas = byId<HTMLCanvasElement>('minimap');
   private readonly minimapCoords = byId('minimap-coords');
   private readonly minimapZone = byId('minimap-zone');
+  private readonly hudZone = byId('hud-zone');
+  private readonly hudTime = byId('hud-time');
   private readonly journalMute = byId<HTMLButtonElement>('btn-journal-mute');
   private confirmLayer: HTMLElement | null = null;
   private confirmAction: (() => void) | null = null;
   private spellTooltip: HTMLElement | null = null;
+  private panelScrimTimer = 0;
+  private readonly spellReady = new Map<SpellId, boolean>();
+  private lastHpPercent = -1;
+  private lastMpPercent = -1;
+  private lastXpPercent = -1;
+  private lastCombatFlag: boolean | null = null;
+  private lastLowHealth: boolean | null = null;
+  private lastLevel = -1;
+  private lastHudZone = '';
+  private zoneShiftTimer = 0;
+  private lastBossPhase = '';
+  private lastBossHp = '';
+  private bossShiftTimer = 0;
+  private lastObjective = '';
+  private objectivePulseTimer = 0;
+  private targetCardShown = false;
+  private targetHideTimer = 0;
 
   constructor(callbacks: UICallbacks) {
     this.callbacks = callbacks;
+    this.portraitImage.src = portraitUrl;
     document.querySelectorAll<HTMLElement>('.sheet.panel').forEach((panel) => {
       panel.classList.remove('hidden');
     });
@@ -206,9 +250,10 @@ export class UI {
     this.bootScreen.classList.add('is-gone');
   }
 
-  showTitle(hasSave: boolean, completed = false): void {
+  showTitle(hasSave: boolean, save: SaveData | null = null, completed = save?.bossDefeated ?? false): void {
     this.hasSave = hasSave;
     this.hideConfirm();
+    this.clearTargetUI();
     this.hideSpellTooltip();
     window.clearTimeout(this.bannerTimer);
     this.banner.classList.remove('is-visible');
@@ -223,6 +268,17 @@ export class UI {
       this.btnContinue.querySelector('.btn-label')!.textContent = 'Walk the Fields Again';
     } else {
       this.btnContinue.querySelector('.btn-label')!.textContent = 'Continue the Pilgrimage';
+    }
+    if (hasSave && save) {
+      const shrines = save.shrinesLit ?? { verdant: false, tide: false, sun: false };
+      const lit = (Object.keys(shrines) as ShrineId[]).filter((id) => shrines[id]).length;
+      const minutes = Math.max(1, Math.round((save.playTime ?? 0) / 60));
+      this.titleSaveNote.textContent = save.bossDefeated
+        ? `Level ${save.level ?? 1} · The dawn remembers`
+        : `Level ${save.level ?? 1} · ${lit} of 3 Halo Stones · ${minutes} min`;
+      this.titleSaveNote.classList.remove('hidden');
+    } else {
+      this.titleSaveNote.classList.add('hidden');
     }
     this.closePanels(false);
     this.deathScreen.classList.add('hidden');
@@ -253,11 +309,14 @@ export class UI {
     this.hideBoss();
     this.updateBadges();
     this.hideSpellTooltip();
+    this.clearTargetUI();
   }
 
   setMuted(muted: boolean): void {
     document.body.classList.toggle('is-muted', muted);
     this.journalMute.textContent = muted ? 'Sound: Off' : 'Sound: On';
+    this.btnTitleSound.setAttribute('aria-pressed', String(muted));
+    this.btnTitleSound.title = muted ? 'Unmute sound' : 'Mute sound';
   }
 
   onReady(): void {
@@ -266,6 +325,15 @@ export class UI {
 
   hasOpenPanel(): boolean {
     return this.openPanelName !== null || this.confirmLayer?.classList.contains('is-visible') === true;
+  }
+
+  isConfirmOpen(): boolean {
+    return this.confirmLayer?.classList.contains('is-visible') === true;
+  }
+
+  activateTitlePrimary(): void {
+    if (this.titleScreen.classList.contains('is-hidden')) return;
+    (this.hasSave ? this.btnContinue : this.btnBegin).click();
   }
 
   handleEscape(): boolean {
@@ -376,6 +444,7 @@ export class UI {
       else this.callbacks.onNewJourney();
     });
     this.btnContinue.addEventListener('click', () => this.callbacks.onContinue());
+    this.btnTitleSound.addEventListener('click', () => this.callbacks.onToggleMute());
   }
 
   private bindHud(): void {
@@ -531,7 +600,10 @@ export class UI {
       if (element.id === `panel-${panel}`) element.classList.remove('hidden');
       element.classList.toggle('is-visible', element.id === `panel-${panel}`);
     });
+    window.clearTimeout(this.panelScrimTimer);
     this.panelScrim.classList.remove('hidden');
+    void this.panelScrim.offsetWidth;
+    this.panelScrim.classList.add('is-visible');
     document.body.classList.add('panel-open');
     this.interaction.classList.add('hidden');
     this.hideTutorial();
@@ -555,6 +627,8 @@ export class UI {
     } else {
       this.renderJournal();
     }
+    const activeSheet = document.getElementById(`panel-${panel}`);
+    activeSheet?.querySelector<HTMLButtonElement>('.close-btn')?.focus({ preventScroll: true });
     this.callbacks.onPanelOpened(panel);
   }
 
@@ -569,8 +643,13 @@ export class UI {
     document.querySelectorAll<HTMLElement>('.sheet.panel').forEach((element) => {
       element.classList.remove('is-visible');
     });
-    this.panelScrim.classList.add('hidden');
+    this.panelScrim.classList.remove('is-visible');
+    window.clearTimeout(this.panelScrimTimer);
+    this.panelScrimTimer = window.setTimeout(() => {
+      if (!this.openPanelName) this.panelScrim.classList.add('hidden');
+    }, 340);
     document.body.classList.remove('panel-open');
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (notify) this.callbacks.onPanelClosed();
   }
 
@@ -579,27 +658,49 @@ export class UI {
     const hpRatio = Math.max(0, Math.min(1, pilgrim.hp / pilgrim.stats.maxHp));
     const mpRatio = Math.max(0, Math.min(1, pilgrim.mana / pilgrim.stats.maxMana));
     const xpRatio = Math.max(0, Math.min(1, pilgrim.xp / pilgrim.xpToNext));
-    this.hpFill.style.width = `${(hpRatio * 100).toFixed(2)}%`;
-    this.mpFill.style.width = `${(mpRatio * 100).toFixed(2)}%`;
-    this.xpFill.style.width = `${(xpRatio * 100).toFixed(2)}%`;
+    const hpPercent = Number((hpRatio * 100).toFixed(2));
+    const mpPercent = Number((mpRatio * 100).toFixed(2));
+    const xpPercent = Number((xpRatio * 100).toFixed(2));
+    if (this.lastHpPercent !== hpPercent) {
+      this.hpFill.style.width = `${hpPercent}%`;
+      this.lastHpPercent = hpPercent;
+    }
+    if (this.lastMpPercent !== mpPercent) {
+      this.mpFill.style.width = `${mpPercent}%`;
+      this.lastMpPercent = mpPercent;
+    }
+    if (this.lastXpPercent !== xpPercent) {
+      this.xpFill.style.width = `${xpPercent}%`;
+      this.xpRing.style.strokeDashoffset = `${(100 - xpPercent).toFixed(2)}`;
+      this.lastXpPercent = xpPercent;
+    }
     const hpLabel = pilgrim.shield
       ? `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp} · ${Math.ceil(pilgrim.shield)} shield`
       : `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp}`;
     setText(this.hpText, hpLabel);
     setText(this.mpText, `${Math.ceil(pilgrim.mana)} / ${pilgrim.stats.maxMana}`);
     setText(this.xpText, `${formatNumber(pilgrim.xp)} / ${formatNumber(pilgrim.xpToNext)} aether`);
-    setText(this.levelText, String(pilgrim.level));
-    this.combatState.textContent = inCombat ? 'IN BATTLE' : 'AT PEACE';
-    this.combatState.classList.toggle('in-combat', inCombat);
-    document.body.classList.toggle('low-health', hpRatio < 0.3 && !pilgrim.dead);
+    if (this.lastLevel !== pilgrim.level) {
+      this.lastLevel = pilgrim.level;
+      this.levelText.textContent = String(pilgrim.level);
+    }
+    if (this.lastCombatFlag !== inCombat) {
+      this.lastCombatFlag = inCombat;
+      this.combatState.textContent = inCombat ? 'IN BATTLE' : 'AT PEACE';
+      this.combatState.classList.toggle('in-combat', inCombat);
+    }
+    const lowHealth = hpRatio < 0.3 && !pilgrim.dead;
+    if (this.lastLowHealth !== lowHealth) {
+      this.lastLowHealth = lowHealth;
+      document.body.classList.toggle('low-health', lowHealth);
+    }
     setText(this.skillPoints, String(pilgrim.skillPoints));
     this.updateHotbarStates(pilgrim);
     this.updateBadges();
   }
 
   private updateHotbarStates(pilgrim: Pilgrim): void {
-    const slots = document.querySelectorAll<HTMLButtonElement>('.spell-slot');
-    for (const slot of slots) {
+    for (const slot of this.spellSlots) {
       const spellId = slot.dataset.spell as SpellId;
       const meta = SPELLS[spellId];
       if (!meta) continue;
@@ -608,6 +709,7 @@ export class UI {
       slot.classList.remove('no-mana');
       if (!unlocked) {
         slot.querySelector('.slot-cd')?.setAttribute('style', '');
+        this.spellReady.set(spellId, false);
         continue;
       }
       if (pilgrim.cooldowns[spellId] > 0.02) {
@@ -627,6 +729,18 @@ export class UI {
         slot.classList.remove('cooling');
         if (meta.cost > 0 && pilgrim.mana < meta.cost) slot.classList.add('no-mana');
       }
+
+      const ready =
+        pilgrim.cooldowns[spellId] <= 0.02 &&
+        (meta.cost === 0 || pilgrim.mana >= meta.cost);
+      const wasReady = this.spellReady.get(spellId);
+      if (wasReady === false && ready) {
+        slot.classList.remove('ready-pulse');
+        void slot.offsetWidth;
+        slot.classList.add('ready-pulse');
+        window.setTimeout(() => slot.classList.remove('ready-pulse'), 520);
+      }
+      this.spellReady.set(spellId, ready);
     }
   }
 
@@ -639,16 +753,60 @@ export class UI {
     window.setTimeout(() => slot.classList.remove('cast-pulse'), 420);
   }
 
-  setTarget(name: string | null, hp?: number, maxHp?: number): void {
-    let text = '✦';
-    if (name) {
-      text = hp !== undefined && maxHp ? `${name}  ·  ${Math.ceil(hp)} / ${Math.ceil(maxHp)}` : name;
+  setTarget(target: TargetInfo | null): void {
+    if (!target || target.kind === 'warden') {
+      this.clearTargetUI();
+      return;
     }
-    if (text !== this.lastTargetText) {
-      this.lastTargetText = text;
-      this.hotbarTarget.textContent = text;
-      this.hotbarTarget.classList.toggle('has-target', Boolean(name));
+    const kindLabel = target.kind === 'golem' ? 'ELITE HOLLOW' : 'HOLLOW';
+    const threat =
+      target.hp / target.maxHp < 0.3
+        ? 'NEAR UNMADE'
+        : target.kind === 'golem'
+          ? 'STONE-BOUND'
+          : 'AETHER-THIN';
+    window.clearTimeout(this.targetHideTimer);
+    this.targetCardShown = true;
+    const entering = !this.targetUi.classList.contains('is-visible');
+    this.targetUi.classList.remove('hidden');
+    this.targetUi.dataset.kind = target.kind;
+    if (entering) {
+      this.targetUi.classList.remove('is-visible');
+      void this.targetUi.offsetWidth;
     }
+    this.targetUi.classList.add('is-visible');
+    const hp = Math.max(0, target.hp);
+    const nameChanged = this.lastTargetText !== target.name;
+    if (nameChanged) {
+      this.lastTargetText = target.name;
+      this.targetKind.textContent = kindLabel;
+      this.targetName.textContent = target.name;
+      this.targetLevel.textContent = `LV ${target.level}`;
+    }
+    setText(this.targetThreat, threat);
+    const hpChanged = this.lastTargetHp !== Math.ceil(hp);
+    if (hpChanged) {
+      this.lastTargetHp = Math.ceil(hp);
+      this.targetHpText.textContent = `${Math.ceil(hp)} / ${Math.ceil(target.maxHp)}`;
+      this.targetFill.style.width = `${Math.max(0, Math.min(1, hp / target.maxHp)) * 100}%`;
+    }
+    this.targetUi.classList.toggle('is-low', hp / target.maxHp < 0.3);
+    const basic = this.spellSlots.find((slot) => slot.dataset.spell === 'bolt');
+    basic?.classList.add('has-mark');
+  }
+
+  private clearTargetUI(): void {
+    const basic = this.spellSlots.find((slot) => slot.dataset.spell === 'bolt');
+    basic?.classList.remove('has-mark');
+    this.lastTargetText = '';
+    this.lastTargetHp = -1;
+    if (!this.targetCardShown) return;
+    this.targetCardShown = false;
+    this.targetUi.classList.remove('is-visible');
+    window.clearTimeout(this.targetHideTimer);
+    this.targetHideTimer = window.setTimeout(() => {
+      if (!this.targetCardShown) this.targetUi.classList.add('hidden');
+    }, 300);
   }
 
   setInteraction(label: string | null): void {
@@ -721,9 +879,24 @@ export class UI {
       short = 'Seek the Halo Stones';
     }
 
+    const objectiveChanged = this.lastObjective !== '' && this.lastObjective !== text;
+    this.lastObjective = text;
     setText(this.objectiveText, text);
     setText(this.objectiveProgress, progress);
     setText(this.hotbarObjective, short);
+    if (objectiveChanged) {
+      const card = this.objectiveText.closest('.objective-card');
+      if (card) {
+        card.classList.remove('is-updating');
+        void (card as HTMLElement).offsetWidth;
+        card.classList.add('is-updating');
+        window.clearTimeout(this.objectivePulseTimer);
+        this.objectivePulseTimer = window.setTimeout(
+          () => card.classList.remove('is-updating'),
+          900,
+        );
+      }
+    }
 
     this.objectiveDots.querySelectorAll<HTMLElement>('.stone-dot[data-shrine]').forEach((dot) => {
       const id = dot.dataset.shrine as ShrineId;
@@ -758,16 +931,39 @@ export class UI {
       this.bossUi.classList.add('hidden');
       return;
     }
+    this.clearTargetUI();
     this.bossUi.classList.remove('hidden');
     this.bossName.textContent = enemy.kind === 'warden' ? 'The Hollow Warden' : 'Hollow Guardian';
-    this.bossSub.textContent = enemy.hp < enemy.maxHp * 0.34 ? 'The dark is wearing thin' : 'Keeper of the Crownless Arch';
-    this.bossFill.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+    const phase = ratio < 0.34 ? '3' : ratio < 0.67 ? '2' : '1';
+    if (this.lastBossPhase !== phase) {
+      this.lastBossPhase = phase;
+      this.bossUi.dataset.phase = phase;
+      this.bossSub.textContent =
+        ratio < 0.34 ? 'The dark is wearing thin.' : 'Keeper of the Crownless Arch';
+      this.bossPhase.textContent =
+        phase === '3' ? 'PHASE III · UNMADE' : phase === '2' ? 'PHASE II · THE HOLLOW' : 'PHASE I · THE KEEPER';
+      this.bossUi.classList.remove('is-shifting');
+      void this.bossUi.offsetWidth;
+      this.bossUi.classList.add('is-shifting');
+      window.clearTimeout(this.bossShiftTimer);
+      this.bossShiftTimer = window.setTimeout(() => this.bossUi.classList.remove('is-shifting'), 900);
+    }
+    const clamped = Math.max(0, Math.min(1, ratio));
+    this.bossFill.style.width = `${clamped * 100}%`;
+    const hpLabel = `${Math.ceil(clamped * 100)}%`;
+    if (this.lastBossHp !== hpLabel) {
+      this.lastBossHp = hpLabel;
+      this.bossHpText.textContent = hpLabel;
+    }
     document.body.classList.add('boss-fight');
   }
 
   hideBoss(): void {
     this.bossUi.classList.add('hidden');
+    this.bossUi.classList.remove('is-shifting');
     document.body.classList.remove('boss-fight');
+    this.lastBossPhase = '';
+    this.lastBossHp = '';
   }
 
   spawnDamage(x: number, y: number, amount: number, type: 'normal' | 'crit' | 'heal' | 'shield' = 'normal'): void {
@@ -870,6 +1066,7 @@ export class UI {
   }
 
   showDeath(): void {
+    this.clearTargetUI();
     document.body.classList.add('is-dead');
     this.deathScreen.classList.remove('hidden');
     this.closePanels(false);
@@ -883,6 +1080,7 @@ export class UI {
   }
 
   showVictory(time: number, level: number, items: number): void {
+    this.clearTargetUI();
     document.body.classList.remove('is-dead');
     document.body.classList.add('is-victorious');
     this.victoryTime.textContent = formatTime(time);
@@ -1117,11 +1315,34 @@ export class UI {
     const north = Math.round(-player.z);
     this.minimapCoords.textContent = `${north >= 0 ? 'N' : 'S'} ${Math.abs(north)} · ${east >= 0 ? 'E' : 'W'} ${Math.abs(east)}`;
     let zone = 'Halo Fields';
-    if (player.z < -48) zone = 'Crownless Arch';
-    else if (player.z > 22) zone = 'Pilgrim’s Meadow';
-    else if (player.x > 26 && player.z < 4) zone = 'Tidefall';
-    else if (player.x < -32) zone = 'Great Tree';
-    this.minimapZone.textContent = zone;
+    let hudZone = 'The Halo Fields';
+    if (player.z < -48) {
+      zone = 'Crownless Arch';
+      hudZone = 'The Crownless Arch';
+    } else if (player.z > 22) {
+      zone = 'Pilgrim’s Meadow';
+      hudZone = 'Pilgrim’s Meadow';
+    } else if (player.x > 26 && player.z < 4) {
+      zone = 'Tidefall';
+      hudZone = 'Tidefall';
+    } else if (player.x < -32) {
+      zone = 'Great Tree';
+      hudZone = 'The Great Tree';
+    }
+    setText(this.minimapZone, zone);
+    if (this.lastHudZone !== hudZone) {
+      this.lastHudZone = hudZone;
+      this.hudZone.textContent = hudZone;
+      this.hudZone.classList.remove('is-shifting');
+      void this.hudZone.offsetWidth;
+      this.hudZone.classList.add('is-shifting');
+      window.clearTimeout(this.zoneShiftTimer);
+      this.zoneShiftTimer = window.setTimeout(
+        () => this.hudZone.classList.remove('is-shifting'),
+        700,
+      );
+    }
+    setText(this.hudTime, 'Golden hour · Vael');
   }
 
   formatElapsed(seconds: number): string {
@@ -1130,9 +1351,5 @@ export class UI {
 
   rarityMeta(rarity: Rarity): (typeof RARITY_META)[Rarity] {
     return RARITY_META[rarity];
-  }
-
-  playTitleReturn(): void {
-    this.showTitle(true);
   }
 }

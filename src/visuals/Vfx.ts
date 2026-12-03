@@ -22,8 +22,8 @@ const TRAIL_SEQ = 56;
 // numeric `from`/`to` in ring calls read as a world radius.
 const RING_SCALE = 2.05;
 
-const MAX_RINGS = 28;
-const MAX_FLASHES = 32;
+const MAX_RINGS = 36;
+const MAX_FLASHES = 48;
 const MAX_BOLTS = 4;
 const MAX_BEAMS = 3;
 const MAX_METEORS = 3;
@@ -35,6 +35,10 @@ const _col2 = new THREE.Color();
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _ringEuler = new THREE.Euler();
+const FORWARD = new THREE.Vector3(0, 0, 1);
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
 
 function rand(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -65,6 +69,7 @@ interface RingFx {
   opacity: number;
   fadeIn: number;
   fadeOut: number;
+  quat: THREE.Quaternion;
 }
 
 interface FlashFx {
@@ -132,6 +137,8 @@ interface BeamFx {
   group: THREE.Group;
   outerMat: THREE.ShaderMaterial;
   outerPlanes: THREE.Mesh[];
+  coreMat: THREE.MeshBasicMaterial;
+  core: THREE.Mesh;
   streakMat: THREE.SpriteMaterial;
   streakSprites: THREE.Sprite[];
   fromX: number;
@@ -225,6 +232,8 @@ interface RingOptions {
   fadeIn?: number;
   fadeOut?: number;
   lift?: number;
+  /** When provided, the ring faces this world-space direction instead of lying flat. */
+  normal?: THREE.Vector3;
 }
 
 const SHAFT_VERTEX = /* glsl */ `
@@ -340,7 +349,7 @@ export class SpellVfx {
     this.ringGeo = new THREE.PlaneGeometry(1, 1);
     this.shaftGeo = new THREE.PlaneGeometry(1, 1);
     this.shaftGeo.translate(0, 0.5, 0);
-    this.beamGeo = new THREE.CylinderGeometry(0.65, 1, 1, 24, 1, true);
+    this.beamGeo = new THREE.CylinderGeometry(0.42, 1, 1, 24, 1, true);
     this.beamGeo.translate(0, 0.5, 0);
 
     this.glowField = new ParticleField(this.tex.glow, 1000, THREE.AdditiveBlending, 1, true, 20);
@@ -570,6 +579,230 @@ export class SpellVfx {
 
   }
 
+  /**
+   * A conjured rune annulus that hangs in the air in front of the caster.
+   * `viewDir` should point back toward the camera so the glyph reads face-on
+   * during the brief wind-up; the inner ring counter-spins for depth.
+   */
+  sigil(at: THREE.Vector3, viewDir: THREE.Vector3, color = SOLAR, scale = 1): void {
+    if (this.disposed) return;
+    const s = clamp(scale, 0.35, 2.4);
+    const alt = this.altFor(color);
+    const normal = new THREE.Vector3(viewDir.x, viewDir.y * 0.35, viewDir.z);
+    if (normal.lengthSq() < 0.0001) normal.set(0, 0, 1);
+    normal.normalize();
+
+    this.spawnRing('rune', at, {
+      color,
+      from: 0.62 * s,
+      to: 1.12 * s,
+      duration: 0.7,
+      opacity: 0.72,
+      spin: 0.9,
+      fadeIn: 0.16,
+      fadeOut: 0.62,
+      normal,
+    });
+    this.spawnRing('rune', at, {
+      color: alt,
+      from: 0.38 * s,
+      to: 0.74 * s,
+      duration: 0.52,
+      opacity: 0.55,
+      spin: -1.9,
+      delay: 0.03,
+      fadeIn: 0.12,
+      fadeOut: 0.55,
+      normal,
+    });
+    this.spawnRing('ring', at, {
+      color: WARM_WHITE,
+      from: 0.16 * s,
+      to: 1.42 * s,
+      duration: 0.34,
+      opacity: 0.52,
+      spin: 0.2,
+      fadeIn: 0.06,
+      fadeOut: 0.68,
+      normal,
+    });
+    this.spawnFlash(at.x, at.y, at.z, color, 0.2 * s, 0.72 * s, 0.24, 'star', 1, 1, 0.8, 0.7);
+    this.spawnFlash(at.x, at.y, at.z, WARM_WHITE, 0.1 * s, 0.36 * s, 0.16, 'glow', 1, 1, 0.72);
+
+    // Glyphs spiral inward as the spell resolves.
+    const right = new THREE.Vector3().crossVectors(normal, UP);
+    if (right.lengthSq() < 0.0001) right.set(1, 0, 0);
+    right.normalize();
+    const up = new THREE.Vector3().crossVectors(right, normal).normalize();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + rand(-0.18, 0.18);
+      const radius = rand(0.55, 0.95) * s;
+      const cx = Math.cos(a);
+      const cy = Math.sin(a);
+      this.runeP(
+        at.x + right.x * cx * radius + up.x * cy * radius,
+        at.y + right.y * cx * radius + up.y * cy * radius,
+        at.z + right.z * cx * radius + up.z * cy * radius,
+        -(right.x * cx + up.x * cy) * rand(1.1, 2.1) * s,
+        -(right.y * cx + up.y * cy) * rand(1.1, 2.1) * s,
+        -(right.z * cx + up.z * cy) * rand(1.1, 2.1) * s,
+        rand(0.34, 0.52),
+        rand(0.1, 0.16) * s,
+        i % 3 === 0 ? WARM_WHITE : alt,
+        1.25,
+        rand(-2.4, -0.8),
+      );
+    }
+  }
+
+  /** Camera-facing speed lines: the visual signature of a sudden release. */
+  streakBurst(at: THREE.Vector3, color = SOLAR, scale = 1, count = 10): void {
+    if (this.disposed) return;
+    const s = clamp(scale, 0.3, 3);
+    const x = at.x;
+    const y = at.y;
+    const z = at.z;
+    for (let i = 0; i < count; i++) {
+      const hex = i % 3 === 0 ? WARM_WHITE : i % 4 === 0 ? this.altFor(color) : color;
+      this.spawnFlash(
+        x + rand(-0.25, 0.25) * s,
+        y + rand(-0.45, 0.6) * s,
+        z + rand(-0.25, 0.25) * s,
+        hex,
+        0.55 * s,
+        rand(1.9, 3.8) * s,
+        rand(0.14, 0.28),
+        'glow',
+        rand(4, 7.5),
+        rand(0.08, 0.17),
+        rand(0.14, 0.32),
+        rand(-0.6, 0.6),
+        0,
+        0,
+        rand(0, TAU),
+      );
+    }
+  }
+
+  /** A small running afterimage for Aetherstep. */
+  stepTrail(at: THREE.Vector3, color = AETHER): void {
+    if (this.disposed) return;
+    this.spawnRing('ring', at, {
+      color,
+      from: 0.24,
+      to: 0.95,
+      duration: 0.34,
+      opacity: 0.32,
+      spin: 2.2,
+      fadeIn: 0.02,
+      fadeOut: 0.7,
+      lift: 0.05,
+    });
+    this.spawnFlash(at.x, at.y + 0.9, at.z, color, 0.18, 0.8, 0.22, 'glow', 0.75, 2.6, 0.4, 0.4);
+    for (let i = 0; i < 3; i++) {
+      this.starP(
+        at.x + rand(-0.4, 0.4),
+        at.y + rand(0.1, 1.4),
+        at.z + rand(-0.4, 0.4),
+        rand(-0.5, 0.5),
+        rand(0.2, 1.1),
+        rand(-0.5, 0.5),
+        rand(0.2, 0.45),
+        rand(0.07, 0.14),
+        0,
+        i === 0 ? WARM_WHITE : color,
+        1.8,
+        0.4,
+        1.2,
+      );
+    }
+  }
+
+  /** A ground rune that marks where a spell is about to land. */
+  targetRune(at: THREE.Vector3, color = SOLAR, radius = 2.2, duration = 0.65): void {
+    if (this.disposed) return;
+    const r = clamp(radius, 0.8, 6);
+    this.spawnRing('rune', at, {
+      color,
+      from: r * 0.34,
+      to: r,
+      duration,
+      opacity: 0.72,
+      spin: 0.7,
+      fadeIn: 0.1,
+      fadeOut: 0.55,
+    });
+    this.spawnRing('ring', at, {
+      color: WARM_WHITE,
+      from: r * 0.08,
+      to: r * 1.06,
+      duration: duration * 0.65,
+      opacity: 0.5,
+      spin: 0,
+      fadeIn: 0.05,
+      fadeOut: 0.7,
+    });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + rand(-0.2, 0.2);
+      this.runeP(
+        at.x + Math.cos(a) * r * 0.55,
+        at.y + 0.15,
+        at.z + Math.sin(a) * r * 0.55,
+        Math.cos(a) * rand(0.5, 1.4),
+        rand(1.2, 2.6),
+        Math.sin(a) * rand(0.5, 1.4),
+        rand(0.35, 0.6),
+        rand(0.12, 0.2),
+        i % 3 === 0 ? WARM_WHITE : color,
+        1.35,
+        rand(-2, 2),
+      );
+    }
+  }
+
+  /** A player-centred release flourish, used by the beam and dash spells. */
+  aetherstep(from: THREE.Vector3, to: THREE.Vector3, color = AETHER): void {
+    if (this.disposed) return;
+    const steps = 4;
+    for (let i = 0; i < steps; i++) {
+      const f = i / (steps - 1);
+      const x = THREE.MathUtils.lerp(from.x, to.x, f);
+      const y = THREE.MathUtils.lerp(from.y, to.y, f);
+      const z = THREE.MathUtils.lerp(from.z, to.z, f);
+      this.spawnRing('ring', _v.set(x, y + 0.08, z), {
+        color,
+        from: 0.2,
+        to: 0.9 + i * 0.06,
+        duration: 0.34 + i * 0.03,
+        opacity: 0.34,
+        spin: 2,
+        delay: i * 0.03,
+        fadeIn: 0.02,
+        fadeOut: 0.7,
+      });
+      for (let j = 0; j < 3; j++) {
+        this.starP(
+          x + rand(-0.5, 0.5),
+          y + rand(0.2, 1.7),
+          z + rand(-0.5, 0.5),
+          rand(-0.7, 0.7),
+          rand(0.2, 1.6),
+          rand(-0.7, 0.7),
+          rand(0.24, 0.5),
+          rand(0.07, 0.15),
+          0,
+          j === 0 ? WARM_WHITE : color,
+          1.7,
+          0.3,
+          1.1,
+        );
+      }
+    }
+    this.spawnFlash(from.x, from.y + 1.0, from.z, color, 0.4, 1.5, 0.28, 'glow', 0.8, 2.4, 0.6, 0.4);
+    this.spawnFlash(to.x, to.y + 1.0, to.z, color, 0.5, 1.9, 0.32, 'glow', 0.8, 2.4, 0.7, 0.4);
+    this.streakBurst(_v.set(to.x, to.y + 1.0, to.z), color, 1.1, 8);
+  }
+
   nova(at: THREE.Vector3, color = SOLAR, radius = 4.5): void {
     if (this.disposed) return;
     const r = clamp(radius, 1.4, 9);
@@ -623,6 +856,7 @@ export class SpellVfx {
     this.spawnFlash(x, y + 1.0, z, WARM_WHITE, 1.0, 3.0 + r * 0.15, 0.35, 'glow', 0.75, 2.2, 0.38);
     this.spawnFlash(x, y + 1.2, z, color, 0.9, 2.4 + r * 0.35, 0.95, 'glow', 0.6, 2.0, 0.24);
     this.spawnFlash(x, y + 0.45, z, color, 0.6 + r * 0.25, 2.0 + r * 0.95, 0.8, 'ring', 1, 1, 0.26);
+    this.streakBurst(_v.set(x, y + 1.15, z), color, 1.25, 10);
 
     const shardBase =
       color === SOLAR ? SOLAR_BODY : color === AETHER ? AETHER_BODY : color === EMBER ? EMBER_BODY : color;
@@ -643,7 +877,7 @@ export class SpellVfx {
       sh.life = rand(1.1, 1.9);
       sh.maxLife = sh.life;
       sh.delay = rand(0, 0.12);
-      sh.size = rand(0.5, 0.95) * (0.7 + r * 0.08);
+      sh.size = rand(0.32, 0.62) * (0.7 + r * 0.08);
       sh.gravity = 8.5;
       sh.drag = 0.45;
       sh.sx = rand(-9, 9);
@@ -656,7 +890,7 @@ export class SpellVfx {
       sh.cb = _col.b;
     }
 
-    const petals = Math.round(26 + r * 2.5);
+    const petals = Math.round(22 + r * 1.9);
     for (let i = 0; i < petals; i++) {
       const a = Math.random() * TAU;
       const rr = r * rand(0.15, 0.85);
@@ -668,9 +902,9 @@ export class SpellVfx {
         rand(0.4, 1.7),
         Math.sin(a) * rand(0.6, 2.4),
         rand(1.5, 2.7),
-        rand(0.3, 0.65) * (0.8 + r * 0.05),
-        rand(0.12, 0.35),
-        i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? alt : color,
+        rand(0.18, 0.4) * (0.8 + r * 0.05),
+        rand(0.08, 0.22),
+        i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? alt : 0xbdf7ff,
         rand(1.2, 1.8),
         0.3,
         0.32,
@@ -783,7 +1017,7 @@ export class SpellVfx {
     b.len = len;
     b.base = color;
     b.alt = this.altFor(color);
-    b.width = 0.4 + clamp(len * 0.009, 0, 0.4);
+    b.width = 0.34 + clamp(len * 0.007, 0, 0.3);
     b.emit = 0;
 
     _v2.set(-_v.z, 0, _v.x);
@@ -799,6 +1033,8 @@ export class SpellVfx {
     for (const mesh of b.outerPlanes) {
       mesh.scale.set(b.width, len, b.width);
     }
+    b.core.scale.set(b.width * 0.3, len, b.width * 0.3);
+    b.coreMat.opacity = 0;
 
     _col.setHex(color);
     _col2.setHex(this.altFor(color));
@@ -811,11 +1047,10 @@ export class SpellVfx {
     this.setBrightColor(b.streakMat.color, color, 1.3);
     b.streakMat.opacity = 0;
     for (let i = 0; i < b.streakSprites.length; i++) {
-      const f = 0.26 + i * 0.25;
+      const f = 0.24 + i * 0.16;
       const sp = b.streakSprites[i];
       sp.position.set(0, len * f, 0);
-      sp.scale.set(b.width * rand(2.2, 5.2), b.width * rand(0.5, 1.0), 1);
-      sp.material.rotation = rand(-0.4, 0.4);
+      sp.scale.set(b.width * (2.2 + i * 0.5), b.width * (0.42 + i * 0.09), 1);
     }
 
     // A staff-cast beam usually ends at chest height rather than at the
@@ -856,6 +1091,8 @@ export class SpellVfx {
     this.spawnFlash(to.x, to.y + 0.35, to.z, color, 0.8, 2.8, 0.4, 'star', 1, 1, 0.9);
     this.spawnFlash(to.x, to.y + 0.3, to.z, WARM_WHITE, 0.5, 1.8, 0.2, 'glow', 1, 1, 0.8, 0, 0, 0.06);
     this.spawnFlash(from.x, from.y, from.z, color, 0.5, 1.4, 0.22, 'glow', 1, 1, 0.5);
+    this.streakBurst(_v.set(from.x, from.y, from.z), color, 1.1, 6);
+    this.streakBurst(_v.set(to.x, to.y, to.z), color, 1.25, 8);
   }
 
   meteor(at: THREE.Vector3, radius: number, color = EMBER): void {
@@ -1500,7 +1737,7 @@ export class SpellVfx {
     const g = (hex >> 8) & 255;
     const b = hex & 255;
     if (r > 200 && g > 150 && b < 195) return AETHER_BODY;
-    if (g > 180 && b > 160) return SOLAR_BODY;
+    if (g > 180 && b > 160) return 0xbdf7ff;
     if (r > 200) return SOLAR_BODY;
     return SOLAR_BODY;
   }
@@ -1544,6 +1781,7 @@ export class SpellVfx {
       opacity: 0.8,
       fadeIn: 0.06,
       fadeOut: 0.55,
+      quat: new THREE.Quaternion(),
     };
   }
 
@@ -1574,7 +1812,14 @@ export class SpellVfx {
     r.fadeIn = opts.fadeIn ?? 0.06;
     r.fadeOut = opts.fadeOut ?? 0.55;
     r.mesh.position.set(at.x, at.y + (opts.lift ?? 0.03), at.z);
-    r.mesh.rotation.set(-Math.PI / 2, 0, r.rot);
+    if (opts.normal && opts.normal.lengthSq() > 0.0001) {
+      r.quat.setFromUnitVectors(FORWARD, _v3.copy(opts.normal).normalize());
+      r.mesh.position.set(at.x, at.y, at.z);
+    } else {
+      _ringEuler.set(-Math.PI / 2, 0, 0);
+      r.quat.setFromEuler(_ringEuler);
+    }
+    r.mesh.quaternion.copy(r.quat);
     r.mesh.scale.set(r.from * r.aspectX, r.from * r.aspectY, 1);
     r.mesh.visible = true;
     r.mat.map = kind === 'rune' ? this.tex.runeRing : kind === 'scorch' ? this.tex.scorch : this.tex.ring;
@@ -1601,7 +1846,8 @@ export class SpellVfx {
       const e = 1 - (1 - u) * (1 - u);
       const scale = r.from + (r.to - r.from) * e;
       r.mesh.scale.set(scale * r.aspectX, scale * r.aspectY, 1);
-      r.mesh.rotation.z = r.rot + r.spin * r.t;
+      _quat.setFromAxisAngle(AXIS_Z, r.rot + r.spin * r.t);
+      r.mesh.quaternion.copy(r.quat).multiply(_quat);
       const aIn = r.fadeIn > 0 ? smooth01(u / r.fadeIn) : 1;
       const aOut = r.fadeOut > 0 ? 1 - smooth01((u - (1 - r.fadeOut)) / r.fadeOut) : 1;
       r.mat.opacity = r.opacity * aIn * aOut;
@@ -1671,6 +1917,7 @@ export class SpellVfx {
     spin = 0,
     vy = 0,
     delay = 0,
+    rotation = rand(-0.35, 0.35),
   ): void {
     const f = this.acquireFlash();
     if (!f) return;
@@ -1684,7 +1931,7 @@ export class SpellVfx {
     f.ay = ay;
     f.opacity = opacity;
     f.spin = spin;
-    f.rot = rand(-0.35, 0.35);
+    f.rot = rotation;
     f.vy = vy;
     f.sprite.position.set(x, y, z);
     f.sprite.scale.set(from * ax, from * ay, 1);
@@ -2092,6 +2339,20 @@ export class SpellVfx {
     group.add(outer);
     outerPlanes.push(outer);
 
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: WARM_WHITE,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+      opacity: 0,
+    });
+    const core = new THREE.Mesh(this.beamGeo, coreMat);
+    core.renderOrder = 22;
+    core.frustumCulled = false;
+    group.add(core);
+
     const streakMat = new THREE.SpriteMaterial({
       map: this.tex.star,
       transparent: true,
@@ -2102,7 +2363,7 @@ export class SpellVfx {
       opacity: 0,
     });
     const streakSprites: THREE.Sprite[] = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       const sp = new THREE.Sprite(streakMat);
       sp.renderOrder = 23;
       group.add(sp);
@@ -2116,6 +2377,8 @@ export class SpellVfx {
       group,
       outerMat,
       outerPlanes,
+      coreMat,
+      core,
       streakMat,
       streakSprites,
       fromX: 0,
@@ -2154,9 +2417,23 @@ export class SpellVfx {
       for (const mesh of b.outerPlanes) {
         mesh.scale.set(b.width * grow, b.len, b.width * grow);
       }
+      b.core.scale.set(b.width * grow * 0.3, b.len, b.width * grow * 0.3);
+      b.coreMat.opacity = opacity * 0.72;
       b.outerMat.uniforms.uTime.value = elapsed;
       b.outerMat.uniforms.uOpacity.value = opacity;
-      b.streakMat.opacity = opacity * 0.8;
+      b.streakMat.opacity = opacity * 0.78;
+      for (let i = 0; i < b.streakSprites.length; i++) {
+        const sp = b.streakSprites[i];
+        const travel = (elapsed * 1.15 + i / b.streakSprites.length) % 1;
+        const pulse = 0.72 + 0.28 * Math.sin(elapsed * 8 + i * 2.2);
+        sp.position.y = b.len * (0.08 + travel * 0.84);
+        sp.position.x = Math.sin(elapsed * 3.4 + i * 1.7) * b.width * 0.5;
+        sp.scale.set(
+          b.width * (2.4 + i * 0.42) * pulse,
+          b.width * (0.34 + i * 0.07) * pulse,
+          1,
+        );
+      }
 
       b.emit += dt;
       if (b.emit > 0.033) {

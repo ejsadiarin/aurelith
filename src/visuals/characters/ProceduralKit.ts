@@ -51,16 +51,18 @@ export function hash01(n: number): number {
 }
 
 /**
- * A three-value gradient map. NearestFilter gives the crisp painterly bands
- * that MeshToonMaterial wants; RGBA avoids row-alignment surprises.
+ * A painterly gradient map. NearestFilter gives the crisp bands that
+ * MeshToonMaterial wants; RGBA avoids row-alignment surprises.
  */
-export function createToonGradient(steps: [number, number, number] = [104, 178, 255]): THREE.DataTexture {
-  const data = new Uint8Array([
-    steps[0], steps[0], steps[0], 255,
-    steps[1], steps[1], steps[1], 255,
-    steps[2], steps[2], steps[2], 255,
-  ]);
-  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+export function createToonGradient(steps: [number, number, number] | number[] = [104, 178, 255]): THREE.DataTexture {
+  const data = new Uint8Array(steps.length * 4);
+  for (let i = 0; i < steps.length; i++) {
+    data[i * 4] = steps[i];
+    data[i * 4 + 1] = steps[i];
+    data[i * 4 + 2] = steps[i];
+    data[i * 4 + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, steps.length, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
@@ -457,6 +459,119 @@ export function solveTwoBone(
   if (foot) foot.rotation.x = -thigh.rotation.x - shin.rotation.x + footPitch;
   // Supress unused phiS warning under noUnusedLocals=false, and keep semantics clear.
   void phiS;
+}
+
+export interface StaticMergeStats {
+  mergedGroups: number;
+  removedMeshes: number;
+  mergedTriangles: number;
+  disposedGeometries: number;
+}
+
+/**
+ * Merge static direct-child meshes that share both parent and material.
+ * Baking happens in parent space, so anything that moves as a group (hands,
+ * rocks on a shoulder, gold trim on a boot) keeps animating correctly. Meshes
+ * that are themselves animated must be passed in `protectedMeshes`.
+ *
+ * UVs are intentionally dropped: character work uses procedural vertex colour
+ * and no texture maps. Source geometries no longer referenced after merging
+ * are disposed.
+ */
+export function mergeStaticMeshes(
+  root: THREE.Object3D,
+  protectedMeshes?: Set<THREE.Mesh>,
+): StaticMergeStats {
+  const parents: THREE.Object3D[] = [];
+  root.traverse((o) => parents.push(o));
+  const sources = new Set<THREE.BufferGeometry>();
+  let mergedGroups = 0;
+  let removedMeshes = 0;
+  let mergedTriangles = 0;
+
+  for (const parent of parents) {
+    const direct = parent.children.slice();
+    const groups = new Map<THREE.Material, THREE.Mesh[]>();
+    for (const child of direct) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      if (child instanceof THREE.SkinnedMesh || child instanceof THREE.InstancedMesh) continue;
+      if (child.children.length > 0) continue;
+      if (!child.visible || child.userData.noMerge === true) continue;
+      if (protectedMeshes?.has(child)) continue;
+      const material = child.material;
+      if (Array.isArray(material)) continue;
+      if (Object.keys(child.geometry.morphAttributes).length > 0) continue;
+      let bucket = groups.get(material);
+      if (!bucket) {
+        bucket = [];
+        groups.set(material, bucket);
+      }
+      bucket.push(child);
+    }
+
+    for (const [material, meshes] of groups) {
+      if (meshes.length < 2) continue;
+      const useColor = (material as THREE.MeshToonMaterial).vertexColors === true;
+      const positions: number[] = [];
+      const normals: number[] = [];
+      const colors: number[] = [];
+      let cast = false;
+      let receive = false;
+
+      for (const mesh of meshes) {
+        mesh.updateMatrix();
+        const source = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+        if (!source.getAttribute('normal')) source.computeVertexNormals();
+        source.applyMatrix4(mesh.matrix);
+        const pos = source.getAttribute('position') as THREE.BufferAttribute;
+        const nor = source.getAttribute('normal') as THREE.BufferAttribute;
+        const col = useColor ? (source.getAttribute('color') as THREE.BufferAttribute | undefined) : undefined;
+        for (let i = 0; i < pos.count; i++) {
+          positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+          normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+          if (useColor) {
+            if (col) colors.push(col.getX(i), col.getY(i), col.getZ(i));
+            else colors.push(1, 1, 1);
+          }
+        }
+        mergedTriangles += pos.count / 3;
+        cast = cast || mesh.castShadow;
+        receive = receive || mesh.receiveShadow;
+        sources.add(mesh.geometry);
+        source.dispose();
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      if (useColor) geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.computeBoundingSphere();
+      geo.computeBoundingBox();
+      const merged = new THREE.Mesh(geo, material);
+      merged.name = 'merged-static';
+      merged.castShadow = cast;
+      merged.receiveShadow = receive;
+      merged.userData.mergedStatic = true;
+      parent.add(merged);
+      for (const mesh of meshes) parent.remove(mesh);
+      removedMeshes += meshes.length;
+      mergedGroups += 1;
+    }
+  }
+
+  const used = new Set<THREE.BufferGeometry>();
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) used.add(mesh.geometry);
+  });
+  let disposedGeometries = 0;
+  for (const geometry of sources) {
+    if (!used.has(geometry)) {
+      geometry.dispose();
+      disposedGeometries += 1;
+    }
+  }
+  return { mergedGroups, removedMeshes, mergedTriangles: Math.floor(mergedTriangles), disposedGeometries };
 }
 
 export interface FadeEntry {

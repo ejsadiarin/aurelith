@@ -25,9 +25,11 @@ npm run preview    # serve the production build
 - Four attuned spells plus Aetherstep: Starfall, Frost Nova, Solar Lance and Dawnmend.
 - Three shrine sieges ending in a boss encounter with the Hollow Warden.
 - Auto-equipping relics, four gear slots, rarity tiers and a constellation skill tree.
-- A minimal, hand-written UI with a custom minimap, quest tracker, codex-style journal, damage numbers, banners and save/load.
+- A hand-crafted UI with a live rendered portrait, target readout, minimap, quest tracker, codex-style journal, damage numbers, banners and save/load.
+- Anticipation-driven casting with sigil flourishes, speed-line impacts, hitstop, combat camera framing and adaptive render resolution.
 - A fully generative ambient score and spell soundscape (Web Audio), no media downloads.
-- All art is procedural — no external models, textures or audio files.
+- Painterly procedural art; Seraphine's portrait is rendered directly from the in-game model.
+- All art is procedural or rendered in-project — no external models, textures or audio files.
 
 ## Controls
 
@@ -41,10 +43,11 @@ npm run preview    # serve the production build
 | `4` | Dawnmend (unlock in Constellation) |
 | `Space` | Aetherstep |
 | `E` | Awaken a Halo Stone / enter the arch |
-| `I` | Reliquary |
-| `K` | Constellation |
+| `I` | Reliquary (press again to close) |
+| `K` | Constellation (press again to close) |
 | `Esc` | Journal / close |
-| `M` | Mute |
+| `M` | Mute (also on the title screen) |
+| `Enter` / `Space` on title | Begin / continue |
 | Right-drag / wheel | Orbit / zoom camera |
 
 Progress is saved locally in `localStorage`.
@@ -61,4 +64,4 @@ Built as a playable proof of atmosphere over machinery: the whole valley is made
 
 - Engine and post-processing: [Three.js](https://threejs.org) (MIT).
 - Typefaces: Cinzel, Cormorant Garamond and Manrope, packaged through Fontsource under the SIL Open Font License.
-- All models, textures, animations, spell effects, interface art and music are original and generated at runtime by this project. No third-party game assets are used.
+- All models, textures, animations, spell effects, interface art and music are original and generated in-project. The portrait art is rendered from the game's own procedural heroine. No third-party game assets are used.

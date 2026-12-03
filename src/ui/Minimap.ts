@@ -270,6 +270,41 @@ export class Minimap {
     ctx.stroke();
     ctx.fillRect(crownX - 7, crownY + 5, 14, 3);
 
+    // A faint guiding thread toward the next unresolved light.
+    let waypoint: { x: number; z: number } | null = null;
+    if (state.bossActive || state.bossAvailable) {
+      waypoint = this.locations.crown;
+    } else if (state.activeShrine) {
+      waypoint = this.locations.shrines[state.activeShrine];
+    } else {
+      let best = Infinity;
+      for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
+        if (state.lit[id]) continue;
+        const c = this.locations.shrines[id];
+        const d = (c.x - state.player.x) ** 2 + (c.z - state.player.z) ** 2;
+        if (d < best) {
+          best = d;
+          waypoint = c;
+        }
+      }
+    }
+    if (waypoint) {
+      const px = this.m(state.player.x);
+      const py = this.n(state.player.z);
+      const wx = this.m(waypoint.x);
+      const wy = this.n(waypoint.z);
+      ctx.save();
+      ctx.strokeStyle = state.activeShrine ? 'rgba(255, 154, 118, .35)' : 'rgba(244, 209, 139, .3)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 6]);
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(wx, wy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // Shrines.
     for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
       const location = this.locations.shrines[id];
@@ -304,6 +339,15 @@ export class Minimap {
     ctx.translate(px, py);
     const angle = Math.atan2(Math.sin(state.facing), -Math.cos(state.facing));
     ctx.rotate(angle);
+    const viewCone = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+    viewCone.addColorStop(0, 'rgba(255, 240, 192, .16)');
+    viewCone.addColorStop(1, 'rgba(255, 240, 192, 0)');
+    ctx.fillStyle = viewCone;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 26, -Math.PI / 2 - 0.34, -Math.PI / 2 + 0.34);
+    ctx.closePath();
+    ctx.fill();
     const playerGlow = ctx.createRadialGradient(0, 0, 0, 0, 0, 16);
     playerGlow.addColorStop(0, 'rgba(255, 241, 199, .6)');
     playerGlow.addColorStop(1, 'rgba(255, 241, 199, 0)');

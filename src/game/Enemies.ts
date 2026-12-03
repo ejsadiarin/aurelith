@@ -297,11 +297,11 @@ export class EnemyManager {
     const root = new THREE.Group();
     root.renderOrder = 40;
 
-    const bgGeo = new THREE.PlaneGeometry(width + 0.04, 0.105);
+    const bgGeo = new THREE.PlaneGeometry(width + 0.06, 0.13);
     const bgMat = new THREE.MeshBasicMaterial({
       color: BAR_BG,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.9,
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
@@ -310,11 +310,11 @@ export class EnemyManager {
     bg.renderOrder = 40;
     root.add(bg);
 
-    const fillGeo = new THREE.PlaneGeometry(width, 0.055);
+    const fillGeo = new THREE.PlaneGeometry(width, 0.07);
     const fillMat = new THREE.MeshBasicMaterial({
       color: enemy.kind === 'golem' ? BAR_GOLD : BAR_HP,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.98,
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
@@ -323,6 +323,20 @@ export class EnemyManager {
     fill.position.z = 0.003;
     fill.renderOrder = 41;
     root.add(fill);
+
+    const crestMaterial = new THREE.MeshBasicMaterial({
+      color: enemy.kind === 'golem' ? BAR_GOLD : BAR_HP,
+      transparent: true,
+      opacity: 0.72,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const crest = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.06), crestMaterial);
+    crest.position.set(-(width * 0.5) - 0.105, 0, 0.002);
+    crest.rotation.z = Math.PI / 4;
+    crest.renderOrder = 40;
+    root.add(crest);
 
     root.visible = false;
     this.group.add(root);

@@ -406,11 +406,11 @@ export class ShardField {
   constructor(capacity: number) {
     this.capacity = capacity;
     const geometry = new THREE.OctahedronGeometry(0.5, 0);
-    geometry.scale(0.58, 1.55, 0.58);
+    geometry.scale(0.5, 1.7, 0.5);
     const material = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.82,
       blending: THREE.NormalBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
