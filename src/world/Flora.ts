@@ -115,7 +115,7 @@ function makeGrassGeometry(): THREE.BufferGeometry {
   const mid = new THREE.Color(PAL.grassMid);
   const light = new THREE.Color(PAL.grassLight);
   const gold = new THREE.Color(PAL.grassGold);
-  const blades = 7;
+  const blades = 6;
   for (let b = 0; b < blades; b++) {
     const angle = b * 2.39996 + 0.6;
     const dirX = Math.cos(angle);
@@ -345,6 +345,7 @@ export class Flora {
   private readonly treeBases: Array<{ x: number; z: number; r: number }> = [];
   private readonly blossomTrees: Array<{ x: number; y: number; z: number }> = [];
   private readonly flowerPoints: Array<{ x: number; y: number; z: number }> = [];
+  private readonly densityMeshes: Array<{ mesh: THREE.InstancedMesh; full: number; floor: number }> = [];
 
   constructor(terrain: Terrain, renderer: THREE.WebGLRenderer) {
     this.terrain = terrain;
@@ -569,6 +570,14 @@ export class Flora {
       [-2.8, 23.2, -4.2, 1.8, 1.1, 1.6],
       [10.4, 20.8, -3.4, 1.9, 1.2, 1.6],
       [-10.8, 21.0, 3.0, 1.9, 1.2, 1.6],
+      [17.2, 15.6, -2.8, 1.6, 1.0, 1.4],
+      [-17.0, 15.2, 2.0, 1.6, 1.0, 1.4],
+      [6.4, 24.8, -5.2, 1.5, 1.0, 1.4],
+      [-6.8, 24.2, 5.0, 1.5, 1.0, 1.4],
+      [14.6, 20.2, 7.8, 1.3, 0.9, 1.2],
+      [-14.2, 20.0, -7.4, 1.3, 0.9, 1.2],
+      [19.0, 15.2, 4.8, 1.2, 0.8, 1.1],
+      [-18.6, 14.8, -4.0, 1.2, 0.8, 1.1],
     ] as const;
     for (let i = 0; i < greatBlobs.length; i++) {
       const b = greatBlobs[i];
@@ -589,10 +598,10 @@ export class Flora {
     }
 
     // A fringe of loose, sunlit leaves rustling on the canopy edge.
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 300; i++) {
       const a = hash1(i * 13 + 3) * TAU;
-      const r = 7 + hash1(i * 7 + 1) * 6.5;
-      const y = 13.5 + hash1(i * 11 + 9) * 11.5;
+      const r = 6.8 + hash1(i * 7 + 1) * 8.6;
+      const y = 12.8 + hash1(i * 11 + 9) * 12.4;
       const geo = leafTriangleGeometry(0.1 + hash1(i * 5 + 2) * 0.16, i + 40);
       goldLeaves.add(geo, i % 4 === 0 ? PAL.leafGold : PAL.leafOlive, {
         matrix: base.clone().multiply(trs(Math.cos(a) * r, y, Math.sin(a) * r, hash1(i) * TAU, 0, (hash1(i + 8) - 0.5) * 0.8)),
@@ -614,6 +623,28 @@ export class Flora {
       ]);
       const geo = taperedLimbGeometry(curve, 0.035, 0.012, 6, 3);
       goldLeaves.add(geo, PAL.gold, { matrix: base, variation: 0.15, bakeLight: 0.1 });
+      for (let k = 0; k < 7; k++) {
+        const t = 0.16 + hash1(i * 19 + k * 5) * 0.76;
+        const point = curve.getPoint(t);
+        goldLeaves.add(
+          leafTriangleGeometry(0.08 + hash1(i * 31 + k) * 0.12, i * 41 + k),
+          k % 3 === 0 ? PAL.leafGold : k % 2 === 0 ? PAL.gold : PAL.leafOlive,
+          {
+            matrix: base.clone().multiply(
+              trs(
+                point.x,
+                point.y,
+                point.z,
+                hash1(i * 23 + k) * TAU,
+                (hash1(i * 13 + k) - 0.5) * 0.5,
+                (hash1(i * 17 + k) - 0.5) * 0.5,
+              ),
+            ),
+            variation: 0.14,
+            bakeLight: 0.12,
+          },
+        );
+      }
     }
 
     // Smaller groves.
@@ -713,7 +744,7 @@ export class Flora {
     const goldBias = t.kind === 'golden' ? 0.75 : t.kind === 'blossom' ? 0.15 : 0.25;
     for (let i = 0; i < tips.length; i++) {
       const tip = tips[i];
-      const blobs = 3;
+      const blobs = 4;
       for (let k = 0; k < blobs; k++) {
         const a = hash1(seed + i * 13 + k) * TAU;
         const rr = hash1(seed + i * 17 + k + 4) * height * 0.14;
@@ -767,7 +798,7 @@ export class Flora {
 
   private buildGrass(): void {
     const geometry = makeGrassGeometry();
-    const target = 16000;
+    const target = 12500;
     const mesh = new THREE.InstancedMesh(geometry, this.grassMaterial, target);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
@@ -827,7 +858,7 @@ export class Flora {
         x,
         z,
         y: h,
-        s: (0.68 + rnd() * 0.55) * (tall ? 1.22 : 1),
+        s: (0.74 + rnd() * 0.58) * (tall ? 1.22 : 1),
         t: rnd(),
       });
     }
@@ -845,11 +876,12 @@ export class Flora {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     this.group.add(mesh);
+    this.trackDensity(mesh, 0.55);
   }
 
   private buildClover(): void {
     const geometry = makeCloverGeometry();
-    const target = 7200;
+    const target = 6400;
     const mesh = new THREE.InstancedMesh(geometry, this.grassMaterial, target);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
@@ -914,6 +946,7 @@ export class Flora {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     this.group.add(mesh);
+    this.trackDensity(mesh, 0.5);
   }
 
   private buildFlowers(): void {
@@ -927,7 +960,7 @@ export class Flora {
     });
     withWind(material, this.wind, 'grass', 0.045);
     const geometries = [flowerGeometry(0), flowerGeometry(1), flowerGeometry(2)];
-    const counts = [1350, 1050, 820];
+    const counts = [1120, 900, 720];
     const rnd = mulberry32(9907);
     for (let type = 0; type < 3; type++) {
       const mesh = new THREE.InstancedMesh(geometries[type], material, counts[type]);
@@ -970,13 +1003,14 @@ export class Flora {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       this.group.add(mesh);
+      this.trackDensity(mesh, 0.55);
     }
   }
 
   private buildReeds(): void {
     const geometry = makeReedGeometry();
     const material = createReedMaterial(this.wind);
-    const target = 460;
+    const target = 400;
     const mesh = new THREE.InstancedMesh(geometry, material, target);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
@@ -1024,6 +1058,22 @@ export class Flora {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     this.group.add(mesh);
+    this.trackDensity(mesh, 0.55);
+  }
+
+  private trackDensity(mesh: THREE.InstancedMesh, floor: number): void {
+    this.densityMeshes.push({
+      mesh,
+      full: mesh.count,
+      floor: Math.max(1, Math.round(mesh.count * floor)),
+    });
+  }
+
+  setQuality(scale: number): void {
+    const density = clamp(scale, 0.6, 1);
+    for (const entry of this.densityMeshes) {
+      entry.mesh.count = Math.max(entry.floor, Math.round(entry.full * density));
+    }
   }
 
   private buildShrubsAndStones(): void {
@@ -1581,6 +1631,8 @@ export class Flora {
 
   update(elapsed: number): void {
     this.wind.uTime.value = elapsed;
+    this.wind.uWindStrength.value =
+      0.86 + Math.sin(elapsed * 0.21) * 0.14 + Math.sin(elapsed * 0.073 + 1.7) * 0.08;
     for (const u of this.particleUniforms) {
       u.uTime.value = elapsed;
     }

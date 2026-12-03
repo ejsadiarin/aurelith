@@ -473,6 +473,7 @@ export class Terrain {
   private readonly seg: number;
   private readonly step: number;
   private readonly half: number;
+  private readonly cloudUniforms = { uTime: { value: 0 } };
 
   constructor() {
     this.seg = TERRAIN_SEG;
@@ -554,6 +555,27 @@ export class Terrain {
       metalness: 0,
       dithering: true,
     });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uCloudTime = this.cloudUniforms.uTime;
+      shader.vertexShader = `varying vec3 vCloudWorld;\n${shader.vertexShader}`;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\n  vCloudWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+      shader.fragmentShader = `uniform float uCloudTime;\nvarying vec3 vCloudWorld;\n${shader.fragmentShader}`;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          float cloudBig = sin(vCloudWorld.x * 0.045 + uCloudTime * 0.055)
+                         * cos(vCloudWorld.z * 0.039 - uCloudTime * 0.043);
+          float cloudFine = sin((vCloudWorld.x + vCloudWorld.z) * 0.087 + uCloudTime * 0.072);
+          float cloudField = smoothstep(0.2, 0.82, 0.5 + cloudBig * 0.28 + cloudFine * 0.16);
+          diffuseColor.rgb *= 1.0 - cloudField * 0.14;
+        }`,
+      );
+    };
+    material.customProgramCacheKey = () => 'aurelith-terrain-clouds';
     this.mesh = new THREE.Mesh(geo, material);
     this.mesh.name = 'halo-fields-terrain';
     this.mesh.receiveShadow = true;
@@ -688,12 +710,15 @@ export class Terrain {
     const e = Math.max(Math.abs(x), Math.abs(z)) / TERRAIN_HALF;
     const rockEdge = smoothstep(0.735, 0.88, e);
     const rockHeight = smoothstep(5, 14, y);
-    const steep = smoothstep(0.85, 0.61, normalY) * 0.64;
+    const steep = smoothstep(0.92, 0.69, normalY) * 0.7;
     const rockAmt = clamp(Math.max(rockEdge * 0.96, rockHeight * 0.86, steep), 0, 1);
     if (rockAmt > 0.01) {
       _rockC.copy(C_CLIFF).lerp(C_CLIFF_LIGHT, smoothstep(0.45, 0.9, normalY + sunDot * 0.2) * 0.76);
       _rockC.lerp(C_CLIFF_WARM, clamp(sunDot, 0, 1) * 0.2);
       _rockC.lerp(C_STONE_SHADOW, smoothstep(0.48, 0.82, hollow) * 0.22);
+      // Horizontal erosion and moss gather in the recesses of the cliff face.
+      const strata = 0.5 + 0.5 * Math.sin(y * 1.15 + fbm2(x * 0.12, z * 0.12, 2) * 5.0);
+      _rockC.lerp(C_CLIFF_LIGHT, strata * 0.16);
       if (y < 13) {
         _rockC.lerp(C_MOSS, smoothstep(0.48, 0.78, patch + normalY * 0.2) * 0.46);
         _rockC.lerp(C_MOSS_DEEP, smoothstep(0.58, 0.9, hollow) * 0.2);
@@ -734,6 +759,10 @@ export class Terrain {
       }
     }
     return h;
+  }
+
+  update(elapsed: number): void {
+    this.cloudUniforms.uTime.value = elapsed;
   }
 
   /** Exact height of the rendered triangle surface. */

@@ -170,7 +170,7 @@ export class Game {
 
   private frameSamples = 0;
   private frameAccumulator = 0;
-  private qualityScale = 1;
+  private qualityScale = window.matchMedia?.('(pointer: coarse)')?.matches ? 0.9 : 1;
   private qualityCooldown = 0;
   private qualityWarmup = 0;
   private introFromPos = new THREE.Vector3();
@@ -308,6 +308,7 @@ export class Game {
     this.setupInput();
     this.setupResize();
 
+    this.applyQualityScale();
     this.animate = this.animate.bind(this);
     requestAnimationFrame(this.animate);
   }
@@ -658,6 +659,7 @@ export class Game {
   }
 
   private applyQualityScale(): void {
+    this.world.setQuality(this.qualityScale);
     const ratio = this.renderPixelRatio();
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);

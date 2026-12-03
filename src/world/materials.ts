@@ -3,10 +3,11 @@ import { PAL, SUN_DIR } from './palette';
 
 export interface WindUniforms {
   uTime: { value: number };
+  uWindStrength: { value: number };
 }
 
 export function makeWindUniforms(): WindUniforms {
-  return { uTime: { value: 0 } };
+  return { uTime: { value: 0 }, uWindStrength: { value: 1 } };
 }
 
 /**
@@ -21,7 +22,9 @@ export function withWind(
 ): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = wind.uTime;
-    shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`;
+    shader.uniforms.uWindStrength = wind.uWindStrength;
+    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nvarying float vCloudShade;\n${shader.vertexShader}`;
+    shader.fragmentShader = `varying float vCloudShade;\n${shader.fragmentShader}`;
     const inject =
       kind === 'grass' || kind === 'reed'
         ? `
@@ -32,26 +35,45 @@ export function withWind(
         #endif
         float bladeH = clamp(position.y, 0.0, 1.4);
         float phase = uTime * ${kind === 'reed' ? '1.05' : '1.8'} + windOrigin.x * 0.34 + windOrigin.z * 0.27;
-        float gust = sin(phase) * 0.7 + sin(phase * 1.73 + 1.7) * 0.3;
+        float gust = (sin(phase) * 0.7 + sin(phase * 1.73 + 1.7) * 0.3) * uWindStrength;
         float bend = pow(bladeH, 1.35) * ${amount.toFixed(3)};
         transformed.x += gust * bend;
-        transformed.z += cos(phase * 0.83 + 0.6) * bend * 0.55;
+        transformed.z += cos(phase * 0.83 + 0.6) * bend * 0.55 * uWindStrength;
         `
         : `
         float phase = uTime * 0.62 + position.x * 0.11 + position.z * 0.09;
-        float gust = sin(phase) * 0.7 + sin(phase * 1.61 + 2.1) * 0.3;
+        float gust = (sin(phase) * 0.7 + sin(phase * 1.61 + 2.1) * 0.3) * uWindStrength;
         transformed.x += gust * ${amount.toFixed(3)};
-        transformed.z += cos(phase * 0.77 + 1.2) * ${(amount * 0.55).toFixed(3)};
+        transformed.z += cos(phase * 0.77 + 1.2) * ${(amount * 0.55).toFixed(3)} * uWindStrength;
         transformed.y += sin(phase * 1.4) * ${(amount * 0.18).toFixed(3)};
         `;
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>${inject}`);
+    const cloud = `
+        #ifdef USE_INSTANCING
+          vec4 cloudWorld = instanceMatrix * vec4(transformed, 1.0);
+        #else
+          vec4 cloudWorld = vec4(transformed, 1.0);
+        #endif
+        cloudWorld = modelMatrix * cloudWorld;
+        float cloudBig = sin(cloudWorld.x * 0.045 + uTime * 0.055) * cos(cloudWorld.z * 0.039 - uTime * 0.043);
+        float cloudFine = sin((cloudWorld.x + cloudWorld.z) * 0.087 + uTime * 0.072);
+        float cloudField = smoothstep(0.2, 0.82, 0.5 + cloudBig * 0.28 + cloudFine * 0.16);
+        vCloudShade = (1.0 - cloudField * 0.13) * (0.985 + 0.035 * gust);
+    `;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>${inject}${cloud}`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      '#include <color_fragment>\n  diffuseColor.rgb *= vCloudShade;',
+    );
   };
   material.customProgramCacheKey = () => `aurelith-wind-${kind}-${amount}`;
   material.needsUpdate = true;
 }
 
 export function createStoneMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
     roughness: 0.9,
@@ -59,6 +81,35 @@ export function createStoneMaterial(): THREE.MeshStandardMaterial {
     side: THREE.DoubleSide,
     dithering: true,
   });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = `varying vec3 vStoneWorld;\n${shader.vertexShader}`;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vec4 stoneWorld = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        stoneWorld = instanceMatrix * stoneWorld;
+      #endif
+      vStoneWorld = (modelMatrix * stoneWorld).xyz;
+      `,
+    );
+    shader.fragmentShader = `varying vec3 vStoneWorld;\n${shader.fragmentShader}`;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      {
+        float grain = sin(vStoneWorld.x * 2.7 + vStoneWorld.y * 4.1 + vStoneWorld.z * 3.3)
+                    + sin(vStoneWorld.y * 9.2 - vStoneWorld.x * 4.4) * 0.5;
+        grain = grain * 0.5 + 0.5;
+        float fleck = fract(sin(dot(vStoneWorld.xz, vec2(41.3, 289.1))) * 43758.5453);
+        diffuseColor.rgb *= 0.945 + grain * 0.055 + fleck * 0.025;
+        float lichen = smoothstep(0.68, 0.96, sin(vStoneWorld.y * 1.7 + vStoneWorld.x * 0.3) * 0.5 + 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.9, 0.98, 0.84), lichen * 0.07);
+      }`,
+    );
+  };
+  material.customProgramCacheKey = () => 'aurelith-stone-grain';
+  return material;
 }
 
 export function createGoldMaterial(emissiveIntensity = 0.28): THREE.MeshStandardMaterial {

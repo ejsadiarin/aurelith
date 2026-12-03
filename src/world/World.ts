@@ -13,6 +13,7 @@ import { Water } from './Water';
 import { Flora } from './Flora';
 import { Ruins } from './Ruins';
 import { Arch } from './Arch';
+import { Atmosphere } from './Atmosphere';
 import { Shrines, type ShrineId } from './Shrines';
 
 export type { ShrineId } from './Shrines';
@@ -47,6 +48,7 @@ export class World {
   private readonly ruins: Ruins;
   private readonly shrines: Shrines;
   private readonly arch: Arch;
+  private readonly atmosphere: Atmosphere;
 
   private readonly sun: THREE.DirectionalLight;
   private readonly sunTarget = new THREE.Object3D();
@@ -123,6 +125,9 @@ export class World {
     this.arch = new Arch(this.terrainField);
     this.group.add(this.arch.group);
 
+    this.atmosphere = new Atmosphere(this.terrainField, renderer);
+    this.group.add(this.atmosphere.group);
+
     /* Locations ----------------------------------------------------- */
     const ground = (x: number, z: number): number => this.terrainField.heightAt(x, z);
     this.locations = {
@@ -161,13 +166,21 @@ export class World {
 
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
     this.sky.update(elapsed, focus);
+    this.terrainField.update(elapsed);
     this.water.update(elapsed);
     this.flora.update(elapsed);
     this.ruins.update(elapsed);
     this.shrines.update(dt, elapsed);
     this.arch.update(dt, elapsed);
+    this.atmosphere.update(elapsed);
 
     this.followSun(focus);
+  }
+
+  /** Fewer close-up vegetation instances when the adaptive renderer downsizes. */
+  setQuality(scale: number): void {
+    this.flora.setQuality(scale);
+    this.atmosphere.setQuality(scale);
   }
 
   /** Snap the shadow frustum in light space to avoid shimmering edges. */

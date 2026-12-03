@@ -116,6 +116,16 @@ const waterFrag = /* glsl */ `
     float caustic = smoothstep(0.7, 0.92, abs(fbm(p * 0.8 + vec2(t * 0.05, -t * 0.03)) - 0.5) * 2.4);
     col += uShallow * caustic * 0.08;
 
+    // Slow rain of ripples across the pond.
+    float ripA = fract(t * 0.105);
+    float ripB = fract(t * 0.087 + 0.37);
+    float ripC = fract(t * 0.128 + 0.71);
+    float ripple = 0.0;
+    ripple += smoothstep(0.075, 0.0, abs(length(p - vec2(46.5, -14.5)) - ripA * 5.4)) * (1.0 - ripA);
+    ripple += smoothstep(0.06, 0.0, abs(length(p - vec2(51.5, -11.5)) - ripB * 3.7)) * (1.0 - ripB);
+    ripple += smoothstep(0.05, 0.0, abs(length(p - vec2(49.5, -16.2)) - ripC * 2.8)) * (1.0 - ripC);
+    col += uShallow * ripple * 0.14;
+
     float alpha = mix(0.91, 0.985, fres) + clamp(lipFoam, 0.0, 1.0) * 0.06;
     alpha = clamp(alpha, 0.88, 0.995);
     gl_FragColor = vec4(col, alpha);

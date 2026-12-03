@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PAL, SUN_DIR } from './palette';
-import { MeshBuilder, rockGeometry, trs } from './geometry';
+import { MeshBuilder, leafTriangleGeometry, rockGeometry, taperedLimbGeometry, trs } from './geometry';
 import { hash1, hash2, hash3, mulberry32, noise2, TAU, clamp } from './noise';
 import { cloudTexture, glowTexture, mistTexture, moonTexture, mountainPanoramaTexture } from './textures';
 
@@ -139,6 +139,7 @@ export class Sky {
   private readonly birds: BirdData[] = [];
   private readonly birdDummy = new THREE.Object3D();
   private readonly sunDirection = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
+  private readonly birdUniforms = { uTime: { value: 0 } };
 
   constructor() {
     this.group.name = 'AurelithSky';
@@ -175,6 +176,7 @@ export class Sky {
     this.buildMoon();
     this.buildDistantMountains();
     this.buildSpireSilhouettes();
+    this.buildRampartSpires();
     this.buildFloatingIslands();
     this.birdMesh = this.buildBirds();
     this.group.add(this.birdMesh);
@@ -686,6 +688,45 @@ export class Sky {
       });
     }
 
+    // Hanging roots and trailing vines give the underside a living weight.
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU + seed * 0.13;
+      const startR = radius * (0.56 + rnd() * 0.28);
+      const startX = Math.cos(a) * startR;
+      const startZ = Math.sin(a) * startR;
+      const drop = radius * (0.35 + rnd() * 0.55);
+      const sway = (rnd() - 0.5) * radius * 0.16;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(startX, -0.3, startZ),
+        new THREE.Vector3(startX * 1.08 + sway, -drop * 0.45, startZ * 1.08),
+        new THREE.Vector3(startX * 1.16 - sway, -drop, startZ * 1.16),
+      ]);
+      builder.add(taperedLimbGeometry(curve, radius * 0.012, radius * 0.004, 5, 3), PAL.mossDeep, {
+        variation: 0.14,
+        bakeLight: 0.09,
+      });
+      for (let k = 0; k < 5; k++) {
+        const f = 0.18 + (k / 5) * 0.76;
+        const point = curve.getPoint(f);
+        builder.add(
+          leafTriangleGeometry(radius * 0.025 + hash1(seed + i * 17 + k) * radius * 0.025, seed + i * 23 + k),
+          k % 3 === 0 ? PAL.leafGold : k % 2 === 0 ? PAL.leafGreen : PAL.leafDeep,
+          {
+            matrix: trs(
+              point.x,
+              point.y,
+              point.z,
+              hash1(seed + i * 31 + k) * TAU,
+              (hash1(seed + i * 37 + k) - 0.5) * 0.7,
+              (hash1(seed + i * 41 + k) - 0.5) * 0.7,
+            ),
+            variation: 0.16,
+            bakeLight: 0.12,
+          },
+        );
+      }
+    }
+
     // A handful of miniature trees.
     const treeCount = variant === 0 ? 4 : 3;
     for (let i = 0; i < treeCount; i++) {
@@ -819,6 +860,19 @@ export class Sky {
       side: THREE.DoubleSide,
       fog: true,
     });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.birdUniforms.uTime;
+      shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float flap = sin(uTime * 5.6 + float(gl_InstanceID) * 1.91);
+        transformed.y += abs(transformed.x) * flap * 0.42;
+        transformed.z += abs(transformed.x) * abs(flap) * 0.12;
+        `,
+      );
+    };
+    mat.customProgramCacheKey = () => 'aurelith-bird-flap';
     const flocks = [
       { cx: -96, cy: 29, cz: -112, radius: 34, speed: 0.028 },
       { cx: 92, cy: 25, cz: -70, radius: 26, speed: -0.036 },
@@ -877,13 +931,13 @@ export class Sky {
       const x = flock.cx + Math.cos(angle) * (flock.radius + b.radius * 0.4) + wobble;
       const z = flock.cz + Math.sin(angle) * (flock.radius * 0.62 + b.radius * 0.25);
       const y = flock.cy + b.height + Math.sin(elapsed * 0.4 + b.phase) * 1.4;
-      const flap = 0.45 + Math.abs(Math.sin(elapsed * 3.1 + b.phase)) * 1.15;
       this.birdDummy.position.set(x, y, z);
       this.birdDummy.rotation.set(0, -angle + Math.PI * 0.5, Math.sin(elapsed * 1.2 + b.phase) * 0.08);
-      this.birdDummy.scale.set(b.scale, b.scale * flap, b.scale);
+      this.birdDummy.scale.set(b.scale, b.scale, b.scale);
       this.birdDummy.updateMatrix();
       this.birdMesh.setMatrixAt(i, this.birdDummy.matrix);
     }
     this.birdMesh.instanceMatrix.needsUpdate = true;
+    this.birdUniforms.uTime.value = elapsed;
   }
 }
