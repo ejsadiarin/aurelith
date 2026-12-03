@@ -345,6 +345,56 @@ export function tubeGeometry(
   return new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, closed);
 }
 
+/**
+ * Catmull-Rom tube with a tapered radius and optionally flattened section.
+ * Used for lashes, brows, lip seams and fine costume piping where a constant
+ * radius would read as wire rather than paint.
+ */
+export function taperedTubeGeometry(
+  points: THREE.Vector3[],
+  radiusStart: number,
+  radiusEnd: number,
+  tubularSegments = 24,
+  radialSegments = 5,
+  closed = false,
+  flatten = 1,
+  taperPower = 1,
+): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points, closed, 'catmullrom', 0.5);
+  const frames = curve.computeFrenetFrames(tubularSegments, closed);
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const normal = new THREE.Vector3();
+  for (let i = 0; i <= tubularSegments; i++) {
+    const t = i / tubularSegments;
+    const p = curve.getPoint(t);
+    const r = lerp(radiusStart, radiusEnd, Math.pow(t, taperPower));
+    for (let j = 0; j < radialSegments; j++) {
+      const a = (j / radialSegments) * TAU;
+      normal
+        .copy(frames.normals[i])
+        .multiplyScalar(Math.cos(a) * r * flatten)
+        .addScaledVector(frames.binormals[i], Math.sin(a) * r);
+      positions.push(p.x + normal.x, p.y + normal.y, p.z + normal.z);
+    }
+  }
+  for (let i = 0; i < tubularSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const j2 = (j + 1) % radialSegments;
+      const a = i * radialSegments + j;
+      const b = i * radialSegments + j2;
+      const c = (i + 1) * radialSegments + j2;
+      const d = (i + 1) * radialSegments + j;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export interface LockOptions {
   length: number;
   widthTop: number;
