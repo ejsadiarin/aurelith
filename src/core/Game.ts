@@ -13,7 +13,8 @@ import { World } from '../world/World';
 import { EnemyManager, type Enemy } from '../game/Enemies';
 import { SPELLS, createItem, itemScore } from '../game/content';
 import { Pilgrim } from '../game/Pilgrim';
-import type { SaveData, ShrineId, SkillId, SpellId } from '../game/types';
+import { HERO_CLASSES } from '../game/classes';
+import type { ClassId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
 
 type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
@@ -164,6 +165,8 @@ export class Game {
   private aimMarkerPlaced = false;
   private dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number } | null = null;
   private dashEmit = 0;
+  private dashColor = 0x9ff6e7;
+  private dashCooldown = 0;
   private hitstop = 0;
   private fovKick = 0;
   private rollKick = 0;
@@ -286,14 +289,14 @@ export class Game {
     });
 
     this.ui = new UI({
-      onNewJourney: () => this.startNewJourney(),
+      onClassChosen: (classId) => this.startNewJourney(classId),
       onContinue: () => this.continueJourney(),
       onSpell: (spell) => this.castFromUI(spell),
       onInteract: () => this.interact(),
       onRespawn: () => this.respawn(),
       onVictoryContinue: () => this.continueAfterVictory(),
-      onVictoryNew: () => this.startNewJourney(),
       onToggleMute: () => this.toggleMute(),
+      onDash: () => this.performShiftDash(),
       onPanelOpened: () => this.onPanelOpened(),
       onPanelClosed: () => this.onPanelClosed(),
       onReturnToTitle: () => this.returnToTitle(),
@@ -339,6 +342,7 @@ export class Game {
     this.ui.hideBoot();
     const save = Pilgrim.load();
     this.preferredMuted = save?.muted ?? localStorage.getItem('aurelith.muted') === '1';
+    if (save?.classId) this.mage.setClass(save.classId);
     this.ui.showTitle(Pilgrim.hasSave(), save);
     this.ui.setMuted(this.preferredMuted);
   }
@@ -433,6 +437,10 @@ export class Game {
         case 'Space':
           this.castSpell('step');
           break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          this.performShiftDash();
+          break;
         case 'KeyE':
           this.interact();
           break;
@@ -485,7 +493,7 @@ export class Game {
       if (enemy) {
         this.selectEnemy(enemy);
         this.tryBasicAttack();
-        this.fireHint('mark', 'The Hollow is marked. Starbolt will sing on its own.', 3600);
+        this.fireHint('mark', 'The Hollow is marked. Your attack will answer on its own.', 3600);
         return;
       }
       const ground = this.groundAtPointer();
@@ -734,7 +742,7 @@ export class Game {
       if (this.introTime >= INTRO_DURATION) {
         this.mode = 'playing';
         this.cameraYaw = 0;
-        this.fireHint('move', 'Click the meadow to walk · WASD carries you too', 5000);
+        this.fireHint('move', 'Click the meadow to walk · WASD carries you · Shift dashes', 5000);
       }
       this.renderHUD(dt, false);
       return;
@@ -813,11 +821,11 @@ export class Game {
       this.dashEmit -= dt;
       if (this.dashEmit <= 0 && u < 0.92) {
         this.dashEmit = 0.045;
-        this.vfx.stepTrail(this.playerPos, 0x9ff6e7);
+        this.vfx.stepTrail(this.playerPos, this.dashColor);
       }
       if (u >= 1) {
         this.dash = null;
-        this.vfx.streakBurst(this.playerPos, 0x9ff6e7, 0.85, 6);
+        this.vfx.streakBurst(this.playerPos, this.dashColor, 0.85, 6);
       }
       return 9.2 * (1 - u * 0.55);
     }
@@ -858,7 +866,8 @@ export class Game {
       }
     } else if (this.selectedEnemy?.alive && this.autoApproach) {
       const distance = distanceXZ(this.playerPos, this.selectedEnemy.pos);
-      if (distance > 9.2) {
+      const stopDistance = this.pilgrim.basicRange - 0.8;
+      if (distance > stopDistance) {
         dx = this.selectedEnemy.pos.x - this.playerPos.x;
         dz = this.selectedEnemy.pos.z - this.playerPos.z;
       }
@@ -937,6 +946,7 @@ export class Game {
     this.mage.setFacing(this.playerFacing, false);
     if (this.castTimer > 0) this.castTimer = Math.max(0, this.castTimer - dt);
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.mage.update(dt, this.elapsed, {
       speed: this.playerSpeed,
       casting: this.castTimer > 0 ? this.castKind : null,
@@ -1129,6 +1139,7 @@ export class Game {
   private renderHUD(dt: number, inCombat: boolean): void {
     if (!this.pilgrim) return;
     this.ui.updateVitals(this.pilgrim, inCombat);
+    this.ui.setDashCooldown(this.dashCooldown);
     this.ui.setTarget(
       this.selectedEnemy?.alive
         ? {
@@ -1388,49 +1399,70 @@ export class Game {
   private tryBasicAttack(): boolean {
     if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return false;
     if (this.pilgrim.cooldowns.bolt > 0) return false;
+    const cls = HERO_CLASSES[this.pilgrim.classId];
     let target = this.selectedEnemy;
     if (!target?.alive) {
-      target = this.enemies.nearest(this.playerPos, 13);
+      target = this.enemies.nearest(this.playerPos, cls.basicRange);
       if (!target) return false;
       this.selectEnemy(target);
     }
     const distance = distanceXZ(this.playerPos, target.pos);
-    if (distance > 13) {
+    if (distance > cls.basicRange) {
       this.autoApproach = true;
       return false;
     }
     const stats = this.pilgrim.stats;
-    const crit = Math.random() < stats.critChance;
-    let damage = stats.spellPower * (0.62 + Math.random() * 0.12);
-    if (crit) damage *= stats.critMultiplier;
+    const rawDamage = stats.attackPower * cls.basicDamage * (0.92 + Math.random() * 0.16);
+    const facing = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
+    this.playerFacing = facing;
+    this.combatTimer = 5;
+    this.pilgrim.startCooldown('bolt', cls.basicCooldown);
+    this.ui.pulseSpell('bolt');
+
+    if (cls.basicKind === 'cleave') {
+      this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
+      this.audio.impact(false);
+      this.mage.cast('bolt');
+      this.castKind = 'bolt';
+      this.castTimer = 0.34;
+      const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
+      const center = this.playerPos.clone().addScaledVector(forward, 2.0);
+      center.y = this.world.heightAt(center.x, center.z) + 0.35;
+      this.strikeQueue.push({
+        timer: 0.1,
+        kind: 'area',
+        center,
+        radius: 2.8,
+        baseDamage: rawDamage,
+        color: cls.basicColor,
+        heavy: false,
+      });
+      return true;
+    }
 
     this.mage.root.updateMatrixWorld(true);
     const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
     const to = new THREE.Vector3(
       target.pos.x,
-      target.pos.y + target.model.height * 0.55,
+      target.pos.y + target.model.height * (cls.basicKind === 'arrow' ? 0.62 : 0.55),
       target.pos.z,
     );
-    this.vfx.bolt(from, to, 0xffd889);
+    this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1);
     this.audio.cast('bolt');
     this.mage.cast('bolt');
     this.castKind = 'bolt';
-    this.castTimer = 0.45;
-    this.pilgrim.startCooldown('bolt', SPELLS.bolt.cooldown);
-    this.ui.pulseSpell('bolt');
-    this.playerFacing = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
-    this.combatTimer = 5;
-
+    this.castTimer = 0.4;
+    const rolled = this.rollDamage(rawDamage);
     this.strikeQueue.push({
-      timer: 0.18,
+      timer: cls.basicKind === 'arrow' ? 0.13 : 0.18,
       kind: 'single',
       center: to.clone(),
       radius: 0,
-      baseDamage: damage,
-      color: 0xffd889,
+      baseDamage: rolled.damage,
+      color: cls.basicColor,
       heavy: false,
       enemy: target,
-      crit,
+      crit: rolled.crit,
     });
     return true;
   }
@@ -1489,7 +1521,7 @@ export class Game {
     const target = this.selectedEnemy;
     if (!target?.alive) return;
     const distance = distanceXZ(this.playerPos, target.pos);
-    if (distance <= 13 && this.pilgrim.cooldowns.bolt <= 0) {
+    if (distance <= this.pilgrim.basicRange && this.pilgrim.cooldowns.bolt <= 0) {
       this.tryBasicAttack();
     }
     void dt;
@@ -1533,12 +1565,10 @@ export class Game {
           if (this.enemies.damage(enemy, damage, crit)) killedAny = true;
         }
         this.audio.impact(strike.heavy);
-        this.shake(strike.heavy ? 0.4 : 0.18, strike.heavy ? 0.55 : 0.26);
-        this.combatKick(strike.heavy ? 2.8 : 0.9);
-        this.ui.impactFrame(
-          strike.frame ?? (strike.heavy || killedAny ? 'heavy' : 'hit'),
-          hexColor(strike.color),
-        );
+        this.shake(strike.heavy ? 0.4 : 0.14, strike.heavy ? 0.55 : 0.22);
+        this.combatKick(strike.heavy ? 2.8 : 0.6);
+        const impactKind = strike.frame ?? (strike.heavy || killedAny ? 'heavy' : null);
+        if (impactKind) this.ui.impactFrame(impactKind, hexColor(strike.color));
       }
     }
   }
@@ -1925,6 +1955,74 @@ export class Game {
     });
   }
 
+  private performShiftDash(): void {
+    if (
+      !this.pilgrim ||
+      this.mode !== 'playing' ||
+      this.ui.hasOpenPanel() ||
+      this.pilgrim.dead ||
+      this.dash ||
+      this.dashCooldown > 0
+    ) {
+      return;
+    }
+    let dx = 0;
+    let dz = 0;
+    const forwardX = -Math.sin(this.cameraYaw);
+    const forwardZ = -Math.cos(this.cameraYaw);
+    const rightX = Math.cos(this.cameraYaw);
+    const rightZ = -Math.sin(this.cameraYaw);
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) {
+      dx += forwardX;
+      dz += forwardZ;
+    }
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) {
+      dx -= forwardX;
+      dz -= forwardZ;
+    }
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) {
+      dx += rightX;
+      dz += rightZ;
+    }
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) {
+      dx -= rightX;
+      dz -= rightZ;
+    }
+    if (Math.hypot(dx, dz) < 0.01) {
+      dx = Math.sin(this.playerFacing);
+      dz = Math.cos(this.playerFacing);
+    }
+    const length = Math.hypot(dx, dz) || 1;
+    dx /= length;
+    dz /= length;
+    const distance = 3.4;
+    const from = this.playerPos.clone();
+    const nextX = THREE.MathUtils.clamp(
+      this.playerPos.x + dx * distance,
+      -PLAYER_BOUNDS.x,
+      PLAYER_BOUNDS.x,
+    );
+    const nextZ = THREE.MathUtils.clamp(
+      this.playerPos.z + dz * distance,
+      PLAYER_BOUNDS.zMin,
+      PLAYER_BOUNDS.zMax,
+    );
+    const to = new THREE.Vector3(nextX, this.world.heightAt(nextX, nextZ), nextZ);
+    this.playerFacing = Math.atan2(dx, dz);
+    this.autoApproach = false;
+    this.moveTarget = null;
+    this.dashColor = HERO_CLASSES[this.pilgrim.classId].dashColor;
+    this.dash = { from, to, t: 0, dur: 0.14 };
+    this.dashEmit = 0;
+    this.dashCooldown = 0.5;
+    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.12);
+    this.vfx.stepTrail(from, this.dashColor);
+    this.vfx.streakBurst(from, this.dashColor, 0.55, 4);
+    this.audio.dash();
+    this.fovKick = Math.min(9, this.fovKick + 3.4);
+    this.rollKick += (Math.random() - 0.5) * 0.012;
+  }
+
   private castStep(target: THREE.Vector3): void {
     if (!this.pilgrim) return;
     let dx = target.x - this.playerPos.x;
@@ -1955,6 +2053,7 @@ export class Game {
     this.autoApproach = false;
     this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.5);
     this.dash = { from, to, t: 0, dur: 0.16 };
+    this.dashColor = 0x9ff6e7;
     this.dashEmit = 0;
     this.vfx.aetherstep(
       from.clone().setY(this.world.heightAt(from.x, from.z)),
@@ -2100,6 +2199,7 @@ export class Game {
     this.camera.fov = 55;
     this.camera.updateProjectionMatrix();
     this.dash = null;
+    this.dashCooldown = 0;
     this.fovKick = 0;
     this.rollKick = 0;
     this.camera.position.copy(this.getFollowPosition());
@@ -2349,6 +2449,7 @@ export class Game {
     this.playerSpeed = 0;
     this.castTimer = 0;
     this.dash = null;
+    this.dashCooldown = 0;
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
@@ -2399,6 +2500,7 @@ export class Game {
     this.camera.fov = 55;
     this.camera.updateProjectionMatrix();
     this.dash = null;
+    this.dashCooldown = 0;
     this.fovKick = 0;
     this.rollKick = 0;
     this.camera.position.copy(this.getFollowPosition());
@@ -2480,17 +2582,17 @@ export class Game {
     this.save();
   }
 
-  private startNewJourney(): void {
+  private startNewJourney(classId: ClassId = 'mage'): void {
     Pilgrim.clearSave();
     this.ui.hideVictory();
     this.ui.hideDeath();
-    this.beginJourney(null);
+    this.beginJourney(null, classId);
   }
 
   private continueJourney(): void {
     const save = Pilgrim.load();
     if (!save) {
-      this.startNewJourney();
+      this.ui.showClassSelect();
       return;
     }
     this.ui.hideVictory();
@@ -2498,11 +2600,12 @@ export class Game {
     this.beginJourney(save);
   }
 
-  private beginJourney(save: SaveData | null): void {
+  private beginJourney(save: SaveData | null, classId: ClassId = 'mage'): void {
     this.started = true;
     this.ui.closePanels(false);
-    this.pilgrim = new Pilgrim(save);
+    this.pilgrim = new Pilgrim(save, classId);
     this.pilgrim.muted = this.preferredMuted;
+    this.mage.setClass(this.pilgrim.classId);
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setMuted(this.pilgrim.muted);
     this.hintSet.clear();
@@ -2539,6 +2642,7 @@ export class Game {
     this.camera.fov = 55;
     this.camera.updateProjectionMatrix();
     this.dash = null;
+    this.dashCooldown = 0;
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
@@ -2638,6 +2742,7 @@ export class Game {
     this.pendingArts = [];
     this.playerSpeed = 0;
     this.dash = null;
+    this.dashCooldown = 0;
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;

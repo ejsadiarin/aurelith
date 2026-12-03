@@ -22,16 +22,17 @@ npm run preview    # serve the production build
 
 - A hand-built, procedurally modelled 3D valley: meadow, ruins, waterfall, floating islands, shrine stones and the Crownless Arch.
 - A living valley: shader-driven wind gusts, cloud shadows crossing the meadow, layered tree canopy motion, drifting ground mist, sun shafts, a waterfall rainbow, pond ripples and wing-beating birds.
-- Third-person movement and **click-to-mark** combat. Once a Hollow is marked, Starbolt casts automatically while you move, dodge and weave spells.
+- Third-person movement and **click-to-mark** combat. Once a Hollow is marked, your path's basic attack fires automatically while you move, dodge and weave spells.
 - Four attuned spells plus Aetherstep: Starfall, Frost Nova, Solar Lance and Dawnmend.
 - Four mythic arts inspired by classic anime: Zoltraak, Hollow Purple, Rasengan and Tidal Breathing, unlocked in the Constellation and cast with `5`–`8`.
+- Three paths for Seraphine: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity and basic attack.
 - Three shrine sieges ending in a boss encounter with the Hollow Warden.
 - Auto-equipping relics, four gear slots, rarity tiers and a constellation skill tree.
-- A hand-crafted UI with a live rendered portrait, target readout, minimap, quest tracker, codex-style journal, damage numbers, banners and save/load.
+- A hand-crafted UI with class-rendered portraits, target readout, minimap, quest tracker, codex-style journal, damage numbers, banners and save/load.
 - Anticipation-driven casting with sigil flourishes, anime-style impact frames, negative flashes, speed-line bursts, hitstop and combat camera framing.
 - Adaptive resolution and vegetation density keep the valley fluid on weaker GPUs; instanced foliage and merged scenery keep draw calls bounded.
 - A fully generative ambient score and spell soundscape (Web Audio), no media downloads.
-- Painterly procedural art; Seraphine's portrait is rendered directly from the in-game model.
+- Painterly procedural art; Seraphine's three class portraits and the class-select key art are rendered directly from the in-game models.
 - All art is procedural or rendered in-project — no external models, textures or audio files.
 
 ## Controls
@@ -39,7 +40,7 @@ npm run preview    # serve the production build
 | Input | Action |
 | --- | --- |
 | `WASD` / click ground | Walk |
-| Click a Hollow | Mark it; Starbolt fires automatically |
+| Click a Hollow | Mark it; your basic attack fires automatically |
 | `1` | Starfall |
 | `2` | Frost Nova |
 | `3` | Solar Lance (unlock in Constellation) |
@@ -48,6 +49,7 @@ npm run preview    # serve the production build
 | `6` | Hollow Purple (mythic art) |
 | `7` | Rasengan (mythic art) |
 | `8` | Tidal Breathing (mythic art) |
+| `Shift` | Quick dash (0.5s cooldown) |
 | `Space` | Aetherstep |
 | `E` | Awaken a Halo Stone / enter the arch |
 | `I` | Reliquary (press again to close) |
@@ -64,6 +66,7 @@ Progress is saved locally in `localStorage`.
 - Three.js (WebGL2), TypeScript, Vite.
 - Custom terrain, sky, water, foliage, characters, spell VFX and Web Audio score.
 - GPU wind/cloud shading, instanced meadow layers, merged ruins and a quality-scaled vegetation budget.
+- Procedural class variants share one hero rig while swapping armour, weapons, accessories and animation stances.
 - No game engine, no external model/animation/texture assets.
 
 Built as a playable proof of atmosphere over machinery: the whole valley is made of code.

@@ -1,4 +1,6 @@
-import portraitUrl from '../assets/seraphine-bust.webp';
+import portraitMage from '../assets/seraphine-bust.webp';
+import portraitWarrior from '../assets/seraphine-warrior-bust.webp';
+import portraitRanger from '../assets/seraphine-ranger-bust.webp';
 import type { Enemy } from '../game/Enemies';
 import {
   RARITIES,
@@ -9,6 +11,7 @@ import {
   statLines,
 } from '../game/content';
 import { INVENTORY_SIZE, type Pilgrim } from '../game/Pilgrim';
+import { CLASS_ORDER, HERO_CLASSES } from '../game/classes';
 import {
   ROOT_POS,
   SKILL_LINKS,
@@ -17,6 +20,7 @@ import {
   skillById,
 } from '../game/skills';
 import type {
+  ClassId,
   Item,
   ItemSlot,
   PanelName,
@@ -27,6 +31,12 @@ import type {
   SpellId,
 } from '../game/types';
 import { Minimap, type MapLocations } from './Minimap';
+
+const CLASS_PORTRAITS: Record<ClassId, string> = {
+  mage: portraitMage,
+  warrior: portraitWarrior,
+  ranger: portraitRanger,
+};
 
 export interface QuestState {
   lit: Record<ShrineId, boolean>;
@@ -45,14 +55,14 @@ export interface TargetInfo {
 }
 
 export interface UICallbacks {
-  onNewJourney: () => void;
+  onClassChosen: (classId: ClassId) => void;
   onContinue: () => void;
   onSpell: (spell: SpellId) => void;
   onInteract: () => void;
   onRespawn: () => void;
   onVictoryContinue: () => void;
-  onVictoryNew: () => void;
   onToggleMute: () => void;
+  onDash: () => void;
   onPanelOpened: (panel: PanelName) => void;
   onPanelClosed: () => void;
   onReturnToTitle: () => void;
@@ -120,7 +130,7 @@ export class UI {
   private lastTargetText = '';
   private lastTargetHp = -1;
   private hasSave = false;
-  private readonly spellSlots = Array.from(document.querySelectorAll<HTMLButtonElement>('.spell-slot'));
+  private readonly spellSlots = Array.from(document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]'));
 
   private readonly titleScreen = byId('title-screen');
   private readonly bootScreen = byId('boot-screen');
@@ -130,6 +140,12 @@ export class UI {
   private readonly btnNew = byId<HTMLButtonElement>('btn-new');
   private readonly btnTitleSound = byId<HTMLButtonElement>('btn-title-sound');
   private readonly titleSaveNote = byId('title-save-note');
+  private readonly classScreen = byId('class-select');
+  private readonly classGrid = byId('class-grid');
+  private readonly classBack = byId<HTMLButtonElement>('class-back');
+  private readonly btnDash = byId<HTMLButtonElement>('btn-dash');
+  private readonly hudTitle = byId('hud-title');
+  private readonly journalPath = byId('journal-path');
   private readonly hpFill = byId('hud-hp-fill');
   private readonly hpText = byId('hud-hp-text');
   private readonly mpFill = byId('hud-mp-fill');
@@ -223,14 +239,22 @@ export class UI {
   private impactTimer = 0;
   private impactNegTimer = 0;
   private lastImpactAt = 0;
+  private classHideTimer = 0;
+  private lastDashCooldown = -1;
 
   constructor(callbacks: UICallbacks) {
     this.callbacks = callbacks;
-    this.portraitImage.src = portraitUrl;
+    for (const url of Object.values(CLASS_PORTRAITS)) {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+    }
+    this.portraitImage.src = portraitMage;
     document.querySelectorAll<HTMLElement>('.sheet.panel').forEach((panel) => {
       panel.classList.remove('hidden');
     });
     this.createConfirmLayer();
+    this.buildClassSelect();
     this.bindTitle();
     this.bindHud();
     this.bindPanels();
@@ -242,6 +266,89 @@ export class UI {
   setPilgrim(pilgrim: Pilgrim): void {
     this.pilgrim = pilgrim;
     this.autoEquipToggle.checked = pilgrim.autoEquip;
+    this.applyClassIdentity();
+  }
+
+  private applyClassIdentity(): void {
+    if (!this.pilgrim) return;
+    const cls = HERO_CLASSES[this.pilgrim.classId];
+    this.hudTitle.textContent = cls.name;
+    this.hudTitle.title = `${cls.role} · ${cls.epithet}`;
+    this.journalPath.textContent = `Path · ${cls.name} — ${cls.role}`;
+    this.portraitImage.src = CLASS_PORTRAITS[this.pilgrim.classId];
+    this.portraitImage.alt = `${cls.name} portrait`;
+    document.documentElement.style.setProperty('--class-accent', cls.accent);
+    document.documentElement.style.setProperty('--class-accent-rgb', cls.accentRgb);
+    const basic = this.spellSlots.find((slot) => slot.dataset.spell === 'bolt');
+    if (basic) {
+      basic.style.setProperty('--school', cls.accent);
+      basic.style.setProperty('--school-soft', `rgba(${cls.accentRgb}, 0.16)`);
+      basic.title = `${cls.basicName} — click a Hollow`;
+      basic.setAttribute('aria-label', `${cls.basicName}, basic attack`);
+      const name = basic.querySelector('.slot-name');
+      if (name) name.textContent = cls.basicName;
+      const use = basic.querySelector('.slot-icon use');
+      use?.setAttribute('href', `#${cls.basicGlyph}`);
+    }
+    this.btnDash.style.setProperty('--school', cls.accent);
+    this.btnDash.style.setProperty('--school-soft', `rgba(${cls.accentRgb}, 0.16)`);
+  }
+
+  showClassSelect(): void {
+    window.clearTimeout(this.classHideTimer);
+    this.hideConfirm();
+    this.closePanels(false);
+    this.classScreen.classList.remove('hidden');
+    void this.classScreen.offsetWidth;
+    this.classScreen.classList.add('is-visible');
+    document.body.classList.add('class-select-open');
+    window.setTimeout(() => {
+      this.classGrid.querySelector<HTMLButtonElement>('.class-card')?.focus({ preventScroll: true });
+    }, 80);
+  }
+
+  hideClassSelect(immediate = false): void {
+    this.classScreen.classList.remove('is-visible');
+    document.body.classList.remove('class-select-open');
+    window.clearTimeout(this.classHideTimer);
+    if (immediate) {
+      this.classScreen.classList.add('hidden');
+      return;
+    }
+    this.classHideTimer = window.setTimeout(() => {
+      if (!document.body.classList.contains('class-select-open')) {
+        this.classScreen.classList.add('hidden');
+      }
+    }, 380);
+  }
+
+  private buildClassSelect(): void {
+    this.classGrid.innerHTML = CLASS_ORDER.map((id) => {
+      const cls = HERO_CLASSES[id];
+      return `<button class="class-card" type="button" data-class="${id}" style="--class-accent:${cls.accent};--class-accent-rgb:${cls.accentRgb};--class-art:url('${CLASS_PORTRAITS[id]}')">
+        <span class="class-card-glow"></span>
+        <span class="class-art" aria-hidden="true"></span>
+        <span class="class-emblem"><svg><use href="#${cls.glyph}"></use></svg></span>
+        <span class="class-role">${cls.role}</span>
+        <span class="class-name">${cls.name}</span>
+        <span class="class-epithet">${cls.epithet}</span>
+        <span class="class-description">${cls.description}</span>
+        <span class="class-traits">${cls.traits.map((trait) => `<span>✦ ${trait}</span>`).join('')}</span>
+        <span class="class-flavor">“${cls.flavor}”</span>
+        <span class="class-choose">Take this path <svg><use href="#i-arrow"></use></svg></span>
+      </button>`;
+    }).join('');
+    for (const card of this.classGrid.querySelectorAll<HTMLButtonElement>('.class-card')) {
+      card.addEventListener('click', () => {
+        const id = card.dataset.class as ClassId | undefined;
+        if (!id) return;
+        this.hideClassSelect();
+        this.callbacks.onClassChosen(id);
+      });
+    }
+    this.classBack.addEventListener('click', () => {
+      this.hideClassSelect();
+    });
   }
 
   attachMinimap(locations: MapLocations): void {
@@ -257,6 +364,7 @@ export class UI {
   showTitle(hasSave: boolean, save: SaveData | null = null, completed = save?.bossDefeated ?? false): void {
     this.hasSave = hasSave;
     this.hideConfirm();
+    this.hideClassSelect(true);
     this.clearTargetUI();
     this.hideSpellTooltip();
     window.clearTimeout(this.bannerTimer);
@@ -277,9 +385,12 @@ export class UI {
       const shrines = save.shrinesLit ?? { verdant: false, tide: false, sun: false };
       const lit = (Object.keys(shrines) as ShrineId[]).filter((id) => shrines[id]).length;
       const minutes = Math.max(1, Math.round((save.playTime ?? 0) / 60));
+      const pathName = save.classId && HERO_CLASSES[save.classId]
+        ? HERO_CLASSES[save.classId].name
+        : 'Dawnsworn';
       this.titleSaveNote.textContent = save.bossDefeated
-        ? `Level ${save.level ?? 1} · The dawn remembers`
-        : `Level ${save.level ?? 1} · ${lit} of 3 Halo Stones · ${minutes} min`;
+        ? `${pathName} · Level ${save.level ?? 1} · The dawn remembers`
+        : `${pathName} · Level ${save.level ?? 1} · ${lit} of 3 Halo Stones · ${minutes} min`;
       this.titleSaveNote.classList.remove('hidden');
     } else {
       this.titleSaveNote.classList.add('hidden');
@@ -295,6 +406,7 @@ export class UI {
   }
 
   enterGame(): void {
+    this.hideClassSelect(true);
     document.body.classList.remove('title-mode', 'is-dead', 'is-victorious', 'low-health');
     document.body.classList.add('in-game');
     this.titleScreen.classList.add('is-hidden');
@@ -328,7 +440,11 @@ export class UI {
   }
 
   hasOpenPanel(): boolean {
-    return this.openPanelName !== null || this.confirmLayer?.classList.contains('is-visible') === true;
+    return (
+      this.openPanelName !== null ||
+      this.classScreen.classList.contains('is-visible') ||
+      this.confirmLayer?.classList.contains('is-visible') === true
+    );
   }
 
   isConfirmOpen(): boolean {
@@ -341,6 +457,10 @@ export class UI {
   }
 
   handleEscape(): boolean {
+    if (this.classScreen.classList.contains('is-visible')) {
+      this.classBack.click();
+      return true;
+    }
     if (this.confirmLayer?.classList.contains('is-visible')) {
       this.hideConfirm();
       return true;
@@ -404,7 +524,18 @@ export class UI {
   private showSpellTooltip(button: HTMLButtonElement): void {
     if (!this.spellTooltip || !this.pilgrim) return;
     const spell = button.dataset.spell as SpellId;
-    const meta = SPELLS[spell];
+    const cls = this.pilgrim.heroClass;
+    const meta = spell === 'bolt'
+      ? {
+          name: cls.basicName,
+          cost: 0,
+          cooldown: cls.basicCooldown,
+          school: cls.role,
+          description: cls.basicDescription,
+          glyph: cls.basicGlyph,
+          requiresSkill: undefined,
+        }
+      : SPELLS[spell];
     if (!meta) return;
     const unlocked = this.pilgrim.abilityUnlocked(spell);
     const cooldown = this.pilgrim.cooldowns[spell];
@@ -439,13 +570,10 @@ export class UI {
   }
 
   private bindTitle(): void {
-    this.btnBegin.addEventListener('click', () => {
-      if (this.hasSave) this.askConfirm(() => this.callbacks.onNewJourney());
-      else this.callbacks.onNewJourney();
-    });
+    this.btnBegin.addEventListener('click', () => this.showClassSelect());
     this.btnNew.addEventListener('click', () => {
-      if (this.hasSave) this.askConfirm(() => this.callbacks.onNewJourney());
-      else this.callbacks.onNewJourney();
+      if (this.hasSave) this.askConfirm(() => this.showClassSelect());
+      else this.showClassSelect();
     });
     this.btnContinue.addEventListener('click', () => this.callbacks.onContinue());
     this.btnTitleSound.addEventListener('click', () => this.callbacks.onToggleMute());
@@ -453,7 +581,7 @@ export class UI {
 
   private bindHud(): void {
     this.createSpellTooltip();
-    document.querySelectorAll<HTMLButtonElement>('.spell-slot').forEach((button) => {
+    document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]').forEach((button) => {
       button.addEventListener('click', () => {
         this.hideSpellTooltip();
         const spell = button.dataset.spell as SpellId | undefined;
@@ -464,6 +592,11 @@ export class UI {
       button.addEventListener('focus', () => this.showSpellTooltip(button));
       button.addEventListener('mouseleave', () => this.hideSpellTooltip());
       button.addEventListener('blur', () => this.hideSpellTooltip());
+    });
+
+    this.btnDash.addEventListener('click', () => {
+      this.hideSpellTooltip();
+      this.callbacks.onDash();
     });
 
     byId('btn-gear').addEventListener('click', () => this.togglePanel('gear'));
@@ -479,7 +612,7 @@ export class UI {
 
     byId('btn-respawn').addEventListener('click', () => this.callbacks.onRespawn());
     byId('btn-victory-continue').addEventListener('click', () => this.callbacks.onVictoryContinue());
-    byId('btn-victory-new').addEventListener('click', () => this.askConfirm(() => this.callbacks.onVictoryNew()));
+    byId('btn-victory-new').addEventListener('click', () => this.askConfirm(() => this.showClassSelect()));
 
     document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach((button) => {
       button.addEventListener('click', () => this.closePanels());
@@ -496,7 +629,7 @@ export class UI {
       this.callbacks.onReturnToTitle();
     });
     byId('btn-new-run').addEventListener('click', () => {
-      this.askConfirm(() => this.callbacks.onNewJourney());
+      this.askConfirm(() => this.showClassSelect());
     });
     this.journalMute.addEventListener('click', () => this.callbacks.onToggleMute());
   }
@@ -717,7 +850,9 @@ export class UI {
         continue;
       }
       if (pilgrim.cooldowns[spellId] > 0.02) {
-        const ratio = Math.max(0, Math.min(1, pilgrim.cooldowns[spellId] / meta.cooldown));
+        const baseCooldown = spellId === 'bolt' ? pilgrim.basicCooldown : meta.cooldown;
+        const effectiveCooldown = Math.max(0.1, baseCooldown * (1 - pilgrim.stats.cooldownReduction));
+        const ratio = Math.max(0, Math.min(1, pilgrim.cooldowns[spellId] / effectiveCooldown));
         const cd = slot.querySelector<HTMLElement>('.slot-cd');
         if (cd) {
           cd.style.background = `conic-gradient(rgba(4, 14, 17, .76) ${ratio * 360}deg, transparent 0deg)`;
@@ -755,6 +890,24 @@ export class UI {
     void slot.offsetWidth;
     slot.classList.add('cast-pulse');
     window.setTimeout(() => slot.classList.remove('cast-pulse'), 420);
+  }
+
+  setDashCooldown(remaining: number): void {
+    const value = Math.max(0, remaining);
+    if (Math.abs(value - this.lastDashCooldown) < 0.025) return;
+    this.lastDashCooldown = value;
+    const cd = this.btnDash.querySelector<HTMLElement>('.slot-cd');
+    if (!cd) return;
+    if (value > 0.02) {
+      const ratio = Math.max(0, Math.min(1, value / 0.5));
+      cd.style.background = `conic-gradient(rgba(4, 14, 17, .76) ${ratio * 360}deg, transparent 0deg)`;
+      cd.dataset.cd = (Math.ceil(value * 10) / 10).toFixed(1);
+      this.btnDash.classList.add('cooling');
+    } else {
+      cd.style.background = 'transparent';
+      cd.dataset.cd = '';
+      this.btnDash.classList.remove('cooling');
+    }
   }
 
   setTarget(target: TargetInfo | null): void {
@@ -1236,11 +1389,13 @@ export class UI {
 
     const stats: [string, string][] = [
       ['Spellpower', formatNumber(pilgrim.stats.spellPower)],
+      ['Might', formatNumber(pilgrim.stats.attackPower)],
       ['Vitality', `${formatNumber(pilgrim.stats.maxHp)}`],
       ['Focus', formatNumber(pilgrim.stats.maxMana)],
       ['Critical', `${(pilgrim.stats.critChance * 100).toFixed(0)}%`],
       ['Tempo', `${(pilgrim.stats.haste).toFixed(0)}%`],
       ['Grace', `${(pilgrim.stats.move).toFixed(0)}%`],
+      ['Ward', `${(pilgrim.stats.damageReduction * 100).toFixed(0)}%`],
       ['Aether flow', `${pilgrim.stats.mpRegen.toFixed(1)} / s`],
       ['Recovery', `${pilgrim.stats.hpRegen.toFixed(1)} / s`],
     ];

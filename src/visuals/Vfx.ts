@@ -860,6 +860,52 @@ export class SpellVfx {
     }
   }
 
+  /** Compact sword arc for the Sunblade's basic cleave. */
+  meleeSlash(at: THREE.Vector3, facing: number, color = 0xffcf83, reach = 4.2): void {
+    if (this.disposed) return;
+    const fx = Math.sin(facing);
+    const fz = Math.cos(facing);
+    for (let i = 0; i < 2; i++) {
+      this.spawnFlash(
+        at.x + fx * (0.9 + i * 0.75),
+        at.y + 0.72 + i * 0.18,
+        at.z + fz * (0.9 + i * 0.75),
+        i === 0 ? WARM_WHITE : color,
+        reach * 0.42,
+        reach * (0.86 - i * 0.08),
+        0.24,
+        'ring',
+        1.9,
+        0.14,
+        0.48,
+        0,
+        0,
+        i * 0.02,
+        -0.22 + i * 0.2,
+      );
+    }
+    this.spawnFlash(at.x + fx * 1.4, at.y + 0.9, at.z + fz * 1.4, color, 0.35, 1.3, 0.2, 'star', 1, 1, 0.55, 0.8);
+    for (let i = 0; i < 7; i++) {
+      const a = facing + rand(-0.72, 0.72);
+      const speed = rand(2.2, 5.2);
+      this.sparkP(
+        at.x + Math.sin(a) * reach * 0.35,
+        at.y + rand(0.35, 1.25),
+        at.z + Math.cos(a) * reach * 0.35,
+        Math.sin(a) * speed,
+        rand(0.4, 1.8),
+        Math.cos(a) * speed,
+        rand(0.18, 0.38),
+        rand(0.05, 0.11),
+        0,
+        i % 3 === 0 ? WARM_WHITE : color,
+        rand(1.4, 2.0),
+        1.2,
+        1.4,
+      );
+    }
+  }
+
   /** A ground rune that marks where a spell is about to land. */
   targetRune(at: THREE.Vector3, color = SOLAR, radius = 2.2, duration = 0.65): void {
     if (this.disposed) return;

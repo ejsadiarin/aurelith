@@ -6,7 +6,9 @@ import {
   starterEquipment,
 } from './content';
 import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
+import { HERO_CLASSES, isClassId } from './classes';
 import type {
+  ClassId,
   DerivedStats,
   Item,
   ItemSlot,
@@ -83,6 +85,7 @@ function equippedFallback(): Record<ItemSlot, Item | null> {
 }
 
 export class Pilgrim {
+  classId: ClassId = 'mage';
   level = 1;
   xp = 0;
   skillPoints = 1;
@@ -119,14 +122,33 @@ export class Pilgrim {
 
   stats: DerivedStats = this.computeStats(equippedFallback());
 
-  constructor(save?: SaveData | null) {
+  constructor(save?: SaveData | null, classId: ClassId = 'mage') {
     if (save) {
       this.restore(save);
     } else {
+      this.classId = isClassId(classId) ? classId : 'mage';
       this.recompute(true);
       this.hp = this.stats.maxHp;
       this.mana = this.stats.maxMana;
     }
+  }
+
+  get heroClass() {
+    return HERO_CLASSES[this.classId];
+  }
+
+  get basicCooldown(): number {
+    return this.heroClass.basicCooldown;
+  }
+
+  get basicRange(): number {
+    return this.heroClass.basicRange;
+  }
+
+  setClass(classId: ClassId): void {
+    if (!isClassId(classId)) return;
+    this.classId = classId;
+    this.recompute(true);
   }
 
   get inventoryCount(): number {
@@ -143,7 +165,11 @@ export class Pilgrim {
 
   get powerScore(): number {
     return Math.round(
-      this.stats.spellPower * 2 + this.stats.maxHp * 0.12 + this.stats.maxMana * 0.09 + this.stats.critChance * 90,
+      this.stats.spellPower * 1.5 +
+        this.stats.attackPower * 0.8 +
+        this.stats.maxHp * 0.12 +
+        this.stats.maxMana * 0.09 +
+        this.stats.critChance * 90,
     );
   }
 
@@ -182,17 +208,25 @@ export class Pilgrim {
     }
 
     const has = (id: SkillId): boolean => this.skills.has(id);
+    const cls = HERO_CLASSES[this.classId];
     const solarMultiplier = 1 + (has('ember') ? 0.15 : 0) + (has('zenith') ? 0.12 : 0);
     const basePower = 12 + (this.level - 1) * 3.5;
-    const spellPower = (basePower + gear.power) * solarMultiplier;
-    const maxHp = Math.round(130 + (this.level - 1) * 24 + gear.hp);
-    const maxMana = Math.round(100 + (this.level - 1) * 10 + gear.mana + (has('well') ? 30 : 0));
-    const critChance = clamp(0.055 + gear.crit / 100 + (has('crit') ? 0.08 : 0), 0, 0.7);
+    const spellPower = (basePower + gear.power) * solarMultiplier * cls.spellMul;
+    const attackPower = (basePower + gear.power) * cls.attackMul;
+    const maxHp = Math.round((130 + (this.level - 1) * 24 + gear.hp) * cls.hpMul);
+    const maxMana = Math.round(
+      (100 + (this.level - 1) * 10 + gear.mana + (has('well') ? 30 : 0)) * cls.manaMul,
+    );
+    const critChance = clamp(
+      0.055 + gear.crit / 100 + (has('crit') ? 0.08 : 0) + cls.critAdd,
+      0,
+      0.7,
+    );
     const critMultiplier = 1.75 + (has('sunbrand') ? 0.35 : 0);
     const cooldownReduction = clamp(gear.haste / 100 * 0.35 + (has('zenith') ? 0.12 : 0), 0, 0.42);
-    const mpRegen = 2.6 + this.level * 0.35 + (has('well') ? 2 : 0);
+    const mpRegen = (2.6 + this.level * 0.35 + (has('well') ? 2 : 0)) * (0.75 + cls.manaMul * 0.25);
     const hpRegen = maxHp * 0.035;
-    const moveSpeed = 6.35 * (1 + gear.move / 100);
+    const moveSpeed = 6.35 * (1 + gear.move / 100) * cls.moveMul;
 
     return {
       power: gear.power,
@@ -204,9 +238,11 @@ export class Pilgrim {
       maxHp,
       maxMana,
       spellPower,
+      attackPower,
       critChance,
       critMultiplier,
       cooldownReduction,
+      damageReduction: cls.damageReduction,
       hpRegen,
       mpRegen,
       moveSpeed,
@@ -306,7 +342,7 @@ export class Pilgrim {
 
   takeDamage(amount: number): DamageResult {
     if (this.dead || this.invuln > 0) return { actual: 0, absorbed: 0, died: false };
-    let remaining = Math.max(0, amount);
+    let remaining = Math.max(0, amount * (1 - this.stats.damageReduction));
     let absorbed = 0;
     if (this.shield > 0) {
       absorbed = Math.min(this.shield, remaining);
@@ -381,6 +417,7 @@ export class Pilgrim {
   }
 
   private restore(save: SaveData): void {
+    this.classId = isClassId(save.classId) ? save.classId : 'mage';
     this.level = clamp(Math.floor(isFiniteNumber(save.level) ? save.level : 1), 1, 15);
     this.xp = Math.max(0, isFiniteNumber(save.xp) ? save.xp : 0);
     this.skillPoints = Math.max(0, isFiniteNumber(save.skillPoints) ? save.skillPoints : 0);
@@ -427,6 +464,7 @@ export class Pilgrim {
   toSave(): SaveData {
     return {
       version: SAVE_VERSION,
+      classId: this.classId,
       level: this.level,
       xp: this.xp,
       skillPoints: this.skillPoints,
