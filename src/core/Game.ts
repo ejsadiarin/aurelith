@@ -1724,8 +1724,9 @@ export class Game {
         this.world.damageDestruction(strike.center, strike.radius, strike.baseDamage, {
           heavy: strike.heavy,
           color: strike.color,
-          craterRadius: Math.min(4, Math.max(1.7, strike.radius * 0.72)),
-          craterDepth: strike.heavy ? 0.9 : 0.36,
+          craterRadius:
+            strike.craterRadius ?? Math.min(4, Math.max(1.7, strike.radius * 0.72)),
+          craterDepth: strike.craterDepth ?? (strike.heavy ? 0.9 : 0.36),
         });
         this.audio.impact(strike.heavy);
         this.shake(strike.heavy ? 0.4 : 0.14, strike.heavy ? 0.55 : 0.22);
