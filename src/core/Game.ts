@@ -1471,21 +1471,21 @@ export class Game {
     const cls = HERO_CLASSES[this.pilgrim.classId];
     const stats = this.pilgrim.stats;
     const rawDamage = stats.attackPower * cls.basicDamage * (0.92 + Math.random() * 0.16);
+    // A deliberately clicked tree/rock/hut wins over any nearby Hollow.
+    if (this.breakTarget) {
+      const breakable = this.breakTarget;
+      const reach = Math.hypot(this.playerPos.x - breakable.x, this.playerPos.z - breakable.z);
+      if (reach <= cls.basicRange + breakable.radius) {
+        this.attackBreakable(breakable, cls, rawDamage);
+        return true;
+      }
+      this.showPlayerStatus('Out of range');
+      return false;
+    }
     let target = this.selectedEnemy;
     if (!target?.alive) {
       target = this.enemies.nearest(this.playerPos, cls.basicRange);
-      if (!target) {
-        const breakable = this.breakTarget;
-        if (breakable) {
-          const reach = Math.hypot(this.playerPos.x - breakable.x, this.playerPos.z - breakable.z);
-          if (reach <= cls.basicRange + breakable.radius) {
-            this.attackBreakable(breakable, cls, rawDamage);
-            return true;
-          }
-          this.showPlayerStatus('Out of range');
-        }
-        return false;
-      }
+      if (!target) return false;
       this.selectEnemy(target);
     }
     const distance = distanceXZ(this.playerPos, target.pos);
