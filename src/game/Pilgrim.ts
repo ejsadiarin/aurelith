@@ -1,0 +1,488 @@
+import {
+  ITEM_SLOTS,
+  RARITY_META,
+  createItem,
+  itemScore,
+  starterEquipment,
+} from './content';
+import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
+import type {
+  DerivedStats,
+  Item,
+  ItemSlot,
+  SaveData,
+  ShrineId,
+  SkillId,
+  SpellId,
+} from './types';
+
+const SAVE_KEY = 'aurelith.save.v1';
+const SAVE_VERSION = 1;
+export const INVENTORY_SIZE = 12;
+
+export interface AddItemResult {
+  action: 'equipped' | 'stored' | 'full';
+  replaced?: Item;
+}
+
+export interface DamageResult {
+  actual: number;
+  absorbed: number;
+  died: boolean;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function total(): Item {
+  return {
+    id: '',
+    name: '',
+    slot: 'charm',
+    rarity: 'common',
+    level: 1,
+    power: 0,
+    hp: 0,
+    mana: 0,
+    crit: 0,
+    haste: 0,
+    move: 0,
+    flavor: '',
+  };
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function sanitizeItem(raw: unknown): Item | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Partial<Item>;
+  if (typeof item.id !== 'string' || typeof item.name !== 'string') return null;
+  if (!['staff', 'robe', 'circlet', 'charm'].includes(item.slot as string)) return null;
+  if (!['common', 'rare', 'epic', 'legendary'].includes(item.rarity as string)) return null;
+  return {
+    id: item.id,
+    name: item.name,
+    slot: item.slot as ItemSlot,
+    rarity: item.rarity as Item['rarity'],
+    level: isFiniteNumber(item.level) ? item.level : 1,
+    power: isFiniteNumber(item.power) ? item.power : 0,
+    hp: isFiniteNumber(item.hp) ? item.hp : 0,
+    mana: isFiniteNumber(item.mana) ? item.mana : 0,
+    crit: isFiniteNumber(item.crit) ? item.crit : 0,
+    haste: isFiniteNumber(item.haste) ? item.haste : 0,
+    move: isFiniteNumber(item.move) ? item.move : 0,
+    flavor: typeof item.flavor === 'string' ? item.flavor : '',
+  };
+}
+
+function equippedFallback(): Record<ItemSlot, Item | null> {
+  return starterEquipment();
+}
+
+export class Pilgrim {
+  level = 1;
+  xp = 0;
+  skillPoints = 1;
+  skills = new Set<SkillId>();
+  inventory: Item[] = [];
+  equipped: Record<ItemSlot, Item | null> = equippedFallback();
+  autoEquip = true;
+
+  hp = 1;
+  mana = 1;
+  shield = 0;
+  shieldTimer = 0;
+  invuln = 0;
+  dead = false;
+
+  litShrines: Record<ShrineId, boolean> = { verdant: false, tide: false, sun: false };
+  bossDefeated = false;
+  itemsFound = 0;
+  playTime = 0;
+  muted = false;
+
+  cooldowns: Record<SpellId, number> = {
+    bolt: 0,
+    starfall: 0,
+    nova: 0,
+    beam: 0,
+    mend: 0,
+    step: 0,
+  };
+
+  stats: DerivedStats = this.computeStats(equippedFallback());
+
+  constructor(save?: SaveData | null) {
+    if (save) {
+      this.restore(save);
+    } else {
+      this.recompute(true);
+      this.hp = this.stats.maxHp;
+      this.mana = this.stats.maxMana;
+    }
+  }
+
+  get inventoryCount(): number {
+    return this.inventory.length;
+  }
+
+  get xpToNext(): number {
+    return 45 + (this.level - 1) * 35;
+  }
+
+  get litShrineCount(): number {
+    return (Object.keys(this.litShrines) as ShrineId[]).filter((id) => this.litShrines[id]).length;
+  }
+
+  get powerScore(): number {
+    return Math.round(
+      this.stats.spellPower * 2 + this.stats.maxHp * 0.12 + this.stats.maxMana * 0.09 + this.stats.critChance * 90,
+    );
+  }
+
+  get equippedScore(): number {
+    return ITEM_SLOTS.reduce((sum, slot) => {
+      const item = this.equipped[slot];
+      return sum + (item ? itemScore(item) : 0);
+    }, 0);
+  }
+
+  hasSkill(id: SkillId): boolean {
+    return this.skills.has(id);
+  }
+
+  abilityUnlocked(spell: SpellId): boolean {
+    if (spell === 'beam') return this.skills.has('lance');
+    if (spell === 'mend') return this.skills.has('mend');
+    return true;
+  }
+
+  private computeStats(equipped: Record<ItemSlot, Item | null>): DerivedStats {
+    const gear = total();
+    for (const slot of ITEM_SLOTS) {
+      const item = equipped[slot];
+      if (!item) continue;
+      gear.power += item.power;
+      gear.hp += item.hp;
+      gear.mana += item.mana;
+      gear.crit += item.crit;
+      gear.haste += item.haste;
+      gear.move += item.move;
+    }
+
+    const has = (id: SkillId): boolean => this.skills.has(id);
+    const solarMultiplier = 1 + (has('ember') ? 0.15 : 0) + (has('zenith') ? 0.12 : 0);
+    const basePower = 12 + (this.level - 1) * 3.5;
+    const spellPower = (basePower + gear.power) * solarMultiplier;
+    const maxHp = Math.round(130 + (this.level - 1) * 24 + gear.hp);
+    const maxMana = Math.round(100 + (this.level - 1) * 10 + gear.mana + (has('well') ? 30 : 0));
+    const critChance = clamp(0.055 + gear.crit / 100 + (has('crit') ? 0.08 : 0), 0, 0.7);
+    const critMultiplier = 1.75 + (has('sunbrand') ? 0.35 : 0);
+    const cooldownReduction = clamp(gear.haste / 100 * 0.35 + (has('zenith') ? 0.12 : 0), 0, 0.42);
+    const mpRegen = 2.6 + this.level * 0.35 + (has('well') ? 2 : 0);
+    const hpRegen = maxHp * 0.035;
+    const moveSpeed = 6.35 * (1 + gear.move / 100);
+
+    return {
+      power: gear.power,
+      hp: gear.hp,
+      mana: gear.mana,
+      crit: gear.crit,
+      haste: gear.haste,
+      move: gear.move,
+      maxHp,
+      maxMana,
+      spellPower,
+      critChance,
+      critMultiplier,
+      cooldownReduction,
+      hpRegen,
+      mpRegen,
+      moveSpeed,
+      novaScale: has('frost') ? 1.3 : 1,
+    };
+  }
+
+  recompute(initial = false): void {
+    const old = this.stats;
+    this.stats = this.computeStats(this.equipped);
+    if (initial) {
+      this.hp = this.stats.maxHp;
+      this.mana = this.stats.maxMana;
+      return;
+    }
+    const hpRatio = old.maxHp > 0 ? this.hp / old.maxHp : 1;
+    const manaRatio = old.maxMana > 0 ? this.mana / old.maxMana : 1;
+    this.hp = clamp(Math.round(hpRatio * this.stats.maxHp), 1, this.stats.maxHp);
+    this.mana = clamp(Math.round(manaRatio * this.stats.maxMana), 0, this.stats.maxMana);
+    this.shield = Math.min(this.shield, this.stats.maxHp * 0.35);
+  }
+
+  addItem(item: Item): AddItemResult {
+    const current = this.equipped[item.slot];
+    const upgrades = !current || itemScore(item) > itemScore(current);
+    if (this.autoEquip && upgrades) {
+      this.equipped[item.slot] = item;
+      let replaced: Item | undefined;
+      if (current) {
+        replaced = current;
+        if (this.inventory.length < INVENTORY_SIZE) this.inventory.push(current);
+      }
+      this.itemsFound += 1;
+      this.recompute();
+      return { action: 'equipped', replaced };
+    }
+
+    if (this.inventory.length >= INVENTORY_SIZE) return { action: 'full' };
+    this.inventory.push(item);
+    this.itemsFound += 1;
+    return { action: 'stored' };
+  }
+
+  equipFromInventory(itemId: string): Item | null {
+    const index = this.inventory.findIndex((item) => item.id === itemId);
+    if (index < 0) return null;
+    const item = this.inventory[index];
+    const current = this.equipped[item.slot];
+    this.inventory.splice(index, 1);
+    this.equipped[item.slot] = item;
+    if (current) this.inventory.push(current);
+    this.recompute();
+    return current;
+  }
+
+  discard(itemId: string): void {
+    const index = this.inventory.findIndex((item) => item.id === itemId);
+    if (index >= 0) this.inventory.splice(index, 1);
+  }
+
+  unlockSkill(id: SkillId): { ok: boolean; reason: string; nodeName?: string } {
+    const result = canUnlockSkill(id, this.skills, this.skillPoints);
+    if (!result.ok) return result;
+    const node = skillById(id);
+    this.skills.add(id);
+    this.skillPoints -= node.cost;
+    this.recompute();
+    return { ok: true, reason: '', nodeName: node.name };
+  }
+
+  addSkillPoints(amount: number): void {
+    this.skillPoints = Math.max(0, this.skillPoints + Math.floor(amount));
+  }
+
+  gainXp(amount: number): { levels: number; threshold: number } {
+    const levelsAtStart = this.level;
+    let guard = 0;
+    this.xp += Math.max(0, Math.round(amount));
+    while (this.xp >= this.xpToNext && this.level < 15 && guard < 20) {
+      this.xp -= this.xpToNext;
+      this.level += 1;
+      this.skillPoints += 1;
+      guard += 1;
+    }
+    const levels = this.level - levelsAtStart;
+    if (levels > 0) {
+      this.recompute();
+      this.hp = this.stats.maxHp;
+      this.mana = this.stats.maxMana;
+    }
+    return { levels, threshold: this.xpToNext };
+  }
+
+  addShrineLight(id: ShrineId): void {
+    this.litShrines[id] = true;
+  }
+
+  takeDamage(amount: number): DamageResult {
+    if (this.dead || this.invuln > 0) return { actual: 0, absorbed: 0, died: false };
+    let remaining = Math.max(0, amount);
+    let absorbed = 0;
+    if (this.shield > 0) {
+      absorbed = Math.min(this.shield, remaining);
+      this.shield -= absorbed;
+      remaining -= absorbed;
+    }
+    const actual = Math.min(this.hp, remaining);
+    this.hp = Math.max(0, this.hp - remaining);
+    this.invuln = 0.55;
+    if (this.hp <= 0) {
+      this.dead = true;
+      this.hp = 0;
+      return { actual, absorbed, died: true };
+    }
+    return { actual, absorbed, died: false };
+  }
+
+  heal(amount: number): number {
+    const before = this.hp;
+    this.hp = clamp(this.hp + amount, 0, this.stats.maxHp);
+    return this.hp - before;
+  }
+
+  spendMana(amount: number): boolean {
+    if (this.mana < amount) return false;
+    this.mana -= amount;
+    return true;
+  }
+
+  startCooldown(spell: SpellId, baseSeconds: number, extraReduction = 0): number {
+    const reduction = clamp(this.stats.cooldownReduction + extraReduction, 0, 0.65);
+    const seconds = baseSeconds * (1 - reduction);
+    this.cooldowns[spell] = seconds;
+    return seconds;
+  }
+
+  cooldownRatio(spell: SpellId, baseSeconds: number): number {
+    if (baseSeconds <= 0) return 0;
+    return clamp(this.cooldowns[spell] / baseSeconds, 0, 1);
+  }
+
+  tick(dt: number, inCombat: boolean): void {
+    for (const spell of Object.keys(this.cooldowns) as SpellId[]) {
+      this.cooldowns[spell] = Math.max(0, this.cooldowns[spell] - dt);
+    }
+    this.invuln = Math.max(0, this.invuln - dt);
+    if (this.shieldTimer > 0) {
+      this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+      if (this.shieldTimer === 0) this.shield = 0;
+    }
+    if (this.dead) return;
+    this.mana = clamp(this.mana + this.stats.mpRegen * dt, 0, this.stats.maxMana);
+    if (!inCombat) {
+      this.hp = clamp(this.hp + this.stats.hpRegen * dt, 0, this.stats.maxHp);
+    }
+  }
+
+  grantShield(amount: number, duration = 7): void {
+    this.shield = Math.max(this.shield, Math.round(amount));
+    this.shield = Math.min(this.shield, this.stats.maxHp * 0.4);
+    this.shieldTimer = Math.max(this.shieldTimer, duration);
+  }
+
+  respawn(): void {
+    this.dead = false;
+    this.hp = this.stats.maxHp;
+    this.mana = this.stats.maxMana;
+    this.shield = 0;
+    this.shieldTimer = 0;
+    this.invuln = 1.6;
+    for (const spell of Object.keys(this.cooldowns) as SpellId[]) this.cooldowns[spell] = 0;
+  }
+
+  private restore(save: SaveData): void {
+    this.level = clamp(Math.floor(isFiniteNumber(save.level) ? save.level : 1), 1, 15);
+    this.xp = Math.max(0, isFiniteNumber(save.xp) ? save.xp : 0);
+    this.skillPoints = Math.max(0, isFiniteNumber(save.skillPoints) ? save.skillPoints : 0);
+    this.autoEquip = save.autoEquip !== false;
+    this.itemsFound = Math.max(0, isFiniteNumber(save.itemsFound) ? save.itemsFound : 0);
+    this.playTime = Math.max(0, isFiniteNumber(save.playTime) ? save.playTime : 0);
+    this.muted = Boolean(save.muted);
+
+    if (save.shrinesLit && typeof save.shrinesLit === 'object') {
+      this.litShrines = {
+        verdant: Boolean(save.shrinesLit.verdant),
+        tide: Boolean(save.shrinesLit.tide),
+        sun: Boolean(save.shrinesLit.sun),
+      };
+    }
+    this.bossDefeated = Boolean(save.bossDefeated);
+
+    const validSkills = new Set(SKILL_NODES.map((node) => node.id));
+    if (Array.isArray(save.skills)) {
+      for (const raw of save.skills) {
+        if (validSkills.has(raw as SkillId)) this.skills.add(raw as SkillId);
+      }
+    }
+
+    const fallback = starterEquipment();
+    const loadedEquipped = save.equipped ?? ({} as Partial<Record<ItemSlot, Item | null>>);
+    for (const slot of ITEM_SLOTS) {
+      const candidate = sanitizeItem(loadedEquipped[slot]);
+      this.equipped[slot] = candidate ?? fallback[slot];
+    }
+
+    if (Array.isArray(save.inventory)) {
+      for (const raw of save.inventory.slice(0, INVENTORY_SIZE)) {
+        const item = sanitizeItem(raw);
+        if (item) this.inventory.push(item);
+      }
+    }
+
+    this.recompute(true);
+    this.hp = this.stats.maxHp;
+    this.mana = this.stats.maxMana;
+  }
+
+  toSave(): SaveData {
+    return {
+      version: SAVE_VERSION,
+      level: this.level,
+      xp: this.xp,
+      skillPoints: this.skillPoints,
+      skills: Array.from(this.skills),
+      inventory: this.inventory.map((item) => ({ ...item })),
+      equipped: {
+        staff: this.equipped.staff ? { ...this.equipped.staff } : null,
+        robe: this.equipped.robe ? { ...this.equipped.robe } : null,
+        circlet: this.equipped.circlet ? { ...this.equipped.circlet } : null,
+        charm: this.equipped.charm ? { ...this.equipped.charm } : null,
+      },
+      autoEquip: this.autoEquip,
+      shrinesLit: { ...this.litShrines },
+      bossDefeated: this.bossDefeated,
+      itemsFound: this.itemsFound,
+      playTime: Math.floor(this.playTime),
+      muted: this.muted,
+      savedAt: Date.now(),
+    };
+  }
+
+  writeSave(): void {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.toSave()));
+    } catch {
+      /* Storage can be unavailable in private mode; the pilgrimage continues regardless. */
+    }
+  }
+
+  static hasSave(): boolean {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as SaveData;
+      return parsed.version === SAVE_VERSION;
+    } catch {
+      return false;
+    }
+  }
+
+  static load(): SaveData | null {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as SaveData;
+      if (parsed.version !== SAVE_VERSION) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  static clearSave(): void {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+      /* noop */
+    }
+  }
+
+  static makeStarterSave(): SaveData {
+    const pilgrim = new Pilgrim();
+    return pilgrim.toSave();
+  }
+}
+
+export { RARITY_META, createItem, itemScore };

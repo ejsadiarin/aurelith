@@ -1,0 +1,188 @@
+# AURELITH — Art & Integration Bible
+
+## The fantasy
+A sun-drenched sacred valley surviving beneath the ruin of a celestial city. Golden hour, forever.
+The visual language is painterly, low-poly fantasy with soft atmospheric depth: deep viridian grass,
+warm gold light, turquoise water, lavender-blue shadows, weathered ivory stone, ember-orange magic.
+Reference feeling: a lush open meadow from a modern stylised RPG, ancient monolithic ruins from a
+painterly exploration game, a heroine with flowing pale hair and a wine-red half-cape.
+
+Working title: **AURELITH** — subtitle *A Hymn for the Hollow Sun*.
+Region: **The Halo Fields**.
+Player: **Seraphine, the Dawnsworn** — last light of a broken order.
+Objective: rekindle three Halo Stones, then face the **Hollow Warden** beneath the Crownless Arch.
+
+## Palette
+- sky zenith `#4f93c4`; horizon `#ffd9a0`; sun cream `#fff3c9`
+- grass light `#8fbe5a`; mid `#5f9e48`; deep `#2f6d48`; shadow teal `#214d58`
+- water `#67d3cf` → `#1b7e9a`; foam `#fff2d2`
+- stone `#8b897f`; stone shadow `#4b5967`; moss `#557d4a`
+- heroine cape `#6d2f4a`; cloth `#2d2437`; skin `#f1c9b0`; hair `#f2dfb4`; gold `#e7b65f`
+- magic `#ffd889` (solar), `#8ef3e2` (aether), `#ff8f6a` (ember)
+
+## Camera
+Third-person, 8–11 m behind and 5 m above, 55° FOV, character lower-centre. Soft follow.
+Composition should give enormous sky and landmarks with strong silhouettes.
+
+## UI type
+Cinzel (display, tracked caps), Cormorant Garamond (poetic copy), Manrope (numbers / labels).
+Dark smoked-teal glass, thin gold rules, corner flourishes. Never generic flat panels.
+
+## Playable geometry
+World is ~200 × 200 m. A mostly-walkable meadow with gentle hills, a central clearing near origin.
+The player starts near `(0, 12)`. Three Halo Stones (shrine anchors), each with a stone plinth:
+- Verdant `(-26, 12)` — among blossom trees
+- Tide `(34, -6)` — beside a turquoise pool and waterfall
+- Sun `(-16, -42)` — on a ridge path of broken columns
+Final arena at the **Crownless Arch** `(1, -67)` — giant broken stone arch against the sky.
+East cliff/waterfall around `(57, -12)`. Great golden tree at `(-52, 28)`.
+Landmarks must be visible from the start as painterly silhouettes.
+
+## World module contract (subagent A)
+Create only files under `src/world/`. Export:
+
+```ts
+export type ShrineId = 'verdant' | 'tide' | 'sun';
+
+export interface WorldLocations {
+  start: THREE.Vector3;
+  shrines: Record<ShrineId, THREE.Vector3>;
+  crown: THREE.Vector3;
+  tree: THREE.Vector3;
+  waterfall: THREE.Vector3;
+}
+
+export class World {
+  readonly group: THREE.Group;
+  readonly locations: WorldLocations;
+  readonly terrain: THREE.Mesh;
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer);
+  heightAt(x: number, z: number): number;
+  raycastGround(raycaster: THREE.Raycaster): THREE.Vector3 | null;
+  update(dt: number, elapsed: number, focus: THREE.Vector3): void;
+  awakenShrine(id: ShrineId, lit: boolean): void;
+  awakenCrown(lit: boolean): void;
+}
+```
+
+Requirements:
+- Three.js 0.187 only. No external files. Strict TypeScript.
+- All visuals procedural. Use vertex colours + flat shading + CanvasTexture where useful.
+- Terrain plane ~220 × 220, 160+ segments. Painterly colour patches; invisible boundary mountains.
+- Sky dome shader with gradient + sun glow; layered cloud banks; birds; distant floating isles.
+- Giant broken arch, monoliths, broken stone ring, ruins and columns with moss, carved golden runes.
+- Turquoise pond, stream, waterfall shader, foam and drifting mist. Animated water.
+- Instanced grass tufts (5k+), wildflowers, golden trees with swaying canopy, blossom petals.
+- Warm directional sun + soft hemisphere + fog. Shadow follow focus.
+- 8–12k triangles for props is fine; draw calls low via InstancedMesh/merged geometry. Target 60 fps.
+- Update wind, water, waterfalls, clouds, motes, banners, shrine glows from elapsed.
+- `awakenShrine` should visibly ignite a floating crystal/beam/runes.
+- The invisible walls/game bounds handled by game; terrain can extend.
+- Must be GLSL-compatible in WebGL2.
+- Use `THREE.ACESFilmicToneMapping` set by Game, so do not set renderer tone mapping in World.
+- Ensure no use of `document` before constructor and no top-level DOM side effects.
+- Keep no collision handling required.
+
+## Mage contract (subagent B)
+Create only `src/visuals/Mage.ts` and `src/visuals/EnemyModels.ts`.
+
+```ts
+export interface MageMotion {
+  speed: number;          // metres / second
+  casting: null | 'bolt' | 'nova' | 'beam' | 'heal';
+  hurt: boolean;
+}
+export class Mage {
+  readonly root: THREE.Group;      // origin at feet, +Z forward
+  readonly handAnchor: THREE.Object3D;
+  readonly staffOrb: THREE.Mesh;
+  constructor(scene: THREE.Scene);
+  update(dt: number, elapsed: number, motion: MageMotion): void;
+  cast(kind: 'bolt' | 'nova' | 'beam' | 'heal'): void;
+  hurt(): void;
+  setFacing(yaw: number, immediate?: boolean): void;
+  setTransparent(alpha: number): void;
+}
+
+export type EnemyKind = 'wisp' | 'golem' | 'warden';
+export interface EnemyMotion { moving: boolean; speed: number; }
+export class EnemyModel {
+  readonly root: THREE.Group;
+  readonly height: number;
+  constructor(scene: THREE.Scene, kind: EnemyKind);
+  update(dt: number, elapsed: number, motion: EnemyMotion): void;
+  flash(): void;
+  playDeath(): void;
+  dispose(): void;   // must dispose geometries/materials/remove from scene
+}
+```
+
+Requirements:
+- Heroine must be exceptionally readable from behind and feel hand-crafted, not a capsule mannequin.
+- Ivory-blonde layered hair, plum/graphite bodice, asymmetric wine half-cape, pale skin, gold jewellery,
+  ornate staff with luminous aether crystal. Detailed silhouette.
+- Procedural skeleton crossed with easing. Breathing idle, weight shift, walk/run with arm swing and
+   cloth/hair secondary motion. Cast poses for each kind. No T-pose, no foot sliding when stationary.
+- Cape and hair should move smoothly; use verlet-ish or lagged bones, stable at 30–144 fps.
+- Character ~1.75 m, staff ~2.2 m. Soft toon shading and subtle rim. MeshToonMaterial preferred.
+- No external models or textures; primitives/custom geometry only.
+- Enemies: wisp (hovering teal lantern spirit with ribbons), golem (mossy stone guardian with molten
+  gold core, 2.4m), warden (6m crowned tree/stone boss with antler silhouette, ember core, hanging
+  banners of leaf-cloth). Distinct animations (bob, heavy walk, breathing/taunt). Models cast shadows.
+- EnemyModel must not own AI. It only animates in place.
+- Polygon budget combined under ~35k. Dispose cleanly.
+
+## VFX contract (subagent C)
+Create only `src/visuals/Vfx.ts` and `src/audio/Audio.ts` (separate files; one agent scope may include both).
+
+```ts
+export class SpellVfx {
+  constructor(scene: THREE.Scene);
+  update(dt: number, elapsed: number): void;
+  bolt(from: THREE.Vector3, to: THREE.Vector3, color?: number): void;
+  impact(at: THREE.Vector3, color?: number, scale?: number): void;
+  nova(at: THREE.Vector3, color?: number, radius?: number): void;
+  beam(from: THREE.Vector3, to: THREE.Vector3, color?: number): void;
+  meteor(at: THREE.Vector3, radius: number, color?: number): void;
+  heal(at: THREE.Vector3): void;
+  enemyDeath(at: THREE.Vector3, color?: number): void;
+  levelUp(at: THREE.Vector3): void;
+  waystone(at: THREE.Vector3): void;
+  crownAwaken(at: THREE.Vector3): void;
+  dispose(): void;
+}
+```
+
+- Additive, painterly particles: streaked star-bolts, gold sparks, teal crystal shards, expanding rune
+  rings, soft smoke, trailing ribbons. Strong bloom-friendly highlights. No textures.
+- Pool particles/reuse to preserve fps. Kill and dispose after lifetime.
+
+```ts
+export type Mood = 'explore' | 'combat' | 'boss' | 'victory';
+export class AudioDirector {
+  init(): void;                       // called from user gesture; idempotent
+  setMuted(muted: boolean): void;
+  readonly muted: boolean;
+  setMood(mood: Mood): void;
+  cast(kind: 'bolt' | 'nova' | 'beam' | 'heal'): void;
+  impact(heavy?: boolean): void;
+  hurt(): void;
+  pickup(rarity?: number): void;
+  levelUp(): void;
+  waystone(): void;
+  enemyDeath(): void;
+  bossAwaken(): void;
+  victory(): void;
+  ui(): void;
+}
+```
+- Generative ambient score: warm evolving pads, airy wind, distant choir-like overtones, sparse chimes.
+  Combat adds a low pulse. Must fade smoothly, loop forever, no clipping. SFX synthesized.
+- Respect browser autoplay; gracefully do nothing before init. Add a master gain around conversational
+  background-music level. No external audio assets.
+
+## Game/UI (lead agent)
+Owns `src/main.ts`, `src/core/`, `src/game/`, `src/ui/`, `src/style.css`, `index.html`.
+Must integrate the contracts above. Save progress to localStorage. Mouse + keyboard. Click-to-move,
+click-to-cast, hotbar abilities, inventory/equipment, constellation skill tree, minimap, encounters,
+three waystones, boss, victory, pause/help, mute. Built with Vite + TypeScript.

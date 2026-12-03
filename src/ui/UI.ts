@@ -1,0 +1,1053 @@
+import type { Enemy } from '../game/Enemies';
+import {
+  RARITIES,
+  RARITY_META,
+  SLOT_META,
+  SPELLS,
+  itemScore,
+  statLines,
+} from '../game/content';
+import { INVENTORY_SIZE, type Pilgrim } from '../game/Pilgrim';
+import {
+  ROOT_POS,
+  SKILL_LINKS,
+  SKILL_NODES,
+  canUnlockSkill,
+  skillById,
+} from '../game/skills';
+import type {
+  Item,
+  ItemSlot,
+  PanelName,
+  Rarity,
+  ShrineId,
+  SkillId,
+  SpellId,
+} from '../game/types';
+import { Minimap, type MapLocations } from './Minimap';
+
+export interface QuestState {
+  lit: Record<ShrineId, boolean>;
+  activeShrine: ShrineId | null;
+  bossAvailable: boolean;
+  bossActive: boolean;
+  bossDefeated: boolean;
+}
+
+export interface UICallbacks {
+  onNewJourney: () => void;
+  onContinue: () => void;
+  onSpell: (spell: SpellId) => void;
+  onInteract: () => void;
+  onRespawn: () => void;
+  onVictoryContinue: () => void;
+  onVictoryNew: () => void;
+  onToggleMute: () => void;
+  onPanelOpened: (panel: PanelName) => void;
+  onPanelClosed: () => void;
+  onReturnToTitle: () => void;
+  onAutoEquipChanged: (value: boolean) => void;
+  onEquipItem: (itemId: string) => void;
+  onDiscardItem: (itemId: string) => void;
+  onUnlockSkill: (skillId: SkillId) => void;
+}
+
+const SHRINE_NAMES: Record<ShrineId, string> = {
+  verdant: 'Stone of Moss',
+  tide: 'Stone of Tide',
+  sun: 'Stone of Embers',
+};
+
+function byId<T extends Element = HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Missing UI element #${id}`);
+  return element as T;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function formatNumber(value: number): string {
+  return Math.round(value).toLocaleString('en-US');
+}
+
+function formatTime(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${rest.toString().padStart(2, '0')}`;
+}
+
+function setText(element: HTMLElement | null, value: string): void {
+  if (element && element.textContent !== value) element.textContent = value;
+}
+
+export class UI {
+  private callbacks: UICallbacks;
+  private pilgrim: Pilgrim | null = null;
+  private minimap: Minimap | null = null;
+  private openPanelName: PanelName | null = null;
+  private selectedSkill: SkillId | null = null;
+  private quest: QuestState = {
+    lit: { verdant: false, tide: false, sun: false },
+    activeShrine: null,
+    bossAvailable: false,
+    bossActive: false,
+    bossDefeated: false,
+  };
+  private toastTimers = new Map<HTMLElement, number>();
+  private bannerTimer = 0;
+  private tutorialTimer = 0;
+  private lootTimer = 0;
+  private lootItemId: string | null = null;
+  private newItemCount = 0;
+  private lastTargetText = '';
+  private hasSave = false;
+
+  private readonly titleScreen = byId('title-screen');
+  private readonly bootScreen = byId('boot-screen');
+  private readonly hud = byId('ui');
+  private readonly btnBegin = byId<HTMLButtonElement>('btn-begin');
+  private readonly btnContinue = byId<HTMLButtonElement>('btn-continue');
+  private readonly btnNew = byId<HTMLButtonElement>('btn-new');
+  private readonly hpFill = byId('hud-hp-fill');
+  private readonly hpText = byId('hud-hp-text');
+  private readonly mpFill = byId('hud-mp-fill');
+  private readonly mpText = byId('hud-mp-text');
+  private readonly xpFill = byId('hud-xp-fill');
+  private readonly xpText = byId('hud-xp-text');
+  private readonly levelText = byId('hud-level');
+  private readonly combatState = byId('hud-combat-state');
+  private readonly objectiveText = byId('objective-text');
+  private readonly objectiveProgress = byId('objective-progress');
+  private readonly objectiveDots = byId('objective-dots');
+  private readonly hotbarTarget = byId('hotbar-target');
+  private readonly hotbarObjective = byId('hotbar-objective');
+  private readonly interaction = byId('interaction-prompt');
+  private readonly interactionText = byId('interaction-text');
+  private readonly tutorial = byId('tutorial');
+  private readonly tutorialText = byId('tutorial-text');
+  private readonly toastStack = byId('toast-stack');
+  private readonly lootCompare = byId('loot-compare');
+  private readonly lootName = byId('loot-name');
+  private readonly lootRarity = byId('loot-rarity');
+  private readonly lootStats = byId('loot-stats');
+  private readonly bossUi = byId('boss-ui');
+  private readonly bossName = byId('boss-name');
+  private readonly bossSub = byId('boss-sub');
+  private readonly bossFill = byId('boss-fill');
+  private readonly damageLayer = byId('damage-layer');
+  private readonly screenFlash = byId('screen-flash');
+  private readonly banner = byId('banner');
+  private readonly bannerKicker = byId('banner-kicker');
+  private readonly bannerTitle = byId('banner-title');
+  private readonly bannerSub = byId('banner-sub');
+  private readonly skillPoints = byId('skill-points');
+  private readonly skillCount = byId('skill-count');
+  private readonly skillDetail = byId('skill-detail');
+  private readonly skillNodes = byId('skill-nodes');
+  private readonly skillLines = byId<SVGSVGElement>('skill-lines');
+  private readonly equippedList = byId('equipped-list');
+  private readonly inventoryGrid = byId('inventory-grid');
+  private readonly inventoryEmpty = byId('inventory-empty');
+  private readonly inventoryCount = byId('inventory-count');
+  private readonly statsList = byId('stats-list');
+  private readonly attunementList = byId('attunement-list');
+  private readonly gearScore = byId('gear-score');
+  private readonly autoEquipToggle = byId<HTMLInputElement>('toggle-autoequip');
+  private readonly gearBadge = byId('gear-badge');
+  private readonly skillsBadge = byId('skills-badge');
+  private readonly panelScrim = byId('panel-scrim');
+  private readonly deathScreen = byId('panel-death');
+  private readonly victoryScreen = byId('panel-victory');
+  private readonly victoryTime = byId('victory-time');
+  private readonly victoryLevel = byId('victory-level');
+  private readonly victoryItems = byId('victory-items');
+  private readonly minimapCanvas = byId<HTMLCanvasElement>('minimap');
+  private readonly minimapCoords = byId('minimap-coords');
+  private readonly minimapZone = byId('minimap-zone');
+  private readonly journalMute = byId<HTMLButtonElement>('btn-journal-mute');
+  private confirmLayer: HTMLElement | null = null;
+  private confirmAction: (() => void) | null = null;
+
+  constructor(callbacks: UICallbacks) {
+    this.callbacks = callbacks;
+    this.createConfirmLayer();
+    this.bindTitle();
+    this.bindHud();
+    this.bindPanels();
+    this.bindInventory();
+    this.buildConstellation();
+    this.buildSkillLines();
+  }
+
+  setPilgrim(pilgrim: Pilgrim): void {
+    this.pilgrim = pilgrim;
+    this.autoEquipToggle.checked = pilgrim.autoEquip;
+  }
+
+  attachMinimap(locations: MapLocations): void {
+    this.minimap = new Minimap(this.minimapCanvas, locations);
+  }
+
+  hideBoot(): void {
+    document.body.classList.remove('is-loading');
+    document.body.classList.add('is-ready');
+    this.bootScreen.classList.add('is-gone');
+  }
+
+  showTitle(hasSave: boolean, completed = false): void {
+    this.hasSave = hasSave;
+    this.hideConfirm();
+    document.body.classList.remove('in-game', 'is-dead', 'is-victorious');
+    document.body.classList.add('title-mode');
+    this.titleScreen.classList.remove('is-hidden');
+    this.btnBegin.classList.toggle('hidden', hasSave);
+    this.btnContinue.classList.toggle('hidden', !hasSave);
+    this.btnNew.classList.toggle('hidden', !hasSave);
+    if (completed) {
+      this.btnContinue.querySelector('.btn-label')!.textContent = 'Walk the Fields Again';
+    } else {
+      this.btnContinue.querySelector('.btn-label')!.textContent = 'Continue the Pilgrimage';
+    }
+    this.closePanels(false);
+    this.deathScreen.classList.add('hidden');
+    this.victoryScreen.classList.add('hidden');
+    this.bossUi.classList.add('hidden');
+  }
+
+  enterGame(): void {
+    document.body.classList.remove('title-mode');
+    document.body.classList.add('in-game');
+    this.titleScreen.classList.add('is-hidden');
+    this.hud.classList.add('is-visible');
+    this.deathScreen.classList.add('hidden');
+  }
+
+  setMuted(muted: boolean): void {
+    document.body.classList.toggle('is-muted', muted);
+    this.journalMute.textContent = muted ? 'Sound: Off' : 'Sound: On';
+  }
+
+  onReady(): void {
+    this.hideBoot();
+  }
+
+  hasOpenPanel(): boolean {
+    return this.openPanelName !== null || this.confirmLayer?.classList.contains('is-visible') === true;
+  }
+
+  handleEscape(): boolean {
+    if (this.confirmLayer?.classList.contains('is-visible')) {
+      this.hideConfirm();
+      return true;
+    }
+    if (this.openPanelName) {
+      this.closePanels();
+      return true;
+    }
+    return false;
+  }
+
+  private createConfirmLayer(): void {
+    const layer = document.createElement('div');
+    layer.id = 'confirm-layer';
+    layer.className = 'screen-layer confirm-layer';
+    layer.innerHTML = `
+      <div class="confirm-veil"></div>
+      <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <span class="confirm-sigil">✦</span>
+        <p class="eyebrow">A CROSSROAD</p>
+        <h2 id="confirm-title">Begin anew?</h2>
+        <p class="confirm-copy">The road you have walked will fade from memory. Your relics, starlight and lit Halo Stones will be lost.</p>
+        <div class="confirm-actions">
+          <button class="btn btn-quiet" data-confirm-cancel type="button">Remain</button>
+          <button class="btn btn-primary" data-confirm-yes type="button"><span class="btn-label">Begin Anew</span></button>
+        </div>
+      </div>`;
+    document.body.appendChild(layer);
+    this.confirmLayer = layer;
+    layer.querySelector('[data-confirm-cancel]')?.addEventListener('click', () => this.hideConfirm());
+    layer.querySelector('[data-confirm-yes]')?.addEventListener('click', () => {
+      const action = this.confirmAction;
+      this.confirmAction = null;
+      this.hideConfirm();
+      action?.();
+    });
+    layer.addEventListener('click', (event) => {
+      if (event.target === layer) this.hideConfirm();
+    });
+  }
+
+  private askConfirm(onConfirm: () => void): void {
+    if (!this.confirmLayer) return;
+    this.confirmAction = onConfirm;
+    this.confirmLayer.classList.add('is-visible');
+  }
+
+  private hideConfirm(): void {
+    this.confirmLayer?.classList.remove('is-visible');
+    this.confirmAction = null;
+  }
+
+  private bindTitle(): void {
+    this.btnBegin.addEventListener('click', () => {
+      if (this.hasSave) this.askConfirm(() => this.callbacks.onNewJourney());
+      else this.callbacks.onNewJourney();
+    });
+    this.btnNew.addEventListener('click', () => {
+      if (this.hasSave) this.askConfirm(() => this.callbacks.onNewJourney());
+      else this.callbacks.onNewJourney();
+    });
+    this.btnContinue.addEventListener('click', () => this.callbacks.onContinue());
+  }
+
+  private bindHud(): void {
+    document.querySelectorAll<HTMLButtonElement>('.spell-slot').forEach((button) => {
+      button.addEventListener('click', () => {
+        const spell = button.dataset.spell as SpellId | undefined;
+        if (!spell) return;
+        this.callbacks.onSpell(spell);
+      });
+    });
+
+    byId('btn-gear').addEventListener('click', () => this.togglePanel('gear'));
+    byId('btn-skills').addEventListener('click', () => this.togglePanel('skills'));
+    byId('btn-journal').addEventListener('click', () => this.togglePanel('journal'));
+    byId('btn-sound').addEventListener('click', () => this.callbacks.onToggleMute());
+
+    byId('btn-loot-equip').addEventListener('click', () => {
+      if (this.lootItemId) this.callbacks.onEquipItem(this.lootItemId);
+      this.hideLoot();
+    });
+    byId('btn-loot-dismiss').addEventListener('click', () => this.hideLoot());
+
+    byId('btn-respawn').addEventListener('click', () => this.callbacks.onRespawn());
+    byId('btn-victory-continue').addEventListener('click', () => this.callbacks.onVictoryContinue());
+    byId('btn-victory-new').addEventListener('click', () => this.askConfirm(() => this.callbacks.onVictoryNew()));
+
+    document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach((button) => {
+      button.addEventListener('click', () => this.closePanels());
+    });
+    this.panelScrim.addEventListener('click', () => this.closePanels());
+
+    this.autoEquipToggle.addEventListener('change', () => {
+      if (!this.pilgrim) return;
+      this.callbacks.onAutoEquipChanged(this.autoEquipToggle.checked);
+    });
+
+    byId('btn-journal-title').addEventListener('click', () => {
+      this.closePanels();
+      this.callbacks.onReturnToTitle();
+    });
+    byId('btn-new-run').addEventListener('click', () => {
+      this.askConfirm(() => this.callbacks.onNewJourney());
+    });
+    this.journalMute.addEventListener('click', () => this.callbacks.onToggleMute());
+  }
+
+  private bindPanels(): void {
+    // Panel buttons are bound in bindHud; this keeps panel scrim logic in one place.
+  }
+
+  private bindInventory(): void {
+    this.inventoryGrid.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      const equipButton = target.closest<HTMLButtonElement>('[data-equip]');
+      if (equipButton?.dataset.equip) {
+        this.callbacks.onEquipItem(equipButton.dataset.equip);
+        return;
+      }
+      const discardButton = target.closest<HTMLButtonElement>('[data-discard]');
+      if (discardButton?.dataset.discard) {
+        this.callbacks.onDiscardItem(discardButton.dataset.discard);
+      }
+    });
+  }
+
+  private buildSkillLines(): void {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    this.skillLines.innerHTML = '';
+    const defs = document.createElementNS(svgNS, 'defs');
+    defs.innerHTML = `
+      <filter id="lineGlow" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="4" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>`;
+    this.skillLines.appendChild(defs);
+
+    for (const [from, to] of SKILL_LINKS) {
+      const fromNode = from === 'root' ? ROOT_POS : SKILL_NODES.find((node) => node.id === from);
+      const toNode = SKILL_NODES.find((node) => node.id === to);
+      if (!fromNode || !toNode) continue;
+      const line = document.createElementNS(svgNS, 'line');
+      line.setAttribute('x1', String(fromNode.x));
+      line.setAttribute('y1', String(fromNode.y));
+      line.setAttribute('x2', String(toNode.x));
+      line.setAttribute('y2', String(toNode.y));
+      line.setAttribute('class', 'constellation-line');
+      line.dataset.from = from;
+      line.dataset.to = to;
+      this.skillLines.appendChild(line);
+    }
+  }
+
+  private buildConstellation(): void {
+    this.skillNodes.innerHTML = '';
+    const root = document.createElement('div');
+    root.className = 'skill-root';
+    root.style.left = `${(ROOT_POS.x / 1000) * 100}%`;
+    root.style.top = `${(ROOT_POS.y / 620) * 100}%`;
+    root.innerHTML = `
+      <span class="root-halo"></span>
+      <span class="root-glyph">✦</span>
+      <span class="root-label">DAWNSWORN</span>`;
+    this.skillNodes.appendChild(root);
+
+    for (const node of SKILL_NODES) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'skill-node';
+      button.dataset.skill = node.id;
+      button.style.left = `${(node.x / 1000) * 100}%`;
+      button.style.top = `${(node.y / 620) * 100}%`;
+      button.innerHTML = `
+        <span class="node-halo"></span>
+        <span class="node-ring">
+          <svg><use href="#${node.glyph}"></use></svg>
+        </span>
+        <span class="node-copy">
+          <span class="node-name">${escapeHtml(node.name)}</span>
+          <span class="node-cost">${node.cost} ✦</span>
+        </span>`;
+      button.setAttribute('aria-label', `${node.name}: ${node.description}`);
+      button.addEventListener('click', () => {
+        if (!this.pilgrim) return;
+        this.selectedSkill = node.id;
+        this.renderSkillInspector();
+        this.refreshSkillNodeStates();
+      });
+      this.skillNodes.appendChild(button);
+    }
+    this.skillDetail.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      const unlock = target.closest<HTMLButtonElement>('[data-unlock-skill]');
+      if (!unlock?.dataset.unlockSkill || !this.pilgrim) return;
+      this.callbacks.onUnlockSkill(unlock.dataset.unlockSkill as SkillId);
+    });
+  }
+
+  openPanel(panel: PanelName): void {
+    if (!this.pilgrim) return;
+    if (this.openPanelName === panel) {
+      this.closePanels();
+      return;
+    }
+    this.openPanelName = panel;
+    document.querySelectorAll<HTMLElement>('.sheet.panel').forEach((element) => {
+      element.classList.toggle('is-visible', element.id === `panel-${panel}`);
+    });
+    this.panelScrim.classList.remove('hidden');
+    document.body.classList.add('panel-open');
+    this.interaction.classList.add('hidden');
+    if (panel === 'gear') {
+      this.newItemCount = 0;
+      this.updateBadges(true);
+      this.renderGear();
+    } else if (panel === 'skills') {
+      if (!this.selectedSkill) {
+        const available = SKILL_NODES.find(
+          (node) =>
+            !this.pilgrim!.skills.has(node.id) &&
+            (!node.requires || this.pilgrim!.skills.has(node.requires)),
+        );
+        this.selectedSkill = available ? available.id : 'ember';
+      }
+      this.renderSkills();
+      this.renderSkillInspector();
+    } else {
+      this.renderJournal();
+    }
+    this.callbacks.onPanelOpened(panel);
+  }
+
+  togglePanel(panel: PanelName): void {
+    if (this.openPanelName === panel) this.closePanels();
+    else this.openPanel(panel);
+  }
+
+  closePanels(notify = true): void {
+    if (!this.openPanelName) return;
+    this.openPanelName = null;
+    document.querySelectorAll<HTMLElement>('.sheet.panel').forEach((element) => {
+      element.classList.remove('is-visible');
+    });
+    this.panelScrim.classList.add('hidden');
+    document.body.classList.remove('panel-open');
+    if (notify) this.callbacks.onPanelClosed();
+  }
+
+  updateVitals(pilgrim: Pilgrim, inCombat: boolean): void {
+    this.pilgrim = pilgrim;
+    const hpRatio = Math.max(0, Math.min(1, pilgrim.hp / pilgrim.stats.maxHp));
+    const mpRatio = Math.max(0, Math.min(1, pilgrim.mana / pilgrim.stats.maxMana));
+    const xpRatio = Math.max(0, Math.min(1, pilgrim.xp / pilgrim.xpToNext));
+    this.hpFill.style.width = `${(hpRatio * 100).toFixed(2)}%`;
+    this.mpFill.style.width = `${(mpRatio * 100).toFixed(2)}%`;
+    this.xpFill.style.width = `${(xpRatio * 100).toFixed(2)}%`;
+    const hpLabel = pilgrim.shield
+      ? `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp} · ${Math.ceil(pilgrim.shield)} shield`
+      : `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp}`;
+    setText(this.hpText, hpLabel);
+    setText(this.mpText, `${Math.ceil(pilgrim.mana)} / ${pilgrim.stats.maxMana}`);
+    setText(this.xpText, `${formatNumber(pilgrim.xp)} / ${formatNumber(pilgrim.xpToNext)} aether`);
+    setText(this.levelText, String(pilgrim.level));
+    this.combatState.textContent = inCombat ? 'IN BATTLE' : 'AT PEACE';
+    this.combatState.classList.toggle('in-combat', inCombat);
+    document.body.classList.toggle('low-health', hpRatio < 0.3 && !pilgrim.dead);
+    setText(this.skillPoints, String(pilgrim.skillPoints));
+    this.updateHotbarStates(pilgrim);
+    this.updateBadges();
+  }
+
+  private updateHotbarStates(pilgrim: Pilgrim): void {
+    const slots = document.querySelectorAll<HTMLButtonElement>('.spell-slot');
+    for (const slot of slots) {
+      const spellId = slot.dataset.spell as SpellId;
+      const meta = SPELLS[spellId];
+      if (!meta) continue;
+      const unlocked = pilgrim.abilityUnlocked(spellId);
+      slot.classList.toggle('locked', !unlocked);
+      slot.classList.remove('no-mana');
+      if (!unlocked) {
+        slot.querySelector('.slot-cd')?.setAttribute('style', '');
+        continue;
+      }
+      if (pilgrim.cooldowns[spellId] > 0.02) {
+        const ratio = Math.max(0, Math.min(1, pilgrim.cooldowns[spellId] / meta.cooldown));
+        const cd = slot.querySelector<HTMLElement>('.slot-cd');
+        if (cd) {
+          cd.style.background = `conic-gradient(rgba(4, 14, 17, .76) ${ratio * 360}deg, transparent 0deg)`;
+          cd.dataset.cd = pilgrim.cooldowns[spellId].toFixed(1);
+        }
+        slot.classList.add('cooling');
+      } else {
+        const cd = slot.querySelector<HTMLElement>('.slot-cd');
+        if (cd) {
+          cd.style.background = 'transparent';
+          cd.dataset.cd = '';
+        }
+        slot.classList.remove('cooling');
+        if (meta.cost > 0 && pilgrim.mana < meta.cost) slot.classList.add('no-mana');
+      }
+    }
+  }
+
+  pulseSpell(spell: SpellId): void {
+    const slot = document.querySelector<HTMLElement>(`.spell-slot[data-spell="${spell}"]`);
+    if (!slot) return;
+    slot.classList.remove('cast-pulse');
+    void slot.offsetWidth;
+    slot.classList.add('cast-pulse');
+    window.setTimeout(() => slot.classList.remove('cast-pulse'), 420);
+  }
+
+  setTarget(name: string | null, hp?: number, maxHp?: number): void {
+    let text = '✦';
+    if (name) {
+      text = hp !== undefined && maxHp ? `${name}  ·  ${Math.ceil(hp)} / ${Math.ceil(maxHp)}` : name;
+    }
+    if (text !== this.lastTargetText) {
+      this.lastTargetText = text;
+      this.hotbarTarget.textContent = text;
+      this.hotbarTarget.classList.toggle('has-target', Boolean(name));
+    }
+  }
+
+  setInteraction(label: string | null): void {
+    if (!label || this.openPanelName) {
+      this.interaction.classList.add('hidden');
+      return;
+    }
+    this.interactionText.textContent = label;
+    this.interaction.classList.remove('hidden');
+  }
+
+  showTutorial(text: string, duration = 4200): void {
+    window.clearTimeout(this.tutorialTimer);
+    this.tutorialText.textContent = text;
+    this.tutorial.classList.remove('is-hidden');
+    this.tutorial.classList.add('is-visible');
+    this.tutorialTimer = window.setTimeout(() => {
+      this.tutorial.classList.remove('is-visible');
+      this.tutorialTimer = window.setTimeout(() => this.tutorial.classList.add('is-hidden'), 600);
+    }, duration);
+  }
+
+  hideTutorial(): void {
+    window.clearTimeout(this.tutorialTimer);
+    this.tutorial.classList.remove('is-visible');
+    this.tutorial.classList.add('is-hidden');
+  }
+
+  showBanner(kicker: string, title: string, sub: string, duration = 4800): void {
+    window.clearTimeout(this.bannerTimer);
+    this.bannerKicker.textContent = kicker;
+    this.bannerTitle.textContent = title;
+    this.bannerSub.textContent = sub;
+    this.banner.classList.remove('hidden');
+    void this.banner.offsetWidth;
+    this.banner.classList.add('is-visible');
+    this.bannerTimer = window.setTimeout(() => {
+      this.banner.classList.remove('is-visible');
+      this.bannerTimer = window.setTimeout(() => this.banner.classList.add('hidden'), 900);
+    }, duration);
+  }
+
+  setQuest(quest: QuestState): void {
+    this.quest = quest;
+    const litCount = (Object.keys(quest.lit) as ShrineId[]).filter((id) => quest.lit[id]).length;
+    let text = 'Awaken the three Halo Stones.';
+    let progress = `${litCount} / 3`;
+    let short = 'Seek the Halo Stones';
+
+    if (quest.activeShrine) {
+      text = `The Hollow besiege the ${SHRINE_NAMES[quest.activeShrine]}.`;
+      short = 'Break the siege';
+    } else if (quest.bossActive) {
+      text = 'Unmake the Hollow Warden beneath the Crownless Arch.';
+      progress = '✦';
+      short = 'The Warden awaits';
+    } else if (quest.bossDefeated) {
+      text = 'The dawn remembers. Wander in the light.';
+      progress = '✦';
+      short = 'The dawn remembers';
+    } else if (litCount >= 3) {
+      text = 'Walk beneath the Crownless Arch. The way is open.';
+      progress = '3 / 3';
+      short = 'Enter the Crownless Arch';
+    } else if (litCount === 0) {
+      text = 'Awaken the three Halo Stones.';
+      short = 'Seek the Halo Stones';
+    } else {
+      text = `Awaken the remaining Halo Stones. ${litCount} of 3 are singing.`;
+      short = 'Seek the Halo Stones';
+    }
+
+    setText(this.objectiveText, text);
+    setText(this.objectiveProgress, progress);
+    setText(this.hotbarObjective, short);
+
+    this.objectiveDots.querySelectorAll<HTMLElement>('.stone-dot[data-shrine]').forEach((dot) => {
+      const id = dot.dataset.shrine as ShrineId;
+      dot.classList.toggle('is-lit', quest.lit[id]);
+      dot.classList.toggle('is-besieged', quest.activeShrine === id);
+    });
+    document.querySelectorAll<HTMLElement>('.stone-dot[data-shrine]').forEach((dot) => {
+      const id = dot.dataset.shrine as ShrineId;
+      dot.classList.toggle('is-lit', quest.lit[id]);
+      dot.classList.toggle('is-besieged', quest.activeShrine === id);
+    });
+    document.querySelectorAll<HTMLElement>('.boss-dot').forEach((dot) => {
+      dot.classList.toggle('is-lit', quest.bossDefeated);
+      dot.classList.toggle('is-besieged', quest.bossActive);
+      dot.classList.toggle('is-ready', quest.bossAvailable && !quest.bossDefeated);
+    });
+    if (quest.bossDefeated) {
+      this.bossUi.classList.add('hidden');
+    }
+  }
+
+  updateCooldowns(pilgrim: Pilgrim): void {
+    if (!this.pilgrim) this.pilgrim = pilgrim;
+    this.updateHotbarStates(pilgrim);
+    if (this.openPanelName === 'gear') {
+      // The panel is static while open; stats update on equip through refreshPanels.
+    }
+  }
+
+  setBoss(enemy: Enemy | null, ratio = 0): void {
+    if (!enemy) {
+      this.bossUi.classList.add('hidden');
+      return;
+    }
+    this.bossUi.classList.remove('hidden');
+    this.bossName.textContent = enemy.kind === 'warden' ? 'The Hollow Warden' : 'Hollow Guardian';
+    this.bossSub.textContent = enemy.hp < enemy.maxHp * 0.34 ? 'The dark is wearing thin' : 'Keeper of the Crownless Arch';
+    this.bossFill.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+    document.body.classList.add('boss-fight');
+  }
+
+  hideBoss(): void {
+    this.bossUi.classList.add('hidden');
+    document.body.classList.remove('boss-fight');
+  }
+
+  spawnDamage(x: number, y: number, amount: number, type: 'normal' | 'crit' | 'heal' | 'shield' = 'normal'): void {
+    const element = document.createElement('span');
+    element.className = `damage-number ${type}`;
+    const jitterX = (Math.random() - 0.5) * 26;
+    const jitterY = (Math.random() - 0.5) * 12;
+    element.style.left = `${x + jitterX}px`;
+    element.style.top = `${y + jitterY}px`;
+    element.textContent =
+      type === 'heal' || type === 'shield'
+        ? `+${formatNumber(Math.abs(amount))}`
+        : type === 'crit'
+          ? `${formatNumber(amount)}!`
+          : formatNumber(amount);
+    this.damageLayer.appendChild(element);
+    window.setTimeout(() => element.remove(), 1150);
+  }
+
+  spawnCombatText(x: number, y: number, text: string, className = 'status'): void {
+    const element = document.createElement('span');
+    element.className = `damage-number ${className}`;
+    element.style.left = `${x}px`;
+    element.style.top = `${y}px`;
+    element.textContent = text;
+    this.damageLayer.appendChild(element);
+    window.setTimeout(() => element.remove(), 1250);
+  }
+
+  flashDamage(): void {
+    this.screenFlash.classList.remove('is-hurt');
+    void this.screenFlash.offsetWidth;
+    this.screenFlash.classList.add('is-hurt');
+  }
+
+  toast(rarity: Rarity, eyebrow: string, title: string, sub: string, duration = 4300): void {
+    const element = document.createElement('div');
+    element.className = `toast rarity-${rarity}`;
+    element.style.setProperty('--rarity', RARITY_META[rarity].color);
+    element.innerHTML = `
+      <span class="toast-gem">✦</span>
+      <div class="toast-copy">
+        <p class="toast-eyebrow">${escapeHtml(eyebrow)}</p>
+        <p class="toast-title">${escapeHtml(title)}</p>
+        <p class="toast-sub">${escapeHtml(sub)}</p>
+      </div>`;
+    this.toastStack.appendChild(element);
+    while (this.toastStack.children.length > 3) {
+      const first = this.toastStack.firstElementChild as HTMLElement | null;
+      if (first) first.remove();
+    }
+    void element.offsetWidth;
+    element.classList.add('is-visible');
+    const timer = window.setTimeout(() => {
+      element.classList.remove('is-visible');
+      window.setTimeout(() => element.remove(), 500);
+      this.toastTimers.delete(element);
+    }, duration);
+    this.toastTimers.set(element, timer);
+  }
+
+  showLoot(item: Item, current: Item | null): void {
+    window.clearTimeout(this.lootTimer);
+    this.lootItemId = item.id;
+    this.lootName.textContent = item.name;
+    this.lootRarity.textContent = `${RARITY_META[item.rarity].label} ${SLOT_META[item.slot].label} · ${itemScore(item)} power`;
+    this.lootRarity.style.color = RARITY_META[item.rarity].color;
+    this.lootStats.innerHTML = statLines(item)
+      .map((line) => {
+        const currentValue =
+          current && line.key in current ? (current[line.key as keyof Item] as number) : 0;
+        const nextValue = line.value.replace('+', '').replace('%', '');
+        const numeric = Number(nextValue);
+        const delta = numeric - currentValue;
+        const direction = delta > 0 ? 'up' : delta < 0 ? 'down' : 'same';
+        const suffix =
+          current && Math.abs(delta) > 0
+            ? `<em class="${direction}">${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)}</em>`
+            : current
+              ? '<em class="same">·</em>'
+              : '';
+        return `<span class="${line.key}">${line.label} <strong>${line.value}</strong>${suffix}</span>`;
+      })
+      .join('');
+    this.lootCompare.classList.remove('hidden');
+    this.lootCompare.classList.remove('is-visible');
+    void this.lootCompare.offsetWidth;
+    this.lootCompare.classList.add('is-visible');
+    this.lootTimer = window.setTimeout(() => this.hideLoot(), 12000);
+  }
+
+  hideLoot(): void {
+    window.clearTimeout(this.lootTimer);
+    this.lootItemId = null;
+    this.lootCompare.classList.remove('is-visible');
+    window.setTimeout(() => this.lootCompare.classList.add('hidden'), 320);
+  }
+
+  showDeath(): void {
+    document.body.classList.add('is-dead');
+    this.deathScreen.classList.remove('hidden');
+    this.closePanels(false);
+    this.hideBoss();
+    this.setInteraction(null);
+  }
+
+  hideDeath(): void {
+    document.body.classList.remove('is-dead');
+    this.deathScreen.classList.add('hidden');
+  }
+
+  showVictory(time: number, level: number, items: number): void {
+    document.body.classList.remove('is-dead');
+    document.body.classList.add('is-victorious');
+    this.victoryTime.textContent = formatTime(time);
+    this.victoryLevel.textContent = String(level);
+    this.victoryItems.textContent = String(items);
+    this.victoryScreen.classList.remove('hidden');
+    this.deathScreen.classList.add('hidden');
+    this.hideBoss();
+    this.closePanels(false);
+  }
+
+  hideVictory(): void {
+    document.body.classList.remove('is-victorious');
+    this.victoryScreen.classList.add('hidden');
+  }
+
+  markNewItems(count = 1): void {
+    this.newItemCount += count;
+    this.updateBadges();
+  }
+
+  updateBadges(clearGear = false): void {
+    if (clearGear) this.newItemCount = 0;
+    this.gearBadge.classList.toggle('hidden', this.newItemCount <= 0 || this.openPanelName === 'gear');
+    const points = this.pilgrim?.skillPoints ?? 0;
+    this.skillsBadge.classList.toggle('hidden', points <= 0 || this.openPanelName === 'skills');
+  }
+
+  refreshPanels(): void {
+    if (!this.pilgrim) return;
+    if (this.openPanelName === 'gear') this.renderGear();
+    else if (this.openPanelName === 'skills') {
+      this.renderSkills();
+      this.renderSkillInspector();
+    } else if (this.openPanelName === 'journal') {
+      this.renderJournal();
+    }
+    this.updateBadges();
+  }
+
+  refreshGear(): void {
+    this.renderGear();
+  }
+
+  refreshSkills(): void {
+    this.renderSkills();
+    this.renderSkillInspector();
+  }
+
+  private renderGear(): void {
+    if (!this.pilgrim) return;
+    const pilgrim = this.pilgrim;
+
+    this.equippedList.innerHTML = (Object.keys(SLOT_META) as ItemSlot[])
+      .sort((a, b) => SLOT_META[a].order - SLOT_META[b].order)
+      .map((slot) => {
+        const item = pilgrim.equipped[slot];
+        if (!item) {
+          return `<div class="equipped-row is-empty">
+            <span class="equipped-icon"><svg><use href="#${SLOT_META[slot].icon}"></use></svg></span>
+            <div class="equipped-copy"><p class="relic-slot">${SLOT_META[slot].label}</p><p class="equipped-empty">Nothing carried</p></div>
+          </div>`;
+        }
+        const meta = RARITY_META[item.rarity];
+        return `<article class="equipped-row rarity-${item.rarity}" style="--rarity:${meta.color}" title="${escapeHtml(item.flavor)}">
+          <span class="equipped-icon"><svg><use href="#${SLOT_META[slot].icon}"></use></svg></span>
+          <div class="equipped-copy">
+            <p class="relic-slot">${SLOT_META[slot].label} · ${meta.label}</p>
+            <p class="equipped-name">${escapeHtml(item.name)}</p>
+            <p class="equipped-stats">${statLines(item).map((line) => `${line.label} ${line.value}`).join(' · ')}</p>
+          </div>
+          <span class="equipped-score">${itemScore(item)}</span>
+        </article>`;
+      })
+      .join('');
+
+    this.inventoryGrid.innerHTML = pilgrim.inventory
+      .map((item) => {
+        const meta = RARITY_META[item.rarity];
+        const current = pilgrim.equipped[item.slot];
+        const lines = statLines(item)
+          .map((line) => {
+            const currentValue = current ? (current[line.key as keyof Item] as number) : 0;
+            const numeric = Number(line.value.replace('+', '').replace('%', ''));
+            const delta = numeric - currentValue;
+            return `<span class="${delta > 0 ? 'up' : delta < 0 ? 'down' : 'same'}">${line.label} <strong>${line.value}</strong></span>`;
+          })
+          .join('');
+        return `<article class="relic-card rarity-${item.rarity}" style="--rarity:${meta.color}" title="${escapeHtml(item.flavor)}">
+          <div class="relic-card-head">
+            <span class="relic-icon"><svg><use href="#${SLOT_META[item.slot].icon}"></use></svg></span>
+            <span class="relic-card-score">${itemScore(item)}</span>
+          </div>
+          <p class="relic-slot">${meta.label} ${SLOT_META[item.slot].label}</p>
+          <h4>${escapeHtml(item.name)}</h4>
+          <div class="relic-stat-lines">${lines}</div>
+          <div class="relic-card-actions">
+            <button class="relic-equip" data-equip="${escapeHtml(item.id)}" type="button">Equip</button>
+            <button class="relic-discard" data-discard="${escapeHtml(item.id)}" type="button" aria-label="Discard ${escapeHtml(item.name)}">Discard</button>
+          </div>
+        </article>`;
+      })
+      .join('');
+
+    this.inventoryEmpty.classList.toggle('hidden', pilgrim.inventory.length > 0);
+    this.inventoryCount.textContent = `${pilgrim.inventory.length} / ${INVENTORY_SIZE}`;
+    this.autoEquipToggle.checked = pilgrim.autoEquip;
+
+    const stats: [string, string][] = [
+      ['Spellpower', formatNumber(pilgrim.stats.spellPower)],
+      ['Vitality', `${formatNumber(pilgrim.stats.maxHp)}`],
+      ['Focus', formatNumber(pilgrim.stats.maxMana)],
+      ['Critical', `${(pilgrim.stats.critChance * 100).toFixed(0)}%`],
+      ['Tempo', `${(pilgrim.stats.haste).toFixed(0)}%`],
+      ['Grace', `${(pilgrim.stats.move).toFixed(0)}%`],
+      ['Aether dip', `${pilgrim.stats.mpRegen.toFixed(1)} / s`],
+      ['Recovery', `${pilgrim.stats.hpRegen.toFixed(1)} / s`],
+    ];
+    this.statsList.innerHTML = stats
+      .map(
+        ([label, value]) =>
+          `<div class="stat-row"><span>${label}</span><strong>${value}</strong></div>`,
+      )
+      .join('');
+
+    const spells: SpellId[] = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step'];
+    this.attunementList.innerHTML = spells
+      .map((id) => {
+        const meta = SPELLS[id];
+        const unlocked = pilgrim.abilityUnlocked(id);
+        return `<div class="attunement-row ${unlocked ? 'is-attuned' : ''}">
+          <span class="attune-glyph"><svg><use href="#${meta.glyph}"></use></svg></span>
+          <span>${meta.name}</span>
+          <em>${unlocked ? 'Attuned' : 'Dormant'}</em>
+        </div>`;
+      })
+      .join('');
+
+    this.gearScore.textContent = `POWER ${pilgrim.powerScore}`;
+  }
+
+  private renderSkills(): void {
+    if (!this.pilgrim) return;
+    this.skillPoints.textContent = String(this.pilgrim.skillPoints);
+    this.skillCount.textContent = `${this.pilgrim.skills.size} / ${SKILL_NODES.length}`;
+    this.refreshSkillNodeStates();
+  }
+
+  private refreshSkillNodeStates(): void {
+    if (!this.pilgrim) return;
+    const unlocked = this.pilgrim.skills;
+    this.skillNodes.querySelectorAll<HTMLButtonElement>('.skill-node').forEach((button) => {
+      const id = button.dataset.skill as SkillId;
+      const node = skillById(id);
+      const isUnlocked = unlocked.has(id);
+      const dependencyMet = !node.requires || unlocked.has(node.requires);
+      const canBuy = canUnlockSkill(id, unlocked, this.pilgrim!.skillPoints).ok;
+      button.classList.toggle('is-unlocked', isUnlocked);
+      button.classList.toggle('is-available', !isUnlocked && dependencyMet);
+      button.classList.toggle('is-locked', !isUnlocked && !dependencyMet);
+      button.classList.toggle('is-affordable', canBuy);
+      button.classList.toggle('is-selected', this.selectedSkill === id);
+    });
+
+    this.skillLines.querySelectorAll<SVGLineElement>('.constellation-line').forEach((line) => {
+      const from = line.dataset.from as SkillId | 'root';
+      const to = line.dataset.to as SkillId;
+      const fromLit = from === 'root' || unlocked.has(from);
+      const toLit = unlocked.has(to);
+      line.classList.toggle('is-lit', fromLit && toLit);
+      line.classList.toggle('is-reachable', fromLit && !toLit);
+    });
+  }
+
+  private renderSkillInspector(): void {
+    if (!this.pilgrim || !this.selectedSkill) return;
+    const node = skillById(this.selectedSkill);
+    const unlocked = this.pilgrim.skills.has(node.id);
+    const check = canUnlockSkill(node.id, this.pilgrim.skills, this.pilgrim.skillPoints);
+    const dependencyName = node.requires ? skillById(node.requires).name : null;
+    let action = '';
+    if (unlocked) {
+      action = `<div class="skill-kindled">✦ Kindled</div>`;
+    } else if (check.ok) {
+      action = `<button class="btn btn-primary btn-skill" data-unlock-skill="${node.id}" type="button"><span class="btn-label">Kindle · ${node.cost} Starlight</span></button>`;
+    } else {
+      action = `<div class="skill-unavailable">${escapeHtml(check.reason)}${dependencyName && !this.pilgrim.skills.has(node.requires!) ? `<span>Requires ${escapeHtml(dependencyName)}</span>` : ''}</div>`;
+    }
+    this.skillDetail.innerHTML = `
+      <span class="detail-sigil"><svg><use href="#${node.glyph}"></use></svg></span>
+      <p class="detail-branch">${node.branch === 'solar' ? 'SOLAR BRANCH' : 'TIDE BRANCH'} · ${node.cost} STARLIGHT</p>
+      <h3>${escapeHtml(node.name)}</h3>
+      <p class="detail-epithet">${escapeHtml(node.epithet)}</p>
+      <p class="detail-description">${escapeHtml(node.description)}</p>
+      <p class="detail-flavor">“${escapeHtml(node.flavor)}”</p>
+      ${action}`;
+  }
+
+  private renderJournal(): void {
+    if (!this.pilgrim) return;
+    document.querySelectorAll<HTMLElement>('.journal-check .stone-dot[data-shrine]').forEach((dot) => {
+      const id = dot.dataset.shrine as ShrineId;
+      dot.classList.toggle('is-lit', this.pilgrim!.litShrines[id]);
+    });
+    document.querySelectorAll<HTMLElement>('.journal-check .boss-dot').forEach((dot) => {
+      dot.classList.toggle('is-lit', this.pilgrim!.bossDefeated);
+      dot.classList.toggle('is-ready', this.quest.bossAvailable && !this.pilgrim!.bossDefeated);
+    });
+  }
+
+  updateMinimap(
+    player: { x: number; z: number },
+    facing: number,
+    target: { x: number; z: number } | null,
+    elapsed: number,
+  ): void {
+    if (!this.minimap) return;
+    this.minimap.update(
+      {
+        player,
+        facing,
+        lit: this.quest.lit,
+        activeShrine: this.quest.activeShrine,
+        bossAvailable: this.quest.bossAvailable,
+        bossActive: this.quest.bossActive,
+        bossDefeated: this.quest.bossDefeated,
+        target,
+      },
+      elapsed,
+    );
+    const east = Math.round(player.x);
+    const north = Math.round(-player.z);
+    this.minimapCoords.textContent = `${north >= 0 ? 'N' : 'S'} ${Math.abs(north)} · ${east >= 0 ? 'E' : 'W'} ${Math.abs(east)}`;
+    let zone = 'Halo Fields';
+    if (player.z < -48) zone = 'Crownless Arch';
+    else if (player.z > 22) zone = 'Pilgrim’s Meadow';
+    else if (player.x > 26 && player.z < 4) zone = 'Tidefall';
+    else if (player.x < -32) zone = 'Great Tree';
+    this.minimapZone.textContent = zone;
+  }
+
+  formatElapsed(seconds: number): string {
+    return formatTime(seconds);
+  }
+
+  rarityMeta(rarity: Rarity): (typeof RARITY_META)[Rarity] {
+    return RARITY_META[rarity];
+  }
+
+  playTitleReturn(): void {
+    this.showTitle(true);
+  }
+}

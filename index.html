@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#0c1a1c" />
+    <meta name="description" content="AURELITH — a sunlit browser RPG. Rekindle the Halo Stones beneath the Hollow Sun." />
+    <title>AURELITH — A Hymn for the Hollow Sun</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230c1a1c'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23e8c27a' stroke-width='2'/%3E%3Cpath d='M32 5v13M32 46v13M5 32h13M46 32h13M13 13l9 9M42 42l9 9M51 13l-9 9M22 42l-9 9' stroke='%23e8c27a' stroke-width='1.5'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23f6e3b3'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="game-root"></div>
+
+    <svg class="svg-sprite" aria-hidden="true">
+      <defs>
+        <symbol id="i-bolt" viewBox="0 0 24 24">
+          <path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4M4.8 4.8l2.4 2.4M16.8 16.8l2.4 2.4M19.2 4.8l-2.4 2.4M7.2 16.8l-2.4 2.4" />
+          <circle cx="12" cy="12" r="3.8" />
+          <circle cx="12" cy="12" r="1.2" class="fill" />
+        </symbol>
+        <symbol id="i-starfall" viewBox="0 0 24 24">
+          <path d="M12 2.2l1.6 6.2L20 10l-6 3.1L12.6 20 10 13.6 4 10l6.5-1.6L12 2.2z" />
+          <path d="M19.2 3.2l.5 2M3.2 19.2l.5 2M20.8 17.8l1.2 1.2" />
+        </symbol>
+        <symbol id="i-nova" viewBox="0 0 24 24">
+          <path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1" />
+          <path d="M12 6.4l1.9 3.7 4.1.6-3 2.9.7 4.1L12 15.8l-3.7 1.9.7-4.1-3-2.9 4.1-.6L12 6.4z" />
+        </symbol>
+        <symbol id="i-beam" viewBox="0 0 24 24">
+          <path d="M3 12h14M13 6l6 6-6 6" />
+          <path d="M2 8.5h5M2 15.5h5M7 5.5L3 2M7 18.5L3 22" />
+        </symbol>
+        <symbol id="i-mend" viewBox="0 0 24 24">
+          <path d="M12 21c-4.8-2.7-8-6.3-8-10.4C4 6.9 6.7 4.5 9.4 4.5c1.3 0 2.2.6 2.6 1.5.4-.9 1.3-1.5 2.6-1.5 2.7 0 5.4 2.4 5.4 6.1C20 14.7 16.8 18.3 12 21z" />
+          <path d="M12 8v7M8.5 11.5h7" />
+        </symbol>
+        <symbol id="i-step" viewBox="0 0 24 24">
+          <path d="M4 17.5c4.5.5 6.5-2 7.2-6.1.5-2.9 2.2-4.8 5.3-5.1M13 2l4.5 4.3L13 10.5" />
+          <path d="M3 21h6M15 21h6" />
+        </symbol>
+        <symbol id="i-satchel" viewBox="0 0 24 24">
+          <path d="M5.5 8.5h13l1.2 11H4.3l1.2-11z" />
+          <path d="M8.5 9V6.5a3.5 3.5 0 017 0V9M9 13h6" />
+        </symbol>
+        <symbol id="i-constellation" viewBox="0 0 24 24">
+          <path d="M5 17l4.2-8.5L14 12l5-7" />
+          <circle cx="5" cy="17" r="1.7" />
+          <circle cx="9.2" cy="8.5" r="1.7" />
+          <circle cx="14" cy="12" r="1.7" />
+          <circle cx="19" cy="5" r="1.7" />
+          <circle cx="19" cy="19" r="1.2" />
+        </symbol>
+        <symbol id="i-journal" viewBox="0 0 24 24">
+          <path d="M4 3.5h12a3 3 0 013 3V21H7a3 3 0 01-3-3V3.5z" />
+          <path d="M7 3.5v17.7M10 8h6M10 11.5h6M10 15h4" />
+        </symbol>
+        <symbol id="i-sound" viewBox="0 0 24 24">
+          <path d="M4 9.5h4L14 5v14l-6-4.5H4v-5z" />
+          <path d="M17 8.5c1.4 1.5 1.4 5.5 0 7M19.5 6c3.2 3.3 3.2 8.7 0 12" />
+        </symbol>
+        <symbol id="i-muted" viewBox="0 0 24 24">
+          <path d="M4 9.5h4L14 5v14l-6-4.5H4v-5z" />
+          <path d="M17.5 9.5l5 5M22.5 9.5l-5 5" />
+        </symbol>
+        <symbol id="i-close" viewBox="0 0 24 24">
+          <path d="M5 5l14 14M19 5L5 19" />
+        </symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24">
+          <path d="M4 12h16M14 6l6 6-6 6" />
+        </symbol>
+        <symbol id="i-crown" viewBox="0 0 24 24">
+          <path d="M3 18h18M4 8l4 4 4-8 4 8 4-4-1.5 10h-13L4 8z" />
+        </symbol>
+        <symbol id="i-anvil" viewBox="0 0 24 24">
+          <path d="M4 7h11c0 2.5-1.2 4-3.5 5H8c-2.5 0-4-1.5-4-5zM9 12l-2 9M15 12l1.5 5M5 21h16M15 3h5l-1 4h-4M10.5 3h4" />
+        </symbol>
+        <symbol id="i-feather" viewBox="0 0 24 24">
+          <path d="M20 4C12 4 6 8 5 15l-2 5 5-2c7-1 11-7 12-14zM5 18L15 8M10.5 13H16M15.5 9.5V6" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <div id="boot-screen" class="screen-layer boot-screen">
+      <div class="boot-mark">
+        <svg viewBox="0 0 80 80" aria-hidden="true">
+          <circle cx="40" cy="40" r="29" />
+          <circle cx="40" cy="40" r="18" />
+          <path d="M40 4v12M40 64v12M4 40h12M64 40h12M14.5 14.5l8.5 8.5M57 57l8.5 8.5M65.5 14.5L57 23M23 57l-8.5 8.5" />
+          <path d="M40 29l3.2 7.8L51 40l-7.8 3.2L40 51l-3.2-7.8L29 40l7.8-3.2L40 29z" class="fill" />
+        </svg>
+      </div>
+      <p class="eyebrow">KINDLING THE SUN</p>
+      <div class="boot-rule"><span></span></div>
+    </div>
+
+    <div id="title-screen" class="screen-layer title-screen">
+      <div class="title-haze"></div>
+      <div class="title-ornament title-ornament-top">
+        <span class="line"></span>
+        <svg viewBox="0 0 60 20" aria-hidden="true"><path d="M0 10h20M40 10h20M30 2l3 8 9-3-6 7 6 7-9-3-3 8-3-8-9 3 6-7-6-7 9 3 3-8z"/></svg>
+        <span class="line"></span>
+      </div>
+      <div class="title-lockup">
+        <p class="eyebrow title-kicker">A Hymn for the Hollow Sun</p>
+        <h1 class="wordmark">AURELITH</h1>
+        <div class="title-rule">
+          <span></span>
+          <i>✦</i>
+          <span></span>
+        </div>
+        <p class="title-blurb">The sun has set on the old world.<br />You are the light it left behind.</p>
+      </div>
+      <div class="title-actions">
+        <button id="btn-continue" class="btn btn-primary hidden" type="button">
+          <span class="btn-ornament">✦</span>
+          <span class="btn-label">Continue the Pilgrimage</span>
+          <span class="btn-ornament">✦</span>
+        </button>
+        <button id="btn-begin" class="btn btn-primary" type="button">
+          <span class="btn-ornament">✦</span>
+          <span class="btn-label">Begin the Pilgrimage</span>
+          <span class="btn-ornament">✦</span>
+        </button>
+        <button id="btn-new" class="btn btn-quiet hidden" type="button">Begin Anew</button>
+      </div>
+      <div class="title-meta">
+        <span>THE HALO FIELDS</span>
+        <span class="meta-rule">—</span>
+        <span>HEADPHONES RECOMMENDED</span>
+      </div>
+      <div class="title-controls">
+        <span><kbd>WASD</kbd> / Click to walk</span>
+        <span class="dot"></span>
+        <span>Click a Hollow to strike</span>
+        <span class="dot"></span>
+        <span><kbd>1</kbd><kbd>2</kbd> wield magic</span>
+      </div>
+    </div>
+
+    <div id="ui" class="game-ui" aria-live="polite">
+      <div class="fx-vignette"></div>
+      <div class="fx-grain"></div>
+
+      <header class="hud-top">
+        <section class="vitals hud-reveal" data-delay="0">
+          <div class="portrait-frame">
+            <div class="portrait-sigil">
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <circle cx="32" cy="32" r="25" />
+                <path d="M32 8l4.4 17.6L54 32l-17.6 6.4L32 56l-4.4-17.6L10 32l17.6-6.4L32 8z" class="fill" />
+              </svg>
+            </div>
+            <span id="hud-level" class="level-chip">1</span>
+          </div>
+          <div class="vitals-body">
+            <div class="identity-row">
+              <div>
+                <p class="hud-name">Seraphine</p>
+                <p class="hud-title">Dawnsworn</p>
+              </div>
+              <span id="hud-combat-state" class="combat-state">AT PEACE</span>
+            </div>
+            <div class="bar-row health-row">
+              <span class="bar-icon">✦</span>
+              <div class="bar-track"><div id="hud-hp-fill" class="bar-fill hp"></div></div>
+              <span id="hud-hp-text" class="bar-text">120 / 120</span>
+            </div>
+            <div class="bar-row mana-row">
+              <span class="bar-icon">◈</span>
+              <div class="bar-track"><div id="hud-mp-fill" class="bar-fill mp"></div></div>
+              <span id="hud-mp-text" class="bar-text">100 / 100</span>
+            </div>
+            <div class="xp-row">
+              <span id="hud-xp-text">0 / 40 aether</span>
+              <div class="xp-track"><div id="hud-xp-fill"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="zone-lockup hud-reveal" data-delay="1">
+          <span class="zone-flourish">✦</span>
+          <p id="hud-zone" class="zone-name">The Halo Fields</p>
+          <p id="hud-time" class="zone-sub">Golden hour · Vael</p>
+          <span class="zone-flourish">✦</span>
+        </div>
+
+        <section class="objective-card hud-reveal" data-delay="2">
+          <div class="objective-heading">
+            <span class="objective-mark">✦</span>
+            <p>The Pilgrimage</p>
+            <span class="objective-progress" id="objective-progress">0 / 3</span>
+          </div>
+          <p id="objective-text" class="objective-text">Awaken the three Halo Stones.</p>
+          <div id="objective-dots" class="objective-dots">
+            <span class="stone-dot" data-shrine="verdant" title="Halo Stone of Moss"></span>
+            <span class="stone-dot" data-shrine="tide" title="Halo Stone of Tide"></span>
+            <span class="stone-dot" data-shrine="sun" title="Halo Stone of Embers"></span>
+          </div>
+          <div class="utility-rail">
+            <button id="btn-gear" class="icon-btn" type="button" title="Reliquary (I)" data-ui>
+              <svg><use href="#i-satchel"></use></svg>
+              <span class="btn-badge hidden" id="gear-badge"></span>
+            </button>
+            <button id="btn-skills" class="icon-btn" type="button" title="Constellation (K)" data-ui>
+              <svg><use href="#i-constellation"></use></svg>
+              <span class="btn-badge hidden" id="skills-badge"></span>
+            </button>
+            <button id="btn-journal" class="icon-btn" type="button" title="Wayfarer's journal (Esc)" data-ui>
+              <svg><use href="#i-journal"></use></svg>
+            </button>
+            <button id="btn-sound" class="icon-btn" type="button" title="Mute (M)" data-ui>
+              <svg class="sound-on"><use href="#i-sound"></use></svg>
+              <svg class="sound-off"><use href="#i-muted"></use></svg>
+            </button>
+          </div>
+        </section>
+      </header>
+
+      <div id="boss-ui" class="boss-ui hidden">
+        <div class="boss-head">
+          <span class="boss-ornament">✦</span>
+          <p id="boss-name">The Hollow Warden</p>
+          <span class="boss-ornament">✦</span>
+        </div>
+        <div class="boss-track"><div id="boss-fill" class="boss-fill"></div><i class="boss-tick"></i><i class="boss-tick tick-two"></i></div>
+        <p id="boss-sub" class="boss-sub">Keeper of the Crownless Arch</p>
+      </div>
+
+      <div class="side-left">
+        <section class="minimap-wrap hud-reveal" data-delay="3">
+          <div class="minimap-ring">
+            <canvas id="minimap" width="320" height="320" aria-label="Map of the Halo Fields"></canvas>
+            <div class="minimap-compass">N</div>
+            <div class="minimap-rim"></div>
+          </div>
+          <div class="minimap-label">
+            <span id="minimap-zone">Halo Fields</span>
+            <span id="minimap-coords">12, 12</span>
+          </div>
+        </section>
+      </div>
+
+      <div class="side-right">
+        <div id="toast-stack" class="toast-stack"></div>
+      </div>
+
+      <div class="center-stage">
+        <div id="interaction-prompt" class="interaction-prompt hidden">
+          <kbd>E</kbd>
+          <span id="interaction-text">Awaken the Halo Stone</span>
+        </div>
+        <div id="tutorial" class="tutorial-chip">
+          <span class="tutorial-rune">✦</span>
+          <span id="tutorial-text">Click the meadow to walk</span>
+        </div>
+        <div id="loot-compare" class="loot-compare hidden" data-ui>
+          <p class="loot-eyebrow">A RELIC STIRS</p>
+          <h4 id="loot-name">Sunwrought Branch</h4>
+          <p id="loot-rarity" class="loot-rarity">Legendary Staff</p>
+          <div id="loot-stats" class="loot-stats"></div>
+          <div class="loot-actions">
+            <button id="btn-loot-equip" class="btn btn-small">Equip</button>
+            <button id="btn-loot-dismiss" class="btn btn-small btn-quiet">Later</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="hotbar-wrap hud-reveal" data-delay="4">
+        <div class="hotbar-context">
+          <span id="hotbar-target">✦</span>
+          <div class="hotbar-context-rule"></div>
+          <span id="hotbar-objective">Seek the Halo Stones</span>
+        </div>
+        <div class="hotbar">
+          <button class="spell-slot basic-slot" data-spell="bolt" type="button" data-ui title="Starbolt — click a Hollow">
+            <span class="slot-key mouse-key"><i></i></span>
+            <span class="slot-icon"><svg><use href="#i-bolt"></use></svg></span>
+            <span class="slot-cd"></span>
+            <span class="slot-name">Starbolt</span>
+          </button>
+          <div class="hotbar-divider"></div>
+          <button class="spell-slot" data-spell="starfall" type="button" data-ui title="Starfall — 1">
+            <span class="slot-key">1</span>
+            <span class="slot-icon"><svg><use href="#i-starfall"></use></svg></span>
+            <span class="slot-cd"></span>
+            <span class="slot-cost">22</span>
+            <span class="slot-name">Starfall</span>
+          </button>
+          <button class="spell-slot" data-spell="nova" type="button" data-ui title="Frost Nova — 2">
+            <span class="slot-key">2</span>
+            <span class="slot-icon"><svg><use href="#i-nova"></use></svg></span>
+            <span class="slot-cd"></span>
+            <span class="slot-cost">30</span>
+            <span class="slot-name">Frost Nova</span>
+          </button>
+          <button class="spell-slot locked" data-spell="beam" type="button" data-ui title="Solar Lance — unlock in the Constellation">
+            <span class="slot-key">3</span>
+            <span class="slot-icon"><svg><use href="#i-beam"></use></svg></span>
+            <span class="slot-cd"></span>
+            <span class="slot-cost">40</span>
+            <span class="slot-lock">✦</span>
+            <span class="slot-name">Solar Lance</span>
+          </button>
+          <button class="spell-slot locked" data-spell="mend" type="button" data-ui title="Dawnmend — unlock in the Constellation">
+            <span class="slot-key">4</span>
+            <span class="slot-icon"><svg><use href="#i-mend"></use></svg></span>
+            <span class="slot-cd"></span>
+            <span class="slot-cost">45</span>
+            <span class="slot-lock">✦</span>
+            <span class="slot-name">Dawnmend</span>
+          </button>
+          <div class="hotbar-divider"></div>
+          <button class="spell-slot" data-spell="step" type="button" data-ui title="Aetherstep — Space">
+            <span class="slot-key space-key">SPC</span>
+            <span class="slot-icon"><svg><use href="#i-step"></use></svg></span>
+            <span class="slot-cd"></span>
+            <span class="slot-name">Aetherstep</span>
+          </button>
+        </div>
+        <div class="hotbar-footer">
+          <span><kbd>E</kbd> interact</span>
+          <span class="footer-sep">·</span>
+          <span><kbd>I</kbd> reliquary</span>
+          <span class="footer-sep">·</span>
+          <span><kbd>K</kbd> constellation</span>
+          <span class="footer-sep">·</span>
+          <span>right-drag to look</span>
+        </div>
+      </div>
+
+      <div id="damage-layer" class="damage-layer"></div>
+      <div id="screen-flash" class="screen-flash"></div>
+    </div>
+
+    <div id="panel-scrim" class="panel-scrim hidden"></div>
+
+    <section id="panel-gear" class="sheet panel hidden" role="dialog" aria-modal="true" aria-label="Reliquary">
+      <div class="sheet-corner tl"></div><div class="sheet-corner tr"></div><div class="sheet-corner bl"></div><div class="sheet-corner br"></div>
+      <header class="sheet-head">
+        <div>
+          <p class="eyebrow">THE PILGRIM'S RELIQUARY</p>
+          <h2>Raiment &amp; Relics</h2>
+        </div>
+        <button class="close-btn" data-close="gear" type="button" aria-label="Close reliquary" data-ui><svg><use href="#i-close"></use></svg></button>
+      </header>
+      <div class="sheet-rule"></div>
+      <div class="gear-body">
+        <aside class="equipped-column">
+          <p class="column-label">EQUIPPED</p>
+          <div id="equipped-list" class="equipped-list"></div>
+          <div class="gear-flavor">
+            <span class="gear-emblem">✦</span>
+            <p>“Cloth remembers the hands that wove it. Steel remembers the hands that held it.”</p>
+            <span class="gear-flavor-author">— Litany of the Dawnsworn</span>
+          </div>
+        </aside>
+        <div class="inventory-column">
+          <div class="inventory-head">
+            <p class="column-label">SATCHEL <span id="inventory-count">0 / 12</span></p>
+            <label class="auto-equip-toggle">
+              <input id="toggle-autoequip" type="checkbox" data-ui />
+              <span class="toggle-track"><i></i></span>
+              <span>Auto-equip upgrades</span>
+            </label>
+          </div>
+          <div id="inventory-grid" class="inventory-grid"></div>
+          <p id="inventory-empty" class="empty-note">Your satchel is empty. The Hollow carry old things.</p>
+        </div>
+        <aside class="stats-column">
+          <p class="column-label">ATTRIBUTES</p>
+          <div id="stats-list" class="stats-list"></div>
+          <div class="stat-divider"></div>
+          <p class="column-label">ATTUNEMENT</p>
+          <div id="attunement-list" class="attunement-list"></div>
+        </aside>
+      </div>
+      <footer class="sheet-foot">
+        <span>Hover a relic to compare it with what you carry.</span>
+        <span id="gear-score">POWER 0</span>
+      </footer>
+    </section>
+
+    <section id="panel-skills" class="sheet panel hidden" role="dialog" aria-modal="true" aria-label="Constellation">
+      <div class="sheet-corner tl"></div><div class="sheet-corner tr"></div><div class="sheet-corner bl"></div><div class="sheet-corner br"></div>
+      <header class="sheet-head">
+        <div>
+          <p class="eyebrow">THE CONSTELLATION</p>
+          <h2>Kindle What You Are</h2>
+        </div>
+        <div class="points-display">
+          <span id="skill-points" class="points-number">1</span>
+          <span class="points-label">Starlight</span>
+        </div>
+        <button class="close-btn" data-close="skills" type="button" aria-label="Close constellation" data-ui><svg><use href="#i-close"></use></svg></button>
+      </header>
+      <div class="sheet-rule"></div>
+      <div class="skills-body">
+        <div class="constellation-wrap">
+          <div class="star-field"></div>
+          <svg id="skill-lines" class="skill-lines" viewBox="0 0 1000 620" preserveAspectRatio="none"></svg>
+          <div id="skill-nodes" class="skill-nodes"></div>
+          <p class="constellation-caption">Every star you kindle leaves a little less dark behind.</p>
+        </div>
+        <aside class="skill-inspector">
+          <p class="column-label">STARLIGHT</p>
+          <div id="skill-detail" class="skill-detail">
+            <div class="skill-empty-sigil">✦</div>
+            <p class="skill-empty">Hover a star to hear its promise.</p>
+          </div>
+          <div class="skill-inspector-foot">
+            <span>Stars of the Dawnsworn</span>
+            <span id="skill-count">0 / 8</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="panel-journal" class="sheet panel journal-panel hidden" role="dialog" aria-modal="true" aria-label="Journal">
+      <div class="sheet-corner tl"></div><div class="sheet-corner tr"></div><div class="sheet-corner bl"></div><div class="sheet-corner br"></div>
+      <header class="sheet-head">
+        <div>
+          <p class="eyebrow">WAYFARER'S JOURNAL</p>
+          <h2>The Path Ahead</h2>
+        </div>
+        <button class="close-btn" data-close="journal" type="button" aria-label="Close journal" data-ui><svg><use href="#i-close"></use></svg></button>
+      </header>
+      <div class="sheet-rule"></div>
+      <div class="journal-body">
+        <div class="journal-columns">
+          <div class="journal-story">
+            <p class="column-label">THE PILGRIMAGE</p>
+            <p class="drop-cap">The old sun broke upon the spire of Vael, and what fell from its ruin has been falling ever since. The Halo Fields endure in the last wedge of its light — a green dream caught between a dead sky and a sleeping stone.</p>
+            <p>You are Seraphine, last of the Dawnsworn. Three Halo Stones keep the valley from the Hollow. Kindle them. Then walk beneath the Crownless Arch, where the thing that ate the sun waits in the dark it made.</p>
+            <div class="journal-quote">“Do not mourn the light. Become it.”</div>
+          </div>
+          <div class="journal-notes">
+            <p class="column-label">FIELD NOTES</p>
+            <div class="journal-check"><span class="stone-dot" data-shrine="verdant"></span><div><strong>The Stone of Moss</strong><p>South-west among the blossom trees.</p></div></div>
+            <div class="journal-check"><span class="stone-dot" data-shrine="tide"></span><div><strong>The Stone of Tide</strong><p>East, beneath the falling water.</p></div></div>
+            <div class="journal-check"><span class="stone-dot" data-shrine="sun"></span><div><strong>The Stone of Embers</strong><p>North-west, upon the broken ridge.</p></div></div>
+            <div class="journal-check"><span class="stone-dot boss-dot"></span><div><strong>The Crownless Arch</strong><p>North. The Hollow Warden keeps it.</p></div></div>
+          </div>
+        </div>
+        <div class="journal-controls">
+          <div class="journal-controls-head">
+            <p class="column-label">HOW TO WALK THE LIGHT</p>
+            <span class="ornament-rule"></span>
+          </div>
+          <div class="control-grid">
+            <div><kbd>W A S D</kbd><span>Walk the fields</span></div>
+            <div><kbd>Click</kbd><span>Move · target · strike</span></div>
+            <div><kbd>1 — 4</kbd><span>Cast attuned magic</span></div>
+            <div><kbd>Space</kbd><span>Aetherstep through danger</span></div>
+            <div><kbd>E</kbd><span>Awaken · interact</span></div>
+            <div><kbd>I · K</kbd><span>Reliquary · Constellation</span></div>
+          </div>
+        </div>
+      </div>
+      <footer class="journal-footer">
+        <div class="journal-actions">
+          <button id="btn-journal-title" class="btn btn-small btn-quiet" type="button">Return to Title</button>
+          <button id="btn-new-run" class="btn btn-small btn-quiet" type="button">Begin Anew</button>
+          <button id="btn-journal-mute" class="btn btn-small" type="button">Sound: On</button>
+        </div>
+        <p>AURELITH · A small hymn in a browser · v1.0</p>
+      </footer>
+    </section>
+
+    <section id="panel-death" class="screen-layer death-screen hidden">
+      <div class="death-veil"></div>
+      <div class="death-copy">
+        <p class="eyebrow">THE LIGHT GUTTERS</p>
+        <h2>But it does not go out.</h2>
+        <p>The Hollow remembers your name. The Stones are patient.</p>
+        <button id="btn-respawn" class="btn btn-primary"><span class="btn-ornament">✦</span><span class="btn-label">Kindle Again</span><span class="btn-ornament">✦</span></button>
+      </div>
+    </section>
+
+    <section id="panel-victory" class="screen-layer victory-screen hidden">
+      <div class="victory-rays"></div>
+      <div class="victory-copy">
+        <p class="eyebrow">THE HOLLOW SUN IS STILL</p>
+        <h2>The dawn remembers.</h2>
+        <p>You walked into the dark the old gods left and carried back a morning.<br />The Halo Fields will bloom for another hundred years.</p>
+        <div class="victory-stats">
+          <div><span>PILGRIMAGE</span><strong id="victory-time">—</strong></div>
+          <div><span>LEVEL</span><strong id="victory-level">—</strong></div>
+          <div><span>RELICS</span><strong id="victory-items">—</strong></div>
+        </div>
+        <div class="victory-actions">
+          <button id="btn-victory-continue" class="btn btn-primary"><span class="btn-ornament">✦</span><span class="btn-label">Linger in the Light</span><span class="btn-ornament">✦</span></button>
+          <button id="btn-victory-new" class="btn btn-quiet">Begin Anew</button>
+        </div>
+        <p class="victory-small">AURELITH · A Hymn for the Hollow Sun</p>
+      </div>
+    </section>
+
+    <div id="banner" class="banner hidden">
+      <span class="banner-line"></span>
+      <div>
+        <p id="banner-kicker">THE HALO FIELDS</p>
+        <h3 id="banner-title">The Last Green Dream</h3>
+        <p id="banner-sub">Awaken the three Halo Stones</p>
+      </div>
+      <span class="banner-line"></span>
+    </div>
+
+    <div id="fade" class="fade-layer"></div>
+
+    <noscript><div class="noscript">AURELITH needs JavaScript and WebGL to wake.</div></noscript>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

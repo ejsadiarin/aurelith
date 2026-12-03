@@ -1,0 +1,319 @@
+import type { Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
+
+export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+
+export const RARITY_META: Record<
+  Rarity,
+  { label: string; color: string; glow: string; weight: number; scoreMult: number }
+> = {
+  common: { label: 'Common', color: '#d7d2c3', glow: 'rgba(215,210,195,.4)', weight: 58, scoreMult: 1 },
+  rare: { label: 'Rare', color: '#86dfe2', glow: 'rgba(134,223,226,.5)', weight: 27, scoreMult: 1.5 },
+  epic: { label: 'Epic', color: '#e3b4ff', glow: 'rgba(227,180,255,.55)', weight: 12, scoreMult: 2.15 },
+  legendary: { label: 'Legendary', color: '#f4cd7d', glow: 'rgba(244,205,125,.65)', weight: 3, scoreMult: 3.05 },
+};
+
+export const SLOT_META: Record<
+  ItemSlot,
+  { label: string; icon: string; order: number; primary: string }
+> = {
+  staff: { label: 'Staff', icon: 'i-bolt', order: 0, primary: 'Spellpower' },
+  robe: { label: 'Raiment', icon: 'i-feather', order: 1, primary: 'Vitality' },
+  circlet: { label: 'Circlet', icon: 'i-crown', order: 2, primary: 'Focus' },
+  charm: { label: 'Relic', icon: 'i-starfall', order: 3, primary: 'Attunement' },
+};
+
+export const ITEM_SLOTS: ItemSlot[] = ['staff', 'robe', 'circlet', 'charm'];
+
+const NAMES: Record<ItemSlot, Record<Rarity, string[]>> = {
+  staff: {
+    common: ['Wayfarer’s Crook', 'Ashwood Stave', 'Pilgrim’s Branch', 'Dawnwatch Rod'],
+    rare: ['Tidecaller’s Rod', 'Mosslight Stave', 'Hollow-Ash Spire', 'Vesper Crook'],
+    epic: ['Starfall Scepter', 'Rod of the First Halo', 'Sunken Choir Staff', 'Aetherglass Spire'],
+    legendary: ['Sunwrought Branch', 'The Last Meridian', 'Scepter of Quiet Dawn', 'Godsplinter'],
+  },
+  robe: {
+    common: ['Duskwoven Vestment', 'Wanderer’s Habit', 'Fieldcloth Robe', 'Novice’s Raiment'],
+    rare: ['Moss-Silk Vestment', 'Cloudweave Habit', 'Tidebound Gown', 'Veil of Small Hours'],
+    epic: ['Emberbound Raiment', 'Robe of the Golden Hour', 'Crownless Regalia', 'Halo-Spun Vestment'],
+    legendary: ['Veil of First Light', 'The Sun’s Remembrance', 'Raiments of the Dawnsworn', 'Aurelian Mantle'],
+  },
+  circlet: {
+    common: ['Circlet of Quiet Stars', 'Tarnished Halo', 'Pilgrim’s Fillet', 'Copperleaf Crown'],
+    rare: ['Diadem of the Tides', 'Crown of Petals', 'Halo of the Fallen', 'Moonworn Circlet'],
+    epic: ['Sun-Touched Diadem', 'Crown of Nine Mornings', 'Wreath of Living Gold', 'Tideglass Crown'],
+    legendary: ['The Dawn Crown', 'Halo of the Unmade Sun', 'Diadem of Endless Morning', 'Aurelith’s Regret'],
+  },
+  charm: {
+    common: ['Tear of the Sun', 'Wayfarer’s Token', 'Riverstone Charm', 'Ashleaf Pendant'],
+    rare: ['Seed of the Great Tree', 'Foamglass Pendant', 'Lantern of Lost Names', 'Hollow-Bell Relic'],
+    epic: ['Ember of the Old Sun', 'Warden’s Broken Oath', 'Prism of Falling Stars', 'Relic of the Green Dream'],
+    legendary: ['Heart of the Halo', 'The Dawn’s Last Tear', 'Sun-in-Exile', 'Memory of Morning'],
+  },
+};
+
+const FLAVors: Record<ItemSlot, string[]> = {
+  staff: [
+    'It remembers a hand that held it against the dark.',
+    'The crystal hums when the sun is mentioned.',
+    'Cut from a tree that grew in the shadow of the arch.',
+  ],
+  robe: [
+    'Woven at the edge of the last warm evening.',
+    'The hem still carries meadow pollen.',
+    'Its seams were sewn with threads of captured light.',
+  ],
+  circlet: [
+    'A small crown for those who carry the day.',
+    'The metal is warm, though it has never seen fire.',
+    'It circles the brow like a patient halo.',
+  ],
+  charm: [
+    'A little weight against an enormous dark.',
+    'Hold it to your ear: a tide, a bell, a morning.',
+    'The Hollow cannot hold what this remembers.',
+  ],
+};
+
+const RARITY_FLAVOR: Record<Rarity, string[]> = {
+  common: ['An honest thing, made for the road.', 'It has been repaired, and loved.'],
+  rare: ['Old magic lingers in the making.', 'A relic of the last green summer.'],
+  epic: ['The Halo Stone’s light once touched this.', 'Few hands have held it, and none forgot.'],
+  legendary: ['The dawn itself seems to lean toward it.', 'It was waiting beneath the arch for you.'],
+};
+
+let serial = 0;
+
+function makeId(): string {
+  serial += 1;
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return `relic-${crypto.randomUUID()}`;
+  }
+  return `relic-${Date.now().toString(36)}-${serial}`;
+}
+
+function rand(min: number, max: number): number {
+  return min + Math.random() * (max - min);
+}
+
+function pick<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function weightedRarity(minRarity: Rarity = 'common'): Rarity {
+  const floor = RARITIES.indexOf(minRarity);
+  const pool = RARITIES.slice(floor);
+  const total = pool.reduce((sum, r) => sum + RARITY_META[r].weight, 0);
+  let roll = Math.random() * total;
+  for (const rarity of pool) {
+    roll -= RARITY_META[rarity].weight;
+    if (roll <= 0) return rarity;
+  }
+  return pool[pool.length - 1];
+}
+
+export function itemScore(item: Item): number {
+  return Math.round(
+    item.power * 2.4 +
+      item.hp * 0.18 +
+      item.mana * 0.14 +
+      item.crit * 3.4 +
+      item.haste * 2.2 +
+      item.move * 1.3 +
+      (RARITIES.indexOf(item.rarity) + 1) * 3,
+  );
+}
+
+export function statLines(item: Item): { label: string; value: string; key: string }[] {
+  const lines: { label: string; value: string; key: string }[] = [];
+  if (item.power) lines.push({ label: 'Spellpower', value: `+${item.power}`, key: 'power' });
+  if (item.hp) lines.push({ label: 'Vitality', value: `+${item.hp}`, key: 'hp' });
+  if (item.mana) lines.push({ label: 'Focus', value: `+${item.mana}`, key: 'mana' });
+  if (item.crit) lines.push({ label: 'Critical', value: `+${item.crit}%`, key: 'crit' });
+  if (item.haste) lines.push({ label: 'Tempo', value: `+${item.haste}%`, key: 'haste' });
+  if (item.move) lines.push({ label: 'Grace', value: `+${item.move}%`, key: 'move' });
+  return lines;
+}
+
+interface CreateOptions {
+  minRarity?: Rarity;
+  level?: number;
+  slot?: ItemSlot;
+}
+
+export function createItem(options: CreateOptions = {}): Item {
+  const level = Math.max(1, Math.floor(options.level ?? 1));
+  const slot = options.slot ?? pick(ITEM_SLOTS);
+  const rarity = weightedRarity(options.minRarity);
+  const mult = RARITY_META[rarity].scoreMult;
+  const scale = 1 + (level - 1) * 0.22;
+
+  const roll = (primary: number, secondary: number): number =>
+    Math.max(1, Math.round((primary * 1.35 + rand(0, secondary)) * scale * mult));
+
+  const item: Item = {
+    id: makeId(),
+    name: pick(NAMES[slot][rarity]),
+    slot,
+    rarity,
+    level,
+    power: 0,
+    hp: 0,
+    mana: 0,
+    crit: 0,
+    haste: 0,
+    move: 0,
+    flavor: `${pick(FLAVors[slot])} ${pick(RARITY_FLAVOR[rarity])}`,
+  };
+
+  switch (slot) {
+    case 'staff':
+      item.power = roll(3.6, 1.8);
+      if (rarity !== 'common' || Math.random() < 0.5) item.crit = Math.round(rand(1, 3) * mult);
+      if (rarity === 'epic' || rarity === 'legendary') item.haste = Math.round(rand(2, 5) * mult);
+      break;
+    case 'robe':
+      item.hp = roll(13, 8);
+      item.mana = Math.round(rand(7, 15) * mult);
+      if (rarity === 'epic' || rarity === 'legendary') item.power = Math.round(rand(1, 5) * mult);
+      break;
+    case 'circlet':
+      item.mana = roll(9, 7);
+      item.crit = Math.round(rand(1, 3) * mult);
+      if (rarity === 'legendary') item.power = Math.round(rand(3, 8) * mult);
+      break;
+    case 'charm':
+      item.power = Math.round(rand(1.5, 4) * mult * scale);
+      item.crit = Math.round(rand(0.5, 2) * mult);
+      if (rarity === 'rare' || rarity === 'epic' || rarity === 'legendary') {
+        item.haste = Math.round(rand(1, 4) * mult);
+      }
+      if (rarity === 'epic' || rarity === 'legendary') item.move = Math.round(rand(2, 5) * mult);
+      break;
+  }
+
+  return item;
+}
+
+export function rollRarity(luck = 0): Rarity {
+  const roll = Math.random() * 100 + luck;
+  if (roll > 99.2) return 'legendary';
+  if (roll > 94.5) return 'epic';
+  if (roll > 79) return 'rare';
+  return 'common';
+}
+
+export function starterEquipment(): Record<ItemSlot, Item> {
+  const base = (): Omit<Item, 'id' | 'name' | 'slot' | 'flavor'> => ({
+    rarity: 'common',
+    level: 1,
+    power: 0,
+    hp: 0,
+    mana: 0,
+    crit: 0,
+    haste: 0,
+    move: 0,
+  });
+
+  return {
+    staff: {
+      ...base(),
+      id: makeId(),
+      name: 'Wayfarer’s Crook',
+      slot: 'staff',
+      power: 4,
+      crit: 1,
+      flavor: 'It is not much. It is enough to begin.',
+    },
+    robe: {
+      ...base(),
+      id: makeId(),
+      name: 'Duskwoven Vestment',
+      slot: 'robe',
+      hp: 18,
+      mana: 8,
+      flavor: 'The last robe the order cut for you, before the fall.',
+    },
+    circlet: {
+      ...base(),
+      id: makeId(),
+      name: 'Circlet of Quiet Stars',
+      slot: 'circlet',
+      mana: 10,
+      crit: 2,
+      flavor: 'A circle of patient metal. It waits for a brighter dawn.',
+    },
+    charm: {
+      ...base(),
+      id: makeId(),
+      name: 'Tear of the Sun',
+      slot: 'charm',
+      power: 2,
+      crit: 1,
+      flavor: 'A drop of old sunlight, caught in glass.',
+    },
+  };
+}
+
+export const SPELLS: Record<
+  SpellId,
+  {
+    name: string;
+    cost: number;
+    cooldown: number;
+    glyph: string;
+    school: string;
+    description: string;
+    requiresSkill?: SkillId;
+  }
+> = {
+  bolt: {
+    name: 'Starbolt',
+    cost: 0,
+    cooldown: 0.78,
+    glyph: 'i-bolt',
+    school: 'Aether',
+    description: 'A swift mote of starfire. Click a Hollow to loose it.',
+  },
+  starfall: {
+    name: 'Starfall',
+    cost: 22,
+    cooldown: 5.5,
+    glyph: 'i-starfall',
+    school: 'Solar',
+    description: 'Call a burning star down upon a place. 3.8m radius.',
+  },
+  nova: {
+    name: 'Frost Nova',
+    cost: 30,
+    cooldown: 9,
+    glyph: 'i-nova',
+    school: 'Tide',
+    description: 'A ring of hoarfrost erupts around you, chilling nearby Hollow.',
+  },
+  beam: {
+    name: 'Solar Lance',
+    cost: 40,
+    cooldown: 11,
+    glyph: 'i-beam',
+    school: 'Solar',
+    description: 'A spear of dawnlight pierces everything in a line.',
+    requiresSkill: 'lance',
+  },
+  mend: {
+    name: 'Dawnmend',
+    cost: 45,
+    cooldown: 18,
+    glyph: 'i-mend',
+    school: 'Dawn',
+    description: 'Mend your wounds in first light, restoring 35% vitality.',
+    requiresSkill: 'mend',
+  },
+  step: {
+    name: 'Aetherstep',
+    cost: 15,
+    cooldown: 5,
+    glyph: 'i-step',
+    school: 'Aether',
+    description: 'Slip through the world toward your aim. Briefly untouchable.',
+  },
+};

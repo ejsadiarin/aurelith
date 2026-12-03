@@ -1,0 +1,75 @@
+export type ShrineId = 'verdant' | 'tide' | 'sun';
+
+export type ItemSlot = 'staff' | 'robe' | 'circlet' | 'charm';
+
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export type SpellId = 'bolt' | 'starfall' | 'nova' | 'beam' | 'mend' | 'step';
+
+export type PointerSpell = Exclude<SpellId, 'bolt'>;
+
+export type PanelName = 'gear' | 'skills' | 'journal';
+
+export type SkillId =
+  | 'ember'
+  | 'well'
+  | 'crit'
+  | 'lance'
+  | 'frost'
+  | 'mend'
+  | 'sunbrand'
+  | 'zenith';
+
+export interface Item {
+  id: string;
+  name: string;
+  slot: ItemSlot;
+  rarity: Rarity;
+  level: number;
+  power: number;
+  hp: number;
+  mana: number;
+  crit: number;
+  haste: number;
+  move: number;
+  flavor: string;
+}
+
+export interface ItemStats {
+  power: number;
+  hp: number;
+  mana: number;
+  crit: number;
+  haste: number;
+  move: number;
+}
+
+export interface DerivedStats extends ItemStats {
+  maxHp: number;
+  maxMana: number;
+  spellPower: number;
+  critChance: number;
+  critMultiplier: number;
+  cooldownReduction: number;
+  hpRegen: number;
+  mpRegen: number;
+  moveSpeed: number;
+  novaScale: number;
+}
+
+export interface SaveData {
+  version: number;
+  level: number;
+  xp: number;
+  skillPoints: number;
+  skills: SkillId[];
+  inventory: Item[];
+  equipped: Record<ItemSlot, Item | null>;
+  autoEquip: boolean;
+  shrinesLit: Record<ShrineId, boolean>;
+  bossDefeated: boolean;
+  itemsFound: number;
+  playTime: number;
+  muted: boolean;
+  savedAt: number;
+}

@@ -1,0 +1,2009 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { AudioDirector } from '../audio/Audio';
+import { Mage } from '../visuals/Mage';
+import { SpellVfx } from '../visuals/Vfx';
+import { World } from '../world/World';
+import { EnemyManager, type Enemy } from '../game/Enemies';
+import { SPELLS, createItem, itemScore } from '../game/content';
+import { Pilgrim } from '../game/Pilgrim';
+import type { SaveData, ShrineId, SkillId, SpellId } from '../game/types';
+import { UI, type QuestState } from '../ui/UI';
+
+type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
+
+interface PendingStrike {
+  timer: number;
+  kind: 'single' | 'area';
+  center: THREE.Vector3;
+  radius: number;
+  baseDamage: number;
+  color: number;
+  heavy: boolean;
+  enemy?: Enemy;
+  crit?: boolean;
+}
+
+interface ClickRipple {
+  mesh: THREE.Mesh;
+  timer: number;
+  duration: number;
+}
+
+interface InteractTarget {
+  kind: 'shrine' | 'crown';
+  shrine?: ShrineId;
+  label: string;
+  distance: number;
+}
+
+const INTRO_DURATION = 3.25;
+const PLAYER_BOUNDS = { x: 71, zMin: -75, zMax: 71 };
+const _vecA = new THREE.Vector3();
+const _vecB = new THREE.Vector3();
+const _vecC = new THREE.Vector3();
+const _screen = new THREE.Vector3();
+
+function smoothstep(value: number): number {
+  const t = Math.max(0, Math.min(1, value));
+  return t * t * (3 - 2 * t);
+}
+
+function distanceXZ(a: THREE.Vector3, b: THREE.Vector3): number {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+function parseShrineGroup(groupId: string): ShrineId | null {
+  if (!groupId.startsWith('shrine:')) return null;
+  const id = groupId.slice('shrine:'.length);
+  if (id === 'verdant' || id === 'tide' || id === 'sun') return id;
+  return null;
+}
+
+export class Game {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
+  private clock = new THREE.Clock();
+  private elapsed = 0;
+  private mode: GameMode = 'title';
+  private started = false;
+  private readyShown = false;
+
+  private world: World;
+  private mage: Mage;
+  private vfx: SpellVfx;
+  private audio: AudioDirector;
+  private enemies: EnemyManager;
+  private ui: UI;
+  private pilgrim: Pilgrim | null = null;
+
+  private playerPos = new THREE.Vector3();
+  private playerFacing = Math.PI;
+  private playerSpeed = 0;
+  private castTimer = 0;
+  private castKind: 'bolt' | 'nova' | 'beam' | 'heal' = 'bolt';
+  private hurtTimer = 0;
+  private moveTarget: THREE.Vector3 | null = null;
+  private autoApproach = false;
+  private selectedEnemy: Enemy | null = null;
+  private activeShrine: ShrineId | null = null;
+  private bossSpawned = false;
+  private victoryTimer = 0;
+  private victoryShown = false;
+  private lastBossClear = 0;
+
+  private keys = new Set<string>();
+  private pointerNDC = new THREE.Vector2(0, 0);
+  private pointerInside = false;
+  private pointerDirty = false;
+  private aimPoint: THREE.Vector3 | null = null;
+  private hoveredEnemy: Enemy | null = null;
+  private raycaster = new THREE.Raycaster();
+  private orbitDragging = false;
+  private lastPointer = new THREE.Vector2();
+  private cameraYaw = 0;
+  private cameraPitch = 0.37;
+  private cameraDistance = 13.4;
+  private cameraLookTarget = new THREE.Vector3();
+  private introFromPos = new THREE.Vector3();
+  private introFromLook = new THREE.Vector3();
+  private introTime = 0;
+  private combatTimer = 0;
+  private inCombat = false;
+  private currentMood: 'explore' | 'combat' | 'boss' | 'victory' = 'explore';
+  private shakeAmount = 0;
+  private shakeTime = 0;
+  private shakeTimer = 0;
+  private strikeQueue: PendingStrike[] = [];
+  private clickRipples: ClickRipple[] = [];
+  private hintSet = new Set<string>();
+  private aimMarker: THREE.Group;
+  private aimRing: THREE.Mesh;
+  private targetMarker: THREE.Group;
+  private targetRing: THREE.Mesh;
+  private targetInner: THREE.Mesh;
+  private lastInteractLabel = '';
+  private lastAlpha = 1;
+  private saveAccumulator = 0;
+  private panelPaused = false;
+  private uiBossVisible = false;
+  private disposers: (() => void)[] = [];
+  private destroyed = false;
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    const canvasHost = container;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      stencil: false,
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.domElement.id = 'game-canvas';
+    this.renderer.domElement.tabIndex = 0;
+    this.renderer.domElement.setAttribute(
+      'aria-label',
+      'AURELITH. A third-person fantasy role-playing game.',
+    );
+    canvasHost.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x8cbdd2);
+    this.camera = new THREE.PerspectiveCamera(
+      55,
+      window.innerWidth / window.innerHeight,
+      0.12,
+      560,
+    );
+    this.camera.position.set(0, 7, 26);
+
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.42,
+      0.62,
+      0.86,
+    );
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+
+    this.world = new World(this.scene, this.renderer);
+    this.mage = new Mage(this.scene);
+    this.vfx = new SpellVfx(this.scene);
+    this.audio = new AudioDirector();
+
+    this.playerPos.copy(this.world.locations.start);
+    this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(this.playerFacing, true);
+
+    const aim = this.createAimMarker();
+    this.aimMarker = aim.group;
+    this.aimRing = aim.ring;
+    const target = this.createTargetMarker();
+    this.targetMarker = target.group;
+    this.targetRing = target.ring;
+    this.targetInner = target.inner;
+
+    this.enemies = new EnemyManager(this.scene, this.world, this.vfx, {
+      onPlayerHit: (amount, heavy, source) => this.onPlayerHit(amount, heavy, source),
+      onEnemyDamaged: (enemy, amount, crit) => this.onEnemyDamaged(enemy, amount, crit),
+      onEnemyDeath: (enemy) => this.onEnemyDeath(enemy),
+      onGroupCleared: (groupId) => this.onGroupCleared(groupId),
+    });
+
+    this.ui = new UI({
+      onNewJourney: () => this.startNewJourney(),
+      onContinue: () => this.continueJourney(),
+      onSpell: (spell) => this.castFromUI(spell),
+      onInteract: () => this.interact(),
+      onRespawn: () => this.respawn(),
+      onVictoryContinue: () => this.continueAfterVictory(),
+      onVictoryNew: () => this.startNewJourney(),
+      onToggleMute: () => this.toggleMute(),
+      onPanelOpened: () => this.onPanelOpened(),
+      onPanelClosed: () => this.onPanelClosed(),
+      onReturnToTitle: () => this.returnToTitle(),
+      onAutoEquipChanged: (value) => this.setAutoEquip(value),
+      onEquipItem: (itemId) => this.equipItem(itemId),
+      onDiscardItem: (itemId) => this.discardItem(itemId),
+      onUnlockSkill: (skillId) => this.unlockSkill(skillId),
+    });
+    this.ui.attachMinimap(this.world.locations);
+
+    this.restoreTitleScene();
+    this.setupInput();
+    this.setupResize();
+
+    this.animate = this.animate.bind(this);
+    requestAnimationFrame(this.animate);
+  }
+
+  private restoreTitleScene(): void {
+    this.mode = 'title';
+    this.playerPos.copy(this.world.locations.start);
+    this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    this.playerFacing = Math.PI;
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(this.playerFacing, true);
+    this.mage.root.visible = true;
+    this.mage.setTransparent(1);
+    this.lastAlpha = 1;
+    this.aimMarker.visible = false;
+    this.targetMarker.visible = false;
+    this.updateTitleCamera(0, true);
+  }
+
+  ready(): void {
+    if (this.readyShown) return;
+    this.readyShown = true;
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // Some drivers compile lazily; the first rendered frame will handle it.
+    }
+    this.ui.hideBoot();
+    const save = Pilgrim.load();
+    this.ui.showTitle(Pilgrim.hasSave(), save?.bossDefeated ?? false);
+    this.ui.setMuted(save?.muted ?? false);
+  }
+
+  private setupResize(): void {
+    const onResize = (): void => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+      this.composer.setSize(window.innerWidth, window.innerHeight);
+    };
+    window.addEventListener('resize', onResize);
+    this.disposers.push(() => window.removeEventListener('resize', onResize));
+  }
+
+  private setupInput(): void {
+    const canvas = this.renderer.domElement;
+
+    const keydown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented) return;
+      if (event.code === 'Escape') {
+        if (this.mode === 'title') return;
+        const handled = this.ui.handleEscape();
+        if (!handled && this.mode === 'playing') this.ui.openPanel('journal');
+        event.preventDefault();
+        return;
+      }
+      if (this.ui.hasOpenPanel()) return;
+      if (this.mode === 'title') return;
+
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
+        event.preventDefault();
+      }
+      this.keys.add(event.code);
+      if (event.repeat) return;
+
+      if (this.mode === 'dead') {
+        if (event.code === 'Enter' || event.code === 'Space') this.respawn();
+        return;
+      }
+      if (this.mode === 'victory') {
+        return;
+      }
+
+      switch (event.code) {
+        case 'Digit1':
+          this.castSpell('starfall');
+          break;
+        case 'Digit2':
+          this.castSpell('nova');
+          break;
+        case 'Digit3':
+          this.castSpell('beam');
+          break;
+        case 'Digit4':
+          this.castSpell('mend');
+          break;
+        case 'Space':
+          this.castSpell('step');
+          break;
+        case 'KeyE':
+          this.interact();
+          break;
+        case 'KeyI':
+          this.ui.togglePanel('gear');
+          break;
+        case 'KeyK':
+          this.ui.togglePanel('skills');
+          break;
+        case 'KeyM':
+          this.toggleMute();
+          break;
+        default:
+          break;
+      }
+    };
+
+    const keyup = (event: KeyboardEvent): void => {
+      this.keys.delete(event.code);
+    };
+
+    const onBlur = (): void => {
+      this.keys.clear();
+      this.orbitDragging = false;
+    };
+
+    const updatePointer = (event: PointerEvent): void => {
+      const rect = canvas.getBoundingClientRect();
+      this.pointerNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointerNDC.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      this.pointerInside = true;
+      this.pointerDirty = true;
+    };
+
+    const pointerdown = (event: PointerEvent): void => {
+      if (this.mode === 'title' || this.mode === 'dead' || this.mode === 'victory') return;
+      if (this.ui.hasOpenPanel()) return;
+      if (event.button === 2) {
+        this.orbitDragging = true;
+        this.lastPointer.set(event.clientX, event.clientY);
+        canvas.setPointerCapture(event.pointerId);
+        event.preventDefault();
+        return;
+      }
+      if (event.button !== 0) return;
+      if (this.mode !== 'playing') return;
+      updatePointer(event);
+      const enemy = this.pickEnemy();
+      if (enemy) {
+        this.selectEnemy(enemy);
+        this.tryBasicAttack();
+        this.fireHint('mark', 'The Hollow is marked. Starbolt will sing on its own.', 3600);
+        return;
+      }
+      const ground = this.groundAtPointer();
+      if (!ground) return;
+      this.moveTarget = ground.clone();
+      this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
+      this.autoApproach = false;
+      this.clearTarget();
+      this.spawnClickRipple(this.moveTarget);
+      this.fireHint('walked', 'The meadow answers. Seek the three Halo Stones.', 3600);
+    };
+
+    const pointermove = (event: PointerEvent): void => {
+      updatePointer(event);
+      if (this.orbitDragging) {
+        const dx = event.clientX - this.lastPointer.x;
+        const dy = event.clientY - this.lastPointer.y;
+        this.lastPointer.set(event.clientX, event.clientY);
+        this.cameraYaw -= dx * 0.0052;
+        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0032, 0.19, 0.95);
+      }
+    };
+
+    const pointerup = (event: PointerEvent): void => {
+      if (event.button === 2) {
+        this.orbitDragging = false;
+        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      }
+    };
+
+    const pointerleave = (): void => {
+      if (!this.orbitDragging) {
+        this.pointerInside = false;
+        this.pointerDirty = true;
+      }
+    };
+
+    const wheel = (event: WheelEvent): void => {
+      if (this.ui.hasOpenPanel()) return;
+      event.preventDefault();
+      this.cameraDistance = THREE.MathUtils.clamp(
+        this.cameraDistance + Math.sign(event.deltaY) * 0.85,
+        8.2,
+        18.5,
+      );
+    };
+
+    const contextmenu = (event: Event): void => event.preventDefault();
+
+    window.addEventListener('keydown', keydown);
+    window.addEventListener('keyup', keyup);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.keys.clear();
+    });
+    canvas.addEventListener('pointerdown', pointerdown);
+    canvas.addEventListener('pointermove', pointermove);
+    canvas.addEventListener('pointerup', pointerup);
+    canvas.addEventListener('pointercancel', pointerup);
+    canvas.addEventListener('pointerleave', pointerleave);
+    canvas.addEventListener('wheel', wheel, { passive: false });
+    canvas.addEventListener('contextmenu', contextmenu);
+
+    this.disposers.push(() => {
+      window.removeEventListener('keydown', keydown);
+      window.removeEventListener('keyup', keyup);
+      window.removeEventListener('blur', onBlur);
+      canvas.removeEventListener('pointerdown', pointerdown);
+      canvas.removeEventListener('pointermove', pointermove);
+      canvas.removeEventListener('pointerup', pointerup);
+      canvas.removeEventListener('pointercancel', pointerup);
+      canvas.removeEventListener('pointerleave', pointerleave);
+      canvas.removeEventListener('wheel', wheel);
+      canvas.removeEventListener('contextmenu', contextmenu);
+    });
+  }
+
+  private createAimMarker(): { group: THREE.Group; ring: THREE.Mesh } {
+    const group = new THREE.Group();
+    const material = new THREE.MeshBasicMaterial({
+      color: 0xffe6a8,
+      transparent: true,
+      opacity: 0.52,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.48, 30), material);
+    ring.rotation.x = -Math.PI / 2;
+    ring.renderOrder = 12;
+    group.add(ring);
+
+    const dotMaterial = new THREE.MeshBasicMaterial({
+      color: 0xfff4d2,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), dotMaterial);
+    dot.rotation.x = -Math.PI / 2;
+    dot.position.y = 0.003;
+    dot.renderOrder = 12;
+    group.add(dot);
+    group.visible = false;
+    this.scene.add(group);
+    return { group, ring };
+  }
+
+  private createTargetMarker(): {
+    group: THREE.Group;
+    ring: THREE.Mesh;
+    inner: THREE.Mesh;
+  } {
+    const group = new THREE.Group();
+    const outerMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffad7d,
+      transparent: true,
+      opacity: 0.76,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), outerMaterial);
+    ring.rotation.x = -Math.PI / 2;
+    ring.renderOrder = 11;
+    group.add(ring);
+
+    const innerMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffe2b2,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    const inner = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.3, 4), innerMaterial);
+    inner.rotation.x = -Math.PI / 2;
+    inner.renderOrder = 11;
+    group.add(inner);
+    group.visible = false;
+    this.scene.add(group);
+    return { group, ring, inner };
+  }
+
+  private animate(): void {
+    if (this.destroyed) return;
+    requestAnimationFrame(this.animate);
+    const raw = this.clock.getDelta();
+    const dt = Math.min(0.05, Math.max(0.0001, raw));
+    this.elapsed += dt;
+
+    try {
+      this.update(dt);
+      this.composer.render();
+    } catch (error) {
+      console.error('AURELITH encountered an error in the render loop.', error);
+    }
+  }
+
+  private update(dt: number): void {
+    const panelOpen = this.ui.hasOpenPanel();
+
+    if (this.mode === 'title') {
+      this.updateTitleCamera(dt, false);
+      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
+      this.world.update(dt, this.elapsed, this.playerPos);
+      this.vfx.update(dt, this.elapsed);
+      this.updateRipples(dt);
+      return;
+    }
+
+    if (this.mode === 'intro') {
+      this.introTime += dt;
+      this.updateIntroCamera(dt);
+      this.mage.root.position.copy(this.playerPos);
+      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
+      this.world.update(dt, this.elapsed, this.playerPos);
+      this.vfx.update(dt, this.elapsed);
+      this.updateRipples(dt);
+      if (this.introTime >= INTRO_DURATION) {
+        this.mode = 'playing';
+        this.cameraYaw = 0;
+        this.fireHint('move', 'Click the meadow to walk · WASD carries you too', 5000);
+      }
+      this.renderHUD(dt, false);
+      return;
+    }
+
+    if (this.mode === 'dead') {
+      this.world.update(dt, this.elapsed, this.playerPos);
+      this.vfx.update(dt, this.elapsed);
+      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
+      this.updateFollowCamera(dt, true);
+      this.updateRipples(dt);
+      this.renderHUD(dt, false);
+      return;
+    }
+
+    if (this.mode === 'victory') {
+      this.world.update(dt, this.elapsed, this.playerPos);
+      this.vfx.update(dt, this.elapsed);
+      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
+      this.updateVictoryCamera(dt);
+      this.updateRipples(dt);
+      this.renderHUD(dt, false);
+      return;
+    }
+
+    // Playing.
+    if (!panelOpen) {
+      this.pilgrim?.tick(dt, this.inCombat);
+      this.playerSpeed = this.updateMovement(dt);
+      this.updateFacing(dt);
+      this.updateCombatState(dt);
+      this.updateStrikes(dt);
+      this.enemies.update(dt, this.elapsed, this.playerPos, Boolean(this.pilgrim && !this.pilgrim.dead), this.camera);
+      this.autoAttack(dt);
+      this.updateInteractionTarget();
+      this.updateVictoryCountdown(dt);
+      this.updateAim();
+      if (this.pilgrim) {
+        this.pilgrim.playTime += dt;
+        this.saveAccumulator += dt;
+        if (this.saveAccumulator > 20) {
+          this.saveAccumulator = 0;
+          this.save();
+        }
+      }
+    } else {
+      this.playerSpeed = 0;
+    }
+
+    this.updateFollowCamera(dt, false);
+    this.updateMage(dt);
+    this.world.update(dt, this.elapsed, this.playerPos);
+    this.vfx.update(dt, this.elapsed);
+    this.updateTargetMarker();
+    this.updateAimMarker();
+    this.updateRipples(dt);
+    this.renderHUD(dt, this.inCombat);
+    this.updateBossUI();
+    this.updateAudioMood();
+  }
+
+  private updateMovement(dt: number): number {
+    if (!this.pilgrim || this.pilgrim.dead) return 0;
+    let dx = 0;
+    let dz = 0;
+    const forwardX = -Math.sin(this.cameraYaw);
+    const forwardZ = -Math.cos(this.cameraYaw);
+    const rightX = Math.cos(this.cameraYaw);
+    const rightZ = -Math.sin(this.cameraYaw);
+
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) {
+      dx += forwardX;
+      dz += forwardZ;
+    }
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) {
+      dx -= forwardX;
+      dz -= forwardZ;
+    }
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) {
+      dx += rightX;
+      dz += rightZ;
+    }
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) {
+      dx -= rightX;
+      dz -= rightZ;
+    }
+
+    const usingKeys = Math.hypot(dx, dz) > 0.01;
+    if (usingKeys) {
+      this.moveTarget = null;
+      this.autoApproach = false;
+    } else if (this.moveTarget) {
+      dx = this.moveTarget.x - this.playerPos.x;
+      dz = this.moveTarget.z - this.playerPos.z;
+      if (Math.hypot(dx, dz) < 0.24) {
+        this.moveTarget = null;
+        return 0;
+      }
+    } else if (this.selectedEnemy?.alive && this.autoApproach) {
+      const distance = distanceXZ(this.playerPos, this.selectedEnemy.pos);
+      if (distance > 9.2) {
+        dx = this.selectedEnemy.pos.x - this.playerPos.x;
+        dz = this.selectedEnemy.pos.z - this.playerPos.z;
+      }
+    }
+
+    const length = Math.hypot(dx, dz);
+    if (length < 0.001) return 0;
+    dx /= length;
+    dz /= length;
+    const speed = this.pilgrim.stats.moveSpeed;
+    const step = speed * dt;
+    let nextX = THREE.MathUtils.clamp(this.playerPos.x + dx * step, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    let nextZ = THREE.MathUtils.clamp(
+      this.playerPos.z + dz * step,
+      PLAYER_BOUNDS.zMin,
+      PLAYER_BOUNDS.zMax,
+    );
+
+    if (this.moveTarget) {
+      const remaining = Math.hypot(this.moveTarget.x - nextX, this.moveTarget.z - nextZ);
+      if (remaining < 0.2) {
+        nextX = this.moveTarget.x;
+        nextZ = this.moveTarget.z;
+        this.moveTarget = null;
+      }
+    }
+
+    const nextHeight = this.world.heightAt(nextX, nextZ);
+    const currentHeight = this.playerPos.y;
+    // Keep the pilgrim off near-vertical cliff faces while allowing rolling meadow slopes.
+    const slope = Math.abs(nextHeight - currentHeight) / Math.max(0.001, step);
+    if (slope < 2.1) {
+      this.playerPos.x = nextX;
+      this.playerPos.z = nextZ;
+      this.playerPos.y = nextHeight;
+    } else if (this.moveTarget) {
+      this.moveTarget = null;
+    }
+
+    this.playerFacing = Math.atan2(dx, dz);
+    return speed;
+  }
+
+  private updateFacing(dt: number): void {
+    if (!this.mage) return;
+    // Casting and marked enemies take precedence over the direction of travel.
+    if (this.selectedEnemy?.alive) {
+      const dist = distanceXZ(this.playerPos, this.selectedEnemy.pos);
+      if (dist < 16) {
+        this.playerFacing = Math.atan2(
+          this.selectedEnemy.pos.x - this.playerPos.x,
+          this.selectedEnemy.pos.z - this.playerPos.z,
+        );
+      }
+    }
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(this.playerFacing, false);
+    void dt;
+  }
+
+  private updateMage(dt: number): void {
+    if (!this.mage) return;
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(this.playerFacing, false);
+    if (this.castTimer > 0) this.castTimer = Math.max(0, this.castTimer - dt);
+    if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+    this.mage.update(dt, this.elapsed, {
+      speed: this.playerSpeed,
+      casting: this.castTimer > 0 ? this.castKind : null,
+      hurt: this.hurtTimer > 0,
+    });
+
+    if (this.pilgrim) {
+      let alpha = 1;
+      if (this.pilgrim.invuln > 0 && !this.pilgrim.dead) {
+        alpha = 0.78 + Math.sin(this.elapsed * 34) * 0.12;
+      }
+      if (alpha !== this.lastAlpha) {
+        this.mage.setTransparent(alpha);
+        this.lastAlpha = alpha;
+      }
+    }
+  }
+
+  private updateTitleCamera(dt: number, immediate: boolean): void {
+    const center = this.world.locations.start;
+    const sway = Math.sin(this.elapsed * 0.13) * 2.1;
+    const desiredX = center.x + 3.2 + sway;
+    const desiredY = center.y + 6.4 + Math.sin(this.elapsed * 0.1) * 0.22;
+    const desiredZ = center.z + 14.4;
+    _vecA.set(desiredX, desiredY, desiredZ);
+    _vecB.set(center.x - 1.1, center.y + 2.8, center.z - 1.4);
+    if (immediate) {
+      this.camera.position.copy(_vecA);
+      this.cameraLookTarget.copy(_vecB);
+    } else {
+      const damping = 1 - Math.exp(-1.8 * dt);
+      this.camera.position.lerp(_vecA, damping);
+      this.cameraLookTarget.lerp(_vecB, damping);
+    }
+    this.camera.lookAt(this.cameraLookTarget);
+  }
+
+  private updateIntroCamera(dt: number): void {
+    const progress = smoothstep(this.introTime / INTRO_DURATION);
+    const follow = this.getFollowPosition();
+    const look = _vecC.copy(this.playerPos).add(new THREE.Vector3(0, 1.4, 0));
+    _vecA.copy(this.introFromPos).lerp(follow, progress);
+    _vecA.y += Math.sin(progress * Math.PI) * 1.6;
+    _vecA.x += Math.sin(progress * Math.PI) * 1.1;
+    const damping = 1 - Math.exp(-3.6 * dt);
+    this.camera.position.lerp(_vecA, damping);
+    this.cameraLookTarget.lerpVectors(this.introFromLook, look, progress);
+    this.camera.lookAt(this.cameraLookTarget);
+  }
+
+  private getFollowPosition(): THREE.Vector3 {
+    const horizontal = Math.cos(this.cameraPitch) * this.cameraDistance;
+    const vertical = Math.sin(this.cameraPitch) * this.cameraDistance;
+    _vecA.set(
+      this.playerPos.x + Math.sin(this.cameraYaw) * horizontal,
+      this.playerPos.y + vertical + 1.1,
+      this.playerPos.z + Math.cos(this.cameraYaw) * horizontal,
+    );
+    const floor = this.world.heightAt(_vecA.x, _vecA.z) + 0.8;
+    if (_vecA.y < floor) _vecA.y = floor;
+    return _vecA;
+  }
+
+  private updateFollowCamera(dt: number, slow: boolean): void {
+    const damping = 1 - Math.exp(-(slow ? 2.1 : 6.2) * dt);
+    const lookDamping = 1 - Math.exp(-(slow ? 2.8 : 8.5) * dt);
+    const desired = this.getFollowPosition();
+    this.camera.position.lerp(desired, damping);
+    _vecB.copy(this.playerPos).add(_vecA.set(0, 1.4, 0));
+    this.cameraLookTarget.lerp(_vecB, lookDamping);
+
+    if (this.mode === 'playing' && this.pilgrim && !this.pilgrim.dead) {
+      this.cameraLookTarget.x += Math.sin(this.elapsed * 1.6) * 0.035;
+    }
+
+    if (this.shakeTime > 0) {
+      this.shakeTime -= dt;
+      const intensity = this.shakeAmount * (this.shakeTime / Math.max(0.001, this.shakeTimer));
+      this.camera.position.x += (Math.random() - 0.5) * intensity;
+      this.camera.position.y += (Math.random() - 0.5) * intensity * 0.7;
+      this.camera.position.z += (Math.random() - 0.5) * intensity;
+      if (this.shakeTime <= 0) this.shakeTimer = 0;
+    }
+    this.camera.lookAt(this.cameraLookTarget);
+  }
+
+  private updateVictoryCamera(dt: number): void {
+    const orbit = this.elapsed * 0.045;
+    const desired = _vecA.set(
+      this.playerPos.x + Math.sin(orbit) * 10.5,
+      this.playerPos.y + 4.8,
+      this.playerPos.z + Math.cos(orbit) * 10.5,
+    );
+    const damping = 1 - Math.exp(-1.2 * dt);
+    this.camera.position.lerp(desired, damping);
+    _vecB.copy(this.playerPos).add(_vecA.set(0, 2.0, 0));
+    this.cameraLookTarget.lerp(_vecB, damping);
+    this.camera.lookAt(this.cameraLookTarget);
+  }
+
+  private renderHUD(dt: number, inCombat: boolean): void {
+    if (!this.pilgrim) return;
+    this.ui.updateVitals(this.pilgrim, inCombat);
+    this.ui.setTarget(
+      this.selectedEnemy?.alive ? this.enemyDisplayName(this.selectedEnemy) : null,
+      this.selectedEnemy?.hp,
+      this.selectedEnemy?.maxHp,
+    );
+    this.ui.updateMinimap(
+      this.playerPos,
+      this.playerFacing,
+      this.selectedEnemy?.alive ? { x: this.selectedEnemy.pos.x, z: this.selectedEnemy.pos.z } : null,
+      this.elapsed,
+    );
+
+    const boss = this.enemies.activeBoss;
+    if (boss) {
+      this.ui.setBoss(boss, boss.hp / boss.maxHp);
+      this.uiBossVisible = true;
+    } else if (this.uiBossVisible) {
+      this.ui.hideBoss();
+      this.uiBossVisible = false;
+    }
+    void dt;
+  }
+
+  private enemyDisplayName(enemy: Enemy): string {
+    if (enemy.kind === 'wisp') return 'Hollow Wisp';
+    if (enemy.kind === 'golem') return 'Mossbound Golem';
+    return 'The Hollow Warden';
+  }
+
+  private updateCombatState(dt: number): void {
+    this.combatTimer = Math.max(0, this.combatTimer - dt);
+    const nearbyAggro = this.enemies.all.some(
+      (enemy) =>
+        enemy.alive && enemy.aggro && distanceXZ(this.playerPos, enemy.pos) < 25,
+    );
+    const bossActive = Boolean(this.enemies.activeBoss);
+    this.inCombat = this.combatTimer > 0 || nearbyAggro || bossActive || this.activeShrine !== null;
+    if (!this.inCombat && this.mode === 'playing') {
+      // The hero recovers in safety; the Pilgrim handles the actual regeneration.
+    }
+  }
+
+  private updateAudioMood(): void {
+    let mood: 'explore' | 'combat' | 'boss' | 'victory' = 'explore';
+    if (this.mode === 'victory') mood = 'victory';
+    else if (this.enemies.activeBoss) mood = 'boss';
+    else if (this.inCombat) mood = 'combat';
+    if (mood !== this.currentMood && this.started) {
+      this.currentMood = mood;
+      this.audio.setMood(mood);
+    }
+  }
+
+  private updateAim(): void {
+    if (!this.pointerInside || this.ui.hasOpenPanel()) {
+      this.aimMarker.visible = false;
+      this.renderer.domElement.classList.remove('enemy-hover');
+      return;
+    }
+    if (!this.pointerDirty) {
+      if (this.aimPoint) {
+        this.aimMarker.position.set(this.aimPoint.x, this.world.heightAt(this.aimPoint.x, this.aimPoint.z) + 0.06, this.aimPoint.z);
+        this.aimRing.scale.setScalar(1 + Math.sin(this.elapsed * 3) * 0.08);
+      }
+      return;
+    }
+    this.pointerDirty = false;
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    const hover = this.enemies.raycast(this.raycaster);
+    this.hoveredEnemy = hover;
+    this.renderer.domElement.classList.toggle('enemy-hover', Boolean(hover));
+    if (hover) {
+      this.aimMarker.visible = false;
+      this.aimPoint = hover.pos.clone();
+      return;
+    }
+    const ground = this.world.raycastGround(this.raycaster);
+    if (!ground) {
+      this.aimMarker.visible = false;
+      this.aimPoint = null;
+      return;
+    }
+    this.aimPoint = ground;
+    this.aimMarker.position.set(ground.x, this.world.heightAt(ground.x, ground.z) + 0.055, ground.z);
+    this.aimMarker.visible = true;
+  }
+
+  private updateAimMarker(): void {
+    if (this.aimMarker.visible) {
+      this.aimRing.scale.setScalar(1 + Math.sin(this.elapsed * 3.2) * 0.075);
+    }
+  }
+
+  private updateTargetMarker(): void {
+    if (!this.selectedEnemy?.alive) {
+      this.targetMarker.visible = false;
+      return;
+    }
+    const enemy = this.selectedEnemy;
+    const radius = enemy.radius + 0.45;
+    this.targetMarker.visible = true;
+    this.targetMarker.position.set(
+      enemy.pos.x,
+      this.world.heightAt(enemy.pos.x, enemy.pos.z) + 0.056,
+      enemy.pos.z,
+    );
+    this.targetMarker.scale.setScalar(radius);
+    this.targetMarker.rotation.y = this.elapsed * 0.7;
+    this.targetRing.scale.setScalar(1 + Math.sin(this.elapsed * 4) * 0.06);
+    this.targetInner.rotation.z = -this.elapsed * 1.2;
+  }
+
+  private updateRipples(dt: number): void {
+    for (const ripple of this.clickRipples) {
+      ripple.timer += dt;
+      const progress = Math.min(1, ripple.timer / ripple.duration);
+      ripple.mesh.scale.setScalar(0.45 + progress * 2.1);
+      (ripple.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - progress) * 0.5;
+    }
+    this.clickRipples = this.clickRipples.filter((ripple) => {
+      if (ripple.timer >= ripple.duration) {
+        this.scene.remove(ripple.mesh);
+        ripple.mesh.geometry.dispose();
+        (ripple.mesh.material as THREE.Material).dispose();
+        return false;
+      }
+      return true;
+    });
+  }
+
+  private spawnClickRipple(position: THREE.Vector3): void {
+    const material = new THREE.MeshBasicMaterial({
+      color: 0xffe0a1,
+      transparent: true,
+      opacity: 0.5,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.43, 32), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(position.x, this.world.heightAt(position.x, position.z) + 0.06, position.z);
+    mesh.renderOrder = 12;
+    this.scene.add(mesh);
+    this.clickRipples.push({ mesh, timer: 0, duration: 0.55 });
+  }
+
+  private pickEnemy(): Enemy | null {
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    return this.enemies.raycast(this.raycaster);
+  }
+
+  private groundAtPointer(): THREE.Vector3 | null {
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    const point = this.world.raycastGround(this.raycaster);
+    if (!point) return null;
+    return new THREE.Vector3(
+      THREE.MathUtils.clamp(point.x, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x),
+      point.y,
+      THREE.MathUtils.clamp(point.z, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax),
+    );
+  }
+
+  private selectEnemy(enemy: Enemy, approach = true): void {
+    this.selectedEnemy = enemy;
+    this.enemies.setSelected(enemy);
+    this.autoApproach = approach;
+    this.moveTarget = null;
+  }
+
+  private clearTarget(): void {
+    this.selectedEnemy = null;
+    this.enemies.setSelected(null);
+    this.targetMarker.visible = false;
+  }
+
+  private tryBasicAttack(): boolean {
+    if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return false;
+    if (this.pilgrim.cooldowns.bolt > 0) return false;
+    let target = this.selectedEnemy;
+    if (!target?.alive) {
+      target = this.enemies.nearest(this.playerPos, 13);
+      if (!target) return false;
+      this.selectEnemy(target);
+    }
+    const distance = distanceXZ(this.playerPos, target.pos);
+    if (distance > 13) {
+      this.autoApproach = true;
+      return false;
+    }
+    const stats = this.pilgrim.stats;
+    const crit = Math.random() < stats.critChance;
+    let damage = stats.spellPower * (0.62 + Math.random() * 0.12);
+    if (crit) damage *= stats.critMultiplier;
+
+    this.mage.root.updateMatrixWorld(true);
+    const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    const to = new THREE.Vector3(
+      target.pos.x,
+      target.pos.y + target.model.height * 0.55,
+      target.pos.z,
+    );
+    this.vfx.bolt(from, to, 0xffd889);
+    this.audio.cast('bolt');
+    this.mage.cast('bolt');
+    this.castKind = 'bolt';
+    this.castTimer = 0.45;
+    this.pilgrim.startCooldown('bolt', SPELLS.bolt.cooldown);
+    this.ui.pulseSpell('bolt');
+    this.playerFacing = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
+    this.autoApproach = false;
+    this.combatTimer = 5;
+
+    this.strikeQueue.push({
+      timer: 0.18,
+      kind: 'single',
+      center: to.clone(),
+      radius: 0,
+      baseDamage: damage,
+      color: 0xffd889,
+      heavy: false,
+      enemy: target,
+      crit,
+    });
+    return true;
+  }
+
+  private autoAttack(dt: number): void {
+    if (!this.pilgrim || this.mode !== 'playing') return;
+    const target = this.selectedEnemy;
+    if (!target?.alive) return;
+    const distance = distanceXZ(this.playerPos, target.pos);
+    if (distance <= 13 && this.pilgrim.cooldowns.bolt <= 0) {
+      this.tryBasicAttack();
+    }
+    void dt;
+  }
+
+  private updateStrikes(dt: number): void {
+    for (const strike of this.strikeQueue) strike.timer -= dt;
+    const ready = this.strikeQueue.filter((strike) => strike.timer <= 0);
+    this.strikeQueue = this.strikeQueue.filter((strike) => strike.timer > 0);
+
+    for (const strike of ready) {
+      if (strike.kind === 'single') {
+        this.vfx.impact(strike.center, strike.color, 0.52);
+        if (strike.enemy?.alive) {
+          this.enemies.damage(strike.enemy, strike.baseDamage, Boolean(strike.crit));
+        }
+        this.audio.impact(strike.crit);
+        if (strike.crit) this.shake(0.14, 0.24);
+      } else {
+        this.vfx.impact(strike.center, strike.color, Math.max(0.7, strike.radius * 0.5));
+        const targets = this.enemies.enemiesInRadius(strike.center, strike.radius);
+        for (const enemy of targets) {
+          const { damage, crit } = this.rollDamage(strike.baseDamage);
+          this.enemies.damage(enemy, damage, crit);
+        }
+        this.audio.impact(strike.heavy);
+        this.shake(strike.heavy ? 0.4 : 0.18, strike.heavy ? 0.55 : 0.26);
+      }
+    }
+  }
+
+  private rollDamage(base: number): { damage: number; crit: boolean } {
+    if (!this.pilgrim) return { damage: base, crit: false };
+    const crit = Math.random() < this.pilgrim.stats.critChance;
+    let damage = base * (0.9 + Math.random() * 0.2);
+    if (crit) damage *= this.pilgrim.stats.critMultiplier;
+    return { damage, crit };
+  }
+
+  private castFromUI(spell: SpellId): void {
+    if (spell === 'bolt') {
+      this.tryBasicAttack();
+      return;
+    }
+    this.castSpell(spell);
+  }
+
+  private castSpell(spell: Exclude<SpellId, 'bolt'>): void {
+    if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
+    const meta = SPELLS[spell];
+    if (!this.pilgrim.abilityUnlocked(spell)) {
+      this.audio.ui();
+      this.ui.showTutorial(
+        `${meta.name} sleeps in the Constellation. Press K to kindle it.`,
+        4200,
+      );
+      return;
+    }
+    if (this.pilgrim.cooldowns[spell] > 0) {
+      this.audio.ui();
+      return;
+    }
+    if (this.pilgrim.mana < meta.cost) {
+      this.audio.ui();
+      this.showPlayerStatus('NOT ENOUGH FOCUS');
+      return;
+    }
+
+    const targetPos = this.getAimTarget(spell);
+    if (!this.pilgrim.spendMana(meta.cost)) return;
+
+    switch (spell) {
+      case 'starfall':
+        this.castStarfall(targetPos);
+        break;
+      case 'nova':
+        this.castNova();
+        break;
+      case 'beam':
+        this.castBeam(targetPos);
+        break;
+      case 'mend':
+        this.castMend();
+        break;
+      case 'step':
+        this.castStep(targetPos);
+        break;
+      default:
+        break;
+    }
+
+    if (spell !== 'step' && spell !== 'mend' && spell !== 'nova') {
+      this.playerFacing = Math.atan2(
+        targetPos.x - this.playerPos.x,
+        targetPos.z - this.playerPos.z,
+      );
+    }
+    this.pilgrim.startCooldown(spell, meta.cooldown);
+    this.combatTimer = 6;
+    this.ui.pulseSpell(spell);
+    this.fireHint('spell', 'Magic answers intention. Press 1–4 to wield it.', 3800);
+  }
+
+  private getAimTarget(spell: Exclude<SpellId, 'bolt'>): THREE.Vector3 {
+    const fallback = new THREE.Vector3(
+      this.playerPos.x + Math.sin(this.playerFacing) * 7,
+      this.playerPos.y,
+      this.playerPos.z + Math.cos(this.playerFacing) * 7,
+    );
+    if (this.selectedEnemy?.alive && (spell === 'starfall' || spell === 'beam')) {
+      return this.selectedEnemy.pos.clone();
+    }
+    if (this.aimPoint) {
+      const point = this.aimPoint.clone();
+      const dist = distanceXZ(this.playerPos, point);
+      if (dist > 22) {
+        point.x = this.playerPos.x + ((point.x - this.playerPos.x) / dist) * 22;
+        point.z = this.playerPos.z + ((point.z - this.playerPos.z) / dist) * 22;
+      }
+      point.y = this.world.heightAt(point.x, point.z);
+      return point;
+    }
+    return fallback;
+  }
+
+  private castStarfall(target: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    const radius = 4.1;
+    const base = this.pilgrim.stats.spellPower * 2.05;
+    this.vfx.meteor(target, radius, 0xffcf7d);
+    this.audio.cast('nova');
+    this.mage.cast('nova');
+    this.castKind = 'nova';
+    this.castTimer = 0.55;
+    this.strikeQueue.push({
+      timer: 0.52,
+      kind: 'area',
+      center: target.clone(),
+      radius,
+      baseDamage: base,
+      color: 0xffcf7d,
+      heavy: true,
+    });
+    this.shake(0.2, 0.3);
+  }
+
+  private castNova(): void {
+    if (!this.pilgrim) return;
+    const radius = 6.1 * this.pilgrim.stats.novaScale;
+    const center = this.playerPos.clone();
+    const damage = this.pilgrim.stats.spellPower * 1.35 * this.pilgrim.stats.novaScale;
+    this.vfx.nova(
+      _vecA.set(center.x, center.y + 0.18, center.z),
+      0x8ef3e2,
+      radius,
+    );
+    this.audio.cast('nova');
+    this.mage.cast('nova');
+    this.castKind = 'nova';
+    this.castTimer = 0.55;
+    const targets = this.enemies.enemiesInRadius(center, radius);
+    for (const enemy of targets) {
+      const { damage: rolled, crit } = this.rollDamage(damage);
+      this.enemies.damage(enemy, rolled, crit);
+      enemy.slowFactor = 0.52;
+      enemy.slowTimer = 3.2;
+    }
+    this.audio.impact(false);
+    this.shake(0.15, 0.3);
+  }
+
+  private castBeam(target: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    this.mage.root.updateMatrixWorld(true);
+    const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    const direction = new THREE.Vector3()
+      .subVectors(target, this.playerPos)
+      .setY(0);
+    if (direction.lengthSq() < 0.01) direction.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
+    direction.normalize();
+    const end = this.playerPos
+      .clone()
+      .add(direction.multiplyScalar(22))
+      .add(new THREE.Vector3(0, 1.1, 0));
+    this.vfx.beam(from, end, 0xffd37d);
+    this.audio.cast('beam');
+    this.mage.cast('beam');
+    this.castKind = 'beam';
+    this.castTimer = 0.6;
+    const targets = this.enemies.enemiesAlongLine(this.playerPos, end, 1.6);
+    const damage = this.pilgrim.stats.spellPower * 3.15;
+    for (const enemy of targets) {
+      const { damage: rolled, crit } = this.rollDamage(damage);
+      this.enemies.damage(enemy, rolled, crit);
+    }
+    this.audio.impact(true);
+    this.shake(0.32, 0.5);
+  }
+
+  private castMend(): void {
+    if (!this.pilgrim) return;
+    const amount = this.pilgrim.stats.maxHp * 0.35;
+    const healed = this.pilgrim.heal(amount);
+    this.vfx.heal(this.playerPos.clone());
+    this.audio.cast('heal');
+    this.mage.cast('heal');
+    this.castKind = 'heal';
+    this.castTimer = 0.5;
+    if (healed > 0) {
+      this.showPlayerHeal(healed);
+    }
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+  }
+
+  private castStep(target: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    let dx = target.x - this.playerPos.x;
+    let dz = target.z - this.playerPos.z;
+    let length = Math.hypot(dx, dz);
+    if (length < 0.5) {
+      dx = Math.sin(this.playerFacing);
+      dz = Math.cos(this.playerFacing);
+      length = 1;
+    }
+    dx /= length;
+    dz /= length;
+    const distance = Math.min(6.6, Math.max(2.8, length));
+    const old = this.playerPos.clone();
+    const nextX = THREE.MathUtils.clamp(
+      this.playerPos.x + dx * distance,
+      -PLAYER_BOUNDS.x,
+      PLAYER_BOUNDS.x,
+    );
+    const nextZ = THREE.MathUtils.clamp(
+      this.playerPos.z + dz * distance,
+      PLAYER_BOUNDS.zMin,
+      PLAYER_BOUNDS.zMax,
+    );
+    this.playerPos.set(nextX, this.world.heightAt(nextX, nextZ), nextZ);
+    this.playerFacing = Math.atan2(dx, dz);
+    this.moveTarget = null;
+    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.4);
+    this.vfx.impact(old.setY(this.world.heightAt(old.x, old.z) + 0.6), 0x9ff6e7, 0.7);
+    this.vfx.bolt(
+      old.clone().setY(old.y + 1),
+      this.playerPos.clone().setY(this.playerPos.y + 1),
+      0x9ff6e7,
+    );
+    this.audio.cast('bolt');
+    this.mage.cast('bolt');
+    this.castKind = 'bolt';
+    this.castTimer = 0.32;
+  }
+
+  private updateVictoryCountdown(dt: number): void {
+    if (this.victoryTimer <= 0) return;
+    this.victoryTimer -= dt;
+    if (this.victoryTimer > 1.7 && this.lastBossClear <= 0) {
+      this.lastBossClear = this.elapsed;
+    }
+    if (this.victoryTimer <= 1.6 && this.lastBossClear > 0) {
+      if (this.elapsed - this.lastBossClear > 0.4) {
+        this.enemies.clearAllEnemies(false);
+        this.enemies.clearHazards();
+        this.lastBossClear = -1;
+      }
+    }
+    if (this.victoryTimer <= 0 && !this.victoryShown) {
+      this.victoryShown = true;
+      this.mode = 'victory';
+      this.playerSpeed = 0;
+      this.clearTarget();
+      this.ui.setInteraction(null);
+      this.ui.showVictory(
+        this.pilgrim?.playTime ?? 0,
+        this.pilgrim?.level ?? 1,
+        this.pilgrim?.itemsFound ?? 0,
+      );
+      this.audio.setMood('victory');
+      this.audio.victory();
+      this.currentMood = 'victory';
+      this.save();
+    }
+  }
+
+  private updateInteractionTarget(): void {
+    if (!this.pilgrim || this.mode !== 'playing' || this.victoryTimer > 0) {
+      this.setInteractPrompt(null);
+      return;
+    }
+    if (this.activeShrine) {
+      this.setInteractPrompt(null);
+      return;
+    }
+    let target: InteractTarget | null = null;
+    for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
+      if (this.pilgrim.litShrines[id]) continue;
+      const location = this.world.locations.shrines[id];
+      const distance = distanceXZ(this.playerPos, location);
+      if (distance < 5.4 && (!target || distance < target.distance)) {
+        target = {
+          kind: 'shrine',
+          shrine: id,
+          label: 'Awaken the Halo Stone',
+          distance,
+        };
+      }
+    }
+
+    const allLit = this.pilgrim.litShrineCount >= 3;
+    if (
+      allLit &&
+      !this.bossSpawned &&
+      !this.pilgrim.bossDefeated &&
+      distanceXZ(this.playerPos, this.world.locations.crown) < 8.6
+    ) {
+      target = {
+        kind: 'crown',
+        label: 'Face the Hollow Warden',
+        distance: distanceXZ(this.playerPos, this.world.locations.crown),
+      };
+    }
+    this.setInteractPrompt(target);
+    if (target?.kind === 'shrine') {
+      this.fireHint('shrine', 'Press E at the Halo Stone. The Hollow will come to stop you.', 4500);
+    }
+  }
+
+  private currentInteractTarget: InteractTarget | null = null;
+
+  private setInteractPrompt(target: InteractTarget | null): void {
+    this.currentInteractTarget = target;
+    this.lastInteractLabel = target?.label ?? '';
+    this.ui.setInteraction(target ? target.label : null);
+  }
+
+  private interact(): void {
+    if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
+    const target = this.currentInteractTarget;
+    if (!target) return;
+    if (target.kind === 'shrine' && target.shrine) {
+      this.beginShrineEncounter(target.shrine);
+    } else if (target.kind === 'crown') {
+      this.beginBossEncounter();
+    }
+  }
+
+  private beginShrineEncounter(id: ShrineId): void {
+    if (!this.pilgrim || this.activeShrine || this.pilgrim.litShrines[id]) return;
+    this.activeShrine = id;
+    this.clearTarget();
+    this.enemies.spawnShrineWave(id, this.pilgrim.level);
+    this.audio.bossAwaken();
+    this.shake(0.28, 0.65);
+    const name =
+      id === 'verdant' ? 'Stone of Moss' : id === 'tide' ? 'Stone of Tide' : 'Stone of Embers';
+    this.ui.showBanner(
+      'A HALO STONE STIRS',
+      name,
+      'The Hollow are drawn to the light. Break them.',
+      4800,
+    );
+    this.refreshQuest();
+    this.setInteractPrompt(null);
+  }
+
+  private beginBossEncounter(): void {
+    if (!this.pilgrim || this.bossSpawned || this.pilgrim.bossDefeated) return;
+    if (this.pilgrim.litShrineCount < 3) return;
+    this.bossSpawned = true;
+    this.activeShrine = null;
+    this.clearTarget();
+    const boss = this.enemies.spawnBoss(this.pilgrim.level);
+    this.audio.bossAwaken();
+    this.audio.setMood('boss');
+    this.currentMood = 'boss';
+    this.vfx.crownAwaken(this.world.locations.crown.clone());
+    this.shake(0.8, 0.9);
+    this.ui.showBanner(
+      'THE CROWNLESS ARCH',
+      'The Hollow Warden',
+      'The dark that ate the sun turns to face you.',
+      5200,
+    );
+    this.ui.setBoss(boss, 1);
+    this.uiBossVisible = true;
+    this.refreshQuest();
+    this.setInteractPrompt(null);
+  }
+
+  private onGroupCleared(groupId: string): void {
+    const id = parseShrineGroup(groupId);
+    if (!id || !this.pilgrim) return;
+    if (this.activeShrine === id) {
+      this.completeShrine(id);
+    }
+  }
+
+  private completeShrine(id: ShrineId): void {
+    if (!this.pilgrim || this.pilgrim.litShrines[id]) return;
+    this.pilgrim.addShrineLight(id);
+    this.activeShrine = null;
+    this.world.awakenShrine(id, true);
+    const location = this.world.locations.shrines[id];
+    this.vfx.waystone(location.clone());
+    this.audio.waystone();
+    this.pilgrim.addSkillPoints(2);
+    this.pilgrim.gainXp(48);
+    this.pilgrim.heal(this.pilgrim.stats.maxHp * 0.25);
+    const item = createItem({
+      minRarity: 'epic',
+      level: this.pilgrim.level + 1,
+    });
+    this.awardItem(item);
+    this.audio.levelUp();
+    this.questRefreshAfterDelay();
+    this.save();
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+
+    if (this.pilgrim.litShrineCount >= 3) {
+      this.world.awakenCrown(true);
+      this.vfx.crownAwaken(this.world.locations.crown.clone());
+      this.audio.bossAwaken();
+      this.ui.showBanner(
+        'THREE LIGHTS, ONE DAWN',
+        'The Way Opens',
+        'The Crownless Arch remembers your name.',
+        5600,
+      );
+      this.ui.toast(
+        'legendary',
+        'THE PILGRIMAGE',
+        'The Crownless Arch is open',
+        'Walk north beneath the arch. The Hollow Warden waits.',
+        6500,
+      );
+    } else {
+      const name =
+        id === 'verdant' ? 'The Stone of Moss' : id === 'tide' ? 'The Stone of Tide' : 'The Stone of Embers';
+      this.ui.showBanner(
+        'A HALO STONE SINGS',
+        name,
+        'The valley remembers a little more light.',
+        5000,
+      );
+      this.ui.toast(
+        'epic',
+        'STARLIGHT',
+        '+2 Starlight',
+        'Press K to kindle the Constellation.',
+        6000,
+      );
+    }
+    this.fireHint('constellation', 'Press K to kindle a star in the Constellation.', 5000);
+    this.refreshQuest();
+  }
+
+  private questRefreshAfterDelay(): void {
+    // Immediate HUD update ensures dots respond before the banner fully appears.
+    this.refreshQuest();
+  }
+
+  private onEnemyDamaged(enemy: Enemy, amount: number, crit: boolean): void {
+    this.combatTimer = 6;
+    const screen = this.projectWorld(
+      enemy.pos.x,
+      enemy.pos.y + enemy.model.height * 0.62,
+      enemy.pos.z,
+    );
+    if (screen) {
+      this.ui.spawnDamage(screen.x, screen.y, amount, crit ? 'crit' : 'normal');
+    }
+    if (enemy === this.selectedEnemy) {
+      this.ui.setTarget(this.enemyDisplayName(enemy), enemy.hp, enemy.maxHp);
+    }
+    if (crit) this.shake(0.1, 0.18);
+  }
+
+  private onEnemyDeath(enemy: Enemy): void {
+    if (!this.pilgrim) return;
+    this.combatTimer = 6;
+    this.audio.enemyDeath();
+    const xp = enemy.xp;
+    const levelResult = this.pilgrim.gainXp(xp);
+    if (levelResult.levels > 0) {
+      this.audio.levelUp();
+      this.vfx.levelUp(this.playerPos.clone());
+      this.ui.toast(
+        'legendary',
+        'STARLIGHT',
+        `Level ${this.pilgrim.level}`,
+        'A new star waits in the Constellation. Press K.',
+        6500,
+      );
+      this.fireHint('level', 'A new star waits in the Constellation. Press K to kindle it.', 5200);
+      this.shake(0.18, 0.35);
+    } else if (enemy.kind === 'golem') {
+      this.ui.toast('common', 'AETHER', `+${xp}`, 'The valley drinks the dark.', 1900);
+    }
+
+    const dropChance = enemy.kind === 'wisp' ? 0.15 : enemy.kind === 'golem' ? 0.42 : 1;
+    if (Math.random() < dropChance) {
+      const minRarity = enemy.kind === 'warden' ? 'legendary' : enemy.kind === 'golem' ? 'rare' : 'common';
+      const item = createItem({
+        minRarity,
+        level: this.pilgrim.level + (enemy.kind === 'warden' ? 1 : 0),
+      });
+      this.awardItem(item);
+    }
+
+    if (enemy.isBoss) {
+      this.handleBossDefeated();
+    } else if (this.selectedEnemy === enemy) {
+      const next = this.enemies.nearest(this.playerPos, 11, enemy);
+      if (next) this.selectEnemy(next, true);
+      else this.clearTarget();
+    }
+
+    if (this.pilgrim.skillPoints > 0) this.ui.updateBadges();
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+    this.save();
+  }
+
+  private handleBossDefeated(): void {
+    if (!this.pilgrim || this.pilgrim.bossDefeated) return;
+    this.pilgrim.bossDefeated = true;
+    this.bossSpawned = false;
+    this.victoryTimer = 3.5;
+    this.lastBossClear = this.elapsed;
+    this.world.awakenCrown(true);
+    this.vfx.crownAwaken(this.world.locations.crown.clone());
+    this.audio.bossAwaken();
+    this.ui.hideBoss();
+    this.uiBossVisible = false;
+    this.ui.showBanner(
+      'THE HOLLOW SUN IS STILL',
+      'The Dawn Remembers',
+      'The fields will bloom for another hundred years.',
+      4500,
+    );
+    const legendary = createItem({ minRarity: 'legendary', level: (this.pilgrim.level ?? 1) + 2 });
+    this.awardItem(legendary);
+    this.refreshQuest();
+    this.save();
+  }
+
+  private awardItem(item: ReturnType<typeof createItem>): void {
+    if (!this.pilgrim) return;
+    const current = this.pilgrim.equipped[item.slot];
+    const comparison = current ? itemScore(item) - itemScore(current) : 99;
+    const result = this.pilgrim.addItem(item);
+    if (result.action === 'equipped') {
+      this.ui.toast(
+        item.rarity,
+        comparison > 0 ? 'RELIC EQUIPPED' : 'RELIC TAKEN',
+        item.name,
+        `${this.enemySlotLabel(item.slot)} · ${itemScore(item)} power`,
+        item.rarity === 'common' ? 3600 : 5200,
+      );
+      this.ui.markNewItems(0);
+    } else if (result.action === 'stored') {
+      this.ui.markNewItems(1);
+      this.ui.toast(
+        item.rarity,
+        'RELIC ADDED TO SATCHEL',
+        item.name,
+        'Press I to compare and equip.',
+        item.rarity === 'common' ? 3800 : 5400,
+      );
+      if (item.rarity !== 'common') {
+        this.ui.showLoot(item, this.pilgrim.equipped[item.slot]);
+      }
+    } else {
+      this.ui.toast('common', 'SATCHEL FULL', 'The relic is lost to the grass', 'Discard something in your satchel.', 3800);
+    }
+    this.ui.refreshPanels();
+    this.ui.updateBadges();
+    this.save();
+  }
+
+  private enemySlotLabel(slot: string): string {
+    if (slot === 'staff') return 'Staff';
+    if (slot === 'robe') return 'Raiment';
+    if (slot === 'circlet') return 'Circlet';
+    return 'Relic';
+  }
+
+  private onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3): void {
+    if (!this.pilgrim || this.mode !== 'playing') return;
+    const result = this.pilgrim.takeDamage(amount);
+    if (result.actual <= 0 && result.absorbed <= 0) return;
+    this.combatTimer = 6;
+    this.hurtTimer = 0.45;
+    this.mage.hurt();
+    this.audio.hurt();
+    this.ui.flashDamage();
+    this.shake(heavy ? 0.5 : 0.22, heavy ? 0.6 : 0.3);
+    const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.45, this.playerPos.z);
+    if (screen) {
+      this.ui.spawnCombatText(screen.x, screen.y, `−${Math.round(result.actual || result.absorbed)}`, 'hurt');
+    }
+    this.ui.updateVitals(this.pilgrim, true);
+    if (result.died) {
+      this.handlePlayerDeath(source);
+    }
+  }
+
+  private handlePlayerDeath(source: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    this.mode = 'dead';
+    this.playerSpeed = 0;
+    this.castTimer = 0;
+    this.clearTarget();
+    this.ui.showDeath();
+    this.ui.setInteraction(null);
+    this.mage.setTransparent(0.42);
+    this.lastAlpha = 0.42;
+    this.audio.setMood('explore');
+    this.currentMood = 'explore';
+    this.vfx.impact(
+      _vecA.set(source.x, source.y + 0.5, source.z),
+      0xff7658,
+      0.9,
+    );
+    this.save();
+  }
+
+  private respawn(): void {
+    if (!this.pilgrim) return;
+    this.ui.hideDeath();
+    this.pilgrim.respawn();
+    this.mode = 'playing';
+    this.activeShrine = null;
+    this.bossSpawned = false;
+    this.victoryTimer = 0;
+    this.playerPos.copy(this.world.locations.start);
+    this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    this.playerFacing = Math.PI;
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(this.playerFacing, true);
+    this.mage.setTransparent(1);
+    this.lastAlpha = 1;
+    this.moveTarget = null;
+    this.strikeQueue = [];
+    this.enemies.resetForRespawn();
+    this.clearTarget();
+    this.ui.hideBoss();
+    this.uiBossVisible = false;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.37;
+    this.cameraDistance = 13.4;
+    this.introFromPos.copy(this.camera.position);
+    this.cameraLookTarget.copy(this.playerPos).add(_vecA.set(0, 1.4, 0));
+    this.refreshQuest();
+    this.ui.setQuest(this.buildQuestState());
+    this.ui.showTutorial('The light returns. The Halo Stones are patient.', 4400);
+    this.save();
+  }
+
+  private toggleMute(): void {
+    if (!this.pilgrim) {
+      const current = localStorage.getItem('aurelith.muted') === '1';
+      localStorage.setItem('aurelith.muted', current ? '0' : '1');
+      this.audio.setMuted(!current);
+      this.ui.setMuted(!current);
+      return;
+    }
+    this.pilgrim.muted = !this.pilgrim.muted;
+    this.audio.setMuted(this.pilgrim.muted);
+    this.ui.setMuted(this.pilgrim.muted);
+    this.audio.ui();
+    this.save();
+  }
+
+  private setAutoEquip(value: boolean): void {
+    if (!this.pilgrim) return;
+    this.pilgrim.autoEquip = value;
+    this.audio.ui();
+    this.ui.refreshPanels();
+    this.save();
+  }
+
+  private equipItem(itemId: string): void {
+    if (!this.pilgrim) return;
+    const item = this.pilgrim.inventory.find((entry) => entry.id === itemId);
+    if (!item) return;
+    const replaced = this.pilgrim.equipFromInventory(itemId);
+    this.audio.pickup(RARITY_INDEX[item.rarity]);
+    this.ui.toast(item.rarity, 'RELIC EQUIPPED', item.name, replaced ? `${replaced.name} returned to your satchel.` : 'A new shape of light.', 3800);
+    this.ui.refreshPanels();
+    this.ui.updateBadges();
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+    this.save();
+  }
+
+  private discardItem(itemId: string): void {
+    if (!this.pilgrim) return;
+    this.pilgrim.discard(itemId);
+    this.audio.ui();
+    this.ui.refreshPanels();
+    this.save();
+  }
+
+  private unlockSkill(skillId: SkillId): void {
+    if (!this.pilgrim) return;
+    const result = this.pilgrim.unlockSkill(skillId);
+    if (!result.ok) {
+      this.audio.ui();
+      this.ui.toast('common', 'THE CONSTELLATION', result.reason, 'The stars wait for those who are ready.', 3200);
+      this.ui.refreshPanels();
+      return;
+    }
+    this.audio.levelUp();
+    this.vfx.levelUp(this.playerPos.clone());
+    this.ui.toast(
+      'legendary',
+      'A STAR IS KINDLED',
+      result.nodeName ?? 'A new light',
+      'Your covenant with the dawn grows brighter.',
+      5000,
+    );
+    this.ui.refreshPanels();
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+    this.save();
+  }
+
+  private startNewJourney(): void {
+    Pilgrim.clearSave();
+    this.ui.hideVictory();
+    this.ui.hideDeath();
+    this.beginJourney(null);
+  }
+
+  private continueJourney(): void {
+    const save = Pilgrim.load();
+    if (!save) {
+      this.startNewJourney();
+      return;
+    }
+    this.ui.hideVictory();
+    this.ui.hideDeath();
+    this.beginJourney(save);
+  }
+
+  private beginJourney(save: SaveData | null): void {
+    this.started = true;
+    this.ui.closePanels(false);
+    this.pilgrim = new Pilgrim(save);
+    this.ui.setPilgrim(this.pilgrim);
+    this.ui.setMuted(this.pilgrim.muted);
+    this.playerPos.copy(this.world.locations.start);
+    this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    this.playerFacing = Math.PI;
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(this.playerFacing, true);
+    this.mage.root.visible = true;
+    this.mage.setTransparent(1);
+    this.lastAlpha = 1;
+
+    this.activeShrine = null;
+    this.bossSpawned = false;
+    this.victoryTimer = 0;
+    this.victoryShown = false;
+    this.strikeQueue = [];
+    this.clearTarget();
+    this.moveTarget = null;
+    this.combatTimer = 0;
+    this.inCombat = false;
+    this.panelPaused = false;
+    this.saveAccumulator = 0;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.37;
+    this.cameraDistance = 13.4;
+
+    for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
+      this.world.awakenShrine(id, this.pilgrim.litShrines[id]);
+    }
+    this.world.awakenCrown(
+      this.pilgrim.litShrineCount >= 3 || this.pilgrim.bossDefeated,
+    );
+
+    this.enemies.clearAllEnemies(true);
+    this.enemies.spawnAmbient();
+
+    this.audio.init();
+    this.audio.setMuted(this.pilgrim.muted);
+    this.audio.setMood('explore');
+    this.currentMood = 'explore';
+
+    this.introTime = 0;
+    this.introFromPos.copy(this.camera.position);
+    this.introFromLook.copy(this.cameraLookTarget);
+    this.mode = 'intro';
+    this.ui.enterGame();
+    this.ui.setQuest(this.buildQuestState());
+    this.ui.updateVitals(this.pilgrim, false);
+    this.ui.setInteraction(null);
+    this.ui.showBanner(
+      'THE HALO FIELDS',
+      'The Last Green Dream',
+      this.pilgrim.litShrineCount >= 3
+        ? 'The Crownless Arch is waiting.'
+        : 'Awaken the three Halo Stones.',
+      5000,
+    );
+    this.ui.setMuted(this.pilgrim.muted);
+    this.ui.updateBadges();
+    this.camera.position.copy(this.introFromPos);
+    this.cameraLookTarget.copy(this.introFromLook);
+    this.camera.lookAt(this.cameraLookTarget);
+    this.save();
+  }
+
+  private refreshQuest(): void {
+    if (!this.pilgrim) return;
+    this.ui.setQuest(this.buildQuestState());
+    this.ui.updateBadges();
+  }
+
+  private buildQuestState(): QuestState {
+    const lit = this.pilgrim?.litShrines ?? { verdant: false, tide: false, sun: false };
+    return {
+      lit: { ...lit },
+      activeShrine: this.activeShrine,
+      bossAvailable: (this.pilgrim?.litShrineCount ?? 0) >= 3 && !this.pilgrim?.bossDefeated,
+      bossActive: Boolean(this.enemies.activeBoss),
+      bossDefeated: Boolean(this.pilgrim?.bossDefeated),
+    };
+  }
+
+  private onPanelOpened(): void {
+    this.panelPaused = true;
+    this.keys.clear();
+    this.aimMarker.visible = false;
+    this.audio.ui();
+  }
+
+  private onPanelClosed(): void {
+    this.panelPaused = false;
+  }
+
+  private returnToTitle(): void {
+    if (!this.pilgrim) return;
+    this.save();
+    this.mode = 'title';
+    this.started = false;
+    this.ui.closePanels(false);
+    this.ui.showTitle(Pilgrim.hasSave(), this.pilgrim.bossDefeated);
+    this.ui.hideBoss();
+    this.uiBossVisible = false;
+    this.ui.setInteraction(null);
+    this.clearTarget();
+    this.enemies.clearAllEnemies(true);
+    this.strikeQueue = [];
+    this.playerSpeed = 0;
+    this.playerPos.copy(this.world.locations.start);
+    this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    this.playerFacing = Math.PI;
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(Math.PI, true);
+    this.restoreTitleScene();
+    this.audio.setMood('explore');
+    this.currentMood = 'explore';
+  }
+
+  private continueAfterVictory(): void {
+    this.ui.hideVictory();
+    this.mode = 'playing';
+    this.victoryTimer = 0;
+    this.audio.setMood('explore');
+    this.currentMood = 'explore';
+    this.ui.showTutorial('The fields are quiet. Wander in the light.', 4000);
+    this.save();
+  }
+
+  private save(): void {
+    if (!this.pilgrim) return;
+    this.pilgrim.writeSave();
+  }
+
+  saveNow(): void {
+    this.save();
+  }
+
+  private fireHint(key: string, text: string, duration = 4000): void {
+    if (this.hintSet.has(key)) return;
+    if (this.mode !== 'playing') return;
+    this.hintSet.add(key);
+    this.ui.showTutorial(text, duration);
+  }
+
+  private shake(amount: number, duration: number): void {
+    this.shakeAmount = amount;
+    this.shakeTime = duration;
+    this.shakeTimer = duration;
+  }
+
+  private projectWorld(x: number, y: number, z: number): { x: number; y: number } | null {
+    _screen.set(x, y, z);
+    _screen.project(this.camera);
+    if (_screen.z < -1 || _screen.z > 1) return null;
+    return {
+      x: (_screen.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-_screen.y * 0.5 + 0.5) * window.innerHeight,
+    };
+  }
+
+  private showPlayerStatus(text: string): void {
+    const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 2.1, this.playerPos.z);
+    if (screen) this.ui.spawnCombatText(screen.x, screen.y, text, 'status');
+  }
+
+  private showPlayerHeal(amount: number): void {
+    const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.7, this.playerPos.z);
+    if (screen) this.ui.spawnDamage(screen.x, screen.y, amount, 'heal');
+  }
+
+  private updateBossUI(): void {
+    if (!this.enemies.activeBoss && this.uiBossVisible) {
+      this.ui.hideBoss();
+      this.uiBossVisible = false;
+    }
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    for (const dispose of this.disposers) dispose();
+    this.enemies.dispose();
+    this.vfx.dispose();
+    this.composer.dispose();
+    this.renderer.dispose();
+  }
+}
+
+const RARITY_INDEX: Record<string, number> = {
+  common: 0,
+  rare: 1,
+  epic: 2,
+  legendary: 3,
+};
