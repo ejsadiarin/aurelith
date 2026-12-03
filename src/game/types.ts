@@ -2,6 +2,8 @@ export type ShrineId = 'verdant' | 'tide' | 'sun';
 
 export type ClassId = 'mage' | 'warrior' | 'ranger';
 
+export type HeroId = 'seraphine' | 'elian';
+
 export type ItemSlot = 'staff' | 'robe' | 'circlet' | 'charm';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
@@ -78,6 +80,8 @@ export interface DerivedStats extends ItemStats {
 export interface SaveData {
   version: number;
   classId?: ClassId;
+  heroId?: HeroId;
+  sandbox?: boolean;
   level: number;
   xp: number;
   skillPoints: number;
