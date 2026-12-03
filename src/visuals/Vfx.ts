@@ -33,6 +33,10 @@ const MAX_BEAMS = 3;
 const MAX_METEORS = 3;
 const MAX_PILLARS = 3;
 const MAX_STORMS = 2;
+const MAX_LASERS = 6;
+const MAX_LIGHTNING = 6;
+const MAX_ORBS = 4;
+const MAX_CLEAVES = 4;
 
 const _col = new THREE.Color();
 const _col2 = new THREE.Color();
@@ -223,6 +227,107 @@ interface StormFx {
   smoke: number;
 }
 
+interface LaserFx {
+  active: boolean;
+  t: number;
+  dur: number;
+  group: THREE.Group;
+  core: THREE.Mesh;
+  halo: THREE.Mesh;
+  coreMat: THREE.MeshBasicMaterial;
+  haloMat: THREE.MeshBasicMaterial;
+  coreGeo: THREE.BufferGeometry;
+  haloGeo: THREE.BufferGeometry;
+  charged: boolean;
+}
+
+interface LightningFx {
+  active: boolean;
+  delay: number;
+  t: number;
+  dur: number;
+  group: THREE.Group;
+  core: THREE.Mesh;
+  halo: THREE.Mesh;
+  coreMat: THREE.MeshBasicMaterial;
+  haloMat: THREE.MeshBasicMaterial;
+  coreGeo: THREE.BufferGeometry;
+  haloGeo: THREE.BufferGeometry;
+  intensity: number;
+}
+
+interface OrbFx {
+  active: boolean;
+  kind: 'rasengan' | 'void';
+  t: number;
+  dur: number;
+  group: THREE.Group;
+  core: THREE.Mesh;
+  shell: THREE.Mesh;
+  glow: THREE.Sprite;
+  halo: THREE.Sprite;
+  coreMat: THREE.MeshBasicMaterial;
+  shellMat: THREE.MeshBasicMaterial;
+  glowMat: THREE.SpriteMaterial;
+  haloMat: THREE.SpriteMaterial;
+  bands: THREE.Mesh[];
+  bandMats: THREE.MeshBasicMaterial[];
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  toX: number;
+  toY: number;
+  toZ: number;
+  arcX: number;
+  arcY: number;
+  arcZ: number;
+  radius: number;
+  charged: boolean;
+  emit: number;
+  spin: number;
+}
+
+interface CleaveFx {
+  active: boolean;
+  t: number;
+  dur: number;
+  group: THREE.Group;
+  geo: THREE.BufferGeometry;
+  mesh: THREE.Mesh;
+  ghost: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  ghostMat: THREE.MeshBasicMaterial;
+}
+
+interface ChargeFx {
+  group: THREE.Group;
+  core: THREE.Sprite;
+  glow: THREE.Sprite;
+  halo: THREE.Sprite;
+  sphere: THREE.Mesh;
+  coreMat: THREE.SpriteMaterial;
+  glowMat: THREE.SpriteMaterial;
+  haloMat: THREE.SpriteMaterial;
+  sphereMat: THREE.MeshBasicMaterial;
+  rings: THREE.Mesh[];
+  ringMats: THREE.MeshBasicMaterial[];
+  bands: THREE.Mesh[];
+  bandMats: THREE.MeshBasicMaterial[];
+  arcGeo: THREE.BufferGeometry;
+  arcAttr: THREE.BufferAttribute;
+  arcPos: Float32Array;
+  arcMat: THREE.LineBasicMaterial;
+  arcs: THREE.LineSegments;
+}
+
+interface TidalFx {
+  group: THREE.Group;
+  rings: THREE.Mesh[];
+  ringMats: THREE.MeshBasicMaterial[];
+  motes: THREE.Sprite[];
+  moteMat: THREE.SpriteMaterial;
+}
+
 interface RingOptions {
   color?: number;
   from?: number;
@@ -326,6 +431,8 @@ export class SpellVfx {
   private readonly ringGeo: THREE.PlaneGeometry;
   private readonly shaftGeo: THREE.PlaneGeometry;
   private readonly beamGeo: THREE.CylinderGeometry;
+  private readonly orbGeo: THREE.SphereGeometry;
+  private readonly orbBandGeo: THREE.TorusGeometry;
 
   private readonly glowField: ParticleField;
   private readonly starField: ParticleField;
@@ -341,6 +448,20 @@ export class SpellVfx {
   private readonly meteors: MeteorFx[] = [];
   private readonly pillars: PillarFx[] = [];
   private readonly storms: StormFx[] = [];
+  private readonly lasers: LaserFx[] = [];
+  private readonly lightnings: LightningFx[] = [];
+  private readonly orbs: OrbFx[] = [];
+  private readonly cleaves: CleaveFx[] = [];
+  private readonly charge: ChargeFx;
+  private readonly tidal: TidalFx;
+
+  private chargeActive = false;
+  private chargeKind: 'rasengan' | 'zoltraak' | 'thunder' = 'rasengan';
+  private chargeRadius = 1;
+  private chargeRatio = 0.6;
+  private chargeMote = 0;
+  private tidalActive = false;
+  private tidalMote = 0;
 
   private disposed = false;
 
@@ -355,6 +476,8 @@ export class SpellVfx {
     this.shaftGeo.translate(0, 0.5, 0);
     this.beamGeo = new THREE.CylinderGeometry(0.42, 1, 1, 24, 1, true);
     this.beamGeo.translate(0, 0.5, 0);
+    this.orbGeo = new THREE.SphereGeometry(1, 20, 14);
+    this.orbBandGeo = new THREE.TorusGeometry(1, 0.045, 4, 28);
 
     this.glowField = new ParticleField(this.tex.glow, 1000, THREE.AdditiveBlending, 1, true, 20);
     this.starField = new ParticleField(this.tex.star, 450, THREE.AdditiveBlending, 1, true, 21);
@@ -363,6 +486,9 @@ export class SpellVfx {
     this.runeField = new ParticleField(this.tex.glyphs, 96, THREE.AdditiveBlending, 0.5, true, 22);
     this.shardField = new ShardField(150);
 
+    this.charge = this.createChargeFx();
+    this.tidal = this.createTidalFx();
+
     this.root.add(
       this.glowField.points,
       this.starField.points,
@@ -370,6 +496,8 @@ export class SpellVfx {
       this.runeField.points,
       this.smokeField.points,
       this.shardField.mesh,
+      this.charge.group,
+      this.tidal.group,
     );
   }
 
@@ -385,6 +513,12 @@ export class SpellVfx {
     this.updateMeteors(step);
     this.updatePillars(step, elapsed);
     this.updateStorms(step, elapsed);
+    this.updateLasers(step);
+    this.updateLightning(step);
+    this.updateOrbs(step);
+    this.updateCleaves(step);
+    this.updateChargeOrb(step, elapsed);
+    this.updateTidalAura(step, elapsed);
 
     this.glowField.update(step);
     this.starField.update(step);
@@ -393,6 +527,7 @@ export class SpellVfx {
     this.runeField.update(step);
     this.shardField.update(step);
   }
+
 
   // ------------------------------------------------------------------ spells
 
@@ -1772,6 +1907,2224 @@ export class SpellVfx {
     this.spawnStorm(at);
   }
 
+  // --------------------------------------------------------- arcane additions
+
+  /**
+   * Persistent charge orb held at the staff / hand. The group and all of its
+   * children are created once; per-frame updates only touch transforms,
+   * colours and opacity. Passing `null` hides the whole group.
+   */
+  setChargeOrb(
+    kind: 'rasengan' | 'zoltraak' | 'thunder',
+    position: THREE.Vector3 | null,
+    radius: number,
+    ratio: number,
+  ): void {
+    if (this.disposed) return;
+    const c = this.charge;
+
+    if (!position) {
+      this.chargeActive = false;
+      c.group.visible = false;
+      return;
+    }
+
+    const kin = kind === 'rasengan' ? clamp(radius, 0.35, 3.2) : kind === 'thunder' ? clamp(radius, 0.25, 2.2) : clamp(radius, 0.15, 1.1);
+    const amount = clamp(ratio, 0, 1);
+    const changed = !this.chargeActive || this.chargeKind !== kind;
+
+    this.chargeActive = true;
+    this.chargeKind = kind;
+    this.chargeRadius = kin;
+    this.chargeRatio = amount;
+    if (changed) this.chargeMote = 0;
+
+    c.group.position.copy(position);
+    c.group.visible = true;
+    if (changed) this.applyChargeLook(c, kind);
+  }
+
+  /** A thin, piercing arcane ray rather than the wide Solar Lance beam. */
+  arcaneLaser(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    color: number,
+    width = 0.32,
+    curve = 0,
+    charged = false,
+  ): void {
+    if (this.disposed) return;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (len < 0.05) {
+      this.spawnFlash(to.x, to.y, to.z, color, 0.4, 1.3, 0.2, 'star', 1, 1, 0.8);
+      return;
+    }
+    if (this.lasers.length >= MAX_LASERS) {
+      this.spawnFlash(to.x, to.y, to.z, color, 0.6, 1.8, 0.22, 'star', 1, 1, 0.85);
+      this.spawnFlash(from.x, from.y, from.z, color, 0.35, 1.2, 0.18, 'glow', 1, 1, 0.65);
+      return;
+    }
+
+    const w = clamp(width, 0.05, 1.4) * (charged ? 0.68 : 1);
+    const haloR = w * 0.5;
+    const coreR = w * 0.11;
+    const segments = Math.max(10, Math.min(40, Math.ceil(len / 1.2)));
+
+    let path: THREE.Curve<THREE.Vector3>;
+    if (Math.abs(curve) > 0.001) {
+      _v2.set(-dz, 0, dx);
+      if (_v2.lengthSq() < 0.0001) _v2.set(1, 0, 0);
+      else _v2.normalize();
+      const mid = new THREE.Vector3(
+        (from.x + to.x) * 0.5 + _v2.x * curve * 2,
+        (from.y + to.y) * 0.5,
+        (from.z + to.z) * 0.5 + _v2.z * curve * 2,
+      );
+      path = new THREE.QuadraticBezierCurve3(from.clone(), mid, to.clone());
+    } else {
+      path = new THREE.LineCurve3(from.clone(), to.clone());
+    }
+
+    const haloGeo = new THREE.TubeGeometry(path, segments, haloR, 5, false);
+    const coreGeo = new THREE.TubeGeometry(path, segments, coreR, 5, false);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+    });
+    this.setBrightColor(haloMat.color, color, charged ? 1.6 : 1.35);
+
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: WARM_WHITE,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      fog: false,
+    });
+    this.setBrightColor(coreMat.color, WARM_WHITE, charged ? 2.4 : 2.0);
+
+    const group = new THREE.Group();
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.renderOrder = 20;
+    halo.frustumCulled = false;
+    group.add(halo);
+    const core = new THREE.Mesh(coreGeo, coreMat);
+    core.renderOrder = 21;
+    core.frustumCulled = false;
+    group.add(core);
+    this.root.add(group);
+
+    this.lasers.push({
+      active: true,
+      t: 0,
+      dur: charged ? 0.34 : 0.24,
+      group,
+      core,
+      halo,
+      coreMat,
+      haloMat,
+      coreGeo,
+      haloGeo,
+      charged,
+    });
+
+    _v.set(dx / len, dy / len, dz / len);
+    this.spawnFlash(from.x, from.y, from.z, color, charged ? 1.2 : 0.7, charged ? 3.2 : 1.8, 0.24, 'star', 1, 1, 0.9);
+    this.spawnFlash(from.x, from.y, from.z, WARM_WHITE, 0.28, 0.95, 0.16, 'glow', 1, 1, 0.8);
+    this.spawnRing('ring', from, {
+      color,
+      from: 0.08,
+      to: charged ? 1.05 : 0.7,
+      duration: 0.3,
+      opacity: 0.75,
+      spin: 1.8,
+      fadeIn: 0.02,
+      fadeOut: 0.72,
+      normal: _v,
+    });
+    this.spawnFlash(to.x, to.y, to.z, color, charged ? 1.4 : 0.7, charged ? 3.2 : 1.7, 0.3, 'star', 1, 1, 0.92);
+    this.spawnFlash(to.x, to.y, to.z, WARM_WHITE, 0.25, 0.8, 0.2, 'glow', 1, 1, 0.8);
+    this.spawnRing('ring', to, {
+      color,
+      from: 0.1,
+      to: charged ? 1.6 : 0.9,
+      duration: charged ? 0.5 : 0.36,
+      opacity: charged ? 0.9 : 0.78,
+      spin: 2.4,
+      fadeIn: 0.02,
+      fadeOut: 0.7,
+      normal: _v,
+    });
+    this.streakBurst(from, color, charged ? 1.2 : 0.85, charged ? 8 : 5);
+
+    // A few stretched glints inside the ray read as speed streaks without
+    // needing another persistent geometry.
+    const glints = charged ? 4 : 3;
+    for (let i = 0; i < glints; i++) {
+      const f = 0.2 + (i / glints) * 0.62;
+      this.spawnFlash(
+        from.x + dx * f,
+        from.y + dy * f,
+        from.z + dz * f,
+        i === 0 ? WARM_WHITE : color,
+        w * 3.2,
+        w * 0.45,
+        0.16,
+        'glow',
+        0.3,
+        2.5,
+        0.5,
+        0,
+        0,
+        i * 0.03,
+        rand(-0.6, 0.6),
+      );
+    }
+  }
+
+  /** A visibly travelling rasengan sphere, not a bolt-swap. */
+  rasenganOrb(from: THREE.Vector3, to: THREE.Vector3, radius: number, charged: boolean): void {
+    this.spawnOrb('rasengan', from, to, radius, charged);
+  }
+
+  /** A large, straight-line void sphere with rose / azure rim arcs. */
+  hollowPurpleOrb(from: THREE.Vector3, to: THREE.Vector3, radius: number): void {
+    this.spawnOrb('void', from, to, radius, false);
+  }
+
+  /** Jagged white-blue lightning with forked branches. */
+  lightning(from: THREE.Vector3, to: THREE.Vector3, color = 0xbfe9ff, intensity = 1): void {
+    this.spawnLightning(from, to, color, intensity, 0);
+  }
+
+  /** Chained lightning between consecutive points, staggered by ~55 ms. */
+  chainLightning(points: THREE.Vector3[], color = 0xbfe9ff, intensity = 1): void {
+    if (this.disposed || points.length < 2) return;
+    const count = Math.min(points.length, 16);
+    this.spawnFlash(points[0].x, points[0].y, points[0].z, color, 0.32, 1.1, 0.2, 'glow', 1, 1, 0.7);
+    for (let i = 1; i < count; i++) {
+      const delay = (i - 1) * 0.055;
+      this.spawnLightning(points[i - 1], points[i], color, intensity, delay);
+      this.spawnFlash(
+        points[i].x,
+        points[i].y,
+        points[i].z,
+        color,
+        0.26,
+        0.9,
+        0.22,
+        'glow',
+        1,
+        1,
+        0.7,
+        0,
+        0,
+        delay,
+      );
+    }
+  }
+
+  /** A razor-thin world-space cut ribbon that follows the supplied polyline. */
+  cleaveSlash(points: THREE.Vector3[], color = 0xffd9ef, width = 0.5): void {
+    if (this.disposed || points.length < 2) return;
+    if (this.cleaves.length >= MAX_CLEAVES) {
+      const last = points[points.length - 1];
+      this.spawnFlash(last.x, last.y, last.z, color, 0.7, 2.0, 0.3, 'star', 1, 1, 0.85);
+      return;
+    }
+
+    const geo = this.buildCleaveGeometry(points, clamp(width, 0.12, 1.4), color);
+    if (!geo) return;
+
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+    });
+    const ghostMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+    });
+
+    const group = new THREE.Group();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 22;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    const ghost = new THREE.Mesh(geo, ghostMat);
+    ghost.renderOrder = 21;
+    ghost.frustumCulled = false;
+    group.add(ghost);
+    this.root.add(group);
+
+    this.cleaves.push({
+      active: true,
+      t: 0,
+      dur: 0.45,
+      group,
+      geo,
+      mesh,
+      ghost,
+      mat,
+      ghostMat,
+    });
+
+    const segs = points.length - 1;
+    const sparkCount = Math.min(22, 8 + segs * 3);
+    for (let i = 0; i < sparkCount; i++) {
+      const s = Math.floor(Math.random() * segs);
+      const a = points[s];
+      const b = points[s + 1];
+      const f = Math.random();
+      const px = a.x + (b.x - a.x) * f;
+      const py = a.y + (b.y - a.y) * f;
+      const pz = a.z + (b.z - a.z) * f;
+      const hex = i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? color : 0xd04dff;
+      this.starP(
+        px,
+        py,
+        pz,
+        rand(-2.2, 2.2),
+        rand(-0.4, 2.0),
+        rand(-2.2, 2.2),
+        rand(0.24, 0.55),
+        rand(0.08, 0.2),
+        0,
+        hex,
+        rand(1.8, 2.4),
+        0.4,
+        0.8,
+      );
+      if (i % 3 === 0) {
+        this.sparkP(
+          px,
+          py,
+          pz,
+          rand(-1.2, 1.2),
+          rand(-0.2, 1.0),
+          rand(-1.2, 1.2),
+          rand(0.2, 0.42),
+          rand(0.05, 0.12),
+          0,
+          hex,
+          rand(1.3, 1.8),
+          1.0,
+          1.4,
+        );
+      }
+    }
+
+    const first = points[0];
+    const last = points[points.length - 1];
+    this.spawnFlash(first.x, first.y, first.z, color, 0.3, 1.1, 0.18, 'glow', 1, 1, 0.6);
+    this.spawnFlash(last.x, last.y, last.z, color, 0.45, 1.5, 0.24, 'star', 1, 1, 0.8);
+  }
+
+  /** Persistent flowing water aura for Tidal Breathing. */
+  setTidalAura(active: boolean, position?: THREE.Vector3): void {
+    if (this.disposed) return;
+    this.tidalActive = active;
+    if (position) this.tidal.group.position.copy(position);
+    this.tidal.group.visible = active;
+  }
+
+  /** The eleven Water Breathing forms, composed from the existing pools. */
+  tidalForm(index: number, at: THREE.Vector3, facing: number, radius: number): void {
+    if (this.disposed) return;
+    const form = clamp(Math.floor(index), 0, 10);
+    const r = clamp(radius, 1.2, 18);
+    const fx = Math.sin(facing);
+    const fz = Math.cos(facing);
+    const water = 0x9fefff;
+    const deep = 0x4cc9f0;
+    const white = 0xeaffff;
+    const mercy = 0x9ff5d8;
+
+    switch (form) {
+      case 0: {
+        this.spawnRing('ring', _v.set(at.x + fx * r * 0.34, at.y + 1.05, at.z + fz * r * 0.34), {
+          color: water,
+          from: r * 0.16,
+          to: r * 0.95,
+          duration: 0.4,
+          opacity: 0.9,
+          spin: 1.3,
+          aspectX: 1.35,
+          aspectY: 0.32,
+          fadeIn: 0.02,
+          fadeOut: 0.7,
+          normal: _v2.set(fx, 0, fz),
+        });
+        this.spawnFlash(
+          at.x + fx * r * 0.5,
+          at.y + 0.85,
+          at.z + fz * r * 0.5,
+          white,
+          r * 0.42,
+          r * 1.15,
+          0.32,
+          'ring',
+          1.8,
+          0.22,
+          0.62,
+          0,
+          0,
+        );
+        for (let i = 0; i < 15; i++) {
+          const spread = (i / 14 - 0.5) * 1.7;
+          const a = facing + spread;
+          const rr = r * rand(0.3, 1.0);
+          this.starP(
+            at.x + Math.sin(a) * rr,
+            at.y + rand(0.35, 1.5),
+            at.z + Math.cos(a) * rr,
+            Math.sin(a) * rand(1.5, 3.8),
+            rand(0.3, 1.7),
+            Math.cos(a) * rand(1.5, 3.8),
+            rand(0.32, 0.62),
+            rand(0.12, 0.28),
+            0,
+            i % 4 === 0 ? WARM_WHITE : water,
+            1.8,
+            0.4,
+            0.7,
+          );
+        }
+        return;
+      }
+      case 1: {
+        const cx = at.x + fx * r * 0.32;
+        const cz = at.z + fz * r * 0.32;
+        for (let i = 0; i < 3; i++) {
+          this.spawnRing('ring', _v.set(cx, at.y + 1.1, cz), {
+            color: i === 0 ? white : i === 1 ? water : deep,
+            from: r * 0.12,
+            to: r * (0.52 + i * 0.16),
+            duration: 0.48 + i * 0.08,
+            delay: i * 0.04,
+            opacity: 0.72 - i * 0.14,
+            spin: i === 1 ? -2.5 : 2.1,
+            aspectX: 1,
+            aspectY: 1,
+            fadeIn: 0.02,
+            fadeOut: 0.7,
+            normal: _v2.set(fx, 0, fz),
+          });
+        }
+        this.spawnFlash(cx, at.y + 1.1, cz, white, 0.35, 1.5, 0.24, 'star', 1, 1, 0.7);
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * TAU;
+          const rr = r * rand(0.4, 0.72);
+          const sideX = fz;
+          const sideZ = -fx;
+          const px = cx + sideX * Math.cos(a) * rr;
+          const py = at.y + 1.1 + Math.sin(a) * rr;
+          const pz = cz + sideZ * Math.cos(a) * rr;
+          this.starP(
+            px,
+            py,
+            pz,
+            -sideX * Math.sin(a) * rand(2.0, 4.2),
+            Math.cos(a) * rand(2.0, 4.2),
+            -sideZ * Math.sin(a) * rand(2.0, 4.2),
+            rand(0.3, 0.6),
+            rand(0.1, 0.22),
+            0,
+            i % 3 === 0 ? white : water,
+            1.8,
+            0.2,
+            0.4,
+          );
+        }
+        return;
+      }
+      case 2: {
+        for (let i = 0; i < 3; i++) {
+          const dist = r * (0.2 + i * 0.2);
+          const sway = Math.sin(i * 1.7 + 1.1) * r * 0.17;
+          const px = at.x + fx * dist - fz * sway;
+          const pz = at.z + fz * dist + fx * sway;
+          this.spawnFlash(
+            px,
+            at.y + 0.9 + i * 0.12,
+            pz,
+            i === 0 ? white : water,
+            r * 0.24,
+            r * 0.7,
+            0.3,
+            'ring',
+            1.5,
+            0.2,
+            0.55,
+            i % 2 === 0 ? 1.4 : -1.4,
+            0,
+            i * 0.065,
+            0.3,
+          );
+          this.spawnRing('ring', _v.set(px, at.y + 0.95 + i * 0.1, pz), {
+            color: i === 0 ? white : deep,
+            from: r * 0.05,
+            to: r * 0.28,
+            duration: 0.34,
+            delay: i * 0.065,
+            opacity: 0.5 - i * 0.1,
+            spin: 2.2,
+            fadeIn: 0.02,
+            fadeOut: 0.65,
+            normal: _v2.set(fx, 0, fz),
+          });
+        }
+        for (let i = 0; i < 16; i++) {
+          const f = i / 15;
+          const dist = r * (0.15 + f * 0.62);
+          const sway = Math.sin(f * 5.2 + 1.1) * r * 0.17;
+          this.starP(
+            at.x + fx * dist - fz * sway,
+            at.y + 0.65 + Math.sin(f * 3.1) * 1.1,
+            at.z + fz * dist + fx * sway,
+            fx * rand(1.0, 2.8) - fz * rand(-0.6, 0.6),
+            rand(0.2, 1.2),
+            fz * rand(1.0, 2.8) + fx * rand(-0.6, 0.6),
+            rand(0.28, 0.55),
+            rand(0.08, 0.18),
+            0,
+            i % 4 === 0 ? white : water,
+            1.7,
+            0.2,
+            0.4,
+          );
+        }
+        return;
+      }
+      case 3: {
+        for (let i = 0; i < 4; i++) {
+          const dist = r * (0.12 + i * 0.17);
+          this.spawnFlash(
+            at.x + fx * dist,
+            at.y + 0.95 + i * 0.06,
+            at.z + fz * dist,
+            i === 0 ? white : water,
+            r * 0.16,
+            r * 0.62,
+            0.22,
+            'ring',
+            0.26,
+            1.25,
+            0.68,
+            i % 2 === 0 ? 1.8 : -1.8,
+            0,
+            i * 0.035,
+            0.2,
+          );
+          for (let j = 0; j < 5; j++) {
+            const a = facing + rand(-0.55, 0.55);
+            const sp = rand(2.4, 5.5);
+            this.starP(
+              at.x + fx * dist,
+              at.y + rand(0.55, 1.6),
+              at.z + fz * dist,
+              Math.sin(a) * sp,
+              rand(0.2, 1.4),
+              Math.cos(a) * sp,
+              rand(0.18, 0.4),
+              rand(0.06, 0.14),
+              0,
+              j % 3 === 0 ? deep : water,
+              1.7,
+              0.3,
+              0.6,
+            );
+          }
+        }
+        this.spawnRing('ring', _v.set(at.x + fx * r * 0.55, at.y + 0.4, at.z + fz * r * 0.55), {
+          color: deep,
+          from: r * 0.15,
+          to: r * 0.65,
+          duration: 0.48,
+          opacity: 0.4,
+          spin: 1.5,
+          fadeIn: 0.03,
+          fadeOut: 0.7,
+        });
+        return;
+      }
+      case 4: {
+        this.spawnRing('rune', at, {
+          color: mercy,
+          from: r * 0.18,
+          to: r * 0.8,
+          duration: 1.4,
+          opacity: 0.42,
+          spin: 0.35,
+          fadeIn: 0.12,
+          fadeOut: 0.65,
+        });
+        this.spawnRing('ring', at, {
+          color: 0xc9ffe8,
+          from: r * 0.08,
+          to: r * 0.55,
+          duration: 1.1,
+          opacity: 0.32,
+          spin: -0.5,
+          fadeIn: 0.1,
+          fadeOut: 0.7,
+        });
+        this.spawnFlash(at.x, at.y + 2.1, at.z, 0xbfffe2, 0.9, 2.6, 1.8, 'glow', 0.8, 1.8, 0.28, 0, -0.15);
+        for (let i = 0; i < 28; i++) {
+          const a = Math.random() * TAU;
+          const rr = r * Math.sqrt(Math.random()) * 0.82;
+          const p = this.starP(
+            at.x + Math.cos(a) * rr,
+            at.y + rand(2.4, 6.2),
+            at.z + Math.sin(a) * rr,
+            rand(-0.25, 0.25),
+            -rand(1.4, 3.2),
+            rand(-0.25, 0.25),
+            rand(1.1, 1.8),
+            rand(0.07, 0.16),
+            rand(0.05, 0.14),
+            i % 5 === 0 ? white : i % 2 === 0 ? 0xd8fff0 : mercy,
+            1.55,
+            3.6,
+            0.12,
+          );
+          if (p) p.delay = rand(0, 0.5);
+        }
+        return;
+      }
+      case 5: {
+        for (let i = 0; i < 3; i++) {
+          this.spawnRing('ring', at, {
+            color: i === 0 ? white : i === 1 ? water : deep,
+            from: r * (0.12 + i * 0.08),
+            to: r * (1.05 - i * 0.12),
+            duration: 0.9 + i * 0.2,
+            delay: i * 0.07,
+            opacity: 0.52 - i * 0.1,
+            spin: i % 2 === 0 ? 0.9 : -1.4,
+            fadeIn: 0.04,
+            fadeOut: 0.65,
+          });
+        }
+        this.spawnFlash(at.x, at.y + 0.5, at.z, water, r * 0.16, r * 0.45, 0.5, 'glow', 1, 1, 0.42);
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * TAU + rand(-0.15, 0.15);
+          const rr = r * rand(0.55, 1.0);
+          const p = this.starP(
+            at.x + Math.cos(a) * rr,
+            at.y + rand(0.15, 0.8),
+            at.z + Math.sin(a) * rr,
+            -Math.cos(a) * rand(0.9, 2.0),
+            rand(0.1, 0.5),
+            -Math.sin(a) * rand(0.9, 2.0),
+            rand(0.65, 1.15),
+            rand(0.09, 0.2),
+            0,
+            i % 4 === 0 ? white : water,
+            1.7,
+            0.1,
+            0.2,
+          );
+          if (p) {
+            p.orbit = (i % 2 === 0 ? 1 : -1) * rand(1.5, 2.8);
+            p.cx = at.x;
+            p.cz = at.z;
+          }
+        }
+        return;
+      }
+      case 6: {
+        for (let i = 0; i < 6; i++) {
+          this.spawnFlash(
+            at.x + fx * r * (0.08 + i * 0.11),
+            at.y + 0.95,
+            at.z + fz * r * (0.08 + i * 0.11),
+            i === 0 ? white : water,
+            r * (0.035 + i * 0.008),
+            r * (0.08 + i * 0.014),
+            0.18,
+            'glow',
+            0.22,
+            0.5,
+            0.58,
+            0,
+            0,
+            i * 0.012,
+          );
+        }
+        const tipX = at.x + fx * r * 0.78;
+        const tipZ = at.z + fz * r * 0.78;
+        this.spawnRing('ring', _v.set(tipX, at.y + 0.95, tipZ), {
+          color: white,
+          from: r * 0.035,
+          to: r * 0.22,
+          duration: 0.32,
+          opacity: 0.8,
+          spin: 3.4,
+          fadeIn: 0.02,
+          fadeOut: 0.7,
+          normal: _v2.set(fx, 0, fz),
+        });
+        this.spawnRing('ring', _v.set(tipX, at.y + 0.95, tipZ), {
+          color: water,
+          from: r * 0.06,
+          to: r * 0.34,
+          duration: 0.42,
+          delay: 0.05,
+          opacity: 0.55,
+          spin: -2.1,
+          fadeIn: 0.03,
+          fadeOut: 0.7,
+          normal: _v2.set(fx, 0, fz),
+        });
+        this.spawnFlash(tipX, at.y + 0.95, tipZ, white, 0.22, 0.9, 0.22, 'star', 1, 1, 0.85);
+        for (let i = 0; i < 14; i++) {
+          const a = facing + rand(-0.08, 0.08);
+          const sp = rand(5, 10);
+          this.starP(
+            at.x + fx * 0.3,
+            at.y + rand(0.7, 1.2),
+            at.z + fz * 0.3,
+            Math.sin(a) * sp,
+            rand(-0.2, 0.3),
+            Math.cos(a) * sp,
+            rand(0.24, 0.5),
+            rand(0.05, 0.12),
+            0,
+            i % 4 === 0 ? white : water,
+            1.9,
+            0.1,
+            0.25,
+          );
+        }
+        return;
+      }
+      case 7: {
+        this.spawnFlash(at.x, at.y + 3.2, at.z, water, r * 0.24, r * 0.68, 0.7, 'glow', 0.32, 2.9, 0.34, 0, -0.1);
+        for (let i = 0; i < 3; i++) {
+          this.spawnRing('ring', at, {
+            color: i === 0 ? white : i === 1 ? water : deep,
+            from: r * (0.1 + i * 0.06),
+            to: r * (0.95 - i * 0.15),
+            duration: 0.55 + i * 0.18,
+            delay: i * 0.05,
+            opacity: 0.62 - i * 0.12,
+            spin: i % 2 === 0 ? 1.4 : -1.8,
+            fadeIn: 0.03,
+            fadeOut: 0.7,
+          });
+        }
+        this.spawnFlash(at.x, at.y + 0.4, at.z, white, 0.6, 2.1, 0.3, 'star', 1, 1, 0.8);
+        for (let i = 0; i < 24; i++) {
+          const a = Math.random() * TAU;
+          const rr = r * Math.sqrt(Math.random()) * 0.35;
+          const p = this.starP(
+            at.x + Math.cos(a) * rr,
+            at.y + rand(3.2, 7.2),
+            at.z + Math.sin(a) * rr,
+            rand(-0.3, 0.3),
+            -rand(1.8, 4.0),
+            rand(-0.3, 0.3),
+            rand(0.9, 1.5),
+            rand(0.08, 0.18),
+            rand(0.03, 0.1),
+            i % 4 === 0 ? white : water,
+            1.6,
+            6.5,
+            0.1,
+          );
+          if (p) p.delay = rand(0, 0.35);
+        }
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * TAU;
+          const sp = rand(2.2, 5.5);
+          this.starP(
+            at.x + Math.cos(a) * 0.3,
+            at.y + 0.2,
+            at.z + Math.sin(a) * 0.3,
+            Math.cos(a) * sp,
+            rand(1.0, 3.4),
+            Math.sin(a) * sp,
+            rand(0.3, 0.65),
+            rand(0.08, 0.18),
+            0,
+            i % 3 === 0 ? white : water,
+            1.7,
+            4.5,
+            0.8,
+          );
+        }
+        return;
+      }
+      case 8: {
+        this.spawnRing('ring', at, {
+          color: water,
+          from: r * 0.12,
+          to: r * 0.78,
+          duration: 0.5,
+          opacity: 0.5,
+          spin: 2.6,
+          fadeIn: 0.02,
+          fadeOut: 0.72,
+        });
+        this.spawnFlash(at.x + fx * r * 0.2, at.y + 1.0, at.z + fz * r * 0.2, white, 0.4, 1.5, 0.25, 'star', 1, 1, 0.7);
+        this.streakBurst(_v.set(at.x + fx * r * 0.25, at.y + 1.1, at.z + fz * r * 0.25), water, 1.4, 12);
+        for (let i = 0; i < 26; i++) {
+          const a = Math.random() * TAU;
+          const sp = rand(3.0, 8.0);
+          this.starP(
+            at.x + Math.cos(a) * rand(0.2, r * 0.3),
+            at.y + rand(0.25, 2.0),
+            at.z + Math.sin(a) * rand(0.2, r * 0.3),
+            Math.cos(a) * sp,
+            rand(0.2, 2.6),
+            Math.sin(a) * sp,
+            rand(0.25, 0.6),
+            rand(0.08, 0.2),
+            0,
+            i % 5 === 0 ? white : i % 2 === 0 ? water : deep,
+            1.75,
+            1.6,
+            0.35,
+          );
+        }
+        for (let i = 0; i < 8; i++) {
+          const a = Math.random() * TAU;
+          this.sparkP(
+            at.x,
+            at.y + rand(0.4, 1.4),
+            at.z,
+            Math.cos(a) * rand(2.0, 5.0),
+            rand(0.5, 2.0),
+            Math.sin(a) * rand(2.0, 5.0),
+            rand(0.18, 0.4),
+            rand(0.04, 0.1),
+            0,
+            water,
+            rand(1.2, 1.7),
+            1.0,
+            1.2,
+          );
+        }
+        return;
+      }
+      case 9: {
+        const cx = at.x + fx * r * 0.28;
+        const cz = at.z + fz * r * 0.28;
+        const cy = at.y + 1.2;
+        this.spawnRing('ring', _v.set(cx, cy, cz), {
+          color: water,
+          from: r * 0.15,
+          to: r * 1.05,
+          duration: 1.05,
+          opacity: 0.72,
+          spin: 2.2,
+          aspectX: 1,
+          aspectY: 0.9,
+          fadeIn: 0.04,
+          fadeOut: 0.6,
+          normal: _v2.set(fx, 0, fz),
+        });
+        this.spawnRing('ring', at, {
+          color: deep,
+          from: r * 0.25,
+          to: r * 1.28,
+          duration: 1.2,
+          delay: 0.08,
+          opacity: 0.4,
+          spin: -1.6,
+          fadeIn: 0.05,
+          fadeOut: 0.65,
+        });
+        this.spawnRing('ring', _v.set(cx, cy, cz), {
+          color: white,
+          from: r * 0.08,
+          to: r * 0.55,
+          duration: 0.7,
+          delay: 0.04,
+          opacity: 0.55,
+          spin: -2.8,
+          fadeIn: 0.03,
+          fadeOut: 0.65,
+          normal: _v2.set(fx, 0, fz),
+        });
+        this.spawnFlash(cx, cy, cz, white, 0.45, 2.1, 0.7, 'star', 1, 1, 0.9);
+        this.spawnFlash(cx, cy, cz, water, 0.8, 3.0, 1.1, 'glow', 1, 1, 0.35);
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * TAU;
+          const rr = r * rand(0.3, 0.85);
+          const p = this.starP(
+            cx + Math.cos(a) * rr,
+            cy + Math.sin(a * 1.4) * rr * 0.5,
+            cz + Math.sin(a) * rr,
+            -Math.sin(a) * rand(2.0, 4.5),
+            rand(0.2, 1.4),
+            Math.cos(a) * rand(2.0, 4.5),
+            rand(0.5, 0.95),
+            rand(0.1, 0.22),
+            0,
+            i % 4 === 0 ? white : i % 2 === 0 ? water : deep,
+            1.8,
+            0.2,
+            0.3,
+          );
+          if (p) {
+            p.orbit = rand(1.6, 3.2);
+            p.cx = cx;
+            p.cz = cz;
+            p.delay = rand(0, 0.2);
+          }
+        }
+        return;
+      }
+      case 10: {
+        this.spawnRing('ring', at, {
+          color: 0xd8fbff,
+          from: r * 0.82,
+          to: r * 0.98,
+          duration: 0.85,
+          opacity: 0.62,
+          spin: 0,
+          aspectX: 1.1,
+          aspectY: 1,
+          fadeIn: 0.06,
+          fadeOut: 0.78,
+        });
+        this.spawnFlash(at.x, at.y + 0.12, at.z, 0xc9f6ff, r * 0.4, r * 1.05, 0.6, 'ring', 1.25, 0.9, 0.35);
+        this.spawnRing('ring', at, {
+          color: white,
+          from: r * 0.08,
+          to: r * 1.16,
+          duration: 0.5,
+          delay: 0.42,
+          opacity: 0.82,
+          spin: 1.2,
+          fadeIn: 0.02,
+          fadeOut: 0.72,
+        });
+        this.spawnFlash(at.x, at.y + 0.35, at.z, white, 0.3, 1.5, 0.3, 'star', 1, 1, 0.85, 0, 0, 0.42);
+        for (let i = 0; i < 22; i++) {
+          const a = (i / 22) * TAU + rand(-0.04, 0.04);
+          const p = this.starP(
+            at.x + Math.cos(a) * r * 0.1,
+            at.y + 0.3,
+            at.z + Math.sin(a) * r * 0.1,
+            Math.cos(a) * rand(2.4, 5.5),
+            rand(0.2, 1.2),
+            Math.sin(a) * rand(2.4, 5.5),
+            rand(0.55, 0.95),
+            rand(0.08, 0.18),
+            0,
+            i % 5 === 0 ? white : water,
+            1.65,
+            2.4,
+            0.35,
+          );
+          if (p) p.delay = 0.42;
+        }
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  // ------------------------------------------------------- new effect internals
+
+  private createChargeFx(): ChargeFx {
+    const group = new THREE.Group();
+    group.name = 'ChargeOrb';
+    group.visible = false;
+    this.root.add(group);
+
+    const coreMat = new THREE.SpriteMaterial({
+      map: this.tex.star,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: true,
+      fog: false,
+      opacity: 0,
+    });
+    const core = new THREE.Sprite(coreMat);
+    core.renderOrder = 28;
+    group.add(core);
+
+    const glowMat = new THREE.SpriteMaterial({
+      map: this.tex.glow,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: true,
+      fog: false,
+      opacity: 0,
+    });
+    const glow = new THREE.Sprite(glowMat);
+    glow.renderOrder = 27;
+    group.add(glow);
+
+    const haloMat = new THREE.SpriteMaterial({
+      map: this.tex.glow,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: true,
+      fog: false,
+      opacity: 0,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.renderOrder = 26;
+    group.add(halo);
+
+    const sphereMat = new THREE.MeshBasicMaterial({
+      color: AZURE,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+      opacity: 0,
+    });
+    const sphere = new THREE.Mesh(this.orbGeo, sphereMat);
+    sphere.frustumCulled = false;
+    sphere.renderOrder = 23;
+    group.add(sphere);
+
+    const rings: THREE.Mesh[] = [];
+    const ringMats: THREE.MeshBasicMaterial[] = [];
+    for (let i = 0; i < 2; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.tex.ring,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: true,
+        fog: false,
+        opacity: 0,
+      });
+      const mesh = new THREE.Mesh(this.ringGeo, mat);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 25 + i;
+      group.add(mesh);
+      rings.push(mesh);
+      ringMats.push(mat);
+    }
+
+    const bands: THREE.Mesh[] = [];
+    const bandMats: THREE.MeshBasicMaterial[] = [];
+    for (let i = 0; i < 2; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: true,
+        fog: false,
+        opacity: 0,
+      });
+      const mesh = new THREE.Mesh(this.orbBandGeo, mat);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 24;
+      group.add(mesh);
+      bands.push(mesh);
+      bandMats.push(mat);
+    }
+
+    // Four small lightning arcs: 4 arcs * 5 segments * 2 endpoints.
+    const arcPos = new Float32Array(4 * 5 * 2 * 3);
+    const arcAttr = new THREE.BufferAttribute(arcPos, 3).setUsage(THREE.DynamicDrawUsage);
+    const arcGeo = new THREE.BufferGeometry();
+    arcGeo.setAttribute('position', arcAttr);
+    const arcMat = new THREE.LineBasicMaterial({
+      color: 0xfff2b0,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    });
+    const arcs = new THREE.LineSegments(arcGeo, arcMat);
+    arcs.visible = false;
+    arcs.frustumCulled = false;
+    arcs.renderOrder = 29;
+    group.add(arcs);
+
+    return {
+      group,
+      core,
+      glow,
+      halo,
+      sphere,
+      coreMat,
+      glowMat,
+      haloMat,
+      sphereMat,
+      rings,
+      ringMats,
+      bands,
+      bandMats,
+      arcGeo,
+      arcAttr,
+      arcPos,
+      arcMat,
+      arcs,
+    };
+  }
+
+  private applyChargeLook(c: ChargeFx, kind: 'rasengan' | 'zoltraak' | 'thunder'): void {
+    if (kind === 'rasengan') {
+      this.setBrightColor(c.coreMat.color, 0xd8fbff, 1.5);
+      this.setBrightColor(c.glowMat.color, AZURE, 0.95);
+      this.setBrightColor(c.haloMat.color, 0x4db7e8, 0.8);
+      this.setBrightColor(c.sphereMat.color, 0x3cc8ff, 0.85);
+      for (let i = 0; i < c.ringMats.length; i++) {
+        this.setBrightColor(c.ringMats[i].color, i === 0 ? 0x9ff4ff : WARM_WHITE, 0.95);
+        c.rings[i].visible = true;
+      }
+      for (let i = 0; i < c.bandMats.length; i++) {
+        this.setBrightColor(c.bandMats[i].color, i === 0 ? AZURE : 0xbdf7ff, 1.0);
+        c.bands[i].visible = true;
+      }
+      c.arcs.visible = false;
+    } else if (kind === 'zoltraak') {
+      this.setBrightColor(c.coreMat.color, 0xf2e8ff, 2.3);
+      this.setBrightColor(c.glowMat.color, 0xc9b6ff, 1.4);
+      this.setBrightColor(c.haloMat.color, 0xa98bff, 1.0);
+      this.setBrightColor(c.sphereMat.color, 0xd8c8ff, 0.9);
+      this.setBrightColor(c.ringMats[0].color, 0xd8c8ff, 1.0);
+      c.rings[0].visible = true;
+      c.rings[1].visible = false;
+      c.bands[0].visible = false;
+      c.bands[1].visible = false;
+      c.arcs.visible = false;
+    } else {
+      this.setBrightColor(c.coreMat.color, WARM_WHITE, 2.3);
+      this.setBrightColor(c.glowMat.color, 0xffd87a, 1.5);
+      this.setBrightColor(c.haloMat.color, 0xffe6a3, 1.0);
+      this.setBrightColor(c.sphereMat.color, 0xffe08a, 1.1);
+      this.setBrightColor(c.ringMats[0].color, 0xffedb0, 1.15);
+      this.setBrightColor(c.ringMats[1].color, 0xfff6d8, 1.0);
+      c.rings[0].visible = true;
+      c.rings[1].visible = true;
+      this.setBrightColor(c.bandMats[0].color, 0xffe08a, 1.1);
+      c.bands[0].visible = true;
+      c.bands[1].visible = false;
+      this.setBrightColor(c.arcMat.color, 0xfff2b0, 1.2);
+      c.arcs.visible = true;
+    }
+  }
+
+  private updateChargeOrb(dt: number, elapsed: number): void {
+    const c = this.charge;
+    if (!this.chargeActive) {
+      if (c.group.visible) c.group.visible = false;
+      return;
+    }
+    c.group.visible = true;
+    const r = this.chargeRadius;
+    const ratio = this.chargeRatio;
+    const t = elapsed;
+    const pulse = 1 + 0.07 * Math.sin(t * 7.4) + 0.025 * Math.sin(t * 19.1);
+    const kind = this.chargeKind;
+
+    if (kind === 'rasengan') {
+      c.core.scale.setScalar(r * 0.82 * pulse);
+      c.glow.scale.setScalar(r * (1.85 + ratio * 0.5) * pulse);
+      c.halo.scale.setScalar(r * (2.9 + ratio * 0.7));
+      c.sphere.scale.setScalar(r * 0.82);
+      c.sphereMat.opacity = 0.36 + ratio * 0.12;
+      c.coreMat.opacity = 0.82;
+      c.glowMat.opacity = 0.34 + ratio * 0.12;
+      c.haloMat.opacity = 0.1 + ratio * 0.1;
+      for (let i = 0; i < c.rings.length; i++) {
+        const ring = c.rings[i];
+        ring.rotation.set(
+          Math.PI / 2 + Math.sin(t * (0.8 + i * 0.16) + i) * 0.7,
+          i * 1.5 + t * (0.5 + i * 0.22),
+          Math.cos(t * (0.7 + i * 0.1) + i) * 0.5,
+        );
+        ring.scale.setScalar(r * (1.25 + i * 0.38) * (1 + ratio * 0.2));
+        c.ringMats[i].opacity = (0.26 - i * 0.08) * (0.75 + ratio * 0.3);
+      }
+      for (let i = 0; i < c.bands.length; i++) {
+        const band = c.bands[i];
+        band.rotation.set(
+          t * (1.1 + i * 0.42) + i * 1.2,
+          t * (0.9 - i * 0.17) + i,
+          t * (1.4 + i * 0.22),
+        );
+        band.scale.setScalar(r * (1.35 + i * 0.3));
+        c.bandMats[i].opacity = (0.45 - i * 0.13) * (0.7 + ratio * 0.4);
+      }
+    } else if (kind === 'zoltraak') {
+      c.core.scale.setScalar(r * 0.8 * pulse);
+      c.glow.scale.setScalar(r * 1.8);
+      c.halo.scale.set(r * 0.42, r * 8.2, 1);
+      c.sphere.scale.setScalar(r * 0.42);
+      c.sphereMat.opacity = 0.4;
+      c.coreMat.opacity = 1;
+      c.glowMat.opacity = 0.5;
+      c.haloMat.opacity = 0.35;
+      const ring = c.rings[0];
+      ring.rotation.set(Math.PI / 2 + Math.sin(t * 1.3) * 0.22, t * 1.4, t * 0.35);
+      ring.scale.setScalar(r * 2.2);
+      c.ringMats[0].opacity = 0.32;
+      c.bands[0].visible = false;
+      c.bands[1].visible = false;
+    } else {
+      c.core.scale.setScalar(r * 1.05 * pulse);
+      c.glow.scale.setScalar(r * (3.4 + ratio) * (1 + 0.1 * Math.sin(t * 23)));
+      c.halo.scale.setScalar(r * (5.4 + ratio * 1.5));
+      c.sphere.scale.setScalar(r * 0.8);
+      c.sphereMat.opacity = 0.2 + ratio * 0.12;
+      c.coreMat.opacity = 1;
+      c.glowMat.opacity = 0.55 + ratio * 0.2;
+      c.haloMat.opacity = 0.16 + ratio * 0.16;
+      for (let i = 0; i < c.rings.length; i++) {
+        const ring = c.rings[i];
+        ring.rotation.set(
+          Math.PI / 2 + Math.sin(t * (1.1 + i) + i) * 0.9,
+          t * (1.4 + i * 0.6),
+          t * (0.8 + i * 0.4),
+        );
+        ring.scale.setScalar(r * (2.0 + i * 0.8));
+        c.ringMats[i].opacity = i === 0 ? 0.42 : 0.2;
+      }
+      c.bands[0].rotation.set(t * 2.1, t * 1.6, t * 2.8);
+      c.bands[0].scale.setScalar(r * 1.55);
+      c.bandMats[0].opacity = 0.35;
+
+      const arcPos = c.arcPos;
+      let k = 0;
+      for (let a = 0; a < 4; a++) {
+        const base = (a / 4) * TAU + t * (1.2 + a * 0.13);
+        let px = Math.cos(base) * r * 1.08;
+        let py = Math.sin(base * 1.7 + t * 2) * r * 0.5;
+        let pz = Math.sin(base) * r * 1.08;
+        for (let s = 1; s <= 5; s++) {
+          const ang = base + s * 0.5 + Math.sin(t * 9 + a * 3 + s) * 0.18;
+          const rad = r * (1.02 + 0.34 * Math.sin(t * 12 + s * 2 + a));
+          const nx = Math.cos(ang) * rad;
+          const ny = Math.sin(ang * 1.4 + t * 4 + s) * rad * 0.45;
+          const nz = Math.sin(ang) * rad;
+          arcPos[k++] = px;
+          arcPos[k++] = py;
+          arcPos[k++] = pz;
+          arcPos[k++] = nx;
+          arcPos[k++] = ny;
+          arcPos[k++] = nz;
+          px = nx;
+          py = ny;
+          pz = nz;
+        }
+      }
+      c.arcAttr.needsUpdate = true;
+      c.arcMat.opacity = 0.65 + 0.25 * Math.sin(t * 27);
+    }
+
+    this.chargeMote += dt;
+    const interval = kind === 'rasengan' ? 0.09 : kind === 'thunder' ? 0.12 : 0.18;
+    if (this.chargeMote >= interval) {
+      this.chargeMote %= interval;
+      const count = kind === 'rasengan' && ratio > 0.7 ? 2 : 1;
+      const origin = c.group.position;
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * TAU;
+        const rr = r * rand(1.0, 1.65);
+        const hex = kind === 'rasengan' ? (i === 0 ? WARM_WHITE : AZURE) : kind === 'zoltraak' ? 0xd8c8ff : 0xffedb0;
+        this.starP(
+          origin.x + Math.cos(a) * rr,
+          origin.y + rand(-0.4, 0.75) * r,
+          origin.z + Math.sin(a) * rr,
+          Math.cos(a) * rand(0.15, 0.65),
+          rand(0.25, 1.0),
+          Math.sin(a) * rand(0.15, 0.65),
+          rand(0.25, 0.55),
+          rand(0.05, 0.12) * (0.7 + r * 0.18),
+          0,
+          hex,
+          rand(1.5, 2.1),
+          0.05,
+          0.35,
+        );
+      }
+    }
+  }
+
+  private createTidalFx(): TidalFx {
+    const group = new THREE.Group();
+    group.name = 'TidalAura';
+    group.visible = false;
+    this.root.add(group);
+
+    const rings: THREE.Mesh[] = [];
+    const ringMats: THREE.MeshBasicMaterial[] = [];
+    for (let i = 0; i < 2; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.tex.ring,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: true,
+        fog: false,
+        opacity: 0,
+      });
+      this.setBrightColor(mat.color, i === 0 ? 0x9fefff : 0x6fd8ff, 0.9);
+      const mesh = new THREE.Mesh(this.ringGeo, mat);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 16;
+      group.add(mesh);
+      rings.push(mesh);
+      ringMats.push(mat);
+    }
+
+    const moteMat = new THREE.SpriteMaterial({
+      map: this.tex.glow,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: true,
+      fog: false,
+      opacity: 0.32,
+    });
+    this.setBrightColor(moteMat.color, 0x9fefff, 1.15);
+    const motes: THREE.Sprite[] = [];
+    for (let i = 0; i < 6; i++) {
+      const mote = new THREE.Sprite(moteMat);
+      mote.scale.setScalar(0.22);
+      mote.renderOrder = 17;
+      group.add(mote);
+      motes.push(mote);
+    }
+
+    return { group, rings, ringMats, motes, moteMat };
+  }
+
+  private updateTidalAura(dt: number, elapsed: number): void {
+    const t = this.tidal;
+    if (!this.tidalActive) {
+      if (t.group.visible) t.group.visible = false;
+      return;
+    }
+    t.group.visible = true;
+    const ringA = t.rings[0];
+    const ringB = t.rings[1];
+    ringA.rotation.set(-Math.PI / 2 + 0.24 + Math.sin(elapsed * 0.4) * 0.2, 0, elapsed * 0.28);
+    ringA.scale.setScalar(2.7 + Math.sin(elapsed * 0.65) * 0.14);
+    ringB.rotation.set(-Math.PI / 2 - 0.34, elapsed * 0.2, -elapsed * 0.22);
+    ringB.scale.setScalar(3.25 + Math.cos(elapsed * 0.52) * 0.16);
+    t.ringMats[0].opacity = 0.3 + 0.08 * Math.sin(elapsed * 1.3);
+    t.ringMats[1].opacity = 0.22 + 0.06 * Math.sin(elapsed * 1.1 + 2);
+
+    for (let i = 0; i < t.motes.length; i++) {
+      const a = elapsed * (0.36 + i * 0.045) + (i / t.motes.length) * TAU;
+      const rr = 0.95 + (i % 2) * 0.55;
+      t.motes[i].position.set(
+        Math.cos(a) * rr,
+        0.38 + Math.sin(elapsed * 0.8 + i * 1.3) * 0.34,
+        Math.sin(a) * rr,
+      );
+      t.motes[i].scale.setScalar(0.18 + 0.06 * Math.sin(elapsed * 2.1 + i));
+    }
+
+    this.tidalMote += dt;
+    if (this.tidalMote > 0.24) {
+      this.tidalMote = 0;
+      const a = Math.random() * TAU;
+      const rr = 1.1 + Math.random() * 0.75;
+      this.starP(
+        t.group.position.x + Math.cos(a) * rr,
+        t.group.position.y + rand(0.1, 0.9),
+        t.group.position.z + Math.sin(a) * rr,
+        Math.cos(a) * rand(0.15, 0.55),
+        rand(0.25, 0.9),
+        Math.sin(a) * rand(0.15, 0.55),
+        rand(0.35, 0.7),
+        rand(0.05, 0.11),
+        0,
+        Math.random() < 0.3 ? WARM_WHITE : 0x9fefff,
+        rand(1.4, 1.9),
+        0.03,
+        0.3,
+      );
+    }
+  }
+
+  private updateLasers(dt: number): void {
+    for (let i = this.lasers.length - 1; i >= 0; i--) {
+      const l = this.lasers[i];
+      if (!l.active) {
+        this.removeLaser(i);
+        continue;
+      }
+      l.t += dt;
+      const u = clamp(l.t / l.dur, 0, 1);
+      const env = smooth01(u / 0.06) * (1 - smooth01((u - 0.3) / 0.7));
+      const flicker = 0.88 + 0.12 * Math.sin(l.t * 100 + i);
+      l.coreMat.opacity = env * flicker;
+      l.haloMat.opacity = env * (l.charged ? 0.62 : 0.42) * flicker;
+      if (u >= 1) {
+        l.active = false;
+        this.removeLaser(i);
+      }
+    }
+  }
+
+  private removeLaser(index: number): void {
+    const l = this.lasers[index];
+    if (!l) return;
+    this.root.remove(l.group);
+    l.coreGeo.dispose();
+    l.haloGeo.dispose();
+    l.coreMat.dispose();
+    l.haloMat.dispose();
+    this.lasers.splice(index, 1);
+  }
+
+  private spawnLightning(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    color: number,
+    intensity: number,
+    delay: number,
+  ): void {
+    if (this.disposed) return;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (len < 0.05) {
+      this.spawnFlash(to.x, to.y, to.z, color, 0.4, 1.4, 0.22, 'star', 1, 1, 0.8);
+      return;
+    }
+    if (this.lightnings.length >= MAX_LIGHTNING) {
+      this.spawnFlash(to.x, to.y, to.z, color, 0.55, 1.7, 0.22, 'star', 1, 1, 0.85);
+      return;
+    }
+
+    const power = clamp(intensity, 0.35, 3);
+    const path = this.buildLightningLines(from, to);
+    const coreW = 0.035 + power * 0.022;
+    const haloW = 0.12 + power * 0.095;
+    const coreGeo = this.buildRibbonGeometry(path.lines, coreW);
+    const haloGeo = this.buildRibbonGeometry(path.lines, haloW);
+
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xf4fbff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      fog: false,
+    });
+    this.setBrightColor(coreMat.color, 0xf4fbff, 1.9);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+    });
+    this.setBrightColor(haloMat.color, color, 1.35);
+
+    const group = new THREE.Group();
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.renderOrder = 20;
+    halo.frustumCulled = false;
+    group.add(halo);
+    const core = new THREE.Mesh(coreGeo, coreMat);
+    core.renderOrder = 22;
+    core.frustumCulled = false;
+    group.add(core);
+    this.root.add(group);
+
+    this.lightnings.push({
+      active: true,
+      delay,
+      t: 0,
+      dur: 0.26 + power * 0.055,
+      group,
+      core,
+      halo,
+      coreMat,
+      haloMat,
+      coreGeo,
+      haloGeo,
+      intensity: power,
+    });
+
+    _v.set(dx / len, dy / len, dz / len);
+    this.spawnFlash(from.x, from.y, from.z, color, 0.35 + power * 0.3, 1.4 + power * 0.7, 0.2, 'star', 1, 1, 0.9, 0, 0, delay);
+    this.spawnFlash(from.x, from.y, from.z, WARM_WHITE, 0.18, 0.8, 0.15, 'glow', 1, 1, 0.75, 0, 0, delay);
+    this.spawnFlash(
+      from.x + dx * 0.5,
+      from.y + dy * 0.5,
+      from.z + dz * 0.5,
+      color,
+      0.35 + power * 0.2,
+      1.2 + power * 0.5,
+      0.2,
+      'glow',
+      0.6,
+      1.8,
+      0.3,
+      0,
+      0,
+      delay + 0.04,
+    );
+    this.spawnFlash(to.x, to.y, to.z, color, 0.5 + power * 0.25, 1.7 + power * 0.6, 0.24, 'star', 1, 1, 0.9, 0, 0, delay + 0.03);
+    this.spawnRing('ring', to, {
+      color,
+      from: 0.08 * power,
+      to: (0.55 + power * 0.18) * 1.6,
+      duration: 0.34,
+      delay: delay + 0.03,
+      opacity: 0.82,
+      spin: 2.6,
+      fadeIn: 0.02,
+      fadeOut: 0.68,
+      normal: _v,
+    });
+
+    for (let i = 0; i < path.tips.length; i++) {
+      const tip = path.tips[i];
+      this.spawnFlash(tip.x, tip.y, tip.z, color, 0.2 + power * 0.16, 0.8 + power * 0.35, 0.16, 'glow', 1, 1, 0.6, 0, 0, delay + 0.03 + i * 0.012);
+    }
+  }
+
+  private buildLightningLines(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+  ): { lines: THREE.Vector3[][]; tips: THREE.Vector3[] } {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+    const dir = new THREE.Vector3(dx / dist, dy / dist, dz / dist);
+    const ref = Math.abs(dir.y) > 0.92 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const side = new THREE.Vector3().crossVectors(dir, ref).normalize();
+    const up = new THREE.Vector3().crossVectors(side, dir).normalize();
+    const steps = clamp(Math.round(7 + dist * 0.45), 8, 16);
+    const jitter = Math.min(2.0, 0.16 + dist * 0.07);
+    const pts: THREE.Vector3[] = [];
+
+    for (let i = 0; i < steps; i++) {
+      const f = i / (steps - 1);
+      const amp = Math.sin(Math.PI * f) * jitter;
+      const p = new THREE.Vector3(
+        from.x + dx * f + side.x * rand(-amp, amp) + up.x * rand(-amp, amp) * 0.8,
+        from.y + dy * f + side.y * rand(-amp, amp) + up.y * rand(-amp, amp) * 0.8,
+        from.z + dz * f + side.z * rand(-amp, amp) + up.z * rand(-amp, amp) * 0.8,
+      );
+      pts.push(p);
+    }
+
+    const lines: THREE.Vector3[][] = [pts];
+    const tips: THREE.Vector3[] = [];
+    const forks = dist > 4 ? 3 : 2;
+    for (let b = 0; b < forks; b++) {
+      const idx = clamp(Math.round(steps * (0.22 + b * 0.23)), 1, steps - 2);
+      const start = pts[idx].clone();
+      const branchDir = dir
+        .clone()
+        .multiplyScalar(rand(0.3, 0.9))
+        .addScaledVector(side, rand(-1.1, 1.1))
+        .addScaledVector(up, rand(-0.9, 0.9))
+        .normalize();
+      const branchLen = Math.min(dist * 0.4, rand(0.7, 3.0));
+      const sub = 4;
+      const branch: THREE.Vector3[] = [start];
+      for (let s = 1; s <= sub; s++) {
+        const f = s / sub;
+        const amp = jitter * 0.7 * (1 - f);
+        branch.push(
+          new THREE.Vector3(
+            start.x + branchDir.x * branchLen * f + side.x * rand(-amp, amp),
+            start.y + branchDir.y * branchLen * f + up.y * rand(-amp, amp),
+            start.z + branchDir.z * branchLen * f + side.z * rand(-amp, amp),
+          ),
+        );
+      }
+      lines.push(branch);
+      tips.push(branch[branch.length - 1]);
+    }
+
+    return { lines, tips };
+  }
+
+  private buildRibbonGeometry(lines: THREE.Vector3[][], width: number): THREE.BufferGeometry {
+    const verts: number[] = [];
+    const dir = new THREE.Vector3();
+    const ref = new THREE.Vector3();
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+
+    for (const line of lines) {
+      for (let i = 0; i < line.length - 1; i++) {
+        const p0 = line[i];
+        const p1 = line[i + 1];
+        dir.subVectors(p1, p0);
+        if (dir.lengthSq() < 0.000001) continue;
+        dir.normalize();
+        if (Math.abs(dir.y) > 0.92) ref.set(1, 0, 0);
+        else ref.set(0, 1, 0);
+        a.crossVectors(dir, ref);
+        if (a.lengthSq() < 0.000001) a.set(1, 0, 0);
+        else a.normalize();
+        b.crossVectors(dir, a).normalize();
+
+        for (let o = 0; o < 2; o++) {
+          const ox = o === 0 ? a.x : b.x;
+          const oy = o === 0 ? a.y : b.y;
+          const oz = o === 0 ? a.z : b.z;
+          const w = width;
+          verts.push(
+            p0.x - ox * w, p0.y - oy * w, p0.z - oz * w,
+            p1.x - ox * w, p1.y - oy * w, p1.z - oz * w,
+            p0.x + ox * w, p0.y + oy * w, p0.z + oz * w,
+            p1.x - ox * w, p1.y - oy * w, p1.z - oz * w,
+            p1.x + ox * w, p1.y + oy * w, p1.z + oz * w,
+            p0.x + ox * w, p0.y + oy * w, p0.z + oz * w,
+          );
+        }
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+    return geo;
+  }
+
+  private updateLightning(dt: number): void {
+    for (let i = this.lightnings.length - 1; i >= 0; i--) {
+      const l = this.lightnings[i];
+      if (!l.active) {
+        this.removeLightning(i);
+        continue;
+      }
+      if (l.delay > 0) {
+        l.delay -= dt;
+        if (l.delay > 0) continue;
+      }
+      l.t += dt;
+      const u = clamp(l.t / l.dur, 0, 1);
+      const env = smooth01(l.t / 0.025) * (1 - smooth01((l.t - l.dur * 0.32) / (l.dur * 0.68)));
+      const flicker = 0.78 + 0.22 * Math.sin(l.t * 130 + i * 2.7);
+      l.coreMat.opacity = env * flicker;
+      l.haloMat.opacity = env * (0.38 + l.intensity * 0.13) * flicker;
+      if (u >= 1) {
+        l.active = false;
+        this.removeLightning(i);
+      }
+    }
+  }
+
+  private removeLightning(index: number): void {
+    const l = this.lightnings[index];
+    if (!l) return;
+    this.root.remove(l.group);
+    l.coreGeo.dispose();
+    l.haloGeo.dispose();
+    l.coreMat.dispose();
+    l.haloMat.dispose();
+    this.lightnings.splice(index, 1);
+  }
+
+  private createOrb(): OrbFx {
+    const group = new THREE.Group();
+    group.visible = false;
+    this.root.add(group);
+
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: true,
+    });
+    const core = new THREE.Mesh(this.orbGeo, coreMat);
+    core.frustumCulled = false;
+    core.renderOrder = 23;
+    group.add(core);
+
+    const shellMat = new THREE.MeshBasicMaterial({
+      color: AZURE,
+      transparent: true,
+      opacity: 0.4,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: true,
+    });
+    const shell = new THREE.Mesh(this.orbGeo, shellMat);
+    shell.frustumCulled = false;
+    shell.renderOrder = 22;
+    group.add(shell);
+
+    const bands: THREE.Mesh[] = [];
+    const bandMats: THREE.MeshBasicMaterial[] = [];
+    for (let i = 0; i < 3; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: AZURE,
+        transparent: true,
+        opacity: 0.5,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: true,
+      });
+      const band = new THREE.Mesh(this.orbBandGeo, mat);
+      band.frustumCulled = false;
+      band.renderOrder = 21;
+      group.add(band);
+      bands.push(band);
+      bandMats.push(mat);
+    }
+
+    const glowMat = new THREE.SpriteMaterial({
+      map: this.tex.glow,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: true,
+      fog: false,
+      opacity: 0.55,
+    });
+    const glow = new THREE.Sprite(glowMat);
+    glow.renderOrder = 24;
+    group.add(glow);
+
+    const haloMat = new THREE.SpriteMaterial({
+      map: this.tex.glow,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: true,
+      fog: false,
+      opacity: 0.25,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.renderOrder = 20;
+    group.add(halo);
+
+    return {
+      active: false,
+      kind: 'rasengan',
+      t: 0,
+      dur: 0.34,
+      group,
+      core,
+      shell,
+      glow,
+      halo,
+      coreMat,
+      shellMat,
+      glowMat,
+      haloMat,
+      bands,
+      bandMats,
+      fromX: 0,
+      fromY: 0,
+      fromZ: 0,
+      toX: 0,
+      toY: 0,
+      toZ: 0,
+      arcX: 0,
+      arcY: 0,
+      arcZ: 0,
+      radius: 1,
+      charged: false,
+      emit: 0,
+      spin: 0,
+    };
+  }
+
+  private acquireOrb(): OrbFx | null {
+    for (const o of this.orbs) {
+      if (!o.active) return o;
+    }
+    if (this.orbs.length >= MAX_ORBS) return null;
+    const o = this.createOrb();
+    this.orbs.push(o);
+    return o;
+  }
+
+  private spawnOrb(
+    kind: 'rasengan' | 'void',
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    radius: number,
+    charged: boolean,
+  ): void {
+    if (this.disposed) return;
+    const orb = this.acquireOrb();
+    const r = kind === 'rasengan' ? clamp(radius, 0.35, 3.4) : clamp(radius, 1.8, 4.2);
+    if (!orb) {
+      this.spawnFlash(to.x, to.y, to.z, kind === 'rasengan' ? AZURE : 0xa24dff, r * 0.9, r * 3.2, 0.4, 'star', 1, 1, 0.9);
+      return;
+    }
+
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    orb.active = true;
+    orb.kind = kind;
+    orb.t = 0;
+    orb.dur = kind === 'rasengan' ? clamp(0.28 + dist * 0.004, 0.28, 0.42) : clamp(0.55 + dist * 0.004, 0.55, 0.75);
+    orb.fromX = from.x;
+    orb.fromY = from.y;
+    orb.fromZ = from.z;
+    orb.toX = to.x;
+    orb.toY = to.y;
+    orb.toZ = to.z;
+    orb.radius = r;
+    orb.charged = charged;
+    orb.emit = 0;
+    orb.spin = rand(-1, 1);
+    orb.group.position.copy(from);
+    orb.group.scale.setScalar(1);
+    orb.group.visible = true;
+
+    if (kind === 'rasengan') {
+      const sideLen = Math.sqrt(dx * dx + dz * dz) || 1;
+      const sideOff = rand(-1, 1) * Math.min(1.1, dist * 0.032);
+      orb.arcX = (-dz / sideLen) * sideOff;
+      orb.arcY = rand(0.05, 0.4) * Math.min(1, dist * 0.03);
+      orb.arcZ = (dx / sideLen) * sideOff;
+
+      orb.coreMat.blending = THREE.AdditiveBlending;
+      orb.coreMat.transparent = true;
+      orb.coreMat.depthWrite = false;
+      orb.coreMat.needsUpdate = true;
+      this.setBrightColor(orb.coreMat.color, 0xd8fbff, 1.5);
+      orb.coreMat.opacity = 0.92;
+      orb.core.scale.setScalar(r * 0.72);
+
+      orb.shellMat.blending = THREE.AdditiveBlending;
+      orb.shellMat.transparent = true;
+      orb.shellMat.depthWrite = false;
+      orb.shellMat.needsUpdate = true;
+      this.setBrightColor(orb.shellMat.color, 0x4fd4ff, 1.05);
+      orb.shellMat.opacity = 0.34;
+      orb.shell.scale.setScalar(r * 0.94);
+
+      this.setBrightColor(orb.glowMat.color, AZURE, 1.05);
+      this.setBrightColor(orb.haloMat.color, 0x8bdcff, 0.8);
+      orb.glow.scale.setScalar(r * (charged ? 2.1 : 1.7));
+      orb.halo.scale.setScalar(r * (charged ? 3.2 : 2.6));
+      orb.glowMat.opacity = 0.36;
+      orb.haloMat.opacity = charged ? 0.18 : 0.12;
+
+      const colors = [AZURE, WARM_WHITE, 0x8feeff];
+      for (let i = 0; i < orb.bands.length; i++) {
+        this.setBrightColor(orb.bandMats[i].color, colors[i], i === 1 ? 1.08 : 0.95);
+        orb.bandMats[i].opacity = i === 1 ? 0.4 : 0.3;
+        orb.bands[i].visible = true;
+        orb.bands[i].scale.setScalar(r * (1.0 + i * 0.055));
+        orb.bands[i].rotation.set(i * 1.1, i * 1.7, i * 2.1);
+      }
+    } else {
+      orb.arcX = 0;
+      orb.arcY = 0;
+      orb.arcZ = 0;
+
+      orb.coreMat.blending = THREE.NormalBlending;
+      orb.coreMat.transparent = false;
+      orb.coreMat.depthWrite = true;
+      orb.coreMat.needsUpdate = true;
+      orb.coreMat.color.setHex(0x0b0318);
+      orb.coreMat.opacity = 1;
+      orb.core.scale.setScalar(r * 0.94);
+
+      orb.shellMat.blending = THREE.AdditiveBlending;
+      orb.shellMat.transparent = true;
+      orb.shellMat.depthWrite = false;
+      orb.shellMat.needsUpdate = true;
+      this.setBrightColor(orb.shellMat.color, 0x7c3bff, 1.35);
+      orb.shellMat.opacity = 0.5;
+      orb.shell.scale.setScalar(r * 1.02);
+
+      this.setBrightColor(orb.glowMat.color, 0xa24dff, 1.35);
+      this.setBrightColor(orb.haloMat.color, 0x8a4dff, 1.0);
+      orb.glow.scale.setScalar(r * 5.2);
+      orb.halo.scale.setScalar(r * 8.4);
+      orb.glowMat.opacity = 0.5;
+      orb.haloMat.opacity = 0.3;
+
+      const colors = [ROSE, AZURE, 0x9a4dff];
+      for (let i = 0; i < orb.bands.length; i++) {
+        this.setBrightColor(orb.bandMats[i].color, colors[i], 1.3);
+        orb.bandMats[i].opacity = i === 2 ? 0.34 : 0.58;
+        orb.bands[i].visible = true;
+        orb.bands[i].scale.setScalar(r * (1.04 + i * 0.045));
+        orb.bands[i].rotation.set(i * 1.2, i * 1.5, i * 2.4);
+      }
+    }
+
+    _v.set(dx / (dist || 1), dy / (dist || 1), dz / (dist || 1));
+    this.spawnFlash(from.x, from.y, from.z, kind === 'rasengan' ? AZURE : 0xa24dff, r * 0.5, r * 1.8, 0.24, 'glow', 1, 1, 0.55);
+    this.spawnRing('ring', from, {
+      color: kind === 'rasengan' ? AZURE : VOID,
+      from: r * 0.08,
+      to: r * 0.75,
+      duration: 0.34,
+      opacity: 0.55,
+      spin: 2.0,
+      fadeIn: 0.02,
+      fadeOut: 0.7,
+      normal: _v,
+    });
+    if (kind === 'rasengan' && charged) this.streakBurst(from, AZURE, 1.2, 7);
+  }
+
+  private updateOrbs(dt: number): void {
+    for (const orb of this.orbs) {
+      if (!orb.active) continue;
+      orb.t += dt;
+      const u = clamp(orb.t / orb.dur, 0, 1);
+      const travel = orb.kind === 'void' ? u : 1 - (1 - u) * (1 - u);
+      const arc = Math.sin(Math.PI * u);
+      const x = orb.fromX + (orb.toX - orb.fromX) * travel + orb.arcX * arc;
+      const y = orb.fromY + (orb.toY - orb.fromY) * travel + orb.arcY * arc;
+      const z = orb.fromZ + (orb.toZ - orb.fromZ) * travel + orb.arcZ * arc;
+      orb.group.position.set(x, y, z);
+
+      const grow = smooth01(u / 0.08);
+      const fade = 1 - smooth01((u - 0.93) / 0.07);
+      const pulse = orb.kind === 'rasengan' ? 1 + 0.04 * Math.sin(orb.t * 48) : 1 + 0.025 * Math.sin(orb.t * 27);
+      orb.group.scale.setScalar(grow * fade * pulse);
+
+      for (let i = 0; i < orb.bands.length; i++) {
+        const band = orb.bands[i];
+        if (orb.kind === 'rasengan') {
+          band.rotation.set(
+            orb.t * (2.5 + i * 0.5) + i * 1.1,
+            orb.t * (1.9 - i * 0.22) + i * 1.7,
+            orb.t * (3.1 + i * 0.35) + i * 2.1,
+          );
+        } else {
+          band.rotation.set(
+            i * 1.2 + orb.t * (0.55 + i * 0.18),
+            i * 1.5 + orb.spin * orb.t * 0.6,
+            i * 2.4 + orb.t * (1.1 - i * 0.15),
+          );
+        }
+      }
+      orb.glowMat.rotation = orb.t * (orb.kind === 'void' ? 0.9 : 1.8);
+      orb.haloMat.rotation = orb.t * (orb.kind === 'void' ? -0.6 : -1.3);
+
+      orb.emit += dt;
+      const interval = orb.kind === 'void' ? 0.014 : 0.02;
+      if (orb.emit > interval) {
+        orb.emit %= interval;
+        if (orb.kind === 'rasengan') {
+          for (let i = 0; i < 2; i++) {
+            this.starP(
+              x + rand(-0.35, 0.35) * orb.radius,
+              y + rand(-0.35, 0.35) * orb.radius,
+              z + rand(-0.35, 0.35) * orb.radius,
+              rand(-1.4, 1.4) - (orb.toX - orb.fromX) * 0.15,
+              rand(-0.4, 1.2),
+              rand(-1.4, 1.4) - (orb.toZ - orb.fromZ) * 0.15,
+              rand(0.2, 0.45),
+              rand(0.08, 0.2) * (0.7 + orb.radius * 0.2),
+              0,
+              i === 0 ? WARM_WHITE : AZURE,
+              rand(1.7, 2.3),
+              0.1,
+              0.5,
+            );
+          }
+        } else {
+          this.smokeP(
+            x + rand(-0.6, 0.6) * orb.radius,
+            y + rand(-0.6, 0.6) * orb.radius,
+            z + rand(-0.6, 0.6) * orb.radius,
+            rand(-0.5, 0.5),
+            rand(-0.3, 0.7),
+            rand(-0.5, 0.5),
+            rand(0.35, 0.75),
+            rand(0.6, 1.2) * orb.radius * 0.35,
+            rand(1.8, 3.0) * orb.radius * 0.35,
+            Math.random() < 0.5 ? 0x1b0526 : 0x2a0b3d,
+            rand(0.1, 0.18),
+          );
+          this.starP(
+            x + rand(-0.85, 0.85) * orb.radius,
+            y + rand(-0.85, 0.85) * orb.radius,
+            z + rand(-0.85, 0.85) * orb.radius,
+            rand(-1.0, 1.0),
+            rand(-0.4, 1.0),
+            rand(-1.0, 1.0),
+            rand(0.2, 0.5),
+            rand(0.1, 0.22) * (0.8 + orb.radius * 0.2),
+            0,
+            Math.random() < 0.25 ? ROSE : Math.random() < 0.5 ? AZURE : VOID,
+            rand(1.5, 2.2),
+            0.1,
+            0.4,
+          );
+        }
+      }
+
+      if (u >= 1) {
+        this.orbImpact(orb);
+        orb.active = false;
+        orb.group.visible = false;
+      }
+    }
+  }
+
+  private orbImpact(orb: OrbFx): void {
+    const x = orb.toX;
+    const y = orb.toY;
+    const z = orb.toZ;
+    const r = orb.radius;
+    const charged = orb.charged;
+
+    if (orb.kind === 'rasengan') {
+      this.spawnFlash(x, y, z, AZURE, 0.9 + r * 0.3, 2.4 + r * 1.1, 0.24, 'star', 1, 1, 0.95);
+      this.spawnFlash(x, y, z, WARM_WHITE, 0.4 + r * 0.25, 1.5 + r * 0.7, 0.2, 'glow', 1, 1, 0.9);
+      this.spawnFlash(x, y, z, AZURE, 0.8 + r * 0.3, 2.2 + r * 1.0, 0.5, 'ring', 1.1, 1.1, 0.35);
+      this.spawnRing('ring', _v.set(x, y, z), {
+        color: AZURE,
+        from: 0.1 + r * 0.08,
+        to: 1.1 + r * 0.85,
+        duration: 0.5,
+        opacity: 0.85,
+        spin: 1.8,
+        fadeIn: 0.02,
+        fadeOut: 0.68,
+      });
+      this.spawnRing('rune', _v.set(x, y, z), {
+        color: charged ? WARM_WHITE : 0xbdf7ff,
+        from: 0.15,
+        to: 0.9 + r * 0.55,
+        duration: 0.62,
+        opacity: 0.55,
+        spin: -2.2,
+        delay: 0.04,
+        fadeIn: 0.03,
+        fadeOut: 0.65,
+      });
+      if (charged) {
+        this.spawnRing('ring', _v.set(x, y, z), {
+          color: WARM_WHITE,
+          from: 0.2,
+          to: 2.1 + r * 1.2,
+          duration: 0.7,
+          opacity: 0.55,
+          spin: -1.2,
+          delay: 0.06,
+          fadeIn: 0.03,
+          fadeOut: 0.7,
+        });
+      }
+      this.streakBurst(_v.set(x, y, z), AZURE, 1.1 + r * 0.18, charged ? 12 : 8);
+    } else {
+      this.spawnRing('ring', _v.set(x, y, z), {
+        color: 0x8a4dff,
+        from: r * 2.6,
+        to: r * 0.18,
+        duration: 0.42,
+        opacity: 0.95,
+        spin: 2.2,
+        fadeIn: 0.02,
+        fadeOut: 0.5,
+      });
+      this.spawnRing('ring', _v.set(x, y, z), {
+        color: 0xc76bff,
+        from: r * 0.1,
+        to: r * 2.2,
+        duration: 0.72,
+        opacity: 0.68,
+        spin: -1.5,
+        delay: 0.06,
+        fadeIn: 0.04,
+        fadeOut: 0.7,
+      });
+      this.spawnRing('rune', _v.set(x, y, z), {
+        color: ROSE,
+        from: r * 0.4,
+        to: r * 1.8,
+        duration: 0.8,
+        opacity: 0.55,
+        spin: 0.8,
+        delay: 0.03,
+        fadeIn: 0.04,
+        fadeOut: 0.68,
+      });
+      this.spawnFlash(x, y, z, 0xb96bff, r * 1.2, r * 4.4, 0.6, 'star', 1, 1, 0.95);
+      this.spawnFlash(x, y, z, WARM_WHITE, r * 0.4, r * 1.6, 0.28, 'glow', 1, 1, 0.85);
+      this.spawnFlash(x, y, z, 0x6f2bff, r * 1.0, r * 3.6, 0.9, 'glow', 1, 1, 0.36);
+      this.spawnFlash(x, y, z, ROSE, r * 0.6, r * 2.0, 0.5, 'glow', 1.1, 1.1, 0.28);
+      this.spawnFlash(x, y, z, AZURE, r * 0.6, r * 2.0, 0.5, 'glow', 1.1, 1.1, 0.28);
+      this.streakBurst(_v.set(x, y, z), 0xa24dff, 1.6, 14);
+      for (let i = 0; i < 28; i++) {
+        const a = Math.random() * TAU;
+        const sp = rand(2.0, 8.0);
+        this.starP(
+          x + Math.cos(a) * r * 0.2,
+          y + rand(-0.6, 0.9) * r * 0.4,
+          z + Math.sin(a) * r * 0.2,
+          Math.cos(a) * sp,
+          rand(0.3, 4.0),
+          Math.sin(a) * sp,
+          rand(0.35, 0.8),
+          rand(0.1, 0.24),
+          0,
+          i % 5 === 0 ? WARM_WHITE : i % 3 === 0 ? ROSE : i % 2 === 0 ? AZURE : VOID,
+          rand(1.7, 2.4),
+          1.2,
+          0.9,
+        );
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * TAU;
+        this.smokeP(
+          x + Math.cos(a) * r * rand(0.2, 0.8),
+          y + rand(-0.3, 0.9) * r * 0.4,
+          z + Math.sin(a) * r * rand(0.2, 0.8),
+          Math.cos(a) * rand(0.5, 2.0),
+          rand(0.4, 1.8),
+          Math.sin(a) * rand(0.5, 2.0),
+          rand(0.7, 1.4),
+          rand(0.8, 1.6),
+          rand(2.2, 4.0),
+          i % 3 === 0 ? 0x1b0526 : 0x2a0b3d,
+          rand(0.14, 0.24),
+        );
+      }
+    }
+  }
+
+  private buildCleaveGeometry(points: THREE.Vector3[], width: number, color: number): THREE.BufferGeometry | null {
+    const verts: number[] = [];
+    const cols: number[] = [];
+    _col.setHex(color);
+    _col2.setHex(0xd04dff);
+    const auraR = (_col.r * 0.35 + _col2.r * 0.65) * 1.15;
+    const auraG = (_col.g * 0.35 + _col2.g * 0.65) * 1.15;
+    const auraB = (_col.b * 0.35 + _col2.b * 0.65) * 1.15;
+
+    for (let i = 0; i < points.length - 1; i++) {
+      const p0 = points[i];
+      const p1 = points[i + 1];
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const dz = p1.z - p0.z;
+      const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (len < 0.0001) continue;
+      const dxn = dx / len;
+      const dyn = dy / len;
+      const dzn = dz / len;
+
+      const refX = Math.abs(dyn) > 0.92 ? 1 : 0;
+      const refY = Math.abs(dyn) > 0.92 ? 0 : 1;
+      let ax = dyn * 0 - dzn * refY;
+      let ay = dzn * refX - dxn * 0;
+      let az = dxn * refY - dyn * refX;
+      const alen = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+      ax /= alen;
+      ay /= alen;
+      az /= alen;
+      const bx = dyn * az - dzn * ay;
+      const by = dzn * ax - dxn * az;
+      const bz = dxn * ay - dyn * ax;
+
+      const pushQuad = (ox: number, oy: number, oz: number, w: number, cr: number, cg: number, cb: number): void => {
+        verts.push(
+          p0.x - ox * w, p0.y - oy * w, p0.z - oz * w,
+          p1.x - ox * w, p1.y - oy * w, p1.z - oz * w,
+          p0.x + ox * w, p0.y + oy * w, p0.z + oz * w,
+          p1.x - ox * w, p1.y - oy * w, p1.z - oz * w,
+          p1.x + ox * w, p1.y + oy * w, p1.z + oz * w,
+          p0.x + ox * w, p0.y + oy * w, p0.z + oz * w,
+        );
+        for (let v = 0; v < 6; v++) cols.push(cr, cg, cb);
+      };
+
+      pushQuad(ax, ay, az, width, auraR, auraG, auraB);
+      pushQuad(bx, by, bz, width, auraR, auraG, auraB);
+      pushQuad(ax, ay, az, width * 0.22, 1.9, 1.9, 1.9);
+      pushQuad(bx, by, bz, width * 0.22, 1.9, 1.9, 1.9);
+    }
+
+    if (verts.length === 0) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cols), 3));
+    geo.computeBoundingSphere();
+    return geo;
+  }
+
+  private updateCleaves(dt: number): void {
+    for (let i = this.cleaves.length - 1; i >= 0; i--) {
+      const c = this.cleaves[i];
+      if (!c.active) {
+        this.removeCleave(i);
+        continue;
+      }
+      c.t += dt;
+      const u = clamp(c.t / c.dur, 0, 1);
+      const wound = smooth01(u / 0.06);
+      const fade = 1 - smooth01((u - 0.28) / 0.72);
+      c.mat.opacity = wound * fade;
+      const ghost = smooth01((u - 0.06) / 0.2) * (1 - smooth01((u - 0.18) / 0.82));
+      c.ghostMat.opacity = ghost * 0.26;
+      if (u >= 1) {
+        c.active = false;
+        this.removeCleave(i);
+      }
+    }
+  }
+
+  private removeCleave(index: number): void {
+    const c = this.cleaves[index];
+    if (!c) return;
+    this.root.remove(c.group);
+    c.geo.dispose();
+    c.mat.dispose();
+    c.ghostMat.dispose();
+    this.cleaves.splice(index, 1);
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -1805,6 +4158,31 @@ export class SpellVfx {
       s.active = false;
       s.group.visible = false;
     }
+    this.chargeActive = false;
+    this.charge.group.visible = false;
+    this.tidalActive = false;
+    this.tidal.group.visible = false;
+    for (const o of this.orbs) {
+      o.active = false;
+      o.group.visible = false;
+    }
+    for (const l of this.lasers) {
+      l.active = false;
+      l.coreGeo.dispose();
+      l.haloGeo.dispose();
+    }
+    for (const l of this.lightnings) {
+      l.active = false;
+      l.coreGeo.dispose();
+      l.haloGeo.dispose();
+    }
+    for (const c of this.cleaves) {
+      c.active = false;
+      c.geo.dispose();
+    }
+    this.charge.arcGeo.dispose();
+    this.orbGeo.dispose();
+    this.orbBandGeo.dispose();
 
     const materials = new Set<THREE.Material>();
     this.root.traverse((obj) => {
@@ -1839,6 +4217,10 @@ export class SpellVfx {
     this.meteors.length = 0;
     this.pillars.length = 0;
     this.storms.length = 0;
+    this.lasers.length = 0;
+    this.lightnings.length = 0;
+    this.orbs.length = 0;
+    this.cleaves.length = 0;
   }
 
   // --------------------------------------------------------------- particles
