@@ -1,6 +1,11 @@
 import portraitMage from '../assets/seraphine-bust.webp';
 import portraitWarrior from '../assets/seraphine-warrior-bust.webp';
 import portraitRanger from '../assets/seraphine-ranger-bust.webp';
+import portraitElianMage from '../assets/elian-mage-bust.webp';
+import portraitElianWarrior from '../assets/elian-warrior-bust.webp';
+import portraitElianRanger from '../assets/elian-ranger-bust.webp';
+import fullSeraphine from '../assets/seraphine-full.webp';
+import fullElian from '../assets/elian-full.webp';
 import type { Enemy } from '../game/Enemies';
 import {
   RARITIES,
@@ -12,6 +17,7 @@ import {
 } from '../game/content';
 import { INVENTORY_SIZE, type Pilgrim } from '../game/Pilgrim';
 import { CLASS_ORDER, HERO_CLASSES } from '../game/classes';
+import { HEROES, HERO_ORDER } from '../game/heroes';
 import {
   ROOT_POS,
   SKILL_LINKS,
@@ -21,6 +27,7 @@ import {
 } from '../game/skills';
 import type {
   ClassId,
+  HeroId,
   Item,
   ItemSlot,
   PanelName,
@@ -32,10 +39,14 @@ import type {
 } from '../game/types';
 import { Minimap, type MapLocations } from './Minimap';
 
-const CLASS_PORTRAITS: Record<ClassId, string> = {
-  mage: portraitMage,
-  warrior: portraitWarrior,
-  ranger: portraitRanger,
+const HERO_PORTRAITS: Record<HeroId, Record<ClassId, string>> = {
+  seraphine: { mage: portraitMage, warrior: portraitWarrior, ranger: portraitRanger },
+  elian: { mage: portraitElianMage, warrior: portraitElianWarrior, ranger: portraitElianRanger },
+};
+
+const HERO_FULL: Record<HeroId, string> = {
+  seraphine: fullSeraphine,
+  elian: fullElian,
 };
 
 export interface QuestState {
@@ -44,6 +55,7 @@ export interface QuestState {
   bossAvailable: boolean;
   bossActive: boolean;
   bossDefeated: boolean;
+  sandbox: boolean;
 }
 
 export interface TargetInfo {
@@ -55,7 +67,7 @@ export interface TargetInfo {
 }
 
 export interface UICallbacks {
-  onClassChosen: (classId: ClassId) => void;
+  onClassChosen: (classId: ClassId, heroId: HeroId, sandbox: boolean) => void;
   onContinue: () => void;
   onSpell: (spell: SpellId) => void;
   onInteract: () => void;
@@ -119,6 +131,7 @@ export class UI {
     bossAvailable: false,
     bossActive: false,
     bossDefeated: false,
+    sandbox: false,
   };
   private toastTimers = new Map<HTMLElement, number>();
   private bannerTimer = 0;
@@ -130,6 +143,8 @@ export class UI {
   private lastTargetText = '';
   private lastTargetHp = -1;
   private hasSave = false;
+  private selectedHero: HeroId = 'seraphine';
+  private sandboxChoice = false;
   private readonly spellSlots = Array.from(document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]'));
 
   private readonly titleScreen = byId('title-screen');
@@ -143,6 +158,12 @@ export class UI {
   private readonly classScreen = byId('class-select');
   private readonly classGrid = byId('class-grid');
   private readonly classBack = byId<HTMLButtonElement>('class-back');
+  private readonly heroChoice = byId('hero-choice');
+  private readonly hudName = byId('hud-name');
+  private readonly journalHeroName = byId('journal-hero-name');
+  private readonly sandboxToggle = byId<HTMLInputElement>('sandbox-toggle');
+  private readonly sandboxLabel = document.querySelector<HTMLElement>('.sandbox-toggle');
+  private readonly vitalsPanel = byId('hud-vitals');
   private readonly btnDash = byId<HTMLButtonElement>('btn-dash');
   private readonly hudTitle = byId('hud-title');
   private readonly journalPath = byId('journal-path');
@@ -244,10 +265,12 @@ export class UI {
 
   constructor(callbacks: UICallbacks) {
     this.callbacks = callbacks;
-    for (const url of Object.values(CLASS_PORTRAITS)) {
-      const image = new Image();
-      image.decoding = 'async';
-      image.src = url;
+    for (const byClass of Object.values(HERO_PORTRAITS)) {
+      for (const url of Object.values(byClass)) {
+        const image = new Image();
+        image.decoding = 'async';
+        image.src = url;
+      }
     }
     this.portraitImage.src = portraitMage;
     document.querySelectorAll<HTMLElement>('.sheet.panel').forEach((panel) => {
@@ -255,6 +278,9 @@ export class UI {
     });
     this.createConfirmLayer();
     this.buildClassSelect();
+    this.sandboxToggle.addEventListener('change', () => {
+      this.setSandboxChoice(this.sandboxToggle.checked);
+    });
     this.bindTitle();
     this.bindHud();
     this.bindPanels();
@@ -265,6 +291,8 @@ export class UI {
 
   setPilgrim(pilgrim: Pilgrim): void {
     this.pilgrim = pilgrim;
+    this.selectedHero = pilgrim.heroId;
+    this.sandboxChoice = pilgrim.sandbox;
     this.autoEquipToggle.checked = pilgrim.autoEquip;
     this.applyClassIdentity();
   }
@@ -272,13 +300,19 @@ export class UI {
   private applyClassIdentity(): void {
     if (!this.pilgrim) return;
     const cls = HERO_CLASSES[this.pilgrim.classId];
+    const hero = HEROES[this.pilgrim.heroId];
+    this.hudName.textContent = hero.name;
+    this.journalHeroName.textContent = hero.name;
     this.hudTitle.textContent = cls.name;
-    this.hudTitle.title = `${cls.role} · ${cls.epithet}`;
+    this.hudTitle.title = `${hero.name} · ${cls.role} · ${cls.epithet}`;
     this.journalPath.textContent = `Path · ${cls.name} — ${cls.role}`;
-    this.portraitImage.src = CLASS_PORTRAITS[this.pilgrim.classId];
-    this.portraitImage.alt = `${cls.name} portrait`;
+    this.vitalsPanel.classList.toggle('sandbox', this.pilgrim.sandbox);
+    this.portraitImage.src = HERO_PORTRAITS[this.pilgrim.heroId][this.pilgrim.classId];
+    this.portraitImage.alt = `${hero.name}, ${cls.name} portrait`;
     document.documentElement.style.setProperty('--class-accent', cls.accent);
     document.documentElement.style.setProperty('--class-accent-rgb', cls.accentRgb);
+    document.documentElement.style.setProperty('--hero-accent', hero.accent);
+    document.documentElement.style.setProperty('--hero-full', `url('${HERO_FULL[this.pilgrim.heroId]}')`);
     const basic = this.spellSlots.find((slot) => slot.dataset.spell === 'bolt');
     if (basic) {
       basic.style.setProperty('--school', cls.accent);
@@ -298,6 +332,10 @@ export class UI {
     window.clearTimeout(this.classHideTimer);
     this.hideConfirm();
     this.closePanels(false);
+    if (this.pilgrim) this.selectedHero = this.pilgrim.heroId;
+    this.setSandboxChoice(this.pilgrim ? this.pilgrim.sandbox : this.sandboxChoice);
+    this.updateHeroChoice();
+    this.applyHeroArt();
     this.classScreen.classList.remove('hidden');
     void this.classScreen.offsetWidth;
     this.classScreen.classList.add('is-visible');
@@ -325,7 +363,7 @@ export class UI {
   private buildClassSelect(): void {
     this.classGrid.innerHTML = CLASS_ORDER.map((id) => {
       const cls = HERO_CLASSES[id];
-      return `<button class="class-card" type="button" data-class="${id}" style="--class-accent:${cls.accent};--class-accent-rgb:${cls.accentRgb};--class-art:url('${CLASS_PORTRAITS[id]}')">
+      return `<button class="class-card" type="button" data-class="${id}" style="--class-accent:${cls.accent};--class-accent-rgb:${cls.accentRgb};--class-art:url('${HERO_PORTRAITS[this.selectedHero][id]}')">
         <span class="class-card-glow"></span>
         <span class="class-art" aria-hidden="true"></span>
         <span class="class-emblem"><svg><use href="#${cls.glyph}"></use></svg></span>
@@ -342,13 +380,59 @@ export class UI {
       card.addEventListener('click', () => {
         const id = card.dataset.class as ClassId | undefined;
         if (!id) return;
+        this.sandboxChoice = this.sandboxToggle.checked;
         this.hideClassSelect();
-        this.callbacks.onClassChosen(id);
+        this.callbacks.onClassChosen(id, this.selectedHero, this.sandboxChoice);
       });
     }
+    this.buildHeroChoice();
     this.classBack.addEventListener('click', () => {
       this.hideClassSelect();
     });
+  }
+
+  private buildHeroChoice(): void {
+    this.heroChoice.innerHTML = HERO_ORDER.map((id) => {
+      const hero = HEROES[id];
+      return `<button class="hero-option" type="button" data-hero="${id}" aria-pressed="false" style="--hero-accent:${hero.accent};--hero-accent-rgb:${hero.accentRgb}">
+        <span class="hero-portrait" style="background-image:url('${HERO_PORTRAITS[id].mage}')"></span>
+        <span class="hero-copy"><strong>${hero.name}</strong><small>${hero.tagline}</small></span>
+      </button>`;
+    }).join('');
+    for (const button of this.heroChoice.querySelectorAll<HTMLButtonElement>('.hero-option')) {
+      button.addEventListener('click', () => {
+        const id = button.dataset.hero as HeroId | undefined;
+        if (id) this.selectHero(id);
+      });
+    }
+    this.updateHeroChoice();
+  }
+
+  private selectHero(hero: HeroId): void {
+    this.selectedHero = hero;
+    this.updateHeroChoice();
+    this.applyHeroArt();
+  }
+
+  private updateHeroChoice(): void {
+    for (const button of this.heroChoice.querySelectorAll<HTMLButtonElement>('.hero-option')) {
+      const active = button.dataset.hero === this.selectedHero;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  private setSandboxChoice(value: boolean): void {
+    this.sandboxToggle.checked = value;
+    this.sandboxLabel?.classList.toggle('is-on', value);
+  }
+
+  private applyHeroArt(): void {
+    for (const card of this.classGrid.querySelectorAll<HTMLButtonElement>('.class-card')) {
+      const id = card.dataset.class as ClassId | undefined;
+      if (!id) continue;
+      card.style.setProperty('--class-art', `url('${HERO_PORTRAITS[this.selectedHero][id]}')`);
+    }
   }
 
   attachMinimap(locations: MapLocations): void {
@@ -363,6 +447,8 @@ export class UI {
 
   showTitle(hasSave: boolean, save: SaveData | null = null, completed = save?.bossDefeated ?? false): void {
     this.hasSave = hasSave;
+    this.selectedHero = save?.heroId === 'elian' ? 'elian' : 'seraphine';
+    this.sandboxChoice = Boolean(save?.sandbox);
     this.hideConfirm();
     this.hideClassSelect(true);
     this.clearTargetUI();
@@ -388,9 +474,11 @@ export class UI {
       const pathName = save.classId && HERO_CLASSES[save.classId]
         ? HERO_CLASSES[save.classId].name
         : 'Dawnsworn';
+      const heroName = HEROES[save.heroId === 'elian' ? 'elian' : 'seraphine'].name;
+      const prefix = save.sandbox ? 'Sandbox · ' : '';
       this.titleSaveNote.textContent = save.bossDefeated
-        ? `${pathName} · Level ${save.level ?? 1} · The dawn remembers`
-        : `${pathName} · Level ${save.level ?? 1} · ${lit} of 3 Halo Stones · ${minutes} min`;
+        ? `${prefix}${heroName} · ${pathName} · Level ${save.level ?? 1} · The dawn remembers`
+        : `${prefix}${heroName} · ${pathName} · Level ${save.level ?? 1} · ${lit} of 3 Halo Stones · ${minutes} min`;
       this.titleSaveNote.classList.remove('hidden');
     } else {
       this.titleSaveNote.classList.add('hidden');
@@ -1024,6 +1112,9 @@ export class UI {
       text = 'The dawn remembers. Wander in the light.';
       progress = '✦';
       short = 'The dawn remembers';
+    } else if (quest.sandbox && litCount < 3) {
+      text = 'All arts are unsealed. The Halo Stones and the Crownless Arch are open.';
+      short = 'The veil is thin';
     } else if (litCount >= 3) {
       text = 'Walk beneath the Crownless Arch. The way is open.';
       progress = '3 / 3';

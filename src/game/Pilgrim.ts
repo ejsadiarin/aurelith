@@ -7,9 +7,11 @@ import {
 } from './content';
 import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
 import { HERO_CLASSES, isClassId } from './classes';
+import { HEROES, isHeroId } from './heroes';
 import type {
   ClassId,
   DerivedStats,
+  HeroId,
   Item,
   ItemSlot,
   SaveData,
@@ -86,6 +88,8 @@ function equippedFallback(): Record<ItemSlot, Item | null> {
 
 export class Pilgrim {
   classId: ClassId = 'mage';
+  heroId: HeroId = 'seraphine';
+  sandbox = false;
   level = 1;
   xp = 0;
   skillPoints = 1;
@@ -122,19 +126,63 @@ export class Pilgrim {
 
   stats: DerivedStats = this.computeStats(equippedFallback());
 
-  constructor(save?: SaveData | null, classId: ClassId = 'mage') {
+  constructor(
+    save?: SaveData | null,
+    classId: ClassId = 'mage',
+    heroId: HeroId = 'seraphine',
+    sandbox = false,
+  ) {
     if (save) {
       this.restore(save);
     } else {
       this.classId = isClassId(classId) ? classId : 'mage';
-      this.recompute(true);
-      this.hp = this.stats.maxHp;
-      this.mana = this.stats.maxMana;
+      this.heroId = isHeroId(heroId) ? heroId : 'seraphine';
+      if (sandbox) {
+        this.enterSandbox();
+      } else {
+        this.recompute(true);
+        this.hp = this.stats.maxHp;
+        this.mana = this.stats.maxMana;
+      }
     }
   }
 
   get heroClass() {
     return HERO_CLASSES[this.classId];
+  }
+
+  get hero() {
+    return HEROES[this.heroId];
+  }
+
+  setHero(heroId: HeroId): void {
+    if (!isHeroId(heroId)) return;
+    this.heroId = heroId;
+  }
+
+  /** A testing run with every art, star and relic already open. */
+  enterSandbox(): void {
+    this.sandbox = true;
+    this.level = 15;
+    this.xp = 0;
+    this.skillPoints = 0;
+    this.skills = new Set(SKILL_NODES.map((node) => node.id));
+    this.litShrines = { verdant: false, tide: false, sun: false };
+    this.bossDefeated = false;
+    this.dead = false;
+    this.shield = 0;
+    this.shieldTimer = 0;
+    this.invuln = 0;
+    this.autoEquip = true;
+    this.equipped = equippedFallback();
+    for (const slot of ITEM_SLOTS) {
+      this.equipped[slot] = createItem({ slot, minRarity: 'legendary', level: 15 });
+    }
+    this.inventory = ITEM_SLOTS.map((slot) =>
+      createItem({ slot, minRarity: 'legendary', level: 15 }),
+    );
+    this.itemsFound = 8;
+    this.recompute(true);
   }
 
   get basicCooldown(): number {
@@ -418,6 +466,8 @@ export class Pilgrim {
 
   private restore(save: SaveData): void {
     this.classId = isClassId(save.classId) ? save.classId : 'mage';
+    this.heroId = isHeroId(save.heroId) ? save.heroId : 'seraphine';
+    this.sandbox = Boolean(save.sandbox);
     this.level = clamp(Math.floor(isFiniteNumber(save.level) ? save.level : 1), 1, 15);
     this.xp = Math.max(0, isFiniteNumber(save.xp) ? save.xp : 0);
     this.skillPoints = Math.max(0, isFiniteNumber(save.skillPoints) ? save.skillPoints : 0);
@@ -465,6 +515,8 @@ export class Pilgrim {
     return {
       version: SAVE_VERSION,
       classId: this.classId,
+      heroId: this.heroId,
+      sandbox: this.sandbox,
       level: this.level,
       xp: this.xp,
       skillPoints: this.skillPoints,

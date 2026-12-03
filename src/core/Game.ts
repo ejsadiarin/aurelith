@@ -14,7 +14,7 @@ import { EnemyManager, type Enemy } from '../game/Enemies';
 import { SPELLS, createItem, itemScore } from '../game/content';
 import { Pilgrim } from '../game/Pilgrim';
 import { HERO_CLASSES } from '../game/classes';
-import type { ClassId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
+import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
 
 type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
@@ -289,7 +289,7 @@ export class Game {
     });
 
     this.ui = new UI({
-      onClassChosen: (classId) => this.startNewJourney(classId),
+      onClassChosen: (classId, heroId, sandbox) => this.startNewJourney(classId, heroId, sandbox),
       onContinue: () => this.continueJourney(),
       onSpell: (spell) => this.castFromUI(spell),
       onInteract: () => this.interact(),
@@ -342,7 +342,10 @@ export class Game {
     this.ui.hideBoot();
     const save = Pilgrim.load();
     this.preferredMuted = save?.muted ?? localStorage.getItem('aurelith.muted') === '1';
-    if (save?.classId) this.mage.setClass(save.classId);
+    if (save) {
+      if (save.heroId === 'seraphine' || save.heroId === 'elian') this.mage.setHero(save.heroId);
+      if (save.classId) this.mage.setClass(save.classId);
+    }
     this.ui.showTitle(Pilgrim.hasSave(), save);
     this.ui.setMuted(this.preferredMuted);
   }
@@ -2124,7 +2127,7 @@ export class Game {
       }
     }
 
-    const allLit = this.pilgrim.litShrineCount >= 3;
+    const allLit = this.pilgrim.sandbox || this.pilgrim.litShrineCount >= 3;
     if (
       allLit &&
       !this.bossSpawned &&
@@ -2183,7 +2186,7 @@ export class Game {
 
   private beginBossEncounter(): void {
     if (!this.pilgrim || this.bossSpawned || this.pilgrim.bossDefeated) return;
-    if (this.pilgrim.litShrineCount < 3) return;
+    if (!this.pilgrim.sandbox && this.pilgrim.litShrineCount < 3) return;
     this.bossSpawned = true;
     this.activeShrine = null;
     this.clearTarget();
@@ -2582,11 +2585,15 @@ export class Game {
     this.save();
   }
 
-  private startNewJourney(classId: ClassId = 'mage'): void {
+  private startNewJourney(
+    classId: ClassId = 'mage',
+    heroId: HeroId = 'seraphine',
+    sandbox = false,
+  ): void {
     Pilgrim.clearSave();
     this.ui.hideVictory();
     this.ui.hideDeath();
-    this.beginJourney(null, classId);
+    this.beginJourney(null, classId, heroId, sandbox);
   }
 
   private continueJourney(): void {
@@ -2600,11 +2607,17 @@ export class Game {
     this.beginJourney(save);
   }
 
-  private beginJourney(save: SaveData | null, classId: ClassId = 'mage'): void {
+  private beginJourney(
+    save: SaveData | null,
+    classId: ClassId = 'mage',
+    heroId: HeroId = 'seraphine',
+    sandbox = false,
+  ): void {
     this.started = true;
     this.ui.closePanels(false);
-    this.pilgrim = new Pilgrim(save, classId);
+    this.pilgrim = new Pilgrim(save, classId, heroId, sandbox);
     this.pilgrim.muted = this.preferredMuted;
+    this.mage.setHero(this.pilgrim.heroId);
     this.mage.setClass(this.pilgrim.classId);
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setMuted(this.pilgrim.muted);
@@ -2651,7 +2664,7 @@ export class Game {
       this.world.awakenShrine(id, this.pilgrim.litShrines[id]);
     }
     this.world.awakenCrown(
-      this.pilgrim.litShrineCount >= 3 || this.pilgrim.bossDefeated,
+      this.pilgrim.sandbox || this.pilgrim.litShrineCount >= 3 || this.pilgrim.bossDefeated,
     );
 
     this.enemies.clearAllEnemies(true);
@@ -2679,13 +2692,15 @@ export class Game {
     this.ui.updateVitals(this.pilgrim, false);
     this.ui.setInteraction(null);
     this.ui.showBanner(
-      'THE HALO FIELDS',
-      'The Last Green Dream',
+      this.pilgrim.sandbox ? 'SANDBOX · THE VEIL IS THIN' : 'THE HALO FIELDS',
+      this.pilgrim.sandbox ? 'Every Light Unsealed' : 'The Last Green Dream',
       this.pilgrim.bossDefeated
         ? 'The dawn remembers. Wander in the light.'
-        : this.pilgrim.litShrineCount >= 3
-          ? 'The Crownless Arch is waiting.'
-          : 'Awaken the three Halo Stones.',
+        : this.pilgrim.sandbox
+          ? 'All arts, stars and relics are open. The Halo Stones and the Crownless Arch await.'
+          : this.pilgrim.litShrineCount >= 3
+            ? 'The Crownless Arch is waiting.'
+            : 'Awaken the three Halo Stones.',
       5000,
     );
     this.ui.setMuted(this.pilgrim.muted);
@@ -2707,7 +2722,10 @@ export class Game {
     return {
       lit: { ...lit },
       activeShrine: this.activeShrine,
-      bossAvailable: (this.pilgrim?.litShrineCount ?? 0) >= 3 && !this.pilgrim?.bossDefeated,
+      bossAvailable:
+        (this.pilgrim?.sandbox || (this.pilgrim?.litShrineCount ?? 0) >= 3) &&
+        !this.pilgrim?.bossDefeated,
+      sandbox: Boolean(this.pilgrim?.sandbox),
       bossActive: Boolean(this.enemies.activeBoss),
       bossDefeated: Boolean(this.pilgrim?.bossDefeated),
     };

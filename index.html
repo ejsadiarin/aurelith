@@ -180,11 +180,23 @@
         <header class="class-head">
           <p class="eyebrow">THE DAWN TAKES THREE SHAPES</p>
           <h2 id="class-title">Choose Your Path</h2>
-          <p class="class-intro">Seraphine is the last of the Dawnsworn. The light can be carried as a hymn, a blade, or a horizon. Each path changes her raiment, her instincts and the way she meets the dark.</p>
+          <p class="class-intro">The last of the Dawnsworn remains. The light can be carried as a hymn, a blade, or a horizon. Each path changes the raiment, the instincts and the way the dark is met.</p>
+          <div class="hero-choice-wrap">
+            <span class="hero-choice-label">Who carries the dawn</span>
+            <div id="hero-choice" class="hero-choice" role="group" aria-label="Choose your hero"></div>
+          </div>
         </header>
         <div id="class-grid" class="class-grid"></div>
         <div class="class-actions">
-          <span class="class-hint">You can begin anew from the journal to walk a different path.</span>
+          <span class="class-hint">You can begin anew from the journal to choose another hero or path.</span>
+          <label class="sandbox-toggle" title="Starts a testing run with every art, skill and relic unlocked.">
+            <input id="sandbox-toggle" type="checkbox" />
+            <span class="sandbox-box" aria-hidden="true"></span>
+            <span class="sandbox-copy">
+              <strong>Unlock everything</strong>
+              <small>Sandbox · all arts, skills, relics &amp; the Warden</small>
+            </span>
+          </label>
           <button id="class-back" class="btn btn-quiet" type="button">Return</button>
         </div>
       </div>
@@ -200,7 +212,7 @@
       </div>
 
       <header class="hud-top">
-        <section class="vitals hud-reveal" data-delay="0">
+        <section id="hud-vitals" class="vitals hud-reveal" data-delay="0">
           <div class="portrait-frame">
             <div class="portrait-sigil">
               <img id="hud-portrait-image" class="portrait-image" alt="" />
@@ -214,7 +226,7 @@
           <div class="vitals-body">
             <div class="identity-row">
               <div>
-                <p class="hud-name">Seraphine</p>
+                <p id="hud-name" class="hud-name">Seraphine</p>
                 <p id="hud-title" class="hud-title">Dawnsworn</p>
               </div>
               <span id="hud-combat-state" class="combat-state">AT PEACE</span>
@@ -550,7 +562,7 @@
           <div class="journal-story">
             <p class="column-label">THE PILGRIMAGE</p>
             <p class="drop-cap">The old sun broke upon the spire of Vael, and what fell from its ruin has been falling ever since. The Halo Fields endure in the last wedge of its light — a green dream caught between a dead sky and a sleeping stone.</p>
-            <p>You are Seraphine, last of the Dawnsworn. Three Halo Stones keep the valley from the Hollow. Kindle them. Then walk beneath the Crownless Arch, where the thing that ate the sun waits in the dark it made.</p>
+            <p>You are <span id="journal-hero-name">Seraphine</span>, last of the Dawnsworn. Three Halo Stones keep the valley from the Hollow. Kindle them. Then walk beneath the Crownless Arch, where the thing that ate the sun waits in the dark it made.</p>
             <p id="journal-path" class="journal-path">Path · Dawnsworn</p>
             <div class="journal-quote">“Do not mourn the light. Become it.”</div>
           </div>

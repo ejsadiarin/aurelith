@@ -2,7 +2,7 @@
 
 **A Hymn for the Hollow Sun** — a single-player, browser-native fantasy RPG vertical slice.
 
-The old sun is dead. The Halo Fields survive in the last wedge of its light. You are Seraphine, last of the Dawnsworn. Kindle the three Halo Stones and walk beneath the Crownless Arch.
+The old sun is dead. The Halo Fields survive in the last wedge of its light. You are the last of the Dawnsworn — Seraphine or Elian. Kindle the three Halo Stones and walk beneath the Crownless Arch.
 
 ## Play
 
@@ -25,14 +25,16 @@ npm run preview    # serve the production build
 - Third-person movement and **click-to-mark** combat. Once a Hollow is marked, your path's basic attack fires automatically while you move, dodge and weave spells.
 - Four attuned spells plus Aetherstep: Starfall, Frost Nova, Solar Lance and Dawnmend.
 - Four mythic arts inspired by classic anime: Zoltraak, Hollow Purple, Rasengan and Tidal Breathing, unlocked in the Constellation and cast with `5`–`8`.
-- Three paths for Seraphine: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity and basic attack.
+- Three paths for the last Dawnsworn: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity and basic attack.
+- Choose **Seraphine** or **Elian**; both can walk any of the three paths, with their own modelled face, body, class outfits, portraits and class-select art.
+- Tick **Unlock everything** on the path screen for a sandbox run: level 15, every skill and mythic art, four legendary relics, replayable Halo Stones and the Crownless Arch open from the start.
 - Three shrine sieges ending in a boss encounter with the Hollow Warden.
 - Auto-equipping relics, four gear slots, rarity tiers and a constellation skill tree.
-- A hand-crafted UI with class-rendered portraits, target readout, minimap, quest tracker, codex-style journal, damage numbers, banners and save/load.
+- A hand-crafted UI with hero- and class-rendered portraits, target readout, minimap, quest tracker, codex-style journal, damage numbers, banners and save/load.
 - Anticipation-driven casting with sigil flourishes, anime-style impact frames, negative flashes, speed-line bursts, hitstop and combat camera framing.
 - Adaptive resolution and vegetation density keep the valley fluid on weaker GPUs; instanced foliage and merged scenery keep draw calls bounded.
 - A fully generative ambient score and spell soundscape (Web Audio), no media downloads.
-- Painterly procedural art; Seraphine's three class portraits and the class-select key art are rendered directly from the in-game models.
+- Painterly procedural art; Seraphine's and Elian's class portraits and the class-select key art are rendered directly from the in-game models.
 - All art is procedural or rendered in-project — no external models, textures or audio files.
 
 ## Controls

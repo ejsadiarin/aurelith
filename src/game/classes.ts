@@ -38,7 +38,7 @@ export const HERO_CLASSES: Record<ClassId, HeroClassDefinition> = {
     name: 'Dawnsworn',
     role: 'Mage',
     epithet: 'Keeper of the Hymn',
-    description: 'Channel the last dawn through staff and sigil. Highest spellpower and focus; her mythic arts burn brightest.',
+    description: 'Channel the last dawn through staff and sigil. Highest spellpower and focus; mythic arts burn brightest.',
     flavor: 'The sun did not die. It learned to be carried.',
     glyph: 'i-bolt',
     accent: '#f2d18b',
