@@ -762,6 +762,86 @@ export class SpellVfx {
     }
   }
 
+  /**
+   * Physical destruction feedback: a ground dust ring, settling smoke, a few
+   * warm grit sparks and (for real craters) a long-lived scorch decal. This
+   * deliberately avoids the bright additive impact burst used by magic.
+   */
+  destructionBurst(
+    at: THREE.Vector3,
+    scale = 1,
+    dustColor = 0xa88c68,
+    accent = 0xd8bd8a,
+    earth = false,
+    big = false,
+  ): void {
+    if (this.disposed) return;
+    const s = clamp(scale, 0.45, 3.2);
+    const count = Math.round((big ? 18 : 9) * s);
+    this.spawnRing('ring', at, {
+      color: accent,
+      from: 0.25 * s,
+      to: (big ? 2.6 : 1.8) * s,
+      duration: 0.5 + s * 0.08,
+      opacity: big ? 0.4 : 0.28,
+      spin: -1.4,
+      fadeIn: 0.02,
+      fadeOut: 0.7,
+      lift: 0.03,
+      aspectX: 1,
+      aspectY: 0.78,
+    });
+    if (earth) {
+      this.spawnRing('scorch', at, {
+        from: 0.55 * s,
+        to: 1.35 * s,
+        duration: 2.6,
+        opacity: 0.42,
+        fadeIn: 0.02,
+        fadeOut: 0.72,
+        lift: 0.012,
+      });
+    }
+    this.spawnFlash(at.x, at.y + 0.28 * s, at.z, 0xffe2b8, 0.55 * s, 1.7 * s, 0.24, 'glow', 1, 0.8, 0.24, 0.16);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TAU;
+      const speed = rand(0.5, 2.4) * s;
+      const radius = rand(0.15, 0.8) * s;
+      this.smokeP(
+        at.x + Math.cos(a) * radius,
+        at.y + rand(0.1, 0.65) * s,
+        at.z + Math.sin(a) * radius,
+        Math.cos(a) * speed,
+        rand(0.5, 2.0) * s,
+        Math.sin(a) * speed,
+        rand(1.4, 2.9),
+        rand(0.5, 1.0) * s,
+        rand(1.9, 3.5) * s,
+        i % 3 === 0 ? 0x4a3c30 : dustColor,
+        rand(0.14, 0.24),
+      );
+    }
+    for (let i = 0; i < Math.round(8 * s); i++) {
+      const a = Math.random() * TAU;
+      const speed = rand(1.6, 4.6) * s;
+      this.starP(
+        at.x + Math.cos(a) * 0.15 * s,
+        at.y + rand(0.08, 0.4) * s,
+        at.z + Math.sin(a) * 0.15 * s,
+        Math.cos(a) * speed,
+        rand(1.2, 3.8) * s,
+        Math.sin(a) * speed,
+        rand(0.3, 0.7),
+        rand(0.05, 0.12) * s,
+        0,
+        i % 4 === 0 ? accent : dustColor,
+        rand(0.7, 1.3),
+        0.9,
+        1.2,
+      );
+    }
+  }
+
   /** Blue and red orbiting motes collapsing toward a point. */
   convergence(at: THREE.Vector3, colorA = AZURE, colorB = ROSE): void {
     if (this.disposed) return;

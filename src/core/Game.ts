@@ -10,10 +10,11 @@ import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { Mage } from '../visuals/Mage';
 import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
+import type { BreakableTarget } from '../world/Destruction';
 import { EnemyManager, type Enemy } from '../game/Enemies';
 import { SPELLS, createItem, itemScore } from '../game/content';
 import { Pilgrim } from '../game/Pilgrim';
-import { HERO_CLASSES } from '../game/classes';
+import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
 
@@ -134,6 +135,7 @@ export class Game {
   private hurtTimer = 0;
   private moveTarget: THREE.Vector3 | null = null;
   private selectedEnemy: Enemy | null = null;
+  private breakTarget: BreakableTarget | null = null;
   private activeShrine: ShrineId | null = null;
   private bossSpawned = false;
   private victoryTimer = 0;
@@ -313,7 +315,110 @@ export class Game {
 
     this.applyQualityScale();
     this.animate = this.animate.bind(this);
+    this.installQaHook();
     requestAnimationFrame(this.animate);
+  }
+
+  /** Temporary, opt-in QA surface used for destruction screenshots. */
+  private installQaHook(): void {
+    if (!new URLSearchParams(window.location.search).has('qa')) return;
+    (window as unknown as { __AURELITH_QA__: unknown }).__AURELITH_QA__ = {
+      place: (x: number, z: number, lookX: number, lookZ: number): void => {
+        this.playerPos.set(x, this.world.heightAt(x, z), z);
+        this.playerFacing = Math.atan2(lookX - x, lookZ - z);
+        this.cameraYaw = Math.atan2(x - lookX, z - lookZ);
+        this.cameraPitch = 0.34;
+        this.cameraDistance = 11.5;
+        this.cameraDistanceTarget = 11.5;
+        this.camera.position.copy(this.getFollowPosition());
+        this.cameraLookTarget.copy(this.playerPos).add(new THREE.Vector3(0, 1.55, 0));
+        this.camera.lookAt(this.cameraLookTarget);
+      },
+      strike: (
+        x: number,
+        z: number,
+        radius: number,
+        damage: number,
+        craterRadius = 0,
+        craterDepth = 0,
+      ): number => {
+        _vecA.set(x, this.world.heightAt(x, z), z);
+        const hits = this.world.damageDestruction(_vecA, radius, damage, {
+          heavy: true,
+          color: 0xffcf7d,
+          craterRadius,
+          craterDepth,
+        });
+        this.applyDestructionFeedback();
+        return hits;
+      },
+      stats: (): unknown => ({
+        ...this.world.destructionStats,
+        calls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        quality: this.qualityScale,
+        player: { x: this.playerPos.x, z: this.playerPos.z },
+        playerY: this.playerPos.y,
+        airborne: this.airborne,
+        jumpOffset: this.jumpOffset,
+        dash: Boolean(this.dash),
+        props: this.world.destructionStats.props,
+        mode: this.mode,
+        mana: this.pilgrim?.mana ?? -1,
+        cooldowns: this.pilgrim ? { ...this.pilgrim.cooldowns } : null,
+        panel: this.ui.hasOpenPanel(),
+      }),
+      cast: (spell: string): void => {
+        this.castSpell(spell as Exclude<SpellId, 'bolt'>);
+      },
+      skipIntro: (): void => {
+        if (this.mode === 'intro') {
+          this.introTime = INTRO_DURATION;
+          this.mode = 'playing';
+          this.cameraYaw = 0;
+        }
+      },
+      advance: (seconds: number): void => {
+        const step = 1 / 60;
+        const frames = Math.max(1, Math.min(900, Math.round(seconds / step)));
+        for (let i = 0; i < frames; i++) {
+          this.elapsed += step;
+          this.update(step);
+        }
+        this.composer.render();
+      },
+      resolution: (ratio: number): void => {
+        const r = THREE.MathUtils.clamp(ratio, 0.3, 1.65);
+        this.renderer.setPixelRatio(r);
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.composer.setPixelRatio(r);
+        this.composer.setSize(window.innerWidth, window.innerHeight);
+        this.fxaa.material.uniforms['resolution'].value.set(
+          1 / (window.innerWidth * r),
+          1 / (window.innerHeight * r),
+        );
+      },
+      project: (x: number, z: number): unknown =>
+        this.projectWorld(x, this.world.heightAt(x, z) + 0.08, z),
+      measure: (): Promise<unknown> =>
+        new Promise((resolve) => {
+          this.renderer.info.autoReset = false;
+          this.renderer.info.reset();
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              const result = {
+                calls: this.renderer.info.render.calls,
+                triangles: this.renderer.info.render.triangles,
+                geometry: this.renderer.info.memory.geometries,
+                textures: this.renderer.info.memory.textures,
+                ...this.world.destructionStats,
+              };
+              this.renderer.info.autoReset = true;
+              resolve(result);
+            });
+          });
+        }),
+    };
   }
 
   private restoreTitleScene(): void {
@@ -501,6 +606,22 @@ export class Game {
       }
       const ground = this.groundAtPointer();
       if (!ground) return;
+      const breakable = this.world.pickDestructible(ground.x, ground.z, 1.15);
+      if (breakable) {
+        this.clearTarget();
+        this.breakTarget = breakable;
+        const range = HERO_CLASSES[this.pilgrim?.classId ?? 'mage'].basicRange;
+        if (this.pilgrim && Math.hypot(this.playerPos.x - breakable.x, this.playerPos.z - breakable.z) <= range + breakable.radius) {
+          this.fireHint('breakable', 'Ruin answers ruin. Click timber or stone within reach to strike it.', 3800);
+          this.tryBasicAttack();
+        } else {
+          this.moveTarget = ground.clone();
+          this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
+          this.showPlayerStatus('Out of range');
+        }
+        return;
+      }
+      this.breakTarget = null;
       this.moveTarget = ground.clone();
       this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
       this.clearTarget();
@@ -799,6 +920,7 @@ export class Game {
     this.updateFollowCamera(dt, false);
     this.updateMage(dt);
     this.world.update(dt, this.elapsed, this.playerPos);
+    this.applyDestructionFeedback();
     this.vfx.update(dt, this.elapsed);
     this.updateTargetMarker();
     this.updateAimMarker(dt);
@@ -1331,12 +1453,14 @@ export class Game {
 
   private selectEnemy(enemy: Enemy): void {
     this.selectedEnemy = enemy;
+    this.breakTarget = null;
     this.enemies.setSelected(enemy);
     this.moveTarget = null;
   }
 
   private clearTarget(): void {
     this.selectedEnemy = null;
+    this.breakTarget = null;
     this.enemies.setSelected(null);
     this.targetMarker.visible = false;
   }
@@ -1345,10 +1469,23 @@ export class Game {
     if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return false;
     if (this.pilgrim.cooldowns.bolt > 0) return false;
     const cls = HERO_CLASSES[this.pilgrim.classId];
+    const stats = this.pilgrim.stats;
+    const rawDamage = stats.attackPower * cls.basicDamage * (0.92 + Math.random() * 0.16);
     let target = this.selectedEnemy;
     if (!target?.alive) {
       target = this.enemies.nearest(this.playerPos, cls.basicRange);
-      if (!target) return false;
+      if (!target) {
+        const breakable = this.breakTarget;
+        if (breakable) {
+          const reach = Math.hypot(this.playerPos.x - breakable.x, this.playerPos.z - breakable.z);
+          if (reach <= cls.basicRange + breakable.radius) {
+            this.attackBreakable(breakable, cls, rawDamage);
+            return true;
+          }
+          this.showPlayerStatus('Out of range');
+        }
+        return false;
+      }
       this.selectEnemy(target);
     }
     const distance = distanceXZ(this.playerPos, target.pos);
@@ -1356,8 +1493,6 @@ export class Game {
       this.showPlayerStatus('Out of range');
       return false;
     }
-    const stats = this.pilgrim.stats;
-    const rawDamage = stats.attackPower * cls.basicDamage * (0.92 + Math.random() * 0.16);
     const facing = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
     this.playerFacing = facing;
     this.combatTimer = 5;
@@ -1412,6 +1547,55 @@ export class Game {
     return true;
   }
 
+  /** A manual strike at an explicitly clicked tree, boulder or ruin. */
+  private attackBreakable(target: BreakableTarget, cls: HeroClassDefinition, rawDamage: number): void {
+    if (!this.pilgrim) return;
+    const facing = Math.atan2(target.x - this.playerPos.x, target.z - this.playerPos.z);
+    this.playerFacing = facing;
+    this.combatTimer = 5;
+    this.pilgrim.startCooldown('bolt', cls.basicCooldown);
+    this.ui.pulseSpell('bolt');
+    const groundY = this.world.heightAt(target.x, target.z);
+    if (cls.basicKind === 'cleave') {
+      this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
+      this.audio.impact(false);
+      this.mage.cast('bolt');
+      this.castKind = 'bolt';
+      this.castTimer = 0.34;
+      this.strikeQueue.push({
+        timer: 0.1,
+        kind: 'area',
+        center: new THREE.Vector3(target.x, groundY + target.height * 0.4, target.z),
+        radius: 2.8,
+        baseDamage: rawDamage,
+        color: cls.basicColor,
+        heavy: false,
+      });
+    } else {
+      this.mage.root.updateMatrixWorld(true);
+      const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+      const to = new THREE.Vector3(target.x, groundY + target.height * 0.52, target.z);
+      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1);
+      this.audio.cast('bolt');
+      this.mage.cast('bolt');
+      this.castKind = 'bolt';
+      this.castTimer = 0.4;
+      const rolled = this.rollDamage(rawDamage);
+      this.strikeQueue.push({
+        timer: cls.basicKind === 'arrow' ? 0.13 : 0.18,
+        kind: 'single',
+        center: to,
+        radius: 0,
+        baseDamage: rolled.damage,
+        color: cls.basicColor,
+        heavy: false,
+        crit: rolled.crit,
+        scale: 0.56,
+      });
+    }
+    this.breakTarget = null;
+  }
+
   private updatePendingArts(dt: number): void {
     if (!this.pilgrim) return;
     for (const art of this.pendingArts) art.timer -= dt;
@@ -1433,6 +1617,12 @@ export class Game {
       }
       this.audio.cast('beam');
       this.audio.impact(true);
+      this.world.damageDestructionLine(beam.from, beam.end, 1.9, beam.damage, {
+        heavy: true,
+        color: 0xffd37d,
+        craterRadius: 2.3,
+        craterDepth: 0.5,
+      });
       this.shake(0.32, 0.5);
       this.combatKick(4);
       this.ui.impactFrame('magic', '#ffe0a8');
@@ -1458,6 +1648,12 @@ export class Game {
         enemy.slowFactor = 0.52;
         enemy.slowTimer = 3.2;
       }
+      this.world.damageDestruction(center, nova.radius, nova.damage, {
+        heavy: false,
+        color: 0x8ef3e2,
+        craterRadius: Math.min(3.7, nova.radius * 0.58),
+        craterDepth: 0.7,
+      });
     }
   }
 
@@ -1473,6 +1669,10 @@ export class Game {
         if (strike.enemy?.alive) {
           killed = this.enemies.damage(strike.enemy, strike.baseDamage, Boolean(strike.crit));
         }
+        this.world.damageDestruction(strike.center, 1.05, strike.baseDamage, {
+          heavy: Boolean(strike.crit),
+          color: strike.color,
+        });
         this.audio.impact(Boolean(strike.crit));
         if (killed && !strike.frame) {
           this.ui.impactFrame('critical', hexColor(strike.color));
@@ -1498,6 +1698,12 @@ export class Game {
           const { damage, crit } = this.rollDamage(strike.baseDamage);
           if (this.enemies.damage(enemy, damage, crit)) killedAny = true;
         }
+        this.world.damageDestruction(strike.center, strike.radius, strike.baseDamage, {
+          heavy: strike.heavy,
+          color: strike.color,
+          craterRadius: Math.min(4, Math.max(1.7, strike.radius * 0.72)),
+          craterDepth: strike.heavy ? 0.9 : 0.36,
+        });
         this.audio.impact(strike.heavy);
         this.shake(strike.heavy ? 0.4 : 0.14, strike.heavy ? 0.55 : 0.22);
         this.combatKick(strike.heavy ? 2.8 : 0.6);
@@ -1801,6 +2007,12 @@ export class Game {
           enemy.slowFactor = Math.min(enemy.slowFactor, 0.6);
           enemy.slowTimer = Math.max(enemy.slowTimer, 2.2);
         }
+        this.world.damageDestructionLine(this.playerPos, end, 2.7, damage, {
+          heavy: true,
+          color: 0xc9a0ff,
+          craterRadius: 3.2,
+          craterDepth: 0.86,
+        });
         this.shake(0.62, 0.8);
         this.combatKick(7);
         this.ui.impactFrame('critical', '#c9a0ff');
@@ -1859,6 +2071,12 @@ export class Game {
         enemy.slowFactor = Math.min(enemy.slowFactor, 0.66);
         enemy.slowTimer = Math.max(enemy.slowTimer, 1.6);
       }
+      this.world.damageDestructionCone(origin, facing, radius, base * multiplier, {
+        heavy: final,
+        color: TIDE,
+        craterRadius: final ? 2.4 : 0,
+        craterDepth: 0.42,
+      });
       if (final) {
         this.audio.impact(false);
         this.shake(0.34, 0.44);
@@ -2589,6 +2807,7 @@ export class Game {
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setMuted(this.pilgrim.muted);
     this.hintSet.clear();
+    this.world.resetDestruction();
     this.lastInteractLabel = '';
     this.uiBossVisible = false;
     this.playerPos.copy(this.world.locations.start);
@@ -2739,6 +2958,7 @@ export class Game {
     this.rollKick = 0;
     this.camera.fov = 55;
     this.camera.updateProjectionMatrix();
+    this.world.resetDestruction();
     this.playerPos.copy(this.world.locations.start);
     this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     this.playerFacing = Math.PI;
@@ -2773,6 +2993,40 @@ export class Game {
     if (this.mode !== 'playing') return;
     this.hintSet.add(key);
     this.ui.showTutorial(text, duration);
+  }
+
+  /** Dust, shake, hit-stop and the one-time discovery hint for destruction. */
+  private applyDestructionFeedback(): void {
+    const events = this.world.drainDestructionEvents();
+    for (const ev of events) {
+      _vecA.set(ev.x, ev.y, ev.z);
+      this.vfx.destructionBurst(
+        _vecA,
+        ev.scale,
+        ev.dustColor,
+        ev.color,
+        ev.kind === 'crater',
+        ev.big,
+      );
+      if (ev.kind === 'propHit') continue;
+      this.audio.impact(ev.big);
+      this.shake(ev.shake, ev.shakeDuration);
+      this.combatKick(ev.kick);
+      if (ev.kind === 'propBreak') {
+        this.fireHint(
+          'destruction',
+          'The old works yield. Cleave timber, crack stone, and the meadow remembers.',
+          4600,
+        );
+        if (ev.big) this.ui.impactFrame('heavy', hexColor(ev.color));
+      } else {
+        this.fireHint(
+          'destruction',
+          'The old works yield. Cleave timber, crack stone, and the meadow remembers.',
+          4600,
+        );
+      }
+    }
   }
 
   private shake(amount: number, duration: number): void {

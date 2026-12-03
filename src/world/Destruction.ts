@@ -1,0 +1,1065 @@
+import * as THREE from 'three';
+import { PAL } from './palette';
+import type { Terrain } from './Terrain';
+import type { Flora } from './Flora';
+import { DebrisField } from './Debris';
+import {
+  MeshBuilder,
+  drumGeometry,
+  rockGeometry,
+  taperedLimbGeometry,
+  trs,
+} from './geometry';
+import { hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
+
+export type DestructibleKind = 'tree' | 'boulder' | 'pillar' | 'hut';
+
+export interface DestructionEvent {
+  kind: 'propHit' | 'propBreak' | 'crater';
+  x: number;
+  y: number;
+  z: number;
+  color: number;
+  dustColor: number;
+  scale: number;
+  shake: number;
+  shakeDuration: number;
+  kick: number;
+  big: boolean;
+  material: 'wood' | 'leaf' | 'stone' | 'thatch' | 'earth';
+}
+
+export interface DestructionOptions {
+  heavy?: boolean;
+  color?: number;
+  craterRadius?: number;
+  craterDepth?: number;
+  /** Extra forward push applied to debris, for directional arts. */
+  pushX?: number;
+  pushZ?: number;
+}
+
+export interface BreakableTarget {
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+}
+
+interface Placement {
+  kind: DestructibleKind;
+  variant: number;
+  x: number;
+  z: number;
+  scale: number;
+  yaw: number;
+  seed: number;
+}
+
+const PLACEMENTS: Placement[] = [
+  // The first ruin is visible from the spawn: a broken round cottage to the west.
+  { kind: 'hut', variant: 0, x: -13.8, z: 19.0, scale: 1, yaw: 0.55, seed: 2101 },
+  { kind: 'hut', variant: 1, x: -21.5, z: -36.5, scale: 0.9, yaw: -0.7, seed: 2117 },
+  // Standalone trees in the clearing, along the road and near the shrines.
+  { kind: 'tree', variant: 0, x: 6.2, z: 3.6, scale: 1.02, yaw: 0.4, seed: 2203 },
+  { kind: 'tree', variant: 1, x: -8.5, z: 24.5, scale: 0.94, yaw: 1.3, seed: 2213 },
+  { kind: 'tree', variant: 2, x: 10.8, z: 21.0, scale: 0.86, yaw: 2.1, seed: 2221 },
+  { kind: 'tree', variant: 0, x: -16.5, z: 5.5, scale: 0.88, yaw: 4.0, seed: 2237 },
+  { kind: 'tree', variant: 1, x: 7.5, z: -12.5, scale: 0.9, yaw: 0.8, seed: 2243 },
+  // Boulders: one right at the player's feet, others framing the clearing/road.
+  { kind: 'boulder', variant: 0, x: -3.6, z: 7.6, scale: 1.0, yaw: 0.2, seed: 2309 },
+  { kind: 'boulder', variant: 1, x: 4.6, z: 18.4, scale: 1.15, yaw: 1.7, seed: 2311 },
+  { kind: 'boulder', variant: 2, x: -17.0, z: 25.0, scale: 1.2, yaw: 3.4, seed: 2333 },
+  { kind: 'boulder', variant: 0, x: 19.5, z: -1.0, scale: 0.9, yaw: 2.5, seed: 2341 },
+  // Broken columns along the pilgrim road and the sun steps.
+  { kind: 'pillar', variant: 0, x: -5.2, z: 22.5, scale: 1.0, yaw: 0.2, seed: 2401 },
+  { kind: 'pillar', variant: 1, x: 11.0, z: -9.0, scale: 0.95, yaw: 1.1, seed: 2411 },
+  { kind: 'pillar', variant: 2, x: -20.0, z: -48.5, scale: 1.05, yaw: 2.7, seed: 2417 },
+  { kind: 'pillar', variant: 0, x: 33.5, z: 16.0, scale: 0.9, yaw: 0.85, seed: 2423 },
+];
+
+interface Prop {
+  kind: DestructibleKind;
+  variant: number;
+  x: number;
+  z: number;
+  yaw: number;
+  radius: number;
+  height: number;
+  maxHp: number;
+  hp: number;
+  stage: number;
+  mesh: THREE.Mesh;
+  rubble: THREE.Mesh;
+  debrisColors: number[];
+  debrisCount: number;
+  dustColor: number;
+  accent: number;
+  hitTime: number;
+  hitTilt: number;
+  hitWobble: number;
+  alive: boolean;
+}
+
+const _moss = new THREE.Color(PAL.moss);
+const _stoneLight = new THREE.Color(PAL.stoneLight);
+const _ash = new THREE.Color(0x2f2922);
+const _leafDeep = new THREE.Color(PAL.leafDeep);
+const _leafBright = new THREE.Color(PAL.leafGold);
+const _blossomDeep = new THREE.Color(PAL.blossomDeep);
+const _blossomBright = new THREE.Color(PAL.blossomPale);
+const _oliveDeep = new THREE.Color(PAL.leafGreen);
+const _oliveBright = new THREE.Color(PAL.grassGold);
+
+const LEAF_PALETTES: THREE.Color[][] = [
+  [new THREE.Color(PAL.blossom), new THREE.Color(PAL.blossomPale), new THREE.Color(PAL.blossomDeep)],
+  [new THREE.Color(PAL.leafOlive), new THREE.Color(PAL.leafGold), new THREE.Color(PAL.leafAmber)],
+  [new THREE.Color(PAL.leafGreen), new THREE.Color(PAL.leafOlive), new THREE.Color(PAL.leafDeep)],
+];
+
+function mossPaint(c: THREE.Color, n: THREE.Vector3, center: THREE.Vector3, rnd: number): void {
+  const up = Math.max(0, n.y);
+  const patch = smoothstep(0.34, 0.86, up * 0.72 + hash3(center.x, center.y, center.z, 17) * 0.5);
+  c.lerp(_moss, patch * 0.34);
+  c.lerp(_stoneLight, up * 0.12 + (rnd - 0.5) * 0.05);
+  c.multiplyScalar(0.9 + up * 0.12);
+}
+
+function addLeafBlob(
+  b: MeshBuilder,
+  x: number,
+  y: number,
+  z: number,
+  rx: number,
+  ry: number,
+  rz: number,
+  palette: THREE.Color[],
+  seed: number,
+  brightColor: THREE.Color,
+  deepColor: THREE.Color,
+): void {
+  const geo = new THREE.IcosahedronGeometry(1, 1);
+  const p = geo.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const vx = p.getX(i);
+    const vy = p.getY(i);
+    const vz = p.getZ(i);
+    const j = 1 + (hash3(vx, vy, vz, seed) - 0.5) * 0.32;
+    p.setXYZ(i, vx * j, vy * j, vz * j);
+  }
+  b.add(geo, palette[0].getHex(), {
+    matrix: trs(x, y, z, hash1(seed) * TAU, 0, 0, rx, ry, rz),
+    variation: 0.12,
+    painter: (c, n, _center, rnd) => {
+      const up = Math.max(-0.4, n.y);
+      c.copy(palette[(hash1(seed + rnd * 31) * palette.length) | 0]);
+      c.lerp(deepColor, Math.max(0, 0.26 - up * 0.6));
+      c.lerp(brightColor, Math.max(0, up * 0.5 + 0.12) * (0.6 + rnd * 0.4));
+    },
+  });
+}
+
+function buildTree(scale: number, variant: number, seed: number): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const height = (4.8 + hash1(seed) * 0.8) * scale;
+  const lean = (hash1(seed + 2) - 0.5) * 0.9;
+  const lean2 = (hash1(seed + 5) - 0.5) * 0.7;
+  const woodColor = variant === 0 ? 0x6d5243 : variant === 1 ? PAL.bark : PAL.barkDeep;
+  const trunk = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(lean * 0.25, height * 0.3, lean2 * 0.25),
+    new THREE.Vector3(lean * 0.45, height * 0.62, lean2 * 0.4),
+    new THREE.Vector3(lean * 0.8, height * 0.9, lean2 * 0.7),
+  ]);
+  b.add(taperedLimbGeometry(trunk, height * 0.078, height * 0.024, 8, 6), woodColor, {
+    variation: 0.15,
+    painter: (c, n) => {
+      c.lerp(_moss, smoothstep(0.2, 0.9, n.y) * 0.3);
+      c.lerp(new THREE.Color(PAL.barkLight), Math.max(0, n.x) * 0.16);
+    },
+  });
+  // Roots flare into the turf.
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + seed * 0.1;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, height * 0.06, 0),
+      new THREE.Vector3(Math.cos(a) * 0.36, 0.02, Math.sin(a) * 0.36),
+      new THREE.Vector3(Math.cos(a + 0.1) * 0.72, -0.16, Math.sin(a + 0.1) * 0.72),
+    ]);
+    b.add(taperedLimbGeometry(curve, 0.11, 0.03, 5, 4), 0x5b4433, { variation: 0.14 });
+  }
+
+  const branchCount = 4;
+  const tips: Array<[number, number, number]> = [];
+  for (let i = 0; i < branchCount; i++) {
+    const a = (i / branchCount) * TAU + seed;
+    const startY = height * (0.5 + hash1(seed + i) * 0.16);
+    const reach = height * (0.34 + hash1(seed + i * 7) * 0.16);
+    const start = new THREE.Vector3(lean * 0.3, startY, lean2 * 0.3);
+    const mid = new THREE.Vector3(Math.cos(a) * reach * 0.55, startY + height * 0.16, Math.sin(a) * reach * 0.55);
+    const end = new THREE.Vector3(Math.cos(a) * reach, startY + height * 0.32, Math.sin(a) * reach);
+    b.add(taperedLimbGeometry(new THREE.CatmullRomCurve3([start, mid, end]), height * 0.026, height * 0.006, 6, 5), woodColor, {
+      variation: 0.14,
+      painter: (c, n) => c.lerp(_moss, smoothstep(0.3, 0.9, n.y) * 0.3),
+    });
+    tips.push([end.x, end.y, end.z]);
+  }
+  tips.push([lean * 0.7, height * 0.96, lean2 * 0.6]);
+  tips.push([lean * 0.3, height * 0.82, lean2 * 0.3]);
+
+  const palette = LEAF_PALETTES[variant] ?? LEAF_PALETTES[2];
+  const bright = variant === 0 ? _blossomBright : variant === 1 ? _leafBright : _oliveBright;
+  const deep = variant === 0 ? _blossomDeep : variant === 1 ? _leafDeep : _oliveDeep;
+  for (let i = 0; i < tips.length; i++) {
+    const tip = tips[i];
+    const blobs = 3;
+    for (let k = 0; k < blobs; k++) {
+      const a = hash1(seed + i * 13 + k) * TAU;
+      const rr = hash1(seed + i * 17 + k + 4) * height * 0.12;
+      const rx = height * (0.16 + hash1(seed + i * 19 + k) * 0.075);
+      addLeafBlob(
+        b,
+        tip[0] + Math.cos(a) * rr,
+        tip[1] + height * (0.03 + k * 0.045),
+        tip[2] + Math.sin(a) * rr,
+        rx,
+        rx * (0.62 + hash1(seed + i * 23 + k) * 0.15),
+        rx * (0.85 + hash1(seed + i + k) * 0.25),
+        palette,
+        seed + i * 31 + k,
+        bright,
+        deep,
+      );
+    }
+  }
+  // A few blossom/leaf cards catch the rim light.
+  for (let i = 0; i < 12; i++) {
+    const tip = tips[(i * 7) % tips.length];
+    const a = hash1(seed + i * 5);
+    b.add(new THREE.TetrahedronGeometry(0.1 + hash1(i + seed) * 0.1, 0), palette[i % 3].getHex(), {
+      matrix: trs(
+        tip[0] + (a - 0.5) * height * 0.5,
+        tip[1] + (hash1(i + 4) - 0.2) * height * 0.32,
+        tip[2] + (hash1(i + 9) - 0.5) * height * 0.5,
+        a * TAU,
+        a * 2,
+        0,
+      ),
+      variation: 0.12,
+      bakeLight: 0.12,
+    });
+  }
+  return b.build();
+}
+
+function buildBoulder(scale: number, variant: number, seed: number): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const rnd = mulberry32(seed);
+  const count = variant === 1 ? 3 : variant === 2 ? 4 : 2;
+  for (let i = 0; i < count; i++) {
+    const a = rnd() * TAU;
+    const r = i === 0 ? 0 : 0.5 + rnd() * 0.45;
+    const s = (i === 0 ? 0.9 : 0.35 + rnd() * 0.35) * scale;
+    b.add(rockGeometry(seed + i * 17, i === 0 ? 1 : 0, 0.38), i % 3 === 0 ? PAL.stoneWarm : PAL.stone, {
+      matrix: trs(
+        Math.cos(a) * r * scale,
+        s * 0.48,
+        Math.sin(a) * r * scale,
+        rnd() * TAU,
+        0,
+        0,
+        s * (1.15 + rnd() * 0.35),
+        s * (0.66 + rnd() * 0.24),
+        s,
+      ),
+      variation: 0.14,
+      painter: mossPaint,
+    });
+  }
+  return b.build();
+}
+
+function buildPillar(scale: number, variant: number, seed: number): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const drums = variant === 2 ? 2 : 3;
+  b.add(new THREE.BoxGeometry(1.35, 0.28, 1.35), PAL.stoneWarm, {
+    matrix: trs(0, 0.14, 0, seed * 0.4),
+    variation: 0.09,
+    painter: mossPaint,
+  });
+  let y = 0.28;
+  for (let i = 0; i < drums; i++) {
+    const h = (0.7 + hash1(seed + i * 3) * 0.18) * scale;
+    const rr = (0.46 - i * 0.015) * scale;
+    const tilt = variant === 2 && i === drums - 1 ? 0.16 : (hash1(seed + i) - 0.5) * 0.035;
+    b.add(drumGeometry(rr, h, seed + i * 11, 10, i === drums - 1 && variant !== 1), PAL.stone, {
+      matrix: trs((hash1(seed + i * 5) - 0.5) * 0.08, y, (hash1(seed + i * 7) - 0.5) * 0.08, seed * 0.3 + i * 0.18, tilt, tilt * 0.6),
+      variation: 0.11,
+      painter: mossPaint,
+    });
+    y += h * 0.92;
+  }
+  if (variant === 0) {
+    // A toppled top drum leaning against the base.
+    b.add(drumGeometry(0.44 * scale, 1.0 * scale, seed + 91, 10, true), PAL.stone, {
+      matrix: trs(1.05 * scale, 0.42 * scale, 0.35 * scale, 1.8, 0, 1.32),
+      variation: 0.12,
+      painter: mossPaint,
+    });
+  } else if (variant === 1) {
+    b.add(new THREE.BoxGeometry(0.3, 1.15, 0.3), PAL.stoneWarm, {
+      matrix: trs(-0.95 * scale, 0.22 * scale, 0.55 * scale, 0.9, 0, Math.PI / 2.15),
+      variation: 0.1,
+      painter: mossPaint,
+    });
+  } else {
+    // A chunk of broken lintel at the foot.
+    b.add(new THREE.BoxGeometry(1.2, 0.4, 0.55), PAL.stoneWarm, {
+      matrix: trs(-0.7 * scale, 0.2 * scale, 0.65 * scale, 0.7, 0.1, 0.06),
+      variation: 0.1,
+      painter: mossPaint,
+    });
+  }
+  return b.build();
+}
+
+function buildHut(scale: number, variant: number, seed: number): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const rnd = mulberry32(seed);
+  if (variant === 0) {
+    // Round stone-and-thatch cottage, one wall bay collapsed.
+    b.add(new THREE.CylinderGeometry(2.55 * scale, 2.8 * scale, 0.52 * scale, 10, 1), PAL.stoneWarm, {
+      matrix: trs(0, 0.24 * scale, 0),
+      variation: 0.1,
+      painter: mossPaint,
+    });
+    const bays = 10;
+    for (let i = 0; i < bays; i++) {
+      if (i === 2 || i === 3) continue; // doorway
+      const a = (i / bays) * TAU + 0.16;
+      const broken = i === 7 || i === 8;
+      const h = (broken ? 0.55 + rnd() * 0.3 : 1.05 + rnd() * 0.6) * scale;
+      b.add(new THREE.BoxGeometry(1.32 * scale, h, 0.32 * scale), i % 2 ? PAL.stone : PAL.stoneWarm, {
+        matrix: trs(
+          Math.cos(a) * 2.15 * scale,
+          0.48 * scale + h * 0.5,
+          Math.sin(a) * 2.15 * scale,
+          -a - Math.PI / 2,
+          0,
+          (rnd() - 0.5) * 0.025,
+        ),
+        variation: 0.11,
+        painter: mossPaint,
+      });
+    }
+    // Timber door posts and lintel.
+    const doorA = 2.5 / bays * TAU + 0.16;
+    for (const off of [-0.45, 0.45]) {
+      const a = doorA + off;
+      b.add(new THREE.CylinderGeometry(0.11 * scale, 0.14 * scale, 2.05 * scale, 6), PAL.barkDeep, {
+        matrix: trs(Math.cos(a) * 2.17 * scale, 1.05 * scale, Math.sin(a) * 2.17 * scale),
+        variation: 0.12,
+      });
+    }
+    b.add(new THREE.BoxGeometry(1.55 * scale, 0.22 * scale, 0.3 * scale), PAL.bark, {
+      matrix: trs(Math.cos(doorA) * 2.2 * scale, 2.05 * scale, Math.sin(doorA) * 2.2 * scale, -doorA - Math.PI / 2),
+      variation: 0.11,
+    });
+    // Visible charred interior.
+    b.add(new THREE.BoxGeometry(1.45 * scale, 1.6 * scale, 0.18 * scale), 0x2c2620, {
+      matrix: trs(Math.cos(doorA) * 1.55 * scale, 0.85 * scale, Math.sin(doorA) * 1.55 * scale, -doorA - Math.PI / 2),
+      variation: 0.05,
+    });
+    // Stone footing and a broken threshold.
+    b.add(new THREE.BoxGeometry(1.8 * scale, 0.2 * scale, 0.7 * scale), PAL.stone, {
+      matrix: trs(Math.cos(doorA) * 2.25 * scale, 0.12 * scale, Math.sin(doorA) * 2.25 * scale, -doorA - Math.PI / 2),
+      variation: 0.08,
+      painter: mossPaint,
+    });
+    // Roof ring of rafters.
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + 0.3;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(Math.cos(a) * 2.1 * scale, 2.35 * scale, Math.sin(a) * 2.1 * scale),
+        new THREE.Vector3(Math.cos(a) * 2.5 * scale, 2.85 * scale, Math.sin(a) * 2.5 * scale),
+        new THREE.Vector3(Math.cos(a) * 1.7 * scale, 3.45 * scale, Math.sin(a) * 1.7 * scale),
+      ]);
+      b.add(taperedLimbGeometry(curve, 0.075 * scale, 0.045 * scale, 4, 4), PAL.barkDeep, {
+        variation: 0.12,
+      });
+    }
+    // Half-collapsed conical thatch.
+    b.add(new THREE.ConeGeometry(2.95 * scale, 1.55 * scale, 10, 1, true, 0.35, Math.PI * 1.55), PAL.leafAmber, {
+      matrix: trs(0, 3.18 * scale, 0, 0.2),
+      variation: 0.13,
+      painter: (c, n, center, rnd2) => {
+        c.lerp(new THREE.Color(PAL.barkLight), Math.max(0, n.y) * 0.3 + rnd2 * 0.12);
+        if (center.y < 0.1) c.lerp(_ash, 0.25);
+      },
+    });
+    // Torn thatch and fallen rafters on the ground.
+    b.add(new THREE.BoxGeometry(1.7 * scale, 0.18 * scale, 0.85 * scale), PAL.leafAmber, {
+      matrix: trs(2.2 * scale, 0.16 * scale, -0.4 * scale, 0.7, 0.05, 0.12),
+      variation: 0.14,
+    });
+    b.add(taperedLimbGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(1.1 * scale, 0.1, 0.4 * scale),
+      new THREE.Vector3(2.2 * scale, 0.16, 0.9 * scale),
+      new THREE.Vector3(3.0 * scale, 0.08, 1.1 * scale),
+    ]), 0.06 * scale, 0.03 * scale, 5, 4), PAL.barkDeep, { variation: 0.12 });
+  } else {
+    // Rectangular cottage reduced to a gable and one surviving roof slope.
+    b.add(new THREE.BoxGeometry(5.2 * scale, 0.3 * scale, 3.7 * scale), PAL.stoneWarm, {
+      matrix: trs(0, 0.15 * scale, 0),
+      variation: 0.09,
+      painter: mossPaint,
+    });
+    // Back wall, deliberately broken into three heights.
+    const backSegments = [
+      { x: -1.75, h: 1.75 },
+      { x: 0, h: 1.05 },
+      { x: 1.75, h: 2.15 },
+    ];
+    for (const seg of backSegments) {
+      b.add(new THREE.BoxGeometry(1.7 * scale, seg.h * scale, 0.38 * scale), PAL.stone, {
+        matrix: trs(seg.x * scale, 0.3 * scale + seg.h * 0.5 * scale, -1.72 * scale, 0, 0, (rnd() - 0.5) * 0.02),
+        variation: 0.11,
+        painter: mossPaint,
+      });
+    }
+    // Side walls.
+    b.add(new THREE.BoxGeometry(0.4 * scale, 1.65 * scale, 3.0 * scale), PAL.stone, {
+      matrix: trs(-2.42 * scale, 1.0 * scale, 0.1 * scale, 0, 0, 0.02),
+      variation: 0.11,
+      painter: mossPaint,
+    });
+    b.add(new THREE.BoxGeometry(0.4 * scale, 0.9 * scale, 1.8 * scale), PAL.stone, {
+      matrix: trs(2.42 * scale, 0.62 * scale, 0.75 * scale, 0, 0, -0.015),
+      variation: 0.11,
+      painter: mossPaint,
+    });
+    // Front wall stubs with a doorway gap.
+    b.add(new THREE.BoxGeometry(1.65 * scale, 0.78 * scale, 0.38 * scale), PAL.stone, {
+      matrix: trs(-1.72 * scale, 0.57 * scale, 1.72 * scale, 0, 0, 0.008),
+      variation: 0.1,
+      painter: mossPaint,
+    });
+    b.add(new THREE.BoxGeometry(0.9 * scale, 1.3 * scale, 0.38 * scale), PAL.stoneWarm, {
+      matrix: trs(2.0 * scale, 0.84 * scale, 1.72 * scale, 0, 0, -0.012),
+      variation: 0.1,
+      painter: mossPaint,
+    });
+    // Gable timber frame.
+    const posts = [
+      { x: -2.15, z: -1.55, h: 2.8, tilt: 0.02 },
+      { x: 2.15, z: -1.55, h: 2.45, tilt: -0.03 },
+      { x: -2.15, z: 1.55, h: 1.2, tilt: 0.06 },
+      { x: 2.15, z: 1.55, h: 2.05, tilt: -0.04 },
+    ];
+    for (const post of posts) {
+      b.add(new THREE.CylinderGeometry(0.105 * scale, 0.14 * scale, post.h * scale, 6), PAL.barkDeep, {
+        matrix: trs(post.x * scale, 0.3 * scale + post.h * 0.5 * scale, post.z * scale, 0.2, post.tilt, 0),
+        variation: 0.12,
+      });
+    }
+    b.add(new THREE.BoxGeometry(4.9 * scale, 0.18 * scale, 0.2 * scale), PAL.bark, {
+      matrix: trs(0, 2.95 * scale, -1.55 * scale, 0, 0.01, 0.01),
+      variation: 0.1,
+    });
+    const roofY = 2.9 * scale;
+    const slope = 0.62;
+    // One roof plane remains, the other is a broken stub.
+    b.add(new THREE.BoxGeometry(4.8 * scale, 0.16 * scale, 2.0 * scale), PAL.leafAmber, {
+      matrix: trs(0, roofY - 0.35 * scale, -0.95 * scale, 0, slope, 0.01),
+      variation: 0.14,
+      painter: (c, n, _center, rnd2) => {
+        c.lerp(new THREE.Color(PAL.barkLight), Math.max(0, n.y) * 0.24 + rnd2 * 0.1);
+      },
+    });
+    b.add(new THREE.BoxGeometry(2.1 * scale, 0.14 * scale, 1.7 * scale), PAL.leafAmber, {
+      matrix: trs(1.2 * scale, roofY - 0.5 * scale, 1.05 * scale, 0, -slope, 0.02),
+      variation: 0.14,
+    });
+    // Exposed rafters.
+    for (let i = 0; i < 4; i++) {
+      const x = (-1.8 + i * 1.2) * scale;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x, roofY + 0.1 * scale, 1.6 * scale),
+        new THREE.Vector3(x * 0.92, roofY + 0.5 * scale, 0),
+        new THREE.Vector3(x * 0.86, roofY + 0.1 * scale, -1.8 * scale),
+      ]);
+      b.add(taperedLimbGeometry(curve, 0.06 * scale, 0.05 * scale, 4, 4), PAL.barkDeep, { variation: 0.1 });
+    }
+    // Chimney stub and charred hearth.
+    b.add(new THREE.BoxGeometry(0.7 * scale, 1.7 * scale, 0.7 * scale), PAL.stoneWarm, {
+      matrix: trs(-1.8 * scale, 1.1 * scale, -1.35 * scale, 0.1, 0, 0.02),
+      variation: 0.1,
+      painter: mossPaint,
+    });
+    b.add(new THREE.BoxGeometry(1.2 * scale, 0.7 * scale, 1.0 * scale), 0x2c2620, {
+      matrix: trs(1.8 * scale, 0.35 * scale, -0.4 * scale, -0.2),
+      variation: 0.04,
+    });
+  }
+  return b.build();
+}
+
+function buildRubble(kind: DestructibleKind, radius: number, seed: number): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const rnd = mulberry32(seed + 700);
+  // A dark scorch disc anchors every ruin in the meadow.
+  b.add(new THREE.CylinderGeometry(radius * 1.15, radius * 1.28, 0.035, 12, 1), 0x2b241d, {
+    matrix: trs(0, 0.02, 0),
+    variation: 0.03,
+  });
+  const rocks = kind === 'hut' ? 9 : kind === 'tree' ? 5 : kind === 'boulder' ? 7 : 6;
+  for (let i = 0; i < rocks; i++) {
+    const a = rnd() * TAU;
+    const r = Math.sqrt(rnd()) * radius * 0.95;
+    const s = (0.14 + rnd() * 0.38) * (kind === 'hut' ? 1.3 : 1);
+    b.add(rockGeometry(seed + i * 13, 0, 0.42), i % 3 === 0 ? PAL.stoneWarm : PAL.stone, {
+      matrix: trs(
+        Math.cos(a) * r,
+        0.08 + s * 0.3,
+        Math.sin(a) * r,
+        rnd() * TAU,
+        0,
+        0,
+        s * 1.3,
+        s * 0.55,
+        s,
+      ),
+      variation: 0.12,
+      painter: mossPaint,
+    });
+  }
+  // Charred timber and thatch scraps.
+  const wood = kind === 'tree' ? 5 : kind === 'hut' || kind === 'pillar' ? 5 : 2;
+  for (let i = 0; i < wood; i++) {
+    const a = rnd() * TAU;
+    const r = rnd() * radius * 0.85;
+    b.add(new THREE.BoxGeometry(0.1 + rnd() * 0.16, 0.05 + rnd() * 0.07, 0.5 + rnd() * 1.1), PAL.barkDeep, {
+      matrix: trs(Math.cos(a) * r, 0.07 + rnd() * 0.08, Math.sin(a) * r, rnd() * TAU, 0, (rnd() - 0.5) * 0.2),
+      variation: 0.14,
+    });
+  }
+  if (kind === 'tree') {
+    b.add(new THREE.CylinderGeometry(0.24, 0.32, 0.55, 7), PAL.barkDeep, {
+      matrix: trs(0, 0.3, 0, seed * 0.3, 0.02, 0.03),
+      variation: 0.1,
+    });
+  }
+  if (kind === 'hut') {
+    b.add(new THREE.BoxGeometry(1.8, 0.16, 0.9), PAL.leafAmber, {
+      matrix: trs(radius * 0.35, 0.14, -radius * 0.25, 0.8, 0.06, 0.1),
+      variation: 0.14,
+    });
+  }
+  return b.build();
+}
+
+function debrisPalette(kind: DestructibleKind, variant: number): number[] {
+  if (kind === 'tree') {
+    return variant === 0
+      ? [PAL.bark, PAL.barkDeep, PAL.barkLight, PAL.blossom, PAL.blossomPale, PAL.leafDeep]
+      : variant === 1
+        ? [PAL.bark, PAL.barkDeep, PAL.leafOlive, PAL.leafGold, PAL.leafAmber]
+        : [PAL.barkDeep, PAL.bark, PAL.leafGreen, PAL.leafOlive, PAL.leafGold];
+  }
+  if (kind === 'boulder') return [PAL.stone, PAL.stoneWarm, PAL.stoneShadow, PAL.moss, PAL.stoneLight];
+  if (kind === 'pillar') return [PAL.stone, PAL.stoneLight, PAL.stoneWarm, PAL.moss, PAL.stoneShadow];
+  return [PAL.bark, PAL.barkDeep, PAL.barkLight, PAL.stoneWarm, PAL.stone, PAL.leafAmber, 0x7c6240];
+}
+
+export class Destruction {
+  readonly group = new THREE.Group();
+  readonly debris: DebrisField;
+  private readonly terrain: Terrain;
+  private readonly flora: Flora;
+  private readonly material: THREE.MeshStandardMaterial;
+  private readonly props: Prop[] = [];
+  private events: DestructionEvent[] = [];
+  private quality = 1;
+
+  constructor(terrain: Terrain, flora: Flora) {
+    this.terrain = terrain;
+    this.flora = flora;
+    this.group.name = 'DestructibleValley';
+    this.material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      flatShading: true,
+      roughness: 0.91,
+      metalness: 0.015,
+      dithering: true,
+    });
+    this.debris = new DebrisField(terrain);
+    this.group.add(this.debris.mesh);
+
+    for (const p of PLACEMENTS) {
+      const gy = terrain.heightAt(p.x, p.z);
+      let geometry: THREE.BufferGeometry;
+      let radius: number;
+      let height: number;
+      let maxHp: number;
+      let debrisCount: number;
+      let dustColor: number;
+      let accent: number;
+      if (p.kind === 'tree') {
+        geometry = buildTree(p.scale, p.variant, p.seed);
+        radius = 0.95 * p.scale;
+        height = 4.7 * p.scale;
+        maxHp = 34;
+        debrisCount = 46;
+        dustColor = 0xb99672;
+        accent = p.variant === 0 ? 0xf0b9b0 : 0xd8b85e;
+      } else if (p.kind === 'boulder') {
+        geometry = buildBoulder(p.scale, p.variant, p.seed);
+        radius = 1.25 * p.scale;
+        height = 1.55 * p.scale;
+        maxHp = 56;
+        debrisCount = 48;
+        dustColor = 0xb0a58e;
+        accent = 0xcfc3a9;
+      } else if (p.kind === 'pillar') {
+        geometry = buildPillar(p.scale, p.variant, p.seed);
+        radius = 1.05 * p.scale;
+        height = 3.1 * p.scale;
+        maxHp = 50;
+        debrisCount = 46;
+        dustColor = 0xb7ab93;
+        accent = 0xe0d0ad;
+      } else {
+        geometry = buildHut(p.scale, p.variant, p.seed);
+        radius = (p.variant === 0 ? 3.0 : 3.4) * p.scale;
+        height = (p.variant === 0 ? 3.4 : 3.4) * p.scale;
+        maxHp = 96;
+        debrisCount = 104;
+        dustColor = 0xaa8b63;
+        accent = 0xf0c98d;
+      }
+      const mesh = new THREE.Mesh(geometry, this.material);
+      mesh.position.set(p.x, gy - 0.04, p.z);
+      mesh.rotation.y = p.yaw;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.name = `destructible-${p.kind}-${p.seed}`;
+      this.group.add(mesh);
+
+      const rubbleGeo = buildRubble(p.kind, radius, p.seed);
+      const rubble = new THREE.Mesh(rubbleGeo, this.material);
+      rubble.position.set(p.x, gy + 0.01, p.z);
+      rubble.rotation.y = p.yaw;
+      rubble.visible = false;
+      rubble.receiveShadow = true;
+      rubble.castShadow = false;
+      rubble.name = `rubble-${p.kind}-${p.seed}`;
+      this.group.add(rubble);
+
+      this.props.push({
+        kind: p.kind,
+        variant: p.variant,
+        x: p.x,
+        z: p.z,
+        yaw: p.yaw,
+        radius,
+        height,
+        maxHp,
+        hp: maxHp,
+        stage: 0,
+        mesh,
+        rubble,
+        debrisColors: debrisPalette(p.kind, p.variant),
+        debrisCount,
+        dustColor,
+        accent,
+        hitTime: 0,
+        hitTilt: 0,
+        hitWobble: 0,
+        alive: true,
+      });
+    }
+  }
+
+  setQuality(scale: number): void {
+    this.quality = THREE.MathUtils.clamp(scale, 0.45, 1);
+    this.debris.setQuality(scale);
+  }
+
+  get propCount(): number {
+    return this.props.length;
+  }
+
+  get alivePropCount(): number {
+    let n = 0;
+    for (const p of this.props) if (p.alive) n++;
+    return n;
+  }
+
+  get activeDebris(): number {
+    return this.debris.activeCount;
+  }
+
+  /** The nearest standing prop under a ground click, if any. */
+  findProp(x: number, z: number, tolerance = 1.35): BreakableTarget | null {
+    let best: Prop | null = null;
+    let bestDistance = Infinity;
+    for (const prop of this.props) {
+      if (!prop.alive) continue;
+      const distance = Math.hypot(prop.x - x, prop.z - z);
+      if (distance > prop.radius + tolerance) continue;
+      if (distance < bestDistance) {
+        best = prop;
+        bestDistance = distance;
+      }
+    }
+    return best ? { x: best.x, z: best.z, radius: best.radius, height: best.height } : null;
+  }
+
+  drainEvents(): DestructionEvent[] {
+    if (this.events.length === 0) return this.events;
+    const out = this.events;
+    this.events = [];
+    return out;
+  }
+
+  /**
+   * Damage props in a horizontal radius and optionally carve the ground.
+   * Called by area strikes, novas and heavy impacts.
+   */
+  damageAt(
+    center: THREE.Vector3,
+    radius: number,
+    amount: number,
+    options: DestructionOptions = {},
+  ): number {
+    let hits = 0;
+    for (const prop of this.props) {
+      if (!prop.alive) continue;
+      const dx = prop.x - center.x;
+      const dz = prop.z - center.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > radius + prop.radius) continue;
+      const falloff = 1 - 0.35 * THREE.MathUtils.clamp(distance / (radius + prop.radius + 0.001), 0, 1);
+      this.applyDamage(prop, amount * falloff, Boolean(options.heavy), options.color ?? prop.accent);
+      hits++;
+    }
+    if ((options.craterRadius ?? 0) > 0.01) {
+      const carved = this.terrain.carveCrater(
+        center.x,
+        center.z,
+        options.craterRadius ?? 2,
+        options.craterDepth ?? 0.45,
+      );
+      if (carved) {
+        this.flora.scorchGround(center.x, center.z, (options.craterRadius ?? 2) * 1.05);
+        this.craterDebris(center.x, center.z, options.craterRadius ?? 2);
+        this.events.push({
+          kind: 'crater',
+          x: center.x,
+          y: this.terrain.heightAt(center.x, center.z),
+          z: center.z,
+          color: options.color ?? 0xd8bd8a,
+          dustColor: 0xb39570,
+          scale: (options.craterRadius ?? 2) * 0.52,
+          shake: THREE.MathUtils.clamp((options.craterDepth ?? 0.45) * 0.42, 0.08, 0.36),
+          shakeDuration: 0.34,
+          kick: 1.5,
+          big: (options.craterDepth ?? 0.45) > 0.65,
+          material: 'earth',
+        });
+      }
+    }
+    return hits;
+  }
+
+  /** A beam or mythic line clips props along its path. */
+  damageLine(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    width: number,
+    amount: number,
+    options: DestructionOptions = {},
+  ): number {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const lengthSq = dx * dx + dz * dz;
+    let hits = 0;
+    for (const prop of this.props) {
+      if (!prop.alive) continue;
+      let t = lengthSq > 0.0001 ? ((prop.x - from.x) * dx + (prop.z - from.z) * dz) / lengthSq : 0;
+      t = THREE.MathUtils.clamp(t, 0, 1);
+      const px = from.x + dx * t;
+      const pz = from.z + dz * t;
+      if (Math.hypot(prop.x - px, prop.z - pz) > width + prop.radius) continue;
+      this.applyDamage(prop, amount * (1 - 0.16 * t), Boolean(options.heavy), options.color ?? prop.accent);
+      hits++;
+    }
+    if ((options.craterRadius ?? 0) > 0.01) {
+      const carved = this.terrain.carveCrater(
+        to.x,
+        to.z,
+        options.craterRadius ?? 2,
+        options.craterDepth ?? 0.45,
+      );
+      if (carved) {
+        this.flora.scorchGround(to.x, to.z, (options.craterRadius ?? 2) * 1.05);
+        this.craterDebris(to.x, to.z, options.craterRadius ?? 2);
+        this.events.push({
+          kind: 'crater',
+          x: to.x,
+          y: this.terrain.heightAt(to.x, to.z),
+          z: to.z,
+          color: options.color ?? 0xd8bd8a,
+          dustColor: 0xb39570,
+          scale: (options.craterRadius ?? 2) * 0.52,
+          shake: 0.22,
+          shakeDuration: 0.3,
+          kick: 1.2,
+          big: false,
+          material: 'earth',
+        });
+      }
+    }
+    return hits;
+  }
+
+  /** A wide frontal wave clips every prop inside a soft cone. */
+  damageCone(
+    origin: THREE.Vector3,
+    facing: number,
+    radius: number,
+    amount: number,
+    options: DestructionOptions = {},
+  ): number {
+    const fx = Math.sin(facing);
+    const fz = Math.cos(facing);
+    let hits = 0;
+    for (const prop of this.props) {
+      if (!prop.alive) continue;
+      const dx = prop.x - origin.x;
+      const dz = prop.z - origin.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > radius + prop.radius) continue;
+      if (dist > 0.001) {
+        const dot = (dx * fx + dz * fz) / dist;
+        if (dot < 0.22) continue;
+      }
+      const falloff = 1 - 0.3 * THREE.MathUtils.clamp(dist / (radius + 0.001), 0, 1);
+      this.applyDamage(prop, amount * falloff, true, options.color ?? prop.accent);
+      hits++;
+    }
+    return hits;
+  }
+
+  private craterDebris(x: number, z: number, radius: number): void {
+    const gy = this.terrain.heightAt(x, z);
+    this.debris.spawn({
+      x,
+      y: gy + 0.12,
+      z,
+      count: Math.round(18 * this.quality),
+      colors: [PAL.soil, PAL.stone, PAL.stoneWarm, PAL.barkDeep, PAL.moss],
+      speed: 4.4,
+      up: 5.6,
+      size: 0.2,
+      spread: radius * 0.7,
+      height: 0.3,
+      life: 7.5,
+      splinter: 0.25,
+    });
+  }
+
+  private applyDamage(prop: Prop, amount: number, heavy: boolean, color: number): void {
+    if (!prop.alive || amount <= 0) return;
+    prop.hp -= amount;
+    prop.hitTime = 0.32;
+    prop.hitTilt = (Math.random() - 0.5) * 0.08;
+    prop.hitWobble = Math.min(1.4, amount / 18);
+    if (prop.hp <= 0) {
+      this.breakProp(prop, heavy);
+      return;
+    }
+    // Huts visibly slump at half health before the final burst.
+    if (prop.kind === 'hut' && prop.stage === 0 && prop.hp < prop.maxHp * 0.55) {
+      prop.stage = 1;
+      prop.mesh.scale.y = 0.92;
+      prop.mesh.scale.x = 1.03;
+      prop.mesh.scale.z = 1.03;
+      this.events.push({
+        kind: 'propHit',
+        x: prop.x,
+        y: this.terrain.heightAt(prop.x, prop.z) + prop.height * 0.55,
+        z: prop.z,
+        color,
+        dustColor: prop.dustColor,
+        scale: 1.75,
+        shake: 0.16,
+        shakeDuration: 0.28,
+        kick: 1.4,
+        big: false,
+        material: 'stone',
+      });
+      return;
+    }
+    this.events.push({
+      kind: 'propHit',
+      x: prop.x,
+      y: this.terrain.heightAt(prop.x, prop.z) + prop.height * (0.35 + Math.random() * 0.3),
+      z: prop.z,
+      color,
+      dustColor: prop.dustColor,
+      scale: prop.kind === 'hut' ? 1.2 : prop.kind === 'tree' ? 0.8 : 0.65,
+      shake: 0,
+      shakeDuration: 0,
+      kick: 0,
+      big: false,
+      material: prop.kind === 'tree' ? 'wood' : prop.kind === 'hut' ? 'thatch' : 'stone',
+    });
+  }
+
+  private breakProp(prop: Prop, heavy: boolean): void {
+    prop.alive = false;
+    prop.mesh.visible = false;
+    const gy = this.terrain.heightAt(prop.x, prop.z);
+    prop.rubble.position.y = gy + 0.01;
+    prop.rubble.visible = true;
+    this.flora.scorchGround(prop.x, prop.z, prop.radius * 1.15);
+
+    const q = this.quality;
+    if (prop.kind === 'tree') {
+      this.debris.spawn({
+        x: prop.x,
+        y: gy + 0.4,
+        z: prop.z,
+        count: Math.round(26 * q),
+        colors: prop.debrisColors,
+        speed: 4.2,
+        up: 5.2,
+        size: 0.27,
+        spread: 0.8,
+        height: prop.height * 0.75,
+        life: 10,
+        splinter: 0.42,
+      });
+      this.debris.spawn({
+        x: prop.x,
+        y: gy + prop.height * 0.55,
+        z: prop.z,
+        count: Math.round(24 * q),
+        colors: prop.debrisColors.slice(3),
+        speed: 2.8,
+        up: 3.4,
+        size: 0.19,
+        spread: 1.2,
+        height: prop.height * 0.5,
+        life: 8.5,
+        splinter: 0.55,
+      });
+    } else if (prop.kind === 'hut') {
+      this.debris.spawn({
+        x: prop.x,
+        y: gy + 0.7,
+        z: prop.z,
+        count: Math.round(56 * q),
+        colors: prop.debrisColors,
+        speed: 5.8,
+        up: 7.4,
+        size: 0.3,
+        spread: 2.0,
+        height: prop.height * 0.7,
+        life: 11.5,
+        splinter: 0.35,
+      });
+      this.debris.spawn({
+        x: prop.x,
+        y: gy + prop.height * 0.55,
+        z: prop.z,
+        count: Math.round(42 * q),
+        colors: [PAL.bark, PAL.barkDeep, PAL.barkLight, PAL.leafAmber, 0x7c6240],
+        speed: 4.4,
+        up: 5.8,
+        size: 0.24,
+        spread: 2.5,
+        height: prop.height * 0.4,
+        life: 10,
+        splinter: 0.62,
+      });
+    } else {
+      const count = Math.round(prop.debrisCount * q);
+      this.debris.spawn({
+        x: prop.x,
+        y: gy + 0.35,
+        z: prop.z,
+        count,
+        colors: prop.debrisColors,
+        speed: prop.kind === 'boulder' ? 5.2 : 4.6,
+        up: prop.kind === 'boulder' ? 6.4 : 5.4,
+        size: prop.kind === 'boulder' ? 0.32 : 0.28,
+        spread: prop.kind === 'boulder' ? 1.25 : 0.85,
+        height: prop.height * 0.65,
+        life: 10,
+        splinter: 0.18,
+      });
+    }
+
+    const shake = prop.kind === 'hut' ? 0.46 : prop.kind === 'tree' ? 0.25 : prop.kind === 'boulder' ? 0.3 : 0.28;
+    this.events.push({
+      kind: 'propBreak',
+      x: prop.x,
+      y: gy + prop.height * 0.45,
+      z: prop.z,
+      color: prop.accent,
+      dustColor: prop.dustColor,
+      scale: prop.kind === 'hut' ? 2.4 : prop.kind === 'tree' ? 1.35 : 1.2,
+      shake,
+      shakeDuration: prop.kind === 'hut' ? 0.55 : 0.38,
+      kick: prop.kind === 'hut' ? 5.2 : prop.kind === 'tree' ? 2.6 : 3.0,
+      big: prop.kind === 'hut',
+      material: prop.kind === 'tree' ? 'wood' : prop.kind === 'hut' ? 'thatch' : 'stone',
+    });
+    void heavy;
+  }
+
+  update(dt: number, elapsed: number): void {
+    this.debris.update(dt);
+    const step = Math.min(dt, 0.05);
+    for (const prop of this.props) {
+      if (prop.alive) {
+        const gy = this.terrain.heightAt(prop.x, prop.z);
+        prop.mesh.position.y = THREE.MathUtils.damp(prop.mesh.position.y, gy - 0.04, 10, step);
+        if (prop.hitTime > 0) {
+          prop.hitTime = Math.max(0, prop.hitTime - step);
+          const t = prop.hitTime;
+          const wobble = Math.sin(t * 52) * t * prop.hitWobble * 0.35;
+          prop.mesh.rotation.set(prop.hitTilt * t * 2 + wobble * 0.3, prop.yaw, wobble);
+        } else if (prop.mesh.rotation.x !== 0 || prop.mesh.rotation.z !== 0) {
+          prop.mesh.rotation.x = THREE.MathUtils.damp(prop.mesh.rotation.x, 0, 12, step);
+          prop.mesh.rotation.z = THREE.MathUtils.damp(prop.mesh.rotation.z, 0, 12, step);
+        }
+      } else {
+        prop.rubble.position.y = this.terrain.heightAt(prop.x, prop.z) + 0.01;
+      }
+    }
+    void elapsed;
+  }
+
+  reset(): void {
+    this.debris.clear();
+    this.terrain.resetCraters();
+    this.flora.restoreGround();
+    this.events = [];
+    for (const prop of this.props) {
+      prop.alive = true;
+      prop.hp = prop.maxHp;
+      prop.stage = 0;
+      prop.hitTime = 0;
+      prop.hitWobble = 0;
+      prop.hitTilt = 0;
+      prop.mesh.visible = true;
+      prop.mesh.scale.set(1, 1, 1);
+      prop.mesh.rotation.set(0, prop.yaw, 0);
+      prop.mesh.position.y = this.terrain.heightAt(prop.x, prop.z) - 0.04;
+      prop.rubble.visible = false;
+    }
+  }
+}

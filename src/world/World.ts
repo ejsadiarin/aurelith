@@ -15,6 +15,12 @@ import { Ruins } from './Ruins';
 import { Arch } from './Arch';
 import { Atmosphere } from './Atmosphere';
 import { Shrines, type ShrineId } from './Shrines';
+import {
+  Destruction,
+  type BreakableTarget,
+  type DestructionEvent,
+  type DestructionOptions,
+} from './Destruction';
 
 export type { ShrineId } from './Shrines';
 
@@ -49,6 +55,7 @@ export class World {
   private readonly shrines: Shrines;
   private readonly arch: Arch;
   private readonly atmosphere: Atmosphere;
+  private readonly destruction: Destruction;
 
   private readonly sun: THREE.DirectionalLight;
   private readonly sunTarget = new THREE.Object3D();
@@ -128,6 +135,9 @@ export class World {
     this.atmosphere = new Atmosphere(this.terrainField, renderer);
     this.group.add(this.atmosphere.group);
 
+    this.destruction = new Destruction(this.terrainField, this.flora);
+    this.group.add(this.destruction.group);
+
     /* Locations ----------------------------------------------------- */
     const ground = (x: number, z: number): number => this.terrainField.heightAt(x, z);
     this.locations = {
@@ -164,6 +174,56 @@ export class World {
     this.arch.awaken(lit);
   }
 
+  damageDestruction(
+    center: THREE.Vector3,
+    radius: number,
+    amount: number,
+    options: DestructionOptions = {},
+  ): number {
+    return this.destruction.damageAt(center, radius, amount, options);
+  }
+
+  damageDestructionLine(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    width: number,
+    amount: number,
+    options: DestructionOptions = {},
+  ): number {
+    return this.destruction.damageLine(from, to, width, amount, options);
+  }
+
+  damageDestructionCone(
+    origin: THREE.Vector3,
+    facing: number,
+    radius: number,
+    amount: number,
+    options: DestructionOptions = {},
+  ): number {
+    return this.destruction.damageCone(origin, facing, radius, amount, options);
+  }
+
+  drainDestructionEvents(): DestructionEvent[] {
+    return this.destruction.drainEvents();
+  }
+
+  pickDestructible(x: number, z: number, tolerance = 1.35): BreakableTarget | null {
+    return this.destruction.findProp(x, z, tolerance);
+  }
+
+  resetDestruction(): void {
+    this.destruction.reset();
+  }
+
+  get destructionStats(): { props: number; alive: number; debris: number; craters: number } {
+    return {
+      props: this.destruction.propCount,
+      alive: this.destruction.alivePropCount,
+      debris: this.destruction.activeDebris,
+      craters: this.terrainField.craterCount,
+    };
+  }
+
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
     this.sky.update(elapsed, focus);
     this.terrainField.update(elapsed);
@@ -173,6 +233,7 @@ export class World {
     this.shrines.update(dt, elapsed);
     this.arch.update(dt, elapsed);
     this.atmosphere.update(elapsed);
+    this.destruction.update(dt, elapsed);
 
     this.followSun(focus);
   }
@@ -181,6 +242,7 @@ export class World {
   setQuality(scale: number): void {
     this.flora.setQuality(scale);
     this.atmosphere.setQuality(scale);
+    this.destruction.setQuality(scale);
   }
 
   /** Snap the shadow frustum in light space to avoid shimmering edges. */

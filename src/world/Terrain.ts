@@ -73,6 +73,16 @@ interface FlattenZone {
   target: number;
 }
 
+interface TerrainCrater {
+  x: number;
+  z: number;
+  radius: number;
+  depth: number;
+  seed: number;
+}
+
+export const MAX_CRATERS = 64;
+
 const FLATS: FlattenZone[] = [
   { x: 0, z: 9, inner: 8, outer: 22, target: 0.95 },
   { x: 1, z: -67, inner: 13, outer: 26, target: 0.95 },
@@ -461,8 +471,12 @@ const C_SOIL = new THREE.Color(PAL.soil);
 const C_MOUNTAIN_HAZE = new THREE.Color(PAL.mountainHaze);
 const C_PATH_GOLD = new THREE.Color(0xc89f5f);
 const C_PATH_LIGHT = new THREE.Color(0xe3c080);
+const C_ASH = new THREE.Color(0x332c25);
+const C_BURNT_SOIL = new THREE.Color(0x5b442e);
+const C_SCORCH_EMBER = new THREE.Color(0xa86b36);
 const _tmpC = new THREE.Color();
 const _rockC = new THREE.Color();
+const _scorchOut = new Float32Array(2);
 
 export class Terrain {
   readonly mesh: THREE.Mesh;
@@ -474,6 +488,13 @@ export class Terrain {
   private readonly step: number;
   private readonly half: number;
   private readonly cloudUniforms = { uTime: { value: 0 } };
+  private readonly baseHeights: Float32Array;
+  private readonly baseColors: Float32Array;
+  private readonly craters: TerrainCrater[] = [];
+  private readonly geometry: THREE.BufferGeometry;
+  private readonly positionAttr: THREE.BufferAttribute;
+  private readonly colorAttr: THREE.BufferAttribute;
+  private readonly normalAttr: THREE.BufferAttribute;
 
   constructor() {
     this.seg = TERRAIN_SEG;
@@ -547,6 +568,13 @@ export class Terrain {
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     geo.computeBoundingBox();
+
+    this.geometry = geo;
+    this.positionAttr = geo.getAttribute('position') as THREE.BufferAttribute;
+    this.colorAttr = geo.getAttribute('color') as THREE.BufferAttribute;
+    this.normalAttr = geo.getAttribute('normal') as THREE.BufferAttribute;
+    this.baseHeights = this.heights.slice();
+    this.baseColors = colors.slice();
 
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -763,6 +791,249 @@ export class Terrain {
 
   update(elapsed: number): void {
     this.cloudUniforms.uTime.value = elapsed;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Destructible ground                                              */
+  /* ---------------------------------------------------------------- */
+
+  /** Depth damping around shrine pads and the crown dais, where the stone
+   *  floor is authored rather than soil. The meadow itself is fair game. */
+  private craterDepthScale(x: number, z: number): number {
+    let scale = 1;
+    const pads: Array<[number, number, number, number]> = [
+      [SHRINE_POS.verdant.x, SHRINE_POS.verdant.z, 3.2, 8.5],
+      [SHRINE_POS.tide.x, SHRINE_POS.tide.z, 3.2, 9],
+      [SHRINE_POS.sun.x, SHRINE_POS.sun.z, 3.5, 9.5],
+      [CROWN_POS.x, CROWN_POS.z, 13, 24],
+      [TREE_POS.x, TREE_POS.z, 3.5, 10],
+      [-36, -9, 6.5, 11],
+      [31, 30, 6, 12],
+      [20.3, 23.4, 4, 8],
+    ];
+    for (const [px, pz, inner, outer] of pads) {
+      const d = Math.hypot(x - px, z - pz);
+      if (d < inner) scale = Math.min(scale, 0.18);
+      else if (d < outer) {
+        const t = 1 - smoothstep(inner, outer, d);
+        scale = Math.min(scale, 1 - t * 0.72);
+      }
+    }
+    if (this.waterMask(x, z, 0.5) > 0.25) scale = Math.min(scale, 0.12);
+    return scale;
+  }
+
+  /**
+   * Deform the actual rendered heightfield into a shallow impact bowl with a
+   * raised, scorched lip. Heights, positions, normals and vertex colours all
+   * update for the affected cells only. The crater count is capped; once the
+   * field is full the oldest scars simply remain and new blows only kick dust.
+   */
+  carveCrater(x: number, z: number, radius: number, depth: number): boolean {
+    if (this.craters.length >= MAX_CRATERS) return false;
+    if (x < -this.half + 2 || x > this.half - 2 || z < -this.half + 2 || z > this.half - 2) {
+      return false;
+    }
+    const r = Math.max(1.2, Math.min(5.4, radius));
+    const d = Math.max(0.06, Math.min(1.15, depth)) * this.craterDepthScale(x, z);
+    if (d < 0.055) return false;
+    const crater: TerrainCrater = { x, z, radius: r, depth: d, seed: Math.random() * Math.PI * 2 };
+    this.craters.push(crater);
+
+    const extent = r * 1.95;
+    const dim = this.seg + 1;
+    const cellMinI = Math.max(0, Math.floor((x - extent + this.half) / this.step) - 1);
+    const cellMaxI = Math.min(this.seg - 1, Math.ceil((x + extent + this.half) / this.step) + 1);
+    const cellMinJ = Math.max(0, Math.floor((z - extent + this.half) / this.step) - 1);
+    const cellMaxJ = Math.min(this.seg - 1, Math.ceil((z + extent + this.half) / this.step) + 1);
+    const vertMinI = Math.max(0, cellMinI - 1);
+    const vertMaxI = Math.min(this.seg, cellMaxI + 1);
+    const vertMinJ = Math.max(0, cellMinJ - 1);
+    const vertMaxJ = Math.min(this.seg, cellMaxJ + 1);
+
+    for (let j = vertMinJ; j <= vertMaxJ; j++) {
+      const vz = -this.half + j * this.step;
+      for (let i = vertMinI; i <= vertMaxI; i++) {
+        const vx = -this.half + i * this.step;
+        const dx = vx - x;
+        const dz = vz - z;
+        const angle = Math.atan2(dz, dx);
+        const wobble =
+          1 + 0.13 * Math.sin(angle * 3 + crater.seed) + 0.06 * Math.sin(angle * 7 - crater.seed * 1.7);
+        const dist = Math.hypot(dx, dz) / (r * wobble);
+        if (dist > 1.34) continue;
+        const bowl = Math.pow(1 - smoothstep(0.42, 0.96, dist), 0.86);
+        const lip = Math.exp(-Math.pow((dist - 1.0) / 0.15, 2)) * 0.2;
+        this.heights[j * dim + i] += -d * bowl + d * lip;
+      }
+    }
+
+    this.rebuildCells(cellMinI, cellMaxI, cellMinJ, cellMaxJ);
+    this.geometry.computeBoundingSphere();
+    return true;
+  }
+
+  get craterCount(): number {
+    return this.craters.length;
+  }
+
+  resetCraters(): void {
+    if (this.craters.length === 0 && this.heights.every((h, i) => h === this.baseHeights[i])) {
+      return;
+    }
+    this.heights.set(this.baseHeights);
+    this.craters.length = 0;
+    this.rebuildCells(0, this.seg - 1, 0, this.seg - 1);
+    this.geometry.computeBoundingSphere();
+    this.geometry.computeBoundingBox();
+  }
+
+  /** out[0] = ash darkening, out[1] = ember rim. */
+  private craterScorch(x: number, z: number, out: Float32Array): void {
+    let scorch = 0;
+    let rim = 0;
+    for (const c of this.craters) {
+      const dx = x - c.x;
+      const dz = z - c.z;
+      const angle = Math.atan2(dz, dx);
+      const wobble =
+        1 + 0.13 * Math.sin(angle * 3 + c.seed) + 0.06 * Math.sin(angle * 7 - c.seed * 1.7);
+      const dist = Math.hypot(dx, dz) / (c.radius * wobble);
+      if (dist > 1.55) continue;
+      const center = 1 - smoothstep(0.16, 1.22, dist);
+      if (center > scorch) scorch = center;
+      const ring = Math.exp(-Math.pow((dist - 0.96) / 0.26, 2)) * (0.45 + center * 0.4);
+      if (ring > rim) rim = ring;
+    }
+    out[0] = scorch;
+    out[1] = rim;
+  }
+
+  /**
+   * Rewrites the non-indexed triangles for a cell range from the authoritative
+   * heightfield and bakes crater scorching over the construction-time colours.
+   */
+  private rebuildCells(minI: number, maxI: number, minJ: number, maxJ: number): void {
+    const px = this.positionAttr.array as Float32Array;
+    const nx = this.normalAttr.array as Float32Array;
+    const cx = this.colorAttr.array as Float32Array;
+    const dim = this.seg + 1;
+    const step = this.step;
+    const half = this.half;
+
+    for (let j = minJ; j <= maxJ; j++) {
+      const z0 = -half + j * step;
+      const z1 = z0 + step;
+      for (let i = minI; i <= maxI; i++) {
+        const x0 = -half + i * step;
+        const x1 = x0 + step;
+        const h00 = this.heights[j * dim + i];
+        const h10 = this.heights[j * dim + i + 1];
+        const h01 = this.heights[(j + 1) * dim + i];
+        const h11 = this.heights[(j + 1) * dim + i + 1];
+        const faceA = (j * this.seg + i) * 2;
+        const oA = faceA * 9;
+        const oB = oA + 9;
+
+        // Triangle A: v00, v01, v10
+        px[oA] = x0;
+        px[oA + 1] = h00;
+        px[oA + 2] = z0;
+        px[oA + 3] = x0;
+        px[oA + 4] = h01;
+        px[oA + 5] = z1;
+        px[oA + 6] = x1;
+        px[oA + 7] = h10;
+        px[oA + 8] = z0;
+        // Triangle B: v10, v01, v11
+        px[oB] = x1;
+        px[oB + 1] = h10;
+        px[oB + 2] = z0;
+        px[oB + 3] = x0;
+        px[oB + 4] = h01;
+        px[oB + 5] = z1;
+        px[oB + 6] = x1;
+        px[oB + 7] = h11;
+        px[oB + 8] = z1;
+
+        // Flat face normals (non-indexed, so one normal per face serves all three vertices).
+        let ux = px[oA + 3] - px[oA];
+        let uy = px[oA + 4] - px[oA + 1];
+        let uz = px[oA + 5] - px[oA + 2];
+        let vx = px[oA + 6] - px[oA];
+        let vy = px[oA + 7] - px[oA + 1];
+        let vz = px[oA + 8] - px[oA + 2];
+        let ax = uy * vz - uz * vy;
+        let ay = uz * vx - ux * vz;
+        let az = ux * vy - uy * vx;
+        let len = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+        ax /= len;
+        ay /= len;
+        az /= len;
+        for (let k = 0; k < 9; k += 3) {
+          nx[oA + k] = ax;
+          nx[oA + k + 1] = ay;
+          nx[oA + k + 2] = az;
+        }
+
+        ux = px[oB + 3] - px[oB];
+        uy = px[oB + 4] - px[oB + 1];
+        uz = px[oB + 5] - px[oB + 2];
+        vx = px[oB + 6] - px[oB];
+        vy = px[oB + 7] - px[oB + 1];
+        vz = px[oB + 8] - px[oB + 2];
+        ax = uy * vz - uz * vy;
+        ay = uz * vx - ux * vz;
+        az = ux * vy - uy * vx;
+        len = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+        ax /= len;
+        ay /= len;
+        az /= len;
+        for (let k = 0; k < 9; k += 3) {
+          nx[oB + k] = ax;
+          nx[oB + k + 1] = ay;
+          nx[oB + k + 2] = az;
+        }
+
+        // Scorched vertex colours. Base colours are deliberately preserved so a
+        // journey reset can restore the meadow exactly.
+        const mx = (x0 + x0 + x1) / 3;
+        const mz = (z0 + z1 + z0) / 3;
+        this.craterScorch(mx, mz, _scorchOut);
+        this.paintScorchedFace(oA, cx, _scorchOut[0], _scorchOut[1]);
+        const mxB = (x1 + x0 + x1) / 3;
+        const mzB = (z0 + z1 + z1) / 3;
+        this.craterScorch(mxB, mzB, _scorchOut);
+        this.paintScorchedFace(oB, cx, _scorchOut[0], _scorchOut[1]);
+      }
+    }
+
+    this.positionAttr.needsUpdate = true;
+    this.normalAttr.needsUpdate = true;
+    this.colorAttr.needsUpdate = true;
+  }
+
+  private paintScorchedFace(offset: number, out: Float32Array, scorch: number, rim: number): void {
+    if (scorch <= 0.001 && rim <= 0.001) {
+      for (let k = 0; k < 9; k++) out[offset + k] = this.baseColors[offset + k];
+      return;
+    }
+    const ash = 0.68 * scorch;
+    const soil = 0.32 * scorch;
+    for (let k = 0; k < 9; k += 3) {
+      const br = this.baseColors[offset + k];
+      const bg = this.baseColors[offset + k + 1];
+      const bb = this.baseColors[offset + k + 2];
+      let r = br + (C_ASH.r - br) * ash + (C_BURNT_SOIL.r - br) * soil;
+      let g = bg + (C_ASH.g - bg) * ash + (C_BURNT_SOIL.g - bg) * soil;
+      let b = bb + (C_ASH.b - bb) * ash + (C_BURNT_SOIL.b - bb) * soil;
+      r += C_SCORCH_EMBER.r * rim * 0.18;
+      g += C_SCORCH_EMBER.g * rim * 0.12;
+      b += C_SCORCH_EMBER.b * rim * 0.08;
+      out[offset + k] = Math.min(1.2, r);
+      out[offset + k + 1] = Math.min(1.2, g);
+      out[offset + k + 2] = Math.min(1.2, b);
+    }
   }
 
   /** Exact height of the rendered triangle surface. */

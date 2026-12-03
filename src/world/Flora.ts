@@ -345,7 +345,7 @@ export class Flora {
   private readonly treeBases: Array<{ x: number; z: number; r: number }> = [];
   private readonly blossomTrees: Array<{ x: number; y: number; z: number }> = [];
   private readonly flowerPoints: Array<{ x: number; y: number; z: number }> = [];
-  private readonly densityMeshes: Array<{ mesh: THREE.InstancedMesh; full: number; floor: number }> = [];
+  private readonly densityMeshes: Array<{ mesh: THREE.InstancedMesh; full: number; floor: number; base: Float32Array }> = [];
 
   constructor(terrain: Terrain, renderer: THREE.WebGLRenderer) {
     this.terrain = terrain;
@@ -1066,7 +1066,33 @@ export class Flora {
       mesh,
       full: mesh.count,
       floor: Math.max(1, Math.round(mesh.count * floor)),
+      base: (mesh.instanceMatrix.array as Float32Array).slice(),
     });
+  }
+
+  /** Clear ground cover from a crater or ruin footprint. Restorable on reset. */
+  scorchGround(x: number, z: number, radius: number): void {
+    const r2 = radius * radius;
+    for (const entry of this.densityMeshes) {
+      const arr = entry.mesh.instanceMatrix.array as Float32Array;
+      let changed = false;
+      for (let i = 0; i < entry.full; i++) {
+        const o = i * 16;
+        const dx = arr[o + 12] - x;
+        const dz = arr[o + 14] - z;
+        if (dx * dx + dz * dz > r2) continue;
+        for (let k = 0; k < 16; k++) arr[o + k] = 0;
+        changed = true;
+      }
+      if (changed) entry.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  restoreGround(): void {
+    for (const entry of this.densityMeshes) {
+      (entry.mesh.instanceMatrix.array as Float32Array).set(entry.base);
+      entry.mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   setQuality(scale: number): void {
