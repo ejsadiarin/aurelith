@@ -36,6 +36,12 @@ export interface MageMotion {
   speed: number;
   casting: null | 'bolt' | 'nova' | 'beam' | 'heal';
   hurt: boolean;
+  /** 0..1 levitation blend, smoothed internally. Optional for compatibility. */
+  flight?: number;
+  /** Bank angle in radians; positive banks right. Optional. */
+  flightBank?: number;
+  /** Forward lean in radians; positive leans into travel. Optional. */
+  flightPitch?: number;
 }
 
 type CastKind = 'bolt' | 'nova' | 'beam' | 'heal';
@@ -360,6 +366,9 @@ export class Mage {
   private moveW = 0;
   private runW = 0;
   private speedSmoothed = 0;
+  private flightW = 0;
+  private flightBank = 0;
+  private flightPitch = 0;
 
   private castKind: CastKind | null = null;
   private castTime = 0;
@@ -6649,16 +6658,22 @@ export class Mage {
       this.turnRate = damp(this.turnRate, clamp(rawTurn, -7, 7), 7, dt);
     }
 
-    // Locomotion weights.
+    // Locomotion weights. Flight folds the gait down so high air speed reads as
+    // levitation rather than a jog, while speedSmoothed keeps cloth streaming.
     this.speedSmoothed = damp(this.speedSmoothed, Math.max(0, motion.speed), 10, dt);
     const speed = this.speedSmoothed;
-    this.moveW = damp(this.moveW, clamp(speed / 1.35, 0, 1), 8, dt);
-    this.runW = damp(this.runW, clamp((speed - 2.5) / 2.3, 0, 1), 5.5, dt);
+    this.flightW = damp(this.flightW, clamp(motion.flight ?? 0, 0, 1), 4.2, dt);
+    this.flightBank = damp(this.flightBank, clamp(motion.flightBank ?? 0, -1.4, 1.4), 3.6, dt);
+    this.flightPitch = damp(this.flightPitch, clamp(motion.flightPitch ?? 0, -1.2, 1.2), 4.0, dt);
+    const gait = 1 - 0.92 * smoothstep(0, 0.85, this.flightW);
+    this.moveW = damp(this.moveW, clamp(speed / 1.35, 0, 1) * gait, 8, dt);
+    this.runW = damp(this.runW, clamp((speed - 2.5) / 2.3, 0, 1) * gait, 5.5, dt);
     this.stanceW = damp(this.stanceW, 1, 3.4, dt);
 
     const stride = lerp(0.92, 1.6, this.runW);
-    if (speed > 0.035) {
-      this.walkPhase = (this.walkPhase + dt * TAU * 0.62 * speed / stride) % TAU;
+    if (speed > 0.035 && this.flightW < 0.985) {
+      const strideScale = 1 - 0.86 * smoothstep(0.1, 0.9, this.flightW);
+      this.walkPhase = (this.walkPhase + dt * TAU * 0.62 * speed * strideScale / stride) % TAU;
     }
 
     // Cast clock.
@@ -7206,6 +7221,59 @@ export class Mage {
     staffRoll += dStaffRoll * castW;
     staffYaw += dStaffYaw * castW;
 
+    // ---- flight / levitation --------------------------------------------
+    // Layered after locomotion, stance, cast and hurt so grounded poses keep
+    // their authored shape. Everything scales with the smoothed blend.
+    const fw = this.flightW;
+    if (fw > 0.001) {
+      const bank = this.flightBank;
+      const fpitch = this.flightPitch;
+      const hover = Math.sin(t * 1.9);
+
+      // The body lifts clear of the ground; hips lead the torso forward.
+      hipY += (0.075 + 0.012 * hover) * fw;
+      hipZ -= 0.01 * fw;
+      hipPitch += (0.05 + fpitch * 0.18) * fw;
+      hipYaw += (-bank * 0.1 + 0.018 * Math.sin(t * 1.31)) * fw;
+      hipRoll += (bank * 0.58 + 0.012 * Math.sin(t * 1.07 + 0.6)) * fw;
+
+      torsoPitch += (0.12 + fpitch * 0.3) * fw;
+      torsoYaw += (bank * 0.05 + 0.012 * Math.sin(t * 1.12 + 1.2)) * fw;
+      torsoRoll += bank * 0.14 * fw;
+
+      chestPitch += (0.22 + fpitch * 0.34) * fw;
+      chestYaw += (bank * 0.08 - 0.01 * Math.sin(t * 0.93)) * fw;
+      chestRoll += bank * 0.34 * fw;
+
+      // Head counter-pitches up and counter-rolls to keep the horizon level.
+      neckPitch -= (0.1 + fpitch * 0.16) * fw;
+      neckYaw -= bank * 0.04 * fw;
+      neckRoll -= bank * 0.1 * fw;
+      headPitch -= (0.3 + fpitch * 0.62) * fw;
+      headYaw -= bank * 0.03 * fw;
+      headRoll -= bank * 0.45 * fw;
+
+      // Shoulders open; both arms sweep back and out into a glide.
+      clavLZ += (0.11 + 0.015 * Math.sin(t * 1.4)) * fw;
+      clavRZ -= (0.1 + 0.015 * Math.sin(t * 1.5 + 1)) * fw;
+
+      armLUpperX += (0.58 + 0.06 * Math.sin(t * 1.6)) * fw;
+      armLUpperY += 0.05 * fw;
+      armLUpperZ += (0.3 + bank * 0.1) * fw;
+      armLElbowX -= 0.16 * fw;
+      armLWristX += 0.1 * fw;
+
+      // Staff arm trails less so the grip and staff silhouette stay readable.
+      armRUpperX += (0.34 + 0.04 * Math.sin(t * 1.5 + 0.8)) * fw;
+      armRUpperY -= 0.03 * fw;
+      armRUpperZ -= (0.24 + bank * 0.08) * fw;
+      armRElbowX -= 0.08 * fw;
+      armRWristX += 0.05 * fw;
+
+      staffPitch += (0.1 + fpitch * 0.1) * fw;
+      staffRoll += bank * 0.12 * fw;
+    }
+
     // Spin group (nova pirouette).
     if (this.castKind === 'nova') {
       this.castSpin = dSpin;
@@ -7223,18 +7291,25 @@ export class Mage {
 
     const idleFootLZ = 0.024;
     const idleFootRZ = -0.018;
-    const footLZ = idleFootLZ * (1 - amp) + this.footData[0] * amp + dFootLZ * castW + stanceFootLZ;
-    const footLY = ANKLE_Y + this.footData[1] * amp + dFootLY * castW;
-    const footLPitch = this.footData[2] * amp + dFootLPitch * castW;
-    const footRZ = idleFootRZ * (1 - amp) + this.footData[3] * amp + dFootRZ * castW + stanceFootRZ;
-    const footRY = ANKLE_Y + this.footData[4] * amp + dFootRY * castW;
-    const footRPitch = this.footData[5] * amp + dFootRPitch * castW;
+    // Flight legs trail back together with soft knees; the spread closes.
+    const legSpread = stanceWidth * (1 - 0.82 * fw);
+    const legLiftL = (0.135 + 0.012 * Math.sin(t * 1.8)) * fw;
+    const legLiftR = (0.12 + 0.01 * Math.sin(t * 1.8 + 1.6)) * fw;
+    const legTrailL = (0.225 + 0.012 * Math.sin(t * 1.45)) * fw;
+    const legTrailR = (0.19 + 0.01 * Math.sin(t * 1.45 + 1.1)) * fw;
+    const footLZ = idleFootLZ * (1 - amp) + this.footData[0] * amp + dFootLZ * castW + stanceFootLZ - legTrailL;
+    const footLY = ANKLE_Y + this.footData[1] * amp + dFootLY * castW + legLiftL;
+    const footLPitch = this.footData[2] * amp + dFootLPitch * castW + 0.28 * fw;
+    const footRZ = idleFootRZ * (1 - amp) + this.footData[3] * amp + dFootRZ * castW + stanceFootRZ - legTrailR;
+    const footRY = ANKLE_Y + this.footData[4] * amp + dFootRY * castW + legLiftR;
+    const footRPitch = this.footData[5] * amp + dFootRPitch * castW + 0.24 * fw;
 
     const hipWorldY = hipY - 0.012;
     solveTwoBone(this.thighL, this.kneeL, this.ankleL, hipWorldY, footLZ, footLY, THIGH_LEN, SHIN_LEN, footLPitch);
     solveTwoBone(this.thighR, this.kneeR, this.ankleR, hipWorldY, footRZ, footRY, THIGH_LEN, SHIN_LEN, footRPitch);
-    this.thighL.rotation.z = stanceWidth - hipRoll;
-    this.thighR.rotation.z = -stanceWidth - hipRoll;
+    const legBank = hipRoll * (1 - 0.45 * fw);
+    this.thighL.rotation.z = legSpread - legBank;
+    this.thighR.rotation.z = -legSpread - legBank;
     this.thighL.rotation.y = -hipYaw;
     this.thighR.rotation.y = -hipYaw;
     this.ankleL.rotation.y = 0.035;
@@ -7341,23 +7416,46 @@ export class Mage {
   private updateSecondary(dt: number, elapsed: number): void {
     const speedN = clamp(this.speedSmoothed / 4.5, 0, 1);
     const castFlare = this.castW * (this.castKind === 'nova' ? 1 : 0.32);
+    const flight = this.flightW;
+    const flightBank = this.flightBank * flight;
     const sway = Math.sin(elapsed * 0.5) * 0.012;
 
-    const hairTarget = 0.16 * speedN + 0.16 * this.runW + castFlare * 0.18 + this.hurtW * 0.1;
-    const hairLeanTarget = clamp(-this.turnRate * 0.16, -0.55, 0.55) + castFlare * 0.12 * Math.sin(elapsed * 2.1);
+    const hairTarget =
+      0.16 * speedN +
+      0.16 * this.runW +
+      castFlare * 0.18 +
+      this.hurtW * 0.1 +
+      flight * (0.32 + 0.24 * speedN);
+    const hairLeanTarget =
+      clamp(-this.turnRate * 0.16, -0.55, 0.55) +
+      castFlare * 0.12 * Math.sin(elapsed * 2.1) +
+      flightBank * 0.45;
     this.hairLift = damp(this.hairLift, hairTarget, 4.4, dt);
     this.hairLean = damp(this.hairLean, hairLeanTarget, 4.0, dt);
 
-    const capeTarget = 0.04 + speedN * 0.3 + this.runW * 0.16 + castFlare * 0.62 + this.hurtW * 0.18;
-    const capeLeanTarget = clamp(-this.turnRate * 0.075, -0.5, 0.5) + sway + castFlare * 0.1 * Math.sin(elapsed * 1.8);
+    const capeTarget =
+      0.04 +
+      speedN * 0.3 +
+      this.runW * 0.16 +
+      castFlare * 0.62 +
+      this.hurtW * 0.18 +
+      flight * (0.45 + 0.35 * speedN);
+    const capeLeanTarget =
+      clamp(-this.turnRate * 0.075, -0.5, 0.5) +
+      sway +
+      castFlare * 0.1 * Math.sin(elapsed * 1.8) +
+      flightBank * 0.5;
     this.capeLift = damp(this.capeLift, capeTarget, 3.1, dt);
     this.capeLean = damp(this.capeLean, capeLeanTarget, 3.0, dt);
-    this.capePhase += dt * (1.4 + speedN * 2.8 + castFlare * 2.5);
+    this.capePhase += dt * (1.4 + speedN * 2.8 + castFlare * 2.5 + flight * (2.2 + speedN * 2.4));
 
-    this.braidSwingZ = clamp(-this.turnRate * 0.09, -0.5, 0.5) + Math.sin(elapsed * 0.8) * 0.025;
+    this.braidSwingZ =
+      clamp(-this.turnRate * 0.09, -0.5, 0.5) +
+      Math.sin(elapsed * 0.8) * 0.025 +
+      flightBank * 0.22;
 
     // Hair chains.
-    const flutterBase = 0.25 + speedN * 1.5 + castFlare * 0.7;
+    const flutterBase = 0.25 + speedN * 1.5 + castFlare * 0.7 + flight * (0.8 + speedN * 0.8);
     for (const c of this.hairChains) {
       for (let i = 0; i < c.joints.length; i++) {
         const w = (0.26 + i * 0.2) * c.response;
@@ -7402,14 +7500,20 @@ export class Mage {
           0.11 * speedN +
           castFlare * 0.2 +
           this.hurtW * 0.06 +
-          Math.max(0, Math.sin(elapsed * 2.0 + p.phase)) * 0.008 * (0.4 + speedN);
+          Math.max(0, Math.sin(elapsed * 2.0 + p.phase)) * 0.008 * (0.4 + speedN) +
+          flight * (0.17 + 0.1 * speedN) +
+          Math.max(0, Math.sin(elapsed * 3.1 + p.phase)) * 0.03 * flight;
         const targetRootX = (lift + walkSway + idleSway) * p.response;
         const targetRootZ =
           clamp(-this.turnRate * 0.055, -0.35, 0.35) * p.response +
-          Math.sin(elapsed * 0.8 + p.phase * 1.3) * 0.01;
+          Math.sin(elapsed * 0.8 + p.phase * 1.3) * 0.01 +
+          flightBank * 0.14 * p.response;
         p.curRootX = damp(p.curRootX, targetRootX, 5.2, dt);
         p.curRootZ = damp(p.curRootZ, targetRootZ, 4.4, dt);
-        const targetTipX = p.curRootX * 0.75 + Math.sin(elapsed * 2.2 + p.phase) * 0.016 * (0.3 + speedN);
+        const targetTipX =
+          p.curRootX * 0.75 +
+          Math.sin(elapsed * 2.2 + p.phase) * 0.016 * (0.3 + speedN) +
+          Math.sin(elapsed * 3.4 + p.phase + 0.4) * 0.03 * flight;
         const targetTipZ = p.curRootZ * 0.8 + Math.sin(elapsed * 1.7 + p.phase + 0.7) * 0.018;
         p.curTipX = damp(p.curTipX, targetTipX, 4.2, dt);
         p.curTipZ = damp(p.curTipZ, targetTipZ, 3.8, dt);
@@ -7434,8 +7538,9 @@ export class Mage {
     const base = sheet.base;
     const colsV = sheet.cols + 1;
     const speedN = clamp(this.speedSmoothed / 4.5, 0, 1);
-    const ripple = 0.009 + speedN * 0.014 + this.castW * 0.01;
-    const flare = this.capeLift * 0.11;
+    const flight = this.flightW;
+    const ripple = 0.009 + speedN * 0.014 + this.castW * 0.01 + flight * (0.01 + speedN * 0.014);
+    const flare = this.capeLift * 0.11 + flight * 0.03;
     for (let i = 0; i < pos.length / 3; i++) {
       const r = Math.floor(i / colsV);
       const c = i % colsV;
@@ -7522,6 +7627,11 @@ export class Mage {
     this.palmGlow.scale.setScalar(0.82 + 0.32 * runeOpacity);
     this.irisMat.emissiveIntensity = 0.24 + spell * 0.9;
     void dt;
+  }
+
+  /** Smoothed 0..1 levitation blend (read-only, useful for debugging). */
+  get flightWeight(): number {
+    return this.flightW;
   }
 
   /** Number of triangles (useful during art review; not used at runtime). */

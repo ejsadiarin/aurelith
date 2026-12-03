@@ -361,6 +361,14 @@ export const SPELLS: Record<
     description: 'Draw a line across the world. On release, the cut follows your hand, carving terrain and every Hollow it crosses.',
     requiresSkill: 'cleave',
   },
+  ward: {
+    name: 'Aegis Ward',
+    cost: 30,
+    cooldown: 16,
+    glyph: 'i-ward',
+    school: 'Aegis',
+    description: 'Raise a hexagonal sphere of woven aether around you. It absorbs damage until it shatters.',
+  },
   thunder: {
     name: 'Thunderclap',
     cost: 38,

@@ -38,6 +38,11 @@ const MAX_LIGHTNING = 6;
 const MAX_ORBS = 4;
 const MAX_CLEAVES = 4;
 
+const FLIGHT_STREAK_COUNT = 48;
+const FLIGHT_SEED_STRIDE = 5;
+const FLIGHT_HALF_LENGTH = 7.5;
+const WARD_CENTER_Y = 0.95;
+
 const _col = new THREE.Color();
 const _col2 = new THREE.Color();
 const _v = new THREE.Vector3();
@@ -47,6 +52,20 @@ const _quat = new THREE.Quaternion();
 const _ringEuler = new THREE.Euler();
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
+
+// Dedicated scratch objects for the persistent flight / ward fields so their
+// per-frame updates never allocate and never fight the spell helpers above.
+const _fxV = new THREE.Vector3();
+const _fxV2 = new THREE.Vector3();
+const _fxV3 = new THREE.Vector3();
+const _fxQuat = new THREE.Quaternion();
+const _fxQuat2 = new THREE.Quaternion();
+const _fxMat = new THREE.Matrix4();
+const _fxPos = new THREE.Vector3();
+const _fxScale = new THREE.Vector3();
+const _fxColor = new THREE.Color();
+const _fxGold = new THREE.Color();
+const AXIS_X = new THREE.Vector3(1, 0, 0);
 
 function rand(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -328,6 +347,25 @@ interface TidalFx {
   moteMat: THREE.SpriteMaterial;
 }
 
+interface WardFx {
+  group: THREE.Group;
+  dome: THREE.Group;
+  sphereGeo: THREE.SphereGeometry;
+  shell: THREE.Mesh;
+  shellMat: THREE.MeshBasicMaterial;
+  rim: THREE.Mesh;
+  rimMat: THREE.ShaderMaterial;
+  hexes: THREE.LineSegments;
+  hexGeo: THREE.BufferGeometry;
+  hexMat: THREE.LineBasicMaterial;
+  baseRing: THREE.Mesh;
+  baseMat: THREE.MeshBasicMaterial;
+  runeRing: THREE.Mesh;
+  runeMat: THREE.MeshBasicMaterial;
+  radius: number;
+  intensity: number;
+}
+
 interface RingOptions {
   color?: number;
   from?: number;
@@ -419,6 +457,34 @@ const PILLAR_FRAGMENT = /* glsl */ `
   }
 `;
 
+const WARD_VERTEX = /* glsl */ `
+  varying vec3 vNormalV;
+  varying vec3 vViewV;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vNormalV = normalize(normalMatrix * normal);
+    vViewV = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const WARD_FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uTime;
+  varying vec3 vNormalV;
+  varying vec3 vViewV;
+  void main() {
+    float facing = abs(dot(normalize(vNormalV), normalize(vViewV)));
+    float rim = pow(max(0.0, 1.0 - facing), 2.8);
+    float shimmer = 0.9 + 0.1 * sin(uTime * 1.7 + vViewV.y * 4.0 + vViewV.x * 2.0);
+    vec3 col = uColor * (rim * 1.3 + 0.015) * uOpacity * shimmer;
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
 /**
  * SpellVfx — pooled, additive, painterly spellcraft for AURELITH.
  * One root group, five point fields, one instanced debris field, and small
@@ -455,6 +521,25 @@ export class SpellVfx {
   private readonly charge: ChargeFx;
   private readonly tidal: TidalFx;
 
+  private readonly flightStreaks: THREE.InstancedMesh;
+  private readonly flightStreakGeo: THREE.BufferGeometry;
+  private readonly flightStreakMat: THREE.MeshBasicMaterial;
+  private readonly flightSeeds: Float32Array;
+  private readonly flightPos = new THREE.Vector3();
+  private flightActive = false;
+  private flightSpeed = 0;
+  private flightBoost = 0;
+  private flightDirX = 0;
+  private flightDirZ = 1;
+
+  private readonly ward: WardFx;
+  private readonly wardPos = new THREE.Vector3();
+  private wardActive = false;
+  private wardBreaking = false;
+  private wardBreakT = 0;
+  private wardPulse = 0;
+  private wardRune = 0;
+
   private chargeActive = false;
   private chargeKind: 'rasengan' | 'zoltraak' | 'thunder' = 'rasengan';
   private chargeRadius = 1;
@@ -479,6 +564,42 @@ export class SpellVfx {
     this.orbGeo = new THREE.SphereGeometry(1, 20, 14);
     this.orbBandGeo = new THREE.TorusGeometry(1, 0.045, 4, 28);
 
+    this.flightStreakGeo = this.createFlightStreakGeometry();
+    this.flightStreakMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+    });
+    this.flightStreaks = new THREE.InstancedMesh(this.flightStreakGeo, this.flightStreakMat, FLIGHT_STREAK_COUNT);
+    this.flightStreaks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.flightStreaks.frustumCulled = false;
+    this.flightStreaks.renderOrder = 13;
+    this.flightStreaks.visible = false;
+    this.flightSeeds = new Float32Array(FLIGHT_STREAK_COUNT * FLIGHT_SEED_STRIDE);
+    for (let i = 0; i < FLIGHT_STREAK_COUNT; i++) {
+      const k = i * FLIGHT_SEED_STRIDE;
+      const side = (Math.random() < 0.5 ? -1 : 1) * rand(1.45, 6.1);
+      this.flightSeeds[k] = side;
+      this.flightSeeds[k + 1] = rand(-0.45, 3.05);
+      this.flightSeeds[k + 2] = rand(-FLIGHT_HALF_LENGTH, FLIGHT_HALF_LENGTH);
+      this.flightSeeds[k + 3] = rand(0, Math.PI);
+      this.flightSeeds[k + 4] = rand(0.65, 1.35);
+      _fxPos.set(0, -999, 0);
+      _fxQuat.identity();
+      _fxScale.set(0, 0, 0);
+      _fxMat.compose(_fxPos, _fxQuat, _fxScale);
+      this.flightStreaks.setMatrixAt(i, _fxMat);
+      this.flightStreaks.setColorAt(i, _fxColor.setRGB(1, 1, 1));
+    }
+    this.flightStreaks.instanceMatrix.needsUpdate = true;
+    if (this.flightStreaks.instanceColor) this.flightStreaks.instanceColor.needsUpdate = true;
+
     this.glowField = new ParticleField(this.tex.glow, 1000, THREE.AdditiveBlending, 1, true, 20);
     this.starField = new ParticleField(this.tex.star, 450, THREE.AdditiveBlending, 1, true, 21);
     this.petalField = new ParticleField(this.tex.petal, 400, THREE.NormalBlending, 1, true, 20);
@@ -488,6 +609,7 @@ export class SpellVfx {
 
     this.charge = this.createChargeFx();
     this.tidal = this.createTidalFx();
+    this.ward = this.createWard();
 
     this.root.add(
       this.glowField.points,
@@ -498,6 +620,8 @@ export class SpellVfx {
       this.shardField.mesh,
       this.charge.group,
       this.tidal.group,
+      this.flightStreaks,
+      this.ward.group,
     );
   }
 
@@ -519,6 +643,8 @@ export class SpellVfx {
     this.updateCleaves(step);
     this.updateChargeOrb(step, elapsed);
     this.updateTidalAura(step, elapsed);
+    this.updateFlightStreaks(step, elapsed);
+    this.updateWard(step, elapsed);
 
     this.glowField.update(step);
     this.starField.update(step);
@@ -892,6 +1018,151 @@ export class SpellVfx {
         i % 3 === 0 ? WARM_WHITE : color,
         rand(1.3, 1.9),
         0.9,
+        1.4,
+      );
+    }
+  }
+
+  /**
+   * Persistent wind field around a levelling / flying character. The instanced
+   * streaks are seeded once; each update only rewrites matrices and colours.
+   */
+  setFlightStreaks(
+    active: boolean,
+    position: THREE.Vector3,
+    velocity: THREE.Vector3,
+    speed: number,
+    boost: number,
+  ): void {
+    if (this.disposed) return;
+    this.flightActive = active;
+    this.flightPos.copy(position);
+    this.flightSpeed = clamp(speed, 0, 90);
+    this.flightBoost = clamp(boost, 0, 1.5);
+    const len = Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
+    if (len > 0.05) {
+      this.flightDirX = velocity.x / len;
+      this.flightDirZ = velocity.z / len;
+    }
+    if (!active) this.flightStreaks.visible = false;
+  }
+
+  /** Takeoff / boost-entry kick: one soft ring plus a short fan of speed lines. */
+  flightBurst(at: THREE.Vector3, color = 0xd8fbff, power = 1): void {
+    if (this.disposed) return;
+    const p = clamp(power, 0.35, 2.4);
+    this.spawnRing('ring', at, {
+      color,
+      from: 0.25 * p,
+      to: 2.5 * p,
+      duration: 0.44,
+      opacity: 0.36,
+      spin: 1.4,
+      fadeIn: 0.02,
+      fadeOut: 0.72,
+      aspectX: 1,
+      aspectY: 0.7,
+      lift: 0.02,
+    });
+    this.spawnRing('ring', at, {
+      color: WARM_WHITE,
+      from: 0.12 * p,
+      to: 1.35 * p,
+      duration: 0.3,
+      opacity: 0.3,
+      spin: -2.1,
+      fadeIn: 0.02,
+      fadeOut: 0.68,
+      aspectX: 1,
+      aspectY: 0.8,
+      lift: 0.03,
+    });
+    this.spawnFlash(at.x, at.y + 0.16 * p, at.z, color, 0.5 * p, 2.4 * p, 0.28, 'glow', 1, 1, 0.4, 0, 0.25);
+    this.streakBurst(_fxV.set(at.x, at.y + 1.0, at.z), color, 1.25 * p, 12);
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * TAU;
+      const sp = rand(0.8, 2.4) * p;
+      this.starP(
+        at.x + Math.cos(a) * rand(0.15, 0.7),
+        at.y + rand(0.1, 1.6),
+        at.z + Math.sin(a) * rand(0.15, 0.7),
+        Math.cos(a) * sp,
+        rand(0.3, 1.2),
+        Math.sin(a) * sp,
+        rand(0.32, 0.65),
+        rand(0.05, 0.11),
+        0,
+        i % 4 === 0 ? PALE_GOLD : color,
+        rand(1.2, 1.7),
+        0.5,
+        1.2,
+      );
+    }
+  }
+
+  /** Grounding puff: a low dust ring and a handful of settling motes. */
+  flightLand(at: THREE.Vector3, color = 0xd8f2ff): void {
+    if (this.disposed) return;
+    this.spawnRing('ring', at, {
+      color,
+      from: 0.25,
+      to: 2.1,
+      duration: 0.5,
+      opacity: 0.23,
+      spin: -1.2,
+      fadeIn: 0.02,
+      fadeOut: 0.72,
+      aspectX: 1,
+      aspectY: 0.62,
+      lift: 0.02,
+    });
+    this.spawnRing('ring', at, {
+      color: WARM_WHITE,
+      from: 0.1,
+      to: 1.15,
+      duration: 0.36,
+      opacity: 0.14,
+      spin: 1.8,
+      fadeIn: 0.02,
+      fadeOut: 0.7,
+      aspectX: 1,
+      aspectY: 0.7,
+      lift: 0.03,
+    });
+    this.spawnFlash(at.x, at.y + 0.18, at.z, color, 0.34, 1.35, 0.3, 'glow', 1, 0.55, 0.2, 0, 0.08);
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * TAU;
+      const rr = rand(0.2, 1.15);
+      this.smokeP(
+        at.x + Math.cos(a) * rr,
+        at.y + rand(0.04, 0.3),
+        at.z + Math.sin(a) * rr,
+        Math.cos(a) * rand(0.35, 1.15),
+        rand(0.15, 0.5),
+        Math.sin(a) * rand(0.35, 1.15),
+        rand(0.9, 1.7),
+        rand(0.4, 0.85),
+        rand(1.6, 2.8),
+        i % 3 === 0 ? 0x4a4a54 : 0x777a80,
+        rand(0.1, 0.16),
+      );
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * TAU;
+      const sp = rand(0.35, 1.25);
+      this.starP(
+        at.x + Math.cos(a) * rand(0.2, 0.7),
+        at.y + rand(0.12, 0.7),
+        at.z + Math.sin(a) * rand(0.2, 0.7),
+        Math.cos(a) * sp,
+        rand(0.05, 0.45),
+        Math.sin(a) * sp,
+        rand(0.75, 1.35),
+        rand(0.05, 0.1),
+        0,
+        i % 3 === 0 ? WARM_WHITE : color,
+        rand(1.05, 1.45),
+        0.65,
         1.4,
       );
     }
@@ -2253,6 +2524,235 @@ export class SpellVfx {
     this.tidal.group.visible = active;
   }
 
+  /**
+   * Persistent hexagonal defensive ward. Passing `false` or `null` hides it.
+   * The dome, rim shader, hex lattice and base rings are all constructed once.
+   */
+  setWard(active: boolean, position: THREE.Vector3 | null, radius = 3.05, intensity = 1): void {
+    if (this.disposed) return;
+    if (!active || !position) {
+      this.wardActive = false;
+      if (!this.wardBreaking) this.ward.group.visible = false;
+      return;
+    }
+    if (this.wardBreaking) return;
+    this.wardActive = true;
+    this.ward.radius = clamp(radius, 2.2, 4.4);
+    this.ward.intensity = clamp(intensity, 0.05, 1.6);
+    this.wardPos.copy(position);
+    this.ward.group.position.copy(position);
+    this.ward.baseRing.scale.setScalar(this.ward.radius * 2.02);
+    this.ward.runeRing.scale.setScalar(this.ward.radius * 2.22);
+    this.ward.group.visible = true;
+  }
+
+  /** Localised hit: a tangent ripple, a dome-wide pulse and outward sparks. */
+  wardImpact(position: THREE.Vector3, radius: number, heavy = false): void {
+    if (this.disposed) return;
+    if (!this.wardActive && !this.wardBreaking) return;
+    const r = clamp(radius, 0.25, 2.6);
+    this.wardPulse = Math.min(1.6, this.wardPulse + (heavy ? 1.0 : 0.45));
+
+    const cy = this.wardPos.y + WARD_CENTER_Y;
+    const wardRadius = this.ward.radius;
+    let dx = position.x - this.wardPos.x;
+    let dy = position.y - cy;
+    let dz = position.z - this.wardPos.z;
+    let len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    // Gameplay usually hands us the player's feet. Project those onto the dome
+    // so the ripple always reads on the shell instead of at the ground origin.
+    if (len < wardRadius * 0.55) {
+      const horiz = Math.sqrt(dx * dx + dz * dz);
+      const a = horiz > 0.08 ? Math.atan2(dz, dx) + rand(-0.55, 0.55) : Math.random() * TAU;
+      const elev = rand(0.12, 0.62);
+      const ring = Math.sqrt(Math.max(0, 1 - elev * elev));
+      dx = Math.cos(a) * ring;
+      dy = elev;
+      dz = Math.sin(a) * ring;
+      len = 1;
+    }
+    dx /= len;
+    dy /= len;
+    dz /= len;
+    _fxV.set(dx, dy, dz);
+    const sx = this.wardPos.x + dx * wardRadius * 0.97;
+    const sy = cy + dy * wardRadius * 0.97;
+    const sz = this.wardPos.z + dz * wardRadius * 0.97;
+    _fxPos.set(sx, sy, sz);
+
+    this.spawnRing('ring', _fxPos, {
+      color: 0xd8fbff,
+      from: 0.1 * r,
+      to: (0.85 + this.wardPulse * 0.35) * r,
+      duration: heavy ? 0.46 : 0.34,
+      opacity: heavy ? 0.78 : 0.55,
+      spin: 2.1,
+      fadeIn: 0.02,
+      fadeOut: 0.7,
+      normal: _fxV,
+    });
+    if (heavy) {
+      this.spawnRing('rune', _fxPos, {
+        color: 0xbdf7ff,
+        from: 0.18 * r,
+        to: 1.35 * r,
+        duration: 0.55,
+        opacity: 0.42,
+        spin: -1.7,
+        delay: 0.03,
+        fadeIn: 0.03,
+        fadeOut: 0.7,
+        normal: _fxV,
+      });
+    }
+    this.spawnFlash(
+      sx,
+      sy,
+      sz,
+      0xeaffff,
+      0.3 * r,
+      1.25 * r,
+      0.2,
+      'star',
+      1,
+      1,
+      0.75,
+    );
+
+    _fxV2.set(0, 1, 0);
+    if (Math.abs(_fxV.y) > 0.92) _fxV2.set(1, 0, 0);
+    _fxV3.crossVectors(_fxV, _fxV2).normalize();
+    _fxV2.crossVectors(_fxV3, _fxV).normalize();
+    const count = heavy ? 20 : 9;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TAU;
+      const spread = Math.cos(a) * _fxV3.x + Math.sin(a) * _fxV2.x;
+      const up = Math.cos(a) * _fxV3.y + Math.sin(a) * _fxV2.y;
+      const sideZ = Math.cos(a) * _fxV3.z + Math.sin(a) * _fxV2.z;
+      const sp = rand(1.8, 5.4) * (heavy ? 1.25 : 1);
+      this.starP(
+        sx + _fxV.x * 0.08,
+        sy + _fxV.y * 0.08,
+        sz + _fxV.z * 0.08,
+        (_fxV.x * 1.15 + spread) * sp,
+        (_fxV.y * 1.15 + up) * sp + rand(0.2, 1.0),
+        (_fxV.z * 1.15 + sideZ) * sp,
+        rand(0.28, 0.6),
+        rand(0.05, 0.12) * (heavy ? 1.25 : 1),
+        0,
+        i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? 0xbdf7ff : AZURE,
+        rand(1.5, 2.1),
+        0.6,
+        0.8,
+      );
+    }
+  }
+
+  /**
+   * Cyan-white dome shatter. The persistent shell flashes brighter, expands,
+   * then hides; shards and sparks reuse the existing pools.
+   */
+  wardBreak(position: THREE.Vector3): void {
+    if (this.disposed) return;
+    const radius = this.ward.radius;
+    this.wardPos.copy(position);
+    this.ward.group.position.copy(position);
+    this.wardBreaking = true;
+    this.wardBreakT = 0;
+    this.wardActive = true;
+    this.wardPulse = 1.5;
+    this.ward.group.visible = true;
+
+    const cy = position.y + WARD_CENTER_Y;
+    this.spawnRing('ring', position, {
+      color: 0xd8fbff,
+      from: radius * 0.4,
+      to: radius * 1.8,
+      duration: 0.62,
+      opacity: 0.55,
+      spin: -1.1,
+      fadeIn: 0.02,
+      fadeOut: 0.75,
+    });
+    this.spawnRing('ring', _fxV.set(position.x, cy, position.z), {
+      color: 0xbfe9ff,
+      from: radius * 0.25,
+      to: radius * 1.5,
+      duration: 0.5,
+      opacity: 0.42,
+      spin: 1.6,
+      fadeIn: 0.02,
+      fadeOut: 0.72,
+    });
+    this.spawnRing('rune', position, {
+      color: 0x8ef3e2,
+      from: radius * 0.5,
+      to: radius * 1.25,
+      duration: 0.7,
+      opacity: 0.3,
+      spin: 0.55,
+      fadeIn: 0.03,
+      fadeOut: 0.7,
+    });
+    this.spawnFlash(position.x, cy, position.z, 0xeaffff, radius * 0.8, radius * 2.4, 0.36, 'glow', 1, 1, 0.48);
+    this.spawnFlash(position.x, cy, position.z, 0xd8fbff, radius * 0.45, radius * 1.7, 0.24, 'star', 1, 1, 0.75);
+    this.streakBurst(_fxV.set(position.x, cy, position.z), 0xbdf7ff, 1.6, 14);
+
+    const fragments = 24;
+    for (let i = 0; i < fragments; i++) {
+      const sh = this.shardField.acquire();
+      if (!sh) break;
+      const theta = Math.random() * TAU;
+      const yy = rand(-1, 1);
+      const rr = Math.sqrt(Math.max(0, 1 - yy * yy));
+      const dx = Math.cos(theta) * rr;
+      const dy = yy;
+      const dz = Math.sin(theta) * rr;
+      sh.x = position.x + dx * radius * 0.9;
+      sh.y = cy + dy * radius * 0.9;
+      sh.z = position.z + dz * radius * 0.9;
+      const sp = rand(1.8, 5.0);
+      sh.vx = dx * sp;
+      sh.vy = dy * sp + rand(0.4, 2.0);
+      sh.vz = dz * sp;
+      sh.life = rand(1.1, 2.0);
+      sh.maxLife = sh.life;
+      sh.delay = rand(0, 0.08);
+      sh.size = rand(0.24, 0.52);
+      sh.gravity = 8.5;
+      sh.drag = 0.45;
+      sh.sx = rand(-9, 9);
+      sh.sy = rand(-9, 9);
+      sh.sz = rand(-9, 9);
+      this.setBrightColor(_col, i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? 0xbdf7ff : AZURE, 0.9);
+      sh.cr = _col.r;
+      sh.cg = _col.g;
+      sh.cb = _col.b;
+    }
+
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * TAU;
+      const yy = rand(-0.85, 1);
+      const rr = Math.sqrt(Math.max(0, 1 - yy * yy));
+      const sp = rand(2.5, 7.5);
+      this.starP(
+        position.x + Math.cos(a) * rr * radius * 0.7,
+        cy + yy * radius * 0.7,
+        position.z + Math.sin(a) * rr * radius * 0.7,
+        Math.cos(a) * rr * sp,
+        yy * sp + rand(0.3, 1.6),
+        Math.sin(a) * rr * sp,
+        rand(0.4, 0.95),
+        rand(0.07, 0.16),
+        0,
+        i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? 0xbdf7ff : AZURE,
+        rand(1.5, 2.1),
+        1.4,
+        0.9,
+      );
+    }
+  }
+
   /** The eleven Water Breathing forms, composed from the existing pools. */
   tidalForm(index: number, at: THREE.Vector3, facing: number, radius: number): void {
     if (this.disposed) return;
@@ -3281,6 +3781,368 @@ export class SpellVfx {
     }
   }
 
+  private createFlightStreakGeometry(): THREE.BufferGeometry {
+    // Two crossed tapered diamonds share one long X axis. The crossed ribbons
+    // keep a sliver visible from almost any camera angle while still reading as
+    // a single thin line. Vertex colours fade the tips to black for additive.
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const addTri = (
+      ax: number, ay: number, az: number,
+      bx: number, by: number, bz: number,
+      cx: number, cy: number, cz: number,
+      ba: number, bb: number, bc: number,
+    ): void => {
+      positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      colors.push(ba, ba, ba, bb * 0.92, bb * 0.98, bb, bc, bc, bc);
+    };
+    // Ribbon in XY.
+    addTri(-0.5, 0, 0, 0, 0.5, 0, 0.5, 0, 0, 0.03, 1, 0.03);
+    addTri(-0.5, 0, 0, 0.5, 0, 0, 0, -0.5, 0, 0.03, 0.03, 1);
+    // Ribbon in XZ.
+    addTri(-0.5, 0, 0, 0, 0, 0.5, 0.5, 0, 0, 0.03, 0.9, 0.03);
+    addTri(-0.5, 0, 0, 0.5, 0, 0, 0, 0, -0.5, 0.03, 0.03, 0.9);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
+    return geo;
+  }
+
+  private createWardHexGeometry(): THREE.BufferGeometry {
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const hexCount = 42;
+    const pushSegment = (a: number[], b: number[], r: number, g: number, bl: number): void => {
+      positions.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+      colors.push(r, g, bl, r, g, bl);
+    };
+
+    for (let i = 0; i < hexCount; i++) {
+      const y = 1 - (i / (hexCount - 1)) * 2;
+      const radial = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = i * 2.399963229728653;
+      const cx = Math.cos(theta) * radial;
+      const cy = y;
+      const cz = Math.sin(theta) * radial;
+
+      const refX = Math.abs(cy) > 0.94 ? 1 : 0;
+      const refY = Math.abs(cy) > 0.94 ? 0 : 1;
+      let ux = -cz * refY;
+      let uy = cz * refX;
+      let uz = cx * refY - cy * refX;
+      const ul = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1;
+      ux /= ul;
+      uy /= ul;
+      uz /= ul;
+      const vx = cy * uz - cz * uy;
+      const vy = cz * ux - cx * uz;
+      const vz = cx * uy - cy * ux;
+
+      const angular = 0.255 + (i % 4) * 0.008;
+      const ca = Math.cos(angular);
+      const sa = Math.sin(angular);
+      const phase = (i % 3) * 0.16;
+      const bright = (0.62 + 0.38 * ((cy + 1) * 0.5)) * (i % 6 === 0 ? 1.2 : i % 3 === 0 ? 0.92 : 0.75);
+      this.setBrightColor(_col, i % 6 === 0 ? 0xf2fbff : 0x8fd8ff, 0.95);
+
+      let firstX = 0;
+      let firstY = 0;
+      let firstZ = 0;
+      let prevX = 0;
+      let prevY = 0;
+      let prevZ = 0;
+      for (let k = 0; k < 6; k++) {
+        const a = phase + (k / 6) * TAU;
+        const ox = ux * Math.cos(a) + vx * Math.sin(a);
+        const oy = uy * Math.cos(a) + vy * Math.sin(a);
+        const oz = uz * Math.cos(a) + vz * Math.sin(a);
+        const px = cx * ca + ox * sa;
+        const py = cy * ca + oy * sa;
+        const pz = cz * ca + oz * sa;
+        const pl = Math.sqrt(px * px + py * py + pz * pz) || 1;
+        const nx = px / pl;
+        const ny = py / pl;
+        const nz = pz / pl;
+        const current = [nx, ny, nz];
+        if (k === 0) {
+          firstX = nx;
+          firstY = ny;
+          firstZ = nz;
+        } else {
+          pushSegment([prevX, prevY, prevZ], current, _col.r * bright, _col.g * bright, _col.b * bright);
+        }
+        prevX = nx;
+        prevY = ny;
+        prevZ = nz;
+      }
+      pushSegment([prevX, prevY, prevZ], [firstX, firstY, firstZ], _col.r * bright, _col.g * bright, _col.b * bright);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
+    return geo;
+  }
+
+  private createWard(): WardFx {
+    const group = new THREE.Group();
+    group.name = 'DefensiveWard';
+    group.visible = false;
+    this.root.add(group);
+
+    const dome = new THREE.Group();
+    dome.position.y = WARD_CENTER_Y;
+    group.add(dome);
+
+    const sphereGeo = new THREE.SphereGeometry(1, 32, 20);
+
+    const shellMat = new THREE.MeshBasicMaterial({
+      color: 0x9fdcff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+    });
+    this.setBrightColor(shellMat.color, 0x9fdcff, 0.85);
+    const shell = new THREE.Mesh(sphereGeo, shellMat);
+    shell.frustumCulled = false;
+    shell.renderOrder = 12;
+    dome.add(shell);
+
+    const rimMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0x9fdcff) },
+        uOpacity: { value: 0 },
+        uTime: { value: 0 },
+      },
+      vertexShader: WARD_VERTEX,
+      fragmentShader: WARD_FRAGMENT,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+    });
+    this.setBrightColor(rimMat.uniforms.uColor.value as THREE.Color, 0xbdf0ff, 1.05);
+    const rim = new THREE.Mesh(sphereGeo, rimMat);
+    rim.frustumCulled = false;
+    rim.renderOrder = 15;
+    dome.add(rim);
+
+    const hexGeo = this.createWardHexGeometry();
+    const hexMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      toneMapped: true,
+      fog: false,
+    });
+    const hexes = new THREE.LineSegments(hexGeo, hexMat);
+    hexes.frustumCulled = false;
+    hexes.renderOrder = 16;
+    dome.add(hexes);
+
+    const baseMat = new THREE.MeshBasicMaterial({
+      map: this.tex.ring,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+    });
+    this.setBrightColor(baseMat.color, 0x9fdcff, 1.0);
+    const baseRing = new THREE.Mesh(this.ringGeo, baseMat);
+    baseRing.rotation.x = -Math.PI / 2;
+    baseRing.position.y = 0.02;
+    baseRing.frustumCulled = false;
+    baseRing.renderOrder = 11;
+    group.add(baseRing);
+
+    const runeMat = new THREE.MeshBasicMaterial({
+      map: this.tex.runeRing,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+    });
+    this.setBrightColor(runeMat.color, 0x8ef3e2, 0.85);
+    const runeRing = new THREE.Mesh(this.ringGeo, runeMat);
+    runeRing.rotation.x = -Math.PI / 2;
+    runeRing.position.y = 0.04;
+    runeRing.frustumCulled = false;
+    runeRing.renderOrder = 10;
+    group.add(runeRing);
+
+    return {
+      group,
+      dome,
+      sphereGeo,
+      shell,
+      shellMat,
+      rim,
+      rimMat,
+      hexes,
+      hexGeo,
+      hexMat,
+      baseRing,
+      baseMat,
+      runeRing,
+      runeMat,
+      radius: 3.05,
+      intensity: 1,
+    };
+  }
+
+  private updateFlightStreaks(dt: number, elapsed: number): void {
+    if (!this.flightActive) {
+      if (this.flightStreaks.visible) this.flightStreaks.visible = false;
+      return;
+    }
+    const vis = smooth01((this.flightSpeed - 2) / 10);
+    if (vis <= 0.012) {
+      if (this.flightStreaks.visible) this.flightStreaks.visible = false;
+      return;
+    }
+    this.flightStreaks.visible = true;
+
+    const dirX = this.flightDirX;
+    const dirZ = this.flightDirZ;
+    const rightX = dirZ;
+    const rightZ = -dirX;
+    const drift = dt * this.flightSpeed * (0.75 + this.flightBoost * 0.3);
+    const opacity = Math.min(0.68, 0.52 * vis * (0.8 + this.flightBoost * 0.45));
+    this.flightStreakMat.opacity = opacity;
+    const lenGain = 0.7 + vis * 0.55 + this.flightBoost * 0.5;
+    const widthGain = 1 + this.flightBoost * 0.45;
+
+    for (let i = 0; i < FLIGHT_STREAK_COUNT; i++) {
+      const k = i * FLIGHT_SEED_STRIDE;
+      let phase = this.flightSeeds[k + 2] - drift;
+      if (phase < -FLIGHT_HALF_LENGTH) phase += FLIGHT_HALF_LENGTH * 2;
+      else if (phase > FLIGHT_HALF_LENGTH) phase -= FLIGHT_HALF_LENGTH * 2;
+      this.flightSeeds[k + 2] = phase;
+
+      const side = this.flightSeeds[k];
+      const height = this.flightSeeds[k + 1] + Math.sin(elapsed * 1.1 + i * 1.7) * 0.09;
+      const length = (2.3 + this.flightSeeds[k + 4] * 1.9) * lenGain;
+      const width = 0.045 * this.flightSeeds[k + 4] * widthGain;
+
+      _fxPos.set(
+        this.flightPos.x + rightX * side + dirX * phase,
+        this.flightPos.y + height,
+        this.flightPos.z + rightZ * side + dirZ * phase,
+      );
+      _fxV.set(dirX, 0, dirZ);
+      _fxQuat.setFromUnitVectors(AXIS_X, _fxV);
+      _fxQuat2.setFromAxisAngle(AXIS_X, this.flightSeeds[k + 3]);
+      _fxQuat.multiply(_fxQuat2);
+      _fxScale.set(length, width, width);
+      _fxMat.compose(_fxPos, _fxQuat, _fxScale);
+      this.flightStreaks.setMatrixAt(i, _fxMat);
+
+      _fxColor.setHex(i % 6 === 0 ? 0xfff2d0 : i % 3 === 0 ? 0xd8fbff : 0xa9eaff);
+      if (this.flightBoost > 0.01 && (Math.abs(side) > 4.0 || i % 7 === 0)) {
+        _fxGold.setHex(0xffd88a);
+        _fxColor.lerp(_fxGold, Math.min(1, this.flightBoost) * 0.62);
+      }
+      const gain = 0.82 + this.flightBoost * 0.3;
+      _fxColor.multiplyScalar(gain);
+      this.flightStreaks.setColorAt(i, _fxColor);
+    }
+
+    this.flightStreaks.instanceMatrix.needsUpdate = true;
+    if (this.flightStreaks.instanceColor) this.flightStreaks.instanceColor.needsUpdate = true;
+  }
+
+  private updateWard(dt: number, elapsed: number): void {
+    const w = this.ward;
+
+    if (this.wardBreaking) {
+      this.wardBreakT += dt;
+      const u = clamp(this.wardBreakT / 0.4, 0, 1);
+      const flash = 1 - smooth01(u);
+      const grow = 1 + 0.22 * smooth01(u);
+      w.group.visible = true;
+      w.group.position.copy(this.wardPos);
+      w.dome.scale.setScalar(w.radius * grow);
+      w.shellMat.opacity = (0.06 + 0.62 * flash) * w.intensity;
+      w.rimMat.uniforms.uTime.value = elapsed;
+      w.rimMat.uniforms.uOpacity.value = (0.25 + 1.55 * flash) * w.intensity;
+      w.hexMat.opacity = Math.min(1, (0.55 + 0.45 * flash) * w.intensity);
+      w.baseMat.opacity = 0.32 * flash * w.intensity;
+      w.runeMat.opacity = 0.24 * flash * w.intensity;
+      w.hexes.rotation.set(Math.sin(elapsed * 0.21) * 0.07, elapsed * 0.15 + this.wardBreakT * 1.6, 0);
+      w.baseRing.scale.setScalar(w.radius * 2.02);
+      w.runeRing.scale.setScalar(w.radius * 2.22);
+      if (u >= 1) {
+        this.wardBreaking = false;
+        this.wardBreakT = 0;
+        this.wardActive = false;
+        this.wardPulse = 0;
+        w.group.visible = false;
+      }
+      return;
+    }
+
+    if (!this.wardActive) {
+      if (w.group.visible) w.group.visible = false;
+      return;
+    }
+
+    w.group.visible = true;
+    w.group.position.copy(this.wardPos);
+    this.wardPulse = Math.max(0, this.wardPulse - dt * 2.6);
+    const pulse = this.wardPulse;
+    const breathe = 0.5 + 0.5 * Math.sin(elapsed * 1.6);
+    w.dome.scale.setScalar(w.radius * (1 + 0.006 * breathe + 0.022 * pulse));
+    w.shellMat.opacity = (0.015 + 0.009 * breathe + 0.05 * pulse) * w.intensity;
+    w.rimMat.uniforms.uTime.value = elapsed;
+    w.rimMat.uniforms.uOpacity.value = (0.17 + 0.04 * breathe + 0.38 * pulse) * w.intensity;
+    w.hexMat.opacity = Math.min(1, (0.34 + 0.07 * breathe + 0.34 * pulse) * w.intensity);
+    w.baseMat.opacity = (0.15 + 0.035 * breathe + 0.22 * pulse) * w.intensity;
+    w.runeMat.opacity = (0.09 + 0.025 * breathe + 0.08 * pulse) * w.intensity;
+
+    w.hexes.rotation.set(Math.sin(elapsed * 0.21) * 0.07, elapsed * 0.15, Math.sin(elapsed * 0.13) * 0.035);
+    w.baseRing.rotation.set(-Math.PI / 2, 0, elapsed * 0.07);
+    w.runeRing.rotation.set(-Math.PI / 2, 0, -elapsed * 0.11);
+    w.baseRing.scale.setScalar(w.radius * 2.02);
+    w.runeRing.scale.setScalar(w.radius * 2.22);
+
+    this.wardRune += dt;
+    if (this.wardRune > 0.55) {
+      this.wardRune = 0;
+      const a = Math.random() * TAU;
+      const rr = w.radius * 0.72;
+      this.runeP(
+        this.wardPos.x + Math.cos(a) * rr,
+        this.wardPos.y + 0.22,
+        this.wardPos.z + Math.sin(a) * rr,
+        Math.cos(a) * 0.08,
+        rand(0.16, 0.4),
+        Math.sin(a) * 0.08,
+        rand(0.85, 1.35),
+        rand(0.24, 0.38),
+        Math.random() < 0.4 ? WARM_WHITE : AETHER,
+        1.3,
+        rand(-0.6, 0.6),
+      );
+    }
+  }
+
   private updateLasers(dt: number): void {
     for (let i = this.lasers.length - 1; i >= 0; i--) {
       const l = this.lasers[i];
@@ -4162,6 +5024,11 @@ export class SpellVfx {
     this.charge.group.visible = false;
     this.tidalActive = false;
     this.tidal.group.visible = false;
+    this.flightActive = false;
+    this.flightStreaks.visible = false;
+    this.wardActive = false;
+    this.wardBreaking = false;
+    this.ward.group.visible = false;
     for (const o of this.orbs) {
       o.active = false;
       o.group.visible = false;
@@ -4183,6 +5050,10 @@ export class SpellVfx {
     this.charge.arcGeo.dispose();
     this.orbGeo.dispose();
     this.orbBandGeo.dispose();
+    this.flightStreakGeo.dispose();
+    this.flightStreaks.dispose();
+    this.ward.sphereGeo.dispose();
+    this.ward.hexGeo.dispose();
 
     const materials = new Set<THREE.Material>();
     this.root.traverse((obj) => {

@@ -85,13 +85,37 @@ const _pathT = [0];
 
 /** Finite, deduplicated and point-bounded copy of a drawn path. */
 function cleanPath(points: Array<{ x: number; z: number }>): Array<{ x: number; z: number }> {
-  const out: Array<{ x: number; z: number }> = [];
+  const raw: Array<{ x: number; z: number }> = [];
   for (const p of points) {
+    if (raw.length >= 512) break;
     if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-    const last = out[out.length - 1];
+    const last = raw[raw.length - 1];
     if (last && Math.hypot(p.x - last.x, p.z - last.z) < 0.05) continue;
-    out.push({ x: p.x, z: p.z });
-    if (out.length >= MAX_PATH_POINTS) break;
+    raw.push({ x: p.x, z: p.z });
+  }
+  if (raw.length <= MAX_PATH_POINTS) return raw;
+
+  // Resample rather than truncate: a dense gesture must still reach its
+  // endpoint for props, scorch and debris, matching the terrain cut.
+  const lengths = [0];
+  for (let i = 1; i < raw.length; i++) {
+    lengths.push(
+      lengths[i - 1] + Math.hypot(raw[i].x - raw[i - 1].x, raw[i].z - raw[i - 1].z),
+    );
+  }
+  const total = lengths[lengths.length - 1];
+  if (total < 1e-5) return [raw[0]];
+  const out: Array<{ x: number; z: number }> = [];
+  let segment = 0;
+  for (let i = 0; i < MAX_PATH_POINTS; i++) {
+    const target = (total * i) / (MAX_PATH_POINTS - 1);
+    while (segment < raw.length - 2 && lengths[segment + 1] < target) segment++;
+    const span = lengths[segment + 1] - lengths[segment];
+    const t = span > 1e-6 ? (target - lengths[segment]) / span : 0;
+    out.push({
+      x: raw[segment].x + (raw[segment + 1].x - raw[segment].x) * t,
+      z: raw[segment].z + (raw[segment + 1].z - raw[segment].z) * t,
+    });
   }
   return out;
 }

@@ -26,6 +26,7 @@ const skyFrag = /* glsl */ `
   uniform vec3 uSunColor;
   uniform vec3 uSunDir;
   uniform float uTime;
+  uniform float uAltitude;
   varying vec3 vWorldPos;
 
   float hash21(vec2 p) {
@@ -67,9 +68,9 @@ const skyFrag = /* glsl */ `
     vec2 flatSun = normalize(vec2(uSunDir.x, uSunDir.z) + vec2(1e-5));
     float az = dot(flatDir, flatSun) * 0.5 + 0.5;
 
-    vec3 horizonTint = mix(uCoolHorizon, uWarm, smoothstep(0.3, 0.92, az));
+    vec3 horizonTint = mix(uCoolHorizon, uWarm, smoothstep(0.3, 0.92, az) * (1.0 - uAltitude * 0.55));
     float band = exp(-pow((h - 0.015) / 0.085, 2.0));
-    col = mix(col, horizonTint, band * (0.28 + 0.22 * az));
+    col = mix(col, horizonTint, band * (0.28 + 0.22 * az) * (1.0 - uAltitude * 0.58));
 
     // High, cool violet air on the anti-solar side.
     float antiphase = 1.0 - az;
@@ -78,7 +79,7 @@ const skyFrag = /* glsl */ `
     // Broad atmospheric glow.
     float sd = max(dot(dir, uSunDir), 0.0);
     float halo = pow(sd, 3.0) * 0.11 + pow(sd, 14.0) * 0.24 + pow(sd, 70.0) * 0.5;
-    col += uSunColor * halo;
+    col += uSunColor * halo * (1.0 - uAltitude * 0.42);
 
     // Painted sun disc with a soft rim.
     float disc = smoothstep(0.9993, 0.99966, sd);
@@ -140,6 +141,15 @@ export class Sky {
   private readonly birdDummy = new THREE.Object3D();
   private readonly sunDirection = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
   private readonly birdUniforms = { uTime: { value: 0 } };
+  private readonly zenithBase = new THREE.Color(0x1d5c94);
+  private readonly zenithHigh = new THREE.Color(0x073b82);
+  private readonly midBase = new THREE.Color(0x4a97bf);
+  private readonly midHigh = new THREE.Color(0x1e70bd);
+  private readonly horizonBase = new THREE.Color(0xffc37e);
+  private readonly horizonHigh = new THREE.Color(0x67b6e6);
+  private readonly hazeBase = new THREE.Color(0xdfc0b0);
+  private readonly hazeHigh = new THREE.Color(0x9ec8e2);
+  private readonly skyTint = new THREE.Color();
 
   constructor() {
     this.group.name = 'AurelithSky';
@@ -158,6 +168,7 @@ export class Sky {
         uSunColor: { value: new THREE.Color(PAL.sunCream).multiplyScalar(2.1) },
         uSunDir: { value: this.sunDirection.clone() },
         uTime: { value: 0 },
+        uAltitude: { value: 0 },
       },
       vertexShader: skyVert,
       fragmentShader: skyFrag,
@@ -204,8 +215,8 @@ export class Sky {
         count: 4,
         minDist: 258,
         maxDist: 338,
-        minY: 40,
-        maxY: 74,
+        minY: 120,
+        maxY: 170,
         minW: 85,
         maxW: 155,
         opacity: 0.44,
@@ -216,8 +227,8 @@ export class Sky {
         count: 2,
         minDist: 240,
         maxDist: 310,
-        minY: 88,
-        maxY: 128,
+        minY: 190,
+        maxY: 250,
         minW: 80,
         maxW: 130,
         opacity: 0.26,
@@ -228,8 +239,8 @@ export class Sky {
         count: 3,
         minDist: 318,
         maxDist: 372,
-        minY: 18,
-        maxY: 46,
+        minY: 70,
+        maxY: 110,
         minW: 170,
         maxW: 300,
         opacity: 0.34,
@@ -274,8 +285,8 @@ export class Sky {
     // A broad, hand-placed bank behind the Crownless Arch. It gives the north
     // horizon a soft shoulder without ever hiding the landmark.
     const bank = [
-      { x: 132, y: 46, z: -318, w: 190, o: 0.24, tex: textureC },
-      { x: -160, y: 38, z: -300, w: 160, o: 0.2, tex: textureA },
+      { x: 132, y: 84, z: -318, w: 190, o: 0.24, tex: textureC },
+      { x: -160, y: 74, z: -300, w: 160, o: 0.2, tex: textureA },
     ];
     for (const b of bank) {
       const material = new THREE.SpriteMaterial({
@@ -909,6 +920,18 @@ export class Sky {
     this.follow.position.x = focus.x;
     this.follow.position.z = focus.z;
     this.domeMaterial.uniforms.uTime.value = elapsed;
+
+    // The air thins and blue deepens as the pilgrim climbs toward the crags.
+    const altitude = clamp((focus.y - 6) / 72, 0, 1);
+    this.domeMaterial.uniforms.uAltitude.value = altitude;
+    this.skyTint.copy(this.zenithBase).lerp(this.zenithHigh, altitude);
+    this.domeMaterial.uniforms.uZenith.value.copy(this.skyTint);
+    this.skyTint.copy(this.midBase).lerp(this.midHigh, altitude);
+    this.domeMaterial.uniforms.uMid.value.copy(this.skyTint);
+    this.skyTint.copy(this.horizonBase).lerp(this.horizonHigh, altitude * 0.88);
+    this.domeMaterial.uniforms.uHorizon.value.copy(this.skyTint);
+    this.skyTint.copy(this.hazeBase).lerp(this.hazeHigh, altitude * 0.72);
+    this.domeMaterial.uniforms.uHaze.value.copy(this.skyTint);
 
     for (const layer of this.cloudLayers) {
       layer.group.rotation.y = layer.speed * elapsed;

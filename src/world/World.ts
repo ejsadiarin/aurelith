@@ -14,6 +14,7 @@ import { Flora } from './Flora';
 import { Ruins } from './Ruins';
 import { Arch } from './Arch';
 import { Atmosphere } from './Atmosphere';
+import { Crags } from './Crags';
 import { Shrines, type ShrineId } from './Shrines';
 import {
   Destruction,
@@ -55,6 +56,7 @@ export class World {
   private readonly shrines: Shrines;
   private readonly arch: Arch;
   private readonly atmosphere: Atmosphere;
+  private readonly crags: Crags;
   private readonly destruction: Destruction;
 
   private readonly sun: THREE.DirectionalLight;
@@ -135,6 +137,9 @@ export class World {
     this.atmosphere = new Atmosphere(this.terrainField, renderer);
     this.group.add(this.atmosphere.group);
 
+    this.crags = new Crags(this.terrainField);
+    this.group.add(this.crags.group);
+
     this.destruction = new Destruction(this.terrainField, this.flora);
     this.group.add(this.destruction.group);
 
@@ -158,6 +163,15 @@ export class World {
 
   heightAt(x: number, z: number): number {
     return this.terrainField.heightAt(x, z);
+  }
+
+  /** Push a flying position out of the sandstone formations. */
+  resolveFlightCollision(position: THREE.Vector3, radius = 1.2): boolean {
+    return this.crags.resolveFlightCollision(position, radius);
+  }
+
+  get flightCeiling(): number {
+    return this.crags.flightCeiling;
   }
 
   raycastGround(raycaster: THREE.Raycaster): THREE.Vector3 | null {

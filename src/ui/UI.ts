@@ -170,6 +170,13 @@ export class UI {
   private readonly vitalsPanel = byId('hud-vitals');
   private readonly btnDash = byId<HTMLButtonElement>('btn-dash');
   private readonly btnJump = byId<HTMLButtonElement>('btn-jump');
+  private readonly flightHud = byId('flight-hud');
+  private readonly flightStateLabel = byId('flight-state');
+  private readonly flightSpeed = byId('flight-speed');
+  private readonly flightAltitude = byId('flight-altitude');
+  private readonly wardMeter = byId('ward-meter');
+  private readonly wardTime = byId('ward-time');
+  private readonly wardFill = byId('ward-fill');
   private readonly chargeMeter = byId('charge-meter');
   private readonly chargeName = byId('charge-name');
   private readonly chargeHint = byId('charge-hint');
@@ -281,6 +288,10 @@ export class UI {
   private tidalButtons: HTMLButtonElement[] = [];
   private lastTidalRemaining = -1;
   private lastTidalCooldowns: number[] = [];
+  private lastFlightSpeed = -1;
+  private lastFlightAltitude = -1;
+  private lastFlightState = '';
+  private lastWardTime = -1;
 
   constructor(callbacks: UICallbacks) {
     this.callbacks = callbacks;
@@ -535,6 +546,8 @@ export class UI {
     this.updateBadges();
     this.hideSpellTooltip();
     this.clearTargetUI();
+    this.setFlight(null);
+    this.setWard(null);
   }
 
   setMuted(muted: boolean): void {
@@ -1007,6 +1020,9 @@ export class UI {
   }
 
   setDashCooldown(remaining: number): void {
+    if (document.body.classList.contains('flying')) return;
+    const dashName = this.btnDash.querySelector('.slot-name');
+    if (dashName && dashName.textContent !== 'Dash') dashName.textContent = 'Dash';
     const value = Math.max(0, remaining);
     if (Math.abs(value - this.lastDashCooldown) < 0.025) return;
     this.lastDashCooldown = value;
@@ -1022,6 +1038,55 @@ export class UI {
       cd.dataset.cd = '';
       this.btnDash.classList.remove('cooling');
     }
+  }
+
+  setFlight(
+    state: { speed: number; altitude: number; landing: boolean; boosting: boolean } | null,
+  ): void {
+    const active = Boolean(state);
+    this.flightHud.classList.toggle('hidden', !active);
+    document.body.classList.toggle('flying', active);
+    if (!state) {
+      this.lastFlightSpeed = -1;
+      this.lastFlightAltitude = -1;
+      this.lastFlightState = '';
+      return;
+    }
+    const speed = Math.max(0, Math.round(state.speed));
+    const altitude = Math.max(0, Math.round(state.altitude));
+    if (speed !== this.lastFlightSpeed) {
+      this.lastFlightSpeed = speed;
+      this.flightSpeed.textContent = String(speed);
+    }
+    if (altitude !== this.lastFlightAltitude) {
+      this.lastFlightAltitude = altitude;
+      this.flightAltitude.textContent = String(altitude);
+    }
+    const label = state.landing ? 'LANDING' : state.boosting ? 'BOOST' : speed > 8 ? 'GLIDING' : 'HOVER';
+    if (label !== this.lastFlightState) {
+      this.lastFlightState = label;
+      this.flightStateLabel.textContent = label;
+    }
+    this.flightHud.classList.toggle('is-boosting', state.boosting && !state.landing);
+    this.flightHud.classList.toggle('is-landing', state.landing);
+    const dashName = this.btnDash.querySelector('.slot-name');
+    if (dashName) dashName.textContent = state.landing ? 'Landing' : state.boosting ? 'Boosting' : 'Boost';
+  }
+
+  setWard(state: { remaining: number; ratio: number } | null): void {
+    const active = Boolean(state);
+    this.wardMeter.classList.toggle('hidden', !active);
+    if (!state) {
+      this.lastWardTime = -1;
+      return;
+    }
+    const rounded = Math.ceil(state.remaining * 10) / 10;
+    if (rounded !== this.lastWardTime) {
+      this.lastWardTime = rounded;
+      this.wardTime.textContent = `${rounded.toFixed(1)}s`;
+    }
+    this.wardFill.style.transform = `scaleX(${Math.max(0, Math.min(1, state.ratio)).toFixed(3)})`;
+    this.wardMeter.classList.toggle('is-low', state.ratio < 0.28);
   }
 
   setCharge(
@@ -1077,7 +1142,16 @@ export class UI {
   ): void {
     document.body.classList.toggle('tidal-active', active);
     this.tidalPanel.classList.toggle('hidden', !active);
-    if (!active) return;
+    if (!active) {
+      this.lastTidalRemaining = -1;
+      this.lastTidalCooldowns.length = 0;
+      for (const button of this.tidalButtons) {
+        button.classList.remove('cooling', 'no-mana', 'cast-pulse');
+        const cd = button.querySelector<HTMLElement>('.tidal-cd');
+        if (cd) cd.textContent = '';
+      }
+      return;
+    }
     const rounded = Math.ceil(remaining * 10) / 10;
     if (rounded !== this.lastTidalRemaining) {
       this.lastTidalRemaining = rounded;
@@ -1088,12 +1162,12 @@ export class UI {
       const remainingTime = cooldowns[i] ?? 0;
       const total = totals[i] ?? 1;
       const ratio = total > 0 ? Math.max(0, Math.min(1, remainingTime / total)) : 0;
-      if (Math.abs((this.lastTidalCooldowns[i] ?? -1) - ratio) < 0.01) continue;
-      this.lastTidalCooldowns[i] = ratio;
       const button = this.tidalButtons[i];
-      button.classList.toggle('cooling', ratio > 0.01);
       const cost = TIDAL_FORMS[i]?.cost ?? 0;
       button.classList.toggle('no-mana', Boolean(this.pilgrim && this.pilgrim.mana < cost));
+      if (Math.abs((this.lastTidalCooldowns[i] ?? -1) - ratio) < 0.01) continue;
+      this.lastTidalCooldowns[i] = ratio;
+      button.classList.toggle('cooling', ratio > 0.01);
       const cd = button.querySelector<HTMLElement>('.tidal-cd');
       if (cd) {
         cd.textContent = ratio > 0.01 ? remainingTime.toFixed(1) : '';
@@ -1639,6 +1713,7 @@ export class UI {
       'nova',
       'beam',
       'mend',
+      'ward',
       'zoltraak',
       'purple',
       'rasengan',
@@ -1732,7 +1807,7 @@ export class UI {
   }
 
   updateMinimap(
-    player: { x: number; z: number },
+    player: { x: number; y?: number; z: number },
     facing: number,
     target: { x: number; z: number } | null,
     elapsed: number,
@@ -1756,7 +1831,10 @@ export class UI {
     this.minimapCoords.textContent = `${north >= 0 ? 'N' : 'S'} ${Math.abs(north)} · ${east >= 0 ? 'E' : 'W'} ${Math.abs(east)}`;
     let zone = 'Halo Fields';
     let hudZone = 'The Halo Fields';
-    if (player.z < -48) {
+    if ((player.y ?? 0) > 24 || Math.hypot(player.x, player.z) > 72) {
+      zone = 'Sundered Spires';
+      hudZone = 'The Sundered Spires';
+    } else if (player.z < -48) {
       zone = 'Crownless Arch';
       hudZone = 'The Crownless Arch';
     } else if (player.z > 22) {

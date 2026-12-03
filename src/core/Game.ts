@@ -12,6 +12,7 @@ import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
 import type { BreakableTarget } from '../world/Destruction';
 import { EnemyManager, type Enemy } from '../game/Enemies';
+import { FlightController } from '../game/Flight';
 import {
   SPELLS,
   TIDAL_FORMS,
@@ -77,7 +78,9 @@ interface InteractTarget {
 
 const INTRO_DURATION = 3.25;
 const PLAYER_BOUNDS = { x: 71, zMin: -75, zMax: 71 };
-const ARCANE = 0x9a6bff;
+const FLIGHT_BOUNDS = { maxX: 102, minZ: -104, maxZ: 96, ceiling: 128 };
+const FLIGHT_COLOR = 0xd8f7ff;
+const ARCANE = 0xc8ffe6;
 const VOID = 0x8a4dff;
 const AZURE = 0x4adfff;
 const TIDE = 0x6fd8ee;
@@ -193,7 +196,20 @@ export class Game {
   private cleaveCanvas!: HTMLCanvasElement;
   private cleaveCtx: CanvasRenderingContext2D | null = null;
   private tidalTimer = 0;
+  private tidalGrace = 0;
   private tidalFormCooldowns = new Array<number>(TIDAL_FORMS.length).fill(0);
+  private readonly flight = new FlightController();
+  private flightAmount = 0;
+  private flightBank = 0;
+  private flightPitch = 0;
+  private flightSpeed = 0;
+  private flightBoosting = false;
+  private flightCameraPull = 0;
+  private flightCameraRoll = 0;
+  private flightEmit = 0;
+  private wardTimer = 0;
+  private wardHp = 0;
+  private wardMaxHp = 1;
   private hurtTimer = 0;
   private moveTarget: THREE.Vector3 | null = null;
   private selectedEnemy: Enemy | null = null;
@@ -329,6 +345,7 @@ export class Game {
     this.world = new World(this.scene, this.renderer);
     this.mage = new Mage(this.scene);
     this.mage.staffOrb.userData.noLod = true;
+    this.mage.root.rotation.order = 'YXZ';
     this.mageLod = new DetailLod(this.mage.root, 0.09);
     pruneShadowCasters(this.mage.root, 60);
     this.vfx = new SpellVfx(this.scene);
@@ -534,12 +551,18 @@ export class Game {
         case 'Digit0':
           this.beginCharge('thunder');
           break;
+        case 'KeyQ':
+          this.castSpell('ward');
+          break;
+        case 'KeyF':
+          this.toggleFlight();
+          break;
         case 'Space':
           this.jump();
           break;
         case 'ShiftLeft':
         case 'ShiftRight':
-          this.performShiftDash();
+          if (!this.flight.active) this.performShiftDash();
           break;
         case 'KeyE':
           this.interact();
@@ -615,6 +638,8 @@ export class Game {
         if (this.pilgrim && Math.hypot(this.playerPos.x - breakable.x, this.playerPos.z - breakable.z) <= range + breakable.radius) {
           this.fireHint('breakable', 'Ruin answers ruin. Click timber or stone within reach to strike it.', 3800);
           this.tryBasicAttack();
+        } else if (this.flight.active) {
+          this.showPlayerStatus('FLY CLOSER OR LAND');
         } else {
           this.moveTarget = ground.clone();
           this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
@@ -623,6 +648,11 @@ export class Game {
         return;
       }
       this.breakTarget = null;
+      if (this.flight.active) {
+        this.clearTarget();
+        this.showPlayerStatus('WASD STEERS · F TO LAND');
+        return;
+      }
       this.moveTarget = ground.clone();
       this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
       this.clearTarget();
@@ -651,9 +681,9 @@ export class Game {
         if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
         return;
       }
-      if (event.button === 0 && this.cleaveDrawing) {
+      if (this.cleaveDrawing && event.pointerId === this.cleavePointer) {
         if (event.type === 'pointercancel') this.cancelCleaveStroke();
-        else this.finishCleaveStroke();
+        else if (event.button === 0) this.finishCleaveStroke();
         if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       }
     };
@@ -880,7 +910,7 @@ export class Game {
       if (this.introTime >= INTRO_DURATION) {
         this.mode = 'playing';
         this.cameraYaw = 0;
-        this.fireHint('move', 'Click the meadow to walk · WASD moves · Space jumps · Shift dashes', 5200);
+        this.fireHint('move', 'Click the meadow to walk · Space jumps · F takes flight · Shift dashes', 6000);
       }
       this.renderHUD(dt, false);
       return;
@@ -913,6 +943,7 @@ export class Game {
       this.playerSpeed = this.updateMovement(dt);
       this.updateFacing(dt);
       this.updateCombatState(dt);
+      this.updateWard(dt);
       this.updateStrikes(dt);
       this.enemies.update(dt, this.elapsed, this.playerPos, Boolean(this.pilgrim && !this.pilgrim.dead), this.camera);
       this.updatePendingBeams(dt);
@@ -949,6 +980,7 @@ export class Game {
 
   private updateMovement(dt: number): number {
     if (!this.pilgrim || this.pilgrim.dead) return 0;
+    if (this.flight.active) return this.updateFlight(dt);
     this.updateJump(dt);
     if (this.dash) {
       const dash = this.dash;
@@ -1080,14 +1112,29 @@ export class Game {
     const jumpLean = this.airborne
       ? THREE.MathUtils.clamp(this.jumpVelocity * 0.014, -0.07, 0.075)
       : 0;
-    this.mage.root.rotation.x = THREE.MathUtils.damp(this.mage.root.rotation.x, jumpLean, 9, dt);
+    const flightLean = this.flightPitch * this.flightAmount;
+    this.mage.root.rotation.x = THREE.MathUtils.damp(
+      this.mage.root.rotation.x,
+      jumpLean + flightLean,
+      8.5,
+      dt,
+    );
+    this.mage.root.rotation.z = THREE.MathUtils.damp(
+      this.mage.root.rotation.z,
+      this.flightBank * this.flightAmount,
+      7.5,
+      dt,
+    );
     if (this.castTimer > 0) this.castTimer = Math.max(0, this.castTimer - dt);
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.mage.update(dt, this.elapsed, {
-      speed: this.playerSpeed,
+      speed: this.flight.active ? this.flightSpeed : this.playerSpeed,
       casting: this.castTimer > 0 ? this.castKind : null,
       hurt: this.hurtTimer > 0,
+      flight: this.flightAmount,
+      flightBank: this.flightBank,
+      flightPitch: this.flightPitch,
     });
 
     if (this.pilgrim) {
@@ -1150,10 +1197,15 @@ export class Game {
   }
 
   private updateFollowCamera(dt: number, slow: boolean): void {
+    const pullTarget =
+      this.flight.active && this.mode === 'playing'
+        ? 1.2 + Math.min(1.8, this.flightSpeed * 0.045)
+        : 0;
+    this.flightCameraPull = THREE.MathUtils.damp(this.flightCameraPull, pullTarget, 3.4, dt);
     this.cameraDistance = THREE.MathUtils.damp(
       this.cameraDistance,
-      this.cameraDistanceTarget,
-      8,
+      this.cameraDistanceTarget + this.flightCameraPull,
+      this.flight.active ? 4.2 : 8,
       dt,
     );
     const damping = 1 - Math.exp(-(slow ? 2.1 : 6.2) * dt);
@@ -1161,7 +1213,15 @@ export class Game {
     const desired = this.getFollowPosition();
     this.camera.position.lerp(desired, damping);
 
-    if (this.mode === 'playing' && this.playerSpeed > 0.35) {
+    if (this.flight.active && this.flightSpeed > 0.6) {
+      const inv = 1 / Math.max(0.001, Math.hypot(this.flight.velocity.x, this.flight.velocity.z));
+      const lead = Math.min(2.1, 0.55 + this.flightSpeed * 0.04);
+      this.cameraLeadTarget.set(
+        this.flight.velocity.x * inv * lead,
+        Math.min(0.25, this.flight.velocity.y * 0.02),
+        this.flight.velocity.z * inv * lead,
+      );
+    } else if (this.mode === 'playing' && this.playerSpeed > 0.35) {
       const lead = Math.min(1, this.playerSpeed / 6.35) * 0.55;
       this.cameraLeadTarget.set(Math.sin(this.playerFacing) * lead, 0, Math.cos(this.playerFacing) * lead);
     } else {
@@ -1190,7 +1250,8 @@ export class Game {
     this.camera.lookAt(this.cameraLookTarget);
 
     const speedFov = Math.min(2.2, Math.max(0, this.playerSpeed - 2.5) * 0.36);
-    const targetFov = 55 + speedFov + this.fovKick;
+    const flightFov = this.flight.active ? Math.min(9.2, this.flightSpeed * 0.24) : 0;
+    const targetFov = 55 + speedFov + flightFov + this.fovKick;
     this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 4.6, dt);
     const nextFov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);
     if (Math.abs(nextFov - this.camera.fov) > 0.002) {
@@ -1198,7 +1259,14 @@ export class Game {
       this.camera.updateProjectionMatrix();
     }
     this.rollKick = THREE.MathUtils.damp(this.rollKick, 0, 5.8, dt);
-    if (Math.abs(this.rollKick) > 0.0004) this.camera.rotateZ(this.rollKick);
+    this.flightCameraRoll = THREE.MathUtils.damp(
+      this.flightCameraRoll,
+      this.flight.active ? -this.flightBank * 0.16 : 0,
+      3.8,
+      dt,
+    );
+    const roll = this.rollKick + this.flightCameraRoll;
+    if (Math.abs(roll) > 0.0004) this.camera.rotateZ(roll);
   }
 
   private combatKick(strength: number): void {
@@ -1224,7 +1292,23 @@ export class Game {
   private renderHUD(dt: number, inCombat: boolean): void {
     if (!this.pilgrim) return;
     this.ui.updateVitals(this.pilgrim, inCombat);
-    this.ui.setDashCooldown(this.dashCooldown);
+    if (this.flight.active) {
+      this.ui.setFlight({
+        speed: this.flightSpeed,
+        altitude: this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z),
+        landing: this.flight.landing,
+        boosting: this.flightBoosting,
+      });
+      this.ui.setDashCooldown(0);
+    } else {
+      this.ui.setFlight(null);
+      this.ui.setDashCooldown(this.dashCooldown);
+    }
+    this.ui.setWard(
+      this.wardTimer > 0
+        ? { remaining: this.wardTimer, ratio: this.wardHp / Math.max(1, this.wardMaxHp) }
+        : null,
+    );
     this.ui.setTarget(
       this.selectedEnemy?.alive
         ? {
@@ -1822,6 +1906,9 @@ export class Game {
       case 'step':
         this.castStep(targetPos);
         break;
+      case 'ward':
+        this.castWard();
+        break;
       case 'purple':
         this.castHollowPurple(targetPos);
         break;
@@ -2071,6 +2158,51 @@ export class Game {
     return true;
   }
 
+  private castWard(): void {
+    if (!this.pilgrim) return;
+    this.wardTimer = 6.5;
+    this.wardMaxHp = this.pilgrim.stats.maxHp * 0.45 + 100;
+    this.wardHp = this.wardMaxHp;
+    this.spellFlourish(0xc8fbff, 1.45);
+    this.vfx.setWard(true, this.playerPos.clone(), 3.2, 1);
+    this.vfx.wardImpact(this.playerPos.clone(), 3.2, false);
+    this.audio.cast('nova');
+    this.audio.impact(false);
+    this.mage.cast('nova');
+    this.castKind = 'nova';
+    this.castTimer = 0.7;
+    this.combatTimer = 6;
+    this.ui.impactFrame('magic', '#c8fbff');
+    this.shake(0.16, 0.28);
+    this.fireHint('ward', 'Aegis Ward. The sphere drinks the blow until it shatters.', 5200);
+  }
+
+  private updateWard(dt: number): void {
+    if (this.wardTimer <= 0) return;
+    this.wardTimer = Math.max(0, this.wardTimer - dt);
+    if (this.wardTimer <= 0) {
+      this.breakWard();
+      return;
+    }
+    this.vfx.setWard(
+      true,
+      this.playerPos,
+      3.2,
+      Math.max(0.05, this.wardHp / Math.max(1, this.wardMaxHp)),
+    );
+  }
+
+  private breakWard(): void {
+    if (this.wardTimer <= 0 && this.wardHp <= 0) return;
+    this.wardTimer = 0;
+    this.wardHp = 0;
+    this.vfx.wardBreak(this.playerPos.clone());
+    this.vfx.setWard(false, null);
+    this.audio.impact(false);
+    this.shake(0.3, 0.4);
+    this.combatKick(2.2);
+  }
+
   private fireZoltraak(ratio: number): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
@@ -2121,7 +2253,7 @@ export class Game {
     });
     this.shake(charged ? 0.5 : 0.2, charged ? 0.6 : 0.3);
     this.combatKick(charged ? 5.2 : 2.0);
-    this.ui.impactFrame(charged ? 'critical' : 'magic', '#cbb0ff');
+    this.ui.impactFrame(charged ? 'critical' : 'magic', '#c8ffe6');
     if (charged) {
       this.fireHint('zoltraak-sniper', 'The long Zoltraak does not curve. It simply arrives.', 4600);
     }
@@ -2356,7 +2488,7 @@ export class Game {
   }
 
   private finishCleaveStroke(): void {
-    if (!this.cleaveDrawing) return;
+    if (!this.cleaveDrawing || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
     this.cleaveDrawing = false;
     if (this.cleavePointer !== null && this.renderer.domElement.hasPointerCapture(this.cleavePointer)) {
       this.renderer.domElement.releasePointerCapture(this.cleavePointer);
@@ -2429,7 +2561,7 @@ export class Game {
   }
 
   private executeCleave(points: THREE.Vector3[]): void {
-    if (!this.pilgrim) return;
+    if (!this.pilgrim || this.mode !== 'playing' || this.pilgrim.dead) return;
     const meta = SPELLS.cleave;
     if (this.pilgrim.cooldowns.cleave > 0) {
       this.audio.ui();
@@ -2536,6 +2668,7 @@ export class Game {
       return;
     }
     this.tidalTimer = TIDAL_MODE_DURATION;
+    this.tidalGrace = 1.4;
     this.tidalFormCooldowns.fill(0);
     this.vfx.setTidalAura(true, this.playerPos.clone());
     this.vfx.nova(_vecA.set(this.playerPos.x, this.playerPos.y + 0.18, this.playerPos.z), TIDE, 5.4);
@@ -2560,11 +2693,12 @@ export class Game {
       this.tidalFormCooldowns[i] = Math.max(0, this.tidalFormCooldowns[i] - dt);
     }
     this.tidalTimer = Math.max(0, this.tidalTimer - dt);
+    this.tidalGrace = Math.max(0, this.tidalGrace - dt);
     this.pilgrim.mana = Math.max(0, this.pilgrim.mana - TIDAL_MODE_DRAIN * dt);
     this.vfx.setTidalAura(true, this.playerPos);
     if (this.tidalTimer <= 0) {
       this.exitTidal('expired');
-    } else if (this.pilgrim.mana <= 0.2) {
+    } else if (this.tidalGrace <= 0 && this.pilgrim.mana <= 0.2) {
       this.exitTidal('drained');
     }
   }
@@ -2573,6 +2707,7 @@ export class Game {
     if (this.tidalTimer <= 0 && !this.vfx) return;
     const wasActive = this.tidalTimer > 0;
     this.tidalTimer = 0;
+    this.tidalGrace = 0;
     this.vfx.setTidalAura(false);
     this.ui.setTidalMode(false, 0, [], []);
     this.tidalFormCooldowns.fill(0);
@@ -2643,8 +2778,6 @@ export class Game {
         this.world.damageDestructionCone(origin, facing, 9.4, damage, {
           heavy: true,
           color: TIDE,
-          craterRadius: 1.5,
-          craterDepth: 0.28,
         });
         this.audio.cast('beam');
         this.audio.impact(false);
@@ -2856,8 +2989,9 @@ export class Game {
   private castHollowPurple(target: THREE.Vector3): void {
     if (!this.pilgrim) return;
     const enemy = this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const origin = this.playerPos.clone();
     const center = (enemy?.pos ?? target).clone();
-    this.playerFacing = Math.atan2(center.x - this.playerPos.x, center.z - this.playerPos.z);
+    this.playerFacing = Math.atan2(center.x - origin.x, center.z - origin.z);
     this.spellFlourish(VOID, 1.8);
     this.audio.cast('nova');
     this.mage.root.updateMatrixWorld(true);
@@ -2865,15 +2999,15 @@ export class Game {
     this.vfx.streakBurst(from, 0xff4f83, 1.2, 6);
     this.vfx.streakBurst(from, AZURE, 1.2, 6);
     this.vfx.convergence(from);
-    const dx = center.x - this.playerPos.x;
-    const dz = center.z - this.playerPos.z;
+    const dx = center.x - origin.x;
+    const dz = center.z - origin.z;
     const length = Math.hypot(dx, dz);
     const dir = new THREE.Vector3(
       length > 0.01 ? dx / length : Math.sin(this.playerFacing),
       0,
       length > 0.01 ? dz / length : Math.cos(this.playerFacing),
     );
-    const end = this.playerPos.clone().addScaledVector(dir, 34).add(new THREE.Vector3(0, 1.15, 0));
+    const end = origin.clone().addScaledVector(dir, 34).add(new THREE.Vector3(0, 1.15, 0));
     this.vfx.hollowPurpleOrb(from, end, 3.35);
     this.mage.cast('beam');
     this.castKind = 'beam';
@@ -2882,8 +3016,8 @@ export class Game {
     for (let i = 0; i <= 12; i++) {
       const t = i / 12;
       pathPoints.push({
-        x: THREE.MathUtils.lerp(this.playerPos.x, end.x, t),
-        z: THREE.MathUtils.lerp(this.playerPos.z, end.z, t),
+        x: THREE.MathUtils.lerp(origin.x, end.x, t),
+        z: THREE.MathUtils.lerp(origin.z, end.z, t),
       });
     }
     this.pendingArts.push({
@@ -2891,7 +3025,7 @@ export class Game {
       fire: () => {
         if (!this.pilgrim || this.mode !== 'playing') return;
         const damage = this.pilgrim.stats.spellPower * 6.6;
-        const targets = this.enemies.enemiesAlongLine(this.playerPos, end, 3.3);
+        const targets = this.enemies.enemiesAlongLine(origin, end, 3.3);
         for (const enemy of targets) {
           const rolled = this.rollDamage(damage);
           this.enemies.damage(enemy, rolled.damage, rolled.crit);
@@ -2949,8 +3083,12 @@ export class Game {
       this.mode !== 'playing' ||
       this.ui.hasOpenPanel() ||
       this.pilgrim.dead ||
-      this.airborne
+      this.flight.active
     ) {
+      return;
+    }
+    if (this.airborne) {
+      this.enterFlight(true);
       return;
     }
     this.airborne = true;
@@ -2958,6 +3096,118 @@ export class Game {
     this.jumpOffset = 0.001;
     this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 0.85);
     this.audio.jump();
+  }
+
+  private toggleFlight(): void {
+    if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.pilgrim.dead) {
+      return;
+    }
+    if (this.flight.active) {
+      if (this.flight.landing) {
+        this.flight.cancelLanding();
+        this.showPlayerStatus('FLIGHT RESUMED');
+        return;
+      }
+      this.flight.requestLanding();
+      this.ui.setFlight({
+        speed: this.flightSpeed,
+        altitude: this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z),
+        landing: true,
+        boosting: false,
+      });
+      this.audio.ui();
+      return;
+    }
+    this.enterFlight(false);
+  }
+
+  private enterFlight(fromDoubleJump: boolean): void {
+    if (!this.pilgrim || this.flight.active) return;
+    this.cancelCharge();
+    this.cancelCleave();
+    this.clearTarget();
+    this.moveTarget = null;
+    this.dash = null;
+    this.dashCooldown = 0;
+    this.airborne = false;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    const ground = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    this.playerPos.y = Math.max(this.playerPos.y, ground + 1.35);
+    const heading = this.cameraYaw + Math.PI;
+    this.flight.enter(heading, fromDoubleJump ? 6.8 : 5.4);
+    this.flightAmount = Math.max(this.flightAmount, 0.16);
+    this.flightBank = 0;
+    this.flightPitch = 0;
+    this.playerSpeed = this.flight.velocity.length();
+    this.vfx.flightBurst(this.playerPos.clone(), FLIGHT_COLOR, fromDoubleJump ? 1.2 : 1);
+    this.audio.dash();
+    this.fovKick = Math.min(9, this.fovKick + 3.2);
+    this.combatTimer = Math.max(this.combatTimer, 2);
+  }
+
+  private updateFlight(dt: number): number {
+    if (!this.pilgrim || !this.flight.active) return 0;
+    const forward =
+      (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
+      (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+    const strafe =
+      (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
+      (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const lift =
+      (this.keys.has('Space') ? 1 : 0) -
+      (this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.keys.has('ControlRight') ? 1 : 0);
+    const boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const wasBoosting = this.flightBoosting;
+    const frame = this.flight.update(
+      dt,
+      this.playerPos,
+      { forward, strafe, lift, boost, yaw: this.cameraYaw },
+      (x, z) => this.world.heightAt(x, z),
+      FLIGHT_BOUNDS,
+    );
+    if (this.world.resolveFlightCollision(this.playerPos, 1.2)) {
+      this.flight.velocity.multiplyScalar(0.62);
+      this.shake(0.12, 0.18);
+    }
+    this.flightSpeed = frame.speed;
+    this.flightBoosting = frame.boosting;
+    this.flightAmount = THREE.MathUtils.damp(this.flightAmount, frame.active ? 1 : 0, 6.5, dt);
+    this.flightBank = THREE.MathUtils.damp(this.flightBank, frame.bank, 7.5, dt);
+    this.flightPitch = THREE.MathUtils.damp(this.flightPitch, frame.pitch, 6.5, dt);
+    if (frame.speed > 0.35) {
+      const heading = Math.atan2(this.flight.velocity.x, this.flight.velocity.z);
+      this.playerFacing = dampAngle(this.playerFacing, heading, 7.5, dt);
+    }
+    this.vfx.setFlightStreaks(
+      frame.active,
+      this.playerPos,
+      this.flight.velocity,
+      frame.speed,
+      frame.boosting ? 1 : 0,
+    );
+    if (frame.boosting && !wasBoosting) {
+      this.vfx.flightBurst(this.playerPos.clone(), 0xffe3a4, 1.25);
+      this.fovKick = Math.min(10, this.fovKick + 2.2);
+      this.audio.dash();
+    }
+    if (frame.landed) this.finishFlightLanding();
+    return frame.speed;
+  }
+
+  private finishFlightLanding(): void {
+    if (!this.pilgrim) return;
+    this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    this.flightAmount = 0;
+    this.flightBank = 0;
+    this.flightPitch = 0;
+    this.flightSpeed = 0;
+    this.flightBoosting = false;
+    this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
+    this.vfx.flightLand(this.playerPos.clone(), FLIGHT_COLOR);
+    this.audio.jump();
+    this.ui.showTutorial('The wind sets you down. Press F to take flight again.', 3600);
+    this.showPlayerStatus('TOUCHED DOWN');
   }
 
   private performShiftDash(): void {
@@ -3086,6 +3336,7 @@ export class Game {
     }
     if (this.victoryTimer <= 0 && !this.victoryShown) {
       this.victoryShown = true;
+      this.resetSkillModes();
       this.mode = 'victory';
       this.playerSpeed = 0;
       this.clearTarget();
@@ -3105,6 +3356,13 @@ export class Game {
 
   private updateInteractionTarget(): void {
     if (!this.pilgrim || this.mode !== 'playing' || this.victoryTimer > 0) {
+      this.setInteractPrompt(null);
+      return;
+    }
+    if (
+      this.flight.active &&
+      this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 3.2
+    ) {
       this.setInteractPrompt(null);
       return;
     }
@@ -3429,6 +3687,21 @@ export class Game {
 
   private onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3): void {
     if (!this.pilgrim || this.mode !== 'playing') return;
+    if (this.wardTimer > 0 && this.wardHp > 0) {
+      const absorbed = Math.min(this.wardHp, amount);
+      this.wardHp -= absorbed;
+      amount -= absorbed;
+      this.vfx.wardImpact(this.playerPos.clone(), 3.2, heavy);
+      const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
+      if (screen) this.ui.spawnCombatText(screen.x, screen.y, `AEGIS −${Math.round(absorbed)}`, 'status');
+      this.audio.impact(false);
+      this.shake(0.08, 0.18);
+      if (this.wardHp <= 0.5) this.breakWard();
+      if (amount <= 0.5) {
+        this.ui.updateVitals(this.pilgrim, true);
+        return;
+      }
+    }
     const result = this.pilgrim.takeDamage(amount);
     if (result.actual <= 0 && result.absorbed <= 0) return;
     this.combatTimer = 6;
@@ -3751,10 +4024,25 @@ export class Game {
     this.cancelCharge();
     this.cancelCleave();
     this.tidalTimer = 0;
+    this.tidalGrace = 0;
     this.tidalFormCooldowns.fill(0);
     this.vfx.setTidalAura(false);
     this.ui.setTidalMode(false, 0, [], []);
     this.ui.setCharge(null);
+    this.flight.reset();
+    this.flightAmount = 0;
+    this.flightBank = 0;
+    this.flightPitch = 0;
+    this.flightSpeed = 0;
+    this.flightBoosting = false;
+    this.flightCameraPull = 0;
+    this.flightCameraRoll = 0;
+    this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
+    this.ui.setFlight(null);
+    this.wardTimer = 0;
+    this.wardHp = 0;
+    this.vfx.setWard(false, null);
+    this.ui.setWard(null);
   }
 
   private onPanelOpened(): void {

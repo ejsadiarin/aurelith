@@ -124,6 +124,7 @@ export class Pilgrim {
     breath: 0,
     cleave: 0,
     thunder: 0,
+    ward: 0,
   };
 
   stats: DerivedStats = this.computeStats(equippedFallback());
@@ -248,6 +249,7 @@ export class Pilgrim {
     if (spell === 'breath') return this.skills.has('breath');
     if (spell === 'cleave') return this.skills.has('cleave');
     if (spell === 'thunder') return this.skills.has('thunder');
+    if (spell === 'ward') return true;
     return true;
   }
 
@@ -500,7 +502,11 @@ export class Pilgrim {
         if (validSkills.has(raw as SkillId)) this.skills.add(raw as SkillId);
       }
     }
-    this.addStartingSkills();
+    if (this.sandbox) {
+      this.skills = new Set(SKILL_NODES.map((node) => node.id));
+    } else {
+      this.addStartingSkills();
+    }
 
     const fallback = starterEquipment();
     const loadedEquipped = save.equipped ?? ({} as Partial<Record<ItemSlot, Item | null>>);

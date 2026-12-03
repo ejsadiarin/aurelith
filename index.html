@@ -66,6 +66,11 @@
           <path d="M6 3h9l-3.5 6H17l-8 12 2.2-8H5L8 7H4L6 3z" />
           <path d="M2 8l2-1M20 16l2-1M18 5l2 1" />
         </symbol>
+        <symbol id="i-ward" viewBox="0 0 24 24">
+          <path d="M12 2.5l8 3.2v5.6c0 5.1-3.3 8.4-8 10.2-4.7-1.8-8-5.1-8-10.2V5.7l8-3.2z" />
+          <path d="M12 6.2l4.6 1.8v3.6c0 3.1-1.8 5.3-4.6 6.6-2.8-1.3-4.6-3.5-4.6-6.6V8l4.6-1.8z" />
+          <path d="M12 9v6M9.4 10.5l5.2 3M14.6 10.5l-5.2 3" />
+        </symbol>
         <symbol id="i-sword" viewBox="0 0 24 24">
           <path d="M12 2.2l2.3 3.1v9.1H9.7V5.3L12 2.2z" />
           <path d="M12 4.6v9.2M6.2 14.6h11.6M10.1 14.6v3.6M13.9 14.6v3.6M9.8 18.6h4.4" />
@@ -183,7 +188,7 @@
         <span class="dot"></span>
         <span>Click a Hollow to strike</span>
         <span class="dot"></span>
-        <span><kbd>Space</kbd> jump · <kbd>Shift</kbd> dash · <kbd>1–0</kbd> magic</span>
+        <span><kbd>Space</kbd> jump · <kbd>Shift</kbd> dash · <kbd>F</kbd> fly · <kbd>1–0</kbd> magic</span>
       </div>
     </div>
 
@@ -379,6 +384,27 @@
           <span class="context-mark">✦</span>
           <span id="hotbar-objective">Seek the Halo Stones</span>
         </div>
+        <div id="flight-hud" class="flight-hud hidden">
+          <div class="flight-head">
+            <span class="flight-kicker">AETHER FLIGHT</span>
+            <span id="flight-state">HOVER</span>
+          </div>
+          <div class="flight-main">
+            <strong id="flight-speed">0</strong><small>m/s</small>
+            <span class="flight-alt">ALT <b id="flight-altitude">0</b> m</span>
+          </div>
+          <div class="flight-foot">
+            <span><kbd>WASD</kbd> steer</span>
+            <span><kbd>Space</kbd> rise</span>
+            <span><kbd>C</kbd> dive</span>
+            <span><kbd>Shift</kbd> boost</span>
+            <span><kbd>F</kbd> land</span>
+          </div>
+        </div>
+        <div id="ward-meter" class="ward-meter hidden">
+          <div class="ward-head"><span>AEGIS</span><em id="ward-time">0.0s</em></div>
+          <div class="ward-track"><i id="ward-fill"></i></div>
+        </div>
         <div id="charge-meter" class="charge-meter hidden">
           <div class="charge-head">
             <span id="charge-name">Rasengan</span>
@@ -478,6 +504,13 @@
             <span class="slot-lock">✦</span>
             <span class="slot-name">Dawnmend</span>
           </button>
+          <button class="spell-slot ward-slot" data-spell="ward" type="button" data-ui title="Aegis Ward — Q">
+            <span class="slot-key">Q</span>
+            <span class="slot-icon"><svg><use href="#i-ward"></use></svg></span>
+            <span class="slot-cd"></span>
+            <span class="slot-cost">30</span>
+            <span class="slot-name">Aegis</span>
+          </button>
           <div class="hotbar-divider"></div>
           <button id="btn-jump" class="spell-slot jump-slot" type="button" data-ui title="Jump — Space">
             <span class="slot-key space-key">SPC</span>
@@ -498,6 +531,8 @@
           <span><kbd>I</kbd> reliquary</span>
           <span class="footer-sep">·</span>
           <span><kbd>K</kbd> constellation</span>
+          <span class="footer-sep">·</span>
+          <span><kbd>Q</kbd> aegis · <kbd>F</kbd> flight</span>
           <span class="footer-sep">·</span>
           <span>right-drag to look</span>
         </div>
@@ -630,6 +665,9 @@
             <div><kbd>Hold 5 · 7 · 0</kbd><span>Charge Zoltraak, Rasengan, Thunder</span></div>
             <div><kbd>9 + drag</kbd><span>Draw a Cleave across the world</span></div>
             <div><kbd>8</kbd><span>Enter / release Tidal Breathing</span></div>
+            <div><kbd>F</kbd><span>Take flight / descend and land</span></div>
+            <div><kbd>Space · C</kbd><span>Rise / dive while flying</span></div>
+            <div><kbd>Q</kbd><span>Raise the Aegis Ward</span></div>
             <div><kbd>Shift</kbd><span>Dash forward · 0.5s cooldown</span></div>
             <div><kbd>Space</kbd><span>Jump</span></div>
             <div><kbd>E</kbd><span>Awaken · interact</span></div>

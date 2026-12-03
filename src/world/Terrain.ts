@@ -98,7 +98,7 @@ export interface TerrainCut {
 export const MAX_CUTS = 16;
 
 const MAX_CUT_POINTS = 48;
-const MAX_CUT_LENGTH = 26;
+const MAX_CUT_LENGTH = 38;
 const MIN_CUT_SPACING = 0.25;
 const _cutT = [0];
 const _cutSample = [0, 0];
@@ -1002,7 +1002,7 @@ export class Terrain {
     const path = prepareCutPath(points, this.half);
     if (!path) return false;
 
-    const w = clamp(Number.isFinite(width) ? width : 1, 0.5, 2.4);
+    const w = clamp(Number.isFinite(width) ? width : 1, 0.5, 3.2);
     const d = clamp(Number.isFinite(depth) ? depth : 0.55, 0.18, 1.1);
     const end = path[path.length - 1];
     const seed = hash3(path[0].x, path[0].z, end.x * 0.73 + end.z + w, 911) * Math.PI * 2;

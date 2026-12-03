@@ -22,8 +22,10 @@ npm run preview    # serve the production build
 
 - A hand-built, procedurally modelled 3D valley: meadow, ruins, waterfall, floating islands, shrine stones and the Crownless Arch.
 - A living valley: shader-driven wind gusts, cloud shadows crossing the meadow, layered tree canopy motion, drifting ground mist, sun shafts, a waterfall rainbow, pond ripples and wing-beating birds.
-- Third-person movement and **click-to-strike** combat. Click a Hollow to mark it, then click again to attack. Basic attacks are fully manual and can be spammed as the cooldown allows.
-- Four attuned spells — Starfall, Frost Nova, Solar Lance and Dawnmend — plus Space to jump and Shift to dash forward.
+- Third-person movement with a full **Aether Flight** mode: inertia, banking, vertical lift, speed boost, canyon weaving and smooth landings. Press `F` (or Space again in mid-air) to take wing.
+- **Click-to-strike** combat. Click a Hollow to mark it, then click again to attack. Basic attacks are fully manual and can be spammed as the cooldown allows.
+- Four attuned spells — Starfall, Frost Nova, Solar Lance and Dawnmend — plus the **Aegis Ward**, a hexagonal defensive sphere that absorbs damage until it shatters. Space jumps and Shift dashes on the ground; both become flight controls in the air.
+- A new outer **Sundered Spires** flight zone: pale sandstone pillars, mesas and arches around the valley rim, built to be woven through at speed. The sky deepens with altitude.
 - Six mythic arts inspired by classic anime: Zoltraak, Hollow Purple, Rasengan, Cleave, Thunderclap and Tidal Breathing. Zoltraak has a charged sniper mode; Rasengan grows while held; Hollow Purple is a huge straight-line erasure; Cleave lets you draw a cut across the world; Thunderclap chains lightning, or hold it to call Honoikazuchi no Kami.
 - Tidal Breathing is a 22-second stance with its own eleven-form bar. Every Water Breathing form is selectable while the stance lasts; the world moves 10% faster beneath the tide.
 - Three paths for the last Dawnsworn: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity, basic attack and free starting skills; every constellation node remains unlockable by every path.
@@ -59,7 +61,12 @@ npm run preview    # serve the production build
 | `1`–`7`, `9`, `0`, `-`, `=` (in Tidal) | The eleven Water Forms |
 | `9` | Cleave (then drag a cut across the world) |
 | `0` | Thunderclap (tap to chain; hold for Honoikazuchi no Kami) |
-| `Shift` | Dash forward (0.5s cooldown) |
+| `F` / double-tap Space | Take flight / request a landing |
+| `WASD` in flight | Camera-relative aerial steering |
+| `Space` / `C` in flight | Rise / dive |
+| `Shift` in flight | Hold to boost |
+| `Q` | Aegis Ward |
+| `Shift` | Dash forward on the ground (0.5s cooldown) |
 | `Space` | Jump |
 | `E` | Awaken a Halo Stone / enter the arch |
 | `I` | Reliquary (press again to close) |
