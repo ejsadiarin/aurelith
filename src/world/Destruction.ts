@@ -10,7 +10,7 @@ import {
   taperedLimbGeometry,
   trs,
 } from './geometry';
-import { hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
+import { distToSegment, hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
 
 export type DestructibleKind = 'tree' | 'boulder' | 'pillar' | 'hut';
 
@@ -34,6 +34,8 @@ export interface DestructionOptions {
   color?: number;
   craterRadius?: number;
   craterDepth?: number;
+  /** Depth of a carved slash; falls back to craterDepth, then 0.55. */
+  cutDepth?: number;
   /** Extra forward push applied to debris, for directional arts. */
   pushX?: number;
   pushZ?: number;
@@ -77,6 +79,52 @@ const PLACEMENTS: Placement[] = [
   { kind: 'pillar', variant: 2, x: -20.0, z: -48.5, scale: 1.05, yaw: 2.7, seed: 2417 },
   { kind: 'pillar', variant: 0, x: 33.5, z: 16.0, scale: 0.9, yaw: 0.85, seed: 2423 },
 ];
+
+const MAX_PATH_POINTS = 48;
+const _pathT = [0];
+
+/** Finite, deduplicated and point-bounded copy of a drawn path. */
+function cleanPath(points: Array<{ x: number; z: number }>): Array<{ x: number; z: number }> {
+  const out: Array<{ x: number; z: number }> = [];
+  for (const p of points) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    const last = out[out.length - 1];
+    if (last && Math.hypot(p.x - last.x, p.z - last.z) < 0.05) continue;
+    out.push({ x: p.x, z: p.z });
+    if (out.length >= MAX_PATH_POINTS) break;
+  }
+  return out;
+}
+
+function pathLength(points: Array<{ x: number; z: number }>): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    total += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+  }
+  return total;
+}
+
+function pointAlongPath(
+  points: Array<{ x: number; z: number }>,
+  t: number,
+): { x: number; z: number } {
+  if (points.length === 0) return { x: 0, z: 0 };
+  if (points.length === 1) return points[0];
+  const target = THREE.MathUtils.clamp(t, 0, 1) * pathLength(points);
+  let travelled = 0;
+  for (let i = 1; i < points.length; i++) {
+    const seg = Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+    if (travelled + seg >= target) {
+      const f = seg > 1e-6 ? (target - travelled) / seg : 0;
+      return {
+        x: points[i - 1].x + (points[i].x - points[i - 1].x) * f,
+        z: points[i - 1].z + (points[i].z - points[i - 1].z) * f,
+      };
+    }
+    travelled += seg;
+  }
+  return points[points.length - 1];
+}
 
 interface Prop {
   kind: DestructibleKind;
@@ -816,6 +864,82 @@ export class Destruction {
           shakeDuration: 0.3,
           kick: 1.2,
           big: false,
+          material: 'earth',
+        });
+      }
+    }
+    return hits;
+  }
+
+  /**
+   * Clip props and carve a continuous trench along a drawn path. Used by
+   * cleave-style slashes and Hollow Purple's erasure line.
+   */
+  damagePath(
+    points: Array<{ x: number; z: number }>,
+    width: number,
+    amount: number,
+    options: DestructionOptions = {},
+  ): number {
+    const path = cleanPath(points);
+    const reach = Number.isFinite(width) && width > 0 ? width : 0;
+    let hits = 0;
+    if (path.length > 0) {
+      for (const prop of this.props) {
+        if (!prop.alive) continue;
+        let distance = Infinity;
+        if (path.length === 1) {
+          distance = Math.hypot(prop.x - path[0].x, prop.z - path[0].z);
+        } else {
+          for (let i = 0; i < path.length - 1; i++) {
+            const d = distToSegment(
+              prop.x,
+              prop.z,
+              path[i].x,
+              path[i].z,
+              path[i + 1].x,
+              path[i + 1].z,
+              _pathT,
+            );
+            if (d < distance) distance = d;
+          }
+        }
+        const radius = reach + prop.radius;
+        if (distance > radius) continue;
+        const falloff = 1 - 0.3 * THREE.MathUtils.clamp(distance / (radius + 0.001), 0, 1);
+        this.applyDamage(prop, amount * falloff, Boolean(options.heavy), options.color ?? prop.accent);
+        hits++;
+      }
+    }
+
+    if (width > 0 && points.length >= 2) {
+      const rawCutDepth = options.cutDepth ?? options.craterDepth ?? 0.55;
+      const cutDepth = Number.isFinite(rawCutDepth) ? rawCutDepth : 0.55;
+      if (this.terrain.carveCut(points, width, cutDepth)) {
+        const length = path.length >= 2 ? pathLength(path) : 0;
+        const samples = Math.max(2, Math.min(6, Math.ceil(length / 3) + 1));
+        for (let i = 0; i < samples; i++) {
+          const p = pointAlongPath(path, i / (samples - 1));
+          if (this.terrain.waterMask(p.x, p.z, 0.2) < 0.35) {
+            this.flora.scorchGround(p.x, p.z, Math.max(0.9, width * 1.2));
+          }
+          if (i % 2 === 0 || i === samples - 1) {
+            this.craterDebris(p.x, p.z, Math.max(1.1, width * 1.1));
+          }
+        }
+        const mid = pointAlongPath(path, 0.5);
+        this.events.push({
+          kind: 'crater',
+          x: mid.x,
+          y: this.terrain.heightAt(mid.x, mid.z),
+          z: mid.z,
+          color: options.color ?? 0xd8bd8a,
+          dustColor: 0xb39570,
+          scale: Math.max(1.1, width * 0.8),
+          shake: THREE.MathUtils.clamp(cutDepth * 0.34, 0.1, 0.38),
+          shakeDuration: 0.38,
+          kick: 1.7,
+          big: length >= 6 || width >= 1.5,
           material: 'earth',
         });
       }

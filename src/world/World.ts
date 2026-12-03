@@ -193,6 +193,15 @@ export class World {
     return this.destruction.damageLine(from, to, width, amount, options);
   }
 
+  damageDestructionPath(
+    points: Array<{ x: number; z: number }>,
+    width: number,
+    amount: number,
+    options: DestructionOptions = {},
+  ): number {
+    return this.destruction.damagePath(points, width, amount, options);
+  }
+
   damageDestructionCone(
     origin: THREE.Vector3,
     facing: number,

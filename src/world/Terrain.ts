@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, fbm2, hash3, lerp, noise2, ridged2, smoothstep } from './noise';
+import { clamp, distToSegment, fbm2, hash3, lerp, noise2, ridged2, smoothstep } from './noise';
 import { PAL, SUN_DIR } from './palette';
 
 export const TERRAIN_SIZE = 220;
@@ -82,6 +82,123 @@ interface TerrainCrater {
 }
 
 export const MAX_CRATERS = 64;
+
+export interface TerrainCut {
+  points: Array<{ x: number; z: number }>;
+  lengths: number[];
+  width: number;
+  depth: number;
+  seed: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export const MAX_CUTS = 16;
+
+const MAX_CUT_POINTS = 48;
+const MAX_CUT_LENGTH = 26;
+const MIN_CUT_SPACING = 0.25;
+const _cutT = [0];
+const _cutSample = [0, 0];
+
+/**
+ * Clamp, deduplicate and bound a drawn slash. Dense input is resampled rather
+ * than truncated so a long gesture still reaches its endpoint.
+ */
+function prepareCutPath(
+  points: Array<{ x: number; z: number }>,
+  half: number,
+): Array<{ x: number; z: number }> | null {
+  const limit = half - 0.75;
+  const cleaned: Array<{ x: number; z: number }> = [];
+  let inspected = 0;
+  for (const p of points) {
+    if (inspected++ >= 512) break;
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    const x = clamp(p.x, -limit, limit);
+    const z = clamp(p.z, -limit, limit);
+    const last = cleaned[cleaned.length - 1];
+    if (last && Math.hypot(x - last.x, z - last.z) < MIN_CUT_SPACING) continue;
+    cleaned.push({ x, z });
+  }
+  if (cleaned.length < 2) return null;
+
+  const trimmed: Array<{ x: number; z: number }> = [cleaned[0]];
+  let total = 0;
+  for (let i = 1; i < cleaned.length; i++) {
+    const a = trimmed[trimmed.length - 1];
+    const b = cleaned[i];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-5) continue;
+    if (total + len >= MAX_CUT_LENGTH) {
+      const t = (MAX_CUT_LENGTH - total) / len;
+      if (t > 0.001) trimmed.push({ x: a.x + dx * t, z: a.z + dz * t });
+      break;
+    }
+    trimmed.push({ x: b.x, z: b.z });
+    total += len;
+  }
+  if (trimmed.length < 2) return null;
+
+  if (trimmed.length <= MAX_CUT_POINTS) return trimmed;
+
+  const lengths = cutLengths(trimmed);
+  const full = lengths[lengths.length - 1];
+  if (full < 1e-4) return null;
+  const out: Array<{ x: number; z: number }> = [];
+  let seg = 0;
+  for (let k = 0; k < MAX_CUT_POINTS; k++) {
+    const target = (full * k) / (MAX_CUT_POINTS - 1);
+    while (seg < trimmed.length - 2 && lengths[seg + 1] < target) seg++;
+    const segLen = lengths[seg + 1] - lengths[seg];
+    const t = segLen > 1e-6 ? (target - lengths[seg]) / segLen : 0;
+    out.push({
+      x: trimmed[seg].x + (trimmed[seg + 1].x - trimmed[seg].x) * t,
+      z: trimmed[seg].z + (trimmed[seg + 1].z - trimmed[seg].z) * t,
+    });
+  }
+  return out;
+}
+
+function cutLengths(points: Array<{ x: number; z: number }>): number[] {
+  const lengths = [0];
+  for (let i = 1; i < points.length; i++) {
+    lengths.push(
+      lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z),
+    );
+  }
+  return lengths;
+}
+
+/** Deterministic edge wobble shared by the heightfield and the scorch pass. */
+function cutWobble(along: number, seed: number): number {
+  return 1 + 0.11 * Math.sin(along * 2.45 + seed) + 0.05 * Math.sin(along * 6.3 - seed * 1.7);
+}
+
+/** out[0] = nearest distance, out[1] = distance along the polyline. */
+function nearestOnCut(
+  points: Array<{ x: number; z: number }>,
+  lengths: number[],
+  x: number,
+  z: number,
+  out: number[],
+): void {
+  let best = Infinity;
+  let along = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const d = distToSegment(x, z, points[i].x, points[i].z, points[i + 1].x, points[i + 1].z, _cutT);
+    if (d < best) {
+      best = d;
+      along = lengths[i] + (lengths[i + 1] - lengths[i]) * _cutT[0];
+    }
+  }
+  out[0] = best;
+  out[1] = along;
+}
 
 const FLATS: FlattenZone[] = [
   { x: 0, z: 9, inner: 8, outer: 22, target: 0.95 },
@@ -491,6 +608,7 @@ export class Terrain {
   private readonly baseHeights: Float32Array;
   private readonly baseColors: Float32Array;
   private readonly craters: TerrainCrater[] = [];
+  private readonly cuts: TerrainCut[] = [];
   private readonly geometry: THREE.BufferGeometry;
   private readonly positionAttr: THREE.BufferAttribute;
   private readonly colorAttr: THREE.BufferAttribute;
@@ -873,23 +991,122 @@ export class Terrain {
     return true;
   }
 
+  /**
+   * Carve a continuous blade trench along a drawn polyline. Unlike a crater
+   * this is a distance-to-path deformation: a sharp central groove with a
+   * raised, wobbling lip, protected by the same shrine/water damping as
+   * craters. The path is bounded and only its local cell block is rebuilt.
+   */
+  carveCut(points: Array<{ x: number; z: number }>, width: number, depth: number): boolean {
+    if (this.cuts.length >= MAX_CUTS) return false;
+    const path = prepareCutPath(points, this.half);
+    if (!path) return false;
+
+    const w = clamp(Number.isFinite(width) ? width : 1, 0.5, 2.4);
+    const d = clamp(Number.isFinite(depth) ? depth : 0.55, 0.18, 1.1);
+    const end = path[path.length - 1];
+    const seed = hash3(path[0].x, path[0].z, end.x * 0.73 + end.z + w, 911) * Math.PI * 2;
+    const lengths = cutLengths(path);
+    const reach = w * 1.8 + 0.25;
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const p of path) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+    }
+    minX -= reach;
+    maxX += reach;
+    minZ -= reach;
+    maxZ += reach;
+
+    const dim = this.seg + 1;
+    const cellMinI = Math.max(0, Math.floor((minX + this.half) / this.step) - 1);
+    const cellMaxI = Math.min(this.seg - 1, Math.ceil((maxX + this.half) / this.step) + 1);
+    const cellMinJ = Math.max(0, Math.floor((minZ + this.half) / this.step) - 1);
+    const cellMaxJ = Math.min(this.seg - 1, Math.ceil((maxZ + this.half) / this.step) + 1);
+    const vertMinI = Math.max(0, cellMinI - 1);
+    const vertMaxI = Math.min(this.seg, cellMaxI + 1);
+    const vertMinJ = Math.max(0, cellMinJ - 1);
+    const vertMaxJ = Math.min(this.seg, cellMaxJ + 1);
+
+    let touched = 0;
+    for (let j = vertMinJ; j <= vertMaxJ; j++) {
+      const vz = -this.half + j * this.step;
+      for (let i = vertMinI; i <= vertMaxI; i++) {
+        const vx = -this.half + i * this.step;
+        nearestOnCut(path, lengths, vx, vz, _cutSample);
+        const wobble = cutWobble(_cutSample[1], seed);
+        const dist = _cutSample[0] / (w * wobble);
+        if (dist > 1.36) continue;
+
+        const scale = this.craterDepthScale(vx, vz);
+        if (scale < 0.22) continue;
+
+        const core = 1 - smoothstep(0.1, 0.58, dist);
+        const shoulder = 1 - smoothstep(0.46, 1.04, dist);
+        const bowl = core * 0.68 + shoulder * 0.32;
+        const lip = Math.exp(-Math.pow((dist - 1.0) / 0.18, 2)) * 0.22;
+        const delta = (-d * bowl + d * lip) * scale;
+        if (Math.abs(delta) < 1e-5) continue;
+        this.heights[j * dim + i] += delta;
+        touched++;
+      }
+    }
+
+    if (touched === 0) return false;
+
+    this.cuts.push({
+      points: path,
+      lengths,
+      width: w,
+      depth: d,
+      seed,
+      minX,
+      maxX,
+      minZ,
+      maxZ,
+    });
+    this.rebuildCells(cellMinI, cellMaxI, cellMinJ, cellMaxJ);
+    this.geometry.computeBoundingSphere();
+    return true;
+  }
+
   get craterCount(): number {
     return this.craters.length;
   }
 
+  get cutCount(): number {
+    return this.cuts.length;
+  }
+
+  /** Craters and cuts together, for UI that wants total ground scarring. */
+  get scarCount(): number {
+    return this.craters.length + this.cuts.length;
+  }
+
   resetCraters(): void {
-    if (this.craters.length === 0 && this.heights.every((h, i) => h === this.baseHeights[i])) {
+    if (
+      this.craters.length === 0 &&
+      this.cuts.length === 0 &&
+      this.heights.every((h, i) => h === this.baseHeights[i])
+    ) {
       return;
     }
     this.heights.set(this.baseHeights);
     this.craters.length = 0;
+    this.cuts.length = 0;
     this.rebuildCells(0, this.seg - 1, 0, this.seg - 1);
     this.geometry.computeBoundingSphere();
     this.geometry.computeBoundingBox();
   }
 
   /** out[0] = ash darkening, out[1] = ember rim. */
-  private craterScorch(x: number, z: number, out: Float32Array): void {
+  private scarAt(x: number, z: number, out: Float32Array): void {
     let scorch = 0;
     let rim = 0;
     for (const c of this.craters) {
@@ -905,13 +1122,34 @@ export class Terrain {
       const ring = Math.exp(-Math.pow((dist - 0.96) / 0.26, 2)) * (0.45 + center * 0.4);
       if (ring > rim) rim = ring;
     }
+
+    if (this.cuts.length > 0) {
+      let protectedHere = -1;
+      for (const cut of this.cuts) {
+        if (x < cut.minX || x > cut.maxX || z < cut.minZ || z > cut.maxZ) continue;
+        if (protectedHere < 0) {
+          protectedHere = this.craterDepthScale(x, z) > 0.25 ? 1 : 0;
+        }
+        if (protectedHere === 0) break;
+        nearestOnCut(cut.points, cut.lengths, x, z, _cutSample);
+        const wobble = cutWobble(_cutSample[1], cut.seed);
+        const dist = _cutSample[0] / (cut.width * wobble);
+        if (dist > 1.5) continue;
+        const center = 1 - smoothstep(0.12, 1.18, dist);
+        if (center > scorch) scorch = center;
+        const ring = Math.exp(-Math.pow((dist - 1.02) / 0.22, 2)) * (0.52 + center * 0.3);
+        if (ring > rim) rim = ring;
+      }
+    }
+
     out[0] = scorch;
     out[1] = rim;
   }
 
   /**
    * Rewrites the non-indexed triangles for a cell range from the authoritative
-   * heightfield and bakes crater scorching over the construction-time colours.
+   * heightfield and bakes crater and cut scarring over the construction-time
+   * colours.
    */
   private rebuildCells(minI: number, maxI: number, minJ: number, maxJ: number): void {
     const px = this.positionAttr.array as Float32Array;
@@ -999,11 +1237,11 @@ export class Terrain {
         // journey reset can restore the meadow exactly.
         const mx = (x0 + x0 + x1) / 3;
         const mz = (z0 + z1 + z0) / 3;
-        this.craterScorch(mx, mz, _scorchOut);
+        this.scarAt(mx, mz, _scorchOut);
         this.paintScorchedFace(oA, cx, _scorchOut[0], _scorchOut[1]);
         const mxB = (x1 + x0 + x1) / 3;
         const mzB = (z0 + z1 + z1) / 3;
-        this.craterScorch(mxB, mzB, _scorchOut);
+        this.scarAt(mxB, mzB, _scorchOut);
         this.paintScorchedFace(oB, cx, _scorchOut[0], _scorchOut[1]);
       }
     }
