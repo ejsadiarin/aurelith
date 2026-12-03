@@ -322,7 +322,7 @@ export const SPELLS: Record<
     cooldown: 7.5,
     glyph: 'i-zoltraak',
     school: 'Arcane',
-    description: 'Loose five piercing lances of pale arcane light at a marked Hollow.',
+    description: 'A piercing arcane laser that bends toward a marked Hollow. Hold to charge a straight long-range sniper shot.',
     requiresSkill: 'zoltraak',
   },
   purple: {
@@ -331,7 +331,7 @@ export const SPELLS: Record<
     cooldown: 18,
     glyph: 'i-purple',
     school: 'Void',
-    description: 'Blue and red collapse into an imaginary mass that unmakes everything in a line.',
+    description: 'Blue and red collapse into a huge circle that travels in a straight line, erasing everything in its path.',
     requiresSkill: 'purple',
   },
   rasengan: {
@@ -340,16 +340,126 @@ export const SPELLS: Record<
     cooldown: 11,
     glyph: 'i-rasengan',
     school: 'Tempest',
-    description: 'Hurl a howling sphere of spiralling aether that bursts into a cutting vortex.',
+    description: 'Hold to gather a light-blue sphere of spiralling aether. Release to hurl it; the longer you hold, the greater the blast and crater.',
     requiresSkill: 'rasengan',
   },
   breath: {
     name: 'Tidal Breathing',
     cost: 34,
-    cooldown: 10,
+    cooldown: 24,
     glyph: 'i-breath',
     school: 'Tide',
-    description: 'Sweep two crescent waves through every Hollow in a wide arc before you.',
+    description: 'Enter the Tidal Breathing stance for 22s and move 10% faster. The eleven Water Forms replace your mythic bar while the breath lasts.',
     requiresSkill: 'breath',
   },
+  cleave: {
+    name: 'Cleave',
+    cost: 28,
+    cooldown: 9,
+    glyph: 'i-cleave',
+    school: 'Severance',
+    description: 'Draw a line across the world. On release, the cut follows your hand, carving terrain and every Hollow it crosses.',
+    requiresSkill: 'cleave',
+  },
+  thunder: {
+    name: 'Thunderclap',
+    cost: 38,
+    cooldown: 12,
+    glyph: 'i-thunder',
+    school: 'Storm',
+    description: 'Tap to chain lightning through nearby Hollow. Hold to call Honoikazuchi no Kami, a thunder dragon that falls from the sky.',
+    requiresSkill: 'thunder',
+  },
 };
+
+export interface TidalForm {
+  name: string;
+  shortName: string;
+  description: string;
+  cost: number;
+  cooldown: number;
+}
+
+/** The eleven canonical forms of Water Breathing, used while Tidal Breathing is active. */
+export const TIDAL_FORMS: TidalForm[] = [
+  {
+    name: 'First Form: Water Surface Slash',
+    shortName: 'Surface Slash',
+    description: 'A single concentrated horizontal slash, delivered with the momentum of the whole tide.',
+    cost: 6,
+    cooldown: 2.4,
+  },
+  {
+    name: 'Second Form: Water Wheel',
+    shortName: 'Water Wheel',
+    description: 'Spin through the air inside a vertical wheel of water, cutting everything around the arc.',
+    cost: 8,
+    cooldown: 4,
+  },
+  {
+    name: 'Third Form: Flowing Dance',
+    shortName: 'Flowing Dance',
+    description: 'Weave through the current with three flowing cuts that chase the first across the field.',
+    cost: 7,
+    cooldown: 4.5,
+  },
+  {
+    name: 'Fourth Form: Striking Tide',
+    shortName: 'Striking Tide',
+    description: 'Four consecutive sweeping slashes, each heavier than the last, like surf breaking on stone.',
+    cost: 9,
+    cooldown: 5,
+  },
+  {
+    name: 'Fifth Form: Blessed Rain After the Drought',
+    shortName: 'Blessed Rain',
+    description: 'A sword strike of kindness. Restores vitality and lays a gentle rain over the wounded field.',
+    cost: 14,
+    cooldown: 10,
+  },
+  {
+    name: 'Sixth Form: Whirlpool',
+    shortName: 'Whirlpool',
+    description: 'Twist body and blade into a razor vortex that drags the Hollow inward and shreds them.',
+    cost: 10,
+    cooldown: 6,
+  },
+  {
+    name: 'Seventh Form: Drop Ripple Thrust',
+    shortName: 'Ripple Thrust',
+    description: 'The fastest thrust in Water Breathing, a single drop piercing the still pond of the world.',
+    cost: 9,
+    cooldown: 5,
+  },
+  {
+    name: 'Eighth Form: Waterfall Basin',
+    shortName: 'Waterfall Basin',
+    description: 'Cut down with the full weight of a waterfall, cleaving earth and Hollow alike.',
+    cost: 12,
+    cooldown: 7,
+  },
+  {
+    name: 'Ninth Form: Splashing Water Flow, Turbulent',
+    shortName: 'Splashing Flow',
+    description: 'Blinding footwork and scattering spray, leaving no safe place inside the torrent.',
+    cost: 8,
+    cooldown: 4,
+  },
+  {
+    name: 'Tenth Form: Constant Flux',
+    shortName: 'Constant Flux',
+    description: 'A water dragon gathers with every rotation, its cutting power multiplying until the wave breaks.',
+    cost: 16,
+    cooldown: 9,
+  },
+  {
+    name: 'Eleventh Form: Dead Calm',
+    shortName: 'Dead Calm',
+    description: 'Perfect stillness. Nullify the next blows, then answer with one clean, expanding ring.',
+    cost: 24,
+    cooldown: 16,
+  },
+];
+
+export const TIDAL_MODE_DURATION = 22;
+export const TIDAL_MODE_DRAIN = 2.2;

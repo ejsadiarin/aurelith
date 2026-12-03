@@ -122,6 +122,8 @@ export class Pilgrim {
     purple: 0,
     rasengan: 0,
     breath: 0,
+    cleave: 0,
+    thunder: 0,
   };
 
   stats: DerivedStats = this.computeStats(equippedFallback());
@@ -244,6 +246,8 @@ export class Pilgrim {
     if (spell === 'purple') return this.skills.has('purple');
     if (spell === 'rasengan') return this.skills.has('rasengan');
     if (spell === 'breath') return this.skills.has('breath');
+    if (spell === 'cleave') return this.skills.has('cleave');
+    if (spell === 'thunder') return this.skills.has('thunder');
     return true;
   }
 

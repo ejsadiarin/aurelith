@@ -12,6 +12,7 @@ import {
   RARITY_META,
   SLOT_META,
   SPELLS,
+  TIDAL_FORMS,
   itemScore,
   statLines,
 } from '../game/content';
@@ -76,6 +77,8 @@ export interface UICallbacks {
   onToggleMute: () => void;
   onDash: () => void;
   onJump: () => void;
+  onTidalForm: (index: number) => void;
+  onTidalExit: () => void;
   onPanelOpened: (panel: PanelName) => void;
   onPanelClosed: () => void;
   onReturnToTitle: () => void;
@@ -167,6 +170,16 @@ export class UI {
   private readonly vitalsPanel = byId('hud-vitals');
   private readonly btnDash = byId<HTMLButtonElement>('btn-dash');
   private readonly btnJump = byId<HTMLButtonElement>('btn-jump');
+  private readonly chargeMeter = byId('charge-meter');
+  private readonly chargeName = byId('charge-name');
+  private readonly chargeHint = byId('charge-hint');
+  private readonly chargeFill = byId('charge-fill');
+  private readonly chargeMark = byId('charge-mark');
+  private readonly tidalPanel = byId('tidal-panel');
+  private readonly tidalTimer = byId('tidal-timer');
+  private readonly tidalForms = byId('tidal-forms');
+  private readonly tidalRelease = byId<HTMLButtonElement>('tidal-release');
+  private readonly tidalReadout = byId('tidal-readout');
   private readonly hudTitle = byId('hud-title');
   private readonly journalPath = byId('journal-path');
   private readonly hpFill = byId('hud-hp-fill');
@@ -264,6 +277,10 @@ export class UI {
   private lastImpactAt = 0;
   private classHideTimer = 0;
   private lastDashCooldown = -1;
+  private lastChargeRatio = -1;
+  private tidalButtons: HTMLButtonElement[] = [];
+  private lastTidalRemaining = -1;
+  private lastTidalCooldowns: number[] = [];
 
   constructor(callbacks: UICallbacks) {
     this.callbacks = callbacks;
@@ -289,6 +306,7 @@ export class UI {
     this.bindInventory();
     this.buildConstellation();
     this.buildSkillLines();
+    this.buildTidalForms();
   }
 
   setPilgrim(pilgrim: Pilgrim): void {
@@ -1006,6 +1024,113 @@ export class UI {
     }
   }
 
+  setCharge(
+    state: { kind: 'rasengan' | 'zoltraak' | 'thunder'; label: string; hint: string; ratio: number } | null,
+  ): void {
+    if (!state) {
+      if (!this.chargeMeter.classList.contains('hidden')) this.chargeMeter.classList.add('hidden');
+      this.lastChargeRatio = -1;
+      return;
+    }
+    this.chargeMeter.classList.remove('hidden');
+    this.chargeMeter.dataset.kind = state.kind;
+    this.chargeName.textContent = state.label;
+    this.chargeHint.textContent = state.hint;
+    if (Math.abs(state.ratio - this.lastChargeRatio) > 0.008) {
+      this.lastChargeRatio = state.ratio;
+      const ratio = Math.max(0, Math.min(1, state.ratio));
+      const threshold = state.kind === 'thunder' ? 0.62 : 0.55;
+      this.chargeFill.style.transform = `scaleX(${ratio.toFixed(3)})`;
+      this.chargeMark.style.left = `${(ratio * 100).toFixed(1)}%`;
+      this.chargeMeter.classList.toggle('is-ready', ratio >= threshold);
+    }
+  }
+
+  pulseTidalForm(index: number): void {
+    const button = this.tidalButtons[index];
+    if (!button) return;
+    button.classList.remove('cast-pulse');
+    void button.offsetWidth;
+    button.classList.add('cast-pulse');
+    window.setTimeout(() => button.classList.remove('cast-pulse'), 420);
+  }
+
+  setCleaveArmed(armed: boolean): void {
+    document.body.classList.toggle('cleave-armed', armed);
+    this.chargeMeter.classList.toggle('hidden', true);
+    if (armed) {
+      this.lastChargeRatio = -1;
+      this.chargeName.textContent = 'Cleave';
+      this.chargeHint.textContent = 'Drag a line across the world';
+      this.chargeFill.style.transform = 'scaleX(0)';
+      this.chargeMark.style.left = '0%';
+      this.chargeMeter.classList.remove('hidden', 'is-ready');
+      this.chargeMeter.dataset.kind = 'cleave';
+    }
+  }
+
+  setTidalMode(
+    active: boolean,
+    remaining: number,
+    cooldowns: Array<{ remaining: number; total: number }>,
+  ): void {
+    document.body.classList.toggle('tidal-active', active);
+    this.tidalPanel.classList.toggle('hidden', !active);
+    if (!active) return;
+    const rounded = Math.ceil(remaining * 10) / 10;
+    if (rounded !== this.lastTidalRemaining) {
+      this.lastTidalRemaining = rounded;
+      this.tidalTimer.textContent = `${rounded.toFixed(1)}s`;
+      this.tidalPanel.classList.toggle('is-fading', remaining < 5);
+    }
+    for (let i = 0; i < this.tidalButtons.length; i++) {
+      const state = cooldowns[i];
+      if (!state) continue;
+      const ratio = state.total > 0 ? Math.max(0, Math.min(1, state.remaining / state.total)) : 0;
+      if (Math.abs((this.lastTidalCooldowns[i] ?? -1) - ratio) < 0.01) continue;
+      this.lastTidalCooldowns[i] = ratio;
+      const button = this.tidalButtons[i];
+      button.classList.toggle('cooling', ratio > 0.01);
+      const cd = button.querySelector<HTMLElement>('.tidal-cd');
+      if (cd) {
+        cd.textContent = ratio > 0.01 ? state.remaining.toFixed(1) : '';
+      }
+    }
+  }
+
+  /** Build the eleven Water Form buttons once; visibility is driven by setTidalMode. */
+  private buildTidalForms(): void {
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '9', '0', '-', '='];
+    this.tidalForms.innerHTML = TIDAL_FORMS.map(
+      (form, index) => `<button class="tidal-form" type="button" data-form="${index}" data-ui title="${form.name} — ${form.description} · ${form.cost} Focus · ${form.cooldown}s cooldown" aria-label="${form.name}, key ${keys[index]}">
+        <span class="tidal-key">${keys[index]}</span>
+        <span class="tidal-glyph">${String(index + 1).padStart(2, '0')}</span>
+        <span class="tidal-name">${form.shortName}</span>
+        <span class="tidal-cd"></span>
+      </button>`,
+    ).join('');
+    this.tidalRelease.addEventListener('click', () => this.callbacks.onTidalExit());
+    this.tidalButtons = Array.from(this.tidalForms.querySelectorAll<HTMLButtonElement>('.tidal-form'));
+    for (const button of this.tidalButtons) {
+      const index = Number(button.dataset.form);
+      const describe = (): void => {
+        const form = TIDAL_FORMS[index];
+        if (form) this.tidalReadout.textContent = `${form.name} — ${form.description}`;
+      };
+      button.addEventListener('pointerenter', describe);
+      button.addEventListener('focus', describe);
+      button.addEventListener('pointerleave', () => {
+        this.tidalReadout.textContent = 'Hover a Form to read its technique.';
+      });
+      button.addEventListener('blur', () => {
+        this.tidalReadout.textContent = 'Hover a Form to read its technique.';
+      });
+      button.addEventListener('click', () => {
+        if (Number.isFinite(index)) this.callbacks.onTidalForm(index);
+      });
+    }
+  }
+
   setTarget(target: TargetInfo | null): void {
     if (!target || target.kind === 'warden') {
       this.clearTargetUI();
@@ -1515,12 +1640,14 @@ export class UI {
       'purple',
       'rasengan',
       'breath',
+      'cleave',
+      'thunder',
     ];
     this.attunementList.innerHTML = spells
       .map((id) => {
         const meta = SPELLS[id];
         const unlocked = pilgrim.abilityUnlocked(id);
-        const mythic = id === 'zoltraak' || id === 'purple' || id === 'rasengan' || id === 'breath';
+        const mythic = id === 'zoltraak' || id === 'purple' || id === 'rasengan' || id === 'breath' || id === 'cleave' || id === 'thunder';
         return `<div class="attunement-row ${unlocked ? 'is-attuned' : ''} ${mythic ? 'is-mythic' : ''}">
           <span class="attune-glyph"><svg><use href="#${meta.glyph}"></use></svg></span>
           <span>${meta.name}</span>

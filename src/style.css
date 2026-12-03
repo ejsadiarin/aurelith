@@ -6989,3 +6989,399 @@ body.class-select-open .title-screen {
   letter-spacing: 0.2em !important;
   text-transform: uppercase !important;
 }
+
+/* ============================================================
+   CHARGE, CLEAVE AND TIDAL FORMS
+   ============================================================ */
+
+.spell-slot[data-spell='cleave'] {
+  --school: #f2a8d2;
+  --school-soft: rgba(242, 168, 210, 0.17);
+}
+
+.spell-slot[data-spell='thunder'] {
+  --school: #a8d8ff;
+  --school-soft: rgba(168, 216, 255, 0.18);
+}
+
+.cleave-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+body.cleave-armed #game-root canvas {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M6 28L27 7M25 4l5 5M9 23l-4 4M17 17l-4 4' fill='none' stroke='%23040f10' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M7 27L26 8M25 6l3 3' fill='none' stroke='%23f2a8d2' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") 9 25, crosshair;
+}
+
+.charge-meter {
+  width: 290px;
+  padding: 9px 14px 10px;
+  margin-bottom: 7px;
+  border: 1px solid color-mix(in srgb, var(--charge-color, #8df7ff) 42%, transparent);
+  background:
+    linear-gradient(90deg, rgba(6, 19, 23, 0.88), rgba(10, 30, 38, 0.92), rgba(6, 19, 23, 0.88));
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36), inset 0 0 24px color-mix(in srgb, var(--charge-color, #8df7ff) 5%, transparent);
+  pointer-events: none;
+  animation: chargeIn 0.18s ease-out;
+}
+
+.charge-meter[data-kind='rasengan'] {
+  --charge-color: #7fefff;
+}
+
+.charge-meter[data-kind='zoltraak'] {
+  --charge-color: #cbb0ff;
+}
+
+.charge-meter[data-kind='thunder'] {
+  --charge-color: #c9e8ff;
+}
+
+.charge-meter[data-kind='cleave'] {
+  --charge-color: #f2a8d2;
+}
+
+.charge-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.charge-head span {
+  color: var(--charge-color, #8df7ff);
+  font-family: var(--serif);
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  text-shadow: 0 0 12px color-mix(in srgb, var(--charge-color, #8df7ff) 40%, transparent);
+}
+
+.charge-head em {
+  color: rgba(232, 225, 207, 0.55);
+  font-family: var(--sans);
+  font-size: 6.6px;
+  font-style: normal;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.charge-track {
+  position: relative;
+  height: 3px;
+  overflow: hidden;
+  background: rgba(226, 232, 218, 0.12);
+}
+
+.charge-track i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--charge-color, #8df7ff) 35%, #fff), var(--charge-color, #8df7ff));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--charge-color, #8df7ff) 72%, transparent);
+  transition: transform 0.06s linear;
+}
+
+.charge-track b {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 0;
+  width: 1px;
+  background: rgba(255, 248, 224, 0.72);
+  box-shadow: 0 0 6px rgba(255, 245, 208, 0.7);
+  transition: left 0.06s linear;
+}
+
+.charge-meter.is-ready {
+  animation: chargeReady 0.7s ease-in-out infinite alternate;
+}
+
+.tidal-panel {
+  width: min(760px, calc(100vw - 26px));
+  padding: 11px 14px 9px;
+  margin-bottom: 8px;
+  border: 1px solid rgba(142, 235, 255, 0.3);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(142, 235, 255, 0.12), transparent 68%),
+    linear-gradient(180deg, rgba(7, 25, 32, 0.94), rgba(4, 17, 23, 0.96));
+  box-shadow:
+    0 16px 48px rgba(0, 0, 0, 0.44),
+    inset 0 0 38px rgba(111, 216, 238, 0.06),
+    0 0 0 1px rgba(3, 12, 16, 0.7);
+  pointer-events: auto;
+  animation: tidalIn 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tidal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.tidal-kanji {
+  color: rgba(169, 239, 255, 0.56);
+  font-family: var(--serif);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+.tidal-head strong {
+  color: #d8f8ff;
+  font-family: var(--serif);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-shadow: 0 0 18px rgba(111, 216, 238, 0.4);
+}
+
+.tidal-release {
+  margin-left: 4px;
+  padding: 3px 7px;
+  border: 1px solid rgba(169, 239, 255, 0.22);
+  color: rgba(214, 247, 255, 0.7);
+  font-family: var(--sans);
+  font-size: 6px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+
+.tidal-release:hover {
+  border-color: rgba(169, 239, 255, 0.62);
+  color: #e7fdff;
+  background: rgba(111, 216, 238, 0.12);
+}
+
+.tidal-release kbd {
+  height: 13px;
+  min-width: 13px;
+  margin-left: 3px;
+  padding: 0 3px;
+  border-color: rgba(169, 239, 255, 0.24);
+  font-size: 5.5px;
+}
+
+.tidal-head em {
+  min-width: 44px;
+  color: rgba(169, 239, 255, 0.75);
+  font-family: var(--sans);
+  font-size: 7px;
+  font-style: normal;
+  letter-spacing: 0.1em;
+}
+
+.tidal-forms {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tidal-form {
+  position: relative;
+  min-width: 0;
+  height: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid rgba(142, 235, 255, 0.16);
+  background:
+    radial-gradient(circle at 50% 32%, rgba(142, 235, 255, 0.1), transparent 64%),
+    rgba(5, 18, 23, 0.76);
+  transition: border-color 0.2s, background 0.2s, transform 0.2s, opacity 0.2s;
+}
+
+.tidal-form:hover {
+  transform: translateY(-2px);
+  border-color: rgba(169, 239, 255, 0.6);
+  background:
+    radial-gradient(circle at 50% 32%, rgba(169, 239, 255, 0.2), transparent 68%),
+    rgba(7, 27, 34, 0.9);
+}
+
+.tidal-key {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 13px;
+  height: 12px;
+  padding: 0 3px;
+  border: 1px solid rgba(169, 239, 255, 0.3);
+  background: rgba(4, 14, 18, 0.96);
+  color: rgba(209, 247, 255, 0.8);
+  font-family: var(--sans);
+  font-size: 6px;
+  line-height: 10px;
+  text-align: center;
+}
+
+.tidal-glyph {
+  color: rgba(142, 235, 255, 0.92);
+  font-family: var(--serif);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 12px rgba(111, 216, 238, 0.45);
+}
+
+.tidal-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: rgba(220, 244, 241, 0.64);
+  font-family: var(--sans);
+  font-size: 5.7px;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tidal-form.cooling {
+  opacity: 0.48;
+}
+
+.tidal-form.cast-pulse {
+  border-color: rgba(220, 252, 255, 0.96);
+  box-shadow:
+    0 0 0 2px rgba(8, 25, 30, 0.72),
+    0 0 24px rgba(169, 239, 255, 0.36),
+    inset 0 0 16px rgba(169, 239, 255, 0.18);
+}
+
+.tidal-form.cooling .tidal-glyph {
+  color: rgba(139, 176, 183, 0.5);
+}
+
+.tidal-cd {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(224, 252, 255, 0.9);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(3, 11, 15, 0.46);
+  pointer-events: none;
+}
+
+.tidal-readout {
+  min-height: 11px;
+  margin: 7px 0 0;
+  overflow: hidden;
+  color: rgba(206, 238, 239, 0.58);
+  font-family: var(--prose);
+  font-size: 9.5px;
+  line-height: 1.25;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tidal-hint {
+  margin: 5px 0 0;
+  color: rgba(214, 236, 235, 0.42);
+  font-family: var(--sans);
+  font-size: 6.4px;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.tidal-hint kbd {
+  height: 14px;
+  min-width: 14px;
+  font-size: 6px;
+  border-color: rgba(169, 239, 255, 0.28);
+}
+
+.tidal-panel.is-fading {
+  border-color: rgba(255, 159, 149, 0.4);
+  animation: tidalFade 0.9s ease-in-out infinite alternate;
+}
+
+body.tidal-active .mythic-bar {
+  display: none;
+}
+
+body.tidal-active .hotbar .spell-slot[data-spell]:not(.basic-slot) {
+  opacity: 0.3;
+  filter: saturate(0.45);
+  pointer-events: none;
+}
+
+@keyframes chargeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes chargeReady {
+  from { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36), 0 0 12px rgba(141, 247, 255, 0.12); }
+  to { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36), 0 0 28px rgba(141, 247, 255, 0.32); }
+}
+
+@keyframes tidalIn {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tidalFade {
+  from { box-shadow: 0 16px 48px rgba(0, 0, 0, 0.44), 0 0 18px rgba(255, 129, 120, 0.05); }
+  to { box-shadow: 0 16px 48px rgba(0, 0, 0, 0.44), 0 0 26px rgba(255, 129, 120, 0.2); }
+}
+
+@media (max-width: 900px) {
+  .tidal-forms {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .tidal-form {
+    height: 50px;
+  }
+
+  .tidal-panel {
+    padding: 9px 10px 7px;
+  }
+}
+
+@media (max-width: 620px) {
+  .charge-meter {
+    width: min(250px, calc(100vw - 60px));
+  }
+
+  .tidal-forms {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tidal-form {
+    height: 45px;
+  }
+
+  .tidal-name {
+    font-size: 5.2px;
+  }
+
+  .tidal-head {
+    gap: 6px;
+  }
+
+  .tidal-kanji {
+    display: none;
+  }
+
+  .tidal-hint {
+    display: none;
+  }
+}

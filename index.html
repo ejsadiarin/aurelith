@@ -57,6 +57,15 @@
           <path d="M3 16c4.5 2.8 9 1 13.5-5.5 1.6-2.3 3.3-3.6 5-4-1.3 5.7-4.1 9.2-8.3 10.5-3.2 1-6.6.6-10.2-.9z" />
           <path d="M4 20c3.7 1 7 .1 10-2.7M2.5 11.5c2.7-.5 5-1.8 7-3.9" />
         </symbol>
+        <symbol id="i-cleave" viewBox="0 0 24 24">
+          <path d="M3 19L21 5" />
+          <path d="M5.5 20.5L8 16M9.5 14.5l2.5-4M13.5 9.5L16 5.5M2 14l3.5 1" />
+          <path d="M4 4l2 2M19 19l2 2" />
+        </symbol>
+        <symbol id="i-thunder" viewBox="0 0 24 24">
+          <path d="M6 3h9l-3.5 6H17l-8 12 2.2-8H5L8 7H4L6 3z" />
+          <path d="M2 8l2-1M20 16l2-1M18 5l2 1" />
+        </symbol>
         <symbol id="i-sword" viewBox="0 0 24 24">
           <path d="M12 2.2l2.3 3.1v9.1H9.7V5.3L12 2.2z" />
           <path d="M12 4.6v9.2M6.2 14.6h11.6M10.1 14.6v3.6M13.9 14.6v3.6M9.8 18.6h4.4" />
@@ -174,7 +183,7 @@
         <span class="dot"></span>
         <span>Click a Hollow to strike</span>
         <span class="dot"></span>
-        <span><kbd>Space</kbd> jump · <kbd>Shift</kbd> dash · <kbd>1–8</kbd> magic</span>
+        <span><kbd>Space</kbd> jump · <kbd>Shift</kbd> dash · <kbd>1–0</kbd> magic</span>
       </div>
     </div>
 
@@ -209,6 +218,7 @@
     <div id="ui" class="game-ui">
       <div class="fx-vignette"></div>
       <div class="fx-grain"></div>
+      <canvas id="cleave-overlay" class="cleave-overlay" aria-hidden="true"></canvas>
       <div id="impact-frame" class="impact-frame" aria-hidden="true">
         <span class="impact-bloom"></span>
         <span class="impact-lines"></span>
@@ -369,6 +379,24 @@
           <span class="context-mark">✦</span>
           <span id="hotbar-objective">Seek the Halo Stones</span>
         </div>
+        <div id="charge-meter" class="charge-meter hidden">
+          <div class="charge-head">
+            <span id="charge-name">Rasengan</span>
+            <em id="charge-hint">Release to hurl</em>
+          </div>
+          <div class="charge-track"><i id="charge-fill"></i><b id="charge-mark"></b></div>
+        </div>
+        <div id="tidal-panel" class="tidal-panel hidden">
+          <div class="tidal-head">
+            <span class="tidal-kanji">水の呼吸</span>
+            <strong>Tidal Breathing</strong>
+            <em id="tidal-timer">22.0s</em>
+            <button id="tidal-release" class="tidal-release" type="button" data-ui>Release <kbd>8</kbd></button>
+          </div>
+          <div id="tidal-forms" class="tidal-forms"></div>
+          <p id="tidal-readout" class="tidal-readout">Hover a Form to read its technique.</p>
+          <p class="tidal-hint">1–7 · 9 · 0 · - · = cast a Form · <kbd>8</kbd> release the breath</p>
+        </div>
         <div class="mythic-bar">
           <span class="mythic-rule"></span>
           <span class="mythic-label">Mythic Arts</span>
@@ -395,6 +423,18 @@
             <button class="spell-slot mythic-slot locked" data-spell="breath" type="button" data-ui title="Tidal Breathing — 8 · unlock in the Constellation" aria-label="Tidal Breathing, key 8">
               <span class="slot-key">8</span>
               <span class="slot-icon"><svg><use href="#i-breath"></use></svg></span>
+              <span class="slot-cd"></span>
+              <span class="slot-lock">✦</span>
+            </button>
+            <button class="spell-slot mythic-slot locked" data-spell="cleave" type="button" data-ui title="Cleave — 9 · unlock in the Constellation" aria-label="Cleave, key 9">
+              <span class="slot-key">9</span>
+              <span class="slot-icon"><svg><use href="#i-cleave"></use></svg></span>
+              <span class="slot-cd"></span>
+              <span class="slot-lock">✦</span>
+            </button>
+            <button class="spell-slot mythic-slot locked" data-spell="thunder" type="button" data-ui title="Thunderclap — 0 · hold for Honoikazuchi" aria-label="Thunderclap, key 0">
+              <span class="slot-key">0</span>
+              <span class="slot-icon"><svg><use href="#i-thunder"></use></svg></span>
               <span class="slot-cd"></span>
               <span class="slot-lock">✦</span>
             </button>
@@ -586,7 +626,10 @@
             <div><kbd>W A S D</kbd><span>Walk the fields</span></div>
             <div><kbd>Click</kbd><span>Move · target · strike</span></div>
             <div><kbd>1 — 4</kbd><span>Cast attuned magic</span></div>
-            <div><kbd>5 — 8</kbd><span>Unleash mythic arts</span></div>
+            <div><kbd>5 — 0</kbd><span>Unleash mythic arts</span></div>
+            <div><kbd>Hold 5 · 7 · 0</kbd><span>Charge Zoltraak, Rasengan, Thunder</span></div>
+            <div><kbd>9 + drag</kbd><span>Draw a Cleave across the world</span></div>
+            <div><kbd>8</kbd><span>Enter / release Tidal Breathing</span></div>
             <div><kbd>Shift</kbd><span>Dash forward · 0.5s cooldown</span></div>
             <div><kbd>Space</kbd><span>Jump</span></div>
             <div><kbd>E</kbd><span>Awaken · interact</span></div>

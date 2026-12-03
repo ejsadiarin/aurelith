@@ -18,7 +18,9 @@ export type SpellId =
   | 'zoltraak'
   | 'purple'
   | 'rasengan'
-  | 'breath';
+  | 'breath'
+  | 'cleave'
+  | 'thunder';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -36,7 +38,9 @@ export type SkillId =
   | 'zoltraak'
   | 'purple'
   | 'rasengan'
-  | 'breath';
+  | 'breath'
+  | 'cleave'
+  | 'thunder';
 
 export interface Item {
   id: string;
