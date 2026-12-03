@@ -168,6 +168,7 @@ export class UI {
   private readonly bossHpText = byId('boss-hp-text');
   private readonly damageLayer = byId('damage-layer');
   private readonly screenFlash = byId('screen-flash');
+  private readonly impactLayer = byId('impact-frame');
   private readonly banner = byId('banner');
   private readonly bannerKicker = byId('banner-kicker');
   private readonly bannerTitle = byId('banner-title');
@@ -219,6 +220,9 @@ export class UI {
   private objectivePulseTimer = 0;
   private targetCardShown = false;
   private targetHideTimer = 0;
+  private impactTimer = 0;
+  private impactNegTimer = 0;
+  private lastImpactAt = 0;
 
   constructor(callbacks: UICallbacks) {
     this.callbacks = callbacks;
@@ -999,6 +1003,47 @@ export class UI {
     this.screenFlash.classList.add('is-hurt');
   }
 
+  /**
+   * Anime impact frame: a hard white bloom, high-contrast ink rays and, for
+   * the biggest hits, a one-frame negative of the rendered scene.
+   */
+  impactFrame(kind: 'hit' | 'heavy' | 'critical' | 'magic', accent = '#ffe4a8'): void {
+    const now = performance.now();
+    if (now - this.lastImpactAt < 110) return;
+    this.lastImpactAt = now;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.impactLayer.classList.remove(
+      'is-active',
+      'impact-hit',
+      'impact-heavy',
+      'impact-critical',
+      'impact-magic',
+    );
+    void this.impactLayer.offsetWidth;
+    this.impactLayer.style.setProperty('--impact-accent', accent);
+    this.impactLayer.style.setProperty('--impact-rot', `${Math.floor(Math.random() * 360)}deg`);
+    this.impactLayer.classList.add('is-active', `impact-${kind}`);
+    window.clearTimeout(this.impactTimer);
+    window.clearTimeout(this.impactNegTimer);
+    if (!reduced && (kind === 'critical' || kind === 'magic')) {
+      document.body.classList.add('impact-negative');
+      this.impactNegTimer = window.setTimeout(
+        () => document.body.classList.remove('impact-negative'),
+        58,
+      );
+    }
+    this.impactTimer = window.setTimeout(() => {
+      this.impactLayer.classList.remove(
+        'is-active',
+        'impact-hit',
+        'impact-heavy',
+        'impact-critical',
+        'impact-magic',
+      );
+      document.body.classList.remove('impact-negative');
+    }, 280);
+  }
+
   toast(rarity: Rarity, eyebrow: string, title: string, sub: string, duration = 4300): void {
     const element = document.createElement('div');
     element.className = `toast rarity-${rarity}`;
@@ -1206,12 +1251,24 @@ export class UI {
       )
       .join('');
 
-    const spells: SpellId[] = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step'];
+    const spells: SpellId[] = [
+      'bolt',
+      'starfall',
+      'nova',
+      'beam',
+      'mend',
+      'step',
+      'zoltraak',
+      'purple',
+      'rasengan',
+      'breath',
+    ];
     this.attunementList.innerHTML = spells
       .map((id) => {
         const meta = SPELLS[id];
         const unlocked = pilgrim.abilityUnlocked(id);
-        return `<div class="attunement-row ${unlocked ? 'is-attuned' : ''}">
+        const mythic = id === 'zoltraak' || id === 'purple' || id === 'rasengan' || id === 'breath';
+        return `<div class="attunement-row ${unlocked ? 'is-attuned' : ''} ${mythic ? 'is-mythic' : ''}">
           <span class="attune-glyph"><svg><use href="#${meta.glyph}"></use></svg></span>
           <span>${meta.name}</span>
           <em>${unlocked ? 'Attuned' : 'Dormant'}</em>
@@ -1271,7 +1328,7 @@ export class UI {
     }
     this.skillDetail.innerHTML = `
       <span class="detail-sigil"><svg><use href="#${node.glyph}"></use></svg></span>
-      <p class="detail-branch">${node.branch === 'solar' ? 'SOLAR BRANCH' : 'TIDE BRANCH'} · ${node.cost} STARLIGHT</p>
+      <p class="detail-branch branch-${node.branch}">${node.branch === 'solar' ? 'SOLAR BRANCH' : node.branch === 'tide' ? 'TIDE BRANCH' : 'MYTHIC BRANCH'} · ${node.cost} STARLIGHT</p>
       <h3>${escapeHtml(node.name)}</h3>
       <p class="detail-epithet">${escapeHtml(node.epithet)}</p>
       <p class="detail-description">${escapeHtml(node.description)}</p>

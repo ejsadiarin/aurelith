@@ -38,6 +38,25 @@
           <path d="M4 17.5c4.5.5 6.5-2 7.2-6.1.5-2.9 2.2-4.8 5.3-5.1M13 2l4.5 4.3L13 10.5" />
           <path d="M3 21h6M15 21h6" />
         </symbol>
+        <symbol id="i-zoltraak" viewBox="0 0 24 24">
+          <path d="M3 21L18 6" />
+          <path d="M14 3h7v7M13 9l-4 4M9 5l-4 4M2 12l5 5" />
+          <circle cx="17" cy="7" r="1.1" class="fill" />
+        </symbol>
+        <symbol id="i-purple" viewBox="0 0 24 24">
+          <circle cx="7" cy="12" r="3.3" />
+          <circle cx="17" cy="12" r="3.3" />
+          <path d="M12 4l2.2 5.8L20 12l-5.8 2.2L12 20l-2.2-5.8L4 12l5.8-2.2L12 4z" />
+        </symbol>
+        <symbol id="i-rasengan" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="8.3" />
+          <path d="M12 3.7c4.6 2 6.8 6.2 5.2 9.8-1.5 3.2-5.4 4.3-7.9 2.4-2.2-1.7-1.9-5.1.9-6.2 2.1-.8 4.2.4 4.1 2.4" />
+          <circle cx="12" cy="12" r="1.2" class="fill" />
+        </symbol>
+        <symbol id="i-breath" viewBox="0 0 24 24">
+          <path d="M3 16c4.5 2.8 9 1 13.5-5.5 1.6-2.3 3.3-3.6 5-4-1.3 5.7-4.1 9.2-8.3 10.5-3.2 1-6.6.6-10.2-.9z" />
+          <path d="M4 20c3.7 1 7 .1 10-2.7M2.5 11.5c2.7-.5 5-1.8 7-3.9" />
+        </symbol>
         <symbol id="i-satchel" viewBox="0 0 24 24">
           <path d="M5.5 8.5h13l1.2 11H4.3l1.2-11z" />
           <path d="M8.5 9V6.5a3.5 3.5 0 017 0V9M9 13h6" />
@@ -138,13 +157,18 @@
         <span class="dot"></span>
         <span>Click a Hollow to strike</span>
         <span class="dot"></span>
-        <span><kbd>1</kbd><kbd>2</kbd> wield magic</span>
+        <span><kbd>1–8</kbd> wield magic</span>
       </div>
     </div>
 
     <div id="ui" class="game-ui">
       <div class="fx-vignette"></div>
       <div class="fx-grain"></div>
+      <div id="impact-frame" class="impact-frame" aria-hidden="true">
+        <span class="impact-bloom"></span>
+        <span class="impact-lines"></span>
+        <span class="impact-ring"></span>
+      </div>
 
       <header class="hud-top">
         <section class="vitals hud-reveal" data-delay="0">
@@ -300,6 +324,37 @@
           <span class="context-mark">✦</span>
           <span id="hotbar-objective">Seek the Halo Stones</span>
         </div>
+        <div class="mythic-bar">
+          <span class="mythic-rule"></span>
+          <span class="mythic-label">Mythic Arts</span>
+          <span class="mythic-rule"></span>
+          <div class="mythic-slots">
+            <button class="spell-slot mythic-slot locked" data-spell="zoltraak" type="button" data-ui title="Zoltraak — 5 · unlock in the Constellation" aria-label="Zoltraak, key 5">
+              <span class="slot-key">5</span>
+              <span class="slot-icon"><svg><use href="#i-zoltraak"></use></svg></span>
+              <span class="slot-cd"></span>
+              <span class="slot-lock">✦</span>
+            </button>
+            <button class="spell-slot mythic-slot locked" data-spell="purple" type="button" data-ui title="Hollow Purple — 6 · unlock in the Constellation" aria-label="Hollow Purple, key 6">
+              <span class="slot-key">6</span>
+              <span class="slot-icon"><svg><use href="#i-purple"></use></svg></span>
+              <span class="slot-cd"></span>
+              <span class="slot-lock">✦</span>
+            </button>
+            <button class="spell-slot mythic-slot locked" data-spell="rasengan" type="button" data-ui title="Rasengan — 7 · unlock in the Constellation" aria-label="Rasengan, key 7">
+              <span class="slot-key">7</span>
+              <span class="slot-icon"><svg><use href="#i-rasengan"></use></svg></span>
+              <span class="slot-cd"></span>
+              <span class="slot-lock">✦</span>
+            </button>
+            <button class="spell-slot mythic-slot locked" data-spell="breath" type="button" data-ui title="Tidal Breathing — 8 · unlock in the Constellation" aria-label="Tidal Breathing, key 8">
+              <span class="slot-key">8</span>
+              <span class="slot-icon"><svg><use href="#i-breath"></use></svg></span>
+              <span class="slot-cd"></span>
+              <span class="slot-lock">✦</span>
+            </button>
+          </div>
+        </div>
         <div class="hotbar">
           <button class="spell-slot basic-slot" data-spell="bolt" type="button" data-ui title="Starbolt — click a Hollow">
             <span class="slot-key mouse-key"><i></i></span>
@@ -438,7 +493,7 @@
           </div>
           <div class="skill-inspector-foot">
             <span>Stars of the Dawnsworn</span>
-            <span id="skill-count">0 / 8</span>
+            <span id="skill-count">0 / 12</span>
           </div>
         </aside>
       </div>
@@ -479,6 +534,7 @@
             <div><kbd>W A S D</kbd><span>Walk the fields</span></div>
             <div><kbd>Click</kbd><span>Move · target · strike</span></div>
             <div><kbd>1 — 4</kbd><span>Cast attuned magic</span></div>
+            <div><kbd>5 — 8</kbd><span>Unleash mythic arts</span></div>
             <div><kbd>Space</kbd><span>Aetherstep through danger</span></div>
             <div><kbd>E</kbd><span>Awaken · interact</span></div>
             <div><kbd>I · K</kbd><span>Reliquary · Constellation</span></div>

@@ -927,6 +927,155 @@ body.boss-fight .fx-vignette {
   animation: hurtFlash 0.48s ease-out both;
 }
 
+/* Anime impact frames: a negative flicker and an ink-and-light shockwave. */
+.impact-frame {
+  --impact-accent: #ffe4a8;
+  --impact-rot: 0deg;
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.impact-frame.is-active {
+  opacity: 1;
+}
+
+.impact-bloom,
+.impact-lines,
+.impact-ring {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.impact-bloom {
+  inset: -10%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 255, 255, 0.98) 0%,
+    color-mix(in srgb, var(--impact-accent) 68%, transparent) 18%,
+    color-mix(in srgb, var(--impact-accent) 18%, transparent) 48%,
+    transparent 72%
+  );
+  mix-blend-mode: screen;
+  opacity: 0;
+}
+
+.impact-lines {
+  inset: -25%;
+  background:
+    repeating-conic-gradient(
+      from var(--impact-rot),
+      rgba(255, 255, 255, 0.9) 0deg 0.55deg,
+      transparent 0.55deg 8deg
+    );
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 12%, #000 32%, #000 56%, transparent 76%);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 0 12%, #000 32%, #000 56%, transparent 76%);
+  mix-blend-mode: difference;
+  opacity: 0;
+}
+
+.impact-ring {
+  left: 50%;
+  top: 50%;
+  width: 38vmax;
+  height: 38vmax;
+  border: 2px solid color-mix(in srgb, var(--impact-accent) 86%, #fff);
+  border-radius: 50%;
+  box-shadow:
+    0 0 28px color-mix(in srgb, var(--impact-accent) 40%, transparent),
+    inset 0 0 28px color-mix(in srgb, var(--impact-accent) 30%, transparent);
+  opacity: 0;
+}
+
+.impact-frame.is-active .impact-bloom {
+  animation: impactBloom 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.impact-frame.is-active .impact-lines {
+  animation: impactLines 0.24s steps(3, end) both;
+}
+
+.impact-frame.is-active .impact-ring {
+  animation: impactRing 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.impact-frame.impact-hit {
+  --impact-accent: #ffab8f;
+}
+
+.impact-frame.impact-critical .impact-lines,
+.impact-frame.impact-magic .impact-lines {
+  opacity: 1;
+}
+
+body.impact-negative #game-root canvas {
+  filter: invert(1) contrast(1.38) saturate(0.28);
+}
+
+@keyframes impactBloom {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.7);
+  }
+  32% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+}
+
+@keyframes impactLines {
+  0% {
+    opacity: 1;
+    transform: scale(0.72) rotate(0deg);
+  }
+  35% {
+    opacity: 0.8;
+    transform: scale(1) rotate(1.5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22) rotate(4deg);
+  }
+}
+
+@keyframes impactRing {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.1);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.impact-negative #game-root canvas {
+    filter: none;
+  }
+
+  .impact-frame.is-active .impact-bloom {
+    animation-duration: 0.12s;
+  }
+
+  .impact-frame.is-active .impact-lines,
+  .impact-frame.is-active .impact-ring {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 .damage-layer {
   z-index: 55;
   overflow: hidden;
@@ -2089,7 +2238,7 @@ body.boss-fight .zone-lockup {
 .tutorial-chip {
   position: absolute;
   left: 50%;
-  bottom: 188px;
+  bottom: 236px;
   transform: translateX(-50%) translateY(8px);
   display: flex;
   align-items: center;
@@ -2271,6 +2420,87 @@ body.boss-fight .zone-lockup {
   background: rgba(230, 193, 124, 0.25);
 }
 
+/* Mythic arts live on a smaller secondary rail above the primary hotbar. */
+.mythic-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-bottom: 8px;
+  pointer-events: auto;
+}
+
+.mythic-label {
+  color: rgba(204, 185, 255, 0.62);
+  font-family: var(--sans);
+  font-size: 6.5px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.85);
+}
+
+.mythic-rule {
+  width: clamp(20px, 3vw, 43px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(190, 169, 255, 0.34));
+}
+
+.mythic-rule:last-of-type {
+  transform: scaleX(-1);
+}
+
+.mythic-slots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 3px;
+}
+
+.mythic-slot {
+  width: 40px;
+  height: 40px;
+  border-color: color-mix(in srgb, var(--school) 36%, transparent);
+  background:
+    radial-gradient(circle at 50% 34%, var(--school-soft), transparent 68%),
+    radial-gradient(circle at 50% 38%, rgba(30, 33, 58, 0.94), rgba(7, 16, 23, 0.98) 70%);
+  box-shadow:
+    0 0 0 3px rgba(4, 15, 17, 0.55),
+    0 0 20px color-mix(in srgb, var(--school) 9%, transparent),
+    inset 0 1px 0 rgba(255, 240, 205, 0.08);
+}
+
+.mythic-slot .slot-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.mythic-slot .slot-name,
+.mythic-slot .slot-cost {
+  display: none;
+}
+
+.mythic-slot .slot-lock {
+  top: 2px;
+  right: 2px;
+  color: rgba(214, 196, 255, 0.55);
+}
+
+.mythic-slot.locked {
+  border-color: rgba(170, 158, 200, 0.18);
+  opacity: 0.74;
+}
+
+.mythic-slot:hover {
+  border-color: color-mix(in srgb, var(--school) 70%, transparent);
+  box-shadow:
+    0 0 0 3px rgba(4, 15, 17, 0.55),
+    0 0 28px color-mix(in srgb, var(--school) 24%, transparent),
+    inset 0 1px 0 rgba(255, 240, 205, 0.14);
+}
+
 .hotbar {
   display: flex;
   align-items: flex-end;
@@ -2351,6 +2581,26 @@ body.boss-fight .zone-lockup {
 .spell-slot[data-spell='starfall'] {
   --school: #ffe0a1;
   --school-soft: rgba(255, 224, 161, 0.17);
+}
+
+.spell-slot[data-spell='zoltraak'] {
+  --school: #cbb0ff;
+  --school-soft: rgba(203, 176, 255, 0.17);
+}
+
+.spell-slot[data-spell='purple'] {
+  --school: #d38cff;
+  --school-soft: rgba(211, 140, 255, 0.19);
+}
+
+.spell-slot[data-spell='rasengan'] {
+  --school: #8df7ff;
+  --school-soft: rgba(141, 247, 255, 0.18);
+}
+
+.spell-slot[data-spell='breath'] {
+  --school: #a9efff;
+  --school-soft: rgba(169, 239, 255, 0.17);
 }
 
 .basic-slot {
@@ -3644,6 +3894,19 @@ body.boss-fight .zone-lockup {
   color: rgba(160, 225, 202, 0.5);
 }
 
+.attunement-row.is-mythic {
+  border-color: rgba(190, 160, 255, 0.14);
+}
+
+.attunement-row.is-mythic.is-attuned {
+  border-color: rgba(200, 170, 255, 0.3);
+  background: linear-gradient(90deg, rgba(155, 108, 255, 0.07), transparent);
+}
+
+.attunement-row.is-mythic.is-attuned em {
+  color: rgba(204, 176, 255, 0.66);
+}
+
 /* ============================================================
    SKILLS / CONSTELLATION
    ============================================================ */
@@ -4046,6 +4309,11 @@ body.boss-fight .zone-lockup {
   fill: none;
   stroke: currentColor;
   stroke-width: 1;
+}
+
+.detail-branch.branch-mythic {
+  color: rgba(203, 176, 255, 0.8);
+  text-shadow: 0 0 14px rgba(177, 123, 255, 0.2);
 }
 
 .detail-branch {
@@ -5791,4 +6059,151 @@ body.is-victorious .game-ui {
   .loot-compare {
     bottom: 116px;
   }
+}
+
+
+/* Mythic rail scales down with the primary hotbar. */
+@media (max-width: 900px) {
+  .mythic-bar {
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+
+  .mythic-slot {
+    width: 34px;
+    height: 34px;
+  }
+
+  .mythic-slot .slot-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .mythic-label {
+    font-size: 5.5px;
+  }
+
+  .mythic-rule {
+    width: 22px;
+  }
+
+  .tutorial-chip {
+    bottom: 186px;
+  }
+}
+
+@media (max-width: 620px) {
+  .mythic-slot {
+    width: 31px;
+    height: 31px;
+  }
+
+  .mythic-slot .slot-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .mythic-slots {
+    gap: 5px;
+  }
+
+  .tutorial-chip {
+    bottom: 158px;
+  }
+}
+
+@media (max-width: 480px) {
+  .mythic-slot {
+    width: 29px;
+    height: 29px;
+  }
+
+  .mythic-label {
+    display: none;
+  }
+
+  .mythic-rule {
+    display: none;
+  }
+
+  .tutorial-chip {
+    bottom: 148px;
+  }
+}
+
+/* Final mythic-slot sizing must outrank the base .spell-slot dimensions. */
+.spell-slot.mythic-slot {
+  width: 40px;
+  height: 40px;
+}
+
+.spell-slot.mythic-slot .slot-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.spell-slot.mythic-slot .slot-cd::after {
+  font-size: 10px;
+}
+
+.spell-slot.mythic-slot .slot-key {
+  top: -6px;
+  min-width: 14px;
+  height: 12px;
+  font-size: 5.5px;
+}
+
+@media (max-width: 900px) {
+  .spell-slot.mythic-slot {
+    width: 34px;
+    height: 34px;
+  }
+
+  .spell-slot.mythic-slot .slot-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .spell-slot.mythic-slot .slot-cd::after {
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 620px) {
+  .spell-slot.mythic-slot {
+    width: 31px;
+    height: 31px;
+  }
+
+  .spell-slot.mythic-slot .slot-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .spell-slot.mythic-slot .slot-cd::after {
+    font-size: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .spell-slot.mythic-slot {
+    width: 29px;
+    height: 29px;
+  }
+}
+
+
+/* Keep the mythic rail legible before and after its stars are kindled. */
+.mythic-label {
+  color: rgba(218, 202, 255, 0.8);
+  font-size: 7px;
+}
+
+.spell-slot.mythic-slot.locked {
+  filter: saturate(0.32) brightness(0.92);
+  opacity: 0.78;
+}
+
+.spell-slot.mythic-slot.locked .slot-icon {
+  opacity: 0.52;
 }

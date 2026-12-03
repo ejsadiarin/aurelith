@@ -23,10 +23,11 @@ npm run preview    # serve the production build
 - A hand-built, procedurally modelled 3D valley: meadow, ruins, waterfall, floating islands, shrine stones and the Crownless Arch.
 - Third-person movement and **click-to-mark** combat. Once a Hollow is marked, Starbolt casts automatically while you move, dodge and weave spells.
 - Four attuned spells plus Aetherstep: Starfall, Frost Nova, Solar Lance and Dawnmend.
+- Four mythic arts inspired by classic anime: Zoltraak, Hollow Purple, Rasengan and Tidal Breathing, unlocked in the Constellation and cast with `5`–`8`.
 - Three shrine sieges ending in a boss encounter with the Hollow Warden.
 - Auto-equipping relics, four gear slots, rarity tiers and a constellation skill tree.
 - A hand-crafted UI with a live rendered portrait, target readout, minimap, quest tracker, codex-style journal, damage numbers, banners and save/load.
-- Anticipation-driven casting with sigil flourishes, speed-line impacts, hitstop, combat camera framing and adaptive render resolution.
+- Anticipation-driven casting with sigil flourishes, anime-style impact frames, negative flashes, speed-line bursts, hitstop, combat camera framing and adaptive render resolution.
 - A fully generative ambient score and spell soundscape (Web Audio), no media downloads.
 - Painterly procedural art; Seraphine's portrait is rendered directly from the in-game model.
 - All art is procedural or rendered in-project — no external models, textures or audio files.
@@ -41,6 +42,10 @@ npm run preview    # serve the production build
 | `2` | Frost Nova |
 | `3` | Solar Lance (unlock in Constellation) |
 | `4` | Dawnmend (unlock in Constellation) |
+| `5` | Zoltraak (mythic art) |
+| `6` | Hollow Purple (mythic art) |
+| `7` | Rasengan (mythic art) |
+| `8` | Tidal Breathing (mythic art) |
 | `Space` | Aetherstep |
 | `E` | Awaken a Halo Stone / enter the arch |
 | `I` | Reliquary (press again to close) |

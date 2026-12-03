@@ -4,7 +4,17 @@ export type ItemSlot = 'staff' | 'robe' | 'circlet' | 'charm';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 
-export type SpellId = 'bolt' | 'starfall' | 'nova' | 'beam' | 'mend' | 'step';
+export type SpellId =
+  | 'bolt'
+  | 'starfall'
+  | 'nova'
+  | 'beam'
+  | 'mend'
+  | 'step'
+  | 'zoltraak'
+  | 'purple'
+  | 'rasengan'
+  | 'breath';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -18,7 +28,11 @@ export type SkillId =
   | 'frost'
   | 'mend'
   | 'sunbrand'
-  | 'zenith';
+  | 'zenith'
+  | 'zoltraak'
+  | 'purple'
+  | 'rasengan'
+  | 'breath';
 
 export interface Item {
   id: string;

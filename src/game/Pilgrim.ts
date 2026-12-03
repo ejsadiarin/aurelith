@@ -111,6 +111,10 @@ export class Pilgrim {
     beam: 0,
     mend: 0,
     step: 0,
+    zoltraak: 0,
+    purple: 0,
+    rasengan: 0,
+    breath: 0,
   };
 
   stats: DerivedStats = this.computeStats(equippedFallback());
@@ -157,6 +161,10 @@ export class Pilgrim {
   abilityUnlocked(spell: SpellId): boolean {
     if (spell === 'beam') return this.skills.has('lance');
     if (spell === 'mend') return this.skills.has('mend');
+    if (spell === 'zoltraak') return this.skills.has('zoltraak');
+    if (spell === 'purple') return this.skills.has('purple');
+    if (spell === 'rasengan') return this.skills.has('rasengan');
+    if (spell === 'breath') return this.skills.has('breath');
     return true;
   }
 

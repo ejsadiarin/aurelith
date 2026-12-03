@@ -11,7 +11,7 @@ export interface SkillNode {
   x: number;
   y: number;
   glyph: string;
-  branch: 'solar' | 'tide';
+  branch: 'solar' | 'tide' | 'mythic';
 }
 
 export const SKILL_NODES: SkillNode[] = [
@@ -119,6 +119,58 @@ export const SKILL_NODES: SkillNode[] = [
     glyph: 'i-starfall',
     branch: 'solar',
   },
+  {
+    id: 'zoltraak',
+    name: 'Zoltraak',
+    epithet: 'The mage’s ordinary answer',
+    description: 'Unlocks Zoltraak. Loose five piercing lances of pale arcane light at a marked Hollow.',
+    flavor: 'A spell from a far country, where ordinary magic learned to end monsters.',
+    cost: 2,
+    requires: 'ember',
+    x: 132,
+    y: 390,
+    glyph: 'i-zoltraak',
+    branch: 'mythic',
+  },
+  {
+    id: 'rasengan',
+    name: 'Rasengan',
+    epithet: 'The spiral that never stops',
+    description: 'Unlocks Rasengan. Hurl a howling sphere that bursts into a cutting vortex.',
+    flavor: 'It was never a technique to be copied. Only carried, and made kinder.',
+    cost: 2,
+    requires: 'crit',
+    x: 132,
+    y: 146,
+    glyph: 'i-rasengan',
+    branch: 'mythic',
+  },
+  {
+    id: 'purple',
+    name: 'Hollow Purple',
+    epithet: 'The imaginary mass',
+    description: 'Unlocks Hollow Purple. Blue and red collapse into a line that unmakes everything.',
+    flavor: 'Two impossible answers, pressed together until the question disappears.',
+    cost: 3,
+    requires: 'zenith',
+    x: 842,
+    y: 112,
+    glyph: 'i-purple',
+    branch: 'mythic',
+  },
+  {
+    id: 'breath',
+    name: 'Tidal Breathing',
+    epithet: 'First form: rising tide',
+    description: 'Unlocks Tidal Breathing. Sweep two crescent waves through every Hollow before you.',
+    flavor: 'Breathe in the sea. Breathe out the storm.',
+    cost: 2,
+    requires: 'mend',
+    x: 880,
+    y: 532,
+    glyph: 'i-breath',
+    branch: 'mythic',
+  },
 ];
 
 export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
@@ -130,6 +182,10 @@ export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
   ['well', 'mend'],
   ['crit', 'sunbrand'],
   ['lance', 'zenith'],
+  ['ember', 'zoltraak'],
+  ['crit', 'rasengan'],
+  ['zenith', 'purple'],
+  ['mend', 'breath'],
 ];
 
 export const ROOT_POS = { x: 500, y: 516 };

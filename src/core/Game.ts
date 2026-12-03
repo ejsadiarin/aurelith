@@ -28,6 +28,14 @@ interface PendingStrike {
   heavy: boolean;
   enemy?: Enemy;
   crit?: boolean;
+  scale?: number;
+  frame?: 'hit' | 'heavy' | 'critical' | 'magic';
+  nova?: boolean;
+}
+
+interface PendingArt {
+  timer: number;
+  fire: () => void;
 }
 
 interface ClickRipple {
@@ -58,6 +66,10 @@ interface InteractTarget {
 
 const INTRO_DURATION = 3.25;
 const PLAYER_BOUNDS = { x: 71, zMin: -75, zMax: 71 };
+const ARCANE = 0x9a6bff;
+const VOID = 0x8a4dff;
+const AZURE = 0x4adfff;
+const TIDE = 0x6fd8ee;
 const _vecA = new THREE.Vector3();
 const _vecB = new THREE.Vector3();
 const _vecC = new THREE.Vector3();
@@ -71,6 +83,10 @@ function smoothstep(value: number): number {
 
 function distanceXZ(a: THREE.Vector3, b: THREE.Vector3): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+function hexColor(hex: number): string {
+  return `#${hex.toString(16).padStart(6, '0')}`;
 }
 
 /** Frame-rate independent angular damping along the shortest arc. */
@@ -169,6 +185,7 @@ export class Game {
   private strikeQueue: PendingStrike[] = [];
   private pendingBeams: PendingBeam[] = [];
   private pendingNovas: PendingNova[] = [];
+  private pendingArts: PendingArt[] = [];
   private clickRipples: ClickRipple[] = [];
   private hintSet = new Set<string>();
   private aimMarker: THREE.Group;
@@ -399,6 +416,18 @@ export class Game {
           break;
         case 'Digit4':
           this.castSpell('mend');
+          break;
+        case 'Digit5':
+          this.castSpell('zoltraak');
+          break;
+        case 'Digit6':
+          this.castSpell('purple');
+          break;
+        case 'Digit7':
+          this.castSpell('rasengan');
+          break;
+        case 'Digit8':
+          this.castSpell('breath');
           break;
         case 'Space':
           this.castSpell('step');
@@ -739,6 +768,7 @@ export class Game {
       this.enemies.update(dt, this.elapsed, this.playerPos, Boolean(this.pilgrim && !this.pilgrim.dead), this.camera);
       this.updatePendingBeams(dt);
       this.updatePendingNovas(dt);
+      this.updatePendingArts(dt);
       this.autoAttack(dt);
       this.updateInteractionTarget();
       this.updateVictoryCountdown(dt);
@@ -1403,6 +1433,14 @@ export class Game {
     return true;
   }
 
+  private updatePendingArts(dt: number): void {
+    if (!this.pilgrim) return;
+    for (const art of this.pendingArts) art.timer -= dt;
+    const ready = this.pendingArts.filter((art) => art.timer <= 0);
+    this.pendingArts = this.pendingArts.filter((art) => art.timer > 0);
+    for (const art of ready) art.fire();
+  }
+
   private updatePendingBeams(dt: number): void {
     for (const beam of this.pendingBeams) beam.timer -= dt;
     const ready = this.pendingBeams.filter((beam) => beam.timer <= 0);
@@ -1418,6 +1456,7 @@ export class Game {
       this.audio.impact(true);
       this.shake(0.32, 0.5);
       this.combatKick(4);
+      this.ui.impactFrame('magic', '#ffe0a8');
     }
   }
 
@@ -1461,25 +1500,43 @@ export class Game {
 
     for (const strike of ready) {
       if (strike.kind === 'single') {
-        this.vfx.impact(strike.center, strike.color, 0.52);
+        this.vfx.impact(strike.center, strike.color, strike.scale ?? 0.52);
+        let killed = false;
         if (strike.enemy?.alive) {
-          this.enemies.damage(strike.enemy, strike.baseDamage, Boolean(strike.crit));
+          killed = this.enemies.damage(strike.enemy, strike.baseDamage, Boolean(strike.crit));
         }
-        this.audio.impact(strike.crit);
-        if (strike.crit) {
+        this.audio.impact(Boolean(strike.crit));
+        if (killed && !strike.frame) {
+          this.ui.impactFrame('critical', hexColor(strike.color));
+          this.shake(0.2, 0.3);
+        }
+        if (strike.frame) {
+          this.ui.impactFrame(strike.frame, hexColor(strike.color));
+          this.shake(0.22, 0.3);
+          this.combatKick(2.5);
+        } else if (strike.crit) {
           this.shake(0.14, 0.24);
           this.combatKick(1.2);
+          this.ui.impactFrame('hit', hexColor(strike.color));
         }
       } else {
+        if (strike.nova) {
+          this.vfx.nova(strike.center, strike.color, strike.radius * 1.08);
+        }
         this.vfx.impact(strike.center, strike.color, Math.max(0.7, strike.radius * 0.5));
         const targets = this.enemies.enemiesInRadius(strike.center, strike.radius);
+        let killedAny = false;
         for (const enemy of targets) {
           const { damage, crit } = this.rollDamage(strike.baseDamage);
-          this.enemies.damage(enemy, damage, crit);
+          if (this.enemies.damage(enemy, damage, crit)) killedAny = true;
         }
         this.audio.impact(strike.heavy);
         this.shake(strike.heavy ? 0.4 : 0.18, strike.heavy ? 0.55 : 0.26);
         this.combatKick(strike.heavy ? 2.8 : 0.9);
+        this.ui.impactFrame(
+          strike.frame ?? (strike.heavy || killedAny ? 'heavy' : 'hit'),
+          hexColor(strike.color),
+        );
       }
     }
   }
@@ -1550,6 +1607,18 @@ export class Game {
       case 'step':
         this.castStep(targetPos);
         break;
+      case 'zoltraak':
+        this.castZoltraak(targetPos);
+        break;
+      case 'purple':
+        this.castHollowPurple(targetPos);
+        break;
+      case 'rasengan':
+        this.castRasengan(targetPos);
+        break;
+      case 'breath':
+        this.castTidalBreathing(targetPos);
+        break;
       default:
         break;
     }
@@ -1563,7 +1632,7 @@ export class Game {
     this.pilgrim.startCooldown(spell, meta.cooldown);
     this.combatTimer = 6;
     this.ui.pulseSpell(spell);
-    this.fireHint('spell', 'Magic answers intention. Press 1–4 to wield it.', 3800);
+    this.fireHint('spell', 'Magic answers intention. Press 1–8 to wield it.', 3800);
   }
 
   private getAimTarget(spell: Exclude<SpellId, 'bolt'>): THREE.Vector3 {
@@ -1612,6 +1681,7 @@ export class Game {
       baseDamage: base,
       color: 0xffcf7d,
       heavy: true,
+      frame: 'heavy',
     });
     this.shake(0.2, 0.3);
     this.combatKick(2.6);
@@ -1668,6 +1738,189 @@ export class Game {
       this.showPlayerHeal(healed);
     }
     this.ui.updateVitals(this.pilgrim, this.inCombat);
+  }
+
+  private castZoltraak(target: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    const enemy = this.selectedEnemy?.alive
+      ? this.selectedEnemy
+      : this.enemies.nearest(target, 6);
+    const center = (enemy?.pos ?? target).clone();
+    this.mage.root.updateMatrixWorld(true);
+    const staff = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    this.vfx.streakBurst(staff, ARCANE, 0.8, 5);
+    this.playerFacing = Math.atan2(center.x - this.playerPos.x, center.z - this.playerPos.z);
+    this.spellFlourish(ARCANE, 1.35);
+    this.vfx.targetRune(
+      _vecA.set(center.x, this.world.heightAt(center.x, center.z) + 0.06, center.z),
+      ARCANE,
+      2.4,
+      0.62,
+    );
+    this.audio.cast('bolt');
+    this.mage.cast('bolt');
+    this.castKind = 'bolt';
+    this.castTimer = 0.62;
+    const base = this.pilgrim.stats.spellPower * 0.7;
+    const shots = 5;
+    for (let i = 0; i < shots; i++) {
+      this.pendingArts.push({
+        timer: 0.1 + i * 0.075,
+        fire: () => {
+          if (!this.pilgrim || this.mode !== 'playing') return;
+          this.mage.root.updateMatrixWorld(true);
+          const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+          const live = enemy?.alive ? enemy.pos : center;
+          const to = live.clone();
+          to.x += (i - 2) * 0.28 + (Math.random() - 0.5) * 0.22;
+          to.y += 0.62 + (i % 2) * 0.34 + (Math.random() - 0.5) * 0.22;
+          to.z += (Math.random() - 0.5) * 0.4;
+          this.vfx.bolt(from, to, ARCANE, 0.9);
+          const rolled = this.rollDamage(base);
+          this.strikeQueue.push({
+            timer: 0.23,
+            kind: 'single',
+            center: to,
+            radius: 0,
+            baseDamage: rolled.damage,
+            color: ARCANE,
+            heavy: false,
+            enemy: enemy ?? undefined,
+            crit: rolled.crit,
+            scale: 0.34,
+            frame: i === shots - 1 ? 'magic' : undefined,
+          });
+        },
+      });
+    }
+  }
+
+  private castHollowPurple(target: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    const enemy = this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const center = (enemy?.pos ?? target).clone();
+    this.playerFacing = Math.atan2(center.x - this.playerPos.x, center.z - this.playerPos.z);
+    this.spellFlourish(VOID, 1.7);
+    this.audio.cast('nova');
+    const staff = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    this.vfx.streakBurst(staff, 0xff4f83, 1.1, 5);
+    this.vfx.streakBurst(staff, AZURE, 1.1, 5);
+    this.vfx.convergence(staff);
+    this.mage.cast('beam');
+    this.castKind = 'beam';
+    this.castTimer = 0.9;
+    this.pendingArts.push({
+      timer: 0.52,
+      fire: () => {
+        if (!this.pilgrim || this.mode !== 'playing') return;
+        const dx = center.x - this.playerPos.x;
+        const dz = center.z - this.playerPos.z;
+        const length = Math.hypot(dx, dz);
+        const dir = new THREE.Vector3(
+          length > 0.01 ? dx / length : Math.sin(this.playerFacing),
+          0,
+          length > 0.01 ? dz / length : Math.cos(this.playerFacing),
+        );
+        const end = this.playerPos.clone().addScaledVector(dir, 26).add(new THREE.Vector3(0, 1.2, 0));
+        this.mage.root.updateMatrixWorld(true);
+        const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+        this.vfx.hollowPurple(from, end);
+        this.audio.cast('beam');
+        this.audio.impact(true);
+        const targets = this.enemies.enemiesAlongLine(this.playerPos, end, 3.2);
+        const damage = this.pilgrim.stats.spellPower * 5.2;
+        for (const enemy of targets) {
+          const { damage: rolled, crit } = this.rollDamage(damage);
+          this.enemies.damage(enemy, rolled, crit);
+          enemy.slowFactor = Math.min(enemy.slowFactor, 0.6);
+          enemy.slowTimer = Math.max(enemy.slowTimer, 2.2);
+        }
+        this.shake(0.62, 0.8);
+        this.combatKick(7);
+        this.ui.impactFrame('critical', '#c9a0ff');
+      },
+    });
+  }
+
+  private castRasengan(target: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    const enemy = this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const center = (enemy?.pos ?? target).clone();
+    this.playerFacing = Math.atan2(center.x - this.playerPos.x, center.z - this.playerPos.z);
+    this.spellFlourish(AZURE, 1.25);
+    this.mage.root.updateMatrixWorld(true);
+    const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    const to = enemy
+      ? new THREE.Vector3(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.55, enemy.pos.z)
+      : new THREE.Vector3(target.x, this.world.heightAt(target.x, target.z) + 1.1, target.z);
+    this.vfx.rasengan(from, to);
+    this.audio.cast('bolt');
+    this.mage.cast('bolt');
+    this.castKind = 'bolt';
+    this.castTimer = 0.46;
+    this.strikeQueue.push({
+      timer: 0.3,
+      kind: 'area',
+      center: to.clone(),
+      radius: 4.3,
+      baseDamage: this.pilgrim.stats.spellPower * 2.9,
+      color: AZURE,
+      heavy: true,
+      frame: 'magic',
+      nova: true,
+    });
+  }
+
+  private castTidalBreathing(target: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    this.playerFacing = Math.atan2(target.x - this.playerPos.x, target.z - this.playerPos.z);
+    this.spellFlourish(TIDE, 1.2);
+    this.audio.cast('beam');
+    this.mage.cast('nova');
+    this.castKind = 'nova';
+    this.castTimer = 0.7;
+    const base = this.pilgrim.stats.spellPower * 1.5;
+    const wave = (multiplier: number, final: boolean): void => {
+      if (!this.pilgrim || this.mode !== 'playing') return;
+      const origin = this.playerPos.clone();
+      const facing = this.playerFacing;
+      const radius = 9.5;
+      this.vfx.waveSlash(origin, facing, TIDE, radius);
+      const targets = this.enemiesInCone(origin, facing, radius, 1.15);
+      for (const enemy of targets) {
+        const { damage, crit } = this.rollDamage(base * multiplier);
+        this.enemies.damage(enemy, damage, crit);
+        enemy.slowFactor = Math.min(enemy.slowFactor, 0.66);
+        enemy.slowTimer = Math.max(enemy.slowTimer, 1.6);
+      }
+      if (final) {
+        this.audio.impact(false);
+        this.shake(0.34, 0.44);
+        this.combatKick(3.6);
+        this.ui.impactFrame('magic', '#a9efff');
+      }
+    };
+    this.pendingArts.push({ timer: 0.06, fire: () => wave(1, false) });
+    this.pendingArts.push({ timer: 0.3, fire: () => wave(1.45, true) });
+  }
+
+  private enemiesInCone(
+    origin: THREE.Vector3,
+    facing: number,
+    radius: number,
+    halfAngle: number,
+  ): Enemy[] {
+    return this.enemies.all.filter((enemy) => {
+      if (!enemy.alive) return false;
+      const dx = enemy.pos.x - origin.x;
+      const dz = enemy.pos.z - origin.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > radius + enemy.radius) return false;
+      if (distance < 0.001) return true;
+      const angle = Math.atan2(dx, dz);
+      const delta = Math.atan2(Math.sin(angle - facing), Math.cos(angle - facing));
+      return Math.abs(delta) <= halfAngle;
+    });
   }
 
   private castStep(target: THREE.Vector3): void {
@@ -2001,6 +2254,7 @@ export class Game {
 
   private handleBossDefeated(): void {
     if (!this.pilgrim || this.pilgrim.bossDefeated) return;
+    this.ui.impactFrame('critical', '#ffd27a');
     this.pilgrim.bossDefeated = true;
     this.pilgrim.invuln = 6;
     this.combatTimer = 0;
@@ -2076,6 +2330,7 @@ export class Game {
     this.ui.flashDamage();
     this.shake(heavy ? 0.5 : 0.22, heavy ? 0.6 : 0.3);
     this.combatKick(heavy ? 2.6 : 1.0);
+    if (heavy) this.ui.impactFrame('hit', '#ff9a7c');
     const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.45, this.playerPos.z);
     if (screen) {
       this.ui.spawnCombatText(screen.x, screen.y, `−${Math.round(result.actual || result.absorbed)}`, 'hurt');
@@ -2130,6 +2385,7 @@ export class Game {
     this.strikeQueue = [];
     this.pendingBeams = [];
     this.pendingNovas = [];
+    this.pendingArts = [];
     this.enemies.resetForRespawn();
     this.clearTarget();
     this.ui.hideBoss();
@@ -2209,12 +2465,13 @@ export class Game {
     }
     this.audio.levelUp();
     this.vfx.levelUp(this.playerPos.clone());
+    const mythic = skillId === 'zoltraak' || skillId === 'purple' || skillId === 'rasengan' || skillId === 'breath';
     this.ui.toast(
       'legendary',
-      'A STAR IS KINDLED',
+      mythic ? 'A MYTHIC ART REMEMBERS' : 'A STAR IS KINDLED',
       result.nodeName ?? 'A new light',
-      'Your covenant with the dawn grows brighter.',
-      5000,
+      mythic ? 'Its key is waiting on the mythic rail. Press 5 – 8.' : 'Your covenant with the dawn grows brighter.',
+      5200,
     );
     this.ui.refreshPanels();
     this.ui.updateVitals(this.pilgrim, this.inCombat);
@@ -2265,6 +2522,7 @@ export class Game {
     this.strikeQueue = [];
     this.pendingBeams = [];
     this.pendingNovas = [];
+    this.pendingArts = [];
     this.clearTarget();
     this.aimMarker.visible = false;
     this.moveTarget = null;
@@ -2375,6 +2633,7 @@ export class Game {
     this.strikeQueue = [];
     this.pendingBeams = [];
     this.pendingNovas = [];
+    this.pendingArts = [];
     this.playerSpeed = 0;
     this.dash = null;
     this.hitstop = 0;

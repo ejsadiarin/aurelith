@@ -14,6 +14,10 @@ const ASH = 0x3a2c2b;
 const SOLAR_BODY = 0xffbf55;
 const AETHER_BODY = 0x3fe4ce;
 const EMBER_BODY = 0xff7048;
+const ARCANE = 0x9a6bff;
+const VOID = 0x8a4dff;
+const AZURE = 0x4adfff;
+const ROSE = 0xff4f83;
 
 const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -392,7 +396,7 @@ export class SpellVfx {
 
   // ------------------------------------------------------------------ spells
 
-  bolt(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR): void {
+  bolt(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR, scale = 1): void {
     if (this.disposed) return;
     const b = this.acquireBolt();
     if (!b) {
@@ -429,8 +433,9 @@ export class SpellVfx {
     b.arrived = false;
     b.base = color;
     b.alt = this.altFor(color);
-    b.coreScale = 0.8 + clamp(dist * 0.016, 0, 0.7);
-    b.width = 0.48 + clamp(dist * 0.022, 0, 0.5);
+    const size = clamp(scale, 0.5, 2.4);
+    b.coreScale = (0.8 + clamp(dist * 0.016, 0, 0.7)) * size;
+    b.width = (0.48 + clamp(dist * 0.022, 0, 0.5)) * size;
 
     this.pushBoltSample(b, from.x, from.y, from.z);
     b.group.visible = true;
@@ -714,6 +719,143 @@ export class SpellVfx {
         1.8,
         0.4,
         1.2,
+      );
+    }
+  }
+
+  /** Blue and red orbiting motes collapsing toward a point. */
+  convergence(at: THREE.Vector3, colorA = AZURE, colorB = ROSE): void {
+    if (this.disposed) return;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU + rand(-0.2, 0.2);
+      const radius = rand(0.5, 1.15);
+      const hex = i % 2 === 0 ? colorA : colorB;
+      this.starP(
+        at.x + Math.cos(a) * radius,
+        at.y + rand(-0.25, 0.75),
+        at.z + Math.sin(a) * radius,
+        -Math.cos(a) * rand(1.6, 3.2),
+        rand(0.1, 0.8),
+        -Math.sin(a) * rand(1.6, 3.2),
+        rand(0.35, 0.62),
+        rand(0.1, 0.22),
+        0,
+        hex,
+        rand(1.6, 2.3),
+        0.1,
+        0.4,
+      );
+    }
+    this.spawnFlash(at.x, at.y, at.z, colorA, 0.35, 1.4, 0.5, 'glow', 1, 1, 0.32, 1.2);
+    this.spawnFlash(at.x, at.y, at.z, colorB, 0.35, 1.4, 0.5, 'glow', 1, 1, 0.32, -1.2);
+  }
+
+  /** Rasengan's howling sphere; a large, bright bolt with a spiral halo. */
+  rasengan(from: THREE.Vector3, to: THREE.Vector3, color = AZURE): void {
+    if (this.disposed) return;
+    this.spawnRing('rune', from, {
+      color,
+      from: 0.4,
+      to: 1.35,
+      duration: 0.6,
+      opacity: 0.62,
+      spin: 2.2,
+      fadeIn: 0.04,
+      fadeOut: 0.6,
+    });
+    this.spawnRing('ring', from, {
+      color: WARM_WHITE,
+      from: 0.2,
+      to: 1.05,
+      duration: 0.42,
+      opacity: 0.55,
+      spin: -1.4,
+      fadeIn: 0.02,
+      fadeOut: 0.7,
+    });
+    this.spawnFlash(from.x, from.y, from.z, color, 1.4, 3.6, 0.42, 'star', 1, 1, 0.9, 1.2);
+    this.spawnFlash(from.x, from.y, from.z, WARM_WHITE, 0.55, 1.6, 0.24, 'glow', 1, 1, 0.78);
+    this.bolt(from, to, color, 2.1);
+    this.streakBurst(from, color, 1.2, 9);
+  }
+
+  /** Hollow Purple: red and blue collapsed into a violet line. */
+  hollowPurple(from: THREE.Vector3, to: THREE.Vector3): void {
+    if (this.disposed) return;
+    this.spawnFlash(from.x, from.y, from.z, ROSE, 0.9, 2.8, 0.5, 'glow', 1, 1, 0.5, 1.4);
+    this.spawnFlash(from.x, from.y, from.z, AZURE, 0.9, 2.8, 0.5, 'glow', 1, 1, 0.5, -1.4);
+    this.spawnRing('ring', from, {
+      color: ROSE,
+      from: 0.2,
+      to: 2.0,
+      duration: 0.8,
+      opacity: 0.52,
+      spin: 1.5,
+      fadeIn: 0.04,
+      fadeOut: 0.65,
+    });
+    this.spawnRing('ring', from, {
+      color: AZURE,
+      from: 0.15,
+      to: 2.35,
+      duration: 0.85,
+      opacity: 0.48,
+      spin: -1.6,
+      fadeIn: 0.04,
+      fadeOut: 0.65,
+    });
+    this.beam(from, to, VOID);
+    this.streakBurst(from, ROSE, 1.35, 7);
+    this.streakBurst(from, 0x9fd4ff, 1.35, 7);
+    this.impact(to, 0xb98cff, 1.45);
+    this.nova(to, VOID, 4.6);
+  }
+
+  /** A pair of wide crescent waves for Tidal Breathing. */
+  waveSlash(at: THREE.Vector3, facing: number, color = 0xa9efff, radius = 9): void {
+    if (this.disposed) return;
+    const fx = Math.sin(facing);
+    const fz = Math.cos(facing);
+    for (let i = 0; i < 3; i++) {
+      const offset = radius * (0.22 + i * 0.17);
+      const x = at.x + fx * offset;
+      const z = at.z + fz * offset;
+      this.spawnFlash(
+        x,
+        at.y + 0.85 + i * 0.16,
+        z,
+        i === 0 ? WARM_WHITE : color,
+        radius * 0.36,
+        radius * (0.86 - i * 0.08),
+        0.32,
+        'ring',
+        2.2 - i * 0.2,
+        0.15 + i * 0.025,
+        0.52,
+        0,
+        0,
+        i * 0.025,
+        -0.18 + i * 0.12,
+      );
+    }
+    this.streakBurst(_v.set(at.x + fx * 2.4, at.y + 1.1, at.z + fz * 2.4), color, 1.1, 9);
+    for (let i = 0; i < 12; i++) {
+      const a = facing + rand(-1.0, 1.0);
+      const rr = rand(1.2, radius * 0.9);
+      this.starP(
+        at.x + Math.sin(a) * rr,
+        at.y + rand(0.3, 1.9),
+        at.z + Math.cos(a) * rr,
+        Math.sin(a) * rand(1.2, 3.4),
+        rand(0.4, 2.0),
+        Math.cos(a) * rand(1.2, 3.4),
+        rand(0.3, 0.65),
+        rand(0.1, 0.24),
+        0,
+        i % 4 === 0 ? WARM_WHITE : color,
+        rand(1.4, 2.1),
+        0.5,
+        0.8,
       );
     }
   }
@@ -1737,6 +1879,7 @@ export class SpellVfx {
     const g = (hex >> 8) & 255;
     const b = hex & 255;
     if (r > 200 && g > 150 && b < 195) return AETHER_BODY;
+    if (b > 215 && r > 120 && g < 185) return 0xff9ecb;
     if (g > 180 && b > 160) return 0xbdf7ff;
     if (r > 200) return SOLAR_BODY;
     return SOLAR_BODY;
