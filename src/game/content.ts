@@ -280,7 +280,7 @@ export const SPELLS: Record<
     cooldown: 5.5,
     glyph: 'i-starfall',
     school: 'Solar',
-    description: 'Call a burning star down upon a place. 3.8m radius.',
+    description: 'Call a burning star down upon a place. 4.1m radius.',
   },
   nova: {
     name: 'Frost Nova',

@@ -3,6 +3,7 @@ import { PAL, SUN_DIR } from './palette';
 import {
   CROWN_POS,
   SHRINE_POS,
+  STREAM_NODES,
   TREE_POS,
   type Terrain,
 } from './Terrain';
@@ -65,7 +66,7 @@ const TREE_LIST: TreePlacement[] = [
   { x: 17.0, z: -44.0, kind: 'golden', scale: 0.92, seed: 79 },
   { x: 13.5, z: -35.0, kind: 'olive', scale: 0.86, seed: 83 },
   { x: -39.0, z: -34.0, kind: 'olive', scale: 0.8, seed: 89 },
-  { x: 25.0, z: 8.0, kind: 'golden', scale: 0.98, seed: 97 },
+  { x: 37.0, z: 10.0, kind: 'golden', scale: 0.98, seed: 97 },
   { x: 43.0, z: 2.0, kind: 'golden', scale: 0.95, seed: 101 },
   { x: 44.0, z: -27.0, kind: 'blossom', scale: 1.05, seed: 103 },
   { x: 27.0, z: -14.0, kind: 'olive', scale: 0.88, seed: 107 },
@@ -81,9 +82,11 @@ const TREE_LIST: TreePlacement[] = [
 ];
 
 const FLOWER_PATCHES = [
-  { x: -26, z: 12, r: 13, type: 0 },
-  { x: 4, z: 4, r: 12, type: 0 },
-  { x: -13, z: 26, r: 10, type: 0 },
+  { x: -26, z: 12, r: 14, type: 0 },
+  { x: 2, z: 5, r: 17, type: 0 },
+  { x: -9, z: 18, r: 12, type: 1 },
+  { x: 9, z: 16, r: 11, type: 2 },
+  { x: -13, z: 27, r: 11, type: 0 },
   { x: -36, z: -9, r: 12, type: 1 },
   { x: 16, z: 27, r: 11, type: 1 },
   { x: -46, z: 24, r: 13, type: 1 },
@@ -93,6 +96,8 @@ const FLOWER_PATCHES = [
   { x: -54, z: 7, r: 10, type: 1 },
   { x: 43, z: -20, r: 9, type: 2 },
   { x: 30, z: 38, r: 9, type: 1 },
+  { x: -2, z: -16, r: 13, type: 0 },
+  { x: -17, z: -2, r: 11, type: 2 },
 ];
 
 const _dummy = new THREE.Object3D();
@@ -110,30 +115,30 @@ function makeGrassGeometry(): THREE.BufferGeometry {
   const mid = new THREE.Color(PAL.grassMid);
   const light = new THREE.Color(PAL.grassLight);
   const gold = new THREE.Color(PAL.grassGold);
-  const blades = 5;
+  const blades = 7;
   for (let b = 0; b < blades; b++) {
     const angle = b * 2.39996 + 0.6;
     const dirX = Math.cos(angle);
     const dirZ = Math.sin(angle);
     const sideX = -dirZ;
     const sideZ = dirX;
-    const bx = Math.cos(angle * 1.7) * 0.055;
-    const bz = Math.sin(angle * 1.7) * 0.055;
+    const bx = Math.cos(angle * 1.7) * 0.075;
+    const bz = Math.sin(angle * 1.7) * 0.075;
     const height = 0.34 + hash1(b * 13 + 3) * 0.36;
-    const lean = (0.08 + hash1(b * 7 + 9) * 0.2) * height;
-    const width = 0.032 + hash1(b * 17 + 2) * 0.024;
-    const midY = height * 0.58;
+    const lean = (0.1 + hash1(b * 7 + 9) * 0.24) * height;
+    const width = 0.048 + hash1(b * 17 + 2) * 0.03;
+    const midY = height * 0.56;
     const midX = bx + dirX * lean * 0.32;
     const midZ = bz + dirZ * lean * 0.32;
     const tipX = bx + dirX * lean;
     const tipZ = bz + dirZ * lean;
-    const mw = width * 0.55;
+    const mw = width * 0.62;
     const verts = [
       [bx - sideX * width, 0, bz - sideZ * width, deep],
       [bx + sideX * width, 0, bz + sideZ * width, deep],
       [midX + sideX * mw, midY, midZ + sideZ * mw, mid],
       [midX - sideX * mw, midY, midZ - sideZ * mw, mid],
-      [tipX, height, tipZ, light],
+      [tipX, height, tipZ, hash1(b * 3 + 11) > 0.7 ? gold : light],
     ] as const;
     const addTri = (a: (typeof verts)[number], bb: (typeof verts)[number], c: (typeof verts)[number]): void => {
       for (const v of [a, bb, c]) {
@@ -144,12 +149,37 @@ function makeGrassGeometry(): THREE.BufferGeometry {
     addTri(verts[0], verts[2], verts[1]);
     addTri(verts[1], verts[2], verts[3]);
     addTri(verts[2], verts[4], verts[3]);
-    if (b % 2 === 0) {
-      // faint golden seed-head glint on a couple of blades
-      positions.push(tipX, height + 0.012, tipZ);
-      colors.push(gold.r, gold.g, gold.b);
-    }
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+function makeCloverGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const deep = new THREE.Color(PAL.grassDeep);
+  const mid = new THREE.Color(PAL.grassMid);
+  const light = new THREE.Color(PAL.grassLight);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.39996;
+    const r = 0.035 + hash1(i * 9 + 4) * 0.05;
+    const cx = Math.cos(a) * r;
+    const cz = Math.sin(a) * r;
+    const s = 0.045 + hash1(i * 3 + 1) * 0.035;
+    const sx = Math.cos(a + 0.5) * s;
+    const sz = Math.sin(a + 0.5) * s;
+    const y = 0.025 + hash1(i + 2) * 0.025;
+    positions.push(cx - sx, y, cz - sz, cx + sx, y, cz + sz, cx + Math.cos(a) * s * 0.5, y + 0.015, cz + Math.sin(a) * s * 0.5);
+    const c = hash1(i * 7) > 0.5 ? mid : light;
+    for (let k = 0; k < 3; k++) colors.push(c.r, c.g, c.b);
+  }
+  // a few tiny dark stems
+  positions.push(-0.02, 0, 0, 0.02, 0, 0, 0.02, 0.04, 0);
+  for (let k = 0; k < 3; k++) colors.push(deep.r, deep.g, deep.b);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -310,6 +340,7 @@ export class Flora {
   private readonly terrain: Terrain;
   private readonly wind: WindUniforms;
   private readonly pixelScale: number;
+  private readonly grassMaterial: THREE.MeshStandardMaterial;
   private readonly particleUniforms: Record<string, THREE.IUniform>[] = [];
   private readonly treeBases: Array<{ x: number; z: number; r: number }> = [];
   private readonly blossomTrees: Array<{ x: number; y: number; z: number }> = [];
@@ -321,9 +352,11 @@ export class Flora {
     this.group.name = 'LivingValley';
     const db = renderer.getDrawingBufferSize(new THREE.Vector2());
     this.pixelScale = Math.max(600, db.y);
+    this.grassMaterial = createGrassMaterial(this.wind);
 
     this.buildTrees();
     this.buildGrass();
+    this.buildClover();
     this.buildFlowers();
     this.buildReeds();
     this.buildShrubsAndStones();
@@ -361,6 +394,7 @@ export class Flora {
     normal: THREE.Vector3,
     kind: TreeKind | 'great',
     random: number,
+    goldBias = 0.5,
   ): void {
     const sunDot = normal.x * _sun.x + normal.y * 0.25 + normal.z * _sun.z;
     const up = normal.y;
@@ -368,15 +402,24 @@ export class Flora {
       kind === 'blossom' ? PAL.blossomDeep : kind === 'great' ? PAL.leafTeal : PAL.leafDeep,
     );
     const mid = new THREE.Color(
-      kind === 'blossom' ? PAL.blossom : kind === 'golden' || kind === 'great' ? PAL.leafAmber : PAL.leafOlive,
+      kind === 'blossom' ? PAL.blossom : kind === 'golden' || kind === 'great' ? PAL.leafOlive : PAL.leafOlive,
     );
     const bright = new THREE.Color(
-      kind === 'blossom' ? PAL.blossomPale : kind === 'golden' ? PAL.goldBright : kind === 'great' ? PAL.leafGold : PAL.grassGold,
+      kind === 'blossom'
+        ? PAL.blossomPale
+        : kind === 'golden'
+          ? PAL.goldBright
+          : kind === 'great'
+            ? PAL.leafGold
+            : PAL.grassGold,
     );
+    if (kind === 'golden' || kind === 'great') {
+      mid.lerp(new THREE.Color(PAL.leafAmber), 0.1 + goldBias * 0.22);
+    }
     color.copy(mid);
-    color.lerp(deep, clamp(0.35 - up * 0.7, 0, 0.75));
-    color.lerp(bright, clamp(up * 0.5 + sunDot * 0.72 + 0.06, 0, 0.8) * (0.6 + random * 0.4));
-    color.offsetHSL(0, 0, (random - 0.5) * 0.05);
+    color.lerp(deep, clamp(0.24 - up * 0.62, 0, 0.7));
+    color.lerp(bright, clamp(up * 0.56 + sunDot * 0.7 + 0.05, 0, 0.9) * (0.6 + random * 0.4));
+    color.offsetHSL(0, 0.02 + goldBias * 0.02, (random - 0.5) * 0.045);
   }
 
   private addBlob(
@@ -391,6 +434,7 @@ export class Flora {
     baseColor: number,
     matrix: THREE.Matrix4,
     seed: number,
+    goldBias = 0.5,
   ): void {
     const geo = new THREE.IcosahedronGeometry(1, 1);
     const p = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -404,7 +448,7 @@ export class Flora {
     builder.add(geo, baseColor, {
       matrix: matrix.clone().multiply(trs(x, y, z, hash1(seed) * TAU, 0, 0, rx, ry, rz)),
       variation: 0.11,
-      painter: (c, n, _center, rnd) => this.paintLeaf(c, n, kind, rnd),
+      painter: (c, n, _center, rnd) => this.paintLeaf(c, n, kind, rnd, goldBias),
     });
   }
 
@@ -438,15 +482,15 @@ export class Flora {
     });
 
     // Great roots reaching into the soil.
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU + 0.25;
-      const len = 5 + hash1(i * 3 + 1) * 6;
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU + 0.25;
+      const len = 4 + hash1(i * 3 + 1) * 5;
       const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0.8, 0),
-        new THREE.Vector3(Math.cos(a) * len * 0.5, 0.35, Math.sin(a) * len * 0.5),
-        new THREE.Vector3(Math.cos(a + 0.15) * len, -0.5, Math.sin(a + 0.15) * len),
+        new THREE.Vector3(0, 0.9, 0),
+        new THREE.Vector3(Math.cos(a) * len * 0.5, 0.42, Math.sin(a) * len * 0.5),
+        new THREE.Vector3(Math.cos(a + 0.15) * len, -0.9, Math.sin(a + 0.15) * len),
       ]);
-      wood.add(taperedLimbGeometry(curve, 0.75, 0.12, 7, 5), PAL.barkDeep, {
+      wood.add(taperedLimbGeometry(curve, 0.82, 0.16, 7, 5), PAL.barkDeep, {
         matrix: base,
         variation: 0.16,
         painter: barkPaint,
@@ -500,26 +544,31 @@ export class Flora {
     }
 
     const greatBlobs = [
-      [0, 15.5, 0, 7.2, 3.8, 6.4],
-      [6.8, 16.2, 2.5, 5.2, 3.2, 4.8],
-      [-7.8, 16.2, -2.0, 5.6, 3.1, 4.9],
-      [3.2, 19.5, 5.6, 4.6, 2.8, 4.2],
-      [-3.4, 20.0, -5.4, 4.8, 2.9, 4.0],
-      [1.2, 22.4, 0.5, 4.2, 2.6, 3.9],
-      [9.6, 14.4, 4.2, 4.0, 2.4, 3.8],
-      [-10.4, 15.2, -4.0, 4.2, 2.5, 3.6],
-      [7.4, 13.2, -6.2, 3.4, 2.1, 3.2],
-      [-8.0, 13.6, 5.6, 3.6, 2.2, 3.4],
-      [5.2, 21.2, 2.2, 3.1, 1.8, 2.8],
-      [-5.0, 21.6, -2.0, 3.2, 1.9, 2.7],
-      [0.4, 24.6, -0.2, 2.6, 1.8, 2.5],
-      [11.4, 17.0, -1.0, 2.8, 1.7, 2.6],
-      [-11.6, 18.0, 1.0, 2.7, 1.6, 2.4],
-      [2.2, 17.2, -8.6, 3.0, 1.9, 2.6],
-      [-2.4, 17.4, 8.4, 3.0, 1.9, 2.8],
-      [8.6, 18.8, 7.0, 2.6, 1.5, 2.3],
-      [-9.2, 19.2, -7.0, 2.5, 1.5, 2.4],
-      [0.6, 20.8, 9.2, 2.2, 1.4, 2.0],
+      [0, 16.0, 0, 4.8, 2.7, 4.4],
+      [8.8, 16.2, 3.9, 4.0, 2.4, 3.6],
+      [-9.4, 16.0, -3.2, 4.2, 2.4, 3.8],
+      [4.2, 19.2, 6.4, 3.6, 2.2, 3.3],
+      [-4.4, 19.6, -6.0, 3.8, 2.2, 3.4],
+      [1.0, 22.2, 0.0, 3.8, 2.4, 3.5],
+      [8.2, 14.0, -5.0, 3.0, 1.8, 2.8],
+      [-7.8, 13.8, 4.8, 3.0, 1.8, 2.8],
+      [12.4, 16.8, 0.6, 2.8, 1.7, 2.5],
+      [-12.4, 16.6, -0.6, 2.8, 1.7, 2.5],
+      [2.0, 17.2, 8.6, 2.8, 1.7, 2.5],
+      [-2.2, 17.4, -8.4, 2.8, 1.7, 2.5],
+      [6.0, 20.2, 2.2, 2.6, 1.6, 2.3],
+      [-5.8, 20.4, -2.4, 2.6, 1.6, 2.3],
+      [0.6, 24.4, 0.2, 2.4, 1.5, 2.2],
+      [9.8, 18.0, 6.8, 2.2, 1.4, 2.0],
+      [-9.6, 18.2, -6.6, 2.2, 1.4, 2.0],
+      [4.8, 15.0, -3.6, 3.4, 2.0, 3.0],
+      [-4.6, 15.2, 3.2, 3.4, 2.0, 3.0],
+      [14.0, 14.6, 3.6, 1.7, 1.1, 1.5],
+      [-13.8, 14.4, -2.4, 1.7, 1.1, 1.5],
+      [3.2, 23.6, 3.8, 1.8, 1.1, 1.6],
+      [-2.8, 23.2, -4.2, 1.8, 1.1, 1.6],
+      [10.4, 20.8, -3.4, 1.9, 1.2, 1.6],
+      [-10.8, 21.0, 3.0, 1.9, 1.2, 1.6],
     ] as const;
     for (let i = 0; i < greatBlobs.length; i++) {
       const b = greatBlobs[i];
@@ -535,7 +584,21 @@ export class Flora {
         i % 3 === 0 ? PAL.leafGold : PAL.leafOlive,
         base,
         900 + i,
+        0.2 + (i % 5) * 0.16,
       );
+    }
+
+    // A fringe of loose, sunlit leaves rustling on the canopy edge.
+    for (let i = 0; i < 180; i++) {
+      const a = hash1(i * 13 + 3) * TAU;
+      const r = 7 + hash1(i * 7 + 1) * 6.5;
+      const y = 13.5 + hash1(i * 11 + 9) * 11.5;
+      const geo = leafTriangleGeometry(0.1 + hash1(i * 5 + 2) * 0.16, i + 40);
+      goldLeaves.add(geo, i % 4 === 0 ? PAL.leafGold : PAL.leafOlive, {
+        matrix: base.clone().multiply(trs(Math.cos(a) * r, y, Math.sin(a) * r, hash1(i) * TAU, 0, (hash1(i + 8) - 0.5) * 0.8)),
+        variation: 0.16,
+        bakeLight: 0.14,
+      });
     }
 
     // Hanging golden vine strands.
@@ -571,8 +634,8 @@ export class Flora {
       flatShading: true,
       roughness: 0.78,
       metalness: 0.04,
-      emissive: new THREE.Color(0xc58f2f),
-      emissiveIntensity: 0.16,
+      emissive: new THREE.Color(0xc99836),
+      emissiveIntensity: 0.24,
       dithering: true,
     });
     withWind(goldMat, this.wind, 'canopy', 0.13);
@@ -621,24 +684,25 @@ export class Flora {
       },
     });
 
-    const branchCount = t.kind === 'blossom' ? 3 : 2;
+    const branchCount = t.kind === 'blossom' ? 4 : 3;
     const tips: Array<[number, number, number]> = [];
     for (let i = 0; i < branchCount; i++) {
       const a = (i / branchCount) * TAU + seed;
-      const startY = height * (0.52 + hash1(seed + i) * 0.16);
-      const reach = height * (0.32 + hash1(seed + i * 7) * 0.18);
+      const startY = height * (0.5 + hash1(seed + i) * 0.16);
+      const reach = height * (0.36 + hash1(seed + i * 7) * 0.18);
       const start = new THREE.Vector3(lean * 0.3, startY, lean2 * 0.3);
-      const mid = new THREE.Vector3(Math.cos(a) * reach * 0.55, startY + height * 0.15, Math.sin(a) * reach * 0.55);
-      const end = new THREE.Vector3(Math.cos(a) * reach, startY + height * 0.31, Math.sin(a) * reach);
+      const mid = new THREE.Vector3(Math.cos(a) * reach * 0.55, startY + height * 0.17, Math.sin(a) * reach * 0.55);
+      const end = new THREE.Vector3(Math.cos(a) * reach, startY + height * 0.34, Math.sin(a) * reach);
       const curve = new THREE.CatmullRomCurve3([start, mid, end]);
-      wood.add(taperedLimbGeometry(curve, height * 0.026, height * 0.006, 6, 5), barkColor, {
+      wood.add(taperedLimbGeometry(curve, height * 0.028, height * 0.007, 6, 5), barkColor, {
         matrix: base,
         variation: 0.15,
         painter: (c, n) => c.lerp(new THREE.Color(PAL.moss), smoothstep(0.3, 0.9, n.y) * 0.32),
       });
       tips.push([end.x, end.y, end.z]);
     }
-    tips.push([lean * 0.7, height * 0.95, lean2 * 0.6]);
+    tips.push([lean * 0.7, height * 0.97, lean2 * 0.6]);
+    tips.push([lean * 0.35, height * 0.82, lean2 * 0.35]);
 
     const palette =
       t.kind === 'blossom'
@@ -646,17 +710,18 @@ export class Flora {
         : t.kind === 'golden'
           ? [PAL.leafOlive, PAL.leafGold, PAL.leafAmber]
           : [PAL.leafGreen, PAL.leafOlive, PAL.leafDeep];
+    const goldBias = t.kind === 'golden' ? 0.75 : t.kind === 'blossom' ? 0.15 : 0.25;
     for (let i = 0; i < tips.length; i++) {
       const tip = tips[i];
-      const blobs = t.kind === 'blossom' ? 3 : 2;
+      const blobs = 3;
       for (let k = 0; k < blobs; k++) {
         const a = hash1(seed + i * 13 + k) * TAU;
-        const rr = hash1(seed + i * 17 + k + 4) * height * 0.12;
+        const rr = hash1(seed + i * 17 + k + 4) * height * 0.14;
         const bx = tip[0] + Math.cos(a) * rr;
-        const by = tip[1] + height * (0.06 + k * 0.04);
+        const by = tip[1] + height * (0.04 + k * 0.05);
         const bz = tip[2] + Math.sin(a) * rr;
-        const rx = height * (0.16 + hash1(seed + i * 19 + k) * 0.08);
-        const ry = rx * (0.6 + hash1(seed + i * 23 + k) * 0.2);
+        const rx = height * (0.18 + hash1(seed + i * 19 + k) * 0.09);
+        const ry = rx * (0.58 + hash1(seed + i * 23 + k) * 0.2);
         this.addBlob(
           leaves,
           bx,
@@ -669,9 +734,24 @@ export class Flora {
           palette[k % palette.length],
           base,
           seed + i * 31 + k,
+          goldBias,
         );
       }
     }
+    this.addBlob(
+      leaves,
+      lean * 0.4,
+      height * 0.9,
+      lean2 * 0.4,
+      height * 0.32,
+      height * 0.2,
+      height * 0.3,
+      t.kind,
+      palette[1],
+      base,
+      seed + 941,
+      goldBias,
+    );
   }
 
   /* ---------------------------------------------------------------- */
@@ -687,55 +767,150 @@ export class Flora {
 
   private buildGrass(): void {
     const geometry = makeGrassGeometry();
-    const material = createGrassMaterial(this.wind);
-    const target = 9000;
-    const mesh = new THREE.InstancedMesh(geometry, material, target);
+    const target = 16000;
+    const mesh = new THREE.InstancedMesh(geometry, this.grassMaterial, target);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.frustumCulled = false;
     const rnd = mulberry32(7781);
+    const anchors: Array<{ x: number; z: number; r: number; w: number }> = [
+      { x: 0, z: 9, r: 41, w: 0.34 },
+      { x: TREE_POS.x, z: TREE_POS.z, r: 26, w: 0.26 },
+      { x: -26, z: 12, r: 18, w: 0.05 },
+      { x: 34, z: -6, r: 18, w: 0.05 },
+      { x: -16, z: -42, r: 18, w: 0.04 },
+      { x: 1, z: -67, r: 20, w: 0.035 },
+      { x: 31, z: 30, r: 15, w: 0.025 },
+      { x: -36, z: -9, r: 15, w: 0.02 },
+      { x: 49, z: -13, r: 18, w: 0.015 },
+    ];
     const placements: Array<{ x: number; z: number; y: number; s: number; t: number }> = [];
     let tries = 0;
-    while (placements.length < target && tries < 80000) {
+    while (placements.length < target && tries < 120000) {
       tries++;
       let x: number;
       let z: number;
-      if (rnd() < 0.58) {
+      const roll = rnd();
+      if (roll < 0.835) {
+        let acc = 0;
+        let chosen = anchors[0];
+        for (const a of anchors) {
+          acc += a.w;
+          if (roll < acc) {
+            chosen = a;
+            break;
+          }
+        }
         const a = rnd() * TAU;
-        const r = Math.sqrt(rnd()) * 70;
-        x = Math.cos(a) * r;
-        z = 8 + Math.sin(a) * r;
+        const r = Math.sqrt(rnd()) * chosen.r;
+        x = chosen.x + Math.cos(a) * r;
+        z = chosen.z + Math.sin(a) * r;
       } else {
-        x = (rnd() * 2 - 1) * 102;
-        z = (rnd() * 2 - 1) * 102;
+        x = (rnd() * 2 - 1) * 101;
+        z = (rnd() * 2 - 1) * 101;
       }
       const edge = Math.max(Math.abs(x), Math.abs(z)) / 110;
-      if (edge > 0.82) continue;
+      if (edge > 0.84) continue;
       const pathEdge = this.terrain.pathEdge(x, z);
-      if (pathEdge < 0.15 && rnd() > 0.07) continue;
-      if (this.terrain.waterMask(x, z, 0.55) > 0.02) continue;
+      const clearing = Math.hypot(x, z - 10) < 13;
+      if (!clearing && pathEdge < -0.1 && rnd() > 0.16) continue;
+      if (this.terrain.waterMask(x, z, 0.4) > 0.02) continue;
       if (this.isNearStructure(x, z)) continue;
       const h = this.terrain.heightAt(x, z);
-      if (h > 13) continue;
+      if (h > 13.5) continue;
       const hx = this.terrain.heightAt(x + 0.8, z) - this.terrain.heightAt(x - 0.8, z);
       const hz = this.terrain.heightAt(x, z + 0.8) - this.terrain.heightAt(x, z - 0.8);
-      if (Math.hypot(hx, hz) > 1.45) continue;
-      const ax = Math.abs(x - SHRINE_POS.verdant.x);
-      const az = Math.abs(z - SHRINE_POS.verdant.z);
-      if (ax < 3.4 && az < 3.4) continue;
-      placements.push({ x, z, y: h, s: 0.72 + rnd() * 0.8, t: rnd() });
+      if (Math.hypot(hx, hz) > 1.6) continue;
+      const verge = pathEdge < 2.4 && pathEdge > 0;
+      const tall = rnd() < (verge ? 0.34 : 0.12);
+      placements.push({
+        x,
+        z,
+        y: h,
+        s: (0.68 + rnd() * 0.55) * (tall ? 1.22 : 1),
+        t: rnd(),
+      });
     }
     for (let i = 0; i < placements.length; i++) {
       const p = placements[i];
-      _dummy.position.set(p.x, p.y - 0.025, p.z);
+      _dummy.position.set(p.x, p.y - 0.03, p.z);
       _dummy.rotation.set(0, p.t * TAU, 0);
-      _dummy.scale.set(p.s * (0.85 + (p.t % 0.3)), p.s, p.s * (0.85 + ((p.t * 7) % 0.3)));
+      _dummy.scale.set(p.s * (0.9 + ((p.t * 13) % 0.3)), p.s, p.s * (0.9 + ((p.t * 7) % 0.3)));
       _dummy.updateMatrix();
       mesh.setMatrixAt(i, _dummy.matrix);
-      _color.setRGB(0.82 + p.t * 0.28, 0.86 + p.t * 0.22, 0.72 + p.t * 0.2);
+      _color.setRGB(0.92 + p.t * 0.22, 1.0 + p.t * 0.18, 0.76 + p.t * 0.22);
       mesh.setColorAt(i, _color);
     }
     mesh.count = placements.length;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.group.add(mesh);
+  }
+
+  private buildClover(): void {
+    const geometry = makeCloverGeometry();
+    const target = 7200;
+    const mesh = new THREE.InstancedMesh(geometry, this.grassMaterial, target);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    const rnd = mulberry32(1993);
+    let placed = 0;
+    let tries = 0;
+    while (placed < target && tries < 90000) {
+      tries++;
+      let x: number;
+      let z: number;
+      const roll = rnd();
+      if (roll < 0.78) {
+        let cx = 0;
+        let cz = 10;
+        let cr = 36;
+        if (roll >= 0.42 && roll < 0.66) {
+          cx = TREE_POS.x;
+          cz = TREE_POS.z;
+          cr = 24;
+        } else if (roll >= 0.66) {
+          const spots = [
+            [-26, 12],
+            [34, -6],
+            [-16, -42],
+          ];
+          const s = spots[Math.floor(rnd() * spots.length)];
+          cx = s[0];
+          cz = s[1];
+          cr = 16;
+        }
+        const a = rnd() * TAU;
+        const r = Math.sqrt(rnd()) * cr;
+        x = cx + Math.cos(a) * r;
+        z = cz + Math.sin(a) * r;
+      } else {
+        x = (rnd() * 2 - 1) * 84;
+        z = (rnd() * 2 - 1) * 84;
+      }
+      if (Math.max(Math.abs(x), Math.abs(z)) > 92) continue;
+      const pathEdge = this.terrain.pathEdge(x, z);
+      const clearing = Math.hypot(x, z - 10) < 13;
+      if (!clearing && pathEdge < 0.05) continue;
+      if (this.terrain.waterMask(x, z, 0.2) > 0.02) continue;
+      if (this.terrain.heightAt(x, z) > 10) continue;
+      const hx = this.terrain.heightAt(x + 0.8, z) - this.terrain.heightAt(x - 0.8, z);
+      const hz = this.terrain.heightAt(x, z + 0.8) - this.terrain.heightAt(x, z - 0.8);
+      if (Math.hypot(hx, hz) > 1.5) continue;
+      const y = this.terrain.heightAt(x, z);
+      const s = 0.8 + rnd() * 1.15;
+      _dummy.position.set(x, y + 0.005, z);
+      _dummy.rotation.set(0, rnd() * TAU, 0);
+      _dummy.scale.set(s, 0.8 + rnd() * 0.5, s);
+      _dummy.updateMatrix();
+      mesh.setMatrixAt(placed, _dummy.matrix);
+      const t = rnd();
+      _color.setRGB(0.76 + t * 0.25, 0.92 + t * 0.2, 0.68 + t * 0.2);
+      mesh.setColorAt(placed, _color);
+      placed++;
+    }
+    mesh.count = placed;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     this.group.add(mesh);
@@ -752,7 +927,7 @@ export class Flora {
     });
     withWind(material, this.wind, 'grass', 0.045);
     const geometries = [flowerGeometry(0), flowerGeometry(1), flowerGeometry(2)];
-    const counts = [880, 720, 560];
+    const counts = [1350, 1050, 820];
     const rnd = mulberry32(9907);
     for (let type = 0; type < 3; type++) {
       const mesh = new THREE.InstancedMesh(geometries[type], material, counts[type]);
@@ -770,7 +945,8 @@ export class Flora {
         const r = Math.sqrt(rnd()) * patch.r;
         const x = patch.x + Math.cos(a) * r;
         const z = patch.z + Math.sin(a) * r;
-        if (this.terrain.pathEdge(x, z) < 0.1) continue;
+        const clearing = Math.hypot(x, z - 10) < 13;
+        if (!clearing && this.terrain.pathEdge(x, z) < 0.1) continue;
         if (this.terrain.waterMask(x, z, 0.55) > 0.02) continue;
         if (this.isNearStructure(x, z)) continue;
         if (this.terrain.heightAt(x, z) > 11) continue;
@@ -778,7 +954,7 @@ export class Flora {
         const hz = this.terrain.heightAt(x, z + 0.8) - this.terrain.heightAt(x, z - 0.8);
         if (Math.hypot(hx, hz) > 1.4) continue;
         const y = this.terrain.heightAt(x, z);
-        const s = 0.7 + rnd() * 0.75;
+        const s = 0.92 + rnd() * 0.95;
         _dummy.position.set(x, y, z);
         _dummy.rotation.set(0, rnd() * TAU, 0);
         _dummy.scale.set(s, s * (0.85 + rnd() * 0.3), s);
@@ -814,12 +990,10 @@ export class Flora {
       spots.push({ x: main.x + Math.cos(a) * rr * 0.86, z: main.z + Math.sin(a) * rr / 0.86 });
     }
     for (let i = 2; i < 10; i++) {
-      const n0 = i > 0 ? { x: 44.5, z: -7.4 } : { x: 0, z: 0 };
-      const sx = n0.x;
-      const sz = n0.z;
+      const n = STREAM_NODES[i];
       const sideSign = rnd() > 0.5 ? 1 : -1;
       const d = 2.1 + rnd() * 1.2;
-      spots.push({ x: sx + sideSign * d * 0.55, z: sz + sideSign * d * 0.35 });
+      spots.push({ x: n.x + sideSign * d * 0.45, z: n.z + sideSign * d * 0.35 });
     }
     // Explicit marsh fringe.
     for (let i = 0; i < 110; i++) {
@@ -868,7 +1042,14 @@ export class Flora {
       }
       if (this.terrain.waterMask(x, z, 0.6) > 0.02) continue;
       if (this.terrain.pathEdge(x, z) < -0.5) continue;
-      const s = i < 14 ? 0.7 + rnd() * 1.4 : 0.1 + rnd() * 0.45;
+      const s = i < 14 ? 0.38 + rnd() * 0.62 : 0.08 + rnd() * 0.34;
+      let tooClose = false;
+      for (const shrine of [SHRINE_POS.verdant, SHRINE_POS.tide, SHRINE_POS.sun]) {
+        if (Math.hypot(x - shrine.x, z - shrine.z) < (i < 20 ? 14 : 5)) tooClose = true;
+      }
+      if (Math.hypot(x, z - 9) < (i < 20 ? 8 : 2)) tooClose = true;
+      if (i < 20 && this.terrain.pathEdge(x, z) < 3.5) tooClose = true;
+      if (tooClose) continue;
       const y = this.terrain.heightAt(x, z);
       b.add(rockGeometry(700 + i, i < 20 ? 1 : 0, 0.42), i % 4 === 0 ? PAL.stoneWarm : PAL.stone, {
         matrix: trs(x, y + s * 0.24, z, rnd() * TAU, rnd() * 0.4, rnd() * 0.3, s * (1.2 + rnd() * 0.4), s * 0.6, s),
@@ -1068,6 +1249,7 @@ export class Flora {
       vertexShader: /* glsl */ `
         uniform float uTime;
         uniform float uPixelScale;
+        uniform float uOpacity;
         attribute float aPhase;
         attribute float aSize;
         attribute float aSpeed;
@@ -1144,7 +1326,7 @@ export class Flora {
       speeds[pi] = 0.018 + rnd() * 0.022;
       falls[pi] = canopy + 1.5;
       drifts[pi] = 0.35 + rnd() * 0.8;
-      sizes[pi] = 0.12 + rnd() * 0.2;
+      sizes[pi] = 0.045 + rnd() * 0.06;
       if (a.warm > 0.7) {
         _color.setHex(PAL.gold).lerp(new THREE.Color(PAL.leafGold), rnd() * 0.6);
       } else {
@@ -1235,7 +1417,7 @@ export class Flora {
       mPos[i * 3 + 1] = this.terrain.heightAt(x, z) + 0.25 + rnd() * 4.5;
       mPos[i * 3 + 2] = z;
       mPh[i] = rnd();
-      mSize[i] = 0.028 + rnd() * 0.055;
+      mSize[i] = 0.016 + rnd() * 0.038;
       mSpeed[i] = 0.1 + rnd() * 0.35;
       mDrift[i] = 0.25 + rnd() * 0.7;
       _color.setHex(i % 5 === 0 ? PAL.aether : PAL.goldBright).lerp(new THREE.Color(PAL.ivory), rnd() * 0.3);
@@ -1244,7 +1426,7 @@ export class Flora {
       mCol[i * 3 + 2] = _color.b;
     }
     this.group.add(
-      this.makeOrbPoints(moteCount, mPos, mPh, mSize, mSpeed, mDrift, mCol, glowTexture(128, 0.32), 0.5, THREE.AdditiveBlending),
+      this.makeOrbPoints(moteCount, mPos, mPh, mSize, mSpeed, mDrift, mCol, glowTexture(128, 0.32), 0.36, THREE.AdditiveBlending),
     );
 
     /* Fireflies near water and the great tree */
@@ -1269,15 +1451,15 @@ export class Flora {
         x = TREE_POS.x + Math.cos(a) * rr;
         z = TREE_POS.z + Math.sin(a) * rr;
       } else {
-        const n = STREAM_NODES_FOR_FIRE(Math.floor(rnd() * 8));
-        x = n[0] + (rnd() - 0.5) * 4;
-        z = n[1] + (rnd() - 0.5) * 4;
+        const n = STREAM_NODES[Math.floor(rnd() * 8)];
+        x = n.x + (rnd() - 0.5) * 4;
+        z = n.z + (rnd() - 0.5) * 4;
       }
       fPos[i * 3] = x;
       fPos[i * 3 + 1] = this.terrain.heightAt(x, z) + 0.35 + rnd() * 1.8;
       fPos[i * 3 + 2] = z;
       fPh[i] = rnd();
-      fSize[i] = 0.055 + rnd() * 0.09;
+      fSize[i] = 0.035 + rnd() * 0.06;
       fSpeed[i] = 0.4 + rnd() * 0.8;
       fDrift[i] = 0.35 + rnd() * 0.8;
       _color.setHex(i % 3 === 0 ? PAL.gold : PAL.aether).lerp(new THREE.Color(PAL.ivory), rnd() * 0.25);
@@ -1286,7 +1468,7 @@ export class Flora {
       fCol[i * 3 + 2] = _color.b;
     }
     this.group.add(
-      this.makeOrbPoints(fireCount, fPos, fPh, fSize, fSpeed, fDrift, fCol, glowTexture(128, 0.18), 0.78, THREE.AdditiveBlending),
+      this.makeOrbPoints(fireCount, fPos, fPh, fSize, fSpeed, fDrift, fCol, glowTexture(128, 0.18), 0.68, THREE.AdditiveBlending),
     );
 
     /* Luminous leaf-motes in the great canopy */
@@ -1304,7 +1486,7 @@ export class Flora {
       gPos[i * 3 + 1] = this.terrain.heightAt(TREE_POS.x, TREE_POS.z) + 10 + rnd() * 14;
       gPos[i * 3 + 2] = TREE_POS.z + Math.sin(a) * r * 0.8;
       gPh[i] = rnd();
-      gSize[i] = 0.08 + rnd() * 0.2;
+      gSize[i] = 0.07 + rnd() * 0.16;
       gSpeed[i] = 0.12 + rnd() * 0.3;
       gDrift[i] = 0.2 + rnd() * 0.6;
       _color.setHex(i % 4 === 0 ? PAL.leafGold : PAL.gold).lerp(new THREE.Color(PAL.ivory), rnd() * 0.35);
@@ -1330,7 +1512,7 @@ export class Flora {
         bPos[i * 3 + 1] = p.y + 0.35 + rnd() * 0.6;
         bPos[i * 3 + 2] = p.z;
         bPh[i] = rnd();
-        bSize[i] = 0.16 + rnd() * 0.12;
+        bSize[i] = 0.12 + rnd() * 0.1;
         bRadius[i] = 0.7 + rnd() * 1.4;
         _color.setHex(i % 3 === 0 ? PAL.goldBright : PAL.ivory).lerp(new THREE.Color(PAL.blossom), rnd() * 0.4);
         bCol[i * 3] = _color.r;
@@ -1404,16 +1586,3 @@ export class Flora {
     }
   }
 }
-
-/** Tiny stream anchors reused for firefly placement without importing a second path. */
-const STREAM_NODES_FOR_FIRE = [
-  [44.5, -7.4],
-  [41.2, -3.2],
-  [37.6, 2.4],
-  [33.2, 8.2],
-  [28.0, 14.2],
-  [23.0, 20.0],
-  [19.0, 27.2],
-  [16.0, 35.0],
-  [14.0, 43.4],
-] as const;

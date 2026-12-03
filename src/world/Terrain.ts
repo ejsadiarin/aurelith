@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, fbm2, hash3, lerp, noise2, ridged2, smoothstep } from './noise';
-import { PAL } from './palette';
+import { PAL, SUN_DIR } from './palette';
 
 export const TERRAIN_SIZE = 220;
 export const TERRAIN_HALF = TERRAIN_SIZE / 2;
@@ -43,19 +43,27 @@ export interface StreamNode {
 /** The brook falls from the east pool toward a quiet southern marsh. */
 export const STREAM_NODES: StreamNode[] = [
   { x: 44.5, z: -7.4, level: 0.7 },
-  { x: 41.2, z: -3.2, level: 0.65 },
-  { x: 37.6, z: 2.4, level: 0.59 },
-  { x: 33.2, z: 8.2, level: 0.53 },
-  { x: 28.0, z: 14.2, level: 0.47 },
-  { x: 23.0, z: 20.0, level: 0.41 },
-  { x: 19.0, z: 27.2, level: 0.35 },
-  { x: 16.0, z: 35.0, level: 0.3 },
-  { x: 14.0, z: 43.4, level: 0.25 },
-  { x: 12.5, z: 51.5, level: 0.2 },
+  { x: 42.5, z: -4.3, level: 0.67 },
+  { x: 39.0, z: -1.2, level: 0.63 },
+  { x: 36.0, z: 2.0, level: 0.59 },
+  { x: 33.0, z: 5.8, level: 0.55 },
+  { x: 30.8, z: 9.4, level: 0.51 },
+  { x: 29.0, z: 12.6, level: 0.47 },
+  { x: 26.2, z: 15.4, level: 0.44 },
+  { x: 23.5, z: 17.4, level: 0.41 },
+  { x: 21.5, z: 20.0, level: 0.38 },
+  { x: 20.3, z: 23.4, level: 0.35 },
+  { x: 18.2, z: 27.0, level: 0.32 },
+  { x: 16.0, z: 30.0, level: 0.29 },
+  { x: 15.4, z: 34.2, level: 0.26 },
+  { x: 15.0, z: 38.5, level: 0.235 },
+  { x: 13.4, z: 42.0, level: 0.21 },
+  { x: 13.8, z: 46.0, level: 0.19 },
+  { x: 12.0, z: 50.5, level: 0.18 },
   { x: 12.4, z: 57.0, level: 0.18 },
 ];
 
-export const STREAM_WIDTH = 2.35;
+export const STREAM_WIDTH = 2.1;
 
 interface FlattenZone {
   x: number;
@@ -67,7 +75,7 @@ interface FlattenZone {
 
 const FLATS: FlattenZone[] = [
   { x: 0, z: 9, inner: 8, outer: 22, target: 0.95 },
-  { x: 1, z: -67, inner: 13, outer: 26, target: 2.35 },
+  { x: 1, z: -67, inner: 13, outer: 26, target: 0.95 },
   { x: -26, z: 12, inner: 3, outer: 8.5, target: 1.7 },
   { x: 34, z: -6, inner: 3, outer: 9, target: 1.2 },
   { x: -16, z: -42, inner: 3.5, outer: 9.5, target: 3.55 },
@@ -87,7 +95,7 @@ export interface PathSpec {
 export const PATH_SPECS: PathSpec[] = [
   {
     name: 'Pilgrim Road',
-    width: 3.2,
+    width: 1.5,
     points: [
       [0, 14],
       [1, 5],
@@ -102,7 +110,7 @@ export const PATH_SPECS: PathSpec[] = [
   },
   {
     name: 'Verdant Walk',
-    width: 2.5,
+    width: 1.2,
     points: [
       [0, 12],
       [-7, 12.8],
@@ -113,7 +121,7 @@ export const PATH_SPECS: PathSpec[] = [
   },
   {
     name: 'Tide Walk',
-    width: 2.7,
+    width: 1.3,
     points: [
       [0, 12],
       [9, 9.5],
@@ -124,7 +132,7 @@ export const PATH_SPECS: PathSpec[] = [
   },
   {
     name: 'Pool Lookout',
-    width: 2.0,
+    width: 0.9,
     points: [
       [34, -6],
       [36.2, -8],
@@ -133,7 +141,7 @@ export const PATH_SPECS: PathSpec[] = [
   },
   {
     name: 'Golden Way',
-    width: 2.2,
+    width: 1.1,
     points: [
       [-26, 12],
       [-32, 16.5],
@@ -144,10 +152,9 @@ export const PATH_SPECS: PathSpec[] = [
   },
   {
     name: 'Chapel Path',
-    width: 2.0,
+    width: 1.0,
     points: [
-      [0, 12],
-      [6, 15],
+      [5.5, 15.5],
       [12, 18],
       [17, 21],
       [22, 24],
@@ -157,7 +164,7 @@ export const PATH_SPECS: PathSpec[] = [
   },
   {
     name: 'Sun Steps',
-    width: 2.4,
+    width: 1.3,
     points: [
       [-1.5, -25],
       [-6, -30],
@@ -168,7 +175,7 @@ export const PATH_SPECS: PathSpec[] = [
   },
   {
     name: 'Ridge of Columns',
-    width: 2.5,
+    width: 1.3,
     points: [
       [-16, -42],
       [-11, -49],
@@ -179,22 +186,12 @@ export const PATH_SPECS: PathSpec[] = [
   },
   {
     name: 'Stargazer Path',
-    width: 1.7,
+    width: 0.9,
     points: [
       [-26, 12],
       [-30, 4],
       [-33, -3],
       [-36, -9],
-    ],
-  },
-  {
-    name: 'Meadow Shortcut',
-    width: 1.6,
-    points: [
-      [9, 9.5],
-      [14, 2],
-      [18, -5],
-      [21, -12],
     ],
   },
 ];
@@ -291,19 +288,37 @@ function eastEscarpment(x: number, z: number): number {
 
 function boundaryLift(x: number, z: number, out: number[]): number {
   const e = Math.max(Math.abs(x), Math.abs(z)) / TERRAIN_HALF;
-  let t = smoothstep(0.755, 1.0, e);
-  t = Math.pow(t, 1.35);
-  if (t <= 0.0001) {
-    out[0] = e;
-    return 0;
-  }
-  const ridge = ridged2(x * 0.033 + 7.1, z * 0.033 - 2.6, 3);
-  const broad = fbm2(x * 0.011 - 2.2, z * 0.011 + 9.5, 3);
-  const ribs = Math.pow(ridged2(x * 0.08 + 1.3, z * 0.08 + 4.4, 2), 2);
-  const h = t * (24 + ridge * 33 + broad * 15 + ribs * 7);
   out[0] = e;
-  return h;
+  // The ramparts begin late and climb gently, leaving an airy band of sky.
+  const t = Math.pow(smoothstep(0.80, 1.0, e), 1.5);
+  if (t <= 0.0001) return 0;
+  const angle = Math.atan2(z, x);
+  const ridge = ridged2(x * 0.028 + 7.1, z * 0.028 - 2.6, 3);
+  const broad = fbm2(x * 0.011 - 2.2, z * 0.011 + 9.5, 3);
+  const ribs = Math.pow(ridged2(x * 0.085 + 1.3, z * 0.085 + 4.4, 2), 2);
+  const chips = (noise2(x * 0.19 + 6.2, z * 0.19 - 3.7) - 0.5) * 4.5;
+  // Long saddles and broken teeth, never a uniform wall.
+  const gate =
+    0.36 +
+    0.64 *
+      smoothstep(
+        0.24,
+        0.72,
+        noise2(Math.cos(angle) * 2.3 + 4.4, Math.sin(angle) * 2.3 - 6.2),
+      );
+  const tooth =
+    Math.pow(
+      smoothstep(0.42, 0.88, noise2(Math.cos(angle) * 4.4 - 9, Math.sin(angle) * 4.4 + 2.3)),
+      2,
+    ) * 10;
+  let h = t * (7 + ridge * 10 + broad * 5 + ribs * 3.2 + tooth + chips) * gate;
+  // A deliberate low saddle north of the valley so the Crownless Arch owns
+  // the skyline instead of the wall behind it.
+  const saddle = smoothstep(14, 82, -z) * (1 - smoothstep(24, 62, Math.abs(x)));
+  h *= 1 - saddle * 0.64;
+  return Math.max(0, Math.min(h * 0.68, 19));
 }
+
 
 const _edgeOut = [0];
 
@@ -385,7 +400,7 @@ class StreamNetwork {
   /** out[0] = distance, out[1] = interpolated water level. */
   sample(x: number, z: number, out: number[]): void {
     let best = Infinity;
-    let level = 0.4;
+    let streamLevel = 0.4;
     for (const s of this.segments) {
       const abx = s.bx - s.ax;
       const abz = s.bz - s.az;
@@ -397,11 +412,11 @@ class StreamNetwork {
       const d = Math.sqrt(dx * dx + dz * dz);
       if (d < best) {
         best = d;
-        level = s.la + (s.lb - s.la) * t;
+        streamLevel = s.la + (s.lb - s.la) * t;
       }
     }
     out[0] = best;
-    out[1] = level;
+    out[1] = streamLevel;
   }
 }
 
@@ -438,10 +453,14 @@ const C_BED = new THREE.Color(PAL.pondBed);
 const C_BED_SAND = new THREE.Color(PAL.pondSand);
 const C_CLIFF = new THREE.Color(PAL.cliff);
 const C_CLIFF_LIGHT = new THREE.Color(PAL.cliffLight);
+const C_CLIFF_WARM = new THREE.Color(0xb7a28b);
 const C_STONE_SHADOW = new THREE.Color(PAL.stoneShadow);
 const C_MOSS = new THREE.Color(PAL.moss);
 const C_MOSS_DEEP = new THREE.Color(PAL.mossDeep);
 const C_SOIL = new THREE.Color(PAL.soil);
+const C_MOUNTAIN_HAZE = new THREE.Color(PAL.mountainHaze);
+const C_PATH_GOLD = new THREE.Color(0xc89f5f);
+const C_PATH_LIGHT = new THREE.Color(0xe3c080);
 const _tmpC = new THREE.Color();
 const _rockC = new THREE.Color();
 
@@ -589,12 +608,13 @@ export class Terrain {
     const uz = bz - az;
     const vx = cx - ax;
     const vz = cz - az;
-    const nx = uz * (hc - ha) - (hb - ha) * vz;
-    const ny = this.step * this.step;
-    const nz = (hb - ha) * ux - (hc - ha) * uz;
+    const nx = (hb - ha) * vz - uz * (hc - ha);
+    const ny = uz * vx - ux * vz;
+    const nz = ux * (hc - ha) - (hb - ha) * vx;
     const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
     const normalY = ny / nl;
-    this.faceColor(mx, mz, my, normalY, _tmpC);
+    const sunDot = (nx * SUN_DIR.x + ny * SUN_DIR.y + nz * SUN_DIR.z) / nl;
+    this.faceColor(mx, mz, my, normalY, sunDot, _tmpC);
     const rand = hash3(mx, my, mz, 881);
     const v = 0.945 + rand * 0.11;
     const r = _tmpC.r * v;
@@ -608,27 +628,32 @@ export class Terrain {
     return o;
   }
 
-  private faceColor(x: number, z: number, y: number, normalY: number, out: THREE.Color): void {
+  private faceColor(x: number, z: number, y: number, normalY: number, sunDot: number, out: THREE.Color): void {
     const patch = fbm2(x * 0.033 + 2.1, z * 0.033 - 8.4, 3);
     const hollow = fbm2(x * 0.047 - 5.4, z * 0.047 + 3.2, 3);
     const fine = fbm2(x * 0.15 + 1.7, z * 0.15 - 4.6, 2);
     const grain = noise2(x * 0.47, z * 0.47);
+    const clover = fbm2(x * 0.086 - 3.1, z * 0.086 + 6.2, 3);
 
     out.copy(C_GRASS_MID);
-    out.lerp(C_GRASS_DEEP, smoothstep(0.46, 0.72, hollow) * 0.8);
-    out.lerp(C_GRASS_TEAL, smoothstep(0.61, 0.86, hollow) * 0.28);
-    out.lerp(C_GRASS_LIGHT, smoothstep(0.42, 0.7, patch + normalY * 0.08) * 0.86);
-    out.lerp(C_GRASS_GOLD, smoothstep(0.64, 0.88, fine * 0.6 + patch * 0.55) * 0.45);
-    out.lerp(C_SOIL, smoothstep(0.72, 0.88, fine * 0.8 + grain * 0.2) * 0.12);
+    out.lerp(C_GRASS_DEEP, smoothstep(0.42, 0.7, hollow) * 0.78);
+    out.lerp(C_GRASS_TEAL, smoothstep(0.55, 0.82, clover) * 0.36);
+    out.lerp(C_GRASS_LIGHT, smoothstep(0.37, 0.69, patch + normalY * 0.1) * 0.92);
+    out.lerp(C_GRASS_GOLD, smoothstep(0.62, 0.88, fine * 0.55 + patch * 0.55) * 0.58);
+    out.lerp(C_GRASS_GOLD, clamp(sunDot, 0, 1) * smoothstep(0.35, 0.95, normalY) * 0.12);
+    out.lerp(C_SOIL, smoothstep(0.83, 0.95, fine * 0.7 + grain * 0.3) * 0.07);
 
-    // Path corridor painted as warm trodden sand.
+    // A narrow, warm ribbon of trodden gold — never a beige pavement. The
+    // spawn clearing is deliberately allowed to grow green again.
     const pathEdge = this.paths.edgeDistance(x, z);
-    if (pathEdge < 2.2) {
-      const pm = 1 - smoothstep(-0.4, 2.0, pathEdge);
-      _rockC.copy(C_SAND);
-      _rockC.lerp(C_SAND_PALE, smoothstep(0.5, 0.8, fine) * 0.65);
-      _rockC.lerp(C_PATH_EDGE, smoothstep(0.55, 0.9, grain) * 0.24);
-      out.lerp(_rockC, pm * 0.95);
+    if (pathEdge < 0.65) {
+      const pm = 1 - smoothstep(-0.1, 0.65, pathEdge);
+      const broken = 0.64 + 0.36 * smoothstep(0.34, 0.78, noise2(x * 0.72 + 2.4, z * 0.72 - 1.1));
+      const clearing = 1 - smoothstep(6, 13, Math.hypot(x, z - 10));
+      _rockC.copy(C_PATH_GOLD);
+      _rockC.lerp(C_PATH_LIGHT, smoothstep(0.42, 0.8, fine) * 0.72);
+      _rockC.lerp(C_PATH_EDGE, smoothstep(0.58, 0.9, grain) * 0.2);
+      out.lerp(_rockC, pm * 0.88 * broken * (1 - clearing * 0.9));
     }
 
     // Wet ground and lake beds.
@@ -650,37 +675,38 @@ export class Terrain {
     }
 
     if (water > 0) {
-      _rockC.copy(C_BED).lerp(C_BED_SAND, smoothstep(0.1, 0.7, fine) * 0.65);
-      _rockC.lerp(C_GRASS_TEAL, smoothstep(0.55, 0.9, grain) * 0.18);
+      _rockC.copy(C_BED).lerp(C_BED_SAND, smoothstep(0.1, 0.7, fine) * 0.55);
+      _rockC.lerp(C_GRASS_TEAL, smoothstep(0.55, 0.9, grain) * 0.22);
       out.lerp(_rockC, water);
     } else if (Number.isFinite(waterLevel) && y < waterLevel + 0.32) {
-      // Pale, water-worn shore.
       const shore = smoothstep(waterLevel + 0.32, waterLevel + 0.08, y);
-      _rockC.copy(C_BED_SAND).lerp(C_SAND_PALE, fine * 0.4);
-      out.lerp(_rockC, shore * 0.7);
+      _rockC.copy(C_BED_SAND).lerp(C_PATH_LIGHT, fine * 0.36);
+      out.lerp(_rockC, shore * 0.73);
     }
 
-    // Rock, cliffs and boundary mountains.
+    // Boundary cliffs: high, blue-violet and pre-hazed; lower faces mossy.
     const e = Math.max(Math.abs(x), Math.abs(z)) / TERRAIN_HALF;
-    const rockEdge = smoothstep(0.735, 0.86, e);
-    const rockHeight = smoothstep(14, 26, y);
-    const steep = smoothstep(0.82, 0.57, normalY);
-    const rockAmt = clamp(Math.max(rockEdge, rockHeight, steep * 0.78), 0, 1);
+    const rockEdge = smoothstep(0.735, 0.88, e);
+    const rockHeight = smoothstep(5, 14, y);
+    const steep = smoothstep(0.85, 0.61, normalY) * 0.64;
+    const rockAmt = clamp(Math.max(rockEdge * 0.96, rockHeight * 0.86, steep), 0, 1);
     if (rockAmt > 0.01) {
-      _rockC.copy(C_CLIFF).lerp(C_CLIFF_LIGHT, smoothstep(0.54, 0.84, normalY) * 0.8);
-      _rockC.lerp(C_STONE_SHADOW, smoothstep(0.5, 0.82, hollow) * 0.35);
-      if (y < 20) {
-        _rockC.lerp(C_MOSS, smoothstep(0.5, 0.78, patch + normalY * 0.2) * 0.5);
-        _rockC.lerp(C_MOSS_DEEP, smoothstep(0.6, 0.9, hollow) * 0.22);
+      _rockC.copy(C_CLIFF).lerp(C_CLIFF_LIGHT, smoothstep(0.45, 0.9, normalY + sunDot * 0.2) * 0.76);
+      _rockC.lerp(C_CLIFF_WARM, clamp(sunDot, 0, 1) * 0.2);
+      _rockC.lerp(C_STONE_SHADOW, smoothstep(0.48, 0.82, hollow) * 0.22);
+      if (y < 13) {
+        _rockC.lerp(C_MOSS, smoothstep(0.48, 0.78, patch + normalY * 0.2) * 0.46);
+        _rockC.lerp(C_MOSS_DEEP, smoothstep(0.58, 0.9, hollow) * 0.2);
       }
+      const haze = clamp(smoothstep(6, 20, y) * 0.48 + smoothstep(0.83, 0.99, e) * 0.48, 0, 1);
+      _rockC.lerp(C_MOUNTAIN_HAZE, haze * 0.58);
       out.lerp(_rockC, rockAmt);
     }
 
-    // A final painterly facet tint, slightly warmer in the light.
-    if (normalY > 0.7) out.multiplyScalar(1 + (normalY - 0.7) * 0.08);
-    // sun-warmed crests catch a little gold
-    const crest = smoothstep(0.66, 0.9, patch + grain * 0.2) * smoothstep(0.1, 0.7, normalY);
-    out.lerp(C_GRASS_GOLD, crest * 0.1);
+    // A final painterly facet tint, warmer where the sun lands.
+    if (normalY > 0.65) out.multiplyScalar(1 + (normalY - 0.65) * 0.1);
+    const crest = smoothstep(0.62, 0.9, patch + grain * 0.2) * smoothstep(0.1, 0.7, normalY);
+    out.lerp(C_GRASS_GOLD, crest * 0.09);
   }
 
   /** Exact final surface before water, trails and regions are baked into the grid. */
@@ -757,13 +783,13 @@ export class Terrain {
   }
 
   waterLevelNear(x: number, z: number): number {
-    let level = -Infinity;
+    let nearLevel = -Infinity;
     for (const body of this.water) {
-      if (pondNorm(x, z, body) < 1.1) level = Math.max(level, body.level);
+      if (pondNorm(x, z, body) < 1.1) nearLevel = Math.max(nearLevel, body.level);
     }
     this.stream.sample(x, z, _streamSample);
-    if (_streamSample[0] < STREAM_WIDTH + 1.4) level = Math.max(level, _streamSample[1]);
-    return level;
+    if (_streamSample[0] < STREAM_WIDTH + 1.4) nearLevel = Math.max(nearLevel, _streamSample[1]);
+    return nearLevel;
   }
 
   streamAt(x: number, z: number, out: number[]): void {

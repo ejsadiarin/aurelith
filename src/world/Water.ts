@@ -9,7 +9,7 @@ import {
   pondRadiusAt,
 } from './Terrain';
 import { MeshBuilder, rockGeometry, trs } from './geometry';
-import { hash1, lerp, mulberry32, noise2, smoothstep, TAU } from './noise';
+import { clamp, hash1, lerp, mulberry32, noise2, smoothstep, TAU } from './noise';
 import { mistTexture, sparkleTexture } from './textures';
 
 /* ------------------------------------------------------------------ */
@@ -91,33 +91,33 @@ const waterFrag = /* glsl */ `
 
     float flowA = fbm(p * 0.4 + vec2(t * 0.024, -t * 0.03));
     float flowB = fbm(p * 1.55 + vec2(-t * 0.11, t * 0.08));
-    vec3 col = mix(uDeep, uMid, smoothstep(0.28, 0.76, flowA));
-    col = mix(col, uShallow, smoothstep(0.5, 0.88, flowB) * 0.34);
-    col = mix(col, uSky, fres * 0.34);
+    float shore = smoothstep(0.04, 0.58, vFoam);
+    vec3 col = mix(uMid, uDeep, (1.0 - shore) * 0.36 + smoothstep(0.22, 0.8, flowA) * 0.34);
+    col = mix(col, uShallow, smoothstep(0.5, 0.88, flowB) * 0.3 + shore * 0.2);
+    col = mix(col, uSky, fres * 0.25);
 
     // Painted movement streaks.
     float streak = smoothstep(0.48, 0.86, fbm(vec2(p.x * 1.1, p.y * 2.2 + t * (0.22 + vFlow * 0.3))));
-    col += uFoam * streak * 0.055;
+    col += uShallow * streak * 0.07;
 
     // Sun glitter.
     vec3 refl = reflect(-uSunDir, n);
-    float spec = pow(max(dot(refl, viewDir), 0.0), 110.0);
-    float broad = pow(max(dot(refl, viewDir), 0.0), 16.0) * 0.09;
-    col += uSunColor * (spec * 1.4 + broad);
+    float spec = pow(max(dot(refl, viewDir), 0.0), 160.0);
+    float broad = pow(max(dot(refl, viewDir), 0.0), 14.0) * 0.035;
+    col += uSunColor * (spec * 0.95 + broad * 1.35);
 
-    // Shore and lip foam, painterly broken by noise.
+    // Shore and lip foam, broken into painterly lace by noise.
     float foamNoise = fbm(p * 2.4 + vec2(t * 0.09, -t * 0.13));
-    float foamEdge = smoothstep(0.35, 0.9, vFoam);
-    float foam = foamEdge * (0.3 + foamNoise * 0.9);
-    foam += smoothstep(0.78, 0.96, vFoam) * 0.3;
-    col = mix(col, uFoam, clamp(foam, 0.0, 0.82));
+    float shoreFoam = smoothstep(0.35, 0.82, vFoam) * smoothstep(0.38, 0.78, foamNoise);
+    float lipFoam = smoothstep(0.82, 1.0, vFoam) * 0.48;
+    col = mix(col, uFoam, clamp(shoreFoam * 0.73 + lipFoam, 0.0, 0.8));
 
     // Tiny caustic ribbons beneath the surface.
-    float caustic = smoothstep(0.68, 0.9, abs(fbm(p * 0.8 + vec2(t * 0.05, -t * 0.03)) - 0.5) * 2.4);
+    float caustic = smoothstep(0.7, 0.92, abs(fbm(p * 0.8 + vec2(t * 0.05, -t * 0.03)) - 0.5) * 2.4);
     col += uShallow * caustic * 0.08;
 
-    float alpha = mix(0.69, 0.92, fres) + clamp(foam, 0.0, 1.0) * 0.08;
-    alpha = clamp(alpha, 0.55, 0.96);
+    float alpha = mix(0.91, 0.985, fres) + clamp(lipFoam, 0.0, 1.0) * 0.06;
+    alpha = clamp(alpha, 0.88, 0.995);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -191,12 +191,12 @@ const fallFrag = /* glsl */ `
     // foam gathers on the lip too
     col = mix(col, uFoam, smoothstep(0.18, 0.0, uv.y) * 0.4);
     float edge = smoothstep(0.0, 0.12, uv.x) * smoothstep(1.0, 0.88, uv.x);
-    float alpha = (0.68 + lace * 0.24) * edge * smoothstep(0.0, 0.06, uv.y);
+    float alpha = (0.8 + lace * 0.2) * edge * smoothstep(0.0, 0.06, uv.y);
     vec3 viewDir = normalize(cameraPosition - vWorld);
     vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     float halo = pow(max(dot(viewDir, -uSunDir), 0.0), 1.5);
-    col += uSunColor * halo * 0.2;
-    gl_FragColor = vec4(col, alpha * 0.92);
+    col += uSunColor * halo * 0.24;
+    gl_FragColor = vec4(col, alpha * 0.97);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -218,15 +218,15 @@ interface FallTier {
 }
 
 const FALL_TIERS: FallTier[] = [
-  { topX: 59.8, topY: 9.1, bottomX: 59.1, bottomY: 6.0, z: -12, topW: 3.4, bottomW: 4.0, bow: 0.34 },
-  { topX: 59.0, topY: 5.95, bottomX: 58.55, bottomY: 3.0, z: -12.05, topW: 3.9, bottomW: 4.5, bow: 0.32 },
-  { topX: 58.5, topY: 2.95, bottomX: 58.72, bottomY: 0.78, z: -12.02, topW: 4.2, bottomW: 4.9, bow: 0.4 },
+  { topX: 59.7, topY: 9.1, bottomX: 58.9, bottomY: 6.0, z: -12, topW: 3.8, bottomW: 4.5, bow: 0.34 },
+  { topX: 58.85, topY: 5.95, bottomX: 58.35, bottomY: 3.0, z: -12.05, topW: 4.3, bottomW: 5.0, bow: 0.32 },
+  { topX: 58.3, topY: 2.95, bottomX: 58.55, bottomY: 0.78, z: -12.02, topW: 4.6, bottomW: 5.3, bow: 0.4 },
 ];
 
 const FALL_POOLS = [
-  { x: 59.75, y: 9.08, z: -12, r: 1.7 },
-  { x: 59.0, y: 5.98, z: -12, r: 1.5 },
-  { x: 58.5, y: 3.0, z: -12, r: 1.25 },
+  { x: 59.65, y: 9.08, z: -12, r: 1.75 },
+  { x: 58.85, y: 5.98, z: -12, r: 1.55 },
+  { x: 58.3, y: 3.0, z: -12, r: 1.3 },
 ];
 
 export class Water {
@@ -234,8 +234,8 @@ export class Water {
   private readonly terrain: Terrain;
   private readonly stillUniforms: Record<string, THREE.IUniform>;
   private readonly fallUniforms: Record<string, THREE.IUniform>;
-  private readonly mistUniforms: Record<string, THREE.IUniform>;
-  private readonly sparkleUniforms: Record<string, THREE.IUniform>;
+  private mistUniforms!: Record<string, THREE.IUniform>;
+  private sparkleUniforms!: Record<string, THREE.IUniform>;
   private readonly mistSprites: THREE.Sprite[] = [];
   private readonly pixelScale: number;
 
@@ -305,6 +305,7 @@ export class Water {
     this.group.add(this.buildCascadeRocks());
     this.group.add(this.buildMist());
     this.group.add(this.buildSparkles());
+    this.group.add(this.buildLilies());
   }
 
   /* ---------------------------------------------------------------- */
@@ -326,6 +327,7 @@ export class Water {
 
     for (const pool of FALL_POOLS) {
       this.pushDisc(pos, uv, foam, flow, pool.x, pool.y, pool.z, pool.r, pool.r, 24, 3, 0.55, 0.7);
+      this.pushFoamRing(pos, uv, foam, flow, pool.x, pool.y + 0.02, pool.z, pool.r * 0.55, pool.r * 1.14, 28, 0.9);
     }
 
     const g = new THREE.BufferGeometry();
@@ -419,40 +421,31 @@ export class Water {
     flow: number[],
     body: WaterBody,
   ): void {
-    const segments = 48;
-    const rings = 4;
-    for (let r = 0; r < rings; r++) {
-      const f0 = r / rings;
-      const f1 = (r + 1) / rings;
-      for (let i = 0; i < segments; i++) {
-        const a0 = (i / segments) * TAU;
-        const a1 = ((i + 1) / segments) * TAU;
-        const R0 = pondRadiusAt(a0, body);
-        const R1 = pondRadiusAt(a1, body);
-        const edge0 = 0.999 * R0;
-        const edge1 = 0.999 * R1;
-        const p0 = { x: body.x + Math.cos(a0) * edge0 * f0 * body.squash, z: body.z + Math.sin(a0) * edge0 * f0 / body.squash };
-        const p1 = { x: body.x + Math.cos(a1) * edge1 * f0 * body.squash, z: body.z + Math.sin(a1) * edge1 * f0 / body.squash };
-        const p2 = { x: body.x + Math.cos(a1) * edge1 * f1 * body.squash, z: body.z + Math.sin(a1) * edge1 * f1 / body.squash };
-        const p3 = { x: body.x + Math.cos(a0) * edge0 * f1 * body.squash, z: body.z + Math.sin(a0) * edge0 * f1 / body.squash };
-        const q0 = f0 * 0.5;
-        const q1 = f1 * 0.5;
-        const fv0 = smoothstep(0.66, 1.0, f0) * (body.kind === 'marsh' ? 0.8 : 0.62);
-        const fv1 = smoothstep(0.66, 1.0, f1) * (body.kind === 'marsh' ? 0.8 : 0.62);
-        const flowValue = body.kind === 'marsh' ? 0.15 : 0.25;
-        const push = (p: { x: number; z: number }, u: number, v: number, fv: number): void => {
-          pos.push(p.x, body.level, p.z);
-          uv.push(u, v);
-          foam.push(fv);
-          flow.push(flowValue);
-        };
-        push(p0, 0.5 + Math.cos(a0) * q0, 0.5 + Math.sin(a0) * q0, fv0);
-        push(p1, 0.5 + Math.cos(a1) * q0, 0.5 + Math.sin(a1) * q0, fv0);
-        push(p2, 0.5 + Math.cos(a1) * q1, 0.5 + Math.sin(a1) * q1, fv1);
-        push(p1, 0.5 + Math.cos(a1) * q0, 0.5 + Math.sin(a1) * q0, fv0);
-        push(p3, 0.5 + Math.cos(a0) * q1, 0.5 + Math.sin(a0) * q1, fv1);
-        push(p2, 0.5 + Math.cos(a1) * q1, 0.5 + Math.sin(a1) * q1, fv1);
-      }
+    const segments = 72;
+    const rim = 0.995;
+    const flowValue = body.kind === 'marsh' ? 0.15 : 0.25;
+    for (let i = 0; i < segments; i++) {
+      const a0 = (i / segments) * TAU;
+      const a1 = ((i + 1) / segments) * TAU;
+      const R0 = pondRadiusAt(a0, body) * rim;
+      const R1 = pondRadiusAt(a1, body) * rim;
+      const p0x = body.x + Math.cos(a0) * R0 * body.squash;
+      const p0z = body.z + Math.sin(a0) * R0 / body.squash;
+      const p1x = body.x + Math.cos(a1) * R1 * body.squash;
+      const p1z = body.z + Math.sin(a1) * R1 / body.squash;
+      // A watertight triangle fan; the shader supplies all the movement.
+      pos.push(body.x, body.level, body.z);
+      uv.push(0.5, 0.5);
+      foam.push(0.01);
+      flow.push(flowValue);
+      pos.push(p0x, body.level, p0z);
+      uv.push(0.5 + Math.cos(a0) * 0.5, 0.5 + Math.sin(a0) * 0.5);
+      foam.push(body.kind === 'marsh' ? 0.74 : 0.58);
+      flow.push(flowValue);
+      pos.push(p1x, body.level, p1z);
+      uv.push(0.5 + Math.cos(a1) * 0.5, 0.5 + Math.sin(a1) * 0.5);
+      foam.push(body.kind === 'marsh' ? 0.74 : 0.58);
+      flow.push(flowValue);
     }
   }
 
@@ -623,10 +616,12 @@ export class Water {
     const cliffLight = new THREE.Color(PAL.cliffLight);
     const painter = (c: THREE.Color, n: THREE.Vector3, center: THREE.Vector3): void => {
       const mossT = smoothstep(0.32, 0.82, n.y * 0.7 + noise2(center.x * 0.7, center.z * 0.7) * 0.5);
-      c.lerp(moss, mossT * 0.48);
-      c.lerp(mossDeep, mossT * 0.18);
-      c.lerp(cliffLight, Math.max(0, n.x) * 0.18);
-      if (center.y < 1.6) c.lerp(wet, 0.35);
+      c.lerp(moss, mossT * 0.46);
+      c.lerp(mossDeep, mossT * 0.16);
+      const sunFacing = clamp(-n.x * 0.54 + n.z * 0.4, 0, 1);
+      c.lerp(new THREE.Color(0xc0ae96), sunFacing * 0.26);
+      c.lerp(cliffLight, Math.max(0, n.y) * 0.12);
+      if (center.y < 1.8) c.lerp(wet, 0.3);
     };
 
     const addRock = (
@@ -639,35 +634,38 @@ export class Water {
       seed: number,
       yaw = 0,
     ): void => {
-      b.add(rockGeometry(seed, 1, 0.4), PAL.stoneShadow, {
+      b.add(rockGeometry(seed, 1, 0.4), PAL.stone, {
         matrix: trs(x, y, z, yaw, 0, 0, sx, sy, sz),
         variation: 0.16,
-        bakeLight: 0.06,
+        bakeLight: 0.04,
         painter,
       });
     };
 
-    // The cliff spine behind the sheets.
+    // A sheer east wall, held back behind the falling water. Its western
+    // faces stay clear of the sheets so the three tiers read from the meadow.
     const ground = (x: number, z: number): number => this.terrain.heightAt(x, z);
-    addRock(60.7, ground(60.7, -12) + 2.0, -12, 3.8, 3.2, 3.4, 22, 0.2);
-    addRock(60.4, ground(60.4, -8.7) + 3.0, -8.7, 3.2, 3.7, 2.5, 31, 0.8);
-    addRock(60.8, ground(60.8, -15.5) + 3.1, -15.5, 3.4, 3.9, 2.7, 44, -0.5);
-    addRock(61.5, 5.3, -12, 3.4, 3.4, 3.1, 57, 0.1);
-    addRock(61.9, 7.7, -9.3, 3.0, 2.9, 2.6, 68, 0.7);
-    addRock(62.0, 8.4, -14.7, 3.2, 3.1, 2.8, 77, -0.4);
-    addRock(61.4, 9.9, -12, 4.4, 2.4, 3.2, 89, 0.2);
-    addRock(60.2, 9.35, -12.05, 3.8, 1.0, 3.2, 96, 0.15);
+    addRock(62.6, ground(62.6, -12) + 2.0, -12, 2.8, 3.2, 3.0, 22, 0.2);
+    addRock(62.8, ground(62.8, -8.7) + 2.5, -8.7, 2.4, 3.3, 2.4, 31, 0.8);
+    addRock(62.8, ground(62.8, -15.4) + 2.6, -15.4, 2.4, 3.4, 2.5, 44, -0.5);
+    addRock(63.0, 6.3, -12, 3.2, 2.8, 2.7, 57, 0.1);
+    addRock(63.1, 9.0, -9.2, 2.6, 2.5, 2.2, 68, 0.7);
+    addRock(63.0, 9.4, -14.8, 2.7, 2.7, 2.3, 77, -0.4);
+    addRock(62.0, 10.35, -12, 2.8, 1.5, 2.5, 89, 0.2);
 
-    // Flanking outcrops.
-    addRock(59.6, ground(59.6, -5.6) + 1.6, -5.6, 2.3, 2.2, 2.1, 103, 0.4);
-    addRock(59.9, ground(59.9, -18.4) + 1.8, -18.4, 2.5, 2.4, 2.1, 110, -0.6);
-    addRock(58.9, ground(58.9, -2.4) + 1.0, -2.4, 1.6, 1.3, 1.4, 117, 0.9);
+    // Flanking outcrops keep the falls framed like a shrine mouth.
+    addRock(60.2, ground(60.2, -6.6) + 1.9, -6.6, 1.9, 2.4, 1.9, 103, 0.4);
+    addRock(60.1, ground(60.1, -17.4) + 2.1, -17.4, 2.1, 2.6, 2.0, 110, -0.6);
+    addRock(58.8, ground(58.8, -2.8) + 1.0, -2.8, 1.5, 1.2, 1.4, 117, 0.9);
+    addRock(59.4, ground(59.4, -20.4) + 1.1, -20.4, 1.6, 1.3, 1.4, 123, -0.2);
 
-    // Ledges that hold the tier pools.
-    addRock(59.0, 5.65, -12, 2.35, 0.55, 2.3, 121, 0.1);
-    addRock(59.3, 4.2, -12.1, 1.7, 1.8, 1.8, 132, 0.6);
-    addRock(58.35, 2.7, -12.1, 2.2, 0.5, 2.0, 141, -0.3);
-    addRock(58.8, 1.7, -12.1, 1.4, 1.3, 1.5, 152, 0.4);
+    // Low shelves sit beneath the water, never in front of the falls.
+    addRock(60.0, 5.58, -12, 1.3, 0.42, 2.0, 132, 0.1);
+    addRock(59.9, 2.48, -12, 1.05, 0.38, 1.8, 141, -0.3);
+
+    // Wading stones at the plunge pool, off to either side of the foam.
+    addRock(57.6, 0.35, -9.2, 0.8, 0.55, 0.7, 148, 0.5);
+    addRock(58.0, 0.28, -15.2, 0.9, 0.6, 0.8, 151, -0.4);
 
     // Pond-shore boulders and half-submerged stones.
     const rnd = mulberry32(5001);
@@ -678,7 +676,8 @@ export class Water {
       const x = main.x + Math.cos(a) * r * main.squash;
       const z = main.z + Math.sin(a) * r / main.squash;
       if (x < 41 && z > -16 && z < -6) continue;
-      const s = 0.45 + rnd() * 1.35;
+      if (Math.hypot(x - 34, z + 6) < 8.5) continue;
+      const s = 0.4 + rnd() * 0.95;
       b.add(rockGeometry(200 + i, rnd() > 0.5 ? 1 : 0, 0.45), PAL.stone, {
         matrix: trs(x, this.terrain.heightAt(x, z) + s * 0.22, z, rnd() * TAU, 0, 0, s * (1 + rnd() * 0.4), s * 0.7, s),
         variation: 0.13,
@@ -714,7 +713,7 @@ export class Water {
         const d = 2.0 + hash1(i * 9 + side) * 1.4;
         const x = n.x + nx * d * side;
         const z = n.z + nz * d * side;
-        const s = 0.28 + hash1(i * 11 + side) * 0.75;
+        const s = 0.22 + hash1(i * 11 + side) * 0.45;
         b.add(rockGeometry(400 + i * 3 + side, 0, 0.4), PAL.stone, {
           matrix: trs(x, this.terrain.heightAt(x, z) + s * 0.25, z, hash1(i + side) * TAU, 0, 0, s * 1.2, s * 0.65, s),
           variation: 0.12,
@@ -738,22 +737,22 @@ export class Water {
 
   private buildMist(): THREE.Group {
     const group = new THREE.Group();
-    const count = 160;
+    const count = 230;
     const positions = new Float32Array(count * 3);
     const phases = new Float32Array(count);
     const sizes = new Float32Array(count);
     const speeds = new Float32Array(count);
     const rnd = mulberry32(812);
     for (let i = 0; i < count; i++) {
-      const base = i < 90 ? 0 : i < 125 ? 1 : 2;
+      const base = i < 140 ? 0 : i < 190 ? 1 : 2;
       const anchor = FALL_POOLS[base];
       const a = rnd() * TAU;
-      const r = Math.sqrt(rnd()) * (base === 0 ? 4.6 : 2.4);
+      const r = Math.sqrt(rnd()) * (base === 0 ? 4.8 : 2.6);
       positions[i * 3] = anchor.x + Math.cos(a) * r * 0.8;
       positions[i * 3 + 1] = anchor.y - 0.3;
       positions[i * 3 + 2] = anchor.z + Math.sin(a) * r;
       phases[i] = rnd();
-      sizes[i] = 1.5 + rnd() * 3.8;
+      sizes[i] = 1.4 + rnd() * 4.4;
       speeds[i] = 0.035 + rnd() * 0.055;
     }
     const geo = new THREE.BufferGeometry();
@@ -803,7 +802,7 @@ export class Water {
           float c = cos(vRot);
           vec2 q = mat2(c, -s, s, c) * p + 0.5;
           vec4 tex = texture2D(uMap, q);
-          gl_FragColor = vec4(uColor, tex.a * vAlpha * 0.2);
+          gl_FragColor = vec4(uColor, tex.a * vAlpha * 0.27);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -839,6 +838,57 @@ export class Water {
     }
 
     return group;
+  }
+
+  private buildLilies(): THREE.Mesh {
+    const b = new MeshBuilder();
+    const rnd = mulberry32(3077);
+    const main = WATER_BODIES[0];
+    for (let i = 0; i < 18; i++) {
+      const a = rnd() * TAU;
+      const r = Math.sqrt(rnd()) * 0.68;
+      const x = main.x + Math.cos(a) * main.radius * r * main.squash;
+      const z = main.z + Math.sin(a) * main.radius * r / main.squash;
+      const rr = 0.3 + rnd() * 0.48;
+      b.add(new THREE.CircleGeometry(1, 7), i % 4 === 0 ? PAL.grassTeal : PAL.grassDeep, {
+        matrix: trs(x, main.level + 0.045 + i * 0.0002, z, rnd() * TAU, -Math.PI / 2, 0, rr, rr * (0.72 + rnd() * 0.3), 1),
+        variation: 0.12,
+      });
+      if (i % 3 === 0) {
+        b.add(new THREE.ConeGeometry(0.11, 0.22, 5), i % 2 ? PAL.blossomPale : PAL.blossom, {
+          matrix: trs(x, main.level + 0.14, z, rnd() * TAU, 0.1, 0.1),
+          variation: 0.1,
+        });
+        b.add(new THREE.SphereGeometry(0.045, 5, 3), PAL.goldBright, {
+          matrix: trs(x, main.level + 0.22, z),
+          variation: 0.08,
+        });
+      }
+    }
+    // A few in the marsh.
+    for (let i = 0; i < 5; i++) {
+      const body = WATER_BODIES[1];
+      const a = rnd() * TAU;
+      const r = Math.sqrt(rnd()) * 0.65;
+      const x = body.x + Math.cos(a) * body.radius * r * body.squash;
+      const z = body.z + Math.sin(a) * body.radius * r / body.squash;
+      b.add(new THREE.CircleGeometry(1, 7), PAL.grassTeal, {
+        matrix: trs(x, body.level + 0.04, z, rnd() * TAU, -Math.PI / 2, 0, 0.26 + rnd() * 0.3, 0.22 + rnd() * 0.22, 1),
+        variation: 0.1,
+      });
+    }
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      flatShading: true,
+      roughness: 0.86,
+      metalness: 0,
+      side: THREE.DoubleSide,
+      dithering: true,
+    });
+    const mesh = new THREE.Mesh(b.build(), mat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    return mesh;
   }
 
   private buildSparkles(): THREE.Points {

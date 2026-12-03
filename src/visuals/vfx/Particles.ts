@@ -410,8 +410,8 @@ export class ShardField {
     const material = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.9,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.94,
+      blending: THREE.NormalBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
       toneMapped: true,
@@ -527,15 +527,17 @@ export class ShardField {
       s.rz += s.sz * step;
 
       const t = 1 - s.life / s.maxLife;
-      const alpha = smooth01(t / 0.04) * (1 - smooth01((t - 0.62) / 0.38));
-      const shrink = 0.45 + 0.55 * (1 - t);
-      const scale = s.size * shrink;
+      // Fade by scale rather than by colour: shards use normal transparent
+      // blending, so darkening the instance colour would read as black.
+      const grow = 0.6 + 0.4 * smooth01(t / 0.06);
+      const shrink = 1 - smooth01((t - 0.58) / 0.42);
+      const scale = s.size * grow * shrink;
       _shardPos.set(s.x, s.y, s.z);
       _shardQuat.setFromEuler(_shardEuler.set(s.rx, s.ry, s.rz));
       _shardScale.set(scale, scale, scale);
       _shardMatrix.compose(_shardPos, _shardQuat, _shardScale);
       this.mesh.setMatrixAt(i, _shardMatrix);
-      _shardColor.setRGB(s.cr * alpha, s.cg * alpha, s.cb * alpha);
+      _shardColor.setRGB(s.cr, s.cg, s.cb);
       this.mesh.setColorAt(i, _shardColor);
       s.drawn = true;
     }

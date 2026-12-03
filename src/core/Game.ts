@@ -3,7 +3,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { AudioDirector } from '../audio/Audio';
+import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { Mage } from '../visuals/Mage';
 import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
@@ -45,6 +48,7 @@ const PLAYER_BOUNDS = { x: 71, zMin: -75, zMax: 71 };
 const _vecA = new THREE.Vector3();
 const _vecB = new THREE.Vector3();
 const _vecC = new THREE.Vector3();
+const _vecD = new THREE.Vector3();
 const _screen = new THREE.Vector3();
 
 function smoothstep(value: number): number {
@@ -70,7 +74,8 @@ export class Game {
   private camera: THREE.PerspectiveCamera;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
-  private clock = new THREE.Clock();
+  private fxaa: ShaderPass;
+  private timer = new THREE.Timer();
   private elapsed = 0;
   private mode: GameMode = 'title';
   private started = false;
@@ -78,6 +83,7 @@ export class Game {
 
   private world: World;
   private mage: Mage;
+  private mageLod!: DetailLod;
   private vfx: SpellVfx;
   private audio: AudioDirector;
   private enemies: EnemyManager;
@@ -103,14 +109,15 @@ export class Game {
   private pointerNDC = new THREE.Vector2(0, 0);
   private pointerInside = false;
   private pointerDirty = false;
+  private lastAimSample = -1;
   private aimPoint: THREE.Vector3 | null = null;
   private hoveredEnemy: Enemy | null = null;
   private raycaster = new THREE.Raycaster();
   private orbitDragging = false;
   private lastPointer = new THREE.Vector2();
   private cameraYaw = 0;
-  private cameraPitch = 0.37;
-  private cameraDistance = 13.4;
+  private cameraPitch = 0.3;
+  private cameraDistance = 9.8;
   private cameraLookTarget = new THREE.Vector3();
   private introFromPos = new THREE.Vector3();
   private introFromLook = new THREE.Vector3();
@@ -139,6 +146,7 @@ export class Game {
 
   constructor(container: HTMLElement) {
     this.container = container;
+    this.timer.connect(document);
     const canvasHost = container;
 
     this.renderer = new THREE.WebGLRenderer({
@@ -152,7 +160,7 @@ export class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.id = 'game-canvas';
     this.renderer.domElement.tabIndex = 0;
     this.renderer.domElement.setAttribute(
@@ -177,15 +185,25 @@ export class Game {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.42,
-      0.62,
-      0.86,
+      0.36,
+      0.56,
+      0.88,
     );
     this.composer.addPass(this.bloom);
+    this.fxaa = new ShaderPass(FXAAShader);
+    const captureRatio = Math.min(window.devicePixelRatio || 1, 1.65);
+    this.fxaa.material.uniforms['resolution'].value.set(
+      1 / (window.innerWidth * captureRatio),
+      1 / (window.innerHeight * captureRatio),
+    );
+    this.composer.addPass(this.fxaa);
     this.composer.addPass(new OutputPass());
 
     this.world = new World(this.scene, this.renderer);
     this.mage = new Mage(this.scene);
+    this.mage.staffOrb.userData.noLod = true;
+    this.mageLod = new DetailLod(this.mage.root, 0.09);
+    pruneShadowCasters(this.mage.root, 60);
     this.vfx = new SpellVfx(this.scene);
     this.audio = new AudioDirector();
 
@@ -269,10 +287,15 @@ export class Game {
     const onResize = (): void => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.65);
+      this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+      this.composer.setPixelRatio(ratio);
       this.composer.setSize(window.innerWidth, window.innerHeight);
+      this.fxaa.material.uniforms['resolution'].value.set(
+        1 / (window.innerWidth * ratio),
+        1 / (window.innerHeight * ratio),
+      );
     };
     window.addEventListener('resize', onResize);
     this.disposers.push(() => window.removeEventListener('resize', onResize));
@@ -417,8 +440,8 @@ export class Game {
       event.preventDefault();
       this.cameraDistance = THREE.MathUtils.clamp(
         this.cameraDistance + Math.sign(event.deltaY) * 0.85,
-        8.2,
-        18.5,
+        6.2,
+        17.5,
       );
     };
 
@@ -527,7 +550,8 @@ export class Game {
   private animate(): void {
     if (this.destroyed) return;
     requestAnimationFrame(this.animate);
-    const raw = this.clock.getDelta();
+    this.timer.update();
+    const raw = this.timer.getDelta();
     const dt = Math.min(0.05, Math.max(0.0001, raw));
     this.elapsed += dt;
 
@@ -699,18 +723,18 @@ export class Game {
       this.playerPos.x = nextX;
       this.playerPos.z = nextZ;
       this.playerPos.y = nextHeight;
-    } else if (this.moveTarget) {
-      this.moveTarget = null;
+      this.playerFacing = Math.atan2(dx, dz);
+      return speed;
     }
-
+    if (this.moveTarget) this.moveTarget = null;
     this.playerFacing = Math.atan2(dx, dz);
-    return speed;
+    return 0;
   }
 
   private updateFacing(dt: number): void {
     if (!this.mage) return;
-    // Casting and marked enemies take precedence over the direction of travel.
-    if (this.selectedEnemy?.alive) {
+    // While running, the body follows the feet. On a planted cast, it turns to the mark.
+    if (this.playerSpeed < 0.2 && this.selectedEnemy?.alive) {
       const dist = distanceXZ(this.playerPos, this.selectedEnemy.pos);
       if (dist < 16) {
         this.playerFacing = Math.atan2(
@@ -726,6 +750,7 @@ export class Game {
 
   private updateMage(dt: number): void {
     if (!this.mage) return;
+    this.mageLod.update(this.camera.position.distanceTo(this.playerPos));
     this.mage.root.position.copy(this.playerPos);
     this.mage.setFacing(this.playerFacing, false);
     if (this.castTimer > 0) this.castTimer = Math.max(0, this.castTimer - dt);
@@ -738,7 +763,9 @@ export class Game {
 
     if (this.pilgrim) {
       let alpha = 1;
-      if (this.pilgrim.invuln > 0 && !this.pilgrim.dead) {
+      if (this.pilgrim.dead) {
+        alpha = 0.42;
+      } else if (this.pilgrim.invuln > 0) {
         alpha = 0.78 + Math.sin(this.elapsed * 34) * 0.12;
       }
       if (alpha !== this.lastAlpha) {
@@ -750,12 +777,12 @@ export class Game {
 
   private updateTitleCamera(dt: number, immediate: boolean): void {
     const center = this.world.locations.start;
-    const sway = Math.sin(this.elapsed * 0.13) * 2.1;
-    const desiredX = center.x + 3.2 + sway;
-    const desiredY = center.y + 6.4 + Math.sin(this.elapsed * 0.1) * 0.22;
-    const desiredZ = center.z + 14.4;
+    const sway = Math.sin(this.elapsed * 0.13) * 1.35;
+    const desiredX = center.x + 2.4 + sway;
+    const desiredY = center.y + 4.2 + Math.sin(this.elapsed * 0.1) * 0.16;
+    const desiredZ = center.z + 9.5;
     _vecA.set(desiredX, desiredY, desiredZ);
-    _vecB.set(center.x - 1.1, center.y + 2.8, center.z - 1.4);
+    _vecB.set(center.x - 0.8, center.y + 3.0, center.z - 1.0);
     if (immediate) {
       this.camera.position.copy(_vecA);
       this.cameraLookTarget.copy(_vecB);
@@ -769,8 +796,8 @@ export class Game {
 
   private updateIntroCamera(dt: number): void {
     const progress = smoothstep(this.introTime / INTRO_DURATION);
-    const follow = this.getFollowPosition();
-    const look = _vecC.copy(this.playerPos).add(new THREE.Vector3(0, 1.4, 0));
+    const follow = _vecD.copy(this.getFollowPosition());
+    const look = _vecC.copy(this.playerPos).add(_vecB.set(0, 1.55, 0));
     _vecA.copy(this.introFromPos).lerp(follow, progress);
     _vecA.y += Math.sin(progress * Math.PI) * 1.6;
     _vecA.x += Math.sin(progress * Math.PI) * 1.1;
@@ -798,7 +825,7 @@ export class Game {
     const lookDamping = 1 - Math.exp(-(slow ? 2.8 : 8.5) * dt);
     const desired = this.getFollowPosition();
     this.camera.position.lerp(desired, damping);
-    _vecB.copy(this.playerPos).add(_vecA.set(0, 1.4, 0));
+    _vecB.copy(this.playerPos).add(_vecA.set(0, 1.55, 0));
     this.cameraLookTarget.lerp(_vecB, lookDamping);
 
     if (this.mode === 'playing' && this.pilgrim && !this.pilgrim.dead) {
@@ -877,7 +904,7 @@ export class Game {
 
   private updateAudioMood(): void {
     let mood: 'explore' | 'combat' | 'boss' | 'victory' = 'explore';
-    if (this.mode === 'victory') mood = 'victory';
+    if (this.mode === 'victory' || this.victoryTimer > 0) mood = 'victory';
     else if (this.enemies.activeBoss) mood = 'boss';
     else if (this.inCombat) mood = 'combat';
     if (mood !== this.currentMood && this.started) {
@@ -899,6 +926,8 @@ export class Game {
       }
       return;
     }
+    if (this.elapsed - this.lastAimSample < 0.045) return;
+    this.lastAimSample = this.elapsed;
     this.pointerDirty = false;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const hover = this.enemies.raycast(this.raycaster);
@@ -909,7 +938,7 @@ export class Game {
       this.aimPoint = hover.pos.clone();
       return;
     }
-    const ground = this.world.raycastGround(this.raycaster);
+    const ground = this.groundAlongRay(this.raycaster.ray);
     if (!ground) {
       this.aimMarker.visible = false;
       this.aimPoint = null;
@@ -988,13 +1017,52 @@ export class Game {
 
   private groundAtPointer(): THREE.Vector3 | null {
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-    const point = this.world.raycastGround(this.raycaster);
+    const point = this.groundAlongRay(this.raycaster.ray);
     if (!point) return null;
     return new THREE.Vector3(
       THREE.MathUtils.clamp(point.x, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x),
       point.y,
       THREE.MathUtils.clamp(point.z, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax),
     );
+  }
+
+  /**
+   * Heightfield ray march. The rendered terrain is a dense mesh; walking its
+   * triangles on every cursor move is needless. Sampling `heightAt` across the
+   * ray and refining the crossing is far cheaper and exact to the same surface.
+   */
+  private groundAlongRay(ray: THREE.Ray): THREE.Vector3 | null {
+    if (ray.direction.y > 0.02) return null;
+    let previous = 0.4;
+    let previousDiff = ray.origin.y - this.world.heightAt(ray.origin.x, ray.origin.z);
+    if (previousDiff < 0) previousDiff = 0.01;
+    const maxDistance = 165;
+    const coarseStep = 0.75;
+    for (let distance = previous + coarseStep; distance <= maxDistance; distance += coarseStep) {
+      const x = ray.origin.x + ray.direction.x * distance;
+      const z = ray.origin.z + ray.direction.z * distance;
+      if (Math.abs(x) > 108 || Math.abs(z) > 108) break;
+      const y = ray.origin.y + ray.direction.y * distance;
+      const diff = y - this.world.heightAt(x, z);
+      if (diff <= 0 && previousDiff > 0) {
+        let low = previous;
+        let high = distance;
+        for (let iteration = 0; iteration < 11; iteration += 1) {
+          const mid = (low + high) * 0.5;
+          const mx = ray.origin.x + ray.direction.x * mid;
+          const mz = ray.origin.z + ray.direction.z * mid;
+          const my = ray.origin.y + ray.direction.y * mid;
+          if (my - this.world.heightAt(mx, mz) > 0) low = mid;
+          else high = mid;
+        }
+        const hitX = ray.origin.x + ray.direction.x * high;
+        const hitZ = ray.origin.z + ray.direction.z * high;
+        return new THREE.Vector3(hitX, this.world.heightAt(hitX, hitZ), hitZ);
+      }
+      previous = distance;
+      previousDiff = diff;
+    }
+    return null;
   }
 
   private selectEnemy(enemy: Enemy, approach = true): void {
@@ -1339,6 +1407,7 @@ export class Game {
       this.mode = 'victory';
       this.playerSpeed = 0;
       this.clearTarget();
+      this.aimMarker.visible = false;
       this.ui.setInteraction(null);
       this.ui.showVictory(
         this.pilgrim?.playTime ?? 0,
@@ -1439,6 +1508,18 @@ export class Game {
     this.bossSpawned = true;
     this.activeShrine = null;
     this.clearTarget();
+    this.moveTarget = null;
+    const crown = this.world.locations.crown;
+    const entryZ = crown.z + 11;
+    this.playerPos.set(crown.x, this.world.heightAt(crown.x, entryZ), entryZ);
+    this.playerFacing = Math.PI;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.3;
+    this.cameraDistance = 9.8;
+    this.camera.position.copy(this.getFollowPosition());
+    this.cameraLookTarget.copy(this.playerPos).add(_vecA.set(0, 1.55, 0));
+    this.camera.lookAt(this.cameraLookTarget);
+    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.5);
     const boss = this.enemies.spawnBoss(this.pilgrim.level);
     this.audio.bossAwaken();
     this.audio.setMood('boss');
@@ -1593,6 +1674,8 @@ export class Game {
   private handleBossDefeated(): void {
     if (!this.pilgrim || this.pilgrim.bossDefeated) return;
     this.pilgrim.bossDefeated = true;
+    this.pilgrim.invuln = 6;
+    this.combatTimer = 0;
     this.bossSpawned = false;
     this.victoryTimer = 3.5;
     this.lastBossClear = this.elapsed;
@@ -1680,6 +1763,7 @@ export class Game {
     this.playerSpeed = 0;
     this.castTimer = 0;
     this.clearTarget();
+    this.aimMarker.visible = false;
     this.ui.showDeath();
     this.ui.setInteraction(null);
     this.mage.setTransparent(0.42);
@@ -1716,10 +1800,11 @@ export class Game {
     this.ui.hideBoss();
     this.uiBossVisible = false;
     this.cameraYaw = 0;
-    this.cameraPitch = 0.37;
-    this.cameraDistance = 13.4;
-    this.introFromPos.copy(this.camera.position);
-    this.cameraLookTarget.copy(this.playerPos).add(_vecA.set(0, 1.4, 0));
+    this.cameraPitch = 0.3;
+    this.cameraDistance = 9.8;
+    this.camera.position.copy(this.getFollowPosition());
+    this.cameraLookTarget.copy(this.playerPos).add(_vecA.set(0, 1.55, 0));
+    this.camera.lookAt(this.cameraLookTarget);
     this.refreshQuest();
     this.ui.setQuest(this.buildQuestState());
     this.ui.showTutorial('The light returns. The Halo Stones are patient.', 4400);
@@ -1817,6 +1902,9 @@ export class Game {
     this.pilgrim = new Pilgrim(save);
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setMuted(this.pilgrim.muted);
+    this.hintSet.clear();
+    this.lastInteractLabel = '';
+    this.uiBossVisible = false;
     this.playerPos.copy(this.world.locations.start);
     this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     this.playerFacing = Math.PI;
@@ -1832,14 +1920,15 @@ export class Game {
     this.victoryShown = false;
     this.strikeQueue = [];
     this.clearTarget();
+    this.aimMarker.visible = false;
     this.moveTarget = null;
     this.combatTimer = 0;
     this.inCombat = false;
     this.panelPaused = false;
     this.saveAccumulator = 0;
     this.cameraYaw = 0;
-    this.cameraPitch = 0.37;
-    this.cameraDistance = 13.4;
+    this.cameraPitch = 0.3;
+    this.cameraDistance = 9.8;
 
     for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
       this.world.awakenShrine(id, this.pilgrim.litShrines[id]);
@@ -1857,8 +1946,16 @@ export class Game {
     this.currentMood = 'explore';
 
     this.introTime = 0;
-    this.introFromPos.copy(this.camera.position);
-    this.introFromLook.copy(this.cameraLookTarget);
+    this.introFromPos.set(
+      this.world.locations.start.x + 8.6,
+      this.world.locations.start.y + 9.6,
+      this.world.locations.start.z + 18.5,
+    );
+    this.introFromLook.set(
+      this.world.locations.start.x + 0.6,
+      this.world.locations.start.y + 3.6,
+      this.world.locations.start.z - 18,
+    );
     this.mode = 'intro';
     this.ui.enterGame();
     this.ui.setQuest(this.buildQuestState());
@@ -1867,9 +1964,11 @@ export class Game {
     this.ui.showBanner(
       'THE HALO FIELDS',
       'The Last Green Dream',
-      this.pilgrim.litShrineCount >= 3
-        ? 'The Crownless Arch is waiting.'
-        : 'Awaken the three Halo Stones.',
+      this.pilgrim.bossDefeated
+        ? 'The dawn remembers. Wander in the light.'
+        : this.pilgrim.litShrineCount >= 3
+          ? 'The Crownless Arch is waiting.'
+          : 'Awaken the three Halo Stones.',
       5000,
     );
     this.ui.setMuted(this.pilgrim.muted);

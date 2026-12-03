@@ -71,7 +71,6 @@ export function createToonGradient(steps: [number, number, number] = [104, 178, 
 export interface ToonOptions {
   vertexColors?: boolean;
   side?: THREE.Side;
-  flatShading?: boolean;
   emissive?: THREE.ColorRepresentation;
   emissiveIntensity?: number;
   transparent?: boolean;
@@ -90,7 +89,6 @@ export function toon(
     gradientMap: gradient,
     vertexColors: opts.vertexColors ?? false,
     side: opts.side ?? THREE.FrontSide,
-    flatShading: opts.flatShading ?? false,
     fog: opts.fog ?? true,
   });
   if (opts.emissive !== undefined) m.emissive.set(opts.emissive);
@@ -343,6 +341,86 @@ export function tubeGeometry(
 ): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points, closed, 'catmullrom', 0.5);
   return new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, closed);
+}
+
+export interface LockOptions {
+  length: number;
+  widthTop: number;
+  widthBottom: number;
+  thicknessTop: number;
+  thicknessBottom: number;
+  rows?: number;
+  radial?: number;
+  curveX?: number;
+  curveZ?: number;
+  colorTop?: THREE.ColorRepresentation;
+  colorBottom?: THREE.ColorRepresentation;
+  edgeShade?: number;
+}
+
+/**
+ * A soft, flattened tapered lock of hair (closed volume, rounded highlights).
+ * Hangs down −Y; width across X, thickness across Z. Vertex colours shade the
+ * rounded cross-section so it reads as a sculpted ribbon, not paper.
+ */
+export function lockGeometry(opts: LockOptions): THREE.BufferGeometry {
+  const rows = opts.rows ?? 3;
+  const radial = opts.radial ?? 6;
+  const hasColor = opts.colorTop !== undefined && opts.colorBottom !== undefined;
+  const cTop = hasColor ? new THREE.Color(opts.colorTop) : null;
+  const cBottom = hasColor ? new THREE.Color(opts.colorBottom) : null;
+  const tmp = new THREE.Color();
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    const w = lerp(opts.widthTop, opts.widthBottom, Math.pow(t, 0.9)) * (1 + 0.04 * Math.sin(Math.PI * t));
+    const th = lerp(opts.thicknessTop, opts.thicknessBottom, t) * (1 + 0.06 * Math.sin(Math.PI * t));
+    const cx = (opts.curveX ?? 0) * t * t;
+    const cz = (opts.curveZ ?? 0) * t * t;
+    const y = -opts.length * t;
+    for (let j = 0; j < radial; j++) {
+      const a = (j / radial) * TAU;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      positions.push(cx + sa * w * 0.5, y, cz + ca * th * 0.5);
+      if (hasColor) {
+        tmp.copy(cTop!).lerp(cBottom!, t);
+        const edge = 1 - (opts.edgeShade ?? 0.08) * Math.abs(ca);
+        const front = 0.94 + 0.09 * ca;
+        colors.push(tmp.r * front * edge, tmp.g * front * edge, tmp.b * front * edge);
+      }
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let j = 0; j < radial; j++) {
+      const j2 = (j + 1) % radial;
+      const a = r * radial + j;
+      const b = r * radial + j2;
+      const c = (r + 1) * radial + j2;
+      const d = (r + 1) * radial + j;
+      indices.push(a, d, c, a, c, b);
+    }
+  }
+  // Close the tip with a tiny fan.
+  const tipCenter = positions.length / 3;
+  positions.push(opts.curveX ?? 0, -opts.length, opts.curveZ ?? 0);
+  const base = rows * radial;
+  for (let j = 0; j < radial; j++) {
+    const j2 = (j + 1) % radial;
+    indices.push(tipCenter, base + j, base + j2);
+    if (hasColor) {
+      tmp.copy(cBottom!);
+      colors.push(tmp.r, tmp.g, tmp.b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (hasColor) g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
 }
 
 /**

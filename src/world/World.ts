@@ -1,0 +1,194 @@
+import * as THREE from 'three';
+import { FOG_COLOR, PAL, SUN_DIR } from './palette';
+import {
+  CROWN_POS,
+  SHRINE_POS,
+  START_POS,
+  TREE_POS,
+  WATERFALL_POS,
+  Terrain,
+} from './Terrain';
+import { Sky } from './Sky';
+import { Water } from './Water';
+import { Flora } from './Flora';
+import { Ruins } from './Ruins';
+import { Arch } from './Arch';
+import { Shrines, type ShrineId } from './Shrines';
+
+export type { ShrineId } from './Shrines';
+
+export interface WorldLocations {
+  start: THREE.Vector3;
+  shrines: Record<ShrineId, THREE.Vector3>;
+  crown: THREE.Vector3;
+  tree: THREE.Vector3;
+  waterfall: THREE.Vector3;
+}
+
+const SHADOW_RADIUS = 46;
+const SHADOW_MAP_SIZE = 2048;
+
+/**
+ * AURELITH — the Halo Fields.
+ *
+ * One deterministic, hand-authored valley: a warm painterly sky, a faceted
+ * flower meadow, three halo shrines, a broken crown arch, a tiered waterfall,
+ * a great golden tree and a scatter of hallowed ruins.
+ */
+export class World {
+  readonly group: THREE.Group;
+  readonly locations: WorldLocations;
+  readonly terrain: THREE.Mesh;
+
+  private readonly terrainField: Terrain;
+  private readonly sky: Sky;
+  private readonly water: Water;
+  private readonly flora: Flora;
+  private readonly ruins: Ruins;
+  private readonly shrines: Shrines;
+  private readonly arch: Arch;
+
+  private readonly sun: THREE.DirectionalLight;
+  private readonly sunTarget = new THREE.Object3D();
+  private readonly sunDir = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
+  private readonly sunRight = new THREE.Vector3();
+  private readonly sunUp = new THREE.Vector3();
+  private readonly worldUp = new THREE.Vector3(0, 1, 0);
+  private readonly shadowFocus = new THREE.Vector3();
+
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+    this.group = new THREE.Group();
+    this.group.name = 'AurelithWorld';
+    scene.add(this.group);
+
+    // The game level's atmosphere. Tone mapping and postprocessing belong to
+    // the Game, so this class only establishes fog and shadow quality.
+    scene.fog = new THREE.FogExp2(FOG_COLOR, 0.00205);
+    if (!scene.background) scene.background = new THREE.Color(PAL.skyHaze);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    /* Lighting ------------------------------------------------------ */
+    this.sun = new THREE.DirectionalLight(0xffd8a8, 3.0);
+    this.sun.position.set(-60, 32, 44);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    this.sun.shadow.camera.left = -SHADOW_RADIUS;
+    this.sun.shadow.camera.right = SHADOW_RADIUS;
+    this.sun.shadow.camera.top = SHADOW_RADIUS;
+    this.sun.shadow.camera.bottom = -SHADOW_RADIUS;
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 250;
+    this.sun.shadow.bias = -0.00032;
+    this.sun.shadow.normalBias = 0.045;
+    this.sun.shadow.radius = 1.4;
+    this.sun.target = this.sunTarget;
+    this.group.add(this.sun);
+    this.group.add(this.sunTarget);
+
+    const hemi = new THREE.HemisphereLight(0xffd7a6, 0x245c63, 1.02);
+    this.group.add(hemi);
+
+    const ambient = new THREE.AmbientLight(0x9396c6, 0.28);
+    this.group.add(ambient);
+
+    // A cool, shadowless bounce from the opposite horizon keeps the shadows
+    // violet and full of air rather than black.
+    const fill = new THREE.DirectionalLight(0x9bc6cf, 0.5);
+    fill.position.set(52, 26, -44);
+    fill.castShadow = false;
+    this.group.add(fill);
+
+    /* Ground -------------------------------------------------------- */
+    this.terrainField = new Terrain();
+    this.terrain = this.terrainField.mesh;
+    this.group.add(this.terrain);
+
+    /* Scenery ------------------------------------------------------- */
+    this.sky = new Sky();
+    this.group.add(this.sky.group);
+
+    this.water = new Water(this.terrainField, renderer);
+    this.group.add(this.water.group);
+
+    this.flora = new Flora(this.terrainField, renderer);
+    this.group.add(this.flora.group);
+
+    this.ruins = new Ruins(this.terrainField);
+    this.group.add(this.ruins.group);
+
+    this.shrines = new Shrines(this.terrainField, renderer);
+    this.group.add(this.shrines.group);
+
+    this.arch = new Arch(this.terrainField);
+    this.group.add(this.arch.group);
+
+    /* Locations ----------------------------------------------------- */
+    const ground = (x: number, z: number): number => this.terrainField.heightAt(x, z);
+    this.locations = {
+      start: new THREE.Vector3(START_POS.x, ground(START_POS.x, START_POS.z), START_POS.z),
+      shrines: {
+        verdant: new THREE.Vector3(SHRINE_POS.verdant.x, ground(SHRINE_POS.verdant.x, SHRINE_POS.verdant.z), SHRINE_POS.verdant.z),
+        tide: new THREE.Vector3(SHRINE_POS.tide.x, ground(SHRINE_POS.tide.x, SHRINE_POS.tide.z), SHRINE_POS.tide.z),
+        sun: new THREE.Vector3(SHRINE_POS.sun.x, ground(SHRINE_POS.sun.x, SHRINE_POS.sun.z), SHRINE_POS.sun.z),
+      },
+      crown: new THREE.Vector3(CROWN_POS.x, ground(CROWN_POS.x, CROWN_POS.z), CROWN_POS.z),
+      tree: new THREE.Vector3(TREE_POS.x, ground(TREE_POS.x, TREE_POS.z), TREE_POS.z),
+      waterfall: new THREE.Vector3(WATERFALL_POS.x, ground(WATERFALL_POS.x, WATERFALL_POS.z), WATERFALL_POS.z),
+    };
+
+    // Prime all deterministic animation before the first render.
+    this.update(0, 0, this.locations.start);
+  }
+
+  heightAt(x: number, z: number): number {
+    return this.terrainField.heightAt(x, z);
+  }
+
+  raycastGround(raycaster: THREE.Raycaster): THREE.Vector3 | null {
+    const hits = raycaster.intersectObject(this.terrain, false);
+    if (hits.length === 0) return null;
+    return hits[0].point.clone();
+  }
+
+  awakenShrine(id: ShrineId, lit: boolean): void {
+    this.shrines.awaken(id, lit);
+  }
+
+  awakenCrown(lit: boolean): void {
+    this.arch.awaken(lit);
+  }
+
+  update(dt: number, elapsed: number, focus: THREE.Vector3): void {
+    this.sky.update(elapsed, focus);
+    this.water.update(elapsed);
+    this.flora.update(elapsed);
+    this.ruins.update(elapsed);
+    this.shrines.update(dt, elapsed);
+    this.arch.update(dt, elapsed);
+
+    this.followSun(focus);
+  }
+
+  /** Snap the shadow frustum in light space to avoid shimmering edges. */
+  private followSun(focus: THREE.Vector3): void {
+    const texel = (SHADOW_RADIUS * 2) / SHADOW_MAP_SIZE;
+    this.sunRight.crossVectors(this.sunDir, this.worldUp).normalize();
+    this.sunUp.crossVectors(this.sunRight, this.sunDir).normalize();
+
+    const px = focus.x * this.sunRight.x + focus.y * this.sunRight.y + focus.z * this.sunRight.z;
+    const py = focus.x * this.sunUp.x + focus.y * this.sunUp.y + focus.z * this.sunUp.z;
+    const pz = focus.x * this.sunDir.x + focus.y * this.sunDir.y + focus.z * this.sunDir.z;
+    const sx = Math.round(px / texel) * texel;
+    const sy = Math.round(py / texel) * texel;
+    this.shadowFocus
+      .set(0, 0, 0)
+      .addScaledVector(this.sunRight, sx)
+      .addScaledVector(this.sunUp, sy)
+      .addScaledVector(this.sunDir, pz);
+
+    this.sunTarget.position.copy(this.shadowFocus);
+    this.sunTarget.updateMatrixWorld();
+    this.sun.position.copy(this.shadowFocus).addScaledVector(this.sunDir, 110);
+  }
+}

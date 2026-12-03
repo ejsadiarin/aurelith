@@ -61,7 +61,7 @@ const SHRINE_NAMES: Record<ShrineId, string> = {
 function byId<T extends Element = HTMLElement>(id: string): T {
   const element = document.getElementById(id);
   if (!element) throw new Error(`Missing UI element #${id}`);
-  return element as T;
+  return element as unknown as T;
 }
 
 function escapeHtml(value: string): string {
@@ -104,6 +104,7 @@ export class UI {
   private bannerTimer = 0;
   private tutorialTimer = 0;
   private lootTimer = 0;
+  private lootHideTimer = 0;
   private lootItemId: string | null = null;
   private newItemCount = 0;
   private lastTargetText = '';
@@ -174,9 +175,13 @@ export class UI {
   private readonly journalMute = byId<HTMLButtonElement>('btn-journal-mute');
   private confirmLayer: HTMLElement | null = null;
   private confirmAction: (() => void) | null = null;
+  private spellTooltip: HTMLElement | null = null;
 
   constructor(callbacks: UICallbacks) {
     this.callbacks = callbacks;
+    document.querySelectorAll<HTMLElement>('.sheet.panel').forEach((panel) => {
+      panel.classList.remove('hidden');
+    });
     this.createConfirmLayer();
     this.bindTitle();
     this.bindHud();
@@ -204,6 +209,10 @@ export class UI {
   showTitle(hasSave: boolean, completed = false): void {
     this.hasSave = hasSave;
     this.hideConfirm();
+    this.hideSpellTooltip();
+    window.clearTimeout(this.bannerTimer);
+    this.banner.classList.remove('is-visible');
+    this.banner.classList.add('hidden');
     document.body.classList.remove('in-game', 'is-dead', 'is-victorious');
     document.body.classList.add('title-mode');
     this.titleScreen.classList.remove('is-hidden');
@@ -218,15 +227,32 @@ export class UI {
     this.closePanels(false);
     this.deathScreen.classList.add('hidden');
     this.victoryScreen.classList.add('hidden');
-    this.bossUi.classList.add('hidden');
+    this.hideBoss();
+    document.body.classList.remove('low-health');
+    this.hideTutorial();
+    this.setInteraction(null);
+    this.hideLoot();
   }
 
   enterGame(): void {
-    document.body.classList.remove('title-mode');
+    document.body.classList.remove('title-mode', 'is-dead', 'is-victorious', 'low-health');
     document.body.classList.add('in-game');
     this.titleScreen.classList.add('is-hidden');
     this.hud.classList.add('is-visible');
     this.deathScreen.classList.add('hidden');
+    this.victoryScreen.classList.add('hidden');
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.toastStack.replaceChildren();
+    this.newItemCount = 0;
+    window.clearTimeout(this.bannerTimer);
+    this.banner.classList.remove('is-visible');
+    this.banner.classList.add('hidden');
+    this.setInteraction(null);
+    this.hideTutorial();
+    this.hideLoot();
+    this.hideBoss();
+    this.updateBadges();
+    this.hideSpellTooltip();
   }
 
   setMuted(muted: boolean): void {
@@ -295,6 +321,51 @@ export class UI {
     this.confirmAction = null;
   }
 
+  private createSpellTooltip(): void {
+    const tooltip = document.createElement('div');
+    tooltip.className = 'spell-tooltip';
+    tooltip.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(tooltip);
+    this.spellTooltip = tooltip;
+  }
+
+  private showSpellTooltip(button: HTMLButtonElement): void {
+    if (!this.spellTooltip || !this.pilgrim) return;
+    const spell = button.dataset.spell as SpellId;
+    const meta = SPELLS[spell];
+    if (!meta) return;
+    const unlocked = this.pilgrim.abilityUnlocked(spell);
+    const cooldown = this.pilgrim.cooldowns[spell];
+    const rect = button.getBoundingClientRect();
+    const stateText = !unlocked
+      ? meta.requiresSkill
+        ? 'Kindle this star in the Constellation.'
+        : 'Not yet attuned.'
+      : cooldown > 0.05
+        ? `Recovering · ${cooldown.toFixed(1)}s`
+        : meta.cost > 0 && this.pilgrim.mana < meta.cost
+          ? 'Not enough Focus.'
+          : 'Ready.';
+    this.spellTooltip.innerHTML = `
+      <p class="tt-school">${meta.school.toUpperCase()} · ${meta.cost > 0 ? `${meta.cost} FOCUS` : 'NO COST'}</p>
+      <h4>${meta.name}</h4>
+      <p class="tt-description">${meta.description}</p>
+      <div class="tt-foot"><span>${unlocked ? 'ATTUNED' : 'DORMANT'}</span><span>${stateText}</span></div>`;
+    const halfWidth = 142;
+    const center = Math.min(
+      window.innerWidth - halfWidth,
+      Math.max(halfWidth, rect.left + rect.width / 2),
+    );
+    this.spellTooltip.style.left = `${center}px`;
+    this.spellTooltip.style.top = `${rect.top - 14}px`;
+    this.spellTooltip.classList.toggle('is-locked', !unlocked);
+    this.spellTooltip.classList.add('is-visible');
+  }
+
+  private hideSpellTooltip(): void {
+    this.spellTooltip?.classList.remove('is-visible');
+  }
+
   private bindTitle(): void {
     this.btnBegin.addEventListener('click', () => {
       if (this.hasSave) this.askConfirm(() => this.callbacks.onNewJourney());
@@ -308,12 +379,18 @@ export class UI {
   }
 
   private bindHud(): void {
+    this.createSpellTooltip();
     document.querySelectorAll<HTMLButtonElement>('.spell-slot').forEach((button) => {
       button.addEventListener('click', () => {
+        this.hideSpellTooltip();
         const spell = button.dataset.spell as SpellId | undefined;
         if (!spell) return;
         this.callbacks.onSpell(spell);
       });
+      button.addEventListener('mouseenter', () => this.showSpellTooltip(button));
+      button.addEventListener('focus', () => this.showSpellTooltip(button));
+      button.addEventListener('mouseleave', () => this.hideSpellTooltip());
+      button.addEventListener('blur', () => this.hideSpellTooltip());
     });
 
     byId('btn-gear').addEventListener('click', () => this.togglePanel('gear'));
@@ -444,17 +521,22 @@ export class UI {
 
   openPanel(panel: PanelName): void {
     if (!this.pilgrim) return;
+    this.hideSpellTooltip();
     if (this.openPanelName === panel) {
       this.closePanels();
       return;
     }
     this.openPanelName = panel;
     document.querySelectorAll<HTMLElement>('.sheet.panel').forEach((element) => {
+      if (element.id === `panel-${panel}`) element.classList.remove('hidden');
       element.classList.toggle('is-visible', element.id === `panel-${panel}`);
     });
     this.panelScrim.classList.remove('hidden');
     document.body.classList.add('panel-open');
     this.interaction.classList.add('hidden');
+    this.hideTutorial();
+    this.hideLoot();
+    this.hideSpellTooltip();
     if (panel === 'gear') {
       this.newItemCount = 0;
       this.updateBadges(true);
@@ -635,7 +717,7 @@ export class UI {
       text = 'Awaken the three Halo Stones.';
       short = 'Seek the Halo Stones';
     } else {
-      text = `Awaken the remaining Halo Stones. ${litCount} of 3 are singing.`;
+      text = `${litCount} of the three Halo Stones sing. Awaken the rest.`;
       short = 'Seek the Halo Stones';
     }
 
@@ -749,10 +831,12 @@ export class UI {
 
   showLoot(item: Item, current: Item | null): void {
     window.clearTimeout(this.lootTimer);
+    window.clearTimeout(this.lootHideTimer);
     this.lootItemId = item.id;
     this.lootName.textContent = item.name;
     this.lootRarity.textContent = `${RARITY_META[item.rarity].label} ${SLOT_META[item.slot].label} · ${itemScore(item)} power`;
     this.lootRarity.style.color = RARITY_META[item.rarity].color;
+    this.lootCompare.style.setProperty('--rarity', RARITY_META[item.rarity].color);
     this.lootStats.innerHTML = statLines(item)
       .map((line) => {
         const currentValue =
@@ -779,9 +863,10 @@ export class UI {
 
   hideLoot(): void {
     window.clearTimeout(this.lootTimer);
+    window.clearTimeout(this.lootHideTimer);
     this.lootItemId = null;
     this.lootCompare.classList.remove('is-visible');
-    window.setTimeout(() => this.lootCompare.classList.add('hidden'), 320);
+    this.lootHideTimer = window.setTimeout(() => this.lootCompare.classList.add('hidden'), 320);
   }
 
   showDeath(): void {
@@ -913,7 +998,7 @@ export class UI {
       ['Critical', `${(pilgrim.stats.critChance * 100).toFixed(0)}%`],
       ['Tempo', `${(pilgrim.stats.haste).toFixed(0)}%`],
       ['Grace', `${(pilgrim.stats.move).toFixed(0)}%`],
-      ['Aether dip', `${pilgrim.stats.mpRegen.toFixed(1)} / s`],
+      ['Aether flow', `${pilgrim.stats.mpRegen.toFixed(1)} / s`],
       ['Recovery', `${pilgrim.stats.hpRegen.toFixed(1)} / s`],
     ];
     this.statsList.innerHTML = stats

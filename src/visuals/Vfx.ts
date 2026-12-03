@@ -9,10 +9,18 @@ const EMBER = 0xff8f6a;
 const WARM_WHITE = 0xfff6dc;
 const PALE_GOLD = 0xffe9b0;
 const ASH = 0x3a2c2b;
+// Deeper body variants used for particle / shard albedo so hues survive ACES
+// and additive accumulation. The canonical palette stays on lights and rings.
+const SOLAR_BODY = 0xffbf55;
+const AETHER_BODY = 0x3fe4ce;
+const EMBER_BODY = 0xff7048;
 
 const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
 const TRAIL_SEQ = 56;
+// The rune annulus occupies ~0.44 of the texture half-width; this makes the
+// numeric `from`/`to` in ring calls read as a world radius.
+const RING_SCALE = 2.05;
 
 const MAX_RINGS = 28;
 const MAX_FLASHES = 32;
@@ -89,13 +97,9 @@ interface BoltFx {
   ctrlX: number;
   ctrlY: number;
   ctrlZ: number;
-  progress: number;
   lastX: number;
   lastY: number;
   lastZ: number;
-  headX: number;
-  headY: number;
-  headZ: number;
   group: THREE.Group;
   trail: THREE.Mesh;
   trailGeo: THREE.BufferGeometry;
@@ -127,9 +131,7 @@ interface BeamFx {
   dur: number;
   group: THREE.Group;
   outerMat: THREE.ShaderMaterial;
-  coreMat: THREE.ShaderMaterial;
   outerPlanes: THREE.Mesh[];
-  corePlanes: THREE.Mesh[];
   streakMat: THREE.SpriteMaterial;
   streakSprites: THREE.Sprite[];
   fromX: number;
@@ -138,9 +140,6 @@ interface BeamFx {
   toX: number;
   toY: number;
   toZ: number;
-  dirX: number;
-  dirY: number;
-  dirZ: number;
   perpX: number;
   perpZ: number;
   len: number;
@@ -228,21 +227,24 @@ interface RingOptions {
   lift?: number;
 }
 
-interface FlashOptions {
-  map?: 'star' | 'glow' | 'ring';
-  ax?: number;
-  ay?: number;
-  opacity?: number;
-  spin?: number;
-  vy?: number;
-  delay?: number;
-}
-
 const SHAFT_VERTEX = /* glsl */ `
   varying vec2 vUv;
   void main() {
     vUv = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const BEAM_VERTEX = /* glsl */ `
+  varying vec3 vNormalV;
+  varying vec3 vViewV;
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vNormalV = normalize(normalMatrix * normal);
+    vViewV = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
   }
 `;
 
@@ -252,20 +254,23 @@ const BEAM_FRAGMENT = /* glsl */ `
   uniform vec3 uMid;
   uniform vec3 uEdge;
   uniform vec3 uCore;
+  varying vec3 vNormalV;
+  varying vec3 vViewV;
   varying vec2 vUv;
   void main() {
-    float across = abs(vUv.x - 0.5) * 2.0;
-    float radial = max(0.0, 1.0 - across);
+    float facing = abs(dot(normalize(vNormalV), normalize(vViewV)));
+    float radial = pow(max(0.0, 1.0 - facing), 1.8);
+    float rim = pow(facing, 3.0);
     float y = vUv.y;
-    float ends = smoothstep(0.0, 0.04, y) * (1.0 - smoothstep(0.94, 1.0, y));
-    float band = 0.72 + 0.28 * sin(y * 44.0 - uTime * 10.0 + sin(across * 9.0 + uTime * 2.0) * 1.8);
-    float moving = 0.58 + 0.42 * pow(max(0.0, sin(y * 12.0 - uTime * 3.1 + across * 4.0)), 3.0);
-    float body = pow(radial, 1.65) * ends * band * moving;
-    float core = pow(radial, 9.0) * ends;
-    vec3 col = mix(uEdge, uMid, smoothstep(0.0, 0.8, radial));
+    float ends = smoothstep(0.0, 0.035, y) * (1.0 - smoothstep(0.93, 1.0, y));
+    float band = 0.78 + 0.22 * sin(y * 34.0 - uTime * 9.0 + sin(facing * 8.0 + uTime * 1.8) * 1.6);
+    float moving = 0.7 + 0.3 * pow(max(0.0, sin(y * 10.0 - uTime * 2.3 + facing * 5.0)), 3.0);
+    float body = radial * ends * band * moving;
+    float core = pow(1.0 - facing, 13.0) * ends;
+    vec3 col = mix(uEdge, uMid, smoothstep(0.0, 0.85, radial));
     col = mix(col, uCore, core);
-    col += uCore * core * 0.55;
-    gl_FragColor = vec4(col * (body * 1.45 + core * 1.9) * uOpacity, 1.0);
+    col += uEdge * rim * 0.14;
+    gl_FragColor = vec4(col * (body * 0.52 + core * 0.62) * uOpacity, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -287,10 +292,10 @@ const PILLAR_FRAGMENT = /* glsl */ `
     float bands = 0.7 + 0.3 * sin(y * 27.0 - uTime * 2.1 + sin(across * 8.0 + uTime * 0.6) * 2.2);
     float rays = 0.6 + 0.4 * pow(max(0.0, sin(y * 8.0 + uTime * 0.8 + across * 3.0)), 5.0);
     float body = pow(radial, 1.55) * bottom * top * bands * rays;
-    float core = pow(radial, 7.0) * bottom * top;
+    float core = pow(radial, 12.0) * bottom * top;
     vec3 col = mix(uLow, uHigh, smoothstep(0.0, 0.85, y));
     col = mix(col, uCore, core);
-    gl_FragColor = vec4(col * (body * 1.25 + core * 1.85) * uOpacity, 1.0);
+    gl_FragColor = vec4(col * (body * 0.36 + core * 0.55) * uOpacity, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -307,6 +312,7 @@ export class SpellVfx {
   private readonly tex: VfxTextures;
   private readonly ringGeo: THREE.PlaneGeometry;
   private readonly shaftGeo: THREE.PlaneGeometry;
+  private readonly beamGeo: THREE.CylinderGeometry;
 
   private readonly glowField: ParticleField;
   private readonly starField: ParticleField;
@@ -334,10 +340,12 @@ export class SpellVfx {
     this.ringGeo = new THREE.PlaneGeometry(1, 1);
     this.shaftGeo = new THREE.PlaneGeometry(1, 1);
     this.shaftGeo.translate(0, 0.5, 0);
+    this.beamGeo = new THREE.CylinderGeometry(0.65, 1, 1, 24, 1, true);
+    this.beamGeo.translate(0, 0.5, 0);
 
     this.glowField = new ParticleField(this.tex.glow, 1000, THREE.AdditiveBlending, 1, true, 20);
     this.starField = new ParticleField(this.tex.star, 450, THREE.AdditiveBlending, 1, true, 21);
-    this.petalField = new ParticleField(this.tex.petal, 400, THREE.AdditiveBlending, 1, true, 20);
+    this.petalField = new ParticleField(this.tex.petal, 400, THREE.NormalBlending, 1, true, 20);
     this.smokeField = new ParticleField(this.tex.smoke, 260, THREE.NormalBlending, 1, true, 26);
     this.runeField = new ParticleField(this.tex.glyphs, 96, THREE.AdditiveBlending, 0.5, true, 22);
     this.shardField = new ShardField(150);
@@ -403,37 +411,33 @@ export class SpellVfx {
     b.ctrlY = (from.y + to.y) * 0.5 + 1.15 + dist * 0.035;
     b.ctrlZ = (from.z + to.z) * 0.5 + (dx / sideLen) * sideOff;
 
-    b.progress = 0;
     b.lastX = from.x;
     b.lastY = from.y;
     b.lastZ = from.z;
-    b.headX = from.x;
-    b.headY = from.y;
-    b.headZ = from.z;
     b.histWrite = 0;
     b.histCount = 0;
     b.emit = 0;
     b.arrived = false;
     b.base = color;
     b.alt = this.altFor(color);
-    b.coreScale = 0.5 + clamp(dist * 0.008, 0, 0.55);
-    b.width = 0.16 + clamp(dist * 0.006, 0, 0.18);
+    b.coreScale = 0.8 + clamp(dist * 0.016, 0, 0.7);
+    b.width = 0.48 + clamp(dist * 0.022, 0, 0.5);
 
     this.pushBoltSample(b, from.x, from.y, from.z);
     b.group.visible = true;
     b.trailGeo.setDrawRange(0, 0);
     b.trailMat.opacity = 1;
 
-    this.setBrightColor(b.coreMat.color, WARM_WHITE, 2.4);
-    this.setBrightColor(b.glowMat.color, color, 1.9);
+    this.setBrightColor(b.coreMat.color, WARM_WHITE, 1.8);
+    this.setBrightColor(b.glowMat.color, color, 1.35);
     b.headCore.visible = true;
     b.headGlow.visible = true;
     b.headCore.position.set(from.x, from.y, from.z);
     b.headGlow.position.set(from.x, from.y, from.z);
     b.headCore.scale.setScalar(b.coreScale);
-    b.headGlow.scale.setScalar(b.coreScale * 2.6);
+    b.headGlow.scale.setScalar(b.coreScale * 3.6);
     b.coreMat.opacity = 1;
-    b.glowMat.opacity = 0.75;
+    b.glowMat.opacity = 0.85;
 
     this.spawnFlash(from.x, from.y, from.z, color, 0.4, 1.2, 0.2, 'glow', 1, 1, 0.55);
   }
@@ -480,11 +484,10 @@ export class SpellVfx {
 
     this.spawnFlash(x, y + 0.22 * s, z, color, 1.1 * s, 3.0 * s, 0.28, 'star', 1, 1, 0.95);
     this.spawnFlash(x, y + 0.25 * s, z, WARM_WHITE, 0.5 * s, 1.6 * s, 0.16, 'glow', 1, 1, 0.85);
-    this.spawnFlash(x, y + 0.35 * s, z, color, 1.4 * s, 3.8 * s, 0.65, 'ring', 1, 1, 0.48);
 
-    this.runeP(x, y + 0.5 * s, z, 0, 0.45 * s, 0, 0.6, 1.35 * s, color, 2.1, rand(-1.2, 1.2));
+    this.runeP(x, y + 0.5 * s, z, 0, 0.45 * s, 0, 0.6, 1.7 * s, color, 1.8, rand(-1.2, 1.2));
 
-    const sparks = Math.round(46 * s);
+    const sparks = Math.round(52 * s);
     for (let i = 0; i < sparks; i++) {
       const a = Math.random() * TAU;
       const sp = rand(2.2, 7.0) * s;
@@ -498,16 +501,16 @@ export class SpellVfx {
         lift,
         Math.sin(a) * sp,
         rand(0.35, 0.95),
-        rand(0.05, 0.17) * s,
+        rand(0.09, 0.24) * s,
         0,
         hex,
-        rand(1.7, 2.6),
+        rand(1.7, 2.3),
         rand(6.5, 10),
         1.3,
       );
     }
 
-    for (let i = 0; i < Math.round(10 * s); i++) {
+    for (let i = 0; i < Math.round(12 * s); i++) {
       const a = Math.random() * TAU;
       const sp = rand(0.6, 2.4) * s;
       this.sparkP(
@@ -518,16 +521,16 @@ export class SpellVfx {
         rand(0.5, 1.9),
         Math.sin(a) * sp,
         rand(0.9, 1.9),
-        rand(0.08, 0.22) * s,
+        rand(0.12, 0.3) * s,
         rand(0.01, 0.06),
         i % 3 === 0 ? EMBER : color,
-        rand(1.4, 2.2),
+        rand(1.4, 1.9),
         1.4,
         0.9,
       );
     }
 
-    for (let i = 0; i < Math.round(9 * s); i++) {
+    for (let i = 0; i < Math.round(12 * s); i++) {
       const a = Math.random() * TAU;
       const sp = rand(3, 8) * s;
       this.starP(
@@ -537,11 +540,11 @@ export class SpellVfx {
         Math.cos(a) * sp,
         rand(1, 5) * s,
         Math.sin(a) * sp,
-        rand(0.25, 0.55),
-        rand(0.16, 0.4) * s,
+        rand(0.3, 0.6),
+        rand(0.24, 0.52) * s,
         0,
         i % 3 === 0 ? alt : WARM_WHITE,
-        2.4,
+        2.0,
         2.2,
         1.1,
       );
@@ -559,24 +562,12 @@ export class SpellVfx {
         Math.sin(a) * sp,
         rand(1.2, 2.2),
         rand(0.4, 0.8) * s,
-        rand(1.4, 2.6) * s,
+        rand(1.8, 3.2) * s,
         i % 4 === 0 ? 0x2c2530 : ASH,
-        rand(0.12, 0.22),
+        rand(0.16, 0.26),
       );
     }
 
-    if (s > 1.1) {
-      this.spawnRing('scorch', at, {
-        color: 0xffffff,
-        from: 0.6 * s,
-        to: 1.15 * s,
-        duration: 2.2,
-        opacity: 0.42,
-        fadeIn: 0.02,
-        fadeOut: 0.75,
-        lift: 0.014,
-      });
-    }
   }
 
   nova(at: THREE.Vector3, color = SOLAR, radius = 4.5): void {
@@ -630,8 +621,12 @@ export class SpellVfx {
 
     this.spawnFlash(x, y + 0.3, z, color, 1.2, 4.2 + r * 0.2, 0.5, 'star', 1, 1, 0.9);
     this.spawnFlash(x, y + 1.0, z, WARM_WHITE, 1.0, 3.0 + r * 0.15, 0.35, 'glow', 0.75, 2.2, 0.38);
-    this.spawnFlash(x, y + 0.45, z, color, 0.6 + r * 0.25, 2.0 + r * 0.95, 0.8, 'ring', 1, 1, 0.6);
+    this.spawnFlash(x, y + 1.2, z, color, 0.9, 2.4 + r * 0.35, 0.95, 'glow', 0.6, 2.0, 0.24);
+    this.spawnFlash(x, y + 0.45, z, color, 0.6 + r * 0.25, 2.0 + r * 0.95, 0.8, 'ring', 1, 1, 0.26);
 
+    const shardBase =
+      color === SOLAR ? SOLAR_BODY : color === AETHER ? AETHER_BODY : color === EMBER ? EMBER_BODY : color;
+    const shardAlt = alt === AETHER ? AETHER_BODY : alt === SOLAR ? SOLAR_BODY : alt;
     const shardCount = clamp(Math.round(15 + r * 3), 18, 42);
     for (let i = 0; i < shardCount; i++) {
       const sh = this.shardField.acquire();
@@ -648,20 +643,20 @@ export class SpellVfx {
       sh.life = rand(1.1, 1.9);
       sh.maxLife = sh.life;
       sh.delay = rand(0, 0.12);
-      sh.size = rand(0.35, 0.7) * (0.7 + r * 0.08);
+      sh.size = rand(0.5, 0.95) * (0.7 + r * 0.08);
       sh.gravity = 8.5;
       sh.drag = 0.45;
       sh.sx = rand(-9, 9);
       sh.sy = rand(-9, 9);
       sh.sz = rand(-9, 9);
-      const hex = i % 6 === 0 ? WARM_WHITE : i % 3 === 0 ? alt : color;
-      this.setBrightColor(_col, hex, 2.2);
+      const hex = i % 6 === 0 ? WARM_WHITE : i % 2 === 0 ? shardAlt : shardBase;
+      this.setBrightColor(_col, hex, 0.85);
       sh.cr = _col.r;
       sh.cg = _col.g;
       sh.cb = _col.b;
     }
 
-    const petals = Math.round(20 + r * 2.2);
+    const petals = Math.round(26 + r * 2.5);
     for (let i = 0; i < petals; i++) {
       const a = Math.random() * TAU;
       const rr = r * rand(0.15, 0.85);
@@ -672,13 +667,13 @@ export class SpellVfx {
         Math.cos(a) * rand(0.6, 2.4),
         rand(0.4, 1.7),
         Math.sin(a) * rand(0.6, 2.4),
-        rand(1.4, 2.5),
-        rand(0.2, 0.45) * (0.8 + r * 0.05),
-        rand(0.08, 0.25),
-        i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? alt : color,
-        rand(1.2, 1.9),
-        0.35,
-        0.35,
+        rand(1.5, 2.7),
+        rand(0.3, 0.65) * (0.8 + r * 0.05),
+        rand(0.12, 0.35),
+        i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? alt : color,
+        rand(1.2, 1.8),
+        0.3,
+        0.32,
       );
       if (p) {
         p.orbit = rand(-0.9, 0.9);
@@ -687,7 +682,7 @@ export class SpellVfx {
       }
     }
 
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 78; i++) {
       const a = Math.random() * TAU;
       const sp = rand(1.2, 6.5) * (0.7 + r * 0.05);
       this.sparkP(
@@ -698,16 +693,16 @@ export class SpellVfx {
         rand(0.6, 3.8),
         Math.sin(a) * sp,
         rand(0.5, 1.4),
-        rand(0.05, 0.18),
-        rand(0, 0.03),
-        i % 5 === 0 ? WARM_WHITE : i % 3 === 0 ? alt : color,
-        rand(1.6, 2.5),
+        rand(0.09, 0.24),
+        rand(0, 0.04),
+        i % 6 === 0 ? WARM_WHITE : i % 2 === 0 ? alt : color,
+        rand(1.5, 2.1),
         4.5,
         0.9,
       );
     }
 
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 32; i++) {
       const a = Math.random() * TAU;
       const rr = rand(0.2, 1.2);
       this.starP(
@@ -718,10 +713,10 @@ export class SpellVfx {
         rand(0.6, 2.8),
         Math.sin(a) * rand(0.5, 2.0),
         rand(0.6, 1.5),
-        rand(0.12, 0.32),
+        rand(0.18, 0.42),
         0,
-        i % 4 === 0 ? alt : WARM_WHITE,
-        rand(1.9, 2.8),
+        i % 4 === 0 ? alt : i % 3 === 0 ? color : WARM_WHITE,
+        rand(1.7, 2.2),
         1.2,
         0.5,
       );
@@ -737,10 +732,10 @@ export class SpellVfx {
         Math.cos(a) * 0.2,
         0.35,
         Math.sin(a) * 0.2,
-        0.85,
-        0.7 + r * 0.06,
+        0.95,
+        0.9 + r * 0.08,
         i % 2 === 0 ? color : alt,
-        2.0,
+        1.7,
         rand(-0.8, 0.8),
       );
     }
@@ -758,7 +753,7 @@ export class SpellVfx {
         rand(0.6, 1.2),
         rand(1.8, 3.2),
         i % 3 === 0 ? 0x2d2732 : ASH,
-        rand(0.1, 0.18),
+        rand(0.14, 0.22),
       );
     }
   }
@@ -785,13 +780,10 @@ export class SpellVfx {
     b.toX = to.x;
     b.toY = to.y;
     b.toZ = to.z;
-    b.dirX = _v.x;
-    b.dirY = _v.y;
-    b.dirZ = _v.z;
     b.len = len;
     b.base = color;
     b.alt = this.altFor(color);
-    b.width = 0.32 + clamp(len * 0.007, 0, 0.3);
+    b.width = 0.4 + clamp(len * 0.009, 0, 0.4);
     b.emit = 0;
 
     _v2.set(-_v.z, 0, _v.x);
@@ -804,11 +796,8 @@ export class SpellVfx {
     b.group.quaternion.setFromUnitVectors(UP, _v);
     b.group.visible = true;
 
-    for (const plane of b.outerPlanes) {
-      plane.scale.set(b.width * 2.2, len, 1);
-    }
-    for (const plane of b.corePlanes) {
-      plane.scale.set(b.width * 0.72, len, 1);
+    for (const mesh of b.outerPlanes) {
+      mesh.scale.set(b.width, len, b.width);
     }
 
     _col.setHex(color);
@@ -819,13 +808,7 @@ export class SpellVfx {
     b.outerMat.uniforms.uOpacity.value = 0;
     b.outerMat.uniforms.uTime.value = 0;
 
-    b.coreMat.uniforms.uMid.value.setRGB(1.0, 0.9, 0.72);
-    b.coreMat.uniforms.uEdge.value.copy(_col);
-    b.coreMat.uniforms.uCore.value.setRGB(1.0, 0.98, 0.9);
-    b.coreMat.uniforms.uOpacity.value = 0;
-    b.coreMat.uniforms.uTime.value = 0;
-
-    this.setBrightColor(b.streakMat.color, color, 1.8);
+    this.setBrightColor(b.streakMat.color, color, 1.3);
     b.streakMat.opacity = 0;
     for (let i = 0; i < b.streakSprites.length; i++) {
       const f = 0.26 + i * 0.25;
@@ -835,7 +818,13 @@ export class SpellVfx {
       sp.material.rotation = rand(-0.4, 0.4);
     }
 
-    this.spawnRing('rune', to, {
+    // A staff-cast beam usually ends at chest height rather than at the
+    // ground. If the endpoints are roughly level, project the rune/scorch down
+    // by a character's torso height so they read as ground marks; if the caller
+    // passed an already-grounded endpoint, leave it where it is.
+    const groundDrop = Math.abs(to.y - from.y) < 1.2 ? 1.15 : 0;
+    _v3.set(to.x, to.y - groundDrop, to.z);
+    this.spawnRing('rune', _v3, {
       color: b.alt,
       from: 0.2,
       to: 2.2,
@@ -845,7 +834,7 @@ export class SpellVfx {
       fadeIn: 0.05,
       fadeOut: 0.6,
     });
-    this.spawnRing('ring', to, {
+    this.spawnRing('ring', _v3, {
       color,
       from: 0.1,
       to: 3.1,
@@ -854,7 +843,7 @@ export class SpellVfx {
       fadeIn: 0.03,
       fadeOut: 0.65,
     });
-    this.spawnRing('scorch', to, {
+    this.spawnRing('scorch', _v3, {
       color: 0xffffff,
       from: 0.7,
       to: 1.3,
@@ -881,7 +870,7 @@ export class SpellVfx {
 
     m.active = true;
     m.t = 0;
-    m.fallDur = 0.72;
+    m.fallDur = 0.85;
     m.impacted = false;
     m.impactAt = 0;
     m.base = color;
@@ -890,25 +879,25 @@ export class SpellVfx {
     m.targetX = at.x;
     m.targetY = at.y;
     m.targetZ = at.z;
-    const lean = r * 1.6;
-    m.startX = at.x + rand(-lean, lean) * 0.6;
-    m.startY = at.y + 24 + r * 1.9;
-    m.startZ = at.z + rand(-lean, lean) * 0.6;
+    const lean = r * 1.6 + 2.5;
+    m.startX = at.x + rand(-lean, lean);
+    m.startY = at.y + 11 + r * 1.2;
+    m.startZ = at.z + rand(-lean, lean);
     m.arcX = rand(-1, 1) * r * 0.6;
     m.arcZ = rand(-1, 1) * r * 0.6;
     m.emit = 0;
     m.smoke = 0;
-    m.coreScale = 0.9 + r * 0.13;
+    m.coreScale = 0.7 + r * 0.085;
     m.group.position.set(m.startX, m.startY, m.startZ);
     m.group.visible = true;
     m.core.visible = true;
     m.glow.visible = true;
     m.core.scale.setScalar(m.coreScale);
-    m.glow.scale.setScalar(m.coreScale * 3.2);
-    this.setBrightColor(m.coreMat.color, WARM_WHITE, 2.5);
-    this.setBrightColor(m.glowMat.color, color, 2.1);
+    m.glow.scale.setScalar(m.coreScale * 2.4);
+    this.setBrightColor(m.coreMat.color, WARM_WHITE, 1.8);
+    this.setBrightColor(m.glowMat.color, color, 1.4);
     m.coreMat.opacity = 1;
-    m.glowMat.opacity = 0.7;
+    m.glowMat.opacity = 0.52;
   }
 
   heal(at: THREE.Vector3): void {
@@ -922,103 +911,167 @@ export class SpellVfx {
     this.spawnRing('rune', at, {
       color: gold,
       from: 0.25,
-      to: 1.5,
-      duration: 2.2,
-      opacity: 0.55,
+      to: 2.4,
+      duration: 2.3,
+      opacity: 0.72,
       spin: 0.35,
       fadeIn: 0.12,
       fadeOut: 0.6,
     });
+    this.spawnRing('rune', at, {
+      color: teal,
+      from: 0.15,
+      to: 1.7,
+      duration: 1.9,
+      opacity: 0.45,
+      spin: -0.6,
+      delay: 0.12,
+      fadeIn: 0.1,
+      fadeOut: 0.65,
+    });
     this.spawnRing('ring', at, {
       color: teal,
       from: 0.2,
-      to: 1.8,
-      duration: 1.5,
+      to: 2.8,
+      duration: 1.6,
       opacity: 0.55,
       spin: -0.55,
       delay: 0.1,
       fadeIn: 0.1,
       fadeOut: 0.65,
     });
-    this.spawnFlash(x, y + 0.15, z, teal, 0.6, 1.8, 0.7, 'glow', 1, 1, 0.4);
-    this.spawnFlash(x, y + 1.5, z, gold, 0.7, 2.2, 1.8, 'glow', 0.6, 2.4, 0.18, 0, 0.35);
+    this.spawnFlash(x, y + 0.15, z, teal, 0.8, 2.4, 0.8, 'glow', 1, 1, 0.45);
+    this.spawnFlash(x, y + 1.7, z, gold, 1.1, 3.4, 2.1, 'glow', 0.55, 2.8, 0.38, 0, 0.5);
+    this.runeP(x, y + 0.65, z, 0, 0.3, 0, 1.1, 1.3, teal, 1.7, 0.5);
 
-    for (let i = 0; i < 54; i++) {
+    for (let i = 0; i < 72; i++) {
       const a = Math.random() * TAU;
-      const rr = rand(0.25, 1.2);
-      const delay = rand(0, 0.9);
-      const hex = i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? gold : teal;
+      const rr = rand(0.35, 1.7);
+      const delay = rand(0, 1.1);
+      const hex = i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? gold : teal;
       const p = this.sparkP(
         x + Math.cos(a) * rr,
         y + 0.08,
         z + Math.sin(a) * rr,
-        Math.cos(a) * rand(0.2, 0.9),
-        rand(0.75, 1.65),
-        Math.sin(a) * rand(0.2, 0.9),
-        rand(1.2, 2.1),
-        rand(0.06, 0.16),
-        rand(0.01, 0.05),
+        Math.cos(a) * rand(0.2, 1.0),
+        rand(1.5, 3.0),
+        Math.sin(a) * rand(0.2, 1.0),
+        rand(1.6, 2.8),
+        rand(0.16, 0.34),
+        rand(0.02, 0.08),
         hex,
-        rand(1.6, 2.4),
-        0.08,
-        0.45,
+        rand(1.5, 2.1),
+        0.05,
+        0.4,
       );
       if (p) {
         p.delay = delay;
-        p.orbit = (i % 2 === 0 ? 1 : -1) * rand(1.4, 3.2);
+        p.orbit = (i % 2 === 0 ? 1 : -1) * rand(1.6, 3.6);
         p.cx = x;
         p.cz = z;
-        p.pulse = rand(0.08, 0.25);
+        p.pulse = rand(0.1, 0.28);
         p.pulseFreq = rand(9, 18);
+      }
+    }
+
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * TAU;
+      const rr = rand(0.15, 1.3);
+      const p = this.starP(
+        x + Math.cos(a) * rr,
+        y + 0.1,
+        z + Math.sin(a) * rr,
+        Math.cos(a) * rand(0.1, 0.7),
+        rand(1.4, 3.2),
+        Math.sin(a) * rand(0.1, 0.7),
+        rand(1.3, 2.4),
+        rand(0.22, 0.45),
+        0,
+        i % 3 === 0 ? teal : WARM_WHITE,
+        rand(1.7, 2.3),
+        0,
+        0.3,
+      );
+      if (p) {
+        p.delay = rand(0.05, 0.95);
+        p.orbit = rand(-2.0, 2.0);
+        p.cx = x;
+        p.cz = z;
       }
     }
 
     for (let i = 0; i < 16; i++) {
       const a = Math.random() * TAU;
-      const rr = rand(0.15, 1.0);
-      const p = this.starP(
-        x + Math.cos(a) * rr,
-        y + 0.1,
-        z + Math.sin(a) * rr,
+      const p = this.petalP(
+        x + Math.cos(a) * rand(0.3, 1.5),
+        y + rand(0.1, 0.8),
+        z + Math.sin(a) * rand(0.3, 1.5),
         Math.cos(a) * rand(0.1, 0.6),
-        rand(1.0, 2.2),
+        rand(0.6, 1.5),
         Math.sin(a) * rand(0.1, 0.6),
-        rand(1.0, 1.8),
-        rand(0.1, 0.24),
-        0,
-        i % 3 === 0 ? teal : WARM_WHITE,
-        rand(1.8, 2.6),
-        0,
+        rand(1.8, 3.0),
+        rand(0.25, 0.5),
+        rand(0.08, 0.2),
+        i % 2 === 0 ? teal : gold,
+        rand(1.1, 1.6),
+        0.12,
         0.35,
       );
       if (p) {
-        p.delay = rand(0.05, 0.8);
-        p.orbit = rand(-1.8, 1.8);
+        p.delay = rand(0, 0.8);
+        p.orbit = rand(-0.9, 0.9);
         p.cx = x;
         p.cz = z;
       }
     }
 
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 10; i++) {
       const a = Math.random() * TAU;
-      const p = this.petalP(
-        x + Math.cos(a) * rand(0.2, 1.1),
-        y + rand(0.1, 0.6),
-        z + Math.sin(a) * rand(0.2, 1.1),
+      const rr = rand(0.4, 1.4);
+      const p = this.sparkP(
+        x + Math.cos(a) * rr,
+        y + rand(0.3, 1.2),
+        z + Math.sin(a) * rr,
         Math.cos(a) * rand(0.1, 0.5),
-        rand(0.45, 1.1),
+        rand(0.8, 1.8),
         Math.sin(a) * rand(0.1, 0.5),
         rand(1.4, 2.4),
-        rand(0.18, 0.35),
+        rand(0.25, 0.5),
         rand(0.05, 0.15),
         i % 2 === 0 ? teal : gold,
-        rand(1.0, 1.6),
-        0.15,
-        0.4,
+        rand(0.9, 1.3),
+        0,
+        0.2,
       );
       if (p) {
-        p.delay = rand(0, 0.7);
-        p.orbit = rand(-0.8, 0.8);
+        p.delay = rand(0.1, 0.8);
+        p.orbit = rand(-1.2, 1.2);
+        p.cx = x;
+        p.cz = z;
+      }
+    }
+
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * TAU;
+      const rr = rand(0.4, 1.0);
+      const p = this.starP(
+        x + Math.cos(a) * rr,
+        y + rand(1.0, 2.8),
+        z + Math.sin(a) * rr,
+        Math.cos(a) * rand(0.1, 0.5),
+        rand(0.9, 2.0),
+        Math.sin(a) * rand(0.1, 0.5),
+        rand(1.5, 2.5),
+        rand(0.28, 0.5),
+        0,
+        i % 2 === 0 ? teal : WARM_WHITE,
+        rand(1.4, 1.9),
+        0,
+        0.25,
+      );
+      if (p) {
+        p.delay = rand(0.2, 0.9);
+        p.orbit = rand(-1.6, 1.6);
         p.cx = x;
         p.cz = z;
       }
@@ -1035,91 +1088,105 @@ export class SpellVfx {
     this.spawnRing('rune', at, {
       color,
       from: 0.22,
-      to: 2.3,
-      duration: 1.25,
-      opacity: 0.62,
+      to: 3.2,
+      duration: 1.4,
+      opacity: 0.72,
       spin: 0.75,
       fadeIn: 0.05,
       fadeOut: 0.6,
     });
+    this.spawnRing('rune', at, {
+      color: alt,
+      from: 0.12,
+      to: 2.4,
+      duration: 1.1,
+      opacity: 0.45,
+      spin: -1.1,
+      delay: 0.08,
+      fadeIn: 0.04,
+      fadeOut: 0.65,
+    });
     this.spawnRing('ring', at, {
       color: alt,
       from: 0.1,
-      to: 2.0,
-      duration: 0.85,
+      to: 2.8,
+      duration: 0.9,
       opacity: 0.55,
       fadeIn: 0.03,
       fadeOut: 0.6,
     });
-    this.spawnFlash(x, y + 0.7, z, color, 0.6, 2.2, 0.5, 'star', 1, 1, 0.75);
+    this.spawnFlash(x, y + 0.8, z, color, 0.8, 3.0, 0.6, 'star', 1, 1, 0.75);
+    this.spawnFlash(x, y + 1.2, z, color, 0.5, 2.2, 1.3, 'glow', 0.55, 2.2, 0.25, 0, 0.5);
 
-    for (let i = 0; i < 20; i++) {
+    const deathBase = color === AETHER ? AETHER_BODY : color;
+    const deathAlt = alt === SOLAR ? SOLAR_BODY : alt;
+    for (let i = 0; i < 26; i++) {
       const sh = this.shardField.acquire();
       if (!sh) break;
       const a = Math.random() * TAU;
       const rr = rand(0, 0.6);
       sh.x = x + Math.cos(a) * rr;
-      sh.y = y + rand(0.25, 1.5);
+      sh.y = y + rand(0.25, 1.8);
       sh.z = z + Math.sin(a) * rr;
-      sh.vx = Math.cos(a) * rand(0.5, 2.8);
-      sh.vz = Math.sin(a) * rand(0.5, 2.8);
-      sh.vy = rand(0.7, 3.2);
-      sh.life = rand(0.9, 1.8);
+      sh.vx = Math.cos(a) * rand(0.5, 3.2);
+      sh.vz = Math.sin(a) * rand(0.5, 3.2);
+      sh.vy = rand(0.7, 3.6);
+      sh.life = rand(1.0, 2.0);
       sh.maxLife = sh.life;
       sh.delay = rand(0, 0.25);
-      sh.size = rand(0.22, 0.55);
+      sh.size = rand(0.3, 0.72);
       sh.gravity = 3.2;
       sh.drag = 0.7;
       sh.sx = rand(-7, 7);
       sh.sy = rand(-7, 7);
       sh.sz = rand(-7, 7);
-      this.setBrightColor(_col, i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? alt : color, 2.1);
+      this.setBrightColor(_col, i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? deathBase : deathAlt, 0.8);
       sh.cr = _col.r;
       sh.cg = _col.g;
       sh.cb = _col.b;
     }
 
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 34; i++) {
       const a = Math.random() * TAU;
       const p = this.petalP(
-        x + Math.cos(a) * rand(0, 0.5),
-        y + rand(0.5, 1.6),
-        z + Math.sin(a) * rand(0, 0.5),
-        Math.cos(a) * rand(0.3, 1.6),
-        rand(0.4, 1.6),
-        Math.sin(a) * rand(0.3, 1.6),
-        rand(1.4, 2.6),
-        rand(0.2, 0.45),
-        rand(0.05, 0.2),
-        i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? color : alt,
-        rand(1.2, 1.8),
-        0.35,
-        0.45,
+        x + Math.cos(a) * rand(0, 0.7),
+        y + rand(0.5, 1.9),
+        z + Math.sin(a) * rand(0, 0.7),
+        Math.cos(a) * rand(0.3, 1.9),
+        rand(0.4, 1.9),
+        Math.sin(a) * rand(0.3, 1.9),
+        rand(1.6, 3.0),
+        rand(0.3, 0.65),
+        rand(0.08, 0.28),
+        i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? color : alt,
+        rand(1.2, 1.7),
+        0.3,
+        0.4,
       );
       if (p) {
-        p.orbit = rand(-0.9, 0.9);
+        p.orbit = rand(-1.1, 1.1);
         p.cx = x;
         p.cz = z;
         p.delay = rand(0, 0.25);
       }
     }
 
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 48; i++) {
       const a = Math.random() * TAU;
       const p = this.sparkP(
-        x + Math.cos(a) * rand(0, 0.7),
-        y + rand(0.4, 1.6),
-        z + Math.sin(a) * rand(0, 0.7),
-        Math.cos(a) * rand(0.1, 0.8),
-        rand(0.3, 1.3),
-        Math.sin(a) * rand(0.1, 0.8),
-        rand(0.9, 1.9),
-        rand(0.06, 0.17),
+        x + Math.cos(a) * rand(0, 0.9),
+        y + rand(0.4, 1.9),
+        z + Math.sin(a) * rand(0, 0.9),
+        Math.cos(a) * rand(0.1, 0.9),
+        rand(0.3, 1.6),
+        Math.sin(a) * rand(0.1, 0.9),
+        rand(1.0, 2.2),
+        rand(0.1, 0.28),
         0,
         i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? color : alt,
-        rand(1.4, 2.3),
+        rand(1.4, 2.1),
         -0.1,
-        0.4,
+        0.35,
       );
       if (p) {
         p.orbit = rand(-0.8, 0.8);
@@ -1129,24 +1196,24 @@ export class SpellVfx {
       }
     }
 
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 16; i++) {
       const a = Math.random() * TAU;
       this.smokeP(
-        x + Math.cos(a) * rand(0.1, 0.7),
-        y + rand(0.5, 1.4),
-        z + Math.sin(a) * rand(0.1, 0.7),
-        Math.cos(a) * rand(0.15, 0.8),
-        rand(0.5, 1.5),
-        Math.sin(a) * rand(0.15, 0.8),
-        rand(1.2, 2.4),
-        rand(0.35, 0.6),
-        rand(1.2, 2.2),
+        x + Math.cos(a) * rand(0.1, 0.9),
+        y + rand(0.5, 1.7),
+        z + Math.sin(a) * rand(0.1, 0.9),
+        Math.cos(a) * rand(0.15, 0.9),
+        rand(0.5, 1.7),
+        Math.sin(a) * rand(0.15, 0.9),
+        rand(1.4, 2.6),
+        rand(0.4, 0.75),
+        rand(1.5, 2.7),
         i % 3 === 0 ? 0x2c2632 : ASH,
-        rand(0.1, 0.18),
+        rand(0.14, 0.24),
       );
     }
 
-    this.runeP(x, y + 0.9, z, 0, 0.35, 0, 0.7, 0.9, color, 1.9, rand(-0.7, 0.7));
+    this.runeP(x, y + 1.0, z, 0, 0.4, 0, 0.8, 1.1, color, 1.8, rand(-0.7, 0.7));
   }
 
   levelUp(at: THREE.Vector3): void {
@@ -1216,6 +1283,7 @@ export class SpellVfx {
 
     this.ringGeo.dispose();
     this.shaftGeo.dispose();
+    this.beamGeo.dispose();
     this.tex.dispose();
 
     this.scene.remove(this.root);
@@ -1414,19 +1482,27 @@ export class SpellVfx {
   }
 
   private tintParticle(p: Particle, hex: number, brightness: number): void {
-    _col.setHex(hex);
-    p.r = _col.r * brightness;
-    p.g = _col.g * brightness;
-    p.b = _col.b * brightness;
+    let tint = hex;
+    if (hex === SOLAR || hex === PALE_GOLD) tint = SOLAR_BODY;
+    else if (hex === AETHER) tint = AETHER_BODY;
+    else if (hex === EMBER) tint = EMBER_BODY;
+    _col.setHex(tint);
+    // Keeping most albedo below ~1.6 preserves hue under ACES; hot cores come
+    // from the white centre of the sprite texture instead.
+    const b = brightness * 0.58;
+    p.r = _col.r * b;
+    p.g = _col.g * b;
+    p.b = _col.b * b;
   }
 
   private altFor(hex: number): number {
     const r = (hex >> 16) & 255;
     const g = (hex >> 8) & 255;
     const b = hex & 255;
-    if (r > 200 && g > 150 && b < 195) return AETHER;
-    if (g > 180 && b > 160) return SOLAR;
-    return SOLAR;
+    if (r > 200 && g > 150 && b < 195) return AETHER_BODY;
+    if (g > 180 && b > 160) return SOLAR_BODY;
+    if (r > 200) return SOLAR_BODY;
+    return SOLAR_BODY;
   }
 
   private setBrightColor(target: THREE.Color, hex: number, amount: number): void {
@@ -1488,8 +1564,8 @@ export class SpellVfx {
     r.delay = opts.delay ?? 0;
     r.t = 0;
     r.dur = opts.duration ?? 0.9;
-    r.from = opts.from ?? 0.2;
-    r.to = opts.to ?? 1;
+    r.from = (opts.from ?? 0.2) * RING_SCALE;
+    r.to = (opts.to ?? 1) * RING_SCALE;
     r.aspectX = opts.aspectX ?? 1;
     r.aspectY = opts.aspectY ?? 1;
     r.spin = opts.spin ?? 0;
@@ -1507,7 +1583,7 @@ export class SpellVfx {
       r.mat.color.setRGB(1, 1, 1);
       r.mesh.renderOrder = 9;
     } else {
-      this.setBrightColor(r.mat.color, opts.color ?? SOLAR, 1.55);
+      this.setBrightColor(r.mat.color, opts.color ?? SOLAR, 0.95);
       r.mesh.renderOrder = 14;
     }
     r.mat.opacity = 0;
@@ -1615,7 +1691,7 @@ export class SpellVfx {
     f.sprite.visible = true;
     f.mat.map = map === 'glow' ? this.tex.glow : map === 'ring' ? this.tex.ring : this.tex.star;
     f.mat.rotation = f.rot;
-    this.setBrightColor(f.mat.color, color, 2.0);
+    this.setBrightColor(f.mat.color, color, 1.18);
     f.mat.opacity = 0;
   }
 
@@ -1649,18 +1725,24 @@ export class SpellVfx {
     this.root.add(group);
 
     const trailGeo = new THREE.BufferGeometry();
-    const positions = new Float32Array(TRAIL_SEQ * 2 * 3);
-    const colors = new Float32Array(TRAIL_SEQ * 2 * 3);
-    const indices = new Uint16Array((TRAIL_SEQ - 1) * 6);
+    const positions = new Float32Array(TRAIL_SEQ * 4 * 3);
+    const colors = new Float32Array(TRAIL_SEQ * 4 * 3);
+    const indices = new Uint16Array((TRAIL_SEQ - 1) * 12);
     for (let i = 0; i < TRAIL_SEQ - 1; i++) {
-      const a = i * 2;
-      const k = i * 6;
+      const a = i * 4;
+      const k = i * 12;
       indices[k] = a;
       indices[k + 1] = a + 1;
-      indices[k + 2] = a + 2;
+      indices[k + 2] = a + 4;
       indices[k + 3] = a + 1;
-      indices[k + 4] = a + 3;
-      indices[k + 5] = a + 2;
+      indices[k + 4] = a + 5;
+      indices[k + 5] = a + 4;
+      indices[k + 6] = a + 2;
+      indices[k + 7] = a + 3;
+      indices[k + 8] = a + 6;
+      indices[k + 9] = a + 3;
+      indices[k + 10] = a + 7;
+      indices[k + 11] = a + 6;
     }
     const posAttr = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
     const colAttr = new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage);
@@ -1722,13 +1804,9 @@ export class SpellVfx {
       ctrlX: 0,
       ctrlY: 0,
       ctrlZ: 0,
-      progress: 0,
       lastX: 0,
       lastY: 0,
       lastZ: 0,
-      headX: 0,
-      headY: 0,
-      headZ: 0,
       group,
       trail,
       trailGeo,
@@ -1805,45 +1883,51 @@ export class SpellVfx {
           b.lastY = targetY;
           b.lastZ = targetZ;
         }
-        b.progress = u;
 
         if (rawU < 1) {
           b.emit += dt;
-          if (b.emit > 0.022) {
+          if (b.emit > 0.012) {
             b.emit = 0;
-            const back = Math.min(0.22, dist + 0.1);
-            const hex = Math.random() < 0.35 ? b.alt : b.base;
-            this.starP(
-              targetX + rand(-0.15, 0.15) - dx * back,
-              targetY + rand(-0.15, 0.15),
-              targetZ + rand(-0.15, 0.15) - dz * back,
-              rand(-0.5, 0.5),
-              rand(-0.3, 0.7),
-              rand(-0.5, 0.5),
-              rand(0.22, 0.55),
-              rand(0.08, 0.2),
-              0,
-              Math.random() < 0.28 ? WARM_WHITE : hex,
-              rand(1.8, 2.8),
-              0.5,
-              0.8,
-            );
-            if (Math.random() < 0.7) {
-              this.sparkP(
-                targetX + rand(-0.2, 0.2),
-                targetY + rand(-0.2, 0.2),
-                targetZ + rand(-0.2, 0.2),
-                rand(-0.7, 0.7),
-                rand(-0.5, 0.9),
-                rand(-0.7, 0.7),
-                rand(0.2, 0.5),
-                rand(0.05, 0.12),
+            // A dense spark tail guarantees the comet reads even when the
+            // ribbon happens to be edge-on to the camera.
+            for (let i = 0; i < 4; i++) {
+              const f = Math.random();
+              const px = b.lastX + dx * f + rand(-0.36, 0.36);
+              const py = b.lastY + dy * f + rand(-0.36, 0.36);
+              const pz = b.lastZ + dz * f + rand(-0.36, 0.36);
+              const hex = i === 0 && Math.random() < 0.5 ? WARM_WHITE : Math.random() < 0.35 ? b.alt : b.base;
+              this.starP(
+                px,
+                py,
+                pz,
+                rand(-0.55, 0.55),
+                rand(-0.25, 0.8),
+                rand(-0.55, 0.55),
+                rand(0.35, 0.7),
+                rand(0.26, 0.48),
                 0,
                 hex,
-                rand(1.4, 2.2),
-                1.2,
-                1.2,
+                rand(1.8, 2.3),
+                0.35,
+                0.7,
               );
+              if (i === 0) {
+                this.sparkP(
+                  px,
+                  py,
+                  pz,
+                  rand(-0.35, 0.35),
+                  rand(-0.2, 0.5),
+                  rand(-0.35, 0.35),
+                  rand(0.35, 0.65),
+                  rand(0.5, 0.8),
+                  0,
+                  hex,
+                  rand(0.9, 1.2),
+                  0.2,
+                  0.5,
+                );
+              }
             }
           }
         }
@@ -1852,22 +1936,22 @@ export class SpellVfx {
           b.arrived = true;
           this.spawnFlash(b.toX, b.toY + 0.1, b.toZ, b.base, 0.7, 1.9, 0.22, 'star', 1, 1, 0.9);
           this.spawnFlash(b.toX, b.toY + 0.1, b.toZ, b.alt, 0.9, 2.4, 0.35, 'glow', 1, 1, 0.55);
-          this.runeP(b.toX, b.toY + 0.35, b.toZ, 0, 0.3, 0, 0.38, 0.7, b.base, 1.8, 0.5);
-          for (let i = 0; i < 7; i++) {
+          this.runeP(b.toX, b.toY + 0.35, b.toZ, 0, 0.3, 0, 0.38, 0.85, b.base, 1.7, 0.5);
+          for (let i = 0; i < 9; i++) {
             const a = Math.random() * TAU;
-            const sp = rand(1.0, 3.4);
+            const sp = rand(1.0, 3.8);
             this.starP(
               b.toX,
               b.toY + 0.2,
               b.toZ,
               Math.cos(a) * sp,
-              rand(0.4, 2.4),
+              rand(0.4, 2.6),
               Math.sin(a) * sp,
-              rand(0.25, 0.55),
-              rand(0.1, 0.25),
+              rand(0.3, 0.65),
+              rand(0.16, 0.34),
               0,
               i % 2 === 0 ? b.alt : WARM_WHITE,
-              rand(1.8, 2.7),
+              rand(1.9, 2.5),
               2.0,
               1.1,
             );
@@ -1877,14 +1961,7 @@ export class SpellVfx {
         }
       }
 
-      if (b.arrived) {
-        b.headX = b.toX;
-        b.headY = b.toY;
-        b.headZ = b.toZ;
-      } else {
-        b.headX = targetX;
-        b.headY = targetY;
-        b.headZ = targetZ;
+      if (!b.arrived) {
         b.headCore.position.set(targetX, targetY, targetZ);
         b.headGlow.position.set(targetX, targetY, targetZ);
         const pulse = 1 + 0.1 * Math.sin(b.t * 55);
@@ -1938,53 +2015,60 @@ export class SpellVfx {
       else _v3.normalize();
       _v2.crossVectors(_v, _v3).normalize();
 
-      const tw = i * 0.58 + b.t * 11;
+      const tw = i * 0.26 + b.t * 7;
       const ct = Math.cos(tw);
       const st = Math.sin(tw);
       const sideX = _v3.x * ct + _v2.x * st;
       const sideY = _v3.y * ct + _v2.y * st;
       const sideZ = _v3.z * ct + _v2.z * st;
+      // A second ribbon at 90 degrees keeps the comet legible from any angle.
+      const side2X = -_v3.x * st + _v2.x * ct;
+      const side2Y = -_v3.y * st + _v2.y * ct;
+      const side2Z = -_v3.z * st + _v2.z * ct;
       const u = i / (n - 1);
-      const w =
-        b.width *
-        (0.16 + 0.84 * Math.pow(u, 0.62)) *
-        (0.82 + 0.18 * Math.sin(i * 1.2 + b.t * 17)) *
-        0.5;
-      const k = i * 6;
+      const taper = (0.16 + 0.84 * Math.pow(u, 0.62)) * (0.82 + 0.18 * Math.sin(i * 1.2 + b.t * 17));
+      const w = b.width * taper * 0.5;
+      const w2 = b.width * taper * 0.34;
+      const k = i * 12;
       pos[k] = x - sideX * w;
       pos[k + 1] = y - sideY * w;
       pos[k + 2] = z - sideZ * w;
       pos[k + 3] = x + sideX * w;
       pos[k + 4] = y + sideY * w;
       pos[k + 5] = z + sideZ * w;
+      pos[k + 6] = x - side2X * w2;
+      pos[k + 7] = y - side2Y * w2;
+      pos[k + 8] = z - side2Z * w2;
+      pos[k + 9] = x + side2X * w2;
+      pos[k + 10] = y + side2Y * w2;
+      pos[k + 11] = z + side2Z * w2;
 
       _col.lerp(_col2, u * u * u * 0.9);
-      const bright = (0.1 + 0.9 * Math.pow(u, 1.45)) * fade * 1.7;
-      col[k] = _col.r * bright;
-      col[k + 1] = _col.g * bright;
-      col[k + 2] = _col.b * bright;
-      col[k + 3] = _col.r * bright;
-      col[k + 4] = _col.g * bright;
-      col[k + 5] = _col.b * bright;
+      const bright = (0.12 + 0.88 * Math.pow(u, 1.35)) * fade * 1.25;
+      for (let j = 0; j < 4; j++) {
+        col[k + j * 3] = _col.r * bright;
+        col[k + j * 3 + 1] = _col.g * bright;
+        col[k + j * 3 + 2] = _col.b * bright;
+      }
     }
 
-    b.trailGeo.setDrawRange(0, (n - 1) * 6);
+    b.trailGeo.setDrawRange(0, (n - 1) * 12);
     b.trailPosAttr.needsUpdate = true;
     b.trailColorAttr.needsUpdate = true;
   }
 
   // ------------------------------------------------------------------- beams
 
-  private makeBeamMaterial(core: boolean): THREE.ShaderMaterial {
+  private makeBeamMaterial(): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 0 },
-        uMid: { value: new THREE.Color(core ? 0xfff3d8 : SOLAR) },
-        uEdge: { value: new THREE.Color(core ? SOLAR : AETHER) },
+        uMid: { value: new THREE.Color(SOLAR) },
+        uEdge: { value: new THREE.Color(AETHER) },
         uCore: { value: new THREE.Color(1, 0.96, 0.86) },
       },
-      vertexShader: SHAFT_VERTEX,
+      vertexShader: BEAM_VERTEX,
       fragmentShader: BEAM_FRAGMENT,
       transparent: true,
       blending: THREE.AdditiveBlending,
@@ -2000,25 +2084,13 @@ export class SpellVfx {
     group.visible = false;
     this.root.add(group);
 
-    const outerMat = this.makeBeamMaterial(false);
-    const coreMat = this.makeBeamMaterial(true);
+    const outerMat = this.makeBeamMaterial();
     const outerPlanes: THREE.Mesh[] = [];
-    const corePlanes: THREE.Mesh[] = [];
-    for (let i = 0; i < 2; i++) {
-      const outer = new THREE.Mesh(this.shaftGeo, outerMat);
-      outer.rotation.y = i * (Math.PI / 2);
-      outer.renderOrder = 21;
-      outer.frustumCulled = false;
-      group.add(outer);
-      outerPlanes.push(outer);
-
-      const core = new THREE.Mesh(this.shaftGeo, coreMat);
-      core.rotation.y = i * (Math.PI / 2);
-      core.renderOrder = 22;
-      core.frustumCulled = false;
-      group.add(core);
-      corePlanes.push(core);
-    }
+    const outer = new THREE.Mesh(this.beamGeo, outerMat);
+    outer.renderOrder = 21;
+    outer.frustumCulled = false;
+    group.add(outer);
+    outerPlanes.push(outer);
 
     const streakMat = new THREE.SpriteMaterial({
       map: this.tex.star,
@@ -2043,9 +2115,7 @@ export class SpellVfx {
       dur: 1.1,
       group,
       outerMat,
-      coreMat,
       outerPlanes,
-      corePlanes,
       streakMat,
       streakSprites,
       fromX: 0,
@@ -2054,9 +2124,6 @@ export class SpellVfx {
       toX: 0,
       toY: 0,
       toZ: 0,
-      dirX: 0,
-      dirY: 1,
-      dirZ: 0,
       perpX: 1,
       perpZ: 0,
       len: 1,
@@ -2084,16 +2151,11 @@ export class SpellVfx {
       const u = clamp(b.t / b.dur, 0, 1);
       const opacity = smooth01(u / 0.09) * (1 - smooth01((u - 0.55) / 0.45));
       const grow = 0.72 + 0.28 * smooth01(u / 0.12);
-      for (const plane of b.outerPlanes) {
-        plane.scale.set(b.width * 2.2 * grow, b.len, 1);
-      }
-      for (const plane of b.corePlanes) {
-        plane.scale.set(b.width * 0.72 * grow, b.len, 1);
+      for (const mesh of b.outerPlanes) {
+        mesh.scale.set(b.width * grow, b.len, b.width * grow);
       }
       b.outerMat.uniforms.uTime.value = elapsed;
-      b.coreMat.uniforms.uTime.value = elapsed;
       b.outerMat.uniforms.uOpacity.value = opacity;
-      b.coreMat.uniforms.uOpacity.value = opacity;
       b.streakMat.opacity = opacity * 0.8;
 
       b.emit += dt;
@@ -2232,26 +2294,42 @@ export class SpellVfx {
         m.group.position.set(x, y, z);
         const pulse = 1 + 0.06 * Math.sin(m.t * 43);
         m.core.scale.setScalar(m.coreScale * pulse);
-        m.glow.scale.setScalar(m.coreScale * 3.2 * pulse);
+        m.glow.scale.setScalar(m.coreScale * 2.4 * pulse);
         m.coreMat.rotation = m.t * 1.5;
 
         m.emit += dt;
-        if (m.emit > 0.017) {
+        if (m.emit > 0.01) {
           m.emit = 0;
+          const trailHex = Math.random() < 0.32 ? WARM_WHITE : Math.random() < 0.4 ? m.alt : m.base;
           this.starP(
-            x + rand(-0.2, 0.2),
-            y + rand(-0.2, 0.2),
-            z + rand(-0.2, 0.2),
+            x + rand(-0.22, 0.22),
+            y + rand(-0.22, 0.22),
+            z + rand(-0.22, 0.22),
             rand(-0.6, 0.6),
-            rand(-0.4, 0.7),
+            rand(-0.2, 0.8),
             rand(-0.6, 0.6),
-            rand(0.2, 0.5),
-            rand(0.1, 0.26),
+            rand(0.35, 0.8),
+            rand(0.26, 0.52),
             0,
-            Math.random() < 0.3 ? WARM_WHITE : m.base,
-            rand(1.9, 2.8),
+            trailHex,
+            rand(1.9, 2.5),
             0.3,
             0.6,
+          );
+          this.sparkP(
+            x + rand(-0.3, 0.3),
+            y + rand(-0.3, 0.3),
+            z + rand(-0.3, 0.3),
+            rand(-0.4, 0.4),
+            rand(-0.1, 0.6),
+            rand(-0.4, 0.4),
+            rand(0.3, 0.7),
+            rand(0.4, 0.7),
+            0,
+            trailHex,
+            rand(0.8, 1.2),
+            0.2,
+            0.5,
           );
         }
         m.smoke += dt;
@@ -2264,11 +2342,11 @@ export class SpellVfx {
             rand(-0.5, 0.5),
             rand(0.1, 0.9),
             rand(-0.5, 0.5),
-            rand(0.9, 1.8),
-            rand(0.5, 1.0),
-            rand(1.6, 3.0),
+            rand(1.0, 1.9),
+            rand(0.7, 1.3),
+            rand(2.0, 3.6),
             Math.random() < 0.25 ? 0x49322c : ASH,
-            rand(0.12, 0.2),
+            rand(0.16, 0.24),
           );
           this.sparkP(
             x + rand(-0.4, 0.4),
@@ -2310,7 +2388,7 @@ export class SpellVfx {
 
     this.spawnFlash(x, y + 0.5, z, m.base, 1.6, 5.5 + r * 0.6, 0.55, 'star', 1, 1, 0.95);
     this.spawnFlash(x, y + 0.7, z, WARM_WHITE, 1.0, 3.6, 0.3, 'glow', 1, 1, 0.85);
-    this.spawnFlash(x, y + 0.6, z, m.base, 1.0 + r * 0.3, 3.0 + r * 1.1, 0.9, 'ring', 1, 1, 0.6);
+    this.spawnFlash(x, y + 0.8, z, m.base, 1.0 + r * 0.3, 2.4 + r * 0.55, 0.7, 'glow', 1.15, 1.15, 0.32);
     _v.set(x, y, z);
     this.spawnRing('rune', _v, {
       color: m.base,
@@ -2353,6 +2431,8 @@ export class SpellVfx {
     });
     this.runeP(x, y + 0.9, z, 0, 0.5, 0, 0.7, 1.5, m.base, 2.1, rand(-1, 1));
 
+    const shardBase = m.base === EMBER ? EMBER_BODY : m.base;
+    const shardAlt = m.alt === SOLAR ? SOLAR_BODY : m.alt;
     const shardCount = clamp(Math.round(22 + r * 2), 24, 48);
     for (let i = 0; i < shardCount; i++) {
       const sh = this.shardField.acquire();
@@ -2375,7 +2455,7 @@ export class SpellVfx {
       sh.sx = rand(-11, 11);
       sh.sy = rand(-11, 11);
       sh.sz = rand(-11, 11);
-      this.setBrightColor(_col, i % 5 === 0 ? WARM_WHITE : i % 3 === 0 ? alt : m.base, 2.2);
+      this.setBrightColor(_col, i % 5 === 0 ? WARM_WHITE : i % 3 === 0 ? shardAlt : shardBase, 0.85);
       sh.cr = _col.r;
       sh.cg = _col.g;
       sh.cb = _col.b;
@@ -2549,7 +2629,7 @@ export class SpellVfx {
     p.glowSprites[0].scale.set(p.radius * 3.8, p.height * 0.5, 1);
     p.glowSprites[1].position.set(0, p.height * 0.62, 0);
     p.glowSprites[1].scale.set(p.radius * 4.6, p.height * 0.55, 1);
-    this.setBrightColor(p.glowMat.color, base, 1.3);
+    this.setBrightColor(p.glowMat.color, base, 1.0);
     p.glowMat.opacity = 0;
 
     this.spawnFlash(at.x, at.y + 0.4, at.z, base, 0.8, isWaystone ? 4.5 : 2.4, 0.5, 'star', 1, 1, 0.9);
@@ -2619,9 +2699,9 @@ export class SpellVfx {
           0.35,
           Math.sin(a) * 0.1,
           rand(1.6, 2.4),
-          rand(0.7, 1.2),
+          rand(0.9, 1.5),
           i % 2 === 0 ? base : alt,
-          1.9,
+          1.7,
           rand(-0.5, 0.5),
         );
       }
@@ -2637,10 +2717,10 @@ export class SpellVfx {
           rand(0.5, 1.4),
           rand(-0.4, 0.4),
           rand(2.0, 3.3),
-          rand(0.2, 0.42),
-          rand(0.05, 0.15),
+          rand(0.3, 0.6),
+          rand(0.08, 0.2),
           i % 3 === 0 ? alt : i % 2 === 0 ? base : WARM_WHITE,
-          rand(1.1, 1.7),
+          rand(1.1, 1.6),
           0.15,
           0.3,
         );
@@ -2652,7 +2732,7 @@ export class SpellVfx {
         }
       }
 
-      this.spawnFlash(at.x, at.y + 8.5, at.z, base, 1.2, 3.2, 1.7, 'star', 0.7, 2.6, 0.32, 0, 0.2, 0.3);
+      this.spawnFlash(at.x, at.y + 8.5, at.z, base, 1.2, 3.2, 1.7, 'star', 0.7, 2.6, 0.4, 0, 0.2, 0.3);
     } else {
       this.spawnRing('rune', at, {
         color: base,
@@ -2674,19 +2754,19 @@ export class SpellVfx {
         fadeOut: 0.65,
       });
 
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * TAU;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
         this.runeP(
-          at.x + Math.cos(a) * 1.15,
+          at.x + Math.cos(a) * 1.55,
           at.y + 0.3,
-          at.z + Math.sin(a) * 1.15,
+          at.z + Math.sin(a) * 1.55,
           Math.cos(a) * 0.2,
           0.55,
           Math.sin(a) * 0.2,
-          1.5,
-          rand(0.55, 0.85),
-          i % 2 === 0 ? base : alt,
           1.9,
+          rand(0.9, 1.35),
+          i % 2 === 0 ? base : alt,
+          1.65,
           rand(-0.8, 0.8),
         );
       }
@@ -2703,7 +2783,7 @@ export class SpellVfx {
       const opacity = smooth01(u / 0.09) * (1 - smooth01((u - 0.58) / 0.42));
       p.mat.uniforms.uTime.value = elapsed;
       p.mat.uniforms.uOpacity.value = opacity;
-      p.glowMat.opacity = opacity * 0.36;
+      p.glowMat.opacity = opacity * 0.14;
 
       p.emit += dt;
       if (p.emit > (p.kind === 'waystone' ? 0.04 : 0.06)) {
@@ -2720,11 +2800,11 @@ export class SpellVfx {
             Math.cos(a) * rand(0.1, 0.7),
             rand(p.kind === 'waystone' ? 1.4 : 0.8, p.kind === 'waystone' ? 4.6 : 2.6),
             Math.sin(a) * rand(0.1, 0.7),
-            rand(0.8, 1.7),
-            rand(0.07, 0.2),
+            rand(0.9, 1.9),
+            rand(0.15, 0.34),
             0,
             hex,
-            rand(1.8, 2.7),
+            rand(1.6, 2.1),
             0,
             0.3,
           );
@@ -2747,13 +2827,13 @@ export class SpellVfx {
             p.group.position.y + rand(0.1, 1.4),
             p.group.position.z + Math.sin(a) * rr,
             Math.cos(a) * rand(0.1, 0.6),
-            rand(0.4, 1.1),
+            rand(0.4, 1.2),
             Math.sin(a) * rand(0.1, 0.6),
             rand(1.8, 3.2),
-            rand(0.18, 0.4),
-            rand(0.04, 0.12),
+            rand(0.3, 0.6),
+            rand(0.08, 0.2),
             Math.random() < 0.35 ? WARM_WHITE : Math.random() < 0.5 ? p.alt : p.base,
-            rand(1.0, 1.6),
+            rand(1.0, 1.5),
             0.1,
             0.3,
           );
@@ -2768,7 +2848,7 @@ export class SpellVfx {
         if (p.glyph > 0.42 && u < 0.72) {
           p.glyph = 0;
           const a = Math.random() * TAU;
-          const rr = p.radius * rand(1.5, 2.5);
+          const rr = p.radius * rand(1.5, 2.6);
           this.runeP(
             p.group.position.x + Math.cos(a) * rr,
             p.group.position.y + rand(0.4, 1.4),
@@ -2776,10 +2856,10 @@ export class SpellVfx {
             Math.cos(a) * 0.2,
             0.35,
             Math.sin(a) * 0.2,
-            1.2,
-            rand(0.5, 0.9),
+            1.3,
+            rand(0.8, 1.3),
             Math.random() < 0.5 ? p.alt : p.base,
-            1.8,
+            1.6,
             rand(-0.5, 0.5),
           );
         }
@@ -2888,11 +2968,11 @@ export class SpellVfx {
     s.streak.position.set(0, 8.2, 0);
     s.flare.scale.setScalar(3);
     s.flareGlow.scale.setScalar(8);
-    s.streak.scale.set(4.5, 18, 1);
+    s.streak.scale.set(6, 21, 1);
     s.flareMat.rotation = 0.2;
-    this.setBrightColor(s.flareMat.color, SOLAR, 2.1);
-    this.setBrightColor(s.glowMat.color, EMBER, 1.5);
-    this.setBrightColor(s.streakMat.color, SOLAR, 1.2);
+    this.setBrightColor(s.flareMat.color, SOLAR, 1.2);
+    this.setBrightColor(s.glowMat.color, EMBER, 1.0);
+    this.setBrightColor(s.streakMat.color, SOLAR, 0.95);
     s.flareMat.opacity = 0;
     s.glowMat.opacity = 0;
     s.streakMat.opacity = 0;
@@ -2902,7 +2982,7 @@ export class SpellVfx {
       from: 1.2,
       to: 15,
       duration: 2.2,
-      opacity: 0.6,
+      opacity: 0.8,
       spin: 0.22,
       fadeIn: 0.06,
       fadeOut: 0.6,
@@ -2912,7 +2992,7 @@ export class SpellVfx {
       from: 0.6,
       to: 19,
       duration: 1.5,
-      opacity: 0.45,
+      opacity: 0.65,
       fadeIn: 0.03,
       fadeOut: 0.7,
     });
@@ -2921,7 +3001,7 @@ export class SpellVfx {
       from: 0.8,
       to: 11,
       duration: 2.8,
-      opacity: 0.35,
+      opacity: 0.55,
       spin: -0.16,
       delay: 0.3,
       fadeIn: 0.06,
@@ -2932,13 +3012,39 @@ export class SpellVfx {
       from: 2.2,
       to: 4.4,
       duration: 4.0,
-      opacity: 0.32,
+      opacity: 0.45,
       fadeIn: 0.05,
       fadeOut: 0.7,
       lift: 0.012,
     });
-    this.spawnFlash(at.x, at.y + 5, at.z, EMBER, 2.5, 10, 1.6, 'glow', 1, 1, 0.5, 0, 0.1);
+    this.spawnFlash(at.x, at.y + 5, at.z, EMBER, 2.5, 10, 1.6, 'glow', 1, 1, 0.55, 0, 0.1);
     this.spawnFlash(at.x, at.y + 8, at.z, SOLAR, 1.0, 3.0, 2.0, 'ring', 1, 1, 0.3, 0.1);
+
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * TAU;
+      const rr = rand(1.5, 7.5);
+      const p = this.glowP(
+        at.x + Math.cos(a) * rr,
+        at.y + rand(0.2, 1.4),
+        at.z + Math.sin(a) * rr,
+        -Math.sin(a) * rand(1.5, 3.5),
+        rand(1.0, 2.8),
+        Math.cos(a) * rand(1.5, 3.5),
+        rand(1.8, 3.0),
+        rand(0.25, 0.55),
+        rand(0.02, 0.1),
+        i % 3 === 0 ? SOLAR : EMBER,
+        rand(1.1, 1.6),
+        -0.1,
+        0.3,
+      );
+      if (p) {
+        p.orbit = rand(-0.5, 0.5);
+        p.cx = at.x;
+        p.cz = at.z;
+        p.delay = rand(0, 0.9);
+      }
+    }
   }
 
   private updateStorms(dt: number, elapsed: number): void {
@@ -2956,50 +3062,50 @@ export class SpellVfx {
       s.streakMat.opacity = env * 0.18;
 
       s.emit += dt;
-      if (s.emit > 0.03 && u < 0.9) {
+      if (s.emit > 0.018 && u < 0.9) {
         s.emit = 0;
-        const n = 2;
+        const n = 3;
         for (let i = 0; i < n; i++) {
           const a = Math.random() * TAU;
-          const rr = rand(4, 17);
+          const rr = 2 + Math.pow(Math.random(), 1.7) * 16;
           const px = s.group.position.x + Math.cos(a) * rr;
           const pz = s.group.position.z + Math.sin(a) * rr;
-          const py = s.group.position.y + rand(0.2, 5);
-          const tangent = rand(1.2, 3.5) * (Math.random() < 0.5 ? -1 : 1);
-          const hex = i % 3 === 0 ? SOLAR : i % 4 === 0 ? WARM_WHITE : EMBER;
+          const py = s.group.position.y + rand(0.2, 6);
+          const tangent = rand(2.0, 5.0) * (Math.random() < 0.5 ? -1 : 1);
+          const hex = i % 3 === 0 ? s.alt : i % 4 === 0 ? WARM_WHITE : s.base;
           const p = this.glowP(
             px,
             py,
             pz,
             -Math.sin(a) * tangent,
-            rand(0.3, 1.6),
+            rand(0.3, 1.8),
             Math.cos(a) * tangent,
-            rand(1.3, 2.8),
-            rand(0.05, 0.17),
+            rand(1.5, 3.0),
+            rand(0.1, 0.3),
             0,
             hex,
-            rand(1.4, 2.4),
+            rand(1.3, 1.9),
             -0.12,
             0.25,
           );
           if (p) {
-            p.orbit = rand(-0.4, 0.4);
+            p.orbit = rand(-0.45, 0.45);
             p.cx = s.group.position.x;
             p.cz = s.group.position.z;
           }
-          if (Math.random() < 0.2) {
+          if (Math.random() < 0.3) {
             this.starP(
               px,
               py,
               pz,
               -Math.sin(a) * tangent * 0.5,
-              rand(0.6, 1.8),
+              rand(0.6, 1.9),
               Math.cos(a) * tangent * 0.5,
-              rand(0.5, 1.1),
-              rand(0.1, 0.22),
+              rand(0.5, 1.2),
+              rand(0.16, 0.32),
               0,
               hex,
-              rand(1.7, 2.6),
+              rand(1.6, 2.2),
               0.3,
               0.4,
             );
@@ -3008,22 +3114,22 @@ export class SpellVfx {
       }
 
       s.smoke += dt;
-      if (s.smoke > 0.11 && u < 0.9) {
+      if (s.smoke > 0.08 && u < 0.9) {
         s.smoke = 0;
         const a = Math.random() * TAU;
-        const rr = rand(2, 12);
+        const rr = rand(2, 14);
         this.smokeP(
           s.group.position.x + Math.cos(a) * rr,
-          s.group.position.y + rand(0.2, 2.8),
+          s.group.position.y + rand(0.2, 3.2),
           s.group.position.z + Math.sin(a) * rr,
-          Math.cos(a) * rand(0.2, 1.0),
-          rand(0.5, 1.4),
-          Math.sin(a) * rand(0.2, 1.0),
-          rand(1.8, 3.2),
-          rand(0.8, 1.6),
-          rand(2.2, 4.2),
+          Math.cos(a) * rand(0.2, 1.2),
+          rand(0.5, 1.6),
+          Math.sin(a) * rand(0.2, 1.2),
+          rand(1.8, 3.4),
+          rand(0.9, 1.8),
+          rand(2.4, 4.6),
           Math.random() < 0.35 ? 0x2b2026 : ASH,
-          rand(0.1, 0.18),
+          rand(0.16, 0.24),
         );
       }
 

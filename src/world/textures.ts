@@ -262,3 +262,145 @@ export function dustTexture(size = 64): THREE.CanvasTexture {
   ctx.fillRect(0, 0, size, size);
   return finish(canvas);
 }
+
+/** Soft volumetric shaft for awakened shrines and the crown. */
+export function beamTexture(width = 128, height = 512): THREE.CanvasTexture {
+  const { canvas, ctx } = makeCanvas(width, height);
+  const cx = width * 0.5;
+  const rnd = mulberry32(781);
+
+  const drawBand = (halfWidth: number, alpha: number): void => {
+    const grad = ctx.createLinearGradient(cx - halfWidth, 0, cx + halfWidth, 0);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.22, `rgba(255,255,255,${alpha * 0.32})`);
+    grad.addColorStop(0.5, `rgba(255,255,255,${alpha})`);
+    grad.addColorStop(0.78, `rgba(255,255,255,${alpha * 0.32})`);
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - halfWidth, 0, halfWidth * 2, height);
+  };
+
+  ctx.globalCompositeOperation = 'lighter';
+  drawBand(width * 0.44, 0.2);
+  drawBand(width * 0.2, 0.42);
+  drawBand(width * 0.055, 0.72);
+
+  // faint rising streaks
+  for (let i = 0; i < 26; i++) {
+    const x = cx + (rnd() - 0.5) * width * 0.36;
+    const sx = width * (0.002 + rnd() * 0.006);
+    const g = ctx.createLinearGradient(0, 0, 0, height);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.45 + rnd() * 0.3, `rgba(255,255,255,${0.12 + rnd() * 0.2})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - sx, 0, sx * 2, height);
+  }
+
+  ctx.globalCompositeOperation = 'destination-in';
+  const vertical = ctx.createLinearGradient(0, 0, 0, height);
+  vertical.addColorStop(0, 'rgba(0,0,0,0)');
+  vertical.addColorStop(0.12, 'rgba(0,0,0,0.85)');
+  vertical.addColorStop(0.32, 'rgba(0,0,0,1)');
+  vertical.addColorStop(0.8, 'rgba(0,0,0,0.28)');
+  vertical.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = vertical;
+  ctx.fillRect(0, 0, width, height);
+  ctx.globalCompositeOperation = 'source-over';
+
+  return finish(canvas);
+}
+
+/**
+ * A seamless painted horizon of blue-violet ridges, used on a cylinder so the
+ * distance reads as atmosphere rather than a row of flat wall panels.
+ */
+export function mountainPanoramaTexture(width = 2048, height = 512): THREE.CanvasTexture {
+  const { canvas, ctx } = makeCanvas(width, height);
+  ctx.clearRect(0, 0, width, height);
+
+  const layers = [
+    {
+      baseline: 0.4,
+      amp: 0.13,
+      phase: 1.3,
+      top: [208, 194, 197] as const,
+      bottom: [147, 147, 163] as const,
+      spires: 0.08,
+    },
+    {
+      baseline: 0.54,
+      amp: 0.14,
+      phase: 3.8,
+      top: [167, 163, 177] as const,
+      bottom: [106, 113, 132] as const,
+      spires: 0.1,
+    },
+    {
+      baseline: 0.69,
+      amp: 0.16,
+      phase: 0.6,
+      top: [131, 140, 156] as const,
+      bottom: [64, 79, 102] as const,
+      spires: 0.13,
+    },
+  ];
+
+  for (let li = 0; li < layers.length; li++) {
+    const layer = layers[li];
+    const grad = ctx.createLinearGradient(0, height * 0.2, 0, height);
+    grad.addColorStop(0, `rgb(${layer.top[0]},${layer.top[1]},${layer.top[2]})`);
+    grad.addColorStop(0.55, `rgb(${layer.bottom[0]},${layer.bottom[1]},${layer.bottom[2]})`);
+    grad.addColorStop(1, `rgb(${Math.max(0, layer.bottom[0] - 20)},${Math.max(0, layer.bottom[1] - 20)},${Math.max(0, layer.bottom[2] - 20)})`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    const steps = 220;
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * TAU;
+      const broad =
+        Math.sin(t * 2 + layer.phase) * 0.24 +
+        Math.sin(t * 3 - layer.phase * 0.7) * 0.17 +
+        Math.sin(t * 5 + layer.phase * 1.9) * 0.1 +
+        Math.sin(t * 9 - 1.4) * 0.045;
+      const spike =
+        Math.pow(Math.max(0, Math.sin(t * 7 + layer.phase * 2.1)), 7) * layer.spires +
+        Math.pow(Math.max(0, Math.sin(t * 13 - 0.8)), 9) * layer.spires * 0.6;
+      const top = layer.baseline - layer.amp * (0.5 + broad) - spike;
+      const x = (i / steps) * width;
+      const y = height * Math.max(0.05, top);
+      if (i === 0) ctx.lineTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // A breath of warm sunlight along one flank of each ridge.
+    ctx.save();
+    ctx.clip();
+    const warm = ctx.createLinearGradient(0, height * 0.2, width, height * 0.3);
+    warm.addColorStop(0, 'rgba(233,201,174,0.3)');
+    warm.addColorStop(0.32, 'rgba(233,201,174,0.04)');
+    warm.addColorStop(0.7, 'rgba(140,142,174,0.08)');
+    warm.addColorStop(1, 'rgba(188,167,184,0.22)');
+    ctx.fillStyle = warm;
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
+  // Soften the bottom into the valley's warm haze.
+  ctx.globalCompositeOperation = 'destination-out';
+  const fade = ctx.createLinearGradient(0, height * 0.82, 0, height);
+  fade.addColorStop(0, 'rgba(0,0,0,0)');
+  fade.addColorStop(1, 'rgba(0,0,0,0.7)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, width, height);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = finish(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}

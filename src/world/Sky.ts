@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { PAL, SUN_DIR } from './palette';
 import { MeshBuilder, rockGeometry, trs } from './geometry';
-import { hash1, hash2, hash3, mulberry32, noise2, TAU } from './noise';
-import { cloudTexture, glowTexture, mistTexture, moonTexture } from './textures';
+import { hash1, hash2, hash3, mulberry32, noise2, TAU, clamp } from './noise';
+import { cloudTexture, glowTexture, mistTexture, moonTexture, mountainPanoramaTexture } from './textures';
 
 const SKY_RADIUS = 380;
 
@@ -18,6 +18,8 @@ const skyVert = /* glsl */ `
 const skyFrag = /* glsl */ `
   uniform vec3 uZenith;
   uniform vec3 uHorizon;
+  uniform vec3 uMid;
+  uniform vec3 uCoolHorizon;
   uniform vec3 uWarm;
   uniform vec3 uHaze;
   uniform vec3 uLavender;
@@ -57,16 +59,17 @@ const skyFrag = /* glsl */ `
   void main() {
     vec3 dir = normalize(vWorldPos - cameraPosition);
     float h = dir.y;
-    float upness = pow(clamp(h, 0.0, 1.0), 0.54);
-    vec3 col = mix(uHorizon, uZenith, smoothstep(0.0, 0.92, upness));
+    float upness = clamp(h, 0.0, 1.0);
+    vec3 col = mix(uHorizon, uMid, smoothstep(-0.006, 0.045, upness));
+    col = mix(col, uZenith, smoothstep(0.015, 0.21, upness));
 
     vec2 flatDir = normalize(vec2(dir.x, dir.z) + vec2(1e-5));
     vec2 flatSun = normalize(vec2(uSunDir.x, uSunDir.z) + vec2(1e-5));
     float az = dot(flatDir, flatSun) * 0.5 + 0.5;
 
-    vec3 horizonTint = mix(uLavender, uWarm, smoothstep(0.15, 0.9, az));
-    float band = exp(-pow((h - 0.035) / 0.15, 2.0));
-    col = mix(col, horizonTint, band * (0.62 + 0.28 * az));
+    vec3 horizonTint = mix(uCoolHorizon, uWarm, smoothstep(0.3, 0.92, az));
+    float band = exp(-pow((h - 0.015) / 0.085, 2.0));
+    col = mix(col, horizonTint, band * (0.28 + 0.22 * az));
 
     // High, cool violet air on the anti-solar side.
     float antiphase = 1.0 - az;
@@ -87,7 +90,7 @@ const skyFrag = /* glsl */ `
     vec2 pp = dir.xz / (max(h, 0.015) + 0.24);
     float wisps = fbm(pp * 0.72 + vec2(uTime * 0.0018, uTime * 0.0007));
     float wispMask = smoothstep(0.48, 0.82, wisps) * smoothstep(0.025, 0.24, h) * (1.0 - smoothstep(0.62, 0.95, h));
-    col = mix(col, uSunColor * 0.92 + uLavender * 0.18, wispMask * (0.12 + az * 0.1));
+    col = mix(col, uSunColor * 0.92 + uLavender * 0.18, wispMask * (0.045 + az * 0.05));
 
     // The world below the horizon dissolves into warm haze, never black.
     col = mix(uHaze, col, smoothstep(-0.07, 0.012, h));
@@ -110,6 +113,7 @@ interface CloudLayer {
 interface FloatingIsland {
   group: THREE.Group;
   baseY: number;
+  baseYaw: number;
   phase: number;
   spin: number;
 }
@@ -130,6 +134,7 @@ export class Sky {
   private readonly domeMaterial: THREE.ShaderMaterial;
   private readonly cloudLayers: CloudLayer[] = [];
   private readonly islands: FloatingIsland[] = [];
+  private readonly islandFallMaterials: THREE.ShaderMaterial[] = [];
   private readonly birdMesh: THREE.InstancedMesh;
   private readonly birds: BirdData[] = [];
   private readonly birdDummy = new THREE.Object3D();
@@ -142,8 +147,10 @@ export class Sky {
 
     this.domeMaterial = new THREE.ShaderMaterial({
       uniforms: {
-        uZenith: { value: new THREE.Color(PAL.skyZenith) },
-        uHorizon: { value: new THREE.Color(PAL.skyHorizon) },
+        uZenith: { value: new THREE.Color(0x1d5c94) },
+        uHorizon: { value: new THREE.Color(0xffc37e) },
+        uMid: { value: new THREE.Color(0x4a97bf) },
+        uCoolHorizon: { value: new THREE.Color(0x7faec7) },
         uWarm: { value: new THREE.Color(PAL.skyWarm) },
         uHaze: { value: new THREE.Color(PAL.skyHaze) },
         uLavender: { value: new THREE.Color(0xb7a4bb) },
@@ -192,38 +199,38 @@ export class Sky {
       tint: number;
     }> = [
       {
-        count: 8,
-        minDist: 265,
-        maxDist: 345,
-        minY: 52,
-        maxY: 110,
-        minW: 150,
-        maxW: 280,
-        opacity: 0.62,
+        count: 4,
+        minDist: 258,
+        maxDist: 338,
+        minY: 40,
+        maxY: 74,
+        minW: 85,
+        maxW: 155,
+        opacity: 0.44,
         speed: 0.00034,
         tint: 0xffefd5,
       },
       {
-        count: 5,
-        minDist: 235,
-        maxDist: 300,
-        minY: 105,
-        maxY: 165,
-        minW: 100,
-        maxW: 190,
-        opacity: 0.46,
+        count: 2,
+        minDist: 240,
+        maxDist: 310,
+        minY: 88,
+        maxY: 128,
+        minW: 80,
+        maxW: 130,
+        opacity: 0.26,
         speed: -0.00022,
         tint: 0xf7dfcb,
       },
       {
-        count: 5,
-        minDist: 320,
-        maxDist: 368,
-        minY: 30,
-        maxY: 68,
-        minW: 230,
-        maxW: 380,
-        opacity: 0.5,
+        count: 3,
+        minDist: 318,
+        maxDist: 372,
+        minY: 18,
+        maxY: 46,
+        minW: 170,
+        maxW: 300,
+        opacity: 0.34,
         speed: 0.00014,
         tint: 0xffe4bd,
       },
@@ -261,6 +268,30 @@ export class Sky {
       this.follow.add(layer);
       this.cloudLayers.push({ group: layer, speed: spec.speed });
     }
+
+    // A broad, hand-placed bank behind the Crownless Arch. It gives the north
+    // horizon a soft shoulder without ever hiding the landmark.
+    const bank = [
+      { x: 132, y: 46, z: -318, w: 190, o: 0.24, tex: textureC },
+      { x: -160, y: 38, z: -300, w: 160, o: 0.2, tex: textureA },
+    ];
+    for (const b of bank) {
+      const material = new THREE.SpriteMaterial({
+        map: b.tex,
+        color: 0xfff0d8,
+        transparent: true,
+        opacity: b.o,
+        depthWrite: false,
+        depthTest: true,
+        toneMapped: false,
+        fog: false,
+        rotation: (rnd() - 0.5) * 0.05,
+      });
+      const sprite = new THREE.Sprite(material);
+      sprite.position.set(b.x, b.y, b.z);
+      sprite.scale.set(b.w, b.w * 0.33, 1);
+      this.follow.add(sprite);
+    }
   }
 
   private buildMoon(): void {
@@ -297,14 +328,22 @@ export class Sky {
   }
 
   private buildDistantMountains(): void {
-    const bands = [
-      { radius: 148, base: -24, minH: 24, maxH: 56, seed: 31, near: PAL.mountainNear, top: 0x76809a },
-      { radius: 193, base: -32, minH: 38, maxH: 78, seed: 87, near: PAL.mountainMid, top: 0x9a9ab0 },
-      { radius: 252, base: -40, minH: 46, maxH: 96, seed: 129, near: PAL.mountainFar, top: 0xb7adba },
-    ];
-    for (const band of bands) {
-      this.group.add(this.makeRidgeBand(band.radius, band.base, band.minH, band.maxH, band.seed, band.near, band.top));
-    }
+    const tex = mountainPanoramaTexture(2048, 512);
+    const geo = new THREE.CylinderGeometry(288, 288, 128, 128, 1, true);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: true,
+      fog: false,
+      toneMapped: true,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = 28;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -12;
+    this.follow.add(mesh);
   }
 
   private makeRidgeBand(
@@ -402,12 +441,12 @@ export class Sky {
   private buildSpireSilhouettes(): void {
     const builder = new MeshBuilder();
     const spires = [
-      { x: -38, z: -152, h: 54, r: 10, seed: 91 },
-      { x: 47, z: -168, h: 68, r: 13, seed: 33 },
-      { x: 136, z: -92, h: 46, r: 9, seed: 12 },
-      { x: -146, z: -36, h: 58, r: 12, seed: 54 },
-      { x: 151, z: 46, h: 41, r: 11, seed: 66 },
-      { x: -108, z: 130, h: 34, r: 8, seed: 72 },
+      { x: -70, z: -222, h: 22, r: 9, seed: 91 },
+      { x: 62, z: -242, h: 26, r: 11, seed: 33 },
+      { x: 214, z: -104, h: 18, r: 9, seed: 12 },
+      { x: -214, z: -62, h: 24, r: 10, seed: 54 },
+      { x: 202, z: 102, h: 17, r: 8, seed: 66 },
+      { x: -152, z: 192, h: 16, r: 8, seed: 72 },
     ];
     for (const s of spires) {
       const lower = rockGeometry(s.seed, 0, 0.4);
@@ -447,16 +486,89 @@ export class Sky {
     this.group.add(mesh);
   }
 
+  private buildRampartSpires(): void {
+    const builder = new MeshBuilder();
+    const sites = [
+      { x: -98, z: -18, h: 27, sx: 7.5, sz: 6, seed: 810 },
+      { x: -88, z: -58, h: 33, sx: 8.5, sz: 6.5, seed: 817 },
+      { x: 92, z: -52, h: 31, sx: 8, sz: 6, seed: 823 },
+      { x: 100, z: 8, h: 24, sx: 7, sz: 5.5, seed: 829 },
+      { x: -91, z: 48, h: 23, sx: 6.5, sz: 5, seed: 833 },
+      { x: 74, z: 94, h: 21, sx: 6, sz: 5, seed: 839 },
+    ];
+    const dark = new THREE.Color(0x405067);
+    const light = new THREE.Color(0x778499);
+    const warm = new THREE.Color(0xaa9284);
+    for (const s of sites) {
+      const baseY = -7;
+      const main = rockGeometry(s.seed, 1, 0.3);
+      builder.add(main, 0x4b5b70, {
+        matrix: trs(s.x, baseY + s.h * 0.48, s.z, hash1(s.seed) * TAU, 0, (hash1(s.seed + 2) - 0.5) * 0.18, s.sx, s.h * 0.52, s.sz),
+        variation: 0.14,
+        painter: (c, n, center) => {
+          const rise = clamp((center.y + 7) / s.h, 0, 1);
+          c.copy(dark).lerp(light, rise * 0.62);
+          c.lerp(warm, clamp(-n.x * 0.6 + n.z * 0.4, 0, 1) * 0.2);
+          c.multiplyScalar(0.9 + rise * 0.18);
+        },
+      });
+      const crown = rockGeometry(s.seed + 7, 1, 0.4);
+      builder.add(crown, 0x5f6f84, {
+        matrix: trs(
+          s.x + (hash1(s.seed + 3) - 0.5) * s.sx * 0.9,
+          baseY + s.h * 0.83,
+          s.z + (hash1(s.seed + 5) - 0.5) * s.sz * 0.8,
+          hash1(s.seed + 1) * TAU,
+          0,
+          (hash1(s.seed + 9) - 0.5) * 0.3,
+          s.sx * 0.42,
+          s.h * 0.22,
+          s.sz * 0.42,
+        ),
+        variation: 0.16,
+        painter: (c, n, center) => {
+          const rise = clamp((center.y + 7) / s.h, 0, 1);
+          c.copy(dark).lerp(light, 0.4 + rise * 0.4);
+          c.lerp(warm, clamp(-n.x, 0, 1) * 0.24);
+        },
+      });
+      // A lower shoulder breaks up the base silhouette.
+      const shoulder = rockGeometry(s.seed + 13, 1, 0.34);
+      builder.add(shoulder, 0x536276, {
+        matrix: trs(
+          s.x + (hash1(s.seed + 11) - 0.5) * s.sx * 1.7,
+          baseY + s.h * 0.22,
+          s.z + (hash1(s.seed + 13) - 0.5) * s.sz * 1.3,
+          hash1(s.seed + 15) * TAU,
+          0,
+          (hash1(s.seed + 17) - 0.5) * 0.2,
+          s.sx * 0.55,
+          s.h * 0.25,
+          s.sz * 0.55,
+        ),
+        variation: 0.12,
+        painter: (c, n) => c.copy(dark).lerp(light, 0.28).lerp(warm, clamp(-n.x, 0, 1) * 0.16),
+      });
+    }
+    const mesh = new THREE.Mesh(
+      builder.build(),
+      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: true, dithering: true }),
+    );
+    this.group.add(mesh);
+  }
+
   private buildFloatingIslands(): void {
     const specs = [
-      { x: -168, y: 83, z: -142, r: 24, seed: 12, variant: 0 },
-      { x: 150, y: 96, z: -58, r: 20, seed: 44, variant: 1 },
-      { x: 52, y: 120, z: -236, r: 35, seed: 81, variant: 2 },
+      { x: -130, y: 37, z: -175, r: 18, seed: 12, variant: 0 },
+      { x: 140, y: 39, z: -170, r: 17, seed: 44, variant: 1 },
+      { x: -70, y: 54, z: -235, r: 22, seed: 81, variant: 2 },
     ];
     for (const s of specs) {
       const group = new THREE.Group();
       group.position.set(s.x, s.y, s.z);
-      group.rotation.y = hash1(s.seed) * TAU;
+      group.rotation.order = 'YXZ';
+      group.rotation.y = Math.atan2(-s.x, -s.z);
+      group.rotation.x = 0.34;
 
       const builder = new MeshBuilder();
       this.buildIslandBody(builder, s.r, s.seed, s.variant);
@@ -472,9 +584,10 @@ export class Sky {
       mesh.castShadow = false;
       group.add(mesh);
 
-      const fall = this.makeIslandFall(s.r * 0.42, s.r * 1.9, s.variant === 1 ? 18 : 30);
+      const fall = this.makeIslandFall(s.r * 0.045, s.r * 1.2, s.variant === 1 ? 18 : 30);
       fall.position.set(s.r * 0.52, -1.2, -s.r * 0.1);
       fall.rotation.y = 0.4;
+      fall.rotation.x = -0.34;
       group.add(fall);
 
       const mist = new THREE.Sprite(
@@ -496,6 +609,7 @@ export class Sky {
       this.islands.push({
         group,
         baseY: s.y,
+        baseYaw: Math.atan2(-s.x, -s.z),
         phase: hash1(s.seed + 4) * TAU,
         spin: (hash1(s.seed + 10) - 0.5) * 0.006,
       });
@@ -613,6 +727,7 @@ export class Sky {
   private makeIslandFall(width: number, height: number, segments: number): THREE.Mesh {
     const positions: number[] = [];
     const colors: number[] = [];
+    const uvs: number[] = [];
     const w = width * 0.5;
     for (let i = 0; i < segments; i++) {
       const f0 = i / segments;
@@ -623,8 +738,9 @@ export class Sky {
       const y1 = -f1 * height;
       positions.push(-w + x0, y0, 0, w + x0, y0, 0, -w * 0.8 + x1, y1, 0);
       positions.push(w + x0, y0, 0, w * 0.8 + x1, y1, 0, -w * 0.8 + x1, y1, 0);
+      uvs.push(0, f0, 1, f0, 0, f1, 1, f0, 1, f1, 0, f1);
       const cTop = new THREE.Color(PAL.waterShallow);
-      const cBot = new THREE.Color(0x9bded8);
+      const cBot = new THREE.Color(0xa9e6e2);
       for (let k = 0; k < 6; k++) {
         const f = k < 2 || k === 3 ? f0 : f1;
         const c = cTop.clone().lerp(cBot, f);
@@ -634,16 +750,58 @@ export class Sky {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    const m = new THREE.MeshBasicMaterial({
-      vertexColors: true,
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        void main() {
+          vUv = uv;
+          vColor = color;
+          vec3 p = position;
+          p.x += sin(uv.y * 13.0 + uTime * 1.4) * 0.05;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+                     mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        void main() {
+          float streak = vnoise(vec2(vUv.x * 18.0, vUv.y * 8.0 + uTime * 1.8));
+          float lace = smoothstep(0.32, 0.75, streak);
+          vec3 col = mix(vColor, vec3(1.0, 0.96, 0.85), lace * 0.7);
+          float edge = smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
+          float fade = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.72, 1.0, vUv.y));
+          gl_FragColor = vec4(col, (0.38 + lace * 0.28) * edge * fade);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
       transparent: true,
-      opacity: 0.55,
-      side: THREE.DoubleSide,
       depthWrite: false,
-      toneMapped: false,
-      fog: false,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+      toneMapped: true,
     });
-    return new THREE.Mesh(g, m);
+    this.islandFallMaterials.push(material);
+    return new THREE.Mesh(g, material);
   }
 
   private buildBirds(): THREE.InstancedMesh {
@@ -662,9 +820,9 @@ export class Sky {
       fog: true,
     });
     const flocks = [
-      { cx: -106, cy: 58, cz: -118, radius: 34, speed: 0.028 },
-      { cx: 94, cy: 47, cz: -74, radius: 26, speed: -0.036 },
-      { cx: 16, cy: 74, cz: -188, radius: 44, speed: 0.02 },
+      { cx: -96, cy: 29, cz: -112, radius: 34, speed: 0.028 },
+      { cx: 92, cy: 25, cz: -70, radius: 26, speed: -0.036 },
+      { cx: 16, cy: 39, cz: -176, radius: 44, speed: 0.02 },
     ];
     for (let f = 0; f < flocks.length; f++) {
       const flock = flocks[f];
@@ -701,10 +859,13 @@ export class Sky {
     for (const layer of this.cloudLayers) {
       layer.group.rotation.y = layer.speed * elapsed;
     }
+    for (const m of this.islandFallMaterials) {
+      m.uniforms.uTime.value = elapsed;
+    }
 
     for (const island of this.islands) {
       island.group.position.y = island.baseY + Math.sin(elapsed * 0.07 + island.phase) * 1.7;
-      island.group.rotation.y += island.spin * 0.016;
+      island.group.rotation.y = island.baseYaw + elapsed * island.spin;
     }
 
     // Birds — deterministic circular glides with a small wingbeat.

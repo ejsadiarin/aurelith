@@ -480,7 +480,7 @@ export class AudioDirector {
         sine.frequency.value = freq;
         sine.detune.value = -4 + (i % 2) * 2;
         const sineGain = e.ctx.createGain();
-        sineGain.gain.value = 0.052 * def.noteGain;
+        sineGain.gain.value = 0.23 * def.noteGain;
         sine.connect(sineGain);
         sineGain.connect(notePan);
         driftDepth.connect(sine.detune);
@@ -491,7 +491,7 @@ export class AudioDirector {
         tri.frequency.value = freq * 1.0015;
         tri.detune.value = 6;
         const triGain = e.ctx.createGain();
-        triGain.gain.value = 0.026 * def.noteGain;
+        triGain.gain.value = 0.1 * def.noteGain;
         tri.connect(triGain);
         triGain.connect(notePan);
         driftDepth.connect(tri.detune);
@@ -522,7 +522,7 @@ export class AudioDirector {
     vibrato.start();
 
     const notes = [62, 69, 74, 77];
-    const levels = [0.013, 0.011, 0.008, 0.006];
+    const levels = [0.038, 0.03, 0.022, 0.014];
     for (let i = 0; i < notes.length; i++) {
       const osc = e.ctx.createOscillator();
       osc.type = 'sine';
@@ -552,7 +552,7 @@ export class AudioDirector {
     e.bossDroneGain = bus;
 
     const freqs = [36.71, 36.93, 55.0];
-    const levels = [0.038, 0.034, 0.016];
+    const levels = [0.07, 0.06, 0.028];
     for (let i = 0; i < freqs.length; i++) {
       const osc = e.ctx.createOscillator();
       osc.type = i === 2 ? 'triangle' : 'sine';
@@ -614,9 +614,9 @@ export class AudioDirector {
       src.start(e.ctx.currentTime + 0.02, offset);
     };
 
-    makeLayer(-0.55, 'lowpass', 380, 0.6, 0.14, 0.047, 150, 0.1);
-    makeLayer(0.55, 'bandpass', 1150, 0.7, 0.045, 0.033, 300, 1.1);
-    makeLayer(0.12, 'bandpass', 2500, 0.8, 0.018, 0.021, 500, 2.0);
+    makeLayer(-0.55, 'lowpass', 380, 0.6, 0.23, 0.047, 150, 0.1);
+    makeLayer(0.55, 'bandpass', 1150, 0.7, 0.07, 0.033, 300, 1.1);
+    makeLayer(0.12, 'bandpass', 2500, 0.8, 0.028, 0.021, 500, 2.0);
   }
 
   private applyMood(initial: boolean): void {
@@ -673,9 +673,9 @@ export class AudioDirector {
     const midi = scale[Math.floor(Math.random() * scale.length)];
     const octave = this.currentMood === 'boss' ? 0 : Math.random() < 0.3 ? 12 : 0;
     const t = this.engine.ctx.currentTime + 0.02;
-    this.bell(out, t, midiToFreq(midi + octave), 2.9, 0.155, this.randomPan(0.4));
+    this.bell(out, t, midiToFreq(midi + octave), 2.9, 0.32, this.randomPan(0.4));
     if (Math.random() < 0.3) {
-      this.bell(out, t + 1.1, midiToFreq(midi + octave + 7), 1.8, 0.05, this.randomPan(0.5));
+      this.bell(out, t + 1.1, midiToFreq(midi + octave + 7), 1.8, 0.1, this.randomPan(0.5));
     }
   }
 
@@ -688,7 +688,7 @@ export class AudioDirector {
     if (!out) return;
     const t = e.ctx.currentTime + 0.03;
     const boss = this.currentMood === 'boss';
-    const peak = boss ? 0.2 : 0.12;
+    const peak = boss ? 0.36 : 0.22;
     this.thump(out, t, boss ? 46 : 56, peak);
     this.thump(out, t + 0.23, boss ? 42 : 51, peak * 0.55);
   }

@@ -54,8 +54,9 @@ export function createStoneMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
-    roughness: 0.91,
+    roughness: 0.9,
     metalness: 0.02,
+    side: THREE.DoubleSide,
     dithering: true,
   });
 }
@@ -98,9 +99,11 @@ export function createGrassMaterial(wind: WindUniforms): THREE.MeshStandardMater
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
-    roughness: 0.88,
+    roughness: 0.86,
     metalness: 0,
     side: THREE.DoubleSide,
+    emissive: new THREE.Color(0x203416),
+    emissiveIntensity: 0.24,
     dithering: true,
   });
   withWind(m, wind, 'grass', 0.12);
@@ -114,6 +117,8 @@ export function createReedMaterial(wind: WindUniforms): THREE.MeshStandardMateri
     roughness: 0.9,
     metalness: 0,
     side: THREE.DoubleSide,
+    emissive: new THREE.Color(0x172b22),
+    emissiveIntensity: 0.2,
     dithering: true,
   });
   withWind(m, wind, 'reed', 0.2);

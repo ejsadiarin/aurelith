@@ -273,14 +273,19 @@ export class Minimap {
     // Shrines.
     for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
       const location = this.locations.shrines[id];
-      this.drawShrineRune(
-        ctx,
-        this.m(location.x),
-        this.n(location.z),
-        state.lit[id],
-        state.activeShrine === id,
-        elapsed,
-      );
+      const x = this.m(location.x);
+      const y = this.n(location.z);
+      this.drawShrineRune(ctx, x, y, state.lit[id], state.activeShrine === id, elapsed);
+      ctx.save();
+      ctx.font = '600 13px "Manrope", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = state.lit[id]
+        ? 'rgba(184, 242, 219, .6)'
+        : state.activeShrine === id
+          ? 'rgba(255, 172, 126, .75)'
+          : 'rgba(224, 199, 143, .43)';
+      ctx.fillText(id === 'verdant' ? 'MOSS' : id === 'tide' ? 'TIDE' : 'EMBER', x, y + 20);
+      ctx.restore();
     }
 
     // Current target tick.

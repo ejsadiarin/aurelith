@@ -34,7 +34,6 @@ async function boot(): Promise<void> {
 
   try {
     const game = new Game(root);
-    (window as unknown as { __aurelith?: Game }).__aurelith = game;
 
     await Promise.race([
       document.fonts.ready,

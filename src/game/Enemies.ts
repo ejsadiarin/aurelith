@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DetailLod, pruneShadowCasters } from '../core/DetailLod';
 import type { World } from '../world/World';
 import { EnemyModel, type EnemyKind } from '../visuals/EnemyModels';
 import type { SpellVfx } from '../visuals/Vfx';
@@ -34,6 +35,7 @@ export interface Enemy {
   facing: number;
   state: 'idle' | 'chase' | 'attack' | 'dead';
   isBoss: boolean;
+  lod: DetailLod;
   bar?: EnemyHealthBar;
   flashTimer: number;
   summons: number;
@@ -184,7 +186,7 @@ export class EnemyManager {
   spawnBoss(level: number): Enemy {
     if (this.boss && this.activeBoss) return this.boss;
     const crown = this.world.locations.crown;
-    const boss = this.spawn('warden', crown.x, crown.z + 7, 'boss', level, true, true);
+    const boss = this.spawn('warden', crown.x, crown.z + 1, 'boss', level, true, true);
     this.boss = boss;
     return boss;
   }
@@ -199,6 +201,8 @@ export class EnemyManager {
     isBoss = false,
   ): Enemy {
     const model = new EnemyModel(this.scene, kind);
+    const lod = new DetailLod(model.root, kind === 'warden' ? 0.11 : 0.075);
+    pruneShadowCasters(model.root, kind === 'wisp' ? 7 : kind === 'golem' ? 18 : 32);
     const y = this.world.heightAt(x, z);
     model.root.position.set(x, y, z);
     model.root.userData.enemyId = this.nextId;
@@ -272,6 +276,7 @@ export class EnemyManager {
       facing: Math.random() * Math.PI * 2,
       state: forcedAggro ? 'chase' : 'idle',
       isBoss,
+      lod,
       flashTimer: 0,
       summons: 0,
       specialTimer: 6.5,
@@ -523,12 +528,10 @@ export class EnemyManager {
     for (const enemy of this.enemies) {
       if (!includeBoss && enemy.isBoss) continue;
       if (enemy.bar) this.disposeBar(enemy);
-      if (!enemy.dying) {
-        enemy.model.dispose();
-        this.group.remove(enemy.model.root);
-      }
+      enemy.model.dispose();
+      this.group.remove(enemy.model.root);
     }
-    this.enemies = this.enemies.filter((enemy) => !includeBoss && enemy.isBoss);
+    this.enemies = includeBoss ? [] : this.enemies.filter((enemy) => enemy.isBoss);
     if (includeBoss) this.boss = null;
     this.selected = null;
     this.clearHazards();
@@ -576,6 +579,7 @@ export class EnemyManager {
       if (enemy.dying) {
         enemy.deathTimer += dt;
         enemy.model.update(dt, elapsed, { moving: false, speed: 0 });
+        enemy.lod.update(camera.position.distanceTo(enemy.pos));
         if (enemy.bar) enemy.bar.root.visible = false;
         if (enemy.deathTimer > 1.65) {
           if (enemy.bar) this.disposeBar(enemy);
@@ -699,6 +703,7 @@ export class EnemyManager {
       enemy.model.root.position.copy(enemy.pos);
       enemy.model.root.rotation.y = enemy.facing;
       enemy.model.update(dt, elapsed, { moving, speed });
+      enemy.lod.update(camera.position.distanceTo(enemy.pos));
 
       if (enemy.bar) {
         const ratio = THREE.MathUtils.clamp(enemy.hp / enemy.maxHp, 0, 1);
