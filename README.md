@@ -28,6 +28,7 @@ npm run preview    # serve the production build
 - Three paths for the last Dawnsworn: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity, basic attack and free starting skills; every constellation node remains unlockable by every path.
 - Choose **Seraphine** or **Elian**; both can walk any of the three paths, with their own modelled face, body, class outfits, portraits and class-select art.
 - Tick **Unlock everything** on the path screen for a sandbox run: level 15, every skill and mythic art, four legendary relics, replayable Halo Stones and the Crownless Arch open from the start.
+- A lightweight destruction layer: heavy spells carve real walkable terrain craters; trees, boulders, pillars and ruined cottages break into pooled physics debris with dust, scorch marks and staged collapses. A new journey restores the world.
 - Three shrine sieges ending in a boss encounter with the Hollow Warden.
 - Auto-equipping relics, four gear slots, rarity tiers and a constellation skill tree.
 - A hand-crafted UI with hero- and class-rendered portraits, target readout, minimap, quest tracker, codex-style journal, damage numbers, banners and save/load.
@@ -43,6 +44,7 @@ npm run preview    # serve the production build
 | --- | --- |
 | `WASD` / click ground | Walk |
 | Click a Hollow | Mark it, then click again to strike |
+| Click scenery | Break trees, boulders, pillars and cottages |
 | `1` | Starfall |
 | `2` | Frost Nova |
 | `3` | Solar Lance (unlock in Constellation) |
