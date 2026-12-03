@@ -2454,6 +2454,9 @@ export class Game {
     this.pilgrim.startCooldown('cleave', meta.cooldown);
     this.ui.pulseSpell('cleave');
     this.combatTimer = 6;
+    this.mage.cast('beam');
+    this.castKind = 'beam';
+    this.castTimer = 0.62;
 
     const path = points.map((point) => ({ x: point.x, z: point.z }));
     const damage = this.pilgrim.stats.spellPower * 4.6;
@@ -2605,6 +2608,11 @@ export class Game {
     this.combatTimer = 6;
     this.ui.pulseTidalForm(index);
     this.audio.ui();
+    const formCast =
+      index === 4 ? 'heal' : index === 1 || index === 7 || index === 10 ? 'nova' : index === 3 || index === 6 ? 'beam' : 'bolt';
+    this.mage.cast(formCast);
+    this.castKind = formCast;
+    this.castTimer = index === 7 || index === 9 ? 0.7 : 0.46;
 
     const origin = this.playerPos.clone();
     const aim = this.getAimTarget('breath', 17);
