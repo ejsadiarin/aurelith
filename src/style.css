@@ -7248,8 +7248,13 @@ body.cleave-armed #game-root canvas {
   text-overflow: ellipsis;
 }
 
-.tidal-form.cooling {
+.tidal-form.cooling,
+.tidal-form.no-mana {
   opacity: 0.48;
+}
+
+.tidal-form.no-mana:not(.cooling) {
+  filter: saturate(0.45);
 }
 
 .tidal-form.cast-pulse {

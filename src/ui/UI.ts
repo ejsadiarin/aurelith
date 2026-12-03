@@ -1092,6 +1092,8 @@ export class UI {
       this.lastTidalCooldowns[i] = ratio;
       const button = this.tidalButtons[i];
       button.classList.toggle('cooling', ratio > 0.01);
+      const cost = TIDAL_FORMS[i]?.cost ?? 0;
+      button.classList.toggle('no-mana', Boolean(this.pilgrim && this.pilgrim.mana < cost));
       const cd = button.querySelector<HTMLElement>('.tidal-cd');
       if (cd) {
         cd.textContent = ratio > 0.01 ? remainingTime.toFixed(1) : '';
