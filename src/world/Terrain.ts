@@ -482,6 +482,43 @@ function rawHeight(x: number, z: number): number {
   return h;
 }
 
+/**
+ * Everything that makes one heightfield a particular place. The Halo Fields
+ * valley is the default; the Training Grounds (#7) supply their own arena.
+ */
+export interface TerrainLayout {
+  id: string;
+  /** Analytic surface before trails and water are baked in. */
+  rawHeight: (x: number, z: number) => number;
+  paths: PathSpec[];
+  stream: StreamNode[];
+  water: WaterBody[];
+  /** `[x, z, inner, outer]` discs of authored stone where craters are damped. */
+  pads: ReadonlyArray<readonly [number, number, number, number]>;
+  /** Optional per-face colour pass applied after the default meadow paint. */
+  paint?: (x: number, z: number, y: number, normalY: number, sunDot: number, out: THREE.Color) => void;
+  /** Square ground grid drawn by the terrain shader (1 m / 5 m markings). */
+  grid?: { x: number; z: number; half: number; y: number };
+}
+
+export const VALLEY_LAYOUT: TerrainLayout = {
+  id: 'valley',
+  rawHeight,
+  paths: PATH_SPECS,
+  stream: STREAM_NODES,
+  water: WATER_BODIES,
+  pads: [
+    [SHRINE_POS.verdant.x, SHRINE_POS.verdant.z, 3.2, 8.5],
+    [SHRINE_POS.tide.x, SHRINE_POS.tide.z, 3.2, 9],
+    [SHRINE_POS.sun.x, SHRINE_POS.sun.z, 3.5, 9.5],
+    [CROWN_POS.x, CROWN_POS.z, 13, 24],
+    [TREE_POS.x, TREE_POS.z, 3.5, 10],
+    [-36, -9, 6.5, 11],
+    [31, 30, 6, 12],
+    [20.3, 23.4, 4, 8],
+  ],
+};
+
 /* ------------------------------------------------------------------ */
 
 interface StreamSegment {
@@ -606,6 +643,7 @@ export class Terrain {
   private readonly step: number;
   private readonly half: number;
   private readonly cloudUniforms = { uTime: { value: 0 } };
+  private readonly gridUniform = { value: new THREE.Vector4(0, 0, 0, 0) };
   private readonly baseHeights: Float32Array;
   private readonly baseColors: Float32Array;
   private readonly craters: TerrainCrater[] = [];
@@ -615,13 +653,16 @@ export class Terrain {
   private readonly colorAttr: THREE.BufferAttribute;
   private readonly normalAttr: THREE.BufferAttribute;
 
-  constructor() {
+  readonly layout: TerrainLayout;
+
+  constructor(layout: TerrainLayout = VALLEY_LAYOUT) {
+    this.layout = layout;
     this.seg = TERRAIN_SEG;
     this.step = TERRAIN_STEP;
     this.half = TERRAIN_HALF;
-    this.paths = new PathNetwork(PATH_SPECS, rawHeight);
-    this.stream = new StreamNetwork(STREAM_NODES);
-    this.water = WATER_BODIES;
+    this.paths = new PathNetwork(layout.paths, layout.rawHeight);
+    this.stream = new StreamNetwork(layout.stream);
+    this.water = layout.water;
 
     const dim = this.seg + 1;
     this.heights = new Float32Array(dim * dim);
@@ -704,12 +745,13 @@ export class Terrain {
     });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uCloudTime = this.cloudUniforms.uTime;
+      shader.uniforms.uGrid = this.gridUniform;
       shader.vertexShader = `varying vec3 vCloudWorld;\n${shader.vertexShader}`;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>\n  vCloudWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       );
-      shader.fragmentShader = `uniform float uCloudTime;\nvarying vec3 vCloudWorld;\n${shader.fragmentShader}`;
+      shader.fragmentShader = `uniform float uCloudTime;\nuniform vec4 uGrid;\nvarying vec3 vCloudWorld;\n${shader.fragmentShader}`;
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -719,10 +761,30 @@ export class Terrain {
           float cloudFine = sin((vCloudWorld.x + vCloudWorld.z) * 0.087 + uCloudTime * 0.072);
           float cloudField = smoothstep(0.2, 0.82, 0.5 + cloudBig * 0.28 + cloudFine * 0.16);
           diffuseColor.rgb *= 1.0 - cloudField * 0.14;
+        }
+        if (uGrid.z > 0.0) {
+          // Training Grounds floor: faint 1 m lines and bold 5 m lines so
+          // AoE radii and cut lengths can be read straight off the ground.
+          vec2 rel = vCloudWorld.xz - uGrid.xy;
+          float inside = 1.0 - smoothstep(uGrid.z - 0.6, uGrid.z, max(abs(rel.x), abs(rel.y)));
+          inside *= 1.0 - smoothstep(uGrid.w + 0.9, uGrid.w + 2.2, vCloudWorld.y);
+          vec2 w1 = max(fwidth(rel), vec2(1e-4));
+          vec2 g1 = abs(fract(rel + 0.5) - 0.5) / w1;
+          float line1 = 1.0 - min(min(g1.x, g1.y), 1.0);
+          vec2 r5 = rel * 0.2;
+          vec2 w5 = max(fwidth(r5), vec2(1e-4)) * 1.8;
+          vec2 g5 = abs(fract(r5 + 0.5) - 0.5) / w5;
+          float line5 = 1.0 - min(min(g5.x, g5.y), 1.0);
+          float fade = 1.0 - smoothstep(30.0, 70.0, length(cameraPosition - vCloudWorld));
+          float grid = max(line1 * 0.14 * fade, line5 * 0.38) * inside;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.74), grid);
         }`,
       );
     };
-    material.customProgramCacheKey = () => 'aurelith-terrain-clouds';
+    material.customProgramCacheKey = () => 'aurelith-terrain-clouds-grid';
+    if (layout.grid) {
+      this.gridUniform.value.set(layout.grid.x, layout.grid.z, layout.grid.half, layout.grid.y);
+    }
     this.mesh = new THREE.Mesh(geo, material);
     this.mesh.name = 'halo-fields-terrain';
     this.mesh.receiveShadow = true;
@@ -879,11 +941,12 @@ export class Terrain {
     if (normalY > 0.65) out.multiplyScalar(1 + (normalY - 0.65) * 0.1);
     const crest = smoothstep(0.62, 0.9, patch + grain * 0.2) * smoothstep(0.1, 0.7, normalY);
     out.lerp(C_GRASS_GOLD, crest * 0.09);
+    this.layout.paint?.(x, z, y, normalY, sunDot, out);
   }
 
   /** Exact final surface before water, trails and regions are baked into the grid. */
   private computeHeight(x: number, z: number): number {
-    let h = rawHeight(x, z);
+    let h = this.layout.rawHeight(x, z);
     h = this.paths.flatten(x, z, h);
 
     // Stream bed (before ponds, so the pools can win at either end).
@@ -920,16 +983,7 @@ export class Terrain {
    *  floor is authored rather than soil. The meadow itself is fair game. */
   private craterDepthScale(x: number, z: number): number {
     let scale = 1;
-    const pads: Array<[number, number, number, number]> = [
-      [SHRINE_POS.verdant.x, SHRINE_POS.verdant.z, 3.2, 8.5],
-      [SHRINE_POS.tide.x, SHRINE_POS.tide.z, 3.2, 9],
-      [SHRINE_POS.sun.x, SHRINE_POS.sun.z, 3.5, 9.5],
-      [CROWN_POS.x, CROWN_POS.z, 13, 24],
-      [TREE_POS.x, TREE_POS.z, 3.5, 10],
-      [-36, -9, 6.5, 11],
-      [31, 30, 6, 12],
-      [20.3, 23.4, 4, 8],
-    ];
+    const pads = this.layout.pads;
     for (const [px, pz, inner, outer] of pads) {
       const d = Math.hypot(x - px, z - pz);
       if (d < inner) scale = Math.min(scale, 0.18);

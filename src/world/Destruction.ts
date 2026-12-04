@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { PAL } from './palette';
 import type { Terrain } from './Terrain';
-import type { Flora } from './Flora';
 import { DebrisField } from './Debris';
 import {
   MeshBuilder,
@@ -12,7 +11,7 @@ import {
 } from './geometry';
 import { distToSegment, hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
 
-export type DestructibleKind = 'tree' | 'boulder' | 'pillar' | 'hut';
+export type DestructibleKind = 'tree' | 'boulder' | 'pillar' | 'hut' | 'wall';
 
 export interface DestructionEvent {
   kind: 'propHit' | 'propBreak' | 'crater';
@@ -48,7 +47,7 @@ export interface BreakableTarget {
   height: number;
 }
 
-interface Placement {
+export interface Placement {
   kind: DestructibleKind;
   variant: number;
   x: number;
@@ -58,7 +57,7 @@ interface Placement {
   seed: number;
 }
 
-const PLACEMENTS: Placement[] = [
+export const VALLEY_PLACEMENTS: Placement[] = [
   // The first ruin is visible from the spawn: a broken round cottage to the west.
   { kind: 'hut', variant: 0, x: -13.8, z: 19.0, scale: 1, yaw: 0.55, seed: 2101 },
   { kind: 'hut', variant: 1, x: -21.5, z: -36.5, scale: 0.9, yaw: -0.7, seed: 2117 },
@@ -395,6 +394,44 @@ function buildPillar(scale: number, variant: number, seed: number): THREE.Buffer
   return b.build();
 }
 
+/** A dry-stone wall bay: coursed blocks on a footing, one capstone row. */
+function buildWall(scale: number, variant: number, seed: number): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const rnd = mulberry32(seed);
+  const length = 3.4 * scale;
+  const depth = 0.72 * scale;
+  b.add(new THREE.BoxGeometry(length + 0.3, 0.26, depth + 0.24), PAL.stoneWarm, {
+    matrix: trs(0, 0.13, 0),
+    variation: 0.08,
+    painter: mossPaint,
+  });
+  const courses = 4;
+  let y = 0.26;
+  for (let c = 0; c < courses; c++) {
+    const h = (0.36 + rnd() * 0.06) * scale;
+    let x = -length / 2 + (c % 2 ? 0.28 : 0);
+    while (x < length / 2 - 0.12) {
+      const w = Math.min(length / 2 - x, (0.62 + rnd() * 0.42) * scale);
+      const missing = variant === 1 && c === courses - 1 && x > 0.4;
+      if (!missing) {
+        b.add(new THREE.BoxGeometry(w - 0.05, h - 0.03, depth * (0.92 + rnd() * 0.1)), rnd() > 0.5 ? PAL.stone : PAL.stoneWarm, {
+          matrix: trs(x + w / 2, y + h / 2, (rnd() - 0.5) * 0.06, 0, (rnd() - 0.5) * 0.04, (rnd() - 0.5) * 0.03),
+          variation: 0.12,
+          painter: mossPaint,
+        });
+      }
+      x += w;
+    }
+    y += h;
+  }
+  b.add(new THREE.BoxGeometry(length * (variant === 1 ? 0.55 : 1) + 0.08, 0.16 * scale, depth + 0.14), PAL.stoneLight, {
+    matrix: trs(variant === 1 ? -length * 0.22 : 0, y + 0.08 * scale, 0),
+    variation: 0.07,
+    painter: mossPaint,
+  });
+  return b.build();
+}
+
 function buildHut(scale: number, variant: number, seed: number): THREE.BufferGeometry {
   const b = new MeshBuilder();
   const rnd = mulberry32(seed);
@@ -639,23 +676,38 @@ function debrisPalette(kind: DestructibleKind, variant: number): number[] {
         : [PAL.barkDeep, PAL.bark, PAL.leafGreen, PAL.leafOlive, PAL.leafGold];
   }
   if (kind === 'boulder') return [PAL.stone, PAL.stoneWarm, PAL.stoneShadow, PAL.moss, PAL.stoneLight];
-  if (kind === 'pillar') return [PAL.stone, PAL.stoneLight, PAL.stoneWarm, PAL.moss, PAL.stoneShadow];
+  if (kind === 'pillar' || kind === 'wall') return [PAL.stone, PAL.stoneLight, PAL.stoneWarm, PAL.moss, PAL.stoneShadow];
   return [PAL.bark, PAL.barkDeep, PAL.barkLight, PAL.stoneWarm, PAL.stone, PAL.leafAmber, 0x7c6240];
 }
+
+/** Ground dressing that scorches under impacts (the valley's grass and flowers). */
+export interface GroundDecor {
+  scorchGround(x: number, z: number, radius: number): void;
+  restoreGround(): void;
+}
+
+const NO_DECOR: GroundDecor = {
+  scorchGround: () => undefined,
+  restoreGround: () => undefined,
+};
 
 export class Destruction {
   readonly group = new THREE.Group();
   readonly debris: DebrisField;
   private readonly terrain: Terrain;
-  private readonly flora: Flora;
+  private readonly flora: GroundDecor;
   private readonly material: THREE.MeshStandardMaterial;
   private readonly props: Prop[] = [];
   private events: DestructionEvent[] = [];
   private quality = 1;
 
-  constructor(terrain: Terrain, flora: Flora) {
+  constructor(
+    terrain: Terrain,
+    flora: GroundDecor | null,
+    placements: readonly Placement[] = VALLEY_PLACEMENTS,
+  ) {
     this.terrain = terrain;
-    this.flora = flora;
+    this.flora = flora ?? NO_DECOR;
     this.group.name = 'DestructibleValley';
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -667,7 +719,7 @@ export class Destruction {
     this.debris = new DebrisField(terrain);
     this.group.add(this.debris.mesh);
 
-    for (const p of PLACEMENTS) {
+    for (const p of placements) {
       const gy = terrain.heightAt(p.x, p.z);
       let geometry: THREE.BufferGeometry;
       let radius: number;
@@ -692,6 +744,14 @@ export class Destruction {
         debrisCount = 48;
         dustColor = 0xb0a58e;
         accent = 0xcfc3a9;
+      } else if (p.kind === 'wall') {
+        geometry = buildWall(p.scale, p.variant, p.seed);
+        radius = 1.75 * p.scale;
+        height = 1.9 * p.scale;
+        maxHp = 64;
+        debrisCount = 54;
+        dustColor = 0xb7ab93;
+        accent = 0xe0d0ad;
       } else if (p.kind === 'pillar') {
         geometry = buildPillar(p.scale, p.variant, p.seed);
         radius = 1.05 * p.scale;
