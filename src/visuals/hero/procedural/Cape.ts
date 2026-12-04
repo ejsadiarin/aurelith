@@ -1,95 +1,116 @@
 /**
- * Skinned half-cape on its own spring chain (#10). The chain hangs from the
- * upper back (spine_03); each joint is a damped spring toward a target that
- * keeps the cloth hanging with gravity against torso pitch, streams it back
- * with forward speed, lifts it while falling and adds a speed-scaled flutter.
+ * Spring cloth (#13): a skinned cloth panel hung from a bone on several
+ * spring-bone chains (columns × joints). Used for the half-cape, the
+ * Sunblade tabard, the Dawnsworn sash and the Veilrunner scarf. The chains
+ * swing in SpringBones (gravity, inertia, airflow, body colliders); the
+ * mesh blends each vertex between its two nearest columns and joints.
  */
 import * as THREE from 'three';
-import { clamp } from '../../characters/ProceduralKit';
-import type { RigInput } from '../HeroRig';
+import type { SpringBones, SpringChainSettings } from '../../anim/SpringBones';
 import { attach, bonePos, type KitContext } from './Gear';
 
 export interface CapeSpec {
   material: THREE.Material;
   trim: THREE.Material;
+  /** Width at the top, m. */
   width: number;
+  /** Width at the hem (default 1.3 × width). */
+  hemWidth?: number;
   length: number;
-  /** Bone the cape hangs from. */
+  /** Bone the cloth hangs from. */
   bone: string;
+  /** Top-centre in character space (default: upper back under the neck). */
+  top?: THREE.Vector3;
+  /** Chains across the width. */
+  columns?: number;
+  /** Swinging joints per chain. */
+  joints?: number;
+  /** How far the sides wrap forward around the body at the top, m. */
+  wrap?: number;
+  /** +1 hangs in front of the body, −1 behind (sets the hem trim and the offset of each joint). */
+  facing?: 1 | -1;
+  settings?: Partial<SpringChainSettings>;
+  name?: string;
 }
 
-const JOINTS = 5;
-const COLUMNS = 8;
 const ROWS = 12;
+const DEFAULT_SETTINGS: SpringChainSettings = { stiffness: 0.6, drag: 0.32, gravity: 0.9, hitRadius: 0.03, windScale: 1 };
 
-const _q = new THREE.Quaternion();
-const _q2 = new THREE.Quaternion();
-const _up = new THREE.Vector3();
-
-export class SkinnedCape {
+export class SpringCloth {
   readonly mesh: THREE.SkinnedMesh;
-  private readonly chain: THREE.Bone[] = [];
-  private readonly pitch = new Float32Array(JOINTS);
-  private readonly pitchVel = new Float32Array(JOINTS);
-  private readonly roll = new Float32Array(JOINTS);
-  private readonly rollVel = new Float32Array(JOINTS);
-  private readonly anchor: THREE.Bone;
-  private readonly restInverse = new THREE.Quaternion();
+  readonly chains: THREE.Bone[][] = [];
+  readonly settings: SpringChainSettings;
 
   constructor(ctx: KitContext, spec: CapeSpec) {
     const anchor = ctx.bones.get(spec.bone);
-    if (!anchor) throw new Error(`cape: missing bone ${spec.bone}`);
-    this.anchor = anchor;
-    anchor.updateWorldMatrix(true, false);
-    anchor.getWorldQuaternion(this.restInverse).invert();
+    if (!anchor) throw new Error(`cloth: missing bone ${spec.bone}`);
+    this.settings = { ...DEFAULT_SETTINGS, ...spec.settings };
+    const columns = Math.max(1, spec.columns ?? 3);
+    const joints = Math.max(1, spec.joints ?? 4);
+    const facing = spec.facing ?? -1;
     const chest = bonePos(ctx, spec.bone);
     const neck = bonePos(ctx, 'neck_01');
-    const top = new THREE.Vector3(0, neck.y - 0.02, chest.z - 0.1);
-    const segment = spec.length / (JOINTS - 1);
+    const top = spec.top?.clone() ?? new THREE.Vector3(0, neck.y - 0.02, chest.z - 0.1);
+    const hemWidth = spec.hemWidth ?? spec.width * 1.3;
+    const wrap = spec.wrap ?? 0.12;
+    const segment = spec.length / joints;
+    const columnU = (c: number): number => (columns === 1 ? 0 : c / (columns - 1) - 0.5);
 
-    // Chain: joint 0 is fixed on the back; the rest swing.
-    let parent: THREE.Object3D = anchor;
-    for (let i = 0; i < JOINTS; i++) {
-      const bone = new THREE.Bone();
-      bone.name = `cape_${i}`;
-      if (i === 0) attach(anchor, bone, top.clone());
-      else {
-        bone.position.set(0, -segment, 0);
+    // Chains: a fixed root on the anchor, then joints hanging straight down
+    // (and slightly away from the body).
+    for (let c = 0; c < columns; c++) {
+      const u = columnU(c);
+      const root = new THREE.Bone();
+      root.name = `${spec.name ?? 'cloth'}_${c}_0`;
+      attach(anchor, root, new THREE.Vector3(top.x + u * spec.width * 0.9, top.y, top.z + wrap * u * u * 4));
+      const chain = [root];
+      let parent: THREE.Bone = root;
+      for (let k = 1; k <= joints; k++) {
+        const bone = new THREE.Bone();
+        bone.name = `${spec.name ?? 'cloth'}_${c}_${k}`;
+        const spread = (hemWidth - spec.width) * 0.9 * u / joints;
+        bone.position.set(spread, -segment, facing * 0.012);
         parent.add(bone);
+        chain.push(bone);
+        parent = bone;
       }
-      this.chain.push(bone);
-      parent = bone;
+      this.chains.push(chain);
     }
+    anchor.updateMatrixWorld(true);
 
-    // Grid in character space, wrapping slightly around the shoulders.
+    // Grid in character space, skinned across the two nearest columns.
+    const cols = Math.max(2, columns * 3);
     const positions: number[] = [];
     const uvs: number[] = [];
     const skinIndex: number[] = [];
     const skinWeight: number[] = [];
     const indices: number[] = [];
+    const per = joints + 1;
     for (let r = 0; r <= ROWS; r++) {
       const t = r / ROWS;
-      const width = spec.width * (0.62 + 0.5 * t);
-      for (let c = 0; c <= COLUMNS; c++) {
-        const u = c / COLUMNS - 0.5;
-        const x = u * width;
-        // Sides wrap forward at the shoulders; a gentle hem scallop.
-        const wrap = (1 - t) * 0.55 * u * u * 1.6;
-        const scallop = t === 1 ? 0.025 * Math.cos(u * Math.PI * 6) : 0;
-        positions.push(x, top.y - t * spec.length + scallop, top.z + wrap - t * 0.02);
-        uvs.push(c / COLUMNS, 1 - t);
-        const along = t * (JOINTS - 1);
-        const i0 = Math.min(JOINTS - 2, Math.floor(along));
-        const f = along - i0;
-        skinIndex.push(i0, i0 + 1, 0, 0);
-        skinWeight.push(1 - f, f, 0, 0);
+      const width = spec.width + (hemWidth - spec.width) * t;
+      for (let c = 0; c <= cols; c++) {
+        const u = c / cols - 0.5;
+        const scallop = r === ROWS ? 0.02 * Math.cos(u * Math.PI * 6) : 0;
+        positions.push(top.x + u * width, top.y - t * spec.length + scallop, top.z + wrap * u * u * 4 * (1 - t) + facing * 0.012 * t * joints);
+        uvs.push(c / cols, 1 - t);
+        const along = t * joints;
+        const j = Math.min(joints - 1, Math.floor(along));
+        const f = along - j;
+        const across = columns === 1 ? 0 : (u + 0.5) * (columns - 1);
+        const c0 = Math.min(columns - 1, Math.floor(across));
+        const c1 = Math.min(columns - 1, c0 + 1);
+        const g = columns === 1 ? 0 : across - c0;
+        skinIndex.push(c0 * per + j, c0 * per + j + 1, c1 * per + j, c1 * per + j + 1);
+        skinWeight.push((1 - g) * (1 - f), (1 - g) * f, g * (1 - f), g * f);
       }
     }
     for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLUMNS; c++) {
-        const a = r * (COLUMNS + 1) + c;
-        const b = a + COLUMNS + 1;
-        indices.push(a, a + 1, b, a + 1, b + 1, b);
+      for (let c = 0; c < cols; c++) {
+        const a = r * (cols + 1) + c;
+        const b = a + cols + 1;
+        if (facing < 0) indices.push(a, a + 1, b, a + 1, b + 1, b);
+        else indices.push(a, b, a + 1, a + 1, b, b + 1);
       }
     }
     const geometry = new THREE.BufferGeometry();
@@ -99,61 +120,31 @@ export class SkinnedCape {
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    // Gold trim on the last row of quads.
-    const quads = ROWS * COLUMNS * 6;
-    const trimStart = (ROWS - 1) * COLUMNS * 6;
+    // A trim band on the last row of quads.
+    const quads = ROWS * cols * 6;
+    const trimStart = (ROWS - 1) * cols * 6;
     geometry.addGroup(0, trimStart, 0);
     geometry.addGroup(trimStart, quads - trimStart, 1);
 
     this.mesh = new THREE.SkinnedMesh(geometry, [spec.material, spec.trim]);
-    this.mesh.name = 'kit-cape';
+    this.mesh.name = `kit-${spec.name ?? 'cloth'}`;
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
     ctx.model.add(this.mesh);
     ctx.model.updateMatrixWorld(true);
-    this.mesh.bind(new THREE.Skeleton(this.chain), this.mesh.matrixWorld);
+    this.mesh.bind(new THREE.Skeleton(this.chains.flat()), this.mesh.matrixWorld);
   }
 
-  update(dt: number, input: RigInput): void {
-    if (!this.mesh.visible || dt <= 0) return;
-    const step = Math.min(dt, 1 / 30);
-    // Torso pitch relative to the hero root: the cape hangs with gravity.
-    const root = this.mesh.parent;
-    if (!root) return;
-    root.getWorldQuaternion(_q).invert();
-    this.anchor.getWorldQuaternion(_q2);
-    _q.multiply(_q2).multiply(this.restInverse);
-    _up.set(0, 1, 0).applyQuaternion(_q);
-    const torsoPitch = Math.atan2(_up.z, _up.y);
-    const forward = Math.max(0, input.localVelocityZ);
-    const lift = clamp(forward * 0.085, 0, 0.95) + clamp(-input.verticalSpeed * 0.05, -0.15, 0.5) + input.flight * 0.35 + (input.charge ?? 0) * 0.7;
-    const side = clamp(-input.localVelocityX * 0.05, -0.3, 0.3) + clamp(input.turnRate * 0.05, -0.25, 0.25);
-    const flutterAmp = 0.025 + Math.min(0.09, forward * 0.012) + (input.charge ?? 0) * 0.08;
-    for (let i = 1; i < JOINTS; i++) {
-      const share = i / (JOINTS - 1);
-      const target =
-        (i === 1 ? -torsoPitch + 0.08 : 0) +
-        lift * (0.32 + 0.12 * share) +
-        Math.sin(input.elapsed * (5.5 + forward * 0.6) - i * 0.9) * flutterAmp * share;
-      const stiffness = 70 * (1 - 0.18 * i);
-      const damping = 9 - i * 0.8;
-      this.pitchVel[i] += ((target - this.pitch[i]) * stiffness - this.pitchVel[i] * damping) * step;
-      this.pitch[i] += this.pitchVel[i] * step;
-      // Never fold forward through the legs.
-      if (i === 1) this.pitch[i] = Math.max(-torsoPitch - 0.1, this.pitch[i]);
-      else this.pitch[i] = Math.max(-0.05, this.pitch[i]);
-      const rollTarget = side * share;
-      this.rollVel[i] += ((rollTarget - this.roll[i]) * stiffness * 0.6 - this.rollVel[i] * damping) * step;
-      this.roll[i] += this.rollVel[i] * step;
-      this.chain[i].rotation.set(this.pitch[i], 0, this.roll[i]);
-    }
+  /** Register every chain with a spring system. */
+  register(springs: SpringBones): void {
+    for (const chain of this.chains) springs.addChain(chain, this.settings, 0.05);
   }
 
   dispose(): void {
     this.mesh.geometry.dispose();
     this.mesh.skeleton.dispose();
     this.mesh.removeFromParent();
-    this.chain[0].removeFromParent();
+    for (const chain of this.chains) chain[0].removeFromParent();
   }
 }

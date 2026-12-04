@@ -13,7 +13,9 @@ import { AnimGraph, type GraphInput } from './AnimGraph';
 import { FootIk, type GroundSampler } from './FootIk';
 import type { HeroMaterials } from './heroMaterials';
 import { buildClassKits, type ClassKits, type KitContext } from './procedural/Gear';
-import { SkinnedCape } from './procedural/Cape';
+import { SpringCloth } from './procedural/Cape';
+import { rigHairStrands } from './procedural/HairStrands';
+import { SpringBones, type SpringCollider } from '../anim/SpringBones';
 
 const _hand = new THREE.Quaternion();
 const _rigid = new THREE.Quaternion();
@@ -53,6 +55,8 @@ export interface RigInput extends GraphInput {
   elapsed: number;
   /** 0..1 held charge: the cape lifts on the gathered energy (#12). */
   charge?: number;
+  /** Air acting on hair and cloth: wind minus body velocity, scaled (m/s², world). */
+  airflow: THREE.Vector3;
 }
 
 export class HeroRig {
@@ -67,7 +71,10 @@ export class HeroRig {
   private readonly parts: Record<Part, THREE.Object3D[]> = { body: [], eyes: [], brows: [], hair: [], peasant: [], ranger: [] };
   private readonly outfitMaterials: Record<'peasant' | 'ranger', THREE.MeshToonMaterial[]> = { peasant: [], ranger: [] };
   private readonly kits: ClassKits;
-  private readonly capes: Partial<Record<ClassId, SkinnedCape>> = {};
+  private readonly cloths: Record<ClassId, SpringCloth[]> = { mage: [], warrior: [], ranger: [] };
+  /** Secondary motion (#13): hair always, plus the active class's cloths. */
+  private readonly hairSprings = new SpringBones();
+  private readonly classSprings: Record<ClassId, SpringBones> = { mage: new SpringBones(), warrior: new SpringBones(), ranger: new SpringBones() };
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly textures: Partial<Record<OutfitTexture, THREE.Texture>>;
   private classId: ClassId = 'mage';
@@ -101,10 +108,16 @@ export class HeroRig {
     this.kits = buildClassKits(context);
     this.focus = { mage: this.kits.mage.focus, warrior: this.kits.warrior.focus, ranger: this.kits.ranger.focus };
     this.palm = this.kits.palm;
+    const colliders = this.buildColliders();
     for (const id of ['mage', 'warrior', 'ranger'] as const) {
-      const spec = this.kits[id].cape;
-      if (spec) this.capes[id] = new SkinnedCape(context, spec);
+      for (const spec of this.kits[id].cloths) {
+        const cloth = new SpringCloth(context, spec);
+        cloth.register(this.classSprings[id]);
+        this.cloths[id].push(cloth);
+      }
+      for (const collider of colliders) this.classSprings[id].addCollider(collider);
     }
+    this.rigHair(colliders);
 
     this.graph = new AnimGraph(this.model, source.clips, pelvisScale);
     this.footIk = new FootIk(this.model, this.bones);
@@ -141,11 +154,11 @@ export class HeroRig {
     // Hide every kit first: shared pieces (the circlet) belong to several.
     for (const id of ['mage', 'warrior', 'ranger'] as const) {
       for (const object of this.kits[id].objects) object.visible = false;
-      const cape = this.capes[id];
-      if (cape) cape.mesh.visible = id === classId;
+      for (const cloth of this.cloths[id]) cloth.mesh.visible = id === classId;
     }
     for (const object of this.kits[classId].objects) object.visible = true;
     this.graph.setClass(classId);
+    this.classSprings[classId].reset();
   }
 
   update(dt: number, input: RigInput): void {
@@ -155,7 +168,70 @@ export class HeroRig {
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
     this.stabilize(dt);
-    this.capes[this.classId]?.update(dt, input);
+    const springs = this.classSprings[this.classId];
+    // One world-matrix refresh for the posed skeleton; the springs walk their
+    // chains from here without recursive updates (parents first: the root moved).
+    this.root.updateWorldMatrix(true, true);
+    for (const system of [this.hairSprings, springs]) {
+      system.force.copy(input.airflow);
+      system.lift = (input.charge ?? 0) * 28;
+      system.update(dt);
+    }
+  }
+
+  /** Snap hair and cloth back onto the pose (teleport, respawn). */
+  resetSprings(): void {
+    this.model.updateMatrixWorld(true);
+    this.hairSprings.reset();
+    this.classSprings[this.classId].reset();
+  }
+
+  /** Spring-bone cost of the last frame, ms (debug/metrics). */
+  get springMs(): number {
+    return this.hairSprings.lastMs + this.classSprings[this.classId].lastMs;
+  }
+
+  /** Body colliders so hair and cloth don't pass through the hero. */
+  private buildColliders(): SpringCollider[] {
+    const out: SpringCollider[] = [];
+    const at = (name: string, world: THREE.Vector3, radius: number, tailWorld?: THREE.Vector3): void => {
+      const bone = this.bones.get(name);
+      if (!bone) return;
+      bone.updateWorldMatrix(true, false);
+      out.push({ bone, offset: bone.worldToLocal(world.clone()), radius, tail: tailWorld ? bone.worldToLocal(tailWorld.clone()) : undefined });
+    };
+    const pos = (name: string): THREE.Vector3 => this.bones.get(name)?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
+    const head = pos('Head');
+    at('Head', head.clone().add(new THREE.Vector3(0, 0.05, 0.01)), 0.075);
+    at('neck_01', pos('neck_01'), 0.05, head);
+    at('spine_02', pos('spine_02'), 0.11, pos('spine_03').add(new THREE.Vector3(0, 0.08, 0)));
+    at('pelvis', pos('pelvis'), 0.14);
+    for (const side of ['l', 'r'] as const) {
+      at(`thigh_${side}`, pos(`thigh_${side}`), 0.075, pos(`calf_${side}`));
+      at(`calf_${side}`, pos(`calf_${side}`), 0.055, pos(`foot_${side}`));
+      at(`upperarm_${side}`, pos(`upperarm_${side}`), 0.055);
+    }
+    return out;
+  }
+
+  /** Strand chains for the long hair (#13); short hair stays rigid. */
+  private rigHair(colliders: SpringCollider[]): void {
+    const head = this.bones.get('Head');
+    const hair = this.parts.hair.find((mesh) => (mesh as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh | undefined;
+    if (!head || !hair) return;
+    const long = this.hero === 'seraphine';
+    const strands = rigHairStrands(hair, head, {
+      angles: long ? [-150, -105, -60, 60, 105, 150, 180] : [-140, 140, 180],
+      joints: long ? 3 : 2,
+      radius: 0.075,
+      frontStiff: long ? 0.8 : 1,
+    });
+    if (!strands) return;
+    const settings = long
+      ? { stiffness: 1.1, drag: 0.38, gravity: 0.45, hitRadius: 0.015, windScale: 0.35 }
+      : { stiffness: 2.4, drag: 0.5, gravity: 0.2, hitRadius: 0.012, windScale: 0.2 };
+    for (const strand of strands) this.hairSprings.addChain(strand, settings, 0.04);
+    for (const collider of colliders) this.hairSprings.addCollider(collider);
   }
 
   /** Ease a held staff/bow toward upright so it doesn't swing with every arm pump. */
@@ -209,7 +285,7 @@ export class HeroRig {
 
   dispose(): void {
     this.graph.dispose();
-    for (const cape of Object.values(this.capes)) cape?.dispose();
+    for (const list of Object.values(this.cloths)) for (const cloth of list) cloth.dispose();
     this.root.traverse((object) => {
       const mesh = object as THREE.Mesh;
       if (mesh.isMesh) mesh.geometry.dispose();
@@ -272,6 +348,8 @@ function trimBody(mesh: THREE.SkinnedMesh): void {
   const position = geometry.getAttribute('position');
   if (!index || !skinIndex || !skinWeight || !position) return;
   const bones = mesh.skeleton.bones;
+  mesh.updateMatrixWorld(true);
+  mesh.skeleton.update();
   const keepBone = new Set<number>();
   const collarBone = bones.findIndex((bone) => bone.name === 'spine_03');
   bones.forEach((bone, i) => {
@@ -291,7 +369,8 @@ function trimBody(mesh: THREE.SkinnedMesh): void {
         best = skinIndex.getComponent(v, k);
       }
     }
-    vertex.fromBufferAttribute(position, v).applyMatrix4(mesh.bindMatrix);
+    // Rest position through the skinning (vertices may be quantized).
+    mesh.getVertexPosition(v, vertex).applyMatrix4(mesh.matrixWorld);
     keepVertex[v] = keepBone.has(best) || (best === collarBone && vertex.y > neckY - 0.07) ? 1 : 0;
   }
   const kept: number[] = [];

@@ -21,7 +21,7 @@ import type { GroundSampler } from './hero/FootIk';
 import { HeroRig, type OutfitTexture, type RigInput } from './hero/HeroRig';
 import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from './hero/heroMaterials';
 import { FallbackHero } from './hero/procedural/FallbackHero';
-import { SmearTrail } from './hero/procedural/SmearTrail';
+import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
 
 export interface MageMotion {
@@ -75,6 +75,8 @@ const CLASS_IDS: readonly ClassId[] = ['mage', 'warrior', 'ranger'];
 
 /** Seconds a cast keeps the staff glow and palm rune lit. */
 const CAST_DURATION: Record<CastKind, number> = { bolt: 0.9, nova: 1.5, beam: 1.15, heal: 1.55 };
+/** Airflow → spring acceleration gain for hair and cloth (#13). */
+const AIR_DRAG = 3.2;
 /** Minimum seconds the staff glow holds for an action. */
 const GLOW_MIN = 0.6;
 
@@ -97,8 +99,11 @@ export class Mage {
   private readonly spin = new THREE.Group();
   private readonly mats: HeroMaterials;
   private readonly fx: StaffFx;
-  private readonly smear = new SmearTrail();
-  private smearing = false;
+  private readonly trail = new WeaponTrail();
+  private trailing = false;
+  /** Veilrunner string-release flash (#13). */
+  private readonly bowFlash: THREE.Mesh;
+  private bowFlashT = 0;
   private readonly rigs: Partial<Record<HeroId, HeroRig>> = {};
   private fallback: FallbackHero | null;
   private fadeEntries: FadeEntry[] = [];
@@ -145,6 +150,7 @@ export class Mage {
     localVelocityX: 0,
     localVelocityZ: 0,
     elapsed: 0,
+    airflow: new THREE.Vector3(),
   };
 
   constructor(scene: THREE.Scene) {
@@ -160,7 +166,13 @@ export class Mage {
     this.fadeEntries = collectFadeEntries(this.root);
     this.setFacing(0, true);
     scene.add(this.root);
-    scene.add(this.smear.mesh);
+    scene.add(this.trail.mesh);
+    this.bowFlash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    this.bowFlash.visible = false;
+    this.bowFlash.name = 'bow-flash';
   }
 
   /**
@@ -257,6 +269,16 @@ export class Mage {
     } else {
       spec = ACTION_ANIMS[id];
     }
+    if (id === 'basic' && this.classId === 'ranger') {
+      const release = handlers.release;
+      handlers = {
+        ...handlers,
+        release: () => {
+          this.flashBow();
+          release?.();
+        },
+      };
+    }
     this.timeline.start(id, spec, handlers);
     this.actionKey++;
     this.stageClip = '';
@@ -264,6 +286,14 @@ export class Mage {
     this.castTime = 0;
     this.glowFor = Math.max(GLOW_MIN, actionLength(spec));
     this.spellGlow = Math.max(this.spellGlow, 0.35);
+  }
+
+  private flashBow(): void {
+    const focus = this.rig?.focus.ranger;
+    if (!focus) return;
+    if (this.bowFlash.parent !== focus) focus.add(this.bowFlash);
+    this.bowFlashT = 0.14;
+    this.bowFlash.visible = true;
   }
 
   /** Graph one-shots (hurt, knockdown, death, victory, fidget, interact, idle) or a legacy cast id. */
@@ -313,6 +343,7 @@ export class Mage {
   /** Drop pending actions without firing them (death, respawn, run reset). */
   abortActions(): void {
     this.timeline.abort();
+    this.rig?.resetSprings();
     this.setCharge(null);
     this.rig?.graph.setAction(null);
   }
@@ -360,6 +391,9 @@ export class Mage {
 
     // Root-motion velocity (teleports and respawns read as zero).
     this.root.getWorldPosition(_position);
+    // A teleport/blink/respawn would fling hair and cloth: snap them to the pose.
+    const jumped = this.hasLastPosition && _position.distanceToSquared(this.lastPosition) > 2.2 * 2.2;
+    if (jumped) this.rig?.resetSprings();
     if (motion.velocity) {
       this.velocity.copy(motion.velocity);
     } else if (this.hasLastPosition && dt > 0.00001) {
@@ -420,12 +454,17 @@ export class Mage {
     input.localVelocityZ = this.velocity.x * sin + this.velocity.z * cos;
     input.elapsed = elapsed;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
+    // Air on hair and cloth: a slow golden-hour breeze minus the body's own
+    // velocity, so the cape streams when running and lifts when falling.
+    const gust = 0.55 + 0.45 * Math.sin(elapsed * 0.63) * Math.sin(elapsed * 1.7 + 1.3);
+    input.airflow.set(0.9 * gust - this.velocity.x, -this.velocity.y * 0.8, 0.45 * gust - this.velocity.z).multiplyScalar(AIR_DRAG);
 
     const rig = this.rig;
     if (rig) rig.update(dt, input);
     else this.fallback?.update(dt, this.speedSmoothed);
     this.fx.update(dt, elapsed, this.spellGlow, this.palmIntensity, this.alphaApplied);
-    this.updateSmear(dt);
+    this.updateTrail(dt, elapsed);
+    this.updateBowFlash(dt);
   }
 
   /** Smoothed 0..1 levitation blend (read-only, useful for debugging). */
@@ -450,7 +489,7 @@ export class Mage {
   animState(): Record<string, unknown> {
     const rig = this.rig;
     return rig
-      ? { skinned: true, hero: this.hero, classId: this.classId, ...rig.graph.debug(), feet: rig.feet(), action: this.action, rootLocked: this.rootLocked }
+      ? { skinned: true, hero: this.hero, classId: this.classId, ...rig.graph.debug(), feet: rig.feet(), action: this.action, rootLocked: this.rootLocked, springMs: rig.springMs }
       : { skinned: false, action: this.action };
   }
 
@@ -458,29 +497,49 @@ export class Mage {
     for (const rig of Object.values(this.rigs)) rig?.dispose();
     this.fallback?.dispose();
     this.fx.dispose();
-    this.smear.dispose();
+    this.trail.dispose();
+    this.bowFlash.geometry.dispose();
+    (this.bowFlash.material as THREE.Material).dispose();
     disposeHeroMaterials(this.mats);
     this.root.removeFromParent();
   }
 
-  /** Sweep the weapon smear through a swing's active window. */
-  private updateSmear(dt: number): void {
+  /** Sweep the weapon trail from late windup through the active window (#13). */
+  private updateTrail(dt: number, elapsed: number): void {
     const spec = this.timeline.spec;
     const tip = this.rig?.tip ?? null;
-    const emitting = Boolean(spec?.smear && tip?.parent && this.timeline.phase === 'active');
+    const phase = this.timeline.phase;
+    const live = phase === 'active' || (phase === 'windup' && spec !== null && this.timeline.time > spec.windup * 0.55);
+    const emitting = Boolean(spec?.smear && tip?.parent && live);
     if (emitting && tip?.parent) {
-      if (!this.smearing) {
-        const tidal = (this.timeline.id ?? '').startsWith('tidal');
-        this.smear.begin(tidal ? 0x8fe3ff : this.classId === 'warrior' ? 0xfff0c8 : 0xffdf9a);
-      }
-      // Only the outer blade sweeps: the band starts 45% of the way out.
+      if (!this.trailing) this.trail.begin(this.trailColor());
+      // Only the outer blade sweeps: the band starts 40% of the way out.
       tip.parent.getWorldPosition(_smearBase);
       tip.getWorldPosition(_smearTip);
-      _smearBase.lerp(_smearTip, 0.45);
-      this.smear.push(_smearBase, _smearTip);
+      _smearBase.lerp(_smearTip, 0.4);
+      this.trail.push(_smearBase, _smearTip);
     }
-    this.smearing = emitting;
-    this.smear.update(dt, emitting);
+    this.trailing = emitting;
+    this.trail.update(dt, emitting, elapsed);
+  }
+
+  /** School colour: water forms sea-blue, Cleave void-rose, Sunblade gold, Dawnsworn aether. */
+  private trailColor(): number {
+    const id = this.timeline.id ?? '';
+    if (id.startsWith('tidal')) return 0x8fe3ff;
+    if (id === 'cleave') return 0xff8fb6;
+    return this.classId === 'warrior' ? 0xfff0c8 : 0xa6fff0;
+  }
+
+  /** A quick bright bloom at the bow as the string looses. */
+  private updateBowFlash(dt: number): void {
+    if (this.bowFlashT <= 0) return;
+    this.bowFlashT = Math.max(0, this.bowFlashT - dt);
+    const k = this.bowFlashT / 0.14;
+    const material = this.bowFlash.material as THREE.MeshBasicMaterial;
+    material.opacity = k * k * 0.9 * this.alphaApplied;
+    this.bowFlash.scale.setScalar(0.6 + (1 - k) * 1.4);
+    this.bowFlash.visible = this.bowFlashT > 0;
   }
 
   private applyLook(): void {

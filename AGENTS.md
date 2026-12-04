@@ -51,7 +51,9 @@ and walk beneath the Crownless Arch.
 | `src/visuals/hero/HeroRig.ts` | skinned hero: Quaternius body + outfits on the UAL skeleton, toon materials, class kits, body trim |
 | `src/visuals/hero/AnimGraph.ts`, `locomotionBlend.ts` | animation state machine (base/upper/additive layers, crossfade stack, phase-synced speed-matched gait blend space, head stabilisation, idle fidgets) |
 | `src/visuals/hero/FootIk.ts` | terrain foot IK: pelvis drop, analytic two-bone legs, foot-to-normal tilt, stance foot locking (toe-ball) |
-| `src/visuals/hero/procedural/*` | cape (spring chain), skirt, staff/sword/shield/bow/armour (`Gear.ts`), staff crystal FX, weapon smear (`SmearTrail.ts`), no-assets fallback |
+| `src/visuals/hero/procedural/*` | spring cloth (cape, tabard, sash, scarf: `Cape.ts`), hair strand re-skinning (`HairStrands.ts`), skirt, staff/sword/shield/bow/armour (`Gear.ts`), staff crystal FX, no-assets fallback |
+| `src/visuals/anim/SpringBones.ts` | VRM-style Verlet spring chains: stiffness/drag/gravity, body sphere/capsule colliders, airflow + lift, fixed 1/120 s substeps, teleport reset |
+| `src/visuals/vfx/WeaponTrail.ts` | Catmull-Rom weapon trail ribbon (ring buffer, noise scroll, school colour), shown in action active windows |
 | `hero-lab.html`, `src/debug/heroLab.ts` | dev-only hero lab: clip review, contact sheets, portrait framing (`window.__lab`) |
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
 | `src/visuals/EnemyModels.ts` | Hollow wisp, golem and Warden models |

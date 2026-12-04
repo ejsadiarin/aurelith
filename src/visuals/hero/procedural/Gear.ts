@@ -39,7 +39,8 @@ export interface ClassKit {
   focus: THREE.Object3D;
   /** Weapon tip for smears (#12); its parent's origin is the grip. */
   tip?: THREE.Object3D;
-  cape: CapeSpec | null;
+  /** Spring cloths: the cape and the class accessory (#13). */
+  cloths: CapeSpec[];
 }
 
 export interface ClassKits extends Record<ClassId, ClassKit> {
@@ -481,7 +482,7 @@ export function buildClassKits(ctx: KitContext): ClassKits {
   if (gripL) attach(gripL.bone, palm, gripL.position.clone().addScaledVector(gripL.palm, 0.03));
 
   // --- Dawnsworn (mage) -----------------------------------------------
-  const mage: ClassKit = { objects: [], focus: fallback, cape: null };
+  const mage: ClassKit = { objects: [], focus: fallback, cloths: [] };
   const staff = buildStaff(m);
   placeInHand(gripR, staff.group);
   mage.objects.push(staff.group);
@@ -499,10 +500,30 @@ export function buildClassKits(ctx: KitContext): ClassKits {
     attach(pelvis, belt, new THREE.Vector3(0, pPelvis.y + (male ? 0.1 : 0.085), 0.0));
     mage.objects.push(belt);
   }
-  mage.cape = { material: male ? m.wine : m.wine, trim: m.gold, width: shoulderSpan * 0.95, length: male ? 1.05 : 0.88, bone: 'spine_03' };
+  const beltY = pPelvis.y + (male ? 0.1 : 0.085);
+  const leftX = Math.sign(bonePos(ctx, 'thigh_l').x - pPelvis.x) || 1;
+  mage.cloths.push(
+    { name: 'cape', material: m.wine, trim: m.gold, width: shoulderSpan * 0.95, length: male ? 1.05 : 0.88, bone: 'spine_03' },
+    // A gold-trimmed sash falling from the belt on the left hip.
+    {
+      name: 'sash',
+      material: m.wineDeep,
+      trim: m.gold,
+      width: 0.07,
+      hemWidth: 0.08,
+      length: male ? 0.55 : 0.48,
+      bone: 'pelvis',
+      top: new THREE.Vector3(pPelvis.x + leftX * 0.14, beltY - 0.02, pPelvis.z + 0.07),
+      columns: 1,
+      joints: 3,
+      wrap: 0,
+      facing: 1,
+      settings: { stiffness: 0.45, drag: 0.26, gravity: 0.8, hitRadius: 0.02 },
+    },
+  );
 
   // --- Sunblade (warrior) ---------------------------------------------
-  const warrior: ClassKit = { objects: [], focus: fallback, cape: null };
+  const warrior: ClassKit = { objects: [], focus: fallback, cloths: [] };
   const sword = buildSword(m);
   placeInHand(gripR, sword.group);
   warrior.objects.push(sword.group);
@@ -540,10 +561,28 @@ export function buildClassKits(ctx: KitContext): ClassKits {
     attach(pelvis, belt, new THREE.Vector3(0, pPelvis.y + (male ? 0.1 : 0.085), 0));
     warrior.objects.push(belt);
   }
-  warrior.cape = { material: m.crimson, trim: m.gold, width: shoulderSpan * 1.0, length: male ? 1.05 : 0.95, bone: 'spine_03' };
+  warrior.cloths.push(
+    { name: 'cape', material: m.crimson, trim: m.gold, width: shoulderSpan * 1.0, length: male ? 1.05 : 0.95, bone: 'spine_03' },
+    // A tabard panel hanging over the front of the legs.
+    {
+      name: 'tabard',
+      material: m.crimson,
+      trim: m.gold,
+      width: 0.2,
+      hemWidth: 0.22,
+      length: male ? 0.46 : 0.4,
+      bone: 'pelvis',
+      top: new THREE.Vector3(pPelvis.x, pPelvis.y + (male ? 0.08 : 0.065), pPelvis.z + 0.13),
+      columns: 2,
+      joints: 3,
+      wrap: 0.02,
+      facing: 1,
+      settings: { stiffness: 0.8, drag: 0.32, gravity: 1.0, hitRadius: 0.025 },
+    },
+  );
 
   // --- Veilrunner (ranger) --------------------------------------------
-  const ranger: ClassKit = { objects: [], focus: fallback, cape: null };
+  const ranger: ClassKit = { objects: [], focus: fallback, cloths: [] };
   const bow = buildBow(m);
   placeInHand(gripL, bow.group);
   ranger.objects.push(bow.group);
@@ -560,7 +599,26 @@ export function buildClassKits(ctx: KitContext): ClassKits {
     attach(chest, quiver, new THREE.Vector3(0.04, pChest.y + 0.02, pChest.z - 0.16), q);
     ranger.objects.push(quiver);
   }
-  ranger.cape = { material: m.forest, trim: m.leatherLight, width: shoulderSpan * 0.9, length: male ? 0.95 : 0.85, bone: 'spine_03' };
+  const pNeck = bonePos(ctx, 'neck_01');
+  ranger.cloths.push(
+    { name: 'cape', material: m.forest, trim: m.leatherLight, width: shoulderSpan * 0.9, length: male ? 0.95 : 0.85, bone: 'spine_03' },
+    // Scarf tails knotted at the back of the neck.
+    ...[-1, 1].map((side) => ({
+      name: `scarf${side < 0 ? 'L' : 'R'}`,
+      material: m.wine,
+      trim: m.leatherLight,
+      width: 0.055,
+      hemWidth: 0.05,
+      length: 0.42 + (side > 0 ? 0.06 : 0),
+      bone: 'spine_03',
+      top: new THREE.Vector3(pNeck.x + side * 0.035, pNeck.y - 0.03, pChest.z - 0.13),
+      columns: 1,
+      joints: 3,
+      wrap: 0,
+      facing: -1 as const,
+      settings: { stiffness: 0.35, drag: 0.22, gravity: 0.75, hitRadius: 0.02, windScale: 1.4 },
+    })),
+  );
 
   // --- Shared identity --------------------------------------------------
   if (head && !male) {

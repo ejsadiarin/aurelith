@@ -53,8 +53,8 @@ const full = (clip: string, from: number, windup: number, active: number, recove
 export const BASIC_ANIMS: Record<ClassId, ActionAnim[]> = {
   // Starbolt: a quick one-hand flick, alternating the free palm and the staff.
   mage: [
-    upper('Spell_Simple_Shoot', 0.03, 0.1, 0.08, 0.22, { speed: 1.4 }),
-    upper('Pistol_Shoot', 0.02, 0.1, 0.08, 0.22, { speed: 1.2 }),
+    upper('Spell_Simple_Shoot', 0.03, 0.1, 0.08, 0.22, { speed: 1.4, smear: true }),
+    upper('Pistol_Shoot', 0.02, 0.1, 0.08, 0.22, { speed: 1.2, smear: true }),
   ],
   // Sunblade: slash → backhand → overhead; the third hit roots briefly.
   warrior: [
@@ -104,7 +104,7 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   tidal1: full('Sword_Regular_C', 0.5, 0.16, 0.14, 0.3, { smear: true, speed: 1.3 }),
   tidal2: full('Sword_Heavy_Combo', 0.3, 0.14, 0.16, 0.3, { smear: true, speed: 1.4 }),
   tidal3: upper('Sword_Regular_B', 0.06, 0.12, 0.1, 0.24, { smear: true }),
-  tidal4: upper('Sword_Attack', 0.4, 0.14, 0.12, 0.3, { speed: 1.2 }),
+  tidal4: upper('Sword_Attack', 0.4, 0.14, 0.12, 0.3, { smear: true, speed: 1.2 }),
   tidal5: full('Melee_Hook', 0.15, 0.14, 0.14, 0.3, { smear: true, speed: 1.3 }),
   tidal6: full('Sword_Dash', 0.25, 0.12, 0.12, 0.3, { smear: true, speed: 1.4 }),
   tidal7: full('TreeChopping_Loop', 0.1, 0.2, 0.14, 0.36, { smear: true, speed: 1.2 }),

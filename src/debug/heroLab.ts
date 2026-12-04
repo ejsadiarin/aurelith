@@ -197,9 +197,16 @@ function advance(dt: number): void {
 /** Camera offset that follows the first hero (travelling clips); null = fixed. */
 let follow: { x: number; y: number; z: number } | null = null;
 
+/** Simulation rate for step() (60 by default; 30 checks trails at low fps). */
+let fps = 60;
+
+function setRate(rate: number): void {
+  fps = Math.max(10, Math.min(240, rate));
+}
+
 function step(seconds: number): void {
-  const steps = Math.max(1, Math.round(seconds * 60));
-  for (let i = 0; i < steps; i++) advance(1 / 60);
+  const steps = Math.max(1, Math.round(seconds * fps));
+  for (let i = 0; i < steps; i++) advance(1 / fps);
   const lead = slots[0]?.mage.root.position;
   if (follow && lead) {
     camera.position.set(lead.x + follow.x, lead.y + follow.y, lead.z + follow.z);
@@ -248,7 +255,7 @@ function setFollow(offset: { x: number; y: number; z: number } | null): void {
   follow = offset;
 }
 
-const lab = { ready: false, follow: setFollow, perform, releases, poseDelta, setup, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
+const lab = { ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
 (window as unknown as { __lab: typeof lab }).__lab = lab;
 
 addEventListener('resize', () => {
