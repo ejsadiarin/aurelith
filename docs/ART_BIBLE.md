@@ -66,8 +66,11 @@ export class World {
 ```
 
 Requirements:
-- Three.js 0.187 only. No external files. Strict TypeScript.
-- All visuals procedural. Use vertex colours + flat shading + CanvasTexture where useful.
+- Three.js 0.187 only. Strict TypeScript.
+- Procedural visuals remain the base: vertex colours + flat shading + CanvasTexture. Curated **CC0 /
+  public-domain / MIT** models and textures are welcome when they match this bible; CC-BY 3.0 only
+  for UI icons with attribution. Every external file is recorded in `ASSETS.md`, and procedural
+  fallbacks must keep the game playable if assets are missing.
 - Terrain plane ~220 × 220, 160+ segments. Painterly colour patches; invisible boundary mountains.
 - Sky dome shader with gradient + sun glow; layered cloud banks; birds; distant floating isles.
 - Giant broken arch, monoliths, broken stone ring, ruins and columns with moss, carved golden runes.
@@ -125,7 +128,9 @@ Requirements:
    cloth/hair secondary motion. Cast poses for each kind. No T-pose, no foot sliding when stationary.
 - Cape and hair should move smoothly; use verlet-ish or lagged bones, stable at 30–144 fps.
 - Character ~1.75 m, staff ~2.2 m. Soft toon shading and subtle rim. MeshToonMaterial preferred.
-- No external models or textures; primitives/custom geometry only.
+- Prefer custom geometry and the procedural rig. A licensed CC0 skinned model may replace it only if
+  it preserves this silhouette and the class outfits; hair, cape, face and gold accents stay authored
+  in-project.
 - Enemies: wisp (hovering teal lantern spirit with ribbons), golem (mossy stone guardian with molten
   gold core, 2.4m), warden (6m crowned tree/stone boss with antler silhouette, ember core, hanging
   banners of leaf-cloth). Distinct animations (bob, heavy walk, breathing/taunt). Models cast shadows.
@@ -179,7 +184,8 @@ export class AudioDirector {
 - Generative ambient score: warm evolving pads, airy wind, distant choir-like overtones, sparse chimes.
   Combat adds a low pulse. Must fade smoothly, loop forever, no clipping. SFX synthesized.
 - Respect browser autoplay; gracefully do nothing before init. Add a master gain around conversational
-  background-music level. No external audio assets.
+  background-music level. Keep the generative score; layer in licensed **CC0** samples for impacts,
+  whooshes and ambience, exactly as recorded in `ASSETS.md`. Never ship login-walled audio.
 
 ## Game/UI (lead agent)
 Owns `src/main.ts`, `src/core/`, `src/game/`, `src/ui/`, `src/style.css`, `index.html`.

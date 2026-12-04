@@ -39,8 +39,8 @@ npm run preview    # serve the production build
 - Anticipation-driven casting with sigil flourishes, anime-style impact frames, negative flashes, speed-line bursts, hitstop and combat camera framing.
 - Adaptive resolution and vegetation density keep the valley fluid on weaker GPUs; instanced foliage and merged scenery keep draw calls bounded.
 - A fully generative ambient score and spell soundscape (Web Audio), no media downloads.
-- Painterly procedural art; Seraphine's and Elian's class portraits and the class-select key art are rendered directly from the in-game models.
-- All art is procedural or rendered in-project — no external models, textures or audio files.
+- Painterly art direction; Seraphine's and Elian's class portraits and the class-select key art are rendered directly from the in-game models.
+- Procedural art remains the base, enriched with curated **CC0 / public-domain / MIT** models, textures and audio. CC-BY is allowed for UI icons with attribution; every external file is listed in [`ASSETS.md`](ASSETS.md).
 
 ## Controls
 
@@ -83,8 +83,8 @@ Progress is saved locally in `localStorage`.
 - Three.js (WebGL2), TypeScript, Vite.
 - Custom terrain, sky, water, foliage, characters, spell VFX and Web Audio score.
 - GPU wind/cloud shading, instanced meadow layers, merged ruins and a quality-scaled vegetation budget.
-- Procedural class variants share one hero rig while swapping armour, weapons, accessories and animation stances.
-- No game engine, no external model/animation/texture assets.
+- Procedural class variants share one hero rig while swapping armour, weapons, accessories and animation stances, with licensed CC0 assets integrated where they raise quality.
+- No game engine. External assets are optional and always have procedural fallbacks.
 
 Built as a playable proof of atmosphere over machinery: the whole valley is made of code.
 
@@ -92,4 +92,4 @@ Built as a playable proof of atmosphere over machinery: the whole valley is made
 
 - Engine and post-processing: [Three.js](https://threejs.org) (MIT).
 - Typefaces: Cinzel, Cormorant Garamond and Manrope, packaged through Fontsource under the SIL Open Font License.
-- All models, textures, animations, spell effects, interface art and music are original and generated in-project. The portrait art is rendered from the game's own procedural heroine. No third-party game assets are used.
+- Most models, textures, animations, spell effects, interface art and music are original and generated in-project; the portrait art is rendered from the game's own models. Third-party assets are CC0/public-domain/MIT (or CC-BY icons with credit) and are itemised with sources and authors in [`ASSETS.md`](ASSETS.md).

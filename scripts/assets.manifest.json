@@ -1,0 +1,5 @@
+{
+  "$schema": "./scripts/assets.manifest.schema.json",
+  "comment": "Manifest consumed by scripts/fetch-assets.sh and scripts/assets/*. Raw archives land in .cache/assets-src/, optimized files in public/assets/. Add one entry per downloadable source.",
+  "assets": []
+}

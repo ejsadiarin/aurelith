@@ -5,3 +5,6 @@ dist
 playwright-report
 test-results
 shots
+.logs
+.playwright-mcp
+.cache
