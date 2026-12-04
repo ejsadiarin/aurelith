@@ -1,10 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { Mage } from '../visuals/Mage';
@@ -26,6 +20,8 @@ import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
 import { PerfHud } from '../ui/PerfHud';
+import { createRenderer, renderPixelRatio } from './Renderer';
+import { PostFx } from './PostFx';
 import { getSeed, rand, setSeed } from './rng';
 import { rollDamage as rollDamageRoll } from '../combat/damage';
 import { CombatScheduler } from '../combat/CombatScheduler';
@@ -231,9 +227,7 @@ export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
-  private composer: EffectComposer;
-  private bloom: UnrealBloomPass;
-  private fxaa: ShaderPass;
+  private postFx: PostFx;
   private timer = new THREE.Timer();
   private elapsed = 0;
   private mode: GameMode = 'title';
@@ -383,26 +377,7 @@ export class Game {
     this.timer.connect(document);
     const canvasHost = container;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-      stencil: false,
-    });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.info.autoReset = false;
-    this.renderer.domElement.id = 'game-canvas';
-    this.renderer.domElement.tabIndex = 0;
-    this.renderer.domElement.setAttribute(
-      'aria-label',
-      'AURELITH. A third-person fantasy role-playing game.',
-    );
-    canvasHost.appendChild(this.renderer.domElement);
+    this.renderer = createRenderer(canvasHost);
     this.cleaveCanvas = document.getElementById('cleave-overlay') as HTMLCanvasElement;
     this.cleaveCtx = this.cleaveCanvas?.getContext('2d') ?? null;
     this.resizeCleaveOverlay();
@@ -417,25 +392,13 @@ export class Game {
     );
     this.camera.position.set(0, 7, 26);
 
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
-    this.composer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.36,
-      0.56,
-      0.88,
+    this.postFx = new PostFx(
+      this.renderer,
+      this.scene,
+      this.camera,
+      window.innerWidth,
+      window.innerHeight,
     );
-    this.composer.addPass(this.bloom);
-    this.fxaa = new ShaderPass(FXAAShader);
-    const captureRatio = Math.min(window.devicePixelRatio || 1, 1.65);
-    this.fxaa.material.uniforms['resolution'].value.set(
-      1 / (window.innerWidth * captureRatio),
-      1 / (window.innerHeight * captureRatio),
-    );
-    this.composer.addPass(this.fxaa);
-    this.composer.addPass(new OutputPass());
 
     this.world = new World(this.scene, this.renderer);
     this.mage = new Mage(this.scene);
@@ -545,12 +508,7 @@ export class Game {
       const ratio = Math.min(window.devicePixelRatio || 1, 1.65);
       this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.composer.setPixelRatio(ratio);
-      this.composer.setSize(window.innerWidth, window.innerHeight);
-      this.fxaa.material.uniforms['resolution'].value.set(
-        1 / (window.innerWidth * ratio),
-        1 / (window.innerHeight * ratio),
-      );
+      this.postFx.setSize(window.innerWidth, window.innerHeight, ratio);
       this.resizeCleaveOverlay();
     };
     window.addEventListener('resize', onResize);
@@ -968,7 +926,7 @@ export class Game {
 
   private renderFrame(): void {
     this.renderer.info.reset();
-    this.composer.render();
+    this.postFx.render();
     this.captureRenderInfo();
   }
 
@@ -1030,22 +988,13 @@ export class Game {
     for (const resolve of waiters) resolve();
   }
 
-  private renderPixelRatio(): number {
-    const base = Math.min(window.devicePixelRatio || 1, 1.65);
-    return Math.max(0.72, base * this.qualityScale);
-  }
 
   private applyQualityScale(): void {
     this.world.setQuality(this.qualityScale);
-    const ratio = this.renderPixelRatio();
+    const ratio = renderPixelRatio(this.qualityScale);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.setPixelRatio(ratio);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
-    this.fxaa.material.uniforms['resolution'].value.set(
-      1 / (window.innerWidth * ratio),
-      1 / (window.innerHeight * ratio),
-    );
+    this.postFx.setSize(window.innerWidth, window.innerHeight, ratio);
   }
 
   /**
@@ -4737,7 +4686,7 @@ export class Game {
     for (const dispose of this.disposers) dispose();
     this.enemies.dispose();
     this.vfx.dispose();
-    this.composer.dispose();
+    this.postFx.dispose();
     this.renderer.dispose();
   }
 }
