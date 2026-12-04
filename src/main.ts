@@ -14,6 +14,14 @@ import { Game, type GameOptions, type QualityPreset } from './core/Game';
 import { setSeed } from './core/rng';
 import type { ClassId, HeroId } from './game/types';
 
+/** Real boot progress (#4): world built → fonts → boot assets → shader warm-up. */
+function setBootProgress(ratio: number, label: string): void {
+  const fill = document.getElementById('boot-progress-fill');
+  const text = document.getElementById('boot-progress-label');
+  if (fill) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio)).toFixed(3)})`;
+  if (text) text.textContent = label;
+}
+
 function showFailure(message: string): void {
   const boot = document.getElementById('boot-screen');
   if (boot) {
@@ -80,7 +88,11 @@ async function boot(): Promise<void> {
 
   try {
     const flags = parseFlags();
+    setBootProgress(0.08, 'Raising the valley');
+    // Let the progress bar paint before the synchronous world build.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const game = new Game(root, flags.options);
+    setBootProgress(0.55, 'Gathering the light');
     let install: ((target: Game) => void) | null = null;
     if (flags.debug) {
       const debugModule = await import('./debug/DebugApi');
@@ -93,6 +105,11 @@ async function boot(): Promise<void> {
         window.setTimeout(resolve, 1400);
       }),
     ]);
+    setBootProgress(0.65, 'Unpacking relics');
+    await game.preloadAssets('boot', (ratio) => setBootProgress(0.65 + ratio * 0.15, 'Unpacking relics'));
+    setBootProgress(0.82, 'Kindling shaders');
+    await game.warmUp();
+    setBootProgress(1, 'Ready');
 
     requestAnimationFrame(() => {
       game.ready();

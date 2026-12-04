@@ -2170,6 +2170,53 @@ export class SpellVfx {
     this.spawnPillar('levelUp', at);
   }
 
+  /**
+   * Fire every effect once at a hidden point (#4) so the boot warm-up
+   * compiles each lazily-created material before play. Callers compile the
+   * scene right after, then let the effects expire out of sight.
+   */
+  rehearse(at: THREE.Vector3): void {
+    const a = at.clone();
+    const b = at.clone().add(new THREE.Vector3(0, 0, 6));
+    const view = new THREE.Vector3(0, 0, 1);
+    this.bolt(a, b);
+    this.impact(a);
+    this.sigil(a, view);
+    this.streakBurst(a);
+    this.stepTrail(a);
+    this.jumpDust(a);
+    this.flightBurst(a);
+    this.flightLand(a);
+    this.convergence(a);
+    this.rasengan(a, b);
+    this.hollowPurple(a, b);
+    this.waveSlash(a, 0);
+    this.meleeSlash(a, 0);
+    this.targetRune(a);
+    this.aetherstep(a, b);
+    this.nova(a);
+    this.beam(a, b);
+    this.meteor(a, 3);
+    this.heal(a);
+    this.enemyDeath(a);
+    this.levelUp(a);
+    this.rasenganOrb(a, b, 1, true);
+    this.hollowPurpleOrb(a, b, 1);
+    this.lightning(a, b);
+    this.chainLightning([a, b, a.clone().add(new THREE.Vector3(4, 0, 0))]);
+    this.cleaveSlash([a, b]);
+    this.setWard(true, a);
+    this.wardImpact(a, 3);
+    this.setTidalAura(true, a);
+    for (let i = 0; i < 11; i++) this.tidalForm(i, a, 0, 4);
+  }
+
+  /** Stop the persistent rehearsal effects (ward, tidal aura). */
+  endRehearsal(): void {
+    this.setWard(false, null);
+    this.setTidalAura(false);
+  }
+
   waystone(at: THREE.Vector3): void {
     this.spawnPillar('waystone', at);
   }

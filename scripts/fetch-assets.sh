@@ -50,22 +50,37 @@ for i in $(seq 0 $((count - 1))); do
         git clone --depth 1 --quiet "$repo" "$dest"
       fi
       ;;
-    curl|kenney|itch|polyhaven|ambientcg)
-      url="$(jq -r ".assets[$i].url // \"\"" "$MANIFEST")"
+    curl|polyhaven|ambientcg)
+      # One "url" or a "urls" list; each file lands in .cache/assets-src/<id>/.
       dest="$CACHE/$id"
-      if [ -z "$url" ]; then
-        echo "  [$id] skip: method $method has no url (handled by a Playwright/API helper in #4)"
+      mapfile -t urls < <(jq -r ".assets[$i] | (.urls // []) + (if .url then [.url] else [] end) | .[]" "$MANIFEST")
+      if [ "${#urls[@]}" -eq 0 ]; then
+        echo "  [$id] skip: no url"
         continue
       fi
-      file="$dest/$(basename "${url%%\?*}")"
-      if [ -s "$file" ]; then
-        echo "  [$id] cached $(basename "$file")"
-      else
-        echo "  [$id] download $url"
-        mkdir -p "$dest"
-        curl -fL --retry 3 --retry-delay 2 -A 'AURELITH-asset-fetch/1.0 (+CC0 game assets)' \
-          -o "$file" "$url"
+      mkdir -p "$dest"
+      for url in "${urls[@]}"; do
+        file="$dest/$(basename "${url%%\?*}")"
+        if [ -s "$file" ]; then
+          echo "  [$id] cached $(basename "$file")"
+        else
+          echo "  [$id] download $url"
+          curl -fL --retry 3 --retry-delay 2 -A 'AURELITH-asset-fetch/1.0 (+CC0 game assets)' \
+            -o "$file" "$url"
+        fi
+      done
+      ;;
+    itch|kenney)
+      # Headless click-through helpers (no account; free / name-your-price packs only).
+      page="$(jq -r ".assets[$i].page" "$MANIFEST")"
+      pick="$(jq -r ".assets[$i].pick // \"\"" "$MANIFEST")"
+      dest="$CACHE/$id"
+      if [ -n "$(ls -A "$dest" 2>/dev/null)" ]; then
+        echo "  [$id] cached ($dest)"
+        continue
       fi
+      echo "  [$id] $method $page"
+      npx tsx "scripts/assets/$method-download.ts" "$page" "$dest" ${pick:+--pick "$pick"}
       ;;
     *)
       echo "  [$id] unknown method '$method'" >&2

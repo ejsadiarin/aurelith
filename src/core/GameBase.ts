@@ -32,6 +32,8 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { FeedbackDirector, ProfileName, ImpactProfile } from '../combat/FeedbackDirector';
 import type { TrainingDirector } from '../training/TrainingDirector';
 import { LocomotionModel } from '../game/Locomotion';
+import { AssetLoader } from '../assets/AssetLoader';
+import type { AssetGroup } from '../assets/AssetManifest';
 import { SettingsStore } from './settings';
 import { BindingMap, type ActionId } from './bindings';
 import type { Afterimages } from '../visuals/Afterimages';
@@ -212,6 +214,8 @@ export class GameBase {
   protected destroyed = false;
 
   protected options!: GameOptions;
+  /** External assets (#4): GLTF/KTX2/HDR/audio with procedural fallbacks. */
+  protected assets!: AssetLoader;
   /** Training Grounds (#7): created on first use, active during training runs. */
   protected training: TrainingDirector | null = null;
   /** True while the run takes place in the Training Grounds zone. */
@@ -250,6 +254,7 @@ export class GameBase {
     const canvasHost = container;
 
     this.renderer = createRenderer(canvasHost);
+    this.assets = new AssetLoader(this.renderer);
     this.cleaveCanvas = document.getElementById('cleave-overlay') as HTMLCanvasElement;
     this.cleaveCtx = this.cleaveCanvas?.getContext('2d') ?? null;
 
@@ -333,14 +338,46 @@ export class GameBase {
     this.applyQualityScale();
   }
 
+  /** Preload an asset group (boot screen progress feeds from this). */
+  preloadAssets(group: AssetGroup, onProgress?: (ratio: number) => void): Promise<void> {
+    return this.assets.preload(group, (event) => onProgress?.(event.ratio));
+  }
+
+  /**
+   * Compile every shader the scene can use before play (#4): hidden pools
+   * (VFX, outfits, debris) are made visible for the compile so the first cast
+   * of each art doesn't stall on a program link.
+   */
+  async warmUp(): Promise<void> {
+    // Rehearse every VFX once far below the world so lazily-made materials
+    // exist for the compile; they expire unseen.
+    this.vfx.rehearse(_vecA.set(0, -400, 0));
+    const hidden: THREE.Object3D[] = [];
+    this.scene.traverse((object) => {
+      if (!object.visible) {
+        hidden.push(object);
+        object.visible = true;
+      }
+    });
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+      // The hero's faded variant (blink, invulnerability, death) too.
+      this.mage.setTransparent(0.6);
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } catch {
+      // Some drivers compile lazily; the first rendered frame will handle it.
+    } finally {
+      this.mage.setTransparent(1);
+      this.lastAlpha = 1;
+      for (const object of hidden) object.visible = false;
+      this.vfx.endRehearsal();
+    }
+    this.debugNeedsRender = true;
+  }
+
   ready(): void {
     if (this.readyShown) return;
     this.readyShown = true;
-    try {
-      this.renderer.compile(this.scene, this.camera);
-    } catch {
-      // Some drivers compile lazily; the first rendered frame will handle it.
-    }
     this.ui.hideBoot();
     const save = Pilgrim.load();
     this.preferredMuted = this.settings.get().audio.muted || Boolean(this.options.muted);

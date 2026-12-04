@@ -15,6 +15,8 @@ export const ARENA = {
   half: 45,
   floor: 1,
   spawn: { x: 0, z: 22 },
+  /** Plinth for the loaded-asset showcase (#4). */
+  showcase: { x: -12, z: 24 },
   slab: { x: 0, z: -36.5, halfW: 11, halfD: 5.5, height: 25 },
 } as const;
 
@@ -209,6 +211,17 @@ export class TrainingArena {
         variation: 0.04,
       });
     });
+    // Showcase plinth for loaded CC0 models (#4).
+    const sc = ARENA.showcase;
+    b.add(new THREE.CylinderGeometry(1.25, 1.45, 0.6, 12), PAL.stoneWarm, {
+      matrix: trs(sc.x, y0 + 0.3, sc.z),
+      variation: 0.06,
+    });
+    b.add(new THREE.CylinderGeometry(1.3, 1.3, 0.07, 24), PAL.goldDeep, {
+      matrix: trs(sc.x, y0 + 0.62, sc.z),
+      variation: 0.03,
+    });
+
     // Gate posts at the centre of each side mark the 0 m lines.
     const gates: Array<[number, number]> = [
       [0, 47.2],

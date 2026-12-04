@@ -75,7 +75,6 @@ export class Game extends SettingsLayer {
     }
 
     // Playing.
-    if (this.training?.active) this.applyTrainingRules();
     if (!panelOpen) {
       this.pilgrim?.tick(dt, this.inCombat);
       this.updateTidalMode(dt);
@@ -104,7 +103,7 @@ export class Game extends SettingsLayer {
       this.playerSpeed = 0;
     }
 
-    this.training?.update(dt);
+    this.updateTraining(dt);
     this.updateFollowCamera(dt, false);
     this.updateMage(dt);
     this.updateChargeVisual(dt);

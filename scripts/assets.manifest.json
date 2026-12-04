@@ -1,5 +1,33 @@
 {
-  "$schema": "./scripts/assets.manifest.schema.json",
-  "comment": "Manifest consumed by scripts/fetch-assets.sh and scripts/assets/*. Raw archives land in .cache/assets-src/, optimized files in public/assets/. Add one entry per downloadable source.",
-  "assets": []
+  "comment": "Manifest consumed by scripts/fetch-assets.sh and scripts/assets/*. Raw archives land in .cache/assets-src/<id>/ (gitignored); optimized files go to public/assets/. CC0/MIT only; see docs/ASSET_SOURCES.md.",
+  "assets": [
+    {
+      "id": "kaykit-adventurers",
+      "source": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+      "license": "CC0-1.0",
+      "author": "Kay Lousberg (KayKit)",
+      "method": "curl",
+      "urls": [
+        "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Mage.glb",
+        "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "quaternius-ual",
+      "source": "https://quaternius.itch.io/universal-animation-library",
+      "license": "CC0-1.0",
+      "author": "Quaternius",
+      "method": "itch",
+      "page": "https://quaternius.itch.io/universal-animation-library",
+      "pick": "Standard"
+    },
+    {
+      "id": "kenney-impact-sounds",
+      "source": "https://kenney.nl/assets/impact-sounds",
+      "license": "CC0-1.0",
+      "author": "Kenney",
+      "method": "kenney",
+      "page": "https://kenney.nl/assets/impact-sounds"
+    }
+  ]
 }

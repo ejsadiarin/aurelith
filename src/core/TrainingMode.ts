@@ -2,6 +2,9 @@ import { InputController } from './InputController';
 import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
 import { isDummyType } from '../game/Dummy';
 import { INTRO_DURATION } from './GameSupport';
+import * as THREE from 'three';
+import { AssetShowcase } from '../training/AssetShowcase';
+import { ARENA } from '../world/TrainingArena';
 import type { World } from '../world/World';
 import type { ClassId, HeroId, SpellId } from '../game/types';
 
@@ -11,6 +14,32 @@ import type { ClassId, HeroId, SpellId } from '../game/types';
  * in `src/training/`; this layer only connects it to the game state.
  */
 export class TrainingMode extends InputController {
+  protected showcase: AssetShowcase | null = null;
+
+  /** Per-frame Training Grounds work: rules, director, showcase. */
+  protected updateTraining(dt: number): void {
+    if (this.training?.active) this.applyTrainingRules();
+    this.training?.update(dt);
+    this.showcase?.update(dt);
+  }
+
+  /** Load the KayKit showcase onto the arena plinth (#4); silent if missing. */
+  protected async spawnShowcase(): Promise<void> {
+    if (this.showcase) return;
+    const gltf = await this.assets.load('kaykit-mage');
+    if (!gltf || !this.trainingRun || this.showcase) return;
+    const instance = this.assets.instance('kaykit-mage');
+    if (!instance) return;
+    const at = ARENA.showcase;
+    this.showcase = new AssetShowcase(
+      instance,
+      new THREE.Vector3(at.x, this.world.heightAt(at.x, at.z) + 0.65, at.z),
+      Math.PI / 2,
+    );
+    this.scene.add(this.showcase.group);
+    this.debugNeedsRender = true;
+  }
+
   /**
    * Enter the Training Grounds (#7): a sandbox-unlocked hero in the arena
    * zone, straight into play (no intro), with the training panel open. The
@@ -36,11 +65,14 @@ export class TrainingMode extends InputController {
     );
     this.updateFollowCamera(0, true);
     this.ensureTraining().activate(true);
+    void this.spawnShowcase();
   }
 
   /** Close a training session and return the world to the valley. */
   protected leaveTraining(): void {
     if (this.training?.active) this.training.deactivate();
+    this.showcase?.dispose();
+    this.showcase = null;
     this.godMode = false;
     if (!this.trainingRun) return;
     this.trainingRun = false;
@@ -111,6 +143,7 @@ export class TrainingMode extends InputController {
     timeScale: (scale: number) => void;
     panel: (visible?: boolean) => boolean;
     world: () => World['destructionStats'];
+    showcase: () => string | null;
   } {
     const director = this.ensureTraining();
     if (!director.active && this.mode === 'playing') director.activate(false);
@@ -137,6 +170,7 @@ export class TrainingMode extends InputController {
         return director.panelVisible;
       },
       world: () => this.world.destructionStats,
+      showcase: () => (this.showcase ? this.showcase.clipName || 'loaded' : null),
     };
   }
 }

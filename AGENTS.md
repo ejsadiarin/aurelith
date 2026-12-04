@@ -58,7 +58,9 @@ and walk beneath the Crownless Arch.
 | `src/game/*` | content tables, classes, enemies, flight, Pilgrim stats, skills |
 | `src/ui/UI.ts`, `src/ui/Minimap.ts` | DOM HUD, panels, journal, minimap |
 | `src/audio/Audio.ts` | generative score and synthesized spell soundscape |
-| `public/assets/*` | committed, optimized CC0 assets (see `ASSETS.md`) |
+| `src/assets/AssetManifest.ts`, `src/assets/AssetLoader.ts` | asset registry and loader (GLTF/meshopt/Draco/KTX2/HDR/audio), groups, cache, fallbacks |
+| `public/assets/*` | committed, optimized CC0 assets (see `ASSETS.md`, sources in `docs/ASSET_SOURCES.md`) |
+| `scripts/assets/*` | `optimize.ts`, `inspect.ts`, `itch-download.ts`, `kenney-download.ts` |
 | `scripts/` | deploy, asset fetch/optimize, smoke/shot/clip harness |
 
 ## Agent protocol (applies to every AURELITH ticket)

@@ -8,7 +8,14 @@ per-icon authors credited below and in the title-screen credits. No login-walled
 
 | path | source URL | author | license | fetched | notes |
 | --- | --- | --- | --- | --- | --- |
-| _(none yet — #4 adds the first GLTF and KTX2 samples)_ | | | | | |
+| `public/assets/models/kaykit-mage.glb` | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 (`Characters/gltf/Mage.glb`) | Kay Lousberg (KayKit) | CC0 1.0 | 2026-12-04 | optimized (meshopt, WebP 512, static tracks stripped, `--stylize`); Training Grounds showcase |
+
+### Cached but not committed (fetched on demand by `scripts/fetch-assets.sh`)
+
+| manifest id | source URL | author | license | fetched | notes |
+| --- | --- | --- | --- | --- | --- |
+| `quaternius-ual` | https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 1.0 | 2026-12-04 | UAL [Standard]: 65-joint humanoid, 43 clips; candidate rig for #10 |
+| `kenney-impact-sounds` | https://kenney.nl/assets/impact-sounds | Kenney | CC0 1.0 | 2026-12-04 | 130 impact SFX; candidate for #17 |
 
 ## Fonts (npm packages, SIL OFL)
 

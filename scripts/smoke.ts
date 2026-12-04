@@ -304,6 +304,13 @@ async function main(): Promise<void> {
     p(`training: entered from title in ${entryMs} ms · zone ${tState.zone} · level ${tState.player?.level}`);
     if (tState.zone !== 'training') throw new Error(`expected training zone, got ${tState.zone}`);
     if ((tState.player?.level ?? 0) < 15) throw new Error('training hero is not fully unlocked');
+    // Asset pipeline (#4): the KayKit showcase loads through AssetLoader.
+    const showcase = await tpage
+      .waitForFunction(() => (window as unknown as { __aurelith: { training: { showcase: () => string | null } } }).__aurelith.training.showcase(), undefined, { timeout: 30_000 })
+      .then((handle) => handle.jsonValue())
+      .catch(() => null);
+    p(`assets: Training Grounds showcase ${showcase ? `loaded (${String(showcase)})` : 'MISSING'}`);
+    if (!showcase) throw new Error('KayKit showcase did not load through AssetLoader');
 
     const TYPES = ['sentinel', 'runner', 'striker', 'bulwark', 'colossus', 'swarm', 'flyer'];
     const perType: string[] = [];

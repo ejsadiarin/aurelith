@@ -399,6 +399,33 @@ body.boss-fight .target-ui {
   box-shadow: 0 0 8px rgba(244, 224, 174, 0.8);
 }
 
+.boot-progress {
+  width: 180px;
+  height: 2px;
+  margin-top: 16px;
+  background: rgba(230, 193, 124, 0.14);
+  overflow: hidden;
+}
+
+.boot-progress i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold-dim), var(--gold-bright));
+  box-shadow: 0 0 8px rgba(244, 224, 174, 0.7);
+  transform: scaleX(0.04);
+  transform-origin: left center;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.boot-progress-label {
+  margin: 10px 0 0;
+  font: 500 11px/1 var(--sans);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+  opacity: 0.75;
+}
+
 .boot-failure {
   position: relative;
   max-width: 520px;
