@@ -21,11 +21,22 @@ and walk beneath the Crownless Arch.
 | Path | Responsibility |
 | --- | --- |
 | `src/main.ts` | boot, fonts, URL flags, failure screen |
-| `src/core/Game.ts` | orchestrator: modes, update order, encounters, save; being split in #3 |
+| `src/core/Game.ts` | composition root: update order, run lifecycle, panels, debug API (<700 lines) |
+| `src/core/GameBase.ts` | shared state, construction, save, perf and debug primitives |
+| `src/core/CameraDirector.ts` | follow/title/intro/victory camera, FOV/roll kicks, trauma shake |
+| `src/core/PlayerController.ts` | locomotion, facing, jump, dash and flight integration |
+| `src/core/InputController.ts` | keyboard/pointer intents, targeting, aim markers, click-to-move |
+| `src/core/ChargeController.ts`, `src/core/CleaveDrawer.ts` | charge-hold and Cleave gesture state machines |
+| `src/core/EncounterDirector.ts` | shrines, boss, interaction, HUD presentation, loot, death/respawn |
+| `src/core/Renderer.ts`, `src/core/PostFx.ts` | renderer factory and bloom/FXAA/output stack |
+| `src/core/events.ts` | typed `hit`/`kill`/`cast`/`worldDamage`/`playerHurt` bus |
 | `src/core/rng.ts` | seeded mulberry32 used by all gameplay randomness |
 | `src/core/DetailLod.ts` | distance-based mesh LOD and shadow pruning |
-| `src/debug/DebugApi.ts` | `window.__aurelith` harness surface (dev or `?debug=1`) |
+| `src/combat/AbilityRegistry.ts` | data table for spell cost/cooldown/weight/cast |
+| `src/combat/CombatScheduler.ts` | one timeline for delayed combat actions |
+| `src/combat/HitResolver.ts` | cone/path/line/radius hit queries |
 | `src/combat/damage.ts` | pure, seeded damage-roll helper |
+| `src/debug/DebugApi.ts` | `window.__aurelith` harness surface (dev or `?debug=1`) |
 | `src/visuals/Mage.ts` | hero rig, outfits, procedural posing |
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
 | `src/visuals/EnemyModels.ts` | Hollow wisp, golem and Warden models |

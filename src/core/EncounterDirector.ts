@@ -1,0 +1,729 @@
+import * as THREE from 'three';
+import { AudioDirector } from '../audio/Audio';
+import { DetailLod, pruneShadowCasters } from './DetailLod';
+import { Mage } from '../visuals/Mage';
+import { SpellVfx } from '../visuals/Vfx';
+import { World } from '../world/World';
+import type { BreakableTarget } from '../world/Destruction';
+import { EnemyManager, type Enemy } from '../game/Enemies';
+import { FlightController } from '../game/Flight';
+import {
+  SPELLS,
+  TIDAL_FORMS,
+  TIDAL_MODE_DRAIN,
+  TIDAL_MODE_DURATION,
+  createItem,
+  itemScore,
+} from '../game/content';
+import { Pilgrim } from '../game/Pilgrim';
+import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
+import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
+import { UI, type QuestState } from '../ui/UI';
+import { PerfHud } from '../ui/PerfHud';
+import { createRenderer, renderPixelRatio } from './Renderer';
+import { PostFx } from './PostFx';
+import { getSeed, rand, setSeed } from './rng';
+import { rollDamage as rollDamageRoll } from '../combat/damage';
+import { CombatScheduler } from '../combat/CombatScheduler';
+import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
+import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
+import type { HitInfo } from '../game/Enemies';
+import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
+import { TidalStance } from './TidalStance';
+
+/**
+ * Shrines, the Warden, interaction, HUD presentation, loot and player death/respawn.
+ * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
+ */
+export class EncounterDirector extends TidalStance {
+  protected renderHUD(dt: number, inCombat: boolean): void {
+    if (!this.pilgrim) return;
+    this.ui.updateVitals(this.pilgrim, inCombat);
+    if (this.flight.active) {
+      this.ui.setFlight({
+        speed: this.flightSpeed,
+        altitude: this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z),
+        landing: this.flight.landing,
+        boosting: this.flightBoosting,
+      });
+      this.ui.setDashCooldown(0);
+    } else {
+      this.ui.setFlight(null);
+      this.ui.setDashCooldown(this.dashCooldown);
+    }
+    this.ui.setWard(
+      this.wardTimer > 0
+        ? { remaining: this.wardTimer, ratio: this.wardHp / Math.max(1, this.wardMaxHp) }
+        : null,
+    );
+    this.ui.setTarget(
+      this.selectedEnemy?.alive
+        ? {
+            name: this.enemyDisplayName(this.selectedEnemy),
+            hp: this.selectedEnemy.hp,
+            maxHp: this.selectedEnemy.maxHp,
+            kind: this.selectedEnemy.kind,
+            level: this.selectedEnemy.level,
+          }
+        : null,
+    );
+    this.ui.updateMinimap(
+      this.playerPos,
+      this.playerFacing,
+      this.selectedEnemy?.alive ? { x: this.selectedEnemy.pos.x, z: this.selectedEnemy.pos.z } : null,
+      this.elapsed,
+    );
+    this.ui.setTidalMode(
+      this.tidalTimer > 0,
+      this.tidalTimer,
+      this.tidalFormCooldowns,
+      TIDAL_FORM_TOTALS,
+    );
+
+    const boss = this.enemies.activeBoss;
+    if (boss) {
+      this.ui.setBoss(boss, boss.hp / boss.maxHp);
+      this.uiBossVisible = true;
+    } else if (this.uiBossVisible) {
+      this.ui.hideBoss();
+      this.uiBossVisible = false;
+    }
+    void dt;
+  }
+
+  protected enemyDisplayName(enemy: Enemy): string {
+    if (enemy.kind === 'wisp') return 'Hollow Wisp';
+    if (enemy.kind === 'golem') return 'Mossbound Golem';
+    return 'The Hollow Warden';
+  }
+
+  protected updateCombatState(dt: number): void {
+    this.combatTimer = Math.max(0, this.combatTimer - dt);
+    const nearbyAggro = this.enemies.all.some(
+      (enemy) =>
+        enemy.alive && enemy.aggro && distanceXZ(this.playerPos, enemy.pos) < 25,
+    );
+    const bossActive = Boolean(this.enemies.activeBoss);
+    this.inCombat = this.combatTimer > 0 || nearbyAggro || bossActive || this.activeShrine !== null;
+    if (!this.inCombat && this.mode === 'playing') {
+      // The hero recovers in safety; the Pilgrim handles the actual regeneration.
+    }
+  }
+
+  protected updateAudioMood(): void {
+    let mood: 'explore' | 'combat' | 'boss' | 'victory' = 'explore';
+    if (this.mode === 'victory' || this.victoryTimer > 0) mood = 'victory';
+    else if (this.enemies.activeBoss) mood = 'boss';
+    else if (this.inCombat) mood = 'combat';
+    if (mood !== this.currentMood && this.started) {
+      this.currentMood = mood;
+      this.audio.setMood(mood);
+    }
+  }
+
+  protected updateVictoryCountdown(dt: number): void {
+    if (this.victoryTimer <= 0) return;
+    this.victoryTimer -= dt;
+    if (this.victoryTimer > 1.7 && this.lastBossClear <= 0) {
+      this.lastBossClear = this.elapsed;
+    }
+    if (this.victoryTimer <= 1.6 && this.lastBossClear > 0) {
+      if (this.elapsed - this.lastBossClear > 0.4) {
+        this.enemies.clearAllEnemies(false);
+        this.enemies.clearHazards();
+        this.lastBossClear = -1;
+      }
+    }
+    if (this.victoryTimer <= 0 && !this.victoryShown) {
+      this.victoryShown = true;
+      this.resetSkillModes();
+      this.mode = 'victory';
+      this.playerSpeed = 0;
+      this.clearTarget();
+      this.aimMarker.visible = false;
+      this.ui.setInteraction(null);
+      this.ui.showVictory(
+        this.pilgrim?.playTime ?? 0,
+        this.pilgrim?.level ?? 1,
+        this.pilgrim?.itemsFound ?? 0,
+      );
+      this.audio.setMood('victory');
+      this.audio.victory();
+      this.currentMood = 'victory';
+      this.save();
+    }
+  }
+
+  protected updateInteractionTarget(): void {
+    if (!this.pilgrim || this.mode !== 'playing' || this.victoryTimer > 0) {
+      this.setInteractPrompt(null);
+      return;
+    }
+    if (
+      this.flight.active &&
+      this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 3.2
+    ) {
+      this.setInteractPrompt(null);
+      return;
+    }
+    if (this.activeShrine) {
+      this.setInteractPrompt(null);
+      return;
+    }
+    let target: InteractTarget | null = null;
+    for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
+      if (this.pilgrim.litShrines[id]) continue;
+      const location = this.world.locations.shrines[id];
+      const distance = distanceXZ(this.playerPos, location);
+      if (distance < 5.4 && (!target || distance < target.distance)) {
+        target = {
+          kind: 'shrine',
+          shrine: id,
+          label: 'Awaken the Halo Stone',
+          distance,
+        };
+      }
+    }
+
+    const allLit = this.pilgrim.sandbox || this.pilgrim.litShrineCount >= 3;
+    if (
+      allLit &&
+      !this.bossSpawned &&
+      !this.pilgrim.bossDefeated &&
+      distanceXZ(this.playerPos, this.world.locations.crown) < 8.6
+    ) {
+      target = {
+        kind: 'crown',
+        label: 'Face the Hollow Warden',
+        distance: distanceXZ(this.playerPos, this.world.locations.crown),
+      };
+    }
+    this.setInteractPrompt(target);
+    if (target?.kind === 'shrine') {
+      this.fireHint('shrine', 'Press E at the Halo Stone. The Hollow will come to stop you.', 4500);
+    }
+  }
+
+  protected setInteractPrompt(target: InteractTarget | null): void {
+    this.currentInteractTarget = target;
+    this.lastInteractLabel = target?.label ?? '';
+    this.ui.setInteraction(target ? target.label : null);
+  }
+
+  protected interact(): void {
+    if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
+    const target = this.currentInteractTarget;
+    if (!target) return;
+    if (target.kind === 'shrine' && target.shrine) {
+      this.beginShrineEncounter(target.shrine);
+    } else if (target.kind === 'crown') {
+      this.beginBossEncounter();
+    }
+  }
+
+  protected beginShrineEncounter(id: ShrineId): void {
+    if (!this.pilgrim || this.activeShrine || this.pilgrim.litShrines[id]) return;
+    this.activeShrine = id;
+    this.clearTarget();
+    this.enemies.spawnShrineWave(id, this.pilgrim.level);
+    this.audio.bossAwaken();
+    this.shake(0.28, 0.65);
+    const name =
+      id === 'verdant' ? 'Stone of Moss' : id === 'tide' ? 'Stone of Tide' : 'Stone of Embers';
+    this.ui.showBanner(
+      'A HALO STONE STIRS',
+      name,
+      'The Hollow are drawn to the light. Break them.',
+      4800,
+    );
+    this.refreshQuest();
+    this.setInteractPrompt(null);
+  }
+
+  protected beginBossEncounter(): void {
+    if (!this.pilgrim || this.bossSpawned || this.pilgrim.bossDefeated) return;
+    if (!this.pilgrim.sandbox && this.pilgrim.litShrineCount < 3) return;
+    this.bossSpawned = true;
+    this.activeShrine = null;
+    this.clearTarget();
+    this.moveTarget = null;
+    const crown = this.world.locations.crown;
+    const entryZ = crown.z + 11;
+    this.playerPos.set(crown.x, this.world.heightAt(crown.x, entryZ), entryZ);
+    this.playerFacing = Math.PI;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.3;
+    this.cameraDistance = 9.8;
+    this.cameraDistanceTarget = 9.8;
+    this.camera.fov = 55;
+    this.camera.updateProjectionMatrix();
+    this.dash = null;
+    this.dashCooldown = 0;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.airborne = false;
+    this.fovKick = 0;
+    this.rollKick = 0;
+    this.camera.position.copy(this.getFollowPosition());
+    this.cameraLookTarget.copy(this.playerPos).add(_vecA.set(0, 1.55, 0));
+    this.camera.lookAt(this.cameraLookTarget);
+    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.5);
+    const boss = this.enemies.spawnBoss(this.pilgrim.level);
+    this.audio.bossAwaken();
+    this.audio.setMood('boss');
+    this.currentMood = 'boss';
+    this.vfx.crownAwaken(this.world.locations.crown.clone());
+    this.shake(0.8, 0.9);
+    this.ui.showBanner(
+      'THE CROWNLESS ARCH',
+      'The Hollow Warden',
+      'The dark that ate the sun turns to face you.',
+      5200,
+    );
+    this.ui.setBoss(boss, 1);
+    this.uiBossVisible = true;
+    this.refreshQuest();
+    this.setInteractPrompt(null);
+  }
+
+  protected onGroupCleared(groupId: string): void {
+    const id = parseShrineGroup(groupId);
+    if (!id || !this.pilgrim) return;
+    if (this.activeShrine === id) {
+      this.completeShrine(id);
+    }
+  }
+
+  protected completeShrine(id: ShrineId): void {
+    if (!this.pilgrim || this.pilgrim.litShrines[id]) return;
+    this.pilgrim.addShrineLight(id);
+    this.activeShrine = null;
+    this.world.awakenShrine(id, true);
+    const location = this.world.locations.shrines[id];
+    this.vfx.waystone(location.clone());
+    this.audio.waystone();
+    this.pilgrim.addSkillPoints(2);
+    this.pilgrim.gainXp(48);
+    this.pilgrim.heal(this.pilgrim.stats.maxHp * 0.25);
+    const item = createItem({
+      minRarity: 'epic',
+      level: this.pilgrim.level + 1,
+    });
+    this.awardItem(item);
+    this.audio.levelUp();
+    this.questRefreshAfterDelay();
+    this.save();
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+
+    if (this.pilgrim.litShrineCount >= 3) {
+      this.world.awakenCrown(true);
+      this.vfx.crownAwaken(this.world.locations.crown.clone());
+      this.audio.bossAwaken();
+      this.ui.showBanner(
+        'THREE LIGHTS, ONE DAWN',
+        'The Way Opens',
+        'The Crownless Arch remembers your name.',
+        5600,
+      );
+      this.ui.toast(
+        'legendary',
+        'THE PILGRIMAGE',
+        'The Crownless Arch is open',
+        'Walk north beneath the arch. The Hollow Warden waits.',
+        6500,
+      );
+    } else {
+      const name =
+        id === 'verdant' ? 'The Stone of Moss' : id === 'tide' ? 'The Stone of Tide' : 'The Stone of Embers';
+      this.ui.showBanner(
+        'A HALO STONE SINGS',
+        name,
+        'The valley remembers a little more light.',
+        5000,
+      );
+      this.ui.toast(
+        'epic',
+        'STARLIGHT',
+        '+2 Starlight',
+        'Press K to kindle the Constellation.',
+        6000,
+      );
+    }
+    this.fireHint('constellation', 'Press K to kindle a star in the Constellation.', 5000);
+    this.refreshQuest();
+  }
+
+  protected questRefreshAfterDelay(): void {
+    // Immediate HUD update ensures dots respond before the banner fully appears.
+    this.refreshQuest();
+  }
+
+  protected onEnemyDamaged(enemy: Enemy, amount: number, crit: boolean): void {
+    this.combatTimer = 6;
+    const screen = this.projectWorld(
+      enemy.pos.x,
+      enemy.pos.y + enemy.model.height * 0.62,
+      enemy.pos.z,
+    );
+    if (screen) {
+      this.ui.spawnDamage(screen.x, screen.y, amount, crit ? 'crit' : 'normal');
+    }
+    if (crit) this.shake(0.1, 0.18);
+  }
+
+  protected onEnemyDeath(enemy: Enemy): void {
+    if (!this.pilgrim) return;
+    this.events.emit('kill', {
+      target: enemy,
+      dir: enemy.lastHit?.dir.clone() ?? new THREE.Vector3(),
+      weight: enemy.lastHit?.weight ?? 'medium',
+    });
+    this.combatTimer = 6;
+    this.audio.enemyDeath();
+    const xp = enemy.xp;
+    const levelResult = this.pilgrim.gainXp(xp);
+    if (levelResult.levels > 0) {
+      this.audio.levelUp();
+      this.vfx.levelUp(this.playerPos.clone());
+      this.ui.toast(
+        'legendary',
+        'STARLIGHT',
+        `Level ${this.pilgrim.level}`,
+        'A new star waits in the Constellation. Press K.',
+        6500,
+      );
+      this.fireHint('level', 'A new star waits in the Constellation. Press K to kindle it.', 5200);
+      this.shake(0.18, 0.35);
+    } else if (enemy.kind === 'golem') {
+      this.ui.toast('common', 'AETHER', `+${xp}`, 'The valley drinks the dark.', 1900);
+    }
+
+    const dropChance = enemy.kind === 'wisp' ? 0.15 : enemy.kind === 'golem' ? 0.42 : 1;
+    if (rand() < dropChance) {
+      const minRarity = enemy.kind === 'warden' ? 'legendary' : enemy.kind === 'golem' ? 'rare' : 'common';
+      const item = createItem({
+        minRarity,
+        level: this.pilgrim.level + (enemy.kind === 'warden' ? 1 : 0),
+      });
+      this.awardItem(item);
+    }
+
+    if (enemy.isBoss) {
+      this.handleBossDefeated();
+    } else if (this.selectedEnemy === enemy) {
+      const next = this.enemies.nearest(this.playerPos, 11, enemy);
+      if (next) this.selectEnemy(next);
+      else this.clearTarget();
+    }
+
+    if (this.pilgrim.skillPoints > 0) this.ui.updateBadges();
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+    this.save();
+  }
+
+  protected handleBossDefeated(): void {
+    if (!this.pilgrim || this.pilgrim.bossDefeated) return;
+    this.ui.impactFrame('critical', '#ffd27a');
+    this.pilgrim.bossDefeated = true;
+    this.pilgrim.invuln = 6;
+    this.combatTimer = 0;
+    this.bossSpawned = false;
+    this.victoryTimer = 3.5;
+    this.lastBossClear = this.elapsed;
+    this.world.awakenCrown(true);
+    this.vfx.crownAwaken(this.world.locations.crown.clone());
+    this.audio.bossAwaken();
+    this.ui.hideBoss();
+    this.uiBossVisible = false;
+    this.ui.showBanner(
+      'THE HOLLOW SUN IS STILL',
+      'The Dawn Remembers',
+      'The fields will bloom for another hundred years.',
+      4500,
+    );
+    const legendary = createItem({ minRarity: 'legendary', level: (this.pilgrim.level ?? 1) + 2 });
+    this.awardItem(legendary);
+    this.refreshQuest();
+    this.save();
+  }
+
+  protected awardItem(item: ReturnType<typeof createItem>): void {
+    if (!this.pilgrim) return;
+    const current = this.pilgrim.equipped[item.slot];
+    const comparison = current ? itemScore(item) - itemScore(current) : 99;
+    const result = this.pilgrim.addItem(item);
+    if (result.action === 'equipped') {
+      this.ui.toast(
+        item.rarity,
+        comparison > 0 ? 'RELIC EQUIPPED' : 'RELIC TAKEN',
+        item.name,
+        `${this.enemySlotLabel(item.slot)} · ${itemScore(item)} power`,
+        item.rarity === 'common' ? 3600 : 5200,
+      );
+      this.ui.markNewItems(0);
+    } else if (result.action === 'stored') {
+      this.ui.markNewItems(1);
+      this.ui.toast(
+        item.rarity,
+        'RELIC ADDED TO SATCHEL',
+        item.name,
+        'Press I to compare and equip.',
+        item.rarity === 'common' ? 3800 : 5400,
+      );
+      if (item.rarity !== 'common') {
+        this.ui.showLoot(item, this.pilgrim.equipped[item.slot]);
+      }
+    } else {
+      this.ui.toast('common', 'SATCHEL FULL', 'The relic is lost to the grass', 'Discard something in your satchel.', 3800);
+    }
+    this.ui.refreshPanels();
+    this.ui.updateBadges();
+    this.save();
+  }
+
+  protected enemySlotLabel(slot: string): string {
+    if (slot === 'staff') return 'Staff';
+    if (slot === 'robe') return 'Raiment';
+    if (slot === 'circlet') return 'Circlet';
+    return 'Relic';
+  }
+
+  protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3): void {
+    if (!this.pilgrim || this.mode !== 'playing') return;
+    if (this.wardTimer > 0 && this.wardHp > 0) {
+      const absorbed = Math.min(this.wardHp, amount);
+      this.wardHp -= absorbed;
+      amount -= absorbed;
+      this.vfx.wardImpact(this.playerPos.clone(), 3.2, heavy);
+      const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
+      if (screen) this.ui.spawnCombatText(screen.x, screen.y, `AEGIS −${Math.round(absorbed)}`, 'status');
+      this.audio.impact(false);
+      this.shake(0.08, 0.18);
+      if (this.wardHp <= 0.5) this.breakWard();
+      if (amount <= 0.5) {
+        this.ui.updateVitals(this.pilgrim, true);
+        return;
+      }
+    }
+    const result = this.pilgrim.takeDamage(amount);
+    if (result.actual <= 0 && result.absorbed <= 0) return;
+    this.events.emit('playerHurt', {
+      amount: Math.round(result.actual),
+      heavy,
+      source: source.clone(),
+    });
+    this.combatTimer = 6;
+    this.hurtTimer = 0.45;
+    this.mage.hurt();
+    this.audio.hurt();
+    this.ui.flashDamage();
+    this.shake(heavy ? 0.5 : 0.22, heavy ? 0.6 : 0.3);
+    this.combatKick(heavy ? 2.6 : 1.0);
+    if (heavy) this.ui.impactFrame('hit', '#ff9a7c');
+    const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.45, this.playerPos.z);
+    if (screen) {
+      this.ui.spawnCombatText(screen.x, screen.y, `−${Math.round(result.actual || result.absorbed)}`, 'hurt');
+    }
+    this.ui.updateVitals(this.pilgrim, true);
+    if (result.died) {
+      this.handlePlayerDeath(source);
+    }
+  }
+
+  protected handlePlayerDeath(source: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    this.resetSkillModes();
+    this.mode = 'dead';
+    this.playerSpeed = 0;
+    this.castTimer = 0;
+    this.dash = null;
+    this.dashCooldown = 0;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.airborne = false;
+    this.hitstop = 0;
+    this.fovKick = 0;
+    this.rollKick = 0;
+    this.clearTarget();
+    this.aimMarker.visible = false;
+    this.ui.showDeath();
+    this.ui.setInteraction(null);
+    this.mage.setTransparent(0.42);
+    this.lastAlpha = 0.42;
+    this.audio.setMood('explore');
+    this.currentMood = 'explore';
+    this.vfx.impact(
+      _vecA.set(source.x, source.y + 0.5, source.z),
+      0xff7658,
+      0.9,
+    );
+    this.save();
+  }
+
+  protected respawn(): void {
+    if (!this.pilgrim) return;
+    this.resetSkillModes();
+    this.ui.hideDeath();
+    this.pilgrim.respawn();
+    this.mode = 'playing';
+    this.activeShrine = null;
+    this.bossSpawned = false;
+    this.victoryTimer = 0;
+    this.playerPos.copy(this.world.locations.start);
+    this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    this.playerFacing = Math.PI;
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(this.playerFacing, true);
+    this.mage.setTransparent(1);
+    this.lastAlpha = 1;
+    this.moveTarget = null;
+    this.strikeQueue = [];
+    this.pendingBeams = [];
+    this.pendingNovas = [];
+    this.pendingArts = [];
+    this.scheduler.clear();
+    this.enemies.resetForRespawn();
+    this.clearTarget();
+    this.ui.hideBoss();
+    this.uiBossVisible = false;
+    this.cameraYaw = 0;
+    this.cameraPitch = 0.3;
+    this.cameraDistance = 9.8;
+    this.cameraDistanceTarget = 9.8;
+    this.camera.fov = 55;
+    this.camera.updateProjectionMatrix();
+    this.dash = null;
+    this.dashCooldown = 0;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.airborne = false;
+    this.fovKick = 0;
+    this.rollKick = 0;
+    this.camera.position.copy(this.getFollowPosition());
+    this.cameraLookTarget.copy(this.playerPos).add(_vecA.set(0, 1.55, 0));
+    this.camera.lookAt(this.cameraLookTarget);
+    this.refreshQuest();
+    this.ui.setQuest(this.buildQuestState());
+    this.ui.showTutorial('The light returns. The Halo Stones are patient.', 4400);
+    this.save();
+  }
+
+  protected toggleMute(): void {
+    if (!this.pilgrim) {
+      this.preferredMuted = !this.preferredMuted;
+      localStorage.setItem('aurelith.muted', this.preferredMuted ? '1' : '0');
+      this.audio.setMuted(this.preferredMuted);
+      this.ui.setMuted(this.preferredMuted);
+      return;
+    }
+    this.pilgrim.muted = !this.pilgrim.muted;
+    this.preferredMuted = this.pilgrim.muted;
+    localStorage.setItem('aurelith.muted', this.preferredMuted ? '1' : '0');
+    this.audio.setMuted(this.pilgrim.muted);
+    this.ui.setMuted(this.pilgrim.muted);
+    this.audio.ui();
+    this.save();
+  }
+
+  protected setAutoEquip(value: boolean): void {
+    if (!this.pilgrim) return;
+    this.pilgrim.autoEquip = value;
+    this.audio.ui();
+    this.ui.refreshPanels();
+    this.save();
+  }
+
+  protected equipItem(itemId: string): void {
+    if (!this.pilgrim) return;
+    const item = this.pilgrim.inventory.find((entry) => entry.id === itemId);
+    if (!item) return;
+    const replaced = this.pilgrim.equipFromInventory(itemId);
+    this.audio.pickup(RARITY_INDEX[item.rarity]);
+    this.ui.toast(item.rarity, 'RELIC EQUIPPED', item.name, replaced ? `${replaced.name} returned to your satchel.` : 'A new shape of light.', 3800);
+    this.ui.refreshPanels();
+    this.ui.updateBadges();
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+    this.save();
+  }
+
+  protected discardItem(itemId: string): void {
+    if (!this.pilgrim) return;
+    this.pilgrim.discard(itemId);
+    this.audio.ui();
+    this.ui.refreshPanels();
+    this.save();
+  }
+
+  protected unlockSkill(skillId: SkillId): void {
+    if (!this.pilgrim) return;
+    const result = this.pilgrim.unlockSkill(skillId);
+    if (!result.ok) {
+      this.audio.ui();
+      this.ui.toast('common', 'THE CONSTELLATION', result.reason, 'The stars wait for those who are ready.', 3200);
+      this.ui.refreshPanels();
+      return;
+    }
+    this.audio.levelUp();
+    this.vfx.levelUp(this.playerPos.clone());
+    const mythic = skillId === 'zoltraak' || skillId === 'purple' || skillId === 'rasengan' || skillId === 'breath';
+    this.ui.toast(
+      'legendary',
+      mythic ? 'A MYTHIC ART REMEMBERS' : 'A STAR IS KINDLED',
+      result.nodeName ?? 'A new light',
+      mythic ? 'Its key is waiting on the mythic rail. Press 5 – 8.' : 'Your covenant with the dawn grows brighter.',
+      5200,
+    );
+    this.ui.refreshPanels();
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+    this.save();
+  }
+
+  /** Dust, shake, hit-stop and the one-time discovery hint for destruction. */
+  protected applyDestructionFeedback(): void {
+    const events = this.world.drainDestructionEvents();
+    for (const ev of events) {
+      _vecA.set(ev.x, ev.y, ev.z);
+      this.vfx.destructionBurst(
+        _vecA,
+        ev.scale,
+        ev.dustColor,
+        ev.color,
+        ev.kind === 'crater',
+        ev.big,
+      );
+      if (ev.kind === 'propHit') continue;
+      this.events.emit('worldDamage', {
+        kind: ev.kind === 'crater' ? 'crater' : 'prop',
+        point: new THREE.Vector3(ev.x, ev.y, ev.z),
+        radius: ev.scale,
+        amount: ev.scale,
+      });
+      this.audio.impact(ev.big);
+      this.shake(ev.shake, ev.shakeDuration);
+      this.combatKick(ev.kick);
+      if (ev.kind === 'propBreak') {
+        this.fireHint(
+          'destruction',
+          'The old works yield. Cleave timber, crack stone, and the meadow remembers.',
+          4600,
+        );
+        if (ev.big) this.ui.impactFrame('heavy', hexColor(ev.color));
+      } else {
+        this.fireHint(
+          'destruction',
+          'The old works yield. Cleave timber, crack stone, and the meadow remembers.',
+          4600,
+        );
+      }
+    }
+  }
+
+  protected updateBossUI(): void {
+    if (!this.enemies.activeBoss && this.uiBossVisible) {
+      this.ui.hideBoss();
+      this.uiBossVisible = false;
+    }
+  }
+
+  protected currentInteractTarget: InteractTarget | null = null;
+}

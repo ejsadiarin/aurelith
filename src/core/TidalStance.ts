@@ -1,0 +1,428 @@
+import * as THREE from 'three';
+import { AudioDirector } from '../audio/Audio';
+import { DetailLod, pruneShadowCasters } from './DetailLod';
+import { Mage } from '../visuals/Mage';
+import { SpellVfx } from '../visuals/Vfx';
+import { World } from '../world/World';
+import type { BreakableTarget } from '../world/Destruction';
+import { EnemyManager, type Enemy } from '../game/Enemies';
+import { FlightController } from '../game/Flight';
+import {
+  SPELLS,
+  TIDAL_FORMS,
+  TIDAL_MODE_DRAIN,
+  TIDAL_MODE_DURATION,
+  createItem,
+  itemScore,
+} from '../game/content';
+import { Pilgrim } from '../game/Pilgrim';
+import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
+import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
+import { UI, type QuestState } from '../ui/UI';
+import { PerfHud } from '../ui/PerfHud';
+import { createRenderer, renderPixelRatio } from './Renderer';
+import { PostFx } from './PostFx';
+import { getSeed, rand, setSeed } from './rng';
+import { rollDamage as rollDamageRoll } from '../combat/damage';
+import { CombatScheduler } from '../combat/CombatScheduler';
+import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
+import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
+import type { HitInfo } from '../game/Enemies';
+import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
+import { CombatAbilities } from './CombatAbilities';
+
+/**
+ * Tidal Breathing stance, its eleven forms and Hollow Purple.
+ * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
+ */
+export class TidalStance extends CombatAbilities {
+  protected enterTidalBreathing(): void {
+    if (!this.pilgrim) return;
+    if (this.tidalTimer > 0) {
+      this.exitTidal('released');
+      return;
+    }
+    this.tidalTimer = TIDAL_MODE_DURATION;
+    this.tidalGrace = 1.4;
+    this.tidalFormCooldowns.fill(0);
+    this.vfx.setTidalAura(true, this.playerPos.clone());
+    this.vfx.nova(_vecA.set(this.playerPos.x, this.playerPos.y + 0.18, this.playerPos.z), TIDE, 5.4);
+    this.spellFlourish(TIDE, 1.3);
+    this.audio.cast('nova');
+    this.audio.impact(false);
+    this.mage.cast('nova');
+    this.castKind = 'nova';
+    this.castTimer = 0.8;
+    this.ui.showTutorial('Tidal Breathing. 1–7 · 9 · 0 · - · = cast the eleven Water Forms. Press 8 to release.', 6200);
+    this.ui.impactFrame('magic', '#a9efff');
+    this.shake(0.22, 0.36);
+  }
+
+  protected updateTidalMode(dt: number): void {
+    if (this.tidalTimer <= 0) return;
+    if (!this.pilgrim || this.pilgrim.dead) {
+      this.exitTidal('death');
+      return;
+    }
+    for (let i = 0; i < this.tidalFormCooldowns.length; i++) {
+      this.tidalFormCooldowns[i] = Math.max(0, this.tidalFormCooldowns[i] - dt);
+    }
+    this.tidalTimer = Math.max(0, this.tidalTimer - dt);
+    this.tidalGrace = Math.max(0, this.tidalGrace - dt);
+    this.pilgrim.mana = Math.max(0, this.pilgrim.mana - TIDAL_MODE_DRAIN * dt);
+    this.vfx.setTidalAura(true, this.playerPos);
+    if (this.tidalTimer <= 0) {
+      this.exitTidal('expired');
+    } else if (this.tidalGrace <= 0 && this.pilgrim.mana <= 0.2) {
+      this.exitTidal('drained');
+    }
+  }
+
+  protected exitTidal(reason: string): void {
+    if (this.tidalTimer <= 0 && !this.vfx) return;
+    const wasActive = this.tidalTimer > 0;
+    this.tidalTimer = 0;
+    this.tidalGrace = 0;
+    this.vfx.setTidalAura(false);
+    this.ui.setTidalMode(false, 0, [], []);
+    this.tidalFormCooldowns.fill(0);
+    if (!wasActive) return;
+    if (reason === 'released') {
+      this.audio.ui();
+      this.ui.showTutorial('The tide releases. Water returns to water.', 3000);
+    } else if (reason === 'drained') {
+      this.ui.showTutorial('The breath runs dry. Focus the tide before you call it again.', 4200);
+    } else if (reason === 'expired') {
+      this.ui.showTutorial('Tidal Breathing fades. The eleven forms return to the deep.', 3800);
+    }
+  }
+
+  protected castTidalForm(index: number): void {
+    if (!this.pilgrim || this.mode !== 'playing' || this.tidalTimer <= 0 || this.pilgrim.dead) return;
+    const form = TIDAL_FORMS[index];
+    if (!form) return;
+    if (this.tidalFormCooldowns[index] > 0.02) {
+      this.audio.ui();
+      return;
+    }
+    if (this.pilgrim.mana < form.cost) {
+      this.audio.ui();
+      this.showPlayerStatus('NOT ENOUGH FOCUS');
+      return;
+    }
+    if (!this.pilgrim.spendMana(form.cost)) return;
+    this.events.emit('cast', {
+      id: `tidal:${index}`,
+      source: 'player',
+      point: this.playerPos.clone(),
+    });
+    this.tidalFormCooldowns[index] = Math.max(
+      0.35,
+      form.cooldown * (1 - this.pilgrim.stats.cooldownReduction),
+    );
+    this.combatTimer = 6;
+    this.ui.pulseTidalForm(index);
+    this.audio.ui();
+    const formCast =
+      index === 4 ? 'heal' : index === 1 || index === 7 || index === 10 ? 'nova' : index === 3 || index === 6 ? 'beam' : 'bolt';
+    this.mage.cast(formCast);
+    this.castKind = formCast;
+    this.castTimer = index === 7 || index === 9 ? 0.7 : 0.46;
+
+    const origin = this.playerPos.clone();
+    const aim = this.getAimTarget('breath', 17);
+    const facing = Math.atan2(aim.x - origin.x, aim.z - origin.z);
+    this.playerFacing = facing;
+    const base = this.pilgrim.stats.spellPower;
+    const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
+
+    const damageTargets = (center: THREE.Vector3, radius: number, damage: number, slow = 0.8): void => {
+      for (const enemy of this.enemies.enemiesInRadius(center, radius)) {
+        const rolled = this.rollDamage(damage);
+        this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'medium');
+        if (slow > 0) {
+          enemy.slowFactor = Math.min(enemy.slowFactor, slow);
+          enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
+        }
+      }
+    };
+
+    switch (index) {
+      case 0: {
+        this.vfx.tidalForm(0, origin, facing, 9.4);
+        const damage = base * 2.25;
+        for (const enemy of this.enemiesInCone(origin, facing, 9.4, 1.15)) {
+          const rolled = this.rollDamage(damage);
+          this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'light');
+        }
+        this.world.damageDestructionCone(origin, facing, 9.4, damage, {
+          heavy: true,
+          color: TIDE,
+        });
+        this.audio.cast('beam');
+        this.audio.impact(false);
+        this.shake(0.22, 0.32);
+        this.combatKick(3.2);
+        this.ui.impactFrame('magic', '#a9efff');
+        break;
+      }
+      case 1: {
+        this.vfx.tidalForm(1, origin, facing, 5.5);
+        const damage = base * 1.85;
+        damageTargets(origin, 5.5, damage, 0.7);
+        this.world.damageDestruction(origin, 5.5, damage, {
+          heavy: false,
+          color: TIDE,
+          craterRadius: 2.0,
+          craterDepth: 0.4,
+        });
+        this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.35);
+        this.audio.cast('nova');
+        this.shake(0.16, 0.26);
+        break;
+      }
+      case 2: {
+        this.vfx.tidalForm(2, origin, facing, 8.2);
+        for (let i = 0; i < 3; i++) {
+          this.pendingArts.push({
+            timer: i * 0.14,
+            fire: () => {
+              const danceOrigin = this.playerPos.clone();
+              for (const enemy of this.enemiesInCone(danceOrigin, facing, 8.2, 0.9)) {
+                const rolled = this.rollDamage(base * 0.82);
+                this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'medium');
+              }
+              this.world.damageDestructionCone(danceOrigin, facing, 8.2, base * 0.82, {
+                heavy: false,
+                color: TIDE,
+              });
+            },
+          });
+        }
+        this.audio.cast('beam');
+        this.shake(0.12, 0.24);
+        break;
+      }
+      case 3: {
+        this.vfx.tidalForm(3, origin, facing, 10.5);
+        for (let i = 0; i < 4; i++) {
+          this.pendingArts.push({
+            timer: i * 0.12,
+            fire: () => {
+              const from = this.playerPos.clone();
+              const end = from.clone().addScaledVector(forward, 10.5).add(new THREE.Vector3(0, 1.0, 0));
+              const targets = this.enemies.enemiesAlongLine(from, end, 1.4);
+              for (const enemy of targets) {
+                const rolled = this.rollDamage(base * 0.8);
+                this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'medium');
+              }
+              this.world.damageDestructionLine(from, end, 1.5, base * 0.8, {
+                heavy: false,
+                color: TIDE,
+              });
+            },
+          });
+        }
+        this.audio.cast('beam');
+        this.shake(0.16, 0.28);
+        break;
+      }
+      case 4: {
+        this.vfx.tidalForm(4, origin, facing, 6.8);
+        this.vfx.heal(origin);
+        const healed = this.pilgrim.heal(this.pilgrim.stats.maxHp * 0.22);
+        if (healed > 0) this.showPlayerHeal(healed);
+        this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.6);
+        this.audio.cast('heal');
+        this.ui.impactFrame('magic', '#c9f7de');
+        break;
+      }
+      case 5: {
+        this.vfx.tidalForm(5, origin, facing, 6.4);
+        for (let i = 0; i < 3; i++) {
+          this.pendingArts.push({
+            timer: i * 0.22,
+            fire: () => {
+              const center = this.playerPos.clone();
+              damageTargets(center, 6.4, base * 0.72, 0.58);
+              this.world.damageDestruction(center, 6.4, base * 0.72, {
+                heavy: false,
+                color: TIDE,
+              });
+            },
+          });
+        }
+        this.audio.cast('nova');
+        this.shake(0.2, 0.4);
+        break;
+      }
+      case 6: {
+        this.vfx.tidalForm(6, origin, facing, 15);
+        const end = origin.clone().addScaledVector(forward, 15).add(new THREE.Vector3(0, 1.0, 0));
+        const damage = base * 4.5;
+        for (const enemy of this.enemies.enemiesAlongLine(origin, end, 1.1)) {
+          const rolled = this.rollDamage(damage);
+          this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'heavy');
+        }
+        this.world.damageDestructionLine(origin, end, 1.0, damage, {
+          heavy: true,
+          color: TIDE,
+          craterRadius: 1.8,
+          craterDepth: 0.45,
+        });
+        this.audio.cast('beam');
+        this.audio.impact(true);
+        this.shake(0.34, 0.45);
+        this.combatKick(4.2);
+        this.ui.impactFrame('critical', '#a9efff');
+        break;
+      }
+      case 7: {
+        const basin = new THREE.Vector3(
+          aim.x,
+          this.world.heightAt(aim.x, aim.z) + 0.1,
+          aim.z,
+        );
+        this.vfx.tidalForm(7, basin, facing, 4.8);
+        this.strikeQueue.push({
+          timer: 0.18,
+          kind: 'area',
+          center: basin,
+          radius: 4.8,
+          baseDamage: base * 3.35,
+          color: TIDE,
+          heavy: true,
+          frame: 'magic',
+          craterRadius: 3.2,
+          craterDepth: 0.78,
+        });
+        this.audio.cast('nova');
+        this.audio.impact(true);
+        this.shake(0.44, 0.52);
+        this.combatKick(5.2);
+        break;
+      }
+      case 8: {
+        this.vfx.tidalForm(8, origin, facing, 8.4);
+        const damage = base * 1.75;
+        damageTargets(origin, 8.4, damage, 0.72);
+        this.world.damageDestruction(origin, 8.4, damage, {
+          heavy: false,
+          color: TIDE,
+          craterRadius: 2.1,
+          craterDepth: 0.36,
+        });
+        this.audio.cast('beam');
+        this.shake(0.2, 0.32);
+        break;
+      }
+      case 9: {
+        this.vfx.tidalForm(9, origin, facing, 8.6);
+        for (let i = 0; i < 4; i++) {
+          this.pendingArts.push({
+            timer: i * 0.38,
+            fire: () => {
+              const center = this.playerPos.clone();
+              const radius = 5.2 + i * 1.05;
+              const damage = base * (0.7 + i * 0.2);
+              damageTargets(center, radius, damage, 0.7);
+              this.world.damageDestruction(center, radius, damage, {
+                heavy: i === 3,
+                color: TIDE,
+                craterRadius: i === 3 ? 3.1 : 0,
+                craterDepth: 0.5,
+              });
+              if (i === 3) {
+                this.audio.impact(true);
+                this.shake(0.34, 0.48);
+                this.combatKick(4.4);
+                this.ui.impactFrame('heavy', '#a9efff');
+              }
+            },
+          });
+        }
+        this.audio.cast('nova');
+        break;
+      }
+      default: {
+        this.vfx.tidalForm(10, origin, facing, 9.0);
+        this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.35);
+        this.pilgrim.grantShield(this.pilgrim.stats.maxHp * 0.18, 5);
+        const damage = base * 3.15;
+        damageTargets(origin, 9.0, damage, 0.4);
+        this.world.damageDestruction(origin, 9.0, damage, {
+          heavy: true,
+          color: TIDE,
+          craterRadius: 2.6,
+          craterDepth: 0.52,
+        });
+        this.audio.cast('nova');
+        this.audio.impact(true);
+        this.shake(0.42, 0.6);
+        this.combatKick(5.8);
+        this.ui.impactFrame('critical', '#c9fbff');
+        break;
+      }
+    }
+  }
+
+  protected castHollowPurple(target: THREE.Vector3): void {
+    if (!this.pilgrim) return;
+    const enemy = this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const origin = this.playerPos.clone();
+    const center = (enemy?.pos ?? target).clone();
+    this.playerFacing = Math.atan2(center.x - origin.x, center.z - origin.z);
+    this.spellFlourish(VOID, 1.8);
+    this.audio.cast('nova');
+    this.mage.root.updateMatrixWorld(true);
+    const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    this.vfx.streakBurst(from, 0xff4f83, 1.2, 6);
+    this.vfx.streakBurst(from, AZURE, 1.2, 6);
+    this.vfx.convergence(from);
+    const dx = center.x - origin.x;
+    const dz = center.z - origin.z;
+    const length = Math.hypot(dx, dz);
+    const dir = new THREE.Vector3(
+      length > 0.01 ? dx / length : Math.sin(this.playerFacing),
+      0,
+      length > 0.01 ? dz / length : Math.cos(this.playerFacing),
+    );
+    const end = origin.clone().addScaledVector(dir, 34).add(new THREE.Vector3(0, 1.15, 0));
+    this.vfx.hollowPurpleOrb(from, end, 3.35);
+    this.mage.cast('beam');
+    this.castKind = 'beam';
+    this.castTimer = 0.95;
+    const pathPoints: Array<{ x: number; z: number }> = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      pathPoints.push({
+        x: THREE.MathUtils.lerp(origin.x, end.x, t),
+        z: THREE.MathUtils.lerp(origin.z, end.z, t),
+      });
+    }
+    this.pendingArts.push({
+      timer: 0.66,
+      fire: () => {
+        if (!this.pilgrim || this.mode !== 'playing') return;
+        const damage = this.pilgrim.stats.spellPower * 6.6;
+        const targets = this.enemies.enemiesAlongLine(origin, end, 3.3);
+        for (const enemy of targets) {
+          const rolled = this.rollDamage(damage);
+          this.applyHit(enemy, rolled.damage, rolled.crit, 'purple', 'cataclysm');
+          enemy.slowFactor = Math.min(enemy.slowFactor, 0.55);
+          enemy.slowTimer = Math.max(enemy.slowTimer, 1.8);
+        }
+        this.world.damageDestructionPath(pathPoints, 3.1, damage, {
+          heavy: true,
+          color: 0xc9a0ff,
+          cutDepth: 0.95,
+        });
+        this.audio.cast('beam');
+        this.audio.impact(true);
+        this.shake(0.74, 0.85);
+        this.combatKick(8);
+        this.ui.impactFrame('critical', '#c9a0ff');
+      },
+    });
+  }
+}

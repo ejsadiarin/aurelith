@@ -1,0 +1,209 @@
+/**
+ * Shared types, constants, math helpers and pooled vectors for the Game
+ * subsystem chain (#3). No DOM or game state lives here.
+ */
+import * as THREE from 'three';
+import type { Enemy } from '../game/Enemies';
+import type { ClassId, HeroId, ShrineId } from '../game/types';
+import { TIDAL_FORMS } from '../game/content';
+
+export type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
+
+export type QualityPreset = 'low' | 'med' | 'high';
+
+export interface GameOptions {
+  /** Show the perf HUD (`?debug=1`). */
+  debugHud?: boolean;
+  /** Fixed render-scale preset (`?quality=low|med|high`). */
+  quality?: QualityPreset;
+  /** Seed gameplay RNG before the world is built. */
+  seed?: number;
+  /** Boot muted (`?mute=1`). */
+  muted?: boolean;
+}
+
+export interface GameStateSnapshot {
+  mode: GameMode;
+  fps: number;
+  frameMs: number;
+  p50: number;
+  p95: number;
+  drawCalls: number;
+  triangles: number;
+  player: {
+    pos: { x: number; y: number; z: number };
+    hp: number;
+    maxHp: number;
+    focus: number;
+    maxFocus: number;
+    level: number;
+    classId: ClassId | null;
+    heroId: HeroId | null;
+  } | null;
+  enemies: Array<{
+    id: number;
+    kind: string;
+    pos: { x: number; y: number; z: number };
+    hp: number;
+    maxHp: number;
+    state: string;
+  }>;
+  cooldowns: Record<string, number>;
+  timeScale: number;
+  seed: number;
+  paused: boolean;
+  inCombat: boolean;
+}
+
+export interface PerfSnapshot {
+  fps: number;
+  frameMs: number;
+  p50: number;
+  p95: number;
+  worst: number;
+  drawCalls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+  heapMb: number | null;
+  samples: number;
+}
+
+export interface PendingStrike {
+  timer: number;
+  kind: 'single' | 'area';
+  center: THREE.Vector3;
+  radius: number;
+  baseDamage: number;
+  color: number;
+  heavy: boolean;
+  enemy?: Enemy;
+  crit?: boolean;
+  scale?: number;
+  frame?: 'hit' | 'heavy' | 'critical' | 'magic';
+  nova?: boolean;
+  craterRadius?: number;
+  craterDepth?: number;
+}
+
+export interface PendingArt {
+  timer: number;
+  fire: () => void;
+}
+
+export interface ClickRipple {
+  mesh: THREE.Mesh;
+  timer: number;
+  duration: number;
+}
+
+export interface PendingBeam {
+  timer: number;
+  from: THREE.Vector3;
+  end: THREE.Vector3;
+  damage: number;
+}
+
+export interface PendingNova {
+  timer: number;
+  radius: number;
+  damage: number;
+}
+
+export interface InteractTarget {
+  kind: 'shrine' | 'crown';
+  shrine?: ShrineId;
+  label: string;
+  distance: number;
+}
+
+export const INTRO_DURATION = 3.25;
+export const PLAYER_BOUNDS = { x: 71, zMin: -75, zMax: 71 };
+export const FLIGHT_BOUNDS = { maxX: 102, minZ: -104, maxZ: 96, ceiling: 128 };
+export const FLIGHT_COLOR = 0xd8f7ff;
+export const ARCANE = 0xc8ffe6;
+export const VOID = 0x8a4dff;
+export const AZURE = 0x4adfff;
+export const TIDE = 0x6fd8ee;
+export const STORM = 0xbfe9ff;
+export const CHARGE_MAX: Record<'rasengan' | 'zoltraak' | 'thunder', number> = {
+  rasengan: 2.35,
+  zoltraak: 1.65,
+  thunder: 2.1,
+};
+export const CHARGE_KEYS: Record<'rasengan' | 'zoltraak' | 'thunder', string> = {
+  rasengan: 'Digit7',
+  zoltraak: 'Digit5',
+  thunder: 'Digit0',
+};
+/** Key 8 releases the stance; the remaining eleven keys map to the eleven forms. */
+export const TIDAL_FORM_TOTALS = TIDAL_FORMS.map((form) => form.cooldown);
+export const TIDAL_FORM_KEYS: Record<string, number> = {
+  Digit1: 0,
+  Digit2: 1,
+  Digit3: 2,
+  Digit4: 3,
+  Digit5: 4,
+  Digit6: 5,
+  Digit7: 6,
+  Digit9: 7,
+  Digit0: 8,
+  Minus: 9,
+  Equal: 10,
+};
+export const _vecA = new THREE.Vector3();
+export const _vecB = new THREE.Vector3();
+export const _vecC = new THREE.Vector3();
+export const _vecD = new THREE.Vector3();
+export const _screen = new THREE.Vector3();
+
+export function smoothstep(value: number): number {
+  const t = Math.max(0, Math.min(1, value));
+  return t * t * (3 - 2 * t);
+}
+
+export function distanceXZ(a: THREE.Vector3, b: THREE.Vector3): number {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+export function distanceToSegmentXZ(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lengthSq = dx * dx + dz * dz;
+  const t = lengthSq > 0.0001 ? ((px - ax) * dx + (pz - az) * dz) / lengthSq : 0;
+  const clamped = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + dx * clamped), pz - (az + dz * clamped));
+}
+
+export function hexColor(hex: number): string {
+  return `#${hex.toString(16).padStart(6, '0')}`;
+}
+
+/** Frame-rate independent angular damping along the shortest arc. */
+export function dampAngle(current: number, target: number, lambda: number, dt: number): number {
+  const delta = ((target - current + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  return current + delta * (1 - Math.exp(-lambda * dt));
+}
+
+export function parseShrineGroup(groupId: string): ShrineId | null {
+  if (!groupId.startsWith('shrine:')) return null;
+  const id = groupId.slice('shrine:'.length);
+  if (id === 'verdant' || id === 'tide' || id === 'sun') return id;
+  return null;
+}
+
+
+export const RARITY_INDEX: Record<string, number> = {
+  common: 0,
+  rare: 1,
+  epic: 2,
+  legendary: 3,
+};

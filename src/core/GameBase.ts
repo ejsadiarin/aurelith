@@ -1,0 +1,573 @@
+import * as THREE from 'three';
+import { AudioDirector } from '../audio/Audio';
+import { DetailLod, pruneShadowCasters } from './DetailLod';
+import { Mage } from '../visuals/Mage';
+import { SpellVfx } from '../visuals/Vfx';
+import { World } from '../world/World';
+import type { BreakableTarget } from '../world/Destruction';
+import { EnemyManager, type Enemy } from '../game/Enemies';
+import { FlightController } from '../game/Flight';
+import {
+  SPELLS,
+  TIDAL_FORMS,
+  TIDAL_MODE_DRAIN,
+  TIDAL_MODE_DURATION,
+  createItem,
+  itemScore,
+} from '../game/content';
+import { Pilgrim } from '../game/Pilgrim';
+import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
+import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
+import { UI, type QuestState } from '../ui/UI';
+import { PerfHud } from '../ui/PerfHud';
+import { createRenderer, renderPixelRatio } from './Renderer';
+import { PostFx } from './PostFx';
+import { ChargeController } from './ChargeController';
+import { CleaveDrawer } from './CleaveDrawer';
+import { getSeed, rand, setSeed } from './rng';
+import { rollDamage as rollDamageRoll } from '../combat/damage';
+import { CombatScheduler } from '../combat/CombatScheduler';
+import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
+import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
+import type { HitInfo } from '../game/Enemies';
+import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
+
+/**
+ * Game state, services, construction, perf/debug primitives and save helpers.
+ * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
+ */
+export class GameBase {
+  protected container!: HTMLElement;
+  protected renderer!: THREE.WebGLRenderer;
+  protected scene!: THREE.Scene;
+  protected camera!: THREE.PerspectiveCamera;
+  protected postFx!: PostFx;
+  protected timer = new THREE.Timer();
+  protected elapsed = 0;
+  protected mode: GameMode = 'title';
+  protected started = false;
+  protected readyShown = false;
+
+  protected world!: World;
+  protected mage!: Mage;
+  protected mageLod!: DetailLod;
+  protected vfx!: SpellVfx;
+  protected audio!: AudioDirector;
+  protected enemies!: EnemyManager;
+  protected ui!: UI;
+  protected pilgrim: Pilgrim | null = null;
+
+  protected playerPos = new THREE.Vector3();
+  protected playerFacing = Math.PI;
+  protected playerSpeed = 0;
+  protected castTimer = 0;
+  protected castKind: 'bolt' | 'nova' | 'beam' | 'heal' = 'bolt';
+  protected readonly chargeState = new ChargeController();
+  protected readonly cleave = new CleaveDrawer();
+  protected cleaveCanvas!: HTMLCanvasElement;
+  protected cleaveCtx: CanvasRenderingContext2D | null = null;
+  protected tidalTimer = 0;
+  protected tidalGrace = 0;
+  protected tidalFormCooldowns = new Array<number>(TIDAL_FORMS.length).fill(0);
+  protected readonly flight = new FlightController();
+  protected flightAmount = 0;
+  protected flightBank = 0;
+  protected flightPitch = 0;
+  protected flightSpeed = 0;
+  protected flightBoosting = false;
+  protected flightCameraPull = 0;
+  protected flightCameraRoll = 0;
+  protected flightEmit = 0;
+  protected wardTimer = 0;
+  protected wardHp = 0;
+  protected wardMaxHp = 1;
+  protected hurtTimer = 0;
+  protected moveTarget: THREE.Vector3 | null = null;
+  protected selectedEnemy: Enemy | null = null;
+  protected breakTarget: BreakableTarget | null = null;
+  protected activeShrine: ShrineId | null = null;
+  protected bossSpawned = false;
+  protected victoryTimer = 0;
+  protected victoryShown = false;
+  protected lastBossClear = 0;
+
+  protected keys = new Set<string>();
+  protected pointerNDC = new THREE.Vector2(0, 0);
+  protected pointerInside = false;
+  protected pointerDirty = false;
+  protected lastAimSample = -1;
+  protected aimPoint: THREE.Vector3 | null = null;
+  protected hoveredEnemy: Enemy | null = null;
+  protected raycaster = new THREE.Raycaster();
+  protected orbitDragging = false;
+  protected lastPointer = new THREE.Vector2();
+  protected cameraYaw = 0;
+  protected cameraPitch = 0.3;
+  protected cameraDistance = 9.8;
+  protected cameraDistanceTarget = 9.8;
+  protected cameraLookTarget = new THREE.Vector3();
+  protected cameraLead = new THREE.Vector3();
+  protected cameraLeadTarget = new THREE.Vector3();
+  protected aimMarkerTarget = new THREE.Vector3();
+  protected aimMarkerPlaced = false;
+  protected dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number } | null = null;
+  protected dashEmit = 0;
+  protected dashColor = 0x9ff6e7;
+  protected dashCooldown = 0;
+  protected jumpOffset = 0;
+  protected jumpVelocity = 0;
+  protected airborne = false;
+  protected hitstop = 0;
+  protected fovKick = 0;
+  protected rollKick = 0;
+
+  protected frameSamples = 0;
+  protected frameAccumulator = 0;
+  protected qualityScale = window.matchMedia?.('(pointer: coarse)')?.matches ? 0.9 : 1;
+  protected qualityCooldown = 0;
+  protected qualityWarmup = 0;
+  protected introFromPos = new THREE.Vector3();
+  protected introFromLook = new THREE.Vector3();
+  protected introTime = 0;
+  protected combatTimer = 0;
+  protected inCombat = false;
+  protected currentMood: 'explore' | 'combat' | 'boss' | 'victory' = 'explore';
+  protected shakeAmount = 0;
+  protected shakeTime = 0;
+  protected shakeTimer = 0;
+  protected strikeQueue: PendingStrike[] = [];
+  protected pendingBeams: PendingBeam[] = [];
+  protected pendingNovas: PendingNova[] = [];
+  protected pendingArts: PendingArt[] = [];
+  protected clickRipples: ClickRipple[] = [];
+  protected hintSet = new Set<string>();
+  protected aimMarker!: THREE.Group;
+  protected aimRing!: THREE.Mesh;
+  protected targetMarker!: THREE.Group;
+  protected targetRing!: THREE.Mesh;
+  protected targetInner!: THREE.Mesh;
+  protected lastInteractLabel = '';
+  protected lastAlpha = 1;
+  protected saveAccumulator = 0;
+  protected panelPaused = false;
+  protected uiBossVisible = false;
+  protected preferredMuted = false;
+  protected disposers: (() => void)[] = [];
+  protected destroyed = false;
+
+  protected options!: GameOptions;
+  readonly events = new TypedEventBus<CombatEventMap>();
+  readonly scheduler = new CombatScheduler();
+  protected debugHitCount = 0;
+  protected debugHitLog: Array<{
+    source: string;
+    weight: HitWeight;
+    amount: number;
+    crit: boolean;
+    dir: { x: number; y: number; z: number };
+    point: { x: number; y: number; z: number };
+  }> = [];
+  protected timeScale = 1;
+  protected debugPaused = false;
+  protected debugPendingSteps = 0;
+  protected debugStepWaiters: Array<() => void> = [];
+  protected debugNeedsRender = true;
+  protected cameraOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  protected frameTimes: number[] = [];
+  protected lastFrameMs = 0;
+  protected lastDrawCalls = 0;
+  protected lastTriangles = 0;
+  protected perfHud: PerfHud | null = null;
+  protected perfPaintAccumulator = 0;
+
+  protected initBase(container: HTMLElement, options: GameOptions = {}): void {
+    this.options = options;
+    this.container = container;
+    this.timer.connect(document);
+    const canvasHost = container;
+
+    this.renderer = createRenderer(canvasHost);
+    this.cleaveCanvas = document.getElementById('cleave-overlay') as HTMLCanvasElement;
+    this.cleaveCtx = this.cleaveCanvas?.getContext('2d') ?? null;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x8cbdd2);
+    this.camera = new THREE.PerspectiveCamera(
+      55,
+      window.innerWidth / window.innerHeight,
+      0.12,
+      560,
+    );
+    this.camera.position.set(0, 7, 26);
+
+    this.postFx = new PostFx(
+      this.renderer,
+      this.scene,
+      this.camera,
+      window.innerWidth,
+      window.innerHeight,
+    );
+
+    this.world = new World(this.scene, this.renderer);
+    this.mage = new Mage(this.scene);
+    this.mage.staffOrb.userData.noLod = true;
+    this.mage.root.rotation.order = 'YXZ';
+    this.mageLod = new DetailLod(this.mage.root, 0.09);
+    pruneShadowCasters(this.mage.root, 60);
+    this.vfx = new SpellVfx(this.scene);
+    this.audio = new AudioDirector();
+
+    this.playerPos.copy(this.world.locations.start);
+    this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(this.playerFacing, true);
+
+    this.enemies = new EnemyManager(this.scene, this.world, this.vfx, {
+      onPlayerHit: (amount, heavy, source) => this.onPlayerHit(amount, heavy, source),
+      onEnemyDamaged: (enemy, amount, crit) => this.onEnemyDamaged(enemy, amount, crit),
+      onEnemyDeath: (enemy) => this.onEnemyDeath(enemy),
+      onGroupCleared: (groupId) => this.onGroupCleared(groupId),
+    });
+
+    this.ui = new UI({
+      onClassChosen: (classId, heroId, sandbox) => this.startNewJourney(classId, heroId, sandbox),
+      onContinue: () => this.continueJourney(),
+      onSpell: (spell) => this.castFromUI(spell),
+      onInteract: () => this.interact(),
+      onRespawn: () => this.respawn(),
+      onVictoryContinue: () => this.continueAfterVictory(),
+      onToggleMute: () => this.toggleMute(),
+      onDash: () => this.performShiftDash(),
+      onJump: () => this.jump(),
+      onTidalForm: (index) => this.castTidalForm(index),
+      onTidalExit: () => this.exitTidal('released'),
+      onPanelOpened: () => this.onPanelOpened(),
+      onPanelClosed: () => this.onPanelClosed(),
+      onReturnToTitle: () => this.returnToTitle(),
+      onAutoEquipChanged: (value) => this.setAutoEquip(value),
+      onEquipItem: (itemId) => this.equipItem(itemId),
+      onDiscardItem: (itemId) => this.discardItem(itemId),
+      onUnlockSkill: (skillId) => this.unlockSkill(skillId),
+    });
+    this.ui.attachMinimap(this.world.locations);
+
+    this.setupResize();
+    if (this.options.seed !== undefined) setSeed(this.options.seed);
+    this.preferredMuted = Boolean(this.options.muted);
+    if (this.options.quality) {
+      this.qualityScale =
+        this.options.quality === 'low' ? 0.72 : this.options.quality === 'med' ? 0.86 : 1;
+    }
+    if (this.options.debugHud) this.perfHud = new PerfHud();
+
+    this.applyQualityScale();
+  }
+
+  ready(): void {
+    if (this.readyShown) return;
+    this.readyShown = true;
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // Some drivers compile lazily; the first rendered frame will handle it.
+    }
+    this.ui.hideBoot();
+    const save = Pilgrim.load();
+    this.preferredMuted = save?.muted ?? localStorage.getItem('aurelith.muted') === '1';
+    if (save) {
+      if (save.heroId === 'seraphine' || save.heroId === 'elian') this.mage.setHero(save.heroId);
+      if (save.classId) this.mage.setClass(save.classId);
+    }
+    this.ui.showTitle(Pilgrim.hasSave(), save);
+    this.ui.setMuted(this.preferredMuted);
+  }
+
+  protected setupResize(): void {
+    const onResize = (): void => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.65);
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.postFx.setSize(window.innerWidth, window.innerHeight, ratio);
+      this.resizeCleaveOverlay();
+    };
+    window.addEventListener('resize', onResize);
+    this.disposers.push(() => window.removeEventListener('resize', onResize));
+  }
+
+  protected captureRenderInfo(): void {
+    const info = this.renderer.info;
+    this.lastDrawCalls = info.render.calls;
+    this.lastTriangles = info.render.triangles;
+  }
+
+  protected renderFrame(): void {
+    this.renderer.info.reset();
+    this.postFx.render();
+    this.captureRenderInfo();
+  }
+
+  protected recordFrame(raw: number): void {
+    const ms = Math.min(250, raw * 1000);
+    this.lastFrameMs = ms;
+    this.frameTimes.push(ms);
+    if (this.frameTimes.length > 120) this.frameTimes.shift();
+    if (!this.perfHud) return;
+    this.perfPaintAccumulator += raw;
+    if (this.perfPaintAccumulator < 0.25) return;
+    this.perfPaintAccumulator = 0;
+    const perf = this.perfStats();
+    this.perfHud.update(
+      {
+        fps: perf.fps,
+        frameMs: perf.frameMs,
+        p50: perf.p50,
+        p95: perf.p95,
+        drawCalls: perf.drawCalls,
+        triangles: perf.triangles,
+        geometries: perf.geometries,
+        textures: perf.textures,
+        heapMb: perf.heapMb,
+      },
+      performance.now(),
+    );
+  }
+
+  /** Rolling 120-frame stats for the debug API and the perf HUD. */
+  perfStats(): PerfSnapshot {
+    const sorted = [...this.frameTimes].sort((a, b) => a - b);
+    const sample = (q: number): number =>
+      sorted.length === 0
+        ? 0
+        : sorted[Math.min(sorted.length - 1, Math.floor(q * (sorted.length - 1)))];
+    const mean = sorted.length === 0 ? 0 : sorted.reduce((a, b) => a + b, 0) / sorted.length;
+    const info = this.renderer.info;
+    const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    return {
+      fps: mean > 0 ? 1000 / mean : 0,
+      frameMs: this.lastFrameMs,
+      p50: sample(0.5),
+      p95: sample(0.95),
+      worst: sorted.length ? sorted[sorted.length - 1] : 0,
+      drawCalls: this.lastDrawCalls,
+      triangles: this.lastTriangles,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      programs: info.programs?.length ?? 0,
+      heapMb: memory ? memory.usedJSHeapSize / (1024 * 1024) : null,
+      samples: sorted.length,
+    };
+  }
+
+  protected resolveStepWaiters(): void {
+    const waiters = this.debugStepWaiters;
+    this.debugStepWaiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
+  protected applyQualityScale(): void {
+    this.world.setQuality(this.qualityScale);
+    const ratio = renderPixelRatio(this.qualityScale);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postFx.setSize(window.innerWidth, window.innerHeight, ratio);
+  }
+
+  /**
+   * Keeps the experience fluid on weaker GPUs rather than dropping the entire
+   * frame rate. Resolution eases down before visual effects are sacrificed.
+   */
+
+  protected updateAdaptiveQuality(raw: number): void {
+    if (this.mode !== 'playing' || this.ui.hasOpenPanel() || document.hidden) {
+      this.frameSamples = 0;
+      this.frameAccumulator = 0;
+      return;
+    }
+    const sample = Math.min(0.12, Math.max(0.001, raw));
+    if (this.qualityWarmup < 2.5) {
+      this.qualityWarmup += sample;
+      return;
+    }
+    this.frameAccumulator += sample;
+    this.frameSamples += 1;
+    this.qualityCooldown -= sample;
+    if (this.frameSamples < 120) return;
+    const average = this.frameAccumulator / this.frameSamples;
+    this.frameSamples = 0;
+    this.frameAccumulator = 0;
+    if (this.qualityCooldown > 0) return;
+    if (average > 0.027 && this.qualityScale > 0.73) {
+      this.qualityScale = Math.max(0.72, this.qualityScale - 0.12);
+      this.qualityCooldown = 3.5;
+      this.applyQualityScale();
+    } else if (average < 0.0165 && this.qualityScale < 1) {
+      this.qualityScale = Math.min(1, this.qualityScale + 0.05);
+      this.qualityCooldown = 5;
+      this.applyQualityScale();
+    }
+  }
+
+  debugHits(): {
+    count: number;
+    recent: Array<{
+      source: string;
+      weight: HitWeight;
+      amount: number;
+      crit: boolean;
+      dir: { x: number; y: number; z: number };
+      point: { x: number; y: number; z: number };
+    }>;
+  } {
+    return { count: this.debugHitCount, recent: [...this.debugHitLog] };
+  }
+
+  debugSetSeed(seed: number): void {
+    setSeed(seed);
+  }
+
+  debugSetTimeScale(scale: number): void {
+    this.timeScale = THREE.MathUtils.clamp(Number.isFinite(scale) ? scale : 1, 0.01, 8);
+  }
+
+  debugPause(paused = true): void {
+    this.debugPaused = paused;
+    if (paused) this.debugNeedsRender = true;
+    if (!paused) this.resolveStepWaiters();
+  }
+
+  debugStep(frames = 1): Promise<void> {
+    this.debugPaused = true;
+    this.debugPendingSteps += Math.max(1, Math.min(600, Math.floor(frames)));
+    this.debugNeedsRender = true;
+    return new Promise<void>((resolve) => {
+      this.debugStepWaiters.push(resolve);
+    });
+  }
+
+  debugScreenshotReady(frames = 2): Promise<void> {
+    if (this.debugPaused) return this.debugStep(frames);
+    return new Promise<void>((resolve) => {
+      let left = Math.max(1, frames);
+      const tick = (): void => {
+        left -= 1;
+        if (left <= 0) resolve();
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  debugCamera(position: { x: number; y: number; z: number }, look: { x: number; y: number; z: number }): void {
+    this.cameraOverride = {
+      pos: new THREE.Vector3(position.x, position.y, position.z),
+      look: new THREE.Vector3(look.x, look.y, look.z),
+    };
+    this.debugNeedsRender = true;
+  }
+
+  debugClearCamera(): void {
+    this.cameraOverride = null;
+  }
+
+  debugPerf(): PerfSnapshot {
+    return this.perfStats();
+  }
+
+  debugSetMuted(muted: boolean): void {
+    this.preferredMuted = muted;
+    this.audio.setMuted(muted);
+    this.ui.setMuted(muted);
+    if (this.pilgrim) this.pilgrim.muted = muted;
+  }
+
+  protected suppressSave = false;
+
+  protected save(): void {
+    if (!this.pilgrim || this.suppressSave) return;
+    this.pilgrim.writeSave();
+  }
+
+  saveNow(): void {
+    this.save();
+  }
+
+  protected fireHint(key: string, text: string, duration = 4000): void {
+    if (this.hintSet.has(key)) return;
+    if (this.mode !== 'playing') return;
+    this.hintSet.add(key);
+    this.ui.showTutorial(text, duration);
+  }
+
+  protected projectWorld(x: number, y: number, z: number): { x: number; y: number } | null {
+    _screen.set(x, y, z);
+    _screen.project(this.camera);
+    if (_screen.z < -1 || _screen.z > 1) return null;
+    return {
+      x: (_screen.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-_screen.y * 0.5 + 0.5) * window.innerHeight,
+    };
+  }
+
+  protected showPlayerStatus(text: string): void {
+    const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 2.1, this.playerPos.z);
+    if (screen) this.ui.spawnCombatText(screen.x, screen.y, text, 'status');
+  }
+
+  protected showPlayerHeal(amount: number): void {
+    const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.7, this.playerPos.z);
+    if (screen) this.ui.spawnDamage(screen.x, screen.y, amount, 'heal');
+  }
+
+  /* Integration points implemented by later subsystem layers. */
+  protected startNewJourney(classId?: ClassId, heroId?: HeroId, sandbox?: boolean): void {}
+  protected continueJourney(): void {}
+  protected castFromUI(spell: SpellId): void {}
+  protected interact(): void {}
+  protected respawn(): void {}
+  protected continueAfterVictory(): void {}
+  protected toggleMute(): void {}
+  protected performShiftDash(): void {}
+  protected jump(): void {}
+  protected castTidalForm(index: number): void {}
+  protected exitTidal(reason: string): void {}
+  protected onPanelOpened(): void {}
+  protected onPanelClosed(): void {}
+  protected returnToTitle(): void {}
+  protected setAutoEquip(value: boolean): void {}
+  protected equipItem(itemId: string): void {}
+  protected discardItem(itemId: string): void {}
+  protected unlockSkill(skillId: SkillId): void {}
+  protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3): void {}
+  protected onEnemyDamaged(enemy: Enemy, amount: number, crit: boolean): void {}
+  protected onEnemyDeath(enemy: Enemy): void {}
+  protected onGroupCleared(groupId: string): void {}
+  protected resetSkillModes(): void {}
+  protected refreshQuest(): void {}
+  protected buildQuestState(): QuestState {
+    return {
+      lit: { verdant: false, tide: false, sun: false },
+      activeShrine: null,
+      bossAvailable: false,
+      sandbox: false,
+      bossActive: false,
+      bossDefeated: false,
+    };
+  }
+  protected cancelCharge(): void {}
+  protected cancelCleave(): void {}
+  protected clearTarget(): void {}
+  protected groundAlongRay(ray: THREE.Ray): THREE.Vector3 | null { void ray; return null; }
+  protected spawnClickRipple(position: THREE.Vector3): void {}
+  protected setupInput(): void {}
+  protected setupAimMarkers(): void {}
+  protected resizeCleaveOverlay(): void {}
+  protected restoreTitleScene(): void {}
+  protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {}
+  protected beginCharge(spell: 'rasengan' | 'zoltraak' | 'thunder'): void {}
+  protected beginCleave(): void {}
+  protected updateWard(dt: number): void {}
+  protected toggleFlight(): void {}
+
+}
