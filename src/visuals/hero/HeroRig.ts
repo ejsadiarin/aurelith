@@ -51,6 +51,8 @@ export interface RigInput extends GraphInput {
   localVelocityX: number;
   localVelocityZ: number;
   elapsed: number;
+  /** 0..1 held charge: the cape lifts on the gathered energy (#12). */
+  charge?: number;
 }
 
 export class HeroRig {
@@ -170,6 +172,11 @@ export class HeroRig {
     this.root.getWorldQuaternion(_upright).multiply(upright.target);
     _rigid.slerp(_upright, this.uprightW);
     upright.object.quaternion.copy(_hand.invert()).multiply(_rigid);
+  }
+
+  /** The active class's weapon tip (smears), if it swings one. */
+  get tip(): THREE.Object3D | null {
+    return this.kits[this.classId].tip ?? null;
   }
 
   setGround(sampler: GroundSampler | null): void {

@@ -29,13 +29,8 @@ import {
 
 export type CastKind = 'bolt' | 'nova' | 'beam' | 'heal';
 
-/** Named one-shots `Mage.play()` accepts. #12 adds class-specific attack ids. */
+/** Named graph one-shots (ability actions go through `setAction`, #12). */
 export type GraphActionId =
-  | 'cast_bolt'
-  | 'cast_nova'
-  | 'cast_beam'
-  | 'cast_heal'
-  | 'attack'
   | 'hurt'
   | 'knockdown'
   | 'death'
@@ -43,6 +38,15 @@ export type GraphActionId =
   | 'fidget'
   | 'interact'
   | 'idle';
+
+/** The ability action pose, driven by the Mage's ActionTimeline (#12). */
+export interface ActionPose {
+  clip: string;
+  time: number;
+  layer: 'upper' | 'full';
+  /** Changes for every new action (and stage), so re-casts crossfade. */
+  key: number;
+}
 
 export interface PlayOptions {
   /** Playback speed multiplier (default 1). */
@@ -87,46 +91,13 @@ const CLIP = {
   getUp: 'LayToIdle',
   death: 'Death01',
   victory: 'Yes',
-  victoryLoop: 'Idle_FoldArms_Loop',
+  // The staff raised to the light (#12).
+  victoryLoop: 'Idle_Torch_Loop',
   interact: 'Interact',
 } as const;
 
 /** Idle fidgets (one cycle each): gesture while talking, fold the arms, a nod. */
 const FIDGETS = ['Idle_Talking_Loop', 'Idle_FoldArms_Loop', 'Yes'] as const;
-
-interface CastClip {
-  clip: string;
-  /** Seconds into the clip to start from (skips wind-up the game doesn't wait for). */
-  from: number;
-  /** Seconds of the clip to play before fading out. */
-  hold: number;
-  rate: number;
-}
-
-/** Per-class cast/attack clips. #12 replaces these with full ability sets. */
-const CAST_CLIPS: Record<ClassId, Record<CastKind | 'attack', CastClip>> = {
-  mage: {
-    bolt: { clip: 'Spell_Simple_Shoot', from: 0, hold: 0.5, rate: 1.15 },
-    nova: { clip: 'OverhandThrow', from: 0.35, hold: 0.75, rate: 1.2 },
-    beam: { clip: 'Spell_Simple_Idle_Loop', from: 0, hold: 1.0, rate: 1 },
-    heal: { clip: 'Spell_Simple_Enter', from: 0, hold: 0.9, rate: 0.75 },
-    attack: { clip: 'Spell_Simple_Shoot', from: 0, hold: 0.5, rate: 1.15 },
-  },
-  warrior: {
-    bolt: { clip: 'Sword_Regular_A', from: 0, hold: 0.43, rate: 1 },
-    nova: { clip: 'Sword_Regular_C', from: 0.1, hold: 0.9, rate: 1.25 },
-    beam: { clip: 'Sword_Regular_B', from: 0, hold: 0.53, rate: 0.9 },
-    heal: { clip: 'Idle_Shield_Break', from: 0, hold: 0.9, rate: 1 },
-    attack: { clip: 'Sword_Regular_A', from: 0, hold: 0.43, rate: 1 },
-  },
-  ranger: {
-    bolt: { clip: 'Pistol_Aim_Neutral', from: 0, hold: 0.55, rate: 1 },
-    nova: { clip: 'OverhandThrow', from: 0.35, hold: 0.75, rate: 1.2 },
-    beam: { clip: 'Pistol_Aim_Neutral', from: 0, hold: 1.0, rate: 1 },
-    heal: { clip: 'Spell_Simple_Enter', from: 0, hold: 0.9, rate: 0.75 },
-    attack: { clip: 'Punch_Jab', from: 0, hold: 0.6, rate: 1.2 },
-  },
-};
 
 /**
  * Speeds (m/s) where each gait clip has full weight. Jog and sprint sit on the
@@ -148,7 +119,10 @@ interface Slot {
   upper: THREE.AnimationAction;
   /** Weights accumulated this frame. */
   baseW: number;
+  /** Action/charge/hurt weight on the upper body only. */
   upperW: number;
+  /** Action weight on the whole body. */
+  fullW: number;
   time: number;
 }
 
@@ -165,11 +139,16 @@ interface StateEntry {
   param: number;
 }
 
-interface UpperShot {
+interface Shot {
   slot: Slot;
+  layer: 'upper' | 'full';
+  /** External shots take their time from setAction(); internal ones run their own clock. */
+  external: boolean;
+  key: number;
   from: number;
   hold: number;
   rate: number;
+  loop: boolean;
   time: number;
   weight: number;
   fadeIn: number;
@@ -190,7 +169,11 @@ export class AnimGraph {
   private readonly gaits: GaitClip[] = [];
   private readonly gait: GaitWeights = { idle: 1, walk: 0, jog: 0, sprint: 0 };
   private readonly stack: StateEntry[] = [];
-  private readonly shots: UpperShot[] = [];
+  private readonly shots: Shot[] = [];
+  /** Alternating slot channel for external shots, so a re-cast of the same clip crossfades. */
+  private channel = 0;
+  private chargeRatio = 0;
+  private readonly flinchDir = new THREE.Vector3(0, 0, -1);
   private readonly bones = new Map<string, THREE.Object3D>();
   private readonly grip: Record<'l' | 'r', Array<{ bone: THREE.Object3D; q: THREE.Quaternion }>> = { l: [], r: [] };
   private readonly additiveBones: Array<{ bone: THREE.Object3D; base: THREE.Quaternion }> = [];
@@ -248,7 +231,7 @@ export class AnimGraph {
       root.getWorldQuaternion(_q2).invert();
       head.getWorldQuaternion(this.headRest).premultiply(_q2).invert();
     }
-    for (const name of ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']) {
+    for (const name of ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'upperarm_r']) {
       const bone = this.bones.get(name);
       if (bone) touched.add(bone);
     }
@@ -288,19 +271,9 @@ export class AnimGraph {
     this.gripTarget.l = classId === 'mage' ? 0 : 1;
   }
 
-  /** One-shots (casts, attacks, hurt) and base overrides (death, victory…). */
+  /** One-shots (hurt) and base overrides (knockdown, death, victory…). */
   play(id: GraphActionId, opts: PlayOptions = {}): void {
     switch (id) {
-      case 'cast_bolt':
-      case 'cast_nova':
-      case 'cast_beam':
-      case 'cast_heal':
-      case 'attack': {
-        const kind = id === 'attack' ? 'attack' : (id.slice(5) as CastKind);
-        const spec = CAST_CLIPS[this.classId][kind];
-        this.shoot(spec.clip, spec.from, spec.hold, spec.rate * (opts.speed ?? 1), opts.fade ?? 0.08, 0.22);
-        break;
-      }
       case 'hurt':
         this.shoot(CLIP.hurt, 0, 0.33, 1, opts.fade ?? 0.04, 0.2);
         this.flinch = 1;
@@ -324,9 +297,92 @@ export class AnimGraph {
       case 'idle':
         this.stack.length = 0;
         this.shots.length = 0;
+        this.chargeRatio = 0;
         this.push('loco', 0);
         break;
     }
+  }
+
+  /**
+   * Pose the ability action this frame (#12). The Mage's ActionTimeline owns
+   * the clock, so release markers and the pose can't drift apart. A new key
+   * (new action or stage) crossfades from the old pose in 0.08 s; null fades
+   * the action out.
+   */
+  setAction(pose: ActionPose | null): void {
+    const live = this.shots.find((shot) => shot.external && !shot.dying);
+    if (!pose) {
+      if (live) live.dying = true;
+      return;
+    }
+    if (live && live.key === pose.key && live.slot.name === `${pose.clip}#${live.slot.name.split('#')[1]}`) {
+      live.time = pose.time;
+      return;
+    }
+    if (live) live.dying = true;
+    this.channel = 1 - this.channel;
+    const slot = this.slot(pose.clip, `act${this.channel}`);
+    if (!slot) return;
+    // A re-cast takes over from a fading copy of the same clip on the other channel.
+    for (const shot of this.shots) if (shot.slot === slot) shot.dying = true;
+    this.shots.push({
+      slot,
+      layer: pose.layer,
+      external: true,
+      key: pose.key,
+      from: 0,
+      hold: Infinity,
+      rate: 1,
+      loop: false,
+      time: pose.time,
+      // Ease in from whatever is showing: no instant jump (pose-pop audit, #12).
+      weight: 0,
+      fadeIn: live ? 0.1 : 0.14,
+      fadeOut: 0.18,
+      dying: false,
+    });
+  }
+
+  /** Held charge (Zoltraak, Rasengan, Thunder): a looping upper-body clip and energy tremble. */
+  setCharge(clip: string | null, ratio: number): void {
+    this.chargeRatio = clip ? Math.max(0, Math.min(1, ratio)) : 0;
+    const live = this.shots.find((shot) => !shot.external && shot.loop && !shot.dying);
+    if (!clip) {
+      if (live) live.dying = true;
+      return;
+    }
+    if (live && live.slot.name.startsWith(`${clip}#`)) return;
+    if (live) live.dying = true;
+    const slot = this.slot(clip, 'charge');
+    if (!slot) return;
+    this.shots.push({ slot, layer: 'upper', external: false, key: -1, from: 0, hold: Infinity, rate: 1, loop: true, time: 0, weight: 0, fadeIn: 0.12, fadeOut: 0.15, dying: false });
+  }
+
+  /** Directional flinch: `dir` points from the hit toward the hero, in hero-local x/z. */
+  flinchFrom(localX: number, localZ: number): void {
+    this.flinchDir.set(localX, 0, localZ);
+    if (this.flinchDir.lengthSq() > 1e-6) this.flinchDir.normalize();
+    else this.flinchDir.set(0, 0, -1);
+  }
+
+  private debugMixer: THREE.AnimationMixer | null = null;
+
+  /** Clip names in the library (clip review). */
+  get clipNames(): string[] {
+    return [...this.clips.keys()];
+  }
+
+  /** Debug/clip review: pose the skeleton at one clip time, outside the graph. */
+  samplePose(name: string, time: number): boolean {
+    const clip = this.clips.get(name);
+    if (!clip) return false;
+    // Keep the debug mixer alive: stopping an action restores the original pose.
+    this.debugMixer ??= new THREE.AnimationMixer(this.root);
+    this.debugMixer.stopAllAction();
+    const action = this.debugMixer.clipAction(clip);
+    action.play();
+    this.debugMixer.setTime(Math.min(clip.duration - 0.001, Math.max(0, time)));
+    return true;
   }
 
   /** Current top base state (debug/metrics). */
@@ -334,8 +390,14 @@ export class AnimGraph {
     return this.stack[this.stack.length - 1]?.state ?? 'loco';
   }
 
+  /** An action, charge or hit reaction currently owns the upper body. */
   get upperActive(): boolean {
     return this.shots.some((shot) => !shot.dying && shot.weight > 0.05);
+  }
+
+  /** The charge loop is held (cape and hair lift with it). */
+  get charge(): number {
+    return this.chargeRatio;
   }
 
   /** Locomotion phase 0..1 and current blend weights (debug/metrics). */
@@ -353,10 +415,11 @@ export class AnimGraph {
     for (const slot of this.slotList) {
       slot.baseW = 0;
       slot.upperW = 0;
+      slot.fullW = 0;
     }
     this.evaluateStack(dt, input);
-    const upperTotal = this.evaluateShots(dt);
-    this.applyWeights(upperTotal);
+    this.evaluateShots(dt);
+    this.applyWeights();
     // The mixer only writes a bone when its mixed value changes, so restore the
     // pre-additive pose first or the procedural offsets would accumulate.
     for (const entry of this.additiveBones) entry.bone.quaternion.copy(entry.base);
@@ -580,41 +643,51 @@ export class AnimGraph {
   /* ------------------------------------------------------------------ */
 
   private shoot(clipName: string, from: number, hold: number, rate: number, fadeIn: number, fadeOut: number): void {
-    const slot = this.slot(clipName);
+    const slot = this.slot(clipName, 'hit');
     if (!slot) return;
-    for (const shot of this.shots) shot.dying = true;
-    this.shots.push({ slot, from, hold, rate, time: 0, weight: 0, fadeIn, fadeOut, dying: false });
+    for (const shot of this.shots) if (shot.slot === slot) shot.dying = true;
+    this.shots.push({ slot, layer: 'upper', external: false, key: -2, from, hold, rate, loop: false, time: 0, weight: 0, fadeIn, fadeOut, dying: false });
   }
 
-  private evaluateShots(dt: number): number {
-    let total = 0;
+  private upperTotal = 0;
+  private fullTotal = 0;
+
+  private evaluateShots(dt: number): void {
+    let upper = 0;
+    let full = 0;
     const top = this.stack[this.stack.length - 1].state;
-    // Full-body overrides own the torso.
+    // Full-body overrides own the whole body.
     const suppress = top === 'death' || top === 'knockdown' || top === 'victory';
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const shot = this.shots[i];
-      shot.time += dt * shot.rate;
-      const ending = shot.dying || shot.time >= shot.hold || suppress;
+      if (!shot.external && !shot.dying) shot.time += dt * shot.rate;
+      const ending = shot.dying || (!shot.external && !shot.loop && shot.time >= shot.hold) || suppress;
       shot.weight = ending
-        ? Math.max(0, shot.weight - dt / (shot.dying ? 0.08 : shot.fadeOut))
+        ? Math.max(0, shot.weight - dt / shot.fadeOut)
         : Math.min(1, shot.weight + dt / Math.max(0.0001, shot.fadeIn));
       if (ending && shot.weight <= 0) {
         this.shots.splice(i, 1);
         continue;
       }
-      const t = Math.min(shot.slot.duration - 0.01, shot.from + shot.time);
-      shot.slot.time = t;
+      const raw = shot.external ? shot.time : shot.from + shot.time;
+      shot.slot.time = shot.loop ? raw % shot.slot.duration : Math.min(shot.slot.duration - 0.01, raw);
       const eased = shot.weight * shot.weight * (3 - 2 * shot.weight);
-      shot.slot.upperW += eased;
-      total += eased;
+      if (shot.layer === 'full') {
+        shot.slot.fullW += eased;
+        full += eased;
+      } else {
+        shot.slot.upperW += eased;
+      }
+      upper += eased;
     }
-    return Math.min(1, total);
+    this.upperTotal = Math.min(1, upper);
+    this.fullTotal = Math.min(1, full);
   }
 
-  private applyWeights(upperTotal: number): void {
+  private applyWeights(): void {
     for (const slot of this.slotList) {
-      const lowerW = slot.baseW;
-      const upperW = slot.baseW * (1 - upperTotal) + slot.upperW;
+      const lowerW = slot.baseW * (1 - this.fullTotal) + slot.fullW;
+      const upperW = slot.baseW * (1 - this.upperTotal) + slot.upperW + slot.fullW;
       slot.lower.time = slot.time;
       slot.upper.time = slot.time;
       slot.lower.setEffectiveWeight(lowerW);
@@ -644,9 +717,26 @@ export class AnimGraph {
     if (spine1) this.rotateWorld(spine1, 'z', this.lean * 0.5);
     if (spine2) this.rotateWorld(spine2, 'z', this.lean * 0.5);
     if (spine1) this.rotateWorld(spine1, 'x', this.pitchLean * 0.6);
-    if (spine2) this.rotateWorld(spine2, 'x', this.pitchLean * 0.4 + Math.sin(this.breath) * 0.012 + this.flinch * -0.12);
+    // Directional flinch: the torso and neck give along the push direction.
+    const fx = this.flinchDir.x * this.flinch;
+    const fz = this.flinchDir.z * this.flinch;
+    if (spine2) this.rotateWorld(spine2, 'x', this.pitchLean * 0.4 + Math.sin(this.breath) * 0.012 + fz * 0.14);
+    if (spine2 && Math.abs(fx) > 1e-4) this.rotateWorld(spine2, 'z', -fx * 0.16);
     if (spine3) this.rotateWorld(spine3, 'x', Math.sin(this.breath - 0.6) * 0.01);
-    if (neck) this.rotateWorld(neck, 'x', this.flinch * -0.18);
+    if (neck) this.rotateWorld(neck, 'x', fz * 0.2);
+    if (neck && Math.abs(fx) > 1e-4) this.rotateWorld(neck, 'z', -fx * 0.2);
+
+    // Charge tremble: energy shakes the arms harder as the charge fills.
+    if (this.chargeRatio > 0.01) {
+      const k = this.chargeRatio * this.chargeRatio * 0.06;
+      const t = this.clock * 37;
+      for (const [name, phase] of [['upperarm_l', 0], ['upperarm_r', 1.7]] as const) {
+        const arm = this.bones.get(name);
+        if (!arm) continue;
+        this.rotateWorld(arm, 'x', Math.sin(t + phase) * k);
+        this.rotateWorld(arm, 'z', Math.sin(t * 1.31 + phase * 2) * k);
+      }
+    }
 
     // Head stabilisation: while moving, cancel most of the gait's head yaw so
     // the gaze holds the travel direction instead of swinging with the torso.
@@ -685,15 +775,16 @@ export class AnimGraph {
   /* Clips and slots                                                      */
   /* ------------------------------------------------------------------ */
 
-  private slot(name: string): Slot | null {
-    const cached = this.slots.get(name);
+  private slot(name: string, channel = 'base'): Slot | null {
+    const key = `${name}#${channel}`;
+    const cached = this.slots.get(key);
     if (cached) return cached;
     const clip = this.clips.get(name);
     if (!clip) return null;
     const lowerTracks = clip.tracks.filter((track) => LOWER_BONES.has(track.name.split('.')[0]));
     const upperTracks = clip.tracks.filter((track) => !LOWER_BONES.has(track.name.split('.')[0]));
     const make = (tracks: THREE.KeyframeTrack[], suffix: string): THREE.AnimationAction => {
-      const part = new THREE.AnimationClip(`${name}${suffix}`, clip.duration, tracks);
+      const part = new THREE.AnimationClip(`${key}${suffix}`, clip.duration, tracks);
       const action = this.mixer.clipAction(part);
       action.setLoop(THREE.LoopRepeat, Infinity);
       action.timeScale = 0;
@@ -703,15 +794,16 @@ export class AnimGraph {
       return action;
     };
     const slot: Slot = {
-      name,
+      name: key,
       duration: clip.duration,
       lower: make(lowerTracks, '#lower'),
       upper: make(upperTracks, '#upper'),
       baseW: 0,
       upperW: 0,
+      fullW: 0,
       time: 0,
     };
-    this.slots.set(name, slot);
+    this.slots.set(key, slot);
     this.slotList.push(slot);
     return slot;
   }

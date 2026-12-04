@@ -5,7 +5,7 @@
  * form through the debug API, fails on console errors and prints a perf summary.
  * SMOKE_URL can point at an already-running server (e.g. the tailnet deploy).
  */
-import { launchChromium, captureErrors, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { launchChromium, captureErrors, closeBrowser, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 const SPELLS = [
   'bolt',
@@ -442,6 +442,25 @@ async function main(): Promise<void> {
     if (Math.hypot(banked.pos.x, banked.pos.z) < 3) throw new Error('flight did not move while banking');
     if (landed.flying || landed.mode !== 'playing') throw new Error('flight did not land');
 
+    // ---- Ability actions (#12) --------------------------------------------
+    // Frost Nova's release fires from the animation; a dash during its windup
+    // is refused, and the same dash cancels the recovery once the window opens.
+    await debug(tpage, `(async () => { __a.pause(); await __a.step(40); __a.cast('nova'); await __a.step(1); })()`);
+    await tpage.keyboard.press('ShiftLeft');
+    const blocked = await debug<{ dashing: boolean; action: { id: string | null; phase: string } }>(
+      tpage,
+      `(async () => { await __a.step(2); const s = __a.state(); return { dashing: s.locomotion.dashing, action: s.hero.action }; })()`,
+    );
+    await debug(tpage, `(async () => { await __a.step(18); })()`);
+    await tpage.keyboard.press('ShiftLeft');
+    const cancelled = await debug<{ dashing: boolean; action: { id: string | null; phase: string } }>(
+      tpage,
+      `(async () => { await __a.step(2); const s = __a.state(); __a.resume(); return { dashing: s.locomotion.dashing, action: s.hero.action }; })()`,
+    );
+    p(`actions: nova windup blocks dash (${blocked.action.phase}) · recovery cancelled by dash (${cancelled.action.id ?? 'none'})`);
+    if (blocked.dashing) throw new Error('dash cancelled an action during its windup');
+    if (!cancelled.dashing) throw new Error('dash did not cancel the recovery after cancelableAfter');
+
     // Production without ?debug=1 must not expose the API.
     if (errors.length > 0) {
       failed = true;
@@ -451,7 +470,7 @@ async function main(): Promise<void> {
     if (failed) process.exitCode = 1;
     else p('SMOKE PASS');
   } finally {
-    await browser.close();
+    await closeBrowser(browser);
     await preview.stop();
   }
 }
@@ -460,7 +479,10 @@ function p(message: string): void {
   console.log(message);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  // Exit even if a stray handle (browser, preview) would keep the loop alive.
+  .finally(() => process.exit(process.exitCode ?? 0));

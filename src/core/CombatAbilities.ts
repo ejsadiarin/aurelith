@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { Mage } from '../visuals/Mage';
+import type { ActionId } from '../combat/abilityAnims';
 import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
 import type { BreakableTarget } from '../world/Destruction';
@@ -86,52 +87,56 @@ export class CombatAbilities extends PlayerController {
     });
 
     if (cls.basicKind === 'cleave') {
-      this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
-      this.audio.impact(false);
-      this.mage.cast('bolt');
       this.castKind = 'bolt';
       this.castTimer = 0.34;
-      const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
-      const center = this.playerPos.clone().addScaledVector(forward, 2.0);
-      center.y = this.world.heightAt(center.x, center.z) + 0.35;
-      this.strikeQueue.push({
-        source: 'basic',
-        timer: 0.1,
-        kind: 'area',
-        center,
-        radius: 2.8,
-        baseDamage: rawDamage,
-        color: cls.basicColor,
-        heavy: false,
+      this.performAbility('basic', () => {
+        if (!this.pilgrim) return;
+        this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
+        this.audio.impact(false);
+        const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
+        const center = this.playerPos.clone().addScaledVector(forward, 2.0);
+        center.y = this.world.heightAt(center.x, center.z) + 0.35;
+        this.strikeQueue.push({
+          source: 'basic',
+          timer: 0.02,
+          kind: 'area',
+          center,
+          radius: 2.8,
+          baseDamage: rawDamage,
+          color: cls.basicColor,
+          heavy: false,
+        });
       });
       return true;
     }
 
-    this.mage.root.updateMatrixWorld(true);
-    const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
-    const to = new THREE.Vector3(
-      target.pos.x,
-      target.pos.y + target.model.height * (cls.basicKind === 'arrow' ? 0.62 : 0.55),
-      target.pos.z,
-    );
-    this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1);
-    this.audio.cast('bolt');
-    this.mage.cast('bolt');
     this.castKind = 'bolt';
     this.castTimer = 0.4;
-    const rolled = this.rollDamage(rawDamage);
-    const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
-    this.strikeQueue.push({
-      source: 'basic',
-      timer: flight,
-      kind: 'single',
-      center: to.clone(),
-      radius: 0,
-      baseDamage: rolled.damage,
-      color: cls.basicColor,
-      heavy: false,
-      enemy: target,
-      crit: rolled.crit,
+    this.performAbility('basic', () => {
+      if (!this.pilgrim) return;
+      this.mage.root.updateMatrixWorld(true);
+      const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+      const to = new THREE.Vector3(
+        target.pos.x,
+        target.pos.y + target.model.height * (cls.basicKind === 'arrow' ? 0.62 : 0.55),
+        target.pos.z,
+      );
+      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1);
+      this.audio.cast('bolt');
+      const rolled = this.rollDamage(rawDamage);
+      const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+      this.strikeQueue.push({
+        source: 'basic',
+        timer: flight,
+        kind: 'single',
+        center: to.clone(),
+        radius: 0,
+        baseDamage: rolled.damage,
+        color: cls.basicColor,
+        heavy: false,
+        enemy: target,
+        crit: rolled.crit,
+      });
     });
     return true;
   }
@@ -145,44 +150,46 @@ export class CombatAbilities extends PlayerController {
     this.pilgrim.startCooldown('bolt', cls.basicCooldown);
     this.ui.pulseSpell('bolt');
     const groundY = this.world.heightAt(target.x, target.z);
+    this.castKind = 'bolt';
+    this.castTimer = 0.4;
     if (cls.basicKind === 'cleave') {
-      this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
-      this.audio.impact(false);
-      this.mage.cast('bolt');
-      this.castKind = 'bolt';
-      this.castTimer = 0.34;
-      this.strikeQueue.push({
-        source: 'basic',
-        timer: 0.1,
-        kind: 'area',
-        center: new THREE.Vector3(target.x, groundY + target.height * 0.4, target.z),
-        radius: 2.8,
-        baseDamage: rawDamage,
-        color: cls.basicColor,
-        heavy: false,
+      this.performAbility('basic', () => {
+        if (!this.pilgrim) return;
+        this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
+        this.audio.impact(false);
+        this.strikeQueue.push({
+          source: 'basic',
+          timer: 0.02,
+          kind: 'area',
+          center: new THREE.Vector3(target.x, groundY + target.height * 0.4, target.z),
+          radius: 2.8,
+          baseDamage: rawDamage,
+          color: cls.basicColor,
+          heavy: false,
+        });
       });
     } else {
-      this.mage.root.updateMatrixWorld(true);
-      const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
-      const to = new THREE.Vector3(target.x, groundY + target.height * 0.52, target.z);
-      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1);
-      this.audio.cast('bolt');
-      this.mage.cast('bolt');
-      this.castKind = 'bolt';
-      this.castTimer = 0.4;
-      const rolled = this.rollDamage(rawDamage);
-      const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
-      this.strikeQueue.push({
-        source: 'basic',
-        timer: flight,
-        kind: 'single',
-        center: to,
-        radius: 0,
-        baseDamage: rolled.damage,
-        color: cls.basicColor,
-        heavy: false,
-        crit: rolled.crit,
-        scale: 0.56,
+      this.performAbility('basic', () => {
+        if (!this.pilgrim) return;
+        this.mage.root.updateMatrixWorld(true);
+        const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+        const to = new THREE.Vector3(target.x, groundY + target.height * 0.52, target.z);
+        this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1);
+        this.audio.cast('bolt');
+        const rolled = this.rollDamage(rawDamage);
+        const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+        this.strikeQueue.push({
+          source: 'basic',
+          timer: flight,
+          kind: 'single',
+          center: to,
+          radius: 0,
+          baseDamage: rolled.damage,
+          color: cls.basicColor,
+          heavy: false,
+          crit: rolled.crit,
+          scale: 0.56,
+        });
       });
     }
     this.breakTarget = null;
@@ -373,6 +380,20 @@ export class CombatAbilities extends PlayerController {
     return killed;
   }
 
+  /**
+   * Run an ability action (#12): the pose plays now and `release` fires the
+   * gameplay (VFX, sound, damage) on the animation's release marker. Skipped
+   * if the run ended or the pilgrim fell in the meantime.
+   */
+  protected performAbility(id: ActionId, release: () => void): void {
+    this.mage.perform(id, {
+      release: () => {
+        if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
+        release();
+      },
+    });
+  }
+
   protected castFromUI(spell: SpellId): void {
     if (spell === 'bolt') {
       this.tryBasicAttack();
@@ -447,7 +468,9 @@ export class CombatAbilities extends PlayerController {
     this.events.emit('cast', { id: spell, source: 'player', point: targetPos.clone() });
 
     if (isRegistryAbility(spell)) {
-      ABILITIES[spell].cast(this.abilityRuntime, targetPos);
+      this.castKind = spell === 'mend' ? 'heal' : 'bolt';
+      this.castTimer = 0.5;
+      this.performAbility(spell, () => ABILITIES[spell].cast(this.abilityRuntime, targetPos));
     }
 
     if (spell !== 'step' && spell !== 'mend' && spell !== 'nova') {
@@ -497,12 +520,11 @@ export class CombatAbilities extends PlayerController {
     );
     this.vfx.meteor(target, radius, 0xffcf7d);
     this.audio.cast('nova');
-    this.mage.cast('nova');
     this.castKind = 'nova';
     this.castTimer = 0.55;
     this.strikeQueue.push({
       source: 'starfall',
-      timer: 0.84,
+      timer: 0.6,
       kind: 'area',
       center: target.clone(),
       radius,
@@ -520,10 +542,9 @@ export class CombatAbilities extends PlayerController {
     const radius = 6.1 * this.pilgrim.stats.novaScale;
     const damage = this.pilgrim.stats.spellPower * 1.35 * this.pilgrim.stats.novaScale;
     this.spellFlourish(0x8ef3e2, 1.25);
-    this.mage.cast('nova');
     this.castKind = 'nova';
     this.castTimer = 0.55;
-    this.pendingNovas.push({ timer: 0.34, radius, damage });
+    this.pendingNovas.push({ timer: 0.1, radius, damage });
   }
 
   protected castBeam(target: THREE.Vector3): void {
@@ -541,11 +562,10 @@ export class CombatAbilities extends PlayerController {
       .add(new THREE.Vector3(0, 1.1, 0));
     this.spellFlourish(0xffd37d, 1.25);
     this.audio.cast('beam');
-    this.mage.cast('beam');
     this.castKind = 'beam';
     this.castTimer = 0.6;
     this.pendingBeams.push({
-      timer: 0.28,
+      timer: 0.06,
       from,
       end,
       damage: this.pilgrim.stats.spellPower * 3.15,
@@ -559,7 +579,6 @@ export class CombatAbilities extends PlayerController {
     this.spellFlourish(0xa9f5c8, 1);
     this.vfx.heal(this.playerPos.clone());
     this.audio.cast('heal');
-    this.mage.cast('heal');
     this.castKind = 'heal';
     this.castTimer = 0.5;
     if (healed > 0) {
@@ -593,7 +612,7 @@ export class CombatAbilities extends PlayerController {
     }
     this.cancelCleave();
     this.chargeState.begin(spell);
-    this.mage.cast(spell === 'rasengan' ? 'bolt' : 'beam');
+    this.mage.setCharge(spell, 0);
     this.castKind = spell === 'rasengan' ? 'bolt' : 'beam';
     this.castTimer = 0.42;
     this.audio.ui();
@@ -616,6 +635,7 @@ export class CombatAbilities extends PlayerController {
     const spell = this.chargeState.spell;
     if (!spell) return;
     const ratio = this.chargeState.update(dt);
+    this.mage.setCharge(spell, ratio);
     this.mage.root.updateMatrixWorld(true);
     const at = this.mage.staffOrb.getWorldPosition(_vecA);
     const radius = spell === 'rasengan' ? 0.28 + ratio * 1.5 : 0.16 + ratio * 0.3;
@@ -651,6 +671,7 @@ export class CombatAbilities extends PlayerController {
 
   protected cancelCharge(): void {
     const spell = this.chargeState.cancel();
+    this.mage.setCharge(null);
     if (!spell) return;
     this.vfx.setChargeOrb(spell, null, 0, 0);
     this.ui.setCharge(null);
@@ -682,9 +703,10 @@ export class CombatAbilities extends PlayerController {
       point: this.playerPos.clone(),
     });
 
-    if (spell === 'zoltraak') this.fireZoltraak(ratio);
-    else if (spell === 'rasengan') this.fireRasengan(ratio);
-    else this.fireThunder(ratio);
+    this.mage.setCharge(null);
+    if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio));
+    else if (spell === 'rasengan') this.performAbility('rasengan', () => this.fireRasengan(ratio));
+    else this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio));
 
     const extra = spell === 'zoltraak' && ratio >= 0.55 ? 1.8 : spell === 'thunder' && ratio >= 0.62 ? 1.6 : 0;
     this.pilgrim.startCooldown(spell, meta.cooldown + extra + ratio * (spell === 'rasengan' ? 1.2 : 0));
@@ -703,7 +725,6 @@ export class CombatAbilities extends PlayerController {
     this.vfx.wardImpact(this.playerPos.clone(), 3.2, false);
     this.audio.cast('nova');
     this.audio.impact(false);
-    this.mage.cast('nova');
     this.castKind = 'nova';
     this.castTimer = 0.7;
     this.combatTimer = 6;
@@ -766,7 +787,6 @@ export class CombatAbilities extends PlayerController {
     this.vfx.arcaneLaser(from, end, ARCANE, charged ? 0.14 : 0.3, charged ? 0 : 0.55, charged);
     this.audio.cast('beam');
     this.audio.impact(charged);
-    this.mage.cast('beam');
     this.castKind = 'beam';
     this.castTimer = charged ? 0.85 : 0.55;
 
@@ -830,7 +850,6 @@ export class CombatAbilities extends PlayerController {
     this.vfx.rasenganOrb(from, target, radius, charged);
     this.audio.cast('bolt');
     this.audio.impact(charged);
-    this.mage.cast('bolt');
     this.castKind = 'bolt';
     this.castTimer = 0.48;
     this.strikeQueue.push({
@@ -857,7 +876,6 @@ export class CombatAbilities extends PlayerController {
     const aim = this.getAimTarget('thunder', 28);
     this.castKind = 'beam';
     this.castTimer = charged ? 0.95 : 0.52;
-    this.mage.cast('beam');
 
     if (!charged) {
       const first =
@@ -1132,35 +1150,37 @@ export class CombatAbilities extends PlayerController {
     this.pilgrim.startCooldown('cleave', meta.cooldown);
     this.ui.pulseSpell('cleave');
     this.combatTimer = 6;
-    this.mage.cast('beam');
     this.castKind = 'beam';
     this.castTimer = 0.62;
 
-    const path = points.map((point) => ({ x: point.x, z: point.z }));
-    this.events.emit('cast', { id: 'cleave', source: 'player', point: points[points.length - 1].clone() });
-    const damage = this.pilgrim.stats.spellPower * 4.6;
-    const targets = this.enemiesAlongPath(points, 1.25);
-    for (const enemy of targets) {
-      const rolled = this.rollDamage(damage);
-      this.applyHit(enemy, rolled.damage, rolled.crit, 'cleave', 'heavy');
-      enemy.slowFactor = Math.min(enemy.slowFactor, 0.72);
-      enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
-    }
-    const vfxPoints = points.map(
-      (point) => new THREE.Vector3(point.x, this.world.heightAt(point.x, point.z) + 0.72, point.z),
-    );
-    this.vfx.cleaveSlash(vfxPoints, 0xf2a8d2, 0.62);
-    this.world.damageDestructionPath(path, 1.35, damage, {
-      heavy: true,
-      color: 0xf2a8d2,
-      cutDepth: 0.86,
+    this.performAbility('cleave', () => {
+      if (!this.pilgrim) return;
+      const path = points.map((point) => ({ x: point.x, z: point.z }));
+          this.events.emit('cast', { id: 'cleave', source: 'player', point: points[points.length - 1].clone() });
+          const damage = this.pilgrim.stats.spellPower * 4.6;
+          const targets = this.enemiesAlongPath(points, 1.25);
+          for (const enemy of targets) {
+            const rolled = this.rollDamage(damage);
+            this.applyHit(enemy, rolled.damage, rolled.crit, 'cleave', 'heavy');
+            enemy.slowFactor = Math.min(enemy.slowFactor, 0.72);
+            enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
+          }
+          const vfxPoints = points.map(
+            (point) => new THREE.Vector3(point.x, this.world.heightAt(point.x, point.z) + 0.72, point.z),
+          );
+          this.vfx.cleaveSlash(vfxPoints, 0xf2a8d2, 0.62);
+          this.world.damageDestructionPath(path, 1.35, damage, {
+            heavy: true,
+            color: 0xf2a8d2,
+            cutDepth: 0.86,
+          });
+          this.audio.cast('beam');
+          this.audio.impact(true);
+          this.shake(0.38, 0.48);
+          this.combatKick(5.2);
+          this.impactFrame('critical', '#f2a8d2');
+          this.fireHint('cleave-cut', 'The line remembers. Terrain, timber and Hollow share the same cut.', 4800);
     });
-    this.audio.cast('beam');
-    this.audio.impact(true);
-    this.shake(0.38, 0.48);
-    this.combatKick(5.2);
-    this.impactFrame('critical', '#f2a8d2');
-    this.fireHint('cleave-cut', 'The line remembers. Terrain, timber and Hollow share the same cut.', 4800);
   }
 
   protected enemiesAlongPath(points: THREE.Vector3[], width: number): Enemy[] {
@@ -1227,7 +1247,6 @@ export class CombatAbilities extends PlayerController {
       0x9ff6e7,
     );
     this.audio.cast('bolt');
-    this.mage.cast('bolt');
     this.castKind = 'bolt';
     this.castTimer = 0.32;
     this.shake(0.1, 0.22);

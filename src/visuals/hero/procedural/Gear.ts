@@ -37,6 +37,8 @@ export interface ClassKit {
   upright?: Upright;
   /** Spell origin (`Mage.staffOrb` parent). */
   focus: THREE.Object3D;
+  /** Weapon tip for smears (#12); its parent's origin is the grip. */
+  tip?: THREE.Object3D;
   cape: CapeSpec | null;
 }
 
@@ -150,7 +152,7 @@ function buildStaff(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object
 }
 
 /** Sunblade longsword along +Y from the grip. */
-function buildSword(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D } {
+function buildSword(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D; tip: THREE.Object3D } {
   const group = new THREE.Group();
   group.name = 'sword';
   const grip = mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.2, 7), m.leather);
@@ -186,7 +188,11 @@ function buildSword(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object
   focus.name = 'sword-focus';
   focus.position.y = 0.16;
   group.add(focus);
-  return { group, focus };
+  const tip = new THREE.Object3D();
+  tip.name = 'sword-tip';
+  tip.position.y = 1.0;
+  group.add(tip);
+  return { group, focus, tip };
 }
 
 /** Round crimson shield, face along +Z, centre at the origin. */
@@ -501,6 +507,7 @@ export function buildClassKits(ctx: KitContext): ClassKits {
   placeInHand(gripR, sword.group);
   warrior.objects.push(sword.group);
   warrior.focus = sword.focus;
+  warrior.tip = sword.tip;
   const lowerArmL = bones.get('lowerarm_l');
   if (lowerArmL && gripL) {
     const shield = buildShield(m);

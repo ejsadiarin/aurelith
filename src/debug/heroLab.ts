@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { AssetLoader } from '../assets/AssetLoader';
 import type { ClassId, HeroId } from '../game/types';
-import { Mage, type GraphActionId, type MageMotion } from '../visuals/Mage';
+import { Mage, type ActionId, type MageActionId, type MageMotion } from '../visuals/Mage';
 
 interface Slot {
   mage: Mage;
@@ -115,7 +115,7 @@ function drive(next: Partial<MageMotion> & { travel?: boolean }): void {
   travel = next.travel ?? travel;
 }
 
-function act(id: GraphActionId | 'hurt'): void {
+function act(id: MageActionId): void {
   for (const slot of slots) {
     if (id === 'hurt') slot.mage.hurt();
     else slot.mage.play(id);
@@ -142,6 +142,43 @@ function slope(deg: number): void {
 /** Feet clearances (m) above the ground for each hero. */
 function feet(): unknown[] {
   return slots.map((slot) => (slot.mage.animState() as { feet?: unknown }).feet ?? null);
+}
+
+const _qa = new THREE.Quaternion();
+const _qr = new THREE.Quaternion();
+const lastBoneQ = new Map<THREE.Object3D, THREE.Quaternion>();
+
+/** Largest per-bone rotation (degrees, hero space) since the previous call: pose-pop detector. */
+function poseDelta(): { degrees: number; bone: string } {
+  const mage = slots[0]?.mage;
+  const rig = mage?.rig;
+  if (!mage || !rig) return { degrees: 0, bone: '' };
+  mage.root.updateMatrixWorld(true);
+  mage.root.getWorldQuaternion(_qr).invert();
+  let worst = 0;
+  let name = '';
+  for (const bone of rig.bones.values()) {
+    if (/leaf|index|middle|pinky|ring|thumb/.test(bone.name)) continue;
+    bone.getWorldQuaternion(_qa).premultiply(_qr);
+    const last = lastBoneQ.get(bone);
+    if (last) {
+      const deg = (last.angleTo(_qa) * 180) / Math.PI;
+      if (deg > worst) {
+        worst = deg;
+        name = bone.name;
+      }
+      last.copy(_qa);
+    } else lastBoneQ.set(bone, _qa.clone());
+  }
+  return { degrees: worst, bone: name };
+}
+
+/** Ability actions fired with their release time (s after perform), for the #12 contact sheet. */
+const releases: Array<{ id: string; at: number }> = [];
+
+function perform(id: ActionId): void {
+  const start = elapsed;
+  for (const slot of slots) slot.mage.perform(id, { release: () => releases.push({ id, at: elapsed - start }) });
 }
 
 function advance(dt: number): void {
@@ -211,7 +248,7 @@ function setFollow(offset: { x: number; y: number; z: number } | null): void {
   follow = offset;
 }
 
-const lab = { ready: false, follow: setFollow, setup, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
+const lab = { ready: false, follow: setFollow, perform, releases, poseDelta, setup, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
 (window as unknown as { __lab: typeof lab }).__lab = lab;
 
 addEventListener('resize', () => {

@@ -127,9 +127,9 @@ export class SkinnedCape {
     _up.set(0, 1, 0).applyQuaternion(_q);
     const torsoPitch = Math.atan2(_up.z, _up.y);
     const forward = Math.max(0, input.localVelocityZ);
-    const lift = clamp(forward * 0.085, 0, 0.95) + clamp(-input.verticalSpeed * 0.05, -0.15, 0.5) + input.flight * 0.35;
+    const lift = clamp(forward * 0.085, 0, 0.95) + clamp(-input.verticalSpeed * 0.05, -0.15, 0.5) + input.flight * 0.35 + (input.charge ?? 0) * 0.7;
     const side = clamp(-input.localVelocityX * 0.05, -0.3, 0.3) + clamp(input.turnRate * 0.05, -0.25, 0.25);
-    const flutterAmp = 0.025 + Math.min(0.09, forward * 0.012);
+    const flutterAmp = 0.025 + Math.min(0.09, forward * 0.012) + (input.charge ?? 0) * 0.08;
     for (let i = 1; i < JOINTS; i++) {
       const share = i / (JOINTS - 1);
       const target =

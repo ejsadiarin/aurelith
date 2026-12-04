@@ -129,6 +129,12 @@ const CLIPS = [
   'Pistol_Aim_Neutral',
   'Interact',
   'Crouch_Idle_Loop',
+  // #12 ability poses
+  'Pistol_Shoot',
+  'Pistol_Idle_Loop',
+  'Fixing_Kneeling',
+  'Push_Loop',
+  'Idle_Torch_Loop',
   // UAL 2
   'Hit_Knockback',
   'LayToIdle',
@@ -148,6 +154,10 @@ const CLIPS = [
   'NinjaJump_Idle_Loop',
   'NinjaJump_Land',
   'Yes',
+  'Farm_PlantSeed',
+  'Melee_Hook',
+  'TreeChopping_Loop',
+  'Consume',
 ];
 
 /** Bones whose translation tracks survive; every other bone keeps its own rest length. */

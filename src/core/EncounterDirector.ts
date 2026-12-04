@@ -534,7 +534,15 @@ export class EncounterDirector extends TidalStance {
     });
     this.combatTimer = 6;
     this.hurtTimer = 0.45;
-    this.mage.hurt();
+    // Heavy blows that take a real chunk knock the pilgrim down (i-frames while
+    // down, root-locked until the get-up); everything else flinches away from
+    // the source (#12).
+    if (heavy && !result.died && result.actual >= this.pilgrim.stats.maxHp * 0.18) {
+      this.mage.knockdown(source);
+      this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.9);
+    } else {
+      this.mage.hurt(source);
+    }
     this.audio.hurt();
     this.ui.flashDamage();
     this.shake(heavy ? 0.5 : 0.22, heavy ? 0.6 : 0.3);

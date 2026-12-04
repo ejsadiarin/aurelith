@@ -58,6 +58,9 @@ export class PlayerController extends CameraDirector {
     const length = Math.hypot(dx, dz);
     _intent.dirX = length > 1e-6 ? dx / length : 0;
     _intent.dirZ = length > 1e-6 ? dz / length : 0;
+    // Root-locked arts (Hollow Purple, Rasengan, Honoikazuchi) and knockdowns
+    // hold the pilgrim still; the direction is kept so the turn reads.
+    if (this.mage?.rootLocked) _intent.magnitude = 0;
     return _intent;
   }
 
@@ -156,6 +159,7 @@ export class PlayerController extends CameraDirector {
 
   /** Clear locomotion, jump and lean state (new journey, respawn, teleport). */
   protected resetLocomotion(): void {
+    this.mage?.abortActions();
     this.loco.reset(this.playerFacing);
     this.jumpWindup = 0;
     this.jumpBuffer = 0;
@@ -325,7 +329,9 @@ export class PlayerController extends CameraDirector {
       this.mode !== 'playing' ||
       this.ui.hasOpenPanel() ||
       this.pilgrim.dead ||
-      this.flight.active
+      this.flight.active ||
+      this.mage.rootLocked ||
+      !this.mage.tryCancelAction()
     ) {
       return;
     }
@@ -518,7 +524,10 @@ export class PlayerController extends CameraDirector {
       this.ui.hasOpenPanel() ||
       this.pilgrim.dead ||
       this.dash ||
-      this.dashCooldown > 0
+      this.dashCooldown > 0 ||
+      this.mage.rootLocked ||
+      // Dash cancels an art's recovery, but only after its cancel window opens (#12).
+      !this.mage.tryCancelAction()
     ) {
       return;
     }

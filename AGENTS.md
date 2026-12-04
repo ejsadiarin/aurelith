@@ -41,6 +41,7 @@ and walk beneath the Crownless Arch.
 | `src/core/DetailLod.ts` | distance-based mesh LOD and shadow pruning |
 | `src/combat/AbilityRegistry.ts` | data table for spell cost/cooldown/weight/cast |
 | `src/combat/CombatScheduler.ts` | one timeline for delayed combat actions |
+| `src/combat/AnimEvents.ts`, `src/combat/abilityAnims.ts` | ability action timeline (windup → release → active → recovery, cancel window, root lock, markers that fire gameplay) and the per-art clip/timing table |
 | `src/combat/HitResolver.ts` | cone/path/line/radius hit queries |
 | `src/combat/damage.ts` | pure, seeded damage-roll helper |
 | `src/combat/FeedbackDirector.ts` | impact profiles, hitstop, trauma, knockback, damage numbers |
@@ -50,7 +51,7 @@ and walk beneath the Crownless Arch.
 | `src/visuals/hero/HeroRig.ts` | skinned hero: Quaternius body + outfits on the UAL skeleton, toon materials, class kits, body trim |
 | `src/visuals/hero/AnimGraph.ts`, `locomotionBlend.ts` | animation state machine (base/upper/additive layers, crossfade stack, phase-synced speed-matched gait blend space, head stabilisation, idle fidgets) |
 | `src/visuals/hero/FootIk.ts` | terrain foot IK: pelvis drop, analytic two-bone legs, foot-to-normal tilt, stance foot locking (toe-ball) |
-| `src/visuals/hero/procedural/*` | cape (spring chain), skirt, staff/sword/shield/bow/armour (`Gear.ts`), staff crystal FX, no-assets fallback |
+| `src/visuals/hero/procedural/*` | cape (spring chain), skirt, staff/sword/shield/bow/armour (`Gear.ts`), staff crystal FX, weapon smear (`SmearTrail.ts`), no-assets fallback |
 | `hero-lab.html`, `src/debug/heroLab.ts` | dev-only hero lab: clip review, contact sheets, portrait framing (`window.__lab`) |
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
 | `src/visuals/EnemyModels.ts` | Hollow wisp, golem and Warden models |
@@ -151,6 +152,10 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   frames ≤ 2), jump anticipation/apex/variable height, the dash, and planted-foot drift per stance
   for walk/jog/sprint (≤ 3 cm median, from `__aurelith.state().hero.feet`). Tuning lives in `LOCOMOTION`
   (`src/game/Locomotion.ts`).
+- Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
+  `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
+  bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.
+  Gameplay fires from `Mage.perform(id, { release })`; add arts to `ACTION_ANIMS`.
 - **Training Grounds (`?play=1&training=1`) is the canonical place to verify combat tickets.**
   Spawn dummies, toggle rules and read the DPS meter through the debug API (below). The smoke
   test also enters the Grounds from the title button, hits every dummy type, checks the hitbox

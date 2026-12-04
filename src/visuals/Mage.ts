@@ -14,11 +14,14 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { ClassId, HeroId } from '../game/types';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { applyFade, clamp, collectFadeEntries, damp, wrapAngle, type FadeEntry } from './characters/ProceduralKit';
+import { ActionTimeline, actionLength, type ActionAnim, type ActionHandlers } from '../combat/AnimEvents';
+import { ACTION_ANIMS, BASIC_ANIMS, CHARGE_LOOPS, COMBO_WINDOW, type ActionId } from '../combat/abilityAnims';
 import type { CastKind, GraphActionId, PlayOptions } from './hero/AnimGraph';
 import type { GroundSampler } from './hero/FootIk';
 import { HeroRig, type OutfitTexture, type RigInput } from './hero/HeroRig';
 import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from './hero/heroMaterials';
 import { FallbackHero } from './hero/procedural/FallbackHero';
+import { SmearTrail } from './hero/procedural/SmearTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
 
 export interface MageMotion {
@@ -54,13 +57,26 @@ export interface MageMotion {
   victory?: boolean;
 }
 
-export type { CastKind, GraphActionId, PlayOptions };
+export type { CastKind, GraphActionId, PlayOptions, ActionId, ActionHandlers };
+
+/** `Mage.play()` ids: graph one-shots plus the legacy cast kinds. */
+export type MageActionId = GraphActionId | `cast_${CastKind}`;
+
+/** Legacy `cast(kind)` → an ability action with no gameplay handlers. */
+const CAST_ACTION: Record<CastKind, Exclude<ActionId, 'basic'> | 'basic'> = {
+  bolt: 'basic',
+  nova: 'nova',
+  beam: 'beam',
+  heal: 'mend',
+};
 
 const HERO_IDS: readonly HeroId[] = ['seraphine', 'elian'];
 const CLASS_IDS: readonly ClassId[] = ['mage', 'warrior', 'ranger'];
 
 /** Seconds a cast keeps the staff glow and palm rune lit. */
 const CAST_DURATION: Record<CastKind, number> = { bolt: 0.9, nova: 1.5, beam: 1.15, heal: 1.55 };
+/** Minimum seconds the staff glow holds for an action. */
+const GLOW_MIN = 0.6;
 
 const OUTFIT_TEXTURES: Record<OutfitTexture, string> = {
   dawnsworn: 'hero-tex-dawnsworn',
@@ -69,6 +85,8 @@ const OUTFIT_TEXTURES: Record<OutfitTexture, string> = {
 };
 
 const _velocity = new THREE.Vector3();
+const _smearBase = new THREE.Vector3();
+const _smearTip = new THREE.Vector3();
 const _position = new THREE.Vector3();
 
 export class Mage {
@@ -79,6 +97,8 @@ export class Mage {
   private readonly spin = new THREE.Group();
   private readonly mats: HeroMaterials;
   private readonly fx: StaffFx;
+  private readonly smear = new SmearTrail();
+  private smearing = false;
   private readonly rigs: Partial<Record<HeroId, HeroRig>> = {};
   private fallback: FallbackHero | null;
   private fadeEntries: FadeEntry[] = [];
@@ -99,6 +119,15 @@ export class Mage {
 
   private castKind: CastKind | null = null;
   private castTime = 0;
+  private glowFor = 0;
+  /** Ability timeline (#12): release markers fire gameplay on the pose clock. */
+  private readonly timeline = new ActionTimeline();
+  private actionKey = 0;
+  private stageClip = '';
+  private basicIndex = 0;
+  private basicIdle = Infinity;
+  private chargeSpell: 'zoltraak' | 'rasengan' | 'thunder' | null = null;
+  private chargeRatio = 0;
   private motionCastLast: CastKind | null = null;
   private motionHurtLast = false;
   private spellGlow = 0;
@@ -131,6 +160,7 @@ export class Mage {
     this.fadeEntries = collectFadeEntries(this.root);
     this.setFacing(0, true);
     scene.add(this.root);
+    scene.add(this.smear.mesh);
   }
 
   /**
@@ -205,21 +235,96 @@ export class Mage {
     }
   }
 
+  /** Legacy cast: plays the matching ability pose without gameplay handlers. */
   cast(kind: CastKind): void {
-    this.startCast(kind);
+    this.perform(CAST_ACTION[kind]);
   }
 
-  /** Play a named graph action (#12 adds class attack sets). */
-  play(actionId: GraphActionId, opts?: PlayOptions): void {
+  /**
+   * Run an ability action (#12). `handlers.release` (and any other markers in
+   * the action's `events`) fire from Mage.update when the pose crosses them.
+   * Starting an action while another is pending fires its markers first.
+   */
+  perform(id: ActionId, handlers: ActionHandlers = {}): void {
+    let spec: ActionAnim;
+    if (id === 'basic') {
+      const set = BASIC_ANIMS[this.classId];
+      // Mage alternates hands every bolt; the Sunblade chains while the window is open.
+      const chained = this.basicIdle < COMBO_WINDOW;
+      this.basicIndex = chained || this.classId === 'mage' ? (this.basicIndex + 1) % set.length : 0;
+      spec = set[this.basicIndex];
+      this.basicIdle = 0;
+    } else {
+      spec = ACTION_ANIMS[id];
+    }
+    this.timeline.start(id, spec, handlers);
+    this.actionKey++;
+    this.stageClip = '';
+    this.castKind = id === 'mend' ? 'heal' : 'bolt';
+    this.castTime = 0;
+    this.glowFor = Math.max(GLOW_MIN, actionLength(spec));
+    this.spellGlow = Math.max(this.spellGlow, 0.35);
+  }
+
+  /** Graph one-shots (hurt, knockdown, death, victory, fidget, interact, idle) or a legacy cast id. */
+  play(actionId: MageActionId, opts?: PlayOptions): void {
     if (actionId.startsWith('cast_')) {
-      this.startCast(actionId.slice(5) as CastKind, opts);
+      this.cast(actionId.slice(5) as CastKind);
       return;
     }
-    this.rig?.graph.play(actionId, opts);
+    if (actionId === 'idle') this.timeline.abort();
+    this.rig?.graph.play(actionId as GraphActionId, opts);
   }
 
-  hurt(): void {
-    this.rig?.graph.play('hurt');
+  /** A hit reaction; `from` (world) makes the flinch directional. */
+  hurt(from?: THREE.Vector3): void {
+    const rig = this.rig;
+    if (!rig) return;
+    if (from) {
+      // Push direction: from the source toward the hero, in hero-local space.
+      const dx = this.root.position.x - from.x;
+      const dz = this.root.position.z - from.z;
+      const sin = Math.sin(this.currentFacing);
+      const cos = Math.cos(this.currentFacing);
+      rig.graph.flinchFrom(dx * cos - dz * sin, dx * sin + dz * cos);
+    }
+    rig.graph.play('hurt');
+  }
+
+  /** Heavy hit: fall and get up. Root-locked while down. */
+  knockdown(from?: THREE.Vector3): void {
+    this.timeline.abort();
+    this.hurt(from);
+    this.rig?.graph.play('knockdown');
+  }
+
+  /** Hold a charge loop (Zoltraak, Rasengan, Thunder) with intensity 0..1; null releases it. */
+  setCharge(spell: 'zoltraak' | 'rasengan' | 'thunder' | null, ratio = 0): void {
+    this.chargeSpell = spell;
+    this.chargeRatio = ratio;
+    this.rig?.graph.setCharge(spell ? CHARGE_LOOPS[spell] : null, ratio);
+  }
+
+  /** Dash/jump cancel: true when no action blocks it (the recovery is cancelled). */
+  tryCancelAction(): boolean {
+    return this.timeline.tryCancel();
+  }
+
+  /** Drop pending actions without firing them (death, respawn, run reset). */
+  abortActions(): void {
+    this.timeline.abort();
+    this.setCharge(null);
+    this.rig?.graph.setAction(null);
+  }
+
+  /** Big arts and knockdowns hold the player still. */
+  get rootLocked(): boolean {
+    return this.timeline.rootLocked || this.rig?.graph.state === 'knockdown';
+  }
+
+  /** Current action (debug/metrics). */
+  get action(): { id: string | null; phase: string; time: number; cancelable: boolean } {
+    return { id: this.timeline.id, phase: this.timeline.phase, time: this.timeline.time, cancelable: this.timeline.cancelable };
   }
 
   setTransparent(alpha: number): void {
@@ -229,17 +334,17 @@ export class Mage {
   update(dt: number, elapsed: number, motion: MageMotion): void {
     dt = clamp(dt, 0, 1 / 20);
 
-    // External cast/hurt triggers (idempotent per state change).
-    if (motion.casting !== null) {
-      if (motion.casting !== this.motionCastLast && !(this.castKind === motion.casting && this.castTime < CAST_DURATION[motion.casting])) {
-        this.startCast(motion.casting);
-      }
-      this.motionCastLast = motion.casting;
-    } else {
-      this.motionCastLast = null;
+    // Legacy motion.casting (castTimer) only lights the staff; the pose comes
+    // from perform(). Hurt still triggers on its rising edge.
+    if (motion.casting !== null && motion.casting !== this.motionCastLast && this.timeline.id === null) {
+      this.castKind = motion.casting;
+      this.castTime = 0;
+      this.glowFor = CAST_DURATION[motion.casting];
     }
+    this.motionCastLast = motion.casting;
     if (motion.hurt && !this.motionHurtLast) this.hurt();
     this.motionHurtLast = motion.hurt;
+    if (motion.dead) this.abortActions();
 
     // Facing: shortest-angle damped turn.
     const before = this.currentFacing;
@@ -273,13 +378,31 @@ export class Mage {
     this.flightW = clamp(motion.flight ?? 0, 0, 1);
 
     // Cast glow clocks.
+    // Ability timeline: fires release markers, then poses the action.
+    this.basicIdle += dt;
+    this.timeline.update(dt);
+    const pose = this.timeline.pose();
+    const spec = this.timeline.spec;
+    if (pose && spec) {
+      if (pose.clip !== this.stageClip) {
+        this.stageClip = pose.clip;
+        this.actionKey++;
+      }
+      this.rig?.graph.setAction({ clip: pose.clip, time: pose.time, layer: spec.layer, key: this.actionKey });
+    } else {
+      this.stageClip = '';
+      this.rig?.graph.setAction(null);
+    }
+    if (this.chargeSpell) this.rig?.graph.setCharge(CHARGE_LOOPS[this.chargeSpell], this.chargeRatio);
     if (this.castKind) {
       this.castTime += dt;
-      if (this.castTime >= CAST_DURATION[this.castKind]) this.castKind = null;
+      if (this.castTime >= this.glowFor) this.castKind = null;
     }
     const casting = this.castKind !== null;
     this.spellGlow = damp(this.spellGlow, casting ? 1 : 0, casting ? 13 : 4, dt);
-    this.palmIntensity = damp(this.palmIntensity, casting && this.classId === 'mage' ? 1 : 0, casting ? 14 : 5, dt);
+    const charging = this.chargeSpell !== null;
+    this.spellGlow = Math.max(this.spellGlow, charging ? 0.4 + 0.6 * this.chargeRatio : 0);
+    this.palmIntensity = damp(this.palmIntensity, (casting || charging) && this.classId === 'mage' ? 1 : 0, casting ? 14 : 5, dt);
 
     const input = this.rigInput;
     const sin = Math.sin(this.currentFacing);
@@ -296,11 +419,13 @@ export class Mage {
     input.localVelocityX = this.velocity.x * cos - this.velocity.z * sin;
     input.localVelocityZ = this.velocity.x * sin + this.velocity.z * cos;
     input.elapsed = elapsed;
+    input.charge = this.chargeSpell ? this.chargeRatio : 0;
 
     const rig = this.rig;
     if (rig) rig.update(dt, input);
     else this.fallback?.update(dt, this.speedSmoothed);
     this.fx.update(dt, elapsed, this.spellGlow, this.palmIntensity, this.alphaApplied);
+    this.updateSmear(dt);
   }
 
   /** Smoothed 0..1 levitation blend (read-only, useful for debugging). */
@@ -324,22 +449,38 @@ export class Mage {
   /** Graph state for the debug API and clip review. */
   animState(): Record<string, unknown> {
     const rig = this.rig;
-    return rig ? { skinned: true, hero: this.hero, classId: this.classId, ...rig.graph.debug(), feet: rig.feet() } : { skinned: false };
+    return rig
+      ? { skinned: true, hero: this.hero, classId: this.classId, ...rig.graph.debug(), feet: rig.feet(), action: this.action, rootLocked: this.rootLocked }
+      : { skinned: false, action: this.action };
   }
 
   dispose(): void {
     for (const rig of Object.values(this.rigs)) rig?.dispose();
     this.fallback?.dispose();
     this.fx.dispose();
+    this.smear.dispose();
     disposeHeroMaterials(this.mats);
     this.root.removeFromParent();
   }
 
-  private startCast(kind: CastKind, opts?: PlayOptions): void {
-    this.castKind = kind;
-    this.castTime = 0;
-    this.spellGlow = Math.max(this.spellGlow, 0.35);
-    this.rig?.graph.play(`cast_${kind}`, opts);
+  /** Sweep the weapon smear through a swing's active window. */
+  private updateSmear(dt: number): void {
+    const spec = this.timeline.spec;
+    const tip = this.rig?.tip ?? null;
+    const emitting = Boolean(spec?.smear && tip?.parent && this.timeline.phase === 'active');
+    if (emitting && tip?.parent) {
+      if (!this.smearing) {
+        const tidal = (this.timeline.id ?? '').startsWith('tidal');
+        this.smear.begin(tidal ? 0x8fe3ff : this.classId === 'warrior' ? 0xfff0c8 : 0xffdf9a);
+      }
+      // Only the outer blade sweeps: the band starts 45% of the way out.
+      tip.parent.getWorldPosition(_smearBase);
+      tip.getWorldPosition(_smearTip);
+      _smearBase.lerp(_smearTip, 0.45);
+      this.smear.push(_smearBase, _smearTip);
+    }
+    this.smearing = emitting;
+    this.smear.update(dt, emitting);
   }
 
   private applyLook(): void {

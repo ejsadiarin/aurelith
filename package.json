@@ -21,7 +21,9 @@
     "assets:inspect": "tsx scripts/assets/inspect.ts",
     "assets:optimize": "tsx scripts/assets/optimize.ts",
     "assets:hero": "tsx scripts/assets/build-hero.ts",
-    "portraits": "tsx scripts/render-portraits.ts"
+    "portraits": "tsx scripts/render-portraits.ts",
+    "ability:sheet": "tsx scripts/ability-sheet.ts",
+    "pose:pop": "tsx scripts/pose-pop.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

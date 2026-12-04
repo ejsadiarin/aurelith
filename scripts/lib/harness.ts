@@ -114,3 +114,16 @@ export async function openGame(page: Page, baseUrl: string, query = ''): Promise
 export async function debug<T = unknown>(page: Page, expression: string): Promise<T> {
   return page.evaluate(`(async () => { const __a = window.__aurelith; return (${expression}); })()`) as Promise<T>;
 }
+
+/**
+ * Close a browser without hanging the script: SwiftShader Chromium sometimes
+ * never resolves close(), which left smoke runs alive for hours after PASS.
+ */
+export async function closeBrowser(browser: { close: () => Promise<void>; process?: () => { kill: (signal?: string) => boolean } | null }): Promise<void> {
+  const closed = browser.close().then(
+    () => true,
+    () => false,
+  );
+  const ok = await Promise.race([closed, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000))]);
+  if (!ok) browser.process?.()?.kill('SIGKILL');
+}
