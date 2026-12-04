@@ -26,6 +26,10 @@ and walk beneath the Crownless Arch.
 | `src/core/CameraDirector.ts` | follow/title/intro/victory camera, FOV/roll kicks, trauma shake |
 | `src/core/PlayerController.ts` | locomotion input/collision, facing, jump, dash, body lean, flight integration |
 | `src/game/Locomotion.ts` | pure locomotion model + `LOCOMOTION` tuning (accel, gaits, turn rates, pivot, slopes, jump, dash) |
+| `src/core/settings.ts` | typed settings store (`aurelith.settings.v1`): schema, presets, validation, legacy migration, `on()` |
+| `src/core/bindings.ts` | rebindable action table, contexts, conflict swaps, key labels |
+| `src/core/SettingsLayer.ts` | applies settings live to renderer/world/post/audio/input/HUD; settings debug API |
+| `src/ui/SettingsSheet.ts`, `src/ui/strings.ts` | tabbed settings sheet with key capture; UI string table |
 | `src/core/cameraMath.ts` | critically damped `smoothDamp` springs and framerate-independent sway |
 | `src/visuals/Afterimages.ts` | pooled dash afterimage ghosts |
 | `src/core/InputController.ts` | keyboard/pointer intents, targeting, aim markers, click-to-move |
@@ -162,6 +166,11 @@ a.setSeed(42); a.setTimeScale(0.25); a.perf();
 a.pause(); await a.step(30);  // deterministic frame stepping for captures
 a.camera({ x: 0, y: 8, z: 24 }, { x: 0, y: 1, z: 0 }); a.clearCamera();
 await a.screenshotReady(2);
+
+// Settings (#9)
+a.settings.set('graphics.shadows', 'off'); a.settings.preset('low');
+a.settings.effects();                // what each system actually applied
+a.settings.open('controls'); a.settings.close(); a.settings.reset();
 
 // Training Grounds (#7): start({ training: true }) or ?play=1&training=1
 a.start({ training: true });

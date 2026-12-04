@@ -817,6 +817,10 @@ export class Destruction {
     this.debris.setQuality(scale);
   }
 
+  setDebrisBudget(maxActive: number): void {
+    this.debris.setBudget(maxActive);
+  }
+
   get propCount(): number {
     return this.props.length;
   }

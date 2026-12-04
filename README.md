@@ -77,8 +77,11 @@ npm run preview    # serve the production build
 | `Esc` | Journal / close |
 | `M` | Mute (also on the title screen) |
 | `T` | Training panel (Training Grounds and sandbox runs) |
+| `F10` / cog icon | Settings: graphics presets, audio buses, key rebinding, HUD, accessibility |
 | `Enter` / `Space` on title | Begin / continue |
 | Right-drag / wheel | Orbit / zoom camera |
+
+Every key above can be rebound in **Settings → Controls** (`F10`, the cog on the HUD, the title screen or the journal). Settings also cover graphics presets (chosen on first launch from a short benchmark), per-bus volumes, camera feel, HUD scale and opacity, damage-number style, a combat log, screen-shake and impact-frame strength, **Reduce flashing** and high-contrast telegraphs. They apply live, persist in `aurelith.settings.v1`, and can be reverted.
 
 Progress is saved locally in `localStorage`. Training Grounds settings live under `aurelith.training`; a training run never reads or writes the journey save.
 

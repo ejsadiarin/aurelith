@@ -48,6 +48,8 @@ export interface AurelithDebugApi {
   charge: (spell: 'rasengan' | 'zoltraak' | 'thunder', ratio?: number) => void;
   impact: (name: 'light' | 'medium' | 'heavy' | 'crit' | 'cataclysm' | 'finisher' | 'playerHurt' | 'parry', point?: { x: number; y: number; z: number }) => void;
   stressHits: (count?: number, targetId?: number) => void;
+  /** Settings (#9): `get()`, `set('graphics.bloom', false)`, `preset('low')`, `open()`, `close()`, `reset()`. */
+  readonly settings: ReturnType<Game['debugSettings']>;
   /** Training Grounds (#7): `spawn(type, x?, z?)`, `reset()`, `stats()`, `toggle(name, on)`. */
   readonly training: ReturnType<Game['debugTraining']>;
   feedback: {
@@ -87,6 +89,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     stressHits: (count, targetId) => game.debugStressHits(count, targetId),
     get training() {
       return game.debugTraining();
+    },
+    get settings() {
+      return game.debugSettings();
     },
     feedback: {
       set: (name, patch) =>

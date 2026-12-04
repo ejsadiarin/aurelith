@@ -12,6 +12,8 @@ export type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
 export type QualityPreset = 'low' | 'med' | 'high';
 
 export interface GameOptions {
+  /** Run the first-launch benchmark that picks a graphics preset (#9). */
+  autoDetect?: boolean;
   /** Show the perf HUD (`?debug=1`). */
   debugHud?: boolean;
   /** Fixed render-scale preset (`?quality=low|med|high`). */

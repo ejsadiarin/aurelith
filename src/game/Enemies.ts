@@ -147,6 +147,35 @@ const SHRINE_WAVES: Record<ShrineId, EnemyKind[]> = {
   sun: ['wisp', 'wisp', 'golem', 'golem', 'wisp'],
 };
 
+let stripeTexture: THREE.CanvasTexture | null = null;
+
+/** Diagonal black/white stripes: readable without relying on hue (#9). */
+function telegraphStripes(): THREE.CanvasTexture {
+  if (stripeTexture) return stripeTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#101010';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 11;
+    for (let i = -64; i < 128; i += 22) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 64, 64);
+      ctx.stroke();
+    }
+  }
+  stripeTexture = new THREE.CanvasTexture(canvas);
+  stripeTexture.wrapS = THREE.RepeatWrapping;
+  stripeTexture.wrapT = THREE.RepeatWrapping;
+  stripeTexture.repeat.set(4, 4);
+  stripeTexture.colorSpace = THREE.SRGBColorSpace;
+  return stripeTexture;
+}
+
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _facing = new THREE.Vector3();
@@ -182,6 +211,8 @@ export class EnemyManager {
   ambientEnabled = true;
   /** Training toggle: dummies hold still and stop attacking. */
   dummiesFrozen = false;
+  /** Settings → High-contrast telegraphs (#9). */
+  highContrastTelegraphs = false;
 
   constructor(
     private scene: THREE.Scene,
@@ -667,13 +698,15 @@ export class EnemyManager {
     const root = new THREE.Group();
     root.position.set(at.x, y, at.z);
 
+    const contrast = this.highContrastTelegraphs;
     const fillMat = new THREE.MeshBasicMaterial({
-      color,
+      color: contrast ? 0xffffff : color,
+      map: contrast ? telegraphStripes() : null,
       transparent: true,
-      opacity: 0.08,
+      opacity: contrast ? 0.5 : 0.08,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      blending: contrast ? THREE.NormalBlending : THREE.AdditiveBlending,
       toneMapped: false,
     });
     const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48), fillMat);
@@ -682,18 +715,28 @@ export class EnemyManager {
     root.add(fill);
 
     const ringMat = new THREE.MeshBasicMaterial({
-      color,
+      color: contrast ? 0xffffff : color,
       transparent: true,
       opacity: 0.55,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      blending: contrast ? THREE.NormalBlending : THREE.AdditiveBlending,
       toneMapped: false,
     });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 64), ringMat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(contrast ? 0.9 : 0.94, 1, 64), ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.renderOrder = 8;
     root.add(ring);
+    if (contrast) {
+      // A dark keyline outside the white ring holds on bright ground too.
+      const edge = new THREE.Mesh(
+        new THREE.RingGeometry(1, 1.06, 64),
+        new THREE.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      edge.rotation.x = -Math.PI / 2;
+      edge.renderOrder = 8;
+      root.add(edge);
+    }
 
     root.scale.setScalar(radius);
     this.group.add(root);
@@ -1127,7 +1170,7 @@ export class EnemyManager {
       const progress = THREE.MathUtils.clamp(hazard.timer / hazard.duration, 0, 1);
       const pulse = 0.93 + Math.sin(progress * Math.PI) * 0.07 + Math.sin(elapsed * 18) * 0.008;
       hazard.ring.scale.setScalar(pulse);
-      hazard.fillMat.opacity = 0.06 + progress * 0.18;
+      hazard.fillMat.opacity = hazard.fillMat.map ? 0.3 + progress * 0.35 : 0.06 + progress * 0.18;
       (hazard.ring.material as THREE.MeshBasicMaterial).opacity = 0.32 + progress * 0.55;
 
       if (!hazard.exploded && progress >= 1) {

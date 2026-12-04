@@ -123,6 +123,12 @@ function smooth01(x: number): number {
   return v * v * (3 - 2 * v);
 }
 
+/**
+ * Global particle budget (#9 Graphics → Particle budget, consumed fully by
+ * #16). Below 1, a deterministic share of emissions is skipped.
+ */
+export const particleBudget = { scale: 1 };
+
 export class ParticleField {
   readonly points: THREE.Points;
 
@@ -207,7 +213,14 @@ export class ParticleField {
     this.points.renderOrder = renderOrder;
   }
 
+  private budgetCarry = 0;
+
   acquire(): Particle | null {
+    if (particleBudget.scale < 0.999) {
+      this.budgetCarry += particleBudget.scale;
+      if (this.budgetCarry < 1) return null;
+      this.budgetCarry -= 1;
+    }
     if (this.disposed) return null;
     const index = this.free.pop();
     if (index === undefined) return null;

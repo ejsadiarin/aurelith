@@ -32,6 +32,8 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { FeedbackDirector, ProfileName, ImpactProfile } from '../combat/FeedbackDirector';
 import type { TrainingDirector } from '../training/TrainingDirector';
 import { LocomotionModel } from '../game/Locomotion';
+import { SettingsStore } from './settings';
+import { BindingMap, type ActionId } from './bindings';
 import type { Afterimages } from '../visuals/Afterimages';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
@@ -149,6 +151,24 @@ export class GameBase {
   protected cameraInputTimer = 0;
   protected sprintPull = 0;
   protected cameraRecenter = true;
+  /** Player settings (#9) and the rebindable action table built from them. */
+  protected readonly settings = new SettingsStore();
+  protected readonly bindings = new BindingMap(this.settings.get().controls.bindings);
+  protected toggleCharge = false;
+  protected mouseSensitivity = 1;
+  protected invertY = false;
+  protected clickToMove = true;
+  protected cameraSmoothing = 1;
+  protected shakeScale = 1;
+  protected baseFov = 55;
+  protected defaultCameraDistance = 9.8;
+  protected impactIntensity = 1;
+  protected renderScale = 1;
+  protected adaptiveResolution = true;
+  protected fpsCap = 0;
+  protected lastPresent = 0;
+  /** Impact-frame modes actually played (harness check for Reduce flashing). */
+  protected impactLog: string[] = [];
   protected hitstop = 0;
   protected fovKick = 0;
   protected rollKick = 0;
@@ -323,7 +343,7 @@ export class GameBase {
     }
     this.ui.hideBoot();
     const save = Pilgrim.load();
-    this.preferredMuted = save?.muted ?? localStorage.getItem('aurelith.muted') === '1';
+    this.preferredMuted = this.settings.get().audio.muted || Boolean(this.options.muted);
     if (save) {
       if (save.heroId === 'seraphine' || save.heroId === 'elian') this.mage.setHero(save.heroId);
       if (save.classId) this.mage.setClass(save.classId);
@@ -336,7 +356,8 @@ export class GameBase {
     const onResize = (): void => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
-      const ratio = Math.min(window.devicePixelRatio || 1, 1.65);
+      // Honour render scale and the adaptive quality scale on resize too.
+      const ratio = this.pixelRatio();
       this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       this.postFx.setSize(window.innerWidth, window.innerHeight, ratio);
@@ -416,9 +437,13 @@ export class GameBase {
     for (const resolve of waiters) resolve();
   }
 
+  protected pixelRatio(): number {
+    return Math.max(0.35, renderPixelRatio(this.qualityScale) * this.renderScale);
+  }
+
   protected applyQualityScale(): void {
     this.world.setQuality(this.qualityScale);
-    const ratio = renderPixelRatio(this.qualityScale);
+    const ratio = this.pixelRatio();
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.postFx.setSize(window.innerWidth, window.innerHeight, ratio);
@@ -430,6 +455,7 @@ export class GameBase {
    */
 
   protected updateAdaptiveQuality(raw: number): void {
+    if (!this.adaptiveResolution) return;
     if (this.mode !== 'playing' || this.ui.hasOpenPanel() || document.hidden) {
       this.frameSamples = 0;
       this.frameAccumulator = 0;
@@ -679,6 +705,14 @@ export class GameBase {
     void options;
   }
   protected toggleTrainingPanel(): void {}
+  /** Is the action's bound key (or a hard-wired alternate) held? */
+  protected held(action: ActionId): boolean {
+    return this.bindings.isHeld(this.keys, action);
+  }
+  protected settingsSheetOpen(): boolean {
+    return false;
+  }
+  openSettings(): void {}
   protected castFromUI(spell: SpellId): void {}
   protected interact(): void {}
   protected respawn(): void {}

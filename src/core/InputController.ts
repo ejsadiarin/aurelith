@@ -42,24 +42,34 @@ export class InputController extends EncounterDirector {
     const keydown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented) return;
       this.ui.wakeHud();
+      if (this.settingsSheetOpen()) {
+        // The settings sheet owns the keyboard (rebinding captures keys).
+        return;
+      }
+      const action = this.bindings.action(event.code);
       if (event.code === 'Escape') {
         const handled = this.ui.handleEscape();
         if (!handled && this.mode === 'playing') this.ui.openPanel('journal');
         event.preventDefault();
         return;
       }
+      if (action === 'settings') {
+        event.preventDefault();
+        this.openSettings();
+        return;
+      }
       if (this.ui.hasOpenPanel()) {
         if (this.ui.isConfirmOpen()) return;
-        if (event.code === 'KeyI') this.ui.togglePanel('gear');
-        else if (event.code === 'KeyK') this.ui.togglePanel('skills');
-        else if (event.code === 'KeyM') this.toggleMute();
+        if (action === 'gear') this.ui.togglePanel('gear');
+        else if (action === 'skills') this.ui.togglePanel('skills');
+        else if (action === 'mute') this.toggleMute();
         return;
       }
       if (this.mode === 'title') {
         const interactiveTarget =
           event.target instanceof HTMLElement &&
           event.target.closest('button, a, input, label, select, textarea') !== null;
-        if (event.code === 'KeyM') this.toggleMute();
+        if (action === 'mute') this.toggleMute();
         else if ((event.code === 'Enter' || event.code === 'Space') && !interactiveTarget) {
           event.preventDefault();
           this.ui.activateTitlePrimary();
@@ -67,7 +77,10 @@ export class InputController extends EncounterDirector {
         return;
       }
 
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
+      if (
+        ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code) ||
+        (action !== undefined && event.code.startsWith('F'))
+      ) {
         event.preventDefault();
       }
       this.keys.add(event.code);
@@ -82,74 +95,62 @@ export class InputController extends EncounterDirector {
       }
 
       if (this.tidalTimer > 0) {
-        if (event.code === 'Digit8') {
+        if (action === 'breath') {
           this.exitTidal('released');
           return;
         }
-        const formIndex = TIDAL_FORM_KEYS[event.code];
+        const formIndex = this.bindings.tidalForm(event.code);
         if (formIndex !== undefined) {
           this.castTidalForm(formIndex);
           return;
         }
       }
 
-      switch (event.code) {
-        case 'Digit1':
-          this.castSpell('starfall');
+      switch (action) {
+        case 'starfall':
+        case 'nova':
+        case 'beam':
+        case 'mend':
+        case 'purple':
+        case 'breath':
+        case 'ward':
+          this.castSpell(action);
           break;
-        case 'Digit2':
-          this.castSpell('nova');
+        case 'zoltraak':
+        case 'rasengan':
+        case 'thunder':
+          // Hold-to-charge, or press/press when "toggle charge" is on (#9).
+          if (this.toggleCharge && this.chargeState.active && this.chargeState.spell === action) {
+            this.releaseCharge();
+          } else {
+            this.beginCharge(action);
+          }
           break;
-        case 'Digit3':
-          this.castSpell('beam');
-          break;
-        case 'Digit4':
-          this.castSpell('mend');
-          break;
-        case 'Digit5':
-          this.beginCharge('zoltraak');
-          break;
-        case 'Digit6':
-          this.castSpell('purple');
-          break;
-        case 'Digit7':
-          this.beginCharge('rasengan');
-          break;
-        case 'Digit8':
-          this.castSpell('breath');
-          break;
-        case 'Digit9':
+        case 'cleave':
           this.beginCleave();
           break;
-        case 'Digit0':
-          this.beginCharge('thunder');
-          break;
-        case 'KeyQ':
-          this.castSpell('ward');
-          break;
-        case 'KeyF':
+        case 'flight':
           this.toggleFlight();
           break;
-        case 'Space':
+        case 'jump':
           this.jump();
           break;
-        case 'ShiftLeft':
-        case 'ShiftRight':
+        case 'dash':
           if (!this.flight.active) this.performShiftDash();
           break;
-        case 'KeyE':
+        case 'interact':
           this.interact();
           break;
-        case 'KeyI':
+        case 'gear':
           this.ui.togglePanel('gear');
           break;
-        case 'KeyK':
+        case 'skills':
           this.ui.togglePanel('skills');
           break;
-        case 'KeyM':
+        case 'mute':
           this.toggleMute();
           break;
-        case 'KeyT':
+        case 'training':
           this.toggleTrainingPanel();
           break;
         default:
@@ -159,9 +160,8 @@ export class InputController extends EncounterDirector {
 
     const keyup = (event: KeyboardEvent): void => {
       this.keys.delete(event.code);
-      if (!this.chargeState.active || !this.chargeState.spell) return;
-      const code = CHARGE_KEYS[this.chargeState.spell];
-      if (event.code === code) this.releaseCharge();
+      if (this.toggleCharge || !this.chargeState.active || !this.chargeState.spell) return;
+      if (this.bindings.codes(this.chargeState.spell).includes(event.code)) this.releaseCharge();
     };
 
     const onBlur = (): void => {
@@ -217,9 +217,11 @@ export class InputController extends EncounterDirector {
           this.tryBasicAttack();
         } else if (this.flight.active) {
           this.showPlayerStatus('FLY CLOSER OR LAND');
-        } else {
+        } else if (this.clickToMove) {
           this.moveTarget = ground.clone();
           this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
+          this.showPlayerStatus('Out of range');
+        } else {
           this.showPlayerStatus('Out of range');
         }
         return;
@@ -230,9 +232,10 @@ export class InputController extends EncounterDirector {
         this.showPlayerStatus('WASD STEERS · F TO LAND');
         return;
       }
+      this.clearTarget();
+      if (!this.clickToMove) return;
       this.moveTarget = ground.clone();
       this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
-      this.clearTarget();
       this.spawnClickRipple(this.moveTarget);
       this.fireHint('walked', 'The meadow answers. Seek the three Halo Stones.', 3600);
     };
@@ -247,9 +250,13 @@ export class InputController extends EncounterDirector {
         const dx = event.clientX - this.lastPointer.x;
         const dy = event.clientY - this.lastPointer.y;
         this.lastPointer.set(event.clientX, event.clientY);
-        this.cameraYaw -= dx * 0.0045;
+        this.cameraYaw -= dx * 0.0045 * this.mouseSensitivity;
         this.cameraInputTimer = 0;
-        this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0028, 0.19, 0.95);
+        this.cameraPitch = THREE.MathUtils.clamp(
+          this.cameraPitch + dy * 0.0028 * this.mouseSensitivity * (this.invertY ? -1 : 1),
+          0.19,
+          0.95,
+        );
       }
     };
 

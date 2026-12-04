@@ -5,7 +5,7 @@ import type { ClassId, HeroId, SaveData, ShrineId, SpellId } from '../game/types
 import type { QuestState } from '../ui/UI';
 import { getSeed } from './rng';
 import { INTRO_DURATION, type GameOptions, type GameStateSnapshot } from './GameSupport';
-import { TrainingMode } from './TrainingMode';
+import { SettingsLayer } from './SettingsLayer';
 import { FeedbackDirector } from '../combat/FeedbackDirector';
 
 export type {
@@ -20,7 +20,7 @@ export type {
  * Composition root: update order, run lifecycle, panels and the debug API.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
-export class Game extends TrainingMode {
+export class Game extends SettingsLayer {
   protected update(dt: number): void {
     // Per-entity hitstop lives in EnemyManager/PlayerController so the camera
     // and VFX keep running at real time (#6).
@@ -122,6 +122,12 @@ export class Game extends TrainingMode {
   protected animate(): void {
     if (this.destroyed) return;
     requestAnimationFrame(this.animate);
+    if (this.fpsCap > 0 && !this.debugPaused) {
+      // Settings → frame-rate cap (#9): skip display frames until due.
+      const now = performance.now();
+      if (now - this.lastPresent < 1000 / this.fpsCap - 1.5) return;
+      this.lastPresent = now;
+    }
     this.timer.update();
     const raw = this.timer.getDelta();
 
@@ -247,9 +253,9 @@ export class Game extends TrainingMode {
     this.saveAccumulator = 0;
     this.cameraYaw = 0;
     this.cameraPitch = 0.3;
-    this.cameraDistance = 9.8;
-    this.cameraDistanceTarget = 9.8;
-    this.camera.fov = 55;
+    this.cameraDistance = this.defaultCameraDistance;
+    this.cameraDistanceTarget = this.defaultCameraDistance;
+    this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.dash = null;
     this.dashCooldown = 0;
@@ -400,7 +406,7 @@ export class Game extends TrainingMode {
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
-    this.camera.fov = 55;
+    this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.world.resetDestruction();
     this.playerPos.copy(this.world.locations.start);
@@ -671,7 +677,14 @@ export class Game extends TrainingMode {
     this.restoreTitleScene();
     this.applyQualityScale();
     this.feedback = new FeedbackDirector(this.events, {
-      playImpact: (mode, options) => this.postFx.playImpact(mode, options),
+      playImpact: (mode, options) => {
+        this.impactLog.push(mode);
+        if (this.impactLog.length > 64) this.impactLog.shift();
+        this.postFx.playImpact(mode, {
+          ...options,
+          intensity: (options?.intensity ?? 1) * this.impactIntensity,
+        });
+      },
       addTrauma: (amount) => this.addTrauma(amount),
       cameraKick: (dir, amount) => this.cameraKick(dir, amount),
       fovPunch: (amount) => this.fovPunch(amount),
@@ -684,13 +697,7 @@ export class Game extends TrainingMode {
       project: (point) => this.projectWorld(point.x, point.y, point.z),
       viewport: () => ({ width: window.innerWidth, height: window.innerHeight }),
     });
-    try {
-      const intensity = Number(localStorage.getItem('aurelith.feedback.intensity'));
-      if (Number.isFinite(intensity) && intensity > 0) this.feedback.setIntensity(intensity);
-      this.feedback.setReduceFlashes(localStorage.getItem('aurelith.reduceFlashes') === '1');
-    } catch {
-      /* storage may be unavailable */
-    }
+    this.installSettings();
     this.animate = this.animate.bind(this);
     requestAnimationFrame(this.animate);
   }

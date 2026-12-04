@@ -65,6 +65,9 @@ export class World {
   private arena: TrainingArena | null = null;
   private zoneId: WorldZone = 'valley';
   private qualityScale = 1;
+  private vegetation = 1;
+  private debrisBudget = 400;
+  private readonly baseFogDensity: number;
   private readonly valleyGroups: THREE.Object3D[];
 
   private readonly sun: THREE.DirectionalLight;
@@ -74,6 +77,8 @@ export class World {
   private readonly sunUp = new THREE.Vector3();
   private readonly worldUp = new THREE.Vector3(0, 1, 0);
   private readonly shadowFocus = new THREE.Vector3();
+  private shadowTexel = (SHADOW_RADIUS * 2) / SHADOW_MAP_SIZE;
+  private readonly fog: THREE.FogExp2;
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     this.group = new THREE.Group();
@@ -83,6 +88,8 @@ export class World {
     // The game level's atmosphere. Tone mapping and postprocessing belong to
     // the Game, so this class only establishes fog and shadow quality.
     scene.fog = new THREE.FogExp2(FOG_COLOR, 0.00205);
+    this.baseFogDensity = 0.00205;
+    this.fog = scene.fog;
     if (!scene.background) scene.background = new THREE.Color(PAL.skyHaze);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -195,6 +202,7 @@ export class World {
     if (zone === 'training' && !this.arena) {
       this.arena = new TrainingArena();
       this.arena.setQuality(this.qualityScale);
+      this.arena.setDebrisBudget(this.debrisBudget);
       this.group.add(this.arena.group);
     }
     this.zoneId = zone;
@@ -325,15 +333,56 @@ export class World {
   /** Fewer close-up vegetation instances when the adaptive renderer downsizes. */
   setQuality(scale: number): void {
     this.qualityScale = scale;
-    this.flora.setQuality(scale);
+    this.flora.setQuality(scale * this.vegetation);
     this.atmosphere.setQuality(scale);
     this.destruction.setQuality(scale);
     this.arena?.setQuality(scale);
   }
 
+  /** Settings → Shadows (#9). Off drops the sun's shadow entirely. */
+  setShadowQuality(level: 'off' | 'low' | 'high' | 'ultra'): void {
+    const size = level === 'ultra' ? 4096 : level === 'high' ? 2048 : 1024;
+    this.sun.castShadow = level !== 'off';
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.shadowTexel = (SHADOW_RADIUS * 2) / size;
+  }
+
+  /** Applied graphics state, for the settings harness. */
+  get graphicsState(): { shadows: boolean; shadowMap: number; fogDensity: number; vegetation: number; debrisBudget: number } {
+    return {
+      shadows: this.sun.castShadow,
+      shadowMap: this.sun.shadow.mapSize.x,
+      fogDensity: this.fog.density,
+      vegetation: this.vegetation,
+      debrisBudget: this.debrisBudget,
+    };
+  }
+
+  /** Settings → View distance (#9): fog density scales inversely. */
+  setViewDistance(scale: number): void {
+    this.fog.density = this.baseFogDensity / Math.max(0.3, scale);
+  }
+
+  /** Settings → Vegetation density (#9). */
+  setVegetation(scale: number): void {
+    this.vegetation = Math.max(0.25, Math.min(1, scale));
+    this.flora.setQuality(this.qualityScale * this.vegetation);
+  }
+
+  /** Settings → Physics debris cap (#9). */
+  setDebrisBudget(maxActive: number): void {
+    this.debrisBudget = maxActive;
+    this.destruction.setDebrisBudget(maxActive);
+    this.arena?.setDebrisBudget(maxActive);
+  }
+
   /** Snap the shadow frustum in light space to avoid shimmering edges. */
   private followSun(focus: THREE.Vector3): void {
-    const texel = (SHADOW_RADIUS * 2) / SHADOW_MAP_SIZE;
+    const texel = this.shadowTexel;
     this.sunRight.crossVectors(this.sunDir, this.worldUp).normalize();
     this.sunUp.crossVectors(this.sunRight, this.sunDir).normalize();
 

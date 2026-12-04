@@ -104,7 +104,7 @@ export class CameraDirector extends GameBase {
       this.cameraFollowLive = true;
     }
     const desired = this.getFollowPosition();
-    smoothDampVec3(this.cameraBase, desired, this.cameraBaseVelocity, slow ? 0.42 : 0.14, dt);
+    smoothDampVec3(this.cameraBase, desired, this.cameraBaseVelocity, (slow ? 0.42 : 0.14) * this.cameraSmoothing, dt);
     this.camera.position.copy(this.cameraBase);
 
     if (this.flight.active && this.flightSpeed > 0.6) {
@@ -129,11 +129,12 @@ export class CameraDirector extends GameBase {
       .copy(this.playerPos)
       .add(_vecA.set(0, 1.55, 0))
       .add(this.cameraLead);
-    smoothDampVec3(this.cameraLookTarget, _vecB, this.cameraLookVelocity, slow ? 0.32 : 0.1, dt);
+    smoothDampVec3(this.cameraLookTarget, _vecB, this.cameraLookVelocity, (slow ? 0.32 : 0.1) * this.cameraSmoothing, dt);
 
     // Trauma² shake with smooth multi-frequency noise (no per-frame jitter).
     this.trauma = Math.max(0, this.trauma - 1.6 * dt);
-    const trauma = this.trauma * this.trauma;
+    // Settings → Screen shake (#9) scales every shake and kick.
+    const trauma = this.trauma * this.trauma * this.shakeScale;
     if (trauma > 0.0001) {
       const t = this.elapsed;
       const sx = (Math.sin(t * 37.1) + Math.sin(t * 61.7 + 1.3)) * 0.5;
@@ -151,7 +152,7 @@ export class CameraDirector extends GameBase {
     this.kickVelocity.y += kickAccelY * dt;
     this.kickVelocity.z += kickAccelZ * dt;
     this.kickOffset.addScaledVector(this.kickVelocity, dt);
-    this.camera.position.add(this.kickOffset);
+    this.camera.position.addScaledVector(this.kickOffset, this.shakeScale);
     // Idle sway is a pure function of time applied at lookAt (framerate-independent).
     _vecC.copy(this.cameraLookTarget);
     if (playing && this.pilgrim && !this.pilgrim.dead) _vecC.x += cameraSway(this.elapsed);
@@ -165,7 +166,7 @@ export class CameraDirector extends GameBase {
 
     const speedFov = Math.min(2.2, Math.max(0, this.playerSpeed - 2.5) * 0.36);
     const flightFov = this.flight.active ? Math.min(9.2, this.flightSpeed * 0.24) : 0;
-    const targetFov = 55 + speedFov + flightFov + this.fovKick;
+    const targetFov = this.baseFov + speedFov + flightFov + this.fovKick;
     this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 4.6, dt);
     const nextFov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);
     if (Math.abs(nextFov - this.camera.fov) > 0.002) {

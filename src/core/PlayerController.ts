@@ -24,19 +24,19 @@ export class PlayerController extends CameraDirector {
     const forwardZ = -Math.cos(this.cameraYaw);
     const rightX = Math.cos(this.cameraYaw);
     const rightZ = -Math.sin(this.cameraYaw);
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) {
+    if (this.held('moveForward')) {
       dx += forwardX;
       dz += forwardZ;
     }
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) {
+    if (this.held('moveBack')) {
       dx -= forwardX;
       dz -= forwardZ;
     }
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) {
+    if (this.held('moveRight')) {
       dx += rightX;
       dz += rightZ;
     }
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) {
+    if (this.held('moveLeft')) {
       dx -= rightX;
       dz -= rightZ;
     }
@@ -90,14 +90,14 @@ export class PlayerController extends CameraDirector {
       this.loco.reset(this.playerFacing);
       return this.updateFlight(dt);
     }
-    const shift = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const shift = this.held('dash');
     this.sprintHold = shift ? this.sprintHold + dt : 0;
     this.updateJump(dt);
     if (this.dash) return this.updateDash(dt);
 
     const intent = this.readMoveIntent();
     const grounded = !this.airborne;
-    const walk = this.keys.has('ControlLeft') || this.keys.has('ControlRight');
+    const walk = this.held('walk');
     this.groundGrade = grounded ? this.sampleGrade(this.loco.heading) : 0;
     this.loco.step(
       {
@@ -307,7 +307,7 @@ export class PlayerController extends CameraDirector {
     }
     if (!this.airborne) return;
     // Variable height: letting go early trims the rest of the rise.
-    if (!this.jumpCut && this.jumpCutAllowed && this.jumpVelocity > 0 && !this.keys.has('Space')) {
+    if (!this.jumpCut && this.jumpCutAllowed && this.jumpVelocity > 0 && !this.held('jump')) {
       this.jumpVelocity *= LOCOMOTION.jump.releaseCut;
       this.jumpCut = true;
     }
@@ -351,7 +351,7 @@ export class PlayerController extends CameraDirector {
     this.jumpVelocity = LOCOMOTION.jump.velocity;
     this.jumpOffset = this.airY - ground + 0.001;
     this.jumpCut = false;
-    this.jumpCutAllowed = this.keys.has('Space');
+    this.jumpCutAllowed = this.held('jump');
     this.coyoteTimer = 0;
     this.landSquashVelocity -= 1.5;
     this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 0.85);
@@ -411,15 +411,14 @@ export class PlayerController extends CameraDirector {
   protected updateFlight(dt: number): number {
     if (!this.pilgrim || !this.flight.active) return 0;
     const forward =
-      (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
-      (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+      (this.held('moveForward') ? 1 : 0) -
+      (this.held('moveBack') ? 1 : 0);
     const strafe =
-      (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
-      (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+      (this.held('moveRight') ? 1 : 0) -
+      (this.held('moveLeft') ? 1 : 0);
     const lift =
-      (this.keys.has('Space') ? 1 : 0) -
-      (this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.keys.has('ControlRight') ? 1 : 0);
-    const boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      (this.held('jump') ? 1 : 0) - (this.held('descend') || this.held('walk') ? 1 : 0);
+    const boost = this.held('dash');
     const wasBoosting = this.flightBoosting;
     const frame = this.flight.update(
       dt,

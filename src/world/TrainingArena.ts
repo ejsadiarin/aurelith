@@ -241,6 +241,10 @@ export class TrainingArena {
     this.destruction.setQuality(scale);
   }
 
+  setDebrisBudget(maxActive: number): void {
+    this.destruction.setDebrisBudget(maxActive);
+  }
+
   dispose(): void {
     this.decor.geometry.dispose();
     this.decorMaterial.dispose();

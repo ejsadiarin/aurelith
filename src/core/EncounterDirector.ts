@@ -258,9 +258,9 @@ export class EncounterDirector extends TidalStance {
     this.playerFacing = Math.PI;
     this.cameraYaw = 0;
     this.cameraPitch = 0.3;
-    this.cameraDistance = 9.8;
-    this.cameraDistanceTarget = 9.8;
-    this.camera.fov = 55;
+    this.cameraDistance = this.defaultCameraDistance;
+    this.cameraDistanceTarget = this.defaultCameraDistance;
+    this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.dash = null;
     this.dashCooldown = 0;
@@ -608,9 +608,9 @@ export class EncounterDirector extends TidalStance {
     this.uiBossVisible = false;
     this.cameraYaw = 0;
     this.cameraPitch = 0.3;
-    this.cameraDistance = 9.8;
-    this.cameraDistanceTarget = 9.8;
-    this.camera.fov = 55;
+    this.cameraDistance = this.defaultCameraDistance;
+    this.cameraDistanceTarget = this.defaultCameraDistance;
+    this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.dash = null;
     this.dashCooldown = 0;
@@ -630,19 +630,11 @@ export class EncounterDirector extends TidalStance {
   }
 
   protected toggleMute(): void {
-    if (!this.pilgrim) {
-      this.preferredMuted = !this.preferredMuted;
-      localStorage.setItem('aurelith.muted', this.preferredMuted ? '1' : '0');
-      this.audio.setMuted(this.preferredMuted);
-      this.ui.setMuted(this.preferredMuted);
-      return;
-    }
-    this.pilgrim.muted = !this.pilgrim.muted;
-    this.preferredMuted = this.pilgrim.muted;
-    localStorage.setItem('aurelith.muted', this.preferredMuted ? '1' : '0');
-    this.audio.setMuted(this.pilgrim.muted);
-    this.ui.setMuted(this.pilgrim.muted);
-    this.audio.ui();
+    // Settings own the mute flag (#9); the store applies it everywhere.
+    const muted = !this.settings.get().audio.muted;
+    this.settings.set('audio.muted', muted);
+    if (!this.pilgrim) return;
+    if (!muted) this.audio.ui();
     this.save();
   }
 

@@ -655,8 +655,48 @@ export class UI {
     this.hideBoot();
   }
 
+  /** Extra modal layers (the settings sheet, #9) that pause play and take Esc. */
+  private readonly overlays: Array<{ isOpen: () => boolean; close: () => void }> = [];
+  private damageNumberMode: 'off' | 'on' | 'merged' = 'merged';
+  private tidalKeyLabels = ['1', '2', '3', '4', '5', '6', '7', '9', '0', '-', '='];
+
+  registerOverlay(overlay: { isOpen: () => boolean; close: () => void }): void {
+    this.overlays.push(overlay);
+  }
+
+  /** Settings → Damage numbers (#9). */
+  setDamageNumberMode(mode: 'off' | 'on' | 'merged'): void {
+    this.damageNumberMode = mode;
+  }
+
+  /** Settings → Minimap size (#9). */
+  setMinimapSize(size: 'small' | 'medium' | 'large'): void {
+    const px = size === 'small' ? 96 : size === 'large' ? 168 : 128;
+    document.documentElement.style.setProperty('--minimap-size', `${px}px`);
+  }
+
+  /** Rebinding (#9): refresh every hotbar and Tidal key chip and tooltip. */
+  setKeyLabels(spells: Partial<Record<string, string>>, tidal: string[]): void {
+    document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]').forEach((slot) => {
+      const label = spells[slot.dataset.spell ?? ''];
+      if (!label) return;
+      const chip = slot.querySelector('.slot-key');
+      if (chip) chip.textContent = label;
+      const name = slot.querySelector('.slot-name')?.textContent?.trim();
+      if (name) slot.title = `${name} — ${label}`;
+    });
+    if (spells.jump) this.btnJump.title = `Jump — ${spells.jump}`;
+    if (spells.dash) this.btnDash.title = `Dash — ${spells.dash}`;
+    this.tidalKeyLabels = tidal.slice();
+    this.tidalButtons.forEach((button, index) => {
+      const chip = button.querySelector('.tidal-key');
+      if (chip && tidal[index]) chip.textContent = tidal[index];
+    });
+  }
+
   hasOpenPanel(): boolean {
     return (
+      this.overlays.some((overlay) => overlay.isOpen()) ||
       this.openPanelName !== null ||
       this.classScreen.classList.contains('is-visible') ||
       this.confirmLayer?.classList.contains('is-visible') === true
@@ -673,6 +713,11 @@ export class UI {
   }
 
   handleEscape(): boolean {
+    const overlay = this.overlays.find((entry) => entry.isOpen());
+    if (overlay) {
+      overlay.close();
+      return true;
+    }
     if (this.classScreen.classList.contains('is-visible')) {
       this.classBack.click();
       return true;
@@ -1287,7 +1332,7 @@ export class UI {
 
   /** Build the eleven Water Form buttons once; visibility is driven by setTidalMode. */
   private buildTidalForms(): void {
-    const keys = ['1', '2', '3', '4', '5', '6', '7', '9', '0', '-', '='];
+    const keys = this.tidalKeyLabels;
     this.tidalForms.innerHTML = TIDAL_FORMS.map(
       (form, index) => `<button class="tidal-form" type="button" data-form="${index}" data-ui title="${form.name} — ${form.description} · ${form.cost} Focus · ${form.cooldown}s cooldown" aria-label="${form.name}, key ${keys[index]}">
         <span class="tidal-key">${keys[index]}</span>
@@ -1540,6 +1585,8 @@ export class UI {
    * scale by damage and merge multi-hits within 250 ms per target.
    */
   spawnDamageWorld(anchor: Vector3, amount: number, crit: boolean, mergeKey: string | null = null): void {
+    if (this.damageNumberMode === 'off') return;
+    if (this.damageNumberMode === 'on') mergeKey = null;
     const type: 'normal' | 'crit' = crit ? 'crit' : 'normal';
     const merge = mergeKey
       ? this.damagePool.find(

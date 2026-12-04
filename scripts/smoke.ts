@@ -185,6 +185,107 @@ async function main(): Promise<void> {
       }
     }
 
+    // ---- Settings (#9) -----------------------------------------------------
+    // Every setting through the debug API, read back from the systems it
+    // drives; rebinding through the real sheet; Reduce flashing; persistence.
+    const SETTINGS: Array<[string, unknown, string, unknown]> = [
+      ['graphics.preset', 'low', 'shadows', false],
+      ['graphics.renderScale', 0.6, 'adaptive', true],
+      ['graphics.adaptive', false, 'adaptive', false],
+      ['graphics.shadows', 'ultra', 'shadowMap', 4096],
+      ['graphics.vegetation', 0.5, 'vegetation', 0.5],
+      ['graphics.viewDistance', 1.3, 'cameraFar', 728],
+      ['graphics.bloom', false, 'bloom', false],
+      ['graphics.antialias', 'msaa', 'msaaSamples', 4],
+      ['graphics.impactPass', false, 'impactPass', false],
+      ['graphics.debrisCap', 160, 'debrisBudget', 160],
+      ['graphics.particleBudget', 0.5, 'particleBudget', 0.5],
+      ['graphics.fpsCap', 60, 'fpsCap', 60],
+      ['graphics.showFps', true, 'fpsChip', true],
+      ['audio.muted', true, 'muted', true],
+      ['controls.mouseSensitivity', 1.5, 'mouseSensitivity', 1.5],
+      ['controls.invertY', true, 'invertY', true],
+      ['controls.cameraDistance', 12, 'cameraDistance', 12],
+      ['controls.fov', 70, 'fov', 70],
+      ['controls.cameraSmoothing', 1.5, 'cameraSmoothing', 1.5],
+      ['controls.cameraRecenter', false, 'cameraRecenter', false],
+      ['controls.clickToMove', false, 'clickToMove', false],
+      ['controls.toggleCharge', true, 'toggleCharge', true],
+      ['interface.hudScale', 1.2, 'hudScale', '1.200'],
+      ['interface.hudOpacity', 0.6, 'hudOpacity', '0.600'],
+      ['interface.combatLog', true, 'combatLog', true],
+      ['interface.minimapSize', 'large', 'minimapSize', '168px'],
+      ['accessibility.shake', 0.25, 'shake', 0.25],
+      ['accessibility.impactIntensity', 0.5, 'impactIntensity', 0.5],
+      ['accessibility.reduceFlashing', true, 'reduceFlashes', true],
+      ['accessibility.highContrastTelegraphs', true, 'highContrast', true],
+    ];
+    const settingResults = await debug<Array<{ path: string; got: unknown }>>(
+      page,
+      `(() => {
+        const out = [];
+        for (const [path, value, key] of ${JSON.stringify(SETTINGS)}) {
+          __a.settings.set(path, value);
+          out.push({ path, got: __a.settings.effects()[key] });
+        }
+        return out;
+      })()`,
+    );
+    const badSettings = settingResults.filter((result, index) => {
+      const expected = SETTINGS[index][3];
+      return typeof expected === 'number'
+        ? Math.abs(Number(result.got) - expected) > 1e-6
+        : result.got !== expected;
+    });
+    if (badSettings.length > 0) {
+      throw new Error(`settings did not apply: ${badSettings.map((b) => `${b.path}=${String(b.got)}`).join(', ')}`);
+    }
+    p(`settings: ${SETTINGS.length} settings applied live and read back`);
+
+    // Damage numbers off → no new numbers; Reduce flashing → no invert/ink/crack.
+    const flashes = await debug<{ numbers: number; modes: string[] }>(
+      page,
+      `(async () => {
+        __a.settings.set('interface.damageNumbers', 'off');
+        __a.settings.impacts();
+        __a.pause();
+        const lit = () => [...document.querySelectorAll('#damage-layer .damage-number')].filter((n) => n.style.opacity === '1').length;
+        const before = lit();
+        __a.stressHits(12);
+        const numbers = lit() - before;
+        for (const name of ['heavy', 'crit', 'cataclysm', 'finisher', 'parry']) __a.impact(name);
+        await __a.step(3);
+        __a.resume();
+        return { numbers, modes: __a.settings.impacts() };
+      })()`,
+    );
+    p(`settings: damage numbers off → ${flashes.numbers} new · reduce flashing impact modes ${flashes.modes.join(',') || 'none'}`);
+    if (flashes.numbers > 0) throw new Error('damage numbers still spawned while off');
+    if (flashes.modes.some((mode) => mode === 'invert' || mode === 'ink' || mode === 'crack')) {
+      throw new Error(`reduce flashing still played ${flashes.modes.join(',')}`);
+    }
+
+    // Rebind Starfall to G through the real sheet, then reload.
+    await debug(page, `(() => { __a.settings.reset(); __a.settings.open('controls'); })()`);
+    await page.click('.set-key[data-bind="starfall"]');
+    await page.keyboard.press('KeyG');
+    const rebound = await debug<{ key: string; chip: string }>(
+      page,
+      `(() => { const e = __a.settings.effects(); __a.settings.close(); return { key: e.starfallKey, chip: e.starfallChip }; })()`,
+    );
+    if (rebound.key !== 'KeyG' || rebound.chip !== 'G') {
+      throw new Error(`rebinding Starfall failed: ${rebound.key} / chip ${rebound.chip}`);
+    }
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForPlaying(page);
+    const persisted = await debug<{ key: string; chip: string }>(
+      page,
+      `(() => { const e = __a.settings.effects(); return { key: e.starfallKey, chip: e.starfallChip }; })()`,
+    );
+    p(`settings: Starfall rebound to ${rebound.chip}; after reload ${persisted.chip}`);
+    if (persisted.key !== 'KeyG' || persisted.chip !== 'G') throw new Error('rebinding did not persist');
+    await debug(page, `(() => { __a.settings.reset(); })()`);
+
     // ---- Training Grounds (#7) -------------------------------------------
     // A fresh page from the title screen: the button must land in the arena
     // quickly, every dummy must take hits, and the main save stays untouched.

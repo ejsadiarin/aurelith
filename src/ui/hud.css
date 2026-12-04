@@ -138,12 +138,12 @@ body.in-game .hud-reveal {
 }
 
 .minimap-wrap {
-  width: 128px;
+  width: var(--minimap-size, 128px);
 }
 
 .minimap-ring {
-  width: 128px;
-  height: 128px;
+  width: var(--minimap-size, 128px);
+  height: var(--minimap-size, 128px);
 }
 
 #minimap {
@@ -171,7 +171,7 @@ body.in-game .hud-reveal {
 /* ---------- objective: one line under the minimap ---------- */
 .objective-card {
   position: fixed;
-  top: 196px;
+  top: calc(var(--minimap-size, 128px) + 68px);
   right: 12px;
   width: 220px;
   min-height: 0;

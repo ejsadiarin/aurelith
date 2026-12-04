@@ -98,6 +98,8 @@ export class DebrisField {
   private readonly free: number[] = [];
   private quality = 1;
   private active = 0;
+  /** Settings → Physics debris cap (#9); bounded by the pool capacity. */
+  private maxActive = DEBRIS_CAPACITY;
 
   constructor(terrain: Terrain) {
     this.terrain = terrain;
@@ -139,6 +141,10 @@ export class DebrisField {
     this.quality = THREE.MathUtils.clamp(scale, 0.45, 1);
   }
 
+  setBudget(maxActive: number): void {
+    this.maxActive = Math.max(8, Math.min(DEBRIS_CAPACITY, Math.round(maxActive)));
+  }
+
   spawn(opts: DebrisSpawn): number {
     const cap = Math.round(opts.count * this.quality);
     const speed = opts.speed ?? 4.2;
@@ -150,6 +156,7 @@ export class DebrisField {
     const splinter = opts.splinter ?? 0.2;
     let spawned = 0;
     for (let n = 0; n < cap; n++) {
+      if (this.active >= this.maxActive) break;
       const index = this.free.pop();
       if (index === undefined) break;
       const body = this.bodies[index];

@@ -54,6 +54,10 @@ interface AudioEngine {
   compressor: DynamicsCompressorNode;
   musicBus: GainNode;
   sfxBus: GainNode;
+  /** Wind and other beds (#9 Ambience volume). */
+  ambienceBus: GainNode;
+  /** Reserved for voiced lines (#17). */
+  voiceBus: GainNode;
   reverb: ConvolverNode;
   reverbReturn: GainNode;
   musicSend: GainNode;
@@ -144,7 +148,7 @@ export class AudioDirector {
     }
 
     const master = ctx.createGain();
-    master.gain.value = this._muted ? 0.0001 : 0.88;
+    master.gain.value = this.effectiveMuted ? 0.0001 : 0.88 * this.volumes.master;
 
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -12;
@@ -156,12 +160,19 @@ export class AudioDirector {
     compressor.connect(ctx.destination);
 
     const musicBus = ctx.createGain();
-    musicBus.gain.value = dbToGain(-20);
+    musicBus.gain.value = dbToGain(-20) * this.volumes.music;
     musicBus.connect(master);
 
     const sfxBus = ctx.createGain();
-    sfxBus.gain.value = dbToGain(-7);
+    sfxBus.gain.value = dbToGain(-7) * this.volumes.sfx;
     sfxBus.connect(master);
+
+    const ambienceBus = ctx.createGain();
+    ambienceBus.gain.value = dbToGain(-20) * this.volumes.ambience;
+    ambienceBus.connect(master);
+    const voiceBus = ctx.createGain();
+    voiceBus.gain.value = this.volumes.voice;
+    voiceBus.connect(master);
 
     const reverb = ctx.createConvolver();
     reverb.buffer = this.makeImpulse(ctx, 3.4, 2.5);
@@ -173,6 +184,7 @@ export class AudioDirector {
     const musicSend = ctx.createGain();
     musicSend.gain.value = 0.55;
     musicBus.connect(musicSend);
+    ambienceBus.connect(musicSend);
     musicSend.connect(reverb);
 
     const sfxSend = ctx.createGain();
@@ -188,6 +200,8 @@ export class AudioDirector {
       compressor,
       musicBus,
       sfxBus,
+      ambienceBus,
+      voiceBus,
       reverb,
       reverbReturn,
       musicSend,
@@ -216,6 +230,37 @@ export class AudioDirector {
     this._muted = muted;
     if (!this.engine) return;
     this.applyMasterMute(this.engine, true);
+  }
+
+  private volumes = { master: 0.9, music: 0.8, sfx: 0.9, ambience: 0.8, voice: 1 };
+  private focusMuted = false;
+
+  private get effectiveMuted(): boolean {
+    return this._muted || this.focusMuted;
+  }
+
+  /** Settings → Audio (#9): per-bus volumes, 0–1, applied with a short ramp. */
+  setVolumes(volumes: { master: number; music: number; sfx: number; ambience: number; voice: number }): void {
+    this.volumes = { ...volumes };
+    const e = this.engine;
+    if (!e) return;
+    const now = e.ctx.currentTime;
+    const ramp = (param: AudioParam, value: number): void => {
+      param.cancelScheduledValues(now);
+      param.setTargetAtTime(Math.max(0.0001, value), now, 0.06);
+    };
+    ramp(e.musicBus.gain, dbToGain(-20) * volumes.music);
+    ramp(e.sfxBus.gain, dbToGain(-7) * volumes.sfx);
+    ramp(e.ambienceBus.gain, dbToGain(-20) * volumes.ambience);
+    ramp(e.voiceBus.gain, volumes.voice);
+    this.applyMasterMute(e, true);
+  }
+
+  /** Settings → Mute when unfocused (#9). */
+  setFocusMuted(muted: boolean): void {
+    if (this.focusMuted === muted) return;
+    this.focusMuted = muted;
+    if (this.engine) this.applyMasterMute(this.engine, true);
   }
 
   setMood(mood: Mood): void {
@@ -620,7 +665,7 @@ export class AudioDirector {
       src.connect(filter);
       filter.connect(gain);
       gain.connect(panner);
-      panner.connect(e.musicBus);
+      panner.connect(e.ambienceBus);
       gain.gain.setTargetAtTime(level, e.ctx.currentTime + 0.05, 2.6);
 
       const lfo = e.ctx.createOscillator();
@@ -667,10 +712,10 @@ export class AudioDirector {
 
   private applyMasterMute(e: AudioEngine, ramp: boolean): void {
     const now = e.ctx.currentTime;
-    const target = this._muted ? 0.0001 : 0.88;
+    const target = this.effectiveMuted ? 0.0001 : Math.max(0.0001, 0.88 * this.volumes.master);
     e.master.gain.cancelScheduledValues(now);
     if (ramp) {
-      e.master.gain.setTargetAtTime(target, now, this._muted ? 0.05 : 0.3);
+      e.master.gain.setTargetAtTime(target, now, this.effectiveMuted ? 0.05 : 0.3);
     } else {
       e.master.gain.setValueAtTime(target, now);
     }

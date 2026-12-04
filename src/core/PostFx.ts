@@ -60,6 +60,28 @@ export class PostFx {
     this.impact.tick();
   }
 
+  /** Settings → Bloom (#9). */
+  setBloom(enabled: boolean): void {
+    this.bloom.enabled = enabled;
+  }
+
+  /** Settings → Anti-aliasing (#9): FXAA pass, MSAA×4 render targets, or none. */
+  setAntialias(mode: 'off' | 'fxaa' | 'msaa'): void {
+    this.fxaa.enabled = mode === 'fxaa';
+    const samples = mode === 'msaa' ? 4 : 0;
+    for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (target.samples !== samples) {
+        target.samples = samples;
+        target.dispose();
+      }
+    }
+  }
+
+  /** Settings → Impact frames (#9). */
+  setImpactEnabled(enabled: boolean): void {
+    this.impact.enabled = enabled;
+  }
+
   dispose(): void {
     this.composer.dispose();
   }

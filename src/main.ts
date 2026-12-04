@@ -9,6 +9,7 @@ import '@fontsource-variable/manrope';
 import './style.css';
 import './ui/hud.css';
 import './ui/training.css';
+import './ui/settings.css';
 import { Game, type GameOptions, type QualityPreset } from './core/Game';
 import { setSeed } from './core/rng';
 import type { ClassId, HeroId } from './game/types';
@@ -64,6 +65,8 @@ function parseFlags(): BootFlags {
       quality,
       seed,
       muted: params.get('mute') === '1',
+      autoDetect:
+        params.get('play') !== '1' && !training && params.get('debug') !== '1' && quality === undefined,
     },
   };
 }
