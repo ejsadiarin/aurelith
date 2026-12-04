@@ -119,8 +119,9 @@ export class CombatAbilities extends PlayerController {
     this.castKind = 'bolt';
     this.castTimer = 0.4;
     const rolled = this.rollDamage(rawDamage);
+    const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
     this.strikeQueue.push({
-      timer: cls.basicKind === 'arrow' ? 0.13 : 0.18,
+      timer: flight,
       kind: 'single',
       center: to.clone(),
       radius: 0,
@@ -167,8 +168,9 @@ export class CombatAbilities extends PlayerController {
       this.castKind = 'bolt';
       this.castTimer = 0.4;
       const rolled = this.rollDamage(rawDamage);
+      const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
       this.strikeQueue.push({
-        timer: cls.basicKind === 'arrow' ? 0.13 : 0.18,
+        timer: flight,
         kind: 'single',
         center: to,
         radius: 0,
@@ -211,7 +213,7 @@ export class CombatAbilities extends PlayerController {
       });
       this.shake(0.32, 0.5);
       this.combatKick(4);
-      this.ui.impactFrame('magic', '#ffe0a8');
+      this.impactFrame('magic', '#ffe0a8');
     }
   }
 
@@ -267,17 +269,14 @@ export class CombatAbilities extends PlayerController {
         });
         this.audio.impact(Boolean(strike.crit));
         if (killed && !strike.frame) {
-          this.ui.impactFrame('critical', hexColor(strike.color));
           this.shake(0.2, 0.3);
         }
         if (strike.frame) {
-          this.ui.impactFrame(strike.frame, hexColor(strike.color));
           this.shake(0.22, 0.3);
           this.combatKick(2.5);
         } else if (strike.crit) {
           this.shake(0.14, 0.24);
           this.combatKick(1.2);
-          this.ui.impactFrame('hit', hexColor(strike.color));
         }
       } else {
         if (strike.nova) {
@@ -302,8 +301,6 @@ export class CombatAbilities extends PlayerController {
         this.audio.impact(strike.heavy);
         this.shake(strike.heavy ? 0.4 : 0.14, strike.heavy ? 0.55 : 0.22);
         this.combatKick(strike.heavy ? 2.8 : 0.6);
-        const impactKind = strike.frame ?? (strike.heavy || killedAny ? 'heavy' : null);
-        if (impactKind) this.ui.impactFrame(impactKind, hexColor(strike.color));
       }
     }
   }
@@ -702,7 +699,7 @@ export class CombatAbilities extends PlayerController {
     this.castKind = 'nova';
     this.castTimer = 0.7;
     this.combatTimer = 6;
-    this.ui.impactFrame('magic', '#c8fbff');
+    this.impactFrame('magic', '#c8fbff');
     this.shake(0.16, 0.28);
     this.fireHint('ward', 'Aegis Ward. The sphere drinks the blow until it shatters.', 5200);
   }
@@ -766,7 +763,23 @@ export class CombatAbilities extends PlayerController {
     this.castTimer = charged ? 0.85 : 0.55;
 
     const damage = this.pilgrim.stats.spellPower * (charged ? 6.4 : 3.25);
-    const targets = this.enemies.enemiesAlongLine(this.playerPos, end, charged ? 1.15 : 1.7);
+    // Sample the same quadratic the uncharged laser draws so the hit test
+    // follows the visible curve (#6 sync fix).
+    let hitPath: THREE.Vector3[];
+    if (charged) {
+      hitPath = [this.playerPos.clone(), end.clone()];
+    } else {
+      const fdx = end.x - from.x;
+      const fdz = end.z - from.z;
+      const fLen = Math.hypot(fdx, fdz) || 1;
+      const mid = new THREE.Vector3(
+        (from.x + end.x) * 0.5 + (-fdz / fLen) * 1.1,
+        (from.y + end.y) * 0.5,
+        (from.z + end.z) * 0.5 + (fdx / fLen) * 1.1,
+      );
+      hitPath = new THREE.QuadraticBezierCurve3(from.clone(), mid, end.clone()).getPoints(14);
+    }
+    const targets = this.enemiesAlongPath(hitPath, charged ? 1.15 : 1.7);
     for (const enemy of targets) {
       const rolled = this.rollDamage(damage);
       this.applyHit(enemy, rolled.damage, rolled.crit, 'zoltraak', charged ? 'heavy' : 'medium');
@@ -783,7 +796,6 @@ export class CombatAbilities extends PlayerController {
     });
     this.shake(charged ? 0.5 : 0.2, charged ? 0.6 : 0.3);
     this.combatKick(charged ? 5.2 : 2.0);
-    this.ui.impactFrame(charged ? 'critical' : 'magic', '#c8ffe6');
     if (charged) {
       this.fireHint('zoltraak-sniper', 'The long Zoltraak does not curve. It simply arrives.', 4600);
     }
@@ -905,7 +917,6 @@ export class CombatAbilities extends PlayerController {
       this.playerFacing = Math.atan2(first.pos.x - this.playerPos.x, first.pos.z - this.playerPos.z);
       this.shake(0.28, 0.36);
       this.combatKick(2.4);
-      this.ui.impactFrame('magic', '#bfe9ff');
       return;
     }
 
@@ -947,7 +958,7 @@ export class CombatAbilities extends PlayerController {
     });
     this.shake(0.66, 0.72);
     this.combatKick(7.2);
-    this.ui.impactFrame('critical', '#bfe9ff');
+    this.impactFrame('critical', '#bfe9ff');
     this.fireHint('honoi', 'Honoikazuchi no Kami. The sky remembers how to fall.', 5200);
   }
 
@@ -1138,7 +1149,7 @@ export class CombatAbilities extends PlayerController {
     this.audio.impact(true);
     this.shake(0.38, 0.48);
     this.combatKick(5.2);
-    this.ui.impactFrame('critical', '#f2a8d2');
+    this.impactFrame('critical', '#f2a8d2');
     this.fireHint('cleave-cut', 'The line remembers. Terrain, timber and Hollow share the same cut.', 4800);
   }
 

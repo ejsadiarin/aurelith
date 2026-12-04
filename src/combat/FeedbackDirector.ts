@@ -1,0 +1,330 @@
+/**
+ * FeedbackDirector (#6): central combat juice.
+ *
+ * Subscribes to the typed battle bus and drives hitstop, trauma shake, camera
+ * kicks, screen-space impact frames, knockback/launch/stagger and damage
+ * numbers from named profiles. Profiles are tunable at runtime through
+ * `__aurelith.feedback.set(...)`.
+ */
+import type * as THREE from 'three';
+import type { CombatEventBus, HitEvent, HitWeight, PlayerHurtEvent, KillEvent, WorldDamageEvent } from '../core/events';
+import type { ImpactMode } from '../core/ImpactPass';
+
+export interface ImpactProfile {
+  hitstop: { attacker: number; victim: number; global?: number };
+  trauma: number;
+  kick?: number;
+  fovPunch?: number;
+  impactFrame?: ImpactMode;
+  frames?: number;
+  knockback?: number;
+  launch?: number;
+  stagger?: number;
+  chroma?: number;
+  blur?: number;
+  numbers?: 'normal' | 'big' | 'crit';
+}
+
+export type ProfileName = HitWeight | 'crit' | 'finisher' | 'playerHurt' | 'parry';
+
+const BASE_PROFILES: Record<ProfileName, ImpactProfile> = {
+  light: {
+    hitstop: { attacker: 0.018, victim: 0.035 },
+    trauma: 0.12,
+    kick: 0.35,
+    fovPunch: 0.4,
+    impactFrame: 'flash',
+    frames: 1,
+    knockback: 0.45,
+    stagger: 0.05,
+    chroma: 0.08,
+    blur: 0.1,
+    numbers: 'normal',
+  },
+  medium: {
+    hitstop: { attacker: 0.028, victim: 0.06 },
+    trauma: 0.24,
+    kick: 0.7,
+    fovPunch: 0.9,
+    impactFrame: 'flash',
+    frames: 2,
+    knockback: 1.3,
+    stagger: 0.12,
+    chroma: 0.2,
+    blur: 0.25,
+    numbers: 'normal',
+  },
+  heavy: {
+    hitstop: { attacker: 0.045, victim: 0.09 },
+    trauma: 0.42,
+    kick: 1.2,
+    fovPunch: 1.8,
+    impactFrame: 'ink',
+    frames: 2,
+    knockback: 2.6,
+    launch: 4.5,
+    stagger: 0.4,
+    chroma: 0.4,
+    blur: 0.4,
+    numbers: 'big',
+  },
+  crit: {
+    hitstop: { attacker: 0.055, victim: 0.11 },
+    trauma: 0.5,
+    kick: 1.4,
+    fovPunch: 2.2,
+    impactFrame: 'ink',
+    frames: 3,
+    knockback: 2.2,
+    launch: 5.5,
+    stagger: 0.5,
+    chroma: 0.5,
+    blur: 0.5,
+    numbers: 'crit',
+  },
+  cataclysm: {
+    hitstop: { attacker: 0.08, victim: 0.16, global: 0.12 },
+    trauma: 0.95,
+    kick: 2.2,
+    fovPunch: 4.5,
+    impactFrame: 'crack',
+    frames: 4,
+    knockback: 5.5,
+    launch: 8.5,
+    stagger: 1.2,
+    chroma: 0.4,
+    blur: 0.6,
+    numbers: 'crit',
+  },
+  finisher: {
+    hitstop: { attacker: 0.06, victim: 0.14 },
+    trauma: 0.6,
+    kick: 1.6,
+    fovPunch: 2.4,
+    impactFrame: 'invert',
+    frames: 2,
+    knockback: 3,
+    launch: 1.2,
+    stagger: 0.8,
+    chroma: 0.6,
+    blur: 0.5,
+    numbers: 'crit',
+  },
+  playerHurt: {
+    hitstop: { attacker: 0, victim: 0 },
+    trauma: 0.4,
+    kick: 0.9,
+    fovPunch: 1.2,
+    impactFrame: 'flash',
+    frames: 2,
+    chroma: 0.3,
+    blur: 0.3,
+  },
+  parry: {
+    hitstop: { attacker: 0.04, victim: 0.12 },
+    trauma: 0.32,
+    kick: 1,
+    fovPunch: 2,
+    impactFrame: 'ink',
+    frames: 3,
+    knockback: 1.5,
+    stagger: 1,
+    chroma: 0.5,
+    blur: 0.4,
+  },
+};
+
+const PRIORITY: Record<ProfileName, number> = {
+  light: 1,
+  medium: 2,
+  heavy: 3,
+  crit: 4,
+  cataclysm: 6,
+  finisher: 5,
+  playerHurt: 3,
+  parry: 4,
+};
+
+export interface FeedbackHost {
+  playImpact: (
+    mode: ImpactMode,
+    options: {
+      center?: { x: number; y: number };
+      frames?: number;
+      intensity?: number;
+      accent?: string;
+      chroma?: number;
+      blur?: number;
+    },
+  ) => void;
+  addTrauma: (amount: number) => void;
+  cameraKick: (dir: THREE.Vector3, amount: number) => void;
+  fovPunch: (amount: number) => void;
+  freezeHero: (seconds: number) => void;
+  freezeEnemy: (enemy: HitEvent['target'], seconds: number) => void;
+  reactEnemy: (
+    enemy: HitEvent['target'],
+    dir: THREE.Vector3,
+    knockback: number,
+    launch: number,
+    stagger: number,
+  ) => void;
+  spawnDamageNumber: (hit: HitEvent) => void;
+  project: (point: THREE.Vector3) => { x: number; y: number } | null;
+  viewport: () => { width: number; height: number };
+}
+
+export class FeedbackDirector {
+  private readonly profiles: Record<ProfileName, ImpactProfile>;
+  private readonly unsubscribers: Array<() => void> = [];
+  private intensityValue = 1;
+  private reduceFlashesValue = false;
+  private activeFrames = 0;
+  private activePriority = 0;
+  private hitCount = 0;
+  private lastProfile: ProfileName | null = null;
+
+  constructor(
+    private readonly events: CombatEventBus,
+    private readonly host: FeedbackHost,
+    profiles: Partial<Record<ProfileName, ImpactProfile>> = {},
+  ) {
+    this.profiles = { ...BASE_PROFILES };
+    for (const [name, patch] of Object.entries(profiles) as Array<[ProfileName, ImpactProfile]>) {
+      this.profiles[name] = { ...this.profiles[name], ...patch };
+    }
+    this.unsubscribers.push(
+      events.on('hit', (hit) => this.onHit(hit)),
+      events.on('kill', (kill) => this.onKill(kill)),
+      events.on('playerHurt', (hurt) => this.onPlayerHurt(hurt)),
+      events.on('worldDamage', (damage) => this.onWorldDamage(damage)),
+    );
+  }
+
+  get intensity(): number {
+    return this.intensityValue;
+  }
+
+  get reduceFlashes(): boolean {
+    return this.reduceFlashesValue;
+  }
+
+  setIntensity(value: number): void {
+    this.intensityValue = Math.max(0, Math.min(1, value));
+  }
+
+  setReduceFlashes(reduce: boolean): void {
+    this.reduceFlashesValue = reduce;
+  }
+
+  set(name: ProfileName, patch: Partial<ImpactProfile>): void {
+    if (!this.profiles[name]) return;
+    this.profiles[name] = { ...this.profiles[name], ...patch, hitstop: { ...this.profiles[name].hitstop, ...patch.hitstop } };
+  }
+
+  stats(): { hits: number; lastProfile: ProfileName | null; activeFrames: number; intensity: number; reduceFlashes: boolean } {
+    return {
+      hits: this.hitCount,
+      lastProfile: this.lastProfile,
+      activeFrames: this.activeFrames,
+      intensity: this.intensityValue,
+      reduceFlashes: this.reduceFlashesValue,
+    };
+  }
+
+  /** Advance frame-counted impact state; called once per rendered frame. */
+  update(dt: number): void {
+    void dt;
+    if (this.activeFrames > 0) this.activeFrames -= 1;
+    else this.activePriority = 0;
+  }
+
+  private profileFor(hit: HitEvent): ProfileName {
+    if (hit.crit) return 'crit';
+    return hit.weight;
+  }
+
+  private onHit(hit: HitEvent): void {
+    this.hitCount += 1;
+    const name = this.profileFor(hit);
+    const profile = this.profiles[name];
+    this.lastProfile = name;
+    const intensity = this.intensityValue;
+
+    this.host.freezeEnemy(hit.target, profile.hitstop.victim);
+    this.host.freezeHero(profile.hitstop.attacker);
+    this.host.addTrauma(profile.trauma * intensity);
+    this.host.cameraKick(hit.dir, (profile.kick ?? 0) * intensity);
+    this.host.fovPunch((profile.fovPunch ?? 0) * intensity);
+    this.host.reactEnemy(
+      hit.target,
+      hit.dir,
+      (profile.knockback ?? 0) * intensity,
+      (profile.launch ?? 0) * intensity,
+      (profile.stagger ?? 0) * intensity,
+    );
+    this.host.spawnDamageNumber(hit);
+    this.impact(name, hit.point);
+  }
+
+  private onKill(kill: KillEvent): void {
+    this.lastProfile = 'finisher';
+    this.host.addTrauma(this.profiles.finisher.trauma * this.intensityValue);
+    this.host.cameraKick(kill.dir, (this.profiles.finisher.kick ?? 0) * this.intensityValue);
+    this.impact('finisher', kill.target.pos);
+  }
+
+  private onWorldDamage(hurt: WorldDamageEvent): void {
+    const name: ProfileName =
+      hurt.kind === 'cut' || hurt.radius >= 4 ? 'heavy' : hurt.kind === 'crater' ? 'medium' : 'light';
+    this.host.addTrauma(this.profiles[name].trauma * 0.5 * this.intensityValue);
+    this.impact(name, hurt.point);
+  }
+
+  private onPlayerHurt(hurt: PlayerHurtEvent): void {
+    this.lastProfile = 'playerHurt';
+    this.host.addTrauma(this.profiles.playerHurt.trauma * this.intensityValue);
+    this.host.fovPunch((this.profiles.playerHurt.fovPunch ?? 0) * this.intensityValue);
+    this.impact('playerHurt', hurt.source);
+  }
+
+  /** Trigger an impact frame at a world point (or screen centre). */
+  impact(name: ProfileName, point?: THREE.Vector3): void {
+    const profile = this.profiles[name];
+    const priority = PRIORITY[name];
+    if (this.activeFrames > 0 && priority < this.activePriority) return;
+    this.activePriority = priority;
+    this.activeFrames = profile.frames ?? 1;
+
+    let mode: ImpactMode = profile.impactFrame ?? 'flash';
+    if (this.reduceFlashesValue && (mode === 'invert' || mode === 'ink' || mode === 'crack')) {
+      mode = 'flash';
+    }
+    let center = { x: 0.5, y: 0.5 };
+    if (point) {
+      const screen = this.host.project(point);
+      const viewport = this.host.viewport();
+      if (screen && viewport.width > 0 && viewport.height > 0) {
+        center = {
+          x: Math.max(0, Math.min(1, screen.x / viewport.width)),
+          y: Math.max(0, Math.min(1, 1 - screen.y / viewport.height)),
+        };
+      }
+    }
+    this.host.playImpact(mode, {
+      center,
+      frames: profile.frames ?? 1,
+      intensity: this.intensityValue,
+      accent: '#ffe4a8',
+      chroma: (profile.chroma ?? 0) * this.intensityValue,
+      blur: (profile.blur ?? 0) * this.intensityValue,
+    });
+  }
+
+  dispose(): void {
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
+    this.unsubscribers.length = 0;
+  }
+}
+
+export { BASE_PROFILES };

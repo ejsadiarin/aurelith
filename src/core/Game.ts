@@ -30,6 +30,7 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { InputController } from './InputController';
+import { FeedbackDirector } from '../combat/FeedbackDirector';
 
 export type {
   GameOptions,
@@ -45,12 +46,10 @@ export type {
  */
 export class Game extends InputController {
   protected update(dt: number): void {
-    // Heavy impacts earn a beat of stillness; the simulation eases for a few
-    // frames while the camera keeps its momentum.
-    if (this.hitstop > 0) {
-      this.hitstop = Math.max(0, this.hitstop - dt);
-      dt *= 0.18;
-    }
+    // Per-entity hitstop lives in EnemyManager/PlayerController so the camera
+    // and VFX keep running at real time (#6).
+    if (this.hitstop > 0) this.hitstop = Math.max(0, this.hitstop - dt);
+    this.feedback?.update(dt);
     const panelOpen = this.ui.hasOpenPanel();
 
     if (this.mode === 'title') {
@@ -493,6 +492,12 @@ export class Game extends InputController {
           hp: enemy.hp,
           maxHp: enemy.maxHp,
           state: enemy.state,
+          air: enemy.airHeight,
+          poise: enemy.poise,
+          knockVX: enemy.knockVX,
+          knockTimer: enemy.knockTimer,
+          freeze: enemy.freezeTimer,
+          stagger: enemy.staggerTimer,
         })),
       cooldowns: pilgrim ? { ...pilgrim.cooldowns } : {},
       timeScale: this.timeScale,
@@ -653,6 +658,27 @@ export class Game extends InputController {
     this.setupInput();
     this.restoreTitleScene();
     this.applyQualityScale();
+    this.feedback = new FeedbackDirector(this.events, {
+      playImpact: (mode, options) => this.postFx.playImpact(mode, options),
+      addTrauma: (amount) => this.addTrauma(amount),
+      cameraKick: (dir, amount) => this.cameraKick(dir, amount),
+      fovPunch: (amount) => this.fovPunch(amount),
+      freezeHero: (seconds) => this.freezeHero(seconds),
+      freezeEnemy: (enemy, seconds) => this.enemies.freeze(enemy, seconds),
+      reactEnemy: (enemy, dir, knockback, launch, stagger) =>
+        this.enemies.react(enemy, dir, knockback, launch, stagger),
+      spawnDamageNumber: (hit) =>
+        this.ui.spawnDamageWorld(hit.point, hit.amount, hit.crit, String(hit.target.id)),
+      project: (point) => this.projectWorld(point.x, point.y, point.z),
+      viewport: () => ({ width: window.innerWidth, height: window.innerHeight }),
+    });
+    try {
+      const intensity = Number(localStorage.getItem('aurelith.feedback.intensity'));
+      if (Number.isFinite(intensity) && intensity > 0) this.feedback.setIntensity(intensity);
+      this.feedback.setReduceFlashes(localStorage.getItem('aurelith.reduceFlashes') === '1');
+    } catch {
+      /* storage may be unavailable */
+    }
     this.animate = this.animate.bind(this);
     requestAnimationFrame(this.animate);
   }

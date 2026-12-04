@@ -9,11 +9,13 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { ImpactPass, type ImpactMode } from './ImpactPass';
 
 export class PostFx {
   readonly composer: EffectComposer;
   readonly bloom: UnrealBloomPass;
   readonly fxaa: ShaderPass;
+  readonly impact: ImpactPass;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -32,6 +34,15 @@ export class PostFx {
     this.setResolution(width, height, Math.min(window.devicePixelRatio || 1, 1.65));
     this.composer.addPass(this.fxaa);
     this.composer.addPass(new OutputPass());
+    this.impact = new ImpactPass();
+    this.composer.addPass(this.impact);
+  }
+
+  playImpact(
+    mode: ImpactMode,
+    options?: Parameters<ImpactPass['play']>[1],
+  ): void {
+    this.impact.play(mode, options);
   }
 
   setSize(width: number, height: number, ratio: number): void {
@@ -46,6 +57,7 @@ export class PostFx {
 
   render(): void {
     this.composer.render();
+    this.impact.tick();
   }
 
   dispose(): void {

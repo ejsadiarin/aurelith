@@ -36,6 +36,8 @@ and walk beneath the Crownless Arch.
 | `src/combat/CombatScheduler.ts` | one timeline for delayed combat actions |
 | `src/combat/HitResolver.ts` | cone/path/line/radius hit queries |
 | `src/combat/damage.ts` | pure, seeded damage-roll helper |
+| `src/combat/FeedbackDirector.ts` | impact profiles, hitstop, trauma, knockback, damage numbers |
+| `src/core/ImpactPass.ts` | screen-space flash/ink/invert/crack impact frames |
 | `src/debug/DebugApi.ts` | `window.__aurelith` harness surface (dev or `?debug=1`) |
 | `src/visuals/Mage.ts` | hero rig, outfits, procedural posing |
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |

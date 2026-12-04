@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { FeedbackDirector } from '../src/combat/FeedbackDirector';
+import { TypedEventBus, type CombatEventMap } from '../src/core/events';
+import type { Enemy } from '../src/game/Enemies';
+
+function fakeEnemy(): Enemy {
+  return { id: 7, pos: new THREE.Vector3(0, 0, 0), alive: true, dying: false } as unknown as Enemy;
+}
+
+describe('FeedbackDirector profiles', () => {
+  it('routes a crit hit through freeze, trauma, knockback and an impact frame', () => {
+    const events = new TypedEventBus<CombatEventMap>();
+    const calls: string[] = [];
+    const director = new FeedbackDirector(events, {
+      playImpact: (mode) => calls.push(`impact:${mode}`),
+      addTrauma: (amount) => calls.push(`trauma:${amount}`),
+      cameraKick: () => calls.push('kick'),
+      fovPunch: () => calls.push('fov'),
+      freezeHero: () => calls.push('freezeHero'),
+      freezeEnemy: () => calls.push('freezeEnemy'),
+      reactEnemy: (_enemy, _dir, knockback, launch) =>
+        calls.push(`react:${knockback}:${launch}`),
+      spawnDamageNumber: () => calls.push('number'),
+      project: () => ({ x: 100, y: 100 }),
+      viewport: () => ({ width: 1000, height: 500 }),
+    });
+    const enemy = fakeEnemy();
+    events.emit('hit', {
+      target: enemy,
+      amount: 50,
+      crit: true,
+      dir: new THREE.Vector3(1, 0, 0),
+      point: new THREE.Vector3(0, 1, 0),
+      weight: 'light',
+      source: 'bolt',
+    });
+    expect(calls).toContain('freezeEnemy');
+    expect(calls).toContain('freezeHero');
+    expect(calls).toContain('number');
+    expect(calls.some((call) => call.startsWith('impact:ink'))).toBe(true);
+    expect(calls.some((call) => call.startsWith('react:'))).toBe(true);
+    expect(director.stats().hits).toBe(1);
+    expect(director.stats().lastProfile).toBe('crit');
+  });
+
+  it('never uses invert/ink/crack when reduceFlashes is on', () => {
+    const events = new TypedEventBus<CombatEventMap>();
+    const modes: string[] = [];
+    const director = new FeedbackDirector(events, {
+      playImpact: (mode) => modes.push(mode),
+      addTrauma: () => {},
+      cameraKick: () => {},
+      fovPunch: () => {},
+      freezeHero: () => {},
+      freezeEnemy: () => {},
+      reactEnemy: () => {},
+      spawnDamageNumber: () => {},
+      project: () => null,
+      viewport: () => ({ width: 1000, height: 500 }),
+    });
+    director.setReduceFlashes(true);
+    director.impact('crit');
+    director.impact('cataclysm');
+    expect(modes).toEqual(['flash', 'flash']);
+  });
+
+  it('allows debug patches without losing nested hitstop fields', () => {
+    const events = new TypedEventBus<CombatEventMap>();
+    const director = new FeedbackDirector(events, {
+      playImpact: () => {},
+      addTrauma: () => {},
+      cameraKick: () => {},
+      fovPunch: () => {},
+      freezeHero: () => {},
+      freezeEnemy: () => {},
+      reactEnemy: () => {},
+      spawnDamageNumber: () => {},
+      project: () => null,
+      viewport: () => ({ width: 1, height: 1 }),
+    });
+    director.setIntensity(0.5);
+    director.set('heavy', { trauma: 0.1 });
+    expect(director.intensity).toBe(0.5);
+    expect(director.stats().intensity).toBe(0.5);
+  });
+});

@@ -46,6 +46,13 @@ export interface AurelithDebugApi {
   setHudScale: (scale: number) => void;
   setHudOpacity: (opacity: number) => void;
   charge: (spell: 'rasengan' | 'zoltraak' | 'thunder', ratio?: number) => void;
+  impact: (name: 'light' | 'medium' | 'heavy' | 'crit' | 'cataclysm' | 'finisher' | 'playerHurt' | 'parry', point?: { x: number; y: number; z: number }) => void;
+  stressHits: (count?: number, targetId?: number) => void;
+  feedback: {
+    set: (name: string, patch: Record<string, unknown>) => void;
+    stats: () => unknown;
+    setIntensity: (intensity: number, reduceFlashes?: boolean) => void;
+  };
 }
 
 const KEY = ['__', 'aurelith'].join('');
@@ -74,6 +81,18 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     setHudScale: (scale) => game.debugSetHudScale(scale),
     setHudOpacity: (opacity) => game.debugSetHudOpacity(opacity),
     charge: (spell, ratio) => game.debugCharge(spell, ratio),
+    impact: (name, point) => game.debugImpact(name, point),
+    stressHits: (count, targetId) => game.debugStressHits(count, targetId),
+    feedback: {
+      set: (name, patch) =>
+        game.debugFeedbackSet(
+          name as Parameters<Game['debugFeedbackSet']>[0],
+          patch as Parameters<Game['debugFeedbackSet']>[1],
+        ),
+      stats: () => game.debugFeedback(),
+      setIntensity: (intensity, reduceFlashes) =>
+        game.debugFeedbackIntensity(intensity, reduceFlashes),
+    },
   };
 
   Object.defineProperty(window, KEY, {

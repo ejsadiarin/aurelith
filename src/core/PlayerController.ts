@@ -38,6 +38,10 @@ import { CameraDirector } from './CameraDirector';
 export class PlayerController extends CameraDirector {
   protected updateMovement(dt: number): number {
     if (!this.pilgrim || this.pilgrim.dead) return 0;
+    if (this.heroFreeze > 0) {
+      this.heroFreeze = Math.max(0, this.heroFreeze - dt);
+      return 0;
+    }
     if (this.flight.active) return this.updateFlight(dt);
     this.updateJump(dt);
     if (this.dash) {

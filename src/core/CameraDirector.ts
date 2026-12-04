@@ -130,15 +130,34 @@ export class CameraDirector extends GameBase {
       this.cameraLookTarget.x += Math.sin(this.elapsed * 1.6) * 0.035;
     }
 
-    if (this.shakeTime > 0) {
-      this.shakeTime -= dt;
-      const intensity = this.shakeAmount * (this.shakeTime / Math.max(0.001, this.shakeTimer));
-      this.camera.position.x += (Math.random() - 0.5) * intensity;
-      this.camera.position.y += (Math.random() - 0.5) * intensity * 0.7;
-      this.camera.position.z += (Math.random() - 0.5) * intensity;
-      if (this.shakeTime <= 0) this.shakeTimer = 0;
+    // Trauma² shake with smooth multi-frequency noise (no per-frame jitter).
+    this.trauma = Math.max(0, this.trauma - 1.6 * dt);
+    const trauma = this.trauma * this.trauma;
+    if (trauma > 0.0001) {
+      const t = this.elapsed;
+      const sx = (Math.sin(t * 37.1) + Math.sin(t * 61.7 + 1.3)) * 0.5;
+      const sy = (Math.sin(t * 43.7 + 0.7) + Math.sin(t * 71.3 + 2.1)) * 0.5;
+      const sz = (Math.sin(t * 53.3 + 1.9) + Math.sin(t * 67.9 + 0.4)) * 0.5;
+      this.camera.position.x += sx * trauma * 0.32;
+      this.camera.position.y += sy * trauma * 0.22;
+      this.camera.position.z += sz * trauma * 0.32;
     }
+    // Directional kick spring (critically damped).
+    const kickAccelX = -this.kickOffset.x * 52 - this.kickVelocity.x * 11;
+    const kickAccelY = -this.kickOffset.y * 52 - this.kickVelocity.y * 11;
+    const kickAccelZ = -this.kickOffset.z * 52 - this.kickVelocity.z * 11;
+    this.kickVelocity.x += kickAccelX * dt;
+    this.kickVelocity.y += kickAccelY * dt;
+    this.kickVelocity.z += kickAccelZ * dt;
+    this.kickOffset.addScaledVector(this.kickVelocity, dt);
+    this.camera.position.add(this.kickOffset);
     this.camera.lookAt(this.cameraLookTarget);
+    if (trauma > 0.0001) {
+      const t = this.elapsed;
+      this.camera.rotateX(Math.sin(t * 31.7 + 0.9) * trauma * 0.01);
+      this.camera.rotateY(Math.sin(t * 41.3 + 2.2) * trauma * 0.012);
+      this.camera.rotateZ(Math.sin(t * 47.9 + 1.4) * trauma * 0.016);
+    }
 
     const speedFov = Math.min(2.2, Math.max(0, this.playerSpeed - 2.5) * 0.36);
     const flightFov = this.flight.active ? Math.min(9.2, this.flightSpeed * 0.24) : 0;
@@ -161,9 +180,26 @@ export class CameraDirector extends GameBase {
   }
 
   protected combatKick(strength: number): void {
-    this.fovKick = Math.min(9, this.fovKick + strength);
-    this.rollKick += (Math.random() - 0.5) * strength * 0.009;
-    this.hitstop = Math.max(this.hitstop, Math.min(0.075, strength * 0.012));
+    this.fovPunch(strength);
+    this.addTrauma(strength * 0.055);
+    this.rollKick += Math.sin(this.elapsed * 17 + strength) * strength * 0.0012;
+  }
+
+  /** Accumulate camera trauma (0..1); shake is trauma² (#6). */
+  addTrauma(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + Math.max(0, amount));
+  }
+
+  /** Directional camera punch away from the hit direction. */
+  cameraKick(dir: THREE.Vector3, amount: number): void {
+    if (amount <= 0) return;
+    this.kickVelocity.x += -dir.x * amount * 0.085;
+    this.kickVelocity.y += amount * 0.02;
+    this.kickVelocity.z += -dir.z * amount * 0.085;
+  }
+
+  fovPunch(amount: number): void {
+    this.fovKick = Math.min(10, this.fovKick + amount);
   }
 
   protected updateVictoryCamera(dt: number): void {
@@ -181,8 +217,8 @@ export class CameraDirector extends GameBase {
   }
 
   protected shake(amount: number, duration: number): void {
-    this.shakeAmount = amount;
-    this.shakeTime = duration;
-    this.shakeTimer = duration;
+    void duration;
+    this.addTrauma(amount * 1.15);
+    this.fovPunch(amount * 1.5);
   }
 }

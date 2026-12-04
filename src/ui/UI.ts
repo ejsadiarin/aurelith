@@ -7,6 +7,7 @@ import portraitElianRanger from '../assets/elian-ranger-bust.webp';
 import fullSeraphine from '../assets/seraphine-full.webp';
 import fullElian from '../assets/elian-full.webp';
 import type { Enemy } from '../game/Enemies';
+import type { Vector3 } from 'three';
 import {
   RARITIES,
   RARITY_META,
@@ -230,8 +231,17 @@ export class UI {
   private readonly bossPhase = byId('boss-phase');
   private readonly bossHpText = byId('boss-hp-text');
   private readonly damageLayer = byId('damage-layer');
+  private readonly damagePool: Array<{
+    el: HTMLSpanElement;
+    anchor: Vector3;
+    age: number;
+    life: number;
+    drift: number;
+    mergeKey: string | null;
+    amount: number;
+    type: 'normal' | 'crit';
+  }> = [];
   private readonly screenFlash = byId('screen-flash');
-  private readonly impactLayer = byId('impact-frame');
   private readonly banner = byId('banner');
   private readonly bannerKicker = byId('banner-kicker');
   private readonly bannerTitle = byId('banner-title');
@@ -283,9 +293,6 @@ export class UI {
   private objectivePulseTimer = 0;
   private targetCardShown = false;
   private targetHideTimer = 0;
-  private impactTimer = 0;
-  private impactNegTimer = 0;
-  private lastImpactAt = 0;
   private classHideTimer = 0;
   private lastDashCooldown = -1;
   private lastChargeRatio = -1;
@@ -1523,6 +1530,89 @@ export class UI {
     this.lastBossHp = '';
   }
 
+  /**
+   * Pooled world-anchored damage numbers (#6). They follow the victim, arc,
+   * scale by damage and merge multi-hits within 250 ms per target.
+   */
+  spawnDamageWorld(anchor: Vector3, amount: number, crit: boolean, mergeKey: string | null = null): void {
+    const type: 'normal' | 'crit' = crit ? 'crit' : 'normal';
+    const merge = mergeKey
+      ? this.damagePool.find(
+          (entry) => entry.mergeKey === mergeKey && entry.age < 0.25 && entry.life > 0,
+        )
+      : undefined;
+    if (merge) {
+      merge.amount += amount;
+      merge.age = 0;
+      merge.type = merge.type === 'crit' || crit ? 'crit' : 'normal';
+      merge.el.className = `damage-number ${merge.type} pooled`;
+      merge.el.textContent =
+        merge.type === 'crit'
+          ? `${formatNumber(merge.amount)}!`
+          : formatNumber(merge.amount);
+      return;
+    }
+    let entry = this.damagePool.find((item) => item.life <= 0 || item.age >= item.life);
+    if (!entry) {
+      if (this.damagePool.length >= 64) {
+        entry = this.damagePool.reduce((oldest, item) => (item.age > oldest.age ? item : oldest));
+      } else {
+        const el = document.createElement('span');
+        el.className = 'damage-number pooled';
+        this.damageLayer.appendChild(el);
+        entry = {
+          el,
+          anchor: anchor.clone(),
+          age: 0,
+          life: 1.1,
+          drift: 0,
+          mergeKey: null,
+          amount: 0,
+          type: 'normal',
+        };
+        this.damagePool.push(entry);
+      }
+    }
+    entry.anchor.copy(anchor);
+    entry.age = 0;
+    entry.life = 1.1;
+    entry.drift = (Math.random() - 0.5) * 22;
+    entry.mergeKey = mergeKey;
+    entry.amount = amount;
+    entry.type = type;
+    entry.el.className = `damage-number ${type} pooled`;
+    entry.el.textContent = type === 'crit' ? `${formatNumber(amount)}!` : formatNumber(amount);
+    entry.el.style.opacity = '1';
+  }
+
+  /** Position pooled numbers from their world anchors every frame. */
+  updateDamageNumbers(
+    project: (point: Vector3) => { x: number; y: number } | null,
+    dt: number,
+  ): void {
+    for (const entry of this.damagePool) {
+      if (entry.life <= 0 || entry.age >= entry.life) continue;
+      entry.age += dt;
+      if (entry.age >= entry.life) {
+        entry.el.style.opacity = '0';
+        continue;
+      }
+      const point = entry.anchor.clone();
+      point.y += entry.age * 1.25 + Math.sin(entry.age * 2.8) * 0.18;
+      const screen = project(point);
+      if (!screen) {
+        entry.el.style.opacity = '0';
+        continue;
+      }
+      const size = Math.min(1.75, 0.92 + Math.log10(entry.amount + 1) * 0.22);
+      const fade = Math.min(1, (entry.life - entry.age) / 0.32);
+      entry.el.style.left = `${screen.x + entry.drift * entry.age}px`;
+      entry.el.style.top = `${screen.y}px`;
+      entry.el.style.opacity = String(fade);
+      entry.el.style.transform = `translate(-50%, -50%) scale(${size.toFixed(2)})`;
+    }
+  }
+
   spawnDamage(x: number, y: number, amount: number, type: 'normal' | 'crit' | 'heal' | 'shield' = 'normal'): void {
     const element = document.createElement('span');
     element.className = `damage-number ${type}`;
@@ -1554,47 +1644,6 @@ export class UI {
     this.screenFlash.classList.remove('is-hurt');
     void this.screenFlash.offsetWidth;
     this.screenFlash.classList.add('is-hurt');
-  }
-
-  /**
-   * Anime impact frame: a hard white bloom, high-contrast ink rays and, for
-   * the biggest hits, a one-frame negative of the rendered scene.
-   */
-  impactFrame(kind: 'hit' | 'heavy' | 'critical' | 'magic', accent = '#ffe4a8'): void {
-    const now = performance.now();
-    if (now - this.lastImpactAt < 110) return;
-    this.lastImpactAt = now;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.impactLayer.classList.remove(
-      'is-active',
-      'impact-hit',
-      'impact-heavy',
-      'impact-critical',
-      'impact-magic',
-    );
-    void this.impactLayer.offsetWidth;
-    this.impactLayer.style.setProperty('--impact-accent', accent);
-    this.impactLayer.style.setProperty('--impact-rot', `${Math.floor(Math.random() * 360)}deg`);
-    this.impactLayer.classList.add('is-active', `impact-${kind}`);
-    window.clearTimeout(this.impactTimer);
-    window.clearTimeout(this.impactNegTimer);
-    if (!reduced && (kind === 'critical' || kind === 'magic')) {
-      document.body.classList.add('impact-negative');
-      this.impactNegTimer = window.setTimeout(
-        () => document.body.classList.remove('impact-negative'),
-        58,
-      );
-    }
-    this.impactTimer = window.setTimeout(() => {
-      this.impactLayer.classList.remove(
-        'is-active',
-        'impact-hit',
-        'impact-heavy',
-        'impact-critical',
-        'impact-magic',
-      );
-      document.body.classList.remove('impact-negative');
-    }, 280);
   }
 
   toast(rarity: Rarity, eyebrow: string, title: string, sub: string, duration = 4300): void {

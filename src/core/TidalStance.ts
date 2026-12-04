@@ -54,7 +54,6 @@ export class TidalStance extends CombatAbilities {
     this.castKind = 'nova';
     this.castTimer = 0.8;
     this.ui.showTutorial('Tidal Breathing. 1–7 · 9 · 0 · - · = cast the eleven Water Forms. Press 8 to release.', 6200);
-    this.ui.impactFrame('magic', '#a9efff');
     this.shake(0.22, 0.36);
   }
 
@@ -163,8 +162,7 @@ export class TidalStance extends CombatAbilities {
         this.audio.impact(false);
         this.shake(0.22, 0.32);
         this.combatKick(3.2);
-        this.ui.impactFrame('magic', '#a9efff');
-        break;
+            break;
       }
       case 1: {
         this.vfx.tidalForm(1, origin, facing, 5.5);
@@ -234,7 +232,6 @@ export class TidalStance extends CombatAbilities {
         if (healed > 0) this.showPlayerHeal(healed);
         this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.6);
         this.audio.cast('heal');
-        this.ui.impactFrame('magic', '#c9f7de');
         break;
       }
       case 5: {
@@ -274,7 +271,6 @@ export class TidalStance extends CombatAbilities {
         this.audio.impact(true);
         this.shake(0.34, 0.45);
         this.combatKick(4.2);
-        this.ui.impactFrame('critical', '#a9efff');
         break;
       }
       case 7: {
@@ -336,7 +332,6 @@ export class TidalStance extends CombatAbilities {
                 this.audio.impact(true);
                 this.shake(0.34, 0.48);
                 this.combatKick(4.4);
-                this.ui.impactFrame('heavy', '#a9efff');
               }
             },
           });
@@ -360,7 +355,6 @@ export class TidalStance extends CombatAbilities {
         this.audio.impact(true);
         this.shake(0.42, 0.6);
         this.combatKick(5.8);
-        this.ui.impactFrame('critical', '#c9fbff');
         break;
       }
     }
@@ -400,29 +394,34 @@ export class TidalStance extends CombatAbilities {
         z: THREE.MathUtils.lerp(origin.z, end.z, t),
       });
     }
-    this.pendingArts.push({
-      timer: 0.66,
-      fire: () => {
-        if (!this.pilgrim || this.mode !== 'playing') return;
-        const damage = this.pilgrim.stats.spellPower * 6.6;
-        const targets = this.enemies.enemiesAlongLine(origin, end, 3.3);
-        for (const enemy of targets) {
-          const rolled = this.rollDamage(damage);
-          this.applyHit(enemy, rolled.damage, rolled.crit, 'purple', 'cataclysm');
-          enemy.slowFactor = Math.min(enemy.slowFactor, 0.55);
-          enemy.slowTimer = Math.max(enemy.slowTimer, 1.8);
-        }
-        this.world.damageDestructionPath(pathPoints, 3.1, damage, {
-          heavy: true,
-          color: 0xc9a0ff,
-          cutDepth: 0.95,
-        });
-        this.audio.cast('beam');
-        this.audio.impact(true);
-        this.shake(0.74, 0.85);
-        this.combatKick(8);
-        this.ui.impactFrame('critical', '#c9a0ff');
-      },
+    // Damage follows the orb's sweep: each victim is hit when the orb reaches
+    // its projection along the 34 m line (#6 sync fix).
+    const reach = 34;
+    const travel = THREE.MathUtils.clamp(0.55 + reach * 0.004, 0.55, 0.75);
+    const damage = this.pilgrim.stats.spellPower * 6.6;
+    for (const enemy of this.enemies.enemiesAlongLine(origin, end, 3.3)) {
+      const projection = (enemy.pos.x - origin.x) * dir.x + (enemy.pos.z - origin.z) * dir.z;
+      const delay = travel * THREE.MathUtils.clamp(projection / reach, 0, 1);
+      this.scheduler.schedule(delay, () => {
+        if (!this.pilgrim || this.mode !== 'playing' || !enemy.alive) return;
+        const rolled = this.rollDamage(damage);
+        this.applyHit(enemy, rolled.damage, rolled.crit, 'purple', 'cataclysm');
+        enemy.slowFactor = Math.min(enemy.slowFactor, 0.55);
+        enemy.slowTimer = Math.max(enemy.slowTimer, 1.8);
+      });
+    }
+    this.scheduler.schedule(travel, () => {
+      if (!this.pilgrim || this.mode !== 'playing') return;
+      this.world.damageDestructionPath(pathPoints, 3.1, damage, {
+        heavy: true,
+        color: 0xc9a0ff,
+        cutDepth: 0.95,
+      });
+      this.audio.cast('beam');
+      this.audio.impact(true);
+      this.shake(0.74, 0.85);
+      this.combatKick(8);
+      this.impactFrame('critical', '#c9a0ff');
     });
   }
 }

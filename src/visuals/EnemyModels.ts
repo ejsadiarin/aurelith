@@ -1872,10 +1872,11 @@ export class EnemyModel {
     this.applyFlash();
   }
 
-  playDeath(): void {
+  playDeath(dir?: THREE.Vector3): void {
     if (this.deathActive) return;
     this.deathActive = true;
     this.deathTime = 0;
+    if (dir) this.deathDir.copy(dir);
     this.root.visible = true;
     this.visual.position.set(0, 0, 0);
     this.visual.scale.set(1, 1, 1);
@@ -1903,6 +1904,8 @@ export class EnemyModel {
     }
   }
 
+  private readonly deathDir = new THREE.Vector3();
+
   private applyDeathVisual(k: number): void {
     const isWisp = this.kind === 'wisp';
     const alpha = isWisp
@@ -1912,6 +1915,8 @@ export class EnemyModel {
     for (const e of this.fadeEntries) {
       e.mat.opacity = e.opacity * alpha;
     }
+    this.visual.position.x = this.deathDir.x * k * 0.8;
+    this.visual.position.z = this.deathDir.z * k * 0.8;
     if (isWisp) {
       this.visual.scale.setScalar(1 - 0.35 * k);
       this.visual.position.y = -0.12 * k;

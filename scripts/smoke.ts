@@ -158,6 +158,25 @@ async function main(): Promise<void> {
     });
     p(`hit events: ${hits.count} (last ${hits.recent.length})`);
     if (hits.count < 3) throw new Error(`event bus emitted too few hit events (${hits.count})`);
+
+    // Damage-number pooling stress: 200 events must keep the DOM bounded.
+    await page.evaluate(() => {
+      const api = (window as unknown as { __aurelith: { stressHits: (n: number) => void } })
+        .__aurelith;
+      api.stressHits(200);
+    });
+    await page.waitForTimeout(250);
+    const pools = await page.evaluate(() => {
+      const api = (window as unknown as {
+        __aurelith: { feedback: { stats: () => { hits: number } } };
+      }).__aurelith;
+      return {
+        nodes: document.querySelectorAll('#damage-layer .damage-number').length,
+        hits: api.feedback.stats().hits,
+      };
+    });
+    p(`damage-number pool: ${pools.nodes} DOM nodes for ${pools.hits} hits`);
+    if (pools.nodes > 64) throw new Error(`damage-number DOM grew to ${pools.nodes} (>64)`);
     for (const hit of hits.recent) {
       const numbers = [hit.dir.x, hit.dir.y, hit.dir.z, hit.point.x, hit.point.y, hit.point.z];
       if (!numbers.every(Number.isFinite)) throw new Error(`hit ${hit.source} has invalid dir/point`);

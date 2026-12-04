@@ -73,6 +73,10 @@ export class EncounterDirector extends TidalStance {
       this.selectedEnemy?.alive ? { x: this.selectedEnemy.pos.x, z: this.selectedEnemy.pos.z } : null,
       this.elapsed,
     );
+    this.ui.updateDamageNumbers(
+      (point) => this.projectWorld(point.x, point.y, point.z),
+      dt,
+    );
     this.ui.setTidalMode(
       this.tidalTimer > 0,
       this.tidalTimer,
@@ -359,16 +363,11 @@ export class EncounterDirector extends TidalStance {
   }
 
   protected onEnemyDamaged(enemy: Enemy, amount: number, crit: boolean): void {
+    void amount;
+    void crit;
     this.combatTimer = 6;
-    const screen = this.projectWorld(
-      enemy.pos.x,
-      enemy.pos.y + enemy.model.height * 0.62,
-      enemy.pos.z,
-    );
-    if (screen) {
-      this.ui.spawnDamage(screen.x, screen.y, amount, crit ? 'crit' : 'normal');
-    }
-    if (crit) this.shake(0.1, 0.18);
+    // Damage numbers are spawned by the FeedbackDirector (#6) so they merge
+    // multi-hits and follow the victim from the event bus.
   }
 
   protected onEnemyDeath(enemy: Enemy): void {
@@ -423,7 +422,7 @@ export class EncounterDirector extends TidalStance {
 
   protected handleBossDefeated(): void {
     if (!this.pilgrim || this.pilgrim.bossDefeated) return;
-    this.ui.impactFrame('critical', '#ffd27a');
+    this.impactFrame('critical', '#ffd27a');
     this.pilgrim.bossDefeated = true;
     this.pilgrim.invuln = 6;
     this.combatTimer = 0;
@@ -519,7 +518,6 @@ export class EncounterDirector extends TidalStance {
     this.ui.flashDamage();
     this.shake(heavy ? 0.5 : 0.22, heavy ? 0.6 : 0.3);
     this.combatKick(heavy ? 2.6 : 1.0);
-    if (heavy) this.ui.impactFrame('hit', '#ff9a7c');
     const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.45, this.playerPos.z);
     if (screen) {
       this.ui.spawnCombatText(screen.x, screen.y, `−${Math.round(result.actual || result.absorbed)}`, 'hurt');
@@ -707,7 +705,6 @@ export class EncounterDirector extends TidalStance {
           'The old works yield. Cleave timber, crack stone, and the meadow remembers.',
           4600,
         );
-        if (ev.big) this.ui.impactFrame('heavy', hexColor(ev.color));
       } else {
         this.fireHint(
           'destruction',

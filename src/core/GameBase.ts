@@ -29,6 +29,7 @@ import { rollDamage as rollDamageRoll } from '../combat/damage';
 import { CombatScheduler } from '../combat/CombatScheduler';
 import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
 import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
+import type { FeedbackDirector, ProfileName, ImpactProfile } from '../combat/FeedbackDirector';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 
@@ -135,6 +136,10 @@ export class GameBase {
   protected shakeAmount = 0;
   protected shakeTime = 0;
   protected shakeTimer = 0;
+  protected trauma = 0;
+  protected readonly kickOffset = new THREE.Vector3();
+  protected readonly kickVelocity = new THREE.Vector3();
+  protected heroFreeze = 0;
   protected strikeQueue: PendingStrike[] = [];
   protected pendingBeams: PendingBeam[] = [];
   protected pendingNovas: PendingNova[] = [];
@@ -158,6 +163,7 @@ export class GameBase {
   protected options!: GameOptions;
   readonly events = new TypedEventBus<CombatEventMap>();
   readonly scheduler = new CombatScheduler();
+  protected feedback!: FeedbackDirector;
   protected debugHitCount = 0;
   protected debugHitLog: Array<{
     source: string;
@@ -495,6 +501,48 @@ export class GameBase {
     this.debugNeedsRender = true;
   }
 
+  debugFeedbackSet(name: ProfileName, patch: Partial<ImpactProfile>): void {
+    this.feedback?.set(name, patch);
+  }
+
+  debugFeedback(): ReturnType<FeedbackDirector['stats']> | null {
+    return this.feedback ? this.feedback.stats() : null;
+  }
+
+  /** Synthetic hit burst for damage-number pooling/perf checks (#6). */
+  debugStressHits(count = 200, targetId?: number): void {
+    const target =
+      (targetId !== undefined
+        ? this.enemies.all.find((enemy) => enemy.id === targetId && enemy.alive)
+        : this.enemies.all.find((enemy) => enemy.alive)) ?? null;
+    if (!target) return;
+    for (let i = 0; i < count; i += 1) {
+      this.events.emit('hit', {
+        target,
+        amount: 1 + (i % 7),
+        crit: i % 9 === 0,
+        dir: new THREE.Vector3(0, 0, 1),
+        point: new THREE.Vector3(target.pos.x, target.pos.y + 1, target.pos.z),
+        weight: i % 11 === 0 ? 'heavy' : 'light',
+        source: 'stress',
+      });
+    }
+    this.debugNeedsRender = true;
+  }
+
+  debugImpact(name: ProfileName, point?: { x: number; y: number; z: number }): void {
+    this.feedback?.impact(
+      name,
+      point ? new THREE.Vector3(point.x, point.y, point.z) : undefined,
+    );
+    this.debugNeedsRender = true;
+  }
+
+  debugFeedbackIntensity(intensity: number, reduceFlashes?: boolean): void {
+    this.feedback?.setIntensity(intensity);
+    if (reduceFlashes !== undefined) this.feedback?.setReduceFlashes(reduceFlashes);
+  }
+
   debugSpawnBoss(): number {
     const boss = this.enemies.spawnBoss(this.pilgrim?.level ?? 1);
     this.debugNeedsRender = true;
@@ -586,6 +634,18 @@ export class GameBase {
   protected cancelCleave(): void {}
   protected clearTarget(): void {}
   protected groundAlongRay(ray: THREE.Ray): THREE.Vector3 | null { void ray; return null; }
+
+  /** Per-entity hero hitstop (#6); the camera keeps moving at real dt. */
+  freezeHero(seconds: number): void {
+    this.heroFreeze = Math.max(this.heroFreeze, seconds);
+  }
+
+  /** Legacy call-site bridge: route cast-level flourishes through profiles. */
+  protected impactFrame(kind: 'hit' | 'heavy' | 'critical' | 'magic', accent = '#ffe4a8'): void {
+    void accent;
+    const profile = kind === 'critical' ? 'crit' : kind === 'heavy' ? 'heavy' : 'medium';
+    this.feedback?.impact(profile);
+  }
   protected spawnClickRipple(position: THREE.Vector3): void {}
   protected setupInput(): void {}
   protected setupAimMarkers(): void {}

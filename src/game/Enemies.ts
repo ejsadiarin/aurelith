@@ -42,6 +42,15 @@ export interface Enemy {
   summons: number;
   specialTimer: number;
   lastHit?: HitInfo;
+  freezeTimer: number;
+  knockVX: number;
+  knockVZ: number;
+  knockTimer: number;
+  staggerTimer: number;
+  airHeight: number;
+  airVelocity: number;
+  poise: number;
+  maxPoise: number;
 }
 
 export type HitWeight = 'light' | 'medium' | 'heavy' | 'cataclysm';
@@ -297,6 +306,15 @@ export class EnemyManager {
       flashTimer: 0,
       summons: 0,
       specialTimer: 6.5,
+      freezeTimer: 0,
+      knockVX: 0,
+      knockVZ: 0,
+      knockTimer: 0,
+      staggerTimer: 0,
+      airHeight: 0,
+      airVelocity: 0,
+      poise: kind === 'warden' ? 60 : kind === 'golem' ? 22 : 8,
+      maxPoise: kind === 'warden' ? 60 : kind === 'golem' ? 22 : 8,
     };
 
     if (!isBoss) enemy.bar = this.createBar(enemy);
@@ -460,6 +478,39 @@ export class EnemyManager {
     this.vfx.nova(_v1.set(boss.pos.x, boss.pos.y + 1, boss.pos.z), 0xff8f6a, 6.5);
   }
 
+  /** Per-entity hitstop: hold pose while the camera keeps moving (#6). */
+  freeze(enemy: Enemy, seconds: number): void {
+    if (!enemy.alive || enemy.dying) return;
+    enemy.freezeTimer = Math.max(enemy.freezeTimer, seconds);
+  }
+
+  /** Knockback, launch and stagger from a FeedbackDirector profile. */
+  react(
+    enemy: Enemy,
+    dir: THREE.Vector3,
+    knockback: number,
+    launch: number,
+    stagger: number,
+  ): void {
+    if (!enemy.alive || enemy.dying) return;
+    const resist = enemy.kind === 'warden' ? 0.22 : enemy.kind === 'golem' ? 0.55 : 1;
+    if (knockback > 0) {
+      enemy.knockVX = dir.x * knockback * resist * 8;
+      enemy.knockVZ = dir.z * knockback * resist * 8;
+      enemy.knockTimer = Math.max(enemy.knockTimer, 0.4 + knockback * 0.12);
+    }
+    if (launch > 0) {
+      enemy.airHeight = Math.max(enemy.airHeight, 0.05);
+      enemy.airVelocity = Math.max(enemy.airVelocity, launch * (enemy.kind === 'warden' ? 0.35 : 1));
+    }
+    enemy.poise = Math.max(0, enemy.poise - stagger * 8);
+    if (stagger > 0) {
+      enemy.staggerTimer = Math.max(enemy.staggerTimer, stagger);
+      enemy.model.root.rotation.x = -0.16;
+      enemy.model.root.scale.y = 0.94;
+    }
+  }
+
   damage(enemy: Enemy, amount: number, crit: boolean, info?: HitInfo): boolean {
     if (!enemy.alive || enemy.dying) return false;
     if (info) enemy.lastHit = info;
@@ -479,7 +530,7 @@ export class EnemyManager {
         _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.45, enemy.pos.z),
         enemy.kind === 'wisp' ? 0x8ef3e2 : enemy.kind === 'golem' ? 0xf2c978 : 0xff8f6a,
       );
-      enemy.model.playDeath();
+      enemy.model.playDeath(info?.dir);
       if (enemy.bar) enemy.bar.root.visible = false;
       this.events.onEnemyDeath(enemy);
       if (this.selected === enemy) this.selected = null;
@@ -623,10 +674,38 @@ export class EnemyManager {
 
       if (!enemy.alive) continue;
 
+      if (enemy.freezeTimer > 0) {
+        enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
+        enemy.lod.update(camera.position.distanceTo(enemy.pos));
+        continue;
+      }
+
+      if (enemy.knockTimer > 0) {
+        enemy.pos.x += enemy.knockVX * dt;
+        enemy.pos.z += enemy.knockVZ * dt;
+        const damping = Math.exp(-3.2 * dt);
+        enemy.knockVX *= damping;
+        enemy.knockVZ *= damping;
+        enemy.knockTimer = Math.max(0, enemy.knockTimer - dt);
+      }
+      if (enemy.airHeight > 0 || enemy.airVelocity !== 0) {
+        enemy.airVelocity -= 20 * dt;
+        enemy.airHeight += enemy.airVelocity * dt;
+        if (enemy.airHeight <= 0) {
+          enemy.airHeight = 0;
+          enemy.airVelocity = 0;
+        }
+      }
+      const staggered = enemy.staggerTimer > 0;
+      if (staggered) enemy.staggerTimer = Math.max(0, enemy.staggerTimer - dt);
+
       enemy.flashTimer = Math.max(0, enemy.flashTimer - dt);
       enemy.attackTimer = Math.max(0, enemy.attackTimer - dt);
       enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
       if (enemy.slowTimer === 0) enemy.slowFactor = 1;
+      if (enemy.staggerTimer <= 0) {
+        enemy.poise = Math.min(enemy.maxPoise, enemy.poise + enemy.maxPoise * 0.22 * dt);
+      }
 
       const toPlayer = distanceXZ(enemy.pos, player);
       if (!enemy.forcedAggro && !enemy.aggro && playerAlive && toPlayer < enemy.detection) {
@@ -641,7 +720,7 @@ export class EnemyManager {
       let moving = false;
       let speed = enemy.speed * enemy.slowFactor;
 
-      if (enemy.aggro && playerAlive) {
+      if (!staggered && enemy.aggro && playerAlive) {
         enemy.state = enemy.state === 'attack' ? 'attack' : 'chase';
         const desired = enemy.kind === 'wisp' ? 5.4 : enemy.kind === 'warden' ? 3.7 : 0;
         const direction = _v1.set(player.x - enemy.pos.x, 0, player.z - enemy.pos.z);
@@ -707,7 +786,7 @@ export class EnemyManager {
             this.spawnHazard(enemy.pos, 8.2, 1.55, enemy.damage * 1.35, true, 0xff7258);
           }
         }
-      } else {
+      } else if (!staggered) {
         enemy.state = 'idle';
         enemy.wanderTimer -= dt;
         if (enemy.wanderTimer <= 0) {
@@ -731,9 +810,11 @@ export class EnemyManager {
         }
       }
 
-      enemy.pos.y = this.world.heightAt(enemy.pos.x, enemy.pos.z);
+      enemy.pos.y = this.world.heightAt(enemy.pos.x, enemy.pos.z) + enemy.airHeight;
       enemy.model.root.position.copy(enemy.pos);
       enemy.model.root.rotation.y = enemy.facing;
+      enemy.model.root.rotation.x = THREE.MathUtils.damp(enemy.model.root.rotation.x, 0, 10, dt);
+      enemy.model.root.scale.y = THREE.MathUtils.damp(enemy.model.root.scale.y, 1, 8, dt);
       enemy.model.update(dt, elapsed, { moving, speed });
       enemy.lod.update(camera.position.distanceTo(enemy.pos));
 
