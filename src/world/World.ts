@@ -16,6 +16,7 @@ import { Arch } from './Arch';
 import { Atmosphere } from './Atmosphere';
 import { Crags } from './Crags';
 import { Shrines, type ShrineId } from './Shrines';
+import { TrainingArena } from './TrainingArena';
 import {
   Destruction,
   type BreakableTarget,
@@ -24,6 +25,9 @@ import {
 } from './Destruction';
 
 export type { ShrineId } from './Shrines';
+
+/** Which playable space is loaded: the Halo Fields or the Training Grounds (#7). */
+export type WorldZone = 'valley' | 'training';
 
 export interface WorldLocations {
   start: THREE.Vector3;
@@ -58,6 +62,10 @@ export class World {
   private readonly atmosphere: Atmosphere;
   private readonly crags: Crags;
   private readonly destruction: Destruction;
+  private arena: TrainingArena | null = null;
+  private zoneId: WorldZone = 'valley';
+  private qualityScale = 1;
+  private readonly valleyGroups: THREE.Object3D[];
 
   private readonly sun: THREE.DirectionalLight;
   private readonly sunTarget = new THREE.Object3D();
@@ -143,6 +151,18 @@ export class World {
     this.destruction = new Destruction(this.terrainField, this.flora);
     this.group.add(this.destruction.group);
 
+    this.valleyGroups = [
+      this.terrain,
+      this.water.group,
+      this.flora.group,
+      this.ruins.group,
+      this.shrines.group,
+      this.arch.group,
+      this.atmosphere.group,
+      this.crags.group,
+      this.destruction.group,
+    ];
+
     /* Locations ----------------------------------------------------- */
     const ground = (x: number, z: number): number => this.terrainField.heightAt(x, z);
     this.locations = {
@@ -161,12 +181,48 @@ export class World {
     this.update(0, 0, this.locations.start);
   }
 
+  get zone(): WorldZone {
+    return this.zoneId;
+  }
+
+  /**
+   * Swap the playable space. The Training Grounds are built lazily on first
+   * entry so the valley boot cost is unchanged; the valley stays in memory
+   * (hidden) so returning to the title is instant.
+   */
+  setZone(zone: WorldZone): void {
+    if (zone === this.zoneId) return;
+    if (zone === 'training' && !this.arena) {
+      this.arena = new TrainingArena();
+      this.arena.setQuality(this.qualityScale);
+      this.group.add(this.arena.group);
+    }
+    this.zoneId = zone;
+    const valley = zone === 'valley';
+    for (const object of this.valleyGroups) object.visible = valley;
+    if (this.arena) this.arena.group.visible = !valley;
+  }
+
+  /** Where a run in the current zone begins. */
+  get spawnPoint(): THREE.Vector3 {
+    return this.arena && this.zoneId === 'training' ? this.arena.spawn : this.locations.start;
+  }
+
+  private get activeTerrain(): Terrain {
+    return this.arena && this.zoneId === 'training' ? this.arena.terrain : this.terrainField;
+  }
+
+  private get activeDestruction(): Destruction {
+    return this.arena && this.zoneId === 'training' ? this.arena.destruction : this.destruction;
+  }
+
   heightAt(x: number, z: number): number {
-    return this.terrainField.heightAt(x, z);
+    return this.activeTerrain.heightAt(x, z);
   }
 
   /** Push a flying position out of the sandstone formations. */
   resolveFlightCollision(position: THREE.Vector3, radius = 1.2): boolean {
+    if (this.zoneId !== 'valley') return false;
     return this.crags.resolveFlightCollision(position, radius);
   }
 
@@ -175,7 +231,7 @@ export class World {
   }
 
   raycastGround(raycaster: THREE.Raycaster): THREE.Vector3 | null {
-    const hits = raycaster.intersectObject(this.terrain, false);
+    const hits = raycaster.intersectObject(this.activeTerrain.mesh, false);
     if (hits.length === 0) return null;
     return hits[0].point.clone();
   }
@@ -194,7 +250,7 @@ export class World {
     amount: number,
     options: DestructionOptions = {},
   ): number {
-    return this.destruction.damageAt(center, radius, amount, options);
+    return this.activeDestruction.damageAt(center, radius, amount, options);
   }
 
   damageDestructionLine(
@@ -204,7 +260,7 @@ export class World {
     amount: number,
     options: DestructionOptions = {},
   ): number {
-    return this.destruction.damageLine(from, to, width, amount, options);
+    return this.activeDestruction.damageLine(from, to, width, amount, options);
   }
 
   damageDestructionPath(
@@ -213,7 +269,7 @@ export class World {
     amount: number,
     options: DestructionOptions = {},
   ): number {
-    return this.destruction.damagePath(points, width, amount, options);
+    return this.activeDestruction.damagePath(points, width, amount, options);
   }
 
   damageDestructionCone(
@@ -223,49 +279,56 @@ export class World {
     amount: number,
     options: DestructionOptions = {},
   ): number {
-    return this.destruction.damageCone(origin, facing, radius, amount, options);
+    return this.activeDestruction.damageCone(origin, facing, radius, amount, options);
   }
 
   drainDestructionEvents(): DestructionEvent[] {
-    return this.destruction.drainEvents();
+    return this.activeDestruction.drainEvents();
   }
 
   pickDestructible(x: number, z: number, tolerance = 1.35): BreakableTarget | null {
-    return this.destruction.findProp(x, z, tolerance);
+    return this.activeDestruction.findProp(x, z, tolerance);
   }
 
   resetDestruction(): void {
-    this.destruction.reset();
+    this.activeDestruction.reset();
   }
 
   get destructionStats(): { props: number; alive: number; debris: number; craters: number } {
+    const destruction = this.activeDestruction;
     return {
-      props: this.destruction.propCount,
-      alive: this.destruction.alivePropCount,
-      debris: this.destruction.activeDebris,
-      craters: this.terrainField.craterCount,
+      props: destruction.propCount,
+      alive: destruction.alivePropCount,
+      debris: destruction.activeDebris,
+      craters: this.activeTerrain.craterCount,
     };
   }
 
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
     this.sky.update(elapsed, focus);
-    this.terrainField.update(elapsed);
-    this.water.update(elapsed);
-    this.flora.update(elapsed);
-    this.ruins.update(elapsed);
-    this.shrines.update(dt, elapsed);
-    this.arch.update(dt, elapsed);
-    this.atmosphere.update(elapsed);
-    this.destruction.update(dt, elapsed);
+    if (this.arena && this.zoneId === 'training') {
+      this.arena.update(dt, elapsed);
+    } else {
+      this.terrainField.update(elapsed);
+      this.water.update(elapsed);
+      this.flora.update(elapsed);
+      this.ruins.update(elapsed);
+      this.shrines.update(dt, elapsed);
+      this.arch.update(dt, elapsed);
+      this.atmosphere.update(elapsed);
+      this.destruction.update(dt, elapsed);
+    }
 
     this.followSun(focus);
   }
 
   /** Fewer close-up vegetation instances when the adaptive renderer downsizes. */
   setQuality(scale: number): void {
+    this.qualityScale = scale;
     this.flora.setQuality(scale);
     this.atmosphere.setQuality(scale);
     this.destruction.setQuality(scale);
+    this.arena?.setQuality(scale);
   }
 
   /** Snap the shadow frustum in light space to avoid shimmering edges. */

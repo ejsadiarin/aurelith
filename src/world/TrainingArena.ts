@@ -1,0 +1,251 @@
+import * as THREE from 'three';
+import { PAL } from './palette';
+import { Terrain, type TerrainLayout } from './Terrain';
+import { Destruction, type Placement } from './Destruction';
+import { MeshBuilder, trs } from './geometry';
+import { fbm2, hash2, ridged2, smoothstep } from './noise';
+
+/**
+ * The Training Grounds (#7): a flagstone proving bowl swapped in for the
+ * valley. A 90 × 90 m floor with a 1 m / 5 m grid, a ring of resettable
+ * destructible props and a 25 m cliff slab to carve, all on the same
+ * heightfield and destruction pipeline as the Halo Fields.
+ */
+export const ARENA = {
+  half: 45,
+  floor: 1,
+  spawn: { x: 0, z: 22 },
+  slab: { x: 0, z: -36.5, halfW: 11, halfD: 5.5, height: 25 },
+} as const;
+
+/** Rounded-square distance: 45 along the axes, softened corners. */
+function arenaRadius(x: number, z: number): number {
+  const ex = Math.max(0, Math.abs(x) - 31);
+  const ez = Math.max(0, Math.abs(z) - 31);
+  return 31 + Math.hypot(ex, ez);
+}
+
+/** Signed outside-distance to the slab footprint, with a weathered outline. */
+function slabOutside(x: number, z: number): number {
+  const s = ARENA.slab;
+  const dx = Math.abs(x - s.x) - s.halfW;
+  const dz = Math.abs(z - s.z) - s.halfD;
+  const wobble = (fbm2(x * 0.19 + 7.1, z * 0.19 - 3.3, 2) - 0.5) * 2.4;
+  return Math.max(dx, dz) + wobble;
+}
+
+function slabHeight(x: number, z: number): number {
+  const s = ARENA.slab;
+  const outside = slabOutside(x, z);
+  if (outside > 5) return -Infinity;
+  // Sheer sandstone faces with two ledges, then a skirt of talus at the foot.
+  const face = 1 - smoothstep(-0.5, 1.2, outside);
+  const ledge = smoothstep(-1.2, 0.4, outside);
+  const crown = s.height + (fbm2(x * 0.21 + 4.2, z * 0.21 - 1.3, 2) - 0.5) * 2.6;
+  let top = crown - ledge * 3.2 - smoothstep(-3.5, -1.5, outside) * 1.6;
+  top = Math.floor(top / 2.4) * 2.4 + (top % 2.4) * 0.35;
+  const talus = (1 - smoothstep(0, 5, outside)) * (2.6 + fbm2(x * 0.5, z * 0.5, 2) * 2.4);
+  return ARENA.floor + Math.max((top - ARENA.floor) * face, talus);
+}
+
+function arenaHeight(x: number, z: number): number {
+  const r = arenaRadius(x, z);
+  let h = ARENA.floor;
+  // A low kerb frames the floor so its edge reads from the air.
+  h += (smoothstep(45.2, 45.8, r) - smoothstep(46.6, 47.3, r)) * 0.32;
+  // Grassy apron, then ridged ramparts that close the bowl.
+  const apron = smoothstep(47, 60, r);
+  h += apron * (1.4 + (fbm2(x * 0.06 + 1.7, z * 0.06 - 2.4, 3) - 0.5) * 1.8);
+  const wall = smoothstep(62, 94, r);
+  const ridge = ridged2(x * 0.026 + 3.1, z * 0.026 - 1.7, 3);
+  h += wall * (9 + ridge * 15 + (fbm2(x * 0.09, z * 0.09, 2) - 0.5) * 4);
+  return Math.max(h, slabHeight(x, z));
+}
+
+const C_FLAG = new THREE.Color(0xcdb58a);
+const C_FLAG_LIGHT = new THREE.Color(0xe0cba0);
+const C_FLAG_DARK = new THREE.Color(0xae956b);
+const C_KERB = new THREE.Color(PAL.stoneLight);
+const C_SAND_A = new THREE.Color(0xd7a978);
+const C_SAND_B = new THREE.Color(0xb98458);
+const C_SAND_C = new THREE.Color(0x9c6b4c);
+const C_SAND_TOP = new THREE.Color(0x8fa65a);
+const _flag = new THREE.Color();
+
+function paintArena(
+  x: number,
+  z: number,
+  y: number,
+  normalY: number,
+  _sunDot: number,
+  out: THREE.Color,
+): void {
+  if (slabOutside(x, z) < 5.5 && y > ARENA.floor + 0.6) {
+    // Banded sandstone so cuts and craters read against the strata.
+    const band = 0.5 + 0.5 * Math.sin(y * 1.35 + fbm2(x * 0.15, z * 0.15, 2) * 3.2);
+    _flag.copy(C_SAND_A).lerp(C_SAND_B, band).lerp(C_SAND_C, smoothstep(0.55, 0.15, normalY) * 0.3);
+    if (normalY > 0.82 && y > ARENA.floor + 6) _flag.lerp(C_SAND_TOP, 0.55);
+    out.copy(_flag).multiplyScalar(0.92 + hash2(Math.floor(y * 1.7), Math.floor(x + z)) * 0.14);
+    return;
+  }
+  const r = arenaRadius(x, z);
+  if (r > 47.4 || y > ARENA.floor + 0.9 || normalY < 0.55) return;
+  if (r > 45.2) {
+    out.lerp(C_KERB, 0.82);
+    return;
+  }
+  // 5 m flagstones, each with its own warmth so the grid feels laid by hand.
+  const tile = hash2(Math.floor(x / 5), Math.floor(z / 5));
+  _flag.copy(C_FLAG).lerp(tile > 0.5 ? C_FLAG_LIGHT : C_FLAG_DARK, Math.abs(tile - 0.5) * 1.2);
+  const wear = fbm2(x * 0.18 + 2.2, z * 0.18 - 0.7, 2);
+  _flag.multiplyScalar(0.94 + wear * 0.12);
+  out.lerp(_flag, 0.9);
+}
+
+export const ARENA_LAYOUT: TerrainLayout = {
+  id: 'training',
+  rawHeight: arenaHeight,
+  paths: [],
+  stream: [],
+  water: [],
+  pads: [],
+  paint: paintArena,
+  grid: { x: 0, z: 0, half: ARENA.half, y: ARENA.floor },
+};
+
+/** Test props ring the floor; every one is restored by Reset world. */
+export const ARENA_PLACEMENTS: Placement[] = [
+  // West: three trees, small to large.
+  { kind: 'tree', variant: 2, x: -36, z: 12, scale: 0.72, yaw: 0.4, seed: 7101 },
+  { kind: 'tree', variant: 1, x: -37, z: 0, scale: 1.0, yaw: 1.9, seed: 7113 },
+  { kind: 'tree', variant: 0, x: -36.5, z: -13, scale: 1.38, yaw: 3.1, seed: 7127 },
+  // East: two cottages.
+  { kind: 'hut', variant: 0, x: 35, z: 8, scale: 1, yaw: -1.2, seed: 7201 },
+  { kind: 'hut', variant: 1, x: 35, z: -12, scale: 0.95, yaw: -1.9, seed: 7217 },
+  // South-east: a four-bay stone wall.
+  { kind: 'wall', variant: 0, x: 15.2, z: 35, scale: 1, yaw: 0, seed: 7301 },
+  { kind: 'wall', variant: 0, x: 18.6, z: 35, scale: 1, yaw: 0, seed: 7303 },
+  { kind: 'wall', variant: 1, x: 22.0, z: 35, scale: 1, yaw: 0, seed: 7307 },
+  { kind: 'wall', variant: 0, x: 25.4, z: 35, scale: 1, yaw: 0, seed: 7309 },
+  // South-west: a pillar row.
+  { kind: 'pillar', variant: 1, x: -28, z: 35, scale: 1, yaw: 0.2, seed: 7401 },
+  { kind: 'pillar', variant: 1, x: -23, z: 35, scale: 1, yaw: 1.1, seed: 7403 },
+  { kind: 'pillar', variant: 2, x: -18, z: 35, scale: 1, yaw: 2.2, seed: 7409 },
+  { kind: 'pillar', variant: 1, x: -13, z: 35, scale: 1, yaw: 0.7, seed: 7411 },
+  // Boulders at the foot of the slab.
+  { kind: 'boulder', variant: 0, x: -15.5, z: -27, scale: 1.1, yaw: 0.3, seed: 7501 },
+  { kind: 'boulder', variant: 2, x: 15, z: -28, scale: 1.25, yaw: 2.2, seed: 7503 },
+];
+
+export class TrainingArena {
+  readonly group = new THREE.Group();
+  readonly terrain: Terrain;
+  readonly destruction: Destruction;
+  readonly spawn: THREE.Vector3;
+  private readonly decor: THREE.Mesh;
+  private readonly decorMaterial: THREE.MeshStandardMaterial;
+
+  constructor() {
+    this.group.name = 'TrainingGrounds';
+    this.terrain = new Terrain(ARENA_LAYOUT);
+    this.group.add(this.terrain.mesh);
+    this.destruction = new Destruction(this.terrain, null, ARENA_PLACEMENTS);
+    this.destruction.group.name = 'TrainingProps';
+    this.group.add(this.destruction.group);
+    this.spawn = new THREE.Vector3(
+      ARENA.spawn.x,
+      this.terrain.heightAt(ARENA.spawn.x, ARENA.spawn.z),
+      ARENA.spawn.z,
+    );
+
+    this.decorMaterial = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      flatShading: true,
+      roughness: 0.88,
+      metalness: 0.04,
+      dithering: true,
+    });
+    this.decor = new THREE.Mesh(this.buildDecor(), this.decorMaterial);
+    this.decor.name = 'training-decor';
+    this.decor.castShadow = true;
+    this.decor.receiveShadow = true;
+    this.group.add(this.decor);
+  }
+
+  /** Banner pylons at the corners and gate posts on each side. */
+  private buildDecor(): THREE.BufferGeometry {
+    const b = new MeshBuilder();
+    const y0 = ARENA.floor;
+    const corners: Array<[number, number, number]> = [
+      [-47.5, -47.5, Math.PI * 0.25],
+      [47.5, -47.5, -Math.PI * 0.25],
+      [-47.5, 47.5, Math.PI * 0.75],
+      [47.5, 47.5, -Math.PI * 0.75],
+    ];
+    corners.forEach(([x, z, yaw], i) => {
+      const banner = i % 2 === 0 ? PAL.wine : PAL.aetherDeep;
+      b.add(new THREE.BoxGeometry(1.7, 0.6, 1.7), PAL.stoneWarm, {
+        matrix: trs(x, y0 + 0.3, z, yaw),
+        variation: 0.08,
+      });
+      b.add(new THREE.CylinderGeometry(0.32, 0.4, 6.4, 8), PAL.stoneLight, {
+        matrix: trs(x, y0 + 3.6, z, yaw),
+        variation: 0.06,
+      });
+      b.add(new THREE.BoxGeometry(2.6, 0.18, 0.18), PAL.goldDeep, {
+        matrix: trs(x, y0 + 6.2, z, yaw),
+        variation: 0.05,
+      });
+      b.add(new THREE.BoxGeometry(2.1, 3.3, 0.06), banner, {
+        matrix: trs(x, y0 + 4.5, z, yaw, 0, 0),
+        variation: 0.05,
+      });
+      b.add(new THREE.ConeGeometry(1.05, 0.9, 3), banner, {
+        matrix: trs(x, y0 + 2.4, z, yaw, Math.PI, 0, 1, 1, 0.06),
+        variation: 0.05,
+      });
+      b.add(new THREE.OctahedronGeometry(0.42, 0), PAL.gold, {
+        matrix: trs(x, y0 + 7.25, z, yaw),
+        variation: 0.04,
+      });
+    });
+    // Gate posts at the centre of each side mark the 0 m lines.
+    const gates: Array<[number, number]> = [
+      [0, 47.2],
+      [47.2, 0],
+      [-47.2, 0],
+    ];
+    for (const [x, z] of gates) {
+      for (const offset of [-2.6, 2.6]) {
+        const gx = x === 0 ? offset : x;
+        const gz = x === 0 ? z : offset;
+        b.add(new THREE.BoxGeometry(0.7, 2.6, 0.7), PAL.stone, {
+          matrix: trs(gx, y0 + 1.3, gz),
+          variation: 0.1,
+        });
+        b.add(new THREE.BoxGeometry(0.9, 0.22, 0.9), PAL.gold, {
+          matrix: trs(gx, y0 + 2.7, gz),
+          variation: 0.04,
+        });
+      }
+    }
+    return b.build();
+  }
+
+  update(dt: number, elapsed: number): void {
+    this.terrain.update(elapsed);
+    this.destruction.update(dt, elapsed);
+  }
+
+  setQuality(scale: number): void {
+    this.destruction.setQuality(scale);
+  }
+
+  dispose(): void {
+    this.decor.geometry.dispose();
+    this.decorMaterial.dispose();
+    this.terrain.mesh.geometry.dispose();
+    (this.terrain.mesh.material as THREE.Material).dispose();
+    this.group.removeFromParent();
+  }
+}

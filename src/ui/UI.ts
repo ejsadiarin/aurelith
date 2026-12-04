@@ -64,13 +64,15 @@ export interface TargetInfo {
   name: string;
   hp: number;
   maxHp: number;
-  kind: 'wisp' | 'golem' | 'warden';
+  kind: 'wisp' | 'golem' | 'warden' | 'dummy';
   level: number;
 }
 
 export interface UICallbacks {
   onClassChosen: (classId: ClassId, heroId: HeroId, sandbox: boolean) => void;
   onContinue: () => void;
+  /** Title-screen "Training Grounds" (#7). */
+  onTraining: (heroId: HeroId) => void;
   onSpell: (spell: SpellId) => void;
   onInteract: () => void;
   onRespawn: () => void;
@@ -162,6 +164,7 @@ export class UI {
   private readonly btnBegin = byId<HTMLButtonElement>('btn-begin');
   private readonly btnContinue = byId<HTMLButtonElement>('btn-continue');
   private readonly btnNew = byId<HTMLButtonElement>('btn-new');
+  private readonly btnTraining = byId<HTMLButtonElement>('btn-training');
   private readonly btnTitleSound = byId<HTMLButtonElement>('btn-title-sound');
   private readonly titleSaveNote = byId('title-save-note');
   private readonly classScreen = byId('class-select');
@@ -789,6 +792,7 @@ export class UI {
       else this.showClassSelect();
     });
     this.btnContinue.addEventListener('click', () => this.callbacks.onContinue());
+    this.btnTraining.addEventListener('click', () => this.callbacks.onTraining(this.selectedHero));
     this.btnTitleSound.addEventListener('click', () => this.callbacks.onToggleMute());
   }
 
@@ -1319,7 +1323,8 @@ export class UI {
       this.clearTargetUI();
       return;
     }
-    const kindLabel = target.kind === 'golem' ? 'ELITE HOLLOW' : 'HOLLOW';
+    const kindLabel =
+      target.kind === 'dummy' ? 'TRAINING DUMMY' : target.kind === 'golem' ? 'ELITE HOLLOW' : 'HOLLOW';
     const threat =
       target.hp / target.maxHp < 0.3
         ? 'NEAR UNMADE'

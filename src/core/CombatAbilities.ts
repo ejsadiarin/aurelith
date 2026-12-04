@@ -95,6 +95,7 @@ export class CombatAbilities extends PlayerController {
       const center = this.playerPos.clone().addScaledVector(forward, 2.0);
       center.y = this.world.heightAt(center.x, center.z) + 0.35;
       this.strikeQueue.push({
+        source: 'basic',
         timer: 0.1,
         kind: 'area',
         center,
@@ -121,6 +122,7 @@ export class CombatAbilities extends PlayerController {
     const rolled = this.rollDamage(rawDamage);
     const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
     this.strikeQueue.push({
+      source: 'basic',
       timer: flight,
       kind: 'single',
       center: to.clone(),
@@ -150,6 +152,7 @@ export class CombatAbilities extends PlayerController {
       this.castKind = 'bolt';
       this.castTimer = 0.34;
       this.strikeQueue.push({
+        source: 'basic',
         timer: 0.1,
         kind: 'area',
         center: new THREE.Vector3(target.x, groundY + target.height * 0.4, target.z),
@@ -170,6 +173,7 @@ export class CombatAbilities extends PlayerController {
       const rolled = this.rollDamage(rawDamage);
       const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
       this.strikeQueue.push({
+        source: 'basic',
         timer: flight,
         kind: 'single',
         center: to,
@@ -287,7 +291,7 @@ export class CombatAbilities extends PlayerController {
         let killedAny = false;
         for (const enemy of targets) {
           const { damage, crit } = this.rollDamage(strike.baseDamage);
-          if (this.applyHit(enemy, damage, crit, 'strike', strike.heavy ? 'heavy' : 'medium')) {
+          if (this.applyHit(enemy, damage, crit, strike.source ?? 'strike', strike.heavy ? 'heavy' : 'medium')) {
             killedAny = true;
           }
         }
@@ -327,6 +331,9 @@ export class CombatAbilities extends PlayerController {
     source: string,
     weight: HitWeight,
   ): boolean {
+    // Armour/guard (training dummies today) applies before the bus so damage
+    // numbers and the DPS meter report what actually landed.
+    amount = this.enemies.mitigate(enemy, amount, weight, crit);
     const dir = new THREE.Vector3(enemy.pos.x - this.playerPos.x, 0, enemy.pos.z - this.playerPos.z);
     if (dir.lengthSq() < 1e-6) {
       dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
@@ -494,6 +501,7 @@ export class CombatAbilities extends PlayerController {
     this.castKind = 'nova';
     this.castTimer = 0.55;
     this.strikeQueue.push({
+      source: 'starfall',
       timer: 0.84,
       kind: 'area',
       center: target.clone(),
@@ -826,6 +834,7 @@ export class CombatAbilities extends PlayerController {
     this.castKind = 'bolt';
     this.castTimer = 0.48;
     this.strikeQueue.push({
+      source: 'rasengan',
       timer: 0.34,
       kind: 'area',
       center: target.clone(),
@@ -945,6 +954,7 @@ export class CombatAbilities extends PlayerController {
     this.audio.cast('beam');
     this.audio.impact(true);
     this.strikeQueue.push({
+      source: 'thunder',
       timer: 0.24,
       kind: 'area',
       center: target.clone(),

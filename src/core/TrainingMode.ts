@@ -1,0 +1,142 @@
+import { InputController } from './InputController';
+import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
+import { isDummyType } from '../game/Dummy';
+import { INTRO_DURATION } from './GameSupport';
+import type { World } from '../world/World';
+import type { ClassId, HeroId, SpellId } from '../game/types';
+
+/**
+ * Training Grounds lifecycle (#7): entering and leaving the arena zone, the
+ * per-frame training rules and the debug surface. The director itself lives
+ * in `src/training/`; this layer only connects it to the game state.
+ */
+export class TrainingMode extends InputController {
+  /**
+   * Enter the Training Grounds (#7): a sandbox-unlocked hero in the arena
+   * zone, straight into play (no intro), with the training panel open. The
+   * main save is never read or written.
+   */
+  startTraining(options: { classId?: ClassId; hero?: HeroId } = {}): void {
+    const classId = options.classId ?? this.pilgrim?.classId ?? 'mage';
+    const hero = options.hero ?? this.pilgrim?.heroId ?? 'seraphine';
+    this.trainingRun = true;
+    this.ui.hideVictory();
+    this.ui.hideDeath();
+    this.beginJourney(null, classId, hero, true);
+    this.mode = 'playing';
+    this.introTime = INTRO_DURATION;
+    this.ui.enterGame();
+    this.ui.hideTutorial();
+    this.ui.setQuest(this.buildQuestState());
+    this.ui.showBanner(
+      'TRAINING GROUNDS',
+      'The Proving Bowl',
+      'Summon dummies from the panel · T toggles it · Esc for the journal',
+      3800,
+    );
+    this.updateFollowCamera(0, true);
+    this.ensureTraining().activate(true);
+  }
+
+  /** Close a training session and return the world to the valley. */
+  protected leaveTraining(): void {
+    if (this.training?.active) this.training.deactivate();
+    this.godMode = false;
+    if (!this.trainingRun) return;
+    this.trainingRun = false;
+    this.world.setZone('valley');
+    this.enemies.ambientEnabled = true;
+    document.body.classList.remove('is-training');
+  }
+
+  protected toggleTrainingPanel(): void {
+    if (!this.pilgrim || this.mode !== 'playing') return;
+    // Training tools are for the Grounds and sandbox runs, never a real journey.
+    if (!this.trainingRun && !this.pilgrim.sandbox) return;
+    this.ensureTraining().togglePanel();
+  }
+
+  protected ensureTraining(): TrainingDirector {
+    if (this.training) return this.training;
+    this.training = new TrainingDirector({
+      events: this.events,
+      enemies: this.enemies,
+      scene: this.scene,
+      heightAt: (x, z) => this.world.heightAt(x, z),
+      elapsed: () => this.elapsed,
+      player: () => ({ x: this.playerPos.x, z: this.playerPos.z, facing: this.playerFacing }),
+      setTimeScale: (scale) => this.debugSetTimeScale(scale),
+      resetWorld: () => {
+        this.world.resetDestruction();
+        this.debugNeedsRender = true;
+      },
+      cast: (ability) => {
+        const tidal = /^tidal:(\d+)$/.exec(ability);
+        if (tidal) return this.debugCastTidal(Number(tidal[1]));
+        if (this.tidalTimer > 0 && ability !== 'breath') this.exitTidal('released');
+        return this.debugCast(ability);
+      },
+      setClass: (classId) => this.startTraining({ classId }),
+      currentClass: () => this.pilgrim?.classId ?? 'mage',
+      exit: () => this.returnToTitle(),
+    });
+    this.disposers.push(() => this.training?.dispose());
+    return this.training;
+  }
+
+  /** Per-frame training rules: cooldowns, focus and god mode. */
+  protected applyTrainingRules(): void {
+    const training = this.training;
+    const pilgrim = this.pilgrim;
+    if (!training || !pilgrim) return;
+    if (training.toggles.noCooldowns) {
+      for (const key of Object.keys(pilgrim.cooldowns) as SpellId[]) pilgrim.cooldowns[key] = 0;
+      this.tidalFormCooldowns.fill(0);
+      this.dashCooldown = 0;
+    }
+    if (training.toggles.infiniteFocus) pilgrim.mana = pilgrim.stats.maxMana;
+    this.godMode = training.toggles.godMode;
+    if (this.godMode && pilgrim.hp < pilgrim.stats.maxHp) pilgrim.hp = pilgrim.stats.maxHp;
+  }
+
+  /** Debug API surface for the Training Grounds. */
+  debugTraining(): {
+    spawn: (type: string, x?: number, z?: number) => number[];
+    spawnAll: () => number[];
+    clear: () => void;
+    reset: () => void;
+    resetStats: () => void;
+    stats: () => ReturnType<TrainingDirector['report']>;
+    toggle: (name: string, on: boolean) => boolean;
+    timeScale: (scale: number) => void;
+    panel: (visible?: boolean) => boolean;
+    world: () => World['destructionStats'];
+  } {
+    const director = this.ensureTraining();
+    if (!director.active && this.mode === 'playing') director.activate(false);
+    const toggles: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies'];
+    return {
+      spawn: (type, x, z) => {
+        this.debugNeedsRender = true;
+        return isDummyType(type) ? director.spawn(type, x, z) : [];
+      },
+      spawnAll: () => director.spawnAll(),
+      clear: () => this.enemies.clearDummies(),
+      reset: () => director.resetWorld(),
+      resetStats: () => director.stats.reset(),
+      stats: () => director.report(),
+      toggle: (name, on) => {
+        if (!toggles.includes(name as TrainingToggle)) return false;
+        director.toggle(name as TrainingToggle, on);
+        return true;
+      },
+      timeScale: (scale) => director.setTimeScale(scale),
+      panel: (visible) => {
+        if (visible === undefined) director.togglePanel();
+        else if (visible !== director.panelVisible) director.togglePanel();
+        return director.panelVisible;
+      },
+      world: () => this.world.destructionStats,
+    };
+  }
+}

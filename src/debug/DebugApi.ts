@@ -12,7 +12,7 @@ type Vec3Like = { x: number; y?: number; z: number };
 
 export interface AurelithDebugApi {
   state: () => ReturnType<Game['debugState']>;
-  start: (options?: { classId?: ClassId; hero?: HeroId; sandbox?: boolean }) => void;
+  start: (options?: { classId?: ClassId; hero?: HeroId; sandbox?: boolean; training?: boolean }) => void;
   cast: (
     spellId: string,
     options?: { target?: Vec3Like; charge?: number; path?: Array<{ x: number; z: number }> },
@@ -48,6 +48,8 @@ export interface AurelithDebugApi {
   charge: (spell: 'rasengan' | 'zoltraak' | 'thunder', ratio?: number) => void;
   impact: (name: 'light' | 'medium' | 'heavy' | 'crit' | 'cataclysm' | 'finisher' | 'playerHurt' | 'parry', point?: { x: number; y: number; z: number }) => void;
   stressHits: (count?: number, targetId?: number) => void;
+  /** Training Grounds (#7): `spawn(type, x?, z?)`, `reset()`, `stats()`, `toggle(name, on)`. */
+  readonly training: ReturnType<Game['debugTraining']>;
   feedback: {
     set: (name: string, patch: Record<string, unknown>) => void;
     stats: () => unknown;
@@ -83,6 +85,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     charge: (spell, ratio) => game.debugCharge(spell, ratio),
     impact: (name, point) => game.debugImpact(name, point),
     stressHits: (count, targetId) => game.debugStressHits(count, targetId),
+    get training() {
+      return game.debugTraining();
+    },
     feedback: {
       set: (name, patch) =>
         game.debugFeedbackSet(

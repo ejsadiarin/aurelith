@@ -51,6 +51,7 @@ export interface GameStateSnapshot {
   cooldowns: Record<string, number>;
   timeScale: number;
   seed: number;
+  zone: 'valley' | 'training';
   paused: boolean;
   inCombat: boolean;
 }
@@ -85,6 +86,8 @@ export interface PendingStrike {
   nova?: boolean;
   craterRadius?: number;
   craterDepth?: number;
+  /** Ability id reported on the hit bus (defaults to `strike`). */
+  source?: string;
 }
 
 export interface PendingArt {

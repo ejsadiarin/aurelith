@@ -1,35 +1,11 @@
 import * as THREE from 'three';
-import { AudioDirector } from '../audio/Audio';
-import { DetailLod, pruneShadowCasters } from './DetailLod';
-import { Mage } from '../visuals/Mage';
-import { SpellVfx } from '../visuals/Vfx';
-import { World } from '../world/World';
-import type { BreakableTarget } from '../world/Destruction';
-import { EnemyManager, type Enemy } from '../game/Enemies';
-import { FlightController } from '../game/Flight';
-import {
-  SPELLS,
-  TIDAL_FORMS,
-  TIDAL_MODE_DRAIN,
-  TIDAL_MODE_DURATION,
-  createItem,
-  itemScore,
-} from '../game/content';
+import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { Pilgrim } from '../game/Pilgrim';
-import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
-import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
-import { UI, type QuestState } from '../ui/UI';
-import { PerfHud } from '../ui/PerfHud';
-import { createRenderer, renderPixelRatio } from './Renderer';
-import { PostFx } from './PostFx';
-import { getSeed, rand, setSeed } from './rng';
-import { rollDamage as rollDamageRoll } from '../combat/damage';
-import { CombatScheduler } from '../combat/CombatScheduler';
-import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
-import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
-import type { HitInfo } from '../game/Enemies';
-import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
-import { InputController } from './InputController';
+import type { ClassId, HeroId, SaveData, ShrineId, SpellId } from '../game/types';
+import type { QuestState } from '../ui/UI';
+import { getSeed } from './rng';
+import { INTRO_DURATION, type GameOptions, type GameStateSnapshot } from './GameSupport';
+import { TrainingMode } from './TrainingMode';
 import { FeedbackDirector } from '../combat/FeedbackDirector';
 
 export type {
@@ -44,7 +20,7 @@ export type {
  * Composition root: update order, run lifecycle, panels and the debug API.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
-export class Game extends InputController {
+export class Game extends TrainingMode {
   protected update(dt: number): void {
     // Per-entity hitstop lives in EnemyManager/PlayerController so the camera
     // and VFX keep running at real time (#6).
@@ -99,6 +75,7 @@ export class Game extends InputController {
     }
 
     // Playing.
+    if (this.training?.active) this.applyTrainingRules();
     if (!panelOpen) {
       this.pilgrim?.tick(dt, this.inCombat);
       this.updateTidalMode(dt);
@@ -127,6 +104,7 @@ export class Game extends InputController {
       this.playerSpeed = 0;
     }
 
+    this.training?.update(dt);
     this.updateFollowCamera(dt, false);
     this.updateMage(dt);
     this.updateChargeVisual(dt);
@@ -201,6 +179,7 @@ export class Game extends InputController {
     heroId: HeroId = 'seraphine',
     sandbox = false,
   ): void {
+    this.leaveTraining();
     Pilgrim.clearSave();
     this.ui.hideVictory();
     this.ui.hideDeath();
@@ -213,6 +192,7 @@ export class Game extends InputController {
       this.ui.showClassSelect();
       return;
     }
+    this.leaveTraining();
     this.ui.hideVictory();
     this.ui.hideDeath();
     this.beginJourney(save);
@@ -227,6 +207,9 @@ export class Game extends InputController {
     this.started = true;
     this.ui.closePanels(false);
     this.resetSkillModes();
+    this.world.setZone(this.trainingRun ? 'training' : 'valley');
+    this.enemies.ambientEnabled = !this.trainingRun;
+    document.body.classList.toggle('is-training', this.trainingRun);
     this.pilgrim = new Pilgrim(save, classId, heroId, sandbox);
     this.pilgrim.muted = this.preferredMuted;
     this.mage.setHero(this.pilgrim.heroId);
@@ -237,7 +220,7 @@ export class Game extends InputController {
     this.world.resetDestruction();
     this.lastInteractLabel = '';
     this.uiBossVisible = false;
-    this.playerPos.copy(this.world.locations.start);
+    this.playerPos.copy(this.world.spawnPoint);
     this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     this.playerFacing = Math.PI;
     this.mage.root.position.copy(this.playerPos);
@@ -285,7 +268,7 @@ export class Game extends InputController {
     );
 
     this.enemies.clearAllEnemies(true);
-    this.enemies.spawnAmbient();
+    if (this.enemies.ambientEnabled) this.enemies.spawnAmbient();
 
     this.audio.init();
     this.audio.setMuted(this.pilgrim.muted);
@@ -389,11 +372,13 @@ export class Game extends InputController {
   protected returnToTitle(): void {
     if (!this.pilgrim) return;
     this.save();
+    const wasTraining = this.trainingRun;
+    this.leaveTraining();
     this.resetSkillModes();
     this.mode = 'title';
     this.started = false;
     this.ui.closePanels(false);
-    this.ui.showTitle(Pilgrim.hasSave(), this.pilgrim.toSave());
+    this.ui.showTitle(Pilgrim.hasSave(), wasTraining ? Pilgrim.load() : this.pilgrim.toSave());
     this.ui.hideBoss();
     this.uiBossVisible = false;
     this.ui.setInteraction(null);
@@ -441,11 +426,18 @@ export class Game extends InputController {
     classId?: ClassId;
     hero?: HeroId;
     sandbox?: boolean;
+    training?: boolean;
   } = {}): void {
     this.suppressSave = true;
     this.debugPaused = false;
     this.debugPendingSteps = 0;
     this.cameraOverride = null;
+    if (options.training) {
+      this.startTraining({ classId: options.classId, hero: options.hero });
+      this.debugNeedsRender = true;
+      return;
+    }
+    this.leaveTraining();
     this.beginJourney(
       null,
       options.classId ?? 'mage',
@@ -502,6 +494,7 @@ export class Game extends InputController {
       cooldowns: pilgrim ? { ...pilgrim.cooldowns } : {},
       timeScale: this.timeScale,
       seed: getSeed(),
+      zone: this.world.zone,
       paused: this.debugPaused,
       inCombat: this.inCombat,
     };

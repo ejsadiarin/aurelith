@@ -30,6 +30,7 @@ import { CombatScheduler } from '../combat/CombatScheduler';
 import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
 import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { FeedbackDirector, ProfileName, ImpactProfile } from '../combat/FeedbackDirector';
+import type { TrainingDirector } from '../training/TrainingDirector';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 
@@ -70,6 +71,8 @@ export class GameBase {
   protected tidalTimer = 0;
   protected tidalGrace = 0;
   protected tidalFormCooldowns = new Array<number>(TIDAL_FORMS.length).fill(0);
+  /** Hit-bus source for the Tidal form being performed (`tidal0`…`tidal10`). */
+  protected tidalHitSource = 'tidal';
   protected readonly flight = new FlightController();
   protected flightAmount = 0;
   protected flightBank = 0;
@@ -161,6 +164,12 @@ export class GameBase {
   protected destroyed = false;
 
   protected options!: GameOptions;
+  /** Training Grounds (#7): created on first use, active during training runs. */
+  protected training: TrainingDirector | null = null;
+  /** True while the run takes place in the Training Grounds zone. */
+  protected trainingRun = false;
+  /** Training rule: hits register but deal no damage to the hero. */
+  protected godMode = false;
   readonly events = new TypedEventBus<CombatEventMap>();
   readonly scheduler = new CombatScheduler();
   protected feedback!: FeedbackDirector;
@@ -233,11 +242,13 @@ export class GameBase {
       onEnemyDamaged: (enemy, amount, crit) => this.onEnemyDamaged(enemy, amount, crit),
       onEnemyDeath: (enemy) => this.onEnemyDeath(enemy),
       onGroupCleared: (groupId) => this.onGroupCleared(groupId),
+      onStatus: (enemy, text) => this.showEnemyStatus(enemy, text),
     });
 
     this.ui = new UI({
       onClassChosen: (classId, heroId, sandbox) => this.startNewJourney(classId, heroId, sandbox),
       onContinue: () => this.continueJourney(),
+      onTraining: (heroId) => this.startTraining({ hero: heroId }),
       onSpell: (spell) => this.castFromUI(spell),
       onInteract: () => this.interact(),
       onRespawn: () => this.respawn(),
@@ -560,7 +571,8 @@ export class GameBase {
   protected suppressSave = false;
 
   protected save(): void {
-    if (!this.pilgrim || this.suppressSave) return;
+    // Training runs never touch the main save (#7).
+    if (!this.pilgrim || this.suppressSave || this.trainingRun) return;
     this.pilgrim.writeSave();
   }
 
@@ -590,6 +602,11 @@ export class GameBase {
     if (screen) this.ui.spawnCombatText(screen.x, screen.y, text, 'status');
   }
 
+  protected showEnemyStatus(enemy: Enemy, text: string): void {
+    const screen = this.projectWorld(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.6, enemy.pos.z);
+    if (screen) this.ui.spawnCombatText(screen.x, screen.y, text, 'status');
+  }
+
   protected showPlayerHeal(amount: number): void {
     const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.7, this.playerPos.z);
     if (screen) this.ui.spawnDamage(screen.x, screen.y, amount, 'heal');
@@ -598,6 +615,37 @@ export class GameBase {
   /* Integration points implemented by later subsystem layers. */
   protected startNewJourney(classId?: ClassId, heroId?: HeroId, sandbox?: boolean): void {}
   protected continueJourney(): void {}
+  protected beginJourney(
+    save: SaveData | null,
+    classId?: ClassId,
+    heroId?: HeroId,
+    sandbox?: boolean,
+  ): void {
+    void save;
+    void classId;
+    void heroId;
+    void sandbox;
+  }
+  debugCast(
+    spellId: string,
+    options?: {
+      target?: { x: number; y?: number; z: number };
+      charge?: number;
+      path?: Array<{ x: number; z: number }>;
+    },
+  ): boolean {
+    void spellId;
+    void options;
+    return false;
+  }
+  debugCastTidal(index: number): boolean {
+    void index;
+    return false;
+  }
+  startTraining(options: { classId?: ClassId; hero?: HeroId } = {}): void {
+    void options;
+  }
+  protected toggleTrainingPanel(): void {}
   protected castFromUI(spell: SpellId): void {}
   protected interact(): void {}
   protected respawn(): void {}

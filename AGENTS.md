@@ -44,6 +44,10 @@ and walk beneath the Crownless Arch.
 | `src/visuals/EnemyModels.ts` | Hollow wisp, golem and Warden models |
 | `src/visuals/characters/ProceduralKit.ts` | shared rig/geometry helpers and `damp` |
 | `src/world/*` | terrain, destruction, flora, ruins, crags, sky, water, atmosphere |
+| `src/world/TrainingArena.ts` | Training Grounds zone: arena terrain layout, props, decor |
+| `src/game/Dummy.ts` | training dummy types, procedural dummy model, guard/poise rules |
+| `src/training/*` | Training Grounds director, side panel, DPS stats, hitbox overlay |
+| `src/combat/HitProbe.ts` | records hit-query shapes for the hitbox overlay |
 | `src/game/*` | content tables, classes, enemies, flight, Pilgrim stats, skills |
 | `src/ui/UI.ts`, `src/ui/Minimap.ts` | DOM HUD, panels, journal, minimap |
 | `src/audio/Audio.ts` | generative score and synthesized spell soundscape |
@@ -127,7 +131,10 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
   `.shots/<name>/frame-*.png` (plus `docs/shots/<name>.gif` with ffmpeg).
 - HUD footprint: `npm run hud:metrics` (asserts total ≤9%, hotbar ≤3.5%, text ≥11px).
-- Training Grounds (`?play=1&training=1`) is the canonical place to verify combat changes.
+- **Training Grounds (`?play=1&training=1`) is the canonical place to verify combat tickets.**
+  Spawn dummies, toggle rules and read the DPS meter through the debug API (below). The smoke
+  test also enters the Grounds from the title button, hits every dummy type, checks the hitbox
+  overlay and Reset world, and asserts the main save is untouched.
 
 ### URL flags
 
@@ -148,6 +155,16 @@ a.setSeed(42); a.setTimeScale(0.25); a.perf();
 a.pause(); await a.step(30);  // deterministic frame stepping for captures
 a.camera({ x: 0, y: 8, z: 24 }, { x: 0, y: 1, z: 0 }); a.clearCamera();
 await a.screenshotReady(2);
+
+// Training Grounds (#7): start({ training: true }) or ?play=1&training=1
+a.start({ training: true });
+a.training.spawn('bulwark', 4, 12); // sentinel|runner|striker|bulwark|colossus|swarm|flyer
+a.training.spawnAll(); a.training.clear();
+a.training.toggle('hitboxes', true); // noCooldowns|infiniteFocus|godMode|hitboxes|freezeDummies
+a.training.timeScale(0.25);
+a.training.stats();                  // { total, hits, dps, biggest, perSpell, log, hitboxes, … }
+a.training.reset();                  // Reset world: terrain, props, debris
+a.training.world();                  // { props, alive, debris, craters }
 ```
 
 The perf HUD (`?debug=1`) shows fps, frame ms, p50/p95, draw calls, triangles, geometries,

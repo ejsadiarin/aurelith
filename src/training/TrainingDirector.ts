@@ -1,0 +1,253 @@
+import type * as THREE from 'three';
+import type { CombatEventBus } from '../core/events';
+import type { EnemyManager } from '../game/Enemies';
+import { DUMMY_ORDER, isDummyType, type DummyType } from '../game/Dummy';
+import type { ClassId } from '../game/types';
+import { HitboxOverlay } from './HitboxOverlay';
+import { TrainingPanel, TIME_SCALES, type TrainingToggle } from './TrainingPanel';
+import { TrainingStats, type TrainingSnapshot } from './TrainingStats';
+
+export type { TrainingToggle } from './TrainingPanel';
+
+const STORAGE_KEY = 'aurelith.training';
+const TOGGLES: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies'];
+const DEFAULT_TOGGLES: Record<TrainingToggle, boolean> = {
+  noCooldowns: true,
+  infiniteFocus: true,
+  godMode: true,
+  hitboxes: false,
+  freezeDummies: false,
+};
+
+/** What the Training Grounds need from the game. */
+export interface TrainingHost {
+  readonly events: CombatEventBus;
+  readonly enemies: EnemyManager;
+  readonly scene: THREE.Scene;
+  heightAt(x: number, z: number): number;
+  elapsed(): number;
+  player(): { x: number; z: number; facing: number };
+  setTimeScale(scale: number): void;
+  resetWorld(): void;
+  cast(ability: string): boolean;
+  setClass(classId: ClassId): void;
+  currentClass(): ClassId;
+  exit(): void;
+}
+
+export interface TrainingStatsReport extends TrainingSnapshot {
+  dummies: number;
+  toggles: Record<TrainingToggle, boolean>;
+  timeScale: number;
+  /** Ability hit shapes currently drawn by Show hitboxes. */
+  hitboxes: string[];
+}
+
+interface Persisted {
+  toggles?: Partial<Record<TrainingToggle, boolean>>;
+  collapsed?: boolean;
+}
+
+function loadPersisted(): Persisted {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Persisted) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Training Grounds controller (#7): dummies, rules, DPS meter, combat log,
+ * hitbox overlay and the side panel. Owned by the Game, active only during a
+ * training run (or a sandbox run when the player presses T).
+ */
+export class TrainingDirector {
+  readonly stats = new TrainingStats();
+  readonly toggles: Record<TrainingToggle, boolean>;
+  private readonly panel: TrainingPanel;
+  private readonly overlay: HitboxOverlay;
+  private readonly unsubscribe: () => void;
+  private activeFlag = false;
+  private collapsed: boolean;
+  private renderAccumulator = 0;
+  private spawnIndex = 0;
+  private scale = 1;
+
+  constructor(private readonly host: TrainingHost) {
+    const persisted = loadPersisted();
+    this.toggles = { ...DEFAULT_TOGGLES };
+    for (const name of TOGGLES) {
+      const value = persisted.toggles?.[name];
+      if (typeof value === 'boolean') this.toggles[name] = value;
+    }
+    this.collapsed = Boolean(persisted.collapsed);
+
+    this.overlay = new HitboxOverlay((x, z) => host.heightAt(x, z));
+    host.scene.add(this.overlay.group);
+    this.overlay.group.visible = false;
+
+    this.panel = new TrainingPanel({
+      spawn: (type) => this.spawnInFront(type),
+      clearDummies: () => this.host.enemies.clearDummies(),
+      toggle: (name, on) => this.toggle(name, on),
+      setTimeScale: (scale) => this.setTimeScale(scale),
+      resetWorld: () => this.resetWorld(),
+      resetStats: () => this.stats.reset(),
+      cast: (ability) => this.host.cast(ability),
+      setClass: (classId) => this.host.setClass(classId),
+      exit: () => this.host.exit(),
+      collapsedChanged: (collapsed) => {
+        this.collapsed = collapsed;
+        this.persist();
+      },
+    });
+    this.panel.setCollapsed(this.collapsed);
+    for (const name of TOGGLES) this.panel.setToggle(name, this.toggles[name]);
+
+    this.unsubscribe = host.events.on('hit', (hit) => {
+      if (!this.activeFlag) return;
+      this.stats.record({
+        t: this.host.elapsed(),
+        source: hit.source,
+        target: hit.target.dummy?.config.name ?? hit.target.kind,
+        amount: hit.amount,
+        crit: hit.crit,
+        weight: hit.weight,
+      });
+    });
+  }
+
+  get active(): boolean {
+    return this.activeFlag;
+  }
+
+  /** Start a session: panel visible, rules applied, meter zeroed. */
+  activate(showPanel = true): void {
+    if (!this.activeFlag) {
+      this.activeFlag = true;
+      this.stats.reset();
+    }
+    this.applyToggleSideEffects();
+    this.panel.setClass(this.host.currentClass());
+    this.panel.setTimeScale(this.scale);
+    if (showPanel) this.panel.setVisible(true);
+    this.renderNow();
+  }
+
+  deactivate(): void {
+    this.activeFlag = false;
+    this.panel.setVisible(false);
+    this.overlay.setEnabled(false);
+    this.host.enemies.dummiesFrozen = false;
+    this.host.enemies.clearDummies();
+    this.setTimeScale(1);
+    this.stats.reset();
+  }
+
+  togglePanel(): void {
+    if (!this.activeFlag) this.activate(true);
+    else this.panel.setVisible(!this.panel.visible);
+  }
+
+  get panelVisible(): boolean {
+    return this.panel.visible;
+  }
+
+  toggle(name: TrainingToggle, on: boolean): void {
+    this.toggles[name] = on;
+    this.panel.setToggle(name, on);
+    this.applyToggleSideEffects();
+    this.persist();
+  }
+
+  setTimeScale(scale: number): void {
+    const allowed = TIME_SCALES.find((value) => Math.abs(value - scale) < 1e-3);
+    this.scale = allowed ?? Math.min(1, Math.max(0.05, scale));
+    this.panel.setTimeScale(this.scale);
+    this.host.setTimeScale(this.scale);
+  }
+
+  get timeScale(): number {
+    return this.scale;
+  }
+
+  resetWorld(): void {
+    this.host.resetWorld();
+  }
+
+  /** Spawn at an explicit point (debug API) or in front of the hero. */
+  spawn(type: DummyType, x?: number, z?: number): number[] {
+    if (!isDummyType(type)) return [];
+    if (x === undefined || z === undefined) return this.spawnInFront(type);
+    return this.host.enemies.spawnDummy(type, x, z).map((enemy) => enemy.id);
+  }
+
+  spawnAll(): number[] {
+    const ids: number[] = [];
+    for (const type of DUMMY_ORDER) ids.push(...this.spawnInFront(type));
+    return ids;
+  }
+
+  private spawnInFront(type: DummyType): number[] {
+    const player = this.host.player();
+    const distance = type === 'colossus' ? 13 : type === 'swarm' ? 10 : 7;
+    // Fan repeated spawns across the view instead of stacking them.
+    const lanes = [0, -1, 1, -2, 2, -3, 3];
+    const lane = lanes[this.spawnIndex % lanes.length];
+    this.spawnIndex += 1;
+    const side = player.facing + Math.PI / 2;
+    const x = player.x + Math.sin(player.facing) * distance + Math.sin(side) * lane * 3.2;
+    const z = player.z + Math.cos(player.facing) * distance + Math.cos(side) * lane * 3.2;
+    return this.host.enemies.spawnDummy(type, x, z).map((enemy) => enemy.id);
+  }
+
+  private applyToggleSideEffects(): void {
+    this.overlay.setEnabled(this.activeFlag && this.toggles.hitboxes);
+    this.host.enemies.dummiesFrozen = this.activeFlag && this.toggles.freezeDummies;
+  }
+
+  update(dt: number): void {
+    if (!this.activeFlag) return;
+    this.overlay.update(dt, this.host.enemies.all);
+    this.renderAccumulator += dt;
+    if (this.renderAccumulator >= 0.25 && this.panel.visible) this.renderNow();
+  }
+
+  private renderNow(): void {
+    this.renderAccumulator = 0;
+    this.panel.render(this.stats.snapshot(this.host.elapsed()), this.dummyCount());
+  }
+
+  private dummyCount(): number {
+    let count = 0;
+    for (const enemy of this.host.enemies.all) if (enemy.dummy && enemy.alive) count += 1;
+    return count;
+  }
+
+  report(): TrainingStatsReport {
+    return {
+      ...this.stats.snapshot(this.host.elapsed()),
+      dummies: this.dummyCount(),
+      toggles: { ...this.toggles },
+      timeScale: this.scale,
+      hitboxes: this.overlay.shapeKinds,
+    };
+  }
+
+  private persist(): void {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ toggles: this.toggles, collapsed: this.collapsed }));
+    } catch {
+      /* storage may be unavailable */
+    }
+  }
+
+  dispose(): void {
+    this.unsubscribe();
+    this.overlay.dispose();
+    this.panel.dispose();
+  }
+}

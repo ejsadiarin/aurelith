@@ -5,7 +5,7 @@
  * form through the debug API, fails on console errors and prints a perf summary.
  * SMOKE_URL can point at an already-running server (e.g. the tailnet deploy).
  */
-import { launchChromium, captureErrors, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { launchChromium, captureErrors, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 const SPELLS = [
   'bolt',
@@ -184,6 +184,106 @@ async function main(): Promise<void> {
         throw new Error(`hit ${hit.source} has invalid weight ${hit.weight}`);
       }
     }
+
+    // ---- Training Grounds (#7) -------------------------------------------
+    // A fresh page from the title screen: the button must land in the arena
+    // quickly, every dummy must take hits, and the main save stays untouched.
+    await page.close();
+    const tpage = await browser.newPage({ viewport: { width: 960, height: 540 } });
+    errors.push(...captureErrors(tpage));
+    await openGame(tpage, preview.url, 'seed=1&debug=1&mute=1');
+    await tpage.waitForSelector('#btn-training', { state: 'visible', timeout: 30_000 });
+    const SENTINEL = JSON.stringify({ version: 1, classId: 'warrior', heroId: 'elian', level: 4 });
+    await tpage.evaluate((value) => localStorage.setItem('aurelith.save.v1', value), SENTINEL);
+    const entered = Date.now();
+    await tpage.click('#btn-training');
+    await waitForPlaying(tpage);
+    const entryMs = Date.now() - entered;
+    const tState = await debug<{ zone: string; player: { level: number } | null }>(tpage, '__a.state()');
+    p(`training: entered from title in ${entryMs} ms · zone ${tState.zone} · level ${tState.player?.level}`);
+    if (tState.zone !== 'training') throw new Error(`expected training zone, got ${tState.zone}`);
+    if ((tState.player?.level ?? 0) < 15) throw new Error('training hero is not fully unlocked');
+
+    const TYPES = ['sentinel', 'runner', 'striker', 'bulwark', 'colossus', 'swarm', 'flyer'];
+    const perType: string[] = [];
+    for (const [index, type] of TYPES.entries()) {
+      const result = await debug<{ hits: number; dummies: number }>(
+        tpage,
+        `(async () => {
+          const t = __a.training;
+          t.clear();
+          t.resetStats();
+          __a.teleport(0, 20);
+          const x = ${index % 2 === 0 ? -4 : 4}, z = 12;
+          t.spawn('${type}', x, z);
+          __a.cast('starfall', { target: { x, z } });
+          __a.cast('nova');
+          __a.cast('beam', { target: { x, z } });
+          __a.cast('cleave', { path: [{ x: x - 5, z }, { x: x + 5, z }] });
+          __a.pause();
+          await __a.step(70);
+          __a.resume();
+          const s = t.stats();
+          return { hits: s.hits, dummies: s.dummies };
+        })()`,
+      );
+      perType.push(`${type}:${result.hits}`);
+      if (result.hits <= 0) throw new Error(`dummy ${type} registered no hits`);
+    }
+    p(`training: hits per dummy type ${perType.join(' ')}`);
+
+    // Show hitboxes draws the true shapes.
+    const shapes = await debug<string[]>(
+      tpage,
+      `(async () => {
+        const t = __a.training;
+        t.toggle('hitboxes', true);
+        __a.cast('starfall', { target: { x: 0, z: 12 } });
+        __a.cast('nova');
+        __a.cast('beam', { target: { x: 0, z: 8 } });
+        __a.cast('cleave', { path: [{ x: -4, z: 14 }, { x: 0, z: 13 }, { x: 4, z: 14 }] });
+        __a.pause();
+        await __a.step(55);
+        __a.resume();
+        const kinds = t.stats().hitboxes;
+        t.toggle('hitboxes', false);
+        return kinds;
+      })()`,
+    );
+    p(`training: hitbox shapes ${shapes.join(',')}`);
+    if (!['circle', 'line', 'path'].every((kind) => shapes.includes(kind))) {
+      throw new Error(`hitbox overlay missing shapes: ${shapes.join(',')}`);
+    }
+
+    // Reset world restores props and terrain.
+    const world = await debug<{ before: { alive: number; props: number }; damaged: { alive: number; craters: number }; after: { alive: number; craters: number } }>(
+      tpage,
+      `(async () => {
+        const t = __a.training;
+        const before = t.world();
+        __a.damageWorld('crater', { x: -36.5, z: -13, radius: 5 });
+        __a.damageWorld('crater', { x: 35, z: 8, radius: 5 });
+        __a.damageWorld('cut', { x: 20, z: 35, width: 2 });
+        __a.pause();
+        await __a.step(4);
+        __a.resume();
+        const damaged = t.world();
+        t.reset();
+        const after = t.world();
+        return { before, damaged, after };
+      })()`,
+    );
+    p(
+      `training: props ${world.before.alive}/${world.before.props} → ${world.damaged.alive} after damage (${world.damaged.craters} craters) → ${world.after.alive} after reset (${world.after.craters} craters)`,
+    );
+    if (world.damaged.alive >= world.before.alive) throw new Error('world damage broke no training props');
+    if (world.after.alive !== world.before.props || world.after.craters !== 0) {
+      throw new Error('Reset world did not restore props and terrain');
+    }
+
+    const saveAfter = await tpage.evaluate(() => localStorage.getItem('aurelith.save.v1'));
+    if (saveAfter !== SENTINEL) throw new Error('training run modified the main save');
+    p('training: main save untouched');
 
     // Production without ?debug=1 must not expose the API.
     if (errors.length > 0) {

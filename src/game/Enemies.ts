@@ -1,15 +1,37 @@
 import * as THREE from 'three';
 import { DetailLod, pruneShadowCasters } from '../core/DetailLod';
 import type { World } from '../world/World';
-import { EnemyModel, type EnemyKind } from '../visuals/EnemyModels';
+import { EnemyModel, type EnemyKind, type EnemyMotion } from '../visuals/EnemyModels';
+import {
+  DUMMY_TYPES,
+  DummyModel,
+  mitigateDummyHit,
+  type DummyState,
+  type DummyType,
+} from './Dummy';
 import type { SpellVfx } from '../visuals/Vfx';
 import type { ShrineId } from './types';
 import { rand } from '../core/rng';
+import { hitProbe } from '../combat/HitProbe';
+
+/** What EnemyManager needs from a model: Hollow and training dummies alike. */
+export interface EnemyVisual {
+  readonly root: THREE.Group;
+  readonly height: number;
+  update(dt: number, elapsed: number, motion: EnemyMotion): void;
+  flash(): void;
+  playDeath(dir?: THREE.Vector3): void;
+  dispose(): void;
+}
+
+export type ActorKind = EnemyKind | 'dummy';
 
 export interface Enemy {
   id: number;
-  kind: EnemyKind;
-  model: EnemyModel;
+  kind: ActorKind;
+  model: EnemyVisual;
+  /** Present on Training Grounds dummies (#7). */
+  dummy?: DummyState;
   groupId: string;
   pos: THREE.Vector3;
   home: THREE.Vector3;
@@ -82,6 +104,7 @@ interface Hazard {
   damage: number;
   heavy: boolean;
   exploded: boolean;
+  owner?: Enemy;
 }
 
 interface PendingBolt {
@@ -96,6 +119,8 @@ export interface EnemyEvents {
   onEnemyDamaged: (enemy: Enemy, amount: number, crit: boolean) => void;
   onEnemyDeath: (enemy: Enemy) => void;
   onGroupCleared: (groupId: string) => void;
+  /** Short world-space status callouts (guard break, interrupted). */
+  onStatus?: (enemy: Enemy, text: string) => void;
 }
 
 interface SpawnDefinition {
@@ -153,6 +178,10 @@ export class EnemyManager {
   private ambientRespawn = 0;
   private clearedGroups = new Set<string>();
   private time = 0;
+  /** Ambient Hollow respawn; off in the Training Grounds. */
+  ambientEnabled = true;
+  /** Training toggle: dummies hold still and stop attacking. */
+  dummiesFrozen = false;
 
   constructor(
     private scene: THREE.Scene,
@@ -215,6 +244,235 @@ export class EnemyManager {
   /** Harness-only spawn: independent group, not aggroed until the player nears. */
   spawnDebug(kind: EnemyKind, x: number, z: number, level = 1): Enemy {
     return this.spawn(kind, x, z, 'debug', level, false);
+  }
+
+  /** Training dummy (#7). Swarm spawns twelve swarmlings around the point. */
+  spawnDummy(type: DummyType, x: number, z: number): Enemy[] {
+    if (type !== 'swarm') return [this.createDummy(type, x, z, `training:${type}`)];
+    const out: Enemy[] = [];
+    for (let i = 0; i < 12; i++) {
+      const ring = i < 5 ? 2.2 : 4.4;
+      const index = i < 5 ? i : i - 5;
+      const count = i < 5 ? 5 : 7;
+      const angle = (index / count) * Math.PI * 2 + (i < 5 ? 0.3 : 0);
+      out.push(
+        this.createDummy('swarm', x + Math.sin(angle) * ring, z + Math.cos(angle) * ring, 'training:swarm'),
+      );
+    }
+    return out;
+  }
+
+  private createDummy(type: DummyType, x: number, z: number, groupId: string): Enemy {
+    const config = DUMMY_TYPES[type];
+    const model = new DummyModel(type);
+    const lod = new DetailLod(model.root, 0.075);
+    const y = this.world.heightAt(x, z);
+    model.root.position.set(x, y, z);
+    model.root.traverse((child) => {
+      child.userData.enemyId = this.nextId;
+    });
+    this.group.add(model.root);
+    const enemy: Enemy = {
+      id: this.nextId++,
+      kind: 'dummy',
+      model,
+      dummy: {
+        type,
+        config,
+        model,
+        anchor: new THREE.Vector3(x, y, z),
+        phase: 0,
+        sinceDamage: 0,
+        attackTimer: 1.5,
+        windup: 0,
+        guardBroken: 0,
+        poiseIdle: 0,
+      },
+      groupId,
+      pos: new THREE.Vector3(x, y, z),
+      home: new THREE.Vector3(x, y, z),
+      hp: config.maxHp,
+      maxHp: config.maxHp,
+      damage: 9,
+      speed: type === 'runner' ? 4 : 0,
+      radius: config.radius,
+      attackRange: 10,
+      attackCooldown: 3,
+      attackTimer: 0,
+      detection: 0,
+      aggro: false,
+      forcedAggro: false,
+      alive: true,
+      dying: false,
+      deathTimer: 0,
+      xp: 0,
+      level: 1,
+      slowTimer: 0,
+      slowFactor: 1,
+      wanderAngle: 0,
+      wanderTimer: 0,
+      facing: Math.PI,
+      state: 'idle',
+      isBoss: false,
+      lod,
+      flashTimer: 0,
+      summons: 0,
+      specialTimer: 0,
+      freezeTimer: 0,
+      knockVX: 0,
+      knockVZ: 0,
+      knockTimer: 0,
+      staggerTimer: 0,
+      airHeight: config.hover,
+      airVelocity: 0,
+      poise: config.maxPoise,
+      maxPoise: config.maxPoise,
+    };
+    enemy.bar = this.createBar(enemy);
+    this.enemies.push(enemy);
+    this.vfx.impact(_v1.set(x, y + config.hover + 0.4, z), 0xffdf9a, 0.5 * config.scale);
+    return enemy;
+  }
+
+  /** Remove every training dummy (Clear dummies). */
+  clearDummies(): void {
+    for (const enemy of this.enemies) {
+      if (!enemy.dummy) continue;
+      if (enemy.bar) this.disposeBar(enemy);
+      enemy.model.dispose();
+      this.group.remove(enemy.model.root);
+      this.cancelHazardsOf(enemy);
+    }
+    this.enemies = this.enemies.filter((enemy) => !enemy.dummy);
+    if (this.selected?.dummy) this.selected = null;
+  }
+
+  /**
+   * Armour and guard: how much of a hit lands. Called before damage so the
+   * bus, damage numbers and the DPS meter all see the mitigated amount.
+   */
+  mitigate(enemy: Enemy, amount: number, weight: HitWeight, crit: boolean): number {
+    const dummy = enemy.dummy;
+    if (!dummy || !enemy.alive) return amount;
+    const result = mitigateDummyHit(
+      { config: dummy.config, guardBroken: dummy.guardBroken, poise: enemy.poise },
+      amount,
+      weight,
+      crit,
+    );
+    enemy.poise = result.poise;
+    dummy.poiseIdle = 0;
+    if (result.broke) {
+      dummy.guardBroken = 4;
+      dummy.model.guardBroken = true;
+      enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.9);
+      this.vfx.impact(_v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.6, enemy.pos.z), 0xcfd8e6, 0.9);
+      this.events.onStatus?.(enemy, 'GUARD BREAK');
+    } else if (dummy.config.maxPoise > 0 && enemy.poise <= 0 && dummy.config.armour === 0) {
+      enemy.poise = dummy.config.maxPoise;
+      enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.5);
+    }
+    return result.amount;
+  }
+
+  private cancelHazardsOf(owner: Enemy): boolean {
+    let cancelled = false;
+    for (const hazard of this.hazards) {
+      if (hazard.owner !== owner || hazard.exploded) continue;
+      hazard.exploded = true;
+      cancelled = true;
+    }
+    return cancelled;
+  }
+
+  /** Behaviour for the seven dummy types; returns movement for the model. */
+  private updateDummy(enemy: Enemy, dt: number, player: THREE.Vector3, playerAlive: boolean): EnemyMotion {
+    const dummy = enemy.dummy!;
+    const config = dummy.config;
+    const motion: EnemyMotion = { moving: false, speed: 0 };
+    dummy.sinceDamage += dt;
+    if (config.immortal && dummy.sinceDamage > 4 && enemy.hp < enemy.maxHp) {
+      enemy.hp = enemy.maxHp;
+      this.vfx.impact(_v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.5, enemy.pos.z), 0xa8f0c8, 0.4);
+    }
+    if (dummy.guardBroken > 0) {
+      dummy.guardBroken = Math.max(0, dummy.guardBroken - dt);
+      if (dummy.guardBroken === 0) {
+        enemy.poise = enemy.maxPoise;
+        dummy.model.guardBroken = false;
+      }
+    } else {
+      dummy.poiseIdle += dt;
+      if (dummy.poiseIdle > 2.5) {
+        enemy.poise = Math.min(enemy.maxPoise, enemy.poise + enemy.maxPoise * 0.5 * dt);
+      }
+    }
+
+    // Flyers hold their hover on a spring; launches lift them higher.
+    if (config.hover > 0) {
+      const target = config.hover + Math.sin(this.time * 1.6 + enemy.id) * 0.6;
+      enemy.airVelocity += ((target - enemy.airHeight) * 14 - enemy.airVelocity * 3.2) * dt;
+      enemy.airHeight = Math.max(0.4, enemy.airHeight + enemy.airVelocity * dt);
+    }
+
+    const toPlayerX = player.x - enemy.pos.x;
+    const toPlayerZ = player.z - enemy.pos.z;
+    const toPlayer = Math.hypot(toPlayerX, toPlayerZ);
+    const staggered = enemy.staggerTimer > 0;
+
+    if (dummy.type === 'striker' && dummy.windup > 0) {
+      if (staggered) {
+        dummy.windup = 0;
+        dummy.model.windup = 0;
+        if (this.cancelHazardsOf(enemy)) this.events.onStatus?.(enemy, 'INTERRUPTED');
+      } else {
+        dummy.windup = Math.max(0, dummy.windup - dt);
+        dummy.model.windup = Math.min(1, 1 - dummy.windup / 1.1 + 0.25);
+        if (dummy.windup === 0) {
+          dummy.model.windup = 0;
+          dummy.model.swing();
+        }
+      }
+    }
+
+    if (this.dummiesFrozen || staggered) return motion;
+
+    if (dummy.type === 'runner' && enemy.knockTimer <= 0) {
+      const radius = 6;
+      dummy.phase += (4 / radius) * dt;
+      const tx = dummy.anchor.x + Math.sin(dummy.phase) * radius;
+      const tz = dummy.anchor.z + Math.cos(dummy.phase) * radius;
+      // Tangent velocity plus a correction back onto the circle after knockback.
+      let vx = Math.cos(dummy.phase) * 4 + (tx - enemy.pos.x) * 2.5;
+      let vz = -Math.sin(dummy.phase) * 4 + (tz - enemy.pos.z) * 2.5;
+      const speed = Math.hypot(vx, vz);
+      const cap = 7;
+      if (speed > cap) {
+        vx = (vx / speed) * cap;
+        vz = (vz / speed) * cap;
+      }
+      enemy.pos.x += vx * enemy.slowFactor * dt;
+      enemy.pos.z += vz * enemy.slowFactor * dt;
+      enemy.facing = dampAngle(enemy.facing, Math.atan2(vx, vz), 10, dt);
+      motion.moving = true;
+      motion.speed = Math.min(speed, 4) * enemy.slowFactor;
+      return motion;
+    }
+
+    if (toPlayer > 0.01) {
+      enemy.facing = dampAngle(enemy.facing, Math.atan2(toPlayerX, toPlayerZ), 5, dt);
+    }
+
+    if (dummy.type === 'striker' && dummy.windup <= 0) {
+      dummy.attackTimer -= dt;
+      if (dummy.attackTimer <= 0 && playerAlive && toPlayer < 10) {
+        dummy.attackTimer = 3;
+        dummy.windup = 1.1;
+        this.spawnHazard(player, 2.6, 1.1, enemy.damage, false, 0xff9a68, enemy);
+        enemy.state = 'attack';
+      }
+    }
+    return motion;
   }
 
   private spawn(
@@ -403,6 +661,7 @@ export class EnemyManager {
     damage: number,
     heavy: boolean,
     color = 0xff9a68,
+    owner?: Enemy,
   ): void {
     const y = this.world.heightAt(at.x, at.z) + 0.045;
     const root = new THREE.Group();
@@ -450,6 +709,7 @@ export class EnemyManager {
       damage,
       heavy,
       exploded: false,
+      owner,
     });
   }
 
@@ -493,7 +753,16 @@ export class EnemyManager {
     stagger: number,
   ): void {
     if (!enemy.alive || enemy.dying) return;
-    const resist = enemy.kind === 'warden' ? 0.22 : enemy.kind === 'golem' ? 0.55 : 1;
+    const resist = enemy.dummy
+      ? enemy.dummy.config.resist
+      : enemy.kind === 'warden'
+        ? 0.22
+        : enemy.kind === 'golem'
+          ? 0.55
+          : 1;
+    if (enemy.dummy) {
+      enemy.dummy.model.impulse(dir, 1.2 + knockback * 1.1 + launch * 0.25 + stagger * 4);
+    }
     if (knockback > 0) {
       enemy.knockVX = dir.x * knockback * resist * 8;
       enemy.knockVZ = dir.z * knockback * resist * 8;
@@ -516,6 +785,10 @@ export class EnemyManager {
     if (info) enemy.lastHit = info;
     const rounded = Math.max(1, Math.round(amount));
     enemy.hp = Math.max(0, enemy.hp - rounded);
+    if (enemy.dummy) {
+      enemy.dummy.sinceDamage = 0;
+      if (enemy.dummy.config.immortal) enemy.hp = Math.max(1, enemy.hp);
+    }
     enemy.flashTimer = 0.13;
     enemy.model.flash();
     enemy.aggro = true;
@@ -528,7 +801,7 @@ export class EnemyManager {
       enemy.deathTimer = 0;
       this.vfx.enemyDeath(
         _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.45, enemy.pos.z),
-        enemy.kind === 'wisp' ? 0x8ef3e2 : enemy.kind === 'golem' ? 0xf2c978 : 0xff8f6a,
+        enemy.kind === 'wisp' ? 0x8ef3e2 : enemy.kind === 'golem' || enemy.dummy ? 0xf2c978 : 0xff8f6a,
       );
       enemy.model.playDeath(info?.dir);
       if (enemy.bar) enemy.bar.root.visible = false;
@@ -570,6 +843,7 @@ export class EnemyManager {
   }
 
   enemiesInRadius(pos: THREE.Vector3, radius: number): Enemy[] {
+    hitProbe.circle(pos.x, pos.z, radius);
     return this.enemies.filter((enemy) => enemy.alive && distanceXZ(pos, enemy.pos) <= radius + enemy.radius);
   }
 
@@ -578,6 +852,7 @@ export class EnemyManager {
     const dz = to.z - from.z;
     const lengthSq = dx * dx + dz * dz;
     if (lengthSq < 0.001) return [];
+    if (hitProbe.enabled) hitProbe.path([from, to], width);
     return this.enemies.filter((enemy) => {
       if (!enemy.alive) return false;
       const t = Math.max(
@@ -631,6 +906,12 @@ export class EnemyManager {
   }
 
   resetForRespawn(): void {
+    if (!this.ambientEnabled) {
+      // Training Grounds: keep the dummies, drop anything mid-swing.
+      this.clearHazards();
+      this.pendingBolts = [];
+      return;
+    }
     this.clearAllEnemies(true);
     this.spawnAmbient();
     this.ambientRespawn = 0;
@@ -688,7 +969,8 @@ export class EnemyManager {
         enemy.knockVZ *= damping;
         enemy.knockTimer = Math.max(0, enemy.knockTimer - dt);
       }
-      if (enemy.airHeight > 0 || enemy.airVelocity !== 0) {
+      const hovering = Boolean(enemy.dummy && enemy.dummy.config.hover > 0);
+      if (!hovering && (enemy.airHeight > 0 || enemy.airVelocity !== 0)) {
         enemy.airVelocity -= 20 * dt;
         enemy.airHeight += enemy.airVelocity * dt;
         if (enemy.airHeight <= 0) {
@@ -720,7 +1002,11 @@ export class EnemyManager {
       let moving = false;
       let speed = enemy.speed * enemy.slowFactor;
 
-      if (!staggered && enemy.aggro && playerAlive) {
+      if (enemy.dummy) {
+        const motion = this.updateDummy(enemy, dt, player, playerAlive);
+        moving = motion.moving;
+        speed = motion.speed;
+      } else if (!staggered && enemy.aggro && playerAlive) {
         enemy.state = enemy.state === 'attack' ? 'attack' : 'chase';
         const desired = enemy.kind === 'wisp' ? 5.4 : enemy.kind === 'warden' ? 3.7 : 0;
         const direction = _v1.set(player.x - enemy.pos.x, 0, player.z - enemy.pos.z);
@@ -823,7 +1109,7 @@ export class EnemyManager {
         const fill = enemy.bar.fill;
         fill.scale.x = Math.max(0.001, ratio);
         fill.position.x = -(enemy.bar.width * (1 - ratio)) / 2;
-        enemy.bar.fillMat.color.set(enemy.kind === 'golem' ? BAR_GOLD : BAR_HP);
+        enemy.bar.fillMat.color.set(enemy.kind === 'golem' || enemy.dummy ? BAR_GOLD : BAR_HP);
         enemy.bar.root.position.set(
           enemy.pos.x,
           enemy.pos.y + enemy.model.height + 0.42,
@@ -880,7 +1166,7 @@ export class EnemyManager {
     });
 
     // Respawning keeps the meadow feeling inhabited after the player has wandered.
-    if (this.ambientRespawn > 38 && !this.enemies.some((enemy) => enemy.groupId === 'ambient' && enemy.alive)) {
+    if (this.ambientEnabled && this.ambientRespawn > 38 && !this.enemies.some((enemy) => enemy.groupId === 'ambient' && enemy.alive)) {
       this.ambientRespawn = 0;
       this.spawnAmbient();
     }

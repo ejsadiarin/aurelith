@@ -115,6 +115,7 @@ export class TidalStance extends CombatAbilities {
       source: 'player',
       point: this.playerPos.clone(),
     });
+    this.tidalHitSource = `tidal${index}`;
     this.tidalFormCooldowns[index] = Math.max(
       0.35,
       form.cooldown * (1 - this.pilgrim.stats.cooldownReduction),
@@ -138,7 +139,7 @@ export class TidalStance extends CombatAbilities {
     const damageTargets = (center: THREE.Vector3, radius: number, damage: number, slow = 0.8): void => {
       for (const enemy of this.enemies.enemiesInRadius(center, radius)) {
         const rolled = this.rollDamage(damage);
-        this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'medium');
+        this.applyHit(enemy, rolled.damage, rolled.crit, this.tidalHitSource, 'medium');
         if (slow > 0) {
           enemy.slowFactor = Math.min(enemy.slowFactor, slow);
           enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
@@ -152,7 +153,7 @@ export class TidalStance extends CombatAbilities {
         const damage = base * 2.25;
         for (const enemy of this.enemiesInCone(origin, facing, 9.4, 1.15)) {
           const rolled = this.rollDamage(damage);
-          this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'light');
+          this.applyHit(enemy, rolled.damage, rolled.crit, this.tidalHitSource, 'light');
         }
         this.world.damageDestructionCone(origin, facing, 9.4, damage, {
           heavy: true,
@@ -188,7 +189,7 @@ export class TidalStance extends CombatAbilities {
               const danceOrigin = this.playerPos.clone();
               for (const enemy of this.enemiesInCone(danceOrigin, facing, 8.2, 0.9)) {
                 const rolled = this.rollDamage(base * 0.82);
-                this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'medium');
+                this.applyHit(enemy, rolled.damage, rolled.crit, this.tidalHitSource, 'medium');
               }
               this.world.damageDestructionCone(danceOrigin, facing, 8.2, base * 0.82, {
                 heavy: false,
@@ -212,7 +213,7 @@ export class TidalStance extends CombatAbilities {
               const targets = this.enemies.enemiesAlongLine(from, end, 1.4);
               for (const enemy of targets) {
                 const rolled = this.rollDamage(base * 0.8);
-                this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'medium');
+                this.applyHit(enemy, rolled.damage, rolled.crit, this.tidalHitSource, 'medium');
               }
               this.world.damageDestructionLine(from, end, 1.5, base * 0.8, {
                 heavy: false,
@@ -259,7 +260,7 @@ export class TidalStance extends CombatAbilities {
         const damage = base * 4.5;
         for (const enemy of this.enemies.enemiesAlongLine(origin, end, 1.1)) {
           const rolled = this.rollDamage(damage);
-          this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'heavy');
+          this.applyHit(enemy, rolled.damage, rolled.crit, this.tidalHitSource, 'heavy');
         }
         this.world.damageDestructionLine(origin, end, 1.0, damage, {
           heavy: true,

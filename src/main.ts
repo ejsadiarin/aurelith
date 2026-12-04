@@ -8,6 +8,7 @@ import '@fontsource/cormorant-garamond/600-italic.css';
 import '@fontsource-variable/manrope';
 import './style.css';
 import './ui/hud.css';
+import './ui/training.css';
 import { Game, type GameOptions, type QualityPreset } from './core/Game';
 import { setSeed } from './core/rng';
 import type { ClassId, HeroId } from './game/types';
@@ -98,6 +99,7 @@ async function boot(): Promise<void> {
           classId: flags.classId,
           hero: flags.hero,
           sandbox: flags.sandbox,
+          training: flags.training,
         });
       }
     });

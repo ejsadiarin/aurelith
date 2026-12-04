@@ -3,8 +3,10 @@
  */
 import type * as THREE from 'three';
 import type { Enemy } from '../game/Enemies';
+import { hitProbe } from './HitProbe';
 
 export function enemiesInRadius(enemies: readonly Enemy[], center: THREE.Vector3, radius: number): Enemy[] {
+  hitProbe.circle(center.x, center.z, radius);
   const out: Enemy[] = [];
   for (const enemy of enemies) {
     if (!enemy.alive) continue;
@@ -20,6 +22,7 @@ export function enemiesInCone(
   radius: number,
   halfAngle: number,
 ): Enemy[] {
+  hitProbe.cone(origin.x, origin.z, facing, radius, halfAngle);
   const out: Enemy[] = [];
   for (const enemy of enemies) {
     if (!enemy.alive) continue;
@@ -62,6 +65,7 @@ export function enemiesAlongPath(
   width: number,
 ): Enemy[] {
   if (points.length === 0) return [];
+  hitProbe.path(points, width);
   const out: Enemy[] = [];
   const seen = new Set<number>();
   for (const enemy of enemies) {

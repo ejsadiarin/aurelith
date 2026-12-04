@@ -96,6 +96,7 @@ export class EncounterDirector extends TidalStance {
   }
 
   protected enemyDisplayName(enemy: Enemy): string {
+    if (enemy.dummy) return enemy.dummy.config.name;
     if (enemy.kind === 'wisp') return 'Hollow Wisp';
     if (enemy.kind === 'golem') return 'Mossbound Golem';
     return 'The Hollow Warden';
@@ -159,7 +160,7 @@ export class EncounterDirector extends TidalStance {
   }
 
   protected updateInteractionTarget(): void {
-    if (!this.pilgrim || this.mode !== 'playing' || this.victoryTimer > 0) {
+    if (!this.pilgrim || this.mode !== 'playing' || this.victoryTimer > 0 || this.world.zone !== 'valley') {
       this.setInteractPrompt(null);
       return;
     }
@@ -377,6 +378,16 @@ export class EncounterDirector extends TidalStance {
       dir: enemy.lastHit?.dir.clone() ?? new THREE.Vector3(),
       weight: enemy.lastHit?.weight ?? 'medium',
     });
+    if (enemy.dummy) {
+      // Training dummies grant no aether, loot or quest progress.
+      this.audio.enemyDeath();
+      if (this.selectedEnemy === enemy) {
+        const next = this.enemies.nearest(this.playerPos, 11, enemy);
+        if (next) this.selectEnemy(next);
+        else this.clearTarget();
+      }
+      return;
+    }
     this.combatTimer = 6;
     this.audio.enemyDeath();
     const xp = enemy.xp;
@@ -504,6 +515,15 @@ export class EncounterDirector extends TidalStance {
         return;
       }
     }
+    if (this.godMode) {
+      // Training rule: the hit still reads (so dodges can be judged) but
+      // the hero takes nothing.
+      const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 2.1, this.playerPos.z);
+      if (screen) this.ui.spawnCombatText(screen.x, screen.y, `HIT ${Math.round(amount)} · GOD`, 'status');
+      this.audio.impact(heavy);
+      this.shake(heavy ? 0.12 : 0.06, 0.16);
+      return;
+    }
     const result = this.pilgrim.takeDamage(amount);
     if (result.actual <= 0 && result.absorbed <= 0) return;
     this.events.emit('playerHurt', {
@@ -567,7 +587,7 @@ export class EncounterDirector extends TidalStance {
     this.activeShrine = null;
     this.bossSpawned = false;
     this.victoryTimer = 0;
-    this.playerPos.copy(this.world.locations.start);
+    this.playerPos.copy(this.world.spawnPoint);
     this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     this.playerFacing = Math.PI;
     this.mage.root.position.copy(this.playerPos);

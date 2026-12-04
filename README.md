@@ -30,6 +30,7 @@ npm run preview    # serve the production build
 - Tidal Breathing is a 22-second stance with its own eleven-form bar. Every Water Breathing form is selectable while the stance lasts; the world moves 10% faster beneath the tide.
 - Three paths for the last Dawnsworn: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity, basic attack and free starting skills; every constellation node remains unlockable by every path.
 - Choose **Seraphine** or **Elian**; both can walk any of the three paths, with their own modelled face, body, class outfits, portraits and class-select art.
+- **Training Grounds** (title screen, or `?play=1&training=1`): a walled 90 × 90 m proving bowl with a 1 m / 5 m floor grid, seven practice dummies (Straw Sentinel, Runner, Striker, Bulwark, Colossus, Swarm, Flyer), rules (no cooldowns, infinite focus, god mode, show hitboxes, freeze dummies), 0.1×–1× slow motion, a 5-second DPS meter with per-art totals and a combat log, an arts palette for every spell and Water Form, and a ring of destructible trees, cottages, walls, pillars and a 25 m sandstone slab that **Reset world** restores. It never touches your save.
 - Tick **Unlock everything** on the path screen for a sandbox run: level 15, every skill and mythic art, four legendary relics, replayable Halo Stones and the Crownless Arch open from the start.
 - A lightweight destruction layer: heavy spells carve real walkable terrain craters; trees, boulders, pillars and ruined cottages break into pooled physics debris with dust, scorch marks and staged collapses. A new journey restores the world.
 - Three shrine sieges ending in a boss encounter with the Hollow Warden.
@@ -73,10 +74,25 @@ npm run preview    # serve the production build
 | `K` | Constellation (press again to close) |
 | `Esc` | Journal / close |
 | `M` | Mute (also on the title screen) |
+| `T` | Training panel (Training Grounds and sandbox runs) |
 | `Enter` / `Space` on title | Begin / continue |
 | Right-drag / wheel | Orbit / zoom camera |
 
-Progress is saved locally in `localStorage`.
+Progress is saved locally in `localStorage`. Training Grounds settings live under `aurelith.training`; a training run never reads or writes the journey save.
+
+### Training Grounds
+
+The Training Grounds are where combat changes get checked. Every dummy goes through the same hit queries, damage rolls, impact feedback and event bus as the Hollow.
+
+| Dummy | Behaviour | Tests |
+| --- | --- | --- |
+| Straw Sentinel | Stationary; refills after 4 s without damage | Raw damage, hit reactions |
+| Runner | Circles at 4 m/s | Leading projectiles, tracking |
+| Striker | Telegraphs a slow strike every 3 s; staggering it interrupts | Dodge, parry, interrupts |
+| Bulwark | 80% armour until its poise breaks (GUARD BREAK), then 4 s of full damage | Stagger and poise |
+| Colossus | 6 m tall, very high poise | Big arts, camera framing |
+| Swarm | Twelve small, killable dummies | AoE, chains, merged numbers |
+| Flyer | Hovers 8 m up and bobs | Launches, air combos |
 
 ## Tech
 

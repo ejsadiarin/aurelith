@@ -149,6 +149,9 @@ export class InputController extends EncounterDirector {
         case 'KeyM':
           this.toggleMute();
           break;
+        case 'KeyT':
+          this.toggleTrainingPanel();
+          break;
         default:
           break;
       }

@@ -1,0 +1,304 @@
+import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
+import { SPELLS, TIDAL_FORMS } from '../game/content';
+import { HERO_CLASSES } from '../game/classes';
+import type { ClassId, SpellId } from '../game/types';
+import type { TrainingSnapshot } from './TrainingStats';
+
+export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies';
+
+export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: string }> = {
+  noCooldowns: { label: 'No CD', title: 'No cooldowns: every art, form and dash is always ready' },
+  infiniteFocus: { label: '∞ Focus', title: 'Infinite focus: focus never runs out' },
+  godMode: { label: 'God', title: 'God mode: hits still register but deal no damage' },
+  hitboxes: { label: 'Hitboxes', title: 'Show hitboxes: draw every hit query and enemy radius' },
+  freezeDummies: { label: 'Freeze', title: 'Freeze dummies: they hold still and stop attacking' },
+};
+
+export const TIME_SCALES = [0.1, 0.25, 0.5, 1] as const;
+
+export interface TrainingPanelCallbacks {
+  spawn: (type: DummyType) => void;
+  clearDummies: () => void;
+  toggle: (name: TrainingToggle, on: boolean) => void;
+  setTimeScale: (scale: number) => void;
+  resetWorld: () => void;
+  resetStats: () => void;
+  cast: (ability: string) => void;
+  setClass: (classId: ClassId) => void;
+  exit: () => void;
+  collapsedChanged: (collapsed: boolean) => void;
+}
+
+/** Small inline glyphs for the seven dummy types (original SVG). */
+const DUMMY_ICONS: Record<DummyType, string> = {
+  sentinel:
+    '<path d="M12 3.5a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8ZM5 10h14M12 8.5V21M8 21h8" /><circle cx="12" cy="13.5" r="2.4"/>',
+  runner:
+    '<circle cx="12" cy="12" r="7.5" stroke-dasharray="3 2.2"/><path d="M17.5 6.8l1.8-1.6.4 2.4" /><circle cx="12" cy="12" r="1.6"/>',
+  striker:
+    '<path d="M6 20l9.5-9.5M13 6.5l4.5 4.5M15.5 4l4.5 4.5-2 2L13.5 6z" /><path d="M4 16l4 4" />',
+  bulwark:
+    '<path d="M12 3l7 3v5.2c0 4.6-3 8-7 9.8-4-1.8-7-5.2-7-9.8V6z" /><path d="M12 7.5v9M8.5 11h7" />',
+  colossus:
+    '<path d="M12 2.5a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4ZM4 9h16M12 7v14M7 21h10M7.5 13h9v4h-9z" />',
+  swarm:
+    '<circle cx="6.5" cy="7" r="2"/><circle cx="17.5" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="6.5" cy="17" r="2"/><circle cx="17.5" cy="17" r="2"/>',
+  flyer:
+    '<path d="M12 8.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM9.5 11L3 7.5l2.5 6zM14.5 11L21 7.5l-2.5 6zM9 19.5h6" stroke-dasharray="0"/>',
+};
+
+function svg(paths: string): string {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+}
+
+function fmt(value: number): string {
+  if (value >= 100000) return `${Math.round(value / 1000)}k`;
+  if (value >= 10000) return `${(value / 1000).toFixed(1)}k`;
+  return Math.round(value).toLocaleString('en-US');
+}
+
+function abilityName(source: string): string {
+  if (source in SPELLS) return SPELLS[source as SpellId].name;
+  const tidal = /^tidal(\d+)$/.exec(source);
+  if (tidal) return TIDAL_FORMS[Number(tidal[1])]?.shortName ?? source;
+  return source.replace(/^tidal:/, '');
+}
+
+/**
+ * The Training Grounds side panel (#7): compact, collapsible, docked top
+ * right where the minimap and objective live in the field. Built as its own
+ * DOM island so the core HUD stays untouched.
+ */
+export class TrainingPanel {
+  readonly root: HTMLElement;
+  private readonly body: HTMLElement;
+  private readonly dpsEl: HTMLElement;
+  private readonly totalEl: HTMLElement;
+  private readonly hitsEl: HTMLElement;
+  private readonly maxEl: HTMLElement;
+  private readonly spellsEl: HTMLElement;
+  private readonly logEl: HTMLElement;
+  private readonly countEl: HTMLElement;
+  private readonly toggles = new Map<TrainingToggle, HTMLButtonElement>();
+  private readonly scales = new Map<number, HTMLButtonElement>();
+  private readonly classButtons = new Map<ClassId, HTMLButtonElement>();
+  private lastLogKey = '';
+
+  constructor(private readonly callbacks: TrainingPanelCallbacks) {
+    const root = document.createElement('aside');
+    root.id = 'training-panel';
+    root.className = 'training-panel hidden';
+    root.setAttribute('aria-label', 'Training Grounds');
+    root.innerHTML = `
+      <header class="tp-head">
+        <span class="tp-mark">${svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>')}</span>
+        <span class="tp-title">Training Grounds</span>
+        <span class="tp-key"><kbd>T</kbd></span>
+        <button class="tp-icon" type="button" data-act="collapse" title="Collapse (T hides the panel)" aria-label="Collapse panel">${svg('<path d="M6 9l6 6 6-6"/>')}</button>
+      </header>
+      <section class="tp-meter" aria-live="off">
+        <div class="tp-dps"><b data-el="dps">0</b><small>DPS · 5 s</small></div>
+        <dl class="tp-stats">
+          <div><dt>Total</dt><dd data-el="total">0</dd></div>
+          <div><dt>Hits</dt><dd data-el="hits">0</dd></div>
+          <div class="tp-max"><dt>Max</dt><dd data-el="max">—</dd></div>
+        </dl>
+      </section>
+      <div class="tp-body" data-el="body">
+        <section class="tp-row">
+          <h4>Dummies <span data-el="count" class="tp-count">0</span></h4>
+          <div class="tp-grid tp-dummies">
+            ${DUMMY_ORDER.map(
+              (type) =>
+                `<button type="button" class="tp-btn tp-dummy" data-spawn="${type}" title="${DUMMY_TYPES[type].name} · ${DUMMY_TYPES[type].blurb}" aria-label="Spawn ${DUMMY_TYPES[type].name}">${svg(DUMMY_ICONS[type])}</button>`,
+            ).join('')}
+            <button type="button" class="tp-btn tp-dummy tp-danger" data-act="clear" title="Clear all dummies" aria-label="Clear dummies">${svg('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>')}</button>
+          </div>
+        </section>
+        <section class="tp-row">
+          <h4>Rules</h4>
+          <div class="tp-chips">
+            ${(Object.keys(TOGGLE_LABELS) as TrainingToggle[])
+              .map(
+                (name) =>
+                  `<button type="button" class="tp-chip" data-toggle="${name}" aria-pressed="false" title="${TOGGLE_LABELS[name].title}">${TOGGLE_LABELS[name].label}</button>`,
+              )
+              .join('')}
+          </div>
+        </section>
+        <section class="tp-row tp-inline">
+          <h4>Time</h4>
+          <div class="tp-seg">
+            ${TIME_SCALES.map(
+              (scale) =>
+                `<button type="button" class="tp-seg-btn" data-scale="${scale}" aria-pressed="${scale === 1}">${scale === 1 ? '1×' : `${scale}×`}</button>`,
+            ).join('')}
+          </div>
+        </section>
+        <section class="tp-row tp-inline">
+          <h4>Path</h4>
+          <div class="tp-seg">
+            ${(Object.keys(HERO_CLASSES) as ClassId[])
+              .map(
+                (id) =>
+                  `<button type="button" class="tp-seg-btn" data-class="${id}" title="Restart as ${HERO_CLASSES[id].name}">${HERO_CLASSES[id].name}</button>`,
+              )
+              .join('')}
+          </div>
+        </section>
+        <div class="tp-actions">
+          <button type="button" class="tp-btn tp-wide" data-act="reset-world" title="Restore terrain, props and debris">${svg('<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/>')}<span>Reset world</span></button>
+          <button type="button" class="tp-btn tp-wide" data-act="reset-stats" title="Zero the DPS meter and combat log">${svg('<path d="M5 19V9M10 19V5M15 19v-7M20 19v-4"/>')}<span>Reset meter</span></button>
+        </div>
+        <details class="tp-fold" data-fold="spells">
+          <summary>Per art</summary>
+          <div class="tp-spells" data-el="spells"><p class="tp-empty">Strike a dummy to begin.</p></div>
+        </details>
+        <details class="tp-fold" data-fold="log">
+          <summary>Combat log</summary>
+          <ol class="tp-log" data-el="log"></ol>
+        </details>
+        <details class="tp-fold" data-fold="arts">
+          <summary>Arts palette</summary>
+          <div class="tp-arts">
+            ${(Object.keys(SPELLS) as SpellId[])
+              .map(
+                (id) =>
+                  `<button type="button" class="tp-art" data-cast="${id}" title="Cast ${SPELLS[id].name} at the aim point">${SPELLS[id].name}</button>`,
+              )
+              .join('')}
+            ${TIDAL_FORMS.map(
+              (form, index) =>
+                `<button type="button" class="tp-art tp-art-tide" data-cast="tidal:${index}" title="${form.name}">${form.shortName}</button>`,
+            ).join('')}
+          </div>
+        </details>
+        <button type="button" class="tp-leave" data-act="exit">Leave the Grounds</button>
+      </div>`;
+    document.body.appendChild(root);
+    this.root = root;
+    const el = <T extends HTMLElement>(name: string): T => root.querySelector<T>(`[data-el="${name}"]`)!;
+    this.body = el('body');
+    this.dpsEl = el('dps');
+    this.totalEl = el('total');
+    this.hitsEl = el('hits');
+    this.maxEl = el('max');
+    this.spellsEl = el('spells');
+    this.logEl = el('log');
+    this.countEl = el('count');
+
+    root.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((button) => {
+      this.toggles.set(button.dataset.toggle as TrainingToggle, button);
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-scale]').forEach((button) => {
+      this.scales.set(Number(button.dataset.scale), button);
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-class]').forEach((button) => {
+      this.classButtons.set(button.dataset.class as ClassId, button);
+    });
+    root.addEventListener('click', this.onClick);
+    // Keep keyboard focus on the game: a focused button would swallow Space.
+    root.addEventListener('pointerup', () => {
+      if (document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
+    });
+  }
+
+  private readonly onClick = (event: MouseEvent): void => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>('button');
+    if (!target || !this.root.contains(target)) return;
+    const { spawn, toggle, scale, act, cast } = target.dataset;
+    const classId = target.dataset.class as ClassId | undefined;
+    if (spawn) this.callbacks.spawn(spawn as DummyType);
+    else if (toggle) {
+      const on = target.getAttribute('aria-pressed') !== 'true';
+      this.setToggle(toggle as TrainingToggle, on);
+      this.callbacks.toggle(toggle as TrainingToggle, on);
+    } else if (scale) {
+      this.setTimeScale(Number(scale));
+      this.callbacks.setTimeScale(Number(scale));
+    } else if (cast) this.callbacks.cast(cast);
+    else if (classId) this.callbacks.setClass(classId);
+    else if (act === 'clear') this.callbacks.clearDummies();
+    else if (act === 'reset-world') this.callbacks.resetWorld();
+    else if (act === 'reset-stats') this.callbacks.resetStats();
+    else if (act === 'exit') this.callbacks.exit();
+    else if (act === 'collapse') {
+      const collapsed = !this.root.classList.contains('is-collapsed');
+      this.setCollapsed(collapsed);
+      this.callbacks.collapsedChanged(collapsed);
+    }
+    target.blur();
+  };
+
+  get visible(): boolean {
+    return !this.root.classList.contains('hidden');
+  }
+
+  setVisible(visible: boolean): void {
+    this.root.classList.toggle('hidden', !visible);
+  }
+
+  setCollapsed(collapsed: boolean): void {
+    this.root.classList.toggle('is-collapsed', collapsed);
+    this.body.toggleAttribute('hidden', collapsed);
+  }
+
+  setToggle(name: TrainingToggle, on: boolean): void {
+    this.toggles.get(name)?.setAttribute('aria-pressed', String(on));
+  }
+
+  setTimeScale(scale: number): void {
+    for (const [value, button] of this.scales) {
+      button.setAttribute('aria-pressed', String(Math.abs(value - scale) < 1e-3));
+    }
+  }
+
+  setClass(classId: ClassId): void {
+    for (const [id, button] of this.classButtons) button.setAttribute('aria-pressed', String(id === classId));
+  }
+
+  render(snapshot: TrainingSnapshot, dummies: number): void {
+    this.dpsEl.textContent = fmt(snapshot.dps);
+    this.totalEl.textContent = fmt(snapshot.total);
+    this.hitsEl.textContent = String(snapshot.hits);
+    this.maxEl.textContent = snapshot.biggest
+      ? `${fmt(snapshot.biggest.amount)} · ${abilityName(snapshot.biggest.source)}`
+      : '—';
+    this.maxEl.title = this.maxEl.textContent;
+    this.countEl.textContent = String(dummies);
+
+    if (snapshot.perSpell.length === 0) {
+      if (!this.spellsEl.querySelector('.tp-empty')) {
+        this.spellsEl.innerHTML = '<p class="tp-empty">Strike a dummy to begin.</p>';
+      }
+    } else {
+      const top = snapshot.perSpell[0].damage || 1;
+      this.spellsEl.innerHTML = snapshot.perSpell
+        .slice(0, 10)
+        .map(
+          (stat) =>
+            `<div class="tp-spell"><span class="tp-spell-name">${abilityName(stat.source)}</span><span class="tp-spell-num">${fmt(stat.damage)} · ${stat.hits}×</span><i style="width:${Math.round((stat.damage / top) * 100)}%"></i></div>`,
+        )
+        .join('');
+    }
+
+    const head = snapshot.log[0];
+    const key = head ? `${snapshot.hits}:${head.t}` : '';
+    if (key !== this.lastLogKey) {
+      this.lastLogKey = key;
+      this.logEl.innerHTML = snapshot.log
+        .map(
+          (entry) =>
+            `<li class="${entry.crit ? 'is-crit' : ''} w-${entry.weight}"><span>${abilityName(entry.source)}</span><b>${fmt(entry.amount)}${entry.crit ? '!' : ''}</b><em>${entry.weight}</em></li>`,
+        )
+        .join('');
+    }
+  }
+
+  dispose(): void {
+    this.root.removeEventListener('click', this.onClick);
+    this.root.remove();
+  }
+}
