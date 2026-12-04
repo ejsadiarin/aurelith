@@ -15,6 +15,7 @@ import type { ClassId, HeroId } from '../game/types';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { applyFade, clamp, collectFadeEntries, damp, wrapAngle, type FadeEntry } from './characters/ProceduralKit';
 import type { CastKind, GraphActionId, PlayOptions } from './hero/AnimGraph';
+import type { GroundSampler } from './hero/FootIk';
 import { HeroRig, type OutfitTexture, type RigInput } from './hero/HeroRig';
 import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from './hero/heroMaterials';
 import { FallbackHero } from './hero/procedural/FallbackHero';
@@ -82,6 +83,7 @@ export class Mage {
   private fallback: FallbackHero | null;
   private fadeEntries: FadeEntry[] = [];
   private alphaApplied = 1;
+  private ground: GroundSampler | null = null;
   private hero: HeroId = 'seraphine';
   private classId: ClassId = 'mage';
 
@@ -159,6 +161,7 @@ export class Mage {
       if (!instance) continue;
       const rig = new HeroRig(hero, { scene: instance.root, clips: anims.animations, clipRoot: anims.scene, textures: outfit }, this.mats);
       rig.root.visible = false;
+      rig.setGround(this.ground);
       this.rigs[hero] = rig;
       this.spin.add(rig.root);
     }
@@ -167,6 +170,12 @@ export class Mage {
     this.fallback = null;
     this.applyLook();
     return true;
+  }
+
+  /** Terrain height under a point, for foot IK (#11). */
+  setGroundSampler(sampler: GroundSampler | null): void {
+    this.ground = sampler;
+    for (const rig of Object.values(this.rigs)) rig?.setGround(sampler);
   }
 
   /** The skinned rig in use, or null while the fallback stands in. */
@@ -256,10 +265,12 @@ export class Mage {
     this.lastPosition.copy(_position);
     this.hasLastPosition = true;
 
+    // The controller already accelerates speed and eases flight in (#11 A), so
+    // the rig takes both as-is: one smoothing stage, no lag behind the body.
     const previousSpeed = this.speedSmoothed;
-    this.speedSmoothed = damp(this.speedSmoothed, Math.max(0, motion.speed), 14, dt);
+    this.speedSmoothed = Math.max(0, motion.speed);
     this.accel = damp(this.accel, dt > 0 ? (this.speedSmoothed - previousSpeed) / dt : 0, 6, dt);
-    this.flightW = damp(this.flightW, clamp(motion.flight ?? 0, 0, 1), 4.2, dt);
+    this.flightW = clamp(motion.flight ?? 0, 0, 1);
 
     // Cast glow clocks.
     if (this.castKind) {
@@ -313,7 +324,7 @@ export class Mage {
   /** Graph state for the debug API and clip review. */
   animState(): Record<string, unknown> {
     const rig = this.rig;
-    return rig ? { skinned: true, hero: this.hero, classId: this.classId, ...rig.graph.debug() } : { skinned: false };
+    return rig ? { skinned: true, hero: this.hero, classId: this.classId, ...rig.graph.debug(), feet: rig.feet() } : { skinned: false };
   }
 
   dispose(): void {

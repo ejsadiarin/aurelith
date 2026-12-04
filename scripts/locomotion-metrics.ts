@@ -9,6 +9,7 @@
  *    relative to facing (must be ≤ 2)
  *  - jump phases: anticipation, airborne, landing squash
  *  - dash: lunge frames
+ *  - foot slide per gait (#11 Part B): planted toe-ball drift per stance, ≤ 3 cm median
  *
  *   npx tsx scripts/locomotion-metrics.ts            # builds nothing; previews dist/
  *   SMOKE_URL=http://localhost:5173 npx tsx scripts/locomotion-metrics.ts
@@ -147,6 +148,62 @@ async function main(): Promise<void> {
     const dashFrames = dash.filter((s) => s.dashing).length;
     console.log(`dash: ${dashFrames} frames lunging`);
     if (dashFrames === 0) fail('dash did not trigger');
+
+    // ---- foot slide (Part B) -------------------------------------------------
+    // Per gait: settle 1 s, then 2 s of planted-foot drift from the skinned
+    // rig's toe-ball bones. A stance is a run of frames with the toe-ball
+    // within 3 cm of the ground (heel-strike roll excluded); drift is how far
+    // the ball travels while planted.
+    interface Feet {
+      l: number[];
+      r: number[];
+      clearance: number[];
+      ball: number[];
+    }
+    const recordFeet = (frames: number): Promise<Feet[]> =>
+      debug<Feet[]>(
+        page,
+        `(async () => { const out = []; for (let i = 0; i < ${frames}; i++) { await __a.step(1); out.push(__a.state().hero.feet); } return out; })()`,
+      );
+    const gaitSlide = async (label: string, keys: string[]): Promise<void> => {
+      await debug(page, `(async () => { __a.teleport(0, 30); await __a.step(20); })()`);
+      for (const key of keys) await page.keyboard.down(key);
+      await recordFeet(60);
+      const feet = await recordFeet(120);
+      for (const key of [...keys].reverse()) await page.keyboard.up(key);
+      await record(40);
+      if (!feet[0]) {
+        fail(`${label}: no hero feet in the debug state (skinned rig missing?)`);
+        return;
+      }
+      const drifts: number[] = [];
+      for (const side of [0, 1] as const) {
+        let start = -1;
+        for (let i = 0; i <= feet.length; i++) {
+          const planted = i < feet.length && feet[i].ball[side] < 0.03;
+          if (planted && start < 0) start = i;
+          if (!planted && start >= 0) {
+            if (i - start >= 3 && start > 0 && i < feet.length) {
+              const a = side === 0 ? feet[start].l : feet[start].r;
+              const b = side === 0 ? feet[i - 1].l : feet[i - 1].r;
+              drifts.push(Math.hypot(b[0] - a[0], b[2] - a[2]));
+            }
+            start = -1;
+          }
+        }
+      }
+      drifts.sort((a, b) => a - b);
+      const median = drifts[Math.floor(drifts.length / 2)] ?? NaN;
+      const max = drifts[drifts.length - 1] ?? NaN;
+      console.log(
+        `foot slide ${label}: ${drifts.length} stances · median ${(median * 100).toFixed(1)} cm · max ${(max * 100).toFixed(1)} cm per stance`,
+      );
+      if (drifts.length === 0) fail(`${label}: no planted stances detected`);
+      else if (median > 0.03) fail(`${label}: median foot drift ${(median * 100).toFixed(1)} cm > 3 cm`);
+    };
+    await gaitSlide('walk', ['ControlLeft', 'KeyW']);
+    await gaitSlide('jog', ['KeyW']);
+    await gaitSlide('sprint', ['KeyW', 'ShiftLeft']);
 
     if (errors.length) {
       failed = true;

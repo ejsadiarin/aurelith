@@ -73,7 +73,6 @@ type BaseState = 'loco' | 'air' | 'land' | 'dash' | 'flight' | 'knockdown' | 'de
 /** UAL 1 + 2 clip names (Quaternius, CC0). Per-class overrides below. */
 const CLIP = {
   idle: 'Idle_Loop',
-  fidget: 'Idle_Talking_Loop',
   walk: 'Walk_Loop',
   jog: 'Jog_Fwd_Loop',
   sprint: 'Sprint_Loop',
@@ -91,6 +90,9 @@ const CLIP = {
   victoryLoop: 'Idle_FoldArms_Loop',
   interact: 'Interact',
 } as const;
+
+/** Idle fidgets (one cycle each): gesture while talking, fold the arms, a nod. */
+const FIDGETS = ['Idle_Talking_Loop', 'Idle_FoldArms_Loop', 'Yes'] as const;
 
 interface CastClip {
   clip: string;
@@ -192,13 +194,18 @@ export class AnimGraph {
   private readonly bones = new Map<string, THREE.Object3D>();
   private readonly grip: Record<'l' | 'r', Array<{ bone: THREE.Object3D; q: THREE.Quaternion }>> = { l: [], r: [] };
   private readonly additiveBones: Array<{ bone: THREE.Object3D; base: THREE.Quaternion }> = [];
+  private readonly protectedPositions: Array<{ bone: THREE.Object3D; base: THREE.Vector3 }> = [];
+  /** Inverse of the head's bind rotation in hero space (head stabilisation). */
+  private readonly headRest = new THREE.Quaternion();
+  private headSteady = 0;
   private gripW = { l: 0, r: 0 };
   private gripTarget = { l: 0, r: 0 };
   private classId: ClassId = 'mage';
   private phase = 0;
   private speed = 0;
   private idleTime = 0;
-  private nextFidget = 9;
+  private nextFidget = 7;
+  private fidgetIndex = 0;
   private airborneTime = 0;
   private fallSpeed = 0;
   private lean = 0;
@@ -235,13 +242,38 @@ export class AnimGraph {
     this.captureGrip('r', 'Sword_Idle', 0.2);
     this.captureGrip('l', 'Idle_Shield_Loop', 0.2);
     const touched = new Set<THREE.Object3D>();
-    for (const name of ['spine_01', 'spine_02', 'spine_03', 'neck_01']) {
+    const head = this.bones.get('Head');
+    if (head) {
+      root.updateMatrixWorld(true);
+      root.getWorldQuaternion(_q2).invert();
+      head.getWorldQuaternion(this.headRest).premultiply(_q2).invert();
+    }
+    for (const name of ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']) {
       const bone = this.bones.get(name);
       if (bone) touched.add(bone);
     }
     for (const side of ['l', 'r'] as const) for (const finger of this.grip[side]) touched.add(finger.bone);
     for (const bone of touched) this.additiveBones.push({ bone, base: bone.quaternion.clone() });
     this.push('loco', 0);
+  }
+
+  /**
+   * Register bones a post-graph solver (foot IK) writes, so their animated
+   * pose is restored before every mixer pass instead of accumulating.
+   */
+  protect(rotations: readonly THREE.Object3D[], positions: readonly THREE.Object3D[] = []): void {
+    for (const bone of rotations) {
+      if (!this.additiveBones.some((entry) => entry.bone === bone)) this.additiveBones.push({ bone, base: bone.quaternion.clone() });
+    }
+    for (const bone of positions) {
+      if (!this.protectedPositions.some((entry) => entry.bone === bone)) this.protectedPositions.push({ bone, base: bone.position.clone() });
+    }
+  }
+
+  /** Base states where the feet stand on the ground (foot IK applies). */
+  get feetPlanted(): boolean {
+    const state = this.state;
+    return state === 'loco' || state === 'land' || state === 'fidget' || state === 'interact' || state === 'victory';
   }
 
   /** Whether the clip library loaded (otherwise the hero stays in bind pose). */
@@ -328,8 +360,10 @@ export class AnimGraph {
     // The mixer only writes a bone when its mixed value changes, so restore the
     // pre-additive pose first or the procedural offsets would accumulate.
     for (const entry of this.additiveBones) entry.bone.quaternion.copy(entry.base);
+    for (const entry of this.protectedPositions) entry.bone.position.copy(entry.base);
     this.mixer.update(0);
     for (const entry of this.additiveBones) entry.base.copy(entry.bone.quaternion);
+    for (const entry of this.protectedPositions) entry.base.copy(entry.bone.position);
     if (this.additiveEnabled) this.additive(dt, input);
     this.wasGrounded = input.grounded;
   }
@@ -409,15 +443,17 @@ export class AnimGraph {
     if (state === 'loco') {
       if (input.speed < 0.05 && !this.upperActive) this.idleTime += dt;
       else this.idleTime = 0;
-      if (this.idleTime > this.nextFidget && this.clips.has(CLIP.fidget)) {
+      if (this.idleTime > this.nextFidget) {
         this.idleTime = 0;
-        this.nextFidget = 11 + ((this.clock * 7.31) % 9);
-        this.push('fidget', 0.45);
+        // 6–10 s between fidgets, cycling through the variants in a shuffled order.
+        this.nextFidget = 6 + ((this.clock * 7.31) % 4);
+        this.fidgetIndex = (this.fidgetIndex + 1 + Math.floor((this.clock * 3.17) % (FIDGETS.length - 1))) % FIDGETS.length;
+        if (this.clips.has(FIDGETS[this.fidgetIndex])) this.push('fidget', 0.45);
       }
       return;
     }
     if (state === 'fidget') {
-      const fidget = this.clips.get(CLIP.fidget);
+      const fidget = this.clips.get(FIDGETS[this.fidgetIndex]);
       if (input.speed > 0.2 || this.upperActive || !fidget || top.time > fidget.duration - 0.45) this.push('loco', input.speed > 0.2 ? 0.2 : 0.45);
     }
   }
@@ -524,7 +560,7 @@ export class AnimGraph {
         break;
       }
       case 'fidget':
-        this.at(CLIP.fidget, entry.time, w);
+        this.at(FIDGETS[this.fidgetIndex], entry.time, w);
         break;
       case 'interact': {
         const clip = this.clips.get(CLIP.interact);
@@ -612,6 +648,19 @@ export class AnimGraph {
     if (spine3) this.rotateWorld(spine3, 'x', Math.sin(this.breath - 0.6) * 0.01);
     if (neck) this.rotateWorld(neck, 'x', this.flinch * -0.18);
 
+    // Head stabilisation: while moving, cancel most of the gait's head yaw so
+    // the gaze holds the travel direction instead of swinging with the torso.
+    const head = this.bones.get('Head');
+    this.headSteady = damp(this.headSteady, grounded && input.speed > 0.4 ? 0.65 : 0, 6, dt);
+    if (head && this.headSteady > 0.01) {
+      this.root.getWorldQuaternion(_q).invert();
+      head.getWorldQuaternion(_q2);
+      _q.multiply(_q2).multiply(this.headRest);
+      _v.set(0, 0, 1).applyQuaternion(_q);
+      const yaw = Math.atan2(_v.x, _v.z);
+      this.rotateWorld(head, 'y', -yaw * this.headSteady);
+    }
+
     // Finger grips for held weapons.
     for (const side of ['l', 'r'] as const) {
       this.gripW[side] = damp(this.gripW[side], this.gripTarget[side], 10, dt);
@@ -622,12 +671,12 @@ export class AnimGraph {
   }
 
   /** Rotate `bone` by `angle` about the hero's local X or Z axis. */
-  private rotateWorld(bone: THREE.Object3D, axis: 'x' | 'z', angle: number): void {
+  private rotateWorld(bone: THREE.Object3D, axis: 'x' | 'y' | 'z', angle: number): void {
     if (Math.abs(angle) < 1e-5 || !bone.parent) return;
     // Axis in hero-root space → in the bone's parent space.
     this.root.getWorldQuaternion(_q);
     bone.parent.getWorldQuaternion(_q2);
-    _v.set(axis === 'x' ? 1 : 0, 0, axis === 'z' ? 1 : 0).applyQuaternion(_q).applyQuaternion(_q2.invert());
+    _v.set(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0).applyQuaternion(_q).applyQuaternion(_q2.invert());
     _q.setFromAxisAngle(_v.normalize(), angle);
     bone.quaternion.premultiply(_q);
   }

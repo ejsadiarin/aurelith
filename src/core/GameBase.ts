@@ -380,6 +380,7 @@ export class GameBase {
   protected async attachHero(): Promise<void> {
     if (!(await this.mage.attachAssets(this.assets))) return;
     this.mage.staffOrb.userData.noLod = true;
+    this.mage.setGroundSampler((x, z) => this.world.heightAt(x, z));
     this.mageLod = new DetailLod(this.mage.root, 0.09);
     pruneShadowCasters(this.mage.root, 60);
   }

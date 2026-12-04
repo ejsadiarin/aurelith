@@ -122,6 +122,28 @@ function act(id: GraphActionId | 'hurt'): void {
   }
 }
 
+let groundAt: (x: number, z: number) => number = () => 0;
+
+/** Tilt the stage into a slope rising `deg` degrees along +X (0 = flat); feet IK samples it. */
+function slope(deg: number): void {
+  const k = Math.tan((deg * Math.PI) / 180);
+  groundAt = (x: number) => x * k;
+  ground.rotation.set(-Math.PI / 2, Math.atan(k), 0, 'YXZ');
+  ground.rotation.order = 'XYZ';
+  ground.rotation.set(-Math.PI / 2, 0, 0);
+  ground.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), Math.atan(k));
+  for (const slot of slots) {
+    slot.mage.setGroundSampler(deg === 0 ? null : groundAt);
+    slot.mage.root.position.y = groundAt(slot.mage.root.position.x, slot.mage.root.position.z);
+  }
+  renderer.render(scene, camera);
+}
+
+/** Feet clearances (m) above the ground for each hero. */
+function feet(): unknown[] {
+  return slots.map((slot) => (slot.mage.animState() as { feet?: unknown }).feet ?? null);
+}
+
 function advance(dt: number): void {
   elapsed += dt;
   const t0 = performance.now();
@@ -129,14 +151,23 @@ function advance(dt: number): void {
     const yaw = slot.mage.root.rotation.y;
     velocity.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(moveSpeed);
     if (travel) slot.mage.root.position.addScaledVector(velocity, dt);
+    slot.mage.root.position.y = groundAt(slot.mage.root.position.x, slot.mage.root.position.z);
     slot.mage.update(dt, elapsed, { ...motion, velocity });
   }
   updateMs = updateMs * 0.9 + (performance.now() - t0) * 0.1;
 }
 
+/** Camera offset that follows the first hero (travelling clips); null = fixed. */
+let follow: { x: number; y: number; z: number } | null = null;
+
 function step(seconds: number): void {
   const steps = Math.max(1, Math.round(seconds * 60));
   for (let i = 0; i < steps; i++) advance(1 / 60);
+  const lead = slots[0]?.mage.root.position;
+  if (follow && lead) {
+    camera.position.set(lead.x + follow.x, lead.y + follow.y, lead.z + follow.z);
+    camera.lookAt(lead.x, lead.y + 0.85, lead.z);
+  }
   renderer.render(scene, camera);
 }
 
@@ -176,7 +207,11 @@ function resetStage(): void {
   ground.visible = true;
 }
 
-const lab = { ready: false, setup, drive, act, step, camera: setCamera, stats, portrait, resetStage, slots };
+function setFollow(offset: { x: number; y: number; z: number } | null): void {
+  follow = offset;
+}
+
+const lab = { ready: false, follow: setFollow, setup, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
 (window as unknown as { __lab: typeof lab }).__lab = lab;
 
 addEventListener('resize', () => {

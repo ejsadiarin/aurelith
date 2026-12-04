@@ -48,7 +48,8 @@ and walk beneath the Crownless Arch.
 | `src/debug/DebugApi.ts` | `window.__aurelith` harness surface (dev or `?debug=1`) |
 | `src/visuals/Mage.ts` | hero facade (stable API: `update`, `cast`, `play`, `hurt`, `setHero/Class`, `staffOrb`); procedural fallback until/unless hero assets load |
 | `src/visuals/hero/HeroRig.ts` | skinned hero: Quaternius body + outfits on the UAL skeleton, toon materials, class kits, body trim |
-| `src/visuals/hero/AnimGraph.ts`, `locomotionBlend.ts` | animation state machine (base/upper/additive layers, crossfade stack, phase-synced speed-matched gait blend space) |
+| `src/visuals/hero/AnimGraph.ts`, `locomotionBlend.ts` | animation state machine (base/upper/additive layers, crossfade stack, phase-synced speed-matched gait blend space, head stabilisation, idle fidgets) |
+| `src/visuals/hero/FootIk.ts` | terrain foot IK: pelvis drop, analytic two-bone legs, foot-to-normal tilt, stance foot locking (toe-ball) |
 | `src/visuals/hero/procedural/*` | cape (spring chain), skirt, staff/sword/shield/bow/armour (`Gear.ts`), staff crystal FX, no-assets fallback |
 | `hero-lab.html`, `src/debug/heroLab.ts` | dev-only hero lab: clip review, contact sheets, portrait framing (`window.__lab`) |
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
@@ -147,7 +148,8 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - HUD footprint: `npm run hud:metrics` (asserts total ≤9%, hotbar ≤3.5%, text ≥11px).
 - Locomotion feel: `npm run loco:metrics` drives real key events at a fixed 60 Hz step and logs
   the velocity curve, 0→jog rise (0.15–0.25 s), walk/sprint speeds, the sprint pivot (sideways
-  frames ≤ 2), jump anticipation/apex/variable height and the dash. Tuning lives in `LOCOMOTION`
+  frames ≤ 2), jump anticipation/apex/variable height, the dash, and planted-foot drift per stance
+  for walk/jog/sprint (≤ 3 cm median, from `__aurelith.state().hero.feet`). Tuning lives in `LOCOMOTION`
   (`src/game/Locomotion.ts`).
 - **Training Grounds (`?play=1&training=1`) is the canonical place to verify combat tickets.**
   Spawn dummies, toggle rules and read the DPS meter through the debug API (below). The smoke

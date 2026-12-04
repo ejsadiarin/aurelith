@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { damp } from '../characters/ProceduralKit';
 import type { ClassId, HeroId } from '../../game/types';
 import { AnimGraph, type GraphInput } from './AnimGraph';
+import { FootIk, type GroundSampler } from './FootIk';
 import type { HeroMaterials } from './heroMaterials';
 import { buildClassKits, type ClassKits, type KitContext } from './procedural/Gear';
 import { SkinnedCape } from './procedural/Cape';
@@ -60,6 +61,7 @@ export class HeroRig {
   /** Left palm (spell glow / handAnchor). */
   readonly palm: THREE.Object3D;
   private readonly model: THREE.Object3D;
+  readonly footIk: FootIk;
   private readonly parts: Record<Part, THREE.Object3D[]> = { body: [], eyes: [], brows: [], hair: [], peasant: [], ranger: [] };
   private readonly outfitMaterials: Record<'peasant' | 'ranger', THREE.MeshToonMaterial[]> = { peasant: [], ranger: [] };
   private readonly kits: ClassKits;
@@ -103,6 +105,9 @@ export class HeroRig {
     }
 
     this.graph = new AnimGraph(this.model, source.clips, pelvisScale);
+    this.footIk = new FootIk(this.model, this.bones);
+    const pelvis = this.bones.get('pelvis');
+    this.graph.protect(this.footIk.touched, pelvis ? [pelvis] : []);
     this.model.traverse((object) => {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -143,6 +148,10 @@ export class HeroRig {
 
   update(dt: number, input: RigInput): void {
     this.graph.update(dt, input);
+    this.footIk.update(dt, {
+      weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
+      idle: input.speed < 0.05 && this.graph.state === 'loco',
+    });
     this.stabilize(dt);
     this.capes[this.classId]?.update(dt, input);
   }
@@ -161,6 +170,21 @@ export class HeroRig {
     this.root.getWorldQuaternion(_upright).multiply(upright.target);
     _rigid.slerp(_upright, this.uprightW);
     upright.object.quaternion.copy(_hand.invert()).multiply(_rigid);
+  }
+
+  setGround(sampler: GroundSampler | null): void {
+    this.footIk.ground = sampler;
+  }
+
+  /** Foot ball/ankle world positions and sole clearances (metrics, debug API). */
+  feet(): { l: number[]; r: number[]; clearance: number[]; ball: number[] } {
+    const pos = (name: string): number[] => {
+      const bone = this.bones.get(name);
+      if (!bone) return [0, 0, 0];
+      const p = bone.getWorldPosition(new THREE.Vector3());
+      return [p.x, p.y, p.z];
+    };
+    return { l: pos('ball_l'), r: pos('ball_r'), clearance: this.footIk.clearances, ball: this.footIk.ballClearances };
   }
 
   /** Visible triangles (one hero, one class kit). */

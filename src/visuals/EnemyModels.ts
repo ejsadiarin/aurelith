@@ -147,7 +147,15 @@ interface WardenParts {
 
 const WHITE = new THREE.Color(0xffffff);
 
+/**
+ * Fraction of the gait cycle a foot is planted. While planted it travels one
+ * stride backward, so the cycle rate must be FOOT_STANCE · speed / stride for
+ * the feet not to slide (#11 C).
+ */
+const FOOT_STANCE = 0.64;
+
 export class EnemyModel {
+  private static instances = 0;
   readonly root = new THREE.Group();
   readonly height: number;
 
@@ -169,6 +177,9 @@ export class EnemyModel {
 
   private walkPhase = 0;
   private moveBlend = 0;
+  /** Per-instance idle clock offset and rate so a pack never breathes in lockstep (#11 C). */
+  private readonly clockOffset: number;
+  private readonly clockRate: number;
   private flashLevel = 0;
   private flashDirty = false;
   private deathActive = false;
@@ -184,6 +195,10 @@ export class EnemyModel {
     this.kind = kind;
     this.height = kind === 'wisp' ? 1.12 : kind === 'golem' ? 2.4 : 5.8;
     this.root.name = `enemy-${kind}`;
+    const instance = ++EnemyModel.instances;
+    this.clockOffset = hash01(instance * 7.13) * 40;
+    this.clockRate = 0.9 + hash01(instance * 3.71 + 11) * 0.2;
+    this.walkPhase = hash01(instance * 5.31 + 3) * TAU;
     this.gradient = createToonGradient([76, 154, 242]);
     this.mats = this.createMaterials();
 
@@ -1135,7 +1150,7 @@ export class EnemyModel {
     const moving = motion.moving || speed > 0.05;
     const move = this.moveBlend;
     const stride = 0.58;
-    if (moving) this.walkPhase = (this.walkPhase + (dt * TAU * 0.55 * Math.max(speed, 0.9)) / stride) % TAU;
+    if (moving) this.walkPhase = (this.walkPhase + (dt * TAU * FOOT_STANCE * speed) / stride) % TAU;
     const phase = this.walkPhase;
     const breath = Math.sin(elapsed * 0.95);
     const tauntCycle = (elapsed % 11.5) / 11.5;
@@ -1730,7 +1745,7 @@ export class EnemyModel {
     const moving = motion.moving || speed > 0.05;
     const move = this.moveBlend;
     const stride = 1.15;
-    if (moving) this.walkPhase = (this.walkPhase + (dt * TAU * 0.32 * Math.max(speed, 0.8)) / stride) % TAU;
+    if (moving) this.walkPhase = (this.walkPhase + (dt * TAU * FOOT_STANCE * speed) / stride) % TAU;
     const phase = this.walkPhase;
     const breath = Math.sin(elapsed * 0.62);
     const tauntCycle = (elapsed % 14.0) / 14.0;
@@ -1821,7 +1836,7 @@ export class EnemyModel {
   private readonly footCycleData = new Float32Array(6);
 
   private footCycle(u: number, stride: number, lift: number, out: Float32Array, offset: number): void {
-    const stance = 0.64;
+    const stance = FOOT_STANCE;
     if (u < stance) {
       const t = u / stance;
       out[offset] = lerp(stride * 0.5, stride * -0.5, t);
@@ -1861,9 +1876,10 @@ export class EnemyModel {
     const moving = motion.moving || motion.speed > 0.05;
     this.moveBlend = damp(this.moveBlend, moving ? 1 : 0, 4.5, dt);
 
-    if (this.wisp) this.updateWisp(dt, elapsed, motion);
-    else if (this.golem) this.updateGolem(dt, elapsed, motion);
-    else if (this.warden) this.updateWarden(dt, elapsed, motion);
+    const clock = elapsed * this.clockRate + this.clockOffset;
+    if (this.wisp) this.updateWisp(dt, clock, motion);
+    else if (this.golem) this.updateGolem(dt, clock, motion);
+    else if (this.warden) this.updateWarden(dt, clock, motion);
   }
 
   flash(): void {
