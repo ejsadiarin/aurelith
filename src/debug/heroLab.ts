@@ -1,0 +1,197 @@
+/**
+ * Hero lab (#10, dev only; not in the production build): the real `Mage`
+ * facade on a turntable stage under the game's golden-hour light. Used for
+ * clip review, the class contact sheet and the portrait renders
+ * (scripts/render-portraits.ts).
+ *
+ *   /hero-lab.html?layout=sheet            both heroes × three classes
+ *   /hero-lab.html?hero=elian&class=ranger one hero
+ *
+ * window.__lab: { ready, setup(), drive(), act(), step(), camera(), stats(), portrait() }
+ */
+import * as THREE from 'three';
+import { AssetLoader } from '../assets/AssetLoader';
+import type { ClassId, HeroId } from '../game/types';
+import { Mage, type GraphActionId, type MageMotion } from '../visuals/Mage';
+
+interface Slot {
+  mage: Mage;
+  hero: HeroId;
+  classId: ClassId;
+}
+
+const params = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const background = new THREE.Color(params.get('bg') ?? '#8fbfcf');
+scene.background = background;
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 200);
+camera.position.set(0, 1.35, 6.5);
+camera.lookAt(0, 0.95, 0);
+scene.add(new THREE.HemisphereLight(0xffe0b0, 0x2f5c5e, 1.15));
+const sun = new THREE.DirectionalLight(0xffd6a0, 2.9);
+sun.position.set(-3.5, 6.5, 5.5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 5, bottom: -2, near: 0.5, far: 30 });
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0x9fd8ff, 0.9);
+rim.position.set(4, 3, -5);
+scene.add(rim);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.MeshStandardMaterial({ color: 0xc9b285, roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const assets = new AssetLoader(renderer);
+const slots: Slot[] = [];
+const motion: MageMotion = { speed: 0, casting: null, hurt: false };
+const velocity = new THREE.Vector3();
+let elapsed = 0;
+let moveSpeed = 0;
+let travel = false;
+let updateMs = 0;
+
+async function make(hero: HeroId, classId: ClassId, x: number, facing: number): Promise<Slot> {
+  const mage = new Mage(scene);
+  await mage.attachAssets(assets);
+  mage.setHero(hero);
+  mage.setClass(classId);
+  mage.root.position.set(x, 0, 0);
+  mage.root.rotation.order = 'YXZ';
+  mage.setFacing(facing, true);
+  return { mage, hero, classId };
+}
+
+async function setup(opts: { layout?: string; hero?: HeroId; classId?: ClassId; facing?: number } = {}): Promise<void> {
+  for (const slot of slots) slot.mage.dispose();
+  slots.length = 0;
+  const labels = document.getElementById('labels');
+  if (labels) labels.innerHTML = '';
+  const layout = opts.layout ?? 'single';
+  const facing = opts.facing ?? 0.35;
+  if (layout === 'sheet') {
+    const order: Array<[HeroId, ClassId]> = [
+      ['seraphine', 'mage'],
+      ['seraphine', 'warrior'],
+      ['seraphine', 'ranger'],
+      ['elian', 'mage'],
+      ['elian', 'warrior'],
+      ['elian', 'ranger'],
+    ];
+    for (let i = 0; i < order.length; i++) {
+      const [hero, classId] = order[i];
+      slots.push(await make(hero, classId, (i - 2.5) * 1.15, facing));
+    }
+    camera.position.set(0, 1.4, 11.5);
+    camera.fov = 30;
+    camera.lookAt(0, 0.95, 0);
+    if (labels) labels.innerHTML = order.map(([h, c]) => `<span>${h} · ${c}</span>`).join('');
+  } else {
+    slots.push(await make(opts.hero ?? 'seraphine', opts.classId ?? 'mage', 0, facing));
+    camera.position.set(0, 1.25, 5.2);
+    camera.fov = 30;
+    camera.lookAt(0, 0.92, 0);
+  }
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  step(0.5);
+}
+
+/** Drive every hero: `speed` is ground speed; `travel` moves the root (feet plant on the ground). */
+function drive(next: Partial<MageMotion> & { travel?: boolean }): void {
+  Object.assign(motion, next);
+  moveSpeed = next.speed ?? motion.speed;
+  travel = next.travel ?? travel;
+}
+
+function act(id: GraphActionId | 'hurt'): void {
+  for (const slot of slots) {
+    if (id === 'hurt') slot.mage.hurt();
+    else slot.mage.play(id);
+  }
+}
+
+function advance(dt: number): void {
+  elapsed += dt;
+  const t0 = performance.now();
+  for (const slot of slots) {
+    const yaw = slot.mage.root.rotation.y;
+    velocity.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(moveSpeed);
+    if (travel) slot.mage.root.position.addScaledVector(velocity, dt);
+    slot.mage.update(dt, elapsed, { ...motion, velocity });
+  }
+  updateMs = updateMs * 0.9 + (performance.now() - t0) * 0.1;
+}
+
+function step(seconds: number): void {
+  const steps = Math.max(1, Math.round(seconds * 60));
+  for (let i = 0; i < steps; i++) advance(1 / 60);
+  renderer.render(scene, camera);
+}
+
+function setCamera(position: { x: number; y: number; z: number }, target: { x: number; y: number; z: number }, fov?: number): void {
+  camera.position.set(position.x, position.y, position.z);
+  if (fov) camera.fov = fov;
+  camera.updateProjectionMatrix();
+  camera.lookAt(target.x, target.y, target.z);
+  renderer.render(scene, camera);
+}
+
+function stats(): Record<string, unknown> {
+  return {
+    triangles: slots.map((slot) => slot.mage.triangleCount()),
+    anim: slots.map((slot) => slot.mage.animState()),
+    updateMsPerHero: slots.length ? updateMs / slots.length : 0,
+    drawCalls: renderer.info.render.calls,
+  };
+}
+
+/** Portrait framing from the head bone: `bust` (head and shoulders) or `full`. */
+function portrait(kind: 'bust' | 'full', bg: string | null): void {
+  scene.background = bg ? new THREE.Color(bg) : null;
+  ground.visible = false;
+  const mage = slots[0]?.mage;
+  if (!mage) return;
+  mage.root.position.set(0, 0, 0);
+  mage.setFacing(0.38, true);
+  step(0.05);
+  const head = mage.rig?.bones.get('Head')?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3(0, 1.62, 0);
+  if (kind === 'bust') setCamera({ x: 0.24, y: head.y + 0.04, z: 1.72 }, { x: 0.02, y: head.y - 0.1, z: 0 }, 30);
+  else setCamera({ x: 0.55, y: head.y * 0.62, z: 5.1 }, { x: 0, y: head.y * 0.53, z: 0 }, 27);
+}
+
+function resetStage(): void {
+  scene.background = background;
+  ground.visible = true;
+}
+
+const lab = { ready: false, setup, drive, act, step, camera: setCamera, stats, portrait, resetStage, slots };
+(window as unknown as { __lab: typeof lab }).__lab = lab;
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+});
+
+void (async () => {
+  await assets.preload('boot');
+  await setup({
+    layout: params.get('layout') ?? 'single',
+    hero: (params.get('hero') as HeroId | null) ?? undefined,
+    classId: (params.get('class') as ClassId | null) ?? undefined,
+  });
+  lab.ready = true;
+})();

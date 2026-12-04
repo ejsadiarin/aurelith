@@ -22,6 +22,15 @@
       "pick": "Standard"
     },
     {
+      "id": "quaternius-ual2",
+      "source": "https://quaternius.itch.io/universal-animation-library-2",
+      "license": "CC0-1.0",
+      "author": "Quaternius",
+      "method": "itch",
+      "page": "https://quaternius.itch.io/universal-animation-library-2",
+      "pick": "Standard"
+    },
+    {
       "id": "kenney-impact-sounds",
       "source": "https://kenney.nl/assets/impact-sounds",
       "license": "CC0-1.0",

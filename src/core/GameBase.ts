@@ -349,6 +349,7 @@ export class GameBase {
    * of each art doesn't stall on a program link.
    */
   async warmUp(): Promise<void> {
+    await this.attachHero();
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.
     this.vfx.rehearse(_vecA.set(0, -400, 0));
@@ -373,6 +374,14 @@ export class GameBase {
       this.vfx.endRehearsal();
     }
     this.debugNeedsRender = true;
+  }
+
+  /** Swap the procedural stand-in for the skinned hero once its assets are in (#10). */
+  protected async attachHero(): Promise<void> {
+    if (!(await this.mage.attachAssets(this.assets))) return;
+    this.mage.staffOrb.userData.noLod = true;
+    this.mageLod = new DetailLod(this.mage.root, 0.09);
+    pruneShadowCasters(this.mage.root, 60);
   }
 
   ready(): void {

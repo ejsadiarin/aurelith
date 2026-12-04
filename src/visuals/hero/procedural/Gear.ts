@@ -1,0 +1,566 @@
+/**
+ * AURELITH's procedural identity kit on the UAL skeleton (#10): staff,
+ * sword and shield, bow and quiver, circlet, belt, breastplate, pauldrons,
+ * the Dawnsworn skirt, and cape specs. Rigid pieces are children of bones;
+ * the skirt is skinned to the pelvis and thighs so it follows the stride.
+ *
+ * Everything is placed in character space at bind pose (origin at the feet,
+ * +Z forward, +Y up) and converted into each bone's local frame, so it fits
+ * both heroes' proportions.
+ */
+import * as THREE from 'three';
+import type { ClassId, HeroId } from '../../../game/types';
+import { TAU, revolve, type Ring } from '../../characters/ProceduralKit';
+import type { HeroMaterials } from '../heroMaterials';
+import type { CapeSpec } from './Cape';
+
+export interface KitContext {
+  hero: HeroId;
+  bones: Map<string, THREE.Bone>;
+  mats: HeroMaterials;
+  model: THREE.Object3D;
+}
+
+/** A held item eased toward upright in character space (staff, bow). */
+export interface Upright {
+  object: THREE.Object3D;
+  /** Bind-pose local rotation in the hand. */
+  rest: THREE.Quaternion;
+  /** Upright target relative to the hero root. */
+  target: THREE.Quaternion;
+  /** 0..1 pull toward upright while not casting. */
+  weight: number;
+}
+
+export interface ClassKit {
+  objects: THREE.Object3D[];
+  upright?: Upright;
+  /** Spell origin (`Mage.staffOrb` parent). */
+  focus: THREE.Object3D;
+  cape: CapeSpec | null;
+}
+
+export interface ClassKits extends Record<ClassId, ClassKit> {
+  palm: THREE.Object3D;
+}
+
+const _m = new THREE.Matrix4();
+const _m2 = new THREE.Matrix4();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3(1, 1, 1);
+
+/** World (bind-pose, character space) position of a bone. */
+export function bonePos(ctx: KitContext, name: string): THREE.Vector3 {
+  const bone = ctx.bones.get(name);
+  return bone ? bone.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3();
+}
+
+/** Parent `object` to `bone` keeping a character-space pose. */
+export function attach(bone: THREE.Object3D, object: THREE.Object3D, position: THREE.Vector3, quaternion = new THREE.Quaternion()): THREE.Object3D {
+  bone.updateWorldMatrix(true, false);
+  _m.compose(position, quaternion, _s);
+  _m2.copy(bone.matrixWorld).invert().multiply(_m);
+  _m2.decompose(object.position, object.quaternion, object.scale);
+  bone.add(object);
+  return object;
+}
+
+interface Grip {
+  bone: THREE.Bone;
+  /** Character-space grip centre. */
+  position: THREE.Vector3;
+  /** Character-space frame: +Y through the fist (pinky → index), +Z out of the palm. */
+  quaternion: THREE.Quaternion;
+  /** Unit vectors in character space. */
+  shaft: THREE.Vector3;
+  palm: THREE.Vector3;
+  fingers: THREE.Vector3;
+}
+
+/** The fist's grip frame from the hand and finger bones (bind pose). */
+function handGrip(ctx: KitContext, side: 'l' | 'r'): Grip | null {
+  const hand = ctx.bones.get(`hand_${side}`);
+  if (!hand) return null;
+  const h = bonePos(ctx, `hand_${side}`);
+  const middle = bonePos(ctx, `middle_01_${side}`);
+  const index = bonePos(ctx, `index_01_${side}`);
+  const pinky = bonePos(ctx, `pinky_01_${side}`);
+  const fingers = middle.clone().sub(h);
+  const length = fingers.length();
+  fingers.normalize();
+  const shaft = index.clone().sub(pinky).normalize();
+  // Orthogonalize the shaft against the fingers; the palm faces down in the bind pose.
+  shaft.addScaledVector(fingers, -shaft.dot(fingers)).normalize();
+  const palm = new THREE.Vector3().crossVectors(fingers, shaft).normalize();
+  if (palm.y > 0) palm.negate();
+  const position = h.clone().addScaledVector(fingers, length * 0.62).addScaledVector(palm, 0.028);
+  const x = new THREE.Vector3().crossVectors(shaft, palm).normalize();
+  const basis = new THREE.Matrix4().makeBasis(x, shaft, palm);
+  const quaternion = new THREE.Quaternion().setFromRotationMatrix(basis);
+  return { bone: hand, position, quaternion, shaft, palm, fingers };
+}
+
+function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, shadow = true): THREE.Mesh {
+  const m = new THREE.Mesh(geometry, material);
+  m.castShadow = shadow;
+  m.receiveShadow = true;
+  return m;
+}
+
+/* ------------------------------------------------------------------ */
+/* Weapons                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Dawnsworn staff along +Y, grip at the origin. Returns the crystal focus. */
+function buildStaff(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D } {
+  const group = new THREE.Group();
+  group.name = 'staff';
+  const below = 0.62;
+  const above = 1.02;
+  const shaft = mesh(new THREE.CylinderGeometry(0.014, 0.017, below + above, 7), m.wood);
+  shaft.position.y = (above - below) / 2;
+  group.add(shaft);
+  for (const y of [-below + 0.02, -0.07, 0.08, above - 0.02]) {
+    const band = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.026, 8), m.gold);
+    band.position.y = y;
+    group.add(band);
+  }
+  // Crescent crown cradling the crystal.
+  const crown = new THREE.Group();
+  crown.position.y = above + 0.1;
+  group.add(crown);
+  const ring = mesh(new THREE.TorusGeometry(0.085, 0.009, 6, 22, Math.PI * 1.55), m.gold);
+  ring.rotation.z = -Math.PI * 0.27 - Math.PI / 2;
+  crown.add(ring);
+  for (const side of [-1, 1]) {
+    const prong = mesh(new THREE.ConeGeometry(0.012, 0.09, 5), m.goldBright);
+    prong.position.set(side * 0.06, 0.07, 0);
+    prong.rotation.z = -side * 0.5;
+    crown.add(prong);
+  }
+  const collar = mesh(new THREE.ConeGeometry(0.03, 0.08, 7), m.gold);
+  collar.position.y = above + 0.0;
+  collar.rotation.x = Math.PI;
+  group.add(collar);
+  const focus = new THREE.Object3D();
+  focus.name = 'staff-focus';
+  focus.position.y = above + 0.1;
+  group.add(focus);
+  return { group, focus };
+}
+
+/** Sunblade longsword along +Y from the grip. */
+function buildSword(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D } {
+  const group = new THREE.Group();
+  group.name = 'sword';
+  const grip = mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.2, 7), m.leather);
+  group.add(grip);
+  const pommel = mesh(new THREE.OctahedronGeometry(0.03, 0), m.gold);
+  pommel.position.y = -0.12;
+  group.add(pommel);
+  const guard = mesh(new THREE.BoxGeometry(0.26, 0.03, 0.045), m.gold);
+  guard.position.y = 0.11;
+  group.add(guard);
+  for (const side of [-1, 1]) {
+    const tip = mesh(new THREE.OctahedronGeometry(0.022, 0), m.goldBright);
+    tip.position.set(side * 0.14, 0.11, 0);
+    group.add(tip);
+  }
+  const blade = new THREE.Shape();
+  const half = 0.034;
+  blade.moveTo(-half, 0);
+  blade.lineTo(half, 0);
+  blade.lineTo(half * 0.86, 0.78);
+  blade.lineTo(0, 0.9);
+  blade.lineTo(-half * 0.86, 0.78);
+  blade.closePath();
+  const bladeGeo = new THREE.ExtrudeGeometry(blade, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.004, bevelSegments: 1 });
+  bladeGeo.translate(0, 0, -0.004);
+  const bladeMesh = mesh(bladeGeo, m.blade);
+  bladeMesh.position.y = 0.125;
+  group.add(bladeMesh);
+  const fuller = mesh(new THREE.BoxGeometry(0.008, 0.6, 0.02), m.steelDark);
+  fuller.position.y = 0.46;
+  group.add(fuller);
+  const focus = new THREE.Object3D();
+  focus.name = 'sword-focus';
+  focus.position.y = 0.16;
+  group.add(focus);
+  return { group, focus };
+}
+
+/** Round crimson shield, face along +Z, centre at the origin. */
+function buildShield(m: HeroMaterials): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'shield';
+  const face = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.035, 28), m.crimson);
+  face.rotation.x = Math.PI / 2;
+  group.add(face);
+  const rim = mesh(new THREE.TorusGeometry(0.3, 0.018, 6, 32), m.gold);
+  rim.position.z = 0.012;
+  group.add(rim);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    const spoke = mesh(new THREE.BoxGeometry(0.012, 0.25, 0.006), m.goldBright, false);
+    spoke.position.set(Math.sin(a) * 0.15, Math.cos(a) * 0.15, 0.021);
+    spoke.rotation.z = -a;
+    group.add(spoke);
+  }
+  const boss = mesh(new THREE.SphereGeometry(0.07, 14, 8, 0, TAU, 0, Math.PI / 2), m.steel);
+  boss.rotation.x = Math.PI / 2;
+  boss.position.z = 0.018;
+  group.add(boss);
+  const strap = mesh(new THREE.BoxGeometry(0.05, 0.2, 0.02), m.leather);
+  strap.position.z = -0.03;
+  group.add(strap);
+  return group;
+}
+
+/** Veilrunner recurve bow: limbs along ±Y from the grip, string on −Z. */
+function buildBow(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D } {
+  const group = new THREE.Group();
+  group.name = 'bow';
+  const points: THREE.Vector3[] = [];
+  const half = 0.68;
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16;
+    const y = (t * 2 - 1) * half;
+    const u = Math.abs(y) / half;
+    // Belly forward (+Z) with recurved tips.
+    const z = 0.13 * (1 - u * u) - 0.05 * Math.max(0, u - 0.82) * 8;
+    points.push(new THREE.Vector3(0, y, z));
+  }
+  const curve = new THREE.CatmullRomCurve3(points);
+  const limb = mesh(new THREE.TubeGeometry(curve, 24, 0.014, 5, false), m.wood);
+  group.add(limb);
+  const grip = mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.13, 7), m.leather);
+  grip.position.z = 0.13;
+  group.add(grip);
+  for (const sign of [-1, 1]) {
+    const nock = mesh(new THREE.SphereGeometry(0.014, 6, 4), m.gold);
+    nock.position.copy(points[sign < 0 ? 0 : 16]);
+    group.add(nock);
+  }
+  const top = points[16];
+  const bottom = points[0];
+  const stringGeo = new THREE.CylinderGeometry(0.0025, 0.0025, top.distanceTo(bottom), 3);
+  const string = mesh(stringGeo, m.string, false);
+  string.position.copy(top).add(bottom).multiplyScalar(0.5);
+  group.add(string);
+  // Grip sits at the origin; shift so the hand holds the riser.
+  group.position.z = -0.13;
+  const wrapper = new THREE.Group();
+  wrapper.add(group);
+  const focus = new THREE.Object3D();
+  focus.name = 'bow-focus';
+  focus.position.set(0, 0.05, 0.02);
+  wrapper.add(focus);
+  return { group: wrapper, focus };
+}
+
+function buildQuiver(m: HeroMaterials): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'quiver';
+  const body = mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.52, 9, 1, true), m.leather);
+  group.add(body);
+  const base = mesh(new THREE.CircleGeometry(0.05, 9), m.leatherLight);
+  base.rotation.x = Math.PI / 2;
+  base.position.y = -0.26;
+  group.add(base);
+  const rim = mesh(new THREE.TorusGeometry(0.06, 0.008, 5, 14), m.gold);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.26;
+  group.add(rim);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU;
+    const shaft = mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.62, 4), m.wood, false);
+    shaft.position.set(Math.cos(a) * 0.028, 0.1, Math.sin(a) * 0.028);
+    group.add(shaft);
+    const fletch = mesh(new THREE.ConeGeometry(0.014, 0.08, 3), m.forest, false);
+    fletch.position.set(Math.cos(a) * 0.028, 0.42, Math.sin(a) * 0.028);
+    group.add(fletch);
+  }
+  return group;
+}
+
+/* ------------------------------------------------------------------ */
+/* Clothing and armour                                                  */
+/* ------------------------------------------------------------------ */
+
+function buildCirclet(m: HeroMaterials, radius: number): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'circlet';
+  const band = mesh(new THREE.TorusGeometry(radius, 0.006, 5, 30), m.gold);
+  band.rotation.x = Math.PI / 2;
+  group.add(band);
+  const gem = mesh(new THREE.OctahedronGeometry(0.016, 0), m.aether, false);
+  gem.position.set(0, 0.012, radius + 0.004);
+  gem.scale.set(0.8, 1.3, 0.6);
+  group.add(gem);
+  for (const side of [-1, 1]) {
+    const leaf = mesh(new THREE.ConeGeometry(0.008, 0.05, 4), m.goldBright, false);
+    leaf.position.set(side * radius * 0.42, 0.018, radius * 0.9);
+    leaf.rotation.z = -side * 0.7;
+    group.add(leaf);
+  }
+  return group;
+}
+
+function buildBelt(m: HeroMaterials, rx: number, rz: number, material: THREE.Material): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'belt';
+  const rings: Ring[] = [
+    { y: -0.022, rx, rz },
+    { y: 0.022, rx: rx * 0.98, rz: rz * 0.98 },
+  ];
+  group.add(mesh(revolve(rings, 22), material));
+  const buckle = mesh(new THREE.TorusGeometry(0.028, 0.007, 5, 12), m.gold);
+  buckle.position.set(0, 0, rz + 0.004);
+  group.add(buckle);
+  const gem = mesh(new THREE.OctahedronGeometry(0.012, 0), m.aether, false);
+  gem.position.set(0, 0, rz + 0.008);
+  group.add(gem);
+  return group;
+}
+
+function buildBreastplate(m: HeroMaterials, width: number, depth: number, height: number): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'breastplate';
+  const rings: Ring[] = [];
+  for (let i = 0; i <= 5; i++) {
+    const t = i / 5;
+    const swell = Math.sin(t * Math.PI) * 0.12 + 0.94;
+    rings.push({ y: t * height - height / 2, rx: (width / 2) * swell * (1 - t * 0.12), rz: (depth / 2) * swell });
+  }
+  group.add(mesh(revolve(rings, 18), m.steel));
+  const crest = mesh(new THREE.ConeGeometry(0.05, 0.11, 4), m.gold);
+  crest.rotation.x = Math.PI;
+  crest.position.set(0, height * 0.12, depth / 2 + 0.01);
+  crest.scale.set(1, 1, 0.3);
+  group.add(crest);
+  const trim = mesh(new THREE.TorusGeometry(width / 2 * 0.96, 0.009, 4, 24), m.gold);
+  trim.rotation.x = Math.PI / 2;
+  trim.scale.set(1, depth / width, 1);
+  trim.position.y = -height / 2 + 0.01;
+  group.add(trim);
+  return group;
+}
+
+function buildPauldron(m: HeroMaterials, radius: number): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'pauldron';
+  for (let i = 0; i < 2; i++) {
+    const plate = mesh(new THREE.SphereGeometry(radius * (1 - i * 0.18), 12, 6, 0, TAU, 0, Math.PI * 0.42), i === 0 ? m.steel : m.steelDark);
+    plate.position.y = -i * 0.04;
+    group.add(plate);
+  }
+  const rim = mesh(new THREE.TorusGeometry(radius * 0.92, 0.008, 4, 18), m.gold);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = radius * 0.24;
+  group.add(rim);
+  return group;
+}
+
+/**
+ * Dawnsworn skirt: a flared lathe from the waist to above the knee, skinned
+ * to the pelvis and thighs so the panels follow each stride.
+ */
+function buildSkirt(ctx: KitContext, material: THREE.Material, hem: THREE.Material): THREE.SkinnedMesh | null {
+  const pelvis = ctx.bones.get('pelvis');
+  const thighL = ctx.bones.get('thigh_l');
+  const thighR = ctx.bones.get('thigh_r');
+  if (!pelvis || !thighL || !thighR) return null;
+  const pPelvis = bonePos(ctx, 'pelvis');
+  const pThighL = bonePos(ctx, 'thigh_l');
+  const pCalfL = bonePos(ctx, 'calf_l');
+  const male = ctx.hero === 'elian';
+  const waistY = pPelvis.y + (male ? 0.1 : 0.08);
+  const hemY = male ? pCalfL.y - 0.18 : pCalfL.y + 0.1;
+  const hipHalf = Math.abs(pThighL.x - pPelvis.x) + 0.1;
+  const segments = 28;
+  const rows = 7;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const skinIndex: number[] = [];
+  const skinWeight: number[] = [];
+  const indices: number[] = [];
+  // Which side is the hero's left: thigh_l's x sign.
+  const leftSign = Math.sign(pThighL.x - pPelvis.x) || 1;
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    const y = waistY + (hemY - waistY) * t;
+    const flare = 1 + t * (male ? 0.24 : 0.4);
+    for (let s = 0; s <= segments; s++) {
+      const a = (s / segments) * TAU;
+      const x = Math.sin(a) * hipHalf * flare;
+      const z = Math.cos(a) * hipHalf * 0.82 * flare + 0.01;
+      positions.push(x, y, z);
+      uvs.push(s / segments, 1 - t);
+      const side = Math.sin(a) * leftSign; // +1 on the left thigh's side
+      const legShare = Math.min(1, t * 1.15) * 0.78;
+      const left = legShare * THREE.MathUtils.clamp(0.5 + side * 0.9, 0, 1);
+      const right = legShare - left;
+      skinIndex.push(0, 1, 2, 0);
+      skinWeight.push(1 - legShare, left, right, 0);
+    }
+  }
+  // Elian's coat opens at the front below the belt; Seraphine's skirt is closed.
+  const open = (s: number, r: number): boolean => {
+    if (!male || r < 1) return false;
+    const a = ((s + 0.5) / segments) * TAU;
+    const fromFront = Math.min(a, TAU - a);
+    return fromFront < 0.32 * Math.min(1, r / 2);
+  };
+  const cloth: number[] = [];
+  const band: number[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let s = 0; s < segments; s++) {
+      if (open(s, r)) continue;
+      const a = r * (segments + 1) + s;
+      const b = a + segments + 1;
+      (r === rows - 1 ? band : cloth).push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  indices.push(...cloth, ...band);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  // Two materials: cloth and a gold hem band on the last row.
+  geometry.addGroup(0, cloth.length, 0);
+  geometry.addGroup(cloth.length, band.length, 1);
+  const skirt = new THREE.SkinnedMesh(geometry, [material, hem]);
+  skirt.name = 'kit-skirt';
+  skirt.castShadow = true;
+  skirt.receiveShadow = true;
+  skirt.frustumCulled = false;
+  ctx.model.add(skirt);
+  ctx.model.updateMatrixWorld(true);
+  skirt.bind(new THREE.Skeleton([pelvis, thighL, thighR]), skirt.matrixWorld);
+  return skirt;
+}
+
+/* ------------------------------------------------------------------ */
+/* Kits                                                                 */
+/* ------------------------------------------------------------------ */
+
+export function buildClassKits(ctx: KitContext): ClassKits {
+  const m = ctx.mats;
+  const bones = ctx.bones;
+  const male = ctx.hero === 'elian';
+  const head = bones.get('Head');
+  const chest = bones.get('spine_03');
+  const pelvis = bones.get('pelvis');
+  const gripR = handGrip(ctx, 'r');
+  const gripL = handGrip(ctx, 'l');
+  const pHead = bonePos(ctx, 'Head');
+  const pChest = bonePos(ctx, 'spine_03');
+  const pPelvis = bonePos(ctx, 'pelvis');
+  const pArmL = bonePos(ctx, 'upperarm_l');
+  const pArmR = bonePos(ctx, 'upperarm_r');
+  const shoulderSpan = pArmL.distanceTo(pArmR);
+  const fallback = new THREE.Object3D();
+
+  const placeInHand = (grip: Grip | null, object: THREE.Object3D, extra = new THREE.Quaternion()): void => {
+    if (!grip) return;
+    attach(grip.bone, object, grip.position, grip.quaternion.clone().multiply(extra));
+  };
+
+  // Palm anchor for spell glows (left hand, slightly off the palm).
+  const palm = new THREE.Object3D();
+  palm.name = 'palm';
+  if (gripL) attach(gripL.bone, palm, gripL.position.clone().addScaledVector(gripL.palm, 0.03));
+
+  // --- Dawnsworn (mage) -----------------------------------------------
+  const mage: ClassKit = { objects: [], focus: fallback, cape: null };
+  const staff = buildStaff(m);
+  placeInHand(gripR, staff.group);
+  mage.objects.push(staff.group);
+  mage.upright = {
+    object: staff.group,
+    rest: staff.group.quaternion.clone(),
+    target: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.14, 0, -0.1)),
+    weight: 0.85,
+  };
+  mage.focus = staff.focus;
+  const skirt = buildSkirt(ctx, male ? m.wineDeep : m.plum, m.gold);
+  if (skirt) mage.objects.push(skirt);
+  if (pelvis) {
+    const belt = buildBelt(m, 0.165 * (male ? 1.05 : 1), 0.125, m.wine);
+    attach(pelvis, belt, new THREE.Vector3(0, pPelvis.y + (male ? 0.1 : 0.085), 0.0));
+    mage.objects.push(belt);
+  }
+  mage.cape = { material: male ? m.wine : m.wine, trim: m.gold, width: shoulderSpan * 0.95, length: male ? 1.05 : 0.88, bone: 'spine_03' };
+
+  // --- Sunblade (warrior) ---------------------------------------------
+  const warrior: ClassKit = { objects: [], focus: fallback, cape: null };
+  const sword = buildSword(m);
+  placeInHand(gripR, sword.group);
+  warrior.objects.push(sword.group);
+  warrior.focus = sword.focus;
+  const lowerArmL = bones.get('lowerarm_l');
+  if (lowerArmL && gripL) {
+    const shield = buildShield(m);
+    const elbow = bonePos(ctx, 'lowerarm_l');
+    const mid = elbow.clone().lerp(bonePos(ctx, 'hand_l'), 0.55);
+    // Face points away from the palm (back of the forearm).
+    const back = gripL.palm.clone().negate();
+    const up = gripL.fingers.clone();
+    const x = new THREE.Vector3().crossVectors(up, back).normalize();
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, back));
+    attach(lowerArmL, shield, mid.addScaledVector(back, 0.07), q);
+    warrior.objects.push(shield);
+  }
+  if (chest) {
+    const plate = buildBreastplate(m, shoulderSpan * 1.08, male ? 0.33 : 0.31, male ? 0.36 : 0.32);
+    attach(chest, plate, new THREE.Vector3(0, pChest.y + 0.035, pChest.z + 0.035));
+    warrior.objects.push(plate);
+  }
+  for (const side of ['l', 'r'] as const) {
+    const arm = bones.get(`upperarm_${side}`);
+    if (!arm) continue;
+    const p = bonePos(ctx, `upperarm_${side}`);
+    const pauldron = buildPauldron(m, male ? 0.1 : 0.088);
+    const outward = Math.sign(p.x - pChest.x);
+    attach(arm, pauldron, p.clone().add(new THREE.Vector3(outward * 0.035, 0.03, 0)), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -outward * 0.35));
+    warrior.objects.push(pauldron);
+  }
+  if (pelvis) {
+    const belt = buildBelt(m, 0.17 * (male ? 1.05 : 1), 0.13, m.leather);
+    attach(pelvis, belt, new THREE.Vector3(0, pPelvis.y + (male ? 0.1 : 0.085), 0));
+    warrior.objects.push(belt);
+  }
+  warrior.cape = { material: m.crimson, trim: m.gold, width: shoulderSpan * 1.0, length: male ? 1.05 : 0.95, bone: 'spine_03' };
+
+  // --- Veilrunner (ranger) --------------------------------------------
+  const ranger: ClassKit = { objects: [], focus: fallback, cape: null };
+  const bow = buildBow(m);
+  placeInHand(gripL, bow.group);
+  ranger.objects.push(bow.group);
+  ranger.upright = {
+    object: bow.group,
+    rest: bow.group.quaternion.clone(),
+    target: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, 0, 0.12)),
+    weight: 0.65,
+  };
+  ranger.focus = bow.focus;
+  if (chest) {
+    const quiver = buildQuiver(m);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0, 0.5));
+    attach(chest, quiver, new THREE.Vector3(0.04, pChest.y + 0.02, pChest.z - 0.16), q);
+    ranger.objects.push(quiver);
+  }
+  ranger.cape = { material: m.forest, trim: m.leatherLight, width: shoulderSpan * 0.9, length: male ? 0.95 : 0.85, bone: 'spine_03' };
+
+  // --- Shared identity --------------------------------------------------
+  if (head && !male) {
+    const circlet = buildCirclet(m, 0.088);
+    attach(head, circlet, new THREE.Vector3(0, pHead.y + 0.105, pHead.z + 0.012), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.18));
+    for (const kit of [mage, warrior]) kit.objects.push(circlet);
+  }
+
+  return { mage, warrior, ranger, palm };
+}

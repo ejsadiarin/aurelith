@@ -19,7 +19,9 @@
     "loco:metrics": "tsx scripts/locomotion-metrics.ts",
     "assets:fetch": "bash scripts/fetch-assets.sh",
     "assets:inspect": "tsx scripts/assets/inspect.ts",
-    "assets:optimize": "tsx scripts/assets/optimize.ts"
+    "assets:optimize": "tsx scripts/assets/optimize.ts",
+    "assets:hero": "tsx scripts/assets/build-hero.ts",
+    "portraits": "tsx scripts/render-portraits.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

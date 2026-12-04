@@ -19,6 +19,15 @@ export interface AssetEntry {
 }
 
 export const ASSETS: readonly AssetEntry[] = [
+  // #10 skinned heroes: Quaternius Universal Base Characters + Modular
+  // Outfits + hair on one UAL skeleton each, and the UAL 1 + 2 clip library
+  // (all CC0). Built by scripts/assets/build-hero.ts.
+  { id: 'hero-seraphine', url: 'assets/models/hero/seraphine.glb', kind: 'gltf', group: 'boot', bytes: 492_000 },
+  { id: 'hero-elian', url: 'assets/models/hero/elian.glb', kind: 'gltf', group: 'boot', bytes: 458_000 },
+  { id: 'hero-anims', url: 'assets/models/hero/anims.glb', kind: 'gltf', group: 'boot', bytes: 709_000 },
+  { id: 'hero-tex-dawnsworn', url: 'assets/models/hero/tex-peasant-dawnsworn.webp', kind: 'texture', group: 'boot', bytes: 47_000 },
+  { id: 'hero-tex-sunblade', url: 'assets/models/hero/tex-peasant-sunblade.webp', kind: 'texture', group: 'boot', bytes: 51_000 },
+  { id: 'hero-tex-veilrunner', url: 'assets/models/hero/tex-ranger-veilrunner.webp', kind: 'texture', group: 'boot', bytes: 66_000 },
   {
     // KayKit Adventurers Mage (CC0): rigged, 76 clips. The Training Grounds
     // showcase uses it to prove the GLTF/meshopt/WebP path; #10 evaluates it

@@ -13,8 +13,9 @@
  * Outputs need the meshopt decoder at runtime; AssetLoader registers it.
  */
 import { statSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import type { Document, Transform } from '@gltf-transform/core';
+import type { Animation, Document, Transform } from '@gltf-transform/core';
 import {
   dedup,
   meshopt,
@@ -61,12 +62,22 @@ function parseArgs(): Args {
   };
 }
 
+/**
+ * Dispose a clip with its channels and samplers. `animation.dispose()` alone
+ * leaves the samplers alive, and they keep every keyframe accessor in the file.
+ */
+export function disposeAnimation(animation: Animation): void {
+  for (const channel of animation.listChannels()) channel.dispose();
+  for (const sampler of animation.listSamplers()) sampler.dispose();
+  animation.dispose();
+}
+
 /** Drop animation clips that don't match any of the requested prefixes. */
-function keepAnimations(prefixes: string[]): Transform {
+export function keepAnimations(prefixes: string[]): Transform {
   return (doc: Document) => {
     for (const animation of doc.getRoot().listAnimations()) {
       const name = animation.getName();
-      if (!prefixes.some((prefix) => name.startsWith(prefix))) animation.dispose();
+      if (!prefixes.some((prefix) => name.startsWith(prefix))) disposeAnimation(animation);
     }
   };
 }
@@ -77,7 +88,7 @@ function keepAnimations(prefixes: string[]): Transform {
  * rest value for a missing track, so playback is unchanged, while thousands of
  * channel/sampler/accessor entries leave the JSON.
  */
-function stripStaticTracks(epsilon = 1e-4): Transform {
+export function stripStaticTracks(epsilon = 1e-4): Transform {
   return (doc: Document) => {
     let removed = 0;
     for (const animation of doc.getRoot().listAnimations()) {
@@ -108,6 +119,9 @@ function stripStaticTracks(epsilon = 1e-4): Transform {
           removed++;
         }
       }
+      // Samplers left without a channel would keep their accessors alive.
+      const used = new Set(animation.listChannels().map((channel) => channel.getSampler()));
+      for (const sampler of animation.listSamplers()) if (!used.has(sampler)) sampler.dispose();
     }
     console.log(`optimize: stripped ${removed} static animation channels`);
   };
@@ -165,7 +179,7 @@ export function stylizeColor(r: number, g: number, b: number): [number, number, 
   ];
 }
 
-function stylizeTransform(): Transform {
+export function stylizeTransform(): Transform {
   return async (doc: Document) => {
     for (const material of doc.getRoot().listMaterials()) {
       const [r, g, b, a] = material.getBaseColorFactor();
@@ -264,7 +278,10 @@ async function main(): Promise<void> {
   );
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+// Run only as a CLI; build-hero.ts imports the transforms above.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

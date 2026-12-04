@@ -398,9 +398,21 @@ async function main(): Promise<void> {
     // and land (flight must not regress with the new ground controller).
     await debug(tpage, `(async () => { __a.training.clear(); __a.teleport(0, 25); __a.pause(); await __a.step(5); })()`);
     await tpage.keyboard.down('KeyW');
-    const ran = await debug<{ speed: number }>(tpage, `(async () => { await __a.step(30); return __a.state().locomotion; })()`);
+    const ran = await debug<{ speed: number; hero: { skinned: boolean; state: string; triangles: number } }>(
+      tpage,
+      `(async () => { await __a.step(30); const s = __a.state(); return { ...s.locomotion, hero: s.hero }; })()`,
+    );
     await tpage.keyboard.press('Space');
-    const hopped = await debug<{ airborne: boolean }>(tpage, `(async () => { await __a.step(12); return __a.state().locomotion; })()`);
+    const hopped = await debug<{ airborne: boolean; hero: { state: string } }>(
+      tpage,
+      `(async () => { await __a.step(12); const s = __a.state(); return { ...s.locomotion, hero: s.hero }; })()`,
+    );
+    // #10: the skinned rig is live, in budget, and the graph follows the controller.
+    if (!ran.hero.skinned) throw new Error('hero is not the skinned rig (assets missing?)');
+    if (ran.hero.triangles > 25_000) throw new Error(`hero over budget: ${ran.hero.triangles} triangles`);
+    if (ran.hero.state !== 'loco') throw new Error(`graph state while running: ${ran.hero.state}`);
+    if (hopped.hero.state !== 'air') throw new Error(`graph state while airborne: ${hopped.hero.state}`);
+    console.log(`smoke: hero rig skinned · ${ran.hero.triangles} triangles · graph loco → air`);
     await tpage.keyboard.press('ShiftLeft');
     const dashed = await debug<{ dashing: boolean }>(tpage, `(async () => { await __a.step(2); return __a.state().locomotion; })()`);
     await tpage.keyboard.up('KeyW');

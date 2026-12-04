@@ -46,7 +46,11 @@ and walk beneath the Crownless Arch.
 | `src/combat/FeedbackDirector.ts` | impact profiles, hitstop, trauma, knockback, damage numbers |
 | `src/core/ImpactPass.ts` | screen-space flash/ink/invert/crack impact frames |
 | `src/debug/DebugApi.ts` | `window.__aurelith` harness surface (dev or `?debug=1`) |
-| `src/visuals/Mage.ts` | hero rig, outfits, procedural posing |
+| `src/visuals/Mage.ts` | hero facade (stable API: `update`, `cast`, `play`, `hurt`, `setHero/Class`, `staffOrb`); procedural fallback until/unless hero assets load |
+| `src/visuals/hero/HeroRig.ts` | skinned hero: Quaternius body + outfits on the UAL skeleton, toon materials, class kits, body trim |
+| `src/visuals/hero/AnimGraph.ts`, `locomotionBlend.ts` | animation state machine (base/upper/additive layers, crossfade stack, phase-synced speed-matched gait blend space) |
+| `src/visuals/hero/procedural/*` | cape (spring chain), skirt, staff/sword/shield/bow/armour (`Gear.ts`), staff crystal FX, no-assets fallback |
+| `hero-lab.html`, `src/debug/heroLab.ts` | dev-only hero lab: clip review, contact sheets, portrait framing (`window.__lab`) |
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
 | `src/visuals/EnemyModels.ts` | Hollow wisp, golem and Warden models |
 | `src/visuals/characters/ProceduralKit.ts` | shared rig/geometry helpers and `damp` |
@@ -60,7 +64,8 @@ and walk beneath the Crownless Arch.
 | `src/audio/Audio.ts` | generative score and synthesized spell soundscape |
 | `src/assets/AssetManifest.ts`, `src/assets/AssetLoader.ts` | asset registry and loader (GLTF/meshopt/Draco/KTX2/HDR/audio), groups, cache, fallbacks |
 | `public/assets/*` | committed, optimized CC0 assets (see `ASSETS.md`, sources in `docs/ASSET_SOURCES.md`) |
-| `scripts/assets/*` | `optimize.ts`, `inspect.ts`, `itch-download.ts`, `kenney-download.ts` |
+| `scripts/assets/*` | `optimize.ts`, `inspect.ts`, `itch-download.ts`, `kenney-download.ts`, `build-hero.ts` (`npm run assets:hero`) |
+| `scripts/render-portraits.ts` | re-renders `src/assets/*-bust.webp` / `*-full.webp` from the hero lab (`npm run portraits`, needs `npm run dev`) |
 | `scripts/` | deploy, asset fetch/optimize, smoke/shot/clip harness |
 
 ## Agent protocol (applies to every AURELITH ticket)

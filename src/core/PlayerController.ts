@@ -278,6 +278,10 @@ export class PlayerController extends CameraDirector {
       air: this.airborne && !this.flight.active ? 1 : 0,
       airVelocity: this.jumpVelocity,
       lunge: this.dash ? 1 - dashU * 0.5 : 0,
+      grounded: !this.airborne || this.flight.active,
+      verticalSpeed: this.airborne ? this.jumpVelocity : 0,
+      dashing: this.dash !== null,
+      accel: this.loco.accel,
     });
     this.afterimages?.update(dt);
 

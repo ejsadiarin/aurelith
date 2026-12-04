@@ -54,21 +54,13 @@ export class Game extends SettingsLayer {
       return;
     }
 
-    if (this.mode === 'dead') {
+    if (this.mode === 'dead' || this.mode === 'victory') {
+      const dead = this.mode === 'dead';
       this.world.update(dt, this.elapsed, this.playerPos);
       this.vfx.update(dt, this.elapsed);
-      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
-      this.updateFollowCamera(dt, true);
-      this.updateRipples(dt);
-      this.renderHUD(dt, false);
-      return;
-    }
-
-    if (this.mode === 'victory') {
-      this.world.update(dt, this.elapsed, this.playerPos);
-      this.vfx.update(dt, this.elapsed);
-      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
-      this.updateVictoryCamera(dt);
+      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false, dead, victory: !dead });
+      if (dead) this.updateFollowCamera(dt, true);
+      else this.updateVictoryCamera(dt);
       this.updateRipples(dt);
       this.renderHUD(dt, false);
       return;
@@ -520,6 +512,7 @@ export class Game extends SettingsLayer {
       },
       paused: this.debugPaused,
       inCombat: this.inCombat,
+      hero: { ...this.mage.animState(), triangles: this.mage.triangleCount() },
     };
   }
 

@@ -54,6 +54,8 @@ export interface GameStateSnapshot {
   timeScale: number;
   seed: number;
   zone: 'valley' | 'training';
+  /** Skinned hero rig and AnimGraph state (#10). */
+  hero: Record<string, unknown>;
   locomotion: {
     speed: number;
     vx: number;

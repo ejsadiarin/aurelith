@@ -58,3 +58,12 @@ realistic motion clashes with the anime style).
   fall back to WebP. Install KTX-Software and pass `--ktx2` to switch.
 - **`--stylize`** grades materials, vertex colours and textures toward the art bible (saturation
   cap, warm shift, lifted shadows) so mixed packs read as one world.
+- **Heroes (#10):** `npm run assets:hero` (`scripts/assets/build-hero.ts`) merges the Quaternius
+  Universal Base Character, hair and Modular Outfits (Peasant, Ranger) onto **one** UAL skeleton per
+  hero (`hero/seraphine.glb`, `hero/elian.glb`), writes the UAL 1 + 2 clip library as a skeleton-only
+  `hero/anims.glb` (rotations plus root/pelvis translation, int16 keys) and recolours the outfit
+  atlases per class (`hero/tex-*.webp`). Gotchas it handles: Quaternius references `X_png.png` but
+  ships `X.png`; `dedup` would merge the untextured outfit materials; `prune` drops UVs that no
+  texture in the file uses (keep attributes); `animation.dispose()` leaves samplers and their keys
+  alive (use `disposeAnimation`). The outfits *replace* body parts (their arms carry the hands), so
+  `HeroRig` trims the base body to head, neck and collar at load.

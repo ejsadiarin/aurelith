@@ -49,16 +49,18 @@ async function main(): Promise<void> {
     if (!opened) throw new Error('no "Download Now" button (paid-only pack, or the page changed)');
     // Free packs show a "pay what you want" sheet with a skip link.
     await clickText(page, [/No thanks, just take me to the downloads/i], 10_000);
+    // The skip link navigates to a /download/ page; wait for it to settle.
+    await page.waitForURL(/\/download\//, { timeout: 30_000 }).catch(() => undefined);
     await page.waitForLoadState('domcontentloaded');
     await page.waitForSelector('.upload, .download_btn, a.button.download_btn', { timeout: 30_000 });
 
     const uploads = page.locator('.upload');
-    const count = await uploads.count();
-    const files: Array<{ name: string; index: number }> = [];
-    for (let i = 0; i < count; i++) {
-      const name = ((await uploads.nth(i).locator('.upload_name .name, .name').first().textContent()) ?? '').trim();
-      files.push({ name, index: i });
-    }
+    // Some uploads have no `.name` element (e.g. a bare file row), so read
+    // every row's label in one pass instead of waiting on each locator.
+    const names = await uploads.evaluateAll((rows) =>
+      rows.map((row) => (row.querySelector('.upload_name .name, .name')?.textContent ?? row.textContent ?? '').trim()),
+    );
+    const files = names.map((name, index) => ({ name, index }));
     console.log(`itch: files ${files.map((file) => file.name).join(' | ') || '(none found)'}`);
     const chosen = pick ? files.filter((file) => file.name.toLowerCase().includes(pick.toLowerCase())) : files;
     if (chosen.length === 0) throw new Error(`no file matches "${pick}"`);
