@@ -28,6 +28,24 @@
       "author": "Kenney",
       "method": "kenney",
       "page": "https://kenney.nl/assets/impact-sounds"
+    },
+    {
+      "id": "quaternius-outfits-fantasy",
+      "source": "https://quaternius.itch.io/modular-character-outfits-fantasy",
+      "license": "CC0-1.0",
+      "author": "Quaternius",
+      "method": "itch",
+      "page": "https://quaternius.itch.io/modular-character-outfits-fantasy",
+      "pick": "Standard"
+    },
+    {
+      "id": "quaternius-base-characters",
+      "source": "https://quaternius.itch.io/universal-base-characters",
+      "license": "CC0-1.0",
+      "author": "Quaternius",
+      "method": "itch",
+      "page": "https://quaternius.itch.io/universal-base-characters",
+      "pick": "Standard"
     }
   ]
 }

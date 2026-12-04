@@ -8,3 +8,4 @@ test-results
 .logs
 .playwright-mcp
 .cache
+public/assets/spike

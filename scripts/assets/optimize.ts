@@ -191,9 +191,10 @@ function stylizeTransform(): Transform {
     for (const texture of doc.getRoot().listTextures()) {
       const image = texture.getImage();
       if (!image) continue;
+      // Per-channel warm multiply (sharp's tint() would recolour every hue).
       const graded = await sharp(Buffer.from(image))
         .modulate({ saturation: STYLE.saturation, brightness: 1.02 })
-        .tint({ r: 255, g: 246, b: 232 })
+        .linear([1.035, 1.005, 0.965], [2, 1, 0])
         .png()
         .toBuffer();
       texture.setImage(new Uint8Array(graded)).setMimeType('image/png');
@@ -204,8 +205,19 @@ function stylizeTransform(): Transform {
 async function main(): Promise<void> {
   const args = parseArgs();
   const io = await createIO();
-  const before = statSync(args.src).size;
   const doc = await io.read(args.src);
+  // For .gltf, count the JSON plus every buffer and image it references.
+  let before = statSync(args.src).size;
+  if (args.src.endsWith('.gltf')) {
+    before += doc
+      .getRoot()
+      .listAccessors()
+      .reduce((sum, accessor) => sum + accessor.getByteLength(), 0);
+    before += doc
+      .getRoot()
+      .listTextures()
+      .reduce((sum, texture) => sum + (texture.getImage()?.byteLength ?? 0), 0);
+  }
 
   const transforms: Transform[] = [];
   if (args.keepAnims) transforms.push(keepAnimations(args.keepAnims));
