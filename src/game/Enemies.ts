@@ -4,6 +4,7 @@ import type { World } from '../world/World';
 import { EnemyModel, type EnemyKind } from '../visuals/EnemyModels';
 import type { SpellVfx } from '../visuals/Vfx';
 import type { ShrineId } from './types';
+import { rand } from '../core/rng';
 
 export interface Enemy {
   id: number;
@@ -171,7 +172,7 @@ export class EnemyManager {
     const kinds = SHRINE_WAVES[id];
     const spawned: Enemy[] = [];
     kinds.forEach((kind, index) => {
-      const angle = (index / kinds.length) * Math.PI * 2 + Math.random() * 0.35;
+      const angle = (index / kinds.length) * Math.PI * 2 + rand() * 0.35;
       const ring = 4.6 + (index % 2) * 2.2;
       const x = shrine.x + Math.cos(angle) * ring;
       const z = shrine.z + Math.sin(angle) * ring;
@@ -189,6 +190,11 @@ export class EnemyManager {
     const boss = this.spawn('warden', crown.x, crown.z + 1, 'boss', level, true, true);
     this.boss = boss;
     return boss;
+  }
+
+  /** Harness-only spawn: independent group, not aggroed until the player nears. */
+  spawnDebug(kind: EnemyKind, x: number, z: number, level = 1): Enemy {
+    return this.spawn(kind, x, z, 'debug', level, false);
   }
 
   private spawn(
@@ -260,7 +266,7 @@ export class EnemyManager {
       radius: base.radius,
       attackRange: base.range,
       attackCooldown: base.attackCooldown,
-      attackTimer: 0.6 + Math.random() * 1.2,
+      attackTimer: 0.6 + rand() * 1.2,
       detection: base.detection,
       aggro: forcedAggro,
       forcedAggro,
@@ -271,9 +277,9 @@ export class EnemyManager {
       level,
       slowTimer: 0,
       slowFactor: 1,
-      wanderAngle: Math.random() * Math.PI * 2,
-      wanderTimer: Math.random() * 3,
-      facing: Math.random() * Math.PI * 2,
+      wanderAngle: rand() * Math.PI * 2,
+      wanderTimer: rand() * 3,
+      facing: rand() * Math.PI * 2,
       state: forcedAggro ? 'chase' : 'idle',
       isBoss,
       lod,
@@ -433,7 +439,7 @@ export class EnemyManager {
 
   private bossSummon(boss: Enemy, count: number): void {
     for (let index = 0; index < count; index += 1) {
-      const angle = (index / Math.max(1, count)) * Math.PI * 2 + Math.random();
+      const angle = (index / Math.max(1, count)) * Math.PI * 2 + rand();
       const x = boss.pos.x + Math.cos(angle) * 5;
       const z = boss.pos.z + Math.sin(angle) * 5;
       const add = this.spawn('wisp', x, z, 'boss:adds', boss.level, true);
@@ -693,8 +699,8 @@ export class EnemyManager {
         enemy.state = 'idle';
         enemy.wanderTimer -= dt;
         if (enemy.wanderTimer <= 0) {
-          enemy.wanderTimer = 2.4 + Math.random() * 4.5;
-          enemy.wanderAngle = Math.random() * Math.PI * 2;
+          enemy.wanderTimer = 2.4 + rand() * 4.5;
+          enemy.wanderAngle = rand() * Math.PI * 2;
         }
         const homeDistance = distanceXZ(enemy.pos, enemy.home);
         if (homeDistance > 3.8) {

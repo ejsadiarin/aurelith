@@ -1,0 +1,75 @@
+/**
+ * `window.__aurelith` — the test/debug surface from #2.
+ *
+ * Installed by `main.ts` only in dev or when `?debug=1` is present. The window
+ * key is assembled at runtime so a production bundle without the flag never
+ * carries the literal and never exposes the API.
+ */
+import type { Game } from '../core/Game';
+import type { ClassId, HeroId } from '../game/types';
+
+type Vec3Like = { x: number; y?: number; z: number };
+
+export interface AurelithDebugApi {
+  state: () => ReturnType<Game['debugState']>;
+  start: (options?: { classId?: ClassId; hero?: HeroId; sandbox?: boolean }) => void;
+  cast: (
+    spellId: string,
+    options?: { target?: Vec3Like; charge?: number; path?: Array<{ x: number; z: number }> },
+  ) => boolean;
+  castTidal: (index: number) => boolean;
+  teleport: (x: number, z: number) => void;
+  setTimeScale: (scale: number) => void;
+  pause: (paused?: boolean) => void;
+  resume: () => void;
+  step: (frames?: number) => Promise<void>;
+  spawnEnemy: (kind: 'wisp' | 'golem' | 'warden', x: number, z: number) => number;
+  damageWorld: (
+    kind: 'crater' | 'cut',
+    options?: {
+      x?: number;
+      z?: number;
+      radius?: number;
+      depth?: number;
+      width?: number;
+      path?: Array<{ x: number; z: number }>;
+    },
+  ) => void;
+  setSeed: (seed: number) => void;
+  camera: (position: { x: number; y: number; z: number }, look: { x: number; y: number; z: number }) => void;
+  clearCamera: () => void;
+  screenshotReady: (frames?: number) => Promise<void>;
+  perf: () => ReturnType<Game['debugPerf']>;
+  setMuted: (muted: boolean) => void;
+}
+
+const KEY = ['__', 'aurelith'].join('');
+
+export function installDebugApi(game: Game): AurelithDebugApi {
+  const api: AurelithDebugApi = {
+    state: () => game.debugState(),
+    start: (options) => game.startRun(options),
+    cast: (spellId, options) => game.debugCast(spellId, options),
+    castTidal: (index) => game.debugCastTidal(index),
+    teleport: (x, z) => game.debugTeleport(x, z),
+    setTimeScale: (scale) => game.debugSetTimeScale(scale),
+    pause: (paused = true) => game.debugPause(paused),
+    resume: () => game.debugPause(false),
+    step: (frames = 1) => game.debugStep(frames),
+    spawnEnemy: (kind, x, z) => game.debugSpawnEnemy(kind, x, z),
+    damageWorld: (kind, options) => game.debugDamageWorld(kind, options),
+    setSeed: (seed) => game.debugSetSeed(seed),
+    camera: (position, look) => game.debugCamera(position, look),
+    clearCamera: () => game.debugClearCamera(),
+    screenshotReady: (frames = 2) => game.debugScreenshotReady(frames),
+    perf: () => game.debugPerf(),
+    setMuted: (muted) => game.debugSetMuted(muted),
+  };
+
+  Object.defineProperty(window, KEY, {
+    value: api,
+    configurable: true,
+    enumerable: false,
+  });
+  return api;
+}

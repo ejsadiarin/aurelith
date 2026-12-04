@@ -1,4 +1,5 @@
 import type { Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
+import { pick, randRange, rand as rng } from '../core/rng';
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 
@@ -92,18 +93,14 @@ function makeId(): string {
 }
 
 function rand(min: number, max: number): number {
-  return min + Math.random() * (max - min);
-}
-
-function pick<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
+  return randRange(min, max);
 }
 
 function weightedRarity(minRarity: Rarity = 'common'): Rarity {
   const floor = RARITIES.indexOf(minRarity);
   const pool = RARITIES.slice(floor);
   const total = pool.reduce((sum, r) => sum + RARITY_META[r].weight, 0);
-  let roll = Math.random() * total;
+  let roll = rng() * total;
   for (const rarity of pool) {
     roll -= RARITY_META[rarity].weight;
     if (roll <= 0) return rarity;
@@ -168,7 +165,7 @@ export function createItem(options: CreateOptions = {}): Item {
   switch (slot) {
     case 'staff':
       item.power = roll(3.6, 1.8);
-      if (rarity !== 'common' || Math.random() < 0.5) item.crit = Math.round(rand(1, 3) * mult);
+      if (rarity !== 'common' || rng() < 0.5) item.crit = Math.round(rand(1, 3) * mult);
       if (rarity === 'epic' || rarity === 'legendary') item.haste = Math.round(rand(2, 5) * mult);
       break;
     case 'robe':
@@ -195,7 +192,7 @@ export function createItem(options: CreateOptions = {}): Item {
 }
 
 export function rollRarity(luck = 0): Rarity {
-  const roll = Math.random() * 100 + luck;
+  const roll = rng() * 100 + luck;
   if (roll > 99.2) return 'legendary';
   if (roll > 94.5) return 'epic';
   if (roll > 79) return 'rare';

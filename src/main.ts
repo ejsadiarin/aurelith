@@ -7,7 +7,9 @@ import '@fontsource/cormorant-garamond/500.css';
 import '@fontsource/cormorant-garamond/600-italic.css';
 import '@fontsource-variable/manrope';
 import './style.css';
-import { Game } from './core/Game';
+import { Game, type GameOptions, type QualityPreset } from './core/Game';
+import { setSeed } from './core/rng';
+import type { ClassId, HeroId } from './game/types';
 
 function showFailure(message: string): void {
   const boot = document.getElementById('boot-screen');
@@ -25,6 +27,45 @@ function showFailure(message: string): void {
   document.body.classList.remove('is-loading');
 }
 
+interface BootFlags {
+  options: GameOptions;
+  debug: boolean;
+  play: boolean;
+  training: boolean;
+  classId: ClassId;
+  hero: HeroId;
+  sandbox: boolean;
+}
+
+function parseFlags(): BootFlags {
+  const params = new URLSearchParams(window.location.search);
+  const seedRaw = params.get('seed');
+  const seed = seedRaw !== null && Number.isFinite(Number(seedRaw)) ? Number(seedRaw) : undefined;
+  if (seed !== undefined) setSeed(seed);
+  const qualityRaw = params.get('quality');
+  const quality: QualityPreset | undefined =
+    qualityRaw === 'low' || qualityRaw === 'med' || qualityRaw === 'high' ? qualityRaw : undefined;
+  const classRaw = params.get('class');
+  const classId: ClassId =
+    classRaw === 'warrior' || classRaw === 'ranger' ? classRaw : 'mage';
+  const hero: HeroId = params.get('hero') === 'elian' ? 'elian' : 'seraphine';
+  const training = params.get('training') === '1';
+  return {
+    debug: import.meta.env.DEV || params.get('debug') === '1',
+    play: params.get('play') === '1' || training,
+    training,
+    classId,
+    hero,
+    sandbox: training || params.get('sandbox') === '1',
+    options: {
+      debugHud: params.get('debug') === '1',
+      quality,
+      seed,
+      muted: params.get('mute') === '1',
+    },
+  };
+}
+
 async function boot(): Promise<void> {
   const root = document.getElementById('game-root');
   if (!root) {
@@ -33,7 +74,13 @@ async function boot(): Promise<void> {
   }
 
   try {
-    const game = new Game(root);
+    const flags = parseFlags();
+    const game = new Game(root, flags.options);
+    let install: ((target: Game) => void) | null = null;
+    if (flags.debug) {
+      const debugModule = await import('./debug/DebugApi');
+      install = debugModule.installDebugApi;
+    }
 
     await Promise.race([
       document.fonts.ready,
@@ -44,6 +91,14 @@ async function boot(): Promise<void> {
 
     requestAnimationFrame(() => {
       game.ready();
+      install?.(game);
+      if (flags.play) {
+        game.startRun({
+          classId: flags.classId,
+          hero: flags.hero,
+          sandbox: flags.sandbox,
+        });
+      }
     });
 
     window.addEventListener('beforeunload', () => {

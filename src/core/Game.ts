@@ -25,8 +25,72 @@ import { Pilgrim } from '../game/Pilgrim';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
+import { PerfHud } from '../ui/PerfHud';
+import { getSeed, rand, setSeed } from './rng';
+import { rollDamage as rollDamageRoll } from '../combat/damage';
 
 type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
+
+export type QualityPreset = 'low' | 'med' | 'high';
+
+export interface GameOptions {
+  /** Show the perf HUD (`?debug=1`). */
+  debugHud?: boolean;
+  /** Fixed render-scale preset (`?quality=low|med|high`). */
+  quality?: QualityPreset;
+  /** Seed gameplay RNG before the world is built. */
+  seed?: number;
+  /** Boot muted (`?mute=1`). */
+  muted?: boolean;
+}
+
+export interface GameStateSnapshot {
+  mode: GameMode;
+  fps: number;
+  frameMs: number;
+  p50: number;
+  p95: number;
+  drawCalls: number;
+  triangles: number;
+  player: {
+    pos: { x: number; y: number; z: number };
+    hp: number;
+    maxHp: number;
+    focus: number;
+    maxFocus: number;
+    level: number;
+    classId: ClassId | null;
+    heroId: HeroId | null;
+  } | null;
+  enemies: Array<{
+    id: number;
+    kind: string;
+    pos: { x: number; y: number; z: number };
+    hp: number;
+    maxHp: number;
+    state: string;
+  }>;
+  cooldowns: Record<string, number>;
+  timeScale: number;
+  seed: number;
+  paused: boolean;
+  inCombat: boolean;
+}
+
+export interface PerfSnapshot {
+  fps: number;
+  frameMs: number;
+  p50: number;
+  p95: number;
+  worst: number;
+  drawCalls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+  heapMb: number | null;
+  samples: number;
+}
 
 interface PendingStrike {
   timer: number;
@@ -284,7 +348,22 @@ export class Game {
   private disposers: (() => void)[] = [];
   private destroyed = false;
 
-  constructor(container: HTMLElement) {
+  private readonly options: GameOptions;
+  private timeScale = 1;
+  private debugPaused = false;
+  private debugPendingSteps = 0;
+  private debugStepWaiters: Array<() => void> = [];
+  private debugNeedsRender = true;
+  private cameraOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  private frameTimes: number[] = [];
+  private lastFrameMs = 0;
+  private lastDrawCalls = 0;
+  private lastTriangles = 0;
+  private perfHud: PerfHud | null = null;
+  private perfPaintAccumulator = 0;
+
+  constructor(container: HTMLElement, options: GameOptions = {}) {
+    this.options = options;
     this.container = container;
     this.timer.connect(document);
     const canvasHost = container;
@@ -301,6 +380,7 @@ export class Game {
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.info.autoReset = false;
     this.renderer.domElement.id = 'game-canvas';
     this.renderer.domElement.tabIndex = 0;
     this.renderer.domElement.setAttribute(
@@ -396,6 +476,13 @@ export class Game {
     this.restoreTitleScene();
     this.setupInput();
     this.setupResize();
+    if (this.options.seed !== undefined) setSeed(this.options.seed);
+    this.preferredMuted = Boolean(this.options.muted);
+    if (this.options.quality) {
+      this.qualityScale =
+        this.options.quality === 'low' ? 0.72 : this.options.quality === 'med' ? 0.86 : 1;
+    }
+    if (this.options.debugHud) this.perfHud = new PerfHud();
 
     this.applyQualityScale();
     this.animate = this.animate.bind(this);
@@ -817,16 +904,115 @@ export class Game {
     requestAnimationFrame(this.animate);
     this.timer.update();
     const raw = this.timer.getDelta();
+
+    if (this.debugPaused) {
+      if (this.debugPendingSteps > 0) {
+        this.debugPendingSteps -= 1;
+        const step = 1 / 60;
+        this.elapsed += step;
+        try {
+          this.update(step);
+          this.applyCameraOverride();
+          this.renderFrame();
+        } catch (error) {
+          console.error('AURELITH encountered an error in a debug step.', error);
+        }
+        if (this.debugPendingSteps === 0) this.resolveStepWaiters();
+      } else if (this.debugNeedsRender) {
+        this.debugNeedsRender = false;
+        this.renderFrame();
+      }
+      return;
+    }
+
     const dt = Math.min(0.05, Math.max(0.0001, raw));
-    this.elapsed += dt;
+    this.elapsed += dt * this.timeScale;
 
     try {
-      this.update(dt);
-      this.composer.render();
+      this.update(dt * this.timeScale);
+      this.applyCameraOverride();
+      this.renderFrame();
       this.updateAdaptiveQuality(raw);
     } catch (error) {
       console.error('AURELITH encountered an error in the render loop.', error);
     }
+    this.recordFrame(raw);
+  }
+
+  private applyCameraOverride(): void {
+    if (!this.cameraOverride) return;
+    this.camera.position.copy(this.cameraOverride.pos);
+    this.camera.lookAt(this.cameraOverride.look);
+  }
+
+  private captureRenderInfo(): void {
+    const info = this.renderer.info;
+    this.lastDrawCalls = info.render.calls;
+    this.lastTriangles = info.render.triangles;
+  }
+
+  private renderFrame(): void {
+    this.renderer.info.reset();
+    this.composer.render();
+    this.captureRenderInfo();
+  }
+
+  private recordFrame(raw: number): void {
+    const ms = Math.min(250, raw * 1000);
+    this.lastFrameMs = ms;
+    this.frameTimes.push(ms);
+    if (this.frameTimes.length > 120) this.frameTimes.shift();
+    if (!this.perfHud) return;
+    this.perfPaintAccumulator += raw;
+    if (this.perfPaintAccumulator < 0.25) return;
+    this.perfPaintAccumulator = 0;
+    const perf = this.perfStats();
+    this.perfHud.update(
+      {
+        fps: perf.fps,
+        frameMs: perf.frameMs,
+        p50: perf.p50,
+        p95: perf.p95,
+        drawCalls: perf.drawCalls,
+        triangles: perf.triangles,
+        geometries: perf.geometries,
+        textures: perf.textures,
+        heapMb: perf.heapMb,
+      },
+      performance.now(),
+    );
+  }
+
+  /** Rolling 120-frame stats for the debug API and the perf HUD. */
+  perfStats(): PerfSnapshot {
+    const sorted = [...this.frameTimes].sort((a, b) => a - b);
+    const sample = (q: number): number =>
+      sorted.length === 0
+        ? 0
+        : sorted[Math.min(sorted.length - 1, Math.floor(q * (sorted.length - 1)))];
+    const mean = sorted.length === 0 ? 0 : sorted.reduce((a, b) => a + b, 0) / sorted.length;
+    const info = this.renderer.info;
+    const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    return {
+      fps: mean > 0 ? 1000 / mean : 0,
+      frameMs: this.lastFrameMs,
+      p50: sample(0.5),
+      p95: sample(0.95),
+      worst: sorted.length ? sorted[sorted.length - 1] : 0,
+      drawCalls: this.lastDrawCalls,
+      triangles: this.lastTriangles,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      programs: info.programs?.length ?? 0,
+      heapMb: memory ? memory.usedJSHeapSize / (1024 * 1024) : null,
+      samples: sorted.length,
+    };
+  }
+
+  private resolveStepWaiters(): void {
+    const waiters = this.debugStepWaiters;
+    this.debugStepWaiters = [];
+    for (const resolve of waiters) resolve();
   }
 
   private renderPixelRatio(): number {
@@ -1577,7 +1763,7 @@ export class Game {
     if (this.pilgrim.cooldowns.bolt > 0) return false;
     const cls = HERO_CLASSES[this.pilgrim.classId];
     const stats = this.pilgrim.stats;
-    const rawDamage = stats.attackPower * cls.basicDamage * (0.92 + Math.random() * 0.16);
+    const rawDamage = stats.attackPower * cls.basicDamage * (0.92 + rand() * 0.16);
     // A deliberately clicked tree/rock/hut wins over any nearby Hollow.
     if (this.breakTarget) {
       const breakable = this.breakTarget;
@@ -1823,10 +2009,12 @@ export class Game {
 
   private rollDamage(base: number): { damage: number; crit: boolean } {
     if (!this.pilgrim) return { damage: base, crit: false };
-    const crit = Math.random() < this.pilgrim.stats.critChance;
-    let damage = base * (0.9 + Math.random() * 0.2);
-    if (crit) damage *= this.pilgrim.stats.critMultiplier;
-    return { damage, crit };
+    return rollDamageRoll(
+      base,
+      this.pilgrim.stats.critChance,
+      this.pilgrim.stats.critMultiplier,
+      rand,
+    );
   }
 
   private castFromUI(spell: SpellId): void {
@@ -3596,7 +3784,7 @@ export class Game {
     }
 
     const dropChance = enemy.kind === 'wisp' ? 0.15 : enemy.kind === 'golem' ? 0.42 : 1;
-    if (Math.random() < dropChance) {
+    if (rand() < dropChance) {
       const minRarity = enemy.kind === 'warden' ? 'legendary' : enemy.kind === 'golem' ? 'rare' : 'common';
       const item = createItem({
         minRarity,
@@ -4107,8 +4295,275 @@ export class Game {
     this.save();
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Debug / test API support (#2). Public but only wired up by the      */
+  /* guarded DebugApi module; production builds without ?debug=1 never   */
+  /* install it.                                                         */
+  /* ------------------------------------------------------------------ */
+
+  /** Boot directly into gameplay from URL flags or the debug API. */
+  startRun(options: {
+    classId?: ClassId;
+    hero?: HeroId;
+    sandbox?: boolean;
+  } = {}): void {
+    this.suppressSave = true;
+    this.debugPaused = false;
+    this.debugPendingSteps = 0;
+    this.cameraOverride = null;
+    this.beginJourney(
+      null,
+      options.classId ?? 'mage',
+      options.hero ?? 'seraphine',
+      Boolean(options.sandbox),
+    );
+    this.mode = 'playing';
+    this.introTime = INTRO_DURATION;
+    this.ui.enterGame();
+    this.ui.hideTutorial();
+    this.debugNeedsRender = true;
+    this.updateFollowCamera(0, true);
+  }
+
+  debugState(): GameStateSnapshot {
+    const perf = this.perfStats();
+    const pilgrim = this.pilgrim;
+    return {
+      mode: this.mode,
+      fps: perf.fps,
+      frameMs: perf.frameMs,
+      p50: perf.p50,
+      p95: perf.p95,
+      drawCalls: perf.drawCalls,
+      triangles: perf.triangles,
+      player: pilgrim
+        ? {
+            pos: { x: this.playerPos.x, y: this.playerPos.y, z: this.playerPos.z },
+            hp: pilgrim.hp,
+            maxHp: pilgrim.stats.maxHp,
+            focus: pilgrim.mana,
+            maxFocus: pilgrim.stats.maxMana,
+            level: pilgrim.level,
+            classId: pilgrim.classId,
+            heroId: pilgrim.heroId,
+          }
+        : null,
+      enemies: this.enemies.all
+        .filter((enemy) => enemy.alive)
+        .map((enemy) => ({
+          id: enemy.id,
+          kind: enemy.kind,
+          pos: { x: enemy.pos.x, y: enemy.pos.y, z: enemy.pos.z },
+          hp: enemy.hp,
+          maxHp: enemy.maxHp,
+          state: enemy.state,
+        })),
+      cooldowns: pilgrim ? { ...pilgrim.cooldowns } : {},
+      timeScale: this.timeScale,
+      seed: getSeed(),
+      paused: this.debugPaused,
+      inCombat: this.inCombat,
+    };
+  }
+
+  debugCast(
+    spellId: string,
+    options: {
+      target?: { x: number; y?: number; z: number };
+      charge?: number;
+      path?: Array<{ x: number; z: number }>;
+    } = {},
+  ): boolean {
+    if (!this.pilgrim || this.mode !== 'playing') return false;
+    const spell = spellId as SpellId;
+    if (!(spell in SPELLS)) return false;
+    const target = options.target
+      ? new THREE.Vector3(
+          options.target.x,
+          options.target.y ?? this.world.heightAt(options.target.x, options.target.z),
+          options.target.z,
+        )
+      : null;
+    if (target) this.aimPoint = target.clone();
+    // A debug cast is a harness primitive: refill focus and clear the cooldown
+    // so every art can be exercised regardless of the order in the script.
+    this.pilgrim.mana = this.pilgrim.stats.maxMana;
+    this.pilgrim.cooldowns[spell] = 0;
+    if (spell === 'bolt') {
+      if (!this.selectedEnemy?.alive) {
+        const near = this.enemies.nearest(this.playerPos, 18);
+        if (near) this.selectEnemy(near);
+      }
+      return this.tryBasicAttack();
+    }
+    if (spell === 'cleave') {
+      const start = this.playerPos.clone();
+      const aim =
+        target ??
+        new THREE.Vector3(
+          start.x + Math.sin(this.playerFacing) * 12,
+          start.y,
+          start.z + Math.cos(this.playerFacing) * 12,
+        );
+      const path =
+        options.path ??
+        Array.from({ length: 6 }, (_, i) => {
+          const t = i / 5;
+          return {
+            x: THREE.MathUtils.lerp(start.x, aim.x, t),
+            z: THREE.MathUtils.lerp(start.z, aim.z, t),
+          };
+        });
+      const points = path.map(
+        (point) => new THREE.Vector3(point.x, this.world.heightAt(point.x, point.z), point.z),
+      );
+      this.executeCleave(points);
+      return true;
+    }
+    if (spell === 'zoltraak' || spell === 'rasengan' || spell === 'thunder') {
+      return this.executeChargedSpell(spell, THREE.MathUtils.clamp(options.charge ?? 0.42, 0, 1));
+    }
+    if (spell === 'breath') {
+      if (this.tidalTimer > 0) this.exitTidal('debug');
+      else this.enterTidalBreathing();
+      return true;
+    }
+    this.castSpell(spell as Exclude<SpellId, 'bolt'>);
+    return true;
+  }
+
+  debugCastTidal(index: number): boolean {
+    if (!this.pilgrim || this.mode !== 'playing') return false;
+    if (this.tidalTimer <= 0) {
+      this.pilgrim.cooldowns.breath = 0;
+      this.pilgrim.mana = this.pilgrim.stats.maxMana;
+      this.enterTidalBreathing();
+    }
+    if (!TIDAL_FORMS[index]) return false;
+    this.pilgrim.mana = this.pilgrim.stats.maxMana;
+    this.tidalFormCooldowns[index] = 0;
+    this.castTidalForm(index);
+    return true;
+  }
+
+  debugTeleport(x: number, z: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    this.playerPos.set(x, this.world.heightAt(x, z), z);
+    this.mage.root.position.copy(this.playerPos);
+    this.lastInteractLabel = '';
+    this.dash = null;
+    this.moveTarget = null;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.airborne = false;
+    this.debugNeedsRender = true;
+  }
+
+  debugSpawnEnemy(kind: 'wisp' | 'golem' | 'warden', x: number, z: number): number {
+    const enemy = this.enemies.spawnDebug(kind, x, z, this.pilgrim?.level ?? 1);
+    this.debugNeedsRender = true;
+    return enemy.id;
+  }
+
+  debugDamageWorld(
+    kind: 'crater' | 'cut',
+    options: {
+      x?: number;
+      z?: number;
+      radius?: number;
+      depth?: number;
+      path?: Array<{ x: number; z: number }>;
+      width?: number;
+    } = {},
+  ): void {
+    const x = options.x ?? this.playerPos.x + Math.sin(this.playerFacing) * 6;
+    const z = options.z ?? this.playerPos.z + Math.cos(this.playerFacing) * 6;
+    const center = new THREE.Vector3(x, this.world.heightAt(x, z), z);
+    if (kind === 'cut') {
+      const path =
+        options.path ??
+        Array.from({ length: 8 }, (_, i) => ({
+          x: x - 7 + (i / 7) * 14,
+          z,
+        }));
+      this.world.damageDestructionPath(path, options.width ?? 1.4, 999, {
+        heavy: true,
+        color: 0xf2a8d2,
+        cutDepth: options.depth ?? 0.9,
+      });
+      return;
+    }
+    this.world.damageDestruction(center, options.radius ?? 4, 999, {
+      heavy: true,
+      color: 0xffcf7d,
+      craterRadius: options.radius ?? 4,
+      craterDepth: options.depth ?? 0.8,
+    });
+  }
+
+  debugSetSeed(seed: number): void {
+    setSeed(seed);
+  }
+
+  debugSetTimeScale(scale: number): void {
+    this.timeScale = THREE.MathUtils.clamp(Number.isFinite(scale) ? scale : 1, 0.01, 8);
+  }
+
+  debugPause(paused = true): void {
+    this.debugPaused = paused;
+    if (paused) this.debugNeedsRender = true;
+    if (!paused) this.resolveStepWaiters();
+  }
+
+  debugStep(frames = 1): Promise<void> {
+    this.debugPaused = true;
+    this.debugPendingSteps += Math.max(1, Math.min(600, Math.floor(frames)));
+    this.debugNeedsRender = true;
+    return new Promise<void>((resolve) => {
+      this.debugStepWaiters.push(resolve);
+    });
+  }
+
+  debugScreenshotReady(frames = 2): Promise<void> {
+    if (this.debugPaused) return this.debugStep(frames);
+    return new Promise<void>((resolve) => {
+      let left = Math.max(1, frames);
+      const tick = (): void => {
+        left -= 1;
+        if (left <= 0) resolve();
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  debugCamera(position: { x: number; y: number; z: number }, look: { x: number; y: number; z: number }): void {
+    this.cameraOverride = {
+      pos: new THREE.Vector3(position.x, position.y, position.z),
+      look: new THREE.Vector3(look.x, look.y, look.z),
+    };
+    this.debugNeedsRender = true;
+  }
+
+  debugClearCamera(): void {
+    this.cameraOverride = null;
+  }
+
+  debugPerf(): PerfSnapshot {
+    return this.perfStats();
+  }
+
+  debugSetMuted(muted: boolean): void {
+    this.preferredMuted = muted;
+    this.audio.setMuted(muted);
+    this.ui.setMuted(muted);
+    if (this.pilgrim) this.pilgrim.muted = muted;
+  }
+
+  private suppressSave = false;
+
   private save(): void {
-    if (!this.pilgrim) return;
+    if (!this.pilgrim || this.suppressSave) return;
     this.pilgrim.writeSave();
   }
 

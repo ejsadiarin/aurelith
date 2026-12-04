@@ -10,7 +10,11 @@
     "preview": "vite preview --host 0.0.0.0",
     "preview:prod": "vite preview --host 0.0.0.0 --port 4180",
     "deploy": "bash scripts/deploy.sh prod",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "tsx scripts/smoke.ts",
+    "shot": "tsx scripts/shot.ts",
+    "clip": "tsx scripts/clip.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",
@@ -19,8 +23,11 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/three": "^0.187.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vite": "^7.2.2"
+    "vite": "^7.2.2",
+    "vitest": "^5.1.2"
   }
 }

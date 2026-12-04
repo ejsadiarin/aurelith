@@ -22,7 +22,10 @@ and walk beneath the Crownless Arch.
 | --- | --- |
 | `src/main.ts` | boot, fonts, URL flags, failure screen |
 | `src/core/Game.ts` | orchestrator: modes, update order, encounters, save; being split in #3 |
+| `src/core/rng.ts` | seeded mulberry32 used by all gameplay randomness |
 | `src/core/DetailLod.ts` | distance-based mesh LOD and shadow pruning |
+| `src/debug/DebugApi.ts` | `window.__aurelith` harness surface (dev or `?debug=1`) |
+| `src/combat/damage.ts` | pure, seeded damage-roll helper |
 | `src/visuals/Mage.ts` | hero rig, outfits, procedural posing |
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
 | `src/visuals/EnemyModels.ts` | Hollow wisp, golem and Warden models |
@@ -101,9 +104,40 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 
 ## Verification
 
-- Unit tests: `npm run test`.
-- Headless smoke: `npm run smoke` (no console errors, reaches `mode === 'playing'`, casts every art).
-- Screenshots/clips: `npm run shot -- <name>` / `npx tsx scripts/clip.ts` (from #2). Training
-  Grounds (`?play=1&training=1`) is the canonical place to verify combat changes.
-- Debug API: `window.__aurelith` in dev or with `?debug=1`. Production without the flag must not
-  expose it.
+- Unit tests: `npm run test` (Vitest, `tests/`).
+- Headless smoke: `npm run smoke`. Boots a production preview, enters the sandbox,
+  casts all 13 spells + 11 Tidal forms via the debug API, asserts no console errors, checks
+  `mode === 'playing'`, and checks that a production build **without** `?debug=1` does not expose
+  `window.__aurelith`. `SMOKE_URL=http://100.117.44.99:4180 npm run smoke` tests a deploy.
+- Screenshots: `npm run shot -- hud-default -- --frames 30` → `docs/shots/hud-default.jpg`.
+  Options: `--url`, `--setup "<js>"`, `--frames`, `--size 1280x720`, `--out`, `--query`.
+- Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
+  `.shots/<name>/frame-*.png` (plus `docs/shots/<name>.gif` with ffmpeg).
+- HUD footprint: `npx tsx scripts/hud-metrics.ts` (arrives in #8).
+- Training Grounds (`?play=1&training=1`) is the canonical place to verify combat changes.
+
+### URL flags
+
+`?play=1` boots straight into gameplay; `class=mage|warrior|ranger`, `hero=seraphine|elian`,
+`sandbox=1`, `training=1`, `seed=<int>`, `debug=1` (perf HUD + API), `quality=low|med|high`,
+`mute=1`.
+
+### Debug API (`window.__aurelith`, dev or `?debug=1` only)
+
+```js
+const a = window.__aurelith;
+a.state();                    // mode, fps, p50/p95, drawCalls, player, enemies, cooldowns
+a.start({ classId: 'mage', hero: 'seraphine', sandbox: true });
+a.cast('starfall', { target: { x: 4, z: 12 }, charge: 0.8 });
+a.castTidal(3);               // enters the stance automatically
+a.teleport(x, z); a.spawnEnemy('golem', x, z); a.damageWorld('crater', { radius: 5 });
+a.setSeed(42); a.setTimeScale(0.25); a.perf();
+a.pause(); await a.step(30);  // deterministic frame stepping for captures
+a.camera({ x: 0, y: 8, z: 24 }, { x: 0, y: 1, z: 0 }); a.clearCamera();
+await a.screenshotReady(2);
+```
+
+The perf HUD (`?debug=1`) shows fps, frame ms, p50/p95, draw calls, triangles, geometries,
+textures and JS heap. Production builds are tree-shaken so the API is only installed when the
+flag is present.
+

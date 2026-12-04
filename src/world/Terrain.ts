@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rand } from '../core/rng';
 import { clamp, distToSegment, fbm2, hash3, lerp, noise2, ridged2, smoothstep } from './noise';
 import { PAL, SUN_DIR } from './palette';
 
@@ -955,7 +956,7 @@ export class Terrain {
     const r = Math.max(1.2, Math.min(5.4, radius));
     const d = Math.max(0.06, Math.min(1.15, depth)) * this.craterDepthScale(x, z);
     if (d < 0.055) return false;
-    const crater: TerrainCrater = { x, z, radius: r, depth: d, seed: Math.random() * Math.PI * 2 };
+    const crater: TerrainCrater = { x, z, radius: r, depth: d, seed: rand() * Math.PI * 2 };
     this.craters.push(crater);
 
     const extent = r * 1.95;
