@@ -285,6 +285,43 @@ async function main(): Promise<void> {
     if (saveAfter !== SENTINEL) throw new Error('training run modified the main save');
     p('training: main save untouched');
 
+    // ---- Locomotion and flight (#11) ------------------------------------
+    // Real key events at a fixed step: run, jump, dash, then take off, bank
+    // and land (flight must not regress with the new ground controller).
+    await debug(tpage, `(async () => { __a.training.clear(); __a.teleport(0, 25); __a.pause(); await __a.step(5); })()`);
+    await tpage.keyboard.down('KeyW');
+    const ran = await debug<{ speed: number }>(tpage, `(async () => { await __a.step(30); return __a.state().locomotion; })()`);
+    await tpage.keyboard.press('Space');
+    const hopped = await debug<{ airborne: boolean }>(tpage, `(async () => { await __a.step(12); return __a.state().locomotion; })()`);
+    await tpage.keyboard.press('ShiftLeft');
+    const dashed = await debug<{ dashing: boolean }>(tpage, `(async () => { await __a.step(2); return __a.state().locomotion; })()`);
+    await tpage.keyboard.up('KeyW');
+    await debug(tpage, `(async () => { await __a.step(60); })()`);
+    if (ran.speed < 4) throw new Error(`hero did not run (speed ${ran.speed})`);
+    if (!hopped.airborne) throw new Error('jump did not leave the ground');
+    if (!dashed.dashing) throw new Error('dash did not trigger');
+    await tpage.keyboard.press('KeyF');
+    await debug(tpage, `(async () => { await __a.step(20); })()`);
+    await tpage.keyboard.down('KeyW');
+    await tpage.keyboard.down('KeyD');
+    const banked = await debug<{ flying: boolean; pos: { x: number; z: number } }>(
+      tpage,
+      `(async () => { const a = __a.state().player.pos; await __a.step(60); const l = __a.state(); return { flying: l.locomotion.flying, pos: { x: l.player.pos.x - a.x, z: l.player.pos.z - a.z } }; })()`,
+    );
+    await tpage.keyboard.up('KeyW');
+    await tpage.keyboard.up('KeyD');
+    await tpage.keyboard.press('KeyF');
+    const landed = await debug<{ flying: boolean; frames: number; mode: string }>(
+      tpage,
+      `(async () => { let f = 0; while (__a.state().locomotion.flying && f < 600) { await __a.step(10); f += 10; } const s = __a.state(); __a.resume(); return { flying: s.locomotion.flying, frames: f, mode: s.mode }; })()`,
+    );
+    p(
+      `locomotion: run ${ran.speed.toFixed(2)} m/s · jump ✓ · dash ✓ · flight banked ${Math.hypot(banked.pos.x, banked.pos.z).toFixed(1)} m · landed after ${landed.frames} frames`,
+    );
+    if (!banked.flying) throw new Error('flight did not take off');
+    if (Math.hypot(banked.pos.x, banked.pos.z) < 3) throw new Error('flight did not move while banking');
+    if (landed.flying || landed.mode !== 'playing') throw new Error('flight did not land');
+
     // Production without ?debug=1 must not expose the API.
     if (errors.length > 0) {
       failed = true;

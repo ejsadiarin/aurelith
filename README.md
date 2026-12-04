@@ -47,7 +47,9 @@ npm run preview    # serve the production build
 
 | Input | Action |
 | --- | --- |
-| `WASD` / click ground | Walk |
+| `WASD` / click ground | Run (eases in and out; reversing at a sprint skids into a pivot) |
+| Hold `Ctrl` | Walk |
+| Hold `Shift` | Sprint (after the tap-dash) |
 | Click a Hollow | Mark it, then click again to strike |
 | Click scenery | Break trees, boulders, pillars and cottages |
 | Left-drag after `9` | Draw the path of a Cleave |
@@ -67,8 +69,8 @@ npm run preview    # serve the production build
 | `Space` / `C` in flight | Rise / dive |
 | `Shift` in flight | Hold to boost |
 | `Q` | Aegis Ward |
-| `Shift` | Dash forward on the ground (0.5s cooldown) |
-| `Space` | Jump |
+| `Shift` (tap) | Dash: a low lunge with afterimages (0.5 s cooldown) |
+| `Space` | Jump (hold for full height, tap for a hop; buffered just before landing) |
 | `E` | Awaken a Halo Stone / enter the arch |
 | `I` | Reliquary (press again to close) |
 | `K` | Constellation (press again to close) |

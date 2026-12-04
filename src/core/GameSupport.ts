@@ -52,6 +52,22 @@ export interface GameStateSnapshot {
   timeScale: number;
   seed: number;
   zone: 'valley' | 'training';
+  locomotion: {
+    speed: number;
+    vx: number;
+    vz: number;
+    heading: number;
+    facing: number;
+    gait: string;
+    pivoting: boolean;
+    airborne: boolean;
+    jumpHeight: number;
+    windup: number;
+    squash: number;
+    lean: number;
+    dashing: boolean;
+    flying: boolean;
+  };
   paused: boolean;
   inCombat: boolean;
 }

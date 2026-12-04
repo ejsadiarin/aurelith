@@ -256,6 +256,7 @@ export class Game extends TrainingMode {
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
     this.airborne = false;
+    this.resetLocomotion();
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
@@ -395,6 +396,7 @@ export class Game extends TrainingMode {
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
     this.airborne = false;
+    this.resetLocomotion();
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
@@ -495,6 +497,22 @@ export class Game extends TrainingMode {
       timeScale: this.timeScale,
       seed: getSeed(),
       zone: this.world.zone,
+      locomotion: {
+        speed: this.loco.speed,
+        vx: this.loco.vx,
+        vz: this.loco.vz,
+        heading: this.loco.heading,
+        facing: this.playerFacing,
+        gait: this.loco.gait,
+        pivoting: this.loco.pivoting,
+        airborne: this.airborne,
+        jumpHeight: this.jumpOffset,
+        windup: this.jumpWindup,
+        squash: this.landSquash,
+        lean: this.bodyPitch,
+        dashing: Boolean(this.dash),
+        flying: this.flight.active,
+      },
       paused: this.debugPaused,
       inCombat: this.inCombat,
     };
@@ -590,6 +608,7 @@ export class Game extends TrainingMode {
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
     this.airborne = false;
+    this.resetLocomotion();
     this.debugNeedsRender = true;
   }
 

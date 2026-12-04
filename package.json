@@ -15,7 +15,8 @@
     "smoke": "tsx scripts/smoke.ts",
     "shot": "tsx scripts/shot.ts",
     "clip": "tsx scripts/clip.ts",
-    "hud:metrics": "tsx scripts/hud-metrics.ts"
+    "hud:metrics": "tsx scripts/hud-metrics.ts",
+    "loco:metrics": "tsx scripts/locomotion-metrics.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

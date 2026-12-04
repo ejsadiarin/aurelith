@@ -248,6 +248,7 @@ export class InputController extends EncounterDirector {
         const dy = event.clientY - this.lastPointer.y;
         this.lastPointer.set(event.clientX, event.clientY);
         this.cameraYaw -= dx * 0.0045;
+        this.cameraInputTimer = 0;
         this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0028, 0.19, 0.95);
       }
     };

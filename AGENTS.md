@@ -24,7 +24,10 @@ and walk beneath the Crownless Arch.
 | `src/core/Game.ts` | composition root: update order, run lifecycle, panels, debug API (<700 lines) |
 | `src/core/GameBase.ts` | shared state, construction, save, perf and debug primitives |
 | `src/core/CameraDirector.ts` | follow/title/intro/victory camera, FOV/roll kicks, trauma shake |
-| `src/core/PlayerController.ts` | locomotion, facing, jump, dash and flight integration |
+| `src/core/PlayerController.ts` | locomotion input/collision, facing, jump, dash, body lean, flight integration |
+| `src/game/Locomotion.ts` | pure locomotion model + `LOCOMOTION` tuning (accel, gaits, turn rates, pivot, slopes, jump, dash) |
+| `src/core/cameraMath.ts` | critically damped `smoothDamp` springs and framerate-independent sway |
+| `src/visuals/Afterimages.ts` | pooled dash afterimage ghosts |
 | `src/core/InputController.ts` | keyboard/pointer intents, targeting, aim markers, click-to-move |
 | `src/core/ChargeController.ts`, `src/core/CleaveDrawer.ts` | charge-hold and Cleave gesture state machines |
 | `src/core/EncounterDirector.ts` | shrines, boss, interaction, HUD presentation, loot, death/respawn |
@@ -131,6 +134,10 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
   `.shots/<name>/frame-*.png` (plus `docs/shots/<name>.gif` with ffmpeg).
 - HUD footprint: `npm run hud:metrics` (asserts total ≤9%, hotbar ≤3.5%, text ≥11px).
+- Locomotion feel: `npm run loco:metrics` drives real key events at a fixed 60 Hz step and logs
+  the velocity curve, 0→jog rise (0.15–0.25 s), walk/sprint speeds, the sprint pivot (sideways
+  frames ≤ 2), jump anticipation/apex/variable height and the dash. Tuning lives in `LOCOMOTION`
+  (`src/game/Locomotion.ts`).
 - **Training Grounds (`?play=1&training=1`) is the canonical place to verify combat tickets.**
   Spawn dummies, toggle rules and read the DPS meter through the debug API (below). The smoke
   test also enters the Grounds from the title button, hits every dummy type, checks the hitbox

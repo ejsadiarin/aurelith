@@ -1,76 +1,29 @@
 import * as THREE from 'three';
-import { AudioDirector } from '../audio/Audio';
-import { DetailLod, pruneShadowCasters } from './DetailLod';
-import { Mage } from '../visuals/Mage';
-import { SpellVfx } from '../visuals/Vfx';
-import { World } from '../world/World';
-import type { BreakableTarget } from '../world/Destruction';
-import { EnemyManager, type Enemy } from '../game/Enemies';
-import { FlightController } from '../game/Flight';
-import {
-  SPELLS,
-  TIDAL_FORMS,
-  TIDAL_MODE_DRAIN,
-  TIDAL_MODE_DURATION,
-  createItem,
-  itemScore,
-} from '../game/content';
-import { Pilgrim } from '../game/Pilgrim';
-import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
-import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
-import { UI, type QuestState } from '../ui/UI';
-import { PerfHud } from '../ui/PerfHud';
-import { createRenderer, renderPixelRatio } from './Renderer';
-import { PostFx } from './PostFx';
-import { getSeed, rand, setSeed } from './rng';
-import { rollDamage as rollDamageRoll } from '../combat/damage';
-import { CombatScheduler } from '../combat/CombatScheduler';
-import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
-import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
-import type { HitInfo } from '../game/Enemies';
-import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
+import { HERO_CLASSES } from '../game/classes';
+import { BASE_MOVE_SPEED } from '../game/Pilgrim';
+import { LOCOMOTION, LocomotionModel, arrivalSpeed, timeToLand } from '../game/Locomotion';
+import { Afterimages } from '../visuals/Afterimages';
+import { PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, distanceXZ, dampAngle } from './GameSupport';
 import { CameraDirector } from './CameraDirector';
 
+const _intent = { dirX: 0, dirZ: 0, magnitude: 0 };
+const _landAt = new THREE.Vector3();
+
 /**
- * Locomotion feel, facing, jump, dash, flight integration and the hero animation hand-off.
- * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
+ * Locomotion feel (#11 Part A), facing, jump, dash, flight integration and
+ * the hero animation hand-off. Ground movement runs through
+ * `LocomotionModel` (acceleration, gaits, turn limits, pivots, slopes); this
+ * layer adds input, collision, jumping, dashing and body lean.
  */
 export class PlayerController extends CameraDirector {
-  protected updateMovement(dt: number): number {
-    if (!this.pilgrim || this.pilgrim.dead) return 0;
-    if (this.heroFreeze > 0) {
-      this.heroFreeze = Math.max(0, this.heroFreeze - dt);
-      return 0;
-    }
-    if (this.flight.active) return this.updateFlight(dt);
-    this.updateJump(dt);
-    if (this.dash) {
-      const dash = this.dash;
-      dash.t += dt;
-      const u = Math.min(1, dash.t / dash.dur);
-      const ease = 1 - (1 - u) * (1 - u) * (1 - u);
-      this.playerPos.x = THREE.MathUtils.lerp(dash.from.x, dash.to.x, ease);
-      this.playerPos.z = THREE.MathUtils.lerp(dash.from.z, dash.to.z, ease);
-      this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z) + this.jumpOffset;
-      this.playerFacing = Math.atan2(dash.to.x - dash.from.x, dash.to.z - dash.from.z);
-      this.dashEmit -= dt;
-      if (this.dashEmit <= 0 && u < 0.92) {
-        this.dashEmit = 0.045;
-        this.vfx.stepTrail(this.playerPos, this.dashColor);
-      }
-      if (u >= 1) {
-        this.dash = null;
-        this.vfx.streakBurst(this.playerPos, this.dashColor, 0.85, 6);
-      }
-      return 9.2 * (1 - u * 0.55);
-    }
+  /** Camera-relative WASD, or the click-to-move target with arrival. */
+  protected readMoveIntent(): typeof _intent {
     let dx = 0;
     let dz = 0;
     const forwardX = -Math.sin(this.cameraYaw);
     const forwardZ = -Math.cos(this.cameraYaw);
     const rightX = Math.cos(this.cameraYaw);
     const rightZ = -Math.sin(this.cameraYaw);
-
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) {
       dx += forwardX;
       dz += forwardZ;
@@ -87,66 +40,180 @@ export class PlayerController extends CameraDirector {
       dx -= rightX;
       dz -= rightZ;
     }
-
-    const usingKeys = Math.hypot(dx, dz) > 0.01;
-    if (usingKeys) {
+    _intent.magnitude = 0;
+    if (Math.hypot(dx, dz) > 0.01) {
       this.moveTarget = null;
+      _intent.magnitude = 1;
     } else if (this.moveTarget) {
       dx = this.moveTarget.x - this.playerPos.x;
       dz = this.moveTarget.z - this.playerPos.z;
-      if (Math.hypot(dx, dz) < 0.24) {
+      const distance = Math.hypot(dx, dz);
+      if (distance < 0.06) {
         this.moveTarget = null;
-        return 0;
+      } else {
+        const cruise = LocomotionModel.gaitSpeed({ walk: false, sprint: false, speedScale: this.speedScale() });
+        _intent.magnitude = Math.min(1, arrivalSpeed(distance) / Math.max(0.01, cruise));
       }
     }
-
     const length = Math.hypot(dx, dz);
-    if (length < 0.001) {
-      const ground = this.world.heightAt(this.playerPos.x, this.playerPos.z);
-      this.playerPos.y = this.airborne
-        ? ground + this.jumpOffset
-        : THREE.MathUtils.damp(this.playerPos.y, ground, 18, dt);
+    _intent.dirX = length > 1e-6 ? dx / length : 0;
+    _intent.dirZ = length > 1e-6 ? dz / length : 0;
+    return _intent;
+  }
+
+  /** Class/gear speed relative to the base, with charge and stance modifiers. */
+  protected speedScale(): number {
+    if (!this.pilgrim) return 1;
+    return (
+      (this.pilgrim.stats.moveSpeed / BASE_MOVE_SPEED) *
+      (this.chargeState.active ? 0.68 : 1) *
+      (this.tidalTimer > 0 ? 1.1 : 1)
+    );
+  }
+
+  /** Ground grade (rise over run) along a heading, sampled ±0.9 m. */
+  protected sampleGrade(heading: number): number {
+    const ax = Math.sin(heading) * 0.9;
+    const az = Math.cos(heading) * 0.9;
+    const ahead = this.world.heightAt(this.playerPos.x + ax, this.playerPos.z + az);
+    const behind = this.world.heightAt(this.playerPos.x - ax, this.playerPos.z - az);
+    return (ahead - behind) / 1.8;
+  }
+
+  protected updateMovement(dt: number): number {
+    if (!this.pilgrim || this.pilgrim.dead) return 0;
+    if (this.heroFreeze > 0) {
+      this.heroFreeze = Math.max(0, this.heroFreeze - dt);
       return 0;
     }
-    dx /= length;
-    dz /= length;
-    const speed = this.pilgrim.stats.moveSpeed * (this.chargeState.active ? 0.68 : 1) * (this.tidalTimer > 0 ? 1.1 : 1);
-    const arrival = this.moveTarget
-      ? 0.28 + 0.72 * smoothstep(Math.min(1, distanceXZ(this.playerPos, this.moveTarget) / 1.6))
-      : 1;
-    const step = speed * dt * arrival;
-    let nextX = THREE.MathUtils.clamp(this.playerPos.x + dx * step, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    if (this.flight.active) {
+      this.loco.reset(this.playerFacing);
+      return this.updateFlight(dt);
+    }
+    const shift = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    this.sprintHold = shift ? this.sprintHold + dt : 0;
+    this.updateJump(dt);
+    if (this.dash) return this.updateDash(dt);
+
+    const intent = this.readMoveIntent();
+    const grounded = !this.airborne;
+    const walk = this.keys.has('ControlLeft') || this.keys.has('ControlRight');
+    this.groundGrade = grounded ? this.sampleGrade(this.loco.heading) : 0;
+    this.loco.step(
+      {
+        dirX: intent.dirX,
+        dirZ: intent.dirZ,
+        magnitude: intent.magnitude,
+        walk,
+        sprint: !walk && this.sprintHold > LOCOMOTION.sprintHoldDelay,
+        speedScale: this.speedScale(),
+        grade: this.groundGrade,
+        grounded,
+      },
+      dt,
+    );
+    if (this.loco.pivoting && this.loco.speed > LOCOMOTION.pivot.minSpeed * 0.92 && this.dashEmit <= 0) {
+      // Skid dust as the sprint bites into the ground.
+      this.vfx.jumpDust(this.playerPos.clone(), 0xe9d3a8, 0.7);
+      this.dashEmit = 0.12;
+    }
+    this.dashEmit = Math.max(0, this.dashEmit - dt);
+
+    let nextX = THREE.MathUtils.clamp(this.playerPos.x + this.loco.vx * dt, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
     let nextZ = THREE.MathUtils.clamp(
-      this.playerPos.z + dz * step,
+      this.playerPos.z + this.loco.vz * dt,
       PLAYER_BOUNDS.zMin,
       PLAYER_BOUNDS.zMax,
     );
-
     if (this.moveTarget) {
-      const remaining = Math.hypot(this.moveTarget.x - nextX, this.moveTarget.z - nextZ);
-      if (remaining < 0.2) {
+      const before = distanceXZ(this.playerPos, this.moveTarget);
+      const after = Math.hypot(this.moveTarget.x - nextX, this.moveTarget.z - nextZ);
+      if (after < 0.08 || (before < 0.6 && after > before)) {
         nextX = this.moveTarget.x;
         nextZ = this.moveTarget.z;
         this.moveTarget = null;
+        this.loco.halt();
       }
     }
 
-    const nextHeight = this.world.heightAt(nextX, nextZ);
-    const currentHeight = this.world.heightAt(this.playerPos.x, this.playerPos.z);
-    // Keep the pilgrim off near-vertical cliff faces while allowing rolling meadow slopes.
-    const slope = Math.abs(nextHeight - currentHeight) / Math.max(0.001, step);
-    if (slope < 2.1) {
-      this.playerPos.x = nextX;
-      this.playerPos.z = nextZ;
-      this.playerPos.y = this.airborne
-        ? nextHeight + this.jumpOffset
-        : THREE.MathUtils.damp(this.playerPos.y, nextHeight, 24, dt);
-      this.playerFacing = Math.atan2(dx, dz);
-      return speed * arrival;
+    const run = Math.hypot(nextX - this.playerPos.x, nextZ - this.playerPos.z);
+    const currentGround = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    let nextGround = this.world.heightAt(nextX, nextZ);
+    // Keep the pilgrim off near-vertical cliff faces; rolling slopes are fine.
+    if (grounded && run > 1e-5 && (nextGround - currentGround) / run > 2.1) {
+      this.loco.halt();
+      this.moveTarget = null;
+      nextX = this.playerPos.x;
+      nextZ = this.playerPos.z;
+      nextGround = currentGround;
     }
-    if (this.moveTarget) this.moveTarget = null;
-    this.playerFacing = Math.atan2(dx, dz);
-    return 0;
+    this.playerPos.x = nextX;
+    this.playerPos.z = nextZ;
+    this.resolveVertical(nextGround, dt);
+    if (this.loco.speed > 0.05 || this.loco.pivoting) this.playerFacing = this.loco.heading;
+    return this.loco.speed;
+  }
+
+  /** Clear locomotion, jump and lean state (new journey, respawn, teleport). */
+  protected resetLocomotion(): void {
+    this.loco.reset(this.playerFacing);
+    this.jumpWindup = 0;
+    this.jumpBuffer = 0;
+    this.coyoteTimer = 0;
+    this.sprintHold = 0;
+    this.airY = this.playerPos.y;
+    this.landSquash = 0;
+    this.landSquashVelocity = 0;
+    this.bodyPitch = 0;
+    this.bodyPitchVelocity = 0;
+    this.bodyRoll = 0;
+    this.groundGrade = 0;
+    if (this.mage) this.mage.root.scale.set(1, 1, 1);
+  }
+
+  /** Airborne integration against the ground, ledges and landings. */
+  protected resolveVertical(ground: number, dt: number): void {
+    if (this.airborne) {
+      if (this.airY <= ground) {
+        this.land(ground);
+      } else {
+        this.playerPos.y = this.airY;
+        this.jumpOffset = this.airY - ground;
+      }
+      return;
+    }
+    if (this.playerPos.y - ground > LOCOMOTION.jump.ledgeDrop) {
+      // Ran off an edge: fall, with coyote time to still jump.
+      this.airborne = true;
+      this.airY = this.playerPos.y;
+      this.jumpVelocity = 0;
+      this.jumpCut = true;
+      this.coyoteTimer = LOCOMOTION.jump.coyote;
+      this.jumpOffset = this.airY - ground;
+      return;
+    }
+    this.playerPos.y = THREE.MathUtils.damp(this.playerPos.y, ground, 24, dt);
+  }
+
+  protected land(ground: number): void {
+    const fall = Math.max(0, -this.jumpVelocity);
+    this.airborne = false;
+    this.jumpOffset = 0;
+    this.jumpVelocity = 0;
+    this.playerPos.y = ground;
+    this.landSquashVelocity += Math.min(3.4, 0.7 + fall * 0.3);
+    const heavy = fall > LOCOMOTION.jump.heavyLanding;
+    _landAt.copy(this.playerPos);
+    this.vfx.jumpDust(_landAt.clone(), 0xf0e2c4, heavy ? 2.1 : 1 + fall * 0.04);
+    if (heavy) {
+      this.kickVelocity.y -= 0.4 + Math.min(0.8, (fall - LOCOMOTION.jump.heavyLanding) * 0.08);
+      this.addTrauma(0.08 + Math.min(0.12, fall * 0.008));
+      this.audio.impact(false);
+    }
+    if (this.jumpBuffer > 0) {
+      this.jumpBuffer = 0;
+      this.launchJump();
+    }
   }
 
   protected updateFacing(dt: number): void {
@@ -171,25 +238,36 @@ export class PlayerController extends CameraDirector {
     this.mageLod.update(this.camera.position.distanceTo(this.playerPos));
     this.mage.root.position.copy(this.playerPos);
     this.mage.setFacing(this.playerFacing, false);
-    const jumpLean = this.airborne
-      ? THREE.MathUtils.clamp(this.jumpVelocity * 0.014, -0.07, 0.075)
-      : 0;
+
+    // Whole-body lean: into acceleration, into the slope, with the jump arc
+    // and flight pitch. A slightly underdamped spring so it settles alive.
+    const grounded = !this.airborne && !this.flight.active;
+    const jumpLean = this.airborne ? THREE.MathUtils.clamp(this.jumpVelocity * 0.014, -0.07, 0.075) : 0;
     const flightLean = this.flightPitch * this.flightAmount;
-    this.mage.root.rotation.x = THREE.MathUtils.damp(
-      this.mage.root.rotation.x,
-      jumpLean + flightLean,
-      8.5,
-      dt,
-    );
-    this.mage.root.rotation.z = THREE.MathUtils.damp(
-      this.mage.root.rotation.z,
-      this.flightBank * this.flightAmount,
-      7.5,
-      dt,
-    );
+    const accelLean = grounded ? THREE.MathUtils.clamp(this.loco.accel * 0.0034, -0.11, 0.075) : 0;
+    const slopeLean = grounded
+      ? THREE.MathUtils.clamp(Math.atan(this.groundGrade) * 0.3, -LOCOMOTION.slope.maxTilt, LOCOMOTION.slope.maxTilt)
+      : 0;
+    const pitchTarget = jumpLean + flightLean + accelLean + slopeLean;
+    this.bodyPitchVelocity += (-(this.bodyPitch - pitchTarget) * 150 - this.bodyPitchVelocity * 17) * dt;
+    this.bodyPitch += this.bodyPitchVelocity * dt;
+    this.mage.root.rotation.x = this.bodyPitch;
+    const turnBank = grounded
+      ? THREE.MathUtils.clamp(-this.loco.angularVelocity * this.loco.speed * 0.012, -0.21, 0.21)
+      : 0;
+    this.bodyRoll = THREE.MathUtils.damp(this.bodyRoll, this.flightBank * this.flightAmount + turnBank, 7.5, dt);
+    this.mage.root.rotation.z = this.bodyRoll;
+
+    // Anticipation crouch and landing squash on a spring.
+    const squashTarget = this.jumpWindup > 0 ? 0.1 : 0;
+    this.landSquashVelocity += (-(this.landSquash - squashTarget) * 330 - this.landSquashVelocity * 21) * dt;
+    this.landSquash = THREE.MathUtils.clamp(this.landSquash + this.landSquashVelocity * dt, -0.12, 0.24);
+    this.mage.root.scale.set(1 + this.landSquash * 0.42, 1 - this.landSquash, 1 + this.landSquash * 0.42);
+
     if (this.castTimer > 0) this.castTimer = Math.max(0, this.castTimer - dt);
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    const dashU = this.dash ? Math.min(1, this.dash.t / this.dash.dur) : 1;
     this.mage.update(dt, this.elapsed, {
       speed: this.flight.active ? this.flightSpeed : this.playerSpeed,
       casting: this.castTimer > 0 ? this.castKind : null,
@@ -197,7 +275,11 @@ export class PlayerController extends CameraDirector {
       flight: this.flightAmount,
       flightBank: this.flightBank,
       flightPitch: this.flightPitch,
+      air: this.airborne && !this.flight.active ? 1 : 0,
+      airVelocity: this.jumpVelocity,
+      lunge: this.dash ? 1 - dashU * 0.5 : 0,
     });
+    this.afterimages?.update(dt);
 
     if (this.pilgrim) {
       let alpha = 1;
@@ -214,15 +296,23 @@ export class PlayerController extends CameraDirector {
   }
 
   protected updateJump(dt: number): void {
-    if (!this.airborne) return;
-    this.jumpVelocity -= 16.5 * dt;
-    this.jumpOffset += this.jumpVelocity * dt;
-    if (this.jumpOffset <= 0) {
-      this.jumpOffset = 0;
-      this.jumpVelocity = 0;
-      this.airborne = false;
-      this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 1.2);
+    this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    if (this.jumpWindup > 0) {
+      this.jumpWindup -= dt;
+      if (this.jumpWindup <= 0) {
+        this.jumpWindup = 0;
+        this.launchJump();
+      }
     }
+    if (!this.airborne) return;
+    // Variable height: letting go early trims the rest of the rise.
+    if (!this.jumpCut && this.jumpCutAllowed && this.jumpVelocity > 0 && !this.keys.has('Space')) {
+      this.jumpVelocity *= LOCOMOTION.jump.releaseCut;
+      this.jumpCut = true;
+    }
+    this.jumpVelocity -= LOCOMOTION.jump.gravity * dt;
+    this.airY += this.jumpVelocity * dt;
   }
 
   protected jump(): void {
@@ -235,13 +325,35 @@ export class PlayerController extends CameraDirector {
     ) {
       return;
     }
-    if (this.airborne) {
+    if (this.airborne && this.coyoteTimer <= 0) {
+      // About to land: buffer the jump instead of taking wing.
+      const ground = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+      if (
+        this.jumpVelocity <= 0 &&
+        timeToLand(this.airY - ground, this.jumpVelocity) <= LOCOMOTION.jump.buffer
+      ) {
+        this.jumpBuffer = LOCOMOTION.jump.buffer;
+        return;
+      }
       this.enterFlight(true);
       return;
     }
+    if (this.jumpWindup > 0) return;
+    // From a standstill, crouch first; from a run (or a coyote fall), go now.
+    if (this.airborne || this.loco.speed > 1 || this.dash) this.launchJump();
+    else this.jumpWindup = LOCOMOTION.jump.anticipation;
+  }
+
+  protected launchJump(): void {
+    const ground = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     this.airborne = true;
-    this.jumpVelocity = 5.6;
-    this.jumpOffset = 0.001;
+    this.airY = Math.max(this.playerPos.y, ground);
+    this.jumpVelocity = LOCOMOTION.jump.velocity;
+    this.jumpOffset = this.airY - ground + 0.001;
+    this.jumpCut = false;
+    this.jumpCutAllowed = this.keys.has('Space');
+    this.coyoteTimer = 0;
+    this.landSquashVelocity -= 1.5;
     this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 0.85);
     this.audio.jump();
   }
@@ -280,6 +392,8 @@ export class PlayerController extends CameraDirector {
     this.airborne = false;
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
+    this.jumpWindup = 0;
+    this.jumpBuffer = 0;
     const ground = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     this.playerPos.y = Math.max(this.playerPos.y, ground + 1.35);
     const heading = this.cameraYaw + Math.PI;
@@ -351,11 +465,47 @@ export class PlayerController extends CameraDirector {
     this.flightPitch = 0;
     this.flightSpeed = 0;
     this.flightBoosting = false;
+    this.loco.reset(this.playerFacing);
     this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
     this.vfx.flightLand(this.playerPos.clone(), FLIGHT_COLOR);
     this.audio.jump();
     this.ui.showTutorial('The wind sets you down. Press F to take flight again.', 3600);
     this.showPlayerStatus('TOUCHED DOWN');
+  }
+
+  /** Dash: an eased lunge with afterimages; momentum carries into the run. */
+  protected updateDash(dt: number): number {
+    const dash = this.dash;
+    if (!dash) return 0;
+    dash.t += dt;
+    const u = Math.min(1, dash.t / dash.dur);
+    const ease = 1 - (1 - u) * (1 - u) * (1 - u);
+    this.playerPos.x = THREE.MathUtils.lerp(dash.from.x, dash.to.x, ease);
+    this.playerPos.z = THREE.MathUtils.lerp(dash.from.z, dash.to.z, ease);
+    this.resolveVertical(this.world.heightAt(this.playerPos.x, this.playerPos.z), dt);
+    const heading = Math.atan2(dash.to.x - dash.from.x, dash.to.z - dash.from.z);
+    this.playerFacing = heading;
+    this.dashEmit -= dt;
+    if (this.dashEmit <= 0 && u < 0.92) {
+      this.dashEmit = 0.045;
+      this.vfx.stepTrail(this.playerPos, this.dashColor);
+    }
+    this.dashGhostTimer -= dt;
+    if (this.dashGhostTimer <= 0 && u < 0.95) {
+      this.dashGhostTimer = LOCOMOTION.dash.duration / LOCOMOTION.dash.ghosts;
+      this.afterimages?.spawn(this.dashColor);
+    }
+    if (u >= 1) {
+      this.dash = null;
+      this.vfx.streakBurst(this.playerPos, this.dashColor, 0.85, 6);
+      // Hand the lunge's momentum back to the run instead of stopping dead.
+      const moving = this.readMoveIntent().magnitude > 0;
+      const carry = moving
+        ? LocomotionModel.gaitSpeed({ walk: false, sprint: this.sprintHold > 0, speedScale: this.speedScale() })
+        : 2.4;
+      this.loco.carry(heading, carry);
+    }
+    return 9.2 * (1 - u * 0.55);
   }
 
   protected performShiftDash(): void {
@@ -369,36 +519,15 @@ export class PlayerController extends CameraDirector {
     ) {
       return;
     }
-    let dx = 0;
-    let dz = 0;
-    const forwardX = -Math.sin(this.cameraYaw);
-    const forwardZ = -Math.cos(this.cameraYaw);
-    const rightX = Math.cos(this.cameraYaw);
-    const rightZ = -Math.sin(this.cameraYaw);
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) {
-      dx += forwardX;
-      dz += forwardZ;
+    const intent = this.readMoveIntent();
+    let dx = intent.dirX;
+    let dz = intent.dirZ;
+    if (intent.magnitude <= 0 || Math.hypot(dx, dz) < 0.01) {
+      // No direction held: lunge the way the hero faces.
+      dx = Math.sin(this.playerFacing);
+      dz = Math.cos(this.playerFacing);
     }
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) {
-      dx -= forwardX;
-      dz -= forwardZ;
-    }
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) {
-      dx += rightX;
-      dz += rightZ;
-    }
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) {
-      dx -= rightX;
-      dz -= rightZ;
-    }
-    if (Math.hypot(dx, dz) < 0.01) {
-      dx = -Math.sin(this.cameraYaw);
-      dz = -Math.cos(this.cameraYaw);
-    }
-    const length = Math.hypot(dx, dz) || 1;
-    dx /= length;
-    dz /= length;
-    const distance = 3.4;
+    const distance = LOCOMOTION.dash.distance;
     const from = this.playerPos.clone();
     const nextX = THREE.MathUtils.clamp(
       this.playerPos.x + dx * distance,
@@ -413,11 +542,17 @@ export class PlayerController extends CameraDirector {
     const to = new THREE.Vector3(nextX, this.world.heightAt(nextX, nextZ), nextZ);
     this.playerFacing = Math.atan2(dx, dz);
     this.moveTarget = null;
+    this.jumpWindup = 0;
     this.dashColor = HERO_CLASSES[this.pilgrim.classId].dashColor;
-    this.dash = { from, to, t: 0, dur: 0.14 };
+    this.dash = { from, to, t: 0, dur: LOCOMOTION.dash.duration };
     this.dashEmit = 0;
-    this.dashCooldown = 0.5;
+    this.dashGhostTimer = 0;
+    this.dashCooldown = LOCOMOTION.dash.cooldown;
     this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.12);
+    if (!this.afterimages) {
+      this.afterimages = new Afterimages(this.scene, this.mage.root, LOCOMOTION.dash.ghosts, LOCOMOTION.dash.ghostLife);
+      this.disposers.push(() => this.afterimages?.dispose());
+    }
     this.vfx.stepTrail(from, this.dashColor);
     this.vfx.streakBurst(from, this.dashColor, 0.55, 4);
     this.audio.dash();

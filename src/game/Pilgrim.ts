@@ -21,6 +21,8 @@ import type {
 } from './types';
 
 const SAVE_KEY = 'aurelith.save.v1';
+/** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
+export const BASE_MOVE_SPEED = 6.35;
 const SAVE_VERSION = 1;
 export const INVENTORY_SIZE = 12;
 
@@ -285,7 +287,7 @@ export class Pilgrim {
     const cooldownReduction = clamp(gear.haste / 100 * 0.35 + (has('zenith') ? 0.12 : 0), 0, 0.42);
     const mpRegen = (2.6 + this.level * 0.35 + (has('well') ? 2 : 0)) * (0.75 + cls.manaMul * 0.25);
     const hpRegen = maxHp * 0.035;
-    const moveSpeed = 6.35 * (1 + gear.move / 100) * cls.moveMul;
+    const moveSpeed = BASE_MOVE_SPEED * (1 + gear.move / 100) * cls.moveMul;
 
     return {
       power: gear.power,

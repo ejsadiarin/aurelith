@@ -267,6 +267,7 @@ export class EncounterDirector extends TidalStance {
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
     this.airborne = false;
+    this.resetLocomotion();
     this.fovKick = 0;
     this.rollKick = 0;
     this.camera.position.copy(this.getFollowPosition());
@@ -559,6 +560,7 @@ export class EncounterDirector extends TidalStance {
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
     this.airborne = false;
+    this.resetLocomotion();
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
@@ -615,6 +617,7 @@ export class EncounterDirector extends TidalStance {
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
     this.airborne = false;
+    this.resetLocomotion();
     this.fovKick = 0;
     this.rollKick = 0;
     this.camera.position.copy(this.getFollowPosition());

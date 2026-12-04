@@ -1,34 +1,6 @@
 import * as THREE from 'three';
-import { AudioDirector } from '../audio/Audio';
-import { DetailLod, pruneShadowCasters } from './DetailLod';
-import { Mage } from '../visuals/Mage';
-import { SpellVfx } from '../visuals/Vfx';
-import { World } from '../world/World';
-import type { BreakableTarget } from '../world/Destruction';
-import { EnemyManager, type Enemy } from '../game/Enemies';
-import { FlightController } from '../game/Flight';
-import {
-  SPELLS,
-  TIDAL_FORMS,
-  TIDAL_MODE_DRAIN,
-  TIDAL_MODE_DURATION,
-  createItem,
-  itemScore,
-} from '../game/content';
-import { Pilgrim } from '../game/Pilgrim';
-import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
-import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
-import { UI, type QuestState } from '../ui/UI';
-import { PerfHud } from '../ui/PerfHud';
-import { createRenderer, renderPixelRatio } from './Renderer';
-import { PostFx } from './PostFx';
-import { getSeed, rand, setSeed } from './rng';
-import { rollDamage as rollDamageRoll } from '../combat/damage';
-import { CombatScheduler } from '../combat/CombatScheduler';
-import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
-import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
-import type { HitInfo } from '../game/Enemies';
-import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
+import { INTRO_DURATION, _vecA, _vecB, _vecC, _vecD, smoothstep, dampAngle } from './GameSupport';
+import { cameraSway, smoothDampVec3 } from './cameraMath';
 import { GameBase } from './GameBase';
 
 /**
@@ -43,6 +15,7 @@ export class CameraDirector extends GameBase {
   }
 
   protected updateTitleCamera(dt: number, immediate: boolean): void {
+    this.cameraFollowLive = false;
     const center = this.world.locations.start;
     const sway = Math.sin(this.elapsed * 0.13) * 1.35;
     const desiredX = center.x + 2.4 + sway;
@@ -62,6 +35,7 @@ export class CameraDirector extends GameBase {
   }
 
   protected updateIntroCamera(dt: number): void {
+    this.cameraFollowLive = false;
     const progress = smoothstep(this.introTime / INTRO_DURATION);
     const follow = _vecD.copy(this.getFollowPosition());
     const look = _vecC.copy(this.playerPos).add(_vecB.set(0, 1.55, 0));
@@ -88,21 +62,50 @@ export class CameraDirector extends GameBase {
   }
 
   protected updateFollowCamera(dt: number, slow: boolean): void {
+    const playing = this.mode === 'playing';
     const pullTarget =
-      this.flight.active && this.mode === 'playing'
+      this.flight.active && playing
         ? 1.2 + Math.min(1.8, this.flightSpeed * 0.045)
         : 0;
     this.flightCameraPull = THREE.MathUtils.damp(this.flightCameraPull, pullTarget, 3.4, dt);
+    // Sprinting eases the camera back so the extra speed reads.
+    this.sprintPull = THREE.MathUtils.damp(
+      this.sprintPull,
+      playing && !this.flight.active && this.loco.gait === 'sprint' ? 1.15 : 0,
+      2.6,
+      dt,
+    );
     this.cameraDistance = THREE.MathUtils.damp(
       this.cameraDistance,
-      this.cameraDistanceTarget + this.flightCameraPull,
+      this.cameraDistanceTarget + this.flightCameraPull + this.sprintPull,
       this.flight.active ? 4.2 : 8,
       dt,
     );
-    const damping = 1 - Math.exp(-(slow ? 2.1 : 6.2) * dt);
-    const lookDamping = 1 - Math.exp(-(slow ? 2.8 : 8.5) * dt);
+
+    // Auto re-centre behind a click-to-move run after 2 s without camera input.
+    this.cameraInputTimer += dt;
+    if (
+      this.cameraRecenter &&
+      playing &&
+      !this.flight.active &&
+      this.moveTarget &&
+      this.loco.speed > 1.5 &&
+      this.cameraInputTimer > 2
+    ) {
+      this.cameraYaw = dampAngle(this.cameraYaw, this.loco.heading + Math.PI, 1.1, dt);
+    }
+
+    // Critically damped follow (#11): the base position springs toward the
+    // rig; shake and kick are layered on top and never fed back into it.
+    if (!this.cameraFollowLive) {
+      this.cameraBase.copy(this.camera.position);
+      this.cameraBaseVelocity.set(0, 0, 0);
+      this.cameraLookVelocity.set(0, 0, 0);
+      this.cameraFollowLive = true;
+    }
     const desired = this.getFollowPosition();
-    this.camera.position.lerp(desired, damping);
+    smoothDampVec3(this.cameraBase, desired, this.cameraBaseVelocity, slow ? 0.42 : 0.14, dt);
+    this.camera.position.copy(this.cameraBase);
 
     if (this.flight.active && this.flightSpeed > 0.6) {
       const inv = 1 / Math.max(0.001, Math.hypot(this.flight.velocity.x, this.flight.velocity.z));
@@ -112,9 +115,11 @@ export class CameraDirector extends GameBase {
         Math.min(0.25, this.flight.velocity.y * 0.02),
         this.flight.velocity.z * inv * lead,
       );
-    } else if (this.mode === 'playing' && this.playerSpeed > 0.35) {
-      const lead = Math.min(1, this.playerSpeed / 6.35) * 0.55;
-      this.cameraLeadTarget.set(Math.sin(this.playerFacing) * lead, 0, Math.cos(this.playerFacing) * lead);
+    } else if (playing && this.loco.speed > 0.35) {
+      // Look ahead along the actual velocity, not the raw facing.
+      const lead = Math.min(0.95, this.loco.speed * 0.11);
+      const inv = 1 / Math.max(0.001, this.loco.speed);
+      this.cameraLeadTarget.set(this.loco.vx * inv * lead, 0, this.loco.vz * inv * lead);
     } else {
       this.cameraLeadTarget.set(0, 0, 0);
     }
@@ -124,11 +129,7 @@ export class CameraDirector extends GameBase {
       .copy(this.playerPos)
       .add(_vecA.set(0, 1.55, 0))
       .add(this.cameraLead);
-    this.cameraLookTarget.lerp(_vecB, lookDamping);
-
-    if (this.mode === 'playing' && this.pilgrim && !this.pilgrim.dead) {
-      this.cameraLookTarget.x += Math.sin(this.elapsed * 1.6) * 0.035;
-    }
+    smoothDampVec3(this.cameraLookTarget, _vecB, this.cameraLookVelocity, slow ? 0.32 : 0.1, dt);
 
     // Trauma² shake with smooth multi-frequency noise (no per-frame jitter).
     this.trauma = Math.max(0, this.trauma - 1.6 * dt);
@@ -151,7 +152,10 @@ export class CameraDirector extends GameBase {
     this.kickVelocity.z += kickAccelZ * dt;
     this.kickOffset.addScaledVector(this.kickVelocity, dt);
     this.camera.position.add(this.kickOffset);
-    this.camera.lookAt(this.cameraLookTarget);
+    // Idle sway is a pure function of time applied at lookAt (framerate-independent).
+    _vecC.copy(this.cameraLookTarget);
+    if (playing && this.pilgrim && !this.pilgrim.dead) _vecC.x += cameraSway(this.elapsed);
+    this.camera.lookAt(_vecC);
     if (trauma > 0.0001) {
       const t = this.elapsed;
       this.camera.rotateX(Math.sin(t * 31.7 + 0.9) * trauma * 0.01);
@@ -203,6 +207,7 @@ export class CameraDirector extends GameBase {
   }
 
   protected updateVictoryCamera(dt: number): void {
+    this.cameraFollowLive = false;
     const orbit = this.elapsed * 0.045;
     const desired = _vecA.set(
       this.playerPos.x + Math.sin(orbit) * 10.5,

@@ -42,6 +42,12 @@ export interface MageMotion {
   flightBank?: number;
   /** Forward lean in radians; positive leans into travel. Optional. */
   flightPitch?: number;
+  /** 0..1 airborne (jump/fall) blend: legs stop cycling and tuck. */
+  air?: number;
+  /** Vertical speed while airborne, m/s (positive rising). */
+  airVelocity?: number;
+  /** 0..1 dash lunge: torso drives forward, legs split, arms sweep back. */
+  lunge?: number;
 }
 
 type CastKind = 'bolt' | 'nova' | 'beam' | 'heal';
@@ -366,6 +372,9 @@ export class Mage {
   private moveW = 0;
   private runW = 0;
   private speedSmoothed = 0;
+  private airW = 0;
+  private airRise = 0;
+  private lungeW = 0;
   private flightW = 0;
   private flightBank = 0;
   private flightPitch = 0;
@@ -6669,6 +6678,9 @@ export class Mage {
     this.moveW = damp(this.moveW, clamp(speed / 1.35, 0, 1) * gait, 8, dt);
     this.runW = damp(this.runW, clamp((speed - 2.5) / 2.3, 0, 1) * gait, 5.5, dt);
     this.stanceW = damp(this.stanceW, 1, 3.4, dt);
+    this.airW = damp(this.airW, clamp(motion.air ?? 0, 0, 1), (motion.air ?? 0) > this.airW ? 16 : 22, dt);
+    this.airRise = damp(this.airRise, clamp((motion.airVelocity ?? 0) / 5, -1, 1), 10, dt);
+    this.lungeW = damp(this.lungeW, clamp(motion.lunge ?? 0, 0, 1), (motion.lunge ?? 0) > this.lungeW ? 30 : 9, dt);
 
     const stride = lerp(0.92, 1.6, this.runW);
     if (speed > 0.035 && this.flightW < 0.985) {
@@ -7282,9 +7294,54 @@ export class Mage {
     }
     this.spin.rotation.y = this.castSpin;
 
+    // ---- jump and dash overlays (#11) ------------------------------------
+    // Airborne: the gait fades, knees tuck on the way up and reach for the
+    // ground on the way down. Dash: a low forward lunge with arms swept back.
+    const air = this.airW;
+    const rise = this.airRise;
+    const lunge = this.lungeW;
+    let airFootLZ = 0;
+    let airFootLY = 0;
+    let airFootRZ = 0;
+    let airFootRY = 0;
+    if (air > 0.001) {
+      const tuck = air * (0.55 + 0.45 * Math.max(0, rise));
+      const reach = air * Math.max(0, -rise);
+      airFootLZ = 0.16 * tuck - 0.04 * reach;
+      airFootLY = 0.2 * tuck + 0.02 * reach;
+      airFootRZ = -0.12 * tuck + 0.06 * reach;
+      airFootRY = 0.1 * tuck + 0.03 * reach;
+      torsoPitch += 0.06 * air - 0.05 * reach;
+      chestPitch += 0.04 * air;
+      headPitch -= 0.05 * air;
+      armLUpperX -= 0.22 * tuck;
+      armLUpperZ += 0.32 * air;
+      armLElbowX -= 0.2 * air;
+      armRUpperZ -= 0.14 * air;
+      clavLZ += 0.05 * air;
+      clavRZ -= 0.04 * air;
+    }
+    if (lunge > 0.001) {
+      hipY -= 0.11 * lunge;
+      hipPitch += 0.12 * lunge;
+      torsoPitch += 0.26 * lunge;
+      chestPitch += 0.12 * lunge;
+      headPitch -= 0.26 * lunge;
+      neckPitch -= 0.08 * lunge;
+      armLUpperX += 0.75 * lunge;
+      armLUpperZ += 0.16 * lunge;
+      armLElbowX += 0.12 * lunge;
+      armRUpperX += 0.45 * lunge;
+      armRUpperZ -= 0.1 * lunge;
+      staffPitch += 0.35 * lunge;
+      airFootLZ += 0.36 * lunge;
+      airFootRZ -= 0.5 * lunge;
+      airFootRY += 0.08 * lunge;
+    }
+
     // ---- leg IK ----------------------------------------------------------
     const stride = lerp(0.92, 1.6, run);
-    const amp = move;
+    const amp = move * (1 - 0.85 * air) * (1 - lunge);
     const lift = (0.06 + 0.09 * run) * move;
     this.computeFootCycle(phase / TAU, stride, lift, this.footData, 0);
     this.computeFootCycle((phase / TAU + 0.5) % 1, stride, lift, this.footData, 3);
@@ -7297,11 +7354,11 @@ export class Mage {
     const legLiftR = (0.12 + 0.01 * Math.sin(t * 1.8 + 1.6)) * fw;
     const legTrailL = (0.225 + 0.012 * Math.sin(t * 1.45)) * fw;
     const legTrailR = (0.19 + 0.01 * Math.sin(t * 1.45 + 1.1)) * fw;
-    const footLZ = idleFootLZ * (1 - amp) + this.footData[0] * amp + dFootLZ * castW + stanceFootLZ - legTrailL;
-    const footLY = ANKLE_Y + this.footData[1] * amp + dFootLY * castW + legLiftL;
+    const footLZ = idleFootLZ * (1 - amp) + this.footData[0] * amp + dFootLZ * castW + stanceFootLZ - legTrailL + airFootLZ;
+    const footLY = ANKLE_Y + this.footData[1] * amp + dFootLY * castW + legLiftL + airFootLY;
     const footLPitch = this.footData[2] * amp + dFootLPitch * castW + 0.28 * fw;
-    const footRZ = idleFootRZ * (1 - amp) + this.footData[3] * amp + dFootRZ * castW + stanceFootRZ - legTrailR;
-    const footRY = ANKLE_Y + this.footData[4] * amp + dFootRY * castW + legLiftR;
+    const footRZ = idleFootRZ * (1 - amp) + this.footData[3] * amp + dFootRZ * castW + stanceFootRZ - legTrailR + airFootRZ;
+    const footRY = ANKLE_Y + this.footData[4] * amp + dFootRY * castW + legLiftR + airFootRY;
     const footRPitch = this.footData[5] * amp + dFootRPitch * castW + 0.24 * fw;
 
     const hipWorldY = hipY - 0.012;

@@ -31,6 +31,8 @@ import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } fr
 import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { FeedbackDirector, ProfileName, ImpactProfile } from '../combat/FeedbackDirector';
 import type { TrainingDirector } from '../training/TrainingDirector';
+import { LocomotionModel } from '../game/Locomotion';
+import type { Afterimages } from '../visuals/Afterimages';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 
@@ -121,6 +123,32 @@ export class GameBase {
   protected jumpOffset = 0;
   protected jumpVelocity = 0;
   protected airborne = false;
+  /** Ground locomotion model (#11): velocity, heading, gait, pivot. */
+  protected readonly loco = new LocomotionModel();
+  /** Absolute height while airborne; `jumpOffset` is derived from it. */
+  protected airY = 0;
+  protected jumpWindup = 0;
+  protected jumpBuffer = 0;
+  protected coyoteTimer = 0;
+  protected jumpCut = false;
+  protected jumpCutAllowed = false;
+  protected sprintHold = 0;
+  protected groundGrade = 0;
+  protected landSquash = 0;
+  protected landSquashVelocity = 0;
+  protected bodyPitch = 0;
+  protected bodyPitchVelocity = 0;
+  protected bodyRoll = 0;
+  protected afterimages: Afterimages | null = null;
+  protected dashGhostTimer = 0;
+  /** Camera smoothing state (#11). */
+  protected readonly cameraBase = new THREE.Vector3();
+  protected readonly cameraBaseVelocity = new THREE.Vector3();
+  protected readonly cameraLookVelocity = new THREE.Vector3();
+  protected cameraFollowLive = false;
+  protected cameraInputTimer = 0;
+  protected sprintPull = 0;
+  protected cameraRecenter = true;
   protected hitstop = 0;
   protected fovKick = 0;
   protected rollKick = 0;
@@ -276,6 +304,11 @@ export class GameBase {
         this.options.quality === 'low' ? 0.72 : this.options.quality === 'med' ? 0.86 : 1;
     }
     if (this.options.debugHud) this.perfHud = new PerfHud();
+    try {
+      this.cameraRecenter = localStorage.getItem('aurelith.camera.recenter') !== '0';
+    } catch {
+      /* storage may be unavailable */
+    }
 
     this.applyQualityScale();
   }

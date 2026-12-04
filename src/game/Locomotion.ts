@@ -1,0 +1,257 @@
+/**
+ * Ground locomotion model (#11 Part A). Pure and framework-free so the feel
+ * can be unit-tested: separate acceleration and deceleration, walk / jog /
+ * sprint gaits, a turn-rate limit on the velocity heading, a sprint pivot
+ * (skid, then turn) and slope-aware speed. The hero model faces the
+ * velocity heading, so the body never slides sideways.
+ */
+const DEG = Math.PI / 180;
+
+export const LOCOMOTION = {
+  /** Gait speeds in m/s before class and gear multipliers. */
+  walkSpeed: 2.2,
+  jogSpeed: 5.2,
+  sprintSpeed: 8.0,
+  /**
+   * Ground acceleration and deceleration in m/s². 26 gives a 0 → jog rise of
+   * 0.2 s (10–90% in 0.16 s), inside the 0.15–0.25 s target; 38 rose in 0.11 s
+   * and read as a snap.
+   */
+  accel: 26,
+  decel: 30,
+  airAccel: 12,
+  airDecel: 5,
+  /** Acceleration multiplier while the input points away from the heading. */
+  turnInPlacePenalty: 0.55,
+  /** Maximum heading turn rate per gait, rad/s. */
+  turnRate: { walk: 900 * DEG, jog: 720 * DEG, sprint: 420 * DEG },
+  /** Below this speed the heading snaps to the input (turn in place). */
+  snapTurnBelow: 1.1,
+  /** Shift must be held this long (after the tap-dash) to sprint. */
+  sprintHoldDelay: 0.25,
+  pivot: {
+    /** Input reversal that triggers a skid-and-turn. */
+    angle: 135 * DEG,
+    /** Only above this speed (sprinting) does a reversal skid. */
+    minSpeed: 6.2,
+    decel: 46,
+    /** Heading flips once the skid has bled down to this speed. */
+    exitSpeed: 1.4,
+  },
+  slope: {
+    /** Fractional slow-down at 35° uphill; scales linearly with angle. */
+    uphillPenalty: 0.25,
+    /** Fractional speed-up at 35° downhill. */
+    downhillBonus: 0.08,
+    referenceAngle: 35 * DEG,
+    /** Maximum visual body tilt into a slope. */
+    maxTilt: 8 * DEG,
+  },
+  jump: {
+    velocity: 6.1,
+    gravity: 17.5,
+    /** Upward velocity kept when the button is released early. */
+    releaseCut: 0.5,
+    coyote: 0.12,
+    buffer: 0.12,
+    /** Crouch before take-off from a standstill. */
+    anticipation: 0.06,
+    /** Fall speed above which a landing is heavy (camera dip, dust ring). */
+    heavyLanding: 6,
+    /** A drop larger than this while grounded becomes a fall. */
+    ledgeDrop: 0.45,
+  },
+  dash: {
+    distance: 3.4,
+    duration: 0.14,
+    cooldown: 0.5,
+    ghosts: 4,
+    ghostLife: 0.25,
+  },
+} as const;
+
+export type Gait = 'idle' | 'walk' | 'jog' | 'sprint';
+
+export interface LocomotionInput {
+  /** Desired direction on the ground plane; need not be normalised. */
+  dirX: number;
+  dirZ: number;
+  /** 0..1 throttle (analog stick, click-to-move arrival). */
+  magnitude: number;
+  walk: boolean;
+  sprint: boolean;
+  /** Class, gear, charge and stance multipliers. */
+  speedScale: number;
+  /** Ground grade along the heading (rise over run, positive uphill). */
+  grade: number;
+  grounded: boolean;
+}
+
+/** Speed multiplier for a ground grade (rise/run) along the direction of travel. */
+export function slopeSpeedFactor(grade: number): number {
+  const angle = Math.atan(grade);
+  const t = Math.min(1, Math.abs(angle) / LOCOMOTION.slope.referenceAngle);
+  return angle >= 0 ? 1 - LOCOMOTION.slope.uphillPenalty * t : 1 + LOCOMOTION.slope.downhillBonus * t;
+}
+
+export function wrapAngle(angle: number): number {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function approach(value: number, target: number, delta: number): number {
+  if (value < target) return Math.min(target, value + delta);
+  return Math.max(target, value - delta);
+}
+
+export class LocomotionModel {
+  vx = 0;
+  vz = 0;
+  /** Velocity heading (yaw, atan2(x, z)); the hero faces this. */
+  heading = Math.PI;
+  gait: Gait = 'idle';
+  /** True while a sprint reversal is skidding. */
+  pivoting = false;
+  /** Smoothed signed acceleration along the heading, m/s². */
+  accel = 0;
+  /** Smoothed heading angular velocity, rad/s. */
+  angularVelocity = 0;
+  private speedValue = 0;
+  private pivotHeading = 0;
+
+  get speed(): number {
+    return this.speedValue;
+  }
+
+  reset(heading: number): void {
+    this.vx = 0;
+    this.vz = 0;
+    this.speedValue = 0;
+    this.heading = heading;
+    this.gait = 'idle';
+    this.pivoting = false;
+    this.accel = 0;
+    this.angularVelocity = 0;
+  }
+
+  /** Hand momentum back to the model after a dash or landing. */
+  carry(heading: number, speed: number): void {
+    this.heading = heading;
+    this.speedValue = Math.max(0, speed);
+    this.vx = Math.sin(heading) * this.speedValue;
+    this.vz = Math.cos(heading) * this.speedValue;
+    this.pivoting = false;
+  }
+
+  /** Hard stop (blocked by a wall or cliff). */
+  halt(): void {
+    this.vx = 0;
+    this.vz = 0;
+    this.speedValue = 0;
+    this.pivoting = false;
+  }
+
+  /** Base gait speed for the input, before slope and arrival. */
+  static gaitSpeed(input: Pick<LocomotionInput, 'walk' | 'sprint' | 'speedScale'>): number {
+    const base = input.walk
+      ? LOCOMOTION.walkSpeed
+      : input.sprint
+        ? LOCOMOTION.sprintSpeed
+        : LOCOMOTION.jogSpeed;
+    return base * input.speedScale;
+  }
+
+  step(input: LocomotionInput, dt: number): void {
+    if (dt <= 0) return;
+    const L = LOCOMOTION;
+    const length = Math.hypot(input.dirX, input.dirZ);
+    const hasInput = length > 1e-4 && input.magnitude > 1e-3;
+    const before = this.speedValue;
+    const headingBefore = this.heading;
+
+    let target = 0;
+    if (hasInput) {
+      target =
+        LocomotionModel.gaitSpeed(input) *
+        Math.min(1, input.magnitude) *
+        (input.grounded ? slopeSpeedFactor(input.grade) : 1);
+    }
+
+    let speed = this.speedValue;
+    if (this.pivoting) {
+      // Skid along the old heading, then flip and drive out.
+      speed = approach(speed, 0, L.pivot.decel * dt);
+      if (speed <= L.pivot.exitSpeed) {
+        this.pivoting = false;
+        this.heading = this.pivotHeading;
+      }
+    } else if (hasInput) {
+      const desired = Math.atan2(input.dirX, input.dirZ);
+      const delta = wrapAngle(desired - this.heading);
+      if (
+        input.grounded &&
+        Math.abs(delta) > L.pivot.angle &&
+        speed > L.pivot.minSpeed
+      ) {
+        this.pivoting = true;
+        this.pivotHeading = desired;
+        speed = approach(speed, 0, L.pivot.decel * dt);
+      } else if (speed < L.snapTurnBelow) {
+        this.heading = desired;
+      } else {
+        const rate =
+          speed > L.jogSpeed * input.speedScale * 1.05
+            ? L.turnRate.sprint
+            : speed < (L.walkSpeed + 0.4) * input.speedScale
+              ? L.turnRate.walk
+              : L.turnRate.jog;
+        const turn = Math.max(-rate * dt, Math.min(rate * dt, delta));
+        this.heading = wrapAngle(this.heading + turn);
+      }
+      if (!this.pivoting) {
+        const offAxis = Math.abs(wrapAngle(desired - this.heading)) > Math.PI / 2;
+        let rate = target > speed ? (input.grounded ? L.accel : L.airAccel) : input.grounded ? L.decel : L.airDecel;
+        if (offAxis && target > speed) rate *= L.turnInPlacePenalty;
+        speed = approach(speed, target, rate * dt);
+      }
+    } else {
+      speed = approach(speed, 0, (input.grounded ? L.decel : L.airDecel) * dt);
+    }
+
+    this.speedValue = speed;
+    this.vx = Math.sin(this.heading) * speed;
+    this.vz = Math.cos(this.heading) * speed;
+
+    const k = 1 - Math.exp(-14 * dt);
+    this.accel += ((speed - before) / dt - this.accel) * k;
+    this.angularVelocity += (wrapAngle(this.heading - headingBefore) / dt - this.angularVelocity) * k;
+
+    const scale = Math.max(0.01, input.speedScale);
+    const normalized = speed / scale;
+    this.gait =
+      normalized < 0.15
+        ? 'idle'
+        : normalized <= L.walkSpeed + 0.35
+          ? 'walk'
+          : normalized <= L.jogSpeed + 0.4
+            ? 'jog'
+            : 'sprint';
+  }
+}
+
+/**
+ * Speed that still lets the hero stop exactly on a click-to-move target
+ * with the ground deceleration (v² = 2ad).
+ */
+export function arrivalSpeed(distance: number): number {
+  return Math.sqrt(2 * LOCOMOTION.decel * 0.85 * Math.max(0, distance));
+}
+
+/** Time until a body at `height` with upward `velocity` reaches the ground. */
+export function timeToLand(height: number, velocity: number, gravity: number = LOCOMOTION.jump.gravity): number {
+  // height + v t - g t² / 2 = 0
+  const disc = velocity * velocity + 2 * gravity * Math.max(0, height);
+  return (velocity + Math.sqrt(disc)) / gravity;
+}
