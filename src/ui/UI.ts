@@ -150,6 +150,10 @@ export class UI {
   private selectedHero: HeroId = 'seraphine';
   private sandboxChoice = false;
   private readonly spellSlots = Array.from(document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]'));
+  private readonly spellSlotsById = new Map<SpellId, HTMLButtonElement>();
+  private readonly slotCds = new Map<SpellId, HTMLElement>();
+  private readonly slotCdRatio = new Map<SpellId, number>();
+  private readonly slotCdLabel = new Map<SpellId, string>();
 
   private readonly titleScreen = byId('title-screen');
   private readonly bootScreen = byId('boot-screen');
@@ -286,8 +290,11 @@ export class UI {
   private lastDashCooldown = -1;
   private lastChargeRatio = -1;
   private tidalButtons: HTMLButtonElement[] = [];
+  private tidalCds: HTMLElement[] = [];
   private lastTidalRemaining = -1;
   private lastTidalCooldowns: number[] = [];
+  private hudIdleTimer = 0;
+  private hudInCombat = false;
   private lastFlightSpeed = -1;
   private lastFlightAltitude = -1;
   private lastFlightState = '';
@@ -318,6 +325,83 @@ export class UI {
     this.buildConstellation();
     this.buildSkillLines();
     this.buildTidalForms();
+    this.cacheHotbarRefs();
+    this.applyHudPreferences();
+  }
+
+  private cacheHotbarRefs(): void {
+    this.spellSlotsById.clear();
+    this.slotCds.clear();
+    for (const slot of this.spellSlots) {
+      const id = slot.dataset.spell as SpellId | undefined;
+      if (!id) continue;
+      this.spellSlotsById.set(id, slot);
+      const cd = slot.querySelector<HTMLElement>('.slot-cd');
+      if (cd) this.slotCds.set(id, cd);
+    }
+    this.tidalCds = this.tidalButtons.map((button) => button.querySelector<HTMLElement>('.tidal-cd') as HTMLElement);
+  }
+
+  private applyHudPreferences(): void {
+    let scale = 1;
+    let opacity = 1;
+    try {
+      const storedScale = Number(localStorage.getItem('aurelith.hud.scale'));
+      const storedOpacity = Number(localStorage.getItem('aurelith.hud.opacity'));
+      if (Number.isFinite(storedScale) && storedScale > 0) scale = storedScale;
+      if (Number.isFinite(storedOpacity) && storedOpacity > 0) opacity = storedOpacity;
+    } catch {
+      /* storage may be unavailable */
+    }
+    this.setHudScale(scale, false);
+    this.setHudOpacity(opacity, false);
+  }
+
+  setHudScale(value: number, persist = true): void {
+    const scale = Math.max(0.75, Math.min(1.4, Number.isFinite(value) ? value : 1));
+    document.documentElement.style.setProperty('--hud-scale', scale.toFixed(3));
+    if (persist) {
+      try {
+        localStorage.setItem('aurelith.hud.scale', String(scale));
+      } catch {
+        /* noop */
+      }
+    }
+  }
+
+  setHudOpacity(value: number, persist = true): void {
+    const opacity = Math.max(0.35, Math.min(1, Number.isFinite(value) ? value : 1));
+    document.documentElement.style.setProperty('--hud-opacity', opacity.toFixed(3));
+    if (persist) {
+      try {
+        localStorage.setItem('aurelith.hud.opacity', String(opacity));
+      } catch {
+        /* noop */
+      }
+    }
+  }
+
+  /** Full-opacity HUD for a moment after keyboard/pointer activity. */
+  wakeHud(): void {
+    document.body.classList.remove('hud-idle');
+    window.clearTimeout(this.hudIdleTimer);
+    if (this.hudInCombat) return;
+    this.hudIdleTimer = window.setTimeout(() => {
+      if (!this.hudInCombat) document.body.classList.add('hud-idle');
+    }, 4000);
+  }
+
+  private scheduleHudIdle(inCombat: boolean): void {
+    this.hudInCombat = inCombat;
+    window.clearTimeout(this.hudIdleTimer);
+    document.body.classList.toggle('hud-in-combat', inCombat);
+    if (inCombat) {
+      document.body.classList.remove('hud-idle');
+      return;
+    }
+    this.hudIdleTimer = window.setTimeout(() => {
+      if (!this.hudInCombat) document.body.classList.add('hud-idle');
+    }, 4000);
   }
 
   setPilgrim(pilgrim: Pilgrim): void {
@@ -952,6 +1036,7 @@ export class UI {
       this.lastCombatFlag = inCombat;
       this.combatState.textContent = inCombat ? 'IN BATTLE' : 'AT PEACE';
       this.combatState.classList.toggle('in-combat', inCombat);
+      this.scheduleHudIdle(inCombat);
     }
     const lowHealth = hpRatio < 0.3 && !pilgrim.dead;
     if (this.lastLowHealth !== lowHealth) {
@@ -971,8 +1056,13 @@ export class UI {
       const unlocked = pilgrim.abilityUnlocked(spellId);
       slot.classList.toggle('locked', !unlocked);
       slot.classList.remove('no-mana');
+      const cd = this.slotCds.get(spellId);
       if (!unlocked) {
-        slot.querySelector('.slot-cd')?.setAttribute('style', '');
+        if (cd) {
+          cd.style.background = 'transparent';
+          cd.dataset.cd = '';
+        }
+        this.slotCdRatio.set(spellId, 0);
         this.spellReady.set(spellId, false);
         continue;
       }
@@ -980,15 +1070,23 @@ export class UI {
         const baseCooldown = spellId === 'bolt' ? pilgrim.basicCooldown : meta.cooldown;
         const effectiveCooldown = Math.max(0.1, baseCooldown * (1 - pilgrim.stats.cooldownReduction));
         const ratio = Math.max(0, Math.min(1, pilgrim.cooldowns[spellId] / effectiveCooldown));
-        const cd = slot.querySelector<HTMLElement>('.slot-cd');
-        if (cd) {
-          cd.style.background = `conic-gradient(rgba(4, 14, 17, .76) ${ratio * 360}deg, transparent 0deg)`;
-          cd.dataset.cd = pilgrim.cooldowns[spellId].toFixed(1);
+        const rounded = Math.round(ratio * 100) / 100;
+        if (cd && this.slotCdRatio.get(spellId) !== rounded) {
+          this.slotCdRatio.set(spellId, rounded);
+          cd.style.background = `conic-gradient(rgba(4, 14, 17, .8) ${rounded * 360}deg, transparent 0deg)`;
+        }
+        const label = pilgrim.cooldowns[spellId] >= 1
+          ? String(Math.ceil(pilgrim.cooldowns[spellId]))
+          : pilgrim.cooldowns[spellId].toFixed(1);
+        if (cd && this.slotCdLabel.get(spellId) !== label) {
+          this.slotCdLabel.set(spellId, label);
+          cd.dataset.cd = label;
         }
         slot.classList.add('cooling');
       } else {
-        const cd = slot.querySelector<HTMLElement>('.slot-cd');
-        if (cd) {
+        if (cd && this.slotCdRatio.get(spellId) !== 0) {
+          this.slotCdRatio.set(spellId, 0);
+          this.slotCdLabel.set(spellId, '');
           cd.style.background = 'transparent';
           cd.dataset.cd = '';
         }
@@ -1011,7 +1109,7 @@ export class UI {
   }
 
   pulseSpell(spell: SpellId): void {
-    const slot = document.querySelector<HTMLElement>(`.spell-slot[data-spell="${spell}"]`);
+    const slot = this.spellSlotsById.get(spell) ?? document.querySelector<HTMLElement>(`.spell-slot[data-spell="${spell}"]`);
     if (!slot) return;
     slot.classList.remove('cast-pulse');
     void slot.offsetWidth;
@@ -1145,9 +1243,10 @@ export class UI {
     if (!active) {
       this.lastTidalRemaining = -1;
       this.lastTidalCooldowns.length = 0;
-      for (const button of this.tidalButtons) {
+      for (let i = 0; i < this.tidalButtons.length; i += 1) {
+        const button = this.tidalButtons[i];
         button.classList.remove('cooling', 'no-mana', 'cast-pulse');
-        const cd = button.querySelector<HTMLElement>('.tidal-cd');
+        const cd = this.tidalCds[i];
         if (cd) cd.textContent = '';
       }
       return;
@@ -1168,7 +1267,7 @@ export class UI {
       if (Math.abs((this.lastTidalCooldowns[i] ?? -1) - ratio) < 0.01) continue;
       this.lastTidalCooldowns[i] = ratio;
       button.classList.toggle('cooling', ratio > 0.01);
-      const cd = button.querySelector<HTMLElement>('.tidal-cd');
+      const cd = this.tidalCds[i];
       if (cd) {
         cd.textContent = ratio > 0.01 ? remainingTime.toFixed(1) : '';
       }
@@ -1181,7 +1280,7 @@ export class UI {
     this.tidalForms.innerHTML = TIDAL_FORMS.map(
       (form, index) => `<button class="tidal-form" type="button" data-form="${index}" data-ui title="${form.name} — ${form.description} · ${form.cost} Focus · ${form.cooldown}s cooldown" aria-label="${form.name}, key ${keys[index]}">
         <span class="tidal-key">${keys[index]}</span>
-        <span class="tidal-glyph">${String(index + 1).padStart(2, '0')}</span>
+        <span class="tidal-glyph"><svg><use href="#i-tide-${index + 1}"></use></svg></span>
         <span class="tidal-name">${form.shortName}</span>
         <span class="tidal-cd"></span>
       </button>`,

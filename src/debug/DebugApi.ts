@@ -42,6 +42,10 @@ export interface AurelithDebugApi {
   perf: () => ReturnType<Game['debugPerf']>;
   hits: () => ReturnType<Game['debugHits']>;
   setMuted: (muted: boolean) => void;
+  spawnBoss: () => number;
+  setHudScale: (scale: number) => void;
+  setHudOpacity: (opacity: number) => void;
+  charge: (spell: 'rasengan' | 'zoltraak' | 'thunder', ratio?: number) => void;
 }
 
 const KEY = ['__', 'aurelith'].join('');
@@ -66,6 +70,10 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     perf: () => game.debugPerf(),
     hits: () => game.debugHits(),
     setMuted: (muted) => game.debugSetMuted(muted),
+    spawnBoss: () => game.debugSpawnBoss(),
+    setHudScale: (scale) => game.debugSetHudScale(scale),
+    setHudOpacity: (opacity) => game.debugSetHudOpacity(opacity),
+    charge: (spell, ratio) => game.debugCharge(spell, ratio),
   };
 
   Object.defineProperty(window, KEY, {

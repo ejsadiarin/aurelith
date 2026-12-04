@@ -482,6 +482,33 @@ export class GameBase {
     if (this.pilgrim) this.pilgrim.muted = muted;
   }
 
+  debugCharge(spell: 'rasengan' | 'zoltraak' | 'thunder', ratio = 0.8): void {
+    this.chargeState.begin(spell);
+    this.chargeState.setRatio(ratio);
+    this.ui.wakeHud();
+    this.ui.setCharge({
+      kind: spell,
+      label: spell === 'rasengan' ? 'Rasengan' : spell === 'zoltraak' ? 'Zoltraak' : 'Thunderclap',
+      hint: 'Release',
+      ratio: this.chargeState.ratio,
+    });
+    this.debugNeedsRender = true;
+  }
+
+  debugSpawnBoss(): number {
+    const boss = this.enemies.spawnBoss(this.pilgrim?.level ?? 1);
+    this.debugNeedsRender = true;
+    return boss.id;
+  }
+
+  debugSetHudScale(scale: number): void {
+    this.ui.setHudScale(scale);
+  }
+
+  debugSetHudOpacity(opacity: number): void {
+    this.ui.setHudOpacity(opacity);
+  }
+
   protected suppressSave = false;
 
   protected save(): void {

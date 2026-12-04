@@ -20,8 +20,10 @@ per-icon authors credited below and in the title-screen credits. No login-walled
 
 ## Icon credits (CC BY 3.0)
 
-Icons from [game-icons.net](https://game-icons.net) are credited here per author as they are added:
+Ability, Tidal-form and utility icons are **original inline SVG** authored in `index.html` for
+AURELITH, so no third-party attribution is required. Any future game-icons.net additions must be
+credited per author here and on the title screen.
 
 | icon | author | source |
 | --- | --- | --- |
-| _(none yet — #8 adds the ability icon set)_ | | |
+| _(none yet — original inline SVG sprite)_ | AURELITH | `index.html` |

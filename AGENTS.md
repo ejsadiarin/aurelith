@@ -124,7 +124,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   Options: `--url`, `--setup "<js>"`, `--frames`, `--size 1280x720`, `--out`, `--query`.
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
   `.shots/<name>/frame-*.png` (plus `docs/shots/<name>.gif` with ffmpeg).
-- HUD footprint: `npx tsx scripts/hud-metrics.ts` (arrives in #8).
+- HUD footprint: `npm run hud:metrics` (asserts total ≤9%, hotbar ≤3.5%, text ≥11px).
 - Training Grounds (`?play=1&training=1`) is the canonical place to verify combat changes.
 
 ### URL flags

@@ -32,6 +32,14 @@ export class ChargeController {
     return this.ratio;
   }
 
+  /** Test/harness helper: jump directly to a charge ratio. */
+  setRatio(value: number): void {
+    if (!this.spell) return;
+    const ratio = Math.max(0, Math.min(1, value));
+    this.ratio = ratio;
+    this.time = MAX[this.spell] * ratio;
+  }
+
   /** Consume the active spell, returning it with its ratio. */
   take(): { spell: ChargeSpell; ratio: number } | null {
     if (!this.spell) return null;

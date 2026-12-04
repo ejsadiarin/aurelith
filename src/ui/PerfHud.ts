@@ -17,7 +17,7 @@ export interface PerfSample {
 
 const STYLE = `
 #aurelith-perf {
-  position: fixed; z-index: 9999; top: 8px; left: 8px;
+  position: fixed; z-index: 9999; top: 72px; left: 8px;
   min-width: 176px; padding: 7px 9px;
   font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #dff7ea; background: rgba(9, 24, 22, .72);

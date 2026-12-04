@@ -41,6 +41,7 @@ export class InputController extends EncounterDirector {
 
     const keydown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented) return;
+      this.ui.wakeHud();
       if (event.code === 'Escape') {
         const handled = this.ui.handleEscape();
         if (!handled && this.mode === 'playing') this.ui.openPanel('journal');
@@ -176,6 +177,7 @@ export class InputController extends EncounterDirector {
     };
 
     const pointerdown = (event: PointerEvent): void => {
+      this.ui.wakeHud();
       if (this.mode === 'title' || this.mode === 'dead' || this.mode === 'victory') return;
       if (this.ui.hasOpenPanel()) return;
       if (event.button === 2) {
