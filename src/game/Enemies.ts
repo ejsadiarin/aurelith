@@ -41,6 +41,17 @@ export interface Enemy {
   flashTimer: number;
   summons: number;
   specialTimer: number;
+  lastHit?: HitInfo;
+}
+
+export type HitWeight = 'light' | 'medium' | 'heavy' | 'cataclysm';
+
+/** Optional damage context used by feedback, knockback and the event bus. */
+export interface HitInfo {
+  dir: THREE.Vector3;
+  point: THREE.Vector3;
+  weight: HitWeight;
+  source: string;
 }
 
 interface EnemyHealthBar {
@@ -449,8 +460,9 @@ export class EnemyManager {
     this.vfx.nova(_v1.set(boss.pos.x, boss.pos.y + 1, boss.pos.z), 0xff8f6a, 6.5);
   }
 
-  damage(enemy: Enemy, amount: number, crit: boolean): boolean {
+  damage(enemy: Enemy, amount: number, crit: boolean, info?: HitInfo): boolean {
     if (!enemy.alive || enemy.dying) return false;
+    if (info) enemy.lastHit = info;
     const rounded = Math.max(1, Math.round(amount));
     enemy.hp = Math.max(0, enemy.hp - rounded);
     enemy.flashTimer = 0.13;

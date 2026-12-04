@@ -40,6 +40,7 @@ export interface AurelithDebugApi {
   clearCamera: () => void;
   screenshotReady: (frames?: number) => Promise<void>;
   perf: () => ReturnType<Game['debugPerf']>;
+  hits: () => ReturnType<Game['debugHits']>;
   setMuted: (muted: boolean) => void;
 }
 
@@ -63,6 +64,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     clearCamera: () => game.debugClearCamera(),
     screenshotReady: (frames = 2) => game.debugScreenshotReady(frames),
     perf: () => game.debugPerf(),
+    hits: () => game.debugHits(),
     setMuted: (muted) => game.debugSetMuted(muted),
   };
 

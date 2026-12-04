@@ -28,6 +28,10 @@ import { UI, type QuestState } from '../ui/UI';
 import { PerfHud } from '../ui/PerfHud';
 import { getSeed, rand, setSeed } from './rng';
 import { rollDamage as rollDamageRoll } from '../combat/damage';
+import { CombatScheduler } from '../combat/CombatScheduler';
+import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
+import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
+import type { HitInfo } from '../game/Enemies';
 
 type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
 
@@ -349,6 +353,17 @@ export class Game {
   private destroyed = false;
 
   private readonly options: GameOptions;
+  readonly events = new TypedEventBus<CombatEventMap>();
+  readonly scheduler = new CombatScheduler();
+  private debugHitCount = 0;
+  private debugHitLog: Array<{
+    source: string;
+    weight: HitWeight;
+    amount: number;
+    crit: boolean;
+    dir: { x: number; y: number; z: number };
+    point: { x: number; y: number; z: number };
+  }> = [];
   private timeScale = 1;
   private debugPaused = false;
   private debugPendingSteps = 0;
@@ -1131,6 +1146,7 @@ export class Game {
       this.updateCombatState(dt);
       this.updateWard(dt);
       this.updateStrikes(dt);
+      this.scheduler.update(dt);
       this.enemies.update(dt, this.elapsed, this.playerPos, Boolean(this.pilgrim && !this.pilgrim.dead), this.camera);
       this.updatePendingBeams(dt);
       this.updatePendingNovas(dt);
@@ -1791,6 +1807,11 @@ export class Game {
     this.combatTimer = 5;
     this.pilgrim.startCooldown('bolt', cls.basicCooldown);
     this.ui.pulseSpell('bolt');
+    this.events.emit('cast', {
+      id: 'basic',
+      source: 'player',
+      point: target.pos.clone(),
+    });
 
     if (cls.basicKind === 'cleave') {
       this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
@@ -1906,7 +1927,7 @@ export class Game {
       const targets = this.enemies.enemiesAlongLine(this.playerPos, beam.end, 1.6);
       for (const enemy of targets) {
         const { damage, crit } = this.rollDamage(beam.damage);
-        this.enemies.damage(enemy, damage, crit);
+        this.applyHit(enemy, damage, crit, 'beam', 'heavy');
       }
       this.audio.cast('beam');
       this.audio.impact(true);
@@ -1937,7 +1958,7 @@ export class Game {
       const targets = this.enemies.enemiesInRadius(center, nova.radius);
       for (const enemy of targets) {
         const { damage, crit } = this.rollDamage(nova.damage);
-        this.enemies.damage(enemy, damage, crit);
+        this.applyHit(enemy, damage, crit, 'nova', 'medium');
         enemy.slowFactor = 0.52;
         enemy.slowTimer = 3.2;
       }
@@ -1960,7 +1981,13 @@ export class Game {
         this.vfx.impact(strike.center, strike.color, strike.scale ?? 0.52);
         let killed = false;
         if (strike.enemy?.alive) {
-          killed = this.enemies.damage(strike.enemy, strike.baseDamage, Boolean(strike.crit));
+          killed = this.applyHit(
+            strike.enemy,
+            strike.baseDamage,
+            Boolean(strike.crit),
+            'basic',
+            strike.heavy ? 'heavy' : strike.crit ? 'medium' : 'light',
+          );
         }
         this.world.damageDestruction(strike.center, 1.05, strike.baseDamage, {
           heavy: Boolean(strike.crit),
@@ -1989,7 +2016,9 @@ export class Game {
         let killedAny = false;
         for (const enemy of targets) {
           const { damage, crit } = this.rollDamage(strike.baseDamage);
-          if (this.enemies.damage(enemy, damage, crit)) killedAny = true;
+          if (this.applyHit(enemy, damage, crit, 'strike', strike.heavy ? 'heavy' : 'medium')) {
+            killedAny = true;
+          }
         }
         this.world.damageDestruction(strike.center, strike.radius, strike.baseDamage, {
           heavy: strike.heavy,
@@ -2015,6 +2044,70 @@ export class Game {
       this.pilgrim.stats.critMultiplier,
       rand,
     );
+  }
+
+  /**
+   * Apply one damage instance: record hit context, notify the enemy manager
+   * and publish `hit` on the bus for feedback/audio/UI subscribers.
+   */
+  private applyHit(
+    enemy: Enemy,
+    amount: number,
+    crit: boolean,
+    source: string,
+    weight: HitWeight,
+  ): boolean {
+    const dir = new THREE.Vector3(enemy.pos.x - this.playerPos.x, 0, enemy.pos.z - this.playerPos.z);
+    if (dir.lengthSq() < 1e-6) {
+      dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
+    } else {
+      dir.normalize();
+    }
+    const info: HitInfo = {
+      dir,
+      point: new THREE.Vector3(
+        enemy.pos.x,
+        enemy.pos.y + enemy.model.height * 0.55,
+        enemy.pos.z,
+      ),
+      weight,
+      source,
+    };
+    const killed = this.enemies.damage(enemy, amount, crit, info);
+    this.events.emit('hit', {
+      target: enemy,
+      amount: Math.max(1, Math.round(amount)),
+      crit,
+      dir: dir.clone(),
+      point: info.point.clone(),
+      weight,
+      source,
+    });
+    this.debugHitCount += 1;
+    this.debugHitLog.push({
+      source,
+      weight,
+      amount: Math.max(1, Math.round(amount)),
+      crit,
+      dir: { x: dir.x, y: dir.y, z: dir.z },
+      point: { x: info.point.x, y: info.point.y, z: info.point.z },
+    });
+    if (this.debugHitLog.length > 40) this.debugHitLog.shift();
+    return killed;
+  }
+
+  debugHits(): {
+    count: number;
+    recent: Array<{
+      source: string;
+      weight: HitWeight;
+      amount: number;
+      crit: boolean;
+      dir: { x: number; y: number; z: number };
+      point: { x: number; y: number; z: number };
+    }>;
+  } {
+    return { count: this.debugHitCount, recent: [...this.debugHitLog] };
   }
 
   private castFromUI(spell: SpellId): void {
@@ -2077,6 +2170,7 @@ export class Game {
 
     const targetPos = this.getAimTarget(spell);
     if (!this.pilgrim.spendMana(meta.cost)) return;
+    this.events.emit('cast', { id: spell, source: 'player', point: targetPos.clone() });
 
     switch (spell) {
       case 'starfall':
@@ -2334,6 +2428,11 @@ export class Game {
       return false;
     }
     if (!this.pilgrim.spendMana(meta.cost)) return false;
+    this.events.emit('cast', {
+      id: spell,
+      source: 'player',
+      point: this.playerPos.clone(),
+    });
 
     if (spell === 'zoltraak') this.fireZoltraak(ratio);
     else if (spell === 'rasengan') this.fireRasengan(ratio);
@@ -2427,7 +2526,7 @@ export class Game {
     const targets = this.enemies.enemiesAlongLine(this.playerPos, end, charged ? 1.15 : 1.7);
     for (const enemy of targets) {
       const rolled = this.rollDamage(damage);
-      this.enemies.damage(enemy, rolled.damage, rolled.crit);
+      this.applyHit(enemy, rolled.damage, rolled.crit, 'zoltraak', charged ? 'heavy' : 'medium');
       enemy.slowFactor = Math.min(enemy.slowFactor, 0.78);
       enemy.slowTimer = Math.max(enemy.slowTimer, 0.8);
     }
@@ -2549,7 +2648,7 @@ export class Game {
       let step = 0;
       for (const enemy of hit) {
         const rolled = this.rollDamage(base * (1 - step * 0.13));
-        this.enemies.damage(enemy, rolled.damage, rolled.crit);
+        this.applyHit(enemy, rolled.damage, rolled.crit, 'thunder', 'medium');
         enemy.slowFactor = Math.min(enemy.slowFactor, 0.62);
         enemy.slowTimer = Math.max(enemy.slowTimer, 1.5);
         step += 1;
@@ -2779,11 +2878,12 @@ export class Game {
     this.castTimer = 0.62;
 
     const path = points.map((point) => ({ x: point.x, z: point.z }));
+    this.events.emit('cast', { id: 'cleave', source: 'player', point: points[points.length - 1].clone() });
     const damage = this.pilgrim.stats.spellPower * 4.6;
     const targets = this.enemiesAlongPath(points, 1.25);
     for (const enemy of targets) {
       const rolled = this.rollDamage(damage);
-      this.enemies.damage(enemy, rolled.damage, rolled.crit);
+      this.applyHit(enemy, rolled.damage, rolled.crit, 'cleave', 'heavy');
       enemy.slowFactor = Math.min(enemy.slowFactor, 0.72);
       enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
     }
@@ -2805,34 +2905,7 @@ export class Game {
   }
 
   private enemiesAlongPath(points: THREE.Vector3[], width: number): Enemy[] {
-    const out: Enemy[] = [];
-    const seen = new Set<number>();
-    for (const enemy of this.enemies.all) {
-      if (!enemy.alive) continue;
-      let distance = Infinity;
-      if (points.length === 1) {
-        distance = distanceXZ(points[0], enemy.pos);
-      } else {
-        for (let i = 1; i < points.length; i++) {
-          distance = Math.min(
-            distance,
-            distanceToSegmentXZ(
-              enemy.pos.x,
-              enemy.pos.z,
-              points[i - 1].x,
-              points[i - 1].z,
-              points[i].x,
-              points[i].z,
-            ),
-          );
-        }
-      }
-      if (distance <= width + enemy.radius && !seen.has(enemy.id)) {
-        seen.add(enemy.id);
-        out.push(enemy);
-      }
-    }
-    return out;
+    return resolveAlongPath(this.enemies.all, points, width);
   }
 
   private groundAtScreen(clientX: number, clientY: number): THREE.Vector3 | null {
@@ -2924,6 +2997,11 @@ export class Game {
       return;
     }
     if (!this.pilgrim.spendMana(form.cost)) return;
+    this.events.emit('cast', {
+      id: `tidal:${index}`,
+      source: 'player',
+      point: this.playerPos.clone(),
+    });
     this.tidalFormCooldowns[index] = Math.max(
       0.35,
       form.cooldown * (1 - this.pilgrim.stats.cooldownReduction),
@@ -2947,7 +3025,7 @@ export class Game {
     const damageTargets = (center: THREE.Vector3, radius: number, damage: number, slow = 0.8): void => {
       for (const enemy of this.enemies.enemiesInRadius(center, radius)) {
         const rolled = this.rollDamage(damage);
-        this.enemies.damage(enemy, rolled.damage, rolled.crit);
+        this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'medium');
         if (slow > 0) {
           enemy.slowFactor = Math.min(enemy.slowFactor, slow);
           enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
@@ -2961,7 +3039,7 @@ export class Game {
         const damage = base * 2.25;
         for (const enemy of this.enemiesInCone(origin, facing, 9.4, 1.15)) {
           const rolled = this.rollDamage(damage);
-          this.enemies.damage(enemy, rolled.damage, rolled.crit);
+          this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'light');
         }
         this.world.damageDestructionCone(origin, facing, 9.4, damage, {
           heavy: true,
@@ -2998,7 +3076,7 @@ export class Game {
               const danceOrigin = this.playerPos.clone();
               for (const enemy of this.enemiesInCone(danceOrigin, facing, 8.2, 0.9)) {
                 const rolled = this.rollDamage(base * 0.82);
-                this.enemies.damage(enemy, rolled.damage, rolled.crit);
+                this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'medium');
               }
               this.world.damageDestructionCone(danceOrigin, facing, 8.2, base * 0.82, {
                 heavy: false,
@@ -3022,7 +3100,7 @@ export class Game {
               const targets = this.enemies.enemiesAlongLine(from, end, 1.4);
               for (const enemy of targets) {
                 const rolled = this.rollDamage(base * 0.8);
-                this.enemies.damage(enemy, rolled.damage, rolled.crit);
+                this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'medium');
               }
               this.world.damageDestructionLine(from, end, 1.5, base * 0.8, {
                 heavy: false,
@@ -3070,7 +3148,7 @@ export class Game {
         const damage = base * 4.5;
         for (const enemy of this.enemies.enemiesAlongLine(origin, end, 1.1)) {
           const rolled = this.rollDamage(damage);
-          this.enemies.damage(enemy, rolled.damage, rolled.crit);
+          this.applyHit(enemy, rolled.damage, rolled.crit, 'tidal', 'heavy');
         }
         this.world.damageDestructionLine(origin, end, 1.0, damage, {
           heavy: true,
@@ -3216,7 +3294,7 @@ export class Game {
         const targets = this.enemies.enemiesAlongLine(origin, end, 3.3);
         for (const enemy of targets) {
           const rolled = this.rollDamage(damage);
-          this.enemies.damage(enemy, rolled.damage, rolled.crit);
+          this.applyHit(enemy, rolled.damage, rolled.crit, 'purple', 'cataclysm');
           enemy.slowFactor = Math.min(enemy.slowFactor, 0.55);
           enemy.slowTimer = Math.max(enemy.slowTimer, 1.8);
         }
@@ -3240,17 +3318,7 @@ export class Game {
     radius: number,
     halfAngle: number,
   ): Enemy[] {
-    return this.enemies.all.filter((enemy) => {
-      if (!enemy.alive) return false;
-      const dx = enemy.pos.x - origin.x;
-      const dz = enemy.pos.z - origin.z;
-      const distance = Math.hypot(dx, dz);
-      if (distance > radius + enemy.radius) return false;
-      if (distance < 0.001) return true;
-      const angle = Math.atan2(dx, dz);
-      const delta = Math.atan2(Math.sin(angle - facing), Math.cos(angle - facing));
-      return Math.abs(delta) <= halfAngle;
-    });
+    return resolveCone(this.enemies.all, origin, facing, radius, halfAngle);
   }
 
   private updateJump(dt: number): void {
@@ -3763,6 +3831,11 @@ export class Game {
 
   private onEnemyDeath(enemy: Enemy): void {
     if (!this.pilgrim) return;
+    this.events.emit('kill', {
+      target: enemy,
+      dir: enemy.lastHit?.dir.clone() ?? new THREE.Vector3(),
+      weight: enemy.lastHit?.weight ?? 'medium',
+    });
     this.combatTimer = 6;
     this.audio.enemyDeath();
     const xp = enemy.xp;
@@ -3892,6 +3965,11 @@ export class Game {
     }
     const result = this.pilgrim.takeDamage(amount);
     if (result.actual <= 0 && result.absorbed <= 0) return;
+    this.events.emit('playerHurt', {
+      amount: Math.round(result.actual),
+      heavy,
+      source: source.clone(),
+    });
     this.combatTimer = 6;
     this.hurtTimer = 0.45;
     this.mage.hurt();
@@ -3961,6 +4039,7 @@ export class Game {
     this.pendingBeams = [];
     this.pendingNovas = [];
     this.pendingArts = [];
+    this.scheduler.clear();
     this.enemies.resetForRespawn();
     this.clearTarget();
     this.ui.hideBoss();
@@ -4115,6 +4194,7 @@ export class Game {
     this.pendingBeams = [];
     this.pendingNovas = [];
     this.pendingArts = [];
+    this.scheduler.clear();
     this.clearTarget();
     this.aimMarker.visible = false;
     this.moveTarget = null;
@@ -4263,6 +4343,7 @@ export class Game {
     this.pendingBeams = [];
     this.pendingNovas = [];
     this.pendingArts = [];
+    this.scheduler.clear();
     this.playerSpeed = 0;
     this.dash = null;
     this.dashCooldown = 0;
@@ -4592,6 +4673,12 @@ export class Game {
         ev.big,
       );
       if (ev.kind === 'propHit') continue;
+      this.events.emit('worldDamage', {
+        kind: ev.kind === 'crater' ? 'crater' : 'prop',
+        point: new THREE.Vector3(ev.x, ev.y, ev.z),
+        radius: ev.scale,
+        amount: ev.scale,
+      });
       this.audio.impact(ev.big);
       this.shake(ev.shake, ev.shakeDuration);
       this.combatKick(ev.kick);

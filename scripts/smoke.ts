@@ -61,8 +61,12 @@ async function main(): Promise<void> {
       const api = (window as unknown as { __aurelith: Record<string, (...args: unknown[]) => unknown> })
         .__aurelith;
       const state = api.state() as { player: { pos: { x: number; z: number } } };
-      api.teleport(state.player.pos.x, state.player.pos.z + 1);
-      api.spawnEnemy('wisp', state.player.pos.x + 2, state.player.pos.z + 2);
+      const px = state.player.pos.x;
+      const pz = state.player.pos.z + 1;
+      api.teleport(px, pz);
+      api.spawnEnemy('wisp', px + 1.2, pz + 1.2);
+      api.spawnEnemy('golem', px - 1.8, pz + 0.8);
+      api.spawnEnemy('wisp', px, pz + 4.0);
     });
     await page.waitForTimeout(400);
 
@@ -105,6 +109,16 @@ async function main(): Promise<void> {
       await page.waitForTimeout(140);
     }
 
+    // Let delayed strikes/novas/beams resolve after the cast sweep.
+    await page.evaluate(async () => {
+      const api = (window as unknown as {
+        __aurelith: { pause: () => void; step: (n: number) => Promise<void>; resume: () => void };
+      }).__aurelith;
+      api.pause();
+      await api.step(20);
+      api.resume();
+    });
+
     const finalState = await page.evaluate(() => {
       const api = (window as unknown as {
         __aurelith: { state: () => { mode: string; enemies: unknown[]; player: unknown } };
@@ -124,6 +138,33 @@ async function main(): Promise<void> {
     p(
       `perf (software GL): ${Number(perf.fps).toFixed(1)} fps · p50 ${Number(perf.p50).toFixed(1)} ms · p95 ${Number(perf.p95).toFixed(1)} ms · draw ${perf.drawCalls} · tri ${perf.triangles}`,
     );
+
+    const hits = await page.evaluate(() => {
+      const api = (window as unknown as {
+        __aurelith: {
+          hits: () => {
+            count: number;
+            recent: Array<{
+              source: string;
+              weight: string;
+              amount: number;
+              dir: { x: number; y: number; z: number };
+              point: { x: number; y: number; z: number };
+            }>;
+          };
+        };
+      }).__aurelith;
+      return api.hits();
+    });
+    p(`hit events: ${hits.count} (last ${hits.recent.length})`);
+    if (hits.count < 3) throw new Error(`event bus emitted too few hit events (${hits.count})`);
+    for (const hit of hits.recent) {
+      const numbers = [hit.dir.x, hit.dir.y, hit.dir.z, hit.point.x, hit.point.y, hit.point.z];
+      if (!numbers.every(Number.isFinite)) throw new Error(`hit ${hit.source} has invalid dir/point`);
+      if (!['light', 'medium', 'heavy', 'cataclysm'].includes(hit.weight)) {
+        throw new Error(`hit ${hit.source} has invalid weight ${hit.weight}`);
+      }
+    }
 
     // Production without ?debug=1 must not expose the API.
     if (errors.length > 0) {
