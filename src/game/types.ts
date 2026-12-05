@@ -110,6 +110,8 @@ export interface SavedWorld {
   edits: SavedTerrainEdit[];
   /** #22 (save v3): props left in ruins (by id); they reload as settled rubble. */
   ruins?: string[];
+  /** #23 (save v4): the voxel formations' edit log (`VoxelOp`s), replayed on load. */
+  voxel?: number[][];
 }
 
 /** Mirrors `TerrainEdit` (world/Terrain.ts) without importing the renderer. */

@@ -1,0 +1,328 @@
+/**
+ * Volumetric formations check (#23), production preview, GPU:
+ *  - Training Grounds: a fully charged Cleave across the 25 m slab severs its
+ *    top, which slides off its cut as a rigid body and lands (clip); the cut
+ *    face is planar and fresh-cut
+ *  - Hollow Purple fired into the slab bores a tunnel; the hero walks through
+ *    it (shot from inside)
+ *  - repeated Starfalls dig ≥ 8 m into the slab (no depth clamp)
+ *  - worker meshing time, main-thread edit time, edit → swap latency, voxel memory
+ *  - valley: a Cleave severs a voxel spire's top; the edits survive save +
+ *    reload + Continue, and a new journey restores the spires
+ *  Shots + `slab-clip.webp` → docs/shots/23/
+ *
+ *   npm run voxel:check     # previews dist/ (run `npm run build` first)
+ */
+import { mkdirSync } from 'node:fs';
+import sharp from 'sharp';
+import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+
+interface VoxelInfo {
+  id: string;
+  bounds: number[];
+  chunks: number;
+  triangles: number;
+  bytes: number;
+  solid: number;
+  fresh: number;
+}
+
+interface VoxelStats {
+  edits: number;
+  lastMainMs: number;
+  maxMainMs: number;
+  lastApplyMs: number;
+  maxApplyMs: number;
+  lastSwapMs: number;
+  maxSwapMs: number;
+  maxColliderFrameMs: number;
+  detached: number;
+  bytes: number;
+  ops: number;
+  worker: { jobs: number; lastMs: number; maxMs: number; inline: number };
+}
+
+interface PieceInfo {
+  x: number;
+  y: number;
+  z: number;
+  volume: number;
+  anchored: boolean;
+  dynamic: boolean;
+}
+
+const OUT = 'docs/shots/23';
+const SHOTS = process.env.VOXEL_SHOTS !== '0';
+const SLAB = { x: 0, z: -36.5 };
+
+async function main(): Promise<void> {
+  mkdirSync(OUT, { recursive: true });
+  const preview = process.env.SMOKE_URL ? null : await startPreview(Number(process.env.VOXEL_PORT ?? 4195));
+  const url = process.env.SMOKE_URL ?? preview!.url;
+  const browser = await launchChromium(false);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = captureErrors(page);
+  let failed = false;
+  const fail = (message: string): void => {
+    failed = true;
+    console.log(`FAIL ${message}`);
+  };
+  const ok = (message: string): void => console.log(`ok   ${message}`);
+  const view = (eye: number[], at: number[]): Promise<unknown> =>
+    debug(page, `__a.camera({ x: ${eye[0]}, y: ${eye[1]}, z: ${eye[2]} }, { x: ${at[0]}, y: ${at[1]}, z: ${at[2]} })`);
+  const grab = async (): Promise<Buffer> => sharp(await page.screenshot({ type: 'png' })).resize(1024).toBuffer();
+  const shot = async (name: string): Promise<void> => {
+    if (!SHOTS) return;
+    await sharp(await grab()).jpeg({ quality: 76, mozjpeg: true }).toFile(`${OUT}/${name}.jpg`);
+  };
+  const ready = (): Promise<unknown> => debug(page, '__a.voxels.ready()');
+  const top = (x: number, z: number): Promise<number | null> => debug<number | null>(page, `__a.voxels.top(${x}, ${z})`);
+  const stats = (): Promise<VoxelStats> => debug<VoxelStats>(page, '__a.voxels.stats()');
+  const applyTimes: number[] = [];
+  const mainTimes: number[] = [];
+  const swapTimes: number[] = [];
+  const record = async (): Promise<void> => {
+    const s = await stats();
+    applyTimes.push(s.lastApplyMs);
+    mainTimes.push(s.lastMainMs);
+    swapTimes.push(s.lastSwapMs);
+  };
+
+  try {
+    await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1');
+    await waitForPlaying(page, { timeout: 180_000 });
+    await page.mouse.move(640, 60);
+    await debug(page, '__a.training.toggle("godMode", true)');
+    await debug(page, '__a.training.toggle("noCooldowns", true)');
+    await debug(page, "__a.settings.set('graphics.fpsCap', 60)");
+    await ready();
+    const slab = (await debug<VoxelInfo[]>(page, '__a.voxels.info()'))[0];
+    ok(`Training slab is a voxel volume: ${slab.chunks} chunks, ${slab.triangles} triangles, ${(slab.bytes / 1e6).toFixed(2)} MB, ${slab.solid} m³ solid`);
+
+    // ---- 1. A charged Cleave across the slab: the top slides off its cut ------------------
+    const crown = (await top(SLAB.x, SLAB.z)) ?? 0;
+    await debug(page, '__a.teleport(0, -16)');
+    // Let the zone title fade before the first shot.
+    await page.waitForTimeout(5500);
+    await debug(page, '__a.pause()');
+    const side: [number[], number[]] = [
+      [34, 18, -14],
+      [0, 11, -38],
+    ];
+    await view(...side);
+    await debug(page, '__a.step(2)');
+    await shot('slab-0-before');
+    const piecesBefore = (await debug<PieceInfo[]>(page, '__a.slices.pieces()')).length;
+    await debug(page, `__a.cast('cleave', { charge: 1, path: [{ x: -20, z: -31.5 }, { x: 20, z: -31.5 }] })`);
+    const frames: Buffer[] = [];
+    let severed: PieceInfo | null = null;
+    for (let f = 0; f < 44; f++) {
+      await debug(page, '__a.step(4)');
+      await ready();
+      if (f % 2 === 0) frames.push(await grab());
+      if (!severed) severed = (await debug<PieceInfo[]>(page, '__a.slices.pieces()')).reduce<PieceInfo | null>((best, p) => (!p.anchored && (!best || p.volume > best.volume) ? p : best), null);
+      if (f === 12) await shot('slab-1-sliding');
+    }
+    await debug(page, '__a.step(240, { render: false })');
+    await debug(page, '__a.step(2)');
+    await shot('slab-2-landed');
+    const after = await debug<PieceInfo[]>(page, '__a.slices.pieces()');
+    const landed = after.reduce<PieceInfo | null>((best, p) => (!p.anchored && (!best || p.volume > best.volume) ? p : best), null);
+    const landings = (await debug<{ landings: number }>(page, '__a.slices.stats()')).landings;
+    const stump = (await top(SLAB.x, SLAB.z)) ?? 0;
+    if (frames.length > 0 && SHOTS) {
+      const raw = await Promise.all(frames.map((f) => sharp(f).resize(640).raw().toBuffer({ resolveWithObject: true })));
+      const { width, height, channels } = raw[0].info;
+      await sharp(Buffer.concat(raw.map((r) => r.data)), { raw: { width, height: height * raw.length, channels, pageHeight: height } })
+        .webp({ quality: 58, delay: 133, loop: 0 })
+        .toFile(`${OUT}/slab-clip.webp`);
+      ok(`clip: ${frames.length} frames → ${OUT}/slab-clip.webp`);
+    }
+    if (severed && severed.volume > 300 && after.length > piecesBefore && stump < crown - 6 && landed && landed.y < severed.y - 2) {
+      ok(`Cleave severed the slab: a ${severed.volume.toFixed(0)} m³ top left the volume as a rigid body and slid off (centre ${severed.y.toFixed(1)} → ${landed.y.toFixed(1)} m, ${Math.hypot(landed.x - severed.x, landed.z - severed.z).toFixed(1)} m along); crown ${crown.toFixed(1)} → stump ${stump.toFixed(1)} m; ${landings} landing(s) dust the ground`);
+    } else {
+      fail(`slab cut: severed ${JSON.stringify(severed)}, landed ${JSON.stringify(landed)}, crown ${crown.toFixed(1)}, stump ${stump.toFixed(1)}, pieces ${piecesBefore} → ${after.length}`);
+    }
+    // The cut face: sample the stump top across the footprint, fit a plane.
+    const samples: number[][] = [];
+    for (let x = -8; x <= 8; x += 2) {
+      for (let z = -40; z <= -33; z += 1.5) {
+        const y = await top(x, z);
+        if (y !== null) samples.push([x, z, y]);
+      }
+    }
+    const fit = planeFit(samples);
+    const info = (await debug<VoxelInfo[]>(page, '__a.voxels.info()'))[0];
+    if (fit.rms < 0.45 && info.fresh > 200) ok(`cut face is planar: ${samples.length} samples fit a plane tilted ${fit.tiltDeg.toFixed(0)}° with ${fit.rms.toFixed(2)} m rms; ${info.fresh} fresh-cut samples (paler rock, hot glow 1.6 s)`);
+    else fail(`cut face: rms ${fit.rms.toFixed(2)} m over ${samples.length} samples, ${info.fresh} fresh samples`);
+    await view([16, 22, -22], [0, 13, -37]);
+    await debug(page, '__a.step(2)');
+    await shot('slab-3-cut-face');
+    await debug(page, '__a.resume()');
+    await record();
+
+    // ---- 2. Hollow Purple bores a tunnel; walk through it ---------------------------------
+    await debug(page, '__a.training.reset()');
+    await ready();
+    await debug(page, '__a.teleport(0, -20)');
+    await page.waitForTimeout(1200);
+    await debug(page, `__a.cast('purple', { target: { x: 0, z: -48 } })`);
+    await page.waitForTimeout(1600);
+    await ready();
+    await record();
+    const bored = !(await debug<boolean>(page, '__a.voxels.solid(0, 2.6, -36.5)')) && !(await debug<boolean>(page, '__a.voxels.solid(0, 2.6, -41)'));
+    await debug(page, '__a.physics.walkTo(0, -50)');
+    let pos = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 30; i++) {
+      await page.waitForTimeout(250);
+      pos = (await debug<{ player: { pos: { x: number; y: number; z: number } } }>(page, '__a.state()')).player.pos;
+      if (pos.z < -48) break;
+    }
+    if (bored && pos.z < -46) ok(`Hollow Purple bored through the slab; the hero walked through the tunnel to (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)}), floor y ${pos.y.toFixed(2)}`);
+    else fail(`tunnel: bored ${bored}, hero stopped at (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)})`);
+    await debug(page, '__a.teleport(0, -33.5)');
+    await page.waitForTimeout(600);
+    await view([0.4, 2.4, -31.5], [0, 2.2, -46]);
+    await page.waitForTimeout(300);
+    await shot('tunnel-inside');
+    await view([10, 6, -18], [0, 3, -36]);
+    await page.waitForTimeout(300);
+    await shot('tunnel-mouth');
+
+    // ---- 3. Repeated Starfalls dig deep -----------------------------------------------------
+    await debug(page, '__a.training.reset()');
+    await ready();
+    await debug(page, '__a.teleport(14, -22)');
+    await page.waitForTimeout(900);
+    const pit = { x: 3, z: -37 };
+    const start = (await top(pit.x, pit.z)) ?? 0;
+    let depth = 0;
+    let casts = 0;
+    for (; casts < 5 && depth < 8; ) {
+      await debug(page, `__a.cast('starfall', { target: { x: ${pit.x}, z: ${pit.z} }, charge: 1 })`);
+      casts++;
+      await page.waitForTimeout(1900);
+      await ready();
+      await record();
+      depth = start - ((await top(pit.x, pit.z)) ?? start);
+    }
+    await view([22, 34, -20], [3, 12, -37]);
+    await page.waitForTimeout(400);
+    await shot('starfall-pit');
+    if (depth >= 8) ok(`${casts} charged Starfalls dug ${depth.toFixed(1)} m into the slab (crown ${start.toFixed(1)} m), no depth clamp`);
+    else fail(`Starfall pit only ${depth.toFixed(1)} m deep after ${casts} casts`);
+
+    // ---- 4. Timing and memory ---------------------------------------------------------------
+    const s = await stats();
+    const maxApply = Math.max(...applyTimes);
+    const maxMain = Math.max(...mainTimes);
+    if (maxApply <= 150) ok(`edits swap in ≤ 150 ms: ${applyTimes.map((t) => t.toFixed(0)).join(' / ')} ms (edit → meshes + colliders live)`);
+    else fail(`edit latency ${applyTimes.map((t) => t.toFixed(0)).join(' / ')} ms`);
+    if (s.worker.inline === 0) ok(`Surface Nets runs on ${2} workers: ${s.worker.jobs} chunk meshes, worst ${s.worker.maxMs.toFixed(1)} ms per 32³ chunk off the main thread; main thread: edit (CSG + flood fill + chunk copies) ${mainTimes.map((t) => t.toFixed(1)).join(' / ')} ms, mesh swap ${swapTimes.map((t) => t.toFixed(1)).join(' / ')} ms; trimesh colliders ≤ ${s.maxColliderFrameMs.toFixed(1)} ms per frame`);
+    else fail(`meshing ran inline ${s.worker.inline}×`);
+    void maxMain;
+
+    // ---- 5. Valley: sever a spire, save, reload ---------------------------------------------
+    await debug(page, `(async () => { __a.start({ classId: 'mage' }); await __a.voxels.ready(); })()`);
+    const spires = await debug<VoxelInfo[]>(page, '__a.voxels.info()');
+    const memory = spires.reduce((n, v) => n + v.bytes, 0) + slab.bytes;
+    if (spires.length >= 3 && memory < 64e6) ok(`valley: ${spires.length} spires are voxel volumes (${spires.map((v) => v.id).join(', ')}); voxel memory ${(memory / 1e6).toFixed(2)} MB for both zones (budget 64 MB)`);
+    else fail(`valley voxels ${spires.length}, memory ${memory}`);
+    const spire = spires.find((v) => v.id === 'spire-1111') ?? spires[0];
+    const sx = (spire.bounds[0] + spire.bounds[3]) / 2;
+    const sz = (spire.bounds[2] + spire.bounds[5]) / 2;
+    const spireTop = (await top(sx, sz)) ?? 0;
+    const r = Math.hypot(sx, sz);
+    const ux = sx / r;
+    const uz = sz / r;
+    await debug(page, `__a.teleport(${sx - ux * 26}, ${sz - uz * 26})`);
+    await page.waitForTimeout(2000);
+    await debug(page, '__a.pause()');
+    const eye = [sx - ux * 52 - uz * 26, spireTop * 0.6 + 6, sz - uz * 52 + ux * 26];
+    const look = [sx, spireTop * 0.5, sz];
+    await view(eye, look);
+    await debug(page, '__a.step(2)');
+    await shot('spire-0-before');
+    const across = 16;
+    await debug(page, `__a.cast('cleave', { charge: 1, path: [{ x: ${sx - uz * across}, z: ${sz + ux * across} }, { x: ${sx + uz * across}, z: ${sz - ux * across} }] })`);
+    for (let f = 0; f < 10; f++) {
+      await debug(page, '__a.step(6)');
+      await ready();
+    }
+    await shot('spire-1-sliding');
+    await debug(page, '__a.step(300, { render: false })');
+    await debug(page, '__a.step(2)');
+    await shot('spire-2-after');
+    const spireStump = (await top(sx, sz)) ?? 0;
+    await debug(page, '__a.resume()');
+    if (spireStump < spireTop - 8) ok(`Cleave severed ${spire.id}: top ${spireTop.toFixed(1)} → ${spireStump.toFixed(1)} m; the top rode its cut down as a rigid body`);
+    else fail(`spire not severed: ${spireTop.toFixed(1)} → ${spireStump.toFixed(1)}`);
+    await debug(page, `(async () => { __a.voxels.carve(${sx}, ${spireStump}, ${sz}, 4); await __a.voxels.ready(); __a.save(); })()`);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { version?: number; world?: { voxel?: number[][] } });
+    await openGame(page, url, 'seed=5&debug=1&mute=1');
+    await page.waitForSelector('#btn-continue', { state: 'visible', timeout: 30_000 });
+    await page.click('#btn-continue');
+    await waitForPlaying(page, { timeout: 180_000 });
+    await ready();
+    const reloaded = (await top(sx, sz)) ?? 0;
+    const ops = (await debug<number[][]>(page, '__a.voxels.ops()')).length;
+    if (saved.version === 4 && (saved.world?.voxel?.length ?? 0) >= 2 && ops === saved.world!.voxel!.length && reloaded < spireStump - 2 && reloaded < spireTop - 8) {
+      ok(`persistence: save v4 records ${ops} voxel ops; after reload + Continue the spire stands cut at ${reloaded.toFixed(1)} m (its top is gone, not re-simulated)`);
+    } else fail(`persistence: save v${saved.version} with ${saved.world?.voxel?.length} ops, reloaded ${ops} ops, top ${reloaded.toFixed(1)} (cut ${spireStump.toFixed(1)})`);
+    await debug(page, `(async () => { __a.start({ classId: 'mage' }); await __a.voxels.ready(); __a.save(); })()`);
+    const anew = await page.evaluate(() => (JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { world?: { voxel?: number[][] } }).world?.voxel?.length ?? -1);
+    const restored = (await top(sx, sz)) ?? 0;
+    if (anew === 0 && Math.abs(restored - spireTop) < 0.5) ok(`a new journey restores the spire (${restored.toFixed(1)} m) and saves no voxel ops`);
+    else fail(`new journey: ${anew} ops saved, spire top ${restored.toFixed(1)} (was ${spireTop.toFixed(1)})`);
+  } catch (error) {
+    fail(String(error));
+  } finally {
+    if (errors.length > 0) fail(`console errors: ${errors.slice(0, 3).join(' | ')}`);
+    await closeBrowser(browser);
+    await preview?.stop();
+  }
+  console.log(failed ? 'VOXEL FAIL' : 'VOXEL PASS');
+  process.exit(failed ? 1 : 0);
+}
+
+/** Least-squares plane y = a·x + b·z + c: rms residual and tilt. */
+function planeFit(points: number[][]): { rms: number; tiltDeg: number } {
+  if (points.length < 4) return { rms: Infinity, tiltDeg: 0 };
+  let sxx = 0;
+  let sxz = 0;
+  let szz = 0;
+  let sx = 0;
+  let sz = 0;
+  let sy = 0;
+  let sxy = 0;
+  let szy = 0;
+  const n = points.length;
+  for (const [x, z, y] of points) {
+    sxx += x * x;
+    sxz += x * z;
+    szz += z * z;
+    sx += x;
+    sz += z;
+    sy += y;
+    sxy += x * y;
+    szy += z * y;
+  }
+  // Solve the 3×3 normal equations by Cramer's rule.
+  const m = [
+    [sxx, sxz, sx],
+    [sxz, szz, sz],
+    [sx, sz, n],
+  ];
+  const v = [sxy, szy, sy];
+  const det = (a: number[][]): number => a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+  const d = det(m);
+  const col = (i: number): number[][] => m.map((row, r) => row.map((c, k) => (k === i ? v[r] : c)));
+  const a = det(col(0)) / d;
+  const b = det(col(1)) / d;
+  const c = det(col(2)) / d;
+  let err = 0;
+  for (const [x, z, y] of points) err += (y - (a * x + b * z + c)) ** 2;
+  return { rms: Math.sqrt(err / n), tiltDeg: (Math.atan(Math.hypot(a, b)) * 180) / Math.PI };
+}
+
+void main();

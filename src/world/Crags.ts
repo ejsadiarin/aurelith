@@ -55,6 +55,12 @@ const SAND = {
   scrubOlive: 0x96945a,
 } as const;
 
+/**
+ * Spires built as voxel volumes (#23) instead of rock batches: the east gate
+ * tower, the south tower and the west gate tower.
+ */
+export const VOXEL_SPIRES: readonly number[] = [0, 4, 10];
+
 /** Mirrors PLAYER_BOUNDS in Game.ts; formations must never reach the walkable meadow. */
 const WALK_X = 71;
 const WALK_Z_MIN = -75;
@@ -252,7 +258,7 @@ export class Crags {
   // them form the main gates: east (99,2)-(96,-40), south (26,92)-(-8,94),
   // west (-101,30)-(-100,-8), north (-26,-92)-(22,-92), plus wide diagonal
   // slots at (84,56)-(58,84) and (84,-78)-(96,-40).
-  private readonly spires: SpireSpec[] = [
+  readonly spires: SpireSpec[] = [
     { x: 99, z: 2, radius: 7, height: 32, seed: 1101 },
     { x: 95, z: 30, radius: 8.5, height: 49, seed: 1102 },
     { x: 84, z: 56, radius: 7, height: 34, seed: 1103 },
@@ -309,87 +315,91 @@ export class Crags {
       const lowerColor = hash1(seed) > 0.68 ? SAND.warm : SAND.mid;
       const crackPaint = makeCrackPainter(spec.x, spec.z, seed, baseY, height);
 
-      // Wide eroded foot and three leaning bodies. The lower body is the
-      // widest silhouette, so the flight capsule below is slightly inset.
-      this.stone.add(this.fineRocks[(seed + 0) % 3], SAND.dark, {
-        matrix: trs(
-          spec.x,
-          baseY + height * 0.07,
-          spec.z,
-          yaw + 0.4,
-          0.02,
-          -0.02,
-          radius * 1.28,
-          height * 0.1,
-          radius * 1.24,
-        ),
-        variation: 0.11,
-        painter: paintSandstone,
-      });
-      this.stone.add(this.fineRocks[(seed + 1) % 3], lowerColor, {
-        matrix: trs(
-          spec.x + leanX * 0.18,
-          baseY + height * 0.25,
-          spec.z + leanZ * 0.18,
-          yaw + 0.5,
-          (rng() - 0.5) * 0.07,
-          (rng() - 0.5) * 0.07,
-          radius * 1.07,
-          (height * 0.3) / 0.82,
-          radius * 1.02,
-        ),
-        variation: 0.1,
-        painter: crackPaint,
-      });
-      this.stone.add(this.midRocks[(seed + 2) % 4], SAND.light, {
-        matrix: trs(
-          spec.x + leanX * 0.55,
-          baseY + height * 0.63,
-          spec.z + leanZ * 0.55,
-          yaw + 1.1,
-          0.02,
-          -0.03,
-          radius * 0.84,
-          (height * 0.27) / 0.82,
-          radius * 0.8,
-        ),
-        variation: 0.1,
-        painter: crackPaint,
-      });
-      this.stone.add(this.midRocks[(seed + 3) % 4], SAND.light, {
-        matrix: trs(
-          spec.x + leanX,
-          baseY + height * 0.89,
-          spec.z + leanZ,
-          yaw + 1.7,
-          -0.015,
-          0.025,
-          radius * 0.55,
-          (height * 0.16) / 0.82,
-          radius * 0.52,
-        ),
-        variation: 0.11,
-        painter: crackPaint,
-      });
-
-      // A cap rock on many towers gives the eroded silhouette a hard lid.
-      if (hash1(seed + 91) > 0.36) {
-        const cap = radius * (0.42 + hash1(seed + 19) * 0.18);
-        this.stone.add(this.smallRocks[seed % 3], SAND.pale, {
+      // #23: voxel spires are volumes (VoxelTerrain); only their foot dressing is here.
+      const voxel = VOXEL_SPIRES.includes(index);
+      if (!voxel) {
+        // Wide eroded foot and three leaning bodies. The lower body is the
+        // widest silhouette, so the flight capsule below is slightly inset.
+        this.stone.add(this.fineRocks[(seed + 0) % 3], SAND.dark, {
           matrix: trs(
-            spec.x + leanX,
-            baseY + height * 1.015,
-            spec.z + leanZ,
-            yaw + 2.1,
-            0,
-            0,
-            cap,
-            (radius * 0.15) / 0.82,
-            cap * 0.82,
+            spec.x,
+            baseY + height * 0.07,
+            spec.z,
+            yaw + 0.4,
+            0.02,
+            -0.02,
+            radius * 1.28,
+            height * 0.1,
+            radius * 1.24,
           ),
-          variation: 0.12,
+          variation: 0.11,
           painter: paintSandstone,
         });
+        this.stone.add(this.fineRocks[(seed + 1) % 3], lowerColor, {
+          matrix: trs(
+            spec.x + leanX * 0.18,
+            baseY + height * 0.25,
+            spec.z + leanZ * 0.18,
+            yaw + 0.5,
+            (rng() - 0.5) * 0.07,
+            (rng() - 0.5) * 0.07,
+            radius * 1.07,
+            (height * 0.3) / 0.82,
+            radius * 1.02,
+          ),
+          variation: 0.1,
+          painter: crackPaint,
+        });
+        this.stone.add(this.midRocks[(seed + 2) % 4], SAND.light, {
+          matrix: trs(
+            spec.x + leanX * 0.55,
+            baseY + height * 0.63,
+            spec.z + leanZ * 0.55,
+            yaw + 1.1,
+            0.02,
+            -0.03,
+            radius * 0.84,
+            (height * 0.27) / 0.82,
+            radius * 0.8,
+          ),
+          variation: 0.1,
+          painter: crackPaint,
+        });
+        this.stone.add(this.midRocks[(seed + 3) % 4], SAND.light, {
+          matrix: trs(
+            spec.x + leanX,
+            baseY + height * 0.89,
+            spec.z + leanZ,
+            yaw + 1.7,
+            -0.015,
+            0.025,
+            radius * 0.55,
+            (height * 0.16) / 0.82,
+            radius * 0.52,
+          ),
+          variation: 0.11,
+          painter: crackPaint,
+        });
+
+        // A cap rock on many towers gives the eroded silhouette a hard lid.
+        if (hash1(seed + 91) > 0.36) {
+          const cap = radius * (0.42 + hash1(seed + 19) * 0.18);
+          this.stone.add(this.smallRocks[seed % 3], SAND.pale, {
+            matrix: trs(
+              spec.x + leanX,
+              baseY + height * 1.015,
+              spec.z + leanZ,
+              yaw + 2.1,
+              0,
+              0,
+              cap,
+              (radius * 0.15) / 0.82,
+              cap * 0.82,
+            ),
+            variation: 0.12,
+            painter: paintSandstone,
+          });
+        }
       }
 
       // Fallen boulders and a leaning fin at the foot for scale.
@@ -470,13 +480,15 @@ export class Crags {
         this.addTuft(tx, this.terrain.heightAt(tx, tz) + 0.05, tz, 0.7 + hash1(seed + 103) * 0.5, seed + 105);
       }
 
-      this.obstacles.push({
-        x: spec.x,
-        z: spec.z,
-        radius: radius * 0.94,
-        bottom: groundY - 3,
-        top: groundY + height * 1.06,
-      });
+      if (!voxel) {
+        this.obstacles.push({
+          x: spec.x,
+          z: spec.z,
+          radius: radius * 0.94,
+          bottom: groundY - 3,
+          top: groundY + height * 1.06,
+        });
+      }
     }
   }
 

@@ -72,6 +72,7 @@ and walk beneath the Crownless Arch.
 | `src/destruction/SliceField.ts`, `src/destruction/Batches.ts` | slicing runtime (#21): sources (props; ruins/crags/grove trees still in their batches) promoted on first cut into an anchored stump + dynamic Rapier pieces; slick hot cuts, glow, interior colours, 6 ms/frame cut queue, piece budget; `groupParts` finds objects in merged batches |
 | `src/destruction/Fracture.ts` | Voronoi fracture (#22): seeds biased to the impact, cells = the soup clipped by bisector planes (reuses Slicer), anisotropic grain for wood splinters; volume-exact, gap-free |
 | `src/destruction/Structure.ts`, `src/destruction/Structures.ts` | structural integrity (#22): pure support graph (contact-derived supports, ground anchors, BFS reachability, load flow vs capacity, sag); runtime promotes a hut into fixed member pieces on the first blow that breaks one, then members shatter, creak (0.1–0.4 s), sag and fall; cuts re-solve it |
+| `src/world/VoxelTerrain.ts`, `src/world/voxel/*` | volumetric formations (#23): SDF voxel volumes (`VoxelVolume`: CSG carve sphere/capsule/slab, add, ground flood fill → `detach`), Surface Nets (`SurfaceNets.ts`) + painting on 2 workers (`MesherPool`, `mesher.worker.ts`, `meshJob.ts`), 32³ chunks with static Rapier trimeshes (rebuilt ≤ 3 ms/frame), fresh-cut material + glow, op log saved in save v4; shapes/painters in `voxel/shapes.ts` (the Training slab + talus, spires 0/4/10 in `VOXEL_SPIRES`) |
 | `src/world/TrainingArena.ts` | Training Grounds zone: arena terrain layout, props, decor |
 | `src/game/Dummy.ts` | training dummy types, procedural dummy model, guard/poise rules |
 | `src/training/*` | Training Grounds director, side panel, DPS stats, hitbox overlay |
@@ -196,6 +197,13 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   ruined after save + reload (save v3 `world.ruins`). Shots → `docs/shots/22/`. `tests/fracture.test.ts`,
   `tests/structure.test.ts`. `__aurelith.slices.{structures,timing,shatter}`. Collision layer `LAYER.MEMBER`: standing
   building members (solid to characters, projectiles and big pieces; debris passes through).
+- Voxel formations (#23): `npm run voxel:check` (production preview, GPU): a charged Cleave severs the Training slab's
+  top, which slides off its planar, fresh-cut face as a rigid body (clip); Hollow Purple bores a tunnel the hero walks
+  through (shot from inside); 3 charged Starfalls dig ≥ 8 m (no depth clamp); edit → swap ≤ 150 ms, worker mesh time,
+  main-thread edit/swap ms; voxel memory (≤ 64 MB); a Cleave severs a valley spire; voxel ops survive save + reload
+  (save v4 `world.voxel`), a new journey restores them. Shots → `docs/shots/23/`. `tests/surfaceNets.test.ts`,
+  `tests/voxelVolume.test.ts`. `__aurelith.voxels.{info,stats,top,solid,carve,tunnel,cut,ops,ready}`. Blasts with a
+  `craterRadius` carve formations (on a top: straight down); `DestructionOptions.tunnel` bores along a path.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.

@@ -390,6 +390,18 @@ export class SliceField {
     return this.addPiece(world, EMPTY_CAPS, interior, 1, false, GLOW[interior], true);
   }
 
+  /** A loose body from outside the field (a severed voxel mountain top, #23). */
+  addLoose(world: Soup, interior: Interior, vx: number, vy: number, vz: number): Piece | null {
+    const piece = this.addPiece(world, EMPTY_CAPS, interior, 1, false, GLOW[interior]);
+    if (!piece?.body) return piece;
+    piece.body.setLinvel({ x: vx, y: vy, z: vz }, true);
+    // A mountain top rides its cut on the lesser friction (a big slow slide).
+    for (const collider of piece.colliders) collider.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
+    piece.slick += 2.5;
+    if (this.pieces.length > this.budget) this.enforceBudget();
+    return piece;
+  }
+
   /** Let a member (or any fixed piece) go: dynamic, with a push. */
   release(piece: Piece, vx: number, vy: number, vz: number, wx: number, wy: number, wz: number): void {
     const body = piece.body;

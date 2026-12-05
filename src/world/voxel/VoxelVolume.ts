@@ -1,0 +1,354 @@
+import type { NetsInput } from './SurfaceNets';
+
+/**
+ * One volumetric region (#23): a mountain, a spire, a mesa. A signed distance
+ * grid (`< 0` solid) with a material byte per sample (palette index; bit 7 =
+ * fresh cut). Edits are CSG on the samples; `detach` flood-fills from the
+ * ground and lifts out what a cut has severed. Pure: no scene or physics.
+ */
+
+export const CHUNK = 32;
+export const FRESH = 0x80;
+
+export interface VolumeShape {
+  /** World min corner and size (m); samples cover it at `voxel` spacing. */
+  min: { x: number; y: number; z: number };
+  size: { x: number; y: number; z: number };
+  voxel: number;
+  sdf(x: number, y: number, z: number): number;
+  material(x: number, y: number, z: number): number;
+  /** Ground height: solid samples within a voxel of it anchor the volume. */
+  ground(x: number, z: number): number;
+}
+
+/** A severed piece: its own little grid, ready to mesh. */
+export interface Detached {
+  sdf: Float32Array;
+  material: Uint8Array;
+  nx: number;
+  ny: number;
+  nz: number;
+  ox: number;
+  oy: number;
+  oz: number;
+  samples: number;
+}
+
+/** Sample-index box [x0, y0, z0, x1, y1, z1] (inclusive). */
+export type SampleBox = [number, number, number, number, number, number];
+
+export class VoxelVolume {
+  readonly nx: number;
+  readonly ny: number;
+  readonly nz: number;
+  readonly voxel: number;
+  readonly ox: number;
+  readonly oy: number;
+  readonly oz: number;
+  readonly data: Float32Array;
+  readonly mat: Uint8Array;
+  /** Per column: the highest sample index at or below the ground (+1 voxel). */
+  private readonly anchorTop: Int16Array;
+
+  constructor(private readonly shape: VolumeShape) {
+    const v = shape.voxel;
+    this.voxel = v;
+    // One empty sample layer all round keeps the surface closed.
+    this.ox = shape.min.x - v;
+    this.oy = shape.min.y - v;
+    this.oz = shape.min.z - v;
+    this.nx = Math.ceil(shape.size.x / v) + 3;
+    this.ny = Math.ceil(shape.size.y / v) + 3;
+    this.nz = Math.ceil(shape.size.z / v) + 3;
+    this.data = new Float32Array(this.nx * this.ny * this.nz);
+    this.mat = new Uint8Array(this.data.length);
+    this.anchorTop = new Int16Array(this.nx * this.nz);
+    this.rebuild();
+  }
+
+  get bytes(): number {
+    return this.data.byteLength + this.mat.byteLength + this.anchorTop.byteLength;
+  }
+
+  index(x: number, y: number, z: number): number {
+    return x + this.nx * (y + this.ny * z);
+  }
+
+  /** Sample the shape again (Reset world). */
+  rebuild(): void {
+    const { nx, ny, nz, voxel: v } = this;
+    for (let z = 0; z < nz; z++) {
+      for (let x = 0; x < nx; x++) {
+        const wx = this.ox + x * v;
+        const wz = this.oz + z * v;
+        this.anchorTop[x + nx * z] = Math.floor((this.shape.ground(wx, wz) + v - this.oy) / v);
+        for (let y = 0; y < ny; y++) {
+          const i = this.index(x, y, z);
+          const border = x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1;
+          const wy = this.oy + y * v;
+          const d = border ? v : this.shape.sdf(wx, wy, wz);
+          this.data[i] = d;
+          this.mat[i] = d < v * 2 ? this.shape.material(wx, wy, wz) & 0x7f : 1;
+        }
+      }
+    }
+  }
+
+  /** World AABB of the samples. */
+  bounds(): [number, number, number, number, number, number] {
+    const v = this.voxel;
+    return [this.ox, this.oy, this.oz, this.ox + (this.nx - 1) * v, this.oy + (this.ny - 1) * v, this.oz + (this.nz - 1) * v];
+  }
+
+  /** Is the world point inside solid rock? */
+  solidAt(x: number, y: number, z: number): boolean {
+    const v = this.voxel;
+    const i = Math.round((x - this.ox) / v);
+    const j = Math.round((y - this.oy) / v);
+    const k = Math.round((z - this.oz) / v);
+    if (i < 0 || j < 0 || k < 0 || i >= this.nx || j >= this.ny || k >= this.nz) return false;
+    return this.data[this.index(i, j, k)] < 0;
+  }
+
+  /** Highest solid surface in the column under (x, z), or null. */
+  topAt(x: number, z: number): number | null {
+    const v = this.voxel;
+    const i = Math.round((x - this.ox) / v);
+    const k = Math.round((z - this.oz) / v);
+    if (i < 1 || k < 1 || i >= this.nx - 1 || k >= this.nz - 1) return null;
+    for (let j = this.ny - 2; j > 0; j--) {
+      const a = this.data[this.index(i, j, k)];
+      if (a >= 0) continue;
+      const b = this.data[this.index(i, j + 1, k)];
+      return this.oy + (j + a / (a - b)) * v;
+    }
+    return null;
+  }
+
+  /**
+   * CSG on the samples near a shape: `field(x, y, z)` is the shape's signed
+   * distance; subtract (carve) or union (add). Fresh-cut marks the new
+   * surface. Returns the touched sample box, or null.
+   */
+  apply(box: [number, number, number, number, number, number], field: (x: number, y: number, z: number) => number, mode: 'carve' | 'add', material = 0): SampleBox | null {
+    const v = this.voxel;
+    const x0 = Math.max(1, Math.floor((box[0] - this.ox) / v) - 1);
+    const y0 = Math.max(1, Math.floor((box[1] - this.oy) / v) - 1);
+    const z0 = Math.max(1, Math.floor((box[2] - this.oz) / v) - 1);
+    const x1 = Math.min(this.nx - 2, Math.ceil((box[3] - this.ox) / v) + 1);
+    const y1 = Math.min(this.ny - 2, Math.ceil((box[4] - this.oy) / v) + 1);
+    const z1 = Math.min(this.nz - 2, Math.ceil((box[5] - this.oz) / v) + 1);
+    if (x0 > x1 || y0 > y1 || z0 > z1) return null;
+    let changed = false;
+    for (let z = z0; z <= z1; z++) {
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const i = this.index(x, y, z);
+          const d = field(this.ox + x * v, this.oy + y * v, this.oz + z * v);
+          const old = this.data[i];
+          if (mode === 'carve') {
+            if (-d <= old) continue;
+            this.data[i] = -d;
+            if (Math.abs(d) < v * 1.5) this.mat[i] = (this.mat[i] & 0x7f) | FRESH;
+          } else {
+            if (d >= old) continue;
+            this.data[i] = d;
+            this.mat[i] = material & 0x7f;
+          }
+          changed = true;
+        }
+      }
+    }
+    return changed ? [x0, y0, z0, x1, y1, z1] : null;
+  }
+
+  carveSphere(cx: number, cy: number, cz: number, r: number): SampleBox | null {
+    return this.apply([cx - r, cy - r, cz - r, cx + r, cy + r, cz + r], (x, y, z) => Math.hypot(x - cx, y - cy, z - cz) - r, 'carve');
+  }
+
+  carveCapsule(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): SampleBox | null {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const l2 = dx * dx + dy * dy + dz * dz || 1;
+    return this.apply(
+      [Math.min(ax, bx) - r, Math.min(ay, by) - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, Math.max(ay, by) + r, Math.max(az, bz) + r],
+      (x, y, z) => {
+        let t = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        return Math.hypot(x - ax - dx * t, y - ay - dy * t, z - az - dz * t) - r;
+      },
+      'carve',
+    );
+  }
+
+  /** Remove a slab of `thickness` around the plane n·p = d, through the whole volume. */
+  carveSlab(nx: number, ny: number, nz: number, d: number, thickness: number): SampleBox | null {
+    const half = thickness / 2;
+    const b = this.bounds();
+    return this.apply(b, (x, y, z) => Math.abs(nx * x + ny * y + nz * z - d) - half, 'carve');
+  }
+
+  addSphere(cx: number, cy: number, cz: number, r: number, material: number): SampleBox | null {
+    return this.apply([cx - r, cy - r, cz - r, cx + r, cy + r, cz + r], (x, y, z) => Math.hypot(x - cx, y - cy, z - cz) - r, 'add', material);
+  }
+
+  /**
+   * Flood-fill solid samples from the ground; every solid island it can't
+   * reach is lifted out of the volume and returned (largest first).
+   * Islands under `minSamples` just vanish (dust).
+   */
+  detach(minSamples = 8): { pieces: Detached[]; box: SampleBox | null; removed: number } {
+    const { nx, ny, nz } = this;
+    const n = this.data.length;
+    const seen = new Uint8Array(n);
+    const queue = new Int32Array(n);
+    let head = 0;
+    let tail = 0;
+    for (let z = 1; z < nz - 1; z++) {
+      for (let x = 1; x < nx - 1; x++) {
+        const top = Math.min(ny - 2, this.anchorTop[x + nx * z]);
+        for (let y = 1; y <= top; y++) {
+          const i = this.index(x, y, z);
+          if (this.data[i] < 0 && !seen[i]) {
+            seen[i] = 1;
+            queue[tail++] = i;
+          }
+        }
+      }
+    }
+    const sx = 1;
+    const sy = nx;
+    const sz = nx * ny;
+    const data = this.data;
+    const visit = (j: number): void => {
+      if (j < 0 || j >= n || seen[j] || data[j] >= 0) return;
+      seen[j] = 1;
+      queue[tail++] = j;
+    };
+    const flood = (): void => {
+      while (head < tail) {
+        const i = queue[head++];
+        visit(i + sx);
+        visit(i - sx);
+        visit(i + sy);
+        visit(i - sy);
+        visit(i + sz);
+        visit(i - sz);
+      }
+    };
+    flood();
+    const pieces: Detached[] = [];
+    let removed = 0;
+    const box: SampleBox = [nx, ny, nz, -1, -1, -1];
+    for (let i = 0; i < n; i++) {
+      if (seen[i] || this.data[i] >= 0) continue;
+      // A new island: flood it.
+      head = tail = 0;
+      seen[i] = 1;
+      queue[tail++] = i;
+      flood();
+      const count = tail;
+      let x0 = nx;
+      let y0 = ny;
+      let z0 = nz;
+      let x1 = -1;
+      let y1 = -1;
+      let z1 = -1;
+      for (let q = 0; q < count; q++) {
+        const j = queue[q];
+        const x = j % nx;
+        const y = Math.floor(j / nx) % ny;
+        const z = Math.floor(j / sz);
+        if (x < x0) x0 = x;
+        if (y < y0) y0 = y;
+        if (z < z0) z0 = z;
+        if (x > x1) x1 = x;
+        if (y > y1) y1 = y;
+        if (z > z1) z1 = z;
+      }
+      // Its own grid, one empty sample all round.
+      const bx = x1 - x0 + 3;
+      const by = y1 - y0 + 3;
+      const bz = z1 - z0 + 3;
+      const sdf = new Float32Array(bx * by * bz).fill(this.voxel);
+      const material = new Uint8Array(sdf.length).fill(1);
+      for (let q = 0; q < count; q++) {
+        const j = queue[q];
+        const x = j % nx;
+        const y = Math.floor(j / nx) % ny;
+        const z = Math.floor(j / sz);
+        const k = x - x0 + 1 + bx * (y - y0 + 1 + by * (z - z0 + 1));
+        sdf[k] = this.data[j];
+        material[k] = this.mat[j];
+        this.data[j] = this.voxel;
+      }
+      removed += count;
+      box[0] = Math.min(box[0], x0 - 1);
+      box[1] = Math.min(box[1], y0 - 1);
+      box[2] = Math.min(box[2], z0 - 1);
+      box[3] = Math.max(box[3], x1 + 1);
+      box[4] = Math.max(box[4], y1 + 1);
+      box[5] = Math.max(box[5], z1 + 1);
+      if (count < minSamples) continue;
+      const v = this.voxel;
+      pieces.push({ sdf, material, nx: bx, ny: by, nz: bz, ox: this.ox + (x0 - 1) * v, oy: this.oy + (y0 - 1) * v, oz: this.oz + (z0 - 1) * v, samples: count });
+    }
+    pieces.sort((a, b) => b.samples - a.samples);
+    return { pieces, box: removed > 0 ? box : null, removed };
+  }
+
+  /** Chunk grid size. */
+  chunkCounts(): [number, number, number] {
+    return [Math.ceil((this.nx - 1) / CHUNK), Math.ceil((this.ny - 1) / CHUNK), Math.ceil((this.nz - 1) / CHUNK)];
+  }
+
+  /** Chunks whose faces a sample box can change. */
+  chunksIn(box: SampleBox, out: Array<[number, number, number]> = []): Array<[number, number, number]> {
+    const [cx, cy, cz] = this.chunkCounts();
+    for (let k = Math.max(0, Math.floor((box[2] - 1) / CHUNK)); k <= Math.min(cz - 1, Math.floor((box[5] + 1) / CHUNK)); k++) {
+      for (let j = Math.max(0, Math.floor((box[1] - 1) / CHUNK)); j <= Math.min(cy - 1, Math.floor((box[4] + 1) / CHUNK)); j++) {
+        for (let i = Math.max(0, Math.floor((box[0] - 1) / CHUNK)); i <= Math.min(cx - 1, Math.floor((box[3] + 1) / CHUNK)); i++) out.push([i, j, k]);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Mesher input for one chunk: its samples plus one on each side (outside
+   * the volume reads as empty). Faces are owned by edges starting inside it.
+   */
+  chunkInput(i: number, j: number, k: number): NetsInput {
+    const n = CHUNK + 3;
+    const sdf = new Float32Array(n * n * n);
+    const material = new Uint8Array(sdf.length);
+    const gx = i * CHUNK - 1;
+    const gy = j * CHUNK - 1;
+    const gz = k * CHUNK - 1;
+    sdf.fill(this.voxel);
+    // Copy whole x-rows of the overlap.
+    const x0 = Math.max(0, -gx);
+    const x1 = Math.min(n, this.nx - gx);
+    for (let z = 0; z < n; z++) {
+      const Z = gz + z;
+      if (Z < 0 || Z >= this.nz || x1 <= x0) continue;
+      for (let y = 0; y < n; y++) {
+        const Y = gy + y;
+        if (Y < 0 || Y >= this.ny) continue;
+        const o = x0 + n * (y + n * z);
+        const s = this.index(gx + x0, Y, Z);
+        sdf.set(this.data.subarray(s, s + x1 - x0), o);
+        material.set(this.mat.subarray(s, s + x1 - x0), o);
+      }
+    }
+    const v = this.voxel;
+    return { sdf, material, nx: n, ny: n, nz: n, scale: v, ox: this.ox + gx * v, oy: this.oy + gy * v, oz: this.oz + gz * v, lo: [1, 1, 1], hi: [CHUNK + 1, CHUNK + 1, CHUNK + 1] };
+  }
+
+  /** Solid volume (m³), for stats and tests. */
+  solidVolume(): number {
+    let n = 0;
+    for (let i = 0; i < this.data.length; i++) if (this.data[i] < 0) n++;
+    return n * this.voxel ** 3;
+  }
+}

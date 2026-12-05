@@ -15,8 +15,10 @@ import { distToSegment, hash1, hash3, mulberry32, smoothstep, TAU } from './nois
 import { SliceField, type Interior } from '../destruction/SliceField';
 import { Structures } from '../destruction/Structures';
 import { wholeSoup } from '../destruction/Slicer';
+import type { VoxelTerrain } from './VoxelTerrain';
 
 /** Debris for a cut or a dissolving piece, by interior (#21). */
+const VOXEL_DEBRIS = [0xe6d4b4, 0xd5bd98, 0xf3e7cf, 0xb39676];
 const SLICE_DEBRIS: Record<Interior, { colors: number[]; material: 'wood' | 'stone' | 'earth' | 'leaf' }> = {
   wood: { colors: [0xd9b07a, 0xa36c3c, 0x6d5243], material: 'wood' },
   stone: { colors: [PAL.stone, PAL.stoneWarm, PAL.stoneLight], material: 'stone' },
@@ -68,6 +70,8 @@ export interface DestructionOptions {
   pushZ?: number;
   /** #21: also slice what the line crosses (cuts fall away from `from`). */
   slice?: { from: { x: number; z: number }; width?: number };
+  /** #23: bore a tunnel of this radius at height y along the path through voxel formations. */
+  tunnel?: { y: number; radius: number };
 }
 
 export interface BreakableTarget {
@@ -777,6 +781,8 @@ export class Destruction {
   /** Plane slicing (#21): props and promoted scenery become sliced pieces. */
   readonly slices: SliceField;
   readonly structures: Structures;
+  /** Volumetric formations in this zone (#23). */
+  voxels: VoxelTerrain | null = null;
   private landWindow = 0;
   private thudWindow = 0;
   private thuds = 0;
@@ -1040,7 +1046,59 @@ export class Destruction {
 
   /** Cleave and other slicing arts (#21): queue plane cuts along a drawn path. */
   slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null): number {
-    return this.slices.cutPath(points, width, from, eye);
+    const formations = this.voxels?.slicePath(points, from, eye) ?? 0;
+    return this.slices.cutPath(points, width, from, eye) + formations;
+  }
+
+  /**
+   * Volumetric formations (#23): carved, bored and sliced here; severed tops
+   * become slice-field pieces, edits feed the destruction events.
+   */
+  attachVoxels(voxels: VoxelTerrain): void {
+    this.voxels = voxels;
+    this.group.add(voxels.group);
+    voxels.onDetach = (soup, vx, vy, vz) => {
+      this.slices.addLoose(soup, 'stone', vx, vy, vz);
+    };
+    voxels.onEdit = (edit) => {
+      const size = Math.cbrt(Math.max(1, edit.removed));
+      this.events.push({
+        kind: 'crater',
+        x: edit.x,
+        y: edit.y,
+        z: edit.z,
+        color: 0xe8c9a0,
+        dustColor: 0xc9a77e,
+        scale: THREE.MathUtils.clamp(size * 0.5, 0.8, 5),
+        shake: THREE.MathUtils.clamp(0.12 + size * 0.03 + edit.detached * 0.2, 0.12, 0.6),
+        shakeDuration: edit.detached > 0 ? 0.7 : 0.36,
+        kick: 1.4,
+        big: edit.removed > 60 || edit.detached > 0,
+        material: 'stone',
+      });
+      if (edit.kind !== 'slice') this.debris.spawn({ x: edit.x, y: edit.y, z: edit.z, count: Math.min(18, 4 + Math.round(size * 1.5)), colors: VOXEL_DEBRIS, material: 'stone', spread: Math.min(6, 1 + size * 0.5), height: 4 });
+    };
+  }
+
+  /**
+   * A blast on or beside a formation carves it: on its top (Starfall into a
+   * mountain digs straight down, no depth clamp) or into its flank at the
+   * blast's height. Returns true when the blast landed on the formation
+   * (the meadow under it isn't cratered then).
+   */
+  private carveVoxels(center: THREE.Vector3, craterRadius: number, heavy: boolean): boolean {
+    const voxels = this.voxels;
+    if (!voxels) return false;
+    const r = THREE.MathUtils.clamp(craterRadius * (heavy ? 1.75 : 1.3), 1.5, 12);
+    const gy = this.terrain.heightAt(center.x, center.z);
+    const top = voxels.topAt(center.x, center.z);
+    if (top !== null && top > gy + 0.8) {
+      voxels.carveSphere(center.x, top + r * 0.3, center.z, r);
+      return true;
+    }
+    const y = Number.isFinite(center.y) ? Math.max(center.y, gy + 0.5) : gy + 0.5;
+    voxels.carveSphere(center.x, y, center.z, r * 0.8);
+    return false;
   }
 
   /** Standing props block walkers and debris (#5): hulls, or a trunk for trees. */
@@ -1172,6 +1230,7 @@ export class Destruction {
       this.applyDamage(prop, amount * falloff, Boolean(options.heavy), options.color ?? prop.accent, radius);
       hits++;
     }
+    if ((options.craterRadius ?? 0) > 0.01 && this.voxels && this.carveVoxels(center, options.craterRadius ?? 2, Boolean(options.heavy))) return hits;
     if ((options.craterRadius ?? 0) > 0.01) {
       const carved = this.terrain.carveCrater(
         center.x,
@@ -1275,6 +1334,11 @@ export class Destruction {
   ): number {
     const path = cleanPath(points);
     if (options.slice && path.length >= 2) this.slicePath(path, options.slice.width ?? 0.3, options.slice.from);
+    if (options.tunnel && this.voxels && path.length >= 2) {
+      const a = path[0];
+      const b = path[path.length - 1];
+      this.voxels.carveCapsule(a.x, options.tunnel.y, a.z, b.x, options.tunnel.y, b.z, options.tunnel.radius);
+    }
     const reach = Number.isFinite(width) && width > 0 ? width : 0;
     let hits = 0;
     // A slash throws rubble out along its normal (both sides of the cut).
@@ -1673,6 +1737,7 @@ export class Destruction {
   }
 
   update(dt: number, elapsed: number): void {
+    this.voxels?.update(dt);
     this.debris.update(dt);
     this.slices.update(dt);
     this.structures.update(Math.min(dt, 0.05));
@@ -1698,6 +1763,7 @@ export class Destruction {
   }
 
   reset(): void {
+    this.voxels?.reset();
     this.structures.reset();
     this.slices.reset();
     this.debris.clear();
@@ -1723,6 +1789,7 @@ export class Destruction {
   }
 
   dispose(): void {
+    this.voxels?.dispose();
     this.slices.dispose();
     for (const prop of this.props) this.removeColliders(prop);
     this.debris.dispose();

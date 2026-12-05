@@ -5,6 +5,9 @@ import { Destruction, type Placement } from './Destruction';
 import { LAYER, Physics } from '../physics/Physics';
 import { MeshBuilder, takeSolids, trs } from './geometry';
 import { fbm2, hash2, ridged2, smoothstep } from './noise';
+import { VoxelTerrain } from './VoxelTerrain';
+import type { VolumeShape } from './voxel/VoxelVolume';
+import { MAT_ARENA, PAINT_SANDSTONE } from './voxel/shapes';
 
 /**
  * The Training Grounds (#7): a flagstone proving bowl swapped in for the
@@ -37,18 +40,41 @@ function slabOutside(x: number, z: number): number {
   return Math.max(dx, dz) + wobble;
 }
 
-function slabHeight(x: number, z: number): number {
-  const s = ARENA.slab;
-  const outside = slabOutside(x, z);
-  if (outside > 5) return -Infinity;
-  // Sheer sandstone faces with two ledges, then a skirt of talus at the foot.
-  const face = 1 - smoothstep(-0.5, 1.2, outside);
+/** The slab's crown: two ledges stepping down to the faces, in 2.4 m terraces. */
+function slabTop(x: number, z: number, outside: number): number {
   const ledge = smoothstep(-1.2, 0.4, outside);
-  const crown = s.height + (fbm2(x * 0.21 + 4.2, z * 0.21 - 1.3, 2) - 0.5) * 2.6;
-  let top = crown - ledge * 3.2 - smoothstep(-3.5, -1.5, outside) * 1.6;
-  top = Math.floor(top / 2.4) * 2.4 + (top % 2.4) * 0.35;
-  const talus = (1 - smoothstep(0, 5, outside)) * (2.6 + fbm2(x * 0.5, z * 0.5, 2) * 2.4);
-  return ARENA.floor + Math.max((top - ARENA.floor) * face, talus);
+  const crown = ARENA.slab.height + (fbm2(x * 0.21 + 4.2, z * 0.21 - 1.3, 2) - 0.5) * 2.6;
+  const top = crown - ledge * 3.2 - smoothstep(-3.5, -1.5, outside) * 1.6;
+  return ARENA.floor + Math.floor(top / 2.4) * 2.4 + (top % 2.4) * 0.35;
+}
+
+/** The skirt of talus at the slab's foot. */
+function slabTalus(x: number, z: number, outside: number): number {
+  return ARENA.floor + (1 - smoothstep(0, 5, outside)) * (2.6 + fbm2(x * 0.5, z * 0.5, 2) * 2.4);
+}
+
+/**
+ * The 25 m cliff slab and its talus as a signed distance field (#23): it
+ * can be tunnelled, cratered without a depth clamp and sliced.
+ */
+export function slabShape(): VolumeShape {
+  const s = ARENA.slab;
+  const pad = 6.6;
+  return {
+    min: { x: s.x - s.halfW - pad, y: ARENA.floor - 3, z: s.z - s.halfD - pad },
+    size: { x: (s.halfW + pad) * 2, y: s.height + 6, z: (s.halfD + pad) * 2 },
+    voxel: 0.5,
+    ground: () => ARENA.floor,
+    sdf(x, y, z) {
+      const outside = slabOutside(x, z);
+      const floor = ARENA.floor - 3 - y;
+      const slab = Math.max(outside - 0.35, y - slabTop(x, z, outside), floor);
+      // Talus: a height field inside the volume (0.7 × its rise keeps it a distance).
+      const talus = outside > 5 ? 1 : Math.max((y - slabTalus(x, z, outside)) * 0.7, floor);
+      return Math.min(slab, talus);
+    },
+    material: () => MAT_ARENA,
+  };
 }
 
 function arenaHeight(x: number, z: number): number {
@@ -62,7 +88,7 @@ function arenaHeight(x: number, z: number): number {
   const wall = smoothstep(62, 94, r);
   const ridge = ridged2(x * 0.026 + 3.1, z * 0.026 - 1.7, 3);
   h += wall * (9 + ridge * 15 + (fbm2(x * 0.09, z * 0.09, 2) - 0.5) * 4);
-  return Math.max(h, slabHeight(x, z));
+  return h;
 }
 
 const C_FLAG = new THREE.Color(0xcdb58a);
@@ -157,6 +183,7 @@ export class TrainingArena {
   readonly destruction: Destruction;
   /** The Grounds' own Rapier world (#5). */
   readonly physics: Physics;
+  readonly voxels: VoxelTerrain;
   readonly spawn: THREE.Vector3;
   private readonly decor: THREE.Mesh;
   private readonly decorMaterial: THREE.MeshStandardMaterial;
@@ -170,6 +197,9 @@ export class TrainingArena {
     this.destruction = new Destruction(this.terrain, this.physics, null, ARENA_PLACEMENTS);
     this.destruction.group.name = 'TrainingProps';
     this.group.add(this.destruction.group);
+    this.voxels = new VoxelTerrain(this.physics);
+    this.voxels.add({ id: 'arena-slab', shape: slabShape(), painter: PAINT_SANDSTONE });
+    this.destruction.attachVoxels(this.voxels);
     this.spawn = new THREE.Vector3(
       ARENA.spawn.x,
       this.terrain.heightAt(ARENA.spawn.x, ARENA.spawn.z),

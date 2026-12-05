@@ -220,7 +220,7 @@ async function main(): Promise<void> {
     await waitForPlaying(page, { timeout: 180_000 });
     const sources = await debug<Array<{ id: string; standing: boolean }>>(page, '__a.slices.sources()');
     const ruined = (saved.world?.ruins ?? []).filter((id) => sources.find((s) => s.id === id && !s.standing));
-    if (saved.version === 3 && (saved.world?.ruins?.length ?? 0) > 0 && ruined.length === saved.world!.ruins!.length) ok(`persistence: save v3 records ${ruined.length} ruin(s) (${ruined.join(', ')}); after reload + Continue they lie in rubble`);
+    if ((saved.version ?? 0) >= 3 && (saved.world?.ruins?.length ?? 0) > 0 && ruined.length === saved.world!.ruins!.length) ok(`persistence: save v${saved.version} records ${ruined.length} ruin(s) (${ruined.join(', ')}); after reload + Continue they lie in rubble`);
     else fail(`persistence: save v${saved.version}, ruins ${JSON.stringify(saved.world?.ruins)}, still ruined after reload ${ruined.length}`);
     await debug(page, `(async () => { __a.start({ classId: 'mage' }); __a.pause(); await __a.step(2, { render: false }); __a.save(); })()`);
     const fresh = await page.evaluate(() => (JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { world?: { ruins?: string[] } }).world?.ruins?.length ?? -1);

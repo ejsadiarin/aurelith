@@ -4,6 +4,7 @@ import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { Mage } from '../visuals/Mage';
 import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
+import type { VoxelTerrain } from '../world/VoxelTerrain';
 import type { BreakableTarget } from '../world/Destruction';
 import { EnemyManager, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
@@ -874,6 +875,35 @@ export class GameBase {
   /** Terrain v2 (#18): stats, carve, ground-cover samples, facets, edits. */
   debugTerrain(): ReturnType<World['terrainDebug']> {
     return this.world.terrainDebug();
+  }
+
+  /** Voxel formations (#23) of the active zone: info, edits, timing, ground queries. */
+  debugVoxels(): {
+    info: () => ReturnType<VoxelTerrain['info']>;
+    stats: () => (VoxelTerrain['stats'] & { bytes: number; ops: number; worker: VoxelTerrain['workerStats'] }) | null;
+    top: (x: number, z: number) => number | null;
+    solid: (x: number, y: number, z: number) => boolean;
+    carve: (x: number, y: number, z: number, r: number) => number;
+    tunnel: (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, r: number) => number;
+    cut: (path: Array<{ x: number; z: number }>, from: { x: number; z: number }) => number;
+    ops: () => number[][];
+    ready: () => Promise<void>;
+  } {
+    const v = (): VoxelTerrain | null => this.world.voxelTerrain;
+    return {
+      info: () => v()?.info() ?? [],
+      stats: () => {
+        const t = v();
+        return t ? { ...t.stats, bytes: t.bytes, ops: t.editLog.length, worker: { ...t.workerStats } } : null;
+      },
+      top: (x, z) => v()?.topAt(x, z) ?? null,
+      solid: (x, y, z) => v()?.solidAt(x, y, z) ?? false,
+      carve: (x, y, z, r) => v()?.carveSphere(x, y, z, r) ?? 0,
+      tunnel: (a, b, r) => v()?.carveCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r) ?? 0,
+      cut: (path, from) => this.world.slicePath(path, 0.35, from),
+      ops: () => (v()?.editLog ?? []).map((op) => op.slice()),
+      ready: () => v()?.ready() ?? Promise.resolve(),
+    };
   }
 
   /** Plane slicing (#21): stats, pieces, sources, and a Cleave-shaped cut without the cast. */

@@ -420,6 +420,8 @@ export class TidalStance extends CombatAbilities {
         heavy: true,
         color: 0xc9a0ff,
         cutDepth: 0.95,
+        // #23: the erasure bores a walkable tunnel through any formation.
+        tunnel: { y: origin.y + 1.5, radius: 2.4 },
       });
       this.audio.cast('beam');
       this.audio.impact(true);

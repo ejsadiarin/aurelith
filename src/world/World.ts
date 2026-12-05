@@ -15,7 +15,9 @@ import { Flora } from './Flora';
 import { Ruins } from './Ruins';
 import { Arch } from './Arch';
 import { Atmosphere } from './Atmosphere';
-import { Crags } from './Crags';
+import { Crags, VOXEL_SPIRES } from './Crags';
+import { VoxelTerrain } from './VoxelTerrain';
+import { PAINT_SANDSTONE, spireShape } from './voxel/shapes';
 import { Shrines, type ShrineId } from './Shrines';
 import { TrainingArena } from './TrainingArena';
 import { takeSolids } from './geometry';
@@ -74,6 +76,7 @@ export class World {
   private readonly arch: Arch;
   private readonly atmosphere: Atmosphere;
   private readonly crags: Crags;
+  private readonly voxels: VoxelTerrain;
   private readonly destruction: Destruction;
   /** The valley's Rapier world (#5); the Training Grounds own their own. */
   private readonly valleyPhysics: Physics;
@@ -176,6 +179,13 @@ export class World {
 
     this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora);
     this.group.add(this.destruction.group);
+    // #23: three spires stand as voxel volumes (carve, bore, slice).
+    this.voxels = new VoxelTerrain(this.valleyPhysics);
+    for (const index of VOXEL_SPIRES) {
+      const spec = this.crags.spires[index];
+      this.voxels.add({ id: `spire-${spec.seed}`, shape: spireShape(spec, (x, z) => this.terrainField.heightAt(x, z)), painter: PAINT_SANDSTONE });
+    }
+    this.destruction.attachVoxels(this.voxels);
 
     this.veil = new Veil();
     this.group.add(this.veil.mesh);
@@ -354,7 +364,7 @@ export class World {
         ? { kind: 'crater', x: r(edit.x), z: r(edit.z), radius: r(edit.radius), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 }
         : { kind: 'cut', points: edit.points.map((p) => ({ x: r(p.x), z: r(p.z) })), width: r(edit.width), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 },
     );
-    return { version: 1, edits, ruins: this.destruction.ruinIds() };
+    return { version: 1, edits, ruins: this.destruction.ruinIds(), voxel: this.voxels.editLog.map((op) => op.slice()) };
   }
 
   /**
@@ -363,6 +373,7 @@ export class World {
    */
   restoreEdits(world: SavedWorld | undefined): number {
     if (world && Array.isArray(world.ruins)) this.destruction.restoreRuins(world.ruins);
+    if (world && Array.isArray(world.voxel)) this.voxels.restore(world.voxel);
     if (!world || !Array.isArray(world.edits) || world.edits.length === 0) return 0;
     const applied = this.terrainField.applyEdits(world.edits as TerrainEdit[]);
     for (const edit of world.edits) {
@@ -571,7 +582,8 @@ export class World {
   /** Push a flying position out of the sandstone formations. */
   resolveFlightCollision(position: THREE.Vector3, radius = 1.2): boolean {
     if (this.zoneId !== 'valley') return false;
-    return this.crags.resolveFlightCollision(position, radius);
+    const rock = this.voxels.pushOut(position, radius);
+    return this.crags.resolveFlightCollision(position, radius) || rock;
   }
 
   get flightCeiling(): number {
@@ -640,6 +652,11 @@ export class World {
   /** Slicing debug surface (#21). */
   get slices(): Destruction['slices'] {
     return this.activeDestruction.slices;
+  }
+
+  /** Volumetric formations of the active zone (#23). */
+  get voxelTerrain(): VoxelTerrain | null {
+    return this.activeDestruction.voxels;
   }
 
   /** Buildings coming apart (#22). */

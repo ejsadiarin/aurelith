@@ -31,6 +31,7 @@
     "assets:terrain": "tsx scripts/assets/build-terrain.ts",
     "perf:tour": "tsx scripts/perf-tour.ts",
     "slice:check": "tsx scripts/slice-check.ts",
+    "voxel:check": "tsx scripts/voxel-check.ts",
     "fracture:check": "tsx scripts/fracture-check.ts"
   },
   "dependencies": {

@@ -303,6 +303,15 @@ export class Physics {
     return this.world.createCollider(desc);
   }
 
+  /** A static triangle mesh (voxel terrain chunks, #23). */
+  addTrimesh(vertices: Float32Array, indices: Uint32Array, layer: number = LAYER.STATIC, friction = 0.85): Rapier.Collider | null {
+    if (indices.length < 3) return null;
+    const desc = RAPIER.ColliderDesc.trimesh(vertices, indices);
+    if (!desc) return null;
+    desc.setFriction(friction).setCollisionGroups(groups(layer, ALL));
+    return this.world.createCollider(desc);
+  }
+
   /** A static upright cylinder standing on (x, y, z). */
   addCylinder(x: number, y: number, z: number, radius: number, height: number, layer: number = LAYER.STATIC): Rapier.Collider {
     const desc = RAPIER.ColliderDesc.cylinder(height / 2, radius)
