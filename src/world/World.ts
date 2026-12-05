@@ -52,9 +52,10 @@ const SHADOW_MAP_SIZE = 2048;
 export class World {
   readonly group: THREE.Group;
   readonly locations: WorldLocations;
-  readonly terrain: THREE.Mesh;
+  readonly terrain: THREE.Group;
 
   private readonly terrainField: Terrain;
+  private viewCamera: THREE.Camera | null = null;
   private readonly sky: Sky;
   private readonly water: Water;
   private readonly flora: Flora;
@@ -133,7 +134,7 @@ export class World {
 
     /* Ground -------------------------------------------------------- */
     this.terrainField = new Terrain();
-    this.terrain = this.terrainField.mesh;
+    this.terrain = this.terrainField.group;
     this.group.add(this.terrain);
     this.valleyPhysics = new Physics();
     this.valleyPhysics.attachTerrain(this.terrainField);
@@ -381,9 +382,30 @@ export class World {
   }
 
   raycastGround(raycaster: THREE.Raycaster): THREE.Vector3 | null {
-    const hits = raycaster.intersectObject(this.activeTerrain.mesh, false);
-    if (hits.length === 0) return null;
-    return hits[0].point.clone();
+    const ray = raycaster.ray;
+    const t = this.activeTerrain.raycast(ray.origin, ray.direction, raycaster.far === Infinity ? 900 : raycaster.far);
+    if (t < 0) return null;
+    return ray.at(t, new THREE.Vector3());
+  }
+
+  /** The camera that drives terrain LOD (#18). */
+  setViewCamera(camera: THREE.Camera): void {
+    this.viewCamera = camera;
+  }
+
+  /**
+   * Choose terrain chunks for the view camera now. `force` builds every
+   * missing chunk immediately (zone swaps, teleports, screenshots).
+   */
+  prepareTerrain(force = false): void {
+    const camera = this.viewCamera;
+    if (!camera) return;
+    this.activeTerrain.prepareView(camera.position, force);
+  }
+
+  /** Terrain v2 debug surface (#18). */
+  get ground(): Terrain {
+    return this.activeTerrain;
   }
 
   awakenShrine(id: ShrineId, lit: boolean): void {
@@ -457,10 +479,11 @@ export class World {
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
     this.sky.update(elapsed, focus);
     if (this.arena && this.zoneId === 'training') {
-      this.arena.update(dt, elapsed);
+      this.arena.update(dt, elapsed, focus, this.viewCamera?.position);
     } else {
+      this.valleyPhysics.focusTerrain(focus.x, focus.z);
       this.valleyPhysics.step(dt);
-      this.terrainField.update(elapsed);
+      this.terrainField.update(elapsed, this.viewCamera?.position);
       this.water.update(elapsed);
       this.flora.update(elapsed);
       this.ruins.update(elapsed);

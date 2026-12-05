@@ -65,14 +65,24 @@ export const WALK_BLOCKERS = LAYER.STATIC | LAYER.PROP;
 export const FIXED_STEP = 1 / 60;
 const MAX_SUBSTEPS = 4;
 
-/** Heightfield source: a square grid of (seg + 1)² heights, row-major by z. */
+/**
+ * Tiled heightfield source (#18): square tiles of `tileCells` cells, each
+ * `tileMeters` wide, starting at (-half, -half). Colliders stream in around a
+ * focus point and rebuild per tile after edits.
+ */
 export interface HeightfieldSource {
-  readonly heights: Float32Array;
-  readonly segments: number;
-  readonly size: number;
-  /** Notified after the heights change (craters, cuts, resets). */
-  onReshape(listener: () => void): void;
+  readonly half: number;
+  readonly tileCells: number;
+  readonly tileMeters: number;
+  readonly tilesPerSide: number;
+  /** (tileCells + 1)² heights of one tile, row-major by z. */
+  physicsTile(ti: number, tj: number, out: Float32Array): void;
+  /** Notified with the touched rectangle after heights change. */
+  onReshape(listener: (minX: number, minZ: number, maxX: number, maxZ: number) => void): void;
 }
+
+/** Terrain colliders exist within this distance of the focus (m). */
+const TERRAIN_STREAM_RADIUS = 72;
 
 export interface PhysicsStats {
   stepMs: number;
@@ -80,6 +90,7 @@ export interface PhysicsStats {
   bodies: number;
   colliders: number;
   terrainRebuildMs: number;
+  terrainTiles: number;
 }
 
 const _identity = { x: 0, y: 0, z: 0, w: 1 };
@@ -98,13 +109,18 @@ export class Physics {
   timeScale = 1;
   /** Render interpolation between the last two fixed states, 0..1. */
   alpha = 0;
-  readonly stats: PhysicsStats = { stepMs: 0, substeps: 0, bodies: 0, colliders: 0, terrainRebuildMs: 0 };
+  readonly stats: PhysicsStats = { stepMs: 0, substeps: 0, bodies: 0, colliders: 0, terrainRebuildMs: 0, terrainTiles: 0 };
 
   private acc = 0;
   private terrain: HeightfieldSource | null = null;
-  private terrainCollider: Rapier.Collider | null = null;
-  private terrainDirty = false;
-  private readonly transposed: Float32Array[] = [];
+  private readonly terrainTiles = new Map<number, Rapier.Collider>();
+  private readonly dirtyTiles = new Set<number>();
+  private tileScratch: Float32Array | null = null;
+  private tileData: Float32Array | null = null;
+  private focusX = 0;
+  private focusZ = 0;
+  private streamedX = Infinity;
+  private streamedZ = Infinity;
   private readonly preStep: Array<() => void> = [];
   private readonly postStep: Array<() => void> = [];
   private debugLines: THREE.LineSegments | null = null;
@@ -127,7 +143,7 @@ export class Physics {
   /** Advance by a frame's (already time-scaled) dt. Returns the substeps taken. */
   step(dt: number): number {
     const t0 = performance.now();
-    if (this.terrainDirty) this.rebuildTerrain();
+    if (this.dirtyTiles.size > 0) this.rebuildTerrain();
     this.acc += Math.max(0, dt) * this.timeScale;
     let substeps = 0;
     if (this.acc > FIXED_STEP * MAX_SUBSTEPS) this.acc = FIXED_STEP * MAX_SUBSTEPS;
@@ -149,45 +165,127 @@ export class Physics {
 
   /* Terrain --------------------------------------------------------- */
 
-  /** Track a heightfield; the collider is rebuilt (once per frame at most) whenever it reshapes. */
+  /** Track a tiled heightfield; touched tiles rebuild at the next step. */
   attachTerrain(source: HeightfieldSource): void {
     this.terrain = source;
-    source.onReshape(() => {
-      this.terrainDirty = true;
-    });
-    this.rebuildTerrain();
+    source.onReshape((minX, minZ, maxX, maxZ) => this.markTerrain(minX, minZ, maxX, maxZ));
+    this.streamedX = Infinity;
+    this.focusTerrain(this.focusX, this.focusZ);
   }
 
-  /** Rebuild the heightfield collider now (also runs lazily at the next step). */
+  /** Stream terrain colliders around this point (the player). Cheap per frame. */
+  focusTerrain(x: number, z: number): void {
+    this.focusX = x;
+    this.focusZ = z;
+    if (!this.terrain) return;
+    const dx = x - this.streamedX;
+    const dz = z - this.streamedZ;
+    if (dx * dx + dz * dz < 64) return;
+    this.streamedX = x;
+    this.streamedZ = z;
+    this.ensureTerrain(x, z, TERRAIN_STREAM_RADIUS);
+    // Drop tiles well outside the radius (hysteresis so edges don't churn).
+    const source = this.terrain;
+    const keep = TERRAIN_STREAM_RADIUS + source.tileMeters * 1.5;
+    for (const [key, collider] of this.terrainTiles) {
+      const ti = key % source.tilesPerSide;
+      const tj = Math.floor(key / source.tilesPerSide);
+      if (this.tileDistance(ti, tj, x, z) <= keep) continue;
+      this.world.removeCollider(collider, false);
+      this.terrainTiles.delete(key);
+      this.dirtyTiles.delete(key);
+    }
+    this.stats.terrainTiles = this.terrainTiles.size;
+  }
+
+  /** Make sure terrain colliders cover a disc (debris spawns, tests). */
+  ensureTerrain(x: number, z: number, radius: number): void {
+    const source = this.terrain;
+    if (!source) return;
+    const size = source.tileMeters;
+    const t0 = Math.max(0, Math.floor((x - radius + source.half) / size));
+    const t1 = Math.min(source.tilesPerSide - 1, Math.floor((x + radius + source.half) / size));
+    const u0 = Math.max(0, Math.floor((z - radius + source.half) / size));
+    const u1 = Math.min(source.tilesPerSide - 1, Math.floor((z + radius + source.half) / size));
+    for (let tj = u0; tj <= u1; tj++) {
+      for (let ti = t0; ti <= t1; ti++) {
+        const key = tj * source.tilesPerSide + ti;
+        if (this.terrainTiles.has(key) || this.tileDistance(ti, tj, x, z) > radius) continue;
+        this.buildTile(ti, tj);
+      }
+    }
+    this.stats.terrainTiles = this.terrainTiles.size;
+  }
+
+  private tileDistance(ti: number, tj: number, x: number, z: number): number {
+    const source = this.terrain!;
+    const size = source.tileMeters;
+    const x0 = -source.half + ti * size;
+    const z0 = -source.half + tj * size;
+    const dx = Math.max(x0 - x, 0, x - (x0 + size));
+    const dz = Math.max(z0 - z, 0, z - (z0 + size));
+    return Math.hypot(dx, dz);
+  }
+
+  private markTerrain(minX: number, minZ: number, maxX: number, maxZ: number): void {
+    const source = this.terrain;
+    if (!source) return;
+    const size = source.tileMeters;
+    // One sample of margin: tiles share their edge rows.
+    const t0 = Math.max(0, Math.floor((minX - 1 + source.half) / size));
+    const t1 = Math.min(source.tilesPerSide - 1, Math.floor((maxX + 1 + source.half) / size));
+    const u0 = Math.max(0, Math.floor((minZ - 1 + source.half) / size));
+    const u1 = Math.min(source.tilesPerSide - 1, Math.floor((maxZ + 1 + source.half) / size));
+    for (let tj = u0; tj <= u1; tj++) {
+      for (let ti = t0; ti <= t1; ti++) {
+        const key = tj * source.tilesPerSide + ti;
+        if (this.terrainTiles.has(key)) this.dirtyTiles.add(key);
+      }
+    }
+  }
+
+  /** Rebuild the touched terrain tiles now (also runs lazily at the next step). */
   rebuildTerrain(): void {
     const source = this.terrain;
     if (!source) return;
     const t0 = performance.now();
-    this.terrainDirty = false;
-    const seg = source.segments;
-    const dim = seg + 1;
-    // Ours is row-major by z (heights[z * dim + x]); Rapier wants column-major
-    // with rows along z, i.e. index x * dim + z.
-    let data = this.transposed[0];
-    if (!data || data.length !== dim * dim) {
-      data = new Float32Array(dim * dim);
-      this.transposed[0] = data;
+    for (const key of this.dirtyTiles) {
+      const old = this.terrainTiles.get(key);
+      if (old) this.world.removeCollider(old, false);
+      this.terrainTiles.delete(key);
+      this.buildTile(key % source.tilesPerSide, Math.floor(key / source.tilesPerSide));
     }
-    const src = source.heights;
-    for (let z = 0; z < dim; z++) {
-      const row = z * dim;
-      for (let x = 0; x < dim; x++) data[x * dim + z] = src[row + x];
-    }
-    if (this.terrainCollider) this.world.removeCollider(this.terrainCollider, false);
-    const desc = RAPIER.ColliderDesc.heightfield(seg, seg, data, { x: source.size, y: 1, z: source.size })
-      .setFriction(0.9)
-      .setCollisionGroups(groups(LAYER.TERRAIN, ALL));
-    this.terrainCollider = this.world.createCollider(desc);
+    this.dirtyTiles.clear();
     // Sleeping debris resting on carved ground must notice the change.
     this.world.bodies.forEach((body) => {
       if (body.isDynamic() && body.isSleeping()) body.wakeUp();
     });
     this.stats.terrainRebuildMs = performance.now() - t0;
+  }
+
+  private buildTile(ti: number, tj: number): void {
+    const source = this.terrain!;
+    const seg = source.tileCells;
+    const dim = seg + 1;
+    if (!this.tileScratch || this.tileScratch.length !== dim * dim) {
+      this.tileScratch = new Float32Array(dim * dim);
+      this.tileData = new Float32Array(dim * dim);
+    }
+    const src = this.tileScratch;
+    const data = this.tileData!;
+    source.physicsTile(ti, tj, src);
+    // Ours is row-major by z (heights[z * dim + x]); Rapier wants column-major
+    // with rows along z, i.e. index x * dim + z.
+    for (let z = 0; z < dim; z++) {
+      const row = z * dim;
+      for (let x = 0; x < dim; x++) data[x * dim + z] = src[row + x];
+    }
+    const size = source.tileMeters;
+    const desc = RAPIER.ColliderDesc.heightfield(seg, seg, data, { x: size, y: 1, z: size })
+      .setTranslation(-source.half + (ti + 0.5) * size, 0, -source.half + (tj + 0.5) * size)
+      .setFriction(0.9)
+      .setCollisionGroups(groups(LAYER.TERRAIN, ALL));
+    this.terrainTiles.set(tj * source.tilesPerSide + ti, this.world.createCollider(desc));
   }
 
   /* Static scenery -------------------------------------------------- */
@@ -280,8 +378,7 @@ export class Physics {
     const lines = this.debugLines;
     if (!lines) return;
     // The heightfield would drown everything; it matches the rendered terrain anyway.
-    const terrain = this.terrainCollider;
-    const buffers = this.world.debugRender(undefined, (collider) => collider !== terrain);
+    const buffers = this.world.debugRender(undefined, (collider) => collider.shapeType() !== RAPIER.ShapeType.HeightField);
     const geometry = lines.geometry;
     geometry.setAttribute('position', new THREE.BufferAttribute(buffers.vertices, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(buffers.colors, 4));

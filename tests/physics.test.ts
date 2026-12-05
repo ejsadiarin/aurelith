@@ -21,6 +21,7 @@ describe('physics (#5)', () => {
   it('heightfield matches heightAt (row/column convention)', () => {
     const physics = new Physics();
     physics.attachTerrain(terrain);
+    physics.ensureTerrain(0, 0, 150);
     physics.step(1 / 60);
     let worst = 0;
     for (let i = 0; i < 400; i++) {
@@ -39,6 +40,7 @@ describe('physics (#5)', () => {
     physics.attachTerrain(local);
     const x = 6;
     const z = -8;
+    physics.ensureTerrain(x, z, 20);
     const before = local.heightAt(x, z);
     expect(local.carveCrater(x, z, 3.2, 1.1)).toBe(true);
     const floor = local.heightAt(x, z);

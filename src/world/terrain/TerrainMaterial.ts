@@ -1,0 +1,361 @@
+import * as THREE from 'three';
+import { PAL, SUN_DIR } from '../palette';
+import { LAYER_COUNT, createProceduralLayers, type WorldField } from './TerrainTextures';
+
+/**
+ * Painterly splat material for Terrain v2 (#18).
+ *
+ * The meadow palette that used to be baked per face on the CPU now runs per
+ * pixel: macro noise picks grass tones; a world-space mask adds the trodden
+ * paths, lake beds and shores; slope, height and the valley ring add cliff
+ * rock (triplanar); a dynamic damage field adds fresh earth, ash and the ember
+ * rim of craters and cuts; a layout paint field adds authored floors (the
+ * Training Grounds flagstones). Each layer's texture only modulates
+ * luminance (plus a little chroma) around its palette colour, so photo
+ * textures read as painted. A light posterise, saturation lift and warm
+ * highlight finish keep the golden-hour look; `facets` blends toward
+ * flat-shaded normals for the low-poly charm.
+ */
+
+export interface TerrainFields {
+  mask: WorldField;
+  damage: WorldField;
+  paint: WorldField;
+}
+
+export interface TerrainMaterialOptions {
+  /** Half extent of the valley's rock ring (0 = no ring, e.g. the arena). */
+  ringHalf: number;
+  /** Height where bare rock starts to take over. */
+  rockHeight: number;
+  grid?: { x: number; z: number; half: number; y: number };
+}
+
+/** Metres per texture repeat per layer. */
+const LAYER_SCALE = [3.2, 3.6, 2.4, 6.5, 3.0, 2.6];
+
+function lin(hex: number): THREE.Color {
+  return new THREE.Color(hex);
+}
+
+const PALETTE = {
+  uGrassLight: PAL.grassLight,
+  uGrassGold: PAL.grassGold,
+  uGrassMid: PAL.grassMid,
+  uGrassDeep: PAL.grassDeep,
+  uGrassTeal: PAL.grassTeal,
+  uPathEdge: PAL.pathEdge,
+  uBed: PAL.pondBed,
+  uBedSand: PAL.pondSand,
+  uCliff: PAL.cliff,
+  uCliffLight: PAL.cliffLight,
+  uCliffWarm: 0xb7a28b,
+  uStoneShadow: PAL.stoneShadow,
+  uMoss: PAL.moss,
+  uMossDeep: PAL.mossDeep,
+  uSoil: PAL.soil,
+  uHaze: PAL.mountainHaze,
+  uPathGold: 0xc89f5f,
+  uPathLight: 0xe3c080,
+  uAsh: 0x332c25,
+  uBurnt: 0x5b442e,
+  uEmber: 0xa86b36,
+  uFresh: 0x8a6a48,
+} as const;
+
+const NOISE_GLSL = /* glsl */ `
+float tHash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float tNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = tHash(i);
+  float b = tHash(i + vec2(1.0, 0.0));
+  float c = tHash(i + vec2(0.0, 1.0));
+  float d = tHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float tFbm2(vec2 p) { return (tNoise(p) * 0.6667 + tNoise(p * 2.03 + 7.1) * 0.3333); }
+float tFbm3(vec2 p) { return (tNoise(p) * 0.5714 + tNoise(p * 2.03 + 7.1) * 0.2857 + tNoise(p * 4.11 - 3.7) * 0.1429); }
+`;
+
+export class TerrainMaterial {
+  readonly material: THREE.MeshStandardMaterial;
+  private readonly uniforms: Record<string, THREE.IUniform>;
+  private layerAlbedo: THREE.DataArrayTexture | THREE.Texture;
+  private layerNormal: THREE.DataArrayTexture | THREE.Texture;
+  private readonly procedural: { albedo: THREE.DataArrayTexture; normal: THREE.DataArrayTexture };
+
+  constructor(fields: TerrainFields, options: TerrainMaterialOptions) {
+    this.procedural = createProceduralLayers();
+    this.layerAlbedo = this.procedural.albedo;
+    this.layerNormal = this.procedural.normal;
+    const grid = options.grid;
+    this.uniforms = {
+      uCloudTime: { value: 0 },
+      uGrid: { value: grid ? new THREE.Vector4(grid.x, grid.z, grid.half, grid.y) : new THREE.Vector4() },
+      uLayers: { value: this.layerAlbedo },
+      uLayerNormals: { value: this.layerNormal },
+      uLayerScale: { value: LAYER_SCALE.slice() },
+      uLayerMean: { value: new Array<number>(LAYER_COUNT).fill(0.5) },
+      uChroma: { value: 0 },
+      uDetail: { value: 0.55 },
+      uNormalStrength: { value: 0.45 },
+      uFacet: { value: 0.35 },
+      uMask: { value: fields.mask.texture },
+      uMaskT: { value: fields.mask.transform },
+      uDamage: { value: fields.damage.texture },
+      uDamageT: { value: fields.damage.transform },
+      uPaint: { value: fields.paint.texture },
+      uPaintT: { value: fields.paint.transform },
+      uRing: { value: new THREE.Vector3(options.ringHalf || 1, options.ringHalf > 0 ? 1 : 0, options.rockHeight) },
+      uSunDir: { value: new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize() },
+    };
+    for (const [name, hex] of Object.entries(PALETTE)) this.uniforms[name] = { value: lin(hex) };
+
+    const material = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, dithering: true });
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTWorld;\nvarying vec3 vTNormal;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+  vTWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  vTNormal = normalize(mat3(modelMatrix) * objectNormal);`,
+        );
+      const palette = Object.keys(PALETTE)
+        .map((name) => `uniform vec3 ${name};`)
+        .join('\n');
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+precision highp sampler2DArray;
+varying vec3 vTWorld;
+varying vec3 vTNormal;
+uniform float uCloudTime;
+uniform vec4 uGrid;
+uniform sampler2DArray uLayers;
+uniform sampler2DArray uLayerNormals;
+uniform float uLayerScale[${LAYER_COUNT}];
+uniform float uLayerMean[${LAYER_COUNT}];
+uniform float uChroma;
+uniform float uDetail;
+uniform float uNormalStrength;
+uniform float uFacet;
+uniform sampler2D uMask;
+uniform vec4 uMaskT;
+uniform sampler2D uDamage;
+uniform vec4 uDamageT;
+uniform sampler2D uPaint;
+uniform vec4 uPaintT;
+uniform vec3 uRing;
+uniform vec3 uSunDir;
+${palette}
+${NOISE_GLSL}
+float tDetailFade;
+vec3 tPerturb;
+vec3 tLayer(vec3 base, int layer, vec2 xz, float weight) {
+  if (weight < 0.004) return base;
+  vec4 s = texture(uLayers, vec3(xz / uLayerScale[layer], float(layer)));
+  float l = dot(s.rgb, vec3(0.299, 0.587, 0.114));
+  float d = mix(1.0, clamp(l / uLayerMean[layer], 0.35, 1.8), uDetail * tDetailFade);
+  vec3 tint = mix(vec3(1.0), s.rgb / max(l, 0.04), uChroma * tDetailFade);
+  vec3 n = texture(uLayerNormals, vec3(xz / uLayerScale[layer], float(layer))).xyz * 2.0 - 1.0;
+  tPerturb += vec3(n.x, 0.0, n.y) * weight;
+  return base * d * tint;
+}
+vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
+  vec3 b = abs(nrm);
+  b = pow(b, vec3(4.0));
+  b /= (b.x + b.y + b.z);
+  float sc = uLayerScale[3];
+  float lx = dot(texture(uLayers, vec3(w.zy / sc, 3.0)).rgb, vec3(0.299, 0.587, 0.114));
+  float ly = dot(texture(uLayers, vec3(w.xz / sc, 3.0)).rgb, vec3(0.299, 0.587, 0.114));
+  float lz = dot(texture(uLayers, vec3(w.xy / sc, 3.0)).rgb, vec3(0.299, 0.587, 0.114));
+  float l = lx * b.x + ly * b.y + lz * b.z;
+  return base * mix(1.0, clamp(l / uLayerMean[3], 0.35, 1.8), uDetail * tDetailFade * 1.2);
+}`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+  vec3 tW = vTWorld;
+  vec2 xz = tW.xz;
+  vec3 tN = normalize(vTNormal);
+  vec3 tFlat = normalize(cross(dFdx(tW), dFdy(tW)));
+  if (tFlat.y < 0.0) tFlat = -tFlat;
+  vec3 gN = normalize(mix(tN, tFlat, uFacet));
+  float ny = gN.y;
+  float sunDot = dot(gN, uSunDir);
+  float tDist = length(cameraPosition - tW);
+  tDetailFade = 1.0 - smoothstep(60.0, 220.0, tDist);
+  tPerturb = vec3(0.0);
+
+  float patchN = tFbm3(xz * 0.033 + vec2(2.1, -8.4));
+  float hollow = tFbm3(xz * 0.047 + vec2(-5.4, 3.2));
+  float fineN = tFbm2(xz * 0.15 + vec2(1.7, -4.6));
+  float grain = tNoise(xz * 0.47);
+  float clover = tFbm2(xz * 0.086 + vec2(-3.1, 6.2));
+
+  // Meadow tones.
+  vec3 col = uGrassMid;
+  col = mix(col, uGrassDeep, smoothstep(0.42, 0.7, hollow) * 0.78);
+  col = mix(col, uGrassTeal, smoothstep(0.55, 0.82, clover) * 0.36);
+  col = mix(col, uGrassLight, smoothstep(0.37, 0.69, patchN + ny * 0.1) * 0.92);
+  float dryW = smoothstep(0.62, 0.88, fineN * 0.55 + patchN * 0.55) * 0.58;
+  dryW = max(dryW, clamp(sunDot, 0.0, 1.0) * smoothstep(0.35, 0.95, ny) * 0.12);
+  col = tLayer(col, 0, xz, 1.0 - dryW);
+  col = mix(col, tLayer(uGrassGold, 1, xz, dryW), dryW);
+  col = mix(col, uSoil, smoothstep(0.83, 0.95, fineN * 0.7 + grain * 0.3) * 0.07);
+
+  // Paths, beds and shores from the authored mask.
+  vec4 tMask = texture(uMask, (xz - uMaskT.xy) * uMaskT.zw);
+  float broken = 0.64 + 0.36 * smoothstep(0.34, 0.78, tNoise(xz * 0.72 + vec2(2.4, -1.1)));
+  float pathW = tMask.r * 0.88 * broken;
+  if (pathW > 0.004) {
+    vec3 pc = mix(uPathGold, uPathLight, smoothstep(0.42, 0.8, fineN) * 0.72);
+    pc = mix(pc, uPathEdge, smoothstep(0.58, 0.9, grain) * 0.2);
+    col = mix(col, tLayer(pc, 2, xz, pathW), pathW);
+  }
+  if (tMask.g > 0.004) {
+    vec3 bc = mix(uBed, uBedSand, smoothstep(0.1, 0.7, fineN) * 0.55);
+    bc = mix(bc, uGrassTeal, smoothstep(0.55, 0.9, grain) * 0.22);
+    col = mix(col, tLayer(bc, 4, xz, tMask.g), tMask.g);
+  }
+  if (tMask.b > 0.004) {
+    vec3 sc = mix(uBedSand, uPathLight, fineN * 0.36);
+    col = mix(col, tLayer(sc, 4, xz, tMask.b * 0.73), tMask.b * 0.73);
+  }
+
+  // Cliff rock: the valley ring, high ground and steep faces.
+  float e = max(abs(xz.x), abs(xz.y)) / uRing.x;
+  // The rampart ring is rock where it rises; its passes stay meadow.
+  float ringW = uRing.y * smoothstep(0.735, 0.88, e) * (1.0 - smoothstep(1.16, 1.42, e)) * smoothstep(3.0, 6.5, tW.y);
+  // Beyond the ring rolling hills stay green; only the far wall turns to rock.
+  float rockStart = uRing.z + uRing.y * smoothstep(1.1, 1.5, e) * 10.0;
+  float rockW = clamp(max(max(ringW * 0.96, smoothstep(rockStart, rockStart + 9.0, tW.y) * 0.86), smoothstep(0.92, 0.69, ny) * 0.7), 0.0, 1.0);
+  if (rockW > 0.01) {
+    vec3 rc = mix(uCliff, uCliffLight, smoothstep(0.45, 0.9, ny + sunDot * 0.2) * 0.76);
+    rc = mix(rc, uCliffWarm, clamp(sunDot, 0.0, 1.0) * 0.2);
+    rc = mix(rc, uStoneShadow, smoothstep(0.48, 0.82, hollow) * 0.22);
+    float strata = 0.5 + 0.5 * sin(tW.y * 1.15 + tFbm2(xz * 0.12) * 5.0);
+    rc = mix(rc, uCliffLight, strata * 0.16);
+    float low = 1.0 - smoothstep(11.0, 14.0, tW.y);
+    rc = mix(rc, uMoss, smoothstep(0.48, 0.78, patchN + ny * 0.2) * 0.46 * low);
+    rc = mix(rc, uMossDeep, smoothstep(0.58, 0.9, hollow) * 0.2 * low);
+    float haze = clamp(smoothstep(6.0, 26.0, tW.y) * 0.48 + ringW * smoothstep(0.83, 0.99, e) * 0.48, 0.0, 1.0);
+    rc = tRock(rc, tW, gN);
+    rc = mix(rc, uHaze, haze * 0.58);
+    col = mix(col, rc, rockW);
+  }
+
+  // Authored floors (Training Grounds flagstones, sandstone).
+  vec4 tPaint = texture(uPaint, (xz - uPaintT.xy) * uPaintT.zw);
+  col = mix(col, tPaint.rgb, tPaint.a);
+
+  // Damage: exposed earth, ash and the ember rim.
+  vec4 tDmg = texture(uDamage, (xz - uDamageT.xy) * uDamageT.zw);
+  if (tDmg.g > 0.004) {
+    vec3 ec = mix(uFresh, uSoil, smoothstep(0.3, 0.8, fineN));
+    col = mix(col, tLayer(ec, 5, xz, tDmg.g), tDmg.g * 0.9);
+  }
+  col = mix(col, mix(uAsh, uBurnt, 0.32), tDmg.r * 0.72);
+  col += uEmber * tDmg.b * vec3(0.18, 0.12, 0.08);
+
+  // Painterly finish: crest warmth, a light posterise, a touch more colour.
+  if (ny > 0.65) col *= 1.0 + (ny - 0.65) * 0.1;
+  col = mix(col, uGrassGold, smoothstep(0.62, 0.9, patchN + grain * 0.2) * smoothstep(0.1, 0.7, ny) * 0.09 * (1.0 - rockW));
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = max(mix(vec3(lum), col, 1.1), 0.0);
+  vec3 poster = floor(col * 14.0 + 0.5) / 14.0;
+  col = mix(col, poster, 0.22 * tDetailFade);
+  diffuseColor.rgb = col;
+  vec3 tSplatN = normalize(gN + tPerturb * uNormalStrength * tDetailFade);
+
+  {
+    float cloudBig = sin(tW.x * 0.045 + uCloudTime * 0.055) * cos(tW.z * 0.039 - uCloudTime * 0.043);
+    float cloudFine = sin((tW.x + tW.z) * 0.087 + uCloudTime * 0.072);
+    float cloudField = smoothstep(0.2, 0.82, 0.5 + cloudBig * 0.28 + cloudFine * 0.16);
+    diffuseColor.rgb *= 1.0 - cloudField * 0.14;
+  }
+  if (uGrid.z > 0.0) {
+    // Training Grounds floor: faint 1 m lines and bold 5 m lines.
+    vec2 rel = tW.xz - uGrid.xy;
+    float inside = 1.0 - smoothstep(uGrid.z - 0.6, uGrid.z, max(abs(rel.x), abs(rel.y)));
+    inside *= 1.0 - smoothstep(uGrid.w + 0.9, uGrid.w + 2.2, tW.y);
+    vec2 w1 = max(fwidth(rel), vec2(1e-4));
+    vec2 g1 = abs(fract(rel + 0.5) - 0.5) / w1;
+    float line1 = 1.0 - min(min(g1.x, g1.y), 1.0);
+    vec2 r5 = rel * 0.2;
+    vec2 w5 = max(fwidth(r5), vec2(1e-4)) * 1.8;
+    vec2 g5 = abs(fract(r5 + 0.5) - 0.5) / w5;
+    float line5 = 1.0 - min(min(g5.x, g5.y), 1.0);
+    float fade = 1.0 - smoothstep(30.0, 70.0, tDist);
+    float gridLine = max(line1 * 0.14 * fade, line5 * 0.38) * inside;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.74), gridLine);
+  }`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+  normal = normalize((viewMatrix * vec4(tSplatN, 0.0)).xyz);`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `{
+    // Warm the sunlit highlights.
+    float hl = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+    outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.06, 1.0, 0.9), smoothstep(0.45, 1.2, hl) * 0.45);
+  }
+  #include <opaque_fragment>`,
+        );
+    };
+    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v2';
+    this.material = material;
+  }
+
+  update(elapsed: number): void {
+    this.uniforms.uCloudTime.value = elapsed;
+  }
+
+  /** 0 = smooth, 1 = fully faceted low-poly shading. */
+  set facets(value: number) {
+    this.uniforms.uFacet.value = value;
+  }
+
+  get facets(): number {
+    return this.uniforms.uFacet.value as number;
+  }
+
+  /**
+   * Swap in loaded layer textures (CC0 photo sets). `means` are each layer's
+   * average luminance so detail modulates around 1; `chroma` lets a little of
+   * the photo's own colour through.
+   */
+  setLayers(albedo: THREE.Texture, normal: THREE.Texture, means: number[], chroma = 0.22): void {
+    this.layerAlbedo = albedo;
+    this.layerNormal = normal;
+    this.uniforms.uLayers.value = albedo;
+    this.uniforms.uLayerNormals.value = normal;
+    this.uniforms.uLayerMean.value = means.slice(0, LAYER_COUNT);
+    this.uniforms.uChroma.value = chroma;
+  }
+
+  get layersSource(): 'procedural' | 'loaded' {
+    return this.layerAlbedo === this.procedural.albedo ? 'procedural' : 'loaded';
+  }
+
+  dispose(): void {
+    this.procedural.albedo.dispose();
+    this.procedural.normal.dispose();
+    if (this.layerAlbedo !== this.procedural.albedo) this.layerAlbedo.dispose();
+    if (this.layerNormal !== this.procedural.normal) this.layerNormal.dispose();
+    this.material.dispose();
+  }
+}

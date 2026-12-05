@@ -80,33 +80,36 @@ function paintArena(
   z: number,
   y: number,
   normalY: number,
-  _sunDot: number,
   out: THREE.Color,
-): void {
+): number {
   if (slabOutside(x, z) < 5.5 && y > ARENA.floor + 0.6) {
     // Banded sandstone so cuts and craters read against the strata.
     const band = 0.5 + 0.5 * Math.sin(y * 1.35 + fbm2(x * 0.15, z * 0.15, 2) * 3.2);
     _flag.copy(C_SAND_A).lerp(C_SAND_B, band).lerp(C_SAND_C, smoothstep(0.55, 0.15, normalY) * 0.3);
     if (normalY > 0.82 && y > ARENA.floor + 6) _flag.lerp(C_SAND_TOP, 0.55);
     out.copy(_flag).multiplyScalar(0.92 + hash2(Math.floor(y * 1.7), Math.floor(x + z)) * 0.14);
-    return;
+    return 1;
   }
   const r = arenaRadius(x, z);
-  if (r > 47.4 || y > ARENA.floor + 0.9 || normalY < 0.55) return;
+  if (r > 47.4 || y > ARENA.floor + 0.9 || normalY < 0.55) return 0;
   if (r > 45.2) {
-    out.lerp(C_KERB, 0.82);
-    return;
+    out.copy(C_KERB);
+    return 0.82;
   }
   // 5 m flagstones, each with its own warmth so the grid feels laid by hand.
   const tile = hash2(Math.floor(x / 5), Math.floor(z / 5));
   _flag.copy(C_FLAG).lerp(tile > 0.5 ? C_FLAG_LIGHT : C_FLAG_DARK, Math.abs(tile - 0.5) * 1.2);
   const wear = fbm2(x * 0.18 + 2.2, z * 0.18 - 0.7, 2);
   _flag.multiplyScalar(0.94 + wear * 0.12);
-  out.lerp(_flag, 0.9);
+  out.copy(_flag);
+  return 0.9;
 }
 
 export const ARENA_LAYOUT: TerrainLayout = {
   id: 'training',
+  size: 256,
+  ringHalf: 110,
+  paintHalf: 64,
   rawHeight: arenaHeight,
   paths: [],
   stream: [],
@@ -153,7 +156,7 @@ export class TrainingArena {
   constructor() {
     this.group.name = 'TrainingGrounds';
     this.terrain = new Terrain(ARENA_LAYOUT);
-    this.group.add(this.terrain.mesh);
+    this.group.add(this.terrain.group);
     this.physics = new Physics();
     this.physics.attachTerrain(this.terrain);
     this.destruction = new Destruction(this.terrain, this.physics, null, ARENA_PLACEMENTS);
@@ -252,9 +255,10 @@ export class TrainingArena {
     return b.build();
   }
 
-  update(dt: number, elapsed: number): void {
+  update(dt: number, elapsed: number, focus?: THREE.Vector3, camera?: THREE.Vector3): void {
+    if (focus) this.physics.focusTerrain(focus.x, focus.z);
     this.physics.step(dt);
-    this.terrain.update(elapsed);
+    this.terrain.update(elapsed, camera);
     this.destruction.update(dt, elapsed);
   }
 
@@ -269,8 +273,7 @@ export class TrainingArena {
   dispose(): void {
     this.decor.geometry.dispose();
     this.decorMaterial.dispose();
-    this.terrain.mesh.geometry.dispose();
-    (this.terrain.mesh.material as THREE.Material).dispose();
+    this.terrain.dispose();
     this.destruction.dispose();
     this.physics.dispose();
     this.group.removeFromParent();

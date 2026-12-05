@@ -194,7 +194,7 @@ async function main(): Promise<void> {
       ['graphics.adaptive', false, 'adaptive', false],
       ['graphics.shadows', 'ultra', 'shadowMap', 4096],
       ['graphics.vegetation', 0.5, 'vegetation', 0.5],
-      ['graphics.viewDistance', 1.3, 'cameraFar', 728],
+      ['graphics.viewDistance', 1.3, 'cameraFar', 1170],
       ['graphics.bloom', false, 'bloom', false],
       ['graphics.antialias', 'msaa', 'msaaSamples', 4],
       ['graphics.impactPass', false, 'impactPass', false],

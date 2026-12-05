@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { rand } from '../core/rng';
 import { clamp, distToSegment, fbm2, hash3, lerp, noise2, ridged2, smoothstep } from './noise';
-import { PAL, SUN_DIR } from './palette';
+import { FINE, HeightStore, TILE, TILE_METERS } from './terrain/HeightStore';
+import { TerrainChunks, type ChunkStats } from './terrain/TerrainChunks';
+import { TerrainMaterial } from './terrain/TerrainMaterial';
+import { WorldField, emptyField } from './terrain/TerrainTextures';
 
-export const TERRAIN_SIZE = 220;
+/** Terrain v2 (#18): the whole map is 768 m; the old 220 m valley is its heart. */
+export const TERRAIN_SIZE = 768;
 export const TERRAIN_HALF = TERRAIN_SIZE / 2;
-export const TERRAIN_SEG = 180;
-export const TERRAIN_STEP = TERRAIN_SIZE / TERRAIN_SEG;
+/** Half extent of the valley's rampart ring (the original 220 m map). */
+export const RING_HALF = 110;
 
 export const SHRINE_POS = {
   verdant: { x: -26, z: 12 },
@@ -82,7 +86,6 @@ interface TerrainCrater {
   seed: number;
 }
 
-export const MAX_CRATERS = 64;
 
 export interface TerrainCut {
   points: Array<{ x: number; z: number }>;
@@ -96,10 +99,8 @@ export interface TerrainCut {
   maxZ: number;
 }
 
-export const MAX_CUTS = 16;
-
-const MAX_CUT_POINTS = 48;
-const MAX_CUT_LENGTH = 38;
+const MAX_CUT_POINTS = 160;
+const MAX_CUT_LENGTH = 120;
 const MIN_CUT_SPACING = 0.25;
 const _cutT = [0];
 const _cutSample = [0, 0];
@@ -411,14 +412,40 @@ function eastEscarpment(x: number, z: number): number {
   const t = smoothstep(59.4, 65.2, x);
   const ridge = fbm2(x * 0.09 + 4.2, z * 0.09 - 7.3, 3);
   const fallFocus = 0.62 + 0.38 * Math.exp(-Math.pow((z + 12) / 30, 2));
-  return Math.pow(t, 0.82) * (9.4 + ridge * 4.4) * fallFocus;
+  // The plateau steps back down to the outer lands well beyond the ring.
+  const far = 1 - smoothstep(150, 205, x);
+  return Math.pow(t, 0.82) * (9.4 + ridge * 4.4) * fallFocus * far;
+}
+
+/**
+ * Passes through the rampart ring (#18): each sits in a gap between the crag
+ * spires so the outer lands are reachable on foot. Angles are atan2(z, x).
+ */
+const PASS_ANGLES = [
+  Math.atan2(93, 9), // south, between the meadow spires
+  Math.atan2(11, -100.5), // west, under the great tree's knoll
+  Math.atan2(43, 89.5), // east-south-east, off the escarpment plateau
+  Math.atan2(-81, -71), // north-west
+];
+const PASS_WIDTH = 0.12;
+
+function passAt(angle: number): number {
+  let best = 0;
+  for (const a of PASS_ANGLES) {
+    let d = Math.abs(angle - a);
+    if (d > Math.PI) d = Math.PI * 2 - d;
+    const p = Math.exp(-Math.pow(d / PASS_WIDTH, 2));
+    if (p > best) best = p;
+  }
+  return best;
 }
 
 function boundaryLift(x: number, z: number, out: number[]): number {
-  const e = Math.max(Math.abs(x), Math.abs(z)) / TERRAIN_HALF;
+  const e = Math.max(Math.abs(x), Math.abs(z)) / RING_HALF;
   out[0] = e;
-  // The ramparts begin late and climb gently, leaving an airy band of sky.
-  const t = Math.pow(smoothstep(0.80, 1.0, e), 1.5);
+  // The ramparts begin late and climb gently, leaving an airy band of sky,
+  // then fall away again to the outer lands beyond the ring.
+  const t = Math.pow(smoothstep(0.80, 1.0, e), 1.5) * (1 - smoothstep(1.12, 1.5, e));
   if (t <= 0.0001) return 0;
   const angle = Math.atan2(z, x);
   const ridge = ridged2(x * 0.028 + 7.1, z * 0.028 - 2.6, 3);
@@ -444,7 +471,27 @@ function boundaryLift(x: number, z: number, out: number[]): number {
   // the skyline instead of the wall behind it.
   const saddle = smoothstep(14, 82, -z) * (1 - smoothstep(24, 62, Math.abs(x)));
   h *= 1 - saddle * 0.64;
+  // Walkable passes through the ring.
+  h *= 1 - passAt(angle) * 0.9;
   return Math.max(0, Math.min(h * 0.68, 19));
+}
+
+/**
+ * Beyond the ring (#18): broad rolling lowlands for #20's biomes, then a
+ * mountain wall that frames the edge of the world (#23 replaces its look).
+ */
+function outerLands(x: number, z: number, e: number): number {
+  const w = smoothstep(1.02, 1.45, e);
+  let h = 0;
+  if (w > 0) {
+    const roll = (fbm2(x * 0.0065 + 3.3, z * 0.0065 - 1.7, 3) - 0.5) * 15;
+    const swell = (fbm2(x * 0.021 - 6.1, z * 0.021 + 2.8, 2) - 0.5) * 3.5;
+    h += w * (roll + swell + 1.2);
+  }
+  const r = Math.max(Math.abs(x), Math.abs(z)) + (fbm2(x * 0.012 + 9.2, z * 0.012 - 4.1, 2) - 0.5) * 36;
+  const wall = smoothstep(262, 320, r);
+  if (wall > 0) h += wall * (16 + ridged2(x * 0.017 + 2.2, z * 0.017 - 8.3, 3) * 34 + fbm2(x * 0.05, z * 0.05, 2) * 6);
+  return h;
 }
 
 
@@ -465,6 +512,7 @@ function rawHeight(x: number, z: number): number {
   h -= 0.45 * smoothstep(26, 68, z);
 
   h += boundaryLift(x, z, _edgeOut);
+  h += outerLands(x, z, _edgeOut[0]);
 
   // Flatten authored playable pockets.
   for (const zone of FLATS) {
@@ -488,6 +536,14 @@ function rawHeight(x: number, z: number): number {
  */
 export interface TerrainLayout {
   id: string;
+  /** World size in metres (a multiple of 256: four 64-cell LOD levels). */
+  size: number;
+  /** Half extent of the rock ring shading (0 = none). */
+  ringHalf: number;
+  /** Half extent of the baked path/water mask (0 = none). */
+  maskHalf?: number;
+  /** Half extent of the baked `paint` field. */
+  paintHalf?: number;
   /** Analytic surface before trails and water are baked in. */
   rawHeight: (x: number, z: number) => number;
   paths: PathSpec[];
@@ -495,14 +551,20 @@ export interface TerrainLayout {
   water: WaterBody[];
   /** `[x, z, inner, outer]` discs of authored stone where craters are damped. */
   pads: ReadonlyArray<readonly [number, number, number, number]>;
-  /** Optional per-face colour pass applied after the default meadow paint. */
-  paint?: (x: number, z: number, y: number, normalY: number, sunDot: number, out: THREE.Color) => void;
+  /**
+   * Authored floor colour (baked at 1 m): writes `out` and returns its weight
+   * over the meadow (0 = untouched).
+   */
+  paint?: (x: number, z: number, y: number, normalY: number, out: THREE.Color) => number;
   /** Square ground grid drawn by the terrain shader (1 m / 5 m markings). */
   grid?: { x: number; z: number; half: number; y: number };
 }
 
 export const VALLEY_LAYOUT: TerrainLayout = {
   id: 'valley',
+  size: TERRAIN_SIZE,
+  ringHalf: RING_HALF,
+  maskHalf: 118,
   rawHeight,
   paths: PATH_SPECS,
   stream: STREAM_NODES,
@@ -605,348 +667,204 @@ export function pondNorm(x: number, z: number, body: WaterBody): number {
 
 const _streamSample = [0, 0];
 
-/* Colors cached in linear space. */
-const C_GRASS_LIGHT = new THREE.Color(PAL.grassLight);
-const C_GRASS_GOLD = new THREE.Color(PAL.grassGold);
-const C_GRASS_MID = new THREE.Color(PAL.grassMid);
-const C_GRASS_DEEP = new THREE.Color(PAL.grassDeep);
-const C_GRASS_TEAL = new THREE.Color(PAL.grassTeal);
-const C_SAND = new THREE.Color(PAL.sand);
-const C_SAND_PALE = new THREE.Color(PAL.sandPale);
-const C_PATH_EDGE = new THREE.Color(PAL.pathEdge);
-const C_BED = new THREE.Color(PAL.pondBed);
-const C_BED_SAND = new THREE.Color(PAL.pondSand);
-const C_CLIFF = new THREE.Color(PAL.cliff);
-const C_CLIFF_LIGHT = new THREE.Color(PAL.cliffLight);
-const C_CLIFF_WARM = new THREE.Color(0xb7a28b);
-const C_STONE_SHADOW = new THREE.Color(PAL.stoneShadow);
-const C_MOSS = new THREE.Color(PAL.moss);
-const C_MOSS_DEEP = new THREE.Color(PAL.mossDeep);
-const C_SOIL = new THREE.Color(PAL.soil);
-const C_MOUNTAIN_HAZE = new THREE.Color(PAL.mountainHaze);
-const C_PATH_GOLD = new THREE.Color(0xc89f5f);
-const C_PATH_LIGHT = new THREE.Color(0xe3c080);
-const C_ASH = new THREE.Color(0x332c25);
-const C_BURNT_SOIL = new THREE.Color(0x5b442e);
-const C_SCORCH_EMBER = new THREE.Color(0xa86b36);
-const _tmpC = new THREE.Color();
-const _rockC = new THREE.Color();
-const _scorchOut = new Float32Array(2);
+/* ------------------------------------------------------------------ */
+/* Terrain v2 (#18)                                                   */
+/* ------------------------------------------------------------------ */
+
+/** A replayable ground edit: what the save keeps (`SaveData.world.edits`). */
+export type TerrainEdit =
+  | { kind: 'crater'; x: number; z: number; radius: number; depth: number; seed: number }
+  | { kind: 'cut'; points: Array<{ x: number; z: number }>; width: number; depth: number; seed: number };
+
+export type ReshapeListener = (minX: number, minZ: number, maxX: number, maxZ: number) => void;
+
+/** Crater limits: cataclysm arts reach 14 m wide and 6 m deep. */
+export const CRATER_MAX_RADIUS = 14;
+export const CRATER_MAX_DEPTH = 6;
+export const CUT_MAX_DEPTH = 4;
+export const CUT_MAX_WIDTH = 4;
+
+const _paintC = new THREE.Color();
+
+export interface TerrainStats {
+  edits: number;
+  craters: number;
+  cuts: number;
+  tilesGenerated: number;
+  tilesEdited: number;
+  chunks: ChunkStats | null;
+  damageUploadBytes: number;
+  lastCarveMs: number;
+}
 
 export class Terrain {
-  readonly mesh: THREE.Mesh;
-  readonly heights: Float32Array;
+  readonly layout: TerrainLayout;
+  readonly store: HeightStore;
   readonly paths: PathNetwork;
   readonly stream: StreamNetwork;
   readonly water: WaterBody[];
-  private readonly seg: number;
-  private readonly step: number;
-  private readonly half: number;
-  private readonly cloudUniforms = { uTime: { value: 0 } };
-  private readonly gridUniform = { value: new THREE.Vector4(0, 0, 0, 0) };
-  private readonly baseHeights: Float32Array;
-  private readonly baseColors: Float32Array;
+  /** World size and half extent (m). */
+  readonly size: number;
+  readonly half: number;
+  /** Physics tiling (#5): square tiles of `tileCells` cells, `tileMeters` wide. */
+  readonly tileCells = TILE;
+  readonly tileMeters = TILE_METERS;
+  readonly tilesPerSide: number;
   private readonly craters: TerrainCrater[] = [];
   private readonly cuts: TerrainCut[] = [];
-  private readonly geometry: THREE.BufferGeometry;
-  private readonly positionAttr: THREE.BufferAttribute;
-  private readonly colorAttr: THREE.BufferAttribute;
-  private readonly normalAttr: THREE.BufferAttribute;
-  private readonly reshapeListeners: Array<() => void> = [];
-
-  readonly layout: TerrainLayout;
-  /** Grid cells per side and world size, for the physics heightfield (#5). */
-  readonly segments = TERRAIN_SEG;
-  readonly size = TERRAIN_SIZE;
+  private readonly editLog: TerrainEdit[] = [];
+  private readonly protectedDiscs: Array<[number, number, number, number]> = [];
+  private readonly reshapeListeners: ReshapeListener[] = [];
+  private readonly damage: WorldField;
+  private render: { material: TerrainMaterial; chunks: TerrainChunks; mask: WorldField; paint: WorldField } | null = null;
+  private readonly root = new THREE.Group();
+  private lastCarveMs = 0;
 
   constructor(layout: TerrainLayout = VALLEY_LAYOUT) {
     this.layout = layout;
-    this.seg = TERRAIN_SEG;
-    this.step = TERRAIN_STEP;
-    this.half = TERRAIN_HALF;
+    this.size = layout.size;
+    this.half = layout.size / 2;
     this.paths = new PathNetwork(layout.paths, layout.rawHeight);
     this.stream = new StreamNetwork(layout.stream);
     this.water = layout.water;
+    this.store = new HeightStore(layout.size, (x, z) => this.computeHeight(x, z));
+    this.tilesPerSide = Math.round(layout.size / TILE_METERS);
+    this.damage = new WorldField(-this.half, -this.half, this.half, this.half, 1);
+    this.root.name = `terrain-${layout.id}`;
+  }
 
-    const dim = this.seg + 1;
-    this.heights = new Float32Array(dim * dim);
-    for (let j = 0; j < dim; j++) {
-      const z = -this.half + j * this.step;
-      for (let i = 0; i < dim; i++) {
-        const x = -this.half + i * this.step;
-        this.heights[j * dim + i] = this.computeHeight(x, z);
-      }
-    }
+  /* Rendering -------------------------------------------------------- */
 
-    const faces = this.seg * this.seg * 2;
-    const positions = new Float32Array(faces * 9);
-    const colors = new Float32Array(faces * 9);
-    let p = 0;
-    let c = 0;
-    for (let j = 0; j < this.seg; j++) {
-      const z0 = -this.half + j * this.step;
-      const z1 = z0 + this.step;
-      for (let i = 0; i < this.seg; i++) {
-        const x0 = -this.half + i * this.step;
-        const x1 = x0 + this.step;
-        const h00 = this.heights[j * dim + i];
-        const h10 = this.heights[j * dim + i + 1];
-        const h01 = this.heights[(j + 1) * dim + i];
-        const h11 = this.heights[(j + 1) * dim + i + 1];
-        // triangle A: v00, v01, v10
-        p = this.pushTriangle(
-          positions,
-          p,
-          x0,
-          h00,
-          z0,
-          x0,
-          h01,
-          z1,
-          x1,
-          h10,
-          z0,
-        );
-        c = this.paintTriangle(colors, c, x0, z0, x0, z1, x1, z0, h00, h01, h10);
-        // triangle B: v10, v01, v11
-        p = this.pushTriangle(
-          positions,
-          p,
-          x1,
-          h10,
-          z0,
-          x0,
-          h01,
-          z1,
-          x1,
-          h11,
-          z1,
-        );
-        c = this.paintTriangle(colors, c, x1, z0, x0, z1, x1, z1, h10, h01, h11);
-      }
-    }
+  /** The chunk meshes' parent (built on first use; tests never pay for it). */
+  get group(): THREE.Group {
+    this.ensureRender();
+    return this.root;
+  }
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-    geo.computeBoundingSphere();
-    geo.computeBoundingBox();
+  /** Chunk meshes drawn this frame. */
+  get meshes(): readonly THREE.Mesh[] {
+    return this.render ? this.render.chunks.drawnMeshes : [];
+  }
 
-    this.geometry = geo;
-    this.positionAttr = geo.getAttribute('position') as THREE.BufferAttribute;
-    this.colorAttr = geo.getAttribute('color') as THREE.BufferAttribute;
-    this.normalAttr = geo.getAttribute('normal') as THREE.BufferAttribute;
-    this.baseHeights = this.heights.slice();
-    this.baseColors = colors.slice();
+  get material(): TerrainMaterial {
+    return this.ensureRender().material;
+  }
 
-    const material = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      flatShading: true,
-      roughness: 0.96,
-      metalness: 0,
-      dithering: true,
-    });
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uCloudTime = this.cloudUniforms.uTime;
-      shader.uniforms.uGrid = this.gridUniform;
-      shader.vertexShader = `varying vec3 vCloudWorld;\n${shader.vertexShader}`;
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>\n  vCloudWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
-      );
-      shader.fragmentShader = `uniform float uCloudTime;\nuniform vec4 uGrid;\nvarying vec3 vCloudWorld;\n${shader.fragmentShader}`;
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        {
-          float cloudBig = sin(vCloudWorld.x * 0.045 + uCloudTime * 0.055)
-                         * cos(vCloudWorld.z * 0.039 - uCloudTime * 0.043);
-          float cloudFine = sin((vCloudWorld.x + vCloudWorld.z) * 0.087 + uCloudTime * 0.072);
-          float cloudField = smoothstep(0.2, 0.82, 0.5 + cloudBig * 0.28 + cloudFine * 0.16);
-          diffuseColor.rgb *= 1.0 - cloudField * 0.14;
+  private ensureRender(): NonNullable<Terrain['render']> {
+    if (this.render) return this.render;
+    const mask = this.buildMask();
+    const paint = this.buildPaint();
+    const material = new TerrainMaterial(
+      { mask, damage: this.damage, paint },
+      { ringHalf: this.layout.ringHalf, rockHeight: 5, grid: this.layout.grid },
+    );
+    const chunks = new TerrainChunks(this.store, material.material);
+    this.root.add(chunks.group);
+    this.render = { material, chunks, mask, paint };
+    return this.render;
+  }
+
+  /** Static path / lake bed / shore mask over the authored middle of the map. */
+  private buildMask(): WorldField {
+    const half = this.layout.maskHalf ?? 0;
+    if (half <= 0) return emptyField();
+    const field = new WorldField(-half, -half, half, half, 0.5);
+    const data = field.data;
+    const valley = this.layout.id === 'valley';
+    for (let j = 0; j < field.depth; j++) {
+      const z = field.z(j);
+      for (let i = 0; i < field.width; i++) {
+        const x = field.x(i);
+        const o = (j * field.width + i) * 4;
+        const edge = this.paths.edgeDistance(x, z);
+        if (edge < 0.65) {
+          let pm = 1 - smoothstep(-0.1, 0.65, edge);
+          // The spawn clearing is deliberately allowed to grow green again.
+          if (valley) pm *= 1 - (1 - smoothstep(6, 13, Math.hypot(x, z - 10))) * 0.9;
+          data[o] = Math.round(pm * 255);
         }
-        if (uGrid.z > 0.0) {
-          // Training Grounds floor: faint 1 m lines and bold 5 m lines so
-          // AoE radii and cut lengths can be read straight off the ground.
-          vec2 rel = vCloudWorld.xz - uGrid.xy;
-          float inside = 1.0 - smoothstep(uGrid.z - 0.6, uGrid.z, max(abs(rel.x), abs(rel.y)));
-          inside *= 1.0 - smoothstep(uGrid.w + 0.9, uGrid.w + 2.2, vCloudWorld.y);
-          vec2 w1 = max(fwidth(rel), vec2(1e-4));
-          vec2 g1 = abs(fract(rel + 0.5) - 0.5) / w1;
-          float line1 = 1.0 - min(min(g1.x, g1.y), 1.0);
-          vec2 r5 = rel * 0.2;
-          vec2 w5 = max(fwidth(r5), vec2(1e-4)) * 1.8;
-          vec2 g5 = abs(fract(r5 + 0.5) - 0.5) / w5;
-          float line5 = 1.0 - min(min(g5.x, g5.y), 1.0);
-          float fade = 1.0 - smoothstep(30.0, 70.0, length(cameraPosition - vCloudWorld));
-          float grid = max(line1 * 0.14 * fade, line5 * 0.38) * inside;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.74), grid);
-        }`,
-      );
-    };
-    material.customProgramCacheKey = () => 'aurelith-terrain-clouds-grid';
-    if (layout.grid) {
-      this.gridUniform.value.set(layout.grid.x, layout.grid.z, layout.grid.half, layout.grid.y);
-    }
-    this.mesh = new THREE.Mesh(geo, material);
-    this.mesh.name = 'halo-fields-terrain';
-    this.mesh.receiveShadow = true;
-    this.mesh.castShadow = false;
-    this.mesh.matrixAutoUpdate = false;
-    this.mesh.updateMatrix();
-  }
-
-  private pushTriangle(
-    out: Float32Array,
-    o: number,
-    ax: number,
-    ay: number,
-    az: number,
-    bx: number,
-    by: number,
-    bz: number,
-    cx: number,
-    cy: number,
-    cz: number,
-  ): number {
-    out[o++] = ax;
-    out[o++] = ay;
-    out[o++] = az;
-    out[o++] = bx;
-    out[o++] = by;
-    out[o++] = bz;
-    out[o++] = cx;
-    out[o++] = cy;
-    out[o++] = cz;
-    return o;
-  }
-
-  private paintTriangle(
-    out: Float32Array,
-    o: number,
-    ax: number,
-    az: number,
-    bx: number,
-    bz: number,
-    cx: number,
-    cz: number,
-    ha: number,
-    hb: number,
-    hc: number,
-  ): number {
-    const mx = (ax + bx + cx) / 3;
-    const mz = (az + bz + cz) / 3;
-    const my = (ha + hb + hc) / 3;
-    // face normal's Y component (winding is upward)
-    const ux = bx - ax;
-    const uz = bz - az;
-    const vx = cx - ax;
-    const vz = cz - az;
-    const nx = (hb - ha) * vz - uz * (hc - ha);
-    const ny = uz * vx - ux * vz;
-    const nz = ux * (hc - ha) - (hb - ha) * vx;
-    const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-    const normalY = ny / nl;
-    const sunDot = (nx * SUN_DIR.x + ny * SUN_DIR.y + nz * SUN_DIR.z) / nl;
-    this.faceColor(mx, mz, my, normalY, sunDot, _tmpC);
-    const rand = hash3(mx, my, mz, 881);
-    const v = 0.945 + rand * 0.11;
-    const r = _tmpC.r * v;
-    const g = _tmpC.g * v;
-    const b = _tmpC.b * v;
-    for (let k = 0; k < 3; k++) {
-      out[o++] = r;
-      out[o++] = g;
-      out[o++] = b;
-    }
-    return o;
-  }
-
-  private faceColor(x: number, z: number, y: number, normalY: number, sunDot: number, out: THREE.Color): void {
-    const patch = fbm2(x * 0.033 + 2.1, z * 0.033 - 8.4, 3);
-    const hollow = fbm2(x * 0.047 - 5.4, z * 0.047 + 3.2, 3);
-    const fine = fbm2(x * 0.15 + 1.7, z * 0.15 - 4.6, 2);
-    const grain = noise2(x * 0.47, z * 0.47);
-    const clover = fbm2(x * 0.086 - 3.1, z * 0.086 + 6.2, 3);
-
-    out.copy(C_GRASS_MID);
-    out.lerp(C_GRASS_DEEP, smoothstep(0.42, 0.7, hollow) * 0.78);
-    out.lerp(C_GRASS_TEAL, smoothstep(0.55, 0.82, clover) * 0.36);
-    out.lerp(C_GRASS_LIGHT, smoothstep(0.37, 0.69, patch + normalY * 0.1) * 0.92);
-    out.lerp(C_GRASS_GOLD, smoothstep(0.62, 0.88, fine * 0.55 + patch * 0.55) * 0.58);
-    out.lerp(C_GRASS_GOLD, clamp(sunDot, 0, 1) * smoothstep(0.35, 0.95, normalY) * 0.12);
-    out.lerp(C_SOIL, smoothstep(0.83, 0.95, fine * 0.7 + grain * 0.3) * 0.07);
-
-    // A narrow, warm ribbon of trodden gold — never a beige pavement. The
-    // spawn clearing is deliberately allowed to grow green again.
-    const pathEdge = this.paths.edgeDistance(x, z);
-    if (pathEdge < 0.65) {
-      const pm = 1 - smoothstep(-0.1, 0.65, pathEdge);
-      const broken = 0.64 + 0.36 * smoothstep(0.34, 0.78, noise2(x * 0.72 + 2.4, z * 0.72 - 1.1));
-      const clearing = 1 - smoothstep(6, 13, Math.hypot(x, z - 10));
-      _rockC.copy(C_PATH_GOLD);
-      _rockC.lerp(C_PATH_LIGHT, smoothstep(0.42, 0.8, fine) * 0.72);
-      _rockC.lerp(C_PATH_EDGE, smoothstep(0.58, 0.9, grain) * 0.2);
-      out.lerp(_rockC, pm * 0.88 * broken * (1 - clearing * 0.9));
-    }
-
-    // Wet ground and lake beds.
-    let water = 0;
-    let waterLevel = -Infinity;
-    for (const body of this.water) {
-      const d = pondNorm(x, z, body);
-      if (d < 1.14) {
-        if (body.level > waterLevel) waterLevel = body.level;
-        if (d < 1.02 && y < body.level + 0.35) water = Math.max(water, 1 - smoothstep(0.85, 1.1, d));
+        let waterLevel = -Infinity;
+        let near = false;
+        for (const body of this.water) {
+          if (pondNorm(x, z, body) < 1.14) {
+            near = true;
+            if (body.level > waterLevel) waterLevel = body.level;
+          }
+        }
+        this.stream.sample(x, z, _streamSample);
+        if (_streamSample[0] < STREAM_WIDTH + 2.2) {
+          near = true;
+          if (_streamSample[1] > waterLevel) waterLevel = _streamSample[1];
+        }
+        if (!near) continue;
+        const y = this.computeHeight(x, z);
+        let wet = 0;
+        for (const body of this.water) {
+          const d = pondNorm(x, z, body);
+          if (d < 1.02 && y < body.level + 0.35) wet = Math.max(wet, 1 - smoothstep(0.85, 1.1, d));
+        }
+        if (_streamSample[0] < STREAM_WIDTH * 0.8 && y < _streamSample[1] + 0.3) {
+          wet = Math.max(wet, 1 - smoothstep(STREAM_WIDTH * 0.45, STREAM_WIDTH * 0.95, _streamSample[0]));
+        }
+        data[o + 1] = Math.round(wet * 255);
+        if (wet <= 0 && Number.isFinite(waterLevel) && y < waterLevel + 0.32) {
+          data[o + 2] = Math.round(smoothstep(waterLevel + 0.32, waterLevel + 0.08, y) * 255);
+        }
       }
     }
-    this.stream.sample(x, z, _streamSample);
-    if (_streamSample[0] < STREAM_WIDTH + 2.2) {
-      if (_streamSample[1] > waterLevel) waterLevel = _streamSample[1];
-      if (_streamSample[0] < STREAM_WIDTH * 0.8 && y < _streamSample[1] + 0.3) {
-        water = Math.max(water, 1 - smoothstep(STREAM_WIDTH * 0.45, STREAM_WIDTH * 0.95, _streamSample[0]));
-      }
-    }
-
-    if (water > 0) {
-      _rockC.copy(C_BED).lerp(C_BED_SAND, smoothstep(0.1, 0.7, fine) * 0.55);
-      _rockC.lerp(C_GRASS_TEAL, smoothstep(0.55, 0.9, grain) * 0.22);
-      out.lerp(_rockC, water);
-    } else if (Number.isFinite(waterLevel) && y < waterLevel + 0.32) {
-      const shore = smoothstep(waterLevel + 0.32, waterLevel + 0.08, y);
-      _rockC.copy(C_BED_SAND).lerp(C_PATH_LIGHT, fine * 0.36);
-      out.lerp(_rockC, shore * 0.73);
-    }
-
-    // Boundary cliffs: high, blue-violet and pre-hazed; lower faces mossy.
-    const e = Math.max(Math.abs(x), Math.abs(z)) / TERRAIN_HALF;
-    const rockEdge = smoothstep(0.735, 0.88, e);
-    const rockHeight = smoothstep(5, 14, y);
-    const steep = smoothstep(0.92, 0.69, normalY) * 0.7;
-    const rockAmt = clamp(Math.max(rockEdge * 0.96, rockHeight * 0.86, steep), 0, 1);
-    if (rockAmt > 0.01) {
-      _rockC.copy(C_CLIFF).lerp(C_CLIFF_LIGHT, smoothstep(0.45, 0.9, normalY + sunDot * 0.2) * 0.76);
-      _rockC.lerp(C_CLIFF_WARM, clamp(sunDot, 0, 1) * 0.2);
-      _rockC.lerp(C_STONE_SHADOW, smoothstep(0.48, 0.82, hollow) * 0.22);
-      // Horizontal erosion and moss gather in the recesses of the cliff face.
-      const strata = 0.5 + 0.5 * Math.sin(y * 1.15 + fbm2(x * 0.12, z * 0.12, 2) * 5.0);
-      _rockC.lerp(C_CLIFF_LIGHT, strata * 0.16);
-      if (y < 13) {
-        _rockC.lerp(C_MOSS, smoothstep(0.48, 0.78, patch + normalY * 0.2) * 0.46);
-        _rockC.lerp(C_MOSS_DEEP, smoothstep(0.58, 0.9, hollow) * 0.2);
-      }
-      const haze = clamp(smoothstep(6, 20, y) * 0.48 + smoothstep(0.83, 0.99, e) * 0.48, 0, 1);
-      _rockC.lerp(C_MOUNTAIN_HAZE, haze * 0.58);
-      out.lerp(_rockC, rockAmt);
-    }
-
-    // A final painterly facet tint, warmer where the sun lands.
-    if (normalY > 0.65) out.multiplyScalar(1 + (normalY - 0.65) * 0.1);
-    const crest = smoothstep(0.62, 0.9, patch + grain * 0.2) * smoothstep(0.1, 0.7, normalY);
-    out.lerp(C_GRASS_GOLD, crest * 0.09);
-    this.layout.paint?.(x, z, y, normalY, sunDot, out);
+    field.texture.needsUpdate = true;
+    return field;
   }
+
+  /** Authored floor colours (layout.paint) baked at 1 m. */
+  private buildPaint(): WorldField {
+    const paint = this.layout.paint;
+    const half = this.layout.paintHalf ?? 0;
+    if (!paint || half <= 0) return emptyField();
+    const field = new WorldField(-half, -half, half, half, 1);
+    const data = field.data;
+    for (let j = 0; j < field.depth; j++) {
+      const z = field.z(j);
+      for (let i = 0; i < field.width; i++) {
+        const x = field.x(i);
+        const y = this.computeHeight(x, z);
+        const hx = this.computeHeight(x + 0.5, z) - this.computeHeight(x - 0.5, z);
+        const hz = this.computeHeight(x, z + 0.5) - this.computeHeight(x, z - 0.5);
+        const normalY = 1 / Math.sqrt(hx * hx + 1 + hz * hz);
+        const weight = paint(x, z, y, normalY, _paintC);
+        if (weight <= 0) continue;
+        const o = (j * field.width + i) * 4;
+        data[o] = Math.round(clamp(_paintC.r, 0, 1) * 255);
+        data[o + 1] = Math.round(clamp(_paintC.g, 0, 1) * 255);
+        data[o + 2] = Math.round(clamp(_paintC.b, 0, 1) * 255);
+        data[o + 3] = Math.round(clamp(weight, 0, 1) * 255);
+      }
+    }
+    field.texture.needsUpdate = true;
+    return field;
+  }
+
+  /**
+   * Pick LOD chunks for this camera. `force` builds every missing chunk now
+   * (boot, zone swaps, teleports, screenshots) instead of within the budget.
+   */
+  prepareView(camera: THREE.Vector3, force = false, budgetMs = 4): void {
+    const render = this.ensureRender();
+    // A teleport or zone swap: show full detail at once rather than pop in.
+    const jump = Math.hypot(camera.x - this.lastView.x, camera.z - this.lastView.z) > 40;
+    this.lastView.copy(camera);
+    render.chunks.select(camera, this.heightAt(camera.x, camera.z), budgetMs, force || jump);
+  }
+
+  private readonly lastView = new THREE.Vector3(Infinity, 0, Infinity);
+
+  update(elapsed: number, camera?: THREE.Vector3): void {
+    const render = this.ensureRender();
+    render.material.update(elapsed);
+    if (camera) this.prepareView(camera);
+  }
+
+  /* Height ------------------------------------------------------------- */
 
   /** Exact final surface before water, trails and regions are baked into the grid. */
   private computeHeight(x: number, z: number): number {
@@ -975,100 +893,149 @@ export class Terrain {
     return h;
   }
 
-  update(elapsed: number): void {
-    this.cloudUniforms.uTime.value = elapsed;
+  /** Exact height of the rendered (LOD 0) triangle surface. */
+  heightAt(x: number, z: number): number {
+    return this.store.heightAt(x, z);
   }
 
-  /* ---------------------------------------------------------------- */
-  /* Destructible ground                                              */
-  /* ---------------------------------------------------------------- */
+  /** Untouched surface height (ignores craters and cuts). */
+  baseHeightAt(x: number, z: number): number {
+    return this.computeHeight(x, z);
+  }
 
-  /** Depth damping around shrine pads and the crown dais, where the stone
-   *  floor is authored rather than soil. The meadow itself is fair game. */
-  private craterDepthScale(x: number, z: number): number {
-    let scale = 1;
-    const pads = this.layout.pads;
-    for (const [px, pz, inner, outer] of pads) {
-      const d = Math.hypot(x - px, z - pz);
-      if (d < inner) scale = Math.min(scale, 0.18);
-      else if (d < outer) {
-        const t = 1 - smoothstep(inner, outer, d);
-        scale = Math.min(scale, 1 - t * 0.72);
+  /**
+   * Ray against the heightfield (pointer picking): coarse march then
+   * bisection. Returns the distance along `dir` (unit) or -1.
+   */
+  raycast(origin: THREE.Vector3, dir: THREE.Vector3, maxDistance = 900): number {
+    let t = 0;
+    let prevT = 0;
+    let above = origin.y - this.heightAt(origin.x, origin.z);
+    if (above < 0) return 0;
+    while (t < maxDistance) {
+      const step = clamp(above * 0.6, 0.3, 6);
+      prevT = t;
+      t += step;
+      const x = origin.x + dir.x * t;
+      const z = origin.z + dir.z * t;
+      if (Math.abs(x) > this.half + 20 || Math.abs(z) > this.half + 20) return -1;
+      above = origin.y + dir.y * t - this.heightAt(x, z);
+      if (above <= 0) {
+        let lo = prevT;
+        let hi = t;
+        for (let k = 0; k < 18; k++) {
+          const mid = (lo + hi) * 0.5;
+          const mx = origin.x + dir.x * mid;
+          const mz = origin.z + dir.z * mid;
+          if (origin.y + dir.y * mid - this.heightAt(mx, mz) > 0) lo = mid;
+          else hi = mid;
+        }
+        return (lo + hi) * 0.5;
       }
     }
-    if (this.waterMask(x, z, 0.5) > 0.25) scale = Math.min(scale, 0.12);
+    return -1;
+  }
+
+  /** Physics tile (TILE + 1)² heights, row-major by z (#5). */
+  physicsTile(ti: number, tj: number, out: Float32Array): void {
+    this.store.physicsTile(ti, tj, out);
+  }
+
+  /* Destructible ground ------------------------------------------------ */
+
+  /**
+   * Discs where the ground is held (shrine pads, authored stone, big tree
+   * roots, static scenery): craters there are damped so nothing floats.
+   */
+  protect(x: number, z: number, inner: number, outer: number): void {
+    this.protectedDiscs.push([x, z, inner, outer]);
+  }
+
+  private craterDepthScale(x: number, z: number): number {
+    let scale = 1;
+    for (const discs of [this.layout.pads, this.protectedDiscs]) {
+      for (const [px, pz, inner, outer] of discs) {
+        const dx = x - px;
+        const dz = z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > outer * outer) continue;
+        const d = Math.sqrt(d2);
+        if (d < inner) scale = Math.min(scale, 0.18);
+        else scale = Math.min(scale, 1 - (1 - smoothstep(inner, outer, d)) * 0.72);
+      }
+    }
+    // Lake and stream beds deepen, but gently: the water must stay in them.
+    if (this.waterMask(x, z, 0.5) > 0.25) scale = Math.min(scale, 0.45);
     return scale;
   }
 
   /**
-   * Deform the actual rendered heightfield into a shallow impact bowl with a
-   * raised, scorched lip. Heights, positions, normals and vertex colours all
-   * update for the affected cells only. The crater count is capped; once the
-   * field is full the oldest scars simply remain and new blows only kick dust.
+   * Deform the heightfield into an impact bowl with an ejecta lip. Every
+   * crater succeeds (no cap); depth up to 6 m and radius up to 14 m.
    */
   carveCrater(x: number, z: number, radius: number, depth: number): boolean {
-    if (this.craters.length >= MAX_CRATERS) return false;
-    if (x < -this.half + 2 || x > this.half - 2 || z < -this.half + 2 || z > this.half - 2) {
-      return false;
-    }
-    const r = Math.max(1.2, Math.min(5.4, radius));
-    const d = Math.max(0.06, Math.min(1.15, depth)) * this.craterDepthScale(x, z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    const limit = this.half - 2;
+    if (x < -limit || x > limit || z < -limit || z > limit) return false;
+    const r = clamp(Number.isFinite(radius) ? radius : 2, 1.2, CRATER_MAX_RADIUS);
+    const d = clamp(Number.isFinite(depth) ? depth : 0.45, 0.06, CRATER_MAX_DEPTH) * this.craterDepthScale(x, z);
     if (d < 0.055) return false;
-    const crater: TerrainCrater = { x, z, radius: r, depth: d, seed: rand() * Math.PI * 2 };
-    this.craters.push(crater);
+    return this.applyCrater({ kind: 'crater', x, z, radius: r, depth: d, seed: rand() * Math.PI * 2 });
+  }
 
-    const extent = r * 1.95;
-    const dim = this.seg + 1;
-    const cellMinI = Math.max(0, Math.floor((x - extent + this.half) / this.step) - 1);
-    const cellMaxI = Math.min(this.seg - 1, Math.ceil((x + extent + this.half) / this.step) + 1);
-    const cellMinJ = Math.max(0, Math.floor((z - extent + this.half) / this.step) - 1);
-    const cellMaxJ = Math.min(this.seg - 1, Math.ceil((z + extent + this.half) / this.step) + 1);
-    const vertMinI = Math.max(0, cellMinI - 1);
-    const vertMaxI = Math.min(this.seg, cellMaxI + 1);
-    const vertMinJ = Math.max(0, cellMinJ - 1);
-    const vertMaxJ = Math.min(this.seg, cellMaxJ + 1);
-
-    for (let j = vertMinJ; j <= vertMaxJ; j++) {
-      const vz = -this.half + j * this.step;
-      for (let i = vertMinI; i <= vertMaxI; i++) {
-        const vx = -this.half + i * this.step;
+  private applyCrater(edit: Extract<TerrainEdit, { kind: 'crater' }>): boolean {
+    const t0 = performance.now();
+    const { x, z, radius: r, depth: d, seed } = edit;
+    const store = this.store;
+    const extent = r * 1.6;
+    const i0 = Math.max(0, Math.floor((x - extent + this.half) / FINE));
+    const i1 = Math.min(store.cells, Math.ceil((x + extent + this.half) / FINE));
+    const j0 = Math.max(0, Math.floor((z - extent + this.half) / FINE));
+    const j1 = Math.min(store.cells, Math.ceil((z + extent + this.half) / FINE));
+    // Wider craters get a broader, gentler lip; deep ones a steeper bowl.
+    const lipWidth = 0.15 + Math.min(0.1, r * 0.006);
+    for (let j = j0; j <= j1; j++) {
+      const vz = store.xOf(j);
+      for (let i = i0; i <= i1; i++) {
+        const vx = store.xOf(i);
         const dx = vx - x;
         const dz = vz - z;
         const angle = Math.atan2(dz, dx);
-        const wobble =
-          1 + 0.13 * Math.sin(angle * 3 + crater.seed) + 0.06 * Math.sin(angle * 7 - crater.seed * 1.7);
+        const wobble = 1 + 0.13 * Math.sin(angle * 3 + seed) + 0.06 * Math.sin(angle * 7 - seed * 1.7);
         const dist = Math.hypot(dx, dz) / (r * wobble);
         if (dist > 1.34) continue;
         const bowl = Math.pow(1 - smoothstep(0.42, 0.96, dist), 0.86);
-        const lip = Math.exp(-Math.pow((dist - 1.0) / 0.15, 2)) * 0.2;
-        this.heights[j * dim + i] += -d * bowl + d * lip;
+        const lip = Math.exp(-Math.pow((dist - 1.0) / lipWidth, 2)) * 0.2;
+        store.add(i, j, -d * bowl + d * lip);
       }
     }
-
-    this.rebuildCells(cellMinI, cellMaxI, cellMinJ, cellMaxJ);
-    this.emitReshape();
-    this.geometry.computeBoundingSphere();
+    this.craters.push(edit);
+    this.editLog.push(edit);
+    this.stampCraterDamage(edit);
+    this.reshaped(x - extent, z - extent, x + extent, z + extent);
+    this.lastCarveMs = performance.now() - t0;
     return true;
   }
 
   /**
-   * Carve a continuous blade trench along a drawn polyline. Unlike a crater
-   * this is a distance-to-path deformation: a sharp central groove with a
-   * raised, wobbling lip, protected by the same shrine/water damping as
-   * craters. The path is bounded and only its local cell block is rebuilt.
+   * Carve a continuous blade trench along a drawn polyline: a sharp central
+   * groove with a raised lip, up to 4 m deep and 120 m long.
    */
   carveCut(points: Array<{ x: number; z: number }>, width: number, depth: number): boolean {
-    if (this.cuts.length >= MAX_CUTS) return false;
     const path = prepareCutPath(points, this.half);
     if (!path) return false;
-
-    const w = clamp(Number.isFinite(width) ? width : 1, 0.5, 3.2);
-    const d = clamp(Number.isFinite(depth) ? depth : 0.55, 0.18, 1.1);
+    const w = clamp(Number.isFinite(width) ? width : 1, 0.5, CUT_MAX_WIDTH);
+    const d = clamp(Number.isFinite(depth) ? depth : 0.55, 0.18, CUT_MAX_DEPTH);
     const end = path[path.length - 1];
     const seed = hash3(path[0].x, path[0].z, end.x * 0.73 + end.z + w, 911) * Math.PI * 2;
+    return this.applyCut({ kind: 'cut', points: path, width: w, depth: d, seed });
+  }
+
+  private applyCut(edit: Extract<TerrainEdit, { kind: 'cut' }>): boolean {
+    const t0 = performance.now();
+    const { points: path, width: w, depth: d, seed } = edit;
     const lengths = cutLengths(path);
     const reach = w * 1.8 + 0.25;
-
     let minX = Infinity;
     let maxX = -Infinity;
     let minZ = Infinity;
@@ -1084,57 +1051,98 @@ export class Terrain {
     minZ -= reach;
     maxZ += reach;
 
-    const dim = this.seg + 1;
-    const cellMinI = Math.max(0, Math.floor((minX + this.half) / this.step) - 1);
-    const cellMaxI = Math.min(this.seg - 1, Math.ceil((maxX + this.half) / this.step) + 1);
-    const cellMinJ = Math.max(0, Math.floor((minZ + this.half) / this.step) - 1);
-    const cellMaxJ = Math.min(this.seg - 1, Math.ceil((maxZ + this.half) / this.step) + 1);
-    const vertMinI = Math.max(0, cellMinI - 1);
-    const vertMaxI = Math.min(this.seg, cellMaxI + 1);
-    const vertMinJ = Math.max(0, cellMinJ - 1);
-    const vertMaxJ = Math.min(this.seg, cellMaxJ + 1);
-
+    const store = this.store;
+    const i0 = Math.max(0, Math.floor((minX + this.half) / FINE));
+    const i1 = Math.min(store.cells, Math.ceil((maxX + this.half) / FINE));
+    const j0 = Math.max(0, Math.floor((minZ + this.half) / FINE));
+    const j1 = Math.min(store.cells, Math.ceil((maxZ + this.half) / FINE));
     let touched = 0;
-    for (let j = vertMinJ; j <= vertMaxJ; j++) {
-      const vz = -this.half + j * this.step;
-      for (let i = vertMinI; i <= vertMaxI; i++) {
-        const vx = -this.half + i * this.step;
+    for (let j = j0; j <= j1; j++) {
+      const vz = store.xOf(j);
+      for (let i = i0; i <= i1; i++) {
+        const vx = store.xOf(i);
         nearestOnCut(path, lengths, vx, vz, _cutSample);
+        if (_cutSample[0] > reach) continue;
         const wobble = cutWobble(_cutSample[1], seed);
         const dist = _cutSample[0] / (w * wobble);
         if (dist > 1.36) continue;
-
         const scale = this.craterDepthScale(vx, vz);
         if (scale < 0.22) continue;
-
         const core = 1 - smoothstep(0.1, 0.58, dist);
         const shoulder = 1 - smoothstep(0.46, 1.04, dist);
         const bowl = core * 0.68 + shoulder * 0.32;
         const lip = Math.exp(-Math.pow((dist - 1.0) / 0.18, 2)) * 0.22;
         const delta = (-d * bowl + d * lip) * scale;
         if (Math.abs(delta) < 1e-5) continue;
-        this.heights[j * dim + i] += delta;
+        store.add(i, j, delta);
         touched++;
       }
     }
-
     if (touched === 0) return false;
-
-    this.cuts.push({
-      points: path,
-      lengths,
-      width: w,
-      depth: d,
-      seed,
-      minX,
-      maxX,
-      minZ,
-      maxZ,
-    });
-    this.rebuildCells(cellMinI, cellMaxI, cellMinJ, cellMaxJ);
-    this.emitReshape();
-    this.geometry.computeBoundingSphere();
+    const cut: TerrainCut = { points: path, lengths, width: w, depth: d, seed, minX, maxX, minZ, maxZ };
+    this.cuts.push(cut);
+    this.editLog.push(edit);
+    this.stampCutDamage(cut);
+    this.reshaped(minX, minZ, maxX, maxZ);
+    this.lastCarveMs = performance.now() - t0;
     return true;
+  }
+
+  /** Exposed earth, ash and an ember rim, accumulated into the damage field. */
+  private stampCraterDamage(c: Extract<TerrainEdit, { kind: 'crater' }>): void {
+    const field = this.damage;
+    const extent = c.radius * 1.75;
+    const range = field.range(c.x - extent, c.z - extent, c.x + extent, c.z + extent);
+    if (!range) return;
+    const [i0, j0, i1, j1] = range;
+    const data = field.data;
+    const soilAmt = clamp(c.depth / 0.35, 0.35, 1);
+    for (let j = j0; j <= j1; j++) {
+      const z = field.z(j);
+      for (let i = i0; i <= i1; i++) {
+        const x = field.x(i);
+        const dx = x - c.x;
+        const dz = z - c.z;
+        const angle = Math.atan2(dz, dx);
+        const wobble = 1 + 0.13 * Math.sin(angle * 3 + c.seed) + 0.06 * Math.sin(angle * 7 - c.seed * 1.7);
+        const dist = Math.hypot(dx, dz) / (c.radius * wobble);
+        if (dist > 1.55) continue;
+        const center = 1 - smoothstep(0.16, 1.22, dist);
+        const soil = (1 - smoothstep(0.85, 1.4, dist)) * soilAmt;
+        const ember = Math.exp(-Math.pow((dist - 0.96) / 0.26, 2)) * (0.45 + center * 0.4);
+        writeMax(data, (j * field.width + i) * 4, center * 0.75, soil, ember);
+      }
+    }
+    field.commitRows(j0, j1);
+  }
+
+  private stampCutDamage(cut: TerrainCut): void {
+    const field = this.damage;
+    const range = field.range(cut.minX, cut.minZ, cut.maxX, cut.maxZ);
+    if (!range) return;
+    const [i0, j0, i1, j1] = range;
+    const data = field.data;
+    for (let j = j0; j <= j1; j++) {
+      const z = field.z(j);
+      for (let i = i0; i <= i1; i++) {
+        const x = field.x(i);
+        nearestOnCut(cut.points, cut.lengths, x, z, _cutSample);
+        const wobble = cutWobble(_cutSample[1], cut.seed);
+        const dist = _cutSample[0] / (cut.width * wobble);
+        if (dist > 1.5) continue;
+        if (this.craterDepthScale(x, z) <= 0.25) continue;
+        const center = 1 - smoothstep(0.12, 1.18, dist);
+        const soil = 1 - smoothstep(0.9, 1.45, dist);
+        const ember = Math.exp(-Math.pow((dist - 1.02) / 0.22, 2)) * (0.52 + center * 0.3);
+        writeMax(data, (j * field.width + i) * 4, center * 0.75, soil, ember);
+      }
+    }
+    field.commitRows(j0, j1);
+  }
+
+  private reshaped(minX: number, minZ: number, maxX: number, maxZ: number): void {
+    this.render?.chunks.invalidate(minX, minZ, maxX, maxZ);
+    for (const listener of this.reshapeListeners) listener(minX, minZ, maxX, maxZ);
   }
 
   get craterCount(): number {
@@ -1150,224 +1158,70 @@ export class Terrain {
     return this.craters.length + this.cuts.length;
   }
 
-  resetCraters(): void {
-    if (
-      this.craters.length === 0 &&
-      this.cuts.length === 0 &&
-      this.heights.every((h, i) => h === this.baseHeights[i])
-    ) {
-      return;
-    }
-    this.heights.set(this.baseHeights);
-    this.craters.length = 0;
-    this.cuts.length = 0;
-    this.rebuildCells(0, this.seg - 1, 0, this.seg - 1);
-    this.geometry.computeBoundingSphere();
-    this.geometry.computeBoundingBox();
-    this.emitReshape();
+  /** Every edit since the last reset, in order (for the save). */
+  get edits(): readonly TerrainEdit[] {
+    return this.editLog;
   }
 
-  /** Physics (#5) rebuilds its heightfield collider after every carve or reset. */
-  onReshape(listener: () => void): void {
+  /** Replay saved edits (after a reset, on load). Invalid entries are skipped. */
+  applyEdits(edits: readonly TerrainEdit[]): number {
+    let applied = 0;
+    for (const edit of edits) {
+      if (edit.kind === 'crater') {
+        if (![edit.x, edit.z, edit.radius, edit.depth, edit.seed].every(Number.isFinite)) continue;
+        const r = clamp(edit.radius, 1.2, CRATER_MAX_RADIUS);
+        const d = clamp(edit.depth, 0.01, CRATER_MAX_DEPTH);
+        if (Math.abs(edit.x) > this.half - 2 || Math.abs(edit.z) > this.half - 2) continue;
+        if (this.applyCrater({ kind: 'crater', x: edit.x, z: edit.z, radius: r, depth: d, seed: edit.seed })) applied++;
+      } else if (edit.kind === 'cut' && Array.isArray(edit.points)) {
+        const path = prepareCutPath(edit.points, this.half);
+        if (!path || ![edit.width, edit.depth, edit.seed].every(Number.isFinite)) continue;
+        const w = clamp(edit.width, 0.5, CUT_MAX_WIDTH);
+        const d = clamp(edit.depth, 0.18, CUT_MAX_DEPTH);
+        if (this.applyCut({ kind: 'cut', points: path, width: w, depth: d, seed: edit.seed })) applied++;
+      }
+    }
+    return applied;
+  }
+
+  resetCraters(): void {
+    const rect = this.store.reset();
+    const hadEdits = this.editLog.length > 0;
+    this.craters.length = 0;
+    this.cuts.length = 0;
+    this.editLog.length = 0;
+    if (hadEdits) this.damage.clear();
+    if (!rect) return;
+    this.render?.chunks.invalidate(rect[0], rect[1], rect[2], rect[3]);
+    for (const listener of this.reshapeListeners) listener(rect[0], rect[1], rect[2], rect[3]);
+  }
+
+  /** Heights changed inside a rectangle (craters, cuts, resets). */
+  onReshape(listener: ReshapeListener): void {
     this.reshapeListeners.push(listener);
   }
 
-  private emitReshape(): void {
-    for (const listener of this.reshapeListeners) listener();
+  /** Debug counters for the harness (#18). */
+  stats(): TerrainStats {
+    return {
+      edits: this.editLog.length,
+      craters: this.craters.length,
+      cuts: this.cuts.length,
+      tilesGenerated: this.store.generated,
+      tilesEdited: this.store.editedTiles,
+      chunks: this.render ? { ...this.render.chunks.stats, drawnPerLevel: this.render.chunks.stats.drawnPerLevel.slice() } : null,
+      damageUploadBytes: this.damage.uploadBytes,
+      lastCarveMs: this.lastCarveMs,
+    };
   }
 
-  /** out[0] = ash darkening, out[1] = ember rim. */
-  private scarAt(x: number, z: number, out: Float32Array): void {
-    let scorch = 0;
-    let rim = 0;
-    for (const c of this.craters) {
-      const dx = x - c.x;
-      const dz = z - c.z;
-      const angle = Math.atan2(dz, dx);
-      const wobble =
-        1 + 0.13 * Math.sin(angle * 3 + c.seed) + 0.06 * Math.sin(angle * 7 - c.seed * 1.7);
-      const dist = Math.hypot(dx, dz) / (c.radius * wobble);
-      if (dist > 1.55) continue;
-      const center = 1 - smoothstep(0.16, 1.22, dist);
-      if (center > scorch) scorch = center;
-      const ring = Math.exp(-Math.pow((dist - 0.96) / 0.26, 2)) * (0.45 + center * 0.4);
-      if (ring > rim) rim = ring;
-    }
-
-    if (this.cuts.length > 0) {
-      let protectedHere = -1;
-      for (const cut of this.cuts) {
-        if (x < cut.minX || x > cut.maxX || z < cut.minZ || z > cut.maxZ) continue;
-        if (protectedHere < 0) {
-          protectedHere = this.craterDepthScale(x, z) > 0.25 ? 1 : 0;
-        }
-        if (protectedHere === 0) break;
-        nearestOnCut(cut.points, cut.lengths, x, z, _cutSample);
-        const wobble = cutWobble(_cutSample[1], cut.seed);
-        const dist = _cutSample[0] / (cut.width * wobble);
-        if (dist > 1.5) continue;
-        const center = 1 - smoothstep(0.12, 1.18, dist);
-        if (center > scorch) scorch = center;
-        const ring = Math.exp(-Math.pow((dist - 1.02) / 0.22, 2)) * (0.52 + center * 0.3);
-        if (ring > rim) rim = ring;
-      }
-    }
-
-    out[0] = scorch;
-    out[1] = rim;
+  /** Reset the per-edit upload counters (the harness reads them per carve). */
+  resetUploadCounters(): void {
+    this.damage.uploadBytes = 0;
+    if (this.render) this.render.chunks.stats.lastEditBytes = 0;
   }
 
-  /**
-   * Rewrites the non-indexed triangles for a cell range from the authoritative
-   * heightfield and bakes crater and cut scarring over the construction-time
-   * colours.
-   */
-  private rebuildCells(minI: number, maxI: number, minJ: number, maxJ: number): void {
-    const px = this.positionAttr.array as Float32Array;
-    const nx = this.normalAttr.array as Float32Array;
-    const cx = this.colorAttr.array as Float32Array;
-    const dim = this.seg + 1;
-    const step = this.step;
-    const half = this.half;
-
-    for (let j = minJ; j <= maxJ; j++) {
-      const z0 = -half + j * step;
-      const z1 = z0 + step;
-      for (let i = minI; i <= maxI; i++) {
-        const x0 = -half + i * step;
-        const x1 = x0 + step;
-        const h00 = this.heights[j * dim + i];
-        const h10 = this.heights[j * dim + i + 1];
-        const h01 = this.heights[(j + 1) * dim + i];
-        const h11 = this.heights[(j + 1) * dim + i + 1];
-        const faceA = (j * this.seg + i) * 2;
-        const oA = faceA * 9;
-        const oB = oA + 9;
-
-        // Triangle A: v00, v01, v10
-        px[oA] = x0;
-        px[oA + 1] = h00;
-        px[oA + 2] = z0;
-        px[oA + 3] = x0;
-        px[oA + 4] = h01;
-        px[oA + 5] = z1;
-        px[oA + 6] = x1;
-        px[oA + 7] = h10;
-        px[oA + 8] = z0;
-        // Triangle B: v10, v01, v11
-        px[oB] = x1;
-        px[oB + 1] = h10;
-        px[oB + 2] = z0;
-        px[oB + 3] = x0;
-        px[oB + 4] = h01;
-        px[oB + 5] = z1;
-        px[oB + 6] = x1;
-        px[oB + 7] = h11;
-        px[oB + 8] = z1;
-
-        // Flat face normals (non-indexed, so one normal per face serves all three vertices).
-        let ux = px[oA + 3] - px[oA];
-        let uy = px[oA + 4] - px[oA + 1];
-        let uz = px[oA + 5] - px[oA + 2];
-        let vx = px[oA + 6] - px[oA];
-        let vy = px[oA + 7] - px[oA + 1];
-        let vz = px[oA + 8] - px[oA + 2];
-        let ax = uy * vz - uz * vy;
-        let ay = uz * vx - ux * vz;
-        let az = ux * vy - uy * vx;
-        let len = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
-        ax /= len;
-        ay /= len;
-        az /= len;
-        for (let k = 0; k < 9; k += 3) {
-          nx[oA + k] = ax;
-          nx[oA + k + 1] = ay;
-          nx[oA + k + 2] = az;
-        }
-
-        ux = px[oB + 3] - px[oB];
-        uy = px[oB + 4] - px[oB + 1];
-        uz = px[oB + 5] - px[oB + 2];
-        vx = px[oB + 6] - px[oB];
-        vy = px[oB + 7] - px[oB + 1];
-        vz = px[oB + 8] - px[oB + 2];
-        ax = uy * vz - uz * vy;
-        ay = uz * vx - ux * vz;
-        az = ux * vy - uy * vx;
-        len = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
-        ax /= len;
-        ay /= len;
-        az /= len;
-        for (let k = 0; k < 9; k += 3) {
-          nx[oB + k] = ax;
-          nx[oB + k + 1] = ay;
-          nx[oB + k + 2] = az;
-        }
-
-        // Scorched vertex colours. Base colours are deliberately preserved so a
-        // journey reset can restore the meadow exactly.
-        const mx = (x0 + x0 + x1) / 3;
-        const mz = (z0 + z1 + z0) / 3;
-        this.scarAt(mx, mz, _scorchOut);
-        this.paintScorchedFace(oA, cx, _scorchOut[0], _scorchOut[1]);
-        const mxB = (x1 + x0 + x1) / 3;
-        const mzB = (z0 + z1 + z1) / 3;
-        this.scarAt(mxB, mzB, _scorchOut);
-        this.paintScorchedFace(oB, cx, _scorchOut[0], _scorchOut[1]);
-      }
-    }
-
-    this.positionAttr.needsUpdate = true;
-    this.normalAttr.needsUpdate = true;
-    this.colorAttr.needsUpdate = true;
-  }
-
-  private paintScorchedFace(offset: number, out: Float32Array, scorch: number, rim: number): void {
-    if (scorch <= 0.001 && rim <= 0.001) {
-      for (let k = 0; k < 9; k++) out[offset + k] = this.baseColors[offset + k];
-      return;
-    }
-    const ash = 0.68 * scorch;
-    const soil = 0.32 * scorch;
-    for (let k = 0; k < 9; k += 3) {
-      const br = this.baseColors[offset + k];
-      const bg = this.baseColors[offset + k + 1];
-      const bb = this.baseColors[offset + k + 2];
-      let r = br + (C_ASH.r - br) * ash + (C_BURNT_SOIL.r - br) * soil;
-      let g = bg + (C_ASH.g - bg) * ash + (C_BURNT_SOIL.g - bg) * soil;
-      let b = bb + (C_ASH.b - bb) * ash + (C_BURNT_SOIL.b - bb) * soil;
-      r += C_SCORCH_EMBER.r * rim * 0.18;
-      g += C_SCORCH_EMBER.g * rim * 0.12;
-      b += C_SCORCH_EMBER.b * rim * 0.08;
-      out[offset + k] = Math.min(1.2, r);
-      out[offset + k + 1] = Math.min(1.2, g);
-      out[offset + k + 2] = Math.min(1.2, b);
-    }
-  }
-
-  /** Exact height of the rendered triangle surface. */
-  heightAt(x: number, z: number): number {
-    const half = this.half;
-    let gx = (clamp(x, -half, half - 1e-4) + half) / this.step;
-    let gz = (clamp(z, -half, half - 1e-4) + half) / this.step;
-    let i = Math.floor(gx);
-    let j = Math.floor(gz);
-    if (i < 0) i = 0;
-    if (j < 0) j = 0;
-    if (i > this.seg - 1) i = this.seg - 1;
-    if (j > this.seg - 1) j = this.seg - 1;
-    gx -= i;
-    gz -= j;
-    const dim = this.seg + 1;
-    const h00 = this.heights[j * dim + i];
-    const h10 = this.heights[j * dim + i + 1];
-    const h01 = this.heights[(j + 1) * dim + i];
-    const h11 = this.heights[(j + 1) * dim + i + 1];
-    if (gx + gz <= 1) {
-      return h00 + (h10 - h00) * gx + (h01 - h00) * gz;
-    }
-    return h11 * (gx + gz - 1) + h10 * (1 - gz) + h01 * (1 - gx);
-  }
+  /* Masks ---------------------------------------------------------------- */
 
   pathEdge(x: number, z: number): number {
     return this.paths.edgeDistance(x, z);
@@ -1404,4 +1258,26 @@ export class Terrain {
   streamAt(x: number, z: number, out: number[]): void {
     this.stream.sample(x, z, out);
   }
+
+  dispose(): void {
+    if (this.render) {
+      this.render.chunks.dispose();
+      this.render.material.dispose();
+      this.render.mask.dispose();
+      this.render.paint.dispose();
+      this.root.remove(this.render.chunks.group);
+      this.render = null;
+    }
+    this.damage.dispose();
+  }
+}
+
+function writeMax(data: Uint8Array, o: number, r: number, g: number, b: number): void {
+  const R = Math.round(clamp(r, 0, 1) * 255);
+  const G = Math.round(clamp(g, 0, 1) * 255);
+  const B = Math.round(clamp(b, 0, 1) * 255);
+  if (R > data[o]) data[o] = R;
+  if (G > data[o + 1]) data[o + 1] = G;
+  if (B > data[o + 2]) data[o + 2] = B;
+  data[o + 3] = 255;
 }

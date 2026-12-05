@@ -179,6 +179,8 @@ export class DebrisField {
     const splinter = opts.splinter ?? 0.2;
     const material = DEBRIS_MATERIALS[opts.material ?? 'stone'];
     const meshId: 0 | 1 = material.mesh === 'rock' ? 0 : 1;
+    // Far from the player the ground may not have colliders yet (#18).
+    this.physics.ensureTerrain(opts.x, opts.z, 6 + spread * 4 + speed * 2);
     let spawned = 0;
     for (let n = 0; n < cap; n++) {
       if (this.active >= this.maxActive && !this.recycleOldest()) break;

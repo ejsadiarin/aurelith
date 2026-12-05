@@ -278,7 +278,7 @@ export class GameBase {
       55,
       window.innerWidth / window.innerHeight,
       0.12,
-      560,
+      900,
     );
     this.camera.position.set(0, 7, 26);
 
@@ -291,6 +291,7 @@ export class GameBase {
     );
 
     this.world = new World(this.scene, this.renderer);
+    this.world.setViewCamera(this.camera);
     this.mage = new Mage(this.scene);
     this.mage.staffOrb.userData.noLod = true;
     this.mage.root.rotation.order = 'YXZ';
