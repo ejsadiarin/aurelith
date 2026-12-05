@@ -139,10 +139,12 @@ async function main(): Promise<void> {
         __a.physics.reset();
         await __a.step(2, { render: false });
         __a.teleport(${hut.max[0] + 7}, ${cz + 4});
-        __a.damageWorld('crater', { x: ${cx}, z: ${cz}, radius: 0.6, depth: 0.05 });
+        // #22: buildings break member by member; a hut-wide blast levels it.
+        __a.damageWorld('crater', { x: ${cx}, z: ${cz}, radius: 4.5, depth: 0.05 });
         await __a.step(330, { render: false });
         const s = __a.physics.stats();
-        return { pieces: s.debrisBodies };
+        // #22: a hut now comes apart into member pieces and chunks as well as debris.
+        return { pieces: s.debrisBodies + __a.slices.stats().pieces };
       })()`,
     );
     mkdirSync('docs/shots/5', { recursive: true });

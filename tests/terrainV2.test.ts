@@ -78,12 +78,24 @@ describe('terrain v2 (#18)', () => {
     expect(maxZ - minZ).toBeLessThan(20);
   });
 
-  it('migrates v1 saves to v2 with no world edits', () => {
+  it('migrates v1 saves to the current version with no world edits', () => {
     const v1 = { ...Pilgrim.makeStarterSave(), version: 1 } as SaveData;
     delete v1.world;
     const migrated = migrateSave(v1);
-    expect(migrated?.version).toBe(2);
+    expect(migrated?.version).toBe(3);
     expect(migrated?.world?.edits).toEqual([]);
+    expect(migrated?.world?.ruins).toEqual([]);
     expect(migrateSave({ ...v1, version: 99 })).toBeNull();
+  });
+
+  it('migrates v2 saves to v3 (#22): edits kept, no ruins yet', () => {
+    const edit = { kind: 'crater' as const, x: 1, z: 2, radius: 3, depth: 0.5, seed: 0.1 };
+    const v2 = { ...Pilgrim.makeStarterSave(), version: 2, world: { version: 1 as const, edits: [edit] } } as SaveData;
+    const migrated = migrateSave(v2);
+    expect(migrated?.version).toBe(3);
+    expect(migrated?.world?.edits).toEqual([edit]);
+    expect(migrated?.world?.ruins).toEqual([]);
+    const v3 = migrateSave({ ...v2, version: 3, world: { version: 1, edits: [], ruins: ['destructible-hut-2101', 7 as unknown as string] } });
+    expect(v3?.world?.ruins).toEqual(['destructible-hut-2101']);
   });
 });

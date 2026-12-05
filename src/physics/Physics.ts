@@ -50,6 +50,11 @@ export const LAYER = {
   PROP: 1 << 7,
   /** Character-movement queries (never a collider's membership in the simulation). */
   QUERY: 1 << 8,
+  /**
+   * Standing building members (#22): solid to characters, projectiles and
+   * big pieces, but not to debris (which spawns inside them when a wall goes).
+   */
+  MEMBER: 1 << 9,
 } as const;
 
 const ALL = 0xffff;
@@ -60,7 +65,7 @@ export function groups(member: number, filter: number): number {
 }
 
 /** What blocks walking characters. */
-export const WALK_BLOCKERS = LAYER.STATIC | LAYER.PROP;
+export const WALK_BLOCKERS = LAYER.STATIC | LAYER.PROP | LAYER.MEMBER;
 
 export const FIXED_STEP = 1 / 60;
 const MAX_SUBSTEPS = 4;

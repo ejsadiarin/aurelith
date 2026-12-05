@@ -354,7 +354,7 @@ export class World {
         ? { kind: 'crater', x: r(edit.x), z: r(edit.z), radius: r(edit.radius), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 }
         : { kind: 'cut', points: edit.points.map((p) => ({ x: r(p.x), z: r(p.z) })), width: r(edit.width), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 },
     );
-    return { version: 1, edits };
+    return { version: 1, edits, ruins: this.destruction.ruinIds() };
   }
 
   /**
@@ -362,6 +362,7 @@ export class World {
    * terrain, its damage, and the scorched ground cover. Returns the count applied.
    */
   restoreEdits(world: SavedWorld | undefined): number {
+    if (world && Array.isArray(world.ruins)) this.destruction.restoreRuins(world.ruins);
     if (!world || !Array.isArray(world.edits) || world.edits.length === 0) return 0;
     const applied = this.terrainField.applyEdits(world.edits as TerrainEdit[]);
     for (const edit of world.edits) {
@@ -639,6 +640,11 @@ export class World {
   /** Slicing debug surface (#21). */
   get slices(): Destruction['slices'] {
     return this.activeDestruction.slices;
+  }
+
+  /** Buildings coming apart (#22). */
+  get structures(): Destruction['structures'] {
+    return this.activeDestruction.structures;
   }
 
     damageDestructionPath(

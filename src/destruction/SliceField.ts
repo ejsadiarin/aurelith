@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
 import { sliceSoup, soupBounds, soupVolume, transformSoup, type CapPainter, type Soup } from './Slicer';
+import { fractureSeeds, fractureSoup, seededRandom } from './Fracture';
 
 /**
  * Universal plane slicing (#21): the registry of sliceable things and the
@@ -67,9 +68,13 @@ export interface SliceStats {
   frameMs: number;
   dissolved: number;
   budget: number;
+  shatters: number;
+  lastShatterMs: number;
+  maxShatterMs: number;
+  landings: number;
 }
 
-interface Piece {
+export interface Piece {
   mesh: THREE.Mesh;
   /** Soup in piece-local space (origin = the piece's centre). */
   soup: Soup;
@@ -92,6 +97,12 @@ interface Piece {
   prevQuat: THREE.Quaternion;
   radius: number;
   height: number;
+  /** A standing member of a building (#22): fixed until its structure lets go. */
+  member: boolean;
+  /** Vertical velocity last frame and hard landings so far (#22 ground impacts). */
+  vy: number;
+  landings: number;
+  landCooldown: number;
 }
 
 interface Job {
@@ -104,6 +115,8 @@ interface Job {
   dx: number;
   dz: number;
   generation: number;
+  /** Piece targets: the piece itself (indices shift as earlier jobs land). */
+  piece?: Piece;
 }
 
 const HEAT_TIME = 1.5;
@@ -111,6 +124,10 @@ const FRAME_BUDGET_MS = 6;
 const REST_AFTER = 4;
 const SMALL_VOLUME = 0.05;
 const MAX_HULL_POINTS = 48;
+/** Loose pieces' hulls shrink toward their centre by this much (see addPiece). */
+const HULL_INSET = 0.95;
+const LOOSE_FILTER = LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS | LAYER.PLAYER | LAYER.ENEMY | LAYER.QUERY | LAYER.MEMBER;
+const MEMBER_FILTER = LAYER.PLAYER | LAYER.ENEMY | LAYER.QUERY | LAYER.PROJECTILE | LAYER.PROP;
 /** Slant of the default cut (rad from horizontal): it falls away from the hero. */
 const SLANT = 0.5;
 /** Fresh cuts are slick (s): a severed top slides off instead of sticking. */
@@ -156,6 +173,10 @@ export function interiorOf(r: number, g: number, b: number, fallback: Interior):
   return 'wood';
 }
 
+const EMPTY_CAPS = new Int32Array(0);
+const _axis = new THREE.Vector3();
+const _corner = new THREE.Vector3();
+const _pivot = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -176,6 +197,10 @@ export class SliceField {
     frameMs: 0,
     dissolved: 0,
     budget: 150,
+    shatters: 0,
+    lastShatterMs: 0,
+    maxShatterMs: 0,
+    landings: 0,
   };
   private readonly sources: SliceSource[] = [];
   private readonly promoted: boolean[] = [];
@@ -185,6 +210,17 @@ export class SliceField {
   private budget = 150;
   /** Fired when a piece dissolves or a cut lands: dust, splinters (owner's debris). */
   onDust: ((x: number, y: number, z: number, interior: Interior, size: number) => void) | null = null;
+  /** #22: a member was cut (both halves are members) — the structure re-solves. */
+  onSplit: ((old: Piece, below: Piece | null, above: Piece | null) => void) | null = null;
+  /** #22: a piece left (dissolved, budget, fell out of the world). */
+  onRemove: ((piece: Piece) => void) | null = null;
+  /** #22: a big loose piece hit the ground hard (crater, shake). */
+  onLand: ((x: number, y: number, z: number, radius: number, energy: number, interior: Interior) => void) | null = null;
+  /** #22: buildings promote into members instead of being cut whole; returns the live members. */
+  structural: ((sourceIndex: number) => Piece[] | null) | null = null;
+  private lastAbove: Piece | null = null;
+  /** Breaks waiting for the per-frame budget (member shatters, felled trees, shattered props). */
+  private readonly deferred: Array<() => void> = [];
 
   constructor(
     private readonly physics: Physics,
@@ -315,7 +351,7 @@ export class SliceField {
           d = nx * target.x + ny * cutY + nz * target.z;
         }
         if (target.kind === 'source') this.sources[target.index].reserve?.(true);
-        this.queue.push({ target, nx, ny, nz, d, dx, dz, generation: 0 });
+        this.queue.push({ target, nx, ny, nz, d, dx, dz, generation: 0, piece: target.kind === 'piece' ? this.pieces[target.index] : undefined });
         queued++;
       }
     }
@@ -325,7 +361,241 @@ export class SliceField {
 
   /** Slice one target by an arbitrary world plane now (debug, tests, other arts). */
   sliceNow(target: SliceTarget, nx: number, ny: number, nz: number, d: number, dx = 1, dz = 0): boolean {
-    return this.process({ target, nx, ny, nz, d, dx, dz, generation: 0 });
+    return this.process({ target, nx, ny, nz, d, dx, dz, generation: 0, piece: target.kind === 'piece' ? this.pieces[target.index] : undefined });
+  }
+
+  /* ---------------------------- #22 ---------------------------- */
+
+  /** World-space soup of a standing source. */
+  sourceSoup(index: number): Soup | null {
+    const source = this.sources[index];
+    if (!source || this.promoted[index] || !source.available()) return null;
+    return transformSoup(source.soup(), source.matrix(_m).elements);
+  }
+
+  /** Hide a source in its owner (it is being replaced by pieces). */
+  promoteSource(index: number): void {
+    if (this.promoted[index]) return;
+    this.sources[index].promote();
+    this.promoted[index] = true;
+    this.stats.promoted++;
+  }
+
+  isPromoted(index: number): boolean {
+    return this.promoted[index] ?? false;
+  }
+
+  /** A standing building member: its own mesh and a fixed hull. */
+  addMember(world: Soup, interior: Interior): Piece | null {
+    return this.addPiece(world, EMPTY_CAPS, interior, 1, false, GLOW[interior], true);
+  }
+
+  /** Let a member (or any fixed piece) go: dynamic, with a push. */
+  release(piece: Piece, vx: number, vy: number, vz: number, wx: number, wy: number, wz: number): void {
+    const body = piece.body;
+    if (!body) return;
+    piece.member = false;
+    piece.rest = 0;
+    if (body.isFixed()) body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    for (const collider of piece.colliders) collider.setCollisionGroups(groups(piece.volume > 0.4 ? LAYER.PROP : LAYER.DEBRIS, LOOSE_FILTER));
+    body.setLinvel({ x: vx, y: vy, z: vz }, true);
+    body.setAngvel({ x: wx, y: wy, z: wz }, true);
+    for (const collider of piece.colliders) collider.setFriction(FRICTION[piece.interior]);
+  }
+
+  /** Rotate a fixed piece about a world pivot (a sagging roof). */
+  tilt(piece: Piece, px: number, py: number, pz: number, ax: number, ay: number, az: number, angle: number): void {
+    const body = piece.body;
+    if (!body) return;
+    _axis.set(ax, ay, az).normalize();
+    _q.setFromAxisAngle(_axis, angle);
+    _v.copy(piece.mesh.position).sub(_pivot.set(px, py, pz)).applyQuaternion(_q).add(_pivot);
+    piece.mesh.position.copy(_v);
+    piece.mesh.quaternion.premultiply(_q);
+    piece.prev.copy(piece.mesh.position);
+    piece.prevQuat.copy(piece.mesh.quaternion);
+    body.setTranslation(piece.mesh.position, true);
+    body.setRotation(piece.mesh.quaternion, true);
+  }
+
+  /** World AABB of a piece (exact for unrotated pieces, conservative otherwise). */
+  pieceBounds(piece: Piece, out = new Float32Array(6)): Float32Array {
+    soupBounds(piece.soup, out);
+    const q = piece.mesh.quaternion;
+    const p = piece.mesh.position;
+    if (Math.abs(q.w) < 0.9999) {
+      // Rotate the local box's corners: a tight-enough world box.
+      const x0 = out[0];
+      const y0 = out[1];
+      const z0 = out[2];
+      const x1 = out[3];
+      const y1 = out[4];
+      const z1 = out[5];
+      out[0] = out[1] = out[2] = Infinity;
+      out[3] = out[4] = out[5] = -Infinity;
+      for (let c = 0; c < 8; c++) {
+        _corner.set(c & 1 ? x1 : x0, c & 2 ? y1 : y0, c & 4 ? z1 : z0).applyQuaternion(q);
+        out[0] = Math.min(out[0], _corner.x);
+        out[1] = Math.min(out[1], _corner.y);
+        out[2] = Math.min(out[2], _corner.z);
+        out[3] = Math.max(out[3], _corner.x);
+        out[4] = Math.max(out[4], _corner.y);
+        out[5] = Math.max(out[5], _corner.z);
+      }
+    }
+    out[0] += p.x;
+    out[3] += p.x;
+    out[1] += p.y;
+    out[4] += p.y;
+    out[2] += p.z;
+    out[5] += p.z;
+    return out;
+  }
+
+  /** Remove a piece (a destroyed member); dust when `dissolve`. */
+  dropPiece(piece: Piece, dissolve: boolean): void {
+    const i = this.pieces.indexOf(piece);
+    if (i >= 0) this.removePiece(i, dissolve, false);
+  }
+
+  get pieceCount(): number {
+    return this.pieces.length;
+  }
+
+  /**
+   * Voronoi-shatter a standing source (#22): chunks fly from `impact`.
+   * Wood splinters along `grain`. Returns the chunks made.
+   */
+  shatterSource(index: number, impact: { x: number; y: number; z: number }, force: number, grain?: { x: number; y: number; z: number }): number {
+    const world = this.sourceSoup(index);
+    if (!world) return 0;
+    const interior = this.sources[index].interior;
+    this.promoteSource(index);
+    return this.shatterSoup(world, interior, 1, impact, force, grain, null);
+  }
+
+  /** Shatter a piece within the frame budget (a destroyed building member). */
+  queueShatter(piece: Piece, impact: { x: number; y: number; z: number }, force: number): void {
+    const at = { x: impact.x, y: impact.y, z: impact.z };
+    this.defer(() => this.shatterPiece(piece, at, force, true));
+  }
+
+  /** Run a break inside the frame budget (at least one a frame). */
+  defer(job: () => void): void {
+    this.deferred.push(job);
+    this.stats.queued = this.queue.length + this.deferred.length;
+  }
+
+  /** Voronoi-shatter a piece (a destroyed wall bay, a fallen boulder half). */
+  shatterPiece(piece: Piece, impact: { x: number; y: number; z: number }, force: number, few = false): number {
+    const i = this.pieces.indexOf(piece);
+    if (i < 0) return 0;
+    piece.mesh.updateMatrix();
+    const world = transformSoup(piece.soup, piece.mesh.matrix.elements);
+    const b = soupBounds(world, _bounds);
+    // Timber splinters along its long axis.
+    let grain: { x: number; y: number; z: number } | undefined;
+    if (piece.interior === 'wood') {
+      const sx = b[3] - b[0];
+      const sy = b[4] - b[1];
+      const sz = b[5] - b[2];
+      grain = sy >= sx && sy >= sz ? { x: 0, y: 1, z: 0 } : sx >= sz ? { x: 1, y: 0, z: 0 } : { x: 0, y: 0, z: 1 };
+    }
+    const inherit = piece.body && !piece.body.isFixed() ? piece.body.linvel() : null;
+    this.removePiece(i, false, false);
+    return this.shatterSoup(world, piece.interior, piece.generation + 1, impact, force, grain, inherit, few);
+  }
+
+  /**
+   * Fell a standing source (a tree, #22): a low notch cut, the top hinges over
+   * away from the blow (`dirX`, `dirZ`); the stump stays anchored.
+   */
+  fell(index: number, dirX: number, dirZ: number): boolean {
+    const source = this.sources[index];
+    if (!source || this.promoted[index] || !source.available()) return false;
+    const l = Math.hypot(dirX, dirZ) || 1;
+    const fx = dirX / l;
+    const fz = dirZ / l;
+    const base = Math.max(source.baseY ?? -Infinity, this.groundAt(source.x, source.z));
+    const cutY = base + Math.min(0.7, source.height * 0.14);
+    const slant = 0.12;
+    const nx = fx * Math.sin(slant);
+    const ny = Math.cos(slant);
+    const nz = fz * Math.sin(slant);
+    const d = nx * source.x + ny * cutY + nz * source.z;
+    const target: SliceTarget = { kind: 'source', index, x: source.x, z: source.z, radius: source.radius, baseY: base, height: source.height };
+    this.lastAbove = null;
+    if (!this.process({ target, nx, ny, nz, d, dx: fx, dz: fz, generation: 0 })) return false;
+    const top = this.lastAbove as Piece | null;
+    if (top?.body) {
+      // Hinge over the stump: ω = up × dir, the centre moving with it.
+      const w = 0.75;
+      const lever = top.height * 0.5;
+      top.slick = 0;
+      for (const collider of top.colliders) collider.setFriction(1.1);
+      top.body.setAngvel({ x: fz * w, y: 0, z: -fx * w }, true);
+      top.body.setLinvel({ x: fx * w * lever, y: 0, z: fz * w * lever }, true);
+    }
+    return true;
+  }
+
+  private shatterSoup(
+    world: Soup,
+    interior: Interior,
+    generation: number,
+    impact: { x: number; y: number; z: number },
+    force: number,
+    grain: { x: number; y: number; z: number } | undefined,
+    inherit: Rapier.Vector | null,
+    few = false,
+  ): number {
+    const t0 = performance.now();
+    const volume = Math.abs(soupVolume(world));
+    // Props break into 8–18 chunks; a building's members into 3–7 (a hut has ~25).
+    const count = few
+      ? Math.round(THREE.MathUtils.clamp(2 + Math.cbrt(volume) * 4, 3, 7))
+      : Math.round(THREE.MathUtils.clamp(5 + Math.cbrt(volume) * 4, volume < 0.4 ? 4 : 8, 18));
+    const random = seededRandom((Math.round(impact.x * 97) ^ Math.round(impact.z * 131) ^ (this.stats.slices + 1) * 7919) >>> 0);
+    const seeds = fractureSeeds(world, count, impact, random);
+    const chunks = fractureSoup(world, seeds, { grain, grainSquash: grain ? 0.25 : 1, painter: this.painterFor(interior) });
+    let made = 0;
+    for (const chunk of chunks) {
+      const piece = this.addPiece(chunk.soup, EMPTY_CAPS, interior, generation, false, GLOW[interior]);
+      if (!piece?.body) continue;
+      made++;
+      const p = piece.mesh.position;
+      let ox = p.x - impact.x;
+      let oy = p.y - impact.y;
+      let oz = p.z - impact.z;
+      const ol = Math.hypot(ox, oy, oz) || 1;
+      ox /= ol;
+      oy = oy / ol + 0.35;
+      oz /= ol;
+      const speed = (force * (0.6 + random() * 0.6)) / (1 + Math.cbrt(piece.volume)) / Math.max(1, ol * 0.5);
+      piece.body.setLinvel(
+        { x: (inherit?.x ?? 0) + ox * speed, y: (inherit?.y ?? 0) + oy * speed, z: (inherit?.z ?? 0) + oz * speed },
+        true,
+      );
+      piece.body.setAngvel({ x: (random() - 0.5) * 4, y: (random() - 0.5) * 4, z: (random() - 0.5) * 4 }, true);
+      piece.slick = 0;
+      for (const collider of piece.colliders) collider.setFriction(FRICTION[interior]);
+    }
+    this.stats.shatters++;
+    this.stats.lastShatterMs = performance.now() - t0;
+    this.stats.maxShatterMs = Math.max(this.stats.maxShatterMs, this.stats.lastShatterMs);
+    this.stats.pieces = this.pieces.length;
+    if (this.pieces.length > this.budget) this.enforceBudget();
+    return made;
+  }
+
+  private painterFor(interior: Interior): CapPainter {
+    return (out, surface, center) => {
+      const kind = interiorOf(surface[0], surface[1], surface[2], interior);
+      const c = center ? HEART[kind] : SAP[kind];
+      out[0] = c.r;
+      out[1] = c.g;
+      out[2] = c.b;
+    };
   }
 
   get pending(): number {
@@ -341,7 +611,13 @@ export class SliceField {
       this.process(job);
       if (job.target.kind === 'source') this.sources[job.target.index]?.reserve?.(false);
     }
-    this.stats.queued = this.queue.length;
+    // At least one shatter a frame, so a levelled hamlet always makes progress.
+    let ran = 0;
+    while (this.deferred.length > 0 && (ran === 0 || performance.now() - t0 < FRAME_BUDGET_MS)) {
+      this.deferred.shift()!();
+      ran++;
+    }
+    this.stats.queued = this.queue.length + this.deferred.length;
     if (this.queue.length === 0 && this.pieces.length > this.budget) this.enforceBudget();
 
     const alpha = this.physics.alpha;
@@ -377,6 +653,15 @@ export class SliceField {
       }
       const v = body.linvel();
       const w = body.angvel();
+      // A hard landing: the fall stops dead (#22 craters and shake).
+      if (piece.landCooldown > 0) piece.landCooldown -= step;
+      else if (piece.volume > 0.5 && piece.landings < 2 && piece.vy < -4.5 && v.y > piece.vy * 0.35) {
+        piece.landings++;
+        piece.landCooldown = 0.8;
+        this.stats.landings++;
+        this.onLand?.(t.x, t.y - piece.height * 0.5, t.z, piece.radius, 0.5 * piece.volume * DENSITY[piece.interior] * piece.vy * piece.vy, piece.interior);
+      }
+      piece.vy = v.y;
       const still = body.isSleeping() || (v.x * v.x + v.y * v.y + v.z * v.z < 0.04 && w.x * w.x + w.y * w.y + w.z * w.z < 0.04);
       piece.rest = still ? piece.rest + step : 0;
       if (piece.rest > REST_AFTER) {
@@ -394,6 +679,7 @@ export class SliceField {
   reset(): void {
     for (const job of this.queue) if (job.target.kind === 'source') this.sources[job.target.index]?.reserve?.(false);
     this.queue.length = 0;
+    this.deferred.length = 0;
     for (let i = this.pieces.length - 1; i >= 0; i--) this.removePiece(i, false);
     for (let i = 0; i < this.sources.length; i++) {
       if (!this.promoted[i]) continue;
@@ -404,6 +690,9 @@ export class SliceField {
     this.stats.slices = 0;
     this.stats.maxSliceMs = 0;
     this.stats.dissolved = 0;
+    this.stats.shatters = 0;
+    this.stats.maxShatterMs = 0;
+    this.stats.landings = 0;
   }
 
   dispose(): void {
@@ -440,6 +729,30 @@ export class SliceField {
     let generation = 1;
     let inherit: Rapier.RigidBody | null = null;
     let pieceIndex = -1;
+    let member = false;
+    let old: Piece | null = null;
+    if (target.kind === 'source' && this.structural && !this.promoted[target.index]) {
+      // A building comes apart member by member (#22): cut each one the plane crosses.
+      const members = this.structural(target.index);
+      if (members) {
+        // Each member is its own job at the front of the queue, inside the frame budget.
+        const jobs: Job[] = [];
+        for (const member of members) {
+          const i = this.pieces.indexOf(member);
+          if (i < 0) continue;
+          const p = member.mesh.position;
+          const sub: SliceTarget = { kind: 'piece', index: i, x: p.x, z: p.z, radius: member.radius, baseY: p.y - member.height * 0.5, height: member.height };
+          jobs.push({ ...job, target: sub, piece: member });
+        }
+        this.queue.unshift(...jobs);
+        return jobs.length > 0;
+      }
+    }
+    if (target.kind === 'piece' && job.piece) {
+      const i = this.pieces.indexOf(job.piece);
+      if (i < 0) return false;
+      target.index = i;
+    }
     if (target.kind === 'source') {
       const source = this.sources[target.index];
       if (!source || this.promoted[target.index] || !source.available()) return false;
@@ -456,15 +769,11 @@ export class SliceField {
       inherit = piece.body;
       pieceIndex = target.index;
       anchoredSource = piece.anchored;
+      member = piece.member;
+      old = piece;
     }
 
-    const painter: CapPainter = (out, surface, center) => {
-      const kind = interiorOf(surface[0], surface[1], surface[2], interior);
-      const c = center ? HEART[kind] : SAP[kind];
-      out[0] = c.r;
-      out[1] = c.g;
-      out[2] = c.b;
-    };
+    const painter = this.painterFor(interior);
     const result = sliceSoup(world, job.nx, job.ny, job.nz, job.d, painter);
     if (!result.above || !result.below || result.capArea < 1e-4) return false;
 
@@ -480,12 +789,20 @@ export class SliceField {
         baseVel = inherit.linvel();
         baseAng = inherit.angvel();
       }
-      this.removePiece(pieceIndex, false);
+      this.removePiece(pieceIndex, false, false);
     }
 
     // Below: anchored stump if the target stood on the ground, else dynamic.
-    const below = this.addPiece(result.below, result.belowCaps, interior, generation, anchoredSource, GLOW[interior]);
-    const above = this.addPiece(result.above, result.aboveCaps, interior, generation, false, GLOW[interior]);
+    // Building members stay members: their structure decides what falls.
+    const below = this.addPiece(result.below, result.belowCaps, interior, generation, anchoredSource, GLOW[interior], member);
+    const above = this.addPiece(result.above, result.aboveCaps, interior, generation, false, GLOW[interior], member);
+    this.lastAbove = above;
+    if (member && old) {
+      this.onSplit?.(old, below, above);
+      this.stats.slices++;
+      this.stats.pieces = this.pieces.length;
+      return true;
+    }
     // Momentum: the top slides down the cut and along the slash; tall tops topple.
     const downX = job.nx * job.ny;
     const downZ = job.nz * job.ny;
@@ -528,7 +845,7 @@ export class SliceField {
     return true;
   }
 
-  private addPiece(world: Soup, caps: Int32Array, interior: Interior, generation: number, anchored: boolean, glow: THREE.Color): Piece | null {
+  private addPiece(world: Soup, caps: Int32Array, interior: Interior, generation: number, anchored: boolean, glow: THREE.Color, member = false): Piece | null {
     const volume = Math.abs(soupVolume(world));
     const b = soupBounds(world, _bounds);
     const cx = (b[0] + b[3]) * 0.5;
@@ -536,7 +853,7 @@ export class SliceField {
     const cz = (b[2] + b[5]) * 0.5;
     const height = b[4] - b[1];
     const radius = Math.max(b[3] - b[0], b[5] - b[2]) * 0.5;
-    if (!anchored && volume < SMALL_VOLUME * 0.25) {
+    if (!anchored && !member && volume < SMALL_VOLUME * 0.25) {
       // Crumbs: dust, not a body.
       this.onDust?.(cx, cy, cz, interior, Math.max(0.3, radius));
       return null;
@@ -575,16 +892,21 @@ export class SliceField {
     const colliders: Rapier.Collider[] = [];
     let body: Rapier.RigidBody | null = null;
     const hull = hullPoints(P);
-    const layer = volume > 0.4 ? LAYER.PROP : LAYER.DEBRIS;
-    const filter = LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS | LAYER.PLAYER | LAYER.ENEMY | LAYER.QUERY;
+    if (!anchored && !member) {
+      // Loose pieces start in face contact with their neighbours (a cut, a
+      // Voronoi cell): a slightly smaller hull keeps the first step cheap and calm.
+      for (let i = 0; i < hull.length; i++) hull[i] *= HULL_INSET;
+    }
+    const layer = member ? LAYER.MEMBER : volume > 0.4 ? LAYER.PROP : LAYER.DEBRIS;
+    const filter = member ? MEMBER_FILTER : LOOSE_FILTER;
     const world3 = this.physics.world;
     this.physics.ensureTerrain(cx, cz, radius * 2 + 10);
-    if (anchored) {
-      // A stump stays put: a fixed hull where it stands.
+    if (anchored || member) {
+      // A stump (or a standing building member) stays put: a fixed hull where it stands.
       body = world3.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(cx, cy, cz));
     } else {
       body = world3.createRigidBody(
-        RAPIER.RigidBodyDesc.dynamic().setTranslation(cx, cy, cz).setLinearDamping(0.15).setAngularDamping(0.6).setCcdEnabled(radius < 0.6),
+        RAPIER.RigidBodyDesc.dynamic().setTranslation(cx, cy, cz).setLinearDamping(0.15).setAngularDamping(0.6).setCcdEnabled(radius < 0.3),
       );
     }
     let desc = RAPIER.ColliderDesc.convexHull(hull);
@@ -621,6 +943,10 @@ export class SliceField {
       prevQuat: mesh.quaternion.clone(),
       radius,
       height,
+      member,
+      vy: 0,
+      landings: 0,
+      landCooldown: 0,
     };
     this.pieces.push(piece);
     this.stats.pieces = this.pieces.length;
@@ -670,7 +996,7 @@ export class SliceField {
     // Dissolve the smallest loose pieces first, oldest breaking ties.
     const order = this.pieces
       .map((p, i) => ({ i, p }))
-      .filter(({ p }) => !p.anchored)
+      .filter(({ p }) => !p.anchored && !p.member)
       .sort((a, b) => (a.p.volume < SMALL_VOLUME ? 0 : 1) - (b.p.volume < SMALL_VOLUME ? 0 : 1) || a.p.born - b.p.born || a.p.volume - b.p.volume);
     const remove = new Set<number>();
     for (const { i } of order) {
@@ -681,9 +1007,10 @@ export class SliceField {
     for (const i of indices) this.removePiece(i, true);
   }
 
-  private removePiece(index: number, dissolve: boolean): void {
+  private removePiece(index: number, dissolve: boolean, notify = true): void {
     const piece = this.pieces[index];
     if (!piece) return;
+    if (notify) this.onRemove?.(piece);
     if (dissolve) {
       const p = piece.mesh.position;
       this.onDust?.(p.x, p.y, p.z, piece.interior, Math.max(0.3, piece.radius));

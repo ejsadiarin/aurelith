@@ -199,9 +199,9 @@ async function main(): Promise<void> {
     await waitForPlaying(page, { timeout: 180_000 });
     const reloaded = await debug<number>(page, `__a.terrain.heightAt(${px}, ${pz})`);
     const reloadedEdits = await debug<number>(page, `__a.terrain.stats().edits`);
-    if (savedEdits.version !== 2 || !savedEdits.world?.edits?.length || Math.abs(reloaded - carved) > 0.01 || reloadedEdits !== savedEdits.world.edits.length) {
+    if ((savedEdits.version ?? 0) < 2 || !savedEdits.world?.edits?.length || Math.abs(reloaded - carved) > 0.01 || reloadedEdits !== savedEdits.world.edits.length) {
       fail(`persistence: save v${savedEdits.version} with ${savedEdits.world?.edits?.length ?? 0} edits; ground ${base.toFixed(2)} → ${carved.toFixed(2)} → reloaded ${reloaded.toFixed(2)} (${reloadedEdits} edits)`);
-    } else ok(`persistence: save v2 keeps ${reloadedEdits} edit(s); after reload + Continue the crater floor is ${reloaded.toFixed(2)} m (was ${base.toFixed(2)})`);
+    } else ok(`persistence: save v${savedEdits.version} keeps ${reloadedEdits} edit(s); after reload + Continue the crater floor is ${reloaded.toFixed(2)} m (was ${base.toFixed(2)})`);
     await debug(page, `(async () => { __a.start({ classId: 'mage' }); __a.pause(); await __a.step(2, { render: false }); __a.save(); })()`);
     const fresh = await debug<number>(page, `__a.terrain.heightAt(${px}, ${pz})`);
     const freshSave = await page.evaluate(() => (JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { world?: { edits?: unknown[] } }).world?.edits?.length ?? -1);

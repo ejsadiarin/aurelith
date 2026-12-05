@@ -712,6 +712,11 @@ export class EncounterDirector extends TidalStance {
         ev.kind === 'crater',
         ev.big,
       );
+      if (ev.quiet) {
+        // A landing thud (#22): the ground shakes a little; no hit-stop or impact frame.
+        if (ev.shake > 0) this.shake(ev.shake, ev.shakeDuration);
+        continue;
+      }
       if (ev.kind === 'propHit') continue;
       this.events.emit('worldDamage', {
         kind: ev.kind === 'crater' ? 'crater' : 'prop',

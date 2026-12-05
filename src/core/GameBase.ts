@@ -883,6 +883,11 @@ export class GameBase {
     sources: () => ReturnType<World['slices']['sourceInfo']>;
     cut: (path: Array<{ x: number; z: number }>, options?: { katana?: boolean; width?: number }) => number;
     plane: (x: number, z: number, normal: { x: number; y: number; z: number }, y?: number) => boolean;
+    /** #22: buildings (members standing, timers pending). */
+    structures: () => ReturnType<World['structures']['info']>;
+    timing: () => World['structures']['timing'];
+    /** #22: Voronoi-shatter the standing source nearest (x, z), from an impact at (ix, iy, iz). */
+    shatter: (x: number, z: number, impact: { x: number; y: number; z: number }, force?: number) => number;
   } {
     const slices = this.world.slices;
     return {
@@ -898,6 +903,17 @@ export class GameBase {
         const n = { x: normal.x / l, y: normal.y / l, z: normal.z / l };
         const py = y ?? target.baseY + Math.min(1.1, target.height * 0.45);
         return slices.sliceNow(target, n.x, n.y, n.z, n.x * x + n.y * py + n.z * z);
+      },
+      structures: () => this.world.structures.info(),
+      timing: () => ({ ...this.world.structures.timing }),
+      shatter: (x, z, impact, force = 8) => {
+        const list = slices.sourceInfo();
+        let best = -1;
+        for (let i = 0; i < list.length; i++) {
+          if (!list[i].standing) continue;
+          if (best < 0 || Math.hypot(list[i].x - x, list[i].z - z) < Math.hypot(list[best].x - x, list[best].z - z)) best = i;
+        }
+        return best < 0 ? 0 : slices.shatterSource(best, impact, force);
       },
     };
   }

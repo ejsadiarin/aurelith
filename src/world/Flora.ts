@@ -1103,6 +1103,65 @@ export class Flora {
     }
   }
 
+  /** Clear ground cover along a whole path (a Cleave trench), one pass per mesh (#22). */
+  scorchPath(points: ReadonlyArray<{ x: number; z: number }>, radius: number): void {
+    if (points.length === 0) return;
+    let minX = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxZ = -Infinity;
+    for (const p of points) {
+      minX = Math.min(minX, p.x);
+      minZ = Math.min(minZ, p.z);
+      maxX = Math.max(maxX, p.x);
+      maxZ = Math.max(maxZ, p.z);
+    }
+    minX -= radius;
+    minZ -= radius;
+    maxX += radius;
+    maxZ += radius;
+    const r2 = radius * radius;
+    // Segment bounds, padded by the radius: most segments reject in 4 compares.
+    const segs = Math.max(1, points.length - 1);
+    const box = new Float32Array(segs * 4);
+    for (let k = 0; k < segs; k++) {
+      const a = points[k];
+      const b = points[k + 1] ?? a;
+      box[k * 4] = Math.min(a.x, b.x) - radius;
+      box[k * 4 + 1] = Math.min(a.z, b.z) - radius;
+      box[k * 4 + 2] = Math.max(a.x, b.x) + radius;
+      box[k * 4 + 3] = Math.max(a.z, b.z) + radius;
+    }
+    for (const entry of this.densityMeshes) {
+      const arr = entry.mesh.instanceMatrix.array as Float32Array;
+      let changed = false;
+      for (let i = 0; i < entry.full; i++) {
+        const o = i * 16;
+        const x = arr[o + 12];
+        const z = arr[o + 14];
+        if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
+        let hit = false;
+        for (let k = 0; k < segs && !hit; k++) {
+          if (x < box[k * 4] || z < box[k * 4 + 1] || x > box[k * 4 + 2] || z > box[k * 4 + 3]) continue;
+          const a = points[k];
+          const b = points[k + 1] ?? a;
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const l2 = dx * dx + dz * dz;
+          let t = l2 > 1e-8 ? ((x - a.x) * dx + (z - a.z) * dz) / l2 : 0;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const ex = a.x + dx * t - x;
+          const ez = a.z + dz * t - z;
+          hit = ex * ex + ez * ez <= r2;
+        }
+        if (!hit) continue;
+        for (let k = 0; k < 16; k++) arr[o + k] = 0;
+        changed = true;
+      }
+      if (changed) entry.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   restoreGround(): void {
     for (const entry of this.densityMeshes) {
       (entry.mesh.instanceMatrix.array as Float32Array).set(entry.base);

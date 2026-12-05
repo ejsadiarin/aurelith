@@ -615,7 +615,7 @@ export class InputController extends SkillShots {
       ray.origin,
       ray.direction,
       165,
-      LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS,
+      LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER | LAYER.DEBRIS,
     );
     if (!hit) return null;
     if (hit.point.y - this.world.heightAt(hit.point.x, hit.point.z) > 2.6) {

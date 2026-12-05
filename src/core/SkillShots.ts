@@ -193,7 +193,7 @@ export class SkillShots extends AttackMove {
       const y = this.playerPos.y + 0.9;
       _from.set(this.playerPos.x, y, this.playerPos.z);
       _to.set(aim.pointX, y, aim.pointZ);
-      const toi = this.world.physics.sphereCast(_from, _to, 0.4, LAYER.STATIC | LAYER.PROP);
+      const toi = this.world.physics.sphereCast(_from, _to, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER);
       if (toi < 1) clipAim(aim, this.playerPos.x, this.playerPos.z, Math.max(0, toi - 0.4 / Math.max(0.01, aim.length)));
     }
     return aim;

@@ -23,9 +23,9 @@ import type {
 const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
 export const BASE_MOVE_SPEED = 6.35;
-/** v2 (#18) adds `world` (terrain edits); v1 saves load unchanged with no edits. */
-const SAVE_VERSION = 2;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2];
+/** v2 (#18) adds `world` (terrain edits); v3 (#22) adds `world.ruins`. Older saves migrate. */
+const SAVE_VERSION = 3;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3];
 export const INVENTORY_SIZE = 12;
 
 export interface AddItemResult {
@@ -611,9 +611,11 @@ export function migrateSave(save: SaveData): SaveData | null {
   if (!save || typeof save !== 'object' || !LOADABLE_VERSIONS.includes(save.version)) return null;
   if (save.version === 1) {
     // v1 → v2: the world had no persistent edits yet.
-    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [] } };
+    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [] } };
   }
   const world = save.world;
-  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, world: { version: 1, edits: [] } };
-  return save;
+  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [] } };
+  // v2 → v3: no ruins recorded yet.
+  const ruins = Array.isArray(world.ruins) ? world.ruins.filter((id): id is string => typeof id === 'string') : [];
+  return { ...save, version: SAVE_VERSION, world: { ...world, ruins } };
 }

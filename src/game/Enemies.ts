@@ -537,7 +537,7 @@ export class EnemyManager {
         .setDensity(1.2)
         .setFriction(0.9)
         .setRestitution(0.1)
-        .setCollisionGroups(groups(LAYER.ENEMY, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS)),
+        .setCollisionGroups(groups(LAYER.ENEMY, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER | LAYER.DEBRIS)),
       body,
     );
     const yaw = new THREE.Quaternion().setFromAxisAngle(_v1.set(0, 1, 0), enemy.facing);

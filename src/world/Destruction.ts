@@ -13,6 +13,7 @@ import {
 } from './geometry';
 import { distToSegment, hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
 import { SliceField, type Interior } from '../destruction/SliceField';
+import { Structures } from '../destruction/Structures';
 import { wholeSoup } from '../destruction/Slicer';
 
 /** Debris for a cut or a dissolving piece, by interior (#21). */
@@ -51,6 +52,8 @@ export interface DestructionEvent {
   kick: number;
   big: boolean;
   material: 'wood' | 'leaf' | 'stone' | 'thatch' | 'earth';
+  /** #22: a landing thud: dust and a little shake, no impact feedback or hit-stop. */
+  quiet?: boolean;
 }
 
 export interface DestructionOptions {
@@ -202,7 +205,14 @@ interface Prop {
   colliders: Rapier.Collider[];
   /** A queued slice owns it (#21). */
   reserved: boolean;
+  /** Its slice-field source index (#21/#22). */
+  sliceIndex: number;
+  /** A building promoted into members (#22): blows go to its structure. */
+  structural: boolean;
 }
+
+/** Where a blow lands on a prop (#22): fracture seeds, push, structural falloff. */
+const _at = { x: 0, y: 0, z: 0 };
 
 const _moss = new THREE.Color(PAL.moss);
 const _stoneLight = new THREE.Color(PAL.stoneLight);
@@ -751,6 +761,8 @@ function debrisPalette(kind: DestructibleKind, variant: number): number[] {
 /** Ground dressing that scorches under impacts (the valley's grass and flowers). */
 export interface GroundDecor {
   scorchGround(x: number, z: number, radius: number): void;
+  /** Clear ground cover within `radius` of a whole path, in one pass (#22). */
+  scorchPath?(points: ReadonlyArray<{ x: number; z: number }>, radius: number): void;
   restoreGround(): void;
 }
 
@@ -764,6 +776,11 @@ export class Destruction {
   readonly debris: DebrisField;
   /** Plane slicing (#21): props and promoted scenery become sliced pieces. */
   readonly slices: SliceField;
+  readonly structures: Structures;
+  private landWindow = 0;
+  private thudWindow = 0;
+  private thuds = 0;
+  private landDents = 0;
   private readonly terrain: Terrain;
   private readonly physics: Physics;
   private readonly flora: GroundDecor;
@@ -809,6 +826,48 @@ export class Destruction {
         life: 5,
         splinter: interior === 'wood' ? 0.7 : 0.2,
         material: look.material,
+      });
+    };
+
+    this.structures = new Structures(this.slices, (x, z) => terrain.heightAt(x, z));
+    // Big pieces landing hard dent the ground and shake it (#22).
+    this.slices.onLand = (x, y, z, radius, energy, interior) => {
+      if (energy < 25) return;
+      // A felled grove lands all at once: at most four thuds per 0.1 s.
+      const at = performance.now();
+      if (at - this.thudWindow > 100) {
+        this.thudWindow = at;
+        this.thuds = 0;
+      }
+      if (++this.thuds > 4) return;
+      // Stone and earth dent the turf (at most two dents per 0.1 s: a grove
+      // felled by one Cleave lands all at once); timber only shakes it.
+      const now = performance.now();
+      if ((interior === 'stone' || interior === 'earth') && (now - this.landWindow > 100 || this.landDents < 2)) {
+        if (now - this.landWindow > 100) {
+          this.landWindow = now;
+          this.landDents = 0;
+        }
+        this.landDents++;
+        const r = Math.min(2.2, 0.5 + radius * 0.45);
+        const depth = Math.min(0.28, 0.06 + energy * 0.0006);
+        if (this.terrain.carveCrater(x, z, r, depth)) this.flora.scorchGround(x, z, r);
+      }
+      const look = SLICE_DEBRIS[interior];
+      this.events.push({
+        kind: 'propHit',
+        x,
+        y,
+        z,
+        color: 0xd8bd8a,
+        dustColor: 0xb39570,
+        scale: Math.min(2.2, 0.5 + radius * 0.4),
+        shake: Math.min(0.32, 0.05 + energy * 0.0007),
+        shakeDuration: 0.3,
+        kick: Math.min(2.4, energy * 0.006),
+        big: energy > 300,
+        material: look.material === 'leaf' ? 'wood' : look.material,
+        quiet: true,
       });
     };
 
@@ -914,11 +973,13 @@ export class Destruction {
         solids,
         colliders: [],
         reserved: false,
+        sliceIndex: -1,
+        structural: false,
       });
     }
     for (const prop of this.props) this.addColliders(prop);
     for (const prop of this.props) {
-      this.slices.register({
+      prop.sliceIndex = this.slices.register({
         id: prop.mesh.name,
         soup: () => {
           const g = prop.mesh.geometry;
@@ -951,6 +1012,29 @@ export class Destruction {
         // Reset world restores props itself.
         restore: () => undefined,
       });
+      if (prop.kind === 'hut') {
+        this.structures.register(prop.sliceIndex, prop.x, prop.z, {
+          promoted: () => {
+            prop.structural = true;
+            this.flora.scorchGround(prop.x, prop.z, prop.radius * 0.9);
+          },
+          creak: (x, y, z, big) =>
+            this.events.push({
+              kind: 'propHit',
+              x,
+              y,
+              z,
+              color: prop.accent,
+              dustColor: prop.dustColor,
+              scale: big ? 1.6 : 0.8,
+              shake: big ? 0.14 : 0,
+              shakeDuration: big ? 0.3 : 0,
+              kick: big ? 1.2 : 0,
+              big: false,
+              material: 'wood',
+            }),
+        });
+      }
     }
   }
 
@@ -1075,13 +1159,17 @@ export class Destruction {
       options.pushZ ?? 0,
     );
     for (const prop of this.props) {
-      if (!prop.alive) continue;
+      if (!prop.alive && !prop.structural) continue;
       const dx = prop.x - center.x;
       const dz = prop.z - center.z;
       const distance = Math.hypot(dx, dz);
       if (distance > radius + prop.radius) continue;
       const falloff = 1 - 0.35 * THREE.MathUtils.clamp(distance / (radius + prop.radius + 0.001), 0, 1);
-      this.applyDamage(prop, amount * falloff, Boolean(options.heavy), options.color ?? prop.accent);
+      const gy = this.terrain.heightAt(center.x, center.z);
+      _at.x = center.x;
+      _at.y = Number.isFinite(center.y) ? Math.max(center.y, gy + 0.3) : gy + 0.3;
+      _at.z = center.z;
+      this.applyDamage(prop, amount * falloff, Boolean(options.heavy), options.color ?? prop.accent, radius);
       hits++;
     }
     if ((options.craterRadius ?? 0) > 0.01) {
@@ -1134,13 +1222,16 @@ export class Destruction {
       this.debris.blast(x, this.terrain.heightAt(x, z) + 0.2, z, width + 1.5, 4, (dx / len) * 5, (dz / len) * 5);
     }
     for (const prop of this.props) {
-      if (!prop.alive) continue;
+      if (!prop.alive && !prop.structural) continue;
       let t = lengthSq > 0.0001 ? ((prop.x - from.x) * dx + (prop.z - from.z) * dz) / lengthSq : 0;
       t = THREE.MathUtils.clamp(t, 0, 1);
       const px = from.x + dx * t;
       const pz = from.z + dz * t;
       if (Math.hypot(prop.x - px, prop.z - pz) > width + prop.radius) continue;
-      this.applyDamage(prop, amount * (1 - 0.16 * t), Boolean(options.heavy), options.color ?? prop.accent);
+      _at.x = px;
+      _at.y = from.y + (to.y - from.y) * t;
+      _at.z = pz;
+      this.applyDamage(prop, amount * (1 - 0.16 * t), Boolean(options.heavy), options.color ?? prop.accent, width);
       hits++;
     }
     if ((options.craterRadius ?? 0) > 0.01) {
@@ -1194,7 +1285,7 @@ export class Destruction {
     }
     if (path.length > 0) {
       for (const prop of this.props) {
-        if (!prop.alive) continue;
+        if (!prop.alive && !prop.structural) continue;
         let distance = Infinity;
         if (path.length === 1) {
           distance = Math.hypot(prop.x - path[0].x, prop.z - path[0].z);
@@ -1215,7 +1306,10 @@ export class Destruction {
         const radius = reach + prop.radius;
         if (distance > radius) continue;
         const falloff = 1 - 0.3 * THREE.MathUtils.clamp(distance / (radius + 0.001), 0, 1);
-        this.applyDamage(prop, amount * falloff, Boolean(options.heavy), options.color ?? prop.accent);
+        _at.x = prop.x;
+        _at.y = this.terrain.heightAt(prop.x, prop.z) + 1.1;
+        _at.z = prop.z;
+        this.applyDamage(prop, amount * falloff, Boolean(options.heavy), options.color ?? prop.accent, Math.max(1.2, reach));
         hits++;
       }
     }
@@ -1225,11 +1319,15 @@ export class Destruction {
       const cutDepth = Number.isFinite(rawCutDepth) ? rawCutDepth : 0.55;
       if (this.terrain.carveCut(points, width, cutDepth)) {
         const length = path.length >= 2 ? pathLength(path) : 0;
+        // Clear grass along the whole trench (#22: it used to sample ≤ 6 points,
+        // leaving tufts floating over long cuts), debris every few metres.
+        const clear = Math.max(0.9, width * 1.2);
+        if (this.flora.scorchPath) this.flora.scorchPath(path, clear);
         const samples = Math.max(2, Math.min(6, Math.ceil(length / 3) + 1));
         for (let i = 0; i < samples; i++) {
           const p = pointAlongPath(path, i / (samples - 1));
-          if (this.terrain.waterMask(p.x, p.z, 0.2) < 0.35) {
-            this.flora.scorchGround(p.x, p.z, Math.max(0.9, width * 1.2));
+          if (!this.flora.scorchPath && this.terrain.waterMask(p.x, p.z, 0.2) < 0.35) {
+            this.flora.scorchGround(p.x, p.z, clear);
           }
           if (i % 2 === 0 || i === samples - 1) {
             this.craterDebris(p.x, p.z, Math.max(1.1, width * 1.1));
@@ -1272,7 +1370,7 @@ export class Destruction {
       this.debris.blast(x, this.terrain.heightAt(x, z) + 0.2, z, radius * 0.75 + 1, 5, fx * 6, fz * 6);
     }
     for (const prop of this.props) {
-      if (!prop.alive) continue;
+      if (!prop.alive && !prop.structural) continue;
       const dx = prop.x - origin.x;
       const dz = prop.z - origin.z;
       const dist = Math.hypot(dx, dz);
@@ -1282,7 +1380,11 @@ export class Destruction {
         if (dot < 0.22) continue;
       }
       const falloff = 1 - 0.3 * THREE.MathUtils.clamp(dist / (radius + 0.001), 0, 1);
-      this.applyDamage(prop, amount * falloff, true, options.color ?? prop.accent);
+      const near = dist > 0.001 ? (dist - prop.radius * 0.8) / dist : 0;
+      _at.x = origin.x + dx * near;
+      _at.y = this.terrain.heightAt(prop.x, prop.z) + 1;
+      _at.z = origin.z + dz * near;
+      this.applyDamage(prop, amount * falloff, true, options.color ?? prop.accent, 2.5);
       hits++;
     }
     return hits;
@@ -1325,37 +1427,47 @@ export class Destruction {
     }
   }
 
-  private applyDamage(prop: Prop, amount: number, heavy: boolean, color: number): void {
+  /** `_at` holds where the blow lands; `reach` its falloff radius (#22). */
+  private applyDamage(prop: Prop, amount: number, heavy: boolean, color: number, reach: number): void {
     // A prop with a cut on its way is sliced, not shattered (#21).
-    if (!prop.alive || amount <= 0 || prop.reserved) return;
+    if (amount <= 0 || prop.reserved) return;
+    const force = (heavy ? 8 : 4.5) + Math.min(5, amount / 20);
+    if (prop.kind === 'hut' && prop.sliceIndex >= 0 && this.structures.has(prop.sliceIndex)) {
+      // Buildings come apart member by member (#22).
+      if (prop.alive) {
+        prop.hitTime = 0.32;
+        prop.hitTilt = (Math.random() - 0.5) * 0.08;
+        prop.hitWobble = Math.min(1.4, amount / 18);
+      }
+      // The blow lands inside the slice budget (promotion and shatters cost a few ms).
+      const at = { x: _at.x, y: _at.y, z: _at.z };
+      const index = prop.sliceIndex;
+      this.slices.defer(() => {
+        const broke = this.structures.damage(index, at, reach, amount, force);
+        this.events.push({
+          kind: broke > 0 ? 'propBreak' : 'propHit',
+          x: at.x,
+          y: at.y,
+          z: at.z,
+          color,
+          dustColor: prop.dustColor,
+          scale: broke > 0 ? Math.min(2.4, 1 + broke * 0.25) : 1.2,
+          shake: broke > 0 ? Math.min(0.46, 0.14 + broke * 0.05) : 0,
+          shakeDuration: broke > 0 ? 0.45 : 0,
+          kick: broke > 0 ? Math.min(5.2, 1.5 + broke * 0.6) : 0,
+          big: broke >= 4,
+          material: 'thatch',
+        });
+      });
+      return;
+    }
+    if (!prop.alive) return;
     prop.hp -= amount;
     prop.hitTime = 0.32;
     prop.hitTilt = (Math.random() - 0.5) * 0.08;
     prop.hitWobble = Math.min(1.4, amount / 18);
     if (prop.hp <= 0) {
-      this.breakProp(prop, heavy);
-      return;
-    }
-    // Huts visibly slump at half health before the final burst.
-    if (prop.kind === 'hut' && prop.stage === 0 && prop.hp < prop.maxHp * 0.55) {
-      prop.stage = 1;
-      prop.mesh.scale.y = 0.92;
-      prop.mesh.scale.x = 1.03;
-      prop.mesh.scale.z = 1.03;
-      this.events.push({
-        kind: 'propHit',
-        x: prop.x,
-        y: this.terrain.heightAt(prop.x, prop.z) + prop.height * 0.55,
-        z: prop.z,
-        color,
-        dustColor: prop.dustColor,
-        scale: 1.75,
-        shake: 0.16,
-        shakeDuration: 0.28,
-        kick: 1.4,
-        big: false,
-        material: 'stone',
-      });
+      this.breakProp(prop, heavy, force);
       return;
     }
     this.events.push({
@@ -1374,16 +1486,36 @@ export class Destruction {
     });
   }
 
-  private breakProp(prop: Prop, heavy: boolean): void {
-    prop.alive = false;
-    prop.mesh.visible = false;
-    this.removeColliders(prop);
+  private breakProp(prop: Prop, heavy: boolean, force: number): void {
     const gy = this.terrain.heightAt(prop.x, prop.z);
-    prop.rubble.position.y = gy + 0.01;
-    prop.rubble.visible = true;
+    // #22: trees fell away from the blow; stone shatters into Voronoi chunks.
+    // Both run inside the slice budget (a Cleave can break a dozen props in
+    // one frame); the prop stands, reserved, until its turn. The old rubble
+    // swap stays as the fallback.
+    const real = prop.sliceIndex >= 0 && prop.kind !== 'hut';
+    if (real) {
+      prop.reserved = true;
+      const index = prop.sliceIndex;
+      const at = { x: _at.x, y: THREE.MathUtils.clamp(_at.y, gy + 0.2, gy + prop.height * 0.8), z: _at.z };
+      this.slices.defer(() => {
+        prop.reserved = false;
+        if (!prop.alive) return;
+        let done = false;
+        if (prop.kind === 'tree') {
+          let dx = prop.x - at.x;
+          let dz = prop.z - at.z;
+          if (Math.hypot(dx, dz) < 0.05) {
+            dx = Math.sin(prop.yaw + 1);
+            dz = Math.cos(prop.yaw + 1);
+          }
+          done = this.slices.fell(index, dx, dz);
+        } else done = this.slices.shatterSource(index, at, force) > 0;
+        if (!done) this.layRubble(prop);
+      });
+    } else this.layRubble(prop);
     this.flora.scorchGround(prop.x, prop.z, prop.radius * 1.15);
 
-    const q = this.quality;
+    const q = this.quality * (real ? 0.45 : 1);
     if (prop.kind === 'tree') {
       this.debris.spawn({
         x: prop.x,
@@ -1497,9 +1629,53 @@ export class Destruction {
     void heavy;
   }
 
+  /** The pre-#22 break: hide the prop, show its static rubble mesh. */
+  private layRubble(prop: Prop): void {
+    prop.alive = false;
+    prop.mesh.visible = false;
+    this.removeColliders(prop);
+    prop.rubble.position.y = this.terrain.heightAt(prop.x, prop.z) + 0.01;
+    prop.rubble.visible = true;
+  }
+
+  /**
+   * Props no longer whole (#22 save): broken, shattered, felled, sliced or
+   * a building that lost members. They reload as settled rubble.
+   */
+  ruinIds(): string[] {
+    const out: string[] = [];
+    for (const prop of this.props) if (!prop.alive || prop.structural) out.push(prop.mesh.name);
+    return out;
+  }
+
+  /** Lay saved ruins down as settled rubble (after a reset). Returns the count. */
+  restoreRuins(ids: readonly string[]): number {
+    const wanted = new Set(ids);
+    let n = 0;
+    for (const prop of this.props) {
+      if (!wanted.has(prop.mesh.name) || !prop.alive) continue;
+      prop.alive = false;
+      prop.hp = 0;
+      prop.mesh.visible = false;
+      this.removeColliders(prop);
+      prop.rubble.position.y = this.terrain.heightAt(prop.x, prop.z) + 0.01;
+      prop.rubble.visible = true;
+      this.flora.scorchGround(prop.x, prop.z, prop.radius * 1.15);
+      n++;
+    }
+    return n;
+  }
+
+  /** Is this prop standing (or, for a building, any of it)? */
+  isStanding(index: number): boolean {
+    const prop = this.props[index];
+    return Boolean(prop && (prop.alive || prop.structural));
+  }
+
   update(dt: number, elapsed: number): void {
     this.debris.update(dt);
     this.slices.update(dt);
+    this.structures.update(Math.min(dt, 0.05));
     const step = Math.min(dt, 0.05);
     for (const prop of this.props) {
       if (prop.alive) {
@@ -1522,6 +1698,7 @@ export class Destruction {
   }
 
   reset(): void {
+    this.structures.reset();
     this.slices.reset();
     this.debris.clear();
     this.terrain.resetCraters();
@@ -1530,6 +1707,7 @@ export class Destruction {
     for (const prop of this.props) {
       prop.alive = true;
       prop.reserved = false;
+      prop.structural = false;
       prop.hp = prop.maxHp;
       prop.stage = 0;
       prop.hitTime = 0;

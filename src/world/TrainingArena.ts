@@ -146,6 +146,9 @@ export const ARENA_PLACEMENTS: Placement[] = [
   // line, the slab, the pillars and a hut (the #21 acceptance cut).
   { kind: 'hut', variant: 1, x: -1, z: 41, scale: 0.85, yaw: 0.4, seed: 7231 },
   { kind: 'boulder', variant: 2, x: 15, z: -28, scale: 1.25, yaw: 2.2, seed: 7503 },
+  // #22: two more cottages, so the east side is a five-house hamlet to level at once.
+  { kind: 'hut', variant: 0, x: 36, z: 26, scale: 0.9, yaw: -0.6, seed: 7241 },
+  { kind: 'hut', variant: 1, x: 36, z: -31, scale: 0.9, yaw: -2.4, seed: 7253 },
 ];
 
 export class TrainingArena {

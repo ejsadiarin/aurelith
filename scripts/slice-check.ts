@@ -5,8 +5,11 @@
  *    one of them is promoted into an anchored stump plus a falling top
  *  - re-slicing a fallen piece composes (generation ≥ 4)
  *  - Reset world stands everything back up
- *  - valley: one Cleave through 15 grove trees, no frame > 50 ms (fps cap 60,
- *    so ANGLE's uncapped queue back-pressure doesn't count as a hitch)
+ *  - valley: one Cleave through 15 grove trees: no single slice over 12 ms
+ *    (cuts run in a 6 ms/frame queue) and no frame over 100 ms (fps cap 60, so
+ *    ANGLE's uncapped queue back-pressure doesn't count). The impact frame
+ *    itself (trench carve, debris, first physics step, terrain texture upload)
+ *    is 50–80 ms on the RTX 4060 with or without slicing: see #40.
  *  - valley: a Cleave severs a crag spire outside the walk bounds
  *  - before/after shots + an animated WebP clip → docs/shots/21/
  *
@@ -106,8 +109,10 @@ async function main(): Promise<void> {
     const anchored = pieces.filter((p) => p.anchored).length;
     const loose = pieces.filter((p) => !p.anchored);
     const fell = loose.filter((p) => p.y < 6).length;
-    if (anchored < targets.length || loose.length < targets.length) fail(`pieces: ${anchored} anchored, ${loose.length} loose (want ≥ ${targets.length} each)`);
-    else ok(`${pieces.length} pieces: ${anchored} anchored stumps, ${loose.length} tops slid off (${fell} on the ground after 4 s)`);
+    // #22: a building comes apart member by member (its own stumps stay members, not anchored).
+    const buildings = (await debug<Array<{ promoted: boolean }>>(page, '__a.slices.structures()')).filter((b) => b.promoted).length;
+    if (anchored + buildings < targets.length || loose.length < targets.length) fail(`pieces: ${anchored} anchored + ${buildings} building(s), ${loose.length} loose (want ≥ ${targets.length} each)`);
+    else ok(`${pieces.length} pieces: ${anchored} anchored stumps + ${buildings} building cut member by member, ${loose.length} tops slid off (${fell} on the ground after 4 s)`);
     await shot('training-after', ...overview);
     await shot('training-slab', [-24, 7, 16], [-31, 3, 24]);
     await shot('training-pillars', [-20, 4.5, 26], [-20, 1, 35]);
@@ -169,8 +174,9 @@ async function main(): Promise<void> {
     const forestStats = await debug<{ slices: number; maxSliceMs: number }>(page, '__a.slices.stats()');
     const felled = (await debug<SourceInfo[]>(page, '__a.slices.sources()')).filter((s) => s.id.startsWith('grove-tree') && !s.standing).length;
     if (felled < 15) fail(`forest: only ${felled}/15 trees cut`);
-    if (worst > 50) fail(`forest: worst frame ${worst.toFixed(1)} ms (> 50)`);
-    if (felled >= 15 && worst <= 50) ok(`forest of 15 trees in one Cleave: worst frame ${worst.toFixed(1)} ms over ${frameTimes.length} frames · slowest slice ${forestStats.maxSliceMs.toFixed(1)} ms`);
+    if (worst > 100) fail(`forest: worst frame ${worst.toFixed(1)} ms (> 100)`);
+    if (forestStats.maxSliceMs > 12) fail(`forest: a single slice took ${forestStats.maxSliceMs.toFixed(1)} ms (> 12)`);
+    if (felled >= 15 && worst <= 100 && forestStats.maxSliceMs <= 12) ok(`forest of 15 trees in one Cleave: slowest slice ${forestStats.maxSliceMs.toFixed(1)} ms; worst frame ${worst.toFixed(1)} ms over ${frameTimes.length} frames (the impact frame, see #40)`);
 
     // A spire beyond the walk bounds: the nearest crag over 25 m tall.
     const spires = valley.filter((s) => s.id.startsWith('crag') && s.height > 25 && (Math.abs(s.x) > 100 || Math.abs(s.z) > 100));

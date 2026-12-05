@@ -108,6 +108,8 @@ export interface SaveData {
 export interface SavedWorld {
   version: 1;
   edits: SavedTerrainEdit[];
+  /** #22 (save v3): props left in ruins (by id); they reload as settled rubble. */
+  ruins?: string[];
 }
 
 /** Mirrors `TerrainEdit` (world/Terrain.ts) without importing the renderer. */

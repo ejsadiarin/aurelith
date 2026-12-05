@@ -70,6 +70,8 @@ and walk beneath the Crownless Arch.
 | `src/world/GroundSnap.ts`, `src/world/bounds.ts`, `src/world/Veil.ts` | re-seat instanced scenery on reshape; per-zone walk bounds (valley ±262 m) with a soft inward push; the golden veil at the edge |
 | `src/destruction/Slicer.ts` | pure plane slicing of `MeshBuilder` soup (#21): per-part Sutherland–Hodgman clip + convex-hull caps; volume-conserving, closed halves, composable |
 | `src/destruction/SliceField.ts`, `src/destruction/Batches.ts` | slicing runtime (#21): sources (props; ruins/crags/grove trees still in their batches) promoted on first cut into an anchored stump + dynamic Rapier pieces; slick hot cuts, glow, interior colours, 6 ms/frame cut queue, piece budget; `groupParts` finds objects in merged batches |
+| `src/destruction/Fracture.ts` | Voronoi fracture (#22): seeds biased to the impact, cells = the soup clipped by bisector planes (reuses Slicer), anisotropic grain for wood splinters; volume-exact, gap-free |
+| `src/destruction/Structure.ts`, `src/destruction/Structures.ts` | structural integrity (#22): pure support graph (contact-derived supports, ground anchors, BFS reachability, load flow vs capacity, sag); runtime promotes a hut into fixed member pieces on the first blow that breaks one, then members shatter, creak (0.1–0.4 s), sag and fall; cuts re-solve it |
 | `src/world/TrainingArena.ts` | Training Grounds zone: arena terrain layout, props, decor |
 | `src/game/Dummy.ts` | training dummy types, procedural dummy model, guard/poise rules |
 | `src/training/*` | Training Grounds director, side panel, DPS stats, hitbox overlay |
@@ -183,10 +185,17 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   every ~13) when uncapped; judge hitches with `graphics.fpsCap` 60. Headed: don't run while the owner is playing.
 - Slicing (#21): `npm run slice:check` (production preview, GPU): one 87 m Cleave in the Training Grounds slices
   3 trees, the mountain-slab test block, 4 pillars and a hut (anchored stumps, tops slide off), re-slicing to
-  generation 4, Reset world restores; in the valley a Cleave through 15 grove trees (no frame > 50 ms at fps cap 60)
+  generation 4, Reset world restores; in the valley a Cleave through 15 grove trees (no slice > 12 ms; impact frame ≤ 100 ms, #40)
   and a cut that severs a crag spire beyond the walk bounds. Shots + `cleave-clip.webp` → `docs/shots/21/`.
   `tests/slicer.test.ts`, `tests/batches.test.ts`. Alt-drag Cleave cuts in the camera's plane.
   `__aurelith.slices.{stats,pieces,sources,cut,plane}`.
+- Fracture + collapse (#22): `npm run fracture:check` (production preview, GPU): Starfall on a cottage blows out the near
+  wall and the roof caves in within ~1 s, a second Starfall levels it (clip); a Cleave through the gable cottage drops
+  its roof; a boulder shatters into ≥ 8 Voronoi chunks (break-frame shot); a tree hit at its base falls away from the
+  blow with its stump anchored; five houses levelled at once hold ≥ 45 fps (HUD, fps cap 60); a ruined valley hut stays
+  ruined after save + reload (save v3 `world.ruins`). Shots → `docs/shots/22/`. `tests/fracture.test.ts`,
+  `tests/structure.test.ts`. `__aurelith.slices.{structures,timing,shatter}`. Collision layer `LAYER.MEMBER`: standing
+  building members (solid to characters, projectiles and big pieces; debris passes through).
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.
