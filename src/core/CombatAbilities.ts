@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { TERRAIN_HALF } from '../world/Terrain';
+
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { Mage } from '../visuals/Mage';
@@ -33,6 +35,9 @@ import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { PlayerController } from './PlayerController';
 import { AIM_SHAPES } from '../game/aimShapes';
+
+/** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
+const CLEAVE_MAX_LENGTH = 120;
 
 /** Charged Zoltraak travel, shared with its skill-shot preview (#31). */
 const ZOLTRAAK_SHAPE = AIM_SHAPES.zoltraak.shape;
@@ -1051,6 +1056,7 @@ export class CombatAbilities extends PlayerController {
       y: event.clientY,
       ground: ground ?? undefined,
     });
+    this.cleave.katana = event.altKey;
     this.renderer.domElement.setPointerCapture(event.pointerId);
     this.drawCleaveOverlay();
     event.preventDefault();
@@ -1058,6 +1064,7 @@ export class CombatAbilities extends PlayerController {
 
   protected appendCleavePoint(event: PointerEvent): void {
     if (!this.cleave.drawing || event.pointerId !== this.cleave.pointer) return;
+    if (event.altKey) this.cleave.katana = true;
     const lastScreen = this.cleave.screen[this.cleave.screen.length - 1];
     if (lastScreen && Math.hypot(event.clientX - lastScreen.x, event.clientY - lastScreen.y) < 3) return;
     const ground = this.groundAtScreen(event.clientX, event.clientY);
@@ -1070,7 +1077,7 @@ export class CombatAbilities extends PlayerController {
         total += distanceXZ(this.cleave.world[i - 1], this.cleave.world[i]);
       }
       total += distanceXZ(lastWorld, ground);
-      if (total > 24) return;
+      if (total > CLEAVE_MAX_LENGTH) return;
     }
     this.cleave.screen.push({ x: event.clientX, y: event.clientY });
     this.cleave.world.push(ground);
@@ -1095,7 +1102,9 @@ export class CombatAbilities extends PlayerController {
       this.showPlayerStatus('DRAW A LONGER LINE');
       return;
     }
-    this.executeCleave(this.cleave.world.slice());
+    const katana = this.cleave.katana;
+    this.cleave.katana = false;
+    this.executeCleave(this.cleave.world.slice(), katana);
   }
 
   protected cancelCleaveStroke(): void {
@@ -1147,7 +1156,7 @@ export class CombatAbilities extends PlayerController {
     ctx.restore();
   }
 
-  protected executeCleave(points: THREE.Vector3[]): void {
+  protected executeCleave(points: THREE.Vector3[], katana = false): void {
     if (!this.pilgrim || this.mode !== 'playing' || this.pilgrim.dead) return;
     const meta = SPELLS.cleave;
     if (this.pilgrim.cooldowns.cleave > 0) {
@@ -1192,6 +1201,8 @@ export class CombatAbilities extends PlayerController {
             (point) => new THREE.Vector3(point.x, this.world.heightAt(point.x, point.z) + 0.72, point.z),
           );
           this.vfx.cleaveSlash(vfxPoints, 0xf2a8d2, 0.62);
+          // #21: every sliceable thing the line crosses is cut by a plane.
+          this.world.slicePath(path, 0.35, this.playerPos, katana ? this.camera.position : null);
           this.world.damageDestructionPath(path, 1.35, damage, {
             heavy: true,
             color: 0xf2a8d2,
@@ -1217,10 +1228,12 @@ export class CombatAbilities extends PlayerController {
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const point = this.groundAlongRay(this.raycaster.ray);
     if (!point) return null;
+    // The cut reaches past the walk bounds (#21): a slash can sever a distant spire.
+    const edge = TERRAIN_HALF - 4;
     return new THREE.Vector3(
-      THREE.MathUtils.clamp(point.x, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x),
+      THREE.MathUtils.clamp(point.x, -edge, edge),
       point.y,
-      THREE.MathUtils.clamp(point.z, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax),
+      THREE.MathUtils.clamp(point.z, -edge, edge),
     );
   }
 

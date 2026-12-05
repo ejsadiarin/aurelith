@@ -876,6 +876,32 @@ export class GameBase {
     return this.world.terrainDebug();
   }
 
+  /** Plane slicing (#21): stats, pieces, sources, and a Cleave-shaped cut without the cast. */
+  debugSlices(): {
+    stats: () => World['slices']['stats'];
+    pieces: () => ReturnType<World['slices']['pieceInfo']>;
+    sources: () => ReturnType<World['slices']['sourceInfo']>;
+    cut: (path: Array<{ x: number; z: number }>, options?: { katana?: boolean; width?: number }) => number;
+    plane: (x: number, z: number, normal: { x: number; y: number; z: number }, y?: number) => boolean;
+  } {
+    const slices = this.world.slices;
+    return {
+      stats: () => ({ ...slices.stats }),
+      pieces: () => slices.pieceInfo(),
+      sources: () => slices.sourceInfo(),
+      cut: (path, options = {}) => this.world.slicePath(path, options.width ?? 0.35, this.playerPos, options.katana ? this.camera.position : null),
+      plane: (x, z, normal, y) => {
+        const found = slices.targetsAlong(x, z, x, z, 0.5);
+        const target = found[0];
+        if (!target) return false;
+        const l = Math.hypot(normal.x, normal.y, normal.z) || 1;
+        const n = { x: normal.x / l, y: normal.y / l, z: normal.z / l };
+        const py = y ?? target.baseY + Math.min(1.1, target.height * 0.45);
+        return slices.sliceNow(target, n.x, n.y, n.z, n.x * x + n.y * py + n.z * z);
+      },
+    };
+  }
+
   debugPhysics(): ReturnType<World['physicsDebug']> & {
     walkTo: (x: number, z: number) => void;
     shove: (id: number, dx: number, dz: number, knockback: number) => boolean;

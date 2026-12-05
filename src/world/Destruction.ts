@@ -12,6 +12,28 @@ import {
   trs,
 } from './geometry';
 import { distToSegment, hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
+import { SliceField, type Interior } from '../destruction/SliceField';
+
+/** Debris for a cut or a dissolving piece, by interior (#21). */
+const SLICE_DEBRIS: Record<Interior, { colors: number[]; material: 'wood' | 'stone' | 'earth' | 'leaf' }> = {
+  wood: { colors: [0xd9b07a, 0xa36c3c, 0x6d5243], material: 'wood' },
+  stone: { colors: [PAL.stone, PAL.stoneWarm, PAL.stoneLight], material: 'stone' },
+  thatch: { colors: [0xd8b860, 0xb48e3e, 0x8a6a3a], material: 'leaf' },
+  foliage: { colors: [PAL.leafGreen, PAL.leafOlive, PAL.leafGold], material: 'leaf' },
+  earth: { colors: [PAL.soil, 0x8d6b49, PAL.stone], material: 'earth' },
+};
+/** Sliced pieces alive per debris cap: Low 40 / Med 80 / High 150 / Ultra 250 (#21). */
+export function sliceBudgetFor(debrisCap: number): number {
+  const xs = [120, 250, 400, 700];
+  const ys = [40, 80, 150, 250];
+  if (debrisCap <= xs[0]) return Math.max(12, Math.round((ys[0] * debrisCap) / xs[0]));
+  for (let i = 1; i < xs.length; i++) {
+    if (debrisCap <= xs[i]) return Math.round(ys[i - 1] + ((ys[i] - ys[i - 1]) * (debrisCap - xs[i - 1])) / (xs[i] - xs[i - 1]));
+  }
+  return Math.min(300, Math.round(ys[3] + ((debrisCap - xs[3]) * 50) / 100));
+}
+
+const PROP_INTERIOR: Record<DestructibleKind, Interior> = { tree: 'wood', hut: 'wood', boulder: 'stone', pillar: 'stone', wall: 'stone' };
 
 export type DestructibleKind = 'tree' | 'boulder' | 'pillar' | 'hut' | 'wall';
 
@@ -699,6 +721,8 @@ const NO_DECOR: GroundDecor = {
 export class Destruction {
   readonly group = new THREE.Group();
   readonly debris: DebrisField;
+  /** Plane slicing (#21): props and promoted scenery become sliced pieces. */
+  readonly slices: SliceField;
   private readonly terrain: Terrain;
   private readonly physics: Physics;
   private readonly flora: GroundDecor;
@@ -726,6 +750,26 @@ export class Destruction {
     });
     this.debris = new DebrisField(terrain, physics);
     this.group.add(this.debris.group);
+    this.slices = new SliceField(physics, this.material, (x, z) => terrain.heightAt(x, z));
+    this.group.add(this.slices.group);
+    this.slices.onDust = (x, y, z, interior, size) => {
+      const look = SLICE_DEBRIS[interior];
+      this.debris.spawn({
+        x,
+        y,
+        z,
+        count: Math.round(Math.min(26, 6 + size * 6) * this.quality),
+        colors: look.colors,
+        speed: 2.4,
+        up: 2.6,
+        size: 0.14 + Math.min(0.2, size * 0.04),
+        spread: Math.min(2.5, size * 0.6),
+        height: 0.2,
+        life: 5,
+        splinter: interior === 'wood' ? 0.7 : 0.2,
+        material: look.material,
+      });
+    };
 
     for (const p of placements) {
       const gy = terrain.heightAt(p.x, p.z);
@@ -823,6 +867,36 @@ export class Destruction {
       });
     }
     for (const prop of this.props) this.addColliders(prop);
+    for (const prop of this.props) {
+      this.slices.register({
+        id: prop.mesh.name,
+        geometry: prop.mesh.geometry,
+        matrix: (out) => {
+          prop.mesh.updateMatrix();
+          return out.copy(prop.mesh.matrix);
+        },
+        x: prop.x,
+        z: prop.z,
+        radius: prop.radius,
+        height: prop.height,
+        interior: PROP_INTERIOR[prop.kind],
+        available: () => prop.alive,
+        promote: () => {
+          prop.alive = false;
+          prop.hp = 0;
+          prop.mesh.visible = false;
+          prop.rubble.visible = false;
+          this.removeColliders(prop);
+        },
+        // Reset world restores props itself.
+        restore: () => undefined,
+      });
+    }
+  }
+
+  /** Cleave and other slicing arts (#21): queue plane cuts along a drawn path. */
+  slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null): number {
+    return this.slices.cutPath(points, width, from, eye);
   }
 
   /** Standing props block walkers and debris (#5): hulls, or a trunk for trees. */
@@ -851,6 +925,7 @@ export class Destruction {
 
   setDebrisBudget(maxActive: number): void {
     this.debris.setBudget(maxActive);
+    this.slices.setBudget(sliceBudgetFor(maxActive));
   }
 
   get propCount(): number {
@@ -1361,6 +1436,7 @@ export class Destruction {
 
   update(dt: number, elapsed: number): void {
     this.debris.update(dt);
+    this.slices.update(dt);
     const step = Math.min(dt, 0.05);
     for (const prop of this.props) {
       if (prop.alive) {
@@ -1383,6 +1459,7 @@ export class Destruction {
   }
 
   reset(): void {
+    this.slices.reset();
     this.debris.clear();
     this.terrain.resetCraters();
     this.flora.restoreGround();
@@ -1404,6 +1481,7 @@ export class Destruction {
   }
 
   dispose(): void {
+    this.slices.dispose();
     for (const prop of this.props) this.removeColliders(prop);
     this.debris.dispose();
   }

@@ -11,6 +11,8 @@ export class CleaveDrawer {
   pointer: number | null = null;
   screen: Array<{ x: number; y: number }> = [];
   world: THREE.Vector3[] = [];
+  /** Alt held while drawing (#21): cut in the camera's view plane ("katana"). */
+  katana = false;
 
   arm(): void {
     this.armed = true;

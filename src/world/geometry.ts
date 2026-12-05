@@ -149,11 +149,16 @@ export class MeshBuilder {
     const positions = new Float32Array(total * 3);
     const colors = new Float32Array(total * 3);
     let offset = 0;
+    // Each primitive's vertex range (#21): closed, near-convex slices for the Slicer.
+    const ranges = new Int32Array(this.parts.length * 2);
+    let r = 0;
     for (const p of this.parts) {
       const pa = p.getAttribute('position') as THREE.BufferAttribute;
       const ca = p.getAttribute('color') as THREE.BufferAttribute;
       positions.set(pa.array as Float32Array, offset * 3);
       colors.set(ca.array as Float32Array, offset * 3);
+      ranges[r++] = offset;
+      ranges[r++] = pa.count;
       offset += pa.count;
     }
     const merged = new THREE.BufferGeometry();
@@ -163,6 +168,7 @@ export class MeshBuilder {
     merged.computeBoundingSphere();
     merged.computeBoundingBox();
     if (this.solids.length > 0) merged.userData.solids = this.solids.splice(0);
+    merged.userData.parts = ranges;
     return merged;
   }
 }

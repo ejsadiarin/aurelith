@@ -551,7 +551,17 @@ export class World {
     return this.activeDestruction.damageLine(from, to, width, amount, options);
   }
 
-  damageDestructionPath(
+/** Cleave and slicing arts (#21): queue plane cuts through everything the path crosses. */
+  slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null): number {
+    return this.activeDestruction.slicePath(points, width, from, eye);
+  }
+
+  /** Slicing debug surface (#21). */
+  get slices(): Destruction['slices'] {
+    return this.activeDestruction.slices;
+  }
+
+    damageDestructionPath(
     points: Array<{ x: number; z: number }>,
     width: number,
     amount: number,
