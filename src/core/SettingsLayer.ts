@@ -116,8 +116,10 @@ export class SettingsLayer extends TrainingMode {
       this.world.setViewDistance(g.viewDistance);
       this.camera.far = BASE_FAR * Math.max(1, g.viewDistance);
       this.camera.updateProjectionMatrix();
-      this.postFx.setBloom(g.bloom);
-      this.postFx.setAntialias(g.antialias);
+      this.postFx.setBloom(g.bloom, g.bloomQuality);
+      this.postFx.setGodRays(g.godRays);
+      this.postFx.setAmbientOcclusion(g.ambientOcclusion, g.preset === 'ultra' ? 'high' : 'low');
+      this.postFx.setAntialias(g.antialias, g.preset === 'low' || g.preset === 'medium' ? 'low' : 'high');
       this.postFx.setImpactEnabled(g.impactPass);
       this.world.setTerrainFacets(g.terrainFacets);
       this.world.setDebrisBudget(g.debrisCap);
@@ -238,16 +240,19 @@ export class SettingsLayer extends TrainingMode {
       /** What is actually applied right now, read back from each system. */
       effects: () => {
         const css = getComputedStyle(document.documentElement);
-        const targets = [this.postFx.composer.renderTarget1, this.postFx.composer.renderTarget2];
+        const post = this.postFx.state;
         return {
           pixelRatio: this.renderer.getPixelRatio(),
           adaptive: this.adaptiveResolution,
           ...this.world.graphicsState,
           cameraFar: this.camera.far,
-          bloom: this.postFx.bloom.enabled,
-          fxaa: this.postFx.fxaa.enabled,
-          msaaSamples: targets[0].samples,
-          impactPass: this.postFx.impact.enabled,
+          bloom: post.bloom,
+          godRays: post.godRays,
+          ambientOcclusion: post.ao,
+          smaa: post.smaa,
+          msaaSamples: post.msaaSamples,
+          toneMapping: post.toneMapping,
+          impactPass: post.impactPass,
           particleBudget: particleBudget.scale,
           fpsCap: this.fpsCap,
           fpsChip: Boolean(document.querySelector('.fps-chip')),

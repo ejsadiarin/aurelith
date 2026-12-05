@@ -38,6 +38,8 @@ per-icon authors credited below and in the title-screen credits. No login-walled
 | package | source | license | notes |
 | --- | --- | --- | --- |
 | `@dimforge/rapier3d-compat@0.21.0` | https://github.com/dimforge/rapier (`/typescript`) | Apache-2.0 | physics (#5); WASM inlined as base64, loaded as a lazy chunk at boot |
+| `postprocessing@6.39.6` | https://github.com/pmndrs/postprocessing | Zlib | post stack (#19): merged effect pass, mipmap bloom, god rays, tone mapping, LUT, SMAA |
+| `n8ao@2.1.0` | https://github.com/N8python/n8ao | ISC | screen-space ambient occlusion (#19) |
 
 ## Icon credits (CC BY 3.0)
 

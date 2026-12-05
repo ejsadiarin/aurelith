@@ -5,6 +5,7 @@ import { Mage } from '../visuals/Mage';
 import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
 import type { VoxelTerrain } from '../world/VoxelTerrain';
+import { ContactShadows } from '../visuals/ContactShadows';
 import type { BreakableTarget } from '../world/Destruction';
 import { EnemyManager, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
@@ -64,6 +65,8 @@ export class GameBase {
   protected vfx!: SpellVfx;
   protected audio!: AudioDirector;
   protected enemies!: EnemyManager;
+  /** #19: soft blobs under the hero and the Hollow. */
+  protected contactShadows!: ContactShadows;
   protected ui!: UI;
   protected pilgrim: Pilgrim | null = null;
 
@@ -294,6 +297,9 @@ export class GameBase {
     this.world = new World(this.scene, this.renderer);
     this.world.setViewCamera(this.camera);
     this.mage = new Mage(this.scene);
+    this.contactShadows = new ContactShadows();
+    this.scene.add(this.contactShadows.mesh);
+    this.disposers.push(() => this.contactShadows.dispose());
     this.mage.staffOrb.userData.noLod = true;
     this.mage.root.rotation.order = 'YXZ';
     this.mageLod = new DetailLod(this.mage.root, 0.09);
@@ -391,6 +397,7 @@ export class GameBase {
       // The hero's faded variant (blink, invulnerability, death) too.
       this.mage.setTransparent(0.6);
       await this.renderer.compileAsync(this.scene, this.camera);
+      this.postFx.warmUp();
     } catch {
       // Some drivers compile lazily; the first rendered frame will handle it.
     } finally {
@@ -449,6 +456,7 @@ export class GameBase {
 
   protected renderFrame(): void {
     this.renderer.info.reset();
+    this.placeContactShadows();
     this.postFx.render();
     this.captureRenderInfo();
   }
@@ -875,6 +883,33 @@ export class GameBase {
   /** Terrain v2 (#18): stats, carve, ground-cover samples, facets, edits. */
   debugTerrain(): ReturnType<World['terrainDebug']> {
     return this.world.terrainDebug();
+  }
+
+  /** Contact shadows (#19): the hero (on terrain or a formation) and every living enemy. */
+  protected placeContactShadows(): void {
+    const shadows = this.contactShadows;
+    shadows.begin();
+    const root = this.mage.root;
+    if (root.visible) {
+      const ground = this.world.groundAt(root.position.x, root.position.z, root.position.y + 0.4);
+      shadows.add(root.position.x, ground, root.position.z, 0.62, root.position.y - ground);
+    }
+    if (this.enemies) {
+      for (const enemy of this.enemies.all) {
+        if (!enemy.alive) continue;
+        const ground = this.world.heightAt(enemy.pos.x, enemy.pos.z);
+        shadows.add(enemy.pos.x, ground, enemy.pos.z, enemy.radius * 1.15, enemy.pos.y - ground);
+      }
+    }
+    shadows.end();
+  }
+
+  /** Post stack (#19): what is applied, and the tone-mapping operator for A/B. */
+  debugPost(): { state: () => PostFx['state']; toneMapping: (mode: 'agx' | 'aces') => void } {
+    return {
+      state: () => this.postFx.state,
+      toneMapping: (mode) => this.postFx.setToneMapping(mode),
+    };
   }
 
   /** Voxel formations (#23) of the active zone: info, edits, timing, ground queries. */

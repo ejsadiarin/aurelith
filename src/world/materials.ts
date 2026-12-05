@@ -67,6 +67,15 @@ export function withWind(
       '#include <color_fragment>',
       '#include <color_fragment>\n  diffuseColor.rgb *= vCloudShade;',
     );
+    // #19: thin blades and leaves glow when backlit by the sun (translucency).
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      #if NUM_DIR_LIGHTS > 0
+        float backlit = clamp(dot(normalize(-vViewPosition), directionalLights[0].direction), 0.0, 1.0);
+        totalEmissiveRadiance += diffuseColor.rgb * directionalLights[0].color * pow(backlit, 3.0) * ${kind === 'canopy' ? '0.09' : '0.14'};
+      #endif`,
+    );
   };
   material.customProgramCacheKey = () => `aurelith-wind-${kind}-${amount}`;
   material.needsUpdate = true;

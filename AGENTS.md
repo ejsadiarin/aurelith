@@ -39,7 +39,7 @@ and walk beneath the Crownless Arch.
 | `src/core/AttackMove.ts` | click auto-attack (#31): basic-attack reach ring, attack-move chase to `basicRange`, repeat strikes, cancels (WASD/Space/dash/art/ground/other mob/death/28 m leash) |
 | `src/visuals/AimPreview.ts` | terrain-conforming painterly aim decals (disc, range ring, travel strip with charge ghost, arrow head, reach ring) |
 | `src/core/EncounterDirector.ts` | shrines, boss, interaction, HUD presentation, loot, death/respawn |
-| `src/core/Renderer.ts`, `src/core/PostFx.ts` | renderer factory and bloom/FXAA/output stack |
+| `src/core/Renderer.ts`, `src/core/PostFx.ts` | renderer factory; pmndrs `postprocessing` stack (#19): N8AO → bloom · god rays · ACES · golden-hour LUT · vignette → SMAA → impact; `warmUp()` precompiles the impact pass |
 | `src/core/events.ts` | typed `hit`/`kill`/`cast`/`worldDamage`/`playerHurt` bus |
 | `src/core/rng.ts` | seeded mulberry32 used by all gameplay randomness |
 | `src/core/DetailLod.ts` | distance-based mesh LOD and shadow pruning |
@@ -49,7 +49,8 @@ and walk beneath the Crownless Arch.
 | `src/combat/HitResolver.ts` | cone/path/line/radius hit queries |
 | `src/combat/damage.ts` | pure, seeded damage-roll helper |
 | `src/combat/FeedbackDirector.ts` | impact profiles, hitstop, trauma, knockback, damage numbers |
-| `src/core/ImpactPass.ts` | screen-space flash/ink/invert/crack impact frames |
+| `src/core/ImpactEffect.ts` | screen-space flash/ink/invert/crack impact frames (a pmndrs `Effect`, own pass, enabled only while playing) |
+| `src/world/HeightFog.ts`, `src/visuals/ContactShadows.ts` | height + distance fog with sun-side tint (patched fog chunks, #19); instanced contact-shadow blobs under the hero and enemies |
 | `src/debug/DebugApi.ts` | `window.__aurelith` harness surface (dev or `?debug=1`) |
 | `src/visuals/Mage.ts` | hero facade (stable API: `update`, `cast`, `play`, `hurt`, `setHero/Class`, `staffOrb`); procedural fallback until/unless hero assets load |
 | `src/visuals/hero/HeroRig.ts` | skinned hero: Quaternius body + outfits on the UAL skeleton, toon materials, class kits, body trim |
@@ -204,6 +205,18 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   (save v4 `world.voxel`), a new journey restores them. Shots → `docs/shots/23/`. `tests/surfaceNets.test.ts`,
   `tests/voxelVolume.test.ts`. `__aurelith.voxels.{info,stats,top,solid,carve,tunnel,cut,ops,ready}`. Blasts with a
   `craterRadius` carve formations (on a top: straight down); `DestructionOptions.tunnel` bores along a path.
+- Lighting (#19): `npm run lighting:shots` (production preview, GPU, 1440×900, fps cap off): the start, three shrines
+  and the Crownless Arch at fixed camera poses plus Hollow Purple mid-cast, shot at High → `docs/shots/19/<pose>-<tag>.jpg`
+  (`LIGHT_TAG=before|after`, `LIGHT_SHOTS=0` for timings only, `LIGHT_TONE=agx` to A/B the operator), the frame cost per
+  pose at Medium and High, and (`after`) `presets.jpg`, one pose under each preset. IBL is a PMREM of the sky dome
+  (`Sky.makeEnvironment`); shadow tiers are Low 1024/40 m, High 2048/64 m soft, Ultra 4096/96 m soft
+  (`World.setShadowQuality`). `__aurelith.post.{state,toneMapping}`.
+- Lighting (#19): `npm run lighting:shots` (production preview, GPU, 1440×900, fps cap off): the start, three shrines
+  and the Crownless Arch at fixed camera poses plus Hollow Purple mid-cast, shot at High → `docs/shots/19/<pose>-<tag>.jpg`
+  (`LIGHT_TAG=before|after`, `LIGHT_SHOTS=0` for timings only, `LIGHT_TONE=agx` to A/B the operator), the frame cost per
+  pose at Medium and High, and (`after`) `presets.jpg`, one pose under each preset. IBL is a PMREM of the sky dome
+  (`Sky.makeEnvironment`); shadow tiers are Low 1024/40 m, High 2048/64 m soft, Ultra 4096/96 m soft
+  (`World.setShadowQuality`). `__aurelith.post.{state,toneMapping}`.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.

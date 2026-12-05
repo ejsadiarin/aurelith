@@ -24,6 +24,7 @@ import { takeSolids } from './geometry';
 import { GroundSnap } from './GroundSnap';
 import { applyZoneBounds } from './bounds';
 import { Veil } from './Veil';
+import { installHeightFog } from './HeightFog';
 
 /** How faceted the ground reads with Settings → Faceted terrain on. */
 const TERRAIN_FACETS = 0.35;
@@ -51,6 +52,13 @@ export interface WorldLocations {
 }
 
 const SHADOW_RADIUS = 46;
+/** Shadow map size, half-extent (m) and PCF softness per Settings tier (#19). */
+const SHADOW_TIERS = {
+  low: { size: 1024, radius: 40, softness: 1.2 },
+  high: { size: 2048, radius: 64, softness: 2.2 },
+  ultra: { size: 4096, radius: 96, softness: 2.6 },
+} as const;
+const ENVIRONMENT_INTENSITY = 0.5;
 const SHADOW_MAP_SIZE = 2048;
 
 /**
@@ -107,6 +115,7 @@ export class World {
 
     // The game level's atmosphere. Tone mapping and postprocessing belong to
     // the Game, so this class only establishes fog and shadow quality.
+    installHeightFog();
     scene.fog = new THREE.FogExp2(FOG_COLOR, 0.00205);
     this.baseFogDensity = 0.00205;
     this.fog = scene.fog;
@@ -132,10 +141,12 @@ export class World {
     this.group.add(this.sun);
     this.group.add(this.sunTarget);
 
-    const hemi = new THREE.HemisphereLight(0xffd7a6, 0x245c63, 1.02);
+    // #19: the sky's image-based light carries most of the ambient now, so
+    // the flat hemisphere and ambient terms are much lower than before (1.02 / 0.28).
+    const hemi = new THREE.HemisphereLight(0xffd7a6, 0x245c63, 0.5);
     this.group.add(hemi);
 
-    const ambient = new THREE.AmbientLight(0x9396c6, 0.28);
+    const ambient = new THREE.AmbientLight(0x9396c6, 0.08);
     this.group.add(ambient);
 
     // A cool, shadowless bounce from the opposite horizon keeps the shadows
@@ -155,6 +166,10 @@ export class World {
     /* Scenery ------------------------------------------------------- */
     this.sky = new Sky();
     this.group.add(this.sky.group);
+    // IBL from the painted dome (#19): gold and metal get something to reflect,
+    // stone gets a soft sky bounce.
+    scene.environment = this.sky.makeEnvironment(renderer);
+    scene.environmentIntensity = ENVIRONMENT_INTENSITY;
 
     this.water = new Water(this.terrainField, renderer);
     this.group.add(this.water.group);
@@ -736,15 +751,29 @@ export class World {
   }
 
   /** Settings → Shadows (#9). Off drops the sun's shadow entirely. */
+  /**
+   * Shadow tiers (#19): map size, coverage and softness grow together, so
+   * texels stay ≤ 6 cm on High/Ultra. Normal bias tracks the texel size,
+   * which keeps the flat-shaded terrain free of acne at every tier.
+   */
   setShadowQuality(level: 'off' | 'low' | 'high' | 'ultra'): void {
-    const size = level === 'ultra' ? 4096 : level === 'high' ? 2048 : 1024;
+    const tier = SHADOW_TIERS[level === 'off' ? 'low' : level];
+    const size = tier.size;
     this.sun.castShadow = level !== 'off';
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
-    this.shadowTexel = (SHADOW_RADIUS * 2) / size;
+    const cam = this.sun.shadow.camera;
+    cam.left = cam.bottom = -tier.radius;
+    cam.right = cam.top = tier.radius;
+    cam.updateProjectionMatrix();
+    this.shadowTexel = (tier.radius * 2) / size;
+    this.sun.shadow.normalBias = Math.max(0.035, this.shadowTexel * 0.95);
+    this.sun.shadow.bias = -0.00032;
+    this.sun.shadow.radius = tier.softness;
+    this.flora.setGrassShadows(level === 'high' || level === 'ultra');
   }
 
   /** Applied graphics state, for the settings harness. */

@@ -1,88 +1,278 @@
 /**
- * Post-processing stack (#3): RenderPass → bloom → FXAA → Output, plus size
- * and quality-scale handling. The combat impact pass (#6) will join this stack.
+ * Post-processing stack (#3, rebuilt on pmndrs `postprocessing` in #19).
+ *
+ *   RenderPass (HalfFloat, MSAA ×4 when chosen)
+ *   → N8AO (soft, warm screen-space AO; Settings → Ambient occlusion)
+ *   → one merged EffectPass: mipmap bloom · god rays · tone mapping (ACES)
+ *     · golden-hour LUT grade · vignette · dither
+ *   → SMAA (Settings → Anti-aliasing; off with MSAA, never both)
+ *   → impact frames (#6), enabled only while one is playing
+ *
+ * The last enabled pass renders to the screen and encodes sRGB.
  */
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
-import { ImpactPass, type ImpactMode } from './ImpactPass';
+import {
+  BlendFunction,
+  BloomEffect,
+  EffectComposer,
+  EffectPass,
+  GodRaysEffect,
+  KernelSize,
+  LookupTexture,
+  LUT3DEffect,
+  RenderPass,
+  SMAAEffect,
+  SMAAPreset,
+  ToneMappingEffect,
+  ToneMappingMode,
+  VignetteEffect,
+  type Pass,
+} from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
+import { ImpactEffect, type ImpactMode, type ImpactOptions } from './ImpactEffect';
+import { PAL, SUN_DIR } from '../world/palette';
+
+export type AntiAliasMode = 'off' | 'smaa' | 'msaa';
+export type ToneMapping = 'agx' | 'aces';
+
+/** How far out the god-ray sun source sits (inside the 900 m far plane). */
+const SUN_DISTANCE = 620;
+
+/**
+ * A warm golden-hour grade, built in code (ART_BIBLE: "golden hour, forever"):
+ * shadows lean lavender, highlights lean honey, a gentle S-curve and a touch
+ * of saturation. Applied in sRGB after tone mapping.
+ */
+export function goldenHourLut(size = 32): LookupTexture {
+  const lut = LookupTexture.createNeutral(size);
+  const data = lut.image.data as unknown as ArrayLike<number> & { [i: number]: number };
+  const scale = data instanceof Uint8Array ? 255 : 1;
+  for (let i = 0; i < size * size * size; i++) {
+    const o = i * 4;
+    let r = data[o] / scale;
+    let g = data[o + 1] / scale;
+    let b = data[o + 2] / scale;
+    const lum = r * 0.2126 + g * 0.7152 + b * 0.0722;
+    const shadow = (1 - lum) * (1 - lum) * 0.07;
+    const high = lum * lum * 0.06;
+    r += (0.56 - r) * shadow + (1.0 - r) * high;
+    g += (0.5 - g) * shadow + (0.86 - g) * high;
+    b += (0.66 - b) * shadow + (0.6 - b) * high;
+    // A touch of saturation and a soft S-curve.
+    const l2 = r * 0.2126 + g * 0.7152 + b * 0.0722;
+    r = l2 + (r - l2) * 1.07;
+    g = l2 + (g - l2) * 1.07;
+    b = l2 + (b - l2) * 1.07;
+    const s = (v: number): number => {
+      const c = Math.min(1, Math.max(0, v));
+      return c + (c * c * (3 - 2 * c) - c) * 0.14;
+    };
+    data[o] = s(r) * scale;
+    data[o + 1] = s(g) * scale;
+    data[o + 2] = s(b) * scale;
+  }
+  lut.needsUpdate = true;
+  return lut;
+}
 
 export class PostFx {
   readonly composer: EffectComposer;
-  readonly bloom: UnrealBloomPass;
-  readonly fxaa: ShaderPass;
-  readonly impact: ImpactPass;
+  readonly bloom: BloomEffect;
+  readonly toneMapping: ToneMappingEffect;
+  readonly lut: LUT3DEffect;
+  readonly vignette: VignetteEffect;
+  readonly godRays: GodRaysEffect;
+  readonly impact: ImpactEffect;
+  readonly ao: N8AOPostPass;
+  private readonly renderPass: RenderPass;
+  private readonly mainPass: EffectPass;
+  private readonly smaaPass: EffectPass;
+  private readonly smaa: SMAAEffect;
+  private readonly impactPass: EffectPass;
+  private readonly sun: THREE.Mesh;
+  private readonly sunDir = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
+  private aaMode: AntiAliasMode = 'smaa';
+  private bloomOn = true;
+  private raysOn = true;
+  private lastScreenPass: Pass | null = null;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    camera: THREE.Camera,
+    private readonly scene: THREE.Scene,
+    private readonly camera: THREE.PerspectiveCamera,
     width: number,
     height: number,
   ) {
-    this.composer = new EffectComposer(renderer);
-    this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
-    this.composer.setSize(width, height);
-    this.composer.addPass(new RenderPass(scene, camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.56, 0.88);
-    this.composer.addPass(this.bloom);
-    this.fxaa = new ShaderPass(FXAAShader);
-    this.setResolution(width, height, Math.min(window.devicePixelRatio || 1, 1.65));
-    this.composer.addPass(this.fxaa);
-    this.composer.addPass(new OutputPass());
-    this.impact = new ImpactPass();
-    this.composer.addPass(this.impact);
+    // Tone mapping is an effect now; the renderer writes linear HDR.
+    renderer.toneMapping = THREE.NoToneMapping;
+    this.composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0, stencilBuffer: false });
+    this.renderPass = new RenderPass(scene, camera);
+    this.composer.addPass(this.renderPass);
+
+    this.ao = new N8AOPostPass(scene, camera, width, height);
+    this.ao.configuration.aoRadius = 2.2;
+    this.ao.configuration.distanceFalloff = 1.0;
+    this.ao.configuration.intensity = 2.1;
+    // Warm, violet-brown occlusion rather than black (ART_BIBLE shadows are full of air).
+    this.ao.configuration.color = new THREE.Color(0x3a2732);
+    this.ao.configuration.halfRes = true;
+    this.ao.configuration.gammaCorrection = false;
+    this.ao.setQualityMode('Low');
+    this.composer.addPass(this.ao);
+
+    // The god-ray source: a small sun disc far out along the sun direction,
+    // over the sky dome's painted sun.
+    this.sun = new THREE.Mesh(
+      new THREE.SphereGeometry(14, 16, 12),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(PAL.sunCream), fog: false, toneMapped: false, transparent: true, depthWrite: false }),
+    );
+    this.sun.name = 'godray-sun';
+    this.sun.frustumCulled = false;
+    this.sun.renderOrder = -1;
+
+    this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.82, luminanceSmoothing: 0.18, intensity: 0.9, radius: 0.72, levels: 6 });
+    this.godRays = new GodRaysEffect(camera, this.sun, {
+      blendFunction: BlendFunction.SCREEN,
+      samples: 48,
+      density: 0.92,
+      decay: 0.93,
+      weight: 0.32,
+      exposure: 0.42,
+      clampMax: 0.7,
+      kernelSize: KernelSize.SMALL,
+      blur: true,
+      resolutionScale: 0.4,
+    });
+    // ACES over AgX: AgX desaturates the meadow greens and the sky; ACES keeps
+    // the ART_BIBLE's saturated golden hour (A/B shots in docs/shots/19).
+    this.toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+    this.lut = new LUT3DEffect(goldenHourLut(), { tetrahedralInterpolation: false });
+    this.vignette = new VignetteEffect({ offset: 0.32, darkness: 0.36 });
+    this.mainPass = new EffectPass(camera, this.bloom, this.godRays, this.toneMapping, this.lut, this.vignette);
+    this.mainPass.dithering = true;
+    this.composer.addPass(this.mainPass);
+
+    this.smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
+    this.smaaPass = new EffectPass(camera, this.smaa);
+    this.composer.addPass(this.smaaPass);
+
+    this.impact = new ImpactEffect();
+    this.impactPass = new EffectPass(camera, this.impact);
+    this.impactPass.enabled = false;
+    this.composer.addPass(this.impactPass);
+
+    this.setSize(width, height, renderer.getPixelRatio());
+    this.refreshPasses();
   }
 
-  playImpact(
-    mode: ImpactMode,
-    options?: Parameters<ImpactPass['play']>[1],
-  ): void {
+  playImpact(mode: ImpactMode, options?: ImpactOptions): void {
     this.impact.play(mode, options);
   }
 
-  setSize(width: number, height: number, ratio: number): void {
-    this.composer.setPixelRatio(ratio);
-    this.composer.setSize(width, height);
-    this.setResolution(width, height, ratio);
+  setSize(width: number, height: number, _ratio: number): void {
+    this.composer.setSize(width, height, false);
   }
 
-  setResolution(width: number, height: number, ratio: number): void {
-    this.fxaa.material.uniforms['resolution'].value.set(1 / (width * ratio), 1 / (height * ratio));
+  /** Keep the god-ray sun out along the sun direction from the eye. */
+  private placeSun(): void {
+    this.sun.position.copy(this.camera.position).addScaledVector(this.sunDir, SUN_DISTANCE);
+    this.sun.updateMatrixWorld();
   }
 
   render(): void {
+    if (this.raysOn) this.placeSun();
+    const impact = this.impact.active;
+    if (this.impactPass.enabled !== impact) {
+      this.impactPass.enabled = impact;
+      this.refreshPasses();
+    }
     this.composer.render();
     this.impact.tick();
   }
 
-  /** Settings → Bloom (#9). */
-  setBloom(enabled: boolean): void {
-    this.bloom.enabled = enabled;
+  /**
+   * Compile the impact pass and the pass variants it switches (SMAA stops
+   * being the screen pass) before play: otherwise the first impact frame
+   * stalls on four program links (#19).
+   */
+  warmUp(): void {
+    const allowed = this.impact.allowed;
+    this.impact.allowed = true;
+    this.impact.play('flash', { frames: 1, intensity: 0, chroma: 0, blur: 0 });
+    this.render();
+    this.impact.allowed = allowed;
+    this.render();
   }
 
-  /** Settings → Anti-aliasing (#9): FXAA pass, MSAA×4 render targets, or none. */
-  setAntialias(mode: 'off' | 'fxaa' | 'msaa'): void {
-    this.fxaa.enabled = mode === 'fxaa';
+  /** Only the last enabled pass draws to the canvas. */
+  private refreshPasses(): void {
+    this.smaaPass.enabled = this.aaMode === 'smaa';
+    let last: Pass | null = null;
+    for (const pass of this.composer.passes) if (pass.enabled) last = pass;
+    if (last === this.lastScreenPass) return;
+    for (const pass of this.composer.passes) pass.renderToScreen = pass === last;
+    this.lastScreenPass = last;
+  }
+
+  /** Settings → Bloom (#9) and Bloom quality (#19). */
+  setBloom(enabled: boolean, quality: 'low' | 'high' = 'high'): void {
+    this.bloomOn = enabled;
+    this.bloom.blendMode.blendFunction = enabled ? BlendFunction.ADD : BlendFunction.SKIP;
+    const mip = this.bloom.mipmapBlurPass;
+    mip.levels = quality === 'high' ? 6 : 3;
+    this.bloom.resolution.scale = quality === 'high' ? 1 : 0.5;
+    this.bloom.intensity = quality === 'high' ? 0.9 : 0.8;
+  }
+
+  /** Settings → Sun shafts (#19). */
+  setGodRays(enabled: boolean): void {
+    this.raysOn = enabled;
+    this.godRays.blendMode.blendFunction = enabled ? BlendFunction.SCREEN : BlendFunction.SKIP;
+  }
+
+  /** Settings → Ambient occlusion (#19). Ultra gets the cleaner sampler. */
+  setAmbientOcclusion(enabled: boolean, quality: 'low' | 'high' = 'low'): void {
+    this.ao.enabled = enabled;
+    this.ao.setQualityMode(quality === 'high' ? 'Medium' : 'Low');
+    this.refreshPasses();
+  }
+
+  /** Settings → Anti-aliasing: SMAA (post), MSAA ×4 (render target) or none; SMAA's preset follows the tier. */
+  setAntialias(mode: AntiAliasMode, quality: 'low' | 'high' = 'high'): void {
+    this.aaMode = mode;
+    this.smaa.applyPreset(quality === 'high' ? SMAAPreset.HIGH : SMAAPreset.LOW);
     const samples = mode === 'msaa' ? 4 : 0;
-    for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
-      if (target.samples !== samples) {
-        target.samples = samples;
-        target.dispose();
-      }
-    }
+    if (this.composer.multisampling !== samples) this.composer.multisampling = samples;
+    this.refreshPasses();
+  }
+
+  /** Tone-mapping operator (ACES by default; AgX for comparison). */
+  setToneMapping(mode: ToneMapping): void {
+    this.toneMapping.mode = mode === 'aces' ? ToneMappingMode.ACES_FILMIC : ToneMappingMode.AGX;
   }
 
   /** Settings → Impact frames (#9). */
   setImpactEnabled(enabled: boolean): void {
-    this.impact.enabled = enabled;
+    this.impact.allowed = enabled;
+  }
+
+  /** What is applied, for the settings harness. */
+  get state(): { bloom: boolean; godRays: boolean; ao: boolean; smaa: boolean; msaaSamples: number; impactPass: boolean; toneMapping: string } {
+    return {
+      bloom: this.bloomOn,
+      godRays: this.raysOn,
+      ao: this.ao.enabled,
+      smaa: this.smaaPass.enabled,
+      msaaSamples: this.composer.multisampling,
+      impactPass: this.impact.allowed,
+      toneMapping: this.toneMapping.mode === ToneMappingMode.AGX ? 'agx' : 'aces',
+    };
   }
 
   dispose(): void {
+    this.sun.geometry.dispose();
+    (this.sun.material as THREE.Material).dispose();
+    this.lut.getLUT()?.dispose();
     this.composer.dispose();
   }
 }

@@ -54,6 +54,8 @@ const TABS: Array<{ id: SettingsSection; label: string; controls: Control[] }> =
       { kind: 'range', path: 'graphics.vegetation', label: T.graphics.vegetation, min: 0.25, max: 1, step: 0.05, format: pct },
       { kind: 'range', path: 'graphics.viewDistance', label: T.graphics.viewDistance, min: 0.6, max: 1.4, step: 0.05, format: pct },
       { kind: 'toggle', path: 'graphics.bloom', label: T.graphics.bloom },
+      { kind: 'select', path: 'graphics.bloomQuality', label: T.graphics.bloomQuality, options: Object.entries(T.graphics.bloomQualityOptions) },
+      { kind: 'toggle', path: 'graphics.godRays', label: T.graphics.godRays },
       { kind: 'select', path: 'graphics.antialias', label: T.graphics.antialias, options: Object.entries(T.graphics.antialiasOptions) },
       { kind: 'toggle', path: 'graphics.impactPass', label: T.graphics.impactPass },
       { kind: 'toggle', path: 'graphics.terrainFacets', label: T.graphics.terrainFacets },

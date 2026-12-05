@@ -8,7 +8,7 @@
  */
 import type * as THREE from 'three';
 import type { CombatEventBus, HitEvent, HitWeight, PlayerHurtEvent, KillEvent, WorldDamageEvent } from '../core/events';
-import type { ImpactMode } from '../core/ImpactPass';
+import type { ImpactMode } from '../core/ImpactEffect';
 
 export interface ImpactProfile {
   hitstop: { attacker: number; victim: number; global?: number };

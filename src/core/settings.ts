@@ -7,7 +7,8 @@ import { DEFAULT_BINDINGS, sanitizeBindings, type ActionId } from './bindings';
 
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 export type ShadowQuality = 'off' | 'low' | 'high' | 'ultra';
-export type AntiAlias = 'off' | 'fxaa' | 'msaa';
+export type AntiAlias = 'off' | 'smaa' | 'msaa';
+export type BloomQuality = 'low' | 'high';
 export type DamageNumbers = 'off' | 'on' | 'merged';
 export type MinimapSize = 'small' | 'medium' | 'large';
 
@@ -23,9 +24,14 @@ export interface GraphicsSettings {
   /** Fog and far-plane multiplier, 0.6–1.4. */
   viewDistance: number;
   bloom: boolean;
-  /** Ambient occlusion; consumed by the lighting upgrade (#19). */
+  /** Bloom mip chain (#19): low = 3 levels at half resolution, high = 6 levels. */
+  bloomQuality: BloomQuality;
+  /** Screen-space ambient occlusion (N8AO, #19). */
   ambientOcclusion: boolean;
+  /** SMAA (post) or MSAA ×4 (render target), never both (#19). */
   antialias: AntiAlias;
+  /** Sun shafts through the scene (#19). */
+  godRays: boolean;
   /** Screen-space impact frames (#6). */
   impactPass: boolean;
   /** Faceted low-poly terrain shading (#18 art toggle; not part of presets). */
@@ -111,8 +117,10 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
     vegetation: 0.45,
     viewDistance: 0.75,
     bloom: false,
+    bloomQuality: 'low',
     ambientOcclusion: false,
-    antialias: 'fxaa',
+    antialias: 'smaa',
+    godRays: false,
     impactPass: true,
     debrisCap: 120,
     particleBudget: 0.5,
@@ -124,8 +132,10 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
     vegetation: 0.75,
     viewDistance: 0.9,
     bloom: true,
+    bloomQuality: 'low',
     ambientOcclusion: false,
-    antialias: 'fxaa',
+    antialias: 'smaa',
+    godRays: false,
     impactPass: true,
     debrisCap: 250,
     particleBudget: 0.75,
@@ -137,8 +147,10 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
     vegetation: 1,
     viewDistance: 1,
     bloom: true,
+    bloomQuality: 'high',
     ambientOcclusion: true,
-    antialias: 'fxaa',
+    antialias: 'smaa',
+    godRays: true,
     impactPass: true,
     debrisCap: 400,
     particleBudget: 1,
@@ -150,8 +162,10 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
     vegetation: 1,
     viewDistance: 1.3,
     bloom: true,
+    bloomQuality: 'high',
     ambientOcclusion: true,
     antialias: 'msaa',
+    godRays: true,
     impactPass: true,
     debrisCap: 700,
     particleBudget: 1.25,
@@ -243,8 +257,12 @@ export function sanitizeSettings(raw: unknown): Settings {
       vegetation: num(g.vegetation, d.graphics.vegetation, 0.25, 1),
       viewDistance: num(g.viewDistance, d.graphics.viewDistance, 0.6, 1.4),
       bloom: bool(g.bloom, d.graphics.bloom),
+      // #19 keys: a stored preset fills what it didn't know yet.
+      bloomQuality: oneOf(g.bloomQuality, ['low', 'high'] as const, presetFor(g.preset, d).bloomQuality),
       ambientOcclusion: bool(g.ambientOcclusion, d.graphics.ambientOcclusion),
-      antialias: oneOf(g.antialias, ['off', 'fxaa', 'msaa'] as const, d.graphics.antialias),
+      // FXAA left with the pmndrs stack (#19): SMAA replaces it.
+      antialias: oneOf(g.antialias === 'fxaa' ? 'smaa' : g.antialias, ['off', 'smaa', 'msaa'] as const, d.graphics.antialias),
+      godRays: bool(g.godRays, presetFor(g.preset, d).godRays),
       impactPass: bool(g.impactPass, d.graphics.impactPass),
       terrainFacets: bool(g.terrainFacets, d.graphics.terrainFacets),
       debrisCap: Math.round(num(g.debrisCap, d.graphics.debrisCap, 40, 800)),
@@ -327,6 +345,11 @@ export function migrateLegacy(storage: Pick<Storage, 'getItem'>): Settings {
 }
 
 /** Which preset (if any) the graphics block matches exactly. */
+/** The values a stored preset stands for (defaults for custom/unknown). */
+function presetFor(preset: unknown, d: Settings): PresetValues {
+  return typeof preset === 'string' && preset in GRAPHICS_PRESETS ? GRAPHICS_PRESETS[preset as Exclude<GraphicsPreset, 'custom'>] : d.graphics;
+}
+
 export function matchPreset(graphics: GraphicsSettings): GraphicsPreset {
   for (const name of ['low', 'medium', 'high', 'ultra'] as const) {
     const preset = GRAPHICS_PRESETS[name];

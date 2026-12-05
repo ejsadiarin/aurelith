@@ -916,6 +916,21 @@ export class Sky {
 
   private flockCenters: Array<{ cx: number; cy: number; cz: number; radius: number; speed: number }> = [];
 
+  /**
+   * Image-based light from the painted sky (#19): the dome alone, prefiltered
+   * by PMREM. Rebuild only if the sky's colours change.
+   */
+  makeEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+    const scene = new THREE.Scene();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS * 0.5, 32, 16), this.domeMaterial);
+    scene.add(dome);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const target = pmrem.fromScene(scene, 0, 0.1, SKY_RADIUS);
+    dome.geometry.dispose();
+    pmrem.dispose();
+    return target.texture;
+  }
+
   update(elapsed: number, focus: THREE.Vector3): void {
     this.follow.position.x = focus.x;
     this.follow.position.z = focus.z;
