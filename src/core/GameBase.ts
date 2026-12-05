@@ -745,11 +745,15 @@ export class GameBase {
   protected save(): void {
     // Training runs never touch the main save (#7).
     if (!this.pilgrim || this.suppressSave || this.trainingRun) return;
-    this.pilgrim.writeSave();
+    this.pilgrim.writeSave(this.world.saveState());
   }
 
-  saveNow(): void {
+  /** `force` (harness) writes even in debug-started runs, which never save on their own. */
+  saveNow(force = false): void {
+    const suppressed = this.suppressSave;
+    if (force) this.suppressSave = false;
     this.save();
+    this.suppressSave = suppressed;
   }
 
   protected fireHint(key: string, text: string, duration = 4000): void {

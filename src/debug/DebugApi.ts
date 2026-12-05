@@ -13,6 +13,8 @@ type Vec3Like = { x: number; y?: number; z: number };
 export interface AurelithDebugApi {
   state: () => ReturnType<Game['debugState']>;
   start: (options?: { classId?: ClassId; hero?: HeroId; sandbox?: boolean; training?: boolean }) => void;
+  /** Write the main save now, even in a debug-started run (no-op in training runs). */
+  save: () => void;
   cast: (
     spellId: string,
     options?: { target?: Vec3Like; charge?: number; path?: Array<{ x: number; z: number }> },
@@ -74,6 +76,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
   const api: AurelithDebugApi = {
     state: () => game.debugState(),
     start: (options) => game.startRun(options),
+    save: () => game.saveNow(true),
     cast: (spellId, options) => game.debugCast(spellId, options),
     castTidal: (index) => game.debugCastTidal(index),
     teleport: (x, z) => game.debugTeleport(x, z),

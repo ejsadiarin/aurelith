@@ -20,6 +20,7 @@ import { Shrines, type ShrineId } from './Shrines';
 import { TrainingArena } from './TrainingArena';
 import { takeSolids } from './geometry';
 import { GroundSnap } from './GroundSnap';
+import type { SavedTerrainEdit, SavedWorld } from '../game/types';
 import { CharacterMover, LAYER, Physics } from '../physics/Physics';
 import {
   Destruction,
@@ -255,6 +256,36 @@ export class World {
     this.terrainField.protect(cx, cz, r, r + 2.5);
   }
 
+  /** The valley's ground edits for the save (#18). Coordinates kept to 1 cm. */
+  saveState(): SavedWorld {
+    const r = (v: number): number => Math.round(v * 100) / 100;
+    const edits: SavedTerrainEdit[] = this.terrainField.edits.map((edit) =>
+      edit.kind === 'crater'
+        ? { kind: 'crater', x: r(edit.x), z: r(edit.z), radius: r(edit.radius), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 }
+        : { kind: 'cut', points: edit.points.map((p) => ({ x: r(p.x), z: r(p.z) })), width: r(edit.width), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 },
+    );
+    return { version: 1, edits };
+  }
+
+  /**
+   * Replay saved ground edits onto the valley (after `resetDestruction`): the
+   * terrain, its damage, and the scorched ground cover. Returns the count applied.
+   */
+  restoreEdits(world: SavedWorld | undefined): number {
+    if (!world || !Array.isArray(world.edits) || world.edits.length === 0) return 0;
+    const applied = this.terrainField.applyEdits(world.edits as TerrainEdit[]);
+    for (const edit of world.edits) {
+      if (edit.kind === 'crater') this.flora.scorchGround(edit.x, edit.z, edit.radius * 1.05);
+      else if (edit.kind === 'cut' && Array.isArray(edit.points)) {
+        for (let i = 0; i < edit.points.length; i += 3) {
+          const p = edit.points[i];
+          if (this.terrainField.waterMask(p.x, p.z, 0.2) < 0.35) this.flora.scorchGround(p.x, p.z, Math.max(0.9, edit.width * 1.2));
+        }
+      }
+    }
+    return applied;
+  }
+
   /** Terrain v2 surface for `window.__aurelith.terrain` (#18). */
   terrainDebug(): {
     stats: () => ReturnType<Terrain['stats']> & { zone: WorldZone; snap: GroundSnap['stats'] | null; size: number };
@@ -263,6 +294,7 @@ export class World {
     facets: (value?: number) => number;
     edits: () => TerrainEdit[];
     prepare: (force?: boolean) => void;
+    heightAt: (x: number, z: number) => number;
   } {
     return {
       stats: () => ({
@@ -288,6 +320,7 @@ export class World {
       },
       edits: () => this.activeTerrain.edits.slice(),
       prepare: (force = true) => this.prepareTerrain(force),
+      heightAt: (x, z) => this.activeTerrain.heightAt(x, z),
     };
   }
 

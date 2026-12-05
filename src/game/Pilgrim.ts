@@ -23,7 +23,9 @@ import type {
 const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
 export const BASE_MOVE_SPEED = 6.35;
-const SAVE_VERSION = 1;
+/** v2 (#18) adds `world` (terrain edits); v1 saves load unchanged with no edits. */
+const SAVE_VERSION = 2;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2];
 export const INVENTORY_SIZE = 12;
 
 export interface AddItemResult {
@@ -556,9 +558,11 @@ export class Pilgrim {
     };
   }
 
-  writeSave(): void {
+  writeSave(world?: SaveData['world']): void {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.toSave()));
+      const data = this.toSave();
+      if (world) data.world = world;
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     } catch {
       /* Storage can be unavailable in private mode; the pilgrimage continues regardless. */
     }
@@ -569,7 +573,7 @@ export class Pilgrim {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const parsed = JSON.parse(raw) as SaveData;
-      return parsed.version === SAVE_VERSION;
+      return LOADABLE_VERSIONS.includes(parsed.version);
     } catch {
       return false;
     }
@@ -580,8 +584,7 @@ export class Pilgrim {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as SaveData;
-      if (parsed.version !== SAVE_VERSION) return null;
-      return parsed;
+      return migrateSave(parsed);
     } catch {
       return null;
     }
@@ -602,3 +605,15 @@ export class Pilgrim {
 }
 
 export { RARITY_META, createItem, itemScore };
+
+/** Bring an older save up to the current version (null if unknown). */
+export function migrateSave(save: SaveData): SaveData | null {
+  if (!save || typeof save !== 'object' || !LOADABLE_VERSIONS.includes(save.version)) return null;
+  if (save.version === 1) {
+    // v1 → v2: the world had no persistent edits yet.
+    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [] } };
+  }
+  const world = save.world;
+  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, world: { version: 1, edits: [] } };
+  return save;
+}

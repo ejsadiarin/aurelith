@@ -101,4 +101,16 @@ export interface SaveData {
   playTime: number;
   muted: boolean;
   savedAt: number;
+  /** Terrain v2 (#18): replayable ground edits since the journey began. */
+  world?: SavedWorld;
 }
+
+export interface SavedWorld {
+  version: 1;
+  edits: SavedTerrainEdit[];
+}
+
+/** Mirrors `TerrainEdit` (world/Terrain.ts) without importing the renderer. */
+export type SavedTerrainEdit =
+  | { kind: 'crater'; x: number; z: number; radius: number; depth: number; seed: number }
+  | { kind: 'cut'; points: Array<{ x: number; z: number }>; width: number; depth: number; seed: number };

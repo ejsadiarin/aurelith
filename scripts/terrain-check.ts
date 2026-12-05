@@ -136,6 +136,30 @@ async function main(): Promise<void> {
     for (const [name, cam, look] of angles) await shot(name, cam, look);
     ok(`LOD seam sweep: ${angles.map((a) => a[0]).join(', ')} → ${OUT}/`);
 
+    // ---- persistence: edits survive a reload; a new journey clears them ----------------
+    await debug(page, `(async () => { __a.start({ classId: 'mage' }); __a.pause(); await __a.step(3, { render: false }); })()`);
+    const px = 22;
+    const pz = -8;
+    const base = await debug<number>(page, `__a.terrain.heightAt(${px}, ${pz})`);
+    await debug(page, `(async () => { __a.damageWorld('crater', { x: ${px}, z: ${pz}, radius: 7, depth: 3 }); await __a.step(2, { render: false }); __a.save(); })()`);
+    const carved = await debug<number>(page, `__a.terrain.heightAt(${px}, ${pz})`);
+    const savedEdits = await page.evaluate(() => (JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { version?: number; world?: { edits?: unknown[] } }));
+    await openGame(page, url, 'seed=5&debug=1&mute=1');
+    await page.waitForSelector('#btn-continue', { state: 'visible', timeout: 30_000 });
+    await page.click('#btn-continue');
+    // Continue plays the arrival intro; software GL runs it slowly.
+    await waitForPlaying(page, { timeout: 180_000 });
+    const reloaded = await debug<number>(page, `__a.terrain.heightAt(${px}, ${pz})`);
+    const reloadedEdits = await debug<number>(page, `__a.terrain.stats().edits`);
+    if (savedEdits.version !== 2 || !savedEdits.world?.edits?.length || Math.abs(reloaded - carved) > 0.01 || reloadedEdits !== savedEdits.world.edits.length) {
+      fail(`persistence: save v${savedEdits.version} with ${savedEdits.world?.edits?.length ?? 0} edits; ground ${base.toFixed(2)} → ${carved.toFixed(2)} → reloaded ${reloaded.toFixed(2)} (${reloadedEdits} edits)`);
+    } else ok(`persistence: save v2 keeps ${reloadedEdits} edit(s); after reload + Continue the crater floor is ${reloaded.toFixed(2)} m (was ${base.toFixed(2)})`);
+    await debug(page, `(async () => { __a.start({ classId: 'mage' }); __a.pause(); await __a.step(2, { render: false }); __a.save(); })()`);
+    const fresh = await debug<number>(page, `__a.terrain.heightAt(${px}, ${pz})`);
+    const freshSave = await page.evaluate(() => (JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { world?: { edits?: unknown[] } }).world?.edits?.length ?? -1);
+    if (Math.abs(fresh - base) > 0.01 || freshSave !== 0) fail(`new journey: ground ${fresh.toFixed(2)} (base ${base.toFixed(2)}), saved edits ${freshSave}`);
+    else ok('a new journey (Begin Anew) restores the ground and saves no edits');
+
     if (errors.length) fail(`console errors: ${errors.join(' | ')}`);
     console.log(failed ? 'TERRAIN FAIL' : 'TERRAIN PASS');
     if (failed) process.exitCode = 1;

@@ -201,6 +201,7 @@ export class Game extends SettingsLayer {
     this.ui.setMuted(this.pilgrim.muted);
     this.hintSet.clear();
     this.world.resetDestruction();
+    if (save && !this.trainingRun) this.world.restoreEdits(save.world);
     this.lastInteractLabel = '';
     this.uiBossVisible = false;
     this.playerPos.copy(this.world.spawnPoint);
