@@ -5,6 +5,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# Vite 7 needs Node >= 20.19 (its worker bundling uses crypto.hash). A
+# non-interactive SSH shell may only see an older system node: prefer the
+# newest nvm install when there is one.
+for nvm_dir in "${NVM_DIR:-}" "$HOME/.config/nvm" "$HOME/.nvm"; do
+  [ -n "$nvm_dir" ] && [ -d "$nvm_dir/versions/node" ] || continue
+  newest="$(ls -1 "$nvm_dir/versions/node" | sort -V | tail -n1)"
+  if [ -n "$newest" ] && [ -x "$nvm_dir/versions/node/$newest/bin/node" ]; then
+    export PATH="$nvm_dir/versions/node/$newest/bin:$PATH"
+    break
+  fi
+done
+
 TAILSCALE_IP="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
 TAILSCALE_IP="${TAILSCALE_IP:-100.117.44.99}"
 LOG_DIR="$ROOT/.logs"
