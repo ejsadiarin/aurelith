@@ -68,6 +68,8 @@ and walk beneath the Crownless Arch.
 | `src/world/Debris.ts` | rigid-body debris (Rapier bodies; leaves are particles), two InstancedMeshes, rest → static rubble after 4 s, budget recycling, `blast()` impulses |
 | `src/world/Terrain.ts`, `src/world/terrain/*` | terrain v2 (#18): 768 m map, lazy 32 m height tiles (`HeightStore`, 0.5 m), quadtree LOD chunks with skirts and a per-frame build budget (`TerrainChunks`), splat shader with 6 layers + mask/damage/paint `WorldField`s (`TerrainMaterial`, `TerrainTextures`), CC0 layer strips (`TerrainLayers`); edits are a `TerrainEdit` log (`edits`/`applyEdits`, saved in save v2), `protect` discs keep scenery from being undercut |
 | `src/world/GroundSnap.ts`, `src/world/bounds.ts`, `src/world/Veil.ts` | re-seat instanced scenery on reshape; per-zone walk bounds (valley ±262 m) with a soft inward push; the golden veil at the edge |
+| `src/destruction/Slicer.ts` | pure plane slicing of `MeshBuilder` soup (#21): per-part Sutherland–Hodgman clip + convex-hull caps; volume-conserving, closed halves, composable |
+| `src/destruction/SliceField.ts`, `src/destruction/Batches.ts` | slicing runtime (#21): sources (props; ruins/crags/grove trees still in their batches) promoted on first cut into an anchored stump + dynamic Rapier pieces; slick hot cuts, glow, interior colours, 6 ms/frame cut queue, piece budget; `groupParts` finds objects in merged batches |
 | `src/world/TrainingArena.ts` | Training Grounds zone: arena terrain layout, props, decor |
 | `src/game/Dummy.ts` | training dummy types, procedural dummy model, guard/poise rules |
 | `src/training/*` | Training Grounds director, side panel, DPS stats, hitbox overlay |
@@ -179,6 +181,12 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   the three shrines, the ESE pass, the outer lands and the veil; `PERF_CRATERS=200` repeats it after a crater field,
   `PERF_URL` tours a deploy. The WSLg route disables vsync, so p95 shows ANGLE queue back-pressure (a ~50 ms frame
   every ~13) when uncapped; judge hitches with `graphics.fpsCap` 60. Headed: don't run while the owner is playing.
+- Slicing (#21): `npm run slice:check` (production preview, GPU): one 87 m Cleave in the Training Grounds slices
+  3 trees, the mountain-slab test block, 4 pillars and a hut (anchored stumps, tops slide off), re-slicing to
+  generation 4, Reset world restores; in the valley a Cleave through 15 grove trees (no frame > 50 ms at fps cap 60)
+  and a cut that severs a crag spire beyond the walk bounds. Shots + `cleave-clip.webp` → `docs/shots/21/`.
+  `tests/slicer.test.ts`, `tests/batches.test.ts`. Alt-drag Cleave cuts in the camera's plane.
+  `__aurelith.slices.{stats,pieces,sources,cut,plane}`.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.

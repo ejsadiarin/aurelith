@@ -29,7 +29,8 @@
     "input:check": "tsx scripts/input-check.ts",
     "terrain:check": "tsx scripts/terrain-check.ts",
     "assets:terrain": "tsx scripts/assets/build-terrain.ts",
-    "perf:tour": "tsx scripts/perf-tour.ts"
+    "perf:tour": "tsx scripts/perf-tour.ts",
+    "slice:check": "tsx scripts/slice-check.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

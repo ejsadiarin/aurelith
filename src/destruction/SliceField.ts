@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
-import { sliceSoup, soupBounds, soupVolume, transformSoup, wholeSoup, type CapPainter, type Soup } from './Slicer';
+import { sliceSoup, soupBounds, soupVolume, transformSoup, type CapPainter, type Soup } from './Slicer';
 
 /**
  * Universal plane slicing (#21): the registry of sliceable things and the
@@ -21,8 +21,8 @@ export type Interior = 'wood' | 'stone' | 'thatch' | 'foliage' | 'earth';
 
 export interface SliceSource {
   id: string;
-  /** Local geometry: `MeshBuilder` output (position + color, `userData.parts`). */
-  geometry: THREE.BufferGeometry;
+  /** Local soup (built on demand: only cut objects pay for a copy). */
+  soup(): Soup;
   /** Local → world, at the moment of the cut. */
   matrix(out: THREE.Matrix4): THREE.Matrix4;
   /** World footprint: centre, horizontal radius and height above its base. */
@@ -40,6 +40,8 @@ export interface SliceSource {
   restore(): void;
   /** Whether the owner still shows it whole (false once broken by other means). */
   available(): boolean;
+  /** A cut is queued (true) or settled (false): the owner holds other damage off. */
+  reserve?(on: boolean): void;
 }
 
 export interface SliceTarget {
@@ -222,7 +224,12 @@ export class SliceField {
     };
     for (let i = 0; i < this.sources.length; i++) {
       const s = this.sources[i];
-      if (!this.promoted[i] && s.available()) consider('source', i, s.x, s.z, s.radius, s.baseY ?? this.groundAt(s.x, s.z), s.height);
+      if (this.promoted[i] || !s.available()) continue;
+      // Buried roots (crags, columns sunk in turf) don't count: cut above ground.
+      const ground = this.groundAt(s.x, s.z);
+      const bottom = s.baseY ?? ground;
+      const base = Math.max(bottom, ground);
+      consider('source', i, s.x, s.z, s.radius, base, Math.max(0.2, bottom + s.height - base));
     }
     for (let i = 0; i < this.pieces.length; i++) {
       const p = this.pieces[i];
@@ -307,6 +314,7 @@ export class SliceField {
           nz = sz * Math.sin(slant);
           d = nx * target.x + ny * cutY + nz * target.z;
         }
+        if (target.kind === 'source') this.sources[target.index].reserve?.(true);
         this.queue.push({ target, nx, ny, nz, d, dx, dz, generation: 0 });
         queued++;
       }
@@ -331,6 +339,7 @@ export class SliceField {
     while (this.queue.length > 0 && performance.now() - t0 < FRAME_BUDGET_MS) {
       const job = this.queue.shift()!;
       this.process(job);
+      if (job.target.kind === 'source') this.sources[job.target.index]?.reserve?.(false);
     }
     this.stats.queued = this.queue.length;
     if (this.queue.length === 0 && this.pieces.length > this.budget) this.enforceBudget();
@@ -383,6 +392,7 @@ export class SliceField {
 
   /** Reset world: pieces gone, every source standing again. */
   reset(): void {
+    for (const job of this.queue) if (job.target.kind === 'source') this.sources[job.target.index]?.reserve?.(false);
     this.queue.length = 0;
     for (let i = this.pieces.length - 1; i >= 0; i--) this.removePiece(i, false);
     for (let i = 0; i < this.sources.length; i++) {
@@ -433,12 +443,7 @@ export class SliceField {
     if (target.kind === 'source') {
       const source = this.sources[target.index];
       if (!source || this.promoted[target.index] || !source.available()) return false;
-      const g = source.geometry;
-      const pos = g.getAttribute('position') as THREE.BufferAttribute | undefined;
-      const col = g.getAttribute('color') as THREE.BufferAttribute | undefined;
-      if (!pos || !col) return false;
-      const local = wholeSoup(pos.array as Float32Array, col.array as Float32Array, g.userData.parts as Int32Array | undefined);
-      world = transformSoup(local, source.matrix(_m).elements);
+      world = transformSoup(source.soup(), source.matrix(_m).elements);
       interior = source.interior;
       anchoredSource = true;
     } else {
@@ -496,7 +501,8 @@ export class SliceField {
       const vy = (baseVel?.y ?? 0) + (sign > 0 ? 0.8 : 0.2);
       const vz = (baseVel?.z ?? 0) + (job.dz * 1.6 + (downZ / dl) * 2.2 * sign) * push + job.nz * sign * 0.8;
       body.setLinvel({ x: vx, y: vy, z: vz }, true);
-      const topple = piece.height > 2.4 ? 0.9 : 0.4;
+      // Tall tops (trees, spires) go over; the spin grows with height.
+      const topple = piece.height > 2.4 ? Math.min(1.8, 0.5 + piece.height * 0.06) : 0.4;
       // ω = up × toppleDir tips the top toward toppleDir.
       const tx = (downX / dl) * sign;
       const tz = (downZ / dl) * sign;
@@ -607,7 +613,7 @@ export class SliceField {
       born: this.clock,
       rest: 0,
       heat: 1,
-      slick: SLICK_TIME,
+      slick: SLICK_TIME + Math.min(2.5, height * 0.08),
       caps,
       capColors,
       glow,

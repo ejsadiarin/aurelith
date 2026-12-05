@@ -46,6 +46,8 @@ export class MeshBuilder {
   private seedCounter = 1;
   /** Collision hull points per solid part (#5), in builder space. */
   private readonly solids: Float32Array[] = [];
+  /** Part index each solid came from (#21: a sliced object drops its own hulls). */
+  private readonly solidParts: number[] = [];
   private readonly solidMin: number;
 
   /**
@@ -60,7 +62,7 @@ export class MeshBuilder {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     if (opts.matrix) g.applyMatrix4(opts.matrix);
     if (!g.getAttribute('position')) return;
-    if (this.solidMin < Infinity && opts.solid !== false) this.recordSolid(g);
+    if (this.solidMin < Infinity && opts.solid !== false && this.recordSolid(g)) this.solidParts.push(this.parts.length);
 
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const count = pos.count;
@@ -105,13 +107,13 @@ export class MeshBuilder {
     this.parts.push(g);
   }
 
-  private recordSolid(g: THREE.BufferGeometry): void {
+  private recordSolid(g: THREE.BufferGeometry): boolean {
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     g.computeBoundingBox();
     const box = g.boundingBox;
-    if (!box) return;
+    if (!box) return false;
     const size = box.getSize(_ab);
-    if (Math.max(size.x, size.y, size.z) < this.solidMin) return;
+    if (Math.max(size.x, size.y, size.z) < this.solidMin) return false;
     // Non-indexed parts repeat every corner; dedupe at 1 cm before striding.
     const seen = new Set<string>();
     const unique: number[] = [];
@@ -134,6 +136,12 @@ export class MeshBuilder {
       out[k++] = unique[i * 3 + 2];
     }
     this.solids.push(out);
+    return true;
+  }
+
+  /** Parts added so far: bracket an object's `add` calls to find its parts after `build` (#21). */
+  get partCount(): number {
+    return this.parts.length;
   }
 
   get empty(): boolean {
@@ -167,7 +175,10 @@ export class MeshBuilder {
     if (computeNormals) merged.computeVertexNormals();
     merged.computeBoundingSphere();
     merged.computeBoundingBox();
-    if (this.solids.length > 0) merged.userData.solids = this.solids.splice(0);
+    if (this.solids.length > 0) {
+      merged.userData.solids = this.solids.splice(0);
+      merged.userData.solidParts = Int32Array.from(this.solidParts.splice(0));
+    }
     merged.userData.parts = ranges;
     return merged;
   }

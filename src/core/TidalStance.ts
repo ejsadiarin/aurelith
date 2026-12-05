@@ -218,6 +218,7 @@ export class TidalStance extends CombatAbilities {
                     this.world.damageDestructionLine(from, end, 1.5, base * 0.8, {
                       heavy: false,
                       color: TIDE,
+                      slice: { from: this.playerPos },
                     });
                   },
                 });
@@ -265,6 +266,8 @@ export class TidalStance extends CombatAbilities {
               this.world.damageDestructionLine(origin, end, 1.0, damage, {
                 heavy: true,
                 color: TIDE,
+                // #21: the tidal slash forms cut.
+                slice: { from: this.playerPos },
                 craterRadius: 1.8,
                 craterDepth: 0.45,
               });

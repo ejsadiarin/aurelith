@@ -13,6 +13,7 @@ import {
 } from './geometry';
 import { distToSegment, hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
 import { SliceField, type Interior } from '../destruction/SliceField';
+import { wholeSoup } from '../destruction/Slicer';
 
 /** Debris for a cut or a dissolving piece, by interior (#21). */
 const SLICE_DEBRIS: Record<Interior, { colors: number[]; material: 'wood' | 'stone' | 'earth' | 'leaf' }> = {
@@ -33,9 +34,9 @@ export function sliceBudgetFor(debrisCap: number): number {
   return Math.min(300, Math.round(ys[3] + ((debrisCap - xs[3]) * 50) / 100));
 }
 
-const PROP_INTERIOR: Record<DestructibleKind, Interior> = { tree: 'wood', hut: 'wood', boulder: 'stone', pillar: 'stone', wall: 'stone' };
+const PROP_INTERIOR: Record<DestructibleKind, Interior> = { tree: 'wood', hut: 'wood', boulder: 'stone', pillar: 'stone', wall: 'stone', slab: 'stone' };
 
-export type DestructibleKind = 'tree' | 'boulder' | 'pillar' | 'hut' | 'wall';
+export type DestructibleKind = 'tree' | 'boulder' | 'pillar' | 'hut' | 'wall' | 'slab';
 
 export interface DestructionEvent {
   kind: 'propHit' | 'propBreak' | 'crater';
@@ -62,6 +63,8 @@ export interface DestructionOptions {
   /** Extra forward push applied to debris, for directional arts. */
   pushX?: number;
   pushZ?: number;
+  /** #21: also slice what the line crosses (cuts fall away from `from`). */
+  slice?: { from: { x: number; z: number }; width?: number };
 }
 
 export interface BreakableTarget {
@@ -197,6 +200,8 @@ interface Prop {
   /** World-space collision hulls (#5); empty for trees (trunk cylinder instead). */
   solids: Float32Array[];
   colliders: Rapier.Collider[];
+  /** A queued slice owns it (#21). */
+  reserved: boolean;
 }
 
 const _moss = new THREE.Color(PAL.moss);
@@ -418,6 +423,42 @@ function buildPillar(scale: number, variant: number, seed: number): THREE.Buffer
       painter: mossPaint,
     });
   }
+  return b.build();
+}
+
+/**
+ * The mountain-slab test block (#21): an 8 m monolith of stacked, roughly
+ * squared bedrock, the Training Grounds stand-in for a crag spire.
+ */
+function buildSlab(scale: number, _variant: number, seed: number): THREE.BufferGeometry {
+  const b = new MeshBuilder({ solids: 0.3 });
+  const rnd = mulberry32(seed);
+  const courses = [
+    { y: 0, h: 2.2, w: 6.2, d: 3.6 },
+    { y: 2.2, h: 2.0, w: 5.6, d: 3.2 },
+    { y: 4.2, h: 1.9, w: 4.8, d: 2.9 },
+    { y: 6.1, h: 1.8, w: 3.6, d: 2.4 },
+  ];
+  for (const c of courses) {
+    // Two or three blocks per course, offset like split strata.
+    const blocks = c.w > 5 ? 3 : 2;
+    for (let i = 0; i < blocks; i++) {
+      const w = (c.w / blocks) * (0.96 + rnd() * 0.08);
+      const x = -c.w / 2 + (i + 0.5) * (c.w / blocks) + (rnd() - 0.5) * 0.12;
+      const block = new THREE.BoxGeometry(w * scale, c.h * scale, c.d * scale * (0.92 + rnd() * 0.1), 1, 1, 1);
+      b.add(block, i % 2 === 0 ? PAL.stone : PAL.stoneWarm, {
+        matrix: trs(x * scale, (c.y + c.h / 2) * scale, (rnd() - 0.5) * 0.2 * scale, (rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.03, (rnd() - 0.5) * 0.03),
+        variation: 0.1,
+        painter: mossPaint,
+      });
+    }
+  }
+  // A capstone ridge.
+  b.add(rockGeometry(seed + 9, 1, 0.3), PAL.stone, {
+    matrix: trs(0, 8.2 * scale, 0, rnd() * TAU, 0, 0, 1.8 * scale, 0.7 * scale, 1.1 * scale),
+    variation: 0.12,
+    painter: mossPaint,
+  });
   return b.build();
 }
 
@@ -804,6 +845,14 @@ export class Destruction {
         debrisCount = 54;
         dustColor = 0xb7ab93;
         accent = 0xe0d0ad;
+      } else if (p.kind === 'slab') {
+        geometry = buildSlab(p.scale, p.variant, p.seed);
+        radius = 3.3 * p.scale;
+        height = 8.6 * p.scale;
+        maxHp = 260;
+        debrisCount = 80;
+        dustColor = 0xb0a58e;
+        accent = 0xcfc3a9;
       } else if (p.kind === 'pillar') {
         geometry = buildPillar(p.scale, p.variant, p.seed);
         radius = 1.05 * p.scale;
@@ -864,13 +913,21 @@ export class Destruction {
         alive: true,
         solids,
         colliders: [],
+        reserved: false,
       });
     }
     for (const prop of this.props) this.addColliders(prop);
     for (const prop of this.props) {
       this.slices.register({
         id: prop.mesh.name,
-        geometry: prop.mesh.geometry,
+        soup: () => {
+          const g = prop.mesh.geometry;
+          return wholeSoup(
+            (g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array,
+            (g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array,
+            g.userData.parts as Int32Array | undefined,
+          );
+        },
         matrix: (out) => {
           prop.mesh.updateMatrix();
           return out.copy(prop.mesh.matrix);
@@ -881,6 +938,9 @@ export class Destruction {
         height: prop.height,
         interior: PROP_INTERIOR[prop.kind],
         available: () => prop.alive,
+        reserve: (on) => {
+          prop.reserved = on;
+        },
         promote: () => {
           prop.alive = false;
           prop.hp = 0;
@@ -1061,6 +1121,7 @@ export class Destruction {
     amount: number,
     options: DestructionOptions = {},
   ): number {
+    if (options.slice) this.slicePath([from, to], options.slice.width ?? 0.3, options.slice.from);
     const dx = to.x - from.x;
     const dz = to.z - from.z;
     const lengthSq = dx * dx + dz * dz;
@@ -1122,6 +1183,7 @@ export class Destruction {
     options: DestructionOptions = {},
   ): number {
     const path = cleanPath(points);
+    if (options.slice && path.length >= 2) this.slicePath(path, options.slice.width ?? 0.3, options.slice.from);
     const reach = Number.isFinite(width) && width > 0 ? width : 0;
     let hits = 0;
     // A slash throws rubble out along its normal (both sides of the cut).
@@ -1264,7 +1326,8 @@ export class Destruction {
   }
 
   private applyDamage(prop: Prop, amount: number, heavy: boolean, color: number): void {
-    if (!prop.alive || amount <= 0) return;
+    // A prop with a cut on its way is sliced, not shattered (#21).
+    if (!prop.alive || amount <= 0 || prop.reserved) return;
     prop.hp -= amount;
     prop.hitTime = 0.32;
     prop.hitTilt = (Math.random() - 0.5) * 0.08;
@@ -1466,6 +1529,7 @@ export class Destruction {
     this.events = [];
     for (const prop of this.props) {
       prop.alive = true;
+      prop.reserved = false;
       prop.hp = prop.maxHp;
       prop.stage = 0;
       prop.hitTime = 0;

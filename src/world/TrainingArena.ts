@@ -140,6 +140,11 @@ export const ARENA_PLACEMENTS: Placement[] = [
   { kind: 'pillar', variant: 1, x: -13, z: 35, scale: 1, yaw: 0.7, seed: 7411 },
   // Boulders at the foot of the slab.
   { kind: 'boulder', variant: 0, x: -15.5, z: -27, scale: 1.1, yaw: 0.3, seed: 7501 },
+  // #21: the mountain-slab test block, an 8 m monolith for Cleave…
+  { kind: 'slab', variant: 0, x: -31, z: 24, scale: 0.85, yaw: 0.5, seed: 7601 },
+  // …and a third hut past the pillar row, so one ~80 m stroke crosses a tree
+  // line, the slab, the pillars and a hut (the #21 acceptance cut).
+  { kind: 'hut', variant: 1, x: -1, z: 41, scale: 0.85, yaw: 0.4, seed: 7231 },
   { kind: 'boulder', variant: 2, x: 15, z: -28, scale: 1.25, yaw: 2.2, seed: 7503 },
 ];
 

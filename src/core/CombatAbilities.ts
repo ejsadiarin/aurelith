@@ -48,6 +48,9 @@ const ZOLTRAAK_LONG = ZOLTRAAK_SHAPE.kind === 'line' ? (ZOLTRAAK_SHAPE.chargedLe
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 export class CombatAbilities extends PlayerController {
+  /** Consecutive Sunblade swings at one prop (#21 finisher). */
+  private readonly sunbladeStreak = { x: Number.NaN, z: Number.NaN, n: 0 };
+
   protected resizeCleaveOverlay(): void {
     if (!this.cleaveCanvas || !this.cleaveCtx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -163,8 +166,30 @@ export class CombatAbilities extends PlayerController {
     this.castKind = 'bolt';
     this.castTimer = 0.4;
     if (cls.basicKind === 'cleave') {
+      // #21: Sunblade's third straight swing at the same prop is a finisher that slices it.
+      const streak = this.sunbladeStreak;
+      if (Math.abs(streak.x - target.x) < 0.01 && Math.abs(streak.z - target.z) < 0.01) streak.n++;
+      else {
+        streak.x = target.x;
+        streak.z = target.z;
+        streak.n = 1;
+      }
+      const finisher = streak.n >= 3;
+      if (finisher) streak.n = 0;
       this.performAbility('basic', () => {
         if (!this.pilgrim) return;
+        if (finisher) {
+          const sx = Math.cos(facing) * (target.radius + 1);
+          const sz = -Math.sin(facing) * (target.radius + 1);
+          this.world.slicePath(
+            [
+              { x: target.x - sx, z: target.z - sz },
+              { x: target.x + sx, z: target.z + sz },
+            ],
+            0.2,
+            this.playerPos,
+          );
+        }
         this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
         this.audio.impact(false);
         this.strikeQueue.push({
@@ -229,6 +254,8 @@ export class CombatAbilities extends PlayerController {
       this.world.damageDestructionLine(beam.from, beam.end, 1.9, beam.damage, {
         heavy: true,
         color: 0xffd37d,
+        // #21: the Solar Lance's dawnlight shears what it pierces.
+        slice: { from: this.playerPos },
         craterRadius: 2.3,
         craterDepth: 0.5,
       });
@@ -842,6 +869,8 @@ export class CombatAbilities extends PlayerController {
     this.world.damageDestructionLine(from, end, charged ? 1.0 : 1.5, damage, {
       heavy: charged,
       color: ARCANE,
+      // #21: the charged sniper bolt cuts clean through.
+      slice: charged ? { from: this.playerPos, width: 0.2 } : undefined,
       craterRadius: charged ? 1.8 : 0,
       craterDepth: 0.48,
       pushX: dir.x * 0.12,

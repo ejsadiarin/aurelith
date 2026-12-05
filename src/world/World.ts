@@ -26,7 +26,8 @@ import { Veil } from './Veil';
 /** How faceted the ground reads with Settings → Faceted terrain on. */
 const TERRAIN_FACETS = 0.35;
 import type { SavedTerrainEdit, SavedWorld } from '../game/types';
-import { CharacterMover, LAYER, Physics } from '../physics/Physics';
+import { CharacterMover, LAYER, Physics, type Rapier } from '../physics/Physics';
+import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
 import {
   Destruction,
   type BreakableTarget,
@@ -221,18 +222,33 @@ export class World {
     const physics = this.valleyPhysics;
     this.group.updateMatrixWorld(true);
     let hulls = 0;
+    // Hulls per (mesh, part), so a sliced object drops exactly its own (#21).
+    const hullsByPart = new Map<THREE.Mesh, Map<number, Array<{ points: Float32Array; collider: Rapier.Collider | null }>>>();
     for (const root of [this.ruins.group, this.shrines.group, this.arch.group, this.crags.group]) {
       root.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
-        for (const points of takeSolids(object.geometry, object.matrixWorld)) {
-          if (physics.addHull(points, LAYER.STATIC)) hulls++;
+        const solidParts = object.geometry.userData.solidParts as Int32Array | undefined;
+        const solids = takeSolids(object.geometry, object.matrixWorld);
+        solids.forEach((points, k) => {
+          const collider = physics.addHull(points, LAYER.STATIC);
+          if (collider) hulls++;
           this.protectFootprint(points);
-        }
+          if (!solidParts) return;
+          let byPart = hullsByPart.get(object);
+          if (!byPart) {
+            byPart = new Map();
+            hullsByPart.set(object, byPart);
+          }
+          const list = byPart.get(solidParts[k]) ?? [];
+          list.push({ points, collider });
+          byPart.set(solidParts[k], list);
+        });
       });
     }
+    const trunks: Rapier.Collider[] = [];
     for (const base of this.flora.treeBases) {
       const y = this.terrainField.heightAt(base.x, base.z);
-      physics.addCylinder(base.x, y - 0.4, base.z, base.r * (base.r > 2 ? 0.68 : 0.45), base.r > 2 ? 6 : 3.2, LAYER.STATIC);
+      trunks.push(physics.addCylinder(base.x, y - 0.4, base.z, base.r * (base.r > 2 ? 0.68 : 0.45), base.r > 2 ? 6 : 3.2, LAYER.STATIC));
       // Roots hold the ground: craters can't undercut a tree (#18).
       this.terrainField.protect(base.x, base.z, base.r * 1.2, base.r * 1.2 + 3);
     }
@@ -242,6 +258,70 @@ export class World {
     this.groundSnap.registerTree(this.flora.group);
     const snap = this.groundSnap;
     this.terrainField.onReshape((minX, minZ, maxX, maxZ) => snap.resnap(minX, minZ, maxX, maxZ));
+    this.registerSliceables(hullsByPart, trunks);
+  }
+
+  /**
+   * Ruins, crags and grove trees become sliceable in place (#21): they stay
+   * in their batches until a cut promotes them. The great tree, shrines and
+   * the Crownless Arch are landmarks and stay whole.
+   */
+  private registerSliceables(
+    hullsByPart: Map<THREE.Mesh, Map<number, Array<{ points: Float32Array; collider: Rapier.Collider | null }>>>,
+    trunks: Rapier.Collider[],
+  ): void {
+    const physics = this.valleyPhysics;
+    const field = this.destruction.slices;
+    const hullsOf = (parts: BatchPart[]): Array<{ points: Float32Array; collider: Rapier.Collider | null }> => {
+      const out: Array<{ points: Float32Array; collider: Rapier.Collider | null }> = [];
+      for (const { mesh, part } of parts) {
+        const list = hullsByPart.get(mesh)?.get(part);
+        if (list) out.push(...list);
+      }
+      return out;
+    };
+    const toggle = (hulls: Array<{ points: Float32Array; collider: Rapier.Collider | null }>) => (on: boolean): void => {
+      for (const hull of hulls) {
+        if (on) hull.collider = physics.addHull(hull.points, LAYER.STATIC);
+        else {
+          physics.removeCollider(hull.collider);
+          hull.collider = null;
+        }
+      }
+    };
+    let n = 0;
+    for (const [name, root] of [
+      ['ruin', this.ruins.group],
+      ['crag', this.crags.group],
+    ] as const) {
+      const meshes: THREE.Mesh[] = [];
+      root.traverse((object) => {
+        if (object instanceof THREE.Mesh && object.geometry.userData.parts) meshes.push(object);
+      });
+      for (const parts of groupParts(meshes, { maxRadius: 30 })) {
+        field.register(new BatchObject({ id: `${name}-${n++}`, parts, interior: 'stone', colliders: toggle(hullsOf(parts)) }));
+      }
+    }
+    for (const tree of this.flora.groveTrees) {
+      const trunk = { collider: trunks[tree.base] as Rapier.Collider | null };
+      const base = this.flora.treeBases[tree.base];
+      field.register(
+        new BatchObject({
+          id: `grove-tree-${tree.base}`,
+          parts: tree.parts,
+          interior: 'wood',
+          colliders: (on) => {
+            if (on) {
+              const y = this.terrainField.heightAt(base.x, base.z);
+              trunk.collider = physics.addCylinder(base.x, y - 0.4, base.z, base.r * 0.45, 3.2, LAYER.STATIC);
+            } else {
+              physics.removeCollider(trunk.collider);
+              trunk.collider = null;
+            }
+          },
+        }),
+      );
+    }
   }
 
   /** Ground under a static solid is held so it never floats over a crater. */

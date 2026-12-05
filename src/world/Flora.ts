@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BatchPart } from '../destruction/Batches';
 import { PAL, SUN_DIR } from './palette';
 import {
   CROWN_POS,
@@ -344,6 +345,8 @@ export class Flora {
   private readonly particleUniforms: Record<string, THREE.IUniform>[] = [];
   /** Trunk footprints (also the physics trunk colliders, #5). */
   readonly treeBases: Array<{ x: number; z: number; r: number }> = [];
+  /** Grove trees as sliceable batch objects (#21): their parts in the wood/leaf batches. */
+  readonly groveTrees: Array<{ base: number; parts: BatchPart[] }> = [];
   private readonly blossomTrees: Array<{ x: number; y: number; z: number }> = [];
   private readonly flowerPoints: Array<{ x: number; y: number; z: number }> = [];
   private readonly densityMeshes: Array<{ mesh: THREE.InstancedMesh; full: number; floor: number; base: Float32Array }> = [];
@@ -649,10 +652,14 @@ export class Flora {
     }
 
     // Smaller groves.
+    const grove: Array<{ base: number; wood: [number, number]; leaves: [number, number] }> = [];
     for (const t of TREE_LIST) {
       if (!this.canPlace(t.x, t.z, 1.2)) continue;
       const y = this.terrain.heightAt(t.x, t.z) - 0.08;
+      const w0 = wood.partCount;
+      const l0 = leaves.partCount;
       this.addSmallTree(t, y, wood, leaves);
+      grove.push({ base: this.treeBases.length, wood: [w0, wood.partCount], leaves: [l0, leaves.partCount] });
       this.treeBases.push({ x: t.x, z: t.z, r: 0.8 * t.scale });
       if (t.kind === 'blossom') {
         this.blossomTrees.push({ x: t.x, y, z: t.z });
@@ -681,6 +688,13 @@ export class Flora {
     leafMesh.castShadow = true;
     leafMesh.receiveShadow = true;
     this.group.add(leafMesh);
+
+    for (const g of grove) {
+      const parts: BatchPart[] = [];
+      for (let p = g.wood[0]; p < g.wood[1]; p++) parts.push({ mesh: woodMesh, part: p });
+      for (let p = g.leaves[0]; p < g.leaves[1]; p++) parts.push({ mesh: leafMesh, part: p });
+      this.groveTrees.push({ base: g.base, parts });
+    }
 
     const goldMesh = new THREE.Mesh(goldLeaves.build(), goldMat);
     goldMesh.castShadow = true;
