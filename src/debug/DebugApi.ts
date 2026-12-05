@@ -52,6 +52,8 @@ export interface AurelithDebugApi {
   readonly settings: ReturnType<Game['debugSettings']>;
   /** Training Grounds (#7): `spawn(type, x?, z?)`, `reset()`, `stats()`, `toggle(name, on)`. */
   readonly training: ReturnType<Game['debugTraining']>;
+  /** Physics (#5): `stats()`, `toggle()`, `props()`, `raycast(o, d)`, `groundAt(x, z, y)`, `walkTo(x, z)`. */
+  readonly physics: ReturnType<Game['debugPhysics']>;
   feedback: {
     set: (name: string, patch: Record<string, unknown>) => void;
     stats: () => unknown;
@@ -89,6 +91,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     stressHits: (count, targetId) => game.debugStressHits(count, targetId),
     get training() {
       return game.debugTraining();
+    },
+    get physics() {
+      return game.debugPhysics();
     },
     get settings() {
       return game.debugSettings();

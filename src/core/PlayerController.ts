@@ -8,6 +8,7 @@ import { CameraDirector } from './CameraDirector';
 
 const _intent = { dirX: 0, dirZ: 0, magnitude: 0 };
 const _landAt = new THREE.Vector3();
+const _moved = new THREE.Vector3();
 
 /**
  * Locomotion feel (#11 Part A), facing, jump, dash, flight integration and
@@ -72,6 +73,24 @@ export class PlayerController extends CameraDirector {
       (this.chargeState.active ? 0.68 : 1) *
       (this.tidalTimer > 0 ? 1.1 : 1)
     );
+  }
+
+  /** Click-to-move progress watch: best distance to the target and time since it improved. */
+  private stuckTime = 0;
+  private stuckBest = Infinity;
+  private stuckFor: THREE.Vector3 | null = null;
+
+  /** Walkable ground under the hero: terrain, or a deck/step/slab within a step of the feet (#5). */
+  protected groundHere(): number {
+    return this.world.groundAt(this.playerPos.x, this.playerPos.z, this.playerPos.y);
+  }
+
+  /**
+   * Slide a horizontal move along walls, huts, trunks and pillars (#5):
+   * Rapier's character controller resolves it against the static colliders.
+   */
+  protected collideMove(nextX: number, nextZ: number): THREE.Vector3 {
+    return this.world.playerMover.move(this.playerPos, nextX - this.playerPos.x, nextZ - this.playerPos.z, _moved);
   }
 
   /** Ground grade (rise over run) along a heading, sampled ±0.9 m. */
@@ -139,20 +158,44 @@ export class PlayerController extends CameraDirector {
       }
     }
 
+    // Walls, huts, trunks and pillars block and the move slides along them.
+    const wanted = Math.hypot(nextX - this.playerPos.x, nextZ - this.playerPos.z);
+    const moved = this.collideMove(nextX, nextZ);
+    nextX = moved.x;
+    nextZ = moved.z;
     const run = Math.hypot(nextX - this.playerPos.x, nextZ - this.playerPos.z);
+    if (this.moveTarget !== this.stuckFor) {
+      this.stuckFor = this.moveTarget;
+      this.stuckBest = Infinity;
+      this.stuckTime = 0;
+    }
+    if (this.moveTarget && wanted > 1e-4) {
+      // A click-to-move walk pinned against a wall gives up instead of
+      // pushing (or sliding back and forth) forever: no 10 cm of progress in 0.5 s.
+      const left = Math.hypot(this.moveTarget.x - nextX, this.moveTarget.z - nextZ);
+      if (left < this.stuckBest - 0.1) {
+        this.stuckBest = left;
+        this.stuckTime = 0;
+      } else if ((this.stuckTime += dt) > 0.5) {
+        this.moveTarget = null;
+        this.loco.halt();
+      }
+    } else {
+      this.stuckTime = 0;
+      this.stuckBest = Infinity;
+    }
     const currentGround = this.world.heightAt(this.playerPos.x, this.playerPos.z);
-    let nextGround = this.world.heightAt(nextX, nextZ);
+    const terrainNext = this.world.heightAt(nextX, nextZ);
     // Keep the pilgrim off near-vertical cliff faces; rolling slopes are fine.
-    if (grounded && run > 1e-5 && (nextGround - currentGround) / run > 2.1) {
+    if (grounded && run > 1e-5 && (terrainNext - currentGround) / run > 2.1) {
       this.loco.halt();
       this.moveTarget = null;
       nextX = this.playerPos.x;
       nextZ = this.playerPos.z;
-      nextGround = currentGround;
     }
     this.playerPos.x = nextX;
     this.playerPos.z = nextZ;
-    this.resolveVertical(nextGround, dt);
+    this.resolveVertical(this.groundHere(), dt);
     if (this.loco.speed > 0.05 || this.loco.pivoting) this.playerFacing = this.loco.heading;
     return this.loco.speed;
   }
@@ -337,7 +380,7 @@ export class PlayerController extends CameraDirector {
     }
     if (this.airborne && this.coyoteTimer <= 0) {
       // About to land: buffer the jump instead of taking wing.
-      const ground = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+      const ground = this.groundHere();
       if (
         this.jumpVelocity <= 0 &&
         timeToLand(this.airY - ground, this.jumpVelocity) <= LOCOMOTION.jump.buffer
@@ -355,7 +398,7 @@ export class PlayerController extends CameraDirector {
   }
 
   protected launchJump(): void {
-    const ground = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    const ground = this.groundHere();
     this.airborne = true;
     this.airY = Math.max(this.playerPos.y, ground);
     this.jumpVelocity = LOCOMOTION.jump.velocity;
@@ -404,7 +447,7 @@ export class PlayerController extends CameraDirector {
     this.jumpVelocity = 0;
     this.jumpWindup = 0;
     this.jumpBuffer = 0;
-    const ground = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    const ground = this.groundHere();
     this.playerPos.y = Math.max(this.playerPos.y, ground + 1.35);
     const heading = this.cameraYaw + Math.PI;
     this.flight.enter(heading, fromDoubleJump ? 6.8 : 5.4);
@@ -437,6 +480,8 @@ export class PlayerController extends CameraDirector {
       (x, z) => this.world.heightAt(x, z),
       FLIGHT_BOUNDS,
     );
+    // Flight skips the walk mover, but its body still has to follow (debris bounces off it).
+    this.world.playerMover.place(this.playerPos);
     if (this.world.resolveFlightCollision(this.playerPos, 1.2)) {
       this.flight.velocity.multiplyScalar(0.62);
       this.shake(0.12, 0.18);
@@ -486,12 +531,20 @@ export class PlayerController extends CameraDirector {
   protected updateDash(dt: number): number {
     const dash = this.dash;
     if (!dash) return 0;
+    const before = 1 - Math.pow(1 - Math.min(1, dash.t / dash.dur), 3);
     dash.t += dt;
     const u = Math.min(1, dash.t / dash.dur);
     const ease = 1 - (1 - u) * (1 - u) * (1 - u);
-    this.playerPos.x = THREE.MathUtils.lerp(dash.from.x, dash.to.x, ease);
-    this.playerPos.z = THREE.MathUtils.lerp(dash.from.z, dash.to.z, ease);
-    this.resolveVertical(this.world.heightAt(this.playerPos.x, this.playerPos.z), dt);
+    // The lunge advances by this frame's share through the character
+    // controller: no tunnelling through walls, and it slides along them.
+    const share = ease - before;
+    const moved = this.collideMove(
+      this.playerPos.x + (dash.to.x - dash.from.x) * share,
+      this.playerPos.z + (dash.to.z - dash.from.z) * share,
+    );
+    this.playerPos.x = moved.x;
+    this.playerPos.z = moved.z;
+    this.resolveVertical(this.groundHere(), dt);
     const heading = Math.atan2(dash.to.x - dash.from.x, dash.to.z - dash.from.z);
     this.playerFacing = heading;
     this.dashEmit -= dt;

@@ -13,6 +13,7 @@ import type { SpellVfx } from '../visuals/Vfx';
 import type { ShrineId } from './types';
 import { rand } from '../core/rng';
 import { hitProbe } from '../combat/HitProbe';
+import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
 
 /** What EnemyManager needs from a model: Hollow and training dummies alike. */
 export interface EnemyVisual {
@@ -49,6 +50,8 @@ export interface Enemy {
   alive: boolean;
   dying: boolean;
   deathTimer: number;
+  /** Ragdoll-lite (#5): one tumbling capsule that carries the shattering body along the hit. */
+  corpse?: { body: Rapier.RigidBody; physics: Physics; lift: number; yaw: THREE.Quaternion } | null;
   xp: number;
   level: number;
   slowTimer: number;
@@ -178,6 +181,9 @@ function telegraphStripes(): THREE.CanvasTexture {
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _prev = new THREE.Vector3();
+const _corpseQ = new THREE.Quaternion();
+const _resolved = new THREE.Vector3();
 const _facing = new THREE.Vector3();
 const BAR_BG = new THREE.Color(0x101d24);
 const BAR_HP = new THREE.Color(0x8ef3e2);
@@ -504,6 +510,104 @@ export class EnemyManager {
       }
     }
     return motion;
+  }
+
+  /** A dead Hollow tumbles away from the killing blow as one capsule, then dissolves. */
+  private spawnCorpse(enemy: Enemy, info?: HitInfo): void {
+    if (enemy.dummy || enemy.isBoss) return;
+    const physics = this.world.physics;
+    const radius = Math.min(1, enemy.radius) * 0.75;
+    const half = Math.max(0.05, enemy.model.height * 0.5 - radius);
+    const lift = half + radius;
+    const dir = info?.dir ?? _v2.set(Math.sin(enemy.facing + Math.PI), 0, Math.cos(enemy.facing + Math.PI));
+    const heavy = info?.weight === 'heavy' || info?.weight === 'cataclysm' ? 1.6 : 1;
+    const flat = Math.hypot(dir.x, dir.z) || 1;
+    const body = physics.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(enemy.pos.x, enemy.pos.y + lift + 0.05, enemy.pos.z)
+        .setLinvel((dir.x / flat) * 4.5 * heavy, 2.6 * heavy, (dir.z / flat) * 4.5 * heavy)
+        // Topple about the axis across the hit.
+        .setAngvel({ x: (dir.z / flat) * 5 * heavy, y: (rand() - 0.5) * 2, z: (-dir.x / flat) * 5 * heavy })
+        .setLinearDamping(0.4)
+        .setAngularDamping(0.8),
+    );
+    physics.world.createCollider(
+      RAPIER.ColliderDesc.capsule(half, radius)
+        .setDensity(1.2)
+        .setFriction(0.9)
+        .setRestitution(0.1)
+        .setCollisionGroups(groups(LAYER.ENEMY, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS)),
+      body,
+    );
+    const yaw = new THREE.Quaternion().setFromAxisAngle(_v1.set(0, 1, 0), enemy.facing);
+    enemy.corpse = { body, physics, lift, yaw };
+  }
+
+  private followCorpse(enemy: Enemy): void {
+    const corpse = enemy.corpse;
+    if (!corpse) return;
+    const t = corpse.body.translation();
+    const r = corpse.body.rotation();
+    const root = enemy.model.root;
+    // Root sits at the capsule's foot: centre minus the rotated half-height.
+    _corpseQ.set(r.x, r.y, r.z, r.w);
+    _v1.set(0, -corpse.lift, 0).applyQuaternion(_corpseQ);
+    root.position.set(t.x + _v1.x, t.y + _v1.y, t.z + _v1.z);
+    root.quaternion.copy(_corpseQ).multiply(corpse.yaw);
+    enemy.pos.set(t.x, t.y - corpse.lift, t.z);
+  }
+
+  private releaseCorpse(enemy: Enemy): void {
+    const corpse = enemy.corpse;
+    if (!corpse) return;
+    enemy.corpse = null;
+    if (corpse.physics.world.bodies.contains(corpse.body.handle)) corpse.physics.world.removeRigidBody(corpse.body);
+  }
+
+  /**
+   * Physics pass for one enemy's frame of movement (#5): separation from
+   * the others (a knocked-back body shoves the ones it hits), then the whole
+   * move swept through Rapier's character controller against walls, huts,
+   * trunks and pillars, so knockback cannot tunnel through scenery.
+   */
+  private resolveMove(enemy: Enemy, from: THREE.Vector3): void {
+    for (const other of this.enemies) {
+      if (other === enemy || !other.alive) continue;
+      const dx = enemy.pos.x - other.pos.x;
+      const dz = enemy.pos.z - other.pos.z;
+      const reach = (enemy.radius + other.radius) * 0.8;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= reach * reach) continue;
+      const d = Math.sqrt(d2);
+      const nx = d > 1e-4 ? dx / d : Math.sin(enemy.id * 2.4);
+      const nz = d > 1e-4 ? dz / d : Math.cos(enemy.id * 2.4);
+      const overlap = reach - d;
+      // The lighter (smaller) body gives way more.
+      const share = other.radius / (enemy.radius + other.radius);
+      enemy.pos.x += nx * overlap * share;
+      enemy.pos.z += nz * overlap * share;
+      // A flying body knocks into the ones it meets.
+      const push = enemy.knockVX * -nx + enemy.knockVZ * -nz;
+      if (enemy.knockTimer > 0 && push > 2 && !other.dummy) {
+        other.knockVX += -nx * push * 0.45;
+        other.knockVZ += -nz * push * 0.45;
+        other.knockTimer = Math.max(other.knockTimer, 0.25);
+        enemy.knockVX *= 0.7;
+        enemy.knockVZ *= 0.7;
+      }
+    }
+    const dx = enemy.pos.x - from.x;
+    const dz = enemy.pos.z - from.z;
+    if (dx * dx + dz * dz < 1e-10) return;
+    const mover = this.world.enemyMover(enemy.radius);
+    mover.move(from, dx, dz, _resolved);
+    enemy.pos.x = _resolved.x;
+    enemy.pos.z = _resolved.z;
+    if (mover.blocked && enemy.knockTimer > 0) {
+      // Slammed into a wall: the knockback dies there.
+      enemy.knockVX *= 0.25;
+      enemy.knockVZ *= 0.25;
+    }
   }
 
   private spawn(
@@ -847,6 +951,7 @@ export class EnemyManager {
         enemy.kind === 'wisp' ? 0x8ef3e2 : enemy.kind === 'golem' || enemy.dummy ? 0xf2c978 : 0xff8f6a,
       );
       enemy.model.playDeath(info?.dir);
+      this.spawnCorpse(enemy, info);
       if (enemy.bar) enemy.bar.root.visible = false;
       this.events.onEnemyDeath(enemy);
       if (this.selected === enemy) this.selected = null;
@@ -928,6 +1033,7 @@ export class EnemyManager {
   clearAllEnemies(includeBoss = true): void {
     for (const enemy of this.enemies) {
       if (!includeBoss && enemy.isBoss) continue;
+      this.releaseCorpse(enemy);
       if (enemy.bar) this.disposeBar(enemy);
       enemy.model.dispose();
       this.group.remove(enemy.model.root);
@@ -985,10 +1091,12 @@ export class EnemyManager {
     for (const enemy of this.enemies) {
       if (enemy.dying) {
         enemy.deathTimer += dt;
+        this.followCorpse(enemy);
         enemy.model.update(dt, elapsed, { moving: false, speed: 0 });
         enemy.lod.update(camera.position.distanceTo(enemy.pos));
         if (enemy.bar) enemy.bar.root.visible = false;
         if (enemy.deathTimer > 1.65) {
+          this.releaseCorpse(enemy);
           if (enemy.bar) this.disposeBar(enemy);
           enemy.model.dispose();
           this.group.remove(enemy.model.root);
@@ -997,6 +1105,7 @@ export class EnemyManager {
       }
 
       if (!enemy.alive) continue;
+      _prev.copy(enemy.pos);
 
       if (enemy.freezeTimer > 0) {
         enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
@@ -1139,6 +1248,7 @@ export class EnemyManager {
         }
       }
 
+      this.resolveMove(enemy, _prev);
       enemy.pos.y = this.world.heightAt(enemy.pos.x, enemy.pos.z) + enemy.airHeight;
       enemy.model.root.position.copy(enemy.pos);
       enemy.model.root.rotation.y = enemy.facing;

@@ -58,7 +58,10 @@ and walk beneath the Crownless Arch.
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
 | `src/visuals/EnemyModels.ts` | Hollow wisp, golem and Warden models |
 | `src/visuals/characters/ProceduralKit.ts` | shared rig/geometry helpers and `damp` |
-| `src/world/*` | terrain, destruction, flora, ruins, crags, sky, water, atmosphere |
+| `src/physics/Physics.ts` | Rapier (`@dimforge/rapier3d-compat`, lazy chunk, `initPhysics()` at boot): one world per zone, fixed 1/60 s step + interpolation alpha, collision `LAYER`s, terrain heightfield (rebuilt on `Terrain.onReshape`), static hulls/cylinders, `raycast`/`surfaceBelow`/`sphereCast`/`overlapSphere`, `CharacterMover` (kinematic capsule above step height, slides along walls), debug wireframe |
+| `src/physics/materials.ts` | debris material presets (stone, earth, wood, tile, leaf): shape, density, friction, restitution |
+| `src/world/*` | terrain, destruction, flora, ruins, crags, sky, water, atmosphere. `MeshBuilder({ solids })` records convex collision hulls per solid part (`takeSolids`); `World.groundAt` = terrain or a deck/step within a step of the feet |
+| `src/world/Debris.ts` | rigid-body debris (Rapier bodies; leaves are particles), two InstancedMeshes, rest → static rubble after 4 s, budget recycling, `blast()` impulses |
 | `src/world/TrainingArena.ts` | Training Grounds zone: arena terrain layout, props, decor |
 | `src/game/Dummy.ts` | training dummy types, procedural dummy model, guard/poise rules |
 | `src/training/*` | Training Grounds director, side panel, DPS stats, hitbox overlay |
@@ -154,6 +157,12 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   frames ≤ 2), jump anticipation/apex/variable height, the dash, and planted-foot drift per stance
   for walk/jog/sprint (≤ 3 cm median, from `__aurelith.state().hero.feet`). Tuning lives in `LOCOMOTION`
   (`src/game/Locomotion.ts`).
+- Physics (#5): `npm run physics:check` (production preview, fixed step): walks into a hut ×2 (never
+  enters its body-height footprint), knocks a golem into the hut and into a wisp, times the step with
+  300 debris bodies, breaks the hut → `docs/shots/5/hut-rubble.jpg`, and asserts `world.bodies.len()`
+  is stable over 5 resets. `tests/physics.test.ts` covers the heightfield convention, the crater ball
+  drop (≤ 5 cm), wall sliding, piling and the budget. `?debug=1` → **P** draws every collider; the perf
+  HUD shows `phys` step ms and bodies. `__aurelith.physics.{stats,toggle,props,raycast,groundAt,walkTo,shove,spawnDebris,reset}`.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.

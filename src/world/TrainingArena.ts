@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { PAL } from './palette';
 import { Terrain, type TerrainLayout } from './Terrain';
 import { Destruction, type Placement } from './Destruction';
-import { MeshBuilder, trs } from './geometry';
+import { LAYER, Physics } from '../physics/Physics';
+import { MeshBuilder, takeSolids, trs } from './geometry';
 import { fbm2, hash2, ridged2, smoothstep } from './noise';
 
 /**
@@ -143,6 +144,8 @@ export class TrainingArena {
   readonly group = new THREE.Group();
   readonly terrain: Terrain;
   readonly destruction: Destruction;
+  /** The Grounds' own Rapier world (#5). */
+  readonly physics: Physics;
   readonly spawn: THREE.Vector3;
   private readonly decor: THREE.Mesh;
   private readonly decorMaterial: THREE.MeshStandardMaterial;
@@ -151,7 +154,9 @@ export class TrainingArena {
     this.group.name = 'TrainingGrounds';
     this.terrain = new Terrain(ARENA_LAYOUT);
     this.group.add(this.terrain.mesh);
-    this.destruction = new Destruction(this.terrain, null, ARENA_PLACEMENTS);
+    this.physics = new Physics();
+    this.physics.attachTerrain(this.terrain);
+    this.destruction = new Destruction(this.terrain, this.physics, null, ARENA_PLACEMENTS);
     this.destruction.group.name = 'TrainingProps';
     this.group.add(this.destruction.group);
     this.spawn = new THREE.Vector3(
@@ -172,11 +177,13 @@ export class TrainingArena {
     this.decor.castShadow = true;
     this.decor.receiveShadow = true;
     this.group.add(this.decor);
+    this.decor.updateMatrixWorld(true);
+    for (const points of takeSolids(this.decor.geometry, this.decor.matrixWorld)) this.physics.addHull(points, LAYER.STATIC);
   }
 
   /** Banner pylons at the corners and gate posts on each side. */
   private buildDecor(): THREE.BufferGeometry {
-    const b = new MeshBuilder();
+    const b = new MeshBuilder({ solids: 0.3 });
     const y0 = ARENA.floor;
     const corners: Array<[number, number, number]> = [
       [-47.5, -47.5, Math.PI * 0.25],
@@ -246,6 +253,7 @@ export class TrainingArena {
   }
 
   update(dt: number, elapsed: number): void {
+    this.physics.step(dt);
     this.terrain.update(elapsed);
     this.destruction.update(dt, elapsed);
   }
@@ -263,6 +271,8 @@ export class TrainingArena {
     this.decorMaterial.dispose();
     this.terrain.mesh.geometry.dispose();
     (this.terrain.mesh.material as THREE.Material).dispose();
+    this.destruction.dispose();
+    this.physics.dispose();
     this.group.removeFromParent();
   }
 }

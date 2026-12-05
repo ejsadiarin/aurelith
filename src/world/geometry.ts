@@ -30,7 +30,12 @@ export interface AddOptions {
   bakeLight?: number;
   painter?: FacePainter;
   seed?: number;
+  /** Physics (#5): false keeps a part out of the collision hulls (cloth, glyphs, moss). */
+  solid?: boolean;
 }
+
+/** Max points kept per collision hull; dense parts are strided down. */
+const HULL_POINTS = 160;
 
 /**
  * Collects hand-coloured geometry and merges it into a single draw call.
@@ -39,11 +44,23 @@ export interface AddOptions {
 export class MeshBuilder {
   private parts: THREE.BufferGeometry[] = [];
   private seedCounter = 1;
+  /** Collision hull points per solid part (#5), in builder space. */
+  private readonly solids: Float32Array[] = [];
+  private readonly solidMin: number;
+
+  /**
+   * `solids`: record each part whose bounding box reaches this size (m) as a
+   * convex collision hull; `build()` hands them over in `userData.solids`.
+   */
+  constructor(options: { solids?: number } = {}) {
+    this.solidMin = options.solids ?? Infinity;
+  }
 
   add(geometry: THREE.BufferGeometry, color: number, opts: AddOptions = {}): void {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     if (opts.matrix) g.applyMatrix4(opts.matrix);
     if (!g.getAttribute('position')) return;
+    if (this.solidMin < Infinity && opts.solid !== false) this.recordSolid(g);
 
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
     const count = pos.count;
@@ -88,6 +105,37 @@ export class MeshBuilder {
     this.parts.push(g);
   }
 
+  private recordSolid(g: THREE.BufferGeometry): void {
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    g.computeBoundingBox();
+    const box = g.boundingBox;
+    if (!box) return;
+    const size = box.getSize(_ab);
+    if (Math.max(size.x, size.y, size.z) < this.solidMin) return;
+    // Non-indexed parts repeat every corner; dedupe at 1 cm before striding.
+    const seen = new Set<string>();
+    const unique: number[] = [];
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const key = `${Math.round(x * 100)},${Math.round(y * 100)},${Math.round(z * 100)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(x, y, z);
+    }
+    const n = unique.length / 3;
+    const stride = Math.max(1, Math.ceil(n / HULL_POINTS));
+    const out = new Float32Array(Math.ceil(n / stride) * 3);
+    let k = 0;
+    for (let i = 0; i < n; i += stride) {
+      out[k++] = unique[i * 3];
+      out[k++] = unique[i * 3 + 1];
+      out[k++] = unique[i * 3 + 2];
+    }
+    this.solids.push(out);
+  }
+
   get empty(): boolean {
     return this.parts.length === 0;
   }
@@ -114,8 +162,25 @@ export class MeshBuilder {
     if (computeNormals) merged.computeVertexNormals();
     merged.computeBoundingSphere();
     merged.computeBoundingBox();
+    if (this.solids.length > 0) merged.userData.solids = this.solids.splice(0);
     return merged;
   }
+}
+
+/** Collision hulls a builder recorded, transformed to world space by `matrix`. */
+export function takeSolids(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): Float32Array[] {
+  const solids = geometry.userData.solids as Float32Array[] | undefined;
+  if (!solids) return [];
+  delete geometry.userData.solids;
+  const out: Float32Array[] = [];
+  for (const points of solids) {
+    const copy = new Float32Array(points);
+    for (let i = 0; i < copy.length; i += 3) {
+      _a.fromArray(copy, i).applyMatrix4(matrix).toArray(copy, i);
+    }
+    out.push(copy);
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */

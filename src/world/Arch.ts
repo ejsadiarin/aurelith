@@ -45,7 +45,8 @@ export class Arch {
   private readonly baseZ = CROWN_POS.z;
   private readonly baseY: number;
   private readonly base: THREE.Matrix4;
-  private readonly stone = new MeshBuilder();
+  /** Solid parts become static collision hulls (#5). */
+  private readonly stone = new MeshBuilder({ solids: 0.3 });
   private readonly gold = new MeshBuilder();
   private readonly goldMaterial: THREE.MeshStandardMaterial;
   private readonly cloth = new ClothBatch();

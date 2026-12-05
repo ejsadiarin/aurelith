@@ -13,6 +13,7 @@ import './ui/settings.css';
 import { Game, type GameOptions, type QualityPreset } from './core/Game';
 import { setSeed } from './core/rng';
 import type { ClassId, HeroId } from './game/types';
+import { initPhysics } from './physics/Physics';
 
 /** Real boot progress (#4): world built → fonts → boot assets → shader warm-up. */
 function setBootProgress(ratio: number, label: string): void {
@@ -88,6 +89,9 @@ async function boot(): Promise<void> {
 
   try {
     const flags = parseFlags();
+    setBootProgress(0.04, 'Waking the old laws');
+    // Rapier's WASM (#5) must be ready before the world builds its colliders.
+    await initPhysics();
     setBootProgress(0.08, 'Raising the valley');
     // Let the progress bar paint before the synchronous world build.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));

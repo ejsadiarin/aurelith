@@ -99,7 +99,8 @@ export class Shrines {
   readonly group = new THREE.Group();
   private readonly terrain: Terrain;
   private readonly states: Record<ShrineId, ShrineState> = {} as Record<ShrineId, ShrineState>;
-  private readonly stone = new MeshBuilder();
+  /** Solid parts become static collision hulls (#5). */
+  private readonly stone = new MeshBuilder({ solids: 0.3 });
   private readonly gold = new MeshBuilder();
   private readonly cloth = new ClothBatch();
   private readonly moteUniforms: Record<string, THREE.IUniform>;

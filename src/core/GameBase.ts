@@ -380,7 +380,8 @@ export class GameBase {
   protected async attachHero(): Promise<void> {
     if (!(await this.mage.attachAssets(this.assets))) return;
     this.mage.staffOrb.userData.noLod = true;
-    this.mage.setGroundSampler((x, z) => this.world.heightAt(x, z));
+    // Foot IK plants on decks and steps too (#5), not only the terrain.
+    this.mage.setGroundSampler((x, z) => this.world.groundAt(x, z, this.playerPos.y));
     this.mageLod = new DetailLod(this.mage.root, 0.09);
     pruneShadowCasters(this.mage.root, 60);
   }
@@ -447,6 +448,8 @@ export class GameBase {
         geometries: perf.geometries,
         textures: perf.textures,
         heapMb: perf.heapMb,
+        physicsMs: this.world.physics.stats.stepMs,
+        bodies: this.world.physics.stats.bodies,
       },
       performance.now(),
     );
@@ -796,6 +799,25 @@ export class GameBase {
   protected cancelCleave(): void {}
   protected clearTarget(): void {}
   protected groundAlongRay(ray: THREE.Ray): THREE.Vector3 | null { void ray; return null; }
+
+  /** Physics debug/test surface (#5): world stats and queries, plus click-to-move. */
+  debugPhysics(): ReturnType<World['physicsDebug']> & {
+    walkTo: (x: number, z: number) => void;
+    shove: (id: number, dx: number, dz: number, knockback: number) => boolean;
+  } {
+    return {
+      ...this.world.physicsDebug(),
+      walkTo: (x: number, z: number) => {
+        this.moveTarget = new THREE.Vector3(x, this.world.heightAt(x, z), z);
+      },
+      shove: (id: number, dx: number, dz: number, knockback: number) => {
+        const enemy = this.enemies.all.find((entry) => entry.id === id);
+        if (!enemy) return false;
+        this.enemies.react(enemy, new THREE.Vector3(dx, 0, dz).normalize(), knockback, 0, 0);
+        return true;
+      },
+    };
+  }
 
   /** Per-entity hero hitstop (#6); the camera keeps moving at real dt. */
   freezeHero(seconds: number): void {

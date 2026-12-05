@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { PAL } from './palette';
 import type { Terrain } from './Terrain';
 import { DebrisField } from './Debris';
+import { LAYER, type Physics, type Rapier } from '../physics/Physics';
 import {
   MeshBuilder,
+  takeSolids,
   drumGeometry,
   rockGeometry,
   taperedLimbGeometry,
@@ -170,6 +172,9 @@ interface Prop {
   hitTilt: number;
   hitWobble: number;
   alive: boolean;
+  /** World-space collision hulls (#5); empty for trees (trunk cylinder instead). */
+  solids: Float32Array[];
+  colliders: Rapier.Collider[];
 }
 
 const _moss = new THREE.Color(PAL.moss);
@@ -324,7 +329,7 @@ function buildTree(scale: number, variant: number, seed: number): THREE.BufferGe
 }
 
 function buildBoulder(scale: number, variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder();
+  const b = new MeshBuilder({ solids: 0.3 });
   const rnd = mulberry32(seed);
   const count = variant === 1 ? 3 : variant === 2 ? 4 : 2;
   for (let i = 0; i < count; i++) {
@@ -351,7 +356,7 @@ function buildBoulder(scale: number, variant: number, seed: number): THREE.Buffe
 }
 
 function buildPillar(scale: number, variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder();
+  const b = new MeshBuilder({ solids: 0.3 });
   const drums = variant === 2 ? 2 : 3;
   b.add(new THREE.BoxGeometry(1.35, 0.28, 1.35), PAL.stoneWarm, {
     matrix: trs(0, 0.14, 0, seed * 0.4),
@@ -396,7 +401,7 @@ function buildPillar(scale: number, variant: number, seed: number): THREE.Buffer
 
 /** A dry-stone wall bay: coursed blocks on a footing, one capstone row. */
 function buildWall(scale: number, variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder();
+  const b = new MeshBuilder({ solids: 0.3 });
   const rnd = mulberry32(seed);
   const length = 3.4 * scale;
   const depth = 0.72 * scale;
@@ -433,7 +438,7 @@ function buildWall(scale: number, variant: number, seed: number): THREE.BufferGe
 }
 
 function buildHut(scale: number, variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder();
+  const b = new MeshBuilder({ solids: 0.3 });
   const rnd = mulberry32(seed);
   if (variant === 0) {
     // Round stone-and-thatch cottage, one wall bay collapsed.
@@ -695,6 +700,7 @@ export class Destruction {
   readonly group = new THREE.Group();
   readonly debris: DebrisField;
   private readonly terrain: Terrain;
+  private readonly physics: Physics;
   private readonly flora: GroundDecor;
   private readonly material: THREE.MeshStandardMaterial;
   private readonly props: Prop[] = [];
@@ -703,10 +709,12 @@ export class Destruction {
 
   constructor(
     terrain: Terrain,
+    physics: Physics,
     flora: GroundDecor | null,
     placements: readonly Placement[] = VALLEY_PLACEMENTS,
   ) {
     this.terrain = terrain;
+    this.physics = physics;
     this.flora = flora ?? NO_DECOR;
     this.group.name = 'DestructibleValley';
     this.material = new THREE.MeshStandardMaterial({
@@ -716,8 +724,8 @@ export class Destruction {
       metalness: 0.015,
       dithering: true,
     });
-    this.debris = new DebrisField(terrain);
-    this.group.add(this.debris.mesh);
+    this.debris = new DebrisField(terrain, physics);
+    this.group.add(this.debris.group);
 
     for (const p of placements) {
       const gy = terrain.heightAt(p.x, p.z);
@@ -776,6 +784,8 @@ export class Destruction {
       mesh.receiveShadow = true;
       mesh.name = `destructible-${p.kind}-${p.seed}`;
       this.group.add(mesh);
+      mesh.updateMatrix();
+      const solids = takeSolids(geometry, mesh.matrix);
 
       const rubbleGeo = buildRubble(p.kind, radius, p.seed);
       const rubble = new THREE.Mesh(rubbleGeo, this.material);
@@ -808,8 +818,30 @@ export class Destruction {
         hitTilt: 0,
         hitWobble: 0,
         alive: true,
+        solids,
+        colliders: [],
       });
     }
+    for (const prop of this.props) this.addColliders(prop);
+  }
+
+  /** Standing props block walkers and debris (#5): hulls, or a trunk for trees. */
+  private addColliders(prop: Prop): void {
+    this.removeColliders(prop);
+    if (prop.kind === 'tree') {
+      const gy = this.terrain.heightAt(prop.x, prop.z);
+      prop.colliders.push(this.physics.addCylinder(prop.x, gy - 0.3, prop.z, 0.36 * (prop.radius / 0.95), prop.height * 0.55 + 0.3, LAYER.PROP));
+      return;
+    }
+    for (const points of prop.solids) {
+      const collider = this.physics.addHull(points, LAYER.PROP);
+      if (collider) prop.colliders.push(collider);
+    }
+  }
+
+  private removeColliders(prop: Prop): void {
+    for (const collider of prop.colliders) this.physics.removeCollider(collider);
+    prop.colliders.length = 0;
   }
 
   setQuality(scale: number): void {
@@ -833,6 +865,34 @@ export class Destruction {
 
   get activeDebris(): number {
     return this.debris.activeCount;
+  }
+
+  /**
+   * World AABBs of every prop's colliders in the body band (debug/tests, #5):
+   * hull points between a step (0.45 m) and 1.8 m above the prop's base.
+   * Roof eaves overhead and fallen thatch underfoot (both passable) don't count.
+   */
+  propBounds(): Array<{ kind: string; alive: boolean; min: number[]; max: number[] }> {
+    return this.props.map((prop) => {
+      const min = [Infinity, Infinity, Infinity];
+      const max = [-Infinity, -Infinity, -Infinity];
+      const base = this.terrain.heightAt(prop.x, prop.z);
+      for (const points of prop.solids) {
+        for (let i = 0; i < points.length; i += 3) {
+          if (points[i + 1] > base + 1.8 || points[i + 1] < base + 0.45) continue;
+          for (let k = 0; k < 3; k++) {
+            min[k] = Math.min(min[k], points[i + k]);
+            max[k] = Math.max(max[k], points[i + k]);
+          }
+        }
+      }
+      if (prop.kind === 'tree') {
+        const r = 0.36 * (prop.radius / 0.95);
+        min.splice(0, 3, prop.x - r, -Infinity, prop.z - r);
+        max.splice(0, 3, prop.x + r, Infinity, prop.z + r);
+      }
+      return { kind: prop.kind, alive: prop.alive, min, max };
+    });
   }
 
   /** The nearest standing prop under a ground click, if any. */
@@ -869,6 +929,16 @@ export class Destruction {
     options: DestructionOptions = {},
   ): number {
     let hits = 0;
+    // Existing rubble scatters from the blast (Starfall, Purple, Rasengan, novas).
+    this.debris.blast(
+      center.x,
+      this.terrain.heightAt(center.x, center.z) + 0.2,
+      center.z,
+      radius * 1.35 + 1,
+      options.heavy ? 9 : 5,
+      options.pushX ?? 0,
+      options.pushZ ?? 0,
+    );
     for (const prop of this.props) {
       if (!prop.alive) continue;
       const dx = prop.x - center.x;
@@ -920,6 +990,13 @@ export class Destruction {
     const dz = to.z - from.z;
     const lengthSq = dx * dx + dz * dz;
     let hits = 0;
+    const len = Math.sqrt(lengthSq) || 1;
+    for (let i = 1; i <= 3; i++) {
+      const t = i / 3;
+      const x = from.x + dx * t;
+      const z = from.z + dz * t;
+      this.debris.blast(x, this.terrain.heightAt(x, z) + 0.2, z, width + 1.5, 4, (dx / len) * 5, (dz / len) * 5);
+    }
     for (const prop of this.props) {
       if (!prop.alive) continue;
       let t = lengthSq > 0.0001 ? ((prop.x - from.x) * dx + (prop.z - from.z) * dz) / lengthSq : 0;
@@ -972,6 +1049,12 @@ export class Destruction {
     const path = cleanPath(points);
     const reach = Number.isFinite(width) && width > 0 ? width : 0;
     let hits = 0;
+    // A slash throws rubble out along its normal (both sides of the cut).
+    // (A radial blast centred on the cut line pushes along its normal.)
+    for (let i = 0; i < path.length; i += Math.max(1, Math.floor(path.length / 6))) {
+      const a = path[i];
+      this.debris.blast(a.x, this.terrain.heightAt(a.x, a.z) + 0.15, a.z, reach + 1.4, 5.5);
+    }
     if (path.length > 0) {
       for (const prop of this.props) {
         if (!prop.alive) continue;
@@ -1046,6 +1129,11 @@ export class Destruction {
     const fx = Math.sin(facing);
     const fz = Math.cos(facing);
     let hits = 0;
+    {
+      const x = origin.x + fx * radius * 0.5;
+      const z = origin.z + fz * radius * 0.5;
+      this.debris.blast(x, this.terrain.heightAt(x, z) + 0.2, z, radius * 0.75 + 1, 5, fx * 6, fz * 6);
+    }
     for (const prop of this.props) {
       if (!prop.alive) continue;
       const dx = prop.x - origin.x;
@@ -1078,6 +1166,7 @@ export class Destruction {
       height: 0.3,
       life: 7.5,
       splinter: 0.25,
+      material: 'earth',
     });
   }
 
@@ -1132,6 +1221,7 @@ export class Destruction {
   private breakProp(prop: Prop, heavy: boolean): void {
     prop.alive = false;
     prop.mesh.visible = false;
+    this.removeColliders(prop);
     const gy = this.terrain.heightAt(prop.x, prop.z);
     prop.rubble.position.y = gy + 0.01;
     prop.rubble.visible = true;
@@ -1152,6 +1242,7 @@ export class Destruction {
         height: prop.height * 0.75,
         life: 10,
         splinter: 0.42,
+        material: 'wood',
       });
       this.debris.spawn({
         x: prop.x,
@@ -1166,6 +1257,7 @@ export class Destruction {
         height: prop.height * 0.5,
         life: 8.5,
         splinter: 0.55,
+        material: 'leaf',
       });
     } else if (prop.kind === 'hut') {
       this.debris.spawn({
@@ -1181,6 +1273,7 @@ export class Destruction {
         height: prop.height * 0.7,
         life: 11.5,
         splinter: 0.35,
+        material: 'stone',
       });
       this.debris.spawn({
         x: prop.x,
@@ -1195,6 +1288,21 @@ export class Destruction {
         height: prop.height * 0.4,
         life: 10,
         splinter: 0.62,
+        material: 'wood',
+      });
+      // Roof tiles slide off the collapsing hut.
+      this.debris.spawn({
+        x: prop.x,
+        y: gy + prop.height * 0.8,
+        z: prop.z,
+        count: Math.round(16 * q),
+        colors: [0x9a6a3a, 0x7c5a3c, PAL.leafAmber, 0xa8784a],
+        speed: 3.6,
+        up: 4.2,
+        size: 0.3,
+        spread: 1.8,
+        height: 0.4,
+        material: 'tile',
       });
     } else {
       const count = Math.round(prop.debrisCount * q);
@@ -1211,6 +1319,7 @@ export class Destruction {
         height: prop.height * 0.65,
         life: 10,
         splinter: 0.18,
+        material: 'stone',
       });
     }
 
@@ -1272,6 +1381,12 @@ export class Destruction {
       prop.mesh.rotation.set(0, prop.yaw, 0);
       prop.mesh.position.y = this.terrain.heightAt(prop.x, prop.z) - 0.04;
       prop.rubble.visible = false;
+      this.addColliders(prop);
     }
+  }
+
+  dispose(): void {
+    for (const prop of this.props) this.removeColliders(prop);
+    this.debris.dispose();
   }
 }

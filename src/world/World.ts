@@ -17,6 +17,8 @@ import { Atmosphere } from './Atmosphere';
 import { Crags } from './Crags';
 import { Shrines, type ShrineId } from './Shrines';
 import { TrainingArena } from './TrainingArena';
+import { takeSolids } from './geometry';
+import { CharacterMover, LAYER, Physics } from '../physics/Physics';
 import {
   Destruction,
   type BreakableTarget,
@@ -62,6 +64,10 @@ export class World {
   private readonly atmosphere: Atmosphere;
   private readonly crags: Crags;
   private readonly destruction: Destruction;
+  /** The valley's Rapier world (#5); the Training Grounds own their own. */
+  private readonly valleyPhysics: Physics;
+  private readonly movers = new Map<Physics, CharacterMover>();
+  private debugPhysics = false;
   private arena: TrainingArena | null = null;
   private zoneId: WorldZone = 'valley';
   private qualityScale = 1;
@@ -129,6 +135,8 @@ export class World {
     this.terrainField = new Terrain();
     this.terrain = this.terrainField.mesh;
     this.group.add(this.terrain);
+    this.valleyPhysics = new Physics();
+    this.valleyPhysics.attachTerrain(this.terrainField);
 
     /* Scenery ------------------------------------------------------- */
     this.sky = new Sky();
@@ -155,7 +163,7 @@ export class World {
     this.crags = new Crags(this.terrainField);
     this.group.add(this.crags.group);
 
-    this.destruction = new Destruction(this.terrainField, this.flora);
+    this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora);
     this.group.add(this.destruction.group);
 
     this.valleyGroups = [
@@ -169,6 +177,8 @@ export class World {
       this.crags.group,
       this.destruction.group,
     ];
+
+    this.buildStaticColliders();
 
     /* Locations ----------------------------------------------------- */
     const ground = (x: number, z: number): number => this.terrainField.heightAt(x, z);
@@ -188,6 +198,136 @@ export class World {
     this.update(0, 0, this.locations.start);
   }
 
+  /**
+   * Static scenery colliders (#5): every solid part the ruins, shrines, arch
+   * and crag builders recorded becomes a convex hull; the grove trees get
+   * trunk cylinders. Water has none.
+   */
+  private buildStaticColliders(): void {
+    const physics = this.valleyPhysics;
+    this.group.updateMatrixWorld(true);
+    let hulls = 0;
+    for (const root of [this.ruins.group, this.shrines.group, this.arch.group, this.crags.group]) {
+      root.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        for (const points of takeSolids(object.geometry, object.matrixWorld)) {
+          if (physics.addHull(points, LAYER.STATIC)) hulls++;
+        }
+      });
+    }
+    for (const base of this.flora.treeBases) {
+      const y = this.terrainField.heightAt(base.x, base.z);
+      physics.addCylinder(base.x, y - 0.4, base.z, base.r * (base.r > 2 ? 0.68 : 0.45), base.r > 2 ? 6 : 3.2, LAYER.STATIC);
+    }
+    this.staticHulls = hulls;
+  }
+
+  /** Static hull count, for the debug readout. */
+  staticHulls = 0;
+
+  /** The active zone's physics world. */
+  get physics(): Physics {
+    return this.arena && this.zoneId === 'training' ? this.arena.physics : this.valleyPhysics;
+  }
+
+  /** The player's kinematic body in the active zone (created on first use per zone). */
+  get playerMover(): CharacterMover {
+    const physics = this.physics;
+    let mover = this.movers.get(physics);
+    if (!mover) {
+      mover = new CharacterMover(physics, 0.38, 1.75, 0.36, LAYER.PLAYER, LAYER.DEBRIS);
+      this.movers.set(physics, mover);
+    }
+    return mover;
+  }
+
+  /** Shared enemy movement probes, one per (rounded) radius per zone. */
+  enemyMover(radius: number): CharacterMover {
+    const physics = this.physics;
+    const r = Math.max(0.3, Math.min(1.6, Math.round(radius * 5) / 5));
+    const key = `enemy-${r}`;
+    const cache = this.enemyMovers.get(physics) ?? new Map<string, CharacterMover>();
+    this.enemyMovers.set(physics, cache);
+    let mover = cache.get(key);
+    if (!mover) {
+      // Probes never collide in the simulation (membership only for queries).
+      mover = new CharacterMover(physics, r, Math.max(1.2, r * 2.2), 0.3, LAYER.ENEMY, 0);
+      cache.set(key, mover);
+    }
+    return mover;
+  }
+
+  private readonly enemyMovers = new Map<Physics, Map<string, CharacterMover>>();
+
+  /**
+   * Walkable ground under a character at height `fromY`: the terrain, or a
+   * static surface (bridge deck, dais, step, slab) up to a step above the feet.
+   */
+  groundAt(x: number, z: number, fromY: number): number {
+    const terrain = this.heightAt(x, z);
+    if (fromY - terrain > 12) return terrain;
+    const surface = this.physics.surfaceBelow(x, z, fromY + 0.38, 4.4);
+    return surface > terrain ? surface : terrain;
+  }
+
+  /** Debug/test surface for physics (#5): stats, prop bounds, ray queries. */
+  physicsDebug(): {
+    stats: () => Record<string, number>;
+    toggle: (on?: boolean) => boolean;
+    props: () => Array<{ kind: string; alive: boolean; min: number[]; max: number[] }>;
+    raycast: (origin: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, max?: number) => number[] | null;
+    groundAt: (x: number, z: number, fromY: number) => number;
+    spawnDebris: (x: number, z: number, count: number, material?: 'stone' | 'earth' | 'wood' | 'tile' | 'leaf') => number;
+    reset: () => void;
+  } {
+    return {
+      stats: () => {
+        const physics = this.physics;
+        const destruction = this.activeDestruction;
+        return {
+          ...physics.stats,
+          debris: destruction.activeDebris,
+          debrisBodies: destruction.debris.bodyCount,
+          staticHulls: this.staticHulls,
+          worldBodies: physics.world.bodies.len(),
+          worldColliders: physics.world.colliders.len(),
+        };
+      },
+      toggle: (on) => this.togglePhysicsDebug(on),
+      props: () => this.activeDestruction.propBounds(),
+      raycast: (origin, dir, max = 200) => {
+        const d = new THREE.Vector3(dir.x, dir.y, dir.z).normalize();
+        const hit = this.physics.raycast(new THREE.Vector3(origin.x, origin.y, origin.z), d, max);
+        return hit ? hit.point.toArray() : null;
+      },
+      groundAt: (x, z, fromY) => this.groundAt(x, z, fromY),
+      spawnDebris: (x, z, count, material = 'stone') =>
+        this.activeDestruction.debris.spawn({
+          x,
+          y: this.heightAt(x, z) + 1.2,
+          z,
+          count,
+          colors: [0x9a8f7e, 0x857a68, 0xb3a58a, 0x6f6455],
+          material,
+          spread: 2.2,
+          height: 2.5,
+        }),
+      reset: () => this.resetDestruction(),
+    };
+  }
+
+  /** `?debug=1` → P toggles the collider wireframe. */
+  togglePhysicsDebug(on = !this.debugPhysics): boolean {
+    this.debugPhysics = on;
+    for (const physics of [this.valleyPhysics, this.arena?.physics]) {
+      if (!physics) continue;
+      const lines = physics.debugObject();
+      if (!lines.parent) this.group.add(lines);
+      lines.visible = on && physics === this.physics;
+    }
+    return on;
+  }
+
   get zone(): WorldZone {
     return this.zoneId;
   }
@@ -201,6 +341,7 @@ export class World {
     if (zone === this.zoneId) return;
     if (zone === 'training' && !this.arena) {
       this.arena = new TrainingArena();
+      if (this.debugPhysics) this.group.add(this.arena.physics.debugObject());
       this.arena.setQuality(this.qualityScale);
       this.arena.setDebrisBudget(this.debrisBudget);
       this.group.add(this.arena.group);
@@ -209,6 +350,7 @@ export class World {
     const valley = zone === 'valley';
     for (const object of this.valleyGroups) object.visible = valley;
     if (this.arena) this.arena.group.visible = !valley;
+    if (this.debugPhysics) this.togglePhysicsDebug(true);
   }
 
   /** Where a run in the current zone begins. */
@@ -317,6 +459,7 @@ export class World {
     if (this.arena && this.zoneId === 'training') {
       this.arena.update(dt, elapsed);
     } else {
+      this.valleyPhysics.step(dt);
       this.terrainField.update(elapsed);
       this.water.update(elapsed);
       this.flora.update(elapsed);

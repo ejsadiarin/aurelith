@@ -652,8 +652,12 @@ export class Terrain {
   private readonly positionAttr: THREE.BufferAttribute;
   private readonly colorAttr: THREE.BufferAttribute;
   private readonly normalAttr: THREE.BufferAttribute;
+  private readonly reshapeListeners: Array<() => void> = [];
 
   readonly layout: TerrainLayout;
+  /** Grid cells per side and world size, for the physics heightfield (#5). */
+  readonly segments = TERRAIN_SEG;
+  readonly size = TERRAIN_SIZE;
 
   constructor(layout: TerrainLayout = VALLEY_LAYOUT) {
     this.layout = layout;
@@ -1042,6 +1046,7 @@ export class Terrain {
     }
 
     this.rebuildCells(cellMinI, cellMaxI, cellMinJ, cellMaxJ);
+    this.emitReshape();
     this.geometry.computeBoundingSphere();
     return true;
   }
@@ -1127,6 +1132,7 @@ export class Terrain {
       maxZ,
     });
     this.rebuildCells(cellMinI, cellMaxI, cellMinJ, cellMaxJ);
+    this.emitReshape();
     this.geometry.computeBoundingSphere();
     return true;
   }
@@ -1158,6 +1164,16 @@ export class Terrain {
     this.rebuildCells(0, this.seg - 1, 0, this.seg - 1);
     this.geometry.computeBoundingSphere();
     this.geometry.computeBoundingBox();
+    this.emitReshape();
+  }
+
+  /** Physics (#5) rebuilds its heightfield collider after every carve or reset. */
+  onReshape(listener: () => void): void {
+    this.reshapeListeners.push(listener);
+  }
+
+  private emitReshape(): void {
+    for (const listener of this.reshapeListeners) listener();
   }
 
   /** out[0] = ash darkening, out[1] = ember rim. */

@@ -207,7 +207,8 @@ export class Crags {
   readonly flightCeiling = 132;
 
   private readonly terrain: Terrain;
-  private readonly stone = new MeshBuilder();
+  /** Solid parts become static collision hulls (#5). */
+  private readonly stone = new MeshBuilder({ solids: 0.3 });
   private readonly scrub = new MeshBuilder();
 
   private readonly fineRocks: THREE.BufferGeometry[];

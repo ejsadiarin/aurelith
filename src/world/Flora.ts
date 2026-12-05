@@ -342,7 +342,8 @@ export class Flora {
   private readonly pixelScale: number;
   private readonly grassMaterial: THREE.MeshStandardMaterial;
   private readonly particleUniforms: Record<string, THREE.IUniform>[] = [];
-  private readonly treeBases: Array<{ x: number; z: number; r: number }> = [];
+  /** Trunk footprints (also the physics trunk colliders, #5). */
+  readonly treeBases: Array<{ x: number; z: number; r: number }> = [];
   private readonly blossomTrees: Array<{ x: number; y: number; z: number }> = [];
   private readonly flowerPoints: Array<{ x: number; y: number; z: number }> = [];
   private readonly densityMeshes: Array<{ mesh: THREE.InstancedMesh; full: number; floor: number; base: Float32Array }> = [];

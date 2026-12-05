@@ -30,6 +30,7 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { EncounterDirector } from './EncounterDirector';
+import { LAYER } from '../physics/Physics';
 
 /**
  * Keyboard/pointer/wheel intents, targeting, aim markers, ripples and click-to-move.
@@ -47,6 +48,11 @@ export class InputController extends EncounterDirector {
         return;
       }
       const action = this.bindings.action(event.code);
+      if (event.code === 'KeyP' && this.options.debugHud && !event.repeat) {
+        // ?debug=1 → P: Rapier collider wireframe (#5).
+        this.world.togglePhysicsDebug();
+        return;
+      }
       if (event.code === 'Escape') {
         const handled = this.ui.handleEscape();
         if (!handled && this.mode === 'playing') this.ui.openPanel('journal');
@@ -545,43 +551,26 @@ export class InputController extends EncounterDirector {
   }
 
   /**
-   * Heightfield ray march. The rendered terrain is a dense mesh; walking its
-   * triangles on every cursor move is needless. Sampling `heightAt` across the
-   * ray and refining the crossing is far cheaper and exact to the same surface.
+   * Where a screen ray meets the world (#5): Rapier's `castRay` against the
+   * terrain heightfield, scenery, props and debris, so clicks land on rubble
+   * and roofs too. Water has no collider; the ray passes to the bed.
    */
-
   protected groundAlongRay(ray: THREE.Ray): THREE.Vector3 | null {
     if (ray.direction.y > 0.02) return null;
-    let previous = 0.4;
-    let previousDiff = ray.origin.y - this.world.heightAt(ray.origin.x, ray.origin.z);
-    if (previousDiff < 0) previousDiff = 0.01;
-    const maxDistance = 165;
-    const coarseStep = 0.75;
-    for (let distance = previous + coarseStep; distance <= maxDistance; distance += coarseStep) {
-      const x = ray.origin.x + ray.direction.x * distance;
-      const z = ray.origin.z + ray.direction.z * distance;
-      if (Math.abs(x) > 108 || Math.abs(z) > 108) break;
-      const y = ray.origin.y + ray.direction.y * distance;
-      const diff = y - this.world.heightAt(x, z);
-      if (diff <= 0 && previousDiff > 0) {
-        let low = previous;
-        let high = distance;
-        for (let iteration = 0; iteration < 11; iteration += 1) {
-          const mid = (low + high) * 0.5;
-          const mx = ray.origin.x + ray.direction.x * mid;
-          const mz = ray.origin.z + ray.direction.z * mid;
-          const my = ray.origin.y + ray.direction.y * mid;
-          if (my - this.world.heightAt(mx, mz) > 0) low = mid;
-          else high = mid;
-        }
-        const hitX = ray.origin.x + ray.direction.x * high;
-        const hitZ = ray.origin.z + ray.direction.z * high;
-        return new THREE.Vector3(hitX, this.world.heightAt(hitX, hitZ), hitZ);
-      }
-      previous = distance;
-      previousDiff = diff;
+    const hit = this.world.physics.raycast(
+      ray.origin,
+      ray.direction,
+      165,
+      LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS,
+    );
+    if (!hit) return null;
+    if (hit.point.y - this.world.heightAt(hit.point.x, hit.point.z) > 2.6) {
+      // A canopy or roof high overhead: aim at the ground (and rubble) beneath instead.
+      const under = this.world.physics.raycast(ray.origin, ray.direction, 165, LAYER.TERRAIN | LAYER.DEBRIS);
+      if (under) hit.point.copy(under.point);
     }
-    return null;
+    if (Math.abs(hit.point.x) > 108 || Math.abs(hit.point.z) > 108) return null;
+    return hit.point;
   }
 
   protected selectEnemy(enemy: Enemy): void {

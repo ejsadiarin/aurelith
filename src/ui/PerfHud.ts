@@ -13,6 +13,9 @@ export interface PerfSample {
   geometries: number;
   textures: number;
   heapMb: number | null;
+  /** Physics (#5): last frame's step time, substeps and live bodies. */
+  physicsMs?: number;
+  bodies?: number;
 }
 
 const STYLE = `
@@ -51,6 +54,7 @@ export class PerfHud {
       `p50 ${sample.p50.toFixed(1)} · p95 ${sample.p95.toFixed(1)}\n` +
       `draw ${sample.drawCalls} · tri ${format(sample.triangles)}\n` +
       `geo ${sample.geometries} · tex ${sample.textures}\n` +
+      (sample.physicsMs !== undefined ? `phys ${sample.physicsMs.toFixed(2)} ms · ${sample.bodies ?? 0} bodies\n` : '') +
       `heap ${heap}`;
   }
 

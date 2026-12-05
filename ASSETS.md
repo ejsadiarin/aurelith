@@ -32,6 +32,12 @@ per-icon authors credited below and in the title-screen credits. No login-walled
 | `@fontsource/cormorant-garamond` | https://fontsource.org/fonts/cormorant-garamond | SIL Open Font License 1.1 |
 | `@fontsource-variable/manrope` | https://fontsource.org/fonts/manrope | SIL Open Font License 1.1 |
 
+## Code libraries (npm packages, bundled)
+
+| package | source | license | notes |
+| --- | --- | --- | --- |
+| `@dimforge/rapier3d-compat@0.21.0` | https://github.com/dimforge/rapier (`/typescript`) | Apache-2.0 | physics (#5); WASM inlined as base64, loaded as a lazy chunk at boot |
+
 ## Icon credits (CC BY 3.0)
 
 Ability, Tidal-form and utility icons are **original inline SVG** authored in `index.html` for
