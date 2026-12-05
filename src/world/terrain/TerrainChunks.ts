@@ -20,7 +20,7 @@ const SCRATCH = VERTS + 2;
 export const LOD_LEVELS = 4;
 const ROOT_LEVEL = LOD_LEVELS - 1;
 /** A node at `level` splits when the camera is closer than this (m). */
-const SPLIT = [0, 46, 120, 250];
+const SPLIT = [0, 42, 110, 236];
 /** Skirt drop per level (m): covers the worst LOD seam error. */
 const SKIRT = [0.6, 1.4, 3.2, 7];
 const POOL = 200;
@@ -43,6 +43,8 @@ interface ChunkNode {
 
 export interface ChunkStats {
   drawn: number;
+  /** Selected nodes inside the camera frustum: the terrain's draw calls. */
+  inView: number;
   drawnPerLevel: number[];
   cached: number;
   builds: number;
@@ -64,6 +66,7 @@ export class TerrainChunks {
   readonly group = new THREE.Group();
   readonly stats: ChunkStats = {
     drawn: 0,
+    inView: 0,
     drawnPerLevel: [0, 0, 0, 0],
     cached: 0,
     builds: 0,
@@ -105,7 +108,7 @@ export class TerrainChunks {
    * `budgetMs` per frame (the parent keeps showing until its children are
    * ready); `force` builds everything now (boot, teleports, captures).
    */
-  select(camera: THREE.Vector3, groundY: number, budgetMs = 4, force = false): void {
+  select(camera: THREE.Vector3, groundY: number, budgetMs = 4, force = false, frustum?: THREE.Frustum): void {
     this.frame++;
     this.camX = camera.x;
     this.camZ = camera.z;
@@ -129,6 +132,11 @@ export class TerrainChunks {
       perLevel[node.level]++;
     }
     this.stats.drawn = this.drawn.length;
+    if (frustum) {
+      let inView = 0;
+      for (const node of this.drawn) if (frustum.intersectsBox(node.geometry.boundingBox!)) inView++;
+      this.stats.inView = inView;
+    }
     // Spend what is left of the budget on nodes we'd like next.
     for (const key of this.queue) {
       if (this.budgetLeft <= 0) break;

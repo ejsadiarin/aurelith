@@ -867,6 +867,11 @@ export class GameBase {
   protected groundAlongRay(ray: THREE.Ray): THREE.Vector3 | null { void ray; return null; }
 
   /** Physics debug/test surface (#5): world stats and queries, plus click-to-move. */
+  /** Terrain v2 (#18): stats, carve, ground-cover samples, facets, edits. */
+  debugTerrain(): ReturnType<World['terrainDebug']> {
+    return this.world.terrainDebug();
+  }
+
   debugPhysics(): ReturnType<World['physicsDebug']> & {
     walkTo: (x: number, z: number) => void;
     shove: (id: number, dx: number, dz: number, knockback: number) => boolean;

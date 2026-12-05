@@ -1157,7 +1157,7 @@ export class Destruction {
       x,
       y: gy + 0.12,
       z,
-      count: Math.round(18 * this.quality),
+      count: Math.round(Math.min(70, 18 + radius * 3) * this.quality),
       colors: [PAL.soil, PAL.stone, PAL.stoneWarm, PAL.barkDeep, PAL.moss],
       speed: 4.4,
       up: 5.6,
@@ -1168,6 +1168,24 @@ export class Destruction {
       splinter: 0.25,
       material: 'earth',
     });
+    // Big craters break the bedrock: chunky ejecta rocks from the rim (#18).
+    if (radius > 3.5) {
+      this.debris.spawn({
+        x,
+        y: gy + 0.4,
+        z,
+        count: Math.round(Math.min(36, radius * 2.6) * this.quality),
+        colors: [PAL.stone, PAL.stoneWarm, PAL.cliff, PAL.soil],
+        speed: 3 + radius * 0.45,
+        up: 5 + radius * 0.5,
+        size: 0.3 + Math.min(0.5, radius * 0.04),
+        spread: radius * 0.8,
+        height: 0.5,
+        life: 10,
+        splinter: 0.1,
+        material: 'stone',
+      });
+    }
   }
 
   private applyDamage(prop: Prop, amount: number, heavy: boolean, color: number): void {

@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "AURELITH — a sunlit browser RPG",
+  "description": "AURELITH \u2014 a sunlit browser RPG",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
@@ -26,7 +26,8 @@
     "pose:pop": "tsx scripts/pose-pop.ts",
     "physics:check": "tsx scripts/physics-check.ts",
     "aim:check": "tsx scripts/skillshot-check.ts",
-    "input:check": "tsx scripts/input-check.ts"
+    "input:check": "tsx scripts/input-check.ts",
+    "terrain:check": "tsx scripts/terrain-check.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

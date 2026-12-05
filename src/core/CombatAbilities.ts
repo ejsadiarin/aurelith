@@ -883,8 +883,9 @@ export class CombatAbilities extends PlayerController {
       heavy: true,
       frame: charged ? 'critical' : 'magic',
       nova: charged,
-      craterRadius: 2.4 + ratio * 4.1,
-      craterDepth: 0.62 + ratio * 0.46,
+      // A full charge is a cataclysm (#18): up to a 14 m, 6 m deep bowl.
+      craterRadius: 2.4 + Math.pow(ratio, 1.5) * 11.6,
+      craterDepth: 0.62 + ratio * ratio * 5.38,
     });
     this.shake(0.24 + ratio * 0.3, 0.35 + ratio * 0.35);
     this.combatKick(2.2 + ratio * 4.2);

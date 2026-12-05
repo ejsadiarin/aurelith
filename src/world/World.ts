@@ -7,6 +7,7 @@ import {
   TREE_POS,
   WATERFALL_POS,
   Terrain,
+  type TerrainEdit,
 } from './Terrain';
 import { Sky } from './Sky';
 import { Water } from './Water';
@@ -18,6 +19,7 @@ import { Crags } from './Crags';
 import { Shrines, type ShrineId } from './Shrines';
 import { TrainingArena } from './TrainingArena';
 import { takeSolids } from './geometry';
+import { GroundSnap } from './GroundSnap';
 import { CharacterMover, LAYER, Physics } from '../physics/Physics';
 import {
   Destruction,
@@ -213,15 +215,84 @@ export class World {
         if (!(object instanceof THREE.Mesh)) return;
         for (const points of takeSolids(object.geometry, object.matrixWorld)) {
           if (physics.addHull(points, LAYER.STATIC)) hulls++;
+          this.protectFootprint(points);
         }
       });
     }
     for (const base of this.flora.treeBases) {
       const y = this.terrainField.heightAt(base.x, base.z);
       physics.addCylinder(base.x, y - 0.4, base.z, base.r * (base.r > 2 ? 0.68 : 0.45), base.r > 2 ? 6 : 3.2, LAYER.STATIC);
+      // Roots hold the ground: craters can't undercut a tree (#18).
+      this.terrainField.protect(base.x, base.z, base.r * 1.2, base.r * 1.2 + 3);
     }
     this.staticHulls = hulls;
+    // Ground cover follows craters and cuts instead of floating (#18).
+    this.groundSnap = new GroundSnap((x, z) => this.terrainField.heightAt(x, z));
+    this.groundSnap.registerTree(this.flora.group);
+    const snap = this.groundSnap;
+    this.terrainField.onReshape((minX, minZ, maxX, maxZ) => snap.resnap(minX, minZ, maxX, maxZ));
   }
+
+  /** Ground under a static solid is held so it never floats over a crater. */
+  private protectFootprint(points: Float32Array): void {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    let minY = Infinity;
+    for (let i = 0; i < points.length; i += 3) {
+      minX = Math.min(minX, points[i]);
+      maxX = Math.max(maxX, points[i]);
+      minY = Math.min(minY, points[i + 1]);
+      minZ = Math.min(minZ, points[i + 2]);
+      maxZ = Math.max(maxZ, points[i + 2]);
+    }
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    // Only parts that rest on the ground (not arches, lintels, floating stones).
+    if (minY > this.terrainField.heightAt(cx, cz) + 0.6) return;
+    const r = Math.hypot(maxX - minX, maxZ - minZ) / 2;
+    this.terrainField.protect(cx, cz, r, r + 2.5);
+  }
+
+  /** Terrain v2 surface for `window.__aurelith.terrain` (#18). */
+  terrainDebug(): {
+    stats: () => ReturnType<Terrain['stats']> & { zone: WorldZone; snap: GroundSnap['stats'] | null; size: number };
+    carve: (x: number, z: number, radius: number, depth: number) => { ok: boolean; ms: number; meshBytes: number; damageBytes: number; nodes: number };
+    sample: (x: number, z: number, radius: number, count?: number) => Array<{ x: number; z: number; error: number }>;
+    facets: (value?: number) => number;
+    edits: () => TerrainEdit[];
+    prepare: (force?: boolean) => void;
+  } {
+    return {
+      stats: () => ({
+        ...this.activeTerrain.stats(),
+        zone: this.zoneId,
+        snap: this.zoneId === 'valley' && this.groundSnap ? { ...this.groundSnap.stats } : null,
+        size: this.activeTerrain.size,
+      }),
+      carve: (x, z, radius, depth) => {
+        const terrain = this.activeTerrain;
+        terrain.resetUploadCounters();
+        const t0 = performance.now();
+        const ok = terrain.carveCrater(x, z, radius, depth);
+        const ms = performance.now() - t0;
+        const stats = terrain.stats();
+        return { ok, ms, meshBytes: stats.chunks?.lastEditBytes ?? 0, damageBytes: stats.damageUploadBytes, nodes: stats.chunks?.lastEditNodes ?? 0 };
+      },
+      sample: (x, z, radius, count = 200) => (this.zoneId === 'valley' && this.groundSnap ? this.groundSnap.sample(x, z, radius, count) : []),
+      facets: (value) => {
+        const material = this.activeTerrain.material;
+        if (value !== undefined) material.facets = value;
+        return material.facets;
+      },
+      edits: () => this.activeTerrain.edits.slice(),
+      prepare: (force = true) => this.prepareTerrain(force),
+    };
+  }
+
+  /** Ground-cover snapping (#18), for the harness. */
+  groundSnap: GroundSnap | null = null;
 
   /** Static hull count, for the debug readout. */
   staticHulls = 0;
@@ -479,11 +550,11 @@ export class World {
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
     this.sky.update(elapsed, focus);
     if (this.arena && this.zoneId === 'training') {
-      this.arena.update(dt, elapsed, focus, this.viewCamera?.position);
+      this.arena.update(dt, elapsed, focus, this.viewCamera ?? undefined);
     } else {
       this.valleyPhysics.focusTerrain(focus.x, focus.z);
       this.valleyPhysics.step(dt);
-      this.terrainField.update(elapsed, this.viewCamera?.position);
+      this.terrainField.update(elapsed, this.viewCamera ?? undefined);
       this.water.update(elapsed);
       this.flora.update(elapsed);
       this.ruins.update(elapsed);

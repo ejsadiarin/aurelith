@@ -713,7 +713,8 @@ export class Terrain {
   private readonly craters: TerrainCrater[] = [];
   private readonly cuts: TerrainCut[] = [];
   private readonly editLog: TerrainEdit[] = [];
-  private readonly protectedDiscs: Array<[number, number, number, number]> = [];
+  /** Protected discs bucketed by 16 m cell (static scenery can be hundreds). */
+  private readonly protectedCells = new Map<number, Array<[number, number, number, number]>>();
   private readonly reshapeListeners: ReshapeListener[] = [];
   private readonly damage: WorldField;
   private render: { material: TerrainMaterial; chunks: TerrainChunks; mask: WorldField; paint: WorldField } | null = null;
@@ -848,20 +849,20 @@ export class Terrain {
    * Pick LOD chunks for this camera. `force` builds every missing chunk now
    * (boot, zone swaps, teleports, screenshots) instead of within the budget.
    */
-  prepareView(camera: THREE.Vector3, force = false, budgetMs = 4): void {
+  prepareView(camera: THREE.Vector3, force = false, budgetMs = 4, frustum?: THREE.Frustum): void {
     const render = this.ensureRender();
     // A teleport or zone swap: show full detail at once rather than pop in.
     const jump = Math.hypot(camera.x - this.lastView.x, camera.z - this.lastView.z) > 40;
     this.lastView.copy(camera);
-    render.chunks.select(camera, this.heightAt(camera.x, camera.z), budgetMs, force || jump);
+    render.chunks.select(camera, this.heightAt(camera.x, camera.z), budgetMs, force || jump, frustum);
   }
 
   private readonly lastView = new THREE.Vector3(Infinity, 0, Infinity);
 
-  update(elapsed: number, camera?: THREE.Vector3): void {
+  update(elapsed: number, camera?: THREE.Camera): void {
     const render = this.ensureRender();
     render.material.update(elapsed);
-    if (camera) this.prepareView(camera);
+    if (camera) this.prepareView(camera.position, false, 4, frustumOf(camera));
   }
 
   /* Height ------------------------------------------------------------- */
@@ -948,22 +949,28 @@ export class Terrain {
    * roots, static scenery): craters there are damped so nothing floats.
    */
   protect(x: number, z: number, inner: number, outer: number): void {
-    this.protectedDiscs.push([x, z, inner, outer]);
+    const disc: [number, number, number, number] = [x, z, inner, outer];
+    const c0 = Math.floor((x - outer) / PROTECT_CELL);
+    const c1 = Math.floor((x + outer) / PROTECT_CELL);
+    const r0 = Math.floor((z - outer) / PROTECT_CELL);
+    const r1 = Math.floor((z + outer) / PROTECT_CELL);
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const key = protectKey(c, r);
+        let list = this.protectedCells.get(key);
+        if (!list) {
+          list = [];
+          this.protectedCells.set(key, list);
+        }
+        list.push(disc);
+      }
+    }
   }
 
   private craterDepthScale(x: number, z: number): number {
-    let scale = 1;
-    for (const discs of [this.layout.pads, this.protectedDiscs]) {
-      for (const [px, pz, inner, outer] of discs) {
-        const dx = x - px;
-        const dz = z - pz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > outer * outer) continue;
-        const d = Math.sqrt(d2);
-        if (d < inner) scale = Math.min(scale, 0.18);
-        else scale = Math.min(scale, 1 - (1 - smoothstep(inner, outer, d)) * 0.72);
-      }
-    }
+    let scale = discScale(this.layout.pads, x, z, 1);
+    const cell = this.protectedCells.get(protectKey(Math.floor(x / PROTECT_CELL), Math.floor(z / PROTECT_CELL)));
+    if (cell) scale = discScale(cell, x, z, scale);
     // Lake and stream beds deepen, but gently: the water must stay in them.
     if (this.waterMask(x, z, 0.5) > 0.25) scale = Math.min(scale, 0.45);
     return scale;
@@ -1270,6 +1277,38 @@ export class Terrain {
     }
     this.damage.dispose();
   }
+}
+
+const _frustum = new THREE.Frustum();
+const _viewProj = new THREE.Matrix4();
+
+function frustumOf(camera: THREE.Camera): THREE.Frustum {
+  _viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  return _frustum.setFromProjectionMatrix(_viewProj);
+}
+
+const PROTECT_CELL = 16;
+
+function protectKey(c: number, r: number): number {
+  return (r + 1024) * 2048 + (c + 1024);
+}
+
+function discScale(
+  discs: ReadonlyArray<readonly [number, number, number, number]>,
+  x: number,
+  z: number,
+  scale: number,
+): number {
+  for (const [px, pz, inner, outer] of discs) {
+    const dx = x - px;
+    const dz = z - pz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > outer * outer) continue;
+    const d = Math.sqrt(d2);
+    if (d < inner) scale = Math.min(scale, 0.18);
+    else scale = Math.min(scale, 1 - (1 - smoothstep(inner, outer, d)) * 0.72);
+  }
+  return scale;
 }
 
 function writeMax(data: Uint8Array, o: number, r: number, g: number, b: number): void {

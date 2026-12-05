@@ -255,7 +255,7 @@ export class TrainingArena {
     return b.build();
   }
 
-  update(dt: number, elapsed: number, focus?: THREE.Vector3, camera?: THREE.Vector3): void {
+  update(dt: number, elapsed: number, focus?: THREE.Vector3, camera?: THREE.Camera): void {
     if (focus) this.physics.focusTerrain(focus.x, focus.z);
     this.physics.step(dt);
     this.terrain.update(elapsed, camera);

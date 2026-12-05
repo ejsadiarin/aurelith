@@ -59,6 +59,8 @@ export interface AurelithDebugApi {
   readonly aim: ReturnType<Game['debugAim']>;
   /** Physics (#5): `stats()`, `toggle()`, `props()`, `raycast(o, d)`, `groundAt(x, z, y)`, `walkTo(x, z)`. */
   readonly physics: ReturnType<Game['debugPhysics']>;
+  /** Terrain v2 (#18): `stats()`, `carve(x, z, r, d)`, `sample(x, z, r)`, `facets(v)`, `edits()`, `prepare()`. */
+  readonly terrain: ReturnType<Game['debugTerrain']>;
   feedback: {
     set: (name: string, patch: Record<string, unknown>) => void;
     stats: () => unknown;
@@ -102,6 +104,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get aim() {
       return game.debugAim();
+    },
+    get terrain() {
+      return game.debugTerrain();
     },
     get input() {
       return game.debugInput();

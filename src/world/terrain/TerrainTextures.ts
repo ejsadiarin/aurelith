@@ -196,13 +196,15 @@ export class WorldField {
     return [i0, j0, i1, j1];
   }
 
-  /** Queue rows j0..j1 for upload (full rows: WebGL row ranges). */
+  /**
+   * Queue rows j0..j1 for upload. three uploads each range as a single row
+   * (`texSubImage2D` of height 1), so every row is its own range.
+   */
   commitRows(j0: number, j1: number): void {
-    const start = j0 * this.width * 4;
-    const count = (j1 - j0 + 1) * this.width * 4;
-    this.texture.addUpdateRange(start, count);
+    const row = this.width * 4;
+    for (let j = j0; j <= j1; j++) this.texture.addUpdateRange(j * row, row);
     this.texture.needsUpdate = true;
-    this.uploadBytes += count;
+    this.uploadBytes += (j1 - j0 + 1) * row;
   }
 
   clear(): void {
