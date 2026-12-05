@@ -45,10 +45,15 @@ Checkpoint for a fresh agent session. Read `AGENTS.md` (`CLAUDE.md` is a symlink
 - The server is a GPU-less mini PC: Playwright Chromium renders WebGL with SwiftShader at ~4 fps,
   so `smoke` / `loco:metrics` / `physics:check` each take several minutes there. Run them **one at
   a time** (parallel SwiftShader load makes smoke flake).
-- `scripts/lib/harness.ts` → `launchChromium(software)`: `GPU_ARGS` currently
-  `--use-gl=egl --enable-gpu --ignore-gpu-blocklist …`. On a GPU machine, verify the page's
-  `WEBGL_debug_renderer_info` renderer is the real GPU (not "SwiftShader"); adjust the flags (e.g.
-  `--use-angle=gl` under WSLg/Mesa d3d12) and make them overridable by env if needed.
+- **Laptop (WSL2 + WSLg, RTX 4060):** headless Chromium only gets SwiftShader, so
+  `launchChromium()` auto-detects WSLg (`/dev/dxg` + `DISPLAY`) and launches **headed** with
+  `--use-angle=gl`, `GALLIUM_DRIVER=d3d12` (Mesa's D3D12 Gallium driver; without it Mesa picks
+  llvmpipe), vsync and the frame cap off. Renderer: `ANGLE (Microsoft Corporation, D3D12 (NVIDIA
+  GeForce RTX 4060 Laptop GPU), OpenGL 4.6)`. WSLg's vsync'd present caps a 1440×900 window near
+  20 fps whatever the GPU load, so fps on this route is uncapped throughput (good for before/after,
+  not absolute). Overrides: `AURELITH_CHROMIUM_ARGS`, `AURELITH_HEADED=1|0`,
+  `AURELITH_GPU=wslg|headless|software`. `launchChromium(true)` (smoke, hud-metrics) is still
+  SwiftShader. Test windows pop up on the Windows desktop while scripts run.
 - Deploys target the **server** (`scripts/deploy.sh` runs there). From another machine: push to
   `main`, then on the server `git pull && bash scripts/deploy.sh prod` (and `dev` after dependency
   changes) — or ssh in to do it. Never force-push.

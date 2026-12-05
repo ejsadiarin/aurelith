@@ -11,7 +11,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { which } from './lib/env';
-import { launchChromium, captureErrors, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { launchChromium, closeBrowser, captureErrors, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 interface Args {
   name: string;
@@ -105,7 +105,7 @@ async function main(): Promise<void> {
       process.exitCode = 1;
     }
   } finally {
-    await browser.close();
+    await closeBrowser(browser);
     await preview.stop();
   }
 }

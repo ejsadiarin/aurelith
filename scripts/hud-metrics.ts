@@ -8,7 +8,7 @@
  *   npx tsx scripts/hud-metrics.ts
  *   SMOKE_URL=http://100.117.44.99:4180 npx tsx scripts/hud-metrics.ts
  */
-import { launchChromium, captureErrors, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { launchChromium, closeBrowser, captureErrors, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 interface Metric {
   selector: string;
@@ -87,7 +87,7 @@ async function measure(
     );
     return { ...data, errors };
   } finally {
-    await browser.close();
+    await closeBrowser(browser);
   }
 }
 

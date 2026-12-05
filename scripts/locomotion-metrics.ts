@@ -14,7 +14,7 @@
  *   npx tsx scripts/locomotion-metrics.ts            # builds nothing; previews dist/
  *   SMOKE_URL=http://localhost:5173 npx tsx scripts/locomotion-metrics.ts
  */
-import { launchChromium, captureErrors, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { launchChromium, closeBrowser, captureErrors, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 interface Sample {
   speed: number;
@@ -212,7 +212,7 @@ async function main(): Promise<void> {
     console.log(failed ? 'LOCOMOTION FAIL' : 'LOCOMOTION PASS');
     if (failed) process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeBrowser(browser);
     await preview?.stop();
   }
 }

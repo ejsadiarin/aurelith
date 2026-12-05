@@ -10,7 +10,7 @@
  */
 import { mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { launchChromium, captureErrors, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { launchChromium, closeBrowser, captureErrors, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 interface Args {
   name: string;
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
       process.exitCode = 1;
     }
   } finally {
-    await browser.close();
+    await closeBrowser(browser);
     if (preview) await preview.stop();
   }
 }
