@@ -247,30 +247,30 @@ export class SliceField {
 
   /** Every target whose footprint the segment crosses (within `width`). */
   targetsAlong(ax: number, az: number, bx: number, bz: number, width: number, out: SliceTarget[] = []): SliceTarget[] {
-    const consider = (kind: 'source' | 'piece', index: number, x: number, z: number, radius: number, baseY: number, height: number): void => {
-      const dx = bx - ax;
-      const dz = bz - az;
-      const len2 = dx * dx + dz * dz;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const near = (x: number, z: number, radius: number): boolean => {
       let t = len2 > 1e-8 ? ((x - ax) * dx + (z - az) * dz) / len2 : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const px = ax + dx * t - x;
       const pz = az + dz * t - z;
-      if (px * px + pz * pz > (radius * 0.92 + width) ** 2) return;
-      out.push({ kind, index, x, z, radius, baseY, height });
+      return px * px + pz * pz <= (radius * 0.92 + width) ** 2;
     };
     for (let i = 0; i < this.sources.length; i++) {
       const s = this.sources[i];
-      if (this.promoted[i] || !s.available()) continue;
+      // Distance first: the ground query may generate far terrain (#20: thousands of scatter sources).
+      if (this.promoted[i] || !near(s.x, s.z, s.radius) || !s.available()) continue;
       // Buried roots (crags, columns sunk in turf) don't count: cut above ground.
       const ground = this.groundAt(s.x, s.z);
       const bottom = s.baseY ?? ground;
       const base = Math.max(bottom, ground);
-      consider('source', i, s.x, s.z, s.radius, base, Math.max(0.2, bottom + s.height - base));
+      out.push({ kind: 'source', index: i, x: s.x, z: s.z, radius: s.radius, baseY: base, height: Math.max(0.2, bottom + s.height - base) });
     }
     for (let i = 0; i < this.pieces.length; i++) {
       const p = this.pieces[i];
       const pos = p.mesh.position;
-      consider('piece', i, pos.x, pos.z, p.radius, pos.y - p.height * 0.5, p.height);
+      if (near(pos.x, pos.z, p.radius)) out.push({ kind: 'piece', index: i, x: pos.x, z: pos.z, radius: p.radius, baseY: pos.y - p.height * 0.5, height: p.height });
     }
     return out;
   }
@@ -921,19 +921,18 @@ export class SliceField {
         RAPIER.RigidBodyDesc.dynamic().setTranslation(cx, cy, cz).setLinearDamping(0.15).setAngularDamping(0.6).setCcdEnabled(radius < 0.3),
       );
     }
-    let desc = RAPIER.ColliderDesc.convexHull(hull);
-    if (!desc) {
-      const hx = Math.max(0.05, (b[3] - b[0]) * 0.5);
-      const hy = Math.max(0.05, (b[4] - b[1]) * 0.5);
-      const hz = Math.max(0.05, (b[5] - b[2]) * 0.5);
-      desc = RAPIER.ColliderDesc.cuboid(hx, hy, hz);
+    const box = (): Rapier.ColliderDesc =>
+      RAPIER.ColliderDesc.cuboid(Math.max(0.05, (b[3] - b[0]) * 0.5), Math.max(0.05, (b[4] - b[1]) * 0.5), Math.max(0.05, (b[5] - b[2]) * 0.5));
+    const finish = (desc: Rapier.ColliderDesc): Rapier.ColliderDesc =>
+      desc.setDensity(DENSITY[interior]).setFriction(SLICK_FRICTION).setRestitution(0.05).setCollisionGroups(groups(layer, filter));
+    let collider: Rapier.Collider;
+    try {
+      // The compat build computes the hull here; a near-flat sliver yields none (#20).
+      collider = world3.createCollider(finish(RAPIER.ColliderDesc.convexHull(hull) ?? box()), body);
+    } catch {
+      collider = world3.createCollider(finish(box()), body);
     }
-    desc
-      .setDensity(DENSITY[interior])
-      .setFriction(SLICK_FRICTION)
-      .setRestitution(0.05)
-      .setCollisionGroups(groups(layer, filter));
-    colliders.push(world3.createCollider(desc, body));
+    colliders.push(collider);
 
     const piece: Piece = {
       mesh,

@@ -300,7 +300,12 @@ export class Physics {
     const desc = RAPIER.ColliderDesc.convexHull(points);
     if (!desc) return null;
     desc.setFriction(friction).setCollisionGroups(groups(layer, ALL));
-    return this.world.createCollider(desc);
+    try {
+      return this.world.createCollider(desc);
+    } catch {
+      // The compat build computes the hull here; degenerate (flat) point sets have none.
+      return null;
+    }
   }
 
   /** A static triangle mesh (voxel terrain chunks, #23). */
