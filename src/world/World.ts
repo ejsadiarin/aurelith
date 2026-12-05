@@ -20,6 +20,8 @@ import { Shrines, type ShrineId } from './Shrines';
 import { TrainingArena } from './TrainingArena';
 import { takeSolids } from './geometry';
 import { GroundSnap } from './GroundSnap';
+import { applyZoneBounds } from './bounds';
+import { Veil } from './Veil';
 import type { SavedTerrainEdit, SavedWorld } from '../game/types';
 import { CharacterMover, LAYER, Physics } from '../physics/Physics';
 import {
@@ -59,6 +61,7 @@ export class World {
 
   private readonly terrainField: Terrain;
   private viewCamera: THREE.Camera | null = null;
+  private readonly veil: Veil;
   private readonly sky: Sky;
   private readonly water: Water;
   private readonly flora: Flora;
@@ -170,6 +173,9 @@ export class World {
     this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora);
     this.group.add(this.destruction.group);
 
+    this.veil = new Veil();
+    this.group.add(this.veil.mesh);
+
     this.valleyGroups = [
       this.terrain,
       this.water.group,
@@ -180,6 +186,7 @@ export class World {
       this.atmosphere.group,
       this.crags.group,
       this.destruction.group,
+      this.veil.mesh,
     ];
 
     this.buildStaticColliders();
@@ -443,6 +450,7 @@ export class World {
    * (hidden) so returning to the title is instant.
    */
   setZone(zone: WorldZone): void {
+    applyZoneBounds(zone);
     if (zone === this.zoneId) return;
     if (zone === 'training' && !this.arena) {
       this.arena = new TrainingArena();
@@ -595,6 +603,7 @@ export class World {
       this.arch.update(dt, elapsed);
       this.atmosphere.update(elapsed);
       this.destruction.update(dt, elapsed);
+      this.veil.update(elapsed, focus);
     }
 
     this.followSun(focus);

@@ -142,8 +142,9 @@ export interface InteractTarget {
 }
 
 export const INTRO_DURATION = 3.25;
-export const PLAYER_BOUNDS = { x: 71, zMin: -75, zMax: 71 };
-export const FLIGHT_BOUNDS = { maxX: 102, minZ: -104, maxZ: 96, ceiling: 128 };
+/** Live walk bounds for the current zone (#18: the valley is ±262 m). */
+export { WALK_BOUNDS as PLAYER_BOUNDS } from '../world/bounds';
+export const FLIGHT_BOUNDS = { maxX: 300, minZ: -300, maxZ: 300, ceiling: 128 };
 export const FLIGHT_COLOR = 0xd8f7ff;
 export const ARCANE = 0xc8ffe6;
 export const VOID = 0x8a4dff;

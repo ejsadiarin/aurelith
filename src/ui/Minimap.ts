@@ -22,13 +22,18 @@ interface MapState {
 
 const SIZE = 320;
 const MAP_RADIUS = 151;
+/** Metres from the centre to the rim at the valley zoom. */
 const WORLD_EXTENT = 102;
+/** Furthest zoom: the whole walkable world (#18). */
+const MAX_EXTENT = 290;
 
 export class Minimap {
   private context: CanvasRenderingContext2D;
   private base: HTMLCanvasElement;
   private baseContext: CanvasRenderingContext2D;
   private lastDraw = -10;
+  /** Current zoom (m to the rim): the valley, growing as the player roams out (#18). */
+  private extent = WORLD_EXTENT;
   private elapsed = 0;
 
   constructor(
@@ -49,11 +54,11 @@ export class Minimap {
   }
 
   private m(x: number): number {
-    return SIZE / 2 + (x / WORLD_EXTENT) * (MAP_RADIUS - 8);
+    return SIZE / 2 + (x / this.extent) * (MAP_RADIUS - 8);
   }
 
   private n(z: number): number {
-    return SIZE / 2 + (z / WORLD_EXTENT) * (MAP_RADIUS - 8);
+    return SIZE / 2 + (z / this.extent) * (MAP_RADIUS - 8);
   }
 
   private paintBase(): void {
@@ -193,6 +198,20 @@ export class Minimap {
       ctx.stroke();
     }
 
+    // Zoomed out (#18): the rampart ring, the outer lands and the veil's edge.
+    if (this.extent > WORLD_EXTENT * 1.1) {
+      const ring = 110;
+      ctx.strokeStyle = 'rgba(190, 174, 140, .32)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(this.m(-ring), this.n(-ring), this.m(ring) - this.m(-ring), this.n(ring) - this.n(-ring));
+      const edge = 262;
+      ctx.strokeStyle = 'rgba(255, 217, 160, .38)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 5]);
+      ctx.strokeRect(this.m(-edge), this.n(-edge), this.m(edge) - this.m(-edge), this.n(edge) - this.n(-edge));
+      ctx.setLineDash([]);
+    }
+
     // Inner vignette.
     const vignette = ctx.createRadialGradient(cx, cy + 10, 45, cx, cy, MAP_RADIUS);
     vignette.addColorStop(0, 'rgba(4, 14, 16, 0)');
@@ -235,6 +254,14 @@ export class Minimap {
     this.elapsed = elapsed;
     if (elapsed - this.lastDraw < 0.055) return;
     this.lastDraw = elapsed;
+
+    // Zoom out to keep the player on the map beyond the rampart ring.
+    const reach = Math.max(Math.abs(state.player.x), Math.abs(state.player.z));
+    const desired = Math.min(MAX_EXTENT, Math.max(WORLD_EXTENT, reach * 1.15 + 12));
+    if (Math.abs(desired - this.extent) > this.extent * 0.04) {
+      this.extent = desired;
+      this.paintBase();
+    }
 
     const ctx = this.context;
     const cx = SIZE / 2;

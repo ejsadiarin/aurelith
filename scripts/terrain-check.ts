@@ -136,6 +136,54 @@ async function main(): Promise<void> {
     for (const [name, cam, look] of angles) await shot(name, cam, look);
     ok(`LOD seam sweep: ${angles.map((a) => a[0]).join(', ')} → ${OUT}/`);
 
+    // ---- the passes lead out; the veil turns you back ---------------------------------
+    const passes: Array<[string, number]> = [
+      ['south', Math.atan2(93, 9)],
+      ['west', Math.atan2(11, -100.5)],
+      ['east', Math.atan2(43, 89.5)],
+      ['north-west', Math.atan2(-81, -71)],
+    ];
+    const reached: string[] = [];
+    for (const [name, angle] of passes) {
+      const c = Math.cos(angle);
+      const s2 = Math.sin(angle);
+      const along = await debug<number>(
+        page,
+        `(async () => {
+          __a.teleport(${c * 72}, ${s2 * 72});
+          await __a.step(2, { render: false });
+          __a.physics.walkTo(${c * 150}, ${s2 * 150});
+          for (let i = 0; i < 900; i++) {
+            await __a.step(1, { render: false });
+            const p = __a.state().player.pos;
+            if (p.x * ${c} + p.z * ${s2} > 146) break;
+          }
+          const p = __a.state().player.pos;
+          return p.x * ${c} + p.z * ${s2};
+        })()`,
+      );
+      if (along < 140) fail(`${name} pass: walking out stalled ${along.toFixed(1)} m from the centre`);
+      else reached.push(`${name} ${along.toFixed(0)} m`);
+    }
+    if (reached.length === passes.length) ok(`walked out through every pass: ${reached.join(', ')}`);
+    const edge = await debug<{ max: number; rest: number }>(
+      page,
+      `(async () => {
+        __a.teleport(232, -40);
+        await __a.step(2, { render: false });
+        __a.physics.walkTo(320, -40);
+        let max = 0;
+        for (let i = 0; i < 600; i++) {
+          await __a.step(1, { render: false });
+          max = Math.max(max, __a.state().player.pos.x);
+        }
+        return { max, rest: __a.state().player.pos.x };
+      })()`,
+    );
+    if (edge.max > 262.01 || edge.rest > 256) fail(`edge: reached x ${edge.max.toFixed(1)}, rests at ${edge.rest.toFixed(1)}`);
+    else ok(`walking at the edge: furthest x ${edge.max.toFixed(1)} (hard edge 262), the veil's push holds the player at ${edge.rest.toFixed(1)}`);
+    await shot('veil-edge', [228, 6, -30], [262, 8, -46]);
+
     // ---- persistence: edits survive a reload; a new journey clears them ----------------
     await debug(page, `(async () => { __a.start({ classId: 'mage' }); __a.pause(); await __a.step(3, { render: false }); })()`);
     const px = 22;

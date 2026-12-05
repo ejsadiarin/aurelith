@@ -4,8 +4,10 @@ import { BASE_MOVE_SPEED } from '../game/Pilgrim';
 import { LOCOMOTION, LocomotionModel, arrivalSpeed, timeToLand } from '../game/Locomotion';
 import { Afterimages } from '../visuals/Afterimages';
 import { PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, distanceXZ, dampAngle } from './GameSupport';
+import { boundaryPush } from '../world/bounds';
 import { CameraDirector } from './CameraDirector';
 
+const _push = [0, 0];
 const _intent = { dirX: 0, dirZ: 0, magnitude: 0 };
 const _landAt = new THREE.Vector3();
 const _moved = new THREE.Vector3();
@@ -147,6 +149,13 @@ export class PlayerController extends CameraDirector {
       PLAYER_BOUNDS.zMin,
       PLAYER_BOUNDS.zMax,
     );
+    // The edge of the world turns you back gently (#18) instead of a wall.
+    const veil = boundaryPush(nextX, nextZ, _push);
+    if (veil > 0) {
+      nextX += _push[0] * dt;
+      nextZ += _push[1] * dt;
+      if (veil > 0.35) this.fireHint('veil', 'The veil thickens. The last light does not reach beyond the mountains.', 4200);
+    }
     if (this.moveTarget) {
       const before = distanceXZ(this.playerPos, this.moveTarget);
       const after = Math.hypot(this.moveTarget.x - nextX, this.moveTarget.z - nextZ);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WALK_BOUNDS } from '../world/bounds';
 import { DetailLod, pruneShadowCasters } from '../core/DetailLod';
 import type { World } from '../world/World';
 import { EnemyModel, type EnemyKind, type EnemyMotion } from '../visuals/EnemyModels';
@@ -1176,8 +1177,8 @@ export class EnemyManager {
           direction.normalize();
           enemy.pos.x += direction.x * speed * dt * moveDirection;
           enemy.pos.z += direction.z * speed * dt * moveDirection;
-          enemy.pos.x = THREE.MathUtils.clamp(enemy.pos.x, -102, 102);
-          enemy.pos.z = THREE.MathUtils.clamp(enemy.pos.z, -102, 102);
+          enemy.pos.x = THREE.MathUtils.clamp(enemy.pos.x, -WALK_BOUNDS.x + 2, WALK_BOUNDS.x - 2);
+          enemy.pos.z = THREE.MathUtils.clamp(enemy.pos.z, WALK_BOUNDS.zMin + 2, WALK_BOUNDS.zMax - 2);
           moving = true;
           enemy.facing = dampAngle(
             enemy.facing,
