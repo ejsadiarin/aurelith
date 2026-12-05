@@ -156,6 +156,18 @@ export class PlayerController extends CameraDirector {
       nextZ += _push[1] * dt;
       if (veil > 0.35) this.fireHint('veil', 'The veil thickens. The last light does not reach beyond the mountains.', 4200);
     }
+    // Glasswater's deep bowl (#20): wade the shelf and the causeway, slide
+    // along the drop-off instead of walking the lake bed.
+    const deepNext = this.world.deepWater(nextX, nextZ);
+    if (deepNext > 0 && deepNext >= this.world.deepWater(this.playerPos.x, this.playerPos.z)) {
+      if (this.world.deepWater(nextX, this.playerPos.z) <= 0) nextZ = this.playerPos.z;
+      else if (this.world.deepWater(this.playerPos.x, nextZ) <= 0) nextX = this.playerPos.x;
+      else {
+        nextX = this.playerPos.x;
+        nextZ = this.playerPos.z;
+      }
+      this.fireHint('deep-water', 'Too deep to wade. Fly over Glasswater, or take the stepping stones.', 4200);
+    }
     if (this.moveTarget) {
       const before = distanceXZ(this.playerPos, this.moveTarget);
       const after = Math.hypot(this.moveTarget.x - nextX, this.moveTarget.z - nextZ);

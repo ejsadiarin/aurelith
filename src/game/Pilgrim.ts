@@ -24,8 +24,8 @@ const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
 export const BASE_MOVE_SPEED = 6.35;
 /** v2 (#18) adds `world` (terrain edits); v3 (#22) `world.ruins`; v4 (#23) `world.voxel`. Older saves migrate. */
-const SAVE_VERSION = 4;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4];
+const SAVE_VERSION = 5;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5];
 export const INVENTORY_SIZE = 12;
 
 export interface AddItemResult {
@@ -611,12 +611,13 @@ export function migrateSave(save: SaveData): SaveData | null {
   if (!save || typeof save !== 'object' || !LOADABLE_VERSIONS.includes(save.version)) return null;
   if (save.version === 1) {
     // v1 → v2: the world had no persistent edits yet.
-    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [] } };
+    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] } };
   }
   const world = save.world;
-  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [] } };
-  // v2 → v3: no ruins recorded yet; v3 → v4: no voxel edits.
+  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] } };
+  // v2 → v3: no ruins recorded yet; v3 → v4: no voxel edits; v4 → v5: nothing felled (#20).
   const ruins = Array.isArray(world.ruins) ? world.ruins.filter((id): id is string => typeof id === 'string') : [];
   const voxel = Array.isArray(world.voxel) ? world.voxel.filter((op): op is number[] => Array.isArray(op) && op.every((v) => typeof v === 'number')) : [];
-  return { ...save, version: SAVE_VERSION, world: { ...world, ruins, voxel } };
+  const felled = Array.isArray(world.felled) ? world.felled.filter((id) => Number.isFinite(id)) : [];
+  return { ...save, version: SAVE_VERSION, world: { ...world, ruins, voxel, felled } };
 }

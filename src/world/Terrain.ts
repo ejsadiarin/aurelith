@@ -32,13 +32,56 @@ export interface WaterBody {
   phase: number;
   squash: number;
   kind: 'pond' | 'marsh' | 'splash';
+  /** Bed depth below the level at the centre (default ~1.35 m: a pond). */
+  depth?: number;
+  /** Dry islands inside the body: centre, radius and crown height. */
+  islands?: Array<{ x: number; z: number; r: number; top: number }>;
+  /** A wading causeway (just under the surface) from the shore to an island. */
+  causeway?: { ax: number; az: number; bx: number; bz: number; width: number };
 }
+
+/** Glasswater Lake (#20), beyond the north-west pass. */
+export const LAKE: WaterBody = {
+  x: -30,
+  z: -186,
+  radius: 50,
+  level: 1.3,
+  phase: 3.7,
+  squash: 1.22,
+  kind: 'pond',
+  depth: 3.6,
+  islands: [
+    { x: -46, z: -193, r: 11, top: 3.9 },
+    { x: -6, z: -176, r: 6.5, top: 2.9 },
+    { x: -70, z: -170, r: 5, top: 2.6 },
+  ],
+  causeway: { ax: -38, az: -146, bx: -44, bz: -184, width: 1.7 },
+};
 
 export const WATER_BODIES: WaterBody[] = [
   { x: 49, z: -13, radius: 9.8, level: 0.72, phase: 0.8, squash: 0.86, kind: 'pond' },
   { x: 12.4, z: 57, radius: 5.2, level: 0.18, phase: 2.6, squash: 0.74, kind: 'marsh' },
   { x: 58.5, z: -12, radius: 3.1, level: 0.72, phase: 1.4, squash: 1, kind: 'splash' },
+  LAKE,
 ];
+
+/** 1 on an island's dry crown or the causeway, 0 in open water (#20). */
+export function islandness(x: number, z: number, body: WaterBody): number {
+  let best = 0;
+  if (body.islands) {
+    for (const island of body.islands) {
+      const d = Math.hypot(x - island.x, z - island.z) / island.r;
+      if (d < 1.2) best = Math.max(best, 1 - smoothstep(0.75, 1.15, d));
+    }
+  }
+  return best;
+}
+
+/** Distance (m) from the body's causeway centre line, or Infinity. */
+export function causewayDistance(x: number, z: number, body: WaterBody): number {
+  const c = body.causeway;
+  return c ? distToSegment(x, z, c.ax, c.az, c.bx, c.bz) : Infinity;
+}
 
 export interface StreamNode {
   x: number;
@@ -220,6 +263,11 @@ export interface PathSpec {
   name: string;
   width: number;
   points: Array<[number, number]>;
+  /**
+   * Point index spans whose heights ramp linearly (by distance) between the
+   * sampled heights at their ends, so a road can climb a cliff (#20).
+   */
+  ramps?: Array<[number, number]>;
 }
 
 export const PATH_SPECS: PathSpec[] = [
@@ -324,11 +372,53 @@ export const PATH_SPECS: PathSpec[] = [
       [-36, -9],
     ],
   },
+  // Roads to the outer regions (#20), each through a pass in the ring.
+  {
+    name: 'Ember Lane',
+    width: 1.4,
+    points: [
+      [0, 14], [2, 26], [3.5, 38], [5, 50], [6.5, 62], [7.5, 74], [8.5, 85], [9, 94], [11, 106], [15, 118],
+      [24, 129], [38, 138], [55, 146], [72, 152], [90, 158], [108, 162], [124, 165],
+    ],
+    ramps: [[7, 13]],
+  },
+  {
+    name: 'Wood Path',
+    width: 1.2,
+    points: [
+      [-52, 28], [-62, 24], [-72, 20], [-82, 16], [-92, 13], [-100.5, 11], [-110, 12], [-121, 15], [-134, 21],
+      [-147, 30], [-159, 41], [-170, 52], [-178, 60],
+    ],
+  },
+  {
+    name: 'Lakeward Road',
+    width: 1.3,
+    points: [
+      [-36, -9], [-43, -22], [-50, -35], [-57, -48], [-63, -60], [-68, -72], [-71, -81], [-74, -92], [-75, -104],
+      [-71, -116], [-63, -126], [-52, -134], [-42, -141],
+    ],
+    ramps: [[8, 12]],
+  },
+  {
+    name: 'Steppe Road',
+    width: 1.4,
+    points: [
+      [31, 30], [42, 33], [52, 36], [58, 38], [62, 39.5], [66, 41], [72, 42], [80, 43], [89.5, 43], [100, 41],
+      [113, 36], [127, 28], [141, 18], [155, 7], [167, -5], [178, -16],
+    ],
+    // Climbs the escarpment on a long diagonal.
+    ramps: [[0, 8]],
+  },
 ];
 
 /* ------------------------------------------------------------------ */
 
 interface PathSegment {
+  /** Bounds of the segment's influence corridor, for a cheap early-out. */
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
   ax: number;
   az: number;
   bx: number;
@@ -345,8 +435,22 @@ class PathNetwork {
     for (const spec of specs) {
       const pts = spec.points;
       const heights = pts.map(([x, z]) => sample(x, z));
+      for (const [i0, i1] of spec.ramps ?? []) {
+        let total = 0;
+        for (let i = i0; i < i1; i++) total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+        let run = 0;
+        for (let i = i0 + 1; i < i1; i++) {
+          run += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+          heights[i] = lerp(heights[i0], heights[i1], run / total);
+        }
+      }
       for (let i = 0; i < pts.length - 1; i++) {
+        const reach = spec.width + 2.4;
         this.segments.push({
+          minX: Math.min(pts[i][0], pts[i + 1][0]) - reach,
+          maxX: Math.max(pts[i][0], pts[i + 1][0]) + reach,
+          minZ: Math.min(pts[i][1], pts[i + 1][1]) - reach,
+          maxZ: Math.max(pts[i][1], pts[i + 1][1]) + reach,
           ax: pts[i][0],
           az: pts[i][1],
           bx: pts[i + 1][0],
@@ -365,6 +469,7 @@ class PathNetwork {
     let targetSum = 0;
     let weightSum = 0;
     for (const s of this.segments) {
+      if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
       const abx = s.bx - s.ax;
       const abz = s.bz - s.az;
       const denom = abx * abx + abz * abz;
@@ -528,6 +633,44 @@ function rawHeight(x: number, z: number): number {
 
   // The eastern escarpment is applied after flats so its face stays dramatic.
   h += eastEscarpment(x, z);
+  return regionShape(x, z, h);
+}
+
+/** Weight (0–1) of a point toward a bearing (degrees, atan2(z, x)) within ±half. */
+function bearingWeight(x: number, z: number, centre: number, half: number): number {
+  let d = Math.abs((Math.atan2(z, x) * 180) / Math.PI - centre);
+  if (d > 180) d = 360 - d;
+  return 1 - smoothstep(half * 0.55, half, d);
+}
+
+/**
+ * The outer regions' landforms (#20), only beyond the rampart ring:
+ * a raised rim round Glasswater Lake, the Pale Steppe's long low swells,
+ * Whisperwood's rolling hills and glades, and the Emberwick shelf for #24.
+ */
+function regionShape(x: number, z: number, h: number): number {
+  const e = Math.max(Math.abs(x), Math.abs(z)) / RING_HALF;
+  const outer = smoothstep(1.06, 1.4, e);
+  if (outer <= 0) return h;
+  // Pale Steppe (east): flatten the roll into broad swells.
+  const steppe = bearingWeight(x, z, -3, 40) * outer;
+  if (steppe > 0) {
+    const swell = 3.2 + Math.sin(x * 0.021 + z * 0.008) * 1.6 + (fbm2(x * 0.009 + 1.1, z * 0.009 - 3.3, 2) - 0.5) * 3;
+    h = lerp(h, swell + (h - swell) * 0.25, steppe);
+  }
+  // Whisperwood (west / south-west): rolling hills.
+  const wood = bearingWeight(x, z, 162, 66) * outer;
+  if (wood > 0) h += wood * (fbm2(x * 0.024 - 5.5, z * 0.024 + 8.1, 3) - 0.42) * 6.5;
+  // Emberwick shelf (south-east), flat for the village of #24.
+  const ember = Math.hypot(x - 132, z - 166);
+  if (ember < 54) h = lerp(h, 9.6 + (noise2(x * 0.05, z * 0.05) - 0.5) * 0.6, 1 - smoothstep(30, 54, ember));
+  // Glasswater rim: the land around the lake stands above its level.
+  const d = pondNorm(x, z, LAKE);
+  if (d < 2.2) {
+    const rim = LAKE.level + 0.55 + Math.max(0, d - 0.95) * 2.4;
+    h = lerp(h, Math.max(h, rim), 1 - smoothstep(1.5, 2.2, d));
+    h = lerp(h, Math.min(h, LAKE.level + 0.7 + Math.max(0, d - 0.95) * 4), 1 - smoothstep(1.0, 1.25, d));
+  }
   return h;
 }
 
@@ -905,6 +1048,25 @@ export class Terrain {
     for (const body of this.water) {
       const d = pondNorm(x, z, body);
       if (d < 1.2) {
+        if (body.depth !== undefined) {
+          // A lake (#20): a wading shelf, then the deep bowl; islands and a
+          // causeway rise out of it.
+          const carve = 1 - smoothstep(0.92, 1.14, d);
+          let bed = body.level - 0.45 - (body.depth - 0.45) * (1 - smoothstep(0.42, 0.93, d));
+          const cd = causewayDistance(x, z, body);
+          if (cd < body.causeway!.width + 1.6) bed = lerp(bed, body.level - 0.24, 1 - smoothstep(body.causeway!.width, body.causeway!.width + 1.6, cd));
+          h = lerp(h, bed, carve);
+          if (body.islands) {
+            for (const island of body.islands) {
+              const id = Math.hypot(x - island.x, z - island.z) / island.r;
+              if (id < 1.5) {
+                const crown = island.top - id * id * 0.9 + (noise2(x * 0.3, z * 0.3) - 0.5) * 0.5;
+                h = Math.max(h, lerp(h, crown, 1 - smoothstep(0.7, 1.45, id)));
+              }
+            }
+          }
+          continue;
+        }
         const carve = 1 - smoothstep(0.58, 1.12, d);
         const bed = body.level - (body.kind === 'splash' ? 0.7 : 1.35) + d * d * 0.32;
         h = lerp(h, bed, carve);
@@ -916,6 +1078,11 @@ export class Terrain {
   /** Exact height of the rendered (LOD 0) triangle surface. */
   heightAt(x: number, z: number): number {
     return this.store.heightAt(x, z);
+  }
+
+  /** The rendered surface without generating height tiles (#20 scatter seating). */
+  surfaceAt(x: number, z: number): number {
+    return this.store.peekHeightAt(x, z);
   }
 
   /** Untouched surface height (ignores craters and cuts). */
@@ -984,6 +1151,18 @@ export class Terrain {
         list.push(disc);
       }
     }
+  }
+
+  /**
+   * Inside a held disc (pads, authored stone, ruins, big roots) grown by
+   * `radius` (#20: the scatter keeps clear of them).
+   */
+  isProtected(x: number, z: number, radius = 0): boolean {
+    for (const pad of this.layout.pads) if (Math.hypot(x - pad[0], z - pad[1]) < pad[2] + radius) return true;
+    const cell = this.protectedCells.get(protectKey(Math.floor(x / PROTECT_CELL), Math.floor(z / PROTECT_CELL)));
+    if (!cell) return false;
+    for (const [px, pz, inner] of cell) if (Math.hypot(x - px, z - pz) < inner + radius) return true;
+    return false;
   }
 
   private craterDepthScale(x: number, z: number): number {
@@ -1223,6 +1402,11 @@ export class Terrain {
   }
 
   /** Heights changed inside a rectangle (craters, cuts, resets). */
+  /** The damage field (#18) for other shaders: G = exposed soil (blade grass, #20). */
+  get damageMap(): { texture: THREE.Texture; transform: THREE.Vector4 } {
+    return this.damage;
+  }
+
   onReshape(listener: ReshapeListener): void {
     this.reshapeListeners.push(listener);
   }
@@ -1263,7 +1447,7 @@ export class Terrain {
     let mask = 0;
     for (const body of this.water) {
       const d = pondNorm(x, z, body);
-      if (d < 1 + margin) mask = Math.max(mask, 1 - smoothstep(0.9, 1.0 + margin, d));
+      if (d < 1 + margin) mask = Math.max(mask, (1 - smoothstep(0.9, 1.0 + margin, d)) * (1 - islandness(x, z, body)));
     }
     this.stream.sample(x, z, _streamSample);
     if (_streamSample[0] < STREAM_WIDTH + margin) {

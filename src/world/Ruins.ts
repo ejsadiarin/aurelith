@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PAL } from './palette';
-import { type Terrain } from './Terrain';
+import { LAKE, type Terrain } from './Terrain';
+import { SITES } from './regions';
 import {
   MeshBuilder,
   archBlockGeometry,
@@ -50,6 +51,8 @@ export class Ruins {
     this.buildFreestandingArches();
     this.buildStatues();
     this.buildRubble();
+    this.buildSteppeStones();
+    this.buildAqueduct();
     this.buildCloth();
     this.buildMeshes();
   }
@@ -635,6 +638,196 @@ export class Ruins {
         variation: 0.09,
         painter: this.mossPaint,
       });
+    }
+  }
+
+  /**
+   * The Pale Steppe's stone ring (#20): sixteen weathered slabs with a gap
+   * toward the road from the valley, two trilithons, two fallen stones, a
+   * leaning gold-banded monolith at the centre and an outer scatter.
+   */
+  private buildSteppeStones(): void {
+    const { x: cx, z: cz } = SITES.steppeStones;
+    const cy = this.ground(cx, cz);
+    const rnd = mulberry32(4711);
+    const ring = 11;
+    const count = 16;
+    const angleOf = (i: number): number => (i / count) * TAU + 0.07;
+    const heights: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const a = angleOf(i);
+      const x = cx + Math.cos(a) * ring;
+      const z = cz + Math.sin(a) * ring;
+      const y = this.ground(x, z);
+      const h = 3.1 + rnd() * 1.8;
+      heights.push(h);
+      // The gap faces west, toward the road from the valley.
+      if (i === 8) continue;
+      if (i === 3 || i === 12) {
+        this.stone.add(rockGeometry(4720 + i, 0, 0.18), PAL.stone, {
+          matrix: trs(x, y + 0.45, z, a + 1.1, 0, 1.45, 0.95, h * 0.52, 0.5),
+          variation: 0.12,
+          painter: this.mossPaint,
+        });
+        continue;
+      }
+      const lean = (rnd() - 0.5) * 0.09;
+      // Faceted slabs (detail 0): broad face to the centre, thin edge on.
+      this.stone.add(rockGeometry(4720 + i, 0, 0.14), PAL.stone, {
+        matrix: trs(x, y + h * 0.44, z, -a + Math.PI / 2, lean, (rnd() - 0.5) * 0.06, 1.05 + rnd() * 0.35, h * 0.56, 0.36 + rnd() * 0.1),
+        variation: 0.13,
+        painter: this.mossPaint,
+      });
+    }
+    // Trilithons: lintels across (1, 2) and (14, 15).
+    for (const [i, j] of [
+      [1, 2],
+      [14, 15],
+    ]) {
+      const a = angleOf(i);
+      const b = angleOf(j);
+      const ax = cx + Math.cos(a) * ring;
+      const az = cz + Math.sin(a) * ring;
+      const bx = cx + Math.cos(b) * ring;
+      const bz = cz + Math.sin(b) * ring;
+      const top = Math.min(this.ground(ax, az) + heights[i], this.ground(bx, bz) + heights[j]) * 0.5 + Math.max(this.ground(ax, az) + heights[i], this.ground(bx, bz) + heights[j]) * 0.5;
+      const span = Math.hypot(bx - ax, bz - az);
+      this.stone.add(new THREE.BoxGeometry(span + 1.6, 0.85, 1.0), PAL.stoneWarm, {
+        matrix: trs((ax + bx) / 2, top + 0.05, (az + bz) / 2, Math.atan2(-(bz - az), bx - ax), 0, (rnd() - 0.5) * 0.04),
+        variation: 0.1,
+        painter: this.mossPaint,
+      });
+    }
+    // The leaning heart stone, banded in gold, on a low altar.
+    this.stone.add(new THREE.CylinderGeometry(2.6, 3.0, 0.5, 9), PAL.stoneWarm, {
+      matrix: trs(cx, cy + 0.12, cz, 0.3),
+      variation: 0.08,
+      painter: this.mossPaint,
+    });
+    this.stone.add(rockGeometry(4799, 0, 0.12), PAL.stoneWarm, {
+      matrix: trs(cx, cy + 3.6, cz, 0.6, 0.07, -0.05, 1.15, 3.9, 0.7),
+      variation: 0.1,
+      painter: this.mossPaint,
+    });
+    for (const [y, r] of [
+      [2.4, 1.02],
+      [4.9, 0.86],
+    ]) {
+      this.gold.add(new THREE.TorusGeometry(r, 0.06, 4, 18), PAL.gold, {
+        matrix: trs(cx + 0.26 * (y / 4.9), cy + y, cz - 0.17 * (y / 4.9), 0, Math.PI / 2 + 0.07, -0.05),
+        variation: 0.06,
+      });
+    }
+    // Outer scatter: small stones and a broken outlier.
+    for (let i = 0; i < 9; i++) {
+      const a = rnd() * TAU;
+      const d = 15 + rnd() * 4;
+      const x = cx + Math.cos(a) * d;
+      const z = cz + Math.sin(a) * d;
+      const s = 0.5 + rnd() * 0.6;
+      this.stone.add(rockGeometry(4740 + i, 1, 0.3), PAL.stone, {
+        matrix: trs(x, this.ground(x, z) + s * 0.4, z, rnd() * TAU, 0, 0, s * 1.2, s, s),
+        variation: 0.12,
+        painter: this.mossPaint,
+      });
+    }
+  }
+
+  /**
+   * Glasswater's broken aqueduct (#20): an arcade striding down from the
+   * north-east bank and ending over the lake, its last spans fallen into the
+   * shallows, "where the aqueduct drank the sky".
+   */
+  private buildAqueduct(): void {
+    const ax = 34;
+    const az = -246;
+    const bx = -26;
+    const bz = -214;
+    const piers = 10;
+    const dx = (bx - ax) / (piers - 1);
+    const dz = (bz - az) / (piers - 1);
+    const span = Math.hypot(dx, dz);
+    const yaw = Math.atan2(-dz, dx);
+    const deck = LAKE.level + 8.6;
+    const rIn = (span - 1.4) / 2;
+    const rOut = rIn + 0.75;
+    const spring = deck - 0.7 - rOut;
+    const rnd = mulberry32(5150);
+    for (let i = 0; i < piers; i++) {
+      const x = ax + dx * i;
+      const z = az + dz * i;
+      const g = Math.min(this.ground(x, z), LAKE.level - 0.4);
+      const last = i === piers - 1;
+      // The last pier stands snapped off at half height, leaning toward the lake.
+      const top = last ? spring - 1.6 : spring;
+      const h = top - g + 0.6;
+      this.stone.add(new THREE.BoxGeometry(1.4, h, 1.9), PAL.stoneWarm, {
+        matrix: trs(x, g - 0.6 + h / 2, z, yaw, last ? 0.07 : 0, last ? -0.05 : 0),
+        variation: 0.1,
+        painter: this.mossPaint,
+      });
+      // Footing and impost.
+      this.stone.add(new THREE.BoxGeometry(2.0, 0.6, 2.4), PAL.stone, {
+        matrix: trs(x, g + 0.1, z, yaw),
+        variation: 0.1,
+        painter: this.mossPaint,
+      });
+      if (!last) {
+        this.stone.add(new THREE.BoxGeometry(1.7, 0.32, 2.1), PAL.stoneLight, {
+          matrix: trs(x, spring + 0.05, z, yaw),
+          variation: 0.08,
+          painter: this.mossPaint,
+        });
+      }
+      if (i === piers - 1) continue;
+      // Span i → i + 1: the last one has fallen, the one before is cracked open.
+      const broken = i === piers - 2;
+      const cracked = i === piers - 3;
+      const mx = x + dx / 2;
+      const mz = z + dz / 2;
+      if (broken) continue;
+      this.addArcRing(trs(mx, spring + 0.2, mz, yaw), rIn, rOut, 1.8, 7, 5160 + i * 9, cracked ? [5, 6] : []);
+      // Deck and the channel's low walls.
+      const deckLength = cracked ? span * 0.55 : span + 0.02;
+      const shift = cracked ? -span * 0.22 : 0;
+      const sx = mx + (dx / span) * shift;
+      const sz = mz + (dz / span) * shift;
+      this.stone.add(new THREE.BoxGeometry(deckLength, 0.7, 2.2), PAL.stoneWarm, {
+        matrix: trs(sx, deck - 0.35, sz, yaw),
+        variation: 0.1,
+        painter: this.mossPaint,
+      });
+      for (const side of [-1, 1]) {
+        const ox = Math.sin(yaw) * 0.95 * side;
+        const oz = Math.cos(yaw) * 0.95 * side;
+        this.stone.add(new THREE.BoxGeometry(deckLength * (0.96 - rnd() * 0.12), 0.55, 0.3), PAL.stone, {
+          matrix: trs(sx + ox, deck + 0.27, sz + oz, yaw),
+          variation: 0.1,
+          painter: this.mossPaint,
+        });
+      }
+    }
+    // The fallen spans: arch blocks and deck slabs tumbled into the shallows.
+    const fx = ax + dx * (piers - 1.5);
+    const fz = az + dz * (piers - 1.5);
+    for (let k = 0; k < 9; k++) {
+      const x = fx + (rnd() - 0.5) * 7;
+      const z = fz + (rnd() - 0.5) * 6;
+      const y = Math.min(this.ground(x, z), LAKE.level - 0.3);
+      if (k < 3) {
+        this.stone.add(new THREE.BoxGeometry(2.4 + rnd() * 1.5, 0.7, 2.1), PAL.stoneWarm, {
+          matrix: trs(x, y + 0.2, z, rnd() * TAU, (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 0.5),
+          variation: 0.1,
+          painter: this.mossPaint,
+        });
+      } else {
+        const s = 0.6 + rnd() * 0.5;
+        this.stone.add(new THREE.BoxGeometry(0.9 * s, 0.75 * s, 1.6 * s), PAL.stoneWarm, {
+          matrix: trs(x, y + 0.2, z, rnd() * TAU, rnd() * TAU, rnd() * TAU),
+          variation: 0.12,
+          painter: this.mossPaint,
+        });
+      }
     }
   }
 

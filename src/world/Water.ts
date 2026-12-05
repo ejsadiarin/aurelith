@@ -4,6 +4,7 @@ import {
   STREAM_NODES,
   STREAM_WIDTH,
   WATER_BODIES,
+  LAKE,
   type Terrain,
   type WaterBody,
   pondRadiusAt,
@@ -49,6 +50,7 @@ const waterFrag = /* glsl */ `
   uniform vec3 uSky;
   uniform vec3 uSunColor;
   uniform vec3 uSunDir;
+  uniform vec4 uLake;
   varying vec2 vUv;
   varying vec3 vWorld;
   varying float vFoam;
@@ -91,9 +93,17 @@ const waterFrag = /* glsl */ `
 
     float flowA = fbm(p * 0.4 + vec2(t * 0.024, -t * 0.03));
     float flowB = fbm(p * 1.55 + vec2(-t * 0.11, t * 0.08));
-    float shore = smoothstep(0.04, 0.58, vFoam);
+    // Glasswater (#20): the open lake deepens toward its middle, and its
+    // foam stays on the rim (a pond's foam attribute spans the whole body).
+    vec2 lakeD = vec2((p.x - uLake.x) / uLake.w, (p.y - uLake.y) * uLake.w) / uLake.z;
+    float lakeR = length(lakeD);
+    float inLake = step(lakeR, 1.4);
+    float foamV = vFoam * mix(1.0, smoothstep(0.8, 1.0, lakeR), inLake);
+    float shore = smoothstep(0.04, 0.58, foamV);
     vec3 col = mix(uMid, uDeep, (1.0 - shore) * 0.36 + smoothstep(0.22, 0.8, flowA) * 0.34);
-    col = mix(col, uShallow, smoothstep(0.5, 0.88, flowB) * 0.3 + shore * 0.2);
+    col = mix(col, uShallow, (smoothstep(0.5, 0.88, flowB) * 0.3 + shore * 0.2) * (1.0 - inLake * 0.55));
+    float open = smoothstep(1.02, 0.5, lakeR);
+    col = mix(col, uDeep * 0.84, inLake * (0.3 + open * 0.42));
     col = mix(col, uSky, fres * 0.25);
 
     // Painted movement streaks.
@@ -108,8 +118,8 @@ const waterFrag = /* glsl */ `
 
     // Shore and lip foam, broken into painterly lace by noise.
     float foamNoise = fbm(p * 2.4 + vec2(t * 0.09, -t * 0.13));
-    float shoreFoam = smoothstep(0.35, 0.82, vFoam) * smoothstep(0.38, 0.78, foamNoise);
-    float lipFoam = smoothstep(0.82, 1.0, vFoam) * 0.48;
+    float shoreFoam = smoothstep(0.35, 0.82, foamV) * smoothstep(0.38, 0.78, foamNoise);
+    float lipFoam = smoothstep(0.82, 1.0, foamV) * 0.48;
     col = mix(col, uFoam, clamp(shoreFoam * 0.73 + lipFoam, 0.0, 0.8));
 
     // Tiny caustic ribbons beneath the surface.
@@ -264,6 +274,7 @@ export class Water {
         uShallow: { value: new THREE.Color(PAL.waterShallow) },
         uFoam: { value: new THREE.Color(PAL.foam) },
         uSky: { value: new THREE.Color(0x9fc8cd) },
+        uLake: { value: new THREE.Vector4(LAKE.x, LAKE.z, LAKE.radius, LAKE.squash) },
         uSunColor: { value: new THREE.Color(PAL.sunCream).multiplyScalar(1.4) },
         uSunDir: { value: new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize() },
       },

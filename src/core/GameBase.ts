@@ -6,6 +6,7 @@ import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
 import type { VoxelTerrain } from '../world/VoxelTerrain';
 import { ContactShadows } from '../visuals/ContactShadows';
+import { regionAt } from '../world/regions';
 import type { BreakableTarget } from '../world/Destruction';
 import { EnemyManager, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
@@ -382,6 +383,8 @@ export class GameBase {
    */
   async warmUp(): Promise<void> {
     await this.attachHero();
+    // #20: the landscape grows before the compile so its material is warm.
+    await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.
     this.vfx.rehearse(_vecA.set(0, -400, 0));
@@ -913,6 +916,56 @@ export class GameBase {
   }
 
   /** Voxel formations (#23) of the active zone: info, edits, timing, ground queries. */
+  /** Scatter (#20): stats, placements near a point, region at a point, re-seed check. */
+  debugScatter(): {
+    info: () => World['scatterInfo'];
+    near: (x: number, z: number, radius?: number) => ReturnType<NonNullable<World['scatter']>['near']>;
+    region: (x: number, z: number) => string;
+    deep: (x: number, z: number) => number;
+    /** Show or hide every scene object with this name (perf bisection). */
+    show: (name: string, visible: boolean) => number;
+    tune: (lodScale: number, shadows: boolean) => void;
+    casters: () => Record<string, number>;
+    grass: () => World['grass']['stats'];
+  } {
+    return {
+      info: () => this.world.scatterInfo,
+      near: (x, z, radius = 6) => this.world.scatter?.near(x, z, radius) ?? [],
+      region: (x, z) => regionAt(x, z).id,
+      deep: (x, z) => this.world.deepWater(x, z),
+      tune: (lodScale: number, shadows: boolean) => {
+        const field = this.world.scatter;
+        if (!field) return;
+        field.lodScale = lodScale;
+        field.setShadows(shadows);
+        field.update(_vecA.set(1e6, 0, 1e6));
+      },
+      grass: () => ({ ...this.world.grass.stats }),
+      casters: () => {
+        const out: Record<string, number> = {};
+        this.scene.traverseVisible((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.castShadow) return;
+          const path: string[] = [];
+          for (let p: THREE.Object3D | null = o; p && path.length < 3; p = p.parent) if (p.name) path.unshift(p.name);
+          const key = path.join('/') || o.type;
+          out[key] = (out[key] ?? 0) + 1;
+        });
+        return out;
+      },
+      show: (name, visible) => {
+        let n = 0;
+        this.scene.traverse((o) => {
+          if (o.name === name) {
+            o.visible = visible;
+            n++;
+          }
+        });
+        return n;
+      },
+    };
+  }
+
   debugVoxels(): {
     info: () => ReturnType<VoxelTerrain['info']>;
     stats: () => (VoxelTerrain['stats'] & { bytes: number; ops: number; worker: VoxelTerrain['workerStats'] }) | null;

@@ -154,6 +154,15 @@ export class HeightStore {
    * along the v10–v01 diagonal (matches the chunk index buffer).
    */
   heightAt(x: number, z: number): number {
+    return this.interpolate(x, z, false);
+  }
+
+  /** `heightAt` without generating tiles (#20): untouched tiles read the analytic surface. */
+  peekHeightAt(x: number, z: number): number {
+    return this.interpolate(x, z, true);
+  }
+
+  private interpolate(x: number, z: number, peek: boolean): number {
     const half = this.half;
     if (x < -half) x = -half;
     else if (x > half - 1e-4) x = half - 1e-4;
@@ -167,10 +176,10 @@ export class HeightStore {
     if (j > this.cells - 1) j = this.cells - 1;
     gx -= i;
     gz -= j;
-    const h00 = this.sample(i, j);
-    const h10 = this.sample(i + 1, j);
-    const h01 = this.sample(i, j + 1);
-    const h11 = this.sample(i + 1, j + 1);
+    const h00 = peek ? this.peek(i, j) : this.sample(i, j);
+    const h10 = peek ? this.peek(i + 1, j) : this.sample(i + 1, j);
+    const h01 = peek ? this.peek(i, j + 1) : this.sample(i, j + 1);
+    const h11 = peek ? this.peek(i + 1, j + 1) : this.sample(i + 1, j + 1);
     if (gx + gz <= 1) return h00 + (h10 - h00) * gx + (h01 - h00) * gz;
     return h11 * (gx + gz - 1) + h10 * (1 - gz) + h01 * (1 - gx);
   }

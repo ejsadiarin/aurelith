@@ -112,6 +112,8 @@ export interface SavedWorld {
   ruins?: string[];
   /** #23 (save v4): the voxel formations' edit log (`VoxelOp`s), replayed on load. */
   voxel?: number[][];
+  /** #20 (save v5): scattered trees, rocks and bushes broken (placement ids); trees reload as stumps. */
+  felled?: number[];
 }
 
 /** Mirrors `TerrainEdit` (world/Terrain.ts) without importing the renderer. */

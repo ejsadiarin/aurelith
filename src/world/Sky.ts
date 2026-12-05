@@ -186,8 +186,6 @@ export class Sky {
     this.buildClouds();
     this.buildMoon();
     this.buildDistantMountains();
-    this.buildSpireSilhouettes();
-    this.buildRampartSpires();
     this.buildFloatingIslands();
     this.birdMesh = this.buildBirds();
     this.group.add(this.birdMesh);
@@ -449,125 +447,6 @@ export class Sky {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.matrixAutoUpdate = false;
     return mesh;
-  }
-
-  private buildSpireSilhouettes(): void {
-    const builder = new MeshBuilder();
-    const spires = [
-      { x: -70, z: -222, h: 22, r: 9, seed: 91 },
-      { x: 62, z: -242, h: 26, r: 11, seed: 33 },
-      { x: 214, z: -104, h: 18, r: 9, seed: 12 },
-      { x: -214, z: -62, h: 24, r: 10, seed: 54 },
-      { x: 202, z: 102, h: 17, r: 8, seed: 66 },
-      { x: -152, z: 192, h: 16, r: 8, seed: 72 },
-    ];
-    for (const s of spires) {
-      const lower = rockGeometry(s.seed, 0, 0.4);
-      builder.add(lower, PAL.mountainNear, {
-        matrix: trs(s.x, s.h * 0.2 - 8, s.z, hash1(s.seed) * TAU, 0, 0, s.r, s.h * 0.38, s.r * 0.8),
-        variation: 0.12,
-        bakeLight: 0.12,
-        painter: (c, n, center) => {
-          c.lerp(new THREE.Color(PAL.mountainMid), Math.max(0, n.x) * 0.22);
-          c.multiplyScalar(0.84 + (center.y / s.h) * 0.34);
-        },
-      });
-      const upper = rockGeometry(s.seed + 7, 0, 0.46);
-      builder.add(upper, PAL.mountainNear, {
-        matrix: trs(
-          s.x + (hash1(s.seed + 3) - 0.5) * s.r * 0.7,
-          s.h * 0.62 - 6,
-          s.z + (hash1(s.seed + 9) - 0.5) * s.r * 0.7,
-          0,
-          0,
-          (hash1(s.seed + 21) - 0.5) * 0.4,
-          s.r * 0.55,
-          s.h * 0.48,
-          s.r * 0.46,
-        ),
-        variation: 0.1,
-        painter: (c, n, center) => {
-          c.multiplyScalar(0.8 + (center.y / s.h) * 0.45);
-          c.lerp(new THREE.Color(0x9b8b92), Math.max(0, n.x) * 0.18);
-        },
-      });
-    }
-    const mesh = new THREE.Mesh(
-      builder.build(),
-      new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, dithering: true }),
-    );
-    this.group.add(mesh);
-  }
-
-  private buildRampartSpires(): void {
-    const builder = new MeshBuilder();
-    const sites = [
-      { x: -98, z: -18, h: 27, sx: 7.5, sz: 6, seed: 810 },
-      { x: -88, z: -58, h: 33, sx: 8.5, sz: 6.5, seed: 817 },
-      { x: 92, z: -52, h: 31, sx: 8, sz: 6, seed: 823 },
-      { x: 100, z: 8, h: 24, sx: 7, sz: 5.5, seed: 829 },
-      { x: -91, z: 48, h: 23, sx: 6.5, sz: 5, seed: 833 },
-      { x: 74, z: 94, h: 21, sx: 6, sz: 5, seed: 839 },
-    ];
-    const dark = new THREE.Color(0x405067);
-    const light = new THREE.Color(0x778499);
-    const warm = new THREE.Color(0xaa9284);
-    for (const s of sites) {
-      const baseY = -7;
-      const main = rockGeometry(s.seed, 1, 0.3);
-      builder.add(main, 0x4b5b70, {
-        matrix: trs(s.x, baseY + s.h * 0.48, s.z, hash1(s.seed) * TAU, 0, (hash1(s.seed + 2) - 0.5) * 0.18, s.sx, s.h * 0.52, s.sz),
-        variation: 0.14,
-        painter: (c, n, center) => {
-          const rise = clamp((center.y + 7) / s.h, 0, 1);
-          c.copy(dark).lerp(light, rise * 0.62);
-          c.lerp(warm, clamp(-n.x * 0.6 + n.z * 0.4, 0, 1) * 0.2);
-          c.multiplyScalar(0.9 + rise * 0.18);
-        },
-      });
-      const crown = rockGeometry(s.seed + 7, 1, 0.4);
-      builder.add(crown, 0x5f6f84, {
-        matrix: trs(
-          s.x + (hash1(s.seed + 3) - 0.5) * s.sx * 0.9,
-          baseY + s.h * 0.83,
-          s.z + (hash1(s.seed + 5) - 0.5) * s.sz * 0.8,
-          hash1(s.seed + 1) * TAU,
-          0,
-          (hash1(s.seed + 9) - 0.5) * 0.3,
-          s.sx * 0.42,
-          s.h * 0.22,
-          s.sz * 0.42,
-        ),
-        variation: 0.16,
-        painter: (c, n, center) => {
-          const rise = clamp((center.y + 7) / s.h, 0, 1);
-          c.copy(dark).lerp(light, 0.4 + rise * 0.4);
-          c.lerp(warm, clamp(-n.x, 0, 1) * 0.24);
-        },
-      });
-      // A lower shoulder breaks up the base silhouette.
-      const shoulder = rockGeometry(s.seed + 13, 1, 0.34);
-      builder.add(shoulder, 0x536276, {
-        matrix: trs(
-          s.x + (hash1(s.seed + 11) - 0.5) * s.sx * 1.7,
-          baseY + s.h * 0.22,
-          s.z + (hash1(s.seed + 13) - 0.5) * s.sz * 1.3,
-          hash1(s.seed + 15) * TAU,
-          0,
-          (hash1(s.seed + 17) - 0.5) * 0.2,
-          s.sx * 0.55,
-          s.h * 0.25,
-          s.sz * 0.55,
-        ),
-        variation: 0.12,
-        painter: (c, n) => c.copy(dark).lerp(light, 0.28).lerp(warm, clamp(-n.x, 0, 1) * 0.16),
-      });
-    }
-    const mesh = new THREE.Mesh(
-      builder.build(),
-      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: true, dithering: true }),
-    );
-    this.group.add(mesh);
   }
 
   private buildFloatingIslands(): void {

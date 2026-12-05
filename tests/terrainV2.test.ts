@@ -82,7 +82,7 @@ describe('terrain v2 (#18)', () => {
     const v1 = { ...Pilgrim.makeStarterSave(), version: 1 } as SaveData;
     delete v1.world;
     const migrated = migrateSave(v1);
-    expect(migrated?.version).toBe(4);
+    expect(migrated?.version).toBe(5);
     expect(migrated?.world?.edits).toEqual([]);
     expect(migrated?.world?.ruins).toEqual([]);
     expect(migrateSave({ ...v1, version: 99 })).toBeNull();
@@ -92,7 +92,7 @@ describe('terrain v2 (#18)', () => {
     const edit = { kind: 'crater' as const, x: 1, z: 2, radius: 3, depth: 0.5, seed: 0.1 };
     const v2 = { ...Pilgrim.makeStarterSave(), version: 2, world: { version: 1 as const, edits: [edit] } } as SaveData;
     const migrated = migrateSave(v2);
-    expect(migrated?.version).toBe(4);
+    expect(migrated?.version).toBe(5);
     expect(migrated?.world?.edits).toEqual([edit]);
     expect(migrated?.world?.ruins).toEqual([]);
     const v3 = migrateSave({ ...v2, version: 3, world: { version: 1, edits: [], ruins: ['destructible-hut-2101', 7 as unknown as string] } });

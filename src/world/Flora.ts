@@ -811,6 +811,11 @@ export class Flora {
     return false;
   }
 
+  /** The shared wind uniforms (#20: the scatter sways with the grass). */
+  get windUniforms(): WindUniforms {
+    return this.wind;
+  }
+
   /** Settings → Shadows (#19): grass receives the sun's shadow on High and Ultra. */
   setGrassShadows(on: boolean): void {
     for (const entry of this.densityMeshes) if (entry.mesh.material === this.grassMaterial) entry.mesh.receiveShadow = on;

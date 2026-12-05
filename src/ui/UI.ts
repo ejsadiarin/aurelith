@@ -8,6 +8,7 @@ import fullSeraphine from '../assets/seraphine-full.webp';
 import fullElian from '../assets/elian-full.webp';
 import type { Enemy } from '../game/Enemies';
 import type { Vector3 } from 'three';
+import { regionAt, type RegionId } from '../world/regions';
 import {
   RARITIES,
   RARITY_META,
@@ -288,6 +289,8 @@ export class UI {
   private lastLowHealth: boolean | null = null;
   private lastLevel = -1;
   private lastHudZone = '';
+  /** Outer regions (#20) already announced with a banner this session. */
+  private readonly announcedRegions = new Set<RegionId>();
   private zoneShiftTimer = 0;
   private lastBossPhase = '';
   private lastBossHp = '';
@@ -2031,7 +2034,16 @@ export class UI {
     this.minimapCoords.textContent = `${north >= 0 ? 'N' : 'S'} ${Math.abs(north)} · ${east >= 0 ? 'E' : 'W'} ${Math.abs(east)}`;
     let zone = 'Halo Fields';
     let hudZone = 'The Halo Fields';
-    if ((player.y ?? 0) > 24 || Math.hypot(player.x, player.z) > 72) {
+    const region = regionAt(player.x, player.z, player.y ?? 0);
+    const outer = region.id !== 'halo-fields' && region.id !== 'sundered-spires';
+    if (outer) {
+      zone = region.name;
+      hudZone = region.title;
+      if (!this.announcedRegions.has(region.id)) {
+        this.announcedRegions.add(region.id);
+        this.showBanner('Entering', region.title, region.sub, 4200);
+      }
+    } else if ((player.y ?? 0) > 24 || Math.hypot(player.x, player.z) > 72) {
       zone = 'Sundered Spires';
       hudZone = 'The Sundered Spires';
     } else if (player.z < -48) {

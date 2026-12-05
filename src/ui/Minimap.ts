@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { ShrineId } from '../game/types';
+import { regionAt } from '../world/regions';
+import { LAKE, PATH_SPECS, pondRadiusAt } from '../world/Terrain';
 
 export interface MapLocations {
   start: THREE.Vector3;
@@ -200,6 +202,7 @@ export class Minimap {
 
     // Zoomed out (#18): the rampart ring, the outer lands and the veil's edge.
     if (this.extent > WORLD_EXTENT * 1.1) {
+      this.paintRegions(ctx);
       const ring = 110;
       ctx.strokeStyle = 'rgba(190, 174, 140, .32)';
       ctx.lineWidth = 3;
@@ -248,6 +251,43 @@ export class Minimap {
     ctx.fillStyle = active ? '#ff9c70' : lit ? '#bdf0df' : 'rgba(228, 198, 135, .24)';
     ctx.fillRect(-2.4, -2.4, 4.8, 4.8);
     ctx.restore();
+  }
+
+  /** The outer regions (#20): colour washes, Glasswater Lake and the roads out. */
+  private paintRegions(ctx: CanvasRenderingContext2D): void {
+    const step = 6;
+    const scale = this.extent / (MAP_RADIUS - 8);
+    ctx.globalAlpha = 0.42;
+    for (let py = 0; py < SIZE; py += step) {
+      for (let px = 0; px < SIZE; px += step) {
+        const x = (px + step / 2 - SIZE / 2) * scale;
+        const z = (py + step / 2 - SIZE / 2) * scale;
+        const region = regionAt(x, z);
+        if (region.id === 'halo-fields') continue;
+        ctx.fillStyle = region.minimap;
+        ctx.fillRect(px, py, step, step);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(52, 140, 150, .75)';
+    ctx.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const r = pondRadiusAt(a, LAKE);
+      const x = LAKE.x + Math.cos(a) * r * LAKE.squash;
+      const z = LAKE.z + Math.sin(a) * (r / LAKE.squash);
+      if (i === 0) ctx.moveTo(this.m(x), this.n(z));
+      else ctx.lineTo(this.m(x), this.n(z));
+    }
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(225, 198, 135, .3)';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const spec of PATH_SPECS.slice(-4)) {
+      spec.points.forEach(([x, z], i) => (i === 0 ? ctx.moveTo(this.m(x), this.n(z)) : ctx.lineTo(this.m(x), this.n(z))));
+    }
+    ctx.stroke();
   }
 
   update(state: MapState, elapsed: number): void {

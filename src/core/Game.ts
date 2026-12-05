@@ -100,6 +100,7 @@ export class Game extends SettingsLayer {
     this.updateFollowCamera(dt, false);
     this.updateMage(dt);
     this.updateChargeVisual(dt);
+    this.world.trample(this.enemies.all, this.playerPos);
     this.world.update(dt, this.elapsed, this.playerPos);
     this.applyDestructionFeedback();
     this.vfx.update(dt, this.elapsed);

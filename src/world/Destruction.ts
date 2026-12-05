@@ -16,6 +16,8 @@ import { SliceField, type Interior } from '../destruction/SliceField';
 import { Structures } from '../destruction/Structures';
 import { wholeSoup } from '../destruction/Slicer';
 import type { VoxelTerrain } from './VoxelTerrain';
+import type { ScatterDamage, ScatterHost } from './scatter/ScatterField';
+import type { ScatterKind } from './scatter/rules';
 
 /** Debris for a cut or a dissolving piece, by interior (#21). */
 const VOXEL_DEBRIS = [0xe6d4b4, 0xd5bd98, 0xf3e7cf, 0xb39676];
@@ -789,6 +791,7 @@ export class Destruction {
   private landDents = 0;
   private readonly terrain: Terrain;
   private readonly physics: Physics;
+  private scatter: ScatterDamage | null = null;
   private readonly flora: GroundDecor;
   private readonly material: THREE.MeshStandardMaterial;
   private readonly props: Prop[] = [];
@@ -1054,6 +1057,57 @@ export class Destruction {
    * Volumetric formations (#23): carved, bored and sliced here; severed tops
    * become slice-field pieces, edits feed the destruction events.
    */
+  /** The scattered landscape (#20): blasts, lines and cones reach it too. */
+  attachScatter(scatter: ScatterDamage): void {
+    this.scatter = scatter;
+  }
+
+  /** What the scatter field needs from the valley's destruction (#20). */
+  scatterHost(): ScatterHost {
+    return {
+      physics: this.physics,
+      slices: this.slices,
+      heightAt: (x, z) => this.terrain.surfaceAt(x, z),
+      hit: (x, y, z, kind, broke, color) => this.scatterHit(x, y, z, kind, broke, color),
+    };
+  }
+
+  private scatterHit(x: number, y: number, z: number, kind: ScatterKind, broke: boolean, color: number): void {
+    const wood = kind === 'tree';
+    const stone = kind === 'rock';
+    this.events.push({
+      kind: 'propHit',
+      x,
+      y,
+      z,
+      color,
+      dustColor: stone ? 0xb39570 : 0x9a8a5a,
+      scale: wood ? 0.8 : stone ? 0.65 : 0.45,
+      shake: 0,
+      shakeDuration: 0,
+      kick: 0,
+      big: false,
+      material: wood ? 'wood' : stone ? 'stone' : 'leaf',
+    });
+    // Bushes and mushrooms burst into leaves; trees and rocks break in the slice field.
+    if (broke && !wood && !stone) {
+      this.debris.spawn({
+        x,
+        y,
+        z,
+        count: Math.round(10 * this.quality),
+        colors: kind === 'mushroom' ? [color, 0xf1e2c4, 0xd8c39a] : [color, PAL.leafGreen, PAL.leafOlive],
+        speed: 3.2,
+        up: 3.6,
+        size: 0.2,
+        spread: 0.5,
+        height: 0.4,
+        life: 6,
+        material: 'leaf',
+      });
+    }
+  }
+
   attachVoxels(voxels: VoxelTerrain): void {
     this.voxels = voxels;
     this.group.add(voxels.group);
@@ -1144,6 +1198,11 @@ export class Destruction {
     return this.debris.activeCount;
   }
 
+  /** Every prop's ground disc (#20: the scatter keeps clear of huts, pillars and boulders). */
+  propFootprints(): Array<{ x: number; z: number; r: number }> {
+    return this.props.map((prop) => ({ x: prop.x, z: prop.z, r: prop.radius }));
+  }
+
   /**
    * World AABBs of every prop's colliders in the body band (debug/tests, #5):
    * hull points between a step (0.45 m) and 1.8 m above the prop's base.
@@ -1230,6 +1289,7 @@ export class Destruction {
       this.applyDamage(prop, amount * falloff, Boolean(options.heavy), options.color ?? prop.accent, radius);
       hits++;
     }
+    if (this.scatter) hits += this.scatter.damageCircle(center.x, center.z, radius, amount, Boolean(options.heavy), center.y);
     if ((options.craterRadius ?? 0) > 0.01 && this.voxels && this.carveVoxels(center, options.craterRadius ?? 2, Boolean(options.heavy))) return hits;
     if ((options.craterRadius ?? 0) > 0.01) {
       const carved = this.terrain.carveCrater(
@@ -1293,6 +1353,7 @@ export class Destruction {
       this.applyDamage(prop, amount * (1 - 0.16 * t), Boolean(options.heavy), options.color ?? prop.accent, width);
       hits++;
     }
+    if (this.scatter) hits += this.scatter.damageSegment(from.x, from.z, to.x, to.z, width, amount, Boolean(options.heavy));
     if ((options.craterRadius ?? 0) > 0.01) {
       const carved = this.terrain.carveCrater(
         to.x,
@@ -1376,6 +1437,12 @@ export class Destruction {
         this.applyDamage(prop, amount * falloff, Boolean(options.heavy), options.color ?? prop.accent, Math.max(1.2, reach));
         hits++;
       }
+      if (this.scatter) {
+        if (path.length === 1) hits += this.scatter.damageCircle(path[0].x, path[0].z, reach, amount, Boolean(options.heavy), NaN);
+        for (let i = 0; i < path.length - 1; i++) {
+          hits += this.scatter.damageSegment(path[i].x, path[i].z, path[i + 1].x, path[i + 1].z, reach, amount, Boolean(options.heavy));
+        }
+      }
     }
 
     if (width > 0 && points.length >= 2) {
@@ -1451,6 +1518,7 @@ export class Destruction {
       this.applyDamage(prop, amount * falloff, true, options.color ?? prop.accent, 2.5);
       hits++;
     }
+    if (this.scatter) hits += this.scatter.damageCone(origin.x, origin.z, fx, fz, radius, amount);
     return hits;
   }
 

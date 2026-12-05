@@ -281,6 +281,11 @@ export class Crags {
   ];
 
   // Four flat-topped buttes at the corners of the aerial playground.
+  /** Spire and mesa footprints (#20: the scatter keeps clear of them). */
+  footprints(): Array<{ x: number; z: number; radius: number }> {
+    return [...this.spires, ...this.mesas].map((s) => ({ x: s.x, z: s.z, radius: s.radius }));
+  }
+
   private readonly mesas: MesaSpec[] = [
     { x: 86, z: 82, radius: 13, height: 16, seed: 2201 },
     { x: 66, z: -98, radius: 12, height: 56, seed: 2203 },

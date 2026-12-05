@@ -7,6 +7,9 @@ import {
   TREE_POS,
   WATERFALL_POS,
   Terrain,
+  LAKE,
+  islandness,
+  pondNorm,
   type TerrainEdit,
 } from './Terrain';
 import { Sky } from './Sky';
@@ -25,6 +28,12 @@ import { GroundSnap } from './GroundSnap';
 import { applyZoneBounds } from './bounds';
 import { Veil } from './Veil';
 import { installHeightFog } from './HeightFog';
+import { NatureKit } from './scatter/NatureKit';
+import { BladeGrass } from './BladeGrass';
+import { smoothstep } from './noise';
+import { ScatterField } from './scatter/ScatterField';
+import { scatter, scatterChecksum, type ScatterSampler } from './scatter/rules';
+import { regionAt, SITES } from './regions';
 
 /** How faceted the ground reads with Settings → Faceted terrain on. */
 const TERRAIN_FACETS = 0.35;
@@ -52,6 +61,15 @@ export interface WorldLocations {
 }
 
 const SHADOW_RADIUS = 46;
+/** The landscape grows from one fixed seed: the same world on every device (#20). */
+export const WORLD_SEED = 20;
+/** Set-piece sites the scatter leaves open (#20; Emberwick's village is #24). */
+const RESERVED_SITES = [
+  { x: SITES.emberwick.x, z: SITES.emberwick.z, r: 34 },
+  { x: SITES.steppeStones.x, z: SITES.steppeStones.z, r: 17 },
+];
+/** Deepest water the hero wades through (m); deeper is swum over in flight (#20). */
+const WADE_DEPTH = 0.9;
 /** Shadow map size, half-extent (m) and PCF softness per Settings tier (#19). */
 const SHADOW_TIERS = {
   low: { size: 1024, radius: 40, softness: 1.2 },
@@ -75,7 +93,16 @@ export class World {
 
   private readonly terrainField: Terrain;
   private viewCamera: THREE.Camera | null = null;
+  /** The scattered landscape (#20), grown during boot by `growScatter`. */
+  private scatterField: ScatterField | null = null;
+  private readonly scatterGroup = new THREE.Group();
+  private scatterRulesMs = 0;
+  private scatterSource = 'none';
+  /** Broken placements loaded before the field grew. */
+  private pendingBroken: number[] | null = null;
   private readonly veil: Veil;
+  /** Blade grass v2 around the hero (#20). */
+  readonly grass: BladeGrass;
   private readonly sky: Sky;
   private readonly water: Water;
   private readonly flora: Flora;
@@ -204,6 +231,19 @@ export class World {
 
     this.veil = new Veil();
     this.group.add(this.veil.mesh);
+    this.scatterGroup.name = 'scatter';
+    this.group.add(this.scatterGroup);
+    this.grass = new BladeGrass(
+      {
+        heightAt: (x, z) => this.terrainField.heightAt(x, z),
+        density: (x, z) => this.grassDensity(x, z),
+        region: (x, z) => regionAt(x, z).id,
+        damage: this.terrainField.damageMap,
+      },
+      this.flora.windUniforms,
+    );
+    this.group.add(this.grass.group);
+    this.terrainField.onReshape((minX, minZ, maxX, maxZ) => this.grass.reshape(minX, minZ, maxX, maxZ));
 
     this.valleyGroups = [
       this.terrain,
@@ -216,6 +256,8 @@ export class World {
       this.crags.group,
       this.destruction.group,
       this.veil.mesh,
+      this.scatterGroup,
+      this.grass.group,
     ];
 
     this.buildStaticColliders();
@@ -371,6 +413,111 @@ export class World {
     this.terrainField.protect(cx, cz, r, r + 2.5);
   }
 
+  /**
+   * Grow the landscape (#20): load the nature kit (or its procedural
+   * stand-ins), place every biome's layers and build the batch. Called once
+   * during boot; ground edits restored earlier are re-seated.
+   */
+  async growScatter(base: string): Promise<void> {
+    if (this.scatterField) return;
+    const kit = await NatureKit.load(base);
+    const t0 = performance.now();
+    const placements = scatter(WORLD_SEED, this.scatterSampler());
+    this.scatterRulesMs = performance.now() - t0;
+    const field = new ScatterField(this.destruction.scatterHost(), kit, placements, this.flora.windUniforms);
+    this.scatterGroup.add(field.group);
+    field.registerSources();
+    this.destruction.attachScatter(field);
+    this.terrainField.onReshape((minX, minZ, maxX, maxZ) => field.reseat(minX, minZ, maxX, maxZ));
+    for (const edit of this.terrainField.edits) {
+      if (edit.kind === 'crater') {
+        const r = edit.radius * 1.6;
+        field.reseat(edit.x - r, edit.z - r, edit.x + r, edit.z + r);
+      } else {
+        let minX = Infinity;
+        let minZ = Infinity;
+        let maxX = -Infinity;
+        let maxZ = -Infinity;
+        for (const p of edit.points) {
+          minX = Math.min(minX, p.x);
+          minZ = Math.min(minZ, p.z);
+          maxX = Math.max(maxX, p.x);
+          maxZ = Math.max(maxZ, p.z);
+        }
+        const r = edit.width * 2;
+        field.reseat(minX - r, minZ - r, maxX + r, maxZ + r);
+      }
+    }
+    if (this.pendingBroken) {
+      field.restoreBroken(this.pendingBroken);
+      this.pendingBroken = null;
+    }
+    this.scatterField = field;
+    this.scatterSource = kit.source;
+  }
+
+  /** Trampling (#20): the nearest grounded enemies bend the blade grass. */
+  trample(enemies: readonly { pos: THREE.Vector3; radius: number; alive: boolean }[], focus: THREE.Vector3): void {
+    let n = 1;
+    for (const enemy of enemies) {
+      if (n >= 6) break;
+      if (!enemy.alive || Math.abs(enemy.pos.x - focus.x) > 40 || Math.abs(enemy.pos.z - focus.z) > 40) continue;
+      this.grass.setPusher(n++, enemy.pos.x, enemy.pos.y, enemy.pos.z, enemy.radius * 1.25 + 0.3);
+    }
+    this.grass.clearPushers(n);
+  }
+
+  /** How much blade grass a 1 m cell carries (#20), before crater scars. */
+  private grassDensity(x: number, z: number): number {
+    const t = this.terrainField;
+    if (t.waterMask(x, z, 0.15) > 0.02) return 0;
+    const e = 0.7;
+    const gx = t.heightAt(x + e, z) - t.heightAt(x - e, z);
+    const gz = t.heightAt(x, z + e) - t.heightAt(x, z - e);
+    const slope = Math.hypot(gx, gz) / (2 * e);
+    let d = 1 - smoothstep(0.55, 0.9, slope);
+    const path = t.pathEdge(x, z);
+    d *= path < 0 ? 0.12 : 0.12 + 0.88 * smoothstep(0, 1.2, path);
+    if (t.isProtected(x, z)) d *= 0.2;
+    const region = regionAt(x, z).id;
+    if (region === 'whisperwood') d *= 0.55;
+    else if (region === 'mountains') d *= 0.45;
+    else if (region === 'sundered-spires') d *= 0.7;
+    return d;
+  }
+
+  private scatterSampler(): ScatterSampler {
+    const t = this.terrainField;
+    const solids = this.crags.footprints();
+    const bases = this.flora.treeBases;
+    const props = this.destruction.propFootprints();
+    return {
+      height: (x, z) => t.baseHeightAt(x, z),
+      water: (x, z, margin) => t.waterMask(x, z, margin),
+      path: (x, z) => t.pathEdge(x, z),
+      blocked: (x, z, r) => {
+        for (const s of RESERVED_SITES) if (Math.hypot(x - s.x, z - s.z) < s.r + r) return true;
+        for (const s of solids) if (Math.hypot(x - s.x, z - s.z) < s.radius * 1.15 + r) return true;
+        for (const b of bases) if (Math.hypot(x - b.x, z - b.z) < b.r + r + 1.5) return true;
+        for (const p of props) if (Math.hypot(x - p.x, z - p.z) < p.r + r + 2.5) return true;
+        return t.isProtected(x, z, r);
+      },
+      region: (x, z) => regionAt(x, z).id,
+      island: (x, z) => islandness(x, z, LAKE),
+    };
+  }
+
+  /** Scatter numbers for the debug API and the world checks (#20). */
+  get scatterInfo(): (ScatterField['stats'] & { rulesMs: number; source: string; checksum: string }) | null {
+    const field = this.scatterField;
+    if (!field) return null;
+    return { ...field.stats, lod: [...field.stats.lod], rulesMs: this.scatterRulesMs, source: this.scatterSource, checksum: scatterChecksum(field.placements) };
+  }
+
+  get scatter(): ScatterField | null {
+    return this.scatterField;
+  }
+
   /** The valley's ground edits for the save (#18). Coordinates kept to 1 cm. */
   saveState(): SavedWorld {
     const r = (v: number): number => Math.round(v * 100) / 100;
@@ -379,7 +526,13 @@ export class World {
         ? { kind: 'crater', x: r(edit.x), z: r(edit.z), radius: r(edit.radius), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 }
         : { kind: 'cut', points: edit.points.map((p) => ({ x: r(p.x), z: r(p.z) })), width: r(edit.width), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 },
     );
-    return { version: 1, edits, ruins: this.destruction.ruinIds(), voxel: this.voxels.editLog.map((op) => op.slice()) };
+    return {
+      version: 1,
+      edits,
+      ruins: this.destruction.ruinIds(),
+      voxel: this.voxels.editLog.map((op) => op.slice()),
+      felled: this.scatterField ? this.scatterField.brokenIds() : (this.pendingBroken ?? []),
+    };
   }
 
   /**
@@ -389,6 +542,11 @@ export class World {
   restoreEdits(world: SavedWorld | undefined): number {
     if (world && Array.isArray(world.ruins)) this.destruction.restoreRuins(world.ruins);
     if (world && Array.isArray(world.voxel)) this.voxels.restore(world.voxel);
+    if (world && Array.isArray(world.felled)) {
+      const ids = world.felled.filter((id): id is number => Number.isFinite(id));
+      if (this.scatterField) this.scatterField.restoreBroken(ids);
+      else this.pendingBroken = ids;
+    }
     if (!world || !Array.isArray(world.edits) || world.edits.length === 0) return 0;
     const applied = this.terrainField.applyEdits(world.edits as TerrainEdit[]);
     for (const edit of world.edits) {
@@ -594,6 +752,15 @@ export class World {
     return this.activeTerrain.heightAt(x, z);
   }
 
+  /**
+   * How far (m) the water at (x, z) is past wading depth (#20): 0 on land,
+   * the shelf and Glasswater's causeway, > 0 over the deep bowl.
+   */
+  deepWater(x: number, z: number): number {
+    if (this.zoneId !== 'valley' || pondNorm(x, z, LAKE) > 1.05) return 0;
+    return Math.max(0, LAKE.level - this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
+  }
+
   /** Push a flying position out of the sandstone formations. */
   resolveFlightCollision(position: THREE.Vector3, radius = 1.2): boolean {
     if (this.zoneId !== 'valley') return false;
@@ -708,6 +875,10 @@ export class World {
 
   resetDestruction(): void {
     this.activeDestruction.reset();
+    if (this.zoneId === 'valley') {
+      this.scatterField?.reset();
+      this.pendingBroken = null;
+    }
   }
 
   get destructionStats(): { props: number; alive: number; debris: number; craters: number } {
@@ -735,6 +906,9 @@ export class World {
       this.arch.update(dt, elapsed);
       this.atmosphere.update(elapsed);
       this.destruction.update(dt, elapsed);
+      this.scatterField?.update(this.viewCamera ? this.viewCamera.position : focus);
+      this.grass.setPusher(0, focus.x, focus.y, focus.z, 0.95);
+      this.grass.update(focus, this.viewCamera);
       this.veil.update(elapsed, focus);
     }
 
@@ -745,6 +919,7 @@ export class World {
   setQuality(scale: number): void {
     this.qualityScale = scale;
     this.flora.setQuality(scale * this.vegetation);
+    this.grass.setDensity(scale * this.vegetation);
     this.atmosphere.setQuality(scale);
     this.destruction.setQuality(scale);
     this.arena?.setQuality(scale);
@@ -774,6 +949,7 @@ export class World {
     this.sun.shadow.bias = -0.00032;
     this.sun.shadow.radius = tier.softness;
     this.flora.setGrassShadows(level === 'high' || level === 'ultra');
+    this.grass.setShadows(level === 'high' || level === 'ultra');
   }
 
   /** Applied graphics state, for the settings harness. */
@@ -806,6 +982,7 @@ export class World {
   setVegetation(scale: number): void {
     this.vegetation = Math.max(0.25, Math.min(1, scale));
     this.flora.setQuality(this.qualityScale * this.vegetation);
+    this.grass.setDensity(this.qualityScale * this.vegetation);
   }
 
   /** Settings → Physics debris cap (#9). */

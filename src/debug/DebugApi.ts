@@ -66,6 +66,8 @@ export interface AurelithDebugApi {
   readonly slices: ReturnType<Game['debugSlices']>;
   /** Voxel formations (#23): `info()`, `stats()`, `top(x, z)`, `carve`, `tunnel`, `cut`, `ops()`, `ready()`. */
   readonly voxels: ReturnType<Game['debugVoxels']>;
+  /** Scatter (#20): `info()`, `near(x, z, r)`, `region(x, z)`, `deep(x, z)`. */
+  readonly scatter: ReturnType<Game['debugScatter']>;
   /** Post stack (#19): `state()`, `toneMapping('agx' | 'aces')`. */
   readonly post: ReturnType<Game['debugPost']>;
   feedback: {
@@ -118,6 +120,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get slices() {
       return game.debugSlices();
+    },
+    get scatter() {
+      return game.debugScatter();
     },
     get voxels() {
       return game.debugVoxels();
