@@ -239,6 +239,8 @@ export class GameBase {
   protected debugPendingSteps = 0;
   protected debugStepWaiters: Array<() => void> = [];
   protected debugNeedsRender = true;
+  /** False while a `step(n, { render: false })` batch runs. */
+  protected debugRenderSteps = true;
   protected cameraOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   protected frameTimes: number[] = [];
   protected lastFrameMs = 0;
@@ -563,13 +565,51 @@ export class GameBase {
     if (!paused) this.resolveStepWaiters();
   }
 
-  debugStep(frames = 1): Promise<void> {
+  /**
+   * Advance the paused game by fixed 1/60 s frames. `render: false` runs a
+   * simulation-only step: no draw per frame (up to 30 updates per animation
+   * frame) and one render once the batch is done, so physics and locomotion
+   * checks don't pay for rendering.
+   */
+  debugStep(frames = 1, options: { render?: boolean } = {}): Promise<void> {
+    const render = options.render !== false;
     this.debugPaused = true;
-    this.debugPendingSteps += Math.max(1, Math.min(600, Math.floor(frames)));
+    if (this.debugPendingSteps === 0) this.debugRenderSteps = render;
+    else this.debugRenderSteps = this.debugRenderSteps || render;
+    this.debugPendingSteps += Math.max(1, Math.min(render ? 600 : 7200, Math.floor(frames)));
     this.debugNeedsRender = true;
     return new Promise<void>((resolve) => {
       this.debugStepWaiters.push(resolve);
     });
+  }
+
+  /** The paused branch of the frame loop: pending debug steps, else a redraw on demand. */
+  protected runDebugSteps(): void {
+    if (this.debugPendingSteps <= 0) {
+      if (this.debugNeedsRender) {
+        this.debugNeedsRender = false;
+        this.renderFrame();
+      }
+      return;
+    }
+    const batch = this.debugRenderSteps ? 1 : Math.min(30, this.debugPendingSteps);
+    for (let i = 0; i < batch; i++) {
+      this.debugPendingSteps -= 1;
+      const step = 1 / 60;
+      this.elapsed += step;
+      try {
+        this.update(step);
+        this.applyCameraOverride();
+        if (this.debugRenderSteps) this.renderFrame();
+      } catch (error) {
+        console.error('AURELITH encountered an error in a debug step.', error);
+      }
+    }
+    if (this.debugPendingSteps === 0) {
+      this.debugNeedsRender = !this.debugRenderSteps;
+      this.debugRenderSteps = true;
+      this.resolveStepWaiters();
+    }
   }
 
   debugScreenshotReady(frames = 2): Promise<void> {
@@ -839,6 +879,9 @@ export class GameBase {
   protected beginCharge(spell: 'rasengan' | 'zoltraak' | 'thunder'): void {}
   protected beginCleave(): void {}
   protected updateWard(dt: number): void {}
+  /* Filled by later layers (CameraDirector, Game). */
+  protected update(dt: number): void {}
+  protected applyCameraOverride(): void {}
   protected toggleFlight(): void {}
 
 }

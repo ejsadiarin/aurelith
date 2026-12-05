@@ -22,7 +22,8 @@ export interface AurelithDebugApi {
   setTimeScale: (scale: number) => void;
   pause: (paused?: boolean) => void;
   resume: () => void;
-  step: (frames?: number) => Promise<void>;
+  /** `step(n)` renders every frame; `step(n, { render: false })` is simulation-only (one render at the end). */
+  step: (frames?: number, options?: { render?: boolean }) => Promise<void>;
   spawnEnemy: (kind: 'wisp' | 'golem' | 'warden', x: number, z: number) => number;
   damageWorld: (
     kind: 'crater' | 'cut',
@@ -73,7 +74,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     setTimeScale: (scale) => game.debugSetTimeScale(scale),
     pause: (paused = true) => game.debugPause(paused),
     resume: () => game.debugPause(false),
-    step: (frames = 1) => game.debugStep(frames),
+    step: (frames = 1, options) => game.debugStep(frames, options),
     spawnEnemy: (kind, x, z) => game.debugSpawnEnemy(kind, x, z),
     damageWorld: (kind, options) => game.debugDamageWorld(kind, options),
     setSeed: (seed) => game.debugSetSeed(seed),

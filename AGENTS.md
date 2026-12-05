@@ -189,6 +189,7 @@ a.castTidal(3);               // enters the stance automatically
 a.teleport(x, z); a.spawnEnemy('golem', x, z); a.damageWorld('crater', { radius: 5 });
 a.setSeed(42); a.setTimeScale(0.25); a.perf();
 a.pause(); await a.step(30);  // deterministic frame stepping for captures
+a.step(240, { render: false }); // simulation-only steps (no draw per frame)
 a.camera({ x: 0, y: 8, z: 24 }, { x: 0, y: 1, z: 0 }); a.clearCamera();
 await a.screenshotReady(2);
 

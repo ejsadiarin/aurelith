@@ -47,7 +47,7 @@ async function main(): Promise<void> {
   try {
     await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1');
     await waitForPlaying(page);
-    await debug(page, `(async () => { __a.teleport(0, 30); __a.pause(); await __a.step(10); })()`);
+    await debug(page, `(async () => { __a.teleport(0, 30); __a.pause(); await __a.step(10, { render: false }); })()`);
 
     /** Advance `frames` fixed steps, returning one locomotion sample per frame. */
     const record = (frames: number): Promise<Sample[]> =>
@@ -56,7 +56,7 @@ async function main(): Promise<void> {
         `(async () => {
           const out = [];
           for (let i = 0; i < ${frames}; i++) {
-            await __a.step(1);
+            await __a.step(1, { render: false });
             const l = __a.state().locomotion;
             out.push({ speed: l.speed, vx: l.vx, vz: l.vz, facing: l.facing, gait: l.gait, pivoting: l.pivoting,
               airborne: l.airborne, jumpHeight: l.jumpHeight, windup: l.windup, squash: l.squash, dashing: l.dashing });
@@ -163,10 +163,10 @@ async function main(): Promise<void> {
     const recordFeet = (frames: number): Promise<Feet[]> =>
       debug<Feet[]>(
         page,
-        `(async () => { const out = []; for (let i = 0; i < ${frames}; i++) { await __a.step(1); out.push(__a.state().hero.feet); } return out; })()`,
+        `(async () => { const out = []; for (let i = 0; i < ${frames}; i++) { await __a.step(1, { render: false }); out.push(__a.state().hero.feet); } return out; })()`,
       );
     const gaitSlide = async (label: string, keys: string[]): Promise<void> => {
-      await debug(page, `(async () => { __a.teleport(0, 30); await __a.step(20); })()`);
+      await debug(page, `(async () => { __a.teleport(0, 30); await __a.step(20, { render: false }); })()`);
       for (const key of keys) await page.keyboard.down(key);
       await recordFeet(60);
       const feet = await recordFeet(120);

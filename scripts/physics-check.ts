@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   try {
     await openGame(page, url, 'play=1&sandbox=1&seed=5&debug=1&mute=1');
     await waitForPlaying(page);
-    await debug(page, `(async () => { __a.pause(); await __a.step(5); })()`);
+    await debug(page, `(async () => { __a.pause(); await __a.step(5, { render: false }); })()`);
     const props = await debug<Bounds[]>(page, `__a.physics.props()`);
     const hut = props[0];
     console.log(`hut footprint x ${hut.min[0].toFixed(2)}..${hut.max[0].toFixed(2)} z ${hut.min[2].toFixed(2)}..${hut.max[2].toFixed(2)}`);
@@ -47,11 +47,11 @@ async function main(): Promise<void> {
         page,
         `(async () => {
           __a.teleport(${fromX}, ${fromZ});
-          await __a.step(2);
+          await __a.step(2, { render: false });
           __a.physics.walkTo(${toX}, ${toZ});
           const out = [];
           for (let i = 0; i < 120; i++) {
-            await __a.step(1);
+            await __a.step(1, { render: false });
             const p = __a.state().player.pos;
             out.push({ x: p.x, z: p.z });
           }
@@ -77,17 +77,17 @@ async function main(): Promise<void> {
       page,
       `(async () => {
         __a.teleport(${hut.max[0] + 9}, ${cz});
-        await __a.step(2);
+        await __a.step(2, { render: false });
         const g = __a.spawnEnemy('golem', ${hut.max[0] + 3}, ${cz});
         const w = __a.spawnEnemy('wisp', ${hut.max[0] + 3}, ${cz + 2.6});
-        await __a.step(2);
+        await __a.step(2, { render: false });
         const find = (id) => __a.state().enemies.find((e) => e.id === id);
         const wisp0 = { ...find(w).pos };
         // A heavy hit straight into the wall, then one into the wisp.
         __a.physics.shove(g, -1, 0, 6);
         let inside = 0;
         for (let i = 0; i < 40; i++) {
-          await __a.step(1);
+          await __a.step(1, { render: false });
           const p = find(g).pos;
           if (p.x > ${hut.min[0]} && p.x < ${hut.max[0]} && p.z > ${hut.min[2]} && p.z < ${hut.max[2]}) inside++;
         }
@@ -96,7 +96,7 @@ async function main(): Promise<void> {
         const wp = find(w).pos;
         wisp0.x = wp.x; wisp0.z = wp.z;
         __a.physics.shove(g, wp.x - golem.x, wp.z - golem.z, 6);
-        await __a.step(30);
+        await __a.step(30, { render: false });
         const wisp = { ...find(w).pos };
         return { golem, wisp0, wisp, inside };
       })()`,
@@ -113,15 +113,15 @@ async function main(): Promise<void> {
       `(async () => {
         __a.physics.reset();
         __a.teleport(0, 34);
-        await __a.step(2);
+        await __a.step(2, { render: false });
         const spawned = __a.physics.spawnDebris(2, 40, 150, 'stone') + __a.physics.spawnDebris(-2, 40, 150, 'wood');
         const flying = [];
-        for (let i = 0; i < 90; i++) { await __a.step(1); flying.push(__a.physics.stats().stepMs); }
-        await __a.step(240);
+        for (let i = 0; i < 90; i++) { await __a.step(1, { render: false }); flying.push(__a.physics.stats().stepMs); }
+        await __a.step(240, { render: false });
         const settled = [];
-        for (let i = 0; i < 60; i++) { await __a.step(1); settled.push(__a.physics.stats().stepMs); }
+        for (let i = 0; i < 60; i++) { await __a.step(1, { render: false }); settled.push(__a.physics.stats().stepMs); }
         __a.damageWorld('crater', { x: 20, z: 40, radius: 3, depth: 0.8 });
-        await __a.step(1);
+        await __a.step(1, { render: false });
         return { spawned, flying, settled, bodies: __a.physics.stats().worldBodies, rebuild: __a.physics.stats().terrainRebuildMs };
       })()`,
     );
@@ -137,10 +137,10 @@ async function main(): Promise<void> {
       page,
       `(async () => {
         __a.physics.reset();
-        await __a.step(2);
+        await __a.step(2, { render: false });
         __a.teleport(${hut.max[0] + 7}, ${cz + 4});
         __a.damageWorld('crater', { x: ${cx}, z: ${cz}, radius: 0.6, depth: 0.05 });
-        await __a.step(330);
+        await __a.step(330, { render: false });
         const s = __a.physics.stats();
         return { pieces: s.debrisBodies };
       })()`,
@@ -164,9 +164,9 @@ async function main(): Promise<void> {
         for (let i = 0; i < 5; i++) {
           __a.physics.spawnDebris(4, 36, 120, i % 2 ? 'wood' : 'stone');
           __a.damageWorld('crater', { x: ${cx}, z: ${cz}, radius: 0.6, depth: 0.05 });
-          await __a.step(40);
+          await __a.step(40, { render: false });
           __a.physics.reset();
-          await __a.step(2);
+          await __a.step(2, { render: false });
           out.push(__a.physics.stats().worldBodies);
         }
         return out;

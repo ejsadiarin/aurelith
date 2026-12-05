@@ -123,22 +123,7 @@ export class Game extends SettingsLayer {
     const raw = this.timer.getDelta();
 
     if (this.debugPaused) {
-      if (this.debugPendingSteps > 0) {
-        this.debugPendingSteps -= 1;
-        const step = 1 / 60;
-        this.elapsed += step;
-        try {
-          this.update(step);
-          this.applyCameraOverride();
-          this.renderFrame();
-        } catch (error) {
-          console.error('AURELITH encountered an error in a debug step.', error);
-        }
-        if (this.debugPendingSteps === 0) this.resolveStepWaiters();
-      } else if (this.debugNeedsRender) {
-        this.debugNeedsRender = false;
-        this.renderFrame();
-      }
+      this.runDebugSteps();
       return;
     }
 
