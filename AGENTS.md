@@ -62,10 +62,12 @@ and walk beneath the Crownless Arch.
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
 | `src/visuals/EnemyModels.ts` | Hollow wisp, golem and Warden models |
 | `src/visuals/characters/ProceduralKit.ts` | shared rig/geometry helpers and `damp` |
-| `src/physics/Physics.ts` | Rapier (`@dimforge/rapier3d-compat`, lazy chunk, `initPhysics()` at boot): one world per zone, fixed 1/60 s step + interpolation alpha, collision `LAYER`s, terrain heightfield (rebuilt on `Terrain.onReshape`), static hulls/cylinders, `raycast`/`surfaceBelow`/`sphereCast`/`overlapSphere`, `CharacterMover` (kinematic capsule above step height, slides along walls), debug wireframe |
+| `src/physics/Physics.ts` | Rapier (`@dimforge/rapier3d-compat`, lazy chunk, `initPhysics()` at boot): one world per zone, fixed 1/60 s step + interpolation alpha, collision `LAYER`s, per-tile terrain heightfields streamed within 72 m of the focus (`focusTerrain`/`ensureTerrain`, dirty tiles rebuilt on `Terrain.onReshape`), static hulls/cylinders, `raycast`/`surfaceBelow`/`sphereCast`/`overlapSphere`, `CharacterMover` (kinematic capsule above step height, slides along walls), debug wireframe |
 | `src/physics/materials.ts` | debris material presets (stone, earth, wood, tile, leaf): shape, density, friction, restitution |
 | `src/world/*` | terrain, destruction, flora, ruins, crags, sky, water, atmosphere. `MeshBuilder({ solids })` records convex collision hulls per solid part (`takeSolids`); `World.groundAt` = terrain or a deck/step within a step of the feet |
 | `src/world/Debris.ts` | rigid-body debris (Rapier bodies; leaves are particles), two InstancedMeshes, rest → static rubble after 4 s, budget recycling, `blast()` impulses |
+| `src/world/Terrain.ts`, `src/world/terrain/*` | terrain v2 (#18): 768 m map, lazy 32 m height tiles (`HeightStore`, 0.5 m), quadtree LOD chunks with skirts and a per-frame build budget (`TerrainChunks`), splat shader with 6 layers + mask/damage/paint `WorldField`s (`TerrainMaterial`, `TerrainTextures`), CC0 layer strips (`TerrainLayers`); edits are a `TerrainEdit` log (`edits`/`applyEdits`, saved in save v2), `protect` discs keep scenery from being undercut |
+| `src/world/GroundSnap.ts`, `src/world/bounds.ts`, `src/world/Veil.ts` | re-seat instanced scenery on reshape; per-zone walk bounds (valley ±262 m) with a soft inward push; the golden veil at the edge |
 | `src/world/TrainingArena.ts` | Training Grounds zone: arena terrain layout, props, decor |
 | `src/game/Dummy.ts` | training dummy types, procedural dummy model, guard/poise rules |
 | `src/training/*` | Training Grounds director, side panel, DPS stats, hitbox overlay |
@@ -167,6 +169,12 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   is stable over 5 resets. `tests/physics.test.ts` covers the heightfield convention, the crater ball
   drop (≤ 5 cm), wall sliding, piling and the budget. `?debug=1` → **P** draws every collider; the perf
   HUD shows `phys` step ms and bodies. `__aurelith.physics.{stats,toggle,props,raycast,groundAt,walkTo,shove,spawnDebris,reset}`.
+- Terrain (#18): `npm run terrain:check` (production preview; `TERRAIN_SHOTS=0` skips shots): in-view terrain draw
+  calls ≤ 60, a 6 m crater re-uploads < 400 KB, 200 craters each < 33 ms, no floating instances after a 10 m crater and
+  a 60 m cut, LOD seam sweep shots, walking out through all four passes, the veil holding the player inside ±262 m,
+  and edits surviving save + reload (a new journey clears them). `tests/terrainV2.test.ts` covers heights and edits.
+  Splat textures: `npm run assets:terrain` (ambientCG sources in `.cache/assets-src/terrain/`). Settings → Graphics →
+  Faceted terrain. `__aurelith.terrain.{stats,carve,sample,facets,edits,prepare,heightAt}`.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.
