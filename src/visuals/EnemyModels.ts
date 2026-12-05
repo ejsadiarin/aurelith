@@ -27,10 +27,24 @@ import {
   type FadeEntry,
 } from './characters/ProceduralKit';
 
-export type EnemyKind = 'wisp' | 'golem' | 'warden';
+/** The six Hollow kinds (#14): wisp, golem and warden are procedural; husk and archer are skinned KayKit skeletons; the flyer is procedural. */
+export type EnemyKind = 'wisp' | 'golem' | 'warden' | 'husk' | 'archer' | 'flyer';
+
+/** v2 visual state (#14): what the AI is doing, for the model to show. */
+export type EnemyVisualState = 'idle' | 'move' | 'windup' | 'attack' | 'recover' | 'stagger' | 'airborne' | 'knockdown' | 'spawn' | 'dead';
+
 export interface EnemyMotion {
   moving: boolean;
   speed: number;
+  state?: EnemyVisualState;
+  /** Seconds in `state`. */
+  stateTime?: number;
+  /** Length of the current windup (s), so a strike can land on time. */
+  windup?: number;
+  /** Walking backwards (archer kiting). */
+  backward?: boolean;
+  /** Camera distance, for animation LOD. */
+  distance?: number;
 }
 
 interface EnemyMats {
@@ -177,6 +191,9 @@ export class EnemyModel {
 
   private walkPhase = 0;
   private moveBlend = 0;
+  /** #14: windup raise and strike slam, blended from the AI state. */
+  private windupBlend = 0;
+  private strikeBlend = 0;
   /** Per-instance idle clock offset and rate so a pack never breathes in lockstep (#11 C). */
   private readonly clockOffset: number;
   private readonly clockRate: number;
@@ -815,8 +832,9 @@ export class EnemyModel {
     w.float.rotation.y = Math.sin(elapsed * 0.24) * 0.08;
     w.cage.rotation.y = elapsed * 0.22 + Math.sin(elapsed * 0.4) * 0.06;
     w.finial.rotation.z = -0.5 + Math.sin(elapsed * 0.8) * 0.08;
-    const flicker = 0.92 + 0.08 * Math.sin(elapsed * 6.4) + 0.035 * Math.sin(elapsed * 13.1);
-    w.core.scale.set(flicker, 0.97 + 0.06 * Math.sin(elapsed * 5.1), flicker);
+    // #14: the windup swells the flame; the bolt release snaps it back.
+    const flicker = (0.92 + 0.08 * Math.sin(elapsed * 6.4) + 0.035 * Math.sin(elapsed * 13.1)) * (1 + this.windupBlend * 0.55);
+    w.core.scale.set(flicker, (0.97 + 0.06 * Math.sin(elapsed * 5.1)) * (1 + this.windupBlend * 0.7), flicker);
     w.coreInner.scale.set(1 + 0.05 * Math.sin(elapsed * 7.3), 1 + 0.08 * Math.sin(elapsed * 4.8), 1);
     w.glow.scale.set(0.23 + 0.018 * Math.sin(elapsed * 2.1), 0.3 + 0.025 * Math.sin(elapsed * 3.0), 0.23);
     (w.glow.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.03 * Math.sin(elapsed * 2.2) + move * 0.02;
@@ -1154,7 +1172,8 @@ export class EnemyModel {
     const phase = this.walkPhase;
     const breath = Math.sin(elapsed * 0.95);
     const tauntCycle = (elapsed % 11.5) / 11.5;
-    const taunt = smoothstep(0.08, 0.19, tauntCycle) * (1 - smoothstep(0.42, 0.58, tauntCycle));
+    const taunt = Math.max(smoothstep(0.08, 0.19, tauntCycle) * (1 - smoothstep(0.42, 0.58, tauntCycle)), this.windupBlend);
+    const slam = this.strikeBlend;
 
     const hipBob = move * (0.018 + 0.04 * Math.sin(phase * 2 + Math.PI * 0.5)) + breath * 0.006;
     const hipY = 1.15 + hipBob;
@@ -1167,7 +1186,7 @@ export class EnemyModel {
     const torsoPitch = move * 0.03 + taunt * -0.05;
     g.torso.rotation.set(torsoPitch, torsoYaw, move * -0.02 * Math.sin(phase + 0.5));
     g.torso.scale.set(1 + breath * 0.006, 1 + breath * 0.008, 1 + breath * 0.004);
-    g.chest.rotation.set(move * 0.05 + taunt * -0.08, -torsoYaw * 0.7, -hipYaw * 0.1);
+    g.chest.rotation.set(move * 0.05 + taunt * -0.08 - this.windupBlend * 0.18 + slam * 0.35, -torsoYaw * 0.7, -hipYaw * 0.1);
     g.head.rotation.set(
       -0.03 + breath * 0.015 - taunt * 0.18,
       Math.sin(elapsed * 0.27) * 0.13 * (1 - move * 0.7),
@@ -1178,7 +1197,7 @@ export class EnemyModel {
     for (let i = 0; i < 2; i++) {
       const s = i === 0 ? 1 : -1;
       const swing = Math.sin(phase + (i === 0 ? 0 : Math.PI)) * move;
-      g.upperArms[i].rotation.x = 0.08 + swing * 0.19 - taunt * 0.25;
+      g.upperArms[i].rotation.x = 0.08 + swing * 0.19 - taunt * 0.25 - this.windupBlend * 1.9 + slam * 2.2;
       g.upperArms[i].rotation.z = s * (-0.05 - taunt * 0.18);
       g.elbows[i].rotation.x = -0.16 - Math.max(0, -swing) * 0.12 - taunt * 0.08;
       g.shoulders[i].rotation.z = s * (0.02 + taunt * 0.08 + breath * 0.006);
@@ -1749,7 +1768,7 @@ export class EnemyModel {
     const phase = this.walkPhase;
     const breath = Math.sin(elapsed * 0.62);
     const tauntCycle = (elapsed % 14.0) / 14.0;
-    const taunt = smoothstep(0.1, 0.22, tauntCycle) * (1 - smoothstep(0.4, 0.56, tauntCycle));
+    const taunt = Math.max(smoothstep(0.1, 0.22, tauntCycle) * (1 - smoothstep(0.4, 0.56, tauntCycle)), this.windupBlend);
 
     const hipBob = move * (0.045 + 0.065 * Math.cos(phase * 2)) + breath * 0.014;
     const hipY = 2.25 + hipBob;
@@ -1783,7 +1802,7 @@ export class EnemyModel {
     for (let i = 0; i < 2; i++) {
       const s = i === 0 ? 1 : -1;
       const swing = Math.sin(phase + (i === 0 ? 0 : Math.PI)) * move;
-      w.upperArms[i].rotation.x = 0.04 + swing * 0.2 - taunt * 0.4;
+      w.upperArms[i].rotation.x = 0.04 + swing * 0.2 - taunt * 0.4 - this.windupBlend * 1.5 + this.strikeBlend * 1.9;
       w.upperArms[i].rotation.z = s * (-0.045 - taunt * 0.62);
       w.elbows[i].rotation.x = -0.12 - Math.max(0, -swing) * 0.14 - taunt * 0.05;
       w.shoulders[i].rotation.z = s * (0.012 + taunt * 0.2 + breath * 0.014);
@@ -1875,6 +1894,8 @@ export class EnemyModel {
 
     const moving = motion.moving || motion.speed > 0.05;
     this.moveBlend = damp(this.moveBlend, moving ? 1 : 0, 4.5, dt);
+    this.windupBlend = damp(this.windupBlend, motion.state === 'windup' ? 1 : 0, motion.state === 'windup' ? 6 : 10, dt);
+    this.strikeBlend = damp(this.strikeBlend, motion.state === 'attack' ? 1 : 0, motion.state === 'attack' ? 24 : 5, dt);
 
     const clock = elapsed * this.clockRate + this.clockOffset;
     if (this.wisp) this.updateWisp(dt, clock, motion);

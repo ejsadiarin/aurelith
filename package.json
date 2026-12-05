@@ -37,6 +37,8 @@
     "world:tour": "tsx scripts/world-tour.ts",
     "world:check": "tsx scripts/world-check.ts",
     "village:check": "tsx scripts/village-check.ts",
+    "enemy:check": "tsx scripts/enemy-check.ts",
+    "assets:hollow": "tsx scripts/assets/build-hollow.ts",
     "village:tour": "tsx scripts/village-tour.ts"
   },
   "dependencies": {

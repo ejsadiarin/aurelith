@@ -15,6 +15,13 @@ import type { ShrineId } from './types';
 import { rand } from '../core/rng';
 import { hitProbe } from '../combat/HitProbe';
 import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
+import { hollowKit } from '../visuals/hollow/HollowKit';
+import { SkinnedHollow } from '../visuals/hollow/SkinnedHollow';
+import { ProceduralHollow } from '../visuals/hollow/ProceduralHollow';
+import { DeathFx } from '../visuals/hollow/DeathFx';
+import { HollowProjectiles } from './ai/Projectiles';
+import { assignTokens, circlePoint, separation, type Body2, type TokenCandidate } from './ai/tokens';
+import type { EnemyVisualState } from '../visuals/EnemyModels';
 
 /** What EnemyManager needs from a model: Hollow and training dummies alike. */
 export interface EnemyVisual {
@@ -24,7 +31,46 @@ export interface EnemyVisual {
   flash(): void;
   playDeath(dir?: THREE.Vector3): void;
   dispose(): void;
+  /** v2 (#14): directional flinch. */
+  react?(dir: THREE.Vector3): void;
+  /** v2: world positions of the feet (foot-drift measurement). */
+  footPositions?(out: THREE.Vector3[]): void;
+  /** v2: where the base loop is (0..1): instances of a kind must not move in lockstep. */
+  readonly clipPhase?: number;
 }
+
+/** #14 AI phases: per-kind state machines over approach/circle/kite → windup → attack → recover. */
+export type AiPhase = 'idle' | 'approach' | 'circle' | 'kite' | 'windup' | 'attack' | 'recover';
+
+/** A spawnable kind: the six Hollow kinds plus the elite husk (Hollow Vanguard). */
+export type SpawnKind = EnemyKind | 'vanguard';
+
+interface AiTune {
+  /** Takes a melee token to engage; the rest circle. */
+  melee: boolean;
+  windup: number;
+  active: number;
+  recover: number;
+  /** Strike reach (melee) or engage range (ranged). */
+  reach: number;
+  /** Circling / kiting distance. */
+  ring: number;
+  /** Anime "!" glint over its head during the windup. */
+  glint: boolean;
+}
+
+const TUNE: Record<EnemyKind, AiTune> = {
+  wisp: { melee: false, windup: 0.45, active: 0.12, recover: 0.45, reach: 7.6, ring: 5.4, glint: false },
+  golem: { melee: true, windup: 0.85, active: 0.22, recover: 0.75, reach: 2.5, ring: 6, glint: true },
+  warden: { melee: false, windup: 0.85, active: 0.25, recover: 0.8, reach: 4.4, ring: 3.7, glint: true },
+  husk: { melee: true, windup: 0.55, active: 0.16, recover: 0.55, reach: 1.9, ring: 4.8, glint: false },
+  archer: { melee: false, windup: 0.9, active: 0.15, recover: 0.55, reach: 16, ring: 11, glint: false },
+  flyer: { melee: false, windup: 0.65, active: 0.6, recover: 0.9, reach: 10, ring: 6.5, glint: false },
+};
+const VANGUARD_TUNE: AiTune = { melee: true, windup: 0.95, active: 0.2, recover: 0.8, reach: 2.5, ring: 5.2, glint: true };
+/** At most this many melee Hollows engage at once. */
+export const MELEE_TOKENS = 2;
+const FLYER_HOVER = 3.2;
 
 export type ActorKind = EnemyKind | 'dummy';
 
@@ -77,6 +123,28 @@ export interface Enemy {
   airVelocity: number;
   poise: number;
   maxPoise: number;
+  /** #14 AI phase and seconds in it. */
+  phase: AiPhase;
+  phaseTime: number;
+  /** Elite husk (Hollow Vanguard): heavier, glints before its blow. */
+  elite: boolean;
+  /** Holds one of the melee tokens. */
+  token: boolean;
+  /** Circling direction (±1). */
+  circleSign: number;
+  /** In the air from a launcher: lands into a knockdown. */
+  launched: boolean;
+  knockdown: number;
+  /** Aim point of the current windup (archer bolt, flyer swoop). */
+  aim: THREE.Vector3;
+  /** Ground speed actually covered last frame (gait matching). */
+  groundSpeed: number;
+  backward: boolean;
+  /** Wall-splat cooldown. */
+  splatTimer: number;
+  struck: boolean;
+  /** Harness: walk to this point at this speed, nothing else (foot-drift runs). */
+  drive?: { x: number; z: number; speed: number } | null;
 }
 
 export type HitWeight = 'light' | 'medium' | 'heavy' | 'cataclysm';
@@ -98,9 +166,7 @@ interface EnemyHealthBar {
 
 interface Hazard {
   root: THREE.Group;
-  ring: THREE.Mesh;
-  fill: THREE.Mesh;
-  fillMat: THREE.MeshBasicMaterial;
+  mat: THREE.ShaderMaterial;
   pos: THREE.Vector3;
   radius: number;
   timer: number;
@@ -125,10 +191,14 @@ export interface EnemyEvents {
   onGroupCleared: (groupId: string) => void;
   /** Short world-space status callouts (guard break, interrupted). */
   onStatus?: (enemy: Enemy, text: string) => void;
+  /** #14: a soul mote reached the hero (its XP is granted now). */
+  onSoulArrive?: (enemy: Enemy) => void;
+  /** #14: knocked into a wall (bonus damage dealt; small impact frame). */
+  onWallSplat?: (enemy: Enemy) => void;
 }
 
 interface SpawnDefinition {
-  kind: EnemyKind;
+  kind: SpawnKind;
   x: number;
   z: number;
 }
@@ -143,12 +213,19 @@ const AMBIENT_SPAWNS: SpawnDefinition[] = [
   { kind: 'wisp', x: -9, z: -22 },
   { kind: 'golem', x: 5, z: -34 },
   { kind: 'wisp', x: -28, z: -31 },
+  // #14: a husk pack by the western golem, an archer on the north rise, an Ashwing.
+  { kind: 'husk', x: -43, z: 12 },
+  { kind: 'husk', x: -50, z: 12 },
+  { kind: 'husk', x: -44, z: 4 },
+  { kind: 'archer', x: 9, z: -38 },
+  { kind: 'flyer', x: -24, z: -27 },
 ];
 
-const SHRINE_WAVES: Record<ShrineId, EnemyKind[]> = {
-  verdant: ['wisp', 'wisp', 'wisp', 'golem'],
-  tide: ['wisp', 'golem', 'golem', 'wisp'],
-  sun: ['wisp', 'wisp', 'golem', 'golem', 'wisp'],
+/** #14: mixed sieges: a husk mob, archers behind it, a golem or a vanguard to anchor it. */
+const SHRINE_WAVES: Record<ShrineId, SpawnKind[]> = {
+  verdant: ['husk', 'husk', 'husk', 'husk', 'archer', 'wisp'],
+  tide: ['husk', 'husk', 'husk', 'archer', 'archer', 'golem'],
+  sun: ['husk', 'husk', 'husk', 'vanguard', 'archer', 'archer', 'golem', 'flyer'],
 };
 
 let stripeTexture: THREE.CanvasTexture | null = null;
@@ -180,7 +257,45 @@ function telegraphStripes(): THREE.CanvasTexture {
   return stripeTexture;
 }
 
+/**
+ * #14 telegraph: one crisp ring whose fill sweeps out from the centre and
+ * brightens toward detonation, with a hot leading edge. High contrast (#9)
+ * swaps the hue for moving black/white stripes with a dark keyline.
+ */
+const HAZARD_VERT = /* glsl */ `
+varying vec2 vDisc;
+void main() {
+  vDisc = uv * 2.0 - 1.0;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const HAZARD_FRAG = /* glsl */ `
+uniform float uProgress;
+uniform float uTime;
+uniform float uContrast;
+uniform vec3 uColor;
+varying vec2 vDisc;
+void main() {
+  float r = length(vDisc);
+  if (r > 1.0) discard;
+  float aa = fwidth(r) * 1.5;
+  float rim = smoothstep(0.92 - aa, 0.92, r);
+  float inside = 1.0 - smoothstep(uProgress - aa, uProgress, r);
+  float front = exp(-pow((r - uProgress) / 0.04, 2.0));
+  float heat = 0.35 + 0.65 * uProgress * uProgress;
+  vec3 col = uColor * (0.7 + heat);
+  float a = rim * (0.55 + 0.4 * uProgress) + inside * (0.1 + 0.32 * uProgress) + front * 0.85 * heat;
+  if (uContrast > 0.5) {
+    float stripe = step(0.5, fract((vDisc.x + vDisc.y) * 3.0 - uTime * 0.6));
+    col = mix(vec3(0.04), vec3(1.0), max(stripe * inside, max(rim, front)));
+    a = max(rim, inside * 0.6 + front);
+    if (r > 0.975) { col = vec3(0.02); a = 0.9; }
+  }
+  gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+}`;
+
 const _v1 = new THREE.Vector3();
+const _sep = { x: 0, z: 0 };
+const _motion: EnemyMotion = { moving: false, speed: 0 };
 const _v2 = new THREE.Vector3();
 const _prev = new THREE.Vector3();
 const _corpseQ = new THREE.Quaternion();
@@ -220,6 +335,16 @@ export class EnemyManager {
   dummiesFrozen = false;
   /** Settings → High-contrast telegraphs (#9). */
   highContrastTelegraphs = false;
+  /** Harness: Hollows ignore the hero (poses, contact sheets). */
+  held = false;
+  /** #14: ash, soul motes, arrows, aim streaks, glints. */
+  readonly deathFx: DeathFx<Enemy>;
+  readonly projectiles = new HollowProjectiles();
+  private tokenHolders = new Set<number>();
+  private tokenTimer = 0;
+  private readonly bodies: Array<Body2 & { enemy: Enemy | null }> = [];
+  private bodyCount = 0;
+  private readonly hazardGeo = new THREE.CircleGeometry(1, 48);
 
   constructor(
     private scene: THREE.Scene,
@@ -228,6 +353,8 @@ export class EnemyManager {
     private events: EnemyEvents,
   ) {
     scene.add(this.group);
+    this.deathFx = new DeathFx<Enemy>((enemy) => this.events.onSoulArrive?.(enemy));
+    this.group.add(this.deathFx.group, this.projectiles.group);
   }
 
   get activeBoss(): Enemy | null {
@@ -280,12 +407,12 @@ export class EnemyManager {
   }
 
   /** Emberwick's raid (#24): Hollows that come for the village, already hunting. */
-  spawnRaid(points: ReadonlyArray<{ kind: EnemyKind; x: number; z: number }>, level: number): Enemy[] {
+  spawnRaid(points: ReadonlyArray<{ kind: SpawnKind; x: number; z: number }>, level: number): Enemy[] {
     return points.map((p) => this.spawn(p.kind, p.x, p.z, 'raid:emberwick', level, true));
   }
 
   /** Harness-only spawn: independent group, not aggroed until the player nears. */
-  spawnDebug(kind: EnemyKind, x: number, z: number, level = 1): Enemy {
+  spawnDebug(kind: SpawnKind, x: number, z: number, level = 1): Enemy {
     return this.spawn(kind, x, z, 'debug', level, false);
   }
 
@@ -370,6 +497,18 @@ export class EnemyManager {
       airVelocity: 0,
       poise: config.maxPoise,
       maxPoise: config.maxPoise,
+      phase: 'idle',
+      phaseTime: 0,
+      elite: false,
+      token: false,
+      circleSign: 1,
+      launched: false,
+      knockdown: 0,
+      aim: new THREE.Vector3(),
+      groundSpeed: 0,
+      backward: false,
+      splatTimer: 0,
+      struck: false,
     };
     enemy.bar = this.createBar(enemy);
     this.enemies.push(enemy);
@@ -610,14 +749,30 @@ export class EnemyManager {
     enemy.pos.x = _resolved.x;
     enemy.pos.z = _resolved.z;
     if (mover.blocked && enemy.knockTimer > 0) {
-      // Slammed into a wall: the knockback dies there.
+      // #14: slammed into a wall hard enough: a wall splat (bonus damage, impact frame).
+      const impact = Math.hypot(enemy.knockVX, enemy.knockVZ);
+      if (impact > 5 && !enemy.dummy && enemy.splatTimer <= 0 && enemy.alive) {
+        enemy.splatTimer = 0.8;
+        _v2.set(enemy.knockVX / impact, 0, enemy.knockVZ / impact);
+        this.events.onStatus?.(enemy, 'WALL SPLAT');
+        this.events.onWallSplat?.(enemy);
+        this.vfx.impact(_v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.5, enemy.pos.z), 0xffd27a, 0.8);
+        enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.7);
+        this.damage(enemy, 8 + enemy.maxHp * 0.06 * Math.min(2, impact / 8), false, {
+          dir: _v2.clone(),
+          point: enemy.pos.clone(),
+          weight: 'medium',
+          source: 'wallsplat',
+        });
+      }
+      // The knockback dies there.
       enemy.knockVX *= 0.25;
       enemy.knockVZ *= 0.25;
     }
   }
 
   private spawn(
-    kind: EnemyKind,
+    spawnKind: SpawnKind,
     x: number,
     z: number,
     groupId: string,
@@ -625,9 +780,11 @@ export class EnemyManager {
     forcedAggro: boolean,
     isBoss = false,
   ): Enemy {
-    const model = new EnemyModel(this.scene, kind);
+    const elite = spawnKind === 'vanguard';
+    const kind: EnemyKind = elite ? 'husk' : (spawnKind as EnemyKind);
+    const model = this.createVisual(kind, elite, this.nextId);
     const lod = new DetailLod(model.root, kind === 'warden' ? 0.11 : 0.075);
-    pruneShadowCasters(model.root, kind === 'wisp' ? 7 : kind === 'golem' ? 18 : 32);
+    pruneShadowCasters(model.root, kind === 'wisp' ? 7 : kind === 'golem' ? 18 : kind === 'warden' ? 32 : 6);
     const y = this.world.heightAt(x, z);
     model.root.position.set(x, y, z);
     model.root.userData.enemyId = this.nextId;
@@ -668,7 +825,15 @@ export class EnemyManager {
         detection: 32,
         xp: 320,
       },
+      // #14: the Hollow mob.
+      husk: elite
+        ? { hp: 130 * scale, damage: 15 * scale, speed: 2.7, radius: 0.6, range: 2.5, attackCooldown: 2.6, detection: 13, xp: 24 }
+        : { hp: 30 * scale, damage: 6 * scale, speed: 3.1, radius: 0.45, range: 1.9, attackCooldown: 1.7, detection: 12, xp: 6 },
+      archer: { hp: 26 * scale, damage: 9 * scale, speed: 3, radius: 0.45, range: 16, attackCooldown: 2.8, detection: 18, xp: 9 },
+      flyer: { hp: 34 * scale, damage: 8 * scale, speed: 5.2, radius: 0.6, range: 10, attackCooldown: 3.2, detection: 16, xp: 11 },
     };
+    // Poise drains by 8 × a blow's stagger (heavy 3.2, cataclysm 9.6) and refills 22 %/s.
+    const poiseByKind: Record<EnemyKind, number> = { wisp: 8, golem: 14, warden: 45, husk: elite ? 12 : 4, archer: 4, flyer: 5 };
 
     const base = baseByKind[kind];
     const enemy: Enemy = {
@@ -710,10 +875,22 @@ export class EnemyManager {
       knockVZ: 0,
       knockTimer: 0,
       staggerTimer: 0,
-      airHeight: 0,
+      airHeight: kind === 'flyer' ? FLYER_HOVER : 0,
       airVelocity: 0,
-      poise: kind === 'warden' ? 60 : kind === 'golem' ? 22 : 8,
-      maxPoise: kind === 'warden' ? 60 : kind === 'golem' ? 22 : 8,
+      poise: poiseByKind[kind],
+      maxPoise: poiseByKind[kind],
+      phase: forcedAggro ? 'approach' : 'idle',
+      phaseTime: 0,
+      elite,
+      token: false,
+      circleSign: rand() < 0.5 ? -1 : 1,
+      launched: false,
+      knockdown: 0,
+      aim: new THREE.Vector3(),
+      groundSpeed: 0,
+      backward: false,
+      splatTimer: 0,
+      struck: false,
     };
 
     if (!isBoss) enemy.bar = this.createBar(enemy);
@@ -724,6 +901,293 @@ export class EnemyManager {
     }
 
     return enemy;
+  }
+
+  /** #14 model factory: skinned KayKit Hollows when the kit loaded, procedural otherwise. */
+  private createVisual(kind: EnemyKind, elite: boolean, seed: number): EnemyVisual {
+    if (kind === 'husk' || kind === 'archer') {
+      const variant = elite ? 'vanguard' : kind;
+      const kit = hollowKit();
+      return kit ? new SkinnedHollow(this.scene, kit, variant, seed) : new ProceduralHollow(this.scene, variant, seed);
+    }
+    if (kind === 'flyer') return new ProceduralHollow(this.scene, 'flyer', seed);
+    return new EnemyModel(this.scene, kind);
+  }
+
+  private tune(enemy: Enemy): AiTune {
+    return enemy.elite ? VANGUARD_TUNE : TUNE[enemy.kind as EnemyKind];
+  }
+
+  private setPhase(enemy: Enemy, phase: AiPhase): void {
+    if (enemy.phase === phase) return;
+    enemy.phase = phase;
+    enemy.phaseTime = 0;
+    if (phase !== 'windup') {
+      this.projectiles.clearAim(enemy.id);
+      this.projectiles.clearGlint(enemy.id);
+    }
+  }
+
+  /** A broken windup: its telegraph goes with it. */
+  private interrupt(enemy: Enemy): void {
+    const was = enemy.phase;
+    this.cancelHazardsOf(enemy);
+    this.setPhase(enemy, 'recover');
+    enemy.attackTimer = Math.max(enemy.attackTimer, enemy.attackCooldown * 0.6);
+    if (was === 'windup') this.events.onStatus?.(enemy, 'INTERRUPTED');
+  }
+
+  /** Move along (dx, dz) at `speed`, steered apart from the neighbours. */
+  private steer(enemy: Enemy, dx: number, dz: number, speed: number, dt: number): void {
+    const self = this.bodyOf(enemy);
+    if (self) {
+      separation(self, this.bodies.slice(0, this.bodyCount), 1.6, _sep);
+      dx += _sep.x * 1.4;
+      dz += _sep.z * 1.4;
+    }
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-4) return;
+    enemy.pos.x += (dx / len) * speed * dt;
+    enemy.pos.z += (dz / len) * speed * dt;
+    enemy.pos.x = THREE.MathUtils.clamp(enemy.pos.x, -WALK_BOUNDS.x + 2, WALK_BOUNDS.x - 2);
+    enemy.pos.z = THREE.MathUtils.clamp(enemy.pos.z, WALK_BOUNDS.zMin + 2, WALK_BOUNDS.zMax - 2);
+  }
+
+  private bodyOf(enemy: Enemy): Body2 | null {
+    for (let i = 0; i < this.bodyCount; i++) if (this.bodies[i].enemy === enemy) return this.bodies[i];
+    return null;
+  }
+
+  /** Per frame: the separation bodies; every 0.25 s, the melee tokens. */
+  private refreshGroup(dt: number, player: THREE.Vector3): void {
+    this.bodyCount = 0;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || enemy.dummy) continue;
+      if (this.bodyCount >= this.bodies.length) this.bodies.push({ x: 0, z: 0, radius: 0, enemy: null });
+      const b = this.bodies[this.bodyCount++];
+      b.x = enemy.pos.x;
+      b.z = enemy.pos.z;
+      b.radius = enemy.radius;
+      b.enemy = enemy;
+    }
+    this.tokenTimer -= dt;
+    if (this.tokenTimer > 0) return;
+    this.tokenTimer = 0.25;
+    const candidates: TokenCandidate[] = [];
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || enemy.dummy || !enemy.aggro || !this.tune(enemy).melee) continue;
+      const distance = distanceXZ(enemy.pos, player);
+      if (distance > 16) continue;
+      candidates.push({ id: enemy.id, distance, blocked: enemy.staggerTimer > 0.3 || enemy.airHeight > 0.3 });
+    }
+    this.tokenHolders = assignTokens(candidates, this.tokenHolders, MELEE_TOKENS);
+    for (const enemy of this.enemies) enemy.token = this.tokenHolders.has(enemy.id);
+  }
+
+  /** The blow at the end of a windup. */
+  private strike(enemy: Enemy, player: THREE.Vector3, playerAlive: boolean, toPlayer: number): void {
+    const tune = this.tune(enemy);
+    enemy.struck = false;
+    if (enemy.kind === 'husk') {
+      const ahead = Math.sin(enemy.facing) * (player.x - enemy.pos.x) + Math.cos(enemy.facing) * (player.z - enemy.pos.z);
+      if (playerAlive && toPlayer <= tune.reach + 0.45 && ahead > toPlayer * 0.4) {
+        this.damagePlayer(enemy.damage, enemy.elite, enemy.pos);
+        enemy.struck = true;
+      }
+      this.vfx.impact(_v1.set(enemy.pos.x + Math.sin(enemy.facing) * 1.1, enemy.pos.y + 1, enemy.pos.z + Math.cos(enemy.facing) * 1.1), 0xffa171, enemy.elite ? 0.7 : 0.35);
+    } else if (enemy.kind === 'wisp') {
+      this.fireWispBolt(enemy, player);
+    } else if (enemy.kind === 'archer') {
+      _v1.set(enemy.pos.x + Math.sin(enemy.facing) * 0.4, enemy.pos.y + enemy.model.height * 0.72, enemy.pos.z + Math.cos(enemy.facing) * 0.4);
+      this.projectiles.fire(_v1, enemy.aim, 26, enemy.damage);
+    } else if (enemy.kind === 'flyer') {
+      // The swoop aims where the hero stood at release.
+      enemy.aim.set(player.x, player.y, player.z);
+    }
+    // Golem and warden blows land through their ground telegraph (hazard).
+  }
+
+  /** #14 behaviour for the Hollow kinds. Moves `enemy.pos`; the frame's physics pass follows. */
+  private updateHollow(enemy: Enemy, dt: number, elapsed: number, player: THREE.Vector3, playerAlive: boolean, toPlayer: number, staggered: boolean): void {
+    const tune = this.tune(enemy);
+    const flyer = enemy.kind === 'flyer';
+    enemy.phaseTime += dt;
+    enemy.backward = false;
+    let hover = FLYER_HOVER;
+    const speed = enemy.speed * enemy.slowFactor;
+    if (enemy.drive && !staggered) {
+      const dx = enemy.drive.x - enemy.pos.x;
+      const dz = enemy.drive.z - enemy.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.3) enemy.drive = null;
+      else {
+        enemy.pos.x += (dx / d) * Math.min(d, enemy.drive.speed * dt);
+        enemy.pos.z += (dz / d) * Math.min(d, enemy.drive.speed * dt);
+        enemy.facing = Math.atan2(dx, dz);
+      }
+      return;
+    }
+    if (staggered) {
+      if (enemy.phase === 'windup' || enemy.phase === 'attack') this.interrupt(enemy);
+    } else if (!(enemy.aggro && playerAlive)) {
+      if (enemy.phase !== 'idle') this.setPhase(enemy, 'idle');
+      enemy.state = 'idle';
+      enemy.wanderTimer -= dt;
+      if (enemy.wanderTimer <= 0) {
+        enemy.wanderTimer = 2.4 + rand() * 4.5;
+        enemy.wanderAngle = rand() * Math.PI * 2;
+      }
+      if (distanceXZ(enemy.pos, enemy.home) > 3.8) {
+        enemy.wanderAngle = Math.atan2(enemy.home.x - enemy.pos.x, enemy.home.z - enemy.pos.z);
+      }
+      // Ambient creatures drift slowly and animatically rather than pacing like guards.
+      if (enemy.home.distanceToSquared(enemy.pos) < 12 && Math.sin(elapsed * 0.35 + enemy.id) > -0.55) {
+        const idleSpeed = enemy.speed * 0.16;
+        enemy.pos.x += Math.sin(enemy.wanderAngle) * idleSpeed * dt;
+        enemy.pos.z += Math.cos(enemy.wanderAngle) * idleSpeed * dt;
+        enemy.facing = dampAngle(enemy.facing, enemy.wanderAngle, 2.2, dt);
+      }
+      hover = 2.6;
+    } else {
+      enemy.state = enemy.phase === 'attack' ? 'attack' : 'chase';
+      const dx = player.x - enemy.pos.x;
+      const dz = player.z - enemy.pos.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const fx = dx / len;
+      const fz = dz / len;
+      const toward = Math.atan2(fx, fz);
+      if (enemy.phase === 'windup') {
+        // Track the hero through most of the windup, then commit.
+        if (enemy.phaseTime < tune.windup * 0.75) {
+          enemy.facing = dampAngle(enemy.facing, toward, 8, dt);
+          enemy.aim.set(player.x, player.y + 1.1, player.z);
+        }
+        const k = Math.min(1, enemy.phaseTime / tune.windup);
+        if (enemy.kind === 'archer') {
+          _v1.set(enemy.pos.x, enemy.pos.y, enemy.pos.z);
+          this.projectiles.aim(enemy.id, _v1, enemy.aim, k);
+        }
+        if (tune.glint) this.projectiles.glint(enemy.id, _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.55, enemy.pos.z));
+        if (flyer) hover = FLYER_HOVER + 0.8 * k;
+        if (enemy.phaseTime >= tune.windup) {
+          this.strike(enemy, player, playerAlive, toPlayer);
+          this.setPhase(enemy, 'attack');
+        }
+      } else if (enemy.phase === 'attack') {
+        if (flyer) {
+          // The swoop: dive through the aim point, then pull up.
+          const ax = enemy.aim.x - enemy.pos.x;
+          const az = enemy.aim.z - enemy.pos.z;
+          const reach = Math.hypot(ax, az);
+          if (reach > 0.3) {
+            enemy.pos.x += (ax / reach) * Math.min(reach, 14 * dt);
+            enemy.pos.z += (az / reach) * Math.min(reach, 14 * dt);
+            enemy.facing = Math.atan2(ax, az);
+          }
+          hover = 0.9;
+          if (!enemy.struck && playerAlive && toPlayer < 1.5 && enemy.airHeight < 2) {
+            enemy.struck = true;
+            this.damagePlayer(enemy.damage, false, enemy.pos);
+          }
+        }
+        if (enemy.phaseTime >= tune.active) this.setPhase(enemy, 'recover');
+      } else if (enemy.phase === 'recover') {
+        if (flyer) {
+          hover = FLYER_HOVER;
+          this.steer(enemy, -fx, -fz, speed * 0.6, dt);
+        }
+        if (enemy.phaseTime >= tune.recover) {
+          enemy.attackTimer = Math.max(enemy.attackTimer, enemy.attackCooldown);
+          this.setPhase(enemy, 'approach');
+        }
+      } else {
+        // Locomotion by kind; a windup starts when the blow is ready and in reach.
+        const ready = enemy.attackTimer <= 0;
+        let begin = false;
+        if (tune.melee) {
+          if (enemy.token) {
+            this.setPhase(enemy, 'approach');
+            if (toPlayer > tune.reach * 0.85) this.steer(enemy, fx, fz, speed, dt);
+            enemy.facing = dampAngle(enemy.facing, toward, 8, dt);
+            begin = ready && toPlayer <= tune.reach + 0.3;
+          } else {
+            // No token: hold the ring and drift around the hero.
+            this.setPhase(enemy, 'circle');
+            if (rand() < dt * 0.15) enemy.circleSign *= -1;
+            const p = circlePoint(player.x, player.z, enemy.pos.x, enemy.pos.z, tune.ring, enemy.circleSign, 0.35);
+            const tx = p.x - enemy.pos.x;
+            const tz = p.z - enemy.pos.z;
+            if (Math.hypot(tx, tz) > 0.4) this.steer(enemy, tx, tz, speed * 0.5, dt);
+            enemy.facing = dampAngle(enemy.facing, toward, 6, dt);
+          }
+        } else if (enemy.kind === 'archer') {
+          // Keep the distance: kite back when pressed, close in when far, else strafe.
+          if (toPlayer < 7) {
+            // Pressed: turn and run for distance, then face back to shoot.
+            this.setPhase(enemy, 'kite');
+            this.steer(enemy, -fx, -fz, speed * 0.8, dt);
+            enemy.facing = dampAngle(enemy.facing, Math.atan2(-fx, -fz), 9, dt);
+          } else if (toPlayer > 14) {
+            this.setPhase(enemy, 'approach');
+            this.steer(enemy, fx, fz, speed, dt);
+            enemy.facing = dampAngle(enemy.facing, toward, 6, dt);
+          } else {
+            this.setPhase(enemy, 'circle');
+            this.steer(enemy, -fz * enemy.circleSign, fx * enemy.circleSign, speed * 0.3, dt);
+            enemy.facing = dampAngle(enemy.facing, toward, 6, dt);
+          }
+          begin = ready && toPlayer <= tune.reach && toPlayer >= 4;
+        } else if (flyer) {
+          this.setPhase(enemy, 'circle');
+          const p = circlePoint(player.x, player.z, enemy.pos.x, enemy.pos.z, tune.ring, enemy.circleSign, 0.5);
+          this.steer(enemy, p.x - enemy.pos.x, p.z - enemy.pos.z, speed, dt);
+          enemy.facing = dampAngle(enemy.facing, toward, 5, dt);
+          begin = ready && toPlayer < tune.reach;
+        } else {
+          // Wisp and warden: the original keep-away / close-in.
+          this.setPhase(enemy, 'approach');
+          const desired = enemy.kind === 'wisp' ? 5.4 : 3.7;
+          let dir = 0;
+          if (toPlayer > enemy.attackRange + 0.6) dir = 1;
+          else if (enemy.kind === 'wisp' && toPlayer < desired - 1.2) dir = -1;
+          if (dir !== 0) {
+            const strafe = Math.sin(elapsed * 0.7 + enemy.id) * (enemy.kind === 'wisp' ? 0.42 : 0.1);
+            this.steer(enemy, (fx - fz * strafe) * dir, (fz + fx * strafe) * dir, speed, dt);
+            enemy.facing = dampAngle(enemy.facing, Math.atan2(fx * dir, fz * dir), 7, dt);
+          } else enemy.facing = dampAngle(enemy.facing, toward, 7, dt);
+          begin = ready && toPlayer <= enemy.attackRange + 0.5;
+        }
+        if (begin) {
+          this.setPhase(enemy, 'windup');
+          enemy.aim.set(player.x, player.y + 1.1, player.z);
+          enemy.attackTimer = enemy.attackCooldown;
+          if (enemy.kind === 'golem' || enemy.kind === 'warden') {
+            // The ground telegraph fills over the windup and detonates as the blow lands.
+            const radius = enemy.kind === 'warden' ? 4.1 : 3;
+            this.spawnHazard(player, radius, tune.windup, enemy.damage, enemy.kind === 'warden', enemy.kind === 'warden' ? 0xff6f4f : 0xffa171, enemy);
+          }
+        }
+      }
+      if (enemy.kind === 'warden') {
+        enemy.specialTimer -= dt;
+        if (enemy.hp < enemy.maxHp * 0.68 && enemy.summons === 0) {
+          enemy.summons = 1;
+          this.bossSummon(enemy, 1);
+        }
+        if (enemy.hp < enemy.maxHp * 0.34 && enemy.summons === 1) {
+          enemy.summons = 2;
+          enemy.speed *= 1.18;
+          this.bossSummon(enemy, 2);
+          this.vfx.levelUp(enemy.pos.clone());
+        }
+        if (enemy.specialTimer <= 0 && toPlayer < 20) {
+          enemy.specialTimer = 7.8;
+          this.spawnHazard(enemy.pos, 8.2, 1.55, enemy.damage * 1.35, true, 0xff7258, enemy);
+          this.projectiles.glint(enemy.id, _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.6, enemy.pos.z));
+        }
+      }
+    }
+    if (flyer) enemy.airHeight = THREE.MathUtils.damp(enemy.airHeight, hover, enemy.phase === 'attack' ? 6 : 3, dt);
   }
 
   private createBar(enemy: Enemy): EnemyHealthBar {
@@ -807,54 +1271,31 @@ export class EnemyManager {
     const y = this.world.heightAt(at.x, at.z) + 0.045;
     const root = new THREE.Group();
     root.position.set(at.x, y, at.z);
-
     const contrast = this.highContrastTelegraphs;
-    const fillMat = new THREE.MeshBasicMaterial({
-      color: contrast ? 0xffffff : color,
-      map: contrast ? telegraphStripes() : null,
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: HAZARD_VERT,
+      fragmentShader: HAZARD_FRAG,
+      uniforms: {
+        uProgress: { value: 0 },
+        uTime: { value: 0 },
+        uContrast: { value: contrast ? 1 : 0 },
+        uColor: { value: new THREE.Color(color) },
+      },
       transparent: true,
-      opacity: contrast ? 0.5 : 0.08,
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: contrast ? THREE.NormalBlending : THREE.AdditiveBlending,
       toneMapped: false,
     });
-    const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48), fillMat);
-    fill.rotation.x = -Math.PI / 2;
-    fill.renderOrder = 7;
-    root.add(fill);
-
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: contrast ? 0xffffff : color,
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: contrast ? THREE.NormalBlending : THREE.AdditiveBlending,
-      toneMapped: false,
-    });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(contrast ? 0.9 : 0.94, 1, 64), ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.renderOrder = 8;
-    root.add(ring);
-    if (contrast) {
-      // A dark keyline outside the white ring holds on bright ground too.
-      const edge = new THREE.Mesh(
-        new THREE.RingGeometry(1, 1.06, 64),
-        new THREE.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }),
-      );
-      edge.rotation.x = -Math.PI / 2;
-      edge.renderOrder = 8;
-      root.add(edge);
-    }
-
+    const disc = new THREE.Mesh(this.hazardGeo, mat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.renderOrder = 7;
+    root.add(disc);
     root.scale.setScalar(radius);
     this.group.add(root);
     this.hazards.push({
       root,
-      ring,
-      fill,
-      fillMat,
+      mat,
       pos: new THREE.Vector3(at.x, y, at.z),
       radius,
       timer: 0,
@@ -879,15 +1320,17 @@ export class EnemyManager {
     enemy.state = 'attack';
   }
 
-  private bossSummon(boss: Enemy, count: number): void {
-    for (let index = 0; index < count; index += 1) {
-      const angle = (index / Math.max(1, count)) * Math.PI * 2 + rand();
-      const x = boss.pos.x + Math.cos(angle) * 5;
-      const z = boss.pos.z + Math.sin(angle) * 5;
-      const add = this.spawn('wisp', x, z, 'boss:adds', boss.level, true);
+  /** #14: the Warden calls husks out of the ground; in its last phase, Ashwings too. */
+  private bossSummon(boss: Enemy, phase: number): void {
+    const kinds: SpawnKind[] = phase === 1 ? ['husk', 'husk', 'husk'] : ['husk', 'husk', 'flyer', 'flyer'];
+    kinds.forEach((kind, index) => {
+      const angle = (index / kinds.length) * Math.PI * 2 + rand();
+      const x = boss.pos.x + Math.cos(angle) * 5.5;
+      const z = boss.pos.z + Math.sin(angle) * 5.5;
+      const add = this.spawn(kind, x, z, 'boss:adds', boss.level, true);
       add.hp *= 1.15;
       add.maxHp = add.hp;
-    }
+    });
     this.vfx.nova(_v1.set(boss.pos.x, boss.pos.y + 1, boss.pos.z), 0xff8f6a, 6.5);
   }
 
@@ -925,11 +1368,35 @@ export class EnemyManager {
       enemy.airHeight = Math.max(enemy.airHeight, 0.05);
       enemy.airVelocity = Math.max(enemy.airVelocity, launch * (enemy.kind === 'warden' ? 0.35 : 1));
     }
+    if (enemy.dummy) {
+      enemy.poise = Math.max(0, enemy.poise - stagger * 8);
+      if (stagger > 0) {
+        enemy.staggerTimer = Math.max(enemy.staggerTimer, stagger);
+        enemy.model.root.rotation.x = -0.16;
+        enemy.model.root.scale.y = 0.94;
+      }
+      return;
+    }
+    // #14: poise. A blow that breaks it staggers and interrupts any windup;
+    // until then a heavy Hollow mid-windup shrugs small hits off (super armour).
+    const winding = enemy.phase === 'windup' || enemy.phase === 'attack';
+    const armoured = winding && (enemy.kind === 'golem' || enemy.kind === 'warden' || enemy.elite);
     enemy.poise = Math.max(0, enemy.poise - stagger * 8);
-    if (stagger > 0) {
+    const broke = stagger > 0 && enemy.poise <= 0;
+    if (broke) {
+      enemy.poise = enemy.maxPoise;
+      enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.45 + stagger);
+      if (winding) this.interrupt(enemy);
+      if (enemy.maxPoise >= 15) this.events.onStatus?.(enemy, 'POISE BREAK');
+    } else if (stagger > 0 && !armoured) {
       enemy.staggerTimer = Math.max(enemy.staggerTimer, stagger);
-      enemy.model.root.rotation.x = -0.16;
-      enemy.model.root.scale.y = 0.94;
+    }
+    if (!armoured || broke) {
+      enemy.model.react?.(dir);
+      if (stagger > 0) {
+        enemy.model.root.rotation.x = -0.16;
+        enemy.model.root.scale.y = 0.94;
+      }
     }
   }
 
@@ -957,7 +1424,16 @@ export class EnemyManager {
         enemy.kind === 'wisp' ? 0x8ef3e2 : enemy.kind === 'golem' || enemy.dummy ? 0xf2c978 : 0xff8f6a,
       );
       enemy.model.playDeath(info?.dir);
-      this.spawnCorpse(enemy, info);
+      if (!enemy.dummy) {
+        // #14: ash rises off the body; a soul mote carries its XP to the hero.
+        const voidTint = enemy.kind === 'wisp' || enemy.kind === 'flyer';
+        this.deathFx.ashBurst(enemy.pos, enemy.model.height, enemy.isBoss ? 90 : enemy.elite || enemy.kind === 'golem' ? 40 : 24, voidTint);
+        this.deathFx.mote(_v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.6, enemy.pos.z), enemy);
+        this.cancelHazardsOf(enemy);
+        this.setPhase(enemy, 'idle');
+      }
+      // Skinned Hollows fall through their own death clip; the rest tumble (#5).
+      if (enemy.kind !== 'husk' && enemy.kind !== 'archer') this.spawnCorpse(enemy, info);
       if (enemy.bar) enemy.bar.root.visible = false;
       this.events.onEnemyDeath(enemy);
       if (this.selected === enemy) this.selected = null;
@@ -1051,6 +1527,10 @@ export class EnemyManager {
     this.pendingBolts = [];
     this.ambientRespawn = 0;
     this.clearedGroups.clear();
+    // Souls in flight land now (their XP is granted); arrows and glints go.
+    this.deathFx.flush();
+    this.projectiles.clear();
+    this.tokenHolders.clear();
   }
 
   clearHazards(): void {
@@ -1065,6 +1545,8 @@ export class EnemyManager {
       // Training Grounds: keep the dummies, drop anything mid-swing.
       this.clearHazards();
       this.pendingBolts = [];
+      this.projectiles.clear();
+      this.deathFx.flush();
       return;
     }
     this.clearAllEnemies(true);
@@ -1074,14 +1556,35 @@ export class EnemyManager {
 
   private disposeHazard(hazard: Hazard): void {
     this.group.remove(hazard.root);
-    hazard.root.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        const material = child.material;
-        if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
-        else material.dispose();
-      }
-    });
+    hazard.mat.dispose();
+  }
+
+  /** Melee token holders (#14, debug). */
+  get tokens(): number[] {
+    return [...this.tokenHolders];
+  }
+
+  get hazardCount(): number {
+    return this.hazards.filter((h) => !h.exploded).length;
+  }
+
+  /** Force an AI phase (harness: contact sheets, interrupt tests). */
+  forcePhase(enemy: Enemy, phase: AiPhase): void {
+    enemy.aggro = true;
+    enemy.forcedAggro = true;
+    if (phase === 'windup') {
+      enemy.attackTimer = 0;
+      enemy.aim.set(enemy.pos.x + Math.sin(enemy.facing) * 3, enemy.pos.y + 1.1, enemy.pos.z + Math.cos(enemy.facing) * 3);
+    }
+    this.setPhase(enemy, phase);
+  }
+
+  visualState(enemy: Enemy, staggered = enemy.staggerTimer > 0): EnemyVisualState {
+    if (enemy.knockdown > 0) return 'knockdown';
+    if (enemy.kind !== 'flyer' && enemy.airHeight > 0.3) return 'airborne';
+    if (enemy.phase === 'windup' || enemy.phase === 'attack' || enemy.phase === 'recover') return enemy.phase;
+    if (staggered) return 'stagger';
+    return enemy.groundSpeed > 0.15 ? 'move' : 'idle';
   }
 
   update(
@@ -1094,11 +1597,16 @@ export class EnemyManager {
     this.time = elapsed;
     this.ambientRespawn += dt;
 
+    this.refreshGroup(dt, player);
     for (const enemy of this.enemies) {
       if (enemy.dying) {
         enemy.deathTimer += dt;
         this.followCorpse(enemy);
-        enemy.model.update(dt, elapsed, { moving: false, speed: 0 });
+        _motion.moving = false;
+        _motion.speed = 0;
+        _motion.state = 'dead';
+        _motion.distance = 0;
+        enemy.model.update(dt, elapsed, _motion);
         enemy.lod.update(camera.position.distanceTo(enemy.pos));
         if (enemy.bar) enemy.bar.root.visible = false;
         if (enemy.deathTimer > 1.65) {
@@ -1127,7 +1635,7 @@ export class EnemyManager {
         enemy.knockVZ *= damping;
         enemy.knockTimer = Math.max(0, enemy.knockTimer - dt);
       }
-      const hovering = Boolean(enemy.dummy && enemy.dummy.config.hover > 0);
+      const hovering = Boolean(enemy.dummy && enemy.dummy.config.hover > 0) || enemy.kind === 'flyer';
       if (!hovering && (enemy.airHeight > 0 || enemy.airVelocity !== 0)) {
         enemy.airVelocity -= 20 * dt;
         enemy.airHeight += enemy.airVelocity * dt;
@@ -1148,10 +1656,10 @@ export class EnemyManager {
       }
 
       const toPlayer = distanceXZ(enemy.pos, player);
-      if (!enemy.forcedAggro && !enemy.aggro && playerAlive && toPlayer < enemy.detection) {
+      if (!enemy.forcedAggro && !enemy.aggro && playerAlive && toPlayer < enemy.detection && !this.held) {
         enemy.aggro = true;
       }
-      if (!playerAlive) enemy.aggro = false;
+      if (!playerAlive || (this.held && !enemy.dummy && !enemy.forcedAggro)) enemy.aggro = false;
       if (!enemy.forcedAggro && enemy.aggro && toPlayer > 28) {
         enemy.aggro = false;
         enemy.state = 'idle';
@@ -1164,94 +1672,8 @@ export class EnemyManager {
         const motion = this.updateDummy(enemy, dt, player, playerAlive);
         moving = motion.moving;
         speed = motion.speed;
-      } else if (!staggered && enemy.aggro && playerAlive) {
-        enemy.state = enemy.state === 'attack' ? 'attack' : 'chase';
-        const desired = enemy.kind === 'wisp' ? 5.4 : enemy.kind === 'warden' ? 3.7 : 0;
-        const direction = _v1.set(player.x - enemy.pos.x, 0, player.z - enemy.pos.z);
-        if (direction.lengthSq() > 0.0001) direction.normalize();
-        let moveDirection = 0;
-        if (toPlayer > enemy.attackRange + 0.6) moveDirection = 1;
-        else if (enemy.kind === 'wisp' && toPlayer < desired - 1.2) moveDirection = -1;
-
-        if (moveDirection !== 0) {
-          const strafe = Math.sin(elapsed * 0.7 + enemy.id) * (enemy.kind === 'wisp' ? 0.42 : 0.1);
-          const dx = direction.x;
-          const dz = direction.z;
-          direction.x += -dz * strafe;
-          direction.z += dx * strafe;
-          direction.normalize();
-          enemy.pos.x += direction.x * speed * dt * moveDirection;
-          enemy.pos.z += direction.z * speed * dt * moveDirection;
-          enemy.pos.x = THREE.MathUtils.clamp(enemy.pos.x, -WALK_BOUNDS.x + 2, WALK_BOUNDS.x - 2);
-          enemy.pos.z = THREE.MathUtils.clamp(enemy.pos.z, WALK_BOUNDS.zMin + 2, WALK_BOUNDS.zMax - 2);
-          moving = true;
-          enemy.facing = dampAngle(
-            enemy.facing,
-            Math.atan2(direction.x * moveDirection, direction.z * moveDirection),
-            7,
-            dt,
-          );
-        } else {
-          enemy.facing = dampAngle(enemy.facing, Math.atan2(direction.x, direction.z), 7, dt);
-        }
-
-        if (enemy.attackTimer <= 0 && toPlayer <= enemy.attackRange + 0.5) {
-          enemy.attackTimer = enemy.attackCooldown;
-          if (enemy.kind === 'wisp') {
-            this.fireWispBolt(enemy, player);
-          } else {
-            const radius = enemy.kind === 'warden' ? 4.1 : 3;
-            this.spawnHazard(
-              player,
-              radius,
-              0.85,
-              enemy.damage,
-              enemy.kind === 'warden',
-              enemy.kind === 'warden' ? 0xff6f4f : 0xffa171,
-            );
-            enemy.state = 'attack';
-          }
-        }
-
-        if (enemy.kind === 'warden') {
-          enemy.specialTimer -= dt;
-          if (enemy.hp < enemy.maxHp * 0.68 && enemy.summons === 0) {
-            enemy.summons = 1;
-            this.bossSummon(enemy, 2);
-          }
-          if (enemy.hp < enemy.maxHp * 0.34 && enemy.summons === 1) {
-            enemy.summons = 2;
-            enemy.speed *= 1.18;
-            this.bossSummon(enemy, 3);
-            this.vfx.levelUp(enemy.pos.clone());
-          }
-          if (enemy.specialTimer <= 0 && toPlayer < 20) {
-            enemy.specialTimer = 7.8;
-            this.spawnHazard(enemy.pos, 8.2, 1.55, enemy.damage * 1.35, true, 0xff7258);
-          }
-        }
-      } else if (!staggered) {
-        enemy.state = 'idle';
-        enemy.wanderTimer -= dt;
-        if (enemy.wanderTimer <= 0) {
-          enemy.wanderTimer = 2.4 + rand() * 4.5;
-          enemy.wanderAngle = rand() * Math.PI * 2;
-        }
-        const homeDistance = distanceXZ(enemy.pos, enemy.home);
-        if (homeDistance > 3.8) {
-          enemy.wanderAngle = Math.atan2(enemy.home.x - enemy.pos.x, enemy.home.z - enemy.pos.z);
-        }
-        const wanderX = Math.sin(enemy.wanderAngle);
-        const wanderZ = Math.cos(enemy.wanderAngle);
-        // Ambient creatures drift slowly and animatically rather than pacing like guards.
-        if (enemy.home.distanceToSquared(enemy.pos) < 12 && Math.sin(elapsed * 0.35 + enemy.id) > -0.55) {
-          const idleSpeed = enemy.speed * 0.16;
-          enemy.pos.x += wanderX * idleSpeed * dt;
-          enemy.pos.z += wanderZ * idleSpeed * dt;
-          moving = true;
-          speed = idleSpeed;
-          enemy.facing = dampAngle(enemy.facing, enemy.wanderAngle, 2.2, dt);
-        }
+      } else {
+        this.updateHollow(enemy, dt, elapsed, player, playerAlive, toPlayer, staggered);
       }
 
       this.resolveMove(enemy, _prev);
@@ -1260,8 +1682,31 @@ export class EnemyManager {
       enemy.model.root.rotation.y = enemy.facing;
       enemy.model.root.rotation.x = THREE.MathUtils.damp(enemy.model.root.rotation.x, 0, 10, dt);
       enemy.model.root.scale.y = THREE.MathUtils.damp(enemy.model.root.scale.y, 1, 8, dt);
-      enemy.model.update(dt, elapsed, { moving, speed });
-      enemy.lod.update(camera.position.distanceTo(enemy.pos));
+      const camDistance = camera.position.distanceTo(enemy.pos);
+      if (enemy.dummy) enemy.model.update(dt, elapsed, { moving, speed });
+      else {
+        // Gait follows the ground actually covered (no foot sliding), knockback excluded.
+        const covered = Math.hypot(enemy.pos.x - _prev.x, enemy.pos.z - _prev.z) / Math.max(dt, 1e-4);
+        enemy.groundSpeed = enemy.knockTimer > 0 || staggered ? 0 : covered;
+        // Launched: airborne, then a knockdown on landing (#15 juggles).
+        if (enemy.kind !== 'flyer' && enemy.airHeight > 0.6) enemy.launched = true;
+        if (enemy.launched && enemy.airHeight <= 0) {
+          enemy.launched = false;
+          enemy.knockdown = enemy.kind === 'warden' ? 0 : 1.1;
+          enemy.staggerTimer = Math.max(enemy.staggerTimer, enemy.knockdown);
+        }
+        enemy.knockdown = Math.max(0, enemy.knockdown - dt);
+        enemy.splatTimer = Math.max(0, enemy.splatTimer - dt);
+        _motion.moving = enemy.groundSpeed > 0.15;
+        _motion.speed = enemy.groundSpeed;
+        _motion.state = this.visualState(enemy, staggered);
+        _motion.stateTime = enemy.phaseTime;
+        _motion.windup = this.tune(enemy).windup;
+        _motion.backward = enemy.backward;
+        _motion.distance = camDistance;
+        enemy.model.update(dt, elapsed, _motion);
+      }
+      enemy.lod.update(camDistance);
 
       if (enemy.bar) {
         const ratio = THREE.MathUtils.clamp(enemy.hp / enemy.maxHp, 0, 1);
@@ -1280,14 +1725,15 @@ export class EnemyManager {
       }
     }
 
+    this.deathFx.update(dt, elapsed, player);
+    this.projectiles.update(dt, player, playerAlive, (x, z) => this.world.heightAt(x, z), (damage, at) => this.damagePlayer(damage, false, at));
+
     // Hazards tick after enemies, before cleanup.
     for (const hazard of this.hazards) {
       hazard.timer += dt;
       const progress = THREE.MathUtils.clamp(hazard.timer / hazard.duration, 0, 1);
-      const pulse = 0.93 + Math.sin(progress * Math.PI) * 0.07 + Math.sin(elapsed * 18) * 0.008;
-      hazard.ring.scale.setScalar(pulse);
-      hazard.fillMat.opacity = hazard.fillMat.map ? 0.3 + progress * 0.35 : 0.06 + progress * 0.18;
-      (hazard.ring.material as THREE.MeshBasicMaterial).opacity = 0.32 + progress * 0.55;
+      hazard.mat.uniforms.uProgress.value = progress;
+      hazard.mat.uniforms.uTime.value = elapsed;
 
       if (!hazard.exploded && progress >= 1) {
         hazard.exploded = true;
@@ -1333,6 +1779,9 @@ export class EnemyManager {
 
   dispose(): void {
     this.clearAllEnemies(true);
+    this.deathFx.dispose();
+    this.projectiles.dispose();
+    this.hazardGeo.dispose();
     this.scene.remove(this.group);
   }
 }

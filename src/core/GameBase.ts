@@ -1,3 +1,4 @@
+import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
 import { EMBERWICK } from '../world/village/Emberwick';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
@@ -9,7 +10,7 @@ import type { VoxelTerrain } from '../world/VoxelTerrain';
 import { ContactShadows } from '../visuals/ContactShadows';
 import { regionAt } from '../world/regions';
 import type { BreakableTarget } from '../world/Destruction';
-import { EnemyManager, type Enemy } from '../game/Enemies';
+import { EnemyManager, type AiPhase, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
 import {
   SPELLS,
@@ -322,6 +323,8 @@ export class GameBase {
       onEnemyDeath: (enemy) => this.onEnemyDeath(enemy),
       onGroupCleared: (groupId) => this.onGroupCleared(groupId),
       onStatus: (enemy, text) => this.showEnemyStatus(enemy, text),
+      onSoulArrive: (enemy) => this.onSoulArrive(enemy),
+      onWallSplat: () => this.impactFrame('hit', '#ffd27a'),
     });
 
     this.ui = new UI({
@@ -375,8 +378,10 @@ export class GameBase {
   }
 
   /** Preload an asset group (boot screen progress feeds from this). */
-  preloadAssets(group: AssetGroup, onProgress?: (ratio: number) => void): Promise<void> {
-    return this.assets.preload(group, (event) => onProgress?.(event.ratio));
+  async preloadAssets(group: AssetGroup, onProgress?: (ratio: number) => void): Promise<void> {
+    await this.assets.preload(group, (event) => onProgress?.(event.ratio));
+    // #14: the skinned Hollow roster (procedural Hollows stand in without it).
+    if (group === 'boot') await prepareHollowKit(this.assets);
   }
 
   /**
@@ -867,6 +872,7 @@ export class GameBase {
   protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3): void {}
   protected onEnemyDamaged(enemy: Enemy, amount: number, crit: boolean): void {}
   protected onEnemyDeath(enemy: Enemy): void {}
+  protected onSoulArrive(enemy: Enemy): void {}
   protected onGroupCleared(groupId: string): void {}
   protected resetSkillModes(): void {}
   protected refreshQuest(): void {}
@@ -919,6 +925,91 @@ export class GameBase {
   }
 
   /** Emberwick (#24): the village's props, villagers, restore and alarms. */
+  /** #14 Hollow roster: AI phases, tokens, feet, death FX, the kit. */
+  debugHollow(): {
+    list: () => Array<{ id: number; kind: string; elite: boolean; phase: string; phaseTime: number; visual: string; token: boolean; hp: number; maxHp: number; x: number; z: number; air: number; speed: number; facing: number; dying: boolean; clip: number }>;
+    feet: (id: number) => Array<{ x: number; y: number; z: number }>;
+    fx: () => { motes: number; ash: number; arrows: number; glints: number; hazards: number; tokens: number[] };
+    kit: () => { loaded: boolean; clips: number; gait: Record<string, number> };
+    force: (id: number, phase: string) => boolean;
+    hold: (on: boolean) => void;
+    /** A scripted blow: `amount` damage and `stagger` (feedback-profile units) from (dx, dz). */
+    hit: (id: number, amount: number, stagger?: number, dx?: number, dz?: number) => boolean;
+    drive: (id: number, x: number, z: number, speed: number) => boolean;
+  } {
+    const enemies = this.enemies;
+    return {
+      list: () =>
+        enemies.all
+          .filter((e) => !e.dummy && (e.alive || e.dying))
+          .map((e) => ({
+            id: e.id,
+            kind: e.kind,
+            elite: e.elite,
+            phase: e.phase,
+            phaseTime: e.phaseTime,
+            visual: e.alive ? enemies.visualState(e) : 'dead',
+            token: e.token,
+            hp: e.hp,
+            maxHp: e.maxHp,
+            x: e.pos.x,
+            z: e.pos.z,
+            air: e.airHeight,
+            speed: e.groundSpeed,
+            facing: e.facing,
+            dying: e.dying,
+            clip: e.model.clipPhase ?? -1,
+          })),
+      feet: (id) => {
+        const e = enemies.all.find((x) => x.id === id);
+        const out = [new THREE.Vector3(), new THREE.Vector3()];
+        e?.model.footPositions?.(out);
+        return out.map((v) => ({ x: v.x, y: v.y, z: v.z }));
+      },
+      fx: () => ({
+        motes: enemies.deathFx.pendingMotes,
+        ash: enemies.deathFx.liveAsh,
+        arrows: enemies.projectiles.flying,
+        glints: enemies.projectiles.glinting,
+        hazards: enemies.hazardCount,
+        tokens: enemies.tokens,
+      }),
+      kit: () => {
+        const kit = hollowKit();
+        return { loaded: Boolean(kit), clips: kit?.clips.size ?? 0, gait: kit ? Object.fromEntries(kit.gaitSpeed) : {} };
+      },
+      force: (id, phase) => {
+        const e = enemies.all.find((x) => x.id === id && x.alive);
+        if (!e) return false;
+        enemies.forcePhase(e, phase as AiPhase);
+        return true;
+      },
+      hit: (id, amount, stagger = 0.3, dx = 0, dz = 1) => {
+        const e = enemies.all.find((x) => x.id === id && x.alive);
+        if (!e) return false;
+        const dir = new THREE.Vector3(dx, 0, dz).normalize();
+        enemies.react(e, dir, 0, 0, stagger);
+        enemies.damage(e, amount, false, { dir, point: e.pos.clone(), weight: stagger >= 1 ? 'cataclysm' : 'medium', source: 'harness' });
+        return true;
+      },
+      drive: (id, x, z, speed) => {
+        const e = enemies.all.find((x2) => x2.id === id && x2.alive);
+        if (!e) return false;
+        e.drive = { x, z, speed };
+        return true;
+      },
+      hold: (on) => {
+        // Hollows stop attacking and moving toward the hero (harness poses).
+        enemies.held = on;
+        for (const e of enemies.all) {
+          if (e.dummy) continue;
+          e.forcedAggro = !on && e.forcedAggro;
+          if (on) e.aggro = false;
+        }
+      },
+    };
+  }
+
   debugVillage(): {
     centre: { x: number; z: number; radius: number };
     props: () => ReturnType<World['destruction']['propsNear']>;

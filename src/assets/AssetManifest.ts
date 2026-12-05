@@ -33,6 +33,16 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'hero-tex-dawnsworn', url: 'assets/models/hero/tex-peasant-dawnsworn.webp', kind: 'texture', group: 'boot', bytes: 47_000 },
   { id: 'hero-tex-sunblade', url: 'assets/models/hero/tex-peasant-sunblade.webp', kind: 'texture', group: 'boot', bytes: 51_000 },
   { id: 'hero-tex-veilrunner', url: 'assets/models/hero/tex-ranger-veilrunner.webp', kind: 'texture', group: 'boot', bytes: 66_000 },
+  // #14 Hollow roster: KayKit Character Pack Skeletons (CC0), built by
+  // scripts/assets/build-hollow.ts. One clip library drives every character.
+  { id: 'hollow-anims', url: 'assets/models/hollow/anims.glb', kind: 'gltf', group: 'boot', bytes: 672_000 },
+  { id: 'hollow-husk', url: 'assets/models/hollow/husk.glb', kind: 'gltf', group: 'boot', bytes: 115_000 },
+  { id: 'hollow-archer', url: 'assets/models/hollow/archer.glb', kind: 'gltf', group: 'boot', bytes: 120_000 },
+  { id: 'hollow-warden', url: 'assets/models/hollow/warden.glb', kind: 'gltf', group: 'boot', bytes: 131_000 },
+  { id: 'hollow-blade', url: 'assets/models/hollow/blade.glb', kind: 'gltf', group: 'boot', bytes: 12_000 },
+  { id: 'hollow-axe', url: 'assets/models/hollow/axe.glb', kind: 'gltf', group: 'boot', bytes: 13_000 },
+  { id: 'hollow-crossbow', url: 'assets/models/hollow/crossbow.glb', kind: 'gltf', group: 'boot', bytes: 14_000 },
+  { id: 'hollow-shield', url: 'assets/models/hollow/shield.glb', kind: 'gltf', group: 'boot', bytes: 16_000 },
   {
     // KayKit Adventurers Mage (CC0): rigged, 76 clips. The Training Grounds
     // showcase uses it to prove the GLTF/meshopt/WebP path; #10 evaluates it

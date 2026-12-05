@@ -61,7 +61,9 @@ and walk beneath the Crownless Arch.
 | `src/visuals/vfx/WeaponTrail.ts` | Catmull-Rom weapon trail ribbon (ring buffer, noise scroll, school colour), shown in action active windows |
 | `hero-lab.html`, `src/debug/heroLab.ts` | dev-only hero lab: clip review, contact sheets, portrait framing (`window.__lab`) |
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
-| `src/visuals/EnemyModels.ts` | Hollow wisp, golem and Warden models |
+| `src/visuals/EnemyModels.ts` | procedural Hollow wisp, golem and Warden models; `EnemyKind` (6 kinds) and the v2 `EnemyMotion` (state, stateTime, windup, distance) |
+| `src/visuals/hollow/*` | Hollow roster (#14): `HollowKit` (KayKit Skeletons CC0: per-material skinned merge undoing quantized IBMs, toon + Hollow tint, hand-slot weapons, toe-ball gait calibration), `SkinnedHollow` (husk / vanguard / archer: state → clips, windup slowed to land on time, speed-matched gait, front/back flinch, directional death + dissolve shader, mixer LOD), `ProceduralHollow` (Ashwing flyer; no-asset stand-ins), `DeathFx` (ash + soul motes that carry XP) |
+| `src/game/ai/*` | Hollow AI (#14): `tokens.ts` (pure melee tokens ≤ 2, separation steering, circling), `Projectiles.ts` (archer bolts, aim streaks, elite "!" glints); the per-kind state machines live in `EnemyManager.updateHollow` (`TUNE` table) |
 | `src/visuals/characters/ProceduralKit.ts` | shared rig/geometry helpers and `damp` |
 | `src/physics/Physics.ts` | Rapier (`@dimforge/rapier3d-compat`, lazy chunk, `initPhysics()` at boot): one world per zone, fixed 1/60 s step + interpolation alpha, collision `LAYER`s, per-tile terrain heightfields streamed within 72 m of the focus (`focusTerrain`/`ensureTerrain`, dirty tiles rebuilt on `Terrain.onReshape`), static hulls/cylinders, `raycast`/`surfaceBelow`/`sphereCast`/`overlapSphere`, `CharacterMover` (kinematic capsule above step height, slides along walls), debug wireframe |
 | `src/physics/materials.ts` | debris material presets (stone, earth, wood, tile, leaf): shape, density, friction, restitution |
@@ -215,6 +217,14 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   pose at Medium and High, and (`after`) `presets.jpg`, one pose under each preset. IBL is a PMREM of the sky dome
   (`Sky.makeEnvironment`); shadow tiers are Low 1024/40 m, High 2048/64 m soft, Ultra 4096/96 m soft
   (`World.setShadowQuality`). `__aurelith.post.{state,toneMapping}`.
+- Hollow roster (#14): `npm run enemy:check` (production preview, GPU, Training Grounds + a valley siege): all six kinds
+  (+ the elite vanguard) spawn; contact sheet idle · windup · hit · falling · dissolving → `docs/shots/14/contact-sheet.jpg`;
+  toe-ball drift per stance ≤ 5 cm for the husk (walk, run), vanguard and archer; six idle husks out of phase (clip); a husk
+  windup breaks on any blow, a golem shrugs off light hits until its poise breaks (INTERRUPTED, telegraph removed); deaths
+  dissolve with ash and a soul mote and the XP lands with the mote; ≤ 2 melee tokens; 30 husks ≥ 60 fps; a verdant siege
+  through real Starfalls (also in `npm run smoke`). `ENEMY_ONLY=roster,feet,desync,windup,death,tokens,perf,siege`.
+  Assets: `npm run assets:hollow`. `__a.hollow.{list,feet,fx,kit,force,hold,hit,drive}`, `__a.siege.{begin,state,at}`,
+  `__a.spawnEnemy(kind)` with `husk|vanguard|archer|flyer|wisp|golem|warden`.
 - Emberwick (#24): `npm run village:check` (production preview, GPU, sandbox): the village inventory (≥ 10 cottages + inn,
   tower, windmill, chapel, bridge, well, street props); arrival brings a 5-raider Hollow raid, villagers flee and AoE leaves all
   of them at hp 100; clips of a Cleave through the watchtower, a Starfall opening a cottage (interior), Hollow Purple through a row,

@@ -5,6 +5,51 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #14 The Hollow roster: rigged enemies with real AI ✅ (wave 5)
+
+The Hollows are now rigged, animated foes:
+- **Husk:** a shambling skeleton swordsman.
+- **Vanguard:** a horned, axe-wielding elite with an armoured windup and a "!" glint.
+- **Archer:** keeps its distance and shows an aim streak before it fires bolts.
+- **Ashwing:** a hovering flyer that swoops.
+- **Wisp, golem and Warden:** keep their procedural models, now with windup and strike poses.
+
+They use CC0 KayKit Skeletons meshes (1.07 MB) on one shared rig with 36 clips, retinted to the Hollow palette.
+
+How they fight:
+- Windups slow so the blow lands on time. Any blow breaks a husk's windup; golems and the vanguard shrug off light hits until their poise breaks.
+- At most 2 melee tokens engage the hero at once; the rest circle.
+- They flinch front or back and fall in the direction they were hit.
+- Deaths dissolve into ash with a soul mote, and the XP lands when the mote reaches you.
+- Launched foes splat on walls and get knocked down.
+- Shrine waves and the Emberwick raid are mixed.
+
+| | |
+|---|---|
+| ![](shots/14/contact-sheet.jpg) rows husk / vanguard / archer / Ashwing / wisp / golem / Warden · idle · windup · hit · falling · dissolving | ![](shots/14/golem-windup.jpg) golem windup: filling telegraph + "!" |
+| ![](shots/14/mob-tokens.jpg) 2 engage, 5 circle | ![](shots/14/dissolve.jpg) dissolve, ash and soul mote |
+| ![](shots/14/thirty-husks.jpg) 30 husks at 99 fps | ![](shots/14/siege.jpg) verdant shrine siege ([idle desync clip](shots/14/idle-desync.webp)) |
+
+**Verified** (`npm run enemy:check` PASS)
+- All six kinds and the elite spawn.
+- Toe-ball planted drift: husk walk 0.5 cm, husk run 0.1 cm, vanguard 0.2 cm, archer 0.1 cm (limit 5 cm).
+- Six idle husks are out of phase (spread 0.89).
+- Interrupts work for the husk and for the golem's poise.
+- XP waits for the soul mote.
+- At most 2 tokens engage.
+- 30 husks run at 99 fps with 472 draws.
+- A verdant siege falls to real Starfalls; the smoke test now completes it too.
+
+Also passing: build, 141 tests, smoke, physics, village, fracture and world checks. `aim:check` has a flake that predates #14, filed as a follow-up.
+
+**Perf tour (1440×900):** the worst viewpoint went from 130 to 98 fps (more ambient Hollows, all skinned), still far above the 60 budget.
+
+Fixes along the way:
+- Quantized skinned parts are re-expressed in one bind space before merging, so the bodies are no longer tumbled.
+- Gait speed is calibrated at the toe-ball contact.
+
+---
+
 ## #24 Emberwick: a destructible village ✅ (wave 4)
 
 Emberwick now stands on a levelled shelf in the south-east, with a brook and a stone bridge.

@@ -102,6 +102,9 @@ export class EncounterDirector extends TidalStance {
     if (enemy.dummy) return enemy.dummy.config.name;
     if (enemy.kind === 'wisp') return 'Hollow Wisp';
     if (enemy.kind === 'golem') return 'Mossbound Golem';
+    if (enemy.kind === 'husk') return enemy.elite ? 'Hollow Vanguard' : 'Hollow Husk';
+    if (enemy.kind === 'archer') return 'Hollow Archer';
+    if (enemy.kind === 'flyer') return 'Hollow Ashwing';
     return 'The Hollow Warden';
   }
 
@@ -253,9 +256,9 @@ export class EncounterDirector extends TidalStance {
     if (this.raid.state === 'idle') {
       if (d > EMBERWICK.radius - 8 || this.activeShrine || this.bossSpawned) return;
       const away = Math.atan2(EMBERWICK.z - this.playerPos.z, EMBERWICK.x - this.playerPos.x);
-      const kinds = ['wisp', 'wisp', 'golem', 'wisp', 'golem'] as const;
+      const kinds = ['husk', 'husk', 'vanguard', 'archer', 'husk', 'wisp', 'husk'] as const;
       const points = kinds.map((kind, i) => {
-        const a = away + (i - 2) * 0.32;
+        const a = away + (i - 3) * 0.26;
         const r = 30 + (i % 2) * 6;
         return { kind, x: EMBERWICK.x + Math.cos(a) * r, z: EMBERWICK.z + Math.sin(a) * r };
       });
@@ -305,6 +308,38 @@ export class EncounterDirector extends TidalStance {
     );
     this.refreshQuest();
     this.setInteractPrompt(null);
+  }
+
+  /** #14 harness: run a shrine siege without walking to it. */
+  debugSiege(): {
+    begin: (id: ShrineId) => boolean;
+    state: () => { active: ShrineId | null; lit: string[]; remaining: number; kinds: string[]; targets: Array<{ x: number; z: number }> };
+    at: (id: ShrineId) => { x: number; z: number };
+  } {
+    return {
+      begin: (id) => {
+        if (!this.pilgrim || this.activeShrine || this.pilgrim.litShrines[id]) return false;
+        // The Tidal stance silences the other arts: leave it to fight the siege.
+        if (this.tidalTimer > 0) this.exitTidal('debug');
+        const at = this.world.locations.shrines[id];
+        this.playerPos.set(at.x + 7, this.world.heightAt(at.x + 7, at.z + 7), at.z + 7);
+        this.mage.root.position.copy(this.playerPos);
+        this.beginShrineEncounter(id);
+        return this.activeShrine === id;
+      },
+      state: () => {
+        const group = this.activeShrine ? `shrine:${this.activeShrine}` : '';
+        const live = this.enemies.all.filter((e) => e.alive && e.groupId === group);
+        return {
+          active: this.activeShrine,
+          lit: this.pilgrim ? (Object.keys(this.pilgrim.litShrines) as ShrineId[]).filter((k) => this.pilgrim?.litShrines[k]) : [],
+          remaining: live.length,
+          kinds: live.map((e) => (e.elite ? 'vanguard' : e.kind)),
+          targets: live.map((e) => ({ x: e.pos.x, z: e.pos.z })),
+        };
+      },
+      at: (id) => ({ x: this.world.locations.shrines[id].x, z: this.world.locations.shrines[id].z }),
+    };
   }
 
   protected beginBossEncounter(): void {
@@ -453,27 +488,12 @@ export class EncounterDirector extends TidalStance {
     }
     this.combatTimer = 6;
     this.audio.enemyDeath();
-    const xp = enemy.xp;
-    const levelResult = this.pilgrim.gainXp(xp);
-    if (levelResult.levels > 0) {
-      this.audio.levelUp();
-      this.vfx.levelUp(this.playerPos.clone());
-      this.ui.toast(
-        'legendary',
-        'STARLIGHT',
-        `Level ${this.pilgrim.level}`,
-        'A new star waits in the Constellation. Press K.',
-        6500,
-      );
-      this.fireHint('level', 'A new star waits in the Constellation. Press K to kindle it.', 5200);
-      this.shake(0.18, 0.35);
-    } else if (enemy.kind === 'golem') {
-      this.ui.toast('common', 'AETHER', `+${xp}`, 'The valley drinks the dark.', 1900);
-    }
 
-    const dropChance = enemy.kind === 'wisp' ? 0.15 : enemy.kind === 'golem' ? 0.42 : 1;
+    const elite = enemy.elite || enemy.kind === 'golem';
+    const dropChance =
+      enemy.kind === 'warden' ? 1 : enemy.kind === 'golem' ? 0.42 : enemy.elite ? 0.35 : enemy.kind === 'husk' ? 0.08 : 0.15;
     if (rand() < dropChance) {
-      const minRarity = enemy.kind === 'warden' ? 'legendary' : enemy.kind === 'golem' ? 'rare' : 'common';
+      const minRarity = enemy.kind === 'warden' ? 'legendary' : elite ? 'rare' : 'common';
       const item = createItem({
         minRarity,
         level: this.pilgrim.level + (enemy.kind === 'warden' ? 1 : 0),
@@ -488,10 +508,33 @@ export class EncounterDirector extends TidalStance {
       if (next) this.selectEnemy(next);
       else this.clearTarget();
     }
+    this.save();
+  }
 
+  /** #14: an enemy's soul mote reached the hero: its XP (aether) is granted now. */
+  protected onSoulArrive(enemy: Enemy): void {
+    if (!this.pilgrim || enemy.dummy) return;
+    const xp = enemy.xp;
+    this.audio.ui();
+    const levelResult = this.pilgrim.gainXp(xp);
+    if (levelResult.levels > 0) {
+      this.audio.levelUp();
+      this.vfx.levelUp(this.playerPos.clone());
+      this.ui.toast(
+        'legendary',
+        'STARLIGHT',
+        `Level ${this.pilgrim.level}`,
+        'A new star waits in the Constellation. Press K.',
+        6500,
+      );
+      this.fireHint('level', 'A new star waits in the Constellation. Press K to kindle it.', 5200);
+      this.shake(0.18, 0.35);
+    } else if (enemy.kind === 'golem' || enemy.elite) {
+      this.ui.toast('common', 'AETHER', `+${xp}`, 'The valley drinks the dark.', 1900);
+    }
     if (this.pilgrim.skillPoints > 0) this.ui.updateBadges();
     this.ui.updateVitals(this.pilgrim, this.inCombat);
-    this.save();
+    if (levelResult.levels > 0) this.save();
   }
 
   protected handleBossDefeated(): void {

@@ -65,7 +65,7 @@ export interface TargetInfo {
   name: string;
   hp: number;
   maxHp: number;
-  kind: 'wisp' | 'golem' | 'warden' | 'dummy';
+  kind: 'wisp' | 'golem' | 'warden' | 'husk' | 'archer' | 'flyer' | 'dummy';
   level: number;
 }
 
@@ -1372,13 +1372,21 @@ export class UI {
       return;
     }
     const kindLabel =
-      target.kind === 'dummy' ? 'TRAINING DUMMY' : target.kind === 'golem' ? 'ELITE HOLLOW' : 'HOLLOW';
+      target.kind === 'dummy'
+        ? 'TRAINING DUMMY'
+        : target.kind === 'golem' || target.name === 'Hollow Vanguard'
+          ? 'ELITE HOLLOW'
+          : 'HOLLOW';
     const threat =
       target.hp / target.maxHp < 0.3
         ? 'NEAR UNMADE'
         : target.kind === 'golem'
           ? 'STONE-BOUND'
-          : 'AETHER-THIN';
+          : target.kind === 'husk'
+            ? 'BONE-BOUND'
+            : target.kind === 'flyer'
+              ? 'ASH-WINGED'
+              : 'AETHER-THIN';
     window.clearTimeout(this.targetHideTimer);
     this.targetCardShown = true;
     const entering = !this.targetUi.classList.contains('is-visible');

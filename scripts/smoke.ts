@@ -185,6 +185,32 @@ async function main(): Promise<void> {
       }
     }
 
+    // ---- Shrine siege (#14) --------------------------------------------------
+    // A mixed Hollow wave at the Stone of Moss, broken with real Starfalls.
+    // Software GL runs a few frames a second: step the simulation instead of waiting.
+    const began = await debug<boolean>(page, "__a.siege.begin('verdant')");
+    await debug(page, '__a.pause()');
+    const wave = await debug<{ remaining: number; kinds: string[] }>(page, '__a.siege.state()');
+    if (!began || wave.remaining === 0) throw new Error('shrine siege did not begin');
+    let siege = wave;
+    let siegeCasts = 0;
+    for (let t = 0; t < 80 && siege.remaining > 0; t++) {
+      const target = await debug<{ x: number; z: number } | null>(page, '__a.siege.state().targets[0] ?? null');
+      if (target) {
+        await debug(page, `__a.teleport(${target.x + 6}, ${target.z + 6})`);
+        await debug(page, `__a.cast('starfall', { target: { x: ${target.x}, z: ${target.z} }, charge: 1 })`);
+        siegeCasts++;
+      }
+      await debug(page, '(async () => { await __a.step(50, { render: false }); })()');
+      siege = await debug(page, '__a.siege.state()');
+    }
+    await debug(page, '(async () => { await __a.step(120, { render: false }); __a.resume(); })()');
+    const siegeEnd = await debug<{ active: string | null; lit: string[] }>(page, '__a.siege.state()');
+    p(`siege: verdant wave ${wave.kinds.join(',')} broken with ${siegeCasts} Starfalls · lit ${siegeEnd.lit.join(',')}`);
+    if (!siegeEnd.lit.includes('verdant') || siegeEnd.active) throw new Error(`shrine siege did not complete: ${JSON.stringify(siegeEnd)}`);
+    const siegeMode = await debug<{ mode: string }>(page, '__a.state()');
+    if (siegeMode.mode !== 'playing') throw new Error(`mode after siege: ${siegeMode.mode}`);
+
     // ---- Settings (#9) -----------------------------------------------------
     // Every setting through the debug API, read back from the systems it
     // drives; rebinding through the real sheet; Reduce flashing; persistence.

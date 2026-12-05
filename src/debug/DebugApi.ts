@@ -5,6 +5,7 @@
  * key is assembled at runtime so a production bundle without the flag never
  * carries the literal and never exposes the API.
  */
+import type { SpawnKind } from '../game/Enemies';
 import type { Game } from '../core/Game';
 import type { ClassId, HeroId } from '../game/types';
 
@@ -26,7 +27,8 @@ export interface AurelithDebugApi {
   resume: () => void;
   /** `step(n)` renders every frame; `step(n, { render: false })` is simulation-only (one render at the end). */
   step: (frames?: number, options?: { render?: boolean }) => Promise<void>;
-  spawnEnemy: (kind: 'wisp' | 'golem' | 'warden', x: number, z: number) => number;
+  /** #14: wisp, golem, warden, husk, vanguard (elite husk), archer, flyer. */
+  spawnEnemy: (kind: SpawnKind, x: number, z: number) => number;
   damageWorld: (
     kind: 'crater' | 'cut',
     options?: {
@@ -70,6 +72,10 @@ export interface AurelithDebugApi {
   readonly scatter: ReturnType<Game['debugScatter']>;
   /** Emberwick (#24): `props()`, `villagers()`, `restore()`, `alarm(x, z)`, `centre`. */
   readonly village: ReturnType<Game['debugVillage']>;
+  /** Hollow roster (#14): `list()`, `feet(id)`, `fx()`, `kit()`, `force(id, phase)`, `hold(on)`. */
+  readonly hollow: ReturnType<Game['debugHollow']>;
+  /** Shrine sieges (#14): `begin(id)`, `state()`, `at(id)`. */
+  readonly siege: ReturnType<Game['debugSiege']>;
   /** Post stack (#19): `state()`, `toneMapping('agx' | 'aces')`. */
   readonly post: ReturnType<Game['debugPost']>;
   feedback: {
@@ -128,6 +134,12 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get village() {
       return game.debugVillage();
+    },
+    get hollow() {
+      return game.debugHollow();
+    },
+    get siege() {
+      return game.debugSiege();
     },
     get voxels() {
       return game.debugVoxels();

@@ -7,6 +7,7 @@ import { getSeed } from './rng';
 import { INTRO_DURATION, type GameOptions, type GameStateSnapshot } from './GameSupport';
 import { SettingsLayer } from './SettingsLayer';
 import { FeedbackDirector } from '../combat/FeedbackDirector';
+import type { SpawnKind } from '../game/Enemies';
 
 export type {
   GameOptions,
@@ -460,6 +461,7 @@ export class Game extends SettingsLayer {
             focus: pilgrim.mana,
             maxFocus: pilgrim.stats.maxMana,
             level: pilgrim.level,
+            xp: pilgrim.xp,
             classId: pilgrim.classId,
             heroId: pilgrim.heroId,
           }
@@ -600,7 +602,7 @@ export class Game extends SettingsLayer {
     this.debugNeedsRender = true;
   }
 
-  debugSpawnEnemy(kind: 'wisp' | 'golem' | 'warden', x: number, z: number): number {
+  debugSpawnEnemy(kind: SpawnKind, x: number, z: number): number {
     const enemy = this.enemies.spawnDebug(kind, x, z, this.pilgrim?.level ?? 1);
     this.debugNeedsRender = true;
     return enemy.id;

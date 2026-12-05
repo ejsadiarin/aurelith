@@ -38,6 +38,7 @@ export interface GameStateSnapshot {
     maxHp: number;
     focus: number;
     maxFocus: number;
+    xp?: number;
     level: number;
     classId: ClassId | null;
     heroId: HeroId | null;
