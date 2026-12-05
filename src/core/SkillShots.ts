@@ -1,0 +1,268 @@
+import * as THREE from 'three';
+import { SPELLS } from '../game/content';
+import {
+  AIM_SHAPES,
+  clipAim,
+  createAimResult,
+  isAimSpell,
+  resolveAim,
+  type AimInput,
+  type AimResult,
+  type AimSpell,
+  type ChargeSpell,
+} from '../game/aimShapes';
+import type { SpellId } from '../game/types';
+import { LAYER } from '../physics/Physics';
+import { AttackMove } from './AttackMove';
+
+const CHARGE_SPELLS: ReadonlySet<SpellId> = new Set<SpellId>(['zoltraak', 'rasengan', 'thunder']);
+
+function isChargeSpell(spell: SpellId): spell is ChargeSpell {
+  return CHARGE_SPELLS.has(spell);
+}
+
+interface AimingState {
+  spell: AimSpell;
+  /** The key that started the aim (its keyup casts), or null for a hotbar click. */
+  code: string | null;
+  time: number;
+}
+
+export interface SkillShotRecord {
+  spell: AimSpell;
+  preview: { x: number; z: number };
+  length: number;
+  radius: number;
+  ratio: number;
+  charged: boolean;
+}
+
+const _from = new THREE.Vector3();
+const _to = new THREE.Vector3();
+
+/**
+ * Skill-shot aiming (#31): pressing an art's key shows its shape (circle, line,
+ * dash arrow or self ring) under the cursor; releasing the key — or a left
+ * click — casts exactly there. Right-click, Esc or another art cancels/switches.
+ * Charge arts keep hold-to-charge and their preview grows with the charge.
+ * Settings → Controls → Cast mode → Quick cast restores cast-on-press.
+ */
+export class SkillShots extends AttackMove {
+  protected aiming: AimingState | null = null;
+  protected readonly aimResult: AimResult = createAimResult();
+  private readonly aimInput: AimInput = {
+    heroX: 0,
+    heroZ: 0,
+    facing: 0,
+    cursorX: null,
+    cursorZ: null,
+    ratio: 0,
+    novaScale: 1,
+  };
+  private readonly committedPoint = new THREE.Vector3();
+  protected lastSkillShot: SkillShotRecord | null = null;
+  /** The most recent player `cast` event (id + point) for the harness. */
+  private lastCastEvent: { id: string; x: number; z: number; time: number } | null = null;
+
+  /** Record player casts (called once at boot from `setupAimMarkers`). */
+  protected trackCasts(): void {
+    const off = this.events.on('cast', (event) => {
+      if (event.source !== 'player') return;
+      this.lastCastEvent = { id: event.id, x: event.point.x, z: event.point.z, time: this.elapsed };
+    });
+    this.disposers.push(off);
+  }
+
+  protected get skillShotMode(): boolean {
+    return this.castMode === 'skillshot';
+  }
+
+  /**
+   * Key pressed for an art in skill-shot mode. Charge arts start charging here;
+   * the others only aim. Returns false when the art can't aim (it was handled
+   * the quick way instead, e.g. to show "locked" or the Tidal status).
+   */
+  protected beginAim(spell: AimSpell, code: string | null): boolean {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.dead) return false;
+    if (!pilgrim.abilityUnlocked(spell) || (this.tidalTimer > 0 && spell !== 'breath')) {
+      this.castSpell(spell);
+      return false;
+    }
+    if (this.aiming) this.cancelAim();
+    this.stopChase('cast');
+    if (this.cleave.armed) this.cancelCleave();
+    if (isChargeSpell(spell)) {
+      if (code === null) {
+        // Hotbar click: aim now, cast the tap version on the confirming click.
+        if (this.chargeState.active) this.cancelCharge();
+      } else {
+        this.beginCharge(spell);
+        if (!this.chargeState.active || this.chargeState.spell !== spell) return false;
+      }
+    } else if (this.chargeState.active) {
+      this.cancelCharge();
+    }
+    this.aiming = { spell, code, time: 0 };
+    return true;
+  }
+
+  /** Cast the aimed art at the current preview. */
+  protected commitAim(): boolean {
+    const aiming = this.aiming;
+    if (!aiming || !this.pilgrim) return false;
+    const { spell } = aiming;
+    const ratio = isChargeSpell(spell) && this.chargeState.active ? this.chargeState.ratio : 0;
+    this.resolveCurrentAim(spell, ratio);
+    const aim = this.aimResult;
+    this.aiming = null;
+    this.committedPoint.set(aim.pointX, this.world.heightAt(aim.pointX, aim.pointZ), aim.pointZ);
+    this.lastSkillShot = {
+      spell,
+      preview: { x: aim.pointX, z: aim.pointZ },
+      length: aim.length,
+      radius: aim.radius,
+      ratio,
+      charged: aim.charged,
+    };
+    this.skillShotPoint = this.committedPoint;
+    try {
+      if (isChargeSpell(spell) && this.chargeState.active && this.chargeState.spell === spell) {
+        this.releaseCharge();
+      } else {
+        this.castSpell(spell);
+      }
+    } finally {
+      this.skillShotPoint = null;
+    }
+    return true;
+  }
+
+  /** Drop the aim without casting (right-click, Esc, focus loss). */
+  protected cancelAim(): void {
+    const aiming = this.aiming;
+    if (!aiming) return;
+    this.aiming = null;
+    if (isChargeSpell(aiming.spell) && this.chargeState.active && this.chargeState.spell === aiming.spell) {
+      this.cancelCharge();
+    }
+  }
+
+  /** Per frame while playing (from `updateAim`): follow the cursor, draw the preview. */
+  protected updateSkillShot(dt: number): void {
+    const preview = this.aimPreview;
+    const aiming = this.aiming;
+    if (!aiming) {
+      preview?.hide(dt);
+      return;
+    }
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || pilgrim.dead || this.mode !== 'playing' || this.ui.hasOpenPanel()) {
+      this.cancelAim();
+      preview?.hide(dt);
+      return;
+    }
+    const charging = isChargeSpell(aiming.spell) && aiming.code !== null;
+    if (charging && (!this.chargeState.active || this.chargeState.spell !== aiming.spell)) {
+      // The charge ended elsewhere (toggle release, blur): the aim goes with it.
+      this.aiming = null;
+      preview?.hide(dt);
+      return;
+    }
+    aiming.time += dt;
+    const ratio = charging ? this.chargeState.ratio : 0;
+    const aim = this.resolveCurrentAim(aiming.spell, ratio);
+    const meta = SPELLS[aiming.spell];
+    const blocked = !charging && (pilgrim.cooldowns[aiming.spell] > 0 || pilgrim.mana < meta.cost);
+    const invalid = blocked || (aim.kind === 'circle' && aim.clamped);
+    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[aiming.spell].color, invalid, dt, this.elapsed);
+  }
+
+  /** Resolve the preview for the cursor now; dash arrows stop at walls. */
+  private resolveCurrentAim(spell: AimSpell, ratio: number): AimResult {
+    const input = this.aimInput;
+    input.heroX = this.playerPos.x;
+    input.heroZ = this.playerPos.z;
+    input.facing = this.playerFacing;
+    input.cursorX = this.aimPoint ? this.aimPoint.x : null;
+    input.cursorZ = this.aimPoint ? this.aimPoint.z : null;
+    input.ratio = ratio;
+    input.novaScale = this.pilgrim?.stats.novaScale ?? 1;
+    const aim = resolveAim(spell, input, this.aimResult);
+    if (spell === 'step' && aim.length > 0) {
+      const y = this.playerPos.y + 0.9;
+      _from.set(this.playerPos.x, y, this.playerPos.z);
+      _to.set(aim.pointX, y, aim.pointZ);
+      const toi = this.world.physics.sphereCast(_from, _to, 0.4, LAYER.STATIC | LAYER.PROP);
+      if (toi < 1) clipAim(aim, this.playerPos.x, this.playerPos.z, Math.max(0, toi - 0.4 / Math.max(0.01, aim.length)));
+    }
+    return aim;
+  }
+
+  /** Is this key code the one holding the current aim? */
+  protected isAimKey(code: string): boolean {
+    return this.aiming !== null && this.aiming.code === code;
+  }
+
+  protected aimableSpell(spell: SpellId): spell is AimSpell {
+    return isAimSpell(spell);
+  }
+
+  /** Skill-shot surface for `window.__aurelith.aim` (#31). */
+  debugAim(): {
+    state: () => {
+      mode: 'skillshot' | 'quick';
+      aiming: AimSpell | null;
+      key: string | null;
+      ratio: number;
+      preview: AimResult | null;
+      visible: boolean;
+      last: SkillShotRecord | null;
+      lastCast: { id: string; x: number; z: number; time: number } | null;
+      chase: ReturnType<SkillShots['chaseSnapshot']>;
+    };
+    /** Put the cursor over a world point (drives the real pointer raycast). */
+    cursor: (x: number, z: number) => { clientX: number; clientY: number } | null;
+    /** Screen position of a world point (for real mouse events in the harness). */
+    project: (x: number, y: number, z: number) => { clientX: number; clientY: number } | null;
+  } {
+    return {
+      state: () => {
+        const aiming = this.aiming;
+        const ratio = aiming && isChargeSpell(aiming.spell) && this.chargeState.active ? this.chargeState.ratio : 0;
+        return {
+          mode: this.castMode,
+          aiming: aiming?.spell ?? null,
+          key: aiming?.code ?? null,
+          ratio,
+          preview: aiming ? { ...this.resolveCurrentAim(aiming.spell, ratio) } : null,
+          visible: this.aimPreview?.previewVisible ?? false,
+          last: this.lastSkillShot,
+          lastCast: this.lastCastEvent,
+          chase: this.chaseSnapshot(),
+        };
+      },
+      cursor: (x, z) => {
+        const screen = this.projectToClient(x, this.world.heightAt(x, z), z);
+        if (!screen) return null;
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        this.pointerNDC.set(((screen.clientX - rect.left) / rect.width) * 2 - 1, -((screen.clientY - rect.top) / rect.height) * 2 + 1);
+        this.pointerInside = true;
+        this.pointerDirty = true;
+        this.lastAimSample = -Infinity;
+        return screen;
+      },
+      project: (x, y, z) => this.projectToClient(x, y, z),
+    };
+  }
+
+  private projectToClient(x: number, y: number, z: number): { clientX: number; clientY: number } | null {
+    const v = _from.set(x, y, z).project(this.camera);
+    if (v.z < -1 || v.z > 1) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return {
+      clientX: rect.left + (v.x * 0.5 + 0.5) * rect.width,
+      clientY: rect.top + (-v.y * 0.5 + 0.5) * rect.height,
+    };
+  }
+}

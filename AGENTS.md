@@ -34,6 +34,9 @@ and walk beneath the Crownless Arch.
 | `src/visuals/Afterimages.ts` | pooled dash afterimage ghosts |
 | `src/core/InputController.ts` | keyboard/pointer intents, targeting, aim markers, click-to-move |
 | `src/core/ChargeController.ts`, `src/core/CleaveDrawer.ts` | charge-hold and Cleave gesture state machines |
+| `src/core/SkillShots.ts`, `src/game/aimShapes.ts` | skill-shot aiming (#31): aim on key press, cast on release/left-click at the preview; per-art shape table + pure `resolveAim` (shared by preview and cast); Cast mode setting |
+| `src/core/AttackMove.ts` | click auto-attack (#31): basic-attack reach ring, attack-move chase to `basicRange`, repeat strikes, cancels (WASD/Space/dash/art/ground/other mob/death/28 m leash) |
+| `src/visuals/AimPreview.ts` | terrain-conforming painterly aim decals (disc, range ring, travel strip with charge ghost, arrow head, reach ring) |
 | `src/core/EncounterDirector.ts` | shrines, boss, interaction, HUD presentation, loot, death/respawn |
 | `src/core/Renderer.ts`, `src/core/PostFx.ts` | renderer factory and bloom/FXAA/output stack |
 | `src/core/events.ts` | typed `hit`/`kill`/`cast`/`worldDamage`/`playerHurt` bus |
@@ -167,6 +170,12 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.
   Gameplay fires from `Mage.perform(id, { release })`; add arts to `ACTION_ANIMS`.
+- Skill shots + attack-move (#31): `npm run aim:check` (real key/mouse events, Training Grounds, fixed
+  step): every keyed art aims on keydown and casts on keyup at the preview point; Zoltraak reach grows
+  monotonically to the 82 m sniper; right-click/Esc cancel, another art switches, left-click confirms,
+  Quick cast fires on press; per class the reach ring has `basicRange` radius and the hero walks into
+  reach and keeps striking; W/Space/ground/other-mob end or redirect the chase within one frame.
+  Shots → `docs/shots/31/`. `tests/aimShapes.test.ts` covers the shape maths.
 - **Training Grounds (`?play=1&training=1`) is the canonical place to verify combat tickets.**
   Spawn dummies, toggle rules and read the DPS meter through the debug API (below). The smoke
   test also enters the Grounds from the title button, hits every dummy type, checks the hitbox
@@ -192,6 +201,11 @@ a.pause(); await a.step(30);  // deterministic frame stepping for captures
 a.step(240, { render: false }); // simulation-only steps (no draw per frame)
 a.camera({ x: 0, y: 8, z: 24 }, { x: 0, y: 1, z: 0 }); a.clearCamera();
 await a.screenshotReady(2);
+
+// Skill shots + attack-move (#31)
+a.aim.state();                 // { mode, aiming, ratio, preview, visible, last, lastCast, chase }
+a.aim.cursor(x, z);            // put the pointer over a world point (real raycast path)
+a.aim.project(x, y, z);        // → { clientX, clientY } for page.mouse clicks
 
 // Settings (#9)
 a.settings.set('graphics.shadows', 'off'); a.settings.preset('low');

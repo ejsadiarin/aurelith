@@ -160,6 +160,15 @@ export class GameBase {
   protected mouseSensitivity = 1;
   protected invertY = false;
   protected clickToMove = true;
+  /** Settings → Controls → Cast mode (#31): aim on press / cast on release, or the old cast-on-press. */
+  protected castMode: 'skillshot' | 'quick' = 'skillshot';
+  /**
+   * The committed skill-shot point (#31). While set, `getAimTarget` returns it
+   * and the casts ignore the marked Hollow, so the art lands on the preview.
+   */
+  protected skillShotPoint: THREE.Vector3 | null = null;
+  /** True while a skill-shot cast's delayed release runs (Hollow Purple ignores the mark). */
+  protected castAimed = false;
   protected cameraSmoothing = 1;
   protected shakeScale = 1;
   protected baseFov = 55;

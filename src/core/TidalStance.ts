@@ -364,7 +364,7 @@ export class TidalStance extends CombatAbilities {
 
   protected castHollowPurple(target: THREE.Vector3): void {
     if (!this.pilgrim) return;
-    const enemy = this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const enemy = !this.castAimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
     const origin = this.playerPos.clone();
     const center = (enemy?.pos ?? target).clone();
     this.playerFacing = Math.atan2(center.x - origin.x, center.z - origin.z);

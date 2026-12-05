@@ -82,7 +82,7 @@ export class Game extends SettingsLayer {
       this.updatePendingArts(dt);
       this.updateInteractionTarget();
       this.updateVictoryCountdown(dt);
-      this.updateAim();
+      this.updateAim(dt);
       if (this.pilgrim) {
         this.pilgrim.playTime += dt;
         this.saveAccumulator += dt;

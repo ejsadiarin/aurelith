@@ -90,6 +90,7 @@ const TABS: Array<{ id: SettingsSection; label: string; controls: Control[] }> =
       { kind: 'range', path: 'controls.cameraSmoothing', label: T.controls.cameraSmoothing, min: 0.5, max: 2, step: 0.05, format: (v) => `${v.toFixed(2)}×` },
       { kind: 'toggle', path: 'controls.cameraRecenter', label: T.controls.cameraRecenter },
       { kind: 'toggle', path: 'controls.clickToMove', label: T.controls.clickToMove },
+      { kind: 'select', path: 'controls.castMode', label: T.controls.castMode, options: Object.entries(T.controls.castOptions), hint: T.controls.castModeHint },
       { kind: 'toggle', path: 'controls.toggleCharge', label: T.controls.toggleCharge },
       { kind: 'bindings' },
     ],

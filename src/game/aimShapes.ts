@@ -1,0 +1,231 @@
+/**
+ * Skill-shot aim shapes (#31): one entry per art, read by the preview and by the
+ * cast so the cast lands exactly where the preview showed. Pure data + math,
+ * no Three.js: unit-tested in `tests/aimShapes.test.ts`.
+ *
+ * Geometry mirrors the casts in `CombatAbilities` / `TidalStance`; half-widths
+ * are the `width` arguments of the hit queries.
+ */
+import type { SpellId } from './types';
+
+/** Arts that aim. Cleave keeps its draw gesture; the basic attack is click-driven. */
+export type AimSpell = Exclude<SpellId, 'bolt' | 'cleave'>;
+export type ChargeSpell = 'zoltraak' | 'rasengan' | 'thunder';
+
+export type AimShape =
+  /** Area at the cursor, clamped to `range`; `chargedRadius` once `chargeAt` is reached. */
+  | { kind: 'circle'; radius: number; range: number; chargedRadius?: number; chargeAt?: number }
+  /**
+   * Line from the hero toward the cursor. `fixed` lines always run `length`;
+   * otherwise the line ends at the cursor (clamped to `length`). Charge arts
+   * switch to `chargedLength`/`chargedHalfWidth` at `chargeAt`, and the ghost
+   * `reach` grows with the charge toward the charged length.
+   */
+  | {
+      kind: 'line';
+      length: number;
+      halfWidth: number;
+      fixed: boolean;
+      chargedLength?: number;
+      chargedHalfWidth?: number;
+      chargeAt?: number;
+    }
+  /**
+   * Travel arrow from the hero toward the cursor, `min`–`max` long. `blastRadius`
+   * (+ `blastPerCharge` × charge) draws the landing circle.
+   */
+  | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number }
+  /** Ring around the hero; Frost Nova scales with the pilgrim's `novaScale`. */
+  | { kind: 'self'; radius: number; scaleBy?: 'novaScale' };
+
+export interface AimEntry {
+  shape: AimShape;
+  /** School colour of the preview (linear hex). */
+  color: number;
+}
+
+export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
+  starfall: { shape: { kind: 'circle', radius: 4.1, range: 22 }, color: 0xffcf7d },
+  nova: { shape: { kind: 'self', radius: 6.1, scaleBy: 'novaScale' }, color: 0x8ef3e2 },
+  beam: { shape: { kind: 'line', length: 22, halfWidth: 1.6, fixed: true }, color: 0xffd37d },
+  mend: { shape: { kind: 'self', radius: 1.7 }, color: 0xa9f5c8 },
+  step: { shape: { kind: 'arrow', min: 2.8, max: 6.6, halfWidth: 0.55 }, color: 0x9ff6e7 },
+  zoltraak: {
+    shape: {
+      kind: 'line',
+      length: 30,
+      halfWidth: 1.7,
+      fixed: false,
+      chargedLength: 82,
+      chargedHalfWidth: 1.15,
+      chargeAt: 0.55,
+    },
+    color: 0xc9a2ff,
+  },
+  purple: { shape: { kind: 'line', length: 34, halfWidth: 3.3, fixed: true }, color: 0xb071ff },
+  rasengan: {
+    shape: { kind: 'arrow', min: 0, max: 17, halfWidth: 0.5, blastRadius: 3.1, blastPerCharge: 4.1 },
+    color: 0x7fc8ff,
+  },
+  breath: { shape: { kind: 'self', radius: 2.4 }, color: 0x7fe7f0 },
+  thunder: {
+    shape: { kind: 'circle', radius: 4, range: 28, chargedRadius: 5.4, chargeAt: 0.62 },
+    color: 0xbfe9ff,
+  },
+  ward: { shape: { kind: 'self', radius: 3.2 }, color: 0xc8fbff },
+};
+
+export function isAimSpell(spell: SpellId): spell is AimSpell {
+  return spell in AIM_SHAPES;
+}
+
+export interface AimInput {
+  heroX: number;
+  heroZ: number;
+  /** Hero facing (radians, atan2(x, z)) used when there is no cursor. */
+  facing: number;
+  /** Cursor on the ground, or null when the pointer is off the world. */
+  cursorX: number | null;
+  cursorZ: number | null;
+  /** Charge ratio 0–1 (0 for uncharged arts). */
+  ratio: number;
+  novaScale: number;
+}
+
+export interface AimResult {
+  kind: AimShape['kind'];
+  /** Where the cast lands: circle centre, line end, arrow tip, or the hero. */
+  pointX: number;
+  pointZ: number;
+  dirX: number;
+  dirZ: number;
+  /** Solid travel length (line/arrow), 0 otherwise. */
+  length: number;
+  /** Ghost extent shown ahead of the solid line while charging (≥ length). */
+  reach: number;
+  halfWidth: number;
+  /** Area radius (circle, self, arrow blast), 0 when none. */
+  radius: number;
+  /** Cast range around the hero (range ring), 0 when none. */
+  range: number;
+  /** True when the cursor was beyond range and the point was pulled in. */
+  clamped: boolean;
+  /** Charge arts past their threshold. */
+  charged: boolean;
+}
+
+export function createAimResult(): AimResult {
+  return {
+    kind: 'circle',
+    pointX: 0,
+    pointZ: 0,
+    dirX: 0,
+    dirZ: 1,
+    length: 0,
+    reach: 0,
+    halfWidth: 0,
+    radius: 0,
+    range: 0,
+    clamped: false,
+    charged: false,
+  };
+}
+
+/** Default aim distance in front of the hero when the cursor is off the world. */
+const FALLBACK_DISTANCE = 7;
+
+/**
+ * Resolve an aim shape against the hero and cursor into `out` (no allocation).
+ * The same result feeds the preview and the cast.
+ */
+export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): AimResult {
+  const shape = AIM_SHAPES[spell].shape;
+  let cx = input.cursorX;
+  let cz = input.cursorZ;
+  if (cx === null || cz === null) {
+    cx = input.heroX + Math.sin(input.facing) * FALLBACK_DISTANCE;
+    cz = input.heroZ + Math.cos(input.facing) * FALLBACK_DISTANCE;
+  }
+  let dx = cx - input.heroX;
+  let dz = cz - input.heroZ;
+  let distance = Math.hypot(dx, dz);
+  if (distance < 0.05) {
+    dx = Math.sin(input.facing);
+    dz = Math.cos(input.facing);
+    distance = 0;
+  } else {
+    dx /= distance;
+    dz /= distance;
+  }
+  out.kind = shape.kind;
+  out.dirX = dx;
+  out.dirZ = dz;
+  out.length = 0;
+  out.reach = 0;
+  out.halfWidth = 0;
+  out.radius = 0;
+  out.range = 0;
+  out.clamped = false;
+  out.charged = false;
+  const ratio = Math.min(1, Math.max(0, input.ratio));
+
+  switch (shape.kind) {
+    case 'circle': {
+      const reach = Math.min(distance, shape.range);
+      out.clamped = distance > shape.range;
+      out.pointX = input.heroX + dx * reach;
+      out.pointZ = input.heroZ + dz * reach;
+      out.charged = shape.chargeAt !== undefined && ratio >= shape.chargeAt;
+      out.radius = out.charged && shape.chargedRadius !== undefined ? shape.chargedRadius : shape.radius;
+      out.range = shape.range;
+      return out;
+    }
+    case 'line': {
+      const chargeAt = shape.chargeAt ?? Infinity;
+      out.charged = ratio >= chargeAt;
+      const full = out.charged && shape.chargedLength !== undefined ? shape.chargedLength : shape.length;
+      out.halfWidth = out.charged && shape.chargedHalfWidth !== undefined ? shape.chargedHalfWidth : shape.halfWidth;
+      out.length = shape.fixed || out.charged ? full : Math.min(distance, full);
+      out.clamped = !shape.fixed && !out.charged && distance > full;
+      // The ghost grows from the tap length toward the charged length as the charge builds.
+      out.reach =
+        shape.chargedLength !== undefined && Number.isFinite(chargeAt)
+          ? out.charged
+            ? shape.chargedLength
+            : Math.max(out.length, shape.length + (shape.chargedLength - shape.length) * (ratio / chargeAt))
+          : out.length;
+      out.pointX = input.heroX + dx * out.length;
+      out.pointZ = input.heroZ + dz * out.length;
+      out.range = 0;
+      return out;
+    }
+    case 'arrow': {
+      const travel = Math.min(shape.max, Math.max(shape.min, distance));
+      out.clamped = distance > shape.max;
+      out.length = travel;
+      out.reach = travel;
+      out.halfWidth = shape.halfWidth;
+      out.pointX = input.heroX + dx * travel;
+      out.pointZ = input.heroZ + dz * travel;
+      out.radius = shape.blastRadius !== undefined ? shape.blastRadius + (shape.blastPerCharge ?? 0) * ratio : 0;
+      out.range = shape.max;
+      return out;
+    }
+    case 'self': {
+      out.pointX = input.heroX;
+      out.pointZ = input.heroZ;
+      out.radius = shape.radius * (shape.scaleBy === 'novaScale' ? input.novaScale : 1);
+      return out;
+    }
+  }
+}
+
+/** Shorten an arrow's travel to `fraction` (0–1) of its length, e.g. a wall hit. */
+export function clipAim(out: AimResult, heroX: number, heroZ: number, fraction: number): void {
+  const f = Math.min(1, Math.max(0, fraction));
+  if (f >= 1) return;
+  out.length *= f;
+  out.reach = Math.max(out.length, out.reach * f);
+  out.pointX = heroX + out.dirX * out.length;
+  out.pointZ = heroZ + out.dirZ * out.length;
+}

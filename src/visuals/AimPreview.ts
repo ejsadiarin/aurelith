@@ -1,0 +1,380 @@
+/**
+ * Skill-shot preview decals (#31): a soft painterly area disc, a range ring
+ * around the hero, a travel strip (line / dash arrow, with a ghost reach while
+ * charging) and an arrow head. Every piece is terrain-conforming: vertex heights
+ * are re-sampled from `heightAt` each frame into preallocated buffers (no
+ * per-frame allocation). Also hosts the basic-attack range ring.
+ */
+import * as THREE from 'three';
+import type { AimResult } from '../game/aimShapes';
+import { damp } from './characters/ProceduralKit';
+
+export type HeightSampler = (x: number, z: number) => number;
+
+const LIFT = 0.07;
+const DISC_RINGS = 7;
+const DISC_SEGMENTS = 56;
+const RING_SEGMENTS = 72;
+const STRIP_SEGMENTS = 72;
+/** Ember red for "can't cast here / now" (ART_BIBLE ember family). */
+const INVALID = new THREE.Color(0xff5a46);
+
+const VERTEX = /* glsl */ `
+  attribute vec2 aShape;
+  varying vec2 vShape;
+  varying vec2 vWorld;
+  void main() {
+    vShape = aShape;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorld = world.xz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+// uKind: 0 area disc · 1 thin ring · 2 travel strip · 3 arrow head.
+const FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
+  uniform vec3 uInvalidColor;
+  uniform float uInvalid;
+  uniform float uOpacity;
+  uniform float uTime;
+  uniform float uKind;
+  uniform float uSolid;
+  uniform float uReach;
+  varying vec2 vShape;
+  varying vec2 vWorld;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  void main() {
+    // Brushed grain so the decal reads painted, not vector-flat.
+    float grain = 0.78 + 0.22 * noise(vWorld * 1.6 + vec2(uTime * 0.05, 0.0));
+    float alpha = 0.0;
+    if (uKind < 0.5) {
+      float r = vShape.x;
+      float rim = smoothstep(0.84, 0.96, r) * (1.0 - smoothstep(0.985, 1.0, r));
+      float fill = 0.13 + 0.12 * r * r;
+      float pulse = 0.5 + 0.5 * sin(uTime * 3.2 - r * 7.0);
+      alpha = fill * grain + rim * (0.82 + 0.12 * pulse);
+    } else if (uKind < 1.5) {
+      float band = 1.0 - abs(vShape.x * 2.0 - 1.0);
+      alpha = smoothstep(0.0, 0.7, band) * 0.55 * grain;
+    } else if (uKind < 2.5) {
+      float across = abs(vShape.x);
+      float meters = vShape.y * uReach;
+      float edge = smoothstep(0.72, 0.95, across) * (1.0 - smoothstep(0.95, 1.0, across));
+      float fill = 0.15 * grain;
+      float chevron = smoothstep(0.82, 1.0, fract(meters * 0.28 - uTime * 0.9 + across * 0.35)) * 0.32;
+      float tip = smoothstep(0.0, 1.2, uReach - meters);
+      alpha = (fill + edge * 0.8 + chevron) * tip;
+      if (meters > uSolid + 0.01) {
+        // Ghost reach: what a fuller charge would cover.
+        float dash = step(0.45, fract(meters * 0.4 - uTime * 0.6));
+        alpha = (0.05 + edge * 0.38) * (0.4 + 0.6 * dash);
+      }
+    } else {
+      float across = abs(vShape.x);
+      alpha = (0.35 + 0.55 * smoothstep(0.55, 1.0, across)) * (1.0 - smoothstep(0.92, 1.0, vShape.y));
+    }
+    vec3 color = mix(uColor, uInvalidColor, uInvalid);
+    gl_FragColor = vec4(color * (0.9 + 0.25 * grain), alpha * uOpacity);
+  }
+`;
+
+function material(kind: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    uniforms: {
+      uColor: { value: new THREE.Color(0xffd889) },
+      uInvalidColor: { value: INVALID.clone() },
+      uInvalid: { value: 0 },
+      uOpacity: { value: 0 },
+      uTime: { value: 0 },
+      uKind: { value: kind },
+      uSolid: { value: 0 },
+      uReach: { value: 1 },
+    },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+}
+
+/** A mesh whose vertex buffer is rewritten in place every frame. */
+interface Piece {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  positions: Float32Array;
+  attribute: THREE.BufferAttribute;
+}
+
+function piece(vertexCount: number, shape: Float32Array, index: number[], kind: number): Piece {
+  const geometry = new THREE.BufferGeometry();
+  const positions = new Float32Array(vertexCount * 3);
+  const attribute = new THREE.BufferAttribute(positions, 3);
+  attribute.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', attribute);
+  geometry.setAttribute('aShape', new THREE.BufferAttribute(shape, 2));
+  geometry.setIndex(index);
+  // Positions move every frame and span up to ~80 m: never cull.
+  const mesh = new THREE.Mesh(geometry, material(kind));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 13;
+  mesh.visible = false;
+  return { mesh, positions, attribute };
+}
+
+/** Polar grid: centre + DISC_RINGS rings of DISC_SEGMENTS (unit radius in aShape.x). */
+function discPiece(): Piece {
+  const count = 1 + DISC_RINGS * DISC_SEGMENTS;
+  const shape = new Float32Array(count * 2);
+  const index: number[] = [];
+  for (let r = 0; r < DISC_RINGS; r++) {
+    const radius = (r + 1) / DISC_RINGS;
+    for (let s = 0; s < DISC_SEGMENTS; s++) {
+      const i = 1 + r * DISC_SEGMENTS + s;
+      shape[i * 2] = radius;
+      shape[i * 2 + 1] = s / DISC_SEGMENTS;
+      const next = 1 + r * DISC_SEGMENTS + ((s + 1) % DISC_SEGMENTS);
+      if (r === 0) {
+        index.push(0, i, next);
+      } else {
+        const inner = i - DISC_SEGMENTS;
+        const innerNext = next - DISC_SEGMENTS;
+        index.push(inner, i, next, inner, next, innerNext);
+      }
+    }
+  }
+  return piece(count, shape, index, 0);
+}
+
+/** Thin band of RING_SEGMENTS quads; aShape.x = 0 inner edge … 1 outer edge. */
+function ringPiece(): Piece {
+  const count = RING_SEGMENTS * 2;
+  const shape = new Float32Array(count * 2);
+  const index: number[] = [];
+  for (let s = 0; s < RING_SEGMENTS; s++) {
+    shape[s * 4] = 0;
+    shape[s * 4 + 1] = s / RING_SEGMENTS;
+    shape[s * 4 + 2] = 1;
+    shape[s * 4 + 3] = s / RING_SEGMENTS;
+    const a = s * 2;
+    const b = ((s + 1) % RING_SEGMENTS) * 2;
+    index.push(a, a + 1, b + 1, a, b + 1, b);
+  }
+  return piece(count, shape, index, 1);
+}
+
+/** Strip of STRIP_SEGMENTS quads; aShape = (across −1…1, along 0…1). */
+function stripPiece(): Piece {
+  const count = (STRIP_SEGMENTS + 1) * 2;
+  const shape = new Float32Array(count * 2);
+  const index: number[] = [];
+  for (let s = 0; s <= STRIP_SEGMENTS; s++) {
+    shape[s * 4] = -1;
+    shape[s * 4 + 1] = s / STRIP_SEGMENTS;
+    shape[s * 4 + 2] = 1;
+    shape[s * 4 + 3] = s / STRIP_SEGMENTS;
+    if (s < STRIP_SEGMENTS) {
+      const a = s * 2;
+      index.push(a, a + 1, a + 3, a, a + 3, a + 2);
+    }
+  }
+  return piece(count, shape, index, 2);
+}
+
+/** Arrow head: a 4-segment fan per side; aShape = (across, along). */
+function headPiece(): Piece {
+  // Vertices: tip, then left/right base corners and a notch on the axis.
+  const shape = new Float32Array([0, 1, -1, 0, 1, 0, 0, 0.3]);
+  return piece(4, shape, [0, 1, 3, 0, 3, 2], 3);
+}
+
+export class AimPreview {
+  readonly group = new THREE.Group();
+  private readonly disc = discPiece();
+  private readonly range = ringPiece();
+  private readonly strip = stripPiece();
+  private readonly head = headPiece();
+  /** Basic-attack reach ring (own piece so it can show while a skill shot aims). */
+  private readonly reach = ringPiece();
+  /** The skill-shot pieces (not the reach ring), for fade loops without allocation. */
+  private readonly aimPieces: readonly Piece[] = [this.disc, this.range, this.strip, this.head];
+  private opacity = 0;
+  private reachOpacity = 0;
+  private reachTarget = 0;
+  private active = false;
+  private disposed = false;
+
+  constructor(private readonly heightAt: HeightSampler) {
+    for (const p of [this.disc, this.range, this.strip, this.head, this.reach]) this.group.add(p.mesh);
+  }
+
+  /** Show the preview for an aim result this frame. */
+  show(aim: AimResult, heroX: number, heroZ: number, color: number, invalid: boolean, dt: number, time: number): void {
+    if (this.disposed) return;
+    this.active = true;
+    this.opacity = damp(this.opacity, 1, 18, dt);
+    const invalidMix = invalid ? 1 : 0;
+    const showDisc = aim.radius > 0;
+    const showStrip = aim.kind === 'line' || aim.kind === 'arrow';
+    const showRange = aim.range > 0 && aim.kind === 'circle';
+    if (showDisc) this.layDisc(aim.pointX, aim.pointZ, aim.radius);
+    if (showRange) this.layRing(this.range, heroX, heroZ, aim.range - 0.09, aim.range + 0.09);
+    if (showStrip) {
+      // Start a little ahead of the hero so the strip doesn't paint the feet.
+      const start = Math.min(0.6, aim.reach * 0.2);
+      this.layStrip(heroX, heroZ, aim.dirX, aim.dirZ, start, aim.reach, aim.halfWidth);
+      this.strip.mesh.material.uniforms.uSolid.value = aim.length - start;
+      this.strip.mesh.material.uniforms.uReach.value = Math.max(0.01, aim.reach - start);
+    }
+    const showHead = aim.kind === 'arrow';
+    if (showHead) this.layHead(heroX + aim.dirX * aim.length, heroZ + aim.dirZ * aim.length, aim.dirX, aim.dirZ, aim.halfWidth * 2.1);
+    this.setVisible(this.disc, showDisc, color, invalidMix, this.opacity * (aim.kind === 'arrow' ? 0.75 : 1), time);
+    this.setVisible(this.range, showRange, color, invalidMix, this.opacity * 0.7, time);
+    this.setVisible(this.strip, showStrip, color, invalidMix, this.opacity, time);
+    this.setVisible(this.head, showHead, color, invalidMix, this.opacity, time);
+  }
+
+  /** No aim this frame: fade out. */
+  hide(dt: number): void {
+    if (!this.active) return;
+    this.opacity = damp(this.opacity, 0, 22, dt);
+    for (const p of this.aimPieces) p.mesh.material.uniforms.uOpacity.value = this.opacity * (p === this.range ? 0.7 : 1);
+    if (this.opacity < 0.02) {
+      this.active = false;
+      this.opacity = 0;
+      for (const p of this.aimPieces) p.mesh.visible = false;
+    }
+  }
+
+  /**
+   * Basic-attack reach ring around the hero: green-gold when the target is in
+   * reach, warm ember when not. `visible` false fades it out.
+   */
+  updateReach(visible: boolean, heroX: number, heroZ: number, radius: number, inReach: boolean, dt: number, time: number): void {
+    if (this.disposed) return;
+    this.reachTarget = visible ? 1 : 0;
+    this.reachOpacity = damp(this.reachOpacity, this.reachTarget, visible ? 14 : 5, dt);
+    if (this.reachOpacity < 0.02 && !visible) {
+      this.reach.mesh.visible = false;
+      return;
+    }
+    this.layRing(this.reach, heroX, heroZ, radius - 0.12, radius + 0.12);
+    this.setVisible(this.reach, true, inReach ? 0x9fe8a0 : 0xffa35c, 0, this.reachOpacity, time);
+  }
+
+  get previewVisible(): boolean {
+    return this.active && this.opacity > 0.02;
+  }
+
+  get reachVisible(): boolean {
+    return this.reach.mesh.visible && this.reachOpacity > 0.02;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.group.removeFromParent();
+    for (const p of [this.disc, this.range, this.strip, this.head, this.reach]) {
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+    }
+  }
+
+  private setVisible(p: Piece, visible: boolean, color: number, invalid: number, opacity: number, time: number): void {
+    p.mesh.visible = visible;
+    if (!visible) return;
+    const u = p.mesh.material.uniforms;
+    (u.uColor.value as THREE.Color).setHex(color);
+    u.uInvalid.value = invalid;
+    u.uOpacity.value = opacity;
+    u.uTime.value = time;
+  }
+
+  private setVertex(pos: Float32Array, index: number, x: number, z: number): void {
+    pos[index * 3] = x;
+    pos[index * 3 + 1] = this.heightAt(x, z) + LIFT + 0.01;
+    pos[index * 3 + 2] = z;
+  }
+
+  private layDisc(cx: number, cz: number, radius: number): void {
+    const pos = this.disc.positions;
+    pos[0] = cx;
+    pos[1] = this.heightAt(cx, cz) + LIFT;
+    pos[2] = cz;
+    for (let r = 0; r < DISC_RINGS; r++) {
+      const rr = (radius * (r + 1)) / DISC_RINGS;
+      for (let s = 0; s < DISC_SEGMENTS; s++) {
+        const a = (s / DISC_SEGMENTS) * Math.PI * 2;
+        const x = cx + Math.cos(a) * rr;
+        const z = cz + Math.sin(a) * rr;
+        const i = (1 + r * DISC_SEGMENTS + s) * 3;
+        pos[i] = x;
+        pos[i + 1] = this.heightAt(x, z) + LIFT;
+        pos[i + 2] = z;
+      }
+    }
+    this.disc.attribute.needsUpdate = true;
+  }
+
+  private layRing(p: Piece, cx: number, cz: number, inner: number, outer: number): void {
+    const pos = p.positions;
+    for (let s = 0; s < RING_SEGMENTS; s++) {
+      const a = (s / RING_SEGMENTS) * Math.PI * 2;
+      const c = Math.cos(a);
+      const n = Math.sin(a);
+      for (let k = 0; k < 2; k++) {
+        const r = k === 0 ? inner : outer;
+        const x = cx + c * r;
+        const z = cz + n * r;
+        const i = (s * 2 + k) * 3;
+        pos[i] = x;
+        pos[i + 1] = this.heightAt(x, z) + LIFT;
+        pos[i + 2] = z;
+      }
+    }
+    p.attribute.needsUpdate = true;
+  }
+
+  private layStrip(hx: number, hz: number, dx: number, dz: number, start: number, end: number, halfWidth: number): void {
+    const pos = this.strip.positions;
+    const px = -dz;
+    const pz = dx;
+    for (let s = 0; s <= STRIP_SEGMENTS; s++) {
+      const along = start + ((end - start) * s) / STRIP_SEGMENTS;
+      const ax = hx + dx * along;
+      const az = hz + dz * along;
+      for (let k = 0; k < 2; k++) {
+        const side = k === 0 ? -halfWidth : halfWidth;
+        const x = ax + px * side;
+        const z = az + pz * side;
+        const i = (s * 2 + k) * 3;
+        pos[i] = x;
+        pos[i + 1] = this.heightAt(x, z) + LIFT;
+        pos[i + 2] = z;
+      }
+    }
+    this.strip.attribute.needsUpdate = true;
+  }
+
+  private layHead(tx: number, tz: number, dx: number, dz: number, halfWidth: number): void {
+    const pos = this.head.positions;
+    const length = halfWidth * 1.5;
+    const px = -dz;
+    const pz = dx;
+    const bx = tx - dx * length;
+    const bz = tz - dz * length;
+    this.setVertex(pos, 0, tx + dx * 0.2, tz + dz * 0.2);
+    this.setVertex(pos, 1, bx - px * halfWidth, bz - pz * halfWidth);
+    this.setVertex(pos, 2, bx + px * halfWidth, bz + pz * halfWidth);
+    this.setVertex(pos, 3, tx - dx * length * 0.7, tz - dz * length * 0.7);
+    this.head.attribute.needsUpdate = true;
+  }
+}

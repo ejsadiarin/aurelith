@@ -159,6 +159,8 @@ export class SettingsLayer extends TrainingMode {
       this.clickToMove = c.clickToMove;
       if (!c.clickToMove) this.moveTarget = null;
       this.toggleCharge = c.toggleCharge;
+      if (c.castMode !== this.castMode) this.cancelAim();
+      this.castMode = c.castMode;
     }
 
     if (touched('interface')) {
@@ -256,6 +258,7 @@ export class SettingsLayer extends TrainingMode {
           cameraRecenter: this.cameraRecenter,
           clickToMove: this.clickToMove,
           toggleCharge: this.toggleCharge,
+          castMode: this.castMode,
           starfallKey: this.bindings.codes('starfall')[0],
           starfallChip: document.querySelector('.spell-slot[data-spell="starfall"] .slot-key')?.textContent ?? '',
           hudScale: css.getPropertyValue('--hud-scale').trim(),

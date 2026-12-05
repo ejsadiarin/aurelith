@@ -29,14 +29,15 @@ import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } fr
 import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
-import { EncounterDirector } from './EncounterDirector';
+import { SkillShots } from './SkillShots';
+import { AIM_SHAPES } from '../game/aimShapes';
 import { LAYER } from '../physics/Physics';
 
 /**
  * Keyboard/pointer/wheel intents, targeting, aim markers, ripples and click-to-move.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
-export class InputController extends EncounterDirector {
+export class InputController extends SkillShots {
   protected setupInput(): void {
     const canvas = this.renderer.domElement;
 
@@ -51,6 +52,12 @@ export class InputController extends EncounterDirector {
       if (event.code === 'KeyP' && this.options.debugHud && !event.repeat) {
         // ?debug=1 → P: Rapier collider wireframe (#5).
         this.world.togglePhysicsDebug();
+        return;
+      }
+      if (event.code === 'Escape' && this.aiming) {
+        // Esc drops a skill-shot aim before it closes anything (#31).
+        this.cancelAim();
+        event.preventDefault();
         return;
       }
       if (event.code === 'Escape') {
@@ -120,14 +127,21 @@ export class InputController extends EncounterDirector {
         case 'purple':
         case 'breath':
         case 'ward':
-          this.castSpell(action);
+          // Casting an art ends an attack-move chase but keeps the mark (#31).
+          this.stopChase('cast');
+          if (this.skillShotMode) this.beginAim(action, event.code);
+          else this.castSpell(action);
           break;
         case 'zoltraak':
         case 'rasengan':
         case 'thunder':
+          this.stopChase('cast');
           // Hold-to-charge, or press/press when "toggle charge" is on (#9).
           if (this.toggleCharge && this.chargeState.active && this.chargeState.spell === action) {
-            this.releaseCharge();
+            if (this.aiming?.spell === action) this.commitAim();
+            else this.releaseCharge();
+          } else if (this.skillShotMode) {
+            this.beginAim(action, event.code);
           } else {
             this.beginCharge(action);
           }
@@ -139,9 +153,11 @@ export class InputController extends EncounterDirector {
           this.toggleFlight();
           break;
         case 'jump':
+          this.stopChase('jump');
           this.jump();
           break;
         case 'dash':
+          this.stopChase('dash');
           if (!this.flight.active) this.performShiftDash();
           break;
         case 'interact':
@@ -166,6 +182,13 @@ export class InputController extends EncounterDirector {
 
     const keyup = (event: KeyboardEvent): void => {
       this.keys.delete(event.code);
+      if (this.isAimKey(event.code)) {
+        // Skill shot (#31): releasing the art's key casts at the preview. With
+        // "toggle charge" a charge art waits for its second press instead.
+        const charge = this.chargeState.active && this.chargeState.spell === this.aiming?.spell;
+        if (!(this.toggleCharge && charge)) this.commitAim();
+        return;
+      }
       if (this.toggleCharge || !this.chargeState.active || !this.chargeState.spell) return;
       if (this.bindings.codes(this.chargeState.spell).includes(event.code)) this.releaseCharge();
     };
@@ -173,6 +196,7 @@ export class InputController extends EncounterDirector {
     const onBlur = (): void => {
       this.keys.clear();
       this.orbitDragging = false;
+      this.cancelAim();
       this.cancelCharge();
       this.cancelCleave();
     };
@@ -189,6 +213,12 @@ export class InputController extends EncounterDirector {
       this.ui.wakeHud();
       if (this.mode === 'title' || this.mode === 'dead' || this.mode === 'victory') return;
       if (this.ui.hasOpenPanel()) return;
+      if (event.button === 2 && this.aiming) {
+        // Right-click cancels a skill-shot aim instead of orbiting (#31).
+        this.cancelAim();
+        event.preventDefault();
+        return;
+      }
       if (event.button === 2) {
         this.orbitDragging = true;
         this.lastPointer.set(event.clientX, event.clientY);
@@ -199,6 +229,13 @@ export class InputController extends EncounterDirector {
       if (event.button !== 0) return;
       if (this.mode !== 'playing') return;
       updatePointer(event);
+      if (this.aiming) {
+        // Left-click confirms the aimed art at the preview (#31).
+        this.lastAimSample = -Infinity;
+        this.updatePointerAim();
+        this.commitAim();
+        return;
+      }
       if (this.cleave.armed) {
         this.startCleaveStroke(event);
         return;
@@ -206,9 +243,10 @@ export class InputController extends EncounterDirector {
       const enemy =
         this.pickEnemy() ?? this.pickEnemyNearScreen(event.clientX, event.clientY);
       if (enemy) {
+        // Mark, show the reach ring, and strike or walk into reach (#31).
         this.selectEnemy(enemy);
-        this.tryBasicAttack();
-        this.fireHint('mark', 'The Hollow is marked. Strike again to attack. Shift dashes.', 3600);
+        this.startAttack({ enemy });
+        this.fireHint('mark', 'The Hollow is marked. You close in and strike. WASD or a ground click breaks off.', 3600);
         return;
       }
       const ground = this.groundAtPointer();
@@ -216,22 +254,11 @@ export class InputController extends EncounterDirector {
       const breakable = this.world.pickDestructible(ground.x, ground.z, 1.15);
       if (breakable) {
         this.clearTarget();
-        this.breakTarget = breakable;
-        const range = HERO_CLASSES[this.pilgrim?.classId ?? 'mage'].basicRange;
-        if (this.pilgrim && Math.hypot(this.playerPos.x - breakable.x, this.playerPos.z - breakable.z) <= range + breakable.radius) {
-          this.fireHint('breakable', 'Ruin answers ruin. Click timber or stone within reach to strike it.', 3800);
-          this.tryBasicAttack();
-        } else if (this.flight.active) {
-          this.showPlayerStatus('FLY CLOSER OR LAND');
-        } else if (this.clickToMove) {
-          this.moveTarget = ground.clone();
-          this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
-          this.showPlayerStatus('Out of range');
-        } else {
-          this.showPlayerStatus('Out of range');
-        }
+        this.fireHint('breakable', 'Ruin answers ruin. Click timber or stone to strike it.', 3800);
+        this.startAttack({ breakable });
         return;
       }
+      this.stopChase('ground');
       this.breakTarget = null;
       if (this.flight.active) {
         this.clearTarget();
@@ -305,6 +332,7 @@ export class InputController extends EncounterDirector {
     const onVisibility = (): void => {
       if (document.hidden) {
         this.keys.clear();
+        this.cancelAim();
         this.cancelCharge();
         this.cancelCleave();
       }
@@ -405,7 +433,14 @@ export class InputController extends EncounterDirector {
     return { group, ring, inner };
   }
 
-  protected updateAim(): void {
+  /** Per frame while playing: pointer aim, attack-move chase, skill-shot preview (#31). */
+  protected updateAim(dt: number): void {
+    this.updatePointerAim();
+    this.updateChase(dt);
+    this.updateSkillShot(dt);
+  }
+
+  protected updatePointerAim(): void {
     if (!this.pointerInside || this.ui.hasOpenPanel()) {
       this.aimMarker.visible = false;
       this.renderer.domElement.classList.remove('enemy-hover');
@@ -587,8 +622,20 @@ export class InputController extends EncounterDirector {
     this.targetMarker.visible = false;
   }
 
+  /** Hotbar clicks: aimed arts enter aiming and cast on the next left-click (#31). */
+  protected castFromUI(spell: SpellId): void {
+    if (spell !== 'bolt') this.stopChase('cast');
+    if (spell !== 'bolt' && this.skillShotMode && this.aimableSpell(spell) && AIM_SHAPES[spell].shape.kind !== 'self') {
+      this.beginAim(spell, null);
+      return;
+    }
+    super.castFromUI(spell);
+  }
+
   /** Create the aim/target marker meshes before the first title frame. */
   protected setupAimMarkers(): void {
+    this.trackCasts();
+    this.ensureAimPreview();
     const aim = this.createAimMarker();
     this.aimMarker = aim.group;
     this.aimRing = aim.ring;

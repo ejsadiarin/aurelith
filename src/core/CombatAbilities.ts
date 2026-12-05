@@ -32,6 +32,11 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { PlayerController } from './PlayerController';
+import { AIM_SHAPES } from '../game/aimShapes';
+
+/** Charged Zoltraak travel, shared with its skill-shot preview (#31). */
+const ZOLTRAAK_SHAPE = AIM_SHAPES.zoltraak.shape;
+const ZOLTRAAK_LONG = ZOLTRAAK_SHAPE.kind === 'line' ? (ZOLTRAAK_SHAPE.chargedLength ?? 82) : 82;
 
 /**
  * Basic attacks, spell dispatch, charge arts, Cleave, wards and delayed hit resolution.
@@ -470,7 +475,12 @@ export class CombatAbilities extends PlayerController {
     if (isRegistryAbility(spell)) {
       this.castKind = spell === 'mend' ? 'heal' : 'bolt';
       this.castTimer = 0.5;
-      this.performAbility(spell, () => ABILITIES[spell].cast(this.abilityRuntime, targetPos));
+      const aimed = this.skillShotPoint !== null;
+      this.performAbility(spell, () => {
+        this.castAimed = aimed;
+        ABILITIES[spell].cast(this.abilityRuntime, targetPos);
+        this.castAimed = false;
+      });
     }
 
     if (spell !== 'step' && spell !== 'mend' && spell !== 'nova') {
@@ -486,6 +496,12 @@ export class CombatAbilities extends PlayerController {
   }
 
   protected getAimTarget(spell: Exclude<SpellId, 'bolt'>, maxRange = 22): THREE.Vector3 {
+    if (this.skillShotPoint) {
+      // Skill shot (#31): the preview already clamped the point to the art's reach.
+      const point = this.skillShotPoint.clone();
+      point.y = this.world.heightAt(point.x, point.z);
+      return point;
+    }
     const fallback = new THREE.Vector3(
       this.playerPos.x + Math.sin(this.playerFacing) * 7,
       this.playerPos.y,
@@ -697,16 +713,18 @@ export class CombatAbilities extends PlayerController {
       return false;
     }
     if (!this.pilgrim.spendMana(meta.cost)) return false;
+    // A skill shot (#31) fixes the aim at release time of the key, not of the pose.
+    const aim = this.skillShotPoint ? this.skillShotPoint.clone() : null;
     this.events.emit('cast', {
       id: spell,
       source: 'player',
-      point: this.playerPos.clone(),
+      point: aim ? aim.clone() : this.playerPos.clone(),
     });
 
     this.mage.setCharge(null);
-    if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio));
-    else if (spell === 'rasengan') this.performAbility('rasengan', () => this.fireRasengan(ratio));
-    else this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio));
+    if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio, aim));
+    else if (spell === 'rasengan') this.performAbility('rasengan', () => this.fireRasengan(ratio, aim));
+    else this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio, aim));
 
     const extra = spell === 'zoltraak' && ratio >= 0.55 ? 1.8 : spell === 'thunder' && ratio >= 0.62 ? 1.6 : 0;
     this.pilgrim.startCooldown(spell, meta.cooldown + extra + ratio * (spell === 'rasengan' ? 1.2 : 0));
@@ -759,13 +777,15 @@ export class CombatAbilities extends PlayerController {
     this.combatKick(2.2);
   }
 
-  protected fireZoltraak(ratio: number): void {
+  protected fireZoltraak(ratio: number, aimed: THREE.Vector3 | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
-    const selected = !charged && this.selectedEnemy?.alive ? this.selectedEnemy : null;
-    const aim = selected
-      ? new THREE.Vector3(selected.pos.x, selected.pos.y + selected.model.height * 0.55, selected.pos.z)
-      : this.getAimTarget('zoltraak', charged ? 82 : 30);
+    const selected = !aimed && !charged && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const aim = aimed
+      ? new THREE.Vector3(aimed.x, this.world.heightAt(aimed.x, aimed.z) + 1.05, aimed.z)
+      : selected
+        ? new THREE.Vector3(selected.pos.x, selected.pos.y + selected.model.height * 0.55, selected.pos.z)
+        : this.getAimTarget('zoltraak', charged ? ZOLTRAAK_LONG : 30);
     this.mage.root.updateMatrixWorld(true);
     const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
     const dx = aim.x - this.playerPos.x;
@@ -777,7 +797,7 @@ export class CombatAbilities extends PlayerController {
       length > 0.01 ? dz / length : Math.cos(this.playerFacing),
     );
     const end = charged
-      ? this.playerPos.clone().addScaledVector(dir, 82).add(new THREE.Vector3(0, 1.15, 0))
+      ? this.playerPos.clone().addScaledVector(dir, ZOLTRAAK_LONG).add(new THREE.Vector3(0, 1.15, 0))
       : aim.clone();
     if (charged) end.y = this.world.heightAt(end.x, end.z) + 1.05;
     this.playerFacing = Math.atan2(dir.x, dir.z);
@@ -829,11 +849,11 @@ export class CombatAbilities extends PlayerController {
     }
   }
 
-  protected fireRasengan(ratio: number): void {
+  protected fireRasengan(ratio: number, aimed: THREE.Vector3 | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
-    const enemy = this.selectedEnemy?.alive ? this.selectedEnemy : null;
-    const aim = this.getAimTarget('rasengan', 17);
+    const enemy = !aimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const aim = aimed ? aimed.clone() : this.getAimTarget('rasengan', 17);
     const target = enemy
       ? new THREE.Vector3(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.55, enemy.pos.z)
       : new THREE.Vector3(aim.x, this.world.heightAt(aim.x, aim.z) + 1.15, aim.z);
@@ -870,16 +890,18 @@ export class CombatAbilities extends PlayerController {
     this.combatKick(2.2 + ratio * 4.2);
   }
 
-  protected fireThunder(ratio: number): void {
+  protected fireThunder(ratio: number, aimed: THREE.Vector3 | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.62;
-    const aim = this.getAimTarget('thunder', 28);
+    const aim = aimed ? aimed.clone() : this.getAimTarget('thunder', 28);
     this.castKind = 'beam';
     this.castTimer = charged ? 0.95 : 0.52;
 
     if (!charged) {
-      const first =
-        this.selectedEnemy?.alive
+      // Aimed (#31): the chain starts at the Hollow nearest the preview circle (r 4).
+      const first = aimed
+        ? this.enemies.nearest(aim, AIM_SHAPES.thunder.shape.kind === 'circle' ? AIM_SHAPES.thunder.shape.radius : 4)
+        : this.selectedEnemy?.alive
           ? this.selectedEnemy
           : this.enemies.nearest(aim, 26);
       const points: THREE.Vector3[] = [];
@@ -947,7 +969,7 @@ export class CombatAbilities extends PlayerController {
       return;
     }
 
-    const enemy = this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const enemy = !aimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
     const target = enemy
       ? new THREE.Vector3(enemy.pos.x, enemy.pos.y, enemy.pos.z)
       : new THREE.Vector3(aim.x, this.world.heightAt(aim.x, aim.z), aim.z);

@@ -59,7 +59,11 @@ export interface ControlSettings {
   clickToMove: boolean;
   /** Press once to charge, again to release (Zoltraak, Rasengan, Thunder). */
   toggleCharge: boolean;
+  /** #31: aim on press + cast on release (`skillshot`), or cast on press (`quick`). */
+  castMode: CastMode;
 }
+
+export type CastMode = 'skillshot' | 'quick';
 
 export interface InterfaceSettings {
   hudScale: number;
@@ -174,6 +178,7 @@ export function defaultSettings(): Settings {
       cameraRecenter: true,
       clickToMove: true,
       toggleCharge: false,
+      castMode: 'skillshot',
     },
     interface: {
       hudScale: 1,
@@ -260,6 +265,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       cameraRecenter: bool(c.cameraRecenter, d.controls.cameraRecenter),
       clickToMove: bool(c.clickToMove, d.controls.clickToMove),
       toggleCharge: bool(c.toggleCharge, d.controls.toggleCharge),
+      castMode: oneOf(c.castMode, ['skillshot', 'quick'] as const, d.controls.castMode),
     },
     interface: {
       hudScale: num(i.hudScale, d.interface.hudScale, 0.75, 1.4),
