@@ -175,6 +175,10 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   and edits surviving save + reload (a new journey clears them). `tests/terrainV2.test.ts` covers heights and edits.
   Splat textures: `npm run assets:terrain` (ambientCG sources in `.cache/assets-src/terrain/`). Settings → Graphics →
   Faceted terrain. `__aurelith.terrain.{stats,carve,sample,facets,edits,prepare,heightAt}`.
+- Perf (#35): `npm run perf:tour` (headed GPU, 1440×900, production preview): fps / p50 / p95 / draw calls at the start,
+  the three shrines, the ESE pass, the outer lands and the veil; `PERF_CRATERS=200` repeats it after a crater field,
+  `PERF_URL` tours a deploy. The WSLg route disables vsync, so p95 shows ANGLE queue back-pressure (a ~50 ms frame
+  every ~13) when uncapped; judge hitches with `graphics.fpsCap` 60. Headed: don't run while the owner is playing.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.
