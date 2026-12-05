@@ -18,7 +18,6 @@ export class Veil {
   constructor() {
     const b = WALK_BOUNDS;
     const height = 70;
-    const geometries: THREE.BufferGeometry[] = [];
     const sides: Array<[number, number, number, number]> = [
       // cx, cz, length, rotationY
       [0, b.zMin, b.x * 2, 0],
@@ -50,7 +49,6 @@ export class Veil {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(index);
-    geometries.length = 0;
     const material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       transparent: true,

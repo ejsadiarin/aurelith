@@ -198,6 +198,7 @@ async function main(): Promise<void> {
       ['graphics.bloom', false, 'bloom', false],
       ['graphics.antialias', 'msaa', 'msaaSamples', 4],
       ['graphics.impactPass', false, 'impactPass', false],
+      ['graphics.terrainFacets', false, 'terrainFacets', 0],
       ['graphics.debrisCap', 160, 'debrisBudget', 160],
       ['graphics.particleBudget', 0.5, 'particleBudget', 0.5],
       ['graphics.fpsCap', 60, 'fpsCap', 60],

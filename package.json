@@ -27,7 +27,8 @@
     "physics:check": "tsx scripts/physics-check.ts",
     "aim:check": "tsx scripts/skillshot-check.ts",
     "input:check": "tsx scripts/input-check.ts",
-    "terrain:check": "tsx scripts/terrain-check.ts"
+    "terrain:check": "tsx scripts/terrain-check.ts",
+    "assets:terrain": "tsx scripts/assets/build-terrain.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

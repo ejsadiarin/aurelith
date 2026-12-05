@@ -19,6 +19,11 @@ export interface AssetEntry {
 }
 
 export const ASSETS: readonly AssetEntry[] = [
+  // #18 terrain splat layers: six CC0 ambientCG 1K sets packed into strips by
+  // scripts/assets/build-terrain.ts; decoded by world/terrain/TerrainLayers.ts.
+  { id: 'terrain-layers', url: 'assets/terrain/terrain-layers.json', kind: 'json', group: 'lazy', bytes: 1_000 },
+  { id: 'terrain-albedo', url: 'assets/terrain/terrain-albedo.webp', kind: 'texture', group: 'lazy', bytes: 1_283_000 },
+  { id: 'terrain-normal', url: 'assets/terrain/terrain-normal.webp', kind: 'texture', group: 'lazy', bytes: 524_000 },
   // #10 skinned heroes: Quaternius Universal Base Characters + Modular
   // Outfits + hair on one UAL skeleton each, and the UAL 1 + 2 clip library
   // (all CC0). Built by scripts/assets/build-hero.ts.

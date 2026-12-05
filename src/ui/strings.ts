@@ -36,6 +36,7 @@ export const STRINGS = {
       antialias: 'Anti-aliasing',
       antialiasOptions: { off: 'Off', fxaa: 'FXAA', msaa: 'MSAA ×4' },
       impactPass: 'Impact frames',
+      terrainFacets: 'Faceted terrain',
       debrisCap: 'Physics debris cap',
       particleBudget: 'Particle budget',
       fpsCap: 'Frame-rate cap',

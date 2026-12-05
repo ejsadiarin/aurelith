@@ -28,6 +28,8 @@ export interface GraphicsSettings {
   antialias: AntiAlias;
   /** Screen-space impact frames (#6). */
   impactPass: boolean;
+  /** Faceted low-poly terrain shading (#18 art toggle; not part of presets). */
+  terrainFacets: boolean;
   /** Active physics debris bodies (#5); the current debris field honours it. */
   debrisCap: number;
   /** Particle budget multiplier (#16), 0.25–1.5. */
@@ -99,7 +101,7 @@ export type SettingsSection = Exclude<keyof Settings, 'version' | 'autoDetected'
 
 export const STORAGE_KEY = 'aurelith.settings.v1';
 
-type PresetValues = Omit<GraphicsSettings, 'preset' | 'showFps' | 'fpsCap'>;
+type PresetValues = Omit<GraphicsSettings, 'preset' | 'showFps' | 'fpsCap' | 'terrainFacets'>;
 
 export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetValues> = {
   low: {
@@ -160,7 +162,7 @@ export function defaultSettings(): Settings {
   return {
     version: 1,
     autoDetected: false,
-    graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, fpsCap: 0, showFps: false },
+    graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, fpsCap: 0, showFps: false },
     audio: {
       master: 0.9,
       music: 0.8,
@@ -244,6 +246,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       ambientOcclusion: bool(g.ambientOcclusion, d.graphics.ambientOcclusion),
       antialias: oneOf(g.antialias, ['off', 'fxaa', 'msaa'] as const, d.graphics.antialias),
       impactPass: bool(g.impactPass, d.graphics.impactPass),
+      terrainFacets: bool(g.terrainFacets, d.graphics.terrainFacets),
       debrisCap: Math.round(num(g.debrisCap, d.graphics.debrisCap, 40, 800)),
       particleBudget: num(g.particleBudget, d.graphics.particleBudget, 0.25, 1.5),
       fpsCap: oneOf(Number(g.fpsCap), [0, 30, 60, 120] as const, d.graphics.fpsCap),
@@ -405,7 +408,7 @@ export class SettingsStore {
       (block as Record<string, unknown>)[key] = value;
     }
     const sanitized = sanitizeSettings(next);
-    if (section === 'graphics' && key && key !== 'preset' && key !== 'fpsCap' && key !== 'showFps') {
+    if (section === 'graphics' && key && key !== 'preset' && key !== 'fpsCap' && key !== 'showFps' && key !== 'terrainFacets') {
       sanitized.graphics.preset = matchPreset(sanitized.graphics);
     }
     if (section === 'graphics' && key === 'preset' && sanitized.graphics.preset !== 'custom') {

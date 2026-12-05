@@ -22,6 +22,9 @@ import { takeSolids } from './geometry';
 import { GroundSnap } from './GroundSnap';
 import { applyZoneBounds } from './bounds';
 import { Veil } from './Veil';
+
+/** How faceted the ground reads with Settings → Faceted terrain on. */
+const TERRAIN_FACETS = 0.35;
 import type { SavedTerrainEdit, SavedWorld } from '../game/types';
 import { CharacterMover, LAYER, Physics } from '../physics/Physics';
 import {
@@ -457,6 +460,7 @@ export class World {
       if (this.debugPhysics) this.group.add(this.arena.physics.debugObject());
       this.arena.setQuality(this.qualityScale);
       this.arena.setDebrisBudget(this.debrisBudget);
+      this.arena.terrain.facets = this.terrainFacets ? TERRAIN_FACETS : 0;
       this.group.add(this.arena.group);
     }
     this.zoneId = zone;
@@ -631,8 +635,18 @@ export class World {
   }
 
   /** Applied graphics state, for the settings harness. */
-  get graphicsState(): { shadows: boolean; shadowMap: number; fogDensity: number; vegetation: number; debrisBudget: number } {
+  /** Settings → Faceted terrain (#18): low-poly facets on the ground, or smooth. */
+  setTerrainFacets(on: boolean): void {
+    this.terrainFacets = on;
+    this.terrainField.facets = on ? TERRAIN_FACETS : 0;
+    if (this.arena) this.arena.terrain.facets = on ? TERRAIN_FACETS : 0;
+  }
+
+  private terrainFacets = true;
+
+  get graphicsState(): { shadows: boolean; shadowMap: number; fogDensity: number; vegetation: number; debrisBudget: number; terrainFacets: number } {
     return {
+      terrainFacets: this.activeTerrain.facets,
       shadows: this.sun.castShadow,
       shadowMap: this.sun.shadow.mapSize.x,
       fogDensity: this.fog.density,

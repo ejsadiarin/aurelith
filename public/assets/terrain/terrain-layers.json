@@ -1,0 +1,37 @@
+{
+  "size": 1024,
+  "normalSize": 512,
+  "layers": [
+    {
+      "id": "Grass004",
+      "role": "meadow grass",
+      "mean": 0.1365
+    },
+    {
+      "id": "Grass005",
+      "role": "dry grass",
+      "mean": 0.1818
+    },
+    {
+      "id": "Ground102",
+      "role": "dirt path",
+      "mean": 0.2107
+    },
+    {
+      "id": "Rock030",
+      "role": "rock",
+      "mean": 0.0786
+    },
+    {
+      "id": "Ground080",
+      "role": "sand / riverbank",
+      "mean": 0.3582
+    },
+    {
+      "id": "Ground106",
+      "role": "fresh earth",
+      "mean": 0.1407
+    }
+  ],
+  "license": "CC0 1.0 (ambientCG)"
+}

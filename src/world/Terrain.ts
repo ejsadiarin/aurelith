@@ -5,6 +5,7 @@ import { FINE, HeightStore, TILE, TILE_METERS } from './terrain/HeightStore';
 import { TerrainChunks, type ChunkStats } from './terrain/TerrainChunks';
 import { TerrainMaterial } from './terrain/TerrainMaterial';
 import { WorldField, emptyField } from './terrain/TerrainTextures';
+import { loadTerrainLayers } from './terrain/TerrainLayers';
 
 /** Terrain v2 (#18): the whole map is 768 m; the old 220 m valley is its heart. */
 export const TERRAIN_SIZE = 768;
@@ -695,6 +696,7 @@ export interface TerrainStats {
   chunks: ChunkStats | null;
   damageUploadBytes: number;
   lastCarveMs: number;
+  layers: 'procedural' | 'loaded' | 'none';
 }
 
 export class Terrain {
@@ -747,6 +749,18 @@ export class Terrain {
     return this.render ? this.render.chunks.drawnMeshes : [];
   }
 
+  /** 0 = smooth, 1 = fully faceted (Settings → Faceted terrain). */
+  get facets(): number {
+    return this.facetAmount;
+  }
+
+  set facets(value: number) {
+    this.facetAmount = value;
+    if (this.render) this.render.material.facets = value;
+  }
+
+  private facetAmount = 0.35;
+
   get material(): TerrainMaterial {
     return this.ensureRender().material;
   }
@@ -759,9 +773,14 @@ export class Terrain {
       { mask, damage: this.damage, paint },
       { ringHalf: this.layout.ringHalf, rockHeight: 5, grid: this.layout.grid },
     );
+    material.facets = this.facetAmount;
     const chunks = new TerrainChunks(this.store, material.material);
     this.root.add(chunks.group);
     this.render = { material, chunks, mask, paint };
+    // CC0 photo layers replace the procedural ones when they arrive.
+    void loadTerrainLayers().then((layers) => {
+      if (layers && this.render?.material === material) material.setLayers(layers.albedo, layers.normal, layers.means);
+    });
     return this.render;
   }
 
@@ -1219,6 +1238,7 @@ export class Terrain {
       chunks: this.render ? { ...this.render.chunks.stats, drawnPerLevel: this.render.chunks.stats.drawnPerLevel.slice() } : null,
       damageUploadBytes: this.damage.uploadBytes,
       lastCarveMs: this.lastCarveMs,
+      layers: this.render ? this.render.material.layersSource : 'none',
     };
   }
 

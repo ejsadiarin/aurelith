@@ -56,6 +56,7 @@ const TABS: Array<{ id: SettingsSection; label: string; controls: Control[] }> =
       { kind: 'toggle', path: 'graphics.bloom', label: T.graphics.bloom },
       { kind: 'select', path: 'graphics.antialias', label: T.graphics.antialias, options: Object.entries(T.graphics.antialiasOptions) },
       { kind: 'toggle', path: 'graphics.impactPass', label: T.graphics.impactPass },
+      { kind: 'toggle', path: 'graphics.terrainFacets', label: T.graphics.terrainFacets },
       {
         kind: 'toggle',
         path: 'graphics.ambientOcclusion',

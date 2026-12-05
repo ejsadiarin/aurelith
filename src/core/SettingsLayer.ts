@@ -119,6 +119,7 @@ export class SettingsLayer extends TrainingMode {
       this.postFx.setBloom(g.bloom);
       this.postFx.setAntialias(g.antialias);
       this.postFx.setImpactEnabled(g.impactPass);
+      this.world.setTerrainFacets(g.terrainFacets);
       this.world.setDebrisBudget(g.debrisCap);
       particleBudget.scale = Math.min(1, g.particleBudget);
       this.fpsCap = g.fpsCap;

@@ -89,6 +89,8 @@ export class TerrainMaterial {
   private layerAlbedo: THREE.DataArrayTexture | THREE.Texture;
   private layerNormal: THREE.DataArrayTexture | THREE.Texture;
   private readonly procedural: { albedo: THREE.DataArrayTexture; normal: THREE.DataArrayTexture };
+  /** Shared (loaded once for every terrain) layers are not ours to dispose. */
+  private layersOwned = false;
 
   constructor(fields: TerrainFields, options: TerrainMaterialOptions) {
     this.procedural = createProceduralLayers();
@@ -338,7 +340,8 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
    * average luminance so detail modulates around 1; `chroma` lets a little of
    * the photo's own colour through.
    */
-  setLayers(albedo: THREE.Texture, normal: THREE.Texture, means: number[], chroma = 0.22): void {
+  setLayers(albedo: THREE.Texture, normal: THREE.Texture, means: number[], chroma = 0.22, owned = false): void {
+    this.layersOwned = owned;
     this.layerAlbedo = albedo;
     this.layerNormal = normal;
     this.uniforms.uLayers.value = albedo;
@@ -354,8 +357,8 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   dispose(): void {
     this.procedural.albedo.dispose();
     this.procedural.normal.dispose();
-    if (this.layerAlbedo !== this.procedural.albedo) this.layerAlbedo.dispose();
-    if (this.layerNormal !== this.procedural.normal) this.layerNormal.dispose();
+    if (this.layersOwned && this.layerAlbedo !== this.procedural.albedo) this.layerAlbedo.dispose();
+    if (this.layersOwned && this.layerNormal !== this.procedural.normal) this.layerNormal.dispose();
     this.material.dispose();
   }
 }
