@@ -161,6 +161,7 @@ export class SettingsLayer extends TrainingMode {
       this.toggleCharge = c.toggleCharge;
       if (c.castMode !== this.castMode) this.cancelAim();
       this.castMode = c.castMode;
+      if (this.inputGuards) this.inputGuards.immersive = c.immersiveFullscreen;
     }
 
     if (touched('interface')) {
@@ -259,6 +260,7 @@ export class SettingsLayer extends TrainingMode {
           clickToMove: this.clickToMove,
           toggleCharge: this.toggleCharge,
           castMode: this.castMode,
+          immersiveFullscreen: this.inputGuards?.immersive ?? false,
           starfallKey: this.bindings.codes('starfall')[0],
           starfallChip: document.querySelector('.spell-slot[data-spell="starfall"] .slot-key')?.textContent ?? '',
           hudScale: css.getPropertyValue('--hud-scale').trim(),

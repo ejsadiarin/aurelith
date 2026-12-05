@@ -149,7 +149,23 @@ export async function waitForPlaying(page: Page, options: WaitOptions = {}): Pro
   );
 }
 
+const leavePromptPages = new WeakSet<Page>();
+
+/**
+ * The game asks "Leave site?" during a run (#32). Harness reloads and
+ * navigations accept it; any other dialog is dismissed as before.
+ */
+export function acceptLeavePrompts(page: Page): void {
+  if (leavePromptPages.has(page)) return;
+  leavePromptPages.add(page);
+  page.on('dialog', (dialog) => {
+    if (dialog.type() === 'beforeunload') void dialog.accept().catch(() => undefined);
+    else void dialog.dismiss().catch(() => undefined);
+  });
+}
+
 export async function openGame(page: Page, baseUrl: string, query = ''): Promise<void> {
+  acceptLeavePrompts(page);
   const url = `${baseUrl}${query ? (query.startsWith('?') ? query : `?${query}`) : ''}`;
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(

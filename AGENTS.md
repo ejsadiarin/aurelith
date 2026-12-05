@@ -35,6 +35,7 @@ and walk beneath the Crownless Arch.
 | `src/core/InputController.ts` | keyboard/pointer intents, targeting, aim markers, click-to-move |
 | `src/core/ChargeController.ts`, `src/core/CleaveDrawer.ts` | charge-hold and Cleave gesture state machines |
 | `src/core/SkillShots.ts`, `src/game/aimShapes.ts` | skill-shot aiming (#31): aim on key press, cast on release/left-click at the preview; per-art shape table + pure `resolveAim` (shared by preview and cast); Cast mode setting |
+| `src/core/KeyboardCapture.ts` | in-game input ownership (#32): document-wide context-menu suppression, post-game keydown capture (`shouldCaptureKey`), immersive fullscreen + Keyboard Lock, `beforeunload` leave guard |
 | `src/core/AttackMove.ts` | click auto-attack (#31): basic-attack reach ring, attack-move chase to `basicRange`, repeat strikes, cancels (WASD/Space/dash/art/ground/other mob/death/28 m leash) |
 | `src/visuals/AimPreview.ts` | terrain-conforming painterly aim decals (disc, range ring, travel strip with charge ghost, arrow head, reach ring) |
 | `src/core/EncounterDirector.ts` | shrines, boss, interaction, HUD presentation, loot, death/respawn |
@@ -176,6 +177,11 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   Quick cast fires on press; per class the reach ring has `basicRange` radius and the hero walks into
   reach and keeps striking; W/Space/ground/other-mob end or redirect the chase within one frame.
   Shots → `docs/shots/31/`. `tests/aimShapes.test.ts` covers the shape maths.
+- Input ownership (#32): `npm run input:check` (from the title, real input): leave guard on/off, fullscreen +
+  `navigator.keyboard.lock()` on the title click and F9, right-click cancelled on canvas/HUD/panel, Ctrl+S/D/F/P,
+  F5, Alt+←, Backspace, Tab cancelled in play, text inputs and the settings sheet untouched, `Ctrl+Q` chord
+  casts. Bindings accept `Ctrl+`/`Alt+` chords (`Ctrl+Digit1`). Harness pages accept "Leave site?" prompts.
+  Headed WSLg windows take focus: set `AURELITH_GPU=headless` while the owner is using the machine.
 - **Training Grounds (`?play=1&training=1`) is the canonical place to verify combat tickets.**
   Spawn dummies, toggle rules and read the DPS meter through the debug API (below). The smoke
   test also enters the Grounds from the title button, hits every dummy type, checks the hitbox
@@ -206,6 +212,8 @@ await a.screenshotReady(2);
 a.aim.state();                 // { mode, aiming, ratio, preview, visible, last, lastCast, chase }
 a.aim.cursor(x, z);            // put the pointer over a world point (real raycast path)
 a.aim.project(x, y, z);        // → { clientX, clientY } for page.mouse clicks
+
+a.input.state();               // #32: { contextMenuBlocked, keysCaptured, leaveGuard, fullscreen, locked, … }
 
 // Settings (#9)
 a.settings.set('graphics.shadows', 'off'); a.settings.preset('low');

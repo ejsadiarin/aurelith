@@ -22,6 +22,7 @@ export type {
  */
 export class Game extends SettingsLayer {
   protected update(dt: number): void {
+    this.syncInputGuards();
     // Per-entity hitstop lives in EnemyManager/PlayerController so the camera
     // and VFX keep running at real time (#6).
     if (this.hitstop > 0) this.hitstop = Math.max(0, this.hitstop - dt);

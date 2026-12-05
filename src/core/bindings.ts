@@ -35,6 +35,7 @@ export type ActionId =
   | 'mute'
   | 'training'
   | 'settings'
+  | 'fullscreen'
   | 'tidal0'
   | 'tidal1'
   | 'tidal2'
@@ -48,6 +49,41 @@ export type ActionId =
   | 'tidal10';
 
 export type ActionContext = 'always' | 'field' | 'tidal';
+
+/**
+ * A binding is a `KeyboardEvent.code`, optionally with Ctrl/Alt modifiers as a
+ * chord (#32): `KeyG`, `Ctrl+Digit1`, `Alt+KeyQ`, `Ctrl+Alt+KeyE`.
+ */
+export interface ParsedBinding {
+  code: string;
+  ctrl: boolean;
+  alt: boolean;
+}
+
+/** Physical modifier keys: bound alone (Ctrl walks) they are never chords. */
+export const MODIFIER_CODES = new Set(['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight']);
+
+export function parseBinding(binding: string): ParsedBinding {
+  let rest = binding;
+  let ctrl = false;
+  let alt = false;
+  for (;;) {
+    if (rest.startsWith('Ctrl+')) {
+      ctrl = true;
+      rest = rest.slice(5);
+    } else if (rest.startsWith('Alt+')) {
+      alt = true;
+      rest = rest.slice(4);
+    } else break;
+  }
+  return { code: rest, ctrl, alt };
+}
+
+/** The binding string a keydown would produce (modifier keys alone stay bare). */
+export function chordOf(event: { code: string; ctrlKey: boolean; altKey: boolean }): string {
+  if (MODIFIER_CODES.has(event.code)) return event.code;
+  return `${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.code}`;
+}
 
 export interface ActionInfo {
   id: ActionId;
@@ -96,6 +132,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'mute', label: 'Mute', group: 'Interface', context: 'field', defaultCode: 'KeyM' },
   { id: 'training', label: 'Training panel', group: 'Interface', context: 'field', defaultCode: 'KeyT' },
   { id: 'settings', label: 'Settings', group: 'Interface', context: 'field', defaultCode: 'F10' },
+  { id: 'fullscreen', label: 'Immersive fullscreen', group: 'Interface', context: 'field', defaultCode: 'F9' },
 ];
 
 export const ACTION_INFO: Record<ActionId, ActionInfo> = Object.fromEntries(
@@ -126,11 +163,16 @@ export function sanitizeBindings(raw: unknown): Record<ActionId, string> {
   if (!raw || typeof raw !== 'object') return out;
   for (const action of ACTIONS) {
     const code = (raw as Record<string, unknown>)[action.id];
-    if (typeof code === 'string' && code.length > 0 && code.length < 32 && !RESERVED_CODES.has(code)) {
+    if (typeof code === 'string' && code.length > 0 && code.length < 40 && validBinding(code)) {
       out[action.id] = code;
     }
   }
   return out;
+}
+
+function validBinding(binding: string): boolean {
+  const { code } = parseBinding(binding);
+  return code.length > 0 && !RESERVED_CODES.has(code) && !(binding !== code && MODIFIER_CODES.has(code));
 }
 
 function contextsClash(a: ActionContext, b: ActionContext): boolean {
@@ -175,6 +217,8 @@ export class BindingMap {
   private field = new Map<string, ActionId>();
   private tidal = new Map<string, number>();
   private held = new Map<ActionId, string[]>();
+  private parsed = new Map<ActionId, ParsedBinding[]>();
+  private bound = new Set<string>();
 
   constructor(bindings: Record<ActionId, string>) {
     this.update(bindings);
@@ -184,9 +228,14 @@ export class BindingMap {
     this.field.clear();
     this.tidal.clear();
     this.held.clear();
+    this.parsed.clear();
+    this.bound.clear();
     for (const action of ACTIONS) {
       const code = bindings[action.id];
-      this.held.set(action.id, [code, ...(ALTERNATES[action.id] ?? [])]);
+      const all = [code, ...(ALTERNATES[action.id] ?? [])];
+      this.held.set(action.id, all);
+      this.parsed.set(action.id, all.map(parseBinding));
+      for (const binding of all) this.bound.add(parseBinding(binding).code);
       if (action.context === 'tidal') {
         this.tidal.set(code, Number(action.id.slice(5)));
       } else {
@@ -196,12 +245,35 @@ export class BindingMap {
     }
   }
 
-  action(code: string): ActionId | undefined {
+  /**
+   * The action for a keydown. With Ctrl/Alt held a chord binding wins; a plain
+   * binding still fires under a modifier (Ctrl walks while you cast).
+   */
+  action(code: string, mods?: { ctrlKey: boolean; altKey: boolean }): ActionId | undefined {
+    if (mods && (mods.ctrlKey || mods.altKey)) {
+      const chord = this.field.get(chordOf({ code, ctrlKey: mods.ctrlKey, altKey: mods.altKey }));
+      if (chord) return chord;
+    }
     return this.field.get(code);
   }
 
-  tidalForm(code: string): number | undefined {
+  tidalForm(code: string, mods?: { ctrlKey: boolean; altKey: boolean }): number | undefined {
+    if (mods && (mods.ctrlKey || mods.altKey)) {
+      const chord = this.tidal.get(chordOf({ code, ctrlKey: mods.ctrlKey, altKey: mods.altKey }));
+      if (chord !== undefined) return chord;
+    }
     return this.tidal.get(code);
+  }
+
+  /** Does this physical key take part in any binding (chord base included)? */
+  isBoundCode(code: string): boolean {
+    return this.bound.has(code);
+  }
+
+  /** Is `code` the base key of one of the action's bindings (keyup release)? */
+  usesCode(action: ActionId, code: string): boolean {
+    for (const binding of this.parsed.get(action) ?? []) if (binding.code === code) return true;
+    return false;
   }
 
   codes(action: ActionId): readonly string[] {
@@ -209,13 +281,24 @@ export class BindingMap {
   }
 
   isHeld(keys: ReadonlySet<string>, action: ActionId): boolean {
-    for (const code of this.codes(action)) if (keys.has(code)) return true;
+    for (const binding of this.parsed.get(action) ?? []) {
+      if (!keys.has(binding.code)) continue;
+      if (binding.ctrl && !keys.has('ControlLeft') && !keys.has('ControlRight')) continue;
+      if (binding.alt && !keys.has('AltLeft') && !keys.has('AltRight')) continue;
+      return true;
+    }
     return false;
   }
 }
 
 /** Short label for a key chip (`Digit1` → `1`, `KeyG` → `G`). */
-export function keyLabel(code: string): string {
+export function keyLabel(binding: string): string {
+  const { code, ctrl, alt } = parseBinding(binding);
+  const prefix = `${ctrl ? 'Ctrl+' : ''}${alt ? 'Alt+' : ''}`;
+  return prefix + baseKeyLabel(code);
+}
+
+function baseKeyLabel(code: string): string {
   if (code.startsWith('Digit')) return code.slice(5);
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Numpad')) return `N${code.slice(6)}`;

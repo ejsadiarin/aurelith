@@ -63,6 +63,8 @@ export const STRINGS = {
       toggleCharge: 'Charge arts: press to start, press again to release',
       castMode: 'Cast mode',
       castOptions: { skillshot: 'Skill shot', quick: 'Quick cast' },
+      immersiveFullscreen: 'Immersive fullscreen',
+      immersiveHint: 'Fullscreen with keyboard lock when a run starts, so Ctrl+W and Ctrl+T reach the game. Hold Esc to leave. F9 toggles.',
       castModeHint: 'Skill shot: hold an art key to aim, release (or left-click) to cast. Right-click or Esc cancels. Quick cast fires on press.',
       bindings: 'Key bindings',
       bindingsHint: 'Click a key, then press the new one. Esc cancels. A clash swaps the two keys.',

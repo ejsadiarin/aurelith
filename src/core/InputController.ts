@@ -31,6 +31,7 @@ import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { SkillShots } from './SkillShots';
 import { AIM_SHAPES } from '../game/aimShapes';
+import { InputGuards } from './KeyboardCapture';
 import { LAYER } from '../physics/Physics';
 
 /**
@@ -48,7 +49,7 @@ export class InputController extends SkillShots {
         // The settings sheet owns the keyboard (rebinding captures keys).
         return;
       }
-      const action = this.bindings.action(event.code);
+      const action = this.bindings.action(event.code, event);
       if (event.code === 'KeyP' && this.options.debugHud && !event.repeat) {
         // ?debug=1 → P: Rapier collider wireframe (#5).
         this.world.togglePhysicsDebug();
@@ -69,6 +70,11 @@ export class InputController extends SkillShots {
       if (action === 'settings') {
         event.preventDefault();
         this.openSettings();
+        return;
+      }
+      if (action === 'fullscreen' && this.mode !== 'title' && !event.repeat) {
+        event.preventDefault();
+        this.inputGuards?.toggleImmersive();
         return;
       }
       if (this.ui.hasOpenPanel()) {
@@ -112,7 +118,7 @@ export class InputController extends SkillShots {
           this.exitTidal('released');
           return;
         }
-        const formIndex = this.bindings.tidalForm(event.code);
+        const formIndex = this.bindings.tidalForm(event.code, event);
         if (formIndex !== undefined) {
           this.castTidalForm(formIndex);
           return;
@@ -190,7 +196,7 @@ export class InputController extends SkillShots {
         return;
       }
       if (this.toggleCharge || !this.chargeState.active || !this.chargeState.spell) return;
-      if (this.bindings.codes(this.chargeState.spell).includes(event.code)) this.releaseCharge();
+      if (this.bindings.usesCode(this.chargeState.spell, event.code)) this.releaseCharge();
     };
 
     const onBlur = (): void => {
@@ -327,6 +333,17 @@ export class InputController extends SkillShots {
     const contextmenu = (event: Event): void => event.preventDefault();
 
     window.addEventListener('keydown', keydown);
+    // After the game's own keydown listener: cancels browser shortcuts in play (#32).
+    const guards = new InputGuards({
+      inRun: () => this.mode !== 'title' && this.pilgrim !== null,
+      ownsKeyboard: () => this.mode !== 'title' && !this.ui.hasOpenPanel() && !this.settingsSheetOpen(),
+      isBound: (event) => this.bindings.isBoundCode(event.code) || this.bindings.action(event.code, event) !== undefined,
+      save: () => this.save(),
+      onLocked: () => this.ui.showTutorial('Hold Esc to exit fullscreen.', 4200),
+      dev: import.meta.env.DEV,
+    });
+    guards.immersive = this.settings.get().controls.immersiveFullscreen;
+    this.inputGuards = guards;
     window.addEventListener('keyup', keyup);
     window.addEventListener('blur', onBlur);
     const onVisibility = (): void => {
@@ -348,6 +365,8 @@ export class InputController extends SkillShots {
 
     this.disposers.push(() => {
       window.removeEventListener('keydown', keydown);
+      guards.dispose();
+      this.inputGuards = null;
       window.removeEventListener('keyup', keyup);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -620,6 +639,36 @@ export class InputController extends SkillShots {
     this.breakTarget = null;
     this.enemies.setSelected(null);
     this.targetMarker.visible = false;
+  }
+
+  protected enterImmersive(): void {
+    this.inputGuards?.enterImmersive();
+  }
+
+  private guardsPanelOpen = false;
+  private guardsInRun = false;
+
+  /**
+   * Per frame (top of `update`): the leave prompt exists only during a run;
+   * panels hand the keyboard back; returning to the title leaves fullscreen.
+   */
+  protected syncInputGuards(): void {
+    const guards = this.inputGuards;
+    if (!guards) return;
+    const inRun = this.mode !== 'title' && this.pilgrim !== null;
+    guards.syncLeaveGuard(inRun);
+    if (this.guardsInRun && !inRun) guards.exitImmersive();
+    this.guardsInRun = inRun;
+    const panel = this.ui.hasOpenPanel() || this.settingsSheetOpen();
+    if (panel !== this.guardsPanelOpen) {
+      this.guardsPanelOpen = panel;
+      if (inRun) guards.setPanelOpen(panel);
+    }
+  }
+
+  /** Input guards for `window.__aurelith.input` (#32). */
+  debugInput(): { state: () => ReturnType<InputGuards['state']> | null } {
+    return { state: () => this.inputGuards?.state() ?? null };
   }
 
   /** Hotbar clicks: aimed arts enter aiming and cast on the next left-click (#31). */

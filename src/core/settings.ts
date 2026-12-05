@@ -61,6 +61,8 @@ export interface ControlSettings {
   toggleCharge: boolean;
   /** #31: aim on press + cast on release (`skillshot`), or cast on press (`quick`). */
   castMode: CastMode;
+  /** #32: fullscreen + Keyboard Lock (Chromium) when a run starts from the title. */
+  immersiveFullscreen: boolean;
 }
 
 export type CastMode = 'skillshot' | 'quick';
@@ -179,6 +181,7 @@ export function defaultSettings(): Settings {
       clickToMove: true,
       toggleCharge: false,
       castMode: 'skillshot',
+      immersiveFullscreen: true,
     },
     interface: {
       hudScale: 1,
@@ -266,6 +269,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       clickToMove: bool(c.clickToMove, d.controls.clickToMove),
       toggleCharge: bool(c.toggleCharge, d.controls.toggleCharge),
       castMode: oneOf(c.castMode, ['skillshot', 'quick'] as const, d.controls.castMode),
+      immersiveFullscreen: bool(c.immersiveFullscreen, d.controls.immersiveFullscreen),
     },
     interface: {
       hudScale: num(i.hudScale, d.interface.hudScale, 0.75, 1.4),

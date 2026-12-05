@@ -35,6 +35,7 @@ import { LocomotionModel } from '../game/Locomotion';
 import { AssetLoader } from '../assets/AssetLoader';
 import type { AssetGroup } from '../assets/AssetManifest';
 import { SettingsStore } from './settings';
+import type { InputGuards } from './KeyboardCapture';
 import { BindingMap, type ActionId } from './bindings';
 import type { Afterimages } from '../visuals/Afterimages';
 import type { HitInfo } from '../game/Enemies';
@@ -169,6 +170,8 @@ export class GameBase {
   protected skillShotPoint: THREE.Vector3 | null = null;
   /** True while a skill-shot cast's delayed release runs (Hollow Purple ignores the mark). */
   protected castAimed = false;
+  /** Context menu, key capture, immersive fullscreen and the leave prompt (#32). */
+  protected inputGuards: InputGuards | null = null;
   protected cameraSmoothing = 1;
   protected shakeScale = 1;
   protected baseFov = 55;
@@ -310,9 +313,19 @@ export class GameBase {
     });
 
     this.ui = new UI({
-      onClassChosen: (classId, heroId, sandbox) => this.startNewJourney(classId, heroId, sandbox),
-      onContinue: () => this.continueJourney(),
-      onTraining: (heroId) => this.startTraining({ hero: heroId }),
+      // Title buttons are user gestures: enter immersive fullscreen there (#32).
+      onClassChosen: (classId, heroId, sandbox) => {
+        this.enterImmersive();
+        this.startNewJourney(classId, heroId, sandbox);
+      },
+      onContinue: () => {
+        this.enterImmersive();
+        this.continueJourney();
+      },
+      onTraining: (heroId) => {
+        this.enterImmersive();
+        this.startTraining({ hero: heroId });
+      },
       onSpell: (spell) => this.castFromUI(spell),
       onInteract: () => this.interact(),
       onRespawn: () => this.respawn(),
@@ -822,6 +835,9 @@ export class GameBase {
   protected castTidalForm(index: number): void {}
   protected exitTidal(reason: string): void {}
   protected onPanelOpened(): void {}
+  /* Filled by InputController (#32). */
+  protected enterImmersive(): void {}
+  protected syncInputGuards(): void {}
   protected onPanelClosed(): void {}
   protected returnToTitle(): void {}
   protected setAutoEquip(value: boolean): void {}

@@ -2,7 +2,9 @@ import type { Settings, SettingsSection, SettingsStore } from '../core/settings'
 import {
   ACTIONS,
   ACTION_INFO,
+  MODIFIER_CODES,
   RESERVED_CODES,
+  chordOf,
   keyLabel,
   rebind,
   type ActionId,
@@ -10,6 +12,11 @@ import {
 import { STRINGS } from './strings';
 
 const T = STRINGS.settings;
+
+function immersiveSupported(): boolean {
+  const nav = navigator as Navigator & { keyboard?: { lock?: unknown } };
+  return Boolean(document.fullscreenEnabled) && typeof nav.keyboard?.lock === 'function';
+}
 
 type Control =
   | { kind: 'select'; path: string; label: string; options: Array<[string, string]>; hint?: string }
@@ -24,7 +31,7 @@ type Control =
       hint?: string;
       disabled?: boolean;
     }
-  | { kind: 'toggle'; path: string; label: string; hint?: string }
+  | { kind: 'toggle'; path: string; label: string; hint?: string; when?: () => boolean }
   | { kind: 'bindings' };
 
 const pct = (value: number): string => `${Math.round(value * 100)}%`;
@@ -92,6 +99,14 @@ const TABS: Array<{ id: SettingsSection; label: string; controls: Control[] }> =
       { kind: 'toggle', path: 'controls.clickToMove', label: T.controls.clickToMove },
       { kind: 'select', path: 'controls.castMode', label: T.controls.castMode, options: Object.entries(T.controls.castOptions), hint: T.controls.castModeHint },
       { kind: 'toggle', path: 'controls.toggleCharge', label: T.controls.toggleCharge },
+      {
+        kind: 'toggle',
+        path: 'controls.immersiveFullscreen',
+        label: T.controls.immersiveFullscreen,
+        hint: T.controls.immersiveHint,
+        // Firefox/Safari/iOS have no Keyboard Lock: hide the option there.
+        when: () => immersiveSupported(),
+      },
       { kind: 'bindings' },
     ],
   },
@@ -185,6 +200,7 @@ export class SettingsSheet {
     root.addEventListener('input', this.onInput);
     root.addEventListener('change', this.onInput);
     window.addEventListener('keydown', this.onKey, true);
+    window.addEventListener('keyup', this.onKeyUp, true);
     this.unsubscribe = store.on('*', () => {
       if (this.isOpen && !this.capturing) this.syncValues();
     });
@@ -218,7 +234,10 @@ export class SettingsSheet {
       button.setAttribute('aria-selected', String(active));
     });
     const tab = TABS.find((entry) => entry.id === this.tab) ?? TABS[0];
-    this.body.innerHTML = tab.controls.map((control) => this.renderControl(control)).join('');
+    this.body.innerHTML = tab.controls
+      .filter((control) => control.kind !== 'toggle' || !control.when || control.when())
+      .map((control) => this.renderControl(control))
+      .join('');
     this.syncValues();
   }
 
@@ -341,16 +360,12 @@ export class SettingsSheet {
         return;
       }
       if (RESERVED_CODES.has(event.code)) return;
-      const result = rebind(this.store.get().controls.bindings, action, event.code);
-      this.capturing = null;
-      this.store.set('controls.bindings', result.bindings);
-      if (result.swapped.length > 0) {
-        const other = ACTION_INFO[result.swapped[0]];
-        this.say(T.controls.swapped(other.label, keyLabel(result.bindings[other.id])));
-      } else {
-        this.say(`${ACTION_INFO[action].label} → ${keyLabel(event.code)}`);
+      if (MODIFIER_CODES.has(event.code)) {
+        // Wait: Ctrl/Alt + a key records a chord (#32); releasing it alone binds the modifier.
+        this.pendingModifier = event.code;
+        return;
       }
-      this.syncValues();
+      this.commitBinding(action, chordOf(event));
       return;
     }
     if (event.code === 'Escape' || event.code === this.store.get().controls.bindings.settings) {
@@ -360,6 +375,29 @@ export class SettingsSheet {
     }
   };
 
+  private pendingModifier: string | null = null;
+
+  private readonly onKeyUp = (event: KeyboardEvent): void => {
+    if (!this.isOpen || !this.capturing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.pendingModifier === event.code) this.commitBinding(this.capturing, event.code);
+  };
+
+  private commitBinding(action: ActionId, binding: string): void {
+    this.pendingModifier = null;
+    const result = rebind(this.store.get().controls.bindings, action, binding);
+    this.capturing = null;
+    this.store.set('controls.bindings', result.bindings);
+    if (result.swapped.length > 0) {
+      const other = ACTION_INFO[result.swapped[0]];
+      this.say(T.controls.swapped(other.label, keyLabel(result.bindings[other.id])));
+    } else {
+      this.say(`${ACTION_INFO[action].label} → ${keyLabel(binding)}`);
+    }
+    this.syncValues();
+  }
+
   private say(text: string): void {
     this.status.textContent = text;
   }
@@ -367,6 +405,7 @@ export class SettingsSheet {
   dispose(): void {
     this.unsubscribe();
     window.removeEventListener('keydown', this.onKey, true);
+    window.removeEventListener('keyup', this.onKeyUp, true);
     this.root.remove();
   }
 }
