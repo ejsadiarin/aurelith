@@ -68,6 +68,9 @@ and walk beneath the Crownless Arch.
 | `src/world/*` | terrain, destruction, flora, ruins, crags, sky, water, atmosphere. `MeshBuilder({ solids })` records convex collision hulls per solid part (`takeSolids`); `World.groundAt` = terrain or a deck/step within a step of the feet |
 | `src/world/Debris.ts` | rigid-body debris (Rapier bodies; leaves are particles), two InstancedMeshes, rest → static rubble after 4 s, budget recycling, `blast()` impulses |
 | `src/world/Terrain.ts`, `src/world/terrain/*` | terrain v2 (#18): 768 m map, lazy 32 m height tiles (`HeightStore`, 0.5 m), quadtree LOD chunks with skirts and a per-frame build budget (`TerrainChunks`), splat shader with 6 layers + mask/damage/paint `WorldField`s (`TerrainMaterial`, `TerrainTextures`), CC0 layer strips (`TerrainLayers`); edits are a `TerrainEdit` log (`edits`/`applyEdits`, saved in save v2), `protect` discs keep scenery from being undercut |
+| `src/world/regions.ts`, `docs/WORLD_MAP.md` | the outer lands (#20): region table (Whisperwood, Glasswater Lake, Pale Steppe, Emberwick, Sundered Spires, Crownwall), noisy sector borders, `SITES`, `regionAt` for the HUD banner, minimap wash and scatter |
+| `src/world/scatter/*` | landscape scatter (#20): pure seeded `rules.ts` (per-region layers, jittered-grid Poisson disk, slope/water/shore/island/road/landmark/prop exclusion; `scatterChecksum`), `NatureKit` (baked KayKit kit `kit.bin` × 3 LODs, procedural fallback), `ScatterField` (one `InstancedMesh` per geometry, incremental distance LOD, palette + wind material, colliders, #21 slice sources, damage, save v5 `world.felled`) |
+| `src/world/BladeGrass.ts` | blade grass v2 (#20): 12 m tiles of single-triangle blades within 60 m of the hero (near/far draw ranges), toroidal 1 m height/density texture refilled on a cell budget and on reshape, crater/cut scars from the terrain damage field, trample discs (hero + nearby enemies), wind |
 | `src/world/GroundSnap.ts`, `src/world/bounds.ts`, `src/world/Veil.ts` | re-seat instanced scenery on reshape; per-zone walk bounds (valley ±262 m) with a soft inward push; the golden veil at the edge |
 | `src/destruction/Slicer.ts` | pure plane slicing of `MeshBuilder` soup (#21): per-part Sutherland–Hodgman clip + convex-hull caps; volume-conserving, closed halves, composable |
 | `src/destruction/SliceField.ts`, `src/destruction/Batches.ts` | slicing runtime (#21): sources (props; ruins/crags/grove trees still in their batches) promoted on first cut into an anchored stump + dynamic Rapier pieces; slick hot cuts, glow, interior colours, 6 ms/frame cut queue, piece budget; `groupParts` finds objects in merged batches |
@@ -211,12 +214,12 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   pose at Medium and High, and (`after`) `presets.jpg`, one pose under each preset. IBL is a PMREM of the sky dome
   (`Sky.makeEnvironment`); shadow tiers are Low 1024/40 m, High 2048/64 m soft, Ultra 4096/96 m soft
   (`World.setShadowQuality`). `__aurelith.post.{state,toneMapping}`.
-- Lighting (#19): `npm run lighting:shots` (production preview, GPU, 1440×900, fps cap off): the start, three shrines
-  and the Crownless Arch at fixed camera poses plus Hollow Purple mid-cast, shot at High → `docs/shots/19/<pose>-<tag>.jpg`
-  (`LIGHT_TAG=before|after`, `LIGHT_SHOTS=0` for timings only, `LIGHT_TONE=agx` to A/B the operator), the frame cost per
-  pose at Medium and High, and (`after`) `presets.jpg`, one pose under each preset. IBL is a PMREM of the sky dome
-  (`Sky.makeEnvironment`); shadow tiers are Low 1024/40 m, High 2048/64 m soft, Ultra 4096/96 m soft
-  (`World.setShadowQuality`). `__aurelith.post.{state,toneMapping}`.
+- Landscape (#20): `npm run world:check` (production preview, GPU): each outer region is named on arrival, one Cleave
+  fells 6 Whisperwood scatter trees, a Starfall breaks a boulder, the felled trees survive save + reload as stumps (save v5
+  `world.felled`) and a new journey stands them back up. `npm run world:tour` (`TOUR_TAG`, `TOUR_ONLY`, `TOUR_SHOTS=0`)
+  shoots and times ten fixed poses → `docs/shots/20/`. `tests/scatter.test.ts` pins the scatter checksum (update it
+  deliberately when retuning `BIOMES`). Kit: `npx tsx scripts/assets/build-nature.ts`. `__a.scatter.{info,near,region,
+  deep,grass,tune,show,casters}`.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.

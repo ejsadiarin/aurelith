@@ -33,7 +33,9 @@
     "slice:check": "tsx scripts/slice-check.ts",
     "lighting:shots": "tsx scripts/lighting-shots.ts",
     "voxel:check": "tsx scripts/voxel-check.ts",
-    "fracture:check": "tsx scripts/fracture-check.ts"
+    "fracture:check": "tsx scripts/fracture-check.ts",
+    "world:tour": "tsx scripts/world-tour.ts",
+    "world:check": "tsx scripts/world-check.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

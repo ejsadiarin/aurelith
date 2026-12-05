@@ -266,7 +266,7 @@ async function main(): Promise<void> {
     await ready();
     const reloaded = (await top(sx, sz)) ?? 0;
     const ops = (await debug<number[][]>(page, '__a.voxels.ops()')).length;
-    if (saved.version === 4 && (saved.world?.voxel?.length ?? 0) >= 2 && ops === saved.world!.voxel!.length && reloaded < spireStump - 2 && reloaded < spireTop - 8) {
+    if ((saved.version ?? 0) >= 4 && (saved.world?.voxel?.length ?? 0) >= 2 && ops === saved.world!.voxel!.length && reloaded < spireStump - 2 && reloaded < spireTop - 8) {
       ok(`persistence: save v4 records ${ops} voxel ops; after reload + Continue the spire stands cut at ${reloaded.toFixed(1)} m (its top is gone, not re-simulated)`);
     } else fail(`persistence: save v${saved.version} with ${saved.world?.voxel?.length} ops, reloaded ${ops} ops, top ${reloaded.toFixed(1)} (cut ${spireStump.toFixed(1)})`);
     await debug(page, `(async () => { __a.start({ classId: 'mage' }); await __a.voxels.ready(); __a.save(); })()`);
