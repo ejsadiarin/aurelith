@@ -3,6 +3,7 @@ import { PAL, SUN_DIR } from './palette';
 import {
   STREAM_NODES,
   STREAM_WIDTH,
+  EMBER_BROOK,
   WATER_BODIES,
   LAKE,
   type Terrain,
@@ -343,7 +344,8 @@ export class Water {
       this.pushPond(pos, uv, foam, flow, body);
     }
 
-    this.pushStream(pos, uv, foam, flow);
+    this.pushStream(pos, uv, foam, flow, STREAM_NODES, STREAM_WIDTH);
+    this.pushStream(pos, uv, foam, flow, EMBER_BROOK, 2.6);
     this.pushFoamRing(pos, uv, foam, flow, 58.62, 0.735, -12, 1.3, 3.6, 34, 0.95);
 
     for (const pool of FALL_POOLS) {
@@ -475,7 +477,11 @@ export class Water {
     uv: number[],
     foam: number[],
     flow: number[],
+    nodes: ReadonlyArray<{ x: number; z: number; level: number }>,
+    streamWidth: number,
   ): void {
+    const STREAM_NODES = nodes;
+    const STREAM_WIDTH = streamWidth;
     const rows: Array<{ x: number; z: number; level: number }> = [];
     const dists: number[] = [];
     let total = 0;

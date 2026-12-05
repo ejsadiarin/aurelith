@@ -202,6 +202,23 @@ export class Structures {
     }
   }
 
+  /** Forget one building's members (#24 region restore); its prop stands again. */
+  resetOne(index: number): void {
+    const b = this.buildings.get(index);
+    if (!b) return;
+    for (const [piece, o] of this.owner) if (o.b === b) this.owner.delete(piece);
+    b.graph = null;
+    b.members = [];
+    b.alive = [];
+    b.scheduled = [];
+    b.sagged = [];
+    b.timers.length = 0;
+    b.parts = null;
+    b.boxes = [];
+    b.interiors = [];
+    b.hp = [];
+  }
+
   /** Debug view: members per building. */
   info(): Array<{ index: number; x: number; z: number; promoted: boolean; members: number; standing: number; falling: number; top: number; tops: number[] }> {
     const out: Array<{ index: number; x: number; z: number; promoted: boolean; members: number; standing: number; falling: number; top: number; tops: number[] }> = [];

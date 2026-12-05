@@ -29,6 +29,8 @@ export interface TrainingHost {
   player(): { x: number; z: number; facing: number };
   setTimeScale(scale: number): void;
   resetWorld(): void;
+  /** #24: Emberwick prefabs at a point, door facing `yaw`. */
+  spawnPrefab(kind: 'cottage' | 'tower' | 'trees', x: number, z: number, yaw: number): number;
   cast(ability: string): boolean;
   setClass(classId: ClassId): void;
   currentClass(): ClassId;
@@ -95,6 +97,7 @@ export class TrainingDirector {
       toggle: (name, on) => this.toggle(name, on),
       setTimeScale: (scale) => this.setTimeScale(scale),
       resetWorld: () => this.resetWorld(),
+      spawnPrefab: (kind) => this.spawnPrefab(kind),
       resetStats: () => this.stats.reset(),
       cast: (ability) => this.host.cast(ability),
       setClass: (classId) => this.host.setClass(classId),
@@ -176,6 +179,15 @@ export class TrainingDirector {
 
   resetWorld(): void {
     this.host.resetWorld();
+  }
+
+  /** #24: a cottage, the watchtower or a tree row 14 m ahead, facing the hero. */
+  spawnPrefab(kind: 'cottage' | 'tower' | 'trees'): number {
+    const player = this.host.player();
+    const distance = kind === 'tower' ? 16 : 13;
+    const x = player.x + Math.sin(player.facing) * distance;
+    const z = player.z + Math.cos(player.facing) * distance;
+    return this.host.spawnPrefab(kind, x, z, player.facing + Math.PI);
   }
 
   /** Spawn at an explicit point (debug API) or in front of the hero. */

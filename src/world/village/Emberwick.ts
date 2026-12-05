@@ -1,0 +1,356 @@
+import * as THREE from 'three';
+import { PAL } from '../palette';
+import { MeshBuilder, trs } from '../geometry';
+import { damp, mulberry32, TAU } from '../noise';
+import { EMBER_SHELF } from '../Terrain';
+import type { Placement } from '../Destruction';
+import type { VillageKind } from './prefabs';
+
+/**
+ * Emberwick (#24): a village on the south-east shelf of the outer lands.
+ * The main street carries Ember Lane east over the brook bridge to a square
+ * with the well and the market; cottages face the street, the inn and the
+ * chapel face the square, the watchtower guards the north-west and the
+ * windmill turns on the south-east rise.
+ */
+export const EMBERWICK = {
+  x: EMBER_SHELF.x,
+  z: EMBER_SHELF.z,
+  /** Everything the village owns (restore, alarms, the raid). */
+  radius: 58,
+  /** The well in the square: "Village Restoration" is offered here. */
+  well: { x: EMBER_SHELF.x, z: EMBER_SHELF.z },
+} as const;
+
+type Local = [kind: VillageKind, variant: number, dx: number, dz: number, scale: number, yaw: number | 'face'];
+
+/** Relative to the square; `'face'` turns the front door (+z) toward the street or the square. */
+const LAYOUT: Local[] = [
+  ['well', 0, 0, 0, 1, 0.3],
+  // Market around the square.
+  ['stall', 0, -6, -5.5, 1, 'face'],
+  ['stall', 1, 6.5, -5, 1, 'face'],
+  ['stall', 2, 6, 6, 1, 'face'],
+  ['lantern', 0, -8.5, 3, 1, 0],
+  ['lantern', 0, 9.5, 2.6, 1, Math.PI],
+  ['barrel', 0, -7.4, -8.2, 1, 0],
+  ['barrel', 0, -6.4, -8.8, 1, 1],
+  ['crate', 0, 8.4, -7.6, 1, 0.4],
+  ['crate', 0, 9.2, 8.2, 1, 1.2],
+  // North of the square: the inn; east: the chapel.
+  ['inn', 0, 1, -15, 1, 'face'],
+  ['barrel', 0, 7.2, -11.2, 1, 0],
+  ['crate', 0, -5.6, -11.6, 1, 0.2],
+  ['chapel', 0, 27, -12, 1, 'face'],
+  // Cottages along the main street.
+  ['cottage', 0, -26, -10, 1, 'face'],
+  ['cottage', 1, -15, -11, 1, 'face'],
+  ['cottage', 2, -24, 11, 1, 'face'],
+  ['cottage', 0, -12, 12, 0.95, 'face'],
+  ['cottage', 1, 0, 14, 1, 'face'],
+  ['cottage', 0, 13, 13, 1.05, 'face'],
+  ['cottage', 2, 27, 12, 1, 'face'],
+  ['cottage', 1, 15, -27, 1, 'face'],
+  ['cottage', 0, -10, -28, 1, 'face'],
+  ['cottage', 2, -26, -28, 1, 'face'],
+  ['cottage', 0, 39, 2, 0.95, 'face'],
+  ['cottage', 1, -2, 30, 1, 'face'],
+  // Street lanterns, carts.
+  ['lantern', 0, -20, -3.2, 1, 0],
+  ['lantern', 0, -32, 3.2, 1, Math.PI],
+  ['lantern', 0, 18, -3.2, 1, 0],
+  ['lantern', 0, 30, 3.2, 1, Math.PI],
+  ['cart', 0, -31, -4.5, 1, 1.4],
+  ['cart', 0, 20, 5.5, 1, -0.9],
+  ['barrel', 0, -18, 6, 1, 0],
+  ['crate', 0, 21, -6.2, 1, 0.7],
+  // The watchtower, the windmill and its fenced yard, the brook bridge.
+  ['tower', 0, -31, -25, 1, 0.6],
+  ['windmill', 0, 30, 32, 1, -2.4],
+  ['fence', 0, 22, 25, 1, 0.3],
+  ['fence', 0, 36, 24, 1, -0.5],
+  ['fence', 0, 40, 38, 1, 1.4],
+  ['fence', 0, 21.5, 37, 1, 1.75],
+  ['fence', 0, -38, 18, 1, 0.1],
+  ['fence', 0, -33.5, 20, 1, 0.5],
+  ['bridge', 0, -37, 0, 1, Math.PI / 2],
+];
+
+/** Every Emberwick prop as a valley placement (seeds 2400+). */
+export function emberwickPlacements(): Placement[] {
+  return LAYOUT.map(([kind, variant, dx, dz, scale, yaw], i) => {
+    let ry: number;
+    if (yaw === 'face') {
+      // Inn and chapel face the square; cottages face the main street (z = 0).
+      const square = kind === 'inn' || kind === 'chapel' || kind === 'stall';
+      const tx = square ? 0 : dx;
+      const tz = square ? 0 : Math.abs(dz) < 4 ? dz - Math.sign(dx || 1) * 6 : 0;
+      ry = Math.atan2(tx - dx, tz - dz);
+    } else ry = yaw;
+    return { kind, variant, x: EMBERWICK.x + dx, z: EMBERWICK.z + dz, scale, yaw: ry, seed: 2400 + i * 7 };
+  });
+}
+
+/* ------------------------------------------------------------- villagers */
+
+type Mode = 'idle' | 'walk' | 'flee' | 'hide' | 'return';
+
+interface Villager {
+  id: number;
+  root: THREE.Group;
+  legs: [THREE.Mesh, THREE.Mesh];
+  arms: [THREE.Mesh, THREE.Mesh];
+  x: number;
+  z: number;
+  yaw: number;
+  tx: number;
+  tz: number;
+  mode: Mode;
+  timer: number;
+  phase: number;
+  speed: number;
+  /** Untouchable (#24): nothing ever lowers it; checked by the village test. */
+  readonly hp: number;
+  rnd: () => number;
+}
+
+export interface Threat {
+  x: number;
+  z: number;
+}
+
+/** Street points villagers wander between (relative to the square). */
+const STREET: Array<[number, number]> = [
+  [-30, 1], [-22, -1.5], [-14, 1.5], [-8, -2], [-3, 4], [3, -3], [8, 2], [14, -1.5], [22, 1.5], [30, -1], [36, 1],
+];
+/** Where they run to: the ends of the street, away from trouble. */
+const REFUGES: Array<[number, number]> = [[-31, 0], [47, 0]];
+const CALM_AFTER = 9;
+const ALARM_RADIUS = 34;
+
+const SKIN = [0xe8c4a0, 0xc89874, 0x9c6b4a, 0xf0d2b4];
+const TUNIC = [0x7a4f3c, 0x4e6b5c, 0xa8653f, 0x5a5878, 0x8a7a4a, 0x9a4848];
+const HAIR = [0x3a2a20, 0x6b4a2a, 0xc9a256, 0x2a2420, 0xd8d0c0];
+
+/**
+ * Six to ten villagers (#24): procedural low-poly folk who wander the street,
+ * pause at the square and flee when combat or destruction comes near, then
+ * drift home once it is calm. They have no colliders and no hit points that
+ * anything can touch: arts pass through them, debris ignores them.
+ */
+export class Villagers {
+  readonly group = new THREE.Group();
+  private readonly list: Villager[] = [];
+  private readonly material: THREE.MeshStandardMaterial;
+  private readonly geometries: THREE.BufferGeometry[] = [];
+  private calm = CALM_AFTER;
+  private alarmed = false;
+
+  constructor(
+    private readonly heightAt: (x: number, z: number) => number,
+    count = 8,
+  ) {
+    this.group.name = 'EmberwickVillagers';
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
+    const legGeo = new THREE.BoxGeometry(0.16, 0.72, 0.18).translate(0, -0.36, 0);
+    const armGeo = new THREE.BoxGeometry(0.13, 0.62, 0.14).translate(0, -0.31, 0);
+    for (let i = 0; i < count; i++) {
+      const rnd = mulberry32(9100 + i * 31);
+      const pick = <T>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
+      const skin = pick(SKIN);
+      const tunic = pick(TUNIC);
+      const b = new MeshBuilder();
+      const tall = 0.92 + rnd() * 0.16;
+      b.add(new THREE.CylinderGeometry(0.2, 0.34, 0.86, 7), tunic, { matrix: trs(0, 1.12, 0), variation: 0.06 });
+      b.add(new THREE.CylinderGeometry(0.15, 0.2, 0.12, 7), PAL.barkDeep, { matrix: trs(0, 0.98, 0), variation: 0.04 });
+      b.add(new THREE.IcosahedronGeometry(0.19, 1), skin, { matrix: trs(0, 1.74, 0.01), variation: 0.04 });
+      const hat = rnd();
+      if (hat < 0.35) b.add(new THREE.ConeGeometry(0.34, 0.22, 8), 0xd8b860, { matrix: trs(0, 1.92, 0), variation: 0.06 });
+      else if (hat < 0.65) b.add(new THREE.SphereGeometry(0.2, 7, 4, 0, TAU, 0, Math.PI / 2), pick(HAIR), { matrix: trs(0, 1.77, -0.02), variation: 0.05 });
+      else b.add(new THREE.BoxGeometry(0.42, 0.12, 0.3), PAL.ivory, { matrix: trs(0, 1.9, 0), variation: 0.04 });
+      if (rnd() > 0.5) b.add(new THREE.BoxGeometry(0.4, 0.5, 0.05), PAL.ivory, { matrix: trs(0, 1.0, 0.27, 0, 0.18), variation: 0.04 });
+      const geo = b.build();
+      this.geometries.push(geo);
+      const root = new THREE.Group();
+      root.name = `villager-${i}`;
+      const body = new THREE.Mesh(geo, this.material);
+      body.castShadow = true;
+      root.add(body);
+      const legs: [THREE.Mesh, THREE.Mesh] = [new THREE.Mesh(legGeo, this.material), new THREE.Mesh(legGeo, this.material)];
+      const arms: [THREE.Mesh, THREE.Mesh] = [new THREE.Mesh(armGeo, this.material), new THREE.Mesh(armGeo, this.material)];
+      legs.forEach((leg, k) => {
+        leg.position.set(k ? 0.11 : -0.11, 0.74, 0);
+        leg.castShadow = true;
+        root.add(leg);
+      });
+      arms.forEach((arm, k) => {
+        arm.position.set(k ? 0.31 : -0.31, 1.48, 0);
+        root.add(arm);
+      });
+      this.colour(legs, PAL.barkDeep);
+      this.colour(arms, tunic);
+      root.scale.setScalar(tall);
+      this.group.add(root);
+      const [sx, sz] = STREET[(i * 3) % STREET.length];
+      const v: Villager = {
+        id: i,
+        root,
+        legs,
+        arms,
+        x: EMBERWICK.x + sx,
+        z: EMBERWICK.z + sz,
+        yaw: rnd() * TAU,
+        tx: 0,
+        tz: 0,
+        mode: 'idle',
+        timer: rnd() * 3,
+        phase: rnd() * TAU,
+        speed: 1.3 + rnd() * 0.4,
+        hp: 100,
+        rnd,
+      };
+      this.list.push(v);
+      this.place(v, 0);
+    }
+    legGeo.computeBoundingSphere();
+    this.geometries.push(legGeo, armGeo);
+  }
+
+  /** Box geometries carry no colours: give each limb mesh a flat tint via a shared vertex-coloured clone. */
+  private colour(meshes: THREE.Mesh[], hex: number): void {
+    const c = new THREE.Color(hex);
+    for (const mesh of meshes) {
+      const g = (mesh.geometry as THREE.BufferGeometry).clone();
+      const n = g.getAttribute('position').count;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      mesh.geometry = g;
+      this.geometries.push(g);
+    }
+  }
+
+  /** Something loud happened here (a break, a crater, a Hollow): everyone near runs. */
+  alarm(threats: readonly Threat[]): void {
+    for (const t of threats) {
+      if (Math.hypot(t.x - EMBERWICK.x, t.z - EMBERWICK.z) > EMBERWICK.radius + 12) continue;
+      this.calm = 0;
+      this.alarmed = true;
+      for (const v of this.list) {
+        if (Math.hypot(v.x - t.x, v.z - t.z) > ALARM_RADIUS && v.mode !== 'flee' && v.mode !== 'hide') continue;
+        if (v.mode === 'flee' || v.mode === 'hide') continue;
+        // Run to the refuge on the far side from the trouble.
+        let best = REFUGES[0];
+        let far = -1;
+        for (const r of REFUGES) {
+          const d = Math.hypot(EMBERWICK.x + r[0] - t.x, EMBERWICK.z + r[1] - t.z);
+          if (d > far) {
+            far = d;
+            best = r;
+          }
+        }
+        v.mode = 'flee';
+        v.tx = EMBERWICK.x + best[0] + (v.rnd() - 0.5) * 3;
+        v.tz = EMBERWICK.z + best[1] + (v.rnd() - 0.5) * 5;
+      }
+    }
+  }
+
+  update(dt: number, elapsed: number, focus: THREE.Vector3): void {
+    // Far away: nothing to animate.
+    const near = Math.hypot(focus.x - EMBERWICK.x, focus.z - EMBERWICK.z) < 150;
+    this.group.visible = near;
+    if (!near) return;
+    if (this.alarmed) {
+      this.calm += dt;
+      if (this.calm > CALM_AFTER) {
+        this.alarmed = false;
+        for (const v of this.list) {
+          if (v.mode !== 'flee' && v.mode !== 'hide') continue;
+          v.mode = 'return';
+          this.pickStreet(v);
+        }
+      }
+    }
+    for (const v of this.list) this.step(v, dt, elapsed);
+  }
+
+  private pickStreet(v: Villager): void {
+    const [sx, sz] = STREET[Math.floor(v.rnd() * STREET.length)];
+    v.tx = EMBERWICK.x + sx + (v.rnd() - 0.5) * 2;
+    v.tz = EMBERWICK.z + sz + (v.rnd() - 0.5) * 2;
+  }
+
+  private step(v: Villager, dt: number, elapsed: number): void {
+    let moving = false;
+    let speed = v.speed;
+    if (v.mode === 'idle' || v.mode === 'hide') {
+      v.timer -= dt;
+      if (v.mode === 'idle' && v.timer <= 0) {
+        v.mode = 'walk';
+        this.pickStreet(v);
+      }
+    } else {
+      if (v.mode === 'flee') speed = 4.6 + v.speed;
+      const dx = v.tx - v.x;
+      const dz = v.tz - v.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.4) {
+        v.mode = v.mode === 'flee' ? 'hide' : 'idle';
+        v.timer = 2 + v.rnd() * 5;
+      } else {
+        const s = Math.min(d, speed * dt);
+        v.x += (dx / d) * s;
+        v.z += (dz / d) * s;
+        const want = Math.atan2(dx, dz);
+        let delta = want - v.yaw;
+        delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+        v.yaw += delta * Math.min(1, dt * 8);
+        moving = true;
+      }
+    }
+    // Walk cycle; fleeing folk throw their arms up.
+    v.phase += dt * (moving ? speed * 3.2 : 0);
+    const swing = moving ? Math.sin(v.phase) * Math.min(0.9, 0.35 + speed * 0.1) : 0;
+    v.legs[0].rotation.x = damp(v.legs[0].rotation.x, swing, 14, dt);
+    v.legs[1].rotation.x = damp(v.legs[1].rotation.x, -swing, 14, dt);
+    const panic = v.mode === 'flee' ? -2.6 + Math.sin(elapsed * 14 + v.id) * 0.3 : -swing * 0.8;
+    v.arms[0].rotation.x = damp(v.arms[0].rotation.x, panic, 12, dt);
+    v.arms[1].rotation.x = damp(v.arms[1].rotation.x, v.mode === 'flee' ? panic : swing * 0.8, 12, dt);
+    this.place(v, moving ? Math.abs(Math.sin(v.phase)) * 0.06 : Math.sin(elapsed * 1.6 + v.id) * 0.01);
+  }
+
+  private place(v: Villager, bob: number): void {
+    v.root.position.set(v.x, this.heightAt(v.x, v.z) + bob, v.z);
+    v.root.rotation.y = v.yaw;
+  }
+
+  /** Back to the street (a new journey, a restore). */
+  reset(): void {
+    this.alarmed = false;
+    this.calm = CALM_AFTER;
+    this.list.forEach((v, i) => {
+      const [sx, sz] = STREET[(i * 3) % STREET.length];
+      v.x = EMBERWICK.x + sx;
+      v.z = EMBERWICK.z + sz;
+      v.mode = 'idle';
+      v.timer = v.rnd() * 3;
+      this.place(v, 0);
+    });
+  }
+
+  /** Debug/test view: where everyone is and how they are. */
+  state(): Array<{ id: number; x: number; z: number; mode: Mode; hp: number }> {
+    return this.list.map((v) => ({ id: v.id, x: v.x, z: v.z, mode: v.mode, hp: v.hp }));
+  }
+
+  get count(): number {
+    return this.list.length;
+  }
+
+  dispose(): void {
+    this.material.dispose();
+    for (const g of this.geometries) g.dispose();
+    this.group.removeFromParent();
+  }
+}

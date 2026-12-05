@@ -279,6 +279,11 @@ export class EnemyManager {
     return boss;
   }
 
+  /** Emberwick's raid (#24): Hollows that come for the village, already hunting. */
+  spawnRaid(points: ReadonlyArray<{ kind: EnemyKind; x: number; z: number }>, level: number): Enemy[] {
+    return points.map((p) => this.spawn(p.kind, p.x, p.z, 'raid:emberwick', level, true));
+  }
+
   /** Harness-only spawn: independent group, not aggroed until the player nears. */
   spawnDebug(kind: EnemyKind, x: number, z: number, level = 1): Enemy {
     return this.spawn(kind, x, z, 'debug', level, false);

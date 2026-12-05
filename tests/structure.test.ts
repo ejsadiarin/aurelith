@@ -72,4 +72,17 @@ describe('structural support graph (#22)', () => {
     alive[6] = false;
     expect(solve(g, alive).unsupported.sort()).toEqual([7, 8]);
   });
+
+  it('sets a floating member into what encloses it (#24: a window in a drum wall falls with it)', () => {
+    const boxes = [
+      box(-3, 0, -3, 3, 0.4, 3, 8), // 0 footing
+      box(-2.6, 0.4, -2.6, 2.6, 3, 2.6, 6), // 1 lower drum
+      box(-2.3, 3, -2.3, 2.3, 5.6, 2.3, 5), // 2 upper drum
+      box(-0.3, 4, 2.06, 0.3, 4.8, 2.31, 0.1), // 3 window set in the upper drum
+    ];
+    const g = buildSupportGraph(boxes, 0);
+    expect(g.supports[3]).toEqual([2]);
+    const alive = [true, false, true, true];
+    expect(solve(g, alive).unsupported.sort()).toEqual([2, 3]);
+  });
 });

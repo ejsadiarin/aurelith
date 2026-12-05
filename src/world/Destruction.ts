@@ -18,6 +18,7 @@ import { wholeSoup } from '../destruction/Slicer';
 import type { VoxelTerrain } from './VoxelTerrain';
 import type { ScatterDamage, ScatterHost } from './scatter/ScatterField';
 import type { ScatterKind } from './scatter/rules';
+import { isVillageKind, PREFABS, type VillageKind } from './village/prefabs';
 
 /** Debris for a cut or a dissolving piece, by interior (#21). */
 const VOXEL_DEBRIS = [0xe6d4b4, 0xd5bd98, 0xf3e7cf, 0xb39676];
@@ -39,9 +40,13 @@ export function sliceBudgetFor(debrisCap: number): number {
   return Math.min(300, Math.round(ys[3] + ((debrisCap - xs[3]) * 50) / 100));
 }
 
-const PROP_INTERIOR: Record<DestructibleKind, Interior> = { tree: 'wood', hut: 'wood', boulder: 'stone', pillar: 'stone', wall: 'stone', slab: 'stone' };
+const PROP_INTERIOR: Record<LegacyKind, Interior> = { tree: 'wood', hut: 'wood', boulder: 'stone', pillar: 'stone', wall: 'stone', slab: 'stone' };
 
-export type DestructibleKind = 'tree' | 'boulder' | 'pillar' | 'hut' | 'wall' | 'slab';
+type LegacyKind = 'tree' | 'boulder' | 'pillar' | 'hut' | 'wall' | 'slab';
+/** Valley and Grounds props, plus Emberwick's buildings and street props (#24). */
+export type DestructibleKind = LegacyKind | VillageKind;
+/** How a prop breaks and what it throws: the legacy kinds, or a small street `prop` (#24). */
+type PropStyle = LegacyKind | 'prop';
 
 export interface DestructionEvent {
   kind: 'propHit' | 'propBreak' | 'crater';
@@ -58,6 +63,10 @@ export interface DestructionEvent {
   material: 'wood' | 'leaf' | 'stone' | 'thatch' | 'earth';
   /** #22: a landing thud: dust and a little shake, no impact feedback or hit-stop. */
   quiet?: boolean;
+  /** #24: Emberwick's chapel bell came down with its belfry (it tolls). */
+  bell?: boolean;
+  /** #24: a lantern fell: a small cosmetic fire burns out where it lies. */
+  fire?: boolean;
 }
 
 export interface DestructionOptions {
@@ -187,6 +196,15 @@ function pointAlongPath(
 
 interface Prop {
   kind: DestructibleKind;
+  style: PropStyle;
+  /** Stands as members (#22): huts and Emberwick's buildings (#24). */
+  building: boolean;
+  interior: Interior;
+  sound: 'wood' | 'stone' | 'thatch';
+  /** Windmill sails (#24): spin while the building stands. */
+  rotor: THREE.Mesh | null;
+  /** The chapel bell has rung for this collapse (#24). */
+  tolled: boolean;
   variant: number;
   x: number;
   z: number;
@@ -697,7 +715,7 @@ function buildHut(scale: number, variant: number, seed: number): THREE.BufferGeo
   return b.build();
 }
 
-function buildRubble(kind: DestructibleKind, radius: number, seed: number): THREE.BufferGeometry {
+function buildRubble(kind: PropStyle, radius: number, seed: number): THREE.BufferGeometry {
   const b = new MeshBuilder();
   const rnd = mulberry32(seed + 700);
   // A dark scorch disc anchors every ruin in the meadow.
@@ -751,7 +769,7 @@ function buildRubble(kind: DestructibleKind, radius: number, seed: number): THRE
   return b.build();
 }
 
-function debrisPalette(kind: DestructibleKind, variant: number): number[] {
+function debrisPalette(kind: LegacyKind, variant: number): number[] {
   if (kind === 'tree') {
     return variant === 0
       ? [PAL.bark, PAL.barkDeep, PAL.barkLight, PAL.blossom, PAL.blossomPale, PAL.leafDeep]
@@ -880,171 +898,243 @@ export class Destruction {
       });
     };
 
-    for (const p of placements) {
-      const gy = terrain.heightAt(p.x, p.z);
-      let geometry: THREE.BufferGeometry;
-      let radius: number;
-      let height: number;
-      let maxHp: number;
-      let debrisCount: number;
-      let dustColor: number;
-      let accent: number;
-      if (p.kind === 'tree') {
-        geometry = buildTree(p.scale, p.variant, p.seed);
-        radius = 0.95 * p.scale;
-        height = 4.7 * p.scale;
-        maxHp = 34;
-        debrisCount = 46;
-        dustColor = 0xb99672;
-        accent = p.variant === 0 ? 0xf0b9b0 : 0xd8b85e;
-      } else if (p.kind === 'boulder') {
-        geometry = buildBoulder(p.scale, p.variant, p.seed);
-        radius = 1.25 * p.scale;
-        height = 1.55 * p.scale;
-        maxHp = 56;
-        debrisCount = 48;
-        dustColor = 0xb0a58e;
-        accent = 0xcfc3a9;
-      } else if (p.kind === 'wall') {
-        geometry = buildWall(p.scale, p.variant, p.seed);
-        radius = 1.75 * p.scale;
-        height = 1.9 * p.scale;
-        maxHp = 64;
-        debrisCount = 54;
-        dustColor = 0xb7ab93;
-        accent = 0xe0d0ad;
-      } else if (p.kind === 'slab') {
-        geometry = buildSlab(p.scale, p.variant, p.seed);
-        radius = 3.3 * p.scale;
-        height = 8.6 * p.scale;
-        maxHp = 260;
-        debrisCount = 80;
-        dustColor = 0xb0a58e;
-        accent = 0xcfc3a9;
-      } else if (p.kind === 'pillar') {
-        geometry = buildPillar(p.scale, p.variant, p.seed);
-        radius = 1.05 * p.scale;
-        height = 3.1 * p.scale;
-        maxHp = 50;
-        debrisCount = 46;
-        dustColor = 0xb7ab93;
-        accent = 0xe0d0ad;
-      } else {
-        geometry = buildHut(p.scale, p.variant, p.seed);
-        radius = (p.variant === 0 ? 3.0 : 3.4) * p.scale;
-        height = (p.variant === 0 ? 3.4 : 3.4) * p.scale;
-        maxHp = 96;
-        debrisCount = 104;
-        dustColor = 0xaa8b63;
-        accent = 0xf0c98d;
-      }
-      const mesh = new THREE.Mesh(geometry, this.material);
-      mesh.position.set(p.x, gy - 0.04, p.z);
-      mesh.rotation.y = p.yaw;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.name = `destructible-${p.kind}-${p.seed}`;
-      this.group.add(mesh);
-      mesh.updateMatrix();
-      const solids = takeSolids(geometry, mesh.matrix);
-
-      const rubbleGeo = buildRubble(p.kind, radius, p.seed);
-      const rubble = new THREE.Mesh(rubbleGeo, this.material);
-      rubble.position.set(p.x, gy + 0.01, p.z);
-      rubble.rotation.y = p.yaw;
-      rubble.visible = false;
-      rubble.receiveShadow = true;
-      rubble.castShadow = false;
-      rubble.name = `rubble-${p.kind}-${p.seed}`;
-      this.group.add(rubble);
-
-      this.props.push({
-        kind: p.kind,
-        variant: p.variant,
-        x: p.x,
-        z: p.z,
-        yaw: p.yaw,
-        radius,
-        height,
-        maxHp,
-        hp: maxHp,
-        stage: 0,
-        mesh,
-        rubble,
-        debrisColors: debrisPalette(p.kind, p.variant),
-        debrisCount,
-        dustColor,
-        accent,
-        hitTime: 0,
-        hitTilt: 0,
-        hitWobble: 0,
-        alive: true,
-        solids,
-        colliders: [],
-        reserved: false,
-        sliceIndex: -1,
-        structural: false,
-      });
-    }
+    for (const p of placements) this.props.push(this.makeProp(p));
     for (const prop of this.props) this.addColliders(prop);
-    for (const prop of this.props) {
-      prop.sliceIndex = this.slices.register({
-        id: prop.mesh.name,
-        soup: () => {
-          const g = prop.mesh.geometry;
-          return wholeSoup(
-            (g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array,
-            (g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array,
-            g.userData.parts as Int32Array | undefined,
-          );
-        },
-        matrix: (out) => {
-          prop.mesh.updateMatrix();
-          return out.copy(prop.mesh.matrix);
-        },
-        x: prop.x,
-        z: prop.z,
-        radius: prop.radius,
-        height: prop.height,
-        interior: PROP_INTERIOR[prop.kind],
-        available: () => prop.alive,
-        reserve: (on) => {
-          prop.reserved = on;
-        },
-        promote: () => {
-          prop.alive = false;
-          prop.hp = 0;
-          prop.mesh.visible = false;
-          prop.rubble.visible = false;
-          this.removeColliders(prop);
-        },
-        // Reset world restores props itself.
-        restore: () => undefined,
-      });
-      if (prop.kind === 'hut') {
-        this.structures.register(prop.sliceIndex, prop.x, prop.z, {
-          promoted: () => {
-            prop.structural = true;
-            this.flora.scorchGround(prop.x, prop.z, prop.radius * 0.9);
-          },
-          creak: (x, y, z, big) =>
-            this.events.push({
-              kind: 'propHit',
-              x,
-              y,
-              z,
-              color: prop.accent,
-              dustColor: prop.dustColor,
-              scale: big ? 1.6 : 0.8,
-              shake: big ? 0.14 : 0,
-              shakeDuration: big ? 0.3 : 0,
-              kick: big ? 1.2 : 0,
-              big: false,
-              material: 'wood',
-            }),
-        });
-      }
+    for (const prop of this.props) this.registerProp(prop);
+  }
+
+  /** Build one prop (mesh, rubble, hulls); `registerProp` makes it sliceable. */
+  private makeProp(p: Placement): Prop {
+    const gy = this.terrain.heightAt(p.x, p.z);
+    let geometry: THREE.BufferGeometry;
+    let radius: number;
+    let height: number;
+    let maxHp: number;
+    let debrisCount: number;
+    let dustColor: number;
+    let accent: number;
+    if (p.kind === 'tree') {
+      geometry = buildTree(p.scale, p.variant, p.seed);
+      radius = 0.95 * p.scale;
+      height = 4.7 * p.scale;
+      maxHp = 34;
+      debrisCount = 46;
+      dustColor = 0xb99672;
+      accent = p.variant === 0 ? 0xf0b9b0 : 0xd8b85e;
+    } else if (p.kind === 'boulder') {
+      geometry = buildBoulder(p.scale, p.variant, p.seed);
+      radius = 1.25 * p.scale;
+      height = 1.55 * p.scale;
+      maxHp = 56;
+      debrisCount = 48;
+      dustColor = 0xb0a58e;
+      accent = 0xcfc3a9;
+    } else if (p.kind === 'wall') {
+      geometry = buildWall(p.scale, p.variant, p.seed);
+      radius = 1.75 * p.scale;
+      height = 1.9 * p.scale;
+      maxHp = 64;
+      debrisCount = 54;
+      dustColor = 0xb7ab93;
+      accent = 0xe0d0ad;
+    } else if (p.kind === 'slab') {
+      geometry = buildSlab(p.scale, p.variant, p.seed);
+      radius = 3.3 * p.scale;
+      height = 8.6 * p.scale;
+      maxHp = 260;
+      debrisCount = 80;
+      dustColor = 0xb0a58e;
+      accent = 0xcfc3a9;
+    } else if (p.kind === 'pillar') {
+      geometry = buildPillar(p.scale, p.variant, p.seed);
+      radius = 1.05 * p.scale;
+      height = 3.1 * p.scale;
+      maxHp = 50;
+      debrisCount = 46;
+      dustColor = 0xb7ab93;
+      accent = 0xe0d0ad;
+    } else if (p.kind === 'hut') {
+      geometry = buildHut(p.scale, p.variant, p.seed);
+      radius = (p.variant === 0 ? 3.0 : 3.4) * p.scale;
+      height = (p.variant === 0 ? 3.4 : 3.4) * p.scale;
+      maxHp = 96;
+      debrisCount = 104;
+      dustColor = 0xaa8b63;
+      accent = 0xf0c98d;
+    } else {
+      // Emberwick's buildings and street props (#24).
+      const f = PREFABS[p.kind];
+      geometry = f.build(p.scale, p.variant, p.seed);
+      radius = f.radius(p.variant) * p.scale;
+      height = f.height(p.variant) * p.scale;
+      maxHp = f.hp;
+      debrisCount = f.debris;
+      dustColor = f.dust;
+      accent = f.accent;
     }
+    const village = isVillageKind(p.kind) ? PREFABS[p.kind] : null;
+    const style: PropStyle = village ? (village.building ? 'hut' : 'prop') : (p.kind as LegacyKind);
+    const mesh = new THREE.Mesh(geometry, this.material);
+    mesh.position.set(p.x, gy - 0.04, p.z);
+    mesh.rotation.y = p.yaw;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = `destructible-${p.kind}-${p.seed}`;
+    this.group.add(mesh);
+    mesh.updateMatrix();
+    const solids = takeSolids(geometry, mesh.matrix);
+
+    const rubbleGeo = buildRubble(style, radius, p.seed);
+    const rubble = new THREE.Mesh(rubbleGeo, this.material);
+    rubble.position.set(p.x, gy + 0.01, p.z);
+    rubble.rotation.y = p.yaw;
+    rubble.visible = false;
+    rubble.receiveShadow = true;
+    rubble.castShadow = false;
+    rubble.name = `rubble-${p.kind}-${p.seed}`;
+    this.group.add(rubble);
+
+    let rotor: THREE.Mesh | null = null;
+    if (village?.rotor) {
+      rotor = new THREE.Mesh(village.rotor.build(p.scale), this.material);
+      const [rx, ry, rz] = village.rotor.at;
+      rotor.position.set(rx * p.scale, ry * p.scale, rz * p.scale);
+      rotor.castShadow = true;
+      rotor.name = `rotor-${p.seed}`;
+      mesh.add(rotor);
+    }
+    return {
+      kind: p.kind,
+      style,
+      building: village ? village.building : p.kind === 'hut',
+      interior: village ? village.interior : PROP_INTERIOR[p.kind as LegacyKind],
+      sound: village ? village.sound : p.kind === 'tree' ? 'wood' : p.kind === 'hut' ? 'thatch' : 'stone',
+      rotor,
+      tolled: false,
+      variant: p.variant,
+      x: p.x,
+      z: p.z,
+      yaw: p.yaw,
+      radius,
+      height,
+      maxHp,
+      hp: maxHp,
+      stage: 0,
+      mesh,
+      rubble,
+      debrisColors: village ? village.palette : debrisPalette(p.kind as LegacyKind, p.variant),
+      debrisCount,
+      dustColor,
+      accent,
+      hitTime: 0,
+      hitTilt: 0,
+      hitWobble: 0,
+      alive: true,
+      solids,
+      colliders: [],
+      reserved: false,
+      sliceIndex: -1,
+      structural: false,
+    };
+  }
+
+  /** Its slice source (#21) and, for a building, its structure (#22). */
+  private registerProp(prop: Prop): void {
+    prop.sliceIndex = this.slices.register({
+      id: prop.mesh.name,
+      soup: () => {
+        const g = prop.mesh.geometry;
+        return wholeSoup(
+          (g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array,
+          (g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array,
+          g.userData.parts as Int32Array | undefined,
+        );
+      },
+      matrix: (out) => {
+        prop.mesh.updateMatrix();
+        return out.copy(prop.mesh.matrix);
+      },
+      x: prop.x,
+      z: prop.z,
+      radius: prop.radius,
+      height: prop.height,
+      interior: prop.interior,
+      available: () => prop.alive,
+      reserve: (on) => {
+        prop.reserved = on;
+      },
+      promote: () => {
+        this.dropRotor(prop);
+        prop.alive = false;
+        prop.hp = 0;
+        prop.mesh.visible = false;
+        prop.rubble.visible = false;
+        this.removeColliders(prop);
+      },
+      // Reset world restores props itself.
+      restore: () => undefined,
+    });
+    if (prop.building) {
+      this.structures.register(prop.sliceIndex, prop.x, prop.z, {
+        promoted: () => {
+          prop.structural = true;
+          this.flora.scorchGround(prop.x, prop.z, prop.radius * 0.9);
+        },
+        creak: (x, y, z, big) => {
+          // The chapel's belfry (≥ 6.5 m up: the top course, beam, bell, spire) letting go brings the bell down, once.
+          if (prop.kind === 'chapel' && !prop.tolled && y - this.terrain.heightAt(prop.x, prop.z) > 6.5) {
+            prop.tolled = true;
+            this.events.push({ kind: 'propHit', x, y, z, color: 0xffdd8e, dustColor: prop.dustColor, scale: 1, shake: 0, shakeDuration: 0, kick: 0, big: false, material: 'stone', quiet: true, bell: true });
+          }
+          this.events.push({
+            kind: 'propHit',
+            x,
+            y,
+            z,
+            color: prop.accent,
+            dustColor: prop.dustColor,
+            scale: big ? 1.6 : 0.8,
+            shake: big ? 0.14 : 0,
+            shakeDuration: big ? 0.3 : 0,
+            kick: big ? 1.2 : 0,
+            big: false,
+            material: prop.sound === 'stone' ? 'stone' : 'wood',
+          });
+        },
+      });
+    }
+  }
+
+  /**
+   * Add a prop at runtime (#24: the Training Grounds' "Spawn cottage / tower /
+   * tree row"). Returns its index; Reset world stands it back up like the rest.
+   */
+  spawn(p: Placement): number {
+    const prop = this.makeProp(p);
+    this.props.push(prop);
+    this.addColliders(prop);
+    this.registerProp(prop);
+    return this.props.length - 1;
+  }
+
+  /** The windmill's sails come loose as one tumbling piece when it breaks. */
+  private dropRotor(prop: Prop): void {
+    const rotor = prop.rotor;
+    if (!rotor || !rotor.visible) return;
+    rotor.visible = false;
+    rotor.updateWorldMatrix(true, false);
+    const g = rotor.geometry;
+    const pos = (g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+    const world = new Float32Array(pos.length);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.length; i += 3) {
+      v.set(pos[i], pos[i + 1], pos[i + 2]).applyMatrix4(rotor.matrixWorld);
+      world[i] = v.x;
+      world[i + 1] = v.y;
+      world[i + 2] = v.z;
+    }
+    const colors = (g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array;
+    this.slices.addLoose(wholeSoup(world, colors.slice()), 'wood', Math.sin(prop.yaw) * 2, 1, Math.cos(prop.yaw) * 2);
   }
 
   /** Cleave and other slicing arts (#21): queue plane cuts along a drawn path. */
@@ -1564,7 +1654,7 @@ export class Destruction {
     // A prop with a cut on its way is sliced, not shattered (#21).
     if (amount <= 0 || prop.reserved) return;
     const force = (heavy ? 8 : 4.5) + Math.min(5, amount / 20);
-    if (prop.kind === 'hut' && prop.sliceIndex >= 0 && this.structures.has(prop.sliceIndex)) {
+    if (prop.building && prop.sliceIndex >= 0 && this.structures.has(prop.sliceIndex)) {
       // Buildings come apart member by member (#22).
       if (prop.alive) {
         prop.hitTime = 0.32;
@@ -1588,7 +1678,7 @@ export class Destruction {
           shakeDuration: broke > 0 ? 0.45 : 0,
           kick: broke > 0 ? Math.min(5.2, 1.5 + broke * 0.6) : 0,
           big: broke >= 4,
-          material: 'thatch',
+          material: prop.sound,
         });
       });
       return;
@@ -1609,12 +1699,12 @@ export class Destruction {
       z: prop.z,
       color,
       dustColor: prop.dustColor,
-      scale: prop.kind === 'hut' ? 1.2 : prop.kind === 'tree' ? 0.8 : 0.65,
+      scale: prop.style === 'hut' ? 1.2 : prop.style === 'tree' ? 0.8 : 0.65,
       shake: 0,
       shakeDuration: 0,
       kick: 0,
       big: false,
-      material: prop.kind === 'tree' ? 'wood' : prop.kind === 'hut' ? 'thatch' : 'stone',
+      material: prop.sound,
     });
   }
 
@@ -1624,7 +1714,7 @@ export class Destruction {
     // Both run inside the slice budget (a Cleave can break a dozen props in
     // one frame); the prop stands, reserved, until its turn. The old rubble
     // swap stays as the fallback.
-    const real = prop.sliceIndex >= 0 && prop.kind !== 'hut';
+    const real = prop.sliceIndex >= 0 && !prop.building;
     if (real) {
       prop.reserved = true;
       const index = prop.sliceIndex;
@@ -1633,7 +1723,7 @@ export class Destruction {
         prop.reserved = false;
         if (!prop.alive) return;
         let done = false;
-        if (prop.kind === 'tree') {
+        if (prop.style === 'tree') {
           let dx = prop.x - at.x;
           let dz = prop.z - at.z;
           if (Math.hypot(dx, dz) < 0.05) {
@@ -1648,7 +1738,7 @@ export class Destruction {
     this.flora.scorchGround(prop.x, prop.z, prop.radius * 1.15);
 
     const q = this.quality * (real ? 0.45 : 1);
-    if (prop.kind === 'tree') {
+    if (prop.style === 'tree') {
       this.debris.spawn({
         x: prop.x,
         y: gy + 0.4,
@@ -1679,7 +1769,7 @@ export class Destruction {
         splinter: 0.55,
         material: 'leaf',
       });
-    } else if (prop.kind === 'hut') {
+    } else if (prop.style === 'hut') {
       this.debris.spawn({
         x: prop.x,
         y: gy + 0.7,
@@ -1732,18 +1822,21 @@ export class Destruction {
         z: prop.z,
         count,
         colors: prop.debrisColors,
-        speed: prop.kind === 'boulder' ? 5.2 : 4.6,
-        up: prop.kind === 'boulder' ? 6.4 : 5.4,
-        size: prop.kind === 'boulder' ? 0.32 : 0.28,
-        spread: prop.kind === 'boulder' ? 1.25 : 0.85,
+        speed: prop.style === 'boulder' ? 5.2 : 4.6,
+        up: prop.style === 'boulder' ? 6.4 : 5.4,
+        size: prop.style === 'boulder' ? 0.32 : 0.28,
+        spread: prop.style === 'boulder' ? 1.25 : 0.85,
         height: prop.height * 0.65,
         life: 10,
-        splinter: 0.18,
-        material: 'stone',
+        splinter: prop.sound === 'wood' ? 0.6 : 0.18,
+        material: prop.sound === 'wood' ? 'wood' : 'stone',
       });
     }
 
-    const shake = prop.kind === 'hut' ? 0.46 : prop.kind === 'tree' ? 0.25 : prop.kind === 'boulder' ? 0.3 : 0.28;
+    if (prop.kind === 'lantern') {
+      this.events.push({ kind: 'propHit', x: prop.x, y: gy, z: prop.z, color: 0xffb060, dustColor: prop.dustColor, scale: 0.5, shake: 0, shakeDuration: 0, kick: 0, big: false, material: 'wood', quiet: true, fire: true });
+    }
+    const shake = prop.style === 'hut' ? 0.46 : prop.style === 'tree' ? 0.25 : prop.style === 'boulder' ? 0.3 : 0.28;
     this.events.push({
       kind: 'propBreak',
       x: prop.x,
@@ -1751,12 +1844,12 @@ export class Destruction {
       z: prop.z,
       color: prop.accent,
       dustColor: prop.dustColor,
-      scale: prop.kind === 'hut' ? 2.4 : prop.kind === 'tree' ? 1.35 : 1.2,
+      scale: prop.style === 'hut' ? 2.4 : prop.style === 'tree' ? 1.35 : 1.2,
       shake,
-      shakeDuration: prop.kind === 'hut' ? 0.55 : 0.38,
-      kick: prop.kind === 'hut' ? 5.2 : prop.kind === 'tree' ? 2.6 : 3.0,
-      big: prop.kind === 'hut',
-      material: prop.kind === 'tree' ? 'wood' : prop.kind === 'hut' ? 'thatch' : 'stone',
+      shakeDuration: prop.style === 'hut' ? 0.55 : 0.38,
+      kick: prop.style === 'hut' ? 5.2 : prop.style === 'tree' ? 2.6 : 3.0,
+      big: prop.style === 'hut',
+      material: prop.sound,
     });
     void heavy;
   }
@@ -1798,6 +1891,16 @@ export class Destruction {
     return n;
   }
 
+  /** Debug/test (#24): every prop within `radius` of a point. */
+  propsNear(x: number, z: number, radius: number): Array<{ name: string; kind: string; x: number; z: number; yaw: number; radius: number; height: number; alive: boolean; structural: boolean; building: boolean; source: number }> {
+    const out = [];
+    for (const p of this.props) {
+      if (Math.hypot(p.x - x, p.z - z) > radius) continue;
+      out.push({ name: p.mesh.name, kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, radius: p.radius, height: p.height, alive: p.alive, structural: p.structural, building: p.building, source: p.sliceIndex });
+    }
+    return out;
+  }
+
   /** Is this prop standing (or, for a building, any of it)? */
   isStanding(index: number): boolean {
     const prop = this.props[index];
@@ -1823,6 +1926,7 @@ export class Destruction {
           prop.mesh.rotation.x = THREE.MathUtils.damp(prop.mesh.rotation.x, 0, 12, step);
           prop.mesh.rotation.z = THREE.MathUtils.damp(prop.mesh.rotation.z, 0, 12, step);
         }
+        if (prop.rotor?.visible) prop.rotor.rotation.z -= step * 0.7;
       } else {
         prop.rubble.position.y = this.terrain.heightAt(prop.x, prop.z) + 0.01;
       }
@@ -1852,8 +1956,43 @@ export class Destruction {
       prop.mesh.rotation.set(0, prop.yaw, 0);
       prop.mesh.position.y = this.terrain.heightAt(prop.x, prop.z) - 0.04;
       prop.rubble.visible = false;
+      if (prop.rotor) prop.rotor.visible = true;
+      prop.tolled = false;
       this.addColliders(prop);
     }
+  }
+
+  /**
+   * Stand every prop inside a disc back up (#24 "Village Restoration"):
+   * pieces and rubble there go, buildings forget their members. Craters
+   * and the rest of the world stay as they are. Returns the props restored.
+   */
+  restoreWithin(x: number, z: number, radius: number): number {
+    const sources = new Set(this.slices.resetWithin(x, z, radius));
+    let n = 0;
+    for (const prop of this.props) {
+      if (Math.hypot(prop.x - x, prop.z - z) > radius) continue;
+      if (prop.sliceIndex >= 0) this.structures.resetOne(prop.sliceIndex);
+      const whole = prop.alive && !prop.structural && !sources.has(prop.sliceIndex);
+      prop.reserved = false;
+      prop.structural = false;
+      prop.hp = prop.maxHp;
+      prop.stage = 0;
+      prop.hitTime = 0;
+      prop.mesh.visible = true;
+      prop.mesh.rotation.set(0, prop.yaw, 0);
+      prop.rubble.visible = false;
+      if (prop.rotor) prop.rotor.visible = true;
+      prop.tolled = false;
+      if (!prop.alive || !whole) {
+        prop.alive = true;
+        this.removeColliders(prop);
+        this.addColliders(prop);
+        n++;
+      }
+    }
+    this.debris.clear();
+    return n;
   }
 
   dispose(): void {

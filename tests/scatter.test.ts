@@ -26,7 +26,7 @@ describe('scatter (#20)', () => {
 
   it('pins the world layout (update deliberately when retuning BIOMES)', () => {
     expect(a.length).toBeGreaterThan(3500);
-    expect(scatterChecksum(a)).toMatchInlineSnapshot(`"3671e780"`);
+    expect(scatterChecksum(a)).toMatchInlineSnapshot(`"2e124502"`);
   });
 
   it('keeps placements in their region, out of water and off the roads', () => {

@@ -55,6 +55,17 @@ function overlapXZ(a: MemberBox, b: MemberBox, pad: number): boolean {
   return a.min[0] - pad <= b.max[0] && b.min[0] - pad <= a.max[0] && a.min[2] - pad <= b.max[2] && b.min[2] - pad <= a.max[2];
 }
 
+/** Volume of the overlap of two boxes, each grown by `pad`. */
+function overlapVolume(a: MemberBox, b: MemberBox, pad: number): number {
+  let v = 1;
+  for (let k = 0; k < 3; k++) {
+    const d = Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]) + pad * 2;
+    if (d <= 0) return 0;
+    v *= d;
+  }
+  return v;
+}
+
 /** Does `a` rest on `b`? b starts lower and its top reaches a's lower part. */
 export function restsOn(a: MemberBox, b: MemberBox, tolerance: number): boolean {
   if (!overlapXZ(a, b, tolerance)) return false;
@@ -86,10 +97,25 @@ export function buildSupportGraph(boxes: MemberBox[], groundY: number, options: 
     }
     supports.push(list);
   }
-  // Anything left floating at build time rests on the lowest member under it,
-  // so an intact building always stands.
+  // Anything left floating at build time is set into whatever encloses it (a
+  // window in a wall, a sign on its bracket, #24), else rests on the lowest
+  // member under it, so an intact building always stands.
   for (let i = 0; i < n; i++) {
     if (anchored[i] || supports[i].length > 0) continue;
+    let host = -1;
+    let most = 0;
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      const v = overlapVolume(boxes[i], boxes[j], 0.05);
+      if (v > most) {
+        most = v;
+        host = j;
+      }
+    }
+    if (host >= 0) {
+      supports[i].push(host);
+      continue;
+    }
     let best = -1;
     for (let j = 0; j < n; j++) {
       if (j === i || boxes[j].min[1] >= boxes[i].min[1] || !overlapXZ(boxes[i], boxes[j], contact)) continue;

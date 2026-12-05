@@ -450,6 +450,17 @@ export class AudioDirector {
     }
   }
 
+  /** Emberwick's chapel bell (#24) tolling as it falls: three slow, low strikes. */
+  chapelBell(pan = 0): void {
+    const out = this.beginSfx(4.4, pan);
+    if (!out || !this.engine) return;
+    const t = this.engine.ctx.currentTime + 0.012;
+    for (let i = 0; i < 3; i++) {
+      this.bell(out, t + i * 0.62, midiToFreq(55 - i), 2.6 - i * 0.4, 0.09 - i * 0.02, pan);
+      this.bell(out, t + i * 0.62 + 0.004, midiToFreq(67 - i), 1.8, 0.035, pan);
+    }
+  }
+
   victory(): void {
     const out = this.beginSfx(3.7, 0);
     if (!out || !this.engine) return;

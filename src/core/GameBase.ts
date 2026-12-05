@@ -1,3 +1,4 @@
+import { EMBERWICK } from '../world/village/Emberwick';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -103,6 +104,8 @@ export class GameBase {
   protected breakTarget: BreakableTarget | null = null;
   protected activeShrine: ShrineId | null = null;
   protected bossSpawned = false;
+  /** Emberwick's Hollow raid (#24): once per journey on arrival; `won` offers the restoration. */
+  protected raid: { state: 'idle' | 'active' | 'won'; alarm: number } = { state: 'idle', alarm: 0 };
   protected victoryTimer = 0;
   protected victoryShown = false;
   protected lastBossClear = 0;
@@ -912,6 +915,37 @@ export class GameBase {
     return {
       state: () => this.postFx.state,
       toneMapping: (mode) => this.postFx.setToneMapping(mode),
+    };
+  }
+
+  /** Emberwick (#24): the village's props, villagers, restore and alarms. */
+  debugVillage(): {
+    centre: { x: number; z: number; radius: number };
+    props: () => ReturnType<World['destruction']['propsNear']>;
+    villagers: () => ReturnType<World['villagers']['state']>;
+    restore: () => number;
+    alarm: (x: number, z: number) => void;
+    raid: () => { state: string; raiders: Array<{ id: number; kind: string; x: number; z: number; hp: number }> };
+    interact: () => string;
+    damaged: () => boolean;
+    /** Small fires burning and chapel-bell tolls so far. */
+    effects: () => { fires: number; bells: number };
+  } {
+    return {
+      centre: { x: EMBERWICK.x, z: EMBERWICK.z, radius: EMBERWICK.radius },
+      props: () => this.world.destruction.propsNear(EMBERWICK.x, EMBERWICK.z, EMBERWICK.radius),
+      villagers: () => this.world.villagers.state(),
+      restore: () => this.world.resetRegion('emberwick'),
+      alarm: (x, z) => this.world.alarmVillage([{ x, z }]),
+      raid: () => ({
+        state: this.raid.state,
+        raiders: this.enemies.all
+          .filter((e) => e.alive && e.groupId === 'raid:emberwick')
+          .map((e) => ({ id: e.id, kind: e.kind, x: e.pos.x, z: e.pos.z, hp: e.hp })),
+      }),
+      interact: () => this.lastInteractLabel,
+      damaged: () => this.world.villageDamaged(),
+      effects: () => ({ fires: this.world.fires.burning, bells: this.world.bellsRung }),
     };
   }
 

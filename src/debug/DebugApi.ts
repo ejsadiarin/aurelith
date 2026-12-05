@@ -68,6 +68,8 @@ export interface AurelithDebugApi {
   readonly voxels: ReturnType<Game['debugVoxels']>;
   /** Scatter (#20): `info()`, `near(x, z, r)`, `region(x, z)`, `deep(x, z)`. */
   readonly scatter: ReturnType<Game['debugScatter']>;
+  /** Emberwick (#24): `props()`, `villagers()`, `restore()`, `alarm(x, z)`, `centre`. */
+  readonly village: ReturnType<Game['debugVillage']>;
   /** Post stack (#19): `state()`, `toneMapping('agx' | 'aces')`. */
   readonly post: ReturnType<Game['debugPost']>;
   feedback: {
@@ -123,6 +125,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get scatter() {
       return game.debugScatter();
+    },
+    get village() {
+      return game.debugVillage();
     },
     get voxels() {
       return game.debugVoxels();

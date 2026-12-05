@@ -37,7 +37,7 @@ the scatter rules.
 | Whisperwood | west, bearing 102°–222° | `#1f4a33` | dense forest: giant trees, snags, mushroom glades, bushes; every tree can be felled or cut |
 | Glasswater Lake | north, 222°–322° | `#2b5f6c` | a 100 m lake with a wading causeway, three wooded islands, reeds, the broken aqueduct |
 | The Pale Steppe | east, −38°–32° | `#7b7448` | open rolling grass for flight and big AoE fights; the standing-stone ring |
-| Emberwick | south-east, 32°–102° | `#7a5338` | autumn orchards and hedges around the village site (#24) |
+| Emberwick | south-east, 32°–102° | `#7a5338` | autumn orchards and hedges; the village of Emberwick on its shelf (#24) |
 | The Crownwall | beyond ±258 m | `#4b4652` | mountain wall dressed with rocks and pines |
 
 Sector borders meander by ±9° of noise, so regions blend rather than meet on a ruler line.
@@ -47,6 +47,34 @@ Sector borders meander by ±9° of noise, so regions blend rather than meet on a
 Four roads leave the valley through the passes in the ring and end at each region's site
 (`SITES` in `regions.ts`), extending the valley path network in `Terrain.ts`. Where they climb,
 the roads carry ramps. Scatter keeps a per-layer `pathGap` clear of every road.
+
+## Emberwick (#24)
+
+The village sits on a levelled shelf (`EMBER_SHELF`: centre (132, 166), 9.6 m, flat within 46 m,
+blended out to 66 m) at the end of Ember Lane. The Ember Brook runs north–south across its west
+edge (`EMBER_BROOK`, rendered by `Water.pushStream`), and the lane crosses it on the stone bridge.
+
+```
+        N (−z)       watchtower (−31,−25)        inn (1,−15)    chapel (27,−12)
+                       cottage row (north)
+  bridge (−37,0) ═══  lane  ═══ stalls · WELL (0,0) · lanterns ═══ lane → east
+                       cottage row (south)
+                                                         windmill (30,32)
+        S (+z)        offsets from the square; carts, barrels, crates, fences around
+```
+
+- Every building is a procedural prefab (`src/world/village/prefabs.ts`): closed `MeshBuilder`
+  parts, so each wall bay, post, rafter, drum and roof panel is a structural member (#22) that
+  can shatter, be cut (#21), sag and fall. Doors and windows are holes; windows have glass panes.
+- Cottages, the inn and the chapel have furnished interiors (tables, stools, beds, hearths, pews,
+  altar), visible once a wall is blown open.
+- The windmill's sails spin; when it is struck they come loose as a piece. The chapel bell tolls
+  as its belfry comes down. Broken lanterns leave small fires that burn out.
+- 8 villagers walk the street. They are untouchable (no hp loss, no colliders); they flee to the
+  far edges when anything breaks or the Hollow come, and come home after 9 s of calm.
+- Arriving (once per session, outside sandbox too) brings a 5-raider Hollow raid from the far side; breaking it gives 60 XP.
+- Ruins persist in the save (`world.ruins`). **E at the well** ("Restore Emberwick") stands the
+  whole village back up once it is damaged.
 
 ## Scatter
 

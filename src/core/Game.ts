@@ -81,6 +81,7 @@ export class Game extends SettingsLayer {
       this.updatePendingBeams(dt);
       this.updatePendingNovas(dt);
       this.updatePendingArts(dt);
+      this.updateEmberwick(dt);
       this.updateInteractionTarget();
       this.updateVictoryCountdown(dt);
       this.updateAim(dt);
@@ -216,6 +217,7 @@ export class Game extends SettingsLayer {
 
     this.activeShrine = null;
     this.bossSpawned = false;
+    this.raid = { state: 'idle', alarm: 0 };
     this.victoryTimer = 0;
     this.victoryShown = false;
     this.strikeQueue = [];

@@ -135,7 +135,7 @@ export interface PendingNova {
 }
 
 export interface InteractTarget {
-  kind: 'shrine' | 'crown';
+  kind: 'shrine' | 'crown' | 'restore';
   shrine?: ShrineId;
   label: string;
   distance: number;

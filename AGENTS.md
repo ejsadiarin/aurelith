@@ -69,6 +69,7 @@ and walk beneath the Crownless Arch.
 | `src/world/Debris.ts` | rigid-body debris (Rapier bodies; leaves are particles), two InstancedMeshes, rest → static rubble after 4 s, budget recycling, `blast()` impulses |
 | `src/world/Terrain.ts`, `src/world/terrain/*` | terrain v2 (#18): 768 m map, lazy 32 m height tiles (`HeightStore`, 0.5 m), quadtree LOD chunks with skirts and a per-frame build budget (`TerrainChunks`), splat shader with 6 layers + mask/damage/paint `WorldField`s (`TerrainMaterial`, `TerrainTextures`), CC0 layer strips (`TerrainLayers`); edits are a `TerrainEdit` log (`edits`/`applyEdits`, saved in save v2), `protect` discs keep scenery from being undercut |
 | `src/world/regions.ts`, `docs/WORLD_MAP.md` | the outer lands (#20): region table (Whisperwood, Glasswater Lake, Pale Steppe, Emberwick, Sundered Spires, Crownwall), noisy sector borders, `SITES`, `regionAt` for the HUD banner, minimap wash and scatter |
+| `src/world/village/*` | Emberwick (#24): `prefabs.ts` procedural village kit (cottage ×3, inn, watchtower, windmill + sails rotor, chapel + bell, bridge, well, barrel, crate, cart, stall, lantern, fence; closed `MeshBuilder` parts so every wall bay/post/rafter is a structural member), `Emberwick.ts` layout on the Ember shelf (132, 166) + brook, `Villagers` (8 untouchable folk: flee on alarm, return after 9 s calm), `Fires.ts` (fallen-lantern fires); raid + Restore at the well in `EncounterDirector.updateEmberwick` |
 | `src/world/scatter/*` | landscape scatter (#20): pure seeded `rules.ts` (per-region layers, jittered-grid Poisson disk, slope/water/shore/island/road/landmark/prop exclusion; `scatterChecksum`), `NatureKit` (baked KayKit kit `kit.bin` × 3 LODs, procedural fallback), `ScatterField` (one `InstancedMesh` per geometry, incremental distance LOD, palette + wind material, colliders, #21 slice sources, damage, save v5 `world.felled`) |
 | `src/world/BladeGrass.ts` | blade grass v2 (#20): 12 m tiles of single-triangle blades within 60 m of the hero (near/far draw ranges), toroidal 1 m height/density texture refilled on a cell budget and on reshape, crater/cut scars from the terrain damage field, trample discs (hero + nearby enemies), wind |
 | `src/world/GroundSnap.ts`, `src/world/bounds.ts`, `src/world/Veil.ts` | re-seat instanced scenery on reshape; per-zone walk bounds (valley ±262 m) with a soft inward push; the golden veil at the edge |
@@ -214,6 +215,14 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   pose at Medium and High, and (`after`) `presets.jpg`, one pose under each preset. IBL is a PMREM of the sky dome
   (`Sky.makeEnvironment`); shadow tiers are Low 1024/40 m, High 2048/64 m soft, Ultra 4096/96 m soft
   (`World.setShadowQuality`). `__aurelith.post.{state,toneMapping}`.
+- Emberwick (#24): `npm run village:check` (production preview, GPU, sandbox): the village inventory (≥ 10 cottages + inn,
+  tower, windmill, chapel, bridge, well, street props); arrival brings a 5-raider Hollow raid, villagers flee and AoE leaves all
+  of them at hp 100; clips of a Cleave through the watchtower, a Starfall opening a cottage (interior), Hollow Purple through a row,
+  Rasengan through a cottage, the windmill toppling, the chapel bell falling (tolls) and a lantern fire; ruins survive save +
+  reload + Continue (save v5 `world.ruins`); "Restore Emberwick" (E at the well) stands it all back up; perf on High and 60 s of
+  continuous destruction ≥ 40 fps (cap 60). `VILLAGE_ONLY=raid,tower,…`, `VILLAGE_SHOTS=0`. `npm run village:tour` shoots six
+  poses. Shots → `docs/shots/24/`. Training panel: Spawn cottage / tower / tree row. `__a.village.{props,villagers,raid,restore,
+  interact,damaged,effects}`, `__a.training.prefab(kind)`.
 - Landscape (#20): `npm run world:check` (production preview, GPU): each outer region is named on arrival, one Cleave
   fells 6 Whisperwood scatter trees, a Starfall breaks a boulder, the felled trees survive save + reload as stumps (save v5
   `world.felled`) and a new journey stands them back up. `npm run world:tour` (`TOUR_TAG`, `TOUR_ONLY`, `TOUR_SHOTS=0`)

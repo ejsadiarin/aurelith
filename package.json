@@ -35,7 +35,9 @@
     "voxel:check": "tsx scripts/voxel-check.ts",
     "fracture:check": "tsx scripts/fracture-check.ts",
     "world:tour": "tsx scripts/world-tour.ts",
-    "world:check": "tsx scripts/world-check.ts"
+    "world:check": "tsx scripts/world-check.ts",
+    "village:check": "tsx scripts/village-check.ts",
+    "village:tour": "tsx scripts/village-tour.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

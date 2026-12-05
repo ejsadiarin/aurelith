@@ -22,6 +22,8 @@ export interface TrainingPanelCallbacks {
   toggle: (name: TrainingToggle, on: boolean) => void;
   setTimeScale: (scale: number) => void;
   resetWorld: () => void;
+  /** #24: Emberwick prefabs in front of the hero. */
+  spawnPrefab: (kind: 'cottage' | 'tower' | 'trees') => void;
   resetStats: () => void;
   cast: (ability: string) => void;
   setClass: (classId: ClassId) => void;
@@ -147,6 +149,9 @@ export class TrainingPanel {
           </div>
         </section>
         <div class="tp-actions">
+          <button type="button" class="tp-btn tp-wide" data-prefab="cottage" title="Spawn an Emberwick cottage ahead (walls, roof, interior: all members)">${svg('<path d="M4 11l8-6 8 6M6 10v9h12v-9M10 19v-5h4v5"/>')}<span>Spawn cottage</span></button>
+          <button type="button" class="tp-btn tp-wide" data-prefab="tower" title="Spawn Emberwick's stone watchtower ahead (made for cutting in half)">${svg('<path d="M8 21V7h8v14M7 7V4h2v2h2V4h2v2h2V4h2v3M11 21v-4h2v4"/>')}<span>Spawn tower</span></button>
+          <button type="button" class="tp-btn tp-wide" data-prefab="trees" title="Spawn a row of five trees ahead">${svg('<path d="M6 20v-5M12 20v-6M18 20v-5M3 15l3-7 3 7zM9 14l3-8 3 8zM15 15l3-7 3 7z"/>')}<span>Spawn tree row</span></button>
           <button type="button" class="tp-btn tp-wide" data-act="reset-world" title="Restore terrain, props and debris">${svg('<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/>')}<span>Reset world</span></button>
           <button type="button" class="tp-btn tp-wide" data-act="reset-stats" title="Zero the DPS meter and combat log">${svg('<path d="M5 19V9M10 19V5M15 19v-7M20 19v-4"/>')}<span>Reset meter</span></button>
         </div>
@@ -208,9 +213,10 @@ export class TrainingPanel {
   private readonly onClick = (event: MouseEvent): void => {
     const target = (event.target as HTMLElement).closest<HTMLElement>('button');
     if (!target || !this.root.contains(target)) return;
-    const { spawn, toggle, scale, act, cast } = target.dataset;
+    const { spawn, toggle, scale, act, cast, prefab } = target.dataset;
     const classId = target.dataset.class as ClassId | undefined;
     if (spawn) this.callbacks.spawn(spawn as DummyType);
+    else if (prefab) this.callbacks.spawnPrefab(prefab as 'cottage' | 'tower' | 'trees');
     else if (toggle) {
       const on = target.getAttribute('aria-pressed') !== 'true';
       this.setToggle(toggle as TrainingToggle, on);

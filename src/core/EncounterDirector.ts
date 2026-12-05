@@ -1,3 +1,4 @@
+import { EMBERWICK } from '../world/village/Emberwick';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -35,6 +36,8 @@ import { TidalStance } from './TidalStance';
  * Shrines, the Warden, interaction, HUD presentation, loot and player death/respawn.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
+const _threats: Array<{ x: number; z: number }> = [];
+
 export class EncounterDirector extends TidalStance {
   protected renderHUD(dt: number, inCombat: boolean): void {
     if (!this.pilgrim) return;
@@ -203,6 +206,13 @@ export class EncounterDirector extends TidalStance {
         distance: distanceXZ(this.playerPos, this.world.locations.crown),
       };
     }
+    // #24: at Emberwick's well, once the raid is beaten and something lies broken.
+    if (!target && this.raid.state !== 'active') {
+      const well = distanceXZ(this.playerPos, _vecA.set(EMBERWICK.well.x, 0, EMBERWICK.well.z));
+      if (well < 3.6 && this.world.villageDamaged()) {
+        target = { kind: 'restore', label: 'Restore Emberwick', distance: well };
+      }
+    }
     this.setInteractPrompt(target);
     if (target?.kind === 'shrine') {
       this.fireHint('shrine', 'Press E at the Halo Stone. The Hollow will come to stop you.', 4500);
@@ -223,6 +233,58 @@ export class EncounterDirector extends TidalStance {
       this.beginShrineEncounter(target.shrine);
     } else if (target.kind === 'crown') {
       this.beginBossEncounter();
+    } else if (target.kind === 'restore') {
+      const n = this.world.resetRegion('emberwick');
+      this.ui.showBanner('VILLAGE RESTORATION', 'Emberwick', `${n} homes and hearths stand again.`, 4200);
+      this.audio.bossAwaken();
+      this.setInteractPrompt(null);
+      this.save();
+    }
+  }
+
+  /**
+   * Emberwick (#24): the first arrival of a journey brings a Hollow raid from
+   * the far side of the village; beating it offers the restoration at the
+   * well. Raiders near the village keep its folk running.
+   */
+  protected updateEmberwick(dt: number): void {
+    if (!this.pilgrim || this.world.zone !== 'valley') return;
+    const d = Math.hypot(this.playerPos.x - EMBERWICK.x, this.playerPos.z - EMBERWICK.z);
+    if (this.raid.state === 'idle') {
+      if (d > EMBERWICK.radius - 8 || this.activeShrine || this.bossSpawned) return;
+      const away = Math.atan2(EMBERWICK.z - this.playerPos.z, EMBERWICK.x - this.playerPos.x);
+      const kinds = ['wisp', 'wisp', 'golem', 'wisp', 'golem'] as const;
+      const points = kinds.map((kind, i) => {
+        const a = away + (i - 2) * 0.32;
+        const r = 30 + (i % 2) * 6;
+        return { kind, x: EMBERWICK.x + Math.cos(a) * r, z: EMBERWICK.z + Math.sin(a) * r };
+      });
+      this.enemies.spawnRaid(points, this.pilgrim.level);
+      this.raid = { state: 'active', alarm: 0 };
+      this.ui.showBanner('HOLLOW RAID', 'Emberwick', 'The Hollow come for the village. Drive them out.', 4800);
+      this.audio.bossAwaken();
+      this.shake(0.2, 0.5);
+      return;
+    }
+    if (this.raid.state !== 'active') return;
+    let alive = 0;
+    _threats.length = 0;
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive || enemy.groupId !== 'raid:emberwick') continue;
+      alive++;
+      if (_threats.length < 6) _threats.push({ x: enemy.pos.x, z: enemy.pos.z });
+    }
+    this.raid.alarm -= dt;
+    if (this.raid.alarm <= 0 && _threats.length > 0) {
+      this.raid.alarm = 0.5;
+      this.world.alarmVillage(_threats);
+    }
+    if (alive === 0) {
+      this.raid = { state: 'won', alarm: 0 };
+      this.pilgrim.gainXp(60);
+      this.ui.showBanner('EMBERWICK IS SAFE', 'The raid is broken', 'Its folk will come home once it is quiet.', 4800);
+      const atWell = Math.hypot(this.playerPos.x - EMBERWICK.well.x, this.playerPos.z - EMBERWICK.well.z) < 6;
+      if (!atWell) this.fireHint('restore', 'Press E at the well in the square to restore Emberwick.', 6000);
     }
   }
 
@@ -596,6 +658,8 @@ export class EncounterDirector extends TidalStance {
     this.mode = 'playing';
     this.activeShrine = null;
     this.bossSpawned = false;
+    // A raid lost to death comes again on the next arrival (#24).
+    if (this.raid.state === 'active') this.raid = { state: 'idle', alarm: 0 };
     this.victoryTimer = 0;
     this.playerPos.copy(this.world.spawnPoint);
     this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
@@ -712,6 +776,9 @@ export class EncounterDirector extends TidalStance {
         ev.kind === 'crater',
         ev.big,
       );
+      // #24: the chapel bell tolls as it falls; a fallen lantern lights a small fire.
+      if (ev.bell) this.audio.chapelBell();
+      if (ev.fire) this.world.fires.light(ev.x, ev.y, ev.z);
       if (ev.quiet) {
         // A landing thud (#22): the ground shakes a little; no hit-stop or impact frame.
         if (ev.shake > 0) this.shake(ev.shake, ev.shakeDuration);

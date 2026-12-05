@@ -40,8 +40,11 @@ const TERRAIN_FACETS = 0.35;
 import type { SavedTerrainEdit, SavedWorld } from '../game/types';
 import { CharacterMover, LAYER, Physics, type Rapier } from '../physics/Physics';
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
+import { EMBERWICK, emberwickPlacements, Villagers, type Threat } from './village/Emberwick';
+import { Fires } from './village/Fires';
 import {
   Destruction,
+  VALLEY_PLACEMENTS,
   type BreakableTarget,
   type DestructionEvent,
   type DestructionOptions,
@@ -61,11 +64,12 @@ export interface WorldLocations {
 }
 
 const SHADOW_RADIUS = 46;
+const _threats: Threat[] = [];
 /** The landscape grows from one fixed seed: the same world on every device (#20). */
 export const WORLD_SEED = 20;
 /** Set-piece sites the scatter leaves open (#20; Emberwick's village is #24). */
 const RESERVED_SITES = [
-  { x: SITES.emberwick.x, z: SITES.emberwick.z, r: 34 },
+  { x: SITES.emberwick.x, z: SITES.emberwick.z, r: 46 },
   { x: SITES.steppeStones.x, z: SITES.steppeStones.z, r: 17 },
 ];
 /** Deepest water the hero wades through (m); deeper is swum over in flight (#20). */
@@ -112,7 +116,7 @@ export class World {
   private readonly atmosphere: Atmosphere;
   private readonly crags: Crags;
   private readonly voxels: VoxelTerrain;
-  private readonly destruction: Destruction;
+  readonly destruction: Destruction;
   /** The valley's Rapier world (#5); the Training Grounds own their own. */
   private readonly valleyPhysics: Physics;
   private readonly movers = new Map<Physics, CharacterMover>();
@@ -124,6 +128,12 @@ export class World {
   private debrisBudget = 400;
   private readonly baseFogDensity: number;
   private readonly valleyGroups: THREE.Object3D[];
+  /** Emberwick's folk (#24): never harmed, flee from trouble. */
+  readonly villagers: Villagers;
+  /** Fallen lanterns' small fires (#24). */
+  readonly fires = new Fires();
+  /** Times Emberwick's chapel bell came down tolling (#24, debug). */
+  bellsRung = 0;
 
   private readonly sun: THREE.DirectionalLight;
   private readonly sunTarget = new THREE.Object3D();
@@ -219,8 +229,12 @@ export class World {
     this.crags = new Crags(this.terrainField);
     this.group.add(this.crags.group);
 
-    this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora);
+    // #24: Emberwick's buildings and street props join the valley's props.
+    this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora, [...VALLEY_PLACEMENTS, ...emberwickPlacements()]);
     this.group.add(this.destruction.group);
+    this.villagers = new Villagers((x, z) => this.terrainField.heightAt(x, z));
+    this.group.add(this.villagers.group);
+    this.group.add(this.fires.group);
     // #23: three spires stand as voxel volumes (carve, bore, slice).
     this.voxels = new VoxelTerrain(this.valleyPhysics);
     for (const index of VOXEL_SPIRES) {
@@ -258,6 +272,8 @@ export class World {
       this.veil.mesh,
       this.scatterGroup,
       this.grass.group,
+      this.villagers.group,
+      this.fires.group,
     ];
 
     this.buildStaticColliders();
@@ -866,7 +882,61 @@ export class World {
   }
 
   drainDestructionEvents(): DestructionEvent[] {
-    return this.activeDestruction.drainEvents();
+    const events = this.activeDestruction.drainEvents();
+    if (this.zoneId === 'valley' && events.length > 0) {
+      // Loud breaks and craters near Emberwick send its folk running (#24).
+      _threats.length = 0;
+      for (const ev of events) {
+        if (ev.bell) this.bellsRung++;
+        if (!ev.quiet && ev.kind !== 'propHit') _threats.push({ x: ev.x, z: ev.z });
+      }
+      if (_threats.length > 0) this.villagers.alarm(_threats);
+    }
+    return events;
+  }
+
+  /**
+   * Training Grounds (#24): drop Emberwick's prefabs into the active zone, in
+   * front of the hero: a cottage, the watchtower, or a row of five trees.
+   * Returns how many props were added.
+   */
+  spawnPrefab(kind: 'cottage' | 'tower' | 'trees', x: number, z: number, yaw: number): number {
+    const d = this.activeDestruction;
+    const seed = 5000 + Math.floor(Math.random() * 90000);
+    if (kind === 'trees') {
+      const sx = Math.cos(yaw);
+      const sz = -Math.sin(yaw);
+      for (let i = 0; i < 5; i++) {
+        const o = (i - 2) * 3.2;
+        d.spawn({ kind: 'tree', variant: i % 3, x: x + sx * o, z: z + sz * o, scale: 0.85 + (i % 2) * 0.3, yaw: i * 1.3, seed: seed + i });
+      }
+      return 5;
+    }
+    d.spawn({ kind: kind === 'tower' ? 'tower' : 'cottage', variant: seed % 3, x, z, scale: 1, yaw, seed });
+    return 1;
+  }
+
+  /** Anything in Emberwick broken, felled or sliced (#24: offers the restoration)? */
+  villageDamaged(): boolean {
+    for (const p of this.destruction.propsNear(EMBERWICK.x, EMBERWICK.z, EMBERWICK.radius)) if (!p.alive || p.structural) return true;
+    return false;
+  }
+
+  /** Hollows near Emberwick are trouble too (#24). */
+  alarmVillage(threats: readonly Threat[]): void {
+    if (this.zoneId === 'valley' && threats.length > 0) this.villagers.alarm(threats);
+  }
+
+  /**
+   * "Village Restoration" (#24): Emberwick's buildings and props stand again,
+   * its pieces and rubble go and its folk come home. Returns the props restored.
+   */
+  resetRegion(id: 'emberwick'): number {
+    void id;
+    const n = this.destruction.restoreWithin(EMBERWICK.x, EMBERWICK.z, EMBERWICK.radius);
+    this.villagers.reset();
+    this.fires.reset();
+    return n;
   }
 
   pickDestructible(x: number, z: number, tolerance = 1.35): BreakableTarget | null {
@@ -877,6 +947,8 @@ export class World {
     this.activeDestruction.reset();
     if (this.zoneId === 'valley') {
       this.scatterField?.reset();
+      this.villagers.reset();
+      this.fires.reset();
       this.pendingBroken = null;
     }
   }
@@ -909,6 +981,8 @@ export class World {
       this.scatterField?.update(this.viewCamera ? this.viewCamera.position : focus);
       this.grass.setPusher(0, focus.x, focus.y, focus.z, 0.95);
       this.grass.update(focus, this.viewCamera);
+      this.villagers.update(dt, elapsed, focus);
+      this.fires.update(dt, elapsed);
       this.veil.update(elapsed, focus);
     }
 

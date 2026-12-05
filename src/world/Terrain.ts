@@ -114,6 +114,37 @@ export const STREAM_NODES: StreamNode[] = [
 
 export const STREAM_WIDTH = 2.1;
 
+/** Emberwick's village shelf (#24): flat to `inner`, blended out by `outer`. */
+export const EMBER_SHELF = { x: 132, z: 166, level: 9.6, inner: 46, outer: 66 };
+
+/** The brook under Emberwick's bridge (#24): north to south across the west of the shelf. */
+export const EMBER_BROOK: StreamNode[] = [
+  { x: 101, z: 126, level: 8.2 },
+  { x: 97, z: 142, level: 8.1 },
+  { x: 95, z: 156, level: 8.05 },
+  { x: 95, z: 166, level: 8.0 },
+  { x: 94, z: 176, level: 7.95 },
+  { x: 91, z: 190, level: 7.9 },
+  { x: 87, z: 206, level: 7.8 },
+];
+
+/** Distance to the Emberwick brook's centre line, and the water level there. */
+export function emberBrook(x: number, z: number, out: number[]): number {
+  let best = Infinity;
+  const t = [0];
+  for (let i = 0; i < EMBER_BROOK.length - 1; i++) {
+    const a = EMBER_BROOK[i];
+    const b = EMBER_BROOK[i + 1];
+    const d = distToSegment(x, z, a.x, a.z, b.x, b.z, t);
+    if (d < best) {
+      best = d;
+      out[0] = a.level + (b.level - a.level) * t[0];
+    }
+  }
+  return best;
+}
+const _brook = [0];
+
 interface FlattenZone {
   x: number;
   z: number;
@@ -378,7 +409,9 @@ export const PATH_SPECS: PathSpec[] = [
     width: 1.4,
     points: [
       [0, 14], [2, 26], [3.5, 38], [5, 50], [6.5, 62], [7.5, 74], [8.5, 85], [9, 94], [11, 106], [15, 118],
-      [24, 129], [38, 138], [55, 146], [72, 152], [90, 158], [108, 162], [124, 165],
+      [24, 129], [38, 138], [55, 146], [72, 153], [84, 162], [95, 166],
+      // #24: over the brook bridge and on through Emberwick's square.
+      [110, 166], [124, 166], [140, 166], [156, 166], [172, 167],
     ],
     ramps: [[7, 13]],
   },
@@ -662,8 +695,15 @@ function regionShape(x: number, z: number, h: number): number {
   const wood = bearingWeight(x, z, 162, 66) * outer;
   if (wood > 0) h += wood * (fbm2(x * 0.024 - 5.5, z * 0.024 + 8.1, 3) - 0.42) * 6.5;
   // Emberwick shelf (south-east), flat for the village of #24.
-  const ember = Math.hypot(x - 132, z - 166);
-  if (ember < 54) h = lerp(h, 9.6 + (noise2(x * 0.05, z * 0.05) - 0.5) * 0.6, 1 - smoothstep(30, 54, ember));
+  const ember = Math.hypot(x - EMBER_SHELF.x, z - EMBER_SHELF.z);
+  if (ember < EMBER_SHELF.outer) {
+    h = lerp(h, EMBER_SHELF.level + (noise2(x * 0.05, z * 0.05) - 0.5) * 0.4, 1 - smoothstep(EMBER_SHELF.inner, EMBER_SHELF.outer, ember));
+  }
+  // The brook's bed and banks (#24), under the village bridge.
+  if (Math.abs(x - 95) < 24 && z > 116 && z < 216) {
+    const d = emberBrook(x, z, _brook);
+    if (d < 7) h = lerp(_brook[0] - 0.55, h, smoothstep(1.2, 6.5, d));
+  }
   // Glasswater rim: the land around the lake stands above its level.
   const d = pondNorm(x, z, LAKE);
   if (d < 2.2) {

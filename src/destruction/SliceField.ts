@@ -707,6 +707,30 @@ export class SliceField {
     this.stats.landings = 0;
   }
 
+  /**
+   * Restore one area (#24 "Village Restoration"): pieces inside the disc go,
+   * sources inside it stand again. The rest of the world is untouched.
+   */
+  resetWithin(x: number, z: number, radius: number): number[] {
+    for (const job of this.queue) if (job.target.kind === 'source') this.sources[job.target.index]?.reserve?.(false);
+    this.queue.length = 0;
+    this.deferred.length = 0;
+    for (let i = this.pieces.length - 1; i >= 0; i--) {
+      const p = this.pieces[i].mesh.position;
+      if (Math.hypot(p.x - x, p.z - z) < radius) this.removePiece(i, false);
+    }
+    const restored: number[] = [];
+    for (let i = 0; i < this.sources.length; i++) {
+      const s = this.sources[i];
+      if (!this.promoted[i] || Math.hypot(s.x - x, s.z - z) > radius) continue;
+      s.restore();
+      this.promoted[i] = false;
+      this.stats.promoted = Math.max(0, this.stats.promoted - 1);
+      restored.push(i);
+    }
+    return restored;
+  }
+
   dispose(): void {
     this.reset();
     this.sources.length = 0;

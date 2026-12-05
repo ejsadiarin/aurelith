@@ -102,6 +102,10 @@ export class TrainingMode extends InputController {
         this.world.resetDestruction();
         this.debugNeedsRender = true;
       },
+      spawnPrefab: (kind, x, z, yaw) => {
+        this.debugNeedsRender = true;
+        return this.world.spawnPrefab(kind, x, z, yaw);
+      },
       cast: (ability) => {
         const tidal = /^tidal:(\d+)$/.exec(ability);
         if (tidal) return this.debugCastTidal(Number(tidal[1]));
@@ -144,6 +148,8 @@ export class TrainingMode extends InputController {
     panel: (visible?: boolean) => boolean;
     world: () => World['destructionStats'];
     showcase: () => string | null;
+    /** #24: 'cottage' | 'tower' | 'trees' 13–16 m ahead of the hero. */
+    prefab: (kind: string) => number;
   } {
     const director = this.ensureTraining();
     if (!director.active && this.mode === 'playing') director.activate(false);
@@ -156,6 +162,7 @@ export class TrainingMode extends InputController {
       spawnAll: () => director.spawnAll(),
       clear: () => this.enemies.clearDummies(),
       reset: () => director.resetWorld(),
+      prefab: (kind) => (kind === 'cottage' || kind === 'tower' || kind === 'trees' ? director.spawnPrefab(kind) : 0),
       resetStats: () => director.stats.reset(),
       stats: () => director.report(),
       toggle: (name, on) => {
