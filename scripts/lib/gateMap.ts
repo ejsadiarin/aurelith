@@ -1,0 +1,161 @@
+/**
+ * Which gates a change needs (`npm run gates`). Pure: `selectGates(files)` maps
+ * changed paths to checks; `scripts/gates.ts` runs them.
+ *
+ * Tiers:
+ *  - docs / markdown / shots only → build + unit tests, no browser.
+ *  - anything else → build + unit tests + smoke, plus every check whose
+ *    triggers match a changed path (a check's own script always triggers it).
+ *  - the game core (the mixin chain's shared layers) → the gameplay set.
+ *  - build infrastructure (deps, Vite/TS config, the harness, boot) → all.
+ * `--all` runs everything; do that once per wave and before a release.
+ */
+
+export interface Gate {
+  id: string;
+  /** npm script name. */
+  script: string;
+  /** Path prefixes (or exact paths) that make this gate necessary. */
+  triggers: readonly string[];
+  /** Needs a browser (gets the shared preview through SMOKE_URL). */
+  browser: boolean;
+  /** Safe to run beside other parallel gates: no fps or timing assertions. */
+  parallel?: boolean;
+  /** Extra environment for the child process. */
+  env?: Readonly<Record<string, string>>;
+}
+
+/** Cheap first; `perf` last. The order is the run order. */
+export const GATES: readonly Gate[] = [
+  { id: 'build', script: 'build', triggers: [], browser: false },
+  { id: 'test', script: 'test', triggers: [], browser: false },
+  // The GPU route (WSLg here): the software-GL default takes ~20 min, and
+  // headless "GPU" under WSL falls back to software too.
+  { id: 'smoke', script: 'smoke', triggers: [], browser: true, parallel: true, env: { SMOKE_GPU: '1' } },
+  { id: 'hud', script: 'hud:metrics', triggers: ['src/ui/', 'src/style.css', 'index.html'], browser: true, parallel: true },
+  {
+    id: 'audio',
+    script: 'audio:check',
+    triggers: ['src/audio/', 'src/core/AudioBridge.ts', 'public/assets/audio/'],
+    browser: true,
+    parallel: true,
+  },
+  {
+    id: 'input',
+    script: 'input:check',
+    triggers: ['src/core/KeyboardCapture.ts', 'src/core/InputController.ts', 'src/core/bindings.ts', 'index.html'],
+    browser: true,
+    // Headed WSLg windows take focus from whoever is using the machine. Headless
+    // renders in software under WSL, and its boot times out beside other checks: run alone.
+    env: { AURELITH_GPU: 'headless' },
+  },
+  {
+    id: 'arts',
+    script: 'arts:check',
+    triggers: ['src/core/AnimeArts.ts', 'src/combat/BlackCorona.ts', 'src/combat/hundredfold.ts', 'src/game/loadout.ts', 'src/game/skills.ts', 'src/game/content.ts'],
+    browser: true,
+  },
+  {
+    id: 'combat',
+    script: 'combat:check',
+    triggers: ['src/core/ActionVerbs.ts', 'src/combat/', 'src/core/ChargeController.ts', 'src/core/CleaveDrawer.ts', 'src/game/Dummy.ts', 'src/training/', 'src/core/TrainingMode.ts'],
+    browser: true,
+  },
+  {
+    id: 'aim',
+    script: 'aim:check',
+    triggers: ['src/core/SkillShots.ts', 'src/game/aimShapes.ts', 'src/core/AttackMove.ts', 'src/core/InputController.ts', 'src/visuals/AimPreview.ts', 'src/core/bindings.ts'],
+    browser: true,
+  },
+  {
+    id: 'loco',
+    script: 'loco:metrics',
+    triggers: ['src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'src/visuals/hero/', 'src/core/CameraDirector.ts', 'src/game/Flight.ts'],
+    browser: true,
+  },
+  { id: 'physics', script: 'physics:check', triggers: ['src/physics/', 'src/world/Debris.ts'], browser: true },
+  {
+    id: 'enemy',
+    script: 'enemy:check',
+    triggers: ['src/game/Enemies.ts', 'src/game/ai/', 'src/visuals/hollow/', 'src/visuals/EnemyModels.ts'],
+    browser: true,
+  },
+  {
+    id: 'vfx',
+    script: 'vfx:check',
+    triggers: ['src/visuals/vfx/', 'src/visuals/Vfx.ts', 'src/core/PostFx.ts', 'src/core/ImpactEffect.ts', 'src/combat/FeedbackDirector.ts'],
+    browser: true,
+  },
+  {
+    id: 'terrain',
+    script: 'terrain:check',
+    triggers: ['src/world/Terrain.ts', 'src/world/terrain/', 'src/world/GroundSnap.ts', 'src/world/BladeGrass.ts', 'src/world/bounds.ts', 'src/world/Veil.ts'],
+    browser: true,
+  },
+  { id: 'slice', script: 'slice:check', triggers: ['src/destruction/Slicer.ts', 'src/destruction/SliceField.ts', 'src/destruction/Batches.ts'], browser: true },
+  { id: 'fracture', script: 'fracture:check', triggers: ['src/destruction/Fracture.ts', 'src/destruction/Structure.ts', 'src/destruction/Structures.ts', 'src/world/Destruction.ts'], browser: true },
+  { id: 'voxel', script: 'voxel:check', triggers: ['src/world/VoxelTerrain.ts', 'src/world/voxel/', 'src/world/Crags.ts'], browser: true },
+  { id: 'world', script: 'world:check', triggers: ['src/world/scatter/', 'src/world/regions.ts', 'src/world/Flora.ts'], browser: true },
+  { id: 'village', script: 'village:check', triggers: ['src/world/village/', 'src/core/EncounterDirector.ts'], browser: true },
+  {
+    id: 'perf',
+    script: 'perf:tour',
+    triggers: ['src/core/Renderer.ts', 'src/core/PostFx.ts', 'src/core/DetailLod.ts', 'src/world/', 'src/visuals/ContactShadows.ts'],
+    browser: true,
+  },
+];
+
+/** Changes that can break any check: everything runs. */
+export const INFRA: readonly string[] = ['package.json', 'package-lock.json', 'vite.config.ts', 'vitest.config.ts', 'tsconfig.json', 'scripts/lib/harness.ts', 'src/main.ts'];
+
+/** The mixin chain's shared layers: most gameplay depends on them. */
+export const GAME_CORE: readonly string[] = [
+  'src/core/Game.ts',
+  'src/core/GameBase.ts',
+  'src/core/GameSupport.ts',
+  'src/core/CombatAbilities.ts',
+  'src/core/events.ts',
+  'src/game/types.ts',
+  'src/game/Pilgrim.ts',
+  'src/debug/DebugApi.ts',
+];
+export const CORE_SET: readonly string[] = ['combat', 'aim', 'arts', 'input', 'loco'];
+
+/** Paths that never need a browser check. */
+const DOC_ONLY = /^(docs\/|.*\.md$|\.github\/|\.claude\/)/;
+
+const matches = (file: string, prefix: string): boolean => (prefix.endsWith('/') ? file.startsWith(prefix) : file === prefix);
+
+/** The npm script's source file, which always triggers its own gate. */
+export function scriptFile(gate: Gate, scripts: Readonly<Record<string, string>>): string | null {
+  const m = /tsx\s+(scripts\/\S+\.ts)/.exec(scripts[gate.script] ?? '');
+  return m ? m[1] : null;
+}
+
+export interface Selection {
+  gates: Gate[];
+  /** Why each gate runs. */
+  reasons: Record<string, string>;
+}
+
+export function selectGates(files: readonly string[], scripts: Readonly<Record<string, string>> = {}, all = false): Selection {
+  const reasons: Record<string, string> = {};
+  const pick = (id: string, why: string): void => {
+    reasons[id] ??= why;
+  };
+  pick('build', 'always');
+  pick('test', 'always');
+  const code = files.filter((f) => !DOC_ONLY.test(f));
+  if (all) for (const g of GATES) pick(g.id, '--all');
+  if (code.length > 0) pick('smoke', 'always (code changed)');
+  const infra = code.find((f) => INFRA.some((p) => matches(f, p)));
+  if (infra) for (const g of GATES) pick(g.id, `infra: ${infra}`);
+  const core = code.find((f) => GAME_CORE.some((p) => matches(f, p)));
+  if (core) for (const id of CORE_SET) pick(id, `core: ${core}`);
+  for (const g of GATES) {
+    const own = scriptFile(g, scripts);
+    const hit = code.find((f) => f === own || g.triggers.some((p) => matches(f, p)));
+    if (hit) pick(g.id, hit);
+  }
+  return { gates: GATES.filter((g) => reasons[g.id]), reasons };
+}
