@@ -86,8 +86,9 @@ npm run preview    # serve the production build
 | `Shift` in flight | Hold to boost |
 | `Shift` (tap) | Dash: a low lunge with afterimages (0.5 s cooldown) |
 | `Space` | Jump (hold for full height, tap for a hop; buffered just before landing) |
-| `G` | Awaken a Halo Stone / enter the arch / interact |
-| `I` | Reliquary (press again to close) |
+| `G` | Awaken a Halo Stone / enter the arch / interact / take loot from the ground |
+| `B` | Backpack: 30-slot bag, equip (click/drag/right-click), drink, discard, sort (press again or Esc to close) |
+| `I` | Reliquary (the same sheet as the backpack) |
 | `K` | Constellation (press again to close) |
 | `Esc` | Journal / close |
 | `M` | Mute (also on the title screen) |

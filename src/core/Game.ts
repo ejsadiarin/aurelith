@@ -221,6 +221,7 @@ export class Game extends SettingsLayer {
     this.ui.setMuted(this.pilgrim.muted);
     this.hintSet.clear();
     this.world.resetDestruction();
+    this.clearGroundLoot();
     if (save && !this.trainingRun) this.world.restoreEdits(save.world);
     this.lastInteractLabel = '';
     this.uiBossVisible = false;
@@ -416,6 +417,7 @@ export class Game extends SettingsLayer {
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.world.resetDestruction();
+    this.clearGroundLoot();
     this.playerPos.copy(this.world.locations.start);
     this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     this.playerFacing = Math.PI;

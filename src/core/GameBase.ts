@@ -410,6 +410,8 @@ export class GameBase {
       onAutoEquipChanged: (value) => this.setAutoEquip(value),
       onEquipItem: (itemId) => this.equipItem(itemId),
       onDiscardItem: (itemId) => this.discardItem(itemId),
+      onUseItem: (uid) => this.useItem(uid),
+      onSortBag: () => this.sortBag(),
       onUnlockSkill: (skillId) => this.unlockSkill(skillId),
       onLoadout: (slot, art) => {
         this.setLoadoutSlot(slot, art);
@@ -1010,6 +1012,8 @@ export class GameBase {
   protected setAutoEquip(value: boolean): void {}
   protected equipItem(itemId: string): void {}
   protected discardItem(itemId: string): void {}
+  protected useItem(uid: string): void {}
+  protected sortBag(): void {}
   protected unlockSkill(skillId: SkillId): void {}
   protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {}
   protected onNearMiss(source: THREE.Vector3, radius: number): void {}

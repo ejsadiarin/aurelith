@@ -39,6 +39,7 @@ export type ActionId =
   | 'buff2'
   | 'buff3'
   | 'gear'
+  | 'inventory'
   | 'skills'
   | 'mute'
   | 'training'
@@ -140,6 +141,7 @@ export const ACTIONS: ActionInfo[] = [
     }),
   ),
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
+  { id: 'inventory', label: 'Backpack', group: 'Interface', context: 'field', defaultCode: 'KeyB' },
   { id: 'skills', label: 'Constellation', group: 'Interface', context: 'field', defaultCode: 'KeyK' },
   { id: 'mute', label: 'Mute', group: 'Interface', context: 'field', defaultCode: 'KeyM' },
   { id: 'training', label: 'Training panel', group: 'Interface', context: 'field', defaultCode: 'KeyY' },

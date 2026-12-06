@@ -21,6 +21,22 @@ import type {
   SpellId,
 } from './types';
 
+import {
+  BAG_CAPACITY,
+  CONSUMABLES,
+  addGear,
+  addStack,
+  bagFromLegacy,
+  findEntry,
+  removeEntry,
+  sanitizeBag,
+  sanitizeItem,
+  serializeBag,
+  sortBag,
+  takeOne,
+  type BagEntry,
+  type ConsumableId,
+} from './inventory';
 import { DEFAULT_LOADOUT, DEFAULT_ULTIMATE, assignArt, isLoadoutArt, isUltimate, sanitizeLoadout, sanitizeUltimate, type LoadoutArt, type UltimateId } from './loadout';
 
 const SAVE_KEY = 'aurelith.save.v1';
@@ -28,17 +44,19 @@ const SAVE_KEY = 'aurelith.save.v1';
 export const BASE_MOVE_SPEED = 6.35;
 /**
  * v2 (#18) adds `world` (terrain edits); v3 (#22) `world.ruins`; v4 (#23) `world.voxel`;
- * v5 (#20) `world.felled`; v6 (#25) `loadout`; v7 (#26) `ultimate`; v9 (#57) the loadout is
- * 7 skills + 3 buffs (a six-art loadout migrates, `sanitizeLoadout`). v8 is #58's backpack.
- * Older saves migrate.
+ * v5 (#20) `world.felled`; v6 (#25) `loadout`; v7 (#26) `ultimate`; v8 (#58) `bag`
+ * (the backpack replaces the gear-only `inventory`); v9 (#57) the loadout is 7 skills +
+ * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`). Older saves migrate.
  */
 export const SAVE_VERSION = 9;
 const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-export const INVENTORY_SIZE = 12;
+export { BAG_CAPACITY };
 
 export interface AddItemResult {
   action: 'equipped' | 'stored' | 'full';
   replaced?: Item;
+  /** An auto-equip swap whose old relic found no room in the bag. */
+  overflow?: Item;
 }
 
 export interface DamageResult {
@@ -72,28 +90,6 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function sanitizeItem(raw: unknown): Item | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const item = raw as Partial<Item>;
-  if (typeof item.id !== 'string' || typeof item.name !== 'string') return null;
-  if (!['staff', 'robe', 'circlet', 'charm'].includes(item.slot as string)) return null;
-  if (!['common', 'rare', 'epic', 'legendary'].includes(item.rarity as string)) return null;
-  return {
-    id: item.id,
-    name: item.name,
-    slot: item.slot as ItemSlot,
-    rarity: item.rarity as Item['rarity'],
-    level: isFiniteNumber(item.level) ? item.level : 1,
-    power: isFiniteNumber(item.power) ? item.power : 0,
-    hp: isFiniteNumber(item.hp) ? item.hp : 0,
-    mana: isFiniteNumber(item.mana) ? item.mana : 0,
-    crit: isFiniteNumber(item.crit) ? item.crit : 0,
-    haste: isFiniteNumber(item.haste) ? item.haste : 0,
-    move: isFiniteNumber(item.move) ? item.move : 0,
-    flavor: typeof item.flavor === 'string' ? item.flavor : '',
-  };
-}
-
 function equippedFallback(): Record<ItemSlot, Item | null> {
   return starterEquipment();
 }
@@ -106,7 +102,8 @@ export class Pilgrim {
   xp = 0;
   skillPoints = 1;
   skills = new Set<SkillId>();
-  inventory: Item[] = [];
+  /** The backpack (#58), in grid order: the one list the panel and the loot read. */
+  bag: BagEntry[] = [];
   equipped: Record<ItemSlot, Item | null> = equippedFallback();
   autoEquip = true;
 
@@ -213,9 +210,9 @@ export class Pilgrim {
     for (const slot of ITEM_SLOTS) {
       this.equipped[slot] = createItem({ slot, minRarity: 'legendary', level: 15 });
     }
-    this.inventory = ITEM_SLOTS.map((slot) =>
-      createItem({ slot, minRarity: 'legendary', level: 15 }),
-    );
+    this.bag = [];
+    for (const slot of ITEM_SLOTS) addGear(this.bag, createItem({ slot, minRarity: 'legendary', level: 15 }));
+    addStack(this.bag, 'draught', 3);
     this.itemsFound = 8;
     this.recompute(true);
   }
@@ -235,7 +232,11 @@ export class Pilgrim {
   }
 
   get inventoryCount(): number {
-    return this.inventory.length;
+    return this.bag.length;
+  }
+
+  get bagFull(): boolean {
+    return this.bag.length >= BAG_CAPACITY;
   }
 
   get xpToNext(): number {
@@ -363,36 +364,63 @@ export class Pilgrim {
     if (this.autoEquip && upgrades) {
       this.equipped[item.slot] = item;
       let replaced: Item | undefined;
+      let overflow: Item | undefined;
       if (current) {
         replaced = current;
-        if (this.inventory.length < INVENTORY_SIZE) this.inventory.push(current);
+        if (!addGear(this.bag, current)) overflow = current;
       }
       this.itemsFound += 1;
       this.recompute();
-      return { action: 'equipped', replaced };
+      return { action: 'equipped', replaced, overflow };
     }
 
-    if (this.inventory.length >= INVENTORY_SIZE) return { action: 'full' };
-    this.inventory.push(item);
+    if (!addGear(this.bag, item)) return { action: 'full' };
     this.itemsFound += 1;
     return { action: 'stored' };
   }
 
-  equipFromInventory(itemId: string): Item | null {
-    const index = this.inventory.findIndex((item) => item.id === itemId);
-    if (index < 0) return null;
-    const item = this.inventory[index];
-    const current = this.equipped[item.slot];
-    this.inventory.splice(index, 1);
-    this.equipped[item.slot] = item;
-    if (current) this.inventory.push(current);
-    this.recompute();
-    return current;
+  /** Put a consumable in the bag; returns how many did not fit. */
+  addConsumable(id: ConsumableId, count = 1): number {
+    return addStack(this.bag, id, count).overflow;
   }
 
-  discard(itemId: string): void {
-    const index = this.inventory.findIndex((item) => item.id === itemId);
-    if (index >= 0) this.inventory.splice(index, 1);
+  /**
+   * Equip a relic from the bag (#58). The relic it replaces takes the freed
+   * slot, so a swap never needs room. Null if `uid` is not a relic.
+   */
+  equipFromBag(uid: string): { item: Item; replaced: Item | null } | null {
+    const index = this.bag.findIndex((entry) => entry.uid === uid);
+    const entry = this.bag[index];
+    if (!entry || entry.kind !== 'gear') return null;
+    const item = entry.item;
+    const current = this.equipped[item.slot];
+    if (current) this.bag[index] = { uid: current.id, kind: 'gear', item: current };
+    else this.bag.splice(index, 1);
+    this.equipped[item.slot] = item;
+    this.recompute();
+    return { item, replaced: current };
+  }
+
+  /** Drink one of a consumable stack: restores a share of HP and Focus. */
+  useFromBag(uid: string): { id: ConsumableId; hp: number; focus: number } | null {
+    const entry = findEntry(this.bag, uid);
+    if (!entry || entry.kind !== 'consumable' || this.dead) return null;
+    const meta = CONSUMABLES[entry.id];
+    const hp = Math.min(this.stats.maxHp - this.hp, Math.round(this.stats.maxHp * meta.heal));
+    const focus = Math.min(this.stats.maxMana - this.mana, Math.round(this.stats.maxMana * meta.focus));
+    if (hp <= 0 && focus <= 0) return null;
+    takeOne(this.bag, uid);
+    this.hp += hp;
+    this.mana += focus;
+    return { id: entry.id, hp, focus };
+  }
+
+  discard(uid: string): BagEntry | null {
+    return removeEntry(this.bag, uid);
+  }
+
+  sortBag(): void {
+    sortBag(this.bag);
   }
 
   unlockSkill(id: SkillId): { ok: boolean; reason: string; nodeName?: string } {
@@ -550,12 +578,8 @@ export class Pilgrim {
       this.equipped[slot] = candidate ?? fallback[slot];
     }
 
-    if (Array.isArray(save.inventory)) {
-      for (const raw of save.inventory.slice(0, INVENTORY_SIZE)) {
-        const item = sanitizeItem(raw);
-        if (item) this.inventory.push(item);
-      }
-    }
+    // v8 (#58) `bag`; older saves only had the gear `inventory` (migrateSave converts it too).
+    this.bag = sanitizeBag(Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory));
 
     this.recompute(true);
     this.hp = this.stats.maxHp;
@@ -572,7 +596,7 @@ export class Pilgrim {
       xp: this.xp,
       skillPoints: this.skillPoints,
       skills: Array.from(this.skills),
-      inventory: this.inventory.map((item) => ({ ...item })),
+      bag: serializeBag(this.bag),
       equipped: {
         staff: this.equipped.staff ? { ...this.equipped.staff } : null,
         robe: this.equipped.robe ? { ...this.equipped.robe } : null,
@@ -642,16 +666,21 @@ export { RARITY_META, createItem, itemScore };
 /** Bring an older save up to the current version (null if unknown). */
 export function migrateSave(save: SaveData): SaveData | null {
   if (!save || typeof save !== 'object' || !LOADABLE_VERSIONS.includes(save.version)) return null;
+  // v7 → v8 (#58): the gear-only satchel becomes the backpack, in the same order.
+  const bag = Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory);
+  const common = { version: SAVE_VERSION, bag, loadout: sanitizeLoadout(save.loadout), ultimate: sanitizeUltimate(save.ultimate) };
+  const { inventory: _legacy, ...rest } = save;
+  void _legacy;
   if (save.version === 1) {
     // v1 → v2: the world had no persistent edits yet.
-    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] }, loadout: sanitizeLoadout(save.loadout), ultimate: sanitizeUltimate(save.ultimate) };
+    return { ...rest, ...common, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] } };
   }
   const world = save.world;
-  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] }, loadout: sanitizeLoadout(save.loadout), ultimate: sanitizeUltimate(save.ultimate) };
+  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...rest, ...common, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] } };
   // v2 → v3: no ruins recorded yet; v3 → v4: no voxel edits; v4 → v5: nothing felled (#20).
   const ruins = Array.isArray(world.ruins) ? world.ruins.filter((id): id is string => typeof id === 'string') : [];
   const voxel = Array.isArray(world.voxel) ? world.voxel.filter((op): op is number[] => Array.isArray(op) && op.every((v) => typeof v === 'number')) : [];
   const felled = Array.isArray(world.felled) ? world.felled.filter((id) => Number.isFinite(id)) : [];
   // v5 → v6 (#25): no loadout yet → today's bindings exactly. v6 → v7 (#26): the default Ultimate.
-  return { ...save, version: SAVE_VERSION, world: { ...world, ruins, voxel, felled }, loadout: sanitizeLoadout(save.loadout), ultimate: sanitizeUltimate(save.ultimate) };
+  return { ...rest, ...common, world: { ...world, ruins, voxel, felled } };
 }

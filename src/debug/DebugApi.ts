@@ -75,6 +75,8 @@ export interface AurelithDebugApi {
   readonly village: ReturnType<Game['debugVillage']>;
   /** Arts loadout (#25): `get()`, `set(slot, art)`, `reset()`, `open()` (Constellation → Loadout). */
   readonly loadout: ReturnType<Game['debugLoadout']>;
+  /** Backpack (#58): `state()`, `open()`, `award(rarity, slot)`, `draught(n)`, `fill(n)`, `clear()`, `equip/use/discard(uid)`, `sort()`, `select(uid)`, `pickUp()`, `autoEquip(v)`, `hurt(hp)`. */
+  readonly inventory: ReturnType<Game['debugInventory']>;
   /** Anime Arts I (#25): `state()` (crescents, cannon, sphere, corona rhythm, last Hundredfold), `coronaPress()`. */
   readonly arts: ReturnType<Game['debugArts']>;
   /** Anime Arts II (#26): `state()` (resonance, cut-in, sanctum, requiem, clash, control arts), `fill()`, `set(id)`, `cast()`, `skip()`, `eclipse(id)`, `press()`. */
@@ -150,6 +152,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get loadout() {
       return game.debugLoadout();
+    },
+    get inventory() {
+      return game.debugInventory();
     },
     get arts() {
       return game.debugArts();

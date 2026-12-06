@@ -50,6 +50,13 @@ export const GATES: readonly Gate[] = [
     env: { AURELITH_GPU: 'headless' },
   },
   {
+    id: 'inventory',
+    script: 'inventory:check',
+    triggers: ['src/game/inventory.ts', 'src/ui/Backpack.ts', 'src/visuals/GroundLoot.ts', 'src/game/Pilgrim.ts', 'src/core/EncounterDirector.ts', 'src/core/bindings.ts', 'index.html'],
+    browser: true,
+    parallel: true,
+  },
+  {
     id: 'arts',
     script: 'arts:check',
     triggers: ['src/core/AnimeArts.ts', 'src/combat/BlackCorona.ts', 'src/combat/hundredfold.ts', 'src/game/loadout.ts', 'src/game/skills.ts', 'src/game/content.ts'],

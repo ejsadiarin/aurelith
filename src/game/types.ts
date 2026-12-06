@@ -103,6 +103,9 @@ export interface DerivedStats extends ItemStats {
   novaScale: number;
 }
 
+/** A backpack slot as saved (#58): one relic, or a stack of a consumable. */
+export type SavedBagEntry = { kind: 'gear'; item: Item } | { kind: 'consumable'; id: 'draught'; count: number };
+
 export interface SaveData {
   version: number;
   classId?: ClassId;
@@ -112,7 +115,10 @@ export interface SaveData {
   xp: number;
   skillPoints: number;
   skills: SkillId[];
-  inventory: Item[];
+  /** v1–v7: the gear-only satchel (≤ 12 relics); migrated into `bag`. */
+  inventory?: Item[];
+  /** #58 (save v8): the backpack, in grid order. */
+  bag?: SavedBagEntry[];
   equipped: Record<ItemSlot, Item | null>;
   autoEquip: boolean;
   shrinesLit: Record<ShrineId, boolean>;

@@ -5,6 +5,34 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #58 Backpack on B ✅ (owner request)
+
+- **One bag:** `Pilgrim.bag` replaces the 12-slot gear `inventory` and feeds the sheet, every loot drop, the loot pop-up and the save.
+  - **B** (new rebindable `inventory` action) and **I** open the same sheet, *The Pilgrim's Backpack*.
+- **The grid:** 30 slots (6 × 5) with rarity frames, stack counts and an upgrade arrow on relics stronger than what's worn.
+  - Hovering shows a stat comparison with the worn relic.
+  - Clicking opens a detail card with Equip/Drink and Discard (Discard asks first).
+  - Right-click or double-click equips or drinks; dragging onto a gear slot equips. Sort and auto-equip buttons.
+  - The three Halo Stones show as keepsakes: lit once kindled, taking no slot.
+- **New consumable:** Sunwell Draught. It stacks to 5 and restores 40 % health and focus.
+  - It drops on the existing loot roll (no extra RNG draw, so seeded runs don't shift): 10 % from ordinary Hollow, 25 % from elites and golems.
+  - Sandbox journeys start with 3.
+- **Full bag:** the drop stays on the ground as a glowing gem with a toast naming the real keys; **G** (interact) beside it takes it once there's room. An auto-equip swap with a full bag drops the old relic the same way instead of losing it.
+- **Save:** v8 adds `bag`, and v1–v7 saves migrate their satchel in order. Merged with #57's v9.
+
+**Verified:** `npm run inventory:check` (real keys and mouse) passes 24 of 24:
+- B, I and Esc open and close the sheet; W doesn't move the hero while it's open.
+- Click-equip, right-click equip and drag-equip all work; the old relic goes back into the bag.
+- Drinking a draught heals; Discard confirms; Sort orders the bag.
+- A full bag leaves the loot on the ground with a toast; G is refused while the bag is full and takes the loot once there's room.
+- The bag survives save + reload + Continue; no console errors.
+
+Unit tests: `tests/inventory.test.ts` (10). Built by a sub-agent on its own branch, then merged and re-verified on main with #57's keys.
+
+![](shots/58/backpack.jpg)
+
+---
+
 ## #57 Seven skills on Q E R F Z X C, three buffs on 1 2 3 ✅ (owner request)
 
 - **Slots** (`src/game/loadout.ts`):

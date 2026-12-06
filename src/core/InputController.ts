@@ -81,7 +81,8 @@ export class InputController extends SkillShots {
       }
       if (this.ui.hasOpenPanel()) {
         if (this.ui.isConfirmOpen()) return;
-        if (action === 'gear') this.ui.togglePanel('gear');
+        // #58: I (Reliquary) and B (Backpack) open the same sheet.
+        if (action === 'gear' || action === 'inventory') this.ui.togglePanel('gear');
         else if (action === 'skills') this.ui.togglePanel('skills');
         else if (action === 'mute') this.toggleMute();
         return;
@@ -179,6 +180,7 @@ export class InputController extends SkillShots {
           break;
         }
         case 'gear':
+        case 'inventory':
           this.ui.togglePanel('gear');
           break;
         case 'skills':

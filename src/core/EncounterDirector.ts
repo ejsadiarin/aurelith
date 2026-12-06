@@ -17,8 +17,11 @@ import {
   itemScore,
 } from '../game/content';
 import { Pilgrim } from '../game/Pilgrim';
+import { BAG_CAPACITY, CONSUMABLES, type ConsumableId } from '../game/inventory';
+import { GroundLoot, pileName } from '../visuals/GroundLoot';
+import { keyLabel } from './bindings';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
-import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
+import type { ClassId, HeroId, Item, SaveData, SavedBagEntry, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
 import { PerfHud } from '../ui/PerfHud';
 import { createRenderer, renderPixelRatio } from './Renderer';
@@ -166,8 +169,15 @@ export class EncounterDirector extends TidalStance {
   }
 
   protected updateInteractionTarget(): void {
+    // #58: loot left on the ground (a full backpack) can be taken in any zone.
+    let loot: InteractTarget | null = null;
+    if (this.groundLootStore && this.groundLootStore.count > 0) {
+      this.groundLootStore.update(this.elapsed);
+      const pile = this.groundLootStore.nearest(this.playerPos.x, this.playerPos.z, 2.4);
+      if (pile) loot = { kind: 'loot', lootId: pile.id, label: `Take ${pileName(pile.entry)}`, distance: Math.hypot(pile.x - this.playerPos.x, pile.z - this.playerPos.z) };
+    }
     if (!this.pilgrim || this.mode !== 'playing' || this.victoryTimer > 0 || this.world.zone !== 'valley') {
-      this.setInteractPrompt(null);
+      this.setInteractPrompt(this.pilgrim && this.mode === 'playing' ? loot : null);
       return;
     }
     if (
@@ -216,6 +226,7 @@ export class EncounterDirector extends TidalStance {
         target = { kind: 'restore', label: 'Restore Emberwick', distance: well };
       }
     }
+    if (!target) target = loot;
     this.setInteractPrompt(target);
     if (target?.kind === 'shrine') {
       this.fireHint('shrine', `Press ${this.keyOf('interact')} at the Halo Stone. The Hollow will come to stop you.`, 4500);
@@ -236,6 +247,8 @@ export class EncounterDirector extends TidalStance {
       this.beginShrineEncounter(target.shrine);
     } else if (target.kind === 'crown') {
       this.beginBossEncounter();
+    } else if (target.kind === 'loot' && target.lootId !== undefined) {
+      this.pickUpLoot(target.lootId);
     } else if (target.kind === 'restore') {
       const n = this.world.resetRegion('emberwick');
       this.ui.showBanner('VILLAGE RESTORATION', 'Emberwick', `${n} homes and hearths stand again.`, 4200);
@@ -492,13 +505,17 @@ export class EncounterDirector extends TidalStance {
     const elite = enemy.elite || enemy.kind === 'golem';
     const dropChance =
       enemy.kind === 'warden' ? 1 : enemy.kind === 'golem' ? 0.42 : enemy.elite ? 0.35 : enemy.kind === 'husk' ? 0.08 : 0.15;
-    if (rand() < dropChance) {
+    // #58: one roll decides both: low gives a relic, high a Sunwell Draught (no extra rand()).
+    const draughtChance = enemy.kind === 'warden' ? 0 : elite ? 0.25 : 0.1;
+    const dropRoll = rand();
+    if (dropRoll >= 1 - draughtChance && dropRoll >= dropChance) this.awardConsumable('draught', enemy.pos);
+    if (dropRoll < dropChance) {
       const minRarity = enemy.kind === 'warden' ? 'legendary' : elite ? 'rare' : 'common';
       const item = createItem({
         minRarity,
         level: this.pilgrim.level + (enemy.kind === 'warden' ? 1 : 0),
       });
-      this.awardItem(item);
+      this.awardItem(item, enemy.pos);
     }
 
     if (enemy.isBoss) {
@@ -563,7 +580,12 @@ export class EncounterDirector extends TidalStance {
     this.save();
   }
 
-  protected awardItem(item: ReturnType<typeof createItem>): void {
+  /** The bound key label for an action (#58 toasts name the real key). */
+  protected actionKey(action: 'inventory' | 'interact'): string {
+    return keyLabel(this.settings.get().controls.bindings[action]);
+  }
+
+  protected awardItem(item: Item, at?: THREE.Vector3): void {
     if (!this.pilgrim) return;
     const current = this.pilgrim.equipped[item.slot];
     const comparison = current ? itemScore(item) - itemScore(current) : 99;
@@ -577,24 +599,110 @@ export class EncounterDirector extends TidalStance {
         item.rarity === 'common' ? 3600 : 5200,
       );
       this.ui.markNewItems(0);
+      // The relic it replaced found no room: it waits on the ground.
+      if (result.overflow) this.leaveOnGround({ kind: 'gear', item: result.overflow }, at);
     } else if (result.action === 'stored') {
       this.ui.markNewItems(1);
       this.ui.toast(
         item.rarity,
-        'RELIC ADDED TO SATCHEL',
+        'RELIC ADDED TO BACKPACK',
         item.name,
-        'Press I to compare and equip.',
+        `Press ${this.actionKey('inventory')} to compare and equip.`,
         item.rarity === 'common' ? 3800 : 5400,
       );
       if (item.rarity !== 'common') {
         this.ui.showLoot(item, this.pilgrim.equipped[item.slot]);
       }
     } else {
-      this.ui.toast('common', 'SATCHEL FULL', 'The relic is lost to the grass', 'Discard something in your satchel.', 3800);
+      this.leaveOnGround({ kind: 'gear', item }, at);
     }
     this.ui.refreshPanels();
     this.ui.updateBadges();
     this.save();
+  }
+
+  /** #58: a consumable drop (stacks in the bag; a full bag leaves it on the ground). */
+  protected awardConsumable(id: ConsumableId, at?: THREE.Vector3, count = 1): void {
+    if (!this.pilgrim) return;
+    const overflow = this.pilgrim.addConsumable(id, count);
+    const meta = CONSUMABLES[id];
+    if (overflow > 0) {
+      this.leaveOnGround({ kind: 'consumable', id, count: overflow }, at);
+    } else {
+      let total = 0;
+      for (const entry of this.pilgrim.bag) if (entry.kind === 'consumable' && entry.id === id) total += entry.count;
+      this.ui.toast(meta.rarity, 'DRAUGHT GATHERED', meta.name, `${total} in your backpack · ${this.actionKey('inventory')} to open`, 2800);
+    }
+    this.ui.refreshPanels();
+    this.save();
+  }
+
+  private groundLootStore: GroundLoot | null = null;
+
+  protected get groundLoot(): GroundLoot {
+    if (!this.groundLootStore) {
+      const loot = new GroundLoot(this.scene);
+      this.groundLootStore = loot;
+      this.disposers.push(() => loot.dispose());
+    }
+    return this.groundLootStore;
+  }
+
+  /** #58: a full backpack leaves the drop where it fell, with a toast. */
+  protected leaveOnGround(entry: SavedBagEntry, at?: THREE.Vector3): void {
+    const n = this.groundLoot.count;
+    const base = at ?? this.playerPos;
+    // Spread piles on a golden-angle spiral so they never sit on one spot.
+    const angle = n * 2.39996;
+    const radius = at ? 0.4 : 1.4 + (n % 3) * 0.35;
+    const x = base.x + Math.cos(angle) * radius;
+    const z = base.z + Math.sin(angle) * radius;
+    this.groundLoot.drop(entry, x, this.world.heightAt(x, z), z);
+    const rarity = entry.kind === 'gear' ? entry.item.rarity : CONSUMABLES[entry.id].rarity;
+    this.ui.toast(
+      rarity,
+      'BACKPACK FULL',
+      `${pileName(entry)} waits in the grass`,
+      `Make room (${this.actionKey('inventory')}), then press ${this.actionKey('interact')} beside it.`,
+      4200,
+    );
+  }
+
+  /** #58: take a ground pile into the backpack (Interact beside it). */
+  protected pickUpLoot(id: number): boolean {
+    if (!this.pilgrim) return false;
+    const pile = this.groundLoot.list().find((p) => p.id === id);
+    if (!pile) return false;
+    const entry = pile.entry;
+    const bag = this.pilgrim.bag;
+    const fits =
+      bag.length < BAG_CAPACITY ||
+      (entry.kind === 'consumable' && bag.some((e) => e.kind === 'consumable' && e.id === entry.id && e.count < CONSUMABLES[entry.id].maxStack));
+    if (!fits) {
+      this.audio.ui();
+      this.ui.toast('common', 'BACKPACK FULL', 'No room to carry it', `Discard something first (${this.actionKey('inventory')}).`, 3000);
+      return false;
+    }
+    this.groundLoot.take(id);
+    if (entry.kind === 'gear') {
+      bag.push({ uid: entry.item.id, kind: 'gear', item: entry.item });
+      this.audio.pickup(RARITY_INDEX[entry.item.rarity]);
+      this.ui.toast(entry.item.rarity, 'RELIC TAKEN', entry.item.name, 'Stowed in your backpack.', 3000);
+      this.ui.markNewItems(1);
+    } else {
+      const overflow = this.pilgrim.addConsumable(entry.id, entry.count);
+      if (overflow > 0) this.groundLoot.drop({ kind: 'consumable', id: entry.id, count: overflow }, pile.x, pile.y, pile.z);
+      this.audio.pickup(1);
+    }
+    this.setInteractPrompt(null);
+    this.ui.refreshPanels();
+    this.ui.updateBadges();
+    this.save();
+    return true;
+  }
+
+  protected clearGroundLoot(): void {
+    this.groundLootStore?.clear();
   }
 
   protected enemySlotLabel(slot: string): string {
@@ -762,25 +870,132 @@ export class EncounterDirector extends TidalStance {
     this.save();
   }
 
-  protected equipItem(itemId: string): void {
+  protected equipItem(uid: string): void {
     if (!this.pilgrim) return;
-    const item = this.pilgrim.inventory.find((entry) => entry.id === itemId);
-    if (!item) return;
-    const replaced = this.pilgrim.equipFromInventory(itemId);
+    const result = this.pilgrim.equipFromBag(uid);
+    if (!result) return;
+    const { item, replaced } = result;
     this.audio.pickup(RARITY_INDEX[item.rarity]);
-    this.ui.toast(item.rarity, 'RELIC EQUIPPED', item.name, replaced ? `${replaced.name} returned to your satchel.` : 'A new shape of light.', 3800);
+    this.ui.toast(item.rarity, 'RELIC EQUIPPED', item.name, replaced ? `${replaced.name} returned to your backpack.` : 'A new shape of light.', 3800);
     this.ui.refreshPanels();
     this.ui.updateBadges();
     this.ui.updateVitals(this.pilgrim, this.inCombat);
     this.save();
   }
 
-  protected discardItem(itemId: string): void {
+  protected useItem(uid: string): void {
     if (!this.pilgrim) return;
-    this.pilgrim.discard(itemId);
+    const used = this.pilgrim.useFromBag(uid);
+    if (!used) {
+      this.audio.ui();
+      this.ui.toast('common', 'THE DRAUGHT WAITS', 'You are already whole', 'Keep it for a harder hour.', 2600);
+      return;
+    }
+    const meta = CONSUMABLES[used.id];
+    this.audio.pickup(1);
+    this.ui.toast(meta.rarity, 'DRAUGHT TAKEN', meta.name, `+${used.hp} Vitality · +${used.focus} Focus`, 2800);
+    this.ui.refreshPanels();
+    this.ui.updateVitals(this.pilgrim, this.inCombat);
+    this.save();
+  }
+
+  protected discardItem(uid: string): void {
+    if (!this.pilgrim) return;
+    if (!this.pilgrim.discard(uid)) return;
     this.audio.ui();
     this.ui.refreshPanels();
     this.save();
+  }
+
+  protected sortBag(): void {
+    if (!this.pilgrim) return;
+    this.pilgrim.sortBag();
+    this.audio.ui();
+    this.ui.refreshPanels();
+    this.save();
+  }
+
+  /** #58 debug surface: the backpack and the ground piles (loose types at the debug boundary). */
+  debugInventory(): {
+    state: () => unknown;
+    open: () => void;
+    award: (rarity?: string, slot?: string) => string;
+    draught: (count?: number) => void;
+    fill: (n?: number) => number;
+    clear: () => void;
+    equip: (uid: string) => void;
+    use: (uid: string) => void;
+    discard: (uid: string) => void;
+    sort: () => void;
+    select: (uid: string | null) => void;
+    pickUp: () => boolean;
+    autoEquip: (value: boolean) => void;
+    hurt: (hp: number) => void;
+  } {
+    const entries = (): unknown[] =>
+      (this.pilgrim?.bag ?? []).map((e) =>
+        e.kind === 'gear'
+          ? { uid: e.uid, kind: e.kind, name: e.item.name, rarity: e.item.rarity, slot: e.item.slot, score: itemScore(e.item), count: 1 }
+          : { uid: e.uid, kind: e.kind, id: e.id, name: CONSUMABLES[e.id].name, rarity: CONSUMABLES[e.id].rarity, count: e.count },
+      );
+    return {
+      state: () => ({
+        capacity: BAG_CAPACITY,
+        count: this.pilgrim?.bag.length ?? 0,
+        full: Boolean(this.pilgrim?.bagFull),
+        entries: entries(),
+        equipped: this.pilgrim
+          ? Object.fromEntries(
+              Object.entries(this.pilgrim.equipped).map(([slot, item]) => [slot, item ? { id: item.id, name: item.name, score: itemScore(item) } : null]),
+            )
+          : {},
+        hp: this.pilgrim?.hp ?? 0,
+        maxHp: this.pilgrim?.stats.maxHp ?? 0,
+        autoEquip: this.pilgrim?.autoEquip ?? false,
+        open: Boolean(document.getElementById('panel-gear')?.classList.contains('is-visible')),
+        panelOpen: this.ui.hasOpenPanel(),
+        selected: this.ui.bag.selection,
+        confirming: this.ui.bag.confirmingDiscard,
+        ground: this.groundLoot.list().map((p) => ({ id: p.id, name: pileName(p.entry), x: p.x, z: p.z })),
+        prompt: this.currentInteractTarget?.label ?? null,
+      }),
+      open: () => this.ui.togglePanel('gear'),
+      award: (rarity = 'common', slot) => {
+        const item = createItem({ minRarity: rarity as Item['rarity'], level: this.pilgrim?.level ?? 1, slot: slot as Item['slot'] | undefined });
+        this.awardItem(item);
+        return item.id;
+      },
+      draught: (count = 1) => this.awardConsumable('draught', undefined, count),
+      fill: (n = BAG_CAPACITY) => {
+        let added = 0;
+        while (this.pilgrim && added < n && this.pilgrim.bag.length < BAG_CAPACITY) {
+          const item = createItem({ level: 1 });
+          this.pilgrim.bag.push({ uid: item.id, kind: 'gear', item });
+          added += 1;
+        }
+        this.ui.refreshPanels();
+        return added;
+      },
+      clear: () => {
+        if (this.pilgrim) this.pilgrim.bag.length = 0;
+        this.ui.refreshPanels();
+      },
+      equip: (uid) => this.equipItem(uid),
+      use: (uid) => this.useItem(uid),
+      discard: (uid) => this.discardItem(uid),
+      sort: () => this.sortBag(),
+      select: (uid) => this.ui.bag.select(uid),
+      autoEquip: (value) => this.setAutoEquip(value),
+      hurt: (hp) => {
+        if (!this.pilgrim) return;
+        this.pilgrim.hp = Math.max(1, Math.min(this.pilgrim.stats.maxHp, hp));
+        this.ui.updateVitals(this.pilgrim, this.inCombat);
+      },
+      pickUp: () => {
+        const pile = this.groundLoot.nearest(this.playerPos.x, this.playerPos.z, 2.4);
+        return pile ? this.pickUpLoot(pile.id) : false;
+      },
+    };
   }
 
   protected unlockSkill(skillId: SkillId): void {

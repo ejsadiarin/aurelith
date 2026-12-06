@@ -1,0 +1,242 @@
+/**
+ * The backpack (#58): one ordered list of bag entries, pure and testable.
+ *
+ * A gear entry is one relic (never stacks); a consumable entry is a stack of
+ * up to `maxStack`. Each entry takes one of `BAG_CAPACITY` grid slots. Quest
+ * keepsakes (the kindled Halo Stones) are derived from the journey state and
+ * never take a slot. Saved as `bag` (save v8); older saves carry `inventory`
+ * (gear only, ≤ 12) and migrate through `bagFromLegacy`.
+ */
+import { ITEM_SLOTS, RARITY_META, SLOT_META, itemScore } from './content';
+import type { Item, ItemSlot, Rarity, SavedBagEntry } from './types';
+
+export type { SavedBagEntry };
+
+export const BAG_CAPACITY = 30;
+
+export type ConsumableId = 'draught';
+
+export interface ConsumableMeta {
+  id: ConsumableId;
+  name: string;
+  rarity: Rarity;
+  maxStack: number;
+  /** Fractions of max HP / Focus restored on use. */
+  heal: number;
+  focus: number;
+  icon: string;
+  flavor: string;
+}
+
+export const CONSUMABLES: Record<ConsumableId, ConsumableMeta> = {
+  draught: {
+    id: 'draught',
+    name: 'Sunwell Draught',
+    rarity: 'rare',
+    maxStack: 5,
+    heal: 0.4,
+    focus: 0.4,
+    icon: 'i-draught',
+    flavor: 'Well water left an hour in the last light. It tastes of warm stone.',
+  },
+};
+
+export type BagEntry =
+  | { uid: string; kind: 'gear'; item: Item }
+  | { uid: string; kind: 'consumable'; id: ConsumableId; count: number };
+
+let stackSeq = 0;
+function stackUid(): string {
+  stackSeq += 1;
+  return `stack-${stackSeq}`;
+}
+
+export function gearEntry(item: Item): BagEntry {
+  return { uid: item.id, kind: 'gear', item };
+}
+
+export function isConsumableId(value: unknown): value is ConsumableId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(CONSUMABLES, value);
+}
+
+export function entryRarity(entry: BagEntry): Rarity {
+  return entry.kind === 'gear' ? entry.item.rarity : CONSUMABLES[entry.id].rarity;
+}
+
+export function entryName(entry: BagEntry): string {
+  return entry.kind === 'gear' ? entry.item.name : CONSUMABLES[entry.id].name;
+}
+
+export function entryCount(entry: BagEntry): number {
+  return entry.kind === 'gear' ? 1 : entry.count;
+}
+
+/** Add one relic; false when every slot is taken. */
+export function addGear(bag: BagEntry[], item: Item, capacity = BAG_CAPACITY): boolean {
+  if (bag.length >= capacity) return false;
+  bag.push(gearEntry(item));
+  return true;
+}
+
+/**
+ * Add `count` of a consumable: top up existing stacks first, then open new
+ * slots. Returns how many went in and how many did not fit.
+ */
+export function addStack(
+  bag: BagEntry[],
+  id: ConsumableId,
+  count: number,
+  capacity = BAG_CAPACITY,
+): { added: number; overflow: number } {
+  const max = CONSUMABLES[id].maxStack;
+  let left = Math.max(0, Math.floor(count));
+  const start = left;
+  for (const entry of bag) {
+    if (left <= 0) break;
+    if (entry.kind !== 'consumable' || entry.id !== id || entry.count >= max) continue;
+    const take = Math.min(max - entry.count, left);
+    entry.count += take;
+    left -= take;
+  }
+  while (left > 0 && bag.length < capacity) {
+    const take = Math.min(max, left);
+    bag.push({ uid: stackUid(), kind: 'consumable', id, count: take });
+    left -= take;
+  }
+  return { added: start - left, overflow: left };
+}
+
+/** Would `count` more of a consumable fit? */
+export function stackRoom(bag: readonly BagEntry[], id: ConsumableId, capacity = BAG_CAPACITY): number {
+  const max = CONSUMABLES[id].maxStack;
+  let room = (capacity - bag.length) * max;
+  for (const entry of bag) if (entry.kind === 'consumable' && entry.id === id) room += max - entry.count;
+  return Math.max(0, room);
+}
+
+export function findEntry(bag: readonly BagEntry[], uid: string): BagEntry | undefined {
+  return bag.find((entry) => entry.uid === uid);
+}
+
+/** Remove a whole entry (a relic or a full stack). */
+export function removeEntry(bag: BagEntry[], uid: string): BagEntry | null {
+  const index = bag.findIndex((entry) => entry.uid === uid);
+  if (index < 0) return null;
+  return bag.splice(index, 1)[0];
+}
+
+/** Take one from a stack (the slot empties at zero); false if not a stack. */
+export function takeOne(bag: BagEntry[], uid: string): boolean {
+  const index = bag.findIndex((entry) => entry.uid === uid);
+  if (index < 0) return false;
+  const entry = bag[index];
+  if (entry.kind !== 'consumable' || entry.count <= 0) return false;
+  entry.count -= 1;
+  if (entry.count <= 0) bag.splice(index, 1);
+  return true;
+}
+
+const RARITY_RANK: Record<Rarity, number> = { common: 0, rare: 1, epic: 2, legendary: 3 };
+
+/**
+ * Sort in place: relics first (staff, raiment, circlet, relic; rarer and
+ * stronger first), then consumables with partial stacks merged.
+ */
+export function sortBag(bag: BagEntry[]): void {
+  const merged: BagEntry[] = [];
+  const totals = new Map<ConsumableId, number>();
+  for (const entry of bag) {
+    if (entry.kind === 'gear') merged.push(entry);
+    else totals.set(entry.id, (totals.get(entry.id) ?? 0) + entry.count);
+  }
+  merged.sort((a, b) => {
+    if (a.kind !== 'gear' || b.kind !== 'gear') return 0;
+    const slot = SLOT_META[a.item.slot].order - SLOT_META[b.item.slot].order;
+    if (slot) return slot;
+    const rarity = RARITY_RANK[b.item.rarity] - RARITY_RANK[a.item.rarity];
+    if (rarity) return rarity;
+    const score = itemScore(b.item) - itemScore(a.item);
+    if (score) return score;
+    return a.item.name.localeCompare(b.item.name);
+  });
+  // Keep the existing stack uids where possible so a selection survives a sort.
+  const stacks = bag.filter((entry): entry is Extract<BagEntry, { kind: 'consumable' }> => entry.kind === 'consumable');
+  for (const id of Object.keys(CONSUMABLES) as ConsumableId[]) {
+    let total = totals.get(id) ?? 0;
+    const max = CONSUMABLES[id].maxStack;
+    const reuse = stacks.filter((entry) => entry.id === id);
+    while (total > 0) {
+      const count = Math.min(max, total);
+      const prior = reuse.shift();
+      merged.push({ uid: prior?.uid ?? stackUid(), kind: 'consumable', id, count });
+      total -= count;
+    }
+  }
+  bag.length = 0;
+  for (const entry of merged) bag.push(entry);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+export function sanitizeItem(raw: unknown): Item | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Partial<Item>;
+  if (typeof item.id !== 'string' || typeof item.name !== 'string') return null;
+  if (!ITEM_SLOTS.includes(item.slot as ItemSlot)) return null;
+  if (!Object.prototype.hasOwnProperty.call(RARITY_META, item.rarity as string)) return null;
+  return {
+    id: item.id,
+    name: item.name,
+    slot: item.slot as ItemSlot,
+    rarity: item.rarity as Item['rarity'],
+    level: isFiniteNumber(item.level) ? item.level : 1,
+    power: isFiniteNumber(item.power) ? item.power : 0,
+    hp: isFiniteNumber(item.hp) ? item.hp : 0,
+    mana: isFiniteNumber(item.mana) ? item.mana : 0,
+    crit: isFiniteNumber(item.crit) ? item.crit : 0,
+    haste: isFiniteNumber(item.haste) ? item.haste : 0,
+    move: isFiniteNumber(item.move) ? item.move : 0,
+    flavor: typeof item.flavor === 'string' ? item.flavor : '',
+  };
+}
+
+/** Rebuild a bag from saved entries: drops junk, duplicate relic ids and overflow. */
+export function sanitizeBag(raw: unknown, capacity = BAG_CAPACITY): BagEntry[] {
+  const bag: BagEntry[] = [];
+  if (!Array.isArray(raw)) return bag;
+  const seen = new Set<string>();
+  for (const value of raw) {
+    if (bag.length >= capacity) break;
+    if (!value || typeof value !== 'object') continue;
+    const entry = value as Partial<SavedBagEntry> & { item?: unknown; id?: unknown; count?: unknown };
+    if (entry.kind === 'gear') {
+      const item = sanitizeItem(entry.item);
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      bag.push(gearEntry(item));
+    } else if (entry.kind === 'consumable' && isConsumableId(entry.id) && isFiniteNumber(entry.count)) {
+      const count = Math.min(CONSUMABLES[entry.id].maxStack, Math.floor(entry.count));
+      if (count > 0) bag.push({ uid: stackUid(), kind: 'consumable', id: entry.id, count });
+    }
+  }
+  return bag;
+}
+
+/** v1–v7 kept a gear-only `inventory` (≤ 12 relics). */
+export function bagFromLegacy(inventory: unknown): SavedBagEntry[] {
+  if (!Array.isArray(inventory)) return [];
+  const out: SavedBagEntry[] = [];
+  for (const raw of inventory) {
+    const item = sanitizeItem(raw);
+    if (item) out.push({ kind: 'gear', item });
+  }
+  return out.slice(0, BAG_CAPACITY);
+}
+
+export function serializeBag(bag: readonly BagEntry[]): SavedBagEntry[] {
+  return bag.map((entry) =>
+    entry.kind === 'gear' ? { kind: 'gear', item: { ...entry.item } } : { kind: 'consumable', id: entry.id, count: entry.count },
+  );
+}

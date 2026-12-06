@@ -23,7 +23,8 @@ import {
   itemScore,
   statLines,
 } from '../game/content';
-import { INVENTORY_SIZE, type Pilgrim } from '../game/Pilgrim';
+import type { Pilgrim } from '../game/Pilgrim';
+import { BackpackView } from './Backpack';
 import { CLASS_ORDER, HERO_CLASSES } from '../game/classes';
 import { HEROES, HERO_ORDER } from '../game/heroes';
 import {
@@ -94,6 +95,10 @@ export interface UICallbacks {
   onAutoEquipChanged: (value: boolean) => void;
   onEquipItem: (itemId: string) => void;
   onDiscardItem: (itemId: string) => void;
+  /** #58: drink a consumable stack from the backpack (by bag uid). */
+  onUseItem: (uid: string) => void;
+  /** #58: sort the backpack. */
+  onSortBag: () => void;
   onUnlockSkill: (skillId: SkillId) => void;
   /** #25: put an art in an art slot (0–5 = keys 5–0). */
   onLoadout: (slot: number, art: SpellId) => void;
@@ -267,9 +272,7 @@ export class UI {
   private readonly skillNodes = byId('skill-nodes');
   private readonly skillLines = byId<SVGSVGElement>('skill-lines');
   private readonly equippedList = byId('equipped-list');
-  private readonly inventoryGrid = byId('inventory-grid');
-  private readonly inventoryEmpty = byId('inventory-empty');
-  private readonly inventoryCount = byId('inventory-count');
+  private backpack!: BackpackView;
   private readonly statsList = byId('stats-list');
   private readonly attunementList = byId('attunement-list');
   private readonly gearScore = byId('gear-score');
@@ -748,6 +751,10 @@ export class UI {
       if (chip) chip.textContent = spells.interact;
     }
     if (spells.jump) this.btnJump.title = `Jump — ${spells.jump}`;
+    if (spells.inventory) {
+      this.backpack.setKeyLabel(spells.inventory);
+      byId('btn-gear').title = `Backpack — ${spells.inventory}${spells.gear ? ` · ${spells.gear}` : ''}`;
+    }
     if (spells.dash) this.btnDash.title = `Dash — ${spells.dash}`;
     this.tidalKeyLabels = tidal.slice();
     this.tidalButtons.forEach((button, index) => {
@@ -968,18 +975,25 @@ export class UI {
   }
 
   private bindInventory(): void {
-    this.inventoryGrid.addEventListener('click', (event) => {
-      const target = event.target as HTMLElement;
-      const equipButton = target.closest<HTMLButtonElement>('[data-equip]');
-      if (equipButton?.dataset.equip) {
-        this.callbacks.onEquipItem(equipButton.dataset.equip);
-        return;
-      }
-      const discardButton = target.closest<HTMLButtonElement>('[data-discard]');
-      if (discardButton?.dataset.discard) {
-        this.callbacks.onDiscardItem(discardButton.dataset.discard);
-      }
-    });
+    this.backpack = new BackpackView(
+      byId('inventory-grid'),
+      byId('bag-keepsakes'),
+      byId('bag-detail'),
+      byId('inventory-count'),
+      this.equippedList,
+      byId('btn-bag-sort'),
+      {
+        onEquip: (uid) => this.callbacks.onEquipItem(uid),
+        onUse: (uid) => this.callbacks.onUseItem(uid),
+        onDiscard: (uid) => this.callbacks.onDiscardItem(uid),
+        onSort: () => this.callbacks.onSortBag(),
+      },
+    );
+  }
+
+  /** #58: the backpack grid (debug/check surface). */
+  get bag(): BackpackView {
+    return this.backpack;
   }
 
   private buildSkillLines(): void {
@@ -1115,6 +1129,7 @@ export class UI {
       if (!this.openPanelName) this.panelScrim.classList.add('hidden');
     }, 340);
     document.body.classList.remove('panel-open');
+    this.backpack.close();
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (notify) this.callbacks.onPanelClosed();
   }
@@ -2037,13 +2052,13 @@ export class UI {
       .map((slot) => {
         const item = pilgrim.equipped[slot];
         if (!item) {
-          return `<div class="equipped-row is-empty">
+          return `<div class="equipped-row is-empty" data-slot="${slot}">
             <span class="equipped-icon"><svg><use href="#${SLOT_META[slot].icon}"></use></svg></span>
             <div class="equipped-copy"><p class="relic-slot">${SLOT_META[slot].label}</p><p class="equipped-empty">Nothing carried</p></div>
           </div>`;
         }
         const meta = RARITY_META[item.rarity];
-        return `<article class="equipped-row rarity-${item.rarity}" style="--rarity:${meta.color}" title="${escapeHtml(item.flavor)}">
+        return `<article class="equipped-row rarity-${item.rarity}" data-slot="${slot}" style="--rarity:${meta.color}" title="${escapeHtml(item.flavor)}">
           <span class="equipped-icon"><svg><use href="#${SLOT_META[slot].icon}"></use></svg></span>
           <div class="equipped-copy">
             <p class="relic-slot">${SLOT_META[slot].label} · ${meta.label}</p>
@@ -2055,36 +2070,7 @@ export class UI {
       })
       .join('');
 
-    this.inventoryGrid.innerHTML = pilgrim.inventory
-      .map((item) => {
-        const meta = RARITY_META[item.rarity];
-        const current = pilgrim.equipped[item.slot];
-        const lines = statLines(item)
-          .map((line) => {
-            const currentValue = current ? (current[line.key as keyof Item] as number) : 0;
-            const numeric = Number(line.value.replace('+', '').replace('%', ''));
-            const delta = numeric - currentValue;
-            return `<span class="${delta > 0 ? 'up' : delta < 0 ? 'down' : 'same'}">${line.label} <strong>${line.value}</strong></span>`;
-          })
-          .join('');
-        return `<article class="relic-card rarity-${item.rarity}" style="--rarity:${meta.color}" title="${escapeHtml(item.flavor)}">
-          <div class="relic-card-head">
-            <span class="relic-icon"><svg><use href="#${SLOT_META[item.slot].icon}"></use></svg></span>
-            <span class="relic-card-score">${itemScore(item)}</span>
-          </div>
-          <p class="relic-slot">${meta.label} ${SLOT_META[item.slot].label}</p>
-          <h4>${escapeHtml(item.name)}</h4>
-          <div class="relic-stat-lines">${lines}</div>
-          <div class="relic-card-actions">
-            <button class="relic-equip" data-equip="${escapeHtml(item.id)}" type="button">Equip</button>
-            <button class="relic-discard" data-discard="${escapeHtml(item.id)}" type="button" aria-label="Discard ${escapeHtml(item.name)}">Discard</button>
-          </div>
-        </article>`;
-      })
-      .join('');
-
-    this.inventoryEmpty.classList.toggle('hidden', pilgrim.inventory.length > 0);
-    this.inventoryCount.textContent = `${pilgrim.inventory.length} / ${INVENTORY_SIZE}`;
+    this.backpack.render(pilgrim);
     this.autoEquipToggle.checked = pilgrim.autoEquip;
 
     const stats: [string, string][] = [
