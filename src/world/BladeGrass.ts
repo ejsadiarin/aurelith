@@ -17,8 +17,10 @@ import type { RegionId } from './regions';
  *   until then they carry no grass.
  * - Scars: the vertex shader reads the terrain's damage field (#18), so
  *   craters and cuts leave bare earth at once.
- * - Trample: up to PUSHERS discs (the hero, nearby enemies) bend blades away
- *   and flatten them; anything airborne leaves the grass alone.
+ * - Discs: up to PUSHERS trample discs (the hero, nearby enemies) plus one
+ *   attractor (#51), each with a signed strength: positive pushes blades away
+ *   from the centre and flattens them (trample; anything airborne leaves the
+ *   grass alone), negative pulls them in toward it (Dawnbringer's gather).
  * - Edge: blades shrink to nothing toward RADIUS, fading into the terrain.
  */
 
@@ -30,6 +32,9 @@ const WINDOW = 128;
 const BLADES = 5040;
 const FAR_FRACTION = 0.34;
 const PUSHERS = 6;
+/** The attractor's slot, after the trample discs. */
+const ATTRACTOR = PUSHERS;
+const DISCS = PUSHERS + 1;
 /** Cells (re)computed per frame, and the time cap on that work (ms). */
 const CELL_BUDGET = 1400;
 const CELL_MS = 1.5;
@@ -97,6 +102,44 @@ function linear(hex: number): string {
   return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 }
 
+/**
+ * CPU mirror of one disc in the blade shader (#51), for tests and tuning:
+ * the tip offset (xz, written to `out`) a disc at distance (dx, dz) from the
+ * blade root adds, for a blade of `height`. Positive `strength` bends away
+ * from the centre, negative toward it; returns the weight |k·strength| that
+ * also lowers the tip.
+ */
+export function discBend(out: { x: number; z: number }, dx: number, dz: number, radius: number, strength: number, height: number): number {
+  out.x = 0;
+  out.z = 0;
+  if (radius < 0.001) return 0;
+  const dl = Math.hypot(dx, dz);
+  const t = Math.min(1, Math.max(0, (dl - radius * 0.35) / (radius * 0.65)));
+  const k = (1 - t * t * (3 - 2 * t)) * strength;
+  if (dl > 0.001) {
+    out.x = (dx / dl) * k * height * 0.9;
+    out.z = (dz / dl) * k * height * 0.9;
+  }
+  return Math.abs(k);
+}
+
+/** An underdamped spring state (#51): value and velocity. */
+export interface Spring {
+  x: number;
+  v: number;
+}
+
+/**
+ * Step an underdamped spring toward `target` (stiffness `k`, damping `c`),
+ * semi-implicit Euler with dt clamped for stability. Blades released from the
+ * gather whip back just past upright and settle.
+ */
+export function springStep(s: Spring, target: number, dt: number, k = 70, c = 9): void {
+  const h = Math.min(dt, 1 / 20);
+  s.v += ((target - s.x) * k - s.v * c) * h;
+  s.x += s.v * h;
+}
+
 const _frustum = new THREE.Frustum();
 const _proj = new THREE.Matrix4();
 const _sphere = new THREE.Sphere();
@@ -120,11 +163,11 @@ export class BladeGrass {
   private queueHead = 0;
   private dirtyTexture = false;
   private framesSinceUpload = 0;
-  private readonly pushers: Float32Array = new Float32Array(PUSHERS * 4);
   private readonly uniforms = {
     uGrassData: { value: null as unknown as THREE.Texture },
     uFocus: { value: new THREE.Vector3() },
     uPush: { value: [] as THREE.Vector4[] },
+    uPushS: { value: new Array<number>(DISCS).fill(1) },
     uDamage: { value: null as unknown as THREE.Texture },
     uDamageT: { value: new THREE.Vector4() },
   };
@@ -144,7 +187,7 @@ export class BladeGrass {
     this.uniforms.uGrassData.value = this.texture;
     this.uniforms.uDamage.value = ground.damage.texture;
     this.uniforms.uDamageT.value = ground.damage.transform;
-    for (let i = 0; i < PUSHERS; i++) this.uniforms.uPush.value.push(new THREE.Vector4(0, 0, 0, -1e4));
+    for (let i = 0; i < DISCS; i++) this.uniforms.uPush.value.push(new THREE.Vector4(0, 0, 0, -1e4));
 
     this.material = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide, dithering: true });
     const u = this.uniforms;
@@ -155,7 +198,8 @@ export class BladeGrass {
         uniform float uWindStrength;
         uniform sampler2D uGrassData;
         uniform vec3 uFocus;
-        uniform vec4 uPush[${PUSHERS}];
+        uniform vec4 uPush[${DISCS}];
+        uniform float uPushS[${DISCS}];
         uniform sampler2D uDamage;
         uniform vec4 uDamageT;
         attribute vec4 aBlade;
@@ -196,15 +240,17 @@ export class BladeGrass {
           float gust = (sin(phase) * 0.7 + sin(phase * 1.73 + 1.7) * 0.3) * uWindStrength;
           vec2 bend = leanDir * height + vec2(gust, cos(phase * 0.83 + 0.6) * 0.55 * uWindStrength) * height * 0.32;
           float up = height;
-          for (int i = 0; i < ${PUSHERS}; i++) {
+          for (int i = 0; i < ${DISCS}; i++) {
             vec4 q = uPush[i];
-            vec2 d = root - q.xy;
             float r = q.z;
+            if (r < 0.001) continue;
+            vec2 d = root - q.xy;
             float dl = length(d);
             float onGround = 1.0 - smoothstep(0.6, 2.4, q.w - cell.r);
-            float k = (1.0 - smoothstep(r * 0.35, r, dl)) * onGround * step(0.001, r);
+            // Signed: > 0 tramples (bend away, flatten), < 0 pulls toward the centre.
+            float k = (1.0 - smoothstep(r * 0.35, r, dl)) * onGround * uPushS[i];
             bend += (dl > 0.001 ? d / dl : side) * k * height * 0.9;
-            up *= 1.0 - k * 0.7;
+            up *= 1.0 - abs(k) * 0.7;
           }
           p.xz += bend;
           p.y += up;
@@ -264,6 +310,17 @@ export class BladeGrass {
   setPusher(index: number, x: number, y: number, z: number, radius: number): void {
     if (index >= PUSHERS) return;
     this.uniforms.uPush.value[index].set(x, z, radius, y);
+  }
+
+  /**
+   * The attractor disc (#51): `strength` < 0 pulls blades within `radius` in
+   * toward (x, z), > 0 pushes them away; 0 (or radius 0) switches it off.
+   * `y` is the ground under the centre.
+   */
+  setAttractor(x: number, y: number, z: number, radius: number, strength: number): void {
+    const off = Math.abs(strength) < 1e-3;
+    this.uniforms.uPush.value[ATTRACTOR].set(x, z, off ? 0 : radius, y);
+    this.uniforms.uPushS.value[ATTRACTOR] = strength;
   }
 
   clearPushers(from: number): void {

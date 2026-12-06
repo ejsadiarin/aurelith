@@ -29,7 +29,7 @@ import { applyZoneBounds } from './bounds';
 import { Veil } from './Veil';
 import { installHeightFog } from './HeightFog';
 import { NatureKit } from './scatter/NatureKit';
-import { BladeGrass } from './BladeGrass';
+import { BladeGrass, springStep, type Spring } from './BladeGrass';
 import { smoothstep } from './noise';
 import { ScatterField } from './scatter/ScatterField';
 import { scatter, scatterChecksum, type ScatterSampler } from './scatter/rules';
@@ -81,6 +81,8 @@ const SHADOW_TIERS = {
   ultra: { size: 4096, radius: 96, softness: 2.6 },
 } as const;
 const ENVIRONMENT_INTENSITY = 0.5;
+/** #51: Dawnbringer's gather pulls the blade grass in from this far (m). */
+const GATHER_PULL_RADIUS = 12;
 const SHADOW_MAP_SIZE = 2048;
 
 /**
@@ -139,6 +141,8 @@ export class World {
   /** #25 Dawnbringer: the valley gives up its light (0..1) and the grass bends to the hero. */
   private gloom = 0;
   private gather = 0;
+  /** #51: the gather's pull on the grass (signed attractor strength) as a spring. */
+  private readonly grassPull: Spring = { x: 0, v: 0 };
   private readonly sceneRef: THREE.Scene;
   private readonly sunTarget = new THREE.Object3D();
   private readonly sunDir = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
@@ -479,7 +483,7 @@ export class World {
 
   /**
    * #25 Dawnbringer: dim the sun and the sky light (0 = normal, 1 = the valley's
-   * light all drawn into the sphere) and flatten the grass around the hero.
+   * light all drawn into the sphere) and bend the grass in toward the hero (#51).
    */
   setGloom(amount: number, gather = amount): void {
     const g = THREE.MathUtils.clamp(amount, 0, 1);
@@ -1041,7 +1045,13 @@ export class World {
       this.atmosphere.update(elapsed);
       this.destruction.update(dt, elapsed);
       this.scatterField?.update(this.viewCamera ? this.viewCamera.position : focus);
-      this.grass.setPusher(0, focus.x, focus.y, focus.z, 0.95 + this.gather * 7);
+      this.grass.setPusher(0, focus.x, focus.y, focus.z, 0.95);
+      // #51: while Dawnbringer gathers, the grass within GATHER_PULL_RADIUS leans in
+      // toward the hero, harder as the charge grows, and springs back on release.
+      const pull = this.grassPull;
+      springStep(pull, this.gather > 0 ? -(0.3 + 0.7 * this.gather) : 0, dt);
+      if (Math.abs(pull.x) < 1e-3 && Math.abs(pull.v) < 1e-3) pull.x = pull.v = 0;
+      this.grass.setAttractor(focus.x, this.heightAt(focus.x, focus.z), focus.z, GATHER_PULL_RADIUS, pull.x);
       this.grass.update(focus, this.viewCamera);
       this.villagers.update(dt, elapsed, focus);
       this.fires.update(dt, elapsed);
