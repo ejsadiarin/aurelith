@@ -1,6 +1,7 @@
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { VfxKit } from './vfx/kit/VfxKit';
+import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
 import { createVfxTextures, VfxTextures } from './vfx/textures';
 import { Particle, ParticleField, ShardField } from './vfx/Particles';
@@ -508,6 +509,8 @@ export class SpellVfx {
 
   /** #16: pooled shader primitives behind the signature arts. */
   readonly kit: VfxKit;
+  /** The screen-drawn Cleave's slash along the player's stroke. */
+  readonly strokeSlash: StrokeSlash;
   private slashCount = 0;
 
   constructor(scene: THREE.Scene) {
@@ -515,6 +518,7 @@ export class SpellVfx {
     this.root.name = 'SpellVfx';
     scene.add(this.root);
     this.kit = new VfxKit(scene);
+    this.strokeSlash = new StrokeSlash(scene);
 
     this.tex = createVfxTextures();
     this.ringGeo = new THREE.PlaneGeometry(1, 1);
@@ -610,6 +614,7 @@ export class SpellVfx {
     this.updatePillars(step, elapsed);
     this.updateStorms(step, elapsed);
     this.updateOrbs(step);
+    this.strokeSlash.update(step);
     this.updateChargeOrb(step, elapsed);
     this.updateTidalAura(step, elapsed);
     this.updateFlightStreaks(step, elapsed);
@@ -4668,6 +4673,7 @@ export class SpellVfx {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.strokeSlash.dispose();
     this.kit.dispose();
 
     for (const r of this.rings) {

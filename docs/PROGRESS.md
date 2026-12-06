@@ -5,6 +5,23 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## The Cleave slash follows the drawn line (owner request)
+
+Requested with reference shots: the blade line should follow the stroke the player draws.
+
+- On the cut, a white-hot line with a golden glow is laid exactly along the stroke.
+  - It sweeps from the stroke's first point to its last in 0.11 s, overshoots both ends by 12 %, and flares a four-point star at the tip.
+  - It holds for 0.2 s, then thins and fades by 0.72 s.
+- It sits at one depth from the eye: the median distance to what the stroke touched, objects first. From the eye it covers the drawn line, and as a sheet in the world two quick strokes cross as an X.
+- It draws over the scene like the stroke itself (additive, no depth test). Pool of 4, one draw each, no allocation per frame (`src/visuals/vfx/StrokeSlash.ts`).
+- The in-progress stroke uses the same white-gold palette instead of pink.
+
+**Verified:** `scripts/slash-shots.ts` (real mouse, GPU) shows both strokes' slashes and the X. Gates: smoke, aim, vfx and voxel (its real-mouse stroke cuts) pass.
+
+![](shots/cleave-slash/cross.jpg)
+
+---
+
 ## #27 (part 1) The forest Cleave stutter: 190 ms → 65 ms ✅
 
 A Cleave through 15 grove trees froze the game for 180–195 ms (`slice:check`, valley, GPU, fps cap 60), failing the 100 ms limit. A CPU profile of that frame and a WebGL hook (which program links, and for which object) found four causes:

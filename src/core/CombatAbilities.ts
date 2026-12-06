@@ -1267,20 +1267,21 @@ export class CombatAbilities extends PlayerController {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(4, 12, 16, 0.82)';
-    ctx.lineWidth = 10;
+    // The same white-hot line and golden glow the slash will have.
+    ctx.strokeStyle = 'rgba(40, 22, 6, 0.38)';
+    ctx.lineWidth = 7;
     trace();
-    ctx.strokeStyle = 'rgba(242, 168, 210, 0.24)';
-    ctx.lineWidth = 16;
-    ctx.shadowColor = 'rgba(242, 168, 210, 0.75)';
+    ctx.strokeStyle = 'rgba(255, 181, 74, 0.28)';
+    ctx.lineWidth = 14;
+    ctx.shadowColor = 'rgba(255, 181, 74, 0.85)';
     ctx.shadowBlur = 18;
     trace();
-    ctx.shadowBlur = 9;
-    ctx.strokeStyle = 'rgba(255, 226, 244, 0.94)';
-    ctx.lineWidth = 2.4;
+    ctx.shadowBlur = 8;
+    ctx.strokeStyle = 'rgba(255, 246, 226, 0.96)';
+    ctx.lineWidth = 2.2;
     trace();
     const tip = points[points.length - 1];
-    ctx.fillStyle = 'rgba(255, 244, 250, 0.95)';
+    ctx.fillStyle = 'rgba(255, 250, 238, 0.96)';
     ctx.beginPath();
     ctx.arc(tip.x, tip.y, 5, 0, Math.PI * 2);
     ctx.fill();
@@ -1393,6 +1394,7 @@ export class CombatAbilities extends PlayerController {
         enemy.slowFactor = Math.min(enemy.slowFactor, 0.72);
         enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
       }
+      this.strokeSlashVfx(samples, eye);
       const cuts = this.world.sliceStroke(samples, eye);
       if (this.lastCleaveStroke) this.lastCleaveStroke.cuts = cuts;
       // Where the stroke met only ground, the ground carries a thin score.
@@ -1414,8 +1416,23 @@ export class CombatAbilities extends PlayerController {
     });
   }
 
+  /**
+   * The blade line along the drawn stroke: one depth from the eye (the median
+   * distance to what the stroke touched, objects first), so from the eye it
+   * covers the line the player drew and two strokes cross as an X.
+   */
+  private strokeSlashVfx(samples: StrokeSample[], eye: THREE.Vector3): void {
+    const directions = samples.map((s) => new THREE.Vector3(s.x - eye.x, s.y - eye.y, s.z - eye.z).normalize());
+    const touched = samples.filter((s) => s.hit === 2);
+    const pool = touched.length > 0 ? touched : samples.filter((s) => s.hit === 1);
+    const distances = pool.map((s) => Math.hypot(s.x - eye.x, s.y - eye.y, s.z - eye.z)).sort((a, b) => a - b);
+    const depth = THREE.MathUtils.clamp(distances[distances.length >> 1] ?? 20, 4, 90);
+    this.vfx.strokeSlash.slash(eye, directions, depth, this.camera.quaternion);
+    if (this.lastCleaveStroke) this.lastCleaveStroke.slash = { depth, active: this.vfx.strokeSlash.active };
+  }
+
   /** #55 harness: the last screen-drawn Cleave. */
-  protected lastCleaveStroke: { samples: StrokeSample[]; eye: { x: number; y: number; z: number }; cuts: number } | null = null;
+  protected lastCleaveStroke: { samples: StrokeSample[]; eye: { x: number; y: number; z: number }; cuts: number; slash?: { depth: number; active: number } } | null = null;
 
   protected enemiesAlongPath(points: THREE.Vector3[], width: number): Enemy[] {
     return resolveAlongPath(this.enemies.all, points, width);
