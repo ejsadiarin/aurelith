@@ -99,6 +99,85 @@ async function main(): Promise<void> {
     const slab = (await debug<VoxelInfo[]>(page, '__a.voxels.info()'))[0];
     ok(`Training slab is a voxel volume: ${slab.chunks} chunks, ${slab.triangles} triangles, ${(slab.bytes / 1e6).toFixed(2)} MB, ${slab.solid} m³ solid`);
 
+    // ---- 0. #55: a real-mouse horizontal stroke across the slab and a tree row --------------
+    {
+      interface Stroke { samples: Array<{ x: number; y: number; z: number; hit: number }>; eye: { x: number; y: number; z: number }; cuts: number }
+      const drawStroke = async (from: number[], to: number[]): Promise<Stroke | null> => {
+        await page.keyboard.press('KeyZ');
+        await page.waitForTimeout(150);
+        const a = await debug<{ clientX: number; clientY: number } | null>(page, `__a.aim.project(${from[0]}, ${from[1]}, ${from[2]})`);
+        const b = await debug<{ clientX: number; clientY: number } | null>(page, `__a.aim.project(${to[0]}, ${to[1]}, ${to[2]})`);
+        if (!a || !b) return null;
+        await page.mouse.move(a.clientX, a.clientY);
+        await page.mouse.down();
+        for (let i = 1; i <= 24; i++) await page.mouse.move(a.clientX + ((b.clientX - a.clientX) * i) / 24, a.clientY + ((b.clientY - a.clientY) * i) / 24);
+        await page.mouse.up();
+        await page.waitForTimeout(3200);
+        return debug<Stroke | null>(page, '__a.aim.cleave()');
+      };
+      await debug(page, '__a.teleport(0, -12)');
+      await page.waitForTimeout(600);
+      const b = slab.bounds;
+      const crown0 = (await top(SLAB.x, SLAB.z)) ?? 0;
+      const strokeY = 12;
+      await view([3, strokeY + 2, -2], [0, strokeY, SLAB.z]);
+      await page.waitForTimeout(400);
+      const stroke = await drawStroke([b[0] + 4, strokeY, SLAB.z], [b[3] - 4, strokeY, SLAB.z]);
+      if (!stroke || stroke.cuts < 1) fail(`#55 stroke: no cut (${stroke ? stroke.samples.length : 0} samples; hits ${stroke ? JSON.stringify(stroke.samples.filter((_, i) => i % 30 === 0).map((p) => [p.hit, +p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)])) : ''}; bounds ${b.join(',')}; eye ${JSON.stringify(stroke?.eye)})`);
+      else {
+        // The stroke's projected height on the face near x = 0, and the stump just inside it.
+        const onRock = stroke.samples.filter((p) => p.hit === 2);
+        const mid = onRock.reduce((best, p) => (Math.abs(p.x) < Math.abs(best.x) ? p : best), onRock[0]);
+        await ready();
+        const stump = (await top(mid.x, mid.z - 0.6)) ?? 0;
+        await shot('../55/slab-stroke');
+        const err = Math.abs(stump - mid.y);
+        if (err <= 0.5 && crown0 - stump > 2) ok(`#55 real-mouse stroke across the slab: ${onRock.length}/${stroke.samples.length} samples on the rock, cut at ${stump.toFixed(2)} m against the stroke's ${mid.y.toFixed(2)} m (Δ ${err.toFixed(2)} m), crown ${crown0.toFixed(1)} m`);
+        else fail(`#55 stroke: cut ${stump.toFixed(2)} m vs stroke ${mid.y.toFixed(2)} m (crown ${crown0.toFixed(1)} m)`);
+      }
+      await debug(page, '__a.clearCamera()');
+      await debug(page, '__a.training.reset()');
+      await page.waitForTimeout(1500);
+      await ready();
+
+      // A tree row in front of the hero, the slab behind it: only the trees fall.
+      await debug(page, '__a.teleport(0, -6)');
+      await page.waitForTimeout(400);
+      const before = new Set((await debug<Array<{ id: string }>>(page, '__a.slices.sources()')).map((t) => t.id));
+      await debug(page, `__a.training.prefab('trees')`);
+      await page.waitForTimeout(600);
+      const trees = (await debug<Array<{ id: string; x: number; z: number; height: number; standing: boolean }>>(page, '__a.slices.sources()')).filter((t) => !before.has(t.id));
+      if (trees.length < 5) fail(`#55 tree row: spawned ${trees.length}`);
+      else {
+        trees.sort((p, q) => p.x - q.x);
+        const h = (t: { x: number; z: number }): Promise<number> => debug<number>(page, `__a.terrain.heightAt(${t.x}, ${t.z})`);
+        const ya = (await h(trees[0])) + 1.4;
+        const yb = (await h(trees[4])) + 1.4;
+        const cz = trees.reduce((n, t) => n + t.z, 0) / trees.length;
+        const cx = trees.reduce((n, t) => n + t.x, 0) / trees.length;
+        await view([cx, ya + 7, cz + 12], [cx, ya, cz]);
+        await page.waitForTimeout(400);
+        const solid0 = (await debug<VoxelInfo[]>(page, '__a.voxels.info()'))[0].solid;
+        const st = await drawStroke([trees[0].x - 1.2, ya, trees[0].z], [trees[4].x + 1.2, yb, trees[4].z]);
+        const after = await debug<Array<{ id: string; standing: boolean }>>(page, '__a.slices.sources()');
+        const felled = trees.filter((t) => !after.find((a) => a.id === t.id)?.standing).length;
+        const solid1 = (await debug<VoxelInfo[]>(page, '__a.voxels.info()'))[0].solid;
+        await shot('../55/tree-row');
+        const onTrees = st ? st.samples.filter((p) => p.hit === 2).length : 0;
+        if (felled >= 4 && Math.abs(solid1 - solid0) < 1) ok(`#55 a stroke across a tree row cut ${felled}/5 trees (${onTrees} samples on trunks); the slab behind them is untouched (${solid0} → ${solid1} m³)`);
+        else fail(`#55 tree row: ${felled}/5 felled, slab ${solid0} → ${solid1} m³`);
+      }
+      await debug(page, '__a.clearCamera()');
+      await debug(page, '__a.training.reset()');
+      await page.waitForTimeout(1500);
+      await ready();
+    }
+
+    if (process.env.VOXEL_ONLY === 'stroke') {
+      process.on('exit', () => console.log(failed ? 'VOXEL FAIL' : 'VOXEL PASS'));
+      return;
+    }
+
     // ---- 1. A charged Cleave across the slab: the top slides off its cut ------------------
     const crown = (await top(SLAB.x, SLAB.z)) ?? 0;
     await debug(page, '__a.teleport(0, -16)');

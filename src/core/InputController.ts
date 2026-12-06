@@ -120,7 +120,7 @@ export class InputController extends SkillShots {
         return;
       }
 
-      // #25: the six art keys are loadout slots; resolve the art they hold.
+      // #25/#57: the 7 skill keys and 3 buff keys are loadout slots; resolve what they hold.
       const slotArt = action !== undefined ? this.artForAction(action) : null;
       if (this.tidalTimer > 0) {
         if (slotArt === 'breath') {
@@ -139,13 +139,6 @@ export class InputController extends SkillShots {
         return;
       }
       switch (action) {
-        case 'starfall':
-        case 'nova':
-        case 'beam':
-        case 'mend':
-        case 'ward':
-          this.pressArt(action, event.code);
-          break;
         case 'flight':
           this.toggleFlight();
           break;
@@ -271,13 +264,15 @@ export class InputController extends SkillShots {
         this.aimPointerDown();
         return;
       }
-      this.attackPress();
-      if (this.mode !== 'playing') return;
-      updatePointer(event);
-      if (this.cleave.armed) {
+      if (this.cleave.armed && this.mode === 'playing') {
+        // #55: an armed Cleave owns the left drag (no basic attack under it).
+        updatePointer(event);
         this.startCleaveStroke(event);
         return;
       }
+      this.attackPress();
+      if (this.mode !== 'playing') return;
+      updatePointer(event);
       const enemy =
         this.pickEnemy() ?? this.pickEnemyNearScreen(event.clientX, event.clientY);
       if (enemy) {
@@ -725,6 +720,8 @@ export class InputController extends SkillShots {
       this.beginCleave();
       return;
     }
+    // #57: another skill key puts an armed Cleave away (like switching aims).
+    if (this.cleave.armed && !this.cleave.drawing) this.cancelCleave();
     // Casting an art ends an attack-move chase but keeps the mark (#31).
     this.stopChase('cast');
     if (this.clickCast) {

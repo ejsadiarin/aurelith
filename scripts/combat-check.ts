@@ -9,7 +9,7 @@
  *  - a perfect dodge (Alt within 0.12 s of a Striker blow) starts witch time:
  *    the world runs at 0.3× while the hero runs at 1×, next blow crits; a late
  *    dodge is not perfect
- *  - a parry (R) staggers the Striker (2 s, poise broken)
+ *  - a parry (4, R before #57) staggers the Striker (2 s, poise broken)
  *  - a Bulwark's poise break staggers it (visible, 1.3× damage taken)
  *  - attacking in flight dives onto the target
  *  - Lock on / Dodge / Parry rows in Settings → Controls
@@ -378,7 +378,7 @@ async function main(): Promise<void> {
       const P = await enter('warrior', { cooldowns: true, frozen: false });
       const id = await striker(P);
       await untilWindup(id, 0.1);
-      await page.keyboard.press('r');
+      await page.keyboard.press('Digit4');
       const frames: Buffer[] = [];
       for (let f = 0; f < 24; f++) {
         await step(1);
@@ -388,7 +388,7 @@ async function main(): Promise<void> {
       const f = await foe(id);
       await shot('parry');
       await saveClip(frames, 'parry', 80);
-      if (v.parry.parries === 1 && f.broken > 1.4 && f.stagger > 1.4 && f.windup <= 0) ok(`parry (R) staggers the Striker: broken ${f.broken.toFixed(2)} s, stagger ${f.stagger.toFixed(2)} s, its windup cancelled → ${OUT}/parry.jpg, ${OUT}/parry.webp`);
+      if (v.parry.parries === 1 && f.broken > 1.4 && f.stagger > 1.4 && f.windup <= 0) ok(`parry (4) staggers the Striker: broken ${f.broken.toFixed(2)} s, stagger ${f.stagger.toFixed(2)} s, its windup cancelled → ${OUT}/parry.jpg, ${OUT}/parry.webp`);
       else fail(`parry: parries ${v.parry.parries}, broken ${f.broken.toFixed(2)}, stagger ${f.stagger.toFixed(2)}, windup ${f.windup.toFixed(2)}`);
     }
 
@@ -415,7 +415,7 @@ async function main(): Promise<void> {
     if (want('dive')) {
       const P = await enter('mage', { cooldowns: true, frozen: true });
       const id = await spawn('sentinel', P.x, P.z - 12);
-      await page.keyboard.press('f');
+      await page.keyboard.press('h');
       await step(70);
       const up = await hero();
       await debug(page, `__a.verbs.lock(${id})`);

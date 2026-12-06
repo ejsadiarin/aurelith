@@ -1,3 +1,4 @@
+import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
 import { FOG_COLOR, PAL, SUN_DIR } from './palette';
 import {
@@ -909,6 +910,11 @@ export class World {
   }
 
 /** Cleave and slicing arts (#21): queue plane cuts through everything the path crosses. */
+  /** #55: a screen-drawn Cleave (see `Destruction.sliceStroke`). */
+  sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: THREE.Vector3): number {
+    return this.activeDestruction.sliceStroke(samples, eye);
+  }
+
   slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null): number {
     return this.activeDestruction.slicePath(points, width, from, eye);
   }

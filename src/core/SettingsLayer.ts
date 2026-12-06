@@ -268,7 +268,7 @@ export class SettingsLayer extends TrainingMode {
           toggleCharge: this.toggleCharge,
           castMode: this.castMode,
           immersiveFullscreen: this.inputGuards?.immersive ?? false,
-          starfallKey: this.bindings.codes('starfall')[0],
+          starfallKey: this.bindings.codes('skill1')[0],
           starfallChip: document.querySelector('.spell-slot[data-spell="starfall"] .slot-key')?.textContent ?? '',
           hudScale: css.getPropertyValue('--hud-scale').trim(),
           hudOpacity: css.getPropertyValue('--hud-opacity').trim(),

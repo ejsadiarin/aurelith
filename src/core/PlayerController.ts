@@ -544,7 +544,7 @@ export class PlayerController extends CameraDirector {
     this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
     this.vfx.flightLand(this.playerPos.clone(), FLIGHT_COLOR);
     this.audio.jump();
-    this.ui.showTutorial('The wind sets you down. Press F to take flight again.', 3600);
+    this.ui.showTutorial(`The wind sets you down. Double jump or press ${this.keyOf('flight')} to take flight again.`, 3600);
     this.showPlayerStatus('TOUCHED DOWN');
   }
 

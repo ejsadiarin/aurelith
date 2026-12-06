@@ -156,20 +156,20 @@ export const AZURE = 0x4adfff;
 export const TIDE = 0x6fd8ee;
 export const STORM = 0xbfe9ff;
 export { CHARGE_MAX } from '../game/aimShapes';
-/** Key 8 releases the stance; the remaining eleven keys map to the eleven forms. */
+/** #57: in the stance the skill keys and 5–8 cast the eleven forms (defaults; rebindable); the Breath key releases it. */
 export const TIDAL_FORM_TOTALS = TIDAL_FORMS.map((form) => form.cooldown);
 export const TIDAL_FORM_KEYS: Record<string, number> = {
-  Digit1: 0,
-  Digit2: 1,
-  Digit3: 2,
-  Digit4: 3,
-  Digit5: 4,
-  Digit6: 5,
-  Digit7: 6,
-  Digit9: 7,
-  Digit0: 8,
-  Minus: 9,
-  Equal: 10,
+  KeyQ: 0,
+  KeyE: 1,
+  KeyR: 2,
+  KeyF: 3,
+  KeyZ: 4,
+  KeyX: 5,
+  KeyC: 6,
+  Digit5: 7,
+  Digit6: 8,
+  Digit7: 9,
+  Digit8: 10,
 };
 export const _vecA = new THREE.Vector3();
 export const _vecB = new THREE.Vector3();

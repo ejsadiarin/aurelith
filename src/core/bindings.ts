@@ -3,8 +3,13 @@
  * the hotbar key chips all read this table instead of hard-coded codes.
  *
  * Actions live in contexts. A key may appear once per context; the Tidal
- * stance deliberately reuses the number row, so `tidal` actions only conflict
- * with each other and with the always-on actions (movement, jump, dash).
+ * stance deliberately reuses the skill keys (#57: Q E R F Z X C, then 5–8), so
+ * `tidal` actions only conflict with each other and with the always-on actions
+ * (movement, jump, dash, dodge, parry, lock-on).
+ *
+ * #57: 7 skill slots on Q E R F Z X C and 3 buff slots on 1 2 3 (what each
+ * holds is the loadout, `src/game/loadout.ts`); parry 4, interact G, Ultimate
+ * T, Training panel Y, flight H (a double jump still takes off), dive N.
  */
 import { TIDAL_FORMS } from '../game/content';
 
@@ -23,17 +28,16 @@ export type ActionId =
   | 'ultimate'
   | 'dodge'
   | 'parry'
-  | 'ward'
-  | 'starfall'
-  | 'nova'
-  | 'beam'
-  | 'mend'
-  | 'zoltraak'
-  | 'purple'
-  | 'rasengan'
-  | 'breath'
-  | 'cleave'
-  | 'thunder'
+  | 'skill1'
+  | 'skill2'
+  | 'skill3'
+  | 'skill4'
+  | 'skill5'
+  | 'skill6'
+  | 'skill7'
+  | 'buff1'
+  | 'buff2'
+  | 'buff3'
   | 'gear'
   | 'skills'
   | 'mute'
@@ -98,7 +102,7 @@ export interface ActionInfo {
 }
 
 const TIDAL_LABELS = TIDAL_FORMS.map((form) => form.shortName);
-const TIDAL_DEFAULTS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit9', 'Digit0', 'Minus', 'Equal'];
+const TIDAL_DEFAULTS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit5', 'Digit6', 'Digit7', 'Digit8'];
 
 export const ACTIONS: ActionInfo[] = [
   { id: 'moveForward', label: 'Move forward', group: 'Movement', context: 'always', defaultCode: 'KeyW' },
@@ -108,25 +112,24 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'jump', label: 'Jump · rise in flight', group: 'Movement', context: 'always', defaultCode: 'Space' },
   { id: 'dash', label: 'Dash · hold to sprint', group: 'Movement', context: 'always', defaultCode: 'ShiftLeft' },
   { id: 'walk', label: 'Walk (hold)', group: 'Movement', context: 'always', defaultCode: 'ControlLeft' },
-  { id: 'flight', label: 'Take flight / land', group: 'Movement', context: 'field', defaultCode: 'KeyF' },
-  { id: 'descend', label: 'Dive in flight', group: 'Movement', context: 'always', defaultCode: 'KeyC' },
-  { id: 'interact', label: 'Interact', group: 'Movement', context: 'field', defaultCode: 'KeyE' },
+  { id: 'flight', label: 'Take flight / land (or double jump)', group: 'Movement', context: 'field', defaultCode: 'KeyH' },
+  { id: 'descend', label: 'Dive in flight (Ctrl too)', group: 'Movement', context: 'always', defaultCode: 'KeyN' },
+  { id: 'interact', label: 'Interact', group: 'Movement', context: 'field', defaultCode: 'KeyG' },
   // #15 action verbs. Tab and the middle mouse button always lock on too.
   { id: 'lockOn', label: 'Lock on · cycle (also Tab, middle mouse)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
   { id: 'dodge', label: 'Dodge (or double-tap a direction)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
-  { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'KeyR' },
-  { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyX' },
-  { id: 'starfall', label: 'Starfall', group: 'Arts', context: 'field', defaultCode: 'Digit1' },
-  { id: 'nova', label: 'Frost Nova', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
-  { id: 'beam', label: 'Solar Lance', group: 'Arts', context: 'field', defaultCode: 'Digit3' },
-  { id: 'mend', label: 'Dawnmend', group: 'Arts', context: 'field', defaultCode: 'Digit4' },
-  { id: 'zoltraak', label: 'Art slot 1 (Zoltraak; hold)', group: 'Arts', context: 'field', defaultCode: 'Digit5' },
-  { id: 'purple', label: 'Art slot 2 (Hollow Purple)', group: 'Arts', context: 'field', defaultCode: 'Digit6' },
-  { id: 'rasengan', label: 'Art slot 3 (Rasengan; hold)', group: 'Arts', context: 'field', defaultCode: 'Digit7' },
-  { id: 'breath', label: 'Art slot 4 (Tidal Breathing)', group: 'Arts', context: 'field', defaultCode: 'Digit8' },
-  { id: 'cleave', label: 'Art slot 5 (Cleave)', group: 'Arts', context: 'field', defaultCode: 'Digit9' },
-  { id: 'thunder', label: 'Art slot 6 (Thunderclap; hold)', group: 'Arts', context: 'field', defaultCode: 'Digit0' },
-  { id: 'ward', label: 'Aegis Ward', group: 'Arts', context: 'field', defaultCode: 'KeyQ' },
+  { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'Digit4' },
+  { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
+  { id: 'skill1', label: 'Skill slot 1', group: 'Arts', context: 'field', defaultCode: 'KeyQ' },
+  { id: 'skill2', label: 'Skill slot 2', group: 'Arts', context: 'field', defaultCode: 'KeyE' },
+  { id: 'skill3', label: 'Skill slot 3', group: 'Arts', context: 'field', defaultCode: 'KeyR' },
+  { id: 'skill4', label: 'Skill slot 4', group: 'Arts', context: 'field', defaultCode: 'KeyF' },
+  { id: 'skill5', label: 'Skill slot 5', group: 'Arts', context: 'field', defaultCode: 'KeyZ' },
+  { id: 'skill6', label: 'Skill slot 6', group: 'Arts', context: 'field', defaultCode: 'KeyX' },
+  { id: 'skill7', label: 'Skill slot 7', group: 'Arts', context: 'field', defaultCode: 'KeyC' },
+  { id: 'buff1', label: 'Buff slot 1', group: 'Arts', context: 'field', defaultCode: 'Digit1' },
+  { id: 'buff2', label: 'Buff slot 2', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
+  { id: 'buff3', label: 'Buff slot 3', group: 'Arts', context: 'field', defaultCode: 'Digit3' },
   ...TIDAL_LABELS.map(
     (label, index): ActionInfo => ({
       id: `tidal${index}` as ActionId,
@@ -139,7 +142,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
   { id: 'skills', label: 'Constellation', group: 'Interface', context: 'field', defaultCode: 'KeyK' },
   { id: 'mute', label: 'Mute', group: 'Interface', context: 'field', defaultCode: 'KeyM' },
-  { id: 'training', label: 'Training panel', group: 'Interface', context: 'field', defaultCode: 'KeyT' },
+  { id: 'training', label: 'Training panel', group: 'Interface', context: 'field', defaultCode: 'KeyY' },
   { id: 'settings', label: 'Settings', group: 'Interface', context: 'field', defaultCode: 'F10' },
   { id: 'fullscreen', label: 'Immersive fullscreen', group: 'Interface', context: 'field', defaultCode: 'F9' },
 ];
@@ -177,6 +180,44 @@ export function sanitizeBindings(raw: unknown): Record<ActionId, string> {
     if (typeof code === 'string' && code.length > 0 && code.length < 40 && validBinding(code)) {
       out[action.id] = code;
     }
+  }
+  return out;
+}
+
+/**
+ * #57: the #9–#26 layout's defaults for the actions that moved or were
+ * replaced, and where each old action's key goes now (old art and spell
+ * actions → the slot that holds that art in the default loadout).
+ */
+const LEGACY_DEFAULTS: Record<string, string> = {
+  flight: 'KeyF', descend: 'KeyC', interact: 'KeyE', parry: 'KeyR', ultimate: 'KeyX', training: 'KeyT',
+  starfall: 'Digit1', nova: 'Digit2', beam: 'Digit3', mend: 'Digit4',
+  zoltraak: 'Digit5', purple: 'Digit6', rasengan: 'Digit7', breath: 'Digit8', cleave: 'Digit9', thunder: 'Digit0', ward: 'KeyQ',
+  tidal0: 'Digit1', tidal1: 'Digit2', tidal2: 'Digit3', tidal3: 'Digit4', tidal4: 'Digit5', tidal5: 'Digit6', tidal6: 'Digit7', tidal7: 'Digit9', tidal8: 'Digit0', tidal9: 'Minus', tidal10: 'Equal',
+};
+const LEGACY_TARGET: Record<string, ActionId> = {
+  starfall: 'skill1', zoltraak: 'skill2', purple: 'skill3', rasengan: 'skill4', cleave: 'skill5', thunder: 'skill6', nova: 'skill7',
+  ward: 'buff1', mend: 'buff2', breath: 'buff3',
+};
+
+/**
+ * #57: bindings saved under the old layout. Keys the player chose themselves
+ * (anything but the old default) carry over onto the action that now does
+ * the same job; clashes with the new defaults swap (`rebind`), so nothing is
+ * left bound twice or unbound.
+ */
+export function migrateLegacyBindings(raw: unknown): Record<ActionId, string> {
+  let out = { ...DEFAULT_BINDINGS };
+  if (!raw || typeof raw !== 'object') return out;
+  const saved = raw as Record<string, unknown>;
+  for (const [id, code] of Object.entries(saved)) {
+    if (typeof code !== 'string' || code.length === 0 || code.length >= 40 || !validBinding(code)) continue;
+    const legacyDefault = LEGACY_DEFAULTS[id];
+    const target = (LEGACY_TARGET[id] ?? id) as ActionId;
+    if (!ACTION_INFO[target]) continue;
+    const custom = legacyDefault !== undefined ? code !== legacyDefault : code !== DEFAULT_BINDINGS[target];
+    if (!custom) continue;
+    out = rebind(out, target, code).bindings;
   }
   return out;
 }

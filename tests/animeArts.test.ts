@@ -23,42 +23,52 @@ import { CUES } from '../src/audio/cues';
 
 const NEW_ARTS: SpellId[] = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'];
 
-describe('arts loadout (#25)', () => {
-  it('the default loadout reproduces the old bindings exactly', () => {
-    expect([...DEFAULT_LOADOUT]).toEqual(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder']);
+describe('loadout (#25, #57)', () => {
+  it('7 skills on Q E R F Z X C and 3 buffs on 1 2 3 by default', () => {
+    expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'nova', 'ward', 'mend', 'breath']);
     const keys = ART_SLOT_ACTIONS.map((action) => DEFAULT_BINDINGS[action]);
-    expect(keys).toEqual(['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
-    // Spells keep 1–4, utilities their keys.
-    expect(['starfall', 'nova', 'beam', 'mend'].map((a) => DEFAULT_BINDINGS[a as 'starfall'])).toEqual(['Digit1', 'Digit2', 'Digit3', 'Digit4']);
-    expect(DEFAULT_BINDINGS.ward).toBe('KeyQ');
+    expect(keys).toEqual(['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3']);
+    expect(DEFAULT_BINDINGS.parry).toBe('Digit4');
+    expect(DEFAULT_BINDINGS.interact).toBe('KeyG');
+    expect(DEFAULT_BINDINGS.ultimate).toBe('KeyT');
   });
 
-  it('every ability has a slot category; arts are the loadout pool', () => {
+  it('every ability has a slot category; skills and buffs are the pools', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
     expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT, ...NEW_ARTS]));
-    expect(LOADOUT_ARTS).toHaveLength(14); // 11 after #25, +3 in #26
-    expect(SLOT_CATEGORY.starfall).toBe('spell');
-    expect(SLOT_CATEGORY.ward).toBe('utility');
+    expect(LOADOUT_ARTS).toHaveLength(19); // 15 skills + 4 buffs
+    expect(SLOT_CATEGORY.starfall).toBe('skill');
+    expect(SLOT_CATEGORY.ward).toBe('buff');
+    expect(SLOT_CATEGORY.corona).toBe('buff');
   });
 
-  it('sanitizes garbage, duplicates and short arrays into six unique arts', () => {
+  it('sanitizes garbage, duplicates and wrong-kind entries into 7 + 3 unique entries', () => {
     expect(sanitizeLoadout(undefined)).toEqual([...DEFAULT_LOADOUT]);
-    expect(sanitizeLoadout(['moonfang', 'moonfang', 'starfall', 7])).toEqual(['moonfang', 'zoltraak', 'purple', 'rasengan', 'breath', 'cleave']);
-    const full = sanitizeLoadout(['cannon', 'dawnbringer', 'corona', 'hundredfold', 'moonfang', 'cleave']);
-    expect(new Set(full).size).toBe(6);
+    const repaired = sanitizeLoadout(['moonfang', 'moonfang', 'ward', 7, 'cannon', 'cleave', 'gravity', 'nova', 'starfall', 'corona', 'breath']);
+    expect(repaired).toEqual(['moonfang', 'starfall', 'zoltraak', 'purple', 'cannon', 'cleave', 'gravity', 'ward', 'mend', 'corona']);
+    expect(new Set(repaired).size).toBe(10);
   });
 
-  it('assigning an art already slotted swaps the two slots', () => {
+  it('a #25 six-art loadout migrates onto the new slots', () => {
+    expect(sanitizeLoadout(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'])).toEqual([...DEFAULT_LOADOUT]);
+    const custom = sanitizeLoadout(['moonfang', 'corona', 'cannon', 'breath', 'chains', 'gravity']);
+    expect(custom.slice(0, 7)).toEqual(['starfall', 'moonfang', 'cannon', 'chains', 'gravity', 'nova', 'beam']);
+    expect(custom.slice(7)).toEqual(['ward', 'breath', 'corona']);
+  });
+
+  it('assigning an entry already slotted swaps; a buff never lands in a skill slot', () => {
     const a = assignArt(DEFAULT_LOADOUT, 0, 'moonfang');
     expect(a[0]).toBe('moonfang');
-    expect(a.slice(1)).toEqual(['purple', 'rasengan', 'breath', 'cleave', 'thunder']);
     const b = assignArt(a, 5, 'moonfang');
     expect(b[5]).toBe('moonfang');
     expect(b[0]).toBe('thunder');
-    expect(slotActionFor(b, 'moonfang')).toBe('thunder');
+    expect(slotActionFor(b, 'moonfang')).toBe('skill6');
     expect(slotActionFor(b, 'corona')).toBeNull();
-    expect(slotOfAction('rasengan')).toBe(2);
-    expect(slotOfAction('starfall')).toBe(-1);
+    expect(assignArt(b, 2, 'corona')).toEqual(b);
+    expect(assignArt(b, 9, 'corona')[9]).toBe('corona');
+    expect(slotOfAction('skill3')).toBe(2);
+    expect(slotOfAction('buff1')).toBe(7);
+    expect(slotOfAction('parry')).toBe(-1);
   });
 
   it('old saves migrate to the default loadout; the loadout round-trips', () => {
@@ -71,12 +81,16 @@ describe('arts loadout (#25)', () => {
     delete v1.world;
     delete v1.loadout;
     expect(migrateSave(v1)!.loadout).toEqual([...DEFAULT_LOADOUT]);
+    const v7 = { ...Pilgrim.makeStarterSave(), version: 7, loadout: ['dawnbringer', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'] } as SaveData;
+    const fromV7 = migrateSave(v7)!.loadout!;
+    expect(fromV7).toHaveLength(10);
+    expect(fromV7).toEqual(expect.arrayContaining(['dawnbringer', 'purple', 'rasengan', 'breath', 'cleave', 'thunder']));
 
     const pilgrim = new Pilgrim(null, 'mage', 'seraphine', true);
     pilgrim.setLoadoutSlot(1, 'dawnbringer');
     const again = new Pilgrim(migrateSave(pilgrim.toSave()), 'mage');
     expect(again.loadout[1]).toBe('dawnbringer');
-    expect(again.loadout[0]).toBe('zoltraak');
+    expect(again.loadout[0]).toBe('starfall');
   });
 
   it('each new art is complete: spell, star, aim shape, anim, cue, charge time', () => {
@@ -99,7 +113,7 @@ describe('arts loadout (#25)', () => {
   });
 
   it('slot actions are labelled as slots in the controls sheet', () => {
-    for (const action of ART_SLOT_ACTIONS) expect(ACTIONS.find((a) => a.id === action)?.label).toMatch(/^Art slot \d/);
+    for (const action of ART_SLOT_ACTIONS) expect(ACTIONS.find((a) => a.id === action)?.label).toMatch(/^(Skill|Buff) slot \d/);
   });
 });
 

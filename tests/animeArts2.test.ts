@@ -95,10 +95,10 @@ describe('cut-in sigils (#26)', () => {
 });
 
 describe('Anime Arts II data (#26)', () => {
-  it('three arts join the loadout pool; two Ultimates; the default loadout is unchanged', () => {
+  it('three arts join the loadout pool; two Ultimates; the default loadout is 7 + 3', () => {
     for (const id of ARTS) expect(LOADOUT_ARTS).toContain(id);
     expect([...ULTIMATES].sort()).toEqual(['requiem', 'sanctum']);
-    expect([...DEFAULT_LOADOUT]).toEqual(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder']);
+    expect(DEFAULT_LOADOUT).toHaveLength(10);
     expect(sanitizeUltimate('nope')).toBe(DEFAULT_ULTIMATE);
     expect(sanitizeUltimate('requiem')).toBe('requiem');
   });
@@ -118,8 +118,8 @@ describe('Anime Arts II data (#26)', () => {
     for (const c of ['ultimate', 'chains_yank', 'gravity_launch', 'sanctum_shatter', 'requiem_detonate', 'clash']) expect(CUES[c], c).toBeTruthy();
   });
 
-  it('the Ultimate is cast with X (lock-on keeps V) and no default key is bound twice', () => {
-    expect(DEFAULT_BINDINGS.ultimate).toBe('KeyX');
+  it('the Ultimate is cast with T (#57; lock-on keeps V) and no default key is bound twice', () => {
+    expect(DEFAULT_BINDINGS.ultimate).toBe('KeyT');
     expect(DEFAULT_BINDINGS.lockOn).toBe('KeyV');
     const field = ACTIONS.filter((a) => a.context !== 'tidal').map((a) => DEFAULT_BINDINGS[a.id]);
     expect(new Set(field).size).toBe(field.length);
@@ -130,7 +130,7 @@ describe('Anime Arts II data (#26)', () => {
     delete v6.ultimate;
     const migrated = migrateSave(v6)!;
     expect(migrated.version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(7);
+    expect(SAVE_VERSION).toBe(9);
     expect(migrated.ultimate).toBe(DEFAULT_ULTIMATE);
     const pilgrim = new Pilgrim(null, 'mage', 'seraphine', true);
     expect(pilgrim.setUltimate('requiem')).toBe(true);

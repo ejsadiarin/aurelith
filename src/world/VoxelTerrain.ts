@@ -1,3 +1,4 @@
+import { strokePlane, type StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
 import { LAYER, type Physics, type Rapier } from '../physics/Physics';
 import type { Soup } from '../destruction/Slicer';
@@ -347,6 +348,32 @@ export class VoxelTerrain {
         }
         if (this.sliceSlab(index, nx, ny, nz, d, Math.max(0.5, volume.voxel * 1.6)) > 0) cuts++;
       }
+    }
+    return cuts;
+  }
+
+  /**
+   * #55: cut every formation the screen stroke touched (first surface hit
+   * inside its bounds) by the plane through the eye and the stroke across it.
+   */
+  sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: { x: number; y: number; z: number }): number {
+    let cuts = 0;
+    for (let index = 0; index < this.volumes.length; index++) {
+      const { volume } = this.volumes[index];
+      const b = volume.bounds();
+      let first = -1;
+      let last = -1;
+      for (let i = 0; i < samples.length; i++) {
+        const s = samples[i];
+        if (s.hit !== 2) continue;
+        if (s.x < b[0] - 0.6 || s.x > b[3] + 0.6 || s.y < b[1] - 0.6 || s.y > b[4] + 0.6 || s.z < b[2] - 0.6 || s.z > b[5] + 0.6) continue;
+        if (first < 0) first = i;
+        last = i;
+      }
+      if (first < 0) continue;
+      const plane = strokePlane(samples[Math.max(0, first - 1)], samples[Math.min(samples.length - 1, last + 1)], eye);
+      if (!plane) continue;
+      if (this.sliceSlab(index, plane.nx, plane.ny, plane.nz, plane.d, Math.max(0.5, volume.voxel * 1.6)) > 0) cuts++;
     }
     return cuts;
   }

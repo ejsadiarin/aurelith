@@ -31,17 +31,19 @@ interface AimState {
   chase: { active: boolean; target: number | 'prop' | null; moving: boolean; reach: number; ring: boolean; inReach: boolean; lastEnd: string | null };
 }
 
+const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'purple', 'rasengan', 'thunder', 'ward', 'mend', 'breath'];
 const ARTS: Array<{ spell: string; code: string; kind: string }> = [
-  { spell: 'starfall', code: 'Digit1', kind: 'circle' },
-  { spell: 'nova', code: 'Digit2', kind: 'self' },
-  { spell: 'beam', code: 'Digit3', kind: 'line' },
-  { spell: 'mend', code: 'Digit4', kind: 'self' },
-  { spell: 'zoltraak', code: 'Digit5', kind: 'line' },
-  { spell: 'purple', code: 'Digit6', kind: 'line' },
-  { spell: 'rasengan', code: 'Digit7', kind: 'arrow' },
-  { spell: 'thunder', code: 'Digit0', kind: 'circle' },
-  { spell: 'ward', code: 'KeyQ', kind: 'self' },
-  { spell: 'breath', code: 'Digit8', kind: 'self' },
+  // #57: the check slots these 7 skills on Q E R F Z X C (LOADOUT below); buffs on 1 2 3.
+  { spell: 'starfall', code: 'KeyQ', kind: 'circle' },
+  { spell: 'nova', code: 'KeyE', kind: 'self' },
+  { spell: 'beam', code: 'KeyR', kind: 'line' },
+  { spell: 'mend', code: 'Digit2', kind: 'self' },
+  { spell: 'zoltraak', code: 'KeyF', kind: 'line' },
+  { spell: 'purple', code: 'KeyZ', kind: 'line' },
+  { spell: 'rasengan', code: 'KeyX', kind: 'arrow' },
+  { spell: 'thunder', code: 'KeyC', kind: 'circle' },
+  { spell: 'ward', code: 'Digit1', kind: 'self' },
+  { spell: 'breath', code: 'Digit3', kind: 'self' },
 ];
 
 const CLASS_REACH: Record<string, number> = { mage: 13, warrior: 4.8, ranger: 16.5 };
@@ -94,6 +96,10 @@ async function main(): Promise<void> {
     await openGame(page, url, 'play=1&training=1&seed=7&debug=1&mute=1');
     await waitForPlaying(page);
     await enterTraining('mage');
+    // #57: this check's loadout (every keyed art in reach).
+    await debug(page, `${JSON.stringify(LOADOUT)}.forEach((art, slot) => __a.loadout.set(slot, art))`);
+    const slotted = await debug<string[]>(page, '__a.loadout.get()');
+    if (JSON.stringify(slotted) !== JSON.stringify(LOADOUT)) fail(`loadout set: ${slotted.join(',')}`);
     const hero = (await debug<{ x: number; z: number }>(page, '__a.state().player.pos'));
     // The Grounds camera looks down −z from behind the hero: aim ahead of it.
     const target = { x: hero.x + 5, z: hero.z - 11 };
@@ -163,7 +169,7 @@ async function main(): Promise<void> {
     await debug(page, `__a.teleport(${hero.x}, ${hero.z})`);
     await cursor(target.x, target.z);
     await step(2);
-    await page.keyboard.press('Digit5');
+    await page.keyboard.press('KeyF');
     await step(2);
     await page.mouse.down();
     const reaches: number[] = [];
@@ -193,7 +199,7 @@ async function main(): Promise<void> {
     const castTime = async (): Promise<number> => (await aim()).lastCast?.time ?? -1;
     await cursor(target.x, target.z);
     let t0 = await castTime();
-    await page.keyboard.press('Digit1');
+    await page.keyboard.press('KeyQ');
     await step(2);
     const at = await cursor(target.x, target.z);
     await page.mouse.click(at!.clientX, at!.clientY, { button: 'right' });
@@ -203,7 +209,7 @@ async function main(): Promise<void> {
     else ok('right-click cancels without casting');
 
     t0 = await castTime();
-    await page.keyboard.press('Digit1');
+    await page.keyboard.press('KeyQ');
     await step(2);
     await page.keyboard.press('Escape');
     await step(2);
@@ -213,17 +219,17 @@ async function main(): Promise<void> {
     else ok('Esc cancels without casting or opening the journal');
 
     t0 = await castTime();
-    await page.keyboard.press('Digit1');
+    await page.keyboard.press('KeyQ');
     await step(2);
-    await page.keyboard.press('Digit1');
+    await page.keyboard.press('KeyQ');
     await step(2);
     s = await aim();
     if (s.aiming !== null || (await castTime()) !== t0) fail('the same key again did not put the aim away');
     else ok('the same key again puts the aim away');
 
-    await page.keyboard.press('Digit1');
+    await page.keyboard.press('KeyQ');
     await step(2);
-    await page.keyboard.press('Digit3');
+    await page.keyboard.press('KeyR');
     await step(2);
     s = await aim();
     const switched = s.aiming === 'beam';
@@ -256,10 +262,10 @@ async function main(): Promise<void> {
     await debug(page, `__a.settings.set('controls.castMode', 'skillshot')`);
     await cursor(target.x, target.z);
     t0 = await castTime();
-    await page.keyboard.down('Digit1');
+    await page.keyboard.down('KeyQ');
     await step(2);
     const holding = (await aim()).aiming;
-    await page.keyboard.up('Digit1');
+    await page.keyboard.up('KeyQ');
     await step(2);
     s = await aim();
     if (holding !== 'starfall' || s.lastCast?.id !== 'starfall' || s.lastCast.time === t0) fail('release-to-cast mode: keyup did not cast');
@@ -268,10 +274,10 @@ async function main(): Promise<void> {
 
     await debug(page, `__a.settings.set('controls.castMode', 'quick')`);
     t0 = await castTime();
-    await page.keyboard.down('Digit1');
+    await page.keyboard.down('KeyQ');
     await step(1);
     s = await aim();
-    await page.keyboard.up('Digit1');
+    await page.keyboard.up('KeyQ');
     await debug(page, `__a.settings.set('controls.castMode', 'click')`);
     if (s.aiming !== null || s.lastCast?.id !== 'starfall' || s.lastCast.time === t0) fail('Quick cast did not fire on press');
     else ok('Quick cast fires on press');
@@ -294,7 +300,7 @@ async function main(): Promise<void> {
       await step(4, true);
       await cursor(0, -27);
       await step(2, true);
-      await page.keyboard.press('Digit1');
+      await page.keyboard.press('KeyQ');
       await step(6, true);
       const d = await drape();
       await page.screenshot({ path: 'docs/shots/56/starfall-drape.jpg', type: 'jpeg', quality: 70 });
@@ -313,19 +319,19 @@ async function main(): Promise<void> {
       // Flight: take wing, rise, aim Hollow Purple.
       await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); })()`);
       await step(10, true);
-      await page.keyboard.press('KeyF');
+      await page.keyboard.press('KeyH');
       await page.keyboard.down('Space');
       await step(90, true);
       await page.keyboard.up('Space');
       await step(10, true);
       await cursor(target.x, target.z);
       await step(2, true);
-      await page.keyboard.press('Digit6');
+      await page.keyboard.press('KeyZ');
       await step(6, true);
       const f = await drape();
       await page.screenshot({ path: 'docs/shots/56/flight-purple.jpg', type: 'jpeg', quality: 70 });
       await page.keyboard.press('Escape');
-      await page.keyboard.press('KeyF');
+      await page.keyboard.press('KeyH');
       await step(120);
       if (!f) fail('flight: no preview sample');
       else {

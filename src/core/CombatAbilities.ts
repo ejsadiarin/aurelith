@@ -1,6 +1,8 @@
 import { CHARGE_THRESHOLD, isChargeSpell, type ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { TERRAIN_HALF } from '../world/Terrain';
+import type { StrokeSample } from '../destruction/SliceField';
+import { LAYER } from '../physics/Physics';
 
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -39,6 +41,9 @@ import { AIM_SHAPES } from '../game/aimShapes';
 
 /** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
 const CLEAVE_MAX_LENGTH = 120;
+/** #55: a screen-drawn Cleave needs this many pixels of stroke and reaches this far. */
+const CLEAVE_MIN_PIXELS = 36;
+const CLEAVE_REACH = 160;
 
 /** Charged Zoltraak travel, shared with its skill-shot preview (#31). */
 const ZOLTRAAK_SHAPE = AIM_SHAPES.zoltraak.shape;
@@ -537,7 +542,7 @@ export class CombatAbilities extends PlayerController {
     this.pilgrim.startCooldown(spell, meta.cooldown);
     this.combatTimer = 6;
     this.ui.pulseSpell(spell);
-    this.fireHint('spell', 'Magic answers intention. Press 1–0 to wield it.', 3800);
+    this.fireHint('spell', 'Magic answers intention. Q E R F Z X C hold your skills; 1 2 3 your buffs.', 3800);
   }
 
   protected getAimTarget(spell: Exclude<SpellId, 'bolt'>, maxRange = 22): THREE.Vector3 {
@@ -679,11 +684,11 @@ export class CombatAbilities extends PlayerController {
     this.castTimer = 0.42;
     this.audio.ui();
     if (spell === 'rasengan') {
-      this.fireHint('charge-rasengan', 'Hold 7 to gather the Rasengan. Release to hurl the spiral.', 4800);
+      this.fireHint('charge-rasengan', `${this.artKeyOf('rasengan')}, then hold the click to gather the Rasengan. Release to hurl the spiral.`, 4800);
     } else if (spell === 'zoltraak') {
-      this.fireHint('charge-zoltraak', 'Tap 5 for a curving Zoltraak. Hold past the mark to charge a sniper shot.', 5000);
+      this.fireHint('charge-zoltraak', `${this.artKeyOf('zoltraak')}, then click for a curving Zoltraak. Hold past the mark to charge a sniper shot.`, 5000);
     } else if (spell === 'thunder') {
-      this.fireHint('charge-thunder', 'Tap 0 to chain thunder. Hold to call Honoikazuchi no Kami.', 5000);
+      this.fireHint('charge-thunder', `${this.artKeyOf('thunder')}, then click to chain thunder. Hold to call Honoikazuchi no Kami.`, 5000);
     }
   }
 
@@ -1143,6 +1148,9 @@ export class CombatAbilities extends PlayerController {
     if (event.altKey) this.cleave.katana = true;
     const lastScreen = this.cleave.screen[this.cleave.screen.length - 1];
     if (lastScreen && Math.hypot(event.clientX - lastScreen.x, event.clientY - lastScreen.y) < 3) return;
+    // #55: the stroke lives on the screen; where it lands is resolved on release.
+    if (this.cleave.screen.length < 600) this.cleave.screen.push({ x: event.clientX, y: event.clientY });
+    this.drawCleaveOverlay();
     const ground = this.groundAtScreen(event.clientX, event.clientY);
     if (!ground) return;
     const lastWorld = this.cleave.world[this.cleave.world.length - 1];
@@ -1155,9 +1163,7 @@ export class CombatAbilities extends PlayerController {
       total += distanceXZ(lastWorld, ground);
       if (total > CLEAVE_MAX_LENGTH) return;
     }
-    this.cleave.screen.push({ x: event.clientX, y: event.clientY });
     this.cleave.world.push(ground);
-    this.drawCleaveOverlay();
   }
 
   protected finishCleaveStroke(): void {
@@ -1167,20 +1173,69 @@ export class CombatAbilities extends PlayerController {
       this.renderer.domElement.releasePointerCapture(this.cleave.pointer);
     }
     this.cleave.pointer = null;
-    let total = 0;
-    for (let i = 1; i < this.cleave.world.length; i++) {
-      total += distanceXZ(this.cleave.world[i - 1], this.cleave.world[i]);
-    }
-    if (this.cleave.world.length < 2 || total < 1.35) {
+    // #55: the minimum is on the screen (a short deliberate flick is enough),
+    // not in world metres (a stroke across a near rock face spans little ground).
+    const screen = this.cleave.screen;
+    let pixels = 0;
+    for (let i = 1; i < screen.length; i++) pixels += Math.hypot(screen[i].x - screen[i - 1].x, screen[i].y - screen[i - 1].y);
+    if (screen.length < 2 || pixels < CLEAVE_MIN_PIXELS) {
       this.cleave.screen = [];
       this.cleave.world = [];
       this.drawCleaveOverlay();
       this.showPlayerStatus('DRAW A LONGER LINE');
       return;
     }
-    const katana = this.cleave.katana;
     this.cleave.katana = false;
-    this.executeCleave(this.cleave.world.slice(), katana);
+    const samples = this.strokeSamples(screen);
+    if (samples.every((s) => s.hit === 0)) {
+      this.cleave.screen = [];
+      this.cleave.world = [];
+      this.drawCleaveOverlay();
+      this.showPlayerStatus('NOTHING TO CUT');
+      return;
+    }
+    this.executeCleaveStroke(samples, this.camera.position.clone());
+  }
+
+  /**
+   * #55: resample a screen stroke every few pixels and cast each camera ray to
+   * the first thing it meets: a formation, ruin, prop, building member or
+   * Hollow (an object), else the terrain, else a point 60 m out.
+   */
+  protected strokeSamples(screen: ReadonlyArray<{ x: number; y: number }>): StrokeSample[] {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const out: StrokeSample[] = [];
+    let total = 0;
+    for (let i = 1; i < screen.length; i++) total += Math.hypot(screen[i].x - screen[i - 1].x, screen[i].y - screen[i - 1].y);
+    const spacing = Math.max(4, total / 180);
+    const ray = this.raycaster.ray;
+    const sample = (x: number, y: number): void => {
+      this.pointerNDC.x = ((x - rect.left) / rect.width) * 2 - 1;
+      this.pointerNDC.y = -((y - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+      const object = this.world.physics.raycast(ray.origin, ray.direction, CLEAVE_REACH, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER | LAYER.ENEMY);
+      const ground = this.groundAlongRay(ray);
+      const groundDistance = ground ? ground.distanceTo(ray.origin) : Infinity;
+      if (object && object.distance < groundDistance) out.push({ x: object.point.x, y: object.point.y, z: object.point.z, hit: 2 });
+      else if (ground && groundDistance < CLEAVE_REACH) out.push({ x: ground.x, y: ground.y, z: ground.z, hit: 1 });
+      else out.push({ x: ray.origin.x + ray.direction.x * 60, y: ray.origin.y + ray.direction.y * 60, z: ray.origin.z + ray.direction.z * 60, hit: 0 });
+    };
+    sample(screen[0].x, screen[0].y);
+    let carry = 0;
+    for (let i = 1; i < screen.length; i++) {
+      const a = screen[i - 1];
+      const b = screen[i];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      let t = spacing - carry;
+      while (t <= len) {
+        sample(a.x + ((b.x - a.x) * t) / len, a.y + ((b.y - a.y) * t) / len);
+        t += spacing;
+      }
+      carry = len - (t - spacing);
+    }
+    const last = screen[screen.length - 1];
+    sample(last.x, last.y);
+    return out;
   }
 
   protected cancelCleaveStroke(): void {
@@ -1292,6 +1347,75 @@ export class CombatAbilities extends PlayerController {
           this.fireHint('cleave-cut', 'The line remembers. Terrain, timber and Hollow share the same cut.', 4800);
     });
   }
+
+  /**
+   * #55: the screen-drawn Cleave. No wave and no projectile: what the stroke
+   * touched first falls apart along the plane through the eye and the stroke;
+   * Hollow under it are cut; where it only met ground, the ground is scored.
+   */
+  protected executeCleaveStroke(samples: StrokeSample[], eye: THREE.Vector3): void {
+    if (!this.pilgrim || this.mode !== 'playing' || this.pilgrim.dead) return;
+    const meta = SPELLS.cleave;
+    if (this.pilgrim.cooldowns.cleave > 0) {
+      this.audio.ui();
+      this.cancelCleave();
+      return;
+    }
+    if (this.pilgrim.mana < meta.cost || !this.pilgrim.spendMana(meta.cost)) {
+      this.audio.ui();
+      this.showPlayerStatus('NOT ENOUGH FOCUS');
+      this.cancelCleave();
+      return;
+    }
+    this.cleave.armed = false;
+    this.cleave.screen = [];
+    this.cleave.world = [];
+    this.ui.setCleaveArmed(false);
+    this.drawCleaveOverlay();
+    const landed = samples.filter((s) => s.hit !== 0);
+    const mid = landed[landed.length >> 1];
+    this.playerFacing = Math.atan2(mid.x - this.playerPos.x, mid.z - this.playerPos.z);
+    this.pilgrim.startCooldown('cleave', meta.cooldown);
+    this.ui.pulseSpell('cleave');
+    this.combatTimer = 6;
+    this.castKind = 'beam';
+    this.castTimer = 0.62;
+    this.lastCleaveStroke = { samples: samples.map((s) => ({ ...s })), eye: { x: eye.x, y: eye.y, z: eye.z }, cuts: 0 };
+
+    this.performAbility('cleave', () => {
+      if (!this.pilgrim) return;
+      this.events.emit('cast', { id: 'cleave', source: 'player', point: new THREE.Vector3(mid.x, mid.y, mid.z) });
+      const damage = this.pilgrim.stats.spellPower * 4.6;
+      const points = landed.map((s) => new THREE.Vector3(s.x, s.y, s.z));
+      for (const enemy of this.enemiesAlongPath(points, 1.25)) {
+        const rolled = this.rollDamage(damage);
+        this.applyHit(enemy, rolled.damage, rolled.crit, 'cleave', 'heavy');
+        enemy.slowFactor = Math.min(enemy.slowFactor, 0.72);
+        enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
+      }
+      const cuts = this.world.sliceStroke(samples, eye);
+      if (this.lastCleaveStroke) this.lastCleaveStroke.cuts = cuts;
+      // Where the stroke met only ground, the ground carries a thin score.
+      let run: Array<{ x: number; z: number }> = [];
+      const flush = (): void => {
+        if (run.length >= 2) this.world.damageDestructionPath(run, 0.5, damage * 0.25, { heavy: false, color: 0xf2a8d2, cutDepth: 0.5 });
+        run = [];
+      };
+      for (const s of samples) {
+        if (s.hit === 1) run.push({ x: s.x, z: s.z });
+        else flush();
+      }
+      flush();
+      this.audio.cast('beam');
+      this.audio.impact(true);
+      this.shake(0.3, 0.4);
+      this.combatKick(4.2);
+      this.fireHint('cleave-cut', 'The line remembers. Whatever it touched first shares the same cut.', 4800);
+    });
+  }
+
+  /** #55 harness: the last screen-drawn Cleave. */
+  protected lastCleaveStroke: { samples: StrokeSample[]; eye: { x: number; y: number; z: number }; cuts: number } | null = null;
 
   protected enemiesAlongPath(points: THREE.Vector3[], width: number): Enemy[] {
     return resolveAlongPath(this.enemies.all, points, width);

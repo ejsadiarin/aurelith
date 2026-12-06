@@ -256,6 +256,8 @@ export class SkillShots extends UltimateArts {
     /** Screen position of a world point (for real mouse events in the harness). */
     project: (x: number, y: number, z: number) => { clientX: number; clientY: number } | null;
     /** #56: preview vertices, the level line height, and the surface (terrain vs drape) under each sampled vertex. */
+    /** #55: the last screen-drawn Cleave (samples, eye, cuts). */
+    cleave: () => SkillShots['lastCleaveStroke'];
     drape: () => {
       lineY: number | null;
       hero: { x: number; y: number; z: number };
@@ -264,6 +266,7 @@ export class SkillShots extends UltimateArts {
     } | null;
   } {
     return {
+      cleave: () => this.lastCleaveStroke,
       drape: () => {
         const preview = this.aimPreview;
         if (!preview) return null;

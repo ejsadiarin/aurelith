@@ -504,20 +504,20 @@ body.hud-idle .objective-text {
   100% { box-shadow: 0 0 0 8px rgba(244, 205, 125, 0); }
 }
 
-/* order: basic 1–4 | ward dash | 5–0 */
+/* order (#57): basic | skills Q E R F Z X C | buffs 1 2 3 | jump dash — by slot, whatever it holds */
 .spell-slot[data-spell='bolt'] { order: 0; }
-.spell-slot[data-spell='starfall'] { order: 1; }
-.spell-slot[data-spell='nova'] { order: 2; }
-.spell-slot[data-spell='beam'] { order: 3; }
-.spell-slot[data-spell='mend'] { order: 4; }
-.spell-slot[data-spell='ward'] { order: 5; margin-left: 5px; }
-.spell-slot[data-spell='dash'] { order: 6; }
-.spell-slot[data-spell='zoltraak'] { order: 7; margin-left: 5px; }
-.spell-slot[data-spell='purple'] { order: 8; }
-.spell-slot[data-spell='rasengan'] { order: 9; }
-.spell-slot[data-spell='breath'] { order: 10; }
-.spell-slot[data-spell='cleave'] { order: 11; }
-.spell-slot[data-spell='thunder'] { order: 12; }
+.spell-slot[data-slot='0'] { order: 1; margin-left: 5px; }
+.spell-slot[data-slot='1'] { order: 2; }
+.spell-slot[data-slot='2'] { order: 3; }
+.spell-slot[data-slot='3'] { order: 4; }
+.spell-slot[data-slot='4'] { order: 5; }
+.spell-slot[data-slot='5'] { order: 6; }
+.spell-slot[data-slot='6'] { order: 7; }
+.spell-slot[data-slot='7'] { order: 8; margin-left: 5px; }
+.spell-slot[data-slot='8'] { order: 9; }
+.spell-slot[data-slot='9'] { order: 10; }
+#btn-jump { order: 11; margin-left: 5px; }
+#btn-dash { order: 12; }
 
 #btn-dash {
   --slot: 40px;

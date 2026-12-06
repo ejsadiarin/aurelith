@@ -113,11 +113,27 @@ async function main(): Promise<void> {
       await debug(page, `(__a.loadout.reset(), __a.training.spawn('sentinel', ${P.x}, ${P.z - 10}))`);
       await step(4);
       await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 10})`);
-      await holdKey('Digit5', 8);
-      await step(30);
-      const first = await debug<{ lastCast: { id: string } | null }>(page, '__a.aim.state()');
-      if (first.lastCast?.id === 'zoltraak') ok('default loadout: key 5 still casts Zoltraak (slots 5–0 = Zoltraak, Purple, Rasengan, Breath, Cleave, Thunder)');
-      else fail(`default key 5 cast ${first.lastCast?.id}`);
+      // #57: a fresh loadout: Q E R F Z X C cast the 7 skills, 1 2 3 the buffs.
+      const expected: Array<[string, string]> = [['KeyQ', 'starfall'], ['KeyE', 'zoltraak'], ['KeyR', 'purple'], ['KeyF', 'rasengan'], ['KeyZ', 'cleave'], ['KeyX', 'thunder'], ['KeyC', 'nova'], ['Digit1', 'ward'], ['Digit2', 'mend'], ['Digit3', 'breath']];
+      const misses: string[] = [];
+      for (const [code, art] of expected) {
+        await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 10})`);
+        const before = (await debug<{ lastCast: { time: number } | null }>(page, '__a.aim.state()')).lastCast?.time ?? -1;
+        await holdKey(code, 8);
+        await step(4);
+        if (art === 'cleave') {
+          const armed = await page.evaluate(() => document.body.classList.contains('cleave-armed'));
+          if (!armed) misses.push(`${code} did not arm Cleave`);
+          // Left armed on purpose: the next skill key must put it away and cast.
+        } else {
+          const last = (await debug<{ lastCast: { id: string; time: number } | null }>(page, '__a.aim.state()')).lastCast;
+          if (last?.id !== art || last.time === before) misses.push(`${code} cast ${last?.id}, not ${art}`);
+          if (art === 'breath') await holdKey(code, 4);
+        }
+        await step(40);
+      }
+      if (misses.length === 0) ok('default loadout (#57): Q E R F Z X C cast Starfall, Zoltraak, Purple, Rasengan, Cleave (armed), Thunder, Nova; 1 2 3 cast Ward, Mend, Tidal Breathing');
+      else fail(`default keys: ${misses.join('; ')}`);
 
       // The Constellation's Loadout tab, with real clicks: pick Moonfang, then slot 1.
       await debug(page, '__a.loadout.open()');
@@ -133,19 +149,24 @@ async function main(): Promise<void> {
       const after = await debug<string[]>(page, '__a.loadout.get()');
       const slotArt = await page.$eval('.mythic-slot[data-slot="0"]', (el) => (el as HTMLElement).dataset.spell);
       await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 10})`);
-      await holdKey('Digit5', 10);
+      await holdKey('KeyQ', 10);
       await step(40);
       const second = await debug<{ lastCast: { id: string } | null }>(page, '__a.aim.state()');
-      if (after[0] === 'moonfang' && slotArt === 'moonfang' && second.lastCast?.id === 'moonfang') ok(`Loadout tab (click art → slot): slot 1 = Moonfang, hotbar shows it, key 5 now casts Moonfang · ${after.join(', ')}`);
-      else fail(`loadout tab: loadout ${after.join(',')}, hotbar ${slotArt}, key 5 cast ${second.lastCast?.id}`);
+      if (after[0] === 'moonfang' && slotArt === 'moonfang' && second.lastCast?.id === 'moonfang') ok(`Loadout tab (click art → slot): skill slot 1 = Moonfang, hotbar shows it, Q now casts Moonfang · ${after.join(', ')}`);
+      else fail(`loadout tab: loadout ${after.join(',')}, hotbar ${slotArt}, Q cast ${second.lastCast?.id}`);
 
       // The Training picker writes the same loadout.
       await debug(page, `(() => { const d = document.querySelector('.tp-fold[data-fold="loadout"]'); if (d) d.open = true; })()`);
       await page.selectOption('select[data-loadout-slot="1"]', 'dawnbringer');
       await step(2);
       const picked = await debug<string[]>(page, '__a.loadout.get()');
-      if (picked[1] === 'dawnbringer') ok('Training Grounds picker writes the loadout (slot 2 = Dawnbringer)');
-      else fail(`training picker: ${picked.join(',')}`);
+      await page.selectOption('select[data-loadout-slot="8"]', 'corona');
+      await step(2);
+      const buffs = await debug<string[]>(page, '__a.loadout.get()');
+      const buffChip = await page.$eval('.spell-slot[data-slot="8"]', (el) => (el as HTMLElement).dataset.spell);
+      const buffOptions = await page.$$eval('select[data-loadout-slot="8"] option', (els) => els.map((el) => (el as HTMLOptionElement).value));
+      if (picked[1] === 'dawnbringer' && buffs[8] === 'corona' && buffChip === 'corona' && !buffOptions.includes('starfall')) ok(`Training Grounds picker writes the loadout (skill 2 = Dawnbringer, buff 2 = Black Corona; buff slots offer only buffs: ${buffOptions.join(', ')})`);
+      else fail(`training picker: ${buffs.join(',')} · buff chip ${buffChip} · options ${buffOptions.join(',')}`);
 
       // Persistence: a sandbox journey saves the loadout; reload + Continue restores it.
       await debug(page, `(async () => { __a.resume(); __a.start({ sandbox: true }); })()`);
@@ -183,8 +204,8 @@ async function main(): Promise<void> {
         const frames: Buffer[] = [];
         const beats: Buffer[] = [];
         // Anticipation: the charge (charge arts held for real) or the windup.
-        const key = { moonfang: 'Digit5', hundredfold: 'Digit6', corona: 'Digit7', cannon: 'Digit8', dawnbringer: 'Digit9' }[art];
-        await debug(page, `(() => { const arts = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer']; arts.forEach((a, i) => __a.loadout.set(i, a)); })()`);
+        const key = { moonfang: 'KeyQ', hundredfold: 'KeyE', corona: 'Digit1', cannon: 'KeyF', dawnbringer: 'KeyZ' }[art];
+        await debug(page, `(() => { [[0, 'moonfang'], [1, 'hundredfold'], [7, 'corona'], [3, 'cannon'], [4, 'dawnbringer']].forEach(([i, a]) => __a.loadout.set(i, a)); })()`);
         const hold = art === 'moonfang' ? 72 : art === 'cannon' ? 120 : art === 'dawnbringer' ? 200 : 2;
         await page.keyboard.down(key);
         for (let f = 0; f < hold; f += 4) {

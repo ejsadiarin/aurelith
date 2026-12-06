@@ -154,18 +154,16 @@ async function main(): Promise<void> {
     else ok('settings sheet open: keys go back to the browser');
 
     // ---- a Ctrl chord binding casts -------------------------------------------------------
-    await debug(page, `(() => { const b = { ...__a.settings.get().controls.bindings, ward: 'Ctrl+KeyQ' }; __a.settings.set('controls.bindings', b); })()`);
+    await debug(page, `(() => { const b = { ...__a.settings.get().controls.bindings, buff1: 'Ctrl+KeyQ' }; __a.settings.set('controls.bindings', b); })()`);
     await debug(page, `__a.training.toggle('noCooldowns', false)`);
     await page.mouse.move(640, 300);
     await page.keyboard.press('Control+KeyQ');
     await page.waitForTimeout(250);
     const wardCd = await debug<number>(page, '__a.state().cooldowns.ward');
-    await page.keyboard.press('KeyQ');
-    await page.waitForTimeout(100);
     const label = await page.evaluate(() => document.querySelector('.spell-slot[data-spell="ward"] .slot-key')?.textContent ?? '');
-    await debug(page, `(() => { const b = { ...__a.settings.get().controls.bindings, ward: 'KeyQ' }; __a.settings.set('controls.bindings', b); })()`);
-    if (!(wardCd > 0)) fail(`Ctrl+Q chord did not cast Aegis Ward (cooldown ${wardCd})`);
-    else ok(`Ctrl+Q chord casts Aegis Ward (hotbar chip "${label}")`);
+    await debug(page, `(() => { const b = { ...__a.settings.get().controls.bindings, buff1: 'Digit1' }; __a.settings.set('controls.bindings', b); })()`);
+    if (!(wardCd > 0)) fail(`Ctrl+Q chord (buff slot 1) did not cast Aegis Ward (cooldown ${wardCd})`);
+    else ok(`Ctrl+Q chord on buff slot 1 casts Aegis Ward over Q's skill (hotbar chip "${label}")`);
 
     // ---- back to the title: guard and fullscreen released ------------------------------------
     await page.getByRole('button', { name: /leave the grounds/i }).click();

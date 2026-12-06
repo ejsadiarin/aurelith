@@ -1,3 +1,4 @@
+import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
 import { PAL } from './palette';
 import type { Terrain } from './Terrain';
@@ -1138,6 +1139,12 @@ export class Destruction {
   }
 
   /** Cleave and other slicing arts (#21): queue plane cuts along a drawn path. */
+  /** #55: a screen-drawn Cleave: cut what the stroke touched, along its camera plane. */
+  sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: THREE.Vector3): number {
+    const formations = this.voxels?.sliceStroke(samples, eye) ?? 0;
+    return this.slices.cutStroke(samples, eye) + formations;
+  }
+
   slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null): number {
     const formations = this.voxels?.slicePath(points, from, eye) ?? 0;
     return this.slices.cutPath(points, width, from, eye) + formations;

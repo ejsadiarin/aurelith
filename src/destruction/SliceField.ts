@@ -276,6 +276,47 @@ export class SliceField {
   }
 
   /**
+   * #55: cut along a stroke drawn on the screen. `samples` are where the
+   * stroke's camera rays first met something (`hit` 2 = an object, 1 = ground,
+   * 0 = nothing). A target is cut only where the stroke actually touched it
+   * (so whatever stands behind it is spared), by the plane through the eye and
+   * the stroke across it: the cut lies exactly under the drawn line.
+   */
+  cutStroke(samples: ReadonlyArray<StrokeSample>, eye: { x: number; y: number; z: number }): number {
+    const seen = new Set<string>();
+    const found: SliceTarget[] = [];
+    let queued = 0;
+    for (let i = 0; i + 1 < samples.length; i++) {
+      const a = samples[i];
+      const b = samples[i + 1];
+      if (a.hit === 0 && b.hit === 0) continue;
+      found.length = 0;
+      this.targetsAlong(a.x, a.z, b.x, b.z, 0.6, found);
+      for (const target of found) {
+        const key = `${target.kind}:${target.index}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const span = touchedSpan(samples, target.x, target.z, target.radius + 0.5, target.baseY - 0.5, target.baseY + target.height + 0.5);
+        if (!span) continue;
+        const plane = strokePlane(samples[span[0]], samples[span[1]], eye);
+        if (!plane) continue;
+        const { nx, ny, nz, d } = plane;
+        if (!planeCrossesBox(nx, ny, nz, d, target.x, target.baseY, target.z, target.radius, target.height)) continue;
+        let dx = b.x - a.x;
+        let dz = b.z - a.z;
+        const dl = Math.hypot(dx, dz) || 1;
+        dx /= dl;
+        dz /= dl;
+        if (target.kind === 'source') this.sources[target.index].reserve?.(true);
+        this.queue.push({ target, nx, ny, nz, d, dx, dz, generation: 0, piece: target.kind === 'piece' ? this.pieces[target.index] : undefined });
+        queued++;
+      }
+    }
+    this.stats.queued = this.queue.length;
+    return queued;
+  }
+
+  /**
    * Cut along a drawn path. Default: per target, a plane through the slash
    * direction at hip height, slanting down away from `from` (the hero), so
    * tops slide off away from them. `eye`: a "katana" cut in the plane through
@@ -1092,4 +1133,83 @@ function hullPoints(P: Float32Array): Float32Array {
   result.set(out);
   result.set(ext, out.length);
   return result;
+}
+
+/** #55: one sample of a screen stroke: where its camera ray first met the world. */
+export interface StrokeSample {
+  x: number;
+  y: number;
+  z: number;
+  /** 2 an object (formation, prop, member, Hollow), 1 the ground, 0 nothing (a point along the ray). */
+  hit: 0 | 1 | 2;
+}
+
+/**
+ * #55: the first and last stroke samples that landed on something inside the
+ * cylinder (x, z, radius, y0…y1), widened by one sample on each side so the
+ * plane spans the whole thing; null if the stroke never touched it.
+ */
+export function touchedSpan(samples: ReadonlyArray<StrokeSample>, x: number, z: number, radius: number, y0: number, y1: number): [number, number] | null {
+  let first = -1;
+  let last = -1;
+  const r2 = radius * radius;
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if (s.hit !== 2) continue;
+    if ((s.x - x) ** 2 + (s.z - z) ** 2 > r2 || s.y < y0 || s.y > y1) continue;
+    if (first < 0) first = i;
+    last = i;
+  }
+  if (first < 0) return null;
+  return [Math.max(0, first - 1), Math.min(samples.length - 1, last + 1)];
+}
+
+/**
+ * #55: the plane through the eye and a stroke segment (normal pointing up, so
+ * the "top" side is above), plus the two ray directions and the distance to the
+ * nearer stroke point. Null for a degenerate segment.
+ */
+export function strokePlane(
+  a: { x: number; y: number; z: number },
+  b: { x: number; y: number; z: number },
+  eye: { x: number; y: number; z: number },
+): { nx: number; ny: number; nz: number; d: number; ua: { x: number; y: number; z: number }; ub: { x: number; y: number; z: number }; near: number } | null {
+  const e1x = a.x - eye.x;
+  const e1y = a.y - eye.y;
+  const e1z = a.z - eye.z;
+  const e2x = b.x - eye.x;
+  const e2y = b.y - eye.y;
+  const e2z = b.z - eye.z;
+  let nx = e1y * e2z - e1z * e2y;
+  let ny = e1z * e2x - e1x * e2z;
+  let nz = e1x * e2y - e1y * e2x;
+  const l = Math.hypot(nx, ny, nz);
+  const la = Math.hypot(e1x, e1y, e1z);
+  const lb = Math.hypot(e2x, e2y, e2z);
+  if (l < 1e-6 || la < 1e-4 || lb < 1e-4) return null;
+  const sign = ny < 0 ? -1 : 1;
+  nx = (nx / l) * sign;
+  ny = (ny / l) * sign;
+  nz = (nz / l) * sign;
+  return {
+    nx,
+    ny,
+    nz,
+    d: nx * eye.x + ny * eye.y + nz * eye.z,
+    ua: { x: e1x / la, y: e1y / la, z: e1z / la },
+    ub: { x: e2x / lb, y: e2y / lb, z: e2z / lb },
+    near: Math.min(la, lb),
+  };
+}
+
+/** Does the plane n·p = d pass through the box [x ± r, y0 … y0 + h, z ± r]? */
+export function planeCrossesBox(nx: number, ny: number, nz: number, d: number, x: number, y0: number, z: number, r: number, h: number): boolean {
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    const s = nx * (x + (i & 1 ? r : -r)) + ny * (y0 + (i & 2 ? h : 0)) + nz * (z + (i & 4 ? r : -r)) - d;
+    if (s < min) min = s;
+    if (s > max) max = s;
+  }
+  return min < 0 && max > 0;
 }

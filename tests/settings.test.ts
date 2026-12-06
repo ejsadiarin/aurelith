@@ -30,7 +30,8 @@ describe('settings schema', () => {
     const s = sanitizeSettings({
       graphics: { renderScale: 9, shadows: 'mega', fpsCap: 45 },
       audio: { master: -1 },
-      controls: { fov: 200, bindings: { starfall: 'Escape', nova: 'KeyG' } },
+      controls: { fov: 200, bindings: { skill1: 'Escape', skill7: 'KeyJ' } },
+      version: 3,
     });
     expect(s.graphics.renderScale).toBe(1);
     expect(s.graphics.shadows).toBe(defaultSettings().graphics.shadows);
@@ -38,8 +39,8 @@ describe('settings schema', () => {
     expect(s.audio.master).toBe(0);
     expect(s.controls.fov).toBe(90);
     // Reserved keys are refused; valid ones kept.
-    expect(s.controls.bindings.starfall).toBe('Digit1');
-    expect(s.controls.bindings.nova).toBe('KeyG');
+    expect(s.controls.bindings.skill1).toBe('KeyQ');
+    expect(s.controls.bindings.skill7).toBe('KeyJ');
   });
 
   it('migrates the pre-settings keys without loss', () => {
@@ -115,27 +116,29 @@ describe('SettingsStore', () => {
 });
 
 describe('bindings', () => {
-  it('rebinding Starfall to G updates the lookup', () => {
-    const { bindings, swapped } = rebind(DEFAULT_BINDINGS, 'starfall', 'KeyG');
+  it('rebinding skill slot 1 to J updates the lookup', () => {
+    const { bindings, swapped } = rebind(DEFAULT_BINDINGS, 'skill1', 'KeyJ');
     expect(swapped).toEqual([]);
     const map = new BindingMap(bindings);
-    expect(map.action('KeyG')).toBe('starfall');
-    expect(map.action('Digit1')).toBeUndefined();
-    // Tidal forms keep their own context: Digit1 is still form one.
-    expect(map.tidalForm('Digit1')).toBe(0);
+    expect(map.action('KeyJ')).toBe('skill1');
+    expect(map.action('KeyQ')).toBeUndefined();
+    // Tidal forms keep their own context: Q is still form one.
+    expect(map.tidalForm('KeyQ')).toBe(0);
   });
 
   it('swaps on a clash within a context', () => {
-    const { bindings, swapped } = rebind(DEFAULT_BINDINGS, 'starfall', 'Digit2');
-    expect(swapped).toEqual(['nova']);
-    expect(bindings.nova).toBe('Digit1');
-    expect(bindings.starfall).toBe('Digit2');
+    const { bindings, swapped } = rebind(DEFAULT_BINDINGS, 'buff1', 'Digit2');
+    expect(swapped).toEqual(['buff2']);
+    expect(bindings.buff2).toBe('Digit1');
+    expect(bindings.buff1).toBe('Digit2');
   });
 
-  it('lets Tidal forms share the number row but not movement keys', () => {
-    expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'Digit5')).toEqual(['tidal4']);
+  it('lets Tidal forms share the skill keys but not movement keys', () => {
+    expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'KeyZ')).toEqual(['tidal4']);
     expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'KeyW')).toEqual(['moveForward']);
-    expect(findConflicts(DEFAULT_BINDINGS, 'starfall', 'Digit1')).toEqual([]);
+    expect(findConflicts(DEFAULT_BINDINGS, 'skill1', 'KeyQ')).toEqual([]);
+    // Parry (always on) keeps 4 clear of the forms.
+    expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'Digit4')).toEqual(['parry']);
   });
 
   it('keeps hard-wired alternates', () => {
@@ -158,10 +161,31 @@ describe('cast mode (#54)', () => {
     expect(defaultSettings().controls.castMode).toBe('click');
     const v1 = { ...defaultSettings(), version: 1, controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
     expect(sanitizeSettings(v1).controls.castMode).toBe('click');
-    expect(sanitizeSettings(v1).version).toBe(2);
+    expect(sanitizeSettings(v1).version).toBe(3);
     const quick = { ...v1, controls: { ...v1.controls, castMode: 'quick' } };
     expect(sanitizeSettings(quick).controls.castMode).toBe('quick');
     const v2 = { ...defaultSettings(), controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
     expect(sanitizeSettings(v2).controls.castMode).toBe('skillshot');
+  });
+});
+
+describe('#57 key layout', () => {
+  it('no default key is bound twice in a clashing context', async () => {
+    const { ACTIONS, findConflicts } = await import('../src/core/bindings');
+    for (const a of ACTIONS) expect(findConflicts(DEFAULT_BINDINGS, a.id, DEFAULT_BINDINGS[a.id]), a.id).toEqual([]);
+  });
+
+  it('old settings move to the QERFZXC layout; custom keys follow their job', async () => {
+    const { migrateLegacyBindings } = await import('../src/core/bindings');
+    expect(migrateLegacyBindings({ starfall: 'Digit1', ward: 'KeyQ', parry: 'KeyR' })).toEqual(DEFAULT_BINDINGS);
+    // A custom Cleave key (old slot 5) goes to the slot holding Cleave; a custom
+    // parry key that a new default uses swaps with it.
+    const m = migrateLegacyBindings({ cleave: 'KeyJ', parry: 'KeyQ' });
+    expect(m.skill5).toBe('KeyJ');
+    expect(m.parry).toBe('KeyQ');
+    expect(m.skill1).toBe('Digit4');
+    const v2 = sanitizeSettings({ version: 2, controls: { bindings: { thunder: 'KeyU' } } });
+    expect(v2.controls.bindings.skill6).toBe('KeyU');
+    expect(v2.version).toBe(3);
   });
 });

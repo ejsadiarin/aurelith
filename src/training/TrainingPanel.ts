@@ -1,5 +1,8 @@
 import { CUE_IDS } from '../audio/cues';
-import { ART_SLOT_ACTIONS, LOADOUT_ARTS } from '../game/loadout';
+import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS } from '../game/loadout';
+
+/** #57: slot key chips in the picker (7 skills, 3 buffs). */
+const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { HERO_CLASSES } from '../game/classes';
@@ -101,7 +104,7 @@ export class TrainingPanel {
       <header class="tp-head">
         <span class="tp-mark">${svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>')}</span>
         <span class="tp-title">Training Grounds</span>
-        <span class="tp-key"><kbd>T</kbd></span>
+        <span class="tp-key"><kbd>Y</kbd></span>
         <button class="tp-icon" type="button" data-act="collapse" title="Collapse (T hides the panel)" aria-label="Collapse panel">${svg('<path d="M6 9l6 6 6-6"/>')}</button>
       </header>
       <section class="tp-meter" aria-live="off">
@@ -185,12 +188,12 @@ export class TrainingPanel {
           </div>
         </details>
         <details class="tp-fold" data-fold="loadout">
-          <summary>Art loadout (keys 5–0)</summary>
+          <summary>Loadout (7 skills · 3 buffs)</summary>
           <div class="tp-loadout">
-            ${ART_SLOT_ACTIONS.map(
-              (_, slot) =>
-                `<label class="tp-loadout-row"><span>${(slot + 5) % 10}</span><select data-loadout-slot="${slot}">${LOADOUT_ARTS.map((art) => `<option value="${art}">${SPELLS[art].name}</option>`).join('')}</select></label>`,
-            ).join('')}
+            ${SLOT_ACTIONS.map((_, slot) => {
+              const pool = slot < SKILL_SLOTS ? SKILL_ARTS : BUFF_ARTS;
+              return `<label class="tp-loadout-row"><span>${TP_SLOT_KEYS[slot]}</span><select data-loadout-slot="${slot}">${pool.map((art) => `<option value="${art}">${SPELLS[art].name}</option>`).join('')}</select></label>`;
+            }).join('')}
           </div>
         </details>
         <details class="tp-fold" data-fold="audio">

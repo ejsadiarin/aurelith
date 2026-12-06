@@ -37,24 +37,24 @@ describe('Ctrl/Alt chord bindings (#32)', () => {
   });
 
   it('prefers a chord under its modifier and keeps plain keys working while Ctrl walks', () => {
-    const bindings = rebind(DEFAULT_BINDINGS, 'ward', 'Ctrl+KeyQ').bindings;
+    const bindings = rebind(DEFAULT_BINDINGS, 'buff1', 'Ctrl+Digit1').bindings;
     const map = new BindingMap(bindings);
-    expect(map.action('KeyQ', { ctrlKey: true, altKey: false })).toBe('ward');
-    expect(map.action('KeyQ', { ctrlKey: false, altKey: false })).toBeUndefined();
-    expect(map.action('Digit1', { ctrlKey: true, altKey: false })).toBe('starfall');
-    expect(map.isHeld(new Set(['KeyQ']), 'ward')).toBe(false);
-    expect(map.isHeld(new Set(['KeyQ', 'ControlLeft']), 'ward')).toBe(true);
-    expect(map.usesCode('ward', 'KeyQ')).toBe(true);
-    expect(map.isBoundCode('KeyQ')).toBe(true);
+    expect(map.action('Digit1', { ctrlKey: true, altKey: false })).toBe('buff1');
+    expect(map.action('Digit1', { ctrlKey: false, altKey: false })).toBeUndefined();
+    expect(map.action('KeyQ', { ctrlKey: true, altKey: false })).toBe('skill1');
+    expect(map.isHeld(new Set(['Digit1']), 'buff1')).toBe(false);
+    expect(map.isHeld(new Set(['Digit1', 'ControlLeft']), 'buff1')).toBe(true);
+    expect(map.usesCode('buff1', 'Digit1')).toBe(true);
+    expect(map.isBoundCode('Digit1')).toBe(true);
   });
 
   it('detects chord conflicts exactly and sanitizes bad chords', () => {
-    const bindings = rebind(DEFAULT_BINDINGS, 'ward', 'Ctrl+KeyQ').bindings;
-    expect(findConflicts(bindings, 'nova', 'Ctrl+KeyQ')).toEqual(['ward']);
-    expect(findConflicts(bindings, 'nova', 'KeyQ')).toEqual([]);
-    const clean = sanitizeBindings({ ward: 'Ctrl+ControlLeft', nova: 'Alt+F5', mend: 'Alt+KeyH' });
-    expect(clean.ward).toBe(DEFAULT_BINDINGS.ward);
-    expect(clean.nova).toBe(DEFAULT_BINDINGS.nova);
-    expect(clean.mend).toBe('Alt+KeyH');
+    const bindings = rebind(DEFAULT_BINDINGS, 'buff1', 'Ctrl+Digit1').bindings;
+    expect(findConflicts(bindings, 'buff2', 'Ctrl+Digit1')).toEqual(['buff1']);
+    expect(findConflicts(bindings, 'buff2', 'Digit1')).toEqual([]);
+    const clean = sanitizeBindings({ buff1: 'Ctrl+ControlLeft', buff2: 'Alt+F5', buff3: 'Alt+KeyH' });
+    expect(clean.buff1).toBe(DEFAULT_BINDINGS.buff1);
+    expect(clean.buff2).toBe(DEFAULT_BINDINGS.buff2);
+    expect(clean.buff3).toBe('Alt+KeyH');
   });
 });

@@ -72,36 +72,26 @@ npm run preview    # serve the production build
 | Attack while flying | Dive strike onto the target |
 | `V` / `Tab` / middle mouse | Lock on (`V`/`Tab` again or the wheel cycles; middle mouse unlocks). The camera frames both of you; arts and projectiles aim at the target |
 | `Alt` / double-tap a direction | Dodge with i-frames (Mage blinks, Sunblade rolls, Veilrunner backflips). Dodge just before a blow lands for a **perfect dodge**: the world slows to 0.3× for 1.2 s and your next blow crits |
-| `R` | Parry (0.18 s window): staggers the attacker, refunds focus |
+| `4` | Parry (0.18 s window): staggers the attacker, refunds focus |
 | Click scenery | Break trees, boulders, pillars and cottages |
-| Left-drag after `9` | Draw the path of a Cleave |
-| `1` | Starfall |
-| `2` | Frost Nova |
-| `3` | Solar Lance (unlock in Constellation) |
-| `4` | Dawnmend (unlock in Constellation) |
-| `5`–`0` | The six art slots (`K` → Loadout chooses what they hold). Default: |
-| `5` | Zoltraak (tap; hold for long-range sniper) |
-| `6` | Hollow Purple (mythic art) |
-| `7` | Rasengan (hold to grow; release to hurl) |
-| `8` | Tidal Breathing (enter/exit the stance) |
-| `1`–`7`, `9`, `0`, `-`, `=` (in Tidal) | The eleven Water Forms |
-| `9` | Cleave (then drag a cut across the world) |
-| `0` | Thunderclap (tap to chain; hold for Honoikazuchi no Kami) |
-| (slot) | Moonfang Crescent (hold to grow), Hundredfold Step, Black Corona, Solar Cannon (hold, then steer), Dawnbringer Sphere (hold), Chains of Dawn (again to yank), Mirror Legion, Twin Gravity (tap Repel, hold Collapse) |
-| `X` | Ultimate at full Resonance (choose it on the Loadout tab); strike during a beam clash to push |
-| `F` / double-tap Space | Take flight / request a landing |
+| `Q` `E` `R` `F` `Z` `X` `C` | **The 7 skill slots** (`K` → Loadout, or the Training panel, chooses what each holds from the skill pool). Default: Starfall · Zoltraak (click; hold for the 82 m sniper) · Hollow Purple · Rasengan (hold to grow) · Cleave · Thunderclap (click to chain; hold for Honoikazuchi no Kami) · Frost Nova |
+| `1` `2` `3` | **The 3 buff slots** (buff pool: Aegis Ward, Dawnmend, Tidal Breathing, Black Corona). Default: Aegis Ward · Dawnmend · Tidal Breathing (enter/exit the stance) |
+| Skill pool | Starfall, Frost Nova, Solar Lance, Zoltraak, Hollow Purple, Rasengan, Cleave, Thunderclap, Moonfang Crescent (hold to grow), Hundredfold Step, Solar Cannon (hold, then steer), Dawnbringer Sphere (hold), Chains of Dawn (again to yank), Mirror Legion, Twin Gravity (tap Repel, hold Collapse) |
+| Left-drag after the Cleave key | Draw a Cleave: the cut follows the stroke exactly, in the plane through the camera and the line you drew. The first thing under the stroke (rock, tree, hut, Hollow) falls apart along it; whatever stands behind is spared. No wave, just the cut |
+| `Q` `E` `R` `F` `Z` `X` `C`, `5`–`8` (in Tidal) | The eleven Water Forms |
+| `T` | Ultimate at full Resonance (choose it on the Loadout tab); strike during a beam clash to push |
+| `H` / double jump | Take flight / request a landing |
 | `WASD` in flight | Camera-relative aerial steering |
-| `Space` / `C` in flight | Rise / dive |
+| `Space` / `Ctrl` (or `N`) in flight | Rise / dive |
 | `Shift` in flight | Hold to boost |
-| `Q` | Aegis Ward |
 | `Shift` (tap) | Dash: a low lunge with afterimages (0.5 s cooldown) |
 | `Space` | Jump (hold for full height, tap for a hop; buffered just before landing) |
-| `E` | Awaken a Halo Stone / enter the arch |
+| `G` | Awaken a Halo Stone / enter the arch / interact |
 | `I` | Reliquary (press again to close) |
 | `K` | Constellation (press again to close) |
 | `Esc` | Journal / close |
 | `M` | Mute (also on the title screen) |
-| `T` | Training panel (Training Grounds and sandbox runs) |
+| `Y` | Training panel (Training Grounds and sandbox runs) |
 | `F10` / cog icon | Settings: graphics presets, audio buses, key rebinding, HUD, accessibility |
 | `Enter` / `Space` on title | Begin / continue |
 | Right-drag / wheel | Orbit / zoom camera |

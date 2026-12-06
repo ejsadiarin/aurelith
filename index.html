@@ -293,7 +293,7 @@
         <span class="dot"></span>
         <span>Click a Hollow to strike</span>
         <span class="dot"></span>
-        <span><kbd>Space</kbd> jump · <kbd>Shift</kbd> dash · <kbd>F</kbd> fly · <kbd>1–0</kbd> magic</span>
+        <span><kbd>Space</kbd> jump (twice to fly) · <kbd>Shift</kbd> dash · <kbd>QERFZXC</kbd> skills · <kbd>1–3</kbd> buffs</span>
       </div>
     </div>
 
@@ -466,7 +466,7 @@
 
       <div class="center-stage">
         <div id="interaction-prompt" class="interaction-prompt hidden">
-          <kbd>E</kbd>
+          <kbd>G</kbd>
           <span id="interaction-text">Awaken the Halo Stone</span>
         </div>
         <div id="tutorial" class="tutorial-chip">
@@ -502,9 +502,9 @@
           <div class="flight-foot">
             <span><kbd>WASD</kbd> steer</span>
             <span><kbd>Space</kbd> rise</span>
-            <span><kbd>C</kbd> dive</span>
+            <span><kbd>Ctrl</kbd> dive</span>
             <span><kbd>Shift</kbd> boost</span>
-            <span><kbd>F</kbd> land</span>
+            <span><kbd>H</kbd> land</span>
           </div>
         </div>
         <div id="ward-meter" class="ward-meter hidden">
@@ -523,50 +523,56 @@
             <span class="tidal-kanji">水の呼吸</span>
             <strong>Tidal Breathing</strong>
             <em id="tidal-timer">22.0s</em>
-            <button id="tidal-release" class="tidal-release" type="button" data-ui>Release <kbd>8</kbd></button>
+            <button id="tidal-release" class="tidal-release" type="button" data-ui>Release <kbd>3</kbd></button>
           </div>
           <div id="tidal-forms" class="tidal-forms"></div>
           <p id="tidal-readout" class="tidal-readout">Hover a Form to read its technique.</p>
-          <p class="tidal-hint">1–7 · 9 · 0 · - · = cast a Form · <kbd>8</kbd> release the breath</p>
+          <p class="tidal-hint">Q E R F Z X C · 5–8 cast a Form · the Breath key releases it</p>
         </div>
         <div class="mythic-bar">
           <span class="mythic-rule"></span>
-          <span class="mythic-label">Mythic Arts</span>
+          <span class="mythic-label">Skills</span>
           <span class="mythic-rule"></span>
           <div class="mythic-slots">
-            <button class="spell-slot mythic-slot locked" data-slot="0" data-spell="zoltraak" type="button" data-ui title="Zoltraak — 5 · unlock in the Constellation" aria-label="Zoltraak, key 5">
-              <span class="slot-key">5</span>
+            <button class="spell-slot mythic-slot locked" data-slot="0" data-spell="starfall" type="button" data-ui title="Starfall — Q" aria-label="Starfall, key Q">
+              <span class="slot-key">Q</span>
+              <span class="slot-icon"><svg><use href="#i-starfall"></use></svg></span>
+              <span class="slot-cd"></span>
+              <span class="slot-lock">✦</span>
+            </button>
+            <button class="spell-slot mythic-slot locked" data-slot="1" data-spell="zoltraak" type="button" data-ui title="Zoltraak — E" aria-label="Zoltraak, key E">
+              <span class="slot-key">E</span>
               <span class="slot-icon"><svg><use href="#i-zoltraak"></use></svg></span>
               <span class="slot-cd"></span>
               <span class="slot-lock">✦</span>
             </button>
-            <button class="spell-slot mythic-slot locked" data-slot="1" data-spell="purple" type="button" data-ui title="Hollow Purple — 6 · unlock in the Constellation" aria-label="Hollow Purple, key 6">
-              <span class="slot-key">6</span>
+            <button class="spell-slot mythic-slot locked" data-slot="2" data-spell="purple" type="button" data-ui title="Hollow Purple — R" aria-label="Hollow Purple, key R">
+              <span class="slot-key">R</span>
               <span class="slot-icon"><svg><use href="#i-purple"></use></svg></span>
               <span class="slot-cd"></span>
               <span class="slot-lock">✦</span>
             </button>
-            <button class="spell-slot mythic-slot locked" data-slot="2" data-spell="rasengan" type="button" data-ui title="Rasengan — 7 · unlock in the Constellation" aria-label="Rasengan, key 7">
-              <span class="slot-key">7</span>
+            <button class="spell-slot mythic-slot locked" data-slot="3" data-spell="rasengan" type="button" data-ui title="Rasengan — F" aria-label="Rasengan, key F">
+              <span class="slot-key">F</span>
               <span class="slot-icon"><svg><use href="#i-rasengan"></use></svg></span>
               <span class="slot-cd"></span>
               <span class="slot-lock">✦</span>
             </button>
-            <button class="spell-slot mythic-slot locked" data-slot="3" data-spell="breath" type="button" data-ui title="Tidal Breathing — 8 · unlock in the Constellation" aria-label="Tidal Breathing, key 8">
-              <span class="slot-key">8</span>
-              <span class="slot-icon"><svg><use href="#i-breath"></use></svg></span>
-              <span class="slot-cd"></span>
-              <span class="slot-lock">✦</span>
-            </button>
-            <button class="spell-slot mythic-slot locked" data-slot="4" data-spell="cleave" type="button" data-ui title="Cleave — 9 · unlock in the Constellation" aria-label="Cleave, key 9">
-              <span class="slot-key">9</span>
+            <button class="spell-slot mythic-slot locked" data-slot="4" data-spell="cleave" type="button" data-ui title="Cleave — Z" aria-label="Cleave, key Z">
+              <span class="slot-key">Z</span>
               <span class="slot-icon"><svg><use href="#i-cleave"></use></svg></span>
               <span class="slot-cd"></span>
               <span class="slot-lock">✦</span>
             </button>
-            <button class="spell-slot mythic-slot locked" data-slot="5" data-spell="thunder" type="button" data-ui title="Thunderclap — 0 · hold for Honoikazuchi" aria-label="Thunderclap, key 0">
-              <span class="slot-key">0</span>
+            <button class="spell-slot mythic-slot locked" data-slot="5" data-spell="thunder" type="button" data-ui title="Thunderclap — X" aria-label="Thunderclap, key X">
+              <span class="slot-key">X</span>
               <span class="slot-icon"><svg><use href="#i-thunder"></use></svg></span>
+              <span class="slot-cd"></span>
+              <span class="slot-lock">✦</span>
+            </button>
+            <button class="spell-slot mythic-slot locked" data-slot="6" data-spell="nova" type="button" data-ui title="Frost Nova — C" aria-label="Frost Nova, key C">
+              <span class="slot-key">C</span>
+              <span class="slot-icon"><svg><use href="#i-nova"></use></svg></span>
               <span class="slot-cd"></span>
               <span class="slot-lock">✦</span>
             </button>
@@ -580,42 +586,26 @@
             <span class="slot-name">Starbolt</span>
           </button>
           <div class="hotbar-divider"></div>
-          <button class="spell-slot" data-spell="starfall" type="button" data-ui title="Starfall — 1">
+          <button class="spell-slot buff-slot locked" data-slot="7" data-spell="ward" type="button" data-ui title="Aegis Ward — 1" aria-label="Aegis Ward, key 1">
             <span class="slot-key">1</span>
-            <span class="slot-icon"><svg><use href="#i-starfall"></use></svg></span>
+            <span class="slot-icon"><svg><use href="#i-ward"></use></svg></span>
             <span class="slot-cd"></span>
-            <span class="slot-cost">22</span>
-            <span class="slot-name">Starfall</span>
-          </button>
-          <button class="spell-slot" data-spell="nova" type="button" data-ui title="Frost Nova — 2">
-            <span class="slot-key">2</span>
-            <span class="slot-icon"><svg><use href="#i-nova"></use></svg></span>
-            <span class="slot-cd"></span>
-            <span class="slot-cost">30</span>
-            <span class="slot-name">Frost Nova</span>
-          </button>
-          <button class="spell-slot locked" data-spell="beam" type="button" data-ui title="Solar Lance — unlock in the Constellation">
-            <span class="slot-key">3</span>
-            <span class="slot-icon"><svg><use href="#i-beam"></use></svg></span>
-            <span class="slot-cd"></span>
-            <span class="slot-cost">40</span>
             <span class="slot-lock">✦</span>
-            <span class="slot-name">Solar Lance</span>
+            <span class="slot-name">Aegis Ward</span>
           </button>
-          <button class="spell-slot locked" data-spell="mend" type="button" data-ui title="Dawnmend — unlock in the Constellation">
-            <span class="slot-key">4</span>
+          <button class="spell-slot buff-slot locked" data-slot="8" data-spell="mend" type="button" data-ui title="Dawnmend — 2" aria-label="Dawnmend, key 2">
+            <span class="slot-key">2</span>
             <span class="slot-icon"><svg><use href="#i-mend"></use></svg></span>
             <span class="slot-cd"></span>
-            <span class="slot-cost">45</span>
             <span class="slot-lock">✦</span>
             <span class="slot-name">Dawnmend</span>
           </button>
-          <button class="spell-slot ward-slot" data-spell="ward" type="button" data-ui title="Aegis Ward — Q">
-            <span class="slot-key">Q</span>
-            <span class="slot-icon"><svg><use href="#i-ward"></use></svg></span>
+          <button class="spell-slot buff-slot locked" data-slot="9" data-spell="breath" type="button" data-ui title="Tidal Breathing — 3" aria-label="Tidal Breathing, key 3">
+            <span class="slot-key">3</span>
+            <span class="slot-icon"><svg><use href="#i-breath"></use></svg></span>
             <span class="slot-cd"></span>
-            <span class="slot-cost">30</span>
-            <span class="slot-name">Aegis</span>
+            <span class="slot-lock">✦</span>
+            <span class="slot-name">Tidal Breathing</span>
           </button>
           <div class="hotbar-divider"></div>
           <button id="btn-jump" class="spell-slot jump-slot" type="button" data-ui title="Jump — Space">
@@ -632,13 +622,13 @@
           </button>
         </div>
         <div class="hotbar-footer">
-          <span><kbd>E</kbd> interact</span>
+          <span><kbd>G</kbd> interact</span>
           <span class="footer-sep">·</span>
           <span><kbd>I</kbd> reliquary</span>
           <span class="footer-sep">·</span>
           <span><kbd>K</kbd> constellation</span>
           <span class="footer-sep">·</span>
-          <span><kbd>Q</kbd> aegis · <kbd>F</kbd> flight</span>
+          <span><kbd>T</kbd> ultimate · <kbd>H</kbd> flight</span>
           <span class="footer-sep">·</span>
           <span>right-drag to look</span>
         </div>
@@ -771,17 +761,16 @@
           <div class="control-grid">
             <div><kbd>W A S D</kbd><span>Walk the fields</span></div>
             <div><kbd>Click</kbd><span>Move · target · strike</span></div>
-            <div><kbd>1 — 4</kbd><span>Cast attuned magic</span></div>
-            <div><kbd>5 — 0</kbd><span>Unleash mythic arts</span></div>
-            <div><kbd>Hold 5 · 7 · 0</kbd><span>Charge Zoltraak, Rasengan, Thunder</span></div>
-            <div><kbd>9 + drag</kbd><span>Draw a Cleave across the world</span></div>
-            <div><kbd>8</kbd><span>Enter / release Tidal Breathing</span></div>
-            <div><kbd>F</kbd><span>Take flight / descend and land</span></div>
-            <div><kbd>Space · C</kbd><span>Rise / dive while flying</span></div>
-            <div><kbd>Q</kbd><span>Raise the Aegis Ward</span></div>
+            <div><kbd>Q E R F Z X C</kbd><span>Aim your seven skills · click to cast</span></div>
+            <div><kbd>Hold click</kbd><span>Charge Zoltraak, Rasengan, Thunder</span></div>
+            <div><kbd>Z + drag</kbd><span>Draw a Cleave across the world</span></div>
+            <div><kbd>1 · 2 · 3</kbd><span>Buffs: Aegis Ward, Dawnmend, Tidal Breathing</span></div>
+            <div><kbd>H · Space Space</kbd><span>Take flight / descend and land</span></div>
+            <div><kbd>Space · Ctrl</kbd><span>Rise / dive while flying</span></div>
+            <div><kbd>4 · T</kbd><span>Parry · Ultimate at full Resonance</span></div>
             <div><kbd>Shift</kbd><span>Dash forward · 0.5s cooldown</span></div>
             <div><kbd>Space</kbd><span>Jump</span></div>
-            <div><kbd>E</kbd><span>Awaken · interact</span></div>
+            <div><kbd>G</kbd><span>Awaken · interact</span></div>
             <div><kbd>I · K</kbd><span>Reliquary · Constellation</span></div>
           </div>
         </div>

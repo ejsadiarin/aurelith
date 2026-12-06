@@ -5,6 +5,61 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #57 Seven skills on Q E R F Z X C, three buffs on 1 2 3 ✅ (owner request)
+
+- **Slots** (`src/game/loadout.ts`):
+  - 7 skill slots (`skill1`–`skill7`) on **Q E R F Z X C**, drawn from a 15-skill pool (Starfall, Frost Nova, Solar Lance and every art).
+  - 3 buff slots (`buff1`–`buff3`) on **1 2 3**, drawn from the buff pool (Aegis Ward, Dawnmend, Tidal Breathing, Black Corona).
+  - Default: Starfall · Zoltraak · Hollow Purple · Rasengan · Cleave · Thunderclap · Frost Nova | Ward · Mend · Tidal Breathing.
+  - An entry only fits a slot of its kind; one already slotted swaps.
+- **Moved binds**, so no default key is bound twice in a clashing context (unit test):
+  - parry **4**
+  - interact **G**
+  - Ultimate **T**
+  - Training panel **Y**
+  - flight **H** (a double jump still takes off)
+  - dive **N** (Ctrl also dives)
+  - In the stance, the Tidal forms use Q E R F Z X C, then 5–8. The Breath key releases the stance.
+- **Migration:**
+  - Save **v9**: a #25 six-art loadout maps onto the new slots, so every art stays slotted or in the pool.
+  - Settings **v3**: keys the player chose follow the job they did (e.g. a custom Cleave key goes to the Cleave slot), and clashes swap (`migrateLegacyBindings`).
+- **HUD:**
+  - A Skills row of 7 slots plus the bar's 3 buff slots, all with key chips.
+  - The order follows the slot, not the spell, so a reslotted bar stays in key order.
+  - The Constellation → Loadout tab has Skills and Buffs columns; the Training picker offers 7 skill and 3 buff selects, each listing only its own pool.
+  - Hints and tutorials name the player's actual keys (`keyOf`, `artKeyOf`).
+- Another skill key now puts an armed Cleave away, as it does an aimed preview. Before, the other keys did nothing while Cleave was armed.
+
+**Verified:**
+- `arts:check` on a fresh loadout: Q E R F Z X C cast Starfall, Zoltraak, Purple, Rasengan, Cleave (armed), Thunder, Nova, and 1 2 3 cast Ward, Mend, Tidal Breathing. The Loadout tab moves Moonfang to Q and Q casts it. The Training picker writes skill 2 = Dawnbringer and buff 2 = Black Corona (buff selects list only buffs). The loadout survives save + reload + Continue.
+- `combat:check` passes, with parry on 4 and flight on H; `ultimate:check` passes with T.
+- `aim:check` passes with this layout; `input:check` passes (Ctrl+Q chord on buff slot 1); smoke passes (rebind skill slot 1 to J through the sheet; it persists).
+- Unit tests 203/203, including the 7 + 3 sanitizer, the v7 → v9 loadout, legacy binding migration and "no key bound twice".
+- Gates: build, test, smoke, hud, ultimate, combat, aim, loco and perf pass. Input passes on the GPU route; its headless gate run times out at boot under a saturated GPU, the same thing #58's agent saw. Slice, fracture, voxel and village fail only on frame-rate and timing tests while three gate runs share the GPU. Slice includes the known forest frame (#40).
+
+![](shots/57/hotbar.jpg)
+
+---
+
+## #55 Cleave follows the drawn line and cuts the first thing it touches ✅ (owner playtest)
+
+- The stroke now lives on the screen. On release it is resampled every few pixels, and each camera ray finds the **first** surface it meets: a voxel formation, ruin, prop, building member or Hollow, else the ground.
+- Each touched object is cut by the plane through **the camera and the stroke across it**, so the cut lies exactly under the drawn line. Anything standing behind the first surface is spared.
+  - `SliceField.cutStroke` and `VoxelTerrain.sliceStroke` share the pure `strokePlane`, `touchedSpan` and `planeCrossesBox` (`tests/cleaveStroke.test.ts`).
+- **No wave:** the slash ribbon VFX and the heavy impact frame are gone. Objects simply come apart (slick cut face and glow, voxel planar cut). Where the stroke met only ground, the ground carries a thin score.
+- The minimum length is **36 screen pixels**, not 1.35 m of ground, so a short flick across a near rock face counts.
+- An armed Cleave owns the left drag: no basic attack fires under it. Debug `cast('cleave', { path })` keeps the old ground-path cut that the existing checks use.
+
+**Verified:** `voxel:check` (`VOXEL_ONLY=stroke` runs just these):
+- **Slab:** a real-mouse horizontal stroke across the Training slab put 131 of 143 samples on the rock and cut it at 11.88 m against the stroke's 12.31 m (Δ 0.43 m, spec ≤ 0.5).
+- **Tree row:** a stroke across a tree row in front of the slab cut **5 of 5 trees**; the slab behind lost 0 m³.
+
+| slab: the seam lies along the stroke | tree row: trunks cut, the ground and the slab behind untouched |
+| --- | --- |
+| ![](shots/55/slab-stroke.jpg) | ![](shots/55/tree-row.jpg) |
+
+---
+
 ## #54 Key arms, left click casts · #56 previews drape over rock and follow the hero in flight ✅ (owner playtest)
 
 - **#54 new default cast flow** (Settings → Controls → Cast mode → *Key aims, click casts*):

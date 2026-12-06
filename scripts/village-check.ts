@@ -326,7 +326,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(200);
       const label = await debug<string>(page, '__a.village.interact()');
       await shot('restore-prompt');
-      await page.keyboard.press('KeyE');
+      await page.keyboard.press('KeyG');
       await page.waitForTimeout(900);
       const standing = await props();
       await debug(page, '__a.save()');

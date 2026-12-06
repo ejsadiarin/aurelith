@@ -218,7 +218,7 @@ export class EncounterDirector extends TidalStance {
     }
     this.setInteractPrompt(target);
     if (target?.kind === 'shrine') {
-      this.fireHint('shrine', 'Press E at the Halo Stone. The Hollow will come to stop you.', 4500);
+      this.fireHint('shrine', `Press ${this.keyOf('interact')} at the Halo Stone. The Hollow will come to stop you.`, 4500);
     }
   }
 
@@ -287,7 +287,7 @@ export class EncounterDirector extends TidalStance {
       this.pilgrim.gainXp(60);
       this.ui.showBanner('EMBERWICK IS SAFE', 'The raid is broken', 'Its folk will come home once it is quiet.', 4800);
       const atWell = Math.hypot(this.playerPos.x - EMBERWICK.well.x, this.playerPos.z - EMBERWICK.well.z) < 6;
-      if (!atWell) this.fireHint('restore', 'Press E at the well in the square to restore Emberwick.', 6000);
+      if (!atWell) this.fireHint('restore', `Press ${this.keyOf('interact')} at the well in the square to restore Emberwick.`, 6000);
     }
   }
 
@@ -799,7 +799,7 @@ export class EncounterDirector extends TidalStance {
       'legendary',
       mythic ? 'A MYTHIC ART REMEMBERS' : 'A STAR IS KINDLED',
       result.nodeName ?? 'A new light',
-      mythic ? 'Its key is waiting on the mythic rail. Press 5 – 8.' : 'Your covenant with the dawn grows brighter.',
+      mythic ? 'Slot it in the Constellation → Loadout tab to wield it.' : 'Your covenant with the dawn grows brighter.',
       5200,
     );
     this.ui.refreshPanels();

@@ -1,4 +1,4 @@
-import type { UltimateId } from '../game/loadout';
+import { DEFAULT_LOADOUT, slotActionFor, type UltimateId } from '../game/loadout';
 import type { ChargeSpell } from '../game/aimShapes';
 import { CUE_IDS, footSurface } from '../audio/cues';
 import { stereoSide } from '../audio/spatial';
@@ -46,7 +46,7 @@ import { AssetLoader } from '../assets/AssetLoader';
 import type { AssetGroup } from '../assets/AssetManifest';
 import { SettingsStore } from './settings';
 import type { InputGuards } from './KeyboardCapture';
-import { BindingMap, type ActionId } from './bindings';
+import { BindingMap, keyLabel, type ActionId } from './bindings';
 import type { Afterimages } from '../visuals/Afterimages';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
@@ -177,6 +177,18 @@ export class GameBase {
   /** Player settings (#9) and the rebindable action table built from them. */
   protected readonly settings = new SettingsStore();
   protected readonly bindings = new BindingMap(this.settings.get().controls.bindings);
+
+  /** #57: the key label of an action as currently bound (for hints and tutorials). */
+  protected keyOf(action: ActionId): string {
+    const code = this.bindings.codes(action)[0];
+    return code ? keyLabel(code) : '?';
+  }
+
+  /** #57: the key of the loadout slot holding `art`, or a phrase when it is not slotted. */
+  protected artKeyOf(art: SpellId): string {
+    const action = this.pilgrim ? slotActionFor(this.pilgrim.loadout, art) : null;
+    return action ? this.keyOf(action) : 'its slot key';
+  }
   protected toggleCharge = false;
   protected mouseSensitivity = 1;
   protected invertY = false;
@@ -1069,8 +1081,7 @@ export class GameBase {
       get: () => [...(this.pilgrim?.loadout ?? [])],
       set: (slot, art) => this.setLoadoutSlot(slot, art as SpellId),
       reset: () => {
-        const defaults = ['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'] as const;
-        defaults.forEach((art, slot) => this.setLoadoutSlot(slot, art));
+        DEFAULT_LOADOUT.forEach((art, slot) => this.setLoadoutSlot(slot, art));
       },
       open: () => {
         this.ui.togglePanel('skills');

@@ -52,7 +52,7 @@ export class TidalStance extends CombatAbilities {
     this.audio.impact(false);
     this.castKind = 'nova';
     this.castTimer = 0.8;
-    this.ui.showTutorial('Tidal Breathing. 1–7 · 9 · 0 · - · = cast the eleven Water Forms. Press 8 to release.', 6200);
+    this.ui.showTutorial(`Tidal Breathing. Q E R F Z X C · 5–8 cast the eleven Water Forms. Press ${this.artKeyOf('breath')} to release.`, 6200);
     this.shake(0.22, 0.36);
   }
 

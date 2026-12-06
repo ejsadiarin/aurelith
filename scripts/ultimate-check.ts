@@ -1,6 +1,6 @@
 /**
  * Anime Arts II check (#26), production preview, GPU, Training Grounds (real keys + fixed steps):
- *  - cutin: Resonance fills from damage; X at full casts the Ultimate; the
+ *  - cutin: Resonance fills from damage; T (X before #57) at full casts the Ultimate; the
  *    cut-in shows the hero portrait, stops world time (a walking Runner holds
  *    still), cannot be skipped the first time, can the second; reduceFlashing
  *    marks it reduced
@@ -142,10 +142,10 @@ async function main(): Promise<void> {
       if (portrait && arc.length > 0) ok(`HUD arc around the portrait (dasharray ${arc})`);
       else fail(`resonance arc missing (${arc})`);
 
-      // Not full: X refuses.
-      await page.keyboard.press('KeyX');
+      // Not full: T refuses.
+      await page.keyboard.press('KeyT');
       await step(2);
-      if (!(await ult()).cutIn.active) ok('X below full Resonance does nothing');
+      if (!(await ult()).cutIn.active) ok('T (#57; X before) below full Resonance does nothing');
       else fail('cut-in played without full Resonance');
 
       await debug(page, `(__a.training.clear(), __a.training.spawn('runner', ${P.x + 4}, ${P.z - 12}))`);
@@ -154,10 +154,10 @@ async function main(): Promise<void> {
       await debug(page, '__a.ultimate.fill()');
       await step(2);
       const resonant = await page.$eval('.portrait-frame', (el) => el.classList.contains('is-resonant'));
-      if (resonant) ok('full gauge: the portrait glows and shows the X badge');
+      if (resonant) ok('full gauge: the portrait glows and shows the T badge');
       else fail('portrait not marked resonant');
       const before = (await debug<{ enemies: Array<{ pos: V }> }>(page, '__a.state()')).enemies[0]?.pos;
-      await page.keyboard.press('KeyX');
+      await page.keyboard.press('KeyT');
       await step(6);
       let s = await ult();
       const img = await page.$eval('.cutin-portrait', (el) => (el as HTMLImageElement).src).catch(() => '');
@@ -187,7 +187,7 @@ async function main(): Promise<void> {
       await step(10);
       // Second view: skippable.
       await debug(page, '__a.ultimate.fill()');
-      await page.keyboard.press('KeyX');
+      await page.keyboard.press('KeyT');
       await step(6);
       await page.keyboard.press('KeyQ');
       await step(2);
@@ -198,7 +198,7 @@ async function main(): Promise<void> {
       await debug(page, "__a.settings.set('accessibility.reduceFlashing', true)");
       await step(4);
       await debug(page, '__a.ultimate.fill()');
-      await page.keyboard.press('KeyX');
+      await page.keyboard.press('KeyT');
       await step(4);
       const reduced = await page.$eval('.cutin', (el) => el.classList.contains('is-reduced'));
       if (reduced) ok('reduceFlashing: the cut-in plays reduced (no flash, dim speed lines)');
@@ -297,7 +297,7 @@ async function main(): Promise<void> {
       for (let i = 0; i < 6; i++) await debug(page, `__a.training.spawn('sentinel', ${P.x - 6 + i * 2.4}, ${P.z - 12 - (i % 2) * 2})`);
       await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 13})`);
       await step(8);
-      await holdKey('Digit5', 4);
+      await holdKey('KeyQ', 4);
       await step(30);
       let s = await ult();
       const c = s.control.chains;
@@ -306,7 +306,7 @@ async function main(): Promise<void> {
       await debug(page, `__a.camera({ x: ${P.x + 12}, y: 7, z: ${P.z - 4} }, { x: ${P.x}, y: 1, z: ${P.z - 13} })`);
       await clip('chains', 24, 3);
       await shot('chains');
-      await holdKey('Digit5', 4);
+      await holdKey('KeyQ', 4);
       await clip('chains-yank', 30, 2);
       await debug(page, '__a.clearCamera()');
       s = await ult();
@@ -318,7 +318,7 @@ async function main(): Promise<void> {
       await debug(page, `__a.physics.spawnDebris(${P.x}, ${P.z - 12}, 12)`);
       await step(60);
       await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 12})`);
-      await holdKey('Digit5', 4);
+      await holdKey('KeyQ', 4);
       await step(30);
       s = await ult();
       if (s.control.chains.bodies > 0) ok(`Chains bind loose rubble (${s.control.chains.bodies} bodies)`);
@@ -331,7 +331,7 @@ async function main(): Promise<void> {
       await setLoadout(1, 'legion');
       await debug(page, `__a.training.spawn('sentinel', ${P.x}, ${P.z - 6})`);
       await step(6);
-      await holdKey('Digit6', 4);
+      await holdKey('KeyE', 4);
       await step(40);
       let s = await ult();
       if (s.control.legion.timer > 6 && s.control.legion.clones) ok('Mirror Legion: 3 clones for 8 s');
@@ -361,7 +361,7 @@ async function main(): Promise<void> {
       await debug(page, `__a.physics.spawnDebris(${P.x + 4}, ${P.z - 3}, 14)`);
       await step(50);
       await debug(page, `__a.camera({ x: ${P.x + 16}, y: 10, z: ${P.z + 10} }, { x: ${P.x}, y: 1, z: ${P.z} })`);
-      await page.keyboard.press('Digit7');
+      await page.keyboard.press('KeyR');
       await clip('gravity-repel', 30, 2);
       let s = await ult();
       const rep = s.control.gravity.lastRepel;
@@ -374,7 +374,7 @@ async function main(): Promise<void> {
       await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 40})`);
       await step(20);
       await debug(page, `__a.camera({ x: ${P.x + 18}, y: 9, z: ${P.z + 2} }, { x: ${P.x}, y: 3, z: ${P.z - 9} })`);
-      await page.keyboard.down('Digit7');
+      await page.keyboard.down('KeyR');
       let maxGathered = 0;
       let maxBodies = 0;
       const stepMs: number[] = [];
@@ -391,7 +391,7 @@ async function main(): Promise<void> {
         if (SHOTS && i % 2 === 0) frames.push(await frame());
       }
       await shot('gravity-collapse');
-      await page.keyboard.up('Digit7');
+      await page.keyboard.up('KeyR');
       for (let i = 0; i < 16; i++) {
         await step(3);
         if (SHOTS && i % 2 === 0) frames.push(await frame());
@@ -423,7 +423,7 @@ async function main(): Promise<void> {
       const e = (await ult()).eclipse;
       if (e) await debug(page, `__a.arts.face(${e.yaw + Math.PI})`);
       // The Cannon needs ≥ 0.8 s of charge.
-      await holdKey('Digit8', 66);
+      await holdKey('KeyF', 66);
       const cannonAt = await debug<{ cannon: unknown }>(page, '__a.arts.state()');
       console.log(`     eclipse ${JSON.stringify((await ult()).eclipse)} cannon ${JSON.stringify(cannonAt.cannon)}`);
       const frames: Buffer[] = [];
@@ -470,19 +470,19 @@ async function main(): Promise<void> {
       for (const id of old) {
         olds.push(
           await per(`__a.loadout.set(0, '${id}')`, async () => {
-            await holdKey('Digit5', 4);
+            await holdKey('KeyQ', 4);
           }, id, id),
         );
       }
       olds.sort((a, b) => a - b);
       const median = (olds[1] + olds[2]) / 2;
       const chains = await per(`__a.loadout.set(0, 'chains')`, async () => {
-        await holdKey('Digit5', 4);
+        await holdKey('KeyQ', 4);
         await step(40);
-        await holdKey('Digit5', 4);
+        await holdKey('KeyQ', 4);
       }, 'chains', 'chains');
       const gravity = await per(`__a.loadout.set(0, 'gravity')`, async () => {
-        await holdKey('Digit5', 150);
+        await holdKey('KeyQ', 150);
       }, 'gravity', 'gravity');
       for (const [name, v] of [['Chains of Dawn', chains], ['Twin Gravity (Collapse)', gravity]] as const) {
         const pct = (v / median) * 100;

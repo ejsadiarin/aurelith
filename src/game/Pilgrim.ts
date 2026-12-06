@@ -28,10 +28,12 @@ const SAVE_KEY = 'aurelith.save.v1';
 export const BASE_MOVE_SPEED = 6.35;
 /**
  * v2 (#18) adds `world` (terrain edits); v3 (#22) `world.ruins`; v4 (#23) `world.voxel`;
- * v5 (#20) `world.felled`; v6 (#25) `loadout`; v7 (#26) `ultimate`. Older saves migrate.
+ * v5 (#20) `world.felled`; v6 (#25) `loadout`; v7 (#26) `ultimate`; v9 (#57) the loadout is
+ * 7 skills + 3 buffs (a six-art loadout migrates, `sanitizeLoadout`). v8 is #58's backpack.
+ * Older saves migrate.
  */
-export const SAVE_VERSION = 7;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
+export const SAVE_VERSION = 9;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 export const INVENTORY_SIZE = 12;
 
 export interface AddItemResult {
