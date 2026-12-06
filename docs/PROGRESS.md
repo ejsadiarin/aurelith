@@ -5,6 +5,16 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #51 Dawnbringer's gather bends the grass inward · #45 first-cut shader warm-up (partial) ✅
+
+- **#51:** while Dawnbringer gathers, blade grass within 12 m leans in toward the hero. It leans harder as the charge grows, then springs back after release with a small overshoot. Under the hood: a signed attractor disc in the grass shader, with no extra draw calls. Tested by `tests/bladeGrass.test.ts`. Clip: ![](shots/51/gather-grass.webp)
+- **#45 (partial):** the warm-up now compiles programs for the composer's real render target and recompiles when the light set changes (valley vs Training Grounds). Each program's first-use GPU round trip is paid during load.
+  - The first Cleave cut now links **0** programs (before: 2), and its worst frame drops from about 400 ms to 150–190 ms.
+  - The voxel first edit drops from about 180 ms to 98 ms.
+  - The frame is still above the 50 ms target: what remains is CPU work (first physics step, slicing, terrain upload), tracked in #40.
+
+---
+
 ## #26 Anime Arts II: Chains of Dawn, Mirror Legion, Twin Gravity, Resonance + Ultimates (Sanctum, Heaven's Requiem), the Warden's eclipse beam ✅ (wave 6)
 
 Three control arts, the **Resonance** gauge and the first two **Ultimates**, each opened by an anime **cut-in**. The Hollow Warden learns an answer of its own (closes #52 as well).
@@ -41,7 +51,8 @@ Three control arts, the **Resonance** gauge and the first two **Ultimates**, eac
 - **Legion:** 3 clones for 8 s. The echo is 1.04× the blow (3 × 35 %). They dissolve at 8 s.
 - **Gravity:** Repel threw 4 dummies and 14 bodies. **Collapse gathered 64 bodies (68 in reach) with the physics step at p95 1.2 ms, worst 1.4 ms (budget 4 ms).** The launch carried all 64 and hit.
 - **Clash:** the eclipse beam meets the Solar Cannon, mashing wins, and the Warden staggers.
-- **Balance**, damage per focus against the median of Zoltraak, Purple, Rasengan and Thunder: Twin Gravity 109 %. Chains was retuned (yank 3.3 → 2.8 SP) after a 136 % run.
+- **Balance**, damage per focus against the median of Zoltraak, Purple, Rasengan and Thunder (22.4): **Chains of Dawn 92 %, Twin Gravity 98 %**. Chains was retuned from bind 0.8 + yank 3.3 SP down to 0.7 + 2.4; Collapse from 2.4 + 2.4 down to 1.5 + 1.2.
+- **Gates** (`npm run gates`, all checks): every check passes except the slice forest test, whose impact frame is 177 ms against a 100 ms limit. That stall is known: it fails on the unmodified main branch too and is tracked in #40. #45's shader warm-up (below) removes the program links from the first cut.
 - `tests/animeArts2.test.ts` covers the Resonance gauge, clash geometry and push, sigil determinism, data completeness, the X binding without duplicates, the v6 → v7 migration and the Ultimate round-trip.
 
 | Cut-in | reduced flashing |

@@ -15,7 +15,7 @@ import { AnimeArts } from './AnimeArts';
  */
 
 export const CONTROL = {
-  chains: { range: 9, maxTargets: 5, hold: 3, links: 12, perTarget: 3, yankTime: 0.32, bindSP: 0.8, yankSP: 2.8 },
+  chains: { range: 9, maxTargets: 5, hold: 3, links: 12, perTarget: 3, yankTime: 0.32, bindSP: 0.7, yankSP: 2.4 },
   legion: { duration: 8, echo: 0.35, offsets: [[-2.4, -0.6], [2.4, -0.6], [0, -2.6]] as const },
   gravity: { repelRadius: 14, repelBodyRadius: 18, repelSP: 2.2, pullRadius: 24, enemyPull: 16, gather: 4.5, rocks: 40, launchSpeed: 38, launchRange: 42, launchSP: 1.5, launchSPCharge: 1.2 },
 } as const;
