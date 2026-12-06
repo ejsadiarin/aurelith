@@ -706,6 +706,8 @@ export class ActionVerbs extends AttackMove {
     this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
     this.airborne = true;
     this.airY = this.playerPos.y;
+    // A dive strike never turns into a ledge mantle (#53).
+    this.jumpFromY = -Infinity;
     this.jumpVelocity = -16;
     const dir = _w.set(target.pos.x - this.playerPos.x, 0, target.pos.z - this.playerPos.z);
     const len = dir.length();

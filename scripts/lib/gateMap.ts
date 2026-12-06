@@ -88,6 +88,14 @@ export const GATES: readonly Gate[] = [
   },
   { id: 'physics', script: 'physics:check', triggers: ['src/physics/', 'src/world/Debris.ts'], browser: true },
   {
+    // #53: climbing onto voxel tops (walk + jump + mantle, flight landing, cut stump, valley spire).
+    id: 'climb',
+    script: 'climb:check',
+    triggers: ['src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'src/game/Flight.ts', 'src/physics/', 'src/world/World.ts', 'src/world/VoxelTerrain.ts', 'src/world/voxel/', 'src/world/TrainingArena.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     id: 'enemy',
     script: 'enemy:check',
     triggers: ['src/game/Enemies.ts', 'src/game/ai/', 'src/visuals/hollow/', 'src/visuals/EnemyModels.ts'],

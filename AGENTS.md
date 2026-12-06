@@ -224,6 +224,11 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   (save v4 `world.voxel`), a new journey restores them. Shots → `docs/shots/23/`. `tests/surfaceNets.test.ts`,
   `tests/voxelVolume.test.ts`. `__aurelith.voxels.{info,stats,top,solid,carve,tunnel,cut,ops,ready}`. Blasts with a
   `craterRadius` carve formations (on a top: straight down); `DestructionOptions.tunnel` bores along a path.
+- Climbing (#53): `npm run climb:check` (production preview, real keys, fixed steps): W + Space up the Training slab's
+  terraces (jump + ledge mantle, `LOCOMOTION.mantle`: lips ≤ 2.5 m over the take-off) onto the crown and 3 s standing
+  (drift < 5 cm); flight (F, Space, W, F) lands on the slab top, on a Cleave-cut stump and on a valley spire's crown.
+  `World.groundAt` has no height cap (tops stand 20+ m over the terrain); flight's ground is `groundAt` too.
+  `__aurelith.teleport(x, z, y)` drops onto the surface below `y`. Shot → `docs/shots/53/`. `tests/mantle.test.ts`.
 - Lighting (#19): `npm run lighting:shots` (production preview, GPU, 1440×900, fps cap off): the start, three shrines
   and the Crownless Arch at fixed camera poses plus Hollow Purple mid-cast, shot at High → `docs/shots/19/<pose>-<tag>.jpg`
   (`LIGHT_TAG=before|after`, `LIGHT_SHOTS=0` for timings only, `LIGHT_TONE=agx` to A/B the operator), the frame cost per

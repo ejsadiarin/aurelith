@@ -73,6 +73,8 @@ export interface GameStateSnapshot {
     lean: number;
     dashing: boolean;
     flying: boolean;
+    /** A ledge pull-up in progress (#53). */
+    mantling: boolean;
   };
   paused: boolean;
   inCombat: boolean;

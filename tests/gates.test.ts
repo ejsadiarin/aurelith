@@ -16,7 +16,7 @@ describe('gate selection (npm run gates)', () => {
 
   it('a leaf change runs build, test, smoke and its own checks only', () => {
     expect(ids(['src/audio/cues.ts'])).toEqual(['build', 'test', 'smoke', 'audio']);
-    expect(ids(['src/world/voxel/shapes.ts'])).toEqual(['build', 'test', 'smoke', 'voxel', 'perf']);
+    expect(ids(['src/world/voxel/shapes.ts'])).toEqual(['build', 'test', 'smoke', 'climb', 'voxel', 'perf']);
   });
 
   it("a check's own script triggers it", () => {

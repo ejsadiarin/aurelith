@@ -22,7 +22,8 @@ export interface AurelithDebugApi {
     options?: { target?: Vec3Like; charge?: number; path?: Array<{ x: number; z: number }> },
   ) => boolean;
   castTidal: (index: number) => boolean;
-  teleport: (x: number, z: number) => void;
+  /** `y`: drop onto the surface below that height (a slab or spire top, #53). */
+  teleport: (x: number, z: number, y?: number) => void;
   setTimeScale: (scale: number) => void;
   pause: (paused?: boolean) => void;
   resume: () => void;
@@ -109,7 +110,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     save: () => game.saveNow(true),
     cast: (spellId, options) => game.debugCast(spellId, options),
     castTidal: (index) => game.debugCastTidal(index),
-    teleport: (x, z) => game.debugTeleport(x, z),
+    teleport: (x, z, y) => game.debugTeleport(x, z, y),
     setTimeScale: (scale) => game.debugSetTimeScale(scale),
     pause: (paused = true) => game.debugPause(paused),
     resume: () => game.debugPause(false),

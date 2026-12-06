@@ -39,7 +39,7 @@ import { regionAt, SITES } from './regions';
 /** How faceted the ground reads with Settings → Faceted terrain on. */
 const TERRAIN_FACETS = 0.35;
 import type { SavedTerrainEdit, SavedWorld } from '../game/types';
-import { CharacterMover, LAYER, Physics, type Rapier } from '../physics/Physics';
+import { CharacterMover, LAYER, Physics, WALK_BLOCKERS, type Rapier } from '../physics/Physics';
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
 import { EMBERWICK, emberwickPlacements, Villagers, type Threat } from './village/Emberwick';
 import { Fires } from './village/Fires';
@@ -66,6 +66,11 @@ export interface WorldLocations {
 
 const SHADOW_RADIUS = 46;
 const _threats: Threat[] = [];
+/** How far ahead of the feet a mantle looks for the ledge top (m, #53). */
+const LEDGE_PROBE = 0.8;
+const _up = new THREE.Vector3(0, 1, 0);
+const _ledgeFrom = new THREE.Vector3();
+const _ledgeHit = new THREE.Vector3();
 /** The landscape grows from one fixed seed: the same world on every device (#20). */
 export const WORLD_SEED = 20;
 /** Set-piece sites the scatter leaves open (#20; Emberwick's village is #24). */
@@ -726,11 +731,32 @@ export class World {
    * Walkable ground under a character at height `fromY`: the terrain, or a
    * static surface (bridge deck, dais, step, slab) up to a step above the feet.
    */
-  groundAt(x: number, z: number, fromY: number): number {
+  groundAt(x: number, z: number, fromY: number, depth = 4.4): number {
     const terrain = this.heightAt(x, z);
-    if (fromY - terrain > 12) return terrain;
-    const surface = this.physics.surfaceBelow(x, z, fromY + 0.38, 4.4);
+    // #53: no "far above the terrain" shortcut: a slab or spire top stands
+    // 20+ m over the heightfield and is still the ground under the feet.
+    if (fromY + 0.38 <= terrain) return terrain;
+    const surface = this.physics.surfaceBelow(x, z, fromY + 0.38, depth);
     return surface > terrain ? surface : terrain;
+  }
+
+  /**
+   * #53: the walkable top of a ledge just ahead of the feet, at most `reach`
+   * above them, with room to stand on it; -Infinity when there is none (no
+   * ledge, a wall taller than the reach, or a ceiling over the lip).
+   */
+  ledgeAhead(x: number, z: number, dirX: number, dirZ: number, feetY: number, reach: number): number {
+    const px = x + dirX * LEDGE_PROBE;
+    const pz = z + dirZ * LEDGE_PROBE;
+    const from = feetY + reach + 0.05;
+    const top = Math.max(this.physics.surfaceBelow(px, pz, from, reach + 0.05), this.heightAt(px, pz));
+    if (!(top > feetY + 0.05) || top > feetY + reach) return -Infinity;
+    // Room to stand: nothing over the lip, and the column we rise through is clear.
+    _ledgeFrom.set(px, top + 0.06, pz);
+    if (this.physics.raycast(_ledgeFrom, _up, 1.7, WALK_BLOCKERS, _ledgeHit)) return -Infinity;
+    _ledgeFrom.set(x, feetY + 1.6, z);
+    if (this.physics.raycast(_ledgeFrom, _up, Math.max(0.1, top - feetY + 0.2), WALK_BLOCKERS, _ledgeHit)) return -Infinity;
+    return top;
   }
 
   /** Debug/test surface for physics (#5): stats, prop bounds, ray queries. */
@@ -846,8 +872,12 @@ export class World {
 
   /** Push a flying position out of the sandstone formations. */
   resolveFlightCollision(position: THREE.Vector3, radius = 1.2): boolean {
-    if (this.zoneId !== 'valley') return false;
-    const rock = this.voxels.pushOut(position, radius);
+    // #53: the Training slab is rock too: flight doesn't pass through it.
+    // The sphere is the body over the feet, so a landing can set the feet on a top.
+    position.y += radius;
+    const rock = this.activeDestruction.voxels?.pushOut(position, radius) ?? false;
+    position.y -= radius;
+    if (this.zoneId !== 'valley') return rock;
     return this.crags.resolveFlightCollision(position, radius) || rock;
   }
 

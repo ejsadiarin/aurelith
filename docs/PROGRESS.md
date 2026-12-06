@@ -5,6 +5,24 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #53 The hero can climb onto the mountain slab and the spires ✅ (owner playtest)
+
+- **Mantle:** jumping into a ledge the jump alone can't clear pulls the hero up onto it, with a lip up to 1.7 m above the feet and at most 2.5 m over the take-off ground (`LOCOMOTION.mantle`, pure `canMantle` / `mantleDuration` / `mantlePose`, `World.ledgeAhead` with headroom checks). A dive strike never turns into a mantle.
+- **Standing on high tops:** `World.groundAt` dropped its "more than 12 m over the terrain → use the terrain" shortcut, so a slab or spire top 20–30 m up is ground under the feet. The voxel SDF's outer shell no longer holds a flyer a voxel above every top.
+- **Flight collides with the Training slab as well as the valley spires.** The collision sphere sits over the feet, so touching down sets the feet on the top.
+
+**Verified:** `npm run climb:check` (real keys, GPU), all passing:
+- Walked and jumped up the slab: two mantles, 20.6 → 25.1 m, the crown.
+- Stood 3 s on the top: 0.0 cm drift.
+- Flight landed on the slab top and on spire-1101's crown, 30 m over the terrain; stood 3 s on each.
+- Stood on the stump of a cut slab.
+
+Unit tests: `tests/mantle.test.ts`. Gates: 12/12 on the GPU in 13 min. Built by a sub-agent, merged onto the #57 layout (flight on H).
+
+![](shots/53/slab-top.jpg)
+
+---
+
 ## #58 Backpack on B ✅ (owner request)
 
 - **One bag:** `Pilgrim.bag` replaces the 12-slot gear `inventory` and feeds the sheet, every loot drop, the loot pop-up and the save.

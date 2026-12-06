@@ -254,7 +254,13 @@ export class VoxelTerrain {
     const i = Math.floor(fx);
     const j = Math.floor(fy);
     const k = Math.floor(fz);
-    if (i < 0 || j < 0 || k < 0 || i >= volume.nx - 1 || j >= volume.ny - 1 || k >= volume.nz - 1) return v * 4;
+    // The outermost layer is a closing shell of `v` (not a distance): reading
+    // it would hold a flyer a voxel off every top (#53), so past the inner
+    // samples it is open air that grows with the distance.
+    const ox = Math.max(1 - fx, 0, fx - (volume.nx - 2));
+    const oy = Math.max(1 - fy, 0, fy - (volume.ny - 2));
+    const oz = Math.max(1 - fz, 0, fz - (volume.nz - 2));
+    if (ox > 0 || oy > 0 || oz > 0) return v * (4 + Math.hypot(ox, oy, oz));
     const tx = fx - i;
     const ty = fy - j;
     const tz = fz - k;

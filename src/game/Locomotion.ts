@@ -68,6 +68,21 @@ export const LOCOMOTION = {
     ghosts: 4,
     ghostLife: 0.25,
   },
+  /**
+   * Ledge mantle (#53): jumping into a ledge the jump alone can't clear
+   * pulls the hero up onto it, if its lip is within `reach` of the feet and
+   * at most `maxHeight` over the ground the jump left.
+   */
+  mantle: {
+    /** Highest ledge over the take-off ground (m): arms over the lip at the top of a jump. */
+    maxHeight: 2.5,
+    /** Highest lip over the feet at the moment of contact (m). */
+    reach: 1.7,
+    /** Lower lips are simply stepped or jumped onto. */
+    minRise: 0.12,
+    /** Pull-up time for a full-height ledge (s); lower ones are quicker. */
+    duration: 0.34,
+  },
 } as const;
 
 export type Gait = 'idle' | 'walk' | 'jog' | 'sprint';
@@ -254,4 +269,32 @@ export function timeToLand(height: number, velocity: number, gravity: number = L
   // height + v t - g t² / 2 = 0
   const disc = velocity * velocity + 2 * gravity * Math.max(0, height);
   return (velocity + Math.sqrt(disc)) / gravity;
+}
+
+/** #53: may an airborne hero with feet at `feetY` (took off from `takeoffY`) mantle onto a lip at `ledgeTop`? */
+export function canMantle(ledgeTop: number, feetY: number, takeoffY: number): boolean {
+  if (!Number.isFinite(ledgeTop)) return false;
+  const rise = ledgeTop - feetY;
+  const m = LOCOMOTION.mantle;
+  return rise >= m.minRise && rise <= m.reach && ledgeTop - takeoffY <= m.maxHeight;
+}
+
+/** Pull-up time for a lip `rise` metres above the feet. */
+export function mantleDuration(rise: number): number {
+  const m = LOCOMOTION.mantle;
+  return m.duration * (0.55 + 0.45 * Math.min(1, Math.max(0, rise) / m.reach));
+}
+
+/**
+ * Mantle path at progress u ∈ [0, 1]: the body rises first (hands on the
+ * lip), then rolls forward over it. Writes fractions of the rise and of the
+ * forward travel.
+ */
+export function mantlePose(u: number, out: { rise: number; forward: number }): { rise: number; forward: number } {
+  const t = Math.min(1, Math.max(0, u));
+  const r = Math.min(1, t / 0.7);
+  out.rise = 1 - (1 - r) * (1 - r);
+  const f = Math.min(1, Math.max(0, (t - 0.35) / 0.65));
+  out.forward = f * f * (3 - 2 * f);
+  return out;
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HERO_CLASSES } from '../game/classes';
 import { BASE_MOVE_SPEED } from '../game/Pilgrim';
-import { LOCOMOTION, LocomotionModel, arrivalSpeed, timeToLand } from '../game/Locomotion';
+import { LOCOMOTION, LocomotionModel, arrivalSpeed, canMantle, mantleDuration, mantlePose, timeToLand } from '../game/Locomotion';
 import { Afterimages } from '../visuals/Afterimages';
 import { PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, distanceXZ, dampAngle } from './GameSupport';
 import { boundaryPush } from '../world/bounds';
@@ -11,6 +11,19 @@ const _push = [0, 0];
 const _intent = { dirX: 0, dirZ: 0, magnitude: 0 };
 const _landAt = new THREE.Vector3();
 const _moved = new THREE.Vector3();
+const _pose = { rise: 0, forward: 0 };
+
+/** A ledge pull-up in progress (#53). */
+interface Mantle {
+  t: number;
+  dur: number;
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  toX: number;
+  toY: number;
+  toZ: number;
+}
 
 /**
  * Locomotion feel (#11 Part A), facing, jump, dash, flight integration and
@@ -81,6 +94,9 @@ export class PlayerController extends CameraDirector {
   private stuckTime = 0;
   private stuckBest = Infinity;
   private stuckFor: THREE.Vector3 | null = null;
+  /** Ground the current jump or fall left from: caps how high a mantle reaches (#53). */
+  protected jumpFromY = 0;
+  protected mantle: Mantle | null = null;
 
   /** Walkable ground under the hero: terrain, or a deck/step/slab within a step of the feet (#5). */
   protected groundHere(): number {
@@ -114,6 +130,7 @@ export class PlayerController extends CameraDirector {
       this.loco.reset(this.playerFacing);
       return this.updateFlight(dt);
     }
+    if (this.mantle) return this.updateMantle(dt);
     const shift = this.held('dash');
     this.sprintHold = shift ? this.sprintHold + dt : 0;
     this.updateJump(dt);
@@ -180,8 +197,14 @@ export class PlayerController extends CameraDirector {
     }
 
     // Walls, huts, trunks and pillars block and the move slides along them.
-    const wanted = Math.hypot(nextX - this.playerPos.x, nextZ - this.playerPos.z);
+    const wantX = nextX - this.playerPos.x;
+    const wantZ = nextZ - this.playerPos.z;
+    const wanted = Math.hypot(wantX, wantZ);
     const moved = this.collideMove(nextX, nextZ);
+    // #53: jumping into a ledge too tall to clear pulls the hero up onto it.
+    if (this.airborne && this.world.playerMover.blocked && wanted > 1e-4 && intent.magnitude > 0.1 && this.tryMantle(wantX / wanted, wantZ / wanted)) {
+      return this.loco.speed;
+    }
     nextX = moved.x;
     nextZ = moved.z;
     const run = Math.hypot(nextX - this.playerPos.x, nextZ - this.playerPos.z);
@@ -221,6 +244,57 @@ export class PlayerController extends CameraDirector {
     return this.loco.speed;
   }
 
+  /**
+   * #53: airborne and blocked while moving along (dirX, dirZ): pull up onto
+   * the ledge ahead if its lip is within the mantle reach.
+   */
+  protected tryMantle(dirX: number, dirZ: number): boolean {
+    const m = LOCOMOTION.mantle;
+    const feet = this.airY;
+    const top = this.world.ledgeAhead(this.playerPos.x, this.playerPos.z, dirX, dirZ, feet, m.reach);
+    if (!canMantle(top, feet, this.jumpFromY)) return false;
+    // A rising jump that will clear the lip anyway keeps its arc.
+    const j = LOCOMOTION.jump;
+    if (this.jumpVelocity > 0 && feet + (this.jumpVelocity * this.jumpVelocity) / (2 * j.gravity) > top - this.world.playerMover.stepHeight + 0.08) return false;
+    const reach = this.world.playerMover.radius + 0.42;
+    this.mantle = {
+      t: 0,
+      dur: mantleDuration(top - feet),
+      fromX: this.playerPos.x,
+      fromY: feet,
+      fromZ: this.playerPos.z,
+      toX: this.playerPos.x + dirX * reach,
+      toY: top,
+      toZ: this.playerPos.z + dirZ * reach,
+    };
+    this.jumpVelocity = 0;
+    this.jumpBuffer = 0;
+    this.moveTarget = null;
+    this.landSquashVelocity -= 1.2;
+    return true;
+  }
+
+  /** Pull-up in progress: rise onto the lip, roll over it, land. */
+  protected updateMantle(dt: number): number {
+    const m = this.mantle!;
+    m.t += dt;
+    const u = Math.min(1, m.t / m.dur);
+    mantlePose(u, _pose);
+    this.playerPos.set(
+      m.fromX + (m.toX - m.fromX) * _pose.forward,
+      m.fromY + (m.toY - m.fromY) * _pose.rise,
+      m.fromZ + (m.toZ - m.fromZ) * _pose.forward,
+    );
+    this.airY = this.playerPos.y;
+    this.jumpOffset = Math.max(0, this.playerPos.y - m.toY);
+    this.world.playerMover.place(this.playerPos);
+    if (u >= 1) {
+      this.mantle = null;
+      this.land(this.groundHere());
+    }
+    return this.loco.speed;
+  }
+
   /** Clear locomotion, jump and lean state (new journey, respawn, teleport). */
   protected resetLocomotion(): void {
     this.mage?.abortActions();
@@ -236,6 +310,7 @@ export class PlayerController extends CameraDirector {
     this.bodyPitchVelocity = 0;
     this.bodyRoll = 0;
     this.groundGrade = 0;
+    this.mantle = null;
     if (this.mage) this.mage.root.scale.set(1, 1, 1);
   }
 
@@ -254,6 +329,7 @@ export class PlayerController extends CameraDirector {
       // Ran off an edge: fall, with coyote time to still jump.
       this.airborne = true;
       this.airY = this.playerPos.y;
+      this.jumpFromY = this.playerPos.y;
       this.jumpVelocity = 0;
       this.jumpCut = true;
       this.coyoteTimer = LOCOMOTION.jump.coyote;
@@ -394,6 +470,7 @@ export class PlayerController extends CameraDirector {
       this.ui.hasOpenPanel() ||
       this.pilgrim.dead ||
       this.flight.active ||
+      this.mantle ||
       this.mage.rootLocked ||
       !this.mage.tryCancelAction()
     ) {
@@ -422,6 +499,7 @@ export class PlayerController extends CameraDirector {
     const ground = this.groundHere();
     this.airborne = true;
     this.airY = Math.max(this.playerPos.y, ground);
+    this.jumpFromY = this.airY;
     this.jumpVelocity = LOCOMOTION.jump.velocity;
     this.jumpOffset = this.airY - ground + 0.001;
     this.jumpCut = false;
@@ -482,8 +560,17 @@ export class PlayerController extends CameraDirector {
     this.combatTimer = Math.max(this.combatTimer, 2);
   }
 
+  /** Where this frame's flight ground probe starts (just above the body, #53). */
+  private flightProbeY = 0;
+  /**
+   * Flight's ground: the terrain, or the rock, deck or roof beneath the
+   * hero (#53), so flight hovers over a slab top and lands on it.
+   */
+  private readonly flightGround = (x: number, z: number): number => this.world.groundAt(x, z, this.flightProbeY, 120);
+
   protected updateFlight(dt: number): number {
     if (!this.pilgrim || !this.flight.active) return 0;
+    this.flightProbeY = this.playerPos.y + 0.6;
     const forward =
       (this.held('moveForward') ? 1 : 0) -
       (this.held('moveBack') ? 1 : 0);
@@ -498,7 +585,7 @@ export class PlayerController extends CameraDirector {
       dt,
       this.playerPos,
       { forward, strafe, lift, boost, yaw: this.cameraYaw },
-      (x, z) => this.world.heightAt(x, z),
+      this.flightGround,
       FLIGHT_BOUNDS,
     );
     // Flight skips the walk mover, but its body still has to follow (debris bounces off it).
@@ -534,7 +621,8 @@ export class PlayerController extends CameraDirector {
 
   protected finishFlightLanding(): void {
     if (!this.pilgrim) return;
-    this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
+    // #53: touch down on the surface flight landed on (a slab or spire top), not the terrain under it.
+    this.playerPos.y = this.groundHere();
     this.flightAmount = 0;
     this.flightBank = 0;
     this.flightPitch = 0;

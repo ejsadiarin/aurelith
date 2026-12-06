@@ -528,6 +528,7 @@ export class Game extends SettingsLayer {
         lean: this.bodyPitch,
         dashing: Boolean(this.dash),
         flying: this.flight.active,
+        mantling: this.mantle !== null,
       },
       paused: this.debugPaused,
       inCombat: this.inCombat,
@@ -615,9 +616,11 @@ export class Game extends SettingsLayer {
     return true;
   }
 
-  debugTeleport(x: number, z: number): void {
+  /** Move the hero to (x, z): onto the terrain, or with `y` onto the surface below that height (#53). */
+  debugTeleport(x: number, z: number, y?: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    this.playerPos.set(x, this.world.heightAt(x, z), z);
+    const ground = y !== undefined && Number.isFinite(y) ? this.world.groundAt(x, z, y, 200) : this.world.heightAt(x, z);
+    this.playerPos.set(x, ground, z);
     this.mage.root.position.copy(this.playerPos);
     this.lastInteractLabel = '';
     this.dash = null;
