@@ -5,9 +5,14 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# sirius's IPv6 route to the registry is broken and its link is slow: IPv4
+# first and 4 sockets (npm's default 16 starve and time out). The cache mount
+# keeps downloads between rebuilds.
+ENV NODE_OPTIONS=--dns-result-order=ipv4first
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --no-audit --no-fund --maxsockets=4 --fetch-timeout=600000 --fetch-retries=5
 COPY . .
-RUN npm run build
+RUN NODE_OPTIONS= npm run build
 
 FROM nginx:1.29-alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
