@@ -150,6 +150,7 @@ export class SettingsLayer extends TrainingMode {
       const labels: Record<string, string> = {};
       for (const action of ACTIONS) labels[action.id] = keyLabel(c.bindings[action.id]);
       this.ui.setKeyLabels(labels, TIDAL_ACTIONS.map((id) => keyLabel(c.bindings[id])));
+      if (this.pilgrim) this.ui.setUltimate(this.pilgrim.ultimate);
       this.mouseSensitivity = c.mouseSensitivity;
       this.invertY = c.invertY;
       if (changed === null || changed.has('controls.cameraDistance')) {

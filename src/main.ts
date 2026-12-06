@@ -9,6 +9,7 @@ import '@fontsource-variable/manrope';
 import './style.css';
 import './ui/hud.css';
 import './ui/training.css';
+import './ui/cutin.css';
 import './ui/settings.css';
 import { Game, type GameOptions, type QualityPreset } from './core/Game';
 import { setSeed } from './core/rng';

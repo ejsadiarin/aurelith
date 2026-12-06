@@ -20,6 +20,7 @@ export type ActionId =
   | 'descend'
   | 'interact'
   | 'lockOn'
+  | 'ultimate'
   | 'dodge'
   | 'parry'
   | 'ward'
@@ -114,6 +115,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'lockOn', label: 'Lock on · cycle (also Tab, middle mouse)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
   { id: 'dodge', label: 'Dodge (or double-tap a direction)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
   { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'KeyR' },
+  { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyX' },
   { id: 'starfall', label: 'Starfall', group: 'Arts', context: 'field', defaultCode: 'Digit1' },
   { id: 'nova', label: 'Frost Nova', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
   { id: 'beam', label: 'Solar Lance', group: 'Arts', context: 'field', defaultCode: 'Digit3' },

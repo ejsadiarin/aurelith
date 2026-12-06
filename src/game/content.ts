@@ -421,6 +421,52 @@ export const SPELLS: Record<
     description: 'Raise both hands and gather the last light of the world (hold up to 4 s, vulnerable). Hurl the sphere: it falls slowly and leaves a crater of daylight.',
     requiresSkill: 'dawnbringer',
   },
+  // #26 Anime Arts II: control arts (slots) and Resonance Ultimates (X).
+  chains: {
+    name: 'Chains of Dawn',
+    cost: 36,
+    cooldown: 14,
+    glyph: 'i-chains',
+    school: 'Dawn',
+    description: 'Golden chains burst from sigils under up to five Hollow (or loose rubble) and hold them for 3 s. Cast again to yank everything chained into one crushing collision.',
+    requiresSkill: 'chains',
+  },
+  legion: {
+    name: 'Mirror Legion',
+    cost: 30,
+    cooldown: 18,
+    glyph: 'i-legion',
+    school: 'Aether',
+    description: 'Three mirror selves stand beside you for 8 s. Every blow you land, they echo from where they stand at 35 % strength. Then they fall away as petals.',
+    requiresSkill: 'legion',
+  },
+  gravity: {
+    name: 'Twin Gravity',
+    cost: 32,
+    cooldown: 12,
+    glyph: 'i-gravity',
+    school: 'Void',
+    description: 'Tap: Repel, a ring of force that throws Hollow and rubble away. Hold: Collapse, a singularity that drags Hollow, debris and broken houses into one sphere. Release to hurl it.',
+    requiresSkill: 'gravity',
+  },
+  sanctum: {
+    name: 'Sanctum of the Hollow Sun',
+    cost: 0,
+    cooldown: 0,
+    glyph: 'i-sanctum',
+    school: 'Ultimate',
+    description: 'Ultimate (full Resonance, X). Raise a 30 m dome under an eclipsed sun for 12 s: every art you cast inside finds its mark, cooldowns run twice as fast, and Hollow inside are slowed and cannot leave.',
+    requiresSkill: 'sanctum',
+  },
+  requiem: {
+    name: "Heaven's Requiem",
+    cost: 0,
+    cooldown: 0,
+    glyph: 'i-requiem',
+    school: 'Ultimate',
+    description: 'Ultimate (full Resonance, X). Open sixty portals of light over the field and rain blades for 3 s. They stay where they strike, then detonate one after another.',
+    requiresSkill: 'requiem',
+  },
 };
 
 export interface TidalForm {

@@ -2227,7 +2227,7 @@ export class SpellVfx {
         ? clamp(radius, 0.35, 3.2)
         : kind === 'dawnbringer'
           ? clamp(radius, 0.4, 6.5)
-          : kind === 'thunder' || kind === 'cannon'
+          : kind === 'thunder' || kind === 'cannon' || kind === 'gravity'
             ? clamp(radius, 0.25, 2.2)
             : clamp(radius, 0.15, 1.1);
     const amount = clamp(ratio, 0, 1);

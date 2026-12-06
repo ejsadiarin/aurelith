@@ -56,6 +56,12 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    id: 'ultimate',
+    script: 'ultimate:check',
+    triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/ui/CutIn.ts', 'src/ui/cutin.css', 'src/visuals/MirrorClones.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
+    browser: true,
+  },
+  {
     id: 'combat',
     script: 'combat:check',
     triggers: ['src/core/ActionVerbs.ts', 'src/combat/', 'src/core/ChargeController.ts', 'src/core/CleaveDrawer.ts', 'src/game/Dummy.ts', 'src/training/', 'src/core/TrainingMode.ts'],
@@ -119,7 +125,7 @@ export const GAME_CORE: readonly string[] = [
   'src/game/Pilgrim.ts',
   'src/debug/DebugApi.ts',
 ];
-export const CORE_SET: readonly string[] = ['combat', 'aim', 'arts', 'input', 'loco'];
+export const CORE_SET: readonly string[] = ['combat', 'aim', 'arts', 'ultimate', 'input', 'loco'];
 
 /** Paths that never need a browser check. */
 const DOC_ONLY = /^(docs\/|.*\.md$|\.github\/|\.claude\/)/;

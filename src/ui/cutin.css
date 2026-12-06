@@ -1,0 +1,154 @@
+/* #26: Ultimate cut-in (src/ui/CutIn.ts). Positions are driven from JS by game time. */
+.cutin {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+  --cutin-color: #2b1a08;
+  --cutin-accent: #ffd36b;
+}
+.cutin[hidden] {
+  display: none;
+}
+.cutin::before {
+  /* Letterbox the world while time stands still. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 6, 4, 0.82) 0 11%, transparent 11% 89%, rgba(8, 6, 4, 0.82) 89%);
+}
+.cutin-band {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 160vw;
+  height: 34vh;
+  min-height: 180px;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--cutin-color) 92%, transparent) 12% 88%, transparent 100%);
+  border-top: 3px solid var(--cutin-accent);
+  border-bottom: 3px solid var(--cutin-accent);
+  box-shadow:
+    0 0 40px color-mix(in srgb, var(--cutin-accent) 45%, transparent),
+    inset 0 0 60px rgba(0, 0, 0, 0.45);
+}
+.cutin-lines {
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 46px,
+    color-mix(in srgb, var(--cutin-accent) 70%, transparent) 46px 48px,
+    transparent 48px 130px,
+    rgba(255, 255, 255, 0.35) 130px 131px,
+    transparent 131px 210px
+  );
+  mix-blend-mode: screen;
+}
+.cutin.is-reduced .cutin-lines {
+  opacity: 0.18;
+}
+.cutin-portrait {
+  position: absolute;
+  left: 26%;
+  bottom: 0;
+  height: 128%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--cutin-accent) 60%, transparent)) contrast(1.08) saturate(1.1);
+  transform-origin: 50% 100%;
+}
+.cutin-glyph {
+  position: absolute;
+  right: 33%;
+  top: 50%;
+  height: 120%;
+  fill: none;
+  stroke: var(--cutin-accent);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.32;
+  filter: drop-shadow(0 0 10px var(--cutin-accent));
+}
+.cutin-text {
+  position: absolute;
+  left: 46%;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: left;
+}
+.cutin-name {
+  font-family: 'Cinzel', serif;
+  font-weight: 700;
+  font-size: clamp(26px, 4.4vw, 64px);
+  letter-spacing: 0.06em;
+  color: #fff8e6;
+  text-shadow:
+    0 0 18px var(--cutin-accent),
+    0 3px 0 rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+}
+.cutin-epithet {
+  font-family: 'Cormorant Garamond', serif;
+  font-style: italic;
+  font-size: clamp(14px, 1.6vw, 24px);
+  color: var(--cutin-accent);
+  margin-top: 0.2em;
+}
+.cutin-flash {
+  position: absolute;
+  inset: 0;
+  background: #fffaf0;
+  opacity: 0;
+}
+
+/* #26: Resonance gauge, a thin arc inside the portrait ring. */
+.resonance-track,
+.resonance-arc {
+  fill: none;
+  stroke-width: 2.4;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+}
+.resonance-track {
+  stroke: rgba(255, 211, 107, 0.14);
+}
+.resonance-arc {
+  stroke: #ffd36b;
+  stroke-linecap: round;
+  stroke-dasharray: 0 100;
+  transition: stroke-dasharray 0.18s linear;
+}
+.portrait-frame.is-resonant .resonance-arc {
+  stroke: #fff2c4;
+  filter: drop-shadow(0 0 4px #ffd36b);
+  animation: resonance-pulse 1.4s ease-in-out infinite;
+}
+.resonance-key {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  font: 600 11px/1 'Cinzel', serif;
+  color: #1a1206;
+  background: #ffd36b;
+  border-radius: 3px;
+  padding: 2px 4px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.portrait-frame.is-resonant .resonance-key {
+  opacity: 1;
+}
+@keyframes resonance-pulse {
+  50% {
+    stroke-width: 3.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portrait-frame.is-resonant .resonance-arc {
+    animation: none;
+  }
+}

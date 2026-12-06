@@ -13,7 +13,7 @@ import {
 } from '../game/aimShapes';
 import type { SpellId } from '../game/types';
 import { LAYER } from '../physics/Physics';
-import { AnimeArts } from './AnimeArts';
+import { UltimateArts } from './UltimateArts';
 
 
 interface AimingState {
@@ -42,7 +42,7 @@ const _to = new THREE.Vector3();
  * Charge arts keep hold-to-charge and their preview grows with the charge.
  * Settings → Controls → Cast mode → Quick cast restores cast-on-press.
  */
-export class SkillShots extends AnimeArts {
+export class SkillShots extends UltimateArts {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
   private readonly aimInput: AimInput = {

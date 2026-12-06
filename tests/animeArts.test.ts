@@ -36,7 +36,7 @@ describe('arts loadout (#25)', () => {
   it('every ability has a slot category; arts are the loadout pool', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
     expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT, ...NEW_ARTS]));
-    expect(LOADOUT_ARTS).toHaveLength(11);
+    expect(LOADOUT_ARTS).toHaveLength(14); // 11 after #25, +3 in #26
     expect(SLOT_CATEGORY.starfall).toBe('spell');
     expect(SLOT_CATEGORY.ward).toBe('utility');
   });

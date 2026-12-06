@@ -5,6 +5,67 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #26 Anime Arts II: Chains of Dawn, Mirror Legion, Twin Gravity, Resonance + Ultimates (Sanctum, Heaven's Requiem), the Warden's eclipse beam ✅ (wave 6)
+
+Three control arts, the **Resonance** gauge and the first two **Ultimates**, each opened by an anime **cut-in**. The Hollow Warden learns an answer of its own (closes #52 as well).
+- **Resonance**: a thin arc inside the portrait ring. It fills from damage (scaled by spell power, capped per blow), perfect dodges (+20), parries (+15) and Black Coronas (+10), and drains slowly 4 s after combat ends. At full, the portrait glows and shows the key badge.
+- **`X` casts the equipped Ultimate**. `V` stays lock-on, so the ticket's `V` became `X` (rebindable). Choose the Ultimate on the Loadout tab.
+- **Cut-in** (`src/ui/CutIn.ts`, reusable for bosses): world time stops and the camera drops to a low angle. A diagonal band slides across with speed lines, the **real hero bust portrait**, a generated sigil glyph (seeded SVG runes) and the art's name in Cinzel. A bell-chord-and-sub stinger plays.
+  - It lasts ≤ 1.2 s and is skippable after the first view.
+  - `accessibility.reduceFlashing` removes the flash and dims the lines.
+- **Sanctum of the Hollow Sun** (domain): a 30 m fresnel dome rises, with ground and rim sigils. The world grades to **gold and ink** (LUT swap) under an eclipsed sun. For 12 s:
+  - every art snaps to a trapped Hollow, and Starbolts home on one;
+  - cooldowns run at 2×;
+  - trapped Hollow are slowed 40 % and held inside.
+
+  On expiry the dome shatters into glass shards and the camera pulls back.
+- **Heaven's Requiem**: 60 portals open over a 25 m area and rain blades for 3 s. The blades (one pooled `InstancedMesh`) stick wherever a raycast meets terrain, props or building members, and slice the props they hit. Then they detonate in an outward ripple, ending in a cataclysm crater.
+- **Chains of Dawn**: sigils open under up to 5 Hollow, or under loose rubble if fewer Hollow are in reach. Verlet chains (instanced links) burst from the ground, root the targets for 3 s and make them struggle. A free recast **yanks** everything together into one heavy crash.
+- **Mirror Legion**: 3 translucent clones hold the hero's *live* pose for 8 s and echo every landed blow at 35 % with petal ribbons, then fall away as petals.
+- **Twin Gravity**:
+  - **Tap — Repel:** Hollow, debris and every dynamic body are thrown outward, with a ring crack and a shockwave.
+  - **Hold — Collapse:** a singularity tears up loose rocks and drags bodies and Hollow into a compressed sphere.
+  - **Release:** the sphere is hurled as a projectile that damages along its path and craters where it lands.
+- **The Warden learns**: in its final phase it alternates its hazard with an **eclipse beam**: a 1.2 s tracking windup, then a 3.2 s beam that turns slowly. Dodge and parry still apply.
+  - Meet the beam head-on (≤ 15°) with the **Solar Cannon** and a clash starts. Each strike pushes the clash point, while the Warden pushes back.
+  - **Win:** the Warden staggers for 3 s and takes the Cannon's full force.
+  - **Lose:** the Cannon dies and the hero is thrown back.
+- Save **v7** stores `ultimate`; v1–v6 migrate to the Sanctum. The five arts are new constellation stars, unlocked in sandbox and Training runs.
+
+**Verified:** `npm run ultimate:check` (production preview, GPU, real keys, fixed steps):
+- **Resonance:** fills from Starbolts and shows on the portrait arc. `X` refuses below full.
+- **Cut-in:** uses the real hero portrait. A walking Runner holds still while it plays (world time stopped). The first view can't be skipped; it ends on its own and the Sanctum opens. The second view skips on a key. `reduceFlashing` gives the reduced variant.
+- **Sanctum:** ink grade, 2 Hollow trapped. **20/20 Starbolts hit a moving Runner (0 misses).** It shatters at 12 s and the grade returns to golden.
+- **Requiem:** 60 blades stuck and **60 detonated** in sequence.
+- **Chains:** binds 5 of 6 dummies (root 2.7 s). The recast yanks them together (10 hits). It also binds loose rubble.
+- **Legion:** 3 clones for 8 s. The echo is 1.04× the blow (3 × 35 %). They dissolve at 8 s.
+- **Gravity:** Repel threw 4 dummies and 14 bodies. **Collapse gathered 64 bodies (68 in reach) with the physics step at p95 1.2 ms, worst 1.4 ms (budget 4 ms).** The launch carried all 64 and hit.
+- **Clash:** the eclipse beam meets the Solar Cannon, mashing wins, and the Warden staggers.
+- **Balance**, damage per focus against the median of Zoltraak, Purple, Rasengan and Thunder: Twin Gravity 109 %. Chains was retuned (yank 3.3 → 2.8 SP) after a 136 % run.
+- `tests/animeArts2.test.ts` covers the Resonance gauge, clash geometry and push, sigil determinism, data completeness, the X binding without duplicates, the v6 → v7 migration and the Ultimate round-trip.
+
+| Cut-in | reduced flashing |
+| --- | --- |
+| ![](shots/26/cutin.jpg) | ![](shots/26/cutin-reduced.jpg) |
+
+| Sanctum of the Hollow Sun | Heaven's Requiem |
+| --- | --- |
+| ![](shots/26/sanctum.webp) | ![](shots/26/requiem.webp) |
+
+| Chains of Dawn | the yank |
+| --- | --- |
+| ![](shots/26/chains.webp) | ![](shots/26/chains-yank.webp) |
+
+| Mirror Legion | Twin Gravity: Repel |
+| --- | --- |
+| ![](shots/26/legion.webp) | ![](shots/26/gravity-repel.webp) |
+
+| Twin Gravity: Collapse → launch | the Warden's eclipse beam vs the Solar Cannon |
+| --- | --- |
+| ![](shots/26/gravity-collapse.webp) | ![](shots/26/clash.webp) |
+
+---
+
 ## #25 Anime Arts I: Moonfang, Hundredfold Step, Black Corona, Solar Cannon, Dawnbringer + arts loadout ✅ (wave 6)
 
 Five new signature arts, each with its own pose, charge loop, VFX, impact profile and audio cue. Keys `5`–`0` are now six **art slots**.

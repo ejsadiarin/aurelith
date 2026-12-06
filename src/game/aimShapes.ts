@@ -11,9 +11,9 @@ import type { SpellId } from './types';
 /** Arts that aim. Cleave keeps its draw gesture; the basic attack is click-driven. */
 export type AimSpell = Exclude<SpellId, 'bolt' | 'cleave'>;
 /** Hold-to-charge arts (#3, #25): the one canonical list. */
-export type ChargeSpell = 'zoltraak' | 'rasengan' | 'thunder' | 'moonfang' | 'cannon' | 'dawnbringer';
+export type ChargeSpell = 'zoltraak' | 'rasengan' | 'thunder' | 'moonfang' | 'cannon' | 'dawnbringer' | 'gravity';
 
-export const CHARGE_SPELLS: readonly ChargeSpell[] = ['zoltraak', 'rasengan', 'thunder', 'moonfang', 'cannon', 'dawnbringer'];
+export const CHARGE_SPELLS: readonly ChargeSpell[] = ['zoltraak', 'rasengan', 'thunder', 'moonfang', 'cannon', 'dawnbringer', 'gravity'];
 
 export function isChargeSpell(spell: string): spell is ChargeSpell {
   return (CHARGE_SPELLS as readonly string[]).includes(spell);
@@ -27,6 +27,7 @@ export const CHARGE_MAX: Record<ChargeSpell, number> = {
   moonfang: 1.2,
   cannon: 2.5,
   dawnbringer: 4,
+  gravity: 2.5,
 };
 
 /** Ratio at which the charged version takes over (the meter's "ready" mark). */
@@ -38,6 +39,8 @@ export const CHARGE_THRESHOLD: Record<ChargeSpell, number> = {
   // Solar Cannon fires from 0.8 s of 2.5 s.
   cannon: 0.32,
   dawnbringer: 0.5,
+  // #26: below this a tap is Repel; above it the hold is Collapse.
+  gravity: 0.14,
 };
 
 export type AimShape =
@@ -113,6 +116,12 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
     shape: { kind: 'arrow', min: 6, max: 30, halfWidth: 1.2, blastRadius: 10, blastPerCharge: 3 },
     color: 0xfff0c2,
   },
+  // #26 Anime Arts II.
+  chains: { shape: { kind: 'circle', radius: 9, range: 24 }, color: 0xffd36b },
+  legion: { shape: { kind: 'self', radius: 3 }, color: 0xcfe8ff },
+  gravity: { shape: { kind: 'line', length: 40, halfWidth: 2.4, fixed: true }, color: 0xb99cff },
+  sanctum: { shape: { kind: 'self', radius: 30 }, color: 0xffd36b },
+  requiem: { shape: { kind: 'circle', radius: 12.5, range: 30 }, color: 0xfff6da },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

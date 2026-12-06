@@ -113,6 +113,9 @@ export interface Enemy {
   flashTimer: number;
   summons: number;
   specialTimer: number;
+  /** #26: the Warden's final-phase eclipse beam (windup, then a slow-turning pour). */
+  eclipse: EclipseBeam | null;
+  eclipseTurns: number;
   lastHit?: HitInfo;
   freezeTimer: number;
   knockVX: number;
@@ -323,6 +326,17 @@ const BAR_BG = new THREE.Color(0x101d24);
 const BAR_HP = new THREE.Color(0x8ef3e2);
 const BAR_GOLD = new THREE.Color(0xf2c978);
 
+/** #26: the Hollow Warden's eclipse beam (final phase). The game layer draws it, hurts the hero and runs the clash. */
+export interface EclipseBeam {
+  t: number;
+  windup: number;
+  duration: number;
+  /** Beam yaw (atan2(x, z)). */
+  yaw: number;
+}
+
+export const ECLIPSE = { windup: 1.2, duration: 3.2, turnRate: 0.45, range: 30, halfWidth: 1.4 } as const;
+
 function dampAngle(current: number, target: number, lambda: number, dt: number): number {
   let delta = target - current;
   while (delta > Math.PI) delta -= Math.PI * 2;
@@ -506,6 +520,8 @@ export class EnemyManager {
       flashTimer: 0,
       summons: 0,
       specialTimer: 0,
+      eclipse: null,
+      eclipseTurns: 0,
       freezeTimer: 0,
       knockVX: 0,
       knockVZ: 0,
@@ -892,6 +908,8 @@ export class EnemyManager {
       flashTimer: 0,
       summons: 0,
       specialTimer: 6.5,
+      eclipse: null,
+      eclipseTurns: 0,
       freezeTimer: 0,
       knockVX: 0,
       knockVZ: 0,
@@ -1185,7 +1203,7 @@ export class EnemyManager {
           } else enemy.facing = dampAngle(enemy.facing, toward, 7, dt);
           begin = ready && toPlayer <= enemy.attackRange + 0.5;
         }
-        if (begin) {
+        if (begin && !enemy.eclipse) {
           this.setPhase(enemy, 'windup');
           enemy.aim.set(player.x, player.y + 1.1, player.z);
           enemy.attackTimer = enemy.attackCooldown;
@@ -1208,14 +1226,47 @@ export class EnemyManager {
           this.bossSummon(enemy, 2);
           this.vfx.levelUp(enemy.pos.clone());
         }
-        if (enemy.specialTimer <= 0 && toPlayer < 20) {
+        if (enemy.specialTimer <= 0 && toPlayer < 20 && !enemy.eclipse) {
           enemy.specialTimer = 7.8;
-          this.spawnHazard(enemy.pos, 8.2, 1.55, enemy.damage * 1.35, true, 0xff7258, enemy);
+          // #26: in the final phase every other special is the eclipse beam.
+          if (enemy.summons >= 2 && enemy.eclipseTurns++ % 2 === 0) this.beginEclipse(enemy, player);
+          else this.spawnHazard(enemy.pos, 8.2, 1.55, enemy.damage * 1.35, true, 0xff7258, enemy);
           this.projectiles.glint(enemy.id, _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.6, enemy.pos.z));
         }
+        if (enemy.eclipse) this.updateEclipse(enemy, player, dt);
       }
     }
     if (flyer) enemy.airHeight = THREE.MathUtils.damp(enemy.airHeight, hover, enemy.phase === 'attack' ? 6 : 3, dt);
+  }
+
+  /** #26: start the Warden's eclipse beam at the hero (also the harness's way in). */
+  beginEclipse(enemy: Enemy, player: THREE.Vector3): void {
+    const yaw = Math.atan2(player.x - enemy.pos.x, player.z - enemy.pos.z);
+    enemy.eclipse = { t: 0, windup: ECLIPSE.windup, duration: ECLIPSE.duration, yaw };
+    enemy.facing = yaw;
+  }
+
+  private updateEclipse(enemy: Enemy, player: THREE.Vector3, dt: number): void {
+    const beam = enemy.eclipse;
+    if (!beam) return;
+    if (!enemy.alive || enemy.staggerTimer > 0.4) {
+      enemy.eclipse = null;
+      return;
+    }
+    beam.t += dt;
+    const toward = Math.atan2(player.x - enemy.pos.x, player.z - enemy.pos.z);
+    if (beam.t < beam.windup) beam.yaw = toward;
+    else {
+      let d = toward - beam.yaw;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      beam.yaw += THREE.MathUtils.clamp(d, -ECLIPSE.turnRate * dt, ECLIPSE.turnRate * dt);
+    }
+    enemy.facing = beam.yaw;
+    // Rooted while it pours.
+    enemy.slowFactor = 0;
+    enemy.slowTimer = Math.max(enemy.slowTimer, 0.1);
+    if (beam.t >= beam.windup + beam.duration) enemy.eclipse = null;
   }
 
   private createBar(enemy: Enemy): EnemyHealthBar {

@@ -10,7 +10,7 @@
 import type { SpellId } from './types';
 
 /** Ability categories: spells on 1–4, arts on 5–0, utilities on Q, Shift, R, Alt. */
-export type SlotCategory = 'basic' | 'spell' | 'art' | 'utility';
+export type SlotCategory = 'basic' | 'spell' | 'art' | 'utility' | 'ultimate';
 
 export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   bolt: 'basic',
@@ -31,11 +31,29 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   corona: 'art',
   cannon: 'art',
   dawnbringer: 'art',
+  chains: 'art',
+  legion: 'art',
+  gravity: 'art',
+  sanctum: 'ultimate',
+  requiem: 'ultimate',
 };
 
 export type LoadoutArt = Extract<
   SpellId,
-  'zoltraak' | 'purple' | 'rasengan' | 'breath' | 'cleave' | 'thunder' | 'moonfang' | 'hundredfold' | 'corona' | 'cannon' | 'dawnbringer'
+  | 'zoltraak'
+  | 'purple'
+  | 'rasengan'
+  | 'breath'
+  | 'cleave'
+  | 'thunder'
+  | 'moonfang'
+  | 'hundredfold'
+  | 'corona'
+  | 'cannon'
+  | 'dawnbringer'
+  | 'chains'
+  | 'legion'
+  | 'gravity'
 >;
 
 /** Every art that can sit in a slot, in Constellation order. */
@@ -97,6 +115,21 @@ export function assignArt(loadout: readonly LoadoutArt[], slot: number, art: Loa
   if (from >= 0) next[from] = next[slot];
   next[slot] = art;
   return next;
+}
+
+/** #26: Resonance Ultimates (one equipped, cast with X when the gauge is full). */
+export type UltimateId = Extract<SpellId, 'sanctum' | 'requiem'>;
+export const ULTIMATES: readonly UltimateId[] = (Object.keys(SLOT_CATEGORY) as SpellId[]).filter(
+  (id): id is UltimateId => SLOT_CATEGORY[id] === 'ultimate',
+);
+export const DEFAULT_ULTIMATE: UltimateId = 'sanctum';
+
+export function isUltimate(id: unknown): id is UltimateId {
+  return typeof id === 'string' && (ULTIMATES as readonly string[]).includes(id);
+}
+
+export function sanitizeUltimate(raw: unknown): UltimateId {
+  return isUltimate(raw) ? raw : DEFAULT_ULTIMATE;
 }
 
 /** The slot action that casts `art` in this loadout (null when it is not slotted). */

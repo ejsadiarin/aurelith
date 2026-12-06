@@ -491,6 +491,27 @@ export class World {
   }
 
   /** #25: a storm of rubble thrown out from a big impact (pooled debris, budgeted). */
+  /** #26: loose rocks for Twin Gravity's Collapse to gather (no blast). */
+  spawnRubble(x: number, z: number, count: number, spread: number): number {
+    return this.activeDestruction.debris.spawn({
+      x,
+      y: this.heightAt(x, z) + 0.4,
+      z,
+      count,
+      colors: [0x9a8f7e, 0x857a68, 0xb3a58a, 0x6f6455],
+      material: 'stone',
+      spread,
+      height: 1.2,
+      speed: 1,
+      up: 3,
+    });
+  }
+
+  /** #26: the direction toward the (dead) sun, for the Sanctum's eclipse. */
+  sunDirection(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.sunDir);
+  }
+
   debrisStorm(x: number, z: number, radius: number, count: number): number {
     const debris = this.activeDestruction.debris;
     const y = this.heightAt(x, z);

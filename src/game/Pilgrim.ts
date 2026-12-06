@@ -21,17 +21,17 @@ import type {
   SpellId,
 } from './types';
 
-import { DEFAULT_LOADOUT, assignArt, isLoadoutArt, sanitizeLoadout, type LoadoutArt } from './loadout';
+import { DEFAULT_LOADOUT, DEFAULT_ULTIMATE, assignArt, isLoadoutArt, isUltimate, sanitizeLoadout, sanitizeUltimate, type LoadoutArt, type UltimateId } from './loadout';
 
 const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
 export const BASE_MOVE_SPEED = 6.35;
 /**
  * v2 (#18) adds `world` (terrain edits); v3 (#22) `world.ruins`; v4 (#23) `world.voxel`;
- * v5 (#20) `world.felled`; v6 (#25) `loadout`. Older saves migrate.
+ * v5 (#20) `world.felled`; v6 (#25) `loadout`; v7 (#26) `ultimate`. Older saves migrate.
  */
-export const SAVE_VERSION = 6;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6];
+export const SAVE_VERSION = 7;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
 export const INVENTORY_SIZE = 12;
 
 export interface AddItemResult {
@@ -140,10 +140,17 @@ export class Pilgrim {
     corona: 0,
     cannon: 0,
     dawnbringer: 0,
+    chains: 0,
+    legion: 0,
+    gravity: 0,
+    sanctum: 0,
+    requiem: 0,
   };
 
   /** #25: the six art slots (keys 5–0). */
   loadout: LoadoutArt[] = [...DEFAULT_LOADOUT];
+  /** #26: the equipped Ultimate (X). */
+  ultimate: UltimateId = DEFAULT_ULTIMATE;
 
   stats: DerivedStats = this.computeStats(equippedFallback());
 
@@ -267,6 +274,13 @@ export class Pilgrim {
   setLoadoutSlot(slot: number, art: SpellId): boolean {
     if (!isLoadoutArt(art)) return false;
     this.loadout = assignArt(this.loadout, slot, art);
+    return true;
+  }
+
+  /** #26: equip an Ultimate. */
+  setUltimate(id: SpellId): boolean {
+    if (!isUltimate(id)) return false;
+    this.ultimate = id;
     return true;
   }
 
@@ -501,6 +515,7 @@ export class Pilgrim {
     this.skillPoints = Math.max(0, isFiniteNumber(save.skillPoints) ? save.skillPoints : 0);
     this.autoEquip = save.autoEquip !== false;
     this.loadout = sanitizeLoadout(save.loadout);
+    this.ultimate = sanitizeUltimate(save.ultimate);
     this.itemsFound = Math.max(0, isFiniteNumber(save.itemsFound) ? save.itemsFound : 0);
     this.playTime = Math.max(0, isFiniteNumber(save.playTime) ? save.playTime : 0);
     this.muted = Boolean(save.muted);
@@ -569,6 +584,7 @@ export class Pilgrim {
       playTime: Math.floor(this.playTime),
       muted: this.muted,
       loadout: [...this.loadout],
+      ultimate: this.ultimate,
       savedAt: Date.now(),
     };
   }
@@ -626,14 +642,14 @@ export function migrateSave(save: SaveData): SaveData | null {
   if (!save || typeof save !== 'object' || !LOADABLE_VERSIONS.includes(save.version)) return null;
   if (save.version === 1) {
     // v1 → v2: the world had no persistent edits yet.
-    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] }, loadout: sanitizeLoadout(save.loadout) };
+    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] }, loadout: sanitizeLoadout(save.loadout), ultimate: sanitizeUltimate(save.ultimate) };
   }
   const world = save.world;
-  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] }, loadout: sanitizeLoadout(save.loadout) };
+  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] }, loadout: sanitizeLoadout(save.loadout), ultimate: sanitizeUltimate(save.ultimate) };
   // v2 → v3: no ruins recorded yet; v3 → v4: no voxel edits; v4 → v5: nothing felled (#20).
   const ruins = Array.isArray(world.ruins) ? world.ruins.filter((id): id is string => typeof id === 'string') : [];
   const voxel = Array.isArray(world.voxel) ? world.voxel.filter((op): op is number[] => Array.isArray(op) && op.every((v) => typeof v === 'number')) : [];
   const felled = Array.isArray(world.felled) ? world.felled.filter((id) => Number.isFinite(id)) : [];
-  // v5 → v6 (#25): no loadout yet → today's bindings exactly.
-  return { ...save, version: SAVE_VERSION, world: { ...world, ruins, voxel, felled }, loadout: sanitizeLoadout(save.loadout) };
+  // v5 → v6 (#25): no loadout yet → today's bindings exactly. v6 → v7 (#26): the default Ultimate.
+  return { ...save, version: SAVE_VERSION, world: { ...world, ruins, voxel, felled }, loadout: sanitizeLoadout(save.loadout), ultimate: sanitizeUltimate(save.ultimate) };
 }

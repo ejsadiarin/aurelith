@@ -69,6 +69,14 @@ export class Game extends SettingsLayer {
       return;
     }
 
+    // #26: an Ultimate cut-in stops world time; the camera holds a low angle on the hero.
+    if (this.tickCutIn(dt)) {
+      this.world.update(0, this.elapsed, this.playerPos);
+      this.vfx.update(0, this.elapsed);
+      this.renderHUD(dt, false);
+      return;
+    }
+
     // Playing. Witch time (#15 perfect dodge) slows the world; the hero keeps 1×.
     const worldDt = dt * (this.mode === 'playing' ? this.worldTimeScale() : 1);
     if (!panelOpen) {
@@ -86,6 +94,8 @@ export class Game extends SettingsLayer {
       this.updatePendingNovas(dt);
       this.updatePendingArts(dt);
       this.updateAnimeArts(dt);
+      this.updateControlArts(dt);
+      this.updateUltimateArts(dt);
       this.updateEmberwick(dt);
       this.updateInteractionTarget();
       this.updateVictoryCountdown(dt);
@@ -207,6 +217,7 @@ export class Game extends SettingsLayer {
     this.mage.setClass(this.pilgrim.classId);
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setLoadout(this.pilgrim.loadout);
+    this.ui.setUltimate(this.pilgrim.ultimate);
     this.ui.setMuted(this.pilgrim.muted);
     this.hintSet.clear();
     this.world.resetDestruction();
@@ -256,6 +267,8 @@ export class Game extends SettingsLayer {
     this.rollKick = 0;
     this.resetVerbs();
     this.resetAnimeArts();
+    this.resetControlArts();
+    this.resetUltimateArts();
 
     for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
       this.world.awakenShrine(id, this.pilgrim.litShrines[id]);
@@ -398,6 +411,8 @@ export class Game extends SettingsLayer {
     this.rollKick = 0;
     this.resetVerbs();
     this.resetAnimeArts();
+    this.resetControlArts();
+    this.resetUltimateArts();
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.world.resetDestruction();

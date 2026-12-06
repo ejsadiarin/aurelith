@@ -77,6 +77,39 @@ export function goldenHourLut(size = 32): LookupTexture {
   return lut;
 }
 
+/**
+ * #26: the Sanctum's gold-and-ink grade. Hard contrast, colour drained to
+ * near-monochrome ink, with highlights pushed to gold.
+ */
+export function inkLut(size = 32): LookupTexture {
+  const lut = LookupTexture.createNeutral(size);
+  const data = lut.image.data as unknown as ArrayLike<number> & { [i: number]: number };
+  const scale = data instanceof Uint8Array ? 255 : 1;
+  for (let i = 0; i < size * size * size; i++) {
+    const o = i * 4;
+    const r = data[o] / scale;
+    const g = data[o + 1] / scale;
+    const b = data[o + 2] / scale;
+    const lum = r * 0.2126 + g * 0.7152 + b * 0.0722;
+    const c = Math.min(1, Math.max(0, (lum - 0.42) * 2.3 + 0.5));
+    const k = c * c * (3 - 2 * c);
+    const gold = Math.max(0, (k - 0.55) / 0.45);
+    // Ink (deep violet-black) → parchment → gold.
+    const ink = [0.05, 0.035, 0.06];
+    const paper = [0.8, 0.68, 0.46];
+    const sun = [1.0, 0.8, 0.32];
+    for (let ch = 0; ch < 3; ch++) {
+      const base = ink[ch] + (paper[ch] - ink[ch]) * k;
+      const mixed = base + (sun[ch] - base) * gold * 0.7;
+      // Keep 25 % of the original hue so blood and fire still read.
+      const orig = [r, g, b][ch];
+      data[o + ch] = Math.min(1, mixed * 0.75 + orig * 0.25) * scale;
+    }
+  }
+  lut.needsUpdate = true;
+  return lut;
+}
+
 export class PostFx {
   readonly composer: EffectComposer;
   readonly bloom: BloomEffect;
@@ -303,10 +336,25 @@ export class PostFx {
     };
   }
 
+  private goldenLutTex: LookupTexture | null = null;
+  private inkLutTex: LookupTexture | null = null;
+  /** The current grade (#26: the Sanctum swaps to ink). */
+  grade: 'golden' | 'ink' = 'golden';
+
+  setGrade(grade: 'golden' | 'ink'): void {
+    if (grade === this.grade) return;
+    this.goldenLutTex ??= this.lut.getLUT() as LookupTexture;
+    if (grade === 'ink') this.inkLutTex ??= inkLut();
+    this.lut.setLUT(grade === 'ink' ? this.inkLutTex! : this.goldenLutTex);
+    this.grade = grade;
+  }
+
   dispose(): void {
     this.sun.geometry.dispose();
     (this.sun.material as THREE.Material).dispose();
-    this.lut.getLUT()?.dispose();
+    this.goldenLutTex?.dispose();
+    this.inkLutTex?.dispose();
+    if (!this.goldenLutTex) this.lut.getLUT()?.dispose();
     this.composer.dispose();
   }
 }

@@ -26,7 +26,12 @@ export type SpellId =
   | 'hundredfold'
   | 'corona'
   | 'cannon'
-  | 'dawnbringer';
+  | 'dawnbringer'
+  | 'chains'
+  | 'legion'
+  | 'gravity'
+  | 'sanctum'
+  | 'requiem';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -52,7 +57,12 @@ export type SkillId =
   | 'hundredfold'
   | 'corona'
   | 'cannon'
-  | 'dawnbringer';
+  | 'dawnbringer'
+  | 'chains'
+  | 'legion'
+  | 'gravity'
+  | 'sanctum'
+  | 'requiem';
 
 export interface Item {
   id: string;
@@ -115,6 +125,8 @@ export interface SaveData {
   world?: SavedWorld;
   /** #25 (save v6): the six art slots (keys 5–0), by art id. */
   loadout?: SpellId[];
+  /** #26: the equipped Ultimate (save v7). */
+  ultimate?: SpellId;
 }
 
 export interface SavedWorld {

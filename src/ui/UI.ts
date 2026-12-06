@@ -1,4 +1,4 @@
-import { ART_SLOT_ACTIONS, LOADOUT_ARTS, type LoadoutArt } from '../game/loadout';
+import { ART_SLOT_ACTIONS, LOADOUT_ARTS, ULTIMATES, isUltimate, type LoadoutArt, type UltimateId } from '../game/loadout';
 import { CHARGE_THRESHOLD, type ChargeSpell } from '../game/aimShapes';
 import portraitMage from '../assets/seraphine-bust.webp';
 import portraitWarrior from '../assets/seraphine-warrior-bust.webp';
@@ -94,6 +94,8 @@ export interface UICallbacks {
   onUnlockSkill: (skillId: SkillId) => void;
   /** #25: put an art in an art slot (0–5 = keys 5–0). */
   onLoadout: (slot: number, art: SpellId) => void;
+  /** #26: equip an Ultimate. */
+  onUltimate: (id: UltimateId) => void;
 }
 
 const SHRINE_NAMES: Record<ShrineId, string> = {
@@ -350,6 +352,17 @@ export class UI {
   }
 
   private keyLabels: Partial<Record<string, string>> = {};
+
+  /** #26: the equipped Ultimate (portrait key badge, Loadout tab). */
+  setUltimate(id: UltimateId): void {
+    const key = this.keyLabels.ultimate ?? 'X';
+    const badge = document.getElementById('hud-resonance-key');
+    if (badge) {
+      badge.textContent = key;
+      badge.title = `${SPELLS[id].name} — ${key}`;
+    }
+    if (this.openPanelName === 'skills') this.renderLoadout();
+  }
 
   /** #25: show the loadout in the six art slots (icon, tooltip, cooldown sweep). */
   setLoadout(loadout: readonly SpellId[]): void {
@@ -1917,6 +1930,11 @@ export class UI {
         this.renderLoadout();
         return;
       }
+      const ult = target.closest<HTMLElement>('[data-ultimate]');
+      if (ult && !ult.classList.contains('is-locked') && isUltimate(ult.dataset.ultimate ?? '')) {
+        this.callbacks.onUltimate(ult.dataset.ultimate as UltimateId);
+        return;
+      }
       const slot = target.closest<HTMLElement>('[data-loadout-slot]');
       if (slot && this.loadoutPick) {
         this.callbacks.onLoadout(Number(slot.dataset.loadoutSlot), this.loadoutPick);
@@ -1968,11 +1986,24 @@ export class UI {
         <em>${unlocked ? (slotted >= 0 ? `slot ${slotted + 1}` : meta.school) : 'Dormant'}</em>
       </button>`;
     }).join('');
+    const ultKey = this.keyLabels.ultimate ?? 'X';
+    const ultimates = ULTIMATES.map((id) => {
+      const meta = SPELLS[id];
+      const unlocked = pilgrim.abilityUnlocked(id);
+      const on = pilgrim.ultimate === id;
+      return `<button type="button" class="loadout-art loadout-ultimate ${unlocked ? '' : 'is-locked'} ${on ? 'is-slotted is-picked' : ''}" data-ultimate="${id}" data-ui title="${unlocked ? meta.description : 'Kindle it in the Stars view first.'}">
+        <svg><use href="#${meta.glyph}"></use></svg>
+        <span class="loadout-name">${meta.name}</span>
+        <em>${unlocked ? (on ? `equipped · ${ultKey}` : 'Ultimate') : 'Dormant'}</em>
+      </button>`;
+    }).join('');
     body.innerHTML = `<div class="loadout-columns">
         <section>
           <p class="column-label">ART SLOTS</p>
           <div class="loadout-slots">${slots}</div>
           <p class="loadout-help">Drag an art onto a slot, or pick an art and then a slot. The key stays with the slot; an art already slotted swaps places.</p>
+          <p class="column-label">ULTIMATE · ${ultKey} AT FULL RESONANCE</p>
+          <div class="loadout-pool loadout-ultimates">${ultimates}</div>
         </section>
         <section>
           <p class="column-label">ARTS</p>

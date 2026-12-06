@@ -708,7 +708,9 @@ export class CombatAbilities extends PlayerController {
           ? 0.5 + ratio * 5.5
           : spell === 'cannon'
             ? 0.25 + ratio * 0.95
-            : 0.16 + ratio * 0.3;
+            : spell === 'gravity'
+              ? 0.3 + ratio * 0.7
+              : 0.16 + ratio * 0.3;
     this.vfx.setChargeOrb(spell, at, radius, ratio);
 
     let label = 'Rasengan';
@@ -732,6 +734,10 @@ export class CombatAbilities extends PlayerController {
     } else if (spell === 'dawnbringer') {
       label = 'Dawnbringer Sphere';
       hint = ratio >= 0.98 ? 'Every last light · release' : 'The valley gives its light · you are open';
+    } else if (spell === 'gravity') {
+      const collapse = ratio >= CHARGE_THRESHOLD.gravity;
+      label = collapse ? 'Twin Gravity · Collapse' : 'Twin Gravity · Repel';
+      hint = collapse ? 'Everything falls inward · release to hurl the sphere' : 'Tap to repel · hold to collapse';
     }
     this.ui.setCharge({ kind: spell, label, hint, ratio });
   }

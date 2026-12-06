@@ -43,7 +43,7 @@ interface Crescent {
   charged: boolean;
 }
 
-interface CannonState {
+export interface CannonState {
   t: number;
   duration: number;
   yaw: number;
@@ -80,7 +80,8 @@ function turnToward(from: number, to: number, maxStep: number): number {
 export class AnimeArts extends ActionVerbs {
   protected readonly corona = new CoronaRhythm();
   private readonly crescents: Crescent[] = [];
-  private cannon: CannonState | null = null;
+  /** #26: protected so the Warden clash can hold and shorten the beam. */
+  protected cannon: CannonState | null = null;
   private sphere: SphereFlight | null = null;
   private sphereMesh: THREE.Mesh | null = null;
   private sphereMat: THREE.ShaderMaterial | null = null;

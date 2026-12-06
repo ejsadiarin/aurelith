@@ -331,6 +331,73 @@ export const CUES: Record<string, AudioCue> = {
     priority: 5,
     weight: 'cataclysm',
   },
+  // #26 Anime Arts II.
+  chains: {
+    release: { samples: [{ family: 'metal', gain: 0.8, rate: 0.8 }, { family: 'stone', gain: 0.4, rate: 0.7 }], synth: [{ k: 'bell', midi: 81, dur: 0.6, peak: 0.05 }] },
+    impact: { samples: [{ family: 'metal', gain: 0.7, rate: 1.1 }], synth: [{ k: 'crunch', f0: 2200, f1: 400, dur: 0.25, peak: 0.05 }] },
+    priority: 3,
+  },
+  chains_yank: {
+    release: { samples: [{ family: 'metal', gain: 0.9, rate: 0.6 }, { family: 'cloth', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 2400, dur: 0.35, peak: 0.1, q: 1.2 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 1, rate: 0.8 }, { family: 'boom', gain: 0.5, rate: 1.1 }], synth: [{ k: 'sub', f0: 90, f1: 35, dur: 0.6, peak: 0.18 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  legion: {
+    release: { samples: [{ family: 'glass', gain: 0.5, rate: 1.3 }, { family: 'ui_chime', gain: 0.4, rate: 0.8 }], synth: [{ k: 'bell', midi: 88, dur: 0.9, peak: 0.05 }, { k: 'bell', midi: 95, dur: 0.7, peak: 0.03 }] },
+    tail: { samples: [{ family: 'cloth', gain: 0.3, rate: 1.2 }], synth: [{ k: 'whoosh', f0: 3000, f1: 900, dur: 0.8, peak: 0.04, q: 1 }] },
+    priority: 3,
+  },
+  gravity: {
+    // Tap: Repel. The Collapse hold is a falling hum; the launch has its own cue.
+    charge: { loop: 'hum_loop', f0: 220, f1: 55, gain: 0.12 },
+    release: { samples: [{ family: 'sub_boom', gain: 0.9 }, { family: 'soft_heavy', gain: 0.5, rate: 0.7 }], synth: [{ k: 'sub', f0: 70, f1: 28, dur: 0.8, peak: 0.22 }, { k: 'whoosh', f0: 200, f1: 3000, dur: 0.5, peak: 0.1, q: 0.7 }] },
+    impact: { samples: [{ family: 'stone', gain: 0.5, rate: 0.9 }], synth: [{ k: 'crunch', f0: 1400, f1: 200, dur: 0.4, peak: 0.06 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  gravity_launch: {
+    release: { samples: [{ family: 'thruster', gain: 0.8, rate: 0.6 }, { family: 'stone', gain: 0.7, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 160, f1: 1800, dur: 0.7, peak: 0.14, q: 0.8 }] },
+    impact: { samples: [{ family: 'boom', gain: 1 }, { family: 'stone', gain: 0.8, rate: 0.8 }, { family: 'wood_heavy', gain: 0.6 }], synth: [{ k: 'sub', f0: 80, f1: 26, dur: 1.2, peak: 0.24 }] },
+    tail: { samples: [{ family: 'stone', gain: 0.4, rate: 1.1, at: 0.2 }], synth: [{ k: 'crunch', f0: 900, f1: 120, dur: 1.4, peak: 0.06 }] },
+    priority: 5,
+    weight: 'cataclysm',
+  },
+  ultimate: {
+    // The cut-in stinger: a struck choir of bells over a sub drop.
+    release: {
+      samples: [{ family: 'bell', gain: 0.8, rate: 0.75 }, { family: 'ui_chime', gain: 0.5, rate: 0.6 }],
+      synth: [{ k: 'bell', midi: 67, dur: 1.4, peak: 0.07 }, { k: 'bell', midi: 71, dur: 1.4, peak: 0.06 }, { k: 'bell', midi: 74, dur: 1.4, peak: 0.06 }, { k: 'sub', f0: 110, f1: 30, dur: 1.3, peak: 0.26 }],
+    },
+    priority: 6,
+  },
+  sanctum: {
+    release: { samples: [{ family: 'glass', gain: 0.6, rate: 0.5 }, { family: 'sub_boom', gain: 0.8 }], synth: [{ k: 'sub', f0: 60, f1: 30, dur: 2.4, peak: 0.22 }, { k: 'whoosh', f0: 120, f1: 1400, dur: 1.6, peak: 0.1, q: 0.5 }] },
+    tail: { synth: [{ k: 'bell', midi: 55, dur: 3, peak: 0.05 }] },
+    priority: 6,
+    weight: 'cataclysm',
+  },
+  sanctum_shatter: {
+    release: { samples: [{ family: 'glass', gain: 1, rate: 0.8 }, { family: 'glass', gain: 0.7, rate: 1.2 }], synth: [{ k: 'crunch', f0: 5200, f1: 900, dur: 1.2, peak: 0.08 }, { k: 'whoosh', f0: 4000, f1: 300, dur: 1.4, peak: 0.08, q: 1 }] },
+    priority: 5,
+  },
+  requiem: {
+    release: { samples: [{ family: 'blade', gain: 0.8, rate: 0.8 }, { family: 'bell', gain: 0.5, rate: 1.2 }], synth: [{ k: 'whoosh', f0: 5200, f1: 700, dur: 2.8, peak: 0.08, q: 1.6 }] },
+    impact: { samples: [{ family: 'blade', gain: 0.6, rate: 1.1 }, { family: 'stone', gain: 0.4 }], synth: [{ k: 'zap', wave: 'sine', f0: 3000, f1: 900, dur: 0.1, peak: 0.03 }] },
+    priority: 4,
+  },
+  requiem_detonate: {
+    release: { samples: [{ family: 'boom', gain: 1, rate: 1.1 }, { family: 'sub_boom', gain: 0.7 }], synth: [{ k: 'crunch', f0: 1800, f1: 160, dur: 0.6, peak: 0.08 }] },
+    tail: { synth: [{ k: 'sub', f0: 70, f1: 25, dur: 1.6, peak: 0.2 }] },
+    priority: 5,
+    weight: 'cataclysm',
+  },
+  clash: {
+    release: { samples: [{ family: 'laser_large', gain: 0.6, rate: 0.5 }, { family: 'thruster', gain: 0.5, rate: 0.6 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 90, f1: 140, dur: 1.2, peak: 0.06, drive: true }] },
+    impact: { samples: [{ family: 'boom', gain: 0.6, rate: 1.3 }], synth: [{ k: 'crunch', f0: 3000, f1: 500, dur: 0.3, peak: 0.06 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
   honoikazuchi: {
     release: {
       samples: [{ family: 'laser_large', gain: 0.6, rate: 1.3 }, { family: 'thruster', gain: 0.4, rate: 1.5 }],
@@ -398,6 +465,7 @@ export function resolveCue(source: string, classId: string, charge = 0): string 
   if (source === 'zoltraak' && charge >= 0.55) return 'zoltraak_charged';
   if (source === 'thunder' && charge >= 0.62) return 'honoikazuchi';
   if (source === 'moonfang' && charge >= 0.6) return 'moonfang_charged';
+  if (source === 'gravity' && charge >= 0.14) return null; // Collapse: the launch cue plays on release.
   return CUES[source] ? source : null;
 }
 

@@ -71,14 +71,14 @@ export class ActionVerbs extends AttackMove {
   private dodgeAge = Number.POSITIVE_INFINITY;
   private readonly dodgeOrigin = new THREE.Vector3();
   private dodgeCount = 0;
-  private perfectCount = 0;
+  protected perfectCount = 0;
 
   protected witchTimer = 0;
   private critArmed = false;
 
   private parryWindowTimer = 0;
   private parryCooldown = 0;
-  private parryCount = 0;
+  protected parryCount = 0;
 
   private sinceJumpPress = Number.POSITIVE_INFINITY;
   /** Seconds the buffered launcher stays armed (Space + attack, #15). */

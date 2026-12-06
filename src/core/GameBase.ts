@@ -1,3 +1,4 @@
+import type { UltimateId } from '../game/loadout';
 import type { ChargeSpell } from '../game/aimShapes';
 import { CUE_IDS, footSurface } from '../audio/cues';
 import { stereoSide } from '../audio/spatial';
@@ -399,6 +400,7 @@ export class GameBase {
       onLoadout: (slot, art) => {
         this.setLoadoutSlot(slot, art);
       },
+      onUltimate: (id) => this.setUltimateChoice(id),
     });
     this.ui.attachMinimap(this.world.locations);
 
@@ -812,6 +814,15 @@ export class GameBase {
     this.cancelCharge();
     this.ui.setLoadout(pilgrim.loadout);
     this.ui.renderLoadout();
+    this.save();
+    return true;
+  }
+
+  /** #26: equip an Ultimate (Loadout tab, Training picker, debug) and save. */
+  setUltimateChoice(id: UltimateId): boolean {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || !pilgrim.setUltimate(id)) return false;
+    this.ui.setUltimate(id);
     this.save();
     return true;
   }

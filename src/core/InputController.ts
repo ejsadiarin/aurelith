@@ -114,6 +114,11 @@ export class InputController extends SkillShots {
       if (this.mode === 'victory') {
         return;
       }
+      // #26: world time is stopped for a cut-in; a key skips it once seen.
+      if (this.cutIn?.active) {
+        this.cutIn.skip();
+        return;
+      }
 
       // #25: the six art keys are loadout slots; resolve the art they hold.
       const slotArt = action !== undefined ? this.artForAction(action) : null;
@@ -167,6 +172,10 @@ export class InputController extends SkillShots {
           break;
         case 'parry':
           this.performParry();
+          break;
+        case 'ultimate':
+          event.preventDefault();
+          this.castUltimate();
           break;
         case 'moveForward':
         case 'moveBack':
@@ -228,6 +237,10 @@ export class InputController extends SkillShots {
       this.ui.wakeHud();
       if (this.mode === 'title' || this.mode === 'dead' || this.mode === 'victory') return;
       if (this.ui.hasOpenPanel()) return;
+      if (this.cutIn?.active) {
+        this.cutIn.skip();
+        return;
+      }
       if (event.button === 2 && this.aiming) {
         // Right-click cancels a skill-shot aim instead of orbiting (#31).
         this.cancelAim();

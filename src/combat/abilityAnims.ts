@@ -42,6 +42,13 @@ export type ActionId =
   | 'corona'
   | 'cannon'
   | 'dawnbringer'
+  | 'chains'
+  | 'chains_yank'
+  | 'legion'
+  | 'gravity_repel'
+  | 'gravity_launch'
+  | 'sanctum'
+  | 'requiem'
   | `tidal${number}`;
 
 const upper = (clip: string, from: number, windup: number, active: number, recovery: number, extra: Partial<ActionAnim> = {}): ActionAnim => ({
@@ -144,6 +151,18 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   cannon: full('Push_Loop', 0.1, 0.16, 3.0, 0.4, { rootLock: true }),
   // Dawnbringer: the gathered sphere thrown overhand.
   dawnbringer: full('OverhandThrow', 0.2, 0.22, 0.14, 0.4, { rootLock: true, speed: 1.1 }),
+  // #26 Anime Arts II.
+  // Chains of Dawn: a palm planted on the earth; the yank is a hooked pull.
+  chains: full('Farm_PlantSeed', 0.25, 0.2, 0.12, 0.34, { speed: 1.4 }),
+  chains_yank: full('Melee_Hook', 0.1, 0.12, 0.14, 0.32, { speed: 1.2 }),
+  // Mirror Legion: the shield snapped open, the selves step out.
+  legion: upper('Idle_Shield_Break', 0.05, 0.18, 0.1, 0.3, { speed: 1.2 }),
+  // Twin Gravity: a two-handed push (Repel) and the overhand hurl (Collapse).
+  gravity_repel: full('Push_Loop', 0.1, 0.12, 0.14, 0.32, { speed: 1.4 }),
+  gravity_launch: full('OverhandThrow', 0.25, 0.16, 0.12, 0.36, { rootLock: true, speed: 1.2 }),
+  // Ultimates: the seal held high (domain) and the called rain.
+  sanctum: full('Spell_Simple_Shoot', 0.0, 0.34, 0.16, 0.5, { rootLock: true, speed: 0.8 }),
+  requiem: full('Spell_Simple_Shoot', 0.0, 0.26, 0.16, 0.44, { rootLock: true, speed: 0.9 }),
   // Tidal forms: a flowing sword kata.
   tidal0: upper('Sword_Regular_A', 0.04, 0.12, 0.1, 0.24, { smear: true }),
   tidal1: full('Sword_Regular_C', 0.5, 0.16, 0.14, 0.3, { smear: true, speed: 1.3 }),
@@ -167,6 +186,8 @@ export const CHARGE_LOOPS: Record<ChargeSpell, string> = {
   moonfang: 'Crouch_Idle_Loop',
   cannon: 'Spell_Simple_Idle_Loop',
   dawnbringer: 'Idle_Torch_Loop',
+  // #26: Collapse is held with both palms clenched toward the singularity.
+  gravity: 'Push_Loop',
 };
 
 export function actionAnim(id: Exclude<ActionId, 'basic'>): ActionAnim {

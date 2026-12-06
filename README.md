@@ -33,6 +33,14 @@ npm run preview    # serve the production build
   - **Black Corona**: a perfect-timing critical. Strike again within 60 ms of a blow landing for a 2.5× eclipse hit; each one widens the window. The stance doubles the window for 6 s.
   - **Solar Cannon**: hold 0.8–2.5 s, then pour a 3 s beam that slowly follows the cursor and melts a trench.
   - **Dawnbringer Sphere**: hold up to 4 s while the valley's light drains into your hands, then hurl a sphere that leaves a crater at least 10 m across.
+- **Anime Arts II**: three control arts and the first two **Ultimates**:
+  - **Chains of Dawn**: golden chains burst from sigils under up to five Hollow (or loose rubble) and root them for 3 s. Cast again to yank everything chained into one crash.
+  - **Mirror Legion**: three translucent clones stand beside you for 8 s and echo every blow you land at 35 %, then fall away as petals.
+  - **Twin Gravity**: tap to **Repel** (Hollow, debris and every loose physics body thrown outward); hold to open a **Collapse** singularity that drags rocks, rubble and Hollow into a sphere, then release to hurl it.
+  - **Resonance**: a thin arc around your portrait fills as you deal damage, perfect-dodge, parry and land Black Coronas. At full, press `X` for your equipped Ultimate: a cut-in stops time, then:
+  - **Sanctum of the Hollow Sun**: a 30 m domain for 12 s. The world turns gold and ink under an eclipsed sun, every art finds its mark, cooldowns run at double speed, and the Hollow inside are slowed and cannot leave.
+  - **Heaven's Requiem**: sixty blades of light rain from portals over 25 m, stick in the ground and in whatever stands there, then detonate in a rippling wave.
+  - In its final phase the **Hollow Warden** answers with an eclipse beam. Meet it head-on with the Solar Cannon and strike to push the clash; win and the Warden breaks.
 - **Arts loadout**: keys `5`–`0` are six art slots. Choose what sits in them on the Constellation's **Loadout** tab (`K`), or with the Training Grounds picker. The default loadout keeps the original keys.
 - Tidal Breathing is a 22-second stance with its own eleven-form bar. Every Water Breathing form is selectable while the stance lasts; the world moves 10% faster beneath the tide.
 - Three paths for the last Dawnsworn: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity, basic attack and free starting skills; every constellation node remains unlockable by every path.
@@ -78,7 +86,8 @@ npm run preview    # serve the production build
 | `1`–`7`, `9`, `0`, `-`, `=` (in Tidal) | The eleven Water Forms |
 | `9` | Cleave (then drag a cut across the world) |
 | `0` | Thunderclap (tap to chain; hold for Honoikazuchi no Kami) |
-| (slot) | Moonfang Crescent (hold to grow), Hundredfold Step, Black Corona, Solar Cannon (hold, then steer), Dawnbringer Sphere (hold) |
+| (slot) | Moonfang Crescent (hold to grow), Hundredfold Step, Black Corona, Solar Cannon (hold, then steer), Dawnbringer Sphere (hold), Chains of Dawn (again to yank), Mirror Legion, Twin Gravity (tap Repel, hold Collapse) |
+| `X` | Ultimate at full Resonance (choose it on the Loadout tab); strike during a beam clash to push |
 | `F` / double-tap Space | Take flight / request a landing |
 | `WASD` in flight | Camera-relative aerial steering |
 | `Space` / `C` in flight | Rise / dive |

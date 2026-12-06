@@ -99,6 +99,10 @@ export class TrainingMode extends InputController {
       player: () => ({ x: this.playerPos.x, z: this.playerPos.z, facing: this.playerFacing }),
       setTimeScale: (scale) => this.debugSetTimeScale(scale),
       resetWorld: () => {
+        // #26: a domain, blade rain or binds end with the world they changed
+        // (first, while their bodies still exist).
+        this.resetControlArts();
+        this.resetUltimateArts();
         this.world.resetDestruction();
         this.debugNeedsRender = true;
       },

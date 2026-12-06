@@ -104,7 +104,7 @@ async function main(): Promise<void> {
     await page.waitForTimeout(1500);
     const reloaded = await debug<Near[]>(page, `__a.scatter.near(${site.x}, ${site.z}, 26)`);
     const still = cut.filter((t) => reloaded.find((p) => p.id === t.id && !p.standing));
-    if (saved.version === 5 && felled.length >= cut.length && still.length === cut.length) ok(`persistence: save v5 records ${felled.length} broken placements; after reload + Continue the ${still.length} felled trees stand as stumps`);
+    if ((saved.version ?? 0) >= 5 && felled.length >= cut.length && still.length === cut.length) ok(`persistence: save v${saved.version} records ${felled.length} broken placements; after reload + Continue the ${still.length} felled trees stand as stumps`);
     else fail(`persistence: save v${saved.version}, felled ${felled.length}, still down after reload ${still.length}/${cut.length}`);
     await debug(page, `(async () => { __a.start({ classId: 'mage' }); await __a.step(2, { render: false }); __a.save(); })()`);
     const fresh = await page.evaluate(() => (JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { world?: { felled?: number[] } }).world?.felled?.length ?? -1);
