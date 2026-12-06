@@ -238,6 +238,8 @@ export class GameBase {
   protected targetInner!: THREE.Mesh;
   protected lastInteractLabel = '';
   protected lastAlpha = 1;
+  /** The light set (zone, shadows) the scene's programs were last compiled for (#45). */
+  private warmedLights = -1;
   protected saveAccumulator = 0;
   protected panelPaused = false;
   protected uiBossVisible = false;
@@ -448,10 +450,11 @@ export class GameBase {
       }
     });
     try {
-      await this.renderer.compileAsync(this.scene, this.camera);
+      await this.compileScene();
       // The hero's faded variant (blink, invulnerability, death) too.
       this.mage.setTransparent(0.6);
-      await this.renderer.compileAsync(this.scene, this.camera);
+      await this.compileScene();
+      this.touchPrograms();
       this.postFx.warmUp();
     } catch {
       // Some drivers compile lazily; the first rendered frame will handle it.
@@ -462,6 +465,67 @@ export class GameBase {
       this.vfx.endRehearsal();
     }
     this.debugNeedsRender = true;
+  }
+
+  /**
+   * Compile the scene's programs for the frame they will really be drawn in (#45).
+   *
+   * The scene only renders through the composer's RenderPass, i.e. into an
+   * off-screen target, so three.js keys its programs with a linear output
+   * colour space and no tone mapping; `compile` with no target bound builds the
+   * canvas (sRGB) variants instead, which no frame uses. `compile` reads the
+   * bound target synchronously, so it is restored at once.
+   *
+   * Every program key also holds the visible light counts (the valley's shrine
+   * and Arch point lights, none in the Training Grounds) and the shadow state.
+   * Pooled effects that are first drawn after a change would link their
+   * programs mid-play: the first Cleave on the Training slab linked the two
+   * passes of the double-sided ring material in its impact frame.
+   */
+  private compileScene(): Promise<unknown> {
+    const previous = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.postFx.composer.inputBuffer);
+    try {
+      return this.renderer.compileAsync(this.scene, this.camera);
+    } finally {
+      this.renderer.setRenderTarget(previous);
+      this.warmedLights = this.lightSignature();
+    }
+  }
+
+  /**
+   * A program's first use queries its link status, info logs and uniform
+   * table: synchronous round trips to the GPU process (~40 ms on WSLg for the
+   * handful a first slab cut draws). Pay them now for every linked program.
+   */
+  private touchPrograms(): void {
+    const programs = this.renderer.info.programs;
+    if (!programs) return;
+    for (const program of programs) program.getUniforms();
+  }
+
+  private lightSignature(): number {
+    return (this.world.zone === 'training' ? 1 : 0) | (this.renderer.shadowMap.enabled ? 2 : 0);
+  }
+
+  /**
+   * Re-compile when the light set changes (entering or leaving the Training
+   * Grounds, shadows toggled), so hidden pools and the hero's faded variant are
+   * ready before their first draw. Programs link in parallel on the driver;
+   * their first use is paid once they are ready.
+   */
+  private rewarmIfLightsChanged(): void {
+    if (this.lightSignature() === this.warmedLights) return;
+    const pending = [this.compileScene()];
+    if (this.lastAlpha === 1) {
+      this.mage.setTransparent(0.6);
+      pending.push(this.compileScene());
+      this.mage.setTransparent(1);
+    }
+    void Promise.all(pending).then(
+      () => this.touchPrograms(),
+      () => undefined,
+    );
   }
 
   /** Swap the procedural stand-in for the skinned hero once its assets are in (#10). */
@@ -510,6 +574,7 @@ export class GameBase {
   }
 
   protected renderFrame(): void {
+    this.rewarmIfLightsChanged();
     this.renderer.info.reset();
     this.placeContactShadows();
     this.postFx.render();

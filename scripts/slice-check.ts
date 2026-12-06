@@ -1,5 +1,8 @@
 /**
  * Plane slicing check (#21), production preview, GPU:
+ *  - Training Grounds, cold (fresh page load, stepped frames): the first
+ *    charged Cleave on the voxel slab links no program (worst frame printed)
+ *    (#45; `SLICE_ONLY=cold` runs only this)
  *  - Training Grounds: one real Cleave (debug cast, its drawn path) through a
  *    tree line, the mountain-slab test block, the pillar row and a hut; every
  *    one of them is promoted into an anchored stump plus a falling top
@@ -40,6 +43,8 @@ interface PieceInfo {
 
 const OUT = 'docs/shots/21';
 const SHOTS = process.env.SLICE_SHOTS !== '0';
+/** `SLICE_ONLY=cold`: only the cold first cut on the Training slab (#45). */
+const COLD_ONLY = process.env.SLICE_ONLY === 'cold';
 
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
@@ -62,6 +67,51 @@ async function main(): Promise<void> {
   };
 
   try {
+    /* ---- Training Grounds, cold: the first cut on the voxel slab (#45) ---------- */
+    // A fresh page load and the charged Cleave voxel:check uses, stepped one
+    // frame at a time (wall time per rendered step; SwiftShader-safe). Its impact
+    // frame used to link the ring material's two passes, which warm-up had
+    // compiled for the valley's lights: ~180 ms on WSLg.
+    await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1');
+    await waitForPlaying(page, { timeout: 180_000 });
+    await page.mouse.move(640, 60);
+    await debug(page, '__a.voxels.ready()');
+    await debug(page, '__a.teleport(0, -16)');
+    await page.waitForTimeout(5500);
+    await debug(page, '__a.pause()');
+    await debug(page, '__a.camera({ x: 34, y: 18, z: -14 }, { x: 0, y: 11, z: -38 })');
+    await debug(page, '__a.step(2)');
+    const cold = await debug<{ frames: number[]; before: number; peak: number; edits: number }>(
+      page,
+      `(async () => {
+        const before = __a.perf().programs;
+        let peak = before;
+        const frames = [];
+        __a.cast('cleave', { charge: 1, path: [{ x: -20, z: -31.5 }, { x: 20, z: -31.5 }] });
+        for (let i = 0; i < 90; i++) {
+          const t = performance.now();
+          await __a.step(1);
+          frames.push(performance.now() - t);
+          peak = Math.max(peak, __a.perf().programs);
+        }
+        return { frames, before, peak, edits: __a.voxels.stats().edits };
+      })()`,
+    );
+    const coldWorst = Math.max(...cold.frames);
+    const coldAt = cold.frames.indexOf(coldWorst);
+    const linked = cold.peak - cold.before;
+    console.log(`first slab cut frames > 25 ms: ${cold.frames.map((t, i) => [i, t] as const).filter(([, t]) => t > 25).map(([i, t]) => `${i}:${t.toFixed(0)}`).join(' ')}`);
+    const coldLine = `worst frame ${coldWorst.toFixed(1)} ms (step ${coldAt} of ${cold.frames.length}), ${linked} program(s) linked`;
+    if (cold.edits < 1) fail('first slab cut: the Cleave made no voxel edit');
+    // The frame still carries the slab's CPU work (first physics step with the
+    // severed top, slicing, trench, terrain texture sync upload: #40), ~110–200 ms
+    // on WSLg; the bound only catches a return of program links / first-use stalls.
+    else if (linked > 0 || coldWorst > 400) fail(`first slab cut (cold): ${coldLine} (want 0 programs, ≤ 400 ms)`);
+    else ok(`first slab cut (cold): ${coldLine}`);
+    await debug(page, '__a.resume()');
+    await debug(page, '__a.clearCamera()');
+    if (COLD_ONLY) return;
+
     /* ---- Training Grounds: the acceptance cut ---------------------------------- */
     await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
