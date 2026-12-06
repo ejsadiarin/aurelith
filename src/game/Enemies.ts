@@ -946,6 +946,45 @@ export class EnemyManager {
     return enemy;
   }
 
+  /**
+   * #27: shader stand-ins: one body of every procedural kind alive and one
+   * dying, parked out of sight at `at` and hidden. A death turns the toon
+   * materials transparent, a new program pair (double-sided transparent draws
+   * in two passes) that otherwise linked in the frame of the blow: a Cleave
+   * through a grove with a wisp in it froze for ~190 ms. The bodies stay (a
+   * program is deleted once no material uses it); `show(true)` only around a
+   * scene compile.
+   */
+  createWarmBodies(at: THREE.Vector3): { show: (visible: boolean) => void; dispose: () => void } {
+    const make = (): EnemyVisual[] => {
+      const list: EnemyVisual[] = [
+        new EnemyModel(this.scene, 'wisp'),
+        new EnemyModel(this.scene, 'golem'),
+        new EnemyModel(this.scene, 'warden'),
+        new ProceduralHollow(this.scene, 'flyer', 1),
+      ];
+      if (!hollowKit()) list.push(new ProceduralHollow(this.scene, 'husk', 1), new ProceduralHollow(this.scene, 'vanguard', 1));
+      return list;
+    };
+    const still: EnemyMotion = { moving: false, speed: 0 };
+    const alive = make();
+    const dying = make();
+    const all = [...alive, ...dying];
+    for (const visual of all) {
+      visual.root.position.copy(at);
+      visual.update(1 / 60, 0, still);
+    }
+    for (const visual of dying) {
+      visual.playDeath();
+      visual.update(1 / 60, 0, still);
+    }
+    const show = (visible: boolean): void => {
+      for (const visual of all) visual.root.traverse((object) => (object.visible = visible));
+    };
+    show(false);
+    return { show, dispose: () => all.forEach((visual) => visual.dispose()) };
+  }
+
   /** #14 model factory: skinned KayKit Hollows when the kit loaded, procedural otherwise. */
   private createVisual(kind: EnemyKind, elite: boolean, seed: number): EnemyVisual {
     if (kind === 'husk' || kind === 'archer') {

@@ -34,6 +34,8 @@ interface Piece {
   index: number;
   material: DebrisMaterial;
   body: Rapier.RigidBody | null;
+  /** #27: a rigid piece still waiting for its body (flies ballistically meanwhile). */
+  pendingBody: boolean;
   /** Particle state (leaves) and the last rendered transform. */
   pos: THREE.Vector3;
   prev: THREE.Vector3;
@@ -50,6 +52,15 @@ interface Piece {
   fading: number;
   born: number;
 }
+
+/**
+ * #27: new rigid bodies per frame. A big Cleave or Starfall spawns 100+
+ * pieces at once and the first physics step paid for all of them (~20 ms);
+ * the rest fly as plain ballistic pieces and get their bodies over the next
+ * few frames, at the spot and speed they have reached.
+ */
+const BODIES_PER_FRAME = 36;
+const GRAVITY = 9.81;
 
 /** Asleep (or still) this long → static rubble. */
 const REST_AFTER = 4;
@@ -99,6 +110,8 @@ export class DebrisField {
   private clock = 0;
   private maxActive = 400;
   private wakeRubble = false;
+  /** New rigid bodies made since the last `update` (#27). */
+  private bodiesThisFrame = 0;
 
   constructor(terrain: Terrain, physics: Physics) {
     this.terrain = terrain;
@@ -215,7 +228,16 @@ export class DebrisField {
       piece.rubble = false;
       piece.fading = 0;
       piece.born = this.clock + n * 1e-4;
-      piece.body = material.rigid ? this.createBody(piece) : null;
+      piece.body = null;
+      piece.pendingBody = false;
+      if (material.rigid) {
+        if (this.bodiesThisFrame < BODIES_PER_FRAME) {
+          piece.body = this.createBody(piece);
+          this.bodiesThisFrame++;
+        } else {
+          piece.pendingBody = true;
+        }
+      }
 
       const hex = opts.colors[(Math.random() * opts.colors.length) | 0] ?? 0x8a7a62;
       _color.setHex(hex).multiplyScalar(0.72 + Math.random() * 0.5);
@@ -334,6 +356,7 @@ export class DebrisField {
       piece.body = null;
     }
     piece.active = false;
+    piece.pendingBody = false;
     const mesh = piece.mesh === 0 ? this.mesh : this.planks;
     mesh.setMatrixAt(piece.index, _hidden);
     this.free[piece.mesh].push(piece.mesh * DEBRIS_CAPACITY + piece.index);
@@ -349,6 +372,7 @@ export class DebrisField {
   update(dt: number): void {
     const step = dt > 0.05 ? 0.05 : dt < 0 ? 0 : dt;
     this.clock += step;
+    this.bodiesThisFrame = 0;
     if (this.active === 0) return;
     const alpha = this.physics.alpha;
     const linger = rubbleLife(this.maxActive);
@@ -359,6 +383,16 @@ export class DebrisField {
       if (!piece.active) continue;
       let dirty = false;
       piece.age += step;
+      if (piece.pendingBody) {
+        this.fly(piece, step);
+        if (this.bodiesThisFrame < BODIES_PER_FRAME) {
+          piece.pendingBody = false;
+          piece.body = this.createBody(piece);
+          this.bodiesThisFrame++;
+        }
+        this.writeMatrix(piece, 1);
+        continue;
+      }
       const body = piece.body;
       if (body) {
         if (wake && piece.rubble) this.unrest(piece);
@@ -430,6 +464,21 @@ export class DebrisField {
     this.planks.instanceMatrix.needsUpdate = true;
   }
 
+  /** A rigid piece waiting for its body: plain ballistics, stopped by the ground. */
+  private fly(piece: Piece, step: number): void {
+    piece.vel.y -= GRAVITY * step;
+    piece.pos.addScaledVector(piece.vel, step);
+    const ground = this.terrain.heightAt(piece.pos.x, piece.pos.z) + piece.scale.y * 0.5;
+    if (piece.pos.y < ground) {
+      piece.pos.y = ground;
+      if (piece.vel.y < 0) piece.vel.y = 0;
+    }
+    _euler.set(piece.spin.x * step, piece.spin.y * step, piece.spin.z * step, 'YXZ');
+    piece.quat.multiply(_quat.setFromEuler(_euler));
+    piece.prev.copy(piece.pos);
+    piece.prevQuat.copy(piece.quat);
+  }
+
   /** Leaves: light gravity, heavy drag, a side-to-side flutter, then rest on the ground. */
   private flutter(piece: Piece, step: number): void {
     const ground = this.terrain.heightAt(piece.pos.x, piece.pos.z) + piece.scale.y * 0.5;
@@ -481,6 +530,7 @@ function makePiece(mesh: 0 | 1, index: number): Piece {
     index,
     material: DEBRIS_MATERIALS.stone,
     body: null,
+    pendingBody: false,
     pos: new THREE.Vector3(0, -999, 0),
     prev: new THREE.Vector3(),
     vel: new THREE.Vector3(),

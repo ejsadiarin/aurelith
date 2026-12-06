@@ -252,6 +252,8 @@ export class GameBase {
   protected lastAlpha = 1;
   /** The light set (zone, shadows) the scene's programs were last compiled for (#45). */
   private warmedLights = -1;
+  /** #27: hidden Hollow bodies (alive + dying) that keep their programs compiled. */
+  private warmBodies: { show: (visible: boolean) => void; dispose: () => void } | null = null;
   protected saveAccumulator = 0;
   protected panelPaused = false;
   protected uiBossVisible = false;
@@ -456,6 +458,12 @@ export class GameBase {
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.
     this.vfx.rehearse(_vecA.set(0, -400, 0));
+    // #27: every procedural Hollow body, alive and dying (transparent).
+    if (!this.warmBodies) {
+      const bodies = this.enemies.createWarmBodies(_vecA.set(0, -400, 0));
+      this.warmBodies = bodies;
+      this.disposers.push(() => bodies.dispose());
+    }
     const hidden: THREE.Object3D[] = [];
     this.scene.traverse((object) => {
       if (!object.visible) {
@@ -499,9 +507,12 @@ export class GameBase {
   private compileScene(): Promise<unknown> {
     const previous = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.postFx.composer.inputBuffer);
+    // compileAsync gathers the materials synchronously, so the stand-ins can hide again at once.
+    this.warmBodies?.show(true);
     try {
       return this.renderer.compileAsync(this.scene, this.camera);
     } finally {
+      this.warmBodies?.show(false);
       this.renderer.setRenderTarget(previous);
       this.warmedLights = this.lightSignature();
     }

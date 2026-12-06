@@ -256,6 +256,39 @@ function cutWobble(along: number, seed: number): number {
   return 1 + 0.11 * Math.sin(along * 2.45 + seed) + 0.05 * Math.sin(along * 6.3 - seed * 1.7);
 }
 
+let _cutMask = new Uint8Array(0);
+
+/**
+ * #27: mark the cells of a box grid (`cols` × `rows`, cell (0, 0) at
+ * (x0, z0), `step` apart) that lie within `reach` of some segment's bounds:
+ * the only cells a cut can touch. A long diagonal Cleave used to test every
+ * cell of the whole path's bounding box against every segment (~10 ms).
+ */
+function markCutCells(
+  points: Array<{ x: number; z: number }>,
+  reach: number,
+  x0: number,
+  z0: number,
+  step: number,
+  cols: number,
+  rows: number,
+): Uint8Array {
+  const size = cols * rows;
+  if (_cutMask.length < size) _cutMask = new Uint8Array(size);
+  const mask = _cutMask;
+  mask.fill(0, 0, size);
+  for (let s = 0; s < Math.max(1, points.length - 1); s++) {
+    const a = points[s];
+    const b = points[Math.min(s + 1, points.length - 1)];
+    const ia = Math.max(0, Math.floor((Math.min(a.x, b.x) - reach - x0) / step));
+    const ib = Math.min(cols - 1, Math.ceil((Math.max(a.x, b.x) + reach - x0) / step));
+    const ja = Math.max(0, Math.floor((Math.min(a.z, b.z) - reach - z0) / step));
+    const jb = Math.min(rows - 1, Math.ceil((Math.max(a.z, b.z) + reach - z0) / step));
+    for (let j = ja; j <= jb; j++) mask.fill(1, j * cols + ia, j * cols + ib + 1);
+  }
+  return mask;
+}
+
 /** out[0] = nearest distance, out[1] = distance along the polyline. */
 function nearestOnCut(
   points: Array<{ x: number; z: number }>,
@@ -1302,9 +1335,14 @@ export class Terrain {
     const j0 = Math.max(0, Math.floor((minZ + this.half) / FINE));
     const j1 = Math.min(store.cells, Math.ceil((maxZ + this.half) / FINE));
     let touched = 0;
+    const cols = i1 - i0 + 1;
+    const step = store.xOf(i0 + 1) - store.xOf(i0);
+    const mask = markCutCells(path, reach, store.xOf(i0), store.xOf(j0), step, cols, j1 - j0 + 1);
     for (let j = j0; j <= j1; j++) {
       const vz = store.xOf(j);
+      const row = (j - j0) * cols - i0;
       for (let i = i0; i <= i1; i++) {
+        if (mask[row + i] === 0) continue;
         const vx = store.xOf(i);
         nearestOnCut(path, lengths, vx, vz, _cutSample);
         if (_cutSample[0] > reach) continue;
@@ -1367,9 +1405,14 @@ export class Terrain {
     if (!range) return;
     const [i0, j0, i1, j1] = range;
     const data = field.data;
+    const cols = i1 - i0 + 1;
+    // dist ≤ 1.5 with a wobble ≤ 1.16: within 1.74 widths of the line.
+    const mask = markCutCells(cut.points, cut.width * 1.8 + 0.25, field.x(i0), field.z(j0), field.x(i0 + 1) - field.x(i0), cols, j1 - j0 + 1);
     for (let j = j0; j <= j1; j++) {
       const z = field.z(j);
+      const row = (j - j0) * cols - i0;
       for (let i = i0; i <= i1; i++) {
+        if (mask[row + i] === 0) continue;
         const x = field.x(i);
         nearestOnCut(cut.points, cut.lengths, x, z, _cutSample);
         const wobble = cutWobble(_cutSample[1], cut.seed);

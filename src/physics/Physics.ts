@@ -108,6 +108,34 @@ export interface RayHit {
   collider: Rapier.Collider;
 }
 
+/**
+ * #27: drop two whole-world scans that rapier.js 0.21 runs on the JS side.
+ * - `removeRigidBody` unmaps the body's own colliders, then walks every
+ *   collider in the world (~4 000 in the valley, one wasm `contains` call
+ *   each) for removed ones: ~0.2 ms per body, 8 ms in a big Cleave's frame.
+ * - Every `step` ends with `mapNewSoftBodies`, which walks every body and
+ *   collider to map ones created *inside* the step.
+ * The game makes bodies and colliders only through `createRigidBody` /
+ * `createCollider` (mapped on creation), removes colliders through
+ * `removeCollider` (unmapped on removal), never inside a step, and has no
+ * soft bodies, so both scans only ever confirm what is already mapped.
+ */
+function trimBookkeeping(world: Rapier.World): void {
+  const colliders = world.colliders;
+  const scan = colliders.unmapRemovedColliders.bind(colliders);
+  const skip = (): void => undefined;
+  const remove = world.removeRigidBody.bind(world);
+  world.removeRigidBody = (body: Rapier.RigidBody): void => {
+    colliders.unmapRemovedColliders = skip;
+    try {
+      remove(body);
+    } finally {
+      colliders.unmapRemovedColliders = scan;
+    }
+  };
+  world.mapNewSoftBodies = skip;
+}
+
 export class Physics {
   readonly world: Rapier.World;
   /** Scales the fixed step for hitstop/slow-mo when the caller passes unscaled time. */
@@ -134,6 +162,7 @@ export class Physics {
     if (!ready) throw new Error('Physics used before initPhysics() resolved');
     this.world = new RAPIER.World({ x: 0, y: gravity, z: 0 });
     this.world.timestep = FIXED_STEP;
+    trimBookkeeping(this.world);
   }
 
   /** Called before the final substep of a frame (snapshot for interpolation). */

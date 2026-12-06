@@ -5,6 +5,27 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #27 (part 1) The forest Cleave stutter: 190 ms → 65 ms ✅
+
+A Cleave through 15 grove trees froze the game for 180–195 ms (`slice:check`, valley, GPU, fps cap 60), failing the 100 ms limit. A CPU profile of that frame and a WebGL hook (which program links, and for which object) found four causes:
+
+- **A shader compiled mid-swing (~110 ms).** A wisp in the grove died, and a death turns the procedural Hollow's toon materials transparent. Double-sided transparent materials draw in two passes, so that's two new programs, linked in the frame of the blow.
+  - The warm-up now keeps one hidden body of every procedural kind (wisp, golem, Warden, flyer), alive and dying, and shows them only around each scene compile (`EnemyManager.createWarmBodies`).
+  - They have to stay alive: three.js deletes a program once no material uses it, so a warm-up that disposed them threw the programs away again.
+- **Rapier bookkeeping (~8 ms).** rapier.js 0.21 walks every collider in the world (~4,000 in the valley) on each `removeRigidBody`, and walks every body and collider after each `step`. Both scans only confirm what's already mapped, since the game creates and removes everything through the mapped calls. They're skipped now (`trimBookkeeping` in `Physics.ts`).
+- **Debris all in one step (~7 ms).** A Cleave spawns 100+ debris pieces in one frame. At most 36 rigid bodies are now created per frame; the rest fly as plain ballistic pieces for a frame or two, then get their bodies where they've reached (`Debris.ts`).
+- **The trench carve tested its whole bounding box.** A long diagonal path covers a large box, and every cell was tested against every segment. Now only cells near some segment are visited, with an identical result (`markCutCells` in `Terrain.ts`).
+
+**Verified:** `slice:check` forest worst frame **65.1 / 65.2 ms** in 2 of 2 runs, from 180–195 ms; the probe measured 64–65 ms in 3 of 3 runs. No program links during the Cleave. Unit tests: 218 pass; the debris tests now let the staggered bodies arrive over a few updates. The gates are 13/14; arts fails in its clip section on a clean `79ef71c` build as well, so it's an existing flake, tracked separately.
+
+**Left for #40:** the frame is still above its 40 ms goal. What remains:
+- the first physics step, ~13 ms, of which ~5 ms is solver
+- the Cleave's ground path, ~10 ms
+- slicing jobs, ~9 ms
+- the render, ~20 ms
+
+---
+
 ## #53 The hero can climb onto the mountain slab and the spires ✅ (owner playtest)
 
 - **Mantle:** jumping into a ledge the jump alone can't clear pulls the hero up onto it, with a lip up to 1.7 m above the feet and at most 2.5 m over the take-off ground (`LOCOMOTION.mantle`, pure `canMantle` / `mantleDuration` / `mantlePose`, `World.ledgeAhead` with headroom checks). A dive strike never turns into a mantle.
