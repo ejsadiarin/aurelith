@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { VfxKit } from './vfx/kit/VfxKit';
+import * as Arts from './vfx/arts/signature';
 import { createVfxTextures, VfxTextures } from './vfx/textures';
 import { Particle, ParticleField, ShardField } from './vfx/Particles';
 
@@ -33,10 +35,7 @@ const MAX_BEAMS = 3;
 const MAX_METEORS = 3;
 const MAX_PILLARS = 3;
 const MAX_STORMS = 2;
-const MAX_LASERS = 6;
-const MAX_LIGHTNING = 6;
 const MAX_ORBS = 4;
-const MAX_CLEAVES = 4;
 
 const FLIGHT_STREAK_COUNT = 48;
 const FLIGHT_SEED_STRIDE = 5;
@@ -246,35 +245,6 @@ interface StormFx {
   smoke: number;
 }
 
-interface LaserFx {
-  active: boolean;
-  t: number;
-  dur: number;
-  group: THREE.Group;
-  core: THREE.Mesh;
-  halo: THREE.Mesh;
-  coreMat: THREE.MeshBasicMaterial;
-  haloMat: THREE.MeshBasicMaterial;
-  coreGeo: THREE.BufferGeometry;
-  haloGeo: THREE.BufferGeometry;
-  charged: boolean;
-}
-
-interface LightningFx {
-  active: boolean;
-  delay: number;
-  t: number;
-  dur: number;
-  group: THREE.Group;
-  core: THREE.Mesh;
-  halo: THREE.Mesh;
-  coreMat: THREE.MeshBasicMaterial;
-  haloMat: THREE.MeshBasicMaterial;
-  coreGeo: THREE.BufferGeometry;
-  haloGeo: THREE.BufferGeometry;
-  intensity: number;
-}
-
 interface OrbFx {
   active: boolean;
   kind: 'rasengan' | 'void';
@@ -304,18 +274,6 @@ interface OrbFx {
   charged: boolean;
   emit: number;
   spin: number;
-}
-
-interface CleaveFx {
-  active: boolean;
-  t: number;
-  dur: number;
-  group: THREE.Group;
-  geo: THREE.BufferGeometry;
-  mesh: THREE.Mesh;
-  ghost: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
-  ghostMat: THREE.MeshBasicMaterial;
 }
 
 interface ChargeFx {
@@ -514,10 +472,7 @@ export class SpellVfx {
   private readonly meteors: MeteorFx[] = [];
   private readonly pillars: PillarFx[] = [];
   private readonly storms: StormFx[] = [];
-  private readonly lasers: LaserFx[] = [];
-  private readonly lightnings: LightningFx[] = [];
   private readonly orbs: OrbFx[] = [];
-  private readonly cleaves: CleaveFx[] = [];
   private readonly charge: ChargeFx;
   private readonly tidal: TidalFx;
 
@@ -550,10 +505,15 @@ export class SpellVfx {
 
   private disposed = false;
 
+  /** #16: pooled shader primitives behind the signature arts. */
+  readonly kit: VfxKit;
+  private slashCount = 0;
+
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.root.name = 'SpellVfx';
     scene.add(this.root);
+    this.kit = new VfxKit(scene);
 
     this.tex = createVfxTextures();
     this.ringGeo = new THREE.PlaneGeometry(1, 1);
@@ -623,6 +583,17 @@ export class SpellVfx {
       this.flightStreaks,
       this.ward.group,
     );
+  
+    // #16: grow every pool to its cap at boot, so casting never creates
+    // geometry, materials or objects (steady state from the first frame).
+    for (let i = 0; i < MAX_RINGS; i++) this.rings.push(this.createRing());
+    for (let i = 0; i < MAX_FLASHES; i++) this.flashes.push(this.createFlash());
+    for (let i = 0; i < MAX_BOLTS; i++) this.bolts.push(this.createBolt());
+    for (let i = 0; i < MAX_BEAMS; i++) this.beams.push(this.createBeam());
+    for (let i = 0; i < MAX_METEORS; i++) this.meteors.push(this.createMeteor());
+    for (let i = 0; i < MAX_PILLARS; i++) this.pillars.push(this.createPillar());
+    for (let i = 0; i < MAX_STORMS; i++) this.storms.push(this.createStorm());
+    for (let i = 0; i < MAX_ORBS; i++) this.orbs.push(this.createOrb());
   }
 
   update(dt: number, elapsed: number): void {
@@ -637,14 +608,12 @@ export class SpellVfx {
     this.updateMeteors(step);
     this.updatePillars(step, elapsed);
     this.updateStorms(step, elapsed);
-    this.updateLasers(step);
-    this.updateLightning(step);
     this.updateOrbs(step);
-    this.updateCleaves(step);
     this.updateChargeOrb(step, elapsed);
     this.updateTidalAura(step, elapsed);
     this.updateFlightStreaks(step, elapsed);
     this.updateWard(step, elapsed);
+    this.kit.update(step, elapsed);
 
     this.glowField.update(step);
     this.starField.update(step);
@@ -1388,6 +1357,7 @@ export class SpellVfx {
   /** Compact sword arc for the Sunblade's basic cleave. */
   meleeSlash(at: THREE.Vector3, facing: number, color = 0xffcf83, reach = 4.2): void {
     if (this.disposed) return;
+    Arts.slashArc(this.kit, at, facing, color, reach, this.slashCount++);
     const fx = Math.sin(facing);
     const fz = Math.cos(facing);
     for (let i = 0; i < 2; i++) {
@@ -1518,6 +1488,7 @@ export class SpellVfx {
 
   nova(at: THREE.Vector3, color = SOLAR, radius = 4.5): void {
     if (this.disposed) return;
+    Arts.novaBurst(this.kit, at, color, clamp(radius, 1.4, 9));
     const r = clamp(radius, 1.4, 9);
     const alt = this.altFor(color);
     const x = at.x;
@@ -1707,6 +1678,7 @@ export class SpellVfx {
 
   beam(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR): void {
     if (this.disposed) return;
+    Arts.lanceBeam(this.kit, from, to);
     const b = this.acquireBeam();
     if (!b) {
       this.spawnFlash(to.x, to.y + 0.4, to.z, color, 1.2, 3.2, 0.35, 'star', 1, 1, 0.9);
@@ -1810,6 +1782,7 @@ export class SpellVfx {
 
   meteor(at: THREE.Vector3, radius: number, color = EMBER): void {
     if (this.disposed) return;
+    Arts.starfallMark(this.kit, at, clamp(radius, 1.2, 10), 0.85);
     const m = this.acquireMeteor();
     const r = clamp(radius, 1.2, 10);
     if (!m) {
@@ -1852,6 +1825,7 @@ export class SpellVfx {
 
   heal(at: THREE.Vector3): void {
     if (this.disposed) return;
+    Arts.mendBloom(this.kit, at);
     const x = at.x;
     const y = at.y;
     const z = at.z;
@@ -2280,83 +2254,16 @@ export class SpellVfx {
       this.spawnFlash(to.x, to.y, to.z, color, 0.4, 1.3, 0.2, 'star', 1, 1, 0.8);
       return;
     }
-    if (this.lasers.length >= MAX_LASERS) {
-      this.spawnFlash(to.x, to.y, to.z, color, 0.6, 1.8, 0.22, 'star', 1, 1, 0.85);
-      this.spawnFlash(from.x, from.y, from.z, color, 0.35, 1.2, 0.18, 'glow', 1, 1, 0.65);
-      return;
-    }
-
+    // #16: the beam is two pooled ribbons (no per-cast geometry).
     const w = clamp(width, 0.05, 1.4) * (charged ? 0.68 : 1);
-    const haloR = w * 0.5;
-    const coreR = w * 0.11;
-    const segments = Math.max(10, Math.min(40, Math.ceil(len / 1.2)));
-
-    let path: THREE.Curve<THREE.Vector3>;
+    let side: THREE.Vector3 | null = null;
     if (Math.abs(curve) > 0.001) {
       _v2.set(-dz, 0, dx);
       if (_v2.lengthSq() < 0.0001) _v2.set(1, 0, 0);
       else _v2.normalize();
-      const mid = new THREE.Vector3(
-        (from.x + to.x) * 0.5 + _v2.x * curve * 2,
-        (from.y + to.y) * 0.5,
-        (from.z + to.z) * 0.5 + _v2.z * curve * 2,
-      );
-      path = new THREE.QuadraticBezierCurve3(from.clone(), mid, to.clone());
-    } else {
-      path = new THREE.LineCurve3(from.clone(), to.clone());
+      side = _v2;
     }
-
-    const haloGeo = new THREE.TubeGeometry(path, segments, haloR, 5, false);
-    const coreGeo = new THREE.TubeGeometry(path, segments, coreR, 5, false);
-
-    const haloMat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: true,
-      fog: false,
-    });
-    this.setBrightColor(haloMat.color, color, charged ? 1.6 : 1.35);
-
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: WARM_WHITE,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-      fog: false,
-    });
-    this.setBrightColor(coreMat.color, WARM_WHITE, charged ? 2.4 : 2.0);
-
-    const group = new THREE.Group();
-    const halo = new THREE.Mesh(haloGeo, haloMat);
-    halo.renderOrder = 20;
-    halo.frustumCulled = false;
-    group.add(halo);
-    const core = new THREE.Mesh(coreGeo, coreMat);
-    core.renderOrder = 21;
-    core.frustumCulled = false;
-    group.add(core);
-    this.root.add(group);
-
-    this.lasers.push({
-      active: true,
-      t: 0,
-      dur: charged ? 0.34 : 0.24,
-      group,
-      core,
-      halo,
-      coreMat,
-      haloMat,
-      coreGeo,
-      haloGeo,
-      charged,
-    });
+    Arts.zoltraakBeam(this.kit, from, to, color, w, side, curve, charged);
 
     _v.set(dx / len, dy / len, dz / len);
     this.spawnFlash(from.x, from.y, from.z, color, charged ? 1.2 : 0.7, charged ? 3.2 : 1.8, 0.24, 'star', 1, 1, 0.9);
@@ -2414,22 +2321,29 @@ export class SpellVfx {
 
   /** A visibly travelling rasengan sphere, not a bolt-swap. */
   rasenganOrb(from: THREE.Vector3, to: THREE.Vector3, radius: number, charged: boolean): void {
+    if (this.disposed) return;
+    Arts.orbLaunch(this.kit, from, to, radius, 'rasengan');
     this.spawnOrb('rasengan', from, to, radius, charged);
   }
 
   /** A large, straight-line void sphere with rose / azure rim arcs. */
   hollowPurpleOrb(from: THREE.Vector3, to: THREE.Vector3, radius: number): void {
+    if (this.disposed) return;
+    Arts.purpleRelease(this.kit, from, to, radius);
     this.spawnOrb('void', from, to, radius, false);
   }
 
   /** Jagged white-blue lightning with forked branches. */
   lightning(from: THREE.Vector3, to: THREE.Vector3, color = 0xbfe9ff, intensity = 1): void {
+    if (this.disposed) return;
+    Arts.thunderStrike(this.kit, from, to, intensity);
     this.spawnLightning(from, to, color, intensity, 0);
   }
 
   /** Chained lightning between consecutive points, staggered by ~55 ms. */
   chainLightning(points: THREE.Vector3[], color = 0xbfe9ff, intensity = 1): void {
     if (this.disposed || points.length < 2) return;
+    Arts.chainArcs(this.kit, points, intensity);
     const count = Math.min(points.length, 16);
     this.spawnFlash(points[0].x, points[0].y, points[0].z, color, 0.32, 1.1, 0.2, 'glow', 1, 1, 0.7);
     for (let i = 1; i < count; i++) {
@@ -2457,61 +2371,7 @@ export class SpellVfx {
   /** A razor-thin world-space cut ribbon that follows the supplied polyline. */
   cleaveSlash(points: THREE.Vector3[], color = 0xffd9ef, width = 0.5): void {
     if (this.disposed || points.length < 2) return;
-    if (this.cleaves.length >= MAX_CLEAVES) {
-      const last = points[points.length - 1];
-      this.spawnFlash(last.x, last.y, last.z, color, 0.7, 2.0, 0.3, 'star', 1, 1, 0.85);
-      return;
-    }
-
-    const geo = this.buildCleaveGeometry(points, clamp(width, 0.12, 1.4), color);
-    if (!geo) return;
-
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: true,
-      fog: false,
-    });
-    const ghostMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: true,
-      fog: false,
-    });
-
-    const group = new THREE.Group();
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.renderOrder = 22;
-    mesh.frustumCulled = false;
-    group.add(mesh);
-    const ghost = new THREE.Mesh(geo, ghostMat);
-    ghost.renderOrder = 21;
-    ghost.frustumCulled = false;
-    group.add(ghost);
-    this.root.add(group);
-
-    this.cleaves.push({
-      active: true,
-      t: 0,
-      dur: 0.45,
-      group,
-      geo,
-      mesh,
-      ghost,
-      mat,
-      ghostMat,
-    });
-
+    Arts.cleaveCut(this.kit, points, color, width);
     const segs = points.length - 1;
     const sparkCount = Math.min(22, 8 + segs * 3);
     for (let i = 0; i < sparkCount; i++) {
@@ -2803,6 +2663,7 @@ export class SpellVfx {
   /** The eleven Water Breathing forms, composed from the existing pools. */
   tidalForm(index: number, at: THREE.Vector3, facing: number, radius: number): void {
     if (this.disposed) return;
+    Arts.tidalWater(this.kit, Math.floor(index), at, facing, clamp(radius, 1.2, 18));
     const form = clamp(Math.floor(index), 0, 10);
     const r = clamp(radius, 1.2, 18);
     const fx = Math.sin(facing);
@@ -4190,37 +4051,6 @@ export class SpellVfx {
     }
   }
 
-  private updateLasers(dt: number): void {
-    for (let i = this.lasers.length - 1; i >= 0; i--) {
-      const l = this.lasers[i];
-      if (!l.active) {
-        this.removeLaser(i);
-        continue;
-      }
-      l.t += dt;
-      const u = clamp(l.t / l.dur, 0, 1);
-      const env = smooth01(u / 0.06) * (1 - smooth01((u - 0.3) / 0.7));
-      const flicker = 0.88 + 0.12 * Math.sin(l.t * 100 + i);
-      l.coreMat.opacity = env * flicker;
-      l.haloMat.opacity = env * (l.charged ? 0.62 : 0.42) * flicker;
-      if (u >= 1) {
-        l.active = false;
-        this.removeLaser(i);
-      }
-    }
-  }
-
-  private removeLaser(index: number): void {
-    const l = this.lasers[index];
-    if (!l) return;
-    this.root.remove(l.group);
-    l.coreGeo.dispose();
-    l.haloGeo.dispose();
-    l.coreMat.dispose();
-    l.haloMat.dispose();
-    this.lasers.splice(index, 1);
-  }
-
   private spawnLightning(
     from: THREE.Vector3,
     to: THREE.Vector3,
@@ -4237,66 +4067,25 @@ export class SpellVfx {
       this.spawnFlash(to.x, to.y, to.z, color, 0.4, 1.4, 0.22, 'star', 1, 1, 0.8);
       return;
     }
-    if (this.lightnings.length >= MAX_LIGHTNING) {
-      this.spawnFlash(to.x, to.y, to.z, color, 0.55, 1.7, 0.22, 'star', 1, 1, 0.85);
-      return;
-    }
-
+    // #16: branches are pooled lightning ribbons (no per-strike geometry).
     const power = clamp(intensity, 0.35, 3);
     const path = this.buildLightningLines(from, to);
-    const coreW = 0.035 + power * 0.022;
-    const haloW = 0.12 + power * 0.095;
-    const coreGeo = this.buildRibbonGeometry(path.lines, coreW);
-    const haloGeo = this.buildRibbonGeometry(path.lines, haloW);
-
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xf4fbff,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-      fog: false,
-    });
-    this.setBrightColor(coreMat.color, 0xf4fbff, 1.9);
-    const haloMat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: true,
-      fog: false,
-    });
-    this.setBrightColor(haloMat.color, color, 1.35);
-
-    const group = new THREE.Group();
-    const halo = new THREE.Mesh(haloGeo, haloMat);
-    halo.renderOrder = 20;
-    halo.frustumCulled = false;
-    group.add(halo);
-    const core = new THREE.Mesh(coreGeo, coreMat);
-    core.renderOrder = 22;
-    core.frustumCulled = false;
-    group.add(core);
-    this.root.add(group);
-
-    this.lightnings.push({
-      active: true,
-      delay,
-      t: 0,
-      dur: 0.26 + power * 0.055,
-      group,
-      core,
-      halo,
-      coreMat,
-      haloMat,
-      coreGeo,
-      haloGeo,
-      intensity: power,
-    });
+    const dur = 0.26 + power * 0.055;
+    for (let i = 0; i < path.lines.length; i++) {
+      const line = path.lines[i];
+      const main = i === 0;
+      this.kit.ribbon('bolt', line, line.length, {
+        width: (main ? 0.32 : 0.16) + power * (main ? 0.2 : 0.08),
+        duration: main ? dur : dur * 0.8,
+        delay: delay + (main ? 0 : 0.02),
+        reveal: main ? 0.25 : 0.35,
+        taper: !main,
+        core: 0xffffff,
+        mid: color,
+        edge: 0x4a7dff,
+        intensity: (main ? 2.4 : 1.8) * Math.min(1.6, power),
+      });
+    }
 
     _v.set(dx / len, dy / len, dz / len);
     this.spawnFlash(from.x, from.y, from.z, color, 0.35 + power * 0.3, 1.4 + power * 0.7, 0.2, 'star', 1, 1, 0.9, 0, 0, delay);
@@ -4395,84 +4184,6 @@ export class SpellVfx {
     }
 
     return { lines, tips };
-  }
-
-  private buildRibbonGeometry(lines: THREE.Vector3[][], width: number): THREE.BufferGeometry {
-    const verts: number[] = [];
-    const dir = new THREE.Vector3();
-    const ref = new THREE.Vector3();
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-
-    for (const line of lines) {
-      for (let i = 0; i < line.length - 1; i++) {
-        const p0 = line[i];
-        const p1 = line[i + 1];
-        dir.subVectors(p1, p0);
-        if (dir.lengthSq() < 0.000001) continue;
-        dir.normalize();
-        if (Math.abs(dir.y) > 0.92) ref.set(1, 0, 0);
-        else ref.set(0, 1, 0);
-        a.crossVectors(dir, ref);
-        if (a.lengthSq() < 0.000001) a.set(1, 0, 0);
-        else a.normalize();
-        b.crossVectors(dir, a).normalize();
-
-        for (let o = 0; o < 2; o++) {
-          const ox = o === 0 ? a.x : b.x;
-          const oy = o === 0 ? a.y : b.y;
-          const oz = o === 0 ? a.z : b.z;
-          const w = width;
-          verts.push(
-            p0.x - ox * w, p0.y - oy * w, p0.z - oz * w,
-            p1.x - ox * w, p1.y - oy * w, p1.z - oz * w,
-            p0.x + ox * w, p0.y + oy * w, p0.z + oz * w,
-            p1.x - ox * w, p1.y - oy * w, p1.z - oz * w,
-            p1.x + ox * w, p1.y + oy * w, p1.z + oz * w,
-            p0.x + ox * w, p0.y + oy * w, p0.z + oz * w,
-          );
-        }
-      }
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
-    return geo;
-  }
-
-  private updateLightning(dt: number): void {
-    for (let i = this.lightnings.length - 1; i >= 0; i--) {
-      const l = this.lightnings[i];
-      if (!l.active) {
-        this.removeLightning(i);
-        continue;
-      }
-      if (l.delay > 0) {
-        l.delay -= dt;
-        if (l.delay > 0) continue;
-      }
-      l.t += dt;
-      const u = clamp(l.t / l.dur, 0, 1);
-      const env = smooth01(l.t / 0.025) * (1 - smooth01((l.t - l.dur * 0.32) / (l.dur * 0.68)));
-      const flicker = 0.78 + 0.22 * Math.sin(l.t * 130 + i * 2.7);
-      l.coreMat.opacity = env * flicker;
-      l.haloMat.opacity = env * (0.38 + l.intensity * 0.13) * flicker;
-      if (u >= 1) {
-        l.active = false;
-        this.removeLightning(i);
-      }
-    }
-  }
-
-  private removeLightning(index: number): void {
-    const l = this.lightnings[index];
-    if (!l) return;
-    this.root.remove(l.group);
-    l.coreGeo.dispose();
-    l.haloGeo.dispose();
-    l.coreMat.dispose();
-    l.haloMat.dispose();
-    this.lightnings.splice(index, 1);
   }
 
   private createOrb(): OrbFx {
@@ -4826,6 +4537,9 @@ export class SpellVfx {
     const z = orb.toZ;
     const r = orb.radius;
     const charged = orb.charged;
+    _v.set(x, y, z);
+    if (orb.kind === 'rasengan') Arts.rasenganImpact(this.kit, _v, r, charged);
+    else Arts.purpleImpact(this.kit, _v, r);
 
     if (orb.kind === 'rasengan') {
       this.spawnFlash(x, y, z, AZURE, 0.9 + r * 0.3, 2.4 + r * 1.1, 0.24, 'star', 1, 1, 0.95);
@@ -4943,100 +4657,10 @@ export class SpellVfx {
     }
   }
 
-  private buildCleaveGeometry(points: THREE.Vector3[], width: number, color: number): THREE.BufferGeometry | null {
-    const verts: number[] = [];
-    const cols: number[] = [];
-    _col.setHex(color);
-    _col2.setHex(0xd04dff);
-    const auraR = (_col.r * 0.35 + _col2.r * 0.65) * 1.15;
-    const auraG = (_col.g * 0.35 + _col2.g * 0.65) * 1.15;
-    const auraB = (_col.b * 0.35 + _col2.b * 0.65) * 1.15;
-
-    for (let i = 0; i < points.length - 1; i++) {
-      const p0 = points[i];
-      const p1 = points[i + 1];
-      const dx = p1.x - p0.x;
-      const dy = p1.y - p0.y;
-      const dz = p1.z - p0.z;
-      const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (len < 0.0001) continue;
-      const dxn = dx / len;
-      const dyn = dy / len;
-      const dzn = dz / len;
-
-      const refX = Math.abs(dyn) > 0.92 ? 1 : 0;
-      const refY = Math.abs(dyn) > 0.92 ? 0 : 1;
-      let ax = dyn * 0 - dzn * refY;
-      let ay = dzn * refX - dxn * 0;
-      let az = dxn * refY - dyn * refX;
-      const alen = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
-      ax /= alen;
-      ay /= alen;
-      az /= alen;
-      const bx = dyn * az - dzn * ay;
-      const by = dzn * ax - dxn * az;
-      const bz = dxn * ay - dyn * ax;
-
-      const pushQuad = (ox: number, oy: number, oz: number, w: number, cr: number, cg: number, cb: number): void => {
-        verts.push(
-          p0.x - ox * w, p0.y - oy * w, p0.z - oz * w,
-          p1.x - ox * w, p1.y - oy * w, p1.z - oz * w,
-          p0.x + ox * w, p0.y + oy * w, p0.z + oz * w,
-          p1.x - ox * w, p1.y - oy * w, p1.z - oz * w,
-          p1.x + ox * w, p1.y + oy * w, p1.z + oz * w,
-          p0.x + ox * w, p0.y + oy * w, p0.z + oz * w,
-        );
-        for (let v = 0; v < 6; v++) cols.push(cr, cg, cb);
-      };
-
-      pushQuad(ax, ay, az, width, auraR, auraG, auraB);
-      pushQuad(bx, by, bz, width, auraR, auraG, auraB);
-      pushQuad(ax, ay, az, width * 0.22, 1.9, 1.9, 1.9);
-      pushQuad(bx, by, bz, width * 0.22, 1.9, 1.9, 1.9);
-    }
-
-    if (verts.length === 0) return null;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cols), 3));
-    geo.computeBoundingSphere();
-    return geo;
-  }
-
-  private updateCleaves(dt: number): void {
-    for (let i = this.cleaves.length - 1; i >= 0; i--) {
-      const c = this.cleaves[i];
-      if (!c.active) {
-        this.removeCleave(i);
-        continue;
-      }
-      c.t += dt;
-      const u = clamp(c.t / c.dur, 0, 1);
-      const wound = smooth01(u / 0.06);
-      const fade = 1 - smooth01((u - 0.28) / 0.72);
-      c.mat.opacity = wound * fade;
-      const ghost = smooth01((u - 0.06) / 0.2) * (1 - smooth01((u - 0.18) / 0.82));
-      c.ghostMat.opacity = ghost * 0.26;
-      if (u >= 1) {
-        c.active = false;
-        this.removeCleave(i);
-      }
-    }
-  }
-
-  private removeCleave(index: number): void {
-    const c = this.cleaves[index];
-    if (!c) return;
-    this.root.remove(c.group);
-    c.geo.dispose();
-    c.mat.dispose();
-    c.ghostMat.dispose();
-    this.cleaves.splice(index, 1);
-  }
-
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.kit.dispose();
 
     for (const r of this.rings) {
       r.active = false;
@@ -5080,20 +4704,6 @@ export class SpellVfx {
       o.active = false;
       o.group.visible = false;
     }
-    for (const l of this.lasers) {
-      l.active = false;
-      l.coreGeo.dispose();
-      l.haloGeo.dispose();
-    }
-    for (const l of this.lightnings) {
-      l.active = false;
-      l.coreGeo.dispose();
-      l.haloGeo.dispose();
-    }
-    for (const c of this.cleaves) {
-      c.active = false;
-      c.geo.dispose();
-    }
     this.charge.arcGeo.dispose();
     this.orbGeo.dispose();
     this.orbBandGeo.dispose();
@@ -5135,10 +4745,7 @@ export class SpellVfx {
     this.meteors.length = 0;
     this.pillars.length = 0;
     this.storms.length = 0;
-    this.lasers.length = 0;
-    this.lightnings.length = 0;
     this.orbs.length = 0;
-    this.cleaves.length = 0;
   }
 
   // --------------------------------------------------------------- particles
@@ -6270,6 +5877,7 @@ export class SpellVfx {
     const z = m.targetZ;
     const r = m.radius;
     const alt = m.alt;
+    Arts.starfallImpact(this.kit, _v.set(x, y, z), r);
 
     this.spawnFlash(x, y + 0.5, z, m.base, 1.6, 5.5 + r * 0.6, 0.55, 'star', 1, 1, 0.95);
     this.spawnFlash(x, y + 0.7, z, WARM_WHITE, 1.0, 3.6, 0.3, 'glow', 1, 1, 0.85);

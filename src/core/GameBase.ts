@@ -313,6 +313,7 @@ export class GameBase {
     this.mageLod = new DetailLod(this.mage.root, 0.09);
     pruneShadowCasters(this.mage.root, 60);
     this.vfx = new SpellVfx(this.scene);
+    this.vfx.kit.onDistort = (x, y, z, strength) => this.postFx.shockWave(x, y, z, strength);
     this.audio = new AudioDirector();
 
     this.playerPos.copy(this.world.locations.start);
@@ -933,6 +934,43 @@ export class GameBase {
 
   /** Emberwick (#24): the village's props, villagers, restore and alarms. */
   /** #14 Hollow roster: AI phases, tokens, feet, death FX, the kit. */
+  /** #16: GPU memory and scene material counts (allocation-stability checks). */
+  debugVfx(): { kit: (visible: boolean) => void; clear: () => void; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
+    return {
+      kit: (visible) => {
+        this.vfx.kit.root.visible = visible;
+      },
+      clear: () => this.vfx.kit.clear(),
+      census: () => {
+        const counts: Record<string, number> = {};
+        this.scene.traverse((object) => {
+          const key = `${object.type}:${object.name || object.parent?.name || '?'}`;
+          counts[key] = (counts[key] ?? 0) + 1;
+        });
+        return counts;
+      },
+      stats: () => {
+        const materials = new Set<THREE.Material>();
+        let objects = 0;
+        this.scene.traverse((object) => {
+          objects++;
+          const material = (object as THREE.Mesh).material;
+          if (Array.isArray(material)) for (const m of material) materials.add(m);
+          else if (material) materials.add(material);
+        });
+        const info = this.renderer.info;
+        return {
+          kit: this.vfx.kit.stats(),
+          geometries: info.memory.geometries,
+          textures: info.memory.textures,
+          programs: info.programs?.length ?? 0,
+          materials: materials.size,
+          objects,
+        };
+      },
+    };
+  }
+
   debugHollow(): {
     list: () => Array<{ id: number; kind: string; elite: boolean; phase: string; phaseTime: number; visual: string; token: boolean; hp: number; maxHp: number; x: number; z: number; air: number; speed: number; facing: number; dying: boolean; clip: number }>;
     feet: (id: number) => Array<{ x: number; y: number; z: number }>;

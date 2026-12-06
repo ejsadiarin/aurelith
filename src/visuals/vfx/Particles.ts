@@ -150,6 +150,9 @@ export class ParticleField {
   private readonly angleAttr: THREE.BufferAttribute;
   private readonly uvAttr: THREE.BufferAttribute;
   private disposed = false;
+  /** One past the highest live slot: draws and uploads cover only [0, high). */
+  private high = 0;
+  private readonly attrs: THREE.BufferAttribute[];
 
   constructor(
     texture: THREE.Texture,
@@ -185,7 +188,8 @@ export class ParticleField {
     this.geometry.setAttribute('aSize', this.sizeAttr);
     this.geometry.setAttribute('aAngle', this.angleAttr);
     this.geometry.setAttribute('aUvOffset', this.uvAttr);
-    this.geometry.setDrawRange(0, capacity);
+    this.geometry.setDrawRange(0, 0);
+    this.attrs = [this.positionAttr, this.colorAttr, this.alphaAttr, this.sizeAttr, this.angleAttr, this.uvAttr];
 
     let pointScale = 900;
     if (typeof window !== 'undefined') {
@@ -225,6 +229,7 @@ export class ParticleField {
     const index = this.free.pop();
     if (index === undefined) return null;
     const p = this.pool[index];
+    if (index + 1 > this.high) this.high = index + 1;
     p.alive = true;
     p.x = 0;
     p.y = 0;
@@ -263,9 +268,11 @@ export class ParticleField {
     const step = dt > 0.06 ? 0.06 : dt < 0 ? 0 : dt;
     if (step <= 0) return;
 
-    for (let i = 0; i < this.capacity; i++) {
+    let last = -1;
+    for (let i = 0; i < this.high; i++) {
       const p = this.pool[i];
       if (!p.alive) continue;
+      last = i;
 
       if (p.delay > 0) {
         p.delay -= step;
@@ -324,12 +331,21 @@ export class ParticleField {
       this.uvOffsets[i * 2 + 1] = p.uvy;
     }
 
-    this.positionAttr.needsUpdate = true;
-    this.colorAttr.needsUpdate = true;
-    this.alphaAttr.needsUpdate = true;
-    this.sizeAttr.needsUpdate = true;
-    this.angleAttr.needsUpdate = true;
-    this.uvAttr.needsUpdate = true;
+    // #16: upload only the live prefix (was the whole capacity every frame).
+    const prev = this.high;
+    this.high = last + 1;
+    this.geometry.setDrawRange(0, this.high);
+    if (prev === 0) return;
+    for (const attr of this.attrs) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, prev * attr.itemSize);
+      attr.needsUpdate = true;
+    }
+  }
+
+  /** Live slots (high-water mark) and capacity, for the perf HUD / checks. */
+  get usage(): { high: number; capacity: number } {
+    return { high: this.high, capacity: this.capacity };
   }
 
   dispose(): void {

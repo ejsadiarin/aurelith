@@ -5,6 +5,7 @@
  *   → N8AO (soft, warm screen-space AO; Settings → Ambient occlusion)
  *   → one merged EffectPass: mipmap bloom · god rays · tone mapping (ACES)
  *     · golden-hour LUT grade · vignette · dither
+ *   → shock-wave distortion (#16), enabled only while a ripple plays
  *   → SMAA (Settings → Anti-aliasing; off with MSAA, never both)
  *   → impact frames (#6), enabled only while one is playing
  *
@@ -23,6 +24,7 @@ import {
   RenderPass,
   SMAAEffect,
   SMAAPreset,
+  ShockWaveEffect,
   ToneMappingEffect,
   ToneMappingMode,
   VignetteEffect,
@@ -89,6 +91,11 @@ export class PostFx {
   private readonly smaaPass: EffectPass;
   private readonly smaa: SMAAEffect;
   private readonly impactPass: EffectPass;
+  /** #16: screen-space heat/shock ripple for big impacts. */
+  private readonly shock: ShockWaveEffect;
+  private readonly shockPass: EffectPass;
+  private readonly shockAt = new THREE.Vector3();
+  private shockLast = 0;
   private readonly sun: THREE.Mesh;
   private readonly sunDir = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
   private aaMode: AntiAliasMode = 'smaa';
@@ -152,6 +159,11 @@ export class PostFx {
     this.mainPass.dithering = true;
     this.composer.addPass(this.mainPass);
 
+    this.shock = new ShockWaveEffect(camera, this.shockAt, { speed: 1.6, maxRadius: 0.6, waveSize: 0.16, amplitude: 0.035 });
+    this.shockPass = new EffectPass(camera, this.shock);
+    this.shockPass.enabled = false;
+    this.composer.addPass(this.shockPass);
+
     this.smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
     this.smaaPass = new EffectPass(camera, this.smaa);
     this.composer.addPass(this.smaaPass);
@@ -163,6 +175,23 @@ export class PostFx {
 
     this.setSize(width, height, renderer.getPixelRatio());
     this.refreshPasses();
+  }
+
+  /**
+   * A shock ripple from a world point (#16). Strength 0..1 scales the extent
+   * and amplitude; follows Settings → Impact frames, and a new ripple within
+   * 0.12 s of the last only restarts it when it is stronger.
+   */
+  shockWave(x: number, y: number, z: number, strength: number): void {
+    if (!this.impact.allowed) return;
+    const now = performance.now();
+    const s = Math.max(0.1, Math.min(1, strength));
+    if ((this.shock as ShockWaveEffect & { active: boolean }).active && now - this.shockLast < 120 && s * 0.035 <= this.shock.amplitude) return;
+    this.shockLast = now;
+    this.shockAt.set(x, y, z);
+    this.shock.maxRadius = 0.3 + 0.45 * s;
+    this.shock.amplitude = 0.012 + 0.03 * s;
+    this.shock.explode();
   }
 
   playImpact(mode: ImpactMode, options?: ImpactOptions): void {
@@ -182,8 +211,10 @@ export class PostFx {
   render(): void {
     if (this.raysOn) this.placeSun();
     const impact = this.impact.active;
-    if (this.impactPass.enabled !== impact) {
+    const shock = (this.shock as ShockWaveEffect & { active: boolean }).active;
+    if (this.impactPass.enabled !== impact || this.shockPass.enabled !== shock) {
       this.impactPass.enabled = impact;
+      this.shockPass.enabled = shock;
       this.refreshPasses();
     }
     this.composer.render();
@@ -199,7 +230,10 @@ export class PostFx {
     const allowed = this.impact.allowed;
     this.impact.allowed = true;
     this.impact.play('flash', { frames: 1, intensity: 0, chroma: 0, blur: 0 });
+    this.shock.amplitude = 0;
+    this.shock.explode();
     this.render();
+    this.shockPass.enabled = false;
     this.impact.allowed = allowed;
     this.render();
   }

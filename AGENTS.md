@@ -61,7 +61,9 @@ and walk beneath the Crownless Arch.
 | `src/visuals/anim/SpringBones.ts` | VRM-style Verlet spring chains: stiffness/drag/gravity, body sphere/capsule colliders, airflow + lift, fixed 1/120 s substeps, teleport reset |
 | `src/visuals/vfx/WeaponTrail.ts` | Catmull-Rom weapon trail ribbon (ring buffer, noise scroll, school colour), shown in action active windows |
 | `hero-lab.html`, `src/debug/heroLab.ts` | dev-only hero lab: clip review, contact sheets, portrait framing (`window.__lab`) |
-| `src/visuals/Vfx.ts` | spell VFX and combat visual effects |
+| `src/visuals/Vfx.ts` | spell VFX and combat visual effects (legacy particle/flash layers; the signature layers live in `vfx/arts`) |
+| `src/visuals/vfx/kit/*` | VFX kit (#16): procedural tileable noise (`noise.ts`), shader library (`materials.ts`: ScrollingNoise with arc/beam/ring/disc/ribbon/sigil masks and hard-edged erosion + sweep reveal, Fresnel shell, toon fire, water ribbon, lightning ribbon, ground crack, `applyDissolve` patch), `VfxKit` pooled primitives (arc, ring, disc, sigil, crack, beam, dome, orb, plume; water/bolt/trail crossed ribbons; oldest-steal when full, zero GPU allocation per cast) |
+| `src/visuals/vfx/arts/*` | signature art layers (#16): anticipation → release → impact → dissipation for slashes, Hollow Purple, Rasengan, Zoltraak (pooled ribbons replace the per-cast tube geometry), Cleave, Thunder/Honoikazuchi, the eleven Tidal forms (per-form water shapes: crescent, thrust, spiral, dragon helix, whirl, wall), Starfall, Nova, Lance, Mend; `kit.distort` → `PostFx.shockWave` |
 | `src/visuals/EnemyModels.ts` | procedural Hollow wisp, golem and Warden models; `EnemyKind` (6 kinds) and the v2 `EnemyMotion` (state, stateTime, windup, distance) |
 | `src/visuals/hollow/*` | Hollow roster (#14): `HollowKit` (KayKit Skeletons CC0: per-material skinned merge undoing quantized IBMs, toon + Hollow tint, hand-slot weapons, toe-ball gait calibration), `SkinnedHollow` (husk / vanguard / archer: state → clips, windup slowed to land on time, speed-matched gait, front/back flinch, directional death + dissolve shader, mixer LOD), `ProceduralHollow` (Ashwing flyer; no-asset stand-ins), `DeathFx` (ash + soul motes that carry XP) |
 | `src/game/ai/*` | Hollow AI (#14): `tokens.ts` (pure melee tokens ≤ 2, separation steering, circling), `Projectiles.ts` (archer bolts, aim streaks, elite "!" glints); the per-kind state machines live in `EnemyManager.updateHollow` (`TUNE` table) |
@@ -226,6 +228,12 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   through real Starfalls (also in `npm run smoke`). `ENEMY_ONLY=roster,feet,desync,windup,death,tokens,perf,siege`.
   Assets: `npm run assets:hollow`. `__a.hollow.{list,feet,fx,kit,force,hold,hit,drive}`, `__a.siege.{begin,state,at}`,
   `__a.spawnEnemy(kind)` with `husk|vanguard|archer|flyer|wisp|golem|warden`.
+- VFX (#16): `npm run vfx:check` (production preview, GPU, Training Grounds): a contact sheet of 13 signature arts at four beats
+  (anticipation, release, impact, dissipation) → `docs/shots/16/contact-sheet.jpg`; 100 casts leave renderer geometries /
+  textures / programs and scene materials / objects flat; a Medium-preset stress test (an art every 120 ms for 6 s, fps cap
+  off) ≥ 60 fps. `VFX_ONLY=sheet,alloc,stress`, `VFX_SHOTS=0`. Screen ripple: `PostFx.shockWave` (pmndrs `ShockWaveEffect`,
+  own pass, enabled only while a ripple plays; off with Settings → Impact frames). `ParticleField` uploads only its live
+  prefix. `__a.vfx.{stats,kit,clear}`.
 - Action verbs (#15): `npm run combat:check` (production preview, GPU, Training Grounds, real keys/clicks + fixed steps): lock-on
   on all 7 dummy types with the reticle, Tab/wheel cycling, a 90° target swung into frame, middle mouse unlocks; per class a click
   chains the 4-step combo, a press 0.15 s before ready is buffered, a held finisher fires charged; launcher + 3 air hits keep a

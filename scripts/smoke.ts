@@ -119,6 +119,30 @@ async function main(): Promise<void> {
       api.resume();
     });
 
+    // #16: a second sweep must not leave VFX objects or materials behind. (The
+    // renderer's geometry count also moves with crater terrain rebuilds here;
+    // vfx:check asserts it in a controlled zone.)
+    {
+      type VfxStats = { geometries: number; materials: number; programs: number; vfxObjects: number };
+      const settle = `(async () => { __aurelith.pause(); await __aurelith.step(240); __aurelith.resume(); const s = __aurelith.vfx.stats(); const c = __aurelith.vfx.census(); let v = 0; for (const k in c) if (/SpellVfx|vfx-/.test(k)) v += c[k]; return { ...s, vfxObjects: v }; })()`;
+      const before = await debug<VfxStats>(page, settle);
+      await debug(page, `(async () => {
+        const a = __aurelith; a.pause();
+        for (const id of ${JSON.stringify(SPELLS.filter((s) => s !== 'breath'))}) {
+          const p = a.state().player.pos;
+          a.cast(id, { target: { x: p.x + 7, z: p.z + 3 }, charge: 0.8 });
+          await a.step(30);
+        }
+        a.resume();
+      })()`);
+      const after = await debug<VfxStats>(page, settle);
+      const line = `vfx objects ${before.vfxObjects}→${after.vfxObjects}, materials ${before.materials}→${after.materials}, programs ${before.programs}→${after.programs}, geometries ${before.geometries}→${after.geometries}`;
+      if (after.vfxObjects > before.vfxObjects || after.materials > before.materials || after.programs > before.programs) {
+        console.error(`vfx allocation drift after a second sweep: ${line}`);
+        failed = true;
+      } else console.log(`vfx: a second sweep allocates nothing that stays (${line})`);
+    }
+
     const finalState = await page.evaluate(() => {
       const api = (window as unknown as {
         __aurelith: { state: () => { mode: string; enemies: unknown[]; player: unknown } };
