@@ -17,8 +17,16 @@ for nvm_dir in "${NVM_DIR:-}" "$HOME/.config/nvm" "$HOME/.nvm"; do
   fi
 done
 
+# This machine's own tailnet address: tailscale in Linux, else the Windows
+# client when running under WSL (the laptop "absolute"). Under WSL's NAT
+# networking the servers listen inside WSL only, so that address does not
+# reach them from other devices; the tailnet deploy is sirius
+# (scripts/deploy-sirius.sh, docs/DEPLOY.md). No fallback address: 127.0.0.1.
 TAILSCALE_IP="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
-TAILSCALE_IP="${TAILSCALE_IP:-100.117.44.99}"
+if [ -z "$TAILSCALE_IP" ] && [ -x "/mnt/c/Program Files/Tailscale/tailscale.exe" ]; then
+  TAILSCALE_IP="$("/mnt/c/Program Files/Tailscale/tailscale.exe" ip -4 2>/dev/null | tr -d '\r' | head -n1 || true)"
+fi
+TAILSCALE_IP="${TAILSCALE_IP:-127.0.0.1}"
 LOG_DIR="$ROOT/.logs"
 mkdir -p "$LOG_DIR"
 

@@ -117,10 +117,9 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
    - `npm run smoke`: headless Playwright smoke test. Only applies once #2 has landed. It must report no console errors, and the game must reach `mode === 'playing'`.
    - Measure, don't assume, that FPS didn't regress. Use the perf HUD from #2 (`?debug=1`). Budget: ≥ 60 fps at 1440×900 on the host GPU and ≥ 30 fps on a laptop iGPU. Note before/after numbers in the issue comment.
 3. **Visual verification.** Capture screenshots or a short clip with the Playwright scripts in `scripts/` (from #2). Commit them to `docs/shots/<issue-number>/` only if they are small (<300 KB each, JPEG/WebP). Always describe what you verified in the closing comment.
-4. **Redeploy to the tailnet** (the owner plays from other devices). The host's Tailscale IP is `100.117.44.99`.
-   - **Dev (HMR), port 5173:** `vite --host 0.0.0.0` is normally already running and hot-reloads. Restart it after dependency changes: `scripts/deploy.sh dev`.
-   - **Production, port 4180:** `vite preview --host 0.0.0.0 --port 4180` serves `dist/`. After building, **restart** it, because preview caches the file list at startup and new hashed assets would 404: `scripts/deploy.sh prod`.
-   - Verify with `curl -sf http://100.117.44.99:4180/ | grep -q AURELITH` and `curl -sf http://100.117.44.99:5173/ | grep -q AURELITH`.
+4. **Redeploy** (the owner plays from other devices). See `docs/DEPLOY.md`:
+   - **Tailnet production on sirius**: `git push origin main`, then `scripts/deploy-sirius.sh`. It pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.94.168.122:4180/` for the game. Don't deploy to the homelab server (`100.117.44.99`): it isn't an AURELITH host.
+   - **Laptop (this dev box, WSL)**: `scripts/deploy.sh all` restarts the local preview (:4180, restart after every build: preview caches the file list) and Vite dev (:5173, HMR). Under WSL's NAT networking these are reachable from this machine only; verify with `curl -sf http://127.0.0.1:4180/ | grep -q AURELITH` and the same for :5173.
 5. **Close-out comment** on the issue covering:
    - what changed, with key files
    - how it was verified (gate output and fps numbers)
@@ -148,14 +147,19 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
 
 ## Deployment
 
-`scripts/deploy.sh <prod|dev|all|status>` manages both tailnet servers. It is idempotent: it kills
-only the listener on the target port, rebuilds production, starts a detached Vite process under
-`.logs/`, waits for HTTP 200 and prints the tailnet URL. `status` shows PIDs, ports, HTTP codes and
-the served commit. Tailscale IP: `100.117.44.99` (detected with `tailscale ip -4` when available).
+Two machines (details in `docs/DEPLOY.md`). The homelab server (`100.117.44.99`) is not a deploy target.
 
-- Production: <http://100.117.44.99:4180/> — always serves the latest green build.
-- Dev: <http://100.117.44.99:5173/> — HMR; restart after dependency changes.
-- Home server **sirius** (`100.94.168.122:4180`): Docker (nginx serving `dist/`), `scripts/deploy-sirius.sh` pulls origin/main there and rebuilds. See `docs/DEPLOY.md`.
+| Machine | Tailnet | What runs | Command |
+| --- | --- | --- | --- |
+| **absolute**: the laptop, Windows + WSL (this dev box) | `100.93.180.107` | local preview :4180 + Vite dev :5173, inside WSL only | `scripts/deploy.sh <prod\|dev\|all\|status>` |
+| **sirius** | `100.94.168.122` | Docker `aurelith` on :4180 | `scripts/deploy-sirius.sh [deploy\|status\|logs]` |
+
+`scripts/deploy.sh` is idempotent: it kills only the listener on the target port, rebuilds production,
+starts a detached Vite process under `.logs/` and waits for HTTP 200; `status` shows PIDs, ports, HTTP
+codes and the served commit. `scripts/deploy-sirius.sh` deploys origin/main (push first; the first
+run clones the repo).
+
+- Production for other devices: <http://100.94.168.122:4180/> (sirius).
 
 ## Asset policy
 
@@ -178,7 +182,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Headless smoke: `npm run smoke`. Boots a production preview, enters the sandbox,
   casts all 13 spells + 11 Tidal forms via the debug API, asserts no console errors, checks
   `mode === 'playing'`, and checks that a production build **without** `?debug=1` does not expose
-  `window.__aurelith`. `SMOKE_URL=http://100.117.44.99:4180 npm run smoke` tests a deploy.
+  `window.__aurelith`. `SMOKE_URL=http://100.94.168.122:4180 npm run smoke` tests the sirius deploy.
 - Screenshots: `npm run shot -- hud-default -- --frames 30` → `docs/shots/hud-default.jpg`.
   Options: `--url`, `--setup "<js>"`, `--frames`, `--size 1280x720`, `--out`, `--query`.
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →

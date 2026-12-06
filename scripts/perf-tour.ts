@@ -3,7 +3,7 @@
  * visit fixed viewpoints and record fps, p50/p95 frame ms and draw calls.
  *
  *   npm run perf:tour                      # headed WSLg GPU by default
- *   PERF_URL=http://100.117.44.99:4180 npm run perf:tour
+ *   PERF_URL=http://100.94.168.122:4180 npm run perf:tour
  *   PERF_CRATERS=200 npm run perf:tour     # also tour after a crater field
  *
  * Headed windows take focus: don't run while the owner is using the machine.

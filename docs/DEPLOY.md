@@ -4,8 +4,10 @@ AURELITH is a static web app. The server only sends files (HTML, JS, WASM, model
 
 | Where | What | How |
 | --- | --- | --- |
-| Laptop (dev box), `100.117.44.99` | `:4180` production preview, `:5173` Vite dev (HMR) | `scripts/deploy.sh all` (native Node, no container) |
-| sirius home server, `100.94.168.122` | `:4180` production | `scripts/deploy-sirius.sh` (Docker: nginx serving `dist/`) |
+| **absolute**: the laptop, Windows + WSL (dev box), `100.93.180.107` | `:4180` production preview, `:5173` Vite dev (HMR), reachable inside WSL only | `scripts/deploy.sh all` (native Node, no container) |
+| **sirius**, `100.94.168.122` | `:4180` production | `scripts/deploy-sirius.sh` (Docker: nginx serving `dist/`) |
+
+The homelab server (`100.117.44.99`) is a separate machine and not an AURELITH host: don't deploy there.
 
 ## sirius (Docker)
 
@@ -25,11 +27,16 @@ What runs:
   - Everything else is cached for an hour.
 - `compose.yaml` runs it as the `aurelith` container on `${AURELITH_PORT:-4180}`, with `restart: unless-stopped`, so it comes back after a reboot.
 
-Settings (environment variables): `SIRIUS_SSH` (default `ejs@sirius`), `SIRIUS_DIR` (default `~/personal/aurelith`), `SIRIUS_URL`, `AURELITH_PORT`.
+The first deploy clones the repo into `~/personal/aurelith`. Old AURELITH images are pruned by label (`org.aurelith.app`); nothing else on the host is touched.
 
-The pull is `--ff-only`. If someone edits the checkout on sirius, the deploy stops instead of discarding the edits.
+sirius's IPv6 route to the npm registry is broken and its link is slow, so the image runs `npm ci` over IPv4 with 4 sockets and an npm cache mount.
+
+Settings (environment variables): `SIRIUS_SSH` (default `ejs@sirius`), `SIRIUS_URL`, `AURELITH_DIR` (default `personal/aurelith`), `AURELITH_REPO`, `AURELITH_PORT`.
+
+The pull is `--ff-only`. If someone edits the checkout on a server, the deploy stops instead of discarding the edits.
 
 ## Why a container on sirius, not on the laptop
 
 - **sirius:** nginx in a container is a real production server: compression, cache headers, a health check and restart on reboot. `vite preview` is meant for local checks, and Docker was already installed there.
 - **Laptop:** it keeps the native `vite preview` and dev server, because the agent's test harness drives them and HMR needs the dev server.
+- Under WSL's default NAT networking, the laptop's servers answer only inside WSL; its tailnet address (`100.93.180.107`) doesn't forward to them. To play the dev server from another device, switch WSL to mirrored networking (`networkingMode=mirrored` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`) or add a Windows `netsh interface portproxy` rule.

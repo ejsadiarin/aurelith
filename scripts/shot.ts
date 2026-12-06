@@ -3,7 +3,7 @@
  *
  *   npm run shot -- hud-default
  *   npm run shot -- cleave -- --setup "__aurelith.cast('cleave')" --frames 42
- *   npm run shot -- boss -- --url http://100.117.44.99:4180 --size 1440x900
+ *   npm run shot -- boss -- --url http://100.94.168.122:4180 --size 1440x900
  *
  * Saves a JPEG under docs/shots/<name>.jpg (or --out). Pauses the game loop and
  * advances exactly --frames frames before the capture.

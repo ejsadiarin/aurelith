@@ -6,7 +6,7 @@
  * visible gameplay text is below 11px. Also prints a mobile measurement.
  *
  *   npx tsx scripts/hud-metrics.ts
- *   SMOKE_URL=http://100.117.44.99:4180 npx tsx scripts/hud-metrics.ts
+ *   SMOKE_URL=http://100.94.168.122:4180 npx tsx scripts/hud-metrics.ts
  */
 import { launchChromium, closeBrowser, captureErrors, openGame, startPreview, waitForPlaying } from './lib/harness';
 

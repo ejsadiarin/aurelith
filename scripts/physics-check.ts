@@ -7,7 +7,7 @@
  *   - break the hut: rubble piles (pieces resting on pieces) + screenshot
  *   - 5 × (debris, reset): `world.bodies.len()` stays at its baseline
  *
- *   npm run physics:check            (or SMOKE_URL=http://100.117.44.99:4180 …)
+ *   npm run physics:check            (or SMOKE_URL=http://100.94.168.122:4180 …)
  */
 import { mkdirSync } from 'node:fs';
 import { launchChromium, captureErrors, closeBrowser, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
