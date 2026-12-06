@@ -19,6 +19,9 @@ export type ActionId =
   | 'flight'
   | 'descend'
   | 'interact'
+  | 'lockOn'
+  | 'dodge'
+  | 'parry'
   | 'ward'
   | 'starfall'
   | 'nova'
@@ -88,7 +91,7 @@ export function chordOf(event: { code: string; ctrlKey: boolean; altKey: boolean
 export interface ActionInfo {
   id: ActionId;
   label: string;
-  group: 'Movement' | 'Arts' | 'Tidal forms' | 'Interface';
+  group: 'Movement' | 'Combat' | 'Arts' | 'Tidal forms' | 'Interface';
   context: ActionContext;
   defaultCode: string;
 }
@@ -107,6 +110,10 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'flight', label: 'Take flight / land', group: 'Movement', context: 'field', defaultCode: 'KeyF' },
   { id: 'descend', label: 'Dive in flight', group: 'Movement', context: 'always', defaultCode: 'KeyC' },
   { id: 'interact', label: 'Interact', group: 'Movement', context: 'field', defaultCode: 'KeyE' },
+  // #15 action verbs. Tab and the middle mouse button always lock on too.
+  { id: 'lockOn', label: 'Lock on · cycle (also Tab, middle mouse)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
+  { id: 'dodge', label: 'Dodge (or double-tap a direction)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
+  { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'KeyR' },
   { id: 'starfall', label: 'Starfall', group: 'Arts', context: 'field', defaultCode: 'Digit1' },
   { id: 'nova', label: 'Frost Nova', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
   { id: 'beam', label: 'Solar Lance', group: 'Arts', context: 'field', defaultCode: 'Digit3' },
@@ -150,6 +157,8 @@ export const ALTERNATES: Partial<Record<ActionId, string[]>> = {
   moveLeft: ['ArrowLeft'],
   moveRight: ['ArrowRight'],
   dash: ['ShiftRight'],
+  lockOn: ['Tab'],
+  dodge: ['AltRight'],
   walk: ['ControlRight'],
 };
 

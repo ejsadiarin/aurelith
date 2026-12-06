@@ -74,9 +74,13 @@ async function main(): Promise<void> {
     }
     // Leave fullscreen for the rest so viewport coordinates stay stable.
     await page.keyboard.press('F9');
-    await page.waitForTimeout(400);
-    const toggled = await guards();
-    if (run.keyboardLockSupported && (toggled.fullscreen || toggled.locked)) fail('F9 did not leave immersive fullscreen');
+    // Leaving fullscreen resolves on a later frame; poll rather than guess.
+    let toggled = await guards();
+    for (let i = 0; i < 25 && run.keyboardLockSupported && (toggled.fullscreen || toggled.locked); i++) {
+      await page.waitForTimeout(100);
+      toggled = await guards();
+    }
+    if (run.keyboardLockSupported && (toggled.fullscreen || toggled.locked)) fail(`F9 did not leave immersive fullscreen (fullscreen ${toggled.fullscreen}, locked ${toggled.locked})`);
     else if (run.keyboardLockSupported) ok('F9 toggles immersive fullscreen off (lock released)');
 
     await installProbe();

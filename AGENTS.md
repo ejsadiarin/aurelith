@@ -36,6 +36,7 @@ and walk beneath the Crownless Arch.
 | `src/core/ChargeController.ts`, `src/core/CleaveDrawer.ts` | charge-hold and Cleave gesture state machines |
 | `src/core/SkillShots.ts`, `src/game/aimShapes.ts` | skill-shot aiming (#31): aim on key press, cast on release/left-click at the preview; per-art shape table + pure `resolveAim` (shared by preview and cast); Cast mode setting |
 | `src/core/KeyboardCapture.ts` | in-game input ownership (#32): document-wide context-menu suppression, post-game keydown capture (`shouldCaptureKey`), immersive fullscreen + Keyboard Lock, `beforeunload` leave guard |
+| `src/core/ActionVerbs.ts`, `src/combat/Combo.ts`, `src/combat/Targeting.ts` | action verbs (#15): lock-on (V/Tab/middle mouse, wheel cycles, camera framing in `CameraDirector`, reticle, auto-aim), dodge per class (blink/roll/backflip, 0.25 s i-frames, double-tap), perfect dodge → witch time (world 0.3×, hero 1×, next blow crits), parry (R, 0.18 s), class combo strings (pure `ComboTracker`: 0.25 s buffer, held charged finisher), launcher + air juggle + slam crater, flight dive strike; poise breaks (2 s stagger, 1.3× damage) and the boss break gauge |
 | `src/core/AttackMove.ts` | click auto-attack (#31): basic-attack reach ring, attack-move chase to `basicRange`, repeat strikes, cancels (WASD/Space/dash/art/ground/other mob/death/28 m leash) |
 | `src/visuals/AimPreview.ts` | terrain-conforming painterly aim decals (disc, range ring, travel strip with charge ghost, arrow head, reach ring) |
 | `src/core/EncounterDirector.ts` | shrines, boss, interaction, HUD presentation, loot, death/respawn |
@@ -225,6 +226,13 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   through real Starfalls (also in `npm run smoke`). `ENEMY_ONLY=roster,feet,desync,windup,death,tokens,perf,siege`.
   Assets: `npm run assets:hollow`. `__a.hollow.{list,feet,fx,kit,force,hold,hit,drive}`, `__a.siege.{begin,state,at}`,
   `__a.spawnEnemy(kind)` with `husk|vanguard|archer|flyer|wisp|golem|warden`.
+- Action verbs (#15): `npm run combat:check` (production preview, GPU, Training Grounds, real keys/clicks + fixed steps): lock-on
+  on all 7 dummy types with the reticle, Tab/wheel cycling, a 90° target swung into frame, middle mouse unlocks; per class a click
+  chains the 4-step combo, a press 0.15 s before ready is buffered, a held finisher fires charged; launcher + 3 air hits keep a
+  Flyer dummy aloft and the 4th slams it into a crater; a perfect dodge (Alt ≤ 0.12 s before a Striker blow) gives witch time
+  (runner 0.3×, hero 1×) and a late one doesn't; a parry staggers the Striker; a Bulwark's poise breaks; a flight dive.
+  Clips → `docs/shots/15/`. `tests/combo.test.ts` (combo timing/buffer/hold, lock picking/cycling).
+  `COMBAT_ONLY=lock,combo,launcher,dodge,parry,poise,dive,bindings`. `__a.verbs.{state,lock,cycle,unlock,dodge,parry,press,release,jump,enemy}`.
 - Emberwick (#24): `npm run village:check` (production preview, GPU, sandbox): the village inventory (≥ 10 cottages + inn,
   tower, windmill, chapel, bridge, well, street props); arrival brings a 5-raider Hollow raid, villagers flee and AoE leaves all
   of them at hp 100; clips of a Cleave through the watchtower, a Starfall opening a cottage (interior), Hollow Purple through a row,

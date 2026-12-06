@@ -74,6 +74,8 @@ export interface AurelithDebugApi {
   readonly village: ReturnType<Game['debugVillage']>;
   /** Hollow roster (#14): `list()`, `feet(id)`, `fx()`, `kit()`, `force(id, phase)`, `hold(on)`. */
   readonly hollow: ReturnType<Game['debugHollow']>;
+  /** Action verbs (#15): `state()`, `lock(id?)`, `cycle()`, `dodge(x, z)`, `parry()`, `press()`, `release()`, `jump()`, `enemy(id)`. */
+  readonly verbs: ReturnType<Game['debugVerbs']>;
   /** Shrine sieges (#14): `begin(id)`, `state()`, `at(id)`. */
   readonly siege: ReturnType<Game['debugSiege']>;
   /** Post stack (#19): `state()`, `toneMapping('agx' | 'aces')`. */
@@ -140,6 +142,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get siege() {
       return game.debugSiege();
+    },
+    get verbs() {
+      return game.debugVerbs();
     },
     get voxels() {
       return game.debugVoxels();

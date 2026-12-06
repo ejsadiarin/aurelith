@@ -130,7 +130,10 @@ export class GameBase {
   protected cameraLeadTarget = new THREE.Vector3();
   protected aimMarkerTarget = new THREE.Vector3();
   protected aimMarkerPlaced = false;
-  protected dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number } | null = null;
+  protected dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; keepFacing?: boolean; dodge?: boolean } | null = null;
+  /** #15 lock-on: the camera frames the hero and this point (null: free camera). */
+  protected lockFocus: THREE.Vector3 | null = null;
+  protected lockPull = 0;
   protected dashEmit = 0;
   protected dashColor = 0x9ff6e7;
   protected dashCooldown = 0;
@@ -318,7 +321,9 @@ export class GameBase {
     this.mage.setFacing(this.playerFacing, true);
 
     this.enemies = new EnemyManager(this.scene, this.world, this.vfx, {
-      onPlayerHit: (amount, heavy, source) => this.onPlayerHit(amount, heavy, source),
+      onPlayerHit: (amount, heavy, source, attacker) => this.onPlayerHit(amount, heavy, source, attacker),
+      onNearMiss: (source, radius) => this.onNearMiss(source, radius),
+      onSlamLand: (enemy) => this.onSlamLand(enemy),
       onEnemyDamaged: (enemy, amount, crit) => this.onEnemyDamaged(enemy, amount, crit),
       onEnemyDeath: (enemy) => this.onEnemyDeath(enemy),
       onGroupCleared: (groupId) => this.onGroupCleared(groupId),
@@ -869,7 +874,9 @@ export class GameBase {
   protected equipItem(itemId: string): void {}
   protected discardItem(itemId: string): void {}
   protected unlockSkill(skillId: SkillId): void {}
-  protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3): void {}
+  protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {}
+  protected onNearMiss(source: THREE.Vector3, radius: number): void {}
+  protected onSlamLand(enemy: Enemy): void {}
   protected onEnemyDamaged(enemy: Enemy, amount: number, crit: boolean): void {}
   protected onEnemyDeath(enemy: Enemy): void {}
   protected onSoulArrive(enemy: Enemy): void {}

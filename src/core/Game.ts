@@ -68,7 +68,8 @@ export class Game extends SettingsLayer {
       return;
     }
 
-    // Playing.
+    // Playing. Witch time (#15 perfect dodge) slows the world; the hero keeps 1×.
+    const worldDt = dt * (this.mode === 'playing' ? this.worldTimeScale() : 1);
     if (!panelOpen) {
       this.pilgrim?.tick(dt, this.inCombat);
       this.updateTidalMode(dt);
@@ -76,9 +77,10 @@ export class Game extends SettingsLayer {
       this.updateFacing(dt);
       this.updateCombatState(dt);
       this.updateWard(dt);
+      this.updateVerbs(dt);
       this.updateStrikes(dt);
       this.scheduler.update(dt);
-      this.enemies.update(dt, this.elapsed, this.playerPos, Boolean(this.pilgrim && !this.pilgrim.dead), this.camera);
+      this.enemies.update(worldDt, this.elapsed, this.playerPos, Boolean(this.pilgrim && !this.pilgrim.dead), this.camera);
       this.updatePendingBeams(dt);
       this.updatePendingNovas(dt);
       this.updatePendingArts(dt);
@@ -103,9 +105,9 @@ export class Game extends SettingsLayer {
     this.updateMage(dt);
     this.updateChargeVisual(dt);
     this.world.trample(this.enemies.all, this.playerPos);
-    this.world.update(dt, this.elapsed, this.playerPos);
+    this.world.update(worldDt, this.elapsed, this.playerPos);
     this.applyDestructionFeedback();
-    this.vfx.update(dt, this.elapsed);
+    this.vfx.update(worldDt, this.elapsed);
     this.updateTargetMarker();
     this.updateAimMarker(dt);
     this.updateRipples(dt);
@@ -248,6 +250,7 @@ export class Game extends SettingsLayer {
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
+    this.resetVerbs();
 
     for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
       this.world.awakenShrine(id, this.pilgrim.litShrines[id]);
@@ -388,6 +391,7 @@ export class Game extends SettingsLayer {
     this.hitstop = 0;
     this.fovKick = 0;
     this.rollKick = 0;
+    this.resetVerbs();
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.world.resetDestruction();

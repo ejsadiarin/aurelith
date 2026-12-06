@@ -288,6 +288,20 @@ export class FeedbackDirector {
     this.impact('playerHurt', hurt.source);
   }
 
+  /** #15: a successful parry: the `parry` profile on the attacker (ink frame, hitstop, stagger). */
+  parry(target: HitEvent['target'], dir: THREE.Vector3, point: THREE.Vector3): void {
+    const profile = this.profiles.parry;
+    const intensity = this.intensityValue;
+    this.lastProfile = 'parry';
+    this.host.freezeEnemy(target, profile.hitstop.victim);
+    this.host.freezeHero(profile.hitstop.attacker);
+    this.host.addTrauma(profile.trauma * intensity);
+    this.host.cameraKick(dir, (profile.kick ?? 0) * intensity);
+    this.host.fovPunch((profile.fovPunch ?? 0) * intensity);
+    this.host.reactEnemy(target, dir, (profile.knockback ?? 0) * intensity, 0, (profile.stagger ?? 0) * intensity);
+    this.impact('parry', point);
+  }
+
   /** Trigger an impact frame at a world point (or screen centre). */
   impact(name: ProfileName, point?: THREE.Vector3): void {
     const profile = this.profiles[name];

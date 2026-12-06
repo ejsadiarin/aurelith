@@ -75,9 +75,23 @@ export class CameraDirector extends GameBase {
       2.6,
       dt,
     );
+    // #15 lock-on: pull back with the separation so both stay in frame.
+    const lockFocus = playing ? this.lockFocus : null;
+    const separation = lockFocus ? Math.hypot(lockFocus.x - this.playerPos.x, lockFocus.z - this.playerPos.z) : 0;
+    this.lockPull = THREE.MathUtils.damp(this.lockPull, lockFocus ? Math.min(5, separation * 0.2) : 0, 3, dt);
+    if (lockFocus && separation > 0.5) {
+      // Keep the target ahead of the hero: turn only when it leaves a ±16° dead-zone.
+      const desired = Math.atan2(-(lockFocus.x - this.playerPos.x), -(lockFocus.z - this.playerPos.z));
+      const off = Math.atan2(Math.sin(desired - this.cameraYaw), Math.cos(desired - this.cameraYaw));
+      const dead = 0.28;
+      if (Math.abs(off) > dead) {
+        const goal = desired - Math.sign(off) * dead;
+        this.cameraYaw = dampAngle(this.cameraYaw, goal, 4.5, dt);
+      }
+    }
     this.cameraDistance = THREE.MathUtils.damp(
       this.cameraDistance,
-      this.cameraDistanceTarget + this.flightCameraPull + this.sprintPull,
+      this.cameraDistanceTarget + this.flightCameraPull + this.sprintPull + this.lockPull,
       this.flight.active ? 4.2 : 8,
       dt,
     );
@@ -129,6 +143,11 @@ export class CameraDirector extends GameBase {
       .copy(this.playerPos)
       .add(_vecA.set(0, 1.55, 0))
       .add(this.cameraLead);
+    if (lockFocus) {
+      // Look between the two, nearer the hero.
+      _vecA.set(lockFocus.x, lockFocus.y + 1.2, lockFocus.z);
+      _vecB.lerp(_vecA, 0.42);
+    }
     smoothDampVec3(this.cameraLookTarget, _vecB, this.cameraLookVelocity, (slow ? 0.32 : 0.1) * this.cameraSmoothing, dt);
 
     // Trauma² shake with smooth multi-frequency noise (no per-frame jitter).

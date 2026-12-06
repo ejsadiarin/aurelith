@@ -89,6 +89,8 @@ export class CombatAbilities extends PlayerController {
       return false;
     }
     const facing = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
+    // #15: combo steps, launchers and air hits (ActionVerbs).
+    if (this.comboStrike(target, facing, rawDamage, cls)) return true;
     this.playerFacing = facing;
     this.combatTimer = 5;
     this.pilgrim.startCooldown('bolt', cls.basicCooldown);
@@ -152,6 +154,15 @@ export class CombatAbilities extends PlayerController {
       });
     });
     return true;
+  }
+
+  /** #15 hook: a combo/launcher/air strike handled the basic attack. */
+  protected comboStrike(target: Enemy, facing: number, rawDamage: number, cls: HeroClassDefinition): boolean {
+    void target;
+    void facing;
+    void rawDamage;
+    void cls;
+    return false;
   }
 
   /** A manual strike at an explicitly clicked tree, boulder or ruin. */
@@ -307,8 +318,8 @@ export class CombatAbilities extends PlayerController {
             strike.enemy,
             strike.baseDamage,
             Boolean(strike.crit),
-            'basic',
-            strike.heavy ? 'heavy' : strike.crit ? 'medium' : 'light',
+            strike.source ?? 'basic',
+            strike.weight ?? (strike.heavy ? 'heavy' : strike.crit ? 'medium' : 'light'),
           );
         }
         this.world.damageDestruction(strike.center, 1.05, strike.baseDamage, {
@@ -335,7 +346,7 @@ export class CombatAbilities extends PlayerController {
         let killedAny = false;
         for (const enemy of targets) {
           const { damage, crit } = this.rollDamage(strike.baseDamage);
-          if (this.applyHit(enemy, damage, crit, strike.source ?? 'strike', strike.heavy ? 'heavy' : 'medium')) {
+          if (this.applyHit(enemy, damage, crit, strike.source ?? 'strike', strike.weight ?? (strike.heavy ? 'heavy' : 'medium'))) {
             killedAny = true;
           }
         }

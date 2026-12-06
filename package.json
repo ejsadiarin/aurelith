@@ -38,6 +38,7 @@
     "world:check": "tsx scripts/world-check.ts",
     "village:check": "tsx scripts/village-check.ts",
     "enemy:check": "tsx scripts/enemy-check.ts",
+    "combat:check": "tsx scripts/combat-check.ts",
     "assets:hollow": "tsx scripts/assets/build-hollow.ts",
     "village:tour": "tsx scripts/village-tour.ts"
   },

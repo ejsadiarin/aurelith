@@ -134,6 +134,12 @@ export interface Enemy {
   circleSign: number;
   /** In the air from a launcher: lands into a knockdown. */
   launched: boolean;
+  /** #15: seconds of juggle (reduced gravity, hover springs off). */
+  juggle: number;
+  /** #15: seconds left of a poise-break stagger (takes 1.3× damage). */
+  broken: number;
+  /** #15: driven into the ground by an air-combo slam (bounces + crater on landing). */
+  slamming: boolean;
   knockdown: number;
   /** Aim point of the current windup (archer bolt, flyer swoop). */
   aim: THREE.Vector3;
@@ -185,7 +191,11 @@ interface PendingBolt {
 }
 
 export interface EnemyEvents {
-  onPlayerHit: (amount: number, heavy: boolean, source: THREE.Vector3) => void;
+  onPlayerHit: (amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy) => void;
+  /** #15: a blow landed within a dodge's reach of the hero but missed (perfect-dodge check). */
+  onNearMiss?: (source: THREE.Vector3, radius: number, attacker?: Enemy) => void;
+  /** #15: an air-combo slam hit the ground. */
+  onSlamLand?: (enemy: Enemy) => void;
   onEnemyDamaged: (enemy: Enemy, amount: number, crit: boolean) => void;
   onEnemyDeath: (enemy: Enemy) => void;
   onGroupCleared: (groupId: string) => void;
@@ -196,6 +206,12 @@ export interface EnemyEvents {
   /** #14: knocked into a wall (bonus damage dealt; small impact frame). */
   onWallSplat?: (enemy: Enemy) => void;
 }
+
+/** Seconds a poise break staggers for (#15); the target takes BROKEN_DAMAGE meanwhile. */
+export const BREAK_STAGGER = 2;
+export const BROKEN_DAMAGE = 1.3;
+/** Gravity (m/s²) on a juggled target vs normal. */
+const JUGGLE_GRAVITY = 6;
 
 interface SpawnDefinition {
   kind: SpawnKind;
@@ -503,6 +519,9 @@ export class EnemyManager {
       token: false,
       circleSign: 1,
       launched: false,
+      juggle: 0,
+      broken: 0,
+      slamming: false,
       knockdown: 0,
       aim: new THREE.Vector3(),
       groundSpeed: 0,
@@ -535,6 +554,8 @@ export class EnemyManager {
    */
   mitigate(enemy: Enemy, amount: number, weight: HitWeight, crit: boolean): number {
     const dummy = enemy.dummy;
+    // #15: a poise-broken target takes 1.3× until it recovers.
+    if (enemy.broken > 0) amount *= BROKEN_DAMAGE;
     if (!dummy || !enemy.alive) return amount;
     const result = mitigateDummyHit(
       { config: dummy.config, guardBroken: dummy.guardBroken, poise: enemy.poise },
@@ -547,12 +568,11 @@ export class EnemyManager {
     if (result.broke) {
       dummy.guardBroken = 4;
       dummy.model.guardBroken = true;
-      enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.9);
+      this.breakPoise(enemy, 'GUARD BREAK');
+      enemy.poise = 0;
       this.vfx.impact(_v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.6, enemy.pos.z), 0xcfd8e6, 0.9);
-      this.events.onStatus?.(enemy, 'GUARD BREAK');
     } else if (dummy.config.maxPoise > 0 && enemy.poise <= 0 && dummy.config.armour === 0) {
-      enemy.poise = dummy.config.maxPoise;
-      enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.5);
+      this.breakPoise(enemy, 'STAGGERED');
     }
     return result.amount;
   }
@@ -591,7 +611,7 @@ export class EnemyManager {
     }
 
     // Flyers hold their hover on a spring; launches lift them higher.
-    if (config.hover > 0) {
+    if (config.hover > 0 && enemy.juggle <= 0 && !enemy.slamming) {
       const target = config.hover + Math.sin(this.time * 1.6 + enemy.id) * 0.6;
       enemy.airVelocity += ((target - enemy.airHeight) * 14 - enemy.airVelocity * 3.2) * dt;
       enemy.airHeight = Math.max(0.4, enemy.airHeight + enemy.airVelocity * dt);
@@ -885,6 +905,9 @@ export class EnemyManager {
       token: false,
       circleSign: rand() < 0.5 ? -1 : 1,
       launched: false,
+      juggle: 0,
+      broken: 0,
+      slamming: false,
       knockdown: 0,
       aim: new THREE.Vector3(),
       groundSpeed: 0,
@@ -991,8 +1014,10 @@ export class EnemyManager {
     if (enemy.kind === 'husk') {
       const ahead = Math.sin(enemy.facing) * (player.x - enemy.pos.x) + Math.cos(enemy.facing) * (player.z - enemy.pos.z);
       if (playerAlive && toPlayer <= tune.reach + 0.45 && ahead > toPlayer * 0.4) {
-        this.damagePlayer(enemy.damage, enemy.elite, enemy.pos);
+        this.damagePlayer(enemy.damage, enemy.elite, enemy.pos, enemy);
         enemy.struck = true;
+      } else if (playerAlive && toPlayer <= tune.reach + 5) {
+        this.events.onNearMiss?.(enemy.pos, tune.reach + 0.45, enemy);
       }
       this.vfx.impact(_v1.set(enemy.pos.x + Math.sin(enemy.facing) * 1.1, enemy.pos.y + 1, enemy.pos.z + Math.cos(enemy.facing) * 1.1), 0xffa171, enemy.elite ? 0.7 : 0.35);
     } else if (enemy.kind === 'wisp') {
@@ -1087,7 +1112,7 @@ export class EnemyManager {
           hover = 0.9;
           if (!enemy.struck && playerAlive && toPlayer < 1.5 && enemy.airHeight < 2) {
             enemy.struck = true;
-            this.damagePlayer(enemy.damage, false, enemy.pos);
+            this.damagePlayer(enemy.damage, false, enemy.pos, enemy);
           }
         }
         if (enemy.phaseTime >= tune.active) this.setPhase(enemy, 'recover');
@@ -1255,8 +1280,53 @@ export class EnemyManager {
     enemy.bar = undefined;
   }
 
-  private damagePlayer(amount: number, heavy: boolean, source: THREE.Vector3): void {
-    this.events.onPlayerHit(amount, heavy, source.clone());
+  private damagePlayer(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {
+    this.events.onPlayerHit(amount, heavy, source.clone(), attacker);
+  }
+
+  /** #15: launch into a juggle: up with reduced gravity, hover springs off. */
+  juggleEnemy(enemy: Enemy, lift: number, seconds: number): void {
+    if (!enemy.alive || enemy.isBoss) return;
+    enemy.airHeight = Math.max(enemy.airHeight, 0.05);
+    enemy.airVelocity = Math.max(enemy.airVelocity, lift);
+    enemy.juggle = Math.max(enemy.juggle, seconds);
+    enemy.staggerTimer = Math.max(enemy.staggerTimer, seconds);
+    // A juggle holds the target in place: no knockback out of the combo.
+    enemy.knockTimer = 0;
+    enemy.knockVX = 0;
+    enemy.knockVZ = 0;
+    enemy.slamming = false;
+    if (enemy.phase === 'windup' || enemy.phase === 'attack') this.interrupt(enemy);
+  }
+
+  /** #15: the air-combo finisher drives the target into the ground. */
+  slamEnemy(enemy: Enemy): void {
+    if (!enemy.alive || enemy.airHeight <= 0.05) return;
+    enemy.juggle = 0;
+    enemy.airVelocity = -26;
+    enemy.slamming = true;
+    enemy.staggerTimer = Math.max(enemy.staggerTimer, 1.2);
+  }
+
+  /** #15: a parried blow: the attacker is staggered and broken, its windup and telegraphs cancelled. */
+  parried(enemy: Enemy): void {
+    if (!enemy.alive) return;
+    this.cancelHazardsOf(enemy);
+    if (enemy.dummy) {
+      enemy.dummy.windup = 0;
+      enemy.dummy.model.windup = 0;
+    } else if (enemy.phase === 'windup' || enemy.phase === 'attack') {
+      this.interrupt(enemy);
+    }
+    this.breakPoise(enemy, 'PARRIED');
+  }
+
+  /** Poise broken: a 2 s stagger with 1.3× damage taken (#15). */
+  private breakPoise(enemy: Enemy, status: string | null): void {
+    enemy.poise = enemy.maxPoise;
+    enemy.broken = enemy.isBoss ? BREAK_STAGGER * 0.75 : BREAK_STAGGER;
+    enemy.staggerTimer = Math.max(enemy.staggerTimer, enemy.broken);
+    if (status) this.events.onStatus?.(enemy, status);
   }
 
   private spawnHazard(
@@ -1384,10 +1454,8 @@ export class EnemyManager {
     enemy.poise = Math.max(0, enemy.poise - stagger * 8);
     const broke = stagger > 0 && enemy.poise <= 0;
     if (broke) {
-      enemy.poise = enemy.maxPoise;
-      enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.45 + stagger);
       if (winding) this.interrupt(enemy);
-      if (enemy.maxPoise >= 15) this.events.onStatus?.(enemy, 'POISE BREAK');
+      this.breakPoise(enemy, enemy.maxPoise >= 15 ? 'POISE BREAK' : null);
     } else if (stagger > 0 && !armoured) {
       enemy.staggerTimer = Math.max(enemy.staggerTimer, stagger);
     }
@@ -1635,13 +1703,22 @@ export class EnemyManager {
         enemy.knockVZ *= damping;
         enemy.knockTimer = Math.max(0, enemy.knockTimer - dt);
       }
-      const hovering = Boolean(enemy.dummy && enemy.dummy.config.hover > 0) || enemy.kind === 'flyer';
+      const hovering = (Boolean(enemy.dummy && enemy.dummy.config.hover > 0) || enemy.kind === 'flyer') && enemy.juggle <= 0 && !enemy.slamming;
+      if (enemy.juggle > 0) enemy.juggle = Math.max(0, enemy.juggle - dt);
+      if (enemy.broken > 0) enemy.broken = Math.max(0, enemy.broken - dt);
       if (!hovering && (enemy.airHeight > 0 || enemy.airVelocity !== 0)) {
-        enemy.airVelocity -= 20 * dt;
+        enemy.airVelocity -= (enemy.juggle > 0 ? JUGGLE_GRAVITY : 20) * dt;
         enemy.airHeight += enemy.airVelocity * dt;
         if (enemy.airHeight <= 0) {
           enemy.airHeight = 0;
           enemy.airVelocity = 0;
+          if (enemy.slamming) {
+            // #15: the slam bounces once and leaves a crater.
+            enemy.slamming = false;
+            enemy.airHeight = 0.02;
+            enemy.airVelocity = 4.2;
+            this.events.onSlamLand?.(enemy);
+          }
         }
       }
       const staggered = enemy.staggerTimer > 0;
@@ -1651,7 +1728,8 @@ export class EnemyManager {
       enemy.attackTimer = Math.max(0, enemy.attackTimer - dt);
       enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
       if (enemy.slowTimer === 0) enemy.slowFactor = 1;
-      if (enemy.staggerTimer <= 0) {
+      // Dummies keep their own idle-based poise regen (updateDummy).
+      if (enemy.staggerTimer <= 0 && !enemy.dummy) {
         enemy.poise = Math.min(enemy.maxPoise, enemy.poise + enemy.maxPoise * 0.22 * dt);
       }
 
@@ -1743,7 +1821,9 @@ export class EnemyManager {
           hazard.radius * 0.55,
         );
         if (playerAlive && distanceXZ(player, hazard.pos) <= hazard.radius) {
-          this.damagePlayer(hazard.damage, hazard.heavy, hazard.pos);
+          this.damagePlayer(hazard.damage, hazard.heavy, hazard.pos, hazard.owner);
+        } else if (playerAlive && distanceXZ(player, hazard.pos) <= hazard.radius + 6) {
+          this.events.onNearMiss?.(hazard.pos, hazard.radius, hazard.owner);
         }
       }
     }

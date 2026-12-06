@@ -232,6 +232,8 @@ export class UI {
   private readonly bossName = byId('boss-name');
   private readonly bossSub = byId('boss-sub');
   private readonly bossFill = byId('boss-fill');
+  private readonly bossBreakFill = byId('boss-break-fill');
+  private lastBossBreak = -1;
   private readonly bossPhase = byId('boss-phase');
   private readonly bossHpText = byId('boss-hp-text');
   private readonly damageLayer = byId('damage-layer');
@@ -1575,6 +1577,14 @@ export class UI {
     }
     const clamped = Math.max(0, Math.min(1, ratio));
     this.bossFill.style.width = `${clamped * 100}%`;
+    // #15 break gauge: poise spent (fills toward a break); flashes while broken.
+    const spent = enemy.broken > 0 ? 1 : 1 - Math.max(0, Math.min(1, enemy.poise / Math.max(1, enemy.maxPoise)));
+    const step = Math.round(spent * 50) / 50;
+    if (step !== this.lastBossBreak) {
+      this.lastBossBreak = step;
+      this.bossBreakFill.style.width = `${step * 100}%`;
+    }
+    this.bossUi.classList.toggle('is-broken', enemy.broken > 0);
     const hpLabel = `${Math.ceil(clamped * 100)}%`;
     if (this.lastBossHp !== hpLabel) {
       this.lastBossHp = hpLabel;

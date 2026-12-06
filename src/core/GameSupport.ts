@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { Enemy } from '../game/Enemies';
+import type { HitWeight } from './events';
 import type { ClassId, HeroId, ShrineId } from '../game/types';
 import { TIDAL_FORMS } from '../game/content';
 
@@ -109,6 +110,8 @@ export interface PendingStrike {
   craterDepth?: number;
   /** Ability id reported on the hit bus (defaults to `strike`). */
   source?: string;
+  /** #15: explicit hit weight (combo steps). */
+  weight?: HitWeight;
 }
 
 export interface PendingArt {

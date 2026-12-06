@@ -7463,3 +7463,47 @@ body.flying .hud-top .zone-lockup {
     font-size: 18px;
   }
 }
+
+/* #15 boss break gauge: a thin bar under the HP. */
+.boss-break {
+  position: relative;
+  height: 3px;
+  width: 100%;
+  margin-top: 3px;
+  background: rgba(3, 10, 12, 0.7);
+  border: 1px solid rgba(207, 216, 230, 0.22);
+}
+.boss-break-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: linear-gradient(90deg, #8fa6c2, #e8f0ff);
+  transition: width 0.2s ease-out;
+}
+.boss-ui.is-broken .boss-break-fill {
+  animation: boss-break-pulse 0.4s ease-in-out infinite alternate;
+}
+@keyframes boss-break-pulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; box-shadow: 0 0 10px rgba(232, 240, 255, 0.8); }
+}
+
+/* #15 lock-on reticle: a small diamond over the locked target. */
+.lock-reticle {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(255, 228, 168, 0.95);
+  box-shadow: 0 0 8px rgba(255, 196, 110, 0.7), inset 0 0 4px rgba(255, 196, 110, 0.5);
+  pointer-events: none;
+  z-index: 6;
+}
+.lock-reticle[hidden] { display: none; }
+
+/* #15 witch time: the world drains of colour while it slows. */
+canvas.witch-time {
+  filter: saturate(0.32) contrast(1.06) brightness(1.04);
+  transition: filter 0.12s ease-out;
+}

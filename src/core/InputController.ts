@@ -169,6 +169,27 @@ export class InputController extends SkillShots {
         case 'interact':
           this.interact();
           break;
+        // #15 action verbs.
+        case 'lockOn':
+          event.preventDefault();
+          this.lockOnPressed();
+          break;
+        case 'dodge':
+          event.preventDefault();
+          this.stopChase('dash');
+          this.performDodge();
+          break;
+        case 'parry':
+          this.performParry();
+          break;
+        case 'moveForward':
+        case 'moveBack':
+        case 'moveLeft':
+        case 'moveRight': {
+          const dir = this.moveActionDir(action);
+          this.directionTap(event.code, dir.x, dir.z);
+          break;
+        }
         case 'gear':
           this.ui.togglePanel('gear');
           break;
@@ -201,6 +222,7 @@ export class InputController extends SkillShots {
 
     const onBlur = (): void => {
       this.keys.clear();
+      this.attackRelease();
       this.orbitDragging = false;
       this.cancelAim();
       this.cancelCharge();
@@ -232,7 +254,14 @@ export class InputController extends SkillShots {
         event.preventDefault();
         return;
       }
+      if (event.button === 1) {
+        // Middle mouse: lock on / off (#15).
+        event.preventDefault();
+        this.lockToggle();
+        return;
+      }
       if (event.button !== 0) return;
+      this.attackPress();
       if (this.mode !== 'playing') return;
       updatePointer(event);
       if (this.aiming) {
@@ -300,6 +329,7 @@ export class InputController extends SkillShots {
     };
 
     const pointerup = (event: PointerEvent): void => {
+      if (event.button === 0) this.attackRelease();
       if (event.button === 2) {
         this.orbitDragging = false;
         if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
@@ -322,6 +352,11 @@ export class InputController extends SkillShots {
     const wheel = (event: WheelEvent): void => {
       if (this.ui.hasOpenPanel()) return;
       event.preventDefault();
+      if (this.lockTarget && this.mode === 'playing') {
+        // While locked the wheel cycles targets (#15).
+        this.cycleLock(event.deltaY > 0 ? 1 : -1);
+        return;
+      }
       this.cameraDistanceTarget = THREE.MathUtils.clamp(
         this.cameraDistanceTarget + Math.sign(event.deltaY) * 0.85,
         6.2,
@@ -460,6 +495,13 @@ export class InputController extends SkillShots {
   }
 
   protected updatePointerAim(): void {
+    const locked = this.lockAimPoint();
+    if (locked) {
+      // Locked on (#15): arts and projectiles aim at the target.
+      this.aimPoint = locked;
+      this.aimMarker.visible = false;
+      return;
+    }
     if (!this.pointerInside || this.ui.hasOpenPanel()) {
       this.aimMarker.visible = false;
       this.renderer.domElement.classList.remove('enemy-hover');

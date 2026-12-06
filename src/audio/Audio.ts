@@ -417,6 +417,28 @@ export class AudioDirector {
     this.noise(out, t + 0.2, 2.6, { type: 'bandpass', f0: 1500, f1: 2600, peak: 0.025, attack: 0.9, q: 1.2 });
   }
 
+  /** #15 perfect dodge: a bright glass chime over a falling hush (witch time). */
+  witchTime(): void {
+    const out = this.beginSfx(1.8, 0);
+    if (!out || !this.engine) return;
+    const t = this.engine.ctx.currentTime + 0.008;
+    this.bell(out, t, midiToFreq(91), 1.4, 0.07, -0.2);
+    this.bell(out, t + 0.06, midiToFreq(98), 1.2, 0.045, 0.25);
+    this.tone(out, t, 1.2, { type: 'sine', f0: 880, f1: 220, peak: 0.04, attack: 0.02, cutoff: 1800 });
+    this.noise(out, t, 1.0, { type: 'bandpass', f0: 4200, f1: 900, peak: 0.03, attack: 0.01, q: 0.8 });
+  }
+
+  /** #15 parry: a metallic ring with a hard transient. */
+  parry(): void {
+    const out = this.beginSfx(1.2, 0);
+    if (!out || !this.engine) return;
+    const t = this.engine.ctx.currentTime + 0.005;
+    this.noise(out, t, 0.08, { type: 'highpass', f0: 2600, f1: 2600, peak: 0.12, attack: 0.002, q: 0.7 });
+    this.bell(out, t, midiToFreq(88), 0.9, 0.08, 0.1);
+    this.bell(out, t + 0.004, midiToFreq(95) * 1.013, 0.7, 0.05, -0.1);
+    this.tone(out, t, 0.25, { type: 'triangle', f0: 1320, f1: 1180, peak: 0.05, attack: 0.002, cutoff: 5200 });
+  }
+
   enemyDeath(): void {
     const out = this.beginSfx(1.4, this.randomPan(0.3));
     if (!out || !this.engine) return;

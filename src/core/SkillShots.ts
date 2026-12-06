@@ -13,7 +13,7 @@ import {
 } from '../game/aimShapes';
 import type { SpellId } from '../game/types';
 import { LAYER } from '../physics/Physics';
-import { AttackMove } from './AttackMove';
+import { ActionVerbs } from './ActionVerbs';
 
 const CHARGE_SPELLS: ReadonlySet<SpellId> = new Set<SpellId>(['zoltraak', 'rasengan', 'thunder']);
 
@@ -47,7 +47,7 @@ const _to = new THREE.Vector3();
  * Charge arts keep hold-to-charge and their preview grows with the charge.
  * Settings → Controls → Cast mode → Quick cast restores cast-on-press.
  */
-export class SkillShots extends AttackMove {
+export class SkillShots extends ActionVerbs {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
   private readonly aimInput: AimInput = {

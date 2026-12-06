@@ -25,6 +25,15 @@ export type ActionId =
   | 'rasengan'
   | 'thunder'
   | 'thunder_charged'
+  | 'roll'
+  | 'backflip'
+  | 'blink'
+  | 'parry'
+  | 'launcher'
+  | 'slam'
+  | 'burst'
+  | 'pierce'
+  | 'dive'
   | `tidal${number}`;
 
 const upper = (clip: string, from: number, windup: number, active: number, recovery: number, extra: Partial<ActionAnim> = {}): ActionAnim => ({
@@ -99,6 +108,21 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // Thunderclap: stomp and point; Honoikazuchi: a low explosive dash.
   thunder: full('Shield_Dash', 0.15, 0.12, 0.1, 0.28, { speed: 1.3 }),
   thunder_charged: full('Sword_Dash', 0.3, 0.2, 0.14, 0.38, { rootLock: true, speed: 1.2 }),
+  // #15 action verbs. Dodges: a forward roll, a backflip (jump + procedural
+  // pitch), the mage's blink (a short guard pose under the afterimage).
+  roll: full('Roll', 0.05, 0.02, 0.3, 0.12, { speed: 1.35 }),
+  backflip: full('NinjaJump_Start', 0.05, 0.02, 0.3, 0.12, { speed: 1.2 }),
+  blink: upper('Sword_Block', 0.1, 0.02, 0.08, 0.16, { speed: 1.6 }),
+  // Parry: the guard snapped up.
+  parry: upper('Sword_Block', 0.12, 0.04, 0.18, 0.2, { speed: 1.5 }),
+  // Launcher: a rising uppercut.
+  launcher: full('Sword_Regular_C', 0.2, 0.1, 0.12, 0.22, { smear: true, speed: 1.6 }),
+  // Combo finishers: overhead slam (craters), starburst, charged pierce.
+  slam: full('Sword_Regular_C', 0.55, 0.22, 0.1, 0.36, { smear: true, speed: 1.15 }),
+  burst: upper('Idle_Torch_Loop', 0.2, 0.18, 0.1, 0.3),
+  pierce: upper('Pistol_Shoot', 0, 0.2, 0.1, 0.3, { pre: { clip: 'Pistol_Aim_Neutral', from: 0, duration: 0.14 } }),
+  // Dive strike from flight.
+  dive: full('Sword_Dash', 0.3, 0.12, 0.14, 0.3, { smear: true, speed: 1.3 }),
   // Tidal forms: a flowing sword kata.
   tidal0: upper('Sword_Regular_A', 0.04, 0.12, 0.1, 0.24, { smear: true }),
   tidal1: full('Sword_Regular_C', 0.5, 0.16, 0.14, 0.3, { smear: true, speed: 1.3 }),

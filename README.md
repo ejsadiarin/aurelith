@@ -50,7 +50,13 @@ npm run preview    # serve the production build
 | `WASD` / click ground | Run (eases in and out; reversing at a sprint skids into a pivot) |
 | Hold `Ctrl` | Walk |
 | Hold `Shift` | Sprint (after the tap-dash) |
-| Click a Hollow | Mark it, then click again to strike |
+| Click a Hollow | Mark it and strike: repeated strikes chain the class combo (Sunblade slash → slash → spin → slam; Dawnsworn bolt → bolt → fan → starburst; Veilrunner shot → shot → double → piercing arrow). Clicks during a swing are buffered for 0.25 s |
+| Hold the click on the 4th hit | Charged finisher (bigger, stronger) |
+| `Space` + attack mid-combo | Launcher: knock the target airborne; keep striking for a 3-hit air combo, the 4th slams it into a crater |
+| Attack while flying | Dive strike onto the target |
+| `V` / `Tab` / middle mouse | Lock on (`V`/`Tab` again or the wheel cycles; middle mouse unlocks). The camera frames both of you; arts and projectiles aim at the target |
+| `Alt` / double-tap a direction | Dodge with i-frames (Mage blinks, Sunblade rolls, Veilrunner backflips). Dodge just before a blow lands for a **perfect dodge**: the world slows to 0.3× for 1.2 s and your next blow crits |
+| `R` | Parry (0.18 s window): staggers the attacker, refunds focus |
 | Click scenery | Break trees, boulders, pillars and cottages |
 | Left-drag after `9` | Draw the path of a Cleave |
 | `1` | Starfall |

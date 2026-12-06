@@ -604,7 +604,8 @@ export class EncounterDirector extends TidalStance {
     return 'Relic';
   }
 
-  protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3): void {
+  protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {
+    void attacker;
     if (!this.pilgrim || this.mode !== 'playing') return;
     if (this.wardTimer > 0 && this.wardHp > 0) {
       const absorbed = Math.min(this.wardHp, amount);

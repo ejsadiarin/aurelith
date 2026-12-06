@@ -567,7 +567,7 @@ export class PlayerController extends CameraDirector {
     this.playerPos.z = moved.z;
     this.resolveVertical(this.groundHere(), dt);
     const heading = Math.atan2(dash.to.x - dash.from.x, dash.to.z - dash.from.z);
-    this.playerFacing = heading;
+    if (!dash.keepFacing) this.playerFacing = heading;
     this.dashEmit -= dt;
     if (this.dashEmit <= 0 && u < 0.92) {
       this.dashEmit = 0.045;

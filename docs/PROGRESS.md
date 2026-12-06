@@ -5,6 +5,44 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #15 Action-combat verbs ✅ (wave 5)
+
+Fights are now expressive, not tab-target:
+- **Lock-on** (`V` / `Tab` / middle mouse; the wheel cycles): a diamond reticle; the camera swings to frame you both; arts and projectiles auto-aim.
+- **Dodge** (`Alt` or double-tap a direction), with 0.25 s i-frames: the Mage blinks, the Sunblade rolls, the Veilrunner backflips.
+- **Perfect dodge:** dodging within 0.12 s of a blow starts **witch time**. The world drops to 0.3× and drains of colour while you keep full speed, and your next blow crits.
+- **Combos:** 4-step class strings with a 0.25 s input buffer and a held, charged finisher:
+  - Sunblade: slash → slash → spin → cratering slam;
+  - Dawnsworn: bolt → bolt → triple fan → starburst;
+  - Veilrunner: shot → shot → double → piercing arrow.
+- **Launchers:** `Space` + attack mid-combo launches the target. A 3-hit air juggle follows, and the 4th hit slams it into a crater. Attacking in flight is a dive strike.
+- **Parry** (`R`, 0.18 s window): staggers the attacker and refunds focus.
+- **Poise breaks:** a 2 s stagger with 1.3× damage taken. Bosses show a break gauge under their HP.
+
+| | |
+|---|---|
+| ![](shots/15/lock-reticle.jpg) lock-on reticle | ![](shots/15/lock-framing.jpg) a target 90° off swung into frame |
+| ![](shots/15/witch-time.jpg) perfect dodge → witch time ([clip](shots/15/perfect-dodge.webp)) | ![](shots/15/parry.jpg) parry staggers the Striker ([clip](shots/15/parry.webp)) |
+| ![](shots/15/bulwark-break.jpg) Bulwark guard break | clips: [Sunblade combo](shots/15/combo-sunblade.webp) · [launcher + juggle + slam](shots/15/launcher-juggle.webp) |
+
+**Verified** (`npm run combat:check` PASS, real keys and clicks, fixed steps)
+- Lock-on works on all 7 dummy types.
+- `Tab` and the wheel cycle targets; a target 90° off swings into frame.
+- All 3 class combos chain from a click; a press 0.15 s early is buffered; a held finisher fires charged.
+- The Flyer stays aloft through the launcher and 3 air hits (hover 7.4 m, peak 14.5 m, never below 9.9 m); the 4th hit slams it into a crater.
+- Perfect dodge: the world runs at 0.29× and the hero at about 1×; a dodge 0.4 s early is not perfect.
+- Parry: the Striker is staggered for 1.8 s.
+- The Bulwark breaks after 3 charged Starfalls.
+- Flight dive works.
+- The Settings rows are present.
+- Unit tests: `tests/combo.test.ts` (8).
+
+Also passing: build, 149 tests, smoke, aim, input, locomotion and enemy checks. Perf tour worst viewpoint: 93 fps.
+
+Fix along the way: #14's general poise regen also refilled training dummies, so a Bulwark could never break. Dummies now use only their own regen.
+
+---
+
 ## #14 The Hollow roster: rigged enemies with real AI ✅ (wave 5)
 
 The Hollows are now rigged, animated foes:
