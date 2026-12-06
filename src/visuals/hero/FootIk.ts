@@ -60,6 +60,8 @@ const PLANT_HEIGHT = 0.06;
 
 export class FootIk {
   private readonly legs: Leg[] = [];
+  /** #17: called when a moving foot plants (side 0 left, 1 right; world toe-ball). */
+  onPlant: ((side: number, at: THREE.Vector3) => void) | null = null;
   private readonly pelvis: THREE.Bone | null;
   private weight = 0;
   private pelvisDrop = 0;
@@ -167,6 +169,8 @@ export class FootIk {
         leg.lock.copy(_b);
         leg.locked = true;
         leg.lockW = 1;
+        // #17: a foot-plant while moving is a footstep.
+        if (!input.idle) this.onPlant?.(leg === this.legs[0] ? 0 : 1, _b);
       }
       const reach = input.idle ? 0.22 : 0.45;
       const dx = leg.lock.x - _b.x;

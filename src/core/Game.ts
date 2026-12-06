@@ -114,6 +114,7 @@ export class Game extends SettingsLayer {
     this.renderHUD(dt, this.inCombat);
     this.updateBossUI();
     this.updateAudioMood();
+    this.audioBridge.update();
   }
 
   protected animate(): void {

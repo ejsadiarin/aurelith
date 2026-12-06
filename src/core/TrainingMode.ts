@@ -112,6 +112,10 @@ export class TrainingMode extends InputController {
         if (this.tidalTimer > 0 && ability !== 'breath') this.exitTidal('released');
         return this.debugCast(ability);
       },
+      audition: (cue) => {
+        this.audio.init();
+        this.audio.cue(cue, { part: 'both', at: this.playerPos });
+      },
       setClass: (classId) => this.startTraining({ classId }),
       currentClass: () => this.pilgrim?.classId ?? 'mage',
       exit: () => this.returnToTitle(),

@@ -89,7 +89,8 @@ and walk beneath the Crownless Arch.
 | `src/combat/HitProbe.ts` | records hit-query shapes for the hitbox overlay |
 | `src/game/*` | content tables, classes, enemies, flight, Pilgrim stats, skills |
 | `src/ui/UI.ts`, `src/ui/Minimap.ts` | DOM HUD, panels, journal, minimap |
-| `src/audio/Audio.ts` | generative score and synthesized spell soundscape |
+| `src/audio/Audio.ts` | generative score (+ #17 combat percussion layer) and the mixer (#17): music/ambience duck stage, hitstop low-pass, SFX gate (impact silence), limiter + analyser meter, 32 voices with priority stealing; cue engine (`cue`, `chargeStart/Level/Stop`); legacy synth casts/impacts kept as a fallback, deduped per task against cues |
+| `src/audio/cues.ts`, `synth.ts`, `spatial.ts`, `src/core/AudioBridge.ts` | #17: per-ability `AudioCue` table (charge · release · impact · tail; samples + synth layers; ±4 % pitch, no repeats; weights heavy/cataclysm), synth primitives (sub, whoosh, crunch, zap, bell, splash), PannerNode spatial helpers (HRTF/equal-power, inverse rolloff for 768 m, air absorption), the bus bridge (cast → release at the hero, hit → impact at the contact, kill/worldDamage/windup tells positional, foot-plant footsteps by surface); CC0 Kenney samples in `public/assets/audio/sfx/` (1.46 MB, fetched after the first gesture) |
 | `src/assets/AssetManifest.ts`, `src/assets/AssetLoader.ts` | asset registry and loader (GLTF/meshopt/Draco/KTX2/HDR/audio), groups, cache, fallbacks |
 | `public/assets/*` | committed, optimized CC0 assets (see `ASSETS.md`, sources in `docs/ASSET_SOURCES.md`) |
 | `scripts/assets/*` | `optimize.ts`, `inspect.ts`, `itch-download.ts`, `kenney-download.ts`, `build-hero.ts` (`npm run assets:hero`) |
@@ -228,6 +229,11 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   through real Starfalls (also in `npm run smoke`). `ENEMY_ONLY=roster,feet,desync,windup,death,tokens,perf,siege`.
   Assets: `npm run assets:hollow`. `__a.hollow.{list,feet,fx,kit,force,hold,hit,drive}`, `__a.siege.{begin,state,at}`,
   `__a.spawnEnemy(kind)` with `husk|vanguard|archer|flyer|wisp|golem|warden`.
+- Audio (#17): `npm run audio:check` (production preview, real WebAudio, Training Grounds): payload ≤ 6 MB, the sample
+  library loads after the first gesture, every cue auditions (Training panel → Audio audition), Hollow Purple and
+  Honoikazuchi duck music/ambience to −10 dB with the 75 ms SFX gate and music low-pass (bus-gain log printed), a source to
+  the camera's left is heard on the left (stereo-side maths + an offline PannerNode render), 120 cues in 3 s stay ≤ 32 voices
+  with the limiter peak < 0 dBFS, mute silences the output. `tests/audio.test.ts`. `__a.audio.{state,cues,cue,side,resetMeter,init}`.
 - VFX (#16): `npm run vfx:check` (production preview, GPU, Training Grounds): a contact sheet of 13 signature arts at four beats
   (anticipation, release, impact, dissipation) → `docs/shots/16/contact-sheet.jpg`; 100 casts leave renderer geometries /
   textures / programs and scene materials / objects flat; a Medium-preset stress test (an art every 120 ms for 6 s, fps cap

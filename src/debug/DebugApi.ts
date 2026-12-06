@@ -72,6 +72,8 @@ export interface AurelithDebugApi {
   readonly scatter: ReturnType<Game['debugScatter']>;
   /** Emberwick (#24): `props()`, `villagers()`, `restore()`, `alarm(x, z)`, `centre`. */
   readonly village: ReturnType<Game['debugVillage']>;
+  /** Audio (#17): `state()` (voices, peak dB, bus log, samples), `cues()`, `cue(id, part, at)`, `side(x, y, z)`. */
+  readonly audio: ReturnType<Game['debugAudio']>;
   /** VFX (#16): `stats()` → geometries, textures, programs, scene materials, objects. */
   readonly vfx: ReturnType<Game['debugVfx']>;
   /** Hollow roster (#14): `list()`, `feet(id)`, `fx()`, `kit()`, `force(id, phase)`, `hold(on)`. */
@@ -138,6 +140,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get village() {
       return game.debugVillage();
+    },
+    get audio() {
+      return game.debugAudio();
     },
     get vfx() {
       return game.debugVfx();

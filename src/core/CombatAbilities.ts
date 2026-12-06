@@ -671,6 +671,7 @@ export class CombatAbilities extends PlayerController {
     }
     this.cancelCleave();
     this.chargeState.begin(spell);
+    this.audio.chargeStart(spell);
     this.mage.setCharge(spell, 0);
     this.castKind = spell === 'rasengan' ? 'bolt' : 'beam';
     this.castTimer = 0.42;
@@ -695,6 +696,7 @@ export class CombatAbilities extends PlayerController {
     if (!spell) return;
     const ratio = this.chargeState.update(dt);
     this.mage.setCharge(spell, ratio);
+    this.audio.chargeLevel(ratio);
     this.mage.root.updateMatrixWorld(true);
     const at = this.mage.staffOrb.getWorldPosition(_vecA);
     const radius = spell === 'rasengan' ? 0.28 + ratio * 1.5 : 0.16 + ratio * 0.3;
@@ -720,6 +722,8 @@ export class CombatAbilities extends PlayerController {
     const spell = this.chargeState.spell;
     const ratio = this.chargeState.ratio;
     this.chargeState.reset();
+    this.audio.chargeStop(true);
+    this.lastChargeRatio = ratio;
     this.vfx.setChargeOrb(spell, null, 0, 0);
     if (!this.executeChargedSpell(spell, ratio)) {
       this.ui.setCharge(null);
@@ -729,6 +733,7 @@ export class CombatAbilities extends PlayerController {
   }
 
   protected cancelCharge(): void {
+    this.audio.chargeStop(false);
     const spell = this.chargeState.cancel();
     this.mage.setCharge(null);
     if (!spell) return;

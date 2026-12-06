@@ -1,3 +1,6 @@
+import { CUE_IDS, footSurface } from '../audio/cues';
+import { stereoSide } from '../audio/spatial';
+import { AudioBridge } from './AudioBridge';
 import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
 import { EMBERWICK } from '../world/village/Emberwick';
 import * as THREE from 'three';
@@ -72,6 +75,9 @@ export class GameBase {
   protected contactShadows!: ContactShadows;
   protected ui!: UI;
   protected pilgrim: Pilgrim | null = null;
+  protected audioBridge!: AudioBridge;
+  /** #17: the charge ratio of the last released charged art (read by its cast cue). */
+  protected lastChargeRatio = 0;
 
   protected playerPos = new THREE.Vector3();
   protected playerFacing = Math.PI;
@@ -325,6 +331,7 @@ export class GameBase {
       onPlayerHit: (amount, heavy, source, attacker) => this.onPlayerHit(amount, heavy, source, attacker),
       onNearMiss: (source, radius) => this.onNearMiss(source, radius),
       onSlamLand: (enemy) => this.onSlamLand(enemy),
+      onWindup: (enemy) => this.audioBridge?.tell(enemy.pos),
       onEnemyDamaged: (enemy, amount, crit) => this.onEnemyDamaged(enemy, amount, crit),
       onEnemyDeath: (enemy) => this.onEnemyDeath(enemy),
       onGroupCleared: (groupId) => this.onGroupCleared(groupId),
@@ -332,6 +339,31 @@ export class GameBase {
       onSoulArrive: (enemy) => this.onSoulArrive(enemy),
       onWallSplat: () => this.impactFrame('hit', '#ffd27a'),
     });
+
+    // #17: combat bus → positional audio cues.
+    this.audioBridge = new AudioBridge({
+      audio: this.audio,
+      events: this.events,
+      camera: this.camera,
+      playerPos: this.playerPos,
+      classId: () => this.pilgrim?.classId ?? 'mage',
+      takeChargeRatio: () => {
+        const r = this.lastChargeRatio;
+        this.lastChargeRatio = 0;
+        return r;
+      },
+    });
+    this.disposers.push(() => this.audioBridge.dispose());
+    let lastStep = 0;
+    this.mage.onFootPlant = (_side, at) => {
+      const now = performance.now();
+      if (now - lastStep < 140 || this.mode !== 'playing') return;
+      lastStep = now;
+      const terrain = this.world.heightAt(at.x, at.z);
+      const onDeck = this.playerPos.y > terrain + 0.12;
+      const surface = footSurface(regionAt(at.x, at.z, terrain).id, onDeck, this.trainingRun);
+      this.audio.cue(`step:${surface}`, { at, gain: this.playerSpeed > 6 ? 1.25 : 0.9 });
+    };
 
     this.ui = new UI({
       // Title buttons are user gestures: enter immersive fullscreen there (#32).
@@ -934,6 +966,29 @@ export class GameBase {
 
   /** Emberwick (#24): the village's props, villagers, restore and alarms. */
   /** #14 Hollow roster: AI phases, tokens, feet, death FX, the kit. */
+  /** #17: audio cues, metering, ducking log, spatial side check. */
+  debugAudio(): {
+    state: () => ReturnType<AudioDirector['debugState']>;
+    cues: () => string[];
+    cue: (id: string, part?: 'release' | 'impact' | 'both', at?: { x: number; y: number; z: number }) => boolean;
+    resetMeter: () => void;
+    side: (x: number, y: number, z: number) => number;
+    init: () => void;
+  } {
+    return {
+      init: () => this.audio.init(),
+      state: () => this.audio.debugState(),
+      cues: () => [...CUE_IDS],
+      cue: (id, part = 'both', at) => this.audio.cue(id, { part, at }),
+      resetMeter: () => this.audio.resetMeter(),
+      side: (x, y, z) => {
+        const fwd = this.camera.getWorldDirection(new THREE.Vector3());
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+        return stereoSide(this.camera.position, fwd, up, { x, y, z });
+      },
+    };
+  }
+
   /** #16: GPU memory and scene material counts (allocation-stability checks). */
   debugVfx(): { kit: (visible: boolean) => void; clear: () => void; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
     return {
@@ -1227,6 +1282,8 @@ export class GameBase {
   /** Per-entity hero hitstop (#6); the camera keeps moving at real dt. */
   freezeHero(seconds: number): void {
     this.heroFreeze = Math.max(this.heroFreeze, seconds);
+    // #17: long hitstops muffle the music (the time-stop feel).
+    if (seconds >= 0.06) this.audio.muffleMusic(seconds * 2.5);
   }
 
   /** Legacy call-site bridge: route cast-level flourishes through profiles. */

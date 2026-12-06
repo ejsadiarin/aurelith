@@ -5,6 +5,37 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #17 Audio overhaul: per-ability cues, spatial mix, ducking, footsteps ✅ (wave 5)
+
+Every art now has its own sound: **charge → release → impact → tail**, built from CC0 samples mixed with synthesized layers.
+- **Cue table** (`src/audio/cues.ts`): 49 cues.
+  - Covered: all 13 arts, the 11 Tidal forms, the three class basics, charged Zoltraak, Honoikazuchi, dash, dodge, parry, launcher, slam, jump, land, destruction (wood, stone, creak, collapse), enemy hit/tell/death, footsteps on 4 surfaces, and UI.
+  - Each play varies pitch by ±4 % and never repeats the same sample twice in a row.
+  - Rasengan, Zoltraak and Thunder have rising charge loops that follow the charge ratio.
+- **Samples:** 92 Kenney CC0 Ogg files (1.46 MB). They are fetched lazily after the first gesture, and every file is listed in `ASSETS.md`. The synth layers (sub, whoosh, crunch, zap, bell, splash) cover water and magic.
+- **Mixer** (`src/audio/Audio.ts`):
+  - Buses: music and ambience → duck stage; music → hitstop low-pass; SFX → gate; then a limiter and an analyser meter.
+  - At most 32 voices, with priority stealing.
+  - Hollow Purple and Honoikazuchi duck music and ambience to −10 dB, cut SFX for 75 ms (impact silence) and muffle the music.
+- **Spatial:** world sounds play through PannerNodes (HRTF on High, equal-power otherwise), with the listener on the camera. Volume rolls off over the 768 m map, and distant sounds lose their highs (air absorption).
+- **Bus bridge** (`src/core/AudioBridge.ts`): casts play their release at the hero, hits play their impact at the contact point, and kills, world damage and enemy windup tells are positional. Footsteps follow the foot-IK plant events, by surface (grass, stone, dirt, wood decks).
+- **Music:** a combat percussion layer (frame-drum toms and a brushed rim) joins the heartbeat in combat and plays denser for the boss.
+- **Training Grounds:** a new **Audio audition** fold plays every cue. Debug API: `__a.audio`.
+
+**Verified:** `npm run audio:check`:
+- payload 1.46 MB;
+- all 49 cues audition;
+- both cataclysm cues duck to −10 dB and recover, with the SFX gate at −80 dB;
+- an attacker on the camera's left is heard on the left (side −0.60; offline PannerNode L 0.129 > R 0.025);
+- 120 cues in 3 s hold ≤ 32 voices with the limiter peak at −1.4 dBFS;
+- mute gives −103 dBFS.
+
+Unit tests 159/159, smoke PASS, vfx PASS, locomotion PASS. Perf tour worst 91 fps (unchanged).
+
+`combat:check` exposed a test-harness flake: the Flyer drifts out of reach during the cooldown wait. The check now re-closes before the launch, and the launcher input is buffered (Space then attack stays armed for 0.8 s until the next blow).
+
+---
+
 ## #16 VFX overhaul: shader library, pooled primitives, rebuilt signature arts ✅ (wave 5)
 
 Spells now read as **anticipation → release → impact → dissipation**. They are built from shaped meshes with scrolling noise and hard-edged erosion, not only flashes and particles.

@@ -1,0 +1,144 @@
+/**
+ * Audio check (#17), production preview, Training Grounds, real WebAudio:
+ *  - the CC0 sample library loads (payload ≤ 6 MB on disk), every cue auditions
+ *  - every ability has a cue with release + impact; charge arts have risers
+ *  - ducking + impact silence on Hollow Purple and Honoikazuchi: the logged
+ *    music/ambience bus gain dips ≥ 8 dB and recovers; the SFX gate closes
+ *  - positional: a source to the camera's left is heard on the left (the
+ *    stereo-side maths, and a real PannerNode rendered offline: L > R)
+ *  - stress: 120 cues in 3 s never exceed 32 voices; limiter peak < 0 dBFS
+ *  - mute: with Settings → Audio → Muted, the output stays silent
+ *
+ *   npm run audio:check      # previews dist/ (run `npm run build` first)
+ */
+import { readdirSync, statSync } from 'node:fs';
+import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+
+interface AudioState {
+  running: boolean;
+  voices: number;
+  maxVoices: number;
+  peakDb: number;
+  cues: number;
+  samples: { state: string; families: number; buffers: number; bytes: number };
+  busLog: { t: number; music: number; ambience: number; sfx: number; lowpass: number }[];
+}
+
+let failed = false;
+const ok = (m: string): void => console.log(`ok   ${m}`);
+const fail = (m: string): void => {
+  failed = true;
+  console.log(`FAIL ${m}`);
+};
+
+const dir = 'public/assets/audio/sfx';
+const files = readdirSync(dir).filter((f) => f.endsWith('.ogg'));
+const bytes = files.reduce((sum, f) => sum + statSync(`${dir}/${f}`).size, 0);
+if (bytes <= 6 * 1024 * 1024) ok(`audio payload ${(bytes / 1024 / 1024).toFixed(2)} MB in ${files.length} CC0 Ogg files (≤ 6 MB)`);
+else fail(`audio payload ${(bytes / 1024 / 1024).toFixed(2)} MB > 6 MB`);
+
+const preview = await startPreview(4199);
+const browser = await launchChromium(false);
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = captureErrors(page);
+const state = (): Promise<AudioState> => debug<AudioState>(page, '__a.audio.state()');
+try {
+  await openGame(page, preview.url, 'play=1&training=1&seed=17&debug=1');
+  await waitForPlaying(page);
+  await page.mouse.click(640, 360);
+  await debug(page, `(() => { __a.settings.set('audio.muted', false); __a.audio.init(); })()`);
+  let s = await state();
+  for (let i = 0; i < 60 && (!s.running || s.samples.state === 'loading' || s.samples.state === 'idle'); i++) {
+    await page.waitForTimeout(250);
+    s = await state();
+  }
+  if (s.running && s.samples.state === 'ready') ok(`WebAudio running; samples ${s.samples.buffers} buffers in ${s.samples.families} families (${(s.samples.bytes / 1024).toFixed(0)} KB fetched lazily after the first gesture)`);
+  else fail(`audio not ready: running ${s.running}, samples ${s.samples.state}`);
+
+  // Audition every cue (the Training Grounds fold plays the same call).
+  const ids = await debug<string[]>(page, '__a.audio.cues()');
+  const silent: string[] = [];
+  for (const id of ids) {
+    const played = await debug<boolean>(page, `__a.audio.cue('${id}', 'both')`);
+    if (!played) silent.push(id);
+    await page.waitForTimeout(60);
+  }
+  if (silent.length === 0) ok(`audition: all ${ids.length} cues play (Training Grounds → Audio audition)`);
+  else fail(`cues that did not play: ${silent.join(', ')}`);
+  await page.waitForTimeout(2500);
+
+  // Ducking + impact silence.
+  for (const id of ['purple', 'honoikazuchi']) {
+    await page.waitForTimeout(2200);
+    const t0 = (await state()).busLog.at(-1)?.t ?? 0;
+    await debug(page, `__a.audio.cue('${id}', 'impact')`);
+    await page.waitForTimeout(1900);
+    const log = (await state()).busLog.filter((e) => e.t >= t0);
+    const minMusic = Math.min(...log.map((e) => e.music));
+    const minSfx = Math.min(...log.map((e) => e.sfx));
+    const minLp = Math.min(...log.map((e) => e.lowpass));
+    const end = log.at(-1)!;
+    const curve = log.filter((_, i) => i % 30 === 0).map((e) => `${(e.t - t0).toFixed(2)}s ${e.music}dB`).join(' · ');
+    if (minMusic <= -8 && end.music > -1.5 && minSfx <= -40) ok(`${id}: music/ambience duck to ${minMusic} dB and recover (${end.music} dB); SFX gate ${minSfx} dB (impact silence); music low-pass ${minLp} Hz · curve ${curve}`);
+    else fail(`${id}: duck ${minMusic} dB, end ${end.music} dB, sfx gate ${minSfx} dB`);
+  }
+
+  // Positional: the game's stereo-side maths, then a real panner rendered offline.
+  const side = await debug<number>(page, `(() => {
+    const p = __a.state().player.pos;
+    __a.camera({ x: p.x, y: p.y + 3, z: p.z + 8 }, { x: p.x, y: p.y + 1, z: p.z });
+    return __a.audio.side(p.x - 6, p.y + 1, p.z + 2);
+  })()`);
+  // A string, so the bundler's helpers never leak into the page.
+  const offline = await page.evaluate<{ l: number; r: number }>(`(async () => {
+    const ctx = new OfflineAudioContext(2, 4800, 48000);
+    const osc = ctx.createOscillator();
+    const panner = ctx.createPanner();
+    panner.panningModel = 'equalpower';
+    panner.positionX.value = -5; // listener at the origin facing -z: -x is its left
+    panner.positionZ.value = -2;
+    osc.connect(panner).connect(ctx.destination);
+    osc.start();
+    const out = await ctx.startRendering();
+    let l = 0, r = 0;
+    const a = out.getChannelData(0), b = out.getChannelData(1);
+    for (let i = 0; i < a.length; i++) { l += a[i] * a[i]; r += b[i] * b[i]; }
+    return { l: Math.sqrt(l / a.length), r: Math.sqrt(r / b.length) };
+  })()`);
+  await debug(page, '__a.clearCamera()');
+  if (side < -0.3 && offline.l > offline.r * 2) ok(`positional: an attacker to the camera's left is on the left (side ${side.toFixed(2)}); offline PannerNode L ${offline.l.toFixed(3)} > R ${offline.r.toFixed(3)}`);
+  else fail(`positional: side ${side.toFixed(2)}, offline L ${offline.l.toFixed(3)} R ${offline.r.toFixed(3)}`);
+
+  // Stress: voices and the limiter.
+  await debug(page, '__a.audio.resetMeter()');
+  let maxVoices = 0;
+  const mix = ['purple', 'honoikazuchi', 'starfall', 'rasengan', 'basic:warrior', 'enemy:hit', 'tidal:9', 'destroy:collapse'];
+  for (let i = 0; i < 40; i++) {
+    await debug(page, `(() => { for (let k = 0; k < 3; k++) __a.audio.cue('${mix[i % mix.length]}', 'both', { x: ${(i % 7) - 3}, y: 1, z: ${20 + (i % 5)} }); })()`);
+    await page.waitForTimeout(75);
+    maxVoices = Math.max(maxVoices, (await state()).voices);
+  }
+  await page.waitForTimeout(1500);
+  s = await state();
+  if (maxVoices <= 32 && s.peakDb < 0) ok(`stress: 120 cues in 3 s → at most ${maxVoices} voices (≤ 32, priority stealing); limiter output peak ${s.peakDb} dBFS (< 0)`);
+  else fail(`stress: ${maxVoices} voices, peak ${s.peakDb} dBFS`);
+
+  // Mute.
+  await debug(page, `(() => { __a.settings.set('audio.muted', true); })()`);
+  await page.waitForTimeout(800);
+  await debug(page, '__a.audio.resetMeter()');
+  await debug(page, `__a.audio.cue('purple', 'both')`);
+  await page.waitForTimeout(900);
+  s = await state();
+  if (s.peakDb < -60) ok(`muted: Purple at full tilt peaks at ${s.peakDb === null || !Number.isFinite(s.peakDb) ? '−∞' : s.peakDb} dBFS`);
+  else fail(`muted output still at ${s.peakDb} dBFS`);
+  await debug(page, `__a.settings.set('audio.muted', false)`);
+
+  const real = errors.filter((e) => !/favicon|ERR_ABORTED/.test(e));
+  if (real.length) fail(`console errors: ${real.slice(0, 3).join(' | ')}`);
+} finally {
+  await closeBrowser(browser);
+  await preview.stop();
+}
+console.log(failed ? 'AUDIO FAIL' : 'AUDIO PASS');
+process.exit(failed ? 1 : 0);

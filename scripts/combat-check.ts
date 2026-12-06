@@ -237,9 +237,23 @@ async function main(): Promise<void> {
       for (let i = 0; i < 40 && (await verbs()).combo.index < 0; i++) await step(1);
       await ready();
       await step(4);
+      // The Flyer's AI drifts while the cooldown runs: step back into reach first.
+      await debug(page, `(() => { const f = __a.state().enemies.find((e) => e.id === ${id}); if (f) __a.teleport(f.pos.x, f.pos.z + 1.6); })()`);
+      await step(2);
+      const preLaunch = await verbs();
       await page.keyboard.press('Space');
-      await debug(page, '(__a.verbs.press(), __a.verbs.release())');
+      const postSpace = await debug<{ player: { pos: { y: number } } }>(page, '__a.state()');
+      const pressed = await debug(page, '(() => { const r = __a.verbs.press(); __a.verbs.release(); return r; })()');
+      if (process.env.COMBAT_DIAG) console.log('press', pressed, JSON.stringify(await debug(page, '(() => { const s = __a.state(); return { mode: s.mode, cd: s.cooldowns.bolt, player: s.player }; })()')).slice(0, 700));
+      if (process.env.COMBAT_DIAG) console.log('pre-launch', JSON.stringify({ combo: preLaunch.combo, lock: (preLaunch as unknown as { lock: unknown }).lock, y: postSpace.player.pos.y, focus: await page.evaluate('document.activeElement && document.activeElement.tagName + "#" + document.activeElement.id + "." + document.activeElement.className') }));
       for (let i = 0; i < 30 && (await verbs()).air.launches < 1; i++) await step(1);
+      if (process.env.COMBAT_DIAG) {
+        const v = await verbs();
+        const st = await debug<{ player: { pos: { x: number; y: number; z: number } } }>(page, '__a.state()');
+        const f = await foe(id);
+        const chase = await debug(page, '__a.aim.state().chase');
+        console.log('post-wait', JSON.stringify({ combo: v.combo, last: (v as unknown as { last: unknown }).last, air: v.air, hero: st.player.pos, foe: f, chase }));
+      }
       const frames: Buffer[] = [];
       let low = Number.POSITIVE_INFINITY;
       let peak = 0;

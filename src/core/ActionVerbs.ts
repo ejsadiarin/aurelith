@@ -81,6 +81,8 @@ export class ActionVerbs extends AttackMove {
   private parryCount = 0;
 
   private sinceJumpPress = Number.POSITIVE_INFINITY;
+  /** Seconds the buffered launcher stays armed (Space + attack, #15). */
+  private launchArmed = 0;
   private airTarget: Enemy | null = null;
   private airHits = 0;
   private launches = 0;
@@ -111,6 +113,7 @@ export class ActionVerbs extends AttackMove {
     this.parryWindowTimer = Math.max(0, this.parryWindowTimer - dt);
     this.parryCooldown = Math.max(0, this.parryCooldown - dt);
     this.sinceJumpPress += dt;
+    this.launchArmed = Math.max(0, this.launchArmed - dt);
     if (this.witchTimer > 0) {
       this.witchTimer = Math.max(0, this.witchTimer - dt);
       if (this.witchTimer === 0) this.renderer.domElement.classList.remove('witch-time');
@@ -322,7 +325,7 @@ export class ActionVerbs extends AttackMove {
     } else {
       this.vfx.stepTrail(from, color);
     }
-    this.audio.dash();
+    this.audio.cue('dodge', { at: this.playerPos });
     this.fovKick = Math.min(9, this.fovKick + 2.4);
     return true;
   }
@@ -410,6 +413,9 @@ export class ActionVerbs extends AttackMove {
   /** Attack button pressed/released (left mouse on a target): drives the charged finisher. */
   protected attackPress(): void {
     this.attackHeld = true;
+    // Space then attack arms the launcher until the next blow lands, even if
+    // the hero first has to close in (input buffering, not a frame-perfect window).
+    if (this.sinceJumpPress <= VERBS.launcherWindow) this.launchArmed = 0.8;
   }
 
   protected attackRelease(): void {
@@ -453,7 +459,8 @@ export class ActionVerbs extends AttackMove {
     }
     // Launcher: Space + attack during an open combo.
     const comboOpen = this.combo.index >= 0 && this.combo.since <= COMBO_TUNING.window;
-    if (comboOpen && this.sinceJumpPress <= VERBS.launcherWindow && !target.isBoss && this.airTarget !== target) {
+    if (comboOpen && (this.sinceJumpPress <= VERBS.launcherWindow || this.launchArmed > 0) && !target.isBoss && this.airTarget !== target) {
+      this.launchArmed = 0;
       return this.launcher(target, facing, rawDamage, cls);
     }
 
@@ -812,6 +819,7 @@ export class ActionVerbs extends AttackMove {
     this.critArmed = false;
     this.parryWindowTimer = 0;
     this.parryCooldown = 0;
+    this.launchArmed = 0;
     this.airTarget = null;
     this.airHits = 0;
   }

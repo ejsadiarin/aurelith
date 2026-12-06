@@ -1,0 +1,357 @@
+/**
+ * Per-ability audio cues (#17): a data table, no switch chains. Each cue has
+ * layers (charge loop, release, impact, tail) that mix CC0 samples (Kenney,
+ * `public/assets/audio/sfx/`) with synthesized sub-bass, whooshes, crunch and
+ * bells. The player randomises pitch (±4 %), sample choice and gain per play.
+ */
+
+/** Sample families shipped in `public/assets/audio/sfx/<family>_<n>.ogg`. */
+export const SAMPLE_FAMILIES = {
+  punch_heavy: 4,
+  punch: 4,
+  soft_heavy: 3,
+  hit_light: 4,
+  stone: 4,
+  wood_heavy: 3,
+  wood_crack: 3,
+  glass: 3,
+  metal: 3,
+  bell: 2,
+  step_grass: 5,
+  step_stone: 5,
+  step_dirt: 5,
+  step_wood: 4,
+  cloth: 4,
+  blade: 3,
+  slice: 2,
+  creak: 3,
+  boom: 4,
+  sub_boom: 2,
+  field: 3,
+  laser_large: 3,
+  laser_small: 3,
+  thruster: 1,
+  spin_loop: 1,
+  hum_loop: 1,
+  slime: 1,
+  ui_click: 2,
+  ui_select: 2,
+  ui_ready: 1,
+  ui_error: 2,
+  ui_chime: 2,
+} as const;
+
+export type SampleFamily = keyof typeof SAMPLE_FAMILIES;
+
+/** Families the combat group loads lazily (everything but UI and steps loads with it). */
+export const COMBAT_FAMILIES = (Object.keys(SAMPLE_FAMILIES) as SampleFamily[]).filter(
+  (f) => !f.startsWith('ui_') && !f.startsWith('step_'),
+);
+
+export type SynthLayer =
+  /** Sine drop for sub-bass punch (40–60 Hz region). */
+  | { k: 'sub'; f0: number; f1: number; dur: number; peak: number; at?: number }
+  /** Band-passed noise sweep: whooshes and air. */
+  | { k: 'whoosh'; f0: number; f1: number; dur: number; peak: number; q?: number; at?: number }
+  /** Saturated low noise: crunch and rumble. */
+  | { k: 'crunch'; f0: number; f1: number; dur: number; peak: number; at?: number }
+  /** A pitched sweep (energy, zaps); `drive` saturates it. */
+  | { k: 'zap'; wave: OscillatorType; f0: number; f1: number; dur: number; peak: number; drive?: boolean; at?: number }
+  | { k: 'bell'; midi: number; dur: number; peak: number; at?: number }
+  /** Water: a splash body plus a short bubble chirp. */
+  | { k: 'splash'; f0: number; dur: number; peak: number; at?: number };
+
+export interface SampleLayer {
+  family: SampleFamily;
+  gain: number;
+  rate?: number;
+  at?: number;
+}
+
+export interface CueLayer {
+  samples?: SampleLayer[];
+  synth?: SynthLayer[];
+}
+
+export interface ChargeLayer {
+  /** Looping sample under the riser, or none (synth only). */
+  loop?: SampleFamily;
+  /** Riser frequency at ratio 0 and 1. */
+  f0: number;
+  f1: number;
+  gain: number;
+}
+
+export interface AudioCue {
+  release: CueLayer;
+  impact?: CueLayer;
+  tail?: CueLayer;
+  charge?: ChargeLayer;
+  /** Voice priority: big arts are never stolen by small hits. */
+  priority: number;
+  /** Cataclysm cues duck the music and cut SFX for the impact-silence beat. */
+  weight?: 'light' | 'heavy' | 'cataclysm';
+}
+
+const WATER_RELEASE = (pitch: number, swish: number): CueLayer => ({
+  samples: [{ family: 'cloth', gain: 0.5, rate: 1.3 * pitch }],
+  synth: [
+    { k: 'whoosh', f0: 500 * pitch, f1: 2600 * pitch, dur: 0.32 * swish, peak: 0.09, q: 1.2 },
+    { k: 'splash', f0: 900 * pitch, dur: 0.35 * swish, peak: 0.07, at: 0.05 },
+  ],
+});
+
+const WATER_IMPACT = (pitch: number, big: number): CueLayer => ({
+  samples: [{ family: 'soft_heavy', gain: 0.55 * big, rate: 0.9 * pitch }, { family: 'slime', gain: 0.25 * big, rate: 1.4 * pitch }],
+  synth: [
+    { k: 'splash', f0: 600 * pitch, dur: 0.55 * big, peak: 0.12 * big },
+    { k: 'sub', f0: 90, f1: 45, dur: 0.3 * big, peak: 0.12 * big },
+  ],
+});
+
+/** The eleven Water Forms: one family, each its own pitch, length and weight. */
+const TIDAL: AudioCue[] = [
+  [1.0, 1.0, 0.9], // First: Water Surface Slash
+  [0.85, 1.3, 1.1], // Second: Water Wheel
+  [1.12, 1.4, 0.8], // Third: Flowing Dance
+  [1.05, 0.8, 1.0], // Fourth: Striking Tide
+  [1.25, 1.6, 0.6], // Fifth: Blessed Rain
+  [0.8, 1.5, 1.2], // Sixth: Whirlpool
+  [1.18, 0.6, 1.0], // Seventh: Drop Ripple Thrust
+  [0.72, 1.2, 1.35], // Eighth: Waterfall Basin
+  [1.08, 1.3, 1.0], // Ninth: Splashing Water Flow
+  [0.66, 1.8, 1.6], // Tenth: Constant Flux (dragon)
+  [1.3, 0.5, 0.7], // Eleventh: Dead Calm
+].map(([pitch, swish, big], i) => ({
+  release: WATER_RELEASE(pitch, swish),
+  impact: WATER_IMPACT(pitch, big),
+  tail: i === 9 ? { synth: [{ k: 'whoosh', f0: 300, f1: 120, dur: 1.4, peak: 0.07, q: 0.6 }] } : undefined,
+  priority: i === 9 ? 3 : 2,
+  weight: i === 9 ? 'heavy' : 'light',
+}));
+
+export const CUES: Record<string, AudioCue> = {
+  // ---- basics per class ------------------------------------------------
+  'basic:mage': {
+    release: { samples: [{ family: 'laser_small', gain: 0.35, rate: 1.25 }], synth: [{ k: 'bell', midi: 86, dur: 0.5, peak: 0.05, at: 0.06 }] },
+    impact: { samples: [{ family: 'hit_light', gain: 0.6 }], synth: [{ k: 'sub', f0: 120, f1: 60, dur: 0.16, peak: 0.08 }] },
+    priority: 1,
+  },
+  'basic:warrior': {
+    release: { samples: [{ family: 'blade', gain: 0.55 }], synth: [{ k: 'whoosh', f0: 300, f1: 2400, dur: 0.22, peak: 0.08, q: 1.1 }] },
+    impact: { samples: [{ family: 'punch', gain: 0.8 }, { family: 'slice', gain: 0.4 }], synth: [{ k: 'sub', f0: 110, f1: 50, dur: 0.2, peak: 0.12 }] },
+    priority: 1,
+  },
+  'basic:ranger': {
+    release: { samples: [{ family: 'cloth', gain: 0.35, rate: 1.6 }], synth: [{ k: 'whoosh', f0: 1800, f1: 600, dur: 0.18, peak: 0.07, q: 2 }] },
+    impact: { samples: [{ family: 'wood_crack', gain: 0.5, rate: 1.3 }], synth: [{ k: 'sub', f0: 140, f1: 70, dur: 0.12, peak: 0.07 }] },
+    priority: 1,
+  },
+  // ---- arts ----------------------------------------------------------------
+  bolt: {
+    release: { samples: [{ family: 'laser_small', gain: 0.4 }], synth: [{ k: 'bell', midi: 86, dur: 0.6, peak: 0.07, at: 0.1 }] },
+    impact: { samples: [{ family: 'hit_light', gain: 0.6 }], synth: [{ k: 'sub', f0: 120, f1: 55, dur: 0.18, peak: 0.08 }] },
+    priority: 1,
+  },
+  starfall: {
+    release: { synth: [{ k: 'zap', wave: 'triangle', f0: 1400, f1: 220, dur: 0.85, peak: 0.06 }, { k: 'whoosh', f0: 2400, f1: 300, dur: 0.9, peak: 0.08, q: 0.9 }] },
+    impact: {
+      samples: [{ family: 'boom', gain: 0.9 }, { family: 'stone', gain: 0.6, rate: 0.8, at: 0.04 }],
+      synth: [{ k: 'sub', f0: 70, f1: 32, dur: 0.9, peak: 0.24 }, { k: 'crunch', f0: 900, f1: 120, dur: 0.6, peak: 0.08 }],
+    },
+    tail: { samples: [{ family: 'stone', gain: 0.35, rate: 0.7, at: 0.25 }], synth: [{ k: 'crunch', f0: 400, f1: 80, dur: 1.6, peak: 0.05, at: 0.12 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  nova: {
+    release: { samples: [{ family: 'field', gain: 0.5, rate: 0.8 }], synth: [{ k: 'bell', midi: 62, dur: 1.4, peak: 0.06 }, { k: 'bell', midi: 69, dur: 1.2, peak: 0.04, at: 0.08 }] },
+    impact: { samples: [{ family: 'glass', gain: 0.45, rate: 0.9 }], synth: [{ k: 'sub', f0: 74, f1: 31, dur: 0.9, peak: 0.18 }, { k: 'whoosh', f0: 1600, f1: 200, dur: 1.1, peak: 0.08, q: 0.7 }] },
+    priority: 3,
+    weight: 'heavy',
+  },
+  beam: {
+    release: { samples: [{ family: 'laser_large', gain: 0.6 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 220, f1: 440, dur: 0.9, peak: 0.035, drive: true }] },
+    impact: { samples: [{ family: 'punch', gain: 0.5, rate: 0.85 }], synth: [{ k: 'crunch', f0: 1400, f1: 300, dur: 0.4, peak: 0.06 }] },
+    priority: 3,
+  },
+  mend: {
+    release: {
+      samples: [{ family: 'ui_chime', gain: 0.35, rate: 0.8 }],
+      synth: [
+        { k: 'bell', midi: 74, dur: 0.9, peak: 0.05 },
+        { k: 'bell', midi: 77, dur: 0.9, peak: 0.045, at: 0.08 },
+        { k: 'bell', midi: 81, dur: 0.9, peak: 0.04, at: 0.16 },
+        { k: 'bell', midi: 86, dur: 1.1, peak: 0.035, at: 0.24 },
+      ],
+    },
+    // The heal blooms over the hero.
+    impact: { synth: [{ k: 'whoosh', f0: 900, f1: 3200, dur: 0.9, peak: 0.04, q: 0.6 }, { k: 'bell', midi: 93, dur: 1.4, peak: 0.03, at: 0.1 }] },
+    priority: 2,
+  },
+  step: {
+    release: { samples: [{ family: 'field', gain: 0.4, rate: 1.6 }], synth: [{ k: 'whoosh', f0: 3000, f1: 400, dur: 0.3, peak: 0.08, q: 0.8 }, { k: 'zap', wave: 'sine', f0: 1800, f1: 300, dur: 0.25, peak: 0.04 }] },
+    // Arrival: a soft air-pop where the blink lands.
+    impact: { samples: [{ family: 'cloth', gain: 0.4, rate: 1.4 }], synth: [{ k: 'sub', f0: 160, f1: 80, dur: 0.14, peak: 0.06 }] },
+    priority: 2,
+  },
+  ward: {
+    release: { samples: [{ family: 'field', gain: 0.7 }], synth: [{ k: 'bell', midi: 57, dur: 1.4, peak: 0.05 }, { k: 'zap', wave: 'triangle', f0: 110, f1: 220, dur: 0.8, peak: 0.05 }] },
+    impact: { samples: [{ family: 'metal', gain: 0.5 }], synth: [{ k: 'bell', midi: 69, dur: 0.8, peak: 0.05 }] },
+    priority: 3,
+  },
+  zoltraak: {
+    charge: { loop: 'hum_loop', f0: 220, f1: 880, gain: 0.08 },
+    release: { samples: [{ family: 'laser_large', gain: 0.65, rate: 1.15 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 1200, f1: 300, dur: 0.4, peak: 0.05, drive: true }] },
+    impact: { samples: [{ family: 'punch', gain: 0.6 }], synth: [{ k: 'crunch', f0: 2000, f1: 400, dur: 0.3, peak: 0.07 }, { k: 'sub', f0: 100, f1: 50, dur: 0.25, peak: 0.1 }] },
+    priority: 3,
+  },
+  zoltraak_charged: {
+    release: {
+      samples: [{ family: 'laser_large', gain: 0.85, rate: 0.85 }, { family: 'sub_boom', gain: 0.4, rate: 1.4 }],
+      synth: [{ k: 'zap', wave: 'sawtooth', f0: 2400, f1: 200, dur: 0.7, peak: 0.06, drive: true }, { k: 'bell', midi: 93, dur: 1.4, peak: 0.04, at: 0.05 }],
+    },
+    impact: { samples: [{ family: 'boom', gain: 0.6, rate: 1.2 }], synth: [{ k: 'sub', f0: 80, f1: 40, dur: 0.5, peak: 0.16 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  purple: {
+    release: {
+      samples: [{ family: 'field', gain: 0.6, rate: 0.6 }],
+      synth: [{ k: 'zap', wave: 'sawtooth', f0: 60, f1: 180, dur: 1.2, peak: 0.06, drive: true }, { k: 'whoosh', f0: 200, f1: 1800, dur: 1.0, peak: 0.08, q: 0.7 }],
+    },
+    impact: {
+      samples: [{ family: 'boom', gain: 1 }, { family: 'sub_boom', gain: 0.9 }],
+      synth: [{ k: 'sub', f0: 62, f1: 26, dur: 1.4, peak: 0.3 }, { k: 'crunch', f0: 1200, f1: 90, dur: 0.9, peak: 0.12 }],
+    },
+    tail: { samples: [{ family: 'stone', gain: 0.4, rate: 0.6, at: 0.3 }], synth: [{ k: 'crunch', f0: 300, f1: 60, dur: 2.4, peak: 0.06 }, { k: 'bell', midi: 50, dur: 2.6, peak: 0.04, at: 0.1 }] },
+    priority: 5,
+    weight: 'cataclysm',
+  },
+  rasengan: {
+    charge: { loop: 'spin_loop', f0: 180, f1: 720, gain: 0.1 },
+    release: { samples: [{ family: 'spin_loop', gain: 0.35, rate: 1.4 }], synth: [{ k: 'whoosh', f0: 600, f1: 3200, dur: 0.5, peak: 0.1, q: 1.6 }] },
+    impact: {
+      samples: [{ family: 'boom', gain: 0.75, rate: 1.1 }, { family: 'punch_heavy', gain: 0.6 }],
+      synth: [{ k: 'sub', f0: 80, f1: 34, dur: 0.8, peak: 0.22 }, { k: 'whoosh', f0: 3000, f1: 300, dur: 0.9, peak: 0.1, q: 0.8 }],
+    },
+    tail: { synth: [{ k: 'whoosh', f0: 900, f1: 120, dur: 1.2, peak: 0.05, q: 0.6 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  breath: {
+    release: { samples: [{ family: 'slime', gain: 0.3, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 200, f1: 900, dur: 1.2, peak: 0.06, q: 0.6 }, { k: 'bell', midi: 69, dur: 1.4, peak: 0.04, at: 0.2 }] },
+    // The stance settles: a water swirl around the hero.
+    impact: WATER_IMPACT(1.1, 0.6),
+    priority: 2,
+  },
+  cleave: {
+    release: {
+      samples: [{ family: 'slice', gain: 0.9, rate: 0.9 }, { family: 'blade', gain: 0.5, rate: 0.8 }],
+      synth: [{ k: 'whoosh', f0: 4000, f1: 800, dur: 0.18, peak: 0.12, q: 3 }, { k: 'zap', wave: 'sine', f0: 5200, f1: 1800, dur: 0.12, peak: 0.03 }],
+    },
+    impact: { samples: [{ family: 'wood_crack', gain: 0.6 }, { family: 'stone', gain: 0.4 }], synth: [{ k: 'sub', f0: 90, f1: 38, dur: 0.6, peak: 0.16 }] },
+    tail: { samples: [{ family: 'creak', gain: 0.35, at: 0.2 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  thunder: {
+    charge: { f0: 300, f1: 1400, gain: 0.06 },
+    release: { samples: [{ family: 'laser_large', gain: 0.4, rate: 1.6 }], synth: [{ k: 'crunch', f0: 4000, f1: 900, dur: 0.35, peak: 0.1 }, { k: 'zap', wave: 'square', f0: 900, f1: 120, dur: 0.3, peak: 0.03, drive: true }] },
+    impact: { samples: [{ family: 'boom', gain: 0.8, rate: 1.3 }], synth: [{ k: 'sub', f0: 70, f1: 30, dur: 0.8, peak: 0.2 }, { k: 'crunch', f0: 1800, f1: 200, dur: 1.2, peak: 0.08 }] },
+    tail: { synth: [{ k: 'crunch', f0: 260, f1: 50, dur: 2.2, peak: 0.07, at: 0.15 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  honoikazuchi: {
+    release: {
+      samples: [{ family: 'laser_large', gain: 0.6, rate: 1.3 }, { family: 'thruster', gain: 0.4, rate: 1.5 }],
+      synth: [{ k: 'crunch', f0: 5000, f1: 700, dur: 0.5, peak: 0.13 }, { k: 'zap', wave: 'sawtooth', f0: 1600, f1: 90, dur: 0.6, peak: 0.05, drive: true }],
+    },
+    impact: {
+      samples: [{ family: 'boom', gain: 1 }, { family: 'sub_boom', gain: 1 }],
+      synth: [{ k: 'sub', f0: 60, f1: 24, dur: 1.4, peak: 0.3 }, { k: 'crunch', f0: 2400, f1: 120, dur: 1.4, peak: 0.12 }],
+    },
+    tail: { synth: [{ k: 'crunch', f0: 220, f1: 40, dur: 3, peak: 0.08, at: 0.1 }] },
+    priority: 5,
+    weight: 'cataclysm',
+  },
+  // ---- verbs ------------------------------------------------------------------
+  dash: {
+    release: { samples: [{ family: 'cloth', gain: 0.55 }], synth: [{ k: 'whoosh', f0: 280, f1: 2200, dur: 0.32, peak: 0.08, q: 0.9 }] },
+    priority: 1,
+  },
+  dodge: {
+    release: { samples: [{ family: 'cloth', gain: 0.6, rate: 1.2 }], synth: [{ k: 'whoosh', f0: 1800, f1: 300, dur: 0.28, peak: 0.08, q: 1 }] },
+    priority: 2,
+  },
+  parry: {
+    release: { samples: [{ family: 'metal', gain: 0.9 }, { family: 'bell', gain: 0.35, rate: 1.4 }], synth: [{ k: 'sub', f0: 140, f1: 60, dur: 0.2, peak: 0.1 }] },
+    priority: 4,
+  },
+  launcher: {
+    release: { samples: [{ family: 'punch_heavy', gain: 0.7 }], synth: [{ k: 'whoosh', f0: 300, f1: 2800, dur: 0.4, peak: 0.08, q: 1 }] },
+    priority: 3,
+  },
+  slam: {
+    release: { samples: [{ family: 'stone', gain: 0.8 }, { family: 'punch_heavy', gain: 0.7 }], synth: [{ k: 'sub', f0: 70, f1: 30, dur: 0.7, peak: 0.22 }] },
+    priority: 3,
+  },
+  jump: { release: { samples: [{ family: 'cloth', gain: 0.3, rate: 0.9 }], synth: [{ k: 'whoosh', f0: 340, f1: 780, dur: 0.2, peak: 0.04 }] }, priority: 0 },
+  land: { release: { samples: [{ family: 'step_dirt', gain: 0.5, rate: 0.8 }], synth: [{ k: 'sub', f0: 110, f1: 50, dur: 0.15, peak: 0.06 }] }, priority: 0 },
+  // ---- world and enemies ---------------------------------------------------------
+  'destroy:wood': { release: { samples: [{ family: 'wood_heavy', gain: 0.8 }, { family: 'wood_crack', gain: 0.6, at: 0.05 }] }, priority: 2 },
+  'destroy:stone': { release: { samples: [{ family: 'stone', gain: 0.8 }], synth: [{ k: 'crunch', f0: 600, f1: 90, dur: 0.9, peak: 0.07 }] }, priority: 2 },
+  'destroy:creak': { release: { samples: [{ family: 'creak', gain: 0.7 }] }, priority: 2 },
+  'destroy:collapse': { release: { samples: [{ family: 'wood_heavy', gain: 0.9, rate: 0.8 }, { family: 'stone', gain: 0.6, rate: 0.7, at: 0.1 }], synth: [{ k: 'crunch', f0: 400, f1: 60, dur: 1.8, peak: 0.1 }, { k: 'sub', f0: 60, f1: 28, dur: 1, peak: 0.14 }] }, priority: 3 },
+  'enemy:hit': { release: { samples: [{ family: 'punch', gain: 0.55 }] }, priority: 1 },
+  'enemy:tell': { release: { samples: [{ family: 'blade', gain: 0.45, rate: 0.7 }], synth: [{ k: 'zap', wave: 'triangle', f0: 300, f1: 600, dur: 0.25, peak: 0.03 }] }, priority: 3 },
+  'enemy:death': { release: { samples: [{ family: 'soft_heavy', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 1200, f1: 200, dur: 0.8, peak: 0.05, q: 0.6 }, { k: 'bell', midi: 74, dur: 1, peak: 0.03, at: 0.25 }] }, priority: 2 },
+  'step:grass': { release: { samples: [{ family: 'step_grass', gain: 0.32 }] }, priority: 0 },
+  'step:stone': { release: { samples: [{ family: 'step_stone', gain: 0.3 }] }, priority: 0 },
+  'step:dirt': { release: { samples: [{ family: 'step_dirt', gain: 0.3 }] }, priority: 0 },
+  'step:wood': { release: { samples: [{ family: 'step_wood', gain: 0.32 }] }, priority: 0 },
+  'ui:ready': { release: { samples: [{ family: 'ui_chime', gain: 0.25 }] }, priority: 0 },
+  'ui:denied': { release: { samples: [{ family: 'ui_error', gain: 0.3 }], synth: [{ k: 'sub', f0: 90, f1: 60, dur: 0.12, peak: 0.05 }] }, priority: 0 },
+};
+for (let i = 0; i < TIDAL.length; i++) CUES[`tidal:${i}`] = TIDAL[i];
+
+/** Every cue an ability can raise (the audition list). */
+export const CUE_IDS = Object.keys(CUES);
+
+/**
+ * Map a cast/hit source to a cue id: `tidal3` → `tidal:3`, `basic` → per class,
+ * a charged Zoltraak/Thunder by charge.
+ */
+export function resolveCue(source: string, classId: string, charge = 0): string | null {
+  if (source === 'basic') return `basic:${classId}`;
+  const tidal = /^tidal:?(\d+)$/.exec(source);
+  if (tidal) return `tidal:${tidal[1]}`;
+  if (source === 'zoltraak' && charge >= 0.55) return 'zoltraak_charged';
+  if (source === 'thunder' && charge >= 0.62) return 'honoikazuchi';
+  return CUES[source] ? source : null;
+}
+
+/** Per-play variation: ±4 % pitch, ±1.5 dB gain, a random member of the family. */
+export function vary(rand: () => number): { rate: number; gain: number } {
+  return { rate: 1 + (rand() * 2 - 1) * 0.04, gain: Math.pow(10, ((rand() * 2 - 1) * 1.5) / 20) };
+}
+
+export function pickIndex(family: SampleFamily, rand: () => number, last = -1): number {
+  const n = SAMPLE_FAMILIES[family];
+  if (n <= 1) return 0;
+  let i = Math.floor(rand() * n) % n;
+  // Never the same member twice in a row (no machine-gun repetition).
+  if (i === last) i = (i + 1) % n;
+  return i;
+}
+
+export type FootSurface = 'grass' | 'stone' | 'dirt' | 'wood';
+
+/** Footstep surface from where the hero stands (pure, tested). */
+export function footSurface(region: string, onDeck: boolean, training: boolean): FootSurface {
+  if (onDeck) return 'wood';
+  if (training) return 'dirt';
+  if (region === 'mountains' || region === 'sundered-spires') return 'stone';
+  if (region === 'pale-steppe' || region === 'emberwick') return 'dirt';
+  return 'grass';
+}

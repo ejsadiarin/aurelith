@@ -92,6 +92,9 @@ const _smearTip = new THREE.Vector3();
 const _position = new THREE.Vector3();
 
 export class Mage {
+  /** #17: footsteps from the foot-IK plant events (skinned hero only). */
+  onFootPlant: ((side: number, at: THREE.Vector3) => void) | null = null;
+
   readonly root = new THREE.Group();
   readonly handAnchor = new THREE.Object3D();
   readonly staffOrb: THREE.Mesh;
@@ -204,6 +207,7 @@ export class Mage {
       const rig = new HeroRig(hero, { scene: instance.root, clips: anims.animations, clipRoot: anims.scene, textures: outfit }, this.mats);
       rig.root.visible = false;
       rig.setGround(this.ground);
+      rig.footIk.onPlant = (side, at) => this.onFootPlant?.(side, at);
       this.rigs[hero] = rig;
       this.spin.add(rig.root);
     }

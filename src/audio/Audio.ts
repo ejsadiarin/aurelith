@@ -1,3 +1,7 @@
+import { CUES, COMBAT_FAMILIES, SAMPLE_FAMILIES, pickIndex, vary, type AudioCue, type CueLayer, type SampleFamily } from './cues';
+import { makeCrunchCurve, bell as synthBell, noise as synthNoise, sample as playSample, tone as synthTone, midiToFreq as m2f, type SynthCtx } from './synth';
+import { airCutoff, makePanner, placeListener, type Vec3 } from './spatial';
+
 export type Mood = 'explore' | 'combat' | 'boss' | 'victory';
 
 export type CastKind = 'bolt' | 'nova' | 'beam' | 'heal';
@@ -60,6 +64,14 @@ interface AudioEngine {
   voiceBus: GainNode;
   reverb: ConvolverNode;
   reverbReturn: GainNode;
+  /** #17: ducking stage on music + ambience, and the hitstop low-pass on music. */
+  musicDuck: GainNode;
+  musicLowpass: BiquadFilterNode;
+  ambienceDuck: GainNode;
+  /** #17: SFX gate for the impact-silence beat. */
+  sfxGate: GainNode;
+  limiter: DynamicsCompressorNode;
+  analyser: AnalyserNode;
   musicSend: GainNode;
   sfxSend: GainNode;
   noise: AudioBuffer;
@@ -112,8 +124,32 @@ export class AudioDirector {
   private engine: AudioEngine | null = null;
   private currentMood: Mood = 'explore';
   private _muted = false;
-  private sfxActive = 0;
-  private readonly maxSfx = 24;
+  /** #17: live SFX voices (≤ 32) with priority stealing. */
+  private readonly voices: { end: number; priority: number; input: GainNode | null }[] = [];
+  private readonly maxVoices = 32;
+  private lastVoiceInput: GainNode | null = null;
+  private synth: SynthCtx | null = null;
+  private readonly samples = new Map<SampleFamily, AudioBuffer[]>();
+  private readonly lastPick = new Map<SampleFamily, number>();
+  private samplesBytes = 0;
+  private samplesState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private hrtf = true;
+  private readonly listenerAt: Vec3 = { x: 0, y: 0, z: 0 };
+  /** Legacy `cast()`/`impact()` calls wait one microtask; a cue in the same task replaces them. */
+  private pendingLegacy: { cast: CastKind | null; impact: boolean | null; flush: boolean } = { cast: null, impact: null, flush: false };
+  private cuedRelease = false;
+  private cuedImpact = false;
+  private charge: { src: AudioBufferSourceNode | null; osc: OscillatorNode; gain: GainNode; cue: AudioCue } | null = null;
+  /** Bus-gain log for the ducking proof (debug). */
+  private readonly busLog: { t: number; music: number; ambience: number; sfx: number; lowpass: number }[] = [];
+  private peakDb = -Infinity;
+  private readonly peakBuf = new Float32Array(2048);
+  private cuesPlayed = 0;
+  private lastLogT = 0;
+  /** Scheduled envelopes (exact; `AudioParam.value` read per frame lags automation). */
+  private duckEnv = { start: -1, g: 1, hold: 0, release: 0 };
+  private gateEnv = { start: -1, len: 0 };
+  private muffleEnv = { start: -1, len: 0 };
   private heartbeatTimer: number | null = null;
   private chimeTimer: number | null = null;
 
@@ -157,19 +193,41 @@ export class AudioDirector {
     compressor.attack.value = 0.004;
     compressor.release.value = 0.28;
     master.connect(compressor);
-    compressor.connect(ctx.destination);
+    // #17: a brick-wall limiter after the glue compressor, metered.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -2;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.12;
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    compressor.connect(limiter);
+    limiter.connect(analyser);
+    analyser.connect(ctx.destination);
 
     const musicBus = ctx.createGain();
     musicBus.gain.value = dbToGain(-20) * this.volumes.music;
-    musicBus.connect(master);
+    const musicDuck = ctx.createGain();
+    const musicLowpass = ctx.createBiquadFilter();
+    musicLowpass.type = 'lowpass';
+    musicLowpass.frequency.value = 20000;
+    musicLowpass.Q.value = 0.5;
+    musicBus.connect(musicDuck);
+    musicDuck.connect(musicLowpass);
+    musicLowpass.connect(master);
 
     const sfxBus = ctx.createGain();
     sfxBus.gain.value = dbToGain(-7) * this.volumes.sfx;
-    sfxBus.connect(master);
+    const sfxGate = ctx.createGain();
+    sfxBus.connect(sfxGate);
+    sfxGate.connect(master);
 
     const ambienceBus = ctx.createGain();
     ambienceBus.gain.value = dbToGain(-20) * this.volumes.ambience;
-    ambienceBus.connect(master);
+    const ambienceDuck = ctx.createGain();
+    ambienceBus.connect(ambienceDuck);
+    ambienceDuck.connect(master);
     const voiceBus = ctx.createGain();
     voiceBus.gain.value = this.volumes.voice;
     voiceBus.connect(master);
@@ -204,6 +262,12 @@ export class AudioDirector {
       voiceBus,
       reverb,
       reverbReturn,
+      musicDuck,
+      musicLowpass,
+      ambienceDuck,
+      sfxGate,
+      limiter,
+      analyser,
       musicSend,
       sfxSend,
       noise,
@@ -212,6 +276,9 @@ export class AudioDirector {
       bossDroneGain: null,
       started: false,
     };
+
+    this.synth = { ctx, noise, crunch: makeCrunchCurve() };
+    void this.loadSamples(ctx);
 
     ctx.onstatechange = () => {
       if (ctx.state === 'running') this.startMusic();
@@ -269,7 +336,37 @@ export class AudioDirector {
     if (this.engine && this.engine.started) this.applyMood(false);
   }
 
+  /**
+   * Legacy synthesized cast (kept as the fallback for anything without a cue).
+   * Deferred one microtask: when a cue release plays in the same task (the
+   * `cast` event), the cue replaces it.
+   */
   cast(kind: CastKind): void {
+    this.pendingLegacy.cast = kind;
+    this.scheduleLegacyFlush();
+  }
+
+  impact(heavy = false): void {
+    this.pendingLegacy.impact = (this.pendingLegacy.impact ?? false) || heavy;
+    this.scheduleLegacyFlush();
+  }
+
+  private scheduleLegacyFlush(): void {
+    if (this.pendingLegacy.flush) return;
+    this.pendingLegacy.flush = true;
+    queueMicrotask(() => {
+      const { cast, impact } = this.pendingLegacy;
+      this.pendingLegacy.cast = null;
+      this.pendingLegacy.impact = null;
+      this.pendingLegacy.flush = false;
+      if (cast && !this.cuedRelease) this.playLegacyCast(cast);
+      if (impact !== null && !this.cuedImpact && !this.cuedRelease) this.playLegacyImpact(impact);
+      this.cuedRelease = false;
+      this.cuedImpact = false;
+    });
+  }
+
+  private playLegacyCast(kind: CastKind): void {
     if (kind === 'bolt') {
       const out = this.beginSfx(0.9, this.randomPan(0.35));
       if (!out || !this.engine) return;
@@ -320,6 +417,7 @@ export class AudioDirector {
 
   /** Soft lift and thump for a jump. */
   jump(): void {
+    if (this.cue('jump')) return;
     const out = this.beginSfx(0.45, this.randomPan(0.12));
     if (!out || !this.engine) return;
     const t = this.engine.ctx.currentTime + 0.008;
@@ -330,6 +428,7 @@ export class AudioDirector {
 
   /** Short airy whoosh for the Shift dash. */
   dash(): void {
+    if (this.cue('dash')) return;
     const out = this.beginSfx(0.55, this.randomPan(0.2));
     if (!out || !this.engine) return;
     const t = this.engine.ctx.currentTime + 0.008;
@@ -338,7 +437,7 @@ export class AudioDirector {
     this.tone(out, t, 0.28, { type: 'sine', f0: 180, f1: 92, peak: 0.045, attack: 0.018, cutoff: 500 });
   }
 
-  impact(heavy = false): void {
+  private playLegacyImpact(heavy: boolean): void {
     const dur = heavy ? 1.25 : 0.8;
     const out = this.beginSfx(dur, this.randomPan(0.25));
     if (!out || !this.engine) return;
@@ -430,6 +529,7 @@ export class AudioDirector {
 
   /** #15 parry: a metallic ring with a hard transient. */
   parry(): void {
+    if (this.cue('parry')) return;
     const out = this.beginSfx(1.2, 0);
     if (!out || !this.engine) return;
     const t = this.engine.ctx.currentTime + 0.005;
@@ -440,6 +540,9 @@ export class AudioDirector {
   }
 
   enemyDeath(): void {
+    // #17: deaths are positional cues raised by the bus (`kill`); this stays as
+    // the fallback when no cue engine is up.
+    if (this.synth) return;
     const out = this.beginSfx(1.4, this.randomPan(0.3));
     if (!out || !this.engine) return;
     const t = this.engine.ctx.currentTime + 0.01;
@@ -789,6 +892,17 @@ export class AudioDirector {
     const peak = boss ? 0.36 : 0.22;
     this.thump(out, t, boss ? 46 : 56, peak);
     this.thump(out, t + 0.23, boss ? 42 : 51, peak * 0.55);
+    // #17: combat percussion layer: low frame-drum toms and a brushed rim,
+    // denser for the boss.
+    const s2 = this.synth;
+    if (s2) {
+      const toms = boss ? [0.46, 0.58, 0.69, 0.92] : [0.46, 0.69];
+      for (let i = 0; i < toms.length; i++) {
+        synthTone(s2, out, t + toms[i], 0.22, { f0: (boss ? 96 : 110) * (i % 2 ? 0.84 : 1), f1: 62, peak: peak * 0.42, attack: 0.004, cutoff: 400 });
+      }
+      synthNoise(s2, out, t + 0.69, 0.12, { type: 'highpass', f0: 3200, peak: peak * (boss ? 0.16 : 0.09), attack: 0.003 });
+      if (boss) synthNoise(s2, out, t + 0.92, 0.1, { type: 'highpass', f0: 3600, peak: peak * 0.12, attack: 0.003 });
+    }
   }
 
   private thump(dest: AudioNode, when: number, freq: number, peak: number): void {
@@ -814,14 +928,380 @@ export class AudioDirector {
     osc.stop(when + 0.4);
   }
 
+
+  // ------------------------------------------------------------- cues (#17)
+
+  /** Settings → Graphics quality: HRTF panning on High, equal-power below. */
+  setSpatialQuality(hrtf: boolean): void {
+    this.hrtf = hrtf;
+  }
+
+  private async loadSamples(ctx: AudioContext): Promise<void> {
+    if (this.samplesState !== 'idle') return;
+    this.samplesState = 'loading';
+    const base = `${import.meta.env?.BASE_URL ?? '/'}assets/audio/sfx/`;
+    // UI and footsteps first (small); the combat group follows lazily.
+    const all = Object.keys(SAMPLE_FAMILIES) as SampleFamily[];
+    const order = [...all.filter((f) => !COMBAT_FAMILIES.includes(f)), ...COMBAT_FAMILIES];
+    let loaded = 0;
+    for (const family of order) {
+      const list: AudioBuffer[] = [];
+      await Promise.all(
+        Array.from({ length: SAMPLE_FAMILIES[family] }, async (_, i) => {
+          try {
+            const res = await fetch(`${base}${family}_${i}.ogg`);
+            if (!res.ok) return;
+            const bytes = await res.arrayBuffer();
+            this.samplesBytes += bytes.byteLength;
+            list[i] = await ctx.decodeAudioData(bytes);
+            loaded++;
+          } catch {
+            // Procedural fallback: the synth layers of every cue still play.
+          }
+        }),
+      );
+      const ok = list.filter(Boolean);
+      if (ok.length) this.samples.set(family, ok);
+    }
+    this.samplesState = loaded > 0 ? 'ready' : 'failed';
+  }
+
+  /** Claim one of 32 voices; when full, steal a lower-priority one (fade) or refuse. */
+  private claimVoice(priority: number, duration: number): boolean {
+    const e = this.engine;
+    if (!e) return false;
+    const now = e.ctx.currentTime;
+    for (let i = this.voices.length - 1; i >= 0; i--) if (this.voices[i].end <= now) this.voices.splice(i, 1);
+    if (this.voices.length >= this.maxVoices) {
+      let victim = -1;
+      for (let i = 0; i < this.voices.length; i++) {
+        const v = this.voices[i];
+        if (v.priority >= priority) continue;
+        const w = victim >= 0 ? this.voices[victim] : null;
+        if (!w || v.priority < w.priority || (v.priority === w.priority && v.end < w.end)) victim = i;
+      }
+      if (victim < 0) return false;
+      const v = this.voices[victim];
+      if (v.input) {
+        v.input.gain.cancelScheduledValues(now);
+        v.input.gain.setTargetAtTime(0.0001, now, 0.015);
+      }
+      this.voices.splice(victim, 1);
+    }
+    this.voices.push({ end: now + duration + 0.4, priority, input: null });
+    return true;
+  }
+
+  private connectPositional(e: AudioEngine, duration: number, at: Vec3): GainNode {
+    const ctx = e.ctx;
+    const input = ctx.createGain();
+    const air = ctx.createBiquadFilter();
+    air.type = 'lowpass';
+    const d = Math.hypot(at.x - this.listenerAt.x, at.y - this.listenerAt.y, at.z - this.listenerAt.z);
+    air.frequency.value = airCutoff(d);
+    const panner = makePanner(ctx, at, this.hrtf);
+    input.connect(air);
+    air.connect(panner);
+    panner.connect(e.sfxBus);
+    window.setTimeout(() => {
+      try {
+        input.disconnect();
+        air.disconnect();
+        panner.disconnect();
+      } catch {
+        // Torn down already.
+      }
+    }, (duration + 0.35) * 1000);
+    this.voices[this.voices.length - 1].input = input;
+    return input;
+  }
+
+  private layerDuration(layer: CueLayer | undefined): number {
+    if (!layer) return 0;
+    let d = 0.1;
+    for (const l of layer.synth ?? []) d = Math.max(d, (l.at ?? 0) + l.dur);
+    for (const l of layer.samples ?? []) {
+      const buffers = this.samples.get(l.family);
+      const len = buffers?.[0]?.duration ?? 0.5;
+      d = Math.max(d, (l.at ?? 0) + len / (l.rate ?? 1));
+    }
+    return d;
+  }
+
+  private playLayer(layer: CueLayer, out: AudioNode, t: number, gain: number): void {
+    const s = this.synth;
+    if (!s) return;
+    for (const l of layer.samples ?? []) {
+      const buffers = this.samples.get(l.family);
+      if (!buffers?.length) continue;
+      const i = pickIndex(l.family, Math.random, this.lastPick.get(l.family) ?? -1) % buffers.length;
+      this.lastPick.set(l.family, i);
+      const v = vary(Math.random);
+      playSample(s, out, t + (l.at ?? 0), buffers[i], { rate: (l.rate ?? 1) * v.rate, gain: l.gain * v.gain * gain });
+    }
+    for (const l of layer.synth ?? []) {
+      const at = t + (l.at ?? 0);
+      const r = vary(Math.random).rate;
+      switch (l.k) {
+        case 'sub':
+          synthTone(s, out, at, l.dur, { f0: l.f0 * r, f1: l.f1, peak: l.peak * gain, attack: 0.004, cutoff: 180 });
+          break;
+        case 'whoosh':
+          synthNoise(s, out, at, l.dur, { type: 'bandpass', f0: l.f0 * r, f1: l.f1 * r, peak: l.peak * gain, attack: l.dur * 0.35, q: l.q ?? 0.9 });
+          break;
+        case 'crunch':
+          synthNoise(s, out, at, l.dur, { type: 'lowpass', f0: l.f0 * r, f1: l.f1, peak: l.peak * gain, attack: 0.004, q: 0.7, drive: true });
+          break;
+        case 'zap':
+          synthTone(s, out, at, l.dur, { type: l.wave, f0: l.f0 * r, f1: l.f1 * r, peak: l.peak * gain, attack: 0.006, cutoff: 6000, drive: l.drive });
+          break;
+        case 'bell':
+          synthBell(s, out, at, m2f(l.midi) * r, l.dur, l.peak * gain);
+          break;
+        case 'splash':
+          synthNoise(s, out, at, l.dur, { type: 'bandpass', f0: l.f0 * r * 2.2, f1: l.f0 * r * 0.6, peak: l.peak * gain, attack: 0.008, q: 0.8 });
+          synthTone(s, out, at + 0.02, l.dur * 0.4, { type: 'sine', f0: l.f0 * r * 0.9, f1: l.f0 * r * 2.4, peak: l.peak * 0.35 * gain, attack: 0.004 });
+          break;
+      }
+    }
+  }
+
+  /**
+   * Play a cue (#17). `part`: release (cast), impact (+tail, with the cue's
+   * weight: heavy ducks the music, cataclysm also cuts every SFX for ~75 ms
+   * right after the transient, then lets the tail ring), or both for the
+   * audition panel. `at` makes it positional.
+   */
+  cue(id: string, opts: { at?: Vec3; part?: 'release' | 'impact' | 'both'; gain?: number } = {}): boolean {
+    const cue = CUES[id];
+    const e = this.engine;
+    if (!cue || !e || !this.synth) return false;
+    const part = opts.part ?? 'release';
+    const gain = opts.gain ?? 1;
+    let played = false;
+    if (part !== 'impact') {
+      this.cuedRelease = true;
+      const dur = this.layerDuration(cue.release);
+      const out = this.beginSfx(dur, 0, cue.priority, opts.at);
+      if (out) {
+        this.playLayer(cue.release, out, e.ctx.currentTime + 0.005, gain);
+        played = true;
+      }
+    }
+    if (part !== 'release' && (cue.impact || cue.tail)) {
+      this.cuedImpact = true;
+      const delay = part === 'both' ? 0.35 : 0;
+      const t = e.ctx.currentTime + 0.005 + delay;
+      const silence = cue.weight === 'cataclysm' ? 0.075 : 0;
+      const dur = Math.max(this.layerDuration(cue.impact), this.layerDuration(cue.tail) + 0.04 + silence);
+      const out = this.beginSfx(dur + delay, 0, cue.priority + 1, opts.at);
+      if (out) {
+        if (cue.impact) this.playLayer(cue.impact, out, t, gain);
+        if (cue.tail) this.playLayer(cue.tail, out, t + 0.04 + silence, gain);
+        played = true;
+      }
+      if (cue.weight === 'cataclysm') {
+        this.impactSilence(t + 0.035, silence);
+        this.duck(-10, 0.5 + delay, 0.7);
+        this.muffleMusic(0.9 + delay);
+      } else if (cue.weight === 'heavy') {
+        this.duck(-6, 0.15 + delay, 0.35);
+      }
+    }
+    if (played) this.cuesPlayed++;
+    // The dedupe flags live for this task only.
+    this.scheduleLegacyFlush();
+    return played;
+  }
+
+  /** Sidechain-style duck of music and ambience. */
+  duck(db: number, hold: number, release: number): void {
+    const e = this.engine;
+    if (!e) return;
+    const now = e.ctx.currentTime;
+    const g = dbToGain(db);
+    if (this.duckGainAt(now) > g) this.duckEnv = { start: now, g, hold, release };
+    for (const p of [e.musicDuck.gain, e.ambienceDuck.gain]) {
+      const from = p.value;
+      if (from < g) continue; // already ducked deeper
+      p.cancelScheduledValues(now);
+      p.setValueAtTime(from, now);
+      p.linearRampToValueAtTime(g, now + 0.03);
+      p.setValueAtTime(g, now + 0.03 + hold);
+      p.linearRampToValueAtTime(1, now + 0.03 + hold + release);
+    }
+  }
+
+  /** Hitstop "time-stop": the music bus goes muffled for a moment. */
+  muffleMusic(seconds: number): void {
+    const e = this.engine;
+    if (!e || seconds <= 0) return;
+    const now = e.ctx.currentTime;
+    const f = e.musicLowpass.frequency;
+    this.muffleEnv = { start: now, len: seconds };
+    f.cancelScheduledValues(now);
+    f.setValueAtTime(f.value, now);
+    f.exponentialRampToValueAtTime(520, now + 0.03);
+    f.setValueAtTime(520, now + 0.03 + seconds);
+    f.exponentialRampToValueAtTime(20000, now + 0.03 + seconds + 0.35);
+  }
+
+  /** The anime beat: every SFX cut for `seconds` from `when`, then back. */
+  private impactSilence(when: number, seconds: number): void {
+    const e = this.engine;
+    if (!e || seconds <= 0) return;
+    const g = e.sfxGate.gain;
+    this.gateEnv = { start: when, len: seconds };
+    g.cancelScheduledValues(when);
+    g.setValueAtTime(1, when);
+    g.linearRampToValueAtTime(0.0001, when + 0.006);
+    g.setValueAtTime(0.0001, when + seconds);
+    g.linearRampToValueAtTime(1, when + seconds + 0.01);
+  }
+
+  /** A rising charge loop for a held art; `chargeLevel` raises its pitch. */
+  chargeStart(id: string): void {
+    this.chargeStop(false);
+    const cue = CUES[id];
+    const e = this.engine;
+    const s = this.synth;
+    if (!cue?.charge || !e || !s || e.ctx.state !== 'running' || this._muted) return;
+    const now = e.ctx.currentTime;
+    const gain = e.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(cue.charge.gain, now + 0.25);
+    gain.connect(e.sfxBus);
+    const osc = e.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = cue.charge.f0;
+    const lp = e.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1800;
+    osc.connect(lp);
+    lp.connect(gain);
+    osc.start(now);
+    let src: AudioBufferSourceNode | null = null;
+    const loop = cue.charge.loop ? this.samples.get(cue.charge.loop)?.[0] : undefined;
+    if (loop) src = playSample(s, gain, now, loop, { loop: true, gain: 2.2, rate: 0.8 });
+    this.charge = { src, osc, gain, cue };
+  }
+
+  chargeLevel(ratio: number): void {
+    const c = this.charge;
+    const e = this.engine;
+    if (!c || !e || !c.cue.charge) return;
+    const r = clamp(ratio, 0, 1);
+    const now = e.ctx.currentTime;
+    c.osc.frequency.setTargetAtTime(c.cue.charge.f0 + (c.cue.charge.f1 - c.cue.charge.f0) * r * r, now, 0.05);
+    if (c.src) c.src.playbackRate.setTargetAtTime(0.8 + 0.9 * r, now, 0.05);
+    c.gain.gain.setTargetAtTime(c.cue.charge.gain * (0.6 + 0.8 * r), now, 0.08);
+  }
+
+  chargeStop(released = true): void {
+    const c = this.charge;
+    const e = this.engine;
+    this.charge = null;
+    if (!c || !e) return;
+    const now = e.ctx.currentTime;
+    c.gain.gain.cancelScheduledValues(now);
+    c.gain.gain.setTargetAtTime(0.0001, now, released ? 0.02 : 0.08);
+    c.osc.stop(now + 0.4);
+    c.src?.stop(now + 0.4);
+    window.setTimeout(() => {
+      try {
+        c.gain.disconnect();
+      } catch {
+        // gone
+      }
+    }, 600);
+  }
+
+  /** Per frame: the listener follows the camera; meter the output; log the buses. */
+  update(camera: { at: Vec3; forward: Vec3; up: Vec3 }): void {
+    const e = this.engine;
+    if (!e || e.ctx.state !== 'running') return;
+    this.listenerAt.x = camera.at.x;
+    this.listenerAt.y = camera.at.y;
+    this.listenerAt.z = camera.at.z;
+    placeListener(e.ctx.listener, camera.at, camera.forward, camera.up, e.ctx.currentTime);
+    e.analyser.getFloatTimeDomainData(this.peakBuf);
+    let peak = 0;
+    for (let i = 0; i < this.peakBuf.length; i++) {
+      const v = Math.abs(this.peakBuf[i]);
+      if (v > peak) peak = v;
+    }
+    if (peak > 0) this.peakDb = Math.max(this.peakDb, 20 * Math.log10(peak));
+    // Log the scheduled curves at ~4 ms resolution since the last frame, so a
+    // 75 ms gate or a 30 ms duck ramp is never missed between frames.
+    const now = e.ctx.currentTime;
+    const from = Math.max(this.lastLogT, now - 0.1);
+    for (let t = from + 0.004; t <= now + 1e-6; t += 0.004) {
+      const duck = this.duckGainAt(t);
+      const gated = this.gateEnv.start >= 0 && t >= this.gateEnv.start && t < this.gateEnv.start + this.gateEnv.len;
+      const muffled = this.muffleEnv.start >= 0 && t >= this.muffleEnv.start && t < this.muffleEnv.start + this.muffleEnv.len + 0.03;
+      if (this.busLog.length >= 1500) this.busLog.shift();
+      this.busLog.push({
+        t: Math.round(t * 1000) / 1000,
+        music: Math.round(20 * Math.log10(Math.max(1e-5, duck)) * 10) / 10,
+        ambience: Math.round(20 * Math.log10(Math.max(1e-5, duck)) * 10) / 10,
+        sfx: gated ? -80 : 0,
+        lowpass: muffled ? 520 : 20000,
+      });
+    }
+    this.lastLogT = now;
+  }
+
+  /** The music/ambience duck gain the schedule gives at context time `t`. */
+  private duckGainAt(t: number): number {
+    const d = this.duckEnv;
+    if (d.start < 0 || t < d.start) return 1;
+    const a = d.start + 0.03;
+    const b = a + d.hold;
+    const c = b + d.release;
+    if (t < a) return 1 + (d.g - 1) * ((t - d.start) / 0.03);
+    if (t < b) return d.g;
+    if (t < c) return d.g + (1 - d.g) * ((t - b) / d.release);
+    return 1;
+  }
+
+  /** Debug (#17): voices, metering, ducking log, samples. */
+  debugState(): {
+    running: boolean;
+    voices: number;
+    maxVoices: number;
+    peakDb: number;
+    cues: number;
+    samples: { state: string; families: number; buffers: number; bytes: number };
+    busLog: { t: number; music: number; ambience: number; sfx: number; lowpass: number }[];
+  } {
+    const now = this.engine?.ctx.currentTime ?? 0;
+    let buffers = 0;
+    for (const list of this.samples.values()) buffers += list.length;
+    return {
+      running: this.engine?.ctx.state === 'running',
+      voices: this.voices.filter((v) => v.end > now).length,
+      maxVoices: this.maxVoices,
+      peakDb: Math.round(this.peakDb * 100) / 100,
+      cues: this.cuesPlayed,
+      samples: { state: this.samplesState, families: this.samples.size, buffers, bytes: this.samplesBytes },
+      busLog: this.busLog.slice(-1000),
+    };
+  }
+
+  resetMeter(): void {
+    this.peakDb = -Infinity;
+  }
+
   // -------------------------------------------------------------------- sfx
 
-  private beginSfx(duration: number, pan: number): GainNode | null {
+  private beginSfx(duration: number, pan: number, priority = 1, at?: Vec3): GainNode | null {
     const e = this.engine;
     if (!e || e.ctx.state !== 'running' || this._muted || !this.pageVisible()) return null;
-    if (this.sfxActive >= this.maxSfx) return null;
-    this.sfxActive++;
-    return this.connectVoice(e.ctx, e.sfxBus, duration + 0.4, pan, true);
+    if (!this.claimVoice(priority, duration)) return null;
+    if (at) return this.connectPositional(e, duration + 0.4, at);
+    const input = this.connectVoice(e.ctx, e.sfxBus, duration + 0.4, pan, true);
+    this.voices[this.voices.length - 1].input = input;
+    return input;
   }
 
   private beginMusicVoice(duration: number, pan: number): GainNode | null {
@@ -851,10 +1331,11 @@ export class AudioDirector {
         } catch {
           // The graph may already be gone on page teardown.
         }
-        if (isSfx) this.sfxActive = Math.max(0, this.sfxActive - 1);
+        void isSfx;
       },
       (duration + 0.35) * 1000,
     );
+    this.lastVoiceInput = input;
     return input;
   }
 

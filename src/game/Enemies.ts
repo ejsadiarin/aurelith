@@ -196,6 +196,8 @@ export interface EnemyEvents {
   onNearMiss?: (source: THREE.Vector3, radius: number, attacker?: Enemy) => void;
   /** #15: an air-combo slam hit the ground. */
   onSlamLand?: (enemy: Enemy) => void;
+  /** #17: an enemy starts a windup (the audible tell). */
+  onWindup?: (enemy: Enemy) => void;
   onEnemyDamaged: (enemy: Enemy, amount: number, crit: boolean) => void;
   onEnemyDeath: (enemy: Enemy) => void;
   onGroupCleared: (groupId: string) => void;
@@ -945,6 +947,7 @@ export class EnemyManager {
     if (enemy.phase === phase) return;
     enemy.phase = phase;
     enemy.phaseTime = 0;
+    if (phase === 'windup') this.events.onWindup?.(enemy);
     if (phase !== 'windup') {
       this.projectiles.clearAim(enemy.id);
       this.projectiles.clearGlint(enemy.id);

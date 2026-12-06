@@ -39,6 +39,7 @@
     "village:check": "tsx scripts/village-check.ts",
     "enemy:check": "tsx scripts/enemy-check.ts",
     "vfx:check": "tsx scripts/vfx-check.ts",
+    "audio:check": "tsx scripts/audio-check.ts",
     "combat:check": "tsx scripts/combat-check.ts",
     "assets:hollow": "tsx scripts/assets/build-hollow.ts",
     "village:tour": "tsx scripts/village-tour.ts"

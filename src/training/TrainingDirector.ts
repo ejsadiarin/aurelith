@@ -32,6 +32,8 @@ export interface TrainingHost {
   /** #24: Emberwick prefabs at a point, door facing `yaw`. */
   spawnPrefab(kind: 'cottage' | 'tower' | 'trees', x: number, z: number, yaw: number): number;
   cast(ability: string): boolean;
+  /** #17: audition an audio cue. */
+  audition(cue: string): void;
   setClass(classId: ClassId): void;
   currentClass(): ClassId;
   exit(): void;
@@ -100,6 +102,7 @@ export class TrainingDirector {
       spawnPrefab: (kind) => this.spawnPrefab(kind),
       resetStats: () => this.stats.reset(),
       cast: (ability) => this.host.cast(ability),
+      audition: (cue) => this.host.audition(cue),
       setClass: (classId) => this.host.setClass(classId),
       exit: () => this.host.exit(),
       collapsedChanged: (collapsed) => {

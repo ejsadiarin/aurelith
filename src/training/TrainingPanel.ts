@@ -1,3 +1,4 @@
+import { CUE_IDS } from '../audio/cues';
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { HERO_CLASSES } from '../game/classes';
@@ -26,6 +27,8 @@ export interface TrainingPanelCallbacks {
   spawnPrefab: (kind: 'cottage' | 'tower' | 'trees') => void;
   resetStats: () => void;
   cast: (ability: string) => void;
+  /** #17: play an audio cue (release + impact) for the audition fold. */
+  audition: (cue: string) => void;
   setClass: (classId: ClassId) => void;
   exit: () => void;
   collapsedChanged: (collapsed: boolean) => void;
@@ -178,6 +181,12 @@ export class TrainingPanel {
             ).join('')}
           </div>
         </details>
+        <details class="tp-fold" data-fold="audio">
+          <summary>Audio audition</summary>
+          <div class="tp-arts">
+            ${CUE_IDS.map((id) => `<button type="button" class="tp-art" data-cue="${id}" title="Play the ${id} cue (release, then impact)">${id}</button>`).join('')}
+          </div>
+        </details>
         <button type="button" class="tp-leave" data-act="exit">Leave the Grounds</button>
       </div>`;
     document.body.appendChild(root);
@@ -213,7 +222,7 @@ export class TrainingPanel {
   private readonly onClick = (event: MouseEvent): void => {
     const target = (event.target as HTMLElement).closest<HTMLElement>('button');
     if (!target || !this.root.contains(target)) return;
-    const { spawn, toggle, scale, act, cast, prefab } = target.dataset;
+    const { spawn, toggle, scale, act, cast, prefab, cue } = target.dataset;
     const classId = target.dataset.class as ClassId | undefined;
     if (spawn) this.callbacks.spawn(spawn as DummyType);
     else if (prefab) this.callbacks.spawnPrefab(prefab as 'cottage' | 'tower' | 'trees');
@@ -225,6 +234,7 @@ export class TrainingPanel {
       this.setTimeScale(Number(scale));
       this.callbacks.setTimeScale(Number(scale));
     } else if (cast) this.callbacks.cast(cast);
+    else if (cue) this.callbacks.audition(cue);
     else if (classId) this.callbacks.setClass(classId);
     else if (act === 'clear') this.callbacks.clearDummies();
     else if (act === 'reset-world') this.callbacks.resetWorld();
