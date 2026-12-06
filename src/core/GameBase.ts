@@ -1,3 +1,4 @@
+import type { ChargeSpell } from '../game/aimShapes';
 import { CUE_IDS, footSurface } from '../audio/cues';
 import { stereoSide } from '../audio/spatial';
 import { AudioBridge } from './AudioBridge';
@@ -47,7 +48,7 @@ import type { InputGuards } from './KeyboardCapture';
 import { BindingMap, type ActionId } from './bindings';
 import type { Afterimages } from '../visuals/Afterimages';
 import type { HitInfo } from '../game/Enemies';
-import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
+import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 
 /**
  * Game state, services, construction, perf/debug primitives and save helpers.
@@ -395,6 +396,9 @@ export class GameBase {
       onEquipItem: (itemId) => this.equipItem(itemId),
       onDiscardItem: (itemId) => this.discardItem(itemId),
       onUnlockSkill: (skillId) => this.unlockSkill(skillId),
+      onLoadout: (slot, art) => {
+        this.setLoadoutSlot(slot, art);
+      },
     });
     this.ui.attachMinimap(this.world.locations);
 
@@ -729,7 +733,7 @@ export class GameBase {
     if (this.pilgrim) this.pilgrim.muted = muted;
   }
 
-  debugCharge(spell: 'rasengan' | 'zoltraak' | 'thunder', ratio = 0.8): void {
+  debugCharge(spell: ChargeSpell, ratio = 0.8): void {
     this.chargeState.begin(spell);
     this.chargeState.setRatio(ratio);
     this.ui.wakeHud();
@@ -799,6 +803,18 @@ export class GameBase {
   }
 
   protected suppressSave = false;
+
+  /** #25: put an art in an art slot (keys 5–0) and save the journey. */
+  setLoadoutSlot(slot: number, art: SpellId): boolean {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || !pilgrim.setLoadoutSlot(slot, art)) return false;
+    // A charge or aim held on the slot that changed would release the wrong art.
+    this.cancelCharge();
+    this.ui.setLoadout(pilgrim.loadout);
+    this.ui.renderLoadout();
+    this.save();
+    return true;
+  }
 
   protected save(): void {
     // Training runs never touch the main save (#7).
@@ -966,6 +982,27 @@ export class GameBase {
 
   /** Emberwick (#24): the village's props, villagers, restore and alarms. */
   /** #14 Hollow roster: AI phases, tokens, feet, death FX, the kit. */
+  /** #25: the art loadout (`__aurelith.loadout`). */
+  debugLoadout(): {
+    get: () => string[];
+    set: (slot: number, art: string) => boolean;
+    reset: () => void;
+    open: () => void;
+  } {
+    return {
+      get: () => [...(this.pilgrim?.loadout ?? [])],
+      set: (slot, art) => this.setLoadoutSlot(slot, art as SpellId),
+      reset: () => {
+        const defaults = ['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'] as const;
+        defaults.forEach((art, slot) => this.setLoadoutSlot(slot, art));
+      },
+      open: () => {
+        this.ui.togglePanel('skills');
+        this.ui.showSkillsTab('loadout');
+      },
+    };
+  }
+
   /** #17: audio cues, metering, ducking log, spatial side check. */
   debugAudio(): {
     state: () => ReturnType<AudioDirector['debugState']>;
@@ -1298,7 +1335,7 @@ export class GameBase {
   protected resizeCleaveOverlay(): void {}
   protected restoreTitleScene(): void {}
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {}
-  protected beginCharge(spell: 'rasengan' | 'zoltraak' | 'thunder'): void {}
+  protected beginCharge(spell: ChargeSpell): void {}
   protected beginCleave(): void {}
   protected updateWard(dt: number): void {}
   /* Filled by later layers (CameraDirector, Game). */

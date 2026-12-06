@@ -1,3 +1,5 @@
+import { ART_SLOT_ACTIONS, LOADOUT_ARTS, type LoadoutArt } from '../game/loadout';
+import { CHARGE_THRESHOLD, type ChargeSpell } from '../game/aimShapes';
 import portraitMage from '../assets/seraphine-bust.webp';
 import portraitWarrior from '../assets/seraphine-warrior-bust.webp';
 import portraitRanger from '../assets/seraphine-ranger-bust.webp';
@@ -90,6 +92,8 @@ export interface UICallbacks {
   onEquipItem: (itemId: string) => void;
   onDiscardItem: (itemId: string) => void;
   onUnlockSkill: (skillId: SkillId) => void;
+  /** #25: put an art in an art slot (0–5 = keys 5–0). */
+  onLoadout: (slot: number, art: SpellId) => void;
 }
 
 const SHRINE_NAMES: Record<ShrineId, string> = {
@@ -338,10 +342,38 @@ export class UI {
     this.bindPanels();
     this.bindInventory();
     this.buildConstellation();
+    this.bindLoadout();
     this.buildSkillLines();
     this.buildTidalForms();
     this.cacheHotbarRefs();
     this.applyHudPreferences();
+  }
+
+  private keyLabels: Partial<Record<string, string>> = {};
+
+  /** #25: show the loadout in the six art slots (icon, tooltip, cooldown sweep). */
+  setLoadout(loadout: readonly SpellId[]): void {
+    for (const slot of this.spellSlots) {
+      if (slot.dataset.slot === undefined) continue;
+      const index = Number(slot.dataset.slot);
+      const art = loadout[index];
+      if (!art || slot.dataset.spell === art) continue;
+      const meta = SPELLS[art];
+      slot.dataset.spell = art;
+      slot.querySelector('.slot-icon use')?.setAttribute('href', `#${meta.glyph}`);
+      const key = this.keyLabels[ART_SLOT_ACTIONS[index]] ?? String((index + 5) % 10);
+      slot.title = `${meta.name} — ${key}`;
+      slot.setAttribute('aria-label', `${meta.name}, key ${key}`);
+      const cd = slot.querySelector<HTMLElement>('.slot-cd');
+      if (cd) {
+        cd.style.background = 'transparent';
+        cd.dataset.cd = '';
+      }
+    }
+    this.slotCdRatio.clear();
+    this.cacheHotbarRefs();
+    if (this.pilgrim) this.updateHotbarStates(this.pilgrim);
+    if (this.openPanelName === 'skills') this.renderLoadout();
   }
 
   private cacheHotbarRefs(): void {
@@ -682,8 +714,11 @@ export class UI {
 
   /** Rebinding (#9): refresh every hotbar and Tidal key chip and tooltip. */
   setKeyLabels(spells: Partial<Record<string, string>>, tidal: string[]): void {
+    this.keyLabels = { ...spells };
     document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]').forEach((slot) => {
-      const label = spells[slot.dataset.spell ?? ''];
+      // #25: an art slot shows its slot action's key, whatever art it holds.
+      const slotIndex = slot.dataset.slot !== undefined ? Number(slot.dataset.slot) : -1;
+      const label = spells[slotIndex >= 0 ? ART_SLOT_ACTIONS[slotIndex] : (slot.dataset.spell ?? '')];
       if (!label) return;
       const chip = slot.querySelector('.slot-key');
       if (chip) chip.textContent = label;
@@ -1249,7 +1284,7 @@ export class UI {
   }
 
   setCharge(
-    state: { kind: 'rasengan' | 'zoltraak' | 'thunder'; label: string; hint: string; ratio: number } | null,
+    state: { kind: ChargeSpell; label: string; hint: string; ratio: number } | null,
   ): void {
     if (!state) {
       if (!this.chargeMeter.classList.contains('hidden')) this.chargeMeter.classList.add('hidden');
@@ -1263,7 +1298,7 @@ export class UI {
     if (Math.abs(state.ratio - this.lastChargeRatio) > 0.008) {
       this.lastChargeRatio = state.ratio;
       const ratio = Math.max(0, Math.min(1, state.ratio));
-      const threshold = state.kind === 'thunder' ? 0.62 : 0.55;
+      const threshold = CHARGE_THRESHOLD[state.kind];
       this.chargeFill.style.transform = `scaleX(${ratio.toFixed(3)})`;
       this.chargeMark.style.left = `${(ratio * 100).toFixed(1)}%`;
       this.chargeMeter.classList.toggle('is-ready', ratio >= threshold);
@@ -1848,6 +1883,102 @@ export class UI {
   refreshSkills(): void {
     this.renderSkills();
     this.renderSkillInspector();
+  }
+
+  /* ---- #25 Loadout tab ------------------------------------------------- */
+
+  private loadoutPick: LoadoutArt | null = null;
+  private loadoutBound = false;
+
+  /** Stars ↔ Loadout inside the Constellation sheet. */
+  showSkillsTab(tab: 'stars' | 'loadout'): void {
+    const panel = byId('panel-skills');
+    panel.querySelectorAll<HTMLButtonElement>('[data-skills-tab]').forEach((button) => {
+      button.setAttribute('aria-selected', String(button.dataset.skillsTab === tab));
+    });
+    panel.querySelector<HTMLElement>('.skills-body')?.toggleAttribute('hidden', tab !== 'stars');
+    byId('loadout-body').toggleAttribute('hidden', tab !== 'loadout');
+    if (tab === 'loadout') this.renderLoadout();
+  }
+
+  private bindLoadout(): void {
+    if (this.loadoutBound) return;
+    this.loadoutBound = true;
+    const panel = byId('panel-skills');
+    panel.querySelectorAll<HTMLButtonElement>('[data-skills-tab]').forEach((button) => {
+      button.addEventListener('click', () => this.showSkillsTab(button.dataset.skillsTab === 'loadout' ? 'loadout' : 'stars'));
+    });
+    const body = byId('loadout-body');
+    body.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      const art = target.closest<HTMLElement>('[data-loadout-art]');
+      if (art && !art.classList.contains('is-locked')) {
+        this.loadoutPick = art.dataset.loadoutArt as LoadoutArt;
+        this.renderLoadout();
+        return;
+      }
+      const slot = target.closest<HTMLElement>('[data-loadout-slot]');
+      if (slot && this.loadoutPick) {
+        this.callbacks.onLoadout(Number(slot.dataset.loadoutSlot), this.loadoutPick);
+        this.loadoutPick = null;
+      }
+    });
+    body.addEventListener('dragstart', (event) => {
+      const art = (event.target as HTMLElement).closest<HTMLElement>('[data-loadout-art]');
+      if (!art || art.classList.contains('is-locked')) return;
+      event.dataTransfer?.setData('text/plain', art.dataset.loadoutArt ?? '');
+      this.loadoutPick = art.dataset.loadoutArt as LoadoutArt;
+    });
+    body.addEventListener('dragover', (event) => {
+      if ((event.target as HTMLElement).closest('[data-loadout-slot]')) event.preventDefault();
+    });
+    body.addEventListener('drop', (event) => {
+      const slot = (event.target as HTMLElement).closest<HTMLElement>('[data-loadout-slot]');
+      if (!slot) return;
+      event.preventDefault();
+      const art = (event.dataTransfer?.getData('text/plain') || this.loadoutPick) as LoadoutArt | null;
+      if (art) this.callbacks.onLoadout(Number(slot.dataset.loadoutSlot), art);
+      this.loadoutPick = null;
+    });
+  }
+
+  renderLoadout(): void {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim) return;
+    const body = byId('loadout-body');
+    const slots = pilgrim.loadout
+      .map((art, i) => {
+        const meta = SPELLS[art];
+        const key = this.keyLabels[ART_SLOT_ACTIONS[i]] ?? String((i + 5) % 10);
+        return `<button type="button" class="loadout-slot ${pilgrim.abilityUnlocked(art) ? '' : 'is-locked'}" data-loadout-slot="${i}" data-ui title="Slot ${i + 1} · key ${key}">
+          <span class="slot-key">${key}</span>
+          <svg><use href="#${meta.glyph}"></use></svg>
+          <span class="loadout-name">${meta.name}</span>
+        </button>`;
+      })
+      .join('');
+    const pool = LOADOUT_ARTS.map((art) => {
+      const meta = SPELLS[art];
+      const unlocked = pilgrim.abilityUnlocked(art);
+      const slotted = pilgrim.loadout.indexOf(art);
+      const picked = this.loadoutPick === art;
+      return `<button type="button" class="loadout-art ${unlocked ? '' : 'is-locked'} ${picked ? 'is-picked' : ''} ${slotted >= 0 ? 'is-slotted' : ''}" data-loadout-art="${art}" draggable="${unlocked}" data-ui title="${unlocked ? meta.description : 'Kindle it in the Stars view first.'}">
+        <svg><use href="#${meta.glyph}"></use></svg>
+        <span class="loadout-name">${meta.name}</span>
+        <em>${unlocked ? (slotted >= 0 ? `slot ${slotted + 1}` : meta.school) : 'Dormant'}</em>
+      </button>`;
+    }).join('');
+    body.innerHTML = `<div class="loadout-columns">
+        <section>
+          <p class="column-label">ART SLOTS</p>
+          <div class="loadout-slots">${slots}</div>
+          <p class="loadout-help">Drag an art onto a slot, or pick an art and then a slot. The key stays with the slot; an art already slotted swaps places.</p>
+        </section>
+        <section>
+          <p class="column-label">ARTS</p>
+          <div class="loadout-pool">${pool}</div>
+        </section>
+      </div>`;
   }
 
   private renderGear(): void {

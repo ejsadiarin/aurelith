@@ -34,8 +34,12 @@ export interface TrainingHost {
   cast(ability: string): boolean;
   /** #17: audition an audio cue. */
   audition(cue: string): void;
+  /** #25: write an art slot; returns the loadout after the change. */
+  setLoadoutSlot(slot: number, art: string): readonly string[];
   setClass(classId: ClassId): void;
   currentClass(): ClassId;
+  /** #25: the art loadout (keys 5–0). */
+  currentLoadout(): readonly string[];
   exit(): void;
 }
 
@@ -103,6 +107,7 @@ export class TrainingDirector {
       resetStats: () => this.stats.reset(),
       cast: (ability) => this.host.cast(ability),
       audition: (cue) => this.host.audition(cue),
+      setLoadoutSlot: (slot, art) => this.panel.setLoadout(this.host.setLoadoutSlot(slot, art)),
       setClass: (classId) => this.host.setClass(classId),
       exit: () => this.host.exit(),
       collapsedChanged: (collapsed) => {
@@ -138,6 +143,7 @@ export class TrainingDirector {
     }
     this.applyToggleSideEffects();
     this.panel.setClass(this.host.currentClass());
+    this.panel.setLoadout(this.host.currentLoadout());
     this.panel.setTimeScale(this.scale);
     if (showPanel) this.panel.setVisible(true);
     this.renderNow();

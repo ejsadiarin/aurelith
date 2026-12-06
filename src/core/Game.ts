@@ -1,3 +1,4 @@
+import { isChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { Pilgrim } from '../game/Pilgrim';
@@ -84,6 +85,7 @@ export class Game extends SettingsLayer {
       this.updatePendingBeams(dt);
       this.updatePendingNovas(dt);
       this.updatePendingArts(dt);
+      this.updateAnimeArts(dt);
       this.updateEmberwick(dt);
       this.updateInteractionTarget();
       this.updateVictoryCountdown(dt);
@@ -204,6 +206,7 @@ export class Game extends SettingsLayer {
     this.mage.setHero(this.pilgrim.heroId);
     this.mage.setClass(this.pilgrim.classId);
     this.ui.setPilgrim(this.pilgrim);
+    this.ui.setLoadout(this.pilgrim.loadout);
     this.ui.setMuted(this.pilgrim.muted);
     this.hintSet.clear();
     this.world.resetDestruction();
@@ -252,6 +255,7 @@ export class Game extends SettingsLayer {
     this.fovKick = 0;
     this.rollKick = 0;
     this.resetVerbs();
+    this.resetAnimeArts();
 
     for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
       this.world.awakenShrine(id, this.pilgrim.litShrines[id]);
@@ -393,6 +397,7 @@ export class Game extends SettingsLayer {
     this.fovKick = 0;
     this.rollKick = 0;
     this.resetVerbs();
+    this.resetAnimeArts();
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.world.resetDestruction();
@@ -567,7 +572,7 @@ export class Game extends SettingsLayer {
       this.executeCleave(points);
       return true;
     }
-    if (spell === 'zoltraak' || spell === 'rasengan' || spell === 'thunder') {
+    if (isChargeSpell(spell)) {
       return this.executeChargedSpell(spell, THREE.MathUtils.clamp(options.charge ?? 0.42, 0, 1));
     }
     if (spell === 'breath') {

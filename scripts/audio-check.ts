@@ -59,6 +59,9 @@ try {
   const ids = await debug<string[]>(page, '__a.audio.cues()');
   const silent: string[] = [];
   for (const id of ids) {
+    // Low-priority cues rightly lose to long, high-priority tails when all
+    // 32 voices are busy: let the pool drain so each audition is heard alone.
+    for (let i = 0; i < 40 && (await state()).voices > 24; i++) await page.waitForTimeout(50);
     const played = await debug<boolean>(page, `__a.audio.cue('${id}', 'both')`);
     if (!played) silent.push(id);
     await page.waitForTimeout(60);

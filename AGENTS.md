@@ -11,6 +11,9 @@ and walk beneath the Crownless Arch.
 - `npm run build` — typecheck + production build (`dist/`).
 - `npm run preview` — serve `dist/` (port 4173 by default).
 - `npm run typecheck` — `tsc --noEmit`.
+- `npm run gates` — build + unit tests + smoke + only the checks the change touches (diff vs the upstream branch, uncommitted and untracked
+  files included), on one shared preview, fastest first, stopping at the first failure. `-- --all` runs every check, `-- --dry-run`
+  prints the selection and why, `-- --only arts,combat`, `-- --keep-going`. Map: `scripts/lib/gateMap.ts`; logs: `.logs/gates/`.
 - `npm run test` — Vitest unit tests (arrives in #2).
 - `npm run smoke` — headless Playwright smoke test (arrives in #2).
 - `npm run shot -- <name>` — deterministic screenshot via the debug API (arrives in #2).
@@ -37,6 +40,8 @@ and walk beneath the Crownless Arch.
 | `src/core/SkillShots.ts`, `src/game/aimShapes.ts` | skill-shot aiming (#31): aim on key press, cast on release/left-click at the preview; per-art shape table + pure `resolveAim` (shared by preview and cast); Cast mode setting |
 | `src/core/KeyboardCapture.ts` | in-game input ownership (#32): document-wide context-menu suppression, post-game keydown capture (`shouldCaptureKey`), immersive fullscreen + Keyboard Lock, `beforeunload` leave guard |
 | `src/core/ActionVerbs.ts`, `src/combat/Combo.ts`, `src/combat/Targeting.ts` | action verbs (#15): lock-on (V/Tab/middle mouse, wheel cycles, camera framing in `CameraDirector`, reticle, auto-aim), dodge per class (blink/roll/backflip, 0.25 s i-frames, double-tap), perfect dodge → witch time (world 0.3×, hero 1×, next blow crits), parry (R, 0.18 s), class combo strings (pure `ComboTracker`: 0.25 s buffer, held charged finisher), launcher + air juggle + slam crater, flight dive strike; poise breaks (2 s stagger, 1.3× damage) and the boss break gauge |
+| `src/core/AnimeArts.ts`, `src/combat/BlackCorona.ts`, `src/combat/hundredfold.ts` | Anime Arts I (#25), a layer between `ActionVerbs` and `SkillShots`: Moonfang Crescent (travelling crescent arcs, per-segment slice + trench), Hundredfold Step (pure `scheduleHundredfold`: blinks → reappear → sheathe → every cut in one scheduler task), Black Corona (pure `CoronaRhythm`: 60 ms window around a basic/combo contact, +10 %/stack ×3 for 8 s, stance 120 ms for 6 s, 2.5× crit, `corona` impact profile, rhythm tick on the target), Solar Cannon (3 s steerable beam, 0.8 rad/s, damage ticks, melted trench), Dawnbringer Sphere (gathering gloom/motes/grass via `World.setGloom`, slow sphere, ≥ 10 m crater + `World.debrisStorm`) |
+| `src/game/loadout.ts` | arts loadout (#25): `SLOT_CATEGORY` (spell 1–4, art 5–0, utility), the 11-art pool, six slots bound to the old art actions (`ART_SLOT_ACTIONS`, so saved bindings carry over), `sanitizeLoadout`/`assignArt` (swap); saved as `loadout` (save v6); Constellation → Loadout tab, Training picker |
 | `src/core/AttackMove.ts` | click auto-attack (#31): basic-attack reach ring, attack-move chase to `basicRange`, repeat strikes, cancels (WASD/Space/dash/art/ground/other mob/death/28 m leash) |
 | `src/visuals/AimPreview.ts` | terrain-conforming painterly aim decals (disc, range ring, travel strip with charge ghost, arrow head, reach ring) |
 | `src/core/EncounterDirector.ts` | shrines, boss, interaction, HUD presentation, loot, death/respawn |
@@ -102,7 +107,9 @@ and walk beneath the Crownless Arch.
 Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** first. Summary:
 
 1. **Branching.** Work on `main` with small, focused commits (Conventional Commits: `feat(combat): …`, `fix(ui): …`). Reference this issue in the commit body (`Refs #N`, and `Closes #N` on the final commit). Push to `origin main` after every green milestone, not only at the end.
-2. **Gates (all must pass before each push):**
+2. **Gates (all must pass before each push).** `npm run gates` runs the ones a change needs (below plus the feature checks its
+   paths trigger). Run `npm run gates -- --all` once per wave and before a release. When adding a check, add it to
+   `scripts/lib/gateMap.ts` with the paths that trigger it.
    - `npm run build`: typecheck plus production build, zero TS errors.
    - `npm run test`: unit tests (Vitest). Only applies once #2 has landed.
    - `npm run smoke`: headless Playwright smoke test. Only applies once #2 has landed. It must report no console errors, and the game must reach `mode === 'playing'`.
@@ -229,6 +236,15 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   through real Starfalls (also in `npm run smoke`). `ENEMY_ONLY=roster,feet,desync,windup,death,tokens,perf,siege`.
   Assets: `npm run assets:hollow`. `__a.hollow.{list,feet,fx,kit,force,hold,hit,drive}`, `__a.siege.{begin,state,at}`,
   `__a.spawnEnemy(kind)` with `husk|vanguard|archer|flyer|wisp|golem|warden`.
+- Anime Arts I (#25): `npm run arts:check` (production preview, GPU, Training Grounds, real keys/clicks + fixed steps): key 5 is
+  still Zoltraak by default; the Loadout tab (click art → slot) puts Moonfang on 5 and the real key casts it; the Training picker
+  writes a slot; the loadout survives save + reload + Continue; a contact sheet (anticipation · release · impact · dissipation) and
+  a clip per new art; Hundredfold blinks to 6 dummies, returns, sheathes, then all 6 cuts land in one tick; Black Corona (33 ms
+  after a contact earns a 2.5× eclipse crit, 167 ms does not, the stance doubles the window); a charged Moonfang slices a tree row,
+  a cottage and the mountain slab on one line; the Solar Cannon steers and melts a trench; Dawnbringer leaves a ≥ 10 m crater;
+  damage per focus of each new art within ±25 % of the existing arts' median. Shots → `docs/shots/25/`. `tests/animeArts.test.ts`.
+  `ARTS_ONLY=loadout,sheet,hundredfold,corona,moonfang,world,balance`. `__a.loadout.{get,set,reset,open}`,
+  `__a.arts.{state,coronaPress,resetCorona,face,cost}`.
 - Audio (#17): `npm run audio:check` (production preview, real WebAudio, Training Grounds): payload ≤ 6 MB, the sample
   library loads after the first gesture, every cue auditions (Training panel → Audio audition), Hollow Purple and
   Honoikazuchi duck music/ambience to −10 dB with the 75 ms SFX gate and music low-pass (bus-gain log printed), a source to

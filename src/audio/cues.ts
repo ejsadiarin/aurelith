@@ -262,6 +262,75 @@ export const CUES: Record<string, AudioCue> = {
     priority: 4,
     weight: 'heavy',
   },
+  // #25 Anime Arts I.
+  moonfang: {
+    charge: { loop: 'hum_loop', f0: 220, f1: 660, gain: 0.07 },
+    release: {
+      samples: [{ family: 'slice', gain: 1, rate: 0.75 }, { family: 'blade', gain: 0.6, rate: 0.7 }],
+      synth: [{ k: 'whoosh', f0: 5200, f1: 500, dur: 0.55, peak: 0.16, q: 2.4 }, { k: 'zap', wave: 'sine', f0: 3800, f1: 900, dur: 0.4, peak: 0.04 }],
+    },
+    impact: { samples: [{ family: 'wood_crack', gain: 0.7 }, { family: 'stone', gain: 0.5, rate: 0.8 }], synth: [{ k: 'sub', f0: 96, f1: 36, dur: 0.7, peak: 0.18 }] },
+    tail: { synth: [{ k: 'whoosh', f0: 1800, f1: 200, dur: 1.4, peak: 0.05, q: 1.2, at: 0.1 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  moonfang_charged: {
+    release: {
+      samples: [{ family: 'slice', gain: 1, rate: 0.55 }, { family: 'laser_large', gain: 0.35, rate: 0.6 }],
+      synth: [{ k: 'whoosh', f0: 6000, f1: 260, dur: 0.9, peak: 0.2, q: 2 }, { k: 'sub', f0: 70, f1: 30, dur: 1.1, peak: 0.2 }],
+    },
+    impact: { samples: [{ family: 'boom', gain: 0.8, rate: 0.9 }, { family: 'wood_crack', gain: 0.8 }], synth: [{ k: 'crunch', f0: 1600, f1: 120, dur: 1.2, peak: 0.1 }] },
+    tail: { samples: [{ family: 'creak', gain: 0.4, at: 0.3 }], synth: [{ k: 'whoosh', f0: 1200, f1: 120, dur: 2.2, peak: 0.06, q: 1 }] },
+    priority: 5,
+    weight: 'cataclysm',
+  },
+  hundredfold: {
+    // The blinks: quick air tears; the cut arrives later, all at once.
+    release: { samples: [{ family: 'cloth', gain: 0.6, rate: 1.4 }], synth: [{ k: 'whoosh', f0: 2400, f1: 6000, dur: 0.12, peak: 0.1, q: 3 }, { k: 'zap', wave: 'sine', f0: 2600, f1: 5200, dur: 0.08, peak: 0.03 }] },
+    impact: {
+      samples: [{ family: 'slice', gain: 1, rate: 1.1 }, { family: 'punch_heavy', gain: 0.7 }],
+      synth: [{ k: 'whoosh', f0: 7000, f1: 900, dur: 0.22, peak: 0.16, q: 4 }, { k: 'sub', f0: 110, f1: 40, dur: 0.5, peak: 0.2 }],
+    },
+    tail: { samples: [{ family: 'blade', gain: 0.4, rate: 1.3, at: 0.05 }], synth: [{ k: 'bell', midi: 88, dur: 1.2, peak: 0.03 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  hundredfold_sheathe: {
+    release: { samples: [{ family: 'metal', gain: 0.5, rate: 1.4 }], synth: [{ k: 'bell', midi: 93, dur: 0.6, peak: 0.03 }] },
+    priority: 3,
+  },
+  corona: {
+    // The stance (release) and each Black Corona blow (impact): a black-sun crack with red sparks.
+    release: { samples: [{ family: 'field', gain: 0.4, rate: 0.5 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 90, f1: 40, dur: 0.6, peak: 0.05, drive: true }, { k: 'bell', midi: 45, dur: 1.2, peak: 0.05 }] },
+    impact: {
+      samples: [{ family: 'punch_heavy', gain: 1, rate: 0.85 }, { family: 'laser_small', gain: 0.4, rate: 0.6 }],
+      synth: [{ k: 'crunch', f0: 3600, f1: 300, dur: 0.35, peak: 0.14 }, { k: 'sub', f0: 120, f1: 34, dur: 0.5, peak: 0.24 }, { k: 'zap', wave: 'square', f0: 1400, f1: 90, dur: 0.25, peak: 0.04, drive: true }],
+    },
+    priority: 5,
+    weight: 'heavy',
+  },
+  cannon: {
+    charge: { loop: 'hum_loop', f0: 140, f1: 820, gain: 0.11 },
+    release: {
+      samples: [{ family: 'laser_large', gain: 0.8, rate: 0.7 }, { family: 'thruster', gain: 0.6, rate: 0.8 }],
+      synth: [{ k: 'zap', wave: 'sawtooth', f0: 160, f1: 110, dur: 3.0, peak: 0.05, drive: true }, { k: 'whoosh', f0: 900, f1: 2200, dur: 3.0, peak: 0.07, q: 0.6 }],
+    },
+    impact: { samples: [{ family: 'stone', gain: 0.35, rate: 0.7 }], synth: [{ k: 'crunch', f0: 900, f1: 200, dur: 0.3, peak: 0.06 }] },
+    tail: { synth: [{ k: 'sub', f0: 60, f1: 30, dur: 1.6, peak: 0.12 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  dawnbringer: {
+    charge: { loop: 'hum_loop', f0: 90, f1: 520, gain: 0.12 },
+    release: { samples: [{ family: 'field', gain: 0.7, rate: 0.45 }], synth: [{ k: 'whoosh', f0: 160, f1: 900, dur: 2.2, peak: 0.1, q: 0.5 }, { k: 'bell', midi: 57, dur: 2.4, peak: 0.05 }] },
+    impact: {
+      samples: [{ family: 'boom', gain: 1, rate: 0.8 }, { family: 'sub_boom', gain: 1 }],
+      synth: [{ k: 'sub', f0: 52, f1: 22, dur: 2, peak: 0.32 }, { k: 'crunch', f0: 1400, f1: 60, dur: 1.6, peak: 0.14 }],
+    },
+    tail: { samples: [{ family: 'stone', gain: 0.5, rate: 0.5, at: 0.3 }], synth: [{ k: 'crunch', f0: 240, f1: 40, dur: 3.2, peak: 0.08 }, { k: 'bell', midi: 62, dur: 3.2, peak: 0.05, at: 0.2 }] },
+    priority: 5,
+    weight: 'cataclysm',
+  },
   honoikazuchi: {
     release: {
       samples: [{ family: 'laser_large', gain: 0.6, rate: 1.3 }, { family: 'thruster', gain: 0.4, rate: 1.5 }],
@@ -328,6 +397,7 @@ export function resolveCue(source: string, classId: string, charge = 0): string 
   if (tidal) return `tidal:${tidal[1]}`;
   if (source === 'zoltraak' && charge >= 0.55) return 'zoltraak_charged';
   if (source === 'thunder' && charge >= 0.62) return 'honoikazuchi';
+  if (source === 'moonfang' && charge >= 0.6) return 'moonfang_charged';
   return CUES[source] ? source : null;
 }
 

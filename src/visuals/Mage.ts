@@ -9,6 +9,7 @@
  * Origin at the feet, facing +Z. `root.rotation.y` is the facing; the player
  * controller owns `root.rotation.x/z` (lean) and `root.scale` (squash).
  */
+import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { ClassId, HeroId } from '../game/types';
@@ -134,7 +135,7 @@ export class Mage {
   private stageClip = '';
   private basicIndex = 0;
   private basicIdle = Infinity;
-  private chargeSpell: 'zoltraak' | 'rasengan' | 'thunder' | null = null;
+  private chargeSpell: ChargeSpell | null = null;
   private chargeRatio = 0;
   private motionCastLast: CastKind | null = null;
   private motionHurtLast = false;
@@ -333,7 +334,7 @@ export class Mage {
   }
 
   /** Hold a charge loop (Zoltraak, Rasengan, Thunder) with intensity 0..1; null releases it. */
-  setCharge(spell: 'zoltraak' | 'rasengan' | 'thunder' | null, ratio = 0): void {
+  setCharge(spell: ChargeSpell | null, ratio = 0): void {
     this.chargeSpell = spell;
     this.chargeRatio = ratio;
     this.rig?.graph.setCharge(spell ? CHARGE_LOOPS[spell] : null, ratio);

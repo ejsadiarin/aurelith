@@ -21,11 +21,19 @@ const SPELLS = [
   'cleave',
   'thunder',
   'ward',
+  'moonfang',
+  'hundredfold',
+  'corona',
+  'cannon',
+  'dawnbringer',
 ] as const;
 
 async function main(): Promise<void> {
   const preview = await startPreview(Number(process.env.SMOKE_PORT ?? 4199));
-  const browser = await launchChromium(true);
+  // Software GL by default (portable, no GPU needed; ~20 min here). SMOKE_GPU=1
+  // takes the GPU route instead (AURELITH_GPU picks headless or WSLg).
+  const gpu = process.env.SMOKE_GPU === '1';
+  const browser = await launchChromium(!gpu);
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   const errors = captureErrors(page);
   let failed = false;
@@ -160,7 +168,7 @@ async function main(): Promise<void> {
       return api.perf();
     });
     p(
-      `perf (software GL): ${Number(perf.fps).toFixed(1)} fps · p50 ${Number(perf.p50).toFixed(1)} ms · p95 ${Number(perf.p95).toFixed(1)} ms · draw ${perf.drawCalls} · tri ${perf.triangles}`,
+      `perf (${gpu ? 'GPU' : 'software GL'}): ${Number(perf.fps).toFixed(1)} fps · p50 ${Number(perf.p50).toFixed(1)} ms · p95 ${Number(perf.p95).toFixed(1)} ms · draw ${perf.drawCalls} · tri ${perf.triangles}`,
     );
 
     const hits = await page.evaluate(() => {

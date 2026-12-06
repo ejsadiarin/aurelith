@@ -1,3 +1,5 @@
+import { DEFAULT_LOADOUT, slotActionFor, slotOfAction, type LoadoutArt } from '../game/loadout';
+import { isChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -28,7 +30,7 @@ import { CombatScheduler } from '../combat/CombatScheduler';
 import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
 import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
-import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
+import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { SkillShots } from './SkillShots';
 import { AIM_SHAPES } from '../game/aimShapes';
 import { InputGuards } from './KeyboardCapture';
@@ -113,8 +115,10 @@ export class InputController extends SkillShots {
         return;
       }
 
+      // #25: the six art keys are loadout slots; resolve the art they hold.
+      const slotArt = action !== undefined ? this.artForAction(action) : null;
       if (this.tidalTimer > 0) {
-        if (action === 'breath') {
+        if (slotArt === 'breath') {
           this.exitTidal('released');
           return;
         }
@@ -125,35 +129,17 @@ export class InputController extends SkillShots {
         }
       }
 
+      if (slotArt) {
+        this.pressArt(slotArt, event.code);
+        return;
+      }
       switch (action) {
         case 'starfall':
         case 'nova':
         case 'beam':
         case 'mend':
-        case 'purple':
-        case 'breath':
         case 'ward':
-          // Casting an art ends an attack-move chase but keeps the mark (#31).
-          this.stopChase('cast');
-          if (this.skillShotMode) this.beginAim(action, event.code);
-          else this.castSpell(action);
-          break;
-        case 'zoltraak':
-        case 'rasengan':
-        case 'thunder':
-          this.stopChase('cast');
-          // Hold-to-charge, or press/press when "toggle charge" is on (#9).
-          if (this.toggleCharge && this.chargeState.active && this.chargeState.spell === action) {
-            if (this.aiming?.spell === action) this.commitAim();
-            else this.releaseCharge();
-          } else if (this.skillShotMode) {
-            this.beginAim(action, event.code);
-          } else {
-            this.beginCharge(action);
-          }
-          break;
-        case 'cleave':
-          this.beginCleave();
+          this.pressArt(action, event.code);
           break;
         case 'flight':
           this.toggleFlight();
@@ -217,7 +203,8 @@ export class InputController extends SkillShots {
         return;
       }
       if (this.toggleCharge || !this.chargeState.active || !this.chargeState.spell) return;
-      if (this.bindings.usesCode(this.chargeState.spell, event.code)) this.releaseCharge();
+      const slotAction = this.pilgrim ? slotActionFor(this.pilgrim.loadout, this.chargeState.spell) : null;
+      if (slotAction && this.bindings.usesCode(slotAction, event.code)) this.releaseCharge();
     };
 
     const onBlur = (): void => {
@@ -659,7 +646,9 @@ export class InputController extends SkillShots {
       165,
       LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER | LAYER.DEBRIS,
     );
-    if (!hit) return null;
+    // Terrain colliders are rebuilt over a few frames after a reshape (craters,
+    // Reset world): march the height field instead so the cursor never loses the ground.
+    if (!hit) return this.marchTerrain(ray, 165);
     if (hit.point.y - this.world.heightAt(hit.point.x, hit.point.z) > 2.6) {
       // A canopy or roof high overhead: aim at the ground (and rubble) beneath instead.
       const under = this.world.physics.raycast(ray.origin, ray.direction, 165, LAYER.TERRAIN | LAYER.DEBRIS);
@@ -667,6 +656,66 @@ export class InputController extends SkillShots {
     }
     if (Math.abs(hit.point.x) > 108 || Math.abs(hit.point.z) > 108) return null;
     return hit.point;
+  }
+
+  private marchTerrain(ray: THREE.Ray, far: number): THREE.Vector3 | null {
+    const o = ray.origin;
+    const d = ray.direction;
+    const above = (t: number): number => o.y + d.y * t - this.world.heightAt(o.x + d.x * t, o.z + d.z * t);
+    let prev = 0;
+    if (above(0) <= 0) return null;
+    for (let t = 1; t <= far; t += 1) {
+      if (above(t) > 0) {
+        prev = t;
+        continue;
+      }
+      let lo = prev;
+      let hi = t;
+      for (let i = 0; i < 12; i++) {
+        const mid = (lo + hi) / 2;
+        if (above(mid) > 0) lo = mid;
+        else hi = mid;
+      }
+      const point = new THREE.Vector3(o.x + d.x * hi, 0, o.z + d.z * hi);
+      if (Math.abs(point.x) > 108 || Math.abs(point.z) > 108) return null;
+      point.y = this.world.heightAt(point.x, point.z);
+      return point;
+    }
+    return null;
+  }
+
+  /** #25: the art an art-slot action casts in the current loadout (null for other actions). */
+  protected artForAction(action: string): LoadoutArt | null {
+    const slot = slotOfAction(action);
+    if (slot < 0) return null;
+    return this.pilgrim?.loadout[slot] ?? DEFAULT_LOADOUT[slot];
+  }
+
+  /**
+   * A key pressed for an art (#25): charge arts hold to charge (or press/press
+   * with "toggle charge", #9), Cleave arms its gesture, the rest aim (skill
+   * shot, #31) or cast at once (Quick cast).
+   */
+  protected pressArt(art: Exclude<SpellId, 'bolt'>, code: string): void {
+    if (art === 'cleave') {
+      this.beginCleave();
+      return;
+    }
+    // Casting an art ends an attack-move chase but keeps the mark (#31).
+    this.stopChase('cast');
+    if (isChargeSpell(art)) {
+      if (this.toggleCharge && this.chargeState.active && this.chargeState.spell === art) {
+        if (this.aiming?.spell === art) this.commitAim();
+        else this.releaseCharge();
+      } else if (this.skillShotMode) {
+        this.beginAim(art, code);
+      } else {
+        this.beginCharge(art);
+      }
+      return;
+    }
+    if (this.skillShotMode && this.aimableSpell(art)) this.beginAim(art, code);
+    else this.castSpell(art);
   }
 
   protected selectEnemy(enemy: Enemy): void {

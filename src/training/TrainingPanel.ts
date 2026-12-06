@@ -1,4 +1,5 @@
 import { CUE_IDS } from '../audio/cues';
+import { ART_SLOT_ACTIONS, LOADOUT_ARTS } from '../game/loadout';
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { HERO_CLASSES } from '../game/classes';
@@ -27,6 +28,8 @@ export interface TrainingPanelCallbacks {
   spawnPrefab: (kind: 'cottage' | 'tower' | 'trees') => void;
   resetStats: () => void;
   cast: (ability: string) => void;
+  /** #25: the Training ability picker writes the run's art loadout. */
+  setLoadoutSlot: (slot: number, art: string) => void;
   /** #17: play an audio cue (release + impact) for the audition fold. */
   audition: (cue: string) => void;
   setClass: (classId: ClassId) => void;
@@ -181,6 +184,15 @@ export class TrainingPanel {
             ).join('')}
           </div>
         </details>
+        <details class="tp-fold" data-fold="loadout">
+          <summary>Art loadout (keys 5–0)</summary>
+          <div class="tp-loadout">
+            ${ART_SLOT_ACTIONS.map(
+              (_, slot) =>
+                `<label class="tp-loadout-row"><span>${(slot + 5) % 10}</span><select data-loadout-slot="${slot}">${LOADOUT_ARTS.map((art) => `<option value="${art}">${SPELLS[art].name}</option>`).join('')}</select></label>`,
+            ).join('')}
+          </div>
+        </details>
         <details class="tp-fold" data-fold="audio">
           <summary>Audio audition</summary>
           <div class="tp-arts">
@@ -211,6 +223,12 @@ export class TrainingPanel {
       this.classButtons.set(button.dataset.class as ClassId, button);
     });
     root.addEventListener('click', this.onClick);
+    root.addEventListener('change', (event) => {
+      const select = (event.target as HTMLElement).closest<HTMLSelectElement>('select[data-loadout-slot]');
+      if (!select) return;
+      this.callbacks.setLoadoutSlot(Number(select.dataset.loadoutSlot), select.value);
+      select.blur();
+    });
     // Keep keyboard focus on the game: a focused button would swallow Space.
     root.addEventListener('pointerup', () => {
       if (document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) {
@@ -247,6 +265,14 @@ export class TrainingPanel {
     }
     target.blur();
   };
+
+  /** Reflect the current loadout in the picker. */
+  setLoadout(loadout: readonly string[]): void {
+    this.root.querySelectorAll<HTMLSelectElement>('select[data-loadout-slot]').forEach((select) => {
+      const art = loadout[Number(select.dataset.loadoutSlot)];
+      if (art && select.value !== art) select.value = art;
+    });
+  }
 
   get visible(): boolean {
     return !this.root.classList.contains('hidden');

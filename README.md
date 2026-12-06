@@ -27,6 +27,13 @@ npm run preview    # serve the production build
 - Four attuned spells — Starfall, Frost Nova, Solar Lance and Dawnmend — plus the **Aegis Ward**, a hexagonal defensive sphere that absorbs damage until it shatters. Space jumps and Shift dashes on the ground; both become flight controls in the air.
 - A new outer **Sundered Spires** flight zone: pale sandstone pillars, mesas and arches around the valley rim, built to be woven through at speed. The sky deepens with altitude.
 - Six mythic arts inspired by classic anime: Zoltraak, Hollow Purple, Rasengan, Cleave, Thunderclap and Tidal Breathing. Zoltraak has a charged sniper mode; Rasengan grows while held; Hollow Purple is a huge straight-line erasure; Cleave lets you draw a cut across the world; Thunderclap chains lightning, or hold it to call Honoikazuchi no Kami.
+- **Anime Arts I**: five more signature arts, built on archetypes anime fans will recognise but named and designed for AURELITH:
+  - **Moonfang Crescent**: an iaido draw. Tap for a 12 m crescent that flies 60 m; hold for a 40 m fang that flies 90 m and slices everything on its line (trees, cottages, spires) and leaves a trench.
+  - **Hundredfold Step**: blink through up to six Hollow within 25 m, reappear and sheathe. Then every cut appears at once.
+  - **Black Corona**: a perfect-timing critical. Strike again within 60 ms of a blow landing for a 2.5× eclipse hit; each one widens the window. The stance doubles the window for 6 s.
+  - **Solar Cannon**: hold 0.8–2.5 s, then pour a 3 s beam that slowly follows the cursor and melts a trench.
+  - **Dawnbringer Sphere**: hold up to 4 s while the valley's light drains into your hands, then hurl a sphere that leaves a crater at least 10 m across.
+- **Arts loadout**: keys `5`–`0` are six art slots. Choose what sits in them on the Constellation's **Loadout** tab (`K`), or with the Training Grounds picker. The default loadout keeps the original keys.
 - Tidal Breathing is a 22-second stance with its own eleven-form bar. Every Water Breathing form is selectable while the stance lasts; the world moves 10% faster beneath the tide.
 - Three paths for the last Dawnsworn: the ranged **Dawnsworn** mage, the cleaving **Sunblade** warrior and the mobile **Veilrunner** ranger. Each has its own outfit, silhouette, stats, passive identity, basic attack and free starting skills; every constellation node remains unlockable by every path.
 - Choose **Seraphine** or **Elian**; both can walk any of the three paths, with their own modelled face, body, class outfits, portraits and class-select art.
@@ -63,6 +70,7 @@ npm run preview    # serve the production build
 | `2` | Frost Nova |
 | `3` | Solar Lance (unlock in Constellation) |
 | `4` | Dawnmend (unlock in Constellation) |
+| `5`–`0` | The six art slots (`K` → Loadout chooses what they hold). Default: |
 | `5` | Zoltraak (tap; hold for long-range sniper) |
 | `6` | Hollow Purple (mythic art) |
 | `7` | Rasengan (hold to grow; release to hurl) |
@@ -70,6 +78,7 @@ npm run preview    # serve the production build
 | `1`–`7`, `9`, `0`, `-`, `=` (in Tidal) | The eleven Water Forms |
 | `9` | Cleave (then drag a cut across the world) |
 | `0` | Thunderclap (tap to chain; hold for Honoikazuchi no Kami) |
+| (slot) | Moonfang Crescent (hold to grow), Hundredfold Step, Black Corona, Solar Cannon (hold, then steer), Dawnbringer Sphere (hold) |
 | `F` / double-tap Space | Take flight / request a landing |
 | `WASD` in flight | Camera-relative aerial steering |
 | `Space` / `C` in flight | Rise / dive |

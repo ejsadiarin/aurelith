@@ -375,6 +375,52 @@ export const SPELLS: Record<
     description: 'Tap to chain lightning through nearby Hollow. Hold to call Honoikazuchi no Kami, a thunder dragon that falls from the sky.',
     requiresSkill: 'thunder',
   },
+  // #25 Anime Arts I: archetypes with original names, in AURELITH's palette.
+  moonfang: {
+    name: 'Moonfang Crescent',
+    cost: 34,
+    cooldown: 10,
+    glyph: 'i-moonfang',
+    school: 'Severance',
+    description: 'An iaido draw that looses a crescent of hollow light. Tap for a 12 m crescent; hold to grow it into a 40 m fang that splits all it passes.',
+    requiresSkill: 'moonfang',
+  },
+  hundredfold: {
+    name: 'Hundredfold Step',
+    cost: 40,
+    cooldown: 14,
+    glyph: 'i-hundredfold',
+    school: 'Aether',
+    description: 'Blink between up to six Hollow in a breath, return, and sheathe. Only then do the cuts appear, all at once.',
+    requiresSkill: 'hundredfold',
+  },
+  corona: {
+    name: 'Black Corona',
+    cost: 20,
+    cooldown: 16,
+    glyph: 'i-corona',
+    school: 'Eclipse',
+    description: 'Passive: strike again within a heartbeat of a blow landing and the sun goes black: a 2.5× critical. Active: for 6 s the heartbeat is twice as wide.',
+    requiresSkill: 'corona',
+  },
+  cannon: {
+    name: 'Solar Cannon',
+    cost: 48,
+    cooldown: 16,
+    glyph: 'i-cannon',
+    school: 'Solar',
+    description: 'Gather the sun between your palms (hold 0.8–2.5 s), then pour it out for 3 s. The beam follows your aim slowly and melts a trench where it touches.',
+    requiresSkill: 'cannon',
+  },
+  dawnbringer: {
+    name: 'Dawnbringer Sphere',
+    cost: 60,
+    cooldown: 24,
+    glyph: 'i-dawnbringer',
+    school: 'Dawn',
+    description: 'Raise both hands and gather the last light of the world (hold up to 4 s, vulnerable). Hurl the sphere: it falls slowly and leaves a crater of daylight.',
+    requiresSkill: 'dawnbringer',
+  },
 };
 
 export interface TidalForm {

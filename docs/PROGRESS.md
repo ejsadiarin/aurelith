@@ -5,6 +5,48 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #25 Anime Arts I: Moonfang, Hundredfold Step, Black Corona, Solar Cannon, Dawnbringer + arts loadout ✅ (wave 6)
+
+Five new signature arts, each with its own pose, charge loop, VFX, impact profile and audio cue. Keys `5`–`0` are now six **art slots**.
+- **Moonfang Crescent** (iaido): tap for a 12 m crescent that flies 60 m. Hold past 0.6 s for a 40 m fang that flies 90 m. The fang slices trees, buildings and voxel formations segment by segment as it travels, and leaves a trench.
+- **Hundredfold Step**: blinks through up to six Hollow within 25 m, leaving afterimages and trails. The hero reappears and sheathes, then every cut lands in **one scheduler tick**, with a 1-frame ink impact.
+- **Black Corona** (rhythm critical): press again within 60 ms of a basic or combo blow landing (before or after) for a 2.5× eclipse critical, with an inverted crimson impact frame. Each Corona adds +10 % to the window, up to 3 stacks for 8 s. The art itself doubles the window for 6 s. A rhythm tick pulses on the target.
+- **Solar Cannon**: hold 0.32–2.5 s, then pour a 3 s beam. It steers toward the cursor or lock at 0.8 rad/s, damages in ticks, and melts a trench.
+- **Dawnbringer Sphere**: hold up to 4 s. The valley's light drains (sun and IBL dim), motes stream to the hands and the grass parts. Then the hero hurls a slow sphere that leaves a crater of 10 m or more and a debris storm.
+- **Loadout:** pick the arts for slots 5–0 on the Constellation's new **Loadout** tab (click an art then a slot, or drag; slotted arts swap). The Training Grounds has a picker too.
+  - The slot keys are the old art actions, so saved key bindings carry over.
+  - The default loadout is unchanged: Zoltraak, Purple, Rasengan, Breath, Cleave, Thunder.
+  - Save v6 stores `loadout`; v1–v5 saves migrate to the default.
+- The five arts are new constellation stars, and all of them are unlocked in sandbox and Training runs.
+
+**Verified:** `npm run arts:check` (production preview, GPU, real keys and clicks, fixed steps):
+- **Loadout:** key 5 is Zoltraak by default. The Loadout tab puts Moonfang on slot 1 and the real key casts it. The Training picker writes slot 2. The loadout survives save + reload + Continue.
+- **Every art casts with real keys** (contact sheet and clips below).
+- **Hundredfold:** blinks to 6 dummies up to 16.7 m away, reappears (1.06 s), sheathes (1.33 s), then all 6 cuts land at the same instant (1.70 s).
+- **Black Corona:** a press 167 ms after contact does nothing. A press 33 ms after earns a 2.5× crit and widens the window to 66 ms. The stance gives 132 ms.
+- **Moonfang charged:** one cast sliced 5 trees, a cottage and the mountain slab (voxel op).
+- **Solar Cannon:** steered 75° in 2 s and melted 13 terrain edits.
+- **Dawnbringer:** crater 5.2 m deep at the centre and 3.0 m deep 9 m out.
+- **Balance**, expected damage per focus (crits normalised) on one Sentinel against the median of the existing arts (25.6): Moonfang 104 %, Hundredfold 103 %, Cannon 101 %, Dawnbringer 104 %.
+- `tests/animeArts.test.ts` covers loadout and migration, Corona timing and Hundredfold simultaneity. Full gate set below.
+
+| Contact sheet (anticipation · release · impact · dissipation) | Loadout tab |
+| --- | --- |
+| ![](shots/25/contact-sheet.jpg) | ![](shots/25/loadout-tab.jpg) |
+
+| Moonfang through trees, a cottage and the slab | after |
+| --- | --- |
+| ![](shots/25/moonfang-line.webp) | ![](shots/25/moonfang-after.jpg) |
+
+Clips: [moonfang](shots/25/clip-moonfang.webp) · [hundredfold](shots/25/clip-hundredfold.webp) · [corona](shots/25/clip-corona.webp) · [cannon](shots/25/clip-cannon.webp) · [dawnbringer](shots/25/clip-dawnbringer.webp)
+
+Deviations:
+- The grass parts **outward** around the gathering hero (the trample pusher grows) rather than bending inward.
+- The Warden beam clash was not built.
+Both are follow-ups.
+
+---
+
 ## #17 Audio overhaul: per-ability cues, spatial mix, ducking, footsteps ✅ (wave 5)
 
 Every art now has its own sound: **charge → release → impact → tail**, built from CC0 samples mixed with synthesized layers.

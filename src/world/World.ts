@@ -136,6 +136,10 @@ export class World {
   bellsRung = 0;
 
   private readonly sun: THREE.DirectionalLight;
+  /** #25 Dawnbringer: the valley gives up its light (0..1) and the grass bends to the hero. */
+  private gloom = 0;
+  private gather = 0;
+  private readonly sceneRef: THREE.Scene;
   private readonly sunTarget = new THREE.Object3D();
   private readonly sunDir = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
   private readonly sunRight = new THREE.Vector3();
@@ -205,6 +209,7 @@ export class World {
     this.group.add(this.sky.group);
     // IBL from the painted dome (#19): gold and metal get something to reflect,
     // stone gets a soft sky bounce.
+    this.sceneRef = scene;
     scene.environment = this.sky.makeEnvironment(renderer);
     scene.environmentIntensity = ENVIRONMENT_INTENSITY;
 
@@ -470,6 +475,42 @@ export class World {
     }
     this.scatterField = field;
     this.scatterSource = kit.source;
+  }
+
+  /**
+   * #25 Dawnbringer: dim the sun and the sky light (0 = normal, 1 = the valley's
+   * light all drawn into the sphere) and flatten the grass around the hero.
+   */
+  setGloom(amount: number, gather = amount): void {
+    const g = THREE.MathUtils.clamp(amount, 0, 1);
+    if (Math.abs(g - this.gloom) < 1e-3 && Math.abs(gather - this.gather) < 1e-3) return;
+    this.gloom = g;
+    this.gather = THREE.MathUtils.clamp(gather, 0, 1);
+    this.sun.intensity = 3.0 * (1 - 0.62 * g);
+    this.sceneRef.environmentIntensity = ENVIRONMENT_INTENSITY * (1 - 0.55 * g);
+  }
+
+  /** #25: a storm of rubble thrown out from a big impact (pooled debris, budgeted). */
+  debrisStorm(x: number, z: number, radius: number, count: number): number {
+    const debris = this.activeDestruction.debris;
+    const y = this.heightAt(x, z);
+    let spawned = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      const r = radius * 0.55;
+      spawned += debris.spawn({
+        x: x + Math.sin(a) * r,
+        y: this.heightAt(x + Math.sin(a) * r, z + Math.cos(a) * r) + 1,
+        z: z + Math.cos(a) * r,
+        count: Math.ceil(count / 4),
+        colors: [0x9a8f7e, 0x857a68, 0xb3a58a, 0x6f6455],
+        material: 'stone',
+        spread: radius * 0.3,
+        height: 6,
+      });
+    }
+    debris.blast(x, y, z, radius * 1.4, 9);
+    return spawned;
   }
 
   /** Trampling (#20): the nearest grounded enemies bend the blade grass. */
@@ -979,7 +1020,7 @@ export class World {
       this.atmosphere.update(elapsed);
       this.destruction.update(dt, elapsed);
       this.scatterField?.update(this.viewCamera ? this.viewCamera.position : focus);
-      this.grass.setPusher(0, focus.x, focus.y, focus.z, 0.95);
+      this.grass.setPusher(0, focus.x, focus.y, focus.z, 0.95 + this.gather * 7);
       this.grass.update(focus, this.viewCamera);
       this.villagers.update(dt, elapsed, focus);
       this.fires.update(dt, elapsed);

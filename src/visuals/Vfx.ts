@@ -1,3 +1,4 @@
+import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { VfxKit } from './vfx/kit/VfxKit';
 import * as Arts from './vfx/arts/signature';
@@ -496,7 +497,7 @@ export class SpellVfx {
   private wardRune = 0;
 
   private chargeActive = false;
-  private chargeKind: 'rasengan' | 'zoltraak' | 'thunder' = 'rasengan';
+  private chargeKind: ChargeSpell = 'rasengan';
   private chargeRadius = 1;
   private chargeRatio = 0.6;
   private chargeMote = 0;
@@ -2207,7 +2208,7 @@ export class SpellVfx {
    * colours and opacity. Passing `null` hides the whole group.
    */
   setChargeOrb(
-    kind: 'rasengan' | 'zoltraak' | 'thunder',
+    kind: ChargeSpell,
     position: THREE.Vector3 | null,
     radius: number,
     ratio: number,
@@ -2221,7 +2222,14 @@ export class SpellVfx {
       return;
     }
 
-    const kin = kind === 'rasengan' ? clamp(radius, 0.35, 3.2) : kind === 'thunder' ? clamp(radius, 0.25, 2.2) : clamp(radius, 0.15, 1.1);
+    const kin =
+      kind === 'rasengan'
+        ? clamp(radius, 0.35, 3.2)
+        : kind === 'dawnbringer'
+          ? clamp(radius, 0.4, 6.5)
+          : kind === 'thunder' || kind === 'cannon'
+            ? clamp(radius, 0.25, 2.2)
+            : clamp(radius, 0.15, 1.1);
     const amount = clamp(ratio, 0, 1);
     const changed = !this.chargeActive || this.chargeKind !== kind;
 
@@ -3409,7 +3417,7 @@ export class SpellVfx {
     };
   }
 
-  private applyChargeLook(c: ChargeFx, kind: 'rasengan' | 'zoltraak' | 'thunder'): void {
+  private applyChargeLook(c: ChargeFx, kind: ChargeSpell): void {
     if (kind === 'rasengan') {
       this.setBrightColor(c.coreMat.color, 0xd8fbff, 1.5);
       this.setBrightColor(c.glowMat.color, AZURE, 0.95);
@@ -3424,7 +3432,7 @@ export class SpellVfx {
         c.bands[i].visible = true;
       }
       c.arcs.visible = false;
-    } else if (kind === 'zoltraak') {
+    } else if (kind === 'zoltraak' || kind === 'moonfang') {
       this.setBrightColor(c.coreMat.color, 0xf2e8ff, 2.3);
       this.setBrightColor(c.glowMat.color, 0xc9b6ff, 1.4);
       this.setBrightColor(c.haloMat.color, 0xa98bff, 1.0);

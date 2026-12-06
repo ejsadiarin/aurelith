@@ -23,9 +23,11 @@ export interface ImpactProfile {
   chroma?: number;
   blur?: number;
   numbers?: 'normal' | 'big' | 'crit';
+  /** Impact-frame accent colour (CSS hex). */
+  accent?: string;
 }
 
-export type ProfileName = HitWeight | 'crit' | 'finisher' | 'playerHurt' | 'parry';
+export type ProfileName = HitWeight | 'crit' | 'finisher' | 'playerHurt' | 'parry' | 'corona' | 'onecut';
 
 const BASE_PROFILES: Record<ProfileName, ImpactProfile> = {
   light: {
@@ -120,6 +122,38 @@ const BASE_PROFILES: Record<ProfileName, ImpactProfile> = {
     chroma: 0.3,
     blur: 0.3,
   },
+  // #25 Black Corona: a 2-frame inverted frame, black and crimson.
+  corona: {
+    hitstop: { attacker: 0.07, victim: 0.16 },
+    trauma: 0.62,
+    kick: 1.8,
+    fovPunch: 3,
+    impactFrame: 'invert',
+    frames: 2,
+    knockback: 3.2,
+    launch: 2.5,
+    stagger: 0.9,
+    chroma: 0.8,
+    blur: 0.5,
+    numbers: 'crit',
+    accent: '#ff2a3c',
+  },
+  // #25 Hundredfold Step: every cut at once, one ink frame.
+  onecut: {
+    hitstop: { attacker: 0.09, victim: 0.2, global: 0.1 },
+    trauma: 0.7,
+    kick: 1.6,
+    fovPunch: 3.2,
+    impactFrame: 'ink',
+    frames: 1,
+    knockback: 2.4,
+    launch: 1.5,
+    stagger: 1,
+    chroma: 0.7,
+    blur: 0.6,
+    numbers: 'crit',
+    accent: '#e8fffb',
+  },
   parry: {
     hitstop: { attacker: 0.04, victim: 0.12 },
     trauma: 0.32,
@@ -143,6 +177,8 @@ const PRIORITY: Record<ProfileName, number> = {
   finisher: 5,
   playerHurt: 3,
   parry: 4,
+  corona: 7,
+  onecut: 7,
 };
 
 export interface FeedbackHost {
@@ -240,6 +276,7 @@ export class FeedbackDirector {
   }
 
   private profileFor(hit: HitEvent): ProfileName {
+    if (hit.source === 'hundredfold') return 'onecut';
     if (hit.crit) return 'crit';
     return hit.weight;
   }
@@ -329,7 +366,7 @@ export class FeedbackDirector {
       center,
       frames: profile.frames ?? 1,
       intensity: this.intensityValue,
-      accent: '#ffe4a8',
+      accent: profile.accent ?? '#ffe4a8',
       chroma: (profile.chroma ?? 0) * this.intensityValue,
       blur: (profile.blur ?? 0) * this.intensityValue,
     });

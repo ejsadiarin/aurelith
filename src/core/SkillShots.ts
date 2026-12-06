@@ -5,21 +5,16 @@ import {
   clipAim,
   createAimResult,
   isAimSpell,
+  isChargeSpell,
   resolveAim,
   type AimInput,
   type AimResult,
   type AimSpell,
-  type ChargeSpell,
 } from '../game/aimShapes';
 import type { SpellId } from '../game/types';
 import { LAYER } from '../physics/Physics';
-import { ActionVerbs } from './ActionVerbs';
+import { AnimeArts } from './AnimeArts';
 
-const CHARGE_SPELLS: ReadonlySet<SpellId> = new Set<SpellId>(['zoltraak', 'rasengan', 'thunder']);
-
-function isChargeSpell(spell: SpellId): spell is ChargeSpell {
-  return CHARGE_SPELLS.has(spell);
-}
 
 interface AimingState {
   spell: AimSpell;
@@ -47,7 +42,7 @@ const _to = new THREE.Vector3();
  * Charge arts keep hold-to-charge and their preview grows with the charge.
  * Settings → Controls → Cast mode → Quick cast restores cast-on-press.
  */
-export class SkillShots extends ActionVerbs {
+export class SkillShots extends AnimeArts {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
   private readonly aimInput: AimInput = {
@@ -257,6 +252,8 @@ export class SkillShots extends ActionVerbs {
   }
 
   private projectToClient(x: number, y: number, z: number): { clientX: number; clientY: number } | null {
+    // Simulation-only steps move the camera without rendering: refresh its matrices first.
+    this.camera.updateMatrixWorld();
     const v = _from.set(x, y, z).project(this.camera);
     if (v.z < -1 || v.z > 1) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();

@@ -10,7 +10,35 @@ import type { SpellId } from './types';
 
 /** Arts that aim. Cleave keeps its draw gesture; the basic attack is click-driven. */
 export type AimSpell = Exclude<SpellId, 'bolt' | 'cleave'>;
-export type ChargeSpell = 'zoltraak' | 'rasengan' | 'thunder';
+/** Hold-to-charge arts (#3, #25): the one canonical list. */
+export type ChargeSpell = 'zoltraak' | 'rasengan' | 'thunder' | 'moonfang' | 'cannon' | 'dawnbringer';
+
+export const CHARGE_SPELLS: readonly ChargeSpell[] = ['zoltraak', 'rasengan', 'thunder', 'moonfang', 'cannon', 'dawnbringer'];
+
+export function isChargeSpell(spell: string): spell is ChargeSpell {
+  return (CHARGE_SPELLS as readonly string[]).includes(spell);
+}
+
+/** Seconds to a full charge. */
+export const CHARGE_MAX: Record<ChargeSpell, number> = {
+  rasengan: 2.35,
+  zoltraak: 1.65,
+  thunder: 2.1,
+  moonfang: 1.2,
+  cannon: 2.5,
+  dawnbringer: 4,
+};
+
+/** Ratio at which the charged version takes over (the meter's "ready" mark). */
+export const CHARGE_THRESHOLD: Record<ChargeSpell, number> = {
+  rasengan: 0.55,
+  zoltraak: 0.55,
+  thunder: 0.62,
+  moonfang: 0.6,
+  // Solar Cannon fires from 0.8 s of 2.5 s.
+  cannon: 0.32,
+  dawnbringer: 0.5,
+};
 
 export type AimShape =
   /** Area at the cursor, clamped to `range`; `chargedRadius` once `chargeAt` is reached. */
@@ -73,6 +101,18 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
     color: 0xbfe9ff,
   },
   ward: { shape: { kind: 'self', radius: 3.2 }, color: 0xc8fbff },
+  // #25 Anime Arts I.
+  moonfang: {
+    shape: { kind: 'line', length: 60, halfWidth: 1.6, fixed: true, chargedLength: 90, chargedHalfWidth: 3.4, chargeAt: 0.6 },
+    color: 0xe8e2ff,
+  },
+  hundredfold: { shape: { kind: 'self', radius: 25 }, color: 0x9ff6e7 },
+  corona: { shape: { kind: 'self', radius: 2.2 }, color: 0xff4a5e },
+  cannon: { shape: { kind: 'line', length: 46, halfWidth: 1.5, fixed: true }, color: 0xffd36b },
+  dawnbringer: {
+    shape: { kind: 'arrow', min: 6, max: 30, halfWidth: 1.2, blastRadius: 10, blastPerCharge: 3 },
+    color: 0xfff0c2,
+  },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

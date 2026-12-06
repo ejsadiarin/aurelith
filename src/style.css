@@ -7507,3 +7507,157 @@ canvas.witch-time {
   filter: saturate(0.32) contrast(1.06) brightness(1.04);
   transition: filter 0.12s ease-out;
 }
+
+/* ---- #25 Loadout tab + Black Corona rhythm tick ------------------------- */
+.sheet-tabs {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  margin-right: 18px;
+}
+.sheet-tab {
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold-dim);
+  background: transparent;
+  border: 1px solid rgba(230, 193, 124, 0.28);
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.sheet-tab[aria-selected='true'] {
+  color: var(--ink);
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.loadout-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  z-index: 1;
+  padding: 18px 26px 22px;
+}
+.loadout-body[hidden],
+.skills-body[hidden] {
+  display: none;
+}
+.loadout-columns {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.3fr);
+  gap: 28px;
+}
+.loadout-slots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.loadout-slot,
+.loadout-art {
+  font: inherit;
+  color: var(--gold-bright);
+  background: rgba(7, 20, 22, 0.55);
+  border: 1px solid rgba(230, 193, 124, 0.3);
+  border-radius: 10px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 8px 10px;
+  cursor: pointer;
+  position: relative;
+  transition: border-color 0.15s, transform 0.15s, background 0.15s;
+}
+.loadout-slot svg,
+.loadout-art svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+.loadout-slot .slot-key {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  font-size: 11px;
+  color: var(--gold);
+}
+.loadout-slot:hover,
+.loadout-art:hover {
+  border-color: var(--gold);
+  transform: translateY(-1px);
+}
+.loadout-name {
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.2;
+}
+.loadout-pool {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+.loadout-art em {
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold-dim);
+}
+.loadout-art.is-picked {
+  border-color: var(--gold-bright);
+  background: rgba(230, 193, 124, 0.18);
+}
+.loadout-art.is-slotted em {
+  color: var(--gold);
+}
+.loadout-art.is-locked,
+.loadout-slot.is-locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.loadout-help {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--gold-dim);
+  line-height: 1.5;
+}
+.corona-tick {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 30;
+}
+.corona-tick::before {
+  content: '';
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 74, 94, 0.85);
+  opacity: 0;
+}
+.corona-tick.is-ticking::before {
+  animation: corona-tick var(--corona-window, 60ms) linear forwards;
+}
+.corona-tick.is-earned::before {
+  border-color: #fff;
+  box-shadow: 0 0 10px #ff2a3c;
+}
+@keyframes corona-tick {
+  0% {
+    opacity: 0.95;
+    transform: scale(1.6);
+  }
+  100% {
+    opacity: 0.2;
+    transform: scale(0.55);
+  }
+}

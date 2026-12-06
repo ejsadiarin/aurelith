@@ -155,16 +155,7 @@ export const VOID = 0x8a4dff;
 export const AZURE = 0x4adfff;
 export const TIDE = 0x6fd8ee;
 export const STORM = 0xbfe9ff;
-export const CHARGE_MAX: Record<'rasengan' | 'zoltraak' | 'thunder', number> = {
-  rasengan: 2.35,
-  zoltraak: 1.65,
-  thunder: 2.1,
-};
-export const CHARGE_KEYS: Record<'rasengan' | 'zoltraak' | 'thunder', string> = {
-  rasengan: 'Digit7',
-  zoltraak: 'Digit5',
-  thunder: 'Digit0',
-};
+export { CHARGE_MAX } from '../game/aimShapes';
 /** Key 8 releases the stance; the remaining eleven keys map to the eleven forms. */
 export const TIDAL_FORM_TOTALS = TIDAL_FORMS.map((form) => form.cooldown);
 export const TIDAL_FORM_KEYS: Record<string, number> = {

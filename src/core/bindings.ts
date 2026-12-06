@@ -118,12 +118,12 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'nova', label: 'Frost Nova', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
   { id: 'beam', label: 'Solar Lance', group: 'Arts', context: 'field', defaultCode: 'Digit3' },
   { id: 'mend', label: 'Dawnmend', group: 'Arts', context: 'field', defaultCode: 'Digit4' },
-  { id: 'zoltraak', label: 'Zoltraak (hold)', group: 'Arts', context: 'field', defaultCode: 'Digit5' },
-  { id: 'purple', label: 'Hollow Purple', group: 'Arts', context: 'field', defaultCode: 'Digit6' },
-  { id: 'rasengan', label: 'Rasengan (hold)', group: 'Arts', context: 'field', defaultCode: 'Digit7' },
-  { id: 'breath', label: 'Tidal Breathing', group: 'Arts', context: 'field', defaultCode: 'Digit8' },
-  { id: 'cleave', label: 'Cleave', group: 'Arts', context: 'field', defaultCode: 'Digit9' },
-  { id: 'thunder', label: 'Thunderclap (hold)', group: 'Arts', context: 'field', defaultCode: 'Digit0' },
+  { id: 'zoltraak', label: 'Art slot 1 (Zoltraak; hold)', group: 'Arts', context: 'field', defaultCode: 'Digit5' },
+  { id: 'purple', label: 'Art slot 2 (Hollow Purple)', group: 'Arts', context: 'field', defaultCode: 'Digit6' },
+  { id: 'rasengan', label: 'Art slot 3 (Rasengan; hold)', group: 'Arts', context: 'field', defaultCode: 'Digit7' },
+  { id: 'breath', label: 'Art slot 4 (Tidal Breathing)', group: 'Arts', context: 'field', defaultCode: 'Digit8' },
+  { id: 'cleave', label: 'Art slot 5 (Cleave)', group: 'Arts', context: 'field', defaultCode: 'Digit9' },
+  { id: 'thunder', label: 'Art slot 6 (Thunderclap; hold)', group: 'Arts', context: 'field', defaultCode: 'Digit0' },
   { id: 'ward', label: 'Aegis Ward', group: 'Arts', context: 'field', defaultCode: 'KeyQ' },
   ...TIDAL_LABELS.map(
     (label, index): ActionInfo => ({

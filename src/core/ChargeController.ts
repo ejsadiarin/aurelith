@@ -1,13 +1,9 @@
 /**
  * Charge-hold state machine (#3): Zoltraak, Rasengan and Thunderclap.
  */
-export type ChargeSpell = 'rasengan' | 'zoltraak' | 'thunder';
+import { CHARGE_MAX as MAX, type ChargeSpell } from '../game/aimShapes';
 
-const MAX: Record<ChargeSpell, number> = {
-  rasengan: 2.35,
-  zoltraak: 1.65,
-  thunder: 2.1,
-};
+export type { ChargeSpell };
 
 export class ChargeController {
   spell: ChargeSpell | null = null;

@@ -1,0 +1,191 @@
+import { describe, expect, it } from 'vitest';
+import { CORONA, CoronaRhythm } from '../src/combat/BlackCorona';
+import { CombatScheduler } from '../src/combat/CombatScheduler';
+import { HUNDREDFOLD, pickHundredfoldTargets, scheduleHundredfold } from '../src/combat/hundredfold';
+import { ACTIONS, DEFAULT_BINDINGS } from '../src/core/bindings';
+import { AIM_SHAPES, CHARGE_MAX, CHARGE_SPELLS } from '../src/game/aimShapes';
+import { SPELLS } from '../src/game/content';
+import {
+  ART_SLOT_ACTIONS,
+  DEFAULT_LOADOUT,
+  LOADOUT_ARTS,
+  SLOT_CATEGORY,
+  assignArt,
+  sanitizeLoadout,
+  slotActionFor,
+  slotOfAction,
+} from '../src/game/loadout';
+import { Pilgrim, SAVE_VERSION, migrateSave } from '../src/game/Pilgrim';
+import { SKILL_NODES } from '../src/game/skills';
+import type { SaveData, SpellId } from '../src/game/types';
+import { ACTION_ANIMS } from '../src/combat/abilityAnims';
+import { CUES } from '../src/audio/cues';
+
+const NEW_ARTS: SpellId[] = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'];
+
+describe('arts loadout (#25)', () => {
+  it('the default loadout reproduces the old bindings exactly', () => {
+    expect([...DEFAULT_LOADOUT]).toEqual(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder']);
+    const keys = ART_SLOT_ACTIONS.map((action) => DEFAULT_BINDINGS[action]);
+    expect(keys).toEqual(['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
+    // Spells keep 1–4, utilities their keys.
+    expect(['starfall', 'nova', 'beam', 'mend'].map((a) => DEFAULT_BINDINGS[a as 'starfall'])).toEqual(['Digit1', 'Digit2', 'Digit3', 'Digit4']);
+    expect(DEFAULT_BINDINGS.ward).toBe('KeyQ');
+  });
+
+  it('every ability has a slot category; arts are the loadout pool', () => {
+    for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
+    expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT, ...NEW_ARTS]));
+    expect(LOADOUT_ARTS).toHaveLength(11);
+    expect(SLOT_CATEGORY.starfall).toBe('spell');
+    expect(SLOT_CATEGORY.ward).toBe('utility');
+  });
+
+  it('sanitizes garbage, duplicates and short arrays into six unique arts', () => {
+    expect(sanitizeLoadout(undefined)).toEqual([...DEFAULT_LOADOUT]);
+    expect(sanitizeLoadout(['moonfang', 'moonfang', 'starfall', 7])).toEqual(['moonfang', 'zoltraak', 'purple', 'rasengan', 'breath', 'cleave']);
+    const full = sanitizeLoadout(['cannon', 'dawnbringer', 'corona', 'hundredfold', 'moonfang', 'cleave']);
+    expect(new Set(full).size).toBe(6);
+  });
+
+  it('assigning an art already slotted swaps the two slots', () => {
+    const a = assignArt(DEFAULT_LOADOUT, 0, 'moonfang');
+    expect(a[0]).toBe('moonfang');
+    expect(a.slice(1)).toEqual(['purple', 'rasengan', 'breath', 'cleave', 'thunder']);
+    const b = assignArt(a, 5, 'moonfang');
+    expect(b[5]).toBe('moonfang');
+    expect(b[0]).toBe('thunder');
+    expect(slotActionFor(b, 'moonfang')).toBe('thunder');
+    expect(slotActionFor(b, 'corona')).toBeNull();
+    expect(slotOfAction('rasengan')).toBe(2);
+    expect(slotOfAction('starfall')).toBe(-1);
+  });
+
+  it('old saves migrate to the default loadout; the loadout round-trips', () => {
+    const v5 = { ...Pilgrim.makeStarterSave(), version: 5 } as SaveData;
+    delete v5.loadout;
+    const migrated = migrateSave(v5)!;
+    expect(migrated.version).toBe(SAVE_VERSION);
+    expect(migrated.loadout).toEqual([...DEFAULT_LOADOUT]);
+    const v1 = { ...Pilgrim.makeStarterSave(), version: 1 } as SaveData;
+    delete v1.world;
+    delete v1.loadout;
+    expect(migrateSave(v1)!.loadout).toEqual([...DEFAULT_LOADOUT]);
+
+    const pilgrim = new Pilgrim(null, 'mage', 'seraphine', true);
+    pilgrim.setLoadoutSlot(1, 'dawnbringer');
+    const again = new Pilgrim(migrateSave(pilgrim.toSave()), 'mage');
+    expect(again.loadout[1]).toBe('dawnbringer');
+    expect(again.loadout[0]).toBe('zoltraak');
+  });
+
+  it('each new art is complete: spell, star, aim shape, anim, cue, charge time', () => {
+    for (const id of NEW_ARTS) {
+      expect(SPELLS[id].requiresSkill, id).toBe(id);
+      expect(SKILL_NODES.find((n) => n.id === id), id).toBeDefined();
+      expect(AIM_SHAPES[id as keyof typeof AIM_SHAPES], id).toBeDefined();
+      expect(ACTION_ANIMS[id as keyof typeof ACTION_ANIMS], id).toBeDefined();
+      expect(CUES[id], id).toBeDefined();
+    }
+    expect(CHARGE_SPELLS).toEqual(expect.arrayContaining(['moonfang', 'cannon', 'dawnbringer']));
+    expect(CHARGE_MAX.moonfang).toBe(1.2);
+    expect(CHARGE_MAX.cannon).toBe(2.5);
+    expect(CHARGE_MAX.dawnbringer).toBe(4);
+    // A sandbox pilgrim has every new art kindled.
+    const sandbox = new Pilgrim(null, 'mage', 'seraphine', true);
+    for (const id of NEW_ARTS) expect(sandbox.abilityUnlocked(id), id).toBe(true);
+    const fresh = new Pilgrim(null, 'mage');
+    for (const id of NEW_ARTS) expect(fresh.abilityUnlocked(id), id).toBe(false);
+  });
+
+  it('slot actions are labelled as slots in the controls sheet', () => {
+    for (const action of ART_SLOT_ACTIONS) expect(ACTIONS.find((a) => a.id === action)?.label).toMatch(/^Art slot \d/);
+  });
+});
+
+describe('Black Corona timing (#25)', () => {
+  it('a press within 60 ms after contact earns a Corona; 61 ms does not', () => {
+    const r = new CoronaRhythm();
+    r.contact(10);
+    expect(r.press(10.059)).toBe(true);
+    expect(r.pending).toBeGreaterThan(0);
+    const late = new CoronaRhythm();
+    late.contact(10);
+    expect(late.press(10.061)).toBe(false);
+    expect(late.pending).toBe(0);
+  });
+
+  it('a press up to 60 ms before the contact counts when the blow lands', () => {
+    const r = new CoronaRhythm();
+    expect(r.press(5)).toBe(false);
+    expect(r.contact(5.05)).toBe(true);
+    const early = new CoronaRhythm();
+    early.press(5);
+    expect(early.contact(5.07)).toBe(false);
+  });
+
+  it('each Corona stacks "in the zone" (+10 % window, max 3) for 8 s', () => {
+    const r = new CoronaRhythm();
+    for (let i = 0; i < 5; i++) {
+      r.contact(i);
+      r.press(i + 0.01);
+      expect(r.consume()).toBe(true);
+    }
+    expect(r.stacks).toBe(CORONA.maxStacks);
+    expect(r.window).toBeCloseTo(0.06 * 1.3, 6);
+    // With stacks, 70 ms is now inside the window.
+    r.contact(20);
+    expect(r.press(20.07)).toBe(true);
+    r.update(CORONA.buffDuration + 0.1);
+    expect(r.stacks).toBe(0);
+    expect(r.window).toBeCloseTo(0.06, 6);
+  });
+
+  it('the active art widens the window to 120 ms for 6 s; an earned Corona expires', () => {
+    const r = new CoronaRhythm();
+    r.activate();
+    expect(r.window).toBeCloseTo(0.12, 6);
+    r.contact(1);
+    expect(r.press(1.11)).toBe(true);
+    r.update(CORONA.pendingLife + 0.01);
+    expect(r.consume()).toBe(false);
+    r.update(6);
+    expect(r.window).toBeCloseTo(0.06, 6);
+  });
+});
+
+describe('Hundredfold Step (#25)', () => {
+  it('all damage lands in one scheduler tick, after the sheathe', () => {
+    const scheduler = new CombatScheduler();
+    const log: Array<{ beat: string; t: number; i?: number }> = [];
+    scheduleHundredfold(scheduler, 6, {
+      blink: (i) => log.push({ beat: 'blink', t: scheduler.time, i }),
+      reappear: () => log.push({ beat: 'reappear', t: scheduler.time }),
+      sheathe: () => log.push({ beat: 'sheathe', t: scheduler.time }),
+      cut: (i) => log.push({ beat: 'cut', t: scheduler.time, i }),
+      afterCut: () => log.push({ beat: 'after', t: scheduler.time }),
+    });
+    for (let f = 0; f < 120; f++) scheduler.update(1 / 60);
+    const blinks = log.filter((e) => e.beat === 'blink');
+    const cuts = log.filter((e) => e.beat === 'cut');
+    const sheathe = log.find((e) => e.beat === 'sheathe')!;
+    const reappear = log.find((e) => e.beat === 'reappear')!;
+    expect(blinks).toHaveLength(6);
+    expect(blinks.at(-1)!.t).toBeLessThanOrEqual(HUNDREDFOLD.blinkWindow);
+    expect(cuts).toHaveLength(6);
+    expect(new Set(cuts.map((c) => c.t)).size).toBe(1);
+    expect(cuts[0].t).toBeGreaterThan(sheathe.t);
+    expect(sheathe.t).toBeGreaterThan(reappear.t);
+    // No cut before the hero is back and the blade sheathed.
+    const firstCut = log.findIndex((e) => e.beat === 'cut');
+    expect(log.slice(0, firstCut).map((e) => e.beat)).toEqual([...Array(6).fill('blink'), 'reappear', 'sheathe']);
+  });
+
+  it('picks up to six living targets within 25 m, nearest-neighbour', () => {
+    const e = (x: number, z: number, alive = true) => ({ pos: { x, z }, alive });
+    const pool = [e(3, 0), e(30, 0), e(6, 0), e(1, 0, false), e(9, 0), e(12, 0), e(15, 0), e(18, 0), e(21, 0)];
+    const picked = pickHundredfoldTargets({ x: 0, z: 0 }, pool);
+    expect(picked).toHaveLength(6);
+    expect(picked.map((p) => p.pos.x)).toEqual([3, 6, 9, 12, 15, 18]);
+  });
+});

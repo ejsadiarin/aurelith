@@ -12,6 +12,7 @@
     "deploy": "bash scripts/deploy.sh prod",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "gates": "tsx scripts/gates.ts",
     "smoke": "tsx scripts/smoke.ts",
     "shot": "tsx scripts/shot.ts",
     "clip": "tsx scripts/clip.ts",
@@ -40,6 +41,7 @@
     "enemy:check": "tsx scripts/enemy-check.ts",
     "vfx:check": "tsx scripts/vfx-check.ts",
     "audio:check": "tsx scripts/audio-check.ts",
+    "arts:check": "tsx scripts/arts-check.ts",
     "combat:check": "tsx scripts/combat-check.ts",
     "assets:hollow": "tsx scripts/assets/build-hollow.ts",
     "village:tour": "tsx scripts/village-tour.ts"

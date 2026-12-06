@@ -37,7 +37,7 @@ export class AudioBridge {
     this.offs.push(
       events.on('cast', (e) => {
         if (e.source !== 'player') return;
-        const charge = e.id === 'zoltraak' || e.id === 'thunder' ? host.takeChargeRatio() : 0;
+        const charge = e.id === 'zoltraak' || e.id === 'thunder' || e.id === 'moonfang' ? host.takeChargeRatio() : 0;
         const id = resolveCue(e.id, host.classId(), charge);
         if (!id) return;
         this.lastCharge.set(e.id, charge);

@@ -1,3 +1,4 @@
+import { CHARGE_THRESHOLD, isChargeSpell, type ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { TERRAIN_HALF } from '../world/Terrain';
 
@@ -32,7 +33,7 @@ import { ABILITIES, isRegistryAbility, type AbilityRuntime } from '../combat/Abi
 import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
 import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
-import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, CHARGE_KEYS, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
+import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { PlayerController } from './PlayerController';
 import { AIM_SHAPES } from '../game/aimShapes';
 
@@ -497,7 +498,8 @@ export class CombatAbilities extends PlayerController {
       this.beginCleave();
       return;
     }
-    if (spell === 'zoltraak' || spell === 'rasengan' || spell === 'thunder') {
+    if (isChargeSpell(spell)) {
+      // Quick cast / hotbar tap: the tap version (above Solar Cannon's 0.8 s minimum).
       this.executeChargedSpell(spell, 0.42);
       return;
     }
@@ -646,7 +648,7 @@ export class CombatAbilities extends PlayerController {
     this.ui.updateVitals(this.pilgrim, this.inCombat);
   }
 
-  protected beginCharge(spell: 'rasengan' | 'zoltraak' | 'thunder'): void {
+  protected beginCharge(spell: ChargeSpell): void {
     if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.pilgrim.dead) {
       return;
     }
@@ -680,7 +682,7 @@ export class CombatAbilities extends PlayerController {
       this.fireHint('charge-rasengan', 'Hold 7 to gather the Rasengan. Release to hurl the spiral.', 4800);
     } else if (spell === 'zoltraak') {
       this.fireHint('charge-zoltraak', 'Tap 5 for a curving Zoltraak. Hold past the mark to charge a sniper shot.', 5000);
-    } else {
+    } else if (spell === 'thunder') {
       this.fireHint('charge-thunder', 'Tap 0 to chain thunder. Hold to call Honoikazuchi no Kami.', 5000);
     }
   }
@@ -699,7 +701,14 @@ export class CombatAbilities extends PlayerController {
     this.audio.chargeLevel(ratio);
     this.mage.root.updateMatrixWorld(true);
     const at = this.mage.staffOrb.getWorldPosition(_vecA);
-    const radius = spell === 'rasengan' ? 0.28 + ratio * 1.5 : 0.16 + ratio * 0.3;
+    const radius =
+      spell === 'rasengan'
+        ? 0.28 + ratio * 1.5
+        : spell === 'dawnbringer'
+          ? 0.5 + ratio * 5.5
+          : spell === 'cannon'
+            ? 0.25 + ratio * 0.95
+            : 0.16 + ratio * 0.3;
     this.vfx.setChargeOrb(spell, at, radius, ratio);
 
     let label = 'Rasengan';
@@ -712,6 +721,17 @@ export class CombatAbilities extends PlayerController {
       const storm = ratio >= 0.62;
       label = storm ? 'Honoikazuchi no Kami' : 'Thunderclap';
       hint = storm ? 'The dragon answers · release the sky' : 'Hold to call the storm · tap to chain';
+    } else if (spell === 'moonfang') {
+      const fang = ratio >= CHARGE_THRESHOLD.moonfang;
+      label = fang ? 'Moonfang · Giant Crescent' : 'Moonfang Crescent';
+      hint = fang ? 'The moon is drawn · release to split the world' : 'Hold to grow the crescent · release to draw';
+    } else if (spell === 'cannon') {
+      const ready = ratio >= CHARGE_THRESHOLD.cannon;
+      label = ratio >= 0.98 ? 'Solar Cannon · Noon' : 'Solar Cannon';
+      hint = ready ? 'Release to pour the sun · steer with the cursor' : 'Gathering the sun…';
+    } else if (spell === 'dawnbringer') {
+      label = 'Dawnbringer Sphere';
+      hint = ratio >= 0.98 ? 'Every last light · release' : 'The valley gives its light · you are open';
     }
     this.ui.setCharge({ kind: spell, label, hint, ratio });
   }
@@ -742,7 +762,7 @@ export class CombatAbilities extends PlayerController {
   }
 
   protected executeChargedSpell(
-    spell: 'rasengan' | 'zoltraak' | 'thunder',
+    spell: ChargeSpell,
     ratio: number,
   ): boolean {
     if (!this.pilgrim || this.mode !== 'playing' || this.pilgrim.dead) return false;
@@ -770,15 +790,20 @@ export class CombatAbilities extends PlayerController {
     });
 
     this.mage.setCharge(null);
-    if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio, aim));
-    else if (spell === 'rasengan') this.performAbility('rasengan', () => this.fireRasengan(ratio, aim));
-    else this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio, aim));
+    this.fireChargedArt(spell, ratio, aim);
 
     const extra = spell === 'zoltraak' && ratio >= 0.55 ? 1.8 : spell === 'thunder' && ratio >= 0.62 ? 1.6 : 0;
     this.pilgrim.startCooldown(spell, meta.cooldown + extra + ratio * (spell === 'rasengan' ? 1.2 : 0));
     this.combatTimer = 6;
     this.ui.pulseSpell(spell);
     return true;
+  }
+
+  /** Pose + gameplay of a paid charged art (#25: `AnimeArts` adds its own). */
+  protected fireChargedArt(spell: ChargeSpell, ratio: number, aim: THREE.Vector3 | null): void {
+    if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio, aim));
+    else if (spell === 'rasengan') this.performAbility('rasengan', () => this.fireRasengan(ratio, aim));
+    else if (spell === 'thunder') this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio, aim));
   }
 
   protected castWard(): void {

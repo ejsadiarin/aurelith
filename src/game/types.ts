@@ -21,7 +21,12 @@ export type SpellId =
   | 'breath'
   | 'cleave'
   | 'thunder'
-  | 'ward';
+  | 'ward'
+  | 'moonfang'
+  | 'hundredfold'
+  | 'corona'
+  | 'cannon'
+  | 'dawnbringer';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -42,7 +47,12 @@ export type SkillId =
   | 'breath'
   | 'cleave'
   | 'thunder'
-  | 'ward';
+  | 'ward'
+  | 'moonfang'
+  | 'hundredfold'
+  | 'corona'
+  | 'cannon'
+  | 'dawnbringer';
 
 export interface Item {
   id: string;
@@ -103,6 +113,8 @@ export interface SaveData {
   savedAt: number;
   /** Terrain v2 (#18): replayable ground edits since the journey began. */
   world?: SavedWorld;
+  /** #25 (save v6): the six art slots (keys 5–0), by art id. */
+  loadout?: SpellId[];
 }
 
 export interface SavedWorld {

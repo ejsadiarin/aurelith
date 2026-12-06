@@ -5,6 +5,7 @@
  * key is assembled at runtime so a production bundle without the flag never
  * carries the literal and never exposes the API.
  */
+import type { ChargeSpell } from '../game/aimShapes';
 import type { SpawnKind } from '../game/Enemies';
 import type { Game } from '../core/Game';
 import type { ClassId, HeroId } from '../game/types';
@@ -50,7 +51,7 @@ export interface AurelithDebugApi {
   spawnBoss: () => number;
   setHudScale: (scale: number) => void;
   setHudOpacity: (opacity: number) => void;
-  charge: (spell: 'rasengan' | 'zoltraak' | 'thunder', ratio?: number) => void;
+  charge: (spell: ChargeSpell, ratio?: number) => void;
   impact: (name: 'light' | 'medium' | 'heavy' | 'crit' | 'cataclysm' | 'finisher' | 'playerHurt' | 'parry', point?: { x: number; y: number; z: number }) => void;
   stressHits: (count?: number, targetId?: number) => void;
   /** Settings (#9): `get()`, `set('graphics.bloom', false)`, `preset('low')`, `open()`, `close()`, `reset()`. */
@@ -72,6 +73,10 @@ export interface AurelithDebugApi {
   readonly scatter: ReturnType<Game['debugScatter']>;
   /** Emberwick (#24): `props()`, `villagers()`, `restore()`, `alarm(x, z)`, `centre`. */
   readonly village: ReturnType<Game['debugVillage']>;
+  /** Arts loadout (#25): `get()`, `set(slot, art)`, `reset()`, `open()` (Constellation → Loadout). */
+  readonly loadout: ReturnType<Game['debugLoadout']>;
+  /** Anime Arts I (#25): `state()` (crescents, cannon, sphere, corona rhythm, last Hundredfold), `coronaPress()`. */
+  readonly arts: ReturnType<Game['debugArts']>;
   /** Audio (#17): `state()` (voices, peak dB, bus log, samples), `cues()`, `cue(id, part, at)`, `side(x, y, z)`. */
   readonly audio: ReturnType<Game['debugAudio']>;
   /** VFX (#16): `stats()` → geometries, textures, programs, scene materials, objects. */
@@ -140,6 +145,12 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get village() {
       return game.debugVillage();
+    },
+    get loadout() {
+      return game.debugLoadout();
+    },
+    get arts() {
+      return game.debugArts();
     },
     get audio() {
       return game.debugAudio();

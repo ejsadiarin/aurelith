@@ -102,9 +102,14 @@ async function main(): Promise<void> {
     for (const art of ARTS) {
       // Fresh ground each art: rubble from the last cast would move the cursor ray.
       await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); })()`);
-      await step(4);
-      if (!(await cursor(target.x, target.z))) failures.push(`${art.spell}: target off screen`);
+      // Rendered frames: the reset rebuilds terrain chunks on a per-frame budget,
+      // and the cursor ray needs that ground in place.
+      await step(8, true);
+      const diagAt = await cursor(target.x, target.z);
+      if (!diagAt) failures.push(`${art.spell}: target off screen`);
       await step(2);
+      const diagHero = await debug(page, '__a.state().player.pos');
+      const diagAim = await debug(page, '__a.arts.state().aim');
       await page.keyboard.down(art.code);
       await step(art.spell === 'zoltraak' || art.spell === 'rasengan' || art.spell === 'thunder' ? 8 : 4, true);
       const during = await aim();
@@ -127,6 +132,7 @@ async function main(): Promise<void> {
         failures.push(`${art.spell}: cast (${cast.x.toFixed(2)}, ${cast.z.toFixed(2)}) ≠ preview (${after.last?.preview.x.toFixed(2)}, ${after.last?.preview.z.toFixed(2)})`);
       } else if (art.kind === 'circle' && (!near(cast.x, target.x, 0.6) || !near(cast.z, target.z, 0.6))) {
         failures.push(`${art.spell}: cast (${cast.x.toFixed(2)}, ${cast.z.toFixed(2)}) is not at the cursor (${target.x}, ${target.z})`);
+        if (process.env.AIM_DIAG) console.log('diag', JSON.stringify({ during: during.preview, at: diagAt, hero: diagHero, aimPoint: diagAim }));
       } else if (during.preview && !near(cast.x, during.preview.pointX, 0.3) && art.kind !== 'self') {
         failures.push(`${art.spell}: cast drifted from the held preview`);
       }

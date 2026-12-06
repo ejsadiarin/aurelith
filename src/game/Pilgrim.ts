@@ -3,6 +3,7 @@ import {
   RARITY_META,
   createItem,
   itemScore,
+  SPELLS,
   starterEquipment,
 } from './content';
 import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
@@ -20,12 +21,17 @@ import type {
   SpellId,
 } from './types';
 
+import { DEFAULT_LOADOUT, assignArt, isLoadoutArt, sanitizeLoadout, type LoadoutArt } from './loadout';
+
 const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
 export const BASE_MOVE_SPEED = 6.35;
-/** v2 (#18) adds `world` (terrain edits); v3 (#22) `world.ruins`; v4 (#23) `world.voxel`. Older saves migrate. */
-const SAVE_VERSION = 5;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5];
+/**
+ * v2 (#18) adds `world` (terrain edits); v3 (#22) `world.ruins`; v4 (#23) `world.voxel`;
+ * v5 (#20) `world.felled`; v6 (#25) `loadout`. Older saves migrate.
+ */
+export const SAVE_VERSION = 6;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6];
 export const INVENTORY_SIZE = 12;
 
 export interface AddItemResult {
@@ -129,7 +135,15 @@ export class Pilgrim {
     cleave: 0,
     thunder: 0,
     ward: 0,
+    moonfang: 0,
+    hundredfold: 0,
+    corona: 0,
+    cannon: 0,
+    dawnbringer: 0,
   };
+
+  /** #25: the six art slots (keys 5–0). */
+  loadout: LoadoutArt[] = [...DEFAULT_LOADOUT];
 
   stats: DerivedStats = this.computeStats(equippedFallback());
 
@@ -245,15 +259,14 @@ export class Pilgrim {
   }
 
   abilityUnlocked(spell: SpellId): boolean {
-    if (spell === 'beam') return this.skills.has('lance');
-    if (spell === 'mend') return this.skills.has('mend');
-    if (spell === 'zoltraak') return this.skills.has('zoltraak');
-    if (spell === 'purple') return this.skills.has('purple');
-    if (spell === 'rasengan') return this.skills.has('rasengan');
-    if (spell === 'breath') return this.skills.has('breath');
-    if (spell === 'cleave') return this.skills.has('cleave');
-    if (spell === 'thunder') return this.skills.has('thunder');
-    if (spell === 'ward') return true;
+    const skill = SPELLS[spell]?.requiresSkill;
+    return !skill || this.skills.has(skill);
+  }
+
+  /** #25: put an art in an art slot (swaps if it is already slotted). */
+  setLoadoutSlot(slot: number, art: SpellId): boolean {
+    if (!isLoadoutArt(art)) return false;
+    this.loadout = assignArt(this.loadout, slot, art);
     return true;
   }
 
@@ -487,6 +500,7 @@ export class Pilgrim {
     this.xp = Math.max(0, isFiniteNumber(save.xp) ? save.xp : 0);
     this.skillPoints = Math.max(0, isFiniteNumber(save.skillPoints) ? save.skillPoints : 0);
     this.autoEquip = save.autoEquip !== false;
+    this.loadout = sanitizeLoadout(save.loadout);
     this.itemsFound = Math.max(0, isFiniteNumber(save.itemsFound) ? save.itemsFound : 0);
     this.playTime = Math.max(0, isFiniteNumber(save.playTime) ? save.playTime : 0);
     this.muted = Boolean(save.muted);
@@ -554,6 +568,7 @@ export class Pilgrim {
       itemsFound: this.itemsFound,
       playTime: Math.floor(this.playTime),
       muted: this.muted,
+      loadout: [...this.loadout],
       savedAt: Date.now(),
     };
   }
@@ -611,13 +626,14 @@ export function migrateSave(save: SaveData): SaveData | null {
   if (!save || typeof save !== 'object' || !LOADABLE_VERSIONS.includes(save.version)) return null;
   if (save.version === 1) {
     // v1 → v2: the world had no persistent edits yet.
-    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] } };
+    return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] }, loadout: sanitizeLoadout(save.loadout) };
   }
   const world = save.world;
-  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] } };
+  if (!world || world.version !== 1 || !Array.isArray(world.edits)) return { ...save, version: SAVE_VERSION, world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] }, loadout: sanitizeLoadout(save.loadout) };
   // v2 → v3: no ruins recorded yet; v3 → v4: no voxel edits; v4 → v5: nothing felled (#20).
   const ruins = Array.isArray(world.ruins) ? world.ruins.filter((id): id is string => typeof id === 'string') : [];
   const voxel = Array.isArray(world.voxel) ? world.voxel.filter((op): op is number[] => Array.isArray(op) && op.every((v) => typeof v === 'number')) : [];
   const felled = Array.isArray(world.felled) ? world.felled.filter((id) => Number.isFinite(id)) : [];
-  return { ...save, version: SAVE_VERSION, world: { ...world, ruins, voxel, felled } };
+  // v5 → v6 (#25): no loadout yet → today's bindings exactly.
+  return { ...save, version: SAVE_VERSION, world: { ...world, ruins, voxel, felled }, loadout: sanitizeLoadout(save.loadout) };
 }

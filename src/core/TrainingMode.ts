@@ -112,12 +112,17 @@ export class TrainingMode extends InputController {
         if (this.tidalTimer > 0 && ability !== 'breath') this.exitTidal('released');
         return this.debugCast(ability);
       },
+      setLoadoutSlot: (slot, art) => {
+        this.setLoadoutSlot(slot, art as SpellId);
+        return this.pilgrim?.loadout ?? [];
+      },
       audition: (cue) => {
         this.audio.init();
         this.audio.cue(cue, { part: 'both', at: this.playerPos });
       },
       setClass: (classId) => this.startTraining({ classId }),
       currentClass: () => this.pilgrim?.classId ?? 'mage',
+      currentLoadout: () => this.pilgrim?.loadout ?? [],
       exit: () => this.returnToTitle(),
     });
     this.disposers.push(() => this.training?.dispose());

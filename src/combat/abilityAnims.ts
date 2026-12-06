@@ -6,6 +6,7 @@
  * Clips are Quaternius UAL 1 + 2 (CC0), chosen in the hero lab clip browser.
  * `from` skips into a clip so its strike lands on the release marker.
  */
+import type { ChargeSpell } from '../game/aimShapes';
 import type { ClassId } from '../game/types';
 import type { ActionAnim } from './AnimEvents';
 
@@ -34,6 +35,13 @@ export type ActionId =
   | 'burst'
   | 'pierce'
   | 'dive'
+  | 'moonfang'
+  | 'moonfang_charged'
+  | 'hundredfold'
+  | 'hundredfold_sheathe'
+  | 'corona'
+  | 'cannon'
+  | 'dawnbringer'
   | `tidal${number}`;
 
 const upper = (clip: string, from: number, windup: number, active: number, recovery: number, extra: Partial<ActionAnim> = {}): ActionAnim => ({
@@ -123,6 +131,19 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   pierce: upper('Pistol_Shoot', 0, 0.2, 0.1, 0.3, { pre: { clip: 'Pistol_Aim_Neutral', from: 0, duration: 0.14 } }),
   // Dive strike from flight.
   dive: full('Sword_Dash', 0.3, 0.12, 0.14, 0.3, { smear: true, speed: 1.3 }),
+  // #25 Anime Arts I.
+  // Moonfang: an iaido draw from the crouch; the charged fang is a full-body heavy draw.
+  moonfang: full('Sword_Attack', 0.42, 0.08, 0.1, 0.3, { smear: true, speed: 1.7 }),
+  moonfang_charged: full('Sword_Heavy_Combo', 0.95, 0.12, 0.14, 0.4, { smear: true, speed: 1.5, rootLock: true }),
+  // Hundredfold Step: the low dash held through the blinks, then the slow sheathe.
+  hundredfold: full('Sword_Dash', 0.2, 0.04, 0.62, 0.12, { smear: true, speed: 1.2, rootLock: true }),
+  hundredfold_sheathe: upper('Interact', 0.15, 0.32, 0.1, 0.4, { speed: 0.9 }),
+  // Black Corona stance: the shield snapped up and broken open.
+  corona: upper('Idle_Shield_Break', 0.1, 0.16, 0.12, 0.3, { speed: 1.4 }),
+  // Solar Cannon: both palms driven forward and held for the 3 s pour.
+  cannon: full('Push_Loop', 0.1, 0.16, 3.0, 0.4, { rootLock: true }),
+  // Dawnbringer: the gathered sphere thrown overhand.
+  dawnbringer: full('OverhandThrow', 0.2, 0.22, 0.14, 0.4, { rootLock: true, speed: 1.1 }),
   // Tidal forms: a flowing sword kata.
   tidal0: upper('Sword_Regular_A', 0.04, 0.12, 0.1, 0.24, { smear: true }),
   tidal1: full('Sword_Regular_C', 0.5, 0.16, 0.14, 0.3, { smear: true, speed: 1.3 }),
@@ -138,10 +159,14 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
 };
 
 /** Charge loops (held Zoltraak, Rasengan, Thunder). */
-export const CHARGE_LOOPS: Record<'zoltraak' | 'rasengan' | 'thunder', string> = {
+export const CHARGE_LOOPS: Record<ChargeSpell, string> = {
   zoltraak: 'Pistol_Idle_Loop',
   rasengan: 'Spell_Simple_Idle_Loop',
   thunder: 'Spell_Simple_Idle_Loop',
+  // #25: the iaido crouch, palms gathering at the hip, both hands raised to the sky.
+  moonfang: 'Crouch_Idle_Loop',
+  cannon: 'Spell_Simple_Idle_Loop',
+  dawnbringer: 'Idle_Torch_Loop',
 };
 
 export function actionAnim(id: Exclude<ActionId, 'basic'>): ActionAnim {
