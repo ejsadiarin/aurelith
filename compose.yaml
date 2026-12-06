@@ -1,0 +1,9 @@
+# AURELITH on a home server: `docker compose up -d --build` (scripts/deploy-sirius.sh).
+services:
+  aurelith:
+    build: .
+    image: aurelith:latest
+    container_name: aurelith
+    ports:
+      - "${AURELITH_PORT:-4180}:80"
+    restart: unless-stopped

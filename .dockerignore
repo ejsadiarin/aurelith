@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.claude
+.cache
+.logs
+.shots
+.playwright-mcp
+playwright-report
+test-results
+docs/shots
+*.local
