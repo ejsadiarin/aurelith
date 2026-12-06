@@ -5,6 +5,35 @@ Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: 
 
 ---
 
+## #54 Key arms, left click casts · #56 previews drape over rock and follow the hero in flight ✅ (owner playtest)
+
+- **#54 new default cast flow** (Settings → Controls → Cast mode → *Key aims, click casts*):
+  - An art key only **arms** its preview; neither press nor release casts.
+  - **Left click casts** at the preview. For hold arts (Zoltraak, Rasengan, Thunder, Moonfang, Solar Cannon, Dawnbringer, Twin Gravity), **holding left click charges** and releasing fires; a short click gives the tap version.
+  - Self arts with nothing to aim (Ward, Mend, Nova, Breath) still fire on the key.
+  - The same key again, right-click or Esc put the preview away; another key switches.
+  - *Release key to cast* (#31) and *Quick cast* remain as options. Settings v2 moves saved settings that were on the old default to the new one.
+- **#56 previews:**
+  - Every decal (disc, range ring, travel strip, arrow head) drapes over the **real surface**: terrain plus voxel formations, ruins, crags and building members, found by a downward ray. Trees and debris are skipped so a disc never hops onto a canopy.
+  - In flight, line and arrow strips lie **level at the hero's altitude**, where the art actually flies (Hollow Purple travels level from the hero).
+  - The cast itself stays straight and still digs and cuts.
+
+**Verified:** `npm run aim:check` (real keys and mouse, fixed step), all passing:
+- 10 keyed arts: the key arms and never casts, the left click casts exactly at the preview, and self arts fire on the key.
+- Zoltraak, charged with a held left click, reaches the 82 m sniper.
+- Right-click, Esc and the same key cancel; another key switches; the hotbar aims.
+- Release-key and Quick modes still work.
+- **Starfall's ring drapes over the Training slab:** 6 of 16 sampled vertices sit on the rock, up to 4 m above the terrain, with 0.00 m error.
+- **In flight the Purple strip is level at the hero:** y 18.9 against hero 18.8, 17.8 m above the ground.
+
+Gates: `npm run gates` passed 10 of 10. The checks that cast with key holds (arts, ultimate) pin release-key mode.
+
+| Starfall preview draping over the slab | flight: Purple strip at the hero's altitude |
+| --- | --- |
+| ![](shots/56/starfall-drape.jpg) | ![](shots/56/flight-purple.jpg) |
+
+---
+
 ## #51 Dawnbringer's gather bends the grass inward · #45 first-cut shader warm-up (partial) ✅
 
 - **#51:** while Dawnbringer gathers, blade grass within 12 m leans in toward the hero. It leans harder as the charge grows, then springs back after release with a small overshoot. Under the hood: a signed attractor disc in the grass shader, with no extra draw calls. Tested by `tests/bladeGrass.test.ts`. Clip: ![](shots/51/gather-grass.webp)

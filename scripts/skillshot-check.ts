@@ -1,12 +1,13 @@
 /**
  * Skill-shot aiming + attack-move check (#31), with real key and mouse events
  * at a fixed 60 Hz step in the Training Grounds:
- *  - every keyed art enters aiming on keydown, shows its preview, and casts on
- *    keyup at exactly the preview point (cast event point == preview point)
+ *  - #54 click-cast (default): an art key arms its preview and never casts;
+ *    left click casts at exactly the preview point; charge arts charge while
+ *    the left button is held; self arts (Nova, Mend, Ward, Breath) fire on the key
  *  - Zoltraak's preview reach grows monotonically while held and the charged
  *    shot runs the full 82 m
- *  - right-click and Esc cancel without casting; another art switches the aim;
- *    left-click confirms; Quick cast fires on press
+ *  - right-click, Esc and the same key again cancel without casting; another
+ *    key switches; release-key mode casts on keyup; Quick cast fires on press
  *  - per class: clicking an out-of-range dummy shows the reach ring with the
  *    class radius, walks into reach and strikes without further input
  *  - W, Space, a ground click and another dummy each end/redirect the chase
@@ -97,7 +98,11 @@ async function main(): Promise<void> {
     // The Grounds camera looks down −z from behind the hero: aim ahead of it.
     const target = { x: hero.x + 5, z: hero.z - 11 };
 
-    // ---- every keyed art: aim on press, cast at the preview on release ---------------
+    // ---- #54 click-cast (default): the key arms the preview, left click casts ----------
+    const SELF_NOW = new Set(['nova', 'mend', 'ward', 'breath']);
+    const CHARGE = new Set(['zoltraak', 'rasengan', 'thunder']);
+    const mode0 = (await aim()).mode;
+    if (mode0 !== 'click') fail(`default cast mode is ${mode0}, not click`);
     const failures: string[] = [];
     for (const art of ARTS) {
       // Fresh ground each art: rubble from the last cast would move the cursor ray.
@@ -105,129 +110,129 @@ async function main(): Promise<void> {
       // Rendered frames: the reset rebuilds terrain chunks on a per-frame budget,
       // and the cursor ray needs that ground in place.
       await step(8, true);
-      const diagAt = await cursor(target.x, target.z);
-      if (!diagAt) failures.push(`${art.spell}: target off screen`);
+      const at = await cursor(target.x, target.z);
+      if (!at) failures.push(`${art.spell}: target off screen`);
       await step(2);
-      const diagHero = await debug(page, '__a.state().player.pos');
-      const diagAim = await debug(page, '__a.arts.state().aim');
+      const before = (await aim()).lastCast?.time ?? -1;
       await page.keyboard.down(art.code);
-      await step(art.spell === 'zoltraak' || art.spell === 'rasengan' || art.spell === 'thunder' ? 8 : 4, true);
-      const during = await aim();
-      if (during.aiming !== art.spell) failures.push(`${art.spell}: keydown did not enter aiming (${during.aiming})`);
-      if (!during.preview || during.preview.kind !== art.kind) failures.push(`${art.spell}: preview ${during.preview?.kind} ≠ ${art.kind}`);
-      if (!during.visible) failures.push(`${art.spell}: preview not visible`);
+      await step(4, true);
+      await page.keyboard.up(art.code);
+      await step(4, true);
+      const armed = await aim();
+      if (SELF_NOW.has(art.spell)) {
+        // Self arts with nothing to aim fire on the key.
+        if (armed.aiming !== null || armed.lastCast?.id !== art.spell || armed.lastCast.time === before) failures.push(`${art.spell}: self art did not fire on the key (aiming ${armed.aiming}, last ${armed.lastCast?.id})`);
+        if (art.spell === 'breath') {
+          await page.keyboard.press(art.code);
+          await step(10);
+        }
+        await step(30);
+        continue;
+      }
+      if (armed.aiming !== art.spell) failures.push(`${art.spell}: key press did not arm the aim (${armed.aiming})`);
+      if (!armed.preview || armed.preview.kind !== art.kind) failures.push(`${art.spell}: preview ${armed.preview?.kind} ≠ ${art.kind}`);
+      if (!armed.visible) failures.push(`${art.spell}: preview not visible`);
+      if (armed.lastCast && armed.lastCast.time !== before) failures.push(`${art.spell}: the key press cast (${armed.lastCast.id})`);
       if (art.spell === 'starfall') {
         mkdirSync('docs/shots/31', { recursive: true });
         await page.screenshot({ path: 'docs/shots/31/aim-starfall.jpg', type: 'jpeg', quality: 72 });
       }
-      const before = during.lastCast?.time ?? -1;
-      await page.keyboard.up(art.code);
+      await page.mouse.down();
+      await step(CHARGE.has(art.spell) ? 8 : 1, true);
+      const held = await aim();
+      if (CHARGE.has(art.spell) && (held.aiming !== art.spell || held.lastCast?.time !== armed.lastCast?.time)) failures.push(`${art.spell}: held left button should charge, not cast (aiming ${held.aiming})`);
+      await page.mouse.up();
       await step(2);
       const after = await aim();
       const cast = after.lastCast;
-      if (after.aiming !== null) failures.push(`${art.spell}: still aiming after keyup`);
+      if (after.aiming !== null) failures.push(`${art.spell}: still aiming after the click`);
       if (!cast || cast.time === before || cast.id !== art.spell) {
-        failures.push(`${art.spell}: no cast on keyup (last ${cast?.id})`);
+        failures.push(`${art.spell}: no cast on left click (last ${cast?.id})`);
       } else if (!after.last || !near(cast.x, after.last.preview.x) || !near(cast.z, after.last.preview.z)) {
         failures.push(`${art.spell}: cast (${cast.x.toFixed(2)}, ${cast.z.toFixed(2)}) ≠ preview (${after.last?.preview.x.toFixed(2)}, ${after.last?.preview.z.toFixed(2)})`);
-      } else if (art.kind === 'circle' && (!near(cast.x, target.x, 0.6) || !near(cast.z, target.z, 0.6))) {
+      } else if (art.kind === 'circle' && !CHARGE.has(art.spell) && (!near(cast.x, target.x, 0.6) || !near(cast.z, target.z, 0.6))) {
+        // (A charge moves the camera a little: a held art lands where the cursor points at release.)
         failures.push(`${art.spell}: cast (${cast.x.toFixed(2)}, ${cast.z.toFixed(2)}) is not at the cursor (${target.x}, ${target.z})`);
-        if (process.env.AIM_DIAG) console.log('diag', JSON.stringify({ during: during.preview, at: diagAt, hero: diagHero, aimPoint: diagAim }));
-      } else if (during.preview && !near(cast.x, during.preview.pointX, 0.3) && art.kind !== 'self') {
-        failures.push(`${art.spell}: cast drifted from the held preview`);
-      }
-      if (art.spell === 'breath') {
-        // Leave the Tidal stance again (the same key releases it).
-        await page.keyboard.press(art.code);
-        await step(10);
       }
       await step(30);
     }
     if (failures.length) for (const f of failures) fail(f);
-    else ok(`${ARTS.length} keyed arts: aim on keydown, cast on keyup at the preview point`);
+    else ok(`${ARTS.length} keyed arts (click-cast): the key arms the preview and never casts; left click casts at the preview; self arts fire on the key`);
 
-    // ---- Zoltraak: the reach grows with the hold, the sniper runs 82 m ----------------
+    // ---- Zoltraak: hold left click to charge; the reach grows, the sniper runs 82 m ----
     await debug(page, `__a.teleport(${hero.x}, ${hero.z})`);
     await cursor(target.x, target.z);
     await step(2);
-    await page.keyboard.down('Digit5');
+    await page.keyboard.press('Digit5');
+    await step(2);
+    await page.mouse.down();
     const reaches: number[] = [];
     let charged: AimState['preview'] = null;
     for (let i = 0; i < 100; i++) {
       await step(1);
-      const s = await aim();
-      if (s.preview) {
-        reaches.push(s.preview.reach);
-        charged = s.preview;
+      const st = await aim();
+      if (st.preview) {
+        reaches.push(st.preview.reach);
+        charged = st.preview;
       }
       if (i === 40) await page.screenshot({ path: 'docs/shots/31/aim-zoltraak-charging.jpg', type: 'jpeg', quality: 72 });
     }
-    await page.keyboard.up('Digit5');
+    await page.mouse.up();
     await step(2);
     const zolt = await aim();
-    const monotonic = reaches.every((r, i) => i === 0 || r >= reaches[i - 1] - 1e-6);
+    const monotonic = reaches.length > 50 && reaches.every((r, i) => i === 0 || r >= reaches[i - 1] - 1e-6);
     if (!monotonic) fail(`Zoltraak reach not monotonic: ${reaches.map((r) => r.toFixed(1)).join(' ')}`);
     else if (!charged?.charged || zolt.last?.length !== 82 || !zolt.last.charged) {
       fail(`Zoltraak did not reach the 82 m sniper (charged ${charged?.charged}, length ${zolt.last?.length})`);
     } else {
-      ok(`Zoltraak reach ${reaches[0].toFixed(1)} → ${reaches[reaches.length - 1].toFixed(1)} m monotonic; sniper fired ${zolt.last.length} m`);
+      ok(`Zoltraak (held left click) reach ${reaches[0].toFixed(1)} → ${reaches[reaches.length - 1].toFixed(1)} m monotonic; sniper fired ${zolt.last.length} m`);
     }
     await step(60);
 
-    // ---- cancel, switch, click-confirm ------------------------------------------------
+    // ---- cancel, switch ------------------------------------------------------------------
     const castTime = async (): Promise<number> => (await aim()).lastCast?.time ?? -1;
     await cursor(target.x, target.z);
     let t0 = await castTime();
-    await page.keyboard.down('Digit1');
+    await page.keyboard.press('Digit1');
     await step(2);
     const at = await cursor(target.x, target.z);
     await page.mouse.click(at!.clientX, at!.clientY, { button: 'right' });
-    await page.keyboard.up('Digit1');
     await step(2);
     let s = await aim();
     if (s.aiming !== null || (await castTime()) !== t0) fail('right-click did not cancel the aim cleanly');
     else ok('right-click cancels without casting');
 
     t0 = await castTime();
-    await page.keyboard.down('Digit1');
+    await page.keyboard.press('Digit1');
     await step(2);
     await page.keyboard.press('Escape');
-    await page.keyboard.up('Digit1');
     await step(2);
     s = await aim();
     const panelOpen = await page.evaluate(() => Boolean(document.querySelector('.panel.open, .panel.is-open')));
     if (s.aiming !== null || (await castTime()) !== t0 || panelOpen) fail(`Esc did not cancel the aim cleanly (panel ${panelOpen})`);
     else ok('Esc cancels without casting or opening the journal');
 
-    await page.keyboard.down('Digit1');
+    t0 = await castTime();
+    await page.keyboard.press('Digit1');
     await step(2);
-    await page.keyboard.down('Digit3');
+    await page.keyboard.press('Digit1');
+    await step(2);
+    s = await aim();
+    if (s.aiming !== null || (await castTime()) !== t0) fail('the same key again did not put the aim away');
+    else ok('the same key again puts the aim away');
+
+    await page.keyboard.press('Digit1');
+    await step(2);
+    await page.keyboard.press('Digit3');
     await step(2);
     s = await aim();
     const switched = s.aiming === 'beam';
-    await page.keyboard.up('Digit1');
-    await step(1);
-    const stillBeam = (await aim()).aiming === 'beam';
-    await page.keyboard.up('Digit3');
+    const at2 = await cursor(target.x, target.z);
+    await page.mouse.click(at2!.clientX, at2!.clientY);
     await step(2);
     s = await aim();
-    if (!switched || !stillBeam || s.lastCast?.id !== 'beam') fail(`switching arts: switched ${switched}, held ${stillBeam}, cast ${s.lastCast?.id}`);
-    else ok('another art switches the aim; only its key casts');
-    await step(40);
-
-    await cursor(target.x, target.z);
-    await page.keyboard.down('Digit1');
-    await step(2);
-    const click = await cursor(target.x, target.z);
-    t0 = await castTime();
-    await page.mouse.click(click!.clientX, click!.clientY);
-    await step(1);
-    s = await aim();
-    await page.keyboard.up('Digit1');
-    await step(2);
-    if (s.lastCast?.id !== 'starfall' || s.lastCast.time === t0 || (await castTime()) !== s.lastCast.time) {
-      fail('left-click did not confirm the aim (or keyup cast again)');
-    } else ok('left-click confirms the aim; the later keyup does nothing');
+    if (!switched || s.lastCast?.id !== 'beam') fail(`switching arts: switched ${switched}, cast ${s.lastCast?.id}`);
+    else ok('another key switches the aim; the click casts the new art');
     await step(40);
 
     // Hotbar: clicking an art's slot aims; a canvas click casts at the preview.
@@ -247,16 +252,89 @@ async function main(): Promise<void> {
     } else ok('hotbar slot aims; a canvas click casts at the preview');
     await step(40);
 
+    // ---- the other cast modes ----------------------------------------------------------
+    await debug(page, `__a.settings.set('controls.castMode', 'skillshot')`);
+    await cursor(target.x, target.z);
+    t0 = await castTime();
+    await page.keyboard.down('Digit1');
+    await step(2);
+    const holding = (await aim()).aiming;
+    await page.keyboard.up('Digit1');
+    await step(2);
+    s = await aim();
+    if (holding !== 'starfall' || s.lastCast?.id !== 'starfall' || s.lastCast.time === t0) fail('release-to-cast mode: keyup did not cast');
+    else ok('Release-key mode: hold to aim, keyup casts (#31 behaviour)');
+    await step(40);
+
     await debug(page, `__a.settings.set('controls.castMode', 'quick')`);
     t0 = await castTime();
     await page.keyboard.down('Digit1');
     await step(1);
     s = await aim();
     await page.keyboard.up('Digit1');
-    await debug(page, `__a.settings.set('controls.castMode', 'skillshot')`);
+    await debug(page, `__a.settings.set('controls.castMode', 'click')`);
     if (s.aiming !== null || s.lastCast?.id !== 'starfall' || s.lastCast.time === t0) fail('Quick cast did not fire on press');
-    else ok('Quick cast fires on press (old behaviour)');
+    else ok('Quick cast fires on press');
     await step(40);
+
+    // ---- #56: previews drape over formations; in flight lines lie level at the hero ------
+    {
+      mkdirSync('docs/shots/56', { recursive: true });
+      interface Drape {
+        lineY: number | null;
+        hero: { x: number; y: number; z: number };
+        disc: Array<{ x: number; z: number; y: number; surface: number; terrain: number }>;
+        strip: { x: number; z: number; y: number; terrain: number };
+      }
+      const drape = (): Promise<Drape | null> => debug<Drape | null>(page, '__a.aim.drape()');
+      // The Training slab stands at (0, −36.5). Aim a Starfall onto its edge.
+      await debug(page, `(async () => { __a.training.reset(); __a.teleport(0, -16); })()`);
+      await step(10, true);
+      await debug(page, `__a.camera({ x: 14, y: 16, z: -12 }, { x: 0, y: 4, z: -30 })`);
+      await step(4, true);
+      await cursor(0, -27);
+      await step(2, true);
+      await page.keyboard.press('Digit1');
+      await step(6, true);
+      const d = await drape();
+      await page.screenshot({ path: 'docs/shots/56/starfall-drape.jpg', type: 'jpeg', quality: 70 });
+      await page.keyboard.press('Escape');
+      await debug(page, '__a.clearCamera()');
+      if (!d) fail('drape: no preview sample');
+      else {
+        const errs = d.disc.map((v) => Math.abs(v.y - v.surface));
+        const onRock = d.disc.filter((v) => v.surface - v.terrain > 1.5).length;
+        const worst = Math.max(...errs);
+        if (worst <= 0.3 && onRock > 0) ok(`Starfall preview drapes over the slab: ${onRock}/${d.disc.length} sampled vertices sit on the rock (up to ${Math.max(...d.disc.map((v) => v.surface - v.terrain)).toFixed(1)} m above the terrain), worst error ${worst.toFixed(2)} m`);
+        else fail(`drape: worst vertex error ${worst.toFixed(2)} m, ${onRock} on the rock`);
+      }
+      await step(20);
+
+      // Flight: take wing, rise, aim Hollow Purple.
+      await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); })()`);
+      await step(10, true);
+      await page.keyboard.press('KeyF');
+      await page.keyboard.down('Space');
+      await step(90, true);
+      await page.keyboard.up('Space');
+      await step(10, true);
+      await cursor(target.x, target.z);
+      await step(2, true);
+      await page.keyboard.press('Digit6');
+      await step(6, true);
+      const f = await drape();
+      await page.screenshot({ path: 'docs/shots/56/flight-purple.jpg', type: 'jpeg', quality: 70 });
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('KeyF');
+      await step(120);
+      if (!f) fail('flight: no preview sample');
+      else {
+        const alt = f.hero.y - f.strip.terrain;
+        if (f.lineY !== null && Math.abs(f.strip.y - f.lineY) < 0.05 && alt > 3 && Math.abs(f.lineY - f.hero.y) < 0.5) {
+          ok(`in flight the Purple strip lies level at the hero (strip y ${f.strip.y.toFixed(1)}, hero y ${f.hero.y.toFixed(1)}, ${alt.toFixed(1)} m above the ground)`);
+        } else fail(`flight strip: lineY ${f.lineY}, strip y ${f.strip.y.toFixed(2)}, hero y ${f.hero.y.toFixed(2)}, terrain ${f.strip.terrain.toFixed(2)}`);
+      }
+    }
 
     // ---- attack-move per class --------------------------------------------------------
     for (const classId of ['mage', 'warrior', 'ranger']) {

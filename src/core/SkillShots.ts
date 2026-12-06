@@ -18,9 +18,11 @@ import { UltimateArts } from './UltimateArts';
 
 interface AimingState {
   spell: AimSpell;
-  /** The key that started the aim (its keyup casts), or null for a hotbar click. */
+  /** The key that started the aim (its keyup casts), or null for a hotbar click / click-cast mode. */
   code: string | null;
   time: number;
+  /** A charge art is charging for this aim (held key, or held left button in click mode). */
+  charging: boolean;
 }
 
 export interface SkillShotRecord {
@@ -56,6 +58,8 @@ export class SkillShots extends UltimateArts {
   };
   private readonly committedPoint = new THREE.Vector3();
   protected lastSkillShot: SkillShotRecord | null = null;
+  /** #56: the level height of the travel strip this frame (NaN when draped). */
+  private previewLineY = Number.NaN;
   /** The most recent player `cast` event (id + point) for the harness. */
   private lastCastEvent: { id: string; x: number; z: number; time: number } | null = null;
 
@@ -68,8 +72,35 @@ export class SkillShots extends UltimateArts {
     this.disposers.push(off);
   }
 
+  /** Arts aim before they cast (click-cast or release-to-cast). */
   protected get skillShotMode(): boolean {
-    return this.castMode === 'skillshot';
+    return this.castMode === 'skillshot' || this.castMode === 'click';
+  }
+
+  /** #54: the key only arms the preview; left click casts, held left click charges. */
+  protected get clickCast(): boolean {
+    return this.castMode === 'click';
+  }
+
+  /** #54: left button pressed while aiming. Charge arts start charging; the rest cast. */
+  protected aimPointerDown(): void {
+    const aiming = this.aiming;
+    if (!aiming) return;
+    if (this.clickCast && isChargeSpell(aiming.spell) && !aiming.charging) {
+      this.beginCharge(aiming.spell);
+      if (this.chargeState.active && this.chargeState.spell === aiming.spell) {
+        aiming.charging = true;
+        return;
+      }
+      // The charge could not start (cooldown, focus): cast the usual way to show why.
+    }
+    this.commitAim();
+  }
+
+  /** #54: left button released: a mouse-held charge fires at the preview. */
+  protected aimPointerUp(): void {
+    const aiming = this.aiming;
+    if (aiming && this.clickCast && aiming.charging) this.commitAim();
   }
 
   /**
@@ -88,7 +119,7 @@ export class SkillShots extends UltimateArts {
     this.stopChase('cast');
     if (this.cleave.armed) this.cancelCleave();
     if (isChargeSpell(spell)) {
-      if (code === null) {
+      if (code === null || this.clickCast) {
         // Hotbar click: aim now, cast the tap version on the confirming click.
         if (this.chargeState.active) this.cancelCharge();
       } else {
@@ -98,7 +129,7 @@ export class SkillShots extends UltimateArts {
     } else if (this.chargeState.active) {
       this.cancelCharge();
     }
-    this.aiming = { spell, code, time: 0 };
+    this.aiming = { spell, code: this.clickCast ? null : code, time: 0, charging: isChargeSpell(spell) && code !== null && !this.clickCast };
     return true;
   }
 
@@ -157,7 +188,7 @@ export class SkillShots extends UltimateArts {
       preview?.hide(dt);
       return;
     }
-    const charging = isChargeSpell(aiming.spell) && aiming.code !== null;
+    const charging = aiming.charging;
     if (charging && (!this.chargeState.active || this.chargeState.spell !== aiming.spell)) {
       // The charge ended elsewhere (toggle release, blur): the aim goes with it.
       this.aiming = null;
@@ -170,7 +201,11 @@ export class SkillShots extends UltimateArts {
     const meta = SPELLS[aiming.spell];
     const blocked = !charging && (pilgrim.cooldowns[aiming.spell] > 0 || pilgrim.mana < meta.cost);
     const invalid = blocked || (aim.kind === 'circle' && aim.clamped);
-    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[aiming.spell].color, invalid, dt, this.elapsed);
+    // #56: airborne, a line art flies level from the hero, so its strip does too.
+    const airborne = this.flight.active || this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 1.5;
+    const lineY = airborne ? this.playerPos.y + 0.15 : Number.NaN;
+    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[aiming.spell].color, invalid, dt, this.elapsed, lineY);
+    this.previewLineY = lineY;
   }
 
   /** Resolve the preview for the cursor now; dash arrows stop at walls. */
@@ -206,7 +241,7 @@ export class SkillShots extends UltimateArts {
   /** Skill-shot surface for `window.__aurelith.aim` (#31). */
   debugAim(): {
     state: () => {
-      mode: 'skillshot' | 'quick';
+      mode: 'click' | 'skillshot' | 'quick';
       aiming: AimSpell | null;
       key: string | null;
       ratio: number;
@@ -220,8 +255,32 @@ export class SkillShots extends UltimateArts {
     cursor: (x: number, z: number) => { clientX: number; clientY: number } | null;
     /** Screen position of a world point (for real mouse events in the harness). */
     project: (x: number, y: number, z: number) => { clientX: number; clientY: number } | null;
+    /** #56: preview vertices, the level line height, and the surface (terrain vs drape) under each sampled vertex. */
+    drape: () => {
+      lineY: number | null;
+      hero: { x: number; y: number; z: number };
+      disc: Array<{ x: number; z: number; y: number; surface: number; terrain: number }>;
+      strip: { x: number; z: number; y: number; terrain: number };
+    } | null;
   } {
     return {
+      drape: () => {
+        const preview = this.aimPreview;
+        if (!preview) return null;
+        const s = preview.sample();
+        const ground = (x: number, z: number): number => this.world.heightAt(x, z);
+        const surface = (x: number, z: number): number => {
+          const g = ground(x, z);
+          const top = this.world.physics.surfaceBelow(x, z, g + 60, 60.2, LAYER.STATIC | LAYER.MEMBER);
+          return Math.max(g, top);
+        };
+        return {
+          lineY: Number.isNaN(this.previewLineY) ? null : this.previewLineY,
+          hero: { x: this.playerPos.x, y: this.playerPos.y, z: this.playerPos.z },
+          disc: s.disc.map(([x, y, z]) => ({ x, z, y, surface: surface(x, z), terrain: ground(x, z) })),
+          strip: { x: s.strip[0], y: s.strip[1], z: s.strip[2], terrain: ground(s.strip[0], s.strip[2]) },
+        };
+      },
       state: () => {
         const aiming = this.aiming;
         const ratio = aiming && isChargeSpell(aiming.spell) && this.chargeState.active ? this.chargeState.ratio : 0;

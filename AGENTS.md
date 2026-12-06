@@ -291,10 +291,13 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.
   Gameplay fires from `Mage.perform(id, { release })`; add arts to `ACTION_ANIMS`.
-- Skill shots + attack-move (#31): `npm run aim:check` (real key/mouse events, Training Grounds, fixed
-  step): every keyed art aims on keydown and casts on keyup at the preview point; Zoltraak reach grows
-  monotonically to the 82 m sniper; right-click/Esc cancel, another art switches, left-click confirms,
-  Quick cast fires on press; per class the reach ring has `basicRange` radius and the hero walks into
+- Skill shots + attack-move (#31, #54, #56): `npm run aim:check` (real key/mouse events, Training Grounds, fixed
+  step): in the default click-cast mode (settings v2 `controls.castMode: 'click'`) an art key arms its preview and
+  never casts, left click casts at the preview, a held left click charges (Zoltraak reach grows monotonically to the
+  82 m sniper), self arts fire on the key; right-click/Esc/the same key cancel, another key switches; release-key and
+  Quick cast modes still work; the Starfall preview drapes over the Training slab (vertex = surface ± 0.3 m) and in
+  flight the Purple strip lies level at the hero (`__a.aim.drape()`, shots → `docs/shots/56/`). Checks that cast with
+  key holds (arts, ultimate) pin `castMode: 'skillshot'`; per class the reach ring has `basicRange` radius and the hero walks into
   reach and keeps striking; W/Space/ground/other-mob end or redirect the chase within one frame.
   Shots → `docs/shots/31/`. `tests/aimShapes.test.ts` covers the shape maths.
 - Input ownership (#32): `npm run input:check` (from the title, real input): leave guard on/off, fullscreen +

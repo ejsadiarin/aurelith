@@ -73,7 +73,11 @@ export interface ControlSettings {
   immersiveFullscreen: boolean;
 }
 
-export type CastMode = 'skillshot' | 'quick';
+/**
+ * `click` (#54, default): an art key arms the preview, left click casts, holding
+ * left click charges. `skillshot` (#31): release the key to cast. `quick`: cast on press.
+ */
+export type CastMode = 'click' | 'skillshot' | 'quick';
 
 export interface InterfaceSettings {
   hudScale: number;
@@ -93,7 +97,8 @@ export interface AccessibilitySettings {
 }
 
 export interface Settings {
-  version: 1;
+  /** 2 (#54): cast mode `click` (key aims, left click casts) became the default. */
+  version: 2;
   /** Set once the first-launch GPU benchmark has chosen a preset. */
   autoDetected: boolean;
   graphics: GraphicsSettings;
@@ -174,7 +179,7 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
 
 export function defaultSettings(): Settings {
   return {
-    version: 1,
+    version: 2,
     autoDetected: false,
     graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, fpsCap: 0, showFps: false },
     audio: {
@@ -196,7 +201,7 @@ export function defaultSettings(): Settings {
       cameraRecenter: true,
       clickToMove: true,
       toggleCharge: false,
-      castMode: 'skillshot',
+      castMode: 'click',
       immersiveFullscreen: true,
     },
     interface: {
@@ -246,8 +251,10 @@ export function sanitizeSettings(raw: unknown): Settings {
   const c = obj(r.controls);
   const i = obj(r.interface);
   const x = obj(r.accessibility);
+  // v1 → v2 (#54): the old default cast mode moves to the new default.
+  const legacyCast = r.version !== 2 && c.castMode === 'skillshot';
   return {
-    version: 1,
+    version: 2,
     autoDetected: bool(r.autoDetected, d.autoDetected),
     graphics: {
       preset: oneOf(g.preset, ['low', 'medium', 'high', 'ultra', 'custom'] as const, d.graphics.preset),
@@ -289,7 +296,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       cameraRecenter: bool(c.cameraRecenter, d.controls.cameraRecenter),
       clickToMove: bool(c.clickToMove, d.controls.clickToMove),
       toggleCharge: bool(c.toggleCharge, d.controls.toggleCharge),
-      castMode: oneOf(c.castMode, ['skillshot', 'quick'] as const, d.controls.castMode),
+      castMode: legacyCast ? 'click' : oneOf(c.castMode, ['click', 'skillshot', 'quick'] as const, d.controls.castMode),
       immersiveFullscreen: bool(c.immersiveFullscreen, d.controls.immersiveFullscreen),
     },
     interface: {

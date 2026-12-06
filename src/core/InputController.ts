@@ -211,7 +211,8 @@ export class InputController extends SkillShots {
         if (!(this.toggleCharge && charge)) this.commitAim();
         return;
       }
-      if (this.toggleCharge || !this.chargeState.active || !this.chargeState.spell) return;
+      // #54: in click-cast mode the key never casts or releases; the mouse does.
+      if (this.clickCast || this.toggleCharge || !this.chargeState.active || !this.chargeState.spell) return;
       const slotAction = this.pilgrim ? slotActionFor(this.pilgrim.loadout, this.chargeState.spell) : null;
       if (slotAction && this.bindings.usesCode(slotAction, event.code)) this.releaseCharge();
     };
@@ -261,16 +262,18 @@ export class InputController extends SkillShots {
         return;
       }
       if (event.button !== 0) return;
+      if (this.aiming && this.mode === 'playing') {
+        // Left-click confirms the aimed art at the preview (#31); in click-cast
+        // mode a charge art starts charging and fires on release (#54).
+        updatePointer(event);
+        this.lastAimSample = -Infinity;
+        this.updatePointerAim();
+        this.aimPointerDown();
+        return;
+      }
       this.attackPress();
       if (this.mode !== 'playing') return;
       updatePointer(event);
-      if (this.aiming) {
-        // Left-click confirms the aimed art at the preview (#31).
-        this.lastAimSample = -Infinity;
-        this.updatePointerAim();
-        this.commitAim();
-        return;
-      }
       if (this.cleave.armed) {
         this.startCleaveStroke(event);
         return;
@@ -329,7 +332,15 @@ export class InputController extends SkillShots {
     };
 
     const pointerup = (event: PointerEvent): void => {
-      if (event.button === 0) this.attackRelease();
+      if (event.button === 0) {
+        this.attackRelease();
+        if (this.aiming) {
+          updatePointer(event);
+          this.lastAimSample = -Infinity;
+          this.updatePointerAim();
+          this.aimPointerUp();
+        }
+      }
       if (event.button === 2) {
         this.orbitDragging = false;
         if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
@@ -716,6 +727,21 @@ export class InputController extends SkillShots {
     }
     // Casting an art ends an attack-move chase but keeps the mark (#31).
     this.stopChase('cast');
+    if (this.clickCast) {
+      // #54: the key arms the preview; the same key again puts it away. Self
+      // arts with nothing to aim or charge fire at once.
+      if (this.aiming?.spell === art) {
+        if (!this.aiming.charging) this.cancelAim();
+        return;
+      }
+      if (!this.aimableSpell(art) || (AIM_SHAPES[art].shape.kind === 'self' && !isChargeSpell(art))) {
+        if (this.aiming) this.cancelAim();
+        this.castSpell(art);
+        return;
+      }
+      this.beginAim(art, code);
+      return;
+    }
     if (isChargeSpell(art)) {
       if (this.toggleCharge && this.chargeState.active && this.chargeState.spell === art) {
         if (this.aiming?.spell === art) this.commitAim();

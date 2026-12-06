@@ -62,6 +62,7 @@ npm run preview    # serve the production build
 
 | Input | Action |
 | --- | --- |
+| Art key, then left click | **Casting (default):** the key shows the art's preview, which drapes over the ground and rock and lies level at your altitude in flight; left click casts there. For hold arts, hold left click to charge and release to fire. Self arts (Ward, Mend, Nova, Breath) fire on the key. Press the key again, right-click or Esc to put it away. Settings → Controls → Cast mode also offers *Release key to cast* and *Quick cast*. |
 | `WASD` / click ground | Run (eases in and out; reversing at a sprint skids into a pivot) |
 | Hold `Ctrl` | Walk |
 | Hold `Shift` | Sprint (after the tap-dash) |

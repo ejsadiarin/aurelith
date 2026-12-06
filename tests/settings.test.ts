@@ -151,3 +151,17 @@ describe('bindings', () => {
     expect(keyLabel('ShiftLeft')).toBe('Shift');
   });
 });
+
+describe('cast mode (#54)', () => {
+  it('defaults to click-cast; v1 settings on the old default move to it, explicit choices stay', async () => {
+    const { defaultSettings, sanitizeSettings } = await import('../src/core/settings');
+    expect(defaultSettings().controls.castMode).toBe('click');
+    const v1 = { ...defaultSettings(), version: 1, controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
+    expect(sanitizeSettings(v1).controls.castMode).toBe('click');
+    expect(sanitizeSettings(v1).version).toBe(2);
+    const quick = { ...v1, controls: { ...v1.controls, castMode: 'quick' } };
+    expect(sanitizeSettings(quick).controls.castMode).toBe('quick');
+    const v2 = { ...defaultSettings(), controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
+    expect(sanitizeSettings(v2).controls.castMode).toBe('skillshot');
+  });
+});

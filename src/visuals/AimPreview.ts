@@ -1,9 +1,12 @@
 /**
  * Skill-shot preview decals (#31): a soft painterly area disc, a range ring
  * around the hero, a travel strip (line / dash arrow, with a ghost reach while
- * charging) and an arrow head. Every piece is terrain-conforming: vertex heights
- * are re-sampled from `heightAt` each frame into preallocated buffers (no
- * per-frame allocation). Also hosts the basic-attack range ring.
+ * charging) and an arrow head. Every piece drapes over the surface: vertex
+ * heights are re-sampled each frame (#56: terrain *and* formations, ruins and
+ * building members) into preallocated buffers (no per-frame allocation). In
+ * flight the travel strip lies level at the hero's altitude, where the art
+ * actually flies. Only the decal bends; the cast itself stays straight. Also
+ * hosts the basic-attack range ring.
  */
 import * as THREE from 'three';
 import type { AimResult } from '../game/aimShapes';
@@ -216,8 +219,16 @@ export class AimPreview {
     for (const p of [this.disc, this.range, this.strip, this.head, this.reach]) this.group.add(p.mesh);
   }
 
-  /** Show the preview for an aim result this frame. */
-  show(aim: AimResult, heroX: number, heroZ: number, color: number, invalid: boolean, dt: number, time: number): void {
+  /** Level height for the travel strip and arrow head (flight, #56), or NaN to drape. */
+  private lineY = Number.NaN;
+
+  /**
+   * Show the preview for an aim result this frame. `lineY` lays the travel
+   * strip level at that height (the hero's altitude in flight) instead of
+   * draping it over the ground.
+   */
+  show(aim: AimResult, heroX: number, heroZ: number, color: number, invalid: boolean, dt: number, time: number, lineY = Number.NaN): void {
+    this.lineY = lineY;
     if (this.disposed) return;
     this.active = true;
     this.opacity = damp(this.opacity, 1, 18, dt);
@@ -270,6 +281,20 @@ export class AimPreview {
     this.setVisible(this.reach, true, inReach ? 0x9fe8a0 : 0xffa35c, 0, this.reachOpacity, time);
   }
 
+  /** Harness (#56): a few disc vertices (outer ring, every 7th) and the strip's first vertex, world xyz. */
+  sample(): { disc: Array<[number, number, number]>; strip: [number, number, number] } {
+    const disc: Array<[number, number, number]> = [];
+    const p = this.disc.positions;
+    for (let s = 0; s < DISC_SEGMENTS; s += 7) {
+      for (const r of [DISC_RINGS - 1, (DISC_RINGS >> 1)]) {
+        const i = (1 + r * DISC_SEGMENTS + s) * 3;
+        disc.push([p[i], p[i + 1] - LIFT, p[i + 2]]);
+      }
+    }
+    const q = this.strip.positions;
+    return { disc, strip: [q[0], q[1] - LIFT, q[2]] };
+  }
+
   get previewVisible(): boolean {
     return this.active && this.opacity > 0.02;
   }
@@ -300,7 +325,7 @@ export class AimPreview {
 
   private setVertex(pos: Float32Array, index: number, x: number, z: number): void {
     pos[index * 3] = x;
-    pos[index * 3 + 1] = this.heightAt(x, z) + LIFT + 0.01;
+    pos[index * 3 + 1] = (Number.isNaN(this.lineY) ? this.heightAt(x, z) : this.lineY) + LIFT + 0.01;
     pos[index * 3 + 2] = z;
   }
 
@@ -357,7 +382,7 @@ export class AimPreview {
         const z = az + pz * side;
         const i = (s * 2 + k) * 3;
         pos[i] = x;
-        pos[i + 1] = this.heightAt(x, z) + LIFT;
+        pos[i + 1] = (Number.isNaN(this.lineY) ? this.heightAt(x, z) : this.lineY) + LIFT;
         pos[i + 2] = z;
       }
     }

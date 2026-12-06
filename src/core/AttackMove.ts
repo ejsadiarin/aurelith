@@ -1,3 +1,4 @@
+import { LAYER } from '../physics/Physics';
 import * as THREE from 'three';
 import type { Enemy } from '../game/Enemies';
 import type { BreakableTarget } from '../world/Destruction';
@@ -54,9 +55,20 @@ export class AttackMove extends EncounterDirector {
   /** Why the last chase ended (debug API / harness). */
   protected lastChaseEnd: ChaseEnd | null = null;
 
+  /**
+   * #56: the height a preview decal drapes onto: the terrain, or the top of a
+   * voxel formation, ruin, crag or building member above it (not trees or
+   * debris, which would make a disc jump onto a canopy or a pebble).
+   */
+  private previewSurfaceAt(x: number, z: number): number {
+    const ground = this.world.heightAt(x, z);
+    const top = this.world.physics.surfaceBelow(x, z, ground + 60, 60.2, LAYER.STATIC | LAYER.MEMBER);
+    return top > ground ? top : ground;
+  }
+
   protected ensureAimPreview(): AimPreview {
     if (!this.aimPreview) {
-      const preview = new AimPreview((x, z) => this.world.heightAt(x, z));
+      const preview = new AimPreview((x, z) => this.previewSurfaceAt(x, z));
       this.scene.add(preview.group);
       this.aimPreview = preview;
       this.disposers.push(() => {

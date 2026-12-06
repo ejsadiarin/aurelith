@@ -81,6 +81,8 @@ async function main(): Promise<void> {
     await debug(page, `(async () => { __a.resume(); __a.start({ training: true, classId: '${classId}' }); })()`);
     await waitForPlaying(page, { timeout: 120_000 });
     await debug(page, `(async () => {
+      // These checks cast arts with key holds: release-to-cast mode (#54 click-cast is covered by aim:check).
+      __a.settings.set('controls.castMode', 'skillshot');
       __a.training.toggle('noCooldowns', true);
       __a.training.toggle('infiniteFocus', true);
       __a.training.toggle('godMode', true);
