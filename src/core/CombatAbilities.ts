@@ -1,7 +1,7 @@
 import { CHARGE_THRESHOLD, isChargeSpell, type ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { TERRAIN_HALF } from '../world/Terrain';
-import type { StrokeSample } from '../destruction/SliceField';
+import { bodyPlane, type StrokeSample } from '../destruction/SliceField';
 import { LAYER } from '../physics/Physics';
 
 import { AudioDirector } from '../audio/Audio';
@@ -40,6 +40,8 @@ import { PlayerController } from './PlayerController';
 import { AIM_SHAPES } from '../game/aimShapes';
 
 /** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
+/** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
+const CLEAVE_SEVER_MAX = 6;
 const CLEAVE_MAX_LENGTH = 120;
 /** #55: a screen-drawn Cleave needs this many pixels of stroke and reaches this far. */
 const CLEAVE_MIN_PIXELS = 36;
@@ -1216,7 +1218,10 @@ export class CombatAbilities extends PlayerController {
       const object = this.world.physics.raycast(ray.origin, ray.direction, CLEAVE_REACH, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER | LAYER.ENEMY);
       const ground = this.groundAlongRay(ray);
       const groundDistance = ground ? ground.distanceTo(ray.origin) : Infinity;
-      if (object && object.distance < groundDistance) out.push({ x: object.point.x, y: object.point.y, z: object.point.z, hit: 2 });
+      // #60: live Hollow have no colliders; a stroke across one on screen meets its body.
+      const body = this.rayToHollow(ray, Math.min(groundDistance, object?.distance ?? Infinity, CLEAVE_REACH));
+      if (body < Infinity) out.push({ x: ray.origin.x + ray.direction.x * body, y: ray.origin.y + ray.direction.y * body, z: ray.origin.z + ray.direction.z * body, hit: 2 });
+      else if (object && object.distance < groundDistance) out.push({ x: object.point.x, y: object.point.y, z: object.point.z, hit: 2 });
       else if (ground && groundDistance < CLEAVE_REACH) out.push({ x: ground.x, y: ground.y, z: ground.z, hit: 1 });
       else out.push({ x: ray.origin.x + ray.direction.x * 60, y: ray.origin.y + ray.direction.y * 60, z: ray.origin.z + ray.direction.z * 60, hit: 0 });
     };
@@ -1236,6 +1241,37 @@ export class CombatAbilities extends PlayerController {
     const last = screen[screen.length - 1];
     sample(last.x, last.y);
     return out;
+  }
+
+  /**
+   * #60: distance along `ray` to the nearest live Hollow's standing cylinder
+   * (its radius, from its feet to its height), or Infinity within `max`.
+   */
+  private rayToHollow(ray: THREE.Ray, max: number): number {
+    const o = ray.origin;
+    const d = ray.direction;
+    const a = d.x * d.x + d.z * d.z;
+    if (a < 1e-8) return Infinity;
+    let best = max;
+    let found = false;
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive || enemy.dummy) continue;
+      const base = enemy.model.root.position.y;
+      const r = Math.max(0.35, enemy.radius * 0.8);
+      const px = o.x - enemy.pos.x;
+      const pz = o.z - enemy.pos.z;
+      const b = px * d.x + pz * d.z;
+      const c = px * px + pz * pz - r * r;
+      const disc = b * b - a * c;
+      if (disc < 0) continue;
+      const t = (-b - Math.sqrt(disc)) / a;
+      if (t <= 0 || t >= best) continue;
+      const y = o.y + d.y * t;
+      if (y < base || y > base + enemy.model.height) continue;
+      best = t;
+      found = true;
+    }
+    return found ? best : Infinity;
   }
 
   protected cancelCleaveStroke(): void {
@@ -1388,26 +1424,37 @@ export class CombatAbilities extends PlayerController {
       this.events.emit('cast', { id: 'cleave', source: 'player', point: new THREE.Vector3(mid.x, mid.y, mid.z) });
       const damage = this.pilgrim.stats.spellPower * 4.6;
       const points = landed.map((s) => new THREE.Vector3(s.x, s.y, s.z));
+      const slain: Enemy[] = [];
       for (const enemy of this.enemiesAlongPath(points, 1.25)) {
         const rolled = this.rollDamage(damage);
-        this.applyHit(enemy, rolled.damage, rolled.crit, 'cleave', 'heavy');
+        const killed = this.applyHit(enemy, rolled.damage, rolled.crit, 'cleave', 'heavy');
         enemy.slowFactor = Math.min(enemy.slowFactor, 0.72);
         enemy.slowTimer = Math.max(enemy.slowTimer, 1.2);
+        if (killed) slain.push(enemy);
+        else this.scarAlongStroke(enemy, samples, eye);
       }
       this.strokeSlashVfx(samples, eye);
       const cuts = this.world.sliceStroke(samples, eye);
       if (this.lastCleaveStroke) this.lastCleaveStroke.cuts = cuts;
-      // Where the stroke met only ground, the ground carries a thin score.
-      let run: Array<{ x: number; z: number }> = [];
-      const flush = (): void => {
-        if (run.length >= 2) this.world.damageDestructionPath(run, 0.5, damage * 0.25, { heavy: false, color: 0xf2a8d2, cutDepth: 0.5 });
-        run = [];
-      };
-      for (const s of samples) {
-        if (s.hit === 1) run.push({ x: s.x, z: s.z });
-        else flush();
-      }
-      flush();
+      // #60: the line cuts what it killed (a few bodies a stroke; the rest fall as usual).
+      // After the world's cut is queued, so the fresh halves aren't cut again.
+      let severed = 0;
+      for (const enemy of slain) if (severed < CLEAVE_SEVER_MAX && this.severAlongStroke(enemy, samples, eye)) severed++;
+      if (this.lastCleaveStroke) this.lastCleaveStroke.severed = severed;
+      // Where the stroke met only ground, the ground carries a thin score. A few
+      // frames later, under the slash: the blow's own frame pays for the deaths (#60).
+      this.scheduler.schedule(0.05, () => {
+        let run: Array<{ x: number; z: number }> = [];
+        const flush = (): void => {
+          if (run.length >= 2) this.world.damageDestructionPath(run, 0.5, damage * 0.25, { heavy: false, color: 0xf2a8d2, cutDepth: 0.5 });
+          run = [];
+        };
+        for (const s of samples) {
+          if (s.hit === 1) run.push({ x: s.x, z: s.z });
+          else flush();
+        }
+        flush();
+      });
       this.audio.cast('beam');
       this.audio.impact(true);
       this.shake(0.3, 0.4);
@@ -1431,8 +1478,40 @@ export class CombatAbilities extends PlayerController {
     if (this.lastCleaveStroke) this.lastCleaveStroke.slash = { depth, active: this.vfx.strokeSlash.active };
   }
 
+  /** #60: a survivor's glowing scar along the stroke's line on its body. */
+  private scarAlongStroke(enemy: Enemy, samples: StrokeSample[], eye: THREE.Vector3): void {
+    const plane = bodyPlane(samples, eye, enemy.pos.x, enemy.pos.z, Math.max(0.4, enemy.radius), enemy.model.root.position.y, enemy.model.height);
+    if (plane) this.enemies.scarBody(enemy, plane.nx, plane.ny, plane.nz, plane.d, eye);
+  }
+
+  /** #60: queue a slain Hollow's cut along the stroke's plane at its body (one per frame). */
+  private severAlongStroke(enemy: Enemy, samples: StrokeSample[], eye: THREE.Vector3): boolean {
+    const h = enemy.model.height;
+    const plane = bodyPlane(samples, eye, enemy.pos.x, enemy.pos.z, Math.max(0.4, enemy.radius), enemy.model.root.position.y, h);
+    if (!plane) return false;
+    // Slash direction: along the stroke, horizontal (the plane's in-plane horizontal axis).
+    let dx = -plane.nz;
+    let dz = plane.nx;
+    const l = Math.hypot(dx, dz);
+    if (l < 1e-3) {
+      dx = Math.sin(this.playerFacing);
+      dz = Math.cos(this.playerFacing);
+    } else {
+      dx /= l;
+      dz /= l;
+    }
+    return this.enemies.queueCut(enemy, plane.nx, plane.ny, plane.nz, plane.d, dx, dz);
+  }
+
   /** #55 harness: the last screen-drawn Cleave. */
-  protected lastCleaveStroke: { samples: StrokeSample[]; eye: { x: number; y: number; z: number }; cuts: number; slash?: { depth: number; active: number } } | null = null;
+  protected lastCleaveStroke: {
+    samples: StrokeSample[];
+    eye: { x: number; y: number; z: number };
+    cuts: number;
+    slash?: { depth: number; active: number };
+    /** #60: Hollow cut in two by it. */
+    severed?: number;
+  } | null = null;
 
   protected enemiesAlongPath(points: THREE.Vector3[], width: number): Enemy[] {
     return resolveAlongPath(this.enemies.all, points, width);

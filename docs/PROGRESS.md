@@ -1,7 +1,34 @@
 # Overnight progress report
 
 This is a skimmable log of each ticket finished autonomously: what shipped, how it was verified, and the shots that prove it.
-Newest entries are at the top. Production: <http://100.117.44.99:4180/> · Dev: <http://100.117.44.99:5173/>
+Newest entries are at the top. Production: <http://100.94.168.122:4180/> (sirius).
+
+---
+
+## #60 A Cleave stroke cuts Hollow in two ✅
+
+From the owner's Cleave references: the drawn line cuts what it kills into glowing halves.
+
+- **The cut.** A Hollow slain by a mouse-drawn Cleave is cut along the plane through the eye and the stroke at its body, so the cut follows the line on screen. This covers all kinds: husk, vanguard, archer, flyer, wisp, golem and the Warden on its last blow.
+  - Its body is baked as posed on the killing frame (`src/visuals/hollow/bakeBody.ts`): skinned meshes go through their bones, and colours are read from the atlas. A skinned body splits into parts by each triangle's dominant bone, so every limb segment caps on its own.
+  - The halves are SliceField pieces with a new `hollow` interior (`cutLoose`): a white-gold rim over a molten face that cools to ember orange. They part along the cut (the top lifts and slides along the slash, and tips over), then shrink into ash 2.4 s later (2.8 s for a golem, 3.4 s for the Warden).
+  - The death that already ran stands: the ash burst and the soul mote that carries the XP.
+- **Survivors.** A Cleave that doesn't kill leaves a glowing scar along the line on the body, which rides the body and fades in 1.1 s (`CutScars`).
+- **Strokes meet bodies.** Live Hollow have no colliders, so a stroke drawn across one on screen used to land on the ground behind it and miss. The stroke's rays now test each Hollow's standing cylinder.
+- **Frame budget.** Bodies are cut one per frame, starting the frame after the blow (2.5–7 ms each), and at most 6 per stroke. The ground score is laid 50 ms later, under the slash.
+  - First-Cleave stall: three's first partial texture upload read `UNPACK_*` back with blocking `getParameter` calls (14 ms). Those are seeded at warm-up now.
+  - The stroke's worst frame does 31–35 ms of work, down from 44–55 ms. The first Cleave of a session no longer costs 134–231 ms.
+
+**Verified:** `ENEMY_ONLY=cleave npm run enemy:check` (GPU, real mouse, Training Grounds, fps cap 60):
+- One stroke cuts 3 husks and a wisp into 8 halves, with caps 0.000° off the stroke plane.
+- Each pair moves 1.3–2.2 m apart in 0.6 s, and all go to ash within 3.2 s.
+- The XP motes land (0 → 27).
+- The worst frame does 34.6 ms of work with 0 shader links.
+- A surviving Warden wears its scar.
+
+`tests/hollowCut.test.ts` covers the bake, the cut, the posed skinned bake, skipped glow shells, and `bodyPlane`.
+
+![](shots/60/cut-sheet.jpg)
 
 ---
 

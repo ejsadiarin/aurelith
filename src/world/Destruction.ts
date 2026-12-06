@@ -29,6 +29,8 @@ const SLICE_DEBRIS: Record<Interior, { colors: number[]; material: 'wood' | 'sto
   thatch: { colors: [0xd8b860, 0xb48e3e, 0x8a6a3a], material: 'leaf' },
   foliage: { colors: [PAL.leafGreen, PAL.leafOlive, PAL.leafGold], material: 'leaf' },
   earth: { colors: [PAL.soil, 0x8d6b49, PAL.stone], material: 'earth' },
+  // A cut Hollow's halves go to ash (#60).
+  hollow: { colors: [0x2c2630, 0x4a3c44, 0xd8692c], material: 'leaf' },
 };
 /** Sliced pieces alive per debris cap: Low 40 / Med 80 / High 150 / Ultra 250 (#21). */
 export function sliceBudgetFor(debrisCap: number): number {

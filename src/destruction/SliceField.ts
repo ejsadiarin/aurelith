@@ -18,7 +18,8 @@ import { fractureSeeds, fractureSoup, seededRandom } from './Fracture';
  * a whole grove lands over a few frames without a hitch.
  */
 
-export type Interior = 'wood' | 'stone' | 'thatch' | 'foliage' | 'earth';
+/** `hollow`: a Hollow's body cut by a Cleave (#60): molten ember inside. */
+export type Interior = 'wood' | 'stone' | 'thatch' | 'foliage' | 'earth' | 'hollow';
 
 export interface SliceSource {
   id: string;
@@ -103,6 +104,8 @@ export interface Piece {
   vy: number;
   landings: number;
   landCooldown: number;
+  /** Field clock time at which it dissolves (cut Hollow halves, #60); Infinity = never. */
+  expire: number;
 }
 
 interface Job {
@@ -120,6 +123,8 @@ interface Job {
 }
 
 const HEAT_TIME = 1.5;
+/** Cut Hollow halves shrink away over their last seconds (#60). */
+const EXPIRE_SHRINK = 0.45;
 const FRAME_BUDGET_MS = 6;
 const REST_AFTER = 4;
 const SMALL_VOLUME = 0.05;
@@ -136,14 +141,16 @@ const SLICK_FRICTION = 0.08;
 /** Hip height of the cut above the target's base (m). */
 const CUT_HEIGHT = 1.1;
 
-const DENSITY: Record<Interior, number> = { wood: 0.65, stone: 2.4, thatch: 0.3, foliage: 0.2, earth: 1.6 };
-const FRICTION: Record<Interior, number> = { wood: 0.7, stone: 0.75, thatch: 0.9, foliage: 0.9, earth: 0.95 };
+const DENSITY: Record<Interior, number> = { wood: 0.65, stone: 2.4, thatch: 0.3, foliage: 0.2, earth: 1.6, hollow: 1.1 };
+const FRICTION: Record<Interior, number> = { wood: 0.7, stone: 0.75, thatch: 0.9, foliage: 0.9, earth: 0.95, hollow: 0.85 };
 const GLOW: Record<Interior, THREE.Color> = {
   wood: new THREE.Color(3.2, 2.9, 2.4),
   stone: new THREE.Color(4.2, 1.5, 0.35),
   thatch: new THREE.Color(3.4, 2.3, 0.8),
   foliage: new THREE.Color(2.4, 3, 1.6),
   earth: new THREE.Color(3.6, 1.4, 0.4),
+  // A white-gold rim over a molten orange face, like the stroke slash.
+  hollow: new THREE.Color(5.2, 2.7, 0.75),
 };
 const HEART: Record<Interior, THREE.Color> = {
   wood: new THREE.Color(0xa36c3c),
@@ -151,6 +158,7 @@ const HEART: Record<Interior, THREE.Color> = {
   thatch: new THREE.Color(0xb48e3e),
   foliage: new THREE.Color(0x5c7a34),
   earth: new THREE.Color(0x6e5034),
+  hollow: new THREE.Color(0x7a2a12),
 };
 const SAP: Record<Interior, THREE.Color> = {
   wood: new THREE.Color(0xe2c08e),
@@ -158,6 +166,7 @@ const SAP: Record<Interior, THREE.Color> = {
   thatch: new THREE.Color(0xe0c271),
   foliage: new THREE.Color(0x9bb85a),
   earth: new THREE.Color(0x8d6b49),
+  hollow: new THREE.Color(0xd8692c),
 };
 
 /** What a part is made of, from its surface colour (linear rgb). */
@@ -219,6 +228,8 @@ export class SliceField {
   /** #22: buildings promote into members instead of being cut whole; returns the live members. */
   structural: ((sourceIndex: number) => Piece[] | null) | null = null;
   private lastAbove: Piece | null = null;
+  /** #60 harness: the last loose (Hollow) cuts: plane normal, each half's cap tilt off it (deg), ms. */
+  readonly looseCuts: Array<{ normal: { x: number; y: number; z: number }; capTilt: number[]; ms: number }> = [];
   /** Breaks waiting for the per-frame budget (member shatters, felled trees, shattered props). */
   private readonly deferred: Array<() => void> = [];
 
@@ -443,6 +454,62 @@ export class SliceField {
     return piece;
   }
 
+  /**
+   * #60: cut a loose body (a slain Hollow's posed soup, world space) by the
+   * plane n·p = d now, inside the blow's frame. The halves part along the
+   * normal, carry `vel` plus a push along the slash (dx, dz) and dissolve
+   * `life` seconds later. Thin bodies stay bodies (no crumb-to-dust). Returns
+   * the halves (none if the plane missed).
+   */
+  cutLoose(
+    world: Soup,
+    nx: number,
+    ny: number,
+    nz: number,
+    d: number,
+    interior: Interior,
+    opts: { vx: number; vy: number; vz: number; dx: number; dz: number; life: number; spin?: number },
+  ): Piece[] {
+    const t0 = performance.now();
+    const result = sliceSoup(world, nx, ny, nz, d, this.painterFor(interior));
+    if (!result.above || !result.below || result.capArea < 1e-5) return [];
+    const out: Piece[] = [];
+    const spin = opts.spin ?? 1;
+    const capTilt = [capAngle(result.above, result.aboveCaps, nx, ny, nz), capAngle(result.below, result.belowCaps, nx, ny, nz)];
+    for (const [soup, caps, sign] of [
+      [result.above, result.aboveCaps, 1],
+      [result.below, result.belowCaps, -1],
+    ] as Array<[Soup, Int32Array, number]>) {
+      const piece = this.addPiece(soup, caps, interior, 1, false, GLOW[interior], false, true);
+      if (!piece?.body) continue;
+      piece.expire = this.clock + opts.life * (sign > 0 ? 1 : 0.92);
+      // Part along the cut: the upper half lifts and slides along the slash.
+      const part = sign > 0 ? 2.4 : 1.1;
+      piece.body.setLinvel(
+        {
+          x: opts.vx + nx * part * sign + opts.dx * (sign > 0 ? 2.2 : 0.6),
+          y: opts.vy + ny * part * sign + (sign > 0 ? 1.4 : 0.3),
+          z: opts.vz + nz * part * sign + opts.dz * (sign > 0 ? 2.2 : 0.6),
+        },
+        true,
+      );
+      // Spin about the axis across the slash: the top tips over the cut.
+      piece.body.setAngvel(
+        { x: opts.dz * 4.5 * sign * spin + (Math.random() - 0.5), y: (Math.random() - 0.5) * 2 * spin, z: -opts.dx * 4.5 * sign * spin + (Math.random() - 0.5) },
+        true,
+      );
+      out.push(piece);
+    }
+    this.stats.slices++;
+    const ms = performance.now() - t0;
+    this.stats.lastSliceMs = ms;
+    this.stats.maxSliceMs = Math.max(this.stats.maxSliceMs, ms);
+    this.looseCuts.push({ normal: { x: nx, y: ny, z: nz }, capTilt, ms });
+    if (this.looseCuts.length > 16) this.looseCuts.shift();
+    if (this.pieces.length > this.budget) this.enforceBudget();
+    return out;
+  }
+
   /** Let a member (or any fixed piece) go: dynamic, with a push. */
   release(piece: Piece, vx: number, vy: number, vz: number, wx: number, wy: number, wz: number): void {
     const body = piece.body;
@@ -643,7 +710,7 @@ export class SliceField {
 
   private painterFor(interior: Interior): CapPainter {
     return (out, surface, center) => {
-      const kind = interiorOf(surface[0], surface[1], surface[2], interior);
+      const kind = interior === 'hollow' ? 'hollow' : interiorOf(surface[0], surface[1], surface[2], interior);
       const c = center ? HEART[kind] : SAP[kind];
       out[0] = c.r;
       out[1] = c.g;
@@ -677,6 +744,15 @@ export class SliceField {
     let dynamic = 0;
     for (let i = this.pieces.length - 1; i >= 0; i--) {
       const piece = this.pieces[i];
+      if (piece.expire !== Infinity) {
+        const left = piece.expire - this.clock;
+        if (left <= 0) {
+          this.removePiece(i, true);
+          continue;
+        }
+        // The last moments: it shrinks into its ash.
+        if (left < EXPIRE_SHRINK) piece.mesh.scale.setScalar(Math.max(0.05, left / EXPIRE_SHRINK));
+      }
       if (piece.heat > 0) this.cool(piece, step);
       if (piece.slick > 0) {
         piece.slick -= step;
@@ -922,7 +998,7 @@ export class SliceField {
     return true;
   }
 
-  private addPiece(world: Soup, caps: Int32Array, interior: Interior, generation: number, anchored: boolean, glow: THREE.Color, member = false): Piece | null {
+  private addPiece(world: Soup, caps: Int32Array, interior: Interior, generation: number, anchored: boolean, glow: THREE.Color, member = false, keepSmall = false): Piece | null {
     const volume = Math.abs(soupVolume(world));
     const b = soupBounds(world, _bounds);
     const cx = (b[0] + b[3]) * 0.5;
@@ -930,7 +1006,7 @@ export class SliceField {
     const cz = (b[2] + b[5]) * 0.5;
     const height = b[4] - b[1];
     const radius = Math.max(b[3] - b[0], b[5] - b[2]) * 0.5;
-    if (!anchored && !member && volume < SMALL_VOLUME * 0.25) {
+    if (!anchored && !member && !keepSmall && volume < SMALL_VOLUME * 0.25) {
       // Crumbs: dust, not a body.
       this.onDust?.(cx, cy, cz, interior, Math.max(0.3, radius));
       return null;
@@ -1023,6 +1099,7 @@ export class SliceField {
       vy: 0,
       landings: 0,
       landCooldown: 0,
+      expire: Infinity,
     };
     this.pieces.push(piece);
     this.stats.pieces = this.pieces.length;
@@ -1102,6 +1179,32 @@ export class SliceField {
     this.pieces.splice(index, 1);
     this.stats.pieces = this.pieces.length;
   }
+}
+
+/** Degrees between the plane normal and the largest cap triangle's normal in `soup` (180 if none). */
+function capAngle(soup: Soup, caps: Int32Array, nx: number, ny: number, nz: number): number {
+  const P = soup.positions;
+  let best = 0;
+  let angle = 180;
+  for (let i = 0; i < caps.length; i += 2) {
+    for (let v = caps[i]; v + 2 < caps[i] + caps[i + 1]; v += 3) {
+      const a = v * 3;
+      const ux = P[a + 3] - P[a];
+      const uy = P[a + 4] - P[a + 1];
+      const uz = P[a + 5] - P[a + 2];
+      const wx = P[a + 6] - P[a];
+      const wy = P[a + 7] - P[a + 1];
+      const wz = P[a + 8] - P[a + 2];
+      const cx = uy * wz - uz * wy;
+      const cy = uz * wx - ux * wz;
+      const cz = ux * wy - uy * wx;
+      const area = Math.hypot(cx, cy, cz);
+      if (area <= best) continue;
+      best = area;
+      angle = (Math.acos(Math.min(1, Math.abs(cx * nx + cy * ny + cz * nz) / area)) * 180) / Math.PI;
+    }
+  }
+  return angle;
 }
 
 /** Up to MAX_HULL_POINTS distinct points (strided) for a convex hull collider. */
@@ -1212,4 +1315,46 @@ export function planeCrossesBox(nx: number, ny: number, nz: number, d: number, x
     if (s > max) max = s;
   }
   return min < 0 && max > 0;
+}
+
+/**
+ * #60: the cut plane for a body (a cylinder at x, z, radius, y0…y0 + h) under
+ * a drawn stroke: the eye plane through the part of the stroke that touched
+ * it, else through the stroke samples nearest to it. When that plane passes
+ * beside the body (the line was drawn on the ground in front of it), the same
+ * plane is moved to run through the body's middle, so the cut keeps the angle
+ * the player drew. Null for a degenerate stroke.
+ */
+export function bodyPlane(
+  samples: ReadonlyArray<StrokeSample>,
+  eye: { x: number; y: number; z: number },
+  x: number,
+  z: number,
+  radius: number,
+  y0: number,
+  h: number,
+): { nx: number; ny: number; nz: number; d: number } | null {
+  if (samples.length < 2) return null;
+  let span = touchedSpan(samples, x, z, radius + 0.5, y0 - 0.5, y0 + h + 0.5);
+  if (!span) {
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      if (s.hit === 0) continue;
+      const dd = (s.x - x) ** 2 + (s.z - z) ** 2;
+      if (dd < bestD) {
+        bestD = dd;
+        best = i;
+      }
+    }
+    span = [Math.max(0, best - 1), Math.min(samples.length - 1, best + 1)];
+  }
+  let plane = strokePlane(samples[span[0]], samples[span[1]], eye);
+  if (!plane && span[1] - span[0] < samples.length - 1) plane = strokePlane(samples[0], samples[samples.length - 1], eye);
+  if (!plane) return null;
+  const { nx, ny, nz } = plane;
+  let d = plane.d;
+  if (!planeCrossesBox(nx, ny, nz, d, x, y0, z, radius * 0.6, h)) d = nx * x + ny * (y0 + h * 0.55) + nz * z;
+  return { nx, ny, nz, d };
 }

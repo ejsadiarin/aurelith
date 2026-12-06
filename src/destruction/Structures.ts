@@ -39,8 +39,8 @@ interface Building {
   cz: number;
 }
 
-const DENSITY: Record<Interior, number> = { wood: 0.65, stone: 2.4, thatch: 0.3, foliage: 0.2, earth: 1.6 };
-const MEMBER_HP: Record<Interior, number> = { wood: 20, stone: 30, thatch: 26, foliage: 10, earth: 26 };
+const DENSITY: Record<Interior, number> = { wood: 0.65, stone: 2.4, thatch: 0.3, foliage: 0.2, earth: 1.6, hollow: 1.1 };
+const MEMBER_HP: Record<Interior, number> = { wood: 20, stone: 30, thatch: 26, foliage: 10, earth: 26, hollow: 10 };
 /**
  * One blow counts at most this much against members: whatever a high-level
  * art deals, a Starfall blows out the side it lands on (≈2 m), not the hut.

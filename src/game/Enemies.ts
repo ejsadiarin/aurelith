@@ -19,6 +19,8 @@ import { hollowKit } from '../visuals/hollow/HollowKit';
 import { SkinnedHollow } from '../visuals/hollow/SkinnedHollow';
 import { ProceduralHollow } from '../visuals/hollow/ProceduralHollow';
 import { DeathFx } from '../visuals/hollow/DeathFx';
+import { bakeBody } from '../visuals/hollow/bakeBody';
+import { CutScars } from '../visuals/hollow/CutScars';
 import { HollowProjectiles } from './ai/Projectiles';
 import { assignTokens, circlePoint, separation, type Body2, type TokenCandidate } from './ai/tokens';
 import type { EnemyVisualState } from '../visuals/EnemyModels';
@@ -99,6 +101,8 @@ export interface Enemy {
   deathTimer: number;
   /** Ragdoll-lite (#5): one tumbling capsule that carries the shattering body along the hit. */
   corpse?: { body: Rapier.RigidBody; physics: Physics; lift: number; yaw: THREE.Quaternion } | null;
+  /** #60: cut in two by a Cleave: the model is hidden, its halves are slice pieces. */
+  severed?: boolean;
   xp: number;
   level: number;
   slowTimer: number;
@@ -320,6 +324,8 @@ const _motion: EnemyMotion = { moving: false, speed: 0 };
 const _v2 = new THREE.Vector3();
 const _prev = new THREE.Vector3();
 const _corpseQ = new THREE.Quaternion();
+/** #60: body cuts per frame stop once this much time went to them (at least one runs). */
+const CUT_BUDGET_MS = 3;
 const _resolved = new THREE.Vector3();
 const _facing = new THREE.Vector3();
 const BAR_BG = new THREE.Color(0x101d24);
@@ -355,6 +361,12 @@ export class EnemyManager {
   private enemies: Enemy[] = [];
   private hazards: Hazard[] = [];
   private pendingBolts: PendingBolt[] = [];
+  /** #60: Cleave body cuts waiting for their frame (see `queueCut`). */
+  private readonly pendingCuts: Array<{ enemy: Enemy; nx: number; ny: number; nz: number; d: number; dx: number; dz: number; frame: number }> = [];
+  /** Enemy updates so far: a cut waits for the frame after its blow (#60). */
+  private frame = 0;
+  /** #60: bodies cut so far (harness). */
+  cutsDone = 0;
   private selected: Enemy | null = null;
   private boss: Enemy | null = null;
   private nextId = 1;
@@ -371,6 +383,8 @@ export class EnemyManager {
   held = false;
   /** #14: ash, soul motes, arrows, aim streaks, glints. */
   readonly deathFx: DeathFx<Enemy>;
+  /** #60: glowing Cleave scars on Hollow that survived the stroke. */
+  readonly scars: CutScars;
   readonly projectiles = new HollowProjectiles();
   private tokenHolders = new Set<number>();
   private tokenTimer = 0;
@@ -386,6 +400,7 @@ export class EnemyManager {
   ) {
     scene.add(this.group);
     this.deathFx = new DeathFx<Enemy>((enemy) => this.events.onSoulArrive?.(enemy));
+    this.scars = new CutScars(this.group);
     this.group.add(this.deathFx.group, this.projectiles.group);
   }
 
@@ -558,6 +573,7 @@ export class EnemyManager {
     for (const enemy of this.enemies) {
       if (!enemy.dummy) continue;
       if (enemy.bar) this.disposeBar(enemy);
+      this.scars.detach(enemy.model.root);
       enemy.model.dispose();
       this.group.remove(enemy.model.root);
       this.cancelHazardsOf(enemy);
@@ -738,6 +754,78 @@ export class EnemyManager {
     root.position.set(t.x + _v1.x, t.y + _v1.y, t.z + _v1.z);
     root.quaternion.copy(_corpseQ).multiply(corpse.yaw);
     enemy.pos.set(t.x, t.y - corpse.lift, t.z);
+  }
+
+  /**
+   * #60: a Hollow slain by a Cleave comes apart along the stroke's plane
+   * (n·p = d): its posed body is baked and cut, the halves part along the cut
+   * with molten faces and go to ash after a moment. The death that already
+   * ran (ash burst, soul mote with the XP) stands. `dx, dz`: the slash
+   * direction. False if the body can't be cut (nothing solid, plane missed).
+   */
+  cutBody(enemy: Enemy, nx: number, ny: number, nz: number, d: number, dx: number, dz: number): boolean {
+    if (!enemy.dying || enemy.severed || enemy.dummy) return false;
+    // Gone already (dissolved, cleared, a reset) or nearly so.
+    if (enemy.deathTimer > 1.2 || enemy.model.root.parent !== this.group) return false;
+    const soup = bakeBody(enemy.model.root);
+    if (!soup) return false;
+    const heavy = enemy.isBoss || enemy.kind === 'golem';
+    const pieces = this.world.slices.cutLoose(soup, nx, ny, nz, d, 'hollow', {
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      dx,
+      dz,
+      life: enemy.isBoss ? 3.4 : heavy ? 2.8 : 2.4,
+      spin: heavy ? 0.45 : 1,
+    });
+    if (pieces.length < 2) {
+      for (const piece of pieces) this.world.slices.dropPiece(piece, false);
+      return false;
+    }
+    enemy.severed = true;
+    this.releaseCorpse(enemy);
+    enemy.model.root.visible = false;
+    return true;
+  }
+
+  /**
+   * #60: queue a body cut. One body is cut per frame (bake + slice + two new
+   * bodies is ~4 ms), so a stroke through a crowd never lands in one frame; the
+   * rest keep falling for the frame or two they wait.
+   */
+  queueCut(enemy: Enemy, nx: number, ny: number, nz: number, d: number, dx: number, dz: number): boolean {
+    if (!enemy.dying || enemy.severed || enemy.dummy) return false;
+    if (this.pendingCuts.some((c) => c.enemy === enemy)) return false;
+    this.pendingCuts.push({ enemy, nx, ny, nz, d, dx, dz, frame: this.frame });
+    return true;
+  }
+
+  /** #60: a Cleave that didn't kill leaves a glowing scar along its line on the body. */
+  scarBody(enemy: Enemy, nx: number, ny: number, nz: number, d: number, eye: THREE.Vector3): void {
+    if (!enemy.alive || enemy.dummy) return;
+    const h = enemy.model.height;
+    const base = enemy.model.root.position.y;
+    // The body's middle, moved onto the plane (the line the player drew).
+    _v1.set(enemy.pos.x, base + h * 0.55, enemy.pos.z);
+    const off = nx * _v1.x + ny * _v1.y + nz * _v1.z - d;
+    _v1.set(_v1.x - nx * off, THREE.MathUtils.clamp(_v1.y - ny * off, base + h * 0.1, base + h * 0.95), _v1.z - nz * off);
+    this.scars.add(enemy.model.root, _v1, Math.max(0.6, enemy.radius * 2.2), nx, ny, nz, eye);
+  }
+
+  /** Cuts still waiting for their frame (#60). */
+  get cutsPending(): number {
+    return this.pendingCuts.length;
+  }
+
+  private runCuts(): void {
+    const t0 = performance.now();
+    // Not in the blow's own frame: it already pays for the deaths, the slash and the ground.
+    while (this.pendingCuts.length > 0 && this.pendingCuts[0].frame < this.frame) {
+      const c = this.pendingCuts.shift()!;
+      if (this.cutBody(c.enemy, c.nx, c.ny, c.nz, c.d, c.dx, c.dz)) this.cutsDone++;
+      if (performance.now() - t0 > CUT_BUDGET_MS) break;
+    }
   }
 
   private releaseCorpse(enemy: Enemy): void {
@@ -1678,6 +1766,7 @@ export class EnemyManager {
       if (!includeBoss && enemy.isBoss) continue;
       this.releaseCorpse(enemy);
       if (enemy.bar) this.disposeBar(enemy);
+      this.scars.detach(enemy.model.root);
       enemy.model.dispose();
       this.group.remove(enemy.model.root);
     }
@@ -1759,6 +1848,8 @@ export class EnemyManager {
     this.ambientRespawn += dt;
 
     this.refreshGroup(dt, player);
+    this.frame++;
+    if (this.pendingCuts.length > 0) this.runCuts();
     for (const enemy of this.enemies) {
       if (enemy.dying) {
         enemy.deathTimer += dt;
@@ -1773,6 +1864,7 @@ export class EnemyManager {
         if (enemy.deathTimer > 1.65) {
           this.releaseCorpse(enemy);
           if (enemy.bar) this.disposeBar(enemy);
+          this.scars.detach(enemy.model.root);
           enemy.model.dispose();
           this.group.remove(enemy.model.root);
         }
@@ -1897,6 +1989,7 @@ export class EnemyManager {
     }
 
     this.deathFx.update(dt, elapsed, player);
+    this.scars.update(dt);
     this.projectiles.update(dt, player, playerAlive, (x, z) => this.world.heightAt(x, z), (damage, at) => this.damagePlayer(damage, false, at));
 
     // Hazards tick after enemies, before cleanup.
@@ -1953,6 +2046,7 @@ export class EnemyManager {
   dispose(): void {
     this.clearAllEnemies(true);
     this.deathFx.dispose();
+    this.scars.dispose();
     this.projectiles.dispose();
     this.hazardGeo.dispose();
     this.scene.remove(this.group);

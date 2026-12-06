@@ -478,6 +478,13 @@ export class GameBase {
       await this.compileScene();
       this.touchPrograms();
       this.postFx.warmUp();
+      // three reads UNPACK_ROW_LENGTH / SKIP_* back with blocking getParameter
+      // calls on its first partial texture upload (the terrain damage field on
+      // the first carve: a 14 ms GPU sync, #60) unless it set them itself.
+      const gl = this.renderer.getContext() as WebGL2RenderingContext;
+      this.renderer.state.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+      this.renderer.state.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+      this.renderer.state.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
     } catch {
       // Some drivers compile lazily; the first rendered frame will handle it.
     } finally {
@@ -1175,6 +1182,8 @@ export class GameBase {
     /** A scripted blow: `amount` damage and `stagger` (feedback-profile units) from (dx, dz). */
     hit: (id: number, amount: number, stagger?: number, dx?: number, dz?: number) => boolean;
     drive: (id: number, x: number, z: number, speed: number) => boolean;
+    /** #60: Cleave scars glowing on survivors. */
+    scars: () => number;
   } {
     const enemies = this.enemies;
     return {
@@ -1231,6 +1240,7 @@ export class GameBase {
         enemies.damage(e, amount, false, { dir, point: e.pos.clone(), weight: stagger >= 1 ? 'cataclysm' : 'medium', source: 'harness' });
         return true;
       },
+      scars: () => enemies.scars.active,
       drive: (id, x, z, speed) => {
         const e = enemies.all.find((x2) => x2.id === id && x2.alive);
         if (!e) return false;
@@ -1370,10 +1380,13 @@ export class GameBase {
     timing: () => World['structures']['timing'];
     /** #22: Voronoi-shatter the standing source nearest (x, z), from an impact at (ix, iy, iz). */
     shatter: (x: number, z: number, impact: { x: number; y: number; z: number }, force?: number) => number;
+    /** #60: the last Hollow bodies cut by a Cleave (plane normal, cap tilt in degrees, ms). */
+    loose: () => World['slices']['looseCuts'];
   } {
     const slices = this.world.slices;
     return {
       stats: () => ({ ...slices.stats }),
+      loose: () => slices.looseCuts.map((c) => ({ ...c, capTilt: [...c.capTilt] })),
       pieces: () => slices.pieceInfo(),
       sources: () => slices.sourceInfo(),
       cut: (path, options = {}) => this.world.slicePath(path, options.width ?? 0.35, this.playerPos, options.katana ? this.camera.position : null),
