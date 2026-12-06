@@ -155,6 +155,7 @@ the served commit. Tailscale IP: `100.117.44.99` (detected with `tailscale ip -4
 
 - Production: <http://100.117.44.99:4180/> — always serves the latest green build.
 - Dev: <http://100.117.44.99:5173/> — HMR; restart after dependency changes.
+- Home server **sirius** (`100.94.168.122:4180`): Docker (nginx serving `dist/`), `scripts/deploy-sirius.sh` pulls origin/main there and rebuilds. See `docs/DEPLOY.md`.
 
 ## Asset policy
 
@@ -208,7 +209,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   3 trees, the mountain-slab test block, 4 pillars and a hut (anchored stumps, tops slide off), re-slicing to
   generation 4, Reset world restores; in the valley a Cleave through 15 grove trees (no slice > 12 ms; impact frame ≤ 100 ms, #40)
   and a cut that severs a crag spire beyond the walk bounds. Shots + `cleave-clip.webp` → `docs/shots/21/`.
-  `tests/slicer.test.ts`, `tests/batches.test.ts`. A mouse-drawn Cleave (#55) cuts what the stroke touches first, in the plane through the camera and the stroke (`Destruction.sliceStroke`, `__a.aim.cleave()`); `voxel:check` strokes across the slab and a tree row with the real mouse (`VOXEL_ONLY=stroke`). Debug `cast('cleave', { path })` keeps the ground-path cut.
+  `tests/slicer.test.ts`, `tests/batches.test.ts`. A mouse-drawn Cleave (#55) cuts what the stroke touches first, in the plane through the camera and the stroke (`Destruction.sliceStroke`, `__a.aim.cleave()`); `voxel:check` strokes across the slab and a tree row with the real mouse (`VOXEL_ONLY=stroke`). Debug `cast('cleave', { path })` keeps the ground-path cut. The stroke's slash (`src/visuals/vfx/StrokeSlash.ts`: a white-hot, golden-glow blade line along the drawn stroke at the median depth of what it touched; sweep, tip star, fade) is shot by `npx tsx scripts/slash-shots.ts` → `docs/shots/cleave-slash/`; `__a.aim.cleave().slash`.
   `__aurelith.slices.{stats,pieces,sources,cut,plane}`.
 - Fracture + collapse (#22): `npm run fracture:check` (production preview, GPU): Starfall on a cottage blows out the near
   wall and the roof caves in within ~1 s, a second Starfall levels it (clip); a Cleave through the gable cottage drops
