@@ -37,7 +37,7 @@ case "$cmd" in
       AURELITH_PORT=$PORT docker compose up -d --build --remove-orphans
       docker image prune -f >/dev/null"
     echo "==> waiting for $URL"
-    for _ in $(seq 1 30); do
+    for _ in $(seq 1 60); do
       if curl -sf "$URL/" | grep -q AURELITH; then
         echo "==> live: $URL/"
         exit 0
