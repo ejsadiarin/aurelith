@@ -176,6 +176,7 @@ export class TidalStance extends CombatAbilities {
                 color: TIDE,
                 craterRadius: 2.0,
                 craterDepth: 0.4,
+                spare: this.footing(),
               });
               this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.35);
               this.audio.cast('nova');
@@ -314,6 +315,7 @@ export class TidalStance extends CombatAbilities {
                 color: TIDE,
                 craterRadius: 2.1,
                 craterDepth: 0.36,
+                spare: this.footing(),
               });
               this.audio.cast('beam');
               this.shake(0.2, 0.32);
@@ -334,6 +336,7 @@ export class TidalStance extends CombatAbilities {
                       color: TIDE,
                       craterRadius: i === 3 ? 3.1 : 0,
                       craterDepth: 0.5,
+                      spare: this.footing(),
                     });
                     if (i === 3) {
                       this.audio.impact(true);
@@ -357,6 +360,7 @@ export class TidalStance extends CombatAbilities {
                 color: TIDE,
                 craterRadius: 2.6,
                 craterDepth: 0.52,
+                spare: this.footing(),
               });
               this.audio.cast('nova');
               this.audio.impact(true);

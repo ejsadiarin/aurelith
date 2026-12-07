@@ -4,7 +4,10 @@
  *  - Hollow Purple fired from the top of the Training slab bores the rock ahead, and the hero
  *    still stands on the rock it stood on (no fall, solid under the feet);
  *  - a charged Rasengan, a charged Zoltraak and a charged Moonfang aimed just in front of the
- *    hero leave its footing as it was.
+ *    hero leave its footing as it was;
+ *  - a blast centred on the hero (Frost Nova, Tidal Form 1) digs a ring crater around its feet, on the
+ *    ground and on the slab top, and the hero stays on its patch;
+ *  - a Starfall aimed at the hero's own feet still craters them (aimed strikes are fully physical).
  * Shots → docs/shots/66/. `FOOTING_SHOTS=0` skips them.
  */
 import { mkdirSync } from 'node:fs';
@@ -114,6 +117,73 @@ async function main(): Promise<void> {
       else fail(`charged ${art} at ${aim} m: footing dropped ${drop.toFixed(3)} m, hero y ${p.y.toFixed(2)} → ${ground.y.toFixed(2)}`);
       if (art === 'rasengan') await shot('rasengan-near', [p.x - 5, p.y + 6, p.z + 6], [p.x + 3, p.y, p.z]);
     }
+
+    // ---- 4. Blasts centred on the hero dig a ring around its feet --------------------------
+    for (const [label, cast] of [
+      ['Frost Nova', "__a.cast('nova')"],
+      ['Tidal Form 1', '__a.castTidal(1)'],
+    ] as Array<[string, string]>) {
+      await debug(page, '__a.training.reset()');
+      await debug(page, '__a.teleport(20, 14)');
+      await page.waitForTimeout(800);
+      p = await hero();
+      before = await footing(p);
+      const radii = [2.2, 2.6, 3.0, 3.4];
+      const ringBefore: number[] = [];
+      for (const r of radii) ringBefore.push(await height(p.x + r, p.z));
+      await debug(page, cast);
+      await page.waitForTimeout(1800);
+      // Leave the Tidal stance (it silences the other arts) with the real key.
+      if (label.startsWith('Tidal')) {
+        await page.keyboard.press('Digit5');
+        await page.waitForTimeout(300);
+      }
+      after = await footing(p);
+      drop = worstDrop(before, after);
+      let ringDug = 0;
+      for (let i = 0; i < radii.length; i++) ringDug = Math.max(ringDug, ringBefore[i] - (await height(p.x + radii[i], p.z)));
+      const h = await hero();
+      if (drop < 0.03 && ringDug > 0.15 && Math.abs(h.y - p.y) < 0.08) ok(`${label} on open ground: a ring ${ringDug.toFixed(2)} m deep 2.2–3.4 m out, the footing moved ${drop.toFixed(3)} m`);
+      else fail(`${label} ring: footing dropped ${drop.toFixed(3)} m, ring ${ringDug.toFixed(2)} m, hero y ${p.y.toFixed(2)} → ${h.y.toFixed(2)}`);
+      if (label === 'Frost Nova') await shot('nova-ring', [p.x - 4, p.y + 6, p.z + 5], [p.x, p.y, p.z]);
+    }
+    await debug(page, '__a.training.reset()');
+    await debug(page, '__a.voxels.ready()');
+    await debug(page, `__a.teleport(0, -30, ${crown + 3})`);
+    await page.waitForTimeout(1200);
+    p = await hero();
+    const ringAt = (k: number): [number, number] => [p.x + Math.cos((k / 8) * Math.PI * 2) * 3, p.z + Math.sin((k / 8) * Math.PI * 2) * 3];
+    const topsBefore: Array<number | null> = [];
+    for (let k = 0; k < 8; k++) topsBefore.push(await debug<number | null>(page, `__a.voxels.top(${ringAt(k).join(', ')})`));
+    await debug(page, "__a.cast('nova')");
+    await page.waitForTimeout(1500);
+    await debug(page, '__a.voxels.ready()');
+    await page.waitForTimeout(800);
+    const h2 = await hero();
+    const kept = await solid(p.x, p.y - 0.4, p.z);
+    let bitten = 0;
+    // Each ring point's rock top (the terrace around the hero steps) sinks.
+    for (let k = 0; k < 8; k++) {
+      const t = await debug<number | null>(page, `__a.voxels.top(${ringAt(k).join(', ')})`);
+      const b = topsBefore[k];
+      if (b === null || t === null || b - t > 0.5) bitten++;
+    }
+    if (kept && bitten >= 6 && Math.abs(h2.y - p.y) < 0.15) ok(`Frost Nova on the slab top: rock kept under the feet, a ring bitten out 3 m around (${bitten}/8 points), the hero ${Math.abs(h2.y - p.y).toFixed(3)} m from where it stood`);
+    else fail(`Nova on the slab: rock under the feet ${kept}, ring ${bitten}/8, hero y ${p.y.toFixed(2)} → ${h2.y.toFixed(2)}`);
+    await shot('nova-ring-slab', [p.x + 5, p.y + 5, p.z + 5], [p.x, p.y - 0.5, p.z]);
+
+    // ---- 5. An aimed strike at the hero's own feet still craters them ---------------------
+    await debug(page, '__a.training.reset()');
+    await debug(page, '__a.teleport(20, 14)');
+    await page.waitForTimeout(800);
+    p = await hero();
+    before = await footing(p);
+    await debug(page, `__a.cast('starfall', { target: { x: ${p.x}, z: ${p.z} }, charge: 0.6 })`);
+    await page.waitForTimeout(2200);
+    after = await footing(p);
+    drop = Math.min(...before.map((b, i) => b - after[i]));
+    if (drop > 0.2) ok(`Starfall aimed at the hero's own feet craters them: the footing dropped ≥ ${drop.toFixed(2)} m`);
+    else fail(`Starfall at the feet: the footing only dropped ${drop.toFixed(3)} m`);
 
     if (errors.length) fail(`console errors: ${errors.slice(0, 3).join(' | ')}`);
   } finally {

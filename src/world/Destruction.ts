@@ -110,6 +110,21 @@ export const FOOTING_INNER = 1.6;
 export const FOOTING_OUTER = 4;
 /** A crater's lip reaches past its radius. */
 const CRATER_REACH = 1.3;
+/** The footing a blast centred on the hero keeps: smaller than a projectile's, so the ring reads. */
+export const RING_INNER = 0.9;
+export const RING_OUTER = 1.7;
+/** How far a ring crater reaches past the footing at least (m). */
+const RING_WIDTH = 1.8;
+
+/**
+ * #66: when a blast is centred on the caster (inside its footing), the footing
+ * it keeps (tighter than a projectile's): the crater becomes a ring around it.
+ */
+export function ringAround(spare: Footing | undefined, x: number, z: number): Footing | null {
+  if (!spare) return null;
+  if (Math.hypot(x - spare.x, z - spare.z) >= (spare.inner ?? FOOTING_INNER)) return null;
+  return { x: spare.x, y: spare.y, z: spare.z, inner: RING_INNER, outer: RING_OUTER };
+}
 
 /**
  * The largest crater radius at (x, z) that stays clear of the footing: the
@@ -1294,6 +1309,32 @@ export class Destruction {
     return false;
   }
 
+  /**
+   * #66: a ring of bites out of a formation's top around the hero (a blast
+   * centred on it); false when the hero isn't standing on a formation.
+   */
+  private carveVoxelRing(center: THREE.Vector3, craterRadius: number, ring: Footing): boolean {
+    const voxels = this.voxels;
+    if (!voxels) return false;
+    const gy = this.terrain.heightAt(center.x, center.z);
+    const top = voxels.topAt(center.x, center.z);
+    if (top === null || top <= gy + 0.8) return false;
+    const inner = ring.outer ?? RING_OUTER;
+    const r = THREE.MathUtils.clamp((craterRadius - inner) * 0.8, 1.2, 3);
+    const reach = inner + r;
+    const count = Math.max(8, Math.ceil((2 * Math.PI * reach) / (r * 0.9)));
+    // Each bite's sphere stays clear of the feet: centred `reach` out, radius r.
+    for (let k = 0; k < count; k++) {
+      const a = (k / count) * Math.PI * 2;
+      const x = center.x + Math.cos(a) * reach;
+      const z = center.z + Math.sin(a) * reach;
+      const t = voxels.topAt(x, z);
+      if (t === null) continue;
+      voxels.carveSphere(x, t, z, r);
+    }
+    return true;
+  }
+
   /** Standing props block walkers and debris (#5): hulls, or a trunk for trees. */
   private addColliders(prop: Prop): void {
     this.removeColliders(prop);
@@ -1429,14 +1470,24 @@ export class Destruction {
       hits++;
     }
     if (this.scatter) hits += this.scatter.damageCircle(center.x, center.z, radius, amount, Boolean(options.heavy), center.y);
-    const craterRadius = spareCraterRadius(options.spare, center.x, center.z, options.craterRadius ?? 0);
-    if (craterRadius > 0.01 && this.voxels && this.carveVoxels(center, craterRadius, Boolean(options.heavy), options.spare)) return hits;
+    // #66: a blast centred on the hero digs a ring around its footing.
+    const ring = ringAround(options.spare, center.x, center.z);
+    const craterRadius = ring
+      ? (options.craterRadius ?? 0) > 0.01
+        ? Math.max(options.craterRadius ?? 0, (ring.outer ?? FOOTING_OUTER) + RING_WIDTH)
+        : 0
+      : spareCraterRadius(options.spare, center.x, center.z, options.craterRadius ?? 0);
+    if (craterRadius > 0.01 && this.voxels) {
+      const onRock = ring ? this.carveVoxelRing(center, craterRadius, ring) : this.carveVoxels(center, craterRadius, Boolean(options.heavy), options.spare);
+      if (onRock) return hits;
+    }
     if (craterRadius > 0.01) {
       const carved = this.terrain.carveCrater(
         center.x,
         center.z,
         craterRadius,
         options.craterDepth ?? 0.45,
+        ring ?? undefined,
       );
       if (carved) {
         this.flora.scorchGround(center.x, center.z, (craterRadius) * 1.05);

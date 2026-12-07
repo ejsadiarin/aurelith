@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Terrain } from '../src/world/Terrain';
-import { FOOTING_INNER, spareCraterRadius } from '../src/world/Destruction';
+import { FOOTING_INNER, RING_INNER, RING_OUTER, ringAround, spareCraterRadius } from '../src/world/Destruction';
 
 /** Projectiles and beams never dig out the ground under the caster's feet. */
 describe('caster footing', () => {
@@ -44,5 +44,25 @@ describe('caster footing', () => {
     // Its lip stays outside the footing.
     expect(5 - r * 1.3).toBeGreaterThanOrEqual(FOOTING_INNER - 1e-9);
     expect(spareCraterRadius(feet, 1, 0, 3)).toBe(0);
+  });
+
+  it('a blast centred on the hero digs a ring around its feet, and replays', () => {
+    const feet = { x: -150, y: 0, z: 200 };
+    const ring = ringAround(feet, feet.x + 0.2, feet.z)!;
+    expect(ring).not.toBeNull();
+    expect([ring.inner, ring.outer]).toEqual([RING_INNER, RING_OUTER]);
+    // Off-centre (a projectile landing 3 m away) is not a ring.
+    expect(ringAround(feet, feet.x + 3, feet.z)).toBeNull();
+    const t = new Terrain();
+    const ground = t.heightAt(feet.x, feet.z);
+    const out = t.heightAt(feet.x + 3, feet.z);
+    expect(t.carveCrater(feet.x, feet.z, 3.5, 0.7, ring)).toBe(true);
+    expect(t.heightAt(feet.x, feet.z)).toBeCloseTo(ground, 4);
+    expect(out - t.heightAt(feet.x + 3, feet.z)).toBeGreaterThan(0.25);
+    const saved = JSON.parse(JSON.stringify(t.edits));
+    expect(saved[0].spare).toEqual([feet.x, feet.z, RING_INNER, RING_OUTER]);
+    const b = new Terrain();
+    expect(b.applyEdits(saved)).toBe(1);
+    for (const dx of [0, 1, 2, 3]) expect(b.heightAt(feet.x + dx, feet.z)).toBeCloseTo(t.heightAt(feet.x + dx, feet.z), 5);
   });
 });

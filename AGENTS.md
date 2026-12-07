@@ -331,8 +331,11 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   trench ahead but not under the feet; from the slab top it bores the rock ahead and the hero keeps standing on rock; charged
   Rasengan / Zoltraak / Moonfang aimed just in front leave the footing untouched. Projectiles, beams and slashes pass
   `spare: this.footing()` (`DestructionOptions.spare`): trenches fade out within 1.6 m (full depth by 4 m; stored in the cut
-  edit as `spare`, replayed on load), craters shrink clear of it, voxel bores keep their floor at the feet. Self-centred novas
-  and ground-targeted strikes don't spare it. `tests/footing.test.ts`. Shots → `docs/shots/66/`.
+  edit as `spare`, replayed on load), craters shrink clear of it, voxel bores keep their floor at the feet. Blasts centred on
+  the hero (Frost Nova, Tidal Forms 1/8/9 and the whirl) dig a ring around it (`ringAround`: 0.9/1.7 m footing, the bowl
+  measured from its edge; on a formation top a ring of bites); the check covers Nova + Form 1 on the ground and Nova on the
+  slab. Aimed strikes (Starfall, Thunder, Dawnbringer) stay fully physical: a Starfall at the hero's own feet craters them.
+  `tests/footing.test.ts`. Shots → `docs/shots/66/`.
 - Class parries (#65): `COMBAT_ONLY=parry npm run combat:check`: warrior, mage and ranger each parry the Striker with the real right
   button; the guard and break come from `PARRY_STYLES` (`src/combat/parryStyles.ts`: pose, `vfx/arts/parry.ts` style, cue
   `parry:arcane|shield|wind`, spark colour, shove/skid) with 0 shader links; 50 parries keep GPU resources flat. Contact sheet +

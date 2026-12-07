@@ -890,7 +890,16 @@ const _streamSample = [0, 0];
 
 /** A replayable ground edit: what the save keeps (`SaveData.world.edits`). */
 export type TerrainEdit =
-  | { kind: 'crater'; x: number; z: number; radius: number; depth: number; seed: number }
+  | {
+      kind: 'crater';
+      x: number;
+      z: number;
+      radius: number;
+      depth: number;
+      seed: number;
+      /** #66: a blast centred on the hero digs a ring around this footing [x, z, inner, outer] (older saves: none). */
+      spare?: [number, number, number, number];
+    }
   | {
       kind: 'cut';
       points: Array<{ x: number; z: number }>;
@@ -1259,19 +1268,27 @@ export class Terrain {
    * Deform the heightfield into an impact bowl with an ejecta lip. Every
    * crater succeeds (no cap); depth up to 6 m and radius up to 14 m.
    */
-  carveCrater(x: number, z: number, radius: number, depth: number): boolean {
+  carveCrater(
+    x: number,
+    z: number,
+    radius: number,
+    depth: number,
+    footing?: { x: number; z: number; inner?: number; outer?: number },
+  ): boolean {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
     const limit = this.half - 2;
     if (x < -limit || x > limit || z < -limit || z > limit) return false;
     const r = clamp(Number.isFinite(radius) ? radius : 2, 1.2, CRATER_MAX_RADIUS);
     const d = clamp(Number.isFinite(depth) ? depth : 0.45, 0.06, CRATER_MAX_DEPTH) * this.craterDepthScale(x, z);
     if (d < 0.055) return false;
-    return this.applyCrater({ kind: 'crater', x, z, radius: r, depth: d, seed: rand() * Math.PI * 2 });
+    const seed = rand() * Math.PI * 2;
+    const spare = footing ? validSpare([footing.x, footing.z, footing.inner ?? 1.6, footing.outer ?? 4]) : undefined;
+    return this.applyCrater(spare ? { kind: 'crater', x, z, radius: r, depth: d, seed, spare } : { kind: 'crater', x, z, radius: r, depth: d, seed });
   }
 
   private applyCrater(edit: Extract<TerrainEdit, { kind: 'crater' }>): boolean {
     const t0 = performance.now();
-    const { x, z, radius: r, depth: d, seed } = edit;
+    const { x, z, radius: r, depth: d, seed, spare } = edit;
     const store = this.store;
     const extent = r * 1.6;
     const i0 = Math.max(0, Math.floor((x - extent + this.half) / FINE));
@@ -1288,11 +1305,18 @@ export class Terrain {
         const dz = vz - z;
         const angle = Math.atan2(dz, dx);
         const wobble = 1 + 0.13 * Math.sin(angle * 3 + seed) + 0.06 * Math.sin(angle * 7 - seed * 1.7);
-        const dist = Math.hypot(dx, dz) / (r * wobble);
+        // #66: a ring around a kept footing measures its bowl from the footing's
+        // edge outward, so the trough runs round the hero's feet like a moat.
+        const dist = spare && r > spare[3] + 0.5
+          ? Math.max(0, Math.hypot(dx, dz) - spare[3]) / Math.max(0.3, r * wobble - spare[3])
+          : Math.hypot(dx, dz) / (r * wobble);
         if (dist > 1.34) continue;
         const bowl = Math.pow(1 - smoothstep(0.42, 0.96, dist), 0.86);
         const lip = Math.exp(-Math.pow((dist - 1.0) / lipWidth, 2)) * 0.2;
-        store.add(i, j, -d * bowl + d * lip);
+        // #66: the hero's footing stays; the blast digs a ring around it.
+        const keep = spare ? smoothstep(spare[2], spare[3], Math.hypot(vx - spare[0], vz - spare[1])) : 1;
+        if (keep < 1e-4) continue;
+        store.add(i, j, (-d * bowl + d * lip) * keep);
       }
     }
     this.craters.push(edit);
@@ -1479,7 +1503,10 @@ export class Terrain {
         const r = clamp(edit.radius, 1.2, CRATER_MAX_RADIUS);
         const d = clamp(edit.depth, 0.01, CRATER_MAX_DEPTH);
         if (Math.abs(edit.x) > this.half - 2 || Math.abs(edit.z) > this.half - 2) continue;
-        if (this.applyCrater({ kind: 'crater', x: edit.x, z: edit.z, radius: r, depth: d, seed: edit.seed })) applied++;
+        const crater: Extract<TerrainEdit, { kind: 'crater' }> = { kind: 'crater', x: edit.x, z: edit.z, radius: r, depth: d, seed: edit.seed };
+        const spare = validSpare(edit.spare);
+        if (spare) crater.spare = spare;
+        if (this.applyCrater(crater)) applied++;
       } else if (edit.kind === 'cut' && Array.isArray(edit.points)) {
         const path = prepareCutPath(edit.points, this.half);
         if (!path || ![edit.width, edit.depth, edit.seed].every(Number.isFinite)) continue;

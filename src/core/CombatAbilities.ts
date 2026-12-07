@@ -309,6 +309,8 @@ export class CombatAbilities extends PlayerController {
         color: 0x8ef3e2,
         craterRadius: Math.min(3.7, nova.radius * 0.58),
         craterDepth: 0.7,
+        // #66: centred on the hero: a ring crater around its feet.
+        spare: this.footing(),
       });
     }
   }

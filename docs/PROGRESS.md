@@ -14,16 +14,21 @@ From the owner's feedback: Hollow Purple erased the ground the hero stood on. On
 - **Craters:** they shrink so their lip stays off the footing, or are skipped.
 - **Voxel bores:** near the hero they keep their floor at the feet.
 - **Arts that spare the footing:** Hollow Purple, Moonfang, Cleave (path and stroke score), Solar Lance, Zoltraak, a Rasengan blast, Tidal Form 6, the Solar Cannon's melt and the Twin Gravity launch.
-- **Unchanged on purpose:** self-centred novas (Nova, Tidal whirls) and ground-targeted strikes (Starfall, Thunder, Dawnbringer) dig where they land. See the issue for the open question.
+- **Blasts centred on the hero** (Frost Nova, Tidal Forms 1, 8 and 9, and the whirl) dig a **ring-shaped crater** around the feet, per the owner's call. The trough runs round the hero like a moat; on a formation top a ring of bites is taken out around a rock pedestal.
+- **Aimed strikes** (Starfall, Thunder, Dawnbringer) stay fully physical: a Starfall aimed at your own feet still craters you.
 
 **Verified:** `npm run footing:check` (GPU):
 - **Purple on open ground:** a 0.95 m trench 9 m out, the footing moved 0.000 m.
 - **Purple from the slab top:** rock bored 7 m ahead, rock still under the feet, the hero didn't move.
 - **Charged Rasengan, Zoltraak and Moonfang aimed 2.5–8 m out:** the footing moved 0.000 m.
+- **Rings:** Frost Nova leaves a 0.70 m ring and Tidal Form 1 a 0.32 m ring, footing 0.000 m. Nova on the slab top bites out 8 of 8 ring points and the hero keeps its rock.
+- **Aimed strike:** a Starfall at the hero's own feet drops the footing ≥ 0.90 m.
 - **Unit tests:** `tests/footing.test.ts`.
 
 ![Purple on the ground](shots/66/purple-ground.jpg)
 ![Purple from the slab top](shots/66/purple-slab.jpg)
+![Frost Nova ring](shots/66/nova-ring.jpg)
+![Frost Nova ring on the slab](shots/66/nova-ring-slab.jpg)
 
 ---
 
