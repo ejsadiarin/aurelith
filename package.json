@@ -35,6 +35,7 @@
     "lighting:shots": "tsx scripts/lighting-shots.ts",
     "voxel:check": "tsx scripts/voxel-check.ts",
     "climb:check": "tsx scripts/climb-check.ts",
+    "footing:check": "tsx scripts/footing-check.ts",
     "fracture:check": "tsx scripts/fracture-check.ts",
     "world:tour": "tsx scripts/world-tour.ts",
     "world:check": "tsx scripts/world-check.ts",

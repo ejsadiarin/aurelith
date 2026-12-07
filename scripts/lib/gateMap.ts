@@ -115,6 +115,13 @@ export const GATES: readonly Gate[] = [
   },
   { id: 'slice', script: 'slice:check', triggers: ['src/destruction/Slicer.ts', 'src/destruction/SliceField.ts', 'src/destruction/Batches.ts'], browser: true },
   { id: 'fracture', script: 'fracture:check', triggers: ['src/destruction/Fracture.ts', 'src/destruction/Structure.ts', 'src/destruction/Structures.ts', 'src/world/Destruction.ts'], browser: true },
+  {
+    // #66: projectiles, beams and slashes never dig out the ground under the caster.
+    id: 'footing',
+    script: 'footing:check',
+    triggers: ['src/world/Destruction.ts', 'src/world/Terrain.ts', 'src/core/TidalStance.ts', 'src/core/CombatAbilities.ts', 'src/core/AnimeArts.ts', 'src/core/ControlArts.ts', 'scripts/footing-check.ts'],
+    browser: true,
+  },
   { id: 'voxel', script: 'voxel:check', triggers: ['src/world/VoxelTerrain.ts', 'src/world/voxel/', 'src/world/Crags.ts'], browser: true },
   { id: 'world', script: 'world:check', triggers: ['src/world/scatter/', 'src/world/regions.ts', 'src/world/Flora.ts'], browser: true },
   { id: 'village', script: 'village:check', triggers: ['src/world/village/', 'src/core/EncounterDirector.ts'], browser: true },

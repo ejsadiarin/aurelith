@@ -5,6 +5,28 @@ Newest entries are at the top. Production: <http://100.94.168.122:4180/> (sirius
 
 ---
 
+## #66 Arts never dig out the ground under the caster ✅
+
+From the owner's feedback: Hollow Purple erased the ground the hero stood on. On the Training slab the hero fell into its own bore.
+
+- **One option for every projectile, beam and slash:** `DestructionOptions.spare` (`GameBase.footing()`).
+- **Trenches:** they fade to nothing within 1.6 m of the feet and reach full depth by 4 m. The footing is saved in the terrain cut edit and replays identically after a reload. Older saves have none.
+- **Craters:** they shrink so their lip stays off the footing, or are skipped.
+- **Voxel bores:** near the hero they keep their floor at the feet.
+- **Arts that spare the footing:** Hollow Purple, Moonfang, Cleave (path and stroke score), Solar Lance, Zoltraak, a Rasengan blast, Tidal Form 6, the Solar Cannon's melt and the Twin Gravity launch.
+- **Unchanged on purpose:** self-centred novas (Nova, Tidal whirls) and ground-targeted strikes (Starfall, Thunder, Dawnbringer) dig where they land. See the issue for the open question.
+
+**Verified:** `npm run footing:check` (GPU):
+- **Purple on open ground:** a 0.95 m trench 9 m out, the footing moved 0.000 m.
+- **Purple from the slab top:** rock bored 7 m ahead, rock still under the feet, the hero didn't move.
+- **Charged Rasengan, Zoltraak and Moonfang aimed 2.5–8 m out:** the footing moved 0.000 m.
+- **Unit tests:** `tests/footing.test.ts`.
+
+![Purple on the ground](shots/66/purple-ground.jpg)
+![Purple from the slab top](shots/66/purple-slab.jpg)
+
+---
+
 ## #65 Every class parries its own way ✅
 
 From the owner's feedback: the mage gets a magic shield, the warrior a shield block with colour, and the ranger its own move.

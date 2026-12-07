@@ -86,6 +86,40 @@ export interface DestructionOptions {
   slice?: { from: { x: number; z: number }; width?: number };
   /** #23: bore a tunnel of this radius at height y along the path through voxel formations. */
   tunnel?: { y: number; radius: number };
+  /**
+   * The caster's footing: a projectile or beam fired from here never digs out
+   * the ground under the hero. Trenches fade to nothing inside `inner` (full
+   * depth by `outer`), craters shrink to stay clear of it, and a tunnel near
+   * the hero keeps its floor at the hero's feet (`y`).
+   */
+  spare?: Footing;
+}
+
+/** Where the caster stands (see `DestructionOptions.spare`). */
+export interface Footing {
+  x: number;
+  y: number;
+  z: number;
+  /** Untouched radius (m); default `FOOTING_INNER`. */
+  inner?: number;
+  /** Full effect from this radius (m); default `FOOTING_OUTER`. */
+  outer?: number;
+}
+
+export const FOOTING_INNER = 1.6;
+export const FOOTING_OUTER = 4;
+/** A crater's lip reaches past its radius. */
+const CRATER_REACH = 1.3;
+
+/**
+ * The largest crater radius at (x, z) that stays clear of the footing: the
+ * wanted radius when far enough, smaller near it, 0 when no crater fits.
+ */
+export function spareCraterRadius(spare: Footing | undefined, x: number, z: number, radius: number, min = 1.2): number {
+  if (!spare) return radius;
+  const room = (Math.hypot(x - spare.x, z - spare.z) - (spare.inner ?? FOOTING_INNER)) / CRATER_REACH;
+  if (room >= radius) return radius;
+  return room >= min ? room : 0;
 }
 
 export interface BreakableTarget {
@@ -1239,10 +1273,16 @@ export class Destruction {
    * blast's height. Returns true when the blast landed on the formation
    * (the meadow under it isn't cratered then).
    */
-  private carveVoxels(center: THREE.Vector3, craterRadius: number, heavy: boolean): boolean {
+  private carveVoxels(center: THREE.Vector3, craterRadius: number, heavy: boolean, spare?: Footing): boolean {
     const voxels = this.voxels;
     if (!voxels) return false;
-    const r = THREE.MathUtils.clamp(craterRadius * (heavy ? 1.75 : 1.3), 1.5, 12);
+    let r = THREE.MathUtils.clamp(craterRadius * (heavy ? 1.75 : 1.3), 1.5, 12);
+    if (spare) {
+      // A bite out of a formation stays off the rock the hero stands on.
+      const room = Math.hypot(center.x - spare.x, center.z - spare.z) - (spare.inner ?? FOOTING_INNER);
+      if (room < 1.5) return false;
+      r = Math.min(r, room);
+    }
     const gy = this.terrain.heightAt(center.x, center.z);
     const top = voxels.topAt(center.x, center.z);
     if (top !== null && top > gy + 0.8) {
@@ -1389,17 +1429,18 @@ export class Destruction {
       hits++;
     }
     if (this.scatter) hits += this.scatter.damageCircle(center.x, center.z, radius, amount, Boolean(options.heavy), center.y);
-    if ((options.craterRadius ?? 0) > 0.01 && this.voxels && this.carveVoxels(center, options.craterRadius ?? 2, Boolean(options.heavy))) return hits;
-    if ((options.craterRadius ?? 0) > 0.01) {
+    const craterRadius = spareCraterRadius(options.spare, center.x, center.z, options.craterRadius ?? 0);
+    if (craterRadius > 0.01 && this.voxels && this.carveVoxels(center, craterRadius, Boolean(options.heavy), options.spare)) return hits;
+    if (craterRadius > 0.01) {
       const carved = this.terrain.carveCrater(
         center.x,
         center.z,
-        options.craterRadius ?? 2,
+        craterRadius,
         options.craterDepth ?? 0.45,
       );
       if (carved) {
-        this.flora.scorchGround(center.x, center.z, (options.craterRadius ?? 2) * 1.05);
-        this.craterDebris(center.x, center.z, options.craterRadius ?? 2);
+        this.flora.scorchGround(center.x, center.z, (craterRadius) * 1.05);
+        this.craterDebris(center.x, center.z, craterRadius);
         this.events.push({
           kind: 'crater',
           x: center.x,
@@ -1407,7 +1448,7 @@ export class Destruction {
           z: center.z,
           color: options.color ?? 0xd8bd8a,
           dustColor: 0xb39570,
-          scale: (options.craterRadius ?? 2) * 0.52,
+          scale: (craterRadius) * 0.52,
           shake: THREE.MathUtils.clamp((options.craterDepth ?? 0.45) * 0.42, 0.08, 0.36),
           shakeDuration: 0.34,
           kick: 1.5,
@@ -1453,16 +1494,17 @@ export class Destruction {
       hits++;
     }
     if (this.scatter) hits += this.scatter.damageSegment(from.x, from.z, to.x, to.z, width, amount, Boolean(options.heavy));
-    if ((options.craterRadius ?? 0) > 0.01) {
+    const craterRadius = spareCraterRadius(options.spare, to.x, to.z, options.craterRadius ?? 0);
+    if (craterRadius > 0.01) {
       const carved = this.terrain.carveCrater(
         to.x,
         to.z,
-        options.craterRadius ?? 2,
+        craterRadius,
         options.craterDepth ?? 0.45,
       );
       if (carved) {
-        this.flora.scorchGround(to.x, to.z, (options.craterRadius ?? 2) * 1.05);
-        this.craterDebris(to.x, to.z, options.craterRadius ?? 2);
+        this.flora.scorchGround(to.x, to.z, (craterRadius) * 1.05);
+        this.craterDebris(to.x, to.z, craterRadius);
         this.events.push({
           kind: 'crater',
           x: to.x,
@@ -1470,7 +1512,7 @@ export class Destruction {
           z: to.z,
           color: options.color ?? 0xd8bd8a,
           dustColor: 0xb39570,
-          scale: (options.craterRadius ?? 2) * 0.52,
+          scale: (craterRadius) * 0.52,
           shake: 0.22,
           shakeDuration: 0.3,
           kick: 1.2,
@@ -1497,7 +1539,26 @@ export class Destruction {
     if (options.tunnel && this.voxels && path.length >= 2) {
       const a = path[0];
       const b = path[path.length - 1];
-      this.voxels.carveCapsule(a.x, options.tunnel.y, a.z, b.x, options.tunnel.y, b.z, options.tunnel.radius);
+      const { y, radius } = options.tunnel;
+      const spare = options.spare;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      // Near the hero the bore rises so its floor stays at the feet: the
+      // erasure takes everything in front of the hero but not what it stands on.
+      const near = spare ? Math.min(len, (spare.inner ?? FOOTING_INNER) + radius) : 0;
+      if (spare && near > 0.01 && len > 0.01) {
+        const t = near / len;
+        const mx = a.x + (b.x - a.x) * t;
+        const mz = a.z + (b.z - a.z) * t;
+        const raised = Math.max(y, spare.y + radius + 0.05);
+        this.voxels.carveCapsule(mx, raised, mz, mx, raised, mz, radius);
+        // A raised bore from the hero's front to the full-depth start.
+        const fx = a.x + ((b.x - a.x) / len) * ((spare.inner ?? FOOTING_INNER) + 0.1);
+        const fz = a.z + ((b.z - a.z) / len) * ((spare.inner ?? FOOTING_INNER) + 0.1);
+        this.voxels.carveCapsule(fx, raised, fz, mx, raised, mz, radius);
+        if (near < len) this.voxels.carveCapsule(mx, y, mz, b.x, y, b.z, radius);
+      } else {
+        this.voxels.carveCapsule(a.x, y, a.z, b.x, y, b.z, radius);
+      }
     }
     const reach = Number.isFinite(width) && width > 0 ? width : 0;
     let hits = 0;
@@ -1547,7 +1608,7 @@ export class Destruction {
     if (width > 0 && points.length >= 2) {
       const rawCutDepth = options.cutDepth ?? options.craterDepth ?? 0.55;
       const cutDepth = Number.isFinite(rawCutDepth) ? rawCutDepth : 0.55;
-      if (this.terrain.carveCut(points, width, cutDepth)) {
+      if (this.terrain.carveCut(points, width, cutDepth, options.spare)) {
         const length = path.length >= 2 ? pathLength(path) : 0;
         // Clear grass along the whole trench (#22: it used to sample ≤ 6 points,
         // leaving tufts floating over long cuts), debris every few metres.

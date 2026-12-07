@@ -758,7 +758,7 @@ export class ControlArts extends AnimeArts {
     }
     if (shot.travelled >= shot.range || ground > shot.y - 0.6) {
       const center = _a.set(shot.x, ground, shot.z);
-      this.world.damageDestruction(center, 4.5, shot.damage, { heavy: true, color: VOID.mid, craterRadius: 3.4, craterDepth: 1.4 });
+      this.world.damageDestruction(center, 4.5, shot.damage, { heavy: true, color: VOID.mid, craterRadius: 3.4, craterDepth: 1.4, spare: this.footing() });
       for (const enemy of this.enemies.all) {
         if (!enemy.alive || shot.hit.has(enemy.id)) continue;
         if (Math.hypot(enemy.pos.x - shot.x, enemy.pos.z - shot.z) > 4.5 + enemy.radius) continue;

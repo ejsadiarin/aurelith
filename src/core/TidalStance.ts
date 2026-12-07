@@ -272,6 +272,7 @@ export class TidalStance extends CombatAbilities {
                 slice: { from: this.playerPos },
                 craterRadius: 1.8,
                 craterDepth: 0.45,
+                spare: this.footing(),
               });
               this.audio.cast('beam');
               this.audio.impact(true);
@@ -422,8 +423,10 @@ export class TidalStance extends CombatAbilities {
         heavy: true,
         color: 0xc9a0ff,
         cutDepth: 0.95,
-        // #23: the erasure bores a walkable tunnel through any formation.
+        // #23: the erasure bores a walkable tunnel through any formation,
+        // but never the ground the hero stands on.
         tunnel: { y: origin.y + 1.5, radius: 2.4 },
+        spare: this.footing(),
       });
       this.audio.cast('beam');
       this.audio.impact(true);

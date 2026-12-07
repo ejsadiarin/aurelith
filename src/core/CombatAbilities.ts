@@ -277,6 +277,7 @@ export class CombatAbilities extends PlayerController {
         slice: { from: this.playerPos },
         craterRadius: 2.3,
         craterDepth: 0.5,
+        spare: this.footing(),
       });
       this.shake(0.32, 0.5);
       this.combatKick(4);
@@ -364,6 +365,7 @@ export class CombatAbilities extends PlayerController {
           craterRadius:
             strike.craterRadius ?? Math.min(4, Math.max(1.7, strike.radius * 0.72)),
           craterDepth: strike.craterDepth ?? (strike.heavy ? 0.9 : 0.36),
+          spare: strike.spareCaster ? this.footing() : undefined,
         });
         this.audio.impact(strike.heavy);
         this.shake(strike.heavy ? 0.4 : 0.14, strike.heavy ? 0.55 : 0.22);
@@ -946,6 +948,7 @@ export class CombatAbilities extends PlayerController {
       slice: charged ? { from: this.playerPos, width: 0.2 } : undefined,
       craterRadius: charged ? 1.8 : 0,
       craterDepth: 0.48,
+      spare: this.footing(),
       pushX: dir.x * 0.12,
       pushZ: dir.z * 0.12,
     });
@@ -995,6 +998,7 @@ export class CombatAbilities extends PlayerController {
       // A full charge is a cataclysm (#18): up to a 14 m, 6 m deep bowl.
       craterRadius: 2.4 + Math.pow(ratio, 1.5) * 11.6,
       craterDepth: 0.62 + ratio * ratio * 5.38,
+      spareCaster: true,
     });
     this.shake(0.24 + ratio * 0.3, 0.35 + ratio * 0.35);
     this.combatKick(2.2 + ratio * 4.2);
@@ -1396,6 +1400,7 @@ export class CombatAbilities extends PlayerController {
             heavy: true,
             color: 0xf2a8d2,
             cutDepth: 0.86,
+            spare: this.footing(),
           });
           this.audio.cast('beam');
           this.audio.impact(true);
@@ -1467,7 +1472,7 @@ export class CombatAbilities extends PlayerController {
       this.scheduler.schedule(0.05, () => {
         let run: Array<{ x: number; z: number }> = [];
         const flush = (): void => {
-          if (run.length >= 2) this.world.damageDestructionPath(run, 0.5, damage * 0.25, { heavy: false, color: 0xf2a8d2, cutDepth: 0.5 });
+          if (run.length >= 2) this.world.damageDestructionPath(run, 0.5, damage * 0.25, { heavy: false, color: 0xf2a8d2, cutDepth: 0.5, spare: this.footing() });
           run = [];
         };
         for (const s of samples) {

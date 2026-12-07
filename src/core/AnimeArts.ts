@@ -203,7 +203,7 @@ export class AnimeArts extends ActionVerbs {
       this.scheduler.schedule((length * t0) / speed, () => {
         if (!this.pilgrim || this.mode !== 'playing') return;
         this.world.slicePath(seg, 0.35, { x: origin.x, z: origin.z });
-        this.world.damageDestructionPath(seg, 1.1 + 0.8 * ratio, damage * 0.6, { heavy: true, color: MOON.mid, cutDepth });
+        this.world.damageDestructionPath(seg, 1.1 + 0.8 * ratio, damage * 0.6, { heavy: true, color: MOON.mid, cutDepth, spare: this.footing() });
       });
     }
     this.castKind = 'beam';
@@ -518,7 +518,7 @@ export class AnimeArts extends ActionVerbs {
     c.carve -= dt;
     if (c.carve <= 0) {
       c.carve = 0.22;
-      this.world.damageDestruction(hit, 1.8, c.perTick, { color: 0xff7a2a, craterRadius: 1.6 + c.ratio * 0.6, craterDepth: 0.9 + c.ratio * 0.5 });
+      this.world.damageDestruction(hit, 1.8, c.perTick, { color: 0xff7a2a, craterRadius: 1.6 + c.ratio * 0.6, craterDepth: 0.9 + c.ratio * 0.5, spare: this.footing() });
       kit.spawn('crack', { x: hit.x, y: hit.y - 0.15, z: hit.z, yaw: Math.random() * Math.PI * 2, from: 2.6, to: 2.8, duration: 2.4, erode: 0.2, core: 0xfff0b0, mid: 0xff7a2a, edge: 0x8a1a08, intensity: 2.3 });
     }
   }

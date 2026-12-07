@@ -14,7 +14,7 @@ import { World } from '../world/World';
 import type { VoxelTerrain } from '../world/VoxelTerrain';
 import { ContactShadows } from '../visuals/ContactShadows';
 import { regionAt } from '../world/regions';
-import type { BreakableTarget } from '../world/Destruction';
+import type { BreakableTarget, Footing } from '../world/Destruction';
 import { EnemyManager, type AiPhase, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
 import {
@@ -183,6 +183,19 @@ export class GameBase {
   protected readonly bindings = new BindingMap(this.settings.get().controls.bindings);
 
   /** #57: the key label of an action as currently bound (for hints and tutorials). */
+  private readonly footingSpot: Footing = { x: 0, y: 0, z: 0 };
+
+  /**
+   * Where the hero stands now: projectiles, beams and slashes pass it as
+   * `spare` so they never dig out the ground under the hero's feet.
+   */
+  protected footing(): Footing {
+    this.footingSpot.x = this.playerPos.x;
+    this.footingSpot.y = this.playerPos.y;
+    this.footingSpot.z = this.playerPos.z;
+    return this.footingSpot;
+  }
+
   protected keyOf(action: ActionId): string {
     const code = this.bindings.codes(action)[0];
     return code ? keyLabel(code) : '?';

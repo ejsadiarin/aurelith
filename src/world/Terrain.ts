@@ -891,7 +891,15 @@ const _streamSample = [0, 0];
 /** A replayable ground edit: what the save keeps (`SaveData.world.edits`). */
 export type TerrainEdit =
   | { kind: 'crater'; x: number; z: number; radius: number; depth: number; seed: number }
-  | { kind: 'cut'; points: Array<{ x: number; z: number }>; width: number; depth: number; seed: number };
+  | {
+      kind: 'cut';
+      points: Array<{ x: number; z: number }>;
+      width: number;
+      depth: number;
+      seed: number;
+      /** The caster's footing [x, z, inner, outer]: the trench fades out around it (older saves: none). */
+      spare?: [number, number, number, number];
+    };
 
 export type ReshapeListener = (minX: number, minZ: number, maxX: number, maxZ: number) => void;
 
@@ -1299,19 +1307,25 @@ export class Terrain {
    * Carve a continuous blade trench along a drawn polyline: a sharp central
    * groove with a raised lip, up to 4 m deep and 120 m long.
    */
-  carveCut(points: Array<{ x: number; z: number }>, width: number, depth: number): boolean {
+  carveCut(
+    points: Array<{ x: number; z: number }>,
+    width: number,
+    depth: number,
+    footing?: { x: number; z: number; inner?: number; outer?: number },
+  ): boolean {
     const path = prepareCutPath(points, this.half);
     if (!path) return false;
     const w = clamp(Number.isFinite(width) ? width : 1, 0.5, CUT_MAX_WIDTH);
     const d = clamp(Number.isFinite(depth) ? depth : 0.55, 0.18, CUT_MAX_DEPTH);
     const end = path[path.length - 1];
     const seed = hash3(path[0].x, path[0].z, end.x * 0.73 + end.z + w, 911) * Math.PI * 2;
-    return this.applyCut({ kind: 'cut', points: path, width: w, depth: d, seed });
+    const spare = footing ? validSpare([footing.x, footing.z, footing.inner ?? 1.6, footing.outer ?? 4]) : undefined;
+    return this.applyCut(spare ? { kind: 'cut', points: path, width: w, depth: d, seed, spare } : { kind: 'cut', points: path, width: w, depth: d, seed });
   }
 
   private applyCut(edit: Extract<TerrainEdit, { kind: 'cut' }>): boolean {
     const t0 = performance.now();
-    const { points: path, width: w, depth: d, seed } = edit;
+    const { points: path, width: w, depth: d, seed, spare } = edit;
     const lengths = cutLengths(path);
     const reach = w * 1.8 + 0.25;
     let minX = Infinity;
@@ -1349,8 +1363,13 @@ export class Terrain {
         const wobble = cutWobble(_cutSample[1], seed);
         const dist = _cutSample[0] / (w * wobble);
         if (dist > 1.36) continue;
-        const scale = this.craterDepthScale(vx, vz);
+        let scale = this.craterDepthScale(vx, vz);
         if (scale < 0.22) continue;
+        // The caster's footing: no trench under the hero, full depth past `outer`.
+        if (spare) {
+          scale *= smoothstep(spare[2], spare[3], Math.hypot(vx - spare[0], vz - spare[1]));
+          if (scale < 1e-4) continue;
+        }
         const core = 1 - smoothstep(0.1, 0.58, dist);
         const shoulder = 1 - smoothstep(0.46, 1.04, dist);
         const bowl = core * 0.68 + shoulder * 0.32;
@@ -1466,7 +1485,10 @@ export class Terrain {
         if (!path || ![edit.width, edit.depth, edit.seed].every(Number.isFinite)) continue;
         const w = clamp(edit.width, 0.5, CUT_MAX_WIDTH);
         const d = clamp(edit.depth, 0.18, CUT_MAX_DEPTH);
-        if (this.applyCut({ kind: 'cut', points: path, width: w, depth: d, seed: edit.seed })) applied++;
+        const spare = validSpare(edit.spare);
+        const cut: Extract<TerrainEdit, { kind: 'cut' }> = { kind: 'cut', points: path, width: w, depth: d, seed: edit.seed };
+        if (spare) cut.spare = spare;
+        if (this.applyCut(cut)) applied++;
       }
     }
     return applied;
@@ -1578,6 +1600,14 @@ const PROTECT_CELL = 16;
 
 function protectKey(c: number, r: number): number {
   return (r + 1024) * 2048 + (c + 1024);
+}
+
+/** A saved footing disc, or undefined when absent or malformed. */
+function validSpare(s: unknown): [number, number, number, number] | undefined {
+  if (!Array.isArray(s) || s.length !== 4 || !s.every((v) => typeof v === 'number' && Number.isFinite(v))) return undefined;
+  const [x, z, inner, outer] = s as number[];
+  if (inner < 0 || outer <= inner) return undefined;
+  return [x, z, inner, outer];
 }
 
 function discScale(

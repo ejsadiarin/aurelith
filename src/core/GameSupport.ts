@@ -112,6 +112,8 @@ export interface PendingStrike {
   nova?: boolean;
   craterRadius?: number;
   craterDepth?: number;
+  /** A thrown projectile's blast: keep the crater off the hero's footing. */
+  spareCaster?: boolean;
   /** Ability id reported on the hit bus (defaults to `strike`). */
   source?: string;
   /** #15: explicit hit weight (combo steps). */

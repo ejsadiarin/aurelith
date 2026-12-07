@@ -327,6 +327,12 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   F5, Alt+←, Backspace, Tab cancelled in play, text inputs and the settings sheet untouched, `Ctrl+Q` chord
   casts. Bindings accept `Ctrl+`/`Alt+` chords (`Ctrl+Digit1`). Harness pages accept "Leave site?" prompts.
   Headed WSLg windows take focus: set `AURELITH_GPU=headless` while the owner is using the machine.
+- Caster footing (#66): `npm run footing:check` (production preview, GPU, Training Grounds): Hollow Purple on open ground digs its
+  trench ahead but not under the feet; from the slab top it bores the rock ahead and the hero keeps standing on rock; charged
+  Rasengan / Zoltraak / Moonfang aimed just in front leave the footing untouched. Projectiles, beams and slashes pass
+  `spare: this.footing()` (`DestructionOptions.spare`): trenches fade out within 1.6 m (full depth by 4 m; stored in the cut
+  edit as `spare`, replayed on load), craters shrink clear of it, voxel bores keep their floor at the feet. Self-centred novas
+  and ground-targeted strikes don't spare it. `tests/footing.test.ts`. Shots → `docs/shots/66/`.
 - Class parries (#65): `COMBAT_ONLY=parry npm run combat:check`: warrior, mage and ranger each parry the Striker with the real right
   button; the guard and break come from `PARRY_STYLES` (`src/combat/parryStyles.ts`: pose, `vfx/arts/parry.ts` style, cue
   `parry:arcane|shield|wind`, spark colour, shove/skid) with 0 shader links; 50 parries keep GPU resources flat. Contact sheet +
