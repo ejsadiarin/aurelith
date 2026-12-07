@@ -1,3 +1,4 @@
+import { orbTravel, rasenganLift } from '../game/aimShapes';
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { VfxKit } from './vfx/kit/VfxKit';
@@ -4355,11 +4356,10 @@ export class SpellVfx {
     orb.group.visible = true;
 
     if (kind === 'rasengan') {
-      const sideLen = Math.sqrt(dx * dx + dz * dz) || 1;
-      const sideOff = rand(-1, 1) * Math.min(1.1, dist * 0.032);
-      orb.arcX = (-dz / sideLen) * sideOff;
-      orb.arcY = rand(0.05, 0.4) * Math.min(1, dist * 0.03);
-      orb.arcZ = (dx / sideLen) * sideOff;
+      // #62: the flight the aim preview draws (`rasenganPoint`): no random wobble.
+      orb.arcX = 0;
+      orb.arcY = rasenganLift(dist);
+      orb.arcZ = 0;
 
       orb.coreMat.blending = THREE.AdditiveBlending;
       orb.coreMat.transparent = true;
@@ -4446,12 +4446,27 @@ export class SpellVfx {
     if (kind === 'rasengan' && charged) this.streakBurst(from, AZURE, 1.2, 7);
   }
 
+  /** Harness (#62): the orbs in flight, where they are and how far through. */
+  activeOrbs(): Array<{ kind: string; x: number; y: number; z: number; u: number; from: [number, number, number]; to: [number, number, number] }> {
+    return this.orbs
+      .filter((orb) => orb.active)
+      .map((orb) => ({
+        kind: orb.kind,
+        x: orb.group.position.x,
+        y: orb.group.position.y,
+        z: orb.group.position.z,
+        u: Math.min(1, orb.t / orb.dur),
+        from: [orb.fromX, orb.fromY, orb.fromZ] as [number, number, number],
+        to: [orb.toX, orb.toY, orb.toZ] as [number, number, number],
+      }));
+  }
+
   private updateOrbs(dt: number): void {
     for (const orb of this.orbs) {
       if (!orb.active) continue;
       orb.t += dt;
       const u = clamp(orb.t / orb.dur, 0, 1);
-      const travel = orb.kind === 'void' ? u : 1 - (1 - u) * (1 - u);
+      const travel = orb.kind === 'void' ? u : orbTravel(u);
       const arc = Math.sin(Math.PI * u);
       const x = orb.fromX + (orb.toX - orb.fromX) * travel + orb.arcX * arc;
       const y = orb.fromY + (orb.toY - orb.fromY) * travel + orb.arcY * arc;

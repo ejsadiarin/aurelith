@@ -5,6 +5,37 @@ Newest entries are at the top. Production: <http://100.94.168.122:4180/> (sirius
 
 ---
 
+## #62 Aim previews show the real flight: Rasengan and Zoltraak ✅
+
+From the owner's feedback: the previews were straight lines on the ground, but the arts don't fly that way.
+
+- **One path, three users.** New pure helpers in `src/game/aimShapes.ts`: `rasenganPoint`, `beamPoint`, `zoltraakBend` and `releasePoint`. The aim preview, the VFX and the hit test all use them, so what is drawn is what flies and what hits.
+- **Rasengan.** The preview draws the orb's real arc. It starts from the hand (turned to face the aim), falls to the target at ground + 1.15 m, and the blast disc sits on the ground. The in-air ribbon turns to face the camera so it reads as a line through the air.
+  - The orb lost its random sideways wobble and now flies exactly that arc.
+  - An aimed throw leaves from the preview's start point; the orb grows in from zero, so the shift from the hand doesn't show.
+- **Zoltraak follows the cursor.**
+  - A lone tap flies straight to the cursor.
+  - A tap within 0.8 s of the last Zoltraak ("spam") curves 0.8–1.6 m (seeded roll), alternating sides, and still ends on the cursor. The preview shows the bend the next cast will take, draped on the ground.
+  - The charged 82 m sniper is always straight.
+  - The hit path now samples the same curve. The old fixed Bézier bowed only half as far as the beam it drew.
+- `AimPreview` gains a path mode (the strip follows a given centreline, at the path's own heights or draped) and `__a.aim.path()`; `__a.vfx.orbs()` lists orbs in flight.
+
+**Verified:** `npm run aim:check` (GPU, real keys/mouse, Training Grounds):
+- **Rasengan:** 19 / 23 orb samples lie within 0.03 / 0.05 m of the previewed path, on flat ground and thrown 23 m down from the slab's top. Each lands 0.02 m from the preview's end.
+- **Zoltraak:**
+  - A lone tap is straight (0.000 m off the line).
+  - Three spam taps bow 1.24 / −1.18 / 1.22 m and stay within 0.21 / 0.01 / 0.01 m of their preview, ending 0.03 m from the cursor. Sides alternate.
+  - A dummy on the bulge is hit; the charged shot is straight.
+- `tests/flightPaths.test.ts`: 9 tests.
+- Gates: build, test, smoke, input, arts, ultimate, combat, aim, loco and vfx all pass.
+
+Shots: `docs/shots/62/` (rasengan-flat/slab preview + flight, zoltraak-spam preview + beam).
+
+![Rasengan preview](shots/62/rasengan-flat-preview.jpg) ![Rasengan flight](shots/62/rasengan-flat-flight.jpg)
+![Rasengan from the slab](shots/62/rasengan-slab-preview.jpg) ![Zoltraak spam curve](shots/62/zoltraak-spam-preview.jpg)
+
+---
+
 ## #60 A Cleave stroke cuts Hollow in two ✅
 
 From the owner's Cleave references: the drawn line cuts what it kills into glowing halves.

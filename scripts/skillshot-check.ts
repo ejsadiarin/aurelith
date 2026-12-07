@@ -342,6 +342,176 @@ async function main(): Promise<void> {
       }
     }
 
+    // ---- #62: previews follow the real flight (Rasengan throw, Zoltraak tap/spam) -------
+    {
+      mkdirSync('docs/shots/62', { recursive: true });
+      interface PathInfo {
+        preview: { path: boolean; points: Array<[number, number, number]> } | null;
+        bend: number;
+        zoltraak: Array<{ x: number; y: number; z: number }>;
+      }
+      type Orb = { kind: string; x: number; y: number; z: number; u: number; from: [number, number, number]; to: [number, number, number] };
+      const pathInfo = (): Promise<PathInfo> => debug<PathInfo>(page, '__a.aim.path()');
+      /** Distance from a point to a polyline (3D, or ground plane when `flat`). */
+      const toPolyline = (pt: [number, number, number], line: Array<[number, number, number]>, flat: boolean): number => {
+        let best = Infinity;
+        for (let i = 0; i + 1 < line.length; i++) {
+          const a = line[i];
+          const b = line[i + 1];
+          const ab = [b[0] - a[0], flat ? 0 : b[1] - a[1], b[2] - a[2]];
+          const ap = [pt[0] - a[0], flat ? 0 : pt[1] - a[1], pt[2] - a[2]];
+          const len2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2] || 1;
+          const t = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / len2));
+          const d = Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t);
+          best = Math.min(best, d);
+        }
+        return best;
+      };
+      const click = async (): Promise<void> => {
+        await page.mouse.down();
+        await step(1, true);
+        await page.mouse.up();
+      };
+
+      // Rasengan: from the hero's spot and from the Training slab's top, down to the ground.
+      const throws: Array<{ name: string; setup: string; aimAt: { x: number; z: number }; cam?: string }> = [
+        { name: 'flat', setup: `__a.teleport(${hero.x}, ${hero.z})`, aimAt: { x: hero.x + 4, z: hero.z - 12 } },
+        { name: 'slab', setup: `__a.teleport(0, -33, 60)`, aimAt: { x: 6, z: -22 }, cam: `__a.camera({ x: 18, y: 22, z: -14 }, { x: 2, y: 6, z: -28 })` },
+      ];
+      for (const shot of throws) {
+        await debug(page, `(async () => { __a.training.reset(); ${shot.setup}; })()`);
+        await step(30, true);
+        if (shot.cam) await debug(page, shot.cam);
+        await step(4, true);
+        await cursor(shot.aimAt.x, shot.aimAt.z);
+        await step(2, true);
+        await page.keyboard.press('KeyX');
+        await step(6, true);
+        const p = await pathInfo();
+        await page.screenshot({ path: `docs/shots/62/rasengan-${shot.name}-preview.jpg`, type: 'jpeg', quality: 70 });
+        await click();
+        const orbs: Orb[] = [];
+        let shotTaken = false;
+        for (let i = 0; i < 40; i++) {
+          await step(1, true);
+          const live = (await debug<Orb[]>(page, '__a.vfx.orbs()')).filter((o) => o.kind === 'rasengan');
+          orbs.push(...live);
+          if (!shotTaken && live.length && live[0].u > 0.35) {
+            await page.screenshot({ path: `docs/shots/62/rasengan-${shot.name}-flight.jpg`, type: 'jpeg', quality: 70 });
+            shotTaken = true;
+          }
+          if (orbs.length && !live.length) break;
+        }
+        if (shot.cam) await debug(page, '__a.clearCamera()');
+        const line = p.preview?.points ?? [];
+        if (!p.preview?.path || line.length < 10) {
+          fail(`rasengan ${shot.name}: preview has no flight path`);
+          continue;
+        }
+        if (!orbs.length) {
+          fail(`rasengan ${shot.name}: no orb flew`);
+          continue;
+        }
+        const worst = Math.max(...orbs.map((o) => toPolyline([o.x, o.y, o.z], line, false)));
+        const end = line[line.length - 1];
+        const to = orbs[0].to;
+        const landing = Math.hypot(end[0] - to[0], end[1] - to[1], end[2] - to[2]);
+        const drop = line[0][1] - end[1];
+        if (worst <= 0.3 && landing <= 0.3) ok(`Rasengan (${shot.name}): ${orbs.length} orb samples within ${worst.toFixed(2)} m of the preview's path, landing ${landing.toFixed(2)} m from its end (the path drops ${drop.toFixed(1)} m)`);
+        else fail(`Rasengan (${shot.name}): orb off the preview by ${worst.toFixed(2)} m, landing ${landing.toFixed(2)} m off; preview start ${line[0].map((v) => v.toFixed(2))}, first orb ${[orbs[0].x, orbs[0].y, orbs[0].z].map((v) => v.toFixed(2))} u ${orbs[0].u.toFixed(2)}`);
+        await step(30);
+      }
+
+      // Zoltraak: a lone tap is straight; quick taps curve, alternating sides; the preview shows each.
+      await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); __a.training.resetStats(); })()`);
+      await step(70, true);
+      const zAt = { x: hero.x + 3, z: hero.z - 14 };
+      await cursor(zAt.x, zAt.z);
+      await step(2, true);
+      const lone = async (): Promise<{ p: PathInfo; hit: PathInfo['zoltraak'] }> => {
+        await page.keyboard.press('KeyF');
+        await step(3, true);
+        const p = await pathInfo();
+        await click();
+        await step(24, true);
+        return { p, hit: (await pathInfo()).zoltraak };
+      };
+      const straightness = (hit: PathInfo['zoltraak']): number => {
+        const a = hit[0];
+        const b = hit[hit.length - 1];
+        const line: Array<[number, number, number]> = [[a.x, a.y, a.z], [b.x, b.y, b.z]];
+        return Math.max(...hit.map((q) => toPolyline([q.x, q.y, q.z], line, false)));
+      };
+      const tap = await lone();
+      const tapOff = straightness(tap.hit);
+      if (tap.p.bend === 0 && tap.p.preview && !tap.p.preview.path && tapOff <= 0.1) ok(`a lone Zoltraak tap is straight: plain preview strip, hit path off the line by ${tapOff.toFixed(3)} m`);
+      else fail(`lone tap: bend ${tap.p.bend}, preview path ${tap.p.preview?.path}, hit path off the line by ${tapOff.toFixed(2)} m`);
+      const sides: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        await step(12, true);
+        await cursor(zAt.x, zAt.z);
+        await page.keyboard.press('KeyF');
+        await step(3, true);
+        const p = await pathInfo();
+        if (i === 0) await page.screenshot({ path: 'docs/shots/62/zoltraak-spam-preview.jpg', type: 'jpeg', quality: 70 });
+        await click();
+        await step(9, true);
+        if (i === 0) await page.screenshot({ path: 'docs/shots/62/zoltraak-spam-beam.jpg', type: 'jpeg', quality: 70 });
+        await step(6, true);
+        const hit = (await pathInfo()).zoltraak;
+        const line = p.preview?.points ?? [];
+        if (p.bend === 0 || !p.preview?.path) {
+          fail(`spam tap ${i + 1}: bend ${p.bend}, preview path ${p.preview?.path}`);
+          continue;
+        }
+        sides.push(Math.sign(p.bend));
+        // The preview drapes, so compare in the ground plane.
+        const worst = Math.max(...hit.map((q) => toPolyline([q.x, 0, q.z], line, true)));
+        const end = hit[hit.length - 1];
+        const onCursor = Math.hypot(end.x - zAt.x, end.z - zAt.z);
+        const bulge = Math.max(...hit.map((q) => toPolyline([q.x, q.y, q.z], [[hit[0].x, hit[0].y, hit[0].z], [end.x, end.y, end.z]], true)));
+        if (worst <= 0.3 && onCursor <= 0.5) ok(`spam tap ${i + 1}: curves ${p.bend.toFixed(2)} m (hit path bows ${bulge.toFixed(2)} m), hit path within ${worst.toFixed(2)} m of the preview, ends ${onCursor.toFixed(2)} m from the cursor`);
+        else fail(`spam tap ${i + 1}: hit path ${worst.toFixed(2)} m off the preview, ends ${onCursor.toFixed(2)} m from the cursor`);
+      }
+      if (sides.length === 3 && sides[0] !== sides[1] && sides[1] !== sides[2]) ok(`quick taps alternate sides (${sides.join(' ')})`);
+      else fail(`spam sides ${sides.join(' ')}`);
+
+      // A dummy on the bulge of the next curve is hit.
+      await step(12, true);
+      await cursor(zAt.x, zAt.z);
+      await page.keyboard.press('KeyF');
+      await step(3, true);
+      const next = await pathInfo();
+      const pts = next.preview?.points ?? [];
+      if (next.bend !== 0 && pts.length > 10) {
+        const mid = pts[Math.floor(pts.length / 2)];
+        await debug(page, `(async () => { __a.training.spawn('sentinel', ${mid[0]}, ${mid[2]}); __a.training.resetStats(); })()`);
+        await step(1, true);
+        await click();
+        await step(24, true);
+        const hits = await debug<number>(page, `(__a.training.stats().perSpell.find((s) => s.source === 'zoltraak') ?? { hits: 0 }).hits`);
+        if (hits > 0) ok(`a dummy on the curve's bulge (${Math.abs(next.bend).toFixed(2)} m off the straight line) takes the curved Zoltraak`);
+        else fail('bulge dummy was not hit');
+      } else {
+        fail(`bulge: next bend ${next.bend}`);
+        await page.keyboard.press('Escape');
+      }
+      await debug(page, '__a.training.clear()');
+
+      // The charged sniper is always straight, even mid-spam.
+      await step(4, true);
+      await page.keyboard.press('KeyF');
+      await step(2, true);
+      await page.mouse.down();
+      await step(60, true);
+      await page.mouse.up();
+      await step(30, true);
+      const charged = (await pathInfo()).zoltraak;
+      if (charged.length === 2) ok('a charged Zoltraak flies straight (2-point hit line)');
+      else fail(`charged Zoltraak hit path has ${charged.length} points`);
+      await step(60);
+    }
+
     // ---- attack-move per class --------------------------------------------------------
     for (const classId of ['mage', 'warrior', 'ranger']) {
       await enterTraining(classId);

@@ -37,7 +37,7 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { PlayerController } from './PlayerController';
-import { AIM_SHAPES } from '../game/aimShapes';
+import { AIM_SHAPES, beamPoint, zoltraakBend } from '../game/aimShapes';
 
 /** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
 /** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
@@ -688,7 +688,7 @@ export class CombatAbilities extends PlayerController {
     if (spell === 'rasengan') {
       this.fireHint('charge-rasengan', `${this.artKeyOf('rasengan')}, then hold the click to gather the Rasengan. Release to hurl the spiral.`, 4800);
     } else if (spell === 'zoltraak') {
-      this.fireHint('charge-zoltraak', `${this.artKeyOf('zoltraak')}, then click for a curving Zoltraak. Hold past the mark to charge a sniper shot.`, 5000);
+      this.fireHint('charge-zoltraak', `${this.artKeyOf('zoltraak')}, then click: a lone tap flies straight, quick taps weave. Hold past the mark to charge a sniper shot.`, 5000);
     } else if (spell === 'thunder') {
       this.fireHint('charge-thunder', `${this.artKeyOf('thunder')}, then click to chain thunder. Hold to call Honoikazuchi no Kami.`, 5000);
     }
@@ -815,7 +815,10 @@ export class CombatAbilities extends PlayerController {
   /** Pose + gameplay of a paid charged art (#25: `AnimeArts` adds its own). */
   protected fireChargedArt(spell: ChargeSpell, ratio: number, aim: THREE.Vector3 | null): void {
     if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio, aim));
-    else if (spell === 'rasengan') this.performAbility('rasengan', () => this.fireRasengan(ratio, aim));
+    else if (spell === 'rasengan') {
+      const release = this.skillShotRelease ? this.skillShotRelease.clone() : null;
+      this.performAbility('rasengan', () => this.fireRasengan(ratio, aim, release));
+    }
     else if (spell === 'thunder') this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio, aim));
   }
 
@@ -863,6 +866,18 @@ export class CombatAbilities extends PlayerController {
     this.combatKick(2.2);
   }
 
+  /** #62: when the last Zoltraak fired, which side the next spam curve takes, and its pre-rolled size. */
+  protected lastZoltraakAt = -Infinity;
+  protected zoltraakSide = 1;
+  protected zoltraakRoll = 0.5;
+  /** Harness: the last Zoltraak's hit path. */
+  protected lastZoltraakPath: Array<{ x: number; y: number; z: number }> = [];
+
+  /** The bend the next Zoltraak would take if cast now (the preview and the cast agree). */
+  protected zoltraakBendNow(charged: boolean): number {
+    return zoltraakBend(this.elapsed - this.lastZoltraakAt, charged, this.zoltraakRoll, this.zoltraakSide);
+  }
+
   protected fireZoltraak(ratio: number, aimed: THREE.Vector3 | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
@@ -890,29 +905,33 @@ export class CombatAbilities extends PlayerController {
 
     this.spellFlourish(ARCANE, charged ? 1.75 : 1.1);
     this.vfx.streakBurst(from, ARCANE, charged ? 1.5 : 0.8, charged ? 9 : 5);
-    this.vfx.arcaneLaser(from, end, ARCANE, charged ? 0.14 : 0.3, charged ? 0 : 0.55, charged);
+    // #62: a single tap flies straight; spammed taps bow, alternating sides
+    // (the preview shows the same bend); the charged sniper never bends.
+    const bend = this.zoltraakBendNow(charged);
+    this.vfx.arcaneLaser(from, end, ARCANE, charged ? 0.14 : 0.3, bend, charged);
+    this.lastZoltraakAt = this.elapsed;
+    if (!charged) {
+      if (bend !== 0) this.zoltraakSide = -this.zoltraakSide;
+      this.zoltraakRoll = rand();
+    }
     this.audio.cast('beam');
     this.audio.impact(charged);
     this.castKind = 'beam';
     this.castTimer = charged ? 0.85 : 0.55;
 
     const damage = this.pilgrim.stats.spellPower * (charged ? 6.4 : 3.25);
-    // Sample the same quadratic the uncharged laser draws so the hit test
-    // follows the visible curve (#6 sync fix).
+    // The hit test walks the same path the beam draws (`beamPoint`, #62).
     let hitPath: THREE.Vector3[];
     if (charged) {
       hitPath = [this.playerPos.clone(), end.clone()];
     } else {
-      const fdx = end.x - from.x;
-      const fdz = end.z - from.z;
-      const fLen = Math.hypot(fdx, fdz) || 1;
-      const mid = new THREE.Vector3(
-        (from.x + end.x) * 0.5 + (-fdz / fLen) * 1.1,
-        (from.y + end.y) * 0.5,
-        (from.z + end.z) * 0.5 + (fdx / fLen) * 1.1,
-      );
-      hitPath = new THREE.QuadraticBezierCurve3(from.clone(), mid, end.clone()).getPoints(14);
+      hitPath = [];
+      for (let i = 0; i <= 14; i++) {
+        const p = beamPoint(from, end, bend, i / 14, { x: 0, y: 0, z: 0 });
+        hitPath.push(new THREE.Vector3(p.x, p.y, p.z));
+      }
     }
+    this.lastZoltraakPath = hitPath.map((p) => ({ x: p.x, y: p.y, z: p.z }));
     const targets = this.enemiesAlongPath(hitPath, charged ? 1.15 : 1.7);
     for (const enemy of targets) {
       const rolled = this.rollDamage(damage);
@@ -937,7 +956,7 @@ export class CombatAbilities extends PlayerController {
     }
   }
 
-  protected fireRasengan(ratio: number, aimed: THREE.Vector3 | null = null): void {
+  protected fireRasengan(ratio: number, aimed: THREE.Vector3 | null = null, release: THREE.Vector3 | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
     const enemy = !aimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
@@ -949,7 +968,9 @@ export class CombatAbilities extends PlayerController {
     const dz = target.z - this.playerPos.z;
     this.playerFacing = Math.atan2(dx, dz);
     this.mage.root.updateMatrixWorld(true);
-    const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    // #62: an aimed throw leaves from where the preview's path starts (the hand
+    // as it was while aiming, turned to the aim), so the orb flies the drawn arc.
+    const from = release && !enemy ? release : this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
     const radius = 0.62 + ratio * 1.95;
     const blast = 3.1 + ratio * 4.1;
     const damage = this.pilgrim.stats.spellPower * (2.15 + ratio * 4.55);

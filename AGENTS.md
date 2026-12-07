@@ -37,7 +37,7 @@ and walk beneath the Crownless Arch.
 | `src/visuals/Afterimages.ts` | pooled dash afterimage ghosts |
 | `src/core/InputController.ts` | keyboard/pointer intents, targeting, aim markers, click-to-move |
 | `src/core/ChargeController.ts`, `src/core/CleaveDrawer.ts` | charge-hold and Cleave gesture state machines |
-| `src/core/SkillShots.ts`, `src/game/aimShapes.ts` | skill-shot aiming (#31): aim on key press, cast on release/left-click at the preview; per-art shape table + pure `resolveAim` (shared by preview and cast); Cast mode setting |
+| `src/core/SkillShots.ts`, `src/game/aimShapes.ts` | skill-shot aiming (#31): aim on key press, cast on release/left-click at the preview; per-art shape table + pure `resolveAim` (shared by preview and cast); Cast mode setting; #62 flight paths (`rasenganPoint`, `beamPoint`, `zoltraakBend`) shared by preview, VFX and hit test |
 | `src/core/KeyboardCapture.ts` | in-game input ownership (#32): document-wide context-menu suppression, post-game keydown capture (`shouldCaptureKey`), immersive fullscreen + Keyboard Lock, `beforeunload` leave guard |
 | `src/core/ActionVerbs.ts`, `src/combat/Combo.ts`, `src/combat/Targeting.ts` | action verbs (#15): lock-on (V/Tab/middle mouse, wheel cycles, camera framing in `CameraDirector`, reticle, auto-aim), dodge per class (blink/roll/backflip, 0.25 s i-frames, double-tap), perfect dodge → witch time (world 0.3×, hero 1×, next blow crits), parry (4, R before #57; 0.18 s), class combo strings (pure `ComboTracker`: 0.25 s buffer, held charged finisher), launcher + air juggle + slam crater, flight dive strike; poise breaks (2 s stagger, 1.3× damage) and the boss break gauge |
 | `src/core/AnimeArts.ts`, `src/combat/BlackCorona.ts`, `src/combat/hundredfold.ts` | Anime Arts I (#25), a layer between `ActionVerbs` and `SkillShots`: Moonfang Crescent (travelling crescent arcs, per-segment slice + trench), Hundredfold Step (pure `scheduleHundredfold`: blinks → reappear → sheathe → every cut in one scheduler task), Black Corona (pure `CoronaRhythm`: 60 ms window around a basic/combo contact, +10 %/stack ×3 for 8 s, stance 120 ms for 6 s, 2.5× crit, `corona` impact profile, rhythm tick on the target), Solar Cannon (3 s steerable beam, 0.8 rad/s, damage ticks, melted trench), Dawnbringer Sphere (gathering gloom/motes/grass via `World.setGloom`, slow sphere, ≥ 10 m crater + `World.debrisStorm`) |
@@ -313,6 +313,10 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   key holds (arts, ultimate) pin `castMode: 'skillshot'`; per class the reach ring has `basicRange` radius and the hero walks into
   reach and keeps striking; W/Space/ground/other-mob end or redirect the chase within one frame.
   Shots → `docs/shots/31/`. `tests/aimShapes.test.ts` covers the shape maths.
+  #62: the Rasengan preview draws the orb's real arc (`rasenganPoint`, the VFX flies it; an aimed throw leaves from the
+  preview's start) and a Zoltraak tap within 0.8 s of the last one curves (`zoltraakBend`/`beamPoint`, alternating sides,
+  preview = beam = hit path); a lone tap and the charged shot are straight. `aim:check` compares orb samples and hit
+  paths with `__a.aim.path()` / `__a.vfx.orbs()`; shots → `docs/shots/62/`. `tests/flightPaths.test.ts`.
 - Backpack (#58): `npm run inventory:check` (production preview, sandbox, real keys/mouse): B opens/closes, Esc closes, I opens the same
   sheet, W is ignored while open; equip by click + Equip, right-click and drag onto a gear slot; right-click drinks a draught;
   discard asks first; Sort; a full bag (30) leaves loot on the ground with a toast and E takes it once there is room; the bag survives

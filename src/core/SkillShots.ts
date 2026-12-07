@@ -6,12 +6,17 @@ import {
   createAimResult,
   isAimSpell,
   isChargeSpell,
+  beamPoint,
+  rasenganPoint,
+  releasePoint,
   resolveAim,
   type AimInput,
+  type PathPoint,
   type AimResult,
   type AimSpell,
 } from '../game/aimShapes';
 import type { SpellId } from '../game/types';
+import { PATH_POINTS, type AimPath } from '../visuals/AimPreview';
 import { LAYER } from '../physics/Physics';
 import { UltimateArts } from './UltimateArts';
 
@@ -36,6 +41,10 @@ export interface SkillShotRecord {
 
 const _from = new THREE.Vector3();
 const _to = new THREE.Vector3();
+const _hand = new THREE.Vector3();
+const _start: PathPoint = { x: 0, y: 0, z: 0 };
+const _end: PathPoint = { x: 0, y: 0, z: 0 };
+const _pt: PathPoint = { x: 0, y: 0, z: 0 };
 
 /**
  * Skill-shot aiming (#31): pressing an art's key shows its shape (circle, line,
@@ -60,6 +69,9 @@ export class SkillShots extends UltimateArts {
   protected lastSkillShot: SkillShotRecord | null = null;
   /** #56: the level height of the travel strip this frame (NaN when draped). */
   private previewLineY = Number.NaN;
+  /** #62: the flight path handed to the preview (preallocated). */
+  private readonly committedRelease = new THREE.Vector3();
+  private readonly aimPath: AimPath = { xyz: new Float32Array(PATH_POINTS * 3), level: false, length: 0 };
   /** The most recent player `cast` event (id + point) for the harness. */
   private lastCastEvent: { id: string; x: number; z: number; time: number } | null = null;
 
@@ -152,6 +164,11 @@ export class SkillShots extends UltimateArts {
       charged: aim.charged,
     };
     this.skillShotPoint = this.committedPoint;
+    if (spell === 'rasengan') {
+      const airborne = this.flight.active || this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 1.5;
+      const path = this.flightPath(spell, aim, airborne);
+      this.skillShotRelease = path ? this.committedRelease.set(path.xyz[0], path.xyz[1], path.xyz[2]) : null;
+    }
     try {
       if (isChargeSpell(spell) && this.chargeState.active && this.chargeState.spell === spell) {
         this.releaseCharge();
@@ -160,6 +177,7 @@ export class SkillShots extends UltimateArts {
       }
     } finally {
       this.skillShotPoint = null;
+      this.skillShotRelease = null;
     }
     return true;
   }
@@ -204,8 +222,51 @@ export class SkillShots extends UltimateArts {
     // #56: airborne, a line art flies level from the hero, so its strip does too.
     const airborne = this.flight.active || this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 1.5;
     const lineY = airborne ? this.playerPos.y + 0.15 : Number.NaN;
-    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[aiming.spell].color, invalid, dt, this.elapsed, lineY);
+    const path = this.flightPath(aiming.spell, aim, airborne);
+    const cam = this.camera.position;
+    this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
+    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[aiming.spell].color, invalid, dt, this.elapsed, lineY, path);
     this.previewLineY = lineY;
+  }
+
+  /**
+   * #62: the art's real flight for the preview, or null for the plain strip.
+   * The Rasengan's throw from the hand down to the target (`rasenganPoint`, as
+   * the orb flies); a spammed Zoltraak's curve (`beamPoint` with the bend the
+   * next cast will take). A straight or charged Zoltraak keeps the plain strip.
+   */
+  private flightPath(spell: AimSpell, aim: AimResult, airborne: boolean): AimPath | null {
+    let bend = 0;
+    if (spell === 'zoltraak') {
+      if (aim.charged) return null;
+      bend = this.zoltraakBendNow(false);
+      if (bend === 0) return null;
+    } else if (spell !== 'rasengan') {
+      return null;
+    }
+    // Where the hand will be once the hero turns to the aim.
+    this.mage.staffOrb.getWorldPosition(_hand);
+    releasePoint(this.playerPos.x, this.playerPos.z, _hand, this.mage.root.rotation.y, aim.pointX, aim.pointZ, _start);
+    const ground = this.world.heightAt(aim.pointX, aim.pointZ);
+    _end.x = aim.pointX;
+    _end.z = aim.pointZ;
+    _end.y = ground + (spell === 'rasengan' ? 1.15 : 1.05);
+    const path = this.aimPath;
+    const xyz = path.xyz;
+    let length = 0;
+    for (let i = 0; i < PATH_POINTS; i++) {
+      const t = i / (PATH_POINTS - 1);
+      if (spell === 'rasengan') rasenganPoint(_start, _end, t, _pt);
+      else beamPoint(_start, _end, bend, t, _pt);
+      if (i > 0) length += Math.hypot(_pt.x - xyz[i * 3 - 3], _pt.y - xyz[i * 3 - 2], _pt.z - xyz[i * 3 - 1]);
+      xyz[i * 3] = _pt.x;
+      xyz[i * 3 + 1] = _pt.y;
+      xyz[i * 3 + 2] = _pt.z;
+    }
+    path.length = length;
+    // The Rasengan arc rides its own heights; a Zoltraak curve drapes (level in the air).
+    path.level = spell === 'rasengan' || airborne;
+    return path;
   }
 
   /** Resolve the preview for the cursor now; dash arrows stop at walls. */
@@ -258,6 +319,12 @@ export class SkillShots extends UltimateArts {
     /** #56: preview vertices, the level line height, and the surface (terrain vs drape) under each sampled vertex. */
     /** #55: the last screen-drawn Cleave (samples, eye, cuts). */
     cleave: () => SkillShots['lastCleaveStroke'];
+    /** #62: the preview strip's centreline, the next Zoltraak bend, the last Zoltraak hit path. */
+    path: () => {
+      preview: { path: boolean; points: Array<[number, number, number]> } | null;
+      bend: number;
+      zoltraak: Array<{ x: number; y: number; z: number }>;
+    };
     drape: () => {
       lineY: number | null;
       hero: { x: number; y: number; z: number };
@@ -267,6 +334,11 @@ export class SkillShots extends UltimateArts {
   } {
     return {
       cleave: () => this.lastCleaveStroke,
+      path: () => ({
+        preview: this.aimPreview ? this.aimPreview.centreline() : null,
+        bend: this.zoltraakBendNow(false),
+        zoltraak: this.lastZoltraakPath,
+      }),
       drape: () => {
         const preview = this.aimPreview;
         if (!preview) return null;

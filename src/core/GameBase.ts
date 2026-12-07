@@ -200,6 +200,8 @@ export class GameBase {
    * and the casts ignore the marked Hollow, so the art lands on the preview.
    */
   protected skillShotPoint: THREE.Vector3 | null = null;
+  /** #62: where the previewed flight starts (Rasengan): the cast throws from there. */
+  protected skillShotRelease: THREE.Vector3 | null = null;
   /** True while a skill-shot cast's delayed release runs (Hollow Purple ignores the mark). */
   protected castAimed = false;
   /** Context menu, key capture, immersive fullscreen and the leave prompt (#32). */
@@ -1136,12 +1138,13 @@ export class GameBase {
   }
 
   /** #16: GPU memory and scene material counts (allocation-stability checks). */
-  debugVfx(): { kit: (visible: boolean) => void; clear: () => void; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
+  debugVfx(): { kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
     return {
       kit: (visible) => {
         this.vfx.kit.root.visible = visible;
       },
       clear: () => this.vfx.kit.clear(),
+      orbs: () => this.vfx.activeOrbs(),
       census: () => {
         const counts: Record<string, number> = {};
         this.scene.traverse((object) => {

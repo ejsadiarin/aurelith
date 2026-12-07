@@ -123,7 +123,7 @@ export const SKILL_NODES: SkillNode[] = [
     id: 'zoltraak',
     name: 'Zoltraak',
     epithet: 'The mage’s ordinary answer',
-    description: 'Unlocks Zoltraak. A piercing arcane laser that can curve toward a marked Hollow. Hold to charge a straight long-range sniper shot.',
+    description: 'Unlocks Zoltraak. A piercing arcane laser to the cursor; quick repeated casts weave in curves. Hold to charge a straight long-range sniper shot.',
     flavor: 'A spell from a far country, where ordinary magic learned to end monsters.',
     cost: 2,
     requires: 'ember',

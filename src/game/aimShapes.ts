@@ -278,3 +278,101 @@ export function clipAim(out: AimResult, heroX: number, heroZ: number, fraction: 
   out.pointX = heroX + out.dirX * out.length;
   out.pointZ = heroZ + out.dirZ * out.length;
 }
+
+// ---- flight paths (#62) ------------------------------------------------------
+// One path per art, used by the preview, the VFX and the hit test alike.
+
+export interface PathPoint {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** A Zoltraak within this many seconds of the last one is a "spam" cast and curves. */
+export const ZOLTRAAK_SPAM_WINDOW = 0.8;
+/** Peak sideways bend of a curved Zoltraak (m), before the side sign. */
+export const ZOLTRAAK_BEND_MIN = 0.8;
+export const ZOLTRAAK_BEND_MAX = 1.6;
+
+/**
+ * Sideways bend of the next Zoltraak: 0 (straight) for a single tap or a
+ * charged shot; for a spam cast `side · (0.8…1.6 m)` from a pre-rolled `roll` (0–1).
+ */
+export function zoltraakBend(sinceLast: number, charged: boolean, roll: number, side: number): number {
+  if (charged || !(sinceLast <= ZOLTRAAK_SPAM_WINDOW)) return 0;
+  const r = Math.min(1, Math.max(0, roll));
+  return (side < 0 ? -1 : 1) * (ZOLTRAAK_BEND_MIN + (ZOLTRAAK_BEND_MAX - ZOLTRAAK_BEND_MIN) * r);
+}
+
+/**
+ * A point on a beam from `from` to `to` at t (0–1), bowed sideways (in the
+ * ground plane, left of the travel direction for bend > 0) by `4t(1−t)·bend`,
+ * so the offset peaks at `bend` halfway and the beam still ends on `to`.
+ */
+export function beamPoint(from: PathPoint, to: PathPoint, bend: number, t: number, out: PathPoint): PathPoint {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const len = Math.hypot(dx, dz);
+  const k = len > 1e-4 ? (4 * t * (1 - t) * bend) / len : 0;
+  out.x = from.x + dx * t - dz * k;
+  out.y = from.y + (to.y - from.y) * t;
+  out.z = from.z + dz * t + dx * k;
+  return out;
+}
+
+/** Rasengan travel easing: fast out of the hand, settling onto the target. */
+export function orbTravel(u: number): number {
+  const c = Math.min(1, Math.max(0, u));
+  return 1 - (1 - c) * (1 - c);
+}
+
+/** The Rasengan's small upward bow (m) over a throw of `distance` metres. */
+export function rasenganLift(distance: number): number {
+  return 0.22 * Math.min(1, distance * 0.03);
+}
+
+/**
+ * The Rasengan orb at flight fraction u (0–1, time): eased along the line from
+ * the hand down to the target, lifted by a sine bow. The VFX moves the orb with
+ * this and the preview draws it.
+ */
+export function rasenganPoint(from: PathPoint, to: PathPoint, u: number, out: PathPoint): PathPoint {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dz = to.z - from.z;
+  const travel = orbTravel(u);
+  const lift = rasenganLift(Math.sqrt(dx * dx + dy * dy + dz * dz)) * Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+  out.x = from.x + dx * travel;
+  out.y = from.y + dy * travel + lift;
+  out.z = from.z + dz * travel;
+  return out;
+}
+
+/**
+ * Where the hand will be when the art releases toward `(aimX, aimZ)`: the hand
+ * offset now (`hand` − hero), turned from the body's current yaw to the yaw the
+ * cast will face. Keeps the preview's start on the hand that actually throws.
+ */
+export function releasePoint(
+  heroX: number,
+  heroZ: number,
+  hand: PathPoint,
+  bodyYaw: number,
+  aimX: number,
+  aimZ: number,
+  out: PathPoint,
+): PathPoint {
+  const dx = aimX - heroX;
+  const dz = aimZ - heroZ;
+  const yaw = Math.hypot(dx, dz) > 0.05 ? Math.atan2(dx, dz) : bodyYaw;
+  const turn = yaw - bodyYaw;
+  const c = Math.cos(turn);
+  const s = Math.sin(turn);
+  const ox = hand.x - heroX;
+  const oz = hand.z - heroZ;
+  // Yaw atan2(x, z) turns +z toward +x: rotate the offset by `turn` the same way.
+  out.x = heroX + ox * c + oz * s;
+  out.y = hand.y;
+  out.z = heroZ - ox * s + oz * c;
+  return out;
+}

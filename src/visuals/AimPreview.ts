@@ -5,8 +5,10 @@
  * heights are re-sampled each frame (#56: terrain *and* formations, ruins and
  * building members) into preallocated buffers (no per-frame allocation). In
  * flight the travel strip lies level at the hero's altitude, where the art
- * actually flies. Only the decal bends; the cast itself stays straight. Also
- * hosts the basic-attack range ring.
+ * actually flies. #62: an art whose flight bends or falls (the Rasengan's
+ * throw, a spammed Zoltraak's curve) hands in its path instead, and the strip
+ * follows it: at the path's own heights, or draped. Also hosts the
+ * basic-attack range ring.
  */
 import * as THREE from 'three';
 import type { AimResult } from '../game/aimShapes';
@@ -14,11 +16,22 @@ import { damp } from './characters/ProceduralKit';
 
 export type HeightSampler = (x: number, z: number) => number;
 
+/** #62: a flight path for the travel strip, `PATH_POINTS` xyz points from the hand to the landing. */
+export interface AimPath {
+  xyz: Float32Array;
+  /** True: the strip rides the points' own heights; false: it drapes under them. */
+  level: boolean;
+  /** Path length (m), for the strip's chevrons. */
+  length: number;
+}
+
 const LIFT = 0.07;
 const DISC_RINGS = 7;
 const DISC_SEGMENTS = 56;
 const RING_SEGMENTS = 72;
 const STRIP_SEGMENTS = 72;
+/** Points in an `AimPath` (one per strip row). */
+export const PATH_POINTS = STRIP_SEGMENTS + 1;
 /** Ember red for "can't cast here / now" (ART_BIBLE ember family). */
 const INVALID = new THREE.Color(0xff5a46);
 
@@ -221,14 +234,34 @@ export class AimPreview {
 
   /** Level height for the travel strip and arrow head (flight, #56), or NaN to drape. */
   private lineY = Number.NaN;
+  /** #62: the last strip followed a handed-in path. */
+  private pathShown = false;
+  /** #62: the camera, so a path in the air turns its ribbon toward the eye. */
+  private readonly eye = new THREE.Vector3(0, 50, 0);
+
+  /** Where the camera is this frame (a level path's ribbon faces it). */
+  setEye(x: number, y: number, z: number): void {
+    this.eye.set(x, y, z);
+  }
 
   /**
    * Show the preview for an aim result this frame. `lineY` lays the travel
    * strip level at that height (the hero's altitude in flight) instead of
    * draping it over the ground.
    */
-  show(aim: AimResult, heroX: number, heroZ: number, color: number, invalid: boolean, dt: number, time: number, lineY = Number.NaN): void {
+  show(
+    aim: AimResult,
+    heroX: number,
+    heroZ: number,
+    color: number,
+    invalid: boolean,
+    dt: number,
+    time: number,
+    lineY = Number.NaN,
+    path: AimPath | null = null,
+  ): void {
     this.lineY = lineY;
+    this.pathShown = path !== null;
     if (this.disposed) return;
     this.active = true;
     this.opacity = damp(this.opacity, 1, 18, dt);
@@ -238,7 +271,11 @@ export class AimPreview {
     const showRange = aim.range > 0 && aim.kind === 'circle';
     if (showDisc) this.layDisc(aim.pointX, aim.pointZ, aim.radius);
     if (showRange) this.layRing(this.range, heroX, heroZ, aim.range - 0.09, aim.range + 0.09);
-    if (showStrip) {
+    if (showStrip && path) {
+      this.layPath(path, aim.halfWidth);
+      this.strip.mesh.material.uniforms.uSolid.value = path.length;
+      this.strip.mesh.material.uniforms.uReach.value = Math.max(0.01, path.length);
+    } else if (showStrip) {
       // Start a little ahead of the hero so the strip doesn't paint the feet.
       const start = Math.min(0.6, aim.reach * 0.2);
       this.layStrip(heroX, heroZ, aim.dirX, aim.dirZ, start, aim.reach, aim.halfWidth);
@@ -246,7 +283,21 @@ export class AimPreview {
       this.strip.mesh.material.uniforms.uReach.value = Math.max(0.01, aim.reach - start);
     }
     const showHead = aim.kind === 'arrow';
-    if (showHead) this.layHead(heroX + aim.dirX * aim.length, heroZ + aim.dirZ * aim.length, aim.dirX, aim.dirZ, aim.halfWidth * 2.1);
+    if (showHead && path) {
+      // The head sits on the path's end, pointing along its last stretch.
+      const q = path.xyz;
+      const e = (PATH_POINTS - 1) * 3;
+      const b = (PATH_POINTS - 4) * 3;
+      const hx = q[e] - q[b];
+      const hz = q[e + 2] - q[b + 2];
+      const hl = Math.hypot(hx, hz) || 1;
+      const keep = this.lineY;
+      if (path.level) this.lineY = q[e + 1];
+      this.layHead(q[e], q[e + 2], hx / hl, hz / hl, aim.halfWidth * 2.1);
+      this.lineY = keep;
+    } else if (showHead) {
+      this.layHead(heroX + aim.dirX * aim.length, heroZ + aim.dirZ * aim.length, aim.dirX, aim.dirZ, aim.halfWidth * 2.1);
+    }
     this.setVisible(this.disc, showDisc, color, invalidMix, this.opacity * (aim.kind === 'arrow' ? 0.75 : 1), time);
     this.setVisible(this.range, showRange, color, invalidMix, this.opacity * 0.7, time);
     this.setVisible(this.strip, showStrip, color, invalidMix, this.opacity, time);
@@ -293,6 +344,17 @@ export class AimPreview {
     }
     const q = this.strip.positions;
     return { disc, strip: [q[0], q[1] - LIFT, q[2]] };
+  }
+
+  /** Harness (#62): the strip's centreline every `every` rows (world xyz, lift removed), and whether a path drew it. */
+  centreline(every = 4): { path: boolean; points: Array<[number, number, number]> } {
+    const q = this.strip.positions;
+    const points: Array<[number, number, number]> = [];
+    for (let s = 0; s <= STRIP_SEGMENTS; s += every) {
+      const i = s * 6;
+      points.push([(q[i] + q[i + 3]) / 2, (q[i + 1] + q[i + 4]) / 2 - LIFT, (q[i + 2] + q[i + 5]) / 2]);
+    }
+    return { path: this.pathShown, points };
   }
 
   get previewVisible(): boolean {
@@ -383,6 +445,53 @@ export class AimPreview {
         const i = (s * 2 + k) * 3;
         pos[i] = x;
         pos[i + 1] = (Number.isNaN(this.lineY) ? this.heightAt(x, z) : this.lineY) + LIFT;
+        pos[i + 2] = z;
+      }
+    }
+    this.strip.attribute.needsUpdate = true;
+  }
+
+  /** The strip along a given path: rows across the local ground-plane tangent. */
+  private layPath(path: AimPath, halfWidth: number): void {
+    const pos = this.strip.positions;
+    const q = path.xyz;
+    const last = PATH_POINTS - 1;
+    for (let s = 0; s <= STRIP_SEGMENTS; s++) {
+      const a = Math.max(0, s - 1) * 3;
+      const b = Math.min(last, s + 1) * 3;
+      const cx = q[s * 3];
+      const cy = q[s * 3 + 1];
+      const cz = q[s * 3 + 2];
+      // Across: flat in the ground plane when draped; in the air, square to
+      // the path and the eye, so the ribbon shows its full width to the camera.
+      let ax: number;
+      let ay = 0;
+      let az: number;
+      if (path.level) {
+        const tx = q[b] - q[a];
+        const ty = q[b + 1] - q[a + 1];
+        const tz = q[b + 2] - q[a + 2];
+        const ex = this.eye.x - cx;
+        const ey = this.eye.y - cy;
+        const ez = this.eye.z - cz;
+        ax = ty * ez - tz * ey;
+        ay = tz * ex - tx * ez;
+        az = tx * ey - ty * ex;
+      } else {
+        ax = -(q[b + 2] - q[a + 2]);
+        az = q[b] - q[a];
+      }
+      const al = Math.hypot(ax, ay, az) || 1;
+      ax /= al;
+      ay /= al;
+      az /= al;
+      for (let k = 0; k < 2; k++) {
+        const side = k === 0 ? -halfWidth : halfWidth;
+        const x = cx + ax * side;
+        const z = cz + az * side;
+        const i = (s * 2 + k) * 3;
+        pos[i] = x;
+        pos[i + 1] = path.level ? cy + ay * side + LIFT : this.heightAt(x, z) + LIFT;
         pos[i + 2] = z;
       }
     }
