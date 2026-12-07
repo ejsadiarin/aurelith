@@ -5,6 +5,28 @@ Newest entries are at the top. Production: <http://100.94.168.122:4180/> (sirius
 
 ---
 
+## #64 A real double jump; flight moves to backtick ✅
+
+From the owner's feedback: a second Space in the air used to take flight.
+
+- **Double jump.** Space in the air gives one air jump per airtime (`LOCOMOTION.jump.airJumps` 1, `airVelocity` 5.7 m/s). Releasing early cuts the rise, as with the ground jump.
+  - The hero does a 0.46 s front flip that turns about the hips, with a warm wind puff under the feet.
+  - The air jump resets on landing. A jump about to land still buffers, and a mantle still wins within reach.
+- **Flight on `` ` ``.** Backtick takes off from the ground or the air; pressing it again lands, and pressing it while landing resumes flight. Space never takes off now.
+  - Settings v5 moves a flight key still on H to backtick; a custom key stays. The bindings table is now one version-keyed list of moved defaults (`migrateMovedBindings`).
+  - The landing tip, the bindings label, and the smoke, climb and aim checks use backtick.
+
+**Verified:**
+- `npm run loco:metrics`: a hold jump peaks at 1.01 m. Jump + air jump makes 2 rises (a third press is ignored) and peaks at 1.88 m, never takes flight, and lands. After landing it does 2 rises again.
+- A headed run shows backtick takes off, and backtick again lands.
+- `tests/settings.test.ts`: the default, the v4 → v5 move, a custom key kept, and v3 taking both moves.
+- Gates: build, test, climb (flies with backtick), inventory, smoke, input, arts, ultimate, combat (the flight dive takes off with backtick), aim and loco all pass.
+- **Harness fix:** `arts:check` aimed with the debug cursor alone while the real mouse sat at the top of the headed window, so a real pointer event could pull the aim away (Moonfang, Cannon and Dawnbringer then missed their dummy). It now moves the real mouse onto the cursor point, as `aim:check` does.
+
+![Double-jump flip](shots/64/double-jump-flip.jpg) ![Flight on backtick](shots/64/flight-backquote.jpg)
+
+---
+
 ## #63 Tidal forms on 1 2 3 4, 5 leaves the stance, parry on the right mouse button ✅
 
 From the owner's feedback: forms 8–11 on 5–8 were a stretch from WASD.

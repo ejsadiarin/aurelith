@@ -103,14 +103,14 @@ async function main(): Promise<void> {
   };
 
   const flyAndLand = async (x: number, z: number, altitude: number): Promise<Frame> => {
-    await tap(page, 'KeyH');
+    await tap(page, 'Backquote');
     await page.keyboard.down('Space');
     let f = await frame();
     for (let i = 0; i < 400 && f.y < altitude; i++) f = await frame();
     await page.keyboard.up('Space');
     f = await glide(f, 'x', x);
     f = await glide(f, 'z', z);
-    await tap(page, 'KeyH');
+    await tap(page, 'Backquote');
     for (let i = 0; i < 600 && f.flying; i++) {
       f = await frame();
       if (TRACE && i % 5 === 0) console.log('land', f);

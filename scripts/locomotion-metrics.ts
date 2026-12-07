@@ -8,6 +8,8 @@
  *  - a 180° reversal at sprint: pivot frames and frames moving sideways
  *    relative to facing (must be ≤ 2)
  *  - jump phases: anticipation, airborne, landing squash
+ *  - #64 double jump: a second Space in the air rises again (higher apex), a
+ *    third does nothing, it never takes flight, and it resets on landing
  *  - dash: lunge frames
  *  - foot slide per gait (#11 Part B): planted toe-ball drift per stance, ≤ 3 cm median
  *
@@ -25,6 +27,7 @@ interface Sample {
   pivoting: boolean;
   airborne: boolean;
   jumpHeight: number;
+  flying: boolean;
   windup: number;
   squash: number;
   dashing: boolean;
@@ -59,7 +62,7 @@ async function main(): Promise<void> {
             await __a.step(1, { render: false });
             const l = __a.state().locomotion;
             out.push({ speed: l.speed, vx: l.vx, vz: l.vz, facing: l.facing, gait: l.gait, pivoting: l.pivoting,
-              airborne: l.airborne, jumpHeight: l.jumpHeight, windup: l.windup, squash: l.squash, dashing: l.dashing });
+              airborne: l.airborne, jumpHeight: l.jumpHeight, windup: l.windup, squash: l.squash, dashing: l.dashing, flying: l.flying });
           }
           return out;
         })()`,
@@ -141,6 +144,47 @@ async function main(): Promise<void> {
     const tapApex = Math.max(...tap.map((s) => s.jumpHeight));
     console.log(`variable height: tap apex ${tapApex.toFixed(2)} m vs hold ${apex.toFixed(2)} m`);
     if (!(tapApex < apex * 0.85)) fail('a short tap did not jump lower');
+
+    // ---- #64 double jump -----------------------------------------------------
+    /** Separate upward pushes: frames where the height turns from falling/holding to rising. */
+    const rises = (samples: Sample[]): number => {
+      let count = 0;
+      let rising = false;
+      for (let i = 1; i < samples.length; i++) {
+        const up = samples[i].jumpHeight > samples[i - 1].jumpHeight + 0.004;
+        if (up && !rising) count++;
+        rising = up;
+      }
+      return count;
+    };
+    const doubleJump = async (): Promise<Sample[]> => {
+      await page.keyboard.down('Space');
+      const a = await record(24);
+      await page.keyboard.up('Space');
+      const b = await record(2);
+      await page.keyboard.down('Space');
+      const c = await record(18);
+      await page.keyboard.up('Space');
+      const d = await record(4);
+      await page.keyboard.press('Space'); // a third press: no more air jumps
+      const e = await record(90);
+      return [...a, ...b, ...c, ...d, ...e];
+    };
+    await record(20);
+    const dj = await doubleJump();
+    const djApex = Math.max(...dj.map((s) => s.jumpHeight));
+    const djRises = rises(dj);
+    const flew = dj.some((s) => s.flying);
+    const landed = !dj[dj.length - 1].airborne;
+    await record(20);
+    const again = await doubleJump();
+    const againRises = rises(again);
+    console.log(`double jump: ${djRises} rises (third press ignored), apex ${djApex.toFixed(2)} m vs single ${apex.toFixed(2)} m, flew ${flew}, landed ${landed}; after landing ${againRises} rises again`);
+    if (djRises !== 2) fail(`double jump: ${djRises} rises (want 2: jump + one air jump)`);
+    if (!(djApex > apex * 1.25)) fail(`double jump apex ${djApex.toFixed(2)} m not above the single jump's ${apex.toFixed(2)} m`);
+    if (flew) fail('a double jump took flight');
+    if (!landed) fail('did not land after the double jump');
+    if (againRises !== 2) fail(`after landing the double jump did not reset (${againRises} rises)`);
 
     // ---- dash --------------------------------------------------------------
     await page.keyboard.press('ShiftLeft');

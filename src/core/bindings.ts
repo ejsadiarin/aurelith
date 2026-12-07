@@ -10,7 +10,8 @@
  *
  * #57: 7 skill slots on Q E R F Z X C and 3 buff slots on 1 2 3 (what each
  * holds is the loadout, `src/game/loadout.ts`); interact G, Ultimate T,
- * Training panel Y, flight H (a double jump still takes off), dive N.
+ * Training panel Y, dive N. #64: flight on ` (press again to land); Space in
+ * the air is a double jump.
  * #63: parry on the right mouse button. Mouse buttons bind as `Mouse2`
  * (right), `Mouse3` / `Mouse4` (back / forward).
  */
@@ -117,7 +118,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'jump', label: 'Jump · rise in flight', group: 'Movement', context: 'always', defaultCode: 'Space' },
   { id: 'dash', label: 'Dash · hold to sprint', group: 'Movement', context: 'always', defaultCode: 'ShiftLeft' },
   { id: 'walk', label: 'Walk (hold)', group: 'Movement', context: 'always', defaultCode: 'ControlLeft' },
-  { id: 'flight', label: 'Take flight / land (or double jump)', group: 'Movement', context: 'field', defaultCode: 'KeyH' },
+  { id: 'flight', label: 'Take flight / land', group: 'Movement', context: 'field', defaultCode: 'Backquote' },
   { id: 'descend', label: 'Dive in flight (Ctrl too)', group: 'Movement', context: 'always', defaultCode: 'KeyN' },
   { id: 'interact', label: 'Interact', group: 'Movement', context: 'field', defaultCode: 'KeyG' },
   // #15 action verbs. Tab and the middle mouse button always lock on too.
@@ -191,23 +192,25 @@ export function mouseCode(button: number): string {
 export const TIDAL_RELEASE = -1;
 
 /**
- * #63 (settings v4): defaults that moved. A saved binding still on the old
- * default moves to the new one; a key the player chose stays.
+ * Defaults that moved after #57, by the settings version that moved them
+ * (#63 → v4, #64 → v5). A saved binding still on the old default moves to the
+ * new one; a key the player chose stays.
  */
-const MOVED_V4: Partial<Record<ActionId, [string, string]>> = {
-  // Parry first: it leaves Digit4 before the last form takes it.
-  parry: ['Digit4', 'Mouse2'],
-  tidal7: ['Digit5', 'Digit1'],
-  tidal8: ['Digit6', 'Digit2'],
-  tidal9: ['Digit7', 'Digit3'],
-  tidal10: ['Digit8', 'Digit4'],
-};
+const MOVED_DEFAULTS: Array<[version: number, action: ActionId, from: string, to: string]> = [
+  // Parry first: it leaves Digit4 before the last Tidal form takes it.
+  [4, 'parry', 'Digit4', 'Mouse2'],
+  [4, 'tidal7', 'Digit5', 'Digit1'],
+  [4, 'tidal8', 'Digit6', 'Digit2'],
+  [4, 'tidal9', 'Digit7', 'Digit3'],
+  [4, 'tidal10', 'Digit8', 'Digit4'],
+  [5, 'flight', 'KeyH', 'Backquote'],
+];
 
-/** v3 → v4 bindings (#63). Clashes with the moved defaults swap, so nothing is bound twice. */
-export function migrateBindingsV4(raw: unknown): Record<ActionId, string> {
+/** Settings saved at `version` (≥ 3) → today's bindings. Clashes swap, so nothing is bound twice. */
+export function migrateMovedBindings(raw: unknown, version: number): Record<ActionId, string> {
   let out = sanitizeBindings(raw);
-  for (const [id, [from, to]] of Object.entries(MOVED_V4) as Array<[ActionId, [string, string]]>) {
-    if (out[id] === from) out = rebind(out, id, to).bindings;
+  for (const [since, id, from, to] of MOVED_DEFAULTS) {
+    if (version < since && out[id] === from) out = rebind(out, id, to).bindings;
   }
   return out;
 }

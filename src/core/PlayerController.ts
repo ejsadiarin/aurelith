@@ -3,13 +3,17 @@ import { HERO_CLASSES } from '../game/classes';
 import { BASE_MOVE_SPEED } from '../game/Pilgrim';
 import { LOCOMOTION, LocomotionModel, arrivalSpeed, canMantle, mantleDuration, mantlePose, timeToLand } from '../game/Locomotion';
 import { Afterimages } from '../visuals/Afterimages';
-import { PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, distanceXZ, dampAngle } from './GameSupport';
+import { PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, distanceXZ, dampAngle, smoothstep } from './GameSupport';
 import { boundaryPush } from '../world/bounds';
 import { CameraDirector } from './CameraDirector';
 
 const _push = [0, 0];
 const _intent = { dirX: 0, dirZ: 0, magnitude: 0 };
 const _landAt = new THREE.Vector3();
+const _airJumpAt = new THREE.Vector3();
+const _flipCentre = new THREE.Vector3();
+/** Height (m) the double jump's flip turns about. */
+const FLIP_PIVOT = 0.95;
 const _moved = new THREE.Vector3();
 const _pose = { rise: 0, forward: 0 };
 
@@ -341,6 +345,8 @@ export class PlayerController extends CameraDirector {
 
   protected land(ground: number): void {
     const fall = Math.max(0, -this.jumpVelocity);
+    this.airJumpsUsed = 0;
+    this.airFlip = -1;
     this.airborne = false;
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
@@ -395,12 +401,26 @@ export class PlayerController extends CameraDirector {
     const pitchTarget = jumpLean + flightLean + accelLean + slopeLean;
     this.bodyPitchVelocity += (-(this.bodyPitch - pitchTarget) * 150 - this.bodyPitchVelocity * 17) * dt;
     this.bodyPitch += this.bodyPitchVelocity * dt;
-    this.mage.root.rotation.x = this.bodyPitch;
+    // #64: the double jump's front flip rides on top of the lean (eased, one turn).
+    let flip = 0;
+    if (this.airFlip >= 0) {
+      this.airFlip = this.airborne ? this.airFlip + dt / LOCOMOTION.jump.flipTime : 1;
+      if (this.airFlip >= 1) this.airFlip = -1;
+      else flip = smoothstep(this.airFlip) * Math.PI * 2;
+    }
+    this.mage.root.rotation.x = this.bodyPitch + flip;
     const turnBank = grounded
       ? THREE.MathUtils.clamp(-this.loco.angularVelocity * this.loco.speed * 0.012, -0.21, 0.21)
       : 0;
     this.bodyRoll = THREE.MathUtils.damp(this.bodyRoll, this.flightBank * this.flightAmount + turnBank, 7.5, dt);
     this.mage.root.rotation.z = this.bodyRoll;
+    if (flip !== 0) {
+      // Turn about the body's middle, not the feet: shift the root so the hips stay put.
+      _flipCentre.set(0, FLIP_PIVOT, 0).applyEuler(this.mage.root.rotation);
+      this.mage.root.position.x -= _flipCentre.x;
+      this.mage.root.position.y += FLIP_PIVOT - _flipCentre.y;
+      this.mage.root.position.z -= _flipCentre.z;
+    }
 
     // Anticipation crouch and landing squash on a spring.
     const squashTarget = this.jumpWindup > 0 ? 0.1 : 0;
@@ -486,7 +506,8 @@ export class PlayerController extends CameraDirector {
         this.jumpBuffer = LOCOMOTION.jump.buffer;
         return;
       }
-      this.enterFlight(true);
+      // #64: a second press in the air is a real double jump (flight has its own key).
+      this.airJump();
       return;
     }
     if (this.jumpWindup > 0) return;
@@ -495,7 +516,28 @@ export class PlayerController extends CameraDirector {
     else this.jumpWindup = LOCOMOTION.jump.anticipation;
   }
 
+  /** #64: the double jump: one fresh rise per airtime, with a front flip. */
+  protected airJump(): void {
+    if (this.airJumpsUsed >= LOCOMOTION.jump.airJumps) return;
+    this.airJumpsUsed++;
+    this.airborne = true;
+    this.jumpFromY = this.airY;
+    this.jumpVelocity = LOCOMOTION.jump.airVelocity;
+    this.jumpCut = false;
+    this.jumpCutAllowed = this.held('jump');
+    this.coyoteTimer = 0;
+    this.jumpBuffer = 0;
+    this.airFlip = 0;
+    this.landSquashVelocity -= 1.1;
+    // A puff of wind under the feet instead of dust.
+    _airJumpAt.set(this.playerPos.x, this.airY + 0.1, this.playerPos.z);
+    this.vfx.flightBurst(_airJumpAt.clone(), 0xfff0c8, 0.55);
+    this.vfx.jumpDust(_airJumpAt.clone(), 0xfff3d6, 0.5);
+    this.audio.jump();
+  }
+
   protected launchJump(): void {
+    this.airJumpsUsed = 0;
     const ground = this.groundHere();
     this.airborne = true;
     this.airY = Math.max(this.playerPos.y, ground);
@@ -632,7 +674,7 @@ export class PlayerController extends CameraDirector {
     this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
     this.vfx.flightLand(this.playerPos.clone(), FLIGHT_COLOR);
     this.audio.jump();
-    this.ui.showTutorial(`The wind sets you down. Double jump or press ${this.keyOf('flight')} to take flight again.`, 3600);
+    this.ui.showTutorial(`The wind sets you down. Press ${this.keyOf('flight')} to take flight again.`, 3600);
     this.showPlayerStatus('TOUCHED DOWN');
   }
 

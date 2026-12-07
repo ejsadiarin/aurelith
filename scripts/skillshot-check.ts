@@ -319,7 +319,7 @@ async function main(): Promise<void> {
       // Flight: take wing, rise, aim Hollow Purple.
       await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); })()`);
       await step(10, true);
-      await page.keyboard.press('KeyH');
+      await page.keyboard.press('Backquote');
       await page.keyboard.down('Space');
       await step(90, true);
       await page.keyboard.up('Space');
@@ -331,7 +331,7 @@ async function main(): Promise<void> {
       const f = await drape();
       await page.screenshot({ path: 'docs/shots/56/flight-purple.jpg', type: 'jpeg', quality: 70 });
       await page.keyboard.press('Escape');
-      await page.keyboard.press('KeyH');
+      await page.keyboard.press('Backquote');
       await step(120);
       if (!f) fail('flight: no preview sample');
       else {

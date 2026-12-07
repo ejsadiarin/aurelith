@@ -157,6 +157,10 @@ export class GameBase {
   protected coyoteTimer = 0;
   protected jumpCut = false;
   protected jumpCutAllowed = false;
+  /** #64: air jumps spent since the last landing. */
+  protected airJumpsUsed = 0;
+  /** #64: the double jump's flip progress 0–1, or −1 when not flipping. */
+  protected airFlip = -1;
   protected sprintHold = 0;
   protected groundGrade = 0;
   protected landSquash = 0;

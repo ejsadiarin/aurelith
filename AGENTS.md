@@ -231,7 +231,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   `craterRadius` carve formations (on a top: straight down); `DestructionOptions.tunnel` bores along a path.
 - Climbing (#53): `npm run climb:check` (production preview, real keys, fixed steps): W + Space up the Training slab's
   terraces (jump + ledge mantle, `LOCOMOTION.mantle`: lips ≤ 2.5 m over the take-off) onto the crown and 3 s standing
-  (drift < 5 cm); flight (F, Space, W, F) lands on the slab top, on a Cleave-cut stump and on a valley spire's crown.
+  (drift < 5 cm); flight (`, Space, W, `; #64) lands on the slab top, on a Cleave-cut stump and on a valley spire's crown.
   `World.groundAt` has no height cap (tops stand 20+ m over the terrain); flight's ground is `groundAt` too.
   `__aurelith.teleport(x, z, y)` drops onto the surface below `y`. Shot → `docs/shots/53/`. `tests/mantle.test.ts`.
 - Lighting (#19): `npm run lighting:shots` (production preview, GPU, 1440×900, fps cap off): the start, three shrines
@@ -330,6 +330,10 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Tidal keys + parry (#63): `COMBAT_ONLY=parry,tidal,bindings npm run combat:check`. Forms on Q E R F Z X C 1 2 3 4, `tidalRelease` on 5,
   parry on the right mouse button (`Mouse2`; mouse buttons 2–4 bind as `Mouse<n>`, dispatched through `InputController.pressAction`).
   Settings v4 migrates old defaults (`migrateBindingsV4`). Shot → `docs/shots/63/`.
+- Double jump + flight key (#64): `npm run loco:metrics` checks the double jump (2 rises, a third press ignored, apex above
+  the single jump's, never takes flight, resets on landing; `LOCOMOTION.jump.airJumps/airVelocity/flipTime`, the front flip turns
+  about the hips). Flight is on Backquote (`` ` ``, press again to land); settings v5 moves a flight key still on H.
+  Shots → `docs/shots/64/`.
 - **Training Grounds (`?play=1&training=1`) is the canonical place to verify combat tickets.**
   Spawn dummies, toggle rules and read the DPS meter through the debug API (below). The smoke
   test also enters the Grounds from the title button, hits every dummy type, checks the hitbox

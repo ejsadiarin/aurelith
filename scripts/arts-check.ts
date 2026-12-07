@@ -96,6 +96,14 @@ async function main(): Promise<void> {
     await page.mouse.move(640, 40);
     return hero();
   };
+  /**
+   * Aim at a world point: the debug hook and the real mouse together, so a
+   * stray pointer event on the headed window can't pull the aim elsewhere.
+   */
+  const cursor = async (args: string): Promise<void> => {
+    const at = await debug<{ clientX: number; clientY: number } | null>(page, `__a.aim.cursor(${args})`);
+    if (at) await page.mouse.move(at.clientX, at.clientY);
+  };
   /** Hold a key for `frames` fixed steps (real keydown/keyup). */
   const holdKey = async (key: string, frames: number): Promise<void> => {
     await page.keyboard.down(key);
@@ -112,12 +120,12 @@ async function main(): Promise<void> {
       const P = await enter('mage');
       await debug(page, `(__a.loadout.reset(), __a.training.spawn('sentinel', ${P.x}, ${P.z - 10}))`);
       await step(4);
-      await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 10})`);
+      await cursor(`${P.x}, ${P.z - 10}`);
       // #57: a fresh loadout: Q E R F Z X C cast the 7 skills, 1 2 3 the buffs.
       const expected: Array<[string, string]> = [['KeyQ', 'starfall'], ['KeyE', 'zoltraak'], ['KeyR', 'purple'], ['KeyF', 'rasengan'], ['KeyZ', 'cleave'], ['KeyX', 'thunder'], ['KeyC', 'nova'], ['Digit1', 'ward'], ['Digit2', 'mend'], ['Digit3', 'breath']];
       const misses: string[] = [];
       for (const [code, art] of expected) {
-        await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 10})`);
+        await cursor(`${P.x}, ${P.z - 10}`);
         const before = (await debug<{ lastCast: { time: number } | null }>(page, '__a.aim.state()')).lastCast?.time ?? -1;
         await holdKey(code, 8);
         await step(4);
@@ -148,7 +156,7 @@ async function main(): Promise<void> {
       await step(6);
       const after = await debug<string[]>(page, '__a.loadout.get()');
       const slotArt = await page.$eval('.mythic-slot[data-slot="0"]', (el) => (el as HTMLElement).dataset.spell);
-      await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 10})`);
+      await cursor(`${P.x}, ${P.z - 10}`);
       await holdKey('KeyQ', 10);
       await step(40);
       const second = await debug<{ lastCast: { id: string } | null }>(page, '__a.aim.state()');
@@ -200,7 +208,7 @@ async function main(): Promise<void> {
         const eye = art === 'moonfang' || art === 'cannon' ? [P.x + 11, P.y + 7, P.z + 9] : [P.x + 9, P.y + 6, P.z + 10];
         const look = [P.x, P.y + 2, P.z - 10];
         await debug(page, `__a.camera({ x: ${eye[0]}, y: ${eye[1]}, z: ${eye[2]} }, { x: ${look[0]}, y: ${look[1]}, z: ${look[2]} })`);
-        await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 16})`);
+        await cursor(`${P.x}, ${P.z - 16}`);
         const frames: Buffer[] = [];
         const beats: Buffer[] = [];
         // Anticipation: the charge (charge arts held for real) or the windup.
@@ -375,14 +383,14 @@ async function main(): Promise<void> {
       await debug(page, '__a.training.reset()');
       await step(4);
       const edits0 = await debug<number>(page, '__a.terrain.edits().length');
-      await debug(page, `__a.aim.cursor(${P.x - 14}, ${P.z - 20})`);
+      await cursor(`${P.x - 14}, ${P.z - 20}`);
       await debug(page, `__a.cast('cannon', { target: { x: ${P.x - 14}, z: ${P.z - 20} }, charge: 1 })`);
       await step(30);
       const yaw0 = (await arts()).cannon?.yaw ?? 0;
-      await debug(page, `__a.aim.cursor(${P.x + 14}, ${P.z - 20})`);
+      await cursor(`${P.x + 14}, ${P.z - 20}`);
       for (let f = 0; f < 60; f++) {
         await step(2);
-        await debug(page, `__a.aim.cursor(${P.x + 14}, ${P.z - 20})`);
+        await cursor(`${P.x + 14}, ${P.z - 20}`);
       }
       const yaw1 = (await arts()).cannon?.yaw ?? yaw0;
       await step(120);
@@ -402,7 +410,7 @@ async function main(): Promise<void> {
         const dummy = { x: P.x, z: P.z - 9 };
         await debug(page, `(__a.training.spawn('sentinel', ${dummy.x}, ${dummy.z}), __a.training.resetStats())`);
         await step(4);
-        await debug(page, `__a.aim.cursor(${dummy.x}, ${dummy.z})`);
+        await cursor(`${dummy.x}, ${dummy.z}`);
         const charge = id === 'cannon' || id === 'dawnbringer' ? 0.5 : 0.42;
         await debug(page, `__a.cast('${id}', { target: { x: ${dummy.x}, z: ${dummy.z} }, charge: ${charge}${id === 'cleave' ? `, path: [{ x: ${dummy.x - 5}, z: ${dummy.z} }, { x: ${dummy.x + 5}, z: ${dummy.z} }]` : ''} })`);
         await step(300, false);

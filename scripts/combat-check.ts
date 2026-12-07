@@ -420,7 +420,7 @@ async function main(): Promise<void> {
     if (want('dive')) {
       const P = await enter('mage', { cooldowns: true, frozen: true });
       const id = await spawn('sentinel', P.x, P.z - 12);
-      await page.keyboard.press('h');
+      await page.keyboard.press('Backquote');
       await step(70);
       const up = await hero();
       await debug(page, `__a.verbs.lock(${id})`);

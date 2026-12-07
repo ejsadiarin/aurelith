@@ -60,6 +60,12 @@ export const LOCOMOTION = {
     heavyLanding: 6,
     /** A drop larger than this while grounded becomes a fall. */
     ledgeDrop: 0.45,
+    /** #64: jumps allowed in the air before landing (the double jump). */
+    airJumps: 1,
+    /** Upward speed an air jump sets (a little under the ground jump's). */
+    airVelocity: 5.7,
+    /** The air jump's front flip, seconds. */
+    flipTime: 0.46,
   },
   dash: {
     distance: 3.4,

@@ -482,7 +482,7 @@ async function main(): Promise<void> {
     if (ran.speed < 4) throw new Error(`hero did not run (speed ${ran.speed})`);
     if (!hopped.airborne) throw new Error('jump did not leave the ground');
     if (!dashed.dashing) throw new Error('dash did not trigger');
-    await tpage.keyboard.press('KeyH');
+    await tpage.keyboard.press('Backquote');
     await debug(tpage, `(async () => { await __a.step(20); })()`);
     await tpage.keyboard.down('KeyW');
     await tpage.keyboard.down('KeyD');
@@ -492,7 +492,7 @@ async function main(): Promise<void> {
     );
     await tpage.keyboard.up('KeyW');
     await tpage.keyboard.up('KeyD');
-    await tpage.keyboard.press('KeyH');
+    await tpage.keyboard.press('Backquote');
     const landed = await debug<{ flying: boolean; frames: number; mode: string }>(
       tpage,
       `(async () => { let f = 0; while (__a.state().locomotion.flying && f < 600) { await __a.step(10); f += 10; } const s = __a.state(); __a.resume(); return { flying: s.locomotion.flying, frames: f, mode: s.mode }; })()`,

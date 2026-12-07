@@ -162,7 +162,7 @@ describe('cast mode (#54)', () => {
     expect(defaultSettings().controls.castMode).toBe('click');
     const v1 = { ...defaultSettings(), version: 1, controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
     expect(sanitizeSettings(v1).controls.castMode).toBe('click');
-    expect(sanitizeSettings(v1).version).toBe(4);
+    expect(sanitizeSettings(v1).version).toBe(5);
     const quick = { ...v1, controls: { ...v1.controls, castMode: 'quick' } };
     expect(sanitizeSettings(quick).controls.castMode).toBe('quick');
     const v2 = { ...defaultSettings(), controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
@@ -188,7 +188,7 @@ describe('#57 key layout', () => {
     expect(m.skill1).toBe('Mouse2');
     const v2 = sanitizeSettings({ version: 2, controls: { bindings: { thunder: 'KeyU' } } });
     expect(v2.controls.bindings.skill6).toBe('KeyU');
-    expect(v2.version).toBe(4);
+    expect(v2.version).toBe(5);
   });
 });
 
@@ -218,5 +218,20 @@ describe('#63 Tidal keys and parry', () => {
     expect(custom.tidal8).toBe('Numpad2');
     expect(custom.tidal7).toBe('Digit1');
     for (const a of ACTIONS) expect(conflicts(custom, a.id, custom[a.id]), a.id).toEqual([]);
+  });
+});
+
+describe('#64 flight key', () => {
+  it('flight is on backquote; v4 settings still on H move, a custom key stays', () => {
+    expect(DEFAULT_BINDINGS.flight).toBe('Backquote');
+    expect(keyLabel('Backquote')).toBe('`');
+    const v4 = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH' } } });
+    expect(v4.controls.bindings.flight).toBe('Backquote');
+    expect(v4.version).toBe(5);
+    const custom = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyU' } } });
+    expect(custom.controls.bindings.flight).toBe('KeyU');
+    // v3 saves take both moves (Tidal/parry and flight).
+    const v3 = sanitizeSettings({ version: 3, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH', parry: 'Digit4', tidal10: 'Digit8' } } });
+    expect(v3.controls.bindings).toEqual(DEFAULT_BINDINGS);
   });
 });
