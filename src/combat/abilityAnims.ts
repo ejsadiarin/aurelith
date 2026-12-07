@@ -30,6 +30,8 @@ export type ActionId =
   | 'backflip'
   | 'blink'
   | 'parry'
+  | 'parry_ward'
+  | 'parry_sweep'
   | 'launcher'
   | 'slam'
   | 'burst'
@@ -130,6 +132,9 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   blink: upper('Sword_Block', 0.1, 0.02, 0.08, 0.16, { speed: 1.6 }),
   // Parry: the guard snapped up.
   parry: upper('Sword_Block', 0.12, 0.04, 0.18, 0.2, { speed: 1.5 }),
+  // #65: the mage throws an open palm up for the rune ward; the ranger sweeps the bow limb across.
+  parry_ward: upper('Spell_Simple_Shoot', 0.1, 0.04, 0.18, 0.2, { speed: 1.7 }),
+  parry_sweep: upper('Sword_Regular_A', 0.1, 0.04, 0.16, 0.2, { smear: true, speed: 1.8 }),
   // Launcher: a rising uppercut.
   launcher: full('Sword_Regular_C', 0.2, 0.1, 0.12, 0.22, { smear: true, speed: 1.6 }),
   // Combo finishers: overhead slam (craters), starburst, charged pierce.

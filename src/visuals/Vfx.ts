@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { VfxKit } from './vfx/kit/VfxKit';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
+import * as ParryArts from './vfx/arts/parry';
+import type { ParryVfx } from '../combat/parryStyles';
 import { createVfxTextures, VfxTextures } from './vfx/textures';
 import { Particle, ParticleField, ShardField } from './vfx/Particles';
 
@@ -48,6 +50,7 @@ const WARD_CENTER_Y = 0.95;
 const _col = new THREE.Color();
 const _col2 = new THREE.Color();
 const _v = new THREE.Vector3();
+const _parryAt = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -4444,6 +4447,21 @@ export class SpellVfx {
       normal: _v,
     });
     if (kind === 'rasengan' && charged) this.streakBurst(from, AZURE, 1.2, 7);
+  }
+
+  /** #65: the class guard as the parry window opens (`at` feet, `dir` the guarded direction). */
+  parryGuard(style: ParryVfx, at: THREE.Vector3, dir: THREE.Vector3): void {
+    if (this.disposed) return;
+    ParryArts.parryGuard(this.kit, style, at, dir);
+  }
+
+  /** #65: the class break: the blow turned aside, with a spark burst in the class colour. */
+  parryBreak(style: ParryVfx, at: THREE.Vector3, dir: THREE.Vector3, spark: number): void {
+    if (this.disposed) return;
+    ParryArts.parryBreak(this.kit, style, at, dir);
+    const p = _parryAt.set(at.x + dir.x * 0.9, at.y + 1.25, at.z + dir.z * 0.9);
+    this.spawnFlash(p.x, p.y, p.z, spark, 0.4, style === 'shield' ? 2.2 : 1.6, 0.22, 'star', 1, 1, 0.95);
+    this.streakBurst(p, spark, style === 'shield' ? 1.25 : 0.95, style === 'shield' ? 16 : 11);
   }
 
   /** Harness (#62): the orbs in flight, where they are and how far through. */

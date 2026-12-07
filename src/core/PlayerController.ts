@@ -698,6 +698,11 @@ export class PlayerController extends CameraDirector {
     this.resolveVertical(this.groundHere(), dt);
     const heading = Math.atan2(dash.to.x - dash.from.x, dash.to.z - dash.from.z);
     if (!dash.keepFacing) this.playerFacing = heading;
+    if (dash.quiet) {
+      // #65: a parry's shove/skid: the body moves, no trail, ghosts or carry.
+      if (u >= 1) this.dash = null;
+      return 0;
+    }
     this.dashEmit -= dt;
     if (this.dashEmit <= 0 && u < 0.92) {
       this.dashEmit = 0.045;

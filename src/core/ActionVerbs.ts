@@ -1,3 +1,4 @@
+import { PARRY_STYLES, type ParryVfx } from '../combat/parryStyles';
 import * as THREE from 'three';
 import { COMBOS, COMBO_TUNING, ComboTracker, type ComboFire } from '../combat/Combo';
 import { LOCK_BREAK, cycleLockTarget, pickLockTarget, type LockCandidate } from '../combat/Targeting';
@@ -53,7 +54,7 @@ export interface VerbsSnapshot {
   last: { kind: string; index: number; charged: boolean; finisher: boolean } | null;
   dodge: { cooldown: number; iframes: number; age: number; perfects: number; dodges: number };
   witch: number;
-  parry: { window: number; cooldown: number; parries: number };
+  parry: { window: number; cooldown: number; parries: number; style: ParryVfx | null };
   critArmed: boolean;
   air: { target: number | null; hits: number; launches: number; slams: number };
   dives: number;
@@ -79,6 +80,8 @@ export class ActionVerbs extends AttackMove {
   private parryWindowTimer = 0;
   private parryCooldown = 0;
   protected parryCount = 0;
+  /** #65: the last parry's VFX style (harness). */
+  protected lastParryVfx: ParryVfx | null = null;
 
   private sinceJumpPress = Number.POSITIVE_INFINITY;
   /** Seconds the buffered launcher stays armed (Space + attack, #15). */
@@ -375,7 +378,11 @@ export class ActionVerbs extends AttackMove {
     if (!this.mage.tryCancelAction()) return;
     this.parryWindowTimer = VERBS.parryWindow;
     this.parryCooldown = VERBS.parryCooldown;
-    this.mage.perform('parry');
+    // #65: each class guards its own way (pose + guard visual), from `PARRY_STYLES`.
+    const style = PARRY_STYLES[pilgrim.classId];
+    this.mage.perform(style.anim);
+    this.vfx.parryGuard(style.vfx, this.playerPos, this.guardDirection(_w));
+    this.lastParryVfx = style.vfx;
     this.combatTimer = Math.max(this.combatTimer, 3);
   }
 
@@ -396,11 +403,30 @@ export class ActionVerbs extends AttackMove {
     } else {
       this.feedback?.impact('parry', _v.copy(this.playerPos).setY(this.playerPos.y + 1.2).clone());
     }
-    this.vfx.impact(_v.set(this.playerPos.x + dir.x * 0.9, this.playerPos.y + 1.3, this.playerPos.z + dir.z * 0.9), 0xfff1c8, 0.8);
-    this.vfx.streakBurst(_v, 0xffe2a0, 0.9, 10);
-    this.audio.parry();
-    this.showPlayerStatus('PARRY');
+    // #65: the class break (rune flare / shield flash / crossing gust), its cue,
+    // and its body move: the warrior shoves into the attacker, the ranger skids clear.
+    const style = PARRY_STYLES[pilgrim.classId];
+    this.playerFacing = Math.atan2(dir.x, dir.z);
+    this.vfx.parryBreak(style.vfx, this.playerPos, dir, style.spark);
+    this.audio.parry(style.cue);
+    if (style.shake > 0) this.shake(style.shake, 0.32);
+    if (style.move !== 0 && !this.dash && !this.flight.active) {
+      const to = this.playerPos.clone().addScaledVector(dir, style.move);
+      this.dash = { from: this.playerPos.clone(), to, t: 0, dur: 0.16, keepFacing: true, quiet: true };
+    }
+    this.lastParryVfx = style.vfx;
+    this.showPlayerStatus(style.label);
     this.ui.updateVitals(pilgrim, true);
+  }
+
+  /** The direction a guard faces: the locked target if any, else where the hero faces. */
+  private guardDirection(out: THREE.Vector3): THREE.Vector3 {
+    const target = this.lockTarget?.alive ? this.lockTarget : null;
+    if (target) {
+      out.set(target.pos.x - this.playerPos.x, 0, target.pos.z - this.playerPos.z);
+      if (out.lengthSq() > 1e-4) return out.normalize();
+    }
+    return out.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
   }
 
   // ---- attacks ------------------------------------------------------------
@@ -802,7 +828,7 @@ export class ActionVerbs extends AttackMove {
         dodges: this.dodgeCount,
       },
       witch: this.witchTimer,
-      parry: { window: this.parryWindowTimer, cooldown: this.parryCooldown, parries: this.parryCount },
+      parry: { window: this.parryWindowTimer, cooldown: this.parryCooldown, parries: this.parryCount, style: this.lastParryVfx },
       critArmed: this.critArmed,
       air: { target: this.airTarget?.id ?? null, hits: this.airHits, launches: this.launches, slams: this.slams },
       dives: this.dives,

@@ -9,7 +9,9 @@
  *  - a perfect dodge (Alt within 0.12 s of a Striker blow) starts witch time:
  *    the world runs at 0.3× while the hero runs at 1×, next blow crits; a late
  *    dodge is not perfect
- *  - a parry (right mouse button since #63; 4, R before) staggers the Striker (2 s, poise broken)
+ *  - a parry (right mouse button since #63; 4, R before) staggers the Striker (2 s, poise broken);
+ *    #65: per class (shield / arcane / wind guard + break), no shader links, a contact sheet,
+ *    and 50 parries keep the GPU resources flat
  *  - #63 Tidal keys: in the stance 1 2 3 4 cast forms 8–11, the right button
  *    still parries, 5 releases; outside it 1 is the buff slot again
  *  - a Bulwark's poise break staggers it (visible, 1.3× damage taken)
@@ -30,7 +32,7 @@ interface Verbs {
   last: { kind: string; index: number; charged: boolean; finisher: boolean } | null;
   dodge: { cooldown: number; iframes: number; age: number; perfects: number; dodges: number };
   witch: number;
-  parry: { window: number; cooldown: number; parries: number };
+  parry: { window: number; cooldown: number; parries: number; style: string | null };
   critArmed: boolean;
   air: { target: number | null; hits: number; launches: number; slams: number };
   dives: number;
@@ -97,6 +99,12 @@ async function main(): Promise<void> {
   };
 
   try {
+    // #65: count shader links (a parry must not compile anything).
+    await page.addInitScript(`{
+      window.__links = 0;
+      const link = WebGL2RenderingContext.prototype.linkProgram;
+      WebGL2RenderingContext.prototype.linkProgram = function (p) { window.__links++; return link.call(this, p); };
+    }`);
     await openGame(page, url, 'play=1&training=1&seed=11&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
 
@@ -377,24 +385,83 @@ async function main(): Promise<void> {
       void statsBefore;
     }
     if (want('parry')) {
-      const P = await enter('warrior', { cooldowns: true, frozen: false });
-      const id = await striker(P);
-      await untilWindup(id, 0.1);
-      // #63: parry is the right mouse button (a real press on the canvas).
-      await page.mouse.move(640, 300);
-      await page.mouse.down({ button: 'right' });
-      await page.mouse.up({ button: 'right' });
-      const frames: Buffer[] = [];
-      for (let f = 0; f < 24; f++) {
-        await step(1);
-        if (f % 2 === 0) frames.push(await frame());
+      // #65: every class parries the Striker with the right button, each with its own guard
+      // and break; one contact sheet row per class (raise · guard · break · after).
+      mkdirSync('docs/shots/65', { recursive: true });
+      const STYLE: Record<string, string> = { warrior: 'shield', mage: 'arcane', ranger: 'wind' };
+      const rows: Buffer[] = [];
+      const tile = async (): Promise<Buffer> =>
+        sharp(await page.screenshot({ type: 'png', clip: { x: 200, y: 75, width: 880, height: 660 } })).resize(320, 240).png().toBuffer();
+      for (const cls of ['warrior', 'mage', 'ranger']) {
+        const P = await enter(cls, { cooldowns: true, frozen: false });
+        const id = await striker(P);
+        await debug(page, `__a.camera({ x: ${P.x + 3.6}, y: ${P.y + 2.6}, z: ${P.z + 4.2} }, { x: ${P.x}, y: ${P.y + 1.1}, z: ${P.z - 2} })`);
+        // Early in the 0.18 s window, so the guard shows before the blow lands.
+        await untilWindup(id, 0.15);
+        const links0 = await debug<number>(page, 'window.__links ?? 0');
+        const parries0 = (await verbs()).parry.parries;
+        const start = await hero();
+        await page.mouse.move(640, 300);
+        await page.mouse.down({ button: 'right' });
+        await page.mouse.up({ button: 'right' });
+        const beats: Buffer[] = [];
+        const frames: Buffer[] = [];
+        await step(2);
+        beats.push(await tile());
+        await step(4);
+        beats.push(await tile());
+        let parried = -1;
+        for (let f = 0; f < 30; f++) {
+          await step(1);
+          if (f % 2 === 0) frames.push(await frame());
+          if (parried < 0 && (await verbs()).parry.parries > parries0) parried = f;
+          // After the shared ink impact frame, so the class break shows.
+          if (parried >= 0 && f === parried + 6) beats.push(await tile());
+        }
+        await step(10);
+        beats.push(await tile());
+        const links = (await debug<number>(page, 'window.__links ?? 0')) - links0;
+        const v = await verbs();
+        const fo = await foe(id);
+        const end = await hero();
+        await debug(page, '__a.clearCamera()');
+        if (cls === 'warrior') {
+          await shot('parry');
+          await saveClip(frames, 'parry', 80);
+        }
+        await saveClip(frames, `../65/parry-${cls}`, 80);
+        const moved = Math.hypot(end.x - start.x, end.z - start.z);
+        const label = Buffer.from(`<svg width="110" height="240"><rect width="110" height="240" fill="#14121a"/><text x="55" y="126" font-family="serif" font-size="16" fill="#e6c17c" text-anchor="middle">${cls}</text></svg>`);
+        rows.push(await sharp({ create: { width: 110 + 4 * 320, height: 240, channels: 3, background: '#14121a' } })
+          .composite([{ input: label, left: 0, top: 0 }, ...beats.slice(0, 4).map((b, i) => ({ input: b, left: 110 + i * 320, top: 0 }))])
+          .png()
+          .toBuffer());
+        const good = v.parry.parries === parries0 + 1 && fo.broken > 1.4 && fo.stagger > 1.4 && fo.windup <= 0 && v.parry.style === STYLE[cls] && links === 0;
+        if (good) ok(`${cls} parry (right button): ${v.parry.style} guard + break, the Striker staggers ${fo.stagger.toFixed(2)} s, body moved ${moved.toFixed(2)} m, ${links} shader links`);
+        else fail(`${cls} parry: parries ${v.parry.parries - parries0}, style ${v.parry.style}, broken ${fo.broken.toFixed(2)}, stagger ${fo.stagger.toFixed(2)}, windup ${fo.windup.toFixed(2)}, links ${links}`);
       }
-      const v = await verbs();
-      const f = await foe(id);
-      await shot('parry');
-      await saveClip(frames, 'parry', 80);
-      if (v.parry.parries === 1 && f.broken > 1.4 && f.stagger > 1.4 && f.windup <= 0) ok(`parry (right mouse button) staggers the Striker: broken ${f.broken.toFixed(2)} s, stagger ${f.stagger.toFixed(2)} s, its windup cancelled → ${OUT}/parry.jpg, ${OUT}/parry.webp`);
-      else fail(`parry: parries ${v.parry.parries}, broken ${f.broken.toFixed(2)}, stagger ${f.stagger.toFixed(2)}, windup ${f.windup.toFixed(2)}`);
+      await sharp({ create: { width: 110 + 4 * 320, height: 240 * rows.length, channels: 3, background: '#14121a' } })
+        .composite(rows.map((input, i) => ({ input, left: 0, top: i * 240 })))
+        .jpeg({ quality: 76, mozjpeg: true })
+        .toFile('docs/shots/65/parry-sheet.jpg');
+      ok('parry contact sheet: warrior · mage · ranger × raise · guard · break · after → docs/shots/65/parry-sheet.jpg');
+
+      // 50 parries (whiffs and guards) leave the GPU resources flat: pooled VFX only.
+      const res = (): Promise<{ geometries: number; textures: number; programs: number; materials: number }> => debug(page, '__a.vfx.stats()');
+      // Settle first (no dummies, the follow camera back), so only the parries can add anything.
+      await debug(page, '__a.training.clear()');
+      await step(240, false);
+      await step(4);
+      const before = await res();
+      for (let i = 0; i < 50; i++) {
+        await debug(page, '__a.verbs.parry()');
+        await step(30, false);
+      }
+      await step(4);
+      const after = await res();
+      const flat = after.geometries <= before.geometries && after.textures <= before.textures && after.programs <= before.programs && after.materials <= before.materials;
+      if (flat) ok(`50 parries: geometries ${before.geometries} → ${after.geometries}, textures ${before.textures} → ${after.textures}, programs ${before.programs} → ${after.programs}, materials ${before.materials} → ${after.materials}`);
+      else fail(`50 parries grew resources: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
     }
 
     /* ---- 6. Bulwark poise break --------------------------------------- */

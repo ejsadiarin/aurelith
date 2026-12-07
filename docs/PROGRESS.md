@@ -5,6 +5,27 @@ Newest entries are at the top. Production: <http://100.94.168.122:4180/> (sirius
 
 ---
 
+## #65 Every class parries its own way ✅
+
+From the owner's feedback: the mage gets a magic shield, the warrior a shield block with colour, and the ranger its own move.
+
+- **One table, no class branches.** `PARRY_STYLES` (`src/combat/parryStyles.ts`) gives each class its guard pose, VFX style, spark colour, cue, status text, and body move on success.
+- **Mage, "WARDED":** an open-palm cast pose (`Spell_Simple_Shoot`) throws up a spinning rune sigil at arm's length, ringed in gold-violet. On a parry it flares, ripples the screen, sheds two rings, and plays an arcane chime.
+- **Warrior, "PARRY":** the shield snaps up (`Sword_Block`) and its rim lights warm gold. On a parry it flashes a hard white-gold ring, sends out a horizontal shock arc, bursts into sparks, gives a heavier shake and a metal clang, and shoves 0.55 m into the attacker.
+- **Ranger, "DEFLECTED":** the bow limb sweeps across (`Sword_Regular_A`, smear) behind a teal wind crescent. On a parry two crescents cross with a gust ring and a wind whip, and the ranger skids 0.8 m clear.
+- **Pooled VFX only** (`src/visuals/vfx/arts/parry.ts`): kit arcs, rings, sigils and discs, with no new geometry or shader. A whiffed guard simply fades. The shove/skid uses a quiet dash (no ghosts or trail).
+
+**Verified:** `COMBAT_ONLY=parry npm run combat:check` (GPU, real right-click on the Striker):
+- Each class parries with its own style, the Striker staggers 1.5 s, and the body moves 0.55 m (warrior) / 0 m (mage) / 0.80 m (ranger).
+- 0 shader links on each class's first parry.
+- 50 more parries leave geometries, textures, programs and materials flat.
+
+![Parry sheet](shots/65/parry-sheet.jpg)
+
+Clips: `docs/shots/65/parry-{warrior,mage,ranger}.webp`.
+
+---
+
 ## #64 A real double jump; flight moves to backtick ✅
 
 From the owner's feedback: a second Space in the air used to take flight.

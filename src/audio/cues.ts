@@ -424,6 +424,22 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'metal', gain: 0.9 }, { family: 'bell', gain: 0.35, rate: 1.4 }], synth: [{ k: 'sub', f0: 140, f1: 60, dur: 0.2, peak: 0.1 }] },
     priority: 4,
   },
+  // #65: each class's parry over the shared ring: an arcane chime, a heavy shield clang, a wind whip.
+  'parry:arcane': {
+    release: {
+      samples: [{ family: 'glass', gain: 0.55, rate: 1.3 }, { family: 'ui_chime', gain: 0.5, rate: 0.9 }],
+      synth: [{ k: 'bell', midi: 91, dur: 0.9, peak: 0.07 }, { k: 'bell', midi: 98, dur: 0.6, peak: 0.04, at: 0.03 }, { k: 'sub', f0: 180, f1: 70, dur: 0.25, peak: 0.08 }],
+    },
+    priority: 4,
+  },
+  'parry:shield': {
+    release: { samples: [{ family: 'metal', gain: 1 }, { family: 'punch_heavy', gain: 0.6 }], synth: [{ k: 'sub', f0: 120, f1: 45, dur: 0.3, peak: 0.16 }, { k: 'crunch', f0: 2400, f1: 500, dur: 0.12, peak: 0.05 }] },
+    priority: 4,
+  },
+  'parry:wind': {
+    release: { samples: [{ family: 'blade', gain: 0.7, rate: 1.25 }, { family: 'cloth', gain: 0.6, rate: 1.3 }], synth: [{ k: 'whoosh', f0: 2400, f1: 420, dur: 0.34, peak: 0.1, q: 1.1 }, { k: 'bell', midi: 86, dur: 0.4, peak: 0.03 }] },
+    priority: 4,
+  },
   launcher: {
     release: { samples: [{ family: 'punch_heavy', gain: 0.7 }], synth: [{ k: 'whoosh', f0: 300, f1: 2800, dur: 0.4, peak: 0.08, q: 1 }] },
     priority: 3,
