@@ -510,6 +510,7 @@ export class Game extends SettingsLayer {
           stagger: enemy.staggerTimer,
         })),
       cooldowns: pilgrim ? { ...pilgrim.cooldowns } : {},
+      tidal: this.tidalTimer,
       timeScale: this.timeScale,
       seed: getSeed(),
       zone: this.world.zone,

@@ -716,7 +716,7 @@ export class UI {
   /** Extra modal layers (the settings sheet, #9) that pause play and take Esc. */
   private readonly overlays: Array<{ isOpen: () => boolean; close: () => void }> = [];
   private damageNumberMode: 'off' | 'on' | 'merged' = 'merged';
-  private tidalKeyLabels = ['1', '2', '3', '4', '5', '6', '7', '9', '0', '-', '='];
+  private tidalKeyLabels = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3', '4'];
 
   registerOverlay(overlay: { isOpen: () => boolean; close: () => void }): void {
     this.overlays.push(overlay);
@@ -756,6 +756,12 @@ export class UI {
       byId('btn-gear').title = `Backpack — ${spells.inventory}${spells.gear ? ` · ${spells.gear}` : ''}`;
     }
     if (spells.dash) this.btnDash.title = `Dash — ${spells.dash}`;
+    if (spells.tidalRelease) {
+      // #63: the stance's own release key.
+      const chip = this.tidalRelease.querySelector('kbd');
+      if (chip) chip.textContent = spells.tidalRelease;
+      this.tidalRelease.title = `Release the stance — ${spells.tidalRelease}`;
+    }
     this.tidalKeyLabels = tidal.slice();
     this.tidalButtons.forEach((button, index) => {
       const chip = button.querySelector('.tidal-key');

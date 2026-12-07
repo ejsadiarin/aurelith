@@ -9,7 +9,9 @@
  *  - a perfect dodge (Alt within 0.12 s of a Striker blow) starts witch time:
  *    the world runs at 0.3× while the hero runs at 1×, next blow crits; a late
  *    dodge is not perfect
- *  - a parry (4, R before #57) staggers the Striker (2 s, poise broken)
+ *  - a parry (right mouse button since #63; 4, R before) staggers the Striker (2 s, poise broken)
+ *  - #63 Tidal keys: in the stance 1 2 3 4 cast forms 8–11, the right button
+ *    still parries, 5 releases; outside it 1 is the buff slot again
  *  - a Bulwark's poise break staggers it (visible, 1.3× damage taken)
  *  - attacking in flight dives onto the target
  *  - Lock on / Dodge / Parry rows in Settings → Controls
@@ -378,7 +380,10 @@ async function main(): Promise<void> {
       const P = await enter('warrior', { cooldowns: true, frozen: false });
       const id = await striker(P);
       await untilWindup(id, 0.1);
-      await page.keyboard.press('Digit4');
+      // #63: parry is the right mouse button (a real press on the canvas).
+      await page.mouse.move(640, 300);
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.up({ button: 'right' });
       const frames: Buffer[] = [];
       for (let f = 0; f < 24; f++) {
         await step(1);
@@ -388,7 +393,7 @@ async function main(): Promise<void> {
       const f = await foe(id);
       await shot('parry');
       await saveClip(frames, 'parry', 80);
-      if (v.parry.parries === 1 && f.broken > 1.4 && f.stagger > 1.4 && f.windup <= 0) ok(`parry (4) staggers the Striker: broken ${f.broken.toFixed(2)} s, stagger ${f.stagger.toFixed(2)} s, its windup cancelled → ${OUT}/parry.jpg, ${OUT}/parry.webp`);
+      if (v.parry.parries === 1 && f.broken > 1.4 && f.stagger > 1.4 && f.windup <= 0) ok(`parry (right mouse button) staggers the Striker: broken ${f.broken.toFixed(2)} s, stagger ${f.stagger.toFixed(2)} s, its windup cancelled → ${OUT}/parry.jpg, ${OUT}/parry.webp`);
       else fail(`parry: parries ${v.parry.parries}, broken ${f.broken.toFixed(2)}, stagger ${f.stagger.toFixed(2)}, windup ${f.windup.toFixed(2)}`);
     }
 
@@ -429,11 +434,68 @@ async function main(): Promise<void> {
     }
 
     /* ---- 8. Bindings in Settings -------------------------------------- */
+    /* ---- #63: Tidal forms on 1–4, 5 releases, RMB parries in the stance ---- */
+    if (want('tidal')) {
+      await enter('mage', { cooldowns: false, frozen: true });
+      await page.mouse.move(640, 300);
+      const tidalLeft = (): Promise<number> => debug<number>(page, '__a.state().tidal');
+      const lastCast = (): Promise<string | null> => debug<string | null>(page, '__a.aim.state().lastCast?.id ?? null');
+      await page.keyboard.press('Digit3'); // buff slot 3 holds Tidal Breathing
+      await step(20);
+      const inStance = await tidalLeft();
+      mkdirSync('docs/shots/63', { recursive: true });
+      await page.screenshot({ path: 'docs/shots/63/stance-hotbar.jpg', type: 'jpeg', quality: 72 });
+      const forms: string[] = [];
+      for (const [i, code] of ['Digit1', 'Digit2', 'Digit3', 'Digit4'].entries()) {
+        await page.keyboard.press(code);
+        await step(50, false);
+        const id = await lastCast();
+        if (id !== `tidal:${7 + i}`) forms.push(`${code} → ${id}`);
+      }
+      const parriesBefore = (await verbs()).parry.parries;
+      const windowBefore = (await verbs()).parry.cooldown;
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.up({ button: 'right' });
+      await step(1, false);
+      const parry = await verbs();
+      const parried = parry.parry.cooldown > windowBefore || parry.parry.window > 0;
+      const stillIn = await tidalLeft();
+      await page.keyboard.press('Digit5');
+      await step(10, false);
+      const released = await tidalLeft();
+      await step(30, false);
+      await page.keyboard.press('Digit1');
+      await step(20, false);
+      const buff = await lastCast();
+      if (inStance > 0 && forms.length === 0 && parried && stillIn > 0 && released <= 0 && buff === 'ward') {
+        ok(`Tidal stance: 1 2 3 4 cast forms 8–11, the right button parries in the stance (window ${parry.parry.window.toFixed(2)} s), 5 releases it; outside, 1 casts the buff again (parries before ${parriesBefore})`);
+      } else {
+        fail(`tidal keys: stance ${inStance.toFixed(1)}, wrong forms [${forms.join(', ')}], parried ${parried}, still in ${stillIn.toFixed(1)}, after 5 ${released.toFixed(1)}, 1 → ${buff}`);
+      }
+    }
+
     if (want('bindings')) {
       await debug(page, `(__a.resume(), __a.settings.open('controls'))`);
       await page.waitForTimeout(400);
       const text = await page.evaluate(() => document.querySelector('.settings-sheet, #settings, [class*="settings"]')?.textContent ?? document.body.textContent ?? '');
       const rows = ['Lock on', 'Dodge', 'Parry'].filter((label) => text.includes(label));
+      // #63: rebinding captures a mouse button: Parry → J, then back to the right button.
+      const bound = (): Promise<string> => debug<string>(page, `__a.settings.get().controls.bindings.parry`);
+      const capture = page.locator('[data-bind="parry"]');
+      await capture.click();
+      await page.keyboard.press('KeyJ');
+      const toJ = await bound();
+      await capture.click();
+      const box = await capture.boundingBox();
+      if (box) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down({ button: 'right' });
+        await page.mouse.up({ button: 'right' });
+      }
+      const toRmb = await bound();
+      const chip = (await capture.textContent())?.trim();
+      if (toJ === 'KeyJ' && toRmb === 'Mouse2' && chip === 'RMB') ok('the settings sheet binds Parry to J, then captures the right mouse button (chip "RMB")');
+      else fail(`mouse capture: J → ${toJ}, right button → ${toRmb}, chip ${chip}`);
       await debug(page, '__a.settings.close()');
       if (rows.length === 3) ok(`Settings → Controls lists ${rows.join(', ')} (group Combat)`);
       else fail(`settings rows: ${rows.join(',')}`);

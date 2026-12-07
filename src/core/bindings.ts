@@ -3,13 +3,16 @@
  * the hotbar key chips all read this table instead of hard-coded codes.
  *
  * Actions live in contexts. A key may appear once per context; the Tidal
- * stance deliberately reuses the skill keys (#57: Q E R F Z X C, then 5–8), so
- * `tidal` actions only conflict with each other and with the always-on actions
- * (movement, jump, dash, dodge, parry, lock-on).
+ * stance deliberately reuses the skill and buff keys (#63: Q E R F Z X C, then
+ * 1 2 3 4; 5 releases the stance), so `tidal` actions only conflict with each
+ * other and with the always-on actions (movement, jump, dash, dodge, parry,
+ * lock-on).
  *
  * #57: 7 skill slots on Q E R F Z X C and 3 buff slots on 1 2 3 (what each
- * holds is the loadout, `src/game/loadout.ts`); parry 4, interact G, Ultimate
- * T, Training panel Y, flight H (a double jump still takes off), dive N.
+ * holds is the loadout, `src/game/loadout.ts`); interact G, Ultimate T,
+ * Training panel Y, flight H (a double jump still takes off), dive N.
+ * #63: parry on the right mouse button. Mouse buttons bind as `Mouse2`
+ * (right), `Mouse3` / `Mouse4` (back / forward).
  */
 import { TIDAL_FORMS } from '../game/content';
 
@@ -55,7 +58,8 @@ export type ActionId =
   | 'tidal7'
   | 'tidal8'
   | 'tidal9'
-  | 'tidal10';
+  | 'tidal10'
+  | 'tidalRelease';
 
 export type ActionContext = 'always' | 'field' | 'tidal';
 
@@ -103,7 +107,7 @@ export interface ActionInfo {
 }
 
 const TIDAL_LABELS = TIDAL_FORMS.map((form) => form.shortName);
-const TIDAL_DEFAULTS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit5', 'Digit6', 'Digit7', 'Digit8'];
+const TIDAL_DEFAULTS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3', 'Digit4'];
 
 export const ACTIONS: ActionInfo[] = [
   { id: 'moveForward', label: 'Move forward', group: 'Movement', context: 'always', defaultCode: 'KeyW' },
@@ -119,7 +123,7 @@ export const ACTIONS: ActionInfo[] = [
   // #15 action verbs. Tab and the middle mouse button always lock on too.
   { id: 'lockOn', label: 'Lock on · cycle (also Tab, middle mouse)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
   { id: 'dodge', label: 'Dodge (or double-tap a direction)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
-  { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'Digit4' },
+  { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'Mouse2' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
   { id: 'skill1', label: 'Skill slot 1', group: 'Arts', context: 'field', defaultCode: 'KeyQ' },
   { id: 'skill2', label: 'Skill slot 2', group: 'Arts', context: 'field', defaultCode: 'KeyE' },
@@ -140,6 +144,7 @@ export const ACTIONS: ActionInfo[] = [
       defaultCode: TIDAL_DEFAULTS[index],
     }),
   ),
+  { id: 'tidalRelease', label: 'Release the stance', group: 'Tidal forms', context: 'tidal', defaultCode: 'Digit5' },
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
   { id: 'inventory', label: 'Backpack', group: 'Interface', context: 'field', defaultCode: 'KeyB' },
   { id: 'skills', label: 'Constellation', group: 'Interface', context: 'field', defaultCode: 'KeyK' },
@@ -173,6 +178,39 @@ export const ALTERNATES: Partial<Record<ActionId, string[]>> = {
 export const RESERVED_CODES = new Set(['Escape', 'Tab', 'MetaLeft', 'MetaRight', 'F5', 'F11', 'F12']);
 
 export const TIDAL_ACTIONS: ActionId[] = TIDAL_LABELS.map((_, index) => `tidal${index}` as ActionId);
+
+/** Mouse buttons that can be bound (right, back, forward); left and middle stay hard-wired. */
+export const MOUSE_BINDABLE = new Set([2, 3, 4]);
+
+/** The binding code for a pointer button. */
+export function mouseCode(button: number): string {
+  return `Mouse${button}`;
+}
+
+/** `BindingMap.tidalForm` result for the stance-release key. */
+export const TIDAL_RELEASE = -1;
+
+/**
+ * #63 (settings v4): defaults that moved. A saved binding still on the old
+ * default moves to the new one; a key the player chose stays.
+ */
+const MOVED_V4: Partial<Record<ActionId, [string, string]>> = {
+  // Parry first: it leaves Digit4 before the last form takes it.
+  parry: ['Digit4', 'Mouse2'],
+  tidal7: ['Digit5', 'Digit1'],
+  tidal8: ['Digit6', 'Digit2'],
+  tidal9: ['Digit7', 'Digit3'],
+  tidal10: ['Digit8', 'Digit4'],
+};
+
+/** v3 → v4 bindings (#63). Clashes with the moved defaults swap, so nothing is bound twice. */
+export function migrateBindingsV4(raw: unknown): Record<ActionId, string> {
+  let out = sanitizeBindings(raw);
+  for (const [id, [from, to]] of Object.entries(MOVED_V4) as Array<[ActionId, [string, string]]>) {
+    if (out[id] === from) out = rebind(out, id, to).bindings;
+  }
+  return out;
+}
 
 export function sanitizeBindings(raw: unknown): Record<ActionId, string> {
   const out = { ...DEFAULT_BINDINGS };
@@ -290,7 +328,9 @@ export class BindingMap {
       this.held.set(action.id, all);
       this.parsed.set(action.id, all.map(parseBinding));
       for (const binding of all) this.bound.add(parseBinding(binding).code);
-      if (action.context === 'tidal') {
+      if (action.id === 'tidalRelease') {
+        this.tidal.set(code, TIDAL_RELEASE);
+      } else if (action.context === 'tidal') {
         this.tidal.set(code, Number(action.id.slice(5)));
       } else {
         this.field.set(code, action.id);
@@ -354,6 +394,7 @@ export function keyLabel(binding: string): string {
 
 function baseKeyLabel(code: string): string {
   if (code.startsWith('Digit')) return code.slice(5);
+  if (code === 'Mouse2') return 'RMB';
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Numpad')) return `N${code.slice(6)}`;
   const named: Record<string, string> = {

@@ -53,6 +53,8 @@ export interface GameStateSnapshot {
     state: string;
   }>;
   cooldowns: Record<string, number>;
+  /** Seconds of Tidal Breathing left (0 outside the stance). */
+  tidal: number;
   timeScale: number;
   seed: number;
   zone: 'valley' | 'training';
@@ -170,10 +172,10 @@ export const TIDAL_FORM_KEYS: Record<string, number> = {
   KeyZ: 4,
   KeyX: 5,
   KeyC: 6,
-  Digit5: 7,
-  Digit6: 8,
-  Digit7: 9,
-  Digit8: 10,
+  Digit1: 7,
+  Digit2: 8,
+  Digit3: 9,
+  Digit4: 10,
 };
 export const _vecA = new THREE.Vector3();
 export const _vecB = new THREE.Vector3();

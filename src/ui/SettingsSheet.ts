@@ -6,6 +6,8 @@ import {
   RESERVED_CODES,
   chordOf,
   keyLabel,
+  MOUSE_BINDABLE,
+  mouseCode,
   rebind,
   type ActionId,
 } from '../core/bindings';
@@ -204,6 +206,7 @@ export class SettingsSheet {
     root.addEventListener('change', this.onInput);
     window.addEventListener('keydown', this.onKey, true);
     window.addEventListener('keyup', this.onKeyUp, true);
+    window.addEventListener('pointerdown', this.onPointer, true);
     this.unsubscribe = store.on('*', () => {
       if (this.isOpen && !this.capturing) this.syncValues();
     });
@@ -380,6 +383,14 @@ export class SettingsSheet {
 
   private pendingModifier: string | null = null;
 
+  /** #63: while capturing, the right, back and forward mouse buttons bind too. */
+  private readonly onPointer = (event: PointerEvent): void => {
+    if (!this.isOpen || !this.capturing || !MOUSE_BINDABLE.has(event.button)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.commitBinding(this.capturing, mouseCode(event.button));
+  };
+
   private readonly onKeyUp = (event: KeyboardEvent): void => {
     if (!this.isOpen || !this.capturing) return;
     event.preventDefault();
@@ -409,6 +420,7 @@ export class SettingsSheet {
     this.unsubscribe();
     window.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('keyup', this.onKeyUp, true);
+    window.removeEventListener('pointerdown', this.onPointer, true);
     this.root.remove();
   }
 }

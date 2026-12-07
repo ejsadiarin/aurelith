@@ -5,6 +5,31 @@ Newest entries are at the top. Production: <http://100.94.168.122:4180/> (sirius
 
 ---
 
+## #63 Tidal forms on 1 2 3 4, 5 leaves the stance, parry on the right mouse button ✅
+
+From the owner's feedback: forms 8–11 on 5–8 were a stretch from WASD.
+
+- **Keys.** In Tidal Breathing the eleven Water Forms sit on **Q E R F Z X C 1 2 3 4**; in the stance they take over the buff keys, the same way Q–C take over the skills.
+  - A new rebindable **Release the stance** action defaults to **5**. The Breath key still releases when no form uses it.
+  - The tutorial, the hotbar chips and the RELEASE chip read the live bindings.
+- **Parry moves to the right mouse button** everywhere (owner's call).
+  - Right-click parries on the press. With an aim preview armed it cancels the aim instead, as before. A right drag still orbits the camera, after the parry fires.
+  - Mouse buttons are real bindings now (`Mouse2`, `Mouse3`/`Mouse4` back/forward, chip "RMB"). The settings sheet captures them while rebinding.
+  - The key dispatch moved into `InputController.pressAction`, shared by keys and mouse buttons.
+- **Settings v4 migration.** Saved Tidal keys still on the old defaults (5–8) move to 1–4, and a parry still on 4 moves to RMB. Custom keys stay, and nothing ends up bound twice.
+
+**Verified:**
+- `COMBAT_ONLY=parry,tidal,bindings npm run combat:check` (GPU, real input):
+  - A real right-click parry staggers the Striker for 1.82 s.
+  - In the stance, 1 2 3 4 cast forms 8–11, a right-click still parries, and 5 releases. Outside it, 1 casts Ward again.
+  - The settings sheet binds Parry to J, then captures the right button (chip "RMB").
+- `tests/settings.test.ts`: the defaults, the stance map and the v3 → v4 migration (old defaults move, custom keys stay, no conflicts).
+- Gates: build, test, inventory, hud, smoke, input, arts, ultimate, combat, aim and loco all pass.
+
+![Stance hotbar](shots/63/stance-hotbar.jpg)
+
+---
+
 ## #62 Aim previews show the real flight: Rasengan and Zoltraak ✅
 
 From the owner's feedback: the previews were straight lines on the ground, but the arts don't fly that way.

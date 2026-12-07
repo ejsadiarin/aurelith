@@ -28,7 +28,7 @@ describe('loadout (#25, #57)', () => {
     expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'nova', 'ward', 'mend', 'breath']);
     const keys = ART_SLOT_ACTIONS.map((action) => DEFAULT_BINDINGS[action]);
     expect(keys).toEqual(['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3']);
-    expect(DEFAULT_BINDINGS.parry).toBe('Digit4');
+    expect(DEFAULT_BINDINGS.parry).toBe('Mouse2');
     expect(DEFAULT_BINDINGS.interact).toBe('KeyG');
     expect(DEFAULT_BINDINGS.ultimate).toBe('KeyT');
   });

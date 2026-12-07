@@ -1,3 +1,4 @@
+import { MOUSE_BINDABLE, TIDAL_RELEASE, mouseCode, type ActionId } from './bindings';
 import { DEFAULT_LOADOUT, slotActionFor, slotOfAction, type LoadoutArt } from '../game/loadout';
 import { isChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
@@ -41,6 +42,102 @@ import { LAYER } from '../physics/Physics';
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 export class InputController extends SkillShots {
+  /**
+   * A bound action pressed (a key, or #63 a bindable mouse button) in play:
+   * the Tidal stance's forms and release first, then loadout slots, then verbs.
+   */
+  protected pressAction(action: ActionId | undefined, code: string, event: { preventDefault(): void; ctrlKey: boolean; altKey: boolean }): void {
+    // #25/#57: the 7 skill keys and 3 buff keys are loadout slots; resolve what they hold.
+    const slotArt = action !== undefined ? this.artForAction(action) : null;
+    if (this.tidalTimer > 0) {
+      // #63: forms first (8–11 sit on the buff keys 1–4), then the release key;
+      // the Breath key still releases when no form claims it.
+      const formIndex = this.bindings.tidalForm(code, event);
+      if (formIndex === TIDAL_RELEASE) {
+        this.exitTidal('released');
+        return;
+      }
+      if (formIndex !== undefined) {
+        this.castTidalForm(formIndex);
+        return;
+      }
+      if (slotArt === 'breath') {
+        this.exitTidal('released');
+        return;
+      }
+    }
+
+    if (slotArt) {
+      this.pressArt(slotArt, code);
+      return;
+    }
+    switch (action) {
+      case 'flight':
+        this.toggleFlight();
+        break;
+      case 'jump':
+        this.stopChase('jump');
+        this.jump();
+        break;
+      case 'dash':
+        this.stopChase('dash');
+        if (!this.flight.active) this.performShiftDash();
+        break;
+      case 'interact':
+        this.interact();
+        break;
+      // #15 action verbs.
+      case 'lockOn':
+        event.preventDefault();
+        this.lockOnPressed();
+        break;
+      case 'dodge':
+        event.preventDefault();
+        this.stopChase('dash');
+        this.performDodge();
+        break;
+      case 'parry':
+        this.performParry();
+        break;
+      case 'ultimate':
+        event.preventDefault();
+        this.castUltimate();
+        break;
+      case 'moveForward':
+      case 'moveBack':
+      case 'moveLeft':
+      case 'moveRight': {
+        const dir = this.moveActionDir(action);
+        this.directionTap(code, dir.x, dir.z);
+        break;
+      }
+      case 'gear':
+      case 'inventory':
+        this.ui.togglePanel('gear');
+        break;
+      case 'skills':
+        this.ui.togglePanel('skills');
+        break;
+      case 'mute':
+        this.toggleMute();
+        break;
+      case 'training':
+        this.toggleTrainingPanel();
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** #63: the action bound to a pointer button, if any, in play. */
+  private pressMouseAction(event: PointerEvent): void {
+    if (this.mode !== 'playing' || this.ui.hasOpenPanel() || this.cutIn?.active) return;
+    const action = this.bindings.action(mouseCode(event.button), event);
+    if (action === undefined) return;
+    this.ui.wakeHud();
+    this.pressAction(action, mouseCode(event.button), event);
+  }
+
   protected setupInput(): void {
     const canvas = this.renderer.domElement;
 
@@ -121,81 +218,9 @@ export class InputController extends SkillShots {
         return;
       }
 
-      // #25/#57: the 7 skill keys and 3 buff keys are loadout slots; resolve what they hold.
-      const slotArt = action !== undefined ? this.artForAction(action) : null;
-      if (this.tidalTimer > 0) {
-        if (slotArt === 'breath') {
-          this.exitTidal('released');
-          return;
-        }
-        const formIndex = this.bindings.tidalForm(event.code, event);
-        if (formIndex !== undefined) {
-          this.castTidalForm(formIndex);
-          return;
-        }
-      }
-
-      if (slotArt) {
-        this.pressArt(slotArt, event.code);
-        return;
-      }
-      switch (action) {
-        case 'flight':
-          this.toggleFlight();
-          break;
-        case 'jump':
-          this.stopChase('jump');
-          this.jump();
-          break;
-        case 'dash':
-          this.stopChase('dash');
-          if (!this.flight.active) this.performShiftDash();
-          break;
-        case 'interact':
-          this.interact();
-          break;
-        // #15 action verbs.
-        case 'lockOn':
-          event.preventDefault();
-          this.lockOnPressed();
-          break;
-        case 'dodge':
-          event.preventDefault();
-          this.stopChase('dash');
-          this.performDodge();
-          break;
-        case 'parry':
-          this.performParry();
-          break;
-        case 'ultimate':
-          event.preventDefault();
-          this.castUltimate();
-          break;
-        case 'moveForward':
-        case 'moveBack':
-        case 'moveLeft':
-        case 'moveRight': {
-          const dir = this.moveActionDir(action);
-          this.directionTap(event.code, dir.x, dir.z);
-          break;
-        }
-        case 'gear':
-        case 'inventory':
-          this.ui.togglePanel('gear');
-          break;
-        case 'skills':
-          this.ui.togglePanel('skills');
-          break;
-        case 'mute':
-          this.toggleMute();
-          break;
-        case 'training':
-          this.toggleTrainingPanel();
-          break;
-        default:
-          break;
-      }
+      this.pressAction(action, event.code, event);
     };
+
 
     const keyup = (event: KeyboardEvent): void => {
       this.keys.delete(event.code);
@@ -243,6 +268,9 @@ export class InputController extends SkillShots {
         event.preventDefault();
         return;
       }
+      // #63: a bound mouse button (parry on the right button by default) fires
+      // its action on the press; a right drag still orbits the camera after it.
+      if (MOUSE_BINDABLE.has(event.button)) this.pressMouseAction(event);
       if (event.button === 2) {
         this.orbitDragging = true;
         this.lastPointer.set(event.clientX, event.clientY);

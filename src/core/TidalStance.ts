@@ -1,3 +1,4 @@
+import { TIDAL_ACTIONS } from './bindings';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -52,7 +53,8 @@ export class TidalStance extends CombatAbilities {
     this.audio.impact(false);
     this.castKind = 'nova';
     this.castTimer = 0.8;
-    this.ui.showTutorial(`Tidal Breathing. Q E R F Z X C · 5–8 cast the eleven Water Forms. Press ${this.artKeyOf('breath')} to release.`, 6200);
+    const forms = TIDAL_ACTIONS.map((id) => this.keyOf(id)).join(' ');
+    this.ui.showTutorial(`Tidal Breathing. ${forms} cast the eleven Water Forms. Press ${this.keyOf('tidalRelease')} to release.`, 6200);
     this.shake(0.22, 0.36);
   }
 
