@@ -115,17 +115,6 @@ const LUNGE: Extra = { strike: [0.08, 0.22, 0.32, 0.37, 0.9], tail: { seconds: 0
 const HURL: Extra = { strike: [0.08, 0.21, 0.33, 0.42, 0.78], tail: { seconds: 0.3, to: 1.12 } };
 const HOOK: Extra = { strike: [0.02, 0.12, 0.215, 0.27, 0.45], tail: { seconds: 0.35, clip: 'Melee_Hook_Rec', from: 0.03, to: 0.42 } };
 
-/** Cuts of the basic swings (clip seconds). */
-const FLAT_CUT: Extra = { strike: [0.2, 0.36, 0.53, 0.66, 0.84], tail: { seconds: 0.25, to: 1.0 } };
-const CHOP: Extra = { strike: [0.19, 0.38, 0.57, 0.66, 0.85], tail: { seconds: 0.5, to: 1.15 } };
-
-/** One blade swing: torso while running, the whole body when standing. */
-const swing = (clip: string, [windup, active, recovery]: Timing, extra: Extra): ActionAnim =>
-  upper(clip, extra.strike?.[0] ?? 0, windup, active, recovery, { smear: true, ...extra });
-
-type Timing = readonly [windup: number, active: number, recovery: number];
-const SWORD: Timing = [0.12, 0.08, 0.22];
-
 /** Seconds a hand takes from wherever it was into the wind-up. */
 const settle = (release: number): number => Math.min(0.3, Math.max(0.15, release * 0.92));
 
@@ -152,12 +141,7 @@ const choreographed = (family: WeaponFamily, stance: string): ActionAnim[] =>
  */
 export const BASIC_ANIMS: Record<WeaponFamily, ActionAnim[]> = {
   katana: choreographed('katana', 'Sword_Idle'),
-  longsword: [
-    swing('Sword_Regular_A', SWORD, RISING),
-    swing('Sword_Regular_B', SWORD, BACKHAND),
-    swing('Sword_Attack', SWORD, CHOP),
-    swing('Sword_Heavy_Combo', SWORD, FLAT_CUT),
-  ],
+  longsword: choreographed('longsword', 'Sword_Idle'),
   twinblades: choreographed('twinblades', 'Sword_Idle'),
   greataxe: choreographed('greataxe', 'Sword_Idle'),
   spear: choreographed('spear', 'Sword_Idle'),
