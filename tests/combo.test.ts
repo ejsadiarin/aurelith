@@ -1,126 +1,70 @@
 import { describe, expect, it } from 'vitest';
-import { COMBOS, COMBO_TUNING, ComboTracker } from '../src/combat/Combo';
+import { ATTACK_BUFFER, AttackBuffer } from '../src/combat/attackBuffer';
+import { BASIC_ANIMS } from '../src/combat/abilityAnims';
+import { rollDamage } from '../src/combat/damage';
 import { cycleLockTarget, pickLockTarget } from '../src/combat/Targeting';
+import { FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../src/game/builds';
 
-const step = (tracker: ComboTracker, seconds: number, ready = true, dt = 1 / 60): number => {
-  let fired = 0;
-  for (let t = 0; t < seconds - 1e-9; t += dt) {
-    tracker.update(dt);
-    if (tracker.wantsFire(ready)) {
-      tracker.fire();
-      fired++;
+describe('the basic attack buffer (#86)', () => {
+  it('a press while recovering waits 0.25 s and fires once ready', () => {
+    const buffer = new AttackBuffer();
+    buffer.press();
+    buffer.update(0.15);
+    expect(buffer.wantsFire(false)).toBe(false);
+    expect(buffer.wantsFire(true)).toBe(true);
+    buffer.clear();
+    expect(buffer.wantsFire(true)).toBe(false);
+  });
+
+  it('a press made too early lapses', () => {
+    const buffer = new AttackBuffer();
+    buffer.press();
+    buffer.update(ATTACK_BUFFER + 0.01);
+    expect(buffer.wantsFire(true)).toBe(false);
+  });
+});
+
+describe('basic attacks by weapon (#86)', () => {
+  const blow = (family: WeaponFamily): number => FAMILY[family].basicDamage * FAMILY[family].attackMul;
+  const rate = (family: WeaponFamily): number => 1 / FAMILY[family].basicCooldown;
+
+  it('every weapon deals the same blow; the greataxe hits harder for the longsword’s damage per second', () => {
+    for (const family of WEAPON_FAMILIES) {
+      if (family !== 'greataxe') expect(blow(family), family).toBeCloseTo(blow('longsword'), 10);
     }
-  }
-  return fired;
-};
+    expect(blow('greataxe')).toBeGreaterThan(blow('longsword') * 2);
+    expect(blow('greataxe') * rate('greataxe')).toBeCloseTo(blow('longsword') * rate('longsword'), 10);
+  });
 
-describe('ComboTracker (#15)', () => {
-  it('chains every class through its four steps', () => {
-    for (const chain of Object.values(COMBOS)) {
-      const tracker = new ComboTracker(chain);
-      const kinds: string[] = [];
-      for (let i = 0; i < 4; i++) {
-        tracker.press(false);
-        tracker.update(1 / 60);
-        expect(tracker.wantsFire(true)).toBe(true);
-        const fire = tracker.fire();
-        kinds.push(fire.step.kind);
-        expect(fire.index).toBe(i);
-        expect(fire.finisher).toBe(i === 3);
-        step(tracker, 0.3, false);
-      }
-      expect(kinds).toEqual(chain.map((s) => s.kind));
-      // After the finisher the chain starts over.
-      tracker.press(false);
-      tracker.update(1 / 60);
-      expect(tracker.fire().index).toBe(0);
+  it('twin blades and katana > longsword > spear > staff; bow between spear and staff; wand quicker than staff', () => {
+    for (const fast of ['twinblades', 'katana'] as const) expect(rate(fast)).toBeGreaterThan(rate('longsword'));
+    expect(rate('longsword')).toBeGreaterThan(rate('spear'));
+    expect(rate('spear')).toBeGreaterThan(rate('bow'));
+    expect(rate('bow')).toBeGreaterThan(rate('staff'));
+    expect(rate('wand')).toBeGreaterThan(rate('staff'));
+    // Blades swing faster than anything ranged.
+    for (const blade of ['twinblades', 'katana', 'longsword', 'spear'] as const) {
+      for (const ranged of ['staff', 'wand', 'runehands', 'bow'] as const) expect(rate(blade)).toBeGreaterThan(rate(ranged));
     }
   });
 
-  it('buffers a press made during cooldown for 0.25 s', () => {
-    const tracker = new ComboTracker(COMBOS.warrior);
-    tracker.press(false);
-    tracker.update(1 / 60);
-    tracker.fire();
-    // Pressed while not ready: fires when ready within the buffer…
-    tracker.press(false);
-    step(tracker, 0.15, false);
-    expect(step(tracker, 0.05, true)).toBe(1);
-    expect(tracker.index).toBe(1);
-    // …but a press older than the buffer is dropped.
-    tracker.press(false);
-    step(tracker, COMBO_TUNING.buffer + 0.05, false);
-    expect(step(tracker, 0.1, true)).toBe(0);
+  it('a basic roll has no spread: the same damage every swing, crits apart', () => {
+    for (const r of [0.2, 0.55, 0.999]) expect(rollDamage(50, 0.1, 2, () => r, 0).damage).toBe(50);
+    expect(rollDamage(50, 0.1, 2, () => 0.999).damage).toBeGreaterThan(54);
   });
 
-  it('closes the chain after the combo window', () => {
-    const tracker = new ComboTracker(COMBOS.mage);
-    tracker.press(false);
-    tracker.update(1 / 60);
-    tracker.fire();
-    tracker.press(false);
-    tracker.update(1 / 60);
-    tracker.fire();
-    step(tracker, COMBO_TUNING.window + 0.1);
-    expect(tracker.nextIndex()).toBe(0);
-    tracker.press(false);
-    tracker.update(1 / 60);
-    expect(tracker.fire().step.kind).toBe('bolt');
-    expect(tracker.index).toBe(0);
-  });
-
-  it('holds the finisher for the charged variant and fires it on release', () => {
-    const tracker = new ComboTracker(COMBOS.ranger);
-    for (let i = 0; i < 3; i++) {
-      tracker.press(false);
-      tracker.update(1 / 60);
-      tracker.fire();
+  it('each weapon rotates its own swings, whose release fits inside its cooldown', () => {
+    const count: Record<WeaponFamily, [number, number]> = {
+      katana: [3, 4], longsword: [3, 4], twinblades: [3, 4], greataxe: [3, 4], spear: [3, 4],
+      staff: [3, 3], wand: [2, 3], runehands: [3, 3], bow: [1, 1],
+    };
+    for (const family of WEAPON_FAMILIES) {
+      const set = BASIC_ANIMS[family];
+      expect(set.length, family).toBeGreaterThanOrEqual(count[family][0]);
+      expect(set.length, family).toBeLessThanOrEqual(count[family][1]);
+      expect(new Set(set.map((a) => a.clip)).size, family).toBe(set.length);
+      for (const anim of set) expect(anim.windup, family).toBeLessThan(FAMILY[family].basicCooldown * 0.6);
     }
-    expect(tracker.nextIsFinisher()).toBe(true);
-    tracker.press(true);
-    // Held past the buffer: still waiting.
-    expect(step(tracker, 0.4)).toBe(0);
-    tracker.release();
-    tracker.update(1 / 60);
-    expect(tracker.wantsFire(true)).toBe(true);
-    const fire = tracker.fire();
-    expect(fire.finisher).toBe(true);
-    expect(fire.charged).toBe(true);
-    expect(fire.step.kind).toBe('pierce');
-  });
-
-  it('a tapped finisher is not charged; a held one fires by itself at holdMax', () => {
-    const tap = new ComboTracker(COMBOS.warrior);
-    for (let i = 0; i < 3; i++) {
-      tap.press(false);
-      tap.update(1 / 60);
-      tap.fire();
-    }
-    tap.press(true);
-    tap.update(0.05);
-    tap.release();
-    tap.update(1 / 60);
-    expect(tap.fire().charged).toBe(false);
-
-    const held = new ComboTracker(COMBOS.warrior);
-    for (let i = 0; i < 3; i++) {
-      held.press(false);
-      held.update(1 / 60);
-      held.fire();
-    }
-    held.press(true);
-    let fired = 0;
-    let t = 0;
-    while (fired === 0 && t < 2) {
-      held.update(1 / 60);
-      t += 1 / 60;
-      if (held.wantsFire(true)) {
-        expect(held.fire().charged).toBe(true);
-        fired++;
-      }
-    }
-    expect(t).toBeGreaterThanOrEqual(COMBO_TUNING.holdMax - 0.02);
-    expect(t).toBeLessThan(COMBO_TUNING.holdMax + 0.05);
   });
 });
 

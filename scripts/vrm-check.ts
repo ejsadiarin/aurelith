@@ -149,7 +149,7 @@ async function main(): Promise<void> {
           await debug(page, '__a.verbs.parry()');
           await step(page, 40);
           for (let i = 0; i < 4; i++) {
-            await debug(page, '(__a.verbs.press(), __a.verbs.release())');
+            await debug(page, '__a.verbs.press()');
             await step(page, 24);
           }
         }
@@ -360,7 +360,7 @@ async function main(): Promise<void> {
       await fresh(26.4);
       for (let i = 0; i < 4; i++) {
         await debug(page, orbit(70, 3.8, 1.5, 1));
-        await debug(page, '(__a.verbs.press(), __a.verbs.release())');
+        await debug(page, '__a.verbs.press()');
         await step(page, 9);
         if (i === 0 || i === 2) await shoot(`Sunblade combo ${i + 1}`);
         await step(page, 16);

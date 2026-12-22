@@ -43,6 +43,9 @@ export interface ActionAnim {
   /** Extra markers in action seconds, besides `release` (= windup). */
   events?: Record<string, number>;
 
+  /** #86: a wand or bare-hand basic leaves from this hand, not the staff crystal. */
+  hand?: 'l' | 'r';
+
   // --- Look only (#76): none of these change when gameplay fires.
   /**
    * Pose timing: [action seconds, clip seconds] pairs. The pose rushes into

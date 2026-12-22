@@ -187,12 +187,32 @@ async function main(): Promise<void> {
     if (!landed) fail('did not land after the double jump');
     if (againRises !== 2) fail(`after landing the double jump did not reset (${againRises} rises)`);
 
-    // ---- dash --------------------------------------------------------------
+    // ---- evade (#87) ---------------------------------------------------------
+    await record(60);
+    const where = (): Promise<{ x: number; z: number }> => debug(page, '__a.state().player.pos');
+    const from = await where();
     await page.keyboard.press('ShiftLeft');
     const dash = await record(20);
     const dashFrames = dash.filter((s) => s.dashing).length;
-    console.log(`dash: ${dashFrames} frames lunging`);
-    if (dashFrames === 0) fail('dash did not trigger');
+    await record(40);
+    const to = await where();
+    const carried = Math.hypot(to.x - from.x, to.z - from.z);
+    console.log(`evade: ${dashFrames} frames lunging, ${carried.toFixed(2)} m from a stand`);
+    if (dashFrames === 0) fail('the evade did not trigger');
+    if (carried < 3.35 || carried > 3.8) fail(`evade covered ${carried.toFixed(2)} m (3.4 m + the carry)`);
+    // Double-tap is gone: two quick presses of a direction only walk.
+    await record(40);
+    let lunged = 0;
+    for (const code of ['KeyW', 'KeyS']) {
+      for (let i = 0; i < 2; i++) {
+        await page.keyboard.down(code);
+        lunged += (await record(3)).filter((s) => s.dashing).length;
+        await page.keyboard.up(code);
+        lunged += (await record(3)).filter((s) => s.dashing).length;
+      }
+    }
+    console.log(`double-tap W, S: ${lunged} frames lunging`);
+    if (lunged > 0) fail('a double-tap still dashes');
 
     // ---- foot slide (Part B) -------------------------------------------------
     // Per gait: settle 1 s, then 2 s of planted-foot drift from the skinned

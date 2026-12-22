@@ -291,7 +291,7 @@ async function main(): Promise<void> {
       await step(10);
       const waitContact = async (): Promise<boolean> => {
         const before = (await arts()).corona.lastContact;
-        await debug(page, '(__a.verbs.press(), __a.verbs.release())');
+        await debug(page, '__a.verbs.press()');
         for (let f = 0; f < 60; f++) {
           await step(1);
           if ((await arts()).corona.lastContact !== before) return true;
@@ -301,13 +301,13 @@ async function main(): Promise<void> {
       // Late: 10 frames (167 ms) after the contact → no Corona.
       await waitContact();
       await step(10);
-      await debug(page, '(__a.verbs.press(), __a.verbs.release())');
+      await debug(page, '__a.verbs.press()');
       const late = (await arts()).corona.count;
       await step(60);
       // On the beat: 2 frames (33 ms) after the contact → Black Corona on the next blow.
       await waitContact();
       await step(2);
-      await debug(page, '(__a.verbs.press(), __a.verbs.release())');
+      await debug(page, '__a.verbs.press()');
       const onBeat = (await arts()).corona;
       for (let f = 0; f < 80; f++) await step(1);
       const stats = await debug<Stats>(page, '__a.training.stats()');

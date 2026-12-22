@@ -242,12 +242,12 @@ describe('hero animation graph (#76)', () => {
       const out: THREE.Quaternion[][] = [];
       const mark = (): number => out.push(hero.pose(BODY));
       hero.run(0.5);
-      hero.perform(BASIC_ANIMS.warrior[0]);
+      hero.perform(BASIC_ANIMS.longsword[0]);
       hero.run(0.3);
       mark();
       hero.run(0.2);
       mark();
-      hero.perform(BASIC_ANIMS.warrior[1]);
+      hero.perform(BASIC_ANIMS.longsword[1]);
       hero.run(0.3);
       mark();
       hero.run(1.5);
@@ -275,7 +275,7 @@ describe('hero animation graph (#76)', () => {
       hero.vz = 5.2;
       hero.run(1);
     }
-    striking.perform(ACTION_ANIMS.slam);
+    striking.perform(BASIC_ANIMS.greataxe[0]);
     for (let i = 0; i < 30; i++) {
       plain.step();
       striking.step();
@@ -284,12 +284,12 @@ describe('hero animation graph (#76)', () => {
     expect(worstAngle(plain.pose(BODY), striking.pose(BODY))).toBeGreaterThan(30);
   });
 
-  it('a backflip turns the body once over and ends upright', () => {
+  it('a vault turns the body once over and ends upright', () => {
     const hero = new Hero(60);
     hero.run(0.4);
     hero.vz = -10;
     hero.input.dashing = true;
-    hero.perform(ACTION_ANIMS.backflip);
+    hero.perform(ACTION_ANIMS.vault);
     let turned = 0;
     let lowest = Infinity;
     let highest = 0;

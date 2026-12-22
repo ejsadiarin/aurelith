@@ -2,11 +2,13 @@
  * Action-combat verbs check (#15), production preview, GPU, Training Grounds:
  *  - lock-on (V) on every dummy type with the reticle; Tab and the wheel cycle;
  *    the camera turns to frame a target 90° off; middle mouse unlocks
- *  - each class's combo chains its four steps (real click → attack-move), a
- *    press during cooldown is buffered, a held finisher fires charged
- *  - a launcher (Space + attack) and a 3-hit air combo keep a Flyer dummy
- *    aloft; the fourth hit slams it down into a crater
- *  - a perfect dodge (Alt within 0.12 s of a Striker blow) starts witch time:
+ *  - #86 basic attacks: per weapon family a real click → attack-move; every
+ *    non-crit swing deals the same damage; swings rotate with no immediate
+ *    repeat; hits per second rank twin blades and katana > longsword > spear >
+ *    staff; a press during cooldown is buffered
+ *  - #87 one evade: double-tapping a direction does nothing; Shift (and Alt)
+ *    carry every family the same distance (±5 cm); blades rotate their evades
+ *  - a perfect dodge (Shift within 0.12 s of a Striker blow) starts witch time:
  *    the world runs at 0.3× while the hero runs at 1×, next blow crits; a late
  *    dodge is not perfect
  *  - a parry (right mouse button since #63; 4, R before) staggers the Striker (2 s, poise broken);
@@ -16,7 +18,7 @@
  *    still parries, 5 releases; outside it 1 is the buff slot again
  *  - a Bulwark's poise break staggers it (visible, 1.3× damage taken)
  *  - attacking in flight dives onto the target
- *  - Lock on / Dodge / Parry rows in Settings → Controls
+ *  - Lock on / Evade / Parry rows in Settings → Controls
  *  Shots + clips → docs/shots/15/
  *
  *   npm run combat:check     # previews dist/ (run `npm run build` first)
@@ -28,16 +30,14 @@ import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPrev
 interface V { x: number; y: number; z: number }
 interface Verbs {
   lock: number | null;
-  combo: { index: number; since: number; buffered: number; held: boolean; holdTime: number };
-  last: { kind: string; index: number; charged: boolean; finisher: boolean } | null;
-  dodge: { cooldown: number; iframes: number; age: number; perfects: number; dodges: number };
+  attack: { swings: number; buffered: number; clip: string | null };
+  dodge: { cooldown: number; iframes: number; age: number; perfects: number; dodges: number; anim: string | null };
   witch: number;
   parry: { window: number; cooldown: number; parries: number; style: string | null };
   critArmed: boolean;
-  air: { target: number | null; hits: number; launches: number; slams: number };
   dives: number;
 }
-interface Foe { airHeight: number; juggle: number; broken: number; stagger: number; poise: number; maxPoise: number; alive: boolean; windup: number; guardBroken: number }
+interface Foe { airHeight: number; broken: number; stagger: number; poise: number; maxPoise: number; alive: boolean; windup: number; guardBroken: number }
 
 const OUT = 'docs/shots/15';
 const SHOTS = process.env.COMBAT_SHOTS !== '0';
@@ -48,11 +48,8 @@ const fail = (m: string): void => {
   failed = true;
   console.log(`FAIL ${m}`);
 };
-const CHAINS: Record<string, string[]> = {
-  warrior: ['slash', 'slash', 'spin', 'slam'],
-  mage: ['bolt', 'bolt', 'fan', 'burst'],
-  ranger: ['shot', 'shot', 'double', 'pierce'],
-};
+const FAMILIES = process.env.FAM?.split(',') ?? ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'staff', 'wand', 'runehands', 'bow'];
+const MELEE = new Set(['katana', 'longsword', 'twinblades', 'greataxe', 'spear']);
 
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
@@ -80,6 +77,11 @@ async function main(): Promise<void> {
   const shot = async (name: string): Promise<void> => {
     if (!SHOTS) return;
     await sharp(await page.screenshot({ type: 'png' })).resize(1024).jpeg({ quality: 74, mozjpeg: true }).toFile(`${OUT}/${name}.jpg`);
+  };
+  /** Put a weapon family in the hand (runehands: none). */
+  const arm = async (family: string): Promise<void> => {
+    await debug(page, family === 'runehands' ? `__a.builds.unequip('weapon')` : `__a.builds.armoury('weapon:${family}')`);
+    await step(20);
   };
   const enter = async (classId: string, opts: { cooldowns: boolean; frozen: boolean }): Promise<V> => {
     await debug(page, `(async () => { __a.resume(); __a.start({ training: true, classId: '${classId}' }); })()`);
@@ -165,153 +167,148 @@ async function main(): Promise<void> {
       await debug(page, '__a.verbs.unlock()');
     }
 
-    /* ---- 2. Combos ----------------------------------------------------- */
-    if (want('combo')) {
-      for (const classId of ['warrior', 'mage', 'ranger']) {
-        const P = await enter(classId, { cooldowns: true, frozen: true });
-        const id = await spawn('sentinel', P.x, P.z - 3.2);
+    /* ---- 2. Basic attacks (#86) ---------------------------------------- */
+    if (want('basic')) {
+      const rate: Record<string, number> = {};
+      const report: string[] = [];
+      const frames: Buffer[] = [];
+      for (const family of FAMILIES) {
+        const melee = MELEE.has(family);
+        const P = await enter(melee ? 'warrior' : family === 'bow' ? 'ranger' : 'mage', { cooldowns: true, frozen: true });
+        await arm(family);
+        const distance = melee || family === 'runehands' ? 3.2 : 6;
+        const id = await spawn('sentinel', P.x, P.z - distance);
         await step(10);
-        // Real click on the dummy: attack-move strikes on cooldown and the combo chains.
-        const s = await project(P.x, P.y + 1.1, P.z - 3.2);
+        const before = (await verbs()).attack.swings;
+        const s = await project(P.x, P.y + 1.1, P.z - distance);
         if (!s) {
-          fail(`${classId}: dummy off screen`);
+          fail(`${family}: dummy off screen`);
           continue;
         }
+        // Real click on the dummy: attack-move keeps swinging on cooldown.
         await page.mouse.click(s.clientX, s.clientY);
-        const kinds: string[] = [];
-        const frames: Buffer[] = [];
-        let lastIndex = -1;
-        for (let f = 0; f < 240 && kinds.length < 4; f += 2) {
-          await step(2);
-          const v = await verbs();
-          if (v.last && v.combo.since >= 0 && v.combo.since < 0.05 && v.last.index !== lastIndex) {
-            kinds.push(v.last.kind);
-            lastIndex = v.last.index;
+        // Fixed steps in the page: each new swing, and each basic blow with whether the
+        // dummy was guard-broken when it landed (a broken guard takes 1.3×).
+        const watch = (frames: number): Promise<{ at: number[]; clips: string[]; blows: number[] }> =>
+          debug(page, `(async () => {
+            const out = { at: [], clips: [], blows: [] };
+            let swings = ${before}, hits = __a.training.stats().hits;
+            for (let f = 0; f < ${frames} && out.at.length < 12; f++) {
+              const broken = __a.verbs.enemy(${id}).broken > 0;
+              await __a.step(1, { render: false });
+              const a = __a.verbs.state().attack;
+              if (a.swings > swings) { swings = a.swings; out.at.push(f); out.clips.push(a.clip); }
+              const t = __a.training.stats();
+              for (const h of t.log.slice(0, t.hits - hits)) if (h.source === 'basic' && !h.crit) out.blows.push(broken ? h.amount / 1.3 : h.amount);
+              hits = t.hits;
+            }
+            for (let f = 0; f < 40; f++) {
+              const broken = __a.verbs.enemy(${id}).broken > 0;
+              await __a.step(1, { render: false });
+              const t = __a.training.stats();
+              for (const h of t.log.slice(0, t.hits - hits)) if (h.source === 'basic' && !h.crit) out.blows.push(broken ? h.amount / 1.3 : h.amount);
+              hits = t.hits;
+            }
+            return out;
+          })()`);
+        const { at, clips, blows } = await watch(1200);
+        if (family === 'longsword') {
+          for (let i = 0; i < 26; i++) {
+            await step(6);
+            frames.push(await frame());
           }
-          if (classId === 'warrior' && f % 6 === 0 && frames.length < 26) frames.push(await frame());
         }
-        if (classId === 'warrior') await saveClip(frames, 'combo-sunblade');
-        if (kinds.join() === CHAINS[classId].join()) ok(`${classId}: click → attack-move chains ${kinds.join(' → ')}${classId === 'warrior' ? ` (clip ${OUT}/combo-sunblade.webp)` : ''}`);
-        else fail(`${classId}: chain ${kinds.join(',')} ≠ ${CHAINS[classId].join(',')}`);
-        // Break off the chase (a step back) and let the chain close.
+        rate[family] = (at.length - 1) / ((at[at.length - 1] - at[0]) / 60);
+        // Rounded to whole numbers on the meter, so ÷1.3 lands within 1.
+        const same = blows.length >= 4 && Math.max(...blows) - Math.min(...blows) <= 1;
+        const rotates = clips.every((clip, i) => i === 0 || family === 'bow' || clip !== clips[i - 1]);
+        const kinds = new Set(clips).size;
+        const range: [number, number] = family === 'bow' ? [1, 1] : family === 'wand' ? [2, 3] : family === 'staff' || family === 'runehands' ? [3, 3] : [3, 4];
+        if (same && rotates && kinds >= range[0] && kinds <= range[1]) report.push(`${family} ${Math.round(blows[0])}×${blows.length} at ${rate[family].toFixed(2)}/s, ${kinds} swings`);
+        else fail(`${family}: blows ${blows.join(",")}, clips ${clips.join(",")}`);
+        // Break off the chase.
         await page.keyboard.down('s');
         await step(3);
         await page.keyboard.up('s');
-        await step(100);
-
-        // Buffer: a press 0.15 s before ready fires on its own when ready.
-        await debug(page, '(__a.verbs.press(), __a.verbs.release())');
-        let cd = 1;
-        for (let i = 0; i < 60 && cd > 0.16; i++) {
-          await step(1, false);
-          cd = (await debug<{ cooldowns: Record<string, number> }>(page, '__a.state()')).cooldowns.bolt ?? 0;
-        }
-        const pressed = await debug<boolean>(page, '__a.verbs.press()');
-        await debug(page, '__a.verbs.release()');
-        const buffered = (await verbs()).combo.buffered;
-        await step(14, false);
-        const after = await verbs();
-        if (!pressed && buffered > 0 && after.combo.index === 1) ok(`${classId}: a press ${(cd).toFixed(2)} s before ready is buffered (${buffered.toFixed(2)} s) and fires step 2 when ready`);
-        else fail(`${classId}: buffer pressed ${pressed} buffered ${buffered} index ${after.combo.index}`);
-
-        // Charged finisher: hold the attack on the last hit.
-        for (let i = 0; i < 40 && (await verbs()).combo.index < 2; i++) {
-          await debug(page, '(__a.verbs.press(), __a.verbs.release())');
-          await step(3, false);
-        }
-        for (let i = 0; i < 60 && ((await debug<{ cooldowns: Record<string, number> }>(page, '__a.state()')).cooldowns.bolt ?? 0) > 0; i++) await step(1, false);
-        await debug(page, '__a.verbs.press()');
-        await step(24, false);
-        const holding = await verbs();
-        await debug(page, '__a.verbs.release()');
-        await step(30);
-        const fin = await verbs();
-        if (holding.combo.index === 2 && fin.last?.finisher && fin.last.charged) ok(`${classId}: holding the finisher waits (${holding.combo.holdTime.toFixed(2)} s) and fires the charged ${fin.last.kind} on release`);
-        else fail(`${classId}: charged finisher: holding index ${holding.combo.index}, last ${JSON.stringify(fin.last)}`);
-        void id;
+        await step(90, false);
       }
+      await saveClip(frames, 'basic-longsword');
+      if (report.length === FAMILIES.length) ok(`every swing of a weapon deals the same damage (crits apart) and swings rotate: ${report.join('; ')}`);
+      const order = (a: string, b: string): boolean => (rate[a] ?? 0) > (rate[b] ?? Infinity);
+      if (order('twinblades', 'longsword') && order('katana', 'longsword') && order('longsword', 'spear') && order('spear', 'staff') && order('spear', 'bow') && order('bow', 'staff') && order('wand', 'staff')) {
+        ok('hits per second: twin blades, katana > longsword > spear > bow > staff; wand quicker than staff');
+      } else fail(`hit rates: ${JSON.stringify(rate)}`);
+
+      // Buffer: a press 0.15 s before ready fires on its own when ready.
+      const P = await enter('warrior', { cooldowns: true, frozen: true });
+      await arm('longsword');
+      await spawn('sentinel', P.x, P.z - 3.2);
+      await step(10);
+      await debug(page, '__a.verbs.press()');
+      let cd = 1;
+      for (let i = 0; i < 60 && cd > 0.16; i++) {
+        await step(1, false);
+        cd = (await debug<{ cooldowns: Record<string, number> }>(page, '__a.state()')).cooldowns.bolt ?? 0;
+      }
+      const swings = (await verbs()).attack.swings;
+      const pressed = await debug<boolean>(page, '__a.verbs.press()');
+      const buffered = (await verbs()).attack.buffered;
+      await step(14, false);
+      const after = await verbs();
+      if (!pressed && buffered > 0 && after.attack.swings === swings + 1) ok(`a press ${cd.toFixed(2)} s before ready is buffered (${buffered.toFixed(2)} s) and fires once when ready`);
+      else fail(`buffer: pressed ${pressed}, buffered ${buffered}, swings ${swings} → ${after.attack.swings}`);
     }
 
-    /* ---- 3. Launcher + air combo -------------------------------------- */
-    if (want('launcher')) {
-      // Where the Flyer is in its bob and swoop at the launch follows from the dice: roll them
-      // the same however many the sections above (and the gear they rolled) used.
-      await debug(page, '__a.setSeed(11)');
-      const P = await enter('warrior', { cooldowns: true, frozen: false });
-      const id = await spawn('flyer', P.x, P.z - 2.4);
-      await step(60);
-      await debug(page, `__a.verbs.lock(${id})`);
-      const ready = async (): Promise<void> => {
-        for (let i = 0; i < 80 && ((await debug<{ cooldowns: Record<string, number> }>(page, '__a.state()')).cooldowns.bolt ?? 0) > 0; i++) await step(1);
-      };
-      const hover = (await foe(id)).airHeight;
-      // Open the combo (wait for the first hit to fire), then Space + attack.
-      await debug(page, '(__a.verbs.press(), __a.verbs.release())');
-      for (let i = 0; i < 40 && (await verbs()).combo.index < 0; i++) await step(1);
-      await ready();
-      await step(4);
-      // The Flyer's AI drifts while the cooldown runs: step back into reach first.
-      await debug(page, `(() => { const f = __a.state().enemies.find((e) => e.id === ${id}); if (f) __a.teleport(f.pos.x, f.pos.z + 1.6); })()`);
-      await step(2);
-      const preLaunch = await verbs();
-      await page.keyboard.press('Space');
-      const postSpace = await debug<{ player: { pos: { y: number } } }>(page, '__a.state()');
-      const pressed = await debug(page, '(() => { const r = __a.verbs.press(); __a.verbs.release(); return r; })()');
-      if (process.env.COMBAT_DIAG) console.log('press', pressed, JSON.stringify(await debug(page, '(() => { const s = __a.state(); return { mode: s.mode, cd: s.cooldowns.bolt, player: s.player }; })()')).slice(0, 700));
-      if (process.env.COMBAT_DIAG) console.log('pre-launch', JSON.stringify({ combo: preLaunch.combo, lock: (preLaunch as unknown as { lock: unknown }).lock, y: postSpace.player.pos.y, focus: await page.evaluate('document.activeElement && document.activeElement.tagName + "#" + document.activeElement.id + "." + document.activeElement.className') }));
-      for (let i = 0; i < 30 && (await verbs()).air.launches < 1; i++) await step(1);
-      if (process.env.COMBAT_DIAG) {
-        const v = await verbs();
-        const st = await debug<{ player: { pos: { x: number; y: number; z: number } } }>(page, '__a.state()');
-        const f = await foe(id);
-        const chase = await debug(page, '__a.aim.state().chase');
-        console.log('post-wait', JSON.stringify({ combo: v.combo, last: (v as unknown as { last: unknown }).last, air: v.air, hero: st.player.pos, foe: f, chase }));
-      }
-      const frames: Buffer[] = [];
-      let low = Number.POSITIVE_INFINITY;
-      let peak = 0;
-      let launched = false;
-      for (let f = 0; f < 24; f++) {
-        await step(1);
-        const h = (await foe(id)).airHeight;
-        peak = Math.max(peak, h);
-        if (f % 3 === 0) frames.push(await frame());
-      }
-      const afterLaunch = await verbs();
-      launched = afterLaunch.air.launches === 1 && peak > hover + 1.5;
-      if (!launched) console.log('launch diag', JSON.stringify(afterLaunch.air), peak.toFixed(2), hover.toFixed(2));
-      for (let hit = 0; hit < 3; hit++) {
-        for (let i = 0; i < 80 && ((await debug<{ cooldowns: Record<string, number> }>(page, '__a.state()')).cooldowns.bolt ?? 0) > 0; i++) {
-          await step(1);
-          const h = (await foe(id)).airHeight;
-          low = Math.min(low, h);
-          peak = Math.max(peak, h);
-          if (i % 3 === 0) frames.push(await frame());
+    /* ---- 3. One evade (#87) -------------------------------------------- */
+    if (want('evade')) {
+      const run = async (family: string): Promise<{ distances: number[]; anims: string[] }> => {
+        const melee = MELEE.has(family);
+        const P = await enter(melee ? 'warrior' : family === 'bow' ? 'ranger' : 'mage', { cooldowns: true, frozen: true });
+        await arm(family);
+        const distances: number[] = [];
+        const anims: string[] = [];
+        const presses = family === 'longsword' ? ['Shift', 'Shift', 'Shift', 'Shift', 'Alt'] : ['Shift', 'Alt'];
+        for (const key of presses) {
+          await debug(page, `__a.teleport(${P.x}, ${P.z})`);
+          await step(60, false);
+          const from = await hero();
+          await page.keyboard.press(key);
+          await step(60, false);
+          const to = await hero();
+          distances.push(Math.hypot(to.x - from.x, to.z - from.z));
+          anims.push((await verbs()).dodge.anim ?? '?');
         }
-        await debug(page, '(__a.verbs.press(), __a.verbs.release())');
+        return { distances, anims };
+      };
+      const all: number[] = [];
+      const report: string[] = [];
+      for (const family of ['staff', 'wand', 'runehands', 'longsword', 'katana', 'greataxe', 'bow']) {
+        const { distances, anims } = await run(family);
+        all.push(...distances);
+        report.push(`${family} ${distances[0].toFixed(2)} m (${[...new Set(anims)].join(' → ')})`);
+        const casting = ['staff', 'wand', 'runehands'].includes(family);
+        if (casting && !anims.every((a) => a === 'blink')) fail(`${family} evade: ${anims.join(',')}, not the flicker`);
+        if (family === 'bow' && !anims.every((a) => a === 'roll')) fail(`bow evade: ${anims.join(',')}, not a roll`);
+        if (family === 'longsword' && (new Set(anims).size < 3 || anims.some((a, i) => i > 0 && a === anims[i - 1]))) fail(`blade evades don't rotate: ${anims.join(',')}`);
       }
-      for (let f = 0; f < 12; f++) {
-        await step(1);
-        low = Math.min(low, (await foe(id)).airHeight);
-        if (f % 3 === 0) frames.push(await frame());
+      const spread = Math.max(...all) - Math.min(...all);
+      if (spread <= 0.05 && Math.min(...all) >= 3.3) ok(`Shift and Alt carry every family the same distance (spread ${(spread * 100).toFixed(1)} cm): ${report.join('; ')}`);
+      else fail(`evade distances: spread ${spread.toFixed(3)} m: ${all.map((d) => d.toFixed(2)).join(', ')}`);
+
+      // Double-tap is gone.
+      await enter('mage', { cooldowns: true, frozen: true });
+      const before = (await verbs()).dodge.dodges;
+      for (const code of ['w', 'a', 's', 'd']) {
+        for (let i = 0; i < 2; i++) {
+          await page.keyboard.down(code);
+          await step(3, false);
+          await page.keyboard.up(code);
+          await step(3, false);
+        }
       }
-      const air = (await verbs()).air;
-      if (launched && air.hits === 3 && low > hover + 0.5) ok(`launcher + 3 air hits keep the Flyer aloft: hover ${hover.toFixed(1)} m, peak ${peak.toFixed(1)} m, never below ${low.toFixed(1)} m`);
-      else fail(`launcher: launched ${launched}, air hits ${air.hits}, hover ${hover.toFixed(2)}, low ${low.toFixed(2)}, peak ${peak.toFixed(2)}`);
-      const cratersBefore = (await debug<{ craters: number }>(page, '__a.training.world()')).craters;
-      await ready();
-      await debug(page, '(__a.verbs.press(), __a.verbs.release())');
-      let ground = Number.POSITIVE_INFINITY;
-      for (let f = 0; f < 80; f++) {
-        await step(1);
-        ground = Math.min(ground, (await foe(id)).airHeight);
-        if (f % 3 === 0) frames.push(await frame());
-      }
-      const craters = (await debug<{ craters: number }>(page, '__a.training.world()')).craters;
-      const slams = (await verbs()).air.slams;
-      await saveClip(frames, 'launcher-juggle');
-      if (slams === 1 && ground < 0.5 && craters > cratersBefore) ok(`the 4th air hit slams it down (lowest ${ground.toFixed(2)} m) into a crater (${cratersBefore} → ${craters}) → ${OUT}/launcher-juggle.webp`);
-      else fail(`slam: slams ${slams}, lowest ${ground.toFixed(2)}, craters ${cratersBefore} → ${craters}`);
+      const tapped = (await verbs()).dodge;
+      if (tapped.dodges === before && tapped.iframes === 0) ok('double-tapping W, A, S or D does nothing');
+      else fail(`double-tap still evades: ${before} → ${tapped.dodges}`);
     }
 
     /* ---- 4. Perfect dodge + 5. parry vs the Striker ------------------- */
@@ -334,7 +331,7 @@ async function main(): Promise<void> {
       const id = await striker(P);
       // A late dodge (0.4 s early) is not perfect.
       await untilWindup(id, 0.4);
-      await page.keyboard.press('Alt');
+      await page.keyboard.press('Shift');
       await step(40, false);
       const late = await verbs();
       await debug(page, `__a.teleport(${P.x}, ${P.z})`);
@@ -342,7 +339,7 @@ async function main(): Promise<void> {
       // Perfect: within 0.12 s of the blow.
       const timed = await untilWindup(id, 0.07);
       const runnerPos = async (): Promise<V> => debug<V>(page, `(() => { const e = __a.state().enemies.find((x) => x.id === ${runner}); return e ? e.pos ?? { x: e.x, y: 0, z: e.z } : { x: 0, y: 0, z: 0 }; })()`);
-      await page.keyboard.press('Alt');
+      await page.keyboard.press('Shift');
       const frames: Buffer[] = [];
       for (let f = 0; f < 10; f++) {
         await step(1);
@@ -380,7 +377,7 @@ async function main(): Promise<void> {
       const ratio = slowRunner / Math.max(1e-3, fastRunner);
       const heroRatio = slowHero / Math.max(1e-3, normalHero);
       if (lateOk && perfect && ratio < 0.5 && heroRatio > 0.75)
-        ok(`perfect dodge (Alt ≤ 0.12 s before the Striker's blow): witch time ${v.witch.toFixed(2)} s, next blow crits; world ${ratio.toFixed(2)}× (runner), hero ${heroRatio.toFixed(2)}×; a 0.4 s-early dodge is not perfect → ${OUT}/witch-time.jpg, ${OUT}/perfect-dodge.webp`);
+        ok(`perfect dodge (Shift ≤ 0.12 s before the Striker's blow): witch time ${v.witch.toFixed(2)} s, next blow crits; world ${ratio.toFixed(2)}× (runner), hero ${heroRatio.toFixed(2)}×; a 0.4 s-early dodge is not perfect → ${OUT}/witch-time.jpg, ${OUT}/perfect-dodge.webp`);
       else fail(`perfect dodge: late perfects ${late.dodge.perfects}, timed ${timed}, perfects ${v.dodge.perfects}, witch ${v.witch.toFixed(2)}, crit ${v.critArmed}, runner ratio ${ratio.toFixed(2)}, hero ratio ${heroRatio.toFixed(2)}`);
       // The armed crit lands on the next blow.
       await step(60, false);
@@ -494,7 +491,7 @@ async function main(): Promise<void> {
       await step(70);
       const up = await hero();
       await debug(page, `__a.verbs.lock(${id})`);
-      await debug(page, '(__a.verbs.press(), __a.verbs.release())');
+      await debug(page, '__a.verbs.press()');
       await step(50);
       const down = await hero();
       const v = await verbs();
@@ -548,7 +545,7 @@ async function main(): Promise<void> {
       await debug(page, `(__a.resume(), __a.settings.open('controls'))`);
       await page.waitForTimeout(400);
       const text = await page.evaluate(() => document.querySelector('.settings-sheet, #settings, [class*="settings"]')?.textContent ?? document.body.textContent ?? '');
-      const rows = ['Lock on', 'Dodge', 'Parry'].filter((label) => text.includes(label));
+      const rows = ['Lock on', 'Evade', 'Parry'].filter((label) => text.includes(label));
       // #63: rebinding captures a mouse button: Parry → J, then back to the right button.
       const bound = (): Promise<string> => debug<string>(page, `__a.settings.get().controls.bindings.parry`);
       const capture = page.locator('[data-bind="parry"]');

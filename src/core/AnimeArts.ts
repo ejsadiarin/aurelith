@@ -79,7 +79,7 @@ interface SphereFlight {
 }
 
 function basicSource(source: string): boolean {
-  return source === 'basic' || source.startsWith('combo:');
+  return source === 'basic';
 }
 
 function turnToward(from: number, to: number, maxStep: number): number {

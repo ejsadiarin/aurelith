@@ -99,15 +99,13 @@ export class UltimateArts extends ControlArts {
   private lastUltimate: UltimateId | null = null;
   private lastRequiem: { landed: number; detonated: number; hits: number; slices: number } | null = null;
   /** Domain auto-hit stats: every Starbolt fired inside, and those that landed nothing. */
-  private domainStats = { bolts: 0, hits: 0, misses: 0 };
-  private boltOpen = false;
-  private boltHit = false;
+  private domainStats = { bolts: 0, hits: 0 };
+  /** Cast times of Sanctum bolts not yet matched by a hit: with 2× cooldowns several fly at once. */
+  private readonly boltsInFlight: number[] = [];
   private readonly offCast = this.events.on('cast', (e) => {
     if (!this.sanctum || e.id !== 'basic' || e.source !== 'player') return;
-    if (this.boltOpen && !this.boltHit) this.domainStats.misses++;
     this.domainStats.bolts++;
-    this.boltOpen = true;
-    this.boltHit = false;
+    this.boltsInFlight.push(this.elapsed);
   });
 
   // ---- Resonance ---------------------------------------------------------------
@@ -117,7 +115,7 @@ export class UltimateArts extends ControlArts {
     if (this.pilgrim && amount > 0) this.resonance.onDamage(amount, this.pilgrim.stats.spellPower);
     if (this.sanctum && source === 'basic') {
       this.domainStats.hits++;
-      this.boltHit = true;
+      this.boltsInFlight.shift();
     }
     return killed;
   }
@@ -233,8 +231,8 @@ export class UltimateArts extends ControlArts {
     const trapped = new Set<number>();
     for (const e of this.enemies.all) if (e.alive && Math.hypot(e.pos.x - x, e.pos.z - z) < ULTIMATE.sanctum.radius) trapped.add(e.id);
     this.sanctum = { t: 0, x, y, z, trapped, shattered: false };
-    this.domainStats = { bolts: 0, hits: 0, misses: 0 };
-    this.boltOpen = false;
+    this.domainStats = { bolts: 0, hits: 0 };
+    this.boltsInFlight.length = 0;
     const dome = this.ensureDome();
     dome.position.set(x, y, z);
     dome.scale.setScalar(0.01);
@@ -799,7 +797,8 @@ export class UltimateArts extends ControlArts {
           lastRequiem: this.lastRequiem,
           lastUltimate: this.lastUltimate,
           // The last bolt counts as a miss if nothing has landed since it was fired.
-          domain: { ...this.domainStats, misses: this.domainStats.misses + (this.boltOpen && !this.boltHit ? 1 : 0) },
+          // A bolt unmatched this long after its cast never landed.
+          domain: { ...this.domainStats, misses: this.boltsInFlight.filter((t) => this.elapsed - t > 1.2).length },
           eclipse: w?.eclipse ? { id: w.id, t: w.eclipse.t, yaw: w.eclipse.yaw, pouring: w.eclipse.t >= w.eclipse.windup } : null,
           control: this.controlState(),
         };

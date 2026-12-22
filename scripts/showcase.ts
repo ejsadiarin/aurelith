@@ -58,22 +58,52 @@ const REELS: Record<string, Scene[]> = {
   animation: [
     { id: 'run', caption: 'Run, turn, sprint, stop', beats: [[0.3, key('KeyW', true)], [1.7, `${key('KeyW', false)}; ${key('KeyD', true)}`], [2.8, `${key('KeyD', false)}; ${key('KeyS', true)}`], [4, `${key('KeyS', false)}; ${key('KeyA', true)}`], [5.1, key('KeyA', false)]], seconds: 6.2 },
     { id: 'jump', caption: 'Jump, double jump, land', beats: [[0.3, key('KeyW', true)], [0.9, key('Space', true)], [1.05, key('Space', false)], [1.4, key('Space', true)], [1.5, key('Space', false)], [2.9, key('KeyW', false)]], seconds: 3.8 },
-    { id: 'combo-mage', caption: 'Mage · basic combo', setup: dummies([0, 26]), beats: [0.3, 0.8, 1.3, 1.8, 2.3].map((t): [number, string] => [t, "__a.cast('bolt')"]), seconds: 3.4, cam: close, classId: 'mage' },
-    { id: 'combo-warrior', caption: 'Blade · basic combo', setup: dummies([0, 28]), beats: [0.3, 0.8, 1.3, 1.8, 2.3].map((t): [number, string] => [t, "__a.cast('bolt')"]), seconds: 3.4, cam: close, classId: 'warrior' },
-    { id: 'combo-ranger', caption: 'Bow · basic combo', setup: dummies([0, 24]), beats: [0.3, 0.8, 1.3, 1.8, 2.3].map((t): [number, string] => [t, "__a.cast('bolt')"]), seconds: 3.4, cam: close, classId: 'ranger' },
-    { id: 'dodge', caption: 'Dodge, both ways', beats: [[0.4, '__a.verbs.dodge(1, 0)'], [1.7, '__a.verbs.dodge(-1, 0)']], seconds: 3, cam: [[0, 3.4, 20], [0, 1, 30]] },
   ],
 };
 
 // #80: one character, no reload between scenes: only what it carries changes.
 const wear = (...keys: string[]): string => keys.map((k) => `__a.builds.armoury('${k}')`).join('; ');
 const bolts = [0.4, 0.95, 1.5, 2.05].map((t): [number, string] => [t, "__a.cast('bolt')"]);
+
+// #86: one scene per weapon family's basic attack, pressed at its own rhythm.
+const hands = (family: string): string => (family === 'runehands' ? `__a.builds.unequip('weapon')` : wear(`weapon:${family}`));
+const attacks = (family: string, caption: string, every: number, presses: number, distance: number): Scene => ({
+  id: `attack-${family}`,
+  caption,
+  setup: `${hands(family)}; ${dummies([0, 30 - distance])}`,
+  beats: Array.from({ length: presses }, (_, i): [number, string] => [0.4 + i * every, "__a.cast('bolt')"]),
+  seconds: 0.4 + presses * every + 0.8,
+  cam: close,
+});
+// #87: the evade, both ways and again; blades show their four variants.
+const evades = (family: string, caption: string, presses: number): Scene => ({
+  id: `evade-${family}`,
+  caption,
+  setup: hands(family),
+  beats: Array.from({ length: presses }, (_, i): [number, string] => [0.4 + i * 1.1, `__a.verbs.dodge(${i % 2 ? -1 : 1}, 0)`]),
+  seconds: 0.4 + presses * 1.1 + 0.3,
+  cam: [[0, 3, 22.5], [0, 0.9, 30]],
+});
+REELS.animation.push(
+  attacks('longsword', 'Longsword · four swings in turn', 0.6, 4, 2.4),
+  attacks('katana', 'Katana · the fastest blade', 0.48, 4, 2.4),
+  attacks('twinblades', 'Twin longswords', 0.46, 4, 2.4),
+  attacks('greataxe', 'Greataxe · slow and heavy', 1.2, 3, 2.6),
+  attacks('spear', 'Spear', 0.7, 3, 3),
+  attacks('staff', 'Staff · sweep, thrust, overhead', 1.1, 3, 5),
+  attacks('wand', 'Wand · quick flicks', 0.75, 3, 5),
+  attacks('runehands', 'Bare hands · rune gestures', 0.9, 3, 4),
+  attacks('bow', 'Bow · one draw, one loose', 0.9, 3, 5),
+  evades('staff', 'Evade · magic flickers', 3),
+  evades('longsword', 'Evade · blades: smoke dash, roll, guard dash, vault', 4),
+  evades('bow', 'Evade · the bow rolls', 2),
+);
 REELS.equipment = [
   { id: 'staff', caption: 'Staff + solar raiment · fire spells', setup: `${wear('weapon:staff', 'robe:light:solar')}; ${dummies([0, 21])}`, beats: [[0.4, "__a.cast('bolt')"], [1.3, cast('starfall', 21, 0.6)]], seconds: 4, cam: side },
-  { id: 'longsword', caption: 'Same character, longsword + shield · blade combo', setup: `${wear('weapon:longsword', 'offhand:shield', 'robe:heavy:none')}; ${dummies([0, 28])}`, beats: bolts, seconds: 3.4, cam: [[6, 2.6, 24], [0, 1.2, 29]] },
+  { id: 'longsword', caption: 'Same character, longsword + shield · blade swings', setup: `${wear('weapon:longsword', 'offhand:shield', 'robe:heavy:none')}; ${dummies([0, 28])}`, beats: bolts, seconds: 3.4, cam: [[6, 2.6, 24], [0, 1.2, 29]] },
   { id: 'katana', caption: 'Katana · Moonfang needs a blade', setup: `${wear('weapon:katana', 'robe:medium:none')}; ${dummies([0, 20])}`, beats: [[0.5, cast('moonfang', 12, 0.6)]], seconds: 2.8, cam: side },
   { id: 'tidal', caption: 'Katana · Tidal Breathing', setup: `${wear('weapon:katana')}; ${dummies([0, 26])}`, beats: [[0.4, '__a.castTidal(3)'], [2.2, '__a.castTidal(6)']], seconds: 4.2, cam: side },
-  { id: 'greataxe', caption: 'Greataxe · slow and heavy (own animations and model come with #83)', setup: `${wear('weapon:greataxe', 'robe:heavy:none')}; ${dummies([0, 28])}`, beats: [[0.4, "__a.cast('bolt')"], [1.4, "__a.cast('bolt')"], [2.4, "__a.cast('bolt')"]], seconds: 3.6, cam: [[6, 2.6, 24], [0, 1.2, 29]] },
+  { id: 'greataxe', caption: 'Greataxe · slow and heavy (its model comes with #83)', setup: `${wear('weapon:greataxe', 'robe:heavy:none')}; ${dummies([0, 28])}`, beats: [[0.4, "__a.cast('bolt')"], [1.4, "__a.cast('bolt')"], [2.4, "__a.cast('bolt')"]], seconds: 3.6, cam: [[6, 2.6, 24], [0, 1.2, 29]] },
   { id: 'runehands', caption: 'Bare hands · Runehands cast without a weapon', setup: `${wear('robe:light:frost')}; __a.builds.unequip('weapon'); ${dummies([0, 26])}`, beats: [[0.4, "__a.cast('bolt')"], [1.3, cast('nova', 26)]], seconds: 3.8, cam: side },
   { id: 'bow', caption: 'Bow · the support weapon', setup: `${wear('weapon:bow', 'robe:light:none')}; ${dummies([0, 22])}`, beats: bolts, seconds: 3.2, cam: side },
 ];

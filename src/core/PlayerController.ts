@@ -731,19 +731,27 @@ export class PlayerController extends CameraDirector {
       if (u >= 1) this.dash = null;
       return 0;
     }
+    // #87: a smoke dash leaves smoke, a roll kicks up dust, the rest streak and ghost.
+    const style = dash.style ?? 'flicker';
     this.dashEmit -= dt;
     if (this.dashEmit <= 0 && u < 0.92) {
-      this.dashEmit = 0.045;
-      this.vfx.stepTrail(this.playerPos, this.dashColor);
+      this.dashEmit = style === 'smoke' ? 0.016 : style === 'roll' ? 0.09 : 0.045;
+      if (style === 'flicker') this.vfx.stepTrail(this.playerPos, this.dashColor);
+      else {
+        const p = this.playerPos;
+        this.vfx.matter.smokeTrail(p.x, p.y, p.z, Math.sin(heading), Math.cos(heading), style === 'smoke' ? 1 : 0.6);
+      }
     }
-    this.dashGhostTimer -= dt;
-    if (this.dashGhostTimer <= 0 && u < 0.95) {
-      this.dashGhostTimer = LOCOMOTION.dash.duration / LOCOMOTION.dash.ghosts;
-      this.afterimages?.spawn(this.dashColor);
+    if (style === 'flicker') {
+      this.dashGhostTimer -= dt;
+      if (this.dashGhostTimer <= 0 && u < 0.95) {
+        this.dashGhostTimer = LOCOMOTION.dash.duration / LOCOMOTION.dash.ghosts;
+        this.afterimages?.spawn(this.dashColor);
+      }
     }
     if (u >= 1) {
       this.dash = null;
-      this.vfx.streakBurst(this.playerPos, this.dashColor, 0.85, 6);
+      if (style === 'flicker') this.vfx.streakBurst(this.playerPos, this.dashColor, 0.85, 6);
       // Hand the lunge's momentum back to the run instead of stopping dead.
       const moving = this.readMoveIntent().magnitude > 0;
       const carry = moving
@@ -752,60 +760,5 @@ export class PlayerController extends CameraDirector {
       this.loco.carry(heading, carry);
     }
     return 9.2 * (1 - u * 0.55);
-  }
-
-  protected performShiftDash(): void {
-    if (
-      !this.pilgrim ||
-      this.mode !== 'playing' ||
-      this.ui.hasOpenPanel() ||
-      this.pilgrim.dead ||
-      this.dash ||
-      this.dashCooldown > 0 ||
-      this.mage.rootLocked ||
-      // Dash cancels an art's recovery, but only after its cancel window opens (#12).
-      !this.mage.tryCancelAction()
-    ) {
-      return;
-    }
-    const intent = this.readMoveIntent();
-    let dx = intent.dirX;
-    let dz = intent.dirZ;
-    if (intent.magnitude <= 0 || Math.hypot(dx, dz) < 0.01) {
-      // No direction held: lunge the way the hero faces.
-      dx = Math.sin(this.playerFacing);
-      dz = Math.cos(this.playerFacing);
-    }
-    const distance = LOCOMOTION.dash.distance;
-    const from = this.playerPos.clone();
-    const nextX = THREE.MathUtils.clamp(
-      this.playerPos.x + dx * distance,
-      -PLAYER_BOUNDS.x,
-      PLAYER_BOUNDS.x,
-    );
-    const nextZ = THREE.MathUtils.clamp(
-      this.playerPos.z + dz * distance,
-      PLAYER_BOUNDS.zMin,
-      PLAYER_BOUNDS.zMax,
-    );
-    const to = new THREE.Vector3(nextX, this.world.heightAt(nextX, nextZ), nextZ);
-    this.playerFacing = Math.atan2(dx, dz);
-    this.moveTarget = null;
-    this.jumpWindup = 0;
-    this.dashColor = this.pilgrim.heroClass.dashColor;
-    this.dash = { from, to, t: 0, dur: LOCOMOTION.dash.duration };
-    this.dashEmit = 0;
-    this.dashGhostTimer = 0;
-    this.dashCooldown = LOCOMOTION.dash.cooldown;
-    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.12);
-    if (!this.afterimages) {
-      this.afterimages = new Afterimages(this.scene, this.mage.root, LOCOMOTION.dash.ghosts, LOCOMOTION.dash.ghostLife);
-      this.disposers.push(() => this.afterimages?.dispose());
-    }
-    this.vfx.stepTrail(from, this.dashColor);
-    this.vfx.streakBurst(from, this.dashColor, 0.55, 4);
-    this.audio.dash();
-    this.fovKick = Math.min(9, this.fovKick + 3.4);
-    this.rollKick += (Math.random() - 0.5) * 0.012;
   }
 }

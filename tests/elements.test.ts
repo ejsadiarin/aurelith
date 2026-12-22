@@ -28,7 +28,7 @@ describe('element table', () => {
     }
     for (let i = 0; i < 11; i++) expect(ART_ELEMENTS[`tidal${i}`]?.element).toBe('tide');
     for (const c of ['mage', 'warrior', 'ranger'] as const) expect(attackOf('basic', c)).toBe(BASIC_ELEMENTS[c]);
-    expect(attackOf('combo:slam', 'ranger')).toBe(BASIC_ELEMENTS.ranger);
+    expect(attackOf('basic', 'ranger')).toBe(BASIC_ELEMENTS.ranger);
     for (const id of ['wisp', 'golem', 'warden', 'eclipse', 'husk', 'vanguard', 'archer', 'flyer'] as const) expect(ENEMY_ELEMENTS[id]).toBeTruthy();
     // Reaction arcs and wall splats carry nothing, so they can't chain on.
     expect(attackOf('reaction:conduct')).toBeNull();

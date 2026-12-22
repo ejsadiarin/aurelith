@@ -147,12 +147,8 @@ export interface Enemy {
   circleSign: number;
   /** In the air from a launcher: lands into a knockdown. */
   launched: boolean;
-  /** #15: seconds of juggle (reduced gravity, hover springs off). */
-  juggle: number;
   /** #15: seconds left of a poise-break stagger (takes 1.3× damage). */
   broken: number;
-  /** #15: driven into the ground by an air-combo slam (bounces + crater on landing). */
-  slamming: boolean;
   knockdown: number;
   /** Aim point of the current windup (archer bolt, flyer swoop). */
   aim: THREE.Vector3;
@@ -232,8 +228,6 @@ export interface EnemyEvents {
   onPlayerHit: (amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy) => void;
   /** #15: a blow landed within a dodge's reach of the hero but missed (perfect-dodge check). */
   onNearMiss?: (source: THREE.Vector3, radius: number, attacker?: Enemy) => void;
-  /** #15: an air-combo slam hit the ground. */
-  onSlamLand?: (enemy: Enemy) => void;
   /** #17: an enemy starts a windup (the audible tell). */
   onWindup?: (enemy: Enemy) => void;
   onEnemyDamaged: (enemy: Enemy, amount: number, crit: boolean) => void;
@@ -250,8 +244,6 @@ export interface EnemyEvents {
 /** Seconds a poise break staggers for (#15); the target takes BROKEN_DAMAGE meanwhile. */
 export const BREAK_STAGGER = 2;
 export const BROKEN_DAMAGE = 1.3;
-/** Gravity (m/s²) on a juggled target vs normal. */
-const JUGGLE_GRAVITY = 6;
 
 interface SpawnDefinition {
   kind: SpawnKind;
@@ -591,9 +583,7 @@ export class EnemyManager {
       token: false,
       circleSign: 1,
       launched: false,
-      juggle: 0,
       broken: 0,
-      slamming: false,
       knockdown: 0,
       aim: new THREE.Vector3(),
       groundSpeed: 0,
@@ -693,7 +683,7 @@ export class EnemyManager {
     }
 
     // Flyers hold their hover on a spring; launches lift them higher.
-    if (config.hover > 0 && enemy.juggle <= 0 && !enemy.slamming) {
+    if (config.hover > 0) {
       const target = config.hover + Math.sin(this.time * 1.6 + enemy.id) * 0.6;
       enemy.airVelocity += ((target - enemy.airHeight) * 14 - enemy.airVelocity * 3.2) * dt;
       enemy.airHeight = Math.max(0.4, enemy.airHeight + enemy.airVelocity * dt);
@@ -1062,9 +1052,7 @@ export class EnemyManager {
       token: false,
       circleSign: rand() < 0.5 ? -1 : 1,
       launched: false,
-      juggle: 0,
       broken: 0,
-      slamming: false,
       knockdown: 0,
       aim: new THREE.Vector3(),
       groundSpeed: 0,
@@ -1557,30 +1545,6 @@ export class EnemyManager {
     this.elements?.incomingAttack(null);
   }
 
-  /** #15: launch into a juggle: up with reduced gravity, hover springs off. */
-  juggleEnemy(enemy: Enemy, lift: number, seconds: number): void {
-    if (!enemy.alive || enemy.isBoss) return;
-    enemy.airHeight = Math.max(enemy.airHeight, 0.05);
-    enemy.airVelocity = Math.max(enemy.airVelocity, lift);
-    enemy.juggle = Math.max(enemy.juggle, seconds);
-    enemy.staggerTimer = Math.max(enemy.staggerTimer, seconds);
-    // A juggle holds the target in place: no knockback out of the combo.
-    enemy.knockTimer = 0;
-    enemy.knockVX = 0;
-    enemy.knockVZ = 0;
-    enemy.slamming = false;
-    if (enemy.phase === 'windup' || enemy.phase === 'attack') this.interrupt(enemy);
-  }
-
-  /** #15: the air-combo finisher drives the target into the ground. */
-  slamEnemy(enemy: Enemy): void {
-    if (!enemy.alive || enemy.airHeight <= 0.05) return;
-    enemy.juggle = 0;
-    enemy.airVelocity = -26;
-    enemy.slamming = true;
-    enemy.staggerTimer = Math.max(enemy.staggerTimer, 1.2);
-  }
-
   /** #15: a parried blow: the attacker is staggered and broken, its windup and telegraphs cancelled. */
   parried(enemy: Enemy): void {
     if (!enemy.alive) return;
@@ -1760,7 +1724,6 @@ export class EnemyManager {
       enemy.attackTimer = Math.max(enemy.attackTimer, enemy.attackCooldown * 0.6);
     }
     enemy.knockVX = enemy.knockVZ = enemy.knockTimer = 0;
-    enemy.juggle = 0;
   }
 
   /** #77: damage over time: no flash, no flinch, no knockback; it can kill. */
@@ -2044,7 +2007,6 @@ export class EnemyManager {
           enemy.airHeight = Math.max(0, enemy.airHeight + enemy.airVelocity * dt);
           if (enemy.airHeight === 0) enemy.airVelocity = 0;
           enemy.launched = false;
-          enemy.slamming = false;
         }
         enemy.pos.y = this.world.heightAt(enemy.pos.x, enemy.pos.z) + enemy.airHeight;
         enemy.model.root.position.copy(enemy.pos);
@@ -2071,22 +2033,14 @@ export class EnemyManager {
         enemy.knockVZ *= damping;
         enemy.knockTimer = Math.max(0, enemy.knockTimer - dt);
       }
-      const hovering = (Boolean(enemy.dummy && enemy.dummy.config.hover > 0) || enemy.kind === 'flyer') && enemy.juggle <= 0 && !enemy.slamming;
-      if (enemy.juggle > 0) enemy.juggle = Math.max(0, enemy.juggle - dt);
+      const hovering = (Boolean(enemy.dummy && enemy.dummy.config.hover > 0) || enemy.kind === 'flyer');
       if (enemy.broken > 0) enemy.broken = Math.max(0, enemy.broken - dt);
       if (!hovering && (enemy.airHeight > 0 || enemy.airVelocity !== 0)) {
-        enemy.airVelocity -= (enemy.juggle > 0 ? JUGGLE_GRAVITY : 20) * dt;
+        enemy.airVelocity -= 20 * dt;
         enemy.airHeight += enemy.airVelocity * dt;
         if (enemy.airHeight <= 0) {
           enemy.airHeight = 0;
           enemy.airVelocity = 0;
-          if (enemy.slamming) {
-            // #15: the slam bounces once and leaves a crater.
-            enemy.slamming = false;
-            enemy.airHeight = 0.02;
-            enemy.airVelocity = 4.2;
-            this.events.onSlamLand?.(enemy);
-          }
         }
       }
       const staggered = enemy.staggerTimer > 0;
@@ -2134,7 +2088,7 @@ export class EnemyManager {
         // Gait follows the ground actually covered (no foot sliding), knockback excluded.
         const covered = Math.hypot(enemy.pos.x - _prev.x, enemy.pos.z - _prev.z) / Math.max(dt, 1e-4);
         enemy.groundSpeed = enemy.knockTimer > 0 || staggered ? 0 : covered;
-        // Launched: airborne, then a knockdown on landing (#15 juggles).
+        // Launched: airborne, then a knockdown on landing (#15).
         if (enemy.kind !== 'flyer' && enemy.airHeight > 0.6) enemy.launched = true;
         if (enemy.launched && enemy.airHeight <= 0) {
           enemy.launched = false;

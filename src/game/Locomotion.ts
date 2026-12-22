@@ -69,8 +69,9 @@ export const LOCOMOTION = {
   },
   dash: {
     distance: 3.4,
+    /** #87: the evade's distance; how long it takes depends on its look. */
     duration: 0.14,
-    cooldown: 0.5,
+    cooldown: 0.55,
     ghosts: 4,
     ghostLife: 0.25,
   },

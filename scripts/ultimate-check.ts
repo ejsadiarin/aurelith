@@ -236,7 +236,6 @@ async function main(): Promise<void> {
         await debug(page, `(() => { const r = __a.state().enemies.find((e) => e.id === ${runner}); if (r) __a.teleport(r.pos.x + 5, r.pos.z + 5); })()`);
         await step(1);
         if (await debug<boolean>(page, '__a.verbs.press()')) pressed++;
-        await debug(page, '__a.verbs.release()');
         // Inside the dome cooldowns run at 2×: the 0.78 s Starbolt is ready every ~0.4 s.
         await step(26);
       }
