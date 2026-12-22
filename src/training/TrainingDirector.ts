@@ -1,8 +1,8 @@
+import type { WeaponFamily } from '../game/builds';
 import type * as THREE from 'three';
 import type { CombatEventBus } from '../core/events';
 import type { EnemyManager } from '../game/Enemies';
 import { DUMMY_ORDER, isDummyType, type DummyType } from '../game/Dummy';
-import type { ClassId } from '../game/types';
 import { HitboxOverlay } from './HitboxOverlay';
 import { TrainingPanel, TIME_SCALES, type TrainingToggle } from './TrainingPanel';
 import { TrainingStats, type TrainingSnapshot } from './TrainingStats';
@@ -35,11 +35,12 @@ export interface TrainingHost {
   /** #17: audition an audio cue. */
   audition(cue: string): void;
   /** #25: write an art slot; returns the loadout after the change. */
-  setLoadoutSlot(slot: number, art: string): readonly string[];
-  setClass(classId: ClassId): void;
-  currentClass(): ClassId;
+  setLoadoutSlot(slot: number, art: string): ReadonlyArray<string | null>;
+  /** #85: take a weapon in hand, in place. */
+  wield(family: WeaponFamily): void;
+  currentWeapon(): WeaponFamily;
   /** #25: the art loadout (keys 5–0). */
-  currentLoadout(): readonly string[];
+  currentLoadout(): ReadonlyArray<string | null>;
   exit(): void;
 }
 
@@ -109,7 +110,7 @@ export class TrainingDirector {
       cast: (ability) => this.host.cast(ability),
       audition: (cue) => this.host.audition(cue),
       setLoadoutSlot: (slot, art) => this.panel.setLoadout(this.host.setLoadoutSlot(slot, art)),
-      setClass: (classId) => this.host.setClass(classId),
+      wield: (family) => this.host.wield(family),
       exit: () => this.host.exit(),
       collapsedChanged: (collapsed) => {
         this.collapsed = collapsed;
@@ -147,11 +148,16 @@ export class TrainingDirector {
       this.stats.reset();
     }
     this.applyToggleSideEffects();
-    this.panel.setClass(this.host.currentClass());
-    this.panel.setLoadout(this.host.currentLoadout());
+    this.syncBuild();
     this.panel.setTimeScale(this.scale);
     if (showPanel) this.panel.setVisible(true);
     this.renderNow();
+  }
+
+  /** #85: the panel's weapon row, picker and art buttons follow what is held. */
+  syncBuild(): void {
+    this.panel.setWeapon(this.host.currentWeapon());
+    this.panel.setLoadout(this.host.currentLoadout());
   }
 
   deactivate(): void {

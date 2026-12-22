@@ -1,5 +1,7 @@
-import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, requirementLabel } from '../game/builds';
-import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS, ULTIMATES, isUltimate, type LoadoutArt, type UltimateId } from '../game/loadout';
+import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, type WeaponFamily } from '../game/builds';
+import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
+import { LoadoutView } from './LoadoutView';
+import { weaponIcon, weaponRow } from './weapons';
 
 /** #57: default key chip per loadout slot (7 skills, 3 buffs) until bindings arrive. */
 const SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
@@ -21,7 +23,7 @@ import {
 } from '../game/content';
 import type { Pilgrim } from '../game/Pilgrim';
 import { BackpackView } from './Backpack';
-import { CLASS_ORDER, HERO_CLASSES } from '../game/classes';
+import { HERO_CLASSES } from '../game/classes';
 import { HEROES, HERO_ORDER } from '../game/heroes';
 import {
   ROOT_POS,
@@ -31,7 +33,6 @@ import {
   skillById,
 } from '../game/skills';
 import type {
-  ClassId,
   HeroId,
   Item,
   ItemSlot,
@@ -43,14 +44,6 @@ import type {
   SpellId,
 } from '../game/types';
 import { Minimap, type MapLocations } from './Minimap';
-
-/** #80: the cards are starting outfits, not classes: anything can be worn later. */
-const OUTFIT_ROLES: Record<ClassId, string> = { mage: 'Staff', warrior: 'Sword & shield', ranger: 'Bow' };
-const OUTFITS: Record<ClassId, string> = {
-  mage: 'Staff · robe of Solar, Frost, Storm',
-  warrior: 'Longsword · shield · medium armour',
-  ranger: 'Bow · light armour',
-};
 
 export interface QuestState {
   lit: Record<ShrineId, boolean>;
@@ -70,7 +63,7 @@ export interface TargetInfo {
 }
 
 export interface UICallbacks {
-  onClassChosen: (classId: ClassId, heroId: HeroId, sandbox: boolean) => void;
+  onWeaponChosen: (weapon: WeaponFamily, heroId: HeroId, sandbox: boolean) => void;
   onContinue: () => void;
   /** Title-screen "Training Grounds" (#7). */
   onTraining: (heroId: HeroId) => void;
@@ -98,6 +91,8 @@ export interface UICallbacks {
   onLoadout: (slot: number, art: SpellId) => void;
   /** #26: equip an Ultimate. */
   onUltimate: (id: UltimateId) => void;
+  /** #85: take a weapon family in hand (Loadout tab, backpack). */
+  onWield: (family: WeaponFamily) => void;
   /** #80: take the weapon or off-hand off, swap builds, wear an armoury piece (sandbox). */
   onUnequip: (slot: 'weapon' | 'offhand') => void;
   onSwapBuild: () => void;
@@ -369,12 +364,29 @@ export class UI {
   }
 
   /** #25/#57: show the loadout in the 7 skill and 3 buff slots (icon, tooltip, cooldown sweep). */
-  setLoadout(loadout: readonly SpellId[]): void {
+  setLoadout(loadout: ReadonlyArray<SpellId | null>): void {
     for (const slot of this.spellSlots) {
       if (slot.dataset.slot === undefined) continue;
       const index = Number(slot.dataset.slot);
       const art = loadout[index];
-      if (!art || slot.dataset.spell === art) continue;
+      if ((slot.dataset.spell ?? '') === (art ?? '')) continue;
+      slot.classList.toggle('is-empty', !art);
+      slot.classList.remove('locked', 'cooling', 'no-mana', 'ready-pulse');
+      slot.dataset.need = '';
+      const cd = slot.querySelector<HTMLElement>('.slot-cd');
+      if (cd) {
+        cd.style.background = 'transparent';
+        cd.dataset.cd = '';
+      }
+      if (!art) {
+        slot.dataset.spell = '';
+        slot.querySelector('.slot-icon use')?.setAttribute('href', '');
+        const label = slot.querySelector('.slot-name');
+        if (label) label.textContent = '';
+        slot.title = 'Empty slot';
+        slot.setAttribute('aria-label', 'Empty slot');
+        continue;
+      }
       const meta = SPELLS[art];
       slot.dataset.spell = art;
       slot.querySelector('.slot-icon use')?.setAttribute('href', `#${meta.glyph}`);
@@ -383,11 +395,6 @@ export class UI {
       const key = this.keyLabels[SLOT_ACTIONS[index]] ?? SLOT_KEYS[index];
       slot.title = `${meta.name} — ${key}`;
       slot.setAttribute('aria-label', `${meta.name}, key ${key}`);
-      const cd = slot.querySelector<HTMLElement>('.slot-cd');
-      if (cd) {
-        cd.style.background = 'transparent';
-        cd.dataset.cd = '';
-      }
     }
     this.slotCdRatio.clear();
     this.cacheHotbarRefs();
@@ -493,12 +500,14 @@ export class UI {
     const hero = HEROES[this.pilgrim.heroId];
     this.hudName.textContent = hero.name;
     this.journalHeroName.textContent = hero.name;
-    this.hudTitle.textContent = cls.name;
-    this.hudTitle.title = `${hero.name} · ${cls.role} · ${cls.epithet}`;
-    this.journalPath.textContent = `Path · ${cls.name} — ${cls.role}`;
+    const family = this.pilgrim.family;
+    const weapon = FAMILY[family].name;
+    this.hudTitle.textContent = weapon;
+    this.hudTitle.title = `${hero.name} · ${weapon}`;
+    this.journalPath.textContent = `In hand · ${weapon}. ${WEAPON_INFO[family].line}`;
     this.vitalsPanel.classList.toggle('sandbox', this.pilgrim.sandbox);
     this.portraitImage.src = HERO_PORTRAITS[this.pilgrim.heroId][this.pilgrim.classId];
-    this.portraitImage.alt = `${hero.name}, ${cls.name} portrait`;
+    this.portraitImage.alt = `${hero.name} portrait`;
     document.documentElement.style.setProperty('--class-accent', cls.accent);
     document.documentElement.style.setProperty('--class-accent-rgb', cls.accentRgb);
     document.documentElement.style.setProperty('--hero-accent', hero.accent);
@@ -525,13 +534,12 @@ export class UI {
     if (this.pilgrim) this.selectedHero = this.pilgrim.heroId;
     this.setSandboxChoice(this.pilgrim ? this.pilgrim.sandbox : this.sandboxChoice);
     this.updateHeroChoice();
-    this.applyHeroArt();
     this.classScreen.classList.remove('hidden');
     void this.classScreen.offsetWidth;
     this.classScreen.classList.add('is-visible');
     document.body.classList.add('class-select-open');
     window.setTimeout(() => {
-      this.classGrid.querySelector<HTMLButtonElement>('.class-card')?.focus({ preventScroll: true });
+      this.classGrid.querySelector<HTMLButtonElement>('.weapon-card')?.focus({ preventScroll: true });
     }, 80);
   }
 
@@ -550,31 +558,24 @@ export class UI {
     }, 380);
   }
 
+  /** #85: the start screen offers weapons. */
   private buildClassSelect(): void {
-    this.classGrid.innerHTML = CLASS_ORDER.map((id) => {
-      const cls = HERO_CLASSES[id];
-      return `<button class="class-card" type="button" data-class="${id}" style="--class-accent:${cls.accent};--class-accent-rgb:${cls.accentRgb};--class-art:url('${HERO_PORTRAITS[this.selectedHero][id]}')">
-        <span class="class-card-glow"></span>
-        <span class="class-art" aria-hidden="true"></span>
-        <span class="class-emblem"><svg><use href="#${cls.glyph}"></use></svg></span>
-        <span class="class-role">${OUTFIT_ROLES[id]}</span>
-        <span class="class-name">${cls.name}</span>
-        <span class="class-epithet">${cls.epithet}</span>
-        <span class="class-description">${cls.description}</span>
-        <span class="class-starting">Outfit · ${OUTFITS[id]}</span>
-        <span class="class-traits">${cls.traits.map((trait) => `<span>✦ ${trait}</span>`).join('')}</span>
-        <span class="class-starting">First light · ${cls.startingSkills.map((skill) => skillById(skill)?.name ?? skill).join(' · ')}</span>
-        <span class="class-flavor">“${cls.flavor}”</span>
-        <span class="class-choose">Take this path <svg><use href="#i-arrow"></use></svg></span>
+    this.classGrid.innerHTML = WEAPON_FAMILIES.map((family) => {
+      const cls = HERO_CLASSES[FAMILY[family].kit];
+      const info = WEAPON_INFO[family];
+      return `<button class="weapon-card" type="button" data-weapon="${family}" style="--class-accent:${cls.accent};--class-accent-rgb:${cls.accentRgb}">
+        <span class="weapon-emblem">${weaponIcon(family)}</span>
+        <span class="weapon-name">${FAMILY[family].name}</span>
+        <span class="weapon-line">${info.line}</span>
+        <span class="weapon-skills">${info.opens.map((art) => `<span>${SPELLS[art].name}</span>`).join('')}</span>
       </button>`;
     }).join('');
-    for (const card of this.classGrid.querySelectorAll<HTMLButtonElement>('.class-card')) {
+    for (const card of this.classGrid.querySelectorAll<HTMLButtonElement>('.weapon-card')) {
       card.addEventListener('click', () => {
-        const id = card.dataset.class as ClassId | undefined;
-        if (!id) return;
+        const family = card.dataset.weapon as WeaponFamily;
         this.sandboxChoice = this.sandboxToggle.checked;
         this.hideClassSelect();
-        this.callbacks.onClassChosen(id, this.selectedHero, this.sandboxChoice);
+        this.callbacks.onWeaponChosen(family, this.selectedHero, this.sandboxChoice);
       });
     }
     this.buildHeroChoice();
@@ -603,7 +604,6 @@ export class UI {
   private selectHero(hero: HeroId): void {
     this.selectedHero = hero;
     this.updateHeroChoice();
-    this.applyHeroArt();
   }
 
   private updateHeroChoice(): void {
@@ -617,14 +617,6 @@ export class UI {
   private setSandboxChoice(value: boolean): void {
     this.sandboxToggle.checked = value;
     this.sandboxLabel?.classList.toggle('is-on', value);
-  }
-
-  private applyHeroArt(): void {
-    for (const card of this.classGrid.querySelectorAll<HTMLButtonElement>('.class-card')) {
-      const id = card.dataset.class as ClassId | undefined;
-      if (!id) continue;
-      card.style.setProperty('--class-art', `url('${HERO_PORTRAITS[this.selectedHero][id]}')`);
-    }
   }
 
   attachMinimap(locations: MapLocations): void {
@@ -663,14 +655,13 @@ export class UI {
       const shrines = save.shrinesLit ?? { verdant: false, tide: false, sun: false };
       const lit = (Object.keys(shrines) as ShrineId[]).filter((id) => shrines[id]).length;
       const minutes = Math.max(1, Math.round((save.playTime ?? 0) / 60));
-      const pathName = save.classId && HERO_CLASSES[save.classId]
-        ? HERO_CLASSES[save.classId].name
-        : 'Dawnsworn';
+      const held = save.equipped?.weapon?.family ?? (save.version < 10 ? undefined : 'runehands');
+      const weaponName = FAMILY[held ?? (save.classId === 'warrior' ? 'longsword' : save.classId === 'ranger' ? 'bow' : 'staff')].name;
       const heroName = HEROES[save.heroId === 'elian' ? 'elian' : 'seraphine'].name;
       const prefix = save.sandbox ? 'Sandbox · ' : '';
       this.titleSaveNote.textContent = save.bossDefeated
-        ? `${prefix}${heroName} · ${pathName} · Level ${save.level ?? 1} · The dawn remembers`
-        : `${prefix}${heroName} · ${pathName} · Level ${save.level ?? 1} · ${lit} of 3 Halo Stones · ${minutes} min`;
+        ? `${prefix}${heroName} · ${weaponName} · Level ${save.level ?? 1} · The dawn remembers`
+        : `${prefix}${heroName} · ${weaponName} · Level ${save.level ?? 1} · ${lit} of 3 Halo Stones · ${minutes} min`;
       this.titleSaveNote.classList.remove('hidden');
     } else {
       this.titleSaveNote.classList.add('hidden');
@@ -874,7 +865,7 @@ export class UI {
           name: cls.basicName,
           cost: 0,
           cooldown: cls.basicCooldown,
-          school: cls.role,
+          school: FAMILY[this.pilgrim.family].name,
           description: cls.basicDescription,
           glyph: cls.basicGlyph,
           requiresSkill: undefined,
@@ -1944,8 +1935,7 @@ export class UI {
 
   /* ---- #25 Loadout tab ------------------------------------------------- */
 
-  private loadoutPick: LoadoutArt | null = null;
-  private loadoutBound = false;
+  private loadoutView: LoadoutView | null = null;
 
   /** Stars ↔ Loadout inside the Constellation sheet. */
   showSkillsTab(tab: 'stars' | 'loadout'): void {
@@ -1959,139 +1949,69 @@ export class UI {
   }
 
   private bindLoadout(): void {
-    if (this.loadoutBound) return;
-    this.loadoutBound = true;
+    if (this.loadoutView) return;
     const panel = byId('panel-skills');
     panel.querySelectorAll<HTMLButtonElement>('[data-skills-tab]').forEach((button) => {
       button.addEventListener('click', () => this.showSkillsTab(button.dataset.skillsTab === 'loadout' ? 'loadout' : 'stars'));
     });
-    const body = byId('loadout-body');
-    body.addEventListener('click', (event) => {
-      const target = event.target as HTMLElement;
-      const art = target.closest<HTMLElement>('[data-loadout-art]');
-      if (art && !art.classList.contains('is-locked')) {
-        this.loadoutPick = art.dataset.loadoutArt as LoadoutArt;
-        this.renderLoadout();
-        return;
-      }
-      const ult = target.closest<HTMLElement>('[data-ultimate]');
-      if (ult && !ult.classList.contains('is-locked') && isUltimate(ult.dataset.ultimate ?? '')) {
-        this.callbacks.onUltimate(ult.dataset.ultimate as UltimateId);
-        return;
-      }
-      const slot = target.closest<HTMLElement>('[data-loadout-slot]');
-      if (slot && this.loadoutPick) {
-        this.callbacks.onLoadout(Number(slot.dataset.loadoutSlot), this.loadoutPick);
-        this.loadoutPick = null;
-      }
-    });
-    body.addEventListener('dragstart', (event) => {
-      const art = (event.target as HTMLElement).closest<HTMLElement>('[data-loadout-art]');
-      if (!art || art.classList.contains('is-locked')) return;
-      event.dataTransfer?.setData('text/plain', art.dataset.loadoutArt ?? '');
-      this.loadoutPick = art.dataset.loadoutArt as LoadoutArt;
-    });
-    body.addEventListener('dragover', (event) => {
-      if ((event.target as HTMLElement).closest('[data-loadout-slot]')) event.preventDefault();
-    });
-    body.addEventListener('drop', (event) => {
-      const slot = (event.target as HTMLElement).closest<HTMLElement>('[data-loadout-slot]');
-      if (!slot) return;
-      event.preventDefault();
-      const art = (event.dataTransfer?.getData('text/plain') || this.loadoutPick) as LoadoutArt | null;
-      if (art) this.callbacks.onLoadout(Number(slot.dataset.loadoutSlot), art);
-      this.loadoutPick = null;
+    this.loadoutView = new LoadoutView(byId('loadout-body'), this.callbacks, {
+      slot: (i) => this.keyLabels[SLOT_ACTIONS[i]] ?? SLOT_KEYS[i],
+      ultimate: () => this.keyLabels.ultimate ?? 'T',
     });
   }
 
   renderLoadout(): void {
-    const pilgrim = this.pilgrim;
-    if (!pilgrim) return;
-    const body = byId('loadout-body');
-    const slotButton = (art: LoadoutArt, i: number): string => {
-      const meta = SPELLS[art];
-      const key = this.keyLabels[SLOT_ACTIONS[i]] ?? SLOT_KEYS[i];
-      const kind = i < SKILL_SLOTS ? `Skill ${i + 1}` : `Buff ${i - SKILL_SLOTS + 1}`;
-      return `<button type="button" class="loadout-slot ${pilgrim.abilityUnlocked(art) ? '' : 'is-locked'}" data-loadout-slot="${i}" data-ui title="${kind} · key ${key}${pilgrim.needFor(art) ? ` · ${pilgrim.needFor(art)}` : ''}">
-          <span class="slot-key">${key}</span>
-          <svg><use href="#${meta.glyph}"></use></svg>
-          <span class="loadout-name">${meta.name}</span>
-        </button>`;
-    };
-    const slots = pilgrim.loadout.slice(0, SKILL_SLOTS).map((art, i) => slotButton(art, i)).join('');
-    const buffSlots = pilgrim.loadout.slice(SKILL_SLOTS).map((art, i) => slotButton(art, i + SKILL_SLOTS)).join('');
-    const poolButton = (art: LoadoutArt): string => {
-      const meta = SPELLS[art];
-      const unlocked = pilgrim.abilityUnlocked(art);
-      const need = pilgrim.kindled(art) ? pilgrim.needFor(art) : null;
-      const requirement = requirementLabel(art);
-      const slotted = pilgrim.loadout.indexOf(art);
-      const picked = this.loadoutPick === art;
-      return `<button type="button" class="loadout-art ${unlocked ? '' : 'is-locked'} ${picked ? 'is-picked' : ''} ${slotted >= 0 ? 'is-slotted' : ''}" data-loadout-art="${art}" draggable="${unlocked}" data-ui title="${requirementLabel(art)} · ${unlocked ? meta.description : (need ?? 'Kindle it in the Stars view first.')}">
-        <svg><use href="#${meta.glyph}"></use></svg>
-        <span class="loadout-name">${meta.name}</span>
-        <em>${unlocked ? (slotted >= 0 ? `key ${this.keyLabels[SLOT_ACTIONS[slotted]] ?? SLOT_KEYS[slotted]} · ${requirement}` : requirement) : (need ?? `Dormant · ${requirement}`)}</em>
-      </button>`;
-    };
-    const pool = SKILL_ARTS.map(poolButton).join('');
-    const buffPool = BUFF_ARTS.map(poolButton).join('');
-    const ultKey = this.keyLabels.ultimate ?? 'T';
-    const ultimates = ULTIMATES.map((id) => {
-      const meta = SPELLS[id];
-      const unlocked = pilgrim.abilityUnlocked(id);
-      const on = pilgrim.ultimate === id;
-      return `<button type="button" class="loadout-art loadout-ultimate ${unlocked ? '' : 'is-locked'} ${on ? 'is-slotted is-picked' : ''}" data-ultimate="${id}" data-ui title="${requirementLabel(id)} · ${unlocked ? meta.description : (pilgrim.kindled(id) ? pilgrim.needFor(id) : 'Kindle it in the Stars view first.')}">
-        <svg><use href="#${meta.glyph}"></use></svg>
-        <span class="loadout-name">${meta.name}</span>
-        <em>${unlocked ? (on ? `equipped · ${ultKey}` : 'Ultimate') : ((pilgrim.kindled(id) && pilgrim.needFor(id)) || 'Dormant')}</em>
-      </button>`;
-    }).join('');
-    body.innerHTML = `<div class="loadout-columns">
-        <section>
-          <p class="column-label">SKILLS · 7 SLOTS</p>
-          <div class="loadout-slots">${slots}</div>
-          <p class="column-label">BUFFS · 3 SLOTS</p>
-          <div class="loadout-slots loadout-buffs">${buffSlots}</div>
-          <p class="loadout-help">Drag a skill or buff onto a slot of its kind, or pick one and then a slot. The key stays with the slot; one already slotted swaps places.</p>
-          <p class="column-label">ULTIMATE · ${ultKey} AT FULL RESONANCE</p>
-          <div class="loadout-pool loadout-ultimates">${ultimates}</div>
-        </section>
-        <section>
-          <p class="column-label">SKILLS</p>
-          <div class="loadout-pool">${pool}</div>
-          <p class="column-label">BUFFS</p>
-          <div class="loadout-pool loadout-buff-pool">${buffPool}</div>
-        </section>
-      </div>`;
+    if (this.pilgrim) this.loadoutView?.render(this.pilgrim);
   }
 
-  /** #80: what this build can use, the two builds and, in the sandbox, the armoury. */
+  private armouryOpen = false;
+
+  /** #80/#85: what this build can use, the weapon row, the two builds and, in the sandbox, the armoury. */
   private buildSummary(pilgrim: Pilgrim): string {
     const profile = FAMILY[pilgrim.family];
-    let can = profile.blade ? 'blade arts' : '';
-    if (profile.casting) can = pilgrim.attunement.map((school) => SCHOOL_NAMES[school]).join(', ') || 'no school: find an attuned piece';
-    if (!can) can = 'bow shots';
-    if (pilgrim.sandbox) can = 'every art (sandbox)';
+    const schools = pilgrim.sandbox ? 'every school' : pilgrim.attunement.map((school) => SCHOOL_NAMES[school]).join(', ') || 'no school yet: wear an attuned piece';
+    const can = profile.blade ? 'blade arts' : profile.casting ? `spells of ${schools}` : `support arts of ${schools}`;
     const focus = pilgrim.focus ? ` · ${SCHOOL_NAMES[pilgrim.focus]} +${FOCUS_BONUS * 100}%` : '';
     const mastery = pilgrim.sandbox ? '' : ` · mastery ${pilgrim.masteryLevel()}`;
     const builds = ([0, 1] as const)
       .map((i) => `<button type="button" class="bag-btn${pilgrim.activeBuild === i ? ' is-primary' : ''}" data-build="${i}" data-ui title="Out of combat (${this.keyLabels.swapBuild ?? 'H'})">Build ${i ? 'B' : 'A'}</button>`)
       .join('');
-    let armoury = '';
-    if (pilgrim.sandbox) {
-      const groups = [['weapon', 'Weapon'], ['offhand', 'Off-hand'], ['robe', 'Raiment']] as const;
-      armoury = `<div class="armoury">${groups
-        .map(([slot, label]) => `<select class="armoury-pick" data-armoury="${slot}" data-ui aria-label="Armoury: ${label}"><option value="">${label}…</option>${
-          slot === 'weapon' ? '<option value="bare:weapon">Bare hands (runes)</option>' : slot === 'offhand' ? '<option value="bare:offhand">No off-hand</option>' : ''
-        }${ARMOURY.filter((e) => e.slot === slot).map((e) => `<option value="${e.key}">${e.label}</option>`).join('')}</select>`)
-        .join('')}</div>`;
-    }
     return `<div class="build-summary">
-      <p class="relic-slot">${profile.name}${mastery}</p>
+      <p class="build-weapon">${profile.name}${mastery}</p>
       <p class="equipped-stats">Can use: ${can}${focus}</p>
+      ${weaponRow(pilgrim)}
+      ${pilgrim.sandbox ? this.armoury(pilgrim) : ''}
       <div class="build-tabs">${builds}</div>
-      ${armoury}
     </div>`;
+  }
+
+  /** Sandbox: off-hand and raiment as chips. */
+  private armoury(pilgrim: Pilgrim): string {
+    const chip = (key: string, label: string, on: boolean): string =>
+      `<button type="button" class="chip${on ? ' is-on' : ''}" data-armoury="${key}" data-ui aria-pressed="${on}">${label}</button>`;
+    const off = pilgrim.equipped.offhand;
+    const offhands = FAMILY[pilgrim.family].hands === 1 && pilgrim.equipped.weapon
+      ? `<p class="armoury-label">Off-hand</p><div class="chips">${chip('bare:offhand', 'None', !off)}${ARMOURY.filter((e) => e.slot === 'offhand')
+          .map((e) => chip(e.key, e.label.replace(' focus', ''), e.options.offhand === 'shield' ? Boolean(off?.weight) : Boolean(off && !off.weight && off.schools?.[0] === e.options.schools?.[0])))
+          .join('')}</div>`
+      : '';
+    const robe = pilgrim.equipped.robe;
+    const weight = robe?.weight ?? 'light';
+    const worn = (robe?.schools ?? []).join();
+    const robes = ARMOURY.filter((e) => e.slot === 'robe');
+    const id = robes.find((e) => e.options.weight === weight && (e.options.schools ?? []).join() === worn)?.key.split(':')[2] ?? 'all';
+    const weights = (['light', 'medium', 'heavy'] as const)
+      .map((w) => chip(`robe:${w}:${id}`, `${w[0].toUpperCase()}${w.slice(1)}`, w === weight))
+      .join('');
+    const sets = robes
+      .filter((e) => e.options.weight === weight)
+      .map((e) => chip(e.key, e.label.split(' · ')[1], (e.options.schools ?? []).join() === worn))
+      .join('');
+    return `<details class="armoury"${this.armouryOpen ? ' open' : ''}><summary data-ui>Armoury: off-hand and raiment</summary>
+      ${offhands}
+      <p class="armoury-label">Raiment weight</p><div class="chips">${weights}</div>
+      <p class="armoury-label">Raiment schools</p><div class="chips">${sets}</div>
+    </details>`;
   }
 
   private buildBound = false;
@@ -2106,18 +2026,23 @@ export class UI {
         this.callbacks.onUnequip(off.dataset.unequip === 'offhand' ? 'offhand' : 'weapon');
         return;
       }
+      const wield = target.closest<HTMLElement>('[data-wield]');
+      if (wield) {
+        this.callbacks.onWield(wield.dataset.wield as WeaponFamily);
+        return;
+      }
+      const piece = target.closest<HTMLElement>('[data-armoury]');
+      if (piece) {
+        if (piece.dataset.armoury === 'bare:offhand') this.callbacks.onUnequip('offhand');
+        else this.callbacks.onArmoury(piece.dataset.armoury!);
+        return;
+      }
       const build = target.closest<HTMLElement>('[data-build]');
       if (build && Number(build.dataset.build) !== this.pilgrim?.activeBuild) this.callbacks.onSwapBuild();
     });
-    this.equippedList.addEventListener('change', (event) => {
-      const select = (event.target as HTMLElement).closest<HTMLSelectElement>('select[data-armoury]');
-      if (!select?.value) return;
-      const value = select.value;
-      select.blur();
-      if (value === 'bare:weapon') this.callbacks.onUnequip('weapon');
-      else if (value === 'bare:offhand') this.callbacks.onUnequip('offhand');
-      else this.callbacks.onArmoury(value);
-    });
+    this.equippedList.addEventListener('toggle', (event) => {
+      this.armouryOpen = (event.target as HTMLDetailsElement).open;
+    }, true);
   }
 
   private renderGear(): void {
@@ -2176,30 +2101,17 @@ export class UI {
       )
       .join('');
 
-    const spells: SpellId[] = [
-      'bolt',
-      'starfall',
-      'nova',
-      'beam',
-      'mend',
-      'ward',
-      'zoltraak',
-      'purple',
-      'rasengan',
-      'breath',
-      'cleave',
-      'thunder',
-    ];
-    this.attunementList.innerHTML = spells
-      .map((id) => {
+    const slotted: Array<[string, SpellId]> = pilgrim.loadout.flatMap((art, i) => (art ? [[this.keyLabels[SLOT_ACTIONS[i]] ?? SLOT_KEYS[i], art]] : []));
+    slotted.push([this.keyLabels.ultimate ?? 'T', pilgrim.ultimate]);
+    this.attunementList.innerHTML = slotted
+      .map(([key, id]) => {
         const meta = SPELLS[id];
         const unlocked = pilgrim.abilityUnlocked(id);
         const need = pilgrim.kindled(id) ? pilgrim.needFor(id) : null;
-        const mythic = id === 'zoltraak' || id === 'purple' || id === 'rasengan' || id === 'breath' || id === 'cleave' || id === 'thunder';
-        return `<div class="attunement-row ${unlocked ? 'is-attuned' : ''} ${mythic ? 'is-mythic' : ''}">
+        return `<div class="attunement-row ${unlocked ? 'is-attuned' : ''}">
           <span class="attune-glyph"><svg><use href="#${meta.glyph}"></use></svg></span>
           <span>${meta.name}</span>
-          <em>${unlocked ? 'Ready' : (need ?? 'Dormant')}</em>
+          <em>${unlocked ? key : (need ?? 'Dormant')}</em>
         </div>`;
       })
       .join('');
