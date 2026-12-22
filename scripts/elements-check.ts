@@ -192,7 +192,8 @@ async function main(): Promise<void> {
       const id = await spawn('runner', 0, 26);
       await run(`__a.training.toggle('freezeDummies', false)`);
       await run(`(async () => { __a.elements.paint('tide', 0, 28, 6); __a.elements.status(${id}, 'soaked'); await __a.step(4); })()`);
-      await clip('freeze', 1);
+      await step(3);
+      await shot('soaked');
       await run(`__a.cast('nova')`);
       await clip('freeze', 42);
       const s1 = await state();
