@@ -29,8 +29,8 @@ export interface Gate {
 export const GATES: readonly Gate[] = [
   { id: 'build', script: 'build', triggers: [], browser: false },
   { id: 'test', script: 'test', triggers: [], browser: false },
-  // The GPU route (WSLg here): the software-GL default takes ~20 min, and
-  // headless "GPU" under WSL falls back to software too.
+  // The GPU route (`launchChromium`: WSLg on the Windows box, headless ANGLE GL-EGL
+  // on native Linux); the software-GL default takes ~20 min under WSL.
   { id: 'smoke', script: 'smoke', triggers: [], browser: true, parallel: true, env: { SMOKE_GPU: '1' } },
   { id: 'hud', script: 'hud:metrics', triggers: ['src/ui/', 'src/style.css', 'index.html'], browser: true, parallel: true },
   {
@@ -45,8 +45,9 @@ export const GATES: readonly Gate[] = [
     script: 'input:check',
     triggers: ['src/core/KeyboardCapture.ts', 'src/core/InputController.ts', 'src/core/bindings.ts', 'index.html'],
     browser: true,
-    // Headed WSLg windows take focus from whoever is using the machine. Headless
-    // renders in software under WSL, and its boot times out beside other checks: run alone.
+    // Headed WSLg windows take focus from whoever is using the machine, so this stays
+    // headless (GPU on native Linux; software under WSL, where its boot times out
+    // beside other checks): run alone.
     env: { AURELITH_GPU: 'headless' },
   },
   {

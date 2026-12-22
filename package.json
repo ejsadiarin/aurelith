@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gates": "tsx scripts/gates.ts",
+    "env:check": "tsx scripts/env-check.ts",
     "smoke": "tsx scripts/smoke.ts",
     "shot": "tsx scripts/shot.ts",
     "clip": "tsx scripts/clip.ts",

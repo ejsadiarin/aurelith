@@ -31,7 +31,7 @@ const SPELLS = [
 async function main(): Promise<void> {
   const preview = await startPreview(Number(process.env.SMOKE_PORT ?? 4199));
   // Software GL by default (portable, no GPU needed; ~20 min here). SMOKE_GPU=1
-  // takes the GPU route instead (AURELITH_GPU picks headless or WSLg).
+  // takes the GPU route instead (`launchChromium`: WSLg, or headless GPU on native Linux).
   const gpu = process.env.SMOKE_GPU === '1';
   const browser = await launchChromium(!gpu);
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });

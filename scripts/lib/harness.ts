@@ -3,7 +3,7 @@
  * Used by smoke.ts, shot.ts and clip.ts. Not a game module.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { chromium, type Browser, type Page } from '@playwright/test';
 
 export interface Preview {
@@ -60,12 +60,37 @@ export async function startPreview(port = DEFAULT_PORT): Promise<Preview> {
   throw new Error(`vite preview did not start on ${url}`);
 }
 
+/**
+ * Headless GPU args for hosts without a usable render node (and for WSL, whose
+ * headless Chromium renders in SwiftShader whatever the args).
+ */
 const GPU_ARGS = [
   '--ignore-gpu-blocklist',
   '--enable-gpu',
   '--use-gl=egl',
   '--enable-webgl',
   '--disable-dev-shm-usage',
+  '--enable-unsafe-swiftshader',
+];
+
+/**
+ * Native Linux with a GPU (orion: Fedora + RTX 4060, proprietary driver): headless
+ * Chromium on ANGLE's GL-EGL backend renders on the GPU ("ANGLE (NVIDIA Corporation,
+ * NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)"). `--use-gl=egl`
+ * (GPU_ARGS) silently falls back to SwiftShader there. Vsync and the frame-rate
+ * limit are off as on WSLg, so fps numbers are uncapped render throughput; judge
+ * hitches with `graphics.fpsCap` 60. SwiftShader stays enabled as the fallback.
+ */
+const NATIVE_GPU_ARGS = [
+  '--ignore-gpu-blocklist',
+  '--enable-gpu',
+  '--use-angle=gl-egl',
+  '--disable-gpu-vsync',
+  '--disable-frame-rate-limit',
+  '--disable-dev-shm-usage',
+  '--disable-background-timer-throttling',
+  '--disable-renderer-backgrounding',
+  '--disable-backgrounding-occluded-windows',
   '--enable-unsafe-swiftshader',
 ];
 
@@ -97,29 +122,79 @@ const SOFTWARE_ARGS = [
   '--disable-dev-shm-usage',
 ];
 
-function isWslg(): boolean {
-  return existsSync('/dev/dxg') && Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+/** Which kind of machine the harness runs on (see "Environment" in AGENTS.md). */
+export type HostKind = 'wsl' | 'linux' | 'other';
+
+export function hostKind(): HostKind {
+  if (process.platform !== 'linux') return 'other';
+  if (existsSync('/dev/dxg')) return 'wsl';
+  try {
+    if (/microsoft/i.test(readFileSync('/proc/version', 'utf8'))) return 'wsl';
+  } catch {
+    // no /proc: not WSL
+  }
+  return 'linux';
+}
+
+/** A DRM render node or the NVIDIA device: native Linux has a GPU to render on. */
+function hasRenderNode(): boolean {
+  return existsSync('/dev/dri/renderD128') || existsSync('/dev/nvidia0');
+}
+
+export type GpuRoute = 'wslg' | 'headless' | 'software';
+
+export interface ChromiumPlan {
+  route: GpuRoute;
+  host: HostKind;
+  headless: boolean;
+  args: string[];
+  /** Short human label for logs and `npm run env:check`. */
+  label: string;
 }
 
 /**
- * Launch Chromium for the harness. `software` forces SwiftShader (deterministic
- * pixels). Otherwise: WSLg GPU route when available, else the headless GPU args.
+ * How `launchChromium` will launch. `software` forces SwiftShader (deterministic
+ * pixels). Otherwise the route is AURELITH_GPU, else by host: WSL with a display
+ * → `wslg` (headed, host GPU through d3d12); anything else → `headless`, which on
+ * native Linux with a render node uses ANGLE GL-EGL on the GPU (NATIVE_GPU_ARGS).
  * Overrides: AURELITH_CHROMIUM_ARGS (space-separated, replaces the arg list),
  * AURELITH_HEADED=1|0, AURELITH_GPU=wslg|headless|software.
  */
-export async function launchChromium(software = false): Promise<Browser> {
-  const route = software
+export function chromiumPlan(software = false): ChromiumPlan {
+  const host = hostKind();
+  const display = Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+  const fallback: GpuRoute = host === 'wsl' && display ? 'wslg' : 'headless';
+  const requested = process.env.AURELITH_GPU;
+  const route: GpuRoute = software
     ? 'software'
-    : (process.env.AURELITH_GPU ?? (isWslg() ? 'wslg' : 'headless'));
-  const preset = route === 'software' ? SOFTWARE_ARGS : route === 'wslg' ? WSLG_ARGS : GPU_ARGS;
+    : requested === 'wslg' || requested === 'headless' || requested === 'software'
+      ? requested
+      : fallback;
+  const native = route === 'headless' && host === 'linux' && hasRenderNode();
+  const preset =
+    route === 'software' ? SOFTWARE_ARGS : route === 'wslg' ? WSLG_ARGS : native ? NATIVE_GPU_ARGS : GPU_ARGS;
   const override = process.env.AURELITH_CHROMIUM_ARGS?.trim();
-  const args = override ? override.split(/\s+/) : preset;
+  const args = override ? override.split(/\s+/) : [...preset];
   const headedEnv = process.env.AURELITH_HEADED;
   const headless = headedEnv !== undefined ? headedEnv !== '1' : route !== 'wslg';
+  const label = override
+    ? `${route} (custom args)`
+    : route === 'software'
+      ? 'software (SwiftShader)'
+      : route === 'wslg'
+        ? 'wslg (headed, d3d12 → host GPU)'
+        : native
+          ? 'headless (native GPU, ANGLE GL-EGL)'
+          : 'headless (EGL; SwiftShader fallback)';
+  return { route, host, headless, args, label };
+}
+
+export async function launchChromium(software = false): Promise<Browser> {
+  const plan = chromiumPlan(software);
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
-  if (route === 'wslg' && !env.GALLIUM_DRIVER) env.GALLIUM_DRIVER = 'd3d12';
-  return chromium.launch({ headless, args, env });
+  if (plan.route === 'wslg' && !env.GALLIUM_DRIVER) env.GALLIUM_DRIVER = 'd3d12';
+  return chromium.launch({ headless: plan.headless, args: plan.args, env });
 }
 
 export function captureErrors(page: Page): string[] {
