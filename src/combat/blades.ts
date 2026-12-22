@@ -66,7 +66,7 @@ export class HeldGuard {
 
   /** Does it stop a blow landing now? */
   up(now: number): boolean {
-    return this.open && now >= this.raisedAt && now - this.raisedAt <= this.window;
+    return this.open && now >= this.raisedAt && now - this.raisedAt <= this.window + 1e-6;
   }
 
   /** A blow lands now: true when the guard took it. */

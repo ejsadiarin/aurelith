@@ -51,6 +51,7 @@
     "enemy:check": "tsx scripts/enemy-check.ts",
     "vfx:check": "tsx scripts/vfx-check.ts",
     "audio:check": "tsx scripts/audio-check.ts",
+    "blades:check": "tsx scripts/blades-check.ts",
     "arts:check": "tsx scripts/arts-check.ts",
     "ultimate:check": "tsx scripts/ultimate-check.ts",
     "combat:check": "tsx scripts/combat-check.ts",

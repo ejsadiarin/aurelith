@@ -151,7 +151,8 @@ describe('builds (#80)', () => {
     expect(p.ownedFamilies()).toEqual(WEAPON_FAMILIES);
     for (const art of ['breath', 'cleave', 'moonfang', 'hundredfold', 'corona', 'requiem'] as const) {
       expect(p.abilityUnlocked(art), art).toBe(false);
-      expect(p.needFor(art)).toBe('Needs a blade');
+      // #83: a family-bound art names its weapons.
+      expect(p.needFor(art)).toBe(art === 'breath' ? 'Needs a katana, longsword or spear' : art === 'hundredfold' ? 'Needs a katana or twin longswords' : 'Needs a blade');
     }
     expect(p.setLoadoutSlot(0, 'cleave')).toBe(false);
     // Every school counts as attuned, whatever is worn.
@@ -175,7 +176,8 @@ describe('builds (#80)', () => {
         expect(p.loadout).toHaveLength(LOADOUT_SIZE);
         const held = p.loadout.filter((art) => art !== null);
         if (family === 'bow') expect(held).toEqual([]);
-        else expect(held.length, family).toBeGreaterThanOrEqual(4);
+        // #83: only Cleave, Moonfang and Black Corona are left to a greataxe until it gets skills of its own.
+        else expect(held.length, family).toBeGreaterThanOrEqual(family === 'greataxe' ? 3 : 4);
         held.forEach((art) => expect(weaponAllows(art, family), `${family} ${art}`).toBe(true));
         p.loadout.forEach((art, i) => art && expect(fitsSlot(art, i)).toBe(true));
         expect(weaponAllows(p.ultimate, family), `${family} ultimate`).toBe(family !== 'bow');

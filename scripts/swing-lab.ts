@@ -3,13 +3,15 @@
  * from the side and from the front quarter, on the GPU.
  *
  *   npm run swing:lab -- katana,spear [--query rig=classic] [--every 2] [--cam side|front|both|left|back|top|close|wide] [--tag x] [--swings 4] [--real] [--run]
+ *   npm run swing:lab -- katana --actions flashcut,petal   # skills posed in place instead of the basics (#83)
  *   SMOKE_URL=http://127.0.0.1:5173 …     # a running dev server or preview (else dist/ is served)
  *
  * Writes .shots/swings/<family><-tag>.jpg, one row of frames per swing and camera.
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
-import { BASIC_ANIMS } from '../src/combat/abilityAnims';
+import { ACTION_ANIMS, BASIC_ANIMS } from '../src/combat/abilityAnims';
+import { actionLength } from '../src/combat/AnimEvents';
 import { FAMILY, type WeaponFamily } from '../src/game/builds';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
@@ -25,6 +27,7 @@ const tag = flag('tag', '') && `-${flag('tag', '')}`;
 const size = Number(flag('size', '260'));
 /** Poses only: no target, no VFX in the way. */
 const bare = !argv.includes('--real');
+const actions = flag('actions', '').split(',').filter(Boolean) as Array<keyof typeof ACTION_ANIMS>;
 const OUT = '.shots/swings';
 /** Eye and look-at offsets from the hero, who faces −z; the weapon hand is on +x. */
 const CAMERA: Record<string, [number[], number[]]> = {
@@ -74,20 +77,22 @@ try {
       await page.keyboard.down('KeyW');
       await debug(page, '__a.step(50, { render: false }).then(() => 0)');
     }
-    const swings = Number(flag('swings', String(BASIC_ANIMS[family].length)));
+    const swings = actions.length || Number(flag('swings', String(BASIC_ANIMS[family].length)));
     const frames = Math.round((FAMILY[family].basicCooldown * 60) / every);
     const rows: Buffer[][] = [];
     const camera = (cam: string): string => JSON.stringify(CAMERA[cam]);
     for (let s = 0; s < swings; s++) {
       const strips: Buffer[][] = cams.map(() => []);
-      await debug(page, bare ? "__a.motion.perform('basic')" : "__a.cast('bolt')");
+      const action = actions[s];
+      if (action) await debug(page, '__a.step(40, { render: false }).then(() => 0)');
+      await debug(page, action ? `__a.motion.perform('${action}')` : bare ? "__a.motion.perform('basic')" : "__a.cast('bolt')");
       // The last one also shows how the hero settles.
-      const n = s === swings - 1 ? frames + Math.round(24 / every) : frames;
+      const n = action ? Math.round((actionLength(ACTION_ANIMS[action]) * 60) / every) : s === swings - 1 ? frames + Math.round(24 / every) : frames;
       for (let f = 0; f < n; f++) {
         // A drawn tile is a step of its own.
         if (every > cams.length) await debug(page, `__a.step(${every - cams.length}, { render: false }).then(() => 0)`);
         for (let c = 0; c < cams.length; c++) {
-          const text = `${s + 1} · ${(((f + 1) * every) / 60).toFixed(2)}`;
+          const text = `${action ?? s + 1} · ${(((f + 1) * every) / 60).toFixed(2)}`;
           strips[c].push(Buffer.from(await debug<string>(page, `__tile(${camera(cams[c])}, '${text}')`), 'base64'));
         }
       }

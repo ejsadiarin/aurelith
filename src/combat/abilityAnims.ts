@@ -191,8 +191,8 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   stillwater_cut: bladeSkill('stillwater_cut', 0.24, { blend: 0.03 }),
   // Legs of the leap until the feet are down again; the turn covers the flight, so nothing plants them in the air.
   petal: bladeSkill('petal', 0.8, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.64, rate: 0.75 }, flip: { from: 0.15, to: 0.66, hop: 0 } }),
-  reed_a: bladeSkill('reed_a', 0, { blend: 0.05, rootLock: false }, 'upper'),
-  reed_b: bladeSkill('reed_b', 0, { blend: 0.05, rootLock: false }, 'upper'),
+  reed_a: bladeSkill('reed_a', 0.05, { blend: 0.05, rootLock: false }, 'upper'),
+  reed_b: bladeSkill('reed_b', 0.05, { blend: 0.05, rootLock: false }, 'upper'),
   reed_last: bladeSkill('reed_last', 0.34, { blend: 0.06 }),
   shieldrush: bladeSkill('shieldrush', 0.66, { blend: 0.09 }),
   shieldrush_bash: bladeSkill('shieldrush_bash', 0.24, { blend: 0.04 }),

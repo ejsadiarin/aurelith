@@ -72,6 +72,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #83: the katana's and longsword's own skills, their counters and the weapon lock.
+    id: 'blades',
+    script: 'blades:check',
+    triggers: ['src/core/BladeArts.ts', 'src/combat/blades.ts', 'src/combat/bladeSwings.ts', 'src/visuals/vfx/arts/bladeArts.ts', 'src/visuals/vfx/matter/Flakes.ts', 'src/game/loadout.ts', 'src/game/builds.ts', 'src/core/PlayerController.ts', 'src/core/ActionVerbs.ts'],
+    browser: true,
+  },
+  {
     id: 'ultimate',
     script: 'ultimate:check',
     triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/ui/CutIn.ts', 'src/ui/cutin.css', 'src/visuals/MirrorClones.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
