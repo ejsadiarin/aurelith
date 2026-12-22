@@ -66,4 +66,8 @@ realistic motion clashes with the anime style).
   ships `X.png`; `dedup` would merge the untextured outfit materials; `prune` drops UVs that no
   texture in the file uses (keep attributes); `animation.dispose()` leaves samplers and their keys
   alive (use `disposeAnimation`). The outfits *replace* body parts (their arms carry the hands), so
-  `HeroRig` trims the base body to head, neck and collar at load.
+  `HeroRig` trims the base body to head, neck and collar at load. `npm run assets:hero -- anims` rebuilds
+  only the clips (needs just the two UAL packs). The free packs have no strafe or backpedal, so
+  `scripts/assets/directional.ts` derives them (#76): the forward loop, played backwards for the rear half and
+  aligned on the left foot's mid-stance, with the stride turned along the travel, the hips half-way toward it,
+  the chest and head turned back to the facing, and the legs re-solved. Retune through `DIRECTIONAL` in `build-hero.ts`.
