@@ -58,6 +58,8 @@ export class VrmHeroRig implements HeroBody {
   private readonly clothMaterials: MToonMaterial[] = [];
   private readonly eye = new THREE.Vector3();
   private hasEye = false;
+  /** Bones changed since the last full matrix update. */
+  private posed = true;
   private classId: ClassId = 'mage';
 
   constructor(
@@ -107,6 +109,7 @@ export class VrmHeroRig implements HeroBody {
     this.face = new VrmFace(vrm);
     this.springs = new VrmSprings(vrm, this.root);
     this.setClass('mage');
+    this.updateMatricesOnce();
   }
 
   setClass(classId: ClassId): void {
@@ -143,12 +146,36 @@ export class VrmHeroRig implements HeroBody {
       this.capeSprings.update(dt);
     }
     for (const material of this.materials) (material as { update?: (delta: number) => void }).update?.(dt);
+    this.posed = true;
   }
 
   resetSprings(): void {
+    this.posed = true;
     this.root.updateWorldMatrix(true, true);
     this.springs.reset();
     this.capeSprings.reset();
+  }
+
+  /**
+   * three updates the whole scene's matrices once per render pass, hidden
+   * subtrees included, and an anime body is several hundred nodes: two of them
+   * cost ~3 ms a frame. A hidden hero is skipped, and a shown one is recomputed
+   * only after it was posed or moved.
+   */
+  private updateMatricesOnce(): void {
+    const root = this.root;
+    const own = new THREE.Matrix4();
+    const parent = new THREE.Matrix4();
+    root.updateMatrixWorld = (): void => {
+      if (!root.visible) return;
+      root.updateMatrix();
+      const above = root.parent?.matrixWorld;
+      if (!this.posed && own.equals(root.matrix) && (!above || parent.equals(above))) return;
+      this.posed = false;
+      own.copy(root.matrix);
+      if (above) parent.copy(above);
+      THREE.Object3D.prototype.updateMatrixWorld.call(root, true);
+    };
   }
 
   /** Expression state for the debug API. */

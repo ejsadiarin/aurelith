@@ -26,6 +26,24 @@ export interface ProgressEvent {
   ratio: number;
 }
 
+interface SpringJson {
+  extensions?: {
+    VRM?: { secondaryAnimation?: { boneGroups?: { center?: number }[] } };
+    VRMC_springBone?: { springs?: { center?: number }[] };
+  };
+}
+
+/**
+ * Spring `center`s must go before three-vrm reads them: for each it wraps that
+ * node's `matrixWorld.elements` in a Proxy, and one proxied matrix makes every
+ * matrix multiply in the game megamorphic (~3 ms a frame), for good.
+ * `VrmSprings` sets its own centre.
+ */
+function dropSpringCenters(json: SpringJson): void {
+  for (const group of json.extensions?.VRM?.secondaryAnimation?.boneGroups ?? []) delete group.center;
+  for (const spring of json.extensions?.VRMC_springBone?.springs ?? []) delete spring.center;
+}
+
 /**
  * The single external-asset loader (#4): GLTF with meshopt, Draco and KTX2,
  * textures, HDRIs, audio and JSON; group preloading with progress; a cache;
@@ -129,7 +147,10 @@ export class AssetLoader {
   /** three-vrm joins the shared GLTFLoader the first time a VRM is asked for. */
   private async fetchVrm(url: string): Promise<VrmSource> {
     this.vrmReady ??= import('@pixiv/three-vrm').then(({ VRMLoaderPlugin }) => {
-      this.gltf.register((parser) => new VRMLoaderPlugin(parser, { autoUpdateHumanBones: false }));
+      this.gltf.register((parser) => {
+        dropSpringCenters(parser.json as SpringJson);
+        return new VRMLoaderPlugin(parser, { autoUpdateHumanBones: false });
+      });
     });
     const [data] = await Promise.all([new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(url), this.vrmReady]);
     const instance = async (): Promise<VRM> => {

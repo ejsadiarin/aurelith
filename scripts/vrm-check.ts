@@ -393,6 +393,10 @@ async function main(): Promise<void> {
       const b2 = await measure('rig=vrm');
       const show = (m: { fps: number; p95: number; draw: number }): string => `${m.fps.toFixed(0)} fps (p95 ${m.p95.toFixed(1)} ms, ${m.draw} draws)`;
       ok(`start of the valley, 1440×900: current ${show(a)} / ${show(a2)} · VRM ${show(b)} / ${show(b2)}`);
+      // The anime hero may cost at most 0.7 ms a frame over the classic rig (#75).
+      const extra = (1000 / b.fps + 1000 / b2.fps - 1000 / a.fps - 1000 / a2.fps) / 2;
+      if (extra > 0.7) fail(`VRM costs ${extra.toFixed(2)} ms a frame over the classic rig (budget 0.7)`);
+      else ok(`VRM costs ${extra.toFixed(2)} ms a frame over the classic rig`);
       if (Math.max(b.fps, b2.fps) < 60) fail(`VRM under 60 fps: ${b.fps.toFixed(0)}`);
     }
   } finally {

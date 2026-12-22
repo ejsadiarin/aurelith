@@ -37,6 +37,7 @@ export class VrmSprings {
   private readonly velocity = new THREE.Vector3();
   private readonly tug = new THREE.Vector3();
   private fresh = true;
+  private readonly toSpace = new THREE.Matrix4();
   lastMs = 0;
 
   constructor(
@@ -45,6 +46,10 @@ export class VrmSprings {
   ) {
     const manager = vrm.springBoneManager;
     if (!manager) return;
+    // Given a `center`, the library wraps its `matrixWorld.elements` in a Proxy to
+    // notice writes. One proxied matrix makes every matrix multiply in the game
+    // megamorphic (~3 ms a frame), so it gets an inverse we refresh ourselves.
+    space.userData.inverseCacheProxy = { inverse: this.toSpace, revert: () => {} };
     for (const joint of manager.joints) {
       const s = joint.settings;
       const cloth = /skirt|sleeve|coat|hood|ribbon|tie/i.test(joint.bone.name);
@@ -70,6 +75,7 @@ export class VrmSprings {
     if (!manager || dt <= 0) return;
     const t0 = performance.now();
     this.space.getWorldPosition(_at);
+    this.toSpace.copy(this.space.matrixWorld).invert();
     if (this.fresh) {
       this.last.copy(_at);
       this.velocity.set(0, 0, 0);
@@ -100,6 +106,7 @@ export class VrmSprings {
   /** Snap the chains onto the pose (teleport, respawn). */
   reset(): void {
     this.fresh = true;
+    this.toSpace.copy(this.space.matrixWorld).invert();
     this.vrm.springBoneManager?.reset();
   }
 }
