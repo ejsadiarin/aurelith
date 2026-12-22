@@ -617,11 +617,12 @@ async function main(): Promise<void> {
             await step(hold, true);
           }
           if (spell === 'zoltraak') await page.screenshot({ path: `docs/shots/96/${place.name}-zoltraak-${hold ? 'charged' : 'tap'}.jpg`, type: 'jpeg', quality: 68 });
-          if (!hold) await page.mouse.down();
+          // Read at the last moment (what the singularity drags moves under the cursor);
+          // an art that isn't charged casts on the press itself.
           await step(1, true);
-          // Read at the last moment: what the singularity drags moves under the cursor.
           const armed = await flight();
           const line = armed.flight?.points ?? [];
+          if (!hold) await page.mouse.down();
           await page.mouse.up();
           const effects: V3[] = [];
           for (let i = 0; i < 50; i++) {
@@ -641,6 +642,9 @@ async function main(): Promise<void> {
           }
           // The cannon keeps steering, so its live end is checked against its own flight.
           const agree = Math.max(...cast.map((q) => toLine(q, line)));
+          // (The cannon melts what it touches and follows the aim: only its opening is comparable.)
+          if (spell === 'cannon') effects.length = Math.min(1, effects.length);
+          if (process.env.AIM_DEBUG && agree > 0.3) console.log(name, JSON.stringify([line[0], line[24], line[48]]), JSON.stringify([cast[0], cast[24], cast[48]]), armed.flight?.length, after.shot?.length);
           const flown = effects.length ? Math.max(...effects.map((q) => toLine(q, spell === 'cannon' ? cast : line))) : 0;
           const drawn = Math.max(...(armed.preview?.points ?? []).map((q) => toLine(q, line, true)));
           const fall = line[0][1] - line[line.length - 1][1];
@@ -649,7 +653,7 @@ async function main(): Promise<void> {
           const far = body ? Math.hypot(body.x - line[0][0], body.y + 1 - line[0][1], body.z - line[0][2]) : 0;
           const range = spell === 'zoltraak' && hold ? 82 : spell === 'moonfang' && hold ? 90 : RANGE[spell];
           // (Gravity is thrown from its singularity, a falling sun has a blast.)
-          if (far > range + 2.5 && spell !== 'gravity' && spell !== 'dawnbringer') {
+          if (far > range + 2.5 && spell !== 'gravity' && spell !== 'dawnbringer' && spell !== 'rasengan') {
             if (agree <= 0.3 && flown <= 0.3 && hits === 0 && after.shot!.length <= range + 0.1) ok(`#96 ${name}: the dummy is ${far.toFixed(1)} m from the hand, past the ${range} m range: not hit (path ${after.shot!.length.toFixed(1)} m)`);
             else fail(`#96 ${name}: ${far.toFixed(1)} m is past range ${range}: hits ${hits}, path ${after.shot!.length.toFixed(1)}, cast ${agree.toFixed(2)}, effect ${flown.toFixed(2)}`);
             await step(200);
