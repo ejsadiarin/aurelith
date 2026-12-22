@@ -10,7 +10,7 @@ const SHEATH: V3 = [-0.3, -0.7, 0.6];
 /** The blade in its scabbard: the point back past the left hip. */
 const SHEATHED: V3 = [0.4, -0.3, -0.87];
 
-/** Reed Storm's flurry: two cuts a beat, out and back. */
+/** Reed Storm's flurry: two cuts a beat (0.23 s), out and back; the last key only holds until the next beat. */
 const reed = (id: string, keys: readonly SwingKey[]): SwingSpec => ({ id, release: 0.05, active: 0.17, left: 'haft', trail: 'r', keys });
 
 export const BLADE_SWINGS = {
@@ -103,6 +103,7 @@ export const BLADE_SWINGS = {
     { t: 0.12, r: [0.16, -0.1, 0.28], d: [0.86, 0.1, -0.35], yaw: 27, lean: 11 },
     { t: 0.165, r: [-0.02, 0.05, 0.46], d: [0.05, 0.16, 0.98], yaw: 2, lean: 14 },
     { t: 0.23, r: [-0.32, 0.1, 0.22], d: [-0.8, 0.4, 0.1], yaw: -24, lean: 9 },
+    { t: 0.3, r: [-0.32, 0.1, 0.22], d: [-0.8, 0.4, 0.1], yaw: -24, lean: 9 },
   ]),
   reed_b: reed('reed_b', [
     { t: 0, r: [-0.3, -0.12, 0.2], d: [-0.75, -0.45, 0.2], along: -0.15, yaw: -24, lean: 12, drop: 0.09, aim: 0.3 },
@@ -111,6 +112,7 @@ export const BLADE_SWINGS = {
     { t: 0.12, r: [0.13, 0.26, 0.22], d: [0.5, 0.7, -0.5], yaw: 25, lean: 4 },
     { t: 0.165, r: [-0.02, 0.06, 0.46], d: [0.02, 0.2, 0.97], yaw: 2, lean: 13 },
     { t: 0.23, r: [-0.28, -0.18, 0.26], d: [-0.7, -0.55, 0.35], yaw: -22, lean: 14 },
+    { t: 0.3, r: [-0.28, -0.18, 0.26], d: [-0.7, -0.55, 0.35], yaw: -22, lean: 14 },
   ]),
   // Gathered at the shoulder for a beat, then one wide cut with the hips in it.
   reed_last: {

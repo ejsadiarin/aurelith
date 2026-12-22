@@ -68,6 +68,7 @@ export class BladeArts extends UltimateArts {
   private readonly spot = new THREE.Vector3();
   private carried: Enemy | null = null;
   private beat = 0;
+  private stalled = 0;
   private emit = 0;
   /** Enemies the running charge or split has already struck. */
   private readonly struck = new Set<number>();
@@ -125,6 +126,7 @@ export class BladeArts extends UltimateArts {
     this.struck.clear();
     this.carried = null;
     this.beat = 0;
+    this.stalled = 0;
     this.emit = 0;
     this.from.copy(p);
     if (id === 'rally') {
@@ -459,7 +461,11 @@ export class BladeArts extends UltimateArts {
       return;
     }
     if (b.phase !== 'move') return;
+    const came = this.lastBlade?.travelled ?? 0;
     if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
+    // Run up against something solid (two steps without ground gained; one can be hitstop): that is the end of it.
+    this.stalled = (this.lastBlade?.travelled ?? 0) - came < (length / dash) * dt * 0.2 ? this.stalled + 1 : 0;
+    if (this.stalled > 1) this.dash = null;
     this.emit -= dt;
     if (this.emit <= 0) {
       this.emit = 0.034;
