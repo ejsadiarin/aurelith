@@ -321,7 +321,7 @@ export class Mage {
   }
 
   private flashBow(): void {
-    const focus = this.rig?.focus.ranger;
+    const focus = this.classId === 'ranger' ? this.rig?.focus : null;
     if (!focus) return;
     if (this.bowFlash.parent !== focus) focus.add(this.bowFlash);
     this.bowFlashT = 0.14;
@@ -596,7 +596,7 @@ export class Mage {
       rig.root.visible = hero === this.hero;
       if (hero === this.hero) rig.setClass(this.classId, this.family, this.shield);
     }
-    this.fallback?.setLook(this.hero, this.classId);
+    this.fallback?.setLook(this.hero, this.classId, this.family, this.shield);
     this.mountFocus();
     this.fadeEntries = collectFadeEntries(this.root);
     const alpha = this.alphaApplied;
@@ -606,9 +606,9 @@ export class Mage {
 
   private mountFocus(): void {
     const rig = this.rig;
-    const focus = rig ? rig.focus[this.classId] : this.fallback?.focus;
+    const focus = rig ? rig.focus : this.fallback?.focus;
     const palm = rig ? rig.palm : this.fallback?.palm;
-    if (focus) this.fx.mount(focus, this.classId);
+    if (focus) this.fx.mount(focus, this.family);
     if (palm) {
       palm.add(this.handAnchor);
       palm.add(this.fx.palmGlow);

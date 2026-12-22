@@ -7,16 +7,19 @@ import * as THREE from 'three';
 import type { ClassId, HeroId } from '../../../game/types';
 import { damp, toon } from '../../characters/ProceduralKit';
 import type { HeroMaterials } from '../heroMaterials';
+import type { WeaponFamily } from '../../../game/builds';
+import { buildFallbackArms, showArms, type Arms } from './Arms';
 
 const COAT: Record<ClassId, number> = { mage: 0x4a2147, warrior: 0xa3242c, ranger: 0x2f5a45 };
 const HAIR: Record<HeroId, number> = { seraphine: 0xf0d79c, elian: 0xb5653a };
 
 export class FallbackHero {
   readonly root = new THREE.Group();
-  /** Where the staff orb sits (above the right hand). */
-  readonly focus = new THREE.Object3D();
+  /** Where the orb sits: on the held weapon (#88). */
+  focus: THREE.Object3D;
   readonly palm = new THREE.Object3D();
   private readonly body = new THREE.Group();
+  private readonly arms: Arms;
   private readonly coat: THREE.MeshToonMaterial;
   private readonly hair: THREE.MeshToonMaterial;
   private readonly skin: THREE.MeshToonMaterial;
@@ -42,15 +45,17 @@ export class FallbackHero {
     add(new THREE.CapsuleGeometry(0.16, 0.36, 4, 10), this.coat, 0, 1.18, 0);
     add(new THREE.SphereGeometry(0.12, 14, 10), this.skin, 0, 1.6, 0.01);
     add(new THREE.SphereGeometry(0.13, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), this.hair, 0, 1.63, -0.01);
-    add(new THREE.CylinderGeometry(0.014, 0.014, 1.6, 6), m.wood, 0.3, 0.85, 0.08);
     add(new THREE.PlaneGeometry(0.42, 0.85), m.wine, 0, 1.0, -0.17).rotation.x = 0.12;
-    this.focus.position.set(0.3, 1.72, 0.08);
-    this.palm.position.set(-0.26, 0.95, 0.08);
-    this.body.add(this.focus, this.palm);
+    this.palm.position.set(0.3, 0.95, 0.08);
+    this.body.add(this.palm);
+    this.arms = buildFallbackArms(m, this.body);
+    this.focus = this.arms.families.staff.focus;
     this.root.add(this.body);
   }
 
-  setLook(hero: HeroId, classId: ClassId): void {
+  setLook(hero: HeroId, classId: ClassId, family: WeaponFamily, shield: boolean): void {
+    showArms(this.arms, family, shield);
+    this.focus = this.arms.families[family].focus;
     this.coat.color.setHex(COAT[classId]);
     this.hair.color.setHex(HAIR[hero]);
   }
@@ -64,6 +69,9 @@ export class FallbackHero {
 
   dispose(): void {
     for (const geometry of this.geometries) geometry.dispose();
+    for (const object of [...Object.values(this.arms.families).flatMap((arm) => arm.objects), this.arms.shield]) {
+      object.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    }
     this.coat.dispose();
     this.hair.dispose();
     this.skin.dispose();

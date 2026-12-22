@@ -14,7 +14,10 @@ import { MToonMaterial, VRMUtils, type VRM } from '@pixiv/three-vrm';
 import type { ClassId, HeroId } from '../../game/types';
 import { AnimGraph } from '../hero/AnimGraph';
 import { FootIk, type GroundSampler } from '../hero/FootIk';
-import type { HeroBody, RigInput } from '../hero/HeroRig';
+import { KIT_WEAPON, type HeroBody, type RigInput } from '../hero/HeroRig';
+import type { WeaponFamily } from '../../game/builds';
+import { buildArms, showArms, type Arms } from '../hero/procedural/Arms';
+import { TwoHandHold } from '../hero/TwoHandHold';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import type { KitContext } from '../hero/procedural/Gear';
 import { UprightHold } from '../hero/UprightHold';
@@ -28,7 +31,6 @@ import { retargetClips, type RetargetSource } from './retarget';
 import { VrmFace } from './VrmFace';
 import { VrmSprings } from './VrmSprings';
 
-const CLASSES: readonly ClassId[] = ['mage', 'warrior', 'ranger'];
 /** Bones the graph, foot IK and weapons can't do without. */
 const REQUIRED = ['pelvis', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r'];
 const FACE_SMOOTHING = 0.6;
@@ -43,7 +45,6 @@ export class VrmHeroRig implements HeroBody {
   readonly bones = new Map<string, THREE.Bone>();
   readonly graph: AnimGraph;
   readonly footIk: FootIk;
-  readonly focus: Record<ClassId, THREE.Object3D>;
   readonly palm: THREE.Object3D;
   /** Faces +Z whatever the VRM version; the clips and IK work in its space. */
   private readonly model = new THREE.Group();
@@ -51,7 +52,10 @@ export class VrmHeroRig implements HeroBody {
   private readonly materials: THREE.Material[];
   private readonly face: VrmFace;
   private readonly springs: VrmSprings;
+  private readonly arms: Arms;
   private readonly upright = new UprightHold();
+  private readonly twoHand: TwoHandHold;
+  private family: WeaponFamily = 'staff';
   private readonly cel = new CelKit();
   private cape: SpringCloth | null = null;
   private readonly capeSprings = new SpringBones();
@@ -93,13 +97,15 @@ export class VrmHeroRig implements HeroBody {
     this.materials = tuneMaterials(vrm);
     this.dressMeshes();
     const context = { hero, bones: this.bones, mats, model: this.model };
-    this.kits = buildVrmKits(context, this.cel);
+    this.kits = buildVrmKits(context);
+    // Welded into one cel mesh and hull each; the rune bands are light, not steel.
+    this.arms = buildArms(context, (piece) => this.cel.weld(piece));
+    this.twoHand = new TwoHandHold(context);
     this.addCape(context);
     for (const material of this.materials) {
       if (material instanceof MToonMaterial && classify(material.name) === 'cloth') this.clothMaterials.push(material);
     }
     this.outfits.mage ??= this.clothMaterials[0]?.map ?? null;
-    this.focus = { mage: this.kits.mage.focus, warrior: this.kits.warrior.focus, ranger: this.kits.ranger.focus };
     this.palm = this.kits.palm;
 
     // The clips already carry this body's proportions, so no pelvis scale.
@@ -112,9 +118,10 @@ export class VrmHeroRig implements HeroBody {
     this.updateMatricesOnce();
   }
 
-  setClass(classId: ClassId): void {
+  setClass(classId: ClassId, family: WeaponFamily = KIT_WEAPON[classId], shield = family === 'longsword'): void {
     this.classId = classId;
-    for (const id of CLASSES) for (const object of this.kits[id].objects) object.visible = id === classId;
+    this.family = family;
+    showArms(this.arms, family, shield);
     const outfit = this.outfits[classId] ?? this.outfits.mage;
     if (outfit) {
       for (const material of this.clothMaterials) {
@@ -126,6 +133,8 @@ export class VrmHeroRig implements HeroBody {
     const cape = CAPES[this.hero]?.[classId];
     if (this.cape && cape) this.cape.mesh.material = new Array<THREE.Material>(2).fill(this.cel.cape(cape.cloth, cape.trim));
     this.graph.setClass(classId);
+    const { fists } = this.arms.families[family];
+    this.graph.setGrip(fists.r, fists.l || this.arms.shield.visible);
     this.resetSprings();
   }
 
@@ -135,7 +144,9 @@ export class VrmHeroRig implements HeroBody {
       weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
-    this.upright.update(dt, this.kits[this.classId].upright, this.graph, this.root);
+    const arm = this.arms.families[this.family];
+    this.twoHand.update(dt, arm.twoHand, this.graph, input.speed, this.root);
+    this.upright.update(dt, arm, this.graph, this.root, this.twoHand.weight);
     this.root.updateWorldMatrix(true, true);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
     this.vrm.nodeConstraintManager?.update();
@@ -187,8 +198,12 @@ export class VrmHeroRig implements HeroBody {
     return this.springs.lastMs + this.capeSprings.lastMs;
   }
 
+  get focus(): THREE.Object3D {
+    return this.arms.families[this.family].focus;
+  }
+
   get tip(): THREE.Object3D | null {
-    return this.kits[this.classId].tip ?? null;
+    return this.arms.families[this.family].tip;
   }
 
   setGround(sampler: GroundSampler | null): void {

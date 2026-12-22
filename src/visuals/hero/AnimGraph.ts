@@ -439,6 +439,12 @@ export class AnimGraph {
     this.gripTarget.l = classId === 'mage' ? 0 : 1;
   }
 
+  /** #88: which hands close round what they actually hold (after `setClass`). */
+  setGrip(right: boolean, left: boolean): void {
+    this.gripTarget.r = right ? 1 : 0;
+    this.gripTarget.l = left ? 1 : 0;
+  }
+
   /** One-shots (hurt) and base overrides (knockdown, death, victory…). */
   play(id: GraphActionId, opts: PlayOptions = {}): void {
     switch (id) {
