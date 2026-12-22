@@ -406,6 +406,43 @@ export function buildSpear(m: HeroMaterials): Weapon {
   return w;
 }
 
+/**
+ * A scabbard in its sword's own frame (#95): the blade slides down into it, so
+ * it sits wherever the sheathed weapon rests.
+ */
+export function buildScabbard(m: HeroMaterials, kind: 'katana' | 'longsword' | 'twinblades'): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `scabbard-${kind}`;
+  const band = (y: number, x: number, width: number, height: number, material: THREE.Material): void => {
+    part(group, new THREE.BoxGeometry(width, height, 0.052), material, y, x);
+  };
+  if (kind === 'katana') {
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.026, 0.11);
+    shape.lineTo(0.022, 0.11);
+    shape.quadraticCurveTo(0.024, 0.55, 0.094, 0.962);
+    shape.lineTo(0.066, 0.985);
+    shape.quadraticCurveTo(-0.03, 0.56, -0.026, 0.11);
+    part(group, plate(shape, 0.026, 0.006), m.wineDeep);
+    band(0.13, -0.002, 0.062, 0.035, m.gold);
+    band(0.3, -0.001, 0.058, 0.05, m.crimson);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.05, 0.046), m.gold);
+    cap.position.set(0.074, 0.952, 0);
+    cap.rotation.z = -0.3;
+    group.add(cap);
+    return group;
+  }
+  const twin = kind === 'twinblades';
+  const tip = twin ? 0.98 : 1.03;
+  part(group, plate(outline([[-0.046, 0.125], [0.046, 0.125], [0.046, tip - 0.2], [0, tip], [-0.046, tip - 0.2]]), 0.024, 0.006), twin ? m.plum : m.leather);
+  band(0.145, 0, 0.108, 0.04, m.gold);
+  band(0.34, 0, 0.102, 0.024, m.gold);
+  band(tip - 0.2, 0, 0.102, 0.024, m.gold);
+  const chape = part(group, new THREE.ConeGeometry(0.036, 0.1, 4), m.gold, tip - 0.04);
+  chape.scale.set(1, 1, 0.55);
+  return group;
+}
+
 /** A short wand: gold claws round the crystal (the focus orb itself is the crystal). */
 export function buildWand(m: HeroMaterials): Weapon {
   const w = weapon('wand', 0.48, 0.56);

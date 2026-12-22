@@ -95,6 +95,8 @@ export interface AurelithDebugApi {
   readonly elements: ReturnType<Game['debugElements']>;
   /** Action verbs (#15): `state()`, `lock(id?)`, `cycle()`, `dodge(x, z)`, `parry()`, `press()`, `release()`, `jump()`, `enemy(id)`. */
   readonly verbs: ReturnType<Game['debugVerbs']>;
+  /** Resting and fighting stance (#95): `state()`, `force('rest' | 'ready' | null, snap?)`. */
+  readonly stance: ReturnType<Game['debugStance']>;
   /** Motion probe (#76): `clear()`, `sample()` after each step, `mark(tag)`, `take()`, `hurt(x, z, heavy)`, `perform(id)`. */
   readonly motion: ReturnType<Game['debugMotion']>;
   /** Shrine sieges (#14): `begin(id)`, `state()`, `at(id)`. */
@@ -190,6 +192,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get verbs() {
       return game.debugVerbs();
+    },
+    get stance() {
+      return game.debugStance();
     },
     get motion() {
       return game.debugMotion();

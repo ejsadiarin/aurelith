@@ -355,6 +355,20 @@ export class AnimGraph {
     r: { x: spring(), y: spring(), z: spring(), last: new THREE.Quaternion(), fresh: true },
   };
 
+  /** #95: the weapon is put away, so the body stands at ease. */
+  set relaxed(value: boolean) {
+    if (value === this.relaxed_) return;
+    this.relaxed_ = value;
+    if (this.state_ !== 'loco' && this.state_ !== 'land') return;
+    this.request(this.overlaid && !this.legsFree ? 0 : BLEND.stop, this.overlaid ? 0 : BLEND.stop);
+  }
+
+  get relaxed(): boolean {
+    return this.relaxed_;
+  }
+
+  private relaxed_ = false;
+
   /** Debug: switch the procedural additive layer off (clip review). */
   additiveEnabled = true;
   /** Measured native gait speeds, m/s (debug/metrics). */
@@ -1035,9 +1049,9 @@ export class AnimGraph {
     this.at(CLIP.land, 0.02, legs * reach, torso * reach, 'base', 0);
   }
 
-  /** The Sunblade stands sword-ready; the others idle relaxed. */
+  /** The Sunblade stands sword-ready; the others, and anyone at rest, idle relaxed. */
   private idleClip(): string {
-    return this.classId === 'warrior' && this.clips.has('Sword_Idle') ? 'Sword_Idle' : CLIP.idle;
+    return this.classId === 'warrior' && !this.relaxed_ && this.clips.has('Sword_Idle') ? 'Sword_Idle' : CLIP.idle;
   }
 
   /** Read the target pose from the mixer; on a switch, also where it was one step ago. */

@@ -7,6 +7,7 @@
  * Origin at the feet, facing +Z.
  */
 import type { WeaponFamily } from '../../game/builds';
+import type { Stance } from '../../game/stance';
 import * as THREE from 'three';
 import type { ClassId, HeroId } from '../../game/types';
 import { AnimGraph, type GraphInput } from './AnimGraph';
@@ -14,6 +15,7 @@ import { FootIk, type GroundSampler } from './FootIk';
 import type { HeroMaterials } from './heroMaterials';
 import { UprightHold } from './UprightHold';
 import { WeaponPose, type SwingState } from './WeaponPose';
+import { WeaponCarry } from './WeaponCarry';
 import { buildArms, showArms, type Arms } from './procedural/Arms';
 import { buildClassKits, type ClassKits, type KitContext } from './procedural/Gear';
 import { SpringCloth } from './procedural/Cape';
@@ -62,6 +64,8 @@ export interface RigInput extends GraphInput {
   airflow: THREE.Vector3;
   /** #89: the weapon's own choreography, while a basic attack plays. */
   swing?: SwingState | null;
+  /** #95: whether the weapon is in hand or put away (absent: in hand). */
+  stance?: Stance;
   /** What the hero is doing, for a face that can show it (#75). */
   mood?: 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory';
 }
@@ -117,6 +121,7 @@ export class HeroRig implements HeroBody {
   private readonly arms: Arms;
   private readonly upright = new UprightHold();
   private readonly weaponPose: WeaponPose;
+  private readonly carry: WeaponCarry;
   private family: WeaponFamily = 'staff';
 
   constructor(
@@ -147,6 +152,7 @@ export class HeroRig implements HeroBody {
     this.kits = buildClassKits(context);
     this.arms = buildArms(context);
     this.weaponPose = new WeaponPose(context);
+    this.carry = new WeaponCarry(context, this.arms);
     this.palm = this.kits.palm;
     const colliders = this.buildColliders();
     for (const id of ['mage', 'warrior', 'ranger'] as const) {
@@ -179,6 +185,7 @@ export class HeroRig implements HeroBody {
     this.classId = classId;
     this.family = family;
     showArms(this.arms, family, shield);
+    this.carry.show(family);
     const outfit = CLASS_OUTFIT[classId];
     for (const part of ['peasant', 'ranger'] as const) {
       const visible = part === outfit.part;
@@ -208,6 +215,7 @@ export class HeroRig implements HeroBody {
   update(dt: number, input: RigInput): void {
     const swing = input.swing ?? null;
     this.graph.shapeHands(this.weaponPose.shape('r', swing), this.weaponPose.shape('l', swing));
+    this.graph.relaxed = input.stance?.relaxed ?? false;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
     this.footIk.update(dt, {
@@ -215,8 +223,9 @@ export class HeroRig implements HeroBody {
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
     const arm = this.arms.families[this.family];
-    this.weaponPose.arms(dt, arm.twoHand, swing, this.graph, input.speed, this.root);
+    this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
+    if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
     const springs = this.classSprings[this.classId];
     // One world-matrix refresh for the posed skeleton; the springs walk their
     // chains from here without recursive updates (parents first: the root moved).

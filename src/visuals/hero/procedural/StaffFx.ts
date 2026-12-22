@@ -24,8 +24,15 @@ export class StaffFx {
   private readonly shards: Shard[] = [];
   private readonly orbBaseScale = new THREE.Vector3(0.82, 1.9, 0.82);
   private shardPhase = 0;
+  /** #95: the rune bands go dim at rest; their light is the shared crystal's. */
+  private bands = false;
+  private readonly lit: THREE.Color;
+  private readonly softGlow: number;
+  private wasDim = false;
 
   constructor(private readonly m: HeroMaterials) {
+    this.lit = m.aether.color.clone();
+    this.softGlow = m.aetherGlowSoft.opacity;
     this.effects.name = 'staff-effects';
     const inner = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), m.aetherGlowSoft);
     inner.scale.set(0.7, 1.8, 0.7);
@@ -83,6 +90,7 @@ export class StaffFx {
    */
   mount(focus: THREE.Object3D, family: WeaponFamily): void {
     focus.add(this.orb);
+    this.bands = family === 'runehands';
     this.orb.position.set(0, 0, 0);
     if (family === 'staff') this.orbBaseScale.set(0.82, 1.9, 0.82);
     else if (family === 'wand') this.orbBaseScale.set(0.55, 1.15, 0.55);
@@ -98,12 +106,19 @@ export class StaffFx {
     this.effects.visible = crowned;
   }
 
-  update(dt: number, elapsed: number, spell: number, palm: number, fade: number): void {
+  update(dt: number, elapsed: number, spell: number, palm: number, fade: number, drawn = 1): void {
     const m = this.m;
+    const dim = this.bands ? 0.12 + 0.88 * drawn : 1;
+    m.aether.color.copy(this.lit).multiplyScalar(0.35 + 0.65 * dim);
     this.shardPhase += dt * (0.9 + spell * 3);
     const pulse = 0.62 + 0.38 * Math.sin(elapsed * 1.6) + 0.08 * Math.sin(elapsed * 4.1);
     m.aether.emissiveIntensity = 0.82 + 0.36 * pulse + 2.8 * spell;
+    m.aether.emissiveIntensity *= dim;
     m.aetherGlow.opacity = (0.07 + 0.055 * pulse + 0.14 * spell) * fade;
+    // Set from the built value: `applyFade` owns the material, this only scales it.
+    if (this.bands) m.aetherGlowSoft.opacity = this.softGlow * dim * fade;
+    else if (this.wasDim) m.aetherGlowSoft.opacity = this.softGlow * fade;
+    this.wasDim = this.bands;
     this.glow.scale.setScalar(0.86 + 0.08 * pulse + 0.5 * spell);
     this.halo.rotation.z = 0.25 + this.shardPhase * 0.4;
     this.halo.rotation.x = Math.PI / 2 + 0.2 * Math.sin(elapsed * 0.7);

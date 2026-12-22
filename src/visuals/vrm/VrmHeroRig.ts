@@ -16,6 +16,7 @@ import { AnimGraph } from '../hero/AnimGraph';
 import { FootIk, type GroundSampler } from '../hero/FootIk';
 import { KIT_WEAPON, type HeroBody, type RigInput } from '../hero/HeroRig';
 import type { WeaponFamily } from '../../game/builds';
+import { WeaponCarry } from '../hero/WeaponCarry';
 import { buildArms, showArms, type Arms } from '../hero/procedural/Arms';
 import { WeaponPose } from '../hero/WeaponPose';
 import type { HeroMaterials } from '../hero/heroMaterials';
@@ -55,6 +56,7 @@ export class VrmHeroRig implements HeroBody {
   private readonly arms: Arms;
   private readonly upright = new UprightHold();
   private readonly weaponPose: WeaponPose;
+  private readonly carry: WeaponCarry;
   private family: WeaponFamily = 'staff';
   private readonly cel = new CelKit();
   private cape: SpringCloth | null = null;
@@ -101,6 +103,7 @@ export class VrmHeroRig implements HeroBody {
     // Welded into one cel mesh and hull each; the rune bands are light, not steel.
     this.arms = buildArms(context, (piece) => this.cel.weld(piece));
     this.weaponPose = new WeaponPose(context);
+    this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece));
     this.addCape(context);
     for (const material of this.materials) {
       if (material instanceof MToonMaterial && classify(material.name) === 'cloth') this.clothMaterials.push(material);
@@ -122,6 +125,7 @@ export class VrmHeroRig implements HeroBody {
     this.classId = classId;
     this.family = family;
     showArms(this.arms, family, shield);
+    this.carry.show(family);
     const outfit = this.outfits[classId] ?? this.outfits.mage;
     if (outfit) {
       for (const material of this.clothMaterials) {
@@ -141,6 +145,7 @@ export class VrmHeroRig implements HeroBody {
   update(dt: number, input: RigInput): void {
     const swing = input.swing ?? null;
     this.graph.shapeHands(this.weaponPose.shape('r', swing), this.weaponPose.shape('l', swing));
+    this.graph.relaxed = input.stance?.relaxed ?? false;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
     this.footIk.update(dt, {
@@ -148,8 +153,9 @@ export class VrmHeroRig implements HeroBody {
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
     const arm = this.arms.families[this.family];
-    this.weaponPose.arms(dt, arm.twoHand, swing, this.graph, input.speed, this.root);
+    this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
+    if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
     this.root.updateWorldMatrix(true, true);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
     this.vrm.nodeConstraintManager?.update();

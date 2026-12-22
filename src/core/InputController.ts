@@ -101,6 +101,9 @@ export class InputController extends SkillShots {
         event.preventDefault();
         this.castUltimate();
         break;
+      case 'sheathe':
+        this.toggleSheathe();
+        break;
       case 'swapBuild':
         this.swapBuild();
         break;

@@ -487,6 +487,10 @@ export class ActionVerbs extends AttackMove {
   // ---- debug ----------------------------------------------------------------
 
   /** `__aurelith.verbs` (#15). */
+  protected override weaponWanted(): boolean {
+    return super.weaponWanted() || this.lockTarget !== null;
+  }
+
   debugVerbs(): {
     state: () => VerbsSnapshot;
     lock: (id?: number) => number | null;

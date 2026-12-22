@@ -1,0 +1,138 @@
+/**
+ * Resting and fighting stance (#95): whether the weapon is put away or in the
+ * hand, and how far between. Pure: the rigs read `weapon`, `reach` and `drawn`
+ * (`visuals/hero/WeaponCarry`); nothing here ever holds gameplay back.
+ */
+export type StanceState = 'rest' | 'drawing' | 'ready' | 'sheathing';
+export type StanceForce = 'rest' | 'ready' | null;
+
+export const STANCE = {
+  /** Seconds the weapon stays out after the last fight. */
+  linger: 6,
+  draw: 0.25,
+  sheathe: 0.7,
+  /** Longest a draw takes under an action: it is in the hand before the release. */
+  quick: 0.1,
+} as const;
+
+/** Arts that move the body only: they don't bring the weapon out. */
+const EVADES: ReadonlySet<string> = new Set(['blink', 'roll', 'dash_low', 'dash_guard', 'vault']);
+
+/** Whether this action needs the weapon in the hand. */
+export const needsWeapon = (action: string): boolean => !EVADES.has(action);
+
+const smooth = (x: number): number => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+export class Stance {
+  /** 0 = put away, 1 = drawn: the progress of a calm draw or sheathe. */
+  drawn = 1;
+  /** 0 = the weapon is in its rest place, 1 = in the hand. */
+  weapon = 1;
+  /** 0..1 how far the hand has gone to the weapon's rest place. */
+  reach = 0;
+  /** 0..1 how far the weapon has come out, once the hand has it. */
+  out = 1;
+  state: StanceState = 'ready';
+  private force_: StanceForce = null;
+  /** Seconds since the last fight. */
+  private quiet = 0;
+  /** Drawn by hand: stays out until put away or a fight takes over. */
+  private held = false;
+  /** Take the wanted stance at once on the next update. */
+  private fresh = false;
+  /** Seconds of the running quick draw; 0 = none. */
+  private quick = 0;
+
+  get forced(): StanceForce {
+    return this.force_;
+  }
+
+  /** The body carries itself relaxed. */
+  get relaxed(): boolean {
+    return this.quick === 0 && this.drawn < 0.5;
+  }
+
+  /** New journey, respawn, teleport: whatever is wanted next is simply so. */
+  reset(): void {
+    this.quiet = Infinity;
+    this.held = false;
+    this.fresh = true;
+    this.quick = 0;
+  }
+
+  /** Hold one stance (`null`: back to the rules). `snap` skips the draw or sheathe. */
+  force(stance: StanceForce, snap = false): void {
+    this.force_ = stance;
+    this.quick = 0;
+    if (snap && stance) this.snap(stance === 'ready');
+  }
+
+  /** An attack, cast or charge starts: in the hand within `release` seconds. */
+  act(release: number): void {
+    this.force_ = null;
+    this.quiet = 0;
+    this.held = false;
+    this.fresh = false;
+    if (this.weapon >= 1 && this.reach <= 0) {
+      this.drawn = this.out = 1;
+      this.state = 'ready';
+      return;
+    }
+    const seconds = Math.min(STANCE.quick, release * 0.7);
+    if (seconds < 0.01) this.snap(true);
+    else {
+      this.quick = this.quick > 0 ? Math.min(this.quick, seconds) : seconds;
+      this.state = 'drawing';
+    }
+  }
+
+  /** The draw / put away key; does nothing in a fight. */
+  toggle(engaged: boolean): void {
+    if (engaged) return;
+    const out = this.state === 'ready' || this.state === 'drawing';
+    this.force_ = null;
+    this.held = !out;
+    this.quiet = STANCE.linger;
+    this.quick = 0;
+  }
+
+  update(dt: number, engaged: boolean): void {
+    if (engaged) {
+      this.quiet = 0;
+      this.held = false;
+    } else this.quiet += dt;
+    const want = this.force_ ? this.force_ === 'ready' : engaged || this.held || this.quiet < STANCE.linger;
+    if (this.fresh) {
+      this.fresh = false;
+      this.snap(want);
+      return;
+    }
+    if (this.quick > 0) {
+      const step = dt / this.quick + 1e-6;
+      this.weapon = Math.min(1, this.weapon + step);
+      this.reach = Math.max(0, this.reach - step);
+      this.out = Math.min(1, this.out + step);
+      if (this.weapon >= 1 && this.reach <= 0) this.snap(true);
+      return;
+    }
+    const before = this.drawn;
+    this.drawn = want ? Math.min(1, before + dt / STANCE.draw) : Math.max(0, before - dt / STANCE.sheathe);
+    this.state = this.drawn >= 1 ? 'ready' : this.drawn <= 0 ? 'rest' : want ? 'drawing' : 'sheathing';
+    if (this.drawn === before) return;
+    // The hand goes to the weapon, takes it half way through, and brings it out.
+    const p = this.drawn;
+    this.reach = smooth(p < 0.5 ? p / 0.45 : (1 - p) / 0.5);
+    this.weapon = smooth((p - 0.42) / 0.16);
+    this.out = smooth((p - 0.5) / 0.3);
+  }
+
+  private snap(ready: boolean): void {
+    this.quick = 0;
+    this.drawn = this.weapon = this.out = ready ? 1 : 0;
+    this.reach = 0;
+    this.state = ready ? 'ready' : 'rest';
+  }
+}

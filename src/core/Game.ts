@@ -47,7 +47,7 @@ export class Game extends SettingsLayer {
       this.introTime += dt;
       this.updateIntroCamera(dt);
       this.mage.root.position.copy(this.playerPos);
-      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
+      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false, engaged: false });
       this.world.update(dt, this.elapsed, this.playerPos);
       this.vfx.eye.copy(this.camera.position);
       this.vfx.update(dt, this.elapsed);

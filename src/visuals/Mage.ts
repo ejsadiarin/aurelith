@@ -28,6 +28,7 @@ import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
 import { vrmRigRequested } from './vrm/flag';
 import { FAMILY, type WeaponFamily } from '../game/builds';
+import { needsWeapon, Stance, type StanceForce, type StanceState } from '../game/stance';
 
 export interface MageMotion {
   speed: number;
@@ -60,6 +61,11 @@ export interface MageMotion {
   dead?: boolean;
   /** The run is won: play the victory state. */
   victory?: boolean;
+  /**
+   * #95: a fight, a lock-on or an aim is on, so the weapon should be out.
+   * Absent (menus, hero lab): the stance stays as it is.
+   */
+  engaged?: boolean;
 }
 
 export type { CastKind, GraphActionId, PlayOptions, ActionId, ActionHandlers };
@@ -84,6 +90,8 @@ const CAST_DURATION: Record<CastKind, number> = { bolt: 0.9, nova: 1.5, beam: 1.
 const AIR_DRAG = 3.2;
 /** Stiffness (1/s) of the critically damped turn toward the facing: 90 % in 0.22 s. */
 const TURN_RATE = 18;
+/** #95: seconds a charge gives the draw. */
+const STANCE_CHARGE_DRAW = 0.15;
 /** Minimum seconds the staff glow holds for an action. */
 const GLOW_MIN = 0.6;
 
@@ -139,6 +147,8 @@ export class Mage {
   private family: WeaponFamily = 'staff';
   private shield = false;
 
+  /** #95: drawn or put away. */
+  private readonly drawing = new Stance();
   private currentFacing = 0;
   private targetFacing = 0;
   private turnRate = 0;
@@ -297,6 +307,30 @@ export class Mage {
     }
   }
 
+  /** #95: `rest`, `drawing`, `ready` or `sheathing`. */
+  get stance(): StanceState {
+    return this.drawing.state;
+  }
+
+  /**
+   * #95: hold the weapon out or away (`null`: the rules again); `snap` skips the
+   * draw. An attack or cast always brings it out.
+   */
+  setStance(stance: StanceForce, snap = false): void {
+    this.drawing.force(stance, snap);
+  }
+
+  /** #95: draw or put away by hand; `engaged` (a fight) refuses. */
+  toggleStance(engaged: boolean): void {
+    this.drawing.toggle(engaged || this.timeline.id !== null || this.chargeSpell !== null);
+  }
+
+  /** #95: the stance in numbers (debug API). */
+  stanceState(): { state: StanceState; forced: StanceForce; drawn: number; weapon: number; reach: number } {
+    const { state, forced, drawn, weapon, reach } = this.drawing;
+    return { state, forced, drawn, weapon, reach };
+  }
+
   /** Legacy cast: plays the matching ability pose without gameplay handlers. */
   cast(kind: CastKind): void {
     this.perform(CAST_ACTION[kind]);
@@ -336,6 +370,8 @@ export class Mage {
       const { x, y, z } = this.root.position;
       this.aimPitch = clamp(Math.atan2(at.y - y - CHEST_HEIGHT, Math.max(1, Math.hypot(at.x - x, at.z - z))), -MAX_AIM, MAX_AIM);
     }
+    // #95: drawn on the way to the release, never before it may start.
+    if (needsWeapon(id)) this.drawing.act(spec.windup);
     this.timeline.start(id, spec, handlers);
     this.actionKey++;
     this.stageClip = '';
@@ -389,6 +425,7 @@ export class Mage {
 
   /** Hold a charge loop (Zoltraak, Rasengan, Thunder) with intensity 0..1; null releases it. */
   setCharge(spell: ChargeSpell | null, ratio = 0): void {
+    if (spell && spell !== this.chargeSpell) this.drawing.act(STANCE_CHARGE_DRAW);
     this.chargeSpell = spell;
     this.chargeRatio = ratio;
     this.rig?.graph.setCharge(spell ? CHARGE_LOOPS[spell] : null, ratio);
@@ -402,6 +439,7 @@ export class Mage {
   /** Drop pending actions without firing them (death, respawn, run reset). */
   abortActions(): void {
     this.timeline.abort();
+    this.drawing.reset();
     this.rig?.resetSprings();
     this.setCharge(null);
     this.rig?.graph.setAction(null);
@@ -496,6 +534,7 @@ export class Mage {
       this.swing.time = this.timeline.time;
     } else this.swing = null;
     this.rigInput.swing = this.swing;
+    this.rigInput.stance = this.drawing;
     if (this.chargeSpell) this.rig?.graph.setCharge(CHARGE_LOOPS[this.chargeSpell], this.chargeRatio);
     if (this.castKind) {
       this.castTime += dt;
@@ -506,6 +545,11 @@ export class Mage {
     const charging = this.chargeSpell !== null;
     this.spellGlow = Math.max(this.spellGlow, charging ? 0.4 + 0.6 * this.chargeRatio : 0);
     this.palmIntensity = damp(this.palmIntensity, (casting || charging) && this.classId === 'mage' ? 1 : 0, casting ? 14 : 5, dt);
+
+    if (motion.engaged !== undefined) {
+      const busy = (this.timeline.id !== null && needsWeapon(this.timeline.id)) || this.chargeSpell !== null;
+      this.drawing.update(dt, motion.engaged || busy || this.hurtT > 0);
+    }
 
     const input = this.rigInput;
     const sin = Math.sin(this.currentFacing);
@@ -533,7 +577,7 @@ export class Mage {
     const rig = this.rig;
     if (rig) rig.update(dt, input);
     else this.fallback?.update(dt, this.speedSmoothed);
-    this.fx.update(dt, elapsed, this.spellGlow, this.palmIntensity, this.alphaApplied);
+    this.fx.update(dt, elapsed, this.spellGlow, this.palmIntensity, this.alphaApplied, this.drawing.drawn);
     this.updateTrail(dt, elapsed);
     this.updateBowFlash(dt);
   }

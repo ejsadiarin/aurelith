@@ -1103,6 +1103,10 @@ export class GameBase {
   protected unequipItem(slot: 'weapon' | 'offhand'): void {}
   protected wieldWeapon(family: WeaponFamily): boolean { void family; return false; }
   protected swapBuild(): void {}
+  /** #95: whether the weapon should be out; each layer adds what it knows. */
+  protected weaponWanted(): boolean {
+    return this.inCombat;
+  }
   protected wearArmoury(key: string): void {}
 
   /** Why an art will not answer: not kindled yet, or not with what is worn (#80). */

@@ -31,6 +31,7 @@ export type ActionId =
   | 'lockOn'
   | 'ultimate'
   | 'swapBuild'
+  | 'sheathe'
   | 'dodge'
   | 'parry'
   | 'skill1'
@@ -128,6 +129,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'Mouse2' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
   { id: 'swapBuild', label: 'Swap build (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyH' },
+  { id: 'sheathe', label: 'Draw / sheathe (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyL' },
   { id: 'skill1', label: 'Skill slot 1', group: 'Arts', context: 'field', defaultCode: 'KeyQ' },
   { id: 'skill2', label: 'Skill slot 2', group: 'Arts', context: 'field', defaultCode: 'KeyE' },
   { id: 'skill3', label: 'Skill slot 3', group: 'Arts', context: 'field', defaultCode: 'KeyR' },

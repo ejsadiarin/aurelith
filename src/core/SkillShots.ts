@@ -101,6 +101,10 @@ export class SkillShots extends UltimateArts {
     return this.castMode === 'click';
   }
 
+  protected override weaponWanted(): boolean {
+    return super.weaponWanted() || this.aiming !== null;
+  }
+
   /** #54: left button pressed while aiming. Charge arts start charging; the rest cast. */
   protected aimPointerDown(): void {
     const aiming = this.aiming;

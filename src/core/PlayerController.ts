@@ -5,6 +5,8 @@ import { LOCOMOTION, LocomotionModel, arrivalSpeed, canMantle, mantleDuration, m
 import { Afterimages } from '../visuals/Afterimages';
 import { PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, distanceXZ, dampAngle, smoothstep } from './GameSupport';
 import { boundaryPush } from '../world/bounds';
+import type { Mage } from '../visuals/Mage';
+import type { StanceForce } from '../game/stance';
 import { CameraDirector } from './CameraDirector';
 import { spring, stepSpring } from '../visuals/anim/springs';
 import { MotionProbe } from '../debug/MotionProbe';
@@ -46,6 +48,17 @@ export class PlayerController extends CameraDirector {
   debugMotion(): MotionProbe {
     this.motionProbe ??= new MotionProbe(this.mage, () => this.playerSpeed);
     return this.motionProbe;
+  }
+
+  /** `__aurelith.stance` (#95): the weapon's place, and holding it there. */
+  debugStance(): { state: () => ReturnType<Mage['stanceState']>; force: (stance: StanceForce, snap?: boolean) => void } {
+    return { state: () => this.mage.stanceState(), force: (stance, snap) => this.mage.setStance(stance, snap) };
+  }
+
+  /** #95: the draw / sheathe key. */
+  protected toggleSheathe(): void {
+    if (this.mode !== 'playing' || !this.pilgrim || this.pilgrim.dead || this.ui.hasOpenPanel()) return;
+    this.mage.toggleStance(this.weaponWanted() || this.flight.active);
   }
 
   /** Camera-relative WASD, or the click-to-move target with arrival. */
@@ -474,6 +487,7 @@ export class PlayerController extends CameraDirector {
       verticalSpeed: this.airborne ? this.jumpVelocity : 0,
       dashing: this.dash !== null,
       accel: this.loco.accel,
+      engaged: this.weaponWanted() || this.flight.active,
     });
     this.afterimages?.update(dt);
 

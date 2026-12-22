@@ -65,7 +65,7 @@ const _to = new THREE.Vector3();
 const _axis = new THREE.Vector3();
 
 /** Set a bone's world rotation. */
-function setWorld(bone: THREE.Object3D, world: THREE.Quaternion): void {
+export function setWorld(bone: THREE.Object3D, world: THREE.Quaternion): void {
   (bone.parent as THREE.Object3D).getWorldQuaternion(_parent).invert();
   bone.quaternion.copy(_parent.multiply(world));
   bone.updateWorldMatrix(false, true);
@@ -79,7 +79,7 @@ function aimBone(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3): 
 }
 
 /** Two-bone reach of `end` to `target` (world), bending toward `pole`; `end` keeps no particular rotation. */
-function reach(upper: THREE.Bone, lower: THREE.Bone, end: THREE.Bone, target: THREE.Vector3, pole: THREE.Vector3): void {
+export function reach(upper: THREE.Bone, lower: THREE.Bone, end: THREE.Bone, target: THREE.Vector3, pole: THREE.Vector3): void {
   upper.getWorldPosition(_s);
   lower.getWorldPosition(_e);
   end.getWorldPosition(_h);
