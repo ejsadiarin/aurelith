@@ -136,9 +136,11 @@ const settle = (release: number): number => Math.min(0.3, Math.max(0.15, release
 const choreographed = (family: WeaponFamily, stance: string): ActionAnim[] =>
   (SWINGS[family] ?? []).map((swing) => {
     const length = swing.keys[swing.keys.length - 1].t;
-    return upper(stance, 0, swing.release, swing.active, length - swing.release - swing.active, {
+    return upper(stance, 0, swing.release, swing.active, +(length - swing.release - swing.active).toFixed(3), {
       swing,
       blend: settle(swing.release),
+      // The blow lands, then the hero is free to dodge, however long the follow-through.
+      cancelableAfter: swing.release + 0.06,
       smear: swing.trail !== undefined,
       ...(swing.shot ? { hand: swing.shot } : {}),
     });
