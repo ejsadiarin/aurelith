@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CLASH, ClashState, beamsHeadOn } from '../combat/beamClash';
+import { CLASH, ClashState, beamsHeadOn, clashRates } from '../combat/beamClash';
+import { ART_ELEMENTS, ECLIPSE_POWER, ENEMY_ELEMENTS, powerOf } from '../combat/elements/table';
 import { ResonanceGauge } from '../combat/resonance';
 import type { ChargeSpell } from '../game/aimShapes';
 import { ECLIPSE, type Enemy, type HitWeight } from '../game/Enemies';
@@ -384,7 +385,8 @@ export class UltimateArts extends ControlArts {
   /** Inside the dome every art finds its mark: aims snap to the nearest Hollow inside. */
   protected override getAimTarget(spell: Exclude<SpellId, 'bolt'>, maxRange = 22): THREE.Vector3 {
     const point = super.getAimTarget(spell, maxRange);
-    return this.domainSnap(point);
+    // #77: a wall goes where it was aimed, not onto a Hollow.
+    return spell === 'bastion' ? point : this.domainSnap(point);
   }
 
   private domainSnap(point: THREE.Vector3): THREE.Vector3 {
@@ -585,6 +587,7 @@ export class UltimateArts extends ControlArts {
       const rolled = this.rollDamage(SP * cfg.blastSP);
       this.applyHit(e, rolled.damage, rolled.crit, 'requiem', last ? 'cataclysm' : 'heavy');
     }
+    this.elements.blast('requiem', at, cfg.blastRadius);
     this.world.damageDestruction(at, cfg.blastRadius, SP * cfg.blastSP, { heavy: true, color: GOLD.mid });
     this.vfx.matter.fireBurst(b.x, b.hy, b.z, 1, 'sun');
   }
@@ -606,12 +609,16 @@ export class UltimateArts extends ControlArts {
     const cannon = this.cannon;
     if (!this.clash && pouring && cannon && beamsHeadOn(this.playerPos.x, this.playerPos.z, cannon.yaw, warden.pos.x, warden.pos.z, beam.yaw)) {
       const length = Math.hypot(warden.pos.x - this.playerPos.x, warden.pos.z - this.playerPos.z);
-      this.clash = { state: new ClashState(length), warden, fx: 0, cue: 0 };
+      // #77: a fuller Cannon presses harder.
+      const rates = clashRates({ element: ART_ELEMENTS.cannon.element, power: powerOf(ART_ELEMENTS.cannon, cannon.ratio) }, { element: ENEMY_ELEMENTS.eclipse.element, power: ECLIPSE_POWER });
+      this.clash = { state: new ClashState(length, rates), warden, fx: 0, cue: 0 };
       this.lastClash = null;
       this.showPlayerStatus('CLASH · STRIKE TO PUSH');
     }
     const clash = this.clash;
     let reach: number = ECLIPSE.range;
+    // #77: walls hold the beam up, and other beams and orbs can meet it.
+    if (pouring && !clash) reach = this.elements.eclipse(warden.id, warden.pos, beam.yaw, ECLIPSE.range, ECLIPSE.halfWidth, wy, this.eclipseTick - dt <= 0);
     if (clash) {
       const result = clash.state.update(dt);
       const d = clash.state.d;
@@ -672,7 +679,7 @@ export class UltimateArts extends ControlArts {
         const pz = this.playerPos.z - warden.pos.z;
         const along = px * ux + pz * uz;
         const lateral = Math.abs(px * uz - pz * ux);
-        if (along > 0 && along < ECLIPSE.range && lateral < ECLIPSE.halfWidth + 0.5) {
+        if (along > 0 && along < reach && lateral < ECLIPSE.halfWidth + 0.5) {
           this.onPlayerHit(warden.damage * ULTIMATE.eclipse.damage, false, _a.set(warden.pos.x, wy, warden.pos.z), warden);
         }
       }
@@ -726,9 +733,11 @@ export class UltimateArts extends ControlArts {
     this.updateSanctum(dt);
     this.updateRequiem(dt);
     this.updateEclipse(dt);
+    this.updateElements(dt, dt * this.worldTimeScale());
   }
 
   protected resetUltimateArts(): void {
+    this.resetElements();
     this.resonance.reset();
     this.seenPerfect = this.perfectCount;
     this.seenParry = this.parryCount;

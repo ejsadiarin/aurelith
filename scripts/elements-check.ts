@@ -1,0 +1,497 @@
+/**
+ * Element rules check (#77), production preview, GPU, Training Grounds, fixed steps:
+ *  - steam: Starfall sets a dummy and the ground alight (damage over time on the
+ *    meter), a Tidal form turns both to steam that blocks sight, a gale clears it
+ *  - freeze: soaked + Frost Nova holds a runner still and raises ice spikes; a
+ *    heavy blow shatters it for about 1.5×; the Warden is slowed, never held
+ *  - conduct: a Thunderclap on soaked targets arcs between them and charges them
+ *  - wall: Bastion from the real key and mouse (a click, then a dragged line);
+ *    an archer's bolt stops at it and the hero is unhurt; more bolts break a
+ *    block and the next one gets through; a husk walks around the wall
+ *  - clash: a Starbolt meets an archer's bolt in the air and both burst; Hollow
+ *    Purple swallows one and flies on; a golem's slam is answered by a blast
+ *  - hero: the Warden's slam sets the hero alight, gently
+ *  - load: 12 patches and 4 walls live; 100 casts leave GPU resources flat; ≥ 60 fps
+ *  Shots → docs/shots/77/
+ *
+ *   npm run elements:check   (ELEMENTS_ONLY=steam,freeze,conduct,wall,clash,hero,load; ELEMENTS_SHOTS=0)
+ */
+import { mkdirSync } from 'node:fs';
+import sharp from 'sharp';
+import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+
+interface V {
+  x: number;
+  y: number;
+  z: number;
+}
+interface Elements {
+  cells: number;
+  patches: number;
+  shots: Array<{ art: string; team: string; x: number; y: number; z: number; power: number }>;
+  met: number;
+  covers: number;
+  chips: number;
+  heroSlow: number;
+  hero: Record<string, number>;
+  reactions: Record<string, number>;
+  seen: { reactions: Record<string, number>; clashes: Record<string, number>; cover: Record<string, number> };
+  enemies: Array<{ id: number; kind: string; statuses: Record<string, number>; frozen: boolean; onIce: boolean }>;
+}
+interface Wall {
+  id: number;
+  kind: 'stone' | 'ice';
+  x: number;
+  z: number;
+  standing: number;
+  segments: Array<{ x: number; z: number; hp: number; rise: number; standing: boolean }>;
+}
+interface Stats {
+  total: number;
+  perSpell: Array<{ source: string; damage: number; hits: number }>;
+  log: Array<{ source: string; amount: number; crit: boolean }>;
+}
+interface State {
+  fps: number;
+  player: { pos: V; hp: number; maxHp: number };
+  enemies: Array<{ id: number; pos: V; hp: number }>;
+}
+interface Gpu {
+  geometries: number;
+  textures: number;
+  programs: number;
+  materials: number;
+  objects: number;
+}
+
+const OUT = 'docs/shots/77';
+const SHOTS = process.env.ELEMENTS_SHOTS !== '0';
+const ONLY = process.env.ELEMENTS_ONLY?.split(',');
+const want = (name: string): boolean => !ONLY || ONLY.includes(name);
+let failed = false;
+const ok = (m: string): void => console.log(`ok   ${m}`);
+const fail = (m: string): void => {
+  failed = true;
+  console.log(`FAIL ${m}`);
+};
+const check = (pass: boolean, good: string, bad: string): void => (pass ? ok(good) : fail(bad));
+
+async function main(): Promise<void> {
+  mkdirSync(OUT, { recursive: true });
+  const preview = process.env.SMOKE_URL ? null : await startPreview(Number(process.env.ELEMENTS_PORT ?? 4191));
+  const url = process.env.SMOKE_URL ?? preview!.url;
+  const browser = await launchChromium(false);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = captureErrors(page);
+  const run = <T = unknown>(js: string): Promise<T> => debug<T>(page, js);
+  const step = (n: number, render = true): Promise<unknown> => run(`__a.step(${n}${render ? '' : ', { render: false }'})`);
+  const state = (): Promise<Elements> => run<Elements>('__a.elements.state()');
+  const walls = (): Promise<Wall[]> => run<Wall[]>('__a.elements.cover()');
+  const game = (): Promise<State> => run<State>('__a.state()');
+  const statusOf = async (id: number): Promise<Record<string, number>> => (await run<Record<string, number> | null>(`__a.elements.status(${id})`)) ?? {};
+  const grab = async (): Promise<Buffer> => page.screenshot({ type: 'png' });
+  const shot = async (name: string): Promise<void> => {
+    if (SHOTS) await sharp(await grab()).resize(1024).jpeg({ quality: 74, mozjpeg: true }).toFile(`${OUT}/${name}.jpg`);
+  };
+  /** Step `n` frames and keep every third as a small animation. */
+  const clip = async (name: string, n: number, every = 3): Promise<void> => {
+    if (!SHOTS) {
+      await step(n, false);
+      return;
+    }
+    const frames: Buffer[] = [];
+    for (let i = 0; i < n; i += every) {
+      await step(every);
+      frames.push(await sharp(await grab()).extract({ left: 160, top: 60, width: 860, height: 560 }).resize(420).png().toBuffer());
+    }
+    await sharp(frames, { join: { animated: true } }).webp({ quality: 44, delay: Math.round((every * 1000) / 60), loop: 0 }).toFile(`${OUT}/${name}.webp`);
+  };
+  const cursor = async (x: number, z: number): Promise<void> => {
+    const at = await run<{ clientX: number; clientY: number } | null>(`__a.aim.cursor(${x}, ${z})`);
+    if (at) await page.mouse.move(at.clientX, at.clientY);
+  };
+  /** A clean floor: hero at (0, 30) facing −z, everything else gone. */
+  const reset = async (god = true): Promise<void> => {
+    await run(`(async () => {
+      __a.training.clear();
+      __a.training.reset();
+      for (const e of __a.hollow.list()) __a.hollow.hit(e.id, 1e9, 1.2);
+      __a.hollow.hold(false);
+      __a.training.toggle('godMode', ${god});
+      __a.training.toggle('freezeDummies', true);
+      __a.teleport(0, 30);
+      __a.arts.face(Math.PI);
+      __a.clearCamera();
+      if (__a.state().tidal > 0) __a.cast('breath');
+      await __a.step(110, { render: false });
+      __a.elements.clear();
+      __a.training.resetStats();
+      await __a.step(2);
+    })()`);
+  };
+  const spawn = async (type: string, x: number, z: number): Promise<number> => (await run<number[]>(`__a.training.spawn('${type}', ${x}, ${z})`))[0];
+  const foe = (kind: string, x: number, z: number): Promise<number> => run<number>(`__a.spawnEnemy('${kind}', ${x}, ${z})`);
+
+  try {
+    await openGame(page, url, 'play=1&training=1&seed=77&debug=1&mute=1');
+    await waitForPlaying(page, { timeout: 180_000 });
+    await page.mouse.move(640, 40);
+    await run(`(async () => { __a.training.panel(false); __a.training.toggle('noCooldowns', true); __a.training.toggle('infiniteFocus', true); __a.pause(); await __a.step(200, { render: false }); })()`);
+
+    /* ---- 1. Burn → steam ------------------------------------------------ */
+    if (want('steam')) {
+      await reset();
+      const id = await spawn('sentinel', 0, 22);
+      await run(`__a.cast('starfall', { target: { x: 0, z: 22 } })`);
+      await step(130, false);
+      await step(2);
+      const lit = await statusOf(id);
+      const s1 = await state();
+      const dot = (await run<Stats>('__a.training.stats()')).perSpell.find((p) => p.source === 'burning');
+      check(Boolean(lit.burning) && s1.patches >= 1 && (dot?.damage ?? 0) > 0, `Starfall: the dummy burns (${dot?.damage.toFixed(0)} so far on the meter), ${s1.cells} m² of ground burns`, `burn: ${JSON.stringify(lit)}, ${s1.patches} patches, meter ${JSON.stringify(dot)}`);
+      await shot('burning');
+      await run(`(async () => { __a.teleport(0, 27.5); __a.aim.cursor(0, 22); __a.castTidal(0); await __a.step(14); })()`);
+      const s2 = await state();
+      const after = await statusOf(id);
+      const blind = await run<{ here: { steam: number; burning: number } }>('__a.elements.surfaces(0, 22.5)');
+      check((s2.reactions.steam ?? 0) >= 2 && !after.burning && blind.here.steam > 0.5 && blind.here.burning < 0.3, `a Tidal form turns the fire on the dummy and on the ground to steam (cloud ${blind.here.steam.toFixed(2)})`, `steam: reactions ${JSON.stringify(s2.reactions)}, dummy ${JSON.stringify(after)}, ground ${JSON.stringify(blind.here)}`);
+      await step(60);
+      await shot('steam');
+      await run(`__a.cast('moonfang', { target: { x: 0, z: 10 }, charge: 0.3 })`);
+      await step(20);
+      const cleared = await run<{ here: { steam: number } }>('__a.elements.surfaces(0, 22.5)');
+      check(cleared.here.steam === 0, 'Moonfang’s wind clears the cloud', `steam left after the gale: ${cleared.here.steam}`);
+      // Wind on fire.
+      await reset();
+      const pair = [await spawn('sentinel', 0, 22), await spawn('sentinel', 4.6, 22)];
+      await run(`__a.elements.paint('solar', 0, 22, 2.5)`);
+      await run(`__a.elements.status(${pair[0]}, 'burning')`);
+      const cells = (await state()).cells;
+      await run(`__a.cast('rasengan', { target: { x: 0, z: 22 }, charge: 0.2 })`);
+      await step(40);
+      const s3 = await state();
+      check((s3.reactions.spread ?? 0) >= 1 && s3.cells > cells && Boolean((await statusOf(pair[1])).burning), `Rasengan’s wind spreads it: ${cells} → ${s3.cells} m² and to the dummy beside it`, `spread: ${JSON.stringify(s3.reactions)}, ${cells} → ${s3.cells} m², neighbour ${JSON.stringify(await statusOf(pair[1]))}`);
+      await shot('wildfire');
+    }
+
+    /* ---- 2. Soak → freeze → shatter --------------------------------------- */
+    if (want('freeze')) {
+      // The same Cleave on a plain dummy first.
+      const blow = async (id: number): Promise<number> => {
+        await run(`__a.training.resetStats()`);
+        const at = (await game()).enemies.find((e) => e.id === id)!.pos;
+        await run(`__a.setSeed(9)`);
+        await run(`__a.cast('cleave', { path: [{ x: ${at.x - 4}, z: ${at.z} }, { x: ${at.x + 4}, z: ${at.z} }] })`);
+        await step(16);
+        const hit = (await run<Stats>('__a.training.stats()')).log.filter((l) => l.source === 'cleave').at(-1);
+        const mult = await run<number>('__a.arts.critMultiplier()');
+        return hit ? hit.amount / (hit.crit ? mult : 1) : 0;
+      };
+      await reset();
+      const plain = await blow(await spawn('sentinel', 0, 24));
+      await reset();
+      const id = await spawn('runner', 0, 26);
+      await run(`__a.training.toggle('freezeDummies', false)`);
+      await run(`(async () => { __a.elements.paint('tide', 0, 28, 6); __a.elements.status(${id}, 'soaked'); await __a.step(4); })()`);
+      await step(3);
+      await shot('soaked');
+      await run(`__a.cast('nova')`);
+      await clip('freeze', 42);
+      const s1 = await state();
+      const me = s1.enemies.find((e) => e.id === id)!;
+      const p0 = (await game()).enemies.find((e) => e.id === id)!.pos;
+      await step(50);
+      const p1 = (await game()).enemies.find((e) => e.id === id)!.pos;
+      const moved = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+      check(me.frozen && Boolean(me.statuses.frozen) && moved < 0.05, `soaked + Frost Nova holds the runner: ${(moved * 100).toFixed(1)} cm in 0.8 s`, `freeze: ${JSON.stringify(me)}, moved ${moved.toFixed(2)} m`);
+      const ice = (await walls()).find((w) => w.kind === 'ice');
+      check(Boolean(ice && ice.standing >= 3), `the wet ground froze and raised ${ice?.standing} ice spikes`, `spikes: ${JSON.stringify(await walls())}`);
+      await run('__a.camera({ x: 7, y: 5, z: 33 }, { x: 0, y: 1, z: 26 })');
+      await step(1);
+      await shot('frozen');
+      const shattered = await blow(id);
+      const s2 = await state();
+      const ratio = shattered / Math.max(1, plain);
+      check((s2.reactions.shatter ?? 0) >= 1 && !s2.enemies.find((e) => e.id === id)?.frozen && ratio > 1.4 && ratio < 1.6, `a heavy blow shatters it: ${plain.toFixed(0)} → ${shattered.toFixed(0)} damage (×${ratio.toFixed(2)})`, `shatter: ${JSON.stringify(s2.reactions)}, ${plain.toFixed(0)} → ${shattered.toFixed(0)}`);
+      await shot('shatter');
+      // Melt: fire on the ice leaves water.
+      await reset();
+      await run(`(() => { __a.elements.paint('tide', 0, 22, 3); __a.elements.paint('frost', 0, 22, 3); })()`);
+      const frozen = await run<{ contact: { kind: string } }>('__a.elements.surfaces(0, 22)');
+      await run(`__a.cast('starfall', { target: { x: 0, z: 22 } })`);
+      await step(70, false);
+      const wet = await run<{ contact: { kind: string } }>('__a.elements.surfaces(0, 22)');
+      check(frozen.contact.kind === 'ice' && wet.contact.kind === 'wet', 'Frost on wet ground makes ice; Starfall melts it back to water', `ground ${frozen.contact.kind} → ${wet.contact.kind}`);
+      // The Warden is never held.
+      await reset();
+      await run('__a.hollow.hold(true)');
+      const w = await foe('warden', 0, 20);
+      await run(`(async () => { await __a.step(5); __a.elements.status(${w}, 'soaked'); __a.teleport(0, 24); __a.cast('nova'); await __a.step(30); })()`);
+      const boss = (await state()).enemies.find((e) => e.id === w)!;
+      check(!boss.frozen && Boolean(boss.statuses.frozen), 'the Warden is chilled and brittle, never held', `warden ${JSON.stringify(boss)}`);
+    }
+
+    /* ---- 3. Lightning on soaked targets ------------------------------------- */
+    if (want('conduct')) {
+      await reset();
+      const ids = [await spawn('sentinel', 0, 21), await spawn('sentinel', 3.4, 20), await spawn('sentinel', -3.4, 20), await spawn('sentinel', 0, 9)];
+      await run(`(async () => { __a.elements.paint('tide', 0, 20.5, 5.5); await __a.step(20); __a.training.resetStats(); __a.cast('thunder', { target: { x: 0, z: 21 } }); await __a.step(14); })()`);
+      await shot('conduct');
+      await step(20);
+      const s = await state();
+      const arcs = (await run<Stats>('__a.training.stats()')).perSpell.find((p) => p.source === 'reaction:conduct');
+      const charged = s.enemies.filter((e) => e.statuses.charged).map((e) => e.id);
+      check((s.reactions.conduct ?? 0) >= 1 && (arcs?.hits ?? 0) >= 2 && ids.slice(0, 3).every((id) => charged.includes(id)), `Thunderclap on soaked targets: ${arcs?.hits} arcs, ${arcs?.damage.toFixed(0)} damage, ${charged.length} charged`, `conduct ${JSON.stringify(s.reactions)}, arcs ${JSON.stringify(arcs)}, charged ${charged.join(',')}`);
+    }
+
+    /* ---- 4. Bastion --------------------------------------------------------- */
+    if (want('wall')) {
+      await reset(false);
+      await run(`(() => { __a.settings.set('controls.castMode', 'click'); __a.loadout.set(0, 'bastion'); })()`);
+      // Key, then a click: across the aim.
+      await cursor(0, 22);
+      await page.keyboard.press('KeyQ');
+      await step(3);
+      await shot('bastion-aim');
+      await page.mouse.down();
+      await step(1);
+      await page.mouse.up();
+      await step(40);
+      let w = (await walls()).find((x) => x.kind === 'stone');
+      check(Boolean(w && w.standing === 7 && Math.abs(w.x) < 0.6 && Math.abs(w.z - 22.5) < 1.2), `Q then a click raises Bastion across the aim (${w?.standing} blocks at ${w?.x.toFixed(1)}, ${w?.z.toFixed(1)})`, `bastion click: ${JSON.stringify(await walls())}`);
+      await shot('bastion');
+      // Key, then a drag: along the line.
+      await run('__a.elements.clear()');
+      await cursor(-5, 24);
+      await page.keyboard.press('KeyQ');
+      await step(2);
+      await page.mouse.down();
+      await step(1);
+      await cursor(4, 19);
+      await step(3);
+      await page.mouse.up();
+      await step(40);
+      w = (await walls()).find((x) => x.kind === 'stone');
+      const ends = w ? [w.segments[0], w.segments[w.segments.length - 1]].sort((a, b) => a.x - b.x) : [];
+      const near = (s: { x: number; z: number } | undefined, x: number, z: number): boolean => Boolean(s && Math.hypot(s.x - x, s.z - z) < 2.4);
+      check(near(ends[0], -5, 24) && near(ends[1], 4, 19), 'Q then a dragged line raises it along that line', `drawn wall ends ${JSON.stringify(ends)}`);
+      await run(`__a.settings.set('controls.castMode', 'skillshot')`);
+
+      // An archer's bolts.
+      await reset(false);
+      await run(`(async () => { __a.elements.cover(0, 25, 0, -1); await __a.step(30); })()`);
+      const archer = await foe('archer', 0, 19);
+      await step(10, false);
+      const hp0 = (await game()).player.hp;
+      const loose = async (limit = 200): Promise<void> => {
+        await run(`__a.hollow.force(${archer}, 'windup')`);
+        for (let i = 0; i < limit; i += 2) {
+          await step(2, false);
+          const s = await run<{ arrows: number }>('__a.hollow.fx()');
+          if (s.arrows > 0) return;
+        }
+      };
+      await loose();
+      await step(8);
+      await shot('bolt-stopped');
+      await step(30, false);
+      const s1 = await state();
+      const hp1 = (await game()).player.hp;
+      const struck = (await walls())[0]?.segments.filter((s) => s.standing && s.hp < 6).length ?? 0;
+      check((s1.seen.clashes.blocked ?? 0) >= 1 && struck >= 1 && hp1 >= hp0 - 1, `an archer’s bolt stops at the wall (${struck} block chipped, hero ${hp1.toFixed(0)}/${hp0.toFixed(0)})`, `bolt: ${JSON.stringify(s1.seen.clashes)}, chipped ${struck}, hero ${hp0} → ${hp1}`);
+      let bolts = 1;
+      while (((await walls())[0]?.standing ?? 0) === 7 && bolts < 14) {
+        await loose();
+        await step(36, false);
+        bolts++;
+      }
+      const broken = (await walls())[0]?.standing ?? 0;
+      const pieces = await run<number>('__a.slices.pieces().length');
+      await step(1);
+      check(broken === 6 && pieces >= 3, `${bolts} bolts break one block into ${pieces} pieces`, `wall after ${bolts} bolts: ${broken} standing, ${pieces} pieces`);
+      await step(45);
+      await shot('wall-broken');
+      // Through the gap.
+      const hp2 = (await game()).player.hp;
+      for (let i = 0; i < 4 && (await game()).player.hp >= hp2; i++) {
+        await run('__a.teleport(0, 30)');
+        await loose();
+        await step(40, false);
+      }
+      const hp3 = (await game()).player.hp;
+      check(hp3 < hp2, `the next one gets through the gap (hero ${hp2.toFixed(0)} → ${hp3.toFixed(0)})`, `no bolt got through the gap (hero ${hp2} → ${hp3})`);
+
+      // A melee Hollow goes around.
+      await reset();
+      await run(`(async () => { __a.elements.cover(0, 25, 0, -1); await __a.step(30); })()`);
+      const husk = await foe('husk', 0.4, 20);
+      let best = 99;
+      let through = false;
+      let t = 0;
+      for (; t < 480 && best > 2.4; t += 6) {
+        await step(6, false);
+        const e = (await game()).enemies.find((x) => x.id === husk);
+        if (!e) break;
+        best = Math.min(best, Math.hypot(e.pos.x, e.pos.z - 30));
+        // Inside the wall's own span and thickness?
+        if (Math.abs(e.pos.x) < 4 && Math.abs(e.pos.z - (25 + (1.7 * e.pos.x * e.pos.x) / 24)) < 0.35) through = true;
+      }
+      check(best <= 2.6 && !through, `a husk walks around the wall and reaches the hero in ${(t / 60).toFixed(1)} s`, `husk: nearest ${best.toFixed(1)} m after ${(t / 60).toFixed(1)} s, through the wall: ${through}`);
+    }
+
+    /* ---- 5. Skill against skill ---------------------------------------------- */
+    if (want('clash')) {
+      await reset();
+      const archer = await foe('archer', 0, 19);
+      await step(10, false);
+      const inFlight = async (): Promise<boolean> => {
+        await run(`__a.hollow.force(${archer}, 'windup')`);
+        for (let i = 0; i < 220; i++) {
+          await step(1, false);
+          if ((await state()).shots.some((s) => s.team === 'hollow')) return true;
+        }
+        return false;
+      };
+      let burst = false;
+      for (let i = 0; i < 8 && !burst; i++) {
+        const before = (await state()).seen.clashes.burst ?? 0;
+        // Loose the Starbolt so that its release (0.1 s into the pose) meets the bolt mid-way.
+        await run(`__a.hollow.force(${archer}, 'windup')`);
+        await step(44 + (i % 4), false);
+        await run(`__a.cast('bolt')`);
+        for (let f = 0; f < 40 && !burst; f++) {
+          await step(1);
+          burst = ((await state()).seen.clashes.burst ?? 0) > before;
+        }
+        if (burst) await shot('bolts-meet');
+        await step(40, false);
+      }
+      check(burst, 'a Starbolt meets an archer’s bolt in the air: both burst', `no burst: ${JSON.stringify((await state()).seen.clashes)}`);
+      // Something far stronger just swallows it.
+      const hits0 = (await state()).seen.clashes.overpower ?? 0;
+      let swallowed = false;
+      for (let i = 0; i < 5 && !swallowed; i++) {
+        await run(`__a.elements.clear()`);
+        await run(`__a.cast('purple', { target: { x: 0, z: 10 } })`);
+        await step(4 + i * 3, false);
+        if (!(await inFlight())) continue;
+        for (let f = 0; f < 60 && !swallowed; f++) {
+          await step(1, false);
+          swallowed = ((await state()).seen.clashes.overpower ?? 0) > hits0;
+        }
+        if (!(await run<Array<{ id: number }>>('__a.hollow.list()')).some((h) => h.id === archer)) break;
+      }
+      if (!swallowed) {
+        // The archer may be gone by now: fire the pair by hand through a fresh one.
+        const again = await foe('archer', 6, 16);
+        for (let i = 0; i < 6 && !swallowed; i++) {
+          await run(`__a.hollow.force(${again}, 'windup')`);
+          await step(50, false);
+          await run(`__a.cast('zoltraak', { target: { x: 6, z: 16 }, charge: 0.9 })`);
+          for (let f = 0; f < 30 && !swallowed; f++) {
+            await step(1, false);
+            swallowed = ((await state()).seen.clashes.overpower ?? 0) > hits0;
+          }
+        }
+      }
+      check(swallowed, 'a far stronger skill swallows a bolt and flies on', `no overpower: ${JSON.stringify((await state()).seen.clashes)}`);
+      // A slam answered by a blast.
+      await reset(false);
+      const golem = await foe('golem', 0, 26.5);
+      await run(`(async () => { __a.hollow.force(${golem}, 'recover'); for (let i = 0; i < 400 && __a.hollow.fx().hazards === 0; i++) await __a.step(1, { render: false }); })()`);
+      const hp = (await game()).player.hp;
+      const met = (await state()).met;
+      await step(22, false);
+      await run(`__a.cast('nova')`);
+      await step(25);
+      await shot('slam-answered');
+      const answered = (await state()).met > met;
+      const hazards = (await run<{ hazards: number }>('__a.hollow.fx()')).hazards;
+      await step(40, false);
+      const hpAfter = (await game()).player.hp;
+      check(answered && hazards === 0 && hpAfter >= hp - 1, 'a golem’s slam is cancelled by a blast of equal power in its second half', `slam: answered ${answered}, ${hazards} telegraphs left, hero ${hp.toFixed(0)} → ${hpAfter.toFixed(0)}`);
+    }
+
+    /* ---- 6. The hero feels it too ----------------------------------------------- */
+    if (want('hero')) {
+      await reset(false);
+      await foe('warden', 0, 24);
+      let burning = false;
+      for (let i = 0; i < 60 && !burning; i++) {
+        await run('__a.teleport(0, 27.5)');
+        await step(8, false);
+        burning = Boolean((await state()).hero.burning);
+      }
+      const hp = (await game()).player.hp;
+      const ground = (await run<Array<{ kind: string; team: string }>>('__a.elements.surfaces()')).some((p) => p.kind === 'burning' && p.team === 'hollow');
+      check(burning && ground && hp > 0, `the Warden’s slam scorches the ground and sets the hero alight (${hp.toFixed(0)} hp left)`, `hero burning ${burning}, scorched ${ground}`);
+    }
+
+    /* ---- 7. Load ------------------------------------------------------------------ */
+    if (want('load')) {
+      const gpu = (): Promise<Gpu> => run<Gpu>('__a.vfx.stats()');
+      const crowd = async (): Promise<void> => {
+        await run(`(async () => {
+          __a.elements.clear();
+          const kinds = ['solar', 'tide', 'frost'];
+          for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; __a.elements.paint(kinds[i % 3], Math.sin(a) * 17, 12 + Math.cos(a) * 13, 3); }
+          for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.6; __a.elements.cover(Math.sin(a) * 8, 14 + Math.cos(a) * 7, Math.sin(a), Math.cos(a)); }
+        })()`);
+      };
+      const CASTS = [
+        `__a.cast('starfall', { target: { x: 4, z: 16 } })`,
+        `__a.castTidal(0)`,
+        `__a.cast('bastion', { target: { x: 0, z: 18 } })`,
+        `__a.castTidal(1)`,
+        `(__a.castTidal(1), __a.cast('breath'), __a.cast('nova'))`,
+        `__a.cast('zoltraak', { target: { x: 0, z: 10 }, charge: 0.8 })`,
+        `__a.cast('bolt')`,
+        `__a.cast('rasengan', { target: { x: 0, z: 18 }, charge: 0.4 })`,
+        `__a.cast('thunder', { target: { x: 0, z: 18 } })`,
+        `__a.cast('moonfang', { target: { x: 0, z: 0 }, charge: 0.3 })`,
+      ];
+      const volley = (n: number): Promise<unknown> =>
+        run(`(async () => { const casts = [${CASTS.map((c) => `() => { ${c}; }`).join(', ')}]; for (let i = 0; i < ${n}; i++) { __a.teleport(0, 30); casts[i % casts.length](); await __a.step(10, { render: i % 4 === 3 }); } })()`);
+      const settle = (): Promise<unknown> => run(`(async () => { await __a.step(640, { render: false }); __a.training.reset(); __a.elements.clear(); __a.teleport(0, 30); await __a.step(40); })()`);
+      await reset();
+      await spawn('sentinel', 0, 18);
+      await spawn('sentinel', 3, 17);
+      // Lazily made pools fill first.
+      await volley(60);
+      await settle();
+      const a = await gpu();
+      await volley(100);
+      await settle();
+      const b = await gpu();
+      const line = `geometries ${a.geometries}→${b.geometries}, textures ${a.textures}→${b.textures}, programs ${a.programs}→${b.programs}, materials ${a.materials}→${b.materials}, objects ${a.objects}→${b.objects}`;
+      check(b.geometries - a.geometries <= 2 && b.textures === a.textures && b.programs === a.programs && b.materials <= a.materials && b.objects <= a.objects, `100 casts leave nothing behind: ${line}`, `drift after 100 casts: ${line}`);
+      await crowd();
+      await run(`(() => { __a.settings.set('graphics.fpsCap', 0); __a.camera({ x: 0, y: 22, z: 42 }, { x: 0, y: 0, z: 12 }); })()`);
+      await step(40);
+      const s = await state();
+      await shot('load');
+      await run('__a.resume()');
+      const fps: number[] = [];
+      for (let i = 0; i < 12; i++) {
+        await page.waitForTimeout(250);
+        fps.push((await game()).fps);
+      }
+      await run('__a.pause()');
+      const live = await state();
+      const tail = fps.slice(4);
+      const avg = tail.reduce((x, y) => x + y, 0) / tail.length;
+      check(s.patches >= 12 && s.covers === 4 && avg >= 60, `${s.patches} patches (${s.cells} m²) and ${s.covers} walls live: ${avg.toFixed(0)} fps, lowest ${Math.min(...tail).toFixed(0)} (after 3 s: ${live.patches} patches, ${live.covers} walls)`, `load: ${s.patches} patches, ${s.covers} walls, ${avg.toFixed(0)} fps`);
+      await run('__a.clearCamera()');
+    }
+
+    const real = errors.filter((e) => !/favicon|ERR_ABORTED/.test(e));
+    if (real.length) fail(`console errors: ${real.slice(0, 3).join(' | ')}`);
+  } finally {
+    await closeBrowser(browser);
+    await preview?.stop();
+  }
+  console.log(failed ? 'ELEMENTS FAIL' : 'ELEMENTS PASS');
+  process.exit(failed ? 1 : 0);
+}
+
+void main();

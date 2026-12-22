@@ -76,6 +76,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #77: statuses, reactions, surfaces, raised cover, skill against skill.
+    id: 'elements',
+    script: 'elements:check',
+    triggers: ['src/combat/elements/', 'src/core/ElementalCombat.ts', 'src/core/CombatAbilities.ts', 'src/core/TidalStance.ts', 'src/core/AnimeArts.ts', 'src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/game/Enemies.ts', 'src/game/ai/', 'src/destruction/SliceField.ts'],
+    browser: true,
+  },
+  {
     id: 'aim',
     script: 'aim:check',
     triggers: ['src/core/SkillShots.ts', 'src/game/aimShapes.ts', 'src/core/AttackMove.ts', 'src/core/InputController.ts', 'src/visuals/AimPreview.ts', 'src/core/bindings.ts'],

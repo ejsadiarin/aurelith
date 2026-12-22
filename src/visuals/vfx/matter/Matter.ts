@@ -41,6 +41,8 @@ export class Matter {
   readonly edges = new Edges();
   /** Char, embers, puddles and ice left on the terrain. */
   readonly ground = new GroundStates();
+  /** Runs each step before the kit moves (the element view keeps fires lit). */
+  tick: ((dt: number) => void) | null = null;
   private readonly pool: SkillLight[] = [];
   private height: (x: number, z: number) => number = () => 0;
   private groups = 0;
@@ -72,6 +74,7 @@ export class Matter {
 
   update(dt: number, elapsed: number, eye: THREE.Vector3): void {
     matterUniforms.uTime.value = elapsed;
+    this.tick?.(dt);
     this.crystals.update(dt);
     this.water.update(dt);
     this.edges.update(dt);

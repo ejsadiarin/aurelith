@@ -24,6 +24,10 @@ import { CutScars } from '../visuals/hollow/CutScars';
 import { HollowProjectiles } from './ai/Projectiles';
 import { assignTokens, circlePoint, separation, type Body2, type TokenCandidate } from './ai/tokens';
 import type { EnemyVisualState } from '../visuals/EnemyModels';
+import { createElementState, type ElementState } from '../combat/elements/status';
+import type { ElementSystem } from '../combat/elements/ElementSystem';
+import type { EnemyAttackId } from '../combat/elements/table';
+import type { Shot } from '../combat/elements/clash';
 
 /** What EnemyManager needs from a model: Hollow and training dummies alike. */
 export interface EnemyVisual {
@@ -73,6 +77,8 @@ const VANGUARD_TUNE: AiTune = { melee: true, windup: 0.95, active: 0.2, recover:
 /** At most this many melee Hollows engage at once. */
 export const MELEE_TOKENS = 2;
 const FLYER_HOVER = 3.2;
+/** #77: a shooter without a clear shot looks for one this long, then shoots at what is in the way (s). */
+const BLIND_PATIENCE = 3;
 
 export type ActorKind = EnemyKind | 'dummy';
 
@@ -156,6 +162,18 @@ export interface Enemy {
   /** Wall-splat cooldown. */
   splatTimer: number;
   struck: boolean;
+  /** #77: burning, soaked, chilled, frozen, charged. */
+  elements: ElementState;
+  /** #77: movement multiplier of its statuses. */
+  statusSlow: number;
+  /** #77: held by ice: no thought, no pose, it only falls. */
+  frozen: boolean;
+  /** #77: on an icy surface: its steps carry on past where it wants to stop. */
+  onIce: boolean;
+  slideX: number;
+  slideZ: number;
+  /** #77: seconds without a clear shot at the hero (a wall or steam in the way). */
+  blind: number;
   /** Harness: walk to this point at this speed, nothing else (foot-drift runs). */
   drive?: { x: number; z: number; speed: number } | null;
 }
@@ -190,11 +208,24 @@ interface Hazard {
   owner?: Enemy;
 }
 
+/** A ground telegraph as the element rules see it (#77). */
+export interface HazardInfo {
+  readonly pos: THREE.Vector3;
+  readonly radius: number;
+  readonly timer: number;
+  readonly duration: number;
+  damage: number;
+}
+
 interface PendingBolt {
   timer: number;
   damage: number;
   target: THREE.Vector3;
   radius: number;
+  /** #77: the bolt in flight: walls and skills can stop it. */
+  shot: Shot | null;
+  from: THREE.Vector3;
+  flight: number;
 }
 
 export interface EnemyEvents {
@@ -343,6 +374,12 @@ export interface EclipseBeam {
 
 export const ECLIPSE = { windup: 1.2, duration: 3.2, turnRate: 0.45, range: 30, halfWidth: 1.4 } as const;
 
+function attackIdOf(enemy: Enemy): EnemyAttackId {
+  if (enemy.dummy) return 'dummy';
+  if (enemy.kind === 'husk') return enemy.elite ? 'vanguard' : 'husk';
+  return enemy.kind === 'dummy' ? 'dummy' : enemy.kind;
+}
+
 function dampAngle(current: number, target: number, lambda: number, dt: number): number {
   let delta = target - current;
   while (delta > Math.PI) delta -= Math.PI * 2;
@@ -386,6 +423,8 @@ export class EnemyManager {
   /** #60: glowing Cleave scars on Hollow that survived the stroke. */
   readonly scars: CutScars;
   readonly projectiles = new HollowProjectiles();
+  /** #77: statuses, surfaces, cover and clashes (set by `ElementSystem`). */
+  elements: ElementSystem | null = null;
   private tokenHolders = new Set<number>();
   private tokenTimer = 0;
   private readonly bodies: Array<Body2 & { enemy: Enemy | null }> = [];
@@ -561,6 +600,13 @@ export class EnemyManager {
       backward: false,
       splatTimer: 0,
       struck: false,
+      elements: createElementState(),
+      statusSlow: 1,
+      frozen: false,
+      onIce: false,
+      slideX: 0,
+      slideZ: 0,
+      blind: 0,
     };
     enemy.bar = this.createBar(enemy);
     this.enemies.push(enemy);
@@ -687,11 +733,12 @@ export class EnemyManager {
         vx = (vx / speed) * cap;
         vz = (vz / speed) * cap;
       }
-      enemy.pos.x += vx * enemy.slowFactor * dt;
-      enemy.pos.z += vz * enemy.slowFactor * dt;
+      const slow = Math.min(enemy.slowFactor, enemy.statusSlow);
+      enemy.pos.x += vx * slow * dt;
+      enemy.pos.z += vz * slow * dt;
       enemy.facing = dampAngle(enemy.facing, Math.atan2(vx, vz), 10, dt);
       motion.moving = true;
-      motion.speed = Math.min(speed, 4) * enemy.slowFactor;
+      motion.speed = Math.min(speed, 4) * slow;
       return motion;
     }
 
@@ -1022,6 +1069,13 @@ export class EnemyManager {
       backward: false,
       splatTimer: 0,
       struck: false,
+      elements: createElementState(),
+      statusSlow: 1,
+      frozen: false,
+      onIce: false,
+      slideX: 0,
+      slideZ: 0,
+      blind: 0,
     };
 
     if (!isBoss) enemy.bar = this.createBar(enemy);
@@ -1117,11 +1171,32 @@ export class EnemyManager {
       dz += _sep.z * 1.4;
     }
     const len = Math.hypot(dx, dz);
-    if (len < 1e-4) return;
-    enemy.pos.x += (dx / len) * speed * dt;
-    enemy.pos.z += (dz / len) * speed * dt;
+    if (len < 1e-4 && !enemy.onIce) return;
+    const inv = len > 1e-4 ? speed / len : 0;
+    let vx = dx * inv;
+    let vz = dz * inv;
+    if (enemy.onIce) {
+      // #77: little grip: the old velocity carries on and turns slowly.
+      const grip = 1 - Math.exp(-1.3 * dt);
+      enemy.slideX += (vx * 1.15 - enemy.slideX) * grip;
+      enemy.slideZ += (vz * 1.15 - enemy.slideZ) * grip;
+      vx = enemy.slideX;
+      vz = enemy.slideZ;
+    } else {
+      enemy.slideX = vx;
+      enemy.slideZ = vz;
+    }
+    enemy.pos.x += vx * dt;
+    enemy.pos.z += vz * dt;
     enemy.pos.x = THREE.MathUtils.clamp(enemy.pos.x, -WALK_BOUNDS.x + 2, WALK_BOUNDS.x - 2);
     enemy.pos.z = THREE.MathUtils.clamp(enemy.pos.z, WALK_BOUNDS.zMin + 2, WALK_BOUNDS.zMax - 2);
+  }
+
+  /** #77: walk toward the hero, around a raised wall when one is in the way. */
+  private advance(enemy: Enemy, player: THREE.Vector3, fx: number, fz: number, speed: number, dt: number): void {
+    const way = this.elements?.detour(enemy.pos, player.x, player.z, enemy.radius);
+    if (way) this.steer(enemy, way.x - enemy.pos.x, way.z - enemy.pos.z, speed, dt);
+    else this.steer(enemy, fx, fz, speed, dt);
   }
 
   private bodyOf(enemy: Enemy): Body2 | null {
@@ -1159,10 +1234,14 @@ export class EnemyManager {
   private strike(enemy: Enemy, player: THREE.Vector3, playerAlive: boolean, toPlayer: number): void {
     const tune = this.tune(enemy);
     enemy.struck = false;
-    if (enemy.kind === 'husk') {
+    const elements = this.elements;
+    if (enemy.kind === 'husk' && elements?.sheltered(enemy.pos, _v2.copy(enemy.pos).lerp(player, Math.min(1, (tune.reach + 0.45) / Math.max(0.01, toPlayer))), enemy.elite ? 'vanguard' : 'husk')) {
+      // #77: the blow lands on the wall between them.
+      enemy.struck = true;
+    } else if (enemy.kind === 'husk') {
       const ahead = Math.sin(enemy.facing) * (player.x - enemy.pos.x) + Math.cos(enemy.facing) * (player.z - enemy.pos.z);
       if (playerAlive && toPlayer <= tune.reach + 0.45 && ahead > toPlayer * 0.4) {
-        this.damagePlayer(enemy.damage, enemy.elite, enemy.pos, enemy);
+        this.damagePlayer(enemy.damage, enemy.elite, enemy.pos, enemy, enemy.elite ? 'vanguard' : 'husk');
         enemy.struck = true;
       } else if (playerAlive && toPlayer <= tune.reach + 5) {
         this.events.onNearMiss?.(enemy.pos, tune.reach + 0.45, enemy);
@@ -1172,7 +1251,7 @@ export class EnemyManager {
       this.fireWispBolt(enemy, player);
     } else if (enemy.kind === 'archer') {
       _v1.set(enemy.pos.x + Math.sin(enemy.facing) * 0.4, enemy.pos.y + enemy.model.height * 0.72, enemy.pos.z + Math.cos(enemy.facing) * 0.4);
-      this.projectiles.fire(_v1, enemy.aim, 26, enemy.damage);
+      this.projectiles.fire(_v1, enemy.aim, 26, enemy.damage, elements, enemy.id);
     } else if (enemy.kind === 'flyer') {
       // The swoop aims where the hero stood at release.
       enemy.aim.set(player.x, player.y, player.z);
@@ -1187,7 +1266,7 @@ export class EnemyManager {
     enemy.phaseTime += dt;
     enemy.backward = false;
     let hover = FLYER_HOVER;
-    const speed = enemy.speed * enemy.slowFactor;
+    const speed = enemy.speed * Math.min(enemy.slowFactor, enemy.statusSlow);
     if (enemy.drive && !staggered) {
       const dx = enemy.drive.x - enemy.pos.x;
       const dz = enemy.drive.z - enemy.pos.z;
@@ -1231,7 +1310,8 @@ export class EnemyManager {
       const toward = Math.atan2(fx, fz);
       if (enemy.phase === 'windup') {
         // Track the hero through most of the windup, then commit.
-        if (enemy.phaseTime < tune.windup * 0.75) {
+        // Steam in the way (#77): it strikes where it last saw the hero.
+        if (enemy.phaseTime < tune.windup * 0.75 && !this.elements?.sightBlocked(enemy.pos, player)) {
           enemy.facing = dampAngle(enemy.facing, toward, 8, dt);
           enemy.aim.set(player.x, player.y + 1.1, player.z);
         }
@@ -1260,7 +1340,7 @@ export class EnemyManager {
           hover = 0.9;
           if (!enemy.struck && playerAlive && toPlayer < 1.5 && enemy.airHeight < 2) {
             enemy.struck = true;
-            this.damagePlayer(enemy.damage, false, enemy.pos, enemy);
+            this.damagePlayer(enemy.damage, false, enemy.pos, enemy, 'flyer');
           }
         }
         if (enemy.phaseTime >= tune.active) this.setPhase(enemy, 'recover');
@@ -1277,10 +1357,13 @@ export class EnemyManager {
         // Locomotion by kind; a windup starts when the blow is ready and in reach.
         const ready = enemy.attackTimer <= 0;
         let begin = false;
+        // #77: no clear shot: shooters look for one, then settle for the wall.
+        const blind = !tune.melee && this.elements !== null && (this.elements.walled(enemy.pos, player) || this.elements.sightBlocked(enemy.pos, player));
+        enemy.blind = blind ? enemy.blind + dt : 0;
         if (tune.melee) {
           if (enemy.token) {
             this.setPhase(enemy, 'approach');
-            if (toPlayer > tune.reach * 0.85) this.steer(enemy, fx, fz, speed, dt);
+            if (toPlayer > tune.reach * 0.85) this.advance(enemy, player, fx, fz, speed, dt);
             enemy.facing = dampAngle(enemy.facing, toward, 8, dt);
             begin = ready && toPlayer <= tune.reach + 0.3;
           } else {
@@ -1302,14 +1385,14 @@ export class EnemyManager {
             enemy.facing = dampAngle(enemy.facing, Math.atan2(-fx, -fz), 9, dt);
           } else if (toPlayer > 14) {
             this.setPhase(enemy, 'approach');
-            this.steer(enemy, fx, fz, speed, dt);
+            this.advance(enemy, player, fx, fz, speed, dt);
             enemy.facing = dampAngle(enemy.facing, toward, 6, dt);
           } else {
             this.setPhase(enemy, 'circle');
-            this.steer(enemy, -fz * enemy.circleSign, fx * enemy.circleSign, speed * 0.3, dt);
+            this.steer(enemy, -fz * enemy.circleSign, fx * enemy.circleSign, speed * (enemy.blind > 0 ? 0.75 : 0.3), dt);
             enemy.facing = dampAngle(enemy.facing, toward, 6, dt);
           }
-          begin = ready && toPlayer <= tune.reach && toPlayer >= 4;
+          begin = ready && toPlayer <= tune.reach && toPlayer >= 4 && (enemy.blind === 0 || enemy.blind > BLIND_PATIENCE);
         } else if (flyer) {
           this.setPhase(enemy, 'circle');
           const p = circlePoint(player.x, player.z, enemy.pos.x, enemy.pos.z, tune.ring, enemy.circleSign, 0.5);
@@ -1323,12 +1406,16 @@ export class EnemyManager {
           let dir = 0;
           if (toPlayer > enemy.attackRange + 0.6) dir = 1;
           else if (enemy.kind === 'wisp' && toPlayer < desired - 1.2) dir = -1;
-          if (dir !== 0) {
+          const way = dir > 0 ? this.elements?.detour(enemy.pos, player.x, player.z, enemy.radius) : null;
+          if (way) {
+            this.steer(enemy, way.x - enemy.pos.x, way.z - enemy.pos.z, speed, dt);
+            enemy.facing = dampAngle(enemy.facing, toward, 7, dt);
+          } else if (dir !== 0) {
             const strafe = Math.sin(elapsed * 0.7 + enemy.id) * (enemy.kind === 'wisp' ? 0.42 : 0.1);
             this.steer(enemy, (fx - fz * strafe) * dir, (fz + fx * strafe) * dir, speed, dt);
             enemy.facing = dampAngle(enemy.facing, Math.atan2(fx * dir, fz * dir), 7, dt);
           } else enemy.facing = dampAngle(enemy.facing, toward, 7, dt);
-          begin = ready && toPlayer <= enemy.attackRange + 0.5;
+          begin = ready && toPlayer <= enemy.attackRange + 0.5 && (enemy.kind !== 'wisp' || enemy.blind === 0 || enemy.blind > BLIND_PATIENCE);
         }
         if (begin && !enemy.eclipse) {
           this.setPhase(enemy, 'windup');
@@ -1461,8 +1548,11 @@ export class EnemyManager {
     enemy.bar = undefined;
   }
 
-  private damagePlayer(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {
+  private damagePlayer(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy, attack: EnemyAttackId | null = null): void {
+    // #77: the attack's element takes hold only if the blow really hurts.
+    this.elements?.incomingAttack(attack);
     this.events.onPlayerHit(amount, heavy, source.clone(), attacker);
+    this.elements?.incomingAttack(null);
   }
 
   /** #15: launch into a juggle: up with reduced gravity, hover springs off. */
@@ -1567,6 +1657,9 @@ export class EnemyManager {
       damage: enemy.damage,
       target: new THREE.Vector3(target.x, target.y, target.z),
       radius: 2.3,
+      shot: this.elements?.launchHostile('wisp', enemy.id, from) ?? null,
+      from,
+      flight: 0.26,
     });
     enemy.state = 'attack';
   }
@@ -1600,6 +1693,11 @@ export class EnemyManager {
     stagger: number,
   ): void {
     if (!enemy.alive || enemy.dying) return;
+    if (enemy.frozen) {
+      // #77: a block of ice: it rocks, it doesn't fly.
+      knockback = 0;
+      launch = 0;
+    }
     const resist = enemy.dummy
       ? enemy.dummy.config.resist
       : enemy.kind === 'warden'
@@ -1647,6 +1745,62 @@ export class EnemyManager {
         enemy.model.root.scale.y = 0.94;
       }
     }
+  }
+
+  /** #77: ice took hold: whatever it was doing stops, telegraph included. */
+  onFrozen(enemy: Enemy): void {
+    this.cancelHazardsOf(enemy);
+    if (enemy.dummy) {
+      enemy.dummy.windup = 0;
+      enemy.dummy.model.windup = 0;
+    } else if (enemy.phase === 'windup' || enemy.phase === 'attack') {
+      this.setPhase(enemy, 'recover');
+      enemy.attackTimer = Math.max(enemy.attackTimer, enemy.attackCooldown * 0.6);
+    }
+    enemy.knockVX = enemy.knockVZ = enemy.knockTimer = 0;
+    enemy.juggle = 0;
+  }
+
+  /** #77: damage over time: no flash, no flinch, no knockback; it can kill. */
+  burn(enemy: Enemy, amount: number): number {
+    if (!enemy.alive || enemy.dying) return 0;
+    if (enemy.hp <= amount && !enemy.dummy?.config.immortal) {
+      const left = enemy.hp;
+      this.damage(enemy, enemy.hp, false, { dir: new THREE.Vector3(-Math.sin(enemy.facing), 0, -Math.cos(enemy.facing)), point: enemy.pos.clone(), weight: 'light', source: 'burning' });
+      return left;
+    }
+    enemy.hp = Math.max(enemy.dummy?.config.immortal ? 1 : 0, enemy.hp - amount);
+    if (enemy.dummy) enemy.dummy.sinceDamage = 0;
+    enemy.aggro = true;
+    return amount;
+  }
+
+  /** #77: visit the running ground telegraphs; returning false cancels one. */
+  eachHazard(visit: (hazard: HazardInfo, attack: EnemyAttackId) => boolean): void {
+    for (const hazard of this.hazards) {
+      if (hazard.exploded || !hazard.owner) continue;
+      if (visit(hazard, attackIdOf(hazard.owner))) continue;
+      const owner = hazard.owner;
+      hazard.exploded = true;
+      if (owner.dummy) {
+        owner.dummy.windup = 0;
+        owner.dummy.model.windup = 0;
+      } else if (owner.phase === 'windup') {
+        this.setPhase(owner, 'recover');
+        owner.attackTimer = Math.max(owner.attackTimer, owner.attackCooldown * 0.6);
+      }
+      if (!owner.isBoss) owner.staggerTimer = Math.max(owner.staggerTimer, 0.7);
+      this.events.onStatus?.(owner, 'COUNTERED');
+    }
+  }
+
+  /** #77: its eclipse beam was overpowered. */
+  breakEclipse(id: number): void {
+    const enemy = this.enemies.find((e) => e.id === id);
+    if (!enemy?.eclipse) return;
+    enemy.eclipse = null;
+    enemy.staggerTimer = Math.max(enemy.staggerTimer, 1.2);
+    this.events.onStatus?.(enemy, 'ECLIPSE BROKEN');
   }
 
   damage(enemy: Enemy, amount: number, crit: boolean, info?: HitInfo): boolean {
@@ -1848,6 +2002,7 @@ export class EnemyManager {
     this.ambientRespawn += dt;
 
     this.refreshGroup(dt, player);
+    this.elements?.chips.begin();
     this.frame++;
     if (this.pendingCuts.length > 0) this.runCuts();
     for (const enemy of this.enemies) {
@@ -1877,6 +2032,32 @@ export class EnemyManager {
       if (enemy.freezeTimer > 0) {
         enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
         enemy.lod.update(camera.position.distanceTo(enemy.pos));
+        this.updateBar(enemy, camera);
+        continue;
+      }
+      if (enemy.frozen) {
+        // #77: held by ice, pose and all; caught in the air, it drops.
+        if (enemy.airHeight > 0) {
+          enemy.airVelocity = Math.min(0, enemy.airVelocity) - 20 * dt;
+          enemy.airHeight = Math.max(0, enemy.airHeight + enemy.airVelocity * dt);
+          if (enemy.airHeight === 0) enemy.airVelocity = 0;
+          enemy.launched = false;
+          enemy.slamming = false;
+        }
+        enemy.pos.y = this.world.heightAt(enemy.pos.x, enemy.pos.z) + enemy.airHeight;
+        enemy.model.root.position.copy(enemy.pos);
+        if (enemy.flashTimer > 0) {
+          // Only long enough for a blow's white flash to leave the model.
+          enemy.flashTimer = Math.max(0, enemy.flashTimer - dt);
+          _motion.moving = false;
+          _motion.speed = 0;
+          _motion.state = 'stagger';
+          _motion.stateTime = 0;
+          _motion.distance = camera.position.distanceTo(enemy.pos);
+          enemy.model.update(dt, elapsed, _motion);
+        }
+        enemy.lod.update(camera.position.distanceTo(enemy.pos));
+        this.updateBar(enemy, camera);
         continue;
       }
 
@@ -1929,7 +2110,7 @@ export class EnemyManager {
       }
 
       let moving = false;
-      let speed = enemy.speed * enemy.slowFactor;
+      let speed = enemy.speed * Math.min(enemy.slowFactor, enemy.statusSlow);
 
       if (enemy.dummy) {
         const motion = this.updateDummy(enemy, dt, player, playerAlive);
@@ -1971,26 +2152,13 @@ export class EnemyManager {
       }
       enemy.lod.update(camDistance);
 
-      if (enemy.bar) {
-        const ratio = THREE.MathUtils.clamp(enemy.hp / enemy.maxHp, 0, 1);
-        const fill = enemy.bar.fill;
-        fill.scale.x = Math.max(0.001, ratio);
-        fill.position.x = -(enemy.bar.width * (1 - ratio)) / 2;
-        enemy.bar.fillMat.color.set(enemy.kind === 'golem' || enemy.dummy ? BAR_GOLD : BAR_HP);
-        enemy.bar.root.position.set(
-          enemy.pos.x,
-          enemy.pos.y + enemy.model.height + 0.42,
-          enemy.pos.z,
-        );
-        enemy.bar.root.quaternion.copy(camera.quaternion);
-        const show = enemy.aggro || this.selected === enemy || enemy.hp < enemy.maxHp;
-        enemy.bar.root.visible = show && ratio > 0.001;
-      }
+      this.updateBar(enemy, camera);
     }
+    this.elements?.chips.end();
 
     this.deathFx.update(dt, elapsed, player);
     this.scars.update(dt);
-    this.projectiles.update(dt, player, playerAlive, (x, z) => this.world.heightAt(x, z), (damage, at) => this.damagePlayer(damage, false, at));
+    this.projectiles.update(dt, player, playerAlive, (x, z) => this.world.heightAt(x, z), (damage, at) => this.damagePlayer(damage, false, at, undefined, 'archer'), this.elements);
 
     // Hazards tick after enemies, before cleanup.
     for (const hazard of this.hazards) {
@@ -2006,8 +2174,13 @@ export class EnemyManager {
           hazard.heavy ? 0xff7b55 : 0xffb37c,
           hazard.radius * 0.55,
         );
+        const attack = hazard.owner ? attackIdOf(hazard.owner) : 'dummy';
+        // #77: a wall between the hero and the middle of the slam takes it.
+        const sheltered = distanceXZ(player, hazard.pos) > 0.8 && Boolean(this.elements?.sheltered(hazard.pos, player, attack, false));
+        this.elements?.slam(attack, hazard.owner?.id ?? 1, hazard.pos, hazard.radius);
+        if (sheltered) continue;
         if (playerAlive && distanceXZ(player, hazard.pos) <= hazard.radius) {
-          this.damagePlayer(hazard.damage, hazard.heavy, hazard.pos, hazard.owner);
+          this.damagePlayer(hazard.damage, hazard.heavy, hazard.pos, hazard.owner, attack);
         } else if (playerAlive && distanceXZ(player, hazard.pos) <= hazard.radius + 6) {
           this.events.onNearMiss?.(hazard.pos, hazard.radius, hazard.owner);
         }
@@ -2016,12 +2189,19 @@ export class EnemyManager {
 
     for (const bolt of this.pendingBolts) {
       bolt.timer -= dt;
+      if (!bolt.shot) continue;
+      const k = THREE.MathUtils.clamp(1 - bolt.timer / bolt.flight, 0, 1);
+      _v2.set(bolt.target.x, bolt.target.y + 1.1, bolt.target.z);
+      this.elements?.carry(bolt.shot, _v1.lerpVectors(bolt.from, _v2, k));
     }
     const expiredBolts = this.pendingBolts.filter((bolt) => bolt.timer <= 0);
     for (const bolt of expiredBolts) {
+      const left = bolt.shot && this.elements ? this.elements.strengthOf(bolt.shot) : 1;
+      this.elements?.end(bolt.shot);
+      if (left <= 0) continue;
       this.vfx.impact(_v2.set(bolt.target.x, bolt.target.y + 1, bolt.target.z), 0x8ef3e2, 0.5);
       if (playerAlive && distanceXZ(player, bolt.target) <= bolt.radius) {
-        this.damagePlayer(bolt.damage, false, bolt.target);
+        this.damagePlayer(bolt.damage * left, false, bolt.target, undefined, 'wisp');
       }
     }
     this.pendingBolts = this.pendingBolts.filter((bolt) => bolt.timer > 0);
@@ -2041,6 +2221,23 @@ export class EnemyManager {
       this.ambientRespawn = 0;
       this.spawnAmbient();
     }
+  }
+
+  /** Health bar and status chips (#77) over one enemy. */
+  private updateBar(enemy: Enemy, camera: THREE.Camera): void {
+    const top = enemy.pos.y + enemy.model.height;
+    if (enemy.bar) {
+      const ratio = THREE.MathUtils.clamp(enemy.hp / enemy.maxHp, 0, 1);
+      const fill = enemy.bar.fill;
+      fill.scale.x = Math.max(0.001, ratio);
+      fill.position.x = -(enemy.bar.width * (1 - ratio)) / 2;
+      enemy.bar.fillMat.color.set(enemy.kind === 'golem' || enemy.dummy ? BAR_GOLD : BAR_HP);
+      enemy.bar.root.position.set(enemy.pos.x, top + 0.42, enemy.pos.z);
+      enemy.bar.root.quaternion.copy(camera.quaternion);
+      const show = enemy.aggro || this.selected === enemy || enemy.hp < enemy.maxHp;
+      enemy.bar.root.visible = show && ratio > 0.001;
+    }
+    this.elements?.chips.add(enemy.elements, enemy.pos.x, top + 0.42 + 0.24, enemy.pos.z);
   }
 
   dispose(): void {

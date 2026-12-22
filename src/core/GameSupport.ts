@@ -7,6 +7,7 @@ import type { Enemy } from '../game/Enemies';
 import type { HitWeight } from './events';
 import type { ClassId, HeroId, ShrineId } from '../game/types';
 import { TIDAL_FORMS } from '../game/content';
+import type { Shot } from '../combat/elements/clash';
 
 export type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
 
@@ -118,6 +119,12 @@ export interface PendingStrike {
   source?: string;
   /** #15: explicit hit weight (combo steps). */
   weight?: HitWeight;
+  /** #77: the bolt or orb that carries it: nothing lands if it was stopped on the way. */
+  shot?: Shot | null;
+  /** #77: charge ratio of the art (clash power). */
+  charge?: number;
+  /** #77: damage of an orb that goes off early, against a wall. */
+  fullDamage?: number;
 }
 
 export interface PendingArt {

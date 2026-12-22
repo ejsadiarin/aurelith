@@ -144,6 +144,7 @@ export class Pilgrim {
     gravity: 0,
     sanctum: 0,
     requiem: 0,
+    bastion: 0,
   };
 
   /** #25: the six art slots (keys 5–0). */

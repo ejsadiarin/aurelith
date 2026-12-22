@@ -33,6 +33,8 @@ const SLICE_DEBRIS: Record<Interior, { colors: number[]; material: 'wood' | 'sto
   earth: { colors: [PAL.soil, 0x8d6b49, PAL.stone], material: 'earth' },
   // A cut Hollow's halves go to ash (#60).
   hollow: { colors: [0x2c2630, 0x4a3c44, 0xd8692c], material: 'leaf' },
+  // Frost Nova's spikes (#77).
+  ice: { colors: [0xdff5ff, 0xa9dff2, 0x7cc4e4], material: 'stone' },
 };
 /** Sliced pieces alive per debris cap: Low 40 / Med 80 / High 150 / Ultra 250 (#21). */
 export function sliceBudgetFor(debrisCap: number): number {

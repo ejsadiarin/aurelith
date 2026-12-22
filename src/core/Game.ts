@@ -1,3 +1,4 @@
+import { MatterView } from '../visuals/vfx/matter/MatterView';
 import { isChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
@@ -696,6 +697,7 @@ export class Game extends SettingsLayer {
     this.setupInput();
     this.restoreTitleScene();
     this.applyQualityScale();
+    this.setElementView(new MatterView(this.vfx.matter, this.vfx.kit, (x, z) => this.world.heightAt(x, z)));
     this.feedback = new FeedbackDirector(this.events, {
       playImpact: (mode, options) => {
         this.impactLog.push(mode);

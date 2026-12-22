@@ -1,0 +1,707 @@
+/**
+ * The element rules at work (#77): owns the surfaces, the shots in flight, the
+ * raised cover and everyone's statuses, and is the one object the casts, the
+ * enemies and the views talk to.
+ *
+ * A cast makes one call at its release or impact:
+ *  - `launch` / `at`: something flies; damage scheduled along it asks what is left
+ *  - `beam`: an instant line; says where it was stopped
+ *  - `blast`: something goes off: marks the ground, meets shots, strikes cover
+ *  - `mark` / `markLine`: only the ground
+ * `onHit` runs inside the one place every blow passes (`applyHit`).
+ */
+import * as THREE from 'three';
+import type { Enemy, EnemyManager, HitWeight } from '../../game/Enemies';
+import type { SliceField } from '../../destruction/SliceField';
+import type { Physics } from '../../physics/Physics';
+import { ClashField, resolveClash, shotStrength, type BeamResult, type ClashSide, type ClashVerdict, type LaunchSpec, type Shot, type ShotKind } from './clash';
+import { CoverBodies } from './CoverBodies';
+import { bastionArc, COVER, CoverField, type Cover, type SegmentSpec } from './CoverField';
+import { DebugSurfaceView } from './DebugSurfaceView';
+import { BOSS, createEffects, createElementState, hasStatus, HERO_TRAITS, isHeld, NORMAL, STATUS, statusSlow, stepElements, STURDY, type ElementEvent, type ElementState, type ElementTraits } from './status';
+import { StatusChips } from './StatusChips';
+import { SURFACE, SurfaceField, type PaintResult, type PaintSource } from './SurfaceField';
+import type { SurfaceView } from './surfaceView';
+import { attackOf, ECLIPSE_POWER, ENEMY_ELEMENTS, powerOf, type ElementAttack, type EnemyAttackId } from './table';
+import { HERO_OWNER, STATUS_IDS, type ElementId, type OwnerId, type ReactionId, type StatusId, type TeamId } from './types';
+
+export interface ElementHost {
+  readonly scene: THREE.Scene;
+  readonly enemies: EnemyManager;
+  readonly heroPos: THREE.Vector3;
+  physics(): Physics;
+  slices(): SliceField;
+  heightAt(x: number, z: number): number;
+  /** 0 bare rock … 1 grass. */
+  fuel(x: number, z: number): number;
+  /** 0 dry … 1 in water. */
+  water(x: number, z: number): number;
+  classId(): string;
+  spellPower(): number;
+  /** Seeded game randomness. */
+  random(): number;
+  /** One of the hero's reaction arcs lands. */
+  strike(enemy: Enemy, amount: number, source: string, weight: HitWeight): void;
+  /** Damage over time on an enemy (no feedback, no knockback). */
+  burnEnemy(enemy: Enemy, amount: number): void;
+  /** Damage over time on the hero, as a share of its vitality. Never kills. */
+  burnHero(share: number): void;
+  /** Run something a moment later on the combat timeline. */
+  later(seconds: number, run: () => void): void;
+  /** Callout over a target; null is the hero. */
+  callout(enemy: Enemy | null, text: string): void;
+  /** Something of the rules' own is heard: a wall going, ice breaking. */
+  sound(kind: 'wall' | 'ice', x: number, y: number, z: number): void;
+}
+
+const CALLOUT: Readonly<Record<ReactionId, string>> = {
+  steam: 'STEAM',
+  freeze: 'FROZEN',
+  shatter: 'SHATTER',
+  conduct: 'CONDUCT',
+  discharge: 'DISCHARGE',
+  spread: 'WILDFIRE',
+  melt: 'MELT',
+  erase: '',
+};
+const HERO_CALLOUT: Readonly<Partial<Record<StatusId, string>>> = { burning: 'BURNING', soaked: 'SOAKED', chilled: 'CHILLED' };
+
+export const ELEMENT_TUNING = {
+  /** Burning ground's damage per second, in the caster's spellpower. */
+  groundBurn: 0.045,
+  /** Whoever stands in a surface feels it this often (s). */
+  contactEvery: 0.2,
+  /** Hero's fire: share of vitality per second, and its gentler slows. */
+  heroBurn: 0.012,
+  heroSoaked: 0.94,
+  heroChilled: 0.88,
+  /** The Warden's scorched ground, for enemies (damage per second). */
+  hostileBurn: 4,
+  /** The same callout rests this long (s). */
+  calloutRest: 0.6,
+  /** Bastion lifts whoever stands on it this far off, for this many spellpower. */
+  bastionSP: 0.8,
+  /** A ground telegraph can be answered by a blast from this progress on. */
+  counterFrom: 0.5,
+  /** Blasts weaker than this never answer one. */
+  counterPower: 2.5,
+} as const;
+
+const _view = { x: 0, y: 0, z: 0 };
+const _way = { x: 0, z: 0 };
+const _wet = new Float32Array(400);
+
+export class ElementSystem {
+  readonly surfaces: SurfaceField;
+  readonly cover = new CoverField();
+  readonly clash: ClashField;
+  readonly bodies: CoverBodies;
+  readonly chips = new StatusChips();
+  readonly hero: ElementState = createElementState();
+  /** Movement multiplier of the hero's statuses. */
+  heroSlow = 1;
+  /** Reactions so far, by id (harness). */
+  readonly counts: Record<string, number> = {};
+  private view: SurfaceView;
+  private readonly standIn: DebugSurfaceView;
+  private readonly fx = createEffects();
+  private readonly tickEvent: Extract<ElementEvent, { type: 'tick' }> = { type: 'tick', dt: 0 };
+  private readonly touchEvent: Extract<ElementEvent, { type: 'touch' }> = { type: 'touch', surface: 'wet', burn: 0, owner: 0, team: 'dawn' };
+  private readonly by: PaintSource = { owner: HERO_OWNER, team: 'dawn', burn: 0 };
+  private readonly verdict: ClashVerdict = { outcome: 'burst', reaction: null, a: 0, b: 0, power: 0 };
+  private readonly side: ClashSide = { power: 0, element: 'aether' };
+  private contactTimer = 0;
+  private clock = 0;
+  private readonly calloutAt = new Map<string, number>();
+  /** The enemy attack now landing on the hero: its element applies if it hurts. */
+  private incoming: EnemyAttackId | null = null;
+  private readonly flush = (minX: number, minZ: number, maxX: number, maxZ: number): void => this.view.onChanged(minX, minZ, maxX, maxZ, this.surfaces);
+
+  constructor(private readonly host: ElementHost) {
+    this.surfaces = new SurfaceField({ fuel: (x, z) => host.fuel(x, z), water: (x, z) => host.water(x, z) });
+    this.bodies = new CoverBodies(this.cover, { physics: () => host.physics(), slices: () => host.slices() });
+    this.standIn = new DebugSurfaceView(this.surfaces, (x, z) => host.heightAt(x, z));
+    this.view = this.standIn;
+    this.cover.onRaise = (cover) => {
+      this.bodies.raise(cover);
+      this.view.onCover('raise', cover);
+    };
+    this.cover.onHit = (cover) => this.view.onCover('hit', cover);
+    this.cover.onBreak = (cover, segment, fromX, fromZ, power, quiet) => {
+      this.bodies.break(segment, fromX, fromZ, power, quiet);
+      this.view.onCover('break', cover);
+      if (!quiet) host.sound(cover.kind === 'stone' ? 'wall' : 'ice', segment.x, segment.y + 1, segment.z);
+    };
+    this.clash = new ClashField(this.cover, {
+      onClash: (v, x, y, z, a, b) => {
+        this.view.onClash(v.outcome, put(x, y, z), a.element, b.element, v.power);
+        if (v.reaction) this.react(v.reaction, x, y, z, 1.2 + v.power * 0.15);
+        // Fire and water meeting in the air leave a cloud; ice falls as a puddle.
+        if (v.reaction === 'steam') this.surfaces.cloud(x, z, 1.6 + v.power * 0.15, this.by);
+      },
+      onWall: (outcome, x, y, z, element, cover, _segment, power) => this.view.onClash(outcome, put(x, y, z), element, cover.kind === 'stone' ? 'stone' : 'iceWall', power),
+    });
+    this.clash.onBeamBroken = (owner) => host.enemies.breakEclipse(owner);
+    host.scene.add(this.bodies.group, this.standIn.group, this.chips.mesh);
+    host.enemies.elements = this;
+  }
+
+  /**
+   * Hand the looks over (#78). The stand-in view goes dark; frozen targets keep
+   * their plain block of ice while `keepFrozen` is true.
+   */
+  setView(view: SurfaceView | null, keepFrozen = true): void {
+    this.view = view ?? this.standIn;
+    this.standIn.showTiles(view === null);
+    this.keepFrozen = view === null || keepFrozen;
+    // The new view starts from what is on the ground now.
+    this.surfaces.touchAll();
+  }
+
+  private keepFrozen = true;
+
+  /** What the stand-in view has drawn (harness). */
+  get seen(): DebugSurfaceView['seen'] {
+    return this.standIn.seen;
+  }
+
+  setCalm(on: boolean): void {
+    this.standIn.calm = on;
+  }
+
+  /* The hero's casts ---------------------------------------------------- */
+
+  private attack(art: string): ElementAttack | null {
+    return attackOf(art, this.host.classId());
+  }
+
+  private heroPaint(): PaintSource {
+    this.by.owner = HERO_OWNER;
+    this.by.team = 'dawn';
+    this.by.burn = this.host.spellPower() * ELEMENT_TUNING.groundBurn;
+    return this.by;
+  }
+
+  private spec(art: string, a: ElementAttack, kind: ShotKind, radius: number, charge: number): LaunchSpec {
+    return { art, kind, element: a.element, team: 'dawn', owner: HERO_OWNER, power: Math.max(0.1, powerOf(a, charge)), radius };
+  }
+
+  /** Something flies straight from `from` to `to` in `seconds`. Null for arts without an element. */
+  launch(art: string, from: THREE.Vector3, to: THREE.Vector3, seconds: number, radius: number, charge = 0, kind: ShotKind = 'orb'): Shot | null {
+    const a = this.attack(art);
+    if (!a) return null;
+    return this.clash.launch(this.spec(art, a, kind, radius, charge), from.x, from.y, from.z, to.x, to.y, to.z, seconds);
+  }
+
+  /** The same for something the cast moves itself: `carry` it every frame, `end` it. */
+  follow(art: string, at: THREE.Vector3, radius: number, charge = 0): Shot | null {
+    const a = this.attack(art);
+    if (!a) return null;
+    return this.clash.follow(this.spec(art, a, 'orb', radius, charge), at.x, at.y, at.z);
+  }
+
+  /** False when a wall or another skill stopped it. */
+  carry(shot: Shot | null, to: THREE.Vector3): boolean {
+    return !shot || this.clash.moveTo(shot, to.x, to.y, to.z);
+  }
+
+  end(shot: Shot | null): void {
+    this.clash.end(shot);
+  }
+
+  /** Share of its damage a shot still carries `distance` metres along (0: stopped before). */
+  at(shot: Shot | null | undefined, distance = Infinity): number {
+    return shot ? this.clash.at(shot, distance) : 1;
+  }
+
+  /**
+   * An instant beam. When something stops it, `to` is pulled back to that point
+   * (and a little further, so the blow doesn't reach through the wall). Returns
+   * how far it got and what is left of it.
+   */
+  beam(art: string, from: THREE.Vector3, to: THREE.Vector3, radius: number, charge = 0): BeamResult {
+    const a = this.attack(art);
+    if (!a) return { t: 1, strength: 1 };
+    const r = this.clash.beam(this.spec(art, a, 'beam', radius, charge), from.x, from.y, from.z, to.x, to.y, to.z);
+    const out = { t: r.t, strength: r.t < 1 ? 1 : r.strength };
+    if (r.t < 1) {
+      const length = from.distanceTo(to);
+      to.sub(from).multiplyScalar(Math.max(0, r.t - 0.5 / Math.max(0.5, length))).add(from);
+    }
+    // The Solar Cannon only burns where it touches down (it marks that itself).
+    if (a.ground > 0 && art !== 'cannon') this.markLine(art, from, to, Math.min(1.8, Math.max(0.9, radius)));
+    return out;
+  }
+
+  /** Something goes off at a point: the ground, hostile shots, telegraphs and cover in reach. */
+  blast(art: string, center: THREE.Vector3, radius: number, charge = 0): void {
+    const a = this.attack(art);
+    if (!a) return;
+    const power = powerOf(a, charge);
+    if (power > 0) {
+      this.clash.blast(this.spec(art, a, 'wave', radius, charge), center.x, center.y + 0.6, center.z, radius);
+      this.cover.blast(center.x, center.z, radius, power, a.element);
+      if (power >= ELEMENT_TUNING.counterPower) this.answer(center, radius, power, a.element);
+    }
+    if (a.element === 'frost') this.raiseSpikes(center.x, center.z, radius);
+    this.mark(art, center, radius * 0.92);
+  }
+
+  /** Only the ground. */
+  mark(art: string, center: THREE.Vector3, radius: number): void {
+    const a = this.attack(art);
+    if (!a || a.ground <= 0) return;
+    this.report(this.surfaces.paint(a.element, center.x, center.z, radius, a.ground, this.heroPaint()));
+  }
+
+  markLine(art: string, from: THREE.Vector3, to: THREE.Vector3, radius: number): void {
+    const a = this.attack(art);
+    if (!a || a.ground <= 0) return;
+    this.report(this.surfaces.paintLine(a.element, from.x, from.z, to.x, to.z, radius, a.ground, this.heroPaint()));
+  }
+
+  /** A frontal wave: marks a fan of ground and meets what is in it. */
+  cone(art: string, origin: THREE.Vector3, facing: number, radius: number): void {
+    const a = this.attack(art);
+    if (!a) return;
+    const fx = Math.sin(facing);
+    const fz = Math.cos(facing);
+    // Two growing discs along the wave's axis.
+    for (const [d, r] of CONE) {
+      const p = _p.set(origin.x + fx * radius * d, origin.y, origin.z + fz * radius * d);
+      this.clash.blast(this.spec(art, a, 'wave', radius * r, 0), p.x, p.y + 0.9, p.z, radius * r);
+      this.cover.blast(p.x, p.z, radius * r, a.power * 0.7, a.element);
+      this.mark(art, p, radius * r);
+    }
+  }
+
+  private report(r: PaintResult): void {
+    // Raising a wall and Void's passing leave nothing to call out.
+    if (r.reaction) this.react(r.reaction, r.x, this.host.heightAt(r.x, r.z) + 0.3, r.z, r.radius);
+  }
+
+  private react(kind: ReactionId, x: number, y: number, z: number, radius: number): void {
+    this.counts[kind] = (this.counts[kind] ?? 0) + 1;
+    this.view.onReaction(kind, put(x, y, z), radius);
+  }
+
+  private say(enemy: Enemy | null, text: string): void {
+    if (!text) return;
+    if (this.clock - (this.calloutAt.get(text) ?? -Infinity) < ELEMENT_TUNING.calloutRest) return;
+    this.calloutAt.set(text, this.clock);
+    this.host.callout(enemy, text);
+  }
+
+  /* Blows --------------------------------------------------------------- */
+
+  private traits(enemy: Enemy): ElementTraits {
+    if (enemy.isBoss || enemy.kind === 'warden') return BOSS;
+    return enemy.kind === 'golem' || enemy.elite || enemy.dummy?.type === 'colossus' ? STURDY : NORMAL;
+  }
+
+  /**
+   * A blow of the hero's lands: apply its element, resolve the reaction and
+   * return the damage it really does.
+   */
+  onHit(enemy: Enemy, amount: number, source: string, weight: HitWeight): number {
+    const attack = this.attack(source);
+    if (!attack || !enemy.alive || amount <= 0) return amount;
+    const state = enemy.elements;
+    const wasHeld = isHeld(state);
+    const fx = stepElements(state, { type: 'hit', attack, weight, amount, owner: HERO_OWNER, team: 'dawn' }, this.traits(enemy), this.fx);
+    const x = enemy.pos.x;
+    const y = enemy.pos.y + enemy.model.height * 0.55;
+    const z = enemy.pos.z;
+    const { reaction, mult, arcs, arcShare, arcRadius, spreadPool, spreadRadius, discharge } = fx;
+    if (reaction) {
+      const size = reaction === 'spread' ? spreadRadius : reaction === 'steam' ? 2.4 : Math.max(1, enemy.radius * 2);
+      this.react(reaction, x, y, z, size);
+      this.say(enemy, reaction === 'freeze' && state.brittle ? 'BRITTLE' : CALLOUT[reaction]);
+    }
+    if (reaction === 'steam') this.surfaces.cloud(x, z, 2.4, this.heroPaint());
+    if (reaction === 'shatter') this.host.sound('ice', x, y, z);
+    if (reaction === 'spread') this.spread(enemy, spreadPool, spreadRadius);
+    if (arcs > 0) {
+      const chain = reaction === 'conduct' ? 'conduct' : 'discharge';
+      const sent = this.arc(enemy, amount * arcShare, arcs, arcRadius, chain);
+      if (discharge && sent > 0) this.say(enemy, CALLOUT.discharge);
+    }
+    const held = isHeld(state);
+    if (held && !wasHeld) this.host.enemies.onFrozen(enemy);
+    enemy.frozen = held;
+    return amount * mult;
+  }
+
+  /** Lightning jumps to the nearest targets around: soaked ones only for `conduct`. */
+  private arc(from: Enemy, amount: number, max: number, radius: number, chain: 'conduct' | 'discharge'): number {
+    let sent = 0;
+    const taken: number[] = [from.id];
+    for (let k = 0; k < max; k++) {
+      let best: Enemy | null = null;
+      let bestD = radius;
+      for (const e of this.host.enemies.all) {
+        if (!e.alive || taken.includes(e.id)) continue;
+        if (chain === 'conduct' && e.elements.soaked.t <= 0) continue;
+        const d = Math.hypot(e.pos.x - from.pos.x, e.pos.z - from.pos.z) - e.radius;
+        if (d < bestD) {
+          bestD = d;
+          best = e;
+        }
+      }
+      if (!best) break;
+      const target = best;
+      taken.push(target.id);
+      sent++;
+      this.host.later(0.05 + k * 0.05, () => {
+        if (!target.alive) return;
+        this.react(chain, target.pos.x, target.pos.y + target.model.height * 0.55, target.pos.z, 1);
+        this.host.strike(target, amount, `reaction:${chain}`, 'light');
+        // The arc charges what it hits, but doesn't jump on from there.
+        if (target.elements.frozen.t <= 0) {
+          target.elements.conductLock = STATUS.lock;
+          stepElements(target.elements, { type: 'hit', attack: ARC, weight: 'light', amount: 0, owner: HERO_OWNER, team: 'dawn' }, this.traits(target), this.fx);
+        }
+      });
+    }
+    return sent;
+  }
+
+  private spread(from: Enemy, pool: number, radius: number): void {
+    for (const e of this.host.enemies.all) {
+      if (!e.alive || e === from || Math.hypot(e.pos.x - from.pos.x, e.pos.z - from.pos.z) > radius + e.radius) continue;
+      const fx = stepElements(e.elements, { type: 'ignite', pool, owner: HERO_OWNER, team: 'dawn' }, this.traits(e), this.fx);
+      if (fx.gained) this.react('spread', e.pos.x, e.pos.y + e.model.height * 0.4, e.pos.z, 0.9);
+    }
+  }
+
+  /** A strong blast against the ground telegraphs under it: cancels or weakens the slam. */
+  private answer(center: THREE.Vector3, radius: number, power: number, element: ElementId): void {
+    this.host.enemies.eachHazard((hazard, attackId) => {
+      if (hazard.timer < hazard.duration * ELEMENT_TUNING.counterFrom) return true;
+      if (Math.hypot(hazard.pos.x - center.x, hazard.pos.z - center.z) > radius + hazard.radius * 0.4) return true;
+      const foe = ENEMY_ELEMENTS[attackId];
+      const v = resolveClash({ power, element }, foe, this.verdict);
+      this.view.onClash(v.outcome, put(hazard.pos.x, hazard.pos.y + 0.6, hazard.pos.z), element, foe.element, v.power);
+      this.clash.met++;
+      if (v.b <= 0.08) return false;
+      hazard.damage *= v.b;
+      return true;
+    });
+  }
+
+  /* Cover --------------------------------------------------------------- */
+
+  /**
+   * Bastion: a curved wall centred on (x, z) facing (dirX, dirZ). Blocks that
+   * would rise under the hero are left out. Returns the wall, or null.
+   */
+  raiseBastion(x: number, z: number, dirX: number, dirZ: number, width: number = COVER.stone.width, team: TeamId = 'dawn', owner: OwnerId = HERO_OWNER): Cover | null {
+    const n = Math.max(3, Math.min(COVER.stone.segments, Math.round(width / (COVER.stone.width / COVER.stone.segments))));
+    const specs = bastionArc(x, z, dirX, dirZ, width, (COVER.stone.bow * width) / COVER.stone.width, n).filter((s) => this.roomFor(s));
+    const cover = this.cover.raise('stone', specs, owner, team, (px, pz) => this.host.heightAt(px, pz));
+    if (!cover) return null;
+    for (const s of specs) this.surfaces.paint('stone', s.x, s.z, s.halfWidth + 0.3, 1, this.by);
+    this.unseat(cover, owner === HERO_OWNER ? this.host.spellPower() * ELEMENT_TUNING.bastionSP : 0);
+    return cover;
+  }
+
+  private roomFor(s: SegmentSpec): boolean {
+    const p = this.host.heroPos;
+    return Math.hypot(p.x - s.x, p.z - s.z) > s.halfWidth + 0.55;
+  }
+
+  /** Whoever stood where the stone came up is thrown clear of it. */
+  private unseat(cover: Cover, damage: number): void {
+    for (const e of this.host.enemies.all) {
+      if (!e.alive) continue;
+      const x = e.pos.x;
+      const z = e.pos.z;
+      if (!this.cover.pushOut(e.pos, e.radius)) continue;
+      _p.set(e.pos.x - x, 0, e.pos.z - z);
+      if (_p.lengthSq() < 1e-6) _p.set(cover.x - x, 0, cover.z - z);
+      _p.normalize();
+      if (damage > 0) this.host.strike(e, damage, 'bastion', 'medium');
+      if (e.alive) this.host.enemies.react(e, _p, 0.9, 5, 0.6);
+    }
+  }
+
+  /** Frost over water: up to six spikes out of the wettest ground around the caster. */
+  private raiseSpikes(x: number, z: number, radius: number): void {
+    const n = this.surfaces.wetCells(x, z, radius, _wet);
+    if (n < 4) return;
+    const specs: SegmentSpec[] = [];
+    const cfg = COVER.ice;
+    for (let tries = 0; tries < 40 && specs.length < cfg.segments; tries++) {
+      const i = Math.min(n - 1, Math.floor(this.host.random() * n));
+      const sx = _wet[i * 2];
+      const sz = _wet[i * 2 + 1];
+      const out = Math.hypot(sx - x, sz - z);
+      // Clear of the caster, and not on top of each other.
+      if (out < 1.9 || specs.some((s) => Math.hypot(s.x - sx, s.z - sz) < 1.5)) continue;
+      const size = 0.8 + this.host.random() * 0.4;
+      const spec: SegmentSpec = { x: sx, z: sz, yaw: Math.atan2(sx - x, sz - z), halfWidth: cfg.radius * size, halfThick: cfg.radius * size, height: cfg.height * size, order: out * 0.6 };
+      if (this.roomFor(spec)) specs.push(spec);
+    }
+    if (specs.length === 0) return;
+    const cover = this.cover.raise('ice', specs, HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz));
+    if (cover) this.unseat(cover, 0);
+  }
+
+  /* Enemy attacks -------------------------------------------------------- */
+
+  /** An enemy bolt: move it with `carryHostile`, end it with `end`. */
+  launchHostile(id: EnemyAttackId, owner: OwnerId, from: THREE.Vector3, radius = 0.25): Shot {
+    const a = ENEMY_ELEMENTS[id];
+    return this.clash.follow({ art: id, kind: 'bolt', element: a.element, team: 'hollow', owner, power: a.power, radius }, from.x, from.y, from.z);
+  }
+
+  /** Is a wall between these two points? The blow lands on it instead. */
+  sheltered(from: THREE.Vector3, to: THREE.Vector3, id: EnemyAttackId, strike = true): boolean {
+    const met = this.cover.sweep(from.x, from.y + 1, from.z, to.x, to.y + 1, to.z, 0.1);
+    if (!met) return false;
+    if (strike) {
+      const a = ENEMY_ELEMENTS[id];
+      const { t, cover, segment } = met;
+      const x = from.x + (to.x - from.x) * t;
+      const y = from.y + 1 + (to.y - from.y) * t;
+      const z = from.z + (to.z - from.z) * t;
+      const left = this.cover.strike(cover, segment, a.power, a.element, from.x, from.z);
+      this.view.onClash(left > 0 ? 'breach' : 'blocked', put(x, y, z), a.element, cover.kind === 'stone' ? 'stone' : 'iceWall', a.power);
+    }
+    return true;
+  }
+
+  /** A slam goes off: walls in reach take it, the ground is marked. */
+  slam(id: EnemyAttackId, owner: OwnerId, pos: THREE.Vector3, radius: number): void {
+    const a = ENEMY_ELEMENTS[id];
+    this.cover.blast(pos.x, pos.z, radius, a.power, a.element);
+    if (a.ground <= 0) return;
+    this.by.owner = owner;
+    this.by.team = 'hollow';
+    this.by.burn = ELEMENT_TUNING.hostileBurn;
+    this.report(this.surfaces.paint(a.element, pos.x, pos.z, radius * 0.8, a.ground, this.by));
+  }
+
+  /**
+   * The Warden's eclipse beam this frame. Returns its reach: walls hold it up,
+   * and `tick` burns into them. Other beams and orbs can meet it.
+   */
+  eclipse(owner: OwnerId, from: THREE.Vector3, yaw: number, range: number, halfWidth: number, y: number, tick: boolean): number {
+    const ux = Math.sin(yaw);
+    const uz = Math.cos(yaw);
+    // Down from the Warden's chest to a hero's.
+    const groundY = this.host.heroPos.y + 1.2;
+    const met = this.cover.sweep(from.x, y, from.z, from.x + ux * range, groundY, from.z + uz * range, 0.3);
+    const reach = met ? met.t * range : range;
+    if (met && tick) {
+      const { cover, segment } = met;
+      const a = ENEMY_ELEMENTS.eclipse;
+      this.cover.strike(cover, segment, a.power, a.element, from.x, from.z);
+      this.view.onClash('blocked', put(from.x + ux * reach, groundY, from.z + uz * reach), a.element, cover.kind === 'stone' ? 'stone' : 'iceWall', a.power);
+    }
+    this.clash.setStanding(owner, 'hollow', ENEMY_ELEMENTS.eclipse.element, ECLIPSE_POWER, from.x, y, from.z, from.x + ux * reach, groundY, from.z + uz * reach, halfWidth);
+    return reach;
+  }
+
+  /** Remember what is about to hit the hero; `heroHurt` applies it if it lands. */
+  incomingAttack(id: EnemyAttackId | null): void {
+    this.incoming = id;
+  }
+
+  heroHurt(amount: number): void {
+    const id = this.incoming;
+    this.incoming = null;
+    if (!id) return;
+    this.heroEvent({ type: 'hit', attack: ENEMY_ELEMENTS[id], weight: 'light', amount, owner: 1, team: 'hollow' });
+  }
+
+  private heroEvent(event: ElementEvent): void {
+    const state = this.hero;
+    const fx = stepElements(state, event, HERO_TRAITS, this.fx);
+    // Never held, never a chain on the hero: it reads as a deeper chill.
+    if (fx.reaction === 'steam') {
+      this.surfaces.cloud(this.host.heroPos.x, this.host.heroPos.z, 1.5, this.heroPaint());
+      this.react('steam', this.host.heroPos.x, this.host.heroPos.y + 1, this.host.heroPos.z, 1.5);
+    }
+    if (fx.gained) {
+      const text = HERO_CALLOUT[fx.gained];
+      if (text) this.say(null, text);
+    }
+  }
+
+  /* Enemy senses ---------------------------------------------------------- */
+
+  sightBlocked(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    return this.surfaces.sightBlocked(from.x, from.z, to.x, to.z);
+  }
+
+  /** A wall stands between them (without striking it). */
+  walled(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    return this.cover.activeCount > 0 && this.cover.blocks(from.x, from.y + 1.1, from.z, to.x, to.y + 1.1, to.z);
+  }
+
+  /** Where to walk first when a wall is in the way, or null. The result object is reused. */
+  detour(from: THREE.Vector3, tx: number, tz: number, radius: number): { x: number; z: number } | null {
+    if (this.cover.activeCount === 0) return null;
+    return this.cover.detour(from.x, from.z, tx, tz, radius, 9, this.host.heightAt(from.x, from.z), _way) ? _way : null;
+  }
+
+  /* Time ------------------------------------------------------------------- */
+
+  /** `dt` is the hero's time, `worldDt` everyone else's (witch time). */
+  update(dt: number, worldDt: number, elapsed: number): void {
+    this.clock += dt;
+    this.clash.advance(dt);
+    this.clash.resolve();
+    this.surfaces.update(worldDt);
+    this.cover.update(worldDt);
+    this.bodies.update();
+    this.contactTimer -= worldDt;
+    const contact = this.contactTimer <= 0;
+    if (contact) this.contactTimer += ELEMENT_TUNING.contactEvery;
+    if (contact && this.cover.activeCount > 0) this.settleCover();
+    this.standIn.beginFrozen();
+    for (const enemy of this.host.enemies.all) if (enemy.alive) this.updateEnemy(enemy, worldDt, contact);
+    this.standIn.endFrozen();
+    this.updateHero(dt, contact);
+    this.surfaces.flushDirty(this.flush);
+    this.standIn.update(dt, elapsed);
+  }
+
+  /** Blocks follow ground that was dug from under them. */
+  private settleCover(): void {
+    for (const c of this.cover.covers) {
+      if (!c.active) continue;
+      for (let i = 0; i < c.used; i++) {
+        const s = c.segments[i];
+        if (!s.standing) continue;
+        const ground = this.host.heightAt(s.x, s.z);
+        if (ground < s.y - 0.12) this.bodies.reseat(c, s, ground);
+      }
+    }
+  }
+
+  private updateEnemy(enemy: Enemy, dt: number, contact: boolean): void {
+    const state = enemy.elements;
+    const grounded = enemy.airHeight < 0.3;
+    if (contact) {
+      enemy.onIce = false;
+      const at = grounded ? this.surfaces.contact(enemy.pos.x, enemy.pos.z) : null;
+      // A team's own fire doesn't burn it; water and ice don't care whose they are.
+      if (at?.kind && at.kind !== 'steam' && !(at.kind === 'burning' && at.team === 'hollow')) {
+        enemy.onIce = at.kind === 'ice';
+        const e = this.touchEvent;
+        e.surface = at.kind;
+        e.burn = at.burn;
+        e.owner = at.owner;
+        e.team = at.team;
+        const fx = stepElements(state, e, this.traits(enemy), this.fx);
+        if (fx.reaction === 'steam') {
+          this.surfaces.cloud(enemy.pos.x, enemy.pos.z, 1.2, this.by);
+          this.react('steam', enemy.pos.x, enemy.pos.y + 0.6, enemy.pos.z, 1.2);
+        }
+      }
+    }
+    if (hasStatus(state) || state.thaw > 0 || state.build > 0) {
+      this.tickEvent.dt = dt;
+      const fx = stepElements(state, this.tickEvent, this.traits(enemy), this.fx);
+      if (fx.dot > 0) this.host.burnEnemy(enemy, fx.dot);
+    }
+    if (!enemy.alive) return;
+    enemy.statusSlow = statusSlow(state);
+    enemy.frozen = isHeld(state);
+    if (enemy.frozen && this.keepFrozen) this.standIn.frozen(enemy.pos.x, enemy.pos.y, enemy.pos.z, enemy.radius, enemy.model.height);
+  }
+
+  private updateHero(dt: number, contact: boolean): void {
+    const state = this.hero;
+    const p = this.host.heroPos;
+    if (contact && p.y - this.host.heightAt(p.x, p.z) < 0.4) {
+      const at = this.surfaces.contact(p.x, p.z);
+      // The hero's own fire, water and ice spare the hero; streams wet everyone.
+      if (at.kind && at.kind !== 'steam' && (at.natural || at.team === 'hollow')) {
+        const e = this.touchEvent;
+        e.surface = at.kind;
+        e.burn = 1;
+        e.owner = at.owner;
+        e.team = at.team;
+        this.heroEvent(e);
+      }
+    }
+    if (hasStatus(state)) {
+      const burning = state.burning.t > 0;
+      this.tickEvent.dt = dt;
+      const fx = stepElements(state, this.tickEvent, HERO_TRAITS, this.fx);
+      if (burning && fx.dot > 0) this.host.burnHero(ELEMENT_TUNING.heroBurn * STATUS.burning.tick);
+    }
+    this.heroSlow = state.chilled.t > 0 || state.frozen.t > 0 ? ELEMENT_TUNING.heroChilled : state.soaked.t > 0 ? ELEMENT_TUNING.heroSoaked : 1;
+  }
+
+  /* Harness and housekeeping ------------------------------------------------ */
+
+  /** Put a status on a target by hand (debug, tests). */
+  give(enemy: Enemy, status: StatusId): void {
+    const slot = enemy.elements[status];
+    slot.t = STATUS[status].duration;
+    slot.stacks = 1;
+    if (status === 'burning') enemy.elements.burnPool = Math.max(enemy.elements.burnPool, this.host.spellPower() * 0.3);
+    if (status === 'frozen') {
+      enemy.elements.brittle = !this.traits(enemy).freezes;
+      if (isHeld(enemy.elements)) this.host.enemies.onFrozen(enemy);
+      enemy.frozen = isHeld(enemy.elements);
+    }
+  }
+
+  statusesOf(state: ElementState): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const id of STATUS_IDS) if (state[id].t > 0) out[id] = Math.round(state[id].t * 100) / 100;
+    return out;
+  }
+
+  /** Strength a shot still has (UI, harness). */
+  strengthOf(shot: Shot | null): number {
+    return shotStrength(shot);
+  }
+
+  clear(): void {
+    this.surfaces.clear();
+    this.clash.clear();
+    this.cover.clear();
+    this.bodies.update();
+    stepElements(this.hero, { type: 'clear' }, HERO_TRAITS, this.fx);
+    this.heroSlow = 1;
+    this.incoming = null;
+    for (const enemy of this.host.enemies.all) {
+      stepElements(enemy.elements, { type: 'clear' }, NORMAL, this.fx);
+      enemy.statusSlow = 1;
+      enemy.frozen = false;
+      enemy.onIce = false;
+    }
+    this.surfaces.flushDirty(this.flush);
+  }
+
+  dispose(): void {
+    this.cover.clear();
+    this.bodies.dispose();
+    this.standIn.dispose();
+    this.chips.dispose();
+  }
+}
+
+const _p = new THREE.Vector3();
+/** A wave's two discs: distance and radius, as shares of its reach. */
+const CONE: ReadonlyArray<readonly [number, number]> = [
+  [0.36, 0.3],
+  [0.72, 0.36],
+];
+/** What a jumped arc carries: a charge, no power. */
+const ARC: ElementAttack = { element: 'storm', potency: 1, power: 0, ground: 0 };
+
+function put(x: number, y: number, z: number): typeof _view {
+  _view.x = x;
+  _view.y = y;
+  _view.z = z;
+  return _view;
+}
+
+export { SURFACE };

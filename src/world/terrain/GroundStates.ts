@@ -29,6 +29,14 @@ export const groundUniforms = {
   uGroundT: { value: new THREE.Vector4(0, 0, 1 / GROUND_WINDOW, 0) },
 };
 
+interface Sample {
+  burning: number;
+  wet: number;
+  ice: number;
+  steam: number;
+}
+const _sample: Sample = { burning: 0, wet: 0, ice: 0, steam: 0 };
+
 export class GroundStates {
   private readonly value = new Float32Array(SIZE * SIZE * 4);
   private clock = 0;
@@ -73,6 +81,24 @@ export class GroundStates {
     }
     this.live = true;
     this.clock = STEP;
+  }
+
+  /** Take what the element rules say lies in a rect (#77): wet and ice as they are, fire as embers and char. */
+  follow(minX: number, minZ: number, maxX: number, maxZ: number, field: { sample(x: number, z: number, out?: Sample): Sample }): void {
+    const half = GROUND_WINDOW / 2 - CELL * 2;
+    const i1 = Math.ceil(Math.min(maxX, this.cx + half) / CELL);
+    const j1 = Math.ceil(Math.min(maxZ, this.cz + half) / CELL);
+    for (let j = Math.floor(Math.max(minZ, this.cz - half) / CELL); j <= j1; j++) {
+      for (let i = Math.floor(Math.max(minX, this.cx - half) / CELL); i <= i1; i++) {
+        const s = field.sample((i + 0.5) * CELL, (j + 0.5) * CELL, _sample);
+        const o = ((j & (SIZE - 1)) * SIZE + (i & (SIZE - 1))) * 4;
+        this.value[o] = Math.max(this.value[o], s.burning);
+        this.value[o + 1] = s.wet;
+        this.value[o + 2] = s.ice;
+        this.value[o + 3] = Math.max(this.value[o + 3], s.burning * 0.6);
+      }
+    }
+    this.live = true;
   }
 
   update(dt: number, x: number, z: number): void {

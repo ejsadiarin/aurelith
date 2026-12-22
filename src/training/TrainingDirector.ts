@@ -78,6 +78,7 @@ export class TrainingDirector {
   private readonly panel: TrainingPanel;
   private readonly overlay: HitboxOverlay;
   private readonly unsubscribe: () => void;
+  private readonly unsubscribeStatus: () => void;
   private activeFlag = false;
   private collapsed: boolean;
   private renderAccumulator = 0;
@@ -128,6 +129,10 @@ export class TrainingDirector {
         crit: hit.crit,
         weight: hit.weight,
       });
+    });
+    // #77: Burning counts on the meter, under its own name.
+    this.unsubscribeStatus = host.events.on('statusDamage', (e) => {
+      if (this.activeFlag) this.stats.record({ t: this.host.elapsed(), source: e.status, target: e.target.dummy?.config.name ?? e.target.kind, amount: Math.round(e.amount * 10) / 10, crit: false, weight: 'light' });
     });
   }
 
@@ -268,6 +273,7 @@ export class TrainingDirector {
 
   dispose(): void {
     this.unsubscribe();
+    this.unsubscribeStatus();
     this.overlay.dispose();
     this.panel.dispose();
   }

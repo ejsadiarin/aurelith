@@ -67,7 +67,9 @@ export type AimShape =
    */
   | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number }
   /** Ring around the hero; Frost Nova scales with the pilgrim's `novaScale`. */
-  | { kind: 'self'; radius: number; scaleBy?: 'novaScale' };
+  | { kind: 'self'; radius: number; scaleBy?: 'novaScale' }
+  /** #77: a wall across the aim, `min`–`range` from the hero, or along a dragged line. */
+  | { kind: 'wall'; width: number; min: number; range: number; halfWidth: number };
 
 export interface AimEntry {
   shape: AimShape;
@@ -122,6 +124,8 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   gravity: { shape: { kind: 'line', length: 40, halfWidth: 2.4, fixed: true }, color: 0xb99cff },
   sanctum: { shape: { kind: 'self', radius: 30 }, color: 0xffd36b },
   requiem: { shape: { kind: 'circle', radius: 12.5, range: 30 }, color: 0xfff6da },
+  // #77.
+  bastion: { shape: { kind: 'wall', width: 9.8, min: 3.4, range: 18, halfWidth: 0.55 }, color: 0xe0b77a },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {
@@ -260,6 +264,16 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
       out.range = shape.max;
       return out;
     }
+    case 'wall': {
+      const reach = Math.min(shape.range, Math.max(shape.min, distance));
+      out.clamped = distance > shape.range;
+      out.pointX = input.heroX + dx * reach;
+      out.pointZ = input.heroZ + dz * reach;
+      out.length = shape.width;
+      out.reach = shape.width;
+      out.halfWidth = shape.halfWidth;
+      return out;
+    }
     case 'self': {
       out.pointX = input.heroX;
       out.pointZ = input.heroZ;
@@ -267,6 +281,55 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
       return out;
     }
   }
+}
+
+/** #77: where a wall stands: its middle, which way it faces (away from the hero) and how wide it is. */
+export interface WallPlan {
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  width: number;
+}
+
+/** A drag shorter than this is a click (m). */
+export const WALL_DRAG_MIN = 1.6;
+export const WALL_WIDTH_MAX = 12;
+
+/**
+ * Bastion's wall for an aimed point, or along a line dragged from (ax, az) to
+ * (bx, bz). The preview and the cast both read this.
+ */
+export function wallPlan(heroX: number, heroZ: number, pointX: number, pointZ: number, line: { ax: number; az: number; bx: number; bz: number } | null, out: WallPlan): WallPlan {
+  const shape = AIM_SHAPES.bastion.shape as Extract<AimShape, { kind: 'wall' }>;
+  if (line) {
+    const lx = line.bx - line.ax;
+    const lz = line.bz - line.az;
+    const length = Math.hypot(lx, lz);
+    if (length >= WALL_DRAG_MIN) {
+      const width = Math.min(WALL_WIDTH_MAX, Math.max(3.6, length));
+      // It starts where the drag did.
+      const mx = line.ax + (lx / length) * (width / 2);
+      const mz = line.az + (lz / length) * (width / 2);
+      const side = lz * (mx - heroX) - lx * (mz - heroZ) >= 0 ? 1 : -1;
+      out.x = mx;
+      out.z = mz;
+      out.dirX = (lz / length) * side;
+      out.dirZ = (-lx / length) * side;
+      out.width = width;
+      return out;
+    }
+  }
+  const dx = pointX - heroX;
+  const dz = pointZ - heroZ;
+  const d = Math.hypot(dx, dz) || 1;
+  const reach = Math.min(shape.range, Math.max(shape.min, d));
+  out.x = heroX + (dx / d) * reach;
+  out.z = heroZ + (dz / d) * reach;
+  out.dirX = dx / d;
+  out.dirZ = dz / d;
+  out.width = shape.width;
+  return out;
 }
 
 /** Shorten an arrow's travel to `fraction` (0–1) of its length, e.g. a wall hit. */

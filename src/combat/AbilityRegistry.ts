@@ -9,6 +9,7 @@ import type * as THREE from 'three';
 import { SPELLS } from '../game/content';
 import type { SpellId } from '../game/types';
 import type { HitWeight } from '../game/Enemies';
+import type { ActionId } from './abilityAnims';
 
 export type ActiveAbilityId =
   | 'starfall'
@@ -18,7 +19,8 @@ export type ActiveAbilityId =
   | 'step'
   | 'ward'
   | 'purple'
-  | 'breath';
+  | 'breath'
+  | 'bastion';
 
 /** The cast implementations an ability may call. */
 export interface AbilityRuntime {
@@ -30,6 +32,8 @@ export interface AbilityRuntime {
   castWard(): void;
   castHollowPurple(target: THREE.Vector3): void;
   enterTidalBreathing(): void;
+  /** #77: a curved stone wall. */
+  castBastion(target: THREE.Vector3): void;
 }
 
 export interface AbilityDefinition {
@@ -38,12 +42,14 @@ export interface AbilityDefinition {
   cost: number;
   cooldown: number;
   weight: HitWeight;
+  /** Pose, when it isn't the ability's own id. */
+  anim?: ActionId;
   cast: (runtime: AbilityRuntime, target: THREE.Vector3) => void;
 }
 
 const DEFINITIONS: Record<
   ActiveAbilityId,
-  { weight: HitWeight; cast: AbilityDefinition['cast'] }
+  { weight: HitWeight; anim?: ActionId; cast: AbilityDefinition['cast'] }
 > = {
   starfall: {
     weight: 'heavy',
@@ -77,6 +83,12 @@ const DEFINITIONS: Record<
     weight: 'light',
     cast: (runtime) => runtime.enterTidalBreathing(),
   },
+  // The palm planted on the earth, as for Chains of Dawn.
+  bastion: {
+    weight: 'medium',
+    anim: 'chains',
+    cast: (runtime, target) => runtime.castBastion(target),
+  },
 };
 
 export const ABILITIES: Record<ActiveAbilityId, AbilityDefinition> = Object.fromEntries(
@@ -90,6 +102,7 @@ export const ABILITIES: Record<ActiveAbilityId, AbilityDefinition> = Object.from
         cost: SPELLS[id as SpellId].cost,
         cooldown: SPELLS[id as SpellId].cooldown,
         weight: definition.weight,
+        anim: definition.anim,
         cast: definition.cast,
       } satisfies AbilityDefinition,
     ];
