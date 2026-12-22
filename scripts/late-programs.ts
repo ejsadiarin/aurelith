@@ -1,0 +1,25 @@
+/** Name shader programs that link after boot (#45): npx tsx scripts/late-programs.ts */
+import { closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+
+const preview = await startPreview(4342);
+const browser = await launchChromium(false);
+const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+try {
+  await openGame(page, preview.url, 'play=1&sandbox=1&seed=1&debug=1&mute=1');
+  await waitForPlaying(page, { timeout: 120_000 });
+  let seen = new Set(await debug<string[]>(page, '__a.vfx.programs()'));
+  console.log(`boot: ${seen.size} programs`);
+  const arts = ['starfall', 'nova', 'beam', 'mend', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity'];
+  for (const art of [...arts, ...Array.from({ length: 11 }, (_, i) => i)]) {
+    await debug(page, typeof art === 'number' ? `__a.castTidal(${art})` : `__a.cast('${art}', { charge: 0.8, path: [{ x: -4, z: 2 }, { x: 4, z: 2 }] })`);
+    await page.waitForTimeout(900);
+    const now = await debug<string[]>(page, '__a.vfx.programs()');
+    const late = now.filter((p) => !seen.has(p));
+    if (late.length) console.log(`${art}: ${late.join(', ')}`);
+    seen = new Set(now);
+  }
+} finally {
+  await closeBrowser(browser);
+  await preview.stop();
+}
+process.exit(0);

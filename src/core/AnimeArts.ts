@@ -537,6 +537,11 @@ export class AnimeArts extends ActionVerbs {
     this.gloomLevel = Math.max(this.gloomLevel, 0.7 * ratio);
   }
 
+  protected override warmArts(): void {
+    super.warmArts();
+    this.ensureSphere();
+  }
+
   private ensureSphere(): THREE.Mesh {
     if (!this.sphereMesh) {
       const geometry = new THREE.SphereGeometry(1, 40, 24);

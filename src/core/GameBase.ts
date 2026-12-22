@@ -472,6 +472,9 @@ export class GameBase {
     }
   }
 
+  /** Arts build what they draw with here, so it is compiled with the rest. */
+  protected warmArts(): void {}
+
   /**
    * Compile every shader the scene can use before play (#4): hidden pools
    * (VFX, outfits, debris) are made visible for the compile so the first cast
@@ -479,12 +482,15 @@ export class GameBase {
    */
   async warmUp(): Promise<void> {
     await this.attachHero();
+    this.warmArts();
     // #20: the landscape grows before the compile so its material is warm.
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
     await this.vfx.matter.load(import.meta.env.BASE_URL ?? '/');
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.
     this.vfx.rehearse(_vecA.set(0, -400, 0));
+    // One tick puts the matter kit's rehearsal on its meshes, so `postFx.warmUp` links their programs.
+    this.vfx.matter.update(1 / 60, 0, this.camera.position);
     // #27: every procedural Hollow body, alive and dying (transparent).
     if (!this.warmBodies) {
       const bodies = this.enemies.createWarmBodies(_vecA.set(0, -400, 0));
@@ -1163,7 +1169,7 @@ export class GameBase {
   }
 
   /** #16: GPU memory and scene material counts (allocation-stability checks). */
-  debugVfx(): { matter: SpellVfx['matter']; kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
+  debugVfx(): { matter: SpellVfx['matter']; kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; programs: () => string[]; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
     return {
       matter: this.vfx.matter,
       kit: (visible) => {
@@ -1171,6 +1177,8 @@ export class GameBase {
       },
       clear: () => this.vfx.kit.clear(),
       orbs: () => this.vfx.activeOrbs(),
+      /** Linked programs, to name one that links late. */
+      programs: () => (this.renderer.info.programs ?? []).map((p) => `${p.name}#${p.id}:${p.cacheKey.length}`),
       census: () => {
         const counts: Record<string, number> = {};
         this.scene.traverse((object) => {
