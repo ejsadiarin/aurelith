@@ -50,6 +50,9 @@ const _pole = new THREE.Vector3();
 /** A walking staff stands nearly plumb. */
 const PLUMB = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0, -0.06));
 
+/** Carried in the right hand at rest: the long shafts are walked with. */
+const walkingStaff = (family: WeaponFamily): boolean => family === 'staff' || family === 'spear';
+
 export class WeaponCarry {
   private readonly items: Record<WeaponFamily, Item[]>;
   private readonly shield: Item | null = null;
@@ -136,7 +139,7 @@ export class WeaponCarry {
     // Twin longswords: crossed on the back, a hilt over each shoulder.
     for (const s of [1, -1] as const) {
       const blade = v(0.46 * s, -0.89, 0).normalize();
-      add('twinblades', 'spine_03', v(-0.2 * s, chest.y + 0.2, back - (s > 0 ? 0 : 0.045)), blade, { flat: rearward }, {
+      add('twinblades', 'spine_03', v(-0.2 * s, chest.y + 0.23, back - (s > 0 ? 0 : 0.038)), blade, { flat: rearward }, {
         arm: s > 0 ? 'r' : 'l',
         pull: blade.clone().multiplyScalar(-0.24),
         pole: v(-0.8 * s, 0.25, 0.5),
@@ -144,9 +147,8 @@ export class WeaponCarry {
         sheath: buildScabbard(ctx.mats, 'twinblades'),
       });
     }
-    // Hafts on the back, head up over the right shoulder.
+    // The greataxe on the back, head up over the right shoulder.
     add('greataxe', 'spine_03', v(0.17, hips.y, back - 0.03), v(-0.48, 0.88, 0), { flat: rearward }, { arm: 'r', grab: 0.52, pull: v(0, 0.08, -0.05), pole: v(-0.85, 0.1, 0.45), arc: backArc });
-    add('spear', 'spine_03', v(0.19, hips.y, back), v(-0.44, 0.9, 0), { flat: rearward }, { arm: 'r', grab: 0.55, pull: v(0, 0.1, -0.04), pole: v(-0.85, 0.1, 0.45), arc: backArc });
     add('bow', 'spine_03', v(0.01, chest.y - 0.08, back - 0.07), v(0.56, 0.83, 0), { flat: v(0, 0, -1) }, { arm: 'l', grab: 0.34, pole: v(0.85, 0.1, 0.45), arc: v(0.38, 0.2, 0) });
     // Wand: tucked in the belt at the right hip, grip up.
     add('wand', 'pelvis', v(hips.x - side - 0.02, hips.y + 0.1, hips.z + 0.07), v(-0.14, -0.96, -0.22), { flat: v(-1, 0, 0) }, { arm: 'r', pole: v(-0.7, -0.1, -0.7), arc: v(-0.12, 0, 0.1) });
@@ -169,16 +171,16 @@ export class WeaponCarry {
     const arm = this.arms.families[family];
     const away = stance.relaxed && stance.reach < 0.3;
     // At rest the hands are open, but for the walking staff.
-    graph.setGrip(away ? family === 'staff' : arm.fists.r, away ? false : arm.fists.l || this.arms.shield.visible);
+    graph.setGrip(away ? walkingStaff(family) : arm.fists.r, away ? false : arm.fists.l || this.arms.shield.visible);
     root.updateWorldMatrix(true, false);
     root.getWorldQuaternion(_root);
     _rootInv.copy(_root).invert();
     for (const item of this.items[family]) this.move(item, stance);
     if (this.shield && this.arms.shield.visible) this.move(this.shield, stance);
-    if (family === 'staff' && stance.drawn < 1) this.plant(arm.held[0], 1 - stance.drawn);
+    if (walkingStaff(family) && stance.drawn < 1) this.plant(arm.held[0], 1 - stance.drawn);
   }
 
-  /** The staff stays in the hand and stands upright beside the walker. */
+  /** A staff or spear stays in the hand and stands upright beside the walker. */
   private plant(held: Held, weight: number): void {
     const hand = held.object.parent;
     if (!hand) return;

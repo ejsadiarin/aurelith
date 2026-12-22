@@ -26,6 +26,8 @@ interface Scene {
   /** Camera [eye, look]; left out = the game's own camera. */
   cam?: [[number, number, number], [number, number, number]];
   classId?: string;
+  /** A camera that goes with the hero: [from this second, offset from the hero]. */
+  follow?: Array<[number, [number, number, number]]>;
 }
 
 const side: Scene['cam'] = [[11, 5, 31], [0, 1.3, 23]];
@@ -119,6 +121,38 @@ REELS.equipment = [
   { id: 'bow', caption: 'Bow · a second weapon, one clean shot', setup: `${wear('weapon:bow', 'robe:light:none')}; ${dummies([0, 22])}`, beats: bolts, seconds: 3.2, cam: side },
 ];
 
+// #95: at rest, walking, drawn into an attack, put away, drawn again without one.
+const BEHIND: [number, number, number] = [-1.05, 1.35, 1.5];
+const FRONT: [number, number, number] = [-1.75, 1.35, -1.2];
+const stances = (family: string, caption: string): Scene => ({
+  id: `stance-${family}`,
+  caption,
+  setup: `${hands(family)}; ${family === 'longsword' ? wear('offhand:shield') : ''}; __a.stance.force(null); await __a.step(420, { render: false }); __a.teleport(0, 30); __a.arts.face(Math.PI); ${dummies([0, 27.4])}`,
+  beats: [
+    [1.6, key('KeyA', true)],
+    [2.5, `${key('KeyA', false)}; ${key('KeyD', true)}`],
+    [3.4, key('KeyD', false)],
+    [4.2, "__a.arts.face(Math.PI); __a.cast('bolt')"],
+    [5.1, "__a.cast('bolt')"],
+    [7, "__a.stance.force('rest')"],
+    [9, "__a.stance.force('ready')"],
+    [10.2, "__a.stance.force(null)"],
+  ],
+  seconds: 10.3,
+  follow: [[0, BEHIND], [4, FRONT], [8, BEHIND]],
+});
+REELS.stance = [
+  stances('katana', 'Katana · scabbard at the left hip'),
+  stances('longsword', 'Longsword · hip scabbard, shield on the back'),
+  stances('twinblades', 'Twin longswords · crossed on the back'),
+  stances('greataxe', 'Greataxe · on the back, head up'),
+  stances('spear', 'Spear · a walking staff'),
+  stances('staff', 'Staff · a walking staff'),
+  stances('wand', 'Wand · at the belt'),
+  stances('runehands', 'Bare hands · the bands go dim'),
+  stances('bow', 'Bow · on the back'),
+];
+
 const argv = process.argv.slice(2);
 const flag = (name: string): string => {
   const i = argv.indexOf(`--${name}`);
@@ -184,6 +218,8 @@ try {
       const stills = [0.18, 0.42, 0.75].map((u) => Math.round(first + (total - first) * u));
       for (let f = 0; f < total; f++) {
         while (beats.length && beats[0][0] * FPS <= f) await debug(page, `(() => { ${beats.shift()![1]}; })()`);
+        const eye = scene.follow?.filter(([t]) => t * FPS <= f).at(-1)?.[1];
+        if (eye) await debug(page, `(() => { const p = __a.state().player.pos; __a.camera({ x: p.x + ${eye[0]}, y: p.y + ${eye[1]}, z: p.z + ${eye[2]} }, { x: p.x, y: p.y + 0.95, z: p.z }); })()`);
         const jpg = Buffer.from(await debug<string>(page, `__film(${JSON.stringify(scene.caption)})`), 'base64');
         if (!ff.stdin.write(jpg)) await once(ff.stdin, 'drain');
         if (stills.includes(f)) tiles.push(await sharp(jpg).resize(640).toBuffer());

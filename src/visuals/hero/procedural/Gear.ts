@@ -414,31 +414,36 @@ export function buildScabbard(m: HeroMaterials, kind: 'katana' | 'longsword' | '
   const group = new THREE.Group();
   group.name = `scabbard-${kind}`;
   const band = (y: number, x: number, width: number, height: number, material: THREE.Material): void => {
-    part(group, new THREE.BoxGeometry(width, height, 0.052), material, y, x);
+    part(group, new THREE.BoxGeometry(width, height, kind === 'twinblades' ? 0.036 : 0.052), material, y, x);
   };
   if (kind === 'katana') {
     const shape = new THREE.Shape();
-    shape.moveTo(-0.026, 0.11);
-    shape.lineTo(0.022, 0.11);
-    shape.quadraticCurveTo(0.024, 0.55, 0.094, 0.962);
-    shape.lineTo(0.066, 0.985);
-    shape.quadraticCurveTo(-0.03, 0.56, -0.026, 0.11);
+    // Just outside the blade's own two curves, edge and back.
+    shape.moveTo(-0.03, 0.11);
+    shape.lineTo(0.027, 0.11);
+    shape.quadraticCurveTo(0.028, 0.55, 0.096, 0.96);
+    shape.lineTo(0.08, 0.982);
+    shape.quadraticCurveTo(0.042, 0.945, 0.022, 0.875);
+    shape.quadraticCurveTo(-0.034, 0.53, -0.03, 0.11);
     part(group, plate(shape, 0.026, 0.006), m.wineDeep);
     band(0.13, -0.002, 0.062, 0.035, m.gold);
     band(0.3, -0.001, 0.058, 0.05, m.crimson);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.05, 0.046), m.gold);
-    cap.position.set(0.074, 0.952, 0);
-    cap.rotation.z = -0.3;
+    cap.position.set(0.078, 0.95, 0);
+    cap.rotation.z = -0.5;
     group.add(cap);
     return group;
   }
   const twin = kind === 'twinblades';
-  const tip = twin ? 0.98 : 1.03;
-  part(group, plate(outline([[-0.046, 0.125], [0.046, 0.125], [0.046, tip - 0.2], [0, tip], [-0.046, tip - 0.2]]), 0.024, 0.006), twin ? m.plum : m.leather);
-  band(0.145, 0, 0.108, 0.04, m.gold);
-  band(0.34, 0, 0.102, 0.024, m.gold);
-  band(tip - 0.2, 0, 0.102, 0.024, m.gold);
-  const chape = part(group, new THREE.ConeGeometry(0.036, 0.1, 4), m.gold, tip - 0.04);
+  // Cut to each blade's own outline: the twin's is waisted.
+  const tip = twin ? 0.965 : 1.03;
+  const sides: ReadonlyArray<readonly [number, number]> = twin ? [[0.033, 0.125], [0.028, 0.36], [0.044, 0.7], [0, tip]] : [[0.046, 0.125], [0.046, tip - 0.2], [0, tip]];
+  const left = sides.slice(0, -1).reverse().map(([x, y]) => [-x, y] as const);
+  part(group, plate(outline([...left.slice(-1), ...sides, ...left.slice(0, -1)]), twin ? 0.018 : 0.024, twin ? 0.004 : 0.006), twin ? m.plum : m.leather);
+  band(0.145, 0, twin ? 0.078 : 0.108, 0.035, m.gold);
+  band(0.36, 0, twin ? 0.064 : 0.102, 0.02, m.gold);
+  if (!twin) band(tip - 0.2, 0, 0.102, 0.024, m.gold);
+  const chape = part(group, new THREE.ConeGeometry(twin ? 0.022 : 0.036, 0.1, 4), m.gold, tip - 0.04);
   chape.scale.set(1, 1, 0.55);
   return group;
 }
