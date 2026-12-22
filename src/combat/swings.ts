@@ -51,6 +51,8 @@ export interface SwingSpec {
   /** `haft`: holds the same weapon; `own`: its own path; `free`: the body clip has it. */
   left: 'haft' | 'own' | 'free';
   hands?: { r: HandShape; l: HandShape };
+  /** #83: until then (s) the blade is in its scabbard. */
+  sheathed?: number;
   /** Which blade draws a trail; a thrust draws a line along its way. */
   trail?: 'r' | 'l' | 'both' | 'thrust';
   /** The cut in the air, radians: 0 level, π/2 upright (`Vfx.meleeSlash`). */

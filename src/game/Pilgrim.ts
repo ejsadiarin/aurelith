@@ -60,7 +60,7 @@ import {
   type BagEntry,
   type ConsumableId,
 } from './inventory';
-import { DEFAULT_ULTIMATE, assignArt, defaultLoadout, defaultUltimate, isLoadoutArt, isUltimate, sanitizeLoadout, sanitizeUltimate, type LoadoutSlot, type UltimateId } from './loadout';
+import { DEFAULT_ULTIMATE, assignArt, defaultLoadout, defaultUltimate, isLoadoutArt, isUltimate, loadoutFor, sanitizeLoadout, sanitizeUltimate, type LoadoutSlot, type UltimateId } from './loadout';
 
 const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
@@ -183,6 +183,14 @@ export class Pilgrim {
     sanctum: 0,
     requiem: 0,
     bastion: 0,
+    flashcut: 0,
+    stillwater: 0,
+    petal: 0,
+    reed: 0,
+    shieldrush: 0,
+    oath: 0,
+    sunder: 0,
+    rally: 0,
   };
 
   /** #25: the 7 skill and 3 buff slots; a slot may be empty. */
@@ -317,7 +325,7 @@ export class Pilgrim {
     if (after !== before) {
       this.familyLoadouts[before] = [...this.loadout];
       const remembered = this.familyLoadouts[after];
-      this.loadout = remembered ? sanitizeLoadout(remembered) : defaultLoadout(after);
+      this.loadout = remembered ? loadoutFor(after, remembered) : defaultLoadout(after);
       if (!weaponAllows(this.ultimate, after)) this.ultimate = defaultUltimate(after);
     }
     this.recompute();
@@ -690,7 +698,7 @@ export class Pilgrim {
       this.equipped = equipped;
       this.bag = bag;
     });
-    if (target) this.loadout = sanitizeLoadout(target.loadout);
+    if (target) this.loadout = loadoutFor(this.family, target.loadout);
     return true;
   }
 
@@ -819,6 +827,14 @@ export class Pilgrim {
     this.shieldTimer = Math.max(this.shieldTimer, duration);
   }
 
+  /** #83: a little shield on top of what is there, up to `cap`; more from elsewhere is left alone. */
+  addShield(amount: number, cap: number, duration: number): number {
+    const before = this.shield;
+    this.shield = Math.max(before, Math.min(cap, before + amount));
+    this.shieldTimer = Math.max(this.shieldTimer, duration);
+    return this.shield - before;
+  }
+
   respawn(): void {
     this.dead = false;
     this.hp = this.stats.maxHp;
@@ -876,7 +892,7 @@ export class Pilgrim {
       if (isWeaponFamily(family) && isFiniteNumber(xp)) this.mastery[family] = Math.max(0, xp);
     }
     for (const [family, arts] of Object.entries(save.familyLoadouts ?? {})) {
-      if (isWeaponFamily(family)) this.familyLoadouts[family] = sanitizeLoadout(arts);
+      if (isWeaponFamily(family)) this.familyLoadouts[family] = loadoutFor(family, arts);
     }
     this.builds = [sanitizeBuild(save.builds?.[0]), sanitizeBuild(save.builds?.[1])];
     this.activeBuild = save.activeBuild === 1 ? 1 : 0;
@@ -884,6 +900,8 @@ export class Pilgrim {
     // v8 (#58) `bag`; older saves only had the gear `inventory` (migrateSave converts it too).
     this.bag = sanitizeBag(Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory), BAG_CAPACITY + 2);
 
+    // #83: only now is the weapon known that this bar belongs to.
+    this.loadout = loadoutFor(this.family, save.loadout);
     if (!weaponAllows(this.ultimate, this.family)) this.ultimate = defaultUltimate(this.family);
     this.recompute(true);
     this.hp = this.stats.maxHp;

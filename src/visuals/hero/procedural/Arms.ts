@@ -13,6 +13,7 @@ import {
   buildKatana,
   buildQuiver,
   buildRuneBand,
+  buildScabbard,
   buildShield,
   buildSpear,
   buildStaff,
@@ -56,6 +57,8 @@ export interface Arm {
   offTip?: THREE.Object3D;
   uprights: Upright[];
   twoHand?: TwoHand;
+  /** #83: hangs at the hip and slips over the blade (`ScabbardHold`). */
+  scabbard?: { object: THREE.Object3D; position: THREE.Vector3; rest: THREE.Quaternion };
   /** Finger curl per hand. */
   fists: { r: boolean; l: boolean };
 }
@@ -197,8 +200,27 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
   } else loose.add(shield);
   finish(shield);
 
+  // Worn at the left hip, edge up, the mouth ahead.
+  const katana = arm('katana', buildKatana(m));
+  const scabbard = buildScabbard(m);
+  const way = v(0.2, -0.36, -0.91).normalize();
+  const down = v(0, -1, 0).addScaledVector(way, way.y).normalize();
+  const hang = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(down, way, v(0, 0, 0).crossVectors(down, way)));
+  const pelvis = ctx.bones.get('pelvis');
+  const hip = pelvis ? bonePos(ctx, 'pelvis') : v(0, 0.95, 0);
+  hip.add(v(0.15, 0.04, 0.19));
+  if (pelvis) attach(pelvis, scabbard, hip, hang);
+  else {
+    loose.add(scabbard);
+    scabbard.position.copy(hip);
+    scabbard.quaternion.copy(hang);
+  }
+  finish(scabbard);
+  katana.objects.push(scabbard);
+  katana.scabbard = { object: scabbard, position: scabbard.position.clone(), rest: scabbard.quaternion.clone() };
+
   const families: Record<WeaponFamily, Arm> = {
-    katana: arm('katana', buildKatana(m)),
+    katana,
     longsword: arm('longsword', buildSword(m)),
     twinblades: twinR,
     greataxe: arm('greataxe', buildGreataxe(m)),

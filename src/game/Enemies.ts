@@ -638,15 +638,43 @@ export class EnemyManager {
     enemy.poise = result.poise;
     dummy.poiseIdle = 0;
     if (result.broke) {
-      dummy.guardBroken = 4;
-      dummy.model.guardBroken = true;
-      this.breakPoise(enemy, 'GUARD BREAK');
-      enemy.poise = 0;
-      this.vfx.impact(_v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.6, enemy.pos.z), 0xcfd8e6, 0.9);
+      this.openGuard(enemy, dummy);
     } else if (dummy.config.maxPoise > 0 && enemy.poise <= 0 && dummy.config.armour === 0) {
       this.breakPoise(enemy, 'STAGGERED');
     }
     return result.amount;
+  }
+
+  private openGuard(enemy: Enemy, dummy: DummyState): void {
+    dummy.guardBroken = 4;
+    dummy.model.guardBroken = true;
+    this.breakPoise(enemy, 'GUARD BREAK');
+    enemy.poise = 0;
+    this.vfx.impact(_v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.6, enemy.pos.z), 0xcfd8e6, 0.9);
+  }
+
+  /** #83: a guard-breaking blow: a raised guard opens at once, whatever poise was left. True when there was one. */
+  guardBreak(enemy: Enemy): boolean {
+    const dummy = enemy.dummy;
+    if (!enemy.alive || !dummy || dummy.config.armour <= 0 || dummy.guardBroken > 0) return false;
+    this.openGuard(enemy, dummy);
+    return true;
+  }
+
+  /** How far a blow moves it: 1 a husk, 0 rooted. */
+  resistOf(enemy: Enemy): number {
+    return enemy.dummy ? enemy.dummy.config.resist : enemy.kind === 'warden' ? 0.22 : enemy.kind === 'golem' ? 0.55 : 1;
+  }
+
+  /** #83: borne along to (x, z), helpless. False when a wall holds it back. */
+  carry(enemy: Enemy, x: number, z: number): boolean {
+    enemy.knockVX = enemy.knockVZ = enemy.knockTimer = 0;
+    enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.3);
+    this.world.enemyMover(enemy.radius).move(enemy.pos, x - enemy.pos.x, z - enemy.pos.z, _resolved);
+    const short = Math.hypot(x - _resolved.x, z - _resolved.z);
+    enemy.pos.x = _resolved.x;
+    enemy.pos.z = _resolved.z;
+    return short < 0.12;
   }
 
   private cancelHazardsOf(owner: Enemy): boolean {
@@ -1664,13 +1692,7 @@ export class EnemyManager {
       knockback = 0;
       launch = 0;
     }
-    const resist = enemy.dummy
-      ? enemy.dummy.config.resist
-      : enemy.kind === 'warden'
-        ? 0.22
-        : enemy.kind === 'golem'
-          ? 0.55
-          : 1;
+    const resist = this.resistOf(enemy);
     if (enemy.dummy) {
       enemy.dummy.model.impulse(dir, 1.2 + knockback * 1.1 + launch * 0.25 + stagger * 4);
     }

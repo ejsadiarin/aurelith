@@ -1,0 +1,794 @@
+import * as THREE from 'three';
+import { BLADES, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
+import type { ActionId } from '../combat/abilityAnims';
+import { enemiesInCone } from '../combat/HitResolver';
+import type { Shot } from '../combat/elements/clash';
+import type { Enemy, HitWeight } from '../game/Enemies';
+import { slotActionFor } from '../game/loadout';
+import type { SpellId } from '../game/types';
+import {
+  boltCut, flashLine, flashOpen, flashTell, oathPlant, oathStrike, oathTake, petalLand, petalLeap, petalMark, petalTrail, rallyGain, rallyGleam, rallyRise, reedCut, reedLast,
+  rushSlam, rushWake, shieldBlock, stillwaterCalm, stillwaterCut, sunderBreak, sunderHeave,
+} from '../visuals/vfx/arts/bladeArts';
+import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
+import { UltimateArts } from './UltimateArts';
+
+/**
+ * Blade skills (#83): Flashcut, Stillwater, Falling Petal and Reed Storm for the
+ * katana; Shield Rush, Oath's Answer, Sunder and Rallying Light for the
+ * longsword. Cost, cooldown and the aim go through the shared cast path; this
+ * layer runs what follows, one skill at a time. Numbers and rules: `combat/blades`.
+ */
+
+type Phase = 'tell' | 'move' | 'hold' | 'end';
+
+interface Running {
+  id: BladeSkillId;
+  phase: Phase;
+  /** Seconds in this phase. */
+  t: number;
+  /** The way it goes; the body keeps to it. */
+  yaw: number;
+}
+
+export interface BladeRecord {
+  id: BladeSkillId;
+  /** Enemies it cut, and the damage it was thrown with, in spell power. */
+  hits: number;
+  power: number;
+  /** Seconds from the press to its blow (−1: none). */
+  blowAt: number;
+  /** Flashcut: nothing was there. Shield Rush: rammed into something. */
+  missed: boolean;
+  slammed: boolean;
+  /** Blows and shots it took or stopped. */
+  taken: number;
+  shield: boolean;
+  /** Metres covered. */
+  travelled: number;
+  interrupted: boolean;
+}
+
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _land = { x: 0, z: 0 };
+
+const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>(['flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally']);
+const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
+
+export class BladeArts extends UltimateArts {
+  private blade: Running | null = null;
+  private readonly still = new HeldGuard(BLADES.stillwater.window);
+  private readonly oath = new HeldGuard(BLADES.oath.window);
+  private readonly flurry = new ReedFlurry();
+  /** Harness: Reed Storm from a debug cast is held this long. */
+  protected reedHeld = 0;
+  private readonly from = new THREE.Vector3();
+  private readonly spot = new THREE.Vector3();
+  private carried: Enemy | null = null;
+  private beat = 0;
+  private emit = 0;
+  /** Enemies the running charge or split has already struck. */
+  private readonly struck = new Set<number>();
+  private split: { t: number; done: number; yaw: number; x: number; z: number; shot: Shot | null } | null = null;
+  private rallyTimer = 0;
+  private lastBlade: BladeRecord | null = null;
+  private pressedAt = 0;
+
+  protected override initBase(container: HTMLElement, options: GameOptions = {}): void {
+    super.initBase(container, options);
+    this.disposers.push(this.events.on('playerHurt', () => this.shaken()));
+  }
+
+  // ---- casting ---------------------------------------------------------------
+
+  protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
+    const pilgrim = this.pilgrim;
+    const running = this.blade;
+    if (running) {
+      // Oath's Answer again: strike now. Anything else waits until the hands are free.
+      if (spell === 'oath' && running.id === 'oath' && running.phase === 'hold') this.answerOath();
+      else this.audio.ui();
+      return;
+    }
+    if (!pilgrim || !isBladeSkill(spell)) {
+      super.castSpell(spell);
+      return;
+    }
+    if (this.flight.active || this.airborne) {
+      this.audio.ui();
+      this.showPlayerStatus('NEEDS FOOTING');
+      return;
+    }
+    if (this.mage.rootLocked || !this.mage.tryCancelAction()) {
+      this.audio.ui();
+      return;
+    }
+    const aim = this.getAimTarget(spell, spell === 'petal' ? BLADES.petal.range : 22).clone();
+    const before = pilgrim.cooldowns[spell];
+    super.castSpell(spell);
+    if (!(before <= 0 && pilgrim.cooldowns[spell] > 0)) return; // refused (cost, lock, tide…)
+    this.stopChase('cast');
+    this.moveTarget = null;
+    this.startBlade(spell, aim);
+  }
+
+  private startBlade(id: BladeSkillId, aim: THREE.Vector3): void {
+    const p = this.playerPos;
+    const dx = aim.x - p.x;
+    const dz = aim.z - p.z;
+    const yaw = Math.hypot(dx, dz) > 0.05 ? Math.atan2(dx, dz) : this.playerFacing;
+    this.playerFacing = yaw;
+    this.pressedAt = this.elapsed;
+    this.lastBlade = { id, hits: 0, power: 0, blowAt: -1, missed: false, slammed: false, taken: 0, shield: false, travelled: 0, interrupted: false };
+    this.struck.clear();
+    this.carried = null;
+    this.beat = 0;
+    this.emit = 0;
+    this.from.copy(p);
+    if (id === 'rally') {
+      this.performAbility('rally', () => this.rallyUp());
+      return;
+    }
+    this.blade = { id, phase: id === 'stillwater' || id === 'oath' ? 'hold' : 'tell', t: 0, yaw };
+    if (id !== 'reed') this.mage.perform(id as ActionId);
+    if (id === 'flashcut') {
+      this.mage.root.updateMatrixWorld(true);
+      flashTell(this.vfx.matter, this.hilt(_a), p.x, p.y, p.z, yaw);
+    } else if (id === 'stillwater') {
+      this.still.raise(this.elapsed);
+      stillwaterCalm(this.vfx.matter, p.x, p.y, p.z);
+      this.fireHint('stillwater', 'Stillwater. The blade is home. Let them strike first.', 4600);
+    } else if (id === 'oath') {
+      this.oath.raise(this.elapsed);
+      oathPlant(this.vfx.matter, p.x, p.y, p.z);
+      this.fireHint('oath', 'Hold. What you take now, you give back.', 4600);
+    } else if (id === 'petal') this.aimPetal(aim);
+    else if (id === 'reed') {
+      this.flurry.start();
+      this.mage.perform('reed_a');
+    }
+  }
+
+  private hilt(out: THREE.Vector3): THREE.Vector3 {
+    const tip = this.mage.rig?.tip;
+    return tip?.parent ? tip.parent.getWorldPosition(out) : out.copy(this.playerPos).setY(this.playerPos.y + 1);
+  }
+
+  // ---- shared -------------------------------------------------------------------
+
+  private phase(phase: Phase): void {
+    if (!this.blade) return;
+    this.blade.phase = phase;
+    this.blade.t = 0;
+  }
+
+  private cutDown(enemy: Enemy, power: number, weight: HitWeight, id: BladeSkillId): void {
+    if (!enemy.alive || !this.pilgrim) return;
+    const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power);
+    this.applyHit(enemy, rolled.damage, rolled.crit, id, weight);
+    if (this.lastBlade) this.lastBlade.hits++;
+  }
+
+  private blow(power: number): void {
+    const last = this.lastBlade;
+    if (!last) return;
+    if (last.blowAt < 0) last.blowAt = this.elapsed - this.pressedAt;
+    last.power = power;
+  }
+
+  /** Straight ahead at one speed; walls stop it. */
+  private rush(length: number, seconds: number, yaw: number): void {
+    const p = this.playerPos;
+    const x = THREE.MathUtils.clamp(p.x + Math.sin(yaw) * length, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    const z = THREE.MathUtils.clamp(p.z + Math.cos(yaw) * length, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
+    this.from.copy(p);
+    this.dash = { from: p.clone(), to: new THREE.Vector3(x, 0, z), t: 0, dur: seconds, keepFacing: true, quiet: true, skill: true };
+  }
+
+  /** Loose timber and stone along a cut or a charge; the ground is left alone. */
+  private clip(at: THREE.Vector3, radius: number, power: number): void {
+    this.world.damageDestruction(at, radius, (this.pilgrim?.stats.spellPower ?? 0) * power, { heavy: true, color: 0xdfe9f2, craterRadius: 0, spare: this.footing() });
+  }
+
+  protected updateBladeArts(dt: number): void {
+    this.updateRally(dt);
+    this.updateSplit(dt);
+    const b = this.blade;
+    if (!b) return;
+    const pilgrim = this.pilgrim;
+    // Knocked down, drowned, back at the title: nothing is left hanging.
+    if (!pilgrim || pilgrim.dead || this.mode !== 'playing' || this.mage.action.id === null) {
+      this.dropBlade();
+      return;
+    }
+    if (this.heroFreeze > 0 && b.phase === 'move') return;
+    b.t += dt;
+    switch (b.id) {
+      case 'flashcut': this.updateFlashcut(b); break;
+      case 'stillwater': if (!this.still.up(this.elapsed) && b.phase === 'hold') this.endBlade(); break;
+      case 'petal': this.updatePetal(b, dt); break;
+      case 'reed': this.updateReed(b, dt); break;
+      case 'shieldrush': this.updateRush(b, dt); break;
+      case 'oath': if (b.phase === 'hold' && !this.oath.up(this.elapsed)) this.answerOath(); break;
+      case 'sunder': this.updateSunder(b); break;
+      case 'rally': break;
+    }
+  }
+
+  private endBlade(): void {
+    this.still.lower();
+    this.oath.lower();
+    this.blade = null;
+    this.carried = null;
+  }
+
+  private dropBlade(): void {
+    if (this.dash?.skill) this.dash = null;
+    this.leap = null;
+    this.endBlade();
+  }
+
+  /** A blow got through: it breaks the start of a skill, unless the hero is rallied. */
+  private shaken(): void {
+    const b = this.blade;
+    if (!b || this.steadyFooting() || (b.phase !== 'tell' && b.id !== 'reed')) return;
+    if (this.lastBlade) this.lastBlade.interrupted = true;
+    this.mage.abortActions();
+    this.dropBlade();
+    this.showPlayerStatus('INTERRUPTED');
+  }
+
+  // ---- Flashcut -------------------------------------------------------------------
+
+  private updateFlashcut(b: Running): void {
+    const { tell, dash, length, halfWidth, opens, damage } = BLADES.flashcut;
+    const p = this.playerPos;
+    if (b.phase === 'tell' && b.t >= tell) {
+      this.rush(length, dash, b.yaw);
+      this.audio.cue('flashcut_dash', { at: p });
+      this.fovKick = Math.min(9, this.fovKick + 4);
+      this.phase('move');
+    } else if (b.phase === 'move' && !this.dash) {
+      // Where walls let it end.
+      flashLine(this.vfx.matter, this.vfx.kit, this.from, p);
+      if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
+      for (let u = 0.25; u <= 1; u += 0.25) this.clip(_a.lerpVectors(this.from, p, u).setY(p.y + 0.9), 1, 0.5);
+      _b.copy(p).addScaledVector(_dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)), 0.8);
+      for (const enemy of this.enemies.enemiesAlongLine(this.from, _b, halfWidth)) this.struck.add(enemy.id);
+      this.phase('hold');
+    } else if (b.phase === 'hold' && b.t >= opens) {
+      this.blow(damage);
+      let i = 0;
+      for (const enemy of this.enemies.all) {
+        if (!enemy.alive || !this.struck.has(enemy.id)) continue;
+        flashOpen(this.vfx.matter, this.vfx.kit, enemy.pos.x, enemy.pos.y, enemy.pos.z, b.yaw, enemy.model.height, i++);
+        this.cutDown(enemy, damage, 'heavy', 'flashcut');
+      }
+      if (i === 0) {
+        // Nothing there: past the balance of it, and open.
+        if (this.lastBlade) this.lastBlade.missed = true;
+        this.mage.perform('flashcut_miss');
+        this.vfx.matter.smokeTrail(p.x, p.y, p.z, Math.sin(b.yaw), Math.cos(b.yaw), 0.8);
+      }
+      this.endBlade();
+    }
+  }
+
+  // ---- Stillwater --------------------------------------------------------------------
+
+  private answerStill(source: THREE.Vector3, attacker?: Enemy): void {
+    const pilgrim = this.pilgrim!;
+    const p = this.playerPos;
+    const { reach, halfWidth, step } = BLADES.stillwater;
+    const perfect = this.still.perfect;
+    this.still.lower();
+    pilgrim.invuln = Math.max(pilgrim.invuln, 0.3);
+    const at = attacker?.alive ? attacker.pos : source;
+    const away = Math.hypot(at.x - p.x, at.z - p.z);
+    const yaw = away > 0.3 ? Math.atan2(at.x - p.x, at.z - p.z) : this.playerFacing;
+    this.playerFacing = yaw;
+    this.mage.setFacing(yaw, true);
+    if (!attacker) boltCut(this.vfx.matter, source.x, source.y, source.z, yaw);
+    this.mage.perform('stillwater_cut');
+    // One step into them, no further than the blade needs.
+    const gap = attacker ? away - attacker.radius - 1.7 : 0;
+    if (gap > 0.1) this.rush(Math.min(step, gap), 0.09, yaw);
+    this.blade = { id: 'stillwater', phase: 'end', t: 0, yaw };
+    const power = stillwaterDamage(perfect);
+    this.scheduler.schedule(0.05, () => {
+      if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
+      this.blow(power);
+      stillwaterCut(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, yaw, reach);
+      this.audio.cue('stillwater_answer', { at: p });
+      _a.set(p.x, p.y + 1, p.z);
+      _b.set(p.x + Math.sin(yaw) * reach, p.y + 1, p.z + Math.cos(yaw) * reach);
+      let landed = false;
+      for (const enemy of this.enemies.enemiesAlongLine(_a, _b, halfWidth)) {
+        // A guard does not help someone already in their own swing.
+        this.enemies.parried(enemy);
+        this.cutDown(enemy, power, 'heavy', 'stillwater');
+        landed = true;
+      }
+      if (attacker?.alive && !landed) {
+        this.enemies.parried(attacker);
+        this.cutDown(attacker, power, 'heavy', 'stillwater');
+      }
+      this.clip(_a.lerp(_b, 0.25), 1.4, 0.6);
+      this.shake(0.24, 0.3);
+      this.combatKick(3);
+      this.showPlayerStatus(perfect ? 'STILLWATER · PERFECT' : 'STILLWATER');
+      if (this.blade?.id === 'stillwater') this.endBlade();
+    });
+  }
+
+  // ---- Falling Petal --------------------------------------------------------------------
+
+  private petalFrom = 0;
+
+  private aimPetal(aim: THREE.Vector3): void {
+    const { pick, range, crouch, air, radius } = BLADES.petal;
+    const locked = this.lockTarget?.alive ? this.lockTarget : null;
+    let target: Enemy | null = locked && distanceXZ(locked.pos, this.playerPos) <= range + locked.radius ? locked : null;
+    let best: number = pick;
+    if (!target) {
+      for (const enemy of this.enemies.all) {
+        if (!enemy.alive) continue;
+        const d = distanceXZ(enemy.pos, aim) - enemy.radius;
+        if (d < best) {
+          best = d;
+          target = enemy;
+        }
+      }
+    }
+    petalLanding(this.playerPos, aim, target ? { x: target.pos.x, z: target.pos.z, radius: target.radius } : null, _land);
+    this.spot.set(_land.x, 0, _land.z);
+    this.spot.x = THREE.MathUtils.clamp(this.spot.x, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    this.spot.z = THREE.MathUtils.clamp(this.spot.z, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
+    this.carried = target;
+    this.petalFrom = this.playerPos.y;
+    this.blade!.yaw = Math.atan2(this.spot.x - this.playerPos.x, this.spot.z - this.playerPos.z);
+    petalMark(this.vfx.matter, this.spot.x, this.spot.z, radius * 0.8, crouch + air + 0.1);
+  }
+
+  private updatePetal(b: Running, dt: number): void {
+    const { crouch, air, height, damage, radius } = BLADES.petal;
+    const p = this.playerPos;
+    if (b.phase === 'tell' && b.t >= crouch) {
+      const away = distanceXZ(p, this.spot);
+      this.rush(away, air, b.yaw);
+      this.airborne = true;
+      this.airY = p.y;
+      // No ledge catches the hero on the way (#53).
+      this.jumpFromY = -Infinity;
+      const over = this.carried ? Math.max(0, this.carried.model.height - 1.9) : 0;
+      this.leap = { t: 0, dur: air, height: height + Math.min(4, over), from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, this.petalFrom + 0.6) };
+      petalLeap(this.vfx.matter, p.x, p.y, p.z);
+      this.audio.cue('petal_leap', { at: p });
+      this.phase('move');
+    } else if (b.phase === 'move') {
+      this.emit -= dt;
+      if (this.emit <= 0) {
+        this.emit = 0.03;
+        petalTrail(this.vfx.matter, p.x, p.y, p.z);
+      }
+      // Past the top the body turns back to the one it leapt over.
+      if (b.t > air * 0.55 && this.carried) b.yaw = Math.atan2(this.carried.pos.x - p.x, this.carried.pos.z - p.z);
+      if (this.airborne) return;
+      this.dash = null;
+      if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
+      this.blow(damage);
+      const yaw = b.yaw;
+      petalLand(this.vfx.matter, p.x, p.y, p.z, yaw);
+      this.audio.cue('petal_land', { at: p });
+      _a.set(p.x + Math.sin(yaw) * 1.5, p.y, p.z + Math.cos(yaw) * 1.5);
+      for (const enemy of this.enemies.all) if (enemy.alive && enemy.airHeight < 2.5 && distanceXZ(enemy.pos, _a) <= radius + enemy.radius) this.cutDown(enemy, damage, 'heavy', 'petal');
+      this.clip(_a, 1.7, 0.8);
+      this.shake(0.22, 0.3);
+      this.combatKick(2.6);
+      this.endBlade();
+    }
+  }
+
+  // ---- Reed Storm ---------------------------------------------------------------------------
+
+  private reedKeyHeld(): boolean {
+    if (this.reedHeld > this.flurry.t) return true;
+    const action = this.pilgrim ? slotActionFor(this.pilgrim.loadout, 'reed') : null;
+    return action !== null && this.held(action);
+  }
+
+  private updateReed(b: Running, dt: number): void {
+    const reed = BLADES.reed;
+    const p = this.playerPos;
+    if (b.phase === 'end') {
+      if (b.t < 0.17) return;
+      this.blow(reed.lastDamage);
+      reedLast(this.vfx.matter, p.x, p.y, p.z, b.yaw, reed.range);
+      this.audio.cue('reed_last', { at: p });
+      _dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw));
+      for (const enemy of enemiesInCone(this.enemies.all, p, b.yaw, reed.range + 0.4, reed.halfAngle)) {
+        this.cutDown(enemy, reed.lastDamage, 'heavy', 'reed');
+        if (enemy.alive) this.enemies.react(enemy, _dir, reed.push, 0, 0.3);
+      }
+      this.clip(_a.copy(p).addScaledVector(_dir, 2.2), 1.8, 0.6);
+      this.shake(0.2, 0.28);
+      this.combatKick(2.4);
+      this.endBlade();
+      return;
+    }
+    // The cone follows the lock or the cursor, slowly enough to step out of.
+    const at = this.lockTarget?.alive ? this.lockTarget.pos : this.aimPoint;
+    if (at && distanceXZ(at, p) > 0.6) b.yaw = turnToward(b.yaw, Math.atan2(at.x - p.x, at.z - p.z), 3.2 * dt);
+    const cuts = this.flurry.step(dt, this.reedKeyHeld());
+    for (let i = 0; i < cuts; i++) {
+      const n = this.flurry.cuts - cuts + i;
+      if (n % 2 === 0) this.mage.perform(n % 4 === 0 ? 'reed_a' : 'reed_b');
+      reedCut(this.vfx.matter, p.x, p.y, p.z, b.yaw, reedRoll(n), reed.range, n);
+      this.audio.cue('reed_cut', { at: p });
+      if (this.lastBlade && this.lastBlade.blowAt < 0) this.blow(reed.damage);
+      for (const enemy of enemiesInCone(this.enemies.all, p, b.yaw, reed.range, reed.halfAngle)) this.cutDown(enemy, reed.damage, 'light', 'reed');
+      if (n % 3 === 0) this.clip(_a.set(p.x + Math.sin(b.yaw) * 2.2, p.y + 0.6, p.z + Math.cos(b.yaw) * 2.2), 1.4, 0.2);
+    }
+    if (this.flurry.ended) {
+      this.reedHeld = 0;
+      this.mage.perform('reed_last');
+      this.phase('end');
+    }
+  }
+
+  // ---- Shield Rush ----------------------------------------------------------------------------
+
+  private get shieldWorn(): boolean {
+    return this.pilgrim?.equipped.offhand?.weight !== undefined;
+  }
+
+  private updateRush(b: Running, dt: number): void {
+    const { brace, length, dash, halfWidth, damage, slamDamage, slamStagger, carry } = BLADES.shieldrush;
+    const p = this.playerPos;
+    const shield = this.shieldWorn;
+    const ux = Math.sin(b.yaw);
+    const uz = Math.cos(b.yaw);
+    if (b.phase === 'tell') {
+      if (b.t < brace) return;
+      if (this.lastBlade) this.lastBlade.shield = shield;
+      this.rush(length, dash, b.yaw);
+      this.audio.cue('shieldrush_run', { at: p });
+      this.phase('move');
+      return;
+    }
+    if (b.phase !== 'move') return;
+    if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
+    this.emit -= dt;
+    if (this.emit <= 0) {
+      this.emit = 0.034;
+      rushWake(this.vfx.matter, p.x, p.y, p.z, b.yaw, shield, this.beat++);
+    }
+    const front = _a.set(p.x + ux * 0.9, p.y + 1.1, p.z + uz * 0.9);
+    if (shield) {
+      const met = this.elements.intercept('shieldrush', front, 1.15);
+      if (met > 0) this.stopShot(front, b.yaw, met);
+    }
+    let slam = false;
+    const c = this.carried;
+    if (c?.alive) {
+      const ahead = c.radius + 0.85;
+      if (!this.enemies.carry(c, p.x + ux * ahead, p.z + uz * ahead)) slam = true;
+    } else {
+      for (const enemy of this.enemies.all) {
+        if (!enemy.alive || this.struck.has(enemy.id) || enemy.airHeight > 2) continue;
+        const dx = enemy.pos.x - p.x;
+        const dz = enemy.pos.z - p.z;
+        const along = dx * ux + dz * uz;
+        if (along < -0.2 || along > enemy.radius + 1.15 || Math.abs(dx * uz - dz * ux) > halfWidth * 0.8 + enemy.radius) continue;
+        this.struck.add(enemy.id);
+        this.blow(damage);
+        if (shield) this.enemies.guardBreak(enemy);
+        this.cutDown(enemy, damage, 'medium', 'shieldrush');
+        rushSlam(this.vfx.matter, this.vfx.kit, enemy.pos.x - ux * enemy.radius, p.y, enemy.pos.z - uz * enemy.radius, b.yaw, false);
+        if (!enemy.alive) continue;
+        if (this.enemies.resistOf(enemy) < carry || enemy.isBoss || enemy.kind === 'golem') {
+          // Too heavy to move: the charge ends against it.
+          this.enemies.react(enemy, _dir.set(ux, 0, uz), 0, 0, 0.5);
+          this.finishRush(b, false);
+          return;
+        }
+        this.carried = enemy;
+        break;
+      }
+    }
+    if (this.dash && !slam) return;
+    // The end of the run, or something solid before it.
+    const short = this.lastBlade ? this.lastBlade.travelled < length * 0.86 : false;
+    if (c?.alive && (slam || short)) {
+      this.finishRush(b, true);
+      const at = _b.set(c.pos.x + ux * c.radius, p.y, c.pos.z + uz * c.radius);
+      rushSlam(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, b.yaw, true);
+      this.audio.cue('shieldrush_slam', { at: p });
+      this.elements.ram('shieldrush', p, _a.set(at.x + ux * 1.2, p.y, at.z + uz * 1.2));
+      this.clip(_a.set(at.x + ux * 0.5, p.y + 0.9, at.z + uz * 0.5), 1.7, 1.4);
+      this.cutDown(c, slamDamage, 'medium', 'shieldrush');
+      if (c.alive) {
+        this.enemies.react(c, _dir.set(-ux, 0, -uz), 0.35, 0, slamStagger);
+        this.showEnemyStatus(c, 'SLAMMED');
+      }
+      this.shake(0.42, 0.45);
+      this.combatKick(4);
+      return;
+    }
+    if (short && !c) {
+      this.elements.ram('shieldrush', p, _b.set(p.x + ux * 1.4, p.y, p.z + uz * 1.4));
+      this.clip(_a.set(p.x + ux * 1.1, p.y + 0.9, p.z + uz * 1.1), 1.4, 1.2);
+      rushSlam(this.vfx.matter, this.vfx.kit, p.x + ux * 0.8, p.y, p.z + uz * 0.8, b.yaw, true);
+    }
+    this.finishRush(b, false);
+    // Thrown off the shield.
+    if (c?.alive) this.enemies.react(c, _dir.set(ux, 0, uz), 1.5, 0, 0.4);
+  }
+
+  private finishRush(b: Running, slammed: boolean): void {
+    void b;
+    this.dash = null;
+    if (this.lastBlade) this.lastBlade.slammed = slammed;
+    this.mage.perform('shieldrush_bash');
+    this.shake(0.16, 0.22);
+    this.endBlade();
+  }
+
+  private stopShot(at: THREE.Vector3, yaw: number, n: number): void {
+    shieldBlock(this.vfx.matter, at.x, at.y, at.z, yaw);
+    this.audio.cue('shieldrush_block', { at });
+    this.shake(0.12, 0.16);
+    this.showPlayerStatus('BLOCKED');
+    if (this.lastBlade) this.lastBlade.taken += n;
+  }
+
+  // ---- Oath's Answer ----------------------------------------------------------------------------
+
+  private answerOath(): void {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || !this.blade) return;
+    const { range, halfAngle, base, most } = BLADES.oath;
+    const power = oathDamage(this.oath.held, pilgrim.stats.maxHp, this.oath.perfect);
+    const filled = (power - base) / (most - base);
+    const blows = this.oath.blows;
+    this.oath.lower();
+    const locked = this.lockTarget?.alive ? this.lockTarget : this.selectedEnemy?.alive ? this.selectedEnemy : this.enemies.nearest(this.playerPos, range + 1);
+    if (locked && distanceXZ(locked.pos, this.playerPos) < range + 2) this.blade.yaw = Math.atan2(locked.pos.x - this.playerPos.x, locked.pos.z - this.playerPos.z);
+    this.phase('end');
+    const yaw = this.blade.yaw;
+    this.mage.perform('oath_strike', {
+      release: () => {
+        if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
+        const p = this.playerPos;
+        this.blow(power);
+        oathStrike(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, yaw, range, filled);
+        this.audio.cue('oath_strike', { at: p, gain: 0.7 + filled * 0.4 });
+        for (const enemy of enemiesInCone(this.enemies.all, p, yaw, range, halfAngle)) {
+          this.cutDown(enemy, power, 'heavy', 'oath');
+          if (blows > 0 && enemy.alive) this.enemies.react(enemy, _dir.set(Math.sin(yaw), 0, Math.cos(yaw)), 1 + filled * 2, 0, 0.4 + filled * 0.8);
+        }
+        this.clip(_a.set(p.x + Math.sin(yaw) * 2.4, p.y + 0.6, p.z + Math.cos(yaw) * 2.4), 1.8, power * 0.5);
+        this.shake(0.18 + filled * 0.3, 0.4);
+        this.combatKick(2 + filled * 3);
+        if (blows > 0) this.showPlayerStatus('OATH ANSWERED');
+        if (this.blade?.id === 'oath') this.endBlade();
+      },
+    });
+  }
+
+  // ---- Sunder --------------------------------------------------------------------------------------
+
+  private updateSunder(b: Running): void {
+    const p = this.playerPos;
+    const { windup, length, speed, halfWidth } = BLADES.sunder;
+    if (this.beat === 0 && b.t > 0.2) {
+      this.beat = 1;
+      sunderHeave(this.vfx.matter, p.x, p.y, p.z);
+    }
+    if (b.t < windup) return;
+    const ux = Math.sin(b.yaw);
+    const uz = Math.cos(b.yaw);
+    this.blow(BLADES.sunder.damage);
+    _a.set(p.x + ux, p.y + 0.6, p.z + uz);
+    _b.set(p.x + ux * length, this.world.heightAt(p.x + ux * length, p.z + uz * length) + 0.6, p.z + uz * length);
+    // A wave of stone: raised walls it cannot break stop it.
+    const shot = this.elements.launch('sunder', _a, _b, length / speed, halfWidth, 0, 'wave');
+    this.split = { t: 0, done: 0, yaw: b.yaw, x: p.x, z: p.z, shot };
+    this.audio.cue('sunder_split', { at: p });
+    this.feedback?.impact('heavy', p);
+    this.shake(0.55, 0.6);
+    this.combatKick(5);
+    this.endBlade();
+  }
+
+  /** The split runs on after the blow, whatever the hero does next. */
+  private updateSplit(dt: number): void {
+    const s = this.split;
+    if (!s) return;
+    const { length, speed, halfWidth, damage } = BLADES.sunder;
+    if (!this.pilgrim || this.mode !== 'playing') {
+      this.split = null;
+      return;
+    }
+    s.t += dt;
+    const ux = Math.sin(s.yaw);
+    const uz = Math.cos(s.yaw);
+    const steps = 10;
+    while (s.done < steps) {
+      const d0 = 1.1 + ((length - 1.1) * s.done) / steps;
+      const d1 = 1.1 + ((length - 1.1) * (s.done + 1)) / steps;
+      if (s.t * speed < d0 - 1.1) return;
+      if (this.elements.at(s.shot, d0 - 1) <= 0) break;
+      const u = s.done / (steps - 1);
+      const x = s.x + ux * d1;
+      const z = s.z + uz * d1;
+      sunderBreak(this.vfx.matter, x, this.world.heightAt(x, z), z, s.yaw, u, s.done === 0);
+      const seg = [{ x: s.x + ux * d0, z: s.z + uz * d0 }, { x, z }];
+      this.world.damageDestructionPath(seg, 0.75, this.pilgrim.stats.spellPower * damage * 0.7, { heavy: true, color: 0xb59a78, cutDepth: 0.75, spare: this.footing() });
+      _a.set(seg[0].x, 0, seg[0].z);
+      _b.set(x, 0, z);
+      for (const enemy of this.enemies.enemiesAlongLine(_a, _b, halfWidth)) {
+        if (this.struck.has(enemy.id) || enemy.airHeight > 2.5) continue;
+        this.struck.add(enemy.id);
+        this.cutDown(enemy, damage, 'heavy', 'sunder');
+      }
+      s.done++;
+    }
+    this.split = null;
+  }
+
+  // ---- Rallying Light -------------------------------------------------------------------------------
+
+  private rallyUp(): void {
+    const p = this.playerPos;
+    this.rallyTimer = BLADES.rally.seconds;
+    this.mage.root.updateMatrixWorld(true);
+    const tip = this.mage.rig?.tip?.getWorldPosition(_a) ?? _a.set(p.x, p.y + 2.4, p.z);
+    rallyRise(this.vfx.matter, tip, p.x, p.y, p.z);
+    this.audio.cue('rally_light', { at: p });
+    this.showPlayerStatus('RALLYING LIGHT · 8 s');
+    this.fireHint('rally', 'For 8 s light hits do not interrupt you, and every blow you land adds a little shield.', 4800);
+  }
+
+  private updateRally(dt: number): void {
+    if (this.rallyTimer <= 0) return;
+    this.rallyTimer = Math.max(0, this.rallyTimer - dt);
+    this.gleam -= dt;
+    if (this.gleam > 0) return;
+    this.gleam = 0.05;
+    const tip = this.mage.rig?.tip;
+    if (tip?.parent) rallyGleam(this.vfx.matter, tip.getWorldPosition(_a), tip.parent.getWorldPosition(_b));
+  }
+
+  private gleam = 0;
+
+  protected override steadyFooting(): boolean {
+    return this.rallyTimer > 0;
+  }
+
+  protected override applyHit(enemy: Enemy, amount: number, crit: boolean, source: string, weight: HitWeight): boolean {
+    const killed = super.applyHit(enemy, amount, crit, source, weight);
+    const pilgrim = this.pilgrim;
+    if (this.rallyTimer > 0 && pilgrim && !source.startsWith('reaction:')) {
+      const { perBlow, cap } = BLADES.rally;
+      if (pilgrim.addShield(pilgrim.stats.maxHp * perBlow, pilgrim.stats.maxHp * cap, this.rallyTimer + 1.5) > 0) {
+        rallyGain(this.vfx.matter, this.playerPos.x, this.playerPos.y, this.playerPos.z, this.playerFacing);
+        this.ui.updateVitals(pilgrim, true);
+      }
+    }
+    return killed;
+  }
+
+  // ---- what reaches the hero --------------------------------------------------------------------------
+
+  protected override onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {
+    const b = this.blade;
+    if (b && this.pilgrim && this.mode === 'playing') {
+      if (b.id === 'stillwater' && b.phase === 'hold' && this.still.take(amount, this.elapsed)) {
+        if (this.lastBlade) this.lastBlade.taken++;
+        this.answerStill(source, attacker);
+        return;
+      }
+      // The answer is already on its way.
+      if (b.id === 'stillwater' && b.phase === 'end') return;
+      if (b.id === 'oath' && b.phase === 'hold' && this.oath.take(amount, this.elapsed)) {
+        const p = this.playerPos;
+        const at = attacker?.alive ? attacker.pos : source;
+        if (distanceXZ(at, p) > 0.3) b.yaw = Math.atan2(at.x - p.x, at.z - p.z);
+        if (this.lastBlade) this.lastBlade.taken++;
+        const filled = Math.min(1, this.oath.held / (this.pilgrim.stats.maxHp * BLADES.oath.full));
+        oathTake(this.vfx.matter, p.x, p.y, p.z, b.yaw, filled);
+        this.audio.cue('oath_take', { at: p });
+        this.shake(0.12 + filled * 0.14, 0.2);
+        this.showPlayerStatus('HELD');
+        this.combatTimer = Math.max(this.combatTimer, 3);
+        return;
+      }
+      if (b.id === 'shieldrush' && b.phase === 'move' && this.shieldWorn) {
+        const at = attacker?.alive ? attacker.pos : source;
+        if (fromFront(this.playerPos.x, this.playerPos.z, b.yaw, at.x, at.z)) {
+          this.stopShot(_b.set(this.playerPos.x + Math.sin(b.yaw) * 0.8, this.playerPos.y + 1.1, this.playerPos.z + Math.cos(b.yaw) * 0.8), b.yaw, 1);
+          return;
+        }
+      }
+    }
+    super.onPlayerHit(amount, heavy, source, attacker);
+  }
+
+  // ---- the hero meanwhile ---------------------------------------------------------------------------------
+
+  protected override speedScale(): number {
+    return super.speedScale() * (this.blade?.id === 'reed' ? BLADES.reed.speed : 1);
+  }
+
+  protected override holdsFacing(): boolean {
+    return this.blade !== null || super.holdsFacing();
+  }
+
+  protected override updateFacing(dt: number): void {
+    super.updateFacing(dt);
+    if (!this.blade) return;
+    this.playerFacing = this.blade.yaw;
+    this.mage.setFacing(this.blade.yaw, false);
+  }
+
+  protected override tryBasicAttack(): boolean {
+    return this.blade ? false : super.tryBasicAttack();
+  }
+
+  protected override performEvade(dirX?: number, dirZ?: number): boolean {
+    if (this.blade && this.blade.id !== 'reed') return false;
+    const gone = super.performEvade(dirX, dirZ);
+    // A flurry can be left at any time; its last cut goes with it.
+    if (gone) this.endBlade();
+    return gone;
+  }
+
+  protected override performParry(): void {
+    if (this.blade) return;
+    super.performParry();
+  }
+
+  protected override jump(): void {
+    if (!this.blade) super.jump();
+  }
+
+  protected resetBladeArts(): void {
+    this.dropBlade();
+    this.split = null;
+    this.rallyTimer = 0;
+    this.reedHeld = 0;
+    this.lastBlade = null;
+  }
+
+  /** Harness surface (`__aurelith.blades`). */
+  debugBlades(): {
+    state: () => { running: { id: string; phase: string; t: number; yaw: number } | null; last: BladeRecord | null; rally: number; shield: number; reedCuts: number; carrying: number | null; open: boolean; splitting: boolean };
+    /** Land a blow on the hero now, from (x, z) or from an enemy. */
+    strikeHero: (amount: number, x: number, z: number, enemyId?: number) => void;
+  } {
+    return {
+      state: () => ({
+        running: this.blade ? { ...this.blade } : null,
+        last: this.lastBlade ? { ...this.lastBlade } : null,
+        rally: this.rallyTimer,
+        shield: this.pilgrim?.shield ?? 0,
+        reedCuts: this.flurry.cuts,
+        carrying: this.carried?.id ?? null,
+        open: this.mage.action.id === 'flashcut_miss' && !this.mage.action.cancelable,
+        splitting: this.split !== null,
+      }),
+      strikeHero: (amount, x, z, enemyId) => {
+        const enemy = this.enemies.all.find((e) => e.id === enemyId && e.alive);
+        this.onPlayerHit(amount, false, new THREE.Vector3(x, this.playerPos.y + 1, z), enemy);
+      },
+    };
+  }
+}
+
+function turnToward(from: number, to: number, most: number): number {
+  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return from + THREE.MathUtils.clamp(d, -most, most);
+}

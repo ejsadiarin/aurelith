@@ -745,6 +745,12 @@ export class InputController extends SkillShots {
     if (this.cleave.armed && !this.cleave.drawing) this.cancelCleave();
     // Casting an art ends an attack-move chase but keeps the mark (#31).
     this.stopChase('cast');
+    // #83: Reed Storm lasts as long as its key is down, in every cast mode.
+    if (art === 'reed') {
+      if (this.aiming) this.cancelAim();
+      this.castSpell(art);
+      return;
+    }
     if (this.clickCast) {
       // #54: the key arms the preview; the same key again puts it away. Self
       // arts with nothing to aim or charge fire at once.

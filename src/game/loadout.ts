@@ -4,7 +4,7 @@
  * Constellation's Loadout tab or the Training Grounds picker and saved with the
  * journey (save v9; a six-art v6–v8 loadout migrates). Pure data, unit-tested.
  */
-import type { WeaponFamily } from './builds';
+import { ART_REQUIREMENT, FAMILY, weaponAllows, type WeaponFamily } from './builds';
 import type { SpellId } from './types';
 
 /** Ability categories: skills on Q–C, buffs on 1–3, the dash step, the Ultimate. */
@@ -36,13 +36,23 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   requiem: 'ultimate',
   // #77: last, so the pool's order (and the slots refilled from it) stays as it was.
   bastion: 'skill',
+  // #83: appended for the same reason.
+  flashcut: 'skill',
+  stillwater: 'skill',
+  petal: 'skill',
+  reed: 'skill',
+  shieldrush: 'skill',
+  oath: 'skill',
+  sunder: 'skill',
+  rally: 'buff',
 };
 
 export type SkillArt = Extract<
   SpellId,
   'starfall' | 'nova' | 'beam' | 'zoltraak' | 'purple' | 'rasengan' | 'cleave' | 'thunder' | 'moonfang' | 'hundredfold' | 'cannon' | 'dawnbringer' | 'chains' | 'legion' | 'gravity' | 'bastion'
+  | 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder'
 >;
-export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona'>;
+export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona' | 'rally'>;
 /** Anything that can sit in a slot. */
 export type LoadoutArt = SkillArt | BuffArt;
 /** A slot may be left empty (#85): a weapon with few arts. */
@@ -151,16 +161,35 @@ function bar(skills: SkillArt[], buffs: BuffArt[]): readonly LoadoutSlot[] {
 }
 
 const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
-  katana: bar(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
-  longsword: bar(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
-  twinblades: bar(['hundredfold', 'cleave', 'moonfang'], ['corona', 'breath']),
-  greataxe: bar(['cleave', 'moonfang', 'hundredfold'], ['corona', 'breath']),
-  spear: bar(['moonfang', 'hundredfold', 'cleave'], ['breath', 'corona']),
+  katana: bar(['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold'], ['breath', 'corona']),
+  longsword: bar(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang'], ['rally', 'breath', 'corona']),
+  twinblades: bar(['hundredfold', 'cleave', 'moonfang'], ['corona']),
+  greataxe: bar(['cleave', 'moonfang'], ['corona']),
+  spear: bar(['moonfang', 'cleave'], ['breath', 'corona']),
   staff: bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend']),
   wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'legion'], ['ward', 'mend']),
   runehands: bar(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend']),
   bow: bar([], []),
 };
+
+/** The bars blades started with before they had skills of their own (#83). */
+const FORMER_LOADOUT: Partial<Record<WeaponFamily, readonly LoadoutSlot[]>> = {
+  katana: bar(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
+  longsword: bar(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
+};
+
+/**
+ * #83: a saved bar in the hands of `family`. One never touched since the old
+ * default takes the new one; otherwise only blade arts this blade no longer
+ * knows leave it, and their keys stay empty.
+ */
+export function loadoutFor(family: WeaponFamily, raw: unknown): LoadoutSlot[] {
+  const loadout = sanitizeLoadout(raw);
+  const former = FORMER_LOADOUT[family];
+  if (former && loadout.every((art, i) => art === former[i])) return defaultLoadout(family);
+  if (!FAMILY[family].blade) return loadout;
+  return loadout.map((art) => (art && ART_REQUIREMENT[art].kind === 'blade' && !weaponAllows(art, family) ? null : art));
+}
 
 export function defaultLoadout(family: WeaponFamily): LoadoutSlot[] {
   return [...FAMILY_LOADOUT[family]];

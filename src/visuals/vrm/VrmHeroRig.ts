@@ -17,6 +17,7 @@ import { FootIk, type GroundSampler } from '../hero/FootIk';
 import { KIT_WEAPON, type HeroBody, type RigInput } from '../hero/HeroRig';
 import type { WeaponFamily } from '../../game/builds';
 import { buildArms, showArms, type Arms } from '../hero/procedural/Arms';
+import { ScabbardHold } from '../hero/ScabbardHold';
 import { WeaponPose } from '../hero/WeaponPose';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import type { KitContext } from '../hero/procedural/Gear';
@@ -55,6 +56,7 @@ export class VrmHeroRig implements HeroBody {
   private readonly arms: Arms;
   private readonly upright = new UprightHold();
   private readonly weaponPose: WeaponPose;
+  private readonly scabbard = new ScabbardHold();
   private family: WeaponFamily = 'staff';
   private readonly cel = new CelKit();
   private cape: SpringCloth | null = null;
@@ -150,6 +152,7 @@ export class VrmHeroRig implements HeroBody {
     const arm = this.arms.families[this.family];
     this.weaponPose.arms(dt, arm.twoHand, swing, this.graph, input.speed, this.root);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
+    this.scabbard.update(dt, arm, swing);
     this.root.updateWorldMatrix(true, true);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
     this.vrm.nodeConstraintManager?.update();

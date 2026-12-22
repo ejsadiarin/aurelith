@@ -747,14 +747,15 @@ export class EncounterDirector extends TidalStance {
       source: source.clone(),
     });
     this.combatTimer = 6;
-    this.hurtTimer = 0.45;
+    const steady = this.steadyFooting();
+    if (!steady) this.hurtTimer = 0.45;
     // Heavy blows that take a real chunk knock the pilgrim down (i-frames while
     // down, root-locked until the get-up); everything else flinches away from
     // the source (#12).
     if (heavy && !result.died && result.actual >= this.pilgrim.stats.maxHp * 0.18) {
       this.mage.knockdown(source);
       this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.9);
-    } else {
+    } else if (!steady) {
       this.mage.hurt(source);
     }
     this.audio.hurt();
@@ -769,6 +770,11 @@ export class EncounterDirector extends TidalStance {
     if (result.died) {
       this.handlePlayerDeath(source);
     }
+  }
+
+  /** #83 Rallying Light: light blows hurt but do not move the hero. */
+  protected steadyFooting(): boolean {
+    return false;
   }
 
   protected handlePlayerDeath(source: THREE.Vector3): void {

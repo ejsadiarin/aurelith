@@ -22,7 +22,7 @@ import type { SpellId } from '../game/types';
 import { PATH_POINTS, type AimPath } from '../visuals/AimPreview';
 import { LAYER } from '../physics/Physics';
 import { COVER } from '../combat/elements/CoverField';
-import { UltimateArts } from './UltimateArts';
+import { BladeArts } from './BladeArts';
 
 
 interface AimingState {
@@ -60,7 +60,7 @@ const _wall: WallPlan = { x: 0, z: 0, dirX: 0, dirZ: 1, width: 0 };
  * Charge arts keep hold-to-charge and their preview grows with the charge.
  * Settings → Controls → Cast mode → Quick cast restores cast-on-press.
  */
-export class SkillShots extends UltimateArts {
+export class SkillShots extends BladeArts {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
   private readonly aimInput: AimInput = {
@@ -329,7 +329,7 @@ export class SkillShots extends UltimateArts {
     input.ratio = ratio;
     input.novaScale = this.pilgrim?.stats.novaScale ?? 1;
     const aim = resolveAim(spell, input, this.aimResult);
-    if (spell === 'step' && aim.length > 0) {
+    if ((spell === 'step' || spell === 'flashcut' || spell === 'shieldrush') && aim.length > 0) {
       const y = this.playerPos.y + 0.9;
       _from.set(this.playerPos.x, y, this.playerPos.z);
       _to.set(aim.pointX, y, aim.pointZ);
