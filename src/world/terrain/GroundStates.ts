@@ -212,6 +212,6 @@ export const GROUND_COLOR = /* glsl */ `
 `;
 
 export const GROUND_ROUGHNESS = /* glsl */ `
-  roughnessFactor = mix(roughnessFactor, 0.05, gWet * gWet);
+  roughnessFactor = mix(roughnessFactor, 0.17, gWet * gWet);
   roughnessFactor = mix(roughnessFactor, 0.16, gIce);
 `;
