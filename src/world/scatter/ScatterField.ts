@@ -1,4 +1,5 @@
 import { withLeaves } from '../foliage';
+import { connectedParts } from './parts';
 import * as THREE from 'three';
 import { LAYER, type Physics, type Rapier } from '../../physics/Physics';
 import type { Interior, SliceField } from '../../destruction/SliceField';
@@ -536,54 +537,26 @@ export class ScatterField implements ScatterDamage {
     const bark1 = new THREE.Color(PAL.barkDeep);
     const pos = model.positions;
     const paint = model.paint;
-    const tris = pos.length / 9;
-    // Union triangles that share a vertex position.
-    const parent = new Int32Array(tris);
-    for (let t = 0; t < tris; t++) parent[t] = t;
-    const find = (a: number): number => {
-      while (parent[a] !== a) a = parent[a] = parent[parent[a]];
-      return a;
-    };
-    const owner = new Map<string, number>();
-    for (let t = 0; t < tris; t++) {
-      for (let k = 0; k < 3; k++) {
-        const o = (t * 3 + k) * 3;
-        const key = `${Math.round(pos[o] * 500)},${Math.round(pos[o + 1] * 500)},${Math.round(pos[o + 2] * 500)}`;
-        const other = owner.get(key);
-        if (other === undefined) owner.set(key, t);
-        else parent[find(t)] = find(other);
-      }
-    }
-    const groups = new Map<number, number[]>();
-    for (let t = 0; t < tris; t++) {
-      const root = find(t);
-      let list = groups.get(root);
-      if (!list) groups.set(root, (list = []));
-      list.push(t);
-    }
+    const { order, parts } = connectedParts(pos);
     const positions = new Float32Array(pos.length);
     const colors = new Float32Array(pos.length);
-    const parts: number[] = [0];
     let v = 0;
-    for (const list of groups.values()) {
-      for (const t of list) {
-        for (let k = 0; k < 3; k++) {
-          const src = t * 3 + k;
-          positions.set(pos.subarray(src * 3, src * 3 + 3), v * 3);
-          const shade = paint[src * 4] / 255;
-          const ramp = paint[src * 4 + 1];
-          if (ramp === RAMP_FOLIAGE) _c.copy(tint).multiplyScalar(1.3 - shade * 0.84);
-          else if (ramp === RAMP_BARK) _c.copy(bark0).lerp(bark1, shade);
-          else _c.copy(tint).multiplyScalar(1.16 - shade * 0.56);
-          colors[v * 3] = _c.r;
-          colors[v * 3 + 1] = _c.g;
-          colors[v * 3 + 2] = _c.b;
-          v++;
-        }
+    for (const t of order) {
+      for (let k = 0; k < 3; k++) {
+        const src = t * 3 + k;
+        positions.set(pos.subarray(src * 3, src * 3 + 3), v * 3);
+        const shade = paint[src * 4] / 255;
+        const ramp = paint[src * 4 + 1];
+        if (ramp === RAMP_FOLIAGE) _c.copy(tint).multiplyScalar(1.3 - shade * 0.84);
+        else if (ramp === RAMP_BARK) _c.copy(bark0).lerp(bark1, shade);
+        else _c.copy(tint).multiplyScalar(1.16 - shade * 0.56);
+        colors[v * 3] = _c.r;
+        colors[v * 3 + 1] = _c.g;
+        colors[v * 3 + 2] = _c.b;
+        v++;
       }
-      parts.push(v);
     }
-    return { positions, colors, parts: Int32Array.from(parts) };
+    return { positions, colors, parts };
   }
 
   /* Damage ---------------------------------------------------------------- */
