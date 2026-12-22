@@ -640,7 +640,6 @@ export class BladeArts extends UltimateArts {
     const shot = this.elements.launch('sunder', _a, _b, length / speed, halfWidth, 0, 'wave');
     this.split = { t: 0, done: 0, yaw: b.yaw, x: p.x, z: p.z, shot };
     this.audio.cue('sunder_split', { at: p });
-    this.feedback?.impact('heavy', p);
     this.shake(0.55, 0.6);
     this.combatKick(5);
     this.endBlade();

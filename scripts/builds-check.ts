@@ -188,10 +188,10 @@ async function main(): Promise<void> {
     await debug(page, `__a.builds.equip('spare-longsword')`);
     await step(page, 4);
     check((await build(page)).family === 'longsword', 'the longsword equips from the bag');
-    // #85: a weapon never held before brings its own bar, Cleave on Q.
-    await press(page, 'q');
-    check(await armed(page), 'with a longsword the bar changes and Q arms Cleave', (await build(page)).loadout.join(','));
-    await press(page, 'q');
+    // #85: a weapon never held before brings its own bar, Cleave on F.
+    await press(page, 'f');
+    check(await armed(page), 'with a longsword the bar changes and F arms Cleave', (await build(page)).loadout.join(','));
+    await press(page, 'f');
     const shield = await debug<string>(page, `__a.builds.give('offhand')`);
     await debug(page, `__a.builds.equip('${shield}')`);
     check((await build(page)).equipped.offhand?.id === shield, 'a shield goes on beside a longsword');

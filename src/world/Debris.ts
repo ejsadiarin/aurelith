@@ -221,7 +221,9 @@ export class DebrisField {
       piece.spin.set((Math.random() - 0.5) * 15, (Math.random() - 0.5) * 15, (Math.random() - 0.5) * 15);
       const s = size * (0.38 + Math.random() * 0.95);
       const [lx, ly, lz] = material.shape;
-      const long = Math.random() < Math.max(splinter, material.splinterBias) ? 1.7 + Math.random() * 1.6 : 0.82 + Math.random() * 0.5;
+      const stretched = Math.random() < Math.max(splinter, material.splinterBias);
+      // Wood splits into long splinters; stone and earth break into clods and flat shards.
+      const long = !stretched ? 0.82 + Math.random() * 0.5 : material.mesh === 'rock' ? 1.2 + Math.random() * 0.4 : 1.7 + Math.random() * 1.6;
       const jitter = (): number => 0.75 + Math.random() * 0.5;
       piece.scale.set(s * lx * long * (material.mesh === 'rock' ? 1 : 0.6), s * ly * jitter(), s * lz * jitter());
       piece.age = 0;
