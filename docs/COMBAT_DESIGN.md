@@ -26,8 +26,10 @@ weaves, waits and punishes.
 - **Mastery, not class level.** Using a family levels that family. Better weapons and later arts ask for mastery, so
   anyone can become anything by playing it.
 - **Swapping:** any time out of combat. Two saved builds; no swapping mid-fight.
-- **Sandbox and Training Grounds lock nothing** (owner's rule): every weapon, off-hand and robe is there to put on, mastery counts as full, and
-  any art can be slotted and cast whatever you hold. Builds swap at any time there.
+- **Sandbox and Training Grounds give everything** (owner, 2026-12-22, #85): every weapon and piece of gear, every element, full mastery,
+  swapping at any time. The held weapon still decides the arts: no blade arts with a staff, no spells with a blade.
+- **Basic attacks are simple** (#86): 3–4 swings for variety, equal damage each, no combo, no finisher; blades swing faster.
+- **One evade on Shift** (#87): a flicker with magic, a roll or a smoke dash with blades; the same distance for all; no double-tap.
 - Armour weight: light = 2 dodges and quick; medium = balanced; heavy = 1 dodge, slower, small hits don't interrupt you.
 
 ## 2. Weapon families

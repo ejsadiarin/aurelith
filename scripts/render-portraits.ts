@@ -51,7 +51,7 @@ async function main(): Promise<void> {
     for (const shot of SHOTS.filter((s) => !only || s.file === only)) {
       const [w, h] = shot.kind === 'bust' ? [640, 640] : [480, 780];
       const page = await browser.newPage({ viewport: { width: w, height: h } });
-      await page.goto(`${base}/hero-lab.html?hero=${shot.hero}&class=${shot.classId}&bg=${encodeURIComponent(BACKDROP)}${vrm ? '&rig=vrm' : ''}`);
+      await page.goto(`${base}/hero-lab.html?hero=${shot.hero}&class=${shot.classId}&bg=${encodeURIComponent(BACKDROP)}${vrm ? '&rig=vrm' : '&rig=classic'}`);
       await page.waitForFunction(() => (window as unknown as { __lab?: { ready: boolean } }).__lab?.ready === true, null, {
         timeout: 180_000,
       });

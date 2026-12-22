@@ -220,7 +220,7 @@ export class Game extends SettingsLayer {
     this.pilgrim = new Pilgrim(save, classId, heroId, sandbox);
     this.pilgrim.muted = this.preferredMuted;
     this.mage.setHero(this.pilgrim.heroId);
-    this.mage.setClass(this.pilgrim.classId);
+    this.mage.setWeapon(this.pilgrim.family, this.pilgrim.equipped.offhand?.weight !== undefined);
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setLoadout(this.pilgrim.loadout);
     this.ui.setUltimate(this.pilgrim.ultimate);

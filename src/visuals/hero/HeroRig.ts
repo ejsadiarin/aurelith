@@ -6,6 +6,7 @@
  *
  * Origin at the feet, facing +Z.
  */
+import type { WeaponFamily } from '../../game/builds';
 import * as THREE from 'three';
 import type { ClassId, HeroId } from '../../game/types';
 import { AnimGraph, type GraphInput } from './AnimGraph';
@@ -77,7 +78,8 @@ export interface HeroBody {
   readonly springMs: number;
   /** Expressions, on the rigs that have a face to move (debug API). */
   readonly faceState?: Record<string, number | string>;
-  setClass(classId: ClassId): void;
+  /** The kit, plus the weapon family and shield actually worn (#88). */
+  setClass(classId: ClassId, family?: WeaponFamily, shield?: boolean): void;
   setGround(sampler: GroundSampler | null): void;
   update(dt: number, input: RigInput): void;
   resetSprings(): void;

@@ -893,7 +893,7 @@ export class EncounterDirector extends TidalStance {
     this.cancelAim();
     this.cancelCleave();
     if (this.tidalTimer > 0 && !pilgrim.abilityUnlocked('breath')) this.exitTidal('released');
-    this.mage.setClass(pilgrim.classId);
+    this.mage.setWeapon(pilgrim.family, pilgrim.equipped.offhand?.weight !== undefined);
     this.ui.refreshBuild();
     this.ui.updateBadges();
     this.ui.updateVitals(pilgrim, this.inCombat);

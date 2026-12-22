@@ -107,10 +107,10 @@ async function main(): Promise<void> {
       page.on('request', (request) => {
         if (/\.vrm|three-vrm|models\/vrm/.test(request.url())) wanted.push(request.url());
       });
-      await training(page, url, 'class=mage');
+      await training(page, url, 'class=mage&rig=classic');
       const h = await hero(page);
-      if (wanted.length === 0 && h.skinned && !h.vrm) ok('the default rig requests no VRM file or three-vrm chunk');
-      else fail(`default rig: vrm ${h.vrm}, requested ${wanted.join(', ') || 'nothing'}`);
+      if (wanted.length === 0 && h.skinned && !h.vrm) ok('?rig=classic requests no VRM file or three-vrm chunk');
+      else fail(`classic rig: vrm ${h.vrm}, requested ${wanted.join(', ') || 'nothing'}`);
       await page.close();
     }
 
@@ -258,7 +258,7 @@ async function main(): Promise<void> {
       ];
       for (const who of HEROES) {
         const tiles: Buffer[] = [];
-        for (const rig of ['', 'rig=vrm']) {
+        for (const rig of ['rig=classic', 'rig=vrm']) {
           const page = await browser.newPage({ viewport: { width: 640, height: 720 } });
           await training(page, url, `hero=${who}&class=mage&${rig}`);
           await hideUi(page);
@@ -387,9 +387,9 @@ async function main(): Promise<void> {
         await page.close();
         return { fps: 1000 / perf.p50, p95: perf.p95, draw: perf.drawCalls };
       };
-      const a = await measure('');
+      const a = await measure('rig=classic');
       const b = await measure('rig=vrm');
-      const a2 = await measure('');
+      const a2 = await measure('rig=classic');
       const b2 = await measure('rig=vrm');
       const show = (m: { fps: number; p95: number; draw: number }): string => `${m.fps.toFixed(0)} fps (p95 ${m.p95.toFixed(1)} ms, ${m.draw} draws)`;
       ok(`start of the valley, 1440×900: current ${show(a)} / ${show(a2)} · VRM ${show(b)} / ${show(b2)}`);

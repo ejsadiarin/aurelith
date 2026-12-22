@@ -1,6 +1,6 @@
 /**
- * `?rig=vrm` (#75): the anime VRM heroes, until they reach parity and become
- * the default. `?vrm=<path>` also swaps in one same-origin `.vrm` for the
+ * The anime VRM heroes (#75) are the default; `?rig=classic` plays the older
+ * heroes. `?vrm=<path>` swaps in one same-origin `.vrm` for the
  * selected heroes, to review a fresh VRoid Studio export without a build.
  */
 function param(name: string): string | null {
@@ -8,7 +8,7 @@ function param(name: string): string | null {
 }
 
 export function vrmRigRequested(): boolean {
-  return param('rig') === 'vrm' || param('vrm') !== null;
+  return param('rig') !== 'classic';
 }
 
 /** A same-origin `.vrm` path to review, or null. */

@@ -25,6 +25,7 @@ import { FallbackHero } from './hero/procedural/FallbackHero';
 import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
 import { vrmRigRequested } from './vrm/flag';
+import { FAMILY, type WeaponFamily } from '../game/builds';
 
 export interface MageMotion {
   speed: number;
@@ -118,6 +119,9 @@ export class Mage {
   private ground: GroundSampler | null = null;
   private hero: HeroId = 'seraphine';
   private classId: ClassId = 'mage';
+  /** #88: the weapon family in hand (`runehands`: none) and whether a shield is worn. */
+  private family: WeaponFamily = 'staff';
+  private shield = false;
 
   private currentFacing = 0;
   private targetFacing = 0;
@@ -254,7 +258,14 @@ export class Mage {
   /** Swap the visible class kit. Safe at any point in the model lifecycle. */
   setClass(classId: ClassId): void {
     if (!CLASS_IDS.includes(classId)) return;
-    this.classId = classId;
+    this.setWeapon(classId === 'mage' ? 'staff' : classId === 'warrior' ? 'longsword' : 'bow', classId === 'warrior');
+  }
+
+  /** #88: what is held decides the models, the hold and the attacks. */
+  setWeapon(family: WeaponFamily, shield = false): void {
+    this.family = family;
+    this.shield = shield;
+    this.classId = FAMILY[family].kit;
     this.applyLook();
   }
 
@@ -583,7 +594,7 @@ export class Mage {
       const rig = this.rigs[hero];
       if (!rig) continue;
       rig.root.visible = hero === this.hero;
-      if (hero === this.hero) rig.setClass(this.classId);
+      if (hero === this.hero) rig.setClass(this.classId, this.family, this.shield);
     }
     this.fallback?.setLook(this.hero, this.classId);
     this.mountFocus();
