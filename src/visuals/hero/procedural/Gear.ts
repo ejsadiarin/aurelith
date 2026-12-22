@@ -21,7 +21,7 @@ export interface KitContext {
   model: THREE.Object3D;
 }
 
-/** A held item eased toward upright in character space (staff, bow). */
+/** A held item eased toward a carry angle in character space (staff, bow, long weapons). */
 export interface Upright {
   object: THREE.Object3D;
   /** Bind-pose local rotation in the hand. */
@@ -32,13 +32,9 @@ export interface Upright {
   weight: number;
 }
 
+/** A kit's clothing and armour; what the hands hold is `Arms.ts` (#88). */
 export interface ClassKit {
   objects: THREE.Object3D[];
-  upright?: Upright;
-  /** Spell origin (`Mage.staffOrb` parent). */
-  focus: THREE.Object3D;
-  /** Weapon tip for smears (#12); its parent's origin is the grip. */
-  tip?: THREE.Object3D;
   /** Spring cloths: the cape and the class accessory (#13). */
   cloths: CapeSpec[];
 }
@@ -265,6 +261,195 @@ export function buildBow(m: HeroMaterials): { group: THREE.Group; focus: THREE.O
   return { group: wrapper, focus };
 }
 
+/* ------------------------------------------------------------------ */
+/* Weapon families (#88). All lie along +Y with the right hand at the   */
+/* origin, flat in XY; −X is the knuckle side, where a lone edge goes. */
+/* ------------------------------------------------------------------ */
+
+export interface Weapon {
+  group: THREE.Group;
+  focus: THREE.Object3D;
+  tip: THREE.Object3D;
+}
+
+function weapon(name: string, focusY: number, tipY: number, tipX = 0): Weapon {
+  const group = new THREE.Group();
+  group.name = name;
+  const focus = new THREE.Object3D();
+  focus.name = `${name}-focus`;
+  focus.position.y = focusY;
+  const tip = new THREE.Object3D();
+  tip.name = `${name}-tip`;
+  tip.position.set(tipX, tipY, 0);
+  group.add(focus, tip);
+  return { group, focus, tip };
+}
+
+function part(group: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material, y = 0, x = 0, z = 0, shadow = true): THREE.Mesh {
+  const m = mesh(geometry, material, shadow);
+  m.position.set(x, y, z);
+  group.add(m);
+  return m;
+}
+
+/** A flat forged plate from an outline in XY, centred on Z. */
+function plate(shape: THREE.Shape, depth: number, bevel: number): THREE.ExtrudeGeometry {
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.7, bevelSegments: 1, curveSegments: 14 });
+  geometry.translate(0, 0, -depth / 2);
+  return geometry;
+}
+
+function outline(points: ReadonlyArray<readonly [number, number]>): THREE.Shape {
+  return new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+}
+
+/** Night-steel katana: a slim single edge sweeping back, small oval guard, wrapped two-hand grip. */
+export function buildKatana(m: HeroMaterials): Weapon {
+  const w = weapon('katana', 0.14, 0.93, 0.07);
+  const g = w.group;
+  part(g, new THREE.CylinderGeometry(0.016, 0.017, 0.29, 8), m.wineDeep, -0.055);
+  for (let i = 0; i < 6; i++) {
+    for (const z of [-1, 1]) {
+      const knot = part(g, new THREE.OctahedronGeometry(0.011, 0), m.goldBright, -0.18 + i * 0.045, 0, z * 0.015, false);
+      knot.scale.set(0.8, 1.3, 0.4);
+    }
+  }
+  part(g, new THREE.CylinderGeometry(0.02, 0.019, 0.03, 8), m.steelDark, -0.212);
+  const guard = part(g, new THREE.CylinderGeometry(0.047, 0.047, 0.011, 18), m.steelDark, 0.097);
+  guard.scale.set(1, 1, 0.72);
+  const rim = part(g, new THREE.TorusGeometry(0.046, 0.0045, 5, 20), m.gold, 0.097);
+  rim.rotation.x = Math.PI / 2;
+  rim.scale.set(1, 0.72, 1);
+  part(g, new THREE.BoxGeometry(0.038, 0.035, 0.014), m.gold, 0.12);
+  // Curve: the back (+X) and the edge (−X) sweep together toward +X.
+  const blade = new THREE.Shape();
+  blade.moveTo(-0.019, 0.125);
+  blade.lineTo(0.015, 0.125);
+  blade.quadraticCurveTo(0.014, 0.55, 0.08, 0.95);
+  blade.quadraticCurveTo(0.042, 0.92, 0.03, 0.855);
+  blade.quadraticCurveTo(-0.022, 0.52, -0.019, 0.125);
+  part(g, plate(blade, 0.006, 0.004), m.blade);
+  const spine = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0.007, 0.13, 0), new THREE.Vector3(0.006, 0.55, 0), new THREE.Vector3(0.063, 0.9, 0));
+  part(g, new THREE.TubeGeometry(spine, 16, 0.0062, 4, false), m.steelDark, 0, 0, 0, false);
+  return w;
+}
+
+/** One of the twin longswords: a waisted blade on a down-swept guard, violet-bound. */
+export function buildTwinBlade(m: HeroMaterials): Weapon {
+  const w = weapon('twinblade', 0.15, 0.93);
+  const g = w.group;
+  part(g, new THREE.CylinderGeometry(0.015, 0.017, 0.19, 7), m.plum);
+  const pommel = part(g, new THREE.ConeGeometry(0.024, 0.06, 6), m.gold, -0.12);
+  pommel.rotation.x = Math.PI;
+  for (const side of [-1, 1]) {
+    const quillon = part(g, new THREE.ConeGeometry(0.018, 0.13, 6), m.gold, 0.085, side * 0.055);
+    quillon.rotation.z = -side * 2.05;
+  }
+  part(g, new THREE.OctahedronGeometry(0.031, 0), m.steelDark, 0.105);
+  const blade = outline([[-0.026, 0.12], [0.026, 0.12], [0.02, 0.36], [0.036, 0.7], [0, 0.93], [-0.036, 0.7], [-0.02, 0.36]]);
+  part(g, plate(blade, 0.007, 0.005), m.blade);
+  part(g, new THREE.BoxGeometry(0.008, 0.52, 0.02), m.gold, 0.41, 0, 0, false);
+  return w;
+}
+
+/** Double-bitted war axe on a long ash haft, the right hand near its foot. */
+export function buildGreataxe(m: HeroMaterials): Weapon {
+  const w = weapon('greataxe', 0.9, 1.13);
+  const g = w.group;
+  part(g, new THREE.CylinderGeometry(0.022, 0.025, 1.36, 8), m.wood, 0.38);
+  part(g, new THREE.CylinderGeometry(0.0265, 0.0265, 0.22, 8), m.leather, 0.0);
+  part(g, new THREE.CylinderGeometry(0.0255, 0.0255, 0.14, 8), m.leather, 0.4);
+  for (const y of [-0.28, -0.13, 0.13, 0.32, 0.48, 0.72]) part(g, new THREE.CylinderGeometry(0.03, 0.03, 0.028, 8), m.gold, y);
+  const butt = part(g, new THREE.ConeGeometry(0.032, 0.1, 6), m.steelDark, -0.34);
+  butt.rotation.x = Math.PI;
+  part(g, new THREE.CylinderGeometry(0.043, 0.043, 0.2, 8), m.steelDark, 0.9);
+  for (const side of [-1, 1]) {
+    const bit = new THREE.Shape();
+    bit.moveTo(side * 0.03, 0.83);
+    bit.quadraticCurveTo(side * 0.13, 0.81, side * 0.2, 0.68);
+    bit.quadraticCurveTo(side * 0.34, 0.9, side * 0.2, 1.13);
+    bit.quadraticCurveTo(side * 0.13, 0.99, side * 0.03, 0.97);
+    bit.closePath();
+    part(g, plate(bit, 0.016, 0.008), m.steel);
+    const edge = new THREE.QuadraticBezierCurve3(new THREE.Vector3(side * 0.202, 0.69, 0), new THREE.Vector3(side * 0.335, 0.9, 0), new THREE.Vector3(side * 0.202, 1.12, 0));
+    part(g, new THREE.TubeGeometry(edge, 14, 0.011, 4, false), m.blade);
+    const gem = part(g, new THREE.OctahedronGeometry(0.026, 0), m.gold, 0.9, side * 0.085);
+    gem.scale.set(1.6, 0.8, 0.8);
+  }
+  part(g, new THREE.ConeGeometry(0.03, 0.17, 4), m.blade, 1.11);
+  return w;
+}
+
+/** Ash spear with a long leaf blade and a crimson tassel; the right hand a third from the butt. */
+export function buildSpear(m: HeroMaterials): Weapon {
+  const w = weapon('spear', 1.14, 1.55);
+  const g = w.group;
+  part(g, new THREE.CylinderGeometry(0.015, 0.018, 1.82, 8), m.wood, 0.28);
+  part(g, new THREE.CylinderGeometry(0.0205, 0.0205, 0.2, 8), m.leather, 0.0);
+  part(g, new THREE.CylinderGeometry(0.02, 0.02, 0.16, 8), m.leather, 0.38);
+  for (const y of [-0.6, -0.11, 0.11, 0.29, 0.47, 1.13]) part(g, new THREE.CylinderGeometry(0.023, 0.023, 0.025, 8), m.gold, y);
+  const butt = part(g, new THREE.ConeGeometry(0.024, 0.11, 6), m.steelDark, -0.68);
+  butt.rotation.x = Math.PI;
+  part(g, new THREE.ConeGeometry(0.055, 0.17, 9, 1, true), m.crimson, 1.08);
+  part(g, new THREE.CylinderGeometry(0.02, 0.026, 0.08, 8), m.gold, 1.18);
+  for (const side of [-1, 1]) {
+    const lug = part(g, new THREE.ConeGeometry(0.014, 0.09, 4), m.gold, 1.22, side * 0.045);
+    lug.rotation.z = -side * 1.15;
+  }
+  const leaf = new THREE.Shape();
+  leaf.moveTo(-0.016, 1.2);
+  leaf.lineTo(0.016, 1.2);
+  leaf.quadraticCurveTo(0.085, 1.33, 0, 1.57);
+  leaf.quadraticCurveTo(-0.085, 1.33, -0.016, 1.2);
+  part(g, plate(leaf, 0.01, 0.006), m.blade);
+  part(g, new THREE.BoxGeometry(0.008, 0.27, 0.025), m.steelDark, 1.34, 0, 0, false);
+  return w;
+}
+
+/** A short wand: gold claws round the crystal (the focus orb itself is the crystal). */
+export function buildWand(m: HeroMaterials): Weapon {
+  const w = weapon('wand', 0.48, 0.56);
+  const g = w.group;
+  part(g, new THREE.CylinderGeometry(0.017, 0.015, 0.16, 7), m.leather, -0.005);
+  part(g, new THREE.OctahedronGeometry(0.025, 0), m.gold, -0.1);
+  part(g, new THREE.CylinderGeometry(0.012, 0.018, 0.34, 7), m.wood, 0.245);
+  for (const y of [0.08, 0.4]) part(g, new THREE.CylinderGeometry(0.022, 0.022, 0.024, 8), m.gold, y);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU;
+    const claw = part(g, new THREE.ConeGeometry(0.01, 0.13, 4), m.goldBright, 0.455, Math.cos(a) * 0.034, Math.sin(a) * 0.034, false);
+    claw.rotation.set(Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3);
+  }
+  return w;
+}
+
+/**
+ * Runehands: a lit band round the wrist and a small sigil over the palm, in the
+ * grip's frame (+Z out of the palm, `along` the fingers' sign on X). Glow only:
+ * the materials are the focus crystal's own, so no new program.
+ */
+export function buildRuneBand(m: HeroMaterials, along: 1 | -1): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'rune-band';
+  const wrist = -along * 0.07;
+  for (const [dx, radius, tube, material] of [
+    [0, 0.058, 0.0065, m.aether],
+    [-along * 0.036, 0.066, 0.0035, m.aether],
+    [0, 0.06, 0.016, m.aetherGlowSoft],
+  ] as const) {
+    const ring = part(group, new THREE.TorusGeometry(radius, tube, 5, 26), material, 0, wrist + dx, -0.028, false);
+    ring.rotation.y = Math.PI / 2;
+    ring.receiveShadow = false;
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + Math.PI / 4;
+    const glyph = part(group, new THREE.OctahedronGeometry(0.012, 0), m.aether, Math.cos(a) * 0.086, wrist, -0.028 + Math.sin(a) * 0.086, false);
+    glyph.scale.set(1.8, 0.7, 0.7);
+  }
+  part(group, new THREE.TorusGeometry(0.042, 0.0036, 4, 26), m.aether, 0, 0, 0.018, false);
+  part(group, new THREE.OctahedronGeometry(0.014, 0), m.aether, 0, 0, 0.022, false);
+  return group;
+}
+
 export function buildQuiver(m: HeroMaterials): THREE.Group {
   const group = new THREE.Group();
   group.name = 'quiver';
@@ -461,7 +646,6 @@ export function buildClassKits(ctx: KitContext): ClassKits {
   const head = bones.get('Head');
   const chest = bones.get('spine_03');
   const pelvis = bones.get('pelvis');
-  const gripR = handGrip(ctx, 'r');
   const gripL = handGrip(ctx, 'l');
   const pHead = bonePos(ctx, 'Head');
   const pChest = bonePos(ctx, 'spine_03');
@@ -469,12 +653,6 @@ export function buildClassKits(ctx: KitContext): ClassKits {
   const pArmL = bonePos(ctx, 'upperarm_l');
   const pArmR = bonePos(ctx, 'upperarm_r');
   const shoulderSpan = pArmL.distanceTo(pArmR);
-  const fallback = new THREE.Object3D();
-
-  const placeInHand = (grip: Grip | null, object: THREE.Object3D, extra = new THREE.Quaternion()): void => {
-    if (!grip) return;
-    attach(grip.bone, object, grip.position, grip.quaternion.clone().multiply(extra));
-  };
 
   // Palm anchor for spell glows (left hand, slightly off the palm).
   const palm = new THREE.Object3D();
@@ -482,17 +660,7 @@ export function buildClassKits(ctx: KitContext): ClassKits {
   if (gripL) attach(gripL.bone, palm, gripL.position.clone().addScaledVector(gripL.palm, 0.03));
 
   // --- Dawnsworn (mage) -----------------------------------------------
-  const mage: ClassKit = { objects: [], focus: fallback, cloths: [] };
-  const staff = buildStaff(m);
-  placeInHand(gripR, staff.group);
-  mage.objects.push(staff.group);
-  mage.upright = {
-    object: staff.group,
-    rest: staff.group.quaternion.clone(),
-    target: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.14, 0, -0.1)),
-    weight: 0.85,
-  };
-  mage.focus = staff.focus;
+  const mage: ClassKit = { objects: [], cloths: [] };
   const skirt = buildSkirt(ctx, male ? m.wineDeep : m.plum, m.gold);
   if (skirt) mage.objects.push(skirt);
   if (pelvis) {
@@ -523,25 +691,7 @@ export function buildClassKits(ctx: KitContext): ClassKits {
   );
 
   // --- Sunblade (warrior) ---------------------------------------------
-  const warrior: ClassKit = { objects: [], focus: fallback, cloths: [] };
-  const sword = buildSword(m);
-  placeInHand(gripR, sword.group);
-  warrior.objects.push(sword.group);
-  warrior.focus = sword.focus;
-  warrior.tip = sword.tip;
-  const lowerArmL = bones.get('lowerarm_l');
-  if (lowerArmL && gripL) {
-    const shield = buildShield(m);
-    const elbow = bonePos(ctx, 'lowerarm_l');
-    const mid = elbow.clone().lerp(bonePos(ctx, 'hand_l'), 0.55);
-    // Face points away from the palm (back of the forearm).
-    const back = gripL.palm.clone().negate();
-    const up = gripL.fingers.clone();
-    const x = new THREE.Vector3().crossVectors(up, back).normalize();
-    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, back));
-    attach(lowerArmL, shield, mid.addScaledVector(back, 0.07), q);
-    warrior.objects.push(shield);
-  }
+  const warrior: ClassKit = { objects: [], cloths: [] };
   if (chest) {
     const plate = buildBreastplate(m, shoulderSpan * 1.08, male ? 0.33 : 0.31, male ? 0.36 : 0.32);
     attach(chest, plate, new THREE.Vector3(0, pChest.y + 0.035, pChest.z + 0.035));
@@ -582,23 +732,7 @@ export function buildClassKits(ctx: KitContext): ClassKits {
   );
 
   // --- Veilrunner (ranger) --------------------------------------------
-  const ranger: ClassKit = { objects: [], focus: fallback, cloths: [] };
-  const bow = buildBow(m);
-  placeInHand(gripL, bow.group);
-  ranger.objects.push(bow.group);
-  ranger.upright = {
-    object: bow.group,
-    rest: bow.group.quaternion.clone(),
-    target: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, 0, 0.12)),
-    weight: 0.65,
-  };
-  ranger.focus = bow.focus;
-  if (chest) {
-    const quiver = buildQuiver(m);
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0, 0.5));
-    attach(chest, quiver, new THREE.Vector3(0.04, pChest.y + 0.02, pChest.z - 0.16), q);
-    ranger.objects.push(quiver);
-  }
+  const ranger: ClassKit = { objects: [], cloths: [] };
   const pNeck = bonePos(ctx, 'neck_01');
   ranger.cloths.push(
     { name: 'cape', material: m.forest, trim: m.leatherLight, width: shoulderSpan * 0.9, length: male ? 0.95 : 0.85, bone: 'spine_03' },

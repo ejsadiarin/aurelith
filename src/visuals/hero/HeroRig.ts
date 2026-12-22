@@ -13,6 +13,8 @@ import { AnimGraph, type GraphInput } from './AnimGraph';
 import { FootIk, type GroundSampler } from './FootIk';
 import type { HeroMaterials } from './heroMaterials';
 import { UprightHold } from './UprightHold';
+import { TwoHandHold } from './TwoHandHold';
+import { buildArms, showArms, type Arms } from './procedural/Arms';
 import { buildClassKits, type ClassKits, type KitContext } from './procedural/Gear';
 import { SpringCloth } from './procedural/Cape';
 import { rigHairStrands } from './procedural/HairStrands';
@@ -46,6 +48,9 @@ const LOOK: Record<HeroId, { hair: number; hairShade: number; skin: number; eyes
   elian: { hair: 0xd9824a, hairShade: 0x7a3a1c, skin: 0xfbe6d6, eyes: 0xb9d7ff },
 };
 
+/** The weapon a kit carries when none is named (hero lab, class swaps). */
+export const KIT_WEAPON: Record<ClassId, WeaponFamily> = { mage: 'staff', warrior: 'longsword', ranger: 'bow' };
+
 export interface RigInput extends GraphInput {
   /** Hero-local velocity (x right, z forward), m/s, for cloth. */
   localVelocityX: number;
@@ -68,11 +73,11 @@ export interface HeroBody {
   readonly bones: ReadonlyMap<string, THREE.Bone>;
   readonly graph: AnimGraph;
   readonly footIk: FootIk;
-  /** Spell origin per class. */
-  readonly focus: Record<ClassId, THREE.Object3D>;
+  /** Spell origin of the held weapon. */
+  readonly focus: THREE.Object3D;
   /** Left palm (spell glow / handAnchor). */
   readonly palm: THREE.Object3D;
-  /** The active class's weapon tip (smears), if it swings one. */
+  /** The held weapon's tip (smears). */
   readonly tip: THREE.Object3D | null;
   /** Spring-bone cost of the last frame, ms. */
   readonly springMs: number;
@@ -91,7 +96,6 @@ export class HeroRig implements HeroBody {
   readonly root = new THREE.Group();
   readonly bones = new Map<string, THREE.Bone>();
   readonly graph: AnimGraph;
-  readonly focus: Record<ClassId, THREE.Object3D>;
   /** Left palm (spell glow / handAnchor). */
   readonly palm: THREE.Object3D;
   private readonly model: THREE.Object3D;
@@ -106,7 +110,10 @@ export class HeroRig implements HeroBody {
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly textures: Partial<Record<OutfitTexture, THREE.Texture>>;
   private classId: ClassId = 'mage';
+  private readonly arms: Arms;
   private readonly upright = new UprightHold();
+  private readonly twoHand: TwoHandHold;
+  private family: WeaponFamily = 'staff';
 
   constructor(
     readonly hero: HeroId,
@@ -134,7 +141,8 @@ export class HeroRig implements HeroBody {
 
     const context: KitContext = { hero, bones: this.bones, mats, model: this.model };
     this.kits = buildClassKits(context);
-    this.focus = { mage: this.kits.mage.focus, warrior: this.kits.warrior.focus, ranger: this.kits.ranger.focus };
+    this.arms = buildArms(context);
+    this.twoHand = new TwoHandHold(context);
     this.palm = this.kits.palm;
     const colliders = this.buildColliders();
     for (const id of ['mage', 'warrior', 'ranger'] as const) {
@@ -163,8 +171,10 @@ export class HeroRig implements HeroBody {
     this.setClass('mage');
   }
 
-  setClass(classId: ClassId): void {
+  setClass(classId: ClassId, family: WeaponFamily = KIT_WEAPON[classId], shield = family === 'longsword'): void {
     this.classId = classId;
+    this.family = family;
+    showArms(this.arms, family, shield);
     const outfit = CLASS_OUTFIT[classId];
     for (const part of ['peasant', 'ranger'] as const) {
       const visible = part === outfit.part;
@@ -186,6 +196,8 @@ export class HeroRig implements HeroBody {
     }
     for (const object of this.kits[classId].objects) object.visible = true;
     this.graph.setClass(classId);
+    const { fists } = this.arms.families[family];
+    this.graph.setGrip(fists.r, fists.l || this.arms.shield.visible);
     this.classSprings[classId].reset();
   }
 
@@ -195,7 +207,9 @@ export class HeroRig implements HeroBody {
       weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
-    this.upright.update(dt, this.kits[this.classId].upright, this.graph, this.root);
+    const arm = this.arms.families[this.family];
+    this.twoHand.update(dt, arm.twoHand, this.graph, input.speed, this.root);
+    this.upright.update(dt, arm, this.graph, this.root, this.twoHand.weight);
     const springs = this.classSprings[this.classId];
     // One world-matrix refresh for the posed skeleton; the springs walk their
     // chains from here without recursive updates (parents first: the root moved).
@@ -262,9 +276,12 @@ export class HeroRig implements HeroBody {
     for (const collider of colliders) this.hairSprings.addCollider(collider);
   }
 
-  /** The active class's weapon tip (smears), if it swings one. */
+  get focus(): THREE.Object3D {
+    return this.arms.families[this.family].focus;
+  }
+
   get tip(): THREE.Object3D | null {
-    return this.kits[this.classId].tip ?? null;
+    return this.arms.families[this.family].tip;
   }
 
   setGround(sampler: GroundSampler | null): void {

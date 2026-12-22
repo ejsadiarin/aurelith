@@ -56,6 +56,7 @@
     "elements:check": "tsx scripts/elements-check.ts",
     "inventory:check": "tsx scripts/inventory-check.ts",
     "vrm:check": "tsx scripts/vrm-check.ts",
+    "arms:sheet": "tsx scripts/arms-sheet.ts",
     "assets:vrm": "tsx scripts/assets/build-vrm.ts",
     "assets:hollow": "tsx scripts/assets/build-hollow.ts",
     "village:tour": "tsx scripts/village-tour.ts"

@@ -4,6 +4,7 @@
  * every caller reads with getWorldPosition().
  */
 import * as THREE from 'three';
+import type { WeaponFamily } from '../../../game/builds';
 import { TAU } from '../../characters/ProceduralKit';
 import type { HeroMaterials } from '../heroMaterials';
 
@@ -76,20 +77,25 @@ export class StaffFx {
     this.palmGlow.visible = false;
   }
 
-  /** Re-home the orb (and the staff glow for the Dawnsworn) on a class focus. */
-  mount(focus: THREE.Object3D, classId: 'mage' | 'warrior' | 'ranger'): void {
+  /**
+   * Re-home the orb on the held weapon's focus: the staff's living crystal, a
+   * small one on the wand, a hidden spell origin in a bare palm (#88).
+   */
+  mount(focus: THREE.Object3D, family: WeaponFamily): void {
     focus.add(this.orb);
     this.orb.position.set(0, 0, 0);
-    if (classId === 'mage') this.orbBaseScale.set(0.82, 1.9, 0.82);
-    else if (classId === 'warrior') this.orbBaseScale.set(0.34, 0.5, 0.34);
-    else this.orbBaseScale.set(0.28, 0.42, 0.28);
+    if (family === 'staff') this.orbBaseScale.set(0.82, 1.9, 0.82);
+    else if (family === 'wand') this.orbBaseScale.set(0.55, 1.15, 0.55);
+    else if (family === 'bow') this.orbBaseScale.set(0.28, 0.42, 0.28);
+    else this.orbBaseScale.set(0.34, 0.5, 0.34);
     this.orb.scale.copy(this.orbBaseScale);
-    if (classId === 'mage') {
+    this.orb.visible = family !== 'runehands';
+    const crowned = family === 'staff' || family === 'wand';
+    if (crowned) {
       focus.add(this.effects);
-      this.effects.visible = true;
-    } else {
-      this.effects.visible = false;
+      this.effects.scale.setScalar(family === 'staff' ? 1 : 0.42);
     }
+    this.effects.visible = crowned;
   }
 
   update(dt: number, elapsed: number, spell: number, palm: number, fade: number): void {
