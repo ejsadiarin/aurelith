@@ -42,6 +42,7 @@ import type { SavedTerrainEdit, SavedWorld } from '../game/types';
 import { CharacterMover, LAYER, Physics, WALK_BLOCKERS, type Rapier } from '../physics/Physics';
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
 import { EMBERWICK, emberwickPlacements, Villagers, type Threat } from './village/Emberwick';
+import type { VillageKind } from './village/prefabs';
 import { Fires } from './village/Fires';
 import {
   Destruction,
@@ -1016,6 +1017,11 @@ export class World {
     }
     d.spawn({ kind: kind === 'tower' ? 'tower' : 'cottage', variant: seed % 3, x, z, scale: 1, yaw, seed });
     return 1;
+  }
+
+  /** Blender models that arrived after the world was built replace their stand-ins. */
+  adoptPropModels(kinds: readonly VillageKind[]): void {
+    for (const kind of kinds) this.destruction.rebuildKind(kind);
   }
 
   /** Anything in Emberwick broken, felled or sliced (#24: offers the restoration)? */

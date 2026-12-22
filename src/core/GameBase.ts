@@ -5,6 +5,7 @@ import { stereoSide } from '../audio/spatial';
 import { AudioBridge } from './AudioBridge';
 import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
 import { EMBERWICK } from '../world/village/Emberwick';
+import { preparePropKit } from '../world/props/PropKit';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -462,7 +463,10 @@ export class GameBase {
   async preloadAssets(group: AssetGroup, onProgress?: (ratio: number) => void): Promise<void> {
     await this.assets.preload(group, (event) => onProgress?.(event.ratio));
     // #14: the skinned Hollow roster (procedural Hollows stand in without it).
-    if (group === 'boot') await prepareHollowKit(this.assets);
+    if (group === 'boot') {
+      await prepareHollowKit(this.assets);
+      this.world.adoptPropModels(await preparePropKit(this.assets));
+    }
   }
 
   /**

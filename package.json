@@ -22,6 +22,8 @@
     "assets:fetch": "bash scripts/fetch-assets.sh",
     "assets:inspect": "tsx scripts/assets/inspect.ts",
     "assets:optimize": "tsx scripts/assets/optimize.ts",
+    "props:check": "tsx scripts/props-check.ts",
+    "assets:blender": "tsx scripts/assets/build-blender.ts",
     "assets:hero": "tsx scripts/assets/build-hero.ts",
     "portraits": "tsx scripts/render-portraits.ts",
     "ability:sheet": "tsx scripts/ability-sheet.ts",

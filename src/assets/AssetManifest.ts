@@ -43,6 +43,9 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'hollow-axe', url: 'assets/models/hollow/axe.glb', kind: 'gltf', group: 'boot', bytes: 13_000 },
   { id: 'hollow-crossbow', url: 'assets/models/hollow/crossbow.glb', kind: 'gltf', group: 'boot', bytes: 14_000 },
   { id: 'hollow-shield', url: 'assets/models/hollow/shield.glb', kind: 'gltf', group: 'boot', bytes: 16_000 },
+  // Props modelled in Blender: assets-src/blender/props, `npm run assets:blender`;
+  // split into closed parts by world/props/PropKit.ts.
+  { id: 'prop-crate', url: 'assets/models/props/crate.glb', kind: 'gltf', group: 'boot', bytes: 12_000 },
   {
     // KayKit Adventurers Mage (CC0): rigged, 76 clips. The Training Grounds
     // showcase uses it to prove the GLTF/meshopt/WebP path; #10 evaluates it

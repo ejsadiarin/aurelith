@@ -125,6 +125,8 @@ export const GATES: readonly Gate[] = [
   },
   { id: 'voxel', script: 'voxel:check', triggers: ['src/world/VoxelTerrain.ts', 'src/world/voxel/', 'src/world/Crags.ts'], browser: true },
   { id: 'world', script: 'world:check', triggers: ['src/world/scatter/', 'src/world/regions.ts', 'src/world/Flora.ts'], browser: true },
+  // #74: Blender-built props: shown, solid, breakable, and replaced by the procedural prop without their GLB.
+  { id: 'props', script: 'props:check', triggers: ['src/world/props/', 'src/world/village/prefabs.ts', 'src/assets/', 'public/assets/models/props/', 'src/world/geometry.ts'], browser: true, parallel: true },
   { id: 'village', script: 'village:check', triggers: ['src/world/village/', 'src/core/EncounterDirector.ts'], browser: true },
   {
     id: 'perf',

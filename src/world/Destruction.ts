@@ -258,6 +258,8 @@ interface Prop {
   /** The chapel bell has rung for this collapse (#24). */
   tolled: boolean;
   variant: number;
+  scale: number;
+  seed: number;
   x: number;
   z: number;
   yaw: number;
@@ -1064,6 +1066,8 @@ export class Destruction {
       rotor,
       tolled: false,
       variant: p.variant,
+      scale: p.scale,
+      seed: p.seed,
       x: p.x,
       z: p.z,
       yaw: p.yaw,
@@ -1167,6 +1171,22 @@ export class Destruction {
     this.addColliders(prop);
     this.registerProp(prop);
     return this.props.length - 1;
+  }
+
+  /**
+   * Rebuild every prop of `kind`: its Blender model arrived after the world was
+   * built (`PropKit`). Pieces already cut from the old mesh stay as they are.
+   */
+  rebuildKind(kind: VillageKind): void {
+    for (const prop of this.props) {
+      if (prop.kind !== kind) continue;
+      const { mesh } = prop;
+      const geometry = PREFABS[kind].build(prop.scale, prop.variant, prop.seed);
+      prop.solids = takeSolids(geometry, trs(mesh.position.x, mesh.position.y, mesh.position.z, prop.yaw));
+      mesh.geometry.dispose();
+      mesh.geometry = geometry;
+      if (prop.alive) this.addColliders(prop);
+    }
   }
 
   /** The windmill's sails come loose as one tumbling piece when it breaks. */
@@ -2013,11 +2033,11 @@ export class Destruction {
   }
 
   /** Debug/test (#24): every prop within `radius` of a point. */
-  propsNear(x: number, z: number, radius: number): Array<{ name: string; kind: string; x: number; z: number; yaw: number; radius: number; height: number; alive: boolean; structural: boolean; building: boolean; source: number }> {
+  propsNear(x: number, z: number, radius: number): Array<{ name: string; kind: string; x: number; z: number; yaw: number; radius: number; height: number; alive: boolean; structural: boolean; building: boolean; source: number; triangles: number }> {
     const out = [];
     for (const p of this.props) {
       if (Math.hypot(p.x - x, p.z - z) > radius) continue;
-      out.push({ name: p.mesh.name, kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, radius: p.radius, height: p.height, alive: p.alive, structural: p.structural, building: p.building, source: p.sliceIndex });
+      out.push({ name: p.mesh.name, kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, radius: p.radius, height: p.height, alive: p.alive, structural: p.structural, building: p.building, source: p.sliceIndex, triangles: p.mesh.geometry.getAttribute('position').count / 3 });
     }
     return out;
   }
