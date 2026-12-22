@@ -52,6 +52,7 @@ import type {
 import { Minimap, type MapLocations } from './Minimap';
 
 /** #80: the cards are starting outfits, not classes: anything can be worn later. */
+const OUTFIT_ROLES: Record<ClassId, string> = { mage: 'Staff', warrior: 'Sword & shield', ranger: 'Bow' };
 const OUTFITS: Record<ClassId, string> = {
   mage: 'Staff · robe of Solar, Frost, Storm',
   warrior: 'Longsword · shield · medium armour',
@@ -573,7 +574,7 @@ export class UI {
         <span class="class-card-glow"></span>
         <span class="class-art" aria-hidden="true"></span>
         <span class="class-emblem"><svg><use href="#${cls.glyph}"></use></svg></span>
-        <span class="class-role">${cls.role}</span>
+        <span class="class-role">${OUTFIT_ROLES[id]}</span>
         <span class="class-name">${cls.name}</span>
         <span class="class-epithet">${cls.epithet}</span>
         <span class="class-description">${cls.description}</span>
@@ -2040,12 +2041,13 @@ export class UI {
       const meta = SPELLS[art];
       const unlocked = pilgrim.abilityUnlocked(art);
       const need = pilgrim.kindled(art) ? pilgrim.needFor(art) : null;
+      const requirement = requirementLabel(art);
       const slotted = pilgrim.loadout.indexOf(art);
       const picked = this.loadoutPick === art;
       return `<button type="button" class="loadout-art ${unlocked ? '' : 'is-locked'} ${picked ? 'is-picked' : ''} ${slotted >= 0 ? 'is-slotted' : ''}" data-loadout-art="${art}" draggable="${unlocked}" data-ui title="${requirementLabel(art)} · ${unlocked ? meta.description : (need ?? 'Kindle it in the Stars view first.')}">
         <svg><use href="#${meta.glyph}"></use></svg>
         <span class="loadout-name">${meta.name}</span>
-        <em>${unlocked ? (slotted >= 0 ? `key ${this.keyLabels[SLOT_ACTIONS[slotted]] ?? SLOT_KEYS[slotted]}` : requirementLabel(art)) : (need ?? 'Dormant')}</em>
+        <em>${unlocked ? (slotted >= 0 ? `key ${this.keyLabels[SLOT_ACTIONS[slotted]] ?? SLOT_KEYS[slotted]} · ${requirement}` : requirement) : (need ?? `Dormant · ${requirement}`)}</em>
       </button>`;
     };
     const pool = SKILL_ARTS.map(poolButton).join('');
@@ -2209,11 +2211,12 @@ export class UI {
       .map((id) => {
         const meta = SPELLS[id];
         const unlocked = pilgrim.abilityUnlocked(id);
+        const need = pilgrim.kindled(id) ? pilgrim.needFor(id) : null;
         const mythic = id === 'zoltraak' || id === 'purple' || id === 'rasengan' || id === 'breath' || id === 'cleave' || id === 'thunder';
         return `<div class="attunement-row ${unlocked ? 'is-attuned' : ''} ${mythic ? 'is-mythic' : ''}">
           <span class="attune-glyph"><svg><use href="#${meta.glyph}"></use></svg></span>
           <span>${meta.name}</span>
-          <em>${unlocked ? 'Attuned' : 'Dormant'}</em>
+          <em>${unlocked ? 'Ready' : (need ?? 'Dormant')}</em>
         </div>`;
       })
       .join('');
