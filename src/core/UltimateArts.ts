@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CLASH, ClashState, beamsHeadOn } from '../combat/beamClash';
+import { CLASH, ClashState, beamsHeadOn, clashRates } from '../combat/beamClash';
+import { ART_ELEMENTS, ECLIPSE_POWER, ENEMY_ELEMENTS, powerOf } from '../combat/elements/table';
 import { ResonanceGauge } from '../combat/resonance';
 import type { ChargeSpell } from '../game/aimShapes';
 import { ECLIPSE, type Enemy, type HitWeight } from '../game/Enemies';
@@ -609,7 +610,9 @@ export class UltimateArts extends ControlArts {
     const cannon = this.cannon;
     if (!this.clash && pouring && cannon && beamsHeadOn(this.playerPos.x, this.playerPos.z, cannon.yaw, warden.pos.x, warden.pos.z, beam.yaw)) {
       const length = Math.hypot(warden.pos.x - this.playerPos.x, warden.pos.z - this.playerPos.z);
-      this.clash = { state: new ClashState(length), warden, fx: 0, cue: 0 };
+      // #77: a fuller Cannon presses harder.
+      const rates = clashRates({ element: ART_ELEMENTS.cannon.element, power: powerOf(ART_ELEMENTS.cannon, cannon.ratio) }, { element: ENEMY_ELEMENTS.eclipse.element, power: ECLIPSE_POWER });
+      this.clash = { state: new ClashState(length, rates), warden, fx: 0, cue: 0 };
       this.lastClash = null;
       this.showPlayerStatus('CLASH · STRIKE TO PUSH');
     }

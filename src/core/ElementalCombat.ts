@@ -17,6 +17,7 @@ import { rand } from './rng';
  */
 export class ElementalCombat extends PlayerController {
   private elementStore: ElementSystem | null = null;
+  private lastCrash = -1;
   /** #77: the wall line drawn for Bastion (set around its cast by `SkillShots`). */
   protected wallLine: { ax: number; az: number; bx: number; bz: number } | null = null;
 
@@ -53,6 +54,12 @@ export class ElementalCombat extends PlayerController {
       },
       burnHero: (share) => this.burnHero(share),
       later: (seconds, run) => this.scheduler.schedule(seconds, run),
+      sound: (kind, x, y, z) => {
+        // A whole wall going is one crash, not seven.
+        if (this.elapsed - this.lastCrash < 0.12) return;
+        this.lastCrash = this.elapsed;
+        this.audio.cue(kind === 'wall' ? 'destroy:stone' : 'ice_break', { at: _at.set(x, y, z), part: 'both', gain: 0.9 });
+      },
       callout: (enemy, text) => (enemy ? this.showEnemyStatus(enemy, text) : this.showPlayerStatus(text)),
     });
     this.disposers.push(
@@ -135,7 +142,8 @@ export class ElementalCombat extends PlayerController {
     state: () => {
       cells: number;
       patches: number;
-      shots: number;
+      /** Skills in the air. */
+      shots: Array<{ art: string; team: string; x: number; y: number; z: number; power: number }>;
       met: number;
       covers: number;
       chips: number;
@@ -160,7 +168,7 @@ export class ElementalCombat extends PlayerController {
       state: () => ({
         cells: system.surfaces.cells,
         patches: system.surfaces.patchCount,
-        shots: system.clash.shots.length,
+        shots: system.clash.shots.map((s) => ({ art: s.art, team: s.team, x: s.x, y: s.y, z: s.z, power: s.power })),
         met: system.clash.met,
         covers: system.cover.activeCount,
         chips: system.chips.shown,

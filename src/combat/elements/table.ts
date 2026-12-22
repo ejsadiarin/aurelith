@@ -75,7 +75,7 @@ export const ENEMY_ELEMENTS: Readonly<Record<EnemyAttackId, ElementAttack>> = {
   eclipse: attack('void', 0, 2),
   husk: attack('aether', 0, 1),
   vanguard: attack('stone', 0, 2.5),
-  archer: attack('gale', 0, 1),
+  archer: attack('aether', 0, 0.9),
   flyer: attack('tide', 0.6, 1),
   dummy: attack('aether', 0, 2),
 };

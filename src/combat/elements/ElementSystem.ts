@@ -50,6 +50,8 @@ export interface ElementHost {
   later(seconds: number, run: () => void): void;
   /** Callout over a target; null is the hero. */
   callout(enemy: Enemy | null, text: string): void;
+  /** Something of the rules' own is heard: a wall going, ice breaking. */
+  sound(kind: 'wall' | 'ice', x: number, y: number, z: number): void;
 }
 
 const CALLOUT: Readonly<Record<ReactionId, string>> = {
@@ -128,6 +130,7 @@ export class ElementSystem {
     this.cover.onBreak = (cover, segment, fromX, fromZ, power, quiet) => {
       this.bodies.break(segment, fromX, fromZ, power, quiet);
       this.view.onCover('break', cover);
+      if (!quiet) host.sound(cover.kind === 'stone' ? 'wall' : 'ice', segment.x, segment.y + 1, segment.z);
     };
     this.clash = new ClashField(this.cover, {
       onClash: (v, x, y, z, a, b) => {
@@ -316,6 +319,7 @@ export class ElementSystem {
       this.say(enemy, reaction === 'freeze' && state.brittle ? 'BRITTLE' : CALLOUT[reaction]);
     }
     if (reaction === 'steam') this.surfaces.cloud(x, z, 2.4, this.heroPaint());
+    if (reaction === 'shatter') this.host.sound('ice', x, y, z);
     if (reaction === 'spread') this.spread(enemy, spreadPool, spreadRadius);
     if (arcs > 0) {
       const chain = reaction === 'conduct' ? 'conduct' : 'discharge';

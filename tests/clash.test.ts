@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { CLASH, ClashState, clashRates } from '../src/combat/beamClash';
+import { ART_ELEMENTS, ECLIPSE_POWER, powerOf } from '../src/combat/elements/table';
 import { ClashField, elementEdge, pairReaction, resolveClash, shotStrength, type LaunchSpec } from '../src/combat/elements/clash';
 import { bastionArc, COVER, CoverField } from '../src/combat/elements/CoverField';
 import type { ClashOutcome, ElementId } from '../src/combat/elements/types';
@@ -138,6 +140,28 @@ describe('ClashField', () => {
     stand();
     clash.beam(spec({ power: 14 }), 0, 1.4, 0, 0, 1.4, 20);
     expect(broken).toEqual([3]);
+  });
+});
+
+describe('beam tug-of-war rates', () => {
+  const cannon = (charge: number) => ({ element: ART_ELEMENTS.cannon.element, power: powerOf(ART_ELEMENTS.cannon, charge) });
+  const eclipse = { element: 'void' as const, power: ECLIPSE_POWER };
+  it('a full Solar Cannon against the eclipse keeps the old numbers', () => {
+    const r = clashRates(cannon(1), eclipse);
+    expect(r.press).toBeCloseTo(CLASH.pressPush);
+    expect(r.push).toBeCloseTo(CLASH.wardenPush);
+  });
+  it('a weaker beam presses less and gives more ground, and can still win', () => {
+    const r = clashRates(cannon(0.32), eclipse);
+    expect(r.press).toBeLessThan(CLASH.pressPush);
+    expect(r.push).toBeGreaterThan(CLASH.wardenPush);
+    const s = new ClashState(14, r);
+    // Six presses a second.
+    for (let f = 0; f < 60 * 8 && !s.result; f++) {
+      if (f % 10 === 0) s.press();
+      s.update(1 / 60);
+    }
+    expect(s.result).toBe('hero');
   });
 });
 

@@ -356,7 +356,7 @@ export class SurfaceField implements SurfaceSampler {
       for (let dz = -2; dz <= 2; dz++) {
         for (let dx = -2; dx <= 2; dx++) {
           const reach = dx * dx + dz * dz;
-          if (reach === 0 || reach > 5) continue;
+          if (reach === 0 || reach > 4) continue;
           const ix = this.spreadList[k] + dx;
           const iz = this.spreadList[k + 1] + dz;
           const wx = (ix + 0.5) * this.cell;
