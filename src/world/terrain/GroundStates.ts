@@ -212,6 +212,8 @@ export const GROUND_COLOR = /* glsl */ `
 `;
 
 export const GROUND_ROUGHNESS = /* glsl */ `
-  roughnessFactor = mix(roughnessFactor, 0.17, gWet * gWet);
+  // GROUND_COLOR already mirrors the sky and the sun in standing water: a glossy
+  // surface here would add a second, blinding sun.
+  roughnessFactor = mix(roughnessFactor, 0.5, gWet * gWet);
   roughnessFactor = mix(roughnessFactor, 0.16, gIce);
 `;

@@ -618,6 +618,8 @@ export class EnemyManager {
   clearDummies(): void {
     for (const enemy of this.enemies) {
       if (!enemy.dummy) continue;
+      // Whoever still aims at it (target, lock-on) lets go.
+      enemy.alive = false;
       if (enemy.bar) this.disposeBar(enemy);
       this.scars.detach(enemy.model.root);
       enemy.model.dispose();
