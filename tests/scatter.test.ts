@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { islandness, LAKE, Terrain, VALLEY_LAYOUT } from '../src/world/Terrain';
 import { regionAt, REGIONS } from '../src/world/regions';
 import { scatter, scatterChecksum, type ScatterSampler } from '../src/world/scatter/rules';
+import { connectedParts } from '../src/world/scatter/parts';
+import { sliceSoup, soupBounds, soupVolume } from '../src/destruction/Slicer';
 import { NatureKit } from '../src/world/scatter/NatureKit';
 
 const terrain = new Terrain(VALLEY_LAYOUT);
@@ -52,5 +54,22 @@ describe('scatter (#20)', () => {
     const kit = NatureKit.procedural();
     for (const p of a) expect(kit.pick(p.family, p.tint)).not.toBeNull();
     kit.dispose();
+  });
+
+  it('cuts a model of many pieces without inventing geometry', () => {
+    // Four separate tetrahedra, far from the origin: a bad range reads past the end as (0, 0, 0).
+    const one = [[0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 0, 0], [0, 0, 1], [0, 2, 0], [0, 0, 0], [0, 2, 0], [1, 0, 0], [1, 0, 0], [0, 2, 0], [0, 0, 1]];
+    const pos = new Float32Array([0, 1, 2, 3].flatMap((k) => one.flatMap(([x, y, z]) => [x + 200 + k * 3, y + 5, z + 90])));
+    const { order, parts } = connectedParts(pos);
+    expect([...parts]).toEqual([0, 12, 12, 12, 24, 12, 36, 12]);
+    expect([...order].sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i));
+    const soup = { positions: pos, colors: new Float32Array(pos.length), parts };
+    const cut = sliceSoup(soup, 0, 1, 0, 6);
+    for (const half of [cut.above!, cut.below!]) {
+      const b = soupBounds(half);
+      expect(b[0]).toBeGreaterThanOrEqual(200);
+      expect(b[2]).toBeGreaterThanOrEqual(90);
+    }
+    expect(Math.abs(soupVolume(cut.above!)) + Math.abs(soupVolume(cut.below!))).toBeCloseTo(Math.abs(soupVolume(soup)), 2);
   });
 });
