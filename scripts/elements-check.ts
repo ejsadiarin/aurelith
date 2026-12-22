@@ -19,6 +19,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface V {
   x: number;
@@ -113,6 +114,7 @@ async function main(): Promise<void> {
   /** A clean floor: hero at (0, 30) facing −z, everything else gone. */
   const reset = async (god = true): Promise<void> => {
     await run(`(async () => {
+      __a.builds.wield('staff');
       __a.training.clear();
       __a.training.reset();
       for (const e of __a.hollow.list()) __a.hollow.hit(e.id, 1e9, 1.2);
@@ -142,7 +144,7 @@ async function main(): Promise<void> {
     if (want('steam')) {
       await reset();
       const id = await spawn('sentinel', 0, 22);
-      await run(`__a.cast('starfall', { target: { x: 0, z: 22 } })`);
+      await run(`__a.builds.wield('staff'); __a.cast('starfall', { target: { x: 0, z: 22 } })`);
       await step(130, false);
       await step(2);
       const lit = await statusOf(id);
@@ -150,7 +152,7 @@ async function main(): Promise<void> {
       const dot = (await run<Stats>('__a.training.stats()')).perSpell.find((p) => p.source === 'burning');
       check(Boolean(lit.burning) && s1.patches >= 1 && (dot?.damage ?? 0) > 0, `Starfall: the dummy burns (${dot?.damage.toFixed(0)} so far on the meter), ${s1.cells} m² of ground burns`, `burn: ${JSON.stringify(lit)}, ${s1.patches} patches, meter ${JSON.stringify(dot)}`);
       await shot('burning');
-      await run(`(async () => { __a.teleport(0, 27.5); __a.aim.cursor(0, 22); __a.castTidal(0); await __a.step(14); })()`);
+      await run(`(async () => { __a.builds.wield('katana'); __a.teleport(0, 27.5); __a.aim.cursor(0, 22); __a.castTidal(0); await __a.step(14); })()`);
       const s2 = await state();
       const after = await statusOf(id);
       const blind = await run<{ here: { steam: number; burning: number } }>('__a.elements.surfaces(0, 22.5)');
@@ -167,7 +169,7 @@ async function main(): Promise<void> {
       await run(`__a.elements.paint('solar', 0, 22, 2.5)`);
       await run(`__a.elements.status(${pair[0]}, 'burning')`);
       const cells = (await state()).cells;
-      await run(`__a.cast('rasengan', { target: { x: 0, z: 22 }, charge: 0.2 })`);
+      await run(`__a.builds.wield('staff'); __a.cast('rasengan', { target: { x: 0, z: 22 }, charge: 0.2 })`);
       await step(40);
       const s3 = await state();
       check((s3.reactions.spread ?? 0) >= 1 && s3.cells > cells && Boolean((await statusOf(pair[1])).burning), `Rasengan’s wind spreads it: ${cells} → ${s3.cells} m² and to the dummy beside it`, `spread: ${JSON.stringify(s3.reactions)}, ${cells} → ${s3.cells} m², neighbour ${JSON.stringify(await statusOf(pair[1]))}`);
@@ -180,6 +182,7 @@ async function main(): Promise<void> {
       const blow = async (id: number): Promise<number> => {
         await run(`__a.training.resetStats()`);
         const at = (await game()).enemies.find((e) => e.id === id)!.pos;
+        await run(`__a.builds.wield('katana')`);
         await run(`__a.setSeed(9)`);
         await run(`__a.cast('cleave', { path: [{ x: ${at.x - 4}, z: ${at.z} }, { x: ${at.x + 4}, z: ${at.z} }] })`);
         await step(16);
@@ -195,7 +198,7 @@ async function main(): Promise<void> {
       await run(`(async () => { __a.elements.paint('tide', 0, 28, 6); __a.elements.status(${id}, 'soaked'); await __a.step(4); })()`);
       await step(3);
       await shot('soaked');
-      await run(`__a.cast('nova')`);
+      await run(`__a.builds.wield('staff'); __a.cast('nova')`);
       await clip('freeze', 42);
       const s1 = await state();
       const me = s1.enemies.find((e) => e.id === id)!;
@@ -439,16 +442,16 @@ async function main(): Promise<void> {
         })()`);
       };
       const CASTS = [
-        `__a.cast('starfall', { target: { x: 4, z: 16 } })`,
-        `__a.castTidal(0)`,
-        `__a.cast('bastion', { target: { x: 0, z: 18 } })`,
-        `__a.castTidal(1)`,
-        `(__a.castTidal(1), __a.cast('breath'), __a.cast('nova'))`,
-        `__a.cast('zoltraak', { target: { x: 0, z: 10 }, charge: 0.8 })`,
-        `__a.cast('bolt')`,
-        `__a.cast('rasengan', { target: { x: 0, z: 18 }, charge: 0.4 })`,
-        `__a.cast('thunder', { target: { x: 0, z: 18 } })`,
-        `__a.cast('moonfang', { target: { x: 0, z: 0 }, charge: 0.3 })`,
+        `(__a.builds.wield('staff'), __a.cast('starfall', { target: { x: 4, z: 16 } }))`,
+        `(__a.builds.wield('katana'), __a.castTidal(0))`,
+        `(__a.builds.wield('staff'), __a.cast('bastion', { target: { x: 0, z: 18 } }))`,
+        `(__a.builds.wield('katana'), __a.castTidal(1))`,
+        `(__a.builds.wield('katana'), __a.castTidal(1), __a.cast('breath'), __a.builds.wield('staff'), __a.cast('nova'))`,
+        `(__a.builds.wield('staff'), __a.cast('zoltraak', { target: { x: 0, z: 10 }, charge: 0.8 }))`,
+        `(__a.builds.wield('staff'), __a.cast('bolt'))`,
+        `(__a.builds.wield('staff'), __a.cast('rasengan', { target: { x: 0, z: 18 }, charge: 0.4 }))`,
+        `(__a.builds.wield('staff'), __a.cast('thunder', { target: { x: 0, z: 18 } }))`,
+        `(__a.builds.wield('katana'), __a.cast('moonfang', { target: { x: 0, z: 0 }, charge: 0.3 }))`,
       ];
       const volley = (n: number): Promise<unknown> =>
         run(`(async () => { const casts = [${CASTS.map((c) => `() => { ${c}; }`).join(', ')}]; for (let i = 0; i < ${n}; i++) { __a.teleport(0, 30); casts[i % casts.length](); await __a.step(10, { render: i % 4 === 3 }); } })()`);

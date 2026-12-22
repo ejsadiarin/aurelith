@@ -18,6 +18,7 @@ import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 const OUT = 'docs/shots/75';
 const SHOTS = process.env.VRM_SHOTS !== '0';
@@ -140,10 +141,13 @@ async function main(): Promise<void> {
           await debug(page, `(async () => { for (const t of ['noCooldowns', 'infiniteFocus', 'godMode']) __a.training.toggle(t, true); __a.training.clear(); __a.teleport(0, 30); __a.pause(); await __a.step(10); __a.training.spawn('sentinel', 3, 26); })()`);
           // Weapons and basics differ per class; the arts only once.
           for (const art of classId === 'mage' ? ARTS : ['cleave', 'moonfang']) {
+            await wield(page, art);
             const cast = await debug<boolean>(page, `(() => { const p = __a.state().player.pos; return __a.cast('${art}', { target: { x: p.x + 6, z: p.z - 6 }, charge: 0.8 }); })()`);
             if (!cast) refused.push(`${classId}:${art}`);
             await step(page, 50);
           }
+          // Back to the outfit's own weapon for the verbs and basics.
+          await debug(page, `__a.builds.wield('${classId === 'mage' ? 'staff' : classId === 'warrior' ? 'longsword' : 'bow'}')`);
           await debug(page, '__a.verbs.dodge(1, 0)');
           await step(page, 40);
           await debug(page, '__a.verbs.parry()');
@@ -156,6 +160,7 @@ async function main(): Promise<void> {
         await debug(page, `(async () => { __a.resume(); __a.start({ training: true, classId: 'mage', hero: '${who}' }); })()`);
         await waitForPlaying(page);
         await debug(page, `(async () => { for (const t of ['noCooldowns', 'infiniteFocus', 'godMode']) __a.training.toggle(t, true); __a.teleport(0, 30); __a.pause(); await __a.step(10); })()`);
+        await wield(page, 'breath');
         await debug(page, "__a.cast('breath')");
         await step(page, 30);
         for (let i = 0; i < 11; i++) {
@@ -165,6 +170,7 @@ async function main(): Promise<void> {
         await debug(page, "__a.cast('breath')");
         await step(page, 30);
         for (const id of ['sanctum', 'requiem']) {
+          await wield(page, id);
           await debug(page, `(__a.ultimate.set('${id}'), __a.ultimate.fill(), __a.ultimate.cast())`);
           await step(page, 240);
         }
@@ -314,6 +320,7 @@ async function main(): Promise<void> {
         await step(page, 50);
       };
       const cast = async (name: string, art: string, frames: number, angle: number, distance = 3.8): Promise<void> => {
+        await wield(page, art);
         await fresh();
         await debug(page, orbit(angle, distance, 1.7, 1.05));
         await debug(page, art.startsWith('tidal') ? `__a.castTidal(${art.slice(5)})` : `__a.cast('${art}', { target: { x: 0, z: 24 }, charge: 0.8 })`);
@@ -326,6 +333,7 @@ async function main(): Promise<void> {
       await cast('Zoltraak', 'zoltraak', 7, 55);
       await cast('Hollow Purple, gathering', 'purple', 22, 40);
       await cast('Dawnmend', 'mend', 22, 30);
+      await wield(page, 'breath');
       await debug(page, "__a.cast('breath')");
       await step(page, 40);
       await cast('Tidal form 1', 'tidal0', 12, 50);

@@ -21,6 +21,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface SourceInfo {
   id: string;
@@ -81,6 +82,7 @@ async function main(): Promise<void> {
     await debug(page, '__a.pause()');
     await debug(page, '__a.camera({ x: 34, y: 18, z: -14 }, { x: 0, y: 11, z: -38 })');
     await debug(page, '__a.step(2)');
+    await wield(page, 'cleave');
     const cold = await debug<{ frames: number[]; before: number; peak: number; edits: number }>(
       page,
       `(async () => {
@@ -138,6 +140,7 @@ async function main(): Promise<void> {
       [-24, 2, 22],
     ];
     await shot('training-before', ...overview);
+    await wield(page, 'cleave');
     await debug(page, `__a.cast('cleave', { path: ${JSON.stringify(path)} })`);
     // Clip: the cast resolves after its windup, then the halves slide off.
     const frames: Buffer[] = [];
@@ -215,6 +218,7 @@ async function main(): Promise<void> {
     await debug(page, `__a.teleport(${forest[0].x - 4}, ${forest[0].z - 4})`);
     await page.waitForTimeout(2500);
     await debug(page, `(() => { window.__frames = []; const tick = (prev) => requestAnimationFrame((now) => { window.__frames.push(now - prev); if (window.__frames.length < 360) tick(now); }); tick(performance.now()); })()`);
+    await wield(page, 'cleave');
     await debug(page, `__a.cast('cleave', { path: ${JSON.stringify(forest)} })`);
     await page.waitForTimeout(4500);
     const frameTimes = await debug<number[]>(page, 'window.__frames');
@@ -247,6 +251,7 @@ async function main(): Promise<void> {
       const look = [spire.x, spire.height * 0.35, spire.z];
       await shot('spire-before', eye, look);
       const across = spire.radius + 4;
+      await wield(page, 'cleave');
       await debug(page, `__a.cast('cleave', { path: [{ x: ${spire.x - uz * across}, z: ${spire.z + ux * across} }, { x: ${spire.x + uz * across}, z: ${spire.z - ux * across} }] })`);
       await debug(page, '__a.step(40)');
       await debug(page, '__a.step(80)');

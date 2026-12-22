@@ -19,6 +19,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 const OUT = 'docs/shots/26';
 const SHOTS = process.env.ULT_SHOTS !== '0';
@@ -259,6 +260,7 @@ async function main(): Promise<void> {
     /* ---- 3. Requiem --------------------------------------------------------- */
     if (want('requiem')) {
       const P = await enter(true);
+      await wield(page, 'requiem');
       await debug(page, `(__a.ultimate.set('requiem'), __a.training.spawn('sentinel', ${P.x}, ${P.z - 14}), __a.training.spawn('bulwark', ${P.x + 4}, ${P.z - 18}), __a.training.prefab?.('cottage'))`);
       await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 15})`);
       await step(10);

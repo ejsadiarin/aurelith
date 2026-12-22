@@ -1,0 +1,26 @@
+/**
+ * #85: the held weapon decides the arts, in sandbox and Training too. Checks
+ * that cast arts of every kind take up a fitting weapon first, through the same
+ * call the Loadout tab makes. Call it before `__a.loadout.set`: every weapon
+ * keeps its own bar.
+ */
+import type { Page } from '@playwright/test';
+import { ART_REQUIREMENT, WEAPON_FAMILIES, weaponAllows, type WeaponFamily } from '../../src/game/builds';
+import type { SpellId } from '../../src/game/types';
+
+export async function wield(page: Page, art: string): Promise<void> {
+  const id = (art.startsWith('tidal') ? 'breath' : art) as SpellId;
+  const held = await page.evaluate(() => (window as unknown as { __aurelith: { builds: { state: () => { family: WeaponFamily } } } }).__aurelith.builds.state().family);
+  if (weaponAllows(id, held)) return;
+  const family: WeaponFamily = ART_REQUIREMENT[id].kind === 'blade' ? 'katana' : 'staff';
+  const ok = await page.evaluate((f) => (window as unknown as { __aurelith: { builds: { wield: (family: string) => boolean } } }).__aurelith.builds.wield(f), family);
+  if (!ok) throw new Error(`cannot take up a ${family} for ${art}`);
+}
+
+/** The same as a page expression, for checks that script a scene as one string: keeps the weapon when it already can. */
+export function holding(art: string): string {
+  const id = (art.startsWith('tidal') ? 'breath' : art) as SpellId;
+  const families = WEAPON_FAMILIES.filter((family) => weaponAllows(id, family));
+  const fallback: WeaponFamily = ART_REQUIREMENT[id].kind === 'blade' ? 'katana' : 'staff';
+  return `${JSON.stringify(families)}.includes(__a.builds.state().family) || __a.builds.wield('${fallback}')`;
+}

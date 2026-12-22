@@ -16,6 +16,7 @@ import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import type { Page } from '@playwright/test';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface Frame {
   x: number;
@@ -191,6 +192,7 @@ async function main(): Promise<void> {
     // ---- 3. A cut slab stays standable ------------------------------------------------------
     await debug(page, '__a.teleport(0, -16)');
     await steps(10);
+    await wield(page, 'cleave');
     await debug(page, `__a.cast('cleave', { charge: 1, path: [{ x: -20, z: -31.5 }, { x: 20, z: -31.5 }] })`);
     await steps(300);
     await debug(page, '__a.voxels.ready()');

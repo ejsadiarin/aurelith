@@ -16,6 +16,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface VoxelInfo {
   id: string;
@@ -103,6 +104,8 @@ async function main(): Promise<void> {
     {
       interface Stroke { samples: Array<{ x: number; y: number; z: number; hit: number }>; eye: { x: number; y: number; z: number }; cuts: number }
       const drawStroke = async (from: number[], to: number[]): Promise<Stroke | null> => {
+        await wield(page, 'cleave');
+        await debug(page, "__a.loadout.set(4, 'cleave')");
         await page.keyboard.press('KeyZ');
         await page.waitForTimeout(150);
         const a = await debug<{ clientX: number; clientY: number } | null>(page, `__a.aim.project(${from[0]}, ${from[1]}, ${from[2]})`);
@@ -192,6 +195,7 @@ async function main(): Promise<void> {
     await debug(page, '__a.step(2)');
     await shot('slab-0-before');
     const piecesBefore = (await debug<PieceInfo[]>(page, '__a.slices.pieces()')).length;
+    await wield(page, 'cleave');
     await debug(page, `__a.cast('cleave', { charge: 1, path: [{ x: -20, z: -31.5 }, { x: 20, z: -31.5 }] })`);
     const frames: Buffer[] = [];
     let severed: PieceInfo | null = null;
@@ -245,6 +249,7 @@ async function main(): Promise<void> {
     await ready();
     await debug(page, '__a.teleport(0, -20)');
     await page.waitForTimeout(1200);
+    await wield(page, 'purple');
     await debug(page, `__a.cast('purple', { target: { x: 0, z: -48 } })`);
     await page.waitForTimeout(1600);
     await ready();
@@ -302,7 +307,7 @@ async function main(): Promise<void> {
     void maxMain;
 
     // ---- 5. Valley: sever a spire, save, reload ---------------------------------------------
-    await debug(page, `(async () => { __a.start({ classId: 'mage' }); await __a.voxels.ready(); })()`);
+    await debug(page, `(async () => { __a.start({ weapon: 'katana' }); await __a.voxels.ready(); })()`);
     const spires = await debug<VoxelInfo[]>(page, '__a.voxels.info()');
     const memory = spires.reduce((n, v) => n + v.bytes, 0) + slab.bytes;
     if (spires.length >= 3 && memory < 64e6) ok(`valley: ${spires.length} spires are voxel volumes (${spires.map((v) => v.id).join(', ')}); voxel memory ${(memory / 1e6).toFixed(2)} MB for both zones (budget 64 MB)`);

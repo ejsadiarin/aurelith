@@ -24,6 +24,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface V { x: number; y: number; z: number }
 interface Verbs {
@@ -510,6 +511,8 @@ async function main(): Promise<void> {
       await page.mouse.move(640, 300);
       const tidalLeft = (): Promise<number> => debug<number>(page, '__a.state().tidal');
       const lastCast = (): Promise<string | null> => debug<string | null>(page, '__a.aim.state().lastCast?.id ?? null');
+      await wield(page, 'breath');
+      await debug(page, "__a.loadout.set(9, 'breath')");
       await page.keyboard.press('Digit3'); // buff slot 3 holds Tidal Breathing
       await step(20);
       const inStance = await tidalLeft();
@@ -534,6 +537,7 @@ async function main(): Promise<void> {
       await step(10, false);
       const released = await tidalLeft();
       await step(30, false);
+      await wield(page, 'ward');
       await page.keyboard.press('Digit1');
       await step(20, false);
       const buff = await lastCast();

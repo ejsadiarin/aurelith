@@ -10,6 +10,7 @@
  *   npm run world:check
  */
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface Near { id: number; family: string; kind: string; x: number; z: number; standing: boolean; source: number }
 
@@ -71,6 +72,7 @@ async function main(): Promise<void> {
     }
     await debug(page, `__a.teleport(${route[0].x - 3}, ${route[0].z - 3})`);
     await page.waitForTimeout(800);
+    await wield(page, 'cleave');
     await debug(page, `__a.cast('cleave', { path: ${JSON.stringify(route.map((t) => ({ x: t.x, z: t.z })))} })`);
     await page.waitForTimeout(3000);
     const afterCut = await debug<Near[]>(page, `__a.scatter.near(${site.x}, ${site.z}, 26)`);
@@ -86,6 +88,7 @@ async function main(): Promise<void> {
     else {
       await debug(page, `__a.teleport(${rock.x - 6}, ${rock.z - 6})`);
       await page.waitForTimeout(800);
+      await wield(page, 'starfall');
       await debug(page, `__a.cast('starfall', { target: { x: ${rock.x}, z: ${rock.z} }, charge: 1 })`);
       await page.waitForTimeout(3500);
       const after = (await debug<Near[]>(page, `__a.scatter.near(${rock.x}, ${rock.z}, 1)`)).find((p) => p.id === rock.id);

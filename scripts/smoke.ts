@@ -6,6 +6,8 @@
  * SMOKE_URL can point at an already-running server (e.g. the tailnet deploy).
  */
 import { launchChromium, captureErrors, closeBrowser, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
+import { weaponAllows } from '../src/game/builds';
 
 const SPELLS = [
   'bolt',
@@ -80,6 +82,8 @@ async function main(): Promise<void> {
 
     const castKinds: string[] = [];
     for (const spell of SPELLS) {
+      // #85: the held weapon decides the arts.
+      await wield(page, spell);
       const ok = await page.evaluate((id) => {
         const api = (window as unknown as {
           __aurelith: {
@@ -136,11 +140,13 @@ async function main(): Promise<void> {
       const before = await debug<VfxStats>(page, settle);
       await debug(page, `(async () => {
         const a = __aurelith; a.pause();
-        for (const id of ${JSON.stringify(SPELLS.filter((s) => s !== 'breath'))}) {
+        const bars = ${JSON.stringify((['staff', 'katana'] as const).map((family) => [family, SPELLS.filter((s) => s !== 'breath' && weaponAllows(s, family) && (family === 'staff' || !weaponAllows(s, 'staff')))]))};
+        for (const [family, arts] of bars) for (const id of (a.builds.wield(family), arts)) {
           const p = a.state().player.pos;
           a.cast(id, { target: { x: p.x + 7, z: p.z + 3 }, charge: 0.8 });
           await a.step(30);
         }
+        a.builds.wield('staff');
         a.resume();
       })()`);
       const after = await debug<VfxStats>(page, settle);
@@ -389,7 +395,9 @@ async function main(): Promise<void> {
           __a.cast('starfall', { target: { x, z } });
           __a.cast('nova');
           __a.cast('beam', { target: { x, z } });
+          __a.builds.wield('katana');
           __a.cast('cleave', { path: [{ x: x - 5, z }, { x: x + 5, z }] });
+          __a.builds.wield('staff');
           __a.pause();
           await __a.step(70);
           __a.resume();
@@ -411,7 +419,9 @@ async function main(): Promise<void> {
         __a.cast('starfall', { target: { x: 0, z: 12 } });
         __a.cast('nova');
         __a.cast('beam', { target: { x: 0, z: 8 } });
-        __a.cast('cleave', { path: [{ x: -4, z: 14 }, { x: 0, z: 13 }, { x: 4, z: 14 }] });
+        __a.builds.wield('katana');
+          __a.cast('cleave', { path: [{ x: -4, z: 14 }, { x: 0, z: 13 }, { x: 4, z: 14 }] });
+          __a.builds.wield('staff');
         __a.pause();
         await __a.step(55);
         __a.resume();

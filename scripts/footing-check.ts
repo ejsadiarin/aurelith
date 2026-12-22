@@ -13,6 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface V {
   x: number;
@@ -108,6 +109,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(800);
       p = await hero();
       before = await footing(p);
+      await wield(page, art);
       await debug(page, `__a.cast('${art}', { target: { x: ${p.x + aim}, z: ${p.z} }, ${extra} })`);
       await page.waitForTimeout(1800);
       after = await footing(p);
@@ -131,6 +133,7 @@ async function main(): Promise<void> {
       const radii = [2.2, 2.6, 3.0, 3.4];
       const ringBefore: number[] = [];
       for (const r of radii) ringBefore.push(await height(p.x + r, p.z));
+      await wield(page, label.startsWith('Tidal') ? 'breath' : 'nova');
       await debug(page, cast);
       await page.waitForTimeout(1800);
       // Leave the Tidal stance (it silences the other arts) with the real key.
@@ -155,6 +158,7 @@ async function main(): Promise<void> {
     const ringAt = (k: number): [number, number] => [p.x + Math.cos((k / 8) * Math.PI * 2) * 3, p.z + Math.sin((k / 8) * Math.PI * 2) * 3];
     const topsBefore: Array<number | null> = [];
     for (let k = 0; k < 8; k++) topsBefore.push(await debug<number | null>(page, `__a.voxels.top(${ringAt(k).join(', ')})`));
+    await wield(page, 'nova');
     await debug(page, "__a.cast('nova')");
     await page.waitForTimeout(1500);
     await debug(page, '__a.voxels.ready()');
@@ -178,6 +182,7 @@ async function main(): Promise<void> {
     await page.waitForTimeout(800);
     p = await hero();
     before = await footing(p);
+    await wield(page, 'starfall');
     await debug(page, `__a.cast('starfall', { target: { x: ${p.x}, z: ${p.z} }, charge: 0.6 })`);
     await page.waitForTimeout(2200);
     after = await footing(p);

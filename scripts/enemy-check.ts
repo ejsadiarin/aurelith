@@ -24,6 +24,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 import type { Page } from '@playwright/test';
 
 interface Hollow { id: number; kind: string; elite: boolean; phase: string; phaseTime: number; visual: string; token: boolean; hp: number; x: number; z: number; air: number; speed: number; facing: number; dying: boolean; clip: number }
@@ -434,6 +435,8 @@ interface LooseCut { normal: V; capTilt: number[]; ms: number }
 
 /** #60: draw a real-mouse Cleave stroke from (x0, y0) to (x1, y1) and wait for its cut to land. */
 async function stroke(page: Page, x0: number, y0: number, x1: number, y1: number, before?: () => Promise<void>): Promise<{ severed?: number } | null> {
+  await wield(page, 'cleave');
+  await debug(page, "__a.loadout.set(4, 'cleave')");
   await page.keyboard.press('KeyZ');
   await page.waitForTimeout(150);
   await page.mouse.move(x0, y0);
