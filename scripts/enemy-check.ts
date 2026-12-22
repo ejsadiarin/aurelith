@@ -294,6 +294,11 @@ async function main(): Promise<void> {
       await debug(page, `__a.hollow.hit(${id}, 999999, 1.2, 0, 1)`);
       await step(3);
       const f1 = await fx();
+      // Ash comes off at random, about one ember every few frames: look for a sixth of a second.
+      for (let i = 0; i < 10 && f1.ash === 0; i++) {
+        await step(1);
+        f1.ash = (await fx()).ash;
+      }
       const xp1 = await debug<{ player: { xp: number; level: number } }>(page, '__a.state()');
       await step(55);
       if (SHOTS) {
