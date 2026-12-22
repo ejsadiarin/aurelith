@@ -6,7 +6,7 @@
  *
  *   npm run arms:sheet      (ARMS_RIG=vrm,classic, ARMS_ONLY=katana,spear, ARMS_MOTION=1, ARMS_PORT=4388, ARMS_OUT=dir)
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
@@ -44,7 +44,8 @@ async function grid(tiles: Buffer[], columns: number, file: string): Promise<voi
   let quality = 86;
   let out = await sharp(image).jpeg({ quality, mozjpeg: true }).toBuffer();
   while (out.length > 295_000 && quality > 40) out = await sharp(image).jpeg({ quality: (quality -= 5), mozjpeg: true }).toBuffer();
-  await sharp(out).toFile(file);
+  // The bytes as sized above: re-encoding through sharp would grow them again.
+  writeFileSync(file, out);
   console.log(`arms: ${file} (${(out.length / 1024).toFixed(0)} KB, q${quality})`);
 }
 
