@@ -358,9 +358,9 @@ async function main(): Promise<void> {
       let burst = false;
       for (let i = 0; i < 8 && !burst; i++) {
         const before = (await state()).seen.clashes.burst ?? 0;
-        // Loose the Starbolt so that its release (0.1 s into the pose) meets the bolt mid-way.
+        // Loose the Starbolt so that its release (0.24 s into the staff's pose, #86) meets the bolt mid-way.
         await run(`__a.hollow.force(${archer}, 'windup')`);
-        await step(44 + (i % 4), false);
+        await step(34 + (i % 6), false);
         await run(`__a.cast('bolt')`);
         for (let f = 0; f < 40 && !burst; f++) {
           await step(1);

@@ -13,7 +13,13 @@ export async function wield(page: Page, art: string): Promise<void> {
   const held = await page.evaluate(() => (window as unknown as { __aurelith: { builds: { state: () => { family: WeaponFamily } } } }).__aurelith.builds.state().family);
   if (weaponAllows(id, held)) return;
   const family: WeaponFamily = ART_REQUIREMENT[id].kind === 'blade' ? 'katana' : 'staff';
-  const ok = await page.evaluate((f) => (window as unknown as { __aurelith: { builds: { wield: (family: string) => boolean } } }).__aurelith.builds.wield(f), family);
+  const ok = await page.evaluate((f) => {
+    const { builds } = (window as unknown as { __aurelith: { builds: { wield: (family: string) => boolean; give: (slot: string, family: string) => string } } }).__aurelith;
+    if (builds.wield(f)) return true;
+    // A real journey owns only what it found: find one, then take it up by the same rules.
+    builds.give('weapon', f);
+    return builds.wield(f);
+  }, family);
   if (!ok) throw new Error(`cannot take up a ${family} for ${art}`);
 }
 
