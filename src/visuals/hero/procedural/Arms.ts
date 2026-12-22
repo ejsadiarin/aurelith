@@ -38,11 +38,11 @@ export interface Held {
  */
 export interface TwoHand {
   grip: THREE.Vector3;
-  shaft: THREE.Vector3;
-  /** Left hand, metres along the haft from the right. */
+  /** Right hand frame: +Y the haft, +Z out of the palm. */
+  frame: THREE.Quaternion;
+  /** Left hand, metres along the haft from the right, and its turn about the haft. */
   along: number;
-  palmR: THREE.Vector3;
-  palmL: THREE.Vector3;
+  twist: number;
 }
 
 export interface Arm {
@@ -52,6 +52,8 @@ export interface Arm {
   focus: THREE.Object3D;
   /** Smear end; its parent's origin is the grip. */
   tip: THREE.Object3D;
+  /** The other blade's, when the left hand holds one too. */
+  offTip?: THREE.Object3D;
   uprights: Upright[];
   twoHand?: TwoHand;
   /** Finger curl per hand. */
@@ -65,10 +67,22 @@ export interface Arms {
 
 const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
+/** A ready stance from the way the haft points and each palm faces. */
+function twoHand(grip: THREE.Vector3, shaft: THREE.Vector3, along: number, palmR: THREE.Vector3, palmL: THREE.Vector3): TwoHand {
+  const y = shaft.normalize();
+  const frame = (palm: THREE.Vector3): THREE.Quaternion => {
+    const z = palm.addScaledVector(y, -palm.dot(y)).normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v(0, 0, 0).crossVectors(y, z), y, z));
+  };
+  const right = frame(palmR);
+  const turn = right.clone().invert().multiply(frame(palmL));
+  return { grip, frame: right, along, twist: 2 * Math.atan2(turn.y, turn.w) };
+}
+
 const TWO_HAND: Partial<Record<WeaponFamily, TwoHand>> = {
-  katana: { grip: v(-0.03, -0.25, 0.27), shaft: v(0.16, 0.6, 0.78), along: -0.15, palmR: v(1, 0, 0), palmL: v(-1, 0, 0) },
-  greataxe: { grip: v(-0.19, -0.33, 0.21), shaft: v(0.6, 0.76, 0.22), along: 0.4, palmR: v(0.2, -0.1, -1), palmL: v(-0.2, 0.1, -1) },
-  spear: { grip: v(-0.24, -0.34, 0.09), shaft: v(0.46, 0.3, 0.83), along: 0.38, palmR: v(1, 0.3, -0.2), palmL: v(-0.3, 1, -0.2) },
+  katana: twoHand(v(-0.03, -0.25, 0.27), v(0.16, 0.6, 0.78), -0.15, v(1, 0, 0), v(-1, 0, 0)),
+  greataxe: twoHand(v(-0.19, -0.33, 0.21), v(0.6, 0.76, 0.22), 0.4, v(0.2, -0.1, -1), v(-0.2, 0.1, -1)),
+  spear: twoHand(v(-0.24, -0.34, 0.09), v(0.46, 0.3, 0.83), 0.38, v(1, 0.3, -0.2), v(-0.3, 1, -0.2)),
 };
 
 /** Carry angle while the arms are free (Euler about the hero root) and its pull. */
@@ -141,6 +155,7 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
   twinR.held.push(off);
   twinR.uprights.push(...carried('twinblades', off, -1));
   twinR.fists.l = true;
+  twinR.offTip = second.tip;
 
   // Runehands: no weapon, a band on each hand; the right palm is the focus.
   const bands: THREE.Object3D[] = [];

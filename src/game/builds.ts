@@ -85,14 +85,14 @@ function family(name: string, kit: ClassId, hands: 1 | 2, n: Numbers): FamilyPro
  * Staff, bow and longsword (in medium armour) are the Dawnsworn, Veilrunner and
  * Sunblade; the rest are spread around them. #86: `basicDamage × attackMul` (one
  * basic blow) is 1.4 for every family, so speed alone sets damage per second.
- * The greataxe is slow and hits for 3.08: the longsword's damage per second.
+ * The greataxe is slow and hits for 3.78: the longsword's damage per second.
  */
 export const FAMILY: Record<WeaponFamily, FamilyProfile> = {
   katana: family('Katana', 'warrior', 2, [4.4, 0.4, 1.4 / 1.42, 1.2, 0.75, 0.75, 1.42, 0.07, 1.04, 0.02]),
   longsword: family('Longsword', 'warrior', 1, [4.8, 0.5, 1.4 / 1.5, 1.45 / 1.05, 0.72, 0.75, 1.5, 0.03, 1, 0.08]),
-  twinblades: family('Twin Longswords', 'warrior', 2, [4.4, 0.38, 1.4 / 1.45, 1.25, 0.72, 0.75, 1.45, 0.05, 1.02, 0.05]),
-  greataxe: family('Greataxe', 'warrior', 2, [5.4, 1.1, 3.08 / 1.65, 1.5, 0.65, 0.7, 1.65, 0.02, 0.93, 0.1]),
-  spear: family('Spear', 'warrior', 2, [6.4, 0.58, 1.4 / 1.45, 1.3, 0.75, 0.78, 1.45, 0.04, 1, 0.06]),
+  twinblades: family('Twin Longswords', 'warrior', 2, [4.4, 0.3, 1.4 / 1.45, 1.25, 0.72, 0.75, 1.45, 0.05, 1.02, 0.05]),
+  greataxe: family('Greataxe', 'warrior', 2, [5.4, 1.35, 3.78 / 1.65, 1.5, 0.65, 0.7, 1.65, 0.02, 0.93, 0.1]),
+  spear: family('Spear', 'warrior', 2, [7.6, 0.58, 1.4 / 1.45, 1.3, 0.75, 0.78, 1.45, 0.04, 1, 0.06]),
   staff: family('Staff', 'mage', 2, [13, 0.8, 1.4 / 0.9, 1, 1.15, 1.08, 0.9, 0, 1, 0]),
   wand: family('Wand', 'mage', 1, [10, 0.62, 1.4 / 0.9, 0.95, 1.05, 1, 0.9, 0.03, 1.04, 0]),
   runehands: family('Runehands', 'mage', 2, [6, 0.7, 1.4 / 1, 1.15, 1.1, 1.05, 1, 0.02, 1.02, 0.04]),

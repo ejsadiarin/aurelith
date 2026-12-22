@@ -27,6 +27,7 @@
  */
 import * as THREE from 'three';
 import type { ActionAnim } from '../../combat/AnimEvents';
+import type { HandShape } from '../../combat/swings';
 import type { ClassId } from '../../game/types';
 import { PoseInertia } from '../anim/Inertia';
 import { smoothTracks } from '../anim/smoothTracks';
@@ -269,7 +270,7 @@ export class AnimGraph {
   private backward = false;
   private warp = 0;
   private readonly bones = new Map<string, THREE.Object3D>();
-  private readonly grip: Record<'l' | 'r', Array<{ bone: THREE.Object3D; q: THREE.Quaternion }>> = { l: [], r: [] };
+  private readonly grip: Record<'l' | 'r', Array<{ bone: THREE.Object3D; q: THREE.Quaternion; flat: THREE.Quaternion; lead: boolean }>> = { l: [], r: [] };
 
   // --- Pose buffers (parent space), one entry per animated joint.
   private readonly joints: THREE.Object3D[] = [];
@@ -329,8 +330,11 @@ export class AnimGraph {
   /** Inverse of the head's bind rotation in hero space (head stabilisation). */
   private readonly headRest = new THREE.Quaternion();
   private headSteady = 0;
-  private gripW = { l: 0, r: 0 };
   private gripTarget = { l: 0, r: 0 };
+  /** #89: what a swing does with each hand's fingers; null = the weapon's own grip. */
+  private handShape: { l: HandShape | null; r: HandShape | null } = { l: null, r: null };
+  /** Shown weight of the fist and the open hand: index and middle fingers, then the rest. */
+  private readonly fingers = { l: new Float32Array(4), r: new Float32Array(4) };
   private classId: ClassId = 'mage';
   private idleTime = 0;
   private nextFidget = 7;
@@ -443,6 +447,17 @@ export class AnimGraph {
   setGrip(right: boolean, left: boolean): void {
     this.gripTarget.r = right ? 1 : 0;
     this.gripTarget.l = left ? 1 : 0;
+  }
+
+  /** #89: a swing's own hand shapes for this frame (null: back to the grip). */
+  shapeHands(right: HandShape | null, left: HandShape | null): void {
+    this.handShape.r = right;
+    this.handShape.l = left;
+  }
+
+  /** The feet are the hero's own to place: standing, not running, jumping or falling. */
+  get standing(): boolean {
+    return (this.state_ === 'loco' || this.state_ === 'fidget') && (this.overlaid ? !this.legsFree : !this.moving);
   }
 
   /** One-shots (hurt) and base overrides (knockdown, death, victory…). */
@@ -1199,10 +1214,19 @@ export class AnimGraph {
 
     // Finger grips for held weapons.
     for (const side of ['l', 'r'] as const) {
-      this.gripW[side] = damp(this.gripW[side], this.gripTarget[side], 10, dt);
-      const w = this.gripW[side];
-      if (w < 0.01) continue;
-      for (const finger of this.grip[side]) finger.bone.quaternion.slerp(finger.q, w);
+      const shape = this.handShape[side];
+      const w = this.fingers[side];
+      const fist = shape === null ? this.gripTarget[side] : shape === 'fist' || shape === 'point' ? 1 : 0;
+      const rate = shape === null ? 10 : 22;
+      w[0] = damp(w[0], shape === 'point' ? 0 : fist, rate, dt);
+      w[1] = damp(w[1], shape === 'open' || shape === 'point' ? 0.85 : 0, rate, dt);
+      w[2] = damp(w[2], fist, rate, dt);
+      w[3] = damp(w[3], shape === 'open' ? 0.85 : 0, rate, dt);
+      for (const finger of this.grip[side]) {
+        const at = finger.lead ? 0 : 2;
+        if (w[at] > 0.01) finger.bone.quaternion.slerp(finger.q, w[at]);
+        if (w[at + 1] > 0.01) finger.bone.quaternion.slerp(finger.flat, w[at + 1]);
+      }
     }
   }
 
@@ -1410,7 +1434,7 @@ export class AnimGraph {
       let key = 0;
       while (key < track.times.length - 1 && track.times[key] < time) key++;
       const v = track.values;
-      this.grip[side].push({ bone, q: new THREE.Quaternion(v[key * 4], v[key * 4 + 1], v[key * 4 + 2], v[key * 4 + 3]).normalize() });
+      this.grip[side].push({ bone, q: new THREE.Quaternion(v[key * 4], v[key * 4 + 1], v[key * 4 + 2], v[key * 4 + 3]).normalize(), flat: bone.quaternion.clone(), lead: /^(index|middle)/.test(boneName) });
     }
   }
 }

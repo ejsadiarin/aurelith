@@ -1,0 +1,108 @@
+/**
+ * Swing sheets (#89): every basic attack of a weapon frame by frame, pressed at its own rhythm,
+ * from the side and from the front quarter, on the GPU.
+ *
+ *   npx tsx scripts/swing-lab.ts katana,spear [--query rig=classic] [--every 2] [--cam side|front|both|top] [--tag x] [--swings 4] [--real]
+ *   SMOKE_URL=http://127.0.0.1:5173 …     # a running dev server or preview (else dist/ is served)
+ *
+ * Writes .shots/swings/<family><-tag>.jpg, one row of frames per swing and camera.
+ */
+import { mkdirSync } from 'node:fs';
+import sharp from 'sharp';
+import { BASIC_ANIMS } from '../src/combat/abilityAnims';
+import { FAMILY, type WeaponFamily } from '../src/game/builds';
+import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+
+const argv = process.argv.slice(2);
+const flag = (name: string, fallback: string): string => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 ? argv[i + 1] : fallback;
+};
+const families = (argv[0] ?? 'katana').split(',') as WeaponFamily[];
+const every = Number(flag('every', '2'));
+const cams = flag('cam', 'both') === 'both' ? ['side', 'front'] : [flag('cam', 'both')];
+const tag = flag('tag', '') && `-${flag('tag', '')}`;
+const size = Number(flag('size', '260'));
+/** Poses only: no target, no VFX in the way. */
+const bare = !argv.includes('--real');
+const OUT = '.shots/swings';
+/** Eye and look-at offsets from the hero, who faces −z; the weapon hand is on +x. */
+const CAMERA: Record<string, [number[], number[]]> = {
+  side: [[2.35, 1.25, -0.5], [0, 0.95, -0.5]],
+  front: [[1.0, 1.4, -2.2], [0, 0.95, -0.2]],
+  back: [[0.9, 2.2, 3.8], [0, 1.0, -0.8]],
+  top: [[0, 5.2, -0.6], [0, 0.9, -0.65]],
+  left: [[-3, 1.35, -0.55], [0, 0.95, -0.55]],
+  close: [[1.0, 1.35, -1.15], [0, 1.12, -0.25]],
+  wide: [[5, 2, 0.5], [0, 1.05, -2]],
+};
+
+mkdirSync(OUT, { recursive: true });
+const preview = process.env.SMOKE_URL ? null : await startPreview(4392);
+const browser = await launchChromium(false);
+try {
+  const page = await browser.newPage({ viewport: { width: 640, height: 640 } });
+  const errors = captureErrors(page);
+  await openGame(page, process.env.SMOKE_URL ?? preview!.url, `play=1&training=1&seed=7&debug=1&mute=1&class=warrior&${flag('query', '')}`);
+  await waitForPlaying(page, { timeout: 120_000 });
+  await debug(page, `(async () => {
+    const game = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    const film = Object.assign(document.createElement('canvas'), { width: ${size}, height: ${size} });
+    const g = film.getContext('2d', { willReadFrequently: true });
+    globalThis.__tile = async (cam, text) => {
+      const p = __a.state().player.pos;
+      __a.camera({ x: p.x + cam[0][0], y: p.y + cam[0][1], z: p.z + cam[0][2] }, { x: p.x + cam[1][0], y: p.y + cam[1][1], z: p.z + cam[1][2] });
+      await __a.step(1);
+      g.drawImage(game, 0, 0, ${size}, ${size});
+      g.font = '600 13px sans-serif'; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3;
+      g.strokeText(text, 5, 15); g.fillText(text, 5, 15);
+      return film.toDataURL('image/jpeg', 0.9).slice(23);
+    };
+    for (const t of ['noCooldowns', 'infiniteFocus', 'godMode', 'freezeDummies']) __a.training.toggle(t, true);
+    __a.training.panel(false); __a.settings.set('graphics.fpsCap', 0); __a.pause(); await __a.step(60);
+  })()`);
+  for (const family of families) {
+    const melee = FAMILY[family].blade;
+    const reach = Number(flag('distance', family === 'spear' ? '3.4' : melee ? '2.6' : '5'));
+    await debug(page, `(async () => {
+      __a.training.clear(); __a.teleport(0, 30); __a.arts.face(Math.PI);
+      ${family === 'runehands' ? "__a.builds.unequip('weapon')" : `__a.builds.armoury('weapon:${family}')`};
+      ${bare ? '' : `__a.training.spawn('sentinel', 0, 30 - ${reach});`}
+      await __a.step(150, { render: false });
+    })()`);
+    const swings = Number(flag('swings', String(BASIC_ANIMS[family].length)));
+    const frames = Math.round((FAMILY[family].basicCooldown * 60) / every);
+    const rows: Buffer[][] = [];
+    const camera = (cam: string): string => JSON.stringify(CAMERA[cam]);
+    for (let s = 0; s < swings; s++) {
+      const strips: Buffer[][] = cams.map(() => []);
+      await debug(page, bare ? "__a.motion.perform('basic')" : "__a.cast('bolt')");
+      // The last one also shows how the hero settles.
+      const n = s === swings - 1 ? frames + Math.round(24 / every) : frames;
+      for (let f = 0; f < n; f++) {
+        // A drawn tile is a step of its own.
+        if (every > cams.length) await debug(page, `__a.step(${every - cams.length}, { render: false }).then(() => 0)`);
+        for (let c = 0; c < cams.length; c++) {
+          const text = `${s + 1} · ${(((f + 1) * every) / 60).toFixed(2)}`;
+          strips[c].push(Buffer.from(await debug<string>(page, `__tile(${camera(cams[c])}, '${text}')`), 'base64'));
+        }
+      }
+      rows.push(...strips);
+    }
+    const columns = Math.min(Number(flag('columns', '10')), Math.max(...rows.map((r) => r.length)));
+    const tiles = rows.flatMap((row) => Array.from({ length: Math.ceil(row.length / columns) }, (_, i) => row.slice(i * columns, (i + 1) * columns)));
+    const file = `${OUT}/${family}${tag}.jpg`;
+    await sharp({ create: { width: columns * size, height: tiles.length * size, channels: 3, background: '#17302f' } })
+      .composite(tiles.flatMap((row, y) => row.map((input, x) => ({ input, left: x * size, top: y * size }))))
+      .jpeg({ quality: 84 })
+      .toFile(file);
+    console.log(file);
+  }
+  const extra = flag('eval', '');
+  if (extra) console.log(JSON.stringify(await debug(page, extra)));
+  if (errors.length) console.log(`console errors: ${errors.slice(0, 4).join(' | ').slice(0, 900)}`);
+} finally {
+  await closeBrowser(browser);
+  await preview?.stop();
+}
+process.exit(0);

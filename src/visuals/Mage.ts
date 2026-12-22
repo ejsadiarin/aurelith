@@ -18,6 +18,8 @@ import { applyFade, clamp, collectFadeEntries, damp, wrapAngle, type FadeEntry }
 import { ActionTimeline, actionLength, type ActionAnim, type ActionHandlers } from '../combat/AnimEvents';
 import { ACTION_ANIMS, BASIC_ANIMS, CHARGE_LOOPS, type ActionId } from '../combat/abilityAnims';
 import type { CastKind, GraphActionId, PlayOptions } from './hero/AnimGraph';
+import type { SwingState } from './hero/WeaponPose';
+import { pathOf } from './anim/swingPath';
 import type { GroundSampler } from './hero/FootIk';
 import { HeroRig, type HeroBody, type OutfitTexture, type RigInput } from './hero/HeroRig';
 import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from './hero/heroMaterials';
@@ -91,6 +93,15 @@ const OUTFIT_TEXTURES: Record<OutfitTexture, string> = {
   veilrunner: 'hero-tex-veilrunner',
 };
 
+/** Chest over the ground, and the steepest a basic attack points, for `aimPitch`. */
+const CHEST_HEIGHT = 1.25;
+const MAX_AIM = 0.6;
+/** Seconds without an attack after which the rotation starts over. */
+const BASIC_REST = 0.9;
+/** Half the width of a thrust's streak, m, and how early a swing's trail starts. */
+const THRUST_WIDTH = 0.035;
+const TRAIL_LEAD = 0.07;
+
 const _velocity = new THREE.Vector3();
 const _smearBase = new THREE.Vector3();
 const _smearTip = new THREE.Vector3();
@@ -108,7 +119,12 @@ export class Mage {
   private readonly mats: HeroMaterials;
   private readonly fx: StaffFx;
   private readonly trail = new WeaponTrail();
+  /** The left blade's, for a pair (#89); the same program. */
+  private readonly offTrail = new WeaponTrail();
   private trailing = false;
+  /** Pitch from the chest to what the running attack is aimed at. */
+  private aimPitch = 0;
+  private swing: SwingState | null = null;
   /** Veilrunner string-release flash (#13). */
   private readonly bowFlash: THREE.Mesh;
   private bowFlashT = 0;
@@ -143,6 +159,8 @@ export class Mage {
   private actionKey = 0;
   private stageClip = '';
   private basicIndex = -1;
+  /** Seconds since the last basic attack ended. */
+  private sinceBasic = Infinity;
   private chargeSpell: ChargeSpell | null = null;
   private chargeRatio = 0;
   private motionCastLast: CastKind | null = null;
@@ -180,7 +198,7 @@ export class Mage {
     this.fadeEntries = collectFadeEntries(this.root);
     this.setFacing(0, true);
     scene.add(this.root);
-    scene.add(this.trail.mesh);
+    scene.add(this.trail.mesh, this.offTrail.mesh);
     this.bowFlash = new THREE.Mesh(
       new THREE.SphereGeometry(0.09, 10, 8),
       new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
@@ -262,6 +280,7 @@ export class Mage {
 
   /** #88: what is held decides the models, the hold and the attacks. */
   setWeapon(family: WeaponFamily, shield = false): void {
+    if (family !== this.family) this.basicIndex = -1;
     this.family = family;
     this.shield = shield;
     this.classId = FAMILY[family].kit;
@@ -286,13 +305,17 @@ export class Mage {
   /**
    * Run an ability action (#12). `handlers.release` (and any other markers in
    * the action's `events`) fire from Mage.update when the pose crosses them.
-   * Starting an action while another is pending fires its markers first.
+   * Starting an action while another is pending fires its markers first. `at` is
+   * what it is aimed at (world): weapons and hands point up or down to it (#89).
    */
-  perform(id: ActionId, handlers: ActionHandlers = {}): ActionAnim {
+  perform(id: ActionId, handlers: ActionHandlers = {}, at?: THREE.Vector3): ActionAnim {
     let spec: ActionAnim;
     if (id === 'basic') {
       // #86: the weapon's swings in rotation, never the same twice running.
       const set = BASIC_ANIMS[this.family];
+      // #89: after a rest the hero is back in the ready stance, and so is the rotation.
+      if (this.sinceBasic > BASIC_REST) this.basicIndex = -1;
+      this.sinceBasic = 0;
       this.basicIndex = (this.basicIndex + 1) % set.length;
       spec = set[this.basicIndex];
     } else {
@@ -307,6 +330,11 @@ export class Mage {
           release?.();
         },
       };
+    }
+    this.aimPitch = 0;
+    if (at) {
+      const { x, y, z } = this.root.position;
+      this.aimPitch = clamp(Math.atan2(at.y - y - CHEST_HEIGHT, Math.max(1, Math.hypot(at.x - x, at.z - z))), -MAX_AIM, MAX_AIM);
     }
     this.timeline.start(id, spec, handlers);
     this.actionKey++;
@@ -449,6 +477,7 @@ export class Mage {
     // Cast glow clocks.
     // Ability timeline: fires release markers, then poses the action.
     this.timeline.update(dt);
+    if (this.timeline.id !== 'basic') this.sinceBasic += dt;
     const pose = this.timeline.pose();
     const spec = this.timeline.spec;
     if (pose && spec) {
@@ -461,6 +490,12 @@ export class Mage {
       this.stageClip = '';
       this.rig?.graph.setAction(null);
     }
+    if (pose && spec?.swing) {
+      // A new state per attack only: the clock moves on in place.
+      if (!this.swing || this.swing.key !== this.actionKey) this.swing = { path: pathOf(spec.swing), time: 0, key: this.actionKey, blend: spec.blend ?? 0.12, aim: this.aimPitch };
+      this.swing.time = this.timeline.time;
+    } else this.swing = null;
+    this.rigInput.swing = this.swing;
     if (this.chargeSpell) this.rig?.graph.setCharge(CHARGE_LOOPS[this.chargeSpell], this.chargeRatio);
     if (this.castKind) {
       this.castTime += dt;
@@ -534,29 +569,45 @@ export class Mage {
     this.fallback?.dispose();
     this.fx.dispose();
     this.trail.dispose();
+    this.offTrail.dispose();
     this.bowFlash.geometry.dispose();
     (this.bowFlash.material as THREE.Material).dispose();
     disposeHeroMaterials(this.mats);
     this.root.removeFromParent();
   }
 
-  /** Sweep the weapon trail from late windup through the active window (#13). */
+  /** Sweep the weapon trails from late windup through the active window (#13). */
   private updateTrail(dt: number, elapsed: number): void {
     const spec = this.timeline.spec;
-    const tip = this.rig?.tip ?? null;
-    const phase = this.timeline.phase;
-    const live = phase === 'active' || (phase === 'windup' && spec !== null && this.timeline.time > spec.windup * 0.55);
-    const emitting = Boolean(spec?.smear && tip?.parent && live);
-    if (emitting && tip?.parent) {
-      if (!this.trailing) this.trail.begin(this.trailColor());
+    const t = this.timeline.time;
+    const swing = spec?.swing;
+    const from = spec ? (swing ? spec.windup - TRAIL_LEAD : spec.windup * 0.55) : 0;
+    const live = Boolean(spec?.smear) && spec !== null && t > from && t < spec.windup + spec.active;
+    const way = swing?.trail ?? 'r';
+    const right = live && way !== 'l' ? (this.rig?.tip ?? null) : null;
+    const left = live && (way === 'l' || way === 'both') ? (this.rig?.offTip ?? null) : null;
+    this.sweep(this.trail, right, way === 'thrust');
+    this.sweep(this.offTrail, left, false);
+    this.trailing = live;
+    this.trail.update(dt, right !== null, elapsed);
+    this.offTrail.update(dt, left !== null, elapsed);
+  }
+
+  private sweep(trail: WeaponTrail, tip: THREE.Object3D | null, thrust: boolean): void {
+    if (!tip?.parent) return;
+    if (!this.trailing) trail.begin(this.trailColor());
+    tip.getWorldPosition(_smearTip);
+    if (thrust) {
+      // A point drives along its own shaft: draw its line, not a sweep.
+      _smearBase.copy(_smearTip);
+      _smearBase.y -= THRUST_WIDTH;
+      _smearTip.y += THRUST_WIDTH;
+    } else {
       // Only the outer blade sweeps: the band starts 40% of the way out.
       tip.parent.getWorldPosition(_smearBase);
-      tip.getWorldPosition(_smearTip);
       _smearBase.lerp(_smearTip, 0.4);
-      this.trail.push(_smearBase, _smearTip);
     }
-    this.trailing = emitting;
-    this.trail.update(dt, emitting, elapsed);
+    trail.push(_smearBase, _smearTip);
   }
 
   /** Bearing down through the windup, a shout as it lands. */

@@ -9,6 +9,7 @@
 import type { ChargeSpell } from '../game/aimShapes';
 import type { WeaponFamily } from '../game/builds';
 import type { ActionAnim } from './AnimEvents';
+import { SWINGS } from './swings';
 
 export type ActionId =
   | 'basic'
@@ -117,80 +118,50 @@ const HOOK: Extra = { strike: [0.02, 0.12, 0.215, 0.27, 0.45], tail: { seconds: 
 /** Cuts of the basic swings (clip seconds). */
 const FLAT_CUT: Extra = { strike: [0.2, 0.36, 0.53, 0.66, 0.84], tail: { seconds: 0.25, to: 1.0 } };
 const CHOP: Extra = { strike: [0.19, 0.38, 0.57, 0.66, 0.85], tail: { seconds: 0.3, to: 1.2 } };
-const THRUST: Extra = { strike: [0, 0.15, 0.32, 0.4, 0.5], tail: { seconds: 0.25, to: 0.85 } };
 
 /** One blade swing: torso while running, the whole body when standing. */
 const swing = (clip: string, [windup, active, recovery]: Timing, extra: Extra): ActionAnim =>
   upper(clip, extra.strike?.[0] ?? 0, windup, active, recovery, { smear: true, ...extra });
 
 type Timing = readonly [windup: number, active: number, recovery: number];
-const KATANA: Timing = [0.1, 0.06, 0.2];
-const TWIN: Timing = [0.09, 0.06, 0.19];
 const SWORD: Timing = [0.12, 0.08, 0.22];
-const SPEAR: Timing = [0.15, 0.08, 0.28];
-const AXE: Timing = [0.36, 0.12, 0.46];
-const STAFF: Timing = [0.24, 0.1, 0.36];
-const WAND: Timing = [0.09, 0.06, 0.2];
-const RUNE: Timing = [0.14, 0.08, 0.28];
 
-const greataxe = (clip: string, extra: Extra): ActionAnim => full(clip, extra.strike?.[0] ?? 0, ...AXE, { smear: true, ...extra });
-/** A staff blow: a readable draw-back, the whole body behind it and a long follow-through. */
-const staff = (clip: string, extra: Extra): ActionAnim => swing(clip, STAFF, { blend: 0.09, ...extra });
-/** A wand flick: upright, one arm, no smear; the bolt leaves the hand. */
-const wand = (clip: string, extra: Extra): ActionAnim => upper(clip, extra.strike?.[0] ?? 0, ...WAND, { hand: 'r', ...extra });
-/** A bare-hand gesture; `hand` is the one the rune leaves from. */
-const rune = (clip: string, hand: 'l' | 'r', extra: Extra): ActionAnim => upper(clip, extra.strike?.[0] ?? 0, ...RUNE, { hand, ...extra });
+/** Seconds a hand takes from wherever it was into the wind-up. */
+const settle = (release: number): number => Math.min(0.3, Math.max(0.09, release * 0.6));
 
 /**
- * Basic attacks by the weapon in hand (#86): plain swings of equal weight,
+ * #89: attacks whose weapon has its own path (`swings.ts`). The clip is only
+ * the stance under it: legs and a quiet torso.
+ */
+const choreographed = (family: WeaponFamily, stance: string): ActionAnim[] =>
+  (SWINGS[family] ?? []).map((swing) => {
+    const length = swing.keys[swing.keys.length - 1].t;
+    return upper(stance, 0, swing.release, swing.active, length - swing.release - swing.active, {
+      swing,
+      blend: settle(swing.release),
+      smear: swing.trail !== undefined,
+      ...(swing.shot ? { hand: swing.shot } : {}),
+    });
+  });
+
+/**
+ * Basic attacks by the weapon in hand (#86, #89): plain attacks of equal weight,
  * played in rotation so no two in a row look the same.
  */
 export const BASIC_ANIMS: Record<WeaponFamily, ActionAnim[]> = {
-  katana: [
-    swing('Sword_Attack', KATANA, DRAW_CUT),
-    swing('Sword_Regular_B', KATANA, BACKHAND),
-    swing('Sword_Regular_A', KATANA, RISING),
-    swing('Sword_Dash', KATANA, LUNGE),
-  ],
+  katana: choreographed('katana', 'Sword_Idle'),
   longsword: [
     swing('Sword_Regular_A', SWORD, RISING),
     swing('Sword_Regular_B', SWORD, BACKHAND),
     swing('Sword_Attack', SWORD, CHOP),
     swing('Sword_Heavy_Combo', SWORD, FLAT_CUT),
   ],
-  twinblades: [
-    swing('Sword_Regular_A', TWIN, RISING),
-    swing('Sword_Regular_B', TWIN, BACKHAND),
-    swing('Melee_Hook', TWIN, HOOK),
-    swing('Sword_Heavy_Combo', TWIN, FLAT_CUT),
-  ],
-  greataxe: [
-    greataxe('Sword_Regular_C', { strike: [0.5, 0.62, 0.735, 0.82, 1.08], tail: { seconds: 0.4, to: 1.5 } }),
-    greataxe('Sword_Attack', CHOP),
-    greataxe('Sword_Heavy_Combo', FLAT_CUT),
-  ],
-  spear: [
-    swing('Punch_Cross', SPEAR, THRUST),
-    swing('Sword_Heavy_Combo', SPEAR, FLAT_CUT),
-    swing('Sword_Dash', SPEAR, LUNGE),
-  ],
-  staff: [
-    // A wide low sweep, a two-handed thrust behind the shoulder, an overhead strike.
-    staff('Sword_Regular_A', { strike: [0.04, 0.15, 0.245, 0.33, 0.39], tail: { seconds: 0.45, clip: 'Sword_Regular_A_Rec', from: 0.05, to: 0.6 } }),
-    staff('Punch_Cross', THRUST),
-    staff('OverhandThrow', { strike: [0.08, 0.29, 0.385, 0.43, 0.5], tail: { seconds: 0.4, to: 1.25 } }),
-  ],
-  // Small and upright: a flick from behind the ear, a straight point, a lift.
-  wand: [
-    wand('TreeChopping_Loop', { strike: [0, 0.05, 0.3, 0.36, 0.45], tail: { seconds: 0.2, to: 0.6 } }),
-    wand('Punch_Cross', { strike: [0.05, 0.15, 0.3, 0.36, 0.42], tail: { seconds: 0.25, to: 0.85 } }),
-    wand('Sword_Attack', { strike: [0, 0.1, 0.27, 0.32, 0.38], tail: { seconds: 0.25, to: 0.42 } }),
-  ],
-  runehands: [
-    rune('Punch_Jab', 'l', { strike: [0, 0.11, 0.25, 0.31, 0.45], tail: { seconds: 0.25, to: 0.8 } }),
-    rune('Push_Loop', 'r', { pre: { clip: 'Punch_Jab', from: 0.02, duration: 0.08 }, speed: 0.6, blend: 0.09 }),
-    rune('Melee_Hook', 'r', HOOK),
-  ],
+  twinblades: choreographed('twinblades', 'Sword_Idle'),
+  greataxe: choreographed('greataxe', 'Sword_Idle'),
+  spear: choreographed('spear', 'Sword_Idle'),
+  staff: choreographed('staff', 'Idle_Loop'),
+  wand: choreographed('wand', 'Idle_Loop'),
+  runehands: choreographed('runehands', 'Idle_Loop'),
   // The bow arm out, the string hand to the cheek, a short hold, loose.
   bow: [upper('Punch_Jab', 0.02, 0.22, 0.06, 0.26, { strike: [0.02, 0.24, 0.31, 0.36, 0.4], tail: { seconds: 0.25, to: 0.75 } })],
 };
@@ -293,4 +264,9 @@ export const CHARGE_LOOPS: Record<ChargeSpell, string> = {
 
 export function actionAnim(id: Exclude<ActionId, 'basic'>): ActionAnim {
   return ACTION_ANIMS[id];
+}
+
+/** Names one attack: its choreography, or the clip it plays. */
+export function attackName(anim: ActionAnim): string {
+  return anim.swing?.id ?? anim.clip;
 }

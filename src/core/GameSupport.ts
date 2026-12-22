@@ -103,6 +103,8 @@ export interface PendingStrike {
   kind: 'single' | 'area';
   center: THREE.Vector3;
   radius: number;
+  /** #89: hits along this line instead of the radius (a spear's thrust). */
+  line?: { from: THREE.Vector3; to: THREE.Vector3; width: number };
   baseDamage: number;
   color: number;
   heavy: boolean;
