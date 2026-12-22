@@ -217,7 +217,10 @@ export class CameraDirector extends GameBase {
     this.cameraBlocked = collideBoom(this.cameraBlocked, length, hit, dt);
     if (this.cameraBlocked > 0) this.camera.position.copy(pivot).addScaledVector(_vecA, Math.max(0, length - this.cameraBlocked) / length);
     // Backed against rock there is no room behind the head: stand over it instead.
-    if (length * hit < CAMERA.minBoom) this.camera.position.copy(pivot).y += CAMERA.overHead;
+    if (length * hit < CAMERA.minBoom) {
+      _vecA.copy(pivot).y += CAMERA.overHead;
+      this.camera.position.copy(pivot).y += CAMERA.overHead * this.world.physics.sphereCast(pivot, _vecA, CAMERA.radius, CAMERA_BLOCKERS);
+    }
     // Moving the look point with the camera keeps the chosen angle.
     _vecD.copy(this.camera.position).sub(_ideal);
 

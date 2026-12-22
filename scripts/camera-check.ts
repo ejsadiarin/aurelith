@@ -223,7 +223,8 @@ async function walls(page: Page): Promise<void> {
     ['tree', -34, 0],
   ];
   for (const [name, x, z] of spots) {
-    await debug(page, `__a.teleport(${x}, ${z})`);
+    // From above: onto the talus or the floor, never inside the rock.
+    await debug(page, `__a.teleport(${x}, ${z}, 6)`);
     await step(page, 30);
     let under = Infinity;
     let through = 0;
@@ -267,7 +268,7 @@ async function shots(page: Page, url: string): Promise<void> {
     await look(page, Math.PI + 0.12, 0.03);
     await step(page, 150, true);
     await shoot(page, `face-${hero}-front`);
-    await look(page, Math.PI / 2 + 0.15, 0.03);
+    await look(page, -Math.PI / 2 - 0.15, 0.03);
     await step(page, 60, true);
     await shoot(page, `face-${hero}-side`);
     if (hero !== 'seraphine') continue;
