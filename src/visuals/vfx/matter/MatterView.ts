@@ -19,6 +19,10 @@ const COLOR: Record<ElementId | 'iceWall', number> = {
   solar: 0xffb04a, tide: 0x5fd2ff, frost: 0xa9dcff, storm: 0xbfe0ff, gale: 0xc9f0e6, void: 0xa060ff, stone: 0xc8ae84, aether: 0xe6ddff, iceWall: 0xa9dcff,
 };
 
+const count = (tally: Record<string, number>, key: string): void => {
+  tally[key] = (tally[key] ?? 0) + 1;
+};
+
 interface Spot {
   x: number;
   z: number;
@@ -32,6 +36,8 @@ const _arc = [new THREE.Vector3(), new THREE.Vector3()];
 
 export class MatterView implements SurfaceView {
   private readonly spots = new Map<number, Spot>();
+  /** What the rules reported (harness), as the stand-in view counts it. */
+  readonly seen = { changed: 0, reactions: {} as Record<string, number>, clashes: {} as Record<string, number>, cover: {} as Record<string, number> };
 
   constructor(
     private readonly matter: Matter,
@@ -42,6 +48,7 @@ export class MatterView implements SurfaceView {
   }
 
   onChanged(minX: number, minZ: number, maxX: number, maxZ: number, field: SurfaceSampler): void {
+    this.seen.changed++;
     this.matter.ground.follow(minX, minZ, maxX, maxZ, field);
     for (let i = Math.floor(minX / STEP); i <= Math.floor(maxX / STEP); i++) {
       for (let j = Math.floor(minZ / STEP); j <= Math.floor(maxZ / STEP); j++) {
@@ -82,6 +89,7 @@ export class MatterView implements SurfaceView {
   }
 
   onReaction(kind: ReactionId, at: { x: number; y: number; z: number }, radius: number): void {
+    count(this.seen.reactions, kind);
     const m = this.matter;
     const { x, y, z } = at;
     const r = Math.max(0.8, Math.min(5, radius));
@@ -122,6 +130,7 @@ export class MatterView implements SurfaceView {
   }
 
   onClash(kind: ClashOutcome, at: { x: number; y: number; z: number }, a: ElementId, b: ElementId | 'stone' | 'iceWall', power: number): void {
+    count(this.seen.clashes, kind);
     const m = this.matter;
     const s = Math.min(3, 0.8 + power * 0.22);
     strikeBurst(m, at.x, at.y - 0.3, at.z, s, COLOR[a]);
@@ -135,6 +144,7 @@ export class MatterView implements SurfaceView {
   }
 
   onCover(event: 'raise' | 'hit' | 'break', cover: CoverInfo): void {
+    count(this.seen.cover, event);
     const m = this.matter;
     const one = cover.segment >= 0 ? cover.segments[cover.segment] : null;
     if (event === 'raise') {

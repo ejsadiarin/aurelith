@@ -1,6 +1,7 @@
 # Combat and builds: you are what you carry
 
-Status: **proposal, 2026-12-22**, from the owner's vision. Numbers are starting points for tuning.
+Status: **approved by the owner, 2026-12-22**. Decided: five art slots + dodge + guard + Ultimate; a perfect guard; katana,
+longsword, staff and runehands first; builds swap only out of combat. Numbers are starting points for tuning.
 
 ## In one paragraph
 One character, no class. Your **weapon** decides how you fight, your **gear** decides which magic answers you, and
@@ -25,6 +26,8 @@ weaves, waits and punishes.
 - **Mastery, not class level.** Using a family levels that family. Better weapons and later arts ask for mastery, so
   anyone can become anything by playing it.
 - **Swapping:** any time out of combat. Two saved builds; no swapping mid-fight.
+- **Sandbox and Training Grounds lock nothing** (owner's rule): every weapon, off-hand and robe is there to put on, mastery counts as full, and
+  any art can be slotted and cast whatever you hold. Builds swap at any time there.
 - Armour weight: light = 2 dodges and quick; medium = balanced; heavy = 1 dodge, slower, small hits don't interrupt you.
 
 ## 2. Weapon families
@@ -67,7 +70,7 @@ soaked + frost freezes, fire + water makes steam, storm runs through water. **Li
   *Frost Nova* (roots, but only up close), *Mirror step* (leaves an image; hitting it freezes the attacker).
 - Miss the timing and the knight gets a full combo. Hit it and the mage gets a full spell.
 
-## 5. Proving it without multiplayer
+## 5. Proving it without multiplayer (approved)
 **Rivals:** duelling opponents in the Training Grounds that use the same builds and rules as the player: a katana knight, a frost
 mage, a greataxe. They read your cooldowns, bait dodges and punish spam. If beating them by mashing works, the design has failed.
 The same rules carry over to player-versus-player later.

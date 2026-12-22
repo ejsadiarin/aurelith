@@ -162,7 +162,7 @@ export class ElementSystem {
 
   /** What the stand-in view has drawn (harness). */
   get seen(): DebugSurfaceView['seen'] {
-    return this.standIn.seen;
+    return (this.view as Partial<Pick<DebugSurfaceView, 'seen'>>).seen ?? this.standIn.seen;
   }
 
   setCalm(on: boolean): void {

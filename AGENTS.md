@@ -54,6 +54,8 @@ the machine you are on. Don't assume the machine from an earlier session or from
   characters) are the only runtime model formats.
 - **Physics stays on Rapier.** Animations stay CC0 (Quaternius UAL, or our own from Blender); no Mixamo. Smoother motion: #76.
 - **Skills should interact** with each other, the ground and cover (#77). References are for mechanics only: our own arts, names and look.
+- **No classes: you are what you carry** (epic #79, `docs/COMBAT_DESIGN.md`). Weapon and gear decide the arts, mastery grows by use, timing beats
+  spam. Five art slots + dodge + guard + Ultimate; perfect guard; katana, longsword, staff, runehands first; swap builds only out of combat.
 - **Desktop later, with Electron** (#67); the browser build stays first-class. No CDN or absolute asset URLs; browser-only calls stay in
   `src/core/KeyboardCapture.ts`.
 - **Multiplayer is a future goal.** There is no server or networking today. Keep new combat rules pure and seeded, with an owner on
