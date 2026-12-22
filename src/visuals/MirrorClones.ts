@@ -65,6 +65,11 @@ export class MirrorClones {
           mesh.castShadow = false;
           mesh.receiveShadow = false;
           mesh.renderOrder = 3;
+          // Alpha-cut cards (a VRM's eyes and brows) would show as flat slabs (#75).
+          if (mesh.userData.noGhost) {
+            node.userData.cloneHidden = true;
+            node.visible = false;
+          }
         } else if ((node as THREE.Light).isLight || (node as THREE.Points).isPoints || (node as THREE.Sprite).isSprite || (node as THREE.Line).isLine) {
           node.userData.cloneHidden = true;
           node.visible = false;

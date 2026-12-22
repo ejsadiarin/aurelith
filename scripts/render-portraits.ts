@@ -2,12 +2,13 @@
  * Re-render the HUD/class-select portraits from the skinned hero rig (#10).
  *
  *   npm run dev            # in another shell (serves hero-lab.html)
- *   npx tsx scripts/render-portraits.ts [--url http://127.0.0.1:5173] [--only seraphine-bust]
+ *   npx tsx scripts/render-portraits.ts [--url http://127.0.0.1:5173] [--only seraphine-bust] [--rig vrm]
  *
  * Writes src/assets/<hero>[-<class>]-bust.webp (640×640) and
  * src/assets/<hero>-full.webp (480×780) on the dark teal portrait backdrop.
+ * `--rig vrm` renders the anime heroes (#75) into src/assets/vrm/ instead.
  */
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
 
@@ -42,12 +43,15 @@ function arg(flag: string): string | undefined {
 async function main(): Promise<void> {
   const base = arg('--url') ?? 'http://127.0.0.1:5173';
   const only = arg('--only');
+  const vrm = arg('--rig') === 'vrm';
+  const dir = vrm ? 'src/assets/vrm' : 'src/assets';
+  await mkdir(dir, { recursive: true });
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
     for (const shot of SHOTS.filter((s) => !only || s.file === only)) {
       const [w, h] = shot.kind === 'bust' ? [640, 640] : [480, 780];
       const page = await browser.newPage({ viewport: { width: w, height: h } });
-      await page.goto(`${base}/hero-lab.html?hero=${shot.hero}&class=${shot.classId}&bg=${encodeURIComponent(BACKDROP)}`);
+      await page.goto(`${base}/hero-lab.html?hero=${shot.hero}&class=${shot.classId}&bg=${encodeURIComponent(BACKDROP)}${vrm ? '&rig=vrm' : ''}`);
       await page.waitForFunction(() => (window as unknown as { __lab?: { ready: boolean } }).__lab?.ready === true, null, {
         timeout: 180_000,
       });
@@ -66,7 +70,7 @@ async function main(): Promise<void> {
       const vignette = Buffer.from(
         `<svg width="${w}" height="${h}"><defs><radialGradient id="g" cx="50%" cy="42%" r="70%"><stop offset="55%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity="0.55"/></radialGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/></svg>`,
       );
-      const out = `src/assets/${shot.file}.webp`;
+      const out = `${dir}/${shot.file}.webp`;
       const webp = await sharp(image).composite([{ input: vignette }]).webp({ quality: 82 }).toBuffer();
       await writeFile(out, webp);
       console.log(`portraits: ${out} ${(webp.length / 1024).toFixed(0)} KB`);

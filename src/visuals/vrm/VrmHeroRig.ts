@@ -1,0 +1,277 @@
+/**
+ * An anime hero (#75): a VRM avatar behind the same surface as `HeroRig`, so
+ * the `Mage` facade, the AnimGraph, foot IK, weapons, afterimages and mirror
+ * clones drive it unchanged.
+ *
+ * At load the VRM's humanoid bones take UAL names and the UAL clips are baked
+ * onto them (`retarget.ts`), so a frame costs what the classic rig's does plus
+ * the VRM's own spring bones, expressions and gaze.
+ *
+ * Origin at the feet, facing +Z.
+ */
+import * as THREE from 'three';
+import { MToonMaterial, VRMUtils, type VRM } from '@pixiv/three-vrm';
+import type { ClassId, HeroId } from '../../game/types';
+import { AnimGraph } from '../hero/AnimGraph';
+import { FootIk, type GroundSampler } from '../hero/FootIk';
+import type { HeroBody, RigInput } from '../hero/HeroRig';
+import type { HeroMaterials } from '../hero/heroMaterials';
+import type { KitContext } from '../hero/procedural/Gear';
+import { UprightHold } from '../hero/UprightHold';
+import { mapHumanoid } from './humanoid';
+import { SpringBones, type SpringCollider } from '../anim/SpringBones';
+import { SpringCloth } from '../hero/procedural/Cape';
+import { CelKit } from './celKit';
+import { buildVrmKits, CAPES, type VrmKits } from './kit';
+import { classify, smoothFaceNormals, tuneMaterials } from './materials';
+import { retargetClips, type RetargetSource } from './retarget';
+import { VrmFace } from './VrmFace';
+import { VrmSprings } from './VrmSprings';
+
+const CLASSES: readonly ClassId[] = ['mage', 'warrior', 'ranger'];
+/** Bones the graph, foot IK and weapons can't do without. */
+const REQUIRED = ['pelvis', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r'];
+const FACE_SMOOTHING = 0.6;
+/** Feet closer together than the clips' broad-hipped mannequin stands. */
+const STANCE: Record<HeroId, number> = { seraphine: 0.68, elian: 0.86 };
+
+/** Cloth atlases for the classes other than the one baked into the VRM. */
+export type Outfits = Partial<Record<ClassId, THREE.Texture | null>>;
+
+export class VrmHeroRig implements HeroBody {
+  readonly root = new THREE.Group();
+  readonly bones = new Map<string, THREE.Bone>();
+  readonly graph: AnimGraph;
+  readonly footIk: FootIk;
+  readonly focus: Record<ClassId, THREE.Object3D>;
+  readonly palm: THREE.Object3D;
+  /** Faces +Z whatever the VRM version; the clips and IK work in its space. */
+  private readonly model = new THREE.Group();
+  private readonly kits: VrmKits;
+  private readonly materials: THREE.Material[];
+  private readonly face: VrmFace;
+  private readonly springs: VrmSprings;
+  private readonly upright = new UprightHold();
+  private readonly cel = new CelKit();
+  private cape: SpringCloth | null = null;
+  private readonly capeSprings = new SpringBones();
+  private readonly clothMaterials: MToonMaterial[] = [];
+  private readonly eye = new THREE.Vector3();
+  private hasEye = false;
+  /** Bones changed since the last full matrix update. */
+  private posed = true;
+  private classId: ClassId = 'mage';
+
+  constructor(
+    readonly hero: HeroId,
+    readonly vrm: VRM,
+    source: RetargetSource,
+    mats: HeroMaterials,
+    private readonly outfits: Outfits = {},
+  ) {
+    this.root.name = `vrm-${hero}`;
+    this.model.name = 'vrm-model';
+    this.root.add(this.model);
+    const scene = vrm.scene;
+    VRMUtils.rotateVRM0(vrm);
+    VRMUtils.combineSkeletons(scene);
+    // Nothing reads the normalized rig: the clips drive the raw bones.
+    vrm.humanoid.autoUpdateHumanBones = false;
+    vrm.humanoid.normalizedHumanBonesRoot.removeFromParent();
+    this.model.add(scene);
+    this.root.updateMatrixWorld(true);
+
+    const nodes = mapHumanoid((name) => vrm.humanoid.getRawBoneNode(name));
+    for (const [name, node] of nodes) {
+      node.name = name;
+      this.bones.set(name, node as THREE.Bone);
+    }
+    const missing = REQUIRED.filter((name) => !nodes.has(name));
+    if (missing.length > 0) throw new Error(`VRM is missing humanoid bones: ${missing.join(', ')}`);
+
+    const clips = retargetClips(source, { root: this.model, nodes, stance: STANCE[hero] });
+    this.materials = tuneMaterials(vrm);
+    this.dressMeshes();
+    const context = { hero, bones: this.bones, mats, model: this.model };
+    this.kits = buildVrmKits(context, this.cel);
+    this.addCape(context);
+    for (const material of this.materials) {
+      if (material instanceof MToonMaterial && classify(material.name) === 'cloth') this.clothMaterials.push(material);
+    }
+    this.outfits.mage ??= this.clothMaterials[0]?.map ?? null;
+    this.focus = { mage: this.kits.mage.focus, warrior: this.kits.warrior.focus, ranger: this.kits.ranger.focus };
+    this.palm = this.kits.palm;
+
+    // The clips already carry this body's proportions, so no pelvis scale.
+    this.graph = new AnimGraph(this.model, clips, 1);
+    this.footIk = new FootIk(this.model, this.bones);
+    this.graph.protect(this.footIk.touched, [this.bones.get('pelvis') as THREE.Bone]);
+    this.face = new VrmFace(vrm);
+    this.springs = new VrmSprings(vrm, this.root);
+    this.setClass('mage');
+    this.updateMatricesOnce();
+  }
+
+  setClass(classId: ClassId): void {
+    this.classId = classId;
+    for (const id of CLASSES) for (const object of this.kits[id].objects) object.visible = id === classId;
+    const outfit = this.outfits[classId] ?? this.outfits.mage;
+    if (outfit) {
+      for (const material of this.clothMaterials) {
+        material.map = outfit;
+        material.shadeMultiplyTexture = outfit;
+        material.rimMultiplyTexture = outfit;
+      }
+    }
+    const cape = CAPES[this.hero]?.[classId];
+    if (this.cape && cape) this.cape.mesh.material = new Array<THREE.Material>(2).fill(this.cel.cape(cape.cloth, cape.trim));
+    this.graph.setClass(classId);
+    this.resetSprings();
+  }
+
+  update(dt: number, input: RigInput): void {
+    this.graph.update(dt, input);
+    this.footIk.update(dt, {
+      weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
+      idle: input.speed < 0.05 && this.graph.state === 'loco',
+    });
+    this.upright.update(dt, this.kits[this.classId].upright, this.graph, this.root);
+    this.root.updateWorldMatrix(true, true);
+    this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
+    this.vrm.nodeConstraintManager?.update();
+    this.springs.update(dt, input.airflow, (input.charge ?? 0) * 28);
+    if (this.cape) {
+      this.capeSprings.force.copy(input.airflow);
+      this.capeSprings.lift = (input.charge ?? 0) * 28;
+      this.capeSprings.update(dt);
+    }
+    for (const material of this.materials) (material as { update?: (delta: number) => void }).update?.(dt);
+    this.posed = true;
+  }
+
+  resetSprings(): void {
+    this.posed = true;
+    this.root.updateWorldMatrix(true, true);
+    this.springs.reset();
+    this.capeSprings.reset();
+  }
+
+  /**
+   * three updates the whole scene's matrices once per render pass, hidden
+   * subtrees included, and an anime body is several hundred nodes: two of them
+   * cost ~3 ms a frame. A hidden hero is skipped, and a shown one is recomputed
+   * only after it was posed or moved.
+   */
+  private updateMatricesOnce(): void {
+    const root = this.root;
+    const own = new THREE.Matrix4();
+    const parent = new THREE.Matrix4();
+    root.updateMatrixWorld = (): void => {
+      if (!root.visible) return;
+      root.updateMatrix();
+      const above = root.parent?.matrixWorld;
+      if (!this.posed && own.equals(root.matrix) && (!above || parent.equals(above))) return;
+      this.posed = false;
+      own.copy(root.matrix);
+      if (above) parent.copy(above);
+      THREE.Object3D.prototype.updateMatrixWorld.call(root, true);
+    };
+  }
+
+  /** Expression state for the debug API. */
+  get faceState(): Record<string, number | string> {
+    return this.face.debug;
+  }
+
+  get springMs(): number {
+    return this.springs.lastMs + this.capeSprings.lastMs;
+  }
+
+  get tip(): THREE.Object3D | null {
+    return this.kits[this.classId].tip ?? null;
+  }
+
+  setGround(sampler: GroundSampler | null): void {
+    this.footIk.ground = sampler;
+  }
+
+  feet(): { l: number[]; r: number[]; clearance: number[]; ball: number[] } {
+    const at = (name: string): number[] => {
+      const bone = this.bones.get(name);
+      return bone ? bone.getWorldPosition(new THREE.Vector3()).toArray() : [0, 0, 0];
+    };
+    const ball = this.bones.has('ball_l') ? 'ball' : 'foot';
+    return { l: at(`${ball}_l`), r: at(`${ball}_r`), clearance: this.footIk.clearances, ball: this.footIk.ballClearances };
+  }
+
+  dispose(): void {
+    this.graph.dispose();
+    this.cape?.dispose();
+    this.cel.dispose();
+    for (const texture of Object.values(this.outfits)) texture?.dispose();
+    this.root.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh) mesh.geometry.dispose();
+    });
+    // Frees the VRM's own materials, textures and skeletons (not the shared kit materials).
+    VRMUtils.deepDispose(this.vrm.scene);
+    this.root.removeFromParent();
+  }
+
+  /** Elian's cape, on AURELITH's own spring cloth with body colliders. */
+  private addCape(context: KitContext): void {
+    const look = CAPES[this.hero]?.mage;
+    if (!look) return;
+    const at = (name: string): THREE.Vector3 => (this.bones.get(name) as THREE.Bone).getWorldPosition(new THREE.Vector3());
+    const chest = at('spine_03');
+    const neck = at('neck_01');
+    const span = at('upperarm_l').distanceTo(at('upperarm_r'));
+    this.cape = new SpringCloth(context, {
+      name: 'cape',
+      material: this.cel.cape(look.cloth, look.trim),
+      trim: this.cel.cape(look.cloth, look.trim),
+      width: span * 1.05,
+      length: 0.92,
+      bone: 'spine_03',
+      top: new THREE.Vector3(0, neck.y - 0.035, chest.z - 0.115),
+    });
+    this.cape.register(this.capeSprings);
+    const collide = (name: string, from: THREE.Vector3, radius: number, to?: THREE.Vector3): void => {
+      const bone = this.bones.get(name) as THREE.Bone;
+      const collider: SpringCollider = { bone, offset: bone.worldToLocal(from.clone()), radius, tail: to ? bone.worldToLocal(to.clone()) : undefined };
+      this.capeSprings.addCollider(collider);
+    };
+    collide('spine_03', chest, 0.125, neck);
+    collide('pelvis', at('pelvis'), 0.155, at('pelvis').add(new THREE.Vector3(0, 0.14, 0)));
+    for (const side of ['l', 'r'] as const) {
+      collide(`thigh_${side}`, at(`thigh_${side}`), 0.095, at(`calf_${side}`));
+      collide(`calf_${side}`, at(`calf_${side}`), 0.065, at(`foot_${side}`));
+      collide(`upperarm_${side}`, at(`upperarm_${side}`), 0.065);
+    }
+  }
+
+  private dressMeshes(): void {
+    const head = this.bones.get('Head') as THREE.Bone;
+    let watching = false;
+    this.vrm.scene.traverse((object) => {
+      const mesh = object as THREE.SkinnedMesh;
+      if (!mesh.isMesh) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const kind = classify(materials[0]?.name ?? '');
+      mesh.castShadow = kind !== 'overlay';
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      // Eye and brow cards are alpha-cut: as flat-coloured ghosts they would show as slabs.
+      if (kind === 'overlay') mesh.userData.noGhost = true;
+      if (kind === 'skin' && mesh.isSkinnedMesh && mesh.morphTargetInfluences?.length) smoothFaceNormals(mesh, head, FACE_SMOOTHING);
+      if (!watching) {
+        watching = true;
+        // The gaze needs the camera, and the facade never sees one: note it as we are drawn.
+        mesh.onBeforeRender = (_renderer, _scene, camera) => {
+          this.eye.setFromMatrixPosition(camera.matrixWorld);
+          this.hasEye = true;
+        };
+      }
+    });
+  }
+}

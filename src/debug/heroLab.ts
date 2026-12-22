@@ -6,6 +6,9 @@
  *
  *   /hero-lab.html?layout=sheet            both heroes × three classes
  *   /hero-lab.html?hero=elian&class=ranger one hero
+ *   /hero-lab.html?rig=vrm&…               the anime heroes (#75)
+ *   /hero-lab.html?layout=versus           classic and VRM side by side
+ *   /hero-lab.html?vrm=/my-hero.vrm        review a VRoid Studio export (same origin)
  *
  * window.__lab: { ready, setup(), drive(), act(), step(), camera(), stats(), portrait() }
  */
@@ -62,9 +65,9 @@ let moveSpeed = 0;
 let travel = false;
 let updateMs = 0;
 
-async function make(hero: HeroId, classId: ClassId, x: number, facing: number): Promise<Slot> {
+async function make(hero: HeroId, classId: ClassId, x: number, facing: number, vrm?: boolean): Promise<Slot> {
   const mage = new Mage(scene);
-  await mage.attachAssets(assets);
+  await mage.attachAssets(assets, vrm);
   mage.setHero(hero);
   mage.setClass(classId);
   mage.root.position.set(x, 0, 0);
@@ -97,6 +100,15 @@ async function setup(opts: { layout?: string; hero?: HeroId; classId?: ClassId; 
     camera.fov = 30;
     camera.lookAt(0, 0.95, 0);
     if (labels) labels.innerHTML = order.map(([h, c]) => `<span>${h} · ${c}</span>`).join('');
+  } else if (layout === 'versus') {
+    const classId = opts.classId ?? 'mage';
+    for (const [i, [hero, vrm]] of ([['seraphine', false], ['seraphine', true], ['elian', false], ['elian', true]] as const).entries()) {
+      slots.push(await make(hero, classId, (i - 1.5) * 1.35, facing, vrm));
+    }
+    camera.position.set(0, 1.25, 8.2);
+    camera.fov = 30;
+    camera.lookAt(0, 0.95, 0);
+    if (labels) labels.innerHTML = slots.map((s) => `<span>${s.hero} · ${s.mage.animState().vrm ? 'VRM' : 'classic'}</span>`).join('');
   } else {
     slots.push(await make(opts.hero ?? 'seraphine', opts.classId ?? 'mage', 0, facing));
     camera.position.set(0, 1.25, 5.2);
@@ -106,6 +118,12 @@ async function setup(opts: { layout?: string; hero?: HeroId; classId?: ClassId; 
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   step(0.5);
+}
+
+/** Turn every hero to `yaw` (0 faces the camera). */
+function turn(yaw: number): void {
+  for (const slot of slots) slot.mage.setFacing(yaw, true);
+  step(0.2);
 }
 
 /** Drive every hero: `speed` is ground speed; `travel` moves the root (feet plant on the ground). */
@@ -232,8 +250,8 @@ function stats(): Record<string, unknown> {
   };
 }
 
-/** Portrait framing from the head bone: `bust` (head and shoulders) or `full`. */
-function portrait(kind: 'bust' | 'full', bg: string | null): void {
+/** Portrait framing from the head bone: `bust` (head and shoulders), `face` (expressions, eyes) or `full`. */
+function portrait(kind: 'face' | 'bust' | 'full', bg: string | null): void {
   scene.background = bg ? new THREE.Color(bg) : null;
   ground.visible = false;
   const mage = slots[0]?.mage;
@@ -242,7 +260,9 @@ function portrait(kind: 'bust' | 'full', bg: string | null): void {
   mage.setFacing(0.38, true);
   step(0.05);
   const head = mage.rig?.bones.get('Head')?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3(0, 1.62, 0);
-  if (kind === 'bust') setCamera({ x: 0.24, y: head.y + 0.04, z: 1.72 }, { x: 0.02, y: head.y - 0.1, z: 0 }, 30);
+  if (kind === 'face') setCamera({ x: 0.14, y: head.y + 0.07, z: 0.95 }, { x: 0.01, y: head.y + 0.05, z: 0 }, 24);
+  else if (kind === 'bust' && mage.animState().vrm) setCamera({ x: 0.2, y: head.y + 0.08, z: 1.3 }, { x: 0.02, y: head.y - 0.015, z: 0 }, 30);
+  else if (kind === 'bust') setCamera({ x: 0.24, y: head.y + 0.04, z: 1.72 }, { x: 0.02, y: head.y - 0.1, z: 0 }, 30);
   else setCamera({ x: 0.55, y: head.y * 0.62, z: 5.1 }, { x: 0, y: head.y * 0.53, z: 0 }, 27);
 }
 
@@ -255,7 +275,7 @@ function setFollow(offset: { x: number; y: number; z: number } | null): void {
   follow = offset;
 }
 
-const lab = { ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
+const lab = { ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
 (window as unknown as { __lab: typeof lab }).__lab = lab;
 
 addEventListener('resize', () => {

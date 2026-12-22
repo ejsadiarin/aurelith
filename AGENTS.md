@@ -111,6 +111,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/visuals/anim/Inertia.ts`, `springs.ts`, `smoothTracks.ts` | #76, rig-agnostic: `PoseInertia` (quintic offsets with carried velocity), exact damped springs (same at 30/60/144 Hz), cubic sampling of 30 fps clip keys |
 | `src/visuals/hero/FootIk.ts` | terrain foot IK: pelvis drop, analytic two-bone legs (soft at full stretch), foot-to-normal tilt, stance foot locking (toe-ball + foot yaw), standing re-steps (a foot whose pose moved away lifts and steps to it), minimum swing clearance |
 | `src/visuals/hero/procedural/*` | spring cloth (cape, tabard, sash, scarf: `Cape.ts`), hair strand re-skinning (`HairStrands.ts`), skirt, staff/sword/shield/bow/armour (`Gear.ts`), staff crystal FX, no-assets fallback |
+| `src/visuals/vrm/*` | anime heroes behind `?rig=vrm` (#75), a lazy chunk with `@pixiv/three-vrm`: `VrmHeroRig` (a `HeroBody` like `HeroRig`, so `Mage`, AnimGraph and FootIk drive it unchanged), `humanoid.ts` (VRM bones renamed to UAL names), `retarget.ts` (pure: UAL clips baked onto the VRM at load; rest-pose alignment, leg IK for soles and proportions, stance width), `materials.ts` (MToon tuned for the golden hour: shadows sampled 1.1 m toward the sun so the hero never self-shadows, screen-width outlines sunk behind the surface, face normals bent to a sphere), `VrmFace` (blinks, mood expressions, gaze), `VrmSprings` (three-vrm springs in hero space, frame-rate independent, cone limits), `celKit`/`kit` (weapons welded into one cel mesh + hull, Elian's cape), `flag.ts` (`?rig=vrm`; `?vrm=/path.vrm` reviews any same-origin avatar) |
 | `src/visuals/anim/SpringBones.ts` | VRM-style Verlet spring chains: stiffness/drag/gravity, body sphere/capsule colliders, airflow + lift, fixed 1/120 s substeps, teleport reset |
 | `src/visuals/vfx/WeaponTrail.ts` | Catmull-Rom weapon trail ribbon (ring buffer, noise scroll, school colour), shown in action active windows |
 | `hero-lab.html`, `src/debug/heroLab.ts` | dev-only hero lab: clip review, contact sheets, portrait framing (`window.__lab`) |
@@ -387,6 +388,12 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   preview's start) and a Zoltraak tap within 0.8 s of the last one curves (`zoltraakBend`/`beamPoint`, alternating sides,
   preview = beam = hit path); a lone tap and the charged shot are straight. `aim:check` compares orb samples and hit
   paths with `__a.aim.path()` / `__a.vfx.orbs()`; shots → `docs/shots/62/`. `tests/flightPaths.test.ts`.
+- VRM heroes (#75): `npm run vrm:check` (production preview, GPU): the default rig requests no VRM; `?rig=vrm` plays every art, Tidal
+  form, ultimate, class kit, dodge, parry, flight and a death for both heroes without a console error; planted feet ≤ 3 cm; blinking and
+  cast expressions; without the `.vrm` files the current hero stands in; look, class and action sheets → `docs/shots/75/`; fps with and
+  without. `VRM_ONLY=lazy,fallback,play,feet,face,sheet,actions,fps`, `VRM_PORT`, `VRM_SHOTS=0`. Any other check runs on the VRM heroes with
+  `AURELITH_QUERY=rig=vrm`. `tests/vrmRetarget.test.ts`. Models: `npm run assets:vrm` (refuses a source whose embedded licence isn't CC0).
+  Lab: `/hero-lab.html?rig=vrm`, `?layout=versus`, `?vrm=/my-hero.vrm`; portraits: `npm run portraits -- --rig vrm`.
 - Backpack (#58): `npm run inventory:check` (production preview, sandbox, real keys/mouse): B opens/closes, Esc closes, I opens the same
   sheet, W is ignored while open; equip by click + Equip, right-click and drag onto a gear slot; right-click drinks a draught;
   discard asks first; Sort; a full bag (30) leaves loot on the ground with a toast and E takes it once there is room; the bag survives

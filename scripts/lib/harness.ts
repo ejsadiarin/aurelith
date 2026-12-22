@@ -241,6 +241,9 @@ export function acceptLeavePrompts(page: Page): void {
 
 export async function openGame(page: Page, baseUrl: string, query = ''): Promise<void> {
   acceptLeavePrompts(page);
+  // e.g. AURELITH_QUERY=rig=vrm runs any check on the VRM heroes (#75).
+  const extra = process.env.AURELITH_QUERY;
+  if (extra) query = query ? `${query}&${extra}` : extra;
   const url = `${baseUrl}${query ? (query.startsWith('?') ? query : `?${query}`) : ''}`;
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(

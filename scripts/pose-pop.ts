@@ -9,7 +9,7 @@
  *    bad blend is one large change; inertial blending spreads it.
  *
  *   npm run dev            # in another shell (serves hero-lab.html)
- *   npx tsx scripts/pose-pop.ts [--url http://127.0.0.1:5173] [--class mage] [--interval 0.4]
+ *   npx tsx scripts/pose-pop.ts [--url http://127.0.0.1:5173] [--class mage] [--interval 0.4] [--rig vrm]
  */
 import { chromium } from '@playwright/test';
 
@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   try {
     for (const classId of only ? [only] : ['mage', 'warrior', 'ranger']) {
       const page = await browser.newPage({ viewport: { width: 320, height: 240 } });
-      await page.goto(`${base}/hero-lab.html?hero=seraphine&class=${classId}`);
+      await page.goto(`${base}/hero-lab.html?hero=seraphine&class=${classId}${arg('--rig', '') === 'vrm' ? '&rig=vrm' : ''}`);
       await page.waitForFunction(() => (window as unknown as { __lab?: { ready: boolean } }).__lab?.ready === true, null, { timeout: 180_000 });
       const result = await page.evaluate(
         ({ interval }) => {

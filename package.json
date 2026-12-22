@@ -55,6 +55,8 @@
     "combat:check": "tsx scripts/combat-check.ts",
     "elements:check": "tsx scripts/elements-check.ts",
     "inventory:check": "tsx scripts/inventory-check.ts",
+    "vrm:check": "tsx scripts/vrm-check.ts",
+    "assets:vrm": "tsx scripts/assets/build-vrm.ts",
     "assets:hollow": "tsx scripts/assets/build-hollow.ts",
     "village:tour": "tsx scripts/village-tour.ts"
   },
@@ -63,6 +65,7 @@
     "@fontsource-variable/manrope": "^5.3.0",
     "@fontsource/cinzel": "^5.3.0",
     "@fontsource/cormorant-garamond": "^5.3.0",
+    "@pixiv/three-vrm": "^3.6.1",
     "n8ao": "^2.1.0",
     "postprocessing": "^6.39.6",
     "three": "^0.187.0"

@@ -4,14 +4,7 @@ import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS, ULTIMATES, isUltimate
 /** #57: default key chip per loadout slot (7 skills, 3 buffs) until bindings arrive. */
 const SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { CHARGE_THRESHOLD, type ChargeSpell } from '../game/aimShapes';
-import portraitMage from '../assets/seraphine-bust.webp';
-import portraitWarrior from '../assets/seraphine-warrior-bust.webp';
-import portraitRanger from '../assets/seraphine-ranger-bust.webp';
-import portraitElianMage from '../assets/elian-mage-bust.webp';
-import portraitElianWarrior from '../assets/elian-warrior-bust.webp';
-import portraitElianRanger from '../assets/elian-ranger-bust.webp';
-import fullSeraphine from '../assets/seraphine-full.webp';
-import fullElian from '../assets/elian-full.webp';
+import { HERO_FULL, HERO_PORTRAITS } from './portraits';
 import type { Enemy } from '../game/Enemies';
 import type { Vector3 } from 'three';
 import { regionAt, type RegionId } from '../world/regions';
@@ -57,16 +50,6 @@ const OUTFITS: Record<ClassId, string> = {
   mage: 'Staff · robe of Solar, Frost, Storm',
   warrior: 'Longsword · shield · medium armour',
   ranger: 'Bow · light armour',
-};
-
-const HERO_PORTRAITS: Record<HeroId, Record<ClassId, string>> = {
-  seraphine: { mage: portraitMage, warrior: portraitWarrior, ranger: portraitRanger },
-  elian: { mage: portraitElianMage, warrior: portraitElianWarrior, ranger: portraitElianRanger },
-};
-
-const HERO_FULL: Record<HeroId, string> = {
-  seraphine: fullSeraphine,
-  elian: fullElian,
 };
 
 export interface QuestState {
@@ -351,7 +334,7 @@ export class UI {
         image.src = url;
       }
     }
-    this.portraitImage.src = portraitMage;
+    this.portraitImage.src = HERO_PORTRAITS.seraphine.mage;
     document.querySelectorAll<HTMLElement>('.sheet.panel').forEach((panel) => {
       panel.classList.remove('hidden');
     });
