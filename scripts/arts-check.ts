@@ -372,12 +372,14 @@ async function main(): Promise<void> {
       await debug(page, '__a.training.reset()');
       const target = { x: P.x - 16, z: P.z - 8 };
       const h0 = await debug<number>(page, `__a.terrain.heightAt(${target.x}, ${target.z})`);
-      const r0 = await debug<number>(page, `__a.terrain.heightAt(${target.x + 9}, ${target.z})`);
+      // The rim wobbles with a random seed, so one bearing can sit right on the lip: average the ring.
+      const ring = (): Promise<number> => debug<number>(page, `(() => { let sum = 0; for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; sum += __a.terrain.heightAt(${target.x} + Math.cos(a) * 9, ${target.z} + Math.sin(a) * 9); } return sum / 16; })()`);
+      const r0 = await ring();
       await debug(page, `__a.cast('dawnbringer', { target: { x: ${target.x}, z: ${target.z} }, charge: 1 })`);
       await step(200);
       const h1 = await debug<number>(page, `__a.terrain.heightAt(${target.x}, ${target.z})`);
-      const r1 = await debug<number>(page, `__a.terrain.heightAt(${target.x + 9}, ${target.z})`);
-      if (h0 - h1 > 2 && r0 - r1 > 0.2) ok(`Dawnbringer: crater ${(h0 - h1).toFixed(1)} m deep at the centre and still ${(r0 - r1).toFixed(1)} m deep 9 m out (≥ 10 m radius)`);
+      const r1 = await ring();
+      if (h0 - h1 > 2 && r0 - r1 > 0.8) ok(`Dawnbringer: crater ${(h0 - h1).toFixed(1)} m deep at the centre and still ${(r0 - r1).toFixed(1)} m deep on average 9 m out (≥ 10 m radius)`);
       else fail(`dawnbringer crater: centre ${h0.toFixed(2)} → ${h1.toFixed(2)}, 9 m out ${r0.toFixed(2)} → ${r1.toFixed(2)}`);
       await enter('mage');
       await debug(page, '__a.training.reset()');

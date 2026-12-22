@@ -47,6 +47,7 @@ const TUNE: Record<VrmMaterialClass, Tune> = {
   cloth: { toony: 0.92, shift: -0.02, shade: 0xffffff, outline: 0.0026, sink: 0.04, rim: 0.6 },
 };
 
+const _grey = new THREE.Color();
 const RIM = new THREE.Color(0xffd9a0);
 const OUTLINE: Record<VrmMaterialClass, THREE.Color> = {
   skin: new THREE.Color(0x7a3526),
@@ -95,6 +96,13 @@ export function tuneMaterials(vrm: VRM): THREE.Material[] {
       material.shadingToonyFactor = tune.toony;
       material.shadingShiftFactor = tune.shift;
       material.shadeColorFactor.multiply(new THREE.Color(tune.shade));
+      if (kind === 'hair') {
+        // The authored shade is a pink blush: right on skin, but it turned pale hair
+        // flat pink against the sun. Keep how dark it is, drop most of the colour.
+        const c = material.shadeColorFactor;
+        const grey = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+        c.lerp(_grey.setRGB(grey * 1.04, grey, grey * 0.97), 0.8);
+      }
       material.giEqualizationFactor = 0.9;
       material.matcapTexture = null;
       material.parametricRimColorFactor.copy(RIM).multiplyScalar(tune.rim);
