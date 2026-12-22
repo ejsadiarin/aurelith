@@ -442,7 +442,8 @@ async function main(): Promise<void> {
         const power = await debug<number>(page, '__a.builds.state().spellPower');
         reference ||= power;
         await cursor(`${dummy.x}, ${dummy.z}`);
-        const charge = id === 'cannon' || id === 'dawnbringer' ? 0.5 : 0.42;
+        // Reed Storm is weighed at its full hold: one cost, however long.
+        const charge = id === 'reed' ? 1 : id === 'cannon' || id === 'dawnbringer' ? 0.5 : 0.42;
         await debug(page, `__a.cast('${id}', { target: { x: ${dummy.x}, z: ${dummy.z} }, charge: ${charge}${id === 'cleave' ? `, path: [{ x: ${dummy.x - 5}, z: ${dummy.z} }, { x: ${dummy.x + 5}, z: ${dummy.z} }]` : ''} })`);
         if (blade?.blow) {
           await step(18, false);

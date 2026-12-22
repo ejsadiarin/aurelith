@@ -13,7 +13,7 @@
  *  - sunder: cuts along 11 m, throws them up, breaks a raised wall's block, leaves the hero's footing
  *  - rally: light hits do not break a tell; blows add shield up to the cap; without it a hit interrupts
  *  - lock: in the sandbox and the Training Grounds only the skill's own weapon slots and casts it
- *  - flat: 100 casts leave GPU resources flat and link no shader program
+ *  - flat: 100 casts leave GPU resources flat and link no shader program (nor does the first of each, in `keys`)
  *  Shots → docs/shots/83/
  *
  *   npm run blades:check   (BLADES_ONLY=keys,flashcut,…; BLADES_SHOTS=0; SMOKE_URL to test a deploy)
@@ -138,6 +138,8 @@ async function main(): Promise<void> {
         check(cast.join() === all.join(), `${weapon}: the real keys Q E R ${weapon === 'katana' ? 'F' : '1'} cast ${all.join(', ')}`, cast.join());
         check(previewed.length === keys.filter((k) => k[2]).length, `${weapon}: the aimed ones show their reach first`, previewed.join());
       }
+      const late = (await run<number>('window.__links')) - links0;
+      check(late === 0, 'the first cast of each links no shader program', `${late} linked`);
     }
 
     if (want('flashcut')) {
@@ -504,7 +506,6 @@ async function main(): Promise<void> {
       const line = `geometries ${a.geometries}→${b.geometries}, textures ${a.textures}→${b.textures}, programs ${a.programs}→${b.programs}, materials ${a.materials}→${b.materials}, objects ${a.objects}→${b.objects}`;
       check(b.geometries - a.geometries <= 2 && b.textures === a.textures && b.programs === a.programs && b.materials <= a.materials && b.objects <= a.objects, '100 casts leave nothing behind', line);
       check((await run<number>('window.__links')) === links, 'and link no shader program');
-      if (!ONLY || ONLY.length === 1) check(links === links0 || !ONLY, 'nor did the first of each', `${links - links0} linked since the start of the run`);
     }
 
     const real = errors.filter((e) => !/favicon|ERR_ABORTED/.test(e));

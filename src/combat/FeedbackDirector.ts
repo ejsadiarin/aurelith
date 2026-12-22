@@ -207,7 +207,7 @@ const PRIORITY: Record<ProfileName, number> = {
 };
 
 /** #83: arts whose blows are read from the steel and the target alone: no full-screen frame, even on a kill. */
-const FRAMELESS: ReadonlySet<string> = new Set(['flashcut', 'petal', 'reed', 'shieldrush', 'oath']);
+const FRAMELESS: ReadonlySet<string> = new Set(['flashcut', 'petal', 'reed', 'shieldrush', 'oath', 'sunder']);
 
 export interface FeedbackHost {
   playImpact: (
@@ -342,7 +342,7 @@ export class FeedbackDirector {
     const source = kill.target.lastHit?.source ?? '';
     if (FRAMELESS.has(source)) return;
     // One ink frame, not the negative.
-    this.impact(source === 'stillwater' || source === 'sunder' ? 'heavy' : 'finisher', kill.target.pos);
+    this.impact(source === 'stillwater' ? 'heavy' : 'finisher', kill.target.pos);
   }
 
   private onWorldDamage(hurt: WorldDamageEvent): void {

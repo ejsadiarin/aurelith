@@ -20,7 +20,8 @@ export const BLADES = {
     missOpen: 0.4,
     damage: 2.75,
   },
-  stillwater: { window: 0.6, reach: 9, halfWidth: 1.4, step: 2.6, damage: 2.1 },
+  /** The answer finds its target broken (`BROKEN_DAMAGE`), so it does more than this says. */
+  stillwater: { window: 0.6, reach: 9, halfWidth: 1.4, step: 2.6, damage: 1.6 },
   petal: { crouch: 0.16, air: 0.5, height: 2.5, range: 9, radius: 2.4, /** How near the aim a target is picked. */ pick: 2.6, past: 1.5, damage: 2.5 },
   reed: {
     windup: 0.12,
@@ -40,6 +41,9 @@ export const BLADES = {
   sunder: { windup: 0.52, length: 11, halfWidth: 1.2, speed: 34, damage: 3.6 },
   rally: { seconds: 8, perBlow: 0.02, cap: 0.12 },
 } as const;
+
+/** A skill pressed this long before the hero is free still comes out (s). */
+export const SKILL_BUFFER = 0.3;
 
 /** A blow taken this soon after the guard went up makes the answer heavier. */
 export const PERFECT_ANSWER = 1.25;

@@ -69,7 +69,7 @@ export function flashLine(m: Matter, kit: VfxKit, from: THREE.Vector3, to: THREE
     const z = from.z + dz * u;
     const y = from.y + (to.y - from.y) * u;
     const out = rnd(2.4, 5) * (0.6 + 0.4 * u);
-    puff(m, x - uz * side * 0.25, y + 0.18, z + ux * side * 0.25, -uz * side * out + ux * 2.5, rnd(0.4, 1.3), ux * side * out + uz * 2.5, rnd(0.4, 0.6), rnd(0.7, 1.05), 0.62, i % 3 ? DUST : PALE_DUST, u * 0.1);
+    puff(m, x - uz * side * 0.25, y + 0.18, z + ux * side * 0.25, -uz * side * out + ux * 2.5, rnd(0.4, 1.3), ux * side * out + uz * 2.5, rnd(0.4, 0.6), rnd(0.7, 1.05), 0.9, i % 3 ? DUST : PALE_DUST, u * 0.1);
   }
   // Air dragged along behind the blade.
   for (let i = 0; i < 5; i++) {
@@ -334,24 +334,32 @@ export function sunderBreak(m: Matter, x: number, y: number, z: number, yaw: num
 
 /* ---- Rallying Light -------------------------------------------------------------------- */
 
-/** The raised blade takes the sun. */
+/** Flecks of daylight. */
+const GOLD = [0xffc248, 0xffe08c, 0xf5a93a] as const;
+
+/** The raised blade takes the sun: a glint runs up it, and flecks of light come down round the hero. */
 export function rallyRise(m: Matter, tip: THREE.Vector3, x: number, y: number, z: number): void {
-  m.volumes.spawn({ sheet: 'burst', x: tip.x, y: tip.y, z: tip.z, size: 0.4, grow: 1.5, life: 0.5, snap: 2, from: 0.17, to: 0.8, ramp: 'sun', smoke: 0xffe9b8, opacity: 0.8 });
+  for (const roll of [0.4, 2]) m.edges.blade({ x: tip.x, y: tip.y - 0.25, z: tip.z, yaw: roll, roll: Math.PI / 2, size: 0.25, grow: 0.95, life: 0.32, sweep: 0.4, color: WARM, edge: 1 });
   m.light(tip.x, tip.y + 0.4, tip.z, 0xffd58a, 9, 14, 1.1);
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * TAU + rnd(-0.2, 0.2);
-    puff(m, x + Math.cos(a) * 0.9, y + 0.15, z + Math.sin(a) * 0.9, Math.cos(a) * 3.2, rnd(0.6, 1.6), Math.sin(a) * 3.2, 0.5, 1.1, 0.5, 0xe8cf98);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + rnd(-0.2, 0.2);
+    puff(m, x + Math.cos(a) * 0.9, y + 0.15, z + Math.sin(a) * 0.9, Math.cos(a) * 3.2, rnd(0.4, 1), Math.sin(a) * 3.2, 0.5, 1, 0.5, 0xb99a5e);
   }
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU;
-    m.volumes.spawn({ sheet: 'flame', x: x + Math.cos(a) * 0.9, y, z: z + Math.sin(a) * 0.9, vy: 1.1, size: 0.5, grow: 1, life: rnd(0.8, 1.2), delay: i * 0.02, align: 'up', aspect: 1.9, fadeIn: 0.25, fadeOut: 0.5, ramp: 'sun', smoke: 0xffe9b8, opacity: 0.38, heat: 0.75, fps: 28 });
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * TAU;
+    const v = rnd(0.8, 3.2);
+    m.flakes.spawn({ kind: 'petal', x: tip.x, y: tip.y - rnd(0, 0.5), z: tip.z, vx: Math.cos(a) * v, vy: rnd(0.5, 3.4), vz: Math.sin(a) * v, size: rnd(0.07, 0.15), life: rnd(1.3, 2.4), color: pick(GOLD) });
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    m.volumes.spawn({ sheet: 'flame', x: x + Math.cos(a) * 0.85, y, z: z + Math.sin(a) * 0.85, vy: 0.8, size: 0.35, grow: 0.65, life: rnd(0.6, 0.9), delay: i * 0.02, align: 'up', aspect: 1.8, fadeIn: 0.25, fadeOut: 0.5, ramp: 'sun', smoke: 0xe0a040, opacity: 0.32, heat: 0.9, fps: 30 });
   }
 }
 
 /** While it lasts: a little daylight clinging to the blade. */
 export function rallyGleam(m: Matter, tip: THREE.Vector3, grip: THREE.Vector3): void {
-  const u = Math.random();
-  m.volumes.spawn({ sheet: 'flame', x: grip.x + (tip.x - grip.x) * u, y: grip.y + (tip.y - grip.y) * u - 0.05, z: grip.z + (tip.z - grip.z) * u, vy: 0.5, size: 0.16, grow: 0.34, life: 0.45, align: 'up', aspect: 1.7, fadeIn: 0.2, fadeOut: 0.5, ramp: 'sun', smoke: 0xffe9b8, opacity: 0.5, heat: 0.8, fps: 34 });
+  const u = rnd(0.15, 1);
+  m.flakes.spawn({ kind: 'petal', x: grip.x + (tip.x - grip.x) * u, y: grip.y + (tip.y - grip.y) * u, z: grip.z + (tip.z - grip.z) * u, vx: rnd(-0.4, 0.4), vy: rnd(0.2, 1), vz: rnd(-0.4, 0.4), size: rnd(0.05, 0.1), life: rnd(0.7, 1.3), color: pick(GOLD) });
 }
 
 /** A blow landed under it: the light closes round the hero for a moment. */

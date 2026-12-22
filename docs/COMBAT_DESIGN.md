@@ -64,7 +64,7 @@ Shared by all blades: Cleave, Moonfang Crescent, Black Corona, Heaven's Requiem.
 
 Twin longswords, greataxe and spear follow with the same count, after the owner has judged these two.
 
-As built (numbers in `src/combat/blades.ts`, damage in spell power): Flashcut 2.75 · Stillwater 2.1 · Falling Petal 2.5 · Reed Storm 13 × 0.19 + 0.95 ·
+As built (numbers in `src/combat/blades.ts`, damage in spell power): Flashcut 2.75 · Stillwater 1.6 (on a staggered target, so ×1.3) · Falling Petal 2.5 · Reed Storm 13 × 0.19 + 0.95 ·
 Shield Rush 2.4 (+1 into a wall) · Oath's Answer 1.1 to 4.2 · Sunder 3.6. Decided while building:
 - A light blow taken in a skill's tell breaks it (and in Reed Storm at any time). That is what Rallying Light protects from; heavy blows still knock down.
 - A blow taken within 0.15 s of raising Stillwater or Oath (the perfect guard) makes the answer a quarter stronger.

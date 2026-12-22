@@ -345,7 +345,8 @@ export class Matter {
     this.water.stream(_pts, 2, { radius: 0.05, duration: 0.05 });
     this.water.spray(at.x, at.y, at.z, 1, { speed: 0.1 });
     this.edges.blade({ x: at.x, y: at.y, z: at.z, yaw: 0, size: 0.1, life: 0.05, color: 0xffffff });
-    for (const kind of ['petal', 'reed', 'stone'] as const) this.flakes.spawn({ kind, x: at.x, y: at.y, z: at.z, size: 0.05, life: 0.05, color: 0xffffff });
+    // Alive until `endRehearsal` clears them: the compile spans several frames.
+    for (const kind of ['petal', 'reed', 'stone'] as const) this.flakes.spawn({ kind, x: at.x, y: at.y, z: at.z, size: 0.05, life: 30, color: 0xffffff });
     this.edges.orb('void', at.x, at.y, at.z, 0.1);
     this.water.wave(at.x, at.z, 0, 1, 0, 1, 0.1, 0.05);
   }

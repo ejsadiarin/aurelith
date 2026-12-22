@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLADES, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
+import { BLADES, SKILL_BUFFER, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
 import type { ActionId } from '../combat/abilityAnims';
 import { enemiesInCone } from '../combat/HitResolver';
 import { LAYER } from '../physics/Physics';
@@ -75,6 +75,7 @@ export class BladeArts extends UltimateArts {
   private readonly struck = new Set<number>();
   private split: { t: number; done: number; yaw: number; x: number; z: number; shot: Shot | null } | null = null;
   private rallyTimer = 0;
+  private readonly queued: { spell: BladeSkillId | null; left: number; aimed: boolean; at: THREE.Vector3 } = { spell: null, left: 0, aimed: false, at: new THREE.Vector3() };
   private lastBlade: BladeRecord | null = null;
   private pressedAt = 0;
 
@@ -91,6 +92,7 @@ export class BladeArts extends UltimateArts {
     if (running) {
       // Oath's Answer again: strike now. Anything else waits until the hands are free.
       if (spell === 'oath' && running.id === 'oath' && running.phase === 'hold') this.answerOath();
+      else if (isBladeSkill(spell)) this.queueSkill(spell);
       else this.audio.ui();
       return;
     }
@@ -104,7 +106,7 @@ export class BladeArts extends UltimateArts {
       return;
     }
     if (this.mage.rootLocked || !this.mage.tryCancelAction()) {
-      this.audio.ui();
+      this.queueSkill(spell);
       return;
     }
     const aim = this.getAimTarget(spell, spell === 'petal' ? BLADES.petal.range : 22).clone();
@@ -114,6 +116,32 @@ export class BladeArts extends UltimateArts {
     this.stopChase('cast');
     this.moveTarget = null;
     this.startBlade(spell, aim);
+  }
+
+  /** Pressed a moment early: it comes out as soon as the hero is free, where it was aimed. */
+  private queueSkill(spell: BladeSkillId): void {
+    const q = this.queued;
+    q.spell = spell;
+    q.left = SKILL_BUFFER;
+    q.aimed = this.skillShotPoint !== null;
+    if (this.skillShotPoint) q.at.copy(this.skillShotPoint);
+  }
+
+  private updateQueue(dt: number): void {
+    const q = this.queued;
+    if (!q.spell) return;
+    q.left -= dt;
+    if (q.left <= 0) {
+      q.spell = null;
+      this.audio.ui();
+      return;
+    }
+    if (this.blade || this.mage.rootLocked || !this.mage.action.cancelable) return;
+    const spell = q.spell;
+    q.spell = null;
+    this.skillShotPoint = q.aimed ? q.at : null;
+    this.castSpell(spell);
+    this.skillShotPoint = null;
   }
 
   private startBlade(id: BladeSkillId, aim: THREE.Vector3): void {
@@ -198,6 +226,7 @@ export class BladeArts extends UltimateArts {
   protected updateBladeArts(dt: number): void {
     this.updateRally(dt);
     this.updateSplit(dt);
+    this.updateQueue(dt);
     const b = this.blade;
     if (!b) return;
     const pilgrim = this.pilgrim;
@@ -631,9 +660,9 @@ export class BladeArts extends UltimateArts {
     const uz = Math.cos(s.yaw);
     const steps = 10;
     while (s.done < steps) {
-      const d0 = 1.1 + ((length - 1.1) * s.done) / steps;
-      const d1 = 1.1 + ((length - 1.1) * (s.done + 1)) / steps;
-      if (s.t * speed < d0 - 1.1) return;
+      const d0 = 1.5 + ((length - 1.5) * s.done) / steps;
+      const d1 = 1.5 + ((length - 1.5) * (s.done + 1)) / steps;
+      if (s.t * speed < d0 - 1.5) return;
       if (this.elements.at(s.shot, d0 - 1) <= 0) break;
       const u = s.done / (steps - 1);
       const x = s.x + ux * d1;
@@ -771,6 +800,7 @@ export class BladeArts extends UltimateArts {
 
   protected resetBladeArts(): void {
     this.dropBlade();
+    this.queued.spell = null;
     this.split = null;
     this.rallyTimer = 0;
     this.reedHeld = 0;
