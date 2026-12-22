@@ -4,7 +4,7 @@
  * one frame outside the strike's active window (where a snap is the point).
  *
  *   npm run dev            # in another shell (serves hero-lab.html)
- *   npx tsx scripts/pose-pop.ts [--url http://127.0.0.1:5173] [--class mage] [--interval 0.4]
+ *   npx tsx scripts/pose-pop.ts [--url http://127.0.0.1:5173] [--class mage] [--interval 0.4] [--rig vrm]
  */
 import { chromium } from '@playwright/test';
 
@@ -19,7 +19,7 @@ async function main(): Promise<void> {
   const interval = Number(arg('--interval', '0.4'));
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 320, height: 240 } });
-  await page.goto(`${base}/hero-lab.html?hero=seraphine&class=${classId}`);
+  await page.goto(`${base}/hero-lab.html?hero=seraphine&class=${classId}${arg('--rig', '') === 'vrm' ? '&rig=vrm' : ''}`);
   await page.waitForFunction(() => (window as unknown as { __lab?: { ready: boolean } }).__lab?.ready === true, null, { timeout: 180_000 });
   const result = await page.evaluate(
     ({ interval }) => {

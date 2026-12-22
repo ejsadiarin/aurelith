@@ -184,9 +184,10 @@ export class Mage {
 
   /**
    * Build the skinned heroes from the preloaded hero assets. Resolves `false`
-   * (keeping the fallback) when the files are missing.
+   * (keeping the fallback) when the files are missing. `vrm` asks for the
+   * anime heroes (#75); each falls back to the classic rig on its own.
    */
-  async attachAssets(assets: AssetLoader): Promise<boolean> {
+  async attachAssets(assets: AssetLoader, vrm = vrmRigRequested()): Promise<boolean> {
     const [anims, ...textures] = await Promise.all([
       assets.load<GLTF>('hero-anims'),
       ...Object.values(OUTFIT_TEXTURES).map((id) => assets.load<THREE.Texture>(id)),
@@ -206,8 +207,8 @@ export class Mage {
       outfit[key] = texture;
     });
     // #75: ?rig=vrm. A hero without a usable VRM keeps the classic rig.
-    const avatars = vrmRigRequested()
-      ? await import('./vrm').then((vrm) => vrm.loadVrmHeroes(HERO_IDS, assets, anims, this.mats)).catch(() => ({}) as Partial<Record<HeroId, HeroBody>>)
+    const avatars = vrm
+      ? await import('./vrm').then((module) => module.loadVrmHeroes(HERO_IDS, assets, anims, this.mats)).catch(() => ({}) as Partial<Record<HeroId, HeroBody>>)
       : {};
     for (const hero of HERO_IDS) {
       let rig: HeroBody | undefined = avatars[hero];
@@ -507,7 +508,7 @@ export class Mage {
   animState(): Record<string, unknown> {
     const rig = this.rig;
     return rig
-      ? { skinned: true, vrm: rig.root.name.startsWith('vrm-'), hero: this.hero, classId: this.classId, ...rig.graph.debug(), feet: rig.feet(), action: this.action, rootLocked: this.rootLocked, springMs: rig.springMs }
+      ? { skinned: true, vrm: rig.faceState !== undefined, face: rig.faceState ?? null, hero: this.hero, classId: this.classId, ...rig.graph.debug(), feet: rig.feet(), action: this.action, rootLocked: this.rootLocked, springMs: rig.springMs }
       : { skinned: false, action: this.action };
   }
 

@@ -151,6 +151,11 @@ export class VrmHeroRig implements HeroBody {
     this.capeSprings.reset();
   }
 
+  /** Expression state for the debug API. */
+  get faceState(): Record<string, number | string> {
+    return this.face.debug;
+  }
+
   get springMs(): number {
     return this.springs.lastMs + this.capeSprings.lastMs;
   }

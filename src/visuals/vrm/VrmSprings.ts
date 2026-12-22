@@ -6,7 +6,7 @@
  * inertia, and stiffness, drag and forces are rescaled by the frame time.
  */
 import * as THREE from 'three';
-import type { VRM, VRMSpringBoneJoint } from '@pixiv/three-vrm';
+import { VRMSpringBoneLimitCone, type VRM, type VRMSpringBoneJoint } from '@pixiv/three-vrm';
 import { clamp } from '../characters/ProceduralKit';
 
 /** The rate the VRM constants assume. */
@@ -15,6 +15,9 @@ const REFERENCE = 60;
 const MAX_AIR = 0.85;
 /** Hard starts and landings tug the chains, up to this acceleration (m/s²). */
 const MAX_TUG = 45;
+/** Furthest a joint may swing from its rest direction, radians: a hard flinch must not bare the scalp. */
+const HAIR_CONE = THREE.MathUtils.degToRad(17);
+const CLOTH_CONE = THREE.MathUtils.degToRad(48);
 
 interface Joint {
   joint: VRMSpringBoneJoint;
@@ -56,6 +59,7 @@ export class VrmSprings {
       });
       joint.settings = { ...s, gravityDir: new THREE.Vector3(), gravityPower: 1 };
       joint.center = space;
+      joint.limit ??= new VRMSpringBoneLimitCone({ angle: cloth || bust ? CLOTH_CONE : HAIR_CONE });
     }
     this.reset();
   }

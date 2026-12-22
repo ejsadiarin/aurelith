@@ -47,9 +47,16 @@ export class VrmFace {
   private glanceYaw = 0;
   private glancePitch = 0;
   private seed = 1;
+  private mood: Mood = 'calm';
 
   constructor(private readonly vrm: VRM) {
     if (vrm.lookAt) vrm.lookAt.autoUpdate = false;
+  }
+
+  /** Mood and the main expression weights (debug API). */
+  get debug(): Record<string, number | string> {
+    const blink = this.vrm.expressionManager?.getValue('blink') ?? 0;
+    return { mood: this.mood, ...this.level, blink, yaw: this.yaw, pitch: this.pitch };
   }
 
   private random(): number {
@@ -59,6 +66,7 @@ export class VrmFace {
 
   /** `eye`: the camera's world position, or null when nothing has rendered yet. */
   update(dt: number, mood: Mood, eye: THREE.Vector3 | null): void {
+    this.mood = mood;
     this.express(dt, mood);
     this.look(dt, mood, eye);
   }

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { MToonMaterial } from '@pixiv/three-vrm';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LIFTED_SHADOWS } from './materials';
+import { LIFTED_SHADOWS, sinkOutline } from './materials';
 
 const _m = new THREE.Matrix4();
 const _inverse = new THREE.Matrix4();
@@ -56,13 +56,16 @@ export class CelKit {
     this.surface.ignoreVertexColor = false;
     this.surface.shadeColorFactor.setRGB(0.42, 0.36, 0.5);
     this.surface.parametricRimColorFactor.setRGB(0.5, 0.4, 0.26);
-    this.outline = this.make({ side: THREE.BackSide });
+    this.outline = this.make({ side: THREE.BackSide, vertexColors: true });
     this.outline.name = 'vrm-weapon-outline';
     this.outline.isOutline = true;
     this.outline.outlineWidthMode = 'screenCoordinates';
-    this.outline.outlineWidthFactor = 0.0022;
-    this.outline.outlineColorFactor.set(0x24141a);
-    this.outline.outlineLightingMixFactor = 0.5;
+    this.outline.outlineWidthFactor = 0.0018;
+    // Inked in a darker tone of each part, so a thin shaft doesn't read as a black cord.
+    this.outline.ignoreVertexColor = false;
+    this.outline.outlineColorFactor.setRGB(0.2, 0.14, 0.2);
+    this.outline.outlineLightingMixFactor = 1;
+    sinkOutline(this.outline, 0.006);
   }
 
   /** A cel cape: painted folds in two tones and a trim along its edges. */
@@ -110,8 +113,10 @@ export class CelKit {
     body.castShadow = true;
     body.receiveShadow = true;
     // The hull swells along smooth normals, or it would crack open at every edge.
-    const positions = new THREE.BufferGeometry().setAttribute('position', merged.getAttribute('position').clone());
-    const smooth = mergeVertices(positions, 1e-4);
+    const bare = new THREE.BufferGeometry();
+    bare.setAttribute('position', merged.getAttribute('position').clone());
+    bare.setAttribute('color', merged.getAttribute('color').clone());
+    const smooth = mergeVertices(bare, 1e-4);
     smooth.computeVertexNormals();
     const hull = new THREE.Mesh(smooth, this.outline);
     hull.userData.noGhost = true;

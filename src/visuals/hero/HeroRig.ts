@@ -75,6 +75,8 @@ export interface HeroBody {
   readonly tip: THREE.Object3D | null;
   /** Spring-bone cost of the last frame, ms. */
   readonly springMs: number;
+  /** Expressions, on the rigs that have a face to move (debug API). */
+  readonly faceState?: Record<string, number | string>;
   setClass(classId: ClassId): void;
   setGround(sampler: GroundSampler | null): void;
   update(dt: number, input: RigInput): void;

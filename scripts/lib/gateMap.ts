@@ -87,6 +87,13 @@ export const GATES: readonly Gate[] = [
     triggers: ['src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'src/visuals/hero/', 'src/core/CameraDirector.ts', 'src/game/Flight.ts'],
     browser: true,
   },
+  {
+    // #75: the VRM heroes behind ?rig=vrm, their fallback and their contact sheets.
+    id: 'vrm',
+    script: 'vrm:check',
+    triggers: ['src/visuals/vrm/', 'src/visuals/Mage.ts', 'src/visuals/hero/', 'src/visuals/MirrorClones.ts', 'src/visuals/Afterimages.ts', 'src/assets/', 'src/combat/abilityAnims.ts', 'public/assets/models/vrm/', 'public/assets/models/hero/'],
+    browser: true,
+  },
   { id: 'physics', script: 'physics:check', triggers: ['src/physics/', 'src/world/Debris.ts'], browser: true },
   {
     // #53: climbing onto voxel tops (walk + jump + mantle, flight landing, cut stump, valley spire).
