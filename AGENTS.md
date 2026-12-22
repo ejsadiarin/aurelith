@@ -30,9 +30,9 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | Machine | Kind | GPU route (`launchChromium`, `scripts/lib/harness.ts`) | Dev servers from other devices |
 | --- | --- | --- | --- |
 | **orion**: the laptop, Fedora 44 KDE, native Linux, RTX 4060 Laptop (proprietary NVIDIA driver, RPM Fusion), `100.119.212.55` | `linux` | headless Chromium on ANGLE GL-EGL, on the GPU, vsync and frame cap off. No windows pop up, so checks don't steal the owner's focus. perf:tour ≈ 145–185 fps at 1440×900 | reachable: `http://100.119.212.55:4180` / `:5173` (firewalld opens 1025–65535) |
-| **absolute**: the Windows box, WSL2 + WSLg, `100.93.180.107` | `wsl` | headed WSLg window (`--use-angle=gl`, `GALLIUM_DRIVER=d3d12` → host GPU), vsync off; WSLg caps a 1440×900 window near 20 fps when vsync'd, so fps is relative. Headless renders in SwiftShader here | inside WSL only (NAT); other devices use sirius |
-| **sirius**, `100.94.168.122` | server | none: Docker nginx serves `dist/` | production, <http://100.94.168.122:4180/> |
-| **homelab**, `100.117.44.99` | — | not an AURELITH host: don't build, test or deploy there | — |
+| **absolute**: the Windows box, WSL2 + WSLg, `100.93.180.107` | `wsl` | headed WSLg window (`--use-angle=gl`, `GALLIUM_DRIVER=d3d12` → host GPU), vsync off; WSLg caps a 1440×900 window near 20 fps when vsync'd, so fps is relative. Headless renders in SwiftShader here | inside WSL only (NAT); other devices use homelab |
+| **homelab**, `100.117.44.99` | server, no GPU needed | none: Docker nginx serves `dist/` | **production** (since 2026-12-22), <http://100.117.44.99:4180/>. Also a k3s worker with other containers: touch only the `aurelith` project |
+| **sirius**, `100.94.168.122` | server | — | paused as a target while the owner moves homelab services to k3s there: don't deploy |
 
 - If `env:check` prints `webgl … SOFTWARE` on orion, the GPU route broke (driver update mid-session, missing render
   node): fix that before trusting any fps number. Overrides: `AURELITH_GPU=wslg|headless|software`,
@@ -167,7 +167,7 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
    - Measure, don't assume, that FPS didn't regress. Use the perf HUD (`?debug=1`) or `npm run perf:tour`, and say which machine measured it (fps differs a lot between orion and WSLg). Budget: ≥ 60 fps at 1440×900 on the host GPU and ≥ 30 fps on a laptop iGPU. Note before/after numbers in the issue comment.
 3. **Visual verification.** Capture screenshots or a short clip with the Playwright scripts in `scripts/` (from #2). Commit them to `docs/shots/<issue-number>/` only if they are small (<300 KB each, JPEG/WebP). Always describe what you verified in the closing comment.
 4. **Redeploy** (the owner plays from other devices). See `docs/DEPLOY.md`:
-   - **Tailnet production on sirius**: `git push origin main`, then `scripts/deploy-sirius.sh`. It pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.94.168.122:4180/` for the game. Don't deploy to the homelab server (`100.117.44.99`): it isn't an AURELITH host.
+   - **Tailnet production on homelab**: `git push origin main`, then `scripts/deploy-homelab.sh`. It pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.117.44.99:4180/` for the game. Don't deploy to sirius during the owner's k3s migration.
    - **The dev machine you're on** (orion or absolute; see Environment): `scripts/deploy.sh all` restarts the local preview (:4180, restart after every build: preview caches the file list) and Vite dev (:5173, HMR). Verify with `curl -sf http://127.0.0.1:4180/ | grep -q AURELITH` and the same for :5173. On orion other tailnet devices can play them directly; on absolute (WSL NAT) only that machine can.
 5. **Close-out comment** on the issue covering:
    - what changed, with key files
@@ -196,20 +196,21 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
 
 ## Deployment
 
-Three machines (details in `docs/DEPLOY.md`). The homelab server (`100.117.44.99`) is not a deploy target.
+Production is homelab since 2026-12-22 (details in `docs/DEPLOY.md`); sirius is paused during the owner's k3s migration.
 
 | Machine | Tailnet | What runs | Command |
 | --- | --- | --- | --- |
 | **orion**: the laptop, Fedora 44, native Linux | `100.119.212.55` | local preview :4180 + Vite dev :5173, reachable over the tailnet | `scripts/deploy.sh <prod\|dev\|all\|status>` |
 | **absolute**: the Windows box, WSL2 | `100.93.180.107` | local preview :4180 + Vite dev :5173, inside WSL only | `scripts/deploy.sh <prod\|dev\|all\|status>` |
-| **sirius** | `100.94.168.122` | Docker `aurelith` on :4180 | `scripts/deploy-sirius.sh [deploy\|status\|logs]` |
+| **homelab** | `100.117.44.99` | Docker `aurelith` on :4180 | `scripts/deploy-homelab.sh [deploy\|status\|logs]` |
+| **sirius** (paused) | `100.94.168.122` | — | `scripts/deploy-sirius.sh` |
 
 `scripts/deploy.sh` is idempotent: it kills only the listener on the target port, rebuilds production,
 starts a detached Vite process under `.logs/` and waits for HTTP 200; `status` shows PIDs, ports, HTTP
-codes and the served commit. `scripts/deploy-sirius.sh` deploys origin/main (push first; the first
+codes and the served commit. `scripts/deploy-homelab.sh` deploys origin/main (push first; the first
 run clones the repo).
 
-- Production for other devices: <http://100.94.168.122:4180/> (sirius).
+- Production for other devices: <http://100.117.44.99:4180/> (homelab).
 
 ## Asset policy
 
@@ -233,7 +234,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   casts all 18 arts (`SPELLS` in `scripts/smoke.ts`) + 11 Tidal forms via the debug API, asserts no console errors, checks
   `mode === 'playing'`, and checks that a production build **without** `?debug=1` does not expose
   `window.__aurelith`. Software GL by default; `SMOKE_GPU=1` (what `gates` uses) takes the machine's GPU route.
-  `SMOKE_URL=http://100.94.168.122:4180 npm run smoke` tests the sirius deploy.
+  `SMOKE_URL=http://100.117.44.99:4180 npm run smoke` tests the homelab deploy.
 - Screenshots: `npm run shot -- hud-default -- --frames 30` → `docs/shots/hud-default.jpg`.
   Options: `--url`, `--setup "<js>"`, `--frames`, `--size 1280x720`, `--out`, `--query`.
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →

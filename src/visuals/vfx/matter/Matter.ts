@@ -72,6 +72,11 @@ export class Matter {
     return this.volumes.active + this.crystals.active + this.water.active + this.edges.active;
   }
 
+  /** Everything ever spawned (harness). */
+  get spawned(): number {
+    return this.volumes.spawned + this.crystals.spawned + this.water.spawned + this.edges.spawned;
+  }
+
   update(dt: number, elapsed: number, eye: THREE.Vector3): void {
     matterUniforms.uTime.value = elapsed;
     this.tick?.(dt);

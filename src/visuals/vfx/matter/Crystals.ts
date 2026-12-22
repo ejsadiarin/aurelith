@@ -207,6 +207,8 @@ export class Crystals {
   private readonly material: THREE.ShaderMaterial;
   private readonly info: THREE.InstancedBufferAttribute;
   private readonly list: Crystal[] = [];
+  /** Ice ever grown or thrown (harness). */
+  spawned = 0;
   private cursor = 0;
   private count = 0;
   /** World height under a falling shard. */
@@ -249,6 +251,7 @@ export class Crystals {
       if (!this.list[this.cursor].active) break;
     }
     const c = this.list[this.cursor];
+    this.spawned++;
     c.active = true;
     c.t = 0;
     c.rested = 0;

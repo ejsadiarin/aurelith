@@ -1,0 +1,153 @@
+/**
+ * Proof reels: scripted scenes played in the real production build, captioned, for the owner to
+ * judge look and feel without playing. Fixed 60 Hz steps, filmed at 30 fps, so speed is true.
+ *
+ *   npm run showcase -- skills interactions animation [--only fire,steam] [--query rig=vrm] [--tag vrm]
+ *
+ * Writes .shots/showcase/<reel><-tag>.mp4 and <reel><-tag>.jpg (a sheet: three moments per scene).
+ */
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdirSync } from 'node:fs';
+import sharp from 'sharp';
+import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+
+interface Scene {
+  id: string;
+  caption: string;
+  /** Runs once, off camera, on a cleared arena: hero at (0, 30) facing −z. */
+  setup?: string;
+  /** Things done while filming, keyed by seconds. */
+  beats: Array<[number, string]>;
+  seconds: number;
+  /** Camera [eye, look]; left out = the game's own camera. */
+  cam?: [[number, number, number], [number, number, number]];
+  classId?: string;
+}
+
+const side: Scene['cam'] = [[11, 5, 31], [0, 1.3, 23]];
+const wide: Scene['cam'] = [[15, 7, 34], [0, 1.5, 21]];
+const close: Scene['cam'] = [[4.2, 2.1, 27.2], [0, 1.1, 30]];
+const cast = (id: string, z = 20, charge = 0.3, x = 0): string => `__a.cast('${id}', { target: { x: ${x}, z: ${z} }, charge: ${charge} })`;
+const dummies = (...at: Array<[number, number]>): string => at.map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join(';');
+const key = (code: string, down: boolean): string => `window.dispatchEvent(new KeyboardEvent('key${down ? 'down' : 'up'}', { code: '${code}', key: '${code.replace('Key', '').toLowerCase()}', bubbles: true }))`;
+
+const REELS: Record<string, Scene[]> = {
+  skills: [
+    { id: 'starfall', caption: 'Starfall · fire that burns and leaves scorched ground', setup: dummies([0, 20]), beats: [[0.3, cast('starfall', 20, 0.9)]], seconds: 4, cam: wide },
+    { id: 'nova', caption: 'Frost Nova · real ice spikes', setup: dummies([0, 26], [3, 27]), beats: [[0.3, cast('nova', 26)]], seconds: 3.6, cam: wide },
+    { id: 'lance', caption: 'Solar Lance', setup: dummies([0, 16]), beats: [[0.3, cast('beam', 14)]], seconds: 2.8, cam: side },
+    { id: 'thunder', caption: 'Thunderclap', setup: dummies([0, 20]), beats: [[0.3, cast('thunder', 20, 1)]], seconds: 3, cam: wide },
+    { id: 'rasengan', caption: 'Rasengan', setup: dummies([0, 19]), beats: [[0.3, cast('rasengan', 19, 1)]], seconds: 3, cam: wide },
+    { id: 'purple', caption: 'Hollow Purple', setup: dummies([0, 14]), beats: [[0.3, cast('purple', 12)]], seconds: 3.6, cam: wide },
+    { id: 'moonfang', caption: 'Moonfang Crescent', setup: dummies([0, 18]), beats: [[0.3, cast('moonfang', 12, 0.6)]], seconds: 2.6, cam: side },
+    { id: 'tidal', caption: 'Tidal Breathing · three water forms', setup: dummies([0, 26], [2.5, 25]), beats: [[0.3, '__a.castTidal(3)'], [2.2, '__a.castTidal(6)'], [4.1, '__a.castTidal(9)']], seconds: 6.2, cam: side },
+    { id: 'dawnbringer', caption: 'Dawnbringer Sphere', setup: dummies([0, 14]), beats: [[0.3, cast('dawnbringer', 12, 1)]], seconds: 6.5, cam: [[22, 11, 38], [0, 4, 16]] },
+  ],
+  interactions: [
+    { id: 'steam', caption: 'Fire + water = steam · the cloud hides you', setup: dummies([0, 22]), beats: [[0.3, cast('starfall', 22, 0.4)], [2.6, '__a.teleport(0, 27.5); __a.castTidal(0)']], seconds: 5.6, cam: side },
+    { id: 'wind', caption: 'Wind clears the steam', setup: `${dummies([0, 22])}; __a.elements.paint('solar', 0, 22, 3); __a.step(20); __a.elements.paint('tide', 0, 22, 3.4)`, beats: [[1.2, cast('moonfang', 10)]], seconds: 3.4, cam: side },
+    { id: 'wildfire', caption: 'Fire + wind = the fire spreads to the next target', setup: `const d = __a.training.spawn('sentinel', 0, 22); __a.training.spawn('sentinel', 4.6, 22); __a.elements.paint('solar', 0, 22, 2.5); __a.elements.status(d[0], 'burning')`, beats: [[0.8, cast('rasengan', 22, 0.2)]], seconds: 3.6, cam: side },
+    { id: 'freeze', caption: 'Water + frost = frozen solid · a heavy blow shatters it', setup: `const d = __a.training.spawn('sentinel', 0, 23); __a.elements.paint('tide', 0, 25, 6); __a.elements.status(d[0], 'soaked')`, beats: [[0.6, cast('nova', 26)], [2.9, "__a.cast('cleave', { path: [{ x: -4, z: 23 }, { x: 4, z: 23 }] })"]], seconds: 4.8, cam: [[8, 4.5, 15], [0, 1.2, 24]] },
+    { id: 'conduct', caption: 'Water + lightning = it arcs between everyone standing wet', setup: `${dummies([0, 21], [3.4, 20], [-3.4, 20])}; __a.elements.paint('tide', 0, 20.5, 5.5)`, beats: [[0.8, cast('thunder', 21)]], seconds: 3.2, cam: side },
+    { id: 'melt', caption: 'Fire melts ice back to water', setup: `__a.elements.paint('tide', 0, 22, 3.5); __a.elements.paint('frost', 0, 22, 3.5)`, beats: [[0.8, cast('starfall', 22, 0.4)]], seconds: 4, cam: side },
+    { id: 'wall', caption: 'Bastion · a raised wall stops an archer’s bolts', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 17)`, beats: [[0.3, '__a.elements.cover(0, 25, 0, -1)'], [1, "__a.hollow.force(globalThis.__archer, 'windup')"], [3, "__a.hollow.force(globalThis.__archer, 'windup')"]], seconds: 5, cam: side },
+    { id: 'wallbreak', caption: 'Strong skills smash the wall apart', setup: `__a.elements.cover(0, 23, 0, -1); __a.step(40)`, beats: [[0.6, cast('rasengan', 18, 1)], [2.4, cast('purple', 10)]], seconds: 5, cam: side },
+{ id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 19); __a.step(10)`, beats: [0.2, 2.4, 4.6].flatMap((t): Array<[number, string]> => [[t, "__a.hollow.force(globalThis.__archer, 'windup')"], [t + 0.75, "__a.cast('bolt')"]]), seconds: 6.6, cam: [[8, 3, 27], [0, 1.4, 24.5]] },
+  ],
+  animation: [
+    { id: 'run', caption: 'Run, turn, sprint, stop', beats: [[0.3, key('KeyW', true)], [1.7, `${key('KeyW', false)}; ${key('KeyD', true)}`], [2.8, `${key('KeyD', false)}; ${key('KeyS', true)}`], [4, `${key('KeyS', false)}; ${key('KeyA', true)}`], [5.1, key('KeyA', false)]], seconds: 6.2 },
+    { id: 'jump', caption: 'Jump, double jump, land', beats: [[0.3, key('KeyW', true)], [0.9, key('Space', true)], [1.05, key('Space', false)], [1.4, key('Space', true)], [1.5, key('Space', false)], [2.9, key('KeyW', false)]], seconds: 3.8 },
+    { id: 'combo-mage', caption: 'Mage · basic combo', setup: dummies([0, 26]), beats: [0.3, 0.8, 1.3, 1.8, 2.3].map((t): [number, string] => [t, "__a.cast('bolt')"]), seconds: 3.4, cam: close, classId: 'mage' },
+    { id: 'combo-warrior', caption: 'Blade · basic combo', setup: dummies([0, 28]), beats: [0.3, 0.8, 1.3, 1.8, 2.3].map((t): [number, string] => [t, "__a.cast('bolt')"]), seconds: 3.4, cam: close, classId: 'warrior' },
+    { id: 'combo-ranger', caption: 'Bow · basic combo', setup: dummies([0, 24]), beats: [0.3, 0.8, 1.3, 1.8, 2.3].map((t): [number, string] => [t, "__a.cast('bolt')"]), seconds: 3.4, cam: close, classId: 'ranger' },
+    { id: 'dodge', caption: 'Dodge, both ways', beats: [[0.4, '__a.verbs.dodge(1, 0)'], [1.7, '__a.verbs.dodge(-1, 0)']], seconds: 3, cam: [[0, 3.4, 20], [0, 1, 30]] },
+  ],
+};
+
+const argv = process.argv.slice(2);
+const flag = (name: string): string => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 ? argv[i + 1] : '';
+};
+const names = argv.filter((a, i) => !a.startsWith('--') && !(argv[i - 1] ?? '').startsWith('--'));
+const only = flag('only').split(',').filter(Boolean);
+const tag = flag('tag') ? `-${flag('tag')}` : '';
+const OUT = '.shots/showcase';
+const FPS = 30;
+mkdirSync(OUT, { recursive: true });
+
+const preview = process.env.SMOKE_URL ? null : await startPreview(Number(process.env.SHOWCASE_PORT ?? 4351));
+const url = process.env.SMOKE_URL ?? preview!.url;
+const browser = await launchChromium(false);
+try {
+  for (const reel of names) {
+    const scenes = REELS[reel]?.filter((s) => only.length === 0 || only.includes(s.id));
+    if (!scenes?.length) throw new Error(`no reel "${reel}" (have ${Object.keys(REELS).join(', ')})`);
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = captureErrors(page);
+    const video = `${OUT}/${reel}${tag}.mp4`;
+    const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
+    const tiles: Buffer[] = [];
+    let classId = '';
+    for (const scene of scenes) {
+      const wanted = scene.classId ?? 'mage';
+      if (wanted !== classId) {
+        classId = wanted;
+        await openGame(page, url, `play=1&training=1&seed=7&debug=1&mute=1&class=${classId}&${flag('query')}`);
+        await waitForPlaying(page, { timeout: 180_000 });
+// Frames are read off the game canvas right after a step (page.screenshot can stall mid-reel).
+        await debug(page, `(() => {
+          const game = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+          const film = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+          const g = film.getContext('2d', { willReadFrequently: true });
+          globalThis.__film = async (caption) => {
+            await __a.step(2);
+            g.drawImage(game, 0, 0, 1280, 720);
+            g.font = '600 25px system-ui, sans-serif';
+            g.fillStyle = 'rgba(12,14,20,.72)';
+            g.fillRect(28, 646, g.measureText(caption).width + 36, 48);
+            g.fillStyle = '#fff';
+            g.fillText(caption, 46, 678);
+            return film.toDataURL('image/jpeg', 0.92).slice(23);
+          };
+        })()`);
+        await debug(page, `(async () => { __a.settings.preset('high'); __a.settings.set('graphics.fpsCap', 0); for (const t of ['noCooldowns', 'infiniteFocus', 'godMode', 'freezeDummies']) __a.training.toggle(t, true); __a.training.panel(false); __a.pause(); await __a.step(120); })()`);
+      }
+      await debug(page, `(async () => {
+        __a.training.clear(); __a.training.reset(); __a.elements.clear();
+        for (const e of __a.hollow.list()) __a.hollow.hit(e.id, 1e9, 1.2);
+        __a.teleport(0, 30); __a.arts.face(Math.PI); __a.clearCamera();
+        if (__a.state().tidal > 0) __a.cast('breath');
+        await __a.step(200, { render: false });
+        __a.vfx.clear(); __a.vfx.matter.clear(); __a.elements.clear(); __a.teleport(0, 30); __a.arts.face(Math.PI);
+      })()`);
+      const v = (p: [number, number, number]): string => `{ x: ${p[0]}, y: ${p[1]} + __a.terrain.heightAt(0, 30), z: ${p[2]} }`;
+      await debug(page, `(async () => { ${scene.setup ?? ''}; ${scene.cam ? `__a.camera(${v(scene.cam[0])}, ${v(scene.cam[1])});` : ''} await __a.step(20); })()`);
+      const total = Math.round(scene.seconds * FPS);
+      const beats = [...scene.beats];
+      const first = Math.round((beats[0]?.[0] ?? 0) * FPS);
+      const stills = [0.18, 0.42, 0.75].map((u) => Math.round(first + (total - first) * u));
+      for (let f = 0; f < total; f++) {
+        while (beats.length && beats[0][0] * FPS <= f) await debug(page, `(() => { ${beats.shift()![1]}; })()`);
+        const jpg = Buffer.from(await debug<string>(page, `__film(${JSON.stringify(scene.caption)})`), 'base64');
+        if (!ff.stdin.write(jpg)) await once(ff.stdin, 'drain');
+        if (stills.includes(f)) tiles.push(await sharp(jpg).resize(640).toBuffer());
+      }
+      console.log(`${reel}: ${scene.id} ${total} frames`);
+    }
+    ff.stdin.end();
+    const [code] = (await once(ff, 'close')) as [number];
+    if (code !== 0) throw new Error(`ffmpeg exited ${code}`);
+    await sharp({ create: { width: 1920, height: 360 * Math.ceil(tiles.length / 3), channels: 3, background: '#000' } })
+      .composite(tiles.map((input, i) => ({ input, left: (i % 3) * 640, top: Math.floor(i / 3) * 360 })))
+      .jpeg({ quality: 82 })
+      .toFile(`${OUT}/${reel}${tag}.jpg`);
+    console.log(`${video} · ${OUT}/${reel}${tag}.jpg${errors.length ? ` · CONSOLE ERRORS ${errors.slice(0, 3).join(' | ').slice(0, 600)}` : ''}`);
+    await page.close();
+  }
+} finally {
+  await closeBrowser(browser);
+  await preview?.stop();
+}
+process.exit(0);

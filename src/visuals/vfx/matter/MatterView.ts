@@ -3,6 +3,7 @@ import type { VfxKit } from '../kit/VfxKit';
 import * as THREE from 'three';
 import { strikeBurst } from '../arts/matterArts';
 import type { Matter } from './Matter';
+import type { VolumeParticle } from './Volumes';
 
 /**
  * Draws the element rules (#77) with the matter kit (#78): ground states in the
@@ -29,6 +30,8 @@ interface Spot {
   burn: number;
   steam: number;
   next: number;
+  /** The last steam puff here, blown off when the spot is cleared. */
+  puff?: VolumeParticle;
 }
 
 const _s: SurfaceSample = { burning: 0, wet: 0, ice: 0, steam: 0 };
@@ -59,7 +62,18 @@ export class MatterView implements SurfaceView {
         const s = field.sample(x, z, _s);
         const spot = this.spots.get(key);
         if (s.burning < 0.18 && s.steam < 0.15) {
-          if (spot) this.spots.delete(key);
+          if (spot) {
+            // Steam gone at a stroke was blown off (a gale): its cloud goes with it.
+            const puff = spot.puff;
+            if (puff && spot.steam > 0.35 && puff.t < puff.life) {
+              const a = Math.atan2(x - (minX + maxX) / 2, z - (minZ + maxZ) / 2);
+              puff.vx += Math.sin(a) * 5;
+              puff.vz += Math.cos(a) * 5;
+              puff.vy += 1.5;
+              puff.life = Math.min(puff.life, puff.t + 0.45);
+            }
+            this.spots.delete(key);
+          }
           continue;
         }
         if (spot) {
@@ -82,7 +96,7 @@ export class MatterView implements SurfaceView {
         v.spawn({ sheet: 'flame', x: spot.x + rnd(-0.3, 0.3), y: y - 0.1 * size, z: spot.z + rnd(-0.3, 0.3), size: size * 0.7, grow: size, life: 1.5, align: 'up', aspect: rnd(0.95, 1.3), fadeIn: 0.25, fadeOut: 0.35, fps: rnd(30, 42), smoke: 0x2c2420 });
       }
       if (spot.steam >= 0.15) {
-        v.spawn({ sheet: 'puff', x: spot.x, y: y + rnd(0.3, 1.3), z: spot.z, vx: rnd(-0.4, 0.4), vz: rnd(-0.4, 0.4), vy: rnd(0.3, 0.8), size: 1.7, grow: rnd(3, 4.2), life: 2.4, from: 0.35, to: 0.9, snap: 1.1, fadeIn: 0.3, fadeOut: 0.6, opacity: 0.55 * Math.min(1, spot.steam * 1.5), smoke: 0xd8e2e8, heat: 0 });
+        spot.puff = v.spawn({ sheet: 'puff', x: spot.x, y: y + rnd(0.3, 1.3), z: spot.z, vx: rnd(-0.4, 0.4), vz: rnd(-0.4, 0.4), vy: rnd(0.3, 0.8), size: 1.7, grow: rnd(3, 4.2), life: 2.4, from: 0.35, to: 0.9, snap: 1.1, fadeIn: 0.3, fadeOut: 0.6, opacity: 0.55 * Math.min(1, spot.steam * 1.5), smoke: 0xd8e2e8, heat: 0 });
       }
       spot.next = rnd(0.75, 1.05);
     }

@@ -81,6 +81,10 @@ export interface VolumeParticle {
   y: number;
   z: number;
   t: number;
+  life: number;
+  vx: number;
+  vy: number;
+  vz: number;
 }
 
 interface Particle extends VolumeParticle {
