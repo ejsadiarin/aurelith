@@ -12,6 +12,7 @@
  *    third does nothing, it never takes flight, and it resets on landing
  *  - dash: lunge frames
  *  - foot slide per gait (#11 Part B): planted toe-ball drift per stance, ≤ 3 cm median
+ *  - the same locked on (#48): strafing, backpedal and back-diagonal at a jog, facing the target
  *
  *   npx tsx scripts/locomotion-metrics.ts            # builds nothing; previews dist/
  *   SMOKE_URL=http://localhost:5173 npx tsx scripts/locomotion-metrics.ts
@@ -209,8 +210,8 @@ async function main(): Promise<void> {
         page,
         `(async () => { const out = []; for (let i = 0; i < ${frames}; i++) { await __a.step(1, { render: false }); out.push(__a.state().hero.feet); } return out; })()`,
       );
-    const gaitSlide = async (label: string, keys: string[]): Promise<void> => {
-      await debug(page, `(async () => { __a.teleport(0, 30); await __a.step(20, { render: false }); })()`);
+    const gaitSlide = async (label: string, keys: string[], reset = true): Promise<void> => {
+      if (reset) await debug(page, `(async () => { __a.teleport(0, 30); await __a.step(20, { render: false }); })()`);
       for (const key of keys) await page.keyboard.down(key);
       await recordFeet(60);
       const feet = await recordFeet(120);
@@ -248,6 +249,38 @@ async function main(): Promise<void> {
     await gaitSlide('walk', ['ControlLeft', 'KeyW']);
     await gaitSlide('jog', ['KeyW']);
     await gaitSlide('sprint', ['KeyW', 'ShiftLeft']);
+
+    // ---- locked strafing (#48) ----------------------------------------------
+    // Locked on, the hero circles and backs away at a jog without skating, and
+    // keeps facing the target.
+    for (const [label, keys] of [
+      ['strafe right (locked)', ['KeyD']],
+      ['strafe left (locked)', ['KeyA']],
+      ['backpedal (locked)', ['KeyS']],
+      ['back-right (locked)', ['KeyS', 'KeyD']],
+    ] as Array<[string, string[]]>) {
+      const target = await debug<{ x: number; z: number }>(
+        page,
+        `(async () => {
+          __a.verbs.unlock(); __a.training.clear(); __a.teleport(0, 30); await __a.step(20, { render: false });
+          const p = __a.state().player.pos;
+          const id = __a.training.spawn('sentinel', p.x, p.z - 8)[0];
+          await __a.step(4, { render: false });
+          __a.verbs.lock(id);
+          return { x: p.x, z: p.z - 8 };
+        })()`,
+      );
+      await gaitSlide(label, keys, false);
+      for (const key of keys) await page.keyboard.down(key);
+      await record(60);
+      const view = await debug<{ x: number; z: number; facing: number }>(page, '(() => { const s = __a.state(); return { x: s.player.pos.x, z: s.player.pos.z, facing: s.locomotion.facing }; })()');
+      for (const key of keys) await page.keyboard.up(key);
+      const want = Math.atan2(target.x - view.x, target.z - view.z);
+      const off = (Math.abs(Math.atan2(Math.sin(want - view.facing), Math.cos(want - view.facing))) * 180) / Math.PI;
+      if (off > 8) fail(`${label}: facing ${off.toFixed(0)}° off the target`);
+      await record(30);
+    }
+    await debug(page, '(__a.verbs.unlock(), __a.training.clear())');
 
     if (errors.length) {
       failed = true;

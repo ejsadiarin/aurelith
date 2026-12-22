@@ -94,6 +94,14 @@ export const GATES: readonly Gate[] = [
     triggers: ['src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'src/visuals/hero/', 'src/core/CameraDirector.ts', 'src/game/Flight.ts'],
     browser: true,
   },
+  {
+    // #76: pops, foot slides and facing over 29 movement and combat cases.
+    id: 'motion',
+    script: 'motion:probe',
+    triggers: ['src/visuals/hero/', 'src/visuals/anim/', 'src/visuals/Mage.ts', 'src/combat/abilityAnims.ts', 'src/combat/AnimEvents.ts', 'src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'public/assets/models/hero/anims.glb', 'scripts/lib/motion.ts'],
+    browser: true,
+    parallel: true,
+  },
   { id: 'physics', script: 'physics:check', triggers: ['src/physics/', 'src/world/Debris.ts'], browser: true },
   {
     // #53: climbing onto voxel tops (walk + jump + mantle, flight landing, cut stump, valley spire).

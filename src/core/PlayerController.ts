@@ -6,6 +6,8 @@ import { Afterimages } from '../visuals/Afterimages';
 import { PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, distanceXZ, dampAngle, smoothstep } from './GameSupport';
 import { boundaryPush } from '../world/bounds';
 import { CameraDirector } from './CameraDirector';
+import { spring, stepSpring } from '../visuals/anim/springs';
+import { MotionProbe } from '../debug/MotionProbe';
 
 const _push = [0, 0];
 const _intent = { dirX: 0, dirZ: 0, magnitude: 0 };
@@ -36,6 +38,16 @@ interface Mantle {
  * layer adds input, collision, jumping, dashing and body lean.
  */
 export class PlayerController extends CameraDirector {
+  private motionProbe: MotionProbe | null = null;
+  private readonly bodyLean = spring();
+  private readonly squashSpring = spring();
+
+  /** `__aurelith.motion` (#76): per-frame pose recording for `npm run motion:probe`. */
+  debugMotion(): MotionProbe {
+    this.motionProbe ??= new MotionProbe(this.mage, () => this.playerSpeed);
+    return this.motionProbe;
+  }
+
   /** Camera-relative WASD, or the click-to-move target with arrival. */
   protected readMoveIntent(): typeof _intent {
     let dx = 0;
@@ -244,7 +256,7 @@ export class PlayerController extends CameraDirector {
     this.playerPos.x = nextX;
     this.playerPos.z = nextZ;
     this.resolveVertical(this.groundHere(), dt);
-    if (this.loco.speed > 0.05 || this.loco.pivoting) this.playerFacing = this.loco.heading;
+    if ((this.loco.speed > 0.05 || this.loco.pivoting) && !this.holdsFacing()) this.playerFacing = this.loco.heading;
     return this.loco.speed;
   }
 
@@ -311,7 +323,8 @@ export class PlayerController extends CameraDirector {
     this.landSquash = 0;
     this.landSquashVelocity = 0;
     this.bodyPitch = 0;
-    this.bodyPitchVelocity = 0;
+    this.bodyLean.x = this.bodyLean.v = 0;
+    this.squashSpring.x = this.squashSpring.v = 0;
     this.bodyRoll = 0;
     this.groundGrade = 0;
     this.mantle = null;
@@ -366,6 +379,11 @@ export class PlayerController extends CameraDirector {
     }
   }
 
+  /** Whether the body keeps its own facing while the feet travel elsewhere (lock-on strafing, #48). */
+  protected holdsFacing(): boolean {
+    return false;
+  }
+
   protected updateFacing(dt: number): void {
     if (!this.mage) return;
     // While running, the body follows the feet. On a planted cast, it turns to the mark.
@@ -398,9 +416,13 @@ export class PlayerController extends CameraDirector {
     const slopeLean = grounded
       ? THREE.MathUtils.clamp(Math.atan(this.groundGrade) * 0.3, -LOCOMOTION.slope.maxTilt, LOCOMOTION.slope.maxTilt)
       : 0;
-    const pitchTarget = jumpLean + flightLean + accelLean + slopeLean;
-    this.bodyPitchVelocity += (-(this.bodyPitch - pitchTarget) * 150 - this.bodyPitchVelocity * 17) * dt;
-    this.bodyPitch += this.bodyPitchVelocity * dt;
+    // The leans follow the travel, which isn't the facing while strafing.
+    const drift = grounded ? this.loco.heading - this.playerFacing : 0;
+    const along = Math.cos(drift);
+    const travelLean = accelLean + slopeLean;
+    const pitchTarget = jumpLean + flightLean + travelLean * along;
+    stepSpring(this.bodyLean, pitchTarget, 1.95, 0.7, dt);
+    this.bodyPitch = this.bodyLean.x;
     // #64: the double jump's front flip rides on top of the lean (eased, one turn).
     let flip = 0;
     if (this.airFlip >= 0) {
@@ -412,7 +434,8 @@ export class PlayerController extends CameraDirector {
     const turnBank = grounded
       ? THREE.MathUtils.clamp(-this.loco.angularVelocity * this.loco.speed * 0.012, -0.21, 0.21)
       : 0;
-    this.bodyRoll = THREE.MathUtils.damp(this.bodyRoll, this.flightBank * this.flightAmount + turnBank, 7.5, dt);
+    const strafeRoll = -travelLean * Math.sin(drift);
+    this.bodyRoll = THREE.MathUtils.damp(this.bodyRoll, this.flightBank * this.flightAmount + turnBank * along + strafeRoll, 7.5, dt);
     this.mage.root.rotation.z = this.bodyRoll;
     if (flip !== 0) {
       // Turn about the body's middle, not the feet: shift the root so the hips stay put.
@@ -422,11 +445,16 @@ export class PlayerController extends CameraDirector {
       this.mage.root.position.z -= _flipCentre.z;
     }
 
-    // Anticipation crouch and landing squash on a spring.
+    // Anticipation crouch and landing give on a spring. The landing clip does the
+    // crouching (#76); the body itself only gives a little, or it reads as rubber.
     const squashTarget = this.jumpWindup > 0 ? 0.1 : 0;
-    this.landSquashVelocity += (-(this.landSquash - squashTarget) * 330 - this.landSquashVelocity * 21) * dt;
-    this.landSquash = THREE.MathUtils.clamp(this.landSquash + this.landSquashVelocity * dt, -0.12, 0.24);
-    this.mage.root.scale.set(1 + this.landSquash * 0.42, 1 - this.landSquash, 1 + this.landSquash * 0.42);
+    this.squashSpring.v = this.landSquashVelocity;
+    stepSpring(this.squashSpring, squashTarget, 2.9, 0.58, dt);
+    this.landSquash = THREE.MathUtils.clamp(this.squashSpring.x, -0.12, 0.24);
+    this.squashSpring.x = this.landSquash;
+    this.landSquashVelocity = this.squashSpring.v;
+    const give = this.landSquash * 0.45;
+    this.mage.root.scale.set(1 + give * 0.42, 1 - give, 1 + give * 0.42);
 
     if (this.castTimer > 0) this.castTimer = Math.max(0, this.castTimer - dt);
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);

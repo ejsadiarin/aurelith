@@ -230,10 +230,15 @@ export class ActionVerbs extends AttackMove {
     return _lockAim.copy(target.pos);
   }
 
-  /** Face the lock target while standing, walking or attacking (no strafe clips: a run faces its way). */
+  /** Locked on: the feet go where the keys say, the body keeps facing the target (#48). */
+  protected override holdsFacing(): boolean {
+    return Boolean(this.lockTarget?.alive) && !this.flight.active;
+  }
+
+  /** Face the lock target at every speed; the gait strafes, backs away and circles. */
   protected override updateFacing(dt: number): void {
     const target = this.lockTarget;
-    if (target?.alive && !this.flight.active && !(this.dash && !this.dash.keepFacing) && this.playerSpeed < 3.2) {
+    if (target?.alive && !this.flight.active && !(this.dash && !this.dash.keepFacing)) {
       const yaw = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
       this.playerFacing = dampAngle(this.playerFacing, yaw, 14, dt);
     }

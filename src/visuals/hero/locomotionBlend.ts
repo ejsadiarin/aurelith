@@ -92,11 +92,82 @@ export function advanceGaitPhase(
     total += w;
   }
   if (total <= 0.0001) return phase;
-  stride /= total;
-  duration /= total;
-  const rate = Math.max(minRate / Math.max(0.0001, duration), speed / Math.max(0.0001, stride));
-  const next = phase + rate * dt;
+  const next = phase + gaitRate(speed, stride / total, duration / total, minRate) * dt;
   return next - Math.floor(next);
+}
+
+/** Gait cycles per second at `speed` for a blended stride (m) and clip length (s). */
+export function gaitRate(speed: number, stride: number, duration: number, minRate = 0.35): number {
+  return Math.max(minRate / Math.max(0.0001, duration), speed / Math.max(0.0001, stride));
+}
+
+/* ------------------------------------------------------------------ */
+/* Directions (#48, #76)                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Nodes of the direction blend, 45° apart. The forward family strides with the
+ * hips turned into the travel, the backward one with the hips turned away;
+ * a pure strafe (`L`/`LB`, `R`/`RB`) has a clip in both.
+ */
+export const GAIT_DIRECTIONS = ['F', 'FL', 'L', 'FR', 'R', 'B', 'BL', 'LB', 'BR', 'RB'] as const;
+export type GaitDirection = (typeof GAIT_DIRECTIONS)[number];
+
+const NODE_YAW: Record<GaitDirection, number> = { F: 0, FL: 45, L: 90, FR: -45, R: -90, B: 180, BL: 135, LB: 90, BR: -135, RB: -90 };
+
+/** Unit travel vectors in hero space (x = left, z = forward), GAIT_DIRECTIONS order. */
+export const DIRECTION_VECTORS: ReadonlyArray<readonly [number, number]> = GAIT_DIRECTIONS.map((id) => [Math.sin((NODE_YAW[id] * Math.PI) / 180), Math.cos((NODE_YAW[id] * Math.PI) / 180)]);
+
+const QUARTER = Math.PI / 2;
+/** How far past the side one footing is kept before the hips swap over. */
+export const FOOTING_MARGIN = (22 * Math.PI) / 180;
+
+/** Whether travel at `angle` (rad from the facing) is stridden backwards, keeping the current footing near the side. */
+export function backwardFooting(angle: number, backward: boolean): boolean {
+  const side = Math.abs(angle);
+  return backward ? side > QUARTER - FOOTING_MARGIN : side > QUARTER + FOOTING_MARGIN;
+}
+
+/**
+ * Weights of the directional clips for travel at `angle` (rad, −π…π, + = left)
+ * in one footing; the two neighbours share it, always summing to 1. Returns
+ * the angle past the family's last clip, for the hips to make up.
+ */
+export function directionWeights(angle: number, backward: boolean, out: Float32Array): number {
+  out.fill(0);
+  // Angle from the family's own axis, + = toward the hero's left for F, toward the right for B.
+  const own = backward ? (angle >= 0 ? angle - Math.PI : angle + Math.PI) : angle;
+  const held = Math.max(-QUARTER, Math.min(QUARTER, own));
+  const steps = Math.abs(held) / (QUARTER / 2);
+  const i = Math.min(1, Math.floor(steps));
+  const t = steps - i;
+  const base = backward ? 5 : 0;
+  const branch = (backward ? held < 0 : held >= 0) ? base + 1 : base + 3;
+  out[i === 0 ? base : branch] += 1 - t;
+  out[i === 0 ? branch : branch + 1] += t;
+  return own - held;
+}
+
+/**
+ * Phase at which each foot lands (stance begins): the first planted sample
+ * after a lifted one. `along` is the foot's coordinate along the travel.
+ */
+export function contactPhase(y: Float32Array, band = 0.035): number {
+  let min = Infinity;
+  for (let i = 0; i < y.length; i++) min = Math.min(min, y[i]);
+  const low = (i: number): boolean => y[(i + y.length) % y.length] <= min + band;
+  let best = 0;
+  let longest = 0;
+  for (let i = 0; i < y.length; i++) {
+    if (!low(i) || low(i - 1)) continue;
+    let n = 0;
+    while (n < y.length && low(i + n)) n++;
+    if (n > longest) {
+      longest = n;
+      best = i;
+    }
+  }
+  return best / y.length;
 }
 
 /** Playback rate (vs authored) each clip effectively runs at for this speed. */

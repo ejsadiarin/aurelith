@@ -29,6 +29,7 @@
     "portraits": "tsx scripts/render-portraits.ts",
     "ability:sheet": "tsx scripts/ability-sheet.ts",
     "pose:pop": "tsx scripts/pose-pop.ts",
+    "motion:probe": "tsx scripts/motion-probe.ts",
     "physics:check": "tsx scripts/physics-check.ts",
     "aim:check": "tsx scripts/skillshot-check.ts",
     "input:check": "tsx scripts/input-check.ts",

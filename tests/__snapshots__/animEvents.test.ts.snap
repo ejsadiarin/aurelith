@@ -1,0 +1,73 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`AnimEvents action timeline (#12) > the pose timing of #76 left every gameplay time alone 1`] = `
+{
+  "backflip": "0.02 0.3 0.12 0.32",
+  "beam": "0.24 0.18 0.3 0.42",
+  "blink": "0.02 0.08 0.16 0.1",
+  "breath": "0.25 0.1 0.35 0.35",
+  "burst": "0.18 0.1 0.3 0.28",
+  "cannon": "0.16 3 0.4 3.16 lock",
+  "chains": "0.2 0.12 0.34 0.32",
+  "chains_yank": "0.12 0.14 0.32 0.26",
+  "cleave": "0.1 0.12 0.3 0.22",
+  "corona": "0.16 0.12 0.3 0.28",
+  "dawnbringer": "0.22 0.14 0.4 0.36 lock",
+  "dive": "0.12 0.14 0.3 0.26",
+  "gravity_launch": "0.16 0.12 0.36 0.28 lock",
+  "gravity_repel": "0.12 0.14 0.32 0.26",
+  "hundredfold": "0.04 0.62 0.12 0.66 lock",
+  "hundredfold_sheathe": "0.32 0.1 0.4 0.42",
+  "launcher": "0.1 0.12 0.22 0.22",
+  "legion": "0.18 0.1 0.3 0.28",
+  "mend": "0.3 0.2 0.4 0.5",
+  "moonfang": "0.08 0.1 0.3 0.18",
+  "moonfang_charged": "0.12 0.14 0.4 0.26 lock",
+  "nova": "0.22 0.1 0.3 0.32",
+  "parry": "0.04 0.18 0.2 0.22",
+  "parry_sweep": "0.04 0.16 0.2 0.2",
+  "parry_ward": "0.04 0.18 0.2 0.22",
+  "pierce": "0.2 0.1 0.3 0.3",
+  "purple": "0.55 0.2 0.45 0.75 lock",
+  "rasengan": "0.14 0.12 0.3 0.26 lock",
+  "requiem": "0.26 0.16 0.44 0.42 lock",
+  "roll": "0.02 0.3 0.12 0.32",
+  "sanctum": "0.34 0.16 0.5 0.5 lock",
+  "slam": "0.22 0.1 0.36 0.32",
+  "starfall": "0.28 0.12 0.35 0.4",
+  "step": "0.06 0.1 0.18 0.16",
+  "thunder": "0.12 0.1 0.28 0.22",
+  "thunder_charged": "0.2 0.14 0.38 0.34 lock",
+  "tidal0": "0.12 0.1 0.24 0.22",
+  "tidal1": "0.16 0.14 0.3 0.3",
+  "tidal10": "0.2 0.08 0.3 0.28",
+  "tidal2": "0.14 0.16 0.3 0.3",
+  "tidal3": "0.12 0.1 0.24 0.22",
+  "tidal4": "0.14 0.12 0.3 0.26",
+  "tidal5": "0.14 0.14 0.3 0.28",
+  "tidal6": "0.12 0.12 0.3 0.24",
+  "tidal7": "0.2 0.14 0.36 0.34",
+  "tidal8": "0.14 0.14 0.3 0.28",
+  "tidal9": "0.18 0.16 0.34 0.34",
+  "ward": "0.18 0.12 0.32 0.3",
+  "zoltraak": "0.1 0.1 0.3 0.2",
+  "zoltraak_charged": "0.12 0.16 0.4 0.28",
+}
+`;
+
+exports[`AnimEvents action timeline (#12) > the pose timing of #76 left every gameplay time alone 2`] = `
+{
+  "mage": [
+    "0.1 0.08 0.22 0.18",
+    "0.1 0.08 0.22 0.18",
+  ],
+  "ranger": [
+    "0.16 0.06 0.24 0.22",
+  ],
+  "warrior": [
+    "0.12 0.08 0.2 0.2",
+    "0.12 0.08 0.22 0.2",
+    "0.18 0.1 0.32 0.28",
+  ],
+}
+`;

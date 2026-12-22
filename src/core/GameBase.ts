@@ -167,7 +167,6 @@ export class GameBase {
   protected landSquash = 0;
   protected landSquashVelocity = 0;
   protected bodyPitch = 0;
-  protected bodyPitchVelocity = 0;
   protected bodyRoll = 0;
   protected afterimages: Afterimages | null = null;
   protected dashGhostTimer = 0;
@@ -305,6 +304,7 @@ export class GameBase {
   protected timeScale = 1;
   protected debugPaused = false;
   protected debugPendingSteps = 0;
+  protected debugStepHz = 60;
   protected debugStepWaiters: Array<() => void> = [];
   protected debugNeedsRender = true;
   /** False while a `step(n, { render: false })` batch runs. */
@@ -783,13 +783,14 @@ export class GameBase {
   }
 
   /**
-   * Advance the paused game by fixed 1/60 s frames. `render: false` runs a
+   * Advance the paused game by fixed 1/60 s frames (`hz` for another rate). `render: false` runs a
    * simulation-only step: no draw per frame (up to 30 updates per animation
    * frame) and one render once the batch is done, so physics and locomotion
    * checks don't pay for rendering.
    */
-  debugStep(frames = 1, options: { render?: boolean } = {}): Promise<void> {
+  debugStep(frames = 1, options: { render?: boolean; hz?: number } = {}): Promise<void> {
     const render = options.render !== false;
+    this.debugStepHz = options.hz ?? 60;
     this.debugPaused = true;
     if (this.debugPendingSteps === 0) this.debugRenderSteps = render;
     else this.debugRenderSteps = this.debugRenderSteps || render;
@@ -812,7 +813,7 @@ export class GameBase {
     const batch = this.debugRenderSteps ? 1 : Math.min(30, this.debugPendingSteps);
     for (let i = 0; i < batch; i++) {
       this.debugPendingSteps -= 1;
-      const step = 1 / 60;
+      const step = 1 / this.debugStepHz;
       this.elapsed += step;
       try {
         this.update(step);

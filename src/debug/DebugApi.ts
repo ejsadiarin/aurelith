@@ -28,7 +28,7 @@ export interface AurelithDebugApi {
   pause: (paused?: boolean) => void;
   resume: () => void;
   /** `step(n)` renders every frame; `step(n, { render: false })` is simulation-only (one render at the end). */
-  step: (frames?: number, options?: { render?: boolean }) => Promise<void>;
+  step: (frames?: number, options?: { render?: boolean; hz?: number }) => Promise<void>;
   /** #14: wisp, golem, warden, husk, vanguard (elite husk), archer, flyer. */
   spawnEnemy: (kind: SpawnKind, x: number, z: number) => number;
   damageWorld: (
@@ -92,6 +92,8 @@ export interface AurelithDebugApi {
   readonly elements: ReturnType<Game['debugElements']>;
   /** Action verbs (#15): `state()`, `lock(id?)`, `cycle()`, `dodge(x, z)`, `parry()`, `press()`, `release()`, `jump()`, `enemy(id)`. */
   readonly verbs: ReturnType<Game['debugVerbs']>;
+  /** Motion probe (#76): `clear()`, `sample()` after each step, `mark(tag)`, `take()`, `hurt(x, z, heavy)`, `perform(id)`. */
+  readonly motion: ReturnType<Game['debugMotion']>;
   /** Shrine sieges (#14): `begin(id)`, `state()`, `at(id)`. */
   readonly siege: ReturnType<Game['debugSiege']>;
   /** Post stack (#19): `state()`, `toneMapping('agx' | 'aces')`. */
@@ -182,6 +184,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get verbs() {
       return game.debugVerbs();
+    },
+    get motion() {
+      return game.debugMotion();
     },
     get voxels() {
       return game.debugVoxels();

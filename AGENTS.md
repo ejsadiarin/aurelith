@@ -95,6 +95,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/combat/CombatScheduler.ts` | one timeline for delayed combat actions |
 | `src/combat/elements/*`, `src/core/ElementalCombat.ts` | element rules (#77). Pure, unit-tested: `table.ts` (element, potency, clash power and ground mark per art, class basic and enemy attack), `status.ts` (Burning, Soaked, Chilled, Frozen, Charged and their reactions: one step of (state, event)), `SurfaceField.ts` (burning / wet / ice / steam on a capped 1 m cell grid), `clash.ts` (shots, beams and blasts meeting: stronger flies on, equals burst, pairs react), `CoverField.ts` (Bastion's wall, Frost Nova's spikes: strength in clash power, sweeps, detours). Runtime: `ElementSystem` (the one object casts and enemies call: `onHit`, `launch`/`at`, `beam`, `blast`, `mark`), `CoverBodies` (pooled mesh, colliders, slice sources), `coverMesh.ts` (how a block and a spike look), `StatusChips`, `surfaceView.ts` (the seam for the real visuals, #78) with `DebugSurfaceView` standing in. Everything carries `owner` and `team`; damage-independent, so a wall means the same at every level |
 | `src/combat/AnimEvents.ts`, `src/combat/abilityAnims.ts` | ability action timeline (windup → release → active → recovery, cancel window, root lock, markers that fire gameplay) and the per-art clip/timing table |
+| `src/combat/AnimEvents.ts`, `src/combat/abilityAnims.ts` | ability action timeline (windup → release → active → recovery, cancel window, root lock, markers that fire gameplay) and the per-art clip/timing table. Look-only fields (#76): `strike` → pose `keys` (rush to the anticipation, hold, whip onto the release marker, hold, drift), `tail`, `flip`, `blend`; the gameplay times are pinned by a snapshot in `tests/animEvents.test.ts` |
 | `src/combat/HitResolver.ts` | cone/path/line/radius hit queries |
 | `src/combat/damage.ts` | pure, seeded damage-roll helper |
 | `src/combat/FeedbackDirector.ts` | impact profiles, hitstop, trauma, knockback, damage numbers |
@@ -103,8 +104,9 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/debug/DebugApi.ts` | `window.__aurelith` harness surface (dev or `?debug=1`) |
 | `src/visuals/Mage.ts` | hero facade (stable API: `update`, `cast`, `play`, `hurt`, `setHero/Class`, `staffOrb`); procedural fallback until/unless hero assets load |
 | `src/visuals/hero/HeroRig.ts` | skinned hero: Quaternius body + outfits on the UAL skeleton, toon materials, class kits, body trim |
-| `src/visuals/hero/AnimGraph.ts`, `locomotionBlend.ts` | animation state machine (base/upper/additive layers, crossfade stack, phase-synced speed-matched gait blend space, head stabilisation, idle fidgets) |
-| `src/visuals/hero/FootIk.ts` | terrain foot IK: pelvis drop, analytic two-bone legs, foot-to-normal tilt, stance foot locking (toe-ball) |
+| `src/visuals/hero/AnimGraph.ts`, `locomotionBlend.ts` | animation state machine (#10, rebuilt in #76): **one target pose per frame, reached by inertial blending** (`enter`/`request(lower, upper)` = seconds; nothing cross-fades between unrelated clips). Locomotion is a 2D blend: gait by speed × 8 travel directions relative to the facing, one phase driven by ground covered; braking plants the leading foot; landings scale with the fall. An action owns the torso, and the legs too while standing, jumping or dashing (`legsWanted`); while running the clip's hip turn goes to the spine (`counterTurn`). After an action its `tail` plays on, so combos chain from the held pose. Springs on top: lean, look-ahead, wrist drag, flinch. Humanoid roles in `BONE`, rotations about hero axes only |
+| `src/visuals/anim/Inertia.ts`, `springs.ts`, `smoothTracks.ts` | #76, rig-agnostic: `PoseInertia` (quintic offsets with carried velocity), exact damped springs (same at 30/60/144 Hz), cubic sampling of 30 fps clip keys |
+| `src/visuals/hero/FootIk.ts` | terrain foot IK: pelvis drop, analytic two-bone legs (soft at full stretch), foot-to-normal tilt, stance foot locking (toe-ball + foot yaw), standing re-steps (a foot whose pose moved away lifts and steps to it), minimum swing clearance |
 | `src/visuals/hero/procedural/*` | spring cloth (cape, tabard, sash, scarf: `Cape.ts`), hair strand re-skinning (`HairStrands.ts`), skirt, staff/sword/shield/bow/armour (`Gear.ts`), staff crystal FX, no-assets fallback |
 | `src/visuals/anim/SpringBones.ts` | VRM-style Verlet spring chains: stiffness/drag/gravity, body sphere/capsule colliders, airflow + lift, fixed 1/120 s substeps, teleport reset |
 | `src/visuals/vfx/WeaponTrail.ts` | Catmull-Rom weapon trail ribbon (ring buffer, noise scroll, school colour), shown in action active windows |
@@ -237,7 +239,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Locomotion feel: `npm run loco:metrics` drives real key events at a fixed 60 Hz step and logs
   the velocity curve, 0→jog rise (0.15–0.25 s), walk/sprint speeds, the sprint pivot (sideways
   frames ≤ 2), jump anticipation/apex/variable height, the dash, and planted-foot drift per stance
-  for walk/jog/sprint (≤ 3 cm median, from `__aurelith.state().hero.feet`). Tuning lives in `LOCOMOTION`
+  for walk/jog/sprint and locked-on strafing/backpedal (#48; ≤ 3 cm median, from `__aurelith.state().hero.feet`). Tuning lives in `LOCOMOTION`
   (`src/game/Locomotion.ts`).
 - Physics (#5): `npm run physics:check` (production preview, fixed step): walks into a hut ×2 (never
   enters its body-height footprint), knocks a golem into the hut and into a wisp, times the step with
@@ -357,9 +359,16 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Blender props (#74): `npm run props:check` (production preview, GPU, sandbox): Emberwick's crates wear the 424-triangle model, one blocks
   the hero, a plane cut and a Starfall break them, Restore stands them back up, and with `crate.glb` missing the procedural crate stands in
   at the same draw calls. Shots → `docs/shots/74/`. `tests/propKit.test.ts` (closed parts, budget, colours, slicing).
+- Motion (#76): `npm run motion:probe` (production preview, Training Grounds, real keys, fixed steps; `-- --only stop,turn180`,
+  `--strips`, `--clips`, `--hz 30|144`, `--tag before --out <dir>`, `MOTION_URL=`): start, stop, turns, gait changes, jumps, dodges, the class
+  combos, cast → move, cast → cast, hits and lock-on circling. Per case: `body`/`legs` = the largest one-frame change of a joint's angular
+  velocity (° per frame², a pop is > 9 in the body), strike snap, head jerk, planted-foot slide. A clean jog already reads ~21 in the legs
+  (the CC0 clip plants its foot in one frame). Limits per case in `LIMITS`. Look at the strips too: numbers don't see an ugly pose.
+  `tests/animGraph.test.ts` runs the real graph and clips headless in Node (foot drift in all directions, facing, pops, 30/60/144 Hz).
+  `__a.motion.{clear,sample,mark,take,hurt,perform}`.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
-  `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
-  bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.
+  `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam each class's basic attack 5 s; outside the strike
+  a joint may turn < 23° in one frame, and that turn may change by < 18°). Both drive `hero-lab.html` on `npm run dev`.
   Gameplay fires from `Mage.perform(id, { release })`; add arts to `ACTION_ANIMS`.
 - Skill shots + attack-move (#31, #54, #56): `npm run aim:check` (real key/mouse events, Training Grounds, fixed
   step): in the default click-cast mode (settings v2 `controls.castMode: 'click'`) an art key arms its preview and

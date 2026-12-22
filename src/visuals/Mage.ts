@@ -78,6 +78,8 @@ const CLASS_IDS: readonly ClassId[] = ['mage', 'warrior', 'ranger'];
 const CAST_DURATION: Record<CastKind, number> = { bolt: 0.9, nova: 1.5, beam: 1.15, heal: 1.55 };
 /** Airflow → spring acceleration gain for hair and cloth (#13). */
 const AIR_DRAG = 3.2;
+/** Stiffness (1/s) of the critically damped turn toward the facing: 90 % in 0.22 s. */
+const TURN_RATE = 18;
 /** Minimum seconds the staff glow holds for an action. */
 const GLOW_MIN = 0.6;
 
@@ -119,6 +121,8 @@ export class Mage {
   private currentFacing = 0;
   private targetFacing = 0;
   private turnRate = 0;
+  /** Yaw velocity of the damped turn, rad/s. */
+  private facingSpeed = 0;
   private flightW = 0;
   private speedSmoothed = 0;
   private accel = 0;
@@ -249,6 +253,7 @@ export class Mage {
       this.currentFacing = yaw;
       this.root.rotation.y = yaw;
       this.turnRate = 0;
+      this.facingSpeed = 0;
     }
   }
 
@@ -386,9 +391,13 @@ export class Mage {
     const before = this.currentFacing;
     const delta = wrapAngle(this.targetFacing - this.currentFacing);
     if (Math.abs(delta) > 0.0001) {
-      this.currentFacing += delta * (1 - Math.exp(-9 * dt));
+      // Critically damped: the body eases into the turn instead of snapping (#76).
+      const ease = Math.exp(-TURN_RATE * dt);
+      const drive = this.facingSpeed - TURN_RATE * delta;
+      this.currentFacing = this.targetFacing + (-delta + drive * dt) * ease;
+      this.facingSpeed = (this.facingSpeed - TURN_RATE * drive * dt) * ease;
       this.root.rotation.y = this.currentFacing;
-    }
+    } else this.facingSpeed = 0;
     if (dt > 0.00001) {
       const raw = wrapAngle(this.currentFacing - before) / dt;
       this.turnRate = damp(this.turnRate, clamp(raw, -7, 7), 7, dt);
@@ -427,7 +436,7 @@ export class Mage {
         this.stageClip = pose.clip;
         this.actionKey++;
       }
-      this.rig?.graph.setAction({ clip: pose.clip, time: pose.time, layer: spec.layer, key: this.actionKey });
+      this.rig?.graph.setAction({ clip: pose.clip, time: pose.time, turn: pose.turn, hop: pose.hop, layer: spec.layer, key: this.actionKey, spec });
     } else {
       this.stageClip = '';
       this.rig?.graph.setAction(null);
