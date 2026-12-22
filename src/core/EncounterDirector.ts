@@ -8,7 +8,8 @@ import { World } from '../world/World';
 import type { BreakableTarget } from '../world/Destruction';
 import { EnemyManager, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
-import { SLOT_META, SPELLS,
+import {
+  armouryItem, SLOT_META, SPELLS,
   TIDAL_FORMS,
   TIDAL_MODE_DRAIN,
   TIDAL_MODE_DURATION,
@@ -945,6 +946,9 @@ export class EncounterDirector extends TidalStance {
           equipped: { ...p.equipped },
           bag: p.bag.flatMap((e) => (e.kind === 'gear' ? [e.item] : [])),
           level: p.level,
+          masteryXp: { ...p.mastery },
+          mastery: p.masteryLevel(),
+          shrinesLit: { ...p.litShrines },
           skills: [...p.skills],
           cooldowns: { ...p.cooldowns },
           mana: p.mana,
@@ -964,8 +968,11 @@ export class EncounterDirector extends TidalStance {
   }
 
   protected override wearArmoury(key: string): void {
-    if (!this.pilgrim?.wearArmoury(key)) {
+    if (!this.pilgrim) return;
+    if (!this.pilgrim.wearArmoury(key)) {
+      const item = armouryItem(key);
       this.audio.ui();
+      this.showPlayerStatus((item && this.pilgrim.equipRefusal(item)) || 'BACKPACK FULL');
       return;
     }
     this.audio.pickup(1);

@@ -340,7 +340,7 @@ export class Pilgrim {
     return result.ok ? null : result.need;
   }
 
-  /** Damage of `source` after the raiment's focus. */
+  /** What the raiment's focus does to `source`: damage, and Light's heal and shield. */
   damageMultiplier(source: string): number {
     return focusMultiplier(source, this.focus);
   }
@@ -355,7 +355,8 @@ export class Pilgrim {
       return `Needs ${FAMILY[item.family].name} mastery ${item.mastery}.`;
     }
     // A two-handed weapon stows the off-hand; the weapon it frees a slot for takes one.
-    if (item.slot === 'weapon' && item.hands === 2 && this.equipped.offhand && this.equipped.weapon && this.bagFull) {
+    const off = this.equipped.offhand;
+    if (item.slot === 'weapon' && item.hands === 2 && off && !isArmouryItem(off) && this.equipped.weapon && this.bagFull) {
       return 'No room in the backpack for the off-hand.';
     }
     return null;
@@ -586,7 +587,10 @@ export class Pilgrim {
     const item = this.sandbox ? armouryItem(key) : null;
     if (!item || this.equipRefusal(item)) return false;
     const current = this.equipped[item.slot];
-    if (current && !isArmouryItem(current) && this.bagFull) return false;
+    // A two-handed weapon stows both what it replaces and the off-hand.
+    const off = item.slot === 'weapon' && item.hands === 2 ? this.equipped.offhand : null;
+    const stowed = [current, off].filter((it) => it && !isArmouryItem(it)).length;
+    if (stowed > 0 && this.bag.length + stowed > BAG_CAPACITY) return false;
     this.changeGear(() => {
       if (current && !isArmouryItem(current)) addGear(this.bag, current);
       this.equipped[item.slot] = item;

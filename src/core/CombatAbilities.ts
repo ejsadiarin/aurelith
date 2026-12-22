@@ -666,7 +666,7 @@ export class CombatAbilities extends ElementalCombat {
 
   protected castMend(): void {
     if (!this.pilgrim) return;
-    const amount = this.pilgrim.stats.maxHp * 0.35;
+    const amount = this.pilgrim.stats.maxHp * 0.35 * this.pilgrim.damageMultiplier('mend');
     const healed = this.pilgrim.heal(amount);
     this.spellFlourish(0xa9f5c8, 1);
     this.vfx.heal(this.playerPos.clone());
@@ -850,7 +850,7 @@ export class CombatAbilities extends ElementalCombat {
   protected castWard(): void {
     if (!this.pilgrim) return;
     this.wardTimer = 6.5;
-    this.wardMaxHp = this.pilgrim.stats.maxHp * 0.45 + 100;
+    this.wardMaxHp = (this.pilgrim.stats.maxHp * 0.45 + 100) * this.pilgrim.damageMultiplier('ward');
     this.wardHp = this.wardMaxHp;
     this.spellFlourish(0xc8fbff, 1.45);
     this.vfx.setWard(true, this.playerPos.clone(), 3.2, 1);
