@@ -8,6 +8,7 @@ import { SPELLS } from '../game/content';
 import type { SpellId } from '../game/types';
 import { Afterimages } from '../visuals/Afterimages';
 import { fresnelShell, tickMaterial } from '../visuals/vfx/kit/materials';
+import type { Shot } from '../combat/elements/clash';
 import { ActionVerbs } from './ActionVerbs';
 
 /**
@@ -41,6 +42,8 @@ interface Crescent {
   t: number;
   spawn: number;
   charged: boolean;
+  /** #77: the wave as the clash rules see it; it ends where that was stopped. */
+  shot: Shot | null;
 }
 
 export interface CannonState {
@@ -55,6 +58,8 @@ export interface CannonState {
   burn: number;
   perTick: number;
   first: boolean;
+  /** #77: share of its length the beam reaches (a wall or a skill holds it up). */
+  reach: number;
 }
 
 interface SphereFlight {
@@ -64,6 +69,8 @@ interface SphereFlight {
   duration: number;
   radius: number;
   ratio: number;
+  /** #77: met by a wall or another skill on the way, it goes off there. */
+  shot: Shot | null;
 }
 
 function basicSource(source: string): boolean {
@@ -171,7 +178,10 @@ export class AnimeArts extends ActionVerbs {
     const dx = _dir.x;
     const dz = _dir.z;
 
-    this.crescents.push({ ox: origin.x, oz: origin.z, dx, dz, length, speed, span, t: 0, spawn: 0, charged });
+    // #77: a wide wave: walls it doesn't cut stop it, hostile skills weaken it.
+    const wave = this.elements.launch('moonfang', _a.set(origin.x, origin.y + 1.1, origin.z), _b.set(end.x, this.world.heightAt(end.x, end.z) + 1.1, end.z), length / speed, halfWidth, ratio, 'wave');
+    this.elements.markLine('moonfang', origin, end, halfWidth);
+    this.crescents.push({ ox: origin.x, oz: origin.z, dx, dz, length, speed, span, t: 0, spawn: 0, charged, shot: wave });
     // The cut line left hanging in the air.
     const h = 1.3;
     _pts[0].set(origin.x + dx * 1.5, this.world.heightAt(origin.x, origin.z) + h, origin.z + dz * 1.5);
@@ -185,8 +195,9 @@ export class AnimeArts extends ActionVerbs {
     for (const enemy of this.enemies.enemiesAlongLine(from, to, halfWidth)) {
       const along = (enemy.pos.x - origin.x) * dx + (enemy.pos.z - origin.z) * dz;
       this.scheduler.schedule(Math.max(0, along) / speed, () => {
-        if (!this.pilgrim || this.mode !== 'playing' || !enemy.alive) return;
-        const rolled = this.rollDamage(damage);
+        const carried = this.elements.at(wave, along);
+        if (!this.pilgrim || this.mode !== 'playing' || !enemy.alive || carried <= 0) return;
+        const rolled = this.rollDamage(damage * carried);
         this.applyHit(enemy, rolled.damage, rolled.crit, 'moonfang', weight);
       });
     }
@@ -201,7 +212,7 @@ export class AnimeArts extends ActionVerbs {
         { x: origin.x + dx * length * t1, z: origin.z + dz * length * t1 },
       ];
       this.scheduler.schedule((length * t0) / speed, () => {
-        if (!this.pilgrim || this.mode !== 'playing') return;
+        if (!this.pilgrim || this.mode !== 'playing' || this.elements.at(wave, length * t0) <= 0) return;
         this.world.slicePath(seg, 0.35, { x: origin.x, z: origin.z });
         this.world.damageDestructionPath(seg, 1.1 + 0.8 * ratio, damage * 0.6, { heavy: true, color: MOON.mid, cutDepth, spare: this.footing() });
       });
@@ -220,6 +231,7 @@ export class AnimeArts extends ActionVerbs {
     for (let i = this.crescents.length - 1; i >= 0; i--) {
       const c = this.crescents[i];
       c.t += dt;
+      if (c.shot?.dead) c.length = Math.min(c.length, c.shot.travelled);
       const travelled = Math.min(c.length, c.t * c.speed);
       c.spawn -= dt;
       if (c.spawn <= 0 && travelled < c.length) {
@@ -440,7 +452,7 @@ export class AnimeArts extends ActionVerbs {
     const yaw = Math.atan2(aim.x - this.playerPos.x, aim.z - this.playerPos.z);
     const dist = THREE.MathUtils.clamp(Math.hypot(aim.x - this.playerPos.x, aim.z - this.playerPos.z), 10, 46);
     const total = pilgrim.stats.spellPower * (3.05 + 1.5 * ratio);
-    this.cannon = { t: 0, duration: 3, yaw, dist, ratio, tick: 0, carve: 0, fx: 0, burn: 0, perTick: total / 20, first: true };
+    this.cannon = { t: 0, duration: 3, yaw, dist, ratio, tick: 0, carve: 0, fx: 0, burn: 0, perTick: total / 20, first: true, reach: 1 };
     this.playerFacing = yaw;
     if (ratio >= 0.98) this.feedback?.impact('cataclysm', this.playerPos);
     else this.impactFrame('heavy', '#ffe08a');
@@ -480,8 +492,8 @@ export class AnimeArts extends ActionVerbs {
     this.playerFacing = c.yaw;
     this.mage.root.updateMatrixWorld(true);
     const from = this.mage.staffOrb.getWorldPosition(_a);
-    const px = this.playerPos.x + Math.sin(c.yaw) * c.dist;
-    const pz = this.playerPos.z + Math.cos(c.yaw) * c.dist;
+    const px = this.playerPos.x + Math.sin(c.yaw) * c.dist * c.reach;
+    const pz = this.playerPos.z + Math.cos(c.yaw) * c.dist * c.reach;
     const hit = _b.set(px, this.world.heightAt(px, pz) + 0.2, pz);
     const dx = hit.x - from.x;
     const dy = hit.y - from.y;
@@ -508,6 +520,10 @@ export class AnimeArts extends ActionVerbs {
       c.tick = 0.15;
       const weight: HitWeight = c.first && c.ratio >= 0.98 ? 'cataclysm' : 'heavy';
       c.first = false;
+      // #77: the whole beam is tried again each tick: what holds it up burns away.
+      const fx = this.playerPos.x + Math.sin(c.yaw) * c.dist;
+      const fz = this.playerPos.z + Math.cos(c.yaw) * c.dist;
+      c.reach = this.elements.beam('cannon', from, _c.set(fx, this.world.heightAt(fx, fz) + 0.2, fz), 0.9, c.ratio).t;
       for (const enemy of this.enemies.enemiesAlongLine(from, hit, 1.5)) {
         const rolled = this.rollDamage(c.perTick);
         this.applyHit(enemy, rolled.damage, rolled.crit, 'cannon', weight);
@@ -518,6 +534,7 @@ export class AnimeArts extends ActionVerbs {
     c.carve -= dt;
     if (c.carve <= 0) {
       c.carve = 0.22;
+      this.elements.mark('cannon', hit, 1.9);
       this.world.damageDestruction(hit, 1.8, c.perTick, { color: 0xff7a2a, craterRadius: 1.6 + c.ratio * 0.6, craterDepth: 0.9 + c.ratio * 0.5, spare: this.footing() });
       kit.spawn('crack', { x: hit.x, y: hit.y - 0.15, z: hit.z, yaw: Math.random() * Math.PI * 2, from: 2.6, to: 2.8, duration: 2.4, erode: 0.2, core: 0xfff0b0, mid: 0xff7a2a, edge: 0x8a1a08, intensity: 2.3 });
     }
@@ -538,7 +555,7 @@ export class AnimeArts extends ActionVerbs {
     this.playerFacing = Math.atan2(tx - this.playerPos.x, tz - this.playerPos.z);
     const from = this.playerPos.clone().add(_a.set(0, 2.6 + radius, 0));
     const to = new THREE.Vector3(tx, this.world.heightAt(tx, tz), tz);
-    this.sphere = { from, to, t: 0, duration: Math.max(1.1, dist / 9), radius, ratio };
+    this.sphere = { from, to, t: 0, duration: Math.max(1.1, dist / 9), radius, ratio, shot: this.elements.follow('dawnbringer', from, Math.min(2.4, radius), ratio) };
     const mesh = this.ensureSphere();
     mesh.visible = true;
     mesh.position.copy(from);
@@ -580,7 +597,10 @@ export class AnimeArts extends ActionVerbs {
     if (Math.random() < dt * 14) {
       this.vfx.kit.spawn('orb', { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, from: s.radius * 0.9, to: s.radius * 1.25, duration: 0.3, erode: 0.4, ...DAWN, intensity: 1.4, opacity: 0.6 });
     }
-    if (u < 1) return;
+    if (this.elements.carry(s.shot, mesh.position)) {
+      if (u < 1) return;
+    } else s.to.set(mesh.position.x, this.world.heightAt(mesh.position.x, mesh.position.z), mesh.position.z);
+    this.elements.end(s.shot);
     this.sphere = null;
     mesh.visible = false;
     this.dawnbringerImpact(s);
@@ -592,6 +612,7 @@ export class AnimeArts extends ActionVerbs {
     const center = s.to;
     const blast = 10 + 3 * s.ratio;
     const damage = pilgrim.stats.spellPower * (4.7 + 3 * s.ratio);
+    this.elements.blast('dawnbringer', center, blast, s.ratio);
     let hits = 0;
     for (const enemy of this.enemies.all) {
       if (!enemy.alive) continue;

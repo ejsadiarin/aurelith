@@ -5,6 +5,7 @@ import type { Enemy, HitWeight } from '../game/Enemies';
 import type { SpellId } from '../game/types';
 import { rand } from './rng';
 import { MirrorClones } from '../visuals/MirrorClones';
+import type { Shot } from '../combat/elements/clash';
 import { AnimeArts } from './AnimeArts';
 
 /**
@@ -86,6 +87,8 @@ interface GravityShot {
   damage: number;
   hit: Set<number>;
   fx: number;
+  /** #77: the sphere as the clash rules see it. */
+  shot: Shot | null;
 }
 
 export class ControlArts extends AnimeArts {
@@ -146,7 +149,7 @@ export class ControlArts extends AnimeArts {
   /** Mirror Legion: every blow the hero lands is echoed by the clones. */
   protected override applyHit(enemy: Enemy, amount: number, crit: boolean, source: string, weight: HitWeight): boolean {
     const killed = super.applyHit(enemy, amount, crit, source, weight);
-    if (this.legionTimer > 0 && source !== 'legion' && amount > 0) this.echo(enemy, amount);
+    if (this.legionTimer > 0 && source !== 'legion' && !source.startsWith('reaction:') && amount > 0) this.echo(enemy, amount);
     return killed;
   }
 
@@ -585,6 +588,7 @@ export class ControlArts extends AnimeArts {
       bodies++;
     });
     this.lastRepel = { bodies, enemies };
+    this.elements.blast('gravity', _a.set(cx, cy, cz), g.repelRadius * 0.6);
     this.world.damageDestruction(_a.set(cx, cy + 1, cz), g.repelRadius * 0.6, damage * 0.6, { heavy: true, color: VOID.mid });
     const kit = this.vfx.kit;
     kit.spawn('ring', { x: cx, y: cy + 0.15, z: cz, from: 1, to: g.repelRadius * 2.2, duration: 0.55, erode: 0.3, ...VOID, intensity: 2.4 });
@@ -726,7 +730,7 @@ export class ControlArts extends AnimeArts {
     });
     this.launchedGathered = gathered;
     const damage = pilgrim.stats.spellPower * (g.launchSP + g.launchSPCharge * ratio);
-    this.gravityShot = { x: s.x, y: s.y, z: s.z, dx, dz, travelled: 0, range: g.launchRange, damage, hit: new Set(), fx: 0 };
+    this.gravityShot = { x: s.x, y: s.y, z: s.z, dx, dz, travelled: 0, range: g.launchRange, damage, hit: new Set(), fx: 0, shot: this.elements.follow('gravity', _a.set(s.x, s.y, s.z), 1.8, ratio) };
     this.playerFacing = Math.atan2(dx, dz);
     this.audio.cue('gravity_launch', { at: _a.set(s.x, s.y, s.z), part: 'release' });
     this.shake(0.35, 0.3);
@@ -742,6 +746,8 @@ export class ControlArts extends AnimeArts {
     shot.z += shot.dz * step;
     const ground = this.world.heightAt(shot.x, shot.z);
     shot.y = Math.max(ground + 1.4, shot.y - 3 * dt);
+    // #77: a wall it can't break, or a stronger skill, sets it off there.
+    if (!this.elements.carry(shot.shot, _a.set(shot.x, shot.y, shot.z))) shot.travelled = shot.range;
     for (const enemy of this.enemies.all) {
       if (!enemy.alive || shot.hit.has(enemy.id)) continue;
       if (Math.hypot(enemy.pos.x - shot.x, enemy.pos.z - shot.z) > 3 + enemy.radius) continue;
@@ -758,6 +764,8 @@ export class ControlArts extends AnimeArts {
     }
     if (shot.travelled >= shot.range || ground > shot.y - 0.6) {
       const center = _a.set(shot.x, ground, shot.z);
+      this.elements.end(shot.shot);
+      this.elements.blast('gravity', center, 4.5);
       this.world.damageDestruction(center, 4.5, shot.damage, { heavy: true, color: VOID.mid, craterRadius: 3.4, craterDepth: 1.4, spare: this.footing() });
       for (const enemy of this.enemies.all) {
         if (!enemy.alive || shot.hit.has(enemy.id)) continue;

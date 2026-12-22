@@ -18,8 +18,8 @@ import { fractureSeeds, fractureSoup, seededRandom } from './Fracture';
  * a whole grove lands over a few frames without a hitch.
  */
 
-/** `hollow`: a Hollow's body cut by a Cleave (#60): molten ember inside. */
-export type Interior = 'wood' | 'stone' | 'thatch' | 'foliage' | 'earth' | 'hollow';
+/** `hollow`: a Hollow's body cut by a Cleave (#60): molten ember inside. `ice`: Frost Nova's spikes (#77). */
+export type Interior = 'wood' | 'stone' | 'thatch' | 'foliage' | 'earth' | 'hollow' | 'ice';
 
 export interface SliceSource {
   id: string;
@@ -44,6 +44,8 @@ export interface SliceSource {
   available(): boolean;
   /** A cut is queued (true) or settled (false): the owner holds other damage off. */
   reserve?(on: boolean): void;
+  /** #77: raised cover: few chunks, and every piece of it goes after this many seconds. */
+  life?: number;
 }
 
 export interface SliceTarget {
@@ -141,8 +143,8 @@ const SLICK_FRICTION = 0.08;
 /** Hip height of the cut above the target's base (m). */
 const CUT_HEIGHT = 1.1;
 
-const DENSITY: Record<Interior, number> = { wood: 0.65, stone: 2.4, thatch: 0.3, foliage: 0.2, earth: 1.6, hollow: 1.1 };
-const FRICTION: Record<Interior, number> = { wood: 0.7, stone: 0.75, thatch: 0.9, foliage: 0.9, earth: 0.95, hollow: 0.85 };
+const DENSITY: Record<Interior, number> = { wood: 0.65, stone: 2.4, thatch: 0.3, foliage: 0.2, earth: 1.6, hollow: 1.1, ice: 0.9 };
+const FRICTION: Record<Interior, number> = { wood: 0.7, stone: 0.75, thatch: 0.9, foliage: 0.9, earth: 0.95, hollow: 0.85, ice: 0.2 };
 const GLOW: Record<Interior, THREE.Color> = {
   wood: new THREE.Color(3.2, 2.9, 2.4),
   stone: new THREE.Color(4.2, 1.5, 0.35),
@@ -151,6 +153,7 @@ const GLOW: Record<Interior, THREE.Color> = {
   earth: new THREE.Color(3.6, 1.4, 0.4),
   // A white-gold rim over a molten orange face, like the stroke slash.
   hollow: new THREE.Color(5.2, 2.7, 0.75),
+  ice: new THREE.Color(1.6, 2.6, 3.4),
 };
 const HEART: Record<Interior, THREE.Color> = {
   wood: new THREE.Color(0xa36c3c),
@@ -159,6 +162,7 @@ const HEART: Record<Interior, THREE.Color> = {
   foliage: new THREE.Color(0x5c7a34),
   earth: new THREE.Color(0x6e5034),
   hollow: new THREE.Color(0x7a2a12),
+  ice: new THREE.Color(0x8fd0ea),
 };
 const SAP: Record<Interior, THREE.Color> = {
   wood: new THREE.Color(0xe2c08e),
@@ -167,6 +171,7 @@ const SAP: Record<Interior, THREE.Color> = {
   foliage: new THREE.Color(0x9bb85a),
   earth: new THREE.Color(0x8d6b49),
   hollow: new THREE.Color(0xd8692c),
+  ice: new THREE.Color(0xdff5ff),
 };
 
 /** What a part is made of, from its surface colour (linear rgb). */
@@ -433,6 +438,13 @@ export class SliceField {
     this.stats.promoted++;
   }
 
+  /** #77: a pooled source (raised cover) stands whole again somewhere else; its old pieces stay. */
+  renewSource(index: number): void {
+    if (!this.promoted[index]) return;
+    this.promoted[index] = false;
+    this.stats.promoted = Math.max(0, this.stats.promoted - 1);
+  }
+
   isPromoted(index: number): boolean {
     return this.promoted[index] ?? false;
   }
@@ -589,9 +601,13 @@ export class SliceField {
   shatterSource(index: number, impact: { x: number; y: number; z: number }, force: number, grain?: { x: number; y: number; z: number }): number {
     const world = this.sourceSoup(index);
     if (!world) return 0;
-    const interior = this.sources[index].interior;
+    const { interior, life } = this.sources[index];
     this.promoteSource(index);
-    return this.shatterSoup(world, interior, 1, impact, force, grain, null);
+    const first = this.pieces.length;
+    const made = this.shatterSoup(world, interior, 1, impact, force, grain, null, life !== undefined);
+    // Raised cover (#77) crumbles away instead of piling up; staggered, so it thins out.
+    if (life !== undefined) for (let i = first; i < this.pieces.length; i++) this.pieces[i].expire = this.clock + life * (0.7 + 0.3 * ((i * 0.618) % 1));
+    return made;
   }
 
   /** Shatter a piece within the frame budget (a destroyed building member). */
@@ -710,7 +726,7 @@ export class SliceField {
 
   private painterFor(interior: Interior): CapPainter {
     return (out, surface, center) => {
-      const kind = interior === 'hollow' ? 'hollow' : interiorOf(surface[0], surface[1], surface[2], interior);
+      const kind = interior === 'hollow' || interior === 'ice' ? interior : interiorOf(surface[0], surface[1], surface[2], interior);
       const c = center ? HEART[kind] : SAP[kind];
       out[0] = c.r;
       out[1] = c.g;
@@ -930,6 +946,9 @@ export class SliceField {
     const result = sliceSoup(world, job.nx, job.ny, job.nz, job.d, painter);
     if (!result.above || !result.below || result.capArea < 1e-4) return false;
 
+    // Halves of something temporary are temporary too (#77 cover, #60 Hollow).
+    const life = target.kind === 'source' ? this.sources[target.index].life : undefined;
+    const expire = life !== undefined ? this.clock + life : (old?.expire ?? Infinity);
     // Commit: the target is replaced by its two halves.
     let baseVel: Rapier.Vector | null = null;
     let baseAng: Rapier.Vector | null = null;
@@ -950,6 +969,8 @@ export class SliceField {
     const below = this.addPiece(result.below, result.belowCaps, interior, generation, anchoredSource, GLOW[interior], member);
     const above = this.addPiece(result.above, result.aboveCaps, interior, generation, false, GLOW[interior], member);
     this.lastAbove = above;
+    if (below) below.expire = expire;
+    if (above) above.expire = expire;
     if (member && old) {
       this.onSplit?.(old, below, above);
       this.stats.slices++;

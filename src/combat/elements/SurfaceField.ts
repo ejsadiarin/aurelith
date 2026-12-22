@@ -91,6 +91,8 @@ export interface SurfaceContact {
   burn: number;
   owner: OwnerId;
   team: TeamId;
+  /** A stream, pond or lake: nobody's. */
+  natural: boolean;
 }
 
 interface Patch {
@@ -131,7 +133,7 @@ export class SurfaceField implements SurfaceSampler {
   private readonly dirty = new Int32Array(MAX_DIRTY * 2);
   private dirtyCount = 0;
   private readonly result: PaintResult = { painted: 0, steam: 0, freeze: 0, melt: 0, spread: 0, erase: 0, reaction: null, x: 0, z: 0, radius: 0 };
-  private readonly at: SurfaceContact = { kind: null, amount: 0, burn: 0, owner: 0, team: 'dawn' };
+  private readonly at: SurfaceContact = { kind: null, amount: 0, burn: 0, owner: 0, team: 'dawn', natural: false };
   private readonly spreadList = new Int32Array(1024);
   /** Bumped on every visible change (views that rebuild whole buffers). */
   version = 0;
@@ -544,6 +546,11 @@ export class SurfaceField implements SurfaceSampler {
     this.dirtyCount++;
   }
 
+  /** Report every live tile again (a view just took over). */
+  touchAll(): void {
+    for (let i = 0; i < this.count; i++) this.touchTile(this.ix[i], this.iz[i]);
+  }
+
   /** Hand every changed 8 m tile to `visit` (grown by a cell: samples are smooth) and forget them. */
   flushDirty(visit: (minX: number, minZ: number, maxX: number, maxZ: number) => void): number {
     const n = this.dirtyCount;
@@ -602,6 +609,7 @@ export class SurfaceField implements SurfaceSampler {
     at.burn = 0;
     at.owner = 0;
     at.team = 'dawn';
+    at.natural = false;
     const i = this.slots.get(cellKey(Math.floor(x / this.cell), Math.floor(z / this.cell)));
     if (i !== undefined && this.kind[i] !== NONE) {
       const amount = this.shown(i);
@@ -617,6 +625,7 @@ export class SurfaceField implements SurfaceSampler {
     if (this.ground.water(x, z) > 0.5) {
       at.kind = 'wet';
       at.amount = 1;
+      at.natural = true;
     }
     return at;
   }

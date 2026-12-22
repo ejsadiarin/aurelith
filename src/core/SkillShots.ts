@@ -10,6 +10,9 @@ import {
   rasenganPoint,
   releasePoint,
   resolveAim,
+  wallPlan,
+  WALL_DRAG_MIN,
+  type WallPlan,
   type AimInput,
   type PathPoint,
   type AimResult,
@@ -18,6 +21,7 @@ import {
 import type { SpellId } from '../game/types';
 import { PATH_POINTS, type AimPath } from '../visuals/AimPreview';
 import { LAYER } from '../physics/Physics';
+import { COVER } from '../combat/elements/CoverField';
 import { UltimateArts } from './UltimateArts';
 
 
@@ -28,6 +32,8 @@ interface AimingState {
   time: number;
   /** A charge art is charging for this aim (held key, or held left button in click mode). */
   charging: boolean;
+  /** #77: where a Bastion line drag began (left button held). */
+  anchor?: { x: number; z: number };
 }
 
 export interface SkillShotRecord {
@@ -45,6 +51,7 @@ const _hand = new THREE.Vector3();
 const _start: PathPoint = { x: 0, y: 0, z: 0 };
 const _end: PathPoint = { x: 0, y: 0, z: 0 };
 const _pt: PathPoint = { x: 0, y: 0, z: 0 };
+const _wall: WallPlan = { x: 0, z: 0, dirX: 0, dirZ: 1, width: 0 };
 
 /**
  * Skill-shot aiming (#31): pressing an art's key shows its shape (circle, line,
@@ -106,13 +113,19 @@ export class SkillShots extends UltimateArts {
       }
       // The charge could not start (cooldown, focus): cast the usual way to show why.
     }
+    if (aiming.spell === 'bastion') {
+      // #77: press, drag along the ground, let go: the wall stands on that line.
+      const aim = this.resolveCurrentAim(aiming.spell, 0);
+      aiming.anchor = { x: aim.pointX, z: aim.pointZ };
+      return;
+    }
     this.commitAim();
   }
 
   /** #54: left button released: a mouse-held charge fires at the preview. */
   protected aimPointerUp(): void {
     const aiming = this.aiming;
-    if (aiming && this.clickCast && aiming.charging) this.commitAim();
+    if (aiming && ((this.clickCast && aiming.charging) || aiming.anchor)) this.commitAim();
   }
 
   /**
@@ -164,6 +177,7 @@ export class SkillShots extends UltimateArts {
       charged: aim.charged,
     };
     this.skillShotPoint = this.committedPoint;
+    this.wallLine = this.dragLine(aiming);
     if (spell === 'rasengan') {
       const airborne = this.flight.active || this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 1.5;
       const path = this.flightPath(spell, aim, airborne);
@@ -178,6 +192,7 @@ export class SkillShots extends UltimateArts {
     } finally {
       this.skillShotPoint = null;
       this.skillShotRelease = null;
+      this.wallLine = null;
     }
     return true;
   }
@@ -222,7 +237,12 @@ export class SkillShots extends UltimateArts {
     // #56: airborne, a line art flies level from the hero, so its strip does too.
     const airborne = this.flight.active || this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 1.5;
     const lineY = airborne ? this.playerPos.y + 0.15 : Number.NaN;
-    const path = this.flightPath(aiming.spell, aim, airborne);
+    let path = this.flightPath(aiming.spell, aim, airborne);
+    if (aiming.spell === 'bastion') {
+      // The strip lies where the stone will stand.
+      path = this.wallPath(aim, aiming);
+      aim.kind = 'line';
+    }
     const cam = this.camera.position;
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
     this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[aiming.spell].color, invalid, dt, this.elapsed, lineY, path);
@@ -266,6 +286,35 @@ export class SkillShots extends UltimateArts {
     path.length = length;
     // The Rasengan arc rides its own heights; a Zoltraak curve drapes (level in the air).
     path.level = spell === 'rasengan' || airborne;
+    return path;
+  }
+
+  /** #77: the ground line dragged so far, or null for a plain click. */
+  private dragLine(aiming: AimingState): { ax: number; az: number; bx: number; bz: number } | null {
+    const a = aiming.anchor;
+    const b = this.aimPoint;
+    if (!a || !b || Math.hypot(b.x - a.x, b.z - a.z) < WALL_DRAG_MIN) return null;
+    return { ax: a.x, az: a.z, bx: b.x, bz: b.z };
+  }
+
+  /** #77: Bastion's curve on the ground (`bastionArc`'s parabola). */
+  private wallPath(aim: AimResult, aiming: AimingState): AimPath {
+    const plan = wallPlan(this.playerPos.x, this.playerPos.z, aim.pointX, aim.pointZ, this.dragLine(aiming), _wall);
+    const bow = (COVER.stone.bow * plan.width) / COVER.stone.width;
+    const path = this.aimPath;
+    const xyz = path.xyz;
+    let length = 0;
+    for (let i = 0; i < PATH_POINTS; i++) {
+      const u = (i / (PATH_POINTS - 1)) * 2 - 1;
+      const x = plan.x + plan.dirZ * u * (plan.width / 2) - plan.dirX * bow * u * u;
+      const z = plan.z - plan.dirX * u * (plan.width / 2) - plan.dirZ * bow * u * u;
+      xyz[i * 3] = x;
+      xyz[i * 3 + 1] = this.world.heightAt(x, z);
+      xyz[i * 3 + 2] = z;
+      if (i > 0) length += Math.hypot(x - xyz[i * 3 - 3], z - xyz[i * 3 - 1]);
+    }
+    path.length = length;
+    path.level = false;
     return path;
   }
 

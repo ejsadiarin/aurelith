@@ -585,6 +585,7 @@ export class UltimateArts extends ControlArts {
       const rolled = this.rollDamage(SP * cfg.blastSP);
       this.applyHit(e, rolled.damage, rolled.crit, 'requiem', last ? 'cataclysm' : 'heavy');
     }
+    this.elements.blast('requiem', at, cfg.blastRadius);
     this.world.damageDestruction(at, cfg.blastRadius, SP * cfg.blastSP, { heavy: true, color: GOLD.mid });
     const kit = this.vfx.kit;
     kit.spawn('orb', { x: b.x, y: b.hy + 0.8, z: b.z, from: 0.4, to: 2.6, duration: 0.25, erode: 0.4, ...GOLD, intensity: 2.6 });
@@ -614,6 +615,8 @@ export class UltimateArts extends ControlArts {
     }
     const clash = this.clash;
     let reach: number = ECLIPSE.range;
+    // #77: walls hold the beam up, and other beams and orbs can meet it.
+    if (pouring && !clash) reach = this.elements.eclipse(warden.id, warden.pos, beam.yaw, ECLIPSE.range, ECLIPSE.halfWidth, wy, this.eclipseTick - dt <= 0);
     if (clash) {
       const result = clash.state.update(dt);
       const d = clash.state.d;
@@ -674,7 +677,7 @@ export class UltimateArts extends ControlArts {
         const pz = this.playerPos.z - warden.pos.z;
         const along = px * ux + pz * uz;
         const lateral = Math.abs(px * uz - pz * ux);
-        if (along > 0 && along < ECLIPSE.range && lateral < ECLIPSE.halfWidth + 0.5) {
+        if (along > 0 && along < reach && lateral < ECLIPSE.halfWidth + 0.5) {
           this.onPlayerHit(warden.damage * ULTIMATE.eclipse.damage, false, _a.set(warden.pos.x, wy, warden.pos.z), warden);
         }
       }
@@ -728,9 +731,11 @@ export class UltimateArts extends ControlArts {
     this.updateSanctum(dt);
     this.updateRequiem(dt);
     this.updateEclipse(dt);
+    this.updateElements(dt, dt * this.worldTimeScale());
   }
 
   protected resetUltimateArts(): void {
+    this.resetElements();
     this.resonance.reset();
     this.seenPerfect = this.perfectCount;
     this.seenParry = this.parryCount;

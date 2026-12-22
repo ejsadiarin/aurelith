@@ -157,6 +157,7 @@ export class TidalStance extends CombatAbilities {
                 const rolled = this.rollDamage(damage);
                 this.applyHit(enemy, rolled.damage, rolled.crit, this.tidalHitSource, 'light');
               }
+              this.elements.cone('tidal0', origin, facing, 9.4);
               this.world.damageDestructionCone(origin, facing, 9.4, damage, {
                 heavy: true,
                 color: TIDE,
@@ -170,6 +171,7 @@ export class TidalStance extends CombatAbilities {
             case 1: {
               this.vfx.tidalForm(1, origin, facing, 5.5);
               const damage = base * 1.85;
+              this.elements.blast('tidal1', origin, 5.5);
               damageTargets(origin, 5.5, damage, 0.7);
               this.world.damageDestruction(origin, 5.5, damage, {
                 heavy: false,
@@ -194,6 +196,7 @@ export class TidalStance extends CombatAbilities {
                       const rolled = this.rollDamage(base * 0.82);
                       this.applyHit(enemy, rolled.damage, rolled.crit, this.tidalHitSource, 'medium');
                     }
+                    if (i === 0) this.elements.cone('tidal2', danceOrigin, facing, 8.2);
                     this.world.damageDestructionCone(danceOrigin, facing, 8.2, base * 0.82, {
                       heavy: false,
                       color: TIDE,
@@ -213,6 +216,7 @@ export class TidalStance extends CombatAbilities {
                   fire: () => {
                     const from = this.playerPos.clone();
                     const end = from.clone().addScaledVector(forward, 10.5).add(new THREE.Vector3(0, 1.0, 0));
+                    this.elements.beam('tidal3', _vecA.copy(from).setY(from.y + 1), end, 1.2);
                     const targets = this.enemies.enemiesAlongLine(from, end, 1.4);
                     for (const enemy of targets) {
                       const rolled = this.rollDamage(base * 0.8);
@@ -233,6 +237,7 @@ export class TidalStance extends CombatAbilities {
             case 4: {
               this.vfx.tidalForm(4, origin, facing, 6.8);
               this.vfx.heal(origin);
+              this.elements.mark('tidal4', origin, 6.8);
               const healed = this.pilgrim.heal(this.pilgrim.stats.maxHp * 0.22);
               if (healed > 0) this.showPlayerHeal(healed);
               this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.6);
@@ -246,6 +251,7 @@ export class TidalStance extends CombatAbilities {
                   timer: i * 0.22,
                   fire: () => {
                     const center = this.playerPos.clone();
+                    this.elements.blast('tidal5', center, 6.4);
                     damageTargets(center, 6.4, base * 0.72, 0.58);
                     this.world.damageDestruction(center, 6.4, base * 0.72, {
                       heavy: false,
@@ -262,6 +268,7 @@ export class TidalStance extends CombatAbilities {
               this.vfx.tidalForm(6, origin, facing, 15);
               const end = origin.clone().addScaledVector(forward, 15).add(new THREE.Vector3(0, 1.0, 0));
               const damage = base * 4.5;
+              this.elements.beam('tidal6', _vecA.copy(origin).setY(origin.y + 1), end, 1.1);
               for (const enemy of this.enemies.enemiesAlongLine(origin, end, 1.1)) {
                 const rolled = this.rollDamage(damage);
                 this.applyHit(enemy, rolled.damage, rolled.crit, this.tidalHitSource, 'heavy');
@@ -289,6 +296,7 @@ export class TidalStance extends CombatAbilities {
               );
               this.vfx.tidalForm(7, basin, facing, 4.8);
               this.strikeQueue.push({
+                source: 'tidal7',
                 timer: 0.18,
                 kind: 'area',
                 center: basin,
@@ -309,6 +317,7 @@ export class TidalStance extends CombatAbilities {
             case 8: {
               this.vfx.tidalForm(8, origin, facing, 8.4);
               const damage = base * 1.75;
+              this.elements.blast('tidal8', origin, 8.4);
               damageTargets(origin, 8.4, damage, 0.72);
               this.world.damageDestruction(origin, 8.4, damage, {
                 heavy: false,
@@ -330,6 +339,7 @@ export class TidalStance extends CombatAbilities {
                     const center = this.playerPos.clone();
                     const radius = 5.2 + i * 1.05;
                     const damage = base * (0.7 + i * 0.2);
+                    this.elements.blast('tidal9', center, radius);
                     damageTargets(center, radius, damage, 0.7);
                     this.world.damageDestruction(center, radius, damage, {
                       heavy: i === 3,
@@ -354,6 +364,7 @@ export class TidalStance extends CombatAbilities {
               this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.35);
               this.pilgrim.grantShield(this.pilgrim.stats.maxHp * 0.18, 5);
               const damage = base * 3.15;
+              this.elements.blast('tidal10', origin, 9);
               damageTargets(origin, 9.0, damage, 0.4);
               this.world.damageDestruction(origin, 9.0, damage, {
                 heavy: true,
@@ -410,12 +421,16 @@ export class TidalStance extends CombatAbilities {
     const reach = 34;
     const travel = THREE.MathUtils.clamp(0.55 + reach * 0.004, 0.55, 0.75);
     const damage = this.pilgrim.stats.spellPower * 6.6;
+    const start = origin.clone().add(new THREE.Vector3(0, 1.15, 0));
+    // #77: the orb in flight; it breaks through walls, weakened each time.
+    const orb = this.elements.launch('purple', start, end, travel, 2.4);
     for (const enemy of this.enemies.enemiesAlongLine(origin, end, 3.3)) {
       const projection = (enemy.pos.x - origin.x) * dir.x + (enemy.pos.z - origin.z) * dir.z;
       const delay = travel * THREE.MathUtils.clamp(projection / reach, 0, 1);
       this.scheduler.schedule(delay, () => {
-        if (!this.pilgrim || this.mode !== 'playing' || !enemy.alive) return;
-        const rolled = this.rollDamage(damage);
+        const carried = this.elements.at(orb, projection);
+        if (!this.pilgrim || this.mode !== 'playing' || !enemy.alive || carried <= 0) return;
+        const rolled = this.rollDamage(damage * carried);
         this.applyHit(enemy, rolled.damage, rolled.crit, 'purple', 'cataclysm');
         enemy.slowFactor = Math.min(enemy.slowFactor, 0.55);
         enemy.slowTimer = Math.max(enemy.slowTimer, 1.8);
@@ -423,6 +438,7 @@ export class TidalStance extends CombatAbilities {
     }
     this.scheduler.schedule(travel, () => {
       if (!this.pilgrim || this.mode !== 'playing') return;
+      this.elements.markLine('purple', start, end, 3.1);
       this.world.damageDestructionPath(pathPoints, 3.1, damage, {
         heavy: true,
         color: 0xc9a0ff,

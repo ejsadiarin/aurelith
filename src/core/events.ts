@@ -48,12 +48,20 @@ export interface PlayerHurtEvent {
   source: THREE.Vector3;
 }
 
+/** #77: damage over time (Burning). Not a `hit`: no feedback, no knockback, no number. */
+export interface StatusDamageEvent {
+  target: Enemy;
+  amount: number;
+  status: string;
+}
+
 export interface CombatEventMap {
   hit: HitEvent;
   kill: KillEvent;
   cast: CastEvent;
   worldDamage: WorldDamageEvent;
   playerHurt: PlayerHurtEvent;
+  statusDamage: StatusDamageEvent;
   [key: string]: unknown;
 }
 
