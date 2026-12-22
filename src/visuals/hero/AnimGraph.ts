@@ -188,6 +188,8 @@ const BLEND = {
 /** Standing still below this speed; moving above MOVE_ON. */
 const MOVE_OFF = 0.2;
 const MOVE_ON = 0.35;
+/** Slowing hard below this speed is a stop, not a change of gait. */
+const BRAKE_BELOW = GAIT_ANCHORS.jog * 0.92;
 /** Above this speed an action leaves the legs to the gait; below LEGS_ON it takes them back. */
 const LEGS_OFF = 1.3;
 const LEGS_ON = 0.6;
@@ -293,6 +295,7 @@ export class AnimGraph {
   private moving = false;
   private braking = false;
   private brakeSpeed = 0;
+  private upright = 0;
   /** Travel direction in hero space, smoothed. */
   private dirX = 0;
   private dirZ = 1;
@@ -508,7 +511,7 @@ export class AnimGraph {
       return;
     }
     // Quick arts snap into their anticipation, slow ones ease into it.
-    const seconds = pose.spec?.blend ?? clamp((pose.spec?.windup ?? 0.2) * 1.05, 0.1, 0.2);
+    const seconds = pose.spec?.blend ?? clamp((pose.spec?.windup ?? 0.2) * 1.05, 0.16, 0.2);
     this.action = {
       key: pose.key,
       clip: pose.clip,
@@ -723,8 +726,8 @@ export class AnimGraph {
       // Step off with the foot that has just left the ground.
       if (this.moving) this.phase = wrap01(this.contact[this.fidgetIndex & 1] - 0.16);
     }
-    // Braking: the leading foot plants ahead of the body and takes the weight.
-    if (!this.braking && this.moving && input.accel < -11 && input.speed > 2.4 && this.stateTime > this.stateParam) {
+    // Braking (not just easing down from a sprint): the leading foot plants ahead of the body and takes the weight.
+    if (!this.braking && this.moving && input.accel < -11 && input.speed > 2.4 && input.speed < BRAKE_BELOW && this.stateTime > this.stateParam) {
       this.braking = true;
       this.brakeSpeed = input.speed;
       const [a, b] = this.contact;
@@ -735,6 +738,8 @@ export class AnimGraph {
       this.request(legs ? BLEND.brake : 0, this.overlaid ? 0 : BLEND.brake);
     } else if (this.braking && input.accel > -2) {
       this.braking = false;
+      this.shown = this.speed;
+      this.request(this.overlaid && !this.legsFree ? 0 : BLEND.start, this.overlaid ? 0 : BLEND.start);
     }
   }
 
@@ -946,7 +951,9 @@ export class AnimGraph {
     this.phase = wrap01(this.phase + this.phaseRate * dt);
     this.dip *= Math.exp(-9 * dt);
     // The body comes upright over the braking leg as it slows.
-    const upright = this.braking ? smoothstep(0, 1, 1 - this.speed / this.brakeSpeed) * 0.85 : 0;
+    // A pivot speeds up again before the brake lets go: hold what was reached.
+    this.upright = this.braking ? Math.max(this.upright, 1 - this.speed / this.brakeSpeed) : 0;
+    const upright = smoothstep(0, 1, this.upright) * 0.85;
     if (upright > 0) {
       this.loop(this.idleClip(), this.clock, legs * upright, torso * upright, 'base', 1);
       legs *= 1 - upright;

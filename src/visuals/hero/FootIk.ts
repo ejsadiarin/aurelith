@@ -73,6 +73,7 @@ const _q2 = new THREE.Quaternion();
 const _foot = new THREE.Quaternion();
 const _root = new THREE.Vector3();
 const _travel = new THREE.Vector3();
+const _ahead = new THREE.Vector3();
 
 /** Feet higher than this above their ground are swinging, not planted. */
 const PLANT_HEIGHT = 0.06;
@@ -84,6 +85,8 @@ const STEP_TURN = 0.6;
 const SKIM_CLEARANCE = 0.055;
 /** Release spring of a foot leaving the ground, Hz. */
 const RELEASE_HZ = 4.5;
+/** Least the knee leads the hip–ankle line toward the toes when picking the bend plane, m. */
+const KNEE_GIVE = 0.05;
 /** Most a planted foot may twist against its pose while the body turns over it. */
 const MAX_TWIST = 0.7;
 
@@ -96,6 +99,8 @@ export class FootIk {
   onPlant: ((side: number, at: THREE.Vector3) => void) | null = null;
   private readonly pelvis: THREE.Bone | null;
   private weight = 0;
+  /** The pose has its feet on the ground (not fading out of it). */
+  private planting = false;
   private readonly lastRoot = new THREE.Vector3();
   /** Unit travel direction in hero space. */
   private readonly travel = new THREE.Vector3(0, 0, 1);
@@ -149,6 +154,7 @@ export class FootIk {
   update(dt: number, input: FootIkInput): void {
     const ground = this.ground;
     const wanted = ground ? clamp(input.weight, 0, 1) : 0;
+    this.planting = wanted > 0;
     // Feet meet the ground quickly on a landing and let go of it gently.
     this.weight = damp(this.weight, wanted, wanted > this.weight ? 20 : 10, dt);
     if (!ground || !this.pelvis || this.legs.length < 2) return;
@@ -266,7 +272,8 @@ export class FootIk {
       _t.lerpVectors(_c, _t, this.weight);
       leg.foot.getWorldQuaternion(_foot);
       if (Math.abs(twist) > 1e-4) _foot.premultiply(_q.setFromAxisAngle(_up, twist));
-      this.solve(leg, _t);
+      const heading = yaw + twist;
+      this.solve(leg, _t, _ahead.set(Math.sin(heading), 0, Math.cos(heading)));
 
       // Keep the animated foot orientation, tilted to the ground when planted.
       if (low) {
@@ -363,8 +370,12 @@ export class FootIk {
     leg.offX.x = leg.offX.v = leg.offZ.x = leg.offZ.v = leg.offYaw.x = leg.offYaw.v = 0;
   }
 
-  /** Analytic two-bone IK in world space; the bend plane comes from the animated knee. */
-  private solve(leg: Leg, target: THREE.Vector3): void {
+  /**
+   * Analytic two-bone IK in world space; the bend plane comes from the animated
+   * knee, which always gives a little toward the toes (`ahead`): a pose blended
+   * through a straight leg can't flip it backwards.
+   */
+  private solve(leg: Leg, target: THREE.Vector3, ahead: THREE.Vector3): void {
     leg.thigh.getWorldPosition(_a);
     leg.calf.getWorldPosition(_b);
     leg.foot.getWorldPosition(_c);
@@ -385,10 +396,12 @@ export class FootIk {
     target.copy(_a).addScaledVector(_axis, d);
     _bend.subVectors(_b, _a);
     _bend.addScaledVector(_axis, -_bend.dot(_axis));
-    if (_bend.lengthSq() < 1e-8) {
-      // Straight leg: bend the knee forward (toward the toes).
-      leg.foot.getWorldDirection(_bend);
-      _bend.addScaledVector(_axis, -_bend.dot(_axis));
+    ahead.addScaledVector(_axis, -ahead.dot(_axis));
+    if (ahead.lengthSq() > 0.05 && this.planting) {
+      const give = _bend.dot(ahead.normalize());
+      // Only for a leg under the body: a flip or a fall keeps the clip's own knees.
+      const least = KNEE_GIVE * this.weight * clamp((-_axis.y - 0.35) / 0.35, 0, 1);
+      if (give < least) _bend.addScaledVector(ahead, least - give);
     }
     _bend.normalize();
     const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);

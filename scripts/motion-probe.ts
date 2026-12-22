@@ -420,6 +420,27 @@ const CASES: Case[] = [
   },
 ];
 
+/**
+ * What each case holds (measured 2026-12-22 plus headroom): `body` = jolt of the
+ * hips and upper body outside strikes, ° per frame²; `legs` the same for the legs.
+ */
+const LIMIT = { body: 9, legs: 30 };
+const LIMITS: Record<string, Partial<typeof LIMIT>> = {
+  sprint: { legs: 48 },
+  'jog-sprint-jog': { legs: 48 },
+  'dodge-warrior': { legs: 48 },
+  'pivot-sprint': { body: 16 },
+  'hit-run': { body: 17 },
+  knockdown: { body: 20 },
+  'cast-cast': { body: 17 },
+  'combo-mage': { body: 18 },
+  'kata-mage': { body: 18 },
+  'combo-warrior': { body: 14 },
+  'kata-warrior': { body: 14 },
+};
+/** Degrees the locked hero may look past its target, on average. */
+const FACING = 10;
+
 const windupOf = (id: string): number => {
   if (id === 'basic') return Math.min(...Object.values(BASIC_ANIMS).flat().map((a) => a.windup));
   return (ACTION_ANIMS as Record<string, { windup: number }>)[id]?.windup ?? Infinity;
@@ -491,6 +512,19 @@ async function main(): Promise<void> {
       console.log(
         `${c.id.padEnd(16)} body ${m.jolt.toFixed(1).padStart(5)} (pops ${String(m.pops).padStart(2)}) · legs ${m.legs.toFixed(1).padStart(5)} · mean ${m.joltMean.toFixed(2).padStart(5)} · strike ${m.strike.toFixed(1).padStart(5)} · head ${m.head.toFixed(2)} m/s · slide ${m.slide.toFixed(1)} cm (mean ${m.slideMean.toFixed(1)})${summary[c.id].facing === undefined ? '' : ` · off target ${summary[c.id].facing!.toFixed(0)}°`} · ${m.joltAt} · ${m.legsAt}`,
       );
+    }
+    if (HZ === 60) {
+      for (const [id, m] of Object.entries(summary)) {
+        const limit = { ...LIMIT, ...LIMITS[id] };
+        const over: string[] = [];
+        if (m.jolt > limit.body) over.push(`body ${m.jolt.toFixed(1)} > ${limit.body} (${m.joltAt})`);
+        if (m.legs > limit.legs) over.push(`legs ${m.legs.toFixed(1)} > ${limit.legs} (${m.legsAt})`);
+        if ((m.facing ?? 0) > FACING) over.push(`${m.facing!.toFixed(0)}° off the target`);
+        if (over.length) {
+          console.log(`FAIL ${id}: ${over.join(', ')}`);
+          process.exitCode = 1;
+        }
+      }
     }
     writeFileSync(join(OUT, `${TAG}-summary.json`), JSON.stringify(summary, null, 2));
     console.log(`motion: ${Object.keys(summary).length} cases, a pop is a jolt over ${POP}°/frame² → ${OUT}/${TAG}-summary.json`);

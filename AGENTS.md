@@ -357,7 +357,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   `__a.motion.{clear,sample,mark,take,hurt,perform}`.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam each class's basic attack 5 s; outside the strike
-  a joint may turn < TURN° in one frame, and that turn may change by < CHANGE°). Both drive `hero-lab.html` on `npm run dev`.
+  a joint may turn < 23° in one frame, and that turn may change by < 18°). Both drive `hero-lab.html` on `npm run dev`.
   Gameplay fires from `Mage.perform(id, { release })`; add arts to `ACTION_ANIMS`.
 - Skill shots + attack-move (#31, #54, #56): `npm run aim:check` (real key/mouse events, Training Grounds, fixed
   step): in the default click-cast mode (settings v2 `controls.castMode: 'click'`) an art key arms its preview and

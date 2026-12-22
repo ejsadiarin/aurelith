@@ -13,8 +13,8 @@
  */
 import { chromium } from '@playwright/test';
 
-/** What the blending holds with room to spare; the turn limit was 25 with cross-fades (#12). */
-const LIMIT = { turn: 25, pop: 25 };
+/** What the blending holds with room to spare; the turn limit was 25 with cross-fades, for the mage only (#12). */
+const LIMIT = { turn: 23, pop: 18 };
 
 function arg(flag: string, fallback: string): string {
   const index = process.argv.indexOf(flag);

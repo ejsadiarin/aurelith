@@ -75,7 +75,7 @@ function strikeKeys([start, cock, contact, end, rest]: Strike, windup: number, a
   const drift = end + (rest - end) * 0.12;
   // A quick blow has no time to play its wind-up: the blend itself carries the
   // body into the anticipation, so the clip starts most of the way there.
-  const from = start + (cock - start) * (windup < 0.17 ? 0.7 : 0.25);
+  const from = start + (cock - start) * (windup < 0.17 ? 0.85 : 0.25);
   return [
     [0, from],
     [reach, cock - (cock - from) * 0.06],
@@ -128,7 +128,7 @@ export const BASIC_ANIMS: Record<ClassId, ActionAnim[]> = {
     upper('Sword_Regular_A', 0.04, 0.12, 0.08, 0.2, { smear: true, ...RISING }),
     upper('Sword_Regular_B', 0.06, 0.12, 0.08, 0.22, { smear: true, ...BACKHAND }),
     // The spin ends with the blade overhead, where the slam picks it up.
-    full('Sword_Regular_C', 0.55, 0.18, 0.1, 0.32, { smear: true, keys: [[0, 0.02], [0.075, 0.1], [0.12, 0.13], [0.18, 0.34], [0.29, 0.57], [0.38, 0.6], [0.6, 0.625]], tail: { seconds: 0.25, to: 0.635 } }),
+    full('Sword_Regular_C', 0.55, 0.18, 0.1, 0.32, { smear: true, keys: [[0, 0.02], [0.075, 0.1], [0.12, 0.13], [0.18, 0.35], [0.255, 0.565], [0.32, 0.6], [0.6, 0.625]], tail: { seconds: 0.25, to: 0.635 } }),
   ],
   // Veilrunner: raise and draw, loose.
   ranger: [upper('Pistol_Shoot', 0.0, 0.16, 0.06, 0.24, { pre: { clip: 'Pistol_Aim_Neutral', from: 0, duration: 0.1 }, tail: { seconds: 0.25, to: 0.6 } })],
