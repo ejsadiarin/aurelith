@@ -103,6 +103,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #68: pitch, zoom to the face, walls, close-ups that ease back for a fight.
+    id: 'camera',
+    script: 'camera:check',
+    triggers: ['src/core/CameraDirector.ts', 'src/core/cameraRig.ts', 'src/core/cameraMath.ts', 'src/core/InputController.ts'],
+    browser: true,
+  },
+  {
     // #75: the VRM heroes behind ?rig=vrm, their fallback and their contact sheets.
     id: 'vrm',
     script: 'vrm:check',

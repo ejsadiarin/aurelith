@@ -40,6 +40,8 @@ export const CAMERA = {
   radius: 0.22,
   /** Never pulled closer to the pivot than this, m. */
   minBoom: 0.45,
+  /** Where it stands when a wall leaves no room behind: this far over the pivot, m. */
+  overHead: 0.55,
   /** How fast it slides back out once the way is clear, 1/s. */
   releaseRate: 4,
 } as const;

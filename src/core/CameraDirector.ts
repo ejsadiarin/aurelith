@@ -12,6 +12,32 @@ const _head = new THREE.Vector3();
 /** What the camera's boom cannot pass through (#68): ground, rock, houses, props. */
 const CAMERA_BLOCKERS = WALK_BLOCKERS | LAYER.TERRAIN;
 
+export interface CameraState {
+  yaw: number;
+  /** The boom's elevation, rad; `viewPitch` is where the lens actually points (down positive). */
+  pitch: number;
+  viewPitch: number;
+  /** The distance the player chose, and the one the boom is at. */
+  chosen: number;
+  distance: number;
+  /** Metres of boom a wall or the ground is taking. */
+  blocked: number;
+  fov: number;
+  near: number;
+  position: number[];
+  head: number[];
+  headNdc: number[];
+  /** Share of the screen's height the head takes, chin to crown. */
+  headFill: number;
+  headDistance: number;
+  clearance: number;
+  /** Nothing solid between the pivot and the camera. */
+  lineClear: boolean;
+  /** Where along the line something was hit, and the line's length. */
+  lineHit: number[] | null;
+  pivot: number[];
+}
+
 /**
  * Third-person follow camera, title/intro/victory framing, FOV/roll kicks and trauma shake.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
@@ -190,6 +216,8 @@ export class CameraDirector extends GameBase {
     const hit = this.world.physics.sphereCast(pivot, this.camera.position, CAMERA.radius, CAMERA_BLOCKERS);
     this.cameraBlocked = collideBoom(this.cameraBlocked, length, hit, dt);
     if (this.cameraBlocked > 0) this.camera.position.copy(pivot).addScaledVector(_vecA, Math.max(0, length - this.cameraBlocked) / length);
+    // Backed against rock there is no room behind the head: stand over it instead.
+    if (length * hit < CAMERA.minBoom) this.camera.position.copy(pivot).y += CAMERA.overHead;
     // Moving the look point with the camera keeps the chosen angle.
     _vecD.copy(this.camera.position).sub(_ideal);
 
@@ -271,6 +299,41 @@ export class CameraDirector extends GameBase {
 
   fovPunch(amount: number): void {
     this.fovKick = Math.min(10, this.fovKick + amount);
+  }
+
+  /** Debug API (#68): the rig as it stands, and whether anything is between it and the hero. */
+  debugCameraState(): CameraState {
+    const eye = this.camera.position;
+    const pivot = this.cameraBase;
+    const head = _head;
+    if (this.mage.headPosition(head)) head.y += CAMERA.faceAboveHead;
+    else head.copy(this.playerPos).y += CAMERA.headHeight;
+    const length = eye.distanceTo(pivot);
+    const line = this.world.physics.raycast(pivot, _boom.copy(eye).sub(pivot).normalize(), length, CAMERA_BLOCKERS);
+    this.camera.updateMatrixWorld();
+    const look = this.camera.getWorldDirection(_ideal);
+    const project = (dy: number): THREE.Vector3 => _anchor.copy(head).setY(head.y + dy).project(this.camera);
+    // Chin to crown is about 0.28 m on either hero.
+    const crown = project(0.15).y;
+    return {
+      yaw: this.cameraYaw,
+      pitch: this.cameraPitch,
+      viewPitch: Math.asin(THREE.MathUtils.clamp(-look.y, -1, 1)),
+      chosen: this.cameraDistanceTarget,
+      distance: this.cameraDistance,
+      blocked: this.cameraBlocked,
+      fov: this.camera.fov,
+      near: this.camera.near,
+      position: [eye.x, eye.y, eye.z],
+      head: [head.x, head.y, head.z],
+      headNdc: [project(0).x, project(0).y],
+      headFill: (crown - project(-0.13).y) / 2,
+      headDistance: eye.distanceTo(head),
+      clearance: eye.y - this.world.groundAt(eye.x, eye.z, eye.y - 0.38, 60),
+      lineClear: line === null,
+      lineHit: line ? [line.distance, length] : null,
+      pivot: [pivot.x, pivot.y, pivot.z],
+    };
   }
 
   protected updateVictoryCamera(dt: number): void {
