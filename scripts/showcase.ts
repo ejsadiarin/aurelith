@@ -58,11 +58,48 @@ const REELS: Record<string, Scene[]> = {
     { id: 'wallbreak', caption: 'Strong skills smash the wall apart', setup: `__a.elements.cover(0, 23, 0, -1); __a.step(40)`, beats: [[0.6, cast('rasengan', 18, 1)], [2.4, cast('purple', 10)]], seconds: 5, cam: side },
 { id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 19); __a.step(10)`, beats: [0.2, 2.4, 4.6].flatMap((t): Array<[number, string]> => [[t, "__a.hollow.force(globalThis.__archer, 'windup')"], [t + 0.75, "__a.cast('bolt')"]]), seconds: 6.6, cam: [[8, 3, 27], [0, 1.4, 24.5]] },
   ],
+  aim: [],
   animation: [
     { id: 'run', caption: 'Run, turn, sprint, stop', beats: [[0.3, key('KeyW', true)], [1.7, `${key('KeyW', false)}; ${key('KeyD', true)}`], [2.8, `${key('KeyD', false)}; ${key('KeyS', true)}`], [4, `${key('KeyS', false)}; ${key('KeyA', true)}`], [5.1, key('KeyA', false)]], seconds: 6.2 },
     { id: 'jump', caption: 'Jump, double jump, land', beats: [[0.3, key('KeyW', true)], [0.9, key('Space', true)], [1.05, key('Space', false)], [1.4, key('Space', true)], [1.5, key('Space', false)], [2.9, key('KeyW', false)]], seconds: 3.8 },
   ],
 };
+
+// #96: aim with the real preview (key arms it, left button casts it), from the ground and from 12 m up.
+const slot = (spell: string): string => `${holding(spell)}; __a.loadout.set(0, '${spell}')`;
+const point = (x: number, z: number): string => `globalThis.__at = __a.aim.cursor(${x}, ${z})`;
+const mouse = (type: 'down' | 'up'): string => `document.querySelector('canvas').dispatchEvent(new PointerEvent('pointer${type}', { button: 0, pointerId: 1, clientX: globalThis.__at.clientX, clientY: globalThis.__at.clientY, bubbles: true }))`;
+/** Arm at `t`, sweep the cursor to the target, hold the button for `hold` seconds, loose. */
+const aimed = (t: number, spell: string, x: number, z: number, hold = 0): Array<[number, string]> => [
+  [t, `${slot(spell)}; ${point(x + 4, z + 3)}; ${key('KeyQ', true)}; ${key('KeyQ', false)}`],
+  [t + 0.35, point(x + 2, z + 1)],
+  [t + 0.6, point(x, z)],
+  [t + 1.0, mouse('down')],
+  [t + 1.05 + hold, mouse('up')],
+];
+const takeWing = `${key('Backquote', true)}; ${key('Backquote', false)}; ${key('Space', true)}; await __a.step(75); ${key('Space', false)}; await __a.step(40)`;
+const ground: Shot = [[9, 6.5, 41], [0, 0.5, 19]];
+const high: Shot = [[13, 19, 47], [0, 4, 19]];
+for (const [where, cam, before] of [['ground', ground, ''], ['air', high, takeWing]] as const) {
+  const from = where === 'air' ? 'From 12 m up' : 'On the ground';
+  const scene = (id: string, caption: string, beats: Array<[number, string]>, seconds: number, targets: Array<[number, number]> = [[0, 16]]): Scene => ({
+    id: `${id}-${where}`,
+    caption: `${from} · ${caption}`,
+    setup: `${dummies(...targets)}; ${before}`,
+    beats,
+    seconds,
+    cam,
+  });
+  REELS.aim.push(
+    scene('tap', 'Zoltraak tap: the line is the shot', aimed(0.3, 'zoltraak', 0, 16), 2.6),
+    scene('charge', 'Zoltraak held: the reach grows to 82 m', aimed(0.3, 'zoltraak', 0, 16, 1.5), 4.2),
+    scene('curve', 'quick taps curve, and the preview curves first', [...aimed(0.3, 'zoltraak', 0, 16), [1.75, `${key('KeyQ', true)}; ${key('KeyQ', false)}`], [2.1, mouse('down')], [2.15, mouse('up')], [2.35, `${key('KeyQ', true)}; ${key('KeyQ', false)}`], [2.75, mouse('down')], [2.8, mouse('up')]], 3.8),
+    scene('purple', 'Hollow Purple', aimed(0.3, 'purple', 0, 14), 3.4, [[0, 14]]),
+    scene('rasengan', 'Rasengan', aimed(0.3, 'rasengan', 2, 18, 0.8), 3.2, [[2, 18]]),
+    scene('cannon', 'Solar Cannon, steered in yaw and pitch', [...aimed(0.3, 'cannon', -3, 18, 1.2), [3, point(3, 15)], [3.8, point(1, 8)]], 5.4, [[-3, 18], [3, 15]]),
+    scene('starfall', 'Starfall under the cursor', aimed(0.3, 'starfall', 0, 17), 3.2, [[0, 17]]),
+  );
+}
 
 // #80: one character, no reload between scenes: only what it carries changes.
 const wear = (...keys: string[]): string => keys.map((k) => `__a.builds.armoury('${k}')`).join('; ');
@@ -171,6 +208,7 @@ try {
       await debug(page, `(async () => {
         __a.training.clear(); __a.training.reset(); __a.elements.clear();
         for (const e of __a.hollow.list()) __a.hollow.hit(e.id, 1e9, 1.2);
+        if (__a.state().player.pos.y - __a.terrain.heightAt(0, 30) > 3) { ${key('Backquote', true)}; ${key('Backquote', false)}; await __a.step(150, { render: false }); }
         __a.teleport(0, 30); __a.arts.face(Math.PI); __a.clearCamera();
         if (__a.state().tidal > 0) __a.cast('breath');
         await __a.step(200, { render: false });

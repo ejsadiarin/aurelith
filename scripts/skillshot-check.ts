@@ -12,6 +12,11 @@
  *    class radius, walks into reach and strikes without further input
  *  - W, Space, a ground click and another dummy each end/redirect the chase
  *    within one frame
+ *  - #96, on the ground, on the Training slab and hovering 12 m up: every travelling
+ *    art's effect flies the previewed path (≤ 0.3 m), a dummy under the cursor is hit
+ *    from the air, and the range is honest (1 m inside hit, 1 m past not)
+ *
+ *   AIM_ONLY=base,paths,acceptance,chase    # default: all
  *
  *   npm run aim:check                  # previews dist/ (run `npm run build` first)
  *   SMOKE_URL=http://localhost:5173 npm run aim:check
@@ -62,6 +67,8 @@ async function main(): Promise<void> {
   };
   const ok = (message: string): void => console.log(`ok   ${message}`);
 
+  const only = process.env.AIM_ONLY?.split(',');
+  const runs = (section: string): boolean => !only || only.includes(section);
   const aim = (): Promise<AimState> => debug<AimState>(page, '__a.aim.state()');
   const step = (frames: number, render = false): Promise<unknown> =>
     debug(page, `(async () => { await __a.step(${frames}${render ? '' : ', { render: false }'}); })()`);
@@ -105,6 +112,7 @@ async function main(): Promise<void> {
     // The Grounds camera looks down −z from behind the hero: aim ahead of it.
     const target = { x: hero.x + 5, z: hero.z - 11 };
 
+    if (runs('base')) {
     // ---- #54 click-cast (default): the key arms the preview, left click casts ----------
     const SELF_NOW = new Set(['nova', 'mend', 'ward', 'breath']);
     const CHARGE = new Set(['zoltraak', 'rasengan', 'thunder']);
@@ -288,6 +296,8 @@ async function main(): Promise<void> {
     else ok('Quick cast fires on press');
     await step(40);
 
+    }
+
     // ---- #56: previews drape over formations; in flight lines lie level at the hero ------
     {
       mkdirSync('docs/shots/56', { recursive: true });
@@ -321,7 +331,8 @@ async function main(): Promise<void> {
       }
       await step(20);
 
-      // Flight: take wing, rise, aim Hollow Purple.
+      // Flight: take wing, rise, aim Hollow Purple. #96 replaced the level strip:
+      // the shot goes from the hand down to the cursor and ends on the ground there.
       await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); })()`);
       await step(10, true);
       await page.keyboard.press('Backquote');
@@ -329,29 +340,39 @@ async function main(): Promise<void> {
       await step(90, true);
       await page.keyboard.up('Space');
       await step(10, true);
+      // A fixed eye above and behind: the ground under the cursor must be on screen.
+      await debug(page, `__a.camera({ x: ${hero.x + 6}, y: 34, z: ${hero.z + 16} }, { x: ${hero.x}, y: 4, z: ${hero.z - 8} })`);
+      await step(4, true);
       await cursor(target.x, target.z);
       await step(2, true);
       await page.keyboard.press('KeyZ');
       await step(6, true);
-      const f = await drape();
+      const f = await debug<{ flight: { end: string; points: Array<[number, number, number]> } | null }>(page, '__a.aim.path()');
+      const me = await debug<{ y: number }>(page, '__a.state().player.pos');
       await page.screenshot({ path: 'docs/shots/56/flight-purple.jpg', type: 'jpeg', quality: 70 });
       await page.keyboard.press('Escape');
+      await debug(page, '__a.clearCamera()');
       await page.keyboard.press('Backquote');
       await step(120);
-      if (!f) fail('flight: no preview sample');
+      const line = f.flight?.points ?? [];
+      if (line.length < 2) fail('flight: no preview path');
       else {
-        const alt = f.hero.y - f.strip.terrain;
-        if (f.lineY !== null && Math.abs(f.strip.y - f.lineY) < 0.05 && alt > 3 && Math.abs(f.lineY - f.hero.y) < 0.5) {
-          ok(`in flight the Purple strip lies level at the hero (strip y ${f.strip.y.toFixed(1)}, hero y ${f.hero.y.toFixed(1)}, ${alt.toFixed(1)} m above the ground)`);
-        } else fail(`flight strip: lineY ${f.lineY}, strip y ${f.strip.y.toFixed(2)}, hero y ${f.hero.y.toFixed(2)}, terrain ${f.strip.terrain.toFixed(2)}`);
+        const first = line[0];
+        const last = line[line.length - 1];
+        const onCursor = Math.hypot(last[0] - target.x, last[2] - target.z);
+        if (first[1] - last[1] > 3 && f.flight!.end === 'surface' && onCursor < 1) {
+          ok(`in flight the Purple preview runs diagonally from the hand (y ${first[1].toFixed(1)}) to the ground at the cursor (y ${last[1].toFixed(1)}, ${onCursor.toFixed(2)} m off; hero y ${me.y.toFixed(1)})`);
+        } else fail(`flight path: start y ${first[1].toFixed(2)}, end y ${last[1].toFixed(2)} (${f.flight!.end}), ${onCursor.toFixed(2)} m from the cursor`);
       }
     }
 
+    if (runs('paths')) {
     // ---- #62: previews follow the real flight (Rasengan throw, Zoltraak tap/spam) -------
     {
       mkdirSync('docs/shots/62', { recursive: true });
       interface PathInfo {
         preview: { path: boolean; points: Array<[number, number, number]> } | null;
+        flight: { end: string; length: number; points: Array<[number, number, number]> } | null;
         bend: number;
         zoltraak: Array<{ x: number; y: number; z: number }>;
       }
@@ -408,7 +429,8 @@ async function main(): Promise<void> {
           if (orbs.length && !live.length) break;
         }
         if (shot.cam) await debug(page, '__a.clearCamera()');
-        const line = p.preview?.points ?? [];
+        // #96: the drawn strip drapes where the throw runs low, so measure to the path it draws.
+        const line = p.flight?.points ?? [];
         if (!p.preview?.path || line.length < 10) {
           fail(`rasengan ${shot.name}: preview has no flight path`);
           continue;
@@ -441,15 +463,16 @@ async function main(): Promise<void> {
         await step(24, true);
         return { p, hit: (await pathInfo()).zoltraak };
       };
-      const straightness = (hit: PathInfo['zoltraak']): number => {
+      const straightness = (hit: PathInfo['zoltraak'], flat = false): number => {
         const a = hit[0];
         const b = hit[hit.length - 1];
         const line: Array<[number, number, number]> = [[a.x, a.y, a.z], [b.x, b.y, b.z]];
-        return Math.max(...hit.map((q) => toPolyline([q.x, q.y, q.z], line, false)));
+        return Math.max(...hit.map((q) => toPolyline([q.x, q.y, q.z], line, flat)));
       };
       const tap = await lone();
       const tapOff = straightness(tap.hit);
-      if (tap.p.bend === 0 && tap.p.preview && !tap.p.preview.path && tapOff <= 0.1) ok(`a lone Zoltraak tap is straight: plain preview strip, hit path off the line by ${tapOff.toFixed(3)} m`);
+      // #96: every travelling art draws its path now; a lone tap's is straight.
+      if (tap.p.bend === 0 && tap.p.preview?.path && tapOff <= 0.1) ok(`a lone Zoltraak tap is straight: hit path off the line by ${tapOff.toFixed(3)} m`);
       else fail(`lone tap: bend ${tap.p.bend}, preview path ${tap.p.preview?.path}, hit path off the line by ${tapOff.toFixed(2)} m`);
       const sides: number[] = [];
       for (let i = 0; i < 3; i++) {
@@ -512,13 +535,182 @@ async function main(): Promise<void> {
       await page.mouse.up();
       await step(30, true);
       const charged = (await pathInfo()).zoltraak;
-      if (charged.length === 2) ok('a charged Zoltraak flies straight (2-point hit line)');
-      else fail(`charged Zoltraak hit path has ${charged.length} points`);
+      // Level fire rides the terrain over 82 m (#96): straight means no bow in the ground plane.
+      const chargedOff = straightness(charged, true);
+      if (chargedOff <= 0.1) ok(`a charged Zoltraak flies straight (hit path off the line by ${chargedOff.toFixed(3)} m)`);
+      else fail(`charged Zoltraak bows ${chargedOff.toFixed(2)} m`);
       await step(60);
     }
 
+    }
+
+    // ---- #96: aim in 3D: on the ground, on the slab, 12 m up -------------------------------
+    if (runs('acceptance')) {
+      await enterTraining('mage');
+      mkdirSync('docs/shots/96', { recursive: true });
+      type V3 = [number, number, number];
+      interface Flight {
+        flight: { end: string; length: number; points: V3[] } | null;
+        effects: Array<{ kind: string; x: number; y: number; z: number }>;
+        shot: { spell: string; end: string; length: number; points: V3[] } | null;
+        preview: { path: boolean; points: V3[] } | null;
+      }
+      const flight = (): Promise<Flight> => debug<Flight>(page, '__a.aim.path()');
+      const toLine = (pt: V3, line: V3[], flat = false): number => {
+        let best = Infinity;
+        for (let i = 0; i + 1 < line.length; i++) {
+          const a = line[i];
+          const ab = [line[i + 1][0] - a[0], flat ? 0 : line[i + 1][1] - a[1], line[i + 1][2] - a[2]];
+          const ap = [pt[0] - a[0], flat ? 0 : pt[1] - a[1], pt[2] - a[2]];
+          const t = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / (ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1)));
+          best = Math.min(best, Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t));
+        }
+        return best;
+      };
+      // art, loadout slot key, charge frames (0 = tap)
+      const TRAVEL: Array<[string, number]> = [['zoltraak', 0], ['zoltraak', 100], ['beam', 0], ['purple', 0], ['rasengan', 0], ['moonfang', 60], ['cannon', 140], ['gravity', 80], ['dawnbringer', 100]];
+      const places: Array<{ name: string; hero: { x: number; z: number }; dummy: { x: number; z: number }; up: 'ground' | 'slab' | 'air' }> = [
+        { name: 'ground', hero: { x: 14, z: 24 }, dummy: { x: 14, z: 10 }, up: 'ground' },
+        { name: 'slab', hero: { x: 0, z: -33 }, dummy: { x: 5, z: -22 }, up: 'slab' },
+        { name: 'air', hero: { x: 14, z: 24 }, dummy: { x: 14, z: 10 }, up: 'air' },
+      ];
+      const takePlace = async (place: (typeof places)[number]): Promise<number> => {
+        await debug(page, `(async () => { __a.clearCamera(); __a.training.reset(); __a.training.clear(); __a.teleport(${place.hero.x}, ${place.hero.z}${place.up === 'slab' ? ', 60' : ''}); })()`);
+        await step(20, true);
+        const ground = (await debug<{ y: number }>(page, '__a.state().player.pos')).y;
+        if (place.up === 'air') {
+          await page.keyboard.press('Backquote');
+          await page.keyboard.down('Space');
+          for (let i = 0; i < 80 && (await debug<{ y: number }>(page, '__a.state().player.pos')).y - ground < 12; i++) await step(5);
+          await page.keyboard.up('Space');
+          await step(30);
+        }
+        const me = await debug<{ x: number; y: number; z: number }>(page, '__a.state().player.pos');
+        // A fixed eye behind and above, so ground points stay on screen.
+        const dx = place.dummy.x - me.x;
+        const dz = place.dummy.z - me.z;
+        const d = Math.hypot(dx, dz);
+        await debug(page, `__a.camera({ x: ${me.x - (dx / d) * 12 + 5}, y: ${me.y + 10}, z: ${me.z - (dz / d) * 12} }, { x: ${me.x + dx * 0.7}, y: ${me.y * 0.3}, z: ${me.z + dz * 0.7} })`);
+        await step(4, true);
+        return me.y;
+      };
+      const down = async (place: (typeof places)[number]): Promise<void> => {
+        await page.keyboard.press('Escape');
+        if (place.up === 'air') await page.keyboard.press('Backquote');
+        await step(150);
+      };
+
+      const RANGE: Record<string, number> = { zoltraak: 28, beam: 22, purple: 34, rasengan: 17, moonfang: 60, cannon: 46, gravity: 42, dawnbringer: 30 };
+      for (const place of places) {
+        const heroY = await takePlace(place);
+        for (const [spell, hold] of TRAVEL) {
+          await wield(page, spell);
+          await debug(page, `__a.loadout.set(0, '${spell}')`);
+          await debug(page, '(async () => { __a.training.clear(); __a.training.spawn(\'sentinel\', ' + place.dummy.x + ', ' + place.dummy.z + '); __a.training.resetStats(); })()');
+          await step(20, true);
+          await cursor(place.dummy.x, place.dummy.z);
+          await step(3, true);
+          await page.keyboard.press('KeyQ');
+          await step(4, true);
+          if (hold) {
+            await page.mouse.down();
+            await step(hold, true);
+          }
+          if (spell === 'zoltraak') await page.screenshot({ path: `docs/shots/96/${place.name}-zoltraak-${hold ? 'charged' : 'tap'}.jpg`, type: 'jpeg', quality: 68 });
+          if (!hold) await page.mouse.down();
+          await step(1, true);
+          // Read at the last moment: what the singularity drags moves under the cursor.
+          const armed = await flight();
+          const line = armed.flight?.points ?? [];
+          await page.mouse.up();
+          const effects: V3[] = [];
+          for (let i = 0; i < 50; i++) {
+            await step(3);
+            const live = await flight();
+            for (const e of live.effects) if (e.kind === spell) effects.push([e.x, e.y, e.z]);
+            const orbs = await debug<Array<{ kind: string; x: number; y: number; z: number }>>(page, '__a.vfx.orbs()');
+            for (const o of orbs) if ((spell === 'rasengan' && o.kind === 'rasengan') || (spell === 'purple' && o.kind === 'void')) effects.push([o.x, o.y, o.z]);
+          }
+          const after = await flight();
+          const hits = await debug<number>(page, `(__a.training.stats().perSpell.find((s) => s.source === '${spell}') ?? { hits: 0 }).hits`);
+          const cast = after.shot?.spell === spell ? after.shot.points : [];
+          const name = `${place.name} ${spell}${spell === 'zoltraak' ? (hold ? ' charged' : ' tap') : ''}`;
+          if (line.length < 2 || cast.length < 2) {
+            fail(`#96 ${name}: preview ${line.length} points, cast ${cast.length} (${after.shot?.spell})`);
+            continue;
+          }
+          // The cannon keeps steering, so its live end is checked against its own flight.
+          const agree = Math.max(...cast.map((q) => toLine(q, line)));
+          const flown = effects.length ? Math.max(...effects.map((q) => toLine(q, spell === 'cannon' ? cast : line))) : 0;
+          const drawn = Math.max(...(armed.preview?.points ?? []).map((q) => toLine(q, line, true)));
+          const fall = line[0][1] - line[line.length - 1][1];
+          // The dummy from the hand: past the art's range it must not be touched.
+          const body = await debug<{ x: number; y: number; z: number } | null>(page, '__a.state().enemies[0]?.pos ?? null');
+          const far = body ? Math.hypot(body.x - line[0][0], body.y + 1 - line[0][1], body.z - line[0][2]) : 0;
+          const range = spell === 'zoltraak' && hold ? 82 : spell === 'moonfang' && hold ? 90 : RANGE[spell];
+          // (Gravity is thrown from its singularity, a falling sun has a blast.)
+          if (far > range + 2.5 && spell !== 'gravity' && spell !== 'dawnbringer') {
+            if (agree <= 0.3 && flown <= 0.3 && hits === 0 && after.shot!.length <= range + 0.1) ok(`#96 ${name}: the dummy is ${far.toFixed(1)} m from the hand, past the ${range} m range: not hit (path ${after.shot!.length.toFixed(1)} m)`);
+            else fail(`#96 ${name}: ${far.toFixed(1)} m is past range ${range}: hits ${hits}, path ${after.shot!.length.toFixed(1)}, cast ${agree.toFixed(2)}, effect ${flown.toFixed(2)}`);
+            await step(200);
+            continue;
+          }
+          const diagonal = place.up === 'ground' || fall > 3;
+          if (agree <= 0.3 && flown <= 0.3 && drawn <= 0.3 && hits > 0 && diagonal) {
+            ok(`#96 ${name}: cast ${agree.toFixed(2)} m, effect ${flown.toFixed(2)} m (${effects.length} samples), strip ${drawn.toFixed(2)} m from the path; ${hits} hit(s); falls ${fall.toFixed(1)} m over ${after.shot!.length.toFixed(1)} m`);
+          } else fail(`#96 ${name}: cast ${agree.toFixed(2)}, effect ${flown.toFixed(2)}, strip ${drawn.toFixed(2)} m off; hits ${hits}; falls ${fall.toFixed(1)} m (hero y ${heroY.toFixed(1)})`);
+          await step(200);
+        }
+        // Placed circles are reachable from here, within their true 3D range.
+        await wield(page, 'starfall');
+        await debug(page, "__a.loadout.set(0, 'starfall')");
+        await cursor(place.dummy.x, place.dummy.z);
+        await step(2, true);
+        await page.keyboard.press('KeyQ');
+        await step(3, true);
+        const s = await aim();
+        // Under the cursor, or pulled in to what 22 m of 3D range leaves at this height.
+        const me = await debug<{ x: number; y: number; z: number }>(page, '__a.state().player.pos');
+        const low = await debug<number>(page, `__a.terrain.heightAt(${place.dummy.x}, ${place.dummy.z})`);
+        const d = Math.hypot(place.dummy.x - me.x, place.dummy.z - me.z);
+        const reach = Math.min(d, Math.sqrt(Math.max(0, 22 ** 2 - (me.y - low) ** 2)));
+        const want = { x: me.x + ((place.dummy.x - me.x) / d) * reach, z: me.z + ((place.dummy.z - me.z) / d) * reach };
+        const off = s.preview ? Math.hypot(s.preview.pointX - want.x, s.preview.pointZ - want.z) : Infinity;
+        if (off <= 0.6) ok(`#96 ${place.name}: Starfall circle ${reach < d - 0.1 ? `pulled in to ${reach.toFixed(1)} of ${d.toFixed(1)} m by the 3D range` : 'under the cursor'} (${off.toFixed(2)} m)`);
+        else fail(`#96 ${place.name}: Starfall circle ${off.toFixed(2)} m from where it should be (hero y ${me.y.toFixed(1)}, ${d.toFixed(1)} m out)`);
+        await down(place);
+      }
+
+      // Range is honest: a dummy 1 m inside is hit, 1 m past is not.
+      await debug(page, '(async () => { __a.clearCamera(); __a.training.reset(); __a.training.clear(); })()');
+      await step(10, true);
+      for (const [spell, hold, range] of [['zoltraak', 0, 28], ['beam', 0, 22], ['purple', 0, 34]] as const) {
+        await wield(page, spell);
+        await debug(page, `__a.loadout.set(0, '${spell}')`);
+        const got: number[] = [];
+        for (const past of [-1, 1]) {
+          await debug(page, `(async () => { __a.training.clear(); __a.teleport(20, 34); __a.training.spawn('sentinel', 20, ${34 - (range + past)}); })()`);
+          await step(200);
+          await debug(page, '__a.training.resetStats()');
+          // Cursor far past the range, straight ahead: the preview turns ember and stops at the range.
+          await cursor(20, -10);
+          await step(3, true);
+          await page.keyboard.press('KeyQ');
+          await step(3, true);
+          await page.mouse.down();
+          await step(1, true);
+          await page.mouse.up();
+          await step(90);
+          got.push(await debug<number>(page, `(__a.training.stats().perSpell.find((s) => s.source === '${spell}') ?? { hits: 0 }).hits`));
+          await step(200);
+        }
+        if (got[0] > 0 && got[1] === 0) ok(`#96 range ${spell} ${range} m: a dummy at ${range - 1} m is hit, at ${range + 1} m is not`);
+        else fail(`#96 range ${spell} ${range} m: hits ${got[0]} at ${range - 1} m, ${got[1]} at ${range + 1} m`);
+      }
+    }
+
     // ---- attack-move per class --------------------------------------------------------
-    for (const classId of ['mage', 'warrior', 'ranger']) {
+    for (const classId of runs('chase') ? ['mage', 'warrior', 'ranger'] : []) {
       await enterTraining(classId);
       const pos = await debug<{ x: number; z: number }>(page, '__a.state().player.pos');
       const reach = CLASS_REACH[classId];

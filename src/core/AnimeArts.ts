@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CORONA, CoronaRhythm } from '../combat/BlackCorona';
 import { HUNDREDFOLD, pickHundredfoldTargets, scheduleHundredfold } from '../combat/hundredfold';
 import { CHARGE_THRESHOLD, type ChargeSpell, type PathPoint } from '../game/aimShapes';
-import { createShotPath, pathAtParam, pathEnd, pathHalfWidth, pathPointAt, pathStart, truncatePath, type ShotPath, type TravelSpell } from '../game/aimPath';
+import { copyShotPath, createShotPath, pathAtParam, pathEnd, pathHalfWidth, pathPointAt, pathStart, truncatePath, type ShotPath, type TravelSpell } from '../game/aimPath';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import { LOCOMOTION } from '../game/Locomotion';
 import { SPELLS } from '../game/content';
@@ -92,11 +92,11 @@ function turnToward(from: number, to: number, maxStep: number): number {
 
 export class AnimeArts extends ActionVerbs {
   protected readonly corona = new CoronaRhythm();
-  private readonly crescents: Crescent[] = [];
+  protected readonly crescents: Crescent[] = [];
   /** #26: protected so the Warden clash can hold and shorten the beam. */
   protected cannon: CannonState | null = null;
-  private sphere: SphereFlight | null = null;
-  private sphereMesh: THREE.Mesh | null = null;
+  protected sphere: SphereFlight | null = null;
+  protected sphereMesh: THREE.Mesh | null = null;
   private sphereMat: THREE.ShaderMaterial | null = null;
   private gloomLevel = 0;
   private moteTimer = 0;
@@ -184,6 +184,18 @@ export class AnimeArts extends ActionVerbs {
     }
     // The sphere's centre stops above the surface it breaks on.
     aim.y += sphereRadius(ratio) * 0.6;
+  }
+
+  /** Harness (#96): where the travelling effects are this frame. */
+  protected liveEffects(): Array<{ kind: string; x: number; y: number; z: number }> {
+    const out: Array<{ kind: string; x: number; y: number; z: number }> = [];
+    for (const c of this.crescents) out.push({ kind: 'moonfang', ...pathPointAt(c.path, Math.min(c.length, c.t * c.speed), { x: 0, y: 0, z: 0 }) });
+    if (this.sphere && this.sphereMesh) {
+      const at = this.sphereMesh.position;
+      out.push({ kind: 'dawnbringer', x: at.x, y: at.y, z: at.z });
+    }
+    if (this.cannon) out.push({ kind: 'cannon', ...pathEnd(this.cannon.path, { x: 0, y: 0, z: 0 }) });
+    return out;
   }
 
   // ---- Moonfang Crescent ---------------------------------------------------
@@ -466,7 +478,8 @@ export class AnimeArts extends ActionVerbs {
     const pilgrim = this.pilgrim;
     if (!pilgrim) return;
     const path = committed ?? this.buildShot('cannon', ratio, this.shotAim(this.markedEnemy()));
-    this.lastShot = { spell: 'cannon', path };
+    // The live path turns with the beam; the record keeps the one it opened with.
+    this.lastShot = { spell: 'cannon', path: copyShotPath(path, createShotPath()) };
     const aim = pathEnd(path, _on);
     const yaw = Math.atan2(aim.x - this.playerPos.x, aim.z - this.playerPos.z);
     const dist = Math.hypot(aim.x - this.playerPos.x, aim.z - this.playerPos.z);

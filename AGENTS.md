@@ -87,6 +87,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/game/builds.ts` | no classes (#80): weapon families (stats, basics, kit), schools and armour weight, `ART_REQUIREMENT`/`canUse`, focus bonus, mastery curve, build-swap calm; `Pilgrim` derives `classId` from the weapon, keeps two builds and a loadout per family; the held weapon decides the arts everywhere (#85), sandbox and Training give every weapon, element and full mastery |
 | `src/game/loadout.ts` | loadout (#25, #57): `SLOT_CATEGORY` (skill / buff / utility / ultimate), a 16-skill pool (Bastion since #77) and a 4-buff pool, 7 skill slots (`skill1`–`skill7`, Q E R F Z X C) + 3 buff slots (`buff1`–`buff3`, 1 2 3) in `SLOT_ACTIONS`, `sanitizeLoadout` (a six-art #25 loadout migrates via `migrateLegacyLoadout`) / `assignArt` (swap; only into a slot of its kind); saved as `loadout` (save v9); Constellation → Loadout tab, Training picker. Old key bindings migrate in `bindings.migrateLegacyBindings` (settings v3) |
 | `src/game/inventory.ts`, `src/ui/Backpack.ts`, `src/visuals/GroundLoot.ts` | backpack (#58, **B**, also I): pure bag model (`BAG_CAPACITY` 30, gear entries + consumable stacks (`CONSUMABLES`: Sunwell Draught ×5), `addStack`/`sortBag`/`sanitizeBag`/`bagFromLegacy`), saved as `bag` (save v8, v1–v7 `inventory` migrates); the grid view in the Reliquary sheet (tooltip compare, detail card, drag onto a gear slot, right-click equip/drink, discard confirm, sort, keepsakes = lit Halo Stones); a full bag leaves loot on the ground (session-only piles, Interact to take) |
+| `src/game/aimPath.ts` | #96: `buildShotPath`, the one 3D flight of every travelling art (zoltraak, beam, purple, rasengan, moonfang, cannon, gravity, dawnbringer): level fire vs 3D fire, what stops it, range along it; `pathHit` (3D capsule), `groundRun` (where it may scar the world). Preview, effect and hit test all read it; ranges are `SKILL_RANGE` in `aimShapes.ts` |
 | `src/core/AttackMove.ts` | click auto-attack (#31): basic-attack reach ring, attack-move chase to `basicRange`, repeat strikes, cancels (WASD/Space/dash/art/ground/other mob/death/28 m leash) |
 | `src/visuals/AimPreview.ts` | terrain-conforming painterly aim decals (disc, range ring, travel strip with charge ghost, arrow head, reach ring) |
 | `src/core/EncounterDirector.ts` | shrines, boss, interaction, HUD presentation, loot, death/respawn |
@@ -383,7 +384,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   never casts, left click casts at the preview, a held left click charges (Zoltraak reach grows monotonically to the
   82 m sniper), self arts fire on the key; right-click/Esc/the same key cancel, another key switches; release-key and
   Quick cast modes still work; the Starfall preview drapes over the Training slab (vertex = surface ± 0.3 m) and in
-  flight the Purple strip lies level at the hero (`__a.aim.drape()`, shots → `docs/shots/56/`). Checks that cast with
+  flight the Purple path runs from the hand down to the cursor on the ground (#96; `__a.aim.drape()`, shots → `docs/shots/56/`). Checks that cast with
   key holds (arts, ultimate) pin `castMode: 'skillshot'`; per class the reach ring has `basicRange` radius and the hero walks into
   reach and keeps striking; W/Space/ground/other-mob end or redirect the chase within one frame.
   Shots → `docs/shots/31/`. `tests/aimShapes.test.ts` covers the shape maths.
@@ -410,6 +411,18 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   casts. Bindings accept `Ctrl+`/`Alt+` chords (`Ctrl+Digit1`). Harness pages accept "Leave site?" prompts.
   On absolute, headed WSLg windows take focus: set `AURELITH_GPU=headless` while the owner is using the machine (orion is
   headless already).
+- Aim in 3D (#96): the cursor's 3D point (enemy body, rock, roof or ground; `cursorPoint`) is where the shot goes from the
+  hand. One path per travelling art (`buildShotPath`, `src/game/aimPath.ts`), committed with the skill shot and flown by the
+  effect, measured by the hit test and drawn by `AimPreview` (in the air; draped where it runs low; a landing disc or an
+  air cap at the end; ember when the cursor is out of range). Level fire (hero < 2.5 m above the target's ground) raises a
+  ground point to body height and rides the terrain; otherwise a straight line. Stops: ground always; rock and walls for
+  arts that don't cut them; houses and props for zoltraak tap, rasengan, gravity, dawnbringer. Destruction only where the
+  path runs near the ground or strikes. Placed circles are limited by true 3D distance. Ranges (`SKILL_RANGE`): zoltraak
+  28 / 82 charged, beam 22, purple 34, rasengan 17, moonfang 60 / 90, cannon 46, gravity 42, dawnbringer 30, starfall 22,
+  thunder 28, chains 24, requiem 30, bastion 18; descriptions append `rangeNote`. A new travelling art needs a `TRAVEL`
+  profile and `pathHalfWidth`, never its own geometry. `tests/aimPath.test.ts`; `AIM_ONLY=base,paths,acceptance,chase npm
+  run aim:check` (acceptance: ground, Training slab, 12 m hover; shots → `docs/shots/96/`). `__a.aim.path()` gives the
+  preview's flight, the last cast's and the live effect positions. Reel: `npm run showcase -- aim`.
 - Caster footing (#66): `npm run footing:check` (production preview, GPU, Training Grounds): Hollow Purple on open ground digs its
   trench ahead but not under the feet; from the slab top it bores the rock ahead and the hero keeps standing on rock; charged
   Rasengan / Zoltraak / Moonfang aimed just in front leave the footing untouched. Projectiles, beams and slashes pass

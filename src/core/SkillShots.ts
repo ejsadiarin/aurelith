@@ -49,6 +49,11 @@ const _aim: PathPoint = { x: 0, y: 0, z: 0 };
 const _pt: PathPoint = { x: 0, y: 0, z: 0 };
 const _wall: WallPlan = { x: 0, z: 0, dirX: 0, dirZ: 1, width: 0 };
 
+/** A path as plain numbers for the harness. */
+function xyz(path: { end: string; length: number }, points: THREE.Vector3[]): { end: string; length: number; points: Array<[number, number, number]> } {
+  return { end: path.end, length: path.length, points: points.map((p): [number, number, number] => [p.x, p.y, p.z]) };
+}
+
 /**
  * Skill-shot aiming (#31): pressing an art's key shows its shape (circle, line,
  * dash arrow or self ring) under the cursor; releasing the key — or a left
@@ -326,12 +331,13 @@ export class SkillShots extends UltimateArts {
       const end = pathEnd(shot, _pt);
       aim.pointX = end.x;
       aim.pointZ = end.z;
-      aim.length = shot.length;
+      // At full range say the range, not the last millimetres of arithmetic.
+      aim.length = shot.end === 'range' ? shot.range : shot.length;
       aim.clamped = shot.beyond;
       aim.halfWidth = pathHalfWidth(spell, aim.charged, ratio);
       aim.range = 0;
       if (spell === 'gravity') aim.radius = 4.5;
-      if (spell === 'zoltraak' && aim.charged) aim.reach = shot.length;
+      if (spell === 'zoltraak' && aim.charged) aim.reach = aim.length;
     }
     return aim;
   }
@@ -370,6 +376,9 @@ export class SkillShots extends UltimateArts {
       preview: { path: boolean; points: Array<[number, number, number]> } | null;
       bend: number;
       zoltraak: Array<{ x: number; y: number; z: number }>;
+      /** #96: the aimed art's path (what the preview draws), and where its live effects are. */
+      flight: { end: string; length: number; points: Array<[number, number, number]> } | null;
+      effects: Array<{ kind: string; x: number; y: number; z: number }>;
       shot: { spell: string; end: string; length: number; points: Array<[number, number, number]> } | null;
     };
     drape: () => {
@@ -385,7 +394,9 @@ export class SkillShots extends UltimateArts {
         preview: this.aimPreview ? this.aimPreview.centreline() : null,
         bend: this.zoltraakBendNow(false),
         zoltraak: this.lastZoltraakPath,
-        shot: this.lastShot ? { spell: this.lastShot.spell, end: this.lastShot.path.end, length: this.lastShot.path.length, points: this.pathPoints(this.lastShot.path, 49).map((p): [number, number, number] => [p.x, p.y, p.z]) } : null,
+        flight: this.aiming && isTravelSpell(this.aiming.spell) ? xyz(this.previewPath, this.pathPoints(this.previewPath, 49)) : null,
+        effects: this.liveEffects(),
+        shot: this.lastShot ? { spell: this.lastShot.spell, ...xyz(this.lastShot.path, this.pathPoints(this.lastShot.path, 49)) } : null,
       }),
       drape: () => {
         const preview = this.aimPreview;

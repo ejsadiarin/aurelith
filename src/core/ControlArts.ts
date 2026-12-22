@@ -612,7 +612,7 @@ export class ControlArts extends AnimeArts {
       const yaw = this.playerFacing;
       const x = this.playerPos.x + Math.sin(yaw) * 8;
       const z = this.playerPos.z + Math.cos(yaw) * 8;
-      this.singularity = { x, y: this.world.heightAt(x, z) + 3.2, z, t: 0, rockTimer: 0, rocks: 0, fx: 0, gathered: 0, bodies: 0 };
+      this.singularity = { x, y: this.singularityHeight(x, z), z, t: 0, rockTimer: 0, rocks: 0, fx: 0, gathered: 0, bodies: 0 };
     }
     const s = this.singularity;
     s.t += dt;
@@ -696,6 +696,19 @@ export class ControlArts extends AnimeArts {
     return ok;
   }
 
+  protected override liveEffects(): Array<{ kind: string; x: number; y: number; z: number }> {
+    const out = super.liveEffects();
+    const s = this.gravityShot;
+    if (s) out.push({ kind: 'gravity', x: s.x, y: s.y, z: s.z });
+    return out;
+  }
+
+  /** #96: it opens over the ground, or level with a hero standing high on rock. */
+  private singularityHeight(x: number, z: number): number {
+    const ground = this.world.heightAt(x, z);
+    return (this.flight.active ? ground : Math.max(ground, this.playerPos.y)) + 3.2;
+  }
+
   /** #96: the collapse is thrown from the singularity (or where it will open). */
   protected override pathOrigin(spell: TravelSpell, ratio: number, aim: PathPoint, out: PathPoint): PathPoint {
     if (spell !== 'gravity') return super.pathOrigin(spell, ratio, aim, out);
@@ -707,7 +720,7 @@ export class ControlArts extends AnimeArts {
     } else {
       out.x = this.playerPos.x + Math.sin(this.playerFacing) * 8;
       out.z = this.playerPos.z + Math.cos(this.playerFacing) * 8;
-      out.y = this.world.heightAt(out.x, out.z) + 3.2;
+      out.y = this.singularityHeight(out.x, out.z);
     }
     return out;
   }
