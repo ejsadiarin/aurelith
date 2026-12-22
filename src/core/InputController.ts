@@ -79,9 +79,12 @@ export class InputController extends SkillShots {
         this.stopChase('jump');
         this.jump();
         break;
+      // #87: one evade, on Shift and on its second key.
       case 'dash':
+      case 'dodge':
+        if (action === 'dodge') event.preventDefault();
         this.stopChase('dash');
-        if (!this.flight.active) this.performShiftDash();
+        this.performEvade();
         break;
       case 'interact':
         this.interact();
@@ -90,11 +93,6 @@ export class InputController extends SkillShots {
       case 'lockOn':
         event.preventDefault();
         this.lockOnPressed();
-        break;
-      case 'dodge':
-        event.preventDefault();
-        this.stopChase('dash');
-        this.performDodge();
         break;
       case 'parry':
         this.performParry();
@@ -106,14 +104,6 @@ export class InputController extends SkillShots {
       case 'swapBuild':
         this.swapBuild();
         break;
-      case 'moveForward':
-      case 'moveBack':
-      case 'moveLeft':
-      case 'moveRight': {
-        const dir = this.moveActionDir(action);
-        this.directionTap(code, dir.x, dir.z);
-        break;
-      }
       case 'gear':
       case 'inventory':
         this.ui.togglePanel('gear');
@@ -242,7 +232,6 @@ export class InputController extends SkillShots {
 
     const onBlur = (): void => {
       this.keys.clear();
-      this.attackRelease();
       this.orbitDragging = false;
       this.cancelAim();
       this.cancelCharge();
@@ -361,7 +350,6 @@ export class InputController extends SkillShots {
 
     const pointerup = (event: PointerEvent): void => {
       if (event.button === 0) {
-        this.attackRelease();
         if (this.aiming) {
           updatePointer(event);
           this.lastAimSample = -Infinity;

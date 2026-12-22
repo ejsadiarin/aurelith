@@ -24,7 +24,7 @@ npm run preview    # serve the production build
 - A living valley: shader-driven wind gusts, cloud shadows crossing the meadow, layered tree canopy motion, drifting ground mist, sun shafts, a waterfall rainbow, pond ripples and wing-beating birds.
 - Third-person movement with a full **Aether Flight** mode: inertia, banking, vertical lift, speed boost, canyon weaving and smooth landings. Press `F` (or Space again in mid-air) to take wing.
 - **Click-to-strike** combat. Click a Hollow to mark it, then click again to attack. Basic attacks are fully manual and can be spammed as the cooldown allows.
-- Four attuned spells — Starfall, Frost Nova, Solar Lance and Dawnmend — plus the **Aegis Ward**, a hexagonal defensive sphere that absorbs damage until it shatters. Space jumps and Shift dashes on the ground; both become flight controls in the air.
+- Four attuned spells — Starfall, Frost Nova, Solar Lance and Dawnmend — plus the **Aegis Ward**, a hexagonal defensive sphere that absorbs damage until it shatters. Space jumps and Shift evades on the ground; both become flight controls in the air.
 - A new outer **Sundered Spires** flight zone: pale sandstone pillars, mesas and arches around the valley rim, built to be woven through at speed. The sky deepens with altitude.
 - Six mythic arts inspired by classic anime: Zoltraak, Hollow Purple, Rasengan, Cleave, Thunderclap and Tidal Breathing. Zoltraak has a charged sniper mode; Rasengan grows while held; Hollow Purple is a huge straight-line erasure; Cleave lets you draw a cut across the world; Thunderclap chains lightning, or hold it to call Honoikazuchi no Kami.
 - **Anime Arts I**: five more signature arts, built on archetypes anime fans will recognise but named and designed for AURELITH:
@@ -65,13 +65,11 @@ npm run preview    # serve the production build
 | Art key, then left click | **Casting (default):** the key shows the art's preview, which drapes over the ground and rock and lies level at your altitude in flight; left click casts there. For hold arts, hold left click to charge and release to fire. Self arts (Ward, Mend, Nova, Breath) fire on the key. Press the key again, right-click or Esc to put it away. Settings → Controls → Cast mode also offers *Release key to cast* and *Quick cast*. |
 | `WASD` / click ground | Run (eases in and out; reversing at a sprint skids into a pivot) |
 | Hold `Ctrl` | Walk |
-| Hold `Shift` | Sprint (after the tap-dash) |
-| Click a Hollow | Mark it and strike: repeated strikes chain the class combo (Sunblade slash → slash → spin → slam; Dawnsworn bolt → bolt → fan → starburst; Veilrunner shot → shot → double → piercing arrow). Clicks during a swing are buffered for 0.25 s |
-| Hold the click on the 4th hit | Charged finisher (bigger, stronger) |
-| `Space` + attack mid-combo | Launcher: knock the target airborne; keep striking for a 3-hit air combo, the 4th slams it into a crater |
+| Hold `Shift` | Sprint (after the evade) |
+| Click a Hollow | Mark it and strike: one plain swing per blow, repeating while you stay on it. Every swing of a weapon hits the same; blades swing faster than ranged weapons, the greataxe slow and hard. Clicks during a swing are buffered for 0.25 s |
 | Attack while flying | Dive strike onto the target |
 | `V` / `Tab` / middle mouse | Lock on (`V`/`Tab` again or the wheel cycles; middle mouse unlocks). The camera frames both of you; arts and projectiles aim at the target |
-| `Alt` / double-tap a direction | Dodge with i-frames (Mage blinks, Sunblade rolls, Veilrunner backflips). Dodge just before a blow lands for a **perfect dodge**: the world slows to 0.3× for 1.2 s and your next blow crits |
+| `Shift` (or `Alt`) | Evade: 3.4 m with i-frames (magic flickers; blades take turns at a smoke dash, a roll and a vault; the bow rolls). Evade just before a blow lands for a **perfect dodge**: the world slows to 0.3× for 1.2 s and your next blow crits |
 | `4` | Parry (0.18 s window): staggers the attacker, refunds focus |
 | Click scenery | Break trees, boulders, pillars and cottages |
 | `Q` `E` `R` `F` `Z` `X` `C` | **The 7 skill slots** (`K` → Loadout, or the Training panel, chooses what each holds from the skill pool). Default: Starfall · Zoltraak (click; hold for the 82 m sniper) · Hollow Purple · Rasengan (hold to grow) · Cleave · Thunderclap (click to chain; hold for Honoikazuchi no Kami) · Frost Nova |
@@ -113,7 +111,7 @@ The Training Grounds are where combat changes get checked. Every dummy goes thro
 | Bulwark | 80% armour until its poise breaks (GUARD BREAK), then 4 s of full damage | Stagger and poise |
 | Colossus | 6 m tall, very high poise | Big arts, camera framing |
 | Swarm | Twelve small, killable dummies | AoE, chains, merged numbers |
-| Flyer | Hovers 8 m up and bobs | Launches, air combos |
+| Flyer | Hovers 8 m up and bobs | Aiming upward |
 
 ## Tech
 

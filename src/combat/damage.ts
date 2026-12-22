@@ -14,9 +14,11 @@ export function rollDamage(
   critChance: number,
   critMultiplier: number,
   random: () => number = rand,
+  /** Width of the roll around `base`; 0 for basic attacks (#86: every swing alike). */
+  spread = 0.2,
 ): DamageRoll {
   const crit = random() < critChance;
-  let damage = base * (0.9 + random() * 0.2);
+  let damage = base * (1 - spread / 2 + random() * spread);
   if (crit) damage *= critMultiplier;
   return { damage, crit };
 }

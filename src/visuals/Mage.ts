@@ -16,7 +16,7 @@ import type { ClassId, HeroId } from '../game/types';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { applyFade, clamp, collectFadeEntries, damp, wrapAngle, type FadeEntry } from './characters/ProceduralKit';
 import { ActionTimeline, actionLength, type ActionAnim, type ActionHandlers } from '../combat/AnimEvents';
-import { ACTION_ANIMS, BASIC_ANIMS, CHARGE_LOOPS, COMBO_WINDOW, type ActionId } from '../combat/abilityAnims';
+import { ACTION_ANIMS, BASIC_ANIMS, CHARGE_LOOPS, type ActionId } from '../combat/abilityAnims';
 import type { CastKind, GraphActionId, PlayOptions } from './hero/AnimGraph';
 import type { GroundSampler } from './hero/FootIk';
 import { HeroRig, type HeroBody, type OutfitTexture, type RigInput } from './hero/HeroRig';
@@ -142,8 +142,7 @@ export class Mage {
   private readonly timeline = new ActionTimeline();
   private actionKey = 0;
   private stageClip = '';
-  private basicIndex = 0;
-  private basicIdle = Infinity;
+  private basicIndex = -1;
   private chargeSpell: ChargeSpell | null = null;
   private chargeRatio = 0;
   private motionCastLast: CastKind | null = null;
@@ -289,15 +288,13 @@ export class Mage {
    * the action's `events`) fire from Mage.update when the pose crosses them.
    * Starting an action while another is pending fires its markers first.
    */
-  perform(id: ActionId, handlers: ActionHandlers = {}): void {
+  perform(id: ActionId, handlers: ActionHandlers = {}): ActionAnim {
     let spec: ActionAnim;
     if (id === 'basic') {
-      const set = BASIC_ANIMS[this.classId];
-      // Mage alternates hands every bolt; the Sunblade chains while the window is open.
-      const chained = this.basicIdle < COMBO_WINDOW;
-      this.basicIndex = chained || this.classId === 'mage' ? (this.basicIndex + 1) % set.length : 0;
+      // #86: the weapon's swings in rotation, never the same twice running.
+      const set = BASIC_ANIMS[this.family];
+      this.basicIndex = (this.basicIndex + 1) % set.length;
       spec = set[this.basicIndex];
-      this.basicIdle = 0;
     } else {
       spec = ACTION_ANIMS[id];
     }
@@ -318,6 +315,7 @@ export class Mage {
     this.castTime = 0;
     this.glowFor = Math.max(GLOW_MIN, actionLength(spec));
     this.spellGlow = Math.max(this.spellGlow, 0.35);
+    return spec;
   }
 
   private flashBow(): void {
@@ -450,7 +448,6 @@ export class Mage {
 
     // Cast glow clocks.
     // Ability timeline: fires release markers, then poses the action.
-    this.basicIdle += dt;
     this.timeline.update(dt);
     const pose = this.timeline.pose();
     const spec = this.timeline.spec;

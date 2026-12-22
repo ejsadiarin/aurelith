@@ -44,6 +44,22 @@ describe('FeedbackDirector profiles', () => {
     expect(director.stats().lastProfile).toBe('crit');
   });
 
+  it('keeps the ink frame for skills: plain swings only flash, crit or heavy (#86)', () => {
+    const events = new TypedEventBus<CombatEventMap>();
+    const modes: string[] = [];
+    const none = (): void => undefined;
+    const director = new FeedbackDirector(events, {
+      playImpact: (mode) => modes.push(mode), addTrauma: none, cameraKick: none, fovPunch: none, freezeHero: none, freezeEnemy: none,
+      reactEnemy: none, spawnDamageNumber: none, project: () => null, viewport: () => ({ width: 1000, height: 500 }),
+    });
+    const hit = { target: fakeEnemy(), amount: 50, dir: new THREE.Vector3(1, 0, 0), point: new THREE.Vector3(), source: 'basic' };
+    events.emit('hit', { ...hit, crit: true, weight: 'light' });
+    for (let i = 0; i < 6; i++) director.update(1 / 60);
+    events.emit('hit', { ...hit, crit: false, weight: 'heavy' });
+    expect(modes.length).toBeGreaterThan(0);
+    expect(modes.every((mode) => mode === 'flash')).toBe(true);
+  });
+
   it('never uses invert/ink/crack when reduceFlashes is on', () => {
     const events = new TypedEventBus<CombatEventMap>();
     const modes: string[] = [];

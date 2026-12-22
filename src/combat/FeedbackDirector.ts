@@ -27,7 +27,7 @@ export interface ImpactProfile {
   accent?: string;
 }
 
-export type ProfileName = HitWeight | 'crit' | 'finisher' | 'playerHurt' | 'parry' | 'corona' | 'onecut';
+export type ProfileName = HitWeight | 'crit' | 'basicCrit' | 'finisher' | 'playerHurt' | 'parry' | 'corona' | 'onecut';
 
 const BASE_PROFILES: Record<ProfileName, ImpactProfile> = {
   light: {
@@ -82,6 +82,20 @@ const BASE_PROFILES: Record<ProfileName, ImpactProfile> = {
     stagger: 0.5,
     chroma: 0.5,
     blur: 0.5,
+    numbers: 'crit',
+  },
+  // #86: a critical plain swing. Swings land up to three times a second, so no ink frame and no launch.
+  basicCrit: {
+    hitstop: { attacker: 0.035, victim: 0.08 },
+    trauma: 0.3,
+    kick: 0.9,
+    fovPunch: 1.2,
+    impactFrame: 'flash',
+    frames: 2,
+    knockback: 1.3,
+    stagger: 0.25,
+    chroma: 0.25,
+    blur: 0.25,
     numbers: 'crit',
   },
   cataclysm: {
@@ -173,6 +187,7 @@ const PRIORITY: Record<ProfileName, number> = {
   medium: 2,
   heavy: 3,
   crit: 4,
+  basicCrit: 2,
   cataclysm: 6,
   finisher: 5,
   playerHurt: 3,
@@ -277,7 +292,7 @@ export class FeedbackDirector {
 
   private profileFor(hit: HitEvent): ProfileName {
     if (hit.source === 'hundredfold') return 'onecut';
-    if (hit.crit) return 'crit';
+    if (hit.crit) return hit.source === 'basic' ? 'basicCrit' : 'crit';
     return hit.weight;
   }
 
@@ -301,7 +316,8 @@ export class FeedbackDirector {
       (profile.stagger ?? 0) * intensity,
     );
     this.host.spawnDamageNumber(hit);
-    this.impact(name, hit.point);
+    // The greataxe's plain swing keeps its weight, not the ink frame.
+    this.impact(name === 'heavy' && hit.source === 'basic' ? 'medium' : name, hit.point);
   }
 
   private onKill(kill: KillEvent): void {

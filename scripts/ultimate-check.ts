@@ -237,7 +237,6 @@ async function main(): Promise<void> {
         await debug(page, `(() => { const r = __a.state().enemies.find((e) => e.id === ${runner}); if (r) __a.teleport(r.pos.x + 5, r.pos.z + 5); })()`);
         await step(1);
         if (await debug<boolean>(page, '__a.verbs.press()')) pressed++;
-        await debug(page, '__a.verbs.release()');
         // Inside the dome cooldowns run at 2×: the 0.78 s Starbolt is ready every ~0.4 s.
         await step(26);
       }
@@ -339,10 +338,13 @@ async function main(): Promise<void> {
       if (s.control.legion.timer > 6 && s.control.legion.clones) ok('Mirror Legion: 3 clones for 8 s');
       else fail(`legion ${JSON.stringify(s.control.legion)}`);
       await debug(page, `__a.camera({ x: ${P.x + 5}, y: 3, z: ${P.z - 7} }, { x: ${P.x}, y: 1.2, z: ${P.z} })`);
+      await resetStats();
       await debug(page, '__a.verbs.press()');
       await clip('legion', 30, 2);
       await shot('legion');
       await debug(page, '__a.clearCamera()');
+      // The blow has to land, then the clones' (0.06–0.16 s later): a staff swing outlasts the clip.
+      await step(40);
       const st = await stats();
       const echo = dmgOf(st, 'legion');
       const basic = st.log.filter((l) => l.source === 'basic').reduce((a, l) => a + l.amount, 0);

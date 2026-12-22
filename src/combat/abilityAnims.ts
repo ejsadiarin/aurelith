@@ -7,7 +7,7 @@
  * `from` skips into a clip so its strike lands on the release marker.
  */
 import type { ChargeSpell } from '../game/aimShapes';
-import type { ClassId } from '../game/types';
+import type { WeaponFamily } from '../game/builds';
 import type { ActionAnim } from './AnimEvents';
 
 export type ActionId =
@@ -27,15 +27,13 @@ export type ActionId =
   | 'thunder'
   | 'thunder_charged'
   | 'roll'
-  | 'backflip'
   | 'blink'
+  | 'dash_low'
+  | 'dash_guard'
+  | 'vault'
   | 'parry'
   | 'parry_ward'
   | 'parry_sweep'
-  | 'launcher'
-  | 'slam'
-  | 'burst'
-  | 'pierce'
   | 'dive'
   | 'moonfang'
   | 'moonfang_charged'
@@ -116,26 +114,86 @@ const LUNGE: Extra = { strike: [0.08, 0.22, 0.32, 0.37, 0.9], tail: { seconds: 0
 const HURL: Extra = { strike: [0.08, 0.21, 0.33, 0.42, 0.78], tail: { seconds: 0.3, to: 1.12 } };
 const HOOK: Extra = { strike: [0.02, 0.12, 0.215, 0.27, 0.45], tail: { seconds: 0.35, clip: 'Melee_Hook_Rec', from: 0.03, to: 0.42 } };
 
-/** Basic attacks per class; arrays alternate (mage hands) or chain (Sunblade combo). */
-export const BASIC_ANIMS: Record<ClassId, ActionAnim[]> = {
-  // Starbolt: the free palm thrown forward, then the staff swept across.
-  mage: [
-    upper('Spell_Simple_Enter', 0.03, 0.1, 0.08, 0.22, { smear: true, strike: [0.14, 0.21, 0.42, 0.5, 0.53], tail: { seconds: 0.22, clip: 'Spell_Simple_Exit', from: 0, to: 0.16 } }),
-    upper('Sword_Regular_B', 0.02, 0.1, 0.08, 0.22, { smear: true, ...BACKHAND }),
-  ],
-  // Sunblade: rising cut → backhand → spin. Each clip starts where the last one ends.
-  warrior: [
-    upper('Sword_Regular_A', 0.04, 0.12, 0.08, 0.2, { smear: true, ...RISING }),
-    upper('Sword_Regular_B', 0.06, 0.12, 0.08, 0.22, { smear: true, ...BACKHAND }),
-    // The spin ends with the blade overhead, where the slam picks it up.
-    full('Sword_Regular_C', 0.55, 0.18, 0.1, 0.32, { smear: true, keys: [[0, 0.02], [0.075, 0.1], [0.12, 0.13], [0.18, 0.35], [0.255, 0.565], [0.32, 0.6], [0.6, 0.625]], tail: { seconds: 0.25, to: 0.635 } }),
-  ],
-  // Veilrunner: raise and draw, loose.
-  ranger: [upper('Pistol_Shoot', 0.0, 0.16, 0.06, 0.24, { pre: { clip: 'Pistol_Aim_Neutral', from: 0, duration: 0.1 }, tail: { seconds: 0.25, to: 0.6 } })],
-};
+/** Cuts of the basic swings (clip seconds). */
+const FLAT_CUT: Extra = { strike: [0.2, 0.36, 0.53, 0.66, 0.84], tail: { seconds: 0.25, to: 1.0 } };
+const CHOP: Extra = { strike: [0.19, 0.38, 0.57, 0.66, 0.85], tail: { seconds: 0.3, to: 1.2 } };
+const THRUST: Extra = { strike: [0, 0.15, 0.32, 0.4, 0.5], tail: { seconds: 0.25, to: 0.85 } };
 
-/** Seconds a Sunblade combo stays open for the next hit. */
-export const COMBO_WINDOW = 0.85;
+/** One blade swing: torso while running, the whole body when standing. */
+const swing = (clip: string, [windup, active, recovery]: Timing, extra: Extra): ActionAnim =>
+  upper(clip, extra.strike?.[0] ?? 0, windup, active, recovery, { smear: true, ...extra });
+
+type Timing = readonly [windup: number, active: number, recovery: number];
+const KATANA: Timing = [0.1, 0.06, 0.2];
+const TWIN: Timing = [0.09, 0.06, 0.19];
+const SWORD: Timing = [0.12, 0.08, 0.22];
+const SPEAR: Timing = [0.15, 0.08, 0.28];
+const AXE: Timing = [0.36, 0.12, 0.46];
+const STAFF: Timing = [0.24, 0.1, 0.36];
+const WAND: Timing = [0.09, 0.06, 0.2];
+const RUNE: Timing = [0.14, 0.08, 0.28];
+
+const greataxe = (clip: string, extra: Extra): ActionAnim => full(clip, extra.strike?.[0] ?? 0, ...AXE, { smear: true, ...extra });
+/** A staff blow: a readable draw-back, the whole body behind it and a long follow-through. */
+const staff = (clip: string, extra: Extra): ActionAnim => swing(clip, STAFF, { blend: 0.09, ...extra });
+/** A wand flick: upright, one arm, no smear; the bolt leaves the hand. */
+const wand = (clip: string, extra: Extra): ActionAnim => upper(clip, extra.strike?.[0] ?? 0, ...WAND, { hand: 'r', ...extra });
+/** A bare-hand gesture; `hand` is the one the rune leaves from. */
+const rune = (clip: string, hand: 'l' | 'r', extra: Extra): ActionAnim => upper(clip, extra.strike?.[0] ?? 0, ...RUNE, { hand, ...extra });
+
+/**
+ * Basic attacks by the weapon in hand (#86): plain swings of equal weight,
+ * played in rotation so no two in a row look the same.
+ */
+export const BASIC_ANIMS: Record<WeaponFamily, ActionAnim[]> = {
+  katana: [
+    swing('Sword_Attack', KATANA, DRAW_CUT),
+    swing('Sword_Regular_B', KATANA, BACKHAND),
+    swing('Sword_Regular_A', KATANA, RISING),
+    swing('Sword_Dash', KATANA, LUNGE),
+  ],
+  longsword: [
+    swing('Sword_Regular_A', SWORD, RISING),
+    swing('Sword_Regular_B', SWORD, BACKHAND),
+    swing('Sword_Attack', SWORD, CHOP),
+    swing('Sword_Heavy_Combo', SWORD, FLAT_CUT),
+  ],
+  twinblades: [
+    swing('Sword_Regular_A', TWIN, RISING),
+    swing('Sword_Regular_B', TWIN, BACKHAND),
+    swing('Melee_Hook', TWIN, HOOK),
+    swing('Sword_Heavy_Combo', TWIN, FLAT_CUT),
+  ],
+  greataxe: [
+    greataxe('Sword_Regular_C', { strike: [0.5, 0.62, 0.735, 0.82, 1.08], tail: { seconds: 0.4, to: 1.5 } }),
+    greataxe('Sword_Attack', CHOP),
+    greataxe('Sword_Heavy_Combo', FLAT_CUT),
+  ],
+  spear: [
+    swing('Punch_Cross', SPEAR, THRUST),
+    swing('Sword_Heavy_Combo', SPEAR, FLAT_CUT),
+    swing('Sword_Dash', SPEAR, LUNGE),
+  ],
+  staff: [
+    // A wide low sweep, a two-handed thrust behind the shoulder, an overhead strike.
+    staff('Sword_Regular_A', { strike: [0.04, 0.15, 0.245, 0.33, 0.39], tail: { seconds: 0.45, clip: 'Sword_Regular_A_Rec', from: 0.05, to: 0.6 } }),
+    staff('Punch_Cross', THRUST),
+    staff('OverhandThrow', { strike: [0.08, 0.29, 0.385, 0.43, 0.5], tail: { seconds: 0.4, to: 1.25 } }),
+  ],
+  // Small and upright: a flick from behind the ear, a straight point, a lift.
+  wand: [
+    wand('TreeChopping_Loop', { strike: [0, 0.05, 0.3, 0.36, 0.45], tail: { seconds: 0.2, to: 0.6 } }),
+    wand('Punch_Cross', { strike: [0.05, 0.15, 0.3, 0.36, 0.42], tail: { seconds: 0.25, to: 0.85 } }),
+    wand('Sword_Attack', { strike: [0, 0.1, 0.27, 0.32, 0.38], tail: { seconds: 0.25, to: 0.42 } }),
+  ],
+  runehands: [
+    rune('Punch_Jab', 'l', { strike: [0, 0.11, 0.25, 0.31, 0.45], tail: { seconds: 0.25, to: 0.8 } }),
+    rune('Push_Loop', 'r', { pre: { clip: 'Punch_Jab', from: 0.02, duration: 0.08 }, speed: 0.6, blend: 0.09 }),
+    rune('Melee_Hook', 'r', HOOK),
+  ],
+  // The bow arm out, the string hand to the cheek, a short hold, loose.
+  bow: [upper('Punch_Jab', 0.02, 0.22, 0.06, 0.26, { strike: [0.02, 0.24, 0.31, 0.36, 0.4], tail: { seconds: 0.25, to: 0.75 } })],
+};
 
 export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // Starfall: out of a crouch, the staff swept up to call the sky down.
@@ -167,22 +225,18 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // Thunderclap: stomp and point; Honoikazuchi: a low explosive dash.
   thunder: full('Shield_Dash', 0.15, 0.12, 0.1, 0.28, { strike: [0, 0.03, 0.13, 0.19, 0.44], tail: { seconds: 0.2, to: 0.66 } }),
   thunder_charged: full('Sword_Dash', 0.3, 0.2, 0.14, 0.38, { rootLock: true, ...LUNGE }),
-  // #15 action verbs. Dodges: a forward roll, a backflip (jump + procedural
-  // pitch), the mage's blink (a short guard pose under the afterimage).
+  // #87 evades: the magic flicker (a short guard pose under the afterimage),
+  // and for blades and bow a roll, two low smoke dashes and a vault.
   roll: full('Roll', 0.05, 0.02, 0.3, 0.12, { blend: 0.07, keys: [[0, 0.07], [0.07, 0.24], [0.33, 0.86], [0.44, 1.0]], tail: { seconds: 0.12, to: 1.15 } }),
-  backflip: full('NinjaJump_Start', 0.05, 0.02, 0.3, 0.12, { blend: 0.07, keys: [[0, 0.06], [0.08, 0.17], [0.18, 0.32], [0.44, 0.55]], flip: { from: 0.03, to: 0.42, hop: 0.62 } }),
   blink: upper('Sword_Block', 0.1, 0.02, 0.08, 0.16, { speed: 1.6 }),
+  dash_low: full('Sword_Dash', 0.2, 0.02, 0.14, 0.14, { blend: 0.05, keys: [[0, 0.2], [0.06, 0.34], [0.16, 0.4], [0.3, 0.46]], tail: { seconds: 0.25, to: 0.52 } }),
+  dash_guard: full('Shield_Dash', 0, 0.02, 0.14, 0.14, { blend: 0.05, keys: [[0, 0.02], [0.08, 0.15], [0.18, 0.3], [0.3, 0.42]], tail: { seconds: 0.25, to: 0.55 } }),
+  vault: full('NinjaJump_Start', 0.05, 0.02, 0.3, 0.12, { blend: 0.07, keys: [[0, 0.06], [0.08, 0.17], [0.18, 0.32], [0.44, 0.55]], flip: { from: 0.03, to: 0.4, hop: 0.4 } }),
   // Parry: the guard snapped up.
   parry: upper('Sword_Block', 0.12, 0.04, 0.18, 0.2, { blend: 0.06, keys: [[0, 0.1], [0.05, 0.2], [0.22, 0.5], [0.42, 0.84]] }),
   // #65: the mage throws an open palm up for the rune ward; the ranger sweeps the bow limb across.
   parry_ward: upper('Spell_Simple_Enter', 0.1, 0.04, 0.18, 0.2, { blend: 0.06, keys: [[0, 0.25], [0.05, 0.46], [0.22, 0.52], [0.42, 0.53]] }),
   parry_sweep: upper('Sword_Regular_A', 0.1, 0.04, 0.16, 0.2, { smear: true, blend: 0.05, keys: [[0, 0.17], [0.04, 0.24], [0.09, 0.3], [0.2, 0.33], [0.4, 0.42]] }),
-  // Launcher: a rising uppercut.
-  launcher: full('Sword_Regular_A', 0.2, 0.1, 0.12, 0.22, { smear: true, ...RISING }),
-  // Combo finishers: overhead slam (craters), starburst, charged pierce.
-  slam: full('Sword_Regular_C', 0.55, 0.22, 0.1, 0.36, { smear: true, strike: [0.54, 0.62, 0.735, 0.79, 1.08], tail: { seconds: 0.35, to: 1.45 } }),
-  burst: upper('Sword_Regular_A', 0.05, 0.18, 0.1, 0.3, { ...RISING }),
-  pierce: upper('Pistol_Shoot', 0, 0.2, 0.1, 0.3, { pre: { clip: 'Pistol_Aim_Neutral', from: 0, duration: 0.14 } }),
   // Dive strike from flight.
   dive: full('Sword_Dash', 0.3, 0.12, 0.14, 0.3, { smear: true, ...LUNGE }),
   // #25 Anime Arts I.

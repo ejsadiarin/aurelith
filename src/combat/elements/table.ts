@@ -98,10 +98,10 @@ export const ELEMENT_COLOR: Readonly<Record<ElementId, number>> = {
 /**
  * The attack behind a hit-bus `source`, or null when it carries no element
  * (reaction arcs, wall splats, unknown sources). Basic attacks and combo steps
- * (`basic`, `combo:*`) follow the class.
+ * (`basic`) follow the class.
  */
 export function attackOf(source: string, classId: string = 'mage'): ElementAttack | null {
-  if (source === 'basic' || source.startsWith('combo:')) return BASIC_ELEMENTS[classId as BasicClass] ?? BASIC_ELEMENTS.mage;
+  if (source === 'basic') return BASIC_ELEMENTS[classId as BasicClass] ?? BASIC_ELEMENTS.mage;
   return ART_ELEMENTS[source] ?? null;
 }
 

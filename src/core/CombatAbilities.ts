@@ -8,6 +8,7 @@ import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { Mage } from '../visuals/Mage';
 import type { ActionId } from '../combat/abilityAnims';
+import type { ActionAnim } from '../combat/AnimEvents';
 import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
 import type { BreakableTarget } from '../world/Destruction';
@@ -56,7 +57,9 @@ const ZOLTRAAK_LONG = ZOLTRAAK_SHAPE.kind === 'line' ? (ZOLTRAAK_SHAPE.chargedLe
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 export class CombatAbilities extends ElementalCombat {
-  /** Consecutive Sunblade swings at one prop (#21 finisher). */
+  /** #86: the clip of the last basic swing (harness). */
+  protected lastSwing: string | null = null;
+  /** Consecutive blade swings at one prop (#21 finisher). */
   private readonly sunbladeStreak = { x: Number.NaN, z: Number.NaN, n: 0 };
 
   protected resizeCleaveOverlay(): void {
@@ -73,7 +76,7 @@ export class CombatAbilities extends ElementalCombat {
     if (this.pilgrim.cooldowns.bolt > 0) return false;
     const cls = this.pilgrim.heroClass;
     const stats = this.pilgrim.stats;
-    const rawDamage = stats.attackPower * cls.basicDamage * (0.92 + rand() * 0.16);
+    const rawDamage = stats.attackPower * cls.basicDamage;
     // A deliberately clicked tree/rock/hut wins over any nearby Hollow.
     if (this.breakTarget) {
       const breakable = this.breakTarget;
@@ -97,8 +100,6 @@ export class CombatAbilities extends ElementalCombat {
       return false;
     }
     const facing = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
-    // #15: combo steps, launchers and air hits (ActionVerbs).
-    if (this.comboStrike(target, facing, rawDamage, cls)) return true;
     this.playerFacing = facing;
     this.combatTimer = 5;
     this.pilgrim.startCooldown('bolt', cls.basicCooldown);
@@ -109,44 +110,51 @@ export class CombatAbilities extends ElementalCombat {
       point: target.pos.clone(),
     });
 
+    const family = this.pilgrim.family;
     if (cls.basicKind === 'cleave') {
       this.castKind = 'bolt';
       this.castTimer = 0.34;
-      this.performAbility('basic', () => {
+      const heavy = family === 'greataxe';
+      const swung = this.performAbility('basic', () => {
         if (!this.pilgrim) return;
-        this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
-        this.audio.impact(false);
+        // The swing covers the weapon's reach: the longsword's 2 m ahead, 2.8 m round.
+        const reach = cls.basicRange / 4.8;
+        this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2 * reach);
+        this.audio.impact(heavy);
         const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
-        const center = this.playerPos.clone().addScaledVector(forward, 2.0);
+        const center = this.playerPos.clone().addScaledVector(forward, 2.0 * reach);
         center.y = this.world.heightAt(center.x, center.z) + 0.35;
         this.strikeQueue.push({
           source: 'basic',
           timer: 0.02,
           kind: 'area',
           center,
-          radius: 2.8,
+          radius: 2.8 * reach,
           baseDamage: rawDamage,
           color: cls.basicColor,
           heavy: false,
+          weight: heavy ? 'heavy' : 'light',
+          // #66: swung again and again from one spot, it must not dig the hero's footing away.
+          spareCaster: true,
         });
       });
+      this.lastSwing = swung.clip;
       return true;
     }
 
     this.castKind = 'bolt';
     this.castTimer = 0.4;
-    this.performAbility('basic', () => {
+    const spec = this.performAbility('basic', () => {
       if (!this.pilgrim) return;
-      this.mage.root.updateMatrixWorld(true);
-      const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+      const from = this.shotOrigin(spec);
       const to = new THREE.Vector3(
         target.pos.x,
         target.pos.y + target.model.height * (cls.basicKind === 'arrow' ? 0.62 : 0.55),
         target.pos.z,
       );
-      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1);
+      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : spec.hand ? 0.8 : 1);
       this.audio.cast('bolt');
-      const rolled = this.rollDamage(rawDamage);
+      const rolled = this.rollDamage(rawDamage, 0);
       const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
       this.strikeQueue.push({
         source: 'basic',
@@ -162,16 +170,20 @@ export class CombatAbilities extends ElementalCombat {
         crit: rolled.crit,
       });
     });
+    this.lastSwing = spec.clip;
     return true;
   }
 
-  /** #15 hook: a combo/launcher/air strike handled the basic attack. */
-  protected comboStrike(target: Enemy, facing: number, rawDamage: number, cls: HeroClassDefinition): boolean {
-    void target;
-    void facing;
-    void rawDamage;
-    void cls;
-    return false;
+  /** #86: wand and rune shots leave from the hand of that swing; staff and bow from their focus. */
+  private shotOrigin(spec: ActionAnim): THREE.Vector3 {
+    this.mage.root.updateMatrixWorld(true);
+    const hand = spec.hand ? this.mage.rig?.bones.get(spec.hand === 'l' ? 'hand_l' : 'hand_r') : undefined;
+    if (!hand) return this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    const at = hand.getWorldPosition(new THREE.Vector3());
+    // Just past the fingers, toward where the hero faces.
+    at.x += Math.sin(this.playerFacing) * 0.18;
+    at.z += Math.cos(this.playerFacing) * 0.18;
+    return at;
   }
 
   /** A manual strike at an explicitly clicked tree, boulder or ruin. */
@@ -372,7 +384,7 @@ export class CombatAbilities extends ElementalCombat {
         if (strike.source) this.elements.blast(strike.source, strike.center, strike.radius, strike.charge);
         let killedAny = false;
         for (const enemy of targets) {
-          const { damage, crit } = this.rollDamage(strike.baseDamage);
+          const { damage, crit } = this.rollDamage(strike.baseDamage, strike.source === 'basic' ? 0 : undefined);
           if (this.applyHit(enemy, damage, crit, strike.source ?? 'strike', strike.weight ?? (strike.heavy ? 'heavy' : 'medium'))) {
             killedAny = true;
           }
@@ -392,13 +404,14 @@ export class CombatAbilities extends ElementalCombat {
     }
   }
 
-  protected rollDamage(base: number): { damage: number; crit: boolean } {
+  protected rollDamage(base: number, spread?: number): { damage: number; crit: boolean } {
     if (!this.pilgrim) return { damage: base, crit: false };
     return rollDamageRoll(
       base,
       this.pilgrim.stats.critChance,
       this.pilgrim.stats.critMultiplier,
       rand,
+      spread,
     );
   }
 
@@ -463,8 +476,8 @@ export class CombatAbilities extends ElementalCombat {
    * gameplay (VFX, sound, damage) on the animation's release marker. Skipped
    * if the run ended or the pilgrim fell in the meantime.
    */
-  protected performAbility(id: ActionId, release: () => void): void {
-    this.mage.perform(id, {
+  protected performAbility(id: ActionId, release: () => void): ActionAnim {
+    return this.mage.perform(id, {
       release: () => {
         if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
         release();

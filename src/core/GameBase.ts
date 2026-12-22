@@ -140,7 +140,7 @@ export class GameBase {
   protected cameraLeadTarget = new THREE.Vector3();
   protected aimMarkerTarget = new THREE.Vector3();
   protected aimMarkerPlaced = false;
-  protected dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; keepFacing?: boolean; dodge?: boolean; quiet?: boolean } | null = null;
+  protected dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; keepFacing?: boolean; style?: 'flicker' | 'roll' | 'smoke'; quiet?: boolean } | null = null;
   /** #15 lock-on: the camera frames the hero and this point (null: free camera). */
   protected lockFocus: THREE.Vector3 | null = null;
   protected lockPull = 0;
@@ -372,7 +372,6 @@ export class GameBase {
     this.enemies = new EnemyManager(this.scene, this.world, this.vfx, {
       onPlayerHit: (amount, heavy, source, attacker) => this.onPlayerHit(amount, heavy, source, attacker),
       onNearMiss: (source, radius) => this.onNearMiss(source, radius),
-      onSlamLand: (enemy) => this.onSlamLand(enemy),
       onWindup: (enemy) => this.audioBridge?.tell(enemy.pos),
       onEnemyDamaged: (enemy, amount, crit) => this.onEnemyDamaged(enemy, amount, crit),
       onEnemyDeath: (enemy) => this.onEnemyDeath(enemy),
@@ -426,7 +425,7 @@ export class GameBase {
       onRespawn: () => this.respawn(),
       onVictoryContinue: () => this.continueAfterVictory(),
       onToggleMute: () => this.toggleMute(),
-      onDash: () => this.performShiftDash(),
+      onDash: () => void this.performEvade(),
       onJump: () => this.jump(),
       onTidalForm: (index) => this.castTidalForm(index),
       onTidalExit: () => this.exitTidal('released'),
@@ -1060,7 +1059,11 @@ export class GameBase {
   protected respawn(): void {}
   protected continueAfterVictory(): void {}
   protected toggleMute(): void {}
-  protected performShiftDash(): void {}
+  protected performEvade(dirX?: number, dirZ?: number): boolean {
+    void dirX;
+    void dirZ;
+    return false;
+  }
   protected jump(): void {}
   protected castTidalForm(index: number): void {}
   protected exitTidal(reason: string): void {}
@@ -1077,9 +1080,7 @@ export class GameBase {
   protected sortBag(): void {}
   protected unlockSkill(skillId: SkillId): void {}
   protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {}
-  protected onNearMiss(source: THREE.Vector3, radius: number): void {}
-  protected onSlamLand(enemy: Enemy): void {}
-  protected onEnemyDamaged(enemy: Enemy, amount: number, crit: boolean): void {}
+  protected onNearMiss(source: THREE.Vector3, radius: number): void {}  protected onEnemyDamaged(enemy: Enemy, amount: number, crit: boolean): void {}
   protected onEnemyDeath(enemy: Enemy): void {}
   protected onSoulArrive(enemy: Enemy): void {}
   protected onGroupCleared(groupId: string): void {}

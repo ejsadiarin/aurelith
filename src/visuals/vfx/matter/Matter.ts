@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { matterUniforms } from './MatterPass';
 import { Crystals } from './Crystals';
 import { Edges } from './Edges';
-import { Volumes, type RampId } from './Volumes';
+import { Volumes, type RampId, type VolumeSpawn } from './Volumes';
 import { Water } from './Water';
 import { GroundStates } from '../../../world/terrain/GroundStates';
 
@@ -186,6 +186,28 @@ export class Matter {
         sheet: 'puff', x: x + Math.cos(a) * r * 0.35, y: y + 0.25 + r * 0.06, z: z + Math.sin(a) * r * 0.35, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: rnd(0.2, 1.1), drag: 3.6,
         size: r * 0.55, grow: r * rnd(1.4, 2.1), life: life * rnd(0.7, 1.2), snap: 1.5, from: 0.08, fadeOut: 0.6, opacity: 0.72, smoke: color, heat: 0,
       });
+    }
+  }
+
+  /** Reused every call: an evade lays smoke each few frames. */
+  private readonly trailPuff: VolumeSpawn = { sheet: 'puff', x: 0, y: 0, z: 0, size: 0, life: 0, snap: 1.5, from: 0.1, fadeOut: 0.6, heat: 0, drag: 2.2 };
+
+  /** #87: smoke left behind a blade dash (or a little dust behind a roll), heading (dx, dz). */
+  smokeTrail(x: number, y: number, z: number, dx: number, dz: number, weight = 1): void {
+    const p = this.trailPuff;
+    for (let i = 0; i < 2; i++) {
+      p.x = x - dx * 0.3 + rnd(-0.2, 0.2);
+      p.y = y + (i ? rnd(0.7, 1.05) : rnd(0.15, 0.4)) * weight;
+      p.z = z - dz * 0.3 + rnd(-0.2, 0.2);
+      p.vx = -dx * rnd(0.4, 1.4) + rnd(-0.3, 0.3);
+      p.vz = -dz * rnd(0.4, 1.4) + rnd(-0.3, 0.3);
+      p.vy = rnd(0.2, 0.8);
+      p.size = rnd(0.45, 0.65) * weight;
+      p.grow = rnd(1.1, 1.6) * weight;
+      p.life = rnd(0.55, 0.95) * weight;
+      p.opacity = 0.7 * weight;
+      p.smoke = 0x6e6660;
+      this.volumes.spawn(p);
     }
   }
 

@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 import { ACTION_ANIMS, BASIC_ANIMS } from '../src/combat/abilityAnims';
+import { FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../src/game/builds';
 import type { MotionSample } from '../src/debug/MotionProbe';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { analyse, POP, type CaseMetrics } from './lib/motion';
@@ -110,12 +111,22 @@ class Take {
 const spawnAhead = (type: string, distance: number): string =>
   `(() => { const p = __a.state().player.pos; __a.training.clear(); return __a.training.spawn('${type}', p.x, p.z - ${distance})[0]; })()`;
 
-/** Four presses, buffered, on a dummy in reach. */
-const combo = (classId: ClassId, distance: number): Case => ({
-  id: `combo-${classId}`,
-  classId,
+/** Which kit a weapon plays as (the run is restarted per case's class). */
+const CLASS_OF: Record<WeaponFamily, ClassId> = {
+  katana: 'warrior', longsword: 'warrior', twinblades: 'warrior', greataxe: 'warrior', spear: 'warrior',
+  staff: 'mage', wand: 'mage', runehands: 'mage', bow: 'ranger',
+};
+
+const arm = (t: Parameters<Case['run']>[0], family: WeaponFamily): Promise<unknown> =>
+  t.js(family === 'runehands' ? `(__a.builds.unequip('weapon'), 0)` : `(__a.builds.armoury('weapon:${family}'), 0)`);
+
+/** Presses on a dummy in reach at the weapon's own rhythm. */
+const attack = (family: WeaponFamily, distance: number): Case => ({
+  id: `attack-${family}`,
+  classId: CLASS_OF[family],
   view: 'quarter',
   run: async (t) => {
+    await arm(t, family);
     const id = await t.js<number>(spawnAhead('colossus', distance));
     // The real rhythm: cooldowns on, the presses buffered.
     await t.js(`(__a.training.toggle('noCooldowns', false), 0)`);
@@ -124,38 +135,43 @@ const combo = (classId: ClassId, distance: number): Case => ({
     await t.settle(0.4);
     await t.begin();
     for (let i = 0; i < 24; i++) {
-      await t.js('(() => { __a.verbs.press(); __a.verbs.release(); })()');
+      await t.js('(() => { __a.verbs.press(); })()');
       await t.steps(0.1);
     }
     await t.steps(0.9);
   },
 });
 
-/** The same string as bare poses: no target, no VFX in the way. */
-const kata = (classId: ClassId, ids: string[], every: number): Case => ({
-  id: `kata-${classId}`,
-  classId,
+/** The same swings as bare poses: no target, no VFX in the way. */
+const kata = (family: WeaponFamily): Case => ({
+  id: `kata-${family}`,
+  classId: CLASS_OF[family],
   run: async (t) => {
+    await arm(t, family);
     await t.settle(0.4);
     await t.begin();
-    for (const id of ids) {
-      await t.js(`__a.motion.perform('${id}')`);
-      await t.steps(every);
+    for (let i = 0; i < 4; i++) {
+      await t.js(`__a.motion.perform('basic')`);
+      await t.steps(FAMILY[family].basicCooldown);
     }
     await t.steps(0.9);
   },
 });
 
-const dodge = (classId: ClassId): Case => ({
-  id: `dodge-${classId}`,
-  classId,
+/** The evade from a jog; blades take their variants in turn. */
+const evade = (family: WeaponFamily, id: string, presses = 1): Case => ({
+  id,
+  classId: CLASS_OF[family],
   run: async (t) => {
+    await arm(t, family);
     await t.down('KeyW');
     await t.settle(0.8);
     await t.begin();
     await t.steps(0.1);
-    await t.page.keyboard.press('AltLeft');
-    await t.steps(1);
+    for (let i = 0; i < presses; i++) {
+      await t.page.keyboard.press('AltLeft');
+      await t.steps(i < presses - 1 ? 0.75 : 1);
+    }
     await t.up('KeyW');
     await t.steps(0.5);
   },
@@ -172,6 +188,8 @@ const steady = (id: string, keys: string[]): Case => ({
     await t.steps(1.2);
   },
 });
+
+const FAMILIES = WEAPON_FAMILIES;
 
 const CASES: Case[] = [
   steady('jog', ['KeyW']),
@@ -311,15 +329,11 @@ const CASES: Case[] = [
       await t.steps(1.7);
     },
   },
-  dodge('mage'),
-  dodge('warrior'),
-  dodge('ranger'),
-  combo('mage', 6),
-  combo('warrior', 2.2),
-  combo('ranger', 7),
-  kata('mage', ['basic', 'basic', 'basic', 'burst'], 0.44),
-  kata('warrior', ['basic', 'basic', 'basic', 'slam'], 0.52),
-  kata('ranger', ['basic', 'basic', 'basic', 'pierce'], 0.46),
+  evade('staff', 'evade-staff'),
+  evade('longsword', 'evade-blades', 4),
+  evade('bow', 'evade-bow'),
+  ...FAMILIES.map((family) => attack(family, family === 'bow' || family === 'staff' || family === 'wand' ? 7 : 2.2)),
+  ...FAMILIES.map(kata),
   {
     id: 'attack-running',
     classId: 'warrior',
@@ -428,15 +442,25 @@ const LIMIT = { body: 9, legs: 30 };
 const LIMITS: Record<string, Partial<typeof LIMIT>> = {
   sprint: { legs: 48 },
   'jog-sprint-jog': { legs: 48 },
-  'dodge-warrior': { legs: 48 },
+  'evade-blades': { legs: 48 },
+  // The same roll the Sunblade dodge had.
+  'evade-bow': { legs: 48 },
   'pivot-sprint': { body: 16 },
   'hit-run': { body: 17 },
   knockdown: { body: 20 },
   'cast-cast': { body: 17 },
-  'combo-mage': { body: 18 },
-  'kata-mage': { body: 18 },
-  'combo-warrior': { body: 14 },
-  'kata-warrior': { body: 14 },
+  'attack-staff': { body: 18 },
+  'kata-staff': { body: 18 },
+  'attack-katana': { body: 14 },
+  'kata-katana': { body: 14 },
+  'attack-longsword': { body: 14 },
+  'kata-longsword': { body: 14 },
+  'attack-twinblades': { body: 14 },
+  'kata-twinblades': { body: 14 },
+  'attack-greataxe': { body: 14 },
+  'kata-greataxe': { body: 14 },
+  'attack-spear': { body: 14 },
+  'kata-spear': { body: 14 },
 };
 /** Degrees the locked hero may look past its target, on average. */
 const FACING = 10;
