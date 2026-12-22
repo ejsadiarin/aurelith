@@ -1,3 +1,4 @@
+import { Matter } from './vfx/matter/Matter';
 import { orbTravel, rasenganLift } from '../game/aimShapes';
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
@@ -513,6 +514,10 @@ export class SpellVfx {
 
   /** #16: pooled shader primitives behind the signature arts. */
   readonly kit: VfxKit;
+  /** #78: lit volumes, ice, water and skill light (drawn by the post stack's MatterPass). */
+  readonly matter = new Matter();
+  /** Where the camera is, for sorting. Set by the game each frame. */
+  readonly eye = new THREE.Vector3();
   /** The screen-drawn Cleave's slash along the player's stroke. */
   readonly strokeSlash: StrokeSlash;
   private slashCount = 0;
@@ -523,6 +528,7 @@ export class SpellVfx {
     scene.add(this.root);
     this.kit = new VfxKit(scene);
     this.strokeSlash = new StrokeSlash(scene);
+    scene.add(this.matter.lights);
 
     this.tex = createVfxTextures();
     this.ringGeo = new THREE.PlaneGeometry(1, 1);
@@ -624,6 +630,7 @@ export class SpellVfx {
     this.updateFlightStreaks(step, elapsed);
     this.updateWard(step, elapsed);
     this.kit.update(step, elapsed);
+    this.matter.update(step, elapsed, this.eye);
 
     this.glowField.update(step);
     this.starField.update(step);
@@ -2193,6 +2200,7 @@ export class SpellVfx {
     this.wardImpact(a, 3);
     this.setTidalAura(true, a);
     for (let i = 0; i < 11; i++) this.tidalForm(i, a, 0, 4);
+    this.matter.warm(a);
   }
 
   /** Stop the persistent rehearsal effects (ward, tidal aura). */
@@ -4706,6 +4714,7 @@ export class SpellVfx {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.matter.dispose();
     this.strokeSlash.dispose();
     this.kit.dispose();
 

@@ -358,6 +358,9 @@ export class GameBase {
     pruneShadowCasters(this.mage.root, 60);
     this.vfx = new SpellVfx(this.scene);
     this.vfx.kit.onDistort = (x, y, z, strength) => this.postFx.shockWave(x, y, z, strength);
+    this.postFx.matter.matter.add(this.vfx.matter.group);
+    this.postFx.matterLoad = () => this.vfx.matter.active;
+    this.vfx.matter.groundAt = (x, z) => this.world.heightAt(x, z);
     this.audio = new AudioDirector();
 
     this.playerPos.copy(this.world.locations.start);
@@ -478,6 +481,7 @@ export class GameBase {
     await this.attachHero();
     // #20: the landscape grows before the compile so its material is warm.
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
+    await this.vfx.matter.load(import.meta.env.BASE_URL ?? '/');
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.
     this.vfx.rehearse(_vecA.set(0, -400, 0));
@@ -1159,8 +1163,9 @@ export class GameBase {
   }
 
   /** #16: GPU memory and scene material counts (allocation-stability checks). */
-  debugVfx(): { kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
+  debugVfx(): { matter: SpellVfx['matter']; kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
     return {
+      matter: this.vfx.matter,
       kit: (visible) => {
         this.vfx.kit.root.visible = visible;
       },

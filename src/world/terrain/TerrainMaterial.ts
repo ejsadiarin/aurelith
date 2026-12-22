@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PAL, SUN_DIR } from '../palette';
 import { LAYER_COUNT, createProceduralLayers, type WorldField } from './TerrainTextures';
+import { GROUND_COLOR, GROUND_PARS, GROUND_ROUGHNESS, groundUniforms } from './GroundStates';
 
 /**
  * Painterly splat material for Terrain v2 (#18).
@@ -105,9 +106,9 @@ export class TerrainMaterial {
       uLayerScale: { value: LAYER_SCALE.slice() },
       uLayerMean: { value: new Array<number>(LAYER_COUNT).fill(0.5) },
       uChroma: { value: 0 },
-      uDetail: { value: 0.55 },
-      uNormalStrength: { value: 0.45 },
-      uFacet: { value: 0.35 },
+      uDetail: { value: 0.92 },
+      uNormalStrength: { value: 1.05 },
+      uFacet: { value: 0.0 },
       uMask: { value: fields.mask.texture },
       uMaskT: { value: fields.mask.transform },
       uDamage: { value: fields.damage.texture },
@@ -121,7 +122,7 @@ export class TerrainMaterial {
 
     const material = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, dithering: true });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms);
+      Object.assign(shader.uniforms, this.uniforms, groundUniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vTWorld;\nvarying vec3 vTNormal;')
         .replace(
@@ -160,6 +161,7 @@ uniform vec3 uRing;
 uniform vec3 uSunDir;
 ${palette}
 ${NOISE_GLSL}
+${GROUND_PARS}
 float tDetailFade;
 vec3 tPerturb;
 vec3 tLayer(vec3 base, int layer, vec2 xz, float weight) {
@@ -259,7 +261,14 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
 
   // Authored floors (Training Grounds flagstones, sandstone).
   vec4 tPaint = texture(uPaint, (xz - uPaintT.xy) * uPaintT.zw);
-  col = mix(col, tPaint.rgb, tPaint.a);
+  // Paint sits on real stone: the rock layer breaks up the flat colour.
+  if (tPaint.a > 0.004) {
+    vec3 stone = tLayer(tPaint.rgb, 3, xz * 1.7, tPaint.a);
+    stone = tLayer(stone, 4, xz, tPaint.a * 0.5);
+    stone *= 0.86 + 0.26 * tFbm3(xz * 0.21 + 4.0);
+    stone = mix(stone, uSoil * 0.8, smoothstep(0.6, 0.86, tFbm3(xz * 0.4 - 7.0)) * 0.3);
+    col = mix(col, stone, tPaint.a);
+  }
 
   // Damage: exposed earth, ash and the ember rim.
   vec4 tDmg = texture(uDamage, (xz - uDamageT.xy) * uDamageT.zw);
@@ -275,8 +284,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   col = mix(col, uGrassGold, smoothstep(0.62, 0.9, patchN + grain * 0.2) * smoothstep(0.1, 0.7, ny) * 0.09 * (1.0 - rockW));
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = max(mix(vec3(lum), col, 1.1), 0.0);
-  vec3 poster = floor(col * 14.0 + 0.5) / 14.0;
-  col = mix(col, poster, 0.22 * tDetailFade);
+${GROUND_COLOR}
   diffuseColor.rgb = col;
   vec3 tSplatN = normalize(gN + tPerturb * uNormalStrength * tDetailFade);
 
@@ -303,6 +311,8 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.74), gridLine);
   }`,
         )
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${GROUND_ROUGHNESS}`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += gGlow;')
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
@@ -318,7 +328,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   #include <opaque_fragment>`,
         );
     };
-    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v2';
+    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v3';
     this.material = material;
   }
 
@@ -340,7 +350,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
    * average luminance so detail modulates around 1; `chroma` lets a little of
    * the photo's own colour through.
    */
-  setLayers(albedo: THREE.Texture, normal: THREE.Texture, means: number[], chroma = 0.22, owned = false): void {
+  setLayers(albedo: THREE.Texture, normal: THREE.Texture, means: number[], chroma = 0.42, owned = false): void {
     this.layersOwned = owned;
     this.layerAlbedo = albedo;
     this.layerNormal = normal;

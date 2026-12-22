@@ -35,6 +35,7 @@ export class Game extends SettingsLayer {
       this.updateTitleCamera(dt, false);
       this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
       this.world.update(dt, this.elapsed, this.playerPos);
+      this.vfx.eye.copy(this.camera.position);
       this.vfx.update(dt, this.elapsed);
       this.updateRipples(dt);
       return;
@@ -46,6 +47,7 @@ export class Game extends SettingsLayer {
       this.mage.root.position.copy(this.playerPos);
       this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
       this.world.update(dt, this.elapsed, this.playerPos);
+      this.vfx.eye.copy(this.camera.position);
       this.vfx.update(dt, this.elapsed);
       this.updateRipples(dt);
       if (this.introTime >= INTRO_DURATION) {
@@ -60,6 +62,7 @@ export class Game extends SettingsLayer {
     if (this.mode === 'dead' || this.mode === 'victory') {
       const dead = this.mode === 'dead';
       this.world.update(dt, this.elapsed, this.playerPos);
+      this.vfx.eye.copy(this.camera.position);
       this.vfx.update(dt, this.elapsed);
       this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false, dead, victory: !dead });
       if (dead) this.updateFollowCamera(dt, true);
@@ -72,6 +75,7 @@ export class Game extends SettingsLayer {
     // #26: an Ultimate cut-in stops world time; the camera holds a low angle on the hero.
     if (this.tickCutIn(dt)) {
       this.world.update(0, this.elapsed, this.playerPos);
+      this.vfx.eye.copy(this.camera.position);
       this.vfx.update(0, this.elapsed);
       this.renderHUD(dt, false);
       return;
@@ -119,6 +123,7 @@ export class Game extends SettingsLayer {
     this.world.trample(this.enemies.all, this.playerPos);
     this.world.update(worldDt, this.elapsed, this.playerPos);
     this.applyDestructionFeedback();
+    this.vfx.eye.copy(this.camera.position);
     this.vfx.update(worldDt, this.elapsed);
     this.updateTargetMarker();
     this.updateAimMarker(dt);
