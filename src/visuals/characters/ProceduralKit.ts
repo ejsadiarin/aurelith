@@ -629,6 +629,8 @@ export interface FadeEntry {
   opacity: number;
   transparent: boolean;
   depthWrite: boolean;
+  /** Cut-out threshold: it must sink with the fade, or everything is cut out. */
+  alphaTest: number;
 }
 
 export function collectFadeEntries(root: THREE.Object3D): FadeEntry[] {
@@ -642,7 +644,7 @@ export function collectFadeEntries(root: THREE.Object3D): FadeEntry[] {
     for (const m of list) {
       if (!seen.has(m)) {
         seen.add(m);
-        out.push({ mat: m, opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite });
+        out.push({ mat: m, opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite, alphaTest: m.alphaTest });
       }
     }
   });
@@ -660,6 +662,8 @@ export function applyFade(entries: FadeEntry[], alpha: number, lastAlpha: number
       e.mat.needsUpdate = true;
     }
     e.mat.opacity = e.opacity * a;
+    // Never quite 0: crossing it would relink the program.
+    if (e.alphaTest > 0) e.mat.alphaTest = Math.max(0.001, e.alphaTest * a);
     e.mat.depthWrite = e.depthWrite && (a > 0.55 || e.transparent);
   }
   return a;
