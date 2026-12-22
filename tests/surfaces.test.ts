@@ -56,6 +56,14 @@ describe('SurfaceField', () => {
     expect(f.sightBlocked(-10, 0, 10, 0)).toBe(false);
   });
 
+  it('a gale drags steam away from beside its path, not only on it', () => {
+    const f = new SurfaceField();
+    f.cloud(2.5, 0, 0.6, hero);
+    expect(f.sample(2.5, 0).steam).toBeGreaterThan(0.3);
+    f.paint('gale', 0, 0, 0.8, 1, hero);
+    expect(f.sample(2.5, 0).steam).toBe(0);
+  });
+
   it('Gale spreads fire outward', () => {
     const f = new SurfaceField(grass);
     f.paint('solar', 0, 0, 3, 1, hero);

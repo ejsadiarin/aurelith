@@ -112,6 +112,9 @@ const OFFSET = 4096;
 
 const cellKey = (ix: number, iz: number): number => (iz + OFFSET) * 8192 + (ix + OFFSET);
 
+/** How far beside its path a gale still clears steam (m). */
+const STEAM_DRAG = 2.5;
+
 export class SurfaceField implements SurfaceSampler {
   readonly cell = SURFACE.cell;
   private readonly slots = new Map<number, number>();
@@ -338,15 +341,18 @@ export class SurfaceField implements SurfaceSampler {
     let sx = 0;
     let sz = 0;
     let cleared = 0;
+    // A cloud is light: wind drags the steam around its path along too.
+    this.eachCell(x, z, radius + STEAM_DRAG, (ix, iz) => {
+      const i = this.slots.get(cellKey(ix, iz));
+      if (i === undefined || this.steam[i] <= 0) return;
+      this.steam[i] = 0;
+      this.steamLife[i] = 0;
+      cleared++;
+      this.touchTile(ix, iz);
+    });
     this.eachCell(x, z, radius, (ix, iz) => {
       const i = this.slots.get(cellKey(ix, iz));
       if (i === undefined) return;
-      if (this.steam[i] > 0) {
-        this.steam[i] = 0;
-        this.steamLife[i] = 0;
-        cleared++;
-        this.touchTile(ix, iz);
-      }
       if (this.kind[i] === BURNING && n + 1 < this.spreadList.length) {
         this.spreadList[n++] = ix;
         this.spreadList[n++] = iz;
