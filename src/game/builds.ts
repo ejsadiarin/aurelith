@@ -18,13 +18,11 @@ export const SCHOOL_NAMES: Record<School, string> = {
   solar: 'Solar', tide: 'Tide', frost: 'Frost', storm: 'Storm', light: 'Light', dark: 'Dark', void: 'Void', gale: 'Gale', stone: 'Stone',
 };
 
-/** `bow`: the support spells a bow looses too (#85). */
-export type ArtRequirement = { kind: 'free' } | { kind: 'blade' } | { kind: 'spell'; school: School; bow?: boolean };
+export type ArtRequirement = { kind: 'free' } | { kind: 'blade' } | { kind: 'spell'; school: School };
 
 const free: ArtRequirement = { kind: 'free' };
 const blade: ArtRequirement = { kind: 'blade' };
 const spell = (school: School): ArtRequirement => ({ kind: 'spell', school });
-const support = (school: School): ArtRequirement => ({ kind: 'spell', school, bow: true });
 
 export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   bolt: free,
@@ -39,12 +37,12 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   beam: spell('solar'),
   cannon: spell('solar'),
   dawnbringer: spell('solar'),
-  nova: support('frost'),
+  nova: spell('frost'),
   thunder: spell('storm'),
-  mend: support('light'),
-  ward: support('light'),
-  chains: support('light'),
-  sanctum: support('light'),
+  mend: spell('light'),
+  ward: spell('light'),
+  chains: spell('light'),
+  sanctum: spell('light'),
   purple: spell('void'),
   gravity: spell('void'),
   zoltraak: spell('void'),
@@ -150,7 +148,6 @@ export type Usability = { ok: true } | { ok: false; need: string };
 const OK: Usability = { ok: true };
 const NEEDS_BLADE: Usability = { ok: false, need: 'Needs a blade' };
 const NEEDS_CASTER: Usability = { ok: false, need: 'Needs a staff, wand or bare hands' };
-const NEEDS_CASTER_OR_BOW: Usability = { ok: false, need: 'Needs a staff, wand, bow or bare hands' };
 const NEEDS_SCHOOL = Object.fromEntries(
   SCHOOLS.map((school) => [school, { ok: false, need: `Needs ${SCHOOL_NAMES[school]} attunement` }]),
 ) as Record<School, Usability>;
@@ -160,12 +157,16 @@ function weaponNeed(art: SpellId, family: WeaponFamily): Usability {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return OK;
   if (need.kind === 'blade') return FAMILY[family].blade ? OK : NEEDS_BLADE;
-  if (FAMILY[family].casting || (need.bow && family === 'bow')) return OK;
-  return need.bow ? NEEDS_CASTER_OR_BOW : NEEDS_CASTER;
+  return FAMILY[family].casting ? OK : NEEDS_CASTER;
 }
 
 export function weaponAllows(art: SpellId, family: WeaponFamily): boolean {
   return weaponNeed(art, family).ok;
+}
+
+/** #85: the bow is a second weapon with its shot and nothing else. */
+export function hasArts(family: WeaponFamily): boolean {
+  return FAMILY[family].blade || FAMILY[family].casting;
 }
 
 /** Results are shared constants: the HUD asks every frame. */
@@ -199,7 +200,7 @@ export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
   staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'purple', 'thunder', 'nova'] },
   wand: { icon: 'w-wand', line: 'Quick bolts, cast light and precise.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },
   runehands: { icon: 'w-runehands', line: 'No weapon: runes by hand, magic up close.', opens: ['rasengan', 'gravity', 'bastion', 'nova'] },
-  bow: { icon: 'w-bow', line: 'Longest range. Binds, chills and shields.', opens: ['nova', 'chains', 'ward', 'mend'] },
+  bow: { icon: 'w-bow', line: 'A second weapon: one clean shot from far off.', opens: [] },
 };
 
 export const MASTERY_MAX = 20;

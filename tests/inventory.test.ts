@@ -119,6 +119,7 @@ describe('backpack (#58)', () => {
 
   it('equip from the bag swaps into the same slot; a full bag keeps auto-equip overflow out', () => {
     const pilgrim = new Pilgrim(null, 'mage');
+    pilgrim.bag.length = 0; // past the bow every journey carries (#85)
     pilgrim.autoEquip = false;
     const staff = { ...createItem({ slot: 'weapon', family: 'staff', minRarity: 'legendary', level: 9 }), mastery: 1 };
     expect(pilgrim.addItem(staff).action).toBe('stored');
@@ -141,6 +142,7 @@ describe('backpack (#58)', () => {
 
   it('a draught restores Vitality and Focus and refuses when already whole', () => {
     const pilgrim = new Pilgrim(null, 'mage');
+    pilgrim.bag.length = 0; // past the bow every journey carries (#85)
     pilgrim.addConsumable('draught', 2);
     const uid = pilgrim.bag[0].uid;
     expect(pilgrim.useFromBag(uid)).toBeNull();

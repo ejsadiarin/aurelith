@@ -7569,7 +7569,7 @@ button.bag-cell:hover,
 .class-hint { color: rgba(220, 212, 192, 0.7); }
 .class-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-top: 18px;
 }
@@ -7924,3 +7924,12 @@ button.bag-cell:hover,
 .class-select .sandbox-copy small,
 .class-select .class-hint { font-size: 12px; }
 .class-select .sandbox-copy small { color: rgba(220, 212, 192, 0.75); }
+
+/* ---- #85 The bow: its shot and nothing else ------------------------------- */
+.shot-only .mythic-bar,
+.shot-only .buff-slot,
+.shot-only .basic-slot + .hotbar-divider,
+.shot-only #hud-resonance,
+.shot-only #hud-resonance-key,
+.shot-only .footer-ultimate { display: none; }
+.lo-shot { margin: 8px 0 0; font: italic 17px/1.45 var(--prose); color: var(--parchment); }

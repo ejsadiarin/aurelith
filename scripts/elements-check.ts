@@ -144,7 +144,7 @@ async function main(): Promise<void> {
     if (want('steam')) {
       await reset();
       const id = await spawn('sentinel', 0, 22);
-      await run(`__a.builds.wield('staff'); __a.cast('starfall', { target: { x: 0, z: 22 } })`);
+      await run(`(__a.builds.wield('staff'), __a.cast('starfall', { target: { x: 0, z: 22 } }))`);
       await step(130, false);
       await step(2);
       const lit = await statusOf(id);
@@ -169,7 +169,7 @@ async function main(): Promise<void> {
       await run(`__a.elements.paint('solar', 0, 22, 2.5)`);
       await run(`__a.elements.status(${pair[0]}, 'burning')`);
       const cells = (await state()).cells;
-      await run(`__a.builds.wield('staff'); __a.cast('rasengan', { target: { x: 0, z: 22 }, charge: 0.2 })`);
+      await run(`(__a.builds.wield('staff'), __a.cast('rasengan', { target: { x: 0, z: 22 }, charge: 0.2 }))`);
       await step(40);
       const s3 = await state();
       check((s3.reactions.spread ?? 0) >= 1 && s3.cells > cells && Boolean((await statusOf(pair[1])).burning), `Rasengan’s wind spreads it: ${cells} → ${s3.cells} m² and to the dummy beside it`, `spread: ${JSON.stringify(s3.reactions)}, ${cells} → ${s3.cells} m², neighbour ${JSON.stringify(await statusOf(pair[1]))}`);
@@ -198,7 +198,7 @@ async function main(): Promise<void> {
       await run(`(async () => { __a.elements.paint('tide', 0, 28, 6); __a.elements.status(${id}, 'soaked'); await __a.step(4); })()`);
       await step(3);
       await shot('soaked');
-      await run(`__a.builds.wield('staff'); __a.cast('nova')`);
+      await run(`(__a.builds.wield('staff'), __a.cast('nova'))`);
       await clip('freeze', 42);
       const s1 = await state();
       const me = s1.enemies.find((e) => e.id === id)!;

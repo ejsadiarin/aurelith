@@ -209,6 +209,8 @@ export class Pilgrim {
         this.enterSandbox();
       } else {
         this.addStartingSkills();
+        // #85: every journey carries a plain bow as a second weapon.
+        if (this.family !== 'bow') addGear(this.bag, starterEquipment('bow').weapon!);
         this.recompute(true);
         this.hp = this.stats.maxHp;
         this.mana = this.stats.maxMana;
@@ -882,6 +884,7 @@ export class Pilgrim {
     // v8 (#58) `bag`; older saves only had the gear `inventory` (migrateSave converts it too).
     this.bag = sanitizeBag(Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory), BAG_CAPACITY + 2);
 
+    if (!weaponAllows(this.ultimate, this.family)) this.ultimate = defaultUltimate(this.family);
     this.recompute(true);
     this.hp = this.stats.maxHp;
     this.mana = this.stats.maxMana;
@@ -1049,7 +1052,12 @@ function migrateToBuilds(save: SaveData, loadout: LoadoutSlot[], ultimate: Ultim
     items.weapon = 'spare-longsword';
     builds[1] = { items, loadout };
   }
-  return { classId, equipped, bag, mastery: {}, familyLoadouts: {}, builds, activeBuild: 0 };
+  // #85: a bow casts nothing, so the weapon packed for its arts remembers their keys.
+  const familyLoadouts: Partial<Record<WeaponFamily, LoadoutSlot[]>> = {};
+  if (family === 'bow') {
+    for (const entry of bag) if (entry.kind === 'gear' && entry.item.id.startsWith('spare-')) familyLoadouts[entry.item.family!] = [...loadout];
+  }
+  return { classId, equipped, bag, mastery: {}, familyLoadouts, builds, activeBuild: 0 };
 }
 
 /** Bring an older save up to the current version (null if unknown). */

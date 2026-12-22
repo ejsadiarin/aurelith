@@ -3,7 +3,7 @@
  * keys, then the skills this weapon can use; the rest folded away under
  * "Needs another weapon". Pick a skill and a key, or drag it there.
  */
-import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, requirementLabel, weaponAllows, type WeaponFamily } from '../game/builds';
+import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, hasArts, requirementLabel, weaponAllows, type WeaponFamily } from '../game/builds';
 import { SPELLS } from '../game/content';
 import { LOADOUT_ARTS, SKILL_SLOTS, SLOT_CATEGORY, ULTIMATES, fitsSlot, isLoadoutArt, isUltimate, type LoadoutArt, type UltimateId } from '../game/loadout';
 import type { Pilgrim } from '../game/Pilgrim';
@@ -27,7 +27,7 @@ const icon = (glyph: string): string => `<svg aria-hidden="true"><use href="#${g
 function weaponGroup(art: SpellId): string {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'blade') return 'Take up a blade';
-  return need.kind === 'spell' && need.bow ? 'A staff, wand, bow or bare hands' : 'A staff, wand or bare hands';
+  return 'A staff, wand or bare hands';
 }
 
 export class LoadoutView {
@@ -98,6 +98,21 @@ export class LoadoutView {
   render(pilgrim: Pilgrim): void {
     this.pilgrim = pilgrim;
     const family = pilgrim.family;
+    const held = `
+      <div class="lo-held">
+        <span class="lo-held-icon">${weaponIcon(family)}</span>
+        <div>
+          <h3>${FAMILY[family].name}</h3>
+          <p>${WEAPON_INFO[family].line}</p>
+        </div>
+      </div>
+      ${weaponRow(pilgrim)}`;
+    if (!hasArts(family)) {
+      this.pick = null;
+      this.body.innerHTML = `${held}
+      <p class="lo-shot">The bow has only its shot: no skills, buffs or Ultimate. Take up another weapon for those.</p>`;
+      return;
+    }
     if (this.pick && !weaponAllows(this.pick, family)) this.pick = null;
     const usable = LOADOUT_ARTS.filter((art) => weaponAllows(art, family));
     const others = [...LOADOUT_ARTS, ...ULTIMATES].filter((art) => !weaponAllows(art, family));
@@ -106,15 +121,7 @@ export class LoadoutView {
     const groups = new Map<string, SpellId[]>();
     for (const art of others) groups.set(weaponGroup(art), [...(groups.get(weaponGroup(art)) ?? []), art]);
     const scroll = this.body.scrollTop;
-    this.body.innerHTML = `
-      <div class="lo-held">
-        <span class="lo-held-icon">${weaponIcon(family)}</span>
-        <div>
-          <h3>${FAMILY[family].name}</h3>
-          <p>${WEAPON_INFO[family].line}</p>
-        </div>
-      </div>
-      ${weaponRow(pilgrim)}
+    this.body.innerHTML = `${held}
       <h4 class="lo-label">Your keys <small>${this.pick ? `Now pick a ${SLOT_CATEGORY[this.pick]} key for ${SPELLS[this.pick].name}.` : 'Pick a skill below, then a key. Or drag it there.'}</small></h4>
       <div class="lo-slots">${pilgrim.loadout.slice(0, SKILL_SLOTS).map((_, i) => this.slot(pilgrim, i)).join('')}</div>
       <div class="lo-slots lo-second">

@@ -386,7 +386,7 @@ const STARTER_RAIMENT: Record<WeaponFamily, { weight: ArmourWeight; schools: Sch
   staff: { weight: 'light', schools: ['solar', 'frost', 'storm'] },
   wand: { weight: 'light', schools: ['solar', 'frost', 'storm'] },
   runehands: { weight: 'light', schools: ['solar', 'frost', 'storm'] },
-  bow: { weight: 'light', schools: ['frost', 'light'] },
+  bow: { weight: 'light', schools: [] },
 };
 
 /** A starting outfit: by weapon, or by one of the three old kits (`?class=`, old saves). Runehands carry nothing. */

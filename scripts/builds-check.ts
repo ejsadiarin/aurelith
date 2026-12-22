@@ -1,13 +1,13 @@
 /**
  * Builds check (#80, #85), production preview, real keys and clicks:
  *  - a v9 save written to localStorage loads through Continue with nothing lost
- *  - the start screen offers nine weapons; `?weapon=`, `?class=` and `__a.start` pick one
+ *  - the start screen offers eight weapons (every journey carries a bow; it has only its shot); `?weapon=`, `?class=` and `__a.start` pick one
  *  - no class or path wording in the title, start screen, HUD, journal, Training panel, loadout or backpack
  *  - landed hits earn mastery, a one-school robe focuses, each family keeps its arts
  *  - H swaps two builds, but not within 5 s of a fight; a full bag refuses two hands
  *  - the held weapon decides the arts in a journey, the sandbox and the Training Grounds: a staff
  *    refuses blade arts and a katana spells (slot and cast), while the sandbox attunes every element
- *  - every weapon takes up a bar of usable arts, from the Loadout tab's weapon row
+ *  - every weapon but the bow takes up a bar of usable arts; the bow shows only its shot and the evade
  *  - a two-handed weapon puts the off-hand back in the bag
  *  - shots at 1280×800 and 390×844 → docs/shots/85/
  *
@@ -341,15 +341,31 @@ async function main(): Promise<void> {
       const held = s.loadout.filter((art) => art !== null);
       const bad = held.filter((art) => s.needs[art!] !== null);
       const chips = await yard.$$eval('.spell-slot[data-slot]', (els) => els.map((el) => (el as HTMLElement).dataset.spell || null));
-      if (s.family !== family || held.length < 4 || bad.length || chips.join() !== s.loadout.join()) bare.push(`${family} (${s.family}): ${s.loadout.join(',')} · unusable ${bad.join(',')}`);
+      if (s.family !== family || (family === 'bow' ? held.length !== 0 : held.length < 4) || bad.length || chips.join() !== s.loadout.join()) bare.push(`${family} (${s.family}): ${s.loadout.join(',')} · unusable ${bad.join(',')}`);
       for (const art of held) if (!(await casts(yard, art!))) bare.push(`${family}: ${art} did not cast`);
       await debug(yard, `(async () => { if (__a.state().tidal > 0) __a.cast('breath'); __a.training.reset(); await __a.step(60, { render: false }); })()`);
     }
     check(bare.length === 0, `Training Grounds: all ${FAMILIES.length} weapons take up usable arts on their keys`, bare.join(' | '));
-    await debug(yard, `__a.builds.wield('bow')`);
+    await debug(yard, `__a.builds.wield('katana')`);
     await step(yard, 2);
-    await press(yard, 'r');
-    check((await build(yard)).loadout[2] === null, 'an empty slot stays empty and its key does nothing');
+    await press(yard, 'f');
+    check((await build(yard)).loadout[3] === null, 'an empty slot stays empty and its key does nothing');
+
+    /* ---- the bow: its shot, and nothing else ----------------------------- */
+    await debug(yard, `__a.builds.wield('bow')`);
+    await step(yard, 4);
+    const bowArts: string[] = [];
+    for (const art of Object.keys((await build(yard)).cooldowns)) {
+      if (art !== 'bolt' && art !== 'step' && (await casts(yard, art))) bowArts.push(art);
+    }
+    check(bowArts.length === 0, 'bow: no skill, buff or ultimate casts', bowArts.join(', '));
+    check(await casts(yard, 'bolt'), 'bow: the basic shot looses');
+    const shown = await yard.$$eval('.hotbar-wrap .spell-slot', (els) => els.filter((el) => el.getClientRects().length > 0).map((el) => (el as HTMLElement).dataset.spell ?? el.id));
+    check(shown.join() === 'bolt,btn-jump,btn-dash', 'bow: the HUD shows the basic attack, jump and evade', shown.join());
+    await openLoadout(yard);
+    const page85 = await yard.locator('#loadout-body').innerText();
+    check(/only its shot/i.test(page85) && (await yard.locator('[data-loadout-slot], [data-loadout-art]').count()) === 0, 'bow: the Loadout tab says so, with no empty rows', page85.replace(/\n/g, ' '));
+    await press(yard, 'Escape');
     await yard.close();
     }
 
@@ -376,12 +392,14 @@ async function main(): Promise<void> {
     await title.locator('#btn-begin').click({ timeout: 180_000 });
     await title.waitForTimeout(900);
     const offered = await title.$$eval('.weapon-card', (els) => els.map((el) => (el as HTMLElement).dataset.weapon));
-    check(offered.join() === FAMILIES.join(), 'the start screen offers the nine weapons', offered.join());
+    check(offered.join() === FAMILIES.filter((f) => f !== 'bow').join(), 'the start screen offers eight weapons, not the bow', offered.join());
     await noClassWords(title, 'start screen');
     await title.locator('.weapon-card[data-weapon="greataxe"]').click();
     await waitForPlaying(title, { timeout: 180_000 });
     const s = await build(title);
     check(s.family === 'greataxe' && !s.sandbox && s.equipped.weapon?.rarity === 'common' && s.loadout[0] === 'cleave', 'a journey starts with a common greataxe and its arts', `${s.family} ${s.equipped.weapon?.rarity} ${s.loadout.join(',')}`);
+    const bows = s.bag.filter((it) => it.family === 'bow');
+    check(bows.length === 1 && bows[0].rarity === 'common', 'the journey carries a common bow in the backpack', JSON.stringify(bows));
     await title.close();
     }
 
@@ -404,6 +422,7 @@ async function main(): Promise<void> {
           await shot(view, `loadout-${family}-${tag}`);
         }
         await press(view, 'Escape');
+        await shot(view, `hud-bow-${tag}`);
         await debug(view, `__a.builds.wield('longsword')`);
         await press(view, 'b');
         await view.locator('.armoury summary').click();

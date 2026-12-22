@@ -159,7 +159,7 @@ const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
   staff: bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend']),
   wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'legion'], ['ward', 'mend']),
   runehands: bar(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend']),
-  bow: bar(['nova', 'chains'], ['ward', 'mend']),
+  bow: bar([], []),
 };
 
 export function defaultLoadout(family: WeaponFamily): LoadoutSlot[] {
