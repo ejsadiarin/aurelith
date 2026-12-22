@@ -559,12 +559,26 @@ export class ElementSystem {
     this.contactTimer -= worldDt;
     const contact = this.contactTimer <= 0;
     if (contact) this.contactTimer += ELEMENT_TUNING.contactEvery;
+    if (contact && this.cover.activeCount > 0) this.settleCover();
     this.standIn.beginFrozen();
     for (const enemy of this.host.enemies.all) if (enemy.alive) this.updateEnemy(enemy, worldDt, contact);
     this.standIn.endFrozen();
     this.updateHero(dt, contact);
     this.surfaces.flushDirty(this.flush);
     this.standIn.update(dt, elapsed);
+  }
+
+  /** Blocks follow ground that was dug from under them. */
+  private settleCover(): void {
+    for (const c of this.cover.covers) {
+      if (!c.active) continue;
+      for (let i = 0; i < c.used; i++) {
+        const s = c.segments[i];
+        if (!s.standing) continue;
+        const ground = this.host.heightAt(s.x, s.z);
+        if (ground < s.y - 0.12) this.bodies.reseat(c, s, ground);
+      }
+    }
   }
 
   private updateEnemy(enemy: Enemy, dt: number, contact: boolean): void {

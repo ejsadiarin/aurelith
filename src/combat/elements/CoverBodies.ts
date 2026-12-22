@@ -93,6 +93,36 @@ export class CoverBodies {
     return out.compose(_p, _q, _s);
   }
 
+  /** The ground under a block was dug away: it settles onto what is left. */
+  reseat(cover: Cover, s: CoverSegment, y: number): void {
+    const block = this.blocks[s.index];
+    if (!block.up || !block.physics) return;
+    s.y = y;
+    this.drop(block);
+    block.collider = block.physics.addHull(this.hull(cover.kind, s), LAYER.MEMBER);
+    const entry = block.sources.get(this.world.slices());
+    if (entry) entry.source.baseY = y;
+    this.moving = true;
+  }
+
+  private hull(kind: CoverKind, s: CoverSegment): Float32Array {
+    const points = new Float32Array(24);
+    let o = 0;
+    // Ice is narrower at the tip.
+    const tip = kind === 'ice' ? 0.25 : 1;
+    for (const y of [s.y - ROOT, s.y + s.height]) {
+      const k = y > s.y ? tip : 1;
+      for (const u of [-1, 1]) {
+        for (const w of [-1, 1]) {
+          points[o++] = s.x + (s.cos * u * s.halfWidth + s.sin * w * s.halfThick) * k;
+          points[o++] = y;
+          points[o++] = s.z + (-s.sin * u * s.halfWidth + s.cos * w * s.halfThick) * k;
+        }
+      }
+    }
+    return points;
+  }
+
   raise(cover: Cover): void {
     const physics = this.world.physics();
     const slices = this.world.slices();
@@ -103,21 +133,7 @@ export class CoverBodies {
       block.up = true;
       block.leaving = false;
       block.physics = physics;
-      const points = new Float32Array(24);
-      let o = 0;
-      // Ice is narrower at the tip.
-      const tip = cover.kind === 'ice' ? 0.25 : 1;
-      for (const y of [s.y - ROOT, s.y + s.height]) {
-        const k = y > s.y ? tip : 1;
-        for (const u of [-1, 1]) {
-          for (const w of [-1, 1]) {
-            points[o++] = s.x + (s.cos * u * s.halfWidth + s.sin * w * s.halfThick) * k;
-            points[o++] = y;
-            points[o++] = s.z + (-s.sin * u * s.halfWidth + s.cos * w * s.halfThick) * k;
-          }
-        }
-      }
-      block.collider = physics.addHull(points, LAYER.MEMBER);
+      block.collider = physics.addHull(this.hull(cover.kind, s), LAYER.MEMBER);
       const { index, source } = this.sourceFor(block, s, cover.kind, slices);
       source.x = s.x;
       source.z = s.z;

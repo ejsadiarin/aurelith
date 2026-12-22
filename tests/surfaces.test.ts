@@ -112,6 +112,19 @@ describe('SurfaceField', () => {
     expect(f.patchCount).toBe(0);
   });
 
+  it('a line is one patch, and a second line is another', () => {
+    const f = new SurfaceField(rock);
+    f.paintLine('tide', 0, 0, 0, 30, 1.2, 1, hero);
+    expect(f.patchCount).toBe(1);
+    expect(f.patchInfo()[0].z).toBeCloseTo(15);
+    f.paintLine('solar', 10, 0, 10, 30, 1.2, 1, hero);
+    f.paintLine('void', 40, 0, 40, 30, 1.2, 1, hero);
+    expect(f.patchCount).toBe(2);
+    expect(f.paintLine('frost', 0, 0, 0, 30, 1.2, 1, hero).reaction).toBe('freeze');
+    run(f, 20);
+    expect(f.patchCount).toBe(0);
+  });
+
   it('tells the view which tiles changed, once, and nothing while still', () => {
     const f = new SurfaceField(rock);
     f.paint('tide', 0, 0, 2, 1, hero);

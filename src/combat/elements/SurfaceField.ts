@@ -129,6 +129,9 @@ export class SurfaceField implements SurfaceSampler {
   private readonly patchOf = new Int32Array(SURFACE.maxCells);
   private readonly patches: Patch[] = [];
   private nextPatch = 1;
+  /** A line is one patch, however many discs it takes to paint. */
+  private inLine = false;
+  private linePatch: Patch | null = null;
   private acc = 0;
   private readonly dirty = new Int32Array(MAX_DIRTY * 2);
   private dirtyCount = 0;
@@ -190,6 +193,8 @@ export class SurfaceField implements SurfaceSampler {
     let rz = (az + bz) / 2;
     let rr = radius;
     let most = 0;
+    this.inLine = true;
+    this.linePatch = null;
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       const r = this.paint(element, ax + (bx - ax) * t, az + (bz - az) * t, radius, strength, by);
@@ -207,6 +212,14 @@ export class SurfaceField implements SurfaceSampler {
         rz = r.z;
         rr = r.radius;
       }
+    }
+    this.inLine = false;
+    const line = this.linePatch as Patch | null;
+    if (line) {
+      line.x = (ax + bx) / 2;
+      line.z = (az + bz) / 2;
+      line.radius = Math.min(16, length / 2 + radius);
+      if (line.cells === 0) this.dropPatch(line);
     }
     const r = this.result;
     r.painted = painted;
@@ -459,7 +472,9 @@ export class SurfaceField implements SurfaceSampler {
   /* Patches ------------------------------------------------------------ */
 
   private patchFor(kind: SurfaceKind, x: number, z: number, radius: number, team: TeamId): Patch {
+    if (this.inLine && this.linePatch?.kind === kind) return this.linePatch;
     for (const p of this.patches) {
+      if (this.inLine) break; // A line keeps its own patch.
       if (p.kind !== kind || p.team !== team || Math.hypot(p.x - x, p.z - z) > Math.max(p.radius, radius)) continue;
       p.radius = Math.min(16, Math.max(p.radius, radius, Math.hypot(p.x - x, p.z - z) + radius * 0.5));
       return p;
@@ -476,6 +491,7 @@ export class SurfaceField implements SurfaceSampler {
     }
     const patch: Patch = { id: this.nextPatch++, kind, x, z, radius, cells: 0, team };
     this.patches.push(patch);
+    if (this.inLine) this.linePatch = patch;
     return patch;
   }
 
@@ -492,6 +508,7 @@ export class SurfaceField implements SurfaceSampler {
   }
 
   private dropPatch(patch: Patch): void {
+    if (this.inLine) return;
     const k = this.patches.indexOf(patch);
     if (k >= 0) this.patches.splice(k, 1);
   }

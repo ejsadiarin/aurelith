@@ -385,7 +385,8 @@ export class UltimateArts extends ControlArts {
   /** Inside the dome every art finds its mark: aims snap to the nearest Hollow inside. */
   protected override getAimTarget(spell: Exclude<SpellId, 'bolt'>, maxRange = 22): THREE.Vector3 {
     const point = super.getAimTarget(spell, maxRange);
-    return this.domainSnap(point);
+    // #77: a wall goes where it was aimed, not onto a Hollow.
+    return spell === 'bastion' ? point : this.domainSnap(point);
   }
 
   private domainSnap(point: THREE.Vector3): THREE.Vector3 {
