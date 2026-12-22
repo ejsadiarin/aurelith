@@ -13,7 +13,7 @@ import { AnimGraph, type GraphInput } from './AnimGraph';
 import { FootIk, type GroundSampler } from './FootIk';
 import type { HeroMaterials } from './heroMaterials';
 import { UprightHold } from './UprightHold';
-import { TwoHandHold } from './TwoHandHold';
+import { WeaponPose, type SwingState } from './WeaponPose';
 import { buildArms, showArms, type Arms } from './procedural/Arms';
 import { buildClassKits, type ClassKits, type KitContext } from './procedural/Gear';
 import { SpringCloth } from './procedural/Cape';
@@ -60,6 +60,8 @@ export interface RigInput extends GraphInput {
   charge?: number;
   /** Air acting on hair and cloth: wind minus body velocity, scaled (m/s², world). */
   airflow: THREE.Vector3;
+  /** #89: the weapon's own choreography, while a basic attack plays. */
+  swing?: SwingState | null;
   /** What the hero is doing, for a face that can show it (#75). */
   mood?: 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory';
 }
@@ -79,6 +81,8 @@ export interface HeroBody {
   readonly palm: THREE.Object3D;
   /** The held weapon's tip (smears). */
   readonly tip: THREE.Object3D | null;
+  /** The left blade's tip, for a pair (#89). */
+  readonly offTip: THREE.Object3D | null;
   /** Spring-bone cost of the last frame, ms. */
   readonly springMs: number;
   /** Expressions, on the rigs that have a face to move (debug API). */
@@ -112,7 +116,7 @@ export class HeroRig implements HeroBody {
   private classId: ClassId = 'mage';
   private readonly arms: Arms;
   private readonly upright = new UprightHold();
-  private readonly twoHand: TwoHandHold;
+  private readonly weaponPose: WeaponPose;
   private family: WeaponFamily = 'staff';
 
   constructor(
@@ -142,7 +146,7 @@ export class HeroRig implements HeroBody {
     const context: KitContext = { hero, bones: this.bones, mats, model: this.model };
     this.kits = buildClassKits(context);
     this.arms = buildArms(context);
-    this.twoHand = new TwoHandHold(context);
+    this.weaponPose = new WeaponPose(context);
     this.palm = this.kits.palm;
     const colliders = this.buildColliders();
     for (const id of ['mage', 'warrior', 'ranger'] as const) {
@@ -202,14 +206,17 @@ export class HeroRig implements HeroBody {
   }
 
   update(dt: number, input: RigInput): void {
+    const swing = input.swing ?? null;
+    this.graph.shapeHands(this.weaponPose.shape('r', swing), this.weaponPose.shape('l', swing));
     this.graph.update(dt, input);
+    this.weaponPose.body(dt, swing, this.graph, this.root);
     this.footIk.update(dt, {
       weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
     const arm = this.arms.families[this.family];
-    this.twoHand.update(dt, arm.twoHand, this.graph, input.speed, this.root);
-    this.upright.update(dt, arm, this.graph, this.root, this.twoHand.weight);
+    this.weaponPose.arms(dt, arm.twoHand, swing, this.graph, input.speed, this.root);
+    this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     const springs = this.classSprings[this.classId];
     // One world-matrix refresh for the posed skeleton; the springs walk their
     // chains from here without recursive updates (parents first: the root moved).
@@ -223,6 +230,7 @@ export class HeroRig implements HeroBody {
 
   /** Snap hair and cloth back onto the pose (teleport, respawn). */
   resetSprings(): void {
+    this.weaponPose.reset();
     this.model.updateMatrixWorld(true);
     this.hairSprings.reset();
     this.classSprings[this.classId].reset();
@@ -282,6 +290,10 @@ export class HeroRig implements HeroBody {
 
   get tip(): THREE.Object3D | null {
     return this.arms.families[this.family].tip;
+  }
+
+  get offTip(): THREE.Object3D | null {
+    return this.arms.families[this.family].offTip ?? null;
   }
 
   setGround(sampler: GroundSampler | null): void {

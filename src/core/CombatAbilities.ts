@@ -7,7 +7,7 @@ import { LAYER } from '../physics/Physics';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { Mage } from '../visuals/Mage';
-import type { ActionId } from '../combat/abilityAnims';
+import { attackName, type ActionId } from '../combat/abilityAnims';
 import type { ActionAnim } from '../combat/AnimEvents';
 import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
@@ -51,6 +51,16 @@ const CLEAVE_REACH = 160;
 /** Charged Zoltraak travel, shared with its skill-shot preview (#31). */
 const ZOLTRAAK_SHAPE = AIM_SHAPES.zoltraak.shape;
 const ZOLTRAAK_LONG = ZOLTRAAK_SHAPE.kind === 'line' ? (ZOLTRAAK_SHAPE.chargedLength ?? 82) : 82;
+
+/** Half width of a spear thrust's hit line (m), before the target's own radius. */
+const THRUST_HALF_WIDTH = 0.7;
+
+/** The tilt of the cuts a swing leaves in the air; a crossed pair leaves two. */
+function slashRolls(anim: ActionAnim): number[] | undefined {
+  const { swing } = anim;
+  if (!swing || swing.roll === undefined) return undefined;
+  return swing.trail === 'both' ? [swing.roll, Math.PI - swing.roll] : [swing.roll];
+}
 
 /**
  * Basic attacks, spell dispatch, charge arts, Cleave, wards and delayed hit resolution.
@@ -111,6 +121,8 @@ export class CombatAbilities extends ElementalCombat {
     });
 
     const family = this.pilgrim.family;
+    const aimed = target.pos.clone();
+    aimed.y += target.model.height * 0.55;
     if (cls.basicKind === 'cleave') {
       this.castKind = 'bolt';
       this.castTimer = 0.34;
@@ -119,7 +131,11 @@ export class CombatAbilities extends ElementalCombat {
         if (!this.pilgrim) return;
         // The swing covers the weapon's reach: the longsword's 2 m ahead, 2.8 m round.
         const reach = cls.basicRange / 4.8;
-        this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2 * reach);
+        if (swung.swing?.thrust) {
+          this.thrust(facing, distance, cls, rawDamage, target.pos.y + target.model.height * 0.5);
+          return;
+        }
+        this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2 * Math.min(reach, 1.2), slashRolls(swung));
         this.audio.impact(heavy);
         const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
         const center = this.playerPos.clone().addScaledVector(forward, 2.0 * reach);
@@ -134,11 +150,13 @@ export class CombatAbilities extends ElementalCombat {
           color: cls.basicColor,
           heavy: false,
           weight: heavy ? 'heavy' : 'light',
+          // The spear's long sweep lands past the spared footing: it would dig a pit under the enemy.
+          craterRadius: family === 'spear' ? 0 : undefined,
           // #66: swung again and again from one spot, it must not dig the hero's footing away.
           spareCaster: true,
         });
-      });
-      this.lastSwing = swung.clip;
+      }, aimed);
+      this.lastSwing = attackName(swung);
       return true;
     }
 
@@ -152,7 +170,7 @@ export class CombatAbilities extends ElementalCombat {
         target.pos.y + target.model.height * (cls.basicKind === 'arrow' ? 0.62 : 0.55),
         target.pos.z,
       );
-      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : spec.hand ? 0.8 : 1);
+      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : family === 'staff' ? 1 : 0.8);
       this.audio.cast('bolt');
       const rolled = this.rollDamage(rawDamage, 0);
       const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
@@ -169,17 +187,47 @@ export class CombatAbilities extends ElementalCombat {
         enemy: target,
         crit: rolled.crit,
       });
-    });
-    this.lastSwing = spec.clip;
+    }, aimed);
+    this.lastSwing = attackName(spec);
     return true;
   }
 
-  /** #86: wand and rune shots leave from the hand of that swing; staff and bow from their focus. */
+  /** #89: a spear's thrust strikes a long narrow line, as far as its range. */
+  private thrust(facing: number, distance: number, cls: HeroClassDefinition, damage: number, height: number): void {
+    const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
+    const from = this.playerPos.clone();
+    const to = from.clone().addScaledVector(forward, cls.basicRange);
+    const center = from.clone().addScaledVector(forward, distance);
+    center.y = height;
+    const point = this.mage.rig?.tip?.getWorldPosition(new THREE.Vector3()) ?? from.clone().setY(from.y + 1.2);
+    this.vfx.meleeThrust(point, to.clone().setY(height), cls.basicColor);
+    this.audio.impact(false);
+    this.strikeQueue.push({
+      source: 'basic',
+      timer: 0.02,
+      kind: 'area',
+      center,
+      radius: 1.1,
+      line: { from, to, width: THRUST_HALF_WIDTH },
+      baseDamage: damage,
+      color: cls.basicColor,
+      heavy: false,
+      weight: 'light',
+      // A point goes through; it doesn't dig.
+      craterRadius: 0,
+      spareCaster: true,
+    });
+  }
+
+  /** #86, #89: rune shots leave from the hand (or both) of that gesture; staff, wand and bow from their focus. */
   private shotOrigin(spec: ActionAnim): THREE.Vector3 {
     this.mage.root.updateMatrixWorld(true);
-    const hand = spec.hand ? this.mage.rig?.bones.get(spec.hand === 'l' ? 'hand_l' : 'hand_r') : undefined;
+    const bones = this.mage.rig?.bones;
+    const hand = spec.hand ? bones?.get(spec.hand === 'l' ? 'hand_l' : 'hand_r') : undefined;
     if (!hand) return this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
     const at = hand.getWorldPosition(new THREE.Vector3());
+    const other = spec.hand === 'both' ? bones?.get('hand_l') : undefined;
+    if (other) at.lerp(other.getWorldPosition(new THREE.Vector3()), 0.5);
     // Just past the fingers, toward where the hero faces.
     at.x += Math.sin(this.playerFacing) * 0.18;
     at.z += Math.cos(this.playerFacing) * 0.18;
@@ -208,7 +256,7 @@ export class CombatAbilities extends ElementalCombat {
       }
       const finisher = streak.n >= 3;
       if (finisher) streak.n = 0;
-      this.performAbility('basic', () => {
+      const swung = this.performAbility('basic', () => {
         if (!this.pilgrim) return;
         if (finisher) {
           const sx = Math.cos(facing) * (target.radius + 1);
@@ -222,7 +270,11 @@ export class CombatAbilities extends ElementalCombat {
             this.playerPos,
           );
         }
-        this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2);
+        if (swung.swing?.thrust) {
+          const from = this.playerPos.clone().setY(this.playerPos.y + 1.2);
+          const to = new THREE.Vector3(target.x, groundY + target.height * 0.4, target.z);
+          this.vfx.meleeThrust(from, to, cls.basicColor);
+        } else this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2, slashRolls(swung));
         this.audio.impact(false);
         this.strikeQueue.push({
           source: 'basic',
@@ -380,7 +432,9 @@ export class CombatAbilities extends ElementalCombat {
           this.vfx.nova(strike.center, strike.color, strike.radius * 1.08);
         }
         this.vfx.impact(strike.center, strike.color, Math.max(0.7, strike.radius * 0.5));
-        const targets = this.enemies.enemiesInRadius(strike.center, strike.radius);
+        const targets = strike.line
+          ? this.enemies.enemiesAlongLine(strike.line.from, strike.line.to, strike.line.width)
+          : this.enemies.enemiesInRadius(strike.center, strike.radius);
         if (strike.source) this.elements.blast(strike.source, strike.center, strike.radius, strike.charge);
         let killedAny = false;
         for (const enemy of targets) {
@@ -476,13 +530,13 @@ export class CombatAbilities extends ElementalCombat {
    * gameplay (VFX, sound, damage) on the animation's release marker. Skipped
    * if the run ended or the pilgrim fell in the meantime.
    */
-  protected performAbility(id: ActionId, release: () => void): ActionAnim {
+  protected performAbility(id: ActionId, release: () => void, at?: THREE.Vector3): ActionAnim {
     return this.mage.perform(id, {
       release: () => {
         if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
         release();
       },
-    });
+    }, at);
   }
 
   protected castFromUI(spell: SpellId): void {

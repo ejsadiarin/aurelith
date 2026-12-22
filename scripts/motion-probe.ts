@@ -18,7 +18,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
-import { ACTION_ANIMS, BASIC_ANIMS } from '../src/combat/abilityAnims';
+import { ACTION_ANIMS } from '../src/combat/abilityAnims';
 import { FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../src/game/builds';
 import type { MotionSample } from '../src/debug/MotionProbe';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
@@ -465,8 +465,11 @@ const LIMITS: Record<string, Partial<typeof LIMIT>> = {
 /** Degrees the locked hero may look past its target, on average. */
 const FACING = 10;
 
+/** The quickest basic windup when the limits were set (#86): kept, so retiming a weapon can't move what is judged. */
+const BASIC_WINDUP = 0.09;
+
 const windupOf = (id: string): number => {
-  if (id === 'basic') return Math.min(...Object.values(BASIC_ANIMS).flat().map((a) => a.windup));
+  if (id === 'basic') return BASIC_WINDUP;
   return (ACTION_ANIMS as Record<string, { windup: number }>)[id]?.windup ?? Infinity;
 };
 

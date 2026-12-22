@@ -17,7 +17,7 @@ import { FootIk, type GroundSampler } from '../hero/FootIk';
 import { KIT_WEAPON, type HeroBody, type RigInput } from '../hero/HeroRig';
 import type { WeaponFamily } from '../../game/builds';
 import { buildArms, showArms, type Arms } from '../hero/procedural/Arms';
-import { TwoHandHold } from '../hero/TwoHandHold';
+import { WeaponPose } from '../hero/WeaponPose';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import type { KitContext } from '../hero/procedural/Gear';
 import { UprightHold } from '../hero/UprightHold';
@@ -54,7 +54,7 @@ export class VrmHeroRig implements HeroBody {
   private readonly springs: VrmSprings;
   private readonly arms: Arms;
   private readonly upright = new UprightHold();
-  private readonly twoHand: TwoHandHold;
+  private readonly weaponPose: WeaponPose;
   private family: WeaponFamily = 'staff';
   private readonly cel = new CelKit();
   private cape: SpringCloth | null = null;
@@ -100,7 +100,7 @@ export class VrmHeroRig implements HeroBody {
     this.kits = buildVrmKits(context);
     // Welded into one cel mesh and hull each; the rune bands are light, not steel.
     this.arms = buildArms(context, (piece) => this.cel.weld(piece));
-    this.twoHand = new TwoHandHold(context);
+    this.weaponPose = new WeaponPose(context);
     this.addCape(context);
     for (const material of this.materials) {
       if (material instanceof MToonMaterial && classify(material.name) === 'cloth') this.clothMaterials.push(material);
@@ -139,14 +139,17 @@ export class VrmHeroRig implements HeroBody {
   }
 
   update(dt: number, input: RigInput): void {
+    const swing = input.swing ?? null;
+    this.graph.shapeHands(this.weaponPose.shape('r', swing), this.weaponPose.shape('l', swing));
     this.graph.update(dt, input);
+    this.weaponPose.body(dt, swing, this.graph, this.root);
     this.footIk.update(dt, {
       weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
     const arm = this.arms.families[this.family];
-    this.twoHand.update(dt, arm.twoHand, this.graph, input.speed, this.root);
-    this.upright.update(dt, arm, this.graph, this.root, this.twoHand.weight);
+    this.weaponPose.arms(dt, arm.twoHand, swing, this.graph, input.speed, this.root);
+    this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     this.root.updateWorldMatrix(true, true);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
     this.vrm.nodeConstraintManager?.update();
@@ -161,6 +164,7 @@ export class VrmHeroRig implements HeroBody {
   }
 
   resetSprings(): void {
+    this.weaponPose.reset();
     this.posed = true;
     this.root.updateWorldMatrix(true, true);
     this.springs.reset();
@@ -204,6 +208,10 @@ export class VrmHeroRig implements HeroBody {
 
   get tip(): THREE.Object3D | null {
     return this.arms.families[this.family].tip;
+  }
+
+  get offTip(): THREE.Object3D | null {
+    return this.arms.families[this.family].offTip ?? null;
   }
 
   setGround(sampler: GroundSampler | null): void {

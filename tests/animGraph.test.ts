@@ -275,7 +275,7 @@ describe('hero animation graph (#76)', () => {
       hero.vz = 5.2;
       hero.run(1);
     }
-    striking.perform(BASIC_ANIMS.greataxe[0]);
+    striking.perform(BASIC_ANIMS.longsword[0]);
     for (let i = 0; i < 30; i++) {
       plain.step();
       striking.step();

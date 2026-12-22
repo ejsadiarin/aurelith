@@ -49,6 +49,7 @@ const FLIGHT_SEED_STRIDE = 5;
 const FLIGHT_HALF_LENGTH = 7.5;
 const WARD_CENTER_Y = 0.95;
 
+const _thrust = Array.from({ length: 6 }, () => new THREE.Vector3());
 const _col = new THREE.Color();
 const _col2 = new THREE.Color();
 const _v = new THREE.Vector3();
@@ -1193,13 +1194,38 @@ export class SpellVfx {
   }
 
   /** Compact sword arc for the Sunblade's basic cleave. */
-  meleeSlash(at: THREE.Vector3, facing: number, color = 0xffcf83, reach = 4.2): void {
+  /** `rolls` (#89): the tilt of each cut in the air, as the blade went; left out, plain swings alternate. */
+  meleeSlash(at: THREE.Vector3, facing: number, color = 0xffcf83, reach = 4.2, rolls?: readonly number[]): void {
     if (this.disposed) return;
-    MatterArts.swing(this.matter, at.x, at.y, at.z, facing, color, reach, this.slashCount++);
+    if (!rolls) MatterArts.swing(this.matter, at.x, at.y, at.z, facing, color, reach, this.slashCount++);
+    else {
+      for (const roll of rolls) {
+        const cut = { x: at.x, y: at.y + 0.98, z: at.z, yaw: facing, roll, color };
+        this.matter.edges.blade({ ...cut, size: reach * 0.84, grow: reach * 1.04, life: 0.28, sweep: 0.4, edge: 0.95 });
+        this.matter.edges.blade({ ...cut, roll: roll * 1.05, size: reach * 0.68, grow: reach * 0.84, life: 0.22, sweep: 0.5, delay: 0.02, edge: 0.4 });
+      }
+    }
     for (let i = 0; i < 9; i++) {
       const a = facing + rand(-1, 1);
       const r = reach * rand(0.6, 0.95);
       this.sparkP(at.x + Math.sin(a) * r, at.y + rand(0.5, 1.4), at.z + Math.cos(a) * r, Math.sin(a) * rand(2, 6), rand(0.2, 2.4), Math.cos(a) * rand(2, 6), rand(0.2, 0.45), rand(0.04, 0.09), 0, i % 3 ? color : WARM_WHITE, 2.2, 5, 0.8);
+    }
+  }
+
+  /** #89: a spear's thrust: the air split along one line from the point to the end of its reach. */
+  meleeThrust(from: THREE.Vector3, to: THREE.Vector3, color = 0xffcf83): void {
+    if (this.disposed) return;
+    const line = _thrust;
+    for (let i = 0; i < line.length; i++) line[i].lerpVectors(from, to, i / (line.length - 1));
+    this.kit.ribbon('trail', line, line.length, { width: 0.2, duration: 0.24, reveal: 0.05, erode: 0.4, taper: true, core: 0xffffff, mid: 0xfff2d0, edge: color, intensity: 2.2 });
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const length = Math.hypot(dx, dy, dz) || 1;
+    for (let i = 0; i < 8; i++) {
+      const u = rand(0.4, 1);
+      const speed = rand(5, 11) / length;
+      this.sparkP(from.x + dx * u, from.y + dy * u, from.z + dz * u, dx * speed + rand(-0.8, 0.8), dy * speed + rand(-0.5, 1), dz * speed + rand(-0.8, 0.8), rand(0.12, 0.26), rand(0.03, 0.06), 0, i % 3 ? color : WARM_WHITE, 2.2, 3, 0.8);
     }
   }
 
