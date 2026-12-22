@@ -93,21 +93,21 @@ async function main(): Promise<void> {
 
     /* ---- equip ------------------------------------------------------- */
     await debug(page, `(() => { __a.inventory.autoEquip(false); __a.inventory.clear(); })()`);
-    const staff = await debug<string>(page, `__a.inventory.award('legendary', 'staff')`);
+    const staff = await debug<string>(page, `__a.inventory.award('legendary', 'weapon')`);
     const robe = await debug<string>(page, `__a.inventory.award('legendary', 'robe')`);
     const circlet = await debug<string>(page, `__a.inventory.award('legendary', 'circlet')`);
     await debug(page, `__a.inventory.draught(3)`);
     s = await bag();
     check(s.count === 4 && s.entries.every((e) => e.kind === 'consumable' || [staff, robe, circlet].includes(e.uid)), 'loot goes into the bag (3 relics + a draught stack)', JSON.stringify(s.entries.map((e) => e.name)));
     await press('b');
-    const wornStaff = s.equipped.staff?.id;
+    const wornStaff = s.equipped.weapon?.id;
     await page.click(cell(staff));
     await step(1);
     check((await bag()).selected === staff, 'click selects a relic (detail card)');
     await page.click('#bag-detail [data-bag-action="equip"]');
     await step(2);
     s = await bag();
-    check(s.equipped.staff?.id === staff && s.entries.some((e) => e.uid === wornStaff), 'Equip button wears it; the old staff returns to the bag');
+    check(s.equipped.weapon?.id === staff && s.entries.some((e) => e.uid === wornStaff), 'Equip button wears it; the old weapon returns to the bag');
 
     await page.click(cell(robe), { button: 'right' });
     await step(2);
@@ -142,12 +142,12 @@ async function main(): Promise<void> {
     await page.click('#bag-detail [data-bag-action="confirm-discard"]');
     await step(2);
     check(!(await bag()).entries.some((e) => e.uid === victim.uid), 'confirming discards the relic');
-    await debug(page, `(() => { __a.inventory.award('rare', 'charm'); __a.inventory.draught(1); __a.inventory.award('epic', 'staff'); })()`);
+    await debug(page, `(() => { __a.inventory.award('rare', 'charm'); __a.inventory.draught(1); __a.inventory.award('epic', 'weapon'); })()`);
     await page.click('#btn-bag-sort');
     await step(2);
     s = await bag();
     const kinds = s.entries.map((e) => e.kind);
-    const order = ['staff', 'robe', 'circlet', 'charm'];
+    const order = ['weapon', 'offhand', 'robe', 'circlet', 'charm'];
     const gearSlots = s.entries.filter((e) => e.kind === 'gear').map((e) => order.indexOf(e.slot!));
     check(kinds.lastIndexOf('gear') < kinds.indexOf('consumable') && gearSlots.every((v, i) => i === 0 || v >= gearSlots[i - 1]), 'Sort puts relics first by slot, draughts merged after', kinds.join(','));
     await press('b');
@@ -173,8 +173,8 @@ async function main(): Promise<void> {
     /* ---- save + reload + Continue ------------------------------------ */
     await debug(page, `(() => {
       __a.inventory.clear();
-      __a.inventory.award('legendary', 'staff'); __a.inventory.award('epic', 'robe'); __a.inventory.award('rare', 'circlet');
-      __a.inventory.award('epic', 'charm'); __a.inventory.award('common', 'staff'); __a.inventory.award('rare', 'robe');
+      __a.inventory.award('legendary', 'weapon'); __a.inventory.award('epic', 'robe'); __a.inventory.award('rare', 'circlet');
+      __a.inventory.award('epic', 'charm'); __a.inventory.award('common', 'weapon'); __a.inventory.award('rare', 'robe');
       __a.inventory.award('legendary', 'charm'); __a.inventory.award('common', 'circlet');
       __a.inventory.draught(7);
       __a.save();

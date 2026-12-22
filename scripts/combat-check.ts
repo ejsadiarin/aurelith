@@ -234,6 +234,9 @@ async function main(): Promise<void> {
 
     /* ---- 3. Launcher + air combo -------------------------------------- */
     if (want('launcher')) {
+      // Where the Flyer is in its bob and swoop at the launch follows from the dice: roll them
+      // the same however many the sections above (and the gear they rolled) used.
+      await debug(page, '__a.setSeed(11)');
       const P = await enter('warrior', { cooldowns: true, frozen: false });
       const id = await spawn('flyer', P.x, P.z - 2.4);
       await step(60);
