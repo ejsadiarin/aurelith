@@ -24,7 +24,8 @@ async function measure(
   height: number,
   url: string,
 ): Promise<{ metrics: Metric[]; total: number; hotbar: number; minFont: number; errors: string[] }> {
-  const browser = await launchChromium(true);
+  // Layout only, so any renderer will do; the software one needs up to a minute just to boot.
+  const browser = await launchChromium(false);
   const page = await browser.newPage({ viewport: { width, height } });
   const errors = captureErrors(page);
   try {

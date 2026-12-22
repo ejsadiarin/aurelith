@@ -33,6 +33,7 @@ npm run preview    # serve the production build
   - **Black Corona**: a perfect-timing critical. Strike again within 60 ms of a blow landing for a 2.5× eclipse hit; each one widens the window. The stance doubles the window for 6 s.
   - **Solar Cannon**: hold 0.8–2.5 s, then pour a 3 s beam that slowly follows the cursor and melts a trench.
   - **Dawnbringer Sphere**: hold up to 4 s while the valley's light drains into your hands, then hurl a sphere that leaves a crater at least 10 m across.
+- Blade skills: the **katana** has Flashcut, Stillwater, Falling Petal and Reed Storm; the **longsword** Shield Rush, Oath's Answer, Sunder and Rallying Light.
 - **Anime Arts II**: three control arts and the first two **Ultimates**:
   - **Chains of Dawn**: golden chains burst from sigils under up to five Hollow (or loose rubble) and root them for 3 s. Cast again to yank everything chained into one crash.
   - **Mirror Legion**: three translucent clones stand beside you for 8 s and echo every blow you land at 35 %, then fall away as petals.

@@ -119,6 +119,9 @@ export class PlayerController extends CameraDirector {
     );
   }
 
+  /** #83 Falling Petal: a set arc over `dur` seconds instead of the jump's own gravity. */
+  protected leap: { t: number; dur: number; height: number; from: number; to: number } | null = null;
+
   /** Click-to-move progress watch: best distance to the target and time since it improved. */
   private stuckTime = 0;
   private stuckBest = Infinity;
@@ -341,6 +344,7 @@ export class PlayerController extends CameraDirector {
     this.bodyRoll = 0;
     this.groundGrade = 0;
     this.mantle = null;
+    this.leap = null;
     if (this.mage) this.mage.root.scale.set(1, 1, 1);
   }
 
@@ -371,6 +375,7 @@ export class PlayerController extends CameraDirector {
 
   protected land(ground: number): void {
     const fall = Math.max(0, -this.jumpVelocity);
+    this.leap = null;
     this.airJumpsUsed = 0;
     this.airFlip = -1;
     this.airborne = false;
@@ -480,12 +485,12 @@ export class PlayerController extends CameraDirector {
       flight: this.flightAmount,
       flightBank: this.flightBank,
       flightPitch: this.flightPitch,
-      air: this.airborne && !this.flight.active ? 1 : 0,
+      air: this.airborne && !this.flight.active && !this.leap ? 1 : 0,
       airVelocity: this.jumpVelocity,
       lunge: this.dash ? 1 - dashU * 0.5 : 0,
-      grounded: !this.airborne || this.flight.active,
+      grounded: !this.airborne || this.flight.active || this.leap !== null,
       verticalSpeed: this.airborne ? this.jumpVelocity : 0,
-      dashing: this.dash !== null,
+      dashing: this.dash !== null && !this.dash.skill,
       accel: this.loco.accel,
       engaged: this.weaponWanted() || this.flight.active,
     });
@@ -514,6 +519,15 @@ export class PlayerController extends CameraDirector {
         this.jumpWindup = 0;
         this.launchJump();
       }
+    }
+    if (this.leap) {
+      const leap = this.leap;
+      leap.t += dt;
+      const u = Math.min(1, leap.t / leap.dur);
+      this.airY = leap.from + (leap.to - leap.from) * u + 4 * leap.height * u * (1 - u);
+      this.jumpVelocity = (leap.to - leap.from + 4 * leap.height * (1 - 2 * u)) / leap.dur;
+      if (u >= 1) this.leap = null;
+      return;
     }
     if (!this.airborne) return;
     // Variable height: letting go early trims the rest of the rise.
@@ -724,10 +738,11 @@ export class PlayerController extends CameraDirector {
   protected updateDash(dt: number): number {
     const dash = this.dash;
     if (!dash) return 0;
-    const before = 1 - Math.pow(1 - Math.min(1, dash.t / dash.dur), 3);
+    const eased = (u: number): number => (dash.skill ? u : 1 - (1 - u) * (1 - u) * (1 - u));
+    const before = eased(Math.min(1, dash.t / dash.dur));
     dash.t += dt;
     const u = Math.min(1, dash.t / dash.dur);
-    const ease = 1 - (1 - u) * (1 - u) * (1 - u);
+    const ease = eased(u);
     // The lunge advances by this frame's share through the character
     // controller: no tunnelling through walls, and it slides along them.
     const share = ease - before;

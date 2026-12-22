@@ -368,6 +368,104 @@ export const CUES: Record<string, AudioCue> = {
     priority: 3,
     weight: 'heavy',
   },
+  // #83 blade skills: steel, cloth and stone, each with its own first sound.
+  // The thumb on the guard, a breath, and then nothing until the cut.
+  flashcut: {
+    release: { samples: [{ family: 'metal', gain: 0.35, rate: 1.9 }, { family: 'cloth', gain: 0.35, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 1500, f1: 260, dur: 0.24, peak: 0.035, q: 1.6 }] },
+    impact: { samples: [{ family: 'slice', gain: 0.9, rate: 1.05 }, { family: 'soft_heavy', gain: 0.4, rate: 1.1 }], synth: [{ k: 'sub', f0: 110, f1: 48, dur: 0.22, peak: 0.12 }] },
+    priority: 4,
+  },
+  flashcut_dash: {
+    release: { samples: [{ family: 'blade', gain: 1, rate: 1.35 }], synth: [{ k: 'whoosh', f0: 6400, f1: 600, dur: 0.3, peak: 0.12, q: 2.2 }, { k: 'bell', midi: 100, dur: 0.7, peak: 0.022, at: 0.1 }] },
+    priority: 4,
+  },
+  stillwater: {
+    release: { samples: [{ family: 'blade', gain: 0.35, rate: 0.7 }], synth: [{ k: 'bell', midi: 76, dur: 1.1, peak: 0.035, at: 0.06 }, { k: 'whoosh', f0: 500, f1: 180, dur: 0.6, peak: 0.03, q: 0.6 }] },
+    impact: { samples: [{ family: 'slice', gain: 1, rate: 0.85 }, { family: 'punch_heavy', gain: 0.5 }] },
+    priority: 4,
+  },
+  stillwater_answer: {
+    release: { samples: [{ family: 'metal', gain: 0.8, rate: 1.45 }, { family: 'blade', gain: 1, rate: 1.1 }], synth: [{ k: 'bell', midi: 88, dur: 1.4, peak: 0.05 }, { k: 'whoosh', f0: 5200, f1: 380, dur: 0.42, peak: 0.12, q: 1.8 }, { k: 'sub', f0: 120, f1: 40, dur: 0.35, peak: 0.14 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  petal: {
+    release: { samples: [{ family: 'cloth', gain: 0.6, rate: 1.05 }], synth: [{ k: 'bell', midi: 93, dur: 0.6, peak: 0.018, at: 0.08 }] },
+    impact: { samples: [{ family: 'slice', gain: 0.8, rate: 0.95 }, { family: 'punch', gain: 0.5 }] },
+    priority: 3,
+  },
+  petal_leap: {
+    release: { samples: [{ family: 'cloth', gain: 0.7, rate: 1.3 }], synth: [{ k: 'whoosh', f0: 420, f1: 2100, dur: 0.46, peak: 0.07, q: 0.9 }] },
+    priority: 3,
+  },
+  petal_land: {
+    release: { samples: [{ family: 'blade', gain: 0.9, rate: 0.95 }, { family: 'stone', gain: 0.35, rate: 1.2 }], synth: [{ k: 'whoosh', f0: 3600, f1: 300, dur: 0.24, peak: 0.1, q: 1.4 }, { k: 'sub', f0: 105, f1: 42, dur: 0.3, peak: 0.13 }, { k: 'bell', midi: 95, dur: 0.9, peak: 0.02, at: 0.08 }] },
+    priority: 4,
+  },
+  reed: {
+    release: { samples: [{ family: 'blade', gain: 0.5, rate: 1.2 }] },
+    impact: { samples: [{ family: 'slice', gain: 0.45, rate: 1.35 }] },
+    priority: 2,
+  },
+  reed_cut: {
+    release: { samples: [{ family: 'cloth', gain: 0.3, rate: 1.7 }], synth: [{ k: 'whoosh', f0: 3400, f1: 1200, dur: 0.11, peak: 0.055, q: 1.9 }] },
+    priority: 1,
+  },
+  reed_last: {
+    release: { samples: [{ family: 'blade', gain: 0.9, rate: 0.85 }, { family: 'cloth', gain: 0.6, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 2600, f1: 220, dur: 0.6, peak: 0.13, q: 0.8 }] },
+    priority: 4,
+  },
+  shieldrush: {
+    release: { samples: [{ family: 'metal', gain: 0.45, rate: 0.75 }, { family: 'cloth', gain: 0.4, rate: 0.7 }] },
+    impact: { samples: [{ family: 'metal', gain: 0.8, rate: 0.7 }, { family: 'punch_heavy', gain: 0.9 }], synth: [{ k: 'sub', f0: 120, f1: 44, dur: 0.3, peak: 0.16 }] },
+    priority: 4,
+  },
+  shieldrush_run: {
+    release: { samples: [{ family: 'step_dirt', gain: 0.8, rate: 0.7 }, { family: 'step_dirt', gain: 0.8, rate: 0.74, at: 0.16 }, { family: 'step_dirt', gain: 0.8, rate: 0.72, at: 0.31 }], synth: [{ k: 'whoosh', f0: 180, f1: 900, dur: 0.46, peak: 0.12, q: 0.7 }, { k: 'crunch', f0: 420, f1: 160, dur: 0.44, peak: 0.05 }] },
+    priority: 3,
+  },
+  shieldrush_block: {
+    release: { samples: [{ family: 'metal', gain: 0.9, rate: 1.15 }, { family: 'wood_crack', gain: 0.5, rate: 1.4 }], synth: [{ k: 'bell', midi: 84, dur: 0.4, peak: 0.025 }] },
+    priority: 4,
+  },
+  shieldrush_slam: {
+    release: { samples: [{ family: 'stone', gain: 0.9, rate: 0.8 }, { family: 'metal', gain: 0.9, rate: 0.55 }, { family: 'boom', gain: 0.4, rate: 1.3 }], synth: [{ k: 'sub', f0: 88, f1: 32, dur: 0.55, peak: 0.22 }, { k: 'crunch', f0: 900, f1: 140, dur: 0.4, peak: 0.08 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  oath: {
+    release: { samples: [{ family: 'metal', gain: 0.55, rate: 0.6 }, { family: 'step_stone', gain: 0.6, rate: 0.7 }], synth: [{ k: 'sub', f0: 80, f1: 52, dur: 0.35, peak: 0.09 }] },
+    impact: { samples: [{ family: 'slice', gain: 0.7, rate: 0.75 }, { family: 'punch_heavy', gain: 0.9, rate: 0.85 }] },
+    priority: 4,
+  },
+  oath_take: {
+    release: { samples: [{ family: 'metal', gain: 1, rate: 0.72 }, { family: 'punch_heavy', gain: 0.5, rate: 0.8 }], synth: [{ k: 'bell', midi: 57, dur: 1.2, peak: 0.05 }, { k: 'sub', f0: 100, f1: 50, dur: 0.4, peak: 0.14 }] },
+    priority: 5,
+  },
+  oath_strike: {
+    release: { samples: [{ family: 'blade', gain: 1, rate: 0.7 }, { family: 'boom', gain: 0.5, rate: 1.1 }], synth: [{ k: 'whoosh', f0: 1800, f1: 160, dur: 0.42, peak: 0.14, q: 1 }, { k: 'sub', f0: 84, f1: 32, dur: 0.6, peak: 0.2 }, { k: 'bell', midi: 57, dur: 1.4, peak: 0.04, at: 0.03 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  sunder: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 160, f1: 620, dur: 0.5, peak: 0.07, q: 0.8 }] },
+    impact: { samples: [{ family: 'stone', gain: 0.7, rate: 0.9 }, { family: 'punch_heavy', gain: 0.7, rate: 0.8 }] },
+    priority: 4,
+  },
+  sunder_split: {
+    release: { samples: [{ family: 'stone', gain: 1, rate: 0.6 }, { family: 'sub_boom', gain: 0.8 }, { family: 'stone', gain: 0.8, rate: 0.75, at: 0.12 }, { family: 'stone', gain: 0.6, rate: 0.9, at: 0.24 }], synth: [{ k: 'sub', f0: 72, f1: 26, dur: 0.9, peak: 0.26 }, { k: 'crunch', f0: 900, f1: 90, dur: 0.8, peak: 0.12 }] },
+    tail: { samples: [{ family: 'stone', gain: 0.35, rate: 1.2, at: 0.5 }], synth: [{ k: 'crunch', f0: 300, f1: 60, dur: 1.3, peak: 0.05 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  rally: {
+    release: { samples: [{ family: 'blade', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 1200, dur: 0.36, peak: 0.05, q: 0.9 }] },
+    priority: 3,
+  },
+  rally_light: {
+    release: { samples: [{ family: 'bell', gain: 0.5, rate: 1.1 }], synth: [{ k: 'bell', midi: 69, dur: 1.8, peak: 0.05 }, { k: 'bell', midi: 76, dur: 1.6, peak: 0.04, at: 0.06 }, { k: 'bell', midi: 81, dur: 1.4, peak: 0.035, at: 0.12 }] },
+    priority: 4,
+  },
   gravity_launch: {
     release: { samples: [{ family: 'thruster', gain: 0.8, rate: 0.6 }, { family: 'stone', gain: 0.7, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 160, f1: 1800, dur: 0.7, peak: 0.14, q: 0.8 }] },
     impact: { samples: [{ family: 'boom', gain: 1 }, { family: 'stone', gain: 0.8, rate: 0.8 }, { family: 'wood_heavy', gain: 0.6 }], synth: [{ k: 'sub', f0: 80, f1: 26, dur: 1.2, peak: 0.24 }] },

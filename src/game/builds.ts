@@ -18,19 +18,21 @@ export const SCHOOL_NAMES: Record<School, string> = {
   solar: 'Solar', tide: 'Tide', frost: 'Frost', storm: 'Storm', light: 'Light', dark: 'Dark', void: 'Void', gale: 'Gale', stone: 'Stone',
 };
 
-export type ArtRequirement = { kind: 'free' } | { kind: 'blade' } | { kind: 'spell'; school: School };
+/** `families`: only these blades (#83); without it any blade will do. */
+export type ArtRequirement = { kind: 'free' } | { kind: 'blade'; families?: readonly WeaponFamily[] } | { kind: 'spell'; school: School };
 
 const free: ArtRequirement = { kind: 'free' };
 const blade: ArtRequirement = { kind: 'blade' };
+const only = (...families: WeaponFamily[]): ArtRequirement => ({ kind: 'blade', families });
 const spell = (school: School): ArtRequirement => ({ kind: 'spell', school });
 
 export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   bolt: free,
   step: free,
-  breath: blade,
+  breath: only('katana', 'longsword', 'spear'),
   cleave: blade,
   moonfang: blade,
-  hundredfold: blade,
+  hundredfold: only('katana', 'twinblades'),
   corona: blade,
   requiem: blade,
   starfall: spell('solar'),
@@ -49,6 +51,14 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   rasengan: spell('gale'),
   legion: spell('dark'),
   bastion: spell('stone'),
+  flashcut: only('katana'),
+  stillwater: only('katana'),
+  petal: only('katana'),
+  reed: only('katana'),
+  shieldrush: only('longsword'),
+  oath: only('longsword'),
+  sunder: only('longsword'),
+  rally: only('longsword'),
 };
 
 export interface FamilyProfile {
@@ -92,7 +102,7 @@ export const FAMILY: Record<WeaponFamily, FamilyProfile> = {
   longsword: family('Longsword', 'warrior', 1, [4.8, 0.5, 1.4 / 1.5, 1.45 / 1.05, 0.72, 0.75, 1.5, 0.03, 1, 0.08]),
   twinblades: family('Twin Longswords', 'warrior', 2, [4.4, 0.3, 1.4 / 1.45, 1.25, 0.72, 0.75, 1.45, 0.05, 1.02, 0.05]),
   greataxe: family('Greataxe', 'warrior', 2, [5.4, 1.35, 3.78 / 1.65, 1.5, 0.65, 0.7, 1.65, 0.02, 0.93, 0.1]),
-  spear: family('Spear', 'warrior', 2, [7.6, 0.58, 1.4 / 1.45, 1.3, 0.75, 0.78, 1.45, 0.04, 1, 0.06]),
+  spear: family('Spear', 'warrior', 2, [5.8, 0.58, 1.4 / 1.45, 1.3, 0.75, 0.78, 1.45, 0.04, 1, 0.06]),
   staff: family('Staff', 'mage', 2, [13, 0.8, 1.4 / 0.9, 1, 1.15, 1.08, 0.9, 0, 1, 0]),
   wand: family('Wand', 'mage', 1, [10, 0.62, 1.4 / 0.9, 0.95, 1.05, 1, 0.9, 0.03, 1.04, 0]),
   runehands: family('Runehands', 'mage', 2, [6, 0.7, 1.4 / 1, 1.15, 1.1, 1.05, 1, 0.02, 1.02, 0.04]),
@@ -154,11 +164,28 @@ const NEEDS_SCHOOL = Object.fromEntries(
   SCHOOLS.map((school) => [school, { ok: false, need: `Needs ${SCHOOL_NAMES[school]} attunement` }]),
 ) as Record<School, Usability>;
 
+/** "a katana", "a katana, longsword or spear", "a katana or twin longswords". */
+function familyList(families: readonly WeaponFamily[]): string {
+  const names = families.map((id) => FAMILY[id].name.toLowerCase());
+  return `a ${names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0]}`;
+}
+
+/** One shared answer per family-bound art: the HUD asks every frame. */
+const NEEDS_FAMILY = Object.fromEntries(
+  (Object.keys(ART_REQUIREMENT) as SpellId[]).flatMap((art) => {
+    const need = ART_REQUIREMENT[art];
+    return need.kind === 'blade' && need.families ? [[art, { ok: false, need: `Needs ${familyList(need.families)}` }]] : [];
+  }),
+) as Partial<Record<SpellId, Usability>>;
+
 /** What the weapon alone says of `art`; raiment and mastery aside. */
 function weaponNeed(art: SpellId, family: WeaponFamily): Usability {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return OK;
-  if (need.kind === 'blade') return FAMILY[family].blade ? OK : NEEDS_BLADE;
+  if (need.kind === 'blade') {
+    if (need.families) return need.families.includes(family) ? OK : NEEDS_FAMILY[art]!;
+    return FAMILY[family].blade ? OK : NEEDS_BLADE;
+  }
   return FAMILY[family].casting ? OK : NEEDS_CASTER;
 }
 
@@ -179,11 +206,14 @@ export function canUse(art: SpellId, build: BuildView): Usability {
   return build.attunement.includes(need.school) ? OK : NEEDS_SCHOOL[need.school];
 }
 
-/** The requirement as a label: "Blade", "Frost spell". */
+/** The requirement as a label: "Blade", "Katana, longsword or spear", "Frost spell". */
 export function requirementLabel(art: SpellId): string {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return 'Any weapon';
-  return need.kind === 'blade' ? 'Blade' : `${SCHOOL_NAMES[need.school]} spell`;
+  if (need.kind === 'spell') return `${SCHOOL_NAMES[need.school]} spell`;
+  if (!need.families) return 'Blade';
+  const list = familyList(need.families).slice(2);
+  return list[0].toUpperCase() + list.slice(1);
 }
 
 /** #85: how each weapon is offered: an icon, how it plays and a few skills it opens. */
@@ -194,11 +224,11 @@ export interface WeaponInfo {
 }
 
 export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
-  katana: { icon: 'w-katana', line: 'Fastest to close in. Draw, cut, gone.', opens: ['hundredfold', 'moonfang', 'cleave', 'breath'] },
-  longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['cleave', 'moonfang', 'breath', 'corona'] },
+  katana: { icon: 'w-katana', line: 'Fastest to close in. Draw, cut, gone.', opens: ['flashcut', 'stillwater', 'petal', 'reed'] },
+  longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['shieldrush', 'oath', 'sunder', 'rally'] },
   twinblades: { icon: 'w-twinblades', line: 'Two long blades in relentless rhythm.', opens: ['hundredfold', 'cleave', 'moonfang', 'corona'] },
   greataxe: { icon: 'w-greataxe', line: 'Slow, huge swings that hit hardest.', opens: ['cleave', 'moonfang', 'corona'] },
-  spear: { icon: 'w-spear', line: 'The longest melee reach. Hold them off.', opens: ['moonfang', 'hundredfold', 'breath'] },
+  spear: { icon: 'w-spear', line: 'The longest melee reach. Hold them off.', opens: ['moonfang', 'cleave', 'breath'] },
   staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'purple', 'thunder', 'nova'] },
   wand: { icon: 'w-wand', line: 'Quick bolts, cast light and precise.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },
   runehands: { icon: 'w-runehands', line: 'No weapon: runes by hand, magic up close.', opens: ['rasengan', 'gravity', 'bastion', 'nova'] },

@@ -56,6 +56,8 @@ export interface Arm {
   offTip?: THREE.Object3D;
   uprights: Upright[];
   twoHand?: TwoHand;
+  /** #83: the one at the hip (hung there by `WeaponCarry`), for `ScabbardHold` to slip over the blade. */
+  scabbard?: { object: THREE.Object3D; position: THREE.Vector3; rest: THREE.Quaternion };
   /** Finger curl per hand. */
   fists: { r: boolean; l: boolean };
 }

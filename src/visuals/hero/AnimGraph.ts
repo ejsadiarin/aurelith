@@ -1136,6 +1136,14 @@ export class AnimGraph {
     _q2.invert().multiply(_q).multiply(_q3).toArray(q, this.spineIndex * 4);
   }
 
+  /** #83: the running flip in hero space, for what is held through it; false when upright. */
+  flip(out: THREE.Quaternion): boolean {
+    const length = Math.hypot(this.dirX, this.dirZ);
+    if (!this.action || this.action.turn < 1e-4 || length < 1e-3) return false;
+    out.setFromAxisAngle(_v.set(this.dirZ / length, 0, -this.dirX / length), this.action.turn);
+    return true;
+  }
+
   /** Target + decaying offsets → the skeleton. */
   private present(dt: number): void {
     this.inertia.apply(this.pose, this.poseHips, dt);

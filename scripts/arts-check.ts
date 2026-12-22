@@ -55,6 +55,10 @@ interface Stats {
   log: Array<{ source: string; amount: number; crit: boolean }>;
 }
 
+/** #83 blade skills: where the dummy stands for each, and the blow the two answers are given. */
+const BLADE_ARTS: Record<string, { at: number; blow?: number }> = {
+  flashcut: { at: 7 }, stillwater: { at: 2.6, blow: 0.15 }, petal: { at: 6 }, reed: { at: 2.8 }, shieldrush: { at: 5 }, oath: { at: 2.6, blow: 0.1 }, sunder: { at: 7 },
+};
 const NEW_ARTS = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'] as const;
 
 async function main(): Promise<void> {
@@ -125,7 +129,7 @@ async function main(): Promise<void> {
       // #57/#85: a fresh bar per weapon: Q E R F Z X C cast the skills, 1 2 3 the buffs.
       const bars: Array<[string, Array<[string, string]>]> = [
         ['staff', [['KeyQ', 'starfall'], ['KeyE', 'zoltraak'], ['KeyR', 'purple'], ['KeyF', 'rasengan'], ['KeyZ', 'beam'], ['KeyX', 'thunder'], ['KeyC', 'nova'], ['Digit1', 'ward'], ['Digit2', 'mend']]],
-        ['katana', [['KeyQ', 'hundredfold'], ['KeyE', 'moonfang'], ['KeyR', 'cleave'], ['Digit1', 'breath'], ['Digit2', 'corona']]],
+        ['katana', [['KeyQ', 'flashcut'], ['KeyE', 'stillwater'], ['KeyR', 'petal'], ['KeyF', 'reed'], ['KeyZ', 'moonfang'], ['KeyX', 'cleave'], ['KeyC', 'hundredfold'], ['Digit1', 'breath'], ['Digit2', 'corona']]],
       ];
       const misses: string[] = [];
       for (const [family, expected] of bars) {
@@ -145,10 +149,12 @@ async function main(): Promise<void> {
             if (last?.id !== art || last.time === before) misses.push(`${code} cast ${last?.id}, not ${art}`);
             if (art === 'breath') await holdKey(code, 4);
           }
+          // #83: a blade skill has the hero until it is done.
           await step(40);
+          for (let i = 0; i < 30 && (await debug<{ running: unknown }>(page, '__a.blades.state()')).running; i++) await step(4);
         }
       }
-      if (misses.length === 0) ok('default bars (#57, #85): the staff casts Starfall, Zoltraak, Purple, Rasengan, Solar Lance, Thunder, Nova, Ward, Mend; the katana Hundredfold, Moonfang, Cleave (armed), Tidal Breathing, Black Corona');
+      if (misses.length === 0) ok('default bars (#57, #85): the staff casts Starfall, Zoltraak, Purple, Rasengan, Solar Lance, Thunder, Nova, Ward, Mend; the katana Flashcut, Stillwater, Falling Petal, Reed Storm (#83), Moonfang, Cleave (armed), Hundredfold, Tidal Breathing, Black Corona');
       else fail(`default keys: ${misses.join('; ')}`);
       // Moonfang back off its default key, so the click below has to move it.
       await debug(page, '__a.loadout.reset()');
@@ -282,6 +288,8 @@ async function main(): Promise<void> {
       }
       await debug(page, '__a.training.resetStats()');
       await step(4);
+      // #83: katana and twin longswords only.
+      await wield(page, 'hundredfold');
       await debug(page, `__a.cast('hundredfold')`);
       const positions: V[] = [];
       for (let f = 0; f < 50; f++) {
@@ -422,21 +430,27 @@ async function main(): Promise<void> {
 
     /* ---- 7. Balance: damage per focus on one Sentinel ------------------- */
     if (want('balance')) {
-      const costs = await debug<Record<string, number>>(page, `(() => { const o = {}; for (const id of ['starfall','nova','beam','zoltraak','purple','rasengan','cleave','thunder','moonfang','hundredfold','cannon','dawnbringer']) o[id] = __a.arts.cost(id); return o; })()`);
+      const costs = await debug<Record<string, number>>(page, `(() => { const o = {}; for (const id of ['starfall','nova','beam','zoltraak','purple','rasengan','cleave','thunder','moonfang','hundredfold','cannon','dawnbringer',${Object.keys(BLADE_ARTS).map((id) => `'${id}'`).join(',')}]) o[id] = __a.arts.cost(id); return o; })()`);
       const rows: Array<{ id: string; dpf: number }> = [];
       // Every art scales with spell power, which differs by weapon: compare them as the same hand would cast them.
       let reference = 0;
       for (const id of Object.keys(costs)) {
         const P = await enter('mage');
-        const dummy = { x: P.x, z: P.z - 9 };
+        const blade = BLADE_ARTS[id];
+        const dummy = { x: P.x, z: P.z - (blade?.at ?? 9) };
         await debug(page, `(__a.training.spawn('sentinel', ${dummy.x}, ${dummy.z}), __a.training.resetStats())`);
         await step(4);
         await wield(page, id);
         const power = await debug<number>(page, '__a.builds.state().spellPower');
         reference ||= power;
         await cursor(`${dummy.x}, ${dummy.z}`);
-        const charge = id === 'cannon' || id === 'dawnbringer' ? 0.5 : 0.42;
+        // Reed Storm is weighed at its full hold: one cost, however long.
+        const charge = id === 'reed' ? 1 : id === 'cannon' || id === 'dawnbringer' ? 0.5 : 0.42;
         await debug(page, `__a.cast('${id}', { target: { x: ${dummy.x}, z: ${dummy.z} }, charge: ${charge}${id === 'cleave' ? `, path: [{ x: ${dummy.x - 5}, z: ${dummy.z} }, { x: ${dummy.x + 5}, z: ${dummy.z} }]` : ''} })`);
+        if (blade?.blow) {
+          await step(18, false);
+          await debug(page, `(() => { const s = __a.state(); __a.blades.strikeHero(s.player.maxHp * ${blade.blow}, ${dummy.x}, ${dummy.z}, s.enemies[0].id); })()`);
+        }
         await step(300, false);
         const stats = await debug<Stats>(page, '__a.training.stats()');
         // Expected damage: a random critical would double a one-hit art's number.
@@ -446,10 +460,10 @@ async function main(): Promise<void> {
         rows.push({ id, dpf: (expected * (reference / power)) / costs[id] });
       }
       // Self-centred arts that cannot reach a dummy 9 m away (Frost Nova) do not count.
-      const old = rows.filter((r) => !NEW_ARTS.includes(r.id as (typeof NEW_ARTS)[number]) && r.dpf > 0).map((r) => r.dpf).sort((a, b) => a - b);
+      const old = rows.filter((r) => !NEW_ARTS.includes(r.id as (typeof NEW_ARTS)[number]) && !BLADE_ARTS[r.id] && r.dpf > 0).map((r) => r.dpf).sort((a, b) => a - b);
       const median = old.length % 2 ? old[(old.length - 1) / 2] : (old[old.length / 2 - 1] + old[old.length / 2]) / 2;
       console.log(`     damage per focus (one Sentinel): ${rows.map((r) => `${r.id} ${r.dpf.toFixed(1)}`).join(' · ')} · median of existing ${median.toFixed(1)}`);
-      for (const r of rows.filter((x) => NEW_ARTS.includes(x.id as (typeof NEW_ARTS)[number]))) {
+      for (const r of rows.filter((x) => NEW_ARTS.includes(x.id as (typeof NEW_ARTS)[number]) || BLADE_ARTS[x.id])) {
         const ratio = r.dpf / median;
         if (ratio >= 0.75 && ratio <= 1.25) ok(`balance: ${r.id} ${r.dpf.toFixed(1)} dmg/focus = ${(ratio * 100).toFixed(0)} % of the median`);
         else fail(`balance: ${r.id} ${r.dpf.toFixed(1)} dmg/focus = ${(ratio * 100).toFixed(0)} % of the median ${median.toFixed(1)}`);

@@ -83,6 +83,8 @@ export interface AurelithDebugApi {
   readonly inventory: ReturnType<Game['debugInventory']>;
   /** Anime Arts I (#25): `state()` (crescents, cannon, sphere, corona rhythm, last Hundredfold), `coronaPress()`. */
   readonly arts: ReturnType<Game['debugArts']>;
+  /** #83: blade skills: the one running, how the last went, and test blows. */
+  readonly blades: ReturnType<Game['debugBlades']>;
   /** Anime Arts II (#26): `state()` (resonance, cut-in, sanctum, requiem, clash, control arts), `fill()`, `set(id)`, `cast()`, `skip()`, `eclipse(id)`, `press()`. */
   readonly ultimate: ReturnType<Game['debugUltimate']>;
   /** Audio (#17): `state()` (voices, peak dB, bus log, samples), `cues()`, `cue(id, part, at)`, `side(x, y, z)`. */
@@ -168,6 +170,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get inventory() {
       return game.debugInventory();
+    },
+    get blades() {
+      return game.debugBlades();
     },
     get arts() {
       return game.debugArts();

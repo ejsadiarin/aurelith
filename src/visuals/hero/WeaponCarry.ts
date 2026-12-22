@@ -134,6 +134,8 @@ export class WeaponCarry {
     // Katana: thrust through the sash at the left hip, edge up, hilt forward.
     const katana = v(0.24, -0.42, -0.88).normalize();
     add('katana', 'pelvis', v(hips.x + side + 0.03, hips.y + 0.1, hips.z + 0.17), katana, { edge: up }, { arm: 'r', pull: katana.clone().multiplyScalar(-0.3), arc: hipArc, sheath: buildScabbard(ctx.mats, 'katana') });
+    const worn = items.katana[0]?.sheath;
+    if (worn) arms.families.katana.scabbard = { object: worn, position: worn.position.clone(), rest: worn.quaternion.clone() };
     const sword = v(0.24, -0.74, -0.63).normalize();
     add('longsword', 'pelvis', v(hips.x + side + 0.05, hips.y + 0.08, hips.z + 0.09), sword, { flat: v(1, 0, 0.3) }, { arm: 'r', pull: sword.clone().multiplyScalar(-0.34), arc: hipArc, sheath: buildScabbard(ctx.mats, 'longsword') });
     // Twin longswords: crossed on the back, a hilt over each shoulder.

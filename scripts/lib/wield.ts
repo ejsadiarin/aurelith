@@ -8,11 +8,15 @@ import type { Page } from '@playwright/test';
 import { ART_REQUIREMENT, WEAPON_FAMILIES, weaponAllows, type WeaponFamily } from '../../src/game/builds';
 import type { SpellId } from '../../src/game/types';
 
+/** A katana for blade arts, a staff for spells; the longsword for its own (#83). */
+const fittingFamily = (id: SpellId): WeaponFamily =>
+  ART_REQUIREMENT[id].kind !== 'blade' ? 'staff' : weaponAllows(id, 'katana') ? 'katana' : WEAPON_FAMILIES.find((family) => weaponAllows(id, family))!;
+
 export async function wield(page: Page, art: string): Promise<void> {
   const id = (art.startsWith('tidal') ? 'breath' : art) as SpellId;
   const held = await page.evaluate(() => (window as unknown as { __aurelith: { builds: { state: () => { family: WeaponFamily } } } }).__aurelith.builds.state().family);
   if (weaponAllows(id, held)) return;
-  const family: WeaponFamily = ART_REQUIREMENT[id].kind === 'blade' ? 'katana' : 'staff';
+  const family = fittingFamily(id);
   const ok = await page.evaluate((f) => {
     const { builds } = (window as unknown as { __aurelith: { builds: { wield: (family: string) => boolean; give: (slot: string, family: string) => string } } }).__aurelith;
     if (builds.wield(f)) return true;
@@ -27,6 +31,6 @@ export async function wield(page: Page, art: string): Promise<void> {
 export function holding(art: string): string {
   const id = (art.startsWith('tidal') ? 'breath' : art) as SpellId;
   const families = WEAPON_FAMILIES.filter((family) => weaponAllows(id, family));
-  const fallback: WeaponFamily = ART_REQUIREMENT[id].kind === 'blade' ? 'katana' : 'staff';
+  const fallback = fittingFamily(id);
   return `${JSON.stringify(families)}.includes(__a.builds.state().family) || __a.builds.wield('${fallback}')`;
 }

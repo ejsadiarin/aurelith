@@ -6,9 +6,9 @@ import type { SpellId } from '../src/game/types';
 const base: AimInput = { heroX: 0, heroZ: 0, facing: 0, cursorX: 0, cursorZ: 10, ratio: 0, novaScale: 1 };
 
 describe('skill-shot aim shapes (#31)', () => {
-  it('covers every art except the basic attack and Cleave', () => {
+  it('covers every art except the basic attack, Cleave and Reed Storm (a held key)', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) {
-      expect(isAimSpell(id)).toBe(id !== 'bolt' && id !== 'cleave');
+      expect(isAimSpell(id)).toBe(id !== 'bolt' && id !== 'cleave' && id !== 'reed');
     }
   });
 

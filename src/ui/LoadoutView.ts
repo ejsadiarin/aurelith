@@ -26,7 +26,7 @@ const icon = (glyph: string): string => `<svg aria-hidden="true"><use href="#${g
 /** What a weapon must be for `art`, as a group heading. */
 function weaponGroup(art: SpellId): string {
   const need = ART_REQUIREMENT[art];
-  if (need.kind === 'blade') return 'Take up a blade';
+  if (need.kind === 'blade') return need.families ? `${requirementLabel(art)}` : 'Take up a blade';
   return 'A staff, wand or bare hands';
 }
 
