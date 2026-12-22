@@ -288,6 +288,8 @@ async function main(): Promise<void> {
       }
       await debug(page, '__a.training.resetStats()');
       await step(4);
+      // #83: katana and twin longswords only.
+      await wield(page, 'hundredfold');
       await debug(page, `__a.cast('hundredfold')`);
       const positions: V[] = [];
       for (let f = 0; f < 50; f++) {
