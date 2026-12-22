@@ -150,7 +150,7 @@ function petalGeometry(): THREE.BufferGeometry {
 
 /** A torn reed leaf: long, narrow, bent. */
 function reedGeometry(): THREE.BufferGeometry {
-  return leaf([[0, 0.05], [0.25, 0.085], [0.6, 0.07], [1, 0.004]], 0.16, 1);
+  return leaf([[0, 0.05], [0.25, 0.11], [0.6, 0.09], [1, 0.004]], 0.16, 1);
 }
 
 /** Rows of (height, half width), cupped by `cup`; `notch` is the height of the middle of the last row. */

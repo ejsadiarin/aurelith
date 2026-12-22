@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BLADES, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
 import type { ActionId } from '../combat/abilityAnims';
 import { enemiesInCone } from '../combat/HitResolver';
+import { LAYER } from '../physics/Physics';
 import type { Shot } from '../combat/elements/clash';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import { slotActionFor } from '../game/loadout';
@@ -248,13 +249,20 @@ export class BladeArts extends UltimateArts {
     const { tell, dash, length, halfWidth, opens, damage } = BLADES.flashcut;
     const p = this.playerPos;
     if (b.phase === 'tell' && b.t >= tell) {
+      // The line runs with the hero, as far as walls will let it.
+      _dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw));
+      _a.copy(p).setY(p.y + 0.9);
+      _b.copy(_a).addScaledVector(_dir, length);
+      const clear = this.world.physics.sphereCast(_a, _b, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER);
+      _a.copy(p);
+      _b.copy(p).addScaledVector(_dir, length * Math.min(1, clear));
+      _b.y = this.world.heightAt(_b.x, _b.z);
+      flashLine(this.vfx.matter, this.vfx.kit, _a, _b);
       this.rush(length, dash, b.yaw);
       this.audio.cue('flashcut_dash', { at: p });
       this.fovKick = Math.min(9, this.fovKick + 4);
       this.phase('move');
     } else if (b.phase === 'move' && !this.dash) {
-      // Where walls let it end.
-      flashLine(this.vfx.matter, this.vfx.kit, this.from, p);
       if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
       for (let u = 0.25; u <= 1; u += 0.25) this.clip(_a.lerpVectors(this.from, p, u).setY(p.y + 0.9), 1, 0.5);
       _b.copy(p).addScaledVector(_dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)), 0.8);

@@ -339,7 +339,10 @@ export class FeedbackDirector {
     this.lastProfile = 'finisher';
     this.host.addTrauma(this.profiles.finisher.trauma * this.intensityValue);
     this.host.cameraKick(kill.dir, (this.profiles.finisher.kick ?? 0) * this.intensityValue);
-    if (!FRAMELESS.has(kill.target.lastHit?.source ?? '')) this.impact('finisher', kill.target.pos);
+    const source = kill.target.lastHit?.source ?? '';
+    if (FRAMELESS.has(source)) return;
+    // One ink frame, not the negative.
+    this.impact(source === 'stillwater' || source === 'sunder' ? 'heavy' : 'finisher', kill.target.pos);
   }
 
   private onWorldDamage(hurt: WorldDamageEvent): void {

@@ -1799,8 +1799,11 @@ export class EnemyManager {
       enemy.dummy.sinceDamage = 0;
       if (enemy.dummy.config.immortal) enemy.hp = Math.max(1, enemy.hp);
     }
-    enemy.flashTimer = 0.13;
-    enemy.model.flash();
+    // #83: nine cuts a second would hold the target white: a flurry is read from its steel.
+    if (info?.source !== 'reed' || info.weight !== 'light') {
+      enemy.flashTimer = 0.13;
+      enemy.model.flash();
+    }
     enemy.aggro = true;
     this.events.onEnemyDamaged(enemy, rounded, crit);
 

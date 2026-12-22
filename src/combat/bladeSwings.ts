@@ -52,12 +52,12 @@ export const BLADE_SWINGS = {
     release: 0.6,
     active: 0.02,
     left: 'own',
-    sheathed: 9,
+    sheathed: 0.63,
     keys: [
       { t: 0, r: [0.08, -0.28, 0.27], d: SHEATHED, l: [0.2, -0.31, 0.13], ld: HILT, lf: SHEATH, yaw: 14, lean: 4, drop: 0.04, aim: 0 },
-      { t: 0.1, r: [0.09, -0.3, 0.25], d: SHEATHED, yaw: 34, lean: 11, drop: 0.15, fr: [0.03, 0.2], fl: [0.03, -0.16] },
-      { t: 0.6, r: [0.1, -0.3, 0.24], d: SHEATHED, yaw: 37, lean: 12, drop: 0.165, fr: [0.03, 0.2], fl: [0.03, -0.16] },
-      { t: 0.86, r: [0.02, -0.27, 0.28], d: [0.5, 0.2, 0.2], yaw: 12, lean: 4, drop: 0.03, fr: [0, 0.04], fl: [0, 0] },
+      { t: 0.1, r: [0.09, -0.3, 0.25], d: SHEATHED, yaw: 34, lean: 11, drop: 0.1, fr: [0.03, 0.3], fl: [0.05, -0.24] },
+      { t: 0.6, r: [0.1, -0.3, 0.24], d: SHEATHED, yaw: 37, lean: 12, drop: 0.11, fr: [0.03, 0.3], fl: [0.05, -0.24] },
+      { t: 0.86, r: [-0.03, -0.25, 0.3], d: [0.2, 0.55, 0.8], yaw: 12, lean: 4, drop: 0.03, fr: [0, 0.04], fl: [0, 0] },
     ],
   },
   // The answer: one level draw, all of it in two frames, then nothing moves.
