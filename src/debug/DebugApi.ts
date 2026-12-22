@@ -46,6 +46,8 @@ export interface AurelithDebugApi {
   setSeed: (seed: number) => void;
   camera: (position: { x: number; y: number; z: number }, look: { x: number; y: number; z: number }) => void;
   clearCamera: () => void;
+  /** #68: the follow camera's rig and what is around it. */
+  cameraState: () => ReturnType<Game['debugCameraState']>;
   screenshotReady: (frames?: number) => Promise<void>;
   perf: () => ReturnType<Game['debugPerf']>;
   hits: () => ReturnType<Game['debugHits']>;
@@ -131,6 +133,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     setSeed: (seed) => game.debugSetSeed(seed),
     camera: (position, look) => game.debugCamera(position, look),
     clearCamera: () => game.debugClearCamera(),
+    cameraState: () => game.debugCameraState(),
     screenshotReady: (frames = 2) => game.debugScreenshotReady(frames),
     perf: () => game.debugPerf(),
     hits: () => game.debugHits(),

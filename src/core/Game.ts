@@ -1,4 +1,5 @@
 import { MatterView } from '../visuals/vfx/matter/MatterView';
+import { CAMERA } from './cameraRig';
 import { isChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { BLADES } from '../combat/blades';
@@ -138,6 +139,10 @@ export class Game extends SettingsLayer {
     this.audioBridge.update();
   }
 
+  protected override cameraBusy(): boolean {
+    return super.cameraBusy() || this.aiming !== null || this.lockTarget !== null || this.chase !== null;
+  }
+
   protected animate(): void {
     if (this.destroyed) return;
     requestAnimationFrame(this.animate);
@@ -262,7 +267,8 @@ export class Game extends SettingsLayer {
     this.panelPaused = false;
     this.saveAccumulator = 0;
     this.cameraYaw = 0;
-    this.cameraPitch = 0.3;
+    this.cameraPitch = CAMERA.defaultPitch;
+    this.cameraChosen = false;
     this.cameraDistance = this.defaultCameraDistance;
     this.cameraDistanceTarget = this.defaultCameraDistance;
     this.camera.fov = this.baseFov;

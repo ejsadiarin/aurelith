@@ -1,6 +1,6 @@
 /**
  * Action-combat verbs check (#15), production preview, GPU, Training Grounds:
- *  - lock-on (V) on every dummy type with the reticle; Tab and the wheel cycle;
+ *  - lock-on (V) on every dummy type with the reticle; Tab cycles and the wheel zooms;
  *    the camera turns to frame a target 90° off; middle mouse unlocks
  *  - #86 basic attacks: per weapon family a real click → attack-move; every
  *    non-crit swing deals the same damage; swings rotate with no immediate
@@ -133,7 +133,7 @@ async function main(): Promise<void> {
       }
       if (locked.length === types.length) ok(`lock-on (V) works on every dummy type: ${locked.join(', ')}; reticle shown → ${OUT}/lock-reticle.jpg`);
 
-      // Tab and the wheel cycle; middle mouse unlocks.
+      // Tab cycles; the wheel zooms and keeps the target (#68); middle mouse unlocks.
       await debug(page, '(__a.training.clear(), __a.verbs.unlock())');
       const a = await spawn('sentinel', P.x - 6, P.z - 10);
       const b = await spawn('sentinel', P.x, P.z - 10);
@@ -146,14 +146,18 @@ async function main(): Promise<void> {
       await page.keyboard.press('Tab');
       seen.push((await verbs()).lock);
       await page.mouse.move(640, 360);
+      const zoomed = (): Promise<number> => debug<number>(page, '__a.cameraState().chosen');
+      const away = await zoomed();
       await page.mouse.wheel(0, 120);
+      await page.waitForTimeout(60);
       await step(2);
+      const further = await zoomed();
       const wheeled = (await verbs()).lock;
       await page.mouse.click(640, 360, { button: 'middle' });
       const unlocked = (await verbs()).lock;
       const cycled = new Set(seen).size === 3 && seen.every((id) => [a, b, c].includes(id as number));
-      if (cycled && wheeled !== seen[2] && unlocked === null) ok(`Tab cycles ${seen.join(' → ')}, the wheel moves on to ${wheeled}, middle mouse unlocks`);
-      else fail(`cycle: Tab ${seen.join(',')} wheel ${wheeled} unlocked ${unlocked}`);
+      if (cycled && wheeled === seen[2] && further > away && unlocked === null) ok(`Tab cycles ${seen.join(' → ')}, the wheel zooms out to ${further.toFixed(1)} m on the same target, middle mouse unlocks`);
+      else fail(`cycle: Tab ${seen.join(',')} wheel ${wheeled} (${away} → ${further} m) unlocked ${unlocked}`);
 
       // The camera turns to frame a target 90° to the right.
       await debug(page, '__a.training.clear()');

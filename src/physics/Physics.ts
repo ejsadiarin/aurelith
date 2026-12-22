@@ -387,12 +387,14 @@ export class Physics {
     return hit ? fromY - hit.timeOfImpact : -Infinity;
   }
 
+  private sweepBall: Rapier.Ball | null = null;
+
   /** Sweep a sphere; returns the travel fraction (0..1) before contact, or 1. */
   sphereCast(from: THREE.Vector3, to: THREE.Vector3, radius: number, mask: number = ALL): number {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const dz = to.z - from.z;
-    const shape = new RAPIER.Ball(radius);
+    const shape = this.sweepBall && this.sweepBall.radius === radius ? this.sweepBall : (this.sweepBall = new RAPIER.Ball(radius));
     const hit = this.world.castShape(from, _identity, { x: dx, y: dy, z: dz }, shape, 0, 1, true, undefined, groups(LAYER.QUERY, mask));
     return hit ? hit.time_of_impact : 1;
   }

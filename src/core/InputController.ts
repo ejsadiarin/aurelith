@@ -35,6 +35,7 @@ import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, 
 import { SkillShots } from './SkillShots';
 import { AIM_SHAPES } from '../game/aimShapes';
 import { InputGuards } from './KeyboardCapture';
+import { CAMERA, clampPitch, wheelNotches, zoomDistance } from './cameraRig';
 import { LAYER } from '../physics/Physics';
 
 /**
@@ -265,7 +266,9 @@ export class InputController extends SkillShots {
       }
       // #63: a bound mouse button (parry on the right button by default) fires
       // its action on the press; a right drag still orbits the camera after it.
-      if (MOUSE_BINDABLE.has(event.button)) this.pressMouseAction(event);
+      // #68: below the looking distance the right button only looks (no parry under a drag).
+      const looking = event.button === 2 && this.cameraDistanceTarget < CAMERA.lookingDistance;
+      if (MOUSE_BINDABLE.has(event.button) && !looking) this.pressMouseAction(event);
       if (event.button === 2) {
         this.orbitDragging = true;
         this.lastPointer.set(event.clientX, event.clientY);
@@ -343,11 +346,8 @@ export class InputController extends SkillShots {
         this.lastPointer.set(event.clientX, event.clientY);
         this.cameraYaw -= dx * 0.0045 * this.mouseSensitivity;
         this.cameraInputTimer = 0;
-        this.cameraPitch = THREE.MathUtils.clamp(
-          this.cameraPitch + dy * 0.0028 * this.mouseSensitivity * (this.invertY ? -1 : 1),
-          0.19,
-          0.95,
-        );
+        this.cameraChosen = true;
+        this.cameraPitch = clampPitch(this.cameraPitch + dy * 0.0028 * this.mouseSensitivity * (this.invertY ? -1 : 1));
       }
     };
 
@@ -382,16 +382,9 @@ export class InputController extends SkillShots {
     const wheel = (event: WheelEvent): void => {
       if (this.ui.hasOpenPanel()) return;
       event.preventDefault();
-      if (this.lockTarget && this.mode === 'playing') {
-        // While locked the wheel cycles targets (#15).
-        this.cycleLock(event.deltaY > 0 ? 1 : -1);
-        return;
-      }
-      this.cameraDistanceTarget = THREE.MathUtils.clamp(
-        this.cameraDistanceTarget + Math.sign(event.deltaY) * 0.85,
-        6.2,
-        17.5,
-      );
+      // #68: zoom, locked on or not (Tab cycles targets). Each notch is a ratio, so steps are fine close up.
+      this.cameraDistanceTarget = zoomDistance(this.cameraDistanceTarget, wheelNotches(event.deltaY, event.deltaMode));
+      this.cameraInputTimer = 0;
       this.pointerDirty = true;
     };
 
