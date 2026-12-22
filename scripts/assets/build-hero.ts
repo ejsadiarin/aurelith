@@ -35,6 +35,7 @@ import {
 } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
+import { addDirectional, DIRECTIONS, type GaitShape } from './directional';
 import { createIO } from './io';
 import { disposeAnimation, stripStaticTracks } from './optimize';
 
@@ -158,6 +159,16 @@ const CLIPS = [
   'Melee_Hook',
   'TreeChopping_Loop',
   'Consume',
+  // #76 follow-throughs
+  'Sword_Regular_A_Rec',
+  'Sword_Regular_B_Rec',
+  'Melee_Hook_Rec',
+];
+
+/** Forward loops the strafe, backpedal and diagonal loops are derived from (#76, #48). */
+const DIRECTIONAL: Array<[string, GaitShape]> = [
+  ['Walk_Loop', { side: 0.8, back: 0.8, lift: 0.9, clear: 0.03, arms: 0.6, upright: 3 }],
+  ['Jog_Fwd_Loop', { side: 0.74, back: 0.7, lift: 0.75, clear: 0.07, arms: 0.5, upright: 16 }],
 ];
 
 /** Bones whose translation tracks survive; every other bone keeps its own rest length. */
@@ -462,13 +473,20 @@ async function buildAnims(): Promise<void> {
   } else {
     console.warn('build-hero: UAL 2 not found; building anims.glb from UAL 1 only.');
   }
+  let derived = 0;
+  for (const [source, shape] of DIRECTIONAL) {
+    for (const direction of DIRECTIONS) {
+      addDirectional(doc, source, direction, shape);
+      derived++;
+    }
+  }
   // Clips only: no mannequin mesh or skin.
   for (const node of doc.getRoot().listNodes()) {
     node.getMesh()?.dispose();
     node.setSkin(null);
   }
   const keep = new Set(CLIPS);
-  for (const animation of doc.getRoot().listAnimations()) {
+  for (const animation of doc.getRoot().listAnimations().slice(0, -derived)) {
     if (!keep.has(animation.getName())) disposeAnimation(animation);
   }
   for (const skin of doc.getRoot().listSkins()) skin.dispose();

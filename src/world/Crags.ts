@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withRockGrain } from './rockGrain';
 import { PAL } from './palette';
 import { type Terrain } from './Terrain';
 import { MeshBuilder, rockGeometry, trs, type FacePainter } from './geometry';
@@ -810,6 +811,7 @@ export class Crags {
       metalness: 0,
       dithering: true,
     });
+    withRockGrain(stoneMaterial, { scale: 7, strength: 0.8, bump: 0.85 });
     const scrubMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true,
       flatShading: true,

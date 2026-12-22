@@ -26,9 +26,9 @@ case "$cmd" in
     if git rev-parse --git-dir >/dev/null 2>&1; then
       git fetch -q origin main || true
       ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)
-      [ "$ahead" != "0" ] && echo "!! local HEAD is $ahead commit(s) ahead of origin/main; sirius deploys origin/main (push first)" >&2
+      [ "$ahead" != "0" ] && echo "!! local HEAD is $ahead commit(s) ahead of origin/main; this deploys origin/main (push first)" >&2
     fi
-    echo "==> sirius: pulling origin/main and rebuilding"
+    echo "==> $SSH_TARGET: pulling origin/main and rebuilding"
     remote "set -euo pipefail
       if [ ! -d $REMOTE_DIR/.git ]; then mkdir -p \$(dirname $REMOTE_DIR); git clone -q $REPO $REMOTE_DIR; fi
       cd $REMOTE_DIR

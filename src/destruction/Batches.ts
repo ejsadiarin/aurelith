@@ -16,6 +16,8 @@ import type { Interior, SliceSource } from './SliceField';
 export interface BatchPart {
   mesh: THREE.Mesh;
   part: number;
+  /** Leaves grown over a canopy part (`foliage.ts`): hidden with the object, never cut. */
+  leaves?: boolean;
 }
 
 export interface BatchObjectOptions {
@@ -27,9 +29,10 @@ export interface BatchObjectOptions {
 }
 
 const _v = new THREE.Vector3();
+const LEAF_DROP = 4096;
 
 function ranges(mesh: THREE.Mesh): Int32Array {
-  return (mesh.geometry.userData.parts as Int32Array | undefined) ?? new Int32Array(0);
+  return (mesh.geometry.userData.parts as Int32Array | undefined) ?? (mesh.geometry.userData.leafParts as Int32Array | undefined) ?? new Int32Array(0);
 }
 
 export class BatchObject implements SliceSource {
@@ -41,13 +44,15 @@ export class BatchObject implements SliceSource {
   readonly height: number;
   readonly baseY: number;
   private readonly parts: BatchPart[];
+  private readonly leaves: BatchPart[];
   private saved: Float32Array[] | null = null;
   private readonly colliders?: (on: boolean) => void;
 
   constructor(options: BatchObjectOptions) {
     this.id = options.id;
     this.interior = options.interior;
-    this.parts = options.parts;
+    this.parts = options.parts.filter((p) => !p.leaves);
+    this.leaves = options.parts.filter((p) => p.leaves);
     this.colliders = options.colliders;
     const min = [Infinity, Infinity, Infinity];
     const max = [-Infinity, -Infinity, -Infinity];
@@ -113,6 +118,7 @@ export class BatchObject implements SliceSource {
   promote(): void {
     if (this.saved) return;
     this.saved = [];
+    this.lift(-LEAF_DROP);
     for (const { mesh, part } of this.parts) {
       const r = ranges(mesh);
       const start = r[part * 2];
@@ -134,6 +140,17 @@ export class BatchObject implements SliceSource {
     this.colliders?.(false);
   }
 
+  /** Send its leaves far below the world, or bring them back. */
+  private lift(dy: number): void {
+    for (const { mesh, part } of this.leaves) {
+      const r = ranges(mesh);
+      const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = r[part * 2]; i < r[part * 2] + r[part * 2 + 1]; i++) pos.setY(i, pos.getY(i) + dy);
+      pos.addUpdateRange(r[part * 2] * 3, r[part * 2 + 1] * 3);
+      pos.needsUpdate = true;
+    }
+  }
+
   restore(): void {
     if (!this.saved) return;
     let k = 0;
@@ -147,6 +164,7 @@ export class BatchObject implements SliceSource {
       pos.needsUpdate = true;
     }
     this.saved = null;
+    this.lift(LEAF_DROP);
     this.colliders?.(true);
   }
 }

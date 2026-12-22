@@ -230,10 +230,15 @@ export class ActionVerbs extends AttackMove {
     return _lockAim.copy(target.pos);
   }
 
-  /** Face the lock target while standing, walking or attacking (no strafe clips: a run faces its way). */
+  /** Locked on: the feet go where the keys say, the body keeps facing the target (#48). */
+  protected override holdsFacing(): boolean {
+    return Boolean(this.lockTarget?.alive) && !this.flight.active;
+  }
+
+  /** Face the lock target at every speed; the gait strafes, backs away and circles. */
   protected override updateFacing(dt: number): void {
     const target = this.lockTarget;
-    if (target?.alive && !this.flight.active && !(this.dash && !this.dash.keepFacing) && this.playerSpeed < 3.2) {
+    if (target?.alive && !this.flight.active && !(this.dash && !this.dash.keepFacing)) {
       const yaw = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
       this.playerFacing = dampAngle(this.playerFacing, yaw, 14, dt);
     }
@@ -562,11 +567,12 @@ export class ActionVerbs extends AttackMove {
           const reach = 22 * scale;
           const to = from.clone().addScaledVector(dir, reach);
           to.y = this.world.heightAt(to.x, to.z) + 1.1;
+          const open = this.elements.beam('basic', from, to, 0.4).t >= 1;
           this.vfx.bolt(from, to, cls.basicColor, charged ? 1.3 : 1);
           this.vfx.streakBurst(from, cls.basicColor, 0.7, 6);
           this.audio.cast('bolt');
           const hits = this.enemies.enemiesAlongLine(from, to, charged ? 1.6 : 1.2);
-          if (!hits.includes(target) && target.alive) hits.push(target);
+          if (open && !hits.includes(target) && target.alive) hits.push(target);
           for (const enemy of hits) {
             const rolled = this.rollDamage(damage);
             this.applyHit(enemy, rolled.damage, rolled.crit, 'combo:pierce', 'heavy');
@@ -642,6 +648,8 @@ export class ActionVerbs extends AttackMove {
     const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06) + delay;
     this.strikeQueue.push({
       source: 'basic',
+      // #77: `delay` staggers the volley; the bolt itself is under way at once.
+      shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
       timer: flight,
       kind: 'single',
       center: to,

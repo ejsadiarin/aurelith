@@ -31,7 +31,8 @@ export type SpellId =
   | 'legion'
   | 'gravity'
   | 'sanctum'
-  | 'requiem';
+  | 'requiem'
+  | 'bastion';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -62,7 +63,8 @@ export type SkillId =
   | 'legion'
   | 'gravity'
   | 'sanctum'
-  | 'requiem';
+  | 'requiem'
+  | 'bastion';
 
 export interface Item {
   id: string;

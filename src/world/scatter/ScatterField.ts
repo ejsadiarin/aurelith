@@ -1,3 +1,4 @@
+import { withLeaves } from '../foliage';
 import * as THREE from 'three';
 import { LAYER, type Physics, type Rapier } from '../../physics/Physics';
 import type { Interior, SliceField } from '../../destruction/SliceField';
@@ -205,7 +206,7 @@ export class ScatterField implements ScatterDamage {
   ) {
     const t0 = performance.now();
     this.group.name = 'scatter-field';
-    this.material = natureMaterial(wind);
+    this.material = withLeaves(natureMaterial(wind));
     // Pick a model per placement; count how many placements can use each geometry.
     const models: KitModel[] = [];
     const kept: Placement[] = [];

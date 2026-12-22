@@ -36,7 +36,7 @@ describe('loadout (#25, #57)', () => {
   it('every ability has a slot category; skills and buffs are the pools', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
     expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT, ...NEW_ARTS]));
-    expect(LOADOUT_ARTS).toHaveLength(19); // 15 skills + 4 buffs
+    expect(LOADOUT_ARTS).toHaveLength(20); // 16 skills (#77 Bastion) + 4 buffs
     expect(SLOT_CATEGORY.starfall).toBe('skill');
     expect(SLOT_CATEGORY.ward).toBe('buff');
     expect(SLOT_CATEGORY.corona).toBe('buff');

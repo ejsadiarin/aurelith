@@ -356,6 +356,18 @@ export const CUES: Record<string, AudioCue> = {
     priority: 4,
     weight: 'heavy',
   },
+  // #77: a frozen target or an ice spike shatters.
+  ice_break: {
+    release: { samples: [{ family: 'glass', gain: 0.7, rate: 1.15 }], synth: [{ k: 'crunch', f0: 6200, f1: 1500, dur: 0.22, peak: 0.06 }, { k: 'bell', midi: 98, dur: 0.4, peak: 0.02 }] },
+    priority: 3,
+  },
+  // #77 Bastion: stone torn up, then the wall seating itself.
+  bastion: {
+    release: { samples: [{ family: 'stone', gain: 0.8, rate: 0.55 }, { family: 'sub_boom', gain: 0.5, rate: 1.2 }], synth: [{ k: 'crunch', f0: 500, f1: 90, dur: 0.6, peak: 0.1 }] },
+    impact: { samples: [{ family: 'stone', gain: 0.9, rate: 0.75 }], synth: [{ k: 'sub', f0: 74, f1: 34, dur: 0.4, peak: 0.14 }] },
+    priority: 3,
+    weight: 'heavy',
+  },
   gravity_launch: {
     release: { samples: [{ family: 'thruster', gain: 0.8, rate: 0.6 }, { family: 'stone', gain: 0.7, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 160, f1: 1800, dur: 0.7, peak: 0.14, q: 0.8 }] },
     impact: { samples: [{ family: 'boom', gain: 1 }, { family: 'stone', gain: 0.8, rate: 0.8 }, { family: 'wood_heavy', gain: 0.6 }], synth: [{ k: 'sub', f0: 80, f1: 26, dur: 1.2, peak: 0.24 }] },

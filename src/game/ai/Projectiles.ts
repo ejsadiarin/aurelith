@@ -7,6 +7,8 @@
  * - glints: the anime "!" over an elite before its big attack.
  */
 import * as THREE from 'three';
+import type { ElementSystem } from '../../combat/elements/ElementSystem';
+import type { Shot } from '../../combat/elements/clash';
 
 const ARROWS = 24;
 const LINES = 12;
@@ -18,6 +20,8 @@ interface Arrow {
   life: number;
   damage: number;
   active: boolean;
+  /** #77: the bolt as the clash rules see it: walls and skills can stop it. */
+  shot: Shot | null;
 }
 
 const _q = new THREE.Quaternion();
@@ -63,7 +67,7 @@ export class HollowProjectiles {
       const mesh = new THREE.Mesh(this.arrowGeo, this.arrowMat);
       mesh.visible = false;
       this.group.add(mesh);
-      this.arrows.push({ mesh, vel: new THREE.Vector3(), life: 0, damage: 0, active: false });
+      this.arrows.push({ mesh, vel: new THREE.Vector3(), life: 0, damage: 0, active: false, shot: null });
     }
     for (let i = 0; i < LINES; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xff7a4a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
@@ -82,8 +86,10 @@ export class HollowProjectiles {
     }
   }
 
-  fire(from: THREE.Vector3, to: THREE.Vector3, speed: number, damage: number): void {
+  fire(from: THREE.Vector3, to: THREE.Vector3, speed: number, damage: number, elements: ElementSystem | null = null, owner = 1): void {
     const arrow = this.arrows.find((a) => !a.active) ?? this.arrows[0];
+    elements?.end(arrow.shot);
+    arrow.shot = elements?.launchHostile('archer', owner, from) ?? null;
     _d.subVectors(to, from);
     const distance = Math.max(0.01, _d.length());
     arrow.vel.copy(_d).multiplyScalar(speed / distance);
@@ -102,25 +108,27 @@ export class HollowProjectiles {
   }
 
   /** Move the arrows; `hit(damage)` when one passes through the hero (chest). */
-  update(dt: number, hero: THREE.Vector3, heroAlive: boolean, groundAt: (x: number, z: number) => number, hit: (damage: number, at: THREE.Vector3) => void): void {
+  update(dt: number, hero: THREE.Vector3, heroAlive: boolean, groundAt: (x: number, z: number) => number, hit: (damage: number, at: THREE.Vector3) => void, elements: ElementSystem | null = null): void {
     for (const a of this.arrows) {
       if (!a.active) continue;
       a.life -= dt;
       a.mesh.position.addScaledVector(a.vel, dt);
+      if (a.shot && elements && !elements.carry(a.shot, a.mesh.position)) {
+        // Stopped by a wall, or met in the air last frame.
+        this.stop(a, elements);
+        continue;
+      }
       const p = a.mesh.position;
       const dx = p.x - hero.x;
       const dy = p.y - (hero.y + 1.1);
       const dz = p.z - hero.z;
       if (heroAlive && dx * dx + dy * dy * 0.5 + dz * dz < 0.7 * 0.7) {
-        a.active = false;
-        a.mesh.visible = false;
-        hit(a.damage, p);
+        const carried = elements && a.shot ? elements.strengthOf(a.shot) : 1;
+        this.stop(a, elements);
+        hit(a.damage * carried, p);
         continue;
       }
-      if (a.life <= 0 || p.y < groundAt(p.x, p.z)) {
-        a.active = false;
-        a.mesh.visible = false;
-      }
+      if (a.life <= 0 || p.y < groundAt(p.x, p.z)) this.stop(a, elements);
     }
     for (const g of this.glints) {
       if (g.owner < 0) continue;
@@ -128,6 +136,13 @@ export class HollowProjectiles {
       const pop = g.age < 0.12 ? 0.2 + (g.age / 0.12) * 0.9 : 1.1 - Math.min(0.2, (g.age - 0.12) * 0.8);
       g.sprite.scale.setScalar(0.62 * pop);
     }
+  }
+
+  private stop(a: Arrow, elements: ElementSystem | null): void {
+    a.active = false;
+    a.mesh.visible = false;
+    elements?.end(a.shot);
+    a.shot = null;
   }
 
   /** The archer's aim streak from `from` to `to`, brightening with `k` (0..1). */
@@ -187,6 +202,8 @@ export class HollowProjectiles {
     for (const a of this.arrows) {
       a.active = false;
       a.mesh.visible = false;
+      if (a.shot) a.shot.dead = true;
+      a.shot = null;
     }
     for (const l of this.lines) {
       l.owner = -1;

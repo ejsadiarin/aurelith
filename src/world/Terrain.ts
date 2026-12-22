@@ -992,7 +992,7 @@ export class Terrain {
     if (this.render) this.render.material.facets = value;
   }
 
-  private facetAmount = 0.35;
+  private facetAmount = 0;
 
   get material(): TerrainMaterial {
     return this.ensureRender().material;

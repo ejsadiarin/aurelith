@@ -285,7 +285,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-nova',
     school: 'Tide',
-    description: 'A ring of hoarfrost erupts around you, chilling nearby Hollow.',
+    description: 'A ring of hoarfrost erupts around you, chilling nearby Hollow. Soaked ones freeze solid; over water it raises spikes of ice.',
   },
   beam: {
     name: 'Solar Lance',
@@ -466,6 +466,16 @@ export const SPELLS: Record<
     school: 'Ultimate',
     description: 'Ultimate (full Resonance, X). Open sixty portals of light over the field and rain blades for 3 s. They stay where they strike, then detonate one after another.',
     requiresSkill: 'requiem',
+  },
+  // #77: utility: cover.
+  bastion: {
+    name: 'Bastion',
+    cost: 26,
+    cooldown: 12,
+    glyph: 'i-bastion',
+    school: 'Stone',
+    description: 'Tear a curved wall of stone out of the ground. It stops steps, bolts and beams, yours too, until it breaks or sinks back after 16 s. Click to raise it across your aim, or drag to draw where it stands.',
+    requiresSkill: 'bastion',
   },
 };
 

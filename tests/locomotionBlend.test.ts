@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceGaitPhase,
+  backwardFooting,
+  contactPhase,
+  DIRECTION_VECTORS,
+  directionWeights,
+  GAIT_DIRECTIONS,
   gaitWeights,
   measureNativeSpeed,
   strideLength,
@@ -76,5 +81,58 @@ describe('gait blend space (#10)', () => {
       }
     }
     expect(measureNativeSpeed([{ y, z }], dt)).toBeCloseTo(3, 3);
+  });
+});
+
+describe('directional blend (#48, #76)', () => {
+  const deg = Math.PI / 180;
+  const weights = (angle: number, backward: boolean): number[] => {
+    const out = new Float32Array(GAIT_DIRECTIONS.length);
+    directionWeights(angle * deg, backward, out);
+    return [...out];
+  };
+
+  it('gives each direction its own clip, a strafe one per footing', () => {
+    const nodes: Array<[string, number, boolean]> = [
+      ['F', 0, false], ['FL', 45, false], ['L', 90, false], ['FR', -45, false], ['R', -90, false],
+      ['B', 180, true], ['BL', 135, true], ['LB', 90, true], ['BR', -135, true], ['RB', -90, true],
+    ];
+    for (const [id, angle, backward] of nodes) {
+      const i = GAIT_DIRECTIONS.indexOf(id as (typeof GAIT_DIRECTIONS)[number]);
+      expect(weights(angle, backward)[i], id).toBeCloseTo(1, 5);
+      expect(DIRECTION_VECTORS[i][0]).toBeCloseTo(Math.sin(angle * deg), 5);
+      expect(DIRECTION_VECTORS[i][1]).toBeCloseTo(Math.cos(angle * deg), 5);
+    }
+  });
+
+  it('sums to 1 and never jumps within a footing', () => {
+    for (const backward of [false, true]) {
+      let last: number[] | null = null;
+      for (let a = -110; a <= 110; a += 0.5) {
+        const angle = backward ? ((a + 180 + 180) % 360) - 180 : a;
+        const w = weights(angle, backward);
+        expect(w.reduce((x, y) => x + y, 0)).toBeCloseTo(1, 5);
+        if (last) w.forEach((v, i) => expect(Math.abs(v - last![i])).toBeLessThan(0.02));
+        last = w;
+      }
+    }
+  });
+
+  it('keeps its footing around the side and says how far the hips must make up', () => {
+    expect(backwardFooting(100 * deg, false)).toBe(false);
+    expect(backwardFooting(115 * deg, false)).toBe(true);
+    expect(backwardFooting(80 * deg, true)).toBe(true);
+    expect(backwardFooting(-60 * deg, true)).toBe(false);
+    const out = new Float32Array(GAIT_DIRECTIONS.length);
+    expect(directionWeights(105 * deg, false, out)).toBeCloseTo(15 * deg, 5);
+    expect(directionWeights(-105 * deg, false, out)).toBeCloseTo(-15 * deg, 5);
+    expect(directionWeights(75 * deg, true, out)).toBeCloseTo(-15 * deg, 5);
+    expect(directionWeights(30 * deg, false, out)).toBe(0);
+  });
+
+  it('finds where a foot lands', () => {
+    // Lifted for the first 40 %, planted for the rest.
+    const y = Float32Array.from({ length: 50 }, (_, i) => (i < 20 ? 0.2 : 0.01));
+    expect(contactPhase(y)).toBeCloseTo(0.4, 5);
   });
 });

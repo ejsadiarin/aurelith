@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withRockGrain } from './rockGrain';
 import { PAL, SUN_DIR } from './palette';
 
 export interface WindUniforms {
@@ -118,7 +119,7 @@ export function createStoneMaterial(): THREE.MeshStandardMaterial {
     );
   };
   material.customProgramCacheKey = () => 'aurelith-stone-grain';
-  return material;
+  return withRockGrain(material, { scale: 3.4, strength: 0.6, bump: 0.6 });
 }
 
 export function createGoldMaterial(emissiveIntensity = 0.28): THREE.MeshStandardMaterial {

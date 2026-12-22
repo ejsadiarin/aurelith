@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PAL } from '../palette';
 import { MeshBuilder, archBlockGeometry, drumGeometry, trs } from '../geometry';
 import { hash3, mulberry32, smoothstep, TAU } from '../noise';
+import { addPropModel, propModel } from '../props/PropKit';
 import type { Interior } from '../../destruction/SliceField';
 
 /**
@@ -488,6 +489,12 @@ function buildCrate(s: number, _v: number, seed: number): THREE.BufferGeometry {
   const b = new MeshBuilder({ solids: 0.3 });
   const rnd = mulberry32(seed);
   const stacked = rnd() > 0.5;
+  const model = propModel('crate');
+  if (model) {
+    addPropModel(b, model, trs(0, 0, 0, 0, 0, 0, s, s, s));
+    if (stacked) addPropModel(b, model, trs(0.06 * s, 0.92 * s, -0.04 * s, 0.5, 0, 0, 0.74 * s, 0.74 * s, 0.74 * s));
+    return b.build();
+  }
   b.add(box(0.9 * s, 0.9 * s, 0.9 * s), PAL.barkLight, { matrix: trs(0, 0.45 * s, 0), variation: 0.1 });
   b.add(box(0.95 * s, 0.12 * s, 0.95 * s), PAL.bark, { matrix: trs(0, 0.86 * s, 0), variation: 0.06, solid: false });
   if (stacked) b.add(box(0.7 * s, 0.7 * s, 0.7 * s), 0xc19a68, { matrix: trs(0.08 * s, 1.25 * s, -0.05 * s, 0.5), variation: 0.1 });

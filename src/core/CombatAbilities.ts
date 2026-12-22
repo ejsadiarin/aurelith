@@ -36,7 +36,7 @@ import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } fr
 import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
-import { PlayerController } from './PlayerController';
+import { ElementalCombat } from './ElementalCombat';
 import { AIM_SHAPES, beamPoint, zoltraakBend } from '../game/aimShapes';
 
 /** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
@@ -55,7 +55,7 @@ const ZOLTRAAK_LONG = ZOLTRAAK_SHAPE.kind === 'line' ? (ZOLTRAAK_SHAPE.chargedLe
  * Basic attacks, spell dispatch, charge arts, Cleave, wards and delayed hit resolution.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
-export class CombatAbilities extends PlayerController {
+export class CombatAbilities extends ElementalCombat {
   /** Consecutive Sunblade swings at one prop (#21 finisher). */
   private readonly sunbladeStreak = { x: Number.NaN, z: Number.NaN, n: 0 };
 
@@ -150,6 +150,7 @@ export class CombatAbilities extends PlayerController {
       const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
       this.strikeQueue.push({
         source: 'basic',
+        shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
         timer: flight,
         kind: 'single',
         center: to.clone(),
@@ -234,6 +235,7 @@ export class CombatAbilities extends PlayerController {
         const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
         this.strikeQueue.push({
           source: 'basic',
+          shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
           timer: flight,
           kind: 'single',
           center: to,
@@ -262,10 +264,12 @@ export class CombatAbilities extends PlayerController {
     const ready = this.pendingBeams.filter((beam) => beam.timer <= 0);
     this.pendingBeams = this.pendingBeams.filter((beam) => beam.timer > 0);
     for (const beam of ready) {
+      // #77: walls and hostile skills on the line stop it (`beam.end` moves there).
+      const carried = this.elements.beam('beam', beam.from, beam.end, 1.4).strength;
       this.vfx.beam(beam.from, beam.end, 0xffd37d);
       const targets = this.enemies.enemiesAlongLine(this.playerPos, beam.end, 1.6);
       for (const enemy of targets) {
-        const { damage, crit } = this.rollDamage(beam.damage);
+        const { damage, crit } = this.rollDamage(beam.damage * carried);
         this.applyHit(enemy, damage, crit, 'beam', 'heavy');
       }
       this.audio.cast('beam');
@@ -293,6 +297,7 @@ export class CombatAbilities extends PlayerController {
     for (const nova of ready) {
       const center = this.playerPos.clone();
       this.vfx.nova(_vecA.set(center.x, center.y + 0.18, center.z), 0x8ef3e2, nova.radius);
+      this.elements.blast('nova', center, nova.radius);
       this.audio.cast('nova');
       this.audio.impact(false);
       this.shake(0.15, 0.3);
@@ -321,6 +326,16 @@ export class CombatAbilities extends PlayerController {
     this.strikeQueue = this.strikeQueue.filter((strike) => strike.timer > 0);
 
     for (const strike of ready) {
+      if (strike.shot) {
+        // #77: met by a wall or another skill on the way.
+        strike.baseDamage *= this.elements.at(strike.shot);
+        if (strike.shot.dead) {
+          // An orb still goes off where stone stopped it; a bolt is just gone.
+          if (strike.kind === 'single' || strike.shot.stopped !== 'wall') continue;
+          strike.center.set(strike.shot.x, strike.shot.y, strike.shot.z);
+          strike.baseDamage = strike.fullDamage ?? 0;
+        }
+      }
       if (strike.kind === 'single') {
         this.vfx.impact(strike.center, strike.color, strike.scale ?? 0.52);
         let killed = false;
@@ -354,6 +369,7 @@ export class CombatAbilities extends PlayerController {
         }
         this.vfx.impact(strike.center, strike.color, Math.max(0.7, strike.radius * 0.5));
         const targets = this.enemies.enemiesInRadius(strike.center, strike.radius);
+        if (strike.source) this.elements.blast(strike.source, strike.center, strike.radius, strike.charge);
         let killedAny = false;
         for (const enemy of targets) {
           const { damage, crit } = this.rollDamage(strike.baseDamage);
@@ -401,6 +417,8 @@ export class CombatAbilities extends PlayerController {
     // Armour/guard (training dummies today) applies before the bus so damage
     // numbers and the DPS meter report what actually landed.
     amount = this.enemies.mitigate(enemy, amount, weight, crit);
+    // #77: statuses and reactions of the blow's element.
+    amount = this.elements.onHit(enemy, amount, source, weight);
     const dir = new THREE.Vector3(enemy.pos.x - this.playerPos.x, 0, enemy.pos.z - this.playerPos.z);
     if (dir.lengthSq() < 1e-6) {
       dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
@@ -481,6 +499,7 @@ export class CombatAbilities extends PlayerController {
     castWard: () => this.castWard(),
     castHollowPurple: (target) => this.castHollowPurple(target),
     enterTidalBreathing: () => this.enterTidalBreathing(),
+    castBastion: (target) => this.castBastion(target),
   };
 
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {
@@ -532,10 +551,14 @@ export class CombatAbilities extends PlayerController {
       this.castKind = spell === 'mend' ? 'heal' : 'bolt';
       this.castTimer = 0.5;
       const aimed = this.skillShotPoint !== null;
-      this.performAbility(spell, () => {
+      // #77: a drawn wall line is read when the pose releases.
+      const wall = this.wallLine;
+      this.performAbility(ABILITIES[spell].anim ?? (spell as ActionId), () => {
         this.castAimed = aimed;
+        this.wallLine = wall;
         ABILITIES[spell].cast(this.abilityRuntime, targetPos);
         this.castAimed = false;
+        this.wallLine = null;
       });
     }
 
@@ -912,6 +935,8 @@ export class CombatAbilities extends PlayerController {
     // #62: a single tap flies straight; spammed taps bow, alternating sides
     // (the preview shows the same bend); the charged sniper never bends.
     const bend = this.zoltraakBendNow(charged);
+    // #77: walls and hostile skills on the line stop it (`end` moves there).
+    const carried = this.elements.beam('zoltraak', from, end, charged ? 1 : 0.8, ratio).strength;
     this.vfx.arcaneLaser(from, end, ARCANE, charged ? 0.14 : 0.3, bend, charged);
     this.lastZoltraakAt = this.elapsed;
     if (!charged) {
@@ -923,7 +948,7 @@ export class CombatAbilities extends PlayerController {
     this.castKind = 'beam';
     this.castTimer = charged ? 0.85 : 0.55;
 
-    const damage = this.pilgrim.stats.spellPower * (charged ? 6.4 : 3.25);
+    const damage = this.pilgrim.stats.spellPower * (charged ? 6.4 : 3.25) * carried;
     // The hit test walks the same path the beam draws (`beamPoint`, #62).
     let hitPath: THREE.Vector3[];
     if (charged) {
@@ -988,6 +1013,9 @@ export class CombatAbilities extends PlayerController {
     this.castTimer = 0.48;
     this.strikeQueue.push({
       source: 'rasengan',
+      shot: this.elements.launch('rasengan', from, target, 0.34, Math.min(1.4, radius), ratio),
+      charge: ratio,
+      fullDamage: damage,
       timer: 0.34,
       kind: 'area',
       center: target.clone(),
@@ -1027,6 +1055,7 @@ export class CombatAbilities extends PlayerController {
         const ground = this.world.heightAt(aim.x, aim.z);
         const strike = new THREE.Vector3(aim.x, ground + 0.15, aim.z);
         this.vfx.lightning(new THREE.Vector3(aim.x, ground + 18, aim.z), strike, STORM, 1.2);
+        this.elements.blast('thunder', strike, 2.1);
         this.audio.cast('bolt');
         this.audio.impact(false);
         this.world.damageDestruction(aim, 2.1, this.pilgrim.stats.spellPower * 1.8, {
@@ -1111,6 +1140,7 @@ export class CombatAbilities extends PlayerController {
     this.audio.impact(true);
     this.strikeQueue.push({
       source: 'thunder',
+      charge: ratio,
       timer: 0.24,
       kind: 'area',
       center: target.clone(),

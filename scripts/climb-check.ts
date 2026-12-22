@@ -129,6 +129,9 @@ async function main(): Promise<void> {
 
     // ---- 1. Walk + jump up the slab's terraces onto the crown ----------------------------
     const crown = (await top(0, -37)) ?? 0;
+    // The slab's fresh colliders answer queries only after a physics step.
+    await steps(8);
+    await debug(page, '__a.voxels.ready()');
     await debug(page, '__a.teleport(0, -31.4, 30)');
     await steps(10);
     let f = await frame();

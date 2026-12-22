@@ -33,11 +33,13 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   gravity: 'skill',
   sanctum: 'ultimate',
   requiem: 'ultimate',
+  // #77: last, so the pool's order (and the slots refilled from it) stays as it was.
+  bastion: 'skill',
 };
 
 export type SkillArt = Extract<
   SpellId,
-  'starfall' | 'nova' | 'beam' | 'zoltraak' | 'purple' | 'rasengan' | 'cleave' | 'thunder' | 'moonfang' | 'hundredfold' | 'cannon' | 'dawnbringer' | 'chains' | 'legion' | 'gravity'
+  'starfall' | 'nova' | 'beam' | 'zoltraak' | 'purple' | 'rasengan' | 'cleave' | 'thunder' | 'moonfang' | 'hundredfold' | 'cannon' | 'dawnbringer' | 'chains' | 'legion' | 'gravity' | 'bastion'
 >;
 export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona'>;
 /** Anything that can sit in a slot. */

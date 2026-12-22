@@ -8,7 +8,9 @@ AURELITH is a static web app. The server only sends files (HTML, JS, WASM, model
 | **absolute**: the Windows box, WSL2 (dev box), `100.93.180.107` | `:4180` production preview, `:5173` Vite dev (HMR), reachable inside WSL only | `scripts/deploy.sh all` (native Node, no container) |
 | **sirius**, `100.94.168.122` | `:4180` production | `scripts/deploy-sirius.sh` (Docker: nginx serving `dist/`) |
 
-The homelab server (`100.117.44.99`) is a separate machine and not an AURELITH host: don't deploy there.
+**Production is homelab** (`100.117.44.99`, :4180) since 2026-12-22: `scripts/deploy-homelab.sh`, the same steps as sirius below with homelab's
+address. Sirius is paused while the owner moves homelab's services to k3s there. Homelab is also a k3s worker; AURELITH stays a plain Docker
+Compose project beside its other containers, on its own port. When k3s takes over, the same image can run as a Deployment.
 
 ## sirius (Docker)
 

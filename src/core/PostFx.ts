@@ -3,6 +3,7 @@
  *
  *   RenderPass (HalfFloat, MSAA ×4 when chosen)
  *   → N8AO (soft, warm screen-space AO; Settings → Ambient occlusion)
+ *   → matter (#78): lit volumes, ice and water over the frame, only while some is alive
  *   → one merged EffectPass: mipmap bloom · god rays · tone mapping (ACES)
  *     · golden-hour LUT grade · vignette · dither
  *   → shock-wave distortion (#16), enabled only while a ripple plays
@@ -33,6 +34,7 @@ import {
 import { N8AOPostPass } from 'n8ao';
 import { ImpactEffect, type ImpactMode, type ImpactOptions } from './ImpactEffect';
 import { PAL, SUN_DIR } from '../world/palette';
+import { MatterPass } from '../visuals/vfx/matter/MatterPass';
 
 export type AntiAliasMode = 'off' | 'smaa' | 'msaa';
 export type ToneMapping = 'agx' | 'aces';
@@ -119,6 +121,10 @@ export class PostFx {
   readonly godRays: GodRaysEffect;
   readonly impact: ImpactEffect;
   readonly ao: N8AOPostPass;
+  /** #78: skills made of matter; reads the frame's colour and depth. */
+  readonly matter: MatterPass;
+  /** How much matter is alive (0 skips the pass). */
+  matterLoad: () => number = () => 0;
   private readonly renderPass: RenderPass;
   private readonly mainPass: EffectPass;
   private readonly smaaPass: EffectPass;
@@ -135,6 +141,7 @@ export class PostFx {
   private bloomOn = true;
   private raysOn = true;
   private lastScreenPass: Pass | null = null;
+  private warming = false;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -159,6 +166,9 @@ export class PostFx {
     this.ao.configuration.gammaCorrection = false;
     this.ao.setQualityMode('Low');
     this.composer.addPass(this.ao);
+
+    this.matter = new MatterPass(scene, camera);
+    this.composer.addPass(this.matter);
 
     // The god-ray source: a small sun disc far out along the sun direction,
     // over the sky dome's painted sun.
@@ -243,6 +253,7 @@ export class PostFx {
 
   render(): void {
     if (this.raysOn) this.placeSun();
+    this.matter.enabled = this.warming || this.matterLoad() > 0;
     const impact = this.impact.active;
     const shock = (this.shock as ShockWaveEffect & { active: boolean }).active;
     if (this.impactPass.enabled !== impact || this.shockPass.enabled !== shock) {
@@ -260,6 +271,7 @@ export class PostFx {
    * stalls on four program links (#19).
    */
   warmUp(): void {
+    this.warming = true;
     const allowed = this.impact.allowed;
     this.impact.allowed = true;
     this.impact.play('flash', { frames: 1, intensity: 0, chroma: 0, blur: 0 });
@@ -269,6 +281,7 @@ export class PostFx {
     this.shockPass.enabled = false;
     this.impact.allowed = allowed;
     this.render();
+    this.warming = false;
   }
 
   /** Only the last enabled pass draws to the canvas. */

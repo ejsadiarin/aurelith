@@ -76,6 +76,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #77: statuses, reactions, surfaces, raised cover, skill against skill.
+    id: 'elements',
+    script: 'elements:check',
+    triggers: ['src/combat/elements/', 'src/core/ElementalCombat.ts', 'src/core/CombatAbilities.ts', 'src/core/TidalStance.ts', 'src/core/AnimeArts.ts', 'src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/game/Enemies.ts', 'src/game/ai/', 'src/destruction/SliceField.ts'],
+    browser: true,
+  },
+  {
     id: 'aim',
     script: 'aim:check',
     triggers: ['src/core/SkillShots.ts', 'src/game/aimShapes.ts', 'src/core/AttackMove.ts', 'src/core/InputController.ts', 'src/visuals/AimPreview.ts', 'src/core/bindings.ts'],
@@ -93,6 +100,14 @@ export const GATES: readonly Gate[] = [
     script: 'vrm:check',
     triggers: ['src/visuals/vrm/', 'src/visuals/Mage.ts', 'src/visuals/hero/', 'src/visuals/MirrorClones.ts', 'src/visuals/Afterimages.ts', 'src/assets/', 'src/combat/abilityAnims.ts', 'public/assets/models/vrm/', 'public/assets/models/hero/'],
     browser: true,
+    },
+    {
+    // #76: pops, foot slides and facing over 29 movement and combat cases.
+    id: 'motion',
+    script: 'motion:probe',
+    triggers: ['src/visuals/hero/', 'src/visuals/anim/', 'src/visuals/Mage.ts', 'src/combat/abilityAnims.ts', 'src/combat/AnimEvents.ts', 'src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'public/assets/models/hero/anims.glb', 'scripts/lib/motion.ts'],
+    browser: true,
+    parallel: true,
   },
   { id: 'physics', script: 'physics:check', triggers: ['src/physics/', 'src/world/Debris.ts'], browser: true },
   {
@@ -132,6 +147,8 @@ export const GATES: readonly Gate[] = [
   },
   { id: 'voxel', script: 'voxel:check', triggers: ['src/world/VoxelTerrain.ts', 'src/world/voxel/', 'src/world/Crags.ts'], browser: true },
   { id: 'world', script: 'world:check', triggers: ['src/world/scatter/', 'src/world/regions.ts', 'src/world/Flora.ts'], browser: true },
+  // #74: Blender-built props: shown, solid, breakable, and replaced by the procedural prop without their GLB.
+  { id: 'props', script: 'props:check', triggers: ['src/world/props/', 'src/world/village/prefabs.ts', 'src/assets/', 'public/assets/models/props/', 'src/world/geometry.ts'], browser: true, parallel: true },
   { id: 'village', script: 'village:check', triggers: ['src/world/village/', 'src/core/EncounterDirector.ts'], browser: true },
   {
     id: 'perf',

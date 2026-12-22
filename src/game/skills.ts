@@ -329,6 +329,19 @@ export const SKILL_NODES: SkillNode[] = [
     glyph: 'i-requiem',
     branch: 'mythic',
   },
+  {
+    id: 'bastion',
+    name: 'Bastion',
+    epithet: 'The ground stands up',
+    description: 'Unlocks Bastion: raise a curved stone wall that stops steps, bolts and beams until it breaks.',
+    flavor: 'The valley has always been willing to stand between you and harm. You only had to ask.',
+    cost: 1,
+    requires: 'well',
+    x: 746,
+    y: 520,
+    glyph: 'i-bastion',
+    branch: 'tide',
+  },
 ];
 
 export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
@@ -356,6 +369,7 @@ export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
   ['purple', 'gravity'],
   ['corona', 'sanctum'],
   ['sunbrand', 'requiem'],
+  ['well', 'bastion'],
 ];
 
 export const ROOT_POS = { x: 500, y: 516 };

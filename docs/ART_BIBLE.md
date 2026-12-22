@@ -20,6 +20,52 @@ Objective: rekindle three Halo Stones, then face the **Hollow Warden** beneath t
 - heroine cape `#6d2f4a`; cloth `#2d2437`; skin `#f1c9b0`; hair `#f2dfb4`; gold `#e7b65f`
 - magic `#ffd889` (solar), `#8ef3e2` (aether), `#ff8f6a` (ember)
 
+## Direction 2: a tangible world, anime heroes (owner, 2026-12-22)
+The owner finds the skills and the ground too cartoonish and wants the best art we can make. This section
+overrides anything older in this file that disagrees.
+
+**In one line:** anime characters who throw *real matter* around a sunlit, tangible world.
+
+- **Characters:** VRM anime models, cel-shaded, clean outlines (#75). The only cel-shaded things on screen, so they
+  always read first.
+- **World:** stylised but tangible. Rich ground and rock materials, soft contact shadow, wet and scorched surfaces,
+  silhouettes with real erosion. Not flat-shaded facets, not photo-real. Golden hour stays.
+- **Skills are matter, not light.** Every art is made of something: flame, smoke, water, ice, stone, wind-blown dust,
+  lightning, void. It has volume, it is lit by the sun, it casts light, it leaves something behind.
+
+### Rules for every skill
+1. **Body before glow.** The shape must read with bloom switched off. Pure white covers at most a fifth of an effect,
+   for at most 0.1 s. Glow marks the hottest core only.
+2. **Colour has depth.** Fire goes white-gold → orange → deep red → dark smoke. Water goes foam → teal → deep blue.
+   Nothing is one tint on additive.
+3. **Three scales at once:** one big silhouette, medium shapes breaking off it, small debris and sparks.
+4. **It moves like its material.** Fire curls and rises, water has weight and falls, stone is heavy and lands, ice snaps
+   into place in 2–3 frames. Fast start, long settle.
+5. **It touches the ground.** Dust, spray, scorch, frost, cracks, thrown rock, chosen by element and ground.
+6. **It leaves a trace** that fades over seconds: embers, puddles, frost, smoke, rubble (#77 makes them matter).
+7. **Retire** as default ingredients: flat concentric rings, rune discs, hemispherical domes, straight glow bars. Allowed
+   only where the art is about that shape.
+
+### Materials
+| Element | Body | Trace |
+| --- | --- | --- |
+| Solar | simulated flame and smoke, ember sparks | scorched, glowing ground that cools; smoke |
+| Tide | refracting water with foam, spray, droplets | puddles that reflect the sky |
+| Frost | faceted translucent crystals with a bright core, cold mist | rime on the ground, shards |
+| Storm | branching thin arcs, hard light on surroundings | vitrified scars, sparks |
+| Gale | dust, leaves and torn grass drawn along by streamlines | flattened grass, swept ground |
+| Void | light-bending black core with a thin violet rim | clean carved cuts, floating fragments |
+| Stone | real rock with fresh broken faces, dust | the wall itself, rubble |
+
+| Model | Triangles | Colour |
+| --- | --- | --- |
+| Small prop | ≤ 500 | vertex colours |
+| Large prop | ≤ 3,000 | vertex colours |
+| Building | ≤ 12,000, one closed part per structural piece | vertex colours |
+| Enemy | ≤ 8,000 | ≤ 1024 texture |
+| Hero (VRM) | ≤ 30,000, ≤ 6 materials (first target, #75) | ≤ 2048 textures |
+| Effect mesh (ice, stone) | ≤ 1,500 per cast, instanced | shared tiling textures |
+
 ## Camera
 Third-person, 8–11 m behind and 5 m above, 55° FOV, character lower-centre. Soft follow.
 Composition should give enormous sky and landmarks with strong silhouettes.

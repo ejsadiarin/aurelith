@@ -42,6 +42,34 @@ export interface ActionAnim {
   pre?: ActionStage;
   /** Extra markers in action seconds, besides `release` (= windup). */
   events?: Record<string, number>;
+
+  // --- Look only (#76): none of these change when gameplay fires.
+  /**
+   * Pose timing: [action seconds, clip seconds] pairs. The pose rushes into
+   * the anticipation, whips through the strike and holds its end. Replaces the
+   * linear `from + t × speed`.
+   */
+  keys?: ReadonlyArray<readonly [number, number]>;
+  /** Seconds the pose blends in from whatever was showing (default from the windup). */
+  blend?: number;
+  /**
+   * Follow-through after the action ends while nothing else takes over: `clip`
+   * (default the action's own) plays on to `to` over `seconds`, so a combo
+   * chains from the held pose instead of from idle.
+   */
+  tail?: { seconds: number; clip?: string; from?: number; to: number };
+  /** A full body turn about the hips toward the travel (backflip, aerial). */
+  flip?: { from: number; to: number; hop: number };
+}
+
+/** Pose modifiers of an action at one moment. */
+export interface ActionPosture {
+  clip: string;
+  time: number;
+  /** Body turn about the hips, radians. */
+  turn: number;
+  /** Hips lifted off the ground, metres. */
+  hop: number;
 }
 
 export type ActionHandlers = Partial<Record<string, () => void>>;
@@ -145,7 +173,7 @@ export class ActionTimeline {
    * The clip and clip time to pose at the current action time, including the
    * optional lead-in stage.
    */
-  pose(): { clip: string; time: number } | null {
+  pose(): ActionPosture | null {
     const run = this.running;
     if (!run) return null;
     return poseAt(run.spec, run.t);
@@ -160,12 +188,48 @@ export class ActionTimeline {
   }
 }
 
-/** Clip and clip time for an action at action time `t`. */
-export function poseAt(spec: ActionAnim, t: number): { clip: string; time: number } {
+/** Clip, clip time and body turn for an action at action time `t`. */
+export function poseAt(spec: ActionAnim, t: number): ActionPosture {
+  let turn = 0;
+  let hop = 0;
+  if (spec.flip) {
+    const u = Math.min(1, Math.max(0, (t - spec.flip.from) / (spec.flip.to - spec.flip.from)));
+    turn = u * u * (3 - 2 * u) * Math.PI * 2;
+    hop = 4 * u * (1 - u) * spec.flip.hop;
+  }
   const speed = spec.speed ?? 1;
   if (spec.pre && t < spec.pre.duration) {
-    return { clip: spec.pre.clip, time: spec.pre.from + t * (spec.pre.rate ?? 1) };
+    return { clip: spec.pre.clip, time: spec.pre.from + t * (spec.pre.rate ?? 1), turn, hop };
   }
+  if (spec.keys) return { clip: spec.clip, time: keyedTime(spec.keys, t), turn, hop };
   const local = spec.pre ? t - spec.pre.duration : t;
-  return { clip: spec.clip, time: (spec.from ?? 0) + local * speed };
+  return { clip: spec.clip, time: (spec.from ?? 0) + local * speed, turn, hop };
+}
+
+/** Monotone cubic through the pose keys (Fritsch–Carlson): no overshoot, no kinks. */
+export function keyedTime(keys: ReadonlyArray<readonly [number, number]>, t: number): number {
+  const n = keys.length;
+  if (t <= keys[0][0]) return keys[0][1];
+  if (t >= keys[n - 1][0]) return keys[n - 1][1];
+  let i = 0;
+  while (i < n - 2 && keys[i + 1][0] <= t) i++;
+  const slope = (k: number): number => (k < 0 || k >= n - 1 ? 0 : (keys[k + 1][1] - keys[k][1]) / (keys[k + 1][0] - keys[k][0]));
+  const tangent = (k: number): number => {
+    if (k === 0) return slope(0);
+    if (k === n - 1) return slope(n - 2);
+    const a = slope(k - 1);
+    const b = slope(k);
+    // Harmonic mean: flat where a hold meets a strike.
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  };
+  const h = keys[i + 1][0] - keys[i][0];
+  const u = (t - keys[i][0]) / h;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (
+    (2 * u3 - 3 * u2 + 1) * keys[i][1] +
+    (u3 - 2 * u2 + u) * h * tangent(i) +
+    (-2 * u3 + 3 * u2) * keys[i + 1][1] +
+    (u3 - u2) * h * tangent(i + 1)
+  );
 }

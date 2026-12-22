@@ -1,0 +1,86 @@
+# Combat and builds: you are what you carry
+
+Status: **approved by the owner, 2026-12-22**. Decided: five art slots + dodge + guard + Ultimate; a perfect guard; katana,
+longsword, staff and runehands first; builds swap only out of combat. Numbers are starting points for tuning.
+
+## In one paragraph
+One character, no class. Your **weapon** decides how you fight, your **gear** decides which magic answers you, and
+your **timing** decides whether you win. Knights are fast and close like lightning; mages own space and must read the
+moment the knight comes. Tone: fantasy manhwa. Pressing every skill on cooldown should lose to a player who
+weaves, waits and punishes.
+
+## 1. Builds: gear unlocks arts
+| Slot | Gives |
+| --- | --- |
+| **Weapon** | the basic combo, the guard, the dodge's feel, and that family's **weapon arts** |
+| **Off-hand** (only with a one-handed weapon) | shield, second blade, or a focus that adds an element |
+| **Raiment** | armour weight (light / medium / heavy) and **attunement**: which elements you may use |
+| **Circlet** | one utility passive or a second attunement |
+| **Relic** | the Ultimate |
+
+- **Weapon arts need their weapon.** Tidal Breathing, Cleave, Moonfang and Hundredfold are blade arts.
+- **Spells need a casting weapon and the element.** An all-element robe opens fire, water, frost and storm; a dawn-and-dusk
+  wand adds light and dark on top. Gear stacks, so a mage is never tied to one element.
+- **Breadth costs depth.** A robe of one element gives it +20 % and its strongest spell; a four-element robe gives neither.
+  Choice stays interesting and the all-element robe is not simply best.
+- **Mastery, not class level.** Using a family levels that family. Better weapons and later arts ask for mastery, so
+  anyone can become anything by playing it.
+- **Swapping:** any time out of combat. Two saved builds; no swapping mid-fight.
+- **Sandbox and Training Grounds lock nothing** (owner's rule): every weapon, off-hand and robe is there to put on, mastery counts as full, and
+  any art can be slotted and cast whatever you hold. Builds swap at any time there.
+- Armour weight: light = 2 dodges and quick; medium = balanced; heavy = 1 dodge, slower, small hits don't interrupt you.
+
+## 2. Weapon families
+| Family | Feel | Signature |
+| --- | --- | --- |
+| **Katana** | fastest to close, thin defence | draw-cut: a lightning dash that cuts on arrival; Tidal Breathing |
+| **Longsword** (+ shield) | the knight: solid, all-round | guard, then an instant counter |
+| **Twin longswords** | relentless rhythm | hits build tempo; missing drops it |
+| **Greataxe** | slow, huge, frightening | "High Noon": the longer the fight goes, the harder and heavier it hits, then it burns out |
+| **Spear** | reach and spacing | tip hits hurt more; vaults over people |
+| **Staff** | the great spells, slow and wide | charge while walking |
+| **Wand** | quick, small, precise | casts on the move; free off-hand |
+| **Runehands** (unarmed wizard) | runes drawn in the air, close-range magic | basics draw glyphs; three glyphs combine into a spell, and the order decides which |
+| **Bow** | support | marks, slows, shields allies |
+
+First to build: **Katana, Longsword, Staff, Runehands**. Two ways to rush, two ways to answer.
+
+## 3. Elements
+Fire (Solar), Water (Tide), Frost, Storm · Light, Dark · Gravity (Void), Wind (Gale), Stone. The reactions are #77's:
+soaked + frost freezes, fire + water makes steam, storm runs through water. **Light** reveals, shields and blinds.
+**Dark** drains, hides and eats light and projectiles.
+
+## 4. The fight: timing over spam
+1. **Fewer buttons, each one matters.** Five arts + dodge + guard + Ultimate, instead of today's seven skills and three buffs.
+2. **Weaving.** An art used within 0.35 s of a landed basic is *woven*: it comes out faster and restores some Focus.
+3. **Strain.** A second art straight after the first, with no basic between, costs 50 % more Focus and recovers slower; a third,
+   more still. Combos stay possible, dumping everything becomes a mistake.
+4. **Basics feed arts.** Focus barely regenerates on its own; landing basics and perfect defence fill it.
+5. **Every big move can be punished.** Startup you can see and hear, recovery you can hit. Hitting someone in their startup or recovery is
+   a *counter-hit*: +25 % and a longer stagger.
+6. **The triangle.** Quick hits beat startup · guard beats quick hits · guard-breaks beat guard · a dodge beats the heavy blow.
+7. **Dodge:** 0.25 s of invulnerability, two charges, 4 s each. Panic-rolling leaves you empty.
+8. **Perfect guard:** raise it within 0.15 s of the blow: no damage, attacker staggers.
+9. **No stun-locks.** Repeated stuns shorten (100 %, 50 %, immune). One *Break* every 45 s frees you.
+
+### Knight against mage
+- The knight's lightning dash travels 12 m in 0.12 s, but shows **0.25 s of tell first** (a crouch, a glint, a crackle). On a miss
+  it leaves 0.4 s to be punished.
+- The mage has answers with different risks: *Blink* (short, invulnerable), *Bastion* (a wall the dash slams into and is stunned by),
+  *Frost Nova* (roots, but only up close), *Mirror step* (leaves an image; hitting it freezes the attacker).
+- Miss the timing and the knight gets a full combo. Hit it and the mage gets a full spell.
+
+## 5. Proving it without multiplayer (approved)
+**Rivals:** duelling opponents in the Training Grounds that use the same builds and rules as the player: a katana knight, a frost
+mage, a greataxe. They read your cooldowns, bait dodges and punish spam. If beating them by mashing works, the design has failed.
+The same rules carry over to player-versus-player later.
+
+## 6. What happens to today's game
+- Dawnsworn, Sunblade and Veilrunner become **starting outfits** (staff, longsword + shield, bow). Saves keep level, gear and quests.
+- Every existing art stays, sorted by weapon or element:
+  - **Blade:** Tidal Breathing (11 forms), Cleave, Moonfang, Hundredfold, Black Corona
+  - **Solar:** Starfall, Solar Lance, Solar Cannon, Dawnbringer · **Frost:** Nova · **Storm:** Thunderclap
+  - **Light:** Dawnmend, Aegis Ward, Chains · **Void:** Hollow Purple, Gravity, Zoltraak · **Gale:** Rasengan · **Dark:** Mirror Legion
+  - **Ultimates:** Sanctum (magic), Requiem (blades)
+- New art is needed first for Dark, Light attacks, the greataxe, spear and runes. All with our own names and look; other works are inspiration for
+  feel only.

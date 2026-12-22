@@ -1,5 +1,7 @@
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
+import { withRockGrain } from './rockGrain';
+import { leavesFor } from './foliage';
 import { PAL } from './palette';
 import type { Terrain } from './Terrain';
 import { DebrisField } from './Debris';
@@ -31,6 +33,8 @@ const SLICE_DEBRIS: Record<Interior, { colors: number[]; material: 'wood' | 'sto
   earth: { colors: [PAL.soil, 0x8d6b49, PAL.stone], material: 'earth' },
   // A cut Hollow's halves go to ash (#60).
   hollow: { colors: [0x2c2630, 0x4a3c44, 0xd8692c], material: 'leaf' },
+  // Frost Nova's spikes (#77).
+  ice: { colors: [0xdff5ff, 0xa9dff2, 0x7cc4e4], material: 'stone' },
 };
 /** Sliced pieces alive per debris cap: Low 40 / Med 80 / High 150 / Ultra 250 (#21). */
 export function sliceBudgetFor(debrisCap: number): number {
@@ -258,6 +262,8 @@ interface Prop {
   /** The chapel bell has rung for this collapse (#24). */
   tolled: boolean;
   variant: number;
+  scale: number;
+  seed: number;
   x: number;
   z: number;
   yaw: number;
@@ -885,6 +891,7 @@ export class Destruction {
       metalness: 0.015,
       dithering: true,
     });
+    withRockGrain(this.material, { scale: 3, strength: 0.28, bump: 0.3 });
     this.debris = new DebrisField(terrain, physics);
     this.group.add(this.debris.group);
     this.slices = new SliceField(physics, this.material, (x, z) => terrain.heightAt(x, z));
@@ -1033,6 +1040,10 @@ export class Destruction {
     mesh.receiveShadow = true;
     mesh.name = `destructible-${p.kind}-${p.seed}`;
     this.group.add(mesh);
+    if (p.kind === 'tree') {
+      const leaves = leavesFor(geometry, 60, p.seed);
+      if (leaves) mesh.add(leaves);
+    }
     mesh.updateMatrix();
     const solids = takeSolids(geometry, mesh.matrix);
 
@@ -1064,6 +1075,8 @@ export class Destruction {
       rotor,
       tolled: false,
       variant: p.variant,
+      scale: p.scale,
+      seed: p.seed,
       x: p.x,
       z: p.z,
       yaw: p.yaw,
@@ -1167,6 +1180,22 @@ export class Destruction {
     this.addColliders(prop);
     this.registerProp(prop);
     return this.props.length - 1;
+  }
+
+  /**
+   * Rebuild every prop of `kind`: its Blender model arrived after the world was
+   * built (`PropKit`). Pieces already cut from the old mesh stay as they are.
+   */
+  rebuildKind(kind: VillageKind): void {
+    for (const prop of this.props) {
+      if (prop.kind !== kind) continue;
+      const { mesh } = prop;
+      const geometry = PREFABS[kind].build(prop.scale, prop.variant, prop.seed);
+      prop.solids = takeSolids(geometry, trs(mesh.position.x, mesh.position.y, mesh.position.z, prop.yaw));
+      mesh.geometry.dispose();
+      mesh.geometry = geometry;
+      if (prop.alive) this.addColliders(prop);
+    }
   }
 
   /** The windmill's sails come loose as one tumbling piece when it breaks. */
@@ -2013,11 +2042,11 @@ export class Destruction {
   }
 
   /** Debug/test (#24): every prop within `radius` of a point. */
-  propsNear(x: number, z: number, radius: number): Array<{ name: string; kind: string; x: number; z: number; yaw: number; radius: number; height: number; alive: boolean; structural: boolean; building: boolean; source: number }> {
+  propsNear(x: number, z: number, radius: number): Array<{ name: string; kind: string; x: number; z: number; yaw: number; radius: number; height: number; alive: boolean; structural: boolean; building: boolean; source: number; triangles: number }> {
     const out = [];
     for (const p of this.props) {
       if (Math.hypot(p.x - x, p.z - z) > radius) continue;
-      out.push({ name: p.mesh.name, kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, radius: p.radius, height: p.height, alive: p.alive, structural: p.structural, building: p.building, source: p.sliceIndex });
+      out.push({ name: p.mesh.name, kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, radius: p.radius, height: p.height, alive: p.alive, structural: p.structural, building: p.building, source: p.sliceIndex, triangles: p.mesh.geometry.getAttribute('position').count / 3 });
     }
     return out;
   }

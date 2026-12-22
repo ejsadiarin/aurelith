@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { foliageUniforms, leavesFor } from './foliage';
 import type { BatchPart } from '../destruction/Batches';
 import { PAL, SUN_DIR } from './palette';
 import {
@@ -688,11 +689,16 @@ export class Flora {
     leafMesh.castShadow = true;
     leafMesh.receiveShadow = true;
     this.group.add(leafMesh);
+    const foliage = leavesFor(leafMesh.geometry, 64, 11);
+    if (foliage) this.group.add(foliage);
 
     for (const g of grove) {
       const parts: BatchPart[] = [];
       for (let p = g.wood[0]; p < g.wood[1]; p++) parts.push({ mesh: woodMesh, part: p });
-      for (let p = g.leaves[0]; p < g.leaves[1]; p++) parts.push({ mesh: leafMesh, part: p });
+      for (let p = g.leaves[0]; p < g.leaves[1]; p++) {
+        parts.push({ mesh: leafMesh, part: p });
+        if (foliage) parts.push({ mesh: foliage, part: p, leaves: true });
+      }
       this.groveTrees.push({ base: g.base, parts });
     }
 
@@ -700,6 +706,8 @@ export class Flora {
     goldMesh.castShadow = true;
     goldMesh.receiveShadow = true;
     this.group.add(goldMesh);
+    const crown = leavesFor(goldMesh.geometry, 130, 12);
+    if (crown) this.group.add(crown);
   }
 
   private addSmallTree(
@@ -1741,6 +1749,7 @@ export class Flora {
 
   update(elapsed: number): void {
     this.wind.uTime.value = elapsed;
+    foliageUniforms.uLeafTime.value = elapsed;
     this.wind.uWindStrength.value =
       0.86 + Math.sin(elapsed * 0.21) * 0.14 + Math.sin(elapsed * 0.073 + 1.7) * 0.08;
     for (const u of this.particleUniforms) {

@@ -5,6 +5,7 @@ import { stereoSide } from '../audio/spatial';
 import { AudioBridge } from './AudioBridge';
 import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
 import { EMBERWICK } from '../world/village/Emberwick';
+import { preparePropKit } from '../world/props/PropKit';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -166,7 +167,6 @@ export class GameBase {
   protected landSquash = 0;
   protected landSquashVelocity = 0;
   protected bodyPitch = 0;
-  protected bodyPitchVelocity = 0;
   protected bodyRoll = 0;
   protected afterimages: Afterimages | null = null;
   protected dashGhostTimer = 0;
@@ -304,6 +304,7 @@ export class GameBase {
   protected timeScale = 1;
   protected debugPaused = false;
   protected debugPendingSteps = 0;
+  protected debugStepHz = 60;
   protected debugStepWaiters: Array<() => void> = [];
   protected debugNeedsRender = true;
   /** False while a `step(n, { render: false })` batch runs. */
@@ -357,6 +358,9 @@ export class GameBase {
     pruneShadowCasters(this.mage.root, 60);
     this.vfx = new SpellVfx(this.scene);
     this.vfx.kit.onDistort = (x, y, z, strength) => this.postFx.shockWave(x, y, z, strength);
+    this.postFx.matter.matter.add(this.vfx.matter.group);
+    this.postFx.matterLoad = () => this.vfx.matter.active;
+    this.vfx.matter.groundAt = (x, z) => this.world.heightAt(x, z);
     this.audio = new AudioDirector();
 
     this.playerPos.copy(this.world.locations.start);
@@ -462,8 +466,14 @@ export class GameBase {
   async preloadAssets(group: AssetGroup, onProgress?: (ratio: number) => void): Promise<void> {
     await this.assets.preload(group, (event) => onProgress?.(event.ratio));
     // #14: the skinned Hollow roster (procedural Hollows stand in without it).
-    if (group === 'boot') await prepareHollowKit(this.assets);
+    if (group === 'boot') {
+      await prepareHollowKit(this.assets);
+      this.world.adoptPropModels(await preparePropKit(this.assets));
+    }
   }
+
+  /** Arts build what they draw with here, so it is compiled with the rest. */
+  protected warmArts(): void {}
 
   /**
    * Compile every shader the scene can use before play (#4): hidden pools
@@ -472,11 +482,15 @@ export class GameBase {
    */
   async warmUp(): Promise<void> {
     await this.attachHero();
+    this.warmArts();
     // #20: the landscape grows before the compile so its material is warm.
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
+    await this.vfx.matter.load(import.meta.env.BASE_URL ?? '/');
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.
     this.vfx.rehearse(_vecA.set(0, -400, 0));
+    // One tick puts the matter kit's rehearsal on its meshes, so `postFx.warmUp` links their programs.
+    this.vfx.matter.update(1 / 60, 0, this.camera.position);
     // #27: every procedural Hollow body, alive and dying (transparent).
     if (!this.warmBodies) {
       const bodies = this.enemies.createWarmBodies(_vecA.set(0, -400, 0));
@@ -769,13 +783,14 @@ export class GameBase {
   }
 
   /**
-   * Advance the paused game by fixed 1/60 s frames. `render: false` runs a
+   * Advance the paused game by fixed 1/60 s frames (`hz` for another rate). `render: false` runs a
    * simulation-only step: no draw per frame (up to 30 updates per animation
    * frame) and one render once the batch is done, so physics and locomotion
    * checks don't pay for rendering.
    */
-  debugStep(frames = 1, options: { render?: boolean } = {}): Promise<void> {
+  debugStep(frames = 1, options: { render?: boolean; hz?: number } = {}): Promise<void> {
     const render = options.render !== false;
+    this.debugStepHz = options.hz ?? 60;
     this.debugPaused = true;
     if (this.debugPendingSteps === 0) this.debugRenderSteps = render;
     else this.debugRenderSteps = this.debugRenderSteps || render;
@@ -798,7 +813,7 @@ export class GameBase {
     const batch = this.debugRenderSteps ? 1 : Math.min(30, this.debugPendingSteps);
     for (let i = 0; i < batch; i++) {
       this.debugPendingSteps -= 1;
-      const step = 1 / 60;
+      const step = 1 / this.debugStepHz;
       this.elapsed += step;
       try {
         this.update(step);
@@ -1155,13 +1170,16 @@ export class GameBase {
   }
 
   /** #16: GPU memory and scene material counts (allocation-stability checks). */
-  debugVfx(): { kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
+  debugVfx(): { matter: SpellVfx['matter']; kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; programs: () => string[]; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; matter: { active: number; spawned: number }; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
     return {
+      matter: this.vfx.matter,
       kit: (visible) => {
         this.vfx.kit.root.visible = visible;
       },
       clear: () => this.vfx.kit.clear(),
       orbs: () => this.vfx.activeOrbs(),
+      /** Linked programs, to name one that links late. */
+      programs: () => (this.renderer.info.programs ?? []).map((p) => `${p.name}#${p.id}:${p.cacheKey.length}`),
       census: () => {
         const counts: Record<string, number> = {};
         this.scene.traverse((object) => {
@@ -1182,6 +1200,7 @@ export class GameBase {
         const info = this.renderer.info;
         return {
           kit: this.vfx.kit.stats(),
+          matter: { active: this.vfx.matter.active, spawned: this.vfx.matter.spawned },
           geometries: info.memory.geometries,
           textures: info.memory.textures,
           programs: info.programs?.length ?? 0,

@@ -1,3 +1,4 @@
+import { leafyKit } from '../foliage';
 import * as THREE from 'three';
 import { mulberry32 } from '../noise';
 import { decodeKit, KIT_PATH, RAMP_BARK, RAMP_FOLIAGE, RAMP_STONE, type KitAsset, type KitKind } from './kitFormat';
@@ -73,6 +74,12 @@ export class NatureKit {
   }
 
   private add(model: KitModel): void {
+    const { id, kind } = model.asset;
+    if ((kind === 'tree' || kind === 'bush') && !/bare|mushroom/.test(id)) {
+      const counts = kind === 'tree' ? [440, 130, 0] : [90, 30, 0];
+      const sizes = [0.125, 0.21, 0];
+      model.lods = model.lods.map((g, i) => (counts[i] > 0 ? leafyKit(g, counts[i], kind === 'bush' ? sizes[i] * 1.7 : sizes[i], 40 + this.models.length * 3 + i) : g));
+    }
     this.models.push(model);
     const family = model.asset.id.replace(/-[a-z]$/, '');
     let list = this.families.get(family);

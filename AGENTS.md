@@ -30,9 +30,9 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | Machine | Kind | GPU route (`launchChromium`, `scripts/lib/harness.ts`) | Dev servers from other devices |
 | --- | --- | --- | --- |
 | **orion**: the laptop, Fedora 44 KDE, native Linux, RTX 4060 Laptop (proprietary NVIDIA driver, RPM Fusion), `100.119.212.55` | `linux` | headless Chromium on ANGLE GL-EGL, on the GPU, vsync and frame cap off. No windows pop up, so checks don't steal the owner's focus. perf:tour ≈ 145–185 fps at 1440×900 | reachable: `http://100.119.212.55:4180` / `:5173` (firewalld opens 1025–65535) |
-| **absolute**: the Windows box, WSL2 + WSLg, `100.93.180.107` | `wsl` | headed WSLg window (`--use-angle=gl`, `GALLIUM_DRIVER=d3d12` → host GPU), vsync off; WSLg caps a 1440×900 window near 20 fps when vsync'd, so fps is relative. Headless renders in SwiftShader here | inside WSL only (NAT); other devices use sirius |
-| **sirius**, `100.94.168.122` | server | none: Docker nginx serves `dist/` | production, <http://100.94.168.122:4180/> |
-| **homelab**, `100.117.44.99` | — | not an AURELITH host: don't build, test or deploy there | — |
+| **absolute**: the Windows box, WSL2 + WSLg, `100.93.180.107` | `wsl` | headed WSLg window (`--use-angle=gl`, `GALLIUM_DRIVER=d3d12` → host GPU), vsync off; WSLg caps a 1440×900 window near 20 fps when vsync'd, so fps is relative. Headless renders in SwiftShader here | inside WSL only (NAT); other devices use homelab |
+| **homelab**, `100.117.44.99` | server, no GPU needed | none: Docker nginx serves `dist/` | **production** (since 2026-12-22), <http://100.117.44.99:4180/>. Also a k3s worker with other containers: touch only the `aurelith` project |
+| **sirius**, `100.94.168.122` | server | — | paused as a target while the owner moves homelab services to k3s there: don't deploy |
 
 - If `env:check` prints `webgl … SOFTWARE` on orion, the GPU route broke (driver update mid-session, missing render
   node): fix that before trusting any fps number. Overrides: `AURELITH_GPU=wslg|headless|software`,
@@ -41,7 +41,25 @@ the machine you are on. Don't assume the machine from an earlier session or from
   so in an agent shell `node`/`npm`/`npx` can recurse ("maximum nested function level"): call `/usr/bin/node`,
   `/usr/bin/npm`, `./node_modules/.bin/<tool>` instead. After switching machines run `npm ci`, and
   `./node_modules/.bin/playwright install chromium` when Playwright reports a missing browser.
-- orion has Blender available from Fedora's repos (`sudo dnf install blender`; the owner installs system packages).
+- orion has Blender 5.2 (`/usr/bin/blender`, Fedora package) for `npm run assets:blender`. The owner installs system packages.
+
+## Direction (owner decisions, 2026-12-22)
+
+- **Work goes straight to `main`.** Only the owner plays the game for now.
+- **Characters become anime characters: VRM + `@pixiv/three-vrm`** (#75). The engine side comes first with a CC0 stand-in; the
+  owner's VRoid Studio models come later.
+- **Art direction 2** (`docs/ART_BIBLE.md` → Direction 2, #78): skills are matter, not glow; the ground is a rich, tangible material. How the
+  skills look and how they hit the terrain and each other matters most to the owner. Quality over speed.
+- **Props and buildings are modelled in headless Blender** from committed scripts (#74, skill `blender-prop`). GLB (and VRM for
+  characters) are the only runtime model formats.
+- **Physics stays on Rapier.** Animations stay CC0 (Quaternius UAL, or our own from Blender); no Mixamo. Smoother motion: #76.
+- **Skills should interact** with each other, the ground and cover (#77). References are for mechanics only: our own arts, names and look.
+- **No classes: you are what you carry** (epic #79, `docs/COMBAT_DESIGN.md`). Weapon and gear decide the arts, mastery grows by use, timing beats
+  spam. Five art slots + dodge + guard + Ultimate; perfect guard; katana, longsword, staff, runehands first; swap builds only out of combat.
+- **Desktop later, with Electron** (#67); the browser build stays first-class. No CDN or absolute asset URLs; browser-only calls stay in
+  `src/core/KeyboardCapture.ts`.
+- **Multiplayer is a future goal.** There is no server or networking today. Keep new combat rules pure and seeded, with an owner on
+  whatever they spawn.
 
 ## Module map
 
@@ -66,7 +84,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/core/ActionVerbs.ts`, `src/combat/Combo.ts`, `src/combat/Targeting.ts`, `src/combat/parryStyles.ts` | action verbs (#15): lock-on (V/Tab/middle mouse, wheel cycles, camera framing in `CameraDirector`, reticle, auto-aim), dodge per class (blink/roll/backflip, 0.25 s i-frames, double-tap), perfect dodge → witch time (world 0.3×, hero 1×, next blow crits), parry (right mouse button since #63; 4, R before; 0.18 s), class combo strings (pure `ComboTracker`: 0.25 s buffer, held charged finisher), launcher + air juggle + slam crater, flight dive strike; poise breaks (2 s stagger, 1.3× damage) and the boss break gauge |
 | `src/core/AnimeArts.ts`, `src/combat/BlackCorona.ts`, `src/combat/hundredfold.ts` | Anime Arts I (#25), a layer between `ActionVerbs` and `SkillShots`: Moonfang Crescent (travelling crescent arcs, per-segment slice + trench), Hundredfold Step (pure `scheduleHundredfold`: blinks → reappear → sheathe → every cut in one scheduler task), Black Corona (pure `CoronaRhythm`: 60 ms window around a basic/combo contact, +10 %/stack ×3 for 8 s, stance 120 ms for 6 s, 2.5× crit, `corona` impact profile, rhythm tick on the target), Solar Cannon (3 s steerable beam, 0.8 rad/s, damage ticks, melted trench), Dawnbringer Sphere (gathering gloom/motes/grass via `World.setGloom`, slow sphere, ≥ 10 m crater + `World.debrisStorm`) |
 | `src/core/ControlArts.ts`, `src/core/UltimateArts.ts`, `src/combat/resonance.ts`, `src/combat/beamClash.ts`, `src/ui/CutIn.ts`, `src/visuals/MirrorClones.ts` | Anime Arts II (#26), layers between `AnimeArts` and `SkillShots`: Chains of Dawn (Verlet chains as instanced links, roots ≤ 5 enemies or rubble bodies, free recast yank), Mirror Legion (3 live-posed clones, 35 % echo of every landed blow), Twin Gravity (tap Repel impulse on every dynamic body; hold Collapse singularity gathers bodies + spawned rubble, release launches a damaging volume); the pure `ResonanceGauge` (damage / perfect dodge / parry / Corona), the `T` Ultimate (`ultimate` binding; X before #57) with the DOM `CutIn` (world time stops in `Game.update`, low-angle camera, seen-once skip, reduced flashing), Sanctum (30 m fresnel dome, `PostFx.setGrade('ink')`, eclipsed sun, aim snap + basic homing, 2× cooldowns, slow + containment, glass shatter), Heaven's Requiem (60 pooled instanced blades stuck by raycast, prop slices, sequential detonation), and the Warden's final-phase eclipse beam (`Enemies.beginEclipse`) with the pure `ClashState` against the Solar Cannon (#52) |
-| `src/game/loadout.ts` | loadout (#25, #57): `SLOT_CATEGORY` (skill / buff / utility / ultimate), a 15-skill pool and a 4-buff pool, 7 skill slots (`skill1`–`skill7`, Q E R F Z X C) + 3 buff slots (`buff1`–`buff3`, 1 2 3) in `SLOT_ACTIONS`, `sanitizeLoadout` (a six-art #25 loadout migrates via `migrateLegacyLoadout`) / `assignArt` (swap; only into a slot of its kind); saved as `loadout` (save v9); Constellation → Loadout tab, Training picker. Old key bindings migrate in `bindings.migrateLegacyBindings` (settings v3) |
+| `src/game/loadout.ts` | loadout (#25, #57): `SLOT_CATEGORY` (skill / buff / utility / ultimate), a 16-skill pool (Bastion since #77) and a 4-buff pool, 7 skill slots (`skill1`–`skill7`, Q E R F Z X C) + 3 buff slots (`buff1`–`buff3`, 1 2 3) in `SLOT_ACTIONS`, `sanitizeLoadout` (a six-art #25 loadout migrates via `migrateLegacyLoadout`) / `assignArt` (swap; only into a slot of its kind); saved as `loadout` (save v9); Constellation → Loadout tab, Training picker. Old key bindings migrate in `bindings.migrateLegacyBindings` (settings v3) |
 | `src/game/inventory.ts`, `src/ui/Backpack.ts`, `src/visuals/GroundLoot.ts` | backpack (#58, **B**, also I): pure bag model (`BAG_CAPACITY` 30, gear entries + consumable stacks (`CONSUMABLES`: Sunwell Draught ×5), `addStack`/`sortBag`/`sanitizeBag`/`bagFromLegacy`), saved as `bag` (save v8, v1–v7 `inventory` migrates); the grid view in the Reliquary sheet (tooltip compare, detail card, drag onto a gear slot, right-click equip/drink, discard confirm, sort, keepsakes = lit Halo Stones); a full bag leaves loot on the ground (session-only piles, Interact to take) |
 | `src/core/AttackMove.ts` | click auto-attack (#31): basic-attack reach ring, attack-move chase to `basicRange`, repeat strikes, cancels (WASD/Space/dash/art/ground/other mob/death/28 m leash) |
 | `src/visuals/AimPreview.ts` | terrain-conforming painterly aim decals (disc, range ring, travel strip with charge ghost, arrow head, reach ring) |
@@ -77,7 +95,9 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/core/DetailLod.ts` | distance-based mesh LOD and shadow pruning |
 | `src/combat/AbilityRegistry.ts` | data table for spell cost/cooldown/weight/cast |
 | `src/combat/CombatScheduler.ts` | one timeline for delayed combat actions |
+| `src/combat/elements/*`, `src/core/ElementalCombat.ts` | element rules (#77). Pure, unit-tested: `table.ts` (element, potency, clash power and ground mark per art, class basic and enemy attack), `status.ts` (Burning, Soaked, Chilled, Frozen, Charged and their reactions: one step of (state, event)), `SurfaceField.ts` (burning / wet / ice / steam on a capped 1 m cell grid), `clash.ts` (shots, beams and blasts meeting: stronger flies on, equals burst, pairs react), `CoverField.ts` (Bastion's wall, Frost Nova's spikes: strength in clash power, sweeps, detours). Runtime: `ElementSystem` (the one object casts and enemies call: `onHit`, `launch`/`at`, `beam`, `blast`, `mark`), `CoverBodies` (pooled mesh, colliders, slice sources), `coverMesh.ts` (how a block and a spike look), `StatusChips`, `surfaceView.ts` (the seam for the real visuals, #78) with `DebugSurfaceView` standing in. Everything carries `owner` and `team`; damage-independent, so a wall means the same at every level |
 | `src/combat/AnimEvents.ts`, `src/combat/abilityAnims.ts` | ability action timeline (windup → release → active → recovery, cancel window, root lock, markers that fire gameplay) and the per-art clip/timing table |
+| `src/combat/AnimEvents.ts`, `src/combat/abilityAnims.ts` | ability action timeline (windup → release → active → recovery, cancel window, root lock, markers that fire gameplay) and the per-art clip/timing table. Look-only fields (#76): `strike` → pose `keys` (rush to the anticipation, hold, whip onto the release marker, hold, drift), `tail`, `flip`, `blend`; the gameplay times are pinned by a snapshot in `tests/animEvents.test.ts` |
 | `src/combat/HitResolver.ts` | cone/path/line/radius hit queries |
 | `src/combat/damage.ts` | pure, seeded damage-roll helper |
 | `src/combat/FeedbackDirector.ts` | impact profiles, hitstop, trauma, knockback, damage numbers |
@@ -86,14 +106,17 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/debug/DebugApi.ts` | `window.__aurelith` harness surface (dev or `?debug=1`) |
 | `src/visuals/Mage.ts` | hero facade (stable API: `update`, `cast`, `play`, `hurt`, `setHero/Class`, `staffOrb`); procedural fallback until/unless hero assets load |
 | `src/visuals/hero/HeroRig.ts` | skinned hero: Quaternius body + outfits on the UAL skeleton, toon materials, class kits, body trim |
-| `src/visuals/hero/AnimGraph.ts`, `locomotionBlend.ts` | animation state machine (base/upper/additive layers, crossfade stack, phase-synced speed-matched gait blend space, head stabilisation, idle fidgets) |
-| `src/visuals/hero/FootIk.ts` | terrain foot IK: pelvis drop, analytic two-bone legs, foot-to-normal tilt, stance foot locking (toe-ball) |
+| `src/visuals/hero/AnimGraph.ts`, `locomotionBlend.ts` | animation state machine (#10, rebuilt in #76): **one target pose per frame, reached by inertial blending** (`enter`/`request(lower, upper)` = seconds; nothing cross-fades between unrelated clips). Locomotion is a 2D blend: gait by speed × 8 travel directions relative to the facing, one phase driven by ground covered; braking plants the leading foot; landings scale with the fall. An action owns the torso, and the legs too while standing, jumping or dashing (`legsWanted`); while running the clip's hip turn goes to the spine (`counterTurn`). After an action its `tail` plays on, so combos chain from the held pose. Springs on top: lean, look-ahead, wrist drag, flinch. Humanoid roles in `BONE`, rotations about hero axes only |
+| `src/visuals/anim/Inertia.ts`, `springs.ts`, `smoothTracks.ts` | #76, rig-agnostic: `PoseInertia` (quintic offsets with carried velocity), exact damped springs (same at 30/60/144 Hz), cubic sampling of 30 fps clip keys |
+| `src/visuals/hero/FootIk.ts` | terrain foot IK: pelvis drop, analytic two-bone legs (soft at full stretch), foot-to-normal tilt, stance foot locking (toe-ball + foot yaw), standing re-steps (a foot whose pose moved away lifts and steps to it), minimum swing clearance |
 | `src/visuals/hero/procedural/*` | spring cloth (cape, tabard, sash, scarf: `Cape.ts`), hair strand re-skinning (`HairStrands.ts`), skirt, staff/sword/shield/bow/armour (`Gear.ts`), staff crystal FX, no-assets fallback |
 | `src/visuals/vrm/*` | anime heroes behind `?rig=vrm` (#75), a lazy chunk with `@pixiv/three-vrm`: `VrmHeroRig` (a `HeroBody` like `HeroRig`, so `Mage`, AnimGraph and FootIk drive it unchanged), `humanoid.ts` (VRM bones renamed to UAL names), `retarget.ts` (pure: UAL clips baked onto the VRM at load; rest-pose alignment, leg IK for soles and proportions, stance width), `materials.ts` (MToon tuned for the golden hour: shadows sampled 1.1 m toward the sun so the hero never self-shadows, screen-width outlines sunk behind the surface, face normals bent to a sphere), `VrmFace` (blinks, mood expressions, gaze), `VrmSprings` (three-vrm springs in hero space, frame-rate independent, cone limits), `celKit`/`kit` (weapons welded into one cel mesh + hull, Elian's cape), `flag.ts` (`?rig=vrm`; `?vrm=/path.vrm` reviews any same-origin avatar) |
 | `src/visuals/anim/SpringBones.ts` | VRM-style Verlet spring chains: stiffness/drag/gravity, body sphere/capsule colliders, airflow + lift, fixed 1/120 s substeps, teleport reset |
 | `src/visuals/vfx/WeaponTrail.ts` | Catmull-Rom weapon trail ribbon (ring buffer, noise scroll, school colour), shown in action active windows |
 | `hero-lab.html`, `src/debug/heroLab.ts` | dev-only hero lab: clip review, contact sheets, portrait framing (`window.__lab`) |
 | `src/visuals/Vfx.ts` | spell VFX and combat visual effects (legacy particle/flash layers; the signature layers live in `vfx/arts`) |
+| `src/visuals/vfx/matter/*`, `src/visuals/vfx/arts/matterArts.ts`, `assets-src/blender/fx/*` | skills made of matter (#78): `MatterPass` (a post pass after AO, only while matter is alive: reads the frame's colour and depth for refraction and soft fades), `Volumes` (fire, smoke, dust: baked Blender fluid sims relit by the sun, one sorted instanced draw), `Crystals` (ice spikes and shards), `Water` (streams, curling waves, droplets), `Matter` (recipes + pooled skill lights); `matterArts.ts` builds each art from them. Look at anything frame by frame with `npx tsx scripts/matter-lab.ts <name> "<js>"`; rebake sheets with `npm run assets:fx` |
+| `src/world/terrain/GroundStates.ts`, `src/world/rockGrain.ts` | what skills leave on the ground (char, embers, wet, ice: a 102 m window round the viewer, read by the terrain shader; look only, #78); `withRockGrain` gives vertex-coloured stone the terrain rock layer's tone and relief |
 | `src/visuals/vfx/kit/*` | VFX kit (#16): procedural tileable noise (`noise.ts`), shader library (`materials.ts`: ScrollingNoise with arc/beam/ring/disc/ribbon/sigil masks and hard-edged erosion + sweep reveal, Fresnel shell, toon fire, water ribbon, lightning ribbon, ground crack, `applyDissolve` patch), `VfxKit` pooled primitives (arc, ring, disc, sigil, crack, beam, dome, orb, plume; water/bolt/trail crossed ribbons; oldest-steal when full, zero GPU allocation per cast) |
 | `src/visuals/vfx/arts/*` | signature art layers (#16): anticipation → release → impact → dissipation for slashes, Hollow Purple, Rasengan, Zoltraak (pooled ribbons replace the per-cast tube geometry), Cleave, Thunder/Honoikazuchi, the eleven Tidal forms (per-form water shapes: crescent, thrust, spiral, dragon helix, whirl, wall), Starfall, Nova, Lance, Mend; `kit.distort` → `PostFx.shockWave` |
 | `src/visuals/EnemyModels.ts` | procedural Hollow wisp, golem and Warden models; `EnemyKind` (6 kinds) and the v2 `EnemyMotion` (state, stateTime, windup, distance) |
@@ -125,7 +148,8 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/audio/cues.ts`, `synth.ts`, `spatial.ts`, `src/core/AudioBridge.ts` | #17: per-ability `AudioCue` table (charge · release · impact · tail; samples + synth layers; ±4 % pitch, no repeats; weights heavy/cataclysm), synth primitives (sub, whoosh, crunch, zap, bell, splash), PannerNode spatial helpers (HRTF/equal-power, inverse rolloff for 768 m, air absorption), the bus bridge (cast → release at the hero, hit → impact at the contact, kill/worldDamage/windup tells positional, foot-plant footsteps by surface); CC0 Kenney samples in `public/assets/audio/sfx/` (1.46 MB, fetched after the first gesture) |
 | `src/assets/AssetManifest.ts`, `src/assets/AssetLoader.ts` | asset registry and loader (GLTF/meshopt/Draco/KTX2/HDR/audio), groups, cache, fallbacks |
 | `public/assets/*` | committed, optimized CC0 assets (see `ASSETS.md`, sources in `docs/ASSET_SOURCES.md`) |
-| `scripts/assets/*` | `optimize.ts`, `inspect.ts`, `itch-download.ts`, `kenney-download.ts`, `build-hero.ts` (`npm run assets:hero`) |
+| `assets-src/blender/*`, `src/world/props/PropKit.ts` | Blender-built props (#74): `lib/aurelith.py` (closed, face-coloured parts → one mesh with a `_PART` id per vertex), `props/<name>.py`; `PropKit` splits the GLB back into `MeshBuilder` parts so slicing, fracture and colliders work, `World.adoptPropModels` swaps them in after the boot load, procedural builders stay as the fallback |
+| `scripts/assets/*` | `build-blender.ts` (`npm run assets:blender -- <name>`), `optimize.ts`, `inspect.ts`, `itch-download.ts`, `kenney-download.ts`, `build-hero.ts` (`npm run assets:hero`) |
 | `scripts/render-portraits.ts` | re-renders `src/assets/*-bust.webp` / `*-full.webp` from the hero lab (`npm run portraits`, needs `npm run dev`) |
 | `scripts/` | deploy, asset fetch/optimize, smoke/shot/clip harness |
 
@@ -143,7 +167,7 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
    - Measure, don't assume, that FPS didn't regress. Use the perf HUD (`?debug=1`) or `npm run perf:tour`, and say which machine measured it (fps differs a lot between orion and WSLg). Budget: ≥ 60 fps at 1440×900 on the host GPU and ≥ 30 fps on a laptop iGPU. Note before/after numbers in the issue comment.
 3. **Visual verification.** Capture screenshots or a short clip with the Playwright scripts in `scripts/` (from #2). Commit them to `docs/shots/<issue-number>/` only if they are small (<300 KB each, JPEG/WebP). Always describe what you verified in the closing comment.
 4. **Redeploy** (the owner plays from other devices). See `docs/DEPLOY.md`:
-   - **Tailnet production on sirius**: `git push origin main`, then `scripts/deploy-sirius.sh`. It pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.94.168.122:4180/` for the game. Don't deploy to the homelab server (`100.117.44.99`): it isn't an AURELITH host.
+   - **Tailnet production on homelab**: `git push origin main`, then `scripts/deploy-homelab.sh`. It pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.117.44.99:4180/` for the game. Don't deploy to sirius during the owner's k3s migration.
    - **The dev machine you're on** (orion or absolute; see Environment): `scripts/deploy.sh all` restarts the local preview (:4180, restart after every build: preview caches the file list) and Vite dev (:5173, HMR). Verify with `curl -sf http://127.0.0.1:4180/ | grep -q AURELITH` and the same for :5173. On orion other tailnet devices can play them directly; on absolute (WSL NAT) only that machine can.
 5. **Close-out comment** on the issue covering:
    - what changed, with key files
@@ -172,20 +196,21 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
 
 ## Deployment
 
-Three machines (details in `docs/DEPLOY.md`). The homelab server (`100.117.44.99`) is not a deploy target.
+Production is homelab since 2026-12-22 (details in `docs/DEPLOY.md`); sirius is paused during the owner's k3s migration.
 
 | Machine | Tailnet | What runs | Command |
 | --- | --- | --- | --- |
 | **orion**: the laptop, Fedora 44, native Linux | `100.119.212.55` | local preview :4180 + Vite dev :5173, reachable over the tailnet | `scripts/deploy.sh <prod\|dev\|all\|status>` |
 | **absolute**: the Windows box, WSL2 | `100.93.180.107` | local preview :4180 + Vite dev :5173, inside WSL only | `scripts/deploy.sh <prod\|dev\|all\|status>` |
-| **sirius** | `100.94.168.122` | Docker `aurelith` on :4180 | `scripts/deploy-sirius.sh [deploy\|status\|logs]` |
+| **homelab** | `100.117.44.99` | Docker `aurelith` on :4180 | `scripts/deploy-homelab.sh [deploy\|status\|logs]` |
+| **sirius** (paused) | `100.94.168.122` | — | `scripts/deploy-sirius.sh` |
 
 `scripts/deploy.sh` is idempotent: it kills only the listener on the target port, rebuilds production,
 starts a detached Vite process under `.logs/` and waits for HTTP 200; `status` shows PIDs, ports, HTTP
-codes and the served commit. `scripts/deploy-sirius.sh` deploys origin/main (push first; the first
+codes and the served commit. `scripts/deploy-homelab.sh` deploys origin/main (push first; the first
 run clones the repo).
 
-- Production for other devices: <http://100.94.168.122:4180/> (sirius).
+- Production for other devices: <http://100.117.44.99:4180/> (homelab).
 
 ## Asset policy
 
@@ -209,7 +234,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   casts all 18 arts (`SPELLS` in `scripts/smoke.ts`) + 11 Tidal forms via the debug API, asserts no console errors, checks
   `mode === 'playing'`, and checks that a production build **without** `?debug=1` does not expose
   `window.__aurelith`. Software GL by default; `SMOKE_GPU=1` (what `gates` uses) takes the machine's GPU route.
-  `SMOKE_URL=http://100.94.168.122:4180 npm run smoke` tests the sirius deploy.
+  `SMOKE_URL=http://100.117.44.99:4180 npm run smoke` tests the homelab deploy.
 - Screenshots: `npm run shot -- hud-default -- --frames 30` → `docs/shots/hud-default.jpg`.
   Options: `--url`, `--setup "<js>"`, `--frames`, `--size 1280x720`, `--out`, `--query`.
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
@@ -218,7 +243,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Locomotion feel: `npm run loco:metrics` drives real key events at a fixed 60 Hz step and logs
   the velocity curve, 0→jog rise (0.15–0.25 s), walk/sprint speeds, the sprint pivot (sideways
   frames ≤ 2), jump anticipation/apex/variable height, the dash, and planted-foot drift per stance
-  for walk/jog/sprint (≤ 3 cm median, from `__aurelith.state().hero.feet`). Tuning lives in `LOCOMOTION`
+  for walk/jog/sprint and locked-on strafing/backpedal (#48; ≤ 3 cm median, from `__aurelith.state().hero.feet`). Tuning lives in `LOCOMOTION`
   (`src/game/Locomotion.ts`).
 - Physics (#5): `npm run physics:check` (production preview, fixed step): walks into a hut ×2 (never
   enters its body-height footprint), knocks a golem into the hut and into a wisp, times the step with
@@ -314,6 +339,13 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   (runner 0.3×, hero 1×) and a late one doesn't; a parry staggers the Striker; a Bulwark's poise breaks; a flight dive.
   Clips → `docs/shots/15/`. `tests/combo.test.ts` (combo timing/buffer/hold, lock picking/cycling).
   `COMBAT_ONLY=lock,combo,launcher,dodge,parry,poise,dive,bindings`. `__a.verbs.{state,lock,cycle,unlock,dodge,parry,press,release,jump,enemy}`.
+- Elements (#77): `npm run elements:check` (production preview, GPU, Training Grounds, fixed steps): Starfall sets a dummy and the ground
+  alight and a Tidal form turns both to steam; soaked + Frost Nova holds a runner and raises ice spikes, a heavy blow shatters it (×1.5), the
+  Warden is never held; Thunderclap arcs between soaked targets; Bastion from the real key and mouse (click across the aim, drag along a
+  line), an archer's bolts stop at it, break a block and get through, a husk walks around; a Starbolt and a bolt burst in the air, a golem's
+  slam is answered by a blast; the Warden's slam burns the hero; 12 patches + 4 walls ≥ 60 fps and 100 casts leave GPU resources flat.
+  Shots → `docs/shots/77/`. `ELEMENTS_ONLY=steam,freeze,conduct,wall,clash,hero,load`. `tests/{elements,surfaces,clash,bastion}.test.ts`.
+  `__a.elements.{state,surfaces,paint,status,clear,cover}`. A new art: add it to `table.ts`, then one call at its release or impact.
 - Emberwick (#24): `npm run village:check` (production preview, GPU, sandbox): the village inventory (≥ 10 cottages + inn,
   tower, windmill, chapel, bridge, well, street props); arrival brings a 5-raider Hollow raid, villagers flee and AoE leaves all
   of them at hp 100; clips of a Cleave through the watchtower, a Starfall opening a cottage (interior), Hollow Purple through a row,
@@ -328,9 +360,19 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   shoots and times ten fixed poses → `docs/shots/20/`. `tests/scatter.test.ts` pins the scatter checksum (update it
   deliberately when retuning `BIOMES`). Kit: `npx tsx scripts/assets/build-nature.ts`. `__a.scatter.{info,near,region,
   deep,grass,tune,show,casters}`.
+- Blender props (#74): `npm run props:check` (production preview, GPU, sandbox): Emberwick's crates wear the 424-triangle model, one blocks
+  the hero, a plane cut and a Starfall break them, Restore stands them back up, and with `crate.glb` missing the procedural crate stands in
+  at the same draw calls. Shots → `docs/shots/74/`. `tests/propKit.test.ts` (closed parts, budget, colours, slicing).
+- Motion (#76): `npm run motion:probe` (production preview, Training Grounds, real keys, fixed steps; `-- --only stop,turn180`,
+  `--strips`, `--clips`, `--hz 30|144`, `--tag before --out <dir>`, `MOTION_URL=`): start, stop, turns, gait changes, jumps, dodges, the class
+  combos, cast → move, cast → cast, hits and lock-on circling. Per case: `body`/`legs` = the largest one-frame change of a joint's angular
+  velocity (° per frame², a pop is > 9 in the body), strike snap, head jerk, planted-foot slide. A clean jog already reads ~21 in the legs
+  (the CC0 clip plants its foot in one frame). Limits per case in `LIMITS`. Look at the strips too: numbers don't see an ugly pose.
+  `tests/animGraph.test.ts` runs the real graph and clips headless in Node (foot drift in all directions, facing, pops, 30/60/144 Hz).
+  `__a.motion.{clear,sample,mark,take,hurt,perform}`.
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
-  `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
-  bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.
+  `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam each class's basic attack 5 s; outside the strike
+  a joint may turn < 23° in one frame, and that turn may change by < 18°). Both drive `hero-lab.html` on `npm run dev`.
   Gameplay fires from `Mage.perform(id, { release })`; add arts to `ACTION_ANIMS`.
 - Skill shots + attack-move (#31, #54, #56): `npm run aim:check` (real key/mouse events, Training Grounds, fixed
   step): in the default click-cast mode (settings v2 `controls.castMode: 'click'`) an art key arms its preview and
