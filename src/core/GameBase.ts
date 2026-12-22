@@ -1,3 +1,4 @@
+import type { ShotPath } from '../game/aimPath';
 import type { WeaponFamily } from '../game/builds';
 import { CAMERA } from './cameraRig';
 import { defaultLoadout, slotActionFor, type UltimateId } from '../game/loadout';
@@ -227,8 +228,11 @@ export class GameBase {
    * and the casts ignore the marked Hollow, so the art lands on the preview.
    */
   protected skillShotPoint: THREE.Vector3 | null = null;
-  /** #62: where the previewed flight starts (Rasengan): the cast throws from there. */
-  protected skillShotRelease: THREE.Vector3 | null = null;
+  /** #96: the previewed flight of the committed shot: the cast flies exactly it. */
+  protected skillShotPath: ShotPath | null = null;
+  /** #96: the 3D point under the cursor, valid while `aimPoint` is the vector it was taken for. */
+  protected readonly aimSurface = new THREE.Vector3();
+  protected aimSurfaceOf: THREE.Vector3 | null = null;
   /** True while a skill-shot cast's delayed release runs (Hollow Purple ignores the mark). */
   protected castAimed = false;
   /** Context menu, key capture, immersive fullscreen and the leave prompt (#32). */

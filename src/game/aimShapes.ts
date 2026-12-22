@@ -44,6 +44,33 @@ export const CHARGE_THRESHOLD: Record<ChargeSpell, number> = {
   gravity: 0.14,
 };
 
+/**
+ * How far each aimed art reaches (#96), in metres along its path (placed arts:
+ * the true 3D distance to the circle). `charged` is the full hold. The one
+ * source: the shapes, the paths, the hit tests and the descriptions read it.
+ */
+export const SKILL_RANGE = {
+  zoltraak: { short: 28, charged: 82 },
+  beam: { short: 22, charged: 22 },
+  purple: { short: 34, charged: 34 },
+  rasengan: { short: 17, charged: 17 },
+  moonfang: { short: 60, charged: 90 },
+  cannon: { short: 46, charged: 46 },
+  gravity: { short: 42, charged: 42 },
+  dawnbringer: { short: 30, charged: 30 },
+  starfall: { short: 22, charged: 22 },
+  thunder: { short: 28, charged: 28 },
+  chains: { short: 24, charged: 24 },
+  requiem: { short: 30, charged: 30 },
+  bastion: { short: 18, charged: 18 },
+} as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
+
+/** The range sentence appended to an art's description. */
+export function rangeNote(spell: keyof typeof SKILL_RANGE): string {
+  const r: { short: number; charged: number } = SKILL_RANGE[spell];
+  return r.charged > r.short ? ` Range ${r.short} m, ${r.charged} m charged.` : ` Range ${r.short} m.`;
+}
+
 export type AimShape =
   /** Area at the cursor, clamped to `range`; `chargedRadius` once `chargeAt` is reached. */
   | { kind: 'circle'; radius: number; range: number; chargedRadius?: number; chargeAt?: number }
@@ -79,54 +106,54 @@ export interface AimEntry {
 }
 
 export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
-  starfall: { shape: { kind: 'circle', radius: 4.1, range: 22 }, color: 0xffcf7d },
+  starfall: { shape: { kind: 'circle', radius: 4.1, range: SKILL_RANGE.starfall.short }, color: 0xffcf7d },
   nova: { shape: { kind: 'self', radius: 6.1, scaleBy: 'novaScale' }, color: 0x8ef3e2 },
-  beam: { shape: { kind: 'line', length: 22, halfWidth: 1.6, fixed: true }, color: 0xffd37d },
+  beam: { shape: { kind: 'line', length: SKILL_RANGE.beam.short, halfWidth: 1.6, fixed: true }, color: 0xffd37d },
   mend: { shape: { kind: 'self', radius: 1.7 }, color: 0xa9f5c8 },
   step: { shape: { kind: 'arrow', min: 2.8, max: 6.6, halfWidth: 0.55 }, color: 0x9ff6e7 },
   zoltraak: {
     shape: {
       kind: 'line',
-      length: 30,
+      length: SKILL_RANGE.zoltraak.short,
       halfWidth: 1.7,
       fixed: false,
-      chargedLength: 82,
+      chargedLength: SKILL_RANGE.zoltraak.charged,
       chargedHalfWidth: 1.15,
       chargeAt: 0.55,
     },
     color: 0xc9a2ff,
   },
-  purple: { shape: { kind: 'line', length: 34, halfWidth: 3.3, fixed: true }, color: 0xb071ff },
+  purple: { shape: { kind: 'line', length: SKILL_RANGE.purple.short, halfWidth: 3.3, fixed: true }, color: 0xb071ff },
   rasengan: {
-    shape: { kind: 'arrow', min: 0, max: 17, halfWidth: 0.5, blastRadius: 3.1, blastPerCharge: 4.1 },
+    shape: { kind: 'arrow', min: 0, max: SKILL_RANGE.rasengan.short, halfWidth: 0.5, blastRadius: 3.1, blastPerCharge: 4.1 },
     color: 0x7fc8ff,
   },
   breath: { shape: { kind: 'self', radius: 2.4 }, color: 0x7fe7f0 },
   thunder: {
-    shape: { kind: 'circle', radius: 4, range: 28, chargedRadius: 5.4, chargeAt: 0.62 },
+    shape: { kind: 'circle', radius: 4, range: SKILL_RANGE.thunder.short, chargedRadius: 5.4, chargeAt: 0.62 },
     color: 0xbfe9ff,
   },
   ward: { shape: { kind: 'self', radius: 3.2 }, color: 0xc8fbff },
   // #25 Anime Arts I.
   moonfang: {
-    shape: { kind: 'line', length: 60, halfWidth: 1.6, fixed: true, chargedLength: 90, chargedHalfWidth: 3.4, chargeAt: 0.6 },
+    shape: { kind: 'line', length: SKILL_RANGE.moonfang.short, halfWidth: 1.6, fixed: true, chargedLength: SKILL_RANGE.moonfang.charged, chargedHalfWidth: 3.4, chargeAt: 0.6 },
     color: 0xe8e2ff,
   },
   hundredfold: { shape: { kind: 'self', radius: 25 }, color: 0x9ff6e7 },
   corona: { shape: { kind: 'self', radius: 2.2 }, color: 0xff4a5e },
-  cannon: { shape: { kind: 'line', length: 46, halfWidth: 1.5, fixed: true }, color: 0xffd36b },
+  cannon: { shape: { kind: 'line', length: SKILL_RANGE.cannon.short, halfWidth: 1.5, fixed: false }, color: 0xffd36b },
   dawnbringer: {
-    shape: { kind: 'arrow', min: 6, max: 30, halfWidth: 1.2, blastRadius: 10, blastPerCharge: 3 },
+    shape: { kind: 'arrow', min: 6, max: SKILL_RANGE.dawnbringer.short, halfWidth: 1.2, blastRadius: 10, blastPerCharge: 3 },
     color: 0xfff0c2,
   },
   // #26 Anime Arts II.
-  chains: { shape: { kind: 'circle', radius: 9, range: 24 }, color: 0xffd36b },
+  chains: { shape: { kind: 'circle', radius: 9, range: SKILL_RANGE.chains.short }, color: 0xffd36b },
   legion: { shape: { kind: 'self', radius: 3 }, color: 0xcfe8ff },
-  gravity: { shape: { kind: 'line', length: 40, halfWidth: 2.4, fixed: true }, color: 0xb99cff },
+  gravity: { shape: { kind: 'line', length: SKILL_RANGE.gravity.short, halfWidth: 3, fixed: true }, color: 0xb99cff },
   sanctum: { shape: { kind: 'self', radius: 30 }, color: 0xffd36b },
-  requiem: { shape: { kind: 'circle', radius: 12.5, range: 30 }, color: 0xfff6da },
+  requiem: { shape: { kind: 'circle', radius: 12.5, range: SKILL_RANGE.requiem.short }, color: 0xfff6da },
   // #77.
-  bastion: { shape: { kind: 'wall', width: 9.8, min: 3.4, range: 18, halfWidth: 0.55 }, color: 0xe0b77a },
+  bastion: { shape: { kind: 'wall', width: 9.8, min: 3.4, range: SKILL_RANGE.bastion.short, halfWidth: 0.55 }, color: 0xe0b77a },
   // #83: blade skills (reach and widths from `BLADES`).
   flashcut: { shape: { kind: 'arrow', min: BLADES.flashcut.length, max: BLADES.flashcut.length, halfWidth: BLADES.flashcut.halfWidth }, color: 0xe8edf2 },
   stillwater: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9dbe4 },
@@ -149,6 +176,9 @@ export interface AimInput {
   /** Cursor on the ground, or null when the pointer is off the world. */
   cursorX: number | null;
   cursorZ: number | null;
+  /** Hero feet and cursor height (#96): placed arts are limited by 3D distance. */
+  heroY?: number;
+  cursorY?: number | null;
   /** Charge ratio 0–1 (0 for uncharged arts). */
   ratio: number;
   novaScale: number;
@@ -193,6 +223,11 @@ export function createAimResult(): AimResult {
   };
 }
 
+/** The horizontal reach left of a 3D `range` with `dy` metres between hero and target. */
+export function flatRange(range: number, dy: number): number {
+  return Math.sqrt(Math.max(0, range * range - dy * dy));
+}
+
 /** Default aim distance in front of the hero when the cursor is off the world. */
 const FALLBACK_DISTANCE = 7;
 
@@ -230,16 +265,19 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
   out.clamped = false;
   out.charged = false;
   const ratio = Math.min(1, Math.max(0, input.ratio));
+  const dy = input.cursorY === null || input.cursorY === undefined ? 0 : (input.heroY ?? input.cursorY) - input.cursorY;
 
   switch (shape.kind) {
     case 'circle': {
-      const reach = Math.min(distance, shape.range);
-      out.clamped = distance > shape.range;
+      const flat = flatRange(shape.range, dy);
+      const reach = Math.min(distance, flat);
+      out.clamped = distance > flat;
       out.pointX = input.heroX + dx * reach;
       out.pointZ = input.heroZ + dz * reach;
       out.charged = shape.chargeAt !== undefined && ratio >= shape.chargeAt;
       out.radius = out.charged && shape.chargedRadius !== undefined ? shape.chargedRadius : shape.radius;
-      out.range = shape.range;
+      // The ring on the ground: what is left of the range at this height.
+      out.range = flat;
       return out;
     }
     case 'line': {
@@ -274,8 +312,9 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
       return out;
     }
     case 'wall': {
-      const reach = Math.min(shape.range, Math.max(shape.min, distance));
-      out.clamped = distance > shape.range;
+      const flat = flatRange(shape.range, dy);
+      const reach = Math.min(flat, Math.max(shape.min, distance));
+      out.clamped = distance > flat;
       out.pointX = input.heroX + dx * reach;
       out.pointZ = input.heroZ + dz * reach;
       out.length = shape.width;

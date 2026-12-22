@@ -6,9 +6,6 @@ import {
   createAimResult,
   isAimSpell,
   isChargeSpell,
-  beamPoint,
-  rasenganPoint,
-  releasePoint,
   resolveAim,
   wallPlan,
   WALL_DRAG_MIN,
@@ -19,7 +16,8 @@ import {
   type AimSpell,
 } from '../game/aimShapes';
 import type { SpellId } from '../game/types';
-import { PATH_POINTS, type AimPath } from '../visuals/AimPreview';
+import type { AimPath } from '../visuals/AimPreview';
+import { PATH_POINTS, copyShotPath, createShotPath, isTravelSpell, pathEnd, pathHalfWidth, type TravelSpell } from '../game/aimPath';
 import { LAYER } from '../physics/Physics';
 import { COVER } from '../combat/elements/CoverField';
 import { BladeArts } from './BladeArts';
@@ -47,11 +45,14 @@ export interface SkillShotRecord {
 
 const _from = new THREE.Vector3();
 const _to = new THREE.Vector3();
-const _hand = new THREE.Vector3();
-const _start: PathPoint = { x: 0, y: 0, z: 0 };
-const _end: PathPoint = { x: 0, y: 0, z: 0 };
+const _aim: PathPoint = { x: 0, y: 0, z: 0 };
 const _pt: PathPoint = { x: 0, y: 0, z: 0 };
 const _wall: WallPlan = { x: 0, z: 0, dirX: 0, dirZ: 1, width: 0 };
+
+/** A path as plain numbers for the harness. */
+function xyz(path: { end: string; length: number }, points: THREE.Vector3[]): { end: string; length: number; points: Array<[number, number, number]> } {
+  return { end: path.end, length: path.length, points: points.map((p): [number, number, number] => [p.x, p.y, p.z]) };
+}
 
 /**
  * Skill-shot aiming (#31): pressing an art's key shows its shape (circle, line,
@@ -76,9 +77,10 @@ export class SkillShots extends BladeArts {
   protected lastSkillShot: SkillShotRecord | null = null;
   /** #56: the level height of the travel strip this frame (NaN when draped). */
   private previewLineY = Number.NaN;
-  /** #62: the flight path handed to the preview (preallocated). */
-  private readonly committedRelease = new THREE.Vector3();
-  private readonly aimPath: AimPath = { xyz: new Float32Array(PATH_POINTS * 3), level: false, length: 0 };
+  /** #96: the aimed art's flight, the charge ghost, and the strip handed to the preview. */
+  private readonly previewPath = createShotPath();
+  private readonly ghostPath = createShotPath();
+  private readonly aimPath: AimPath = { xyz: new Float32Array(PATH_POINTS * 3), length: 0, solid: 0, air: true, end: 'point' };
   /** The most recent player `cast` event (id + point) for the harness. */
   private lastCastEvent: { id: string; x: number; z: number; time: number } | null = null;
 
@@ -182,11 +184,8 @@ export class SkillShots extends BladeArts {
     };
     this.skillShotPoint = this.committedPoint;
     this.wallLine = this.dragLine(aiming);
-    if (spell === 'rasengan') {
-      const airborne = this.flight.active || this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 1.5;
-      const path = this.flightPath(spell, aim, airborne);
-      this.skillShotRelease = path ? this.committedRelease.set(path.xyz[0], path.xyz[1], path.xyz[2]) : null;
-    }
+    // #96: the cast flies exactly the previewed path.
+    this.skillShotPath = isTravelSpell(spell) ? copyShotPath(this.previewPath, createShotPath()) : null;
     try {
       if (isChargeSpell(spell) && this.chargeState.active && this.chargeState.spell === spell) {
         this.releaseCharge();
@@ -195,7 +194,7 @@ export class SkillShots extends BladeArts {
       }
     } finally {
       this.skillShotPoint = null;
-      this.skillShotRelease = null;
+      this.skillShotPath = null;
       this.wallLine = null;
     }
     return true;
@@ -237,60 +236,45 @@ export class SkillShots extends BladeArts {
     const aim = this.resolveCurrentAim(aiming.spell, ratio);
     const meta = SPELLS[aiming.spell];
     const blocked = !charging && (pilgrim.cooldowns[aiming.spell] > 0 || pilgrim.mana < meta.cost);
-    const invalid = blocked || (aim.kind === 'circle' && aim.clamped);
-    // #56: airborne, a line art flies level from the hero, so its strip does too.
+    const spell = aiming.spell;
+    // #96: travelling arts show their flight; a dash arrow lies level in flight (#56).
     const airborne = this.flight.active || this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 1.5;
-    const lineY = airborne ? this.playerPos.y + 0.15 : Number.NaN;
-    let path = this.flightPath(aiming.spell, aim, airborne);
-    if (aiming.spell === 'bastion') {
+    let path: AimPath | null = null;
+    let lineY = Number.NaN;
+    if (isTravelSpell(spell)) path = this.flightStrip(spell, aim, ratio, charging);
+    else if (spell === 'bastion') {
       // The strip lies where the stone will stand.
       path = this.wallPath(aim, aiming);
       aim.kind = 'line';
-    }
+    } else if (airborne) lineY = this.playerPos.y + 0.15;
+    const invalid = blocked || aim.clamped;
     const cam = this.camera.position;
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
-    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[aiming.spell].color, invalid, dt, this.elapsed, lineY, path);
+    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[spell].color, invalid, dt, this.elapsed, lineY, path);
     this.previewLineY = lineY;
   }
 
   /**
-   * #62: the art's real flight for the preview, or null for the plain strip.
-   * The Rasengan's throw from the hand down to the target (`rasenganPoint`, as
-   * the orb flies); a spammed Zoltraak's curve (`beamPoint` with the bend the
-   * next cast will take). A straight or charged Zoltraak keeps the plain strip.
+   * #96: the strip along the art's real flight (`buildShot`, the path the cast
+   * flies). A filling Zoltraak shows the ghost of the long shot beyond it.
    */
-  private flightPath(spell: AimSpell, aim: AimResult, airborne: boolean): AimPath | null {
-    let bend = 0;
-    if (spell === 'zoltraak') {
-      if (aim.charged) return null;
-      bend = this.zoltraakBendNow(false);
-      if (bend === 0) return null;
-    } else if (spell !== 'rasengan') {
-      return null;
+  private flightStrip(spell: TravelSpell, aim: AimResult, ratio: number, charging: boolean): AimPath {
+    const shot = this.previewPath;
+    const strip = this.aimPath;
+    if (spell === 'zoltraak' && charging && !aim.charged && ratio > 0) {
+      const ghost = this.buildShot(spell, ratio, this.shotAim(null, _aim), this.ghostPath, aim.reach);
+      strip.xyz.set(ghost.xyz);
+      strip.length = ghost.length;
+      strip.solid = shot.length;
+      strip.end = ghost.end;
+    } else {
+      strip.xyz.set(shot.xyz);
+      strip.length = shot.length;
+      strip.solid = shot.length;
+      strip.end = shot.end;
     }
-    // Where the hand will be once the hero turns to the aim.
-    this.mage.staffOrb.getWorldPosition(_hand);
-    releasePoint(this.playerPos.x, this.playerPos.z, _hand, this.mage.root.rotation.y, aim.pointX, aim.pointZ, _start);
-    const ground = this.world.heightAt(aim.pointX, aim.pointZ);
-    _end.x = aim.pointX;
-    _end.z = aim.pointZ;
-    _end.y = ground + (spell === 'rasengan' ? 1.15 : 1.05);
-    const path = this.aimPath;
-    const xyz = path.xyz;
-    let length = 0;
-    for (let i = 0; i < PATH_POINTS; i++) {
-      const t = i / (PATH_POINTS - 1);
-      if (spell === 'rasengan') rasenganPoint(_start, _end, t, _pt);
-      else beamPoint(_start, _end, bend, t, _pt);
-      if (i > 0) length += Math.hypot(_pt.x - xyz[i * 3 - 3], _pt.y - xyz[i * 3 - 2], _pt.z - xyz[i * 3 - 1]);
-      xyz[i * 3] = _pt.x;
-      xyz[i * 3 + 1] = _pt.y;
-      xyz[i * 3 + 2] = _pt.z;
-    }
-    path.length = length;
-    // The Rasengan arc rides its own heights; a Zoltraak curve drapes (level in the air).
-    path.level = spell === 'rasengan' || airborne;
-    return path;
+    strip.air = true;
+    return strip;
   }
 
   /** #77: the ground line dragged so far, or null for a plain click. */
@@ -318,7 +302,8 @@ export class SkillShots extends BladeArts {
       if (i > 0) length += Math.hypot(x - xyz[i * 3 - 3], z - xyz[i * 3 - 1]);
     }
     path.length = length;
-    path.level = false;
+    path.solid = length;
+    path.air = false;
     return path;
   }
 
@@ -328,8 +313,12 @@ export class SkillShots extends BladeArts {
     input.heroX = this.playerPos.x;
     input.heroZ = this.playerPos.z;
     input.facing = this.playerFacing;
-    input.cursorX = this.aimPoint ? this.aimPoint.x : null;
-    input.cursorZ = this.aimPoint ? this.aimPoint.z : null;
+    // #96: the 3D point under the cursor.
+    const cursor = this.cursorPoint(_aim);
+    input.cursorX = cursor ? _aim.x : null;
+    input.cursorZ = cursor ? _aim.z : null;
+    input.cursorY = cursor ? _aim.y : null;
+    input.heroY = this.playerPos.y;
     input.ratio = ratio;
     input.novaScale = this.pilgrim?.stats.novaScale ?? 1;
     const aim = resolveAim(spell, input, this.aimResult);
@@ -339,6 +328,20 @@ export class SkillShots extends BladeArts {
       _to.set(aim.pointX, y, aim.pointZ);
       const toi = this.world.physics.sphereCast(_from, _to, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER);
       if (toi < 1) clipAim(aim, this.playerPos.x, this.playerPos.z, Math.max(0, toi - 0.4 / Math.max(0.01, aim.length)));
+    }
+    if (isTravelSpell(spell)) {
+      // The shot's own end, reason and width replace the flat estimate.
+      const shot = this.buildShot(spell, ratio, this.shotAim(null, _aim), this.previewPath);
+      const end = pathEnd(shot, _pt);
+      aim.pointX = end.x;
+      aim.pointZ = end.z;
+      // At full range say the range, not the last millimetres of arithmetic.
+      aim.length = shot.end === 'range' ? shot.range : shot.length;
+      aim.clamped = shot.beyond;
+      aim.halfWidth = pathHalfWidth(spell, aim.charged, ratio);
+      aim.range = 0;
+      if (spell === 'gravity') aim.radius = 4.5;
+      if (spell === 'zoltraak' && aim.charged) aim.reach = aim.length;
     }
     return aim;
   }
@@ -377,6 +380,10 @@ export class SkillShots extends BladeArts {
       preview: { path: boolean; points: Array<[number, number, number]> } | null;
       bend: number;
       zoltraak: Array<{ x: number; y: number; z: number }>;
+      /** #96: the aimed art's path (what the preview draws), and where its live effects are. */
+      flight: { end: string; length: number; points: Array<[number, number, number]> } | null;
+      effects: Array<{ kind: string; x: number; y: number; z: number }>;
+      shot: { spell: string; end: string; length: number; points: Array<[number, number, number]> } | null;
     };
     drape: () => {
       lineY: number | null;
@@ -391,6 +398,9 @@ export class SkillShots extends BladeArts {
         preview: this.aimPreview ? this.aimPreview.centreline() : null,
         bend: this.zoltraakBendNow(false),
         zoltraak: this.lastZoltraakPath,
+        flight: this.aiming && isTravelSpell(this.aiming.spell) ? xyz(this.previewPath, this.pathPoints(this.previewPath, 49)) : null,
+        effects: this.liveEffects(),
+        shot: this.lastShot ? { spell: this.lastShot.spell, ...xyz(this.lastShot.path, this.pathPoints(this.lastShot.path, 49)) } : null,
       }),
       drape: () => {
         const preview = this.aimPreview;

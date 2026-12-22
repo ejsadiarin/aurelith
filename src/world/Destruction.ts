@@ -89,7 +89,7 @@ export interface DestructionOptions {
   /** #21: also slice what the line crosses (cuts fall away from `from`). */
   slice?: { from: { x: number; z: number }; width?: number };
   /** #23: bore a tunnel of this radius at height y along the path through voxel formations. */
-  tunnel?: { y: number; radius: number };
+  tunnel?: { y: number; radius: number; path?: ReadonlyArray<{ x: number; y: number; z: number }> };
   /**
    * The caster's footing: a projectile or beam fired from here never digs out
    * the ground under the hero. Trenches fade to nothing inside `inner` (full
@@ -1622,22 +1622,34 @@ export class Destruction {
       const { y, radius } = options.tunnel;
       const spare = options.spare;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
-      // Near the hero the bore rises so its floor stays at the feet: the
-      // erasure takes everything in front of the hero but not what it stands on.
-      const near = spare ? Math.min(len, (spare.inner ?? FOOTING_INNER) + radius) : 0;
-      if (spare && near > 0.01 && len > 0.01) {
-        const t = near / len;
-        const mx = a.x + (b.x - a.x) * t;
-        const mz = a.z + (b.z - a.z) * t;
-        const raised = Math.max(y, spare.y + radius + 0.05);
-        this.voxels.carveCapsule(mx, raised, mz, mx, raised, mz, radius);
-        // A raised bore from the hero's front to the full-depth start.
-        const fx = a.x + ((b.x - a.x) / len) * ((spare.inner ?? FOOTING_INNER) + 0.1);
-        const fz = a.z + ((b.z - a.z) / len) * ((spare.inner ?? FOOTING_INNER) + 0.1);
-        this.voxels.carveCapsule(fx, raised, fz, mx, raised, mz, radius);
-        if (near < len) this.voxels.carveCapsule(mx, y, mz, b.x, y, b.z, radius);
+      const flight = options.tunnel.path;
+      if (flight) {
+        // #96: a shot aimed up or down bores along its own heights.
+        for (let i = 0; i + 1 < flight.length; i++) {
+          const p = flight[i];
+          const q = flight[i + 1];
+          const lift = (v: { x: number; y: number; z: number }): number =>
+            spare && Math.hypot(v.x - spare.x, v.z - spare.z) < (spare.inner ?? FOOTING_INNER) + radius ? Math.max(v.y, spare.y + radius + 0.05) : v.y;
+          this.voxels.carveCapsule(p.x, lift(p), p.z, q.x, lift(q), q.z, radius);
+        }
       } else {
-        this.voxels.carveCapsule(a.x, y, a.z, b.x, y, b.z, radius);
+        // Near the hero the bore rises so its floor stays at the feet: the
+        // erasure takes everything in front of the hero but not what it stands on.
+        const near = spare ? Math.min(len, (spare.inner ?? FOOTING_INNER) + radius) : 0;
+        if (spare && near > 0.01 && len > 0.01) {
+          const t = near / len;
+          const mx = a.x + (b.x - a.x) * t;
+          const mz = a.z + (b.z - a.z) * t;
+          const raised = Math.max(y, spare.y + radius + 0.05);
+          this.voxels.carveCapsule(mx, raised, mz, mx, raised, mz, radius);
+          // A raised bore from the hero's front to the full-depth start.
+          const fx = a.x + ((b.x - a.x) / len) * ((spare.inner ?? FOOTING_INNER) + 0.1);
+          const fz = a.z + ((b.z - a.z) / len) * ((spare.inner ?? FOOTING_INNER) + 0.1);
+          this.voxels.carveCapsule(fx, raised, fz, mx, raised, mz, radius);
+          if (near < len) this.voxels.carveCapsule(mx, y, mz, b.x, y, b.z, radius);
+        } else {
+          this.voxels.carveCapsule(a.x, y, a.z, b.x, y, b.z, radius);
+        }
       }
     }
     const reach = Number.isFinite(width) && width > 0 ? width : 0;

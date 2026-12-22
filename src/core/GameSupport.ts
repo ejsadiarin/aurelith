@@ -2,6 +2,7 @@
  * Shared types, constants, math helpers and pooled vectors for the Game
  * subsystem chain (#3). No DOM or game state lives here.
  */
+import type { ShotPath } from '../game/aimPath';
 import * as THREE from 'three';
 import type { Enemy } from '../game/Enemies';
 import type { HitWeight } from './events';
@@ -115,6 +116,8 @@ export interface PendingStrike {
   nova?: boolean;
   craterRadius?: number;
   craterDepth?: number;
+  /** #96: reaches in 3D (a burst that may be in the air). */
+  sphere?: boolean;
   /** A thrown projectile's blast: keep the crater off the hero's footing. */
   spareCaster?: boolean;
   /** Ability id reported on the hit bus (defaults to `strike`). */
@@ -142,8 +145,8 @@ export interface ClickRipple {
 
 export interface PendingBeam {
   timer: number;
-  from: THREE.Vector3;
-  end: THREE.Vector3;
+  /** #96: the flight the preview showed. */
+  path: ShotPath;
   damage: number;
 }
 
