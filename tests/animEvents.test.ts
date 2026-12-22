@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ActionTimeline, actionLength, poseAt, type ActionAnim } from '../src/combat/AnimEvents';
+import { ActionTimeline, actionLength, keyedTime, poseAt, type ActionAnim } from '../src/combat/AnimEvents';
 import { ACTION_ANIMS, BASIC_ANIMS } from '../src/combat/abilityAnims';
 
 const spec: ActionAnim = { clip: 'Swing', from: 0.1, layer: 'upper', windup: 0.2, active: 0.1, recovery: 0.3, cancelableAfter: 0.3, events: { trail: 0.25 } };
@@ -97,5 +97,39 @@ describe('AnimEvents action timeline (#12)', () => {
       expect(anim.cancelableAfter).toBeGreaterThanOrEqual(anim.windup);
       expect(anim.cancelableAfter).toBeLessThanOrEqual(actionLength(anim));
     }
+  });
+
+  it('pose keys (#76) are ordered, hit every key and never run backwards', () => {
+    for (const [id, anim] of [...Object.entries(ACTION_ANIMS), ...Object.values(BASIC_ANIMS).flat().map((a, i) => [`basic ${i}`, a] as const)]) {
+      const keys = anim.keys;
+      if (!keys) continue;
+      for (let i = 1; i < keys.length; i++) {
+        expect(keys[i][0], id).toBeGreaterThan(keys[i - 1][0]);
+        expect(keys[i][1], id).toBeGreaterThanOrEqual(keys[i - 1][1]);
+      }
+      for (const [t, clip] of keys) expect(keyedTime(keys, t)).toBeCloseTo(clip, 6);
+      let last = -Infinity;
+      for (let t = 0; t <= actionLength(anim); t += 0.005) {
+        const at = keyedTime(keys, t);
+        expect(at, `${id} at ${t}`).toBeGreaterThanOrEqual(last - 1e-9);
+        last = at;
+      }
+    }
+  });
+
+  it('the pose timing of #76 left every gameplay time alone', () => {
+    // windup / active / recovery / cancel window / root lock, as gameplay was tuned (#12–#65).
+    const row = (a: ActionAnim): string => [a.windup, a.active, a.recovery, +a.cancelableAfter.toFixed(3), a.rootLock ? 'lock' : ''].join(' ').trim();
+    expect(Object.fromEntries(Object.entries(ACTION_ANIMS).map(([id, a]) => [id, row(a)]))).toMatchSnapshot();
+    expect(Object.fromEntries(Object.entries(BASIC_ANIMS).map(([id, list]) => [id, list.map(row)]))).toMatchSnapshot();
+  });
+
+  it('a flip turns the body once and brings it back to the ground', () => {
+    const flip: ActionAnim = { ...spec, flip: { from: 0.1, to: 0.5, hop: 0.6 } };
+    expect(poseAt(flip, 0.05)).toMatchObject({ turn: 0, hop: 0 });
+    expect(poseAt(flip, 0.3).turn).toBeCloseTo(Math.PI, 5);
+    expect(poseAt(flip, 0.3).hop).toBeCloseTo(0.6, 5);
+    expect(poseAt(flip, 0.6).turn).toBeCloseTo(Math.PI * 2, 5);
+    expect(poseAt(flip, 0.6).hop).toBeCloseTo(0, 5);
   });
 });
