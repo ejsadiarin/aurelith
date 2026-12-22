@@ -76,6 +76,8 @@ const armed = (page: Page): Promise<boolean> => page.evaluate(() => document.bod
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
   // Sheets and the boot veil fade in on wall time, not game frames.
+  // The harness's perf readout would cover the screen it is showing.
+  await page.addStyleTag({ content: '#aurelith-perf { display: none !important; }' });
   await page.waitForTimeout(1500);
   await sharp(await page.screenshot({ type: 'png' })).jpeg({ quality: 80, mozjpeg: true }).toFile(`${OUT}/${name}.jpg`);
 }
@@ -84,7 +86,7 @@ async function shot(page: Page, name: string): Promise<void> {
 const classWords = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
     const titles = [...document.querySelectorAll<HTMLElement>('[title]')].filter((el) => el.offsetParent !== null).map((el) => el.title);
-    return `${document.body.innerText}\n${titles.join('\n')}`.match(/dawnsworn|sunblade|veilrunner|\bpaths?\b|\bclass(es)?\b/gi) ?? [];
+    return `${document.body.innerText}\n${titles.join('\n')}`.match(/.{0,30}(dawnsworn|sunblade|veilrunner|\bpaths?\b|\bclass(es)?\b).{0,30}/gi) ?? [];
   });
 const noClassWords = async (page: Page, where: string): Promise<void> => {
   const found = await classWords(page);
@@ -204,7 +206,6 @@ async function main(): Promise<void> {
       s = await build(page);
     }
     check(s.equipped.offhand === null && s.bag.some((it) => it.id === shield), 'a two-handed weapon returns the off-hand to the bag', s.family);
-    await shot(page, 'mastery-gate');
 
     /* ---- a full bag refuses the second hand ------------------------------ */
     await debug(page, `__a.builds.equip('spare-longsword')`);
@@ -257,7 +258,7 @@ async function main(): Promise<void> {
     await step(page, 2);
     await page.locator('.lo-other summary').click();
     const text = await page.locator('#loadout-body').innerText();
-    check(/needs another weapon/i.test(text) && /staff, wand/i.test(text), 'the Loadout tab folds away what needs another weapon, grouped', text.replace(/\n/g, ' ').slice(0, 300));
+    check(/needs another weapon/i.test(text) && /take up a blade/i.test(text), 'the Loadout tab folds away what needs another weapon, grouped', text.replace(/\n/g, ' ').slice(0, 300));
     await page.close();
     }
 

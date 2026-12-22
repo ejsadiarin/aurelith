@@ -7902,3 +7902,25 @@ button.bag-cell:hover,
 .tp-weapon { display: grid; place-items: center; min-width: 0; padding: 5px 0; }
 .tp-weapon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .tp-art:disabled { opacity: 0.35; cursor: not-allowed; }
+/* The nine weapons and the sandbox/Return row stay on one laptop screen. */
+@media (max-height: 880px) and (min-width: 901px) {
+  .class-shell { padding-block: 14px 12px; }
+  .class-head { margin-bottom: 0; }
+  .class-head h2 { margin-top: 2px; font-size: 34px; }
+  .class-intro { display: none; }
+  .hero-choice-wrap { flex-direction: row; justify-content: center; gap: 14px; margin-top: 10px; }
+  .class-grid { gap: 8px; margin-top: 10px; }
+  .weapon-card { padding: 9px 13px; gap: 2px 12px; }
+  .weapon-emblem { width: 44px; height: 44px; }
+  .weapon-emblem svg { width: 27px; height: 27px; }
+  .weapon-name { font-size: 18px; }
+  .weapon-skills { margin-top: 5px; gap: 4px; }
+  .weapon-skills span { padding: 2px 7px; }
+  .class-actions { margin-top: 10px; padding-top: 10px; }
+}
+#panel-gear .attunement-row { font-size: 12px; }
+#panel-gear .attunement-row em { font-size: 12px; }
+.class-select .sandbox-copy strong,
+.class-select .sandbox-copy small,
+.class-select .class-hint { font-size: 12px; }
+.class-select .sandbox-copy small { color: rgba(220, 212, 192, 0.75); }

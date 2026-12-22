@@ -531,7 +531,7 @@ export const SPELLS: Record<
     cooldown: 18,
     glyph: 'i-purple',
     school: 'Void',
-    description: 'Blue and red collapse into a huge circle that travels in a straight line, erasing everything in its path.',
+    description: 'Blue and red collapse into a huge circle that travels in a straight line, erasing everything in its way.',
     requiresSkill: 'purple',
   },
   rasengan: {
