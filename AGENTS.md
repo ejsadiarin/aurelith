@@ -41,7 +41,23 @@ the machine you are on. Don't assume the machine from an earlier session or from
   so in an agent shell `node`/`npm`/`npx` can recurse ("maximum nested function level"): call `/usr/bin/node`,
   `/usr/bin/npm`, `./node_modules/.bin/<tool>` instead. After switching machines run `npm ci`, and
   `./node_modules/.bin/playwright install chromium` when Playwright reports a missing browser.
-- orion has Blender available from Fedora's repos (`sudo dnf install blender`; the owner installs system packages).
+- orion has Blender 5.2 (`/usr/bin/blender`, Fedora package) for `npm run assets:blender`. The owner installs system packages.
+
+## Direction (owner decisions, 2026-12-22)
+
+- **Work goes straight to `main`.** Only the owner plays the game for now.
+- **Characters become anime characters: VRM + `@pixiv/three-vrm`** (#75). The engine side comes first with a CC0 stand-in; the
+  owner's VRoid Studio models come later.
+- **Art direction 2** (`docs/ART_BIBLE.md` → Direction 2, #78): skills are matter, not glow; the ground is a rich, tangible material. How the
+  skills look and how they hit the terrain and each other matters most to the owner. Quality over speed.
+- **Props and buildings are modelled in headless Blender** from committed scripts (#74, skill `blender-prop`). GLB (and VRM for
+  characters) are the only runtime model formats.
+- **Physics stays on Rapier.** Animations stay CC0 (Quaternius UAL, or our own from Blender); no Mixamo. Smoother motion: #76.
+- **Skills should interact** with each other, the ground and cover (#77). References are for mechanics only: our own arts, names and look.
+- **Desktop later, with Electron** (#67); the browser build stays first-class. No CDN or absolute asset URLs; browser-only calls stay in
+  `src/core/KeyboardCapture.ts`.
+- **Multiplayer is a future goal.** There is no server or networking today. Keep new combat rules pure and seeded, with an owner on
+  whatever they spawn.
 
 ## Module map
 
@@ -124,7 +140,8 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/audio/cues.ts`, `synth.ts`, `spatial.ts`, `src/core/AudioBridge.ts` | #17: per-ability `AudioCue` table (charge · release · impact · tail; samples + synth layers; ±4 % pitch, no repeats; weights heavy/cataclysm), synth primitives (sub, whoosh, crunch, zap, bell, splash), PannerNode spatial helpers (HRTF/equal-power, inverse rolloff for 768 m, air absorption), the bus bridge (cast → release at the hero, hit → impact at the contact, kill/worldDamage/windup tells positional, foot-plant footsteps by surface); CC0 Kenney samples in `public/assets/audio/sfx/` (1.46 MB, fetched after the first gesture) |
 | `src/assets/AssetManifest.ts`, `src/assets/AssetLoader.ts` | asset registry and loader (GLTF/meshopt/Draco/KTX2/HDR/audio), groups, cache, fallbacks |
 | `public/assets/*` | committed, optimized CC0 assets (see `ASSETS.md`, sources in `docs/ASSET_SOURCES.md`) |
-| `scripts/assets/*` | `optimize.ts`, `inspect.ts`, `itch-download.ts`, `kenney-download.ts`, `build-hero.ts` (`npm run assets:hero`) |
+| `assets-src/blender/*`, `src/world/props/PropKit.ts` | Blender-built props (#74): `lib/aurelith.py` (closed, face-coloured parts → one mesh with a `_PART` id per vertex), `props/<name>.py`; `PropKit` splits the GLB back into `MeshBuilder` parts so slicing, fracture and colliders work, `World.adoptPropModels` swaps them in after the boot load, procedural builders stay as the fallback |
+| `scripts/assets/*` | `build-blender.ts` (`npm run assets:blender -- <name>`), `optimize.ts`, `inspect.ts`, `itch-download.ts`, `kenney-download.ts`, `build-hero.ts` (`npm run assets:hero`) |
 | `scripts/render-portraits.ts` | re-renders `src/assets/*-bust.webp` / `*-full.webp` from the hero lab (`npm run portraits`, needs `npm run dev`) |
 | `scripts/` | deploy, asset fetch/optimize, smoke/shot/clip harness |
 
@@ -327,6 +344,9 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   shoots and times ten fixed poses → `docs/shots/20/`. `tests/scatter.test.ts` pins the scatter checksum (update it
   deliberately when retuning `BIOMES`). Kit: `npx tsx scripts/assets/build-nature.ts`. `__a.scatter.{info,near,region,
   deep,grass,tune,show,casters}`.
+- Blender props (#74): `npm run props:check` (production preview, GPU, sandbox): Emberwick's crates wear the 424-triangle model, one blocks
+  the hero, a plane cut and a Starfall break them, Restore stands them back up, and with `crate.glb` missing the procedural crate stands in
+  at the same draw calls. Shots → `docs/shots/74/`. `tests/propKit.test.ts` (closed parts, budget, colours, slicing).
 - Ability animation (#12): `npm run ability:sheet` (one frame per art at its release marker →
   `docs/shots/12/ability-release-sheet.jpg`) and `npm run pose:pop` (spam Starbolt 5 s; max per-frame
   bone turn outside the active window must stay < 25°). Both drive `hero-lab.html` on `npm run dev`.
