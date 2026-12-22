@@ -792,7 +792,7 @@ export class PlayerController extends CameraDirector {
     this.playerFacing = Math.atan2(dx, dz);
     this.moveTarget = null;
     this.jumpWindup = 0;
-    this.dashColor = HERO_CLASSES[this.pilgrim.classId].dashColor;
+    this.dashColor = this.pilgrim.heroClass.dashColor;
     this.dash = { from, to, t: 0, dur: LOCOMOTION.dash.duration };
     this.dashEmit = 0;
     this.dashGhostTimer = 0;

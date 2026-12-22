@@ -1,3 +1,4 @@
+import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, requirementLabel } from '../game/builds';
 import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS, ULTIMATES, isUltimate, type LoadoutArt, type UltimateId } from '../game/loadout';
 
 /** #57: default key chip per loadout slot (7 skills, 3 buffs) until bindings arrive. */
@@ -17,7 +18,9 @@ import { regionAt, type RegionId } from '../world/regions';
 import {
   RARITIES,
   RARITY_META,
+  ARMOURY,
   SLOT_META,
+  itemTraits,
   SPELLS,
   TIDAL_FORMS,
   itemScore,
@@ -47,6 +50,13 @@ import type {
   SpellId,
 } from '../game/types';
 import { Minimap, type MapLocations } from './Minimap';
+
+/** #80: the cards are starting outfits, not classes: anything can be worn later. */
+const OUTFITS: Record<ClassId, string> = {
+  mage: 'Staff · robe of Solar, Frost, Storm',
+  warrior: 'Longsword · shield · medium armour',
+  ranger: 'Bow · light armour',
+};
 
 const HERO_PORTRAITS: Record<HeroId, Record<ClassId, string>> = {
   seraphine: { mage: portraitMage, warrior: portraitWarrior, ranger: portraitRanger },
@@ -104,6 +114,10 @@ export interface UICallbacks {
   onLoadout: (slot: number, art: SpellId) => void;
   /** #26: equip an Ultimate. */
   onUltimate: (id: UltimateId) => void;
+  /** #80: take the weapon or off-hand off, swap builds, wear an armoury piece (sandbox). */
+  onUnequip: (slot: 'weapon' | 'offhand') => void;
+  onSwapBuild: () => void;
+  onArmoury: (key: string) => void;
 }
 
 const SHRINE_NAMES: Record<ShrineId, string> = {
@@ -480,6 +494,15 @@ export class UI {
     this.applyClassIdentity();
   }
 
+  /** #80: the worn weapon changed: portrait, basic attack, hotbar locks and open sheets. */
+  refreshBuild(): void {
+    if (!this.pilgrim) return;
+    this.applyClassIdentity();
+    this.setLoadout(this.pilgrim.loadout);
+    this.updateHotbarStates(this.pilgrim);
+    this.refreshPanels();
+  }
+
   private applyClassIdentity(): void {
     if (!this.pilgrim) return;
     const cls = HERO_CLASSES[this.pilgrim.classId];
@@ -554,6 +577,7 @@ export class UI {
         <span class="class-name">${cls.name}</span>
         <span class="class-epithet">${cls.epithet}</span>
         <span class="class-description">${cls.description}</span>
+        <span class="class-starting">Outfit · ${OUTFITS[id]}</span>
         <span class="class-traits">${cls.traits.map((trait) => `<span>✦ ${trait}</span>`).join('')}</span>
         <span class="class-starting">First light · ${cls.startingSkills.map((skill) => skillById(skill)?.name ?? skill).join(' · ')}</span>
         <span class="class-flavor">“${cls.flavor}”</span>
@@ -1194,6 +1218,12 @@ export class UI {
       if (!meta) continue;
       const unlocked = pilgrim.abilityUnlocked(spellId);
       slot.classList.toggle('locked', !unlocked);
+      // #80: a slotted art the worn gear cannot use says why.
+      const need = (!unlocked && pilgrim.kindled(spellId) && pilgrim.needFor(spellId)) || '';
+      if ((slot.dataset.need ?? '') !== need) {
+        slot.dataset.need = need;
+        slot.title = need ? `${meta.name} — ${need}` : meta.name;
+      }
       slot.classList.remove('no-mana');
       const cd = this.slotCds.get(spellId);
       if (!unlocked) {
@@ -1828,7 +1858,7 @@ export class UI {
     window.clearTimeout(this.lootHideTimer);
     this.lootItemId = item.id;
     this.lootName.textContent = item.name;
-    this.lootRarity.textContent = `${RARITY_META[item.rarity].label} ${SLOT_META[item.slot].label} · ${itemScore(item)} power`;
+    this.lootRarity.textContent = `${RARITY_META[item.rarity].label} ${SLOT_META[item.slot].label} · ${itemScore(item)} power${itemTraits(item) ? ` · ${itemTraits(item)}` : ''}`;
     this.lootRarity.style.color = RARITY_META[item.rarity].color;
     this.lootCompare.style.setProperty('--rarity', RARITY_META[item.rarity].color);
     this.lootStats.innerHTML = statLines(item)
@@ -1998,7 +2028,7 @@ export class UI {
       const meta = SPELLS[art];
       const key = this.keyLabels[SLOT_ACTIONS[i]] ?? SLOT_KEYS[i];
       const kind = i < SKILL_SLOTS ? `Skill ${i + 1}` : `Buff ${i - SKILL_SLOTS + 1}`;
-      return `<button type="button" class="loadout-slot ${pilgrim.abilityUnlocked(art) ? '' : 'is-locked'}" data-loadout-slot="${i}" data-ui title="${kind} · key ${key}">
+      return `<button type="button" class="loadout-slot ${pilgrim.abilityUnlocked(art) ? '' : 'is-locked'}" data-loadout-slot="${i}" data-ui title="${kind} · key ${key}${pilgrim.needFor(art) ? ` · ${pilgrim.needFor(art)}` : ''}">
           <span class="slot-key">${key}</span>
           <svg><use href="#${meta.glyph}"></use></svg>
           <span class="loadout-name">${meta.name}</span>
@@ -2009,12 +2039,13 @@ export class UI {
     const poolButton = (art: LoadoutArt): string => {
       const meta = SPELLS[art];
       const unlocked = pilgrim.abilityUnlocked(art);
+      const need = pilgrim.kindled(art) ? pilgrim.needFor(art) : null;
       const slotted = pilgrim.loadout.indexOf(art);
       const picked = this.loadoutPick === art;
-      return `<button type="button" class="loadout-art ${unlocked ? '' : 'is-locked'} ${picked ? 'is-picked' : ''} ${slotted >= 0 ? 'is-slotted' : ''}" data-loadout-art="${art}" draggable="${unlocked}" data-ui title="${unlocked ? meta.description : 'Kindle it in the Stars view first.'}">
+      return `<button type="button" class="loadout-art ${unlocked ? '' : 'is-locked'} ${picked ? 'is-picked' : ''} ${slotted >= 0 ? 'is-slotted' : ''}" data-loadout-art="${art}" draggable="${unlocked}" data-ui title="${requirementLabel(art)} · ${unlocked ? meta.description : (need ?? 'Kindle it in the Stars view first.')}">
         <svg><use href="#${meta.glyph}"></use></svg>
         <span class="loadout-name">${meta.name}</span>
-        <em>${unlocked ? (slotted >= 0 ? `key ${this.keyLabels[SLOT_ACTIONS[slotted]] ?? SLOT_KEYS[slotted]}` : meta.school) : 'Dormant'}</em>
+        <em>${unlocked ? (slotted >= 0 ? `key ${this.keyLabels[SLOT_ACTIONS[slotted]] ?? SLOT_KEYS[slotted]}` : requirementLabel(art)) : (need ?? 'Dormant')}</em>
       </button>`;
     };
     const pool = SKILL_ARTS.map(poolButton).join('');
@@ -2024,10 +2055,10 @@ export class UI {
       const meta = SPELLS[id];
       const unlocked = pilgrim.abilityUnlocked(id);
       const on = pilgrim.ultimate === id;
-      return `<button type="button" class="loadout-art loadout-ultimate ${unlocked ? '' : 'is-locked'} ${on ? 'is-slotted is-picked' : ''}" data-ultimate="${id}" data-ui title="${unlocked ? meta.description : 'Kindle it in the Stars view first.'}">
+      return `<button type="button" class="loadout-art loadout-ultimate ${unlocked ? '' : 'is-locked'} ${on ? 'is-slotted is-picked' : ''}" data-ultimate="${id}" data-ui title="${requirementLabel(id)} · ${unlocked ? meta.description : (pilgrim.kindled(id) ? pilgrim.needFor(id) : 'Kindle it in the Stars view first.')}">
         <svg><use href="#${meta.glyph}"></use></svg>
         <span class="loadout-name">${meta.name}</span>
-        <em>${unlocked ? (on ? `equipped · ${ultKey}` : 'Ultimate') : 'Dormant'}</em>
+        <em>${unlocked ? (on ? `equipped · ${ultKey}` : 'Ultimate') : ((pilgrim.kindled(id) && pilgrim.needFor(id)) || 'Dormant')}</em>
       </button>`;
     }).join('');
     body.innerHTML = `<div class="loadout-columns">
@@ -2049,29 +2080,91 @@ export class UI {
       </div>`;
   }
 
+  /** #80: what this build can use, the two builds and, in the sandbox, the armoury. */
+  private buildSummary(pilgrim: Pilgrim): string {
+    const profile = FAMILY[pilgrim.family];
+    let can = profile.blade ? 'blade arts' : '';
+    if (profile.casting) can = pilgrim.attunement.map((school) => SCHOOL_NAMES[school]).join(', ') || 'no school: find an attuned piece';
+    if (!can) can = 'bow shots';
+    if (pilgrim.sandbox) can = 'every art (sandbox)';
+    const focus = pilgrim.focus ? ` · ${SCHOOL_NAMES[pilgrim.focus]} +${FOCUS_BONUS * 100}%` : '';
+    const mastery = pilgrim.sandbox ? '' : ` · mastery ${pilgrim.masteryLevel()}`;
+    const builds = ([0, 1] as const)
+      .map((i) => `<button type="button" class="bag-btn${pilgrim.activeBuild === i ? ' is-primary' : ''}" data-build="${i}" data-ui title="Out of combat (${this.keyLabels.swapBuild ?? 'H'})">Build ${i ? 'B' : 'A'}</button>`)
+      .join('');
+    let armoury = '';
+    if (pilgrim.sandbox) {
+      const groups = [['weapon', 'Weapon'], ['offhand', 'Off-hand'], ['robe', 'Raiment']] as const;
+      armoury = `<div class="armoury">${groups
+        .map(([slot, label]) => `<select class="armoury-pick" data-armoury="${slot}" data-ui aria-label="Armoury: ${label}"><option value="">${label}…</option>${
+          slot === 'weapon' ? '<option value="bare:weapon">Bare hands (runes)</option>' : slot === 'offhand' ? '<option value="bare:offhand">No off-hand</option>' : ''
+        }${ARMOURY.filter((e) => e.slot === slot).map((e) => `<option value="${e.key}">${e.label}</option>`).join('')}</select>`)
+        .join('')}</div>`;
+    }
+    return `<div class="build-summary">
+      <p class="relic-slot">${profile.name}${mastery}</p>
+      <p class="equipped-stats">Can use: ${can}${focus}</p>
+      <div class="build-tabs">${builds}</div>
+      ${armoury}
+    </div>`;
+  }
+
+  private buildBound = false;
+
+  private bindBuildControls(): void {
+    if (this.buildBound) return;
+    this.buildBound = true;
+    this.equippedList.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      const off = target.closest<HTMLElement>('[data-unequip]');
+      if (off) {
+        this.callbacks.onUnequip(off.dataset.unequip === 'offhand' ? 'offhand' : 'weapon');
+        return;
+      }
+      const build = target.closest<HTMLElement>('[data-build]');
+      if (build && Number(build.dataset.build) !== this.pilgrim?.activeBuild) this.callbacks.onSwapBuild();
+    });
+    this.equippedList.addEventListener('change', (event) => {
+      const select = (event.target as HTMLElement).closest<HTMLSelectElement>('select[data-armoury]');
+      if (!select?.value) return;
+      const value = select.value;
+      select.blur();
+      if (value === 'bare:weapon') this.callbacks.onUnequip('weapon');
+      else if (value === 'bare:offhand') this.callbacks.onUnequip('offhand');
+      else this.callbacks.onArmoury(value);
+    });
+  }
+
   private renderGear(): void {
     if (!this.pilgrim) return;
     const pilgrim = this.pilgrim;
 
-    this.equippedList.innerHTML = (Object.keys(SLOT_META) as ItemSlot[])
+    this.bindBuildControls();
+    this.equippedList.innerHTML = this.buildSummary(pilgrim) + (Object.keys(SLOT_META) as ItemSlot[])
       .sort((a, b) => SLOT_META[a].order - SLOT_META[b].order)
       .map((slot) => {
         const item = pilgrim.equipped[slot];
         if (!item) {
+          const empty = slot === 'weapon' ? 'Bare hands · runes' : 'Nothing carried';
           return `<div class="equipped-row is-empty" data-slot="${slot}">
             <span class="equipped-icon"><svg><use href="#${SLOT_META[slot].icon}"></use></svg></span>
-            <div class="equipped-copy"><p class="relic-slot">${SLOT_META[slot].label}</p><p class="equipped-empty">Nothing carried</p></div>
+            <div class="equipped-copy"><p class="relic-slot">${SLOT_META[slot].label}</p><p class="equipped-empty">${empty}</p></div>
           </div>`;
         }
         const meta = RARITY_META[item.rarity];
+        const traits = itemTraits(item);
+        const remove = slot === 'weapon' || slot === 'offhand'
+          ? `<button type="button" class="bag-btn" data-unequip="${slot}" data-ui title="Take off">✕</button>`
+          : '';
         return `<article class="equipped-row rarity-${item.rarity}" data-slot="${slot}" style="--rarity:${meta.color}" title="${escapeHtml(item.flavor)}">
           <span class="equipped-icon"><svg><use href="#${SLOT_META[slot].icon}"></use></svg></span>
           <div class="equipped-copy">
             <p class="relic-slot">${SLOT_META[slot].label} · ${meta.label}</p>
             <p class="equipped-name">${escapeHtml(item.name)}</p>
+            ${traits ? `<p class="equipped-stats equipped-traits">${traits}</p>` : ''}
             <p class="equipped-stats">${statLines(item).map((line) => `${line.label} ${line.value}`).join(' · ')}</p>
           </div>
-          <span class="equipped-score">${itemScore(item)}</span>
+          <span class="equipped-score">${itemScore(item)}${remove}</span>
         </article>`;
       })
       .join('');

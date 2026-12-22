@@ -1,10 +1,12 @@
+import type { ArmourWeight, School, WeaponFamily } from './builds';
+
 export type ShrineId = 'verdant' | 'tide' | 'sun';
 
 export type ClassId = 'mage' | 'warrior' | 'ranger';
 
 export type HeroId = 'seraphine' | 'elian';
 
-export type ItemSlot = 'staff' | 'robe' | 'circlet' | 'charm';
+export type ItemSlot = 'weapon' | 'offhand' | 'robe' | 'circlet' | 'charm';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 
@@ -79,6 +81,20 @@ export interface Item {
   haste: number;
   move: number;
   flavor: string;
+  /** #80, weapons: which family, how many hands, and the mastery it asks for. */
+  family?: WeaponFamily;
+  hands?: 1 | 2;
+  mastery?: number;
+  /** #80: elements this piece attunes to (raiment, wands, foci). */
+  schools?: School[];
+  /** #80: raiment and shields. */
+  weight?: ArmourWeight;
+}
+
+/** #80: one of the two saved builds: worn item ids and the arts on the keys. */
+export interface SavedBuild {
+  items: Record<ItemSlot, string | null>;
+  loadout: SpellId[];
 }
 
 export interface ItemStats {
@@ -135,6 +151,11 @@ export interface SaveData {
   loadout?: SpellId[];
   /** #26: the equipped Ultimate (save v7). */
   ultimate?: SpellId;
+  /** #80 (save v10): mastery XP per family, the last loadout per family, the two builds. */
+  mastery?: Partial<Record<WeaponFamily, number>>;
+  familyLoadouts?: Partial<Record<WeaponFamily, SpellId[]>>;
+  builds?: [SavedBuild | null, SavedBuild | null];
+  activeBuild?: 0 | 1;
 }
 
 export interface SavedWorld {

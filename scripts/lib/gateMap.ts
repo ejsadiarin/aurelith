@@ -58,6 +58,14 @@ export const GATES: readonly Gate[] = [
     parallel: true,
   },
   {
+    // #80: no classes — gear decides what can be used.
+    id: 'builds',
+    script: 'builds:check',
+    triggers: ['src/game/builds.ts', 'src/game/Pilgrim.ts', 'src/game/content.ts', 'src/game/inventory.ts', 'src/game/loadout.ts', 'src/core/EncounterDirector.ts', 'src/ui/UI.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     id: 'arts',
     script: 'arts:check',
     triggers: ['src/core/AnimeArts.ts', 'src/combat/BlackCorona.ts', 'src/combat/hundredfold.ts', 'src/game/loadout.ts', 'src/game/skills.ts', 'src/game/content.ts'],

@@ -8,6 +8,7 @@
  * (gear only, ≤ 12) and migrate through `bagFromLegacy`.
  */
 import { ITEM_SLOTS, RARITY_META, SLOT_META, itemScore } from './content';
+import { FAMILY, isArmourWeight, isSchool, isWeaponFamily } from './builds';
 import type { Item, ItemSlot, Rarity, SavedBagEntry } from './types';
 
 export type { SavedBagEntry };
@@ -139,7 +140,7 @@ export function takeOne(bag: BagEntry[], uid: string): boolean {
 const RARITY_RANK: Record<Rarity, number> = { common: 0, rare: 1, epic: 2, legendary: 3 };
 
 /**
- * Sort in place: relics first (staff, raiment, circlet, relic; rarer and
+ * Sort in place: relics first (weapon, off-hand, raiment, circlet, relic; rarer and
  * stronger first), then consumables with partial stacks merged.
  */
 export function sortBag(bag: BagEntry[]): void {
@@ -182,11 +183,13 @@ function isFiniteNumber(value: unknown): value is number {
 
 export function sanitizeItem(raw: unknown): Item | null {
   if (!raw || typeof raw !== 'object') return null;
-  const item = raw as Partial<Item>;
+  // #80: before save v10 the weapon slot was `staff`, and only held staves.
+  const legacy = (raw as { slot?: unknown }).slot === 'staff';
+  const item = (legacy ? { ...(raw as object), slot: 'weapon', family: 'staff' } : raw) as Partial<Item>;
   if (typeof item.id !== 'string' || typeof item.name !== 'string') return null;
   if (!ITEM_SLOTS.includes(item.slot as ItemSlot)) return null;
   if (!Object.prototype.hasOwnProperty.call(RARITY_META, item.rarity as string)) return null;
-  return {
+  const out: Item = {
     id: item.id,
     name: item.name,
     slot: item.slot as ItemSlot,
@@ -200,6 +203,14 @@ export function sanitizeItem(raw: unknown): Item | null {
     move: isFiniteNumber(item.move) ? item.move : 0,
     flavor: typeof item.flavor === 'string' ? item.flavor : '',
   };
+  if (out.slot === 'weapon') {
+    out.family = isWeaponFamily(item.family) && item.family !== 'runehands' ? item.family : 'staff';
+    out.hands = FAMILY[out.family].hands;
+    if (isFiniteNumber(item.mastery)) out.mastery = item.mastery;
+  }
+  if (Array.isArray(item.schools)) out.schools = item.schools.filter(isSchool);
+  if (isArmourWeight(item.weight)) out.weight = item.weight;
+  return out;
 }
 
 /** Rebuild a bag from saved entries: drops junk, duplicate relic ids and overflow. */

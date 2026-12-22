@@ -74,6 +74,8 @@ export interface AurelithDebugApi {
   readonly scatter: ReturnType<Game['debugScatter']>;
   /** Emberwick (#24): `props()`, `villagers()`, `restore()`, `alarm(x, z)`, `centre`. */
   readonly village: ReturnType<Game['debugVillage']>;
+  /** #80: `state()`, `equip(uid)`, `unequip(slot)`, `armoury(key)`, `swap()`, `give(slot, family?)`. */
+  readonly builds: ReturnType<Game['debugBuilds']>;
   /** Arts loadout (#25): `get()`, `set(slot, art)`, `reset()`, `open()` (Constellation → Loadout). */
   readonly loadout: ReturnType<Game['debugLoadout']>;
   /** Backpack (#58): `state()`, `open()`, `award(rarity, slot)`, `draught(n)`, `fill(n)`, `clear()`, `equip/use/discard(uid)`, `sort()`, `select(uid)`, `pickUp()`, `autoEquip(v)`, `hurt(hp)`. */
@@ -154,6 +156,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get village() {
       return game.debugVillage();
+    },
+    get builds() {
+      return game.debugBuilds();
     },
     get loadout() {
       return game.debugLoadout();

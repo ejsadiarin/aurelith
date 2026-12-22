@@ -1,0 +1,190 @@
+/**
+ * No classes (#80): what is equipped decides the basics, stats and usable arts.
+ * Pure data and rules, unit-tested; docs/COMBAT_DESIGN.md §1–2.
+ */
+import type { ClassId, SpellId } from './types';
+
+export type WeaponFamily =
+  | 'katana' | 'longsword' | 'twinblades' | 'greataxe' | 'spear'
+  | 'staff' | 'wand' | 'runehands' | 'bow';
+
+export type School = 'solar' | 'tide' | 'frost' | 'storm' | 'light' | 'dark' | 'void' | 'gale' | 'stone';
+
+export type ArmourWeight = 'light' | 'medium' | 'heavy';
+
+export const SCHOOLS: readonly School[] = ['solar', 'tide', 'frost', 'storm', 'light', 'dark', 'void', 'gale', 'stone'];
+
+export const SCHOOL_NAMES: Record<School, string> = {
+  solar: 'Solar', tide: 'Tide', frost: 'Frost', storm: 'Storm', light: 'Light', dark: 'Dark', void: 'Void', gale: 'Gale', stone: 'Stone',
+};
+
+export type ArtRequirement = { kind: 'free' } | { kind: 'blade' } | { kind: 'spell'; school: School };
+
+const free: ArtRequirement = { kind: 'free' };
+const blade: ArtRequirement = { kind: 'blade' };
+const spell = (school: School): ArtRequirement => ({ kind: 'spell', school });
+
+export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
+  bolt: free,
+  step: free,
+  breath: blade,
+  cleave: blade,
+  moonfang: blade,
+  hundredfold: blade,
+  corona: blade,
+  requiem: blade,
+  starfall: spell('solar'),
+  beam: spell('solar'),
+  cannon: spell('solar'),
+  dawnbringer: spell('solar'),
+  nova: spell('frost'),
+  thunder: spell('storm'),
+  mend: spell('light'),
+  ward: spell('light'),
+  chains: spell('light'),
+  sanctum: spell('light'),
+  purple: spell('void'),
+  gravity: spell('void'),
+  zoltraak: spell('void'),
+  rasengan: spell('gale'),
+  legion: spell('dark'),
+  bastion: spell('stone'),
+};
+
+export interface FamilyProfile {
+  name: string;
+  /** Visuals, audio, combos, parry, dodge and elements still follow one of the three kits. */
+  kit: ClassId;
+  blade: boolean;
+  casting: boolean;
+  hands: 1 | 2;
+  basicRange: number;
+  basicCooldown: number;
+  basicDamage: number;
+  hpMul: number;
+  manaMul: number;
+  spellMul: number;
+  attackMul: number;
+  critAdd: number;
+  moveMul: number;
+  damageReduction: number;
+}
+
+type Numbers = [range: number, cooldown: number, damage: number, hp: number, mana: number, spell: number, attack: number, crit: number, move: number, dr: number];
+
+function family(name: string, kit: ClassId, hands: 1 | 2, n: Numbers): FamilyProfile {
+  const [basicRange, basicCooldown, basicDamage, hpMul, manaMul, spellMul, attackMul, critAdd, moveMul, damageReduction] = n;
+  return {
+    name, kit, hands, basicRange, basicCooldown, basicDamage, hpMul, manaMul, spellMul, attackMul, critAdd, moveMul, damageReduction,
+    blade: kit === 'warrior',
+    casting: kit === 'mage',
+  };
+}
+
+/**
+ * Staff, bow and longsword (in medium armour) are exactly the old Dawnsworn,
+ * Veilrunner and Sunblade; the rest are spread around them.
+ */
+export const FAMILY: Record<WeaponFamily, FamilyProfile> = {
+  katana: family('Katana', 'warrior', 2, [4.4, 0.44, 0.98, 1.2, 0.75, 0.75, 1.42, 0.07, 1.04, 0.02]),
+  longsword: family('Longsword', 'warrior', 1, [4.8, 0.58, 1.28, 1.45 / 1.05, 0.72, 0.75, 1.5, 0.03, 1, 0.08]),
+  twinblades: family('Twin Longswords', 'warrior', 2, [4.4, 0.4, 0.9, 1.25, 0.72, 0.75, 1.45, 0.05, 1.02, 0.05]),
+  greataxe: family('Greataxe', 'warrior', 2, [5.4, 0.95, 2, 1.5, 0.65, 0.7, 1.65, 0.02, 0.93, 0.1]),
+  spear: family('Spear', 'warrior', 2, [6.4, 0.66, 1.3, 1.3, 0.75, 0.78, 1.45, 0.04, 1, 0.06]),
+  staff: family('Staff', 'mage', 2, [13, 0.62, 0.84, 1, 1.15, 1.08, 0.9, 0, 1, 0]),
+  wand: family('Wand', 'mage', 1, [10, 0.42, 0.6, 0.95, 1.05, 1, 0.9, 0.03, 1.04, 0]),
+  runehands: family('Runehands', 'mage', 2, [6, 0.5, 0.9, 1.15, 1.1, 1.05, 1, 0.02, 1.02, 0.04]),
+  bow: family('Bow', 'ranger', 2, [16.5, 0.44, 0.82, 0.93, 0.98, 0.9, 1.18, 0.1, 1.12, 0]),
+};
+
+export const WEAPON_FAMILIES = Object.keys(FAMILY) as WeaponFamily[];
+
+export function isWeaponFamily(value: unknown): value is WeaponFamily {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(FAMILY, value);
+}
+
+export function isSchool(value: unknown): value is School {
+  return (SCHOOLS as readonly unknown[]).includes(value);
+}
+
+export function isArmourWeight(value: unknown): value is ArmourWeight {
+  return value === 'light' || value === 'medium' || value === 'heavy';
+}
+
+/** What the raiment's weight adds on top of the family. */
+export const ARMOUR: Record<ArmourWeight, { hpMul: number; moveMul: number; damageReduction: number }> = {
+  light: { hpMul: 1, moveMul: 1, damageReduction: 0 },
+  medium: { hpMul: 1.05, moveMul: 0.97, damageReduction: 0.04 },
+  heavy: { hpMul: 1.12, moveMul: 0.92, damageReduction: 0.1 },
+};
+
+/** Every school on anything worn, in `SCHOOLS` order. */
+export function attunementOf(equipped: Iterable<{ schools?: readonly School[] } | null | undefined>): School[] {
+  const worn = new Set<School>();
+  for (const item of equipped) for (const school of item?.schools ?? []) worn.add(school);
+  return SCHOOLS.filter((school) => worn.has(school));
+}
+
+/** Breadth costs depth: a raiment of exactly one school deepens it. */
+export function focusOf(raiment: { schools?: readonly School[] } | null | undefined): School | null {
+  return raiment?.schools?.length === 1 ? raiment.schools[0] : null;
+}
+
+export const FOCUS_BONUS = 0.2;
+
+export function focusMultiplier(source: string, focus: School | null): number {
+  if (!focus || !Object.prototype.hasOwnProperty.call(ART_REQUIREMENT, source)) return 1;
+  const need = ART_REQUIREMENT[source as SpellId];
+  return need.kind === 'spell' && need.school === focus ? 1 + FOCUS_BONUS : 1;
+}
+
+export interface BuildView {
+  family: WeaponFamily;
+  attunement: readonly School[];
+}
+
+export type Usability = { ok: true } | { ok: false; need: string };
+
+const OK: Usability = { ok: true };
+const NEEDS_BLADE: Usability = { ok: false, need: 'Needs a blade' };
+const NEEDS_CASTER: Usability = { ok: false, need: 'Needs a staff, wand or bare hands' };
+const NEEDS_SCHOOL = Object.fromEntries(
+  SCHOOLS.map((school) => [school, { ok: false, need: `Needs ${SCHOOL_NAMES[school]} attunement` }]),
+) as Record<School, Usability>;
+
+/** Results are shared constants: the HUD asks every frame. */
+export function canUse(art: SpellId, build: BuildView): Usability {
+  const need = ART_REQUIREMENT[art];
+  if (need.kind === 'free') return OK;
+  if (need.kind === 'blade') return FAMILY[build.family].blade ? OK : NEEDS_BLADE;
+  if (!FAMILY[build.family].casting) return NEEDS_CASTER;
+  return build.attunement.includes(need.school) ? OK : NEEDS_SCHOOL[need.school];
+}
+
+/** The requirement as a label: "Blade", "Frost · staff, wand or runes". */
+export function requirementLabel(art: SpellId): string {
+  const need = ART_REQUIREMENT[art];
+  if (need.kind === 'free') return 'Any weapon';
+  return need.kind === 'blade' ? 'Blade' : `${SCHOOL_NAMES[need.school]} spell`;
+}
+
+export const MASTERY_MAX = 20;
+
+/** Total XP (one per landed hit) to reach `level`: 20, 60, 120, … 3800 at 20. */
+export function masteryXpFor(level: number): number {
+  const steps = Math.max(0, Math.min(MASTERY_MAX, level) - 1);
+  return 10 * steps * (steps + 1);
+}
+
+export function masteryLevel(xp: number): number {
+  let level = 1;
+  while (level < MASTERY_MAX && xp >= masteryXpFor(level + 1)) level += 1;
+  return level;
+}
+
+/** Builds swap only out of a fight: nothing dealt or taken for this long. */
+export const BUILD_SWAP_CALM = 5;
+
+export function canSwapBuild(secondsSinceCombat: number, unlocked: boolean): boolean {
+  return unlocked || secondsSinceCombat >= BUILD_SWAP_CALM;
+}

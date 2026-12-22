@@ -1,14 +1,32 @@
 import {
   ITEM_SLOTS,
   RARITY_META,
+  armouryItem,
   createItem,
+  isArmouryItem,
   itemScore,
   SPELLS,
   starterEquipment,
 } from './content';
 import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
-import { HERO_CLASSES, isClassId } from './classes';
+import { HERO_CLASSES, isClassId, type HeroClassDefinition } from './classes';
 import { HEROES, isHeroId } from './heroes';
+import {
+  ARMOUR,
+  ART_REQUIREMENT,
+  FAMILY,
+  MASTERY_MAX,
+  attunementOf,
+  canUse,
+  focusMultiplier,
+  focusOf,
+  isWeaponFamily,
+  masteryLevel,
+  masteryXpFor,
+  type School,
+  type Usability,
+  type WeaponFamily,
+} from './builds';
 import type {
   ClassId,
   DerivedStats,
@@ -16,6 +34,8 @@ import type {
   Item,
   ItemSlot,
   SaveData,
+  SavedBagEntry,
+  SavedBuild,
   ShrineId,
   SkillId,
   SpellId,
@@ -46,10 +66,11 @@ export const BASE_MOVE_SPEED = 6.35;
  * v2 (#18) adds `world` (terrain edits); v3 (#22) `world.ruins`; v4 (#23) `world.voxel`;
  * v5 (#20) `world.felled`; v6 (#25) `loadout`; v7 (#26) `ultimate`; v8 (#58) `bag`
  * (the backpack replaces the gear-only `inventory`); v9 (#57) the loadout is 7 skills +
- * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`). Older saves migrate.
+ * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`); v10 (#80) no classes: the
+ * `staff` slot is `weapon` plus `offhand`, mastery and two builds. Older saves migrate.
  */
-export const SAVE_VERSION = 9;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+export const SAVE_VERSION = 10;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 export { BAG_CAPACITY };
 
 export interface AddItemResult {
@@ -57,6 +78,11 @@ export interface AddItemResult {
   replaced?: Item;
   /** An auto-equip swap whose old relic found no room in the bag. */
   overflow?: Item;
+}
+
+export interface EquipResult {
+  item: Item;
+  replaced: Item | null;
 }
 
 export interface DamageResult {
@@ -90,12 +116,11 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function equippedFallback(): Record<ItemSlot, Item | null> {
-  return starterEquipment();
+function emptyItems(): Record<ItemSlot, string | null> {
+  return { weapon: null, offhand: null, robe: null, circlet: null, charm: null };
 }
 
 export class Pilgrim {
-  classId: ClassId = 'mage';
   heroId: HeroId = 'seraphine';
   sandbox = false;
   level = 1;
@@ -104,7 +129,17 @@ export class Pilgrim {
   skills = new Set<SkillId>();
   /** The backpack (#58), in grid order: the one list the panel and the loot read. */
   bag: BagEntry[] = [];
-  equipped: Record<ItemSlot, Item | null> = equippedFallback();
+  equipped: Record<ItemSlot, Item | null> = starterEquipment();
+  /** #80: mastery XP per weapon family. */
+  mastery: Partial<Record<WeaponFamily, number>> = {};
+  familyLoadouts: Partial<Record<WeaponFamily, LoadoutArt[]>> = {};
+  /** The two saved builds; `builds[activeBuild]` is what is worn now. */
+  builds: [SavedBuild | null, SavedBuild | null] = [null, null];
+  activeBuild: 0 | 1 = 0;
+  /** Cached from `equipped` by `recompute`. */
+  attunement: School[] = [];
+  focus: School | null = null;
+  private heroClassCache: { family: WeaponFamily; value: HeroClassDefinition } | null = null;
   autoEquip = true;
 
   hp = 1;
@@ -152,7 +187,7 @@ export class Pilgrim {
   /** #26: the equipped Ultimate (X). */
   ultimate: UltimateId = DEFAULT_ULTIMATE;
 
-  stats: DerivedStats = this.computeStats(equippedFallback());
+  stats: DerivedStats = this.computeStats(this.equipped);
 
   constructor(
     save?: SaveData | null,
@@ -163,7 +198,7 @@ export class Pilgrim {
     if (save) {
       this.restore(save);
     } else {
-      this.classId = isClassId(classId) ? classId : 'mage';
+      this.equipped = starterEquipment(isClassId(classId) ? classId : 'mage');
       this.heroId = isHeroId(heroId) ? heroId : 'seraphine';
       if (sandbox) {
         this.enterSandbox();
@@ -176,8 +211,24 @@ export class Pilgrim {
     }
   }
 
-  get heroClass() {
-    return HERO_CLASSES[this.classId];
+  /** The family in hand; bare hands draw runes. */
+  get family(): WeaponFamily {
+    return this.equipped.weapon?.family ?? 'runehands';
+  }
+
+  /** #80: the kit (visuals, audio, combos, parry, dodge, elements) the weapon plays as. */
+  get classId(): ClassId {
+    return FAMILY[this.family].kit;
+  }
+
+  /** The kit's presentation with the family's own basic attack. */
+  get heroClass(): HeroClassDefinition {
+    const family = this.family;
+    if (this.heroClassCache?.family !== family) {
+      const { basicRange, basicCooldown, basicDamage } = FAMILY[family];
+      this.heroClassCache = { family, value: { ...HERO_CLASSES[FAMILY[family].kit], basicRange, basicCooldown, basicDamage } };
+    }
+    return this.heroClassCache.value;
   }
 
   get hero() {
@@ -207,12 +258,27 @@ export class Pilgrim {
     this.shieldTimer = 0;
     this.invuln = 0;
     this.autoEquip = true;
-    this.equipped = equippedFallback();
-    for (const slot of ITEM_SLOTS) {
-      this.equipped[slot] = createItem({ slot, minRarity: 'legendary', level: 15 });
-    }
+    // The same outfit, legendary; the armoury offers the rest.
+    const outfit = this.equipped;
+    const legend = (slot: ItemSlot): Item =>
+      createItem({
+        slot,
+        minRarity: 'legendary',
+        level: 15,
+        family: slot === 'weapon' ? (outfit.weapon?.family ?? 'staff') : undefined,
+        offhand: 'shield',
+        weight: outfit.robe?.weight,
+        schools: slot === 'robe' ? outfit.robe?.schools : undefined,
+      });
+    this.equipped = {
+      weapon: { ...legend('weapon'), mastery: 1 },
+      offhand: outfit.offhand ? legend('offhand') : null,
+      robe: legend('robe'),
+      circlet: legend('circlet'),
+      charm: legend('charm'),
+    };
     this.bag = [];
-    for (const slot of ITEM_SLOTS) addGear(this.bag, createItem({ slot, minRarity: 'legendary', level: 15 }));
+    for (const slot of ITEM_SLOTS) addGear(this.bag, legend(slot));
     addStack(this.bag, 'draught', 3);
     this.itemsFound = 8;
     this.recompute(true);
@@ -226,10 +292,73 @@ export class Pilgrim {
     return this.heroClass.basicRange;
   }
 
+  /** #80: put on a starting outfit (weapon, off-hand, raiment). */
   setClass(classId: ClassId): void {
     if (!isClassId(classId)) return;
-    this.classId = classId;
+    const outfit = starterEquipment(classId);
+    this.changeGear(() => {
+      this.equipped = { ...this.equipped, weapon: outfit.weapon, offhand: outfit.offhand, robe: outfit.robe };
+    });
     this.recompute(true);
+  }
+
+  /** Change what is worn: keeps each family's last loadout and re-derives the stats. */
+  private changeGear(change: () => void): void {
+    const before = this.family;
+    change();
+    const after = this.family;
+    if (after !== before) {
+      this.familyLoadouts[before] = [...this.loadout];
+      const remembered = this.familyLoadouts[after];
+      if (remembered) this.loadout = sanitizeLoadout(remembered);
+    }
+    this.recompute();
+  }
+
+  /** Sandbox and the Training Grounds lock nothing (owner's rule). */
+  masteryLevel(family: WeaponFamily = this.family): number {
+    return this.sandbox ? MASTERY_MAX : masteryLevel(this.mastery[family] ?? 0);
+  }
+
+  /** Hits landed with the family in hand; returns the new level when it rises. */
+  gainMastery(xp = 1): number | null {
+    const family = this.family;
+    const before = masteryLevel(this.mastery[family] ?? 0);
+    this.mastery[family] = Math.min(masteryXpFor(MASTERY_MAX), (this.mastery[family] ?? 0) + Math.max(0, xp));
+    const after = masteryLevel(this.mastery[family]!);
+    return after > before ? after : null;
+  }
+
+  usable(art: SpellId): Usability {
+    return this.sandbox ? { ok: true } : canUse(art, this);
+  }
+
+  /** Why the build cannot use `art` (null when it can). No allocation: the HUD asks every frame. */
+  needFor(art: SpellId): string | null {
+    if (this.sandbox) return null;
+    const result = canUse(art, this);
+    return result.ok ? null : result.need;
+  }
+
+  /** Damage of `source` after the raiment's focus. */
+  damageMultiplier(source: string): number {
+    return focusMultiplier(source, this.focus);
+  }
+
+  /** Why `item` cannot be put on (null when it can). */
+  equipRefusal(item: Item): string | null {
+    if (item.slot === 'offhand') {
+      const weapon = this.equipped.weapon;
+      return weapon && weapon.hands === 1 ? null : 'An off-hand needs a one-handed weapon.';
+    }
+    if (item.slot === 'weapon' && item.family && (item.mastery ?? 1) > this.masteryLevel(item.family)) {
+      return `Needs ${FAMILY[item.family].name} mastery ${item.mastery}.`;
+    }
+    // A two-handed weapon stows the off-hand; the weapon it frees a slot for takes one.
+    if (item.slot === 'weapon' && item.hands === 2 && this.equipped.offhand && this.equipped.weapon && this.bagFull) {
+      return 'No room in the backpack for the off-hand.';
+    }
+    return null;
   }
 
   get inventoryCount(): number {
@@ -269,21 +398,26 @@ export class Pilgrim {
     return this.skills.has(id);
   }
 
+  /** Kindled in the Constellation and usable with what is worn. */
   abilityUnlocked(spell: SpellId): boolean {
+    return this.kindled(spell) && this.needFor(spell) === null;
+  }
+
+  kindled(spell: SpellId): boolean {
     const skill = SPELLS[spell]?.requiresSkill;
     return !skill || this.skills.has(skill);
   }
 
   /** #25: put an art in an art slot (swaps if it is already slotted). */
   setLoadoutSlot(slot: number, art: SpellId): boolean {
-    if (!isLoadoutArt(art)) return false;
+    if (!isLoadoutArt(art) || this.needFor(art) !== null) return false;
     this.loadout = assignArt(this.loadout, slot, art);
     return true;
   }
 
   /** #26: equip an Ultimate. */
   setUltimate(id: SpellId): boolean {
-    if (!isUltimate(id)) return false;
+    if (!isUltimate(id) || this.needFor(id) !== null) return false;
     this.ultimate = id;
     return true;
   }
@@ -302,12 +436,13 @@ export class Pilgrim {
     }
 
     const has = (id: SkillId): boolean => this.skills.has(id);
-    const cls = HERO_CLASSES[this.classId];
+    const cls = FAMILY[equipped.weapon?.family ?? 'runehands'];
+    const armour = ARMOUR[equipped.robe?.weight ?? 'light'];
     const solarMultiplier = 1 + (has('ember') ? 0.15 : 0) + (has('zenith') ? 0.12 : 0);
     const basePower = 12 + (this.level - 1) * 3.5;
     const spellPower = (basePower + gear.power) * solarMultiplier * cls.spellMul;
     const attackPower = (basePower + gear.power) * cls.attackMul;
-    const maxHp = Math.round((130 + (this.level - 1) * 24 + gear.hp) * cls.hpMul);
+    const maxHp = Math.round((130 + (this.level - 1) * 24 + gear.hp) * cls.hpMul * armour.hpMul);
     const maxMana = Math.round(
       (100 + (this.level - 1) * 10 + gear.mana + (has('well') ? 30 : 0)) * cls.manaMul,
     );
@@ -320,7 +455,7 @@ export class Pilgrim {
     const cooldownReduction = clamp(gear.haste / 100 * 0.35 + (has('zenith') ? 0.12 : 0), 0, 0.42);
     const mpRegen = (2.6 + this.level * 0.35 + (has('well') ? 2 : 0)) * (0.75 + cls.manaMul * 0.25);
     const hpRegen = maxHp * 0.035;
-    const moveSpeed = BASE_MOVE_SPEED * (1 + gear.move / 100) * cls.moveMul;
+    const moveSpeed = BASE_MOVE_SPEED * (1 + gear.move / 100) * cls.moveMul * armour.moveMul;
 
     return {
       power: gear.power,
@@ -336,7 +471,7 @@ export class Pilgrim {
       critChance,
       critMultiplier,
       cooldownReduction,
-      damageReduction: cls.damageReduction,
+      damageReduction: cls.damageReduction + armour.damageReduction,
       hpRegen,
       mpRegen,
       moveSpeed,
@@ -345,6 +480,8 @@ export class Pilgrim {
   }
 
   recompute(initial = false): void {
+    this.attunement = attunementOf(Object.values(this.equipped));
+    this.focus = focusOf(this.equipped.robe);
     const old = this.stats;
     this.stats = this.computeStats(this.equipped);
     if (initial) {
@@ -359,11 +496,27 @@ export class Pilgrim {
     this.shield = Math.min(this.shield, this.stats.maxHp * 0.35);
   }
 
+  /** An auto-equip never changes what the build can do: same family, weight and schools. */
+  private autoUpgrade(item: Item): boolean {
+    const current = this.equipped[item.slot];
+    if (this.equipRefusal(item)) return false;
+    if (item.slot === 'weapon') {
+      if (item.family !== current?.family) return false;
+    } else if (item.slot === 'offhand') {
+      if (!current || Boolean(item.weight) !== Boolean(current.weight)) return false;
+    } else if (item.slot === 'robe' && current && item.weight !== current.weight) {
+      return false;
+    }
+    if (current && !(current.schools ?? []).every((school) => item.schools?.includes(school))) return false;
+    return !current || itemScore(item) > itemScore(current);
+  }
+
   addItem(item: Item): AddItemResult {
     const current = this.equipped[item.slot];
-    const upgrades = !current || itemScore(item) > itemScore(current);
-    if (this.autoEquip && upgrades) {
-      this.equipped[item.slot] = item;
+    if (this.autoEquip && this.autoUpgrade(item)) {
+      this.changeGear(() => {
+        this.equipped[item.slot] = item;
+      });
       let replaced: Item | undefined;
       let overflow: Item | undefined;
       if (current) {
@@ -371,7 +524,6 @@ export class Pilgrim {
         if (!addGear(this.bag, current)) overflow = current;
       }
       this.itemsFound += 1;
-      this.recompute();
       return { action: 'equipped', replaced, overflow };
     }
 
@@ -387,19 +539,107 @@ export class Pilgrim {
 
   /**
    * Equip a relic from the bag (#58). The relic it replaces takes the freed
-   * slot, so a swap never needs room. Null if `uid` is not a relic.
+   * slot, so a swap never needs room. A two-handed weapon stows the off-hand.
+   * Null if `uid` is not a relic or `equipRefusal` says no.
    */
-  equipFromBag(uid: string): { item: Item; replaced: Item | null } | null {
+  equipFromBag(uid: string): EquipResult | null {
     const index = this.bag.findIndex((entry) => entry.uid === uid);
     const entry = this.bag[index];
-    if (!entry || entry.kind !== 'gear') return null;
+    if (!entry || entry.kind !== 'gear' || this.equipRefusal(entry.item)) return null;
     const item = entry.item;
     const current = this.equipped[item.slot];
-    if (current) this.bag[index] = { uid: current.id, kind: 'gear', item: current };
-    else this.bag.splice(index, 1);
-    this.equipped[item.slot] = item;
-    this.recompute();
+    this.changeGear(() => {
+      if (current) this.bag[index] = { uid: current.id, kind: 'gear', item: current };
+      else this.bag.splice(index, 1);
+      this.equipped[item.slot] = item;
+      this.stowOffhand(this.equipped, this.bag);
+    });
     return { item, replaced: current };
+  }
+
+  /** An off-hand without a one-handed weapon goes to the bag (room was checked). */
+  private stowOffhand(equipped: Record<ItemSlot, Item | null>, bag: BagEntry[]): boolean {
+    const off = equipped.offhand;
+    if (!off || equipped.weapon?.hands === 1) return true;
+    if (!isArmouryItem(off) && !addGear(bag, off)) return false;
+    equipped.offhand = null;
+    return true;
+  }
+
+  /** Take the weapon or off-hand off (bare hands draw runes). False without room. */
+  unequip(slot: 'weapon' | 'offhand'): boolean {
+    const item = this.equipped[slot];
+    if (!item) return false;
+    const off = slot === 'weapon' ? this.equipped.offhand : null;
+    const need = [item, off].filter((it) => it && !isArmouryItem(it)).length;
+    if (this.bag.length + need > BAG_CAPACITY) return false;
+    this.changeGear(() => {
+      this.equipped[slot] = null;
+      if (!isArmouryItem(item)) addGear(this.bag, item);
+      this.stowOffhand(this.equipped, this.bag);
+    });
+    return true;
+  }
+
+  /** Sandbox: put on any armoury piece (`ARMOURY` keys). */
+  wearArmoury(key: string): boolean {
+    const item = this.sandbox ? armouryItem(key) : null;
+    if (!item || this.equipRefusal(item)) return false;
+    const current = this.equipped[item.slot];
+    if (current && !isArmouryItem(current) && this.bagFull) return false;
+    this.changeGear(() => {
+      if (current && !isArmouryItem(current)) addGear(this.bag, current);
+      this.equipped[item.slot] = item;
+      this.stowOffhand(this.equipped, this.bag);
+    });
+    return true;
+  }
+
+  private snapshotBuild(): SavedBuild {
+    const items = emptyItems();
+    for (const slot of ITEM_SLOTS) items[slot] = this.equipped[slot]?.id ?? null;
+    return { items, loadout: [...this.loadout] };
+  }
+
+  /**
+   * Put the worn build away and wear the other one. An empty second build
+   * starts as a copy. Pieces since discarded are skipped; false (nothing
+   * moves) when the bag cannot take what comes off.
+   */
+  swapBuild(): boolean {
+    const next: 0 | 1 = this.activeBuild === 0 ? 1 : 0;
+    const target = this.builds[next];
+    const equipped = { ...this.equipped };
+    const bag = [...this.bag];
+    for (const slot of target ? ITEM_SLOTS : []) {
+      const want = target!.items[slot];
+      const current = equipped[slot];
+      if (want === (current?.id ?? null)) continue;
+      if (want === null) {
+        if (current && !isArmouryItem(current) && !addGear(bag, current)) return false;
+        equipped[slot] = null;
+        continue;
+      }
+      const armoury = this.sandbox && want.startsWith('armoury:') ? armouryItem(want.slice('armoury:'.length)) : null;
+      const index = bag.findIndex((entry) => entry.uid === want);
+      const entry = bag[index];
+      const item = entry?.kind === 'gear' ? entry.item : armoury;
+      if (!item) continue;
+      const keep = current && !isArmouryItem(current) ? current : null;
+      if (index >= 0 && keep) bag[index] = { uid: keep.id, kind: 'gear', item: keep };
+      else if (index >= 0) bag.splice(index, 1);
+      else if (keep && !addGear(bag, keep)) return false;
+      equipped[slot] = item;
+    }
+    if (!this.stowOffhand(equipped, bag)) return false;
+    this.builds[this.activeBuild] = this.snapshotBuild();
+    this.activeBuild = next;
+    this.changeGear(() => {
+      this.equipped = equipped;
+      this.bag = bag;
+    });
+    if (target) this.loadout = sanitizeLoadout(target.loadout);
+    return true;
   }
 
   /** Drink one of a consumable stack: restores a share of HP and Focus. */
@@ -537,8 +777,8 @@ export class Pilgrim {
     for (const spell of Object.keys(this.cooldowns) as SpellId[]) this.cooldowns[spell] = 0;
   }
 
-  private restore(save: SaveData): void {
-    this.classId = isClassId(save.classId) ? save.classId : 'mage';
+  private restore(raw: SaveData): void {
+    const save = raw.version < SAVE_VERSION ? (migrateSave(raw) ?? raw) : raw;
     this.heroId = isHeroId(save.heroId) ? save.heroId : 'seraphine';
     this.sandbox = Boolean(save.sandbox);
     this.level = clamp(Math.floor(isFiniteNumber(save.level) ? save.level : 1), 1, 15);
@@ -572,15 +812,25 @@ export class Pilgrim {
       this.addStartingSkills();
     }
 
-    const fallback = starterEquipment();
+    const fallback = starterEquipment(isClassId(save.classId) ? save.classId : 'mage');
     const loadedEquipped = save.equipped ?? ({} as Partial<Record<ItemSlot, Item | null>>);
     for (const slot of ITEM_SLOTS) {
       const candidate = sanitizeItem(loadedEquipped[slot]);
-      this.equipped[slot] = candidate ?? fallback[slot];
+      // #80: an empty weapon or off-hand slot is a choice (runehands).
+      const emptyOk = (slot === 'weapon' || slot === 'offhand') && loadedEquipped[slot] === null;
+      this.equipped[slot] = candidate ?? (emptyOk ? null : fallback[slot]);
     }
+    for (const [family, xp] of Object.entries(save.mastery ?? {})) {
+      if (isWeaponFamily(family) && isFiniteNumber(xp)) this.mastery[family] = Math.max(0, xp);
+    }
+    for (const [family, arts] of Object.entries(save.familyLoadouts ?? {})) {
+      if (isWeaponFamily(family)) this.familyLoadouts[family] = sanitizeLoadout(arts);
+    }
+    this.builds = [sanitizeBuild(save.builds?.[0]), sanitizeBuild(save.builds?.[1])];
+    this.activeBuild = save.activeBuild === 1 ? 1 : 0;
 
     // v8 (#58) `bag`; older saves only had the gear `inventory` (migrateSave converts it too).
-    this.bag = sanitizeBag(Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory));
+    this.bag = sanitizeBag(Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory), BAG_CAPACITY + 2);
 
     this.recompute(true);
     this.hp = this.stats.maxHp;
@@ -598,12 +848,13 @@ export class Pilgrim {
       skillPoints: this.skillPoints,
       skills: Array.from(this.skills),
       bag: serializeBag(this.bag),
-      equipped: {
-        staff: this.equipped.staff ? { ...this.equipped.staff } : null,
-        robe: this.equipped.robe ? { ...this.equipped.robe } : null,
-        circlet: this.equipped.circlet ? { ...this.equipped.circlet } : null,
-        charm: this.equipped.charm ? { ...this.equipped.charm } : null,
-      },
+      equipped: Object.fromEntries(
+        ITEM_SLOTS.map((slot) => [slot, this.equipped[slot] ? { ...this.equipped[slot] } : null]),
+      ) as Record<ItemSlot, Item | null>,
+      mastery: { ...this.mastery },
+      familyLoadouts: { ...this.familyLoadouts },
+      builds: structuredClone(this.builds),
+      activeBuild: this.activeBuild,
       autoEquip: this.autoEquip,
       shrinesLit: { ...this.litShrines },
       bossDefeated: this.bossDefeated,
@@ -664,12 +915,102 @@ export class Pilgrim {
 
 export { RARITY_META, createItem, itemScore };
 
+function sanitizeBuild(raw: SavedBuild | null | undefined): SavedBuild | null {
+  if (!raw || typeof raw !== 'object' || !raw.items) return null;
+  const items = emptyItems();
+  for (const slot of ITEM_SLOTS) items[slot] = typeof raw.items[slot] === 'string' ? raw.items[slot] : null;
+  return { items, loadout: sanitizeLoadout(raw.loadout) };
+}
+
+/** The same relic as a weapon of `family`: rarity, level and stats are kept. */
+function retarget(item: Item, family: WeaponFamily): Item {
+  const name = family === 'staff' ? item.name : `${item.name.replace(/ (Crook|Stave|Staff|Rod|Branch|Scepter|Spire)$/, '')} ${FAMILY[family].name}`;
+  const { mastery: _none, ...rest } = item;
+  void _none;
+  return { ...rest, name, family, hands: FAMILY[family].hands };
+}
+
+/**
+ * v9 → v10 (#80): the class becomes an outfit, the staff a weapon of the
+ * matching family, and the raiment takes the schools of every art that was
+ * kindled and slotted. Arts the outfit's weapon cannot use get a spare weapon
+ * in the bag and, for spells, a second build holding them.
+ */
+function migrateToBuilds(save: SaveData, loadout: LoadoutArt[], ultimate: UltimateId): Partial<SaveData> {
+  const classId = isClassId(save.classId) ? save.classId : 'mage';
+  const outfit = starterEquipment(classId);
+  const family = outfit.weapon!.family!;
+  const kindled = new Set<SkillId>([...(save.skills ?? []), ...HERO_CLASSES[classId].startingSkills]);
+  const arts: SpellId[] = [...loadout, ultimate].filter((art) => {
+    const skill = SPELLS[art].requiresSkill;
+    return !skill || kindled.has(skill);
+  });
+  const schools = new Set<School>(outfit.robe!.schools);
+  for (const art of arts) {
+    const need = ART_REQUIREMENT[art];
+    if (need.kind === 'spell') schools.add(need.school);
+  }
+  const attune = (item: Item): Item =>
+    item.slot === 'robe' ? { ...item, weight: outfit.robe!.weight, schools: attunementOf([{ schools: [...schools] }]) } : item;
+
+  const equipped: Record<ItemSlot, Item | null> = { weapon: null, offhand: outfit.offhand, robe: null, circlet: null, charm: null };
+  const worn = (save.equipped ?? {}) as Record<string, unknown>;
+  for (const slot of ['weapon', 'robe', 'circlet', 'charm'] as const) {
+    const item = sanitizeItem(worn[slot] ?? (slot === 'weapon' ? worn.staff : null)) ?? outfit[slot]!;
+    equipped[slot] = slot === 'weapon' ? retarget(item, family) : attune(item);
+  }
+  const bag: SavedBagEntry[] = serializeBag(sanitizeBag(Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory), BAG_CAPACITY + 2)).map(
+    (entry) => (entry.kind !== 'gear' ? entry : { kind: 'gear', item: entry.item.slot === 'weapon' ? retarget(entry.item, family) : attune(entry.item) }),
+  );
+
+  const builds: [SavedBuild | null, SavedBuild | null] = [null, null];
+  const spare = (wanted: WeaponFamily): Item => {
+    const item: Item = {
+      id: `spare-${wanted}`,
+      name: `Pilgrim’s Spare ${FAMILY[wanted].name}`,
+      slot: 'weapon',
+      rarity: 'common',
+      level: 1,
+      power: equipped.weapon!.power,
+      hp: 0,
+      mana: 0,
+      crit: equipped.weapon!.crit,
+      haste: 0,
+      move: 0,
+      flavor: 'Packed for the arts your weapon cannot speak.',
+      family: wanted,
+      hands: FAMILY[wanted].hands,
+    };
+    bag.push({ kind: 'gear', item });
+    return item;
+  };
+  const lost = (kind: 'blade' | 'spell'): boolean => arts.some((art) => ART_REQUIREMENT[art].kind === kind);
+  if (!FAMILY[family].blade && lost('blade')) spare('longsword');
+  if (!FAMILY[family].casting && lost('spell')) {
+    const items = emptyItems();
+    for (const slot of ITEM_SLOTS) items[slot] = equipped[slot]?.id ?? null;
+    items.weapon = spare('wand').id;
+    items.offhand = null;
+    builds[1] = { items, loadout };
+  } else if (!FAMILY[family].blade && lost('blade')) {
+    const items = emptyItems();
+    for (const slot of ITEM_SLOTS) items[slot] = equipped[slot]?.id ?? null;
+    items.weapon = 'spare-longsword';
+    builds[1] = { items, loadout };
+  }
+  return { classId, equipped, bag, mastery: {}, familyLoadouts: {}, builds, activeBuild: 0 };
+}
+
 /** Bring an older save up to the current version (null if unknown). */
 export function migrateSave(save: SaveData): SaveData | null {
   if (!save || typeof save !== 'object' || !LOADABLE_VERSIONS.includes(save.version)) return null;
+  const loadout = sanitizeLoadout(save.loadout);
+  const ultimate = sanitizeUltimate(save.ultimate);
   // v7 → v8 (#58): the gear-only satchel becomes the backpack, in the same order.
-  const bag = Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory);
-  const common = { version: SAVE_VERSION, bag, loadout: sanitizeLoadout(save.loadout), ultimate: sanitizeUltimate(save.ultimate) };
+  // v9 → v10 (#80): classes become outfits.
+  const builds: Partial<SaveData> =
+    save.version < 10 ? migrateToBuilds(save, loadout, ultimate) : { bag: Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory) };
+  const common = { ...builds, version: SAVE_VERSION, loadout, ultimate };
   const { inventory: _legacy, ...rest } = save;
   void _legacy;
   if (save.version === 1) {

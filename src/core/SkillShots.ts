@@ -198,7 +198,7 @@ export class SkillShots extends UltimateArts {
   }
 
   /** Drop the aim without casting (right-click, Esc, focus loss). */
-  protected cancelAim(): void {
+  protected override cancelAim(): void {
     const aiming = this.aiming;
     if (!aiming) return;
     this.aiming = null;

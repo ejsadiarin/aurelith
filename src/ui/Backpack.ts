@@ -5,7 +5,7 @@
  * gear slot, right-click or double-click to equip or drink. Keepsakes (the
  * kindled Halo Stones) are shown below and never take a slot.
  */
-import { RARITY_META, SLOT_META, itemScore, statLines } from '../game/content';
+import { RARITY_META, SLOT_META, itemScore, itemTraits, statLines } from '../game/content';
 import { BAG_CAPACITY, CONSUMABLES, type BagEntry } from '../game/inventory';
 import type { Pilgrim } from '../game/Pilgrim';
 import type { Item, ShrineId } from '../game/types';
@@ -218,7 +218,7 @@ export class BackpackView {
     if (!pilgrim) return;
     if (this.selected && !this.entry(this.selected)) this.selected = null;
     const cells: string[] = [];
-    for (let i = 0; i < BAG_CAPACITY; i += 1) {
+    for (let i = 0; i < Math.max(BAG_CAPACITY, pilgrim.bag.length); i += 1) {
       const entry = pilgrim.bag[i];
       if (!entry) {
         cells.push('<div class="bag-cell is-empty" aria-hidden="true"></div>');
@@ -282,6 +282,7 @@ export class BackpackView {
       const worn = pilgrim.equipped[item.slot];
       const wornLine = worn ? `Worn: ${escapeHtml(worn.name)} · ${itemScore(worn)}` : 'Nothing worn in this slot';
       return `<p class="bag-kind">${meta.label} ${SLOT_META[item.slot].label} · level ${item.level}</p>
+             ${itemTraits(item) ? `<p class="bag-kind">${itemTraits(item)}</p>` : ''}
         <h4 class="bag-name">${escapeHtml(item.name)} <span class="bag-score">${itemScore(item)}</span></h4>
         <div class="bag-stats">${compareLines(item, worn)}</div>
         <p class="bag-worn">${wornLine}</p>

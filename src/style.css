@@ -7927,3 +7927,19 @@ button.bag-cell:hover,
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
+
+/* #80 builds: the summary above the worn slots. */
+.build-summary { display: grid; gap: 4px; padding: 2px 2px 6px; }
+.build-tabs, .armoury { display: flex; flex-wrap: wrap; gap: 4px; }
+.armoury-pick {
+  flex: 1 1 30%;
+  min-width: 0;
+  padding: 3px 4px;
+  font: inherit;
+  font-size: 11px;
+  color: inherit;
+  background: #10242a;
+  border: 1px solid rgba(242, 209, 139, 0.3);
+  border-radius: 4px;
+}
+.equipped-score .bag-btn { display: block; margin-top: 4px; padding: 0 6px; font-size: 11px; }

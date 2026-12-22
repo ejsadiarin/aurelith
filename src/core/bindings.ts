@@ -30,6 +30,7 @@ export type ActionId =
   | 'interact'
   | 'lockOn'
   | 'ultimate'
+  | 'swapBuild'
   | 'dodge'
   | 'parry'
   | 'skill1'
@@ -126,6 +127,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'dodge', label: 'Dodge (or double-tap a direction)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
   { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'Mouse2' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
+  { id: 'swapBuild', label: 'Swap build (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyH' },
   { id: 'skill1', label: 'Skill slot 1', group: 'Arts', context: 'field', defaultCode: 'KeyQ' },
   { id: 'skill2', label: 'Skill slot 2', group: 'Arts', context: 'field', defaultCode: 'KeyE' },
   { id: 'skill3', label: 'Skill slot 3', group: 'Arts', context: 'field', defaultCode: 'KeyR' },

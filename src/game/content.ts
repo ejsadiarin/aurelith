@@ -1,4 +1,5 @@
-import type { Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
+import type { ClassId, Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
+import { FAMILY, SCHOOLS, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
 import { pick, randRange, rand as rng } from '../core/rng';
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
@@ -17,21 +18,16 @@ export const SLOT_META: Record<
   ItemSlot,
   { label: string; icon: string; order: number; primary: string }
 > = {
-  staff: { label: 'Staff', icon: 'i-bolt', order: 0, primary: 'Spellpower' },
-  robe: { label: 'Raiment', icon: 'i-feather', order: 1, primary: 'Vitality' },
-  circlet: { label: 'Circlet', icon: 'i-crown', order: 2, primary: 'Focus' },
-  charm: { label: 'Relic', icon: 'i-starfall', order: 3, primary: 'Attunement' },
+  weapon: { label: 'Weapon', icon: 'i-sword', order: 0, primary: 'Spellpower' },
+  offhand: { label: 'Off-hand', icon: 'i-ward', order: 1, primary: 'Vitality' },
+  robe: { label: 'Raiment', icon: 'i-feather', order: 2, primary: 'Vitality' },
+  circlet: { label: 'Circlet', icon: 'i-crown', order: 3, primary: 'Focus' },
+  charm: { label: 'Relic', icon: 'i-starfall', order: 4, primary: 'Attunement' },
 };
 
-export const ITEM_SLOTS: ItemSlot[] = ['staff', 'robe', 'circlet', 'charm'];
+export const ITEM_SLOTS: ItemSlot[] = ['weapon', 'offhand', 'robe', 'circlet', 'charm'];
 
-const NAMES: Record<ItemSlot, Record<Rarity, string[]>> = {
-  staff: {
-    common: ['Wayfarer’s Crook', 'Ashwood Stave', 'Pilgrim’s Branch', 'Dawnwatch Rod'],
-    rare: ['Tidecaller’s Rod', 'Mosslight Stave', 'Hollow-Ash Spire', 'Vesper Crook'],
-    epic: ['Starfall Scepter', 'Rod of the First Halo', 'Sunken Choir Staff', 'Aetherglass Spire'],
-    legendary: ['Sunwrought Branch', 'The Last Meridian', 'Scepter of Quiet Dawn', 'Godsplinter'],
-  },
+const NAMES: Record<'robe' | 'circlet' | 'charm', Record<Rarity, string[]>> = {
   robe: {
     common: ['Duskwoven Vestment', 'Wanderer’s Habit', 'Fieldcloth Robe', 'Novice’s Raiment'],
     rare: ['Moss-Silk Vestment', 'Cloudweave Habit', 'Tidebound Gown', 'Veil of Small Hours'],
@@ -52,8 +48,81 @@ const NAMES: Record<ItemSlot, Record<Rarity, string[]>> = {
   },
 };
 
+const ARM_NAMES: Record<WeaponFamily | 'shield' | 'focus', Record<Rarity, string[]>> = {
+  katana: {
+    common: ['Reedcutter', 'Ash-Path Katana'],
+    rare: ['Moonwater Edge', 'Kite-Feather Blade'],
+    epic: ['First Frost of Evening', 'Petalfall'],
+    legendary: ['The Unhurried Noon', 'Meridian’s Draw'],
+  },
+  longsword: {
+    common: ['Wayfarer’s Longsword', 'Dawnwatch Blade'],
+    rare: ['Oathkeeper’s Edge', 'Moss-Guard Sword'],
+    epic: ['Halo Knight’s Brand', 'Vesper Oath'],
+    legendary: ['The Last Vigil', 'Sunwrought Pledge'],
+  },
+  twinblades: {
+    common: ['Paired Road-Knives', 'Twin Ashblades'],
+    rare: ['Swallow and Swift', 'Tidebound Pair'],
+    epic: ['Two Small Mornings', 'Chorus Blades'],
+    legendary: ['Dusk and Daybreak', 'The Twin Meridians'],
+  },
+  greataxe: {
+    common: ['Woodcutter’s Due', 'Iron Hillbreaker'],
+    rare: ['Stonesunder', 'Cairn-Maker'],
+    epic: ['Noon’s Weight', 'Warden’s Cleaver'],
+    legendary: ['High Noon', 'The Sun Falls Once'],
+  },
+  spear: {
+    common: ['Shepherd’s Pike', 'Ashwood Spear'],
+    rare: ['Heron Lance', 'Tide-Reach'],
+    epic: ['Spire of the Watch', 'Skyline Glaive'],
+    legendary: ['The Longest Ray', 'Horizon’s Edge'],
+  },
+  staff: {
+    common: ['Wayfarer’s Crook', 'Ashwood Stave', 'Pilgrim’s Branch', 'Dawnwatch Rod'],
+    rare: ['Tidecaller’s Rod', 'Mosslight Stave', 'Hollow-Ash Spire', 'Vesper Crook'],
+    epic: ['Starfall Scepter', 'Rod of the First Halo', 'Sunken Choir Staff', 'Aetherglass Spire'],
+    legendary: ['Sunwrought Branch', 'The Last Meridian', 'Scepter of Quiet Dawn', 'Godsplinter'],
+  },
+  wand: {
+    common: ['Willow Splinter', 'Candle Reed'],
+    rare: ['Glasswater Wand', 'Lark-Bone Rod'],
+    epic: ['Twilight Quill', 'Choir Needle'],
+    legendary: ['The Small Eclipse', 'First Spark'],
+  },
+  runehands: {
+    common: ['Chalk-Marked Wraps', 'Rune Bindings'],
+    rare: ['Inked Palms', 'Sigil Cords'],
+    epic: ['Glyphweaver’s Grasp', 'Choir Knots'],
+    legendary: ['The Unwritten Word', 'Hands of the Hymn'],
+  },
+  bow: {
+    common: ['Ashwood Shortbow', 'Wayfarer’s Bow'],
+    rare: ['Windreader', 'Reedsong Bow'],
+    epic: ['Veilrunner’s Arc', 'Skyward Yew'],
+    legendary: ['The Loosed Horizon', 'Bow of Open Sky'],
+  },
+  shield: {
+    common: ['Plank Buckler', 'Road-Worn Shield'],
+    rare: ['Moss-Rimmed Targe', 'Ferry Shield'],
+    epic: ['Halo Bulwark', 'Vigil’s Face'],
+    legendary: ['The Unbroken Morning', 'Aurelian Aegis'],
+  },
+  focus: {
+    common: ['Glass Bead Focus', 'Tallow Lantern'],
+    rare: ['Foamglass Orb', 'Prayer Knot'],
+    epic: ['Choir Prism', 'Eventide Censer'],
+    legendary: ['Heart of the Eclipse', 'The Second Sun'],
+  },
+};
+
 const FLAVors: Record<ItemSlot, string[]> = {
-  staff: [
+  offhand: [
+    'The other hand wanted something to do.',
+    'It has turned more than one bad evening.',
+  ],
+  weapon: [
     'It remembers a hand that held it against the dark.',
     'The crystal hums when the sun is mentioned.',
     'Cut from a tree that grew in the shadow of the arch.',
@@ -135,21 +204,40 @@ interface CreateOptions {
   minRarity?: Rarity;
   level?: number;
   slot?: ItemSlot;
+  family?: WeaponFamily;
+  /** Off-hand kind; a shield by default on half the rolls. */
+  offhand?: 'shield' | 'focus';
+  schools?: School[];
+  weight?: ArmourWeight;
+}
+
+/** Mastery a found weapon asks of its family. */
+const MASTERY_GATE: Record<Rarity, number> = { common: 1, rare: 3, epic: 6, legendary: 10 };
+
+const WEIGHTS: readonly ArmourWeight[] = ['light', 'medium', 'heavy'];
+
+/** `n` different schools, in `SCHOOLS` order. */
+function rollSchools(n: number): School[] {
+  const pool = [...SCHOOLS];
+  const out = new Set<School>();
+  while (out.size < n) out.add(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  return SCHOOLS.filter((school) => out.has(school));
 }
 
 export function createItem(options: CreateOptions = {}): Item {
   const level = Math.max(1, Math.floor(options.level ?? 1));
-  const slot = options.slot ?? pick(ITEM_SLOTS);
+  const slot = options.slot ?? (options.family ? 'weapon' : pick(ITEM_SLOTS));
   const rarity = weightedRarity(options.minRarity);
   const mult = RARITY_META[rarity].scoreMult;
   const scale = 1 + (level - 1) * 0.22;
+  const fine = rarity === 'epic' || rarity === 'legendary';
 
   const roll = (primary: number, secondary: number): number =>
     Math.max(1, Math.round((primary * 1.35 + rand(0, secondary)) * scale * mult));
 
   const item: Item = {
     id: makeId(),
-    name: pick(NAMES[slot][rarity]),
+    name: '',
     slot,
     rarity,
     level,
@@ -163,32 +251,118 @@ export function createItem(options: CreateOptions = {}): Item {
   };
 
   switch (slot) {
-    case 'staff':
+    case 'weapon': {
+      // Runehands is the empty hand, never an item.
+      const family = options.family ?? pick((Object.keys(FAMILY) as WeaponFamily[]).filter((f) => f !== 'runehands'));
+      item.name = pick(ARM_NAMES[family][rarity]);
+      item.family = family;
+      item.hands = FAMILY[family].hands;
+      item.mastery = MASTERY_GATE[rarity];
+      if (family === 'wand') item.schools = options.schools ?? (rarity === 'legendary' ? ['light', 'dark'] : [rng() < 0.5 ? 'light' : 'dark']);
       item.power = roll(3.6, 1.8);
       if (rarity !== 'common' || rng() < 0.5) item.crit = Math.round(rand(1, 3) * mult);
-      if (rarity === 'epic' || rarity === 'legendary') item.haste = Math.round(rand(2, 5) * mult);
+      if (fine) item.haste = Math.round(rand(2, 5) * mult);
       break;
-    case 'robe':
+    }
+    case 'offhand': {
+      const kind = options.offhand ?? (rng() < 0.5 ? 'shield' : 'focus');
+      item.name = pick(ARM_NAMES[kind][rarity]);
+      if (kind === 'shield') {
+        item.hp = roll(7, 5);
+        item.weight = options.weight ?? 'medium';
+      } else {
+        item.schools = options.schools ?? rollSchools(1);
+        item.power = Math.round(rand(1, 3) * mult * scale);
+        item.mana = Math.round(rand(3, 8) * mult);
+      }
+      break;
+    }
+    case 'robe': {
+      item.name = pick(NAMES.robe[rarity]);
+      item.weight = options.weight ?? pick([...WEIGHTS]);
+      // One school from common, two from rare, four only from epic up.
+      const count = rarity === 'common' ? 1 : rarity === 'rare' ? 2 : pick([1, 2, 4]);
+      item.schools = options.schools ?? rollSchools(count);
       item.hp = roll(13, 8);
       item.mana = Math.round(rand(7, 15) * mult);
-      if (rarity === 'epic' || rarity === 'legendary') item.power = Math.round(rand(1, 5) * mult);
+      if (fine) item.power = Math.round(rand(1, 5) * mult);
       break;
+    }
     case 'circlet':
+      item.name = pick(NAMES.circlet[rarity]);
       item.mana = roll(9, 7);
       item.crit = Math.round(rand(1, 3) * mult);
       if (rarity === 'legendary') item.power = Math.round(rand(3, 8) * mult);
       break;
     case 'charm':
+      item.name = pick(NAMES.charm[rarity]);
       item.power = Math.round(rand(1.5, 4) * mult * scale);
       item.crit = Math.round(rand(0.5, 2) * mult);
-      if (rarity === 'rare' || rarity === 'epic' || rarity === 'legendary') {
-        item.haste = Math.round(rand(1, 4) * mult);
-      }
-      if (rarity === 'epic' || rarity === 'legendary') item.move = Math.round(rand(2, 5) * mult);
+      if (rarity !== 'common') item.haste = Math.round(rand(1, 4) * mult);
+      if (fine) item.move = Math.round(rand(2, 5) * mult);
       break;
   }
 
   return item;
+}
+
+/** A line under an item's name: family, hands, weight, schools, mastery asked. */
+export function itemTraits(item: Item): string {
+  const parts: string[] = [];
+  if (item.family) parts.push(`${FAMILY[item.family].name} · ${item.hands === 1 ? 'one hand' : 'two hands'}`);
+  if (item.weight) parts.push(`${item.weight[0].toUpperCase()}${item.weight.slice(1)}`);
+  if (item.schools?.length) parts.push(item.schools.map((school) => SCHOOL_NAMES[school]).join(', '));
+  if (item.mastery && item.mastery > 1) parts.push(`Mastery ${item.mastery}`);
+  return parts.join(' · ');
+}
+
+/** The sandbox armoury (#80): every weapon family, off-hand and raiment to put on. */
+export interface ArmouryEntry {
+  key: string;
+  slot: 'weapon' | 'offhand' | 'robe';
+  label: string;
+  options: CreateOptions;
+}
+
+const ARMOURY_ROBES: { id: string; label: string; schools: School[] }[] = [
+  { id: 'all', label: 'every school', schools: [...SCHOOLS] },
+  { id: 'none', label: 'no school', schools: [] },
+  { id: 'dawn', label: 'Solar, Frost, Storm', schools: ['solar', 'frost', 'storm'] },
+  { id: 'four', label: 'Solar, Tide, Frost, Storm', schools: ['solar', 'tide', 'frost', 'storm'] },
+  { id: 'two', label: 'Light, Void', schools: ['light', 'void'] },
+  ...SCHOOLS.map((school) => ({ id: school, label: SCHOOL_NAMES[school], schools: [school] })),
+];
+
+export const ARMOURY: readonly ArmouryEntry[] = [
+  ...(Object.keys(FAMILY) as WeaponFamily[])
+    .filter((family) => family !== 'runehands')
+    .map((family): ArmouryEntry => ({ key: `weapon:${family}`, slot: 'weapon', label: FAMILY[family].name, options: { slot: 'weapon', family } })),
+  { key: 'offhand:shield', slot: 'offhand', label: 'Shield', options: { slot: 'offhand', offhand: 'shield' } },
+  ...SCHOOLS.map((school): ArmouryEntry => ({
+    key: `offhand:${school}`,
+    slot: 'offhand',
+    label: `${SCHOOL_NAMES[school]} focus`,
+    options: { slot: 'offhand', offhand: 'focus', schools: [school] },
+  })),
+  ...WEIGHTS.flatMap((weight) =>
+    ARMOURY_ROBES.map((robe): ArmouryEntry => ({
+      key: `robe:${weight}:${robe.id}`,
+      slot: 'robe',
+      label: `${weight[0].toUpperCase()}${weight.slice(1)} · ${robe.label}`,
+      options: { slot: 'robe', weight, schools: robe.schools },
+    })),
+  ),
+];
+
+/** Armoury pieces are conjured: taking one off never fills the bag. */
+export function isArmouryItem(item: Item): boolean {
+  return item.id.startsWith('armoury:');
+}
+
+export function armouryItem(key: string, level = 15): Item | null {
+  const entry = ARMOURY.find((e) => e.key === key);
+  if (!entry) return null;
+  return { ...createItem({ ...entry.options, minRarity: 'legendary', level }), id: `armoury:${key}`, mastery: 1 };
 }
 
 export function rollRarity(luck = 0): Rarity {
@@ -199,7 +373,8 @@ export function rollRarity(luck = 0): Rarity {
   return 'common';
 }
 
-export function starterEquipment(): Record<ItemSlot, Item> {
+/** #80: the three starting outfits, chosen where the class used to be. */
+export function starterEquipment(outfit: ClassId = 'mage'): Record<ItemSlot, Item | null> {
   const base = (): Omit<Item, 'id' | 'name' | 'slot' | 'flavor'> => ({
     rarity: 'common',
     level: 1,
@@ -211,21 +386,31 @@ export function starterEquipment(): Record<ItemSlot, Item> {
     move: 0,
   });
 
+  const family: WeaponFamily = outfit === 'mage' ? 'staff' : outfit === 'warrior' ? 'longsword' : 'bow';
   return {
-    staff: {
+    weapon: {
       ...base(),
       id: makeId(),
-      name: 'Wayfarer’s Crook',
-      slot: 'staff',
+      name: ARM_NAMES[family].common[0],
+      slot: 'weapon',
+      family,
+      hands: FAMILY[family].hands,
+      mastery: 1,
       power: 4,
       crit: 1,
       flavor: 'It is not much. It is enough to begin.',
     },
+    offhand:
+      outfit === 'warrior'
+        ? { ...base(), id: makeId(), name: 'Road-Worn Shield', slot: 'offhand', weight: 'medium', flavor: 'It has turned more than one bad evening.' }
+        : null,
     robe: {
       ...base(),
       id: makeId(),
       name: 'Duskwoven Vestment',
       slot: 'robe',
+      weight: outfit === 'warrior' ? 'medium' : 'light',
+      schools: outfit === 'mage' ? ['solar', 'frost', 'storm'] : [],
       hp: 18,
       mana: 8,
       flavor: 'The last robe the order cut for you, before the fall.',

@@ -319,7 +319,7 @@ export class ActionVerbs extends AttackMove {
     this.dodgeOrigin.copy(this.playerPos);
     this.dodgeCount++;
     pilgrim.invuln = Math.max(pilgrim.invuln, VERBS.iframes);
-    const color = HERO_CLASSES[pilgrim.classId].dashColor;
+    const color = pilgrim.heroClass.dashColor;
     this.dashColor = color;
     if (!this.afterimages) {
       this.afterimages = new Afterimages(this.scene, this.mage.root, LOCOMOTION.dash.ghosts, LOCOMOTION.dash.ghostLife);
@@ -717,7 +717,7 @@ export class ActionVerbs extends AttackMove {
   protected onSlamLand(enemy: Enemy): void {
     const pilgrim = this.pilgrim;
     if (!pilgrim) return;
-    const cls = HERO_CLASSES[pilgrim.classId];
+    const cls = pilgrim.heroClass;
     const center = _v.set(enemy.pos.x, this.world.heightAt(enemy.pos.x, enemy.pos.z) + 0.2, enemy.pos.z).clone();
     this.queueArea(center, 2.6, pilgrim.stats.attackPower * cls.basicDamage * 0.8, cls.basicColor, 'heavy', true, 2.4, 0);
   }
@@ -725,7 +725,7 @@ export class ActionVerbs extends AttackMove {
   /** Attacking while flying: dive onto the target with a cratering strike. */
   private diveStrike(): boolean {
     const pilgrim = this.pilgrim!;
-    const cls = HERO_CLASSES[pilgrim.classId];
+    const cls = pilgrim.heroClass;
     const target = this.selectedEnemy?.alive ? this.selectedEnemy : this.enemies.nearest(this.playerPos, 26);
     if (!target || pilgrim.cooldowns.bolt > 0) return false;
     if (distanceXZ(target.pos, this.playerPos) > 30) {

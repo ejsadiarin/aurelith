@@ -67,15 +67,15 @@ describe('backpack (#58)', () => {
     const bag: BagEntry[] = [];
     addStack(bag, 'draught', 2);
     addGear(bag, createItem({ slot: 'charm', minRarity: 'common', level: 1 }));
-    const legendaryStaff = createItem({ slot: 'staff', minRarity: 'legendary', level: 5 });
-    const commonStaff = { ...createItem({ slot: 'staff', level: 1 }), rarity: 'common' as const };
+    const legendaryStaff = createItem({ slot: 'weapon', family: 'staff', minRarity: 'legendary', level: 5 });
+    const commonStaff = { ...createItem({ slot: 'weapon', family: 'staff', level: 1 }), rarity: 'common' as const };
     addGear(bag, commonStaff);
     bag.push({ uid: 'extra', kind: 'consumable', id: 'draught', count: 4 });
     addGear(bag, legendaryStaff);
     addGear(bag, createItem({ slot: 'robe', level: 1 }));
     sortBag(bag);
     const slots = bag.map((e) => (e.kind === 'gear' ? e.item.slot : 'draught'));
-    expect(slots).toEqual(['staff', 'staff', 'robe', 'charm', 'draught', 'draught']);
+    expect(slots).toEqual(['weapon', 'weapon', 'robe', 'charm', 'draught', 'draught']);
     expect(bag[0].kind === 'gear' && bag[0].item.id).toBe(legendaryStaff.id);
     expect(bag.slice(4).map((e) => (e.kind === 'consumable' ? e.count : 0))).toEqual([MAX, 6 - MAX]);
   });
@@ -100,12 +100,12 @@ describe('backpack (#58)', () => {
   });
 
   it('migrates a v7 satchel (gear-only inventory) into the v8 bag, in order', () => {
-    expect(SAVE_VERSION).toBe(9);
+    expect(SAVE_VERSION).toBe(10);
     const items = [createItem({ level: 1 }), createItem({ level: 3 })];
     const v7 = { ...Pilgrim.makeStarterSave(), version: 7, inventory: items } as SaveData;
     delete v7.bag;
     const migrated = migrateSave(v7)!;
-    expect(migrated.version).toBe(9);
+    expect(migrated.version).toBe(10);
     expect('inventory' in migrated).toBe(false);
     expect(migrated.bag).toEqual(bagFromLegacy(items));
     const pilgrim = new Pilgrim(migrated, 'mage');
@@ -120,19 +120,19 @@ describe('backpack (#58)', () => {
   it('equip from the bag swaps into the same slot; a full bag keeps auto-equip overflow out', () => {
     const pilgrim = new Pilgrim(null, 'mage');
     pilgrim.autoEquip = false;
-    const staff = createItem({ slot: 'staff', minRarity: 'legendary', level: 9 });
+    const staff = { ...createItem({ slot: 'weapon', family: 'staff', minRarity: 'legendary', level: 9 }), mastery: 1 };
     expect(pilgrim.addItem(staff).action).toBe('stored');
     pilgrim.addConsumable('draught', 1);
-    const worn = pilgrim.equipped.staff!;
+    const worn = pilgrim.equipped.weapon!;
     const result = pilgrim.equipFromBag(staff.id)!;
     expect(result.replaced?.id).toBe(worn.id);
-    expect(pilgrim.equipped.staff?.id).toBe(staff.id);
+    expect(pilgrim.equipped.weapon?.id).toBe(staff.id);
     expect(pilgrim.bag[0].uid).toBe(worn.id);
 
     while (!pilgrim.bagFull) pilgrim.addItem(createItem({ level: 1 }));
     expect(pilgrim.addItem(createItem({ level: 1 })).action).toBe('full');
     pilgrim.autoEquip = true;
-    const better = createItem({ slot: 'robe', minRarity: 'legendary', level: 15 });
+    const better = createItem({ slot: 'robe', minRarity: 'legendary', level: 15, weight: 'light', schools: ['solar', 'frost', 'storm'] });
     const auto = pilgrim.addItem(better);
     expect(auto.action).toBe('equipped');
     expect(auto.overflow).toBeDefined();

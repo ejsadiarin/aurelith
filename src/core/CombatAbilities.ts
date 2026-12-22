@@ -71,7 +71,7 @@ export class CombatAbilities extends ElementalCombat {
   protected tryBasicAttack(): boolean {
     if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return false;
     if (this.pilgrim.cooldowns.bolt > 0) return false;
-    const cls = HERO_CLASSES[this.pilgrim.classId];
+    const cls = this.pilgrim.heroClass;
     const stats = this.pilgrim.stats;
     const rawDamage = stats.attackPower * cls.basicDamage * (0.92 + rand() * 0.16);
     // A deliberately clicked tree/rock/hut wins over any nearby Hollow.
@@ -416,7 +416,7 @@ export class CombatAbilities extends ElementalCombat {
   ): boolean {
     // Armour/guard (training dummies today) applies before the bus so damage
     // numbers and the DPS meter report what actually landed.
-    amount = this.enemies.mitigate(enemy, amount, weight, crit);
+    amount = this.enemies.mitigate(enemy, amount * (this.pilgrim?.damageMultiplier(source) ?? 1), weight, crit);
     // #77: statuses and reactions of the blow's element.
     amount = this.elements.onHit(enemy, amount, source, weight);
     const dir = new THREE.Vector3(enemy.pos.x - this.playerPos.x, 0, enemy.pos.z - this.playerPos.z);
@@ -507,10 +507,7 @@ export class CombatAbilities extends ElementalCombat {
     const meta = SPELLS[spell];
     if (!this.pilgrim.abilityUnlocked(spell)) {
       this.audio.ui();
-      this.ui.showTutorial(
-        `${meta.name} sleeps in the Constellation. Press K to kindle it.`,
-        4200,
-      );
+      this.ui.showTutorial(this.lockMessage(spell), 4200);
       return;
     }
     if (this.tidalTimer > 0 && spell !== 'breath') {
@@ -693,7 +690,7 @@ export class CombatAbilities extends ElementalCombat {
     const meta = SPELLS[spell];
     if (!this.pilgrim.abilityUnlocked(spell)) {
       this.audio.ui();
-      this.ui.showTutorial(`${meta.name} sleeps in the Constellation. Press K to kindle it.`, 4200);
+      this.ui.showTutorial(this.lockMessage(spell), 4200);
       return;
     }
     if (this.pilgrim.cooldowns[spell] > 0) {
@@ -809,6 +806,7 @@ export class CombatAbilities extends ElementalCombat {
     const meta = SPELLS[spell];
     if (!this.pilgrim.abilityUnlocked(spell)) {
       this.audio.ui();
+      this.ui.showTutorial(this.lockMessage(spell), 4200);
       return false;
     }
     if (this.pilgrim.cooldowns[spell] > 0) {
@@ -1169,7 +1167,7 @@ export class CombatAbilities extends ElementalCombat {
     const meta = SPELLS.cleave;
     if (!this.pilgrim.abilityUnlocked('cleave')) {
       this.audio.ui();
-      this.ui.showTutorial('Cleave sleeps in the Constellation. Press K to kindle it.', 4200);
+      this.ui.showTutorial(this.lockMessage('cleave'), 4200);
       return;
     }
     if (this.pilgrim.cooldowns.cleave > 0) {

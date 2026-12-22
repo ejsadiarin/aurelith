@@ -8,8 +8,7 @@ import { World } from '../world/World';
 import type { BreakableTarget } from '../world/Destruction';
 import { EnemyManager, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
-import {
-  SPELLS,
+import { SLOT_META, SPELLS,
   TIDAL_FORMS,
   TIDAL_MODE_DRAIN,
   TIDAL_MODE_DURATION,
@@ -20,6 +19,7 @@ import { Pilgrim } from '../game/Pilgrim';
 import { BAG_CAPACITY, CONSUMABLES, type ConsumableId } from '../game/inventory';
 import { GroundLoot, pileName } from '../visuals/GroundLoot';
 import { keyLabel } from './bindings';
+import { FAMILY, canSwapBuild } from '../game/builds';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, Item, SaveData, SavedBagEntry, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
@@ -705,16 +705,14 @@ export class EncounterDirector extends TidalStance {
     this.groundLootStore?.clear();
   }
 
-  protected enemySlotLabel(slot: string): string {
-    if (slot === 'staff') return 'Staff';
-    if (slot === 'robe') return 'Raiment';
-    if (slot === 'circlet') return 'Circlet';
-    return 'Relic';
+  protected enemySlotLabel(slot: Item['slot']): string {
+    return SLOT_META[slot].label;
   }
 
   protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {
     void attacker;
     if (!this.pilgrim || this.mode !== 'playing') return;
+    this.lastCombatAt = this.elapsed;
     if (this.wardTimer > 0 && this.wardHp > 0) {
       const absorbed = Math.min(this.wardHp, amount);
       this.wardHp -= absorbed;
@@ -739,6 +737,7 @@ export class EncounterDirector extends TidalStance {
       this.shake(heavy ? 0.12 : 0.06, 0.16);
       return;
     }
+    this.lastCombatAt = this.elapsed;
     const result = this.pilgrim.takeDamage(amount);
     if (result.actual <= 0 && result.absorbed <= 0) return;
     this.events.emit('playerHurt', {
@@ -870,17 +869,125 @@ export class EncounterDirector extends TidalStance {
     this.save();
   }
 
-  protected equipItem(uid: string): void {
+  /** #80: when the hero last dealt or took damage (game time). */
+  private lastCombatAt = -Infinity;
+  private readonly offBuildEvents = [
+    this.events.on('hit', () => {
+      this.lastCombatAt = this.elapsed;
+      const level = this.pilgrim?.gainMastery(1);
+      if (level && this.pilgrim && !this.pilgrim.sandbox) {
+        this.ui.toast('rare', 'MASTERY', `${FAMILY[this.pilgrim.family].name} · level ${level}`, 'Practice opens finer arms.', 3600);
+      }
+    }),
+    this.events.on('statusDamage', () => {
+      this.lastCombatAt = this.elapsed;
+    }),
+  ];
+
+  /** #80: after any change of gear: drop held arts and re-dress the hero and HUD. */
+  private onBuildChanged(): void {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim) return;
+    this.cancelCharge();
+    this.cancelAim();
+    this.cancelCleave();
+    if (this.tidalTimer > 0 && !pilgrim.abilityUnlocked('breath')) this.exitTidal('released');
+    this.mage.setClass(pilgrim.classId);
+    this.ui.refreshBuild();
+    this.ui.updateBadges();
+    this.ui.updateVitals(pilgrim, this.inCombat);
+    this.save();
+  }
+
+  protected override equipItem(uid: string): void {
     if (!this.pilgrim) return;
+    const entry = this.pilgrim.bag.find((e) => e.uid === uid);
+    const refusal = entry?.kind === 'gear' ? this.pilgrim.equipRefusal(entry.item) : null;
+    if (entry?.kind === 'gear' && refusal) {
+      this.audio.ui();
+      this.ui.toast(entry.item.rarity, 'CANNOT EQUIP', entry.item.name, refusal, 3800);
+      return;
+    }
     const result = this.pilgrim.equipFromBag(uid);
     if (!result) return;
     const { item, replaced } = result;
     this.audio.pickup(RARITY_INDEX[item.rarity]);
     this.ui.toast(item.rarity, 'RELIC EQUIPPED', item.name, replaced ? `${replaced.name} returned to your backpack.` : 'A new shape of light.', 3800);
-    this.ui.refreshPanels();
-    this.ui.updateBadges();
-    this.ui.updateVitals(this.pilgrim, this.inCombat);
-    this.save();
+    this.onBuildChanged();
+  }
+
+  protected override unequipItem(slot: 'weapon' | 'offhand'): void {
+    if (!this.pilgrim) return;
+    if (!this.pilgrim.unequip(slot)) {
+      this.audio.ui();
+      this.showPlayerStatus('BACKPACK FULL');
+      return;
+    }
+    this.audio.ui();
+    this.onBuildChanged();
+  }
+
+  /** #80 harness surface (`__aurelith.builds`). */
+  debugBuilds() {
+    return {
+      state: () => {
+        const p = this.pilgrim;
+        if (!p) return null;
+        return {
+          family: p.family,
+          classId: p.classId,
+          sandbox: p.sandbox,
+          attunement: [...p.attunement],
+          focus: p.focus,
+          activeBuild: p.activeBuild,
+          loadout: [...p.loadout],
+          needs: Object.fromEntries(p.loadout.map((art) => [art, p.needFor(art)])),
+          equipped: { ...p.equipped },
+          bag: p.bag.flatMap((e) => (e.kind === 'gear' ? [e.item] : [])),
+          level: p.level,
+          skills: [...p.skills],
+          cooldowns: { ...p.cooldowns },
+          mana: p.mana,
+        };
+      },
+      equip: (uid: string) => this.equipItem(uid),
+      unequip: (slot: 'weapon' | 'offhand') => this.unequipItem(slot),
+      armoury: (key: string) => this.wearArmoury(key),
+      swap: () => this.swapBuild(),
+      give: (slot: Item['slot'], family?: Item['family'], schools?: Item['schools']) => {
+        if (!this.pilgrim) return '';
+        const item = createItem({ slot, family, schools, weight: 'light', level: this.pilgrim.level, offhand: 'shield' });
+        this.awardItem(item);
+        return item.id;
+      },
+    };
+  }
+
+  protected override wearArmoury(key: string): void {
+    if (!this.pilgrim?.wearArmoury(key)) {
+      this.audio.ui();
+      return;
+    }
+    this.audio.pickup(1);
+    this.onBuildChanged();
+  }
+
+  protected override swapBuild(): void {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || this.mode !== 'playing' || pilgrim.dead) return;
+    if (!canSwapBuild(this.elapsed - this.lastCombatAt, pilgrim.sandbox)) {
+      this.audio.ui();
+      this.showPlayerStatus('NOT IN THE MIDDLE OF A FIGHT');
+      return;
+    }
+    if (!pilgrim.swapBuild()) {
+      this.audio.ui();
+      this.showPlayerStatus('BACKPACK FULL');
+      return;
+    }
+    this.audio.pickup(1);
+    this.showPlayerStatus(`BUILD ${pilgrim.activeBuild === 0 ? 'A' : 'B'} · ${FAMILY[pilgrim.family].name.toUpperCase()}`);
+    this.onBuildChanged();
   }
 
   protected useItem(uid: string): void {

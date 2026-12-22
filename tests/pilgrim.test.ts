@@ -18,7 +18,7 @@ describe('Pilgrim stats and saves', () => {
     expect(restored.litShrines.sun).toBe(true);
     expect(restored.bossDefeated).toBe(true);
     expect(restored.autoEquip).toBe(false);
-    expect(restored.equipped.staff?.id).toBe(pilgrim.equipped.staff?.id);
+    expect(restored.equipped.weapon?.id).toBe(pilgrim.equipped.weapon?.id);
   });
 
   it('restores defaults from a sparse legacy save', () => {

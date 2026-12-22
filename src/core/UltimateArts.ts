@@ -148,7 +148,7 @@ export class UltimateArts extends ControlArts {
     const id = pilgrim.ultimate;
     if (!pilgrim.abilityUnlocked(id)) {
       this.audio.ui();
-      this.ui.showTutorial(`${SPELLS[id].name} sleeps in the Constellation. Press K to kindle it.`, 4200);
+      this.ui.showTutorial(this.lockMessage(id), 4200);
       return;
     }
     if (this.sanctum || this.requiem) {

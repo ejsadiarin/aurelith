@@ -91,7 +91,7 @@ export const HERO_CLASSES: Record<ClassId, HeroClassDefinition> = {
     basicColor: 0xffcf83,
     dashColor: 0xffc27a,
     traits: ['+45% vitality', '12% damage reduction', 'Cleaving melee basic', 'Shift dash closes gaps'],
-    startingSkills: ['well', 'mend'],
+    startingSkills: ['well', 'mend', 'cleave'],
   },
   ranger: {
     id: 'ranger',

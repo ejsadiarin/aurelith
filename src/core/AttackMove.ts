@@ -80,7 +80,7 @@ export class AttackMove extends EncounterDirector {
   }
 
   protected basicReach(): number {
-    return HERO_CLASSES[this.pilgrim?.classId ?? 'mage'].basicRange;
+    return this.pilgrim?.basicRange ?? HERO_CLASSES.mage.basicRange;
   }
 
   /**

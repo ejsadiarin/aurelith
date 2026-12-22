@@ -442,6 +442,9 @@ export class GameBase {
         this.setLoadoutSlot(slot, art);
       },
       onUltimate: (id) => this.setUltimateChoice(id),
+      onUnequip: (slot) => this.unequipItem(slot),
+      onSwapBuild: () => this.swapBuild(),
+      onArmoury: (key) => this.wearArmoury(key),
     });
     this.ui.attachMinimap(this.world.locations);
 
@@ -1088,6 +1091,18 @@ export class GameBase {
   }
   protected cancelCharge(): void {}
   protected cancelCleave(): void {}
+  protected cancelAim(): void {}
+  /* #80 builds: filled by EncounterDirector. */
+  protected unequipItem(slot: 'weapon' | 'offhand'): void {}
+  protected swapBuild(): void {}
+  protected wearArmoury(key: string): void {}
+
+  /** Why an art will not answer: not kindled yet, or not with what is worn (#80). */
+  protected lockMessage(spell: SpellId): string {
+    const name = SPELLS[spell].name;
+    const need = this.pilgrim?.kindled(spell) ? this.pilgrim.needFor(spell) : null;
+    return need ? `${name} — ${need.toLowerCase()}.` : `${name} sleeps in the Constellation. Press K to kindle it.`;
+  }
   protected clearTarget(): void {}
   protected groundAlongRay(ray: THREE.Ray): THREE.Vector3 | null { void ray; return null; }
 
