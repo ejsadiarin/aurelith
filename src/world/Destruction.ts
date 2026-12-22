@@ -1,6 +1,7 @@
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
 import { withRockGrain } from './rockGrain';
+import { leavesFor } from './foliage';
 import { PAL } from './palette';
 import type { Terrain } from './Terrain';
 import { DebrisField } from './Debris';
@@ -1037,6 +1038,10 @@ export class Destruction {
     mesh.receiveShadow = true;
     mesh.name = `destructible-${p.kind}-${p.seed}`;
     this.group.add(mesh);
+    if (p.kind === 'tree') {
+      const leaves = leavesFor(geometry, 60, p.seed);
+      if (leaves) mesh.add(leaves);
+    }
     mesh.updateMatrix();
     const solids = takeSolids(geometry, mesh.matrix);
 
