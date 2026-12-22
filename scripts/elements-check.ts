@@ -151,11 +151,12 @@ async function main(): Promise<void> {
       check(Boolean(lit.burning) && s1.patches >= 1 && (dot?.damage ?? 0) > 0, `Starfall: the dummy burns (${dot?.damage.toFixed(0)} so far on the meter), ${s1.cells} m² of ground burns`, `burn: ${JSON.stringify(lit)}, ${s1.patches} patches, meter ${JSON.stringify(dot)}`);
       await shot('burning');
       await run(`(async () => { __a.teleport(0, 27.5); __a.aim.cursor(0, 22); __a.castTidal(0); await __a.step(14); })()`);
-      await shot('steam');
       const s2 = await state();
       const after = await statusOf(id);
       const blind = await run<{ here: { steam: number; burning: number } }>('__a.elements.surfaces(0, 22.5)');
       check((s2.reactions.steam ?? 0) >= 2 && !after.burning && blind.here.steam > 0.5 && blind.here.burning < 0.3, `a Tidal form turns the fire on the dummy and on the ground to steam (cloud ${blind.here.steam.toFixed(2)})`, `steam: reactions ${JSON.stringify(s2.reactions)}, dummy ${JSON.stringify(after)}, ground ${JSON.stringify(blind.here)}`);
+      await step(60);
+      await shot('steam');
       await run(`__a.cast('moonfang', { target: { x: 0, z: 10 }, charge: 0.3 })`);
       await step(20);
       const cleared = await run<{ here: { steam: number } }>('__a.elements.surfaces(0, 22.5)');
@@ -307,8 +308,9 @@ async function main(): Promise<void> {
       const broken = (await walls())[0]?.standing ?? 0;
       const pieces = await run<number>('__a.slices.pieces().length');
       await step(1);
-      await shot('wall-broken');
       check(broken === 6 && pieces >= 3, `${bolts} bolts break one block into ${pieces} pieces`, `wall after ${bolts} bolts: ${broken} standing, ${pieces} pieces`);
+      await step(45);
+      await shot('wall-broken');
       // Through the gap.
       const hp2 = (await game()).player.hp;
       for (let i = 0; i < 4 && (await game()).player.hp >= hp2; i++) {
