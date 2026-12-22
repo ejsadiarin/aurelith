@@ -3,6 +3,7 @@ import { isChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { Pilgrim } from '../game/Pilgrim';
+import type { WeaponFamily } from '../game/builds';
 import type { ClassId, HeroId, SaveData, ShrineId, SpellId } from '../game/types';
 import type { QuestState } from '../ui/UI';
 import { getSeed } from './rng';
@@ -182,7 +183,7 @@ export class Game extends SettingsLayer {
   }
 
   protected startNewJourney(
-    classId: ClassId = 'mage',
+    start: ClassId | WeaponFamily = 'mage',
     heroId: HeroId = 'seraphine',
     sandbox = false,
   ): void {
@@ -190,7 +191,7 @@ export class Game extends SettingsLayer {
     Pilgrim.clearSave();
     this.ui.hideVictory();
     this.ui.hideDeath();
-    this.beginJourney(null, classId, heroId, sandbox);
+    this.beginJourney(null, start, heroId, sandbox);
   }
 
   protected continueJourney(): void {
@@ -207,7 +208,7 @@ export class Game extends SettingsLayer {
 
   protected beginJourney(
     save: SaveData | null,
-    classId: ClassId = 'mage',
+    start: ClassId | WeaponFamily = 'mage',
     heroId: HeroId = 'seraphine',
     sandbox = false,
   ): void {
@@ -217,7 +218,7 @@ export class Game extends SettingsLayer {
     this.world.setZone(this.trainingRun ? 'training' : 'valley');
     this.enemies.ambientEnabled = !this.trainingRun;
     document.body.classList.toggle('is-training', this.trainingRun);
-    this.pilgrim = new Pilgrim(save, classId, heroId, sandbox);
+    this.pilgrim = new Pilgrim(save, start, heroId, sandbox);
     this.pilgrim.muted = this.preferredMuted;
     this.mage.setHero(this.pilgrim.heroId);
     this.mage.setWeapon(this.pilgrim.family, this.pilgrim.equipped.offhand?.weight !== undefined);
@@ -449,6 +450,7 @@ export class Game extends SettingsLayer {
   /** Boot directly into gameplay from URL flags or the debug API. */
   startRun(options: {
     classId?: ClassId;
+    weapon?: WeaponFamily;
     hero?: HeroId;
     sandbox?: boolean;
     training?: boolean;
@@ -458,14 +460,14 @@ export class Game extends SettingsLayer {
     this.debugPendingSteps = 0;
     this.cameraOverride = null;
     if (options.training) {
-      this.startTraining({ classId: options.classId, hero: options.hero });
+      this.startTraining({ classId: options.classId, weapon: options.weapon, hero: options.hero });
       this.debugNeedsRender = true;
       return;
     }
     this.leaveTraining();
     this.beginJourney(
       null,
-      options.classId ?? 'mage',
+      options.weapon ?? options.classId ?? 'mage',
       options.hero ?? 'seraphine',
       Boolean(options.sandbox),
     );
@@ -555,7 +557,7 @@ export class Game extends SettingsLayer {
   ): boolean {
     if (!this.pilgrim || this.mode !== 'playing') return false;
     const spell = spellId as SpellId;
-    if (!(spell in SPELLS)) return false;
+    if (!(spell in SPELLS) || this.pilgrim.needFor(spell) !== null) return false;
     const target = options.target
       ? new THREE.Vector3(
           options.target.x,
@@ -612,7 +614,7 @@ export class Game extends SettingsLayer {
   }
 
   debugCastTidal(index: number): boolean {
-    if (!this.pilgrim || this.mode !== 'playing') return false;
+    if (!this.pilgrim || this.mode !== 'playing' || this.pilgrim.needFor('breath') !== null) return false;
     if (this.tidalTimer <= 0) {
       this.pilgrim.cooldowns.breath = 0;
       this.pilgrim.mana = this.pilgrim.stats.maxMana;

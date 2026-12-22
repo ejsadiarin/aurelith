@@ -94,7 +94,7 @@ export interface Item {
 /** #80: one of the two saved builds: worn item ids and the arts on the keys. */
 export interface SavedBuild {
   items: Record<ItemSlot, string | null>;
-  loadout: SpellId[];
+  loadout: (SpellId | null)[];
 }
 
 export interface ItemStats {
@@ -148,12 +148,12 @@ export interface SaveData {
   /** Terrain v2 (#18): replayable ground edits since the journey began. */
   world?: SavedWorld;
   /** #25 (save v6): the six art slots (keys 5–0), by art id. */
-  loadout?: SpellId[];
+  loadout?: (SpellId | null)[];
   /** #26: the equipped Ultimate (save v7). */
   ultimate?: SpellId;
   /** #80 (save v10): mastery XP per family, the last loadout per family, the two builds. */
   mastery?: Partial<Record<WeaponFamily, number>>;
-  familyLoadouts?: Partial<Record<WeaponFamily, SpellId[]>>;
+  familyLoadouts?: Partial<Record<WeaponFamily, (SpellId | null)[]>>;
   builds?: [SavedBuild | null, SavedBuild | null];
   activeBuild?: 0 | 1;
 }

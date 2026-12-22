@@ -1,3 +1,4 @@
+import { isWeaponFamily, type WeaponFamily } from './game/builds';
 import '@fontsource/cinzel/400.css';
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
@@ -46,6 +47,7 @@ interface BootFlags {
   play: boolean;
   training: boolean;
   classId: ClassId;
+  weapon?: WeaponFamily;
   hero: HeroId;
   sandbox: boolean;
 }
@@ -68,6 +70,7 @@ function parseFlags(): BootFlags {
     play: params.get('play') === '1' || training,
     training,
     classId,
+    weapon: isWeaponFamily(params.get('weapon')) ? (params.get('weapon') as WeaponFamily) : undefined,
     hero,
     sandbox: training || params.get('sandbox') === '1',
     options: {
@@ -122,6 +125,7 @@ async function boot(): Promise<void> {
       if (flags.play) {
         game.startRun({
           classId: flags.classId,
+          weapon: flags.weapon,
           hero: flags.hero,
           sandbox: flags.sandbox,
           training: flags.training,

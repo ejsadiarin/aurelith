@@ -740,7 +740,7 @@ export class InputController extends SkillShots {
   protected artForAction(action: string): LoadoutArt | null {
     const slot = slotOfAction(action);
     if (slot < 0) return null;
-    return this.pilgrim?.loadout[slot] ?? DEFAULT_LOADOUT[slot];
+    return this.pilgrim ? this.pilgrim.loadout[slot] : DEFAULT_LOADOUT[slot];
   }
 
   /**

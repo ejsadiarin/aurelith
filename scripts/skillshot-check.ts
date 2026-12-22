@@ -18,6 +18,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { launchChromium, closeBrowser, captureErrors, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface AimState {
   mode: string;
@@ -31,7 +32,7 @@ interface AimState {
   chase: { active: boolean; target: number | 'prop' | null; moving: boolean; reach: number; ring: boolean; inReach: boolean; lastEnd: string | null };
 }
 
-const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'purple', 'rasengan', 'thunder', 'ward', 'mend', 'breath'];
+const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'purple', 'rasengan', 'thunder', 'ward', 'mend'];
 const ARTS: Array<{ spell: string; code: string; kind: string }> = [
   // #57: the check slots these 7 skills on Q E R F Z X C (LOADOUT below); buffs on 1 2 3.
   { spell: 'starfall', code: 'KeyQ', kind: 'circle' },
@@ -99,7 +100,7 @@ async function main(): Promise<void> {
     // #57: this check's loadout (every keyed art in reach).
     await debug(page, `${JSON.stringify(LOADOUT)}.forEach((art, slot) => __a.loadout.set(slot, art))`);
     const slotted = await debug<string[]>(page, '__a.loadout.get()');
-    if (JSON.stringify(slotted) !== JSON.stringify(LOADOUT)) fail(`loadout set: ${slotted.join(',')}`);
+    if (JSON.stringify(slotted.slice(0, LOADOUT.length)) !== JSON.stringify(LOADOUT)) fail(`loadout set: ${slotted.join(',')}`);
     const hero = (await debug<{ x: number; z: number }>(page, '__a.state().player.pos'));
     // The Grounds camera looks down −z from behind the hero: aim ahead of it.
     const target = { x: hero.x + 5, z: hero.z - 11 };
@@ -111,6 +112,9 @@ async function main(): Promise<void> {
     if (mode0 !== 'click') fail(`default cast mode is ${mode0}, not click`);
     const failures: string[] = [];
     for (const art of ARTS) {
+      // #85: the held weapon decides: a staff for the spells, a katana for the breath.
+      await wield(page, art.spell);
+      if (art.spell === 'breath') await debug(page, "__a.loadout.set(9, 'breath')");
       // Fresh ground each art: rubble from the last cast would move the cursor ray.
       await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); })()`);
       // Rendered frames: the reset rebuilds terrain chunks on a per-frame budget,
@@ -166,6 +170,7 @@ async function main(): Promise<void> {
     else ok(`${ARTS.length} keyed arts (click-cast): the key arms the preview and never casts; left click casts at the preview; self arts fire on the key`);
 
     // ---- Zoltraak: hold left click to charge; the reach grows, the sniper runs 82 m ----
+    await wield(page, 'zoltraak');
     await debug(page, `__a.teleport(${hero.x}, ${hero.z})`);
     await cursor(target.x, target.z);
     await step(2);

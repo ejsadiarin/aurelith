@@ -5,6 +5,7 @@ import { INTRO_DURATION } from './GameSupport';
 import * as THREE from 'three';
 import { AssetShowcase } from '../training/AssetShowcase';
 import { ARENA } from '../world/TrainingArena';
+import type { WeaponFamily } from '../game/builds';
 import type { World } from '../world/World';
 import type { ClassId, HeroId, SpellId } from '../game/types';
 
@@ -45,13 +46,13 @@ export class TrainingMode extends InputController {
    * zone, straight into play (no intro), with the training panel open. The
    * main save is never read or written.
    */
-  startTraining(options: { classId?: ClassId; hero?: HeroId } = {}): void {
-    const classId = options.classId ?? this.pilgrim?.classId ?? 'mage';
+  startTraining(options: { classId?: ClassId; weapon?: WeaponFamily; hero?: HeroId } = {}): void {
+    const start = options.weapon ?? options.classId ?? this.pilgrim?.family ?? 'staff';
     const hero = options.hero ?? this.pilgrim?.heroId ?? 'seraphine';
     this.trainingRun = true;
     this.ui.hideVictory();
     this.ui.hideDeath();
-    this.beginJourney(null, classId, hero, true);
+    this.beginJourney(null, start, hero, true);
     this.mode = 'playing';
     this.introTime = INTRO_DURATION;
     this.ui.enterGame();
@@ -125,8 +126,10 @@ export class TrainingMode extends InputController {
         this.audio.init();
         this.audio.cue(cue, { part: 'both', at: this.playerPos });
       },
-      setClass: (classId) => this.startTraining({ classId }),
-      currentClass: () => this.pilgrim?.classId ?? 'mage',
+      wield: (family) => {
+        this.wieldWeapon(family);
+      },
+      currentWeapon: () => this.pilgrim?.family ?? 'staff',
       currentLoadout: () => this.pilgrim?.loadout ?? [],
       exit: () => this.returnToTitle(),
     });

@@ -1,4 +1,5 @@
-import { DEFAULT_LOADOUT, slotActionFor, type UltimateId } from '../game/loadout';
+import type { WeaponFamily } from '../game/builds';
+import { defaultLoadout, slotActionFor, type UltimateId } from '../game/loadout';
 import type { ChargeSpell } from '../game/aimShapes';
 import { CUE_IDS, footSurface } from '../audio/cues';
 import { stereoSide } from '../audio/spatial';
@@ -408,9 +409,9 @@ export class GameBase {
 
     this.ui = new UI({
       // Title buttons are user gestures: enter immersive fullscreen there (#32).
-      onClassChosen: (classId, heroId, sandbox) => {
+      onWeaponChosen: (weapon, heroId, sandbox) => {
         this.enterImmersive();
-        this.startNewJourney(classId, heroId, sandbox);
+        this.startNewJourney(weapon, heroId, sandbox);
       },
       onContinue: () => {
         this.enterImmersive();
@@ -442,6 +443,9 @@ export class GameBase {
         this.setLoadoutSlot(slot, art);
       },
       onUltimate: (id) => this.setUltimateChoice(id),
+      onWield: (family) => {
+        this.wieldWeapon(family);
+      },
       onUnequip: (slot) => this.unequipItem(slot),
       onSwapBuild: () => this.swapBuild(),
       onArmoury: (key) => this.wearArmoury(key),
@@ -614,7 +618,9 @@ export class GameBase {
     this.preferredMuted = this.settings.get().audio.muted || Boolean(this.options.muted);
     if (save) {
       if (save.heroId === 'seraphine' || save.heroId === 'elian') this.mage.setHero(save.heroId);
-      if (save.classId) this.mage.setClass(save.classId);
+      const held = save.equipped?.weapon?.family;
+      if (held) this.mage.setWeapon(held, save.equipped?.offhand?.weight !== undefined);
+      else if (save.classId) this.mage.setClass(save.classId);
     }
     this.ui.showTitle(Pilgrim.hasSave(), save);
     this.ui.setMuted(this.preferredMuted);
@@ -1008,16 +1014,16 @@ export class GameBase {
   }
 
   /* Integration points implemented by later subsystem layers. */
-  protected startNewJourney(classId?: ClassId, heroId?: HeroId, sandbox?: boolean): void {}
+  protected startNewJourney(start?: ClassId | WeaponFamily, heroId?: HeroId, sandbox?: boolean): void {}
   protected continueJourney(): void {}
   protected beginJourney(
     save: SaveData | null,
-    classId?: ClassId,
+    start?: ClassId | WeaponFamily,
     heroId?: HeroId,
     sandbox?: boolean,
   ): void {
     void save;
-    void classId;
+    void start;
     void heroId;
     void sandbox;
   }
@@ -1037,7 +1043,7 @@ export class GameBase {
     void index;
     return false;
   }
-  startTraining(options: { classId?: ClassId; hero?: HeroId } = {}): void {
+  startTraining(options: { classId?: ClassId; weapon?: WeaponFamily; hero?: HeroId } = {}): void {
     void options;
   }
   protected toggleTrainingPanel(): void {}
@@ -1094,6 +1100,7 @@ export class GameBase {
   protected cancelAim(): void {}
   /* #80 builds: filled by EncounterDirector. */
   protected unequipItem(slot: 'weapon' | 'offhand'): void {}
+  protected wieldWeapon(family: WeaponFamily): boolean { void family; return false; }
   protected swapBuild(): void {}
   protected wearArmoury(key: string): void {}
 
@@ -1143,7 +1150,7 @@ export class GameBase {
   /** #14 Hollow roster: AI phases, tokens, feet, death FX, the kit. */
   /** #25: the art loadout (`__aurelith.loadout`). */
   debugLoadout(): {
-    get: () => string[];
+    get: () => Array<string | null>;
     set: (slot: number, art: string) => boolean;
     reset: () => void;
     open: () => void;
@@ -1152,7 +1159,12 @@ export class GameBase {
       get: () => [...(this.pilgrim?.loadout ?? [])],
       set: (slot, art) => this.setLoadoutSlot(slot, art as SpellId),
       reset: () => {
-        DEFAULT_LOADOUT.forEach((art, slot) => this.setLoadoutSlot(slot, art));
+        const pilgrim = this.pilgrim;
+        if (!pilgrim) return;
+        this.cancelCharge();
+        pilgrim.loadout = defaultLoadout(pilgrim.family);
+        this.ui.setLoadout(pilgrim.loadout);
+        this.save();
       },
       open: () => {
         this.ui.togglePanel('skills');

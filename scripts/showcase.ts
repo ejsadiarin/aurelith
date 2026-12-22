@@ -11,6 +11,7 @@ import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { holding } from './lib/wield';
 
 interface Scene {
   id: string;
@@ -28,7 +29,7 @@ interface Scene {
 const side: Scene['cam'] = [[11, 5, 31], [0, 1.3, 23]];
 const wide: Scene['cam'] = [[15, 7, 34], [0, 1.5, 21]];
 const close: Scene['cam'] = [[4.2, 2.1, 27.2], [0, 1.1, 30]];
-const cast = (id: string, z = 20, charge = 0.3, x = 0): string => `__a.cast('${id}', { target: { x: ${x}, z: ${z} }, charge: ${charge} })`;
+const cast = (id: string, z = 20, charge = 0.3, x = 0): string => `${holding(id)}; __a.cast('${id}', { target: { x: ${x}, z: ${z} }, charge: ${charge} })`;
 const dummies = (...at: Array<[number, number]>): string => at.map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join(';');
 const key = (code: string, down: boolean): string => `window.dispatchEvent(new KeyboardEvent('key${down ? 'down' : 'up'}', { code: '${code}', key: '${code.replace('Key', '').toLowerCase()}', bubbles: true }))`;
 
@@ -41,14 +42,14 @@ const REELS: Record<string, Scene[]> = {
     { id: 'rasengan', caption: 'Rasengan', setup: dummies([0, 19]), beats: [[0.3, cast('rasengan', 19, 1)]], seconds: 3, cam: wide },
     { id: 'purple', caption: 'Hollow Purple', setup: dummies([0, 14]), beats: [[0.3, cast('purple', 12)]], seconds: 3.6, cam: wide },
     { id: 'moonfang', caption: 'Moonfang Crescent', setup: dummies([0, 18]), beats: [[0.3, cast('moonfang', 12, 0.6)]], seconds: 2.6, cam: side },
-    { id: 'tidal', caption: 'Tidal Breathing · three water forms', setup: dummies([0, 26], [2.5, 25]), beats: [[0.3, '__a.castTidal(3)'], [2.2, '__a.castTidal(6)'], [4.1, '__a.castTidal(9)']], seconds: 6.2, cam: side },
+    { id: 'tidal', caption: 'Tidal Breathing · three water forms', setup: dummies([0, 26], [2.5, 25]), beats: [[0.3, `${holding('breath')}; __a.castTidal(3)`], [2.2, '__a.castTidal(6)'], [4.1, '__a.castTidal(9)']], seconds: 6.2, cam: side },
     { id: 'dawnbringer', caption: 'Dawnbringer Sphere', setup: dummies([0, 14]), beats: [[0.3, cast('dawnbringer', 12, 1)]], seconds: 6.5, cam: [[22, 11, 38], [0, 4, 16]] },
   ],
   interactions: [
-    { id: 'steam', caption: 'Fire + water = steam · the cloud hides you', setup: dummies([0, 22]), beats: [[0.3, cast('starfall', 22, 0.4)], [2.6, '__a.teleport(0, 27.5); __a.castTidal(0)']], seconds: 5.6, cam: side },
+    { id: 'steam', caption: 'Fire + water = steam · the cloud hides you', setup: dummies([0, 22]), beats: [[0.3, cast('starfall', 22, 0.4)], [2.6, `${holding('breath')}; __a.teleport(0, 27.5); __a.castTidal(0)`]], seconds: 5.6, cam: side },
     { id: 'wind', caption: 'Wind clears the steam', setup: `${dummies([0, 22])}; __a.elements.paint('solar', 0, 22, 3); __a.step(20); __a.elements.paint('tide', 0, 22, 3.4)`, beats: [[1.2, cast('moonfang', 10)]], seconds: 3.4, cam: side },
     { id: 'wildfire', caption: 'Fire + wind = the fire spreads to the next target', setup: `const d = __a.training.spawn('sentinel', 0, 22); __a.training.spawn('sentinel', 4.6, 22); __a.elements.paint('solar', 0, 22, 2.5); __a.elements.status(d[0], 'burning')`, beats: [[0.8, cast('rasengan', 22, 0.2)]], seconds: 3.6, cam: side },
-    { id: 'freeze', caption: 'Water + frost = frozen solid · a heavy blow shatters it', setup: `const d = __a.training.spawn('sentinel', 0, 23); __a.elements.paint('tide', 0, 25, 6); __a.elements.status(d[0], 'soaked')`, beats: [[0.6, cast('nova', 26)], [2.9, "__a.cast('cleave', { path: [{ x: -4, z: 23 }, { x: 4, z: 23 }] })"]], seconds: 4.8, cam: [[8, 4.5, 15], [0, 1.2, 24]] },
+    { id: 'freeze', caption: 'Water + frost = frozen solid · a heavy blow shatters it', setup: `const d = __a.training.spawn('sentinel', 0, 23); __a.elements.paint('tide', 0, 25, 6); __a.elements.status(d[0], 'soaked')`, beats: [[0.6, cast('nova', 26)], [2.9, `${holding('cleave')}; __a.cast('cleave', { path: [{ x: -4, z: 23 }, { x: 4, z: 23 }] })`]], seconds: 4.8, cam: [[8, 4.5, 15], [0, 1.2, 24]] },
     { id: 'conduct', caption: 'Water + lightning = it arcs between everyone standing wet', setup: `${dummies([0, 21], [3.4, 20], [-3.4, 20])}; __a.elements.paint('tide', 0, 20.5, 5.5)`, beats: [[0.8, cast('thunder', 21)]], seconds: 3.2, cam: side },
     { id: 'melt', caption: 'Fire melts ice back to water', setup: `__a.elements.paint('tide', 0, 22, 3.5); __a.elements.paint('frost', 0, 22, 3.5)`, beats: [[0.8, cast('starfall', 22, 0.4)]], seconds: 4, cam: side },
     { id: 'wall', caption: 'Bastion · a raised wall stops an archer’s bolts', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 17)`, beats: [[0.3, '__a.elements.cover(0, 25, 0, -1)'], [1, "__a.hollow.force(globalThis.__archer, 'windup')"], [3, "__a.hollow.force(globalThis.__archer, 'windup')"]], seconds: 5, cam: side },
@@ -72,7 +73,7 @@ REELS.equipment = [
   { id: 'staff', caption: 'Staff + solar raiment · fire spells', setup: `${wear('weapon:staff', 'robe:light:solar')}; ${dummies([0, 21])}`, beats: [[0.4, "__a.cast('bolt')"], [1.3, cast('starfall', 21, 0.6)]], seconds: 4, cam: side },
   { id: 'longsword', caption: 'Same character, longsword + shield · blade combo', setup: `${wear('weapon:longsword', 'offhand:shield', 'robe:heavy:none')}; ${dummies([0, 28])}`, beats: bolts, seconds: 3.4, cam: [[6, 2.6, 24], [0, 1.2, 29]] },
   { id: 'katana', caption: 'Katana · Moonfang needs a blade', setup: `${wear('weapon:katana', 'robe:medium:none')}; ${dummies([0, 20])}`, beats: [[0.5, cast('moonfang', 12, 0.6)]], seconds: 2.8, cam: side },
-  { id: 'tidal', caption: 'Katana · Tidal Breathing', setup: `${wear('weapon:katana')}; ${dummies([0, 26])}`, beats: [[0.4, '__a.castTidal(3)'], [2.2, '__a.castTidal(6)']], seconds: 4.2, cam: side },
+  { id: 'tidal', caption: 'Katana · Tidal Breathing', setup: `${wear('weapon:katana')}; ${dummies([0, 26])}`, beats: [[0.4, `${holding('breath')}; __a.castTidal(3)`], [2.2, '__a.castTidal(6)']], seconds: 4.2, cam: side },
   { id: 'greataxe', caption: 'Greataxe · slow and heavy (own animations and model come with #83)', setup: `${wear('weapon:greataxe', 'robe:heavy:none')}; ${dummies([0, 28])}`, beats: [[0.4, "__a.cast('bolt')"], [1.4, "__a.cast('bolt')"], [2.4, "__a.cast('bolt')"]], seconds: 3.6, cam: [[6, 2.6, 24], [0, 1.2, 29]] },
   { id: 'runehands', caption: 'Bare hands · Runehands cast without a weapon', setup: `${wear('robe:light:frost')}; __a.builds.unequip('weapon'); ${dummies([0, 26])}`, beats: [[0.4, "__a.cast('bolt')"], [1.3, cast('nova', 26)]], seconds: 3.8, cam: side },
   { id: 'bow', caption: 'Bow · the support weapon', setup: `${wear('weapon:bow', 'robe:light:none')}; ${dummies([0, 22])}`, beats: bolts, seconds: 3.2, cam: side },

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ART_REQUIREMENT, FAMILY, WEAPON_FAMILIES, attunementOf, canSwapBuild, canUse, focusMultiplier, focusOf,
-  masteryLevel, masteryXpFor,
+  ART_REQUIREMENT, FAMILY, WEAPON_FAMILIES, attunementOf, canSwapBuild, canUse, focusMultiplier, focusOf, SCHOOLS,
+  masteryLevel, masteryXpFor, weaponAllows, WEAPON_INFO,
 } from '../src/game/builds';
 import { HERO_CLASSES } from '../src/game/classes';
 import { ARMOURY, SPELLS, armouryItem, createItem } from '../src/game/content';
 import { BAG_CAPACITY } from '../src/game/inventory';
-import { DEFAULT_LOADOUT, LOADOUT_ARTS } from '../src/game/loadout';
+import { DEFAULT_LOADOUT, LOADOUT_SIZE, defaultLoadout, fitsSlot, sanitizeLoadout } from '../src/game/loadout';
 import { Pilgrim, SAVE_VERSION, migrateSave } from '../src/game/Pilgrim';
 import type { ClassId, Item, SaveData, SpellId } from '../src/game/types';
 
@@ -52,6 +52,10 @@ describe('builds (#80)', () => {
     expect(canUse('nova', { family: 'staff', attunement: ['solar'] })).toEqual({ ok: false, need: 'Needs Frost attunement' });
     expect(canUse('nova', { family: 'runehands', attunement: ['frost'] })).toEqual({ ok: true });
     expect(canUse('nova', { family: 'longsword', attunement: ['frost'] }).ok).toBe(false);
+    // #85: the bow has its shot and nothing else.
+    for (const art of Object.keys(ART_REQUIREMENT) as SpellId[]) {
+      expect(canUse(art, { family: 'bow', attunement: [...SCHOOLS] }).ok, art).toBe(ART_REQUIREMENT[art].kind === 'free');
+    }
     for (const family of WEAPON_FAMILIES) expect(canUse('step', { family, attunement: [] }).ok).toBe(true);
   });
 
@@ -140,14 +144,99 @@ describe('builds (#80)', () => {
     expect([restored.family, restored.classId, restored.equipped.weapon]).toEqual(['runehands', 'mage', null]);
   });
 
-  it('the sandbox locks nothing', () => {
-    const p = new Pilgrim(null, 'ranger', 'seraphine', true);
+  it('the sandbox unlocks everything, but the held weapon decides the arts (#85)', () => {
+    const p = new Pilgrim(null, 'staff', 'seraphine', true);
     for (const entry of ARMOURY) expect(armouryItem(entry.key), entry.key).not.toBeNull();
-    p.wearArmoury('weapon:greataxe');
-    p.unequip('weapon');
     expect(p.masteryLevel('katana')).toBe(20);
-    for (const art of LOADOUT_ARTS) expect(p.abilityUnlocked(art), art).toBe(true);
-    for (const art of LOADOUT_ARTS) expect(p.setLoadoutSlot(art === 'ward' || art === 'mend' || art === 'breath' || art === 'corona' ? 7 : 0, art)).toBe(true);
+    expect(p.ownedFamilies()).toEqual(WEAPON_FAMILIES);
+    for (const art of ['breath', 'cleave', 'moonfang', 'hundredfold', 'corona', 'requiem'] as const) {
+      expect(p.abilityUnlocked(art), art).toBe(false);
+      expect(p.needFor(art)).toBe('Needs a blade');
+    }
+    expect(p.setLoadoutSlot(0, 'cleave')).toBe(false);
+    // Every school counts as attuned, whatever is worn.
+    p.wearArmoury('robe:light:none');
+    for (const art of ['nova', 'purple', 'starfall', 'sanctum'] as const) expect(p.abilityUnlocked(art), art).toBe(true);
+    expect(p.wield('katana')).toBe(true);
+    for (const art of ['breath', 'cleave', 'moonfang', 'requiem'] as const) expect(p.abilityUnlocked(art), art).toBe(true);
+    for (const art of ['nova', 'purple', 'ward', 'sanctum'] as const) expect(p.abilityUnlocked(art), art).toBe(false);
+    expect(p.setLoadoutSlot(0, 'purple')).toBe(false);
+    expect(p.wield('runehands')).toBe(true);
+    expect([p.family, p.equipped.weapon, p.abilityUnlocked('nova'), p.abilityUnlocked('cleave')]).toEqual(['runehands', null, true, false]);
+    expect(p.wield('longsword')).toBe(true);
+    expect(p.equipped.offhand?.weight).toBeDefined();
+  });
+
+  it('every weapon but the bow starts with usable arts on its keys and its own ultimate (#85)', () => {
+    for (const family of WEAPON_FAMILIES) {
+      for (const p of [new Pilgrim(null, family), new Pilgrim(null, family, 'seraphine', true)]) {
+        expect(p.family).toBe(family);
+        expect(p.loadout).toEqual(defaultLoadout(family));
+        expect(p.loadout).toHaveLength(LOADOUT_SIZE);
+        const held = p.loadout.filter((art) => art !== null);
+        if (family === 'bow') expect(held).toEqual([]);
+        else expect(held.length, family).toBeGreaterThanOrEqual(4);
+        held.forEach((art) => expect(weaponAllows(art, family), `${family} ${art}`).toBe(true));
+        p.loadout.forEach((art, i) => art && expect(fitsSlot(art, i)).toBe(true));
+        expect(weaponAllows(p.ultimate, family), `${family} ultimate`).toBe(family !== 'bow');
+        for (const art of WEAPON_INFO[family].opens) expect(weaponAllows(art, family), `${family} offers ${art}`).toBe(true);
+      }
+      // A new journey can cast something at once.
+      const p = new Pilgrim(null, family);
+      expect(p.loadout.some((art) => art && p.abilityUnlocked(art)), family).toBe(family !== 'bow');
+    }
+    expect(new Pilgrim(null, 'runehands').equipped.weapon).toBeNull();
+    expect(new Pilgrim(null, 'longsword').equipped.offhand).not.toBeNull();
+    expect(new Pilgrim(null, 'twinblades').equipped.offhand).toBeNull();
+  });
+
+  it('empty slots survive save and load; each weapon remembers its own bar (#85)', () => {
+    const p = new Pilgrim(null, 'katana', 'seraphine', true);
+    expect(p.loadout.filter((art) => art === null).length).toBeGreaterThan(0);
+    const katana = [...p.loadout];
+    expect(new Pilgrim(p.toSave()).loadout).toEqual(katana);
+    expect(sanitizeLoadout(katana)).toEqual(katana);
+    p.wield('staff');
+    expect([p.loadout, p.ultimate]).toEqual([defaultLoadout('staff'), 'sanctum']);
+    expect(p.setLoadoutSlot(0, 'gravity')).toBe(true);
+    p.wield('katana');
+    expect([p.loadout, p.ultimate]).toEqual([katana, 'requiem']);
+    p.wield('staff');
+    expect(p.loadout[0]).toBe('gravity');
+  });
+
+  it('every journey carries a common bow as a second weapon (#85)', () => {
+    for (const family of WEAPON_FAMILIES) {
+      const p = new Pilgrim(null, family);
+      const bows = p.bag.filter((e) => e.kind === 'gear' && e.item.family === 'bow');
+      expect(bows, family).toHaveLength(family === 'bow' ? 0 : 1);
+      if (family === 'bow') continue;
+      expect(p.equipped.weapon?.family ?? 'runehands').toBe(family);
+      expect(p.wield('bow')).toBe(true);
+      expect([p.equipped.weapon?.rarity, p.loadout.every((art) => art === null)]).toEqual(['common', true]);
+    }
+  });
+
+  it('an older bow save keeps its arts for the weapon packed beside it (#85)', () => {
+    const skills = ['mend', 'breath', 'cleave'];
+    const p = new Pilgrim(migrateSave(oldSave('ranger', 9, skills)));
+    expect([p.family, p.loadout]).toEqual(['bow', [...DEFAULT_LOADOUT]]);
+    expect(p.builds[1]?.items.weapon).toBe('spare-wand');
+    expect(p.wield('wand')).toBe(true);
+    expect(p.loadout).toEqual([...DEFAULT_LOADOUT]);
+    expect(p.abilityUnlocked('nova')).toBe(true);
+  });
+
+  it('a journey takes up only weapons it carries (#85)', () => {
+    const p = new Pilgrim(null, 'katana');
+    p.autoEquip = false;
+    expect(p.ownedFamilies()).toEqual(['katana', 'runehands', 'bow']);
+    expect(p.wield('staff')).toBe(false);
+    p.addItem({ ...createItem({ slot: 'weapon', family: 'staff' }), mastery: 1 });
+    expect(p.ownedFamilies()).toEqual(['katana', 'staff', 'runehands', 'bow']);
+    expect(p.wield('staff')).toBe(true);
+    expect(p.family).toBe('staff');
+    expect(p.wield('katana')).toBe(true);
   });
 
   it('migrates every older version without losing anything', () => {
@@ -166,7 +255,7 @@ describe('builds (#80)', () => {
         expect(p.bag.some((e) => e.kind === 'gear' && e.item.id === 'bag-staff')).toBe(true);
         expect(p.bag.some((e) => e.kind === 'consumable' && e.count === 2)).toBe(true);
         // Every kindled, slotted art can be used by one of the two builds.
-        const kindled = old.loadout!.filter((a) => p.kindled(a));
+        const kindled = old.loadout!.flatMap((a) => (a && p.kindled(a) ? [a] : []));
         const usable = new Set(kindled.filter((a) => p.needFor(a) === null));
         const spareBlade = p.bag.some((e) => e.kind === 'gear' && e.item.id === 'spare-longsword');
         if (p.builds[1]) {

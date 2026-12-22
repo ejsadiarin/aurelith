@@ -5,8 +5,8 @@ import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS } from '../game/loadou
 const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
-import { HERO_CLASSES } from '../game/classes';
-import type { ClassId, SpellId } from '../game/types';
+import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, hasArts, weaponAllows, type WeaponFamily } from '../game/builds';
+import type { SpellId } from '../game/types';
 import type { TrainingSnapshot } from './TrainingStats';
 
 export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies';
@@ -35,7 +35,7 @@ export interface TrainingPanelCallbacks {
   setLoadoutSlot: (slot: number, art: string) => void;
   /** #17: play an audio cue (release + impact) for the audition fold. */
   audition: (cue: string) => void;
-  setClass: (classId: ClassId) => void;
+  wield: (family: WeaponFamily) => void;
   exit: () => void;
   collapsedChanged: (collapsed: boolean) => void;
 }
@@ -92,7 +92,7 @@ export class TrainingPanel {
   private readonly countEl: HTMLElement;
   private readonly toggles = new Map<TrainingToggle, HTMLButtonElement>();
   private readonly scales = new Map<number, HTMLButtonElement>();
-  private readonly classButtons = new Map<ClassId, HTMLButtonElement>();
+  private readonly weaponButtons = new Map<WeaponFamily, HTMLButtonElement>();
   private lastLogKey = '';
 
   constructor(private readonly callbacks: TrainingPanelCallbacks) {
@@ -146,15 +146,13 @@ export class TrainingPanel {
             ).join('')}
           </div>
         </section>
-        <section class="tp-row tp-inline">
-          <h4>Path</h4>
-          <div class="tp-seg">
-            ${(Object.keys(HERO_CLASSES) as ClassId[])
-              .map(
-                (id) =>
-                  `<button type="button" class="tp-seg-btn" data-class="${id}" title="Restart as ${HERO_CLASSES[id].name}">${HERO_CLASSES[id].name}</button>`,
-              )
-              .join('')}
+        <section class="tp-row">
+          <h4>Weapon</h4>
+          <div class="tp-weapons">
+            ${WEAPON_FAMILIES.map(
+              (family) =>
+                `<button type="button" class="tp-seg-btn tp-weapon" data-weapon="${family}" title="${FAMILY[family].name}: ${WEAPON_INFO[family].line}" aria-label="${FAMILY[family].name}" aria-pressed="false">${svg(`<use href="#${WEAPON_INFO[family].icon}"/>`)}</button>`,
+            ).join('')}
           </div>
         </section>
         <div class="tp-actions">
@@ -192,7 +190,7 @@ export class TrainingPanel {
           <div class="tp-loadout">
             ${SLOT_ACTIONS.map((_, slot) => {
               const pool = slot < SKILL_SLOTS ? SKILL_ARTS : BUFF_ARTS;
-              return `<label class="tp-loadout-row"><span>${TP_SLOT_KEYS[slot]}</span><select data-loadout-slot="${slot}">${pool.map((art) => `<option value="${art}">${SPELLS[art].name}</option>`).join('')}</select></label>`;
+              return `<label class="tp-loadout-row"><span>${TP_SLOT_KEYS[slot]}</span><select data-loadout-slot="${slot}"><option value="" disabled>Empty</option>${pool.map((art) => `<option value="${art}">${SPELLS[art].name}</option>`).join('')}</select></label>`;
             }).join('')}
           </div>
         </details>
@@ -222,8 +220,8 @@ export class TrainingPanel {
     root.querySelectorAll<HTMLButtonElement>('[data-scale]').forEach((button) => {
       this.scales.set(Number(button.dataset.scale), button);
     });
-    root.querySelectorAll<HTMLButtonElement>('[data-class]').forEach((button) => {
-      this.classButtons.set(button.dataset.class as ClassId, button);
+    root.querySelectorAll<HTMLButtonElement>('[data-weapon]').forEach((button) => {
+      this.weaponButtons.set(button.dataset.weapon as WeaponFamily, button);
     });
     root.addEventListener('click', this.onClick);
     root.addEventListener('change', (event) => {
@@ -244,7 +242,7 @@ export class TrainingPanel {
     const target = (event.target as HTMLElement).closest<HTMLElement>('button');
     if (!target || !this.root.contains(target)) return;
     const { spawn, toggle, scale, act, cast, prefab, cue } = target.dataset;
-    const classId = target.dataset.class as ClassId | undefined;
+    const weapon = target.dataset.weapon as WeaponFamily | undefined;
     if (spawn) this.callbacks.spawn(spawn as DummyType);
     else if (prefab) this.callbacks.spawnPrefab(prefab as 'cottage' | 'tower' | 'trees');
     else if (toggle) {
@@ -256,7 +254,7 @@ export class TrainingPanel {
       this.callbacks.setTimeScale(Number(scale));
     } else if (cast) this.callbacks.cast(cast);
     else if (cue) this.callbacks.audition(cue);
-    else if (classId) this.callbacks.setClass(classId);
+    else if (weapon) this.callbacks.wield(weapon);
     else if (act === 'clear') this.callbacks.clearDummies();
     else if (act === 'reset-world') this.callbacks.resetWorld();
     else if (act === 'reset-stats') this.callbacks.resetStats();
@@ -270,10 +268,10 @@ export class TrainingPanel {
   };
 
   /** Reflect the current loadout in the picker. */
-  setLoadout(loadout: readonly string[]): void {
+  setLoadout(loadout: ReadonlyArray<string | null>): void {
     this.root.querySelectorAll<HTMLSelectElement>('select[data-loadout-slot]').forEach((select) => {
-      const art = loadout[Number(select.dataset.loadoutSlot)];
-      if (art && select.value !== art) select.value = art;
+      const art = loadout[Number(select.dataset.loadoutSlot)] ?? '';
+      if (select.value !== art) select.value = art;
     });
   }
 
@@ -300,8 +298,20 @@ export class TrainingPanel {
     }
   }
 
-  setClass(classId: ClassId): void {
-    for (const [id, button] of this.classButtons) button.setAttribute('aria-pressed', String(id === classId));
+  /** #85: mark the held weapon and offer only what it can do. */
+  setWeapon(held: WeaponFamily): void {
+    for (const [family, button] of this.weaponButtons) button.setAttribute('aria-pressed', String(family === held));
+    this.root.querySelector<HTMLElement>('[data-fold="loadout"]')?.toggleAttribute('hidden', !hasArts(held));
+    this.root.querySelectorAll<HTMLOptionElement>('select[data-loadout-slot] option').forEach((option) => {
+      if (!option.value) return;
+      const allowed = weaponAllows(option.value as SpellId, held);
+      option.disabled = !allowed;
+      option.hidden = !allowed;
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-cast]').forEach((button) => {
+      const cast = button.dataset.cast ?? '';
+      button.disabled = !weaponAllows(cast.startsWith('tidal:') ? 'breath' : (cast as SpellId), held);
+    });
   }
 
   render(snapshot: TrainingSnapshot, dummies: number): void {

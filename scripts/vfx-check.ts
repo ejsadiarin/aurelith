@@ -14,6 +14,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface Stats { kit: { active: number; spawned: number; stolen: number; perKind: Record<string, number> }; matter: { active: number; spawned: number }; geometries: number; textures: number; programs: number; materials: number; objects: number }
 
@@ -44,6 +45,8 @@ const ARTS: [string, string, number?][] = [
   ['Tidal III', `__a.castTidal(3)`],
   ['Tidal dragon', `__a.castTidal(6)`],
 ];
+/** #85: the art a cast expression needs in hand. */
+const artOf = (cast: string): string => (cast.includes('castTidal') ? 'breath' : /cast\('(\w+)'/.exec(cast)![1]);
 const BEATS = ['anticipation', 'release', 'impact', 'dissipation'];
 
 const preview = await startPreview(4196);
@@ -75,6 +78,7 @@ try {
       const drawn = (s: Stats): number => s.kit.spawned + s.matter.spawned;
       const start = await stats();
       const before = drawn(start);
+      await wield(page, artOf(cast));
       await debug(page, cast);
       const row: Buffer[] = [];
       // Anticipation: a few frames into the windup (or the first kit frame).
@@ -125,13 +129,16 @@ try {
     // Lazily grown pools (meteors, beams, flashes) reach their caps at the
     // same cadence first; after that nothing may grow.
     for (const [, cast] of ARTS) {
+      await wield(page, artOf(cast));
       await debug(page, `(async () => { for (let i = 0; i < 25; i++) { __a.teleport(0, 30); ${cast}; await __a.step(i % 10 === 9 ? 2 : 6, { render: i % 10 === 9 }); } await __a.step(60); })()`);
     }
+    await wield(page, 'starfall');
     await debug(page, `(async () => { await __a.step(300); __a.training.reset(); __a.teleport(0, 30); await __a.step(30); })()`);
     const a = await stats();
     const censusA = await debug<Record<string, number>>(page, '__a.vfx.census()');
     // 100 casts of each art; every 10th cast renders, the rest simulate.
     for (const [label, cast] of ARTS) {
+      await wield(page, artOf(cast));
       await debug(page, `(async () => {
         for (let i = 0; i < 100; i++) {
           __a.teleport(0, 30); ${cast};
@@ -141,6 +148,7 @@ try {
       })()`);
       console.log(`     100× ${label}`);
     }
+    await wield(page, 'starfall');
     await debug(page, `(async () => { await __a.step(300); __a.training.reset(); __a.teleport(0, 30); await __a.step(30); })()`);
     const b = await stats();
     const line = `geometries ${a.geometries}→${b.geometries}, textures ${a.textures}→${b.textures}, programs ${a.programs}→${b.programs}, scene materials ${a.materials}→${b.materials}, objects ${a.objects}→${b.objects}; kit layers ${b.kit.spawned - a.kit.spawned} (stolen ${b.kit.stolen - a.kit.stolen})`;
@@ -176,6 +184,7 @@ try {
     const t0 = Date.now();
     while (Date.now() - t0 < 6500) {
       const cast = WAVE[i % WAVE.length];
+      await wield(page, artOf(cast));
       await debug(page, `(() => { __a.teleport(0, 30); ${cast}; })()`);
       i++;
       await page.waitForTimeout(280);

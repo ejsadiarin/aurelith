@@ -1,24 +1,29 @@
 /**
- * Builds check (#80), production preview, real keys:
+ * Builds check (#80, #85), production preview, real keys and clicks:
  *  - a v9 save written to localStorage loads through Continue with nothing lost
- *  - `?class=` puts on the three starting outfits
+ *  - the start screen offers eight weapons (every journey carries a bow; it has only its shot); `?weapon=`, `?class=` and `__a.start` pick one
+ *  - no class or path wording in the title, start screen, HUD, journal, Training panel, loadout or backpack
  *  - landed hits earn mastery, a one-school robe focuses, each family keeps its arts
  *  - H swaps two builds, but not within 5 s of a fight; a full bag refuses two hands
- *  - the Training Grounds, like the sandbox, lock nothing
- *  - outside the sandbox a blade art is refused with a staff and a frost spell
- *    without frost; a longsword unlocks the blade art
+ *  - the held weapon decides the arts in a journey, the sandbox and the Training Grounds: a staff
+ *    refuses blade arts and a katana spells (slot and cast), while the sandbox attunes every element
+ *  - every weapon but the bow takes up a bar of usable arts; the bow shows only its shot and the evade
  *  - a two-handed weapon puts the off-hand back in the bag
- *  - in the sandbox every art casts bare-handed, and the armoury is offered
- *  - shots → docs/shots/80/
+ *  - shots at 1280×800 and 390×844 → docs/shots/85/
  *
- *   npm run builds:check    (BUILDS_PORT=4194, SMOKE_URL to test a deploy, BUILDS_SHOTS=0)
+ *   npm run builds:check    (BUILDS_PORT=4194, SMOKE_URL to test a deploy, BUILDS_SHOTS=0, BUILDS_ONLY=save,sandbox,start,shots)
  */
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 import { acceptLeavePrompts, closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
-const OUT = 'docs/shots/80';
+const OUT = 'docs/shots/85';
+const FAMILIES = ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'staff', 'wand', 'runehands', 'bow'];
+const DESKTOP = { width: 1280, height: 800 };
+const PHONE = { width: 390, height: 844 };
+const only = process.env.BUILDS_ONLY?.split(',');
+const want = (name: string): boolean => !only || only.includes(name);
 const SHOTS = process.env.BUILDS_SHOTS !== '0';
 let failed = false;
 const check = (cond: boolean, m: string, detail = ''): void => {
@@ -41,7 +46,7 @@ interface Build {
   family: string;
   sandbox: boolean;
   level: number;
-  loadout: string[];
+  loadout: Array<string | null>;
   needs: Record<string, string | null>;
   equipped: Record<string, Relic | null>;
   bag: Relic[];
@@ -71,9 +76,28 @@ const armed = (page: Page): Promise<boolean> => page.evaluate(() => document.bod
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
   // Sheets and the boot veil fade in on wall time, not game frames.
+  // The harness's perf readout would cover the screen it is showing.
+  await page.addStyleTag({ content: '#aurelith-perf { display: none !important; }' });
   await page.waitForTimeout(1500);
-  await sharp(await page.screenshot({ type: 'png' })).resize(1200).jpeg({ quality: 78 }).toFile(`${OUT}/${name}.jpg`);
+  await sharp(await page.screenshot({ type: 'png' })).jpeg({ quality: 80, mozjpeg: true }).toFile(`${OUT}/${name}.jpg`);
 }
+
+/** Every player-facing word on screen right now that names a class or a path. */
+const classWords = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const titles = [...document.querySelectorAll<HTMLElement>('[title]')].filter((el) => el.offsetParent !== null).map((el) => el.title);
+    return `${document.body.innerText}\n${titles.join('\n')}`.match(/.{0,30}(dawnsworn|sunblade|veilrunner|\bpaths?\b|\bclass(es)?\b).{0,30}/gi) ?? [];
+  });
+const noClassWords = async (page: Page, where: string): Promise<void> => {
+  const found = await classWords(page);
+  check(found.length === 0, `no class or path wording: ${where}`, found.join(', '));
+};
+const casts = (page: Page, art: string): Promise<boolean> => debug<boolean>(page, `(async () => { const ok = __a.cast('${art}'); await __a.step(4, { render: false }); return ok; })()`);
+const openLoadout = async (page: Page): Promise<void> => {
+  await press(page, 'k');
+  await page.locator('[data-skills-tab="loadout"]').click();
+  await step(page, 2);
+};
 
 /** A v9 Dawnsworn: staff slot, no schools, Cleave kindled and slotted on Z. */
 const OLD_SAVE = (() => {
@@ -123,6 +147,7 @@ async function main(): Promise<void> {
   };
 
   try {
+    if (want('save')) {
     /* ---- an old save ---------------------------------------------------- */
     const page = await open('debug=1&mute=1&seed=80');
     await page.evaluate((save) => localStorage.setItem('aurelith.save.v1', save), JSON.stringify(OLD_SAVE));
@@ -161,9 +186,10 @@ async function main(): Promise<void> {
     await debug(page, `__a.builds.equip('spare-longsword')`);
     await step(page, 4);
     check((await build(page)).family === 'longsword', 'the longsword equips from the bag');
-    await press(page, 'z');
-    check(await armed(page), 'with a longsword Z arms Cleave');
-    await press(page, 'z');
+    // #85: a weapon never held before brings its own bar, Cleave on Q.
+    await press(page, 'q');
+    check(await armed(page), 'with a longsword the bar changes and Q arms Cleave', (await build(page)).loadout.join(','));
+    await press(page, 'q');
     const shield = await debug<string>(page, `__a.builds.give('offhand')`);
     await debug(page, `__a.builds.equip('${shield}')`);
     check((await build(page)).equipped.offhand?.id === shield, 'a shield goes on beside a longsword');
@@ -180,7 +206,6 @@ async function main(): Promise<void> {
       s = await build(page);
     }
     check(s.equipped.offhand === null && s.bag.some((it) => it.id === shield), 'a two-handed weapon returns the off-hand to the bag', s.family);
-    await shot(page, 'mastery-gate');
 
     /* ---- a full bag refuses the second hand ------------------------------ */
     await debug(page, `__a.builds.equip('spare-longsword')`);
@@ -228,81 +253,185 @@ async function main(): Promise<void> {
     await debug(page, `(async () => { __a.builds.unequip('weapon'); await __a.step(2); })()`);
     check((await build(page)).family === held, 'so is changing the weapon in the backpack', held);
 
-    await press(page, 'b');
-    await shot(page, 'reliquary');
-    await press(page, 'Escape');
     await press(page, 'k');
     await page.locator('[data-skills-tab="loadout"]').click();
     await step(page, 2);
-    const cards = await page.locator('[data-loadout-art]').allInnerTexts();
-    check(cards.some((t) => /needs a blade/i.test(t)) && cards.some((t) => /void spell/i.test(t)), 'the Loadout tab names what each art needs', cards.join(' | ').replace(/\n/g, ' ').slice(0, 300));
-    await shot(page, 'loadout');
+    await page.locator('.lo-other summary').click();
+    const text = await page.locator('#loadout-body').innerText();
+    check(/needs another weapon/i.test(text) && /take up a blade/i.test(text), 'the Loadout tab folds away what needs another weapon, grouped', text.replace(/\n/g, ' ').slice(0, 300));
     await page.close();
+    }
 
-    /* ---- the sandbox locks nothing -------------------------------------- */
+    if (want('sandbox')) {
+    /* ---- the sandbox gives everything; the weapon still decides ----------- */
     const box = await open('play=1&sandbox=1&debug=1&mute=1&seed=80');
     await waitForPlaying(box, { timeout: 180_000 });
     await debug(box, `(async () => { __a.teleport(0, 12); __a.pause(); await __a.step(10); })()`);
     await press(box, 'b');
-    await box.locator('select[data-armoury="weapon"]').selectOption('bare:weapon');
+    await box.locator('#equipped-list [data-wield="runehands"]').click();
+    await step(box, 4);
+    let s = await build(box);
+    check(s.family === 'runehands' && s.equipped.weapon === null, 'backpack weapon row: bare hands in one click', s.family);
+    await box.locator('.armoury summary').click();
+    await box.locator('[data-armoury="robe:light:none"]').click();
     await step(box, 4);
     s = await build(box);
-    check(s.family === 'runehands' && s.equipped.weapon === null, 'armoury: bare hands', s.family);
-    await shot(box, 'armoury');
+    check(s.attunement.length === 0 && s.needs.nova === null, 'sandbox: elements do not limit a bare robe', JSON.stringify(s.needs));
+    await noClassWords(box, 'backpack');
     await press(box, 'Escape');
-    const arts = await debug<string[]>(box, `Object.keys(__a.builds.state().cooldowns).filter((a) => !['bolt', 'step', 'breath', 'sanctum', 'requiem'].includes(a))`);
-    const silent: string[] = [];
-    for (const art of arts) {
-      // Hundredfold only answers with something to blink to.
-      if (art === 'hundredfold') await debug(box, `(async () => { __a.spawnEnemy('golem', __a.state().player.pos.x, __a.state().player.pos.z - 6); await __a.step(20, { render: false }); })()`);
-      await debug(box, `(async () => { __a.cast('${art}'); await __a.step(4, { render: false }); })()`);
-      if (!((await build(box)).cooldowns[art] > 0)) silent.push(art);
-      await debug(box, `(async () => { await __a.step(150, { render: false }); })()`);
+    await noClassWords(box, 'HUD');
+    await press(box, 'j');
+    await noClassWords(box, 'journal');
+    await press(box, 'Escape');
+
+    const arts = Object.keys(s.cooldowns).filter((a) => !['bolt', 'step', 'sanctum', 'requiem'].includes(a));
+    const blades = ['breath', 'cleave', 'moonfang', 'hundredfold', 'corona'];
+    const spells = arts.filter((a) => !blades.includes(a));
+    // A staff: the blade arts can neither be slotted nor cast.
+    await openLoadout(box);
+    await box.locator('#loadout-body [data-wield="staff"]').click();
+    await step(box, 4);
+    check((await build(box)).family === 'staff', 'Loadout tab weapon row: a staff in one click');
+    check((await box.locator('[data-loadout-art="cleave"], [data-loadout-art="breath"]').count()) === 0, 'staff: no blade art is offered in the Loadout tab');
+    await noClassWords(box, 'loadout');
+    await press(box, 'Escape');
+    await debug(box, `(async () => { __a.spawnEnemy('golem', __a.state().player.pos.x, __a.state().player.pos.z - 6); await __a.step(20, { render: false }); })()`);
+    const wrong: string[] = [];
+    for (const art of blades) {
+      await debug(box, `(__a.loadout.set(0, '${art}'), __a.loadout.set(7, '${art}'))`);
+      if ((await build(box)).loadout.includes(art)) wrong.push(`${art} slotted`);
+      if (await casts(box, art)) wrong.push(`${art} cast`);
     }
-    check(silent.length === 0, `sandbox: ${arts.length} arts cast bare-handed`, silent.join(', '));
+    check(!(await debug<boolean>(box, '__a.castTidal(0)')), 'staff: no water form either');
+    for (const art of spells) if (!(await casts(box, art))) wrong.push(`${art} refused`);
+    check(wrong.length === 0, `staff: ${blades.length} blade arts refused, ${spells.length} spells cast`, wrong.join(', '));
+    await debug(box, `(async () => { await __a.step(600, { render: false }); __a.builds.wield('katana'); await __a.step(4); })()`);
+    wrong.length = 0;
+    for (const art of spells) {
+      await debug(box, `(__a.loadout.set(0, '${art}'), __a.loadout.set(7, '${art}'))`);
+      if ((await build(box)).loadout.includes(art)) wrong.push(`${art} slotted`);
+      if (await casts(box, art)) wrong.push(`${art} cast`);
+    }
+    for (const art of blades) {
+      if (!(await casts(box, art))) wrong.push(`${art} refused`);
+      await debug(box, `(async () => { if (__a.state().tidal > 0) __a.cast('breath'); await __a.step(150, { render: false }); })()`);
+    }
+    check(wrong.length === 0, `katana: ${spells.length} spells refused, ${blades.length} blade arts cast`, wrong.join(', '));
     s = await build(box);
     check(s.mastery === 20, 'sandbox: mastery counts as full', String(s.mastery));
-    await debug(box, `(async () => { __a.loadout.set(0, 'cleave'); await __a.step(2); })()`);
-    s = await build(box);
-    check(s.loadout[0] === 'cleave' && s.needs.cleave === null, 'sandbox: a blade art slots bare-handed', s.loadout[0]);
-    await debug(box, `(async () => { __a.spawnEnemy('golem', __a.state().player.pos.x, __a.state().player.pos.z - 6); await __a.step(20, { render: false }); __a.cast('nova'); await __a.step(30, { render: false }); })()`);
-    await press(box, 'h');
-    check((await build(box)).activeBuild === 1, 'sandbox: builds swap in the middle of a fight');
-    await debug(box, `(async () => { __a.cast('breath'); await __a.step(4, { render: false }); })()`);
-    check((await debug<number>(box, '__a.state().tidal')) > 0, 'sandbox: Tidal Breathing without a blade');
-    await debug(box, `(async () => { __a.cast('breath'); await __a.step(4, { render: false }); })()`);
-    for (const ult of ['sanctum', 'requiem']) {
-      await debug(box, `(async () => { __a.ultimate.set('${ult}'); __a.ultimate.fill(); __a.ultimate.cast(); await __a.step(10, { render: false }); })()`);
+    for (const [ult, hand, other] of [['sanctum', 'staff', 'katana'], ['requiem', 'katana', 'staff']]) {
+      const refused = await debug<boolean>(box, `(__a.builds.wield('${other}'), !__a.ultimate.set('${ult}') && __a.ultimate.state().ultimate !== '${ult}')`);
+      await debug(box, `(async () => { __a.builds.wield('${hand}'); __a.ultimate.set('${ult}'); __a.ultimate.fill(); __a.ultimate.cast(); await __a.step(10, { render: false }); })()`);
       const answered = await debug<boolean>(box, `(() => { const u = __a.ultimate.state(); return u.cutIn.active || u.lastUltimate === '${ult}'; })()`);
-      check(answered, `sandbox: ${ult} answers bare-handed`);
+      check(refused && answered, `${ult} answers the ${hand} and not the ${other}`);
       await debug(box, `(async () => { __a.ultimate.skip(); await __a.step(900, { render: false }); })()`);
     }
-
     await box.close();
 
-    /* ---- the Training Grounds lock nothing either ------------------------ */
+    /* ---- the Training Grounds: every weapon takes up usable arts --------- */
     const yard = await open('play=1&training=1&debug=1&mute=1&seed=80');
     await waitForPlaying(yard, { timeout: 180_000 });
-    await debug(yard, `(async () => { __a.pause(); __a.builds.unequip('weapon'); await __a.step(4); })()`);
-    s = await build(yard);
-    check(s.sandbox && s.family === 'runehands' && s.mastery === 20 && Object.values(s.needs).every((need) => need === null), 'Training Grounds: nothing is locked bare-handed', JSON.stringify(s.needs));
-    await yard.close();
+    await debug(yard, `(async () => { __a.pause(); await __a.step(4); })()`);
+    await noClassWords(yard, 'Training panel');
+    const bare: string[] = [];
+    for (const family of FAMILIES) {
+      await yard.locator(`.tp-weapon[data-weapon="${family}"]`).click();
+      await step(yard, 4);
+      s = await build(yard);
+      const held = s.loadout.filter((art) => art !== null);
+      const bad = held.filter((art) => s.needs[art!] !== null);
+      const chips = await yard.$$eval('.spell-slot[data-slot]', (els) => els.map((el) => (el as HTMLElement).dataset.spell || null));
+      if (s.family !== family || (family === 'bow' ? held.length !== 0 : held.length < 4) || bad.length || chips.join() !== s.loadout.join()) bare.push(`${family} (${s.family}): ${s.loadout.join(',')} · unusable ${bad.join(',')}`);
+      for (const art of held) if (!(await casts(yard, art!))) bare.push(`${family}: ${art} did not cast`);
+      await debug(yard, `(async () => { if (__a.state().tidal > 0) __a.cast('breath'); __a.training.reset(); await __a.step(60, { render: false }); })()`);
+    }
+    check(bare.length === 0, `Training Grounds: all ${FAMILIES.length} weapons take up usable arts on their keys`, bare.join(' | '));
+    await debug(yard, `__a.builds.wield('katana')`);
+    await step(yard, 2);
+    await press(yard, 'f');
+    check((await build(yard)).loadout[3] === null, 'an empty slot stays empty and its key does nothing');
 
-    /* ---- `?class=` picks the outfit -------------------------------------- */
-    for (const [id, family, shieldOn] of [['mage', 'staff', false], ['warrior', 'longsword', true], ['ranger', 'bow', false]] as const) {
-      const kit = await open(`play=1&class=${id}&debug=1&mute=1&seed=80`);
+    /* ---- the bow: its shot, and nothing else ----------------------------- */
+    await debug(yard, `__a.builds.wield('bow')`);
+    await step(yard, 4);
+    const bowArts: string[] = [];
+    for (const art of Object.keys((await build(yard)).cooldowns)) {
+      if (art !== 'bolt' && art !== 'step' && (await casts(yard, art))) bowArts.push(art);
+    }
+    check(bowArts.length === 0, 'bow: no skill, buff or ultimate casts', bowArts.join(', '));
+    // The shot needs something to shoot at.
+    await debug(yard, `(async () => { __a.training.spawn('sentinel', __a.state().player.pos.x, __a.state().player.pos.z - 8); await __a.step(4); })()`);
+    check(await casts(yard, 'bolt'), 'bow: the basic shot looses');
+    const shown = await yard.$$eval('.hotbar-wrap .spell-slot', (els) => els.filter((el) => el.getClientRects().length > 0).map((el) => (el as HTMLElement).dataset.spell ?? el.id));
+    check(shown.join() === 'bolt,btn-dash', 'bow: the HUD shows the basic attack and the evade', shown.join());
+    await openLoadout(yard);
+    const page85 = await yard.locator('#loadout-body').innerText();
+    check(/only its shot/i.test(page85) && (await yard.locator('#loadout-body [data-loadout-slot], #loadout-body [data-loadout-art]').count()) === 0, 'bow: the Loadout tab says so, with no empty rows', page85.replace(/\n/g, ' '));
+    await press(yard, 'Escape');
+    await yard.close();
+    }
+
+    if (want('start')) {
+    /* ---- `?weapon=` and `?class=` --------------------------------------- */
+    for (const [query, family, shieldOn] of [['class=mage', 'staff', false], ['class=warrior', 'longsword', true], ['class=ranger', 'bow', false], ['weapon=katana', 'katana', false]] as const) {
+      const kit = await open(`play=1&${query}&debug=1&mute=1&seed=80`);
       await waitForPlaying(kit, { timeout: 180_000 });
-      s = await build(kit);
-      check(s.family === family && Boolean(s.equipped.offhand) === shieldOn, `?class=${id} wears the ${family} outfit`, `${s.family} ${s.equipped.offhand?.id ?? 'no off-hand'}`);
+      const s = await build(kit);
+      check(s.family === family && Boolean(s.equipped.offhand) === shieldOn, `?${query} takes up the ${family}`, `${s.family} ${s.equipped.offhand?.id ?? 'no off-hand'}`);
+      if (query === 'weapon=katana') {
+        await debug(kit, `(async () => { __a.start({ classId: 'ranger' }); await __a.step(2); })()`);
+        check((await build(kit)).family === 'bow', '__a.start({ classId }) still works');
+        await debug(kit, `(async () => { __a.start({ weapon: 'spear' }); await __a.step(2); })()`);
+        check((await build(kit)).family === 'spear', '__a.start({ weapon })');
+      }
       await kit.close();
     }
 
     const title = await open('debug=1&mute=1');
     await title.evaluate(() => localStorage.clear());
     await openGame(title, url, 'debug=1&mute=1');
+    await noClassWords(title, 'title');
     await title.locator('#btn-begin').click({ timeout: 180_000 });
     await title.waitForTimeout(900);
-    await shot(title, 'outfits');
+    const offered = await title.$$eval('.weapon-card', (els) => els.map((el) => (el as HTMLElement).dataset.weapon));
+    check(offered.join() === FAMILIES.filter((f) => f !== 'bow').join(), 'the start screen offers eight weapons, not the bow', offered.join());
+    await noClassWords(title, 'start screen');
+    await title.locator('.weapon-card[data-weapon="greataxe"]').click();
+    await waitForPlaying(title, { timeout: 180_000 });
+    const s = await build(title);
+    check(s.family === 'greataxe' && !s.sandbox && s.equipped.weapon?.rarity === 'common' && s.loadout[0] === 'cleave', 'a journey starts with a common greataxe and its arts', `${s.family} ${s.equipped.weapon?.rarity} ${s.loadout.join(',')}`);
+    const bows = s.bag.filter((it) => it.family === 'bow');
+    check(bows.length === 1 && bows[0].rarity === 'common', 'the journey carries a common bow in the backpack', JSON.stringify(bows));
+    await title.close();
+    }
+
+    if (want('shots') && SHOTS) {
+      for (const [tag, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
+        const view = await open('debug=1&mute=1&seed=80');
+        await view.setViewportSize(viewport);
+        await view.evaluate(() => localStorage.clear());
+        await openGame(view, url, 'debug=1&mute=1&seed=80');
+        await view.locator('#btn-begin').click({ timeout: 180_000 });
+        await view.waitForTimeout(900);
+        await shot(view, `start-${tag}`);
+        await openGame(view, url, 'play=1&sandbox=1&debug=1&mute=1&seed=80');
+        await waitForPlaying(view, { timeout: 180_000 });
+        await debug(view, `(async () => { __a.teleport(0, 12); __a.pause(); await __a.step(20); })()`);
+        await openLoadout(view);
+        for (const family of ['staff', 'katana', 'bow']) {
+          await view.locator(`#loadout-body [data-wield="${family}"]`).click();
+          await step(view, 4);
+          await shot(view, `loadout-${family}-${tag}`);
+        }
+        await press(view, 'Escape');
+        await shot(view, `hud-bow-${tag}`);
+        await debug(view, `__a.builds.wield('longsword')`);
+        await press(view, 'b');
+        await view.locator('.armoury summary').click();
+        await shot(view, `backpack-${tag}`);
+        await view.close();
+      }
+    }
 
     const all = errors.flat();
     check(all.length === 0, 'no console errors', all.slice(0, 3).join(' | '));

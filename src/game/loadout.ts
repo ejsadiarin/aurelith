@@ -4,6 +4,7 @@
  * Constellation's Loadout tab or the Training Grounds picker and saved with the
  * journey (save v9; a six-art v6–v8 loadout migrates). Pure data, unit-tested.
  */
+import type { WeaponFamily } from './builds';
 import type { SpellId } from './types';
 
 /** Ability categories: skills on Q–C, buffs on 1–3, the dash step, the Ultimate. */
@@ -44,6 +45,8 @@ export type SkillArt = Extract<
 export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona'>;
 /** Anything that can sit in a slot. */
 export type LoadoutArt = SkillArt | BuffArt;
+/** A slot may be left empty (#85): a weapon with few arts. */
+export type LoadoutSlot = LoadoutArt | null;
 
 /** The skill pool, in Constellation order. */
 export const SKILL_ARTS: readonly SkillArt[] = (Object.keys(SLOT_CATEGORY) as SpellId[]).filter(
@@ -99,7 +102,7 @@ export function slotOfAction(action: string): number {
  * (Tidal Breathing, Black Corona) keep a buff slot, the rest filled with Ward
  * and Mend (in Ward · Mend · Breath · Corona order).
  */
-export function migrateLegacyLoadout(old: readonly unknown[]): LoadoutArt[] {
+export function migrateLegacyLoadout(old: readonly unknown[]): LoadoutSlot[] {
   const arts = old.filter(isLoadoutArt);
   const skills = ['starfall', ...arts.filter((a) => SLOT_CATEGORY[a] === 'skill'), 'nova', 'beam'];
   const buffs = [...arts.filter((a) => SLOT_CATEGORY[a] === 'buff'), 'ward', 'mend', 'breath'];
@@ -112,32 +115,59 @@ export function migrateLegacyLoadout(old: readonly unknown[]): LoadoutArt[] {
 /**
  * A valid 7 + 3 loadout from anything (a save, a debug call): a six-entry
  * #25 loadout migrates; unknown ids, entries in the wrong kind of slot and
- * duplicates are dropped and the gaps refilled from the defaults, then the pool.
+ * duplicates are dropped and the gaps refilled from the defaults, then the
+ * pool. A slot left empty (null) stays empty.
  */
-export function sanitizeLoadout(raw: unknown): LoadoutArt[] {
+export function sanitizeLoadout(raw: unknown): LoadoutSlot[] {
   if (Array.isArray(raw) && raw.length === 6) return migrateLegacyLoadout(raw);
-  const out: (LoadoutArt | null)[] = new Array(LOADOUT_SIZE).fill(null);
+  const out: LoadoutSlot[] = new Array(LOADOUT_SIZE).fill(null);
   const used = new Set<LoadoutArt>();
+  const empty = new Set<number>();
   if (Array.isArray(raw)) {
     for (let i = 0; i < LOADOUT_SIZE; i++) {
       const id = raw[i];
-      if (isLoadoutArt(id) && fitsSlot(id, i) && !used.has(id)) {
+      if (id === null) empty.add(i);
+      else if (isLoadoutArt(id) && fitsSlot(id, i) && !used.has(id)) {
         out[i] = id;
         used.add(id);
       }
     }
   }
   for (let i = 0; i < LOADOUT_SIZE; i++) {
-    if (out[i]) continue;
+    if (out[i] || empty.has(i)) continue;
     const spare = [...DEFAULT_LOADOUT, ...LOADOUT_ARTS].find((id) => fitsSlot(id, i) && !used.has(id))!;
     out[i] = spare;
     used.add(spare);
   }
-  return out as LoadoutArt[];
+  return out;
+}
+
+/** #85: the bar a weapon starts with: its skills (Q E R F Z X C), then its buffs (1 2 3). */
+function bar(skills: SkillArt[], buffs: BuffArt[]): readonly LoadoutSlot[] {
+  return [
+    ...Array.from({ length: SKILL_SLOTS }, (_, i) => skills[i] ?? null),
+    ...Array.from({ length: BUFF_SLOTS }, (_, i) => buffs[i] ?? null),
+  ];
+}
+
+const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
+  katana: bar(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
+  longsword: bar(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
+  twinblades: bar(['hundredfold', 'cleave', 'moonfang'], ['corona', 'breath']),
+  greataxe: bar(['cleave', 'moonfang', 'hundredfold'], ['corona', 'breath']),
+  spear: bar(['moonfang', 'hundredfold', 'cleave'], ['breath', 'corona']),
+  staff: bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend']),
+  wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'legion'], ['ward', 'mend']),
+  runehands: bar(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend']),
+  bow: bar([], []),
+};
+
+export function defaultLoadout(family: WeaponFamily): LoadoutSlot[] {
+  return [...FAMILY_LOADOUT[family]];
 }
 
 /** Put `art` in `slot` (if it fits that kind of slot); if it already sits elsewhere the two swap. */
-export function assignArt(loadout: readonly LoadoutArt[], slot: number, art: LoadoutArt): LoadoutArt[] {
+export function assignArt(loadout: readonly LoadoutSlot[], slot: number, art: LoadoutArt): LoadoutSlot[] {
   const next = sanitizeLoadout(loadout);
   if (slot < 0 || slot >= LOADOUT_SIZE || !isLoadoutArt(art) || !fitsSlot(art, slot)) return next;
   const from = next.indexOf(art);
@@ -162,8 +192,13 @@ export function sanitizeUltimate(raw: unknown): UltimateId {
   return isUltimate(raw) ? raw : DEFAULT_ULTIMATE;
 }
 
+/** Blades call the rain of blades; magic (and the bow) opens the Sanctum. */
+export function defaultUltimate(family: WeaponFamily): UltimateId {
+  return FAMILY_LOADOUT[family].includes('cleave') ? 'requiem' : 'sanctum';
+}
+
 /** The slot action that casts `art` in this loadout (null when it is not slotted). */
-export function slotActionFor(loadout: readonly LoadoutArt[], art: SpellId): SlotAction | null {
+export function slotActionFor(loadout: readonly LoadoutSlot[], art: SpellId): SlotAction | null {
   const slot = loadout.indexOf(art as LoadoutArt);
   return slot >= 0 ? SLOT_ACTIONS[slot] : null;
 }

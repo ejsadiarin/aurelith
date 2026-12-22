@@ -152,21 +152,56 @@ const NEEDS_SCHOOL = Object.fromEntries(
   SCHOOLS.map((school) => [school, { ok: false, need: `Needs ${SCHOOL_NAMES[school]} attunement` }]),
 ) as Record<School, Usability>;
 
-/** Results are shared constants: the HUD asks every frame. */
-export function canUse(art: SpellId, build: BuildView): Usability {
+/** What the weapon alone says of `art`; raiment and mastery aside. */
+function weaponNeed(art: SpellId, family: WeaponFamily): Usability {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return OK;
-  if (need.kind === 'blade') return FAMILY[build.family].blade ? OK : NEEDS_BLADE;
-  if (!FAMILY[build.family].casting) return NEEDS_CASTER;
+  if (need.kind === 'blade') return FAMILY[family].blade ? OK : NEEDS_BLADE;
+  return FAMILY[family].casting ? OK : NEEDS_CASTER;
+}
+
+export function weaponAllows(art: SpellId, family: WeaponFamily): boolean {
+  return weaponNeed(art, family).ok;
+}
+
+/** #85: the bow is a second weapon with its shot and nothing else. */
+export function hasArts(family: WeaponFamily): boolean {
+  return FAMILY[family].blade || FAMILY[family].casting;
+}
+
+/** Results are shared constants: the HUD asks every frame. */
+export function canUse(art: SpellId, build: BuildView): Usability {
+  const held = weaponNeed(art, build.family);
+  const need = ART_REQUIREMENT[art];
+  if (!held.ok || need.kind !== 'spell') return held;
   return build.attunement.includes(need.school) ? OK : NEEDS_SCHOOL[need.school];
 }
 
-/** The requirement as a label: "Blade", "Frost · staff, wand or runes". */
+/** The requirement as a label: "Blade", "Frost spell". */
 export function requirementLabel(art: SpellId): string {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return 'Any weapon';
   return need.kind === 'blade' ? 'Blade' : `${SCHOOL_NAMES[need.school]} spell`;
 }
+
+/** #85: how each weapon is offered: an icon, how it plays and a few skills it opens. */
+export interface WeaponInfo {
+  icon: string;
+  line: string;
+  opens: readonly SpellId[];
+}
+
+export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
+  katana: { icon: 'w-katana', line: 'Fastest to close in. Draw, cut, gone.', opens: ['hundredfold', 'moonfang', 'cleave', 'breath'] },
+  longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['cleave', 'moonfang', 'breath', 'corona'] },
+  twinblades: { icon: 'w-twinblades', line: 'Two long blades in relentless rhythm.', opens: ['hundredfold', 'cleave', 'moonfang', 'corona'] },
+  greataxe: { icon: 'w-greataxe', line: 'Slow, huge swings that hit hardest.', opens: ['cleave', 'moonfang', 'corona'] },
+  spear: { icon: 'w-spear', line: 'The longest melee reach. Hold them off.', opens: ['moonfang', 'hundredfold', 'breath'] },
+  staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'purple', 'thunder', 'nova'] },
+  wand: { icon: 'w-wand', line: 'Quick bolts, cast light and precise.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },
+  runehands: { icon: 'w-runehands', line: 'No weapon: runes by hand, magic up close.', opens: ['rasengan', 'gravity', 'bastion', 'nova'] },
+  bow: { icon: 'w-bow', line: 'A second weapon: one clean shot from far off.', opens: [] },
+};
 
 export const MASTERY_MAX = 20;
 

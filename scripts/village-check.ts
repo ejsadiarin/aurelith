@@ -19,6 +19,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 interface Prop { name: string; kind: string; x: number; z: number; yaw: number; radius: number; height: number; alive: boolean; structural: boolean; building: boolean; source: number }
 interface Building { index: number; x: number; z: number; promoted: boolean; members: number; standing: number; falling: number; top: number }
@@ -152,6 +153,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400);
       await shot('tower-before');
       const path = [{ x: tower.x - 7, z: tower.z + 6 }, { x: tower.x + 7, z: tower.z - 6 }];
+      await wield(page, 'cleave');
       await debug(page, `__a.cast('cleave', { path: ${JSON.stringify(path)} })`);
       let topBefore = -1;
       let moving = 0;
@@ -181,6 +183,7 @@ async function main(): Promise<void> {
       await view([cottage.x + 2, gy + 4.5, cottage.z + 13], [cottage.x, gy + 1.4, cottage.z]);
       await page.waitForTimeout(300);
       await shot('cottage-before');
+      await wield(page, 'starfall');
       await debug(page, `__a.cast('starfall', { target: { x: ${cottage.x + 0.6}, z: ${cottage.z + 3.4} } })`);
       await film('cottage-starfall', 2.6);
       await shot('cottage-interior');
@@ -359,6 +362,7 @@ async function main(): Promise<void> {
         const p = targets[i % targets.length];
         const art = ['starfall', 'starfall', 'nova', 'purple', 'rasengan', 'cleave'][i % 6];
         await debug(page, `__a.teleport(${p.x + 8}, ${p.z + 8})`);
+        await wield(page, art);
         if (art === 'cleave') await debug(page, `__a.cast('cleave', { path: [{ x: ${p.x - 6}, z: ${p.z - 4} }, { x: ${p.x + 6}, z: ${p.z + 4} }] })`);
         else await debug(page, `__a.cast('${art}', { target: { x: ${p.x}, z: ${p.z} }, charge: 1 })`);
         i++;

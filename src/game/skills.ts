@@ -321,7 +321,7 @@ export const SKILL_NODES: SkillNode[] = [
     name: "Heaven's Requiem",
     epithet: 'Ultimate · sixty blades of morning',
     description: "Unlocks the Heaven's Requiem Ultimate (X at full Resonance): a rain of light-blades that stay, then detonate.",
-    flavor: 'Every sword the Dawnsworn ever lost, returned at once.',
+    flavor: 'Every sword the old order ever lost, returned at once.',
     cost: 4,
     requires: 'sunbrand',
     x: 346,

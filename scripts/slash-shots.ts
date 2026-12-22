@@ -9,6 +9,7 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { wield } from './lib/wield';
 
 const OUT = 'docs/shots/cleave-slash';
 interface Stroke { cuts: number; slash?: { depth: number; active: number } }
@@ -48,6 +49,8 @@ async function main(): Promise<void> {
     ];
     for (let n = 0; n < strokes.length; n++) {
       const [x0, y0, x1, y1] = strokes[n];
+      await wield(page, 'cleave');
+      await debug(page, "__a.loadout.set(4, 'cleave')");
       await page.keyboard.press('KeyZ');
       await page.waitForTimeout(150);
       await page.mouse.move(x0, y0);
