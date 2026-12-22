@@ -586,9 +586,7 @@ export class UltimateArts extends ControlArts {
       this.applyHit(e, rolled.damage, rolled.crit, 'requiem', last ? 'cataclysm' : 'heavy');
     }
     this.world.damageDestruction(at, cfg.blastRadius, SP * cfg.blastSP, { heavy: true, color: GOLD.mid });
-    const kit = this.vfx.kit;
-    kit.spawn('orb', { x: b.x, y: b.hy + 0.8, z: b.z, from: 0.4, to: 2.6, duration: 0.25, erode: 0.4, ...GOLD, intensity: 2.6 });
-    kit.spawn('ring', { x: b.x, y: b.hy + 0.15, z: b.z, from: 0.5, to: cfg.blastRadius * 2, duration: 0.4, erode: 0.35, ...GOLD, intensity: 2.2 });
+    this.vfx.matter.fireBurst(b.x, b.hy, b.z, 1, 'sun');
   }
 
   // ---- the Warden's eclipse beam and the clash (#52) ---------------------------------

@@ -315,3 +315,111 @@ export function tidalForm(m: Matter, kit: VfxKit, form: number, at: THREE.Vector
       m.coldMist(at.x, at.z, r * 0.9, 7);
   }
 }
+
+/* ---- cuts ---------------------------------------------------------------- */
+
+/** A weapon swing: compressed air off the edge, grit where it skims the ground. */
+export function swing(m: Matter, x: number, y: number, z: number, facing: number, color: number, reach: number, variant: number): void {
+  const roll = [-0.24, 0.3, -0.1, 0.62][variant % 4];
+  m.edges.blade({ x, y: y + 0.95, z, yaw: facing, roll, size: reach * 0.84, grow: reach * 1.06, life: 0.3, sweep: 0.4, color, edge: 1 });
+  m.edges.blade({ x, y: y + 0.98, z, yaw: facing + 0.1, roll: roll * 1.15, size: reach * 0.66, grow: reach * 0.84, life: 0.24, sweep: 0.5, delay: 0.02, color, edge: 0.45 });
+  for (let i = 0; i < 3; i++) {
+    const a = facing + rnd(-0.8, 0.8);
+    m.volumes.spawn({
+      sheet: 'puff', x: x + Math.sin(a) * reach * 0.7, y: y + 0.15, z: z + Math.cos(a) * reach * 0.7, vx: Math.sin(a) * 2.4, vz: Math.cos(a) * 2.4, vy: 0.4, drag: 3.6, size: 0.4, grow: rnd(0.9, 1.4),
+      life: rnd(0.5, 0.8), from: 0.2, snap: 1.4, fadeOut: 0.7, opacity: 0.32, smoke: 0xb49b74, heat: 0,
+    });
+  }
+}
+
+/** Moonfang Crescent in flight: one standing blade with the air and the ground torn along by it. */
+export function moonfangFlight(m: Matter, x: number, ground: number, z: number, yaw: number, span: number, charged: boolean): void {
+  const s = span / 1.82;
+  const dx = Math.sin(yaw);
+  const dz = Math.cos(yaw);
+  m.edges.blade({ x: x - dx * s * 0.92, y: ground + span * 0.42, z: z - dz * s * 0.92, yaw, roll: 1.2, size: s, grow: s * 1.03, life: 0.13, color: 0xc9b8ff, edge: charged ? 1.5 : 1.15 });
+  for (const side of [-1, 1]) {
+    m.volumes.spawn({
+      sheet: 'puff', x: x - dz * side * 0.7, y: ground + 0.4, z: z + dx * side * 0.7, vx: -dz * side * rnd(3, 6) + dx * 5, vz: dx * side * rnd(3, 6) + dz * 5, vy: rnd(1, 3), drag: 2.6, size: span * 0.07,
+      grow: span * rnd(0.16, 0.26), life: rnd(1, 1.7), from: 0.12, snap: 1.5, fadeOut: 0.7, opacity: 0.6, smoke: 0xa88f6c, heat: 0,
+    });
+  }
+}
+
+/** Cleave: a hairline in the world, black for a moment, then dust breathes out of the cut. */
+export function cleaveRift(m: Matter, kit: VfxKit, points: readonly THREE.Vector3[]): void {
+  const n = Math.min(points.length, _pts.length);
+  for (let i = 0; i < n; i++) _pts[i].copy(points[i]);
+  kit.ribbon('trail', _pts, n, { width: 0.16, duration: 0.42, reveal: 0.16, erode: 0.4, taper: false, core: 0xffffff, mid: 0xffe4f2, edge: 0xd070b0, intensity: 3 });
+  for (let i = 1; i < n; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    const len = a.distanceTo(b);
+    const steps = Math.min(14, Math.ceil(len / 1.6));
+    for (let k = 0; k < steps; k++) {
+      const u = (k + Math.random()) / steps;
+      const x = a.x + (b.x - a.x) * u;
+      const z = a.z + (b.z - a.z) * u;
+      const y = a.y + (b.y - a.y) * u;
+      const nx = -(b.z - a.z) / (len || 1);
+      const nz = (b.x - a.x) / (len || 1);
+      const side = k % 2 ? 1 : -1;
+      m.volumes.spawn({ sheet: 'burst', x, y: y - 0.3, z, size: 0.5, grow: rnd(1.2, 1.9), life: rnd(0.35, 0.55), delay: ((i - 1 + u) / n) * 0.1, from: 0.17, to: 0.75, snap: 2.2, ramp: 'void', smoke: 0x160c18, vy: 1.2 });
+      m.volumes.spawn({
+        sheet: 'puff', x, y: y - 0.6, z, vx: nx * side * rnd(1.5, 4), vz: nz * side * rnd(1.5, 4), vy: rnd(0.4, 1.6), drag: 2.8, size: 0.6, grow: rnd(1.6, 2.6), life: rnd(1, 1.7), delay: 0.08 + u * 0.08, from: 0.12, snap: 1.4,
+        fadeOut: 0.7, opacity: 0.55, smoke: 0xa88f6c, heat: 0,
+      });
+    }
+  }
+}
+
+/** Zoltraak: a needle of force in a sheath of torn light; the end of it bites. */
+export function zoltraakSheath(m: Matter, points: readonly THREE.Vector3[], count: number, width: number, charged: boolean): void {
+  const step = charged ? 1 : 2;
+  for (let i = step; i < count; i += step) {
+    const a = points[i - step];
+    const b = points[i];
+    _d.subVectors(b, a);
+    const len = _d.length() || 1;
+    _d.divideScalar(len);
+    const s = width * (charged ? 2.6 : 3.2);
+    m.volumes.spawn({
+      sheet: 'jet', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2, vx: _d.x * 9, vy: _d.y * 9, vz: _d.z * 9, drag: 3, align: 'along', ax: _d.x, ay: _d.y, az: _d.z,
+      size: Math.max(len * 1.7, s), grow: Math.max(len * 2, s * 1.5), aspect: Math.min(0.5, (s / Math.max(len * 1.7, s)) * 0.8), life: rnd(0.22, 0.38), delay: (i / count) * 0.05, fadeOut: 0.6, ramp: 'void', smoke: 0x8878a0, opacity: 0.75, fps: 70,
+    });
+  }
+  const end = points[count - 1];
+  strikeBurst(m, end.x, end.y - 0.3, end.z, charged ? 2 : 1, 0xb48cff);
+}
+
+/** Dawnmend: warm light welling up out of the ground, and the ground answers. */
+export function mend(m: Matter, x: number, y: number, z: number): void {
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + rnd(-0.2, 0.2);
+    const d = rnd(0.7, 1.5);
+    m.volumes.spawn({
+      sheet: 'flame', x: x + Math.cos(a) * d, y, z: z + Math.sin(a) * d, vx: -Math.sin(a) * 0.9, vz: Math.cos(a) * 0.9, vy: 0.9, size: 0.7, grow: rnd(1, 1.4), life: rnd(1, 1.6), delay: i * 0.05, align: 'up', aspect: 1.8, fadeIn: 0.25,
+      fadeOut: 0.5, ramp: 'sun', smoke: 0xffe9b8, opacity: 0.42, heat: 0.75, fps: 26,
+    });
+  }
+  m.light(x, y + 1.4, z, 0xffd98a, 12, 9, 1.5);
+}
+
+/** A push or a pull of raw gravity leaving a point. */
+export function gravityShock(m: Matter, kit: VfxKit, x: number, y: number, z: number, r: number): void {
+  m.dustRing(x, y, z, r * 0.62, 0xa08e78, 18, 1.9);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    m.edges.blade({ x, y: y + 0.7, z, yaw: a, roll: rnd(-0.2, 0.2), size: 1.2, grow: r * 0.9, life: 0.4, color: 0xa884ff, edge: 0.5 });
+  }
+  m.volumes.spawn({ sheet: 'burst', x, y: y + 0.8, z, size: 1.4, grow: r * 0.55, life: 0.55, from: 0.17, snap: 2.4, ramp: 'void', smoke: 0x140c20 });
+  m.light(x, y + 1.2, z, 0x9a70ff, 22, r * 2, 0.45);
+  kit.distort(x, y + 1, z, 0.9);
+}
+
+/** Light gathered at the caster's focus as an art leaves it. */
+export function release(m: Matter, x: number, y: number, z: number, color: number, s: number): void {
+  const warm = ((color >> 16) & 255) > (color & 255) + 40;
+  m.volumes.spawn({ sheet: 'burst', x, y, z, size: 0.35 * s, grow: 1.1 * s, life: 0.32, from: 0.17, to: 0.8, snap: 2.2, ramp: warm ? 'sun' : 'aether', smoke: 0x9a9488, opacity: 0.8 });
+  m.light(x, y, z, color, 6 * s, 6, 0.3);
+}

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { matterUniforms } from './MatterPass';
 import { Crystals } from './Crystals';
+import { Edges } from './Edges';
 import { Volumes, type RampId } from './Volumes';
 import { Water } from './Water';
 import { GroundStates } from '../../../world/terrain/GroundStates';
@@ -36,6 +37,8 @@ export class Matter {
   readonly volumes = new Volumes();
   readonly crystals = new Crystals();
   readonly water = new Water();
+  /** Air blades, and void / gale orbs. */
+  readonly edges = new Edges();
   /** Char, embers, puddles and ice left on the terrain. */
   readonly ground = new GroundStates();
   private readonly pool: SkillLight[] = [];
@@ -43,7 +46,7 @@ export class Matter {
   private groups = 0;
 
   constructor() {
-    this.group.add(this.crystals.mesh, this.water.group, this.volumes.mesh);
+    this.group.add(this.crystals.mesh, this.water.group, this.volumes.mesh, this.edges.group);
     this.lights.name = 'skill-lights';
     for (let i = 0; i < LIGHTS; i++) {
       // Always present at zero: adding a light later would recompile every material.
@@ -64,13 +67,14 @@ export class Matter {
   }
 
   get active(): number {
-    return this.volumes.active + this.crystals.active + this.water.active;
+    return this.volumes.active + this.crystals.active + this.water.active + this.edges.active;
   }
 
   update(dt: number, elapsed: number, eye: THREE.Vector3): void {
     matterUniforms.uTime.value = elapsed;
     this.crystals.update(dt);
     this.water.update(dt);
+    this.edges.update(dt);
     this.volumes.update(dt, eye);
     this.ground.update(dt, eye.x, eye.z);
     for (const s of this.pool) {
@@ -291,6 +295,7 @@ export class Matter {
     this.volumes.clear();
     this.crystals.clear();
     this.water.clear();
+    this.edges.clear();
     this.ground.clear();
     for (const s of this.pool) s.t = s.life;
   }
@@ -303,6 +308,8 @@ export class Matter {
     _pts[1].copy(at).y += 1;
     this.water.stream(_pts, 2, { radius: 0.05, duration: 0.05 });
     this.water.spray(at.x, at.y, at.z, 1, { speed: 0.1 });
+    this.edges.blade({ x: at.x, y: at.y, z: at.z, yaw: 0, size: 0.1, life: 0.05, color: 0xffffff });
+    this.edges.orb('void', at.x, at.y, at.z, 0.1);
     this.water.wave(at.x, at.z, 0, 1, 0, 1, 0.1, 0.05);
   }
 
@@ -310,6 +317,7 @@ export class Matter {
     this.volumes.dispose();
     this.crystals.dispose();
     this.water.dispose();
+    this.edges.dispose();
     for (const s of this.pool) s.light.dispose();
     this.group.removeFromParent();
     this.lights.removeFromParent();

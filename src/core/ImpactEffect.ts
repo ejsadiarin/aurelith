@@ -89,7 +89,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 
   // Radial white flash centred on the hit.
   float radial = 1.0 - smoothstep(0.0, 0.72, dist);
-  color += vec3(uFlash) * radial * 0.92;
+  color += mix(uAccent, vec3(1.0), 0.35) * uFlash * radial * 0.3;
   color += uAccent * uFlash * 0.12;
 
   outputColor = vec4(toLinear(color), inputColor.a);

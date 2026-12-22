@@ -1,3 +1,4 @@
+import { gravityShock, voidCollapse } from '../visuals/vfx/arts/matterArts';
 import * as THREE from 'three';
 import type Rapier from '@dimforge/rapier3d-compat';
 import { CHARGE_THRESHOLD, type ChargeSpell } from '../game/aimShapes';
@@ -339,8 +340,7 @@ export class ControlArts extends AnimeArts {
     }
     this.world.damageDestruction(center, 3.2, damage, { heavy: true, color: GOLD.mid });
     const kit = this.vfx.kit;
-    kit.spawn('ring', { x: yank.cx, y: yank.cy - 0.8, z: yank.cz, from: 0.6, to: 6, duration: 0.5, erode: 0.35, ...GOLD, intensity: 2.6 });
-    kit.spawn('orb', { x: yank.cx, y: yank.cy, z: yank.cz, from: 0.6, to: 2.8, duration: 0.3, erode: 0.4, ...GOLD, intensity: 2.4 });
+    this.vfx.matter.fireBurst(yank.cx, yank.cy - 0.8, yank.cz, 1.3, 'sun');
     kit.distort(yank.cx, yank.cy, yank.cz, 0.6);
     this.feedback?.impact('heavy', center);
     this.audio.cue('chains_yank', { at: center, part: 'impact' });
@@ -474,8 +474,7 @@ export class ControlArts extends AnimeArts {
       this.placeClones(0);
       for (let i = 0; i < 3; i++) {
         const p = this.clonePoint(i, _a);
-        kit.spawn('ring', { x: p.x, y: p.y + 0.06, z: p.z, from: 0.3, to: 2, duration: 0.5, erode: 0.35, ...PETAL, intensity: 2 });
-        kit.spawn('plume', { x: p.x, y: p.y, z: p.z, from: [0.6, 0.2, 0.6], to: [0.8, 2.4, 0.8], duration: 0.6, erode: 0.4, ...PETAL, intensity: 1.6 });
+        this.vfx.matter.volumes.spawn({ sheet: 'puff', x: p.x, y: p.y + 0.9, z: p.z, size: 0.8, grow: 2.4, life: 0.8, from: 0.15, snap: 1.6, fadeOut: 0.7, opacity: 0.6, smoke: 0xf0c8d4, heat: 0 });
       }
       this.audio.cue('legion', { at: this.playerPos, part: 'release' });
     });
@@ -587,11 +586,7 @@ export class ControlArts extends AnimeArts {
     this.lastRepel = { bodies, enemies };
     this.world.damageDestruction(_a.set(cx, cy + 1, cz), g.repelRadius * 0.6, damage * 0.6, { heavy: true, color: VOID.mid });
     const kit = this.vfx.kit;
-    kit.spawn('ring', { x: cx, y: cy + 0.15, z: cz, from: 1, to: g.repelRadius * 2.2, duration: 0.55, erode: 0.3, ...VOID, intensity: 2.4 });
-    kit.spawn('ring', { x: cx, y: cy + 0.1, z: cz, from: 0.5, to: g.repelRadius * 1.6, duration: 0.8, delay: 0.06, erode: 0.4, core: 0xffffff, mid: 0xe8dcff, edge: VOID.edge, intensity: 1.8 });
-    kit.spawn('dome', { x: cx, y: cy, z: cz, from: 1, to: g.repelRadius, duration: 0.45, erode: 0.3, ...VOID, intensity: 1.2 });
-    kit.spawn('crack', { x: cx, y: cy + 0.04, z: cz, yaw: rand() * Math.PI * 2, from: g.repelRadius * 0.8, to: g.repelRadius, duration: 2.4, erode: 0.2, ...VOID, intensity: 2 });
-    kit.distort(cx, cy + 1, cz, 0.9);
+    gravityShock(this.vfx.matter, kit, cx, cy, cz, g.repelRadius);
     this.feedback?.impact('heavy', _a.set(cx, cy + 1, cz));
     this.shake(0.5, 0.45);
   }
@@ -671,13 +666,11 @@ export class ControlArts extends AnimeArts {
       enemy.airHeight = Math.max(enemy.airHeight, Math.min(1.6, enemy.airHeight + dt * 2));
       enemy.airVelocity = Math.max(enemy.airVelocity, 0);
     }
+    this.vfx.matter.edges.orb('void', s.x, s.y, s.z, 0.5 + ratio * 1.5);
     s.fx -= dt;
     if (s.fx <= 0) {
       s.fx = 0.07;
       const kit = this.vfx.kit;
-      const r = 0.8 + ratio * 2.2;
-      kit.spawn('orb', { x: s.x, y: s.y, z: s.z, from: r * 1.2, to: r * 0.7, duration: 0.18, erode: 0.35, ...VOID, intensity: 1.8 });
-      kit.spawn('ring', { x: s.x, y: s.y, z: s.z, from: r * 4, to: r * 1.2, duration: 0.3, erode: 0.4, normal: _dir.set(rand() - 0.5, 1, rand() - 0.5).normalize(), ...VOID, intensity: 1.6 });
       const a = rand() * Math.PI * 2;
       const rr = 6 + rand() * 10;
       _pts[0].set(s.x + Math.sin(a) * rr, s.y - 2 + rand() * 4, s.z + Math.cos(a) * rr);
@@ -751,11 +744,7 @@ export class ControlArts extends AnimeArts {
       this.enemies.react(enemy, _dir.set(shot.dx, 0, shot.dz), 4, 3, 0.8);
     }
     this.world.damageDestructionLine(_a.set(shot.x - shot.dx * step, shot.y, shot.z - shot.dz * step), _b.set(shot.x, shot.y, shot.z), 2.6, shot.damage * 0.25, { heavy: true, color: VOID.mid });
-    shot.fx -= dt;
-    if (shot.fx <= 0) {
-      shot.fx = 0.035;
-      this.vfx.kit.spawn('orb', { x: shot.x, y: shot.y, z: shot.z, from: 2.2, to: 1.2, duration: 0.2, erode: 0.4, ...VOID, intensity: 1.8 });
-    }
+    this.vfx.matter.edges.orb('void', shot.x, shot.y, shot.z, 1.3);
     if (shot.travelled >= shot.range || ground > shot.y - 0.6) {
       const center = _a.set(shot.x, ground, shot.z);
       this.world.damageDestruction(center, 4.5, shot.damage, { heavy: true, color: VOID.mid, craterRadius: 3.4, craterDepth: 1.4, spare: this.footing() });
@@ -766,8 +755,7 @@ export class ControlArts extends AnimeArts {
         this.applyHit(enemy, rolled.damage, rolled.crit, 'gravity', 'heavy');
       }
       const kit = this.vfx.kit;
-      kit.spawn('ring', { x: shot.x, y: ground + 0.2, z: shot.z, from: 1, to: 10, duration: 0.5, erode: 0.3, ...VOID, intensity: 2.4 });
-      kit.spawn('plume', { x: shot.x, y: ground, z: shot.z, from: [2, 0.4, 2], to: [3, 6, 3], duration: 0.9, erode: 0.35, ...VOID, intensity: 2 });
+      voidCollapse(this.vfx.matter, shot.x, ground + 0.8, shot.z, 2);
       kit.distort(shot.x, ground + 1, shot.z, 0.8);
       this.feedback?.impact('heavy', center);
       this.audio.cue('gravity_launch', { at: center, part: 'impact' });

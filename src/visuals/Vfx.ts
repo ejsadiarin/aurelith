@@ -732,72 +732,16 @@ export class SpellVfx {
    */
   sigil(at: THREE.Vector3, viewDir: THREE.Vector3, color = SOLAR, scale = 1): void {
     if (this.disposed) return;
+    void viewDir;
     const s = clamp(scale, 0.35, 2.4);
-    const alt = this.altFor(color);
-    const normal = new THREE.Vector3(viewDir.x, viewDir.y * 0.35, viewDir.z);
-    if (normal.lengthSq() < 0.0001) normal.set(0, 0, 1);
-    normal.normalize();
-
-    this.spawnRing('rune', at, {
-      color,
-      from: 0.62 * s,
-      to: 1.12 * s,
-      duration: 0.7,
-      opacity: 0.72,
-      spin: 0.9,
-      fadeIn: 0.16,
-      fadeOut: 0.62,
-      normal,
-    });
-    this.spawnRing('rune', at, {
-      color: alt,
-      from: 0.38 * s,
-      to: 0.74 * s,
-      duration: 0.52,
-      opacity: 0.55,
-      spin: -1.9,
-      delay: 0.03,
-      fadeIn: 0.12,
-      fadeOut: 0.55,
-      normal,
-    });
-    this.spawnRing('ring', at, {
-      color: WARM_WHITE,
-      from: 0.16 * s,
-      to: 1.42 * s,
-      duration: 0.34,
-      opacity: 0.52,
-      spin: 0.2,
-      fadeIn: 0.06,
-      fadeOut: 0.68,
-      normal,
-    });
-    this.spawnFlash(at.x, at.y, at.z, color, 0.2 * s, 0.72 * s, 0.24, 'star', 1, 1, 0.8, 0.7);
-    this.spawnFlash(at.x, at.y, at.z, WARM_WHITE, 0.1 * s, 0.36 * s, 0.16, 'glow', 1, 1, 0.72);
-
-    // Glyphs spiral inward as the spell resolves.
-    const right = new THREE.Vector3().crossVectors(normal, UP);
-    if (right.lengthSq() < 0.0001) right.set(1, 0, 0);
-    right.normalize();
-    const up = new THREE.Vector3().crossVectors(right, normal).normalize();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU + rand(-0.18, 0.18);
-      const radius = rand(0.55, 0.95) * s;
-      const cx = Math.cos(a);
-      const cy = Math.sin(a);
-      this.runeP(
-        at.x + right.x * cx * radius + up.x * cy * radius,
-        at.y + right.y * cx * radius + up.y * cy * radius,
-        at.z + right.z * cx * radius + up.z * cy * radius,
-        -(right.x * cx + up.x * cy) * rand(1.1, 2.1) * s,
-        -(right.y * cx + up.y * cy) * rand(1.1, 2.1) * s,
-        -(right.z * cx + up.z * cy) * rand(1.1, 2.1) * s,
-        rand(0.34, 0.52),
-        rand(0.1, 0.16) * s,
-        i % 3 === 0 ? WARM_WHITE : alt,
-        1.25,
-        rand(-2.4, -0.8),
-      );
+    MatterArts.release(this.matter, at.x, at.y, at.z, color, s);
+    // Motes drawn in to the focus.
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * TAU;
+      const e = rand(-1, 1);
+      const r = rand(0.7, 1.3) * s;
+      const k = Math.sqrt(1 - e * e);
+      this.sparkP(at.x + Math.cos(a) * k * r, at.y + e * r, at.z + Math.sin(a) * k * r, -Math.cos(a) * k * r * 4, -e * r * 4, -Math.sin(a) * k * r * 4, 0.24, rand(0.05, 0.1), 0, i % 3 ? color : WARM_WHITE, 2, 0, 0.6);
     }
   }
 
@@ -805,28 +749,11 @@ export class SpellVfx {
   streakBurst(at: THREE.Vector3, color = SOLAR, scale = 1, count = 10): void {
     if (this.disposed) return;
     const s = clamp(scale, 0.3, 3);
-    const x = at.x;
-    const y = at.y;
-    const z = at.z;
-    for (let i = 0; i < count; i++) {
-      const hex = i % 3 === 0 ? WARM_WHITE : i % 4 === 0 ? this.altFor(color) : color;
-      this.spawnFlash(
-        x + rand(-0.25, 0.25) * s,
-        y + rand(-0.45, 0.6) * s,
-        z + rand(-0.25, 0.25) * s,
-        hex,
-        0.55 * s,
-        rand(1.9, 3.8) * s,
-        rand(0.14, 0.28),
-        'glow',
-        rand(4, 7.5),
-        rand(0.08, 0.17),
-        rand(0.14, 0.32),
-        rand(-0.6, 0.6),
-        0,
-        0,
-        rand(0, TAU),
-      );
+    for (let i = 0; i < count * 2; i++) {
+      const a = Math.random() * TAU;
+      const e = rand(-0.5, 0.9);
+      const v = rand(4, 11) * s;
+      this.sparkP(at.x, at.y, at.z, Math.cos(a) * v, e * v, Math.sin(a) * v, rand(0.14, 0.34), rand(0.04, 0.09) * s, 0, i % 3 === 0 ? WARM_WHITE : color, 2.2, 4, 2.4);
     }
   }
 
@@ -1268,47 +1195,11 @@ export class SpellVfx {
   /** Compact sword arc for the Sunblade's basic cleave. */
   meleeSlash(at: THREE.Vector3, facing: number, color = 0xffcf83, reach = 4.2): void {
     if (this.disposed) return;
-    Arts.slashArc(this.kit, at, facing, color, reach, this.slashCount++);
-    const fx = Math.sin(facing);
-    const fz = Math.cos(facing);
-    for (let i = 0; i < 2; i++) {
-      this.spawnFlash(
-        at.x + fx * (0.9 + i * 0.75),
-        at.y + 0.72 + i * 0.18,
-        at.z + fz * (0.9 + i * 0.75),
-        i === 0 ? WARM_WHITE : color,
-        reach * 0.42,
-        reach * (0.86 - i * 0.08),
-        0.24,
-        'ring',
-        1.9,
-        0.14,
-        0.48,
-        0,
-        0,
-        i * 0.02,
-        -0.22 + i * 0.2,
-      );
-    }
-    this.spawnFlash(at.x + fx * 1.4, at.y + 0.9, at.z + fz * 1.4, color, 0.35, 1.3, 0.2, 'star', 1, 1, 0.55, 0.8);
-    for (let i = 0; i < 7; i++) {
-      const a = facing + rand(-0.72, 0.72);
-      const speed = rand(2.2, 5.2);
-      this.sparkP(
-        at.x + Math.sin(a) * reach * 0.35,
-        at.y + rand(0.35, 1.25),
-        at.z + Math.cos(a) * reach * 0.35,
-        Math.sin(a) * speed,
-        rand(0.4, 1.8),
-        Math.cos(a) * speed,
-        rand(0.18, 0.38),
-        rand(0.05, 0.11),
-        0,
-        i % 3 === 0 ? WARM_WHITE : color,
-        rand(1.4, 2.0),
-        1.2,
-        1.4,
-      );
+    MatterArts.swing(this.matter, at.x, at.y, at.z, facing, color, reach, this.slashCount++);
+    for (let i = 0; i < 9; i++) {
+      const a = facing + rand(-1, 1);
+      const r = reach * rand(0.6, 0.95);
+      this.sparkP(at.x + Math.sin(a) * r, at.y + rand(0.5, 1.4), at.z + Math.cos(a) * r, Math.sin(a) * rand(2, 6), rand(0.2, 2.4), Math.cos(a) * rand(2, 6), rand(0.2, 0.45), rand(0.04, 0.09), 0, i % 3 ? color : WARM_WHITE, 2.2, 5, 0.8);
     }
   }
 
@@ -1399,206 +1290,12 @@ export class SpellVfx {
 
   nova(at: THREE.Vector3, color = SOLAR, radius = 4.5): void {
     if (this.disposed) return;
-    // Frost Nova, and the tide rising round a new stance, are matter (#78).
-    if (color === 0x8ef3e2) {
-      MatterArts.frostCrown(this.matter, this.kit, at.x, at.y, at.z, clamp(radius, 1.4, 9));
-      return;
-    }
-    if (color === 0x6fd8ee) {
-      this.matter.wave(at.x, at.z, 0, clamp(radius, 1.4, 9), TAU, 1, 0.9);
-      return;
-    }
-    const warm = ((color >> 16) & 255) > (color & 255) + 40;
-    if (warm) {
-      this.matter.fireBurst(at.x, at.y, at.z, clamp(radius, 1.4, 9) * 0.45);
-      return;
-    }
-    Arts.novaBurst(this.kit, at, color, clamp(radius, 1.4, 9));
     const r = clamp(radius, 1.4, 9);
-    const alt = this.altFor(color);
-    const x = at.x;
-    const y = at.y;
-    const z = at.z;
-
-    this.spawnRing('rune', at, {
-      color,
-      from: 0.3,
-      to: r * 1.15,
-      duration: 1.15,
-      opacity: 0.9,
-      spin: 0.55,
-      fadeIn: 0.04,
-      fadeOut: 0.55,
-    });
-    this.spawnRing('rune', at, {
-      color: alt,
-      from: 0.18,
-      to: r * 0.95,
-      duration: 0.9,
-      opacity: 0.58,
-      spin: -1.5,
-      delay: 0.07,
-      fadeIn: 0.06,
-      fadeOut: 0.6,
-    });
-    this.spawnRing('ring', at, {
-      color: WARM_WHITE,
-      from: 0.1,
-      to: r * 1.45,
-      duration: 0.7,
-      opacity: 0.9,
-      fadeIn: 0.03,
-      fadeOut: 0.6,
-    });
-    this.spawnRing('ring', at, {
-      color,
-      from: 0.2,
-      to: r * 1.85,
-      duration: 0.95,
-      opacity: 0.4,
-      delay: 0.1,
-      fadeIn: 0.04,
-      fadeOut: 0.7,
-    });
-
-    this.spawnFlash(x, y + 0.3, z, color, 1.2, 4.2 + r * 0.2, 0.5, 'star', 1, 1, 0.9);
-    this.spawnFlash(x, y + 1.0, z, WARM_WHITE, 1.0, 3.0 + r * 0.15, 0.35, 'glow', 0.75, 2.2, 0.38);
-    this.spawnFlash(x, y + 1.2, z, color, 0.9, 2.4 + r * 0.35, 0.95, 'glow', 0.6, 2.0, 0.24);
-    this.spawnFlash(x, y + 0.45, z, color, 0.6 + r * 0.25, 2.0 + r * 0.95, 0.8, 'ring', 1, 1, 0.26);
-    this.streakBurst(_v.set(x, y + 1.15, z), color, 1.25, 10);
-
-    const shardBase =
-      color === SOLAR ? SOLAR_BODY : color === AETHER ? AETHER_BODY : color === EMBER ? EMBER_BODY : color;
-    const shardAlt = alt === AETHER ? AETHER_BODY : alt === SOLAR ? SOLAR_BODY : alt;
-    const shardCount = clamp(Math.round(15 + r * 3), 18, 42);
-    for (let i = 0; i < shardCount; i++) {
-      const sh = this.shardField.acquire();
-      if (!sh) break;
-      const a = (i / shardCount) * TAU + rand(-0.12, 0.12);
-      const rr = r * rand(0.5, 1.0);
-      sh.x = x + Math.cos(a) * rr;
-      sh.y = y + 0.05;
-      sh.z = z + Math.sin(a) * rr;
-      const sp = rand(1.6, 5.4) * (0.7 + r * 0.08);
-      sh.vx = Math.cos(a) * sp;
-      sh.vz = Math.sin(a) * sp;
-      sh.vy = rand(2.2, 7.2);
-      sh.life = rand(1.1, 1.9);
-      sh.maxLife = sh.life;
-      sh.delay = rand(0, 0.12);
-      sh.size = rand(0.32, 0.62) * (0.7 + r * 0.08);
-      sh.gravity = 8.5;
-      sh.drag = 0.45;
-      sh.sx = rand(-9, 9);
-      sh.sy = rand(-9, 9);
-      sh.sz = rand(-9, 9);
-      const hex = i % 6 === 0 ? WARM_WHITE : i % 2 === 0 ? shardAlt : shardBase;
-      this.setBrightColor(_col, hex, 0.85);
-      sh.cr = _col.r;
-      sh.cg = _col.g;
-      sh.cb = _col.b;
-    }
-
-    const petals = Math.round(22 + r * 1.9);
-    for (let i = 0; i < petals; i++) {
-      const a = Math.random() * TAU;
-      const rr = r * rand(0.15, 0.85);
-      const p = this.petalP(
-        x + Math.cos(a) * rr,
-        y + rand(0.2, 1.4),
-        z + Math.sin(a) * rr,
-        Math.cos(a) * rand(0.6, 2.4),
-        rand(0.4, 1.7),
-        Math.sin(a) * rand(0.6, 2.4),
-        rand(1.5, 2.7),
-        rand(0.18, 0.4) * (0.8 + r * 0.05),
-        rand(0.08, 0.22),
-        i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? alt : 0xbdf7ff,
-        rand(1.2, 1.8),
-        0.3,
-        0.32,
-      );
-      if (p) {
-        p.orbit = rand(-0.9, 0.9);
-        p.cx = x;
-        p.cz = z;
-      }
-    }
-
-    for (let i = 0; i < 78; i++) {
-      const a = Math.random() * TAU;
-      const sp = rand(1.2, 6.5) * (0.7 + r * 0.05);
-      this.sparkP(
-        x + Math.cos(a) * rand(0.1, r * 0.25),
-        y + rand(0.05, 0.7),
-        z + Math.sin(a) * rand(0.1, r * 0.25),
-        Math.cos(a) * sp,
-        rand(0.6, 3.8),
-        Math.sin(a) * sp,
-        rand(0.5, 1.4),
-        rand(0.09, 0.24),
-        rand(0, 0.04),
-        i % 6 === 0 ? WARM_WHITE : i % 2 === 0 ? alt : color,
-        rand(1.5, 2.1),
-        4.5,
-        0.9,
-      );
-    }
-
-    for (let i = 0; i < 32; i++) {
-      const a = Math.random() * TAU;
-      const rr = rand(0.2, 1.2);
-      this.starP(
-        x + Math.cos(a) * rr,
-        y + rand(0.4, 2.2),
-        z + Math.sin(a) * rr,
-        Math.cos(a) * rand(0.5, 2.0),
-        rand(0.6, 2.8),
-        Math.sin(a) * rand(0.5, 2.0),
-        rand(0.6, 1.5),
-        rand(0.18, 0.42),
-        0,
-        i % 4 === 0 ? alt : i % 3 === 0 ? color : WARM_WHITE,
-        rand(1.7, 2.2),
-        1.2,
-        0.5,
-      );
-    }
-
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * TAU + 0.35;
-      const rr = r * 0.64;
-      this.runeP(
-        x + Math.cos(a) * rr,
-        y + 0.55,
-        z + Math.sin(a) * rr,
-        Math.cos(a) * 0.2,
-        0.35,
-        Math.sin(a) * 0.2,
-        0.95,
-        0.9 + r * 0.08,
-        i % 2 === 0 ? color : alt,
-        1.7,
-        rand(-0.8, 0.8),
-      );
-    }
-
-    for (let i = 0; i < 12; i++) {
-      const a = Math.random() * TAU;
-      this.smokeP(
-        x + Math.cos(a) * r * rand(0.3, 0.9),
-        y + rand(0.2, 1.2),
-        z + Math.sin(a) * r * rand(0.3, 0.9),
-        Math.cos(a) * rand(0.4, 1.8),
-        rand(0.3, 1.2),
-        Math.sin(a) * rand(0.4, 1.8),
-        rand(1.4, 2.6),
-        rand(0.6, 1.2),
-        rand(1.8, 3.2),
-        i % 3 === 0 ? 0x2d2732 : ASH,
-        rand(0.14, 0.22),
-      );
-    }
+    // Frost Nova, and the tide rising round a new stance.
+    if (color === 0x8ef3e2) MatterArts.frostCrown(this.matter, this.kit, at.x, at.y, at.z, r);
+    else if (color === 0x6fd8ee) this.matter.wave(at.x, at.z, 0, r, TAU, 1, 0.9);
+    else if (((color >> 16) & 255) > (color & 255) + 40) this.matter.fireBurst(at.x, at.y, at.z, r * 0.45);
+    else MatterArts.galeBurst(this.matter, at.x, at.y, at.z, r * 0.4, r > 5);
   }
 
   beam(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR): void {
@@ -1651,180 +1348,12 @@ export class SpellVfx {
 
   heal(at: THREE.Vector3): void {
     if (this.disposed) return;
-    Arts.mendBloom(this.kit, at);
-    const x = at.x;
-    const y = at.y;
-    const z = at.z;
-    const gold = SOLAR;
-    const teal = AETHER;
-
-    this.spawnRing('rune', at, {
-      color: gold,
-      from: 0.25,
-      to: 2.4,
-      duration: 2.3,
-      opacity: 0.72,
-      spin: 0.35,
-      fadeIn: 0.12,
-      fadeOut: 0.6,
-    });
-    this.spawnRing('rune', at, {
-      color: teal,
-      from: 0.15,
-      to: 1.7,
-      duration: 1.9,
-      opacity: 0.45,
-      spin: -0.6,
-      delay: 0.12,
-      fadeIn: 0.1,
-      fadeOut: 0.65,
-    });
-    this.spawnRing('ring', at, {
-      color: teal,
-      from: 0.2,
-      to: 2.8,
-      duration: 1.6,
-      opacity: 0.55,
-      spin: -0.55,
-      delay: 0.1,
-      fadeIn: 0.1,
-      fadeOut: 0.65,
-    });
-    this.spawnFlash(x, y + 0.15, z, teal, 0.8, 2.4, 0.8, 'glow', 1, 1, 0.45);
-    this.spawnFlash(x, y + 1.7, z, gold, 1.1, 3.4, 2.1, 'glow', 0.55, 2.8, 0.38, 0, 0.5);
-    this.runeP(x, y + 0.65, z, 0, 0.3, 0, 1.1, 1.3, teal, 1.7, 0.5);
-
-    for (let i = 0; i < 72; i++) {
+    MatterArts.mend(this.matter, at.x, at.y, at.z);
+    for (let i = 0; i < 34; i++) {
       const a = Math.random() * TAU;
-      const rr = rand(0.35, 1.7);
-      const delay = rand(0, 1.1);
-      const hex = i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? gold : teal;
-      const p = this.sparkP(
-        x + Math.cos(a) * rr,
-        y + 0.08,
-        z + Math.sin(a) * rr,
-        Math.cos(a) * rand(0.2, 1.0),
-        rand(1.5, 3.0),
-        Math.sin(a) * rand(0.2, 1.0),
-        rand(1.6, 2.8),
-        rand(0.16, 0.34),
-        rand(0.02, 0.08),
-        hex,
-        rand(1.5, 2.1),
-        0.05,
-        0.4,
-      );
-      if (p) {
-        p.delay = delay;
-        p.orbit = (i % 2 === 0 ? 1 : -1) * rand(1.6, 3.6);
-        p.cx = x;
-        p.cz = z;
-        p.pulse = rand(0.1, 0.28);
-        p.pulseFreq = rand(9, 18);
-      }
-    }
-
-    for (let i = 0; i < 22; i++) {
-      const a = Math.random() * TAU;
-      const rr = rand(0.15, 1.3);
-      const p = this.starP(
-        x + Math.cos(a) * rr,
-        y + 0.1,
-        z + Math.sin(a) * rr,
-        Math.cos(a) * rand(0.1, 0.7),
-        rand(1.4, 3.2),
-        Math.sin(a) * rand(0.1, 0.7),
-        rand(1.3, 2.4),
-        rand(0.22, 0.45),
-        0,
-        i % 3 === 0 ? teal : WARM_WHITE,
-        rand(1.7, 2.3),
-        0,
-        0.3,
-      );
-      if (p) {
-        p.delay = rand(0.05, 0.95);
-        p.orbit = rand(-2.0, 2.0);
-        p.cx = x;
-        p.cz = z;
-      }
-    }
-
-    for (let i = 0; i < 16; i++) {
-      const a = Math.random() * TAU;
-      const p = this.petalP(
-        x + Math.cos(a) * rand(0.3, 1.5),
-        y + rand(0.1, 0.8),
-        z + Math.sin(a) * rand(0.3, 1.5),
-        Math.cos(a) * rand(0.1, 0.6),
-        rand(0.6, 1.5),
-        Math.sin(a) * rand(0.1, 0.6),
-        rand(1.8, 3.0),
-        rand(0.25, 0.5),
-        rand(0.08, 0.2),
-        i % 2 === 0 ? teal : gold,
-        rand(1.1, 1.6),
-        0.12,
-        0.35,
-      );
-      if (p) {
-        p.delay = rand(0, 0.8);
-        p.orbit = rand(-0.9, 0.9);
-        p.cx = x;
-        p.cz = z;
-      }
-    }
-
-    for (let i = 0; i < 10; i++) {
-      const a = Math.random() * TAU;
-      const rr = rand(0.4, 1.4);
-      const p = this.sparkP(
-        x + Math.cos(a) * rr,
-        y + rand(0.3, 1.2),
-        z + Math.sin(a) * rr,
-        Math.cos(a) * rand(0.1, 0.5),
-        rand(0.8, 1.8),
-        Math.sin(a) * rand(0.1, 0.5),
-        rand(1.4, 2.4),
-        rand(0.25, 0.5),
-        rand(0.05, 0.15),
-        i % 2 === 0 ? teal : gold,
-        rand(0.9, 1.3),
-        0,
-        0.2,
-      );
-      if (p) {
-        p.delay = rand(0.1, 0.8);
-        p.orbit = rand(-1.2, 1.2);
-        p.cx = x;
-        p.cz = z;
-      }
-    }
-
-    for (let i = 0; i < 9; i++) {
-      const a = Math.random() * TAU;
-      const rr = rand(0.4, 1.0);
-      const p = this.starP(
-        x + Math.cos(a) * rr,
-        y + rand(1.0, 2.8),
-        z + Math.sin(a) * rr,
-        Math.cos(a) * rand(0.1, 0.5),
-        rand(0.9, 2.0),
-        Math.sin(a) * rand(0.1, 0.5),
-        rand(1.5, 2.5),
-        rand(0.28, 0.5),
-        0,
-        i % 2 === 0 ? teal : WARM_WHITE,
-        rand(1.4, 1.9),
-        0,
-        0.25,
-      );
-      if (p) {
-        p.delay = rand(0.2, 0.9);
-        p.orbit = rand(-1.6, 1.6);
-        p.cx = x;
-        p.cz = z;
-      }
+      const r = rand(0.4, 1.8);
+      const p = this.sparkP(at.x + Math.cos(a) * r, at.y + rand(0, 0.6), at.z + Math.sin(a) * r, -Math.sin(a) * 1.1, rand(1, 2.8), Math.cos(a) * 1.1, rand(0.9, 1.8), rand(0.05, 0.12), 0, i % 3 ? SOLAR : AETHER, 1.8, -0.4, 0.5);
+      if (p) p.delay = rand(0, 0.5);
     }
   }
 
@@ -2098,22 +1627,11 @@ export class SpellVfx {
       else _v2.normalize();
       side = _v2;
     }
-    Arts.zoltraakBeam(this.kit, from, to, color, w, side, curve, charged);
+    Arts.zoltraakBeam(this.kit, this.matter, from, to, color, w, side, curve, charged);
 
     _v.set(dx / len, dy / len, dz / len);
     this.spawnFlash(from.x, from.y, from.z, color, charged ? 1.2 : 0.7, charged ? 3.2 : 1.8, 0.24, 'star', 1, 1, 0.9);
     this.spawnFlash(from.x, from.y, from.z, WARM_WHITE, 0.28, 0.95, 0.16, 'glow', 1, 1, 0.8);
-    this.spawnRing('ring', from, {
-      color,
-      from: 0.08,
-      to: charged ? 1.05 : 0.7,
-      duration: 0.3,
-      opacity: 0.75,
-      spin: 1.8,
-      fadeIn: 0.02,
-      fadeOut: 0.72,
-      normal: _v,
-    });
     this.spawnFlash(to.x, to.y, to.z, color, charged ? 1.4 : 0.7, charged ? 3.2 : 1.7, 0.3, 'star', 1, 1, 0.92);
     this.spawnFlash(to.x, to.y, to.z, WARM_WHITE, 0.25, 0.8, 0.2, 'glow', 1, 1, 0.8);
     this.spawnRing('ring', to, {
@@ -2207,7 +1725,9 @@ export class SpellVfx {
   /** A razor-thin world-space cut ribbon that follows the supplied polyline. */
   cleaveSlash(points: THREE.Vector3[], color = 0xffd9ef, width = 0.5): void {
     if (this.disposed || points.length < 2) return;
-    Arts.cleaveCut(this.kit, points, color, width);
+    MatterArts.cleaveRift(this.matter, this.kit, points);
+    this.kit.distort(points[0].x, points[0].y, points[0].z, 0.5);
+    void width;
     const segs = points.length - 1;
     const sparkCount = Math.min(22, 8 + segs * 3);
     for (let i = 0; i < sparkCount; i++) {
@@ -3579,7 +3099,8 @@ export class SpellVfx {
     orb.spin = rand(-1, 1);
     orb.group.position.copy(from);
     orb.group.scale.setScalar(1);
-    orb.group.visible = true;
+    // Drawn by the matter kit; the group only carries the position.
+    orb.group.visible = false;
 
     if (kind === 'rasengan') {
       // #62: the flight the aim preview draws (`rasenganPoint`): no random wobble.
@@ -3716,6 +3237,7 @@ export class SpellVfx {
 
       const grow = smooth01(u / 0.08);
       const fade = 1 - smooth01((u - 0.93) / 0.07);
+      this.matter.edges.orb(orb.kind === 'void' ? 'void' : 'gale', x, y, z, Math.max(0.05, orb.radius * grow * fade));
       const pulse = orb.kind === 'rasengan' ? 1 + 0.04 * Math.sin(orb.t * 48) : 1 + 0.025 * Math.sin(orb.t * 27);
       orb.group.scale.setScalar(grow * fade * pulse);
 
@@ -3739,56 +3261,14 @@ export class SpellVfx {
       orb.haloMat.rotation = orb.t * (orb.kind === 'void' ? -0.6 : -1.3);
 
       orb.emit += dt;
-      const interval = orb.kind === 'void' ? 0.014 : 0.02;
+      const interval = orb.kind === 'void' ? 0.018 : 0.03;
       if (orb.emit > interval) {
         orb.emit %= interval;
         if (orb.kind === 'rasengan') {
-          for (let i = 0; i < 2; i++) {
-            this.starP(
-              x + rand(-0.35, 0.35) * orb.radius,
-              y + rand(-0.35, 0.35) * orb.radius,
-              z + rand(-0.35, 0.35) * orb.radius,
-              rand(-1.4, 1.4) - (orb.toX - orb.fromX) * 0.15,
-              rand(-0.4, 1.2),
-              rand(-1.4, 1.4) - (orb.toZ - orb.fromZ) * 0.15,
-              rand(0.2, 0.45),
-              rand(0.08, 0.2) * (0.7 + orb.radius * 0.2),
-              0,
-              i === 0 ? WARM_WHITE : AZURE,
-              rand(1.7, 2.3),
-              0.1,
-              0.5,
-            );
-          }
+          this.matter.volumes.spawn({ sheet: 'puff', x, y, z, vx: rand(-1, 1), vy: rand(-0.4, 0.8), vz: rand(-1, 1), size: orb.radius * 0.9, grow: orb.radius * 1.9, life: 0.45, from: 0.3, fadeOut: 0.8, opacity: 0.22, smoke: 0xd8e8f0, heat: 0 });
         } else {
-          this.smokeP(
-            x + rand(-0.6, 0.6) * orb.radius,
-            y + rand(-0.6, 0.6) * orb.radius,
-            z + rand(-0.6, 0.6) * orb.radius,
-            rand(-0.5, 0.5),
-            rand(-0.3, 0.7),
-            rand(-0.5, 0.5),
-            rand(0.35, 0.75),
-            rand(0.6, 1.2) * orb.radius * 0.35,
-            rand(1.8, 3.0) * orb.radius * 0.35,
-            Math.random() < 0.5 ? 0x1b0526 : 0x2a0b3d,
-            rand(0.1, 0.18),
-          );
-          this.starP(
-            x + rand(-0.85, 0.85) * orb.radius,
-            y + rand(-0.85, 0.85) * orb.radius,
-            z + rand(-0.85, 0.85) * orb.radius,
-            rand(-1.0, 1.0),
-            rand(-0.4, 1.0),
-            rand(-1.0, 1.0),
-            rand(0.2, 0.5),
-            rand(0.1, 0.22) * (0.8 + orb.radius * 0.2),
-            0,
-            Math.random() < 0.25 ? ROSE : Math.random() < 0.5 ? AZURE : VOID,
-            rand(1.5, 2.2),
-            0.1,
-            0.4,
-          );
+          const a = Math.random() * TAU;
+          this.matter.volumes.spawn({ sheet: 'burst', x: x + Math.cos(a) * orb.radius * 0.8, y: y + Math.sin(a) * orb.radius * 0.8, z: z + rand(-0.6, 0.6) * orb.radius, size: orb.radius * 0.5, grow: orb.radius * 1.2, life: rand(0.35, 0.7), from: 0.2, ramp: 'void', smoke: 0x120a1e, opacity: 0.8 });
         }
       }
 
@@ -4333,6 +3813,12 @@ export class SpellVfx {
     delay = 0,
     rotation = rand(-0.35, 0.35),
   ): void {
+    // Direction 2 (#78): glare marks the hottest instant, it never draws the art.
+    if (map === 'star') {
+      from *= 0.5;
+      to *= 0.45;
+      opacity *= 0.7;
+    } else if (map === 'ring') opacity *= 0.3;
     const f = this.acquireFlash();
     if (!f) return;
     f.active = true;

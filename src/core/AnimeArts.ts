@@ -8,7 +8,7 @@ import { SPELLS } from '../game/content';
 import type { SpellId } from '../game/types';
 import { Afterimages } from '../visuals/Afterimages';
 import { sunSurface, tickMaterial } from '../visuals/vfx/kit/materials';
-import { cannonTorrent, dawnbringerLand } from '../visuals/vfx/arts/matterArts';
+import { cannonTorrent, dawnbringerLand, moonfangFlight } from '../visuals/vfx/arts/matterArts';
 import { ActionVerbs } from './ActionVerbs';
 
 /**
@@ -181,7 +181,7 @@ export class AnimeArts extends ActionVerbs {
     const h = 1.3;
     _pts[0].set(origin.x + dx * 1.5, this.world.heightAt(origin.x, origin.z) + h, origin.z + dz * 1.5);
     _pts[1].set(end.x, this.world.heightAt(end.x, end.z) + h, end.z);
-    this.vfx.kit.ribbon('trail', _pts, 2, { width: charged ? 0.32 : 0.18, duration: 1.9, reveal: (length / speed) / 1.9, erode: 0.55, taper: false, ...MOON, intensity: 2.6 });
+    this.vfx.kit.ribbon('trail', _pts, 2, { width: charged ? 0.12 : 0.08, duration: 1.4, reveal: (length / speed) / 1.9, erode: 0.55, taper: false, ...MOON, intensity: 2.6 });
     this.vfx.streakBurst(_a.set(origin.x, origin.y + 1.1, origin.z), MOON.mid, charged ? 1.4 : 0.9, 8);
 
     // Damage follows the crescent: each victim when the fang reaches it.
@@ -221,7 +221,6 @@ export class AnimeArts extends ActionVerbs {
   }
 
   private updateCrescents(dt: number): void {
-    const kit = this.vfx.kit;
     for (let i = this.crescents.length - 1; i >= 0; i--) {
       const c = this.crescents[i];
       c.t += dt;
@@ -229,23 +228,17 @@ export class AnimeArts extends ActionVerbs {
       c.spawn -= dt;
       if (c.spawn <= 0 && travelled < c.length) {
         c.spawn = 0.028;
-        const s = c.span / 1.82;
         const fx = c.ox + c.dx * travelled;
         const fz = c.oz + c.dz * travelled;
         const ground = this.world.heightAt(fx, fz);
         const yaw = Math.atan2(c.dx, c.dz);
-        const cx = fx - c.dx * s * 0.92;
-        const cz = fz - c.dz * s * 0.92;
-        const cy = ground + c.span * 0.42;
-        kit.spawn('arc', { x: cx, y: cy, z: cz, yaw, roll: 1.2, from: [s, 1, s], to: [s * 1.05, 1, s * 1.05], duration: 0.12, erode: 0.5, ...MOON, intensity: c.charged ? 1.45 : 1.3 });
-        // A thin white leading rim.
-        kit.spawn('arc', { x: cx + c.dx * 0.3, y: cy, z: cz + c.dz * 0.3, yaw, roll: 1.2, from: [s * 1.02, 1, s * 1.02], to: [s * 1.06, 1, s * 1.06], duration: 0.08, erode: 0.35, core: 0xffffff, mid: 0xffffff, edge: MOON.mid, intensity: 1.7 });
+        moonfangFlight(this.vfx.matter, fx, ground, fz, yaw, c.span, c.charged);
       }
       if (travelled >= c.length) {
         const ex = c.ox + c.dx * c.length;
         const ez = c.oz + c.dz * c.length;
         const y = this.world.heightAt(ex, ez) + 1;
-        kit.spawn('ring', { x: ex, y, z: ez, normal: _dir.set(c.dx, 0, c.dz), from: c.span * 0.1, to: c.span * 0.45, duration: 0.5, erode: 0.35, ...MOON, intensity: 2 });
+        this.vfx.matter.dustRing(ex, y - 1, ez, c.span * 0.16, 0xa88f6c, 10);
         this.crescents.splice(i, 1);
       }
     }
