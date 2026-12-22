@@ -1,6 +1,10 @@
 /**
  * Builds check (#80), production preview, real keys:
  *  - a v9 save written to localStorage loads through Continue with nothing lost
+ *  - `?class=` puts on the three starting outfits
+ *  - landed hits earn mastery, a one-school robe focuses, each family keeps its arts
+ *  - H swaps two builds, but not within 5 s of a fight; a full bag refuses two hands
+ *  - the Training Grounds, like the sandbox, lock nothing
  *  - outside the sandbox a blade art is refused with a staff and a frost spell
  *    without frost; a longsword unlocks the blade art
  *  - a two-handed weapon puts the off-hand back in the bag
@@ -41,6 +45,12 @@ interface Build {
   needs: Record<string, string | null>;
   equipped: Record<string, Relic | null>;
   bag: Relic[];
+  activeBuild: number;
+  attunement: string[];
+  focus: string | null;
+  mastery: number;
+  masteryXp: Record<string, number>;
+  shrinesLit: Record<string, boolean>;
   cooldowns: Record<string, number>;
 }
 
@@ -128,6 +138,10 @@ async function main(): Promise<void> {
     check(staff?.family === 'staff' && staff.rarity === 'epic' && staff.level === 6 && staff.power === 30, 'v9 save: the staff is now a staff weapon with its stats', JSON.stringify(staff));
     check(s.bag.some((it) => it.id === 'spare-longsword'), 'v9 save: a spare blade is packed for the kindled Cleave');
     check(s.needs.starfall === null && s.needs.nova === null && s.needs.purple !== null, 'v9 save: the raiment keeps its kindled spells; unkindled ones add no school', JSON.stringify(s.needs));
+    check(s.shrinesLit.verdant === true && !s.shrinesLit.tide, 'v9 save: the lit Halo Stone stays lit', JSON.stringify(s.shrinesLit));
+    check(OLD_SAVE.loadout.every((art, i) => s.loadout[i] === art), 'v9 save: the loadout keeps its keys', s.loadout.join(','));
+    const draughts = await debug<number>(page, `__a.inventory.state().entries.reduce((n, e) => n + (e.kind === 'consumable' ? e.count : 0), 0)`);
+    check(draughts === 2, 'v9 save: the draughts survive', String(draughts));
 
     /* ---- refusals ------------------------------------------------------- */
     await press(page, 'z');
@@ -166,12 +180,59 @@ async function main(): Promise<void> {
       s = await build(page);
     }
     check(s.equipped.offhand === null && s.bag.some((it) => it.id === shield), 'a two-handed weapon returns the off-hand to the bag', s.family);
+    await shot(page, 'mastery-gate');
+
+    /* ---- a full bag refuses the second hand ------------------------------ */
+    await debug(page, `__a.builds.equip('spare-longsword')`);
+    const buckler = await debug<string>(page, `__a.builds.give('offhand')`);
+    await debug(page, `(async () => { __a.builds.equip('${buckler}'); __a.inventory.fill(); await __a.step(2); })()`);
+    await debug(page, `__a.builds.equip('old-bag-staff')`);
+    s = await build(page);
+    check(s.family === 'longsword' && s.equipped.offhand?.id === buckler, 'a full bag refuses a two-handed weapon over a shield', s.family);
+    await debug(page, `(async () => { __a.inventory.clear(); await __a.step(2); })()`);
+
+    /* ---- mastery, two builds, arts remembered per family ----------------- */
+    const rod = await debug<string>(page, `__a.builds.give('weapon', 'staff')`);
+    const sword = await debug<string>(page, `__a.builds.give('weapon', 'longsword')`);
+    const frostRobe = await debug<string>(page, `__a.builds.give('robe', undefined, ['frost'])`);
+    await debug(page, `__a.builds.equip('${rod}')`);
+    await debug(page, `(async () => { __a.builds.equip('${frostRobe}'); await __a.step(2); })()`);
+    s = await build(page);
+    check(s.focus === 'frost' && s.attunement.includes('frost'), 'a one-school robe focuses that school', `${s.focus} ${s.attunement.join(',')}`);
+    // A found staff may ask for mastery: the rest does not care which staff is held.
+    check(s.family === 'staff', 'a staff is in hand', s.family);
+    const before = s.masteryXp.staff ?? 0;
+    // Out of any earlier fight: the swap puts the staff build away.
+    await debug(page, `(async () => { await __a.step(360, { render: false }); })()`);
+    await press(page, 'h');
+    s = await build(page);
+    check(s.activeBuild === 1, 'out of combat H swaps to the second build', String(s.activeBuild));
+    await debug(page, `(async () => { __a.builds.equip('${sword}'); __a.loadout.set(0, 'cleave'); await __a.step(2); })()`);
+    s = await build(page);
+    const swordArts = s.loadout.join(',');
+    check(s.family === 'longsword', 'the second build takes a longsword', s.family);
+    await press(page, 'h');
+    s = await build(page);
+    check(s.activeBuild === 0 && s.family === 'staff' && s.loadout.join(',') !== swordArts, 'H returns to the staff build and its arts', `${s.family} ${s.loadout.join(',')}`);
+    await press(page, 'h');
+    s = await build(page);
+    check(s.family === 'longsword' && s.loadout.join(',') === swordArts, 'the longsword build kept its arts', s.loadout.join(','));
+    await press(page, 'h');
+
+    await debug(page, `(async () => { __a.spawnEnemy('golem', __a.state().player.pos.x, __a.state().player.pos.z - 6); await __a.step(20, { render: false }); __a.cast('nova'); await __a.step(60, { render: false }); })()`);
+    s = await build(page);
+    check((s.masteryXp.staff ?? 0) > before, 'a landed hit earns staff mastery', `${before} → ${s.masteryXp.staff}`);
+    await press(page, 'h');
+    check((await build(page)).activeBuild === 0, 'H is refused right after a fight');
+
     await press(page, 'b');
     await shot(page, 'reliquary');
     await press(page, 'Escape');
     await press(page, 'k');
     await page.locator('[data-skills-tab="loadout"]').click();
     await step(page, 2);
+    const cards = await page.locator('[data-loadout-art]').allInnerTexts();
+    check(cards.some((t) => /needs a blade/i.test(t)) && cards.some((t) => /void spell/i.test(t)), 'the Loadout tab names what each art needs', cards.join(' | ').replace(/\n/g, ' ').slice(0, 300));
     await shot(page, 'loadout');
     await page.close();
 
@@ -196,6 +257,14 @@ async function main(): Promise<void> {
       await debug(box, `(async () => { await __a.step(150, { render: false }); })()`);
     }
     check(silent.length === 0, `sandbox: ${arts.length} arts cast bare-handed`, silent.join(', '));
+    s = await build(box);
+    check(s.mastery === 20, 'sandbox: mastery counts as full', String(s.mastery));
+    await debug(box, `(async () => { __a.loadout.set(0, 'cleave'); await __a.step(2); })()`);
+    s = await build(box);
+    check(s.loadout[0] === 'cleave' && s.needs.cleave === null, 'sandbox: a blade art slots bare-handed', s.loadout[0]);
+    await debug(box, `(async () => { __a.spawnEnemy('golem', __a.state().player.pos.x, __a.state().player.pos.z - 6); await __a.step(20, { render: false }); __a.cast('nova'); await __a.step(30, { render: false }); })()`);
+    await press(box, 'h');
+    check((await build(box)).activeBuild === 1, 'sandbox: builds swap in the middle of a fight');
     await debug(box, `(async () => { __a.cast('breath'); await __a.step(4, { render: false }); })()`);
     check((await debug<number>(box, '__a.state().tidal')) > 0, 'sandbox: Tidal Breathing without a blade');
     await debug(box, `(async () => { __a.cast('breath'); await __a.step(4, { render: false }); })()`);
@@ -204,6 +273,25 @@ async function main(): Promise<void> {
       const answered = await debug<boolean>(box, `(() => { const u = __a.ultimate.state(); return u.cutIn.active || u.lastUltimate === '${ult}'; })()`);
       check(answered, `sandbox: ${ult} answers bare-handed`);
       await debug(box, `(async () => { __a.ultimate.skip(); await __a.step(900, { render: false }); })()`);
+    }
+
+    await box.close();
+
+    /* ---- the Training Grounds lock nothing either ------------------------ */
+    const yard = await open('play=1&training=1&debug=1&mute=1&seed=80');
+    await waitForPlaying(yard, { timeout: 180_000 });
+    await debug(yard, `(async () => { __a.pause(); __a.builds.unequip('weapon'); await __a.step(4); })()`);
+    s = await build(yard);
+    check(s.sandbox && s.family === 'runehands' && s.mastery === 20 && Object.values(s.needs).every((need) => need === null), 'Training Grounds: nothing is locked bare-handed', JSON.stringify(s.needs));
+    await yard.close();
+
+    /* ---- `?class=` picks the outfit -------------------------------------- */
+    for (const [id, family, shieldOn] of [['mage', 'staff', false], ['warrior', 'longsword', true], ['ranger', 'bow', false]] as const) {
+      const kit = await open(`play=1&class=${id}&debug=1&mute=1&seed=80`);
+      await waitForPlaying(kit, { timeout: 180_000 });
+      s = await build(kit);
+      check(s.family === family && Boolean(s.equipped.offhand) === shieldOn, `?class=${id} wears the ${family} outfit`, `${s.family} ${s.equipped.offhand?.id ?? 'no off-hand'}`);
+      await kit.close();
     }
 
     const title = await open('debug=1&mute=1');
