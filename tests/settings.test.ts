@@ -235,3 +235,14 @@ describe('#64 flight key', () => {
     expect(v3.controls.bindings).toEqual(DEFAULT_BINDINGS);
   });
 });
+
+describe('#80 swap-build key', () => {
+  it('takes H, or a free key when the player already uses H', () => {
+    const { swapBuild: _new, ...before } = DEFAULT_BINDINGS;
+    expect(sanitizeSettings({ version: 5, controls: { bindings: before } }).controls.bindings.swapBuild).toBe('KeyH');
+    const mine = sanitizeSettings({ version: 5, controls: { bindings: { ...before, dodge: 'KeyH' } } }).controls.bindings;
+    expect(mine.dodge).toBe('KeyH');
+    expect(mine.swapBuild).not.toBe('KeyH');
+    expect(Object.values(mine).filter((code) => code === mine.swapBuild)).toHaveLength(1);
+  });
+});

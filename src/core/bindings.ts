@@ -210,14 +210,21 @@ const MOVED_DEFAULTS: Array<[version: number, action: ActionId, from: string, to
 
 /** Settings saved at `version` (≥ 3) → today's bindings. Clashes swap, so nothing is bound twice. */
 export function migrateMovedBindings(raw: unknown, version: number): Record<ActionId, string> {
-  let out = sanitizeBindings(raw);
+  let out = readBindings(raw);
   for (const [since, id, from, to] of MOVED_DEFAULTS) {
     if (version < since && out[id] === from) out = rebind(out, id, to).bindings;
   }
-  return out;
+  return placeNewActions(out, raw);
 }
 
+/** Where a new action goes when its default key is taken. */
+const SPARE_CODES = ['KeyH', 'KeyJ', 'KeyO', 'KeyU', 'KeyN', 'KeyL', 'KeyY', 'F6', 'F7', 'F8'];
+
 export function sanitizeBindings(raw: unknown): Record<ActionId, string> {
+  return placeNewActions(readBindings(raw), raw);
+}
+
+function readBindings(raw: unknown): Record<ActionId, string> {
   const out = { ...DEFAULT_BINDINGS };
   if (!raw || typeof raw !== 'object') return out;
   for (const action of ACTIONS) {
@@ -225,6 +232,18 @@ export function sanitizeBindings(raw: unknown): Record<ActionId, string> {
     if (typeof code === 'string' && code.length > 0 && code.length < 40 && validBinding(code)) {
       out[action.id] = code;
     }
+  }
+  return out;
+}
+
+/** An action newer than the save never takes a key the player already uses. */
+function placeNewActions(out: Record<ActionId, string>, raw: unknown): Record<ActionId, string> {
+  if (!raw || typeof raw !== 'object') return out;
+  for (const action of ACTIONS) {
+    if (typeof (raw as Record<string, unknown>)[action.id] === 'string') continue;
+    if (findConflicts(out, action.id, out[action.id]).length === 0) continue;
+    const spare = SPARE_CODES.find((code) => findConflicts(out, action.id, code).length === 0);
+    if (spare) out[action.id] = spare;
   }
   return out;
 }

@@ -900,8 +900,16 @@ export class EncounterDirector extends TidalStance {
     this.save();
   }
 
+  /** Gear and builds change out of a fight only (any time in sandbox); says so when it refuses. */
+  private gearLocked(): boolean {
+    if (canSwapBuild(this.elapsed - this.lastCombatAt, this.pilgrim?.sandbox ?? false)) return false;
+    this.audio.ui();
+    this.showPlayerStatus('NOT IN THE MIDDLE OF A FIGHT');
+    return true;
+  }
+
   protected override equipItem(uid: string): void {
-    if (!this.pilgrim) return;
+    if (!this.pilgrim || this.gearLocked()) return;
     const entry = this.pilgrim.bag.find((e) => e.uid === uid);
     const refusal = entry?.kind === 'gear' ? this.pilgrim.equipRefusal(entry.item) : null;
     if (entry?.kind === 'gear' && refusal) {
@@ -918,7 +926,7 @@ export class EncounterDirector extends TidalStance {
   }
 
   protected override unequipItem(slot: 'weapon' | 'offhand'): void {
-    if (!this.pilgrim) return;
+    if (!this.pilgrim || this.gearLocked()) return;
     if (!this.pilgrim.unequip(slot)) {
       this.audio.ui();
       this.showPlayerStatus('BACKPACK FULL');
@@ -981,12 +989,7 @@ export class EncounterDirector extends TidalStance {
 
   protected override swapBuild(): void {
     const pilgrim = this.pilgrim;
-    if (!pilgrim || this.mode !== 'playing' || pilgrim.dead) return;
-    if (!canSwapBuild(this.elapsed - this.lastCombatAt, pilgrim.sandbox)) {
-      this.audio.ui();
-      this.showPlayerStatus('NOT IN THE MIDDLE OF A FIGHT');
-      return;
-    }
+    if (!pilgrim || this.mode !== 'playing' || pilgrim.dead || this.gearLocked()) return;
     if (!pilgrim.swapBuild()) {
       this.audio.ui();
       this.showPlayerStatus('BACKPACK FULL');

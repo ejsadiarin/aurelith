@@ -65,6 +65,19 @@ const REELS: Record<string, Scene[]> = {
   ],
 };
 
+// #80: one character, no reload between scenes: only what it carries changes.
+const wear = (...keys: string[]): string => keys.map((k) => `__a.builds.armoury('${k}')`).join('; ');
+const bolts = [0.4, 0.95, 1.5, 2.05].map((t): [number, string] => [t, "__a.cast('bolt')"]);
+REELS.equipment = [
+  { id: 'staff', caption: 'Staff + solar raiment · fire spells', setup: `${wear('weapon:staff', 'robe:light:solar')}; ${dummies([0, 21])}`, beats: [[0.4, "__a.cast('bolt')"], [1.3, cast('starfall', 21, 0.6)]], seconds: 4, cam: side },
+  { id: 'longsword', caption: 'Same character, longsword + shield · blade combo', setup: `${wear('weapon:longsword', 'offhand:shield', 'robe:heavy:none')}; ${dummies([0, 28])}`, beats: bolts, seconds: 3.4, cam: [[6, 2.6, 24], [0, 1.2, 29]] },
+  { id: 'katana', caption: 'Katana · Moonfang needs a blade', setup: `${wear('weapon:katana', 'robe:medium:none')}; ${dummies([0, 20])}`, beats: [[0.5, cast('moonfang', 12, 0.6)]], seconds: 2.8, cam: side },
+  { id: 'tidal', caption: 'Katana · Tidal Breathing', setup: `${wear('weapon:katana')}; ${dummies([0, 26])}`, beats: [[0.4, '__a.castTidal(3)'], [2.2, '__a.castTidal(6)']], seconds: 4.2, cam: side },
+  { id: 'greataxe', caption: 'Greataxe · slow and heavy (own animations and model come with #83)', setup: `${wear('weapon:greataxe', 'robe:heavy:none')}; ${dummies([0, 28])}`, beats: [[0.4, "__a.cast('bolt')"], [1.4, "__a.cast('bolt')"], [2.4, "__a.cast('bolt')"]], seconds: 3.6, cam: [[6, 2.6, 24], [0, 1.2, 29]] },
+  { id: 'runehands', caption: 'Bare hands · Runehands cast without a weapon', setup: `${wear('robe:light:frost')}; __a.builds.unequip('weapon'); ${dummies([0, 26])}`, beats: [[0.4, "__a.cast('bolt')"], [1.3, cast('nova', 26)]], seconds: 3.8, cam: side },
+  { id: 'bow', caption: 'Bow · the support weapon', setup: `${wear('weapon:bow', 'robe:light:none')}; ${dummies([0, 22])}`, beats: bolts, seconds: 3.2, cam: side },
+];
+
 const argv = process.argv.slice(2);
 const flag = (name: string): string => {
   const i = argv.indexOf(`--${name}`);

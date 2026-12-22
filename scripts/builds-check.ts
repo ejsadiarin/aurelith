@@ -224,6 +224,9 @@ async function main(): Promise<void> {
     check((s.masteryXp.staff ?? 0) > before, 'a landed hit earns staff mastery', `${before} → ${s.masteryXp.staff}`);
     await press(page, 'h');
     check((await build(page)).activeBuild === 0, 'H is refused right after a fight');
+    const held = (await build(page)).family;
+    await debug(page, `(async () => { __a.builds.unequip('weapon'); await __a.step(2); })()`);
+    check((await build(page)).family === held, 'so is changing the weapon in the backpack', held);
 
     await press(page, 'b');
     await shot(page, 'reliquary');
