@@ -106,10 +106,12 @@ export interface ShotPath {
   /** The cursor is farther than the art reaches. */
   beyond: boolean;
   range: number;
+  /** Level fire: it rides the terrain at body height. */
+  level: boolean;
 }
 
 export function createShotPath(): ShotPath {
-  return { xyz: new Float32Array(PATH_POINTS * 3), length: 0, end: 'point', beyond: false, range: 0 };
+  return { xyz: new Float32Array(PATH_POINTS * 3), length: 0, end: 'point', beyond: false, range: 0, level: false };
 }
 
 export function copyShotPath(from: ShotPath, to: ShotPath): ShotPath {
@@ -118,6 +120,7 @@ export function copyShotPath(from: ShotPath, to: ShotPath): ShotPath {
   to.end = from.end;
   to.beyond = from.beyond;
   to.range = from.range;
+  to.level = from.level;
   return to;
 }
 
@@ -220,6 +223,7 @@ export function buildShotPath(req: ShotRequest, world: PathWorld, out: ShotPath)
   out.beyond = chord > range + 1e-6;
   const through = profile.end === 'through';
   curve.level = level && profile.shape === 'straight';
+  out.level = curve.level;
   curve.c0 = from.y - world.ground(from.x, from.z);
   curve.c1 = to.y - world.ground(to.x, to.z);
   curve.ease = Math.max(EASE_MIN, Math.min(flat, range));

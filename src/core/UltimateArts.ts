@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CLASH, ClashState, beamsHeadOn, clashRates } from '../combat/beamClash';
 import { ART_ELEMENTS, ECLIPSE_POWER, ENEMY_ELEMENTS, powerOf } from '../combat/elements/table';
 import { ResonanceGauge } from '../combat/resonance';
-import type { ChargeSpell } from '../game/aimShapes';
+import type { ChargeSpell, PathPoint } from '../game/aimShapes';
 import { ECLIPSE, type Enemy, type HitWeight } from '../game/Enemies';
 import { SPELLS } from '../game/content';
 import { isUltimate, type UltimateId } from '../game/loadout';
@@ -387,9 +387,26 @@ export class UltimateArts extends ControlArts {
     return spell === 'bastion' ? point : this.domainSnap(point);
   }
 
+  /** The same for arts that fly (#96), at the body; the preview shows it. */
+  protected override shotAim(enemy: Enemy | null, out: PathPoint = { x: 0, y: 0, z: 0 }): PathPoint {
+    super.shotAim(enemy, out);
+    const mark = enemy?.alive ? null : this.nearestTrapped(out);
+    if (mark) {
+      out.x = mark.pos.x;
+      out.y = mark.pos.y + mark.model.height * 0.55;
+      out.z = mark.pos.z;
+    }
+    return out;
+  }
+
   private domainSnap(point: THREE.Vector3): THREE.Vector3 {
+    const mark = this.nearestTrapped(point);
+    return mark ? point.copy(mark.pos) : point;
+  }
+
+  private nearestTrapped(point: { x: number; z: number }): Enemy | null {
     const s = this.sanctum;
-    if (!s) return point;
+    if (!s) return null;
     let best: Enemy | null = null;
     let bestD = Infinity;
     for (const e of this.enemies.all) {
@@ -400,8 +417,7 @@ export class UltimateArts extends ControlArts {
         best = e;
       }
     }
-    if (best) point.set(best.pos.x, best.pos.y, best.pos.z);
-    return point;
+    return best;
   }
 
   protected override fireChargedArt(spell: ChargeSpell, ratio: number, aimed: THREE.Vector3 | null): void {

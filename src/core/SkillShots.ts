@@ -274,6 +274,7 @@ export class SkillShots extends BladeArts {
       strip.end = shot.end;
     }
     strip.air = true;
+    strip.flat = shot.level;
     return strip;
   }
 
@@ -304,6 +305,7 @@ export class SkillShots extends BladeArts {
     path.length = length;
     path.solid = length;
     path.air = false;
+    path.flat = false;
     return path;
   }
 

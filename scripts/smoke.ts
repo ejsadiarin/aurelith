@@ -443,7 +443,8 @@ async function main(): Promise<void> {
       })()`,
     );
     p(`training: hitbox shapes ${shapes.join(',')}`);
-    if (!['circle', 'line', 'path'].every((kind) => shapes.includes(kind))) {
+    // The lance is drawn along its flight since #96: a path, like the Cleave.
+    if (!['circle', 'path'].every((kind) => shapes.filter((s) => s === kind).length >= 2)) {
       throw new Error(`hitbox overlay missing shapes: ${shapes.join(',')}`);
     }
 

@@ -24,7 +24,12 @@ export async function wield(page: Page, art: string): Promise<void> {
     builds.give('weapon', f);
     return builds.wield(f);
   }, family);
-  if (!ok) throw new Error(`cannot take up a ${family} for ${art}`);
+  if (ok) return;
+  // Gear is locked for a few seconds after a fight, and the outer lands start fights.
+  const calm = await page
+    .waitForFunction((f) => (window as unknown as { __aurelith: { builds: { wield: (family: string) => boolean } } }).__aurelith.builds.wield(f), family, { timeout: 20_000, polling: 500 })
+    .catch(() => null);
+  if (!calm) throw new Error(`cannot take up a ${family} for ${art}`);
 }
 
 /** The same as a page expression, for checks that script a scene as one string: keeps the weapon when it already can. */

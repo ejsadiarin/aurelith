@@ -1608,6 +1608,19 @@ export class Destruction {
    * Clip props and carve a continuous trench along a drawn path. Used by
    * cleave-style slashes and Hollow Purple's erasure line.
    */
+  /** Hollow out formations along a flight; its floor stays at the feet near the caster. */
+  boreFlight(flight: ReadonlyArray<{ x: number; y: number; z: number }>, radius: number, spare?: Footing): void {
+    if (!this.voxels) return;
+    const clear = (spare?.inner ?? FOOTING_INNER) + radius;
+    const lift = (v: { x: number; y: number; z: number }): number =>
+      spare && Math.hypot(v.x - spare.x, v.z - spare.z) < clear ? Math.max(v.y, spare.y + radius + 0.05) : v.y;
+    for (let i = 0; i + 1 < flight.length; i++) {
+      const p = flight[i];
+      const q = flight[i + 1];
+      this.voxels.carveCapsule(p.x, lift(p), p.z, q.x, lift(q), q.z, radius);
+    }
+  }
+
   damagePath(
     points: Array<{ x: number; z: number }>,
     width: number,
@@ -1625,13 +1638,7 @@ export class Destruction {
       const flight = options.tunnel.path;
       if (flight) {
         // #96: a shot aimed up or down bores along its own heights.
-        for (let i = 0; i + 1 < flight.length; i++) {
-          const p = flight[i];
-          const q = flight[i + 1];
-          const lift = (v: { x: number; y: number; z: number }): number =>
-            spare && Math.hypot(v.x - spare.x, v.z - spare.z) < (spare.inner ?? FOOTING_INNER) + radius ? Math.max(v.y, spare.y + radius + 0.05) : v.y;
-          this.voxels.carveCapsule(p.x, lift(p), p.z, q.x, lift(q), q.z, radius);
-        }
+        this.boreFlight(flight, radius, spare);
       } else {
         // Near the hero the bore rises so its floor stays at the feet: the
         // erasure takes everything in front of the hero but not what it stands on.

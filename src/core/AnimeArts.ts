@@ -141,8 +141,6 @@ export class AnimeArts extends ActionVerbs {
   }
 
   protected override fireChargedArt(spell: ChargeSpell, ratio: number, aimed: THREE.Vector3 | null): void {
-    // Fix the aim when the art is released, not when its pose reaches the release marker.
-    const aim = aimed ?? this.aimPoint?.clone() ?? null;
     const path = this.skillShotPath;
     if (spell === 'moonfang') {
       this.performAbility(ratio >= CHARGE_THRESHOLD.moonfang ? 'moonfang_charged' : 'moonfang', () => this.fireMoonfang(ratio, path));
@@ -151,12 +149,13 @@ export class AnimeArts extends ActionVerbs {
     } else if (spell === 'dawnbringer') {
       this.performAbility('dawnbringer', () => this.fireDawnbringer(ratio, path));
     } else {
-      super.fireChargedArt(spell, ratio, aim);
+      super.fireChargedArt(spell, ratio, aimed);
     }
   }
 
-  /** The Hollow an unaimed art flies at: the lock or the marked one. */
+  /** The Hollow an art flies at when there was no cursor to aim it: the lock or the marked one. */
   private markedEnemy(): Enemy | null {
+    if (this.frozenAim) return null;
     return this.lockTarget?.alive ? this.lockTarget : this.selectedEnemy?.alive ? this.selectedEnemy : null;
   }
 

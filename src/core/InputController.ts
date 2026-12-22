@@ -43,6 +43,10 @@ import { LAYER } from '../physics/Physics';
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 export class InputController extends SkillShots {
+  /** Where the cursor was last looked up from, and its ray. */
+  private readonly aimedFrom = new THREE.Vector3(Infinity, 0, 0);
+  private readonly aimedAlong = new THREE.Vector3();
+
   /**
    * A bound action pressed (a key, or #63 a bindable mouse button) in play:
    * the Tidal stance's forms and release first, then loadout slots, then verbs.
@@ -355,8 +359,13 @@ export class InputController extends SkillShots {
       if (event.button === 0) {
         if (this.aiming) {
           updatePointer(event);
-          this.lastAimSample = -Infinity;
-          this.updatePointerAim();
+          // The cast flies the preview: the cursor is only looked up again if it
+          // or the view moved, not because something drifted under it (Gravity).
+          this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+          if (this.camera.position.distanceTo(this.aimedFrom) > 0.05 || this.raycaster.ray.direction.distanceTo(this.aimedAlong) > 0.002) {
+            this.lastAimSample = -Infinity;
+            this.updatePointerAim();
+          }
           this.aimPointerUp();
         }
       }
@@ -545,6 +554,8 @@ export class InputController extends SkillShots {
     this.lastAimSample = this.elapsed;
     this.pointerDirty = false;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    this.aimedFrom.copy(this.camera.position);
+    this.aimedAlong.copy(this.raycaster.ray.direction);
     const hover = this.enemies.raycast(this.raycaster);
     this.hoveredEnemy = hover;
     this.renderer.domElement.classList.toggle('enemy-hover', Boolean(hover));

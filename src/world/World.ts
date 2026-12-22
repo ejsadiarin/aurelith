@@ -974,6 +974,11 @@ export class World {
     return this.activeDestruction.damagePath(points, width, amount, options);
   }
 
+  /** #96: a flight high over the ground still hollows out the rock it passes through. */
+  boreFlight(flight: ReadonlyArray<{ x: number; y: number; z: number }>, radius: number, spare?: DestructionOptions['spare']): void {
+    this.activeDestruction.boreFlight(flight, radius, spare);
+  }
+
   damageDestructionCone(
     origin: THREE.Vector3,
     facing: number,

@@ -725,6 +725,28 @@ export class ControlArts extends AnimeArts {
     return out;
   }
 
+  /**
+   * What the singularity drags in ends up under the cursor and right beside it,
+   * where the way from one to the other means nothing: there it is thrown the way
+   * the hero aims.
+   */
+  protected override shapeAim(spell: TravelSpell, ratio: number, aim: PathPoint): void {
+    const s = this.singularity;
+    if (spell !== 'gravity' || !s) return super.shapeAim(spell, ratio, aim);
+    const near = 1 - THREE.MathUtils.smoothstep(Math.hypot(aim.x - s.x, aim.y - s.y, aim.z - s.z), 3, 7);
+    if (near <= 0) return;
+    const dx = aim.x - this.playerPos.x;
+    const dz = aim.z - this.playerPos.z;
+    const d = Math.hypot(dx, dz);
+    const ux = d > 0.5 ? dx / d : Math.sin(this.playerFacing);
+    const uz = d > 0.5 ? dz / d : Math.cos(this.playerFacing);
+    const x = s.x + ux * 12;
+    const z = s.z + uz * 12;
+    aim.x += (x - aim.x) * near;
+    aim.z += (z - aim.z) * near;
+    aim.y += (this.world.heightAt(x, z) - aim.y) * near;
+  }
+
   private launchCollapse(ratio: number, committed: ShotPath | null): void {
     this.launchPending = false;
     const s = this.singularity;

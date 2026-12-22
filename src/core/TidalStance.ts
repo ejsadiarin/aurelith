@@ -441,10 +441,10 @@ export class TidalStance extends CombatAbilities {
           // #23: the erasure bores a walkable tunnel through any formation,
           // but never the ground the hero stands on. A level shot bores level;
           // one aimed up or down bores along its flight (#96).
-          tunnel: { y: heroY + 1.5, radius: 2.4, path: level ? undefined : points },
+          tunnel: { y: heroY + 1.5, radius: 2.4, path: level ? points.map((q) => ({ x: q.x, y: heroY + 1.5, z: q.z })) : points },
           spare: this.footing(),
         });
-      }
+      } else if (!level) this.world.boreFlight(points, 2.4, this.footing());
       this.audio.cast('beam');
       this.audio.impact(true);
       this.shake(0.74, 0.85);

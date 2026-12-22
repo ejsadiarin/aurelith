@@ -26,6 +26,8 @@ export interface AimPath {
   solid: number;
   /** True: a flight, drawn at its own heights and draped where it runs low. False: a ground line. */
   air: boolean;
+  /** Level fire: the whole strip lies on the ground, also under the hand it leaves from. */
+  flat?: boolean;
   /** #96: why it ends there, for the end mark. */
   end: 'point' | 'surface' | 'range';
 }
@@ -514,7 +516,7 @@ export class AimPreview {
       const cy = q[s * 3 + 1];
       const cz = q[s * 3 + 2];
       // How much this row is in the air (0 lies on the surface).
-      const clear = path.air ? cy - this.heightAt(cx, cz) : 0;
+      const clear = path.air && !path.flat ? cy - this.heightAt(cx, cz) : 0;
       const air = Math.min(1, Math.max(0, (clear - DRAPE_BELOW) / (AIR_ABOVE - DRAPE_BELOW)));
       const tx = q[b] - q[a];
       const ty = q[b + 1] - q[a + 1];

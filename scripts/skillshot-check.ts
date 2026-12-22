@@ -17,6 +17,7 @@
  *    from the air, and the range is honest (1 m inside hit, 1 m past not)
  *
  *   AIM_ONLY=base,paths,acceptance,chase    # default: all
+ *   AIM_PLACES=ground,slab,air,range        # parts of `acceptance`, to run side by side
  *
  *   npm run aim:check                  # previews dist/ (run `npm run build` first)
  *   SMOKE_URL=http://localhost:5173 npm run aim:check
@@ -601,7 +602,9 @@ async function main(): Promise<void> {
       };
 
       const RANGE: Record<string, number> = { zoltraak: 28, beam: 22, purple: 34, rasengan: 17, moonfang: 60, cannon: 46, gravity: 42, dawnbringer: 30 };
+      const parts = process.env.AIM_PLACES?.split(',');
       for (const place of places) {
+        if (parts && !parts.includes(place.name)) continue;
         const heroY = await takePlace(place);
         for (const [spell, hold] of TRAVEL) {
           await wield(page, spell);
@@ -652,14 +655,15 @@ async function main(): Promise<void> {
           const body = await debug<{ x: number; y: number; z: number } | null>(page, '__a.state().enemies[0]?.pos ?? null');
           const far = body ? Math.hypot(body.x - line[0][0], body.y + 1 - line[0][1], body.z - line[0][2]) : 0;
           const range = spell === 'zoltraak' && hold ? 82 : spell === 'moonfang' && hold ? 90 : RANGE[spell];
-          // (Gravity is thrown from its singularity, a falling sun has a blast.)
-          if (far > range + 2.5 && spell !== 'gravity' && spell !== 'dawnbringer' && spell !== 'rasengan') {
-            if (agree <= 0.3 && flown <= 0.3 && hits === 0 && after.shot!.length <= range + 0.1) ok(`#96 ${name}: the dummy is ${far.toFixed(1)} m from the hand, past the ${range} m range: not hit (path ${after.shot!.length.toFixed(1)} m)`);
+          // (Gravity is thrown from its singularity, a falling sun and the orb have a blast; the orb's arc is longer than its throw.)
+          if (far > range + 2.5 && spell !== 'gravity' && spell !== 'dawnbringer' && (spell !== 'rasengan' || far > range + 6)) {
+            if (agree <= 0.3 && flown <= 0.3 && hits === 0 && (spell === 'rasengan' || after.shot!.length <= range + 0.1)) ok(`#96 ${name}: the dummy is ${far.toFixed(1)} m from the hand, past the ${range} m range: not hit (path ${after.shot!.length.toFixed(1)} m)`);
             else fail(`#96 ${name}: ${far.toFixed(1)} m is past range ${range}: hits ${hits}, path ${after.shot!.length.toFixed(1)}, cast ${agree.toFixed(2)}, effect ${flown.toFixed(2)}`);
             await step(200);
             continue;
           }
-          const diagonal = place.up === 'ground' || fall > 3;
+          // (In flight the singularity opens low over the ground and is thrown along it.)
+          const diagonal = place.up === 'ground' || spell === 'gravity' || fall > 3;
           if (agree <= 0.3 && flown <= 0.3 && drawn <= 0.3 && hits > 0 && diagonal) {
             ok(`#96 ${name}: cast ${agree.toFixed(2)} m, effect ${flown.toFixed(2)} m (${effects.length} samples), strip ${drawn.toFixed(2)} m from the path; ${hits} hit(s); falls ${fall.toFixed(1)} m over ${after.shot!.length.toFixed(1)} m`);
           } else fail(`#96 ${name}: cast ${agree.toFixed(2)}, effect ${flown.toFixed(2)}, strip ${drawn.toFixed(2)} m off; hits ${hits}; falls ${fall.toFixed(1)} m (hero y ${heroY.toFixed(1)})`);
@@ -689,6 +693,7 @@ async function main(): Promise<void> {
       await debug(page, '(async () => { __a.clearCamera(); __a.training.reset(); __a.training.clear(); })()');
       await step(10, true);
       for (const [spell, hold, range] of [['zoltraak', 0, 28], ['beam', 0, 22], ['purple', 0, 34]] as const) {
+        if (parts && !parts.includes('range')) break;
         await wield(page, spell);
         await debug(page, `__a.loadout.set(0, '${spell}')`);
         const got: number[] = [];

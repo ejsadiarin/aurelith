@@ -344,6 +344,8 @@ export class CombatAbilities extends ElementalCombat {
   protected shotPath: ShotPath | null = null;
   /** Harness: the path the last travelling art flew. */
   protected lastShot: { spell: TravelSpell; path: ShotPath } | null = null;
+  /** Where the cursor was when the art was cast; stands in for it while the pose releases. */
+  protected frozenAim: PathPoint | null = null;
   private pathWorldStore: PathWorld | null = null;
 
   private get pathWorld(): PathWorld {
@@ -369,6 +371,13 @@ export class CombatAbilities extends ElementalCombat {
 
   /** The 3D point under the cursor (body, rock, prop or ground), or false when nothing is. */
   protected cursorPoint(out: PathPoint): boolean {
+    const frozen = this.frozenAim;
+    if (frozen) {
+      out.x = frozen.x;
+      out.y = frozen.y;
+      out.z = frozen.z;
+      return true;
+    }
     const at = this.aimPoint;
     if (!at) return false;
     if (this.aimSurfaceOf === at) {
@@ -711,10 +720,18 @@ export class CombatAbilities extends ElementalCombat {
    * if the run ended or the pilgrim fell in the meantime.
    */
   protected performAbility(id: ActionId, release: () => void, at?: THREE.Vector3): ActionAnim {
+    // The aim is the one of the press, wherever the cursor goes during the windup.
+    const cursor: PathPoint = { x: 0, y: 0, z: 0 };
+    const aimed = this.cursorPoint(cursor);
     return this.mage.perform(id, {
       release: () => {
         if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
-        release();
+        this.frozenAim = aimed ? cursor : null;
+        try {
+          release();
+        } finally {
+          this.frozenAim = null;
+        }
       },
     }, at);
   }
