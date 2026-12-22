@@ -445,7 +445,9 @@ const LIMITS: Record<string, Partial<typeof LIMIT>> = {
   'evade-blades': { legs: 48 },
   // The same roll the Sunblade dodge had.
   'evade-bow': { legs: 48 },
-  'pivot-sprint': { body: 16 },
+  // Which foot is down when the turn starts depends on the cases before it: 28.8 alone, 31.9 in the full run.
+  // Still far inside what a plain sprint stride does (48).
+  'pivot-sprint': { body: 16, legs: 36 },
   'hit-run': { body: 17 },
   knockdown: { body: 20 },
   'cast-cast': { body: 17 },
