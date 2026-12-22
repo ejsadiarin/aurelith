@@ -56,7 +56,7 @@ describe('basic attacks by weapon (#86)', () => {
   it('each weapon rotates its own swings, whose release fits inside its cooldown', () => {
     const count: Record<WeaponFamily, [number, number]> = {
       katana: [3, 4], longsword: [3, 4], twinblades: [3, 4], greataxe: [3, 4], spear: [3, 4],
-      staff: [3, 3], wand: [2, 3], runehands: [3, 4], bow: [1, 1],
+      staff: [3, 3], wand: [2, 3], runehands: [3, 3], bow: [1, 1],
     };
     for (const family of WEAPON_FAMILIES) {
       const set = BASIC_ANIMS[family];

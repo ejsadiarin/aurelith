@@ -86,7 +86,7 @@ describe('what each weapon does (#89)', () => {
     // The last one: a step, a clean stop, then stillness past the next press.
     const last = set[3];
     const path = pathOf(last);
-    expect(path.sample(last.release + 0.04, pose).body[BODY.rightZ] - path.sample(0.09, pose).body[BODY.rightZ]).toBeGreaterThan(0.35);
+    expect(path.sample(last.release + 0.04, pose).body[BODY.leftZ] - path.sample(0.09, pose).body[BODY.leftZ]).toBeGreaterThan(0.35);
     const at = aimed(last, 0.3).clone();
     const grip = pose.right.clone();
     for (let t = 0.3; t <= 0.54; t += 0.02) {
@@ -204,7 +204,7 @@ describe('what each weapon does (#89)', () => {
       }
       path.sample(spec.release, pose);
       const yaw = pose.body[BODY.yaw];
-      for (const side of spec.shot === 'both' ? (['l', 'r'] as const) : [spec.shot as 'l' | 'r']) {
+      for (const side of [spec.shot as 'l' | 'r']) {
         const s = side === 'l' ? 1 : -1;
         const shoulder = new THREE.Vector3(s * 0.13, 0.11, -0.02).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
         const arm = (side === 'l' ? pose.left : pose.right).clone().sub(shoulder);

@@ -103,7 +103,7 @@ REELS.animation.push(
   attacks('spear', 'Spear · shorter reach: still the one behind, no further', 2.9, [[5.2, 1.9, 28.6], [0, 0.95, 27.4]], dummies([0, 24.6])),
   attacks('staff', 'Staff · held at 45°, the crystal towards the enemy', 5.5, [[3.4, 1.7, 28.2], [0, 1, 28.6]]),
   attacks('wand', 'Wand · point, flick, circle', 5, [[1.9, 1.5, 28], [0.2, 1.05, 29.4]]),
-  attacks('runehands', 'Bare hands · left arm, right arm, two fingers, both', 4.5, [[1.6, 1.5, 28.3], [0.15, 1.1, 29.5]]),
+  attacks('runehands', 'Bare hands · left arm, right arm, two fingers', 4.5, [[1.6, 1.5, 28.3], [0.15, 1.1, 29.5]]),
   attacks('bow', 'Bow · one draw, one loose', 5),
   evades('staff', 'Evade · magic flickers', 3),
   evades('longsword', 'Evade · blades: smoke dash, roll, guard dash, vault', 4),
