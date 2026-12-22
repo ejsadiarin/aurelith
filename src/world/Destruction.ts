@@ -1,5 +1,6 @@
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
+import { withRockGrain } from './rockGrain';
 import { PAL } from './palette';
 import type { Terrain } from './Terrain';
 import { DebrisField } from './Debris';
@@ -887,6 +888,7 @@ export class Destruction {
       metalness: 0.015,
       dithering: true,
     });
+    withRockGrain(this.material, { scale: 3, strength: 0.28, bump: 0.3 });
     this.debris = new DebrisField(terrain, physics);
     this.group.add(this.debris.group);
     this.slices = new SliceField(physics, this.material, (x, z) => terrain.heightAt(x, z));

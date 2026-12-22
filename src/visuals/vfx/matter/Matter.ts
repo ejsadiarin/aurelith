@@ -110,7 +110,7 @@ export class Matter {
       this.ground.stamp('heat', x, z, r * 1.05);
     }
     // One big silhouette …
-    v.spawn({ sheet: 'burst', x, y: y + r * 0.55, z, size: r * 2.1, grow: r * 4.3, life: 1.25, snap: 2.1, from: 0.05, vy: r * 0.5, drag: 1.6, ramp, smoke: 0x3a302b, glow: 1.15 });
+    v.spawn({ sheet: 'burst', x, y: y + r * 0.55, z, size: r * 2.1, grow: r * 4.3, life: 1.25, snap: 2.1, from: 0.17, vy: r * 0.5, drag: 1.6, ramp, smoke: 0x3a302b, glow: 1.15 });
     // … medium lobes thrown off it, low and outward …
     const lobes = 7;
     const turn = Math.random() * TAU;
@@ -119,7 +119,7 @@ export class Matter {
       const s = r * rnd(1.9, 3.2);
       v.spawn({
         sheet: 'burst', x: x + Math.cos(a) * r * 0.25, y: y + r * 0.25, z: z + Math.sin(a) * r * 0.25, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: r * rnd(0.5, 2.2),
-        drag: 3.4, size: r * rnd(0.7, 1.05), grow: r * rnd(1.9, 2.7), life: rnd(0.75, 1.15), delay: rnd(0, 0.05), snap: 1.8, from: 0.04, ramp, smoke: 0x332a26,
+        drag: 3.4, size: r * rnd(0.7, 1.05), grow: r * rnd(1.9, 2.7), life: rnd(0.75, 1.15), delay: rnd(0, 0.05), snap: 1.8, from: 0.16, ramp, smoke: 0x332a26,
       });
     }
     // … and dust driven along the ground, then smoke that hangs and drifts.
@@ -158,7 +158,7 @@ export class Matter {
   fireTrail(x: number, y: number, z: number, size: number, ramp: RampId = 'fire'): void {
     this.volumes.spawn({
       sheet: 'burst', x: x + rnd(-0.1, 0.1) * size, y: y + rnd(-0.1, 0.1) * size, z: z + rnd(-0.1, 0.1) * size, vy: 0.6, size: size * 0.9, grow: size * rnd(1.4, 2), life: rnd(0.45, 0.8),
-      from: 0.12, snap: 1.2, fadeOut: 0.4, ramp, smoke: 0x2e2622, opacity: 0.9,
+      from: 0.2, snap: 1.2, fadeOut: 0.4, ramp, smoke: 0x2e2622, opacity: 0.9,
     });
   }
 

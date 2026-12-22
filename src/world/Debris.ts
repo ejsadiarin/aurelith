@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withRockGrain } from './rockGrain';
 import type { Terrain } from './Terrain';
 import { rockGeometry } from './geometry';
 import { Physics, RAPIER, LAYER, groups, type Rapier } from '../physics/Physics';
@@ -128,6 +129,7 @@ export class DebrisField {
       metalness: 0.015,
       dithering: true,
     });
+    withRockGrain(material, { scale: 1.6, strength: 0.5, bump: 0.5 });
     this.mesh = this.makeMesh(rock, material, 'DestructionDebris');
     this.planks = this.makeMesh(plank, material, 'DestructionDebrisPlanks');
     this.group.name = 'DebrisField';

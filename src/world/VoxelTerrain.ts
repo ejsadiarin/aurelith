@@ -1,5 +1,6 @@
 import { strokePlane, type StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
+import { withRockGrain } from './rockGrain';
 import { LAYER, type Physics, type Rapier } from '../physics/Physics';
 import type { Soup } from '../destruction/Slicer';
 import { CHUNK, FRESH, VoxelVolume, type Detached, type SampleBox, type VolumeShape } from './voxel/VoxelVolume';
@@ -117,6 +118,7 @@ export class VoxelTerrain {
           totalEmissiveRadiance += vec3(1.0, 0.56, 0.24) * hot * hot * 1.3;`,
         );
     };
+    withRockGrain(this.material, { scale: 7, strength: 0.8, bump: 0.85 });
   }
 
   /** Add a formation and mesh it (async). */

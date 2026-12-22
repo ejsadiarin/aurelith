@@ -71,7 +71,7 @@ export function cannonTorrent(m: Matter, kit: VfxKit, from: THREE.Vector3, hit: 
   if (Math.random() < 0.55) {
     const a = Math.random() * TAU;
     m.volumes.spawn({
-      sheet: 'burst', x: hit.x, y: hit.y + 0.3, z: hit.z, vx: Math.cos(a) * 4 * w - _d.x * 2, vz: Math.sin(a) * 4 * w - _d.z * 2, vy: rnd(2, 5), drag: 2.2, size: w * 1.7, grow: w * rnd(3.4, 5), life: rnd(0.6, 1), from: 0.05, ramp: 'sun', smoke: 0x3a302a,
+      sheet: 'burst', x: hit.x, y: hit.y + 0.3, z: hit.z, vx: Math.cos(a) * 4 * w - _d.x * 2, vz: Math.sin(a) * 4 * w - _d.z * 2, vy: rnd(2, 5), drag: 2.2, size: w * 1.7, grow: w * rnd(3.4, 5), life: rnd(0.6, 1), from: 0.17, ramp: 'sun', smoke: 0x3a302a,
     });
   }
   m.light(hit.x, hit.y + 1, hit.z, 0xffa850, 16 + ratio * 14, 16 + ratio * 10, 0.22);
@@ -87,7 +87,7 @@ export function dawnbringerLand(m: Matter, kit: VfxKit, x: number, y: number, z:
     const a = (i / 9) * TAU + rnd(-0.2, 0.2);
     m.volumes.spawn({
       sheet: 'burst', x: x + Math.cos(a) * blast * 0.18, y: y + blast * 0.35, z: z + Math.sin(a) * blast * 0.18, vx: Math.cos(a) * blast * 0.75, vz: Math.sin(a) * blast * 0.75, vy: blast * rnd(0.55, 1.05), drag: 1.5,
-      size: blast * 0.42, grow: blast * rnd(0.95, 1.35), life: rnd(1.3, 1.9), delay: 0.08 + rnd(0, 0.1), snap: 1.8, from: 0.04, ramp: 'sun', smoke: 0x3c312b,
+      size: blast * 0.42, grow: blast * rnd(0.95, 1.35), life: rnd(1.3, 1.9), delay: 0.08 + rnd(0, 0.1), snap: 1.8, from: 0.16, ramp: 'sun', smoke: 0x3c312b,
     });
   }
   // … a wall of dust runs out, and the bowl keeps burning.
@@ -109,8 +109,8 @@ export function strikeBurst(m: Matter, x: number, y: number, z: number, s: numbe
   const red = (color >> 16) & 255;
   const blue = color & 255;
   const warm = red > blue + 40;
-  if (warm) m.volumes.spawn({ sheet: 'burst', x, y: y + 0.25 * s, z, size: 0.8 * s, grow: 1.9 * s, life: 0.5, snap: 2.2, from: 0.05, ramp: 'sun', smoke: 0x4a3c32 });
-  else m.volumes.spawn({ sheet: 'burst', x, y: y + 0.25 * s, z, size: 0.7 * s, grow: 1.7 * s, life: 0.38, snap: 2.4, from: 0.05, to: 0.7, ramp: red > 120 && red > ((color >> 8) & 255) ? 'void' : 'aether', smoke: 0x8c9aa8, opacity: 0.85 });
+  if (warm) m.volumes.spawn({ sheet: 'burst', x, y: y + 0.25 * s, z, size: 0.8 * s, grow: 1.9 * s, life: 0.5, snap: 2.2, from: 0.17, ramp: 'sun', smoke: 0x4a3c32 });
+  else m.volumes.spawn({ sheet: 'burst', x, y: y + 0.25 * s, z, size: 0.7 * s, grow: 1.7 * s, life: 0.38, snap: 2.4, from: 0.17, to: 0.8, ramp: red > 120 && red > ((color >> 8) & 255) ? 'void' : 'aether', smoke: 0x8c9aa8, opacity: 0.85 });
   const n = Math.round(2 + s * 2);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + rnd(-0.4, 0.4);
