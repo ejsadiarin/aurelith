@@ -504,8 +504,9 @@ async function main(): Promise<void> {
       writeFileSync(join(OUT, `${TAG}-${c.id}.json`), JSON.stringify(samples));
       if (STRIPS) await strip(take.tiles, `${TAG}-${c.id}`);
       if (CLIPS) {
-        await sharp(take.tiles, { join: { animated: true } })
-          .resize(240)
+        // Resize before joining: a resize of the joined image keeps one frame only.
+        const frames = await Promise.all(take.tiles.map((tile) => sharp(tile).resize(240).png().toBuffer()));
+        await sharp(frames, { join: { animated: true } })
           .webp({ quality: 42, delay: 33, loop: 0 })
           .toFile(join(OUT, `${TAG}-${c.id}.webp`));
       }
