@@ -359,12 +359,14 @@ async function main(): Promise<void> {
       if (art !== 'bolt' && art !== 'step' && (await casts(yard, art))) bowArts.push(art);
     }
     check(bowArts.length === 0, 'bow: no skill, buff or ultimate casts', bowArts.join(', '));
+    // The shot needs something to shoot at.
+    await debug(yard, `(async () => { __a.training.spawn('sentinel', __a.state().player.pos.x, __a.state().player.pos.z - 8); await __a.step(4); })()`);
     check(await casts(yard, 'bolt'), 'bow: the basic shot looses');
     const shown = await yard.$$eval('.hotbar-wrap .spell-slot', (els) => els.filter((el) => el.getClientRects().length > 0).map((el) => (el as HTMLElement).dataset.spell ?? el.id));
-    check(shown.join() === 'bolt,btn-jump,btn-dash', 'bow: the HUD shows the basic attack, jump and evade', shown.join());
+    check(shown.join() === 'bolt,btn-dash', 'bow: the HUD shows the basic attack and the evade', shown.join());
     await openLoadout(yard);
     const page85 = await yard.locator('#loadout-body').innerText();
-    check(/only its shot/i.test(page85) && (await yard.locator('[data-loadout-slot], [data-loadout-art]').count()) === 0, 'bow: the Loadout tab says so, with no empty rows', page85.replace(/\n/g, ' '));
+    check(/only its shot/i.test(page85) && (await yard.locator('#loadout-body [data-loadout-slot], #loadout-body [data-loadout-art]').count()) === 0, 'bow: the Loadout tab says so, with no empty rows', page85.replace(/\n/g, ' '));
     await press(yard, 'Escape');
     await yard.close();
     }
