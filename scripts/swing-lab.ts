@@ -2,7 +2,7 @@
  * Swing sheets (#89): every basic attack of a weapon frame by frame, pressed at its own rhythm,
  * from the side and from the front quarter, on the GPU.
  *
- *   npx tsx scripts/swing-lab.ts katana,spear [--query rig=classic] [--every 2] [--cam side|front|both|top] [--tag x] [--swings 4] [--real]
+ *   npm run swing:lab -- katana,spear [--query rig=classic] [--every 2] [--cam side|front|both|left|back|top|close|wide] [--tag x] [--swings 4] [--real] [--run]
  *   SMOKE_URL=http://127.0.0.1:5173 …     # a running dev server or preview (else dist/ is served)
  *
  * Writes .shots/swings/<family><-tag>.jpg, one row of frames per swing and camera.
@@ -70,6 +70,10 @@ try {
       ${bare ? '' : `__a.training.spawn('sentinel', 0, 30 - ${reach});`}
       await __a.step(150, { render: false });
     })()`);
+    if (argv.includes('--run')) {
+      await page.keyboard.down('KeyW');
+      await debug(page, '__a.step(50, { render: false }).then(() => 0)');
+    }
     const swings = Number(flag('swings', String(BASIC_ANIMS[family].length)));
     const frames = Math.round((FAMILY[family].basicCooldown * 60) / every);
     const rows: Buffer[][] = [];
@@ -89,6 +93,7 @@ try {
       }
       rows.push(...strips);
     }
+    if (argv.includes('--run')) await page.keyboard.up('KeyW');
     const columns = Math.min(Number(flag('columns', '10')), Math.max(...rows.map((r) => r.length)));
     const tiles = rows.flatMap((row) => Array.from({ length: Math.ceil(row.length / columns) }, (_, i) => row.slice(i * columns, (i + 1) * columns)));
     const file = `${OUT}/${family}${tag}.jpg`;

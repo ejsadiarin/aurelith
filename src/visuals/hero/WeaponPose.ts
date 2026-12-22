@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import type { HandShape } from '../../combat/swings';
 import { PoseInertia, quintic } from '../anim/Inertia';
-import { BODY, BODY_CHANNELS, elbowPole, swingPose, type SwingPath } from '../anim/swingPath';
+import { BODY, BODY_CHANNELS, elbowPole, swingPose, type SwingPath, type SwingPose } from '../anim/swingPath';
 import { clamp, damp } from '../characters/ProceduralKit';
 import type { AnimGraph } from './AnimGraph';
 import type { TwoHand } from './procedural/Arms';
@@ -35,7 +35,7 @@ type Side = 'l' | 'r';
 type Source = 'clip' | 'stance' | 'haft' | 'swing';
 
 /** Seconds a hand takes to come back to the clip or up to the ready stance. */
-const LET_GO = 0.34;
+const LET_GO = 0.4;
 const LET_GO_FAST = 0.16;
 const TAKE_HOLD = 0.42;
 /** Seconds the torso and feet take back to the clip. */
@@ -121,11 +121,11 @@ class Channels {
     this.last = new Float32Array(n);
   }
 
-  /** The goal is about to jump to `goal`: carry on from what is shown. */
-  blend(goal: ArrayLike<number>, seconds: number): void {
+  /** The goal changes to one that stood at `before` a step (`dt`) ago and is at `goal` now: carry on from what is shown. */
+  blend(before: ArrayLike<number>, goal: ArrayLike<number>, seconds: number, dt: number): void {
     for (let i = 0; i < this.n; i++) {
-      this.offset[i] = this.last[i] - goal[i];
-      this.slope[i] = this.speed[i];
+      this.offset[i] = this.last[i] - before[i];
+      this.slope[i] = dt > 0 ? this.speed[i] - (goal[i] - before[i]) / dt : 0;
     }
     this.span = seconds;
     this.t = 0;
@@ -145,18 +145,23 @@ class Channels {
 class Hand {
   source: Source = 'clip';
   key = 0;
-  /** Seconds of the running blend left. */
+  /** The running blend: seconds left, its length. */
   left = 0;
+  span = 0;
   readonly q = new Float32Array(4);
   readonly p = new Float32Array(3);
-  private readonly beforeQ = new Float32Array(4);
-  private readonly beforeP = new Float32Array(3);
+  /** Where the goal stood a step ago, for its own speed at a change of source. */
+  readonly beforeQ = new Float32Array(4);
+  readonly beforeP = new Float32Array(3);
   private readonly inertia = new PoseInertia(1);
-  readonly pole = new THREE.Vector3();
-  /** The clip's own hand last frame. */
-  private readonly clipQ = new Float32Array(4);
-  private readonly clipP = new Float32Array(3);
-  private seen = false;
+  /** Elbow direction (hero space): shown, and where the running blend found it. */
+  readonly pole = new THREE.Vector3(0, -1, 0);
+  readonly poleFrom = new THREE.Vector3(0, -1, 0);
+  /** The clip's own hand, this frame and last. */
+  readonly clipP = new THREE.Vector3();
+  readonly clipQ = new THREE.Quaternion();
+  readonly lastP = new THREE.Vector3();
+  readonly lastQ = new THREE.Quaternion();
 
   constructor(
     readonly side: Side,
@@ -169,36 +174,30 @@ class Hand {
     readonly frame: THREE.Quaternion,
   ) {}
 
-  set(p: THREE.Vector3, q: THREE.Quaternion): void {
+  /** This frame's goal, and where it stood a step ago. */
+  set(p: THREE.Vector3, q: THREE.Quaternion, beforeP = p, beforeQ = q): void {
     p.toArray(this.p);
     q.toArray(this.q);
+    beforeP.toArray(this.beforeP);
+    beforeQ.toArray(this.beforeQ);
   }
 
   /** Follow the goal in `p`/`q` (hero space), carrying a change of source over `seconds`. */
   follow(source: Source, key: number, seconds: number, dt: number): void {
-    const clip = source === 'clip';
     if (source !== this.source || key !== this.key) {
-      const own = clip && this.seen;
-      this.beforeQ.set(own ? this.clipQ : this.q);
-      this.beforeP.set(own ? this.clipP : this.p);
       this.inertia.blendJoint(0, seconds, this.beforeQ, this.q, dt);
       this.inertia.blendPosition(seconds, this.beforeP, this.p, dt);
-      this.left = seconds;
+      this.left = this.span = seconds;
+      this.poleFrom.copy(this.pole);
       this.source = source;
       this.key = key;
     } else this.left = Math.max(0, this.left - dt);
-    this.seen = clip;
-    if (clip) {
-      this.clipQ.set(this.q);
-      this.clipP.set(this.p);
-    }
     this.inertia.apply(this.q, this.p, dt);
   }
 
   forget(): void {
     this.inertia.reset();
     this.left = 0;
-    this.seen = false;
   }
 }
 
@@ -221,6 +220,7 @@ export class WeaponPose {
   private readonly legs: Leg[] = [];
   private readonly scale: number;
   private readonly pose = swingPose();
+  private readonly before = swingPose();
   private readonly torso = new Channels(BODY_CHANNELS);
   private readonly zero = new Float32Array(BODY_CHANNELS);
   private readonly haft = new Channels(2);
@@ -271,7 +271,8 @@ export class WeaponPose {
     if (swing) goal = swing.path.sample(swing.time, this.pose).body;
     const key = swing ? swing.key : -1;
     if (key !== this.bodyKey) {
-      this.torso.blend(goal, swing ? Math.max(0.09, swing.blend) : BODY_END);
+      const before = swing ? swing.path.sample(swing.time - dt, this.before).body : goal;
+      this.torso.blend(before, goal, swing ? swing.blend : BODY_END, dt);
       this.bodyKey = key;
     }
     this.torso.apply(goal, dt);
@@ -351,17 +352,12 @@ export class WeaponPose {
     root.getWorldQuaternion(_root);
     _rootInv.copy(_root).invert();
     chest.getWorldPosition(_chest);
-    const goal = this.pose;
+    this.read(right);
+    this.read(left);
+    const { pose: goal, before } = this;
     if (swing) {
-      swing.path.sample(swing.time, goal);
-      // Up or down to the target, about the shoulders.
-      this.aimQ.setFromAxisAngle(_axis.set(1, 0, 0), -swing.aim * goal.aim);
-      goal.right.applyQuaternion(this.aimQ);
-      goal.rightQ.premultiply(this.aimQ);
-      goal.left.applyQuaternion(this.aimQ);
-      goal.leftQ.premultiply(this.aimQ);
-      goal.right.multiplyScalar(this.scale);
-      goal.left.multiplyScalar(this.scale);
+      this.place(swing, swing.time, goal);
+      this.place(swing, swing.time - dt, before);
     } else if (ready && stance) {
       goal.right.copy(stance.grip).multiplyScalar(this.scale);
       goal.rightQ.copy(stance.frame);
@@ -372,10 +368,11 @@ export class WeaponPose {
     const seconds = (source: Source): number => (source === 'clip' ? letGo : swing ? swing.blend : TAKE_HOLD);
     const key = swing ? swing.key : 0;
 
-    if (sourceR === 'clip') this.read(right);
+    if (sourceR === 'clip') right.set(right.clipP, right.clipQ, right.lastP, right.lastQ);
+    else if (swing) right.set(goal.right, goal.rightQ, before.right, before.rightQ);
     else right.set(goal.right, goal.rightQ);
     right.follow(sourceR, sourceR === 'swing' ? key : 0, seconds(sourceR), dt);
-    this.solve(right, dt);
+    this.solve(right);
 
     if (sourceL === 'haft') {
       this.haftGoal[0] = goal.along * this.scale;
@@ -385,7 +382,7 @@ export class WeaponPose {
         // The nearer way round the haft.
         this.haftTurn = this.haftKey === -2 ? 0 : Math.PI * 2 * Math.round((this.haft.shown[1] - goal.twist) / (Math.PI * 2));
         this.haftGoal[1] = goal.twist + this.haftTurn;
-        this.haft.blend(this.haftGoal, this.haftKey === -2 ? 0 : seconds('haft'));
+        this.haft.blend(this.haftGoal, this.haftGoal, this.haftKey === -2 ? 0 : seconds('haft'), dt);
         this.haftKey = haftKey;
       }
       this.haft.apply(this.haftGoal, dt);
@@ -398,11 +395,11 @@ export class WeaponPose {
       left.set(_p, _q);
     } else {
       this.haftKey = -2;
-      if (sourceL === 'clip') this.read(left);
-      else left.set(goal.left, goal.leftQ);
+      if (sourceL === 'clip') left.set(left.clipP, left.clipQ, left.lastP, left.lastQ);
+      else left.set(goal.left, goal.leftQ, before.left, before.leftQ);
     }
     left.follow(sourceL, sourceL === 'swing' ? key : 0, seconds(sourceL), dt);
-    this.solve(left, dt);
+    this.solve(left);
   }
 
   /** After a teleport or a change of weapon: nothing to carry over. */
@@ -411,16 +408,28 @@ export class WeaponPose {
     this.left?.forget();
   }
 
+  /** The swing at `time`, in this body's size and pitched to its target. */
+  private place(swing: SwingState, time: number, out: SwingPose): void {
+    swing.path.sample(time, out);
+    // Up or down to the target, about the shoulders.
+    this.aimQ.setFromAxisAngle(_axis.set(1, 0, 0), -swing.aim * out.aim);
+    out.right.applyQuaternion(this.aimQ).multiplyScalar(this.scale);
+    out.rightQ.premultiply(this.aimQ);
+    out.left.applyQuaternion(this.aimQ).multiplyScalar(this.scale);
+    out.leftQ.premultiply(this.aimQ);
+  }
+
   /** The clip's own grip, chest-relative in hero space. */
   private read(hand: Hand): void {
+    hand.lastP.copy(hand.clipP);
+    hand.lastQ.copy(hand.clipQ);
     hand.hand.updateWorldMatrix(true, false);
-    hand.hand.getWorldQuaternion(_q).multiply(hand.frame).premultiply(_rootInv);
-    _p.copy(hand.offset).applyMatrix4(hand.hand.matrixWorld).sub(_chest).applyQuaternion(_rootInv);
-    hand.set(_p, _q);
+    hand.hand.getWorldQuaternion(hand.clipQ).multiply(hand.frame).premultiply(_rootInv);
+    hand.clipP.copy(hand.offset).applyMatrix4(hand.hand.matrixWorld).sub(_chest).applyQuaternion(_rootInv);
   }
 
   /** Put a hand's grip where `follow` says. */
-  private solve(hand: Hand, dt: number): void {
+  private solve(hand: Hand): void {
     const clip = hand.source === 'clip';
     hand.upper.updateWorldMatrix(true, true);
     if (clip) {
@@ -447,7 +456,11 @@ export class WeaponPose {
       hand.upper.getWorldPosition(_s);
       elbowPole(hand.side, _p.subVectors(_wrist, _s).applyQuaternion(_rootInv), _pole);
     }
-    hand.pole.lerp(_pole, clip ? 1 - Math.exp((-6 * dt) / Math.max(dt, hand.left)) : 1 - Math.exp(-26 * dt)).normalize();
+    // The elbow swings over with the blend, starting and ending at rest.
+    const u = hand.span > 0 ? 1 - hand.left / hand.span : 1;
+    hand.pole.lerpVectors(hand.poleFrom, _pole, u * u * u * (u * (6 * u - 15) + 10));
+    if (hand.pole.lengthSq() < 1e-4) hand.pole.copy(_pole);
+    hand.pole.normalize();
     _pole.copy(hand.pole).applyQuaternion(_root);
     reach(hand.upper, hand.lower, hand.hand, _wrist, _pole);
     setWorld(hand.hand, _q);

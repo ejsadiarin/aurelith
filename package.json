@@ -32,6 +32,7 @@
     "ability:sheet": "tsx scripts/ability-sheet.ts",
     "pose:pop": "tsx scripts/pose-pop.ts",
     "motion:probe": "tsx scripts/motion-probe.ts",
+    "swing:lab": "tsx scripts/swing-lab.ts",
     "physics:check": "tsx scripts/physics-check.ts",
     "aim:check": "tsx scripts/skillshot-check.ts",
     "input:check": "tsx scripts/input-check.ts",

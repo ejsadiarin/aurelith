@@ -211,8 +211,8 @@ export class CombatAbilities extends ElementalCombat {
       color: cls.basicColor,
       heavy: false,
       weight: 'light',
-      craterRadius: 0.9,
-      craterDepth: 0.16,
+      // A point goes through; it doesn't dig.
+      craterRadius: 0,
       spareCaster: true,
     });
   }

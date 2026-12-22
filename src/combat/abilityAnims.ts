@@ -117,7 +117,7 @@ const HOOK: Extra = { strike: [0.02, 0.12, 0.215, 0.27, 0.45], tail: { seconds: 
 
 /** Cuts of the basic swings (clip seconds). */
 const FLAT_CUT: Extra = { strike: [0.2, 0.36, 0.53, 0.66, 0.84], tail: { seconds: 0.25, to: 1.0 } };
-const CHOP: Extra = { strike: [0.19, 0.38, 0.57, 0.66, 0.85], tail: { seconds: 0.3, to: 1.2 } };
+const CHOP: Extra = { strike: [0.19, 0.38, 0.57, 0.66, 0.85], tail: { seconds: 0.5, to: 1.15 } };
 
 /** One blade swing: torso while running, the whole body when standing. */
 const swing = (clip: string, [windup, active, recovery]: Timing, extra: Extra): ActionAnim =>
@@ -127,7 +127,7 @@ type Timing = readonly [windup: number, active: number, recovery: number];
 const SWORD: Timing = [0.12, 0.08, 0.22];
 
 /** Seconds a hand takes from wherever it was into the wind-up. */
-const settle = (release: number): number => Math.min(0.3, Math.max(0.09, release * 0.6));
+const settle = (release: number): number => Math.min(0.3, Math.max(0.15, release * 0.92));
 
 /**
  * #89: attacks whose weapon has its own path (`swings.ts`). The clip is only

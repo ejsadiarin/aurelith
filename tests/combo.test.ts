@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ATTACK_BUFFER, AttackBuffer } from '../src/combat/attackBuffer';
-import { BASIC_ANIMS } from '../src/combat/abilityAnims';
+import { attackName, BASIC_ANIMS } from '../src/combat/abilityAnims';
 import { rollDamage } from '../src/combat/damage';
 import { cycleLockTarget, pickLockTarget } from '../src/combat/Targeting';
 import { FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../src/game/builds';
@@ -62,7 +62,7 @@ describe('basic attacks by weapon (#86)', () => {
       const set = BASIC_ANIMS[family];
       expect(set.length, family).toBeGreaterThanOrEqual(count[family][0]);
       expect(set.length, family).toBeLessThanOrEqual(count[family][1]);
-      expect(new Set(set.map((a) => a.clip)).size, family).toBe(set.length);
+      expect(new Set(set.map(attackName)).size, family).toBe(set.length);
       for (const anim of set) expect(anim.windup, family).toBeLessThan(FAMILY[family].basicCooldown * 0.6);
     }
   });

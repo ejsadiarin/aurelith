@@ -11,6 +11,8 @@ import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { BASIC_ANIMS } from '../src/combat/abilityAnims';
+import { FAMILY, type WeaponFamily } from '../src/game/builds';
 import { holding } from './lib/wield';
 
 interface Scene {
@@ -68,14 +70,22 @@ const bolts = [0.4, 0.95, 1.5, 2.05].map((t): [number, string] => [t, "__a.cast(
 
 // #86: one scene per weapon family's basic attack, pressed at its own rhythm.
 const hands = (family: string): string => (family === 'runehands' ? `__a.builds.unequip('weapon')` : wear(`weapon:${family}`));
-const attacks = (family: string, caption: string, every: number, presses: number, distance: number): Scene => ({
-  id: `attack-${family}`,
-  caption,
-  setup: `${hands(family)}; ${dummies([0, 30 - distance])}`,
-  beats: Array.from({ length: presses }, (_, i): [number, string] => [0.4 + i * every, "__a.cast('bolt')"]),
-  seconds: 0.4 + presses * every + 0.8,
-  cam: [[2.5, 1.6, 27.7], [0.25, 0.95, 29.5]],
-});
+type Shot = NonNullable<Scene['cam']>;
+const NEAR: Shot = [[2.5, 1.6, 27.7], [0.25, 0.95, 29.5]];
+/** The whole rotation twice, pressed as fast as the weapon allows, then a beat to settle. */
+const attacks = (family: WeaponFamily, caption: string, distance: number, cam: Shot = NEAR, more = ''): Scene => {
+  const presses = BASIC_ANIMS[family].length * 2;
+  // The harness presses with cooldowns off: keep the weapon's own rhythm.
+  const every = FAMILY[family].basicCooldown + 0.02;
+  return {
+    id: `attack-${family}`,
+    caption,
+    setup: `${hands(family)}; ${dummies([0, 30 - distance])}; ${more}`,
+    beats: Array.from({ length: presses }, (_, i): [number, string] => [0.4 + i * every, "__a.cast('bolt')"]),
+    seconds: 0.4 + presses * every + 0.8,
+    cam,
+  };
+};
 // #87: the evade, both ways and again; blades show their four variants.
 const evades = (family: string, caption: string, presses: number): Scene => ({
   id: `evade-${family}`,
@@ -86,15 +96,15 @@ const evades = (family: string, caption: string, presses: number): Scene => ({
   cam: [[-0.6, 2.4, 24.2], [-0.6, 0.9, 30]],
 });
 REELS.animation.push(
-  attacks('longsword', 'Longsword · four swings in turn', 0.6, 4, 2.4),
-  attacks('katana', 'Katana · the fastest blade', 0.48, 4, 2.4),
-  attacks('twinblades', 'Twin longswords', 0.46, 4, 2.4),
-  attacks('greataxe', 'Greataxe · slow and heavy', 1.2, 3, 2.6),
-  attacks('spear', 'Spear', 0.7, 3, 3),
-  attacks('staff', 'Staff · sweep, thrust, overhead', 1.1, 3, 5),
-  attacks('wand', 'Wand · quick flicks', 0.75, 3, 5),
-  attacks('runehands', 'Bare hands · rune gestures', 0.9, 3, 4),
-  attacks('bow', 'Bow · one draw, one loose', 0.9, 3, 5),
+  attacks('longsword', 'Longsword · four swings in turn', 2.4),
+  attacks('katana', 'Katana · a two-handed cut, then one-handed slashes', 2.6),
+  attacks('twinblades', 'Twin longswords · right, left, X cut', 2.6),
+  attacks('greataxe', 'Greataxe · both hands: overhead, wide swing, rising', 2.9, [[3.3, 1.7, 27.6], [0.1, 0.95, 29.2]]),
+  attacks('spear', 'Spear · thrusts that reach the one behind', 3.3, [[5.2, 1.9, 28.6], [0, 0.95, 27.2]], dummies([0, 23.6])),
+  attacks('staff', 'Staff · the crystal points at the enemy', 5.5, [[3.4, 1.7, 28.2], [0, 1, 28.6]]),
+  attacks('wand', 'Wand · point, flick, circle', 5, [[1.9, 1.5, 28], [0.2, 1.05, 29.4]]),
+  attacks('runehands', 'Bare hands · palm, two fingers, both hands', 4.5, [[1.6, 1.5, 28.3], [0.15, 1.1, 29.5]]),
+  attacks('bow', 'Bow · one draw, one loose', 5),
   evades('staff', 'Evade · magic flickers', 3),
   evades('longsword', 'Evade · blades: smoke dash, roll, guard dash, vault', 4),
   evades('bow', 'Evade · the bow rolls', 2),
