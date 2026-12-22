@@ -45,11 +45,19 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   gravity: attack('void', 1, 7, 1, 3),
   // Stone
   bastion: attack('stone', 0, 6),
+  sunder: attack('stone', 0, 6),
   // Unaligned force
   cleave: attack('aether', 0, 5),
   hundredfold: attack('aether', 0, 3),
   chains: attack('aether', 0, 3),
   legion: attack('aether', 0, 0),
+  // Steel (#83)
+  flashcut: attack('aether', 0, 3),
+  stillwater: attack('aether', 0, 3),
+  petal: attack('aether', 0, 3),
+  reed: attack('aether', 0, 0.8),
+  shieldrush: attack('aether', 0, 5),
+  oath: attack('aether', 0, 5),
   ...Object.fromEntries(TIDAL_POWER.map((power, i) => [`tidal${i}`, attack('tide', power > 0 && power < 2.5 ? 0.6 : 1, power, i === 4 ? 1 : 0.9)])),
 };
 

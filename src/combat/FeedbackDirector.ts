@@ -27,7 +27,7 @@ export interface ImpactProfile {
   accent?: string;
 }
 
-export type ProfileName = HitWeight | 'crit' | 'basicCrit' | 'finisher' | 'playerHurt' | 'parry' | 'corona' | 'onecut';
+export type ProfileName = HitWeight | 'graze' | 'crit' | 'basicCrit' | 'finisher' | 'playerHurt' | 'parry' | 'corona' | 'onecut';
 
 const BASE_PROFILES: Record<ProfileName, ImpactProfile> = {
   light: {
@@ -41,6 +41,15 @@ const BASE_PROFILES: Record<ProfileName, ImpactProfile> = {
     stagger: 0.05,
     chroma: 0.08,
     blur: 0.1,
+    numbers: 'normal',
+  },
+  // #83 Reed Storm: nine cuts a second; the target is held in them, not knocked out of them.
+  graze: {
+    hitstop: { attacker: 0, victim: 0.02 },
+    trauma: 0.06,
+    kick: 0.12,
+    knockback: 0.05,
+    stagger: 0.09,
     numbers: 'normal',
   },
   medium: {
@@ -184,6 +193,7 @@ const BASE_PROFILES: Record<ProfileName, ImpactProfile> = {
 
 const PRIORITY: Record<ProfileName, number> = {
   light: 1,
+  graze: 0,
   medium: 2,
   heavy: 3,
   crit: 4,
@@ -195,6 +205,9 @@ const PRIORITY: Record<ProfileName, number> = {
   corona: 7,
   onecut: 7,
 };
+
+/** #83: arts whose blows are read from the steel and the target alone: no full-screen frame, even on a kill. */
+const FRAMELESS: ReadonlySet<string> = new Set(['flashcut', 'petal', 'reed', 'shieldrush', 'oath', 'sunder']);
 
 export interface FeedbackHost {
   playImpact: (
@@ -292,6 +305,7 @@ export class FeedbackDirector {
 
   private profileFor(hit: HitEvent): ProfileName {
     if (hit.source === 'hundredfold') return 'onecut';
+    if (hit.source === 'reed' && hit.weight === 'light') return 'graze';
     if (hit.crit) return hit.source === 'basic' ? 'basicCrit' : 'crit';
     return hit.weight;
   }
@@ -316,6 +330,7 @@ export class FeedbackDirector {
       (profile.stagger ?? 0) * intensity,
     );
     this.host.spawnDamageNumber(hit);
+    if (FRAMELESS.has(hit.source)) return;
     // The greataxe's plain swing keeps its weight, not the ink frame.
     this.impact(name === 'heavy' && hit.source === 'basic' ? 'medium' : name, hit.point);
   }
@@ -324,7 +339,10 @@ export class FeedbackDirector {
     this.lastProfile = 'finisher';
     this.host.addTrauma(this.profiles.finisher.trauma * this.intensityValue);
     this.host.cameraKick(kill.dir, (this.profiles.finisher.kick ?? 0) * this.intensityValue);
-    this.impact('finisher', kill.target.pos);
+    const source = kill.target.lastHit?.source ?? '';
+    if (FRAMELESS.has(source)) return;
+    // One ink frame, not the negative.
+    this.impact(source === 'stillwater' ? 'heavy' : 'finisher', kill.target.pos);
   }
 
   private onWorldDamage(hurt: WorldDamageEvent): void {

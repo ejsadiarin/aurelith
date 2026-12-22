@@ -350,6 +350,8 @@ export class WeaponPose {
     root.updateWorldMatrix(true, false);
     chest.updateWorldMatrix(true, false);
     root.getWorldQuaternion(_root);
+    // Head over heels, the arms turn with the body.
+    if (swing && graph.flip(_q)) _root.multiply(_q);
     _rootInv.copy(_root).invert();
     chest.getWorldPosition(_chest);
     this.read(right);

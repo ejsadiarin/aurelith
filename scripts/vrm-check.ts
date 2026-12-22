@@ -25,7 +25,7 @@ const SHOTS = process.env.VRM_SHOTS !== '0';
 const ONLY = process.env.VRM_ONLY?.split(',') ?? null;
 const want = (name: string): boolean => !ONLY || ONLY.includes(name);
 
-const ARTS = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity'];
+const ARTS = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally'];
 const HEROES = ['seraphine', 'elian'] as const;
 const CLASSES = ['mage', 'warrior', 'ranger'] as const;
 
@@ -145,6 +145,8 @@ async function main(): Promise<void> {
             const cast = await debug<boolean>(page, `(() => { const p = __a.state().player.pos; return __a.cast('${art}', { target: { x: p.x + 6, z: p.z - 6 }, charge: 0.8 }); })()`);
             if (!cast) refused.push(`${classId}:${art}`);
             await step(page, 50);
+            // #83: one blade skill at a time.
+            for (let i = 0; i < 30 && (await debug<{ running: unknown }>(page, '__a.blades.state()')).running; i++) await step(page, 5);
           }
           // Back to the outfit's own weapon for the verbs and basics.
           await debug(page, `__a.builds.wield('${classId === 'mage' ? 'staff' : classId === 'warrior' ? 'longsword' : 'bow'}')`);

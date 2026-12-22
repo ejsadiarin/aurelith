@@ -27,6 +27,7 @@ import { FallbackHero } from './hero/procedural/FallbackHero';
 import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
 import { vrmRigRequested } from './vrm/flag';
+import { BLADE_SWINGS } from '../combat/bladeSwings';
 import { FAMILY, type WeaponFamily } from '../game/builds';
 
 export interface MageMotion {
@@ -157,6 +158,8 @@ export class Mage {
   /** Ability timeline (#12): release markers fire gameplay on the pose clock. */
   private readonly timeline = new ActionTimeline();
   private actionKey = 0;
+  /** Changes with every `perform`, not with a clip inside one: a swing runs on through it. */
+  private swingKey = 0;
   private stageClip = '';
   private basicIndex = -1;
   /** Seconds since the last basic attack ended. */
@@ -338,6 +341,7 @@ export class Mage {
     }
     this.timeline.start(id, spec, handlers);
     this.actionKey++;
+    this.swingKey++;
     this.stageClip = '';
     this.castKind = id === 'mend' ? 'heal' : 'bolt';
     this.castTime = 0;
@@ -492,7 +496,7 @@ export class Mage {
     }
     if (pose && spec?.swing) {
       // A new state per attack only: the clock moves on in place.
-      if (!this.swing || this.swing.key !== this.actionKey) this.swing = { path: pathOf(spec.swing), time: 0, key: this.actionKey, blend: spec.blend ?? 0.12, aim: this.aimPitch };
+      if (!this.swing || this.swing.key !== this.swingKey) this.swing = { path: pathOf(spec.swing), time: 0, key: this.swingKey, blend: spec.blend ?? 0.12, aim: this.aimPitch };
       this.swing.time = this.timeline.time;
     } else this.swing = null;
     this.rigInput.swing = this.swing;
@@ -622,6 +626,8 @@ export class Mage {
     const id = this.timeline.id ?? '';
     if (id.startsWith('tidal')) return 0x8fe3ff;
     if (id === 'cleave') return 0xff8fb6;
+    // #83: plain steel in the light.
+    if (id in BLADE_SWINGS) return 0xdfe8ee;
     return this.classId === 'warrior' ? 0xfff0c8 : 0xa6fff0;
   }
 

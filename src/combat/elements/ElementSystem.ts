@@ -247,6 +247,21 @@ export class ElementSystem {
     this.mark(art, center, radius * 0.92);
   }
 
+  /** #83: a shield held before the hero meets hostile shots within `radius` of (x, y, z). Returns how many. */
+  intercept(art: string, at: THREE.Vector3, radius: number): number {
+    const a = this.attack(art);
+    return a ? this.clash.blast(this.spec(art, a, 'wave', radius, 0), at.x, at.y, at.z, radius) : 0;
+  }
+
+  /** #83: a body driven from `from` to `to` meets raised cover: the block takes the art's power. */
+  ram(art: string, from: THREE.Vector3, to: THREE.Vector3): boolean {
+    const a = this.attack(art);
+    const met = this.cover.sweep(from.x, from.y + 1, from.z, to.x, to.y + 1, to.z, 0.3);
+    if (!a || !met) return false;
+    this.cover.strike(met.cover, met.segment, a.power, a.element, from.x, from.z);
+    return true;
+  }
+
   /** Only the ground. */
   mark(art: string, center: THREE.Vector3, radius: number): void {
     const a = this.attack(art);

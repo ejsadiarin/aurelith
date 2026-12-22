@@ -12,6 +12,7 @@ import type { ClassId, HeroId } from '../../game/types';
 import { AnimGraph, type GraphInput } from './AnimGraph';
 import { FootIk, type GroundSampler } from './FootIk';
 import type { HeroMaterials } from './heroMaterials';
+import { ScabbardHold } from './ScabbardHold';
 import { UprightHold } from './UprightHold';
 import { WeaponPose, type SwingState } from './WeaponPose';
 import { buildArms, showArms, type Arms } from './procedural/Arms';
@@ -117,6 +118,7 @@ export class HeroRig implements HeroBody {
   private readonly arms: Arms;
   private readonly upright = new UprightHold();
   private readonly weaponPose: WeaponPose;
+  private readonly scabbard = new ScabbardHold();
   private family: WeaponFamily = 'staff';
 
   constructor(
@@ -217,6 +219,7 @@ export class HeroRig implements HeroBody {
     const arm = this.arms.families[this.family];
     this.weaponPose.arms(dt, arm.twoHand, swing, this.graph, input.speed, this.root);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
+    this.scabbard.update(dt, arm, swing);
     const springs = this.classSprings[this.classId];
     // One world-matrix refresh for the posed skeleton; the springs walk their
     // chains from here without recursive updates (parents first: the root moved).

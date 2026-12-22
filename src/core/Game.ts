@@ -1,6 +1,7 @@
 import { MatterView } from '../visuals/vfx/matter/MatterView';
 import { isChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
+import { BLADES } from '../combat/blades';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { Pilgrim } from '../game/Pilgrim';
 import type { WeaponFamily } from '../game/builds';
@@ -101,6 +102,7 @@ export class Game extends SettingsLayer {
       this.updatePendingArts(dt);
       this.updateAnimeArts(dt);
       this.updateControlArts(dt);
+      this.updateBladeArts(dt);
       this.updateUltimateArts(dt);
       this.updateEmberwick(dt);
       this.updateInteractionTarget();
@@ -278,6 +280,7 @@ export class Game extends SettingsLayer {
     this.resetAnimeArts();
     this.resetControlArts();
     this.resetUltimateArts();
+    this.resetBladeArts();
 
     for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
       this.world.awakenShrine(id, this.pilgrim.litShrines[id]);
@@ -422,6 +425,7 @@ export class Game extends SettingsLayer {
     this.resetAnimeArts();
     this.resetControlArts();
     this.resetUltimateArts();
+    this.resetBladeArts();
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.vfx.matter.clear();
@@ -609,6 +613,8 @@ export class Game extends SettingsLayer {
       else this.enterTidalBreathing();
       return true;
     }
+    // #83: the key a debug cast cannot hold.
+    if (spell === 'reed') this.reedHeld = (options.charge ?? 1) * BLADES.reed.max;
     this.castSpell(spell as Exclude<SpellId, 'bolt'>);
     return true;
   }

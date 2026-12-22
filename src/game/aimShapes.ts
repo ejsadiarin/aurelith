@@ -6,10 +6,11 @@
  * Geometry mirrors the casts in `CombatAbilities` / `TidalStance`; half-widths
  * are the `width` arguments of the hit queries.
  */
+import { BLADES } from '../combat/blades';
 import type { SpellId } from './types';
 
-/** Arts that aim. Cleave keeps its draw gesture; the basic attack is click-driven. */
-export type AimSpell = Exclude<SpellId, 'bolt' | 'cleave'>;
+/** Arts that aim. Cleave keeps its draw gesture, Reed Storm its held key (#83); the basic attack is click-driven. */
+export type AimSpell = Exclude<SpellId, 'bolt' | 'cleave' | 'reed'>;
 /** Hold-to-charge arts (#3, #25): the one canonical list. */
 export type ChargeSpell = 'zoltraak' | 'rasengan' | 'thunder' | 'moonfang' | 'cannon' | 'dawnbringer' | 'gravity';
 
@@ -126,6 +127,14 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   requiem: { shape: { kind: 'circle', radius: 12.5, range: 30 }, color: 0xfff6da },
   // #77.
   bastion: { shape: { kind: 'wall', width: 9.8, min: 3.4, range: 18, halfWidth: 0.55 }, color: 0xe0b77a },
+  // #83: blade skills (reach and widths from `BLADES`).
+  flashcut: { shape: { kind: 'arrow', min: BLADES.flashcut.length, max: BLADES.flashcut.length, halfWidth: BLADES.flashcut.halfWidth }, color: 0xe8edf2 },
+  stillwater: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9dbe4 },
+  petal: { shape: { kind: 'circle', radius: BLADES.petal.radius, range: BLADES.petal.range }, color: 0xf6c3d2 },
+  shieldrush: { shape: { kind: 'arrow', min: BLADES.shieldrush.length, max: BLADES.shieldrush.length, halfWidth: BLADES.shieldrush.halfWidth }, color: 0xf0d9a8 },
+  oath: { shape: { kind: 'self', radius: 2.2 }, color: 0xf0d9a8 },
+  sunder: { shape: { kind: 'line', length: BLADES.sunder.length, halfWidth: BLADES.sunder.halfWidth, fixed: true }, color: 0xe0b77a },
+  rally: { shape: { kind: 'self', radius: 2.2 }, color: 0xffe2a0 },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

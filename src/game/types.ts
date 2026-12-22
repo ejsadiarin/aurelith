@@ -34,7 +34,16 @@ export type SpellId =
   | 'gravity'
   | 'sanctum'
   | 'requiem'
-  | 'bastion';
+  | 'bastion'
+  // #83: blade skills.
+  | 'flashcut'
+  | 'stillwater'
+  | 'petal'
+  | 'reed'
+  | 'shieldrush'
+  | 'oath'
+  | 'sunder'
+  | 'rally';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

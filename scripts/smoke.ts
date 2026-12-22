@@ -28,6 +28,15 @@ const SPELLS = [
   'corona',
   'cannon',
   'dawnbringer',
+  // #83 blade skills.
+  'flashcut',
+  'stillwater',
+  'petal',
+  'reed',
+  'shieldrush',
+  'oath',
+  'sunder',
+  'rally',
 ] as const;
 
 async function main(): Promise<void> {
@@ -119,6 +128,8 @@ async function main(): Promise<void> {
         });
       }
       await page.waitForTimeout(140);
+      // #83: one blade skill at a time: let it finish.
+      await page.waitForFunction(() => !(window as unknown as { __aurelith: { blades: { state: () => { running: unknown } } } }).__aurelith.blades.state().running, undefined, { timeout: 60_000 });
     }
 
     // Let delayed strikes/novas/beams resolve after the cast sweep.
@@ -140,11 +151,12 @@ async function main(): Promise<void> {
       const before = await debug<VfxStats>(page, settle);
       await debug(page, `(async () => {
         const a = __aurelith; a.pause();
-        const bars = ${JSON.stringify((['staff', 'katana'] as const).map((family) => [family, SPELLS.filter((s) => s !== 'breath' && weaponAllows(s, family) && (family === 'staff' || !weaponAllows(s, 'staff')))]))};
+        const bars = ${JSON.stringify((['staff', 'katana', 'longsword'] as const).map((family) => [family, SPELLS.filter((s) => s !== 'breath' && weaponAllows(s, family) && (family === 'staff' || !weaponAllows(s, 'staff')) && (family !== 'longsword' || !weaponAllows(s, 'katana')))]))};
         for (const [family, arts] of bars) for (const id of (a.builds.wield(family), arts)) {
           const p = a.state().player.pos;
           a.cast(id, { target: { x: p.x + 7, z: p.z + 3 }, charge: 0.8 });
           await a.step(30);
+          while (a.blades.state().running) await a.step(5);
         }
         a.builds.wield('staff');
         a.resume();

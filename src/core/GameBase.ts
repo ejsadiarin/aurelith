@@ -140,7 +140,7 @@ export class GameBase {
   protected cameraLeadTarget = new THREE.Vector3();
   protected aimMarkerTarget = new THREE.Vector3();
   protected aimMarkerPlaced = false;
-  protected dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; keepFacing?: boolean; style?: 'flicker' | 'roll' | 'smoke'; quiet?: boolean } | null = null;
+  protected dash: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; keepFacing?: boolean; style?: 'flicker' | 'roll' | 'smoke'; quiet?: boolean; /** #83: at one speed, and the running action poses the body. */ skill?: boolean } | null = null;
   /** #15 lock-on: the camera frames the hero and this point (null: free camera). */
   protected lockFocus: THREE.Vector3 | null = null;
   protected lockPull = 0;

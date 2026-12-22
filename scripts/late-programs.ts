@@ -10,7 +10,7 @@ try {
   await waitForPlaying(page, { timeout: 120_000 });
   let seen = new Set(await debug<string[]>(page, '__a.vfx.programs()'));
   console.log(`boot: ${seen.size} programs`);
-  const arts = ['starfall', 'nova', 'beam', 'mend', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity'];
+  const arts = ['starfall', 'nova', 'beam', 'mend', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally'];
   for (const art of [...arts, ...Array.from({ length: 11 }, (_, i) => i)]) {
     await wield(page, typeof art === 'number' ? 'breath' : art);
     await debug(page, typeof art === 'number' ? `__a.castTidal(${art})` : `__a.cast('${art}', { charge: 0.8, path: [{ x: -4, z: 2 }, { x: 4, z: 2 }] })`);

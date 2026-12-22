@@ -334,6 +334,31 @@ export function buildKatana(m: HeroMaterials): Weapon {
   return w;
 }
 
+/** The katana's scabbard, in the blade's own frame: slipped over it, it fits (#83). */
+export function buildScabbard(m: HeroMaterials): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'scabbard';
+  // The blade's own curve, a little past its point.
+  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-0.002, 0.115, 0), new THREE.Vector3(-0.004, 0.55, 0), new THREE.Vector3(0.062, 0.985, 0));
+  const body = part(g, new THREE.TubeGeometry(curve, 18, 0.029, 9, false), m.wineDeep);
+  body.scale.z = 0.62;
+  const ring = (t: number, r: number, h: number, material: THREE.Material): void => {
+    const at = curve.getPoint(t);
+    const way = curve.getTangent(t);
+    const band = part(g, new THREE.CylinderGeometry(r, r, h, 12), material, at.y, at.x);
+    band.rotation.z = -Math.atan2(way.x, way.y);
+    band.scale.z = 0.64;
+  };
+  ring(0.012, 0.034, 0.03, m.gold);
+  ring(0.17, 0.033, 0.022, m.steelDark);
+  ring(0.99, 0.031, 0.05, m.gold);
+  // The cord that ties it to the belt.
+  const cord = part(g, new THREE.TorusGeometry(0.036, 0.007, 5, 12), m.crimson, 0.26, -0.002, 0, false);
+  cord.rotation.x = Math.PI / 2;
+  cord.scale.y = 0.72;
+  return g;
+}
+
 /** One of the twin longswords: a waisted blade on a down-swept guard, violet-bound. */
 export function buildTwinBlade(m: HeroMaterials): Weapon {
   const w = weapon('twinblade', 0.15, 0.93);
