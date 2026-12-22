@@ -17,6 +17,7 @@
     "smoke": "tsx scripts/smoke.ts",
     "shot": "tsx scripts/shot.ts",
     "clip": "tsx scripts/clip.ts",
+    "showcase": "tsx scripts/showcase.ts",
     "hud:metrics": "tsx scripts/hud-metrics.ts",
     "loco:metrics": "tsx scripts/locomotion-metrics.ts",
     "assets:fetch": "bash scripts/fetch-assets.sh",
