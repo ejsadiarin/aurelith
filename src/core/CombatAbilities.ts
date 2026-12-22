@@ -192,11 +192,11 @@ export class CombatAbilities extends ElementalCombat {
     return true;
   }
 
-  /** #89: a spear's thrust strikes a long narrow line, as far as its range. */
+  /** #89: a spear's thrust strikes a narrow line whose rounded end, like the light it leaves, stops at its range. */
   private thrust(facing: number, distance: number, cls: HeroClassDefinition, damage: number, height: number): void {
     const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
     const from = this.playerPos.clone();
-    const to = from.clone().addScaledVector(forward, cls.basicRange);
+    const to = from.clone().addScaledVector(forward, cls.basicRange - THRUST_HALF_WIDTH);
     const center = from.clone().addScaledVector(forward, distance);
     center.y = height;
     const point = this.mage.rig?.tip?.getWorldPosition(new THREE.Vector3()) ?? from.clone().setY(from.y + 1.2);
