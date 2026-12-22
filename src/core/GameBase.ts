@@ -1170,7 +1170,7 @@ export class GameBase {
   }
 
   /** #16: GPU memory and scene material counts (allocation-stability checks). */
-  debugVfx(): { matter: SpellVfx['matter']; kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; programs: () => string[]; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
+  debugVfx(): { matter: SpellVfx['matter']; kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; programs: () => string[]; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; matter: { active: number; spawned: number }; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
     return {
       matter: this.vfx.matter,
       kit: (visible) => {
@@ -1200,6 +1200,7 @@ export class GameBase {
         const info = this.renderer.info;
         return {
           kit: this.vfx.kit.stats(),
+          matter: { active: this.vfx.matter.active, spawned: this.vfx.matter.spawned },
           geometries: info.memory.geometries,
           textures: info.memory.textures,
           programs: info.programs?.length ?? 0,

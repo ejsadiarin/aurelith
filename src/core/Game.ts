@@ -226,6 +226,7 @@ export class Game extends SettingsLayer {
     this.ui.setUltimate(this.pilgrim.ultimate);
     this.ui.setMuted(this.pilgrim.muted);
     this.hintSet.clear();
+    this.vfx.matter.clear();
     this.world.resetDestruction();
     this.clearGroundLoot();
     if (save && !this.trainingRun) this.world.restoreEdits(save.world);
@@ -422,6 +423,7 @@ export class Game extends SettingsLayer {
     this.resetUltimateArts();
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
+    this.vfx.matter.clear();
     this.world.resetDestruction();
     this.clearGroundLoot();
     this.playerPos.copy(this.world.locations.start);

@@ -103,6 +103,7 @@ export class TrainingMode extends InputController {
         // (first, while their bodies still exist).
         this.resetControlArts();
         this.resetUltimateArts();
+        this.vfx.matter.clear();
         this.world.resetDestruction();
         this.debugNeedsRender = true;
       },

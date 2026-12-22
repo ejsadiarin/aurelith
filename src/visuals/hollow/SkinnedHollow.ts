@@ -149,8 +149,8 @@ export class SkinnedHollow {
 
     this.mixer = new THREE.AnimationMixer(this.model);
     this.setBase(this.moves.idle, 0);
-    // Desync: start each instance at its own point in the idle loop.
-    if (this.base) this.base.time = hash01(seed * 5.3 + 1) * this.base.getClip().duration;
+    // Desync: golden-ratio steps, so Hollows spawned together start well apart (#61).
+    if (this.base) this.base.time = ((seed * 0.6180339887) % 1) * this.base.getClip().duration;
     this.frame = Math.floor(hash01(seed * 9.1) * 4);
     scene.add(this.root);
   }

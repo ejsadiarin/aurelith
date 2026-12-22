@@ -224,6 +224,8 @@ export class Edges {
   private readonly orbMesh: THREE.InstancedMesh;
   private readonly orbInfo: THREE.InstancedBufferAttribute;
   private orbs = 0;
+  /** Air blades ever cut (harness). */
+  spawned = 0;
   private cursor = 0;
   private live = 0;
 
@@ -259,6 +261,7 @@ export class Edges {
       b = this.blades[this.cursor];
     }
     this.cursor = (this.cursor + 1) % BLADES;
+    this.spawned++;
     b.active = true;
     b.t = 0;
     b.delay = o.delay ?? 0;

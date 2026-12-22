@@ -15,7 +15,7 @@ import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
-interface Stats { kit: { active: number; spawned: number; stolen: number; perKind: Record<string, number> }; geometries: number; textures: number; programs: number; materials: number; objects: number }
+interface Stats { kit: { active: number; spawned: number; stolen: number; perKind: Record<string, number> }; matter: { active: number; spawned: number }; geometries: number; textures: number; programs: number; materials: number; objects: number }
 
 const OUT = 'docs/shots/16';
 const SHOTS = process.env.VFX_SHOTS !== '0';
@@ -71,22 +71,25 @@ try {
       sharp(await page.screenshot({ type: 'png' })).resize(320, 180).png().toBuffer();
     for (const [label, cast, impactAfter] of ARTS) {
       await debug(page, `(async () => { await __a.step(90, { render: false }); __a.vfx.clear(); __a.training.reset(); __a.teleport(0, 30); ${pose}; await __a.step(20); })()`);
-      const before = (await stats()).kit.spawned;
+      // An art draws with the kit (light) or with matter (#78); either counts.
+      const drawn = (s: Stats): number => s.kit.spawned + s.matter.spawned;
+      const start = await stats();
+      const before = drawn(start);
       await debug(page, cast);
       const row: Buffer[] = [];
       // Anticipation: a few frames into the windup (or the first kit frame).
       await debug(page, '__a.step(3)');
       row.push(await tile());
-      // Release: the first frame the kit spawns for this art (≤ 2 s).
+      // Release: the first frame anything spawns for this art (≤ 2 s).
       let spawnedAt = -1;
       for (let i = 0; i < 120; i++) {
-        if ((await stats()).kit.spawned > before) {
+        if (drawn(await stats()) > before) {
           spawnedAt = i;
           break;
         }
         await debug(page, '__a.step(1)');
       }
-      if (spawnedAt < 0) fail(`${label}: no kit layer spawned within 2 s`);
+      if (spawnedAt < 0) fail(`${label}: no kit or matter layer spawned within 2 s`);
       await debug(page, '__a.step(3)');
       row.push(await tile());
       await debug(page, `__a.step(${impactAfter ?? 10})`);
@@ -95,7 +98,7 @@ try {
       row.push(await tile());
       rows.push(row);
       const s = await stats();
-      console.log(`     ${label.padEnd(18)} kit layers ${s.kit.spawned - before}`);
+      console.log(`     ${label.padEnd(18)} kit layers ${s.kit.spawned - start.kit.spawned}, matter ${s.matter.spawned - start.matter.spawned}`);
     }
     if (SHOTS) {
       const labels = Buffer.from(

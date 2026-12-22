@@ -333,6 +333,8 @@ export class Water {
   private readonly dropMesh: THREE.Mesh;
   private readonly iDrop: THREE.InstancedBufferAttribute;
   private readonly iSpeed: THREE.InstancedBufferAttribute;
+  /** Streams and waves ever poured (harness). */
+  spawned = 0;
   private cursor = 0;
   private live = 0;
 
@@ -405,6 +407,7 @@ export class Water {
   /** A body of water that runs along `points[0..count)`. */
   stream(points: ArrayLike<THREE.Vector3>, count: number, o: StreamSpawn): void {
     if (count < 2) return;
+    this.spawned++;
     let s = this.streams.find((x) => !x.active);
     if (!s) s = this.streams.reduce((old, x) => (x.t / x.duration > old.t / old.duration ? x : old));
     const n = Math.min(count, _cum.length);
@@ -456,6 +459,7 @@ export class Water {
 
   /** A wave that rises at `from` metres, runs out to `to` and breaks. */
   wave(x: number, z: number, yaw: number, span: number, from: number, to: number, height: number, duration: number, delay = 0): void {
+    this.spawned++;
     let w = this.waves.find((v) => !v.active);
     if (!w) w = this.waves.reduce((old, v) => (v.t / v.duration > old.t / old.duration ? v : old));
     Object.assign(w, { active: true, t: 0, delay, duration, r0: from, r1: to, height, yaw, span, x, z, spat: 0 });
