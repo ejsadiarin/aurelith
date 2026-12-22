@@ -109,7 +109,7 @@ export class StaffFx {
   update(dt: number, elapsed: number, spell: number, palm: number, fade: number, drawn = 1): void {
     const m = this.m;
     const dim = this.bands ? 0.12 + 0.88 * drawn : 1;
-    m.aether.color.copy(this.lit).multiplyScalar(0.35 + 0.65 * dim);
+    m.aether.color.copy(this.lit).multiplyScalar(dim);
     this.shardPhase += dt * (0.9 + spell * 3);
     const pulse = 0.62 + 0.38 * Math.sin(elapsed * 1.6) + 0.08 * Math.sin(elapsed * 4.1);
     m.aether.emissiveIntensity = 0.82 + 0.36 * pulse + 2.8 * spell;

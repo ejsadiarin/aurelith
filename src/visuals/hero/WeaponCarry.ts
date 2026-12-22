@@ -134,7 +134,7 @@ export class WeaponCarry {
     // Katana: thrust through the sash at the left hip, edge up, hilt forward.
     const katana = v(0.24, -0.42, -0.88).normalize();
     add('katana', 'pelvis', v(hips.x + side + 0.03, hips.y + 0.1, hips.z + 0.17), katana, { edge: up }, { arm: 'r', pull: katana.clone().multiplyScalar(-0.3), arc: hipArc, sheath: buildScabbard(ctx.mats, 'katana') });
-    const sword = v(0.24, -0.84, -0.5).normalize();
+    const sword = v(0.24, -0.74, -0.63).normalize();
     add('longsword', 'pelvis', v(hips.x + side + 0.05, hips.y + 0.08, hips.z + 0.09), sword, { flat: v(1, 0, 0.3) }, { arm: 'r', pull: sword.clone().multiplyScalar(-0.34), arc: hipArc, sheath: buildScabbard(ctx.mats, 'longsword') });
     // Twin longswords: crossed on the back, a hilt over each shoulder.
     for (const s of [1, -1] as const) {
@@ -151,12 +151,12 @@ export class WeaponCarry {
     add('greataxe', 'spine_03', v(0.17, hips.y, back - 0.03), v(-0.48, 0.88, 0), { flat: rearward }, { arm: 'r', grab: 0.52, pull: v(0, 0.08, -0.05), pole: v(-0.85, 0.1, 0.45), arc: backArc });
     add('bow', 'spine_03', v(0.01, chest.y - 0.08, back - 0.07), v(0.56, 0.83, 0), { flat: v(0, 0, -1) }, { arm: 'l', grab: 0.34, pole: v(0.85, 0.1, 0.45), arc: v(0.38, 0.2, 0) });
     // Wand: tucked in the belt at the right hip, grip up.
-    add('wand', 'pelvis', v(hips.x - side - 0.02, hips.y + 0.1, hips.z + 0.07), v(-0.14, -0.96, -0.22), { flat: v(-1, 0, 0) }, { arm: 'r', pole: v(-0.7, -0.1, -0.7), arc: v(-0.12, 0, 0.1) });
+    add('wand', 'pelvis', v(hips.x - side - 0.07, hips.y + 0.14, hips.z + 0.02), v(-0.16, -0.95, -0.27), { flat: v(-1, 0, 0) }, { arm: 'r', pole: v(-0.7, -0.1, -0.7), arc: v(-0.12, 0, 0.1) });
 
     const shield = arms.shield;
     if (shield.parent) {
       // Face outward on the back.
-      this.shield = place({ object: shield, rest: shield.quaternion.clone() }, 'spine_03', v(0, chest.y - 0.1, back + 0.01), up, { flat: rearward }, { arc: v(0.34, 0.05, 0) });
+      this.shield = place({ object: shield, rest: shield.quaternion.clone() }, 'spine_03', v(0, chest.y - 0.24, back - 0.01), up, { flat: rearward }, { arc: v(0.34, 0.05, 0) });
     }
     this.items = items;
     this.show('staff');

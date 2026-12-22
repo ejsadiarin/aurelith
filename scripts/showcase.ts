@@ -127,7 +127,7 @@ const FRONT: [number, number, number] = [-1.75, 1.35, -1.2];
 const stances = (family: string, caption: string): Scene => ({
   id: `stance-${family}`,
   caption,
-  setup: `${hands(family)}; ${family === 'longsword' ? wear('offhand:shield') : ''}; __a.stance.force(null); await __a.step(420, { render: false }); __a.teleport(0, 30); __a.arts.face(Math.PI); ${dummies([0, 27.4])}`,
+  setup: `__a.builds.unequip('offhand'); ${hands(family)}; ${family === 'longsword' ? wear('offhand:shield') : ''}; __a.stance.force(null); await __a.step(420, { render: false }); __a.teleport(0, 30); __a.arts.face(Math.PI); ${dummies([0, 27.4])}`,
   beats: [
     [1.6, key('KeyA', true)],
     [2.5, `${key('KeyA', false)}; ${key('KeyD', true)}`],
