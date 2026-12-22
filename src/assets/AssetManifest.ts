@@ -4,7 +4,7 @@
  * under `public/assets/` and are listed (source, author, license) in
  * ASSETS.md. Anything missing falls back to the procedural builders.
  */
-export type AssetKind = 'gltf' | 'texture' | 'ktx2' | 'hdr' | 'audio' | 'json';
+export type AssetKind = 'gltf' | 'texture' | 'ktx2' | 'hdr' | 'audio' | 'json' | 'vrm';
 
 /** `boot` blocks the title screen; `lazy` loads on first use. */
 export type AssetGroup = 'boot' | 'world' | 'combat' | 'training' | 'lazy';
@@ -33,6 +33,14 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'hero-tex-dawnsworn', url: 'assets/models/hero/tex-peasant-dawnsworn.webp', kind: 'texture', group: 'boot', bytes: 47_000 },
   { id: 'hero-tex-sunblade', url: 'assets/models/hero/tex-peasant-sunblade.webp', kind: 'texture', group: 'boot', bytes: 51_000 },
   { id: 'hero-tex-veilrunner', url: 'assets/models/hero/tex-ranger-veilrunner.webp', kind: 'texture', group: 'boot', bytes: 66_000 },
+  // #75 anime heroes behind ?rig=vrm: VRoid's CC0 samples, regraded and packed
+  // by scripts/assets/build-vrm.ts. Never fetched on the default rig.
+  { id: 'vrm-seraphine', url: 'assets/models/vrm/seraphine.vrm', kind: 'vrm', group: 'lazy', bytes: 1_013_000 },
+  { id: 'vrm-elian', url: 'assets/models/vrm/elian.vrm', kind: 'vrm', group: 'lazy', bytes: 682_000 },
+  { id: 'vrm-seraphine-warrior', url: 'assets/models/vrm/seraphine-warrior.webp', kind: 'texture', group: 'lazy', bytes: 319_000 },
+  { id: 'vrm-seraphine-ranger', url: 'assets/models/vrm/seraphine-ranger.webp', kind: 'texture', group: 'lazy', bytes: 286_000 },
+  { id: 'vrm-elian-warrior', url: 'assets/models/vrm/elian-warrior.webp', kind: 'texture', group: 'lazy', bytes: 50_000 },
+  { id: 'vrm-elian-ranger', url: 'assets/models/vrm/elian-ranger.webp', kind: 'texture', group: 'lazy', bytes: 45_000 },
   // #14 Hollow roster: KayKit Character Pack Skeletons (CC0), built by
   // scripts/assets/build-hollow.ts. One clip library drives every character.
   { id: 'hollow-anims', url: 'assets/models/hollow/anims.glb', kind: 'gltf', group: 'boot', bytes: 672_000 },

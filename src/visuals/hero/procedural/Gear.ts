@@ -68,7 +68,7 @@ export function attach(bone: THREE.Object3D, object: THREE.Object3D, position: T
   return object;
 }
 
-interface Grip {
+export interface Grip {
   bone: THREE.Bone;
   /** Character-space grip centre. */
   position: THREE.Vector3;
@@ -81,7 +81,7 @@ interface Grip {
 }
 
 /** The fist's grip frame from the hand and finger bones (bind pose). */
-function handGrip(ctx: KitContext, side: 'l' | 'r'): Grip | null {
+export function handGrip(ctx: KitContext, side: 'l' | 'r'): Grip | null {
   const hand = ctx.bones.get(`hand_${side}`);
   if (!hand) return null;
   const h = bonePos(ctx, `hand_${side}`);
@@ -115,7 +115,7 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, shadow =
 /* ------------------------------------------------------------------ */
 
 /** Dawnsworn staff along +Y, grip at the origin. Returns the crystal focus. */
-function buildStaff(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D } {
+export function buildStaff(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D } {
   const group = new THREE.Group();
   group.name = 'staff';
   const below = 0.62;
@@ -153,7 +153,7 @@ function buildStaff(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object
 }
 
 /** Sunblade longsword along +Y from the grip. */
-function buildSword(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D; tip: THREE.Object3D } {
+export function buildSword(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D; tip: THREE.Object3D } {
   const group = new THREE.Group();
   group.name = 'sword';
   const grip = mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.2, 7), m.leather);
@@ -197,7 +197,7 @@ function buildSword(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object
 }
 
 /** Round crimson shield, face along +Z, centre at the origin. */
-function buildShield(m: HeroMaterials): THREE.Group {
+export function buildShield(m: HeroMaterials): THREE.Group {
   const group = new THREE.Group();
   group.name = 'shield';
   const face = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.035, 28), m.crimson);
@@ -224,7 +224,7 @@ function buildShield(m: HeroMaterials): THREE.Group {
 }
 
 /** Veilrunner recurve bow: limbs along ±Y from the grip, string on −Z. */
-function buildBow(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D } {
+export function buildBow(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D } {
   const group = new THREE.Group();
   group.name = 'bow';
   const points: THREE.Vector3[] = [];
@@ -265,7 +265,7 @@ function buildBow(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D
   return { group: wrapper, focus };
 }
 
-function buildQuiver(m: HeroMaterials): THREE.Group {
+export function buildQuiver(m: HeroMaterials): THREE.Group {
   const group = new THREE.Group();
   group.name = 'quiver';
   const body = mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.52, 9, 1, true), m.leather);

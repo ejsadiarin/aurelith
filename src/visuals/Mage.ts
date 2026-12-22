@@ -19,11 +19,12 @@ import { ActionTimeline, actionLength, type ActionAnim, type ActionHandlers } fr
 import { ACTION_ANIMS, BASIC_ANIMS, CHARGE_LOOPS, COMBO_WINDOW, type ActionId } from '../combat/abilityAnims';
 import type { CastKind, GraphActionId, PlayOptions } from './hero/AnimGraph';
 import type { GroundSampler } from './hero/FootIk';
-import { HeroRig, type OutfitTexture, type RigInput } from './hero/HeroRig';
+import { HeroRig, type HeroBody, type OutfitTexture, type RigInput } from './hero/HeroRig';
 import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from './hero/heroMaterials';
 import { FallbackHero } from './hero/procedural/FallbackHero';
 import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
+import { vrmRigRequested } from './vrm/flag';
 
 export interface MageMotion {
   speed: number;
@@ -108,7 +109,7 @@ export class Mage {
   /** Veilrunner string-release flash (#13). */
   private readonly bowFlash: THREE.Mesh;
   private bowFlashT = 0;
-  private readonly rigs: Partial<Record<HeroId, HeroRig>> = {};
+  private readonly rigs: Partial<Record<HeroId, HeroBody>> = {};
   private fallback: FallbackHero | null;
   private fadeEntries: FadeEntry[] = [];
   private alphaApplied = 1;
@@ -139,6 +140,8 @@ export class Mage {
   private chargeRatio = 0;
   private motionCastLast: CastKind | null = null;
   private motionHurtLast = false;
+  /** Seconds the face still shows the last blow (#75). */
+  private hurtT = 0;
   private spellGlow = 0;
   private palmIntensity = 0;
   private readonly rigInput: RigInput = {
@@ -202,10 +205,17 @@ export class Mage {
       texture.needsUpdate = true;
       outfit[key] = texture;
     });
+    // #75: ?rig=vrm. A hero without a usable VRM keeps the classic rig.
+    const avatars = vrmRigRequested()
+      ? await import('./vrm').then((vrm) => vrm.loadVrmHeroes(HERO_IDS, assets, anims, this.mats)).catch(() => ({}) as Partial<Record<HeroId, HeroBody>>)
+      : {};
     for (const hero of HERO_IDS) {
-      const instance = assets.instance(`hero-${hero}`);
-      if (!instance) continue;
-      const rig = new HeroRig(hero, { scene: instance.root, clips: anims.animations, clipRoot: anims.scene, textures: outfit }, this.mats);
+      let rig: HeroBody | undefined = avatars[hero];
+      if (!rig) {
+        const instance = assets.instance(`hero-${hero}`);
+        if (!instance) continue;
+        rig = new HeroRig(hero, { scene: instance.root, clips: anims.animations, clipRoot: anims.scene, textures: outfit }, this.mats);
+      }
       rig.root.visible = false;
       rig.setGround(this.ground);
       rig.footIk.onPlant = (side, at) => this.onFootPlant?.(side, at);
@@ -226,7 +236,7 @@ export class Mage {
   }
 
   /** The skinned rig in use, or null while the fallback stands in. */
-  get rig(): HeroRig | null {
+  get rig(): HeroBody | null {
     return this.rigs[this.hero] ?? null;
   }
 
@@ -313,6 +323,7 @@ export class Mage {
 
   /** A hit reaction; `from` (world) makes the flinch directional. */
   hurt(from?: THREE.Vector3): void {
+    this.hurtT = 0.45;
     const rig = this.rig;
     if (!rig) return;
     if (from) {
@@ -459,6 +470,8 @@ export class Mage {
     input.localVelocityZ = this.velocity.x * sin + this.velocity.z * cos;
     input.elapsed = elapsed;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 ? 'hurt' : this.actionMood();
     // Air on hair and cloth: a slow golden-hour breeze minus the body's own
     // velocity, so the cape streams when running and lifts when falling.
     const gust = 0.55 + 0.45 * Math.sin(elapsed * 0.63) * Math.sin(elapsed * 1.7 + 1.3);
@@ -494,7 +507,7 @@ export class Mage {
   animState(): Record<string, unknown> {
     const rig = this.rig;
     return rig
-      ? { skinned: true, hero: this.hero, classId: this.classId, ...rig.graph.debug(), feet: rig.feet(), action: this.action, rootLocked: this.rootLocked, springMs: rig.springMs }
+      ? { skinned: true, vrm: rig.root.name.startsWith('vrm-'), hero: this.hero, classId: this.classId, ...rig.graph.debug(), feet: rig.feet(), action: this.action, rootLocked: this.rootLocked, springMs: rig.springMs }
       : { skinned: false, action: this.action };
   }
 
@@ -526,6 +539,13 @@ export class Mage {
     }
     this.trailing = emitting;
     this.trail.update(dt, emitting, elapsed);
+  }
+
+  /** Bearing down through the windup, a shout as it lands. */
+  private actionMood(): NonNullable<RigInput['mood']> {
+    const phase = this.timeline.phase;
+    if (phase === 'active') return 'strike';
+    return phase === 'windup' || this.chargeSpell !== null ? 'focus' : 'calm';
   }
 
   /** School colour: water forms sea-blue, Cleave void-rose, Sunblade gold, Dawnsworn aether. */

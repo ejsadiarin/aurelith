@@ -7,19 +7,16 @@
  * Origin at the feet, facing +Z.
  */
 import * as THREE from 'three';
-import { damp } from '../characters/ProceduralKit';
 import type { ClassId, HeroId } from '../../game/types';
 import { AnimGraph, type GraphInput } from './AnimGraph';
 import { FootIk, type GroundSampler } from './FootIk';
 import type { HeroMaterials } from './heroMaterials';
+import { UprightHold } from './UprightHold';
 import { buildClassKits, type ClassKits, type KitContext } from './procedural/Gear';
 import { SpringCloth } from './procedural/Cape';
 import { rigHairStrands } from './procedural/HairStrands';
 import { SpringBones, type SpringCollider } from '../anim/SpringBones';
 
-const _hand = new THREE.Quaternion();
-const _rigid = new THREE.Quaternion();
-const _upright = new THREE.Quaternion();
 
 export type OutfitTexture = 'dawnsworn' | 'sunblade' | 'veilrunner';
 
@@ -57,9 +54,36 @@ export interface RigInput extends GraphInput {
   charge?: number;
   /** Air acting on hair and cloth: wind minus body velocity, scaled (m/s², world). */
   airflow: THREE.Vector3;
+  /** What the hero is doing, for a face that can show it (#75). */
+  mood?: 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory';
 }
 
-export class HeroRig {
+/**
+ * A skinned hero as the `Mage` facade drives it: the Quaternius `HeroRig`
+ * below, or a VRM (`visuals/vrm/VrmHeroRig`, #75). Bones carry UAL names.
+ */
+export interface HeroBody {
+  readonly root: THREE.Group;
+  readonly bones: ReadonlyMap<string, THREE.Bone>;
+  readonly graph: AnimGraph;
+  readonly footIk: FootIk;
+  /** Spell origin per class. */
+  readonly focus: Record<ClassId, THREE.Object3D>;
+  /** Left palm (spell glow / handAnchor). */
+  readonly palm: THREE.Object3D;
+  /** The active class's weapon tip (smears), if it swings one. */
+  readonly tip: THREE.Object3D | null;
+  /** Spring-bone cost of the last frame, ms. */
+  readonly springMs: number;
+  setClass(classId: ClassId): void;
+  setGround(sampler: GroundSampler | null): void;
+  update(dt: number, input: RigInput): void;
+  resetSprings(): void;
+  feet(): { l: number[]; r: number[]; clearance: number[]; ball: number[] };
+  dispose(): void;
+}
+
+export class HeroRig implements HeroBody {
   readonly root = new THREE.Group();
   readonly bones = new Map<string, THREE.Bone>();
   readonly graph: AnimGraph;
@@ -78,7 +102,7 @@ export class HeroRig {
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly textures: Partial<Record<OutfitTexture, THREE.Texture>>;
   private classId: ClassId = 'mage';
-  private uprightW = 0;
+  private readonly upright = new UprightHold();
 
   constructor(
     readonly hero: HeroId,
@@ -167,7 +191,7 @@ export class HeroRig {
       weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
-    this.stabilize(dt);
+    this.upright.update(dt, this.kits[this.classId].upright, this.graph, this.root);
     const springs = this.classSprings[this.classId];
     // One world-matrix refresh for the posed skeleton; the springs walk their
     // chains from here without recursive updates (parents first: the root moved).
@@ -232,22 +256,6 @@ export class HeroRig {
       : { stiffness: 2.4, drag: 0.5, gravity: 0.2, hitRadius: 0.012, windScale: 0.2 };
     for (const strand of strands) this.hairSprings.addChain(strand, settings, 0.04);
     for (const collider of colliders) this.hairSprings.addCollider(collider);
-  }
-
-  /** Ease a held staff/bow toward upright so it doesn't swing with every arm pump. */
-  private stabilize(dt: number): void {
-    const upright = this.kits[this.classId].upright;
-    if (!upright || !upright.object.parent) return;
-    const state = this.graph.state;
-    const grounded = state === 'death' || state === 'knockdown';
-    const target = grounded ? 0 : upright.weight * (this.graph.upperActive ? 0.3 : 1);
-    this.uprightW = damp(this.uprightW, target, 8, dt);
-    const hand = upright.object.parent;
-    hand.getWorldQuaternion(_hand);
-    _rigid.copy(_hand).multiply(upright.rest);
-    this.root.getWorldQuaternion(_upright).multiply(upright.target);
-    _rigid.slerp(_upright, this.uprightW);
-    upright.object.quaternion.copy(_hand.invert()).multiply(_rigid);
   }
 
   /** The active class's weapon tip (smears), if it swings one. */

@@ -5,9 +5,18 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import type { VRM } from '@pixiv/three-vrm';
 import { ASSETS, ASSET_INDEX, type AssetEntry, type AssetGroup } from './AssetManifest';
 
 type Loaded = GLTF | THREE.Texture | THREE.DataTexture | AudioBuffer | unknown;
+
+/**
+ * A downloaded `.vrm` (#75). A parsed avatar holds live state (spring bones,
+ * expressions, renamed bones) and can't be cloned, so each hero parses its own.
+ */
+export interface VrmSource {
+  instance(): Promise<VRM>;
+}
 
 export interface ProgressEvent {
   group: AssetGroup;
@@ -36,6 +45,7 @@ export class AssetLoader {
   private readonly pending = new Map<string, Promise<Loaded | null>>();
   private readonly warned = new Set<string>();
   private readonly base: string;
+  private vrmReady: Promise<void> | null = null;
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.base = import.meta.env.BASE_URL ?? '/';
@@ -59,14 +69,20 @@ export class AssetLoader {
 
   /** Load one asset by id (cached). Resolves to `null` if it is unavailable. */
   load<T = Loaded>(id: string): Promise<T | null> {
-    if (this.cache.has(id)) return Promise.resolve(this.cache.get(id) as T | null);
-    const inflight = this.pending.get(id);
-    if (inflight) return inflight as Promise<T | null>;
     const entry = ASSET_INDEX[id];
     if (!entry) {
       this.warnOnce(id, `unknown asset id "${id}"`);
       return Promise.resolve(null);
     }
+    return this.loadEntry<T>(entry);
+  }
+
+  /** Load an entry that need not be in the manifest (review files), cached by its id. */
+  loadEntry<T = Loaded>(entry: AssetEntry): Promise<T | null> {
+    const id = entry.id;
+    if (this.cache.has(id)) return Promise.resolve(this.cache.get(id) as T | null);
+    const inflight = this.pending.get(id);
+    if (inflight) return inflight as Promise<T | null>;
     const promise = this.fetch(entry)
       .then((value) => {
         this.cache.set(id, value);
@@ -101,11 +117,30 @@ export class AssetLoader {
         });
       case 'audio':
         return this.audio.loadAsync(url);
+      case 'vrm':
+        return this.fetchVrm(url);
       case 'json':
         return this.files.loadAsync(url);
       default:
         return Promise.reject(new Error(`unsupported kind ${String(entry.kind)}`));
     }
+  }
+
+  /** three-vrm joins the shared GLTFLoader the first time a VRM is asked for. */
+  private async fetchVrm(url: string): Promise<VrmSource> {
+    this.vrmReady ??= import('@pixiv/three-vrm').then(({ VRMLoaderPlugin }) => {
+      this.gltf.register((parser) => new VRMLoaderPlugin(parser, { autoUpdateHumanBones: false }));
+    });
+    const [data] = await Promise.all([new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(url), this.vrmReady]);
+    const instance = async (): Promise<VRM> => {
+      const gltf = await this.gltf.parseAsync(data as ArrayBuffer, THREE.LoaderUtils.extractUrlBase(url));
+      const vrm = gltf.userData.vrm as VRM | undefined;
+      if (!vrm) throw new Error(`${url} has no VRM humanoid`);
+      return vrm;
+    };
+    // A dev server answers a missing file with its index page: refuse that here, not mid-game.
+    if (new TextDecoder().decode(new Uint8Array(data as ArrayBuffer, 0, 4)) !== 'glTF') throw new Error(`${url} is not a VRM file`);
+    return { instance };
   }
 
   /** Preload every asset in a group, reporting byte-weighted progress. */
