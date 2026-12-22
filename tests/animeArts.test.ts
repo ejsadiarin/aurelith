@@ -1,3 +1,4 @@
+import { weaponAllows } from '../src/game/builds';
 import { describe, expect, it } from 'vitest';
 import { CORONA, CoronaRhythm } from '../src/combat/BlackCorona';
 import { CombatScheduler } from '../src/combat/CombatScheduler';
@@ -107,7 +108,11 @@ describe('loadout (#25, #57)', () => {
     expect(CHARGE_MAX.dawnbringer).toBe(4);
     // A sandbox pilgrim has every new art kindled.
     const sandbox = new Pilgrim(null, 'mage', 'seraphine', true);
-    for (const id of NEW_ARTS) expect(sandbox.abilityUnlocked(id), id).toBe(true);
+    // #85: every star is lit, and the held weapon still decides.
+    for (const id of NEW_ARTS) {
+      expect(sandbox.wield(weaponAllows(id, 'staff') ? 'staff' : 'katana')).toBe(true);
+      expect(sandbox.abilityUnlocked(id), id).toBe(true);
+    }
     const fresh = new Pilgrim(null, 'mage');
     for (const id of NEW_ARTS) expect(fresh.abilityUnlocked(id), id).toBe(false);
   });

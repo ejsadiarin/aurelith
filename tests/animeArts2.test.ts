@@ -1,3 +1,4 @@
+import { weaponAllows } from '../src/game/builds';
 import { describe, expect, it } from 'vitest';
 import { CLASH, ClashState, angleBetween, beamsHeadOn } from '../src/combat/beamClash';
 import { RESONANCE, ResonanceGauge } from '../src/combat/resonance';
@@ -133,6 +134,8 @@ describe('Anime Arts II data (#26)', () => {
     expect(SAVE_VERSION).toBe(10);
     expect(migrated.ultimate).toBe(DEFAULT_ULTIMATE);
     const pilgrim = new Pilgrim(null, 'mage', 'seraphine', true);
+    expect(pilgrim.setUltimate('requiem')).toBe(false); // a staff (#85)
+    expect(pilgrim.wield('katana')).toBe(true);
     expect(pilgrim.setUltimate('requiem')).toBe(true);
     expect(pilgrim.setUltimate('starfall')).toBe(false);
     const again = new Pilgrim(migrateSave(pilgrim.toSave()), 'mage');
@@ -141,6 +144,9 @@ describe('Anime Arts II data (#26)', () => {
 
   it('sandbox runs unlock every new art and Ultimate', () => {
     const pilgrim = new Pilgrim(null, 'mage', 'seraphine', true);
-    for (const id of [...ARTS, ...ULTIMATES] as SpellId[]) expect(pilgrim.abilityUnlocked(id), id).toBe(true);
+    for (const id of [...ARTS, ...ULTIMATES] as SpellId[]) {
+      pilgrim.wield(weaponAllows(id, 'staff') ? 'staff' : 'katana');
+      expect(pilgrim.abilityUnlocked(id), id).toBe(true);
+    }
   });
 });

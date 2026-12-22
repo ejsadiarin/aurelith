@@ -20,7 +20,7 @@ import { Pilgrim } from '../game/Pilgrim';
 import { BAG_CAPACITY, CONSUMABLES, type ConsumableId } from '../game/inventory';
 import { GroundLoot, pileName } from '../visuals/GroundLoot';
 import { keyLabel } from './bindings';
-import { FAMILY, canSwapBuild } from '../game/builds';
+import { FAMILY, canSwapBuild, type WeaponFamily } from '../game/builds';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, Item, SaveData, SavedBagEntry, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
@@ -894,7 +894,9 @@ export class EncounterDirector extends TidalStance {
     this.cancelCleave();
     if (this.tidalTimer > 0 && !pilgrim.abilityUnlocked('breath')) this.exitTidal('released');
     this.mage.setWeapon(pilgrim.family, pilgrim.equipped.offhand?.weight !== undefined);
+    this.ui.setUltimate(pilgrim.ultimate);
     this.ui.refreshBuild();
+    this.training?.syncBuild();
     this.ui.updateBadges();
     this.ui.updateVitals(pilgrim, this.inCombat);
     this.save();
@@ -936,6 +938,22 @@ export class EncounterDirector extends TidalStance {
     this.onBuildChanged();
   }
 
+  /** #85: one click takes a weapon family in hand. */
+  protected override wieldWeapon(family: WeaponFamily): boolean {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim) return false;
+    if (pilgrim.family === family && (family !== 'longsword' || pilgrim.equipped.offhand)) return true;
+    if (this.gearLocked()) return false;
+    if (!pilgrim.wield(family)) {
+      this.audio.ui();
+      this.showPlayerStatus('BACKPACK FULL');
+      return false;
+    }
+    this.audio.pickup(1);
+    this.onBuildChanged();
+    return true;
+  }
+
   /** #80 harness surface (`__aurelith.builds`). */
   debugBuilds() {
     return {
@@ -950,7 +968,7 @@ export class EncounterDirector extends TidalStance {
           focus: p.focus,
           activeBuild: p.activeBuild,
           loadout: [...p.loadout],
-          needs: Object.fromEntries(p.loadout.map((art) => [art, p.needFor(art)])),
+          needs: Object.fromEntries(p.loadout.flatMap((art) => (art ? [[art, p.needFor(art)]] : []))),
           equipped: { ...p.equipped },
           bag: p.bag.flatMap((e) => (e.kind === 'gear' ? [e.item] : [])),
           level: p.level,
@@ -960,9 +978,11 @@ export class EncounterDirector extends TidalStance {
           skills: [...p.skills],
           cooldowns: { ...p.cooldowns },
           mana: p.mana,
+          spellPower: p.stats.spellPower,
         };
       },
       equip: (uid: string) => this.equipItem(uid),
+      wield: (family: WeaponFamily) => this.wieldWeapon(family),
       unequip: (slot: 'weapon' | 'offhand') => this.unequipItem(slot),
       armoury: (key: string) => this.wearArmoury(key),
       swap: () => this.swapBuild(),

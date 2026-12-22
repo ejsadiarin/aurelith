@@ -166,7 +166,7 @@ export class AttackMove extends EncounterDirector {
     }
     if (this.chaseMoving && this.moveTarget !== this.chasePoint) {
       // The click-to-move stuck guard (or a cliff) dropped the walk.
-      this.showPlayerStatus('Path blocked');
+      this.showPlayerStatus('Way blocked');
       return this.stopChase('blocked');
     }
     const x = chase.enemy ? chase.enemy.pos.x : (chase.breakable as BreakableTarget).x;

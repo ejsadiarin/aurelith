@@ -32,7 +32,7 @@ describe('Bastion (#77)', () => {
   });
 
   it('a save from before it loads unchanged; one with it round-trips', () => {
-    const before = { ...Pilgrim.makeStarterSave(), version: SAVE_VERSION } as SaveData;
+    const before = { ...Pilgrim.makeStarterSave(), version: SAVE_VERSION, loadout: [...DEFAULT_LOADOUT] } as SaveData;
     const loaded = new Pilgrim(migrateSave(before), 'mage');
     expect(loaded.loadout).toEqual([...DEFAULT_LOADOUT]);
     expect(loaded.abilityUnlocked('bastion')).toBe(false);

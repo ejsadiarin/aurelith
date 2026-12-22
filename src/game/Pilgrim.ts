@@ -21,6 +21,9 @@ import {
   focusMultiplier,
   focusOf,
   isWeaponFamily,
+  SCHOOLS,
+  WEAPON_FAMILIES,
+  weaponAllows,
   masteryLevel,
   masteryXpFor,
   type School,
@@ -57,7 +60,7 @@ import {
   type BagEntry,
   type ConsumableId,
 } from './inventory';
-import { DEFAULT_LOADOUT, DEFAULT_ULTIMATE, assignArt, isLoadoutArt, isUltimate, sanitizeLoadout, sanitizeUltimate, type LoadoutArt, type UltimateId } from './loadout';
+import { DEFAULT_ULTIMATE, assignArt, defaultLoadout, defaultUltimate, isLoadoutArt, isUltimate, sanitizeLoadout, sanitizeUltimate, type LoadoutSlot, type UltimateId } from './loadout';
 
 const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
@@ -132,7 +135,7 @@ export class Pilgrim {
   equipped: Record<ItemSlot, Item | null> = starterEquipment();
   /** #80: mastery XP per weapon family. */
   mastery: Partial<Record<WeaponFamily, number>> = {};
-  familyLoadouts: Partial<Record<WeaponFamily, LoadoutArt[]>> = {};
+  familyLoadouts: Partial<Record<WeaponFamily, LoadoutSlot[]>> = {};
   /** The two saved builds; `builds[activeBuild]` is what is worn now. */
   builds: [SavedBuild | null, SavedBuild | null] = [null, null];
   activeBuild: 0 | 1 = 0;
@@ -182,8 +185,8 @@ export class Pilgrim {
     bastion: 0,
   };
 
-  /** #25: the six art slots (keys 5–0). */
-  loadout: LoadoutArt[] = [...DEFAULT_LOADOUT];
+  /** #25: the 7 skill and 3 buff slots; a slot may be empty. */
+  loadout: LoadoutSlot[] = defaultLoadout('staff');
   /** #26: the equipped Ultimate (X). */
   ultimate: UltimateId = DEFAULT_ULTIMATE;
 
@@ -191,14 +194,16 @@ export class Pilgrim {
 
   constructor(
     save?: SaveData | null,
-    classId: ClassId = 'mage',
+    start: ClassId | WeaponFamily = 'mage',
     heroId: HeroId = 'seraphine',
     sandbox = false,
   ) {
     if (save) {
       this.restore(save);
     } else {
-      this.equipped = starterEquipment(isClassId(classId) ? classId : 'mage');
+      this.equipped = starterEquipment(isWeaponFamily(start) || isClassId(start) ? start : 'mage');
+      this.loadout = defaultLoadout(this.family);
+      this.ultimate = defaultUltimate(this.family);
       this.heroId = isHeroId(heroId) ? heroId : 'seraphine';
       if (sandbox) {
         this.enterSandbox();
@@ -271,7 +276,7 @@ export class Pilgrim {
         schools: slot === 'robe' ? outfit.robe?.schools : undefined,
       });
     this.equipped = {
-      weapon: { ...legend('weapon'), mastery: 1 },
+      weapon: outfit.weapon ? { ...legend('weapon'), mastery: 1 } : null,
       offhand: outfit.offhand ? legend('offhand') : null,
       robe: legend('robe'),
       circlet: legend('circlet'),
@@ -310,7 +315,8 @@ export class Pilgrim {
     if (after !== before) {
       this.familyLoadouts[before] = [...this.loadout];
       const remembered = this.familyLoadouts[after];
-      if (remembered) this.loadout = sanitizeLoadout(remembered);
+      this.loadout = remembered ? sanitizeLoadout(remembered) : defaultLoadout(after);
+      if (!weaponAllows(this.ultimate, after)) this.ultimate = defaultUltimate(after);
     }
     this.recompute();
   }
@@ -329,15 +335,55 @@ export class Pilgrim {
     return after > before ? after : null;
   }
 
+  /** #85: the sandbox attunes every school; the held weapon still decides. */
+  private readonly sandboxView: { family: WeaponFamily; attunement: readonly School[] } = { family: 'staff', attunement: SCHOOLS };
+
   usable(art: SpellId): Usability {
-    return this.sandbox ? { ok: true } : canUse(art, this);
+    if (!this.sandbox) return canUse(art, this);
+    this.sandboxView.family = this.family;
+    return canUse(art, this.sandboxView);
   }
 
   /** Why the build cannot use `art` (null when it can). No allocation: the HUD asks every frame. */
   needFor(art: SpellId): string | null {
-    if (this.sandbox) return null;
-    const result = canUse(art, this);
+    const result = this.usable(art);
     return result.ok ? null : result.need;
+  }
+
+  /** Families that can be taken in hand: all in the sandbox, else those carried (and bare hands). */
+  ownedFamilies(): WeaponFamily[] {
+    if (this.sandbox) return [...WEAPON_FAMILIES];
+    const carried = new Set<WeaponFamily>(['runehands', this.family]);
+    for (const entry of this.bag) if (entry.kind === 'gear' && entry.item.family) carried.add(entry.item.family);
+    return WEAPON_FAMILIES.filter((family) => carried.has(family));
+  }
+
+  /**
+   * #85: take a weapon of `family` in hand in one step: conjured in the sandbox,
+   * else the best carried one the mastery allows; a longsword takes a shield too.
+   * False when there is none, or no room for what comes off.
+   */
+  wield(family: WeaponFamily): boolean {
+    if (this.family !== family) {
+      if (family === 'runehands') {
+        if (!this.unequip('weapon')) return false;
+      } else if (this.sandbox) {
+        if (!this.wearArmoury(`weapon:${family}`)) return false;
+      } else {
+        const best = this.bag
+          .flatMap((entry) => (entry.kind === 'gear' && entry.item.family === family && !this.equipRefusal(entry.item) ? [entry.item] : []))
+          .sort((a, b) => itemScore(b) - itemScore(a))[0];
+        if (!best || !this.equipFromBag(best.id)) return false;
+      }
+    }
+    if (family === 'longsword' && !this.equipped.offhand) {
+      if (this.sandbox) this.wearArmoury('offhand:shield');
+      else {
+        const shield = this.bag.find((entry) => entry.kind === 'gear' && entry.item.slot === 'offhand' && entry.item.weight);
+        if (shield) this.equipFromBag(shield.uid);
+      }
+    }
+    return true;
   }
 
   /** What the raiment's focus does to `source`: damage, and Light's heal and shield. */
@@ -940,12 +986,13 @@ function retarget(item: Item, family: WeaponFamily): Item {
  * kindled and slotted. Arts the outfit's weapon cannot use get a spare weapon
  * in the bag and, for spells, a second build holding them.
  */
-function migrateToBuilds(save: SaveData, loadout: LoadoutArt[], ultimate: UltimateId): Partial<SaveData> {
+function migrateToBuilds(save: SaveData, loadout: LoadoutSlot[], ultimate: UltimateId): Partial<SaveData> {
   const classId = isClassId(save.classId) ? save.classId : 'mage';
   const outfit = starterEquipment(classId);
   const family = outfit.weapon!.family!;
   const kindled = new Set<SkillId>([...(save.skills ?? []), ...HERO_CLASSES[classId].startingSkills]);
-  const arts: SpellId[] = [...loadout, ultimate].filter((art) => {
+  const arts = [...loadout, ultimate].filter((art): art is Exclude<typeof art, null> => {
+    if (!art) return false;
     const skill = SPELLS[art].requiresSkill;
     return !skill || kindled.has(skill);
   });

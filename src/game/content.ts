@@ -1,5 +1,5 @@
 import type { ClassId, Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
-import { FAMILY, SCHOOLS, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
+import { FAMILY, SCHOOLS, isWeaponFamily, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
 import { pick, randRange, rand as rng } from '../core/rng';
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
@@ -374,7 +374,23 @@ export function rollRarity(luck = 0): Rarity {
 }
 
 /** #80: the three starting outfits, chosen where the class used to be. */
-export function starterEquipment(outfit: ClassId = 'mage'): Record<ItemSlot, Item | null> {
+const CLASS_FAMILY: Record<ClassId, WeaponFamily> = { mage: 'staff', warrior: 'longsword', ranger: 'bow' };
+
+/** Armour and schools of the raiment a journey with each weapon starts in (#85). */
+const STARTER_RAIMENT: Record<WeaponFamily, { weight: ArmourWeight; schools: School[] }> = {
+  katana: { weight: 'light', schools: [] },
+  longsword: { weight: 'medium', schools: [] },
+  twinblades: { weight: 'light', schools: [] },
+  greataxe: { weight: 'heavy', schools: [] },
+  spear: { weight: 'medium', schools: [] },
+  staff: { weight: 'light', schools: ['solar', 'frost', 'storm'] },
+  wand: { weight: 'light', schools: ['solar', 'frost', 'storm'] },
+  runehands: { weight: 'light', schools: ['solar', 'frost', 'storm'] },
+  bow: { weight: 'light', schools: ['frost', 'light'] },
+};
+
+/** A starting outfit: by weapon, or by one of the three old kits (`?class=`, old saves). Runehands carry nothing. */
+export function starterEquipment(start: ClassId | WeaponFamily = 'mage'): Record<ItemSlot, Item | null> {
   const base = (): Omit<Item, 'id' | 'name' | 'slot' | 'flavor'> => ({
     rarity: 'common',
     level: 1,
@@ -386,9 +402,10 @@ export function starterEquipment(outfit: ClassId = 'mage'): Record<ItemSlot, Ite
     move: 0,
   });
 
-  const family: WeaponFamily = outfit === 'mage' ? 'staff' : outfit === 'warrior' ? 'longsword' : 'bow';
+  const family: WeaponFamily = isWeaponFamily(start) ? start : CLASS_FAMILY[start];
+  const raiment = STARTER_RAIMENT[family];
   return {
-    weapon: {
+    weapon: family === 'runehands' ? null : {
       ...base(),
       id: makeId(),
       name: ARM_NAMES[family].common[0],
@@ -399,9 +416,10 @@ export function starterEquipment(outfit: ClassId = 'mage'): Record<ItemSlot, Ite
       power: 4,
       crit: 1,
       flavor: 'It is not much. It is enough to begin.',
+      ...(family === 'wand' ? { schools: ['light' as School] } : {}),
     },
     offhand:
-      outfit === 'warrior'
+      family === 'longsword'
         ? { ...base(), id: makeId(), name: 'Road-Worn Shield', slot: 'offhand', weight: 'medium', flavor: 'It has turned more than one bad evening.' }
         : null,
     robe: {
@@ -409,8 +427,8 @@ export function starterEquipment(outfit: ClassId = 'mage'): Record<ItemSlot, Ite
       id: makeId(),
       name: 'Duskwoven Vestment',
       slot: 'robe',
-      weight: outfit === 'warrior' ? 'medium' : 'light',
-      schools: outfit === 'mage' ? ['solar', 'frost', 'storm'] : [],
+      weight: raiment.weight,
+      schools: [...raiment.schools],
       hp: 18,
       mana: 8,
       flavor: 'The last robe the order cut for you, before the fall.',

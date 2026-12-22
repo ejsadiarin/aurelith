@@ -18,11 +18,13 @@ export const SCHOOL_NAMES: Record<School, string> = {
   solar: 'Solar', tide: 'Tide', frost: 'Frost', storm: 'Storm', light: 'Light', dark: 'Dark', void: 'Void', gale: 'Gale', stone: 'Stone',
 };
 
-export type ArtRequirement = { kind: 'free' } | { kind: 'blade' } | { kind: 'spell'; school: School };
+/** `bow`: the support spells a bow looses too (#85). */
+export type ArtRequirement = { kind: 'free' } | { kind: 'blade' } | { kind: 'spell'; school: School; bow?: boolean };
 
 const free: ArtRequirement = { kind: 'free' };
 const blade: ArtRequirement = { kind: 'blade' };
 const spell = (school: School): ArtRequirement => ({ kind: 'spell', school });
+const support = (school: School): ArtRequirement => ({ kind: 'spell', school, bow: true });
 
 export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   bolt: free,
@@ -37,12 +39,12 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   beam: spell('solar'),
   cannon: spell('solar'),
   dawnbringer: spell('solar'),
-  nova: spell('frost'),
+  nova: support('frost'),
   thunder: spell('storm'),
-  mend: spell('light'),
-  ward: spell('light'),
-  chains: spell('light'),
-  sanctum: spell('light'),
+  mend: support('light'),
+  ward: support('light'),
+  chains: support('light'),
+  sanctum: support('light'),
   purple: spell('void'),
   gravity: spell('void'),
   zoltraak: spell('void'),
@@ -148,25 +150,57 @@ export type Usability = { ok: true } | { ok: false; need: string };
 const OK: Usability = { ok: true };
 const NEEDS_BLADE: Usability = { ok: false, need: 'Needs a blade' };
 const NEEDS_CASTER: Usability = { ok: false, need: 'Needs a staff, wand or bare hands' };
+const NEEDS_CASTER_OR_BOW: Usability = { ok: false, need: 'Needs a staff, wand, bow or bare hands' };
 const NEEDS_SCHOOL = Object.fromEntries(
   SCHOOLS.map((school) => [school, { ok: false, need: `Needs ${SCHOOL_NAMES[school]} attunement` }]),
 ) as Record<School, Usability>;
 
-/** Results are shared constants: the HUD asks every frame. */
-export function canUse(art: SpellId, build: BuildView): Usability {
+/** What the weapon alone says of `art`; raiment and mastery aside. */
+function weaponNeed(art: SpellId, family: WeaponFamily): Usability {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return OK;
-  if (need.kind === 'blade') return FAMILY[build.family].blade ? OK : NEEDS_BLADE;
-  if (!FAMILY[build.family].casting) return NEEDS_CASTER;
+  if (need.kind === 'blade') return FAMILY[family].blade ? OK : NEEDS_BLADE;
+  if (FAMILY[family].casting || (need.bow && family === 'bow')) return OK;
+  return need.bow ? NEEDS_CASTER_OR_BOW : NEEDS_CASTER;
+}
+
+export function weaponAllows(art: SpellId, family: WeaponFamily): boolean {
+  return weaponNeed(art, family).ok;
+}
+
+/** Results are shared constants: the HUD asks every frame. */
+export function canUse(art: SpellId, build: BuildView): Usability {
+  const held = weaponNeed(art, build.family);
+  const need = ART_REQUIREMENT[art];
+  if (!held.ok || need.kind !== 'spell') return held;
   return build.attunement.includes(need.school) ? OK : NEEDS_SCHOOL[need.school];
 }
 
-/** The requirement as a label: "Blade", "Frost · staff, wand or runes". */
+/** The requirement as a label: "Blade", "Frost spell". */
 export function requirementLabel(art: SpellId): string {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return 'Any weapon';
   return need.kind === 'blade' ? 'Blade' : `${SCHOOL_NAMES[need.school]} spell`;
 }
+
+/** #85: how each weapon is offered: an icon, how it plays and a few skills it opens. */
+export interface WeaponInfo {
+  icon: string;
+  line: string;
+  opens: readonly SpellId[];
+}
+
+export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
+  katana: { icon: 'w-katana', line: 'Fastest to close in. Draw, cut, gone.', opens: ['hundredfold', 'moonfang', 'cleave', 'breath'] },
+  longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['cleave', 'moonfang', 'breath', 'corona'] },
+  twinblades: { icon: 'w-twinblades', line: 'Two long blades in relentless rhythm.', opens: ['hundredfold', 'cleave', 'moonfang', 'corona'] },
+  greataxe: { icon: 'w-greataxe', line: 'Slow, huge swings that hit hardest.', opens: ['cleave', 'moonfang', 'corona'] },
+  spear: { icon: 'w-spear', line: 'The longest melee reach. Hold them off.', opens: ['moonfang', 'hundredfold', 'breath'] },
+  staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'purple', 'thunder', 'nova'] },
+  wand: { icon: 'w-wand', line: 'Quick bolts, cast light and precise.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },
+  runehands: { icon: 'w-runehands', line: 'No weapon: runes by hand, magic up close.', opens: ['rasengan', 'gravity', 'bastion', 'nova'] },
+  bow: { icon: 'w-bow', line: 'Longest range. Binds, chills and shields.', opens: ['nova', 'chains', 'ward', 'mend'] },
+};
 
 export const MASTERY_MAX = 20;
 

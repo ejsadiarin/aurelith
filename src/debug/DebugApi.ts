@@ -1,3 +1,4 @@
+import type { WeaponFamily } from '../game/builds';
 /**
  * `window.__aurelith` — the test/debug surface from #2.
  *
@@ -14,7 +15,7 @@ type Vec3Like = { x: number; y?: number; z: number };
 
 export interface AurelithDebugApi {
   state: () => ReturnType<Game['debugState']>;
-  start: (options?: { classId?: ClassId; hero?: HeroId; sandbox?: boolean; training?: boolean }) => void;
+  start: (options?: { classId?: ClassId; weapon?: WeaponFamily; hero?: HeroId; sandbox?: boolean; training?: boolean }) => void;
   /** Write the main save now, even in a debug-started run (no-op in training runs). */
   save: () => void;
   cast: (
