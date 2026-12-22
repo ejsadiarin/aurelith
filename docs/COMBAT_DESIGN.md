@@ -43,9 +43,26 @@ weaves, waits and punishes.
 | **Staff** | the great spells, slow and wide | charge while walking |
 | **Wand** | quick, small, precise | casts on the move; free off-hand |
 | **Runehands** (unarmed wizard) | runes drawn in the air, close-range magic | basics draw glyphs; three glyphs combine into a spell, and the order decides which |
-| **Bow** | support | marks, slows, shields allies |
+| **Bow** | secondary weapon | only its basic shot, no skills (owner, 2026-12-22) |
 
 First to build: **Katana, Longsword, Staff, Runehands**. Two ways to rush, two ways to answer.
+
+### Blade skills (#83)
+Basics are plain swings, so the skills carry each blade's character. Every skill has a readable tell, one strong use and one way to be punished.
+Shared by all blades: Cleave, Moonfang Crescent, Black Corona, Heaven's Requiem. Tidal Breathing: katana, longsword, spear. Hundredfold Step: katana, twin longswords.
+
+| Weapon | Skill | What it does | How it is beaten |
+| --- | --- | --- | --- |
+| Katana | **Flashcut** | 0.25 s hand-to-hilt tell, then a 12 m dash that cuts everything passed, on arrival | evade in the tell's end; a miss leaves 0.4 s open |
+| Katana | **Stillwater** | a sheathed stance for 0.6 s; a blow taken in it is answered by a cut that staggers | wait it out, or throw something slow |
+| Katana | **Falling Petal** | a leap over the target and a downward draw that lands behind it | the landing spot is marked |
+| Katana | **Reed Storm** | hold for a flurry of cuts in a short cone, moving slowly; the last one pushes | step out of the cone, or in with a guard break |
+| Longsword | **Shield Rush** | a 7 m charge behind the shield: stops shots, breaks a guard, carries the target into walls | sidestep; without a shield it is a shoulder charge that blocks nothing |
+| Longsword | **Oath's Answer** | plant and guard for 0.8 s; the stored blow comes back as one heavy strike | do not feed it |
+| Longsword | **Sunder** | an overhead blow that splits the ground in an 11 m line and throws stone up | slow windup |
+| Longsword | **Rallying Light** (buff) | the blade is raised: 8 s of steadier footing (small hits do not interrupt) and a small shield per hit | outlast it |
+
+Twin longswords, greataxe and spear follow with the same count, after the owner has judged these two.
 
 ## 3. Elements
 Fire (Solar), Water (Tide), Frost, Storm · Light, Dark · Gravity (Void), Wind (Gale), Stone. The reactions are #77's:
