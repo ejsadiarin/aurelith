@@ -16,6 +16,8 @@
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
+import { ART_REQUIREMENT, weaponAllows } from '../src/game/builds';
+import type { SpellId } from '../src/game/types';
 import { acceptLeavePrompts, closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 const OUT = 'docs/shots/85';
@@ -285,8 +287,11 @@ async function main(): Promise<void> {
     await press(box, 'Escape');
 
     const arts = Object.keys(s.cooldowns).filter((a) => !['bolt', 'step', 'sanctum', 'requiem'].includes(a));
-    const blades = ['breath', 'cleave', 'moonfang', 'hundredfold', 'corona'];
+    const blades = arts.filter((a) => ART_REQUIREMENT[a as SpellId].kind === 'blade');
     const spells = arts.filter((a) => !blades.includes(a));
+    // #83: the katana has its own; the longsword's skills are refused like a spell.
+    const known = blades.filter((a) => weaponAllows(a as SpellId, 'katana'));
+    const unknown = arts.filter((a) => !known.includes(a));
     // A staff: the blade arts can neither be slotted nor cast.
     await openLoadout(box);
     await box.locator('#loadout-body [data-wield="staff"]').click();
@@ -307,16 +312,16 @@ async function main(): Promise<void> {
     check(wrong.length === 0, `staff: ${blades.length} blade arts refused, ${spells.length} spells cast`, wrong.join(', '));
     await debug(box, `(async () => { await __a.step(600, { render: false }); __a.builds.wield('katana'); await __a.step(4); })()`);
     wrong.length = 0;
-    for (const art of spells) {
+    for (const art of unknown) {
       await debug(box, `(__a.loadout.set(0, '${art}'), __a.loadout.set(7, '${art}'))`);
       if ((await build(box)).loadout.includes(art)) wrong.push(`${art} slotted`);
       if (await casts(box, art)) wrong.push(`${art} cast`);
     }
-    for (const art of blades) {
+    for (const art of known) {
       if (!(await casts(box, art))) wrong.push(`${art} refused`);
       await debug(box, `(async () => { if (__a.state().tidal > 0) __a.cast('breath'); await __a.step(150, { render: false }); })()`);
     }
-    check(wrong.length === 0, `katana: ${spells.length} spells refused, ${blades.length} blade arts cast`, wrong.join(', '));
+    check(wrong.length === 0, `katana: ${spells.length} spells and ${blades.length - known.length} longsword skills refused, ${known.length} blade arts cast`, wrong.join(', '));
     s = await build(box);
     check(s.mastery === 20, 'sandbox: mastery counts as full', String(s.mastery));
     for (const [ult, hand, other] of [['sanctum', 'staff', 'katana'], ['requiem', 'katana', 'staff']]) {
@@ -341,12 +346,13 @@ async function main(): Promise<void> {
       const held = s.loadout.filter((art) => art !== null);
       const bad = held.filter((art) => s.needs[art!] !== null);
       const chips = await yard.$$eval('.spell-slot[data-slot]', (els) => els.map((el) => (el as HTMLElement).dataset.spell || null));
-      if (s.family !== family || (family === 'bow' ? held.length !== 0 : held.length < 4) || bad.length || chips.join() !== s.loadout.join()) bare.push(`${family} (${s.family}): ${s.loadout.join(',')} · unusable ${bad.join(',')}`);
+      if (s.family !== family || (family === 'bow' ? held.length !== 0 : held.length < (family === 'greataxe' ? 3 : 4)) || bad.length || chips.join() !== s.loadout.join()) bare.push(`${family} (${s.family}): ${s.loadout.join(',')} · unusable ${bad.join(',')}`);
       for (const art of held) if (!(await casts(yard, art!))) bare.push(`${family}: ${art} did not cast`);
       await debug(yard, `(async () => { if (__a.state().tidal > 0) __a.cast('breath'); __a.training.reset(); await __a.step(60, { render: false }); })()`);
     }
     check(bare.length === 0, `Training Grounds: all ${FAMILIES.length} weapons take up usable arts on their keys`, bare.join(' | '));
-    await debug(yard, `__a.builds.wield('katana')`);
+    // #83: the twin longswords still have keys to spare.
+    await debug(yard, `__a.builds.wield('twinblades')`);
     await step(yard, 2);
     await press(yard, 'f');
     check((await build(yard)).loadout[3] === null, 'an empty slot stays empty and its key does nothing');
