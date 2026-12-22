@@ -11,6 +11,7 @@
  * basic-attack range ring.
  */
 import * as THREE from 'three';
+import { PATH_POINTS } from '../game/aimPath';
 import type { AimResult } from '../game/aimShapes';
 import { damp } from './characters/ProceduralKit';
 
@@ -19,19 +20,26 @@ export type HeightSampler = (x: number, z: number) => number;
 /** #62: a flight path for the travel strip, `PATH_POINTS` xyz points from the hand to the landing. */
 export interface AimPath {
   xyz: Float32Array;
-  /** True: the strip rides the points' own heights; false: it drapes under them. */
-  level: boolean;
   /** Path length (m), for the strip's chevrons. */
   length: number;
+  /** How much of it is drawn solid; the rest is the charge's ghost. */
+  solid: number;
+  /** True: a flight, drawn at its own heights and draped where it runs low. False: a ground line. */
+  air: boolean;
+  /** #96: why it ends there, for the end mark. */
+  end: 'point' | 'surface' | 'range';
 }
+
+/** Below the first height a flight's strip lies on the surface; above the second it is in the air. */
+const DRAPE_BELOW = 1.3;
+const AIR_ABOVE = 2.2;
 
 const LIFT = 0.07;
 const DISC_RINGS = 7;
 const DISC_SEGMENTS = 56;
 const RING_SEGMENTS = 72;
-const STRIP_SEGMENTS = 72;
-/** Points in an `AimPath` (one per strip row). */
-export const PATH_POINTS = STRIP_SEGMENTS + 1;
+/** One strip row per path point. */
+const STRIP_SEGMENTS = PATH_POINTS - 1;
 /** Ember red for "can't cast here / now" (ART_BIBLE ember family). */
 const INVALID = new THREE.Color(0xff5a46);
 
@@ -218,10 +226,13 @@ export class AimPreview {
   private readonly range = ringPiece();
   private readonly strip = stripPiece();
   private readonly head = headPiece();
+  /** #96: where a flight ends: a landing disc on a surface, a cap facing the eye in the air. */
+  private readonly landing = discPiece();
+  private readonly cap = ringPiece();
   /** Basic-attack reach ring (own piece so it can show while a skill shot aims). */
   private readonly reach = ringPiece();
   /** The skill-shot pieces (not the reach ring), for fade loops without allocation. */
-  private readonly aimPieces: readonly Piece[] = [this.disc, this.range, this.strip, this.head];
+  private readonly aimPieces: readonly Piece[] = [this.disc, this.range, this.strip, this.head, this.landing, this.cap];
   private opacity = 0;
   private reachOpacity = 0;
   private reachTarget = 0;
@@ -229,7 +240,7 @@ export class AimPreview {
   private disposed = false;
 
   constructor(private readonly heightAt: HeightSampler) {
-    for (const p of [this.disc, this.range, this.strip, this.head, this.reach]) this.group.add(p.mesh);
+    for (const p of [this.disc, this.range, this.strip, this.head, this.landing, this.cap, this.reach]) this.group.add(p.mesh);
   }
 
   /** Level height for the travel strip and arrow head (flight, #56), or NaN to drape. */
@@ -261,19 +272,38 @@ export class AimPreview {
     path: AimPath | null = null,
   ): void {
     this.lineY = lineY;
-    this.pathShown = path !== null;
+    this.pathShown = path !== null && path.air;
     if (this.disposed) return;
     this.active = true;
     this.opacity = damp(this.opacity, 1, 18, dt);
     const invalidMix = invalid ? 1 : 0;
-    const showDisc = aim.radius > 0;
+    const flight = path !== null && path.air;
     const showStrip = aim.kind === 'line' || aim.kind === 'arrow';
     const showRange = aim.range > 0 && aim.kind === 'circle';
-    if (showDisc) this.layDisc(aim.pointX, aim.pointZ, aim.radius);
+    let showDisc = aim.radius > 0;
+    let showLanding = false;
+    let showCap = false;
+    let discX = aim.pointX;
+    let discZ = aim.pointZ;
+    if (flight) {
+      const q = path.xyz;
+      const e = (PATH_POINTS - 1) * 3;
+      const lift = q[e + 1] - this.heightAt(q[e], q[e + 2]);
+      // On a surface (or close over it) the end lies on it; in the air it is a cap.
+      const down = lift < AIR_ABOVE && lift > -0.6;
+      discX = q[e];
+      discZ = q[e + 2];
+      showDisc = aim.radius > 0 && down;
+      showLanding = aim.radius === 0 && down;
+      showCap = !down;
+      if (showLanding) this.layDisc(this.landing, discX, discZ, Math.min(1.5, Math.max(0.7, aim.halfWidth)));
+      if (showCap) this.layCap(q[e], q[e + 1], q[e + 2], aim.radius > 0 ? Math.min(aim.radius, 3) : Math.min(1.5, Math.max(0.6, aim.halfWidth)));
+    }
+    if (showDisc) this.layDisc(this.disc, discX, discZ, aim.radius);
     if (showRange) this.layRing(this.range, heroX, heroZ, aim.range - 0.09, aim.range + 0.09);
     if (showStrip && path) {
       this.layPath(path, aim.halfWidth);
-      this.strip.mesh.material.uniforms.uSolid.value = path.length;
+      this.strip.mesh.material.uniforms.uSolid.value = path.solid;
       this.strip.mesh.material.uniforms.uReach.value = Math.max(0.01, path.length);
     } else if (showStrip) {
       // Start a little ahead of the hero so the strip doesn't paint the feet.
@@ -282,26 +312,14 @@ export class AimPreview {
       this.strip.mesh.material.uniforms.uSolid.value = aim.length - start;
       this.strip.mesh.material.uniforms.uReach.value = Math.max(0.01, aim.reach - start);
     }
-    const showHead = aim.kind === 'arrow';
-    if (showHead && path) {
-      // The head sits on the path's end, pointing along its last stretch.
-      const q = path.xyz;
-      const e = (PATH_POINTS - 1) * 3;
-      const b = (PATH_POINTS - 4) * 3;
-      const hx = q[e] - q[b];
-      const hz = q[e + 2] - q[b + 2];
-      const hl = Math.hypot(hx, hz) || 1;
-      const keep = this.lineY;
-      if (path.level) this.lineY = q[e + 1];
-      this.layHead(q[e], q[e + 2], hx / hl, hz / hl, aim.halfWidth * 2.1);
-      this.lineY = keep;
-    } else if (showHead) {
-      this.layHead(heroX + aim.dirX * aim.length, heroZ + aim.dirZ * aim.length, aim.dirX, aim.dirZ, aim.halfWidth * 2.1);
-    }
+    const showHead = aim.kind === 'arrow' && !path;
+    if (showHead) this.layHead(heroX + aim.dirX * aim.length, heroZ + aim.dirZ * aim.length, aim.dirX, aim.dirZ, aim.halfWidth * 2.1);
     this.setVisible(this.disc, showDisc, color, invalidMix, this.opacity * (aim.kind === 'arrow' ? 0.75 : 1), time);
     this.setVisible(this.range, showRange, color, invalidMix, this.opacity * 0.7, time);
     this.setVisible(this.strip, showStrip, color, invalidMix, this.opacity, time);
     this.setVisible(this.head, showHead, color, invalidMix, this.opacity, time);
+    this.setVisible(this.landing, showLanding, color, invalidMix, this.opacity, time);
+    this.setVisible(this.cap, showCap, color, invalidMix, this.opacity, time);
   }
 
   /** No aim this frame: fade out. */
@@ -369,7 +387,7 @@ export class AimPreview {
     if (this.disposed) return;
     this.disposed = true;
     this.group.removeFromParent();
-    for (const p of [this.disc, this.range, this.strip, this.head, this.reach]) {
+    for (const p of [this.disc, this.range, this.strip, this.head, this.landing, this.cap, this.reach]) {
       p.mesh.geometry.dispose();
       p.mesh.material.dispose();
     }
@@ -391,8 +409,41 @@ export class AimPreview {
     pos[index * 3 + 2] = z;
   }
 
-  private layDisc(cx: number, cz: number, radius: number): void {
-    const pos = this.disc.positions;
+  /** A ring in the air, facing the eye: the end of a flight that meets nothing. */
+  private layCap(cx: number, cy: number, cz: number, radius: number): void {
+    const pos = this.cap.positions;
+    let nx = this.eye.x - cx;
+    let ny = this.eye.y - cy;
+    let nz = this.eye.z - cz;
+    const n = Math.hypot(nx, ny, nz) || 1;
+    nx /= n;
+    ny /= n;
+    nz /= n;
+    let ux = nz;
+    let uz = -nx;
+    const u = Math.hypot(ux, uz) || 1;
+    ux /= u;
+    uz /= u;
+    const vx = ny * uz;
+    const vy = nz * ux - nx * uz;
+    const vz = -ny * ux;
+    for (let s = 0; s < RING_SEGMENTS; s++) {
+      const a = (s / RING_SEGMENTS) * Math.PI * 2;
+      const c = Math.cos(a);
+      const d = Math.sin(a);
+      for (let k = 0; k < 2; k++) {
+        const r = k === 0 ? radius * 0.55 : radius;
+        const i = (s * 2 + k) * 3;
+        pos[i] = cx + (ux * c + vx * d) * r;
+        pos[i + 1] = cy + vy * d * r;
+        pos[i + 2] = cz + (uz * c + vz * d) * r;
+      }
+    }
+    this.cap.attribute.needsUpdate = true;
+  }
+
+  private layDisc(piece: Piece, cx: number, cz: number, radius: number): void {
+    const pos = piece.positions;
     pos[0] = cx;
     pos[1] = this.heightAt(cx, cz) + LIFT;
     pos[2] = cz;
@@ -408,7 +459,7 @@ export class AimPreview {
         pos[i + 2] = z;
       }
     }
-    this.disc.attribute.needsUpdate = true;
+    piece.attribute.needsUpdate = true;
   }
 
   private layRing(p: Piece, cx: number, cz: number, inner: number, outer: number): void {
@@ -462,36 +513,45 @@ export class AimPreview {
       const cx = q[s * 3];
       const cy = q[s * 3 + 1];
       const cz = q[s * 3 + 2];
-      // Across: flat in the ground plane when draped; in the air, square to
-      // the path and the eye, so the ribbon shows its full width to the camera.
-      let ax: number;
-      let ay = 0;
-      let az: number;
-      if (path.level) {
-        const tx = q[b] - q[a];
-        const ty = q[b + 1] - q[a + 1];
-        const tz = q[b + 2] - q[a + 2];
-        const ex = this.eye.x - cx;
-        const ey = this.eye.y - cy;
-        const ez = this.eye.z - cz;
-        ax = ty * ez - tz * ey;
-        ay = tz * ex - tx * ez;
-        az = tx * ey - ty * ex;
-      } else {
-        ax = -(q[b + 2] - q[a + 2]);
-        az = q[b] - q[a];
+      // How much this row is in the air (0 lies on the surface).
+      const clear = path.air ? cy - this.heightAt(cx, cz) : 0;
+      const air = Math.min(1, Math.max(0, (clear - DRAPE_BELOW) / (AIR_ABOVE - DRAPE_BELOW)));
+      const tx = q[b] - q[a];
+      const ty = q[b + 1] - q[a + 1];
+      const tz = q[b + 2] - q[a + 2];
+      // Across: flat on the ground; in the air square to the path and the eye,
+      // so the ribbon shows its full width to the camera.
+      let gx = -tz;
+      let gz = tx;
+      const gl = Math.hypot(gx, gz) || 1;
+      gx /= gl;
+      gz /= gl;
+      const ex = this.eye.x - cx;
+      const ey = this.eye.y - cy;
+      const ez = this.eye.z - cz;
+      let fx = ty * ez - tz * ey;
+      let fy = tz * ex - tx * ez;
+      let fz = tx * ey - ty * ex;
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      fx /= fl;
+      fy /= fl;
+      fz /= fl;
+      // Both across vectors point to the same side, so the blend never pinches.
+      if (fx * gx + fz * gz < 0) {
+        fx = -fx;
+        fy = -fy;
+        fz = -fz;
       }
-      const al = Math.hypot(ax, ay, az) || 1;
-      ax /= al;
-      ay /= al;
-      az /= al;
       for (let k = 0; k < 2; k++) {
         const side = k === 0 ? -halfWidth : halfWidth;
-        const x = cx + ax * side;
-        const z = cz + az * side;
+        // A wide flight narrows in the air, so it doesn't fill the sky.
+        const w = side * (1 - air * 0.4);
+        const x = cx + (gx + (fx - gx) * air) * w;
+        const z = cz + (gz + (fz - gz) * air) * w;
+        const floor = this.heightAt(x, z);
         const i = (s * 2 + k) * 3;
         pos[i] = x;
-        pos[i + 1] = path.level ? cy + ay * side + LIFT : this.heightAt(x, z) + LIFT;
+        pos[i + 1] = floor + (cy + fy * w * air - floor) * air + LIFT;
         pos[i + 2] = z;
       }
     }

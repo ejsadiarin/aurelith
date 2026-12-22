@@ -26,48 +26,87 @@ export function starfallLand(m: Matter, kit: VfxKit, x: number, y: number, z: nu
 }
 
 /** Solar Lance: a hard white-gold core inside a sheath of flame torn along by it, and a burning scar. */
-export function solarLance(m: Matter, kit: VfxKit, from: THREE.Vector3, to: THREE.Vector3): void {
-  _d.subVectors(to, from);
-  const len = _d.length() || 1;
-  _d.divideScalar(len);
-  const yaw = Math.atan2(_d.x, _d.z);
-  const pitch = -Math.asin(_d.y);
-  kit.spawn('beam', { x: from.x, y: from.y, z: from.z, yaw, pitch, from: [0.34, 0.34, len], to: [0.1, 0.1, len], duration: 0.34, erode: 0.45, ...HOT, intensity: 3 });
+/** Where a polyline is `d` metres along; `_d` gets its direction there. */
+function alongLine(points: readonly THREE.Vector3[], d: number, out: THREE.Vector3): THREE.Vector3 {
+  let left = d;
+  for (let i = 1; i < points.length; i++) {
+    const step = points[i].distanceTo(points[i - 1]);
+    if (left <= step || i === points.length - 1) {
+      _d.subVectors(points[i], points[i - 1]).divideScalar(step || 1);
+      return out.copy(points[i - 1]).addScaledVector(_d, Math.min(left, step));
+    }
+    left -= step;
+  }
+  return out.copy(points[0]);
+}
+
+function lineLength(points: readonly THREE.Vector3[]): number {
+  let len = 0;
+  for (let i = 1; i < points.length; i++) len += points[i].distanceTo(points[i - 1]);
+  return len || 1;
+}
+
+const _at = new THREE.Vector3();
+
+/** The Solar Lance along its flight (#96: the polyline the preview showed). */
+export function solarLance(m: Matter, kit: VfxKit, points: readonly THREE.Vector3[]): void {
+  const len = lineLength(points);
+  const from = points[0];
+  const to = points[points.length - 1];
+  let done = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    _d.subVectors(points[i], a);
+    const seg = _d.length();
+    if (seg < 0.05) continue;
+    _d.divideScalar(seg);
+    const w0 = 0.34 - 0.24 * (done / len);
+    const w1 = 0.34 - 0.24 * ((done + seg) / len);
+    kit.spawn('beam', { x: a.x, y: a.y, z: a.z, yaw: Math.atan2(_d.x, _d.z), pitch: -Math.asin(_d.y), from: [w0, w0, seg], to: [w1 * 0.4, w1 * 0.4, seg], duration: 0.34, erode: 0.45, ...HOT, intensity: 3 });
+    done += seg;
+  }
   const n = Math.min(26, Math.round(len * 1.3));
   for (let i = 0; i < n; i++) {
     const u = (i + 0.5) / n;
+    alongLine(points, len * u, _at);
     m.volumes.spawn({
-      sheet: 'jet', x: from.x + _d.x * len * u, y: from.y + _d.y * len * u, z: from.z + _d.z * len * u, vx: _d.x * 6, vy: _d.y * 6 + 0.5, vz: _d.z * 6, drag: 3, align: 'along', ax: _d.x, ay: _d.y, az: _d.z,
+      sheet: 'jet', x: _at.x, y: _at.y, z: _at.z, vx: _d.x * 6, vy: _d.y * 6 + 0.5, vz: _d.z * 6, drag: 3, align: 'along', ax: _d.x, ay: _d.y, az: _d.z,
       size: rnd(1.9, 2.6), grow: rnd(3, 4.2), aspect: 0.5, life: rnd(0.3, 0.52), delay: u * 0.05, fadeOut: 0.6, ramp: 'sun', smoke: 0x4a3a30, fps: 60, glow: 1.2,
     });
   }
   m.fireBurst(to.x, to.y, to.z, 1.15, 'sun');
   m.light((from.x + to.x) / 2, (from.y + to.y) / 2 + 0.5, (from.z + to.z) / 2, 0xffb060, 16, len * 0.9 + 6, 0.4);
-  const h = Math.max(0, from.y - to.y);
-  // It rakes the ground over its last stretch.
-  const back = Math.min(len * 0.6, 6 + h);
-  m.ground.line('char', to.x - _d.x * back, to.z - _d.z * back, to.x, to.z, 0.9);
-  m.ground.line('heat', to.x - _d.x * back, to.z - _d.z * back, to.x, to.z, 0.65);
+  // It rakes the ground over its last stretch, where it runs or lands there.
+  const back = Math.min(len * 0.6, 6 + Math.max(0, from.y - to.y));
+  alongLine(points, len - back, _at);
+  m.ground.line('char', _at.x, _at.z, to.x, to.z, 0.9);
+  m.ground.line('heat', _at.x, _at.z, to.x, to.z, 0.65);
 }
 
 /** One beat of the Solar Cannon's three-second torrent (call about every 0.045 s). */
-export function cannonTorrent(m: Matter, kit: VfxKit, from: THREE.Vector3, hit: THREE.Vector3, ratio: number): void {
-  _d.subVectors(hit, from);
-  const len = _d.length() || 1;
-  _d.divideScalar(len);
-  const yaw = Math.atan2(_d.x, _d.z);
-  const pitch = -Math.asin(_d.y);
+export function cannonTorrent(m: Matter, kit: VfxKit, points: readonly THREE.Vector3[], ratio: number, touching: boolean): void {
+  const len = lineLength(points);
+  const hit = points[points.length - 1];
   const w = 0.55 + ratio * 0.75;
-  kit.spawn('beam', { x: from.x, y: from.y, z: from.z, yaw, pitch, from: [w * 0.62, w * 0.62, len], to: [w * 0.5, w * 0.5, len], duration: 0.1, erode: 0.55, ...HOT, intensity: 2.6 });
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    _d.subVectors(points[i], a);
+    const seg = _d.length();
+    if (seg < 0.05) continue;
+    _d.divideScalar(seg);
+    kit.spawn('beam', { x: a.x, y: a.y, z: a.z, yaw: Math.atan2(_d.x, _d.z), pitch: -Math.asin(_d.y), from: [w * 0.62, w * 0.62, seg], to: [w * 0.5, w * 0.5, seg], duration: 0.1, erode: 0.55, ...HOT, intensity: 2.6 });
+  }
   const n = 3 + Math.round(len / 9);
   for (let i = 0; i < n; i++) {
     const u = Math.random();
     const s = w * (1 + u * 1.3);
+    alongLine(points, len * u, _at);
     m.volumes.spawn({
-      sheet: 'jet', x: from.x + _d.x * len * u, y: from.y + _d.y * len * u, z: from.z + _d.z * len * u, vx: _d.x * 22, vy: _d.y * 22, vz: _d.z * 22, drag: 2.4, align: 'along', ax: _d.x, ay: _d.y, az: _d.z,
+      sheet: 'jet', x: _at.x, y: _at.y, z: _at.z, vx: _d.x * 22, vy: _d.y * 22, vz: _d.z * 22, drag: 2.4, align: 'along', ax: _d.x, ay: _d.y, az: _d.z,
       size: s * 3, grow: s * 5, aspect: 0.52, life: rnd(0.2, 0.34), fadeOut: 0.5, ramp: 'sun', smoke: 0x4a3a30, fps: 80, glow: 1.15,
     });
   }
+  alongLine(points, len, _at);
   if (Math.random() < 0.55) {
     const a = Math.random() * TAU;
     m.volumes.spawn({
@@ -75,6 +114,7 @@ export function cannonTorrent(m: Matter, kit: VfxKit, from: THREE.Vector3, hit: 
     });
   }
   m.light(hit.x, hit.y + 1, hit.z, 0xffa850, 16 + ratio * 14, 16 + ratio * 10, 0.22);
+  if (!touching) return;
   m.ground.stamp('char', hit.x, hit.z, 2.2 + ratio);
   m.ground.stamp('heat', hit.x, hit.z, 1.5 + ratio * 0.7);
 }

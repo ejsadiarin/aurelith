@@ -555,6 +555,8 @@ export class InputController extends SkillShots {
     if (hover) {
       this.aimMarker.visible = false;
       this.aimPoint = hover.pos.clone();
+      this.aimSurface.copy(hover.pos).y += hover.model.height * 0.55;
+      this.aimSurfaceOf = this.aimPoint;
       return;
     }
     const ground = this.groundAlongRay(this.raycaster.ray);
@@ -564,6 +566,10 @@ export class InputController extends SkillShots {
       return;
     }
     this.aimPoint = ground;
+    // #96: the first thing under the cursor, a ledge or a roof included.
+    const first = this.world.physics.raycast(this.raycaster.ray.origin, this.raycaster.ray.direction, 165, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, this.aimSurface);
+    if (!first) this.aimSurface.copy(ground);
+    this.aimSurfaceOf = ground;
     this.aimMarkerTarget.set(ground.x, this.world.heightAt(ground.x, ground.z) + 0.055, ground.z);
     if (!this.aimMarker.visible || !this.aimMarkerPlaced) {
       this.aimMarker.position.copy(this.aimMarkerTarget);

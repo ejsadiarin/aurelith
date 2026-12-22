@@ -1,3 +1,4 @@
+import { rangeNote } from './aimShapes';
 import type { ClassId, Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
 import { FAMILY, SCHOOLS, isWeaponFamily, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
 import { pick, randRange, rand as rng } from '../core/rng';
@@ -480,7 +481,7 @@ export const SPELLS: Record<
     cooldown: 5.5,
     glyph: 'i-starfall',
     school: 'Solar',
-    description: 'Call a burning star down upon a place. 4.1m radius.',
+    description: 'Call a burning star down upon a place. 4.1m radius.' + rangeNote('starfall'),
   },
   nova: {
     name: 'Frost Nova',
@@ -496,7 +497,7 @@ export const SPELLS: Record<
     cooldown: 11,
     glyph: 'i-beam',
     school: 'Solar',
-    description: 'A spear of dawnlight pierces everything in a line.',
+    description: 'A spear of dawnlight pierces everything in a line.' + rangeNote('beam'),
     requiresSkill: 'lance',
   },
   mend: {
@@ -522,7 +523,7 @@ export const SPELLS: Record<
     cooldown: 7.5,
     glyph: 'i-zoltraak',
     school: 'Arcane',
-    description: 'A piercing arcane laser that bends toward a marked Hollow. Hold to charge a straight long-range sniper shot.',
+    description: 'A piercing arcane laser that bends toward a marked Hollow. Hold to charge a straight long-range sniper shot.' + rangeNote('zoltraak'),
     requiresSkill: 'zoltraak',
   },
   purple: {
@@ -531,7 +532,7 @@ export const SPELLS: Record<
     cooldown: 18,
     glyph: 'i-purple',
     school: 'Void',
-    description: 'Blue and red collapse into a huge circle that travels in a straight line, erasing everything in its way.',
+    description: 'Blue and red collapse into a huge circle that travels in a straight line, erasing everything in its way.' + rangeNote('purple'),
     requiresSkill: 'purple',
   },
   rasengan: {
@@ -540,7 +541,7 @@ export const SPELLS: Record<
     cooldown: 11,
     glyph: 'i-rasengan',
     school: 'Tempest',
-    description: 'Hold to gather a light-blue sphere of spiralling aether. Release to hurl it; the longer you hold, the greater the blast and crater.',
+    description: 'Hold to gather a light-blue sphere of spiralling aether. Release to hurl it; the longer you hold, the greater the blast and crater.' + rangeNote('rasengan'),
     requiresSkill: 'rasengan',
   },
   breath: {
@@ -575,7 +576,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-thunder',
     school: 'Storm',
-    description: 'Tap to chain lightning through nearby Hollow. Hold to call Honoikazuchi no Kami, a thunder dragon that falls from the sky.',
+    description: 'Tap to chain lightning through nearby Hollow. Hold to call Honoikazuchi no Kami, a thunder dragon that falls from the sky.' + rangeNote('thunder'),
     requiresSkill: 'thunder',
   },
   // #25 Anime Arts I: archetypes with original names, in AURELITH's palette.
@@ -585,7 +586,7 @@ export const SPELLS: Record<
     cooldown: 10,
     glyph: 'i-moonfang',
     school: 'Severance',
-    description: 'An iaido draw that looses a crescent of hollow light. Tap for a 12 m crescent; hold to grow it into a 40 m fang that splits all it passes.',
+    description: 'An iaido draw that looses a crescent of hollow light. Tap for a 12 m crescent; hold to grow it into a 40 m fang that splits all it passes.' + rangeNote('moonfang'),
     requiresSkill: 'moonfang',
   },
   hundredfold: {
@@ -612,7 +613,7 @@ export const SPELLS: Record<
     cooldown: 16,
     glyph: 'i-cannon',
     school: 'Solar',
-    description: 'Gather the sun between your palms (hold 0.8–2.5 s), then pour it out for 3 s. The beam follows your aim slowly and melts a trench where it touches.',
+    description: 'Gather the sun between your palms (hold 0.8–2.5 s), then pour it out for 3 s. The beam follows your aim slowly and melts a trench where it touches.' + rangeNote('cannon'),
     requiresSkill: 'cannon',
   },
   dawnbringer: {
@@ -621,7 +622,7 @@ export const SPELLS: Record<
     cooldown: 24,
     glyph: 'i-dawnbringer',
     school: 'Dawn',
-    description: 'Raise both hands and gather the last light of the world (hold up to 4 s, vulnerable). Hurl the sphere: it falls slowly and leaves a crater of daylight.',
+    description: 'Raise both hands and gather the last light of the world (hold up to 4 s, vulnerable). Hurl the sphere: it falls slowly and leaves a crater of daylight.' + rangeNote('dawnbringer'),
     requiresSkill: 'dawnbringer',
   },
   // #26 Anime Arts II: control arts (slots) and Resonance Ultimates (X).
@@ -631,7 +632,7 @@ export const SPELLS: Record<
     cooldown: 14,
     glyph: 'i-chains',
     school: 'Dawn',
-    description: 'Golden chains burst from sigils under up to five Hollow (or loose rubble) and hold them for 3 s. Cast again to yank everything chained into one crushing collision.',
+    description: 'Golden chains burst from sigils under up to five Hollow (or loose rubble) and hold them for 3 s. Cast again to yank everything chained into one crushing collision.' + rangeNote('chains'),
     requiresSkill: 'chains',
   },
   legion: {
@@ -649,7 +650,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-gravity',
     school: 'Void',
-    description: 'Tap: Repel, a ring of force that throws Hollow and rubble away. Hold: Collapse, a singularity that drags Hollow, debris and broken houses into one sphere. Release to hurl it.',
+    description: 'Tap: Repel, a ring of force that throws Hollow and rubble away. Hold: Collapse, a singularity that drags Hollow, debris and broken houses into one sphere. Release to hurl it.' + rangeNote('gravity'),
     requiresSkill: 'gravity',
   },
   sanctum: {
@@ -667,7 +668,7 @@ export const SPELLS: Record<
     cooldown: 0,
     glyph: 'i-requiem',
     school: 'Ultimate',
-    description: 'Ultimate (full Resonance, X). Open sixty portals of light over the field and rain blades for 3 s. They stay where they strike, then detonate one after another.',
+    description: 'Ultimate (full Resonance, X). Open sixty portals of light over the field and rain blades for 3 s. They stay where they strike, then detonate one after another.' + rangeNote('requiem'),
     requiresSkill: 'requiem',
   },
   // #77: utility: cover.
@@ -677,7 +678,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-bastion',
     school: 'Stone',
-    description: 'Tear a curved wall of stone out of the ground. It stops steps, bolts and beams, yours too, until it breaks or sinks back after 16 s. Click to raise it across your aim, or drag to draw where it stands.',
+    description: 'Tear a curved wall of stone out of the ground. It stops steps, bolts and beams, yours too, until it breaks or sinks back after 16 s. Click to raise it across your aim, or drag to draw where it stands.' + rangeNote('bastion'),
     requiresSkill: 'bastion',
   },
 };

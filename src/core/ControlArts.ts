@@ -1,3 +1,5 @@
+import { pathEnd, pathHalfWidth, pathPointAt, pathStart, type ShotPath, type TravelSpell } from '../game/aimPath';
+import type { PathPoint } from '../game/aimShapes';
 import { gravityShock, voidCollapse } from '../visuals/vfx/arts/matterArts';
 import * as THREE from 'three';
 import type Rapier from '@dimforge/rapier3d-compat';
@@ -84,11 +86,11 @@ interface GravityShot {
   dx: number;
   dz: number;
   travelled: number;
-  range: number;
+  /** #96: the flight the preview showed, and who stands in it. */
+  path: ShotPath;
+  victims: Array<{ enemy: Enemy; along: number }>;
   damage: number;
-  hit: Set<number>;
   fx: number;
-  /** #77: the sphere as the clash rules see it. */
   shot: Shot | null;
 }
 
@@ -143,8 +145,8 @@ export class ControlArts extends AnimeArts {
       this.performAbility('gravity_repel', () => this.repel());
       return;
     }
-    const aim = aimed ?? this.aimPoint?.clone() ?? null;
-    this.performAbility('gravity_launch', () => this.launchCollapse(ratio, aim));
+    const path = this.skillShotPath;
+    this.performAbility('gravity_launch', () => this.launchCollapse(ratio, path));
   }
 
   /** Mirror Legion: every blow the hero lands is echoed by the clones. */
@@ -694,22 +696,38 @@ export class ControlArts extends AnimeArts {
     return ok;
   }
 
-  private launchCollapse(ratio: number, aim: THREE.Vector3 | null): void {
+  /** #96: the collapse is thrown from the singularity (or where it will open). */
+  protected override pathOrigin(spell: TravelSpell, ratio: number, aim: PathPoint, out: PathPoint): PathPoint {
+    if (spell !== 'gravity') return super.pathOrigin(spell, ratio, aim, out);
+    const s = this.singularity;
+    if (s) {
+      out.x = s.x;
+      out.y = s.y;
+      out.z = s.z;
+    } else {
+      out.x = this.playerPos.x + Math.sin(this.playerFacing) * 8;
+      out.z = this.playerPos.z + Math.cos(this.playerFacing) * 8;
+      out.y = this.world.heightAt(out.x, out.z) + 3.2;
+    }
+    return out;
+  }
+
+  private launchCollapse(ratio: number, committed: ShotPath | null): void {
     this.launchPending = false;
     const s = this.singularity;
     const pilgrim = this.pilgrim;
-    this.singularity = null;
-    if (!s || !pilgrim) return;
-    const g = CONTROL.gravity;
-    let dx: number;
-    let dz: number;
-    if (aim) {
-      dx = aim.x - s.x;
-      dz = aim.z - s.z;
-    } else {
-      dx = Math.sin(this.playerFacing);
-      dz = Math.cos(this.playerFacing);
+    if (!s || !pilgrim) {
+      this.singularity = null;
+      return;
     }
+    const g = CONTROL.gravity;
+    // Built while the singularity still stands: it is where the flight starts.
+    const path = committed ?? this.buildShot('gravity', ratio, this.shotAim(null));
+    this.singularity = null;
+    this.lastShot = { spell: 'gravity', path };
+    const end = pathEnd(path, _pts[0]);
+    let dx = end.x - s.x;
+    let dz = end.z - s.z;
     const len = Math.hypot(dx, dz) || 1;
     dx /= len;
     dz /= len;
@@ -719,11 +737,13 @@ export class ControlArts extends AnimeArts {
       const p = body.translation(_t);
       if (Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) > g.gather + 1.5) return;
       gathered++;
-      body.setLinvel({ x: dx * g.launchSpeed + (rand() - 0.5) * 3, y: 3 + rand() * 2, z: dz * g.launchSpeed + (rand() - 0.5) * 3 }, true);
+      body.setLinvel({ x: dx * g.launchSpeed + (rand() - 0.5) * 3, y: 3 + rand() * 2 + ((end.y - s.y) / len) * g.launchSpeed, z: dz * g.launchSpeed + (rand() - 0.5) * 3 }, true);
     });
     this.launchedGathered = gathered;
     const damage = pilgrim.stats.spellPower * (g.launchSP + g.launchSPCharge * ratio);
-    this.gravityShot = { x: s.x, y: s.y, z: s.z, dx, dz, travelled: 0, range: g.launchRange, damage, hit: new Set(), fx: 0, shot: this.elements.follow('gravity', _a.set(s.x, s.y, s.z), 1.8, ratio) };
+    const victims = this.pathEnemies(path, pathHalfWidth('gravity', false, 0));
+    const start = pathStart(path, _pts[1]);
+    this.gravityShot = { x: start.x, y: start.y, z: start.z, dx, dz, travelled: 0, path, victims, damage, fx: 0, shot: this.elements.follow('gravity', _a.set(s.x, s.y, s.z), 1.8, ratio) };
     this.playerFacing = Math.atan2(dx, dz);
     this.audio.cue('gravity_launch', { at: _a.set(s.x, s.y, s.z), part: 'release' });
     this.shake(0.35, 0.3);
@@ -734,37 +754,39 @@ export class ControlArts extends AnimeArts {
     if (!shot) return;
     const g = CONTROL.gravity;
     const step = g.launchSpeed * dt;
-    shot.travelled += step;
-    shot.x += shot.dx * step;
-    shot.z += shot.dz * step;
-    const ground = this.world.heightAt(shot.x, shot.z);
-    shot.y = Math.max(ground + 1.4, shot.y - 3 * dt);
+    const px = shot.x;
+    const py = shot.y;
+    const pz = shot.z;
+    shot.travelled = Math.min(shot.path.length, shot.travelled + step);
+    const at = pathPointAt(shot.path, shot.travelled, _pts[0]);
+    shot.x = at.x;
+    shot.y = at.y;
+    shot.z = at.z;
     // #77: a wall it can't break, or a stronger skill, sets it off there.
-    if (!this.elements.carry(shot.shot, _a.set(shot.x, shot.y, shot.z))) shot.travelled = shot.range;
-    for (const enemy of this.enemies.all) {
-      if (!enemy.alive || shot.hit.has(enemy.id)) continue;
-      if (Math.hypot(enemy.pos.x - shot.x, enemy.pos.z - shot.z) > 3 + enemy.radius) continue;
-      shot.hit.add(enemy.id);
+    const stopped = !this.elements.carry(shot.shot, _a.set(shot.x, shot.y, shot.z));
+    for (let i = shot.victims.length - 1; i >= 0; i--) {
+      const { enemy, along } = shot.victims[i];
+      // The pull reaches them as the sphere's edge does.
+      if (!enemy.alive || shot.travelled < along - 2) continue;
+      shot.victims.splice(i, 1);
       const rolled = this.rollDamage(shot.damage);
       this.applyHit(enemy, rolled.damage, rolled.crit, 'gravity', 'heavy');
       this.enemies.react(enemy, _dir.set(shot.dx, 0, shot.dz), 4, 3, 0.8);
     }
-    this.world.damageDestructionLine(_a.set(shot.x - shot.dx * step, shot.y, shot.z - shot.dz * step), _b.set(shot.x, shot.y, shot.z), 2.6, shot.damage * 0.25, { heavy: true, color: VOID.mid });
+    const ground = this.world.heightAt(shot.x, shot.z);
+    if (shot.y - ground < 3) this.world.damageDestructionLine(_a.set(px, py, pz), _b.set(shot.x, shot.y, shot.z), 2.6, shot.damage * 0.25, { heavy: true, color: VOID.mid });
     this.vfx.matter.edges.orb('void', shot.x, shot.y, shot.z, 1.3);
-    if (shot.travelled >= shot.range || ground > shot.y - 0.6) {
-      const center = _a.set(shot.x, ground, shot.z);
+    if (stopped || shot.travelled >= shot.path.length) {
+      // It breaks on the ground if it is near it, else where it is.
+      const low = shot.y - ground < 3;
+      const cy = low ? ground : shot.y;
+      const center = _a.set(shot.x, cy, shot.z);
       this.elements.end(shot.shot);
       this.elements.blast('gravity', center, 4.5);
-      this.world.damageDestruction(center, 4.5, shot.damage, { heavy: true, color: VOID.mid, craterRadius: 3.4, craterDepth: 1.4, spare: this.footing() });
-      for (const enemy of this.enemies.all) {
-        if (!enemy.alive || shot.hit.has(enemy.id)) continue;
-        if (Math.hypot(enemy.pos.x - shot.x, enemy.pos.z - shot.z) > 4.5 + enemy.radius) continue;
-        const rolled = this.rollDamage(shot.damage * 0.6);
-        this.applyHit(enemy, rolled.damage, rolled.crit, 'gravity', 'heavy');
-      }
+      this.world.damageDestruction(center, 4.5, shot.damage, { heavy: true, color: VOID.mid, craterRadius: low ? 3.4 : 0, craterDepth: 1.4, spare: this.footing() });
       const kit = this.vfx.kit;
-      voidCollapse(this.vfx.matter, shot.x, ground + 0.8, shot.z, 2);
-      kit.distort(shot.x, ground + 1, shot.z, 0.8);
+      voidCollapse(this.vfx.matter, shot.x, cy + 0.8, shot.z, 2);
+      kit.distort(shot.x, cy + 1, shot.z, 0.8);
       this.feedback?.impact('heavy', center);
       this.audio.cue('gravity_launch', { at: center, part: 'impact' });
       this.shake(0.6, 0.5);

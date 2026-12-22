@@ -1,4 +1,21 @@
-import { CHARGE_THRESHOLD, isChargeSpell, type ChargeSpell } from '../game/aimShapes';
+import { CHARGE_THRESHOLD, flatRange, isChargeSpell, releasePoint, type ChargeSpell, type PathPoint } from '../game/aimShapes';
+import {
+  buildShotPath,
+  createShotPath,
+  groundRun,
+  pathEnd,
+  pathHalfWidth,
+  pathHit,
+  pathPointAt,
+  pathStart,
+  simplifyPath,
+  truncatePath,
+  type PathStop,
+  type PathWorld,
+  type ShotPath,
+  type TravelSpell,
+} from '../game/aimPath';
+import { hitProbe } from '../combat/HitProbe';
 import * as THREE from 'three';
 import { TERRAIN_HALF } from '../world/Terrain';
 import { bodyPlane, type StrokeSample } from '../destruction/SliceField';
@@ -38,7 +55,7 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { ElementalCombat } from './ElementalCombat';
-import { AIM_SHAPES, beamPoint, zoltraakBend } from '../game/aimShapes';
+import { AIM_SHAPES, zoltraakBend } from '../game/aimShapes';
 
 /** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
 /** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
@@ -49,8 +66,6 @@ const CLEAVE_MIN_PIXELS = 36;
 const CLEAVE_REACH = 160;
 
 /** Charged Zoltraak travel, shared with its skill-shot preview (#31). */
-const ZOLTRAAK_SHAPE = AIM_SHAPES.zoltraak.shape;
-const ZOLTRAAK_LONG = ZOLTRAAK_SHAPE.kind === 'line' ? (ZOLTRAAK_SHAPE.chargedLength ?? 82) : 82;
 
 /** Half width of a spear thrust's hit line (m), before the target's own radius. */
 const THRUST_HALF_WIDTH = 0.7;
@@ -323,30 +338,193 @@ export class CombatAbilities extends ElementalCombat {
     for (const art of ready) art.fire();
   }
 
+  // ---- #96: travelling arts fly in 3D -------------------------------------------
+
+  /** The committed path of the cast in progress (registry arts read it at release). */
+  protected shotPath: ShotPath | null = null;
+  /** Harness: the path the last travelling art flew. */
+  protected lastShot: { spell: TravelSpell; path: ShotPath } | null = null;
+  private pathWorldStore: PathWorld | null = null;
+
+  private get pathWorld(): PathWorld {
+    return (this.pathWorldStore ??= {
+      ground: (x, z) => this.world.heightAt(x, z),
+      solid: (a, b, stop) => this.solidFraction(a, b, stop),
+    });
+  }
+
+  private solidFraction(a: PathPoint, b: PathPoint, stop: PathStop): number {
+    const from = _rayFrom.set(a.x, a.y, a.z);
+    const dir = _rayDir.set(b.x - a.x, b.y - a.y, b.z - a.z);
+    const length = dir.length();
+    if (length < 1e-4) return 1;
+    const mask = stop === 'solid' ? LAYER.STATIC | LAYER.PROP | LAYER.MEMBER : LAYER.STATIC;
+    const hit = this.world.physics.raycast(from, dir.divideScalar(length), length, mask, _rayHit);
+    let t = hit ? hit.distance / length : 1;
+    // #77: raised walls stop every art that stops at rock.
+    const wall = this.elements.cover.activeCount > 0 ? this.elements.cover.sweep(a.x, a.y, a.z, b.x, b.y, b.z, 0.1) : null;
+    if (wall && wall.t < t) t = wall.t;
+    return t;
+  }
+
+  /** The 3D point under the cursor (body, rock, prop or ground), or false when nothing is. */
+  protected cursorPoint(out: PathPoint): boolean {
+    const at = this.aimPoint;
+    if (!at) return false;
+    if (this.aimSurfaceOf === at) {
+      out.x = this.aimSurface.x;
+      out.y = this.aimSurface.y;
+      out.z = this.aimSurface.z;
+    } else {
+      // Set by a caller (`__a.cast`, a click order): a ground point.
+      out.x = at.x;
+      out.y = this.world.heightAt(at.x, at.z);
+      out.z = at.z;
+    }
+    return true;
+  }
+
+  /** Where an unaimed cast goes: the marked Hollow, the cursor, or ahead of the hero. */
+  protected shotAim(enemy: Enemy | null, out: PathPoint = { x: 0, y: 0, z: 0 }): PathPoint {
+    if (enemy?.alive) {
+      out.x = enemy.pos.x;
+      out.y = enemy.pos.y + enemy.model.height * 0.55;
+      out.z = enemy.pos.z;
+    } else if (!this.cursorPoint(out)) {
+      out.x = this.playerPos.x + Math.sin(this.playerFacing) * 7;
+      out.z = this.playerPos.z + Math.cos(this.playerFacing) * 7;
+      out.y = this.world.heightAt(out.x, out.z);
+    }
+    return out;
+  }
+
+  /** The hand (or focus) a shot leaves from, turned to the aim. */
+  protected pathOrigin(spell: TravelSpell, ratio: number, aim: PathPoint, out: PathPoint): PathPoint {
+    void spell;
+    void ratio;
+    this.mage.root.updateMatrixWorld(true);
+    this.mage.staffOrb.getWorldPosition(_hand);
+    return releasePoint(this.playerPos.x, this.playerPos.z, _hand, this.mage.root.rotation.y, aim.x, aim.z, out);
+  }
+
+  /** Per-art rules on the aim point, before the path is built. */
+  protected shapeAim(spell: TravelSpell, ratio: number, aim: PathPoint): void {
+    void spell;
+    void ratio;
+    void aim;
+  }
+
+  /** The one path of a travelling art (`buildShotPath`), for the preview and the cast. */
+  protected buildShot(spell: TravelSpell, ratio: number, aim: PathPoint, out: ShotPath = createShotPath(), reach?: number): ShotPath {
+    const charged = (spell === 'zoltraak' && ratio >= CHARGE_THRESHOLD.zoltraak) || (spell === 'moonfang' && ratio >= CHARGE_THRESHOLD.moonfang);
+    _aimAt.x = aim.x;
+    _aimAt.y = aim.y;
+    _aimAt.z = aim.z;
+    this.shapeAim(spell, ratio, _aimAt);
+    return buildShotPath(
+      {
+        spell,
+        charged: charged || reach !== undefined,
+        from: this.pathOrigin(spell, ratio, _aimAt, _origin),
+        aim: _aimAt,
+        heroY: this.playerPos.y,
+        bend: spell === 'zoltraak' ? this.zoltraakBendNow(charged) : 0,
+        reach,
+      },
+      this.pathWorld,
+      out,
+    );
+  }
+
+  /** The Hollow whose bodies the path's capsule touches, with how far along it each is met. */
+  protected pathEnemies(path: ShotPath, halfWidth: number): Array<{ enemy: Enemy; along: number }> {
+    if (hitProbe.enabled) hitProbe.path(this.pathPoints(path, 9), halfWidth);
+    const out: Array<{ enemy: Enemy; along: number }> = [];
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive) continue;
+      const trim = Math.min(enemy.radius, enemy.model.height / 2);
+      const along = pathHit(path, enemy.pos.x, enemy.pos.y + trim, enemy.pos.y + enemy.model.height - trim, enemy.pos.z, halfWidth + enemy.radius);
+      if (along >= 0) out.push({ enemy, along });
+    }
+    return out;
+  }
+
+  /** `count` points evenly spaced along the path. */
+  protected pathPoints(path: ShotPath, count: number): THREE.Vector3[] {
+    const out: THREE.Vector3[] = [];
+    for (let i = 0; i < count; i++) {
+      const p = pathPointAt(path, (path.length * i) / (count - 1), _pt);
+      out.push(new THREE.Vector3(p.x, p.y, p.z));
+    }
+    return out;
+  }
+
+  /** The few points that describe the path, for effects. */
+  protected pathLine(path: ShotPath): THREE.Vector3[] {
+    return simplifyPath(path).map((i) => new THREE.Vector3(path.xyz[i * 3], path.xyz[i * 3 + 1], path.xyz[i * 3 + 2]));
+  }
+
+  /**
+   * Where a shot scars the world: the stretch near the ground, or the spot where
+   * it strikes something. Null for one that flies high and ends in the air.
+   */
+  protected pathScar(path: ShotPath, clearance = 3): { from: THREE.Vector3; to: THREE.Vector3; low: boolean } | null {
+    let a: number;
+    let b: number;
+    let low = true;
+    if (groundRun(path, (x, z) => this.world.heightAt(x, z), clearance, _run)) {
+      a = _run.from;
+      b = _run.to;
+    } else if (path.end === 'surface') {
+      a = Math.max(0, path.length - 1.5);
+      b = path.length;
+      low = false;
+    } else return null;
+    const p = pathPointAt(path, a, _pt);
+    const from = new THREE.Vector3(p.x, p.y, p.z);
+    const q = pathPointAt(path, b, _pt);
+    return { from, to: new THREE.Vector3(q.x, q.y, q.z), low };
+  }
+
+  /** #77: walls and hostile skills on the line may stop the path; returns the damage share left. */
+  protected beamThrough(art: string, path: ShotPath, radius: number, charge = 0): { from: THREE.Vector3; end: THREE.Vector3; carried: number } {
+    const s = pathStart(path, _pt);
+    const from = new THREE.Vector3(s.x, s.y, s.z);
+    const e = pathEnd(path, _pt);
+    const end = new THREE.Vector3(e.x, e.y, e.z);
+    const full = from.distanceTo(end);
+    const carried = this.elements.beam(art, from, end, radius, charge).strength;
+    const kept = from.distanceTo(end);
+    if (kept < full - 0.01) truncatePath(path, kept / full);
+    return { from, end, carried };
+  }
+
   protected updatePendingBeams(dt: number): void {
     for (const beam of this.pendingBeams) beam.timer -= dt;
     const ready = this.pendingBeams.filter((beam) => beam.timer <= 0);
     this.pendingBeams = this.pendingBeams.filter((beam) => beam.timer > 0);
     for (const beam of ready) {
-      // #77: walls and hostile skills on the line stop it (`beam.end` moves there).
-      const carried = this.elements.beam('beam', beam.from, beam.end, 1.4).strength;
-      this.vfx.beam(beam.from, beam.end, 0xffd37d);
-      const targets = this.enemies.enemiesAlongLine(this.playerPos, beam.end, 1.6);
-      for (const enemy of targets) {
+      // #77: walls and hostile skills on the line stop it.
+      const { from, end, carried } = this.beamThrough('beam', beam.path, 1.4);
+      this.vfx.beam(from, end, 0xffd37d, this.pathLine(beam.path));
+      for (const { enemy } of this.pathEnemies(beam.path, pathHalfWidth('beam', false, 0))) {
         const { damage, crit } = this.rollDamage(beam.damage * carried);
         this.applyHit(enemy, damage, crit, 'beam', 'heavy');
       }
       this.audio.cast('beam');
       this.audio.impact(true);
-      this.world.damageDestructionLine(beam.from, beam.end, 1.9, beam.damage, {
-        heavy: true,
-        color: 0xffd37d,
-        // #21: the Solar Lance's dawnlight shears what it pierces.
-        slice: { from: this.playerPos },
-        craterRadius: 2.3,
-        craterDepth: 0.5,
-        spare: this.footing(),
-      });
+      const scar = this.pathScar(beam.path);
+      if (scar) {
+        this.world.damageDestructionLine(scar.from, scar.to, 1.9, beam.damage, {
+          heavy: true,
+          color: 0xffd37d,
+          // #21: the Solar Lance's dawnlight shears what it pierces.
+          slice: { from: this.playerPos },
+          craterRadius: scar.low ? 2.3 : 0,
+          craterDepth: 0.5,
+          spare: this.footing(),
+        });
+      }
       this.shake(0.32, 0.5);
       this.combatKick(4);
       this.impactFrame('magic', '#ffe0a8');
@@ -432,9 +610,11 @@ export class CombatAbilities extends ElementalCombat {
           this.vfx.nova(strike.center, strike.color, strike.radius * 1.08);
         }
         this.vfx.impact(strike.center, strike.color, Math.max(0.7, strike.radius * 0.5));
-        const targets = strike.line
+        let targets = strike.line
           ? this.enemies.enemiesAlongLine(strike.line.from, strike.line.to, strike.line.width)
           : this.enemies.enemiesInRadius(strike.center, strike.radius);
+        // #96: a burst in the air doesn't reach the ground far below it.
+        if (strike.sphere) targets = targets.filter((e) => Math.hypot(e.pos.x - strike.center.x, Math.max(0, e.pos.y - strike.center.y, strike.center.y - e.pos.y - e.model.height), e.pos.z - strike.center.z) <= strike.radius + e.radius);
         if (strike.source) this.elements.blast(strike.source, strike.center, strike.radius, strike.charge);
         let killedAny = false;
         for (const enemy of targets) {
@@ -617,10 +797,13 @@ export class CombatAbilities extends ElementalCombat {
       const aimed = this.skillShotPoint !== null;
       // #77: a drawn wall line is read when the pose releases.
       const wall = this.wallLine;
+      const path = this.skillShotPath;
       this.performAbility(ABILITIES[spell].anim ?? (spell as ActionId), () => {
         this.castAimed = aimed;
         this.wallLine = wall;
+        this.shotPath = path;
         ABILITIES[spell].cast(this.abilityRuntime, targetPos);
+        this.shotPath = null;
         this.castAimed = false;
         this.wallLine = null;
       });
@@ -656,9 +839,11 @@ export class CombatAbilities extends ElementalCombat {
     if (this.aimPoint) {
       const point = this.aimPoint.clone();
       const dist = distanceXZ(this.playerPos, point);
-      if (dist > maxRange) {
-        point.x = this.playerPos.x + ((point.x - this.playerPos.x) / dist) * maxRange;
-        point.z = this.playerPos.z + ((point.z - this.playerPos.z) / dist) * maxRange;
+      // #96: the range is the true 3D distance.
+      const reach = flatRange(maxRange, this.playerPos.y - this.world.heightAt(point.x, point.z));
+      if (dist > reach) {
+        point.x = this.playerPos.x + ((point.x - this.playerPos.x) / dist) * reach;
+        point.z = this.playerPos.z + ((point.z - this.playerPos.z) / dist) * reach;
       }
       point.y = this.world.heightAt(point.x, point.z);
       return point;
@@ -708,25 +893,19 @@ export class CombatAbilities extends ElementalCombat {
 
   protected castBeam(target: THREE.Vector3): void {
     if (!this.pilgrim) return;
-    this.mage.root.updateMatrixWorld(true);
-    const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
-    const direction = new THREE.Vector3()
-      .subVectors(target, this.playerPos)
-      .setY(0);
-    if (direction.lengthSq() < 0.01) direction.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
-    direction.normalize();
-    const end = this.playerPos
-      .clone()
-      .add(direction.multiplyScalar(22))
-      .add(new THREE.Vector3(0, 1.1, 0));
+    let path = this.shotPath;
+    if (!path) {
+      const enemy = !this.castAimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+      path = this.buildShot('beam', 0, enemy || this.aimPoint ? this.shotAim(enemy) : target);
+    }
+    this.lastShot = { spell: 'beam', path };
     this.spellFlourish(0xffd37d, 1.25);
     this.audio.cast('beam');
     this.castKind = 'beam';
     this.castTimer = 0.6;
     this.pendingBeams.push({
       timer: 0.06,
-      from,
-      end,
+      path,
       damage: this.pilgrim.stats.spellPower * 3.15,
     });
   }
@@ -906,11 +1085,9 @@ export class CombatAbilities extends ElementalCombat {
 
   /** Pose + gameplay of a paid charged art (#25: `AnimeArts` adds its own). */
   protected fireChargedArt(spell: ChargeSpell, ratio: number, aim: THREE.Vector3 | null): void {
-    if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio, aim));
-    else if (spell === 'rasengan') {
-      const release = this.skillShotRelease ? this.skillShotRelease.clone() : null;
-      this.performAbility('rasengan', () => this.fireRasengan(ratio, aim, release));
-    }
+    const path = this.skillShotPath;
+    if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio, path));
+    else if (spell === 'rasengan') this.performAbility('rasengan', () => this.fireRasengan(ratio, path));
     else if (spell === 'thunder') this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio, aim));
   }
 
@@ -970,39 +1147,25 @@ export class CombatAbilities extends ElementalCombat {
     return zoltraakBend(this.elapsed - this.lastZoltraakAt, charged, this.zoltraakRoll, this.zoltraakSide);
   }
 
-  protected fireZoltraak(ratio: number, aimed: THREE.Vector3 | null = null): void {
+  protected fireZoltraak(ratio: number, committed: ShotPath | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
-    const selected = !aimed && !charged && this.selectedEnemy?.alive ? this.selectedEnemy : null;
-    const aim = aimed
-      ? new THREE.Vector3(aimed.x, this.world.heightAt(aimed.x, aimed.z) + 1.05, aimed.z)
-      : selected
-        ? new THREE.Vector3(selected.pos.x, selected.pos.y + selected.model.height * 0.55, selected.pos.z)
-        : this.getAimTarget('zoltraak', charged ? ZOLTRAAK_LONG : 30);
-    this.mage.root.updateMatrixWorld(true);
-    const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
-    const dx = aim.x - this.playerPos.x;
-    const dz = aim.z - this.playerPos.z;
-    const length = Math.hypot(dx, dz);
-    const dir = new THREE.Vector3(
-      length > 0.01 ? dx / length : Math.sin(this.playerFacing),
-      0,
-      length > 0.01 ? dz / length : Math.cos(this.playerFacing),
-    );
-    const end = charged
-      ? this.playerPos.clone().addScaledVector(dir, ZOLTRAAK_LONG).add(new THREE.Vector3(0, 1.15, 0))
-      : aim.clone();
-    if (charged) end.y = this.world.heightAt(end.x, end.z) + 1.05;
+    const selected = !committed && !charged && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const path = committed ?? this.buildShot('zoltraak', ratio, this.shotAim(selected));
+    // #62: a single tap flies straight; spammed taps bow, alternating sides
+    // (the preview shows the same bend); the charged sniper never bends.
+    const bend = this.zoltraakBendNow(charged);
+    // #77: walls and hostile skills on the line stop it.
+    const { from, end, carried } = this.beamThrough('zoltraak', path, charged ? 1 : 0.8, ratio);
+    this.lastShot = { spell: 'zoltraak', path };
+    const dir = new THREE.Vector3(end.x - from.x, 0, end.z - from.z);
+    if (dir.lengthSq() < 1e-4) dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
+    dir.normalize();
     this.playerFacing = Math.atan2(dir.x, dir.z);
 
     this.spellFlourish(ARCANE, charged ? 1.75 : 1.1);
     this.vfx.streakBurst(from, ARCANE, charged ? 1.5 : 0.8, charged ? 9 : 5);
-    // #62: a single tap flies straight; spammed taps bow, alternating sides
-    // (the preview shows the same bend); the charged sniper never bends.
-    const bend = this.zoltraakBendNow(charged);
-    // #77: walls and hostile skills on the line stop it (`end` moves there).
-    const carried = this.elements.beam('zoltraak', from, end, charged ? 1 : 0.8, ratio).strength;
-    this.vfx.arcaneLaser(from, end, ARCANE, charged ? 0.14 : 0.3, bend, charged);
+    this.vfx.arcaneLaser(this.pathPoints(path, 24), ARCANE, charged ? 0.14 : 0.3, charged);
     this.lastZoltraakAt = this.elapsed;
     if (!charged) {
       if (bend !== 0) this.zoltraakSide = -this.zoltraakSide;
@@ -1014,36 +1177,28 @@ export class CombatAbilities extends ElementalCombat {
     this.castTimer = charged ? 0.85 : 0.55;
 
     const damage = this.pilgrim.stats.spellPower * (charged ? 6.4 : 3.25) * carried;
-    // The hit test walks the same path the beam draws (`beamPoint`, #62).
-    let hitPath: THREE.Vector3[];
-    if (charged) {
-      hitPath = [this.playerPos.clone(), end.clone()];
-    } else {
-      hitPath = [];
-      for (let i = 0; i <= 14; i++) {
-        const p = beamPoint(from, end, bend, i / 14, { x: 0, y: 0, z: 0 });
-        hitPath.push(new THREE.Vector3(p.x, p.y, p.z));
-      }
-    }
-    this.lastZoltraakPath = hitPath.map((p) => ({ x: p.x, y: p.y, z: p.z }));
-    const targets = this.enemiesAlongPath(hitPath, charged ? 1.15 : 1.7);
-    for (const enemy of targets) {
+    // The hit test measures to the path the beam draws (#62, #96).
+    this.lastZoltraakPath = this.pathPoints(path, 15).map((p) => ({ x: p.x, y: p.y, z: p.z }));
+    for (const { enemy } of this.pathEnemies(path, pathHalfWidth('zoltraak', charged, ratio))) {
       const rolled = this.rollDamage(damage);
       this.applyHit(enemy, rolled.damage, rolled.crit, 'zoltraak', charged ? 'heavy' : 'medium');
       enemy.slowFactor = Math.min(enemy.slowFactor, 0.78);
       enemy.slowTimer = Math.max(enemy.slowTimer, 0.8);
     }
-    this.world.damageDestructionLine(from, end, charged ? 1.0 : 1.5, damage, {
-      heavy: charged,
-      color: ARCANE,
-      // #21: the charged sniper bolt cuts clean through.
-      slice: charged ? { from: this.playerPos, width: 0.2 } : undefined,
-      craterRadius: charged ? 1.8 : 0,
-      craterDepth: 0.48,
-      spare: this.footing(),
-      pushX: dir.x * 0.12,
-      pushZ: dir.z * 0.12,
-    });
+    const scar = this.pathScar(path);
+    if (scar) {
+      this.world.damageDestructionLine(scar.from, scar.to, charged ? 1.0 : 1.5, damage, {
+        heavy: charged,
+        color: ARCANE,
+        // #21: the charged sniper bolt cuts clean through.
+        slice: charged ? { from: this.playerPos, width: 0.2 } : undefined,
+        craterRadius: charged && scar.low ? 1.8 : 0,
+        craterDepth: 0.48,
+        spare: this.footing(),
+        pushX: dir.x * 0.12,
+        pushZ: dir.z * 0.12,
+      });
+    }
     this.shake(charged ? 0.5 : 0.2, charged ? 0.6 : 0.3);
     this.combatKick(charged ? 5.2 : 2.0);
     if (charged) {
@@ -1051,24 +1206,22 @@ export class CombatAbilities extends ElementalCombat {
     }
   }
 
-  protected fireRasengan(ratio: number, aimed: THREE.Vector3 | null = null, release: THREE.Vector3 | null = null): void {
+  protected fireRasengan(ratio: number, committed: ShotPath | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
-    const enemy = !aimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
-    const aim = aimed ? aimed.clone() : this.getAimTarget('rasengan', 17);
-    const target = enemy
-      ? new THREE.Vector3(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.55, enemy.pos.z)
-      : new THREE.Vector3(aim.x, this.world.heightAt(aim.x, aim.z) + 1.15, aim.z);
-    const dx = target.x - this.playerPos.x;
-    const dz = target.z - this.playerPos.z;
-    this.playerFacing = Math.atan2(dx, dz);
-    this.mage.root.updateMatrixWorld(true);
-    // #62: an aimed throw leaves from where the preview's path starts (the hand
-    // as it was while aiming, turned to the aim), so the orb flies the drawn arc.
-    const from = release && !enemy ? release : this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+    const enemy = !committed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    // #62: an aimed throw flies the drawn arc.
+    const path = committed ?? this.buildShot('rasengan', ratio, this.shotAim(enemy));
+    this.lastShot = { spell: 'rasengan', path };
+    const s = pathStart(path, _pt);
+    const from = new THREE.Vector3(s.x, s.y, s.z);
+    const e = pathEnd(path, _pt);
+    const target = new THREE.Vector3(e.x, e.y, e.z);
+    this.playerFacing = Math.atan2(target.x - this.playerPos.x, target.z - this.playerPos.z);
     const radius = 0.62 + ratio * 1.95;
     const blast = 3.1 + ratio * 4.1;
     const damage = this.pilgrim.stats.spellPower * (2.15 + ratio * 4.55);
+    const grounded = target.y - this.world.heightAt(target.x, target.z) < 2.5;
 
     this.spellFlourish(AZURE, 1.0 + ratio * 0.8);
     this.vfx.rasenganOrb(from, target, radius, charged);
@@ -1085,13 +1238,14 @@ export class CombatAbilities extends ElementalCombat {
       kind: 'area',
       center: target.clone(),
       radius: blast,
+      sphere: true,
       baseDamage: damage,
       color: AZURE,
       heavy: true,
       frame: charged ? 'critical' : 'magic',
       nova: charged,
       // A full charge is a cataclysm (#18): up to a 14 m, 6 m deep bowl.
-      craterRadius: 2.4 + Math.pow(ratio, 1.5) * 11.6,
+      craterRadius: grounded ? 2.4 + Math.pow(ratio, 1.5) * 11.6 : 0,
       craterDepth: 0.62 + ratio * ratio * 5.38,
       spareCaster: true,
     });
@@ -1717,3 +1871,12 @@ export class CombatAbilities extends ElementalCombat {
   protected clearTarget(): void {}
 
 }
+
+const _rayFrom = new THREE.Vector3();
+const _rayDir = new THREE.Vector3();
+const _rayHit = new THREE.Vector3();
+const _hand = new THREE.Vector3();
+const _origin: PathPoint = { x: 0, y: 0, z: 0 };
+const _aimAt: PathPoint = { x: 0, y: 0, z: 0 };
+const _pt: PathPoint = { x: 0, y: 0, z: 0 };
+const _run = { from: 0, to: 0 };

@@ -26,11 +26,11 @@ const SUN = { core: 0xfff8e4, mid: 0xffd37d, edge: 0xe0782a };
 
 /* ---- Hollow Purple ----------------------------------------------------- */
 
-export function purpleRelease(kit: VfxKit, from: THREE.Vector3, to: THREE.Vector3, radius: number): void {
+export function purpleRelease(kit: VfxKit, points: readonly THREE.Vector3[], radius: number): void {
   // The wake closes behind the void as a thin violet seam.
-  _pts[0].copy(from);
-  _pts[1].copy(to);
-  kit.ribbon('trail', _pts, 2, { width: radius * 0.22, duration: 1.0, reveal: 0.5, erode: 0.5, ...VOID, intensity: 1.8, opacity: 0.8 });
+  const n = Math.min(points.length, _pts.length);
+  for (let i = 0; i < n; i++) _pts[i].copy(points[i]);
+  kit.ribbon('trail', _pts, n, { width: radius * 0.22, duration: 1.0, reveal: 0.5, erode: 0.5, ...VOID, intensity: 1.8, opacity: 0.8 });
 }
 
 /* ---- Rasengan ---------------------------------------------------------- */
@@ -43,32 +43,15 @@ export function orbLaunch(kit: VfxKit, from: THREE.Vector3, to: THREE.Vector3, r
 
 /* ---- Zoltraak ---------------------------------------------------------- */
 
-/** The beam itself: a hot core ribbon inside a wide school-coloured halo, along the (curved) path. */
-export function zoltraakBeam(
-  kit: VfxKit,
-  matter: Matter,
-  from: THREE.Vector3,
-  to: THREE.Vector3,
-  color: number,
-  width: number,
-  curveSide: THREE.Vector3 | null,
-  curve: number,
-  charged: boolean,
-): void {
-  const count = 24;
-  for (let i = 0; i < count; i++) {
-    const t = i / (count - 1);
-    _pts[i].lerpVectors(from, to, t);
-    if (curveSide && curve !== 0) {
-      // Quadratic through the offset midpoint: offset peaks 2·curve at t 0.5 (B(t) = 4t(1-t)·mid offset / 2).
-      const k = 2 * t * (1 - t) * curve * 2;
-      _pts[i].addScaledVector(curveSide, k);
-    }
-  }
+/** The beam itself: a hot core ribbon inside a wide school-coloured halo, along `points` (its flight, #96). */
+export function zoltraakBeam(kit: VfxKit, matter: Matter, points: readonly THREE.Vector3[], color: number, width: number, charged: boolean): void {
+  const count = Math.min(points.length, _pts.length);
+  for (let i = 0; i < count; i++) _pts[i].copy(points[i]);
   const r = rampOf(color);
   const dur = charged ? 0.42 : 0.3;
   kit.ribbon('trail', _pts, count, { width: width * 0.5, duration: dur, reveal: 0.18, erode: 0.4, taper: false, core: 0xffffff, mid: r.core, edge: r.mid, intensity: charged ? 3 : 2.5 });
   zoltraakSheath(matter, _pts, count, width, charged);
+  const to = _pts[count - 1];
   if (charged) kit.distort(to.x, to.y, to.z, 0.5);
 }
 

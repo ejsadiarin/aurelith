@@ -1,3 +1,4 @@
+import { pathHalfWidth } from '../game/aimPath';
 import { TIDAL_ACTIONS } from './bindings';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
@@ -385,50 +386,37 @@ export class TidalStance extends CombatAbilities {
 
   protected castHollowPurple(target: THREE.Vector3): void {
     if (!this.pilgrim) return;
-    const enemy = !this.castAimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
-    const origin = this.playerPos.clone();
-    const center = (enemy?.pos ?? target).clone();
-    this.playerFacing = Math.atan2(center.x - origin.x, center.z - origin.z);
+    let path = this.shotPath;
+    if (!path) {
+      const enemy = !this.castAimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+      path = this.buildShot('purple', 0, enemy || this.aimPoint ? this.shotAim(enemy) : target);
+    }
+    this.lastShot = { spell: 'purple', path };
+    const points = this.pathPoints(path, 13);
+    const start = points[0];
+    const end = points[points.length - 1];
+    const dir = new THREE.Vector3(end.x - start.x, 0, end.z - start.z);
+    if (dir.lengthSq() < 1e-4) dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
+    dir.normalize();
+    this.playerFacing = Math.atan2(dir.x, dir.z);
     this.spellFlourish(VOID, 1.8);
     this.audio.cast('nova');
-    this.mage.root.updateMatrixWorld(true);
-    const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
-    this.vfx.streakBurst(from, 0xff4f83, 1.2, 6);
-    this.vfx.streakBurst(from, AZURE, 1.2, 6);
-    this.vfx.convergence(from);
-    const dx = center.x - origin.x;
-    const dz = center.z - origin.z;
-    const length = Math.hypot(dx, dz);
-    const dir = new THREE.Vector3(
-      length > 0.01 ? dx / length : Math.sin(this.playerFacing),
-      0,
-      length > 0.01 ? dz / length : Math.cos(this.playerFacing),
-    );
-    const end = origin.clone().addScaledVector(dir, 34).add(new THREE.Vector3(0, 1.15, 0));
-    this.vfx.hollowPurpleOrb(from, end, 3.35);
+    this.vfx.streakBurst(start, 0xff4f83, 1.2, 6);
+    this.vfx.streakBurst(start, AZURE, 1.2, 6);
+    this.vfx.convergence(start);
+    this.vfx.hollowPurpleOrb(start, end, 3.35, path, this.pathLine(path));
     this.castKind = 'beam';
     this.castTimer = 0.95;
-    const pathPoints: Array<{ x: number; z: number }> = [];
-    for (let i = 0; i <= 12; i++) {
-      const t = i / 12;
-      pathPoints.push({
-        x: THREE.MathUtils.lerp(origin.x, end.x, t),
-        z: THREE.MathUtils.lerp(origin.z, end.z, t),
-      });
-    }
     // Damage follows the orb's sweep: each victim is hit when the orb reaches
-    // its projection along the 34 m line (#6 sync fix).
-    const reach = 34;
-    const travel = THREE.MathUtils.clamp(0.55 + reach * 0.004, 0.55, 0.75);
+    // its place along the flight (#6 sync fix).
+    const length = Math.max(1, path.length);
+    const travel = THREE.MathUtils.clamp(0.55 + length * 0.004, 0.55, 0.75);
     const damage = this.pilgrim.stats.spellPower * 6.6;
-    const start = origin.clone().add(new THREE.Vector3(0, 1.15, 0));
     // #77: the orb in flight; it breaks through walls, weakened each time.
     const orb = this.elements.launch('purple', start, end, travel, 2.4);
-    for (const enemy of this.enemies.enemiesAlongLine(origin, end, 3.3)) {
-      const projection = (enemy.pos.x - origin.x) * dir.x + (enemy.pos.z - origin.z) * dir.z;
-      const delay = travel * THREE.MathUtils.clamp(projection / reach, 0, 1);
-      this.scheduler.schedule(delay, () => {
-        const carried = this.elements.at(orb, projection);
+    for (const { enemy, along } of this.pathEnemies(path, pathHalfWidth('purple', false, 0))) {
+      this.scheduler.schedule(travel * THREE.MathUtils.clamp(along / length, 0, 1), () => {
+        const carried = this.elements.at(orb, along);
         if (!this.pilgrim || this.mode !== 'playing' || !enemy.alive || carried <= 0) return;
         const rolled = this.rollDamage(damage * carried);
         this.applyHit(enemy, rolled.damage, rolled.crit, 'purple', 'cataclysm');
@@ -436,18 +424,27 @@ export class TidalStance extends CombatAbilities {
         enemy.slowTimer = Math.max(enemy.slowTimer, 1.8);
       });
     }
+    // It erases where it runs along the ground or strikes it, not under a high flight.
+    const scar = this.pathScar(path);
+    const heroY = this.playerPos.y;
+    const level = Math.abs(end.y - this.world.heightAt(end.x, end.z) - 1.15) < 0.6 && heroY - this.world.heightAt(end.x, end.z) < 2.5;
     this.scheduler.schedule(travel, () => {
       if (!this.pilgrim || this.mode !== 'playing') return;
       this.elements.markLine('purple', start, end, 3.1);
-      this.world.damageDestructionPath(pathPoints, 3.1, damage, {
-        heavy: true,
-        color: 0xc9a0ff,
-        cutDepth: 0.95,
-        // #23: the erasure bores a walkable tunnel through any formation,
-        // but never the ground the hero stands on.
-        tunnel: { y: origin.y + 1.5, radius: 2.4 },
-        spare: this.footing(),
-      });
+      if (scar) {
+        const ground: Array<{ x: number; z: number }> = [];
+        for (let i = 0; i <= 12; i++) ground.push({ x: THREE.MathUtils.lerp(scar.from.x, scar.to.x, i / 12), z: THREE.MathUtils.lerp(scar.from.z, scar.to.z, i / 12) });
+        this.world.damageDestructionPath(ground, 3.1, damage, {
+          heavy: true,
+          color: 0xc9a0ff,
+          cutDepth: 0.95,
+          // #23: the erasure bores a walkable tunnel through any formation,
+          // but never the ground the hero stands on. A level shot bores level;
+          // one aimed up or down bores along its flight (#96).
+          tunnel: { y: heroY + 1.5, radius: 2.4, path: level ? undefined : points },
+          spare: this.footing(),
+        });
+      }
       this.audio.cast('beam');
       this.audio.impact(true);
       this.shake(0.74, 0.85);

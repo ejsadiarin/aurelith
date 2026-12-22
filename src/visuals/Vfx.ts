@@ -1,6 +1,7 @@
 import { Matter } from './vfx/matter/Matter';
 import * as MatterArts from './vfx/arts/matterArts';
 import { orbTravel, rasenganLift } from '../game/aimShapes';
+import { pathPointAt, type ShotPath } from '../game/aimPath';
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { VfxKit } from './vfx/kit/VfxKit';
@@ -283,6 +284,7 @@ interface OrbFx {
   charged: boolean;
   emit: number;
   spin: number;
+  path: ShotPath | null;
 }
 
 interface ChargeFx {
@@ -457,6 +459,8 @@ const WARD_FRAGMENT = /* glsl */ `
  * One root group, five point fields, one instanced debris field, and small
  * pools of rings / flares / projectiles. Everything is lifetime-capped.
  */
+const _on = { x: 0, y: 0, z: 0 };
+
 export class SpellVfx {
   private readonly scene: THREE.Scene;
   private readonly root = new THREE.Group();
@@ -1324,9 +1328,9 @@ export class SpellVfx {
     else MatterArts.galeBurst(this.matter, at.x, at.y, at.z, r * 0.4, r > 5);
   }
 
-  beam(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR): void {
+  beam(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR, points: readonly THREE.Vector3[] = [from, to]): void {
     if (this.disposed) return;
-    MatterArts.solarLance(this.matter, this.kit, from, to);
+    MatterArts.solarLance(this.matter, this.kit, points);
     this.streakBurst(_v.copy(to), color, 1.25, 8);
   }
 
@@ -1627,15 +1631,10 @@ export class SpellVfx {
   }
 
   /** A thin, piercing arcane ray rather than the wide Solar Lance beam. */
-  arcaneLaser(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    color: number,
-    width = 0.32,
-    curve = 0,
-    charged = false,
-  ): void {
-    if (this.disposed) return;
+  arcaneLaser(points: readonly THREE.Vector3[], color: number, width = 0.32, charged = false): void {
+    if (this.disposed || points.length < 2) return;
+    const from = points[0];
+    const to = points[points.length - 1];
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const dz = to.z - from.z;
@@ -1646,14 +1645,7 @@ export class SpellVfx {
     }
     // #16: the beam is two pooled ribbons (no per-cast geometry).
     const w = clamp(width, 0.05, 1.4) * (charged ? 0.68 : 1);
-    let side: THREE.Vector3 | null = null;
-    if (Math.abs(curve) > 0.001) {
-      _v2.set(-dz, 0, dx);
-      if (_v2.lengthSq() < 0.0001) _v2.set(1, 0, 0);
-      else _v2.normalize();
-      side = _v2;
-    }
-    Arts.zoltraakBeam(this.kit, this.matter, from, to, color, w, side, curve, charged);
+    Arts.zoltraakBeam(this.kit, this.matter, points, color, w, charged);
 
     _v.set(dx / len, dy / len, dz / len);
     this.spawnFlash(from.x, from.y, from.z, color, charged ? 1.2 : 0.7, charged ? 3.2 : 1.8, 0.24, 'star', 1, 1, 0.9);
@@ -1706,10 +1698,10 @@ export class SpellVfx {
   }
 
   /** A large, straight-line void sphere with rose / azure rim arcs. */
-  hollowPurpleOrb(from: THREE.Vector3, to: THREE.Vector3, radius: number): void {
+  hollowPurpleOrb(from: THREE.Vector3, to: THREE.Vector3, radius: number, path: ShotPath | null = null, points: readonly THREE.Vector3[] = [from, to]): void {
     if (this.disposed) return;
-    Arts.purpleRelease(this.kit, from, to, radius);
-    this.spawnOrb('void', from, to, radius, false);
+    Arts.purpleRelease(this.kit, points, radius);
+    this.spawnOrb('void', from, to, radius, false, path);
   }
 
   /** Jagged white-blue lightning with forked branches. */
@@ -3077,6 +3069,7 @@ export class SpellVfx {
       charged: false,
       emit: 0,
       spin: 0,
+      path: null,
     };
   }
 
@@ -3096,6 +3089,7 @@ export class SpellVfx {
     to: THREE.Vector3,
     radius: number,
     charged: boolean,
+    path: ShotPath | null = null,
   ): void {
     if (this.disposed) return;
     const orb = this.acquireOrb();
@@ -3108,7 +3102,8 @@ export class SpellVfx {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const dz = to.z - from.z;
-    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const dist = path ? path.length : Math.sqrt(dx * dx + dy * dy + dz * dz);
+    orb.path = path;
     orb.active = true;
     orb.kind = kind;
     orb.t = 0;
@@ -3256,9 +3251,16 @@ export class SpellVfx {
       const u = clamp(orb.t / orb.dur, 0, 1);
       const travel = orb.kind === 'void' ? u : orbTravel(u);
       const arc = Math.sin(Math.PI * u);
-      const x = orb.fromX + (orb.toX - orb.fromX) * travel + orb.arcX * arc;
-      const y = orb.fromY + (orb.toY - orb.fromY) * travel + orb.arcY * arc;
-      const z = orb.fromZ + (orb.toZ - orb.fromZ) * travel + orb.arcZ * arc;
+      let x = orb.fromX + (orb.toX - orb.fromX) * travel + orb.arcX * arc;
+      let y = orb.fromY + (orb.toY - orb.fromY) * travel + orb.arcY * arc;
+      let z = orb.fromZ + (orb.toZ - orb.fromZ) * travel + orb.arcZ * arc;
+      if (orb.path) {
+        // #96: the void flies the drawn path.
+        pathPointAt(orb.path, u * orb.path.length, _on);
+        x = _on.x;
+        y = _on.y;
+        z = _on.z;
+      }
       orb.group.position.set(x, y, z);
 
       const grow = smooth01(u / 0.08);

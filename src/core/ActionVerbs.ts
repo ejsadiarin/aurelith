@@ -203,6 +203,9 @@ export class ActionVerbs extends AttackMove {
   protected lockAimPoint(): THREE.Vector3 | null {
     const target = this.lockTarget;
     if (!target?.alive) return null;
+    // #96: arts fly at the body, not the feet.
+    this.aimSurface.copy(target.pos).y += target.model.height * 0.55;
+    this.aimSurfaceOf = _lockAim;
     return _lockAim.copy(target.pos);
   }
 
