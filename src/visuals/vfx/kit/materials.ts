@@ -229,6 +229,41 @@ export function fresnelShell(opts: RampOptions & { power?: number; fill?: number
   });
 }
 
+/* ---- Sun surface -------------------------------------------------------- */
+
+const SUN_FRAG = /* glsl */ `
+  ${COMMON}
+  varying vec3 vNormalV;
+  varying vec3 vViewV;
+  varying vec3 vPos;
+  float layer(vec3 p, float t) {
+    vec3 b = pow(abs(normalize(vPos)), vec3(4.0));
+    b /= b.x + b.y + b.z;
+    return texture2D(uNoise, p.yz + t).r * b.x + texture2D(uNoise, p.xz - t).r * b.y + texture2D(uNoise, p.xy + vec2(-t, t)).r * b.z;
+  }
+  void main() {
+    float facing = clamp(dot(normalize(vNormalV), normalize(vViewV)), 0.0, 1.0);
+    vec3 p = normalize(vPos);
+    // Boiling cells pushed about by a slower flow, darker filaments between them.
+    float flow = layer(p * 0.42, uTime * 0.035);
+    float cells = layer(p * 1.5 + flow * 0.5, -uTime * 0.06);
+    float fine = layer(p * 3.6 + cells * 0.35, uTime * 0.09);
+    float heat = clamp(flow * 0.55 + cells * 0.55 + fine * 0.3 - 0.2, 0.0, 1.0);
+    heat *= mix(0.55, 1.05, pow(facing, 0.6));
+    vec3 color = mix(vec3(0.55, 0.045, 0.005), vec3(2.1, 0.42, 0.03), smoothstep(0.18, 0.42, heat));
+    color = mix(color, vec3(3.4, 1.55, 0.25), smoothstep(0.4, 0.62, heat));
+    color = mix(color, vec3(4.6, 3.4, 1.5), smoothstep(0.62, 0.85, heat));
+    // The limb burns redder and flares.
+    color += vec3(2.6, 0.7, 0.08) * pow(1.0 - facing, 3.0);
+    gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
+/** A boiling star (Dawnbringer): opaque, with its own depth. */
+export function sunSurface(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({ name: 'vfx-sun', uniforms: rampUniforms({}), vertexShader: FRESNEL_VERT, fragmentShader: SUN_FRAG });
+}
+
 /* ---- Toon fire / energy ---------------------------------------------- */
 
 const FIRE_FRAG = /* glsl */ `

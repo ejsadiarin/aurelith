@@ -159,11 +159,17 @@ export const GROUND_COLOR = /* glsl */ `
       float hot = g.a * smoothstep(0.17 + 0.16 * g.a, 0.0, seam) + smoothstep(0.62, 1.0, g.a + rough * 0.5) * 0.85;
       gGlow = mix(vec3(1.7, 0.16, 0.012), vec3(5.2, 2.0, 0.34), smoothstep(0.35, 1.0, hot)) * hot * hot * 1.5;
       // Wet: dark, then standing water where the ground dips.
-      gWet = smoothstep(0.08, 0.5, g.g + rough * 0.55);
+      gWet = smoothstep(0.1, 0.75, g.g + rough * 0.8);
       col *= mix(vec3(1.0), vec3(0.46, 0.47, 0.5), gWet);
       float pool = smoothstep(0.42, 0.72, g.g + (0.5 - n1) * 1.1) * smoothstep(0.86, 0.97, ny);
       gWet = max(gWet * 0.55, pool);
-      col = mix(col, col * vec3(0.55, 0.68, 0.74), pool);
+      col = mix(col, col * vec3(0.5, 0.62, 0.68), pool);
+      // Standing water mirrors the sky: warm near the horizon, blue above.
+      vec3 gEye = normalize(cameraPosition - tW);
+      vec3 gRefl = reflect(-gEye, normalize(vec3((n2 - 0.5) * 0.10, 1.0, (n1 - 0.5) * 0.10)));
+      vec3 gSky = mix(vec3(1.05, 0.80, 0.56), vec3(0.16, 0.36, 0.72), smoothstep(0.02, 0.5, gRefl.y));
+      float gFres = 0.05 + 0.95 * pow(1.0 - clamp(gEye.y, 0.0, 1.0), 4.0);
+      gGlow += (gSky * 0.62 + vec3(3.2, 2.6, 1.7) * pow(clamp(dot(gRefl, uSunDir), 0.0, 1.0), 260.0)) * pool * gFres;
       // Ice: a pale sheet with blue depth and white cracks.
       gIce = smoothstep(0.14, 0.46, g.b + rough * 0.6);
       if (gIce > 0.003) {

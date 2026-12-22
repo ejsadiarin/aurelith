@@ -104,8 +104,8 @@ export class Matter {
   /** A fireball that bursts, rolls up and burns down to smoke. `r` ≈ the radius it fills. */
   fireBurst(x: number, y: number, z: number, r: number, ramp: RampId = 'fire'): void {
     const v = this.volumes;
-    this.light(x, y + r * 0.6, z, 0xff9a4a, 26 * r, r * 7, 0.8, 0.2);
-    if (y - this.height(x, z) < r) {
+    this.light(x, y + r * 0.6, z, 0xff9a4a, 14 * Math.min(r, 5), r * 6, 0.8, 0.2);
+    if (Math.abs(y - this.height(x, z)) < r + 1) {
       this.ground.stamp('char', x, z, r * 1.25);
       this.ground.stamp('heat', x, z, r * 1.05);
     }
@@ -135,6 +135,8 @@ export class Matter {
 
   /** Flames standing on the ground in a disc for `life` seconds: a few tall tongues among low fire. */
   groundFire(x: number, y: number, z: number, r: number, life: number, n = Math.round(5 + r * 4), ramp: RampId = 'fire'): void {
+    // Burst in the air, or the boot rehearsal far below: nothing to set alight.
+    if (Math.abs(y - this.height(x, z)) > 6) return;
     for (let i = 0; i < n; i++) {
       const a = i * 2.39996 + rnd(-0.3, 0.3);
       const d = r * Math.sqrt((i + 0.4) / n);

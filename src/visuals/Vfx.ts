@@ -1,4 +1,5 @@
 import { Matter } from './vfx/matter/Matter';
+import * as MatterArts from './vfx/arts/matterArts';
 import { orbTravel, rasenganLift } from '../game/aimShapes';
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
@@ -711,124 +712,17 @@ export class SpellVfx {
     const y = at.y;
     const z = at.z;
 
-    this.spawnRing('ring', at, {
-      color,
-      from: 0.2 * s,
-      to: 3.0 * s,
-      duration: 0.55,
-      opacity: 0.9,
-      spin: 0.5,
-      fadeIn: 0.05,
-      fadeOut: 0.5,
-    });
-    this.spawnRing('rune', at, {
-      color,
-      from: 0.25 * s,
-      to: 2.1 * s,
-      duration: 0.95,
-      opacity: 0.7,
-      spin: 1.1,
-      delay: 0.01,
-      fadeIn: 0.08,
-      fadeOut: 0.55,
-    });
-    this.spawnRing('ring', at, {
-      color: alt,
-      from: 0.05 * s,
-      to: 3.6 * s,
-      duration: 0.4,
-      opacity: 0.45,
-      delay: 0.04,
-      fadeIn: 0.03,
-      fadeOut: 0.6,
-    });
+    MatterArts.strikeBurst(this.matter, x, y, z, s, color);
 
-    this.spawnFlash(x, y + 0.22 * s, z, color, 1.1 * s, 3.0 * s, 0.28, 'star', 1, 1, 0.95);
-    this.spawnFlash(x, y + 0.25 * s, z, WARM_WHITE, 0.5 * s, 1.6 * s, 0.16, 'glow', 1, 1, 0.85);
-
-    this.runeP(x, y + 0.5 * s, z, 0, 0.45 * s, 0, 0.6, 1.7 * s, color, 1.8, rand(-1.2, 1.2));
-
-    const sparks = Math.round(52 * s);
+    const sparks = Math.round(26 * s);
     for (let i = 0; i < sparks; i++) {
       const a = Math.random() * TAU;
-      const sp = rand(2.2, 7.0) * s;
-      const lift = rand(0.7, 3.6) * s;
-      const hex = i % 5 === 0 ? WARM_WHITE : i % 7 === 0 ? alt : color;
+      const sp = rand(2.5, 9) * s;
       this.sparkP(
-        x + Math.cos(a) * 0.1,
-        y + rand(0.05, 0.35) * s,
-        z + Math.sin(a) * 0.1,
-        Math.cos(a) * sp,
-        lift,
-        Math.sin(a) * sp,
-        rand(0.35, 0.95),
-        rand(0.09, 0.24) * s,
-        0,
-        hex,
-        rand(1.7, 2.3),
-        rand(6.5, 10),
-        1.3,
+        x + Math.cos(a) * 0.1, y + rand(0.05, 0.35) * s, z + Math.sin(a) * 0.1, Math.cos(a) * sp, rand(1, 5.5) * s, Math.sin(a) * sp,
+        rand(0.3, 0.85), rand(0.045, 0.12) * s, 0, i % 4 === 0 ? WARM_WHITE : i % 7 === 0 ? alt : color, rand(1.7, 2.4), rand(8, 13), 0.9,
       );
     }
-
-    for (let i = 0; i < Math.round(12 * s); i++) {
-      const a = Math.random() * TAU;
-      const sp = rand(0.6, 2.4) * s;
-      this.sparkP(
-        x + Math.cos(a) * 0.15,
-        y + rand(0.1, 0.7) * s,
-        z + Math.sin(a) * 0.15,
-        Math.cos(a) * sp,
-        rand(0.5, 1.9),
-        Math.sin(a) * sp,
-        rand(0.9, 1.9),
-        rand(0.12, 0.3) * s,
-        rand(0.01, 0.06),
-        i % 3 === 0 ? EMBER : color,
-        rand(1.4, 1.9),
-        1.4,
-        0.9,
-      );
-    }
-
-    for (let i = 0; i < Math.round(12 * s); i++) {
-      const a = Math.random() * TAU;
-      const sp = rand(3, 8) * s;
-      this.starP(
-        x,
-        y + 0.3 * s,
-        z,
-        Math.cos(a) * sp,
-        rand(1, 5) * s,
-        Math.sin(a) * sp,
-        rand(0.3, 0.6),
-        rand(0.24, 0.52) * s,
-        0,
-        i % 3 === 0 ? alt : WARM_WHITE,
-        2.0,
-        2.2,
-        1.1,
-      );
-    }
-
-    for (let i = 0; i < 8; i++) {
-      const a = Math.random() * TAU;
-      const sp = rand(0.25, 1.1) * s;
-      this.smokeP(
-        x + Math.cos(a) * 0.3 * s,
-        y + rand(0.15, 0.6) * s,
-        z + Math.sin(a) * 0.3 * s,
-        Math.cos(a) * sp,
-        rand(0.4, 1.2),
-        Math.sin(a) * sp,
-        rand(1.2, 2.2),
-        rand(0.4, 0.8) * s,
-        rand(1.8, 3.2) * s,
-        i % 4 === 0 ? 0x2c2530 : ASH,
-        rand(0.16, 0.26),
-      );
-    }
-
   }
 
   /**
@@ -1505,6 +1399,20 @@ export class SpellVfx {
 
   nova(at: THREE.Vector3, color = SOLAR, radius = 4.5): void {
     if (this.disposed) return;
+    // Frost Nova, and the tide rising round a new stance, are matter (#78).
+    if (color === 0x8ef3e2) {
+      MatterArts.frostCrown(this.matter, this.kit, at.x, at.y, at.z, clamp(radius, 1.4, 9));
+      return;
+    }
+    if (color === 0x6fd8ee) {
+      this.matter.wave(at.x, at.z, 0, clamp(radius, 1.4, 9), TAU, 1, 0.9);
+      return;
+    }
+    const warm = ((color >> 16) & 255) > (color & 255) + 40;
+    if (warm) {
+      this.matter.fireBurst(at.x, at.y, at.z, clamp(radius, 1.4, 9) * 0.45);
+      return;
+    }
     Arts.novaBurst(this.kit, at, color, clamp(radius, 1.4, 9));
     const r = clamp(radius, 1.4, 9);
     const alt = this.altFor(color);
@@ -1695,111 +1603,12 @@ export class SpellVfx {
 
   beam(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR): void {
     if (this.disposed) return;
-    Arts.lanceBeam(this.kit, from, to);
-    const b = this.acquireBeam();
-    if (!b) {
-      this.spawnFlash(to.x, to.y + 0.4, to.z, color, 1.2, 3.2, 0.35, 'star', 1, 1, 0.9);
-      return;
-    }
-
-    _v.set(to.x - from.x, to.y - from.y, to.z - from.z);
-    const len = _v.length();
-    if (len < 0.02) return;
-    _v.normalize();
-
-    b.active = true;
-    b.t = 0;
-    b.dur = 1.1;
-    b.fromX = from.x;
-    b.fromY = from.y;
-    b.fromZ = from.z;
-    b.toX = to.x;
-    b.toY = to.y;
-    b.toZ = to.z;
-    b.len = len;
-    b.base = color;
-    b.alt = this.altFor(color);
-    b.width = 0.34 + clamp(len * 0.007, 0, 0.3);
-    b.emit = 0;
-
-    _v2.set(-_v.z, 0, _v.x);
-    if (_v2.lengthSq() < 0.0001) _v2.set(1, 0, 0);
-    _v2.normalize();
-    b.perpX = _v2.x;
-    b.perpZ = _v2.z;
-
-    b.group.position.copy(from);
-    b.group.quaternion.setFromUnitVectors(UP, _v);
-    b.group.visible = true;
-
-    for (const mesh of b.outerPlanes) {
-      mesh.scale.set(b.width, len, b.width);
-    }
-    b.core.scale.set(b.width * 0.3, len, b.width * 0.3);
-    b.coreMat.opacity = 0;
-
-    _col.setHex(color);
-    _col2.setHex(this.altFor(color));
-    b.outerMat.uniforms.uMid.value.copy(_col);
-    b.outerMat.uniforms.uEdge.value.copy(_col2);
-    b.outerMat.uniforms.uCore.value.setRGB(1.0, 0.94, 0.82);
-    b.outerMat.uniforms.uOpacity.value = 0;
-    b.outerMat.uniforms.uTime.value = 0;
-
-    this.setBrightColor(b.streakMat.color, color, 1.3);
-    b.streakMat.opacity = 0;
-    for (let i = 0; i < b.streakSprites.length; i++) {
-      const f = 0.24 + i * 0.16;
-      const sp = b.streakSprites[i];
-      sp.position.set(0, len * f, 0);
-      sp.scale.set(b.width * (2.2 + i * 0.5), b.width * (0.42 + i * 0.09), 1);
-    }
-
-    // A staff-cast beam usually ends at chest height rather than at the
-    // ground. If the endpoints are roughly level, project the rune/scorch down
-    // by a character's torso height so they read as ground marks; if the caller
-    // passed an already-grounded endpoint, leave it where it is.
-    const groundDrop = Math.abs(to.y - from.y) < 1.2 ? 1.15 : 0;
-    _v3.set(to.x, to.y - groundDrop, to.z);
-    this.spawnRing('rune', _v3, {
-      color: b.alt,
-      from: 0.2,
-      to: 2.2,
-      duration: 0.9,
-      opacity: 0.6,
-      spin: 1.3,
-      fadeIn: 0.05,
-      fadeOut: 0.6,
-    });
-    this.spawnRing('ring', _v3, {
-      color,
-      from: 0.1,
-      to: 3.1,
-      duration: 0.55,
-      opacity: 0.85,
-      fadeIn: 0.03,
-      fadeOut: 0.65,
-    });
-    this.spawnRing('scorch', _v3, {
-      color: 0xffffff,
-      from: 0.7,
-      to: 1.3,
-      duration: 2.2,
-      opacity: 0.4,
-      fadeIn: 0.03,
-      fadeOut: 0.75,
-      lift: 0.014,
-    });
-    this.spawnFlash(to.x, to.y + 0.35, to.z, color, 0.8, 2.8, 0.4, 'star', 1, 1, 0.9);
-    this.spawnFlash(to.x, to.y + 0.3, to.z, WARM_WHITE, 0.5, 1.8, 0.2, 'glow', 1, 1, 0.8, 0, 0, 0.06);
-    this.spawnFlash(from.x, from.y, from.z, color, 0.5, 1.4, 0.22, 'glow', 1, 1, 0.5);
-    this.streakBurst(_v.set(from.x, from.y, from.z), color, 1.1, 6);
-    this.streakBurst(_v.set(to.x, to.y, to.z), color, 1.25, 8);
+    MatterArts.solarLance(this.matter, this.kit, from, to);
+    this.streakBurst(_v.copy(to), color, 1.25, 8);
   }
 
   meteor(at: THREE.Vector3, radius: number, color = EMBER): void {
     if (this.disposed) return;
-    Arts.starfallMark(this.kit, at, clamp(radius, 1.2, 10), 0.85);
     const m = this.acquireMeteor();
     const r = clamp(radius, 1.2, 10);
     if (!m) {
@@ -1810,7 +1619,7 @@ export class SpellVfx {
 
     m.active = true;
     m.t = 0;
-    m.fallDur = 0.85;
+    m.fallDur = 0.6; // lands with the strike's damage
     m.impacted = false;
     m.impactAt = 0;
     m.base = color;
@@ -2207,6 +2016,7 @@ export class SpellVfx {
   endRehearsal(): void {
     this.setWard(false, null);
     this.setTidalAura(false);
+    this.matter.clear();
   }
 
   waystone(at: THREE.Vector3): void {
@@ -2362,6 +2172,7 @@ export class SpellVfx {
   lightning(from: THREE.Vector3, to: THREE.Vector3, color = 0xbfe9ff, intensity = 1): void {
     if (this.disposed) return;
     Arts.thunderStrike(this.kit, from, to, intensity);
+    MatterArts.stormScar(this.matter, to.x, to.y, to.z, intensity >= 1.6);
     this.spawnLightning(from, to, color, intensity, 0);
   }
 
@@ -2688,603 +2499,7 @@ export class SpellVfx {
   /** The eleven Water Breathing forms, composed from the existing pools. */
   tidalForm(index: number, at: THREE.Vector3, facing: number, radius: number): void {
     if (this.disposed) return;
-    Arts.tidalWater(this.kit, Math.floor(index), at, facing, clamp(radius, 1.2, 18));
-    const form = clamp(Math.floor(index), 0, 10);
-    const r = clamp(radius, 1.2, 18);
-    const fx = Math.sin(facing);
-    const fz = Math.cos(facing);
-    const water = 0x9fefff;
-    const deep = 0x4cc9f0;
-    const white = 0xeaffff;
-    const mercy = 0x9ff5d8;
-
-    switch (form) {
-      case 0: {
-        this.spawnRing('ring', _v.set(at.x + fx * r * 0.34, at.y + 1.05, at.z + fz * r * 0.34), {
-          color: water,
-          from: r * 0.16,
-          to: r * 0.95,
-          duration: 0.4,
-          opacity: 0.9,
-          spin: 1.3,
-          aspectX: 1.35,
-          aspectY: 0.32,
-          fadeIn: 0.02,
-          fadeOut: 0.7,
-          normal: _v2.set(fx, 0, fz),
-        });
-        this.spawnFlash(
-          at.x + fx * r * 0.5,
-          at.y + 0.85,
-          at.z + fz * r * 0.5,
-          white,
-          r * 0.42,
-          r * 1.15,
-          0.32,
-          'ring',
-          1.8,
-          0.22,
-          0.62,
-          0,
-          0,
-        );
-        for (let i = 0; i < 15; i++) {
-          const spread = (i / 14 - 0.5) * 1.7;
-          const a = facing + spread;
-          const rr = r * rand(0.3, 1.0);
-          this.starP(
-            at.x + Math.sin(a) * rr,
-            at.y + rand(0.35, 1.5),
-            at.z + Math.cos(a) * rr,
-            Math.sin(a) * rand(1.5, 3.8),
-            rand(0.3, 1.7),
-            Math.cos(a) * rand(1.5, 3.8),
-            rand(0.32, 0.62),
-            rand(0.12, 0.28),
-            0,
-            i % 4 === 0 ? WARM_WHITE : water,
-            1.8,
-            0.4,
-            0.7,
-          );
-        }
-        return;
-      }
-      case 1: {
-        const cx = at.x + fx * r * 0.32;
-        const cz = at.z + fz * r * 0.32;
-        for (let i = 0; i < 3; i++) {
-          this.spawnRing('ring', _v.set(cx, at.y + 1.1, cz), {
-            color: i === 0 ? white : i === 1 ? water : deep,
-            from: r * 0.12,
-            to: r * (0.52 + i * 0.16),
-            duration: 0.48 + i * 0.08,
-            delay: i * 0.04,
-            opacity: 0.72 - i * 0.14,
-            spin: i === 1 ? -2.5 : 2.1,
-            aspectX: 1,
-            aspectY: 1,
-            fadeIn: 0.02,
-            fadeOut: 0.7,
-            normal: _v2.set(fx, 0, fz),
-          });
-        }
-        this.spawnFlash(cx, at.y + 1.1, cz, white, 0.35, 1.5, 0.24, 'star', 1, 1, 0.7);
-        for (let i = 0; i < 16; i++) {
-          const a = (i / 16) * TAU;
-          const rr = r * rand(0.4, 0.72);
-          const sideX = fz;
-          const sideZ = -fx;
-          const px = cx + sideX * Math.cos(a) * rr;
-          const py = at.y + 1.1 + Math.sin(a) * rr;
-          const pz = cz + sideZ * Math.cos(a) * rr;
-          this.starP(
-            px,
-            py,
-            pz,
-            -sideX * Math.sin(a) * rand(2.0, 4.2),
-            Math.cos(a) * rand(2.0, 4.2),
-            -sideZ * Math.sin(a) * rand(2.0, 4.2),
-            rand(0.3, 0.6),
-            rand(0.1, 0.22),
-            0,
-            i % 3 === 0 ? white : water,
-            1.8,
-            0.2,
-            0.4,
-          );
-        }
-        return;
-      }
-      case 2: {
-        for (let i = 0; i < 3; i++) {
-          const dist = r * (0.2 + i * 0.2);
-          const sway = Math.sin(i * 1.7 + 1.1) * r * 0.17;
-          const px = at.x + fx * dist - fz * sway;
-          const pz = at.z + fz * dist + fx * sway;
-          this.spawnFlash(
-            px,
-            at.y + 0.9 + i * 0.12,
-            pz,
-            i === 0 ? white : water,
-            r * 0.24,
-            r * 0.7,
-            0.3,
-            'ring',
-            1.5,
-            0.2,
-            0.55,
-            i % 2 === 0 ? 1.4 : -1.4,
-            0,
-            i * 0.065,
-            0.3,
-          );
-          this.spawnRing('ring', _v.set(px, at.y + 0.95 + i * 0.1, pz), {
-            color: i === 0 ? white : deep,
-            from: r * 0.05,
-            to: r * 0.28,
-            duration: 0.34,
-            delay: i * 0.065,
-            opacity: 0.5 - i * 0.1,
-            spin: 2.2,
-            fadeIn: 0.02,
-            fadeOut: 0.65,
-            normal: _v2.set(fx, 0, fz),
-          });
-        }
-        for (let i = 0; i < 16; i++) {
-          const f = i / 15;
-          const dist = r * (0.15 + f * 0.62);
-          const sway = Math.sin(f * 5.2 + 1.1) * r * 0.17;
-          this.starP(
-            at.x + fx * dist - fz * sway,
-            at.y + 0.65 + Math.sin(f * 3.1) * 1.1,
-            at.z + fz * dist + fx * sway,
-            fx * rand(1.0, 2.8) - fz * rand(-0.6, 0.6),
-            rand(0.2, 1.2),
-            fz * rand(1.0, 2.8) + fx * rand(-0.6, 0.6),
-            rand(0.28, 0.55),
-            rand(0.08, 0.18),
-            0,
-            i % 4 === 0 ? white : water,
-            1.7,
-            0.2,
-            0.4,
-          );
-        }
-        return;
-      }
-      case 3: {
-        for (let i = 0; i < 4; i++) {
-          const dist = r * (0.12 + i * 0.17);
-          this.spawnFlash(
-            at.x + fx * dist,
-            at.y + 0.95 + i * 0.06,
-            at.z + fz * dist,
-            i === 0 ? white : water,
-            r * 0.16,
-            r * 0.62,
-            0.22,
-            'ring',
-            0.26,
-            1.25,
-            0.68,
-            i % 2 === 0 ? 1.8 : -1.8,
-            0,
-            i * 0.035,
-            0.2,
-          );
-          for (let j = 0; j < 5; j++) {
-            const a = facing + rand(-0.55, 0.55);
-            const sp = rand(2.4, 5.5);
-            this.starP(
-              at.x + fx * dist,
-              at.y + rand(0.55, 1.6),
-              at.z + fz * dist,
-              Math.sin(a) * sp,
-              rand(0.2, 1.4),
-              Math.cos(a) * sp,
-              rand(0.18, 0.4),
-              rand(0.06, 0.14),
-              0,
-              j % 3 === 0 ? deep : water,
-              1.7,
-              0.3,
-              0.6,
-            );
-          }
-        }
-        this.spawnRing('ring', _v.set(at.x + fx * r * 0.55, at.y + 0.4, at.z + fz * r * 0.55), {
-          color: deep,
-          from: r * 0.15,
-          to: r * 0.65,
-          duration: 0.48,
-          opacity: 0.4,
-          spin: 1.5,
-          fadeIn: 0.03,
-          fadeOut: 0.7,
-        });
-        return;
-      }
-      case 4: {
-        this.spawnRing('rune', at, {
-          color: mercy,
-          from: r * 0.18,
-          to: r * 0.8,
-          duration: 1.4,
-          opacity: 0.42,
-          spin: 0.35,
-          fadeIn: 0.12,
-          fadeOut: 0.65,
-        });
-        this.spawnRing('ring', at, {
-          color: 0xc9ffe8,
-          from: r * 0.08,
-          to: r * 0.55,
-          duration: 1.1,
-          opacity: 0.32,
-          spin: -0.5,
-          fadeIn: 0.1,
-          fadeOut: 0.7,
-        });
-        this.spawnFlash(at.x, at.y + 2.1, at.z, 0xbfffe2, 0.9, 2.6, 1.8, 'glow', 0.8, 1.8, 0.28, 0, -0.15);
-        for (let i = 0; i < 28; i++) {
-          const a = Math.random() * TAU;
-          const rr = r * Math.sqrt(Math.random()) * 0.82;
-          const p = this.starP(
-            at.x + Math.cos(a) * rr,
-            at.y + rand(2.4, 6.2),
-            at.z + Math.sin(a) * rr,
-            rand(-0.25, 0.25),
-            -rand(1.4, 3.2),
-            rand(-0.25, 0.25),
-            rand(1.1, 1.8),
-            rand(0.07, 0.16),
-            rand(0.05, 0.14),
-            i % 5 === 0 ? white : i % 2 === 0 ? 0xd8fff0 : mercy,
-            1.55,
-            3.6,
-            0.12,
-          );
-          if (p) p.delay = rand(0, 0.5);
-        }
-        return;
-      }
-      case 5: {
-        for (let i = 0; i < 3; i++) {
-          this.spawnRing('ring', at, {
-            color: i === 0 ? white : i === 1 ? water : deep,
-            from: r * (0.12 + i * 0.08),
-            to: r * (1.05 - i * 0.12),
-            duration: 0.9 + i * 0.2,
-            delay: i * 0.07,
-            opacity: 0.52 - i * 0.1,
-            spin: i % 2 === 0 ? 0.9 : -1.4,
-            fadeIn: 0.04,
-            fadeOut: 0.65,
-          });
-        }
-        this.spawnFlash(at.x, at.y + 0.5, at.z, water, r * 0.16, r * 0.45, 0.5, 'glow', 1, 1, 0.42);
-        for (let i = 0; i < 18; i++) {
-          const a = (i / 18) * TAU + rand(-0.15, 0.15);
-          const rr = r * rand(0.55, 1.0);
-          const p = this.starP(
-            at.x + Math.cos(a) * rr,
-            at.y + rand(0.15, 0.8),
-            at.z + Math.sin(a) * rr,
-            -Math.cos(a) * rand(0.9, 2.0),
-            rand(0.1, 0.5),
-            -Math.sin(a) * rand(0.9, 2.0),
-            rand(0.65, 1.15),
-            rand(0.09, 0.2),
-            0,
-            i % 4 === 0 ? white : water,
-            1.7,
-            0.1,
-            0.2,
-          );
-          if (p) {
-            p.orbit = (i % 2 === 0 ? 1 : -1) * rand(1.5, 2.8);
-            p.cx = at.x;
-            p.cz = at.z;
-          }
-        }
-        return;
-      }
-      case 6: {
-        for (let i = 0; i < 6; i++) {
-          this.spawnFlash(
-            at.x + fx * r * (0.08 + i * 0.11),
-            at.y + 0.95,
-            at.z + fz * r * (0.08 + i * 0.11),
-            i === 0 ? white : water,
-            r * (0.035 + i * 0.008),
-            r * (0.08 + i * 0.014),
-            0.18,
-            'glow',
-            0.22,
-            0.5,
-            0.58,
-            0,
-            0,
-            i * 0.012,
-          );
-        }
-        const tipX = at.x + fx * r * 0.78;
-        const tipZ = at.z + fz * r * 0.78;
-        this.spawnRing('ring', _v.set(tipX, at.y + 0.95, tipZ), {
-          color: white,
-          from: r * 0.035,
-          to: r * 0.22,
-          duration: 0.32,
-          opacity: 0.8,
-          spin: 3.4,
-          fadeIn: 0.02,
-          fadeOut: 0.7,
-          normal: _v2.set(fx, 0, fz),
-        });
-        this.spawnRing('ring', _v.set(tipX, at.y + 0.95, tipZ), {
-          color: water,
-          from: r * 0.06,
-          to: r * 0.34,
-          duration: 0.42,
-          delay: 0.05,
-          opacity: 0.55,
-          spin: -2.1,
-          fadeIn: 0.03,
-          fadeOut: 0.7,
-          normal: _v2.set(fx, 0, fz),
-        });
-        this.spawnFlash(tipX, at.y + 0.95, tipZ, white, 0.22, 0.9, 0.22, 'star', 1, 1, 0.85);
-        for (let i = 0; i < 14; i++) {
-          const a = facing + rand(-0.08, 0.08);
-          const sp = rand(5, 10);
-          this.starP(
-            at.x + fx * 0.3,
-            at.y + rand(0.7, 1.2),
-            at.z + fz * 0.3,
-            Math.sin(a) * sp,
-            rand(-0.2, 0.3),
-            Math.cos(a) * sp,
-            rand(0.24, 0.5),
-            rand(0.05, 0.12),
-            0,
-            i % 4 === 0 ? white : water,
-            1.9,
-            0.1,
-            0.25,
-          );
-        }
-        return;
-      }
-      case 7: {
-        this.spawnFlash(at.x, at.y + 3.2, at.z, water, r * 0.24, r * 0.68, 0.7, 'glow', 0.32, 2.9, 0.34, 0, -0.1);
-        for (let i = 0; i < 3; i++) {
-          this.spawnRing('ring', at, {
-            color: i === 0 ? white : i === 1 ? water : deep,
-            from: r * (0.1 + i * 0.06),
-            to: r * (0.95 - i * 0.15),
-            duration: 0.55 + i * 0.18,
-            delay: i * 0.05,
-            opacity: 0.62 - i * 0.12,
-            spin: i % 2 === 0 ? 1.4 : -1.8,
-            fadeIn: 0.03,
-            fadeOut: 0.7,
-          });
-        }
-        this.spawnFlash(at.x, at.y + 0.4, at.z, white, 0.6, 2.1, 0.3, 'star', 1, 1, 0.8);
-        for (let i = 0; i < 24; i++) {
-          const a = Math.random() * TAU;
-          const rr = r * Math.sqrt(Math.random()) * 0.35;
-          const p = this.starP(
-            at.x + Math.cos(a) * rr,
-            at.y + rand(3.2, 7.2),
-            at.z + Math.sin(a) * rr,
-            rand(-0.3, 0.3),
-            -rand(1.8, 4.0),
-            rand(-0.3, 0.3),
-            rand(0.9, 1.5),
-            rand(0.08, 0.18),
-            rand(0.03, 0.1),
-            i % 4 === 0 ? white : water,
-            1.6,
-            6.5,
-            0.1,
-          );
-          if (p) p.delay = rand(0, 0.35);
-        }
-        for (let i = 0; i < 14; i++) {
-          const a = Math.random() * TAU;
-          const sp = rand(2.2, 5.5);
-          this.starP(
-            at.x + Math.cos(a) * 0.3,
-            at.y + 0.2,
-            at.z + Math.sin(a) * 0.3,
-            Math.cos(a) * sp,
-            rand(1.0, 3.4),
-            Math.sin(a) * sp,
-            rand(0.3, 0.65),
-            rand(0.08, 0.18),
-            0,
-            i % 3 === 0 ? white : water,
-            1.7,
-            4.5,
-            0.8,
-          );
-        }
-        return;
-      }
-      case 8: {
-        this.spawnRing('ring', at, {
-          color: water,
-          from: r * 0.12,
-          to: r * 0.78,
-          duration: 0.5,
-          opacity: 0.5,
-          spin: 2.6,
-          fadeIn: 0.02,
-          fadeOut: 0.72,
-        });
-        this.spawnFlash(at.x + fx * r * 0.2, at.y + 1.0, at.z + fz * r * 0.2, white, 0.4, 1.5, 0.25, 'star', 1, 1, 0.7);
-        this.streakBurst(_v.set(at.x + fx * r * 0.25, at.y + 1.1, at.z + fz * r * 0.25), water, 1.4, 12);
-        for (let i = 0; i < 26; i++) {
-          const a = Math.random() * TAU;
-          const sp = rand(3.0, 8.0);
-          this.starP(
-            at.x + Math.cos(a) * rand(0.2, r * 0.3),
-            at.y + rand(0.25, 2.0),
-            at.z + Math.sin(a) * rand(0.2, r * 0.3),
-            Math.cos(a) * sp,
-            rand(0.2, 2.6),
-            Math.sin(a) * sp,
-            rand(0.25, 0.6),
-            rand(0.08, 0.2),
-            0,
-            i % 5 === 0 ? white : i % 2 === 0 ? water : deep,
-            1.75,
-            1.6,
-            0.35,
-          );
-        }
-        for (let i = 0; i < 8; i++) {
-          const a = Math.random() * TAU;
-          this.sparkP(
-            at.x,
-            at.y + rand(0.4, 1.4),
-            at.z,
-            Math.cos(a) * rand(2.0, 5.0),
-            rand(0.5, 2.0),
-            Math.sin(a) * rand(2.0, 5.0),
-            rand(0.18, 0.4),
-            rand(0.04, 0.1),
-            0,
-            water,
-            rand(1.2, 1.7),
-            1.0,
-            1.2,
-          );
-        }
-        return;
-      }
-      case 9: {
-        const cx = at.x + fx * r * 0.28;
-        const cz = at.z + fz * r * 0.28;
-        const cy = at.y + 1.2;
-        this.spawnRing('ring', _v.set(cx, cy, cz), {
-          color: water,
-          from: r * 0.15,
-          to: r * 1.05,
-          duration: 1.05,
-          opacity: 0.72,
-          spin: 2.2,
-          aspectX: 1,
-          aspectY: 0.9,
-          fadeIn: 0.04,
-          fadeOut: 0.6,
-          normal: _v2.set(fx, 0, fz),
-        });
-        this.spawnRing('ring', at, {
-          color: deep,
-          from: r * 0.25,
-          to: r * 1.28,
-          duration: 1.2,
-          delay: 0.08,
-          opacity: 0.4,
-          spin: -1.6,
-          fadeIn: 0.05,
-          fadeOut: 0.65,
-        });
-        this.spawnRing('ring', _v.set(cx, cy, cz), {
-          color: white,
-          from: r * 0.08,
-          to: r * 0.55,
-          duration: 0.7,
-          delay: 0.04,
-          opacity: 0.55,
-          spin: -2.8,
-          fadeIn: 0.03,
-          fadeOut: 0.65,
-          normal: _v2.set(fx, 0, fz),
-        });
-        this.spawnFlash(cx, cy, cz, white, 0.45, 2.1, 0.7, 'star', 1, 1, 0.9);
-        this.spawnFlash(cx, cy, cz, water, 0.8, 3.0, 1.1, 'glow', 1, 1, 0.35);
-        for (let i = 0; i < 24; i++) {
-          const a = (i / 24) * TAU;
-          const rr = r * rand(0.3, 0.85);
-          const p = this.starP(
-            cx + Math.cos(a) * rr,
-            cy + Math.sin(a * 1.4) * rr * 0.5,
-            cz + Math.sin(a) * rr,
-            -Math.sin(a) * rand(2.0, 4.5),
-            rand(0.2, 1.4),
-            Math.cos(a) * rand(2.0, 4.5),
-            rand(0.5, 0.95),
-            rand(0.1, 0.22),
-            0,
-            i % 4 === 0 ? white : i % 2 === 0 ? water : deep,
-            1.8,
-            0.2,
-            0.3,
-          );
-          if (p) {
-            p.orbit = rand(1.6, 3.2);
-            p.cx = cx;
-            p.cz = cz;
-            p.delay = rand(0, 0.2);
-          }
-        }
-        return;
-      }
-      case 10: {
-        this.spawnRing('ring', at, {
-          color: 0xd8fbff,
-          from: r * 0.82,
-          to: r * 0.98,
-          duration: 0.85,
-          opacity: 0.62,
-          spin: 0,
-          aspectX: 1.1,
-          aspectY: 1,
-          fadeIn: 0.06,
-          fadeOut: 0.78,
-        });
-        this.spawnFlash(at.x, at.y + 0.12, at.z, 0xc9f6ff, r * 0.4, r * 1.05, 0.6, 'ring', 1.25, 0.9, 0.35);
-        this.spawnRing('ring', at, {
-          color: white,
-          from: r * 0.08,
-          to: r * 1.16,
-          duration: 0.5,
-          delay: 0.42,
-          opacity: 0.82,
-          spin: 1.2,
-          fadeIn: 0.02,
-          fadeOut: 0.72,
-        });
-        this.spawnFlash(at.x, at.y + 0.35, at.z, white, 0.3, 1.5, 0.3, 'star', 1, 1, 0.85, 0, 0, 0.42);
-        for (let i = 0; i < 22; i++) {
-          const a = (i / 22) * TAU + rand(-0.04, 0.04);
-          const p = this.starP(
-            at.x + Math.cos(a) * r * 0.1,
-            at.y + 0.3,
-            at.z + Math.sin(a) * r * 0.1,
-            Math.cos(a) * rand(2.4, 5.5),
-            rand(0.2, 1.2),
-            Math.sin(a) * rand(2.4, 5.5),
-            rand(0.55, 0.95),
-            rand(0.08, 0.18),
-            0,
-            i % 5 === 0 ? white : water,
-            1.65,
-            2.4,
-            0.35,
-          );
-          if (p) p.delay = 0.42;
-        }
-        return;
-      }
-      default:
-        return;
-    }
+    MatterArts.tidalForm(this.matter, this.kit, clamp(Math.floor(index), 0, 10), at, facing, clamp(radius, 1.2, 18));
   }
 
   // ------------------------------------------------------- new effect internals
@@ -4592,86 +3807,14 @@ export class SpellVfx {
     const r = orb.radius;
     const charged = orb.charged;
     _v.set(x, y, z);
-    if (orb.kind === 'rasengan') Arts.rasenganImpact(this.kit, _v, r, charged);
-    else Arts.purpleImpact(this.kit, _v, r);
+    if (orb.kind === 'rasengan') MatterArts.galeBurst(this.matter, x, y, z, Math.max(0.8, r) * (charged ? 1.4 : 1), charged);
+    else MatterArts.voidCollapse(this.matter, x, y, z, r);
+    this.kit.distort(x, y, z, orb.kind === 'rasengan' && !charged ? 0.55 : 0.95);
 
     if (orb.kind === 'rasengan') {
       this.spawnFlash(x, y, z, AZURE, 0.9 + r * 0.3, 2.4 + r * 1.1, 0.24, 'star', 1, 1, 0.95);
-      this.spawnFlash(x, y, z, WARM_WHITE, 0.4 + r * 0.25, 1.5 + r * 0.7, 0.2, 'glow', 1, 1, 0.9);
-      this.spawnFlash(x, y, z, AZURE, 0.8 + r * 0.3, 2.2 + r * 1.0, 0.5, 'ring', 1.1, 1.1, 0.35);
-      this.spawnRing('ring', _v.set(x, y, z), {
-        color: AZURE,
-        from: 0.1 + r * 0.08,
-        to: 1.1 + r * 0.85,
-        duration: 0.5,
-        opacity: 0.85,
-        spin: 1.8,
-        fadeIn: 0.02,
-        fadeOut: 0.68,
-      });
-      this.spawnRing('rune', _v.set(x, y, z), {
-        color: charged ? WARM_WHITE : 0xbdf7ff,
-        from: 0.15,
-        to: 0.9 + r * 0.55,
-        duration: 0.62,
-        opacity: 0.55,
-        spin: -2.2,
-        delay: 0.04,
-        fadeIn: 0.03,
-        fadeOut: 0.65,
-      });
-      if (charged) {
-        this.spawnRing('ring', _v.set(x, y, z), {
-          color: WARM_WHITE,
-          from: 0.2,
-          to: 2.1 + r * 1.2,
-          duration: 0.7,
-          opacity: 0.55,
-          spin: -1.2,
-          delay: 0.06,
-          fadeIn: 0.03,
-          fadeOut: 0.7,
-        });
-      }
       this.streakBurst(_v.set(x, y, z), AZURE, 1.1 + r * 0.18, charged ? 12 : 8);
     } else {
-      this.spawnRing('ring', _v.set(x, y, z), {
-        color: 0x8a4dff,
-        from: r * 2.6,
-        to: r * 0.18,
-        duration: 0.42,
-        opacity: 0.95,
-        spin: 2.2,
-        fadeIn: 0.02,
-        fadeOut: 0.5,
-      });
-      this.spawnRing('ring', _v.set(x, y, z), {
-        color: 0xc76bff,
-        from: r * 0.1,
-        to: r * 2.2,
-        duration: 0.72,
-        opacity: 0.68,
-        spin: -1.5,
-        delay: 0.06,
-        fadeIn: 0.04,
-        fadeOut: 0.7,
-      });
-      this.spawnRing('rune', _v.set(x, y, z), {
-        color: ROSE,
-        from: r * 0.4,
-        to: r * 1.8,
-        duration: 0.8,
-        opacity: 0.55,
-        spin: 0.8,
-        delay: 0.03,
-        fadeIn: 0.04,
-        fadeOut: 0.68,
-      });
-      this.spawnFlash(x, y, z, 0xb96bff, r * 1.2, r * 4.4, 0.6, 'star', 1, 1, 0.95);
-      this.spawnFlash(x, y, z, WARM_WHITE, r * 0.4, r * 1.6, 0.28, 'glow', 1, 1, 0.85);
-      this.spawnFlash(x, y, z, 0x6f2bff, r * 1.0, r * 3.6, 0.9, 'glow', 1, 1, 0.36);
-      this.spawnFlash(x, y, z, ROSE, r * 0.6, r * 2.0, 0.5, 'glow', 1.1, 1.1, 0.28);
-      this.spawnFlash(x, y, z, AZURE, r * 0.6, r * 2.0, 0.5, 'glow', 1.1, 1.1, 0.28);
       this.streakBurst(_v.set(x, y, z), 0xa24dff, 1.6, 14);
       for (let i = 0; i < 28; i++) {
         const a = Math.random() * TAU;
@@ -5842,77 +4985,16 @@ export class SpellVfx {
         m.group.position.set(x, y, z);
         const pulse = 1 + 0.06 * Math.sin(m.t * 43);
         m.core.scale.setScalar(m.coreScale * pulse);
-        m.glow.scale.setScalar(m.coreScale * 2.4 * pulse);
+        m.glow.scale.setScalar(m.coreScale * 1.1 * pulse);
         m.coreMat.rotation = m.t * 1.5;
 
+        // A burning stone: flame streams off it, embers fall out of the tail.
         m.emit += dt;
-        if (m.emit > 0.01) {
-          m.emit = 0;
-          const trailHex = Math.random() < 0.32 ? WARM_WHITE : Math.random() < 0.4 ? m.alt : m.base;
-          this.starP(
-            x + rand(-0.22, 0.22),
-            y + rand(-0.22, 0.22),
-            z + rand(-0.22, 0.22),
-            rand(-0.6, 0.6),
-            rand(-0.2, 0.8),
-            rand(-0.6, 0.6),
-            rand(0.35, 0.8),
-            rand(0.26, 0.52),
-            0,
-            trailHex,
-            rand(1.9, 2.5),
-            0.3,
-            0.6,
-          );
-          this.sparkP(
-            x + rand(-0.3, 0.3),
-            y + rand(-0.3, 0.3),
-            z + rand(-0.3, 0.3),
-            rand(-0.4, 0.4),
-            rand(-0.1, 0.6),
-            rand(-0.4, 0.4),
-            rand(0.3, 0.7),
-            rand(0.4, 0.7),
-            0,
-            trailHex,
-            rand(0.8, 1.2),
-            0.2,
-            0.5,
-          );
+        while (m.emit > 0.012) {
+          m.emit -= 0.012;
+          this.matter.fireTrail(x, y, z, 0.9 + m.radius * 0.22);
+          this.sparkP(x + rand(-0.3, 0.3), y + rand(-0.3, 0.3), z + rand(-0.3, 0.3), rand(-1.4, 1.4), rand(-0.5, 2.4), rand(-1.4, 1.4), rand(0.5, 1.1), rand(0.05, 0.13), 0, Math.random() < 0.5 ? m.base : EMBER, rand(1.6, 2.4), 0.5, 0.8);
         }
-        m.smoke += dt;
-        if (m.smoke > 0.045) {
-          m.smoke = 0;
-          this.smokeP(
-            x + rand(-0.3, 0.3),
-            y + rand(-0.3, 0.3),
-            z + rand(-0.3, 0.3),
-            rand(-0.5, 0.5),
-            rand(0.1, 0.9),
-            rand(-0.5, 0.5),
-            rand(1.0, 1.9),
-            rand(0.7, 1.3),
-            rand(2.0, 3.6),
-            Math.random() < 0.25 ? 0x49322c : ASH,
-            rand(0.16, 0.24),
-          );
-          this.sparkP(
-            x + rand(-0.4, 0.4),
-            y + rand(-0.4, 0.4),
-            z + rand(-0.4, 0.4),
-            rand(-0.8, 0.8),
-            rand(-0.2, 1.0),
-            rand(-0.8, 0.8),
-            rand(0.5, 1.1),
-            rand(0.06, 0.16),
-            0,
-            Math.random() < 0.5 ? m.base : EMBER,
-            rand(1.4, 2.2),
-            0.5,
-            0.8,
-          );
-        }
-
         if (u >= 1) {
           m.impacted = true;
           m.impactAt = m.t;
@@ -5933,82 +5015,7 @@ export class SpellVfx {
     const z = m.targetZ;
     const r = m.radius;
     const alt = m.alt;
-    Arts.starfallImpact(this.kit, _v.set(x, y, z), r);
-
-    this.spawnFlash(x, y + 0.5, z, m.base, 1.6, 5.5 + r * 0.6, 0.55, 'star', 1, 1, 0.95);
-    this.spawnFlash(x, y + 0.7, z, WARM_WHITE, 1.0, 3.6, 0.3, 'glow', 1, 1, 0.85);
-    this.spawnFlash(x, y + 0.8, z, m.base, 1.0 + r * 0.3, 2.4 + r * 0.55, 0.7, 'glow', 1.15, 1.15, 0.32);
-    _v.set(x, y, z);
-    this.spawnRing('rune', _v, {
-      color: m.base,
-      from: 0.4,
-      to: r * 1.25,
-      duration: 1.3,
-      opacity: 0.9,
-      spin: 0.8,
-      fadeIn: 0.04,
-      fadeOut: 0.6,
-    });
-    this.spawnRing('ring', _v, {
-      color: alt,
-      from: 0.15,
-      to: r * 1.7,
-      duration: 0.8,
-      opacity: 0.8,
-      fadeIn: 0.02,
-      fadeOut: 0.65,
-    });
-    this.spawnRing('ring', _v, {
-      color: m.base,
-      from: 0.2,
-      to: r * 2.1,
-      duration: 1.1,
-      opacity: 0.4,
-      delay: 0.1,
-      fadeIn: 0.03,
-      fadeOut: 0.7,
-    });
-    this.spawnRing('scorch', _v, {
-      color: 0xffffff,
-      from: r * 0.55,
-      to: r * 1.15,
-      duration: 2.6,
-      opacity: 0.55,
-      fadeIn: 0.02,
-      fadeOut: 0.7,
-      lift: 0.014,
-    });
-    this.runeP(x, y + 0.9, z, 0, 0.5, 0, 0.7, 1.5, m.base, 2.1, rand(-1, 1));
-
-    const shardBase = m.base === EMBER ? EMBER_BODY : m.base;
-    const shardAlt = m.alt === SOLAR ? SOLAR_BODY : m.alt;
-    const shardCount = clamp(Math.round(22 + r * 2), 24, 48);
-    for (let i = 0; i < shardCount; i++) {
-      const sh = this.shardField.acquire();
-      if (!sh) break;
-      const a = Math.random() * TAU;
-      const rr = rand(0, r * 0.4);
-      sh.x = x + Math.cos(a) * rr;
-      sh.y = y + 0.1;
-      sh.z = z + Math.sin(a) * rr;
-      const sp = rand(3, 9) * (0.7 + r * 0.06);
-      sh.vx = Math.cos(a) * sp;
-      sh.vz = Math.sin(a) * sp;
-      sh.vy = rand(4, 11);
-      sh.life = rand(1.2, 2.1);
-      sh.maxLife = sh.life;
-      sh.delay = rand(0, 0.1);
-      sh.size = rand(0.4, 0.85) * (0.7 + r * 0.06);
-      sh.gravity = 11;
-      sh.drag = 0.35;
-      sh.sx = rand(-11, 11);
-      sh.sy = rand(-11, 11);
-      sh.sz = rand(-11, 11);
-      this.setBrightColor(_col, i % 5 === 0 ? WARM_WHITE : i % 3 === 0 ? shardAlt : shardBase, 0.85);
-      sh.cr = _col.r;
-      sh.cg = _col.g;
-      sh.cb = _col.b;
-    }
+    MatterArts.starfallLand(this.matter, this.kit, x, y, z, r);
 
     for (let i = 0; i < 110; i++) {
       const a = Math.random() * TAU;
@@ -6030,22 +5037,6 @@ export class SpellVfx {
       );
     }
 
-    for (let i = 0; i < 26; i++) {
-      const a = Math.random() * TAU;
-      this.smokeP(
-        x + Math.cos(a) * rand(0.2, r * 0.7),
-        y + rand(0.2, 1.4),
-        z + Math.sin(a) * rand(0.2, r * 0.7),
-        Math.cos(a) * rand(0.4, 2.2),
-        rand(0.7, 2.0),
-        Math.sin(a) * rand(0.4, 2.2),
-        rand(1.6, 3.0),
-        rand(0.7, 1.4),
-        rand(2.2, 4.0),
-        i % 4 === 0 ? 0x3f2a24 : ASH,
-        rand(0.12, 0.22),
-      );
-    }
   }
 
   // ---------------------------------------------------------------- pillars

@@ -106,8 +106,8 @@ export class TerrainMaterial {
       uLayerScale: { value: LAYER_SCALE.slice() },
       uLayerMean: { value: new Array<number>(LAYER_COUNT).fill(0.5) },
       uChroma: { value: 0 },
-      uDetail: { value: 0.92 },
-      uNormalStrength: { value: 1.05 },
+      uDetail: { value: 0.72 },
+      uNormalStrength: { value: 0.8 },
       uFacet: { value: 0.0 },
       uMask: { value: fields.mask.texture },
       uMaskT: { value: fields.mask.transform },
@@ -263,9 +263,9 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   vec4 tPaint = texture(uPaint, (xz - uPaintT.xy) * uPaintT.zw);
   // Paint sits on real stone: the rock layer breaks up the flat colour.
   if (tPaint.a > 0.004) {
-    vec3 stone = tLayer(tPaint.rgb, 3, xz * 1.7, tPaint.a);
-    stone = tLayer(stone, 4, xz, tPaint.a * 0.5);
-    stone *= 0.86 + 0.26 * tFbm3(xz * 0.21 + 4.0);
+    vec3 stone = tLayer(tPaint.rgb, 3, xz * 1.35, tPaint.a);
+    stone = mix(stone, vec3(dot(stone, vec3(0.299, 0.587, 0.114))) * vec3(1.06, 0.98, 0.86), 0.35);
+    stone *= 0.84 + 0.3 * tFbm3(xz * 0.21 + 4.0);
     stone = mix(stone, uSoil * 0.8, smoothstep(0.6, 0.86, tFbm3(xz * 0.4 - 7.0)) * 0.3);
     col = mix(col, stone, tPaint.a);
   }
@@ -350,7 +350,7 @@ ${GROUND_COLOR}
    * average luminance so detail modulates around 1; `chroma` lets a little of
    * the photo's own colour through.
    */
-  setLayers(albedo: THREE.Texture, normal: THREE.Texture, means: number[], chroma = 0.42, owned = false): void {
+  setLayers(albedo: THREE.Texture, normal: THREE.Texture, means: number[], chroma = 0.3, owned = false): void {
     this.layersOwned = owned;
     this.layerAlbedo = albedo;
     this.layerNormal = normal;

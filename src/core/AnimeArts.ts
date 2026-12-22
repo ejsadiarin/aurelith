@@ -7,7 +7,8 @@ import { LOCOMOTION } from '../game/Locomotion';
 import { SPELLS } from '../game/content';
 import type { SpellId } from '../game/types';
 import { Afterimages } from '../visuals/Afterimages';
-import { fresnelShell, tickMaterial } from '../visuals/vfx/kit/materials';
+import { sunSurface, tickMaterial } from '../visuals/vfx/kit/materials';
+import { cannonTorrent, dawnbringerLand } from '../visuals/vfx/arts/matterArts';
 import { ActionVerbs } from './ActionVerbs';
 
 /**
@@ -54,6 +55,10 @@ export interface CannonState {
   fx: number;
   burn: number;
   perTick: number;
+  /** Where it is melting now, and how often it has bitten there. */
+  biteX: number;
+  biteZ: number;
+  bites: number;
   first: boolean;
 }
 
@@ -440,7 +445,7 @@ export class AnimeArts extends ActionVerbs {
     const yaw = Math.atan2(aim.x - this.playerPos.x, aim.z - this.playerPos.z);
     const dist = THREE.MathUtils.clamp(Math.hypot(aim.x - this.playerPos.x, aim.z - this.playerPos.z), 10, 46);
     const total = pilgrim.stats.spellPower * (3.05 + 1.5 * ratio);
-    this.cannon = { t: 0, duration: 3, yaw, dist, ratio, tick: 0, carve: 0, fx: 0, burn: 0, perTick: total / 20, first: true };
+    this.cannon = { t: 0, duration: 3, yaw, dist, ratio, tick: 0, carve: 0, fx: 0, burn: 0, perTick: total / 20, first: true, biteX: Infinity, biteZ: Infinity, bites: 0 };
     this.playerFacing = yaw;
     if (ratio >= 0.98) this.feedback?.impact('cataclysm', this.playerPos);
     else this.impactFrame('heavy', '#ffe08a');
@@ -483,24 +488,11 @@ export class AnimeArts extends ActionVerbs {
     const px = this.playerPos.x + Math.sin(c.yaw) * c.dist;
     const pz = this.playerPos.z + Math.cos(c.yaw) * c.dist;
     const hit = _b.set(px, this.world.heightAt(px, pz) + 0.2, pz);
-    const dx = hit.x - from.x;
-    const dy = hit.y - from.y;
-    const dz = hit.z - from.z;
-    const len = Math.hypot(dx, dy, dz);
-    const pitch = Math.asin(THREE.MathUtils.clamp(-dy / Math.max(0.01, len), -1, 1));
     const kit = this.vfx.kit;
     c.fx -= dt;
     if (c.fx <= 0) {
       c.fx = 0.045;
-      const w = 0.9 + c.ratio * 0.9;
-      kit.spawn('beam', { x: from.x, y: from.y, z: from.z, yaw: c.yaw, pitch, from: [w, w, len], to: [w * 1.15, w * 1.15, len], duration: 0.1, erode: 0.6, ...SUN, intensity: 2.4 });
-      kit.spawn('beam', { x: from.x, y: from.y, z: from.z, yaw: c.yaw, pitch, from: [w * 0.35, w * 0.35, len], to: [w * 0.4, w * 0.4, len], duration: 0.08, erode: 0.5, core: 0xffffff, mid: 0xffffff, edge: SUN.mid, intensity: 3 });
-    }
-    c.burn -= dt;
-    if (c.burn <= 0) {
-      c.burn = 0.12;
-      kit.spawn('plume', { x: hit.x, y: hit.y - 0.2, z: hit.z, yaw: Math.random() * Math.PI * 2, from: [1.6, 0.3, 1.6], to: [2, 2.6 + c.ratio * 1.6, 2], duration: 0.5, erode: 0.3, core: 0xfff3c0, mid: 0xff9a3a, edge: 0xc2381a, intensity: 2.2 });
-      kit.spawn('ring', { x: hit.x, y: hit.y, z: hit.z, from: 0.5, to: 2.6, duration: 0.3, erode: 0.3, ...SUN, intensity: 2 });
+      cannonTorrent(this.vfx.matter, kit, from, hit, c.ratio);
     }
     // Damage ticks along the beam; the touch point melts a trench.
     c.tick -= dt;
@@ -516,10 +508,16 @@ export class AnimeArts extends ActionVerbs {
       this.shake(0.06, 0.12);
     }
     c.carve -= dt;
-    if (c.carve <= 0) {
+    // Three bites melt a spot down; more would only pile its rim higher.
+    if (Math.hypot(hit.x - c.biteX, hit.z - c.biteZ) > 1.1) {
+      c.biteX = hit.x;
+      c.biteZ = hit.z;
+      c.bites = 0;
+    }
+    if (c.carve <= 0 && c.bites < 3) {
       c.carve = 0.22;
+      c.bites++;
       this.world.damageDestruction(hit, 1.8, c.perTick, { color: 0xff7a2a, craterRadius: 1.6 + c.ratio * 0.6, craterDepth: 0.9 + c.ratio * 0.5, spare: this.footing() });
-      kit.spawn('crack', { x: hit.x, y: hit.y - 0.15, z: hit.z, yaw: Math.random() * Math.PI * 2, from: 2.6, to: 2.8, duration: 2.4, erode: 0.2, core: 0xfff0b0, mid: 0xff7a2a, edge: 0x8a1a08, intensity: 2.3 });
     }
   }
 
@@ -549,7 +547,7 @@ export class AnimeArts extends ActionVerbs {
   private ensureSphere(): THREE.Mesh {
     if (!this.sphereMesh) {
       const geometry = new THREE.SphereGeometry(1, 40, 24);
-      const material = fresnelShell({ core: 0xffffff, mid: 0xfff0c2, edge: 0xffb347, intensity: 2.2, power: 1.6, fill: 0.85 });
+      const material = sunSurface();
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = false;
       mesh.visible = false;
@@ -577,9 +575,13 @@ export class AnimeArts extends ActionVerbs {
     mesh.position.y += Math.sin(u * Math.PI) * 3;
     mesh.rotation.y += dt * 0.8;
     if (this.sphereMat) tickMaterial(this.sphereMat, this.elapsed);
-    if (Math.random() < dt * 14) {
-      this.vfx.kit.spawn('orb', { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, from: s.radius * 0.9, to: s.radius * 1.25, duration: 0.3, erode: 0.4, ...DAWN, intensity: 1.4, opacity: 0.6 });
+    const { x, y, z } = mesh.position;
+    for (let n = dt * 60; n > Math.random(); n--) {
+      const a = Math.random() * Math.PI * 2;
+      const r = s.radius * 0.72;
+      this.vfx.matter.fireTrail(x + Math.cos(a) * r, y + (Math.random() - 0.5) * r * 1.6, z + Math.sin(a) * r, s.radius * 0.75, 'sun');
     }
+    this.vfx.matter.light(x, y - s.radius * 0.6, z, 0xffb866, 9 * s.radius, s.radius * 6, 0.12);
     if (u < 1) return;
     this.sphere = null;
     mesh.visible = false;
@@ -611,17 +613,7 @@ export class AnimeArts extends ActionVerbs {
     this.world.debrisStorm(center.x, center.z, blast, 32);
     const kit = this.vfx.kit;
     const y = center.y;
-    kit.spawn('disc', { x: center.x, y: y + 0.4, z: center.z, from: blast * 0.8, to: blast * 2.4, duration: 0.2, erode: 0.1, core: 0xffffff, mid: 0xffffff, edge: DAWN.mid, intensity: 2.6 });
-    kit.spawn('dome', { x: center.x, y, z: center.z, from: blast * 0.3, to: blast * 1.3, duration: 1.1, erode: 0.25, ...DAWN, intensity: 1.4 });
-    kit.spawn('ring', { x: center.x, y: y + 0.2, z: center.z, from: blast * 0.4, to: blast * 2.2, duration: 0.9, erode: 0.35, ...DAWN, intensity: 2.2 });
-    kit.spawn('ring', { x: center.x, y: y + 0.15, z: center.z, from: blast * 0.2, to: blast * 1.4, duration: 0.6, delay: 0.1, erode: 0.3, core: 0xffffff, mid: 0xffffff, edge: DAWN.mid, intensity: 2.4 });
-    kit.spawn('crack', { x: center.x, y: y + 0.05, z: center.z, yaw: Math.random() * Math.PI * 2, from: blast * 2.2, to: blast * 2.4, duration: 3.6, erode: 0.15, ...DAWN, intensity: 2.4 });
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + Math.random() * 0.6;
-      const r = blast * (0.25 + Math.random() * 0.4);
-      kit.spawn('plume', { x: center.x + Math.sin(a) * r, y, z: center.z + Math.cos(a) * r, yaw: Math.random() * Math.PI * 2, from: [blast * 0.3, 0.3, blast * 0.3], to: [blast * 0.36, blast * (0.9 + Math.random() * 0.5), blast * 0.36], duration: 1.2, delay: i * 0.05, erode: 0.3, ...DAWN, intensity: 2.2 });
-    }
-    kit.distort(center.x, y + 1, center.z, 1);
+    dawnbringerLand(this.vfx.matter, kit, center.x, y, center.z, blast);
     this.feedback?.impact('cataclysm', center);
     if (hits === 0) this.audio.cue('dawnbringer', { at: center, part: 'impact' });
     this.shake(0.95, 1.1);

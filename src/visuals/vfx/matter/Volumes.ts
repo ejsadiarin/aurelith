@@ -200,6 +200,8 @@ const FRAG = /* glsl */ `
     float col = mod(frame, ${SHEET_COLS}.0);
     float row = floor(frame / ${SHEET_COLS}.0);
     vec2 inner = clamp(vUv, 0.004, 0.996);
+    // The jet's simulation box is wide and low: it fills the lower part of its cell.
+    if (vFrame.x > 2.5) inner.y *= 0.45;
     return vec3((col + inner.x) / ${SHEET_COLS}.0, 1.0 - (row + 1.0 - inner.y) / ${(SHEET_FRAMES / SHEET_COLS).toFixed(1)}, vFrame.x);
   }
   vec3 ramp(float heat, int id) {
