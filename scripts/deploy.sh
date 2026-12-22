@@ -17,8 +17,8 @@ for nvm_dir in "${NVM_DIR:-}" "$HOME/.config/nvm" "$HOME/.nvm"; do
   fi
 done
 
-# This machine's own tailnet address: tailscale in Linux, else the Windows
-# client when running under WSL (the laptop "absolute"). Under WSL's NAT
+# This machine's own tailnet address: tailscale in Linux (native on orion), else
+# the Windows client when running under WSL (the Windows box "absolute"). Under WSL's NAT
 # networking the servers listen inside WSL only, so that address does not
 # reach them from other devices; the tailnet deploy is sirius
 # (scripts/deploy-sirius.sh, docs/DEPLOY.md). No fallback address: 127.0.0.1.

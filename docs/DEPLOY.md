@@ -4,7 +4,8 @@ AURELITH is a static web app. The server only sends files (HTML, JS, WASM, model
 
 | Where | What | How |
 | --- | --- | --- |
-| **absolute**: the laptop, Windows + WSL (dev box), `100.93.180.107` | `:4180` production preview, `:5173` Vite dev (HMR), reachable inside WSL only | `scripts/deploy.sh all` (native Node, no container) |
+| **orion**: the laptop, Fedora 44, native Linux (dev box), `100.119.212.55` | `:4180` production preview, `:5173` Vite dev (HMR), reachable over the tailnet | `scripts/deploy.sh all` (native Node, no container) |
+| **absolute**: the Windows box, WSL2 (dev box), `100.93.180.107` | `:4180` production preview, `:5173` Vite dev (HMR), reachable inside WSL only | `scripts/deploy.sh all` (native Node, no container) |
 | **sirius**, `100.94.168.122` | `:4180` production | `scripts/deploy-sirius.sh` (Docker: nginx serving `dist/`) |
 
 The homelab server (`100.117.44.99`) is a separate machine and not an AURELITH host: don't deploy there.
@@ -35,8 +36,9 @@ Settings (environment variables): `SIRIUS_SSH` (default `ejs@sirius`), `SIRIUS_U
 
 The pull is `--ff-only`. If someone edits the checkout on a server, the deploy stops instead of discarding the edits.
 
-## Why a container on sirius, not on the laptop
+## Why a container on sirius, not on the dev boxes
 
 - **sirius:** nginx in a container is a real production server: compression, cache headers, a health check and restart on reboot. `vite preview` is meant for local checks, and Docker was already installed there.
-- **Laptop:** it keeps the native `vite preview` and dev server, because the agent's test harness drives them and HMR needs the dev server.
-- Under WSL's default NAT networking, the laptop's servers answer only inside WSL; its tailnet address (`100.93.180.107`) doesn't forward to them. To play the dev server from another device, switch WSL to mirrored networking (`networkingMode=mirrored` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`) or add a Windows `netsh interface portproxy` rule.
+- **Dev boxes (orion, absolute):** they keep the native `vite preview` and dev server, because the agent's test harness drives them and HMR needs the dev server.
+- **orion** is native Linux: its servers listen on every interface and Fedora's firewalld allows ports 1025–65535, so other tailnet devices can play `http://100.119.212.55:4180` (preview) or `:5173` (dev, HMR) directly.
+- **absolute:** under WSL's default NAT networking, its servers answer only inside WSL; its tailnet address (`100.93.180.107`) doesn't forward to them. To play the dev server from another device, switch WSL to mirrored networking (`networkingMode=mirrored` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`) or add a Windows `netsh interface portproxy` rule.

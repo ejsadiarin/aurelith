@@ -1,5 +1,9 @@
 # Handoff — 2026-12-05 (server → laptop)
 
+> **Historical snapshot.** The machines, deploy targets and GPU notes below are out of date: the server named here
+> (`100.117.44.99`, homelab) is no longer an AURELITH host, production is sirius, and the dev boxes are orion (native
+> Fedora) and absolute (Windows + WSL2). Use `AGENTS.md` → "Environment: check it first" and `docs/DEPLOY.md`.
+
 Checkpoint for a fresh agent session. Read `AGENTS.md` (`CLAUDE.md` is a symlink to it) first, then this.
 
 ## State at handoff

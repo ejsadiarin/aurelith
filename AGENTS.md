@@ -14,17 +14,41 @@ and walk beneath the Crownless Arch.
 - `npm run gates` — build + unit tests + smoke + only the checks the change touches (diff vs the upstream branch, uncommitted and untracked
   files included), on one shared preview, fastest first, stopping at the first failure. `-- --all` runs every check, `-- --dry-run`
   prints the selection and why, `-- --only arts,combat`, `-- --keep-going`. Map: `scripts/lib/gateMap.ts`; logs: `.logs/gates/`.
-- `npm run test` — Vitest unit tests (arrives in #2).
-- `npm run smoke` — headless Playwright smoke test (arrives in #2).
-- `npm run shot -- <name>` — deterministic screenshot via the debug API (arrives in #2).
-- `npm run deploy` — build and restart production on port 4180.
+- `npm run env:check` — which machine this is (native Linux or WSL), Node, GPU, tailnet address, the Chromium route the
+  harness will take and the WebGL renderer it actually gets. **Run it first in every session** (see Environment below).
+- `npm run test` — Vitest unit tests.
+- `npm run smoke` — headless Playwright smoke test.
+- `npm run shot -- <name>` — deterministic screenshot via the debug API.
+- `npm run deploy` — build and restart production on port 4180 on this machine (`scripts/deploy.sh prod`).
+
+## Environment: check it first
+
+The owner switches between two dev machines and the repo behaves differently on each. Before building, testing or
+deploying, run `npm run env:check` (or read `uname -r` / `/proc/version`: `microsoft` means WSL) and follow the row for
+the machine you are on. Don't assume the machine from an earlier session or from a handoff note.
+
+| Machine | Kind | GPU route (`launchChromium`, `scripts/lib/harness.ts`) | Dev servers from other devices |
+| --- | --- | --- | --- |
+| **orion**: the laptop, Fedora 44 KDE, native Linux, RTX 4060 Laptop (proprietary NVIDIA driver, RPM Fusion), `100.119.212.55` | `linux` | headless Chromium on ANGLE GL-EGL, on the GPU, vsync and frame cap off. No windows pop up, so checks don't steal the owner's focus. perf:tour ≈ 145–185 fps at 1440×900 | reachable: `http://100.119.212.55:4180` / `:5173` (firewalld opens 1025–65535) |
+| **absolute**: the Windows box, WSL2 + WSLg, `100.93.180.107` | `wsl` | headed WSLg window (`--use-angle=gl`, `GALLIUM_DRIVER=d3d12` → host GPU), vsync off; WSLg caps a 1440×900 window near 20 fps when vsync'd, so fps is relative. Headless renders in SwiftShader here | inside WSL only (NAT); other devices use sirius |
+| **sirius**, `100.94.168.122` | server | none: Docker nginx serves `dist/` | production, <http://100.94.168.122:4180/> |
+| **homelab**, `100.117.44.99` | — | not an AURELITH host: don't build, test or deploy there | — |
+
+- If `env:check` prints `webgl … SOFTWARE` on orion, the GPU route broke (driver update mid-session, missing render
+  node): fix that before trusting any fps number. Overrides: `AURELITH_GPU=wslg|headless|software`,
+  `AURELITH_HEADED=1|0`, `AURELITH_CHROMIUM_ARGS`.
+- orion: Node is the system `/usr/bin/node` (22). The owner's `.zshrc` lazy-loads nvm, which has no versions installed,
+  so in an agent shell `node`/`npm`/`npx` can recurse ("maximum nested function level"): call `/usr/bin/node`,
+  `/usr/bin/npm`, `./node_modules/.bin/<tool>` instead. After switching machines run `npm ci`, and
+  `./node_modules/.bin/playwright install chromium` when Playwright reports a missing browser.
+- orion has Blender available from Fedora's repos (`sudo dnf install blender`; the owner installs system packages).
 
 ## Module map
 
 | Path | Responsibility |
 | --- | --- |
 | `src/main.ts` | boot, fonts, URL flags, failure screen |
-| `src/core/Game.ts` | composition root: update order, run lifecycle, panels, debug API (<700 lines) |
+| `src/core/Game.ts` | composition root: update order, run lifecycle, panels, debug API (target < 700 lines; 720 today) |
 | `src/core/GameBase.ts` | shared state, construction, save, perf and debug primitives |
 | `src/core/CameraDirector.ts` | follow/title/intro/victory camera, FOV/roll kicks, trauma shake |
 | `src/core/PlayerController.ts` | locomotion input/collision, facing, jump, dash, body lean, flight integration |
@@ -113,13 +137,13 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
    paths trigger). Run `npm run gates -- --all` once per wave and before a release. When adding a check, add it to
    `scripts/lib/gateMap.ts` with the paths that trigger it.
    - `npm run build`: typecheck plus production build, zero TS errors.
-   - `npm run test`: unit tests (Vitest). Only applies once #2 has landed.
-   - `npm run smoke`: headless Playwright smoke test. Only applies once #2 has landed. It must report no console errors, and the game must reach `mode === 'playing'`.
-   - Measure, don't assume, that FPS didn't regress. Use the perf HUD from #2 (`?debug=1`). Budget: ≥ 60 fps at 1440×900 on the host GPU and ≥ 30 fps on a laptop iGPU. Note before/after numbers in the issue comment.
+   - `npm run test`: unit tests (Vitest).
+   - `npm run smoke`: headless Playwright smoke test. It must report no console errors, and the game must reach `mode === 'playing'`.
+   - Measure, don't assume, that FPS didn't regress. Use the perf HUD (`?debug=1`) or `npm run perf:tour`, and say which machine measured it (fps differs a lot between orion and WSLg). Budget: ≥ 60 fps at 1440×900 on the host GPU and ≥ 30 fps on a laptop iGPU. Note before/after numbers in the issue comment.
 3. **Visual verification.** Capture screenshots or a short clip with the Playwright scripts in `scripts/` (from #2). Commit them to `docs/shots/<issue-number>/` only if they are small (<300 KB each, JPEG/WebP). Always describe what you verified in the closing comment.
 4. **Redeploy** (the owner plays from other devices). See `docs/DEPLOY.md`:
    - **Tailnet production on sirius**: `git push origin main`, then `scripts/deploy-sirius.sh`. It pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.94.168.122:4180/` for the game. Don't deploy to the homelab server (`100.117.44.99`): it isn't an AURELITH host.
-   - **Laptop (this dev box, WSL)**: `scripts/deploy.sh all` restarts the local preview (:4180, restart after every build: preview caches the file list) and Vite dev (:5173, HMR). Under WSL's NAT networking these are reachable from this machine only; verify with `curl -sf http://127.0.0.1:4180/ | grep -q AURELITH` and the same for :5173.
+   - **The dev machine you're on** (orion or absolute; see Environment): `scripts/deploy.sh all` restarts the local preview (:4180, restart after every build: preview caches the file list) and Vite dev (:5173, HMR). Verify with `curl -sf http://127.0.0.1:4180/ | grep -q AURELITH` and the same for :5173. On orion other tailnet devices can play them directly; on absolute (WSL NAT) only that machine can.
 5. **Close-out comment** on the issue covering:
    - what changed, with key files
    - how it was verified (gate output and fps numbers)
@@ -147,11 +171,12 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
 
 ## Deployment
 
-Two machines (details in `docs/DEPLOY.md`). The homelab server (`100.117.44.99`) is not a deploy target.
+Three machines (details in `docs/DEPLOY.md`). The homelab server (`100.117.44.99`) is not a deploy target.
 
 | Machine | Tailnet | What runs | Command |
 | --- | --- | --- | --- |
-| **absolute**: the laptop, Windows + WSL (this dev box) | `100.93.180.107` | local preview :4180 + Vite dev :5173, inside WSL only | `scripts/deploy.sh <prod\|dev\|all\|status>` |
+| **orion**: the laptop, Fedora 44, native Linux | `100.119.212.55` | local preview :4180 + Vite dev :5173, reachable over the tailnet | `scripts/deploy.sh <prod\|dev\|all\|status>` |
+| **absolute**: the Windows box, WSL2 | `100.93.180.107` | local preview :4180 + Vite dev :5173, inside WSL only | `scripts/deploy.sh <prod\|dev\|all\|status>` |
 | **sirius** | `100.94.168.122` | Docker `aurelith` on :4180 | `scripts/deploy-sirius.sh [deploy\|status\|logs]` |
 
 `scripts/deploy.sh` is idempotent: it kills only the listener on the target port, rebuilds production,
@@ -180,9 +205,10 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 
 - Unit tests: `npm run test` (Vitest, `tests/`).
 - Headless smoke: `npm run smoke`. Boots a production preview, enters the sandbox,
-  casts all 13 spells + 11 Tidal forms via the debug API, asserts no console errors, checks
+  casts all 18 arts (`SPELLS` in `scripts/smoke.ts`) + 11 Tidal forms via the debug API, asserts no console errors, checks
   `mode === 'playing'`, and checks that a production build **without** `?debug=1` does not expose
-  `window.__aurelith`. `SMOKE_URL=http://100.94.168.122:4180 npm run smoke` tests the sirius deploy.
+  `window.__aurelith`. Software GL by default; `SMOKE_GPU=1` (what `gates` uses) takes the machine's GPU route.
+  `SMOKE_URL=http://100.94.168.122:4180 npm run smoke` tests the sirius deploy.
 - Screenshots: `npm run shot -- hud-default -- --frames 30` → `docs/shots/hud-default.jpg`.
   Options: `--url`, `--setup "<js>"`, `--frames`, `--size 1280x720`, `--out`, `--query`.
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
@@ -205,10 +231,11 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   and edits surviving save + reload (a new journey clears them). `tests/terrainV2.test.ts` covers heights and edits.
   Splat textures: `npm run assets:terrain` (ambientCG sources in `.cache/assets-src/terrain/`). Settings → Graphics →
   Faceted terrain. `__aurelith.terrain.{stats,carve,sample,facets,edits,prepare,heightAt}`.
-- Perf (#35): `npm run perf:tour` (headed GPU, 1440×900, production preview): fps / p50 / p95 / draw calls at the start,
+- Perf (#35): `npm run perf:tour` (GPU route: headless on orion, headed WSLg on absolute; 1440×900, production preview): fps / p50 / p95 / draw calls at the start,
   the three shrines, the ESE pass, the outer lands and the veil; `PERF_CRATERS=200` repeats it after a crater field,
-  `PERF_URL` tours a deploy. The WSLg route disables vsync, so p95 shows ANGLE queue back-pressure (a ~50 ms frame
-  every ~13) when uncapped; judge hitches with `graphics.fpsCap` 60. Headed: don't run while the owner is playing.
+  `PERF_URL` tours a deploy. Both GPU routes disable vsync, so fps is uncapped throughput; on WSLg p95 shows ANGLE queue
+  back-pressure (a ~50 ms frame every ~13). Judge hitches with `graphics.fpsCap` 60. On absolute the window is headed:
+  don't run it while the owner is playing. orion baseline (2026-12-22): 145–185 fps, p95 ≤ 7.6 ms, 279–651 draws.
 - Slicing (#21): `npm run slice:check` (production preview, GPU): one 87 m Cleave in the Training Grounds slices
   3 trees, the mountain-slab test block, 4 pillars and a hut (anchored stumps, tops slide off), re-slicing to
   generation 4, Reset world restores; in the valley a Cleave through 15 grove trees (no slice > 12 ms; impact frame ≤ 100 ms, #40)
@@ -326,7 +353,8 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   `navigator.keyboard.lock()` on the title click and F9, right-click cancelled on canvas/HUD/panel, Ctrl+S/D/F/P,
   F5, Alt+←, Backspace, Tab cancelled in play, text inputs and the settings sheet untouched, `Ctrl+Q` chord
   casts. Bindings accept `Ctrl+`/`Alt+` chords (`Ctrl+Digit1`). Harness pages accept "Leave site?" prompts.
-  Headed WSLg windows take focus: set `AURELITH_GPU=headless` while the owner is using the machine.
+  On absolute, headed WSLg windows take focus: set `AURELITH_GPU=headless` while the owner is using the machine (orion is
+  headless already).
 - Caster footing (#66): `npm run footing:check` (production preview, GPU, Training Grounds): Hollow Purple on open ground digs its
   trench ahead but not under the feet; from the slab top it bores the rock ahead and the hero keeps standing on rock; charged
   Rasengan / Zoltraak / Moonfang aimed just in front leave the footing untouched. Projectiles, beams and slashes pass
