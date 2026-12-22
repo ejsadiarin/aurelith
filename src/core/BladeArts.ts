@@ -668,9 +668,8 @@ export class BladeArts extends UltimateArts {
       const x = s.x + ux * d1;
       const z = s.z + uz * d1;
       sunderBreak(this.vfx.matter, x, this.world.heightAt(x, z), z, s.yaw, u, s.done === 0);
-      const seg = [{ x: s.x + ux * d0, z: s.z + uz * d0 }, { x, z }];
-      this.world.damageDestructionPath(seg, 0.75, this.pilgrim.stats.spellPower * damage * 0.7, { heavy: true, color: 0xb59a78, cutDepth: 0.75, spare: this.footing() });
-      _a.set(seg[0].x, 0, seg[0].z);
+      if (s.done === 0) this.openGround(s.x, s.z, ux, uz);
+      _a.set(s.x + ux * d0, 0, s.z + uz * d0);
       _b.set(x, 0, z);
       for (const enemy of this.enemies.enemiesAlongLine(_a, _b, halfWidth)) {
         if (this.struck.has(enemy.id) || enemy.airHeight > 2.5) continue;
@@ -680,6 +679,16 @@ export class BladeArts extends UltimateArts {
       s.done++;
     }
     this.split = null;
+  }
+
+  /** The trench, in one piece (one burst, one jolt), as far as raised stone lets it. */
+  private openGround(x: number, z: number, ux: number, uz: number): void {
+    const { length, damage } = BLADES.sunder;
+    const y = this.world.heightAt(x, z) + 0.6;
+    const met = this.elements.cover.sweep(x, y, z, x + ux * length, y, z + uz * length, 0.3);
+    const reach = met ? Math.max(1.6, met.t * length) : length;
+    const path = [1.5, reach].map((d) => ({ x: x + ux * d, z: z + uz * d }));
+    this.world.damageDestructionPath(path, 0.75, this.pilgrim!.stats.spellPower * damage * 0.7, { heavy: true, color: 0xb59a78, cutDepth: 0.75, spare: this.footing() });
   }
 
   // ---- Rallying Light -------------------------------------------------------------------------------

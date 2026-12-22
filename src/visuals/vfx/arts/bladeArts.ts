@@ -350,10 +350,6 @@ export function rallyRise(m: Matter, tip: THREE.Vector3, x: number, y: number, z
     const v = rnd(0.8, 3.2);
     m.flakes.spawn({ kind: 'petal', x: tip.x, y: tip.y - rnd(0, 0.5), z: tip.z, vx: Math.cos(a) * v, vy: rnd(0.5, 3.4), vz: Math.sin(a) * v, size: rnd(0.07, 0.15), life: rnd(1.3, 2.4), color: pick(GOLD) });
   }
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU;
-    m.volumes.spawn({ sheet: 'flame', x: x + Math.cos(a) * 0.85, y, z: z + Math.sin(a) * 0.85, vy: 0.8, size: 0.35, grow: 0.65, life: rnd(0.6, 0.9), delay: i * 0.02, align: 'up', aspect: 1.8, fadeIn: 0.25, fadeOut: 0.5, ramp: 'sun', smoke: 0xe0a040, opacity: 0.32, heat: 0.9, fps: 30 });
-  }
 }
 
 /** While it lasts: a little daylight clinging to the blade. */
