@@ -1,4 +1,5 @@
 import type { WeaponFamily } from '../game/builds';
+import { CAMERA } from './cameraRig';
 import { defaultLoadout, slotActionFor, type UltimateId } from '../game/loadout';
 import type { ChargeSpell } from '../game/aimShapes';
 import { CUE_IDS, footSurface } from '../audio/cues';
@@ -132,7 +133,15 @@ export class GameBase {
   protected orbitDragging = false;
   protected lastPointer = new THREE.Vector2();
   protected cameraYaw = 0;
-  protected cameraPitch = 0.3;
+  protected cameraPitch: number = CAMERA.defaultPitch;
+  /** #68: the player has dragged the view; click-to-move stops re-centring it. */
+  protected cameraChosen = false;
+  /** #68: seconds the close-up stays eased back after an attack, cast or lock. */
+  protected cameraEngaged = 0;
+  /** #68: how much of the boom a wall is taking, m. */
+  protected cameraBlocked = 0;
+  /** #68: the head over the feet, smoothed (the close-up looks there). */
+  protected readonly cameraHead = new THREE.Vector3(0, CAMERA.headHeight, 0);
   protected cameraDistance = 9.8;
   protected cameraDistanceTarget = 9.8;
   protected cameraLookTarget = new THREE.Vector3();

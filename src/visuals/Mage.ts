@@ -417,6 +417,14 @@ export class Mage {
     return { id: this.timeline.id, phase: this.timeline.phase, time: this.timeline.time, cancelable: this.timeline.cancelable };
   }
 
+  /** #68: the head joint in the world, for the close-up camera; false without a skinned hero. */
+  headPosition(out: THREE.Vector3): boolean {
+    const head = this.rig?.bones.get('Head');
+    if (!head) return false;
+    head.getWorldPosition(out);
+    return true;
+  }
+
   setTransparent(alpha: number): void {
     this.alphaApplied = applyFade(this.fadeEntries, alpha, this.alphaApplied);
   }

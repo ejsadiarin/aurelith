@@ -1,4 +1,5 @@
 import { EMBERWICK } from '../world/village/Emberwick';
+import { CAMERA } from './cameraRig';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -368,7 +369,8 @@ export class EncounterDirector extends TidalStance {
     this.playerPos.set(crown.x, this.world.heightAt(crown.x, entryZ), entryZ);
     this.playerFacing = Math.PI;
     this.cameraYaw = 0;
-    this.cameraPitch = 0.3;
+    this.cameraPitch = CAMERA.defaultPitch;
+    this.cameraChosen = false;
     this.cameraDistance = this.defaultCameraDistance;
     this.cameraDistanceTarget = this.defaultCameraDistance;
     this.camera.fov = this.baseFov;
@@ -831,7 +833,8 @@ export class EncounterDirector extends TidalStance {
     this.ui.hideBoss();
     this.uiBossVisible = false;
     this.cameraYaw = 0;
-    this.cameraPitch = 0.3;
+    this.cameraPitch = CAMERA.defaultPitch;
+    this.cameraChosen = false;
     this.cameraDistance = this.defaultCameraDistance;
     this.cameraDistanceTarget = this.defaultCameraDistance;
     this.camera.fov = this.baseFov;

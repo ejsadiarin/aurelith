@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { INTRO_DURATION, _vecA, _vecB, _vecC, _vecD, smoothstep, dampAngle } from './GameSupport';
 import { cameraSway, smoothDampVec3 } from './cameraMath';
 import { GameBase } from './GameBase';
+import { CAMERA, boomOffset, collideBoom, farness, wantedDistance } from './cameraRig';
+import { LAYER, WALK_BLOCKERS } from '../physics/Physics';
+
+const _boom = new THREE.Vector3();
+const _anchor = new THREE.Vector3();
+const _ideal = new THREE.Vector3();
+const _head = new THREE.Vector3();
+/** What the camera's boom cannot pass through (#68): ground, rock, houses, props. */
+const CAMERA_BLOCKERS = WALK_BLOCKERS | LAYER.TERRAIN;
 
 /**
  * Third-person follow camera, title/intro/victory framing, FOV/roll kicks and trauma shake.
@@ -48,17 +57,31 @@ export class CameraDirector extends GameBase {
     this.camera.lookAt(this.cameraLookTarget);
   }
 
+  /** #68: the boom's pivot over the feet: the body far out, the face close up. */
+  private pivotOffset(distance: number, out: THREE.Vector3): THREE.Vector3 {
+    const far = farness(distance);
+    return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far), this.cameraHead.z * (1 - far));
+  }
+
+  /** The lowest the camera may be at (x, z), coming from height `fromY`. */
+  private cameraFloor(x: number, z: number, fromY: number): number {
+    return this.world.groundAt(x, z, fromY, 60) + CAMERA.floor;
+  }
+
+  /**
+   * Where the camera would stand with nothing in the way. Looking up runs into
+   * the ground: it slides along it and keeps looking the same way.
+   */
   protected getFollowPosition(): THREE.Vector3 {
-    const horizontal = Math.cos(this.cameraPitch) * this.cameraDistance;
-    const vertical = Math.sin(this.cameraPitch) * this.cameraDistance;
-    _vecA.set(
-      this.playerPos.x + Math.sin(this.cameraYaw) * horizontal,
-      this.playerPos.y + vertical + 1.1,
-      this.playerPos.z + Math.cos(this.cameraYaw) * horizontal,
-    );
-    const floor = this.world.heightAt(_vecA.x, _vecA.z) + 0.8;
-    if (_vecA.y < floor) _vecA.y = floor;
+    this.pivotOffset(this.cameraDistance, _anchor).add(this.playerPos);
+    _vecA.copy(boomOffset(this.cameraYaw, this.cameraPitch, this.cameraDistance, _boom)).add(_anchor);
+    _vecA.y = Math.max(_vecA.y, this.cameraFloor(_vecA.x, _vecA.z, _anchor.y));
     return _vecA;
+  }
+
+  /** #68: an attack or cast is on, so a close-up eases back. Aim, lock and chase are added by `Game`. */
+  protected cameraBusy(): boolean {
+    return this.chargeState.active || this.cleave.armed || this.cleave.drawing || this.mage.action.id !== null;
   }
 
   protected updateFollowCamera(dt: number, slow: boolean): void {
@@ -67,6 +90,17 @@ export class CameraDirector extends GameBase {
       this.flight.active && playing
         ? 1.2 + Math.min(1.8, this.flightSpeed * 0.045)
         : 0;
+    this.cameraEngaged = playing && this.cameraBusy() ? CAMERA.engagedLinger : Math.max(0, this.cameraEngaged - dt);
+    const wanted = wantedDistance(this.cameraDistanceTarget, this.cameraEngaged > 0);
+    const far = farness(this.cameraDistance);
+    // The face's middle, not the head joint; smoothed so a stride doesn't bob it.
+    if (this.mage.headPosition(_head)) {
+      _head.sub(this.mage.root.position);
+      _head.y += CAMERA.faceAboveHead;
+    } else {
+      _head.set(0, CAMERA.headHeight, 0);
+    }
+    this.cameraHead.lerp(_head, 1 - Math.exp(-14 * dt));
     this.flightCameraPull = THREE.MathUtils.damp(this.flightCameraPull, pullTarget, 3.4, dt);
     // Sprinting eases the camera back so the extra speed reads.
     this.sprintPull = THREE.MathUtils.damp(
@@ -89,17 +123,15 @@ export class CameraDirector extends GameBase {
         this.cameraYaw = dampAngle(this.cameraYaw, goal, 4.5, dt);
       }
     }
-    this.cameraDistance = THREE.MathUtils.damp(
-      this.cameraDistance,
-      this.cameraDistanceTarget + this.flightCameraPull + this.sprintPull + this.lockPull,
-      this.flight.active ? 4.2 : 8,
-      dt,
-    );
+    // Eased in log space, so the last metre to the face is as smooth as the first ten.
+    const goal = wanted + (this.flightCameraPull + this.sprintPull + this.lockPull) * farness(wanted);
+    this.cameraDistance = Math.exp(THREE.MathUtils.damp(Math.log(this.cameraDistance), Math.log(goal), this.flight.active ? 4.2 : 8, dt));
 
     // Auto re-centre behind a click-to-move run after 2 s without camera input.
     this.cameraInputTimer += dt;
     if (
       this.cameraRecenter &&
+      !this.cameraChosen &&
       playing &&
       !this.flight.active &&
       this.moveTarget &&
@@ -109,17 +141,19 @@ export class CameraDirector extends GameBase {
       this.cameraYaw = dampAngle(this.cameraYaw, this.loco.heading + Math.PI, 1.1, dt);
     }
 
-    // Critically damped follow (#11): the base position springs toward the
-    // rig; shake and kick are layered on top and never fed back into it.
+    // Critically damped follow (#11): the boom's pivot springs after the hero
+    // (tighter close up, where a little lag is a lot of screen); yaw, pitch and
+    // distance act at once. Shake and kick are layered on top, never fed back.
+    const stiffness = 0.15 + 0.85 * far;
+    this.pivotOffset(this.cameraDistance, _anchor).add(this.playerPos);
     if (!this.cameraFollowLive) {
-      this.cameraBase.copy(this.camera.position);
+      this.cameraBase.copy(this.camera.position).sub(boomOffset(this.cameraYaw, this.cameraPitch, this.cameraDistance, _boom));
       this.cameraBaseVelocity.set(0, 0, 0);
       this.cameraLookVelocity.set(0, 0, 0);
+      this.cameraBlocked = 0;
       this.cameraFollowLive = true;
     }
-    const desired = this.getFollowPosition();
-    smoothDampVec3(this.cameraBase, desired, this.cameraBaseVelocity, (slow ? 0.42 : 0.14) * this.cameraSmoothing, dt);
-    this.camera.position.copy(this.cameraBase);
+    smoothDampVec3(this.cameraBase, _anchor, this.cameraBaseVelocity, (slow ? 0.42 : 0.14) * this.cameraSmoothing * stiffness, dt);
 
     if (this.flight.active && this.flightSpeed > 0.6) {
       const inv = 1 / Math.max(0.001, Math.hypot(this.flight.velocity.x, this.flight.velocity.z));
@@ -139,29 +173,40 @@ export class CameraDirector extends GameBase {
     }
     this.cameraLead.lerp(this.cameraLeadTarget, 1 - Math.exp(-2.8 * dt));
 
-    _vecB
-      .copy(this.playerPos)
-      .add(_vecA.set(0, 1.55, 0))
-      .add(this.cameraLead);
+    _vecB.copy(_anchor).addScaledVector(this.cameraLead, far);
     if (lockFocus) {
       // Look between the two, nearer the hero.
       _vecA.set(lockFocus.x, lockFocus.y + 1.2, lockFocus.z);
-      _vecB.lerp(_vecA, 0.42);
+      _vecB.lerp(_vecA, 0.42 * far);
     }
-    smoothDampVec3(this.cameraLookTarget, _vecB, this.cameraLookVelocity, (slow ? 0.32 : 0.1) * this.cameraSmoothing, dt);
+    smoothDampVec3(this.cameraLookTarget, _vecB, this.cameraLookVelocity, (slow ? 0.32 : 0.1) * this.cameraSmoothing * stiffness, dt);
+
+    // The boom: low angles slide along the ground, anything in the way draws it in.
+    const pivot = this.cameraBase;
+    _ideal.copy(pivot).add(boomOffset(this.cameraYaw, this.cameraPitch, this.cameraDistance, _boom));
+    this.camera.position.copy(_ideal);
+    this.camera.position.y = Math.max(_ideal.y, this.cameraFloor(_ideal.x, _ideal.z, pivot.y));
+    const length = _vecA.copy(this.camera.position).sub(pivot).length();
+    const hit = this.world.physics.sphereCast(pivot, this.camera.position, CAMERA.radius, CAMERA_BLOCKERS);
+    this.cameraBlocked = collideBoom(this.cameraBlocked, length, hit, dt);
+    if (this.cameraBlocked > 0) this.camera.position.copy(pivot).addScaledVector(_vecA, Math.max(0, length - this.cameraBlocked) / length);
+    // Moving the look point with the camera keeps the chosen angle.
+    _vecD.copy(this.camera.position).sub(_ideal);
 
     // Trauma² shake with smooth multi-frequency noise (no per-frame jitter).
     this.trauma = Math.max(0, this.trauma - 1.6 * dt);
     // Settings → Screen shake (#9) scales every shake and kick.
     const trauma = this.trauma * this.trauma * this.shakeScale;
+    // A third of a metre is nothing at 10 m and the whole frame at the face.
+    const reach = 0.12 + 0.88 * far;
     if (trauma > 0.0001) {
       const t = this.elapsed;
       const sx = (Math.sin(t * 37.1) + Math.sin(t * 61.7 + 1.3)) * 0.5;
       const sy = (Math.sin(t * 43.7 + 0.7) + Math.sin(t * 71.3 + 2.1)) * 0.5;
       const sz = (Math.sin(t * 53.3 + 1.9) + Math.sin(t * 67.9 + 0.4)) * 0.5;
-      this.camera.position.x += sx * trauma * 0.32;
-      this.camera.position.y += sy * trauma * 0.22;
-      this.camera.position.z += sz * trauma * 0.32;
+      this.camera.position.x += sx * trauma * 0.32 * reach;
+      this.camera.position.y += sy * trauma * 0.22 * reach;
+      this.camera.position.z += sz * trauma * 0.32 * reach;
     }
     // Directional kick spring (critically damped).
     const kickAccelX = -this.kickOffset.x * 52 - this.kickVelocity.x * 11;
@@ -171,10 +216,12 @@ export class CameraDirector extends GameBase {
     this.kickVelocity.y += kickAccelY * dt;
     this.kickVelocity.z += kickAccelZ * dt;
     this.kickOffset.addScaledVector(this.kickVelocity, dt);
-    this.camera.position.addScaledVector(this.kickOffset, this.shakeScale);
+    this.camera.position.addScaledVector(this.kickOffset, this.shakeScale * reach);
+    const under = this.cameraFloor(this.camera.position.x, this.camera.position.z, pivot.y) - CAMERA.floor * 0.6;
+    if (this.camera.position.y < under && this.cameraBlocked <= 0) this.camera.position.y = under;
     // Idle sway is a pure function of time applied at lookAt (framerate-independent).
-    _vecC.copy(this.cameraLookTarget);
-    if (playing && this.pilgrim && !this.pilgrim.dead) _vecC.x += cameraSway(this.elapsed);
+    _vecC.copy(this.cameraLookTarget).add(_vecD);
+    if (playing && this.pilgrim && !this.pilgrim.dead) _vecC.x += cameraSway(this.elapsed) * far;
     this.camera.lookAt(_vecC);
     if (trauma > 0.0001) {
       const t = this.elapsed;
@@ -185,7 +232,7 @@ export class CameraDirector extends GameBase {
 
     const speedFov = Math.min(2.2, Math.max(0, this.playerSpeed - 2.5) * 0.36);
     const flightFov = this.flight.active ? Math.min(9.2, this.flightSpeed * 0.24) : 0;
-    const targetFov = this.baseFov + speedFov + flightFov + this.fovKick;
+    const targetFov = THREE.MathUtils.lerp(CAMERA.closeFov, this.baseFov + speedFov + flightFov + this.fovKick, far);
     this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 4.6, dt);
     const nextFov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);
     if (Math.abs(nextFov - this.camera.fov) > 0.002) {
