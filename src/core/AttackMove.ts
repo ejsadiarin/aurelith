@@ -87,7 +87,7 @@ export class AttackMove extends EncounterDirector {
    * A left-click on a Hollow or a breakable: show the reach ring, strike when
    * in reach, otherwise walk into reach first (attack-move).
    */
-  protected startAttack(target: { enemy?: Enemy; breakable?: BreakableTarget }): void {
+  protected startAttack(target: { enemy?: Enemy; breakable?: BreakableTarget }, run = false): void {
     if (!this.pilgrim) return;
     this.ensureAimPreview();
     this.stopChase('retarget');
@@ -108,7 +108,8 @@ export class AttackMove extends EncounterDirector {
       this.showPlayerStatus('FLY CLOSER OR LAND');
       return;
     }
-    if (!this.clickToMove) {
+    // #69: the attack key runs to a locked target whatever the click-to-move setting.
+    if (!this.clickToMove && !run) {
       // Click-to-move off: no attack-move either.
       this.showPlayerStatus('Out of range');
       return;

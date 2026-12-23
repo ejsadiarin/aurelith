@@ -6,7 +6,8 @@
  * stance deliberately reuses the skill and buff keys (#63: Q E R F Z X C, then
  * 1 2 3 4; 5 releases the stance), so `tidal` actions only conflict with each
  * other and with the always-on actions (movement, jump, dash, dodge, parry,
- * lock-on).
+ * attack, lock-on).
+ * #69: V is the basic attack; lock-on on Tab.
  *
  * #57: 7 skill slots on Q E R F Z X C and 3 buff slots on 1 2 3 (what each
  * holds is the loadout, `src/game/loadout.ts`); interact G, Ultimate T,
@@ -28,6 +29,7 @@ export type ActionId =
   | 'flight'
   | 'descend'
   | 'interact'
+  | 'attack'
   | 'lockOn'
   | 'ultimate'
   | 'swapBuild'
@@ -123,8 +125,10 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'flight', label: 'Take flight / land', group: 'Movement', context: 'field', defaultCode: 'Backquote' },
   { id: 'descend', label: 'Dive in flight (Ctrl too)', group: 'Movement', context: 'always', defaultCode: 'KeyN' },
   { id: 'interact', label: 'Interact', group: 'Movement', context: 'field', defaultCode: 'KeyG' },
-  // #15 action verbs. Tab and the middle mouse button always lock on too.
-  { id: 'lockOn', label: 'Lock on · cycle (also Tab, middle mouse)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
+  // #69: the basic attack (towards the cursor, or at the locked target); held, it keeps attacking.
+  { id: 'attack', label: 'Attack (hold to keep attacking)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
+  // #15 action verbs. Tab and the middle mouse button always lock on too (#69: Tab by default).
+  { id: 'lockOn', label: 'Lock on · cycle (also Tab, middle mouse)', group: 'Combat', context: 'always', defaultCode: 'Tab' },
   { id: 'dodge', label: 'Evade (second key)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
   { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'Mouse2' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
@@ -231,7 +235,8 @@ function readBindings(raw: unknown): Record<ActionId, string> {
   if (!raw || typeof raw !== 'object') return out;
   for (const action of ACTIONS) {
     const code = (raw as Record<string, unknown>)[action.id];
-    if (typeof code === 'string' && code.length > 0 && code.length < 40 && validBinding(code)) {
+    // A reserved key is only ever valid as its action's own default (#69: Tab locks on).
+    if (typeof code === 'string' && code.length > 0 && code.length < 40 && (code === action.defaultCode || validBinding(code))) {
       out[action.id] = code;
     }
   }
@@ -251,12 +256,28 @@ function placeNewActions(out: Record<ActionId, string>, raw: unknown): Record<Ac
 }
 
 /**
+ * #69 (settings v6): V becomes the basic attack and lock-on moves to Tab. A
+ * lock-on key the player chose stays. When the player put something else on
+ * V, that stays and the attack takes the first free spare key.
+ */
+export function migrateAttackKey(bindings: Record<ActionId, string>, raw: unknown): Record<ActionId, string> {
+  if (!raw || typeof raw !== 'object') return bindings;
+  const saved = raw as Record<string, unknown>;
+  if (typeof saved.attack === 'string') return bindings;
+  const out = { ...bindings };
+  if (typeof saved.lockOn !== 'string' || saved.lockOn === 'KeyV') out.lockOn = 'Tab';
+  const free = (code: string): boolean => findConflicts(out, 'attack', code).length === 0;
+  out.attack = ['KeyV', ...SPARE_CODES].find(free) ?? out.attack;
+  return out;
+}
+
+/**
  * #57: the #9–#26 layout's defaults for the actions that moved or were
  * replaced, and where each old action's key goes now (old art and spell
  * actions → the slot that holds that art in the default loadout).
  */
 const LEGACY_DEFAULTS: Record<string, string> = {
-  flight: 'KeyF', descend: 'KeyC', interact: 'KeyE', parry: 'KeyR', ultimate: 'KeyX', training: 'KeyT',
+  lockOn: 'KeyV', flight: 'KeyF', descend: 'KeyC', interact: 'KeyE', parry: 'KeyR', ultimate: 'KeyX', training: 'KeyT',
   starfall: 'Digit1', nova: 'Digit2', beam: 'Digit3', mend: 'Digit4',
   zoltraak: 'Digit5', purple: 'Digit6', rasengan: 'Digit7', breath: 'Digit8', cleave: 'Digit9', thunder: 'Digit0', ward: 'KeyQ',
   tidal0: 'Digit1', tidal1: 'Digit2', tidal2: 'Digit3', tidal3: 'Digit4', tidal4: 'Digit5', tidal5: 'Digit6', tidal6: 'Digit7', tidal7: 'Digit9', tidal8: 'Digit0', tidal9: 'Minus', tidal10: 'Equal',
@@ -325,7 +346,10 @@ export function rebind(
   const next = { ...bindings };
   const previous = next[action];
   const swapped = findConflicts(next, action, code);
-  for (const other of swapped) next[other] = previous;
+  // A reserved key (lock-on's Tab) can't be handed on: the other action takes a spare one.
+  for (const other of swapped) {
+    next[other] = RESERVED_CODES.has(previous) ? (SPARE_CODES.find((spare) => spare !== code && findConflicts(next, other, spare).length === 0) ?? previous) : previous;
+  }
   next[action] = code;
   return { bindings: next, swapped };
 }

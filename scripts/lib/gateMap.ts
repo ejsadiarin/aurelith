@@ -87,7 +87,7 @@ export const GATES: readonly Gate[] = [
   {
     id: 'combat',
     script: 'combat:check',
-    triggers: ['src/core/ActionVerbs.ts', 'src/combat/', 'src/core/ChargeController.ts', 'src/core/CleaveDrawer.ts', 'src/game/Dummy.ts', 'src/training/', 'src/core/TrainingMode.ts'],
+    triggers: ['src/core/ActionVerbs.ts', 'src/core/AttackMove.ts', 'src/combat/', 'src/core/ChargeController.ts', 'src/core/CleaveDrawer.ts', 'src/game/Dummy.ts', 'src/training/', 'src/core/TrainingMode.ts'],
     browser: true,
   },
   {

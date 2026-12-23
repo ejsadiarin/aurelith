@@ -825,6 +825,10 @@ export class BladeArts extends UltimateArts {
     return this.blade ? false : super.tryBasicAttack();
   }
 
+  protected override freeAttack(): boolean {
+    return this.blade ? false : super.freeAttack();
+  }
+
   protected override performEvade(dirX?: number, dirZ?: number): boolean {
     if (this.blade && this.blade.id !== 'reed') return false;
     const gone = super.performEvade(dirX, dirZ);

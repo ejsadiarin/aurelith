@@ -116,6 +116,8 @@ export interface PendingStrike {
   nova?: boolean;
   craterRadius?: number;
   craterDepth?: number;
+  /** #69: a shot that met nothing: no impact where it ran out. */
+  whiff?: boolean;
   /** #96: reaches in 3D (a burst that may be in the air). */
   sphere?: boolean;
   /** A thrown projectile's blast: keep the crater off the hero's footing. */

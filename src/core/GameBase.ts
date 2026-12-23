@@ -114,6 +114,8 @@ export class GameBase {
   protected hurtTimer = 0;
   protected moveTarget: THREE.Vector3 | null = null;
   protected selectedEnemy: Enemy | null = null;
+  /** #69: an attack at the cursor turned the body away from the mark; it stays turned. */
+  protected markFacingOff = false;
   protected breakTarget: BreakableTarget | null = null;
   protected activeShrine: ShrineId | null = null;
   protected bossSpawned = false;

@@ -119,9 +119,10 @@ describe('Anime Arts II data (#26)', () => {
     for (const c of ['ultimate', 'chains_yank', 'gravity_launch', 'sanctum_shatter', 'requiem_detonate', 'clash']) expect(CUES[c], c).toBeTruthy();
   });
 
-  it('the Ultimate is cast with T (#57; lock-on keeps V) and no default key is bound twice', () => {
+  it('the Ultimate is cast with T (#57; lock-on on Tab, V attacks) and no default key is bound twice', () => {
     expect(DEFAULT_BINDINGS.ultimate).toBe('KeyT');
-    expect(DEFAULT_BINDINGS.lockOn).toBe('KeyV');
+    expect(DEFAULT_BINDINGS.lockOn).toBe('Tab');
+    expect(DEFAULT_BINDINGS.attack).toBe('KeyV');
     const field = ACTIONS.filter((a) => a.context !== 'tidal').map((a) => DEFAULT_BINDINGS[a.id]);
     expect(new Set(field).size).toBe(field.length);
   });

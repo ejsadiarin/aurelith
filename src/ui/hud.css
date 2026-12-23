@@ -447,15 +447,6 @@ body.hud-idle .objective-text {
 }
 
 .slot-key kbd,
-.slot-key.mouse-key {
-  font-size: 11px;
-}
-
-.slot-key.mouse-key i {
-  width: 6px;
-  height: 9px;
-}
-
 .slot-lock {
   font-size: 11px;
   inset: auto 3px 2px auto;

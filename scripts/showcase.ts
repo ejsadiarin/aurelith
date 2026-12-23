@@ -2,7 +2,7 @@
  * Proof reels: scripted scenes played in the real production build, captioned, for the owner to
  * judge look and feel without playing. Fixed 60 Hz steps, filmed at 30 fps, so speed is true.
  *
- *   npm run showcase -- skills interactions animation [--only fire,steam] [--query rig=vrm] [--tag vrm]
+ *   npm run showcase -- skills interactions animation attack [--only fire,steam] [--query rig=vrm] [--tag vrm]
  *
  * Writes .shots/showcase/<reel><-tag>.mp4 and <reel><-tag>.jpg (a sheet: three moments per scene).
  */
@@ -106,6 +106,17 @@ for (const [where, cam, before] of [['ground', ground, ''], ['air', high, takeWi
 // #80: one character, no reload between scenes: only what it carries changes.
 const wear = (...keys: string[]): string => keys.map((k) => `__a.builds.armoury('${k}')`).join('; ');
 const bolts = [0.4, 0.95, 1.5, 2.05].map((t): [number, string] => [t, "__a.cast('bolt')"]);
+
+// #69: V is the basic attack. Cooldowns on: the weapon keeps its own speed.
+const own = `__a.training.toggle('noCooldowns', false); __a.verbs.unlock()`;
+const v = `${key('KeyV', true)}; ${key('KeyV', false)}`;
+const tapAt = (t: number, x: number, z: number): [number, string] => [t, `__a.aim.cursor(${x}, ${z}); ${v}`];
+REELS.attack = [
+  { id: 'air', caption: 'V: attack towards the cursor, enemy or not', setup: `${own}; ${wear('weapon:longsword')}`, beats: [tapAt(0.4, 4, 27), tapAt(1.2, -4, 27), tapAt(2, -3, 34), tapAt(2.8, 3, 34)], seconds: 3.8, cam: [[0, 5.5, 39], [0, 0.8, 29]] },
+  { id: 'unmarked', caption: 'V at an enemy under the cursor: it is hit, nothing is selected', setup: `${own}; ${wear('weapon:katana')}; ${dummies([2.5, 27.5])}`, beats: [tapAt(0.5, 2.5, 27.5), tapAt(1.2, 2.5, 27.5), tapAt(1.9, 2.5, 27.5)], seconds: 3, cam: [[-5, 3.5, 34], [1.5, 1, 28]] },
+  { id: 'run', caption: 'Locked (Tab) and out of reach: V runs in and keeps attacking', setup: `${own}; ${wear('weapon:longsword')}; globalThis.__far = __a.training.spawn('sentinel', 0, 16)[0]`, beats: [[0.4, '__a.verbs.lock(globalThis.__far)'], [1.1, v]], seconds: 5, cam: [[13, 6, 27], [0, 1, 22]] },
+  { id: 'hold', caption: 'Hold V: the staff fires as fast as it can, towards the cursor', setup: `${own}; ${wear('weapon:staff')}; ${dummies([0, 21])}`, beats: [[0.4, `__a.aim.cursor(0, 21); ${key('KeyV', true)}`], [3.4, `__a.aim.cursor(5, 20)`], [4.6, key('KeyV', false)]], seconds: 5.4, cam: [[9, 5, 35], [0, 1.2, 25]] },
+];
 
 // #86: one scene per weapon family's basic attack, pressed at its own rhythm.
 const hands = (family: string): string => (family === 'runehands' ? `__a.builds.unequip('weapon')` : wear(`weapon:${family}`));

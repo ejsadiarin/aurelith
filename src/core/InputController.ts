@@ -63,6 +63,7 @@ export class InputController extends SkillShots {
         return;
       }
       if (formIndex !== undefined) {
+        this.stopChase('cast');
         this.castTidalForm(formIndex);
         return;
       }
@@ -77,6 +78,18 @@ export class InputController extends SkillShots {
       return;
     }
     switch (action) {
+      // #69: the basic attack; a fresh movement key stops its run.
+      case 'attack':
+        event.preventDefault();
+        this.pressAttack();
+        break;
+      case 'moveForward':
+      case 'moveBack':
+      case 'moveLeft':
+      case 'moveRight':
+        this.endAttack();
+        this.stopChase('move');
+        break;
       case 'flight':
         this.toggleFlight();
         break;
@@ -104,6 +117,7 @@ export class InputController extends SkillShots {
         break;
       case 'ultimate':
         event.preventDefault();
+        this.stopChase('cast');
         this.castUltimate();
         break;
       case 'sheathe':
@@ -225,6 +239,7 @@ export class InputController extends SkillShots {
 
     const keyup = (event: KeyboardEvent): void => {
       this.keys.delete(event.code);
+      if (this.bindings.usesCode('attack', event.code)) this.releaseAttack();
       if (this.isAimKey(event.code)) {
         // Skill shot (#31): releasing the art's key casts at the preview. With
         // "toggle charge" a charge art waits for its second press instead.
@@ -240,6 +255,7 @@ export class InputController extends SkillShots {
 
     const onBlur = (): void => {
       this.keys.clear();
+      this.releaseAttack();
       this.orbitDragging = false;
       this.cancelAim();
       this.cancelCharge();
@@ -302,6 +318,8 @@ export class InputController extends SkillShots {
         this.startCleaveStroke(event);
         return;
       }
+      // A click takes over from a held attack key.
+      this.endAttack();
       this.attackPress();
       if (this.mode !== 'playing') return;
       updatePointer(event);
@@ -356,6 +374,7 @@ export class InputController extends SkillShots {
     };
 
     const pointerup = (event: PointerEvent): void => {
+      if (this.bindings.usesCode('attack', mouseCode(event.button))) this.releaseAttack();
       if (event.button === 0) {
         if (this.aiming) {
           updatePointer(event);
@@ -416,6 +435,7 @@ export class InputController extends SkillShots {
     const onVisibility = (): void => {
       if (document.hidden) {
         this.keys.clear();
+        this.releaseAttack();
         this.cancelAim();
         this.cancelCharge();
         this.cancelCleave();
@@ -524,6 +544,14 @@ export class InputController extends SkillShots {
     this.updatePointerAim();
     this.updateChase(dt);
     this.updateSkillShot(dt);
+  }
+
+  /** #69: the cursor as it is now, however long the mouse has been still. */
+  protected override refreshPointerAim(): void {
+    if (!this.pointerInside) return;
+    this.pointerDirty = true;
+    this.lastAimSample = -Infinity;
+    this.updatePointerAim();
   }
 
   protected updatePointerAim(): void {
@@ -751,6 +779,7 @@ export class InputController extends SkillShots {
    */
   protected pressArt(art: Exclude<SpellId, 'bolt'>, code: string): void {
     if (art === 'cleave') {
+      this.stopChase('cast');
       this.beginCleave();
       return;
     }
@@ -796,6 +825,7 @@ export class InputController extends SkillShots {
 
   protected selectEnemy(enemy: Enemy): void {
     this.selectedEnemy = enemy;
+    this.markFacingOff = false;
     this.breakTarget = null;
     this.enemies.setSelected(enemy);
     this.moveTarget = null;

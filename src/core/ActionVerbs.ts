@@ -6,9 +6,10 @@ import { FAMILY } from '../game/builds';
 import type { Enemy } from '../game/Enemies';
 import { Afterimages } from '../visuals/Afterimages';
 import { LOCOMOTION } from '../game/Locomotion';
-import { AttackMove } from './AttackMove';
+import { AttackMove, type ChaseEnd } from './AttackMove';
 import { PLAYER_BOUNDS, dampAngle, distanceXZ } from './GameSupport';
 import type { ActionId } from '../combat/abilityAnims';
+import { keyLabel } from './bindings';
 
 /**
  * Action-combat verbs (#15): lock-on, the evade (#87) with its perfect dodge
@@ -50,7 +51,8 @@ const _candidates: LockCandidate[] = [];
 
 export interface VerbsSnapshot {
   lock: number | null;
-  attack: { swings: number; buffered: number; clip: string | null };
+  attack: { swings: number; buffered: number; clip: string | null; held: boolean };
+  selected: number | null;
   dodge: { cooldown: number; iframes: number; age: number; perfects: number; dodges: number; anim: string | null };
   witch: number;
   parry: { window: number; cooldown: number; parries: number; style: ParryVfx | null };
@@ -62,6 +64,10 @@ export class ActionVerbs extends AttackMove {
   protected lockTarget: Enemy | null = null;
   private readonly buffer = new AttackBuffer();
   private swings = 0;
+  /** #69: the attack key is down: attack again as soon as the weapon allows. */
+  private attackHeld = false;
+  /** #69: the buffered press came from the attack key, so it is decided again when it fires. */
+  private bufferedKey = false;
 
   private bladeEvades = 0;
   private lastEvade: string | null = null;
@@ -104,7 +110,17 @@ export class ActionVerbs extends AttackMove {
 
     // A press made during cooldown fires the moment the hero is ready (#86).
     this.buffer.update(dt);
-    if (this.buffer.wantsFire(this.basicReady())) this.strike();
+    if (this.buffer.wantsFire(this.basicReady())) {
+      if (this.bufferedKey) {
+        this.buffer.clear();
+        this.attackVerb(false);
+      } else this.strike();
+    }
+    if (this.ui.hasOpenPanel()) this.attackHeld = false;
+    else if (this.attackHeld && this.basicReady()) this.attackVerb(false);
+
+    const moved = this.settings.takeMovedAttackKey();
+    if (moved) this.ui.showTutorial(`Attack is on ${keyLabel(moved)}: your V stays as you set it.`, 6000);
 
     this.updateLock(dt);
   }
@@ -158,6 +174,9 @@ export class ActionVerbs extends AttackMove {
 
   protected setLock(enemy: Enemy | null): void {
     if (enemy === this.lockTarget) return;
+    // #69: a switch of target ends the run and the held attack.
+    this.endAttack();
+    if (this.chase && this.chase.enemy !== enemy) this.stopChase('retarget');
     this.lockTarget = enemy;
     if (enemy) {
       this.selectEnemy(enemy);
@@ -174,6 +193,7 @@ export class ActionVerbs extends AttackMove {
       const next = locked.alive || this.mode !== 'playing' ? null : this.enemyById(pickLockTarget(this.lockCandidates(), this.playerPos, this.viewDir()));
       this.lockTarget = null;
       this.lockFocus = null;
+      this.endAttack();
       if (next) this.setLock(next);
     }
     if (this.lockTarget && this.selectedEnemy !== this.lockTarget) this.selectEnemy(this.lockTarget);
@@ -402,6 +422,73 @@ export class ActionVerbs extends AttackMove {
   /** The attack button went down (left mouse on a target). */
   protected attackPress(): void {}
 
+  // ---- the attack key (#69) -----------------------------------------------
+
+  /** The attack key went down. */
+  protected pressAttack(): void {
+    this.attackHeld = true;
+    this.attackPress();
+    this.attackVerb(true);
+  }
+
+  /** The attack key came up: no more repeats (a buffered tap still fires). */
+  protected releaseAttack(): void {
+    this.attackHeld = false;
+  }
+
+  /** WASD, a jump, an evade, a skill or a new target: the attack stops. */
+  protected endAttack(): void {
+    this.attackHeld = false;
+    if (this.bufferedKey) this.buffer.clear();
+  }
+
+  protected override stopChase(reason: ChaseEnd): void {
+    if (reason === 'jump' || reason === 'dash' || reason === 'cast' || reason === 'ground') this.endAttack();
+    super.stopChase(reason);
+  }
+
+  /**
+   * One attack from the key: at the locked target (running to it when it is out
+   * of reach), else towards the cursor without marking anything. `press` is a
+   * fresh key press: only that one is buffered.
+   */
+  private attackVerb(press: boolean): void {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || pilgrim.dead || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
+    const lock = this.lockTarget?.alive ? this.lockTarget : null;
+    this.breakTarget = null;
+    // In flight: the dive strike, as for a click.
+    if (this.flight.active) {
+      this.tryBasicAttack();
+      return;
+    }
+    if (lock) {
+      if (this.chase && this.chase.enemy !== lock) this.stopChase('retarget');
+      if (this.selectedEnemy !== lock) this.selectEnemy(lock);
+      if (this.chase) return; // The run strikes on arrival and on cooldown.
+      if (distanceXZ(lock.pos, this.playerPos) > this.basicReach()) {
+        if (press || !this.movingByKeys()) this.startAttack({ enemy: lock }, true);
+        return;
+      }
+    } else this.stopChase('retarget');
+    if (!this.basicReady()) {
+      if (press) {
+        this.buffer.press();
+        this.bufferedKey = true;
+      }
+      return;
+    }
+    if (lock) this.tryBasicAttack();
+    else if (this.freeAttack()) {
+      this.buffer.clear();
+      this.swings++;
+    }
+  }
+
+  private movingByKeys(): boolean {
+    return this.held('moveForward') || this.held('moveBack') || this.held('moveLeft') || this.held('moveRight');
+  }
+
   /** A basic attack: one swing; a press during cooldown waits up to 0.25 s. */
   protected override tryBasicAttack(): boolean {
     const pilgrim = this.pilgrim;
@@ -409,6 +496,7 @@ export class ActionVerbs extends AttackMove {
     if (this.flight.active && !this.breakTarget) return this.diveStrike();
     if (!this.basicReady()) {
       this.buffer.press();
+      this.bufferedKey = false;
       return false;
     }
     return this.strike();
@@ -546,7 +634,8 @@ export class ActionVerbs extends AttackMove {
   protected verbsSnapshot(): VerbsSnapshot {
     return {
       lock: this.lockTarget?.id ?? null,
-      attack: { swings: this.swings, buffered: this.buffer.left, clip: this.lastSwing },
+      attack: { swings: this.swings, buffered: this.buffer.left, clip: this.lastSwing, held: this.attackHeld },
+      selected: this.selectedEnemy?.alive ? this.selectedEnemy.id : null,
       dodge: {
         cooldown: this.dashCooldown,
         iframes: this.dodgeIframes,
@@ -565,6 +654,7 @@ export class ActionVerbs extends AttackMove {
   protected resetVerbs(): void {
     this.setLock(null);
     this.buffer.clear();
+    this.attackHeld = false;
     this.dodgeIframes = 0;
     this.dodgeAge = Number.POSITIVE_INFINITY;
     this.witchTimer = 0;

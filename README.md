@@ -69,7 +69,8 @@ npm run preview    # serve the production build
 | Hold `Shift` | Sprint (after the evade) |
 | Click a Hollow | Mark it and strike: one plain swing per blow, repeating while you stay on it. Every swing of a weapon hits the same; blades swing faster than ranged weapons, the greataxe slow and hard. Clicks during a swing are buffered for 0.25 s |
 | Attack while flying | Dive strike onto the target |
-| `V` / `Tab` / middle mouse | Lock on (`V`/`Tab` again cycles; middle mouse unlocks). The camera frames both of you; arts and projectiles aim at the target |
+| `V` | Attack towards the cursor, or at the locked target (running into reach first). Hold to keep attacking |
+| `Tab` / middle mouse | Lock on (`Tab` again cycles; middle mouse unlocks). The camera frames both of you; arts and projectiles aim at the target |
 | `Shift` (or `Alt`) | Evade: 3.4 m with i-frames (magic flickers; blades take turns at a smoke dash, a roll and a vault; the bow rolls). Evade just before a blow lands for a **perfect dodge**: the world slows to 0.3× for 1.2 s and your next blow crits |
 | `4` | Parry (0.18 s window): staggers the attacker, refunds focus |
 | Click scenery | Break trees, boulders, pillars and cottages |

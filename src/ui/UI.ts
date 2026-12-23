@@ -517,7 +517,7 @@ export class UI {
     if (basic) {
       basic.style.setProperty('--school', cls.accent);
       basic.style.setProperty('--school-soft', `rgba(${cls.accentRgb}, 0.16)`);
-      basic.title = `${cls.basicName} — click a Hollow`;
+      basic.title = `${cls.basicName} — ${this.keyLabels.attack ?? 'V'} or click a Hollow`;
       basic.setAttribute('aria-label', `${cls.basicName}, basic attack`);
       const name = basic.querySelector('.slot-name');
       if (name) name.textContent = cls.basicName;
@@ -740,7 +740,9 @@ export class UI {
     document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]').forEach((slot) => {
       // #25: an art slot shows its slot action's key, whatever art it holds.
       const slotIndex = slot.dataset.slot !== undefined ? Number(slot.dataset.slot) : -1;
-      const label = spells[slotIndex >= 0 ? SLOT_ACTIONS[slotIndex] : (slot.dataset.spell ?? '')];
+      // #69: the basic slot shows the attack key.
+      const spell = slot.dataset.spell === 'bolt' ? 'attack' : (slot.dataset.spell ?? '');
+      const label = spells[slotIndex >= 0 ? SLOT_ACTIONS[slotIndex] : spell];
       if (!label) return;
       const chip = slot.querySelector('.slot-key');
       if (chip) chip.textContent = label;

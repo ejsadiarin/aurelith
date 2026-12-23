@@ -1,11 +1,14 @@
 /**
  * Action-combat verbs check (#15), production preview, GPU, Training Grounds:
- *  - lock-on (V) on every dummy type with the reticle; Tab cycles and the wheel zooms;
+ *  - lock-on (Tab) on every dummy type with the reticle; Tab cycles and the wheel zooms;
  *    the camera turns to frame a target 90° off; middle mouse unlocks
  *  - #86 basic attacks: per weapon family a real click → attack-move; every
  *    non-crit swing deals the same damage; swings rotate with no immediate
  *    repeat; hits per second rank twin blades and katana > longsword > spear >
  *    staff; a press during cooldown is buffered
+ *  - #69 the attack key (V), per weapon: into the air at the cursor for nothing, an unmarked Hollow is hit and
+ *    not selected, locked turns and hits or runs in and keeps hitting, held 3 s = the cooldown's count, dive in
+ *    flight; WASD, Space, Shift, a skill, Tab and a click stop it; Tidal stance and resting stance
  *  - #87 one evade: double-tapping a direction does nothing; Shift (and Alt)
  *    carry every family the same distance (±5 cm); blades rotate their evades
  *  - a perfect dodge (Shift within 0.12 s of a Striker blow) starts witch time:
@@ -120,7 +123,7 @@ async function main(): Promise<void> {
         await debug(page, '(__a.training.clear(), __a.verbs.unlock())');
         const ids = await debug<number[]>(page, `__a.training.spawn('${type}', ${P.x + 1.5}, ${P.z - 9})`);
         await step(10);
-        await page.keyboard.press('v');
+        await page.keyboard.press('Tab');
         await step(4);
         const v = await verbs();
         const reticle = await page.evaluate(() => {
@@ -131,7 +134,7 @@ async function main(): Promise<void> {
         else fail(`lock-on ${type}: lock ${v.lock} (ids ${ids.join(',')}), reticle ${reticle}`);
         if (type === 'colossus') await shot('lock-reticle');
       }
-      if (locked.length === types.length) ok(`lock-on (V) works on every dummy type: ${locked.join(', ')}; reticle shown → ${OUT}/lock-reticle.jpg`);
+      if (locked.length === types.length) ok(`lock-on (Tab) works on every dummy type: ${locked.join(', ')}; reticle shown → ${OUT}/lock-reticle.jpg`);
 
       // Tab cycles; the wheel zooms and keeps the target (#68); middle mouse unlocks.
       await debug(page, '(__a.training.clear(), __a.verbs.unlock())');
@@ -262,6 +265,198 @@ async function main(): Promise<void> {
       const after = await verbs();
       if (!pressed && buffered > 0 && after.attack.swings === swings + 1) ok(`a press ${cd.toFixed(2)} s before ready is buffered (${buffered.toFixed(2)} s) and fires once when ready`);
       else fail(`buffer: pressed ${pressed}, buffered ${buffered}, swings ${swings} → ${after.attack.swings}`);
+    }
+
+    /* ---- 2b. The attack key (#69) ------------------------------------- */
+    if (want('attack')) {
+      interface Now { swings: number; held: boolean; lock: number | null; selected: number | null; hits: number; facing: number; chase: boolean; resonance: number; mastery: string; focus: number; bolt: number; dives: number }
+      const now = (): Promise<Now> => debug<Now>(page, `(() => {
+        const v = __a.verbs.state(), st = __a.state(), b = __a.builds.state();
+        return { swings: v.attack.swings, held: v.attack.held, lock: v.lock, selected: v.selected, dives: v.dives,
+          hits: __a.training.stats().hits, facing: st.player.facing, focus: st.player.focus, bolt: st.cooldowns.bolt ?? 0,
+          chase: __a.aim.state().chase.active, resonance: __a.ultimate.state().resonance, mastery: JSON.stringify(b.masteryXp) };
+      })()`);
+      const off = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+      const over = async (x: number, y: number, z: number): Promise<void> => {
+        const s = await project(x, y, z);
+        if (!s) throw new Error(`(${x}, ${z}) is off screen`);
+        await page.mouse.move(s.clientX, s.clientY);
+      };
+      const tap = async (): Promise<void> => {
+        await page.keyboard.press('v');
+      };
+      /** `frames` fixed steps in the page; the frames on which a new swing started. */
+      const swingFrames = (frames: number): Promise<number[]> =>
+        debug<number[]>(page, `(async () => {
+          const at = [];
+          let n = __a.verbs.state().attack.swings;
+          for (let f = 0; f < ${frames}; f++) {
+            await __a.step(1, { render: false });
+            const m = __a.verbs.state().attack.swings;
+            if (m > n) at.push(f);
+            n = m;
+          }
+          return at;
+        })()`);
+      for (const family of FAMILIES) {
+        const melee = MELEE.has(family);
+        const P = await enter(melee ? 'warrior' : family === 'bow' ? 'ranger' : 'mage', { cooldowns: true, frozen: true });
+        await arm(family);
+        await debug(page, '(__a.training.reset(), __a.training.clear(), __a.teleport(0, 30), __a.arts.face(Math.PI))');
+        await step(90, false);
+        const bad: string[] = [];
+        const near = melee ? 3.2 : 6;
+
+        // Into the air: swings or shoots towards the cursor, and nothing else.
+        await over(P.x + 4, P.y, P.z - 4);
+        const air0 = await now();
+        await tap();
+        await step(2);
+        const turned = await now();
+        await step(90, false);
+        const air1 = await now();
+        const want1 = Math.atan2(4, -4);
+        if (air1.swings !== air0.swings + 1) bad.push(`air: ${air1.swings - air0.swings} swings`);
+        if (off(turned.facing, want1) > 0.2) bad.push(`air: faces ${turned.facing.toFixed(2)}, cursor ${want1.toFixed(2)}`);
+        if (air1.selected !== null || air1.lock !== null || air1.chase || air1.held) bad.push(`air: selected ${air1.selected}, lock ${air1.lock}, chase ${air1.chase}, held ${air1.held}`);
+        if (air1.hits !== air0.hits || air1.resonance !== air0.resonance || air1.mastery !== air0.mastery || air1.focus < air0.focus) bad.push(`air: hits ${air1.hits - air0.hits}, resonance ${air0.resonance}→${air1.resonance}, mastery ${air0.mastery}→${air1.mastery}, focus ${air0.focus}→${air1.focus}`);
+
+        // An enemy under the cursor is hit, and not selected.
+        const id = await spawn('sentinel', P.x, P.z - near);
+        await step(20, false);
+        await over(P.x, P.y + 1.1, P.z - near);
+        const free0 = await now();
+        await tap();
+        await step(90, false);
+        const free1 = await now();
+        if (free1.hits <= free0.hits || free1.selected !== null || free1.lock !== null) bad.push(`unmarked: hits ${free1.hits - free0.hits}, selected ${free1.selected}`);
+
+        // Held for 3 s: exactly what the cooldown allows.
+        const held0 = (await now()).swings;
+        await page.keyboard.down('v');
+        // The press itself swings, before any step.
+        const pressed = (await now()).swings - held0;
+        const cooldown = (await now()).bolt;
+        const at = [0, ...(await swingFrames(180)).map((f) => f + 1)].filter((f) => f < 180);
+        await page.keyboard.up('v');
+        const gaps = at.slice(1).map((f, i) => f - at[i]);
+        const gap = Math.round(cooldown * 60);
+        const allowed = Math.floor(179 / Math.max(...gaps)) + 1;
+        if (pressed !== 1 || gaps.some((g) => g < gap - 1 || g > gap + 2) || at.length !== allowed) bad.push(`hold: swings at ${at.join(',')} (cooldown ${cooldown.toFixed(2)} s)`);
+        await step(60, false);
+        if ((await swingFrames(60)).length) bad.push('hold: keeps attacking after the key is up');
+        // Mashing gains nothing.
+        let mashed = 0;
+        for (let i = 0; i < 30; i++) {
+          await tap();
+          mashed += (await swingFrames(6)).length;
+        }
+        if (mashed > at.length || mashed < at.length - 3) bad.push(`mash: ${mashed} swings against ${at.length} held`);
+        await step(90, false);
+
+        // Locked and in range: turns and hits.
+        await page.mouse.move(640, 40);
+        await page.keyboard.press('Tab');
+        await debug(page, '__a.arts.face(0)');
+        await step(4, false);
+        const in0 = await now();
+        await tap();
+        await step(2);
+        const inTurn = await now();
+        await step(90, false);
+        const in1 = await now();
+        if (in0.lock !== id || in1.hits <= in0.hits || off(inTurn.facing, Math.PI) > 0.25 || in1.chase) bad.push(`locked: lock ${in0.lock}, hits ${in1.hits - in0.hits}, facing ${inTurn.facing.toFixed(2)}, chase ${in1.chase}`);
+
+        // Locked and out of reach: runs, hits, keeps hitting.
+        await debug(page, '__a.verbs.unlock()');
+        await debug(page, '__a.training.clear()');
+        const reach = await debug<number>(page, '__a.aim.state().chase.reach');
+        const far = reach + 6;
+        const target = await spawn('sentinel', P.x, P.z - far);
+        await step(20, false);
+        await debug(page, `__a.verbs.lock(${target})`);
+        const run0 = await now();
+        await tap();
+        await step(2, false);
+        const running = await now();
+        await step(330, false);
+        const run1 = await now();
+        const stand = await hero();
+        const gapNow = Math.hypot(stand.x - P.x, stand.z - (P.z - far));
+        if (!running.chase || run1.hits < run0.hits + 2 || gapNow > reach + 0.1) bad.push(`run: chase ${running.chase}, hits ${run1.hits - run0.hits}, ${gapNow.toFixed(1)} m off (reach ${reach})`);
+
+        // In flight: the dive strike.
+        await debug(page, '(__a.verbs.unlock(), __a.teleport(0, 30), __a.training.clear())');
+        await page.keyboard.press('s');
+        const below = await spawn('sentinel', P.x, P.z - 12);
+        await step(90, false);
+        await page.keyboard.press('Backquote');
+        await step(70, false);
+        await debug(page, `__a.verbs.lock(${below})`);
+        const dive0 = await now();
+        await tap();
+        await step(60, false);
+        if ((await now()).dives !== dive0.dives + 1) bad.push('flight: no dive strike');
+
+        if (bad.length === 0) ok(`attack key, ${family}: into the air at the cursor (free); hits an unmarked Hollow; locked turns and hits; runs ${far.toFixed(0)} m and keeps hitting; held 3 s = ${at.length} swings at ${cooldown.toFixed(2)} s; mashed ${mashed}; dives in flight`);
+        else fail(`attack key, ${family}: ${bad.join('; ')}`);
+      }
+
+      // Everything that stops the run and the held key, within one frame.
+      for (const family of ['longsword', 'staff']) {
+        const P = await enter(family === 'staff' ? 'mage' : 'warrior', { cooldowns: true, frozen: true });
+        await arm(family);
+        const stops: string[] = [];
+        const bad: string[] = [];
+        for (const stop of ['w', 'a', 's', 'd', 'Space', 'Shift', 'q', 'Tab', 'click'] as const) {
+          await debug(page, `(__a.verbs.unlock(), __a.training.clear(), __a.teleport(0, 30), __a.arts.face(Math.PI))`);
+          await step(150, false);
+          const a = await spawn('sentinel', P.x, P.z - 18);
+          await spawn('sentinel', P.x + 5, P.z - 16);
+          await step(10, false);
+          await debug(page, `__a.verbs.lock(${a})`);
+          await page.keyboard.down('v');
+          await step(10, false);
+          const before = await now();
+          if (stop === 'click') await page.mouse.click(900, 600);
+          else await page.keyboard.down(stop);
+          await step(1, false);
+          const after = await now();
+          if (stop !== 'click') await page.keyboard.up(stop);
+          await page.keyboard.up('v');
+          // Put an armed skill away (Escape with nothing to cancel opens the journal).
+          if (await debug<boolean>(page, '__a.aim.state().aiming !== null')) await page.keyboard.press('Escape');
+          if (before.chase && before.held && !after.chase && !after.held) stops.push(stop);
+          else bad.push(`${stop}: before chase ${before.chase} held ${before.held}, after chase ${after.chase} held ${after.held}`);
+        }
+        if (bad.length === 0) ok(`${family}: ${stops.join(', ')} each end the run and the held attack within one frame`);
+        else fail(`${family} stops: ${bad.join('; ')}`);
+      }
+
+      // In the Tidal stance, and from the resting stance.
+      await enter('mage', { cooldowns: false, frozen: true });
+      await wield(page, 'breath');
+      await debug(page, "__a.loadout.set(9, 'breath')");
+      await page.keyboard.press('Digit3');
+      await step(30, false);
+      const tidal = await debug<number>(page, '__a.state().tidal');
+      const t0 = await now();
+      await tap();
+      await step(30, false);
+      const t1 = await now();
+      await enter('warrior', { cooldowns: true, frozen: true });
+      await arm('longsword');
+      await debug(page, "__a.stance.force('rest', true)");
+      await step(4, false);
+      const rested = await debug<string>(page, '__a.stance.state().state');
+      const r0 = await now();
+      await tap();
+      await step(1, false);
+      const r1 = await now();
+      await step(8, false);
+      const drawn = await debug<string>(page, '__a.stance.state().state');
+      if (tidal > 0 && t1.swings === t0.swings + 1 && rested === 'rest' && r1.swings === r0.swings + 1 && drawn === 'ready') ok('V attacks in the Tidal stance, and draws from rest straight into the first swing');
+      else fail(`tidal ${tidal.toFixed(1)} s, swings ${t1.swings - t0.swings}; rest ${rested} → ${drawn}, swings ${r1.swings - r0.swings}`);
     }
 
     /* ---- 3. One evade (#87) -------------------------------------------- */
