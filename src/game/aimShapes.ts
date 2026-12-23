@@ -157,7 +157,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   sanctum: { shape: { kind: 'self', radius: 30 }, color: 0xffd36b },
   requiem: { shape: { kind: 'circle', radius: 12.5, range: SKILL_RANGE.requiem.short }, color: 0xfff6da },
   // #77.
-  bastion: { shape: { kind: 'wall', width: 9.8, min: 3.4, range: SKILL_RANGE.bastion.short, halfWidth: 0.55 }, color: 0xe0b77a },
+  bastion: { shape: { kind: 'wall', width: 12.6, min: 3.4, range: SKILL_RANGE.bastion.short, halfWidth: 0.55 }, color: 0xe0b77a },
   // #83: blade skills (reach and widths from `BLADES`).
   flashcut: { shape: { kind: 'arrow', min: BLADES.flashcut.length, max: BLADES.flashcut.length, halfWidth: BLADES.flashcut.halfWidth }, color: 0xe8edf2 },
   stillwater: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9dbe4 },
@@ -367,7 +367,7 @@ export interface WallPlan {
 
 /** A drag shorter than this is a click (m). */
 export const WALL_DRAG_MIN = 1.6;
-export const WALL_WIDTH_MAX = 12;
+export const WALL_WIDTH_MAX = 16;
 
 /**
  * Bastion's wall for an aimed point, or along a line dragged from (ax, az) to

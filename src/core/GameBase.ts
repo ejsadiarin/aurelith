@@ -1171,13 +1171,20 @@ export class GameBase {
   /** #25: the art loadout (`__aurelith.loadout`). */
   debugLoadout(): {
     get: () => Array<string | null>;
-    set: (slot: number, art: string) => boolean;
+    set: (slot: number, art: string | null) => boolean;
     reset: () => void;
     open: () => void;
   } {
     return {
       get: () => [...(this.pilgrim?.loadout ?? [])],
-      set: (slot, art) => this.setLoadoutSlot(slot, art as SpellId),
+      set: (slot, art) => {
+        if (art !== null) return this.setLoadoutSlot(slot, art as SpellId);
+        const pilgrim = this.pilgrim;
+        if (!pilgrim || !(slot in pilgrim.loadout)) return false;
+        pilgrim.loadout[slot] = null;
+        this.ui.setLoadout(pilgrim.loadout);
+        return true;
+      },
       reset: () => {
         const pilgrim = this.pilgrim;
         if (!pilgrim) return;

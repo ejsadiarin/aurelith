@@ -264,7 +264,7 @@ async function main(): Promise<void> {
       await page.mouse.up();
       await step(40);
       let w = (await walls()).find((x) => x.kind === 'stone');
-      check(Boolean(w && w.standing === 7 && Math.abs(w.x) < 0.6 && Math.abs(w.z - 22.5) < 1.2), `Q then a click raises Bastion across the aim (${w?.standing} blocks at ${w?.x.toFixed(1)}, ${w?.z.toFixed(1)})`, `bastion click: ${JSON.stringify(await walls())}`);
+      check(Boolean(w && w.standing === 9 && Math.abs(w.x) < 0.6 && Math.abs(w.z - 22.5) < 1.2), `Q then a click raises Bastion across the aim (${w?.standing} blocks at ${w?.x.toFixed(1)}, ${w?.z.toFixed(1)})`, `bastion click: ${JSON.stringify(await walls())}`);
       await shot('bastion');
       // Key, then a drag: along the line.
       await run('__a.elements.clear()');
@@ -306,7 +306,7 @@ async function main(): Promise<void> {
       const struck = (await walls())[0]?.segments.filter((s) => s.standing && s.hp < 6).length ?? 0;
       check((s1.seen.clashes.blocked ?? 0) >= 1 && struck >= 1 && hp1 >= hp0 - 1, `an archer’s bolt stops at the wall (${struck} block chipped, hero ${hp1.toFixed(0)}/${hp0.toFixed(0)})`, `bolt: ${JSON.stringify(s1.seen.clashes)}, chipped ${struck}, hero ${hp0} → ${hp1}`);
       let bolts = 1;
-      while (((await walls())[0]?.standing ?? 0) === 7 && bolts < 14) {
+      while (((await walls())[0]?.standing ?? 0) === 9 && bolts < 14) {
         await loose();
         await step(36, false);
         bolts++;
@@ -314,7 +314,7 @@ async function main(): Promise<void> {
       const broken = (await walls())[0]?.standing ?? 0;
       const pieces = await run<number>('__a.slices.pieces().length');
       await step(1);
-      check(broken === 6 && pieces >= 3, `${bolts} bolts break one block into ${pieces} pieces`, `wall after ${bolts} bolts: ${broken} standing, ${pieces} pieces`);
+      check(broken === 8 && pieces >= 3, `${bolts} bolts break one block into ${pieces} pieces`, `wall after ${bolts} bolts: ${broken} standing, ${pieces} pieces`);
       await step(45);
       await shot('wall-broken');
       // Through the gap.
@@ -340,9 +340,64 @@ async function main(): Promise<void> {
         if (!e) break;
         best = Math.min(best, Math.hypot(e.pos.x, e.pos.z - 30));
         // Inside the wall's own span and thickness?
-        if (Math.abs(e.pos.x) < 4 && Math.abs(e.pos.z - (25 + (1.7 * e.pos.x * e.pos.x) / 24)) < 0.35) through = true;
+        if (Math.abs(e.pos.x) < 5.5 && Math.abs(e.pos.z - (25 + (1.8 * e.pos.x * e.pos.x) / 39.7)) < 0.35) through = true;
       }
       check(best <= 2.6 && !through, `a husk walks around the wall and reaches the hero in ${(t / 60).toFixed(1)} s`, `husk: nearest ${best.toFixed(1)} m after ${(t / 60).toFixed(1)} s, through the wall: ${through}`);
+    }
+
+    /* ---- 4b. The Stone set (#101) -------------------------------------------- */
+    if (want('stone')) {
+      interface Stone { last: { id: string; hits: number; edge: string | null; blocks: number; special: boolean } | null; rocks: unknown[] }
+      const stone = (): Promise<Stone> => run<Stone>('__a.stone.state()');
+      const stand = (): Promise<unknown> => run(`(() => { __a.builds.wield('staff'); __a.teleport(0, 30); __a.arts.face(Math.PI); })()`);
+      await reset();
+      await stand();
+      await spawn('sentinel', 0, 22);
+      await step(4);
+      await run(`__a.cast('upheaval', { target: { x: 0, z: 22 } })`);
+      await step(20);
+      const early = (await stone()).last?.id === 'upheaval';
+      await step(60);
+      let s = await stone();
+      check(!early && s.last?.hits === 1 && s.last.blocks === 1, 'Upheaval bulges first, then a pillar throws up who stands on it', JSON.stringify(s.last));
+      await shot('upheaval');
+      // Ridden: up with it, and down again when it crumbles.
+      await reset();
+      await stand();
+      await step(4);
+      const y0 = (await game()).player.pos.y;
+      await run(`__a.cast('upheaval', { target: { x: 0, z: 30 } })`);
+      await step(100);
+      const y1 = (await game()).player.pos.y;
+      await step(60 * 24, false);
+      const y2 = (await game()).player.pos.y;
+      check((await stone()).last?.special === true && y1 - y0 > 2.6 && Math.abs(y2 - y0) < 0.4, `under the hero's own feet it carries them up ${(y1 - y0).toFixed(1)} m, and they stand on the ground again once it has crumbled`, `y ${y0.toFixed(2)} → ${y1.toFixed(2)} → ${y2.toFixed(2)}`);
+      // Under a wall.
+      await reset();
+      await stand();
+      await run('(async () => { __a.elements.cover(0, 22, 0, -1); await __a.step(40); })()');
+      await run(`__a.cast('upheaval', { target: { x: 0, z: 22 } })`);
+      await step(90);
+      s = await stone();
+      check((s.last?.blocks ?? 0) >= 3 && (await walls()).length === 1, `under a wall it lifts the wall (${s.last?.blocks} blocks)`, JSON.stringify(s.last));
+      // Boulder: plain, over fire, over water, out of a wall.
+      const thrown = async (setup: string): Promise<Stone> => {
+        await reset();
+        await stand();
+        await spawn('sentinel', 0, 17);
+        await run(`(async () => { ${setup}; await __a.step(50); })()`);
+        await run(`__a.cast('boulder', { target: { x: 0, z: 17 } })`);
+        await step(110);
+        return stone();
+      };
+      const plain = await thrown('0');
+      check(plain.last?.hits === 1 && plain.last.edge === null && !plain.last.special && plain.rocks.length === 0, 'Boulder is torn out of the ground, flies and strikes', JSON.stringify(plain.last));
+      const hot = await thrown(`__a.elements.paint('solar', 0, 21.4, 2.4)`);
+      check(hot.last?.hits === 1 && hot.last.edge === 'solar', 'over fire it lands burning', JSON.stringify(hot.last));
+      const wet = await thrown(`__a.elements.paint('tide', 0, 21.4, 2.4)`);
+      check(wet.last?.edge === 'tide', 'over water it lands soaked', JSON.stringify(wet.last));
+      const block = await thrown('__a.elements.cover(0, 27, 0, -1)');
+      check(block.last?.special === true && block.last.hits === 1 && (await walls())[0]?.standing === 8, 'beside a wall a block of the wall is thrown instead', `${JSON.stringify(block.last)}, ${(await walls())[0]?.standing} standing`);
     }
 
     /* ---- 5. Skill against skill ---------------------------------------------- */

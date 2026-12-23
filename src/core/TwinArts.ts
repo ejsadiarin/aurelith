@@ -247,7 +247,7 @@ export class TwinArts extends SpearArts {
     if (wet) {
       this.brandLeft = 0;
       emberOut(this.vfx.matter, p.x, p.y, p.z);
-      this.elements.quench(p, 1.1);
+      this.elements.bring('steam', p, 1.1);
       this.audio.cue('emberbrand_out', { at: p });
       this.showPlayerStatus('PUT OUT');
       return;

@@ -36,6 +36,8 @@ interface Scene {
 
 const side: Scene['cam'] = [[11, 5, 31], [0, 1.3, 23]];
 const wide: Scene['cam'] = [[15, 7, 34], [0, 1.5, 21]];
+/** From behind and above: a gap ahead is seen as a gap. */
+const over: Scene['cam'] = [[5, 7.5, 37], [0, 0.6, 20.5]];
 const close: Scene['cam'] = [[4.2, 2.1, 27.2], [0, 1.1, 30]];
 const cast = (id: string, z = 20, charge = 0.3, x = 0): string => `${holding(id)}; __a.cast('${id}', { target: { x: ${x}, z: ${z} }, charge: ${charge} })`;
 const dummies = (...at: Array<[number, number]>): string => at.map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join(';');
@@ -55,14 +57,19 @@ const REELS: Record<string, Scene[]> = {
   ],
   interactions: [
     { id: 'steam', caption: 'Fire + water = steam · the cloud hides you', setup: dummies([0, 22]), beats: [[0.3, cast('starfall', 22, 0.4)], [2.6, `${holding('breath')}; __a.teleport(0, 27.5); __a.castTidal(0)`]], seconds: 5.6, cam: side },
-    { id: 'wind', caption: 'Wind clears the steam', setup: `${dummies([0, 22])}; __a.elements.paint('solar', 0, 22, 3); __a.step(20); __a.elements.paint('tide', 0, 22, 3.4)`, beats: [[1.2, cast('moonfang', 10)]], seconds: 3.4, cam: side },
+    { id: 'wind', caption: 'Wind on steam · Moonfang slits the cloud and carries it off', setup: `${dummies([0, 22])}; __a.elements.paint('solar', 0, 22, 3); __a.step(20); __a.elements.paint('tide', 0, 22, 3.4)`, beats: [[1.2, cast('moonfang', 10)]], seconds: 3.4, cam: over },
+    { id: 'wind-orb', caption: 'Wind on steam · Rasengan bores in and throws it out in a whirl', setup: `${dummies([0, 21])}; __a.elements.paint('solar', 0, 22, 3); __a.step(20); __a.elements.paint('tide', 0, 22, 3.4)`, beats: [[1.2, cast('rasengan', 21, 0.2)]], seconds: 3.4, cam: over },
+    { id: 'wind-through', caption: 'Wind on steam · an orb flying through leaves a tunnel', setup: `${dummies([0, 12])}; __a.elements.paint('solar', 0, 23, 3); __a.step(20); __a.elements.paint('tide', 0, 23, 3.4)`, beats: [[1.2, cast('rasengan', 12, 0.4)]], seconds: 3.2, cam: [[5.5, 3.2, 35], [0, 1.6, 22]] },
     { id: 'wildfire', caption: 'Fire + wind = the fire spreads to the next target', setup: `const d = __a.training.spawn('sentinel', 0, 22); __a.training.spawn('sentinel', 4.6, 22); __a.elements.paint('solar', 0, 22, 2.5); __a.elements.status(d[0], 'burning')`, beats: [[0.8, cast('rasengan', 22, 0.2)]], seconds: 3.6, cam: side },
     { id: 'freeze', caption: 'Water + frost = frozen solid · a heavy blow shatters it', setup: `const d = __a.training.spawn('sentinel', 0, 23); __a.elements.paint('tide', 0, 25, 6); __a.elements.status(d[0], 'soaked')`, beats: [[0.6, cast('nova', 26)], [2.9, `${holding('cleave')}; __a.cast('cleave', { path: [{ x: -4, z: 23 }, { x: 4, z: 23 }] })`]], seconds: 4.8, cam: [[8, 4.5, 15], [0, 1.2, 24]] },
     { id: 'conduct', caption: 'Water + lightning = it arcs between everyone standing wet', setup: `${dummies([0, 21], [3.4, 20], [-3.4, 20])}; __a.elements.paint('tide', 0, 20.5, 5.5)`, beats: [[0.8, cast('thunder', 21)]], seconds: 3.2, cam: side },
     { id: 'melt', caption: 'Fire melts ice back to water', setup: `__a.elements.paint('tide', 0, 22, 3.5); __a.elements.paint('frost', 0, 22, 3.5)`, beats: [[0.8, cast('starfall', 22, 0.4)]], seconds: 4, cam: side },
+    { id: 'discharge', caption: 'A blow on a charged target · one arc leaps to the next', setup: `const d = __a.training.spawn('sentinel', 0, 26.5); __a.training.spawn('sentinel', 3.4, 25); __a.elements.status(d[0], 'charged')`, beats: [[0.7, `${holding('cleave')}; __a.cast('cleave', { path: [{ x: -2, z: 26.5 }, { x: 1.2, z: 26.5 }] })`]], seconds: 2.6, cam: [[8, 3.6, 32], [1.4, 1.2, 26]] },
+    { id: 'smother', caption: 'Bastion raised in a fire · the earth buries it', setup: `__a.elements.paint('solar', 0, 23, 3.2)`, beats: [[0.8, cast('bastion', 23)]], seconds: 3.6, cam: side },
+    { id: 'void', caption: 'Void swallows fire and steam alike', setup: `__a.elements.paint('solar', 0, 23, 3); __a.elements.paint('solar', 0, 15, 3); __a.step(20); __a.elements.paint('tide', 0, 15, 3.4)`, beats: [[1, cast('purple', 2)]], seconds: 3.8, cam: wide },
     { id: 'wall', caption: 'Bastion · a raised wall stops an archer’s bolts', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 17)`, beats: [[0.3, '__a.elements.cover(0, 25, 0, -1)'], [1, "__a.hollow.force(globalThis.__archer, 'windup')"], [3, "__a.hollow.force(globalThis.__archer, 'windup')"]], seconds: 5, cam: side },
     { id: 'wallbreak', caption: 'Strong skills smash the wall apart', setup: `__a.elements.cover(0, 23, 0, -1); __a.step(40)`, beats: [[0.6, cast('rasengan', 18, 1)], [2.4, cast('purple', 10)]], seconds: 5, cam: side },
-{ id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 19); __a.step(10)`, beats: [0.2, 2.4, 4.6].flatMap((t): Array<[number, string]> => [[t, "__a.hollow.force(globalThis.__archer, 'windup')"], [t + 0.75, "__a.cast('bolt')"]]), seconds: 6.6, cam: [[8, 3, 27], [0, 1.4, 24.5]] },
+    { id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `__a.builds.armoury('weapon:staff'); globalThis.__archer = __a.spawnEnemy('archer', 0, 19); __a.step(10)`, beats: [[0.2, 0.57], [2.4, 0.6], [4.6, 0.63]].flatMap(([t, lead]): Array<[number, string]> => [[t, "__a.hollow.force(globalThis.__archer, 'windup')"], [t + lead, "__a.cast('bolt')"]]), seconds: 6.4, cam: [[8.4, 2.8, 27.6], [0, 1.3, 25.4]] },
   ],
   aim: [],
   animation: [
@@ -111,15 +118,26 @@ for (const [where, cam, before] of [['ground', ground, ''], ['air', high, takeWi
 const wear = (...keys: string[]): string => keys.map((k) => `__a.builds.armoury('${k}')`).join('; ');
 const bolts = [0.4, 0.95, 1.5, 2.05].map((t): [number, string] => [t, "__a.cast('bolt')"]);
 
-// #69: V is the basic attack. Cooldowns on: the weapon keeps its own speed.
+// #69, #103: V is the basic attack. Cooldowns on: the weapon keeps its own speed. A drawn cursor shows where the mouse is.
 const own = `__a.training.toggle('noCooldowns', false); __a.verbs.unlock()`;
 const v = `${key('KeyV', true)}; ${key('KeyV', false)}`;
-const tapAt = (t: number, x: number, z: number): [number, string] => [t, `__a.aim.cursor(${x}, ${z}); ${v}`];
+/** Put the (drawn) mouse on a world point `y` m over the ground. */
+const hover = (x: number, z: number, y = 1.1): string => `{ const at = __a.aim.project(${x}, __a.terrain.heightAt(${x}, ${z}) + ${y}, ${z}); if (at) { __a.aim.cursor(${x}, ${z}); globalThis.__cursor = { ...at, note: '', left: 0 }; document.querySelector('canvas').dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: at.clientX, clientY: at.clientY, bubbles: true })); } }`;
+/** A click there: 0 left, 1 middle; `times` 2 is a double click. */
+const clickOn = (button: number, note: string, times = 1): string => `{ const c = globalThis.__cursor; const canvas = document.querySelector('canvas'); for (let i = 0; i < ${times}; i++) for (const type of ['pointerdown', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type, { button: ${button}, pointerId: 1, clientX: c.clientX, clientY: c.clientY, bubbles: true })); c.note = '${note}'; c.left = 24; }`;
+const click = (t: number, x: number, z: number, button: number, note: string, times = 1): Array<[number, string]> => [
+  [t, hover(x, z)],
+  [t + 0.35, clickOn(button, note, times)],
+];
+const HIGH_BEHIND: [[number, number, number], [number, number, number]] = [[0, 8, 40], [0, 0.6, 24]];
 REELS.attack = [
-  { id: 'air', caption: 'V: attack towards the cursor, enemy or not', setup: `${own}; ${wear('weapon:longsword')}`, beats: [tapAt(0.4, 4, 27), tapAt(1.2, -4, 27), tapAt(2, -3, 34), tapAt(2.8, 3, 34)], seconds: 3.8, cam: [[0, 5.5, 39], [0, 0.8, 29]] },
-  { id: 'unmarked', caption: 'V at an enemy under the cursor: it is hit, nothing is selected', setup: `${own}; ${wear('weapon:katana')}; ${dummies([2.5, 27.5])}`, beats: [tapAt(0.5, 2.5, 27.5), tapAt(1.2, 2.5, 27.5), tapAt(1.9, 2.5, 27.5)], seconds: 3, cam: [[-5, 3.5, 34], [1.5, 1, 28]] },
-  { id: 'run', caption: 'Locked (Tab) and out of reach: V runs in and keeps attacking', setup: `${own}; ${wear('weapon:longsword')}; globalThis.__far = __a.training.spawn('sentinel', 0, 16)[0]`, beats: [[0.4, '__a.verbs.lock(globalThis.__far)'], [1.1, v]], seconds: 5, cam: [[13, 6, 27], [0, 1, 22]] },
-  { id: 'hold', caption: 'Hold V: the staff fires as fast as it can, towards the cursor', setup: `${own}; ${wear('weapon:staff')}; ${dummies([0, 21])}`, beats: [[0.4, `__a.aim.cursor(0, 21); ${key('KeyV', true)}`], [3.4, `__a.aim.cursor(5, 20)`], [4.6, key('KeyV', false)]], seconds: 5.4, cam: [[9, 5, 35], [0, 1.2, 25]] },
+  { id: 'facing', caption: 'V strikes the way the hero faces · the mouse is behind, and nothing turns', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([0, 27.4], [0, 33])}`, beats: [[0.2, hover(0, 33)], [0.9, v], [1.6, v], [2.3, v]], seconds: 3.4, cam: [[8, 4, 33], [0, 0.9, 30]] },
+  { id: 'turn', caption: 'Turn with A or D and V follows the body, not the mouse', setup: `${own}; ${wear('weapon:katana')}; ${dummies([-3.4, 30])}`, beats: [[0.2, hover(5, 27)], [0.5, v], [1.2, key('KeyA', true)], [1.45, key('KeyA', false)], [2.2, v], [2.8, v], [3.4, v]], seconds: 4.4, cam: [[0, 6, 38], [-1, 0.8, 29]] },
+  { id: 'spam', caption: 'Spam V · the weapon sets the pace', setup: `${own}; ${wear('weapon:katana')}; ${dummies([0, 27.6])}`, beats: Array.from({ length: 16 }, (_, i): [number, string] => [0.4 + i * 0.16, v]), seconds: 3.8, cam: [[5, 2.6, 31], [0, 1, 28.6]] },
+  { id: 'hold', caption: 'Hold V with no lock · one blow, then only your reach', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([0, 22])}`, beats: [[0.5, key('KeyV', true)], [3, key('KeyV', false)]], seconds: 3.8, cam: [[0, 10, 39], [0, 0, 27]] },
+  { id: 'hold-staff', caption: 'Hold V, staff · a far longer reach, and green when something is inside it', setup: `${own}; ${wear('weapon:staff')}; ${dummies([0, 21])}`, beats: [[0.5, key('KeyV', true)], [3, key('KeyV', false)]], seconds: 3.6, cam: [[0, 22, 50], [0, 0, 26]] },
+  { id: 'middle', caption: 'Middle click locks · hold V chases · another switches · ground lets go', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([-4, 20], [4, 20])}`, beats: [...click(0.3, -4, 20, 1, 'middle click'), [1.5, key('KeyV', true)], ...click(4, 4, 20, 1, 'middle click'), [3.8, key('KeyV', false)], [4.9, v], ...click(6.6, -7, 26, 1, 'middle click')], seconds: 7.8, cam: HIGH_BEHIND },
+  { id: 'double', caption: 'One click only marks · double click locks, runs in and keeps attacking', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([3, 18])}`, beats: [...click(0.3, 3, 18, 0, 'click'), ...click(1.9, 3, 18, 0, 'double click', 2), [5.6, key('KeyS', true)], [6.2, key('KeyS', false)]], seconds: 6.8, cam: HIGH_BEHIND },
 ];
 
 // #86: one scene per weapon family's basic attack, pressed at its own rhythm.
@@ -312,6 +330,12 @@ REELS.families = [
   { id: 'thunderstep-wall', caption: 'Raised stone grounds it, and you with it', setup: `${calm}; ${twins}; ${wallAt(24.6)}`, beats: [[0.6, famCast('thunderstep', 18)]], seconds: 2.4, cam: [[5.4, 2.4, 29.8], [0, 1, 26]] },
   { id: 'crescendo', caption: 'Crescendo · tempo built, then spent: the more, the longer', setup: `${calm}; ${twins}; ${dummies([0, 27.4])}`, beats: [...[0.3, 0.65, 1, 1.35, 1.7, 2.05, 2.4, 2.75, 3.1, 3.45].map((t): [number, string] => [t, "__a.cast('bolt')"]), [4, famCast('crescendo', 26)]], seconds: 6.3, cam: [[4.3, 2, 30.8], [0, 1, 28.4]] },
   { id: 'crescendo-miss', caption: 'Crescendo at nobody · the rhythm breaks and you stand open', setup: `${calm}; ${twins}`, beats: [[0.4, famCast('crescendo', 26)]], seconds: 2, cam: [[4, 1.9, 27.4], [0, 1, 29.2]] },
+  { id: 'sunfall', caption: 'Sunfall · the landing is marked; over once behind the axe, down in fire', setup: `${calm}; ${greataxe}; ${strikers([0, 23.4], [2, 22.6])}`, beats: [[0.5, famCast('sunfall', 23.4)]], seconds: 3.4, cam: [[7.6, 2.8, 30], [0, 1.5, 26]] },
+  { id: 'sunfall-wet', caption: 'Sunfall into water · it goes up in steam', setup: `${calm}; ${greataxe}; ${strikers([0, 23.4])}; __a.elements.paint('tide', 0, 23.4, 4.4)`, beats: [[0.8, famCast('sunfall', 23.4)]], seconds: 3.4, cam: [[8.4, 3.2, 29.6], [0, 1.2, 25]] },
+  { id: 'eclipsecut', caption: 'Eclipse Edge · a wide cut of dark that goes on', setup: `${calm}; ${greataxe}; ${strikers([0.4, 26.6], [0, 21.4])}; __a.elements.paint('solar', 0, 23.6, 1.5)`, beats: [[0.5, famCast('eclipsecut', 18)]], seconds: 2.8, cam: [[5.8, 2.4, 31], [0, 1, 26.8]] },
+  { id: 'eclipsecut-shot', caption: 'Eclipse Edge · arrows go into it, and it cuts harder', setup: `${calm}; ${greataxe}; globalThis.__archer = __a.spawnEnemy('archer', 0, 19.5); __a.step(10)`, beats: [[0.3, "__a.hollow.force(globalThis.__archer, 'windup')"]], when: [["(__a.elements.state().shots.some((s) => s.team === 'hollow') ? (globalThis.__seen = (globalThis.__seen ?? 0) + 1) : 0) > 0", '0'], ["__a.elements.state().shots.some((s) => s.team === 'hollow') || (globalThis.__archerT = (globalThis.__archerT ?? 0) + 1) > 22", famCast('eclipsecut', 19)]], seconds: 2.8, cam: [[5.4, 2.2, 31.2], [0, 1.1, 27]] },
+  { id: 'eclipsecut-katana', caption: 'Eclipse Edge in the katana’s hands · quicker, lighter', setup: `${calm}; ${katana}; ${strikers([0.3, 26.6])}`, beats: [[0.5, famCast('eclipsecut', 18)]], seconds: 2.2, cam: [[4.8, 2, 30.8], [0, 1, 27.8]] },
+  { id: 'noon', caption: 'High Noon · heavier with every blow, then it burns out', setup: `${calm}; ${greataxe}; ${dummies([0, 26.6])}`, beats: [[0.4, famCast('noon', 26)], ...[1.8, 3.4, 5, 6.6, 8.2].map((t): [number, string] => [t, "__a.cast('bolt')"])], seconds: 11.8, cam: [[4.8, 2.2, 31], [0, 1.1, 28]] },
   { id: 'windshear-trees', caption: 'Windshear · trees are cut along both edges', setup: `${calm}; ${twins}; __a.training.prefab('trees')`, beats: [[0.5, famCast('windshear', 10)]], seconds: 3.4, cam: [[11, 4, 31], [0, 1.8, 20]] },
 ];
 
@@ -374,6 +398,45 @@ try {
           globalThis.__film = async (caption) => {
             await __a.step(2);
             g.drawImage(game, 0, 0, 1280, 720);
+            // #103: the lock reticle is DOM, so it is redrawn here; then the mouse, where a scene moves one.
+            const mark = document.querySelector('.lock-reticle');
+            const spot = mark && !mark.hidden && /translate\\((-?[\\d.]+)px, (-?[\\d.]+)px\\)/.exec(mark.style.transform);
+            if (spot) {
+              g.save();
+              g.translate(Number(spot[1]), Number(spot[2]));
+              g.rotate(Math.PI / 4);
+              g.fillStyle = 'rgba(255,190,110,.35)';
+              g.fillRect(-9, -9, 18, 18);
+              g.strokeStyle = '#ffd36a';
+              g.lineWidth = 3;
+              g.strokeRect(-9, -9, 18, 18);
+              g.restore();
+            }
+            const c = globalThis.__cursor;
+            if (c) {
+              const x = c.clientX, y = c.clientY;
+              g.beginPath();
+              for (const [dx, dy] of [[0, 0], [0, 26], [7, 20], [12, 30], [17, 27], [12, 18], [21, 18]]) g.lineTo(x + dx, y + dy);
+              g.closePath();
+              g.fillStyle = '#fff';
+              g.strokeStyle = '#111';
+              g.lineWidth = 2;
+              g.fill();
+              g.stroke();
+              if (c.left > 0) {
+                c.left--;
+                g.beginPath();
+                g.arc(x, y, 30 - c.left, 0, Math.PI * 2);
+                g.strokeStyle = '#ffd36a';
+                g.lineWidth = 4;
+                g.stroke();
+                g.font = '600 22px system-ui, sans-serif';
+                g.fillStyle = 'rgba(12,14,20,.72)';
+                g.fillRect(x + 26, y + 20, g.measureText(c.note).width + 16, 32);
+                g.fillStyle = '#ffd36a';
+                g.fillText(c.note, x + 34, y + 43);
+              }
+            }
             g.font = '600 25px system-ui, sans-serif';
             g.fillStyle = 'rgba(12,14,20,.72)';
             g.fillRect(28, 646, g.measureText(caption).width + 36, 48);
@@ -386,6 +449,7 @@ try {
       }
       await debug(page, `(async () => {
         __a.training.clear(); __a.training.reset(); __a.elements.clear();
+        globalThis.__cursor = null;
         for (const e of __a.hollow.list()) __a.hollow.hit(e.id, 1e9, 1.2);
         if (__a.state().player.pos.y - __a.terrain.heightAt(0, 30) > 3) { ${key('Backquote', true)}; ${key('Backquote', false)}; await __a.step(150, { render: false }); }
         __a.teleport(0, 30); __a.arts.face(Math.PI); __a.clearCamera();

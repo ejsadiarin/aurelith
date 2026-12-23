@@ -361,6 +361,62 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'glass', gain: 0.7, rate: 1.15 }], synth: [{ k: 'crunch', f0: 6200, f1: 1500, dur: 0.22, peak: 0.06 }, { k: 'bell', midi: 98, dur: 0.4, peak: 0.02 }] },
     priority: 3,
   },
+  // #105: one sound per reaction (`REACTIONS`), each of its two materials: heard beside the skill that caused it.
+  // Water on fire: a hard hiss that opens into a breath.
+  'reaction:steam': {
+    release: { samples: [{ family: 'slime', gain: 0.25, rate: 1.7 }], synth: [{ k: 'crunch', f0: 7200, f1: 2600, dur: 0.7, peak: 0.07 }, { k: 'whoosh', f0: 5200, f1: 900, dur: 1.3, peak: 0.07, q: 0.5, at: 0.05 }] },
+    priority: 3,
+  },
+  // Ice taking hold: ticks running outward, then it locks.
+  'reaction:freeze': {
+    release: { samples: [{ family: 'glass', gain: 0.25, rate: 1.9 }, { family: 'glass', gain: 0.3, rate: 1.6, at: 0.07 }, { family: 'creak', gain: 0.35, rate: 1.8, at: 0.1 }, { family: 'stone', gain: 0.35, rate: 1.7, at: 0.2 }], synth: [{ k: 'zap', wave: 'sine', f0: 2600, f1: 700, dur: 0.24, peak: 0.022 }] },
+    priority: 3,
+  },
+  // A whole body of ice letting go: weight under the glass.
+  'reaction:shatter': {
+    release: { samples: [{ family: 'glass', gain: 0.9, rate: 0.85 }, { family: 'punch_heavy', gain: 0.5, rate: 1.1 }, { family: 'glass', gain: 0.5, rate: 1.3, at: 0.08 }, { family: 'glass', gain: 0.25, rate: 1.7, at: 0.24 }], synth: [{ k: 'crunch', f0: 5600, f1: 1100, dur: 0.34, peak: 0.08 }, { k: 'sub', f0: 130, f1: 50, dur: 0.25, peak: 0.12 }] },
+    priority: 4,
+  },
+  // Current running through water: a wet snap and a buzz that skips.
+  'reaction:conduct': {
+    release: { samples: [{ family: 'laser_small', gain: 0.35, rate: 0.7 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 1900, f1: 160, dur: 0.16, peak: 0.05, drive: true }, { k: 'splash', f0: 1300, dur: 0.25, peak: 0.07, at: 0.03 }, { k: 'zap', wave: 'square', f0: 120, f1: 96, dur: 0.4, peak: 0.022, drive: true, at: 0.1 }] },
+    priority: 3,
+  },
+  // One dry crack.
+  'reaction:discharge': {
+    release: { samples: [{ family: 'wood_crack', gain: 0.4, rate: 1.9 }], synth: [{ k: 'crunch', f0: 8000, f1: 1800, dur: 0.09, peak: 0.12 }, { k: 'zap', wave: 'sawtooth', f0: 3200, f1: 240, dur: 0.12, peak: 0.05, drive: true }] },
+    priority: 3,
+  },
+  // Fire given air: a gulp, then a roar that runs away.
+  'reaction:spread': {
+    release: { samples: [{ family: 'thruster', gain: 0.55, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 140, f1: 900, dur: 0.9, peak: 0.13, q: 0.5 }, { k: 'crunch', f0: 900, f1: 260, dur: 1, peak: 0.08, at: 0.08 }] },
+    priority: 3,
+  },
+  // Ice giving way under fire: a crack, a sizzle, water running.
+  'reaction:melt': {
+    release: { samples: [{ family: 'glass', gain: 0.35, rate: 0.7 }, { family: 'slime', gain: 0.4, rate: 1, at: 0.16 }], synth: [{ k: 'whoosh', f0: 6400, f1: 2800, dur: 0.5, peak: 0.04, q: 0.8, at: 0.04 }, { k: 'splash', f0: 700, dur: 0.6, peak: 0.1, at: 0.16 }, { k: 'splash', f0: 1000, dur: 0.4, peak: 0.05, at: 0.42 }] },
+    priority: 3,
+  },
+  // Wind through a cloud: cloth ripped open, then the gust going away.
+  'reaction:disperse': {
+    release: { samples: [{ family: 'cloth', gain: 0.8, rate: 0.55 }, { family: 'cloth', gain: 0.5, rate: 0.9, at: 0.09 }], synth: [{ k: 'whoosh', f0: 380, f1: 2100, dur: 0.32, peak: 0.13, q: 0.7 }, { k: 'whoosh', f0: 1700, f1: 240, dur: 1.2, peak: 0.08, q: 0.6, at: 0.24 }] },
+    priority: 3,
+  },
+  // Earth thrown over it: a heavy shovelful, and the hiss cut short.
+  'reaction:smother': {
+    release: { samples: [{ family: 'step_dirt', gain: 0.9, rate: 0.55 }, { family: 'soft_heavy', gain: 0.6, rate: 0.75, at: 0.05 }, { family: 'step_dirt', gain: 0.5, rate: 0.7, at: 0.14 }], synth: [{ k: 'crunch', f0: 3600, f1: 180, dur: 0.22, peak: 0.07 }] },
+    priority: 2,
+  },
+  // Void: sound drawn in and shut off.
+  'reaction:erase': {
+    release: { samples: [{ family: 'sub_boom', gain: 0.5, rate: 1.4, at: 0.3 }], synth: [{ k: 'whoosh', f0: 260, f1: 3400, dur: 0.3, peak: 0.09, q: 1.4 }, { k: 'zap', wave: 'sine', f0: 70, f1: 210, dur: 0.3, peak: 0.07 }, { k: 'sub', f0: 90, f1: 30, dur: 0.3, peak: 0.16, at: 0.3 }] },
+    priority: 3,
+  },
+  // Two skills burst on each other in the air.
+  'skills:meet': {
+    release: { samples: [{ family: 'punch', gain: 0.5, rate: 1.5 }, { family: 'wood_crack', gain: 0.4, rate: 1.6 }], synth: [{ k: 'crunch', f0: 4200, f1: 700, dur: 0.16, peak: 0.08 }, { k: 'whoosh', f0: 2200, f1: 500, dur: 0.3, peak: 0.05, q: 0.8, at: 0.03 }] },
+    priority: 3,
+  },
   // #77 Bastion: stone torn up, then the wall seating itself.
   bastion: {
     release: { samples: [{ family: 'stone', gain: 0.8, rate: 0.55 }, { family: 'sub_boom', gain: 0.5, rate: 1.2 }], synth: [{ k: 'crunch', f0: 500, f1: 90, dur: 0.6, peak: 0.1 }] },

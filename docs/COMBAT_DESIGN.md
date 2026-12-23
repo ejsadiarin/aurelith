@@ -87,10 +87,45 @@ Aegis Ward, Stillwater and Oath's Answer are defence too. Default bars: every bl
 Guard. They took an empty key where there was one; the katana gave up Moonfang Crescent's, the staff Solar Lance's, the wand and runehands
 Mirror Legion's. A bar the player had changed is left alone. Numbers in `src/combat/guards.ts`.
 
+### Stone skills (#101)
+Raised rock is one thing for every skill: it stops steps, shots and beams, has its own strength, and can be thrown, lifted or burst.
+
+| Skill | Who | What it does | Interactions | How it is beaten |
+| --- | --- | --- | --- | --- |
+| **Bastion** | magic, Stone | a wall 12.6 m wide and up to 3.5 m high, 16 s; drag to draw it, up to 16 m | everything below | break a block, or walk around |
+| **Upheaval** | magic, Stone | the ground bulges for 0.42 s, then a 3.1 m pillar throws up what stood there | under your own feet you ride it; under a wall the wall goes up | step off the bulge |
+| **Boulder** | magic, Stone | a rock torn out of the ground and thrown up to 26 m | over fire it burns, over water it soaks; beside raised stone a block of it is thrown, bigger and harder | slow to lift; a wall stops it |
+| **Faultline** | greataxe | a slam that raises a 10 m ridge, 8 s | the ridge is cover, and stone for the others; it takes fire and water with it | slow windup, a straight line |
+| **Stonebreaker** | longsword | a short blow; raised stone or ice in reach bursts and flies on 11 m | through fire the shards burn, ice shards chill | without stone it is only a short blow |
+
+Numbers in `src/combat/stone.ts`.
+
 ## 3. Elements
 Fire (Solar), Water (Tide), Frost, Storm · Light, Dark · Gravity (Void), Wind (Gale), Stone. The reactions are #77's:
 soaked + frost freezes, fire + water makes steam, storm runs through water. **Light** reveals, shields and blinds.
 **Dark** drains, hides and eats light and projectiles.
+
+### A reaction you cannot miss (#105)
+Whoever watches without a caption must see that A did something to B. So every reaction has **three beats**: the two
+visibly *meet*, something *changes* shape or place, a *trace* stays. Matter first; the callout only names it.
+
+To add one (rain on fire, a cyclone, a storm cloud …):
+1. Add its id to `ReactionId` and `REACTION_IDS` (`src/combat/elements/types.ts`). The compiler then asks for the rest.
+2. A row in `REACTIONS` (`src/combat/elements/reactions.ts`): callout, cue id, how long the same sound rests.
+3. A cue of its own in `src/audio/cues.ts` (`reaction:<id>`), made of its two materials.
+4. A row in `REACTION_LOOKS` (`src/visuals/vfx/matter/reactionLooks.ts`): `meet` plays at once, `change` and `trace` at
+   their second. The scene says where, how big, which way the skill went (`dx, dz`), whether it hit a body (`target`), ran
+   in a line (`line`) or jumped from somewhere (`chained`, `from…`), and can ask for the ground's height and water.
+5. Where the rule happens: a surface returns it in `PaintResult.reaction`, a status in `status.ts`, two skills in
+   `pairReaction`. `ElementSystem` does the callout, the sound and the look from there.
+6. A scene in the `interactions` reel. Look at the stills with the caption covered.
+
+- **What flies through the air moves it.** Anything registered as a Gale or Void shot (`elements.launch` / `follow`) drags
+  steam, mist, smoke and flames along by itself, frame by frame (`SurfaceView.onPass` → `matter/Currents.ts`): a `wave`
+  opens a slit, an orb or a bolt bores a tunnel, void draws everything in. Give new cloud, smoke or rain particles
+  `airy: 1` (standing fire `airy: 2`) and they take part.
+- A skill that takes time to arrive marks the ground with `sweepLine`, not `markLine`: the ground answers when it gets there.
+- Fire of an art's own (`Matter.groundFire`) goes out by itself on water, ice and steam.
 
 ## 4. The fight: timing over spam
 1. **Fewer buttons, each one matters.** Five arts + dodge + guard + Ultimate, instead of today's seven skills and three buffs. (Since #97

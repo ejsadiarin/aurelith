@@ -330,8 +330,7 @@ export class SpearArts extends BladeArts {
       this.spikes.splice(i, 1);
       _a.set(s.x, s.y, s.z);
       this.elements.mark('undertow', _a, 2);
-      this.vfx.matter.splash(s.x, s.y, s.z, 1.4);
-      this.showPlayerStatus('MELTED');
+      this.elements.bring('melt', _a, 1.2);
     }
   }
 

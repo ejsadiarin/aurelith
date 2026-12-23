@@ -156,8 +156,8 @@ describe('reactions', () => {
     for (const list of [['starfall', 'tidal0'], ['tidal0', 'nova', 'cleave!'], ['tidal0', 'thunder'], ['thunder', 'cleave!'], ['starfall', 'moonfang'], ['nova', 'starfall']]) {
       for (const r of play(list.map((s) => strike(s.replace('!', ''), 100, s.endsWith('!') ? 'heavy' : 'medium'))).reactions) seen.add(r);
     }
-    // `erase` belongs to surfaces (tests/surfaces.test.ts).
-    expect([...seen].sort()).toEqual(REACTION_IDS.filter((r) => r !== 'erase').sort());
+    // These three belong to surfaces (tests/surfaces.test.ts).
+    expect([...seen].sort()).toEqual(REACTION_IDS.filter((r) => r !== 'erase' && r !== 'disperse' && r !== 'smother').sort());
   });
 });
 

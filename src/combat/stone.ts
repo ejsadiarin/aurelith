@@ -38,6 +38,8 @@ export const STONE = {
     big: 1.4,
     bigDamage: 1.25,
     bigPower: 0.5,
+    /** That wall lets it by until it is this far from the hero (m). */
+    clear: 4.6,
     /** It catches fire, or takes up water, this near the ground (m). */
     dip: 3.4,
   },

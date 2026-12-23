@@ -75,7 +75,7 @@ export const GATES: readonly Gate[] = [
     // #83: the katana's and longsword's own skills, their counters and the weapon lock.
     id: 'blades',
     script: 'blades:check',
-    triggers: ['src/core/BladeArts.ts', 'src/core/GuardArts.ts', 'src/combat/guards.ts', 'src/visuals/vfx/arts/guardArts.ts', 'src/combat/blades.ts', 'src/combat/bladeSwings.ts', 'src/visuals/vfx/arts/bladeArts.ts', 'src/visuals/vfx/matter/Flakes.ts', 'src/game/loadout.ts', 'src/game/builds.ts', 'src/core/PlayerController.ts', 'src/core/ActionVerbs.ts'],
+    triggers: ['src/core/BladeArts.ts', 'src/core/StoneArts.ts', 'src/combat/stone.ts', 'src/visuals/vfx/arts/stoneArts.ts', 'src/core/GuardArts.ts', 'src/combat/guards.ts', 'src/visuals/vfx/arts/guardArts.ts', 'src/combat/blades.ts', 'src/combat/bladeSwings.ts', 'src/visuals/vfx/arts/bladeArts.ts', 'src/visuals/vfx/matter/Flakes.ts', 'src/game/loadout.ts', 'src/game/builds.ts', 'src/core/PlayerController.ts', 'src/core/ActionVerbs.ts'],
     browser: true,
   },
   {
@@ -94,7 +94,7 @@ export const GATES: readonly Gate[] = [
     // #77: statuses, reactions, surfaces, raised cover, skill against skill.
     id: 'elements',
     script: 'elements:check',
-    triggers: ['src/combat/elements/', 'src/core/ElementalCombat.ts', 'src/core/CombatAbilities.ts', 'src/core/TidalStance.ts', 'src/core/AnimeArts.ts', 'src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/game/Enemies.ts', 'src/game/ai/', 'src/destruction/SliceField.ts'],
+    triggers: ['src/combat/elements/', 'src/core/StoneArts.ts', 'src/combat/stone.ts', 'src/visuals/vfx/arts/stoneArts.ts', 'src/core/ElementalCombat.ts', 'src/core/CombatAbilities.ts', 'src/core/TidalStance.ts', 'src/core/AnimeArts.ts', 'src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/game/Enemies.ts', 'src/game/ai/', 'src/destruction/SliceField.ts'],
     browser: true,
   },
   {

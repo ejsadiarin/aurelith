@@ -432,7 +432,46 @@ async function main(): Promise<void> {
       await cast('sunder');
       await step(70);
       const w1 = (await walls())[0]?.standing ?? 0;
-      check(w0 === 7 && w1 < w0, 'it breaks the block of a raised wall it meets', `${w0} → ${w1} blocks, ${(await foe(behind)).poise < 24 ? 'reaches' : 'spares'} what stood behind`);
+      check(w0 === 9 && w1 < w0, 'it breaks the block of a raised wall it meets', `${w0} → ${w1} blocks, ${(await foe(behind)).poise < 24 ? 'reaches' : 'spares'} what stood behind`);
+    }
+
+    if (want('stone')) {
+      // #101: Faultline's ridge, Stonebreaker on a wall, on a ridge, on nothing.
+      interface Stone { last: { id: string; hits: number; power: number; edge: string | null; blocks: number } | null }
+      const stone = (): Promise<Stone> => run<Stone>('__a.stone.state()');
+      const standing = async (): Promise<number> => (await run<Array<{ standing: number }>>('__a.elements.cover()')).reduce((n, w) => n + w.standing, 0);
+      await reset('greataxe');
+      const line = [await spawn('striker', 0, 26), await spawn('striker', 0.4, 22.5)];
+      const past = await spawn('striker', 0, 16);
+      const aside = await spawn('striker', 4, 24);
+      const g0 = await run<number>('__a.terrain.heightAt(0, 24)');
+      await cast('faultline');
+      await step(30);
+      const early = await damage();
+      await step(40);
+      const f = (await stone()).last;
+      check(early === 0 && f?.id === 'faultline' && f.hits === 2 && f.blocks >= 6, `Faultline: nothing lands in its windup, then both on its 10 m are struck and ${f?.blocks} blocks stand`, JSON.stringify(f));
+      check((await damage()) > 0 && [past, aside].length === 2 && Math.abs((await run<number>('__a.terrain.heightAt(0, 24)')) - g0) < 0.05, 'the ground under the ridge is raised, not dug');
+      const sides = await state().then((s) => s.enemies.filter((e) => line.includes(e.id)).map((e) => Math.abs(e.pos.x)));
+      check(sides.length === 2 && sides.every((x) => x > 0.7), 'they are thrown off to the sides of it', sides.map((x) => x.toFixed(1)).join(', '));
+      await shot('faultline');
+      await step(60 * 9, false);
+      check((await standing()) === 0, 'the ridge is gone after 8 s');
+
+      await reset('longsword');
+      const ahead = [await spawn('striker', 0, 21), await spawn('striker', 1, 18.5)];
+      await cast('stonebreaker');
+      await step(80);
+      const air = (await stone()).last;
+      check(air?.blocks === 0 && air.hits === 0, 'Stonebreaker with no stone in reach is a short blow and nothing more', JSON.stringify(air));
+      await run('__a.elements.cover(0, 27.2, 0, 1)');
+      await step(50);
+      const w0 = await standing();
+      await cast('stonebreaker');
+      await step(80);
+      const b = (await stone()).last;
+      check(Boolean(b && b.blocks >= 2 && b.hits === ahead.length), `a wall in reach bursts (${b?.blocks} of ${w0} blocks) and its pieces strike both behind it`, JSON.stringify(b));
+      await shot('stonebreaker');
     }
 
     if (want('rally')) {
