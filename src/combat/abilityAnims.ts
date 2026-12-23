@@ -244,7 +244,17 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   crescendo_last: bladeSkill('crescendo_last', 0.44, { blend: 0.15 }),
   overbalanced: bladeSkill('overbalanced', 0.45, { blend: 0.12 }),
   // The greataxe's. Sunfall turns once over behind the axe; Eclipse Edge has a quicker pose for the katana.
-  sunfall: bladeSkill('sunfall', 1.18, { blend: 0.12, pre: { clip: 'NinjaJump_Start', from: 0, duration: 0.92, rate: 0.48 }, flip: { from: 0.34, to: 0.9, hop: 0 } }),
+  sunfall: bladeSkill('sunfall', 1.5, { blend: 0.12, pre: { clip: 'NinjaJump_Start', from: 0, duration: 1.25, rate: 0.36 }, flip: { from: 0.34, to: 1.02, hop: 0 } }),
+  // #110, #111.
+  sunrend: bladeSkill('sunrend', 0.76, { blend: 0.14 }),
+  cinderquake: bladeSkill('cinderquake', 0.86, { blend: 0.14 }),
+  dayarc: bladeSkill('dayarc', 0.56, { blend: 0.12 }),
+  dayarc_catch: bladeSkill('dayarc_catch', 0.12, { blend: 0.05, rootLock: false, smear: false }, 'upper'),
+  unbowed: bladeSkill('unbowed', 1.42, { blend: 0.12 }),
+  risingsun: bladeSkill('risingsun', 2.1, { blend: 0.14 }),
+  galedraw: bladeSkill('galedraw', 0.46, { blend: 0.09 }),
+  skyclap: bladeSkill('skyclap', 0.92, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.72, rate: 0.67 } }),
+  stormlance: bladeSkill('stormlance', 0.5, { blend: 0.1 }),
   eclipsecut: bladeSkill('eclipsecut', 0.76, { blend: 0.14 }),
   eclipsecut_k: bladeSkill('eclipsecut_k', 0.5, { blend: 0.09 }),
   winteredge: bladeSkill('winteredge', 0.66, { blend: 0.1 }),

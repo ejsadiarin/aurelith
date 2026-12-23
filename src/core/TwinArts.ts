@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { thunderClap, thunderGo } from '../visuals/vfx/arts/stormBladeArts';
 import type { BladeSkillId } from '../combat/blades';
 import { FAMILIES, Tempo, crescendoCuts, crescendoLast } from '../combat/families';
 import type { Shot } from '../combat/elements/clash';
@@ -310,6 +311,7 @@ export class TwinArts extends SpearArts {
       if (b.t < t.tell) return;
       this.stepWet = this.wetStart(b.yaw);
       this.rush(this.stepWet ? t.wet : t.length, t.dash, b.yaw);
+      thunderGo(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z);
       this.audio.cue('thunderstep_go', { at: p });
       this.fovKick = Math.min(9, this.fovKick + 4);
       this.phase('move');
@@ -325,6 +327,7 @@ export class TwinArts extends SpearArts {
     _a.copy(this.from);
     _b.copy(p);
     thunderWay(this.vfx.matter, this.vfx.kit, _a, _b, this.stepWet);
+    thunderClap(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, b.yaw);
     _b.set(p.x + ux * 0.8, p.y, p.z + uz * 0.8);
     let hits = 0;
     for (const enemy of this.enemies.enemiesAlongLine(this.from, _b, t.halfWidth)) {
@@ -338,8 +341,8 @@ export class TwinArts extends SpearArts {
     // Stone takes lightning into the ground.
     const wall = went < length - 0.6 ? this.elements.cover.sweep(p.x, p.y + 1, p.z, p.x + ux * 1.6, p.y + 1, p.z + uz * 1.6, 0.3) : null;
     this.strikeCover('thunderstep', b.yaw, 1, 1.5);
-    this.shake(0.26, 0.3);
-    this.combatKick(3.4);
+    this.shake(0.4, 0.38);
+    this.combatKick(4.6);
     if (wall?.cover.kind === 'stone') {
       thunderGrounded(this.vfx.matter, this.vfx.kit, p.x + ux * 0.9, p.y, p.z + uz * 0.9);
       this.showPlayerStatus('GROUNDED');

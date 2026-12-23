@@ -407,9 +407,9 @@ export function moonfangFlight(m: Matter, x: number, ground: number, z: number, 
   const s = span / 1.82;
   const dx = Math.sin(yaw);
   const dz = Math.cos(yaw);
-  m.edges.blade({ x: x - dx * s * 0.92, y: ground + span * 0.42, z: z - dz * s * 0.92, yaw, roll: Math.PI / 2, size: s, grow: s * 1.03, life: 0.13, color: 0xf4ecd8, edge: charged ? 1.2 : 1.05 });
-  // A paler moon hangs a moment longer where it has been, and light falls on the ground it passes.
-  m.edges.blade({ x: x - dx * (s * 0.92 + 1.1), y: ground + span * 0.42, z: z - dz * (s * 0.92 + 1.1), yaw, roll: Math.PI / 2, size: s * 0.93, grow: s * 0.8, life: 0.34, color: 0xfff8e8, edge: 0.35 });
+  m.edges.blade({ x: x - dx * s * 0.92, y: ground + span * 0.42, z: z - dz * s * 0.92, yaw, roll: Math.PI / 2, size: s, grow: s * 1.03, life: charged ? 0.05 : 0.1, color: charged ? 0xd9ccaa : 0xf4ecd8, edge: charged ? 0.62 : 0.95 });
+  // A paler moon hangs a moment longer where it has been: one in a few, or they add up to a white wall.
+  if (Math.random() < 0.3) m.edges.blade({ x: x - dx * (s * 0.92 + 1.1), y: ground + span * 0.42, z: z - dz * (s * 0.92 + 1.1), yaw, roll: Math.PI / 2, size: s * 0.93, grow: s * 0.8, life: 0.2, color: 0xe6dcc0, edge: 0.2 });
   m.light(x, ground + 1.6, z, 0xffe9b8, charged ? 4 : 3, Math.min(16, span * 0.5), 0.1);
   for (const side of [-1, 1]) {
     m.volumes.spawn({

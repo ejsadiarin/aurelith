@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { iceToPool } from '../visuals/vfx/arts/stormBladeArts';
 import { FAMILIES, pullShare, spearSeconds, tipShare } from '../combat/families';
 import type { BladeSkillId } from '../combat/blades';
 import { petalLanding } from '../combat/blades';
@@ -506,8 +507,19 @@ export class SpearArts extends BladeArts {
     return out.set(at.x, this.world.heightAt(at.x, at.z), at.z);
   }
 
+  /** #111: lightning bursts ice into water, which the bolt then runs through. Returns how much of it there was. */
+  protected iceToWater(from: THREE.Vector3, to: THREE.Vector3, radius: number): number {
+    const n = this.elements.burstIce(from.x, from.z, to.x, to.z, radius, this.burstAt);
+    for (let i = 0; i < Math.min(n, 5); i++) iceToPool(this.vfx.matter, this.vfx.kit, this.burstAt[i * 2], this.world.heightAt(this.burstAt[i * 2], this.burstAt[i * 2 + 1]), this.burstAt[i * 2 + 1]);
+    return n;
+  }
+
+  private readonly burstAt: number[] = [];
+
   private callLightning(s: Thrown): void {
     const cfg = FAMILIES.skybolt;
+    this.foot(s, _b);
+    this.iceToWater(_b, _b, cfg.radius);
     const wet = this.wetAt(s);
     const radius = wet ? cfg.wetRadius : cfg.radius;
     const at = this.foot(s, new THREE.Vector3());
@@ -516,6 +528,7 @@ export class SpearArts extends BladeArts {
     this.vfx.lightning(_a.clone(), new THREE.Vector3(at.x, Math.max(at.y + 0.4, at.y + 1.6 + 0.6), at.z), 0xbfe9ff, 1.6);
     skyboltStrike(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, radius, wet);
     this.elements.blast('skybolt', at, radius);
+    if (wet) this.elements.shock(at.x, at.z);
     for (const enemy of this.enemies.enemiesInRadius(at, radius)) {
       if (enemy.airHeight > 4) continue;
       const near = 1 - 0.3 * Math.min(1, distanceXZ(enemy.pos, at) / radius);

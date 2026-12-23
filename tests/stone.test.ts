@@ -26,7 +26,8 @@ describe('the Stone set (#101): what it needs', () => {
       expect(SLOT_CATEGORY[id], id).toBe('skill');
       expect(AIM_SHAPES[id as AimSpell], id).toBeTruthy();
       expect(CUES[id], id).toBeTruthy();
-      expect(attackOf(id)?.element, id).toBe('stone');
+      // #110: the greataxe's stone comes up burning.
+      expect(attackOf(id)?.element, id).toBe(id === 'faultline' ? 'solar' : 'stone');
       expect(ACTION_ANIMS[id], id).toBeTruthy();
       expect(SPELLS[id].cooldown).toBeGreaterThanOrEqual(6);
       expect(SPELLS[id].cooldown).toBeLessThanOrEqual(14);

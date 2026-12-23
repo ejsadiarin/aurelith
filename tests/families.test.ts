@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CUES } from '../src/audio/cues';
 import { ACTION_ANIMS, type ActionId } from '../src/combat/abilityAnims';
-import { FAMILIES, Noon, Tempo, crescendoCuts, crescendoLast, eclipseDamage, pullShare, spearSeconds, tipShare } from '../src/combat/families';
+import { FAMILIES, Noon, Tempo, crescendoCuts, crescendoLast, eclipseDamage, meteorShare, pullShare, spearSeconds, tipShare, unbowedDamage } from '../src/combat/families';
 import { attackOf } from '../src/combat/elements/table';
 import { AIM_SHAPES, type AimSpell } from '../src/game/aimShapes';
 import { ART_REQUIREMENT, WEAPON_FAMILIES, canUse, weaponAllows, type WeaponFamily } from '../src/game/builds';
@@ -83,6 +83,40 @@ describe('the other blades and the elemental blade skills (#83, #101)', () => {
     expect(ACTION_ANIMS.icicle.windup).toBe(FAMILIES.icicle.tell);
     expect(ACTION_ANIMS.skybolt.windup).toBe(FAMILIES.skybolt.throw);
     expect(ACTION_ANIMS.heron.windup).toBeCloseTo(FAMILIES.heron.plant + FAMILIES.heron.air, 5);
+  });
+});
+
+describe('fire for the axe, storm for the katana and the spear (#110, #111)', () => {
+  const NEW = ['sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance'] as const;
+
+  it('the blow comes when the pose says so', () => {
+    for (const id of ['sunrend', 'cinderquake', 'dayarc', 'galedraw', 'stormlance'] as const) expect(ACTION_ANIMS[id].windup, id).toBeCloseTo(FAMILIES[id].tell, 5);
+    expect(ACTION_ANIMS.skyclap.windup).toBeCloseTo(FAMILIES.skyclap.tell + FAMILIES.skyclap.air, 5);
+    expect(ACTION_ANIMS.unbowed.windup).toBe(FAMILIES.unbowed.hold);
+    expect(ACTION_ANIMS.risingsun.windup).toBe(FAMILIES.risingsun.gather);
+    for (const id of NEW) expect(ACTION_ANIMS[id].cancelableAfter, id).toBeGreaterThan(ACTION_ANIMS[id].windup);
+  });
+
+  it('the axe is fire, the katana wind and storm, the lance storm', () => {
+    for (const id of ['sunrend', 'cinderquake', 'dayarc', 'unbowed', 'sunfall', 'faultline', 'risingsun']) expect(attackOf(id)?.element, id).toBe('solar');
+    for (const id of ['flashcut', 'galedraw']) expect(attackOf(id)?.element, id).toBe('gale');
+    for (const id of ['thunderstep', 'skyclap', 'stormlance', 'skybolt']) expect(attackOf(id)?.element, id).toBe('storm');
+  });
+
+  it('a meteor goes up fast, waits, and falls faster and faster', () => {
+    const { top, fall } = FAMILIES.sunfall;
+    expect(meteorShare(0, top, fall)).toBe(0);
+    expect(meteorShare(1, top, fall)).toBe(0);
+    expect(meteorShare(top / 2, top, fall)).toBeGreaterThan(0.75);
+    expect(meteorShare((top + fall) / 2, top, fall)).toBe(1);
+    const at = (u: number): number => meteorShare(fall + (1 - fall) * u, top, fall);
+    expect(at(0.25) - at(0.5)).toBeLessThan(at(0.75) - at(0.999));
+  });
+
+  it('Unbowed gives back more for more, up to a point', () => {
+    expect(unbowedDamage(0, 100)).toBe(FAMILIES.unbowed.damage);
+    expect(unbowedDamage(15, 100)).toBeGreaterThan(unbowedDamage(5, 100));
+    expect(unbowedDamage(500, 100)).toBe(FAMILIES.unbowed.damage + FAMILIES.unbowed.most);
   });
 });
 

@@ -84,6 +84,11 @@ export class CameraDirector extends GameBase {
   }
 
   /** #68: the boom's pivot over the feet: the body far out, the face close up. */
+  /** How far under the hero the camera stays, in metres (`PlayerController`). */
+  protected leapDrop(): number {
+    return 0;
+  }
+
   private pivotOffset(distance: number, out: THREE.Vector3): THREE.Vector3 {
     const far = farness(distance);
     return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far), this.cameraHead.z * (1 - far));
@@ -172,6 +177,8 @@ export class CameraDirector extends GameBase {
     // distance act at once. Shake and kick are layered on top, never fed back.
     const stiffness = 0.15 + 0.85 * far;
     this.pivotOffset(this.cameraDistance, _anchor).add(this.playerPos);
+    // #110: a leap out of sight is watched from below, with the ground it comes down on in view.
+    _anchor.y -= this.leapDrop();
     if (!this.cameraFollowLive) {
       this.cameraBase.copy(this.camera.position).sub(boomOffset(this.cameraYaw, this.cameraPitch, this.cameraDistance, _boom));
       this.cameraBaseVelocity.set(0, 0, 0);

@@ -6,8 +6,9 @@ import type { Shot } from '../combat/elements/clash';
 import { enemiesInCone } from '../combat/HitResolver';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import {
-  eclipseCut, eclipseDraw, eclipseFly, eclipseMouth, eclipseSwallow, emberBurn, noonGlow, noonOut, noonRise, noonStrike, sunfallLand, sunfallLeap, sunfallMark, sunfallTrail, winterBreath, winterCut,
+  eclipseCut, eclipseDraw, eclipseFly, eclipseMouth, eclipseSwallow, emberBurn, noonGlow, noonOut, noonRise, noonStrike, sunfallLand, sunfallMark, sunfallTrail, winterBreath, winterCut,
 } from '../visuals/vfx/arts/familyArts';
+import { meteorFall, meteorHang, meteorLand, meteorLeap } from '../visuals/vfx/arts/fireAxeArts';
 import type { Running } from './BladeArts';
 import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
 import { TwinArts } from './TwinArts';
@@ -35,7 +36,7 @@ const _dir = new THREE.Vector3();
 const _tip = new THREE.Vector3();
 
 export class EdgeArts extends TwinArts {
-  private readonly noon = new Noon();
+  protected readonly noon = new Noon();
   private noonBeat = 0;
   private noonLight = 0;
   private readonly darks: Dark[] = [];
@@ -97,22 +98,29 @@ export class EdgeArts extends TwinArts {
     const p = this.playerPos;
     if (b.phase === 'tell') {
       if (b.t < s.crouch) return;
-      this.rush(distanceXZ(p, this.spot), s.air, b.yaw);
+      // All the way over while it rises and hangs: it comes down on one spot.
+      this.rush(distanceXZ(p, this.spot), s.air * s.fall, b.yaw);
       this.airborne = true;
       this.airY = p.y;
       this.jumpFromY = -Infinity;
-      this.leap = { t: 0, dur: s.air, height: s.height, from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, p.y + 0.6) };
-      sunfallLeap(this.vfx.matter, p.x, p.y, p.z);
+      this.leap = { t: 0, dur: s.air, height: s.height, from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, p.y + 0.6), top: s.top, fall: s.fall };
+      meteorLeap(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z);
       this.audio.cue('sunfall_leap', { at: p });
-      this.shake(0.14, 0.2);
+      this.shake(0.3, 0.3);
       this.phase('move');
       return;
     }
     if (b.phase !== 'move') return;
+    const u = Math.min(1, b.t / s.air);
+    // Out of everyone's reach up there.
+    if (this.pilgrim && u > 0.12) this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.06);
     this.emit -= dt;
     if (this.emit <= 0) {
-      this.emit = 0.02;
-      sunfallTrail(this.vfx.matter, this.point(_tip), Math.min(1, b.t / s.air));
+      this.emit = 0.016;
+      this.point(_tip);
+      if (u >= s.fall) meteorFall(this.vfx.matter, p.x, p.y, p.z, _tip, this.jumpVelocity);
+      else if (u > s.top) meteorHang(this.vfx.matter, _tip, (u - s.top) / (s.fall - s.top));
+      else sunfallTrail(this.vfx.matter, _tip, u);
     }
     if (this.airborne) return;
     this.dash = null;
@@ -127,14 +135,15 @@ export class EdgeArts extends TwinArts {
       this.cutDown(enemy, s.damage * (1 - (1 - s.rim) * u), 'heavy', 'sunfall');
       _dir.set(enemy.pos.x - p.x, 0, enemy.pos.z - p.z);
       if (_dir.lengthSq() < 0.01) _dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw));
-      if (enemy.alive) this.enemies.react(enemy, _dir.normalize(), 0.9, 4, 0.7);
+      if (enemy.alive) this.enemies.react(enemy, _dir.normalize(), 1.1, 6, 0.8);
     }
     sunfallLand(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, s.radius, wet);
+    if (!wet) meteorLand(this.vfx.matter, at.x, at.y, at.z, s.radius, (x, z) => this.world.heightAt(x, z));
     this.elements.blast('sunfall', at, s.radius);
-    this.world.damageDestruction(at, s.radius * 0.8, (this.pilgrim?.stats.spellPower ?? 0) * s.damage, { heavy: true, color: 0xffb35a, craterRadius: 1.9, craterDepth: 0.6, spare: this.footing() });
+    this.world.damageDestruction(at, s.radius * 0.8, (this.pilgrim?.stats.spellPower ?? 0) * s.damage, { heavy: true, color: 0xffb35a, craterRadius: 3.4, craterDepth: 1.3, spare: this.footing() });
     this.audio.cue('sunfall_land', { at });
-    this.shake(0.6, 0.6);
-    this.combatKick(5.4);
+    this.shake(0.9, 0.9);
+    this.combatKick(8);
     this.endBlade();
   }
 

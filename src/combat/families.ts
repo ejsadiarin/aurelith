@@ -5,7 +5,9 @@
  * strength against skills and cover in clash power (`elements/table.ts`).
  */
 
-export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'emberbrand' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'noon' | 'winteredge';
+export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'emberbrand' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'noon' | 'winteredge'
+  // #110: the fire axe. #111: storm and gale for the katana, lightning for the spear.
+  | 'sunrend' | 'cinderquake' | 'dayarc' | 'unbowed' | 'galedraw' | 'skyclap' | 'stormlance';
 
 export const FAMILIES = {
   /** The spear's point: a blow landing in the last part of its reach does more. */
@@ -100,15 +102,19 @@ export const FAMILIES = {
     open: 0.45,
   },
   sunfall: {
+    /** #110: down into the legs, up out of reach, a moment at the top, and down like a stone out of the sky. */
     crouch: 0.32,
-    air: 0.62,
-    height: 3.8,
-    range: 10,
+    air: 0.95,
+    height: 11,
+    /** Shares of the flight at which it stops rising and begins to fall. */
+    top: 0.42,
+    fall: 0.74,
+    range: 12,
     pick: 3,
     /** Lands this far short of the one it was aimed at: the axe comes down on them. */
     short: 1.9,
-    radius: 3.4,
-    damage: 3.5,
+    radius: 4.2,
+    damage: 3.8,
     /** Left of that at the rim (share). */
     rim: 0.65,
   },
@@ -154,6 +160,58 @@ export const FAMILIES = {
     weak: 0.75,
     slow: 0.82,
   },
+  /** #110. A wall of fire off the axe, as wide as the sweep, that runs on by itself. */
+  sunrend: { tell: 0.46, length: 13, speed: 23, halfWidth: 2.6, damage: 2.6 },
+  cinderquake: {
+    tell: 0.5,
+    /** The blow itself, and how far it reaches for fires to set off (m). */
+    radius: 4.2,
+    reach: 7.5,
+    damage: 2.2,
+    rim: 0.6,
+    /** What each burning body, and each patch of burning ground, does to those round it. */
+    body: 1.3,
+    bodyRadius: 2.3,
+    ground: 0.7,
+    groundRadius: 1.8,
+    /** No more patches than this go up, this far apart (m); nobody is caught by more than `most` eruptions. */
+    patches: 7,
+    apart: 2.1,
+    most: 2,
+  },
+  /** The axe itself, thrown: seconds out and back, and how wide it swings off the straight line (m). */
+  dayarc: { tell: 0.36, out: 0.46, back: 0.5, least: 6, range: 15, bow: 1.7, halfWidth: 1.4, damage: 1.45 },
+  unbowed: {
+    hold: 1.2,
+    /** Share of a blow that gets through. */
+    through: 1 / 3,
+    radius: 4,
+    damage: 1.1,
+    /** Added for all it took, at `full` share of the hero's health and more. */
+    most: 2.3,
+    full: 0.3,
+    /** What one blow taken gives High Noon. */
+    noon: 0.14,
+  },
+  risingsun: { /** Raised and grown, then swung down (s). */ gather: 1.72, radius: 6, speed: 17, damage: 1.1 },
+  /** #111. One thin upright blade of wind. */
+  galedraw: { tell: 0.26, length: 16, speed: 42, halfWidth: 1.6, damage: 1.9, launch: 9 },
+  skyclap: {
+    tell: 0.22,
+    air: 0.52,
+    height: 8,
+    /** Seconds after the leap at which there is nothing left to see but the sky. */
+    gone: 0.13,
+    range: 16,
+    pick: 3,
+    radius: 3.6,
+    damage: 2.5,
+    rim: 0.7,
+    /** On to everyone near who carries a charge. */
+    jump: 11,
+    jumpDamage: 1.2,
+  },
+  stormlance: { tell: 0.28, length: 12, halfWidth: 0.9, damage: 2.3 },
   winteredge: { tell: 0.32, range: 5.2, halfAngle: 1.05, damage: 2.45, /** The ground under the sweep freezes: how far out, how wide (m). */ at: 2.8, radius: 2.4, top: 2.3 },
 } as const;
 
@@ -222,6 +280,22 @@ export function eclipseDamage(shots: number, quick: boolean): number {
   return (quick ? e.quickDamage : e.damage) + e.perShot * Math.min(e.most, shots);
 }
 
+/** Unbowed: the heat that goes back out, for the damage that came in. */
+export function unbowedDamage(taken: number, maxHp: number): number {
+  const u = FAMILIES.unbowed;
+  return u.damage + u.most * Math.min(1, taken / (maxHp * u.full));
+}
+
+/**
+ * Sunfall's and Skyclap's way up and down (0–1 → share of the height over the
+ * straight line between the feet): up fast, held a moment, then faster and faster.
+ */
+export function meteorShare(u: number, top: number, fall: number): number {
+  if (u <= 0 || u >= 1) return 0;
+  if (u < top) return 1 - (1 - u / top) ** 2.4;
+  return u < fall ? 1 : 1 - ((u - fall) / (1 - fall)) ** 1.7;
+}
+
 /** High Noon: power that rises through the fight, then burns out. Clock-free. */
 export class Noon {
   /** Seconds of it left, then of the burn-out. */
@@ -261,6 +335,11 @@ export class Noon {
 
   struck(): void {
     if (this.high) this.power = Math.min(1, this.power + FAMILIES.noon.taken);
+  }
+
+  /** Unbowed: stood through a blow on purpose. */
+  feed(n: number): void {
+    if (this.high) this.power = Math.min(1, this.power + n);
   }
 
   get burning(): boolean {

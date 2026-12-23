@@ -77,6 +77,9 @@ interface SphereFlight {
   duration: number;
   radius: number;
   ratio: number;
+  /** #110: Rising Sun is the same sun, heavier and faster. */
+  art: 'dawnbringer' | 'risingsun';
+  power: number;
   /** #77: met by a wall or another skill on the way, it goes off there. */
   shot: Shot | null;
 }
@@ -216,10 +219,11 @@ export class AnimeArts extends ActionVerbs {
     this.playerFacing = Math.atan2(_dir.x, _dir.z);
     const length = path.length;
     const speed = charged ? 90 : 80;
-    const span = 12 + 28 * THREE.MathUtils.clamp(ratio, 0, 1);
+    const span = 11 + 9 * THREE.MathUtils.clamp(ratio, 0, 1);
     const halfWidth = pathHalfWidth('moonfang', charged, ratio);
     const damage = pilgrim.stats.spellPower * (2.75 + 2.3 * ratio);
-    const weight: HitWeight = charged ? 'cataclysm' : 'heavy';
+    // #107: a light skill now: no ink over the screen, however long it was held.
+    const weight: HitWeight = 'heavy';
 
     // #77: a wide wave: walls it doesn't cut stop it, hostile skills weaken it.
     const wave = this.elements.launch('moonfang', origin, end, length / speed, halfWidth, ratio, 'wave');
@@ -227,8 +231,8 @@ export class AnimeArts extends ActionVerbs {
     this.crescents.push({ path, speed, span, t: 0, spawn: 0, charged, shot: wave, length });
     // The cut line left hanging in the air.
     const cut = this.pathPoints(path, 12);
-    this.vfx.kit.ribbon('trail', cut, cut.length, { width: charged ? 0.12 : 0.08, duration: 1.4, reveal: (length / speed) / 1.9, erode: 0.55, taper: false, ...MOON, intensity: 2.6 });
-    this.vfx.streakBurst(origin, MOON.mid, charged ? 1.4 : 0.9, 8);
+    this.vfx.kit.ribbon('trail', cut, cut.length, { width: charged ? 0.12 : 0.08, duration: 0.9, reveal: (length / speed) / 1.2, erode: 0.55, taper: false, ...MOON, intensity: 1.1 });
+    this.vfx.streakBurst(origin, MOON.mid, 0.7, 5);
 
     // Damage follows the crescent: each victim when the fang reaches it.
     for (const { enemy, along } of this.pathEnemies(path, halfWidth)) {
@@ -269,8 +273,6 @@ export class AnimeArts extends ActionVerbs {
     this.castTimer = 0.55;
     this.shake(charged ? 0.42 : 0.22, charged ? 0.6 : 0.34);
     this.combatKick(charged ? 6 : 3.2);
-    if (charged) this.feedback?.impact('cataclysm', this.playerPos);
-    else this.impactFrame('heavy', '#fff4d6');
     this.fovKick = Math.min(9, this.fovKick + (charged ? 4 : 2));
   }
 
@@ -595,6 +597,15 @@ export class AnimeArts extends ActionVerbs {
     if (!pilgrim) return;
     const path = committed ?? this.buildShot('dawnbringer', ratio, this.shotAim(this.markedEnemy()));
     this.lastShot = { spell: 'dawnbringer', path };
+    this.throwSun('dawnbringer', path, ratio, 9, 1);
+  }
+
+  /** #110: the greataxe's sun, full grown. */
+  protected sendSun(art: 'risingsun', path: ShotPath, speed: number, power: number): void {
+    this.throwSun(art, path, 1, speed, power);
+  }
+
+  private throwSun(art: SphereFlight['art'], path: ShotPath, ratio: number, speed: number, power: number): void {
     const radius = sphereRadius(ratio);
     const s = pathStart(path, _on);
     const from = new THREE.Vector3(s.x, s.y, s.z);
@@ -602,7 +613,7 @@ export class AnimeArts extends ActionVerbs {
     const to = new THREE.Vector3(e.x, e.y, e.z);
     this.playerFacing = Math.atan2(to.x - from.x, to.z - from.z);
     const dist = Math.hypot(to.x - from.x, to.z - from.z);
-    this.sphere = { path, to, t: 0, duration: Math.max(1.1, dist / 9), radius, ratio, shot: this.elements.follow('dawnbringer', from, Math.min(2.4, radius), ratio) };
+    this.sphere = { path, to, t: 0, duration: Math.max(art === 'risingsun' ? 0.85 : 1.1, dist / speed), radius, ratio, art, power, shot: this.elements.follow(art, from, Math.min(2.4, radius), ratio) };
     const mesh = this.ensureSphere();
     mesh.visible = true;
     mesh.position.copy(from);
@@ -634,6 +645,28 @@ export class AnimeArts extends ActionVerbs {
     }
     return this.sphereMesh;
   }
+
+  /** #110: a sun that is not thrown yet, hanging where it is told. */
+  protected showSun(at: THREE.Vector3, radius: number): void {
+    const mesh = this.ensureSphere();
+    mesh.visible = true;
+    mesh.position.copy(at);
+    mesh.scale.setScalar(radius);
+    mesh.rotation.y = this.elapsed * 0.8;
+    if (this.sphereMat) tickMaterial(this.sphereMat, this.elapsed);
+  }
+
+  protected hideSun(): void {
+    if (!this.sphere && this.sphereMesh) this.sphereMesh.visible = false;
+    this.gathered = 0;
+  }
+
+  /** The day darkens while light is gathered (0–1). */
+  protected gatherLight(u: number): void {
+    this.gathered = u;
+  }
+
+  private gathered = 0;
 
   private updateSphere(dt: number): void {
     const s = this.sphere;
@@ -669,8 +702,8 @@ export class AnimeArts extends ActionVerbs {
     if (!pilgrim || this.mode !== 'playing') return;
     const center = s.to;
     const blast = 10 + 3 * s.ratio;
-    const damage = pilgrim.stats.spellPower * (7 + 4 * s.ratio);
-    this.elements.blast('dawnbringer', center, blast, s.ratio);
+    const damage = pilgrim.stats.spellPower * (7 + 4 * s.ratio) * s.power;
+    this.elements.blast(s.art, center, blast, s.ratio);
     let hits = 0;
     for (const enemy of this.enemies.all) {
       if (!enemy.alive) continue;
@@ -678,7 +711,7 @@ export class AnimeArts extends ActionVerbs {
       if (d > blast + enemy.radius) continue;
       const falloff = 1 - 0.4 * THREE.MathUtils.clamp(d / blast, 0, 1);
       const rolled = this.rollDamage(damage * falloff);
-      this.applyHit(enemy, rolled.damage, rolled.crit, 'dawnbringer', 'cataclysm');
+      this.applyHit(enemy, rolled.damage, rolled.crit, s.art, 'cataclysm');
       hits++;
     }
     this.world.damageDestruction(center, blast, damage, {
@@ -693,7 +726,7 @@ export class AnimeArts extends ActionVerbs {
     const y = center.y;
     dawnbringerLand(this.vfx.matter, kit, center.x, y, center.z, blast);
     this.feedback?.impact('cataclysm', center);
-    if (hits === 0) this.audio.cue('dawnbringer', { at: center, part: 'impact' });
+    if (hits === 0) this.audio.cue(s.art, { at: center, part: 'impact' });
     this.shake(0.95, 1.1);
     this.combatKick(9);
     this.gloomLevel = 0;
@@ -726,6 +759,10 @@ export class AnimeArts extends ActionVerbs {
         _pts[1].copy(hands);
         this.vfx.kit.ribbon('trail', _pts, 2, { width: 0.14 + r * 0.12, duration: 0.42, reveal: 0.75, erode: 0.5, ...DAWN, intensity: 2 });
       }
+    }
+    if (this.gathered > 0) {
+      gloom = this.gloomLevel = this.gathered * 0.8;
+      this.gathered = 0;
     }
     const shown = THREE.MathUtils.damp(this.lastGloom, gloom, gloom > this.lastGloom ? 6 : 3, dt);
     this.lastGloom = shown < 1e-3 ? 0 : shown;

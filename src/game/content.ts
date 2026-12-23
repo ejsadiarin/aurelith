@@ -727,7 +727,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-flashcut',
     school: 'Katana',
-    description: 'Hand to the hilt for a quarter second, then a 12 m dash. Everything you pass is cut as you stop. Hit nothing and you stand open for a moment.',
+    description: 'Hand to the hilt for a quarter second, then a 12 m dash on the wind. Everything you pass is cut as you stop; fire on the way is fanned, steam blown open. Hit nothing and you stand open for a moment.',
   },
   stillwater: {
     name: 'Stillwater',
@@ -835,7 +835,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-faultline',
     school: 'Greataxe',
-    description: 'A slow overhead slam. A ridge of rock runs 10 m out from the blow, throws what it meets aside and stands for 8 s as cover. It buries fire and water on its way.',
+    description: 'A slow overhead slam. A burning ridge of rock runs 10 m out from the blow, throws what it meets aside and stands for 8 s as cover. The ground beside it stays alight.',
   },
   stonebreaker: {
     name: 'Stonebreaker',
@@ -962,7 +962,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-sunfall',
     school: 'Greataxe · Solar',
-    description: 'Leap up to 10 m, turned right over behind the axe, and come down in fire. Embers mark the landing. It burns on where it lands; over water it goes up in steam.',
+    description: 'Leap out of sight, hang there a moment, and fall like a meteor up to 12 m away. Embers mark the landing. It burns on where it lands; over water it goes up in steam.',
   },
   eclipsecut: {
     name: 'Eclipse Edge',

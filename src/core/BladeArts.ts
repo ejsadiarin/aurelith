@@ -13,6 +13,7 @@ import {
   rushSlam, rushWake, shieldBlock, stillwaterCalm, stillwaterCut, sunderBreak, sunderHeave,
 } from '../visuals/vfx/arts/bladeArts';
 import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
+import { flashGale, flashGust } from '../visuals/vfx/arts/stormBladeArts';
 import type { StoneSkillId } from './StoneArts';
 import { ArcaneArts } from './ArcaneArts';
 import { STONE } from '../combat/stone';
@@ -63,6 +64,7 @@ const _land = { x: 0, z: 0 };
 const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
   'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'faultline', 'stonebreaker',
   'undertow', 'icicle', 'skybolt', 'heron', 'windshear', 'emberbrand', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'noon', 'winteredge',
+  'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance',
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
@@ -340,6 +342,7 @@ export class BladeArts extends ArcaneArts {
       _b.copy(p).addScaledVector(_dir, length * Math.min(1, clear));
       _b.y = this.world.heightAt(_b.x, _b.z);
       flashLine(this.vfx.matter, this.vfx.kit, _a, _b);
+      flashGale(this.vfx.matter, this.vfx.kit, _a, _b);
       this.rush(length, dash, b.yaw);
       this.audio.cue('flashcut_dash', { at: p });
       this.fovKick = Math.min(9, this.fovKick + 4);
@@ -348,6 +351,9 @@ export class BladeArts extends ArcaneArts {
       if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
       this.takeUp(this.from);
       this.drawEdge(this.from, 0.9);
+      flashGust(this.vfx.matter, p.x, p.y, p.z, b.yaw);
+      // #111: it is wind: fire is fanned along its line, steam torn open.
+      this.elements.markLine('flashcut', this.from, p, halfWidth + 0.4);
       for (let u = 0.25; u <= 1; u += 0.25) this.clip(_a.lerpVectors(this.from, p, u).setY(p.y + 0.9), 1, 0.5);
       _b.copy(p).addScaledVector(_dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)), 0.8);
       for (const enemy of this.enemies.enemiesAlongLine(this.from, _b, halfWidth)) this.struck.add(enemy.id);

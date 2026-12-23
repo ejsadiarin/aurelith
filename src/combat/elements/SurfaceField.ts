@@ -359,6 +359,20 @@ export class SurfaceField implements SurfaceSampler {
     if (patch.cells === 0) this.dropPatch(patch);
   }
 
+  /** #111: lightning bursts the ice in a disc: water where it lay. Returns how many cells. */
+  thaw(x: number, z: number, radius: number, by: PaintSource): number {
+    let n = 0;
+    let patch: Patch | null = null;
+    this.eachCell(x, z, radius, (ix, iz) => {
+      const i = this.slots.get(cellKey(ix, iz));
+      if (i === undefined || this.kind[i] !== ICE || this.amount[i] < SURFACE.contact) return;
+      patch ??= this.patchFor('wet', x, z, radius, by.team);
+      this.set(i, WET, 1, SURFACE.wet * 0.7, 0, by, patch);
+      n++;
+    });
+    return n;
+  }
+
   /** #101: ice laid straight onto the ground, water or no water (Glacier's foot). Fire there keeps burning. */
   glaze(x: number, z: number, radius: number, by: PaintSource): void {
     const patch = this.patchFor('ice', x, z, radius, by.team);

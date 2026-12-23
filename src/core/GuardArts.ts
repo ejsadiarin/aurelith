@@ -10,7 +10,7 @@ import { slotActionFor } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import { EDGE_LIGHT, mirrorLand, mirrorRaise, mirrorStrike, parryRaise, parryStrike, TowerLight } from '../visuals/vfx/arts/guardArts';
 import type { EdgeElement } from '../combat/elements/table';
-import { EdgeArts } from './EdgeArts';
+import { StormArts } from './StormArts';
 import { keyLabel } from './bindings';
 import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
 import type { VerbsSnapshot } from './ActionVerbs';
@@ -50,7 +50,7 @@ const PARRY_REACH = 2.2;
 const _a = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 
-export class GuardArts extends EdgeArts {
+export class GuardArts extends StormArts {
   protected guard: Guard | null = null;
   /** #104: Rune Mirror's pane (−1: none), Tower Guard's light, and what a parry's blade went through. */
   private pane = -1;
@@ -489,7 +489,7 @@ export class GuardArts extends EdgeArts {
     if (!this.committed) super.jump();
   }
 
-  protected override beginCharge(spell: Parameters<EdgeArts['beginCharge']>[0]): void {
+  protected override beginCharge(spell: Parameters<StormArts['beginCharge']>[0]): void {
     if (this.guard?.id === 'parry') return;
     this.lowerGuard();
     super.beginCharge(spell);

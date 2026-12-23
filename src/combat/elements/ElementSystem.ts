@@ -512,6 +512,42 @@ export class ElementSystem {
     if (this.rested(REACTIONS[kind].callout)) this.host.calloutAt(x, y + 2.6, z, REACTIONS[kind].callout);
   }
 
+  /**
+   * #111: lightning along a line (or at a point) bursts every block and sheet of
+   * ice within `radius` into water. `out` gets where, as x, z pairs. The pool is
+   * there for the bolt that follows.
+   */
+  burstIce(ax: number, az: number, bx: number, bz: number, radius: number, out: number[]): number {
+    out.length = 0;
+    const len = Math.hypot(bx - ax, bz - az);
+    const ux = len > 0.01 ? (bx - ax) / len : 0;
+    const uz = len > 0.01 ? (bz - az) / len : 0;
+    for (const c of this.cover.covers) {
+      if (!c.active || c.kind !== 'ice') continue;
+      for (let i = 0; i < c.used; i++) {
+        const s = c.segments[i];
+        if (!s.standing) continue;
+        const d = Math.min(len, Math.max(0, (s.x - ax) * ux + (s.z - az) * uz));
+        if (Math.hypot(s.x - ax - ux * d, s.z - az - uz * d) > radius + s.halfWidth) continue;
+        this.cover.strike(c, s, 99, 'storm', ax, az);
+        this.surfaces.paint('tide', s.x, s.z, 2.6, 1, this.heroPaint());
+        this.surfaces.thaw(s.x, s.z, 2.6, this.heroPaint());
+        out.push(s.x, s.z);
+      }
+    }
+    for (let d = 0, n = 0; d <= len; d += Math.max(1, radius), n++) {
+      const cells = this.surfaces.thaw(ax + ux * d, az + uz * d, radius, this.heroPaint());
+      if (cells > 6 && n % 2 === 0) out.push(ax + ux * d, az + uz * d);
+    }
+    if (out.length > 0 && this.rested('LIVE POOL')) this.host.calloutAt(out[0], this.host.heightAt(out[0], out[1]) + 2.6, out[1], 'LIVE POOL');
+    return out.length / 2;
+  }
+
+  /** #110: is the ground alight here? */
+  isBurning(x: number, z: number): boolean {
+    return this.surfaces.sample(x, z, _surface).burning >= SURFACE.contact;
+  }
+
   /** #101: lightning goes into the ground at (x, z), and through the pool there if it is one. */
   shock(x: number, z: number): void {
     this.throughPool('storm', x, z, 0.4);

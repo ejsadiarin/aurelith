@@ -9,6 +9,7 @@ import type { Enemy, HitWeight } from '../game/Enemies';
 import { pathPointAt, type ShotPath } from '../game/aimPath';
 import type { PathPoint } from '../game/aimShapes';
 import type { SpellId } from '../game/types';
+import { faultFire } from '../visuals/vfx/arts/fireAxeArts';
 import { boulderCrash, boulderShed, boulderTear, breakerBlow, breakerBurst, faultlineBreak, upheavalBulge, upheavalRise, wallLifted } from '../visuals/vfx/arts/stoneArts';
 import { distanceXZ, type GameOptions } from './GameSupport';
 import { UltimateArts } from './UltimateArts';
@@ -415,7 +416,7 @@ export class StoneArts extends UltimateArts {
     this.audio.cue('faultline_split', { at: p });
     this.shake(0.6, 0.65);
     this.combatKick(5.4);
-    this.fireHint('faultline', 'Faultline. The ridge stays for 8 s: cover from shots, and stone for whoever can throw it.', 4800);
+    this.fireHint('faultline', 'Faultline. The ridge stays for 8 s and stops shots; the ground beside it burns.', 4800);
   }
 
   // ---- Stonebreaker --------------------------------------------------------------------
@@ -487,6 +488,7 @@ export class StoneArts extends UltimateArts {
         const y = this.world.heightAt(_b.x, _b.z);
         if (this.elements.takeUp(_b.x, _b.z, _b.x, _b.z) === 'tide') this.vfx.matter.splash(_b.x, y + 0.2, _b.z, 1.3, ux * 3, uz * 3);
         faultlineBreak(this.vfx.matter, _b.x, y, _b.z, w.yaw, w.done / (w.steps - 1), w.done === 0);
+        faultFire(this.vfx.matter, _b.x, y, _b.z, w.yaw, w.done / (w.steps - 1));
         _dir.set(_b.x, y, _b.z);
         this.elements.mark('faultline', _dir, STONE.faultline.halfWidth + 0.6);
       } else if (w.edge) {

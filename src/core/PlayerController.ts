@@ -1,3 +1,4 @@
+import { meteorShare } from '../combat/families';
 import * as THREE from 'three';
 import { HERO_CLASSES } from '../game/classes';
 import { BASE_MOVE_SPEED } from '../game/Pilgrim';
@@ -125,7 +126,8 @@ export class PlayerController extends CameraDirector {
   }
 
   /** #83 Falling Petal: a set arc over `dur` seconds instead of the jump's own gravity. */
-  protected leap: { t: number; dur: number; height: number; from: number; to: number } | null = null;
+  /** `top`, `fall`: up fast, held, and down like a stone (`meteorShare`) instead of one even arc. */
+  protected leap: { t: number; dur: number; height: number; from: number; to: number; top?: number; fall?: number } | null = null;
 
   /** Click-to-move progress watch: best distance to the target and time since it improved. */
   private stuckTime = 0;
@@ -516,6 +518,12 @@ export class PlayerController extends CameraDirector {
     }
   }
 
+  protected override leapDrop(): number {
+    const leap = this.leap;
+    if (leap?.top === undefined) return 0;
+    return Math.max(0, this.playerPos.y - THREE.MathUtils.lerp(leap.from, leap.to, Math.min(1, leap.t / leap.dur))) * 0.72;
+  }
+
   protected updateJump(dt: number): void {
     this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
@@ -530,6 +538,13 @@ export class PlayerController extends CameraDirector {
       const leap = this.leap;
       leap.t += dt;
       const u = Math.min(1, leap.t / leap.dur);
+      if (leap.top !== undefined && leap.fall !== undefined) {
+        const last = this.airY;
+        this.airY = leap.from + (leap.to - leap.from) * u + leap.height * meteorShare(u, leap.top, leap.fall);
+        this.jumpVelocity = dt > 0 ? (this.airY - last) / dt : 0;
+        if (u >= 1) this.leap = null;
+        return;
+      }
       this.airY = leap.from + (leap.to - leap.from) * u + 4 * leap.height * u * (1 - u);
       this.jumpVelocity = (leap.to - leap.from + 4 * leap.height * (1 - 2 * u)) / leap.dur;
       if (u >= 1) this.leap = null;

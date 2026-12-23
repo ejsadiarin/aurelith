@@ -51,7 +51,8 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   // #101. A boulder out of a wall has the extra power (`boulderOf`).
   upheaval: attack('stone', 0, 6, 1),
   boulder: attack('stone', 0, 7, 0, 4),
-  faultline: attack('stone', 0, 6, 1),
+  // #110: stone, and what is under it: the ridge comes up burning.
+  faultline: attack('solar', 1, 6, 1),
   stonebreaker: attack('stone', 0, 7, 0),
   // #101. A Cyclone is what it has taken on: wind, `firestorm` or `waterspout`.
   chainbolt: attack('storm', 1, 3.5, 0),
@@ -134,7 +135,7 @@ export const EDGES: Readonly<Record<'solar' | 'tide' | 'frost', { potency: numbe
 };
 export type EdgeElement = keyof typeof EDGES;
 /** #101: thrown rock takes fire, water or ice along too, though it is stone itself; so does Windshear's air, and a plain blow under Emberbrand. */
-export const TAKES_EDGE: ReadonlySet<string> = new Set(['boulder', 'stonebreaker', 'windshear', 'basic', 'galewheel']);
+export const TAKES_EDGE: ReadonlySet<string> = new Set(['boulder', 'stonebreaker', 'windshear', 'basic', 'galewheel', 'flashcut', 'galedraw']);
 
 export type BasicClass = 'mage' | 'warrior' | 'ranger';
 
