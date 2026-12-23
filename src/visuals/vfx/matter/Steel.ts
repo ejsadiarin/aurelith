@@ -59,6 +59,8 @@ export interface ScarSpawn {
   bow?: number;
   /** How dark the cut is, 0–1. */
   depth?: number;
+  /** One stretch of a longer furrow: no pointed ends. How far along the whole it begins (m, at least 2). */
+  open?: number;
 }
 
 interface Streak {
@@ -172,7 +174,7 @@ const SCAR_FRAG = /* glsl */ `
     // Laid on the ground: a little under or over it still counts, a body in front hides it.
     if (gap < -0.16 || gap > 0.5) discard;
     float n = texture2D(uNoise, vec2(vUv.x * 2.3 + vPart.z, vUv.y * 0.21 + vPart.z * 3.1)).r;
-    float ends = pow(max(0.0, sin(3.14159 * clamp(vUv.x, 0.0, 1.0))), 0.45);
+    float ends = vUv.x > 1.5 ? 0.9 : pow(max(0.0, sin(3.14159 * clamp(vUv.x, 0.0, 1.0))), 0.45);
     float d = abs(vUv.y + (n - 0.5) * 0.34) / max(0.02, ends);
     float cut = smoothstep(0.52, 0.2, d);
     float lip = smoothstep(1.0, 0.62, d) * (1.0 - cut) * (0.55 + 0.9 * n);
@@ -296,7 +298,9 @@ export class Steel {
       const sy = dy + rnd(-0.75, 1) * spread;
       const sz = dz + rnd(-1, 1) * spread;
       const l = Math.hypot(sx, sy, sz) || 1;
-      this.spark(x, y, z, (sx / l) * v, (sy / l) * v, (sz / l) * v, life * rnd(0.35, 1.1), width * rnd(0.6, 1.25));
+      // Already on their way when first seen, or they are one white blob.
+      const out = v * rnd(0.004, 0.028) / l;
+      this.spark(x + sx * out, y + sy * out, z + sz * out, (sx / l) * v, (sy / l) * v, (sz / l) * v, life * rnd(0.35, 1.1), width * rnd(0.6, 1.25));
     }
   }
 
@@ -451,7 +455,7 @@ export class Steel {
       s.t = 0;
       s.life = o.life;
       s.delay = (o.delay ?? 0) + (o.run ?? 0) * u0;
-      this.laid.set([x0, this.groundAt(x0, z0), z0, o.width, x1, this.groundAt(x1, z1), z1, 1, u0, u1, seed, o.depth ?? 0.85, sx, sz, slope(x0, z0, sx, sz), slope(x1, z1, sx, sz)], this.scarCursor * 16);
+      this.laid.set([x0, this.groundAt(x0, z0), z0, o.width, x1, this.groundAt(x1, z1), z1, 1, o.open === undefined ? u0 : o.open + u0 * len * 0.4, o.open === undefined ? u1 : o.open + u1 * len * 0.4, o.open === undefined ? seed : 0.4, o.depth ?? 0.85, sx, sz, slope(x0, z0, sx, sz), slope(x1, z1, sx, sz)], this.scarCursor * 16);
     }
     this.spawned++;
   }

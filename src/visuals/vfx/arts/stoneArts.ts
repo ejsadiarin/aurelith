@@ -3,6 +3,7 @@ import type { EdgeElement } from '../../../combat/elements/table';
 import type { VfxKit } from '../kit/VfxKit';
 import type { Matter } from '../matter/Matter';
 import { chips, puff, sparks } from './bladeArts';
+import { breakerBite, breakerSteel } from './steelArts';
 
 /**
  * The Stone set as matter (#101): dust, soil, chips and slabs round rock that is
@@ -130,6 +131,7 @@ export function faultlineBreak(m: Matter, x: number, y: number, z: number, yaw: 
 export function breakerBlow(m: Matter, x: number, y: number, z: number, yaw: number, range: number): void {
   const ux = Math.sin(yaw);
   const uz = Math.cos(yaw);
+  breakerSteel(m, x, y, z, yaw, range);
   m.edges.blade({ x, y: y + 1.05, z, yaw, roll: 0.08, size: range * 0.55, grow: range * 0.95, life: 0.32, sweep: 0.24, color: 0xe2d2b0, edge: 0.6 });
   for (let i = 0; i < 12; i++) {
     const a = yaw + rnd(-0.75, 0.75);
@@ -159,7 +161,7 @@ export function breakerBurst(m: Matter, kit: VfxKit, at: THREE.Vector3, yaw: num
     puff(m, at.x - uz * side, at.y + rnd(0.3, 1.8), at.z + ux * side, ux * v + rnd(-1.5, 1.5), rnd(0.2, 2), uz * v + rnd(-1.5, 1.5), rnd(0.8, 1.2), 1.4, 0.7, edge === 'frost' ? 0xc4dbe8 : DUST);
   }
   m.dustRing(at.x, at.y, at.z, 1.5, DUST, 11, 1.6);
-  sparks(m, at.x, at.y + 1.1, at.z, 1.4);
+  breakerBite(m, at.x, at.y, at.z, yaw);
   if (edge === 'solar') for (let i = 0; i < 8; i++) m.fireTrail(at.x + ux * reach * (i / 8), at.y + 1.2 - i * 0.08, at.z + uz * reach * (i / 8), 0.7);
   kit.distort(at.x, at.y + 1.1, at.z, 0.5);
 }

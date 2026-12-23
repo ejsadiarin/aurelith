@@ -11,6 +11,7 @@ import type { SpellId } from '../game/types';
 import { Afterimages } from '../visuals/Afterimages';
 import { sunSurface, tickMaterial } from '../visuals/vfx/kit/materials';
 import { cannonTorrent, dawnbringerLand, moonfangFlight } from '../visuals/vfx/arts/matterArts';
+import { STEP_STEEL, sheatheStar, stepCut, stepLine } from '../visuals/vfx/arts/steelArts';
 import type { Shot } from '../combat/elements/clash';
 import { ActionVerbs } from './ActionVerbs';
 
@@ -308,7 +309,7 @@ export class AnimeArts extends ActionVerbs {
     const home = this.playerPos.clone();
     const homeFacing = this.playerFacing;
     const damage = pilgrim.stats.spellPower * 4.6;
-    const color = AETHER;
+    const color = STEP_STEEL;
     this.hundredfoldBusy = true;
     pilgrim.invuln = Math.max(pilgrim.invuln, HUNDREDFOLD.invuln);
     this.stopChase('cast');
@@ -331,10 +332,10 @@ export class AnimeArts extends ActionVerbs {
         const z = enemy.pos.z + _dir.z * r;
         this.spawnGhost(color);
         this.blinkTo(x, z, Math.atan2(enemy.pos.x - x, enemy.pos.z - z));
-        _pts[0].set(prev.x, prev.y + 1.1, prev.z);
-        _pts[1].set(x, this.playerPos.y + 1.1, z);
-        this.vfx.kit.ribbon('trail', _pts, 2, { width: 0.5, duration: 0.32, reveal: 0.25, erode: 0.4, core: 0xffffff, mid: color, edge: 0x2f8f8a, intensity: 2.2 });
-        this.vfx.streakBurst(_a.set(x, this.playerPos.y + 1, z), color, 0.8, 6);
+        _pts[0].copy(prev);
+        _pts[1].set(x, this.playerPos.y, z);
+        stepLine(this.vfx.matter, _pts[0], _pts[1]);
+        this.vfx.matter.smokeTrail(x, this.playerPos.y, z, _dir.x, _dir.z, 0.8);
         this.fovKick = Math.min(9, this.fovKick + 1.2);
         // The cut that will appear: a diagonal through the body, remembered now.
         const top = enemy.pos.y + enemy.model.height * 0.9;
@@ -348,24 +349,23 @@ export class AnimeArts extends ActionVerbs {
         record.reappearAt = this.scheduler.time;
         if (!this.pilgrim) return;
         this.spawnGhost(color);
-        _pts[0].set(prev.x, prev.y + 1.1, prev.z);
-        _pts[1].set(home.x, home.y + 1.1, home.z);
-        this.vfx.kit.ribbon('trail', _pts, 2, { width: 0.5, duration: 0.3, reveal: 0.25, erode: 0.4, core: 0xffffff, mid: color, edge: 0x2f8f8a, intensity: 2.2 });
+        stepLine(this.vfx.matter, prev, home);
+        this.vfx.matter.smokeTrail(home.x, home.y, home.z, home.x - prev.x > 0 ? 1 : -1, 0, 0.8);
         this.blinkTo(home.x, home.z, homeFacing);
       },
       sheathe: () => {
         record.sheatheAt = this.scheduler.time;
         if (!this.pilgrim) return;
         this.mage.perform('hundredfold_sheathe');
+        const grip = this.mage.rig?.tip?.parent;
+        sheatheStar(this.vfx.matter, grip ? grip.getWorldPosition(_a) : _a.copy(this.playerPos).setY(this.playerPos.y + 1), this.playerFacing);
         this.audio.cue('hundredfold_sheathe', { at: this.playerPos });
         this.showPlayerStatus('…');
       },
       cut: (i) => {
         const enemy = targets[i];
         record.cutTimes.push(this.scheduler.time);
-        _pts[0].copy(cuts[i].a);
-        _pts[1].copy(cuts[i].b);
-        this.vfx.kit.ribbon('trail', _pts, 2, { width: 0.22, duration: 0.7, reveal: 0.05, erode: 0.35, taper: false, core: 0xffffff, mid: 0xffffff, edge: color, intensity: 3.2 });
+        stepCut(this.vfx.matter, cuts[i].a, cuts[i].b);
         if (!this.pilgrim || this.mode !== 'playing' || !enemy.alive) return;
         const rolled = this.rollDamage(damage);
         this.applyHit(enemy, rolled.damage, rolled.crit, 'hundredfold', 'heavy');

@@ -11,6 +11,7 @@ import {
   heronLand, heronLeap, heronPlant, icicleChill, icicleRise, icicleRun, skyboltCall, skyboltCaught, skyboltCrackle, skyboltStick, skyboltStrike, skyboltThrow, skyboltWake, tipGlint,
   undertowDrip, undertowGather, undertowPoint, undertowRope, undertowStream,
 } from '../visuals/vfx/arts/familyArts';
+import { heronBiteGround, heronStreak } from '../visuals/vfx/arts/steelArts';
 import { BladeArts, type Running } from './BladeArts';
 import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
 
@@ -57,6 +58,8 @@ export class SpearArts extends BladeArts {
   private likeness: { source: THREE.Object3D; root: THREE.Object3D } | null = null;
   private vaultOver: Enemy | null = null;
   private vaultFrom = 0;
+  /** #109: where the point was a frame ago. */
+  private readonly vaultTip = new THREE.Vector3();
 
   protected override skillRange(spell: BladeSkillId): number {
     if (spell === 'heron') return FAMILIES.heron.range;
@@ -595,6 +598,7 @@ export class SpearArts extends BladeArts {
       if (this.beat === 0 && b.t > 0.14) {
         this.beat = 1;
         heronPlant(this.vfx.matter, p.x + Math.sin(b.yaw) * 1.1, p.y, p.z + Math.cos(b.yaw) * 1.1);
+        heronBiteGround(this.vfx.matter, p.x + Math.sin(b.yaw) * 1.1, p.y, p.z + Math.cos(b.yaw) * 1.1, b.yaw);
       }
       if (b.t < h.plant) return;
       this.rush(distanceXZ(p, this.spot), h.air, b.yaw);
@@ -604,6 +608,7 @@ export class SpearArts extends BladeArts {
       const tall = this.vaultOver ? Math.max(0, this.vaultOver.model.height - 2) : 0;
       this.leap = { t: 0, dur: h.air, height: Math.max(h.height + Math.min(4, tall), this.vaultClears(p.y)), from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, this.vaultFrom + 0.6) };
       heronLeap(this.vfx.matter, p.x, p.y, p.z, b.yaw);
+      this.mage.rig?.tip?.getWorldPosition(this.vaultTip);
       this.audio.cue('heron_leap', { at: p });
       this.phase('move');
       return;
@@ -611,6 +616,7 @@ export class SpearArts extends BladeArts {
     if (b.phase !== 'move') return;
     // Over the top the body comes round to face them.
     const over = this.vaultOver;
+    if (this.airborne && this.mage.rig?.tip) heronStreak(this.vfx.matter, this.vaultTip, this.mage.rig.tip.getWorldPosition(_a));
     if (over?.alive && b.t > h.air * 0.45) b.yaw = Math.atan2(over.pos.x - p.x, over.pos.z - p.z);
     if (this.airborne) return;
     this.dash = null;
@@ -621,7 +627,7 @@ export class SpearArts extends BladeArts {
     const uz = Math.cos(b.yaw);
     _a.set(p.x + ux * 0.4, p.y, p.z + uz * 0.4);
     _b.set(p.x + ux * (h.reach - h.halfWidth * 0.5), p.y, p.z + uz * (h.reach - h.halfWidth * 0.5));
-    heronLand(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, b.yaw, h.reach);
+    heronLand(this.vfx.matter, p.x, p.y, p.z, b.yaw, h.reach);
     this.audio.cue('heron_land', { at: p });
     for (const enemy of this.enemies.enemiesAlongLine(_a, _b, h.halfWidth)) if (enemy.airHeight < 2.5) this.pointed(enemy, h.damage, h.reach, 'heavy', 'heron');
     this.clip(_a.set(p.x + ux * 3, p.y + 1, p.z + uz * 3), 1.3, h.damage * 0.4);

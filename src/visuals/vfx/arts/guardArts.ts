@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import type { EdgeElement } from '../../../combat/elements/table';
 import { hexPane } from '../../../combat/hexCells';
+import type { WeaponFamily } from '../../../game/builds';
 import type { SpellVfx as Vfx } from '../../Vfx';
 import { HEX_WHITE } from '../HexLight';
 import type { Matter } from '../matter/Matter';
 import { edgeCarried, sparks } from './bladeArts';
+import { parryGuard, parryLook, parryMeet, type SteelRig } from './steelArts';
 
 /**
  * The three guards of #97 as magic (#104): Rune Mirror is a pane of white
  * hexagons that lights up, rings and goes out as light; Tower Guard stands in
- * a golden aura behind the sign of the Hollow Sun; Parry flashes in the colour
- * of what its blade went through. Feet still move dust: that part is matter.
+ * a golden aura behind the sign of the Hollow Sun; Parry is steel on steel
+ * (#109, `steelArts`) in the colour of what its blade went through. Feet still move dust: that part is matter.
  */
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const DUST = 0x9c8560;
@@ -26,7 +28,7 @@ const _at = new THREE.Vector3();
 
 /* ---- Parry -------------------------------------------------------------------- */
 
-/** What the blade went through (`EDGES`) colours the whole parry; plain steel is gold and white. */
+/** What the blade went through (`EDGES`) colours the parry; plain steel is white. */
 export const EDGE_LIGHT: Readonly<Record<EdgeElement | 'steel', { core: number; mid: number; edge: number }>> = {
   steel: { core: 0xffffff, mid: 0xffd98a, edge: 0xff9a2e },
   solar: { core: 0xffb648, mid: 0xff5a0c, edge: 0xb81400 },
@@ -34,42 +36,36 @@ export const EDGE_LIGHT: Readonly<Record<EdgeElement | 'steel', { core: number; 
   frost: { core: 0xffffff, mid: 0xa8ecff, edge: 0x4a8cff },
 };
 
-/** The blade snaps up: light runs up it to a star at the tip, and a thin arc stands before the hero while the window is open. */
-export function parryRaise(v: Vfx, p: THREE.Vector3, yaw: number, edge: EdgeElement | null): void {
-  const c = EDGE_LIGHT[edge ?? 'steel'];
+/** The weapon snaps up into the way: what each one shows is `steelArts`'. */
+export function parryRaise(v: Vfx, p: THREE.Vector3, yaw: number, edge: EdgeElement | null, family: WeaponFamily, rig: SteelRig | null | undefined): void {
   const ux = Math.sin(yaw);
   const uz = Math.cos(yaw);
-  const x = p.x + ux * 0.62;
-  const z = p.z + uz * 0.62;
-  v.kit.spawn('beam', { x, y: p.y + 0.55, z, pitch: -Math.PI / 2, from: [0.5, 0.5, 0.2], to: [0.16, 0.16, 1.75], duration: 0.26, erode: 0.55, ...c, intensity: 2.4 });
-  v.kit.spawn('arc', { x: p.x, y: p.y + 1.2, z: p.z, yaw, roll: 1.35, from: [0.95, 1, 0.95], to: [1.12, 1, 1.12], duration: 0.3, reveal: 0.35, erode: 0.6, ...c, intensity: 1.6 });
-  _n.set(ux, 0, uz);
-  v.kit.spawn('ring', { x, y: p.y + 1.2, z, normal: _n, from: 0.95, to: 0.5, duration: 0.18, erode: 0.7, ...c, intensity: 1.8, opacity: 0.8 });
-  v.hex.burst(x, p.y + 1.9, z, 7, { tint: c.mid, speed: 1.5, dy: 0.7, size: 0.026, life: 0.4 });
-  v.matter.light(x, p.y + 1.4, z, c.mid, 3.5, 5, 0.26);
+  parryGuard(v.matter, family, rig, p.x, p.y, p.z, yaw, edge ? EDGE_LIGHT[edge].mid : HEX_WHITE);
   for (let i = 0; i < 4; i++) puff(v.matter, p.x - ux * 0.4, p.y + 0.12, p.z - uz * 0.4, -ux * rnd(1, 3) + rnd(-1.5, 1.5), 0.3, -uz * rnd(1, 3) + rnd(-1.5, 1.5), 0.3, 0.5);
 }
 
-/** Steel meets the blow: a cross of light, a ring driven out, and what the blade carried bursting off it. */
-export function parryStrike(v: Vfx, p: THREE.Vector3, yaw: number, edge: EdgeElement | null): void {
-  const c = EDGE_LIGHT[edge ?? 'steel'];
+/** Steel meets the blow: a blink of white, the flare and the sparks, dust off both pairs of feet, and what the blade carried bursting off it. */
+export function parryStrike(v: Vfx, p: THREE.Vector3, yaw: number, edge: EdgeElement | null, family: WeaponFamily, foe: { x: number; z: number } | null): void {
   const m = v.matter;
+  const look = parryLook(family);
   const ux = Math.sin(yaw);
   const uz = Math.cos(yaw);
-  const x = p.x + ux * 0.85;
-  const y = p.y + 1.25;
-  const z = p.z + uz * 0.85;
+  const x = p.x + ux * 0.9;
+  const y = p.y + look.height;
+  const z = p.z + uz * 0.9;
   _n.set(ux, 0, uz);
-  for (const roll of [0.75, -0.75]) {
-    v.kit.spawn('arc', { x: p.x + ux * 0.1, y, z: p.z + uz * 0.1, yaw, roll, from: [1.1, 1, 1.1], to: [2.2, 1, 2.2], duration: 0.34, reveal: 0.22, erode: 0.3, ...c, intensity: 1.7 });
+  const c = EDGE_LIGHT[edge ?? 'steel'];
+  v.kit.spawn('disc', { x, y, z, normal: _n, from: 0.2, to: 0.5, duration: 0.07, ...c, intensity: 1.1 });
+  parryMeet(m, family, p.x, p.y, p.z, yaw, foe, edge ? c.mid : HEX_WHITE);
+  v.kit.distort(x, y, z, 0.2);
+  m.light(x, y, z, edge ? c.mid : 0xffd9a0, 4, 5, 0.14);
+  const n = Math.round(7 * look.dust);
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? 1 : -1;
+    const out = rnd(2, 4.5);
+    puff(m, p.x + uz * side * 0.25, p.y + 0.14, p.z - ux * side * 0.25, uz * side * out - ux * 1.5, rnd(0.3, 1), -ux * side * out - uz * 1.5, 0.34 * look.dust, 0.8);
+    if (foe) puff(m, foe.x, p.y + 0.14, foe.z, uz * side * out * 0.7 + ux * rnd(2, 5), rnd(0.3, 1), -ux * side * out * 0.7 + uz * rnd(2, 5), 0.36, 0.85);
   }
-  v.kit.spawn('ring', { x, y, z, normal: _n, from: 0.3, to: 2.1, duration: 0.36, erode: 0.3, ...c, intensity: 1.7 });
-  v.kit.spawn('ring', { x, y, z, normal: _n, from: 0.2, to: 1.1, duration: 0.5, delay: 0.05, erode: 0.4, ...c, intensity: 1.5 });
-  v.kit.spawn('disc', { x, y, z, normal: _n, from: 0.5, to: 1.5, duration: 0.16, ...c, intensity: 1.8 });
-  v.hex.burst(x, y, z, 26, { tint: c.mid, speed: 6, dx: ux * 0.7, dz: uz * 0.7, dy: 0.25, size: 0.032, life: 0.55 });
-  sparks(m, x, y, z, 1.6);
-  m.light(x, y, z, c.mid, 16, 9, 0.4);
-  m.dustRing(p.x, p.y, p.z, 0.75, DUST, 9, 1);
   if (edge) edgeCarried(m, edge, x + ux * 0.4, y, z + uz * 0.4, yaw);
 }
 
