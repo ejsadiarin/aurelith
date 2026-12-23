@@ -87,6 +87,19 @@ Aegis Ward, Stillwater and Oath's Answer are defence too. Default bars: every bl
 Guard. They took an empty key where there was one; the katana gave up Moonfang Crescent's, the staff Solar Lance's, the wand and runehands
 Mirror Legion's. A bar the player had changed is left alone. Numbers in `src/combat/guards.ts`.
 
+### Stone skills (#101)
+Raised rock is one thing for every skill: it stops steps, shots and beams, has its own strength, and can be thrown, lifted or burst.
+
+| Skill | Who | What it does | Interactions | How it is beaten |
+| --- | --- | --- | --- | --- |
+| **Bastion** | magic, Stone | a wall 12.6 m wide and up to 3.5 m high, 16 s; drag to draw it, up to 16 m | everything below | break a block, or walk around |
+| **Upheaval** | magic, Stone | the ground bulges for 0.42 s, then a 3.1 m pillar throws up what stood there | under your own feet you ride it; under a wall the wall goes up | step off the bulge |
+| **Boulder** | magic, Stone | a rock torn out of the ground and thrown up to 26 m | over fire it burns, over water it soaks; beside raised stone a block of it is thrown, bigger and harder | slow to lift; a wall stops it |
+| **Faultline** | greataxe | a slam that raises a 10 m ridge, 8 s | the ridge is cover, and stone for the others; it takes fire and water with it | slow windup, a straight line |
+| **Stonebreaker** | longsword | a short blow; raised stone or ice in reach bursts and flies on 11 m | through fire the shards burn, ice shards chill | without stone it is only a short blow |
+
+Numbers in `src/combat/stone.ts`.
+
 ## 3. Elements
 Fire (Solar), Water (Tide), Frost, Storm · Light, Dark · Gravity (Void), Wind (Gale), Stone. The reactions are #77's:
 soaked + frost freezes, fire + water makes steam, storm runs through water. **Light** reveals, shields and blinds.

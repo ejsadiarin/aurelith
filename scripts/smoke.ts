@@ -41,6 +41,11 @@ const SPELLS = [
   'parry',
   'mirror',
   'tower',
+  // #101 the Stone set.
+  'upheaval',
+  'boulder',
+  'faultline',
+  'stonebreaker',
 ] as const;
 
 async function main(): Promise<void> {

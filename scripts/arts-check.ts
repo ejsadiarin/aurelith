@@ -58,6 +58,8 @@ interface Stats {
 /** #83 blade skills: where the dummy stands for each, and the blow the two answers are given. */
 const BLADE_ARTS: Record<string, { at: number; blow?: number }> = {
   flashcut: { at: 7 }, stillwater: { at: 2.6, blow: 0.15 }, petal: { at: 6 }, reed: { at: 2.8 }, shieldrush: { at: 5 }, oath: { at: 2.6, blow: 0.1 }, sunder: { at: 7 },
+  // #101: two of magic, two of the blades.
+  upheaval: { at: 8 }, boulder: { at: 9 }, faultline: { at: 7 }, stonebreaker: { at: 2.6 },
 };
 const NEW_ARTS = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'] as const;
 

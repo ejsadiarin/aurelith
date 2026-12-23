@@ -467,11 +467,10 @@ export class ElementSystem {
     return cover;
   }
 
-  /** #101: a block of raised stone within `reach` of the hero comes out of its wall, whole. Null: none there. */
-  takeBlock(reach: number, out: THREE.Vector3): boolean {
+  /** #101: the block of raised stone nearest the hero within `reach`; `segment` says which. */
+  blockWithin(reach: number): Cover | null {
     const p = this.host.heroPos;
     let best: Cover | null = null;
-    let at = -1;
     let least = reach;
     for (const c of this.cover.covers) {
       if (!c.active || c.kind !== 'stone') continue;
@@ -482,13 +481,20 @@ export class ElementSystem {
         if (!s.standing || d >= least || p.y > s.y + s.height - 0.4) continue;
         least = d;
         best = c;
-        at = i;
+        c.segment = i;
       }
     }
-    if (!best) return false;
-    const s = best.segments[at];
+    return best;
+  }
+
+  /** #101: that block comes out of its wall, whole. False: none there. */
+  takeBlock(reach: number, out: THREE.Vector3): boolean {
+    const wall = this.blockWithin(reach);
+    if (!wall) return false;
+    const s = wall.segments[wall.segment];
     out.set(s.x, s.y + s.height * 0.5, s.z);
-    this.cover.strike(best, s, 1e3, 'stone', p.x, p.z);
+    // It goes into the hand, so it leaves a gap and no heap of its own.
+    this.cover.taken(s.index);
     return true;
   }
 
@@ -498,7 +504,7 @@ export class ElementSystem {
     const uz = Math.cos(yaw);
     let blocks = 0;
     let ice = 0;
-    this.bodies.push = { x: ux * 13, y: 2.5, z: uz * 13 };
+    this.bodies.push = { x: ux * 15, y: 3.4, z: uz * 15 };
     out.set(0, 0, 0);
     for (const c of this.cover.covers) {
       if (!c.active) continue;

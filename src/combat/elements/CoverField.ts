@@ -15,8 +15,8 @@ export type CoverLook = CoverKind | 'pillar' | 'ridge';
 export const COVER = {
   maxStone: 6,
   maxIce: 4,
-  maxSegments: 8,
-  stone: { segments: 7, width: 9.8, bow: 1.7, height: 2.7, thick: 0.85, hp: 6, life: 16 },
+  maxSegments: 9,
+  stone: { segments: 9, width: 12.6, bow: 1.8, height: 3.5, thick: 1.05, hp: 6, life: 16 },
   ice: { segments: 6, radius: 0.55, height: 2.2, hp: 3, life: 9 },
   /** Seconds a segment takes to rise, and the ripple from the middle outward. */
   rise: 0.3,
@@ -173,6 +173,7 @@ export function bastionArc(x: number, z: number, dirX: number, dirZ: number, wid
 }
 
 const _wide = { x: 0, z: 0 };
+const _past = { x: 0, z: 0 };
 const _hit: { t: number; cover: Cover | null; segment: CoverSegment | null } = { t: 1, cover: null, segment: null };
 
 export class CoverField {
@@ -480,10 +481,19 @@ export class CoverField {
         const wide = end.halfThick + radius + COVER.stone.bow;
         _wide.x = px + end.sin * side * wide;
         _wide.z = pz + end.cos * side * wide;
+        // Beyond the end, on the side the walker is going to.
+        const to = (tx - end.x) * end.sin + (tz - end.z) * end.cos >= 0 ? 1 : -1;
+        const clear = end.halfThick + radius + 0.5;
+        _past.x = px + end.sin * to * clear;
+        _past.z = pz + end.cos * to * clear;
       }
     }
     if (best === Infinity) return false;
-    if (this.sweep(x, y + 0.8, z, out.x, y + 0.8, out.z, radius)) {
+    // Already at the end, and its block still juts into the way: round it.
+    if (Math.hypot(out.x - x, out.z - z) < 0.5) {
+      out.x = _past.x;
+      out.z = _past.z;
+    } else if (this.sweep(x, y + 0.8, z, out.x, y + 0.8, out.z, radius)) {
       out.x = _wide.x;
       out.z = _wide.z;
     }

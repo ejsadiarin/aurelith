@@ -16,6 +16,7 @@ import {
   type ShotPath,
   type TravelSpell,
 } from '../game/aimPath';
+import { STONE } from '../combat/stone';
 import { hitProbe } from '../combat/HitProbe';
 import * as THREE from 'three';
 import { TERRAIN_HALF } from '../world/Terrain';
@@ -445,11 +446,19 @@ export class CombatAbilities extends ElementalCombat {
     });
   }
 
+  /** Raised walls this near the hero don't end the path being built (0: all do). */
+  private passNear = 0;
+
   private solidFraction(a: PathPoint, b: PathPoint, stop: PathStop): number {
     const from = _rayFrom.set(a.x, a.y, a.z);
     const dir = _rayDir.set(b.x - a.x, b.y - a.y, b.z - a.z);
     const length = dir.length();
     if (length < 1e-4) return 1;
+    // #101: a rock torn out of a wall leaves over what is left of that wall.
+    if (this.passNear > 0 && Math.hypot(a.x - this.playerPos.x, a.z - this.playerPos.z) < this.passNear) {
+      const rock = this.world.physics.raycast(from, dir.divideScalar(length), length, LAYER.STATIC, _rayHit);
+      return rock ? rock.distance / length : 1;
+    }
     const mask = stop === 'solid' ? LAYER.STATIC | LAYER.PROP | LAYER.MEMBER : LAYER.STATIC;
     const hit = this.world.physics.raycast(from, dir.divideScalar(length), length, mask, _rayHit);
     let t = hit ? hit.distance / length : 1;
@@ -520,6 +529,7 @@ export class CombatAbilities extends ElementalCombat {
     _aimAt.y = aim.y;
     _aimAt.z = aim.z;
     this.shapeAim(spell, ratio, _aimAt);
+    this.passNear = spell === 'boulder' && this.elements.blockWithin(STONE.boulder.reach) ? STONE.boulder.clear : 0;
     return buildShotPath(
       {
         spell,

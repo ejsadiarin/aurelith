@@ -169,7 +169,7 @@ describe('CoverField', () => {
   it('Bastion is one unbroken arc that bows back to the caster', () => {
     const arc = bastionArc(0, 10, 0, 1);
     expect(arc).toHaveLength(COVER.stone.segments);
-    expect(arc[3].z).toBeCloseTo(10);
+    expect(arc[(COVER.stone.segments - 1) / 2].z).toBeCloseTo(10);
     expect(arc[0].z).toBeLessThan(9.2);
     for (let i = 1; i < arc.length; i++) {
       const gap = Math.hypot(arc[i].x - arc[i - 1].x, arc[i].z - arc[i - 1].z);
@@ -205,9 +205,15 @@ describe('CoverField', () => {
     expect(out.x).toBeGreaterThan(COVER.stone.width / 2);
     expect(cover.detour(-2, 12, 0, 0, 0.45, 20, 0, out)).toBe(true);
     expect(out.x).toBeLessThan(-COVER.stone.width / 2);
-    // At most one more corner (swinging wide of the bulge), then the hero is in the open.
-    const next = { x: 0, z: 0 };
-    if (cover.detour(out.x, out.z, 0, 0, 0.45, 20, 0, next)) expect(cover.detour(next.x, next.z, 0, 0, 0.45, 20, 0, { x: 0, z: 0 })).toBe(false);
+    // At most two more corners (swinging wide of the bulge, rounding the end), then the hero is in the open.
+    let corners = 0;
+    const at = { x: out.x, z: out.z };
+    while (corners < 5 && cover.detour(at.x, at.z, 0, 0, 0.45, 20, 0, out)) {
+      at.x = out.x;
+      at.z = out.z;
+      corners++;
+    }
+    expect(corners).toBeLessThanOrEqual(2);
     expect(cover.detour(20, 0, 30, 0, 0.45, 20, 0, out)).toBe(false);
   });
 

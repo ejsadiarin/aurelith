@@ -351,8 +351,8 @@ async function main(): Promise<void> {
       await debug(yard, `(async () => { if (__a.state().tidal > 0) __a.cast('breath'); __a.training.reset(); await __a.step(60, { render: false }); })()`);
     }
     check(bare.length === 0, `Training Grounds: all ${FAMILIES.length} weapons take up usable arts on their keys`, bare.join(' | '));
-    // The greataxe still has keys to spare.
-    await debug(yard, `__a.builds.wield('greataxe')`);
+    // A key the player left empty.
+    await debug(yard, `(__a.builds.wield('greataxe'), __a.loadout.set(3, null))`);
     await step(yard, 2);
     await press(yard, 'f');
     check((await build(yard)).loadout[3] === null, 'an empty slot stays empty and its key does nothing');
@@ -405,7 +405,7 @@ async function main(): Promise<void> {
     await title.locator('.weapon-card[data-weapon="greataxe"]').click();
     await waitForPlaying(title, { timeout: 180_000 });
     const s = await build(title);
-    check(s.family === 'greataxe' && !s.sandbox && s.equipped.weapon?.rarity === 'common' && s.loadout[0] === 'cleave', 'a journey starts with a common greataxe and its arts', `${s.family} ${s.equipped.weapon?.rarity} ${s.loadout.join(',')}`);
+    check(s.family === 'greataxe' && !s.sandbox && s.equipped.weapon?.rarity === 'common' && s.loadout[0] === 'faultline', 'a journey starts with a common greataxe and its arts', `${s.family} ${s.equipped.weapon?.rarity} ${s.loadout.join(',')}`);
     const bows = s.bag.filter((it) => it.family === 'bow');
     check(bows.length === 1 && bows[0].rarity === 'common', 'the journey carries a common bow in the backpack', JSON.stringify(bows));
     await title.close();

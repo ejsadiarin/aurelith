@@ -100,6 +100,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/combat/AbilityRegistry.ts` | data table for spell cost/cooldown/weight/cast |
 | `src/combat/CombatScheduler.ts` | one timeline for delayed combat actions |
 | `src/combat/elements/*`, `src/core/ElementalCombat.ts` | element rules (#77). Pure, unit-tested: `table.ts` (element, potency, clash power and ground mark per art, class basic and enemy attack), `status.ts` (Burning, Soaked, Chilled, Frozen, Charged and their reactions: one step of (state, event)), `SurfaceField.ts` (burning / wet / ice / steam on a capped 1 m cell grid), `clash.ts` (shots, beams and blasts meeting: stronger flies on, equals burst, pairs react), `CoverField.ts` (Bastion's wall, Frost Nova's spikes: strength in clash power, sweeps, detours). Runtime: `ElementSystem` (the one object casts and enemies call: `onHit`, `launch`/`at`, `beam`, `blast`, `mark`), `CoverBodies` (pooled mesh, colliders, slice sources), `coverMesh.ts` (how a block and a spike look), `StatusChips`, `surfaceView.ts` (the seam for the real visuals, #78) with `DebugSurfaceView` standing in. Everything carries `owner` and `team`; damage-independent, so a wall means the same at every level |
+| `src/core/StoneArts.ts`, `src/combat/stone.ts`, `src/visuals/vfx/arts/stoneArts.ts` | the Stone set (#101), a layer between `UltimateArts` and `BladeArts`: Upheaval (a pillar under the aim; under the hero it is ridden, under a wall it lifts the wall), Boulder (torn from the ground, or a block out of a wall within 3.6 m; takes up fire or water it flies over), Faultline's ridge and Stonebreaker's shards. The rock is raised cover: `CoverField.raise` with a `look` (`stone`, `pillar`, `ridge`), `lift`, `near`; `ElementSystem.{raiseRock,blockWithin,takeBlock,burst}` |
 | `src/combat/AnimEvents.ts`, `src/combat/abilityAnims.ts` | ability action timeline (windup → release → active → recovery, cancel window, root lock, markers that fire gameplay) and the per-art clip/timing table |
 | `src/combat/AnimEvents.ts`, `src/combat/abilityAnims.ts` | ability action timeline (windup → release → active → recovery, cancel window, root lock, markers that fire gameplay) and the per-art clip/timing table. Look-only fields (#76): `strike` → pose `keys` (rush to the anticipation, hold, whip onto the release marker, hold, drift), `tail`, `flip`, `blend`; the gameplay times are pinned by a snapshot in `tests/animEvents.test.ts` |
 | `src/combat/HitResolver.ts` | cone/path/line/radius hit queries |
@@ -356,9 +357,9 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Elements (#77): `npm run elements:check` (production preview, GPU, Training Grounds, fixed steps): Starfall sets a dummy and the ground
   alight and a Tidal form turns both to steam; soaked + Frost Nova holds a runner and raises ice spikes, a heavy blow shatters it (×1.5), the
   Warden is never held; Thunderclap arcs between soaked targets; Bastion from the real key and mouse (click across the aim, drag along a
-  line), an archer's bolts stop at it, break a block and get through, a husk walks around; a Starbolt and a bolt burst in the air, a golem's
+  line), an archer's bolts stop at it, break a block and get through, a husk walks around; the Stone set (#101: Upheaval's pillar ridden and set down again, a wall lifted, Boulder plain, burning, soaked and out of a wall); a Starbolt and a bolt burst in the air, a golem's
   slam is answered by a blast; the Warden's slam burns the hero; 12 patches + 4 walls ≥ 60 fps and 100 casts leave GPU resources flat.
-  Shots → `docs/shots/77/`. `ELEMENTS_ONLY=steam,freeze,conduct,wall,clash,hero,load`. `tests/{elements,surfaces,clash,bastion}.test.ts`.
+  Shots → `docs/shots/77/`. `ELEMENTS_ONLY=steam,freeze,conduct,wall,stone,clash,hero,steel,load`. `tests/{elements,surfaces,clash,bastion}.test.ts`.
   `__a.elements.{state,surfaces,paint,status,clear,cover}`. A new art: add it to `table.ts`, then one call at its release or impact.
 - Emberwick (#24): `npm run village:check` (production preview, GPU, sandbox): the village inventory (≥ 10 cottages + inn,
   tower, windmill, chapel, bridge, well, street props); arrival brings a 5-raider Hollow raid, villagers flee and AoE leaves all
@@ -422,7 +423,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Blade skills (#83): `npm run blades:check` (production preview, GPU, Training Grounds, real keys): each skill's effect and its counter:
   Flashcut's 0.25 s tell and 0.4 s open miss, Stillwater and Oath answering only inside their windows, Shield Rush with and without a shield
   (bolt, guard, carry, slam into a Bastion wall), Sunder's line and spared footing, Rallying Light, the weapon lock in sandbox and Training,
-  100 casts flat with no shader link. `BLADES_ONLY=keys,flashcut,stillwater,petal,reed,shieldrush,oath,sunder,rally,lock,flat`. Shots →
+  100 casts flat with no shader link. `BLADES_ONLY=keys,flashcut,stillwater,petal,reed,shieldrush,oath,sunder,rally,stone,lock,flat`. Shots →
   `docs/shots/83/`. `tests/blades.test.ts`. Watch them: `npm run showcase -- blades`; poses: `npm run swing:lab -- katana --actions flashcut,petal`.
   `__a.blades.{state,strikeHero}`; `__a.cast('reed', { charge })` holds the key for that share of 1.6 s. An art bound to certain weapons lists them in
   `ART_REQUIREMENT` (`only('katana')`); `loadoutFor(family, saved)` takes arts a blade no longer knows off its bar.
