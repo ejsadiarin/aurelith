@@ -104,10 +104,10 @@ const SAND_LIGHT = new THREE.Color(0xe6d4b4);
 const SAND_MID = new THREE.Color(0xd5bd98);
 const SAND_BED = new THREE.Color(0xb39676);
 const COOL_SHADOW = new THREE.Color(0x8b8794);
-const ARENA_A = new THREE.Color(0xd7a978);
-const ARENA_B = new THREE.Color(0xb98458);
-const ARENA_C = new THREE.Color(0x9c6b4c);
-const ARENA_TOP = new THREE.Color(0x8fa65a);
+const ARENA_A = new THREE.Color(0xe9dcc6);
+const ARENA_B = new THREE.Color(0xcdb7a4);
+const ARENA_C = new THREE.Color(0xa595a4);
+const ARENA_TOP = new THREE.Color(0x7fb04e);
 /** Fresh-cut rock: the unweathered heart of the sandstone. */
 const FRESH_SAND = new THREE.Color(0xf7d9ad);
 const FRESH_DEEP = new THREE.Color(0xe9b98a);

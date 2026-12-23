@@ -35,6 +35,7 @@ export const LOOKS = {
   maple: { spray: 2, lo: 0x8e2032, mid: 0xdb4a2a, hi: 0xffa23e, bark: BARK },
   amber: { spray: 2, lo: 0xa8461e, mid: 0xee8a2a, hi: 0xffd05a, bark: BARK },
   gold: { spray: 0, lo: 0xa85a1e, mid: 0xeda62e, hi: 0xffe07a, bark: BARK },
+  elder: { spray: 0, lo: 0xb8641c, mid: 0xf4b636, hi: 0xffe98e, bark: [0xb08a68, 0x5a3f42], top: [0x86b84a, 0.7] },
   mystic: { spray: 0, lo: 0x0e3e60, mid: 0x1c7a86, hi: 0x55d6b8, bark: BARK_NIGHT },
   'mystic-blue': { spray: 0, lo: 0x123a6e, mid: 0x1f6aa0, hi: 0x4fc3d6, bark: BARK_NIGHT },
   pine: { spray: 3, lo: 0x12323f, mid: 0x1f5a5c, hi: 0x4f9c86, bark: BARK },

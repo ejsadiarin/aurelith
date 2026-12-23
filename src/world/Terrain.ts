@@ -1,3 +1,4 @@
+import { YARD_PATHS } from './village/yards';
 import * as THREE from 'three';
 import { rand } from '../core/rng';
 import { clamp, distToSegment, fbm2, hash3, lerp, noise2, ridged2, smoothstep } from './noise';
@@ -856,7 +857,7 @@ export const VALLEY_LAYOUT: TerrainLayout = {
   ringHalf: RING_HALF,
   maskHalf: 276,
   rawHeight,
-  paths: PATH_SPECS,
+  paths: [...PATH_SPECS, ...YARD_PATHS.map((line, i): PathSpec => ({ name: `Emberwick yard ${i}`, width: 0.45, points: line.map(([x, z]): [number, number] => [EMBER_SHELF.x + x, EMBER_SHELF.z + z]) }))],
   stream: STREAM_NODES,
   water: WATER_BODIES,
   pads: [
@@ -1116,9 +1117,13 @@ export class Terrain {
         }
         let waterLevel = -Infinity;
         let near = false;
+        // Sand lies in a strip along the water, not up the meadow.
+        let strip = 1;
         for (const body of this.water) {
-          if (pondNorm(x, z, body) < 1.14) {
+          const norm = pondNorm(x, z, body);
+          if (norm < 1.14) {
             near = true;
+            strip = 1 - smoothstep(0.8, 2.6, (norm - 1) * body.radius);
             if (body.level > waterLevel) waterLevel = body.level;
           }
         }
@@ -1151,7 +1156,7 @@ export class Terrain {
         }
         data[o + 1] = Math.round(wet * 255);
         if (wet <= 0 && Number.isFinite(waterLevel) && y < waterLevel + 0.32) {
-          data[o + 2] = Math.round(smoothstep(waterLevel + 0.32, waterLevel + 0.08, y) * 255);
+          data[o + 2] = Math.round(smoothstep(waterLevel + 0.32, waterLevel + 0.08, y) * strip * 255);
         }
       }
     }

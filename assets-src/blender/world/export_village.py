@@ -14,6 +14,7 @@ import build
 import kit
 from houses import HOUSES
 from kit import place, srgb
+from street import STREET, yard
 
 build.DETAIL = 0.0
 args = sys.argv[sys.argv.index("--") + 1 :]
@@ -22,12 +23,17 @@ args = sys.argv[sys.argv.index("--") + 1 :]
 def main():
     kit.fresh(kit.Mood())
     total = 0
-    for name, make in HOUSES.items():
-        s, g, extras = make()
+    made = {name: make() for name, make in {**HOUSES, **STREET}.items()}
+    made |= {name: (s, g, {}) for name, (s, g) in yard().items()}
+    for name, (s, g, extras) in made.items():
         ob = place(s.mesh(name), name=name)
         for k, v in extras.items():
             if v:
                 ob[k] = v
+        if g is None or not g.v:
+            total += s.tris()
+            print(f"{name:14s} {s.tris()}")
+            continue
         c = np.array(srgb(0xFFB64E)) * 1.15
         g.c = [np.concatenate([np.broadcast_to(c, (len(q), 3)), np.ones((len(q), 1))], 1).astype(np.float32) for q in g.c]
         place(g.mesh(name + "-glow"), name=name + "-glow")

@@ -96,14 +96,14 @@ export function arenaFuel(x: number, z: number): number {
   return arenaRadius(x, z) > 47.4 && slabOutside(x, z) > 5.5 ? 1 : 0;
 }
 
-const C_FLAG = new THREE.Color(0xcdb58a);
-const C_FLAG_LIGHT = new THREE.Color(0xe0cba0);
-const C_FLAG_DARK = new THREE.Color(0xae956b);
+const C_FLAG = new THREE.Color(0xcfc3bd);
+const C_FLAG_LIGHT = new THREE.Color(0xe6dcd2);
+const C_FLAG_DARK = new THREE.Color(0xada0ae);
 const C_KERB = new THREE.Color(PAL.stoneLight);
-const C_SAND_A = new THREE.Color(0xd7a978);
-const C_SAND_B = new THREE.Color(0xb98458);
-const C_SAND_C = new THREE.Color(0x9c6b4c);
-const C_SAND_TOP = new THREE.Color(0x8fa65a);
+const C_SAND_A = new THREE.Color(0xe9dcc6);
+const C_SAND_B = new THREE.Color(0xcdb7a4);
+const C_SAND_C = new THREE.Color(0xa595a4);
+const C_SAND_TOP = new THREE.Color(0x7fb04e);
 const _flag = new THREE.Color();
 
 function paintArena(

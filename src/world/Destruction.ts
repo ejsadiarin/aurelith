@@ -1,3 +1,4 @@
+import { mark } from './anime/made';
 import { gust } from './anime/gust';
 import { Scars } from './terrain/Scars';
 import { rand } from '../core/rng';
@@ -296,6 +297,8 @@ interface Prop {
   alive: boolean;
   /** A house from Blender: its own triangles block the way. */
   shell?: { points: Float32Array; index: Uint32Array };
+  /** Small things only wear their Blender model: this, their closed parts, is what breaks. */
+  core?: THREE.BufferGeometry;
   /** World-space collision hulls (#5); empty for trees (trunk cylinder instead). */
   solids: Float32Array[];
   colliders: Rapier.Collider[];
@@ -863,6 +866,11 @@ export interface GroundDecor {
 }
 
 /** What breaks (and comes back) in the healing world; the rest stands. */
+const _from = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _met = new THREE.Vector3();
+const _c = new THREE.Color();
+
 const MORTAL = new Set<DestructibleKind>(['tree', 'boulder', 'barrel', 'crate', 'cart', 'stall', 'lantern', 'fence'] as DestructibleKind[]);
 /** Seconds until a felled tree, a boulder or a crate is back. */
 const REGROW = 90;
@@ -1165,7 +1173,7 @@ export class Destruction {
     prop.sliceIndex = this.slices.register({
       id: prop.mesh.name,
       soup: () => {
-        const g = prop.mesh.geometry;
+        const g = prop.core ?? prop.mesh.geometry;
         return wholeSoup(
           (g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array,
           (g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array,
@@ -1252,6 +1260,12 @@ export class Destruction {
       const { mesh } = prop;
       const geometry = PREFABS[kind].build(prop.scale, prop.variant, prop.seed);
       prop.solids = takeSolids(geometry, trs(mesh.position.x, mesh.position.y, mesh.position.z, prop.yaw));
+      if (prop.core) {
+        prop.core.dispose();
+        prop.core = geometry;
+        if (prop.alive) this.addColliders(prop);
+        continue;
+      }
       mesh.geometry.dispose();
       mesh.geometry = geometry;
       mesh.updateMatrix();
@@ -1283,12 +1297,13 @@ export class Destruction {
   clothe(find: (kind: string, variant: number) => { solid: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; chimneys: number[]; lamps: number[] } | null, made: THREE.Material, glow: THREE.Material): number {
     let n = 0;
     for (const prop of this.props) {
-      if (!this.stands(prop) || prop.shell) continue;
+      if (!this.healing || prop.shell || prop.core) continue;
       const model = find(prop.kind, prop.variant);
       if (!model) continue;
       const { mesh } = prop;
       const own = (g: THREE.BufferGeometry): THREE.BufferGeometry => (prop.scale === 1 ? g : g.clone().scale(prop.scale, prop.scale, prop.scale));
-      mesh.geometry.dispose();
+      if (this.stands(prop)) mesh.geometry.dispose();
+      else prop.core = mesh.geometry;
       mesh.geometry = own(model.solid);
       mesh.material = made;
       if (model.glow) {
@@ -1300,6 +1315,8 @@ export class Destruction {
       const marks: Array<[string, number, number, number]> = [];
       for (const [kind, list] of [['chimney', model.chimneys], ['window', model.lamps]] as const) for (let i = 0; i + 2 < list.length; i += 3) marks.push([kind, list[i] * prop.scale, list[i + 2] * prop.scale, -list[i + 1] * prop.scale]);
       mesh.geometry.userData = { marks };
+      n++;
+      if (prop.core) continue;
       mesh.updateMatrix();
       const src = mesh.geometry.getAttribute('position');
       const points = new Float32Array(src.count * 3);
@@ -1307,7 +1324,6 @@ export class Destruction {
       for (let i = 0; i < src.count; i++) v.fromBufferAttribute(src, i).applyMatrix4(mesh.matrix).toArray(points, i * 3);
       prop.shell = { points, index: Uint32Array.from(mesh.geometry.index!.array) };
       this.addColliders(prop);
-      n++;
     }
     return n;
   }
@@ -2149,6 +2165,17 @@ export class Destruction {
     dz = l > 0.01 ? (dz / l) * out : 0;
     const y = THREE.MathUtils.clamp(_at.y, base + 0.4, base + prop.height * 0.8);
     const wood = prop.sound !== 'stone';
+    // The mark goes on the wall itself: a ray from outside finds it.
+    const r = l > 0.01 ? prop.radius * 1.5 : 0;
+    if (r > 0) {
+      _from.set(prop.x + ((_at.x - prop.x) / l) * r, y, prop.z + ((_at.z - prop.z) / l) * r);
+      _dir.set(prop.x - _from.x, 0, prop.z - _from.z).normalize();
+      if (this.physics.raycast(_from, _dir, r, LAYER.PROP, _met)) {
+        _c.set(color);
+        // Warm colours burn, cold ones only bruise the plaster.
+        mark(_met.x, _met.y, _met.z, Math.min(1.7, 0.55 + amount * 0.012), _c.r > _c.b * 1.35 ? 1 : 0.3);
+      }
+    }
     if (!prop.building) {
       prop.hitTime = 0.24;
       prop.hitTilt = 0;

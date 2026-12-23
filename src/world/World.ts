@@ -35,7 +35,7 @@ import { Veil } from './Veil';
 import { installAnimeLight } from './anime/light';
 import { mood } from './anime/moods';
 import { landAt } from './anime/ground';
-import { PLACE_SITES, Places, unpack } from './anime/Places';
+import { PLACE_SITES, Places, unpack, type Piece } from './anime/Places';
 import { Ambience } from './anime/Ambience';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { NatureKit } from './scatter/NatureKit';
@@ -526,8 +526,14 @@ export class World {
     };
     const LOOK = { blossom: ['cherry', 'cherry-pale', 'cherry-deep'], golden: ['gold', 'lime', 'gold'], green: ['green', 'deep', 'lime'] };
     for (const object of this.groves) object.promote();
-    for (const t of this.flora.groves) add(t.seed % 3 === 1 ? 'round' : 'cloud', 'tree', LOOK[t.kind][t.seed % 3], t.x, t.z, 0.86 * t.scale, t.seed);
+    this.flora.retireTrees();
+    add('elder', 'tree', 'elder', TREE_POS.x, TREE_POS.z, 1, 3);
+    placements[placements.length - 1].destructible = false;
+    // The great tree stands alone on its knoll.
+    const open = (x: number, z: number): boolean => Math.hypot(x - TREE_POS.x, z - TREE_POS.z) > 13.5;
+    for (const t of this.flora.groves) if (open(t.x, t.z)) add(t.seed % 3 === 1 ? 'round' : 'cloud', 'tree', LOOK[t.kind][t.seed % 3], t.x, t.z, 0.86 * t.scale, t.seed);
     for (const p of this.destruction.retire(['tree', 'boulder'])) {
+      if (p.kind === 'tree' && !open(p.x, p.z)) continue;
       if (p.kind === 'tree') add('cloud', 'tree', [LOOK.blossom, LOOK.green, LOOK.golden][p.variant % 3][p.seed % 2], p.x, p.z, 0.84 * p.scale, p.seed);
       else add('boulder', 'rock', 'granite', p.x, p.z, 1.15 * p.scale, p.seed);
     }
@@ -542,19 +548,19 @@ export class World {
     const hit = new THREE.Vector3();
     // Rays see colliders only after a step.
     physics.world.step();
+    const models = village ? unpack(village) : new Map<string, Piece>();
     const places = new Places(gltf, {
       ground: (x, z) => this.terrainField.heightAt(x, z),
       top: (x, z) => (physics.raycast(from.set(x, 130, z), down, 130, WALK_BLOCKERS, hit) ? hit.y : this.terrainField.heightAt(x, z)),
       physics,
       wind: this.flora.windUniforms,
-    });
+    }, models);
     this.places = places;
     this.group.add(places.group);
     this.valleyGroups.push(places.group);
     places.group.visible = this.zoneId === 'valley';
     this.scatterField?.dress(places);
     if (village) {
-      const models = unpack(village);
       const list = (v: unknown): number[] => (Array.isArray(v) || ArrayBuffer.isView(v) ? Array.from(v as ArrayLike<number>) : []);
       this.destruction.clothe((kind, variant) => {
         const m = models.get(`${kind}-${variant}`) ?? models.get(`${kind}-0`);

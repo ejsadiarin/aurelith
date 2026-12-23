@@ -334,6 +334,14 @@ export class Flora {
     });
   }
 
+  /** The old great tree's meshes, until the flora kit grows its own. */
+  private readonly oldTrees: THREE.Object3D[] = [];
+
+  /** The flora kit has grown every tree of the valley: take the old ones' meshes away. */
+  retireTrees(): void {
+    for (const o of this.oldTrees) o.removeFromParent();
+  }
+
   private buildTrees(): void {
     const wood = new MeshBuilder();
     const leaves = new MeshBuilder();
@@ -585,6 +593,7 @@ export class Flora {
     this.group.add(goldMesh);
     const crown = leavesFor(goldMesh.geometry, 130, 12);
     if (crown) this.group.add(crown);
+    this.oldTrees.push(woodMesh, leafMesh, goldMesh, ...[foliage, crown].filter((m) => m !== null));
   }
 
   private addSmallTree(

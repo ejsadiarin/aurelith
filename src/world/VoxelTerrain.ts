@@ -125,7 +125,7 @@ export class VoxelTerrain {
           totalEmissiveRadiance += vec3(1.0, 0.56, 0.24) * hot * hot * 1.3;`,
         );
     };
-    withRockGrain(this.material, { scale: 11, strength: 0.3, hew: 0.62 });
+    withRockGrain(this.material, { scale: 17, strength: 0.32, hew: 0.36 });
   }
 
   /** Add a formation and mesh it (async). */

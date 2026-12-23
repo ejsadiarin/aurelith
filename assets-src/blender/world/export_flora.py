@@ -105,6 +105,62 @@ def tree(id_, shape, height, spread, seed, count, size, **kw):
     add(id_, "tree", levels)
 
 
+def elder(id_, seed=17):
+    """The great golden tree of the valley: twisted strands for a trunk, roots over the knoll, a crown of heaped clouds."""
+    H, R = 27.0, 15.0
+    rnd = np.random.default_rng(seed)
+    lob = []
+    for n, dist, z, r, turn in ((9, 0.72, 0.52, 0.27, 0.0), (8, 0.5, 0.66, 0.31, 0.35), (5, 0.26, 0.82, 0.3, 0.1)):
+        for i in range(n):
+            a = turn + i * math.tau / n + rnd.uniform(-0.16, 0.16)
+            d = R * dist * rnd.uniform(0.9, 1.1)
+            q = R * r * rnd.uniform(0.86, 1.14)
+            lob.append(((math.cos(a) * d, math.sin(a) * d, H * (z + rnd.uniform(-0.03, 0.03))), (q, q, q * 0.62)))
+    lob.append(((0.4, 0.2, H * 0.91), (R * 0.26, R * 0.26, R * 0.17)))
+    sway = lambda y: (np.maximum(y - 6, 0) / H) ** 1.5 * 0.5
+    levels = []
+    for sides, rings, twigs, lv, k, count, size in ((11, 22, 3, 1, 0.82, 4600, 0.98), (7, 11, 1, 1, 0.86, 1700, 1.5), (5, 6, 0, 0, 0.98, 420, 2.7)):
+        rnd = np.random.default_rng(seed + 1)
+        wood = Soup()
+        strands = 5
+        t = np.linspace(0, 1, rings)
+        for s in range(strands):
+            a0 = s * math.tau / strands
+            turn = a0 + t * 2.3
+            wide = 1.25 * (1 - t) ** 1.6 + 0.62 - 0.12 * t
+            bend = np.stack([np.sin(t * 3.1) * 1.1, np.sin(t * 2.2 + 1) * 0.7 - 0.59, np.zeros(rings)], 1)
+            pts = np.stack([np.cos(turn) * wide, np.sin(turn) * wide, -0.6 + t * 11.4], 1) + bend
+            plants.tube(wood, pts, 1.12 - 0.42 * t + 0.35 * (1 - t) ** 4, GREY, sides, lump=0.16, seed=seed + s, tip=False)
+        top = np.array([math.sin(3.1) * 1.1, math.sin(3.2) * 0.7 - 0.59, 10.2])
+        # Roots run out over the knoll and dive.
+        for i in range(11):
+            a = i * math.tau / 11 + rnd.uniform(-0.2, 0.2)
+            far = rnd.uniform(4.2, 7.4)
+            q = np.linspace(0, 1, max(4, rings // 2))
+            wind = a + np.sin(q * 5 + i) * 0.13
+            d = 1.2 + q * far
+            z = 1.5 * (1 - q) ** 2.4 - 0.1 - 1.05 * q ** 2.2 + 0.16 * np.sin(q * 7 + i) * (1 - q)
+            plants.tube(wood, np.stack([np.cos(wind) * d, np.sin(wind) * d, z], 1), 0.62 * (1 - q) ** 0.8 + 0.1, GREY, max(5, sides - 3), lump=0.14, seed=seed + 40 + i, tip=False)
+        for i, (c, r) in enumerate(lob):
+            c, r = np.array(c), np.array(r)
+            low = c[2] < H * 0.6
+            start = top + np.array([0, 0, -rnd.uniform(0.6, 3.4) if low else rnd.uniform(-0.6, 0.2)])
+            out = c - start
+            n = max(4, rings // 2)
+            path = plants.curve(start, c - np.array([0, 0, r[2] * 0.15]), np.array([out[0] * 0.42, out[1] * 0.42, out[2] * 0.3 + 0.5]), n)
+            path[1:-1] += rnd.normal(size=(n - 2, 3)) * 0.2
+            w = 0.62 if low else 0.5
+            plants.tube(wood, path, np.linspace(w, 0.13, n), GREY, max(4, sides - 4), lump=0.12, seed=seed + 60 + i, tip=False)
+            for j in range(twigs):
+                tip = c + unit(rnd.normal(size=3) + UP * 0.2) * r * 0.8
+                b = path[n // 2 + j % (n // 2)]
+                plants.tube(wood, plants.curve(b, tip, (tip - b) * 0.4, 5), np.linspace(0.17, 0.04, 5), GREY, 4, lump=0, seed=seed + j)
+        crown = Crown(lob, (0, 0, 0), seed)
+        P, A = solid([(wood, BARK, sway, None), (core(crown, lv, k), FOLIAGE, sway, 0.92)])
+        levels.append((P, A, crown_leaves(crown, count, size, np.random.default_rng(seed + 5))))
+    add(id_, "tree", levels)
+
+
 def bush(id_, radius, seed, count, size):
     rnd = np.random.default_rng(seed)
     lob = [((0, 0, radius * 0.5), (radius * 0.72, radius * 0.72, radius * 0.54))]
@@ -278,6 +334,7 @@ def main():
     tree("layers-b", "layers", 5.4, 3.3, 8, 480, 0.48, lean=(-1.2, 0.3), trunk=0.28)
     tree("giant-a", "cloud", 17.0, 8.6, 71, 900, 1.15, trunk=1.15, split=0.55, lean=(0.8, 0.4))
     tree("giant-b", "round", 19.0, 8.0, 83, 900, 1.2, trunk=1.3, split=0.6, lean=(-0.6, 0.5))
+    elder("elder-a")
     conifer("pine-a", 11.5, 3.1, 5, 15)
     conifer("pine-b", 8.6, 2.5, 9, 12)
     conifer("pine-c", 14.0, 3.4, 13, 17)

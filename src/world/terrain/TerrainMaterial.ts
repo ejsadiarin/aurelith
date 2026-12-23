@@ -263,9 +263,11 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   float e = max(abs(xz.x), abs(xz.y)) / uRing.x;
   // The rampart ring is rock where it rises; its passes stay meadow.
   float ringW = uRing.y * smoothstep(0.735, 0.88, e) * (1.0 - smoothstep(1.16, 1.42, e)) * smoothstep(3.0, 6.5, tW.y);
+  // Gentle ground low on it keeps its meadow.
+  ringW *= 1.0 - smoothstep(0.8, 0.92, ny) * (1.0 - smoothstep(12.0, 20.0, tW.y));
   // Beyond the ring rolling hills stay green; only the far wall turns to rock.
   float rockStart = uRing.z + uRing.y * smoothstep(1.1, 1.5, e) * 10.0;
-  float rockW = clamp(max(max(ringW * 0.96, smoothstep(rockStart, rockStart + 9.0, tW.y) * 0.86), smoothstep(0.92, 0.69, ny) * 0.7), 0.0, 1.0);
+  float rockW = clamp(max(max(ringW * 0.96, smoothstep(rockStart, rockStart + 9.0, tW.y) * 0.86), smoothstep(0.76, 0.58, ny) * 0.85), 0.0, 1.0);
   if (rockW > 0.01) {
     vec3 rc = rockC * mix(0.8, 1.06, smoothstep(0.45, 0.9, ny + sunDot * 0.2));
     rc = mix(rc, rc * vec3(0.72, 0.72, 0.9), smoothstep(0.48, 0.82, hollow) * 0.4);
@@ -346,7 +348,7 @@ ${GROUND_COLOR}
   normal = normalize((viewMatrix * vec4(tSplatN, 0.0)).xyz);`,
         );
     };
-    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v4';
+    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v5';
     this.material = material;
   }
 

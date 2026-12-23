@@ -3,10 +3,12 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from '../noise';
 import { LAYER, type Physics } from '../../physics/Physics';
 import { withRockGrain } from '../rockGrain';
-import { GLOW_BROOK, LAKE, MERE } from '../Terrain';
+import { GLOW_BROOK, LAKE, MERE, TREE_POS } from '../Terrain';
 import { EMBERWICK } from '../village/Emberwick';
 import { CloudSea, FarRanges } from './Far';
 import { MOOD_GLSL } from './light';
+import { hang, withMarks, withSwing } from './made';
+import { YARD_PATHS, YARD_THINGS } from '../village/yards';
 import { LAMPS, MOOD, mood } from './moods';
 import { OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
 import { ChimneySmoke } from './Ambience';
@@ -92,14 +94,16 @@ export class Places {
   /** What of it is drawn over the frame (falls, smoke): shown with the valley. */
   private readonly overlay: THREE.Object3D[] = [];
 
-  constructor(gltf: GLTF, private readonly host: PlacesHost) {
+  constructor(gltf: GLTF, private readonly host: PlacesHost, village: ReadonlyMap<string, Piece> = new Map()) {
     this.group.name = 'places';
     this.pieces = unpack(gltf);
+    for (const [name, piece] of village) this.pieces.set(name, piece);
+    for (const [name, of] of Object.entries(HANGS)) for (const part of [name, `${name}-glow`]) if (this.pieces.has(part)) hang(this.pieces.get(part)!.geometry, of);
     const paint = (roughness: number, grain: Parameters<typeof withRockGrain>[1]): THREE.MeshStandardMaterial =>
       withRockGrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness: 0, dithering: true }), grain);
-    this.made = paint(0.72, { scale: 2.2, strength: 0.18 });
+    this.made = withSwing(withMarks(paint(0.72, { scale: 2.2, strength: 0.18 })));
     this.cliff = paint(0.95, { scale: 13, strength: 0.28, hew: 0.55 });
-    this.glow = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), toneMapped: false });
+    this.glow = withSwing(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), toneMapped: false }));
     this.crystal = this.crystalMaterial();
     this.fallUniforms = { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, uTime: host.wind.uTime };
     this.group.add(this.sea.mesh);
@@ -108,6 +112,7 @@ export class Places {
     this.steppe();
     this.whisperwood();
     this.emberwick();
+    this.elder();
     this.heights();
     const alps = this.pieces.get('alps');
     const peak = this.pieces.get('peak');
@@ -203,7 +208,7 @@ export class Places {
   }
 
   /** Stepping stones along a line. */
-  private paving(points: Array<[number, number]>, wide: number, seed: number): void {
+  private paving(points: Array<[number, number]>, wide: number, seed: number, rows = 2, keep = 1, tone: number | null = null): void {
     const rnd = mulberry32(seed);
     const kinds: Array<Array<[number, number, number, number, number]>> = [[], [], []];
     const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
@@ -211,13 +216,23 @@ export class Places {
     for (let i = 0; i <= n; i++) {
       const p = curve.getPointAt(i / n);
       const t = curve.getTangentAt(i / n);
-      for (const side of [-0.5, 0.5]) {
+      for (let r = 0; r < rows; r++) {
+        const side = r / (rows - 1) - 0.5;
+        // Stones go missing toward the edges of a street.
+        if (keep < 1 && rnd() > (Math.abs(side) > 0.4 ? keep * 0.7 : keep)) continue;
         const x = p.x - t.z * side * wide + (rnd() - 0.5) * 0.2;
         const z = p.z + t.x * side * wide + (rnd() - 0.5) * 0.2;
         kinds[Math.floor(rnd() * 3)].push([x, this.host.ground(x, z) + 0.01, z, rnd() * 6.28, 0.92 + rnd() * 0.2]);
       }
     }
-    kinds.forEach((list, i) => this.many(`flag-${'abc'[i]}`, list, false));
+    kinds.forEach((list, i) => {
+      this.many(`flag-${'abc'[i]}`, list, false);
+      const mesh = this.group.children[this.group.children.length - 1];
+      if (tone === null || !(mesh instanceof THREE.InstancedMesh)) return;
+      // Every stone its own: worn, some rosy, some slate.
+      const c = new THREE.Color();
+      for (let k = 0; k < list.length; k++) mesh.setColorAt(k, c.set(tone).offsetHSL((rnd() - 0.5) * 0.09, (rnd() - 0.5) * 0.14, (rnd() - 0.5) * 0.17));
+    });
   }
 
   /* Places --------------------------------------------------------------- */
@@ -442,7 +457,7 @@ export class Places {
     for (const [x, z, yaw] of posts) {
       const h = new THREE.Vector3(ex + x + Math.cos(yaw) * light[0] * 1.08, g(ex + x, ez + z) + light[2] * 1.08, ez + z - Math.sin(yaw) * light[0] * 1.08);
       heads.push(h);
-      this.lamp(h.x, h.y, h.z, 13, 0xffa648, 1.9);
+      this.lamp(h.x, h.y, h.z, 11, 0xffb868, 1.15);
     }
     // String lights from lamp to lamp over the square.
     const top = (i: number): THREE.Vector3 => new THREE.Vector3(ex + posts[i][0], g(ex + posts[i][0], ez + posts[i][1]) + 2.95, ez + posts[i][1]);
@@ -460,7 +475,7 @@ export class Places {
         if (last) cord.push(last.x, last.y, last.z, p.x, p.y, p.z);
         last = p;
         if (k > 0 && k < n) bulbs.push(new THREE.Matrix4().makeTranslation(p.x, p.y - 0.1, p.z));
-        if (k > 0 && k % 7 === 3) this.lamp(p.x, p.y - 0.1, p.z, 6, 0xffb45e, 0.8);
+        if (k > 0 && k % 7 === 3) this.lamp(p.x, p.y - 0.1, p.z, 6, 0xffc07a, 0.5);
       }
     }
     const lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cord, 3)), new THREE.LineBasicMaterial({ color: 0x3a2530 }));
@@ -483,8 +498,38 @@ export class Places {
     }
     this.many('pumpkin', pumpkins[0]);
     this.many('pumpkin-b', pumpkins[1]);
-    this.paving([[-34, 0], [-22, 0.4], [-10, -0.3], [-2.6, 0]].map(([x, z]) => [ex + x, ez + z] as [number, number]), 1.15, 8);
-    this.paving([[2.6, 0], [12, 0.4], [24, -0.3], [36, 0.2]].map(([x, z]) => [ex + x, ez + z] as [number, number]), 1.15, 9);
+    this.paving([[-34, 0], [-22, 0.4], [-10, -0.3], [-2.6, 0]].map(([x, z]) => [ex + x, ez + z] as [number, number]), 2.7, 8, 5, 0.9, STREET_STONE);
+    this.paving([[2.6, 0], [12, 0.4], [24, -0.3], [36, 0.2]].map(([x, z]) => [ex + x, ez + z] as [number, number]), 2.7, 9, 5, 0.9, STREET_STONE);
+    // Round the well.
+    this.paving(Array.from({ length: 13 }, (_, i): [number, number] => [ex + Math.cos((i * Math.PI) / 6) * 2.5, ez + Math.sin((i * Math.PI) / 6) * 2.5]), 1.5, 10, 3, 0.92, STREET_STONE);
+    // A path to every door, and what stands in the yards.
+    YARD_PATHS.forEach((line, i) => this.paving(line.map(([x, z]): [number, number] => [ex + x, ez + z]), 0.62, 30 + i, 2, 0.88, STREET_STONE));
+    for (const [name, at] of Object.entries(YARD_THINGS)) {
+      const spots = at.map(([x, z, yaw]): [number, number, number, number, number] => [ex + x, g(ex + x, ez + z) - 0.02, ez + z, yaw, 1]);
+      this.many(name, spots);
+      if (name === 'laundry') this.many('laundry-cloth', spots);
+      if (name === 'hay') for (const [x, y, z] of spots) this.host.physics.addCylinder(x, y, z, 0.95, 1.35, LAYER.STATIC);
+    }
+  }
+
+  /** The great golden tree: its rope, its lanterns, the ring of stone lights round its knoll. */
+  private elder(): void {
+    const g = this.host.ground;
+    const { x, z } = TREE_POS;
+    const y = g(x, z);
+    this.many('rope', [[x + 0.47, y + 2.7, z - 0.78, 0.4, 1]]);
+    const rnd = mulberry32(52);
+    const hung: Array<Array<[number, number, number, number, number]>> = [[], []];
+    for (let i = 0; i < 20; i++) {
+      const a = i * 2.4 + rnd() * 0.5;
+      const r = 5 + 6.6 * Math.sqrt((i + 0.5) / 20);
+      const at: [number, number, number, number, number] = [x + Math.cos(a) * r, y + 11.4 + rnd() * 1.6, z + Math.sin(a) * r, rnd() * 6, 1.05 + rnd() * 0.4];
+      hung[i % 2].push(at);
+      if (i % 3 === 0) this.lamp(at[0], at[1] - 3, at[2], 9, 0xffc26e, 1.3);
+    }
+    this.many('hanglamp-a', hung[0], false);
+    this.many('hanglamp-b', hung[1], false);
+    this.lanterns(Array.from({ length: 6 }, (_, i): [number, number] => [x + Math.cos(i * 1.047 + 0.4) * 9.4, z + Math.sin(i * 1.047 + 0.4) * 9.4]), 0.85);
   }
 
   /** What stands above the clouds. */
@@ -527,6 +572,18 @@ export class Places {
     this.sea.update(eye, valley);
   }
 }
+
+const STREET_STONE = 0xb7a6ac;
+
+/** What of a piece hangs, and from which height: lantern heads, banners, washing. */
+const HANGS: Record<string, (x: number, y: number, z: number) => [number, number, number] | null> = {
+  lamp: (x, y) => (x > 0.42 && y < 2.72 && y > 1.9 ? [2.73, 1, 0] : null),
+  'lantern-0': (x, y) => (y > 1 && y < 2.53 && x > 0.24 ? [2.54, 1, 0] : y > 1.25 && y < 2.53 && x < -0.1 ? [2.54, 0.7, 1.4] : null),
+  'laundry-cloth': (x) => [1.98, 0.9, x * 1.6],
+  vine: () => [0, 0.5, 0],
+  'hanglamp-a': () => [0, 0.55, 0],
+  'hanglamp-b': () => [0, 0.8, 0],
+};
 
 /** A ribbon of falling water; uv.y runs down in metres. */
 function ribbon(x: number, y: number, z: number, drop: number, wide: number, out: [number, number], throw_: number): THREE.BufferGeometry {

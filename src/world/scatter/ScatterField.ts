@@ -319,7 +319,7 @@ export class ScatterField implements ScatterDamage {
       this.px[i] = p.x;
       this.pz[i] = p.z;
       this.kind[i] = kinds.indexOf(p.kind);
-      this.reach[i] = Math.sqrt(p.scale);
+      this.reach[i] = Math.sqrt(p.scale) * (p.family === 'elder' ? 2.4 : 1);
       this.hp[i] = hpOf(p.kind, p.scale);
       // Look row, warmth, brightness.
       this.tints[i * 3] = lookRow(lookOf(p));
