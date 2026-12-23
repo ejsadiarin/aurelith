@@ -5,19 +5,20 @@
  * ground covered. Wraiths and the winged hover, sway and flap on top.
  */
 import * as THREE from 'three';
+import { DEATH } from './DeathFx';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { MToonMaterial } from '@pixiv/three-vrm';
 import { damp, hash01 } from '../characters/ProceduralKit';
 import type { EnemyMotion } from '../EnemyModels';
 import { ownMaterial, type AnimeTemplate, type AnimeVariant, type HollowUniforms } from './AnimeKit';
 
-const DISSOLVE_START = 0.55;
-const DISSOLVE_TIME = 0.95;
 /** Beyond this the outline is thinner than a pixel. */
 const OUTLINE_FAR = 34;
 
 const _dir = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
+
+const _bone = new THREE.Vector3();
 
 export class AnimeHollow {
   readonly root = new THREE.Group();
@@ -153,9 +154,14 @@ export class AnimeHollow {
     if (flash.value > 0) flash.value = Math.max(0, flash.value - dt * 6);
     if (this.dying) {
       this.deathTime += dt;
-      const k = (this.deathTime - DISSOLVE_START) / DISSOLVE_TIME;
+      const k = (this.deathTime - DEATH.rest) / DEATH.burn;
       dissolve.value = k <= 0 ? 0 : Math.min(1.02, 0.02 + k);
       if (this.weapon && k > 0.35) this.weapon.visible = false;
+      // The shadow doesn't thin with the body: it goes when half of it has.
+      if (k > 0.5 && this.shaded) {
+        this.shaded = false;
+        this.model.traverse((o) => { o.castShadow = false; });
+      }
       this.mixer.update(dt);
       return;
     }
@@ -258,11 +264,31 @@ export class AnimeHollow {
     this.dying = true;
     this.deathTime = 0;
     this.outline.visible = true;
-    this.play('Death01', this.height > 3 ? 1.1 : 1.7, 0.08);
+    this.play('Death01', this.height > 3 ? 1.1 : 1.55, 0.1);
   }
 
   get clipPhase(): number {
     return this.base ? this.base.time / Math.max(1e-3, this.base.getClip().duration) : 0;
+  }
+
+  /** Seconds from the killing blow until nothing is left. */
+  readonly lasts = DEATH.end;
+
+  /** A place on the body as it lies, for the ash that comes off it. */
+  ashPoint(out: THREE.Vector3): void {
+    this.shell ??= this.shellBones();
+    const bone = this.shell[Math.floor(Math.random() * this.shell.length)];
+    bone.getWorldPosition(out);
+    if (bone.parent) out.lerp(_bone.setFromMatrixPosition(bone.parent.matrixWorld), Math.random());
+  }
+
+  private shaded = true;
+  private shell: THREE.Object3D[] | null = null;
+
+  private shellBones(): THREE.Object3D[] {
+    const bones: THREE.Object3D[] = [];
+    this.model.traverse((o) => { if (/^(spine_|neck_|Head$|upperarm_|lowerarm_|hand_|thigh_|calf_|foot_|pelvis)/.test(o.name)) bones.push(o); });
+    return bones.length > 0 ? bones : [this.root];
   }
 
   /** True once the dissolve has eaten the whole body. */

@@ -114,7 +114,7 @@ float dNoise(vec3 x) {
 }
 float dissolveField() {
   float top = clamp(vDissolvePos.y / uTall, 0.0, 1.0);
-  return dNoise(vDissolvePos * 9.0) * 0.6 + dNoise(vDissolvePos * 24.0) * 0.15 + (1.0 - top) * 0.25;
+  return dNoise(vDissolvePos * 7.0) * 0.42 + dNoise(vDissolvePos * 19.0) * 0.18 + dNoise(vDissolvePos * 45.0) * 0.05 + (1.0 - top) * 0.35;
 }
 `;
 
@@ -131,7 +131,12 @@ function patch(material: MToonMaterial, tall: number, glow: number): void {
       outline
         ? '#include <alphatest_fragment>'
         : `#include <alphatest_fragment>
-  if (uDissolve > 0.0) totalEmissiveRadiance += uEdge * (1.0 - smoothstep(uDissolve, uDissolve + 0.07, dField));
+  if (uDissolve > 0.0) {
+    // #133: it chars ahead of a thin glowing edge, and cools behind it.
+    float ahead = dField - uDissolve;
+    diffuseColor.rgb *= mix(0.07, 1.0, smoothstep(0.02, 0.3, ahead));
+    totalEmissiveRadiance += uEdge * (1.0 - smoothstep(0.0, 0.034, ahead)) * vec3(0.42, 0.26, 0.2);
+  }
   totalEmissiveRadiance += vec3(0.55, 0.42, 0.34) * uFlash;
   if (vUv.x > 0.625 && vUv.x < 0.75 && vUv.y < 0.125) totalEmissiveRadiance += diffuseColor.rgb * uGlow;`,
     );

@@ -14,6 +14,7 @@
  * nothing at runtime: it happens once, at load.
  */
 import * as THREE from 'three';
+import { PoseFrame, type Manner } from './manner';
 
 export interface RestBone {
   /** Rest position and rotation in character space (feet at y 0, facing +Z). */
@@ -74,6 +75,9 @@ function childOf(name: string): string | null {
 }
 
 const FORWARD = new THREE.Vector3(0, 0, 1);
+const UP = new THREE.Vector3(0, 1, 0);
+/** −1..1, without corners. */
+const soft = (x: number): number => x / Math.sqrt(1 + x * x);
 
 /** Back of the hand → palm axis pair for a side: across the knuckles, and the palm normal. */
 function handAxes(rest: RestPose, side: string): { across: THREE.Vector3; normal: THREE.Vector3 } | null {
@@ -266,6 +270,8 @@ export interface RetargetTarget {
   nodes: ReadonlyMap<string, THREE.Object3D>;
   /** Stance width: how far the feet stand from the hips' centre line, against the clip's (1). */
   stance?: number;
+  /** #132: the hero's own bearing, put into every frame. */
+  manner?: Manner;
 }
 
 /** Bake every clip onto the target's own bones. Track names use the UAL bone names. */
@@ -312,6 +318,7 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
     return [
       {
         side,
+        goal: new THREE.Vector3(),
         soleFrom,
         soleTo,
         hip: at(to, 'thigh').position.clone().sub(pelvisTo),
@@ -330,21 +337,42 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
   const footTurn = new THREE.Quaternion();
   const toeTurn = new THREE.Quaternion();
 
-  return source.clips.map((clip) => {
+  const manner = target.manner;
+  const held = manner ? new PoseFrame(world, to) : null;
+  const jobs = source.clips.map((clip) => ({ clip, name: clip.name, duration: clip.duration }));
+  for (const [name, { from: base, seconds }] of Object.entries(manner?.extra ?? {})) {
+    const clip = source.clips.find((c) => c.name === base);
+    if (clip) jobs.push({ clip, name, duration: seconds ?? clip.duration });
+  }
+
+  return jobs.map(({ clip, name: clipName, duration }) => {
     sampler.bind(clip);
-    const count = Math.max(2, Math.round(clip.duration * RATE) + 1);
-    const times = Float32Array.from({ length: count }, (_, i) => (i / (count - 1)) * clip.duration);
+    const count = Math.max(2, Math.round(duration * RATE) + 1);
+    const times = Float32Array.from({ length: count }, (_, i) => (i / (count - 1)) * duration);
     const values = new Map(names.map((name) => [name, new Float32Array(count * 4)]));
     const travel = new Float32Array(count * 3);
 
     for (let f = 0; f < count; f++) {
-      sampler.evaluate(times[f]);
+      // A clip longer than its source runs it slower, so it still closes its loop.
+      sampler.evaluate((times[f] * clip.duration) / duration);
       for (const name of names) {
         const node = sampler.get(name) as SourceNode;
         (world.get(name) as THREE.Quaternion).copy(node.worldQ).multiply(constants.get(name) as THREE.Quaternion);
       }
       const pelvisNode = sampler.get('pelvis');
       if (pelvisNode) pelvisAt.copy(pelvisNode.worldP).sub(pelvisFrom).multiplyScalar(scale).add(pelvisTo);
+      const centre = pelvisAt.x;
+      if (held && manner) {
+        held.begin(clipName, times[f], duration);
+        held.pelvis.copy(pelvisAt);
+        const [l, r] = ['foot_l', 'foot_r'].map((name) => sampler.get(name)?.worldP);
+        if (l && r) {
+          held.load = soft((r.y - l.y) / 0.07);
+          held.lead = soft((l.z - r.z) / 0.3);
+        }
+        manner.pose(held);
+        pelvisAt.copy(held.pelvis);
+      }
 
       for (const leg of legs) {
         const thigh = world.get(`thigh${leg.side}`) as THREE.Quaternion;
@@ -357,10 +385,40 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
         else toeTurn.copy(footTurn);
         const height = soleHeight(leg.soleFrom, footNode.worldP, footTurn, toeTurn) * scale;
         ankleAt.copy(footNode.worldP).sub(leg.footFrom.position).multiplyScalar(scale).add(leg.footTo.position);
-        ankleAt.x = pelvisAt.x + (ankleAt.x - pelvisAt.x) * (target.stance ?? 1);
+        ankleAt.x = centre + (ankleAt.x - centre) * (held ? held.stance : (target.stance ?? 1));
+        const own = held?.feet[leg.side === '_l' ? 'l' : 'r'];
+        if (own) {
+          if (own.at) {
+            ankleAt.x = own.at[0];
+            ankleAt.z = own.at[1];
+          }
+          ankleAt.z += own.dz;
+          const s = leg.side === '_l' ? 1 : -1;
+          _turn.setFromAxisAngle(UP, s * own.knee);
+          thigh.premultiply(_turn);
+          calf.premultiply(_turn);
+          _turn.setFromAxisAngle(UP, s * own.out);
+          world.get(`foot${leg.side}`)?.premultiply(_turn);
+          world.get(`ball${leg.side}`)?.premultiply(_turn);
+        }
         ankleAt.y += height - soleHeight(leg.soleTo, ankleAt, footTurn, toeTurn);
-        solveLeg(leg, pelvisAt, world.get('pelvis') as THREE.Quaternion, (to.get('pelvis') as RestBone).rotation, thigh, calf, to, ankleAt);
+        if (own) ankleAt.y += own.dy;
+        leg.goal.copy(ankleAt);
       }
+      const hips = world.get('pelvis') as THREE.Quaternion;
+      const hipsRest = (to.get('pelvis') as RestBone).rotation;
+      // A bearing may ask more of a leg than its length: the hips give way, not the soles.
+      if (held) {
+        let drop = 0;
+        for (const leg of legs) {
+          _a.copy(leg.hip).applyQuaternion(_turn.copy(hipsRest).invert().premultiply(hips)).add(pelvisAt).sub(leg.goal);
+          const most = (leg.shin.length() + leg.ankle.length()) * MAX_REACH;
+          const flat = _a.x * _a.x + _a.z * _a.z;
+          if (flat < most * most) drop = Math.max(drop, _a.y - Math.sqrt(most * most - flat));
+        }
+        pelvisAt.y -= Math.min(drop, 0.12);
+      }
+      for (const leg of legs) solveLeg(leg, pelvisAt, hips, hipsRest, world.get(`thigh${leg.side}`) as THREE.Quaternion, world.get(`calf${leg.side}`) as THREE.Quaternion, to, leg.goal);
 
       for (const name of names) {
         const parent = parents.get(name) as { name: string | null; offset: THREE.Quaternion };
@@ -376,7 +434,7 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
       (name) => new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, times, values.get(name) as Float32Array),
     );
     if (pelvis) tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, travel));
-    return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+    return new THREE.AnimationClip(clipName, duration, tracks);
   });
 }
 

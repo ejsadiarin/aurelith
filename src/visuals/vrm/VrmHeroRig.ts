@@ -18,6 +18,7 @@ import { KIT_WEAPON, type HeroBody, type RigInput } from '../hero/HeroRig';
 import type { WeaponFamily } from '../../game/builds';
 import { WeaponCarry } from '../hero/WeaponCarry';
 import { buildArms, showArms, type Arms } from '../hero/procedural/Arms';
+import { StaffStand } from '../hero/StaffStand';
 import { ScabbardHold } from '../hero/ScabbardHold';
 import { WeaponPose } from '../hero/WeaponPose';
 import type { HeroMaterials } from '../hero/heroMaterials';
@@ -29,6 +30,7 @@ import { SpringCloth } from '../hero/procedural/Cape';
 import { CelKit } from './celKit';
 import { buildVrmKits, CAPES, type VrmKits } from './kit';
 import { classify, smoothFaceNormals, tuneMaterials } from './materials';
+import { MANNERS } from './manner';
 import { retargetClips, type RetargetSource } from './retarget';
 import { VrmFace } from './VrmFace';
 import { VrmSprings } from './VrmSprings';
@@ -36,8 +38,6 @@ import { VrmSprings } from './VrmSprings';
 /** Bones the graph, foot IK and weapons can't do without. */
 const REQUIRED = ['pelvis', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r'];
 const FACE_SMOOTHING = 0.6;
-/** Feet closer together than the clips' broad-hipped mannequin stands. */
-const STANCE: Record<HeroId, number> = { seraphine: 0.68, elian: 0.86 };
 
 /** Cloth atlases for the classes other than the one baked into the VRM. */
 export type Outfits = Partial<Record<ClassId, THREE.Texture | null>>;
@@ -59,6 +59,7 @@ export class VrmHeroRig implements HeroBody {
   private readonly upright = new UprightHold();
   private readonly weaponPose: WeaponPose;
   private readonly carry: WeaponCarry;
+  private readonly staff: StaffStand;
   private readonly scabbard = new ScabbardHold();
   private family: WeaponFamily = 'staff';
   private readonly cel = new CelKit();
@@ -98,7 +99,7 @@ export class VrmHeroRig implements HeroBody {
     const missing = REQUIRED.filter((name) => !nodes.has(name));
     if (missing.length > 0) throw new Error(`VRM is missing humanoid bones: ${missing.join(', ')}`);
 
-    const clips = retargetClips(source, { root: this.model, nodes, stance: STANCE[hero] });
+    const clips = retargetClips(source, { root: this.model, nodes, manner: MANNERS[hero] });
     this.materials = tuneMaterials(vrm);
     this.dressMeshes();
     const context = { hero, bones: this.bones, mats, model: this.model };
@@ -107,6 +108,8 @@ export class VrmHeroRig implements HeroBody {
     this.arms = buildArms(context, (piece) => this.cel.weld(piece));
     this.weaponPose = new WeaponPose(context);
     this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece));
+    const bone = (name: string): THREE.Bone => this.bones.get(name) as THREE.Bone;
+    this.staff = new StaffStand(hero, bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'));
     this.addCape(context);
     for (const material of this.materials) {
       if (material instanceof MToonMaterial && classify(material.name) === 'cloth') this.clothMaterials.push(material);
@@ -116,6 +119,7 @@ export class VrmHeroRig implements HeroBody {
 
     // The clips already carry this body's proportions, so no pelvis scale.
     this.graph = new AnimGraph(this.model, clips, 1);
+    this.graph.manner = MANNERS[hero];
     this.footIk = new FootIk(this.model, this.bones);
     this.graph.protect(this.footIk.touched, [this.bones.get('pelvis') as THREE.Bone]);
     this.face = new VrmFace(vrm);
@@ -157,6 +161,7 @@ export class VrmHeroRig implements HeroBody {
     });
     const arm = this.arms.families[this.family];
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
+    this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
     this.scabbard.update(dt, arm, swing);

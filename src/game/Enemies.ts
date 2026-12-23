@@ -43,6 +43,10 @@ export interface EnemyVisual {
   footPositions?(out: THREE.Vector3[]): void;
   /** #124: it falls through its own death clip; no tumbling capsule carries it. */
   readonly falls?: boolean;
+  /** #133: seconds from the killing blow until nothing is left (default 1.65). */
+  readonly lasts?: number;
+  /** A place on the body, for the ash that comes off it as it burns away. */
+  ashPoint?(out: THREE.Vector3): void;
   /** v2: where the base loop is (0..1): instances of a kind must not move in lockstep. */
   readonly clipPhase?: number;
 }
@@ -415,6 +419,9 @@ export class EnemyManager {
   held = false;
   /** #14: ash, soul motes, arrows, aim streaks, glints. */
   readonly deathFx: DeathFx<Enemy>;
+  /** The body whose ash is being let go this step. */
+  private burning: Enemy['model'] | null = null;
+  private readonly ashFrom = (out: THREE.Vector3): void => this.burning?.ashPoint?.(out);
   /** #60: glowing Cleave scars on Hollow that survived the stroke. */
   readonly scars: CutScars;
   readonly projectiles = new HollowProjectiles();
@@ -1829,15 +1836,12 @@ export class EnemyManager {
       enemy.dying = true;
       enemy.state = 'dead';
       enemy.deathTimer = 0;
-      this.vfx.enemyDeath(
-        _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.45, enemy.pos.z),
-        enemy.kind === 'wisp' ? 0x8ef3e2 : enemy.kind === 'golem' || enemy.dummy ? 0xf2c978 : 0xff8f6a,
-      );
+      this.vfx.enemyDeath(_v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.5, enemy.pos.z), enemy.model.height, info?.dir);
       enemy.model.playDeath(info?.dir);
       if (!enemy.dummy) {
-        // #14: ash rises off the body; a soul mote carries its XP to the hero.
+        // #14, #133: a little ash now, the rest as the body burns away (`shed`); a soul mote carries its XP to the hero.
         const voidTint = enemy.kind === 'wisp' || enemy.kind === 'flyer';
-        this.deathFx.ashBurst(enemy.pos, enemy.model.height, enemy.isBoss ? 90 : enemy.elite || enemy.kind === 'golem' ? 40 : 24, voidTint);
+this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
         this.deathFx.mote(_v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.6, enemy.pos.z), enemy);
         this.cancelHazardsOf(enemy);
         this.setPhase(enemy, 'idle');
@@ -2022,8 +2026,13 @@ export class EnemyManager {
         _motion.distance = 0;
         enemy.model.update(dt, elapsed, _motion);
         enemy.lod.update(camera.position.distanceTo(enemy.pos));
+        if (enemy.model.ashPoint && !enemy.dummy && enemy.model.root.visible) {
+          this.burning = enemy.model;
+          const tint = enemy.kind === 'wisp';
+          if (this.deathFx.shed(dt, enemy.deathTimer, enemy.model.height, tint, this.ashFrom, _v1)) this.vfx.smoulder(_v1, enemy.model.height);
+        }
         if (enemy.bar) enemy.bar.root.visible = false;
-        if (enemy.deathTimer > 1.65) {
+        if (enemy.deathTimer > (enemy.model.lasts ?? 1.65)) {
           this.releaseCorpse(enemy);
           if (enemy.bar) this.disposeBar(enemy);
           this.scars.detach(enemy.model.root);
@@ -2210,7 +2219,7 @@ export class EnemyManager {
     this.hazards = this.hazards.filter((hazard) => !hazard.exploded);
 
     this.enemies = this.enemies.filter((enemy) => {
-      if (enemy.dying && enemy.deathTimer > 1.65) return false;
+      if (enemy.dying && enemy.deathTimer > (enemy.model.lasts ?? 1.65)) return false;
       return true;
     });
 

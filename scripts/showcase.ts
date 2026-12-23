@@ -590,6 +590,25 @@ const heroWalk = (hero: string, classId: string, caption: string): Scene => ({
   id: `hero-${hero}-${classId}`, caption, setup: `__a.start({ training: true, hero: '${hero}', classId: '${classId}' }); await __a.step(30); ${held}`,
   beats: [[0.5, key('KeyS', true)], [1.5, `${key('KeyS', false)}; ${key('KeyA', true)}`], [2.2, `${key('KeyA', false)}; ${key('KeyW', true)}`], [4.2, key('KeyW', false)]], seconds: 5, follow: [[0, [0.9, 1.35, 3.9]]],
 });
+/** #132, #133: the two heroes side by side in feel, and how an enemy ends. */
+const stroll = (hero: string, classId: string, caption: string, cam: [number, number, number]): Scene => ({
+  id: `manner-${hero}-${classId}-${cam[2] > 0 ? 'back' : 'side'}`, caption,
+  setup: `__a.start({ training: true, hero: '${hero}', classId: '${classId}' }); await __a.step(30); __a.stance?.force?.('relaxed'); ${held}`,
+  beats: [[0.2, `${key('ControlLeft', true)}; ${key('KeyW', true)}`], [2.6, key('ControlLeft', false)], [4, key('KeyW', false)]], seconds: 6, follow: [[0, cam]],
+});
+const death = (kind: string, caption: string, k: number): Scene => ({
+  id: `death-${kind}`, caption, setup: `${held}; globalThis.__foe = ${foe(kind, 1.5, 27.2)}; __a.step(60)`,
+  beats: [[0.5, `__a.hollow.hit(globalThis.__foe, 1e9, 1, 0, -1)`]], seconds: 4.6, cam: [[1.5 + 2.8 * k, 1.5 * k, 27.2 + 2.8 * k], [1.5, 0.6 * k, 26.6]],
+});
+REELS.feel = [
+  stroll('seraphine', 'mage', 'Seraphine · walk, run, stop: the staff stands beside her', [0.3, 1.3, 3.6]),
+  stroll('elian', 'mage', 'Elian · the same steps, his own way', [0.3, 1.3, 3.6]),
+  stroll('seraphine', 'ranger', 'Seraphine from the front', [0.6, 1.3, -3.6]),
+  stroll('elian', 'ranger', 'Elian from the front', [0.6, 1.3, -3.6]),
+  death('archer', 'Death · it falls, lies, chars and blows away', 1),
+  death('husk', 'Death · a husk', 1),
+  death('golem', 'Death · a golem', 1.35),
+];
 REELS.outfits = [
   heroWalk('seraphine', 'mage', 'Seraphine · long hair, a fitted bodice, split coat tails'),
   heroWalk('seraphine', 'warrior', 'Seraphine, warrior'),

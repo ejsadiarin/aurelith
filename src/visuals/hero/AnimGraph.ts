@@ -147,8 +147,20 @@ const CLIP = {
 /** Directional loops derived by scripts/assets/directional.ts, GAIT_DIRECTIONS order after forward. */
 const DIRECTIONAL: Record<GaitId, string | null> = { walk: 'Walk', jog: 'Jog', sprint: null };
 
+/** #132: what a hero's own bearing changes in the graph; the defaults are the clips' own. */
+export interface GraphManner {
+  /** Idle clip with the weapon put away. */
+  rest: string;
+  fidgets: readonly string[];
+  /** Lean into turns and into speed, how quick the springs answer, how deep a landing goes. */
+  feel: { sway: number; push: number; pace: number; weight: number };
+}
+
 /** Idle fidgets (one cycle each): gesture while talking, fold the arms, a nod. */
 const FIDGETS = ['Idle_Talking_Loop', 'Idle_FoldArms_Loop', 'Yes'] as const;
+
+/** Hands a fidget needs empty. */
+const FIDGET_HANDS: Record<string, string> = { Idle_Hair: 'l', Idle_Talking_Loop: 'lr', Idle_FoldArms_Loop: 'lr' };
 
 /**
  * Speeds (m/s) where each gait clip has full weight. Jog and sprint sit on the
@@ -368,6 +380,7 @@ export class AnimGraph {
   }
 
   private relaxed_ = false;
+  manner: GraphManner = { rest: CLIP.idle, fidgets: FIDGETS, feel: { sway: 1, push: 1, pace: 1, weight: 1 } };
 
   /** Debug: switch the procedural additive layer off (clip review). */
   additiveEnabled = true;
@@ -855,15 +868,24 @@ export class AnimGraph {
       else this.idleTime = 0;
       if (this.idleTime > this.nextFidget) {
         this.idleTime = 0;
+        const { fidgets } = this.manner;
         // 6–10 s between fidgets, cycling through the variants in a shuffled order.
         this.nextFidget = 6 + ((this.clock * 7.31) % 4);
-        this.fidgetIndex = (this.fidgetIndex + 1 + Math.floor((this.clock * 3.17) % (FIDGETS.length - 1))) % FIDGETS.length;
-        if (this.clips.has(FIDGETS[this.fidgetIndex])) this.enter('fidget', 0.6);
+        const step = 1 + Math.floor((this.clock * 3.17) % Math.max(1, fidgets.length - 1));
+        // Only with a hand that is free: nobody combs their hair with a bow in it.
+        for (let k = 0; k < fidgets.length; k++) {
+          const at = (this.fidgetIndex + step + k) % fidgets.length;
+          const hands = FIDGET_HANDS[fidgets[at]] ?? '';
+          if (!this.clips.has(fidgets[at]) || (hands.includes('l') && this.gripTarget.l > 0) || (hands.includes('r') && this.gripTarget.r > 0)) continue;
+          this.fidgetIndex = at;
+          this.enter('fidget', 0.6);
+          break;
+        }
       }
       return;
     }
     if (state === 'fidget') {
-      const fidget = this.clips.get(FIDGETS[this.fidgetIndex]);
+      const fidget = this.clips.get(this.manner.fidgets[this.fidgetIndex]);
       if (input.speed > 0.2 || this.overlaid || !fidget || this.stateTime > fidget.duration - 0.45) {
         this.moving = input.speed > MOVE_OFF;
         this.enter('loco', input.speed > 0.2 ? 0.24 : 0.6);
@@ -873,9 +895,9 @@ export class AnimGraph {
 
   /** Landing: the deeper the fall, the deeper and longer the crouch. */
   private touchDown(input: GraphInput): void {
-    const impact = clamp((this.fallSpeed - 4) / 9, 0, 1);
+    const impact = clamp(((this.fallSpeed - 4) / 9) * this.manner.feel.weight, 0, 1);
     if (input.speed > 1 && impact < 0.75) {
-      this.dip = 0.4 + 0.6 * impact;
+      this.dip = Math.min(1, (0.4 + 0.6 * impact) * this.manner.feel.weight);
       // Come down on a leading foot.
       this.phase = this.contact[this.phase < 0.5 ? 1 : 0];
       this.moving = true;
@@ -950,7 +972,7 @@ export class AnimGraph {
         break;
       }
       case 'fidget':
-        this.at(FIDGETS[this.fidgetIndex], time, legs, torso, 'base', 1);
+        this.at(this.manner.fidgets[this.fidgetIndex], time, legs, torso, 'base', 1);
         break;
       case 'interact':
         this.at(CLIP.interact, time, legs, torso, 'base', 1);
@@ -1051,6 +1073,7 @@ export class AnimGraph {
 
   /** The Sunblade stands sword-ready; the others, and anyone at rest, idle relaxed. */
   private idleClip(): string {
+    if (this.relaxed_ && this.gripTarget.l === 0 && this.clips.has(this.manner.rest)) return this.manner.rest;
     return this.classId === 'warrior' && !this.relaxed_ && this.clips.has('Sword_Idle') ? 'Sword_Idle' : CLIP.idle;
   }
 
@@ -1168,14 +1191,15 @@ export class AnimGraph {
   /* ------------------------------------------------------------------ */
 
   private additive(dt: number, input: GraphInput): void {
+    const { feel } = this.manner;
     const grounded = input.grounded && input.flight < 0.35;
     const standing = this.state_ === 'loco' && !this.moving;
     const pace = Math.min(1, input.speed / 5);
     // Into the turn, and into the change of speed along the travel. Springs with
     // a little overshoot, so the torso catches up and settles.
-    const roll = stepSpring(this.leanRoll, grounded ? clamp(-input.turnRate * pace * 0.075, -0.2, 0.2) : 0, 2.2, 0.6, dt);
-    const push = grounded ? clamp(input.accel * 0.011, -0.2, 0.17) : 0;
-    const pitch = stepSpring(this.leanPitch, push + (this.state_ === 'dash' ? 0.3 : 0), 2.6, 0.5, dt);
+    const roll = stepSpring(this.leanRoll, grounded ? clamp(-input.turnRate * pace * 0.075 * feel.sway, -0.24, 0.24) : 0, 2.2 * feel.pace, 0.6, dt);
+    const push = grounded ? clamp(input.accel * 0.011 * feel.push, -0.22, 0.2) : 0;
+    const pitch = stepSpring(this.leanPitch, push + (this.state_ === 'dash' ? 0.3 : 0), 2.6 * feel.pace, 0.5, dt);
     // Eyes, then shoulders, go where the body is turning.
     const look = stepSpring(this.look, clamp(input.turnRate * 0.055, -0.42, 0.42), 3.2, 0.75, dt);
     this.breath += dt * (1.6 + Math.min(1.4, input.speed * 0.25));

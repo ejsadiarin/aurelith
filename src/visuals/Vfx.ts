@@ -1416,142 +1416,28 @@ export class SpellVfx {
     }
   }
 
-  enemyDeath(at: THREE.Vector3, color = AETHER): void {
+  /** #133: a killing blow is a breath of dust carried along with it; the body does the rest (`DeathFx`). */
+  enemyDeath(at: THREE.Vector3, height = 1.8, dir?: { x: number; z: number }): void {
     if (this.disposed) return;
-    const alt = this.altFor(color);
-    const x = at.x;
-    const y = at.y;
-    const z = at.z;
+    const k = Math.min(2.4, height / 1.8);
+    for (let i = 0; i < 3; i++) {
+      const out = rand(0.5, 1.7) * k;
+      this.matter.volumes.spawn({
+        sheet: 'puff', x: at.x + rand(-0.15, 0.15) * k, y: at.y + rand(-0.3, 0.3) * k, z: at.z + rand(-0.15, 0.15) * k,
+        vx: (dir?.x ?? 0) * out + rand(-0.4, 0.4), vz: (dir?.z ?? 0) * out + rand(-0.4, 0.4), vy: rand(0, 0.5), drag: 2.6,
+        size: 0.35 * k, grow: rand(0.8, 1.2) * k, life: rand(0.6, 1), snap: 1.5, from: 0.1, fadeOut: 0.7, opacity: 0.34, smoke: 0x5b524d, heat: 0,
+      });
+    }
+  }
 
-    this.spawnRing('rune', at, {
-      color,
-      from: 0.22,
-      to: 3.2,
-      duration: 1.4,
-      opacity: 0.72,
-      spin: 0.75,
-      fadeIn: 0.05,
-      fadeOut: 0.6,
+  /** A thread of smoke off a body that burns away. */
+  smoulder(at: THREE.Vector3, height: number): void {
+    if (this.disposed) return;
+    const k = Math.min(2.4, height / 1.8);
+    this.matter.volumes.spawn({
+      sheet: 'puff', x: at.x, y: at.y + 0.1, z: at.z, vx: rand(0.1, 0.4), vz: rand(-0.1, 0.2), vy: rand(0.45, 0.85), drag: 0.5,
+      size: 0.22 * k, grow: rand(0.9, 1.3) * k, life: rand(1.3, 2), from: 0.12, fadeIn: 0.25, fadeOut: 0.7, opacity: 0.17, smoke: 0x6a625e, heat: 0,
     });
-    this.spawnRing('rune', at, {
-      color: alt,
-      from: 0.12,
-      to: 2.4,
-      duration: 1.1,
-      opacity: 0.45,
-      spin: -1.1,
-      delay: 0.08,
-      fadeIn: 0.04,
-      fadeOut: 0.65,
-    });
-    this.spawnRing('ring', at, {
-      color: alt,
-      from: 0.1,
-      to: 2.8,
-      duration: 0.9,
-      opacity: 0.55,
-      fadeIn: 0.03,
-      fadeOut: 0.6,
-    });
-    this.spawnFlash(x, y + 0.8, z, color, 0.8, 3.0, 0.6, 'star', 1, 1, 0.75);
-    this.spawnFlash(x, y + 1.2, z, color, 0.5, 2.2, 1.3, 'glow', 0.55, 2.2, 0.25, 0, 0.5);
-
-    const deathBase = color === AETHER ? AETHER_BODY : color;
-    const deathAlt = alt === SOLAR ? SOLAR_BODY : alt;
-    for (let i = 0; i < 26; i++) {
-      const sh = this.shardField.acquire();
-      if (!sh) break;
-      const a = Math.random() * TAU;
-      const rr = rand(0, 0.6);
-      sh.x = x + Math.cos(a) * rr;
-      sh.y = y + rand(0.25, 1.8);
-      sh.z = z + Math.sin(a) * rr;
-      sh.vx = Math.cos(a) * rand(0.5, 3.2);
-      sh.vz = Math.sin(a) * rand(0.5, 3.2);
-      sh.vy = rand(0.7, 3.6);
-      sh.life = rand(1.0, 2.0);
-      sh.maxLife = sh.life;
-      sh.delay = rand(0, 0.25);
-      sh.size = rand(0.3, 0.72);
-      sh.gravity = 3.2;
-      sh.drag = 0.7;
-      sh.sx = rand(-7, 7);
-      sh.sy = rand(-7, 7);
-      sh.sz = rand(-7, 7);
-      this.setBrightColor(_col, i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? deathBase : deathAlt, 0.8);
-      sh.cr = _col.r;
-      sh.cg = _col.g;
-      sh.cb = _col.b;
-    }
-
-    for (let i = 0; i < 34; i++) {
-      const a = Math.random() * TAU;
-      const p = this.petalP(
-        x + Math.cos(a) * rand(0, 0.7),
-        y + rand(0.5, 1.9),
-        z + Math.sin(a) * rand(0, 0.7),
-        Math.cos(a) * rand(0.3, 1.9),
-        rand(0.4, 1.9),
-        Math.sin(a) * rand(0.3, 1.9),
-        rand(1.6, 3.0),
-        rand(0.3, 0.65),
-        rand(0.08, 0.28),
-        i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? color : alt,
-        rand(1.2, 1.7),
-        0.3,
-        0.4,
-      );
-      if (p) {
-        p.orbit = rand(-1.1, 1.1);
-        p.cx = x;
-        p.cz = z;
-        p.delay = rand(0, 0.25);
-      }
-    }
-
-    for (let i = 0; i < 48; i++) {
-      const a = Math.random() * TAU;
-      const p = this.sparkP(
-        x + Math.cos(a) * rand(0, 0.9),
-        y + rand(0.4, 1.9),
-        z + Math.sin(a) * rand(0, 0.9),
-        Math.cos(a) * rand(0.1, 0.9),
-        rand(0.3, 1.6),
-        Math.sin(a) * rand(0.1, 0.9),
-        rand(1.0, 2.2),
-        rand(0.1, 0.28),
-        0,
-        i % 5 === 0 ? WARM_WHITE : i % 2 === 0 ? color : alt,
-        rand(1.4, 2.1),
-        -0.1,
-        0.35,
-      );
-      if (p) {
-        p.orbit = rand(-0.8, 0.8);
-        p.cx = x;
-        p.cz = z;
-        p.delay = rand(0, 0.5);
-      }
-    }
-
-    for (let i = 0; i < 16; i++) {
-      const a = Math.random() * TAU;
-      this.smokeP(
-        x + Math.cos(a) * rand(0.1, 0.9),
-        y + rand(0.5, 1.7),
-        z + Math.sin(a) * rand(0.1, 0.9),
-        Math.cos(a) * rand(0.15, 0.9),
-        rand(0.5, 1.7),
-        Math.sin(a) * rand(0.15, 0.9),
-        rand(1.4, 2.6),
-        rand(0.4, 0.75),
-        rand(1.5, 2.7),
-        i % 3 === 0 ? 0x2c2632 : ASH,
-        rand(0.14, 0.24),
-      );
-    }
-
-    this.runeP(x, y + 1.0, z, 0, 0.4, 0, 0.8, 1.1, color, 1.8, rand(-0.7, 0.7));
   }
 
   levelUp(at: THREE.Vector3): void {

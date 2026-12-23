@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { mapHumanoid } from '../src/visuals/vrm/humanoid';
+import { MANNERS } from '../src/visuals/vrm/manner';
 import { alignment, captureRest, frame, retargetClips } from '../src/visuals/vrm/retarget';
 
 /** Joint positions in character space, feet on y 0, facing +Z. */
@@ -234,6 +235,31 @@ describe('VRM retargeting (#75)', () => {
     const [slim, y2] = feet(0.6);
     expect(slim / full).toBeCloseTo(0.6, 1);
     expect(Math.abs(y1 - y2)).toBeLessThan(0.03);
+  });
+
+  it('gives each hero a bearing of their own, feet on the ground (#132)', () => {
+    const still = (hero: keyof typeof MANNERS, name: string): ((bone: string) => THREE.Vector3) => {
+      const source = build(SOURCE, ual(SOURCE));
+      const target = build(TARGET, identity);
+      const clip = clipOf(source, [{}, {}]);
+      clip.name = 'Idle_Loop';
+      const out = retargetClips({ root: source.root, clips: [clip] }, { ...target, manner: MANNERS[hero] });
+      return pose(target, out.find((c) => c.name === name) as THREE.AnimationClip, 0.1);
+    };
+    const her = still('seraphine', 'Idle_Loop');
+    const him = still('elian', 'Idle_Loop');
+    const width = (at: (b: string) => THREE.Vector3): number => at('foot_l').x - at('foot_r').x;
+    expect(width(him)).toBeGreaterThan(width(her) * 2.5);
+    // Her weight is on the right leg and that hip is the higher one; his are level.
+    expect(her('pelvis').x).toBeLessThan(-0.03);
+    expect(her('thigh_r').y - her('thigh_l').y).toBeGreaterThan(0.01);
+    expect(Math.abs(him('thigh_r').y - him('thigh_l').y)).toBeLessThan(0.003);
+    for (const at of [her, him]) for (const s of ['_l', '_r']) expect(at(`foot${s}`).y).toBeCloseTo(TARGET[`foot${s}`][2], 1);
+    // At rest a hand goes to the hip.
+    for (const hero of ['seraphine', 'elian'] as const) {
+      const at = still(hero, 'Idle_Rest');
+      expect(at('hand_l').distanceTo(at('pelvis'))).toBeLessThan(0.3);
+    }
   });
 
   it('aligns only bones both skeletons have', () => {
