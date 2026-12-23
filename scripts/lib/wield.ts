@@ -13,7 +13,7 @@ const fittingFamily = (id: SpellId): WeaponFamily =>
   ART_REQUIREMENT[id].kind !== 'blade' ? 'staff' : weaponAllows(id, 'katana') ? 'katana' : WEAPON_FAMILIES.find((family) => weaponAllows(id, family))!;
 
 export async function wield(page: Page, art: string): Promise<void> {
-  const id = (art.startsWith('tidal') ? 'breath' : art) as SpellId;
+  const id = (art.startsWith('tidal') ? `tide${Number(art.slice(5)) + 1}` : art) as SpellId;
   const held = await page.evaluate(() => (window as unknown as { __aurelith: { builds: { state: () => { family: WeaponFamily } } } }).__aurelith.builds.state().family);
   if (weaponAllows(id, held)) return;
   const family = fittingFamily(id);
@@ -34,7 +34,7 @@ export async function wield(page: Page, art: string): Promise<void> {
 
 /** The same as a page expression, for checks that script a scene as one string: keeps the weapon when it already can. */
 export function holding(art: string): string {
-  const id = (art.startsWith('tidal') ? 'breath' : art) as SpellId;
+  const id = (art.startsWith('tidal') ? `tide${Number(art.slice(5)) + 1}` : art) as SpellId;
   const families = WEAPON_FAMILIES.filter((family) => weaponAllows(id, family));
   const fallback = fittingFamily(id);
   return `${JSON.stringify(families)}.includes(__a.builds.state().family) || __a.builds.wield('${fallback}')`;

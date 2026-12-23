@@ -409,7 +409,7 @@ export class SpearArts extends BladeArts {
       this.pointSpear(_dir);
       skyboltWake(m, s.pos.x, s.pos.y, s.pos.z, _dir.x, _dir.y, _dir.z);
       skyboltCrackle(this.vfx.kit, s.pos.x, s.pos.y, s.pos.z, 0.5);
-      if (this.elements.at(s.shot) <= 0) {
+      if (this.elements.at(s.shot, s.from.distanceTo(s.pos)) <= 0) {
         // Struck out of the air: it falls where it is, and the sky still finds it.
         this.stick(s, null);
         return;
