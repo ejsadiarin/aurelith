@@ -439,6 +439,11 @@ export class Pilgrim {
     return true;
   }
 
+  /** #112: the whole bar at once; what the held weapon cannot do leaves its key empty. */
+  setBar(bar: readonly LoadoutSlot[]): void {
+    this.loadout = sanitizeLoadout(bar.map((art) => (art && this.needFor(art) === null ? art : null)));
+  }
+
   /** #26: equip an Ultimate. */
   setUltimate(id: SpellId): boolean {
     if (!isUltimate(id) || this.needFor(id) !== null) return false;

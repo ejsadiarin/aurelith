@@ -1,3 +1,5 @@
+import { BUFF_SLOTS, SKILL_SLOTS } from '../game/loadout';
+import { PLAYSTYLES } from '../training/presets';
 import { InputController } from './InputController';
 import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
 import { isDummyType } from '../game/Dummy';
@@ -61,7 +63,7 @@ export class TrainingMode extends InputController {
     this.ui.showBanner(
       'TRAINING GROUNDS',
       'The Proving Bowl',
-      'Summon dummies from the panel · T toggles it · Esc for the journal',
+      'Summon dummies from the panel · Y toggles it · Esc for the journal',
       3800,
     );
     this.updateFollowCamera(0, true);
@@ -126,12 +128,29 @@ export class TrainingMode extends InputController {
       wield: (family) => {
         this.wieldWeapon(family);
       },
+      playstyle: (id) => this.takePlaystyle(id),
       currentWeapon: () => this.pilgrim?.family ?? 'staff',
       currentLoadout: () => this.pilgrim?.loadout ?? [],
       exit: () => this.returnToTitle(),
     });
     this.disposers.push(() => this.training?.dispose());
     return this.training;
+  }
+
+  /** #112: a playstyle's weapon, bar and Ultimate in one step. */
+  protected takePlaystyle(id: string): boolean {
+    const style = PLAYSTYLES.find((s) => s.id === id);
+    const pilgrim = this.pilgrim;
+    if (!style || !pilgrim || !this.wieldWeapon(style.family)) return false;
+    this.cancelCharge();
+    this.cancelAim();
+    pilgrim.setBar([...Array.from({ length: SKILL_SLOTS }, (_, i) => style.skills[i] ?? null), ...Array.from({ length: BUFF_SLOTS }, (_, i) => style.buffs[i] ?? null)]);
+    this.setUltimateChoice(style.ultimate);
+    this.ui.setLoadout(pilgrim.loadout);
+    this.ui.renderLoadout();
+    this.training?.syncBuild();
+    this.ui.showTutorial(style.combo, 12000);
+    return true;
   }
 
   /** Per-frame training rules: cooldowns, focus and god mode. */
@@ -165,6 +184,8 @@ export class TrainingMode extends InputController {
     showcase: () => string | null;
     /** #24: 'cottage' | 'tower' | 'trees' 13–16 m ahead of the hero. */
     prefab: (kind: string) => number;
+    /** #112: take a playstyle (`src/training/presets.ts`). */
+    playstyle: (id: string) => boolean;
   } {
     const director = this.ensureTraining();
     if (!director.active && this.mode === 'playing') director.activate(false);
@@ -178,6 +199,7 @@ export class TrainingMode extends InputController {
       clear: () => this.enemies.clearDummies(),
       reset: () => director.resetWorld(),
       prefab: (kind) => (kind === 'cottage' || kind === 'tower' || kind === 'trees' ? director.spawnPrefab(kind) : 0),
+      playstyle: (id) => this.takePlaystyle(id),
       resetStats: () => director.stats.reset(),
       stats: () => director.report(),
       toggle: (name, on) => {

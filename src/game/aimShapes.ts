@@ -160,7 +160,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   // #25 Anime Arts I.
   moonfang: {
     shape: { kind: 'line', length: SKILL_RANGE.moonfang.short, halfWidth: 1.6, fixed: true, chargedLength: SKILL_RANGE.moonfang.charged, chargedHalfWidth: 3.4, chargeAt: 0.6 },
-    color: 0xe8e2ff,
+    color: 0xfff0cc,
   },
   hundredfold: { shape: { kind: 'self', radius: 25 }, color: 0x9ff6e7 },
   corona: { shape: { kind: 'self', radius: 2.2 }, color: 0xff4a5e },

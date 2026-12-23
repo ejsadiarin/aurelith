@@ -14,7 +14,7 @@ import {
 } from '../visuals/vfx/arts/bladeArts';
 import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
 import type { StoneSkillId } from './StoneArts';
-import { TempestArts } from './TempestArts';
+import { ArcaneArts } from './ArcaneArts';
 import { STONE } from '../combat/stone';
 
 /**
@@ -66,7 +66,7 @@ const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
-export class BladeArts extends TempestArts {
+export class BladeArts extends ArcaneArts {
   protected blade: Running | null = null;
   private readonly still = new HeldGuard(BLADES.stillwater.window);
   private readonly oath = new HeldGuard(BLADES.oath.window);

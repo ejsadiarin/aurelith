@@ -1,0 +1,74 @@
+/**
+ * Playstyles for the Training Grounds (#112): one click takes up the weapon and
+ * fills every key and the Ultimate. Inspired by fighters from elsewhere, in our
+ * own names. `combo` is one way to play it, shown when it is chosen.
+ */
+import type { WeaponFamily } from '../game/builds';
+import type { BuffArt, SkillArt, UltimateId } from '../game/loadout';
+
+export interface Playstyle {
+  id: string;
+  name: string;
+  /** What it is, in a few words. */
+  line: string;
+  combo: string;
+  family: WeaponFamily;
+  /** Q E R F Z X C. */
+  skills: readonly SkillArt[];
+  /** 1 2 3. */
+  buffs: readonly BuffArt[];
+  ultimate: UltimateId;
+}
+
+export const PLAYSTYLES: readonly Playstyle[] = [
+  {
+    id: 'noon', name: 'Pride of Noon', line: 'Greataxe · heavy fire', family: 'greataxe',
+    skills: ['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc', 'parry', 'unbowed'], buffs: ['noon', 'corona'], ultimate: 'risingsun',
+    combo: 'High Noon (1), then Sunrend (Q) and the fault (E) to set the ground alight; Cinderquake (R) sets off every fire near you. Unbowed (C) when they answer.',
+  },
+  {
+    id: 'thunder', name: 'Thunder, Then Silence', line: 'Katana · lightning and wind', family: 'katana',
+    skills: ['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'hundredfold', 'parry', 'petal'], buffs: ['corona'], ultimate: 'cleave',
+    combo: 'Flashcut (Q) in, Thunderstep (E) through them so they carry the charge, Gale Draw (R) lifts them, Skyclap (F) falls on them and jumps to everyone charged.',
+  },
+  {
+    id: 'current', name: 'The Quiet Current', line: 'Katana · the water path', family: 'katana',
+    skills: ['tide1', 'tide7', 'tide6', 'tide4', 'tide8', 'parry', 'tide11'], buffs: ['breath', 'corona'], ultimate: 'cleave',
+    combo: 'Breathe (1), then never the same form twice: Whirlpool (R) gathers them, Waterfall Basin (Z) lands on them, Ripple Thrust (E) ends it.',
+  },
+  {
+    id: 'rainspear', name: 'Rain and Lightning', line: 'Spear · water, ice, Skybolt', family: 'spear',
+    skills: ['undertow', 'icicle', 'skybolt', 'stormlance', 'tide6', 'parry', 'heron'], buffs: ['corona'], ultimate: 'requiem',
+    combo: 'Undertow (Q) hauls one in and wets the ground, Icicle (E) freezes it; Skybolt (R) into the ice bursts it into water, and Stormlance (F) runs through the whole pool.',
+  },
+  {
+    id: 'plain', name: 'The Plain Mage', line: 'Staff · Zoltraak and hexagon shields', family: 'staff',
+    skills: ['zoltraak', 'zoltrain', 'zolrain', 'mirror', 'lattice', 'cloister', 'legion'], buffs: ['ward', 'mend'], ultimate: 'sanctum',
+    combo: 'Zoltraak (Q): tap it, or hold for the long shot. The barrage (E) for one who stands, Skyfall (R) for one who hides. A small pane (F), a wall (Z) or a dome (X).',
+  },
+  {
+    id: 'infinite', name: 'Red and Blue', line: 'Bare hands · gravity', family: 'runehands',
+    skills: ['gravity', 'chains', 'rasengan', 'updraft', 'mirror', 'cloister', 'nova'], buffs: ['ward', 'mend'], ultimate: 'purple',
+    combo: 'Hold Twin Gravity (Q) to crush them together, Chains (E) keep them there, then T: Hollow Purple through all of it.',
+  },
+  {
+    id: 'wildfire', name: 'Burning Season', line: 'Staff · fire driven by wind', family: 'staff',
+    skills: ['wildfire', 'cyclone', 'starfall', 'cannon', 'updraft', 'mirror', 'beam'], buffs: ['ward', 'mend'], ultimate: 'dawnbringer',
+    combo: 'Wildfire (Q), then send the Cyclone (E) over it: a firestorm. Starfall (R) relights it; Updraft (Z) carries the flames, and you, up.',
+  },
+  {
+    id: 'winter', name: 'Winter Court', line: 'Wand · water and ice', family: 'wand',
+    skills: ['rainfall', 'icespears', 'riptide', 'nova', 'glacier', 'mirror', 'waterprison'], buffs: ['ward', 'mend'], ultimate: 'sanctum',
+    combo: 'Rainfall (Q) soaks them all, Ice Spears (E) freeze the pool they stand in, Riptide (R) breaks over the rest. Glacier (Z) is your wall.',
+  },
+  {
+    id: 'oath', name: 'The Oathkeeper', line: 'Longsword and shield', family: 'longsword',
+    skills: ['shieldrush', 'oath', 'sunder', 'stonebreaker', 'moonfang', 'parry', 'tower'], buffs: ['rally', 'emberbrand', 'corona'], ultimate: 'requiem',
+    combo: 'Tower Guard (C) and Oath’s Answer (E) store their blows and give them back; Sunder (R) throws up stone, Stonebreaker (F) bursts it at them.',
+  },
+  {
+    id: 'thousand', name: 'Ten Thousand Cuts', line: 'Twin longswords · tempo', family: 'twinblades',
+    skills: ['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo'], buffs: ['corona', 'emberbrand'], ultimate: 'requiem',
+    combo: 'Attack (V) to build tempo, Emberbrand (2) so every cut burns, Windshear (R) fans the fire, Crescendo (C) spends all of it.',
+  },
+];

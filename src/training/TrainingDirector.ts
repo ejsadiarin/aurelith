@@ -38,6 +38,8 @@ export interface TrainingHost {
   setLoadoutSlot(slot: number, art: string): ReadonlyArray<string | null>;
   /** #85: take a weapon in hand, in place. */
   wield(family: WeaponFamily): void;
+  /** #112: weapon, bar and Ultimate of a playstyle. */
+  playstyle(id: string): boolean;
   currentWeapon(): WeaponFamily;
   /** #25: the art loadout (keys 5–0). */
   currentLoadout(): ReadonlyArray<string | null>;
@@ -111,6 +113,7 @@ export class TrainingDirector {
       audition: (cue) => this.host.audition(cue),
       setLoadoutSlot: (slot, art) => this.panel.setLoadout(this.host.setLoadoutSlot(slot, art)),
       wield: (family) => this.host.wield(family),
+      playstyle: (id) => void this.host.playstyle(id),
       exit: () => this.host.exit(),
       collapsedChanged: (collapsed) => {
         this.collapsed = collapsed;

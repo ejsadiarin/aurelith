@@ -14,6 +14,8 @@ import type { ActionId } from './abilityAnims';
 
 export type ActiveAbilityId =
   | TideForm
+  | 'zoltrain'
+  | 'zolrain'
   | 'starfall'
   | 'nova'
   | 'beam'
@@ -56,6 +58,9 @@ export interface AbilityRuntime {
   castGlacier(target: THREE.Vector3): void;
   /** #107: a water form, by index. */
   castTide(index: number, target: THREE.Vector3): void;
+  /** #112. */
+  castBarrage(target: THREE.Vector3): void;
+  castSkyfall(target: THREE.Vector3): void;
 }
 
 export interface AbilityDefinition {
@@ -161,6 +166,8 @@ const DEFINITIONS: Record<
   tide9: tide(8),
   tide10: tide(9),
   tide11: tide(10),
+  zoltrain: { weight: 'medium', cast: (runtime, target) => runtime.castBarrage(target) },
+  zolrain: { weight: 'medium', cast: (runtime, target) => runtime.castSkyfall(target) },
 };
 
 export const ABILITIES: Record<ActiveAbilityId, AbilityDefinition> = Object.fromEntries(

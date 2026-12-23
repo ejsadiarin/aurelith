@@ -22,7 +22,8 @@ import { ActionVerbs } from './ActionVerbs';
  * allocation) and the Black Corona rhythm on basic and combo blows.
  */
 
-const MOON = { core: 0xffffff, mid: 0xe6ddff, edge: 0x7a52ff };
+/** #107: Moonfang is plain light. */
+const MOON = { core: 0xffffff, mid: 0xfff4d6, edge: 0xe0b060 };
 const SUN = { core: 0xffffff, mid: 0xffe08a, edge: 0xff8a2a };
 const DAWN = { core: 0xffffff, mid: 0xfff0c2, edge: 0xffb347 };
 const CRIMSON = { core: 0xffd0d4, mid: 0xff2a3c, edge: 0x5a0010 };
@@ -269,7 +270,7 @@ export class AnimeArts extends ActionVerbs {
     this.shake(charged ? 0.42 : 0.22, charged ? 0.6 : 0.34);
     this.combatKick(charged ? 6 : 3.2);
     if (charged) this.feedback?.impact('cataclysm', this.playerPos);
-    else this.impactFrame('heavy', '#e6ddff');
+    else this.impactFrame('heavy', '#fff4d6');
     this.fovKick = Math.min(9, this.fovKick + (charged ? 4 : 2));
   }
 

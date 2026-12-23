@@ -7,6 +7,7 @@ import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, hasArts, weaponAllows, type WeaponFamily } from '../game/builds';
 import type { SpellId } from '../game/types';
+import { PLAYSTYLES } from './presets';
 import type { TrainingSnapshot } from './TrainingStats';
 
 export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies';
@@ -36,6 +37,8 @@ export interface TrainingPanelCallbacks {
   /** #17: play an audio cue (release + impact) for the audition fold. */
   audition: (cue: string) => void;
   wield: (family: WeaponFamily) => void;
+  /** #112. */
+  playstyle: (id: string) => void;
   exit: () => void;
   collapsedChanged: (collapsed: boolean) => void;
 }
@@ -155,6 +158,12 @@ export class TrainingPanel {
             ).join('')}
           </div>
         </section>
+        <details class="tp-fold" data-fold="styles" open>
+          <summary>Playstyles</summary>
+          <div class="tp-styles">
+            ${PLAYSTYLES.map((s) => `<button type="button" class="tp-style" data-style="${s.id}" title="${s.combo}"><b>${s.name}</b><small>${s.line}</small></button>`).join('')}
+          </div>
+        </details>
         <div class="tp-actions">
           <button type="button" class="tp-btn tp-wide" data-prefab="cottage" title="Spawn an Emberwick cottage ahead (walls, roof, interior: all members)">${svg('<path d="M4 11l8-6 8 6M6 10v9h12v-9M10 19v-5h4v5"/>')}<span>Spawn cottage</span></button>
           <button type="button" class="tp-btn tp-wide" data-prefab="tower" title="Spawn Emberwick's stone watchtower ahead (made for cutting in half)">${svg('<path d="M8 21V7h8v14M7 7V4h2v2h2V4h2v2h2V4h2v3M11 21v-4h2v4"/>')}<span>Spawn tower</span></button>
@@ -251,6 +260,7 @@ export class TrainingPanel {
     } else if (cast) this.callbacks.cast(cast);
     else if (cue) this.callbacks.audition(cue);
     else if (weapon) this.callbacks.wield(weapon);
+    else if (target.dataset.style) this.callbacks.playstyle(target.dataset.style);
     else if (act === 'clear') this.callbacks.clearDummies();
     else if (act === 'reset-world') this.callbacks.resetWorld();
     else if (act === 'reset-stats') this.callbacks.resetStats();

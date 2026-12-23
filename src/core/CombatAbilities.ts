@@ -870,6 +870,8 @@ export class CombatAbilities extends ElementalCombat {
     castIceSpears: (target) => this.castIceSpears(target),
     castGlacier: (target) => this.castGlacier(target),
     castTide: (index, target) => this.castTide(index, target),
+    castBarrage: (target) => this.castBarrage(target),
+    castSkyfall: (target) => this.castSkyfall(target),
   };
 
   /** Focus a skill costs now. */
@@ -2030,6 +2032,9 @@ export class CombatAbilities extends ElementalCombat {
   protected enterTidalBreathing(): void {}
   protected exitTidal(): void {}
   protected castTide(index: number, aim: THREE.Vector3): void {}
+  /* Filled by ArcaneArts (#112). */
+  protected castBarrage(target: THREE.Vector3): void {}
+  protected castSkyfall(target: THREE.Vector3): void {}
   protected castHollowPurple(target: THREE.Vector3): void {}
   /* Filled by InputController (later layer). */
   protected selectEnemy(enemy: Enemy): void {}

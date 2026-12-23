@@ -44,6 +44,8 @@ export type ActionId =
   | 'corona'
   | 'cannon'
   | 'dawnbringer'
+  | 'zoltrain'
+  | 'zolrain'
   | 'chains'
   | 'chains_yank'
   | 'legion'
@@ -339,6 +341,9 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // #101 Frost: the volley gathered overhead and hurled; the wall hauled up out of the ground.
   icespears: full('OverhandThrow', 0.2, 0.5, 0.5, 0.34, { rootLock: true, ...HURL }),
   glacier: full('Farm_PlantSeed', 0.25, 0.24, 0.16, 0.36, { rootLock: true, strike: [0.05, 0.24, 0.6, 0.72, 0.85], tail: { seconds: 0.15, to: 0.95 } }),
+  // #112: an open hand held out while the circles fire past it; the staff lifted to the sky and brought down.
+  zoltrain: upper('Spell_Simple_Enter', 0.1, 0.1, 0.95, 0.3, { blend: 0.08, keys: [[0, 0.2], [0.1, 0.46], [1.05, 0.52], [1.35, 0.53]] }),
+  zolrain: full('Spell_Simple_Enter', 0, 0.24, 0.2, 0.4, { strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
   // Mirror Legion: the shield snapped open, the selves step out.
   legion: upper('Idle_Shield_Break', 0.05, 0.18, 0.1, 0.3, { speed: 1.2 }),
   // Twin Gravity: a two-handed push (Repel) and the overhand hurl (Collapse).
