@@ -112,7 +112,7 @@ const _ground = { burning: 0, wet: 0, fuel: 0 };
 const heavy = (e: Enemy): boolean => e.isBoss || e.kind === 'warden' || e.kind === 'golem' || e.dummy?.type === 'colossus';
 
 export class TempestArts extends StoneArts {
-  private readonly chains: Chain[] = [];
+  private readonly leaps: Chain[] = [];
   private readonly clouds: Cloud[] = [];
   private readonly columns: Column[] = [];
   private readonly spare: WindColumn[] = [];
@@ -200,7 +200,7 @@ export class TempestArts extends StoneArts {
       return;
     }
     const chain: Chain = { t: 0, at: from, wet: false, struck: [], wetStruck: 0, power: c.damage, shocked: false };
-    if (this.leapTo(chain, first)) this.chains.push(chain);
+    if (this.leapTo(chain, first)) this.leaps.push(chain);
   }
 
   /** Raised stone between two points takes the bolt. */
@@ -247,7 +247,7 @@ export class TempestArts extends StoneArts {
     return true;
   }
 
-  private updateChains(dt: number): void {
+  private updateBolts(dt: number): void {
     const g = this.gather;
     if (g) {
       g.t += dt;
@@ -259,8 +259,8 @@ export class TempestArts extends StoneArts {
         boltGather(this.vfx.matter, this.vfx.kit, _a.x, _a.y, _a.z);
       }
     }
-    for (let i = this.chains.length - 1; i >= 0; i--) {
-      const chain = this.chains[i];
+    for (let i = this.leaps.length - 1; i >= 0; i--) {
+      const chain = this.leaps[i];
       chain.t += dt;
       if (chain.t < TEMPEST.chainbolt.hop) continue;
       let on = leapsOn(chain.struck.length, chain.wetStruck);
@@ -275,7 +275,7 @@ export class TempestArts extends StoneArts {
         const next = nextLeap({ x: chain.at.x, z: chain.at.z, wet: chain.wet }, all, NONE);
         on = next >= 0 && this.leapTo(chain, who[next]);
       }
-      if (!on) this.chains.splice(i, 1);
+      if (!on) this.leaps.splice(i, 1);
     }
   }
 
@@ -788,7 +788,7 @@ export class TempestArts extends StoneArts {
   protected override updateBladeArts(dt: number): void {
     super.updateBladeArts(dt);
     if (!this.pilgrim || this.mode !== 'playing') return;
-    this.updateChains(dt);
+    this.updateBolts(dt);
     this.updateColumns(dt);
     this.updateClouds(dt);
     this.updateFallers(dt);
@@ -799,7 +799,7 @@ export class TempestArts extends StoneArts {
   protected override resetBladeArts(): void {
     super.resetBladeArts();
     this.gather = null;
-    this.chains.length = 0;
+    this.leaps.length = 0;
     this.clouds.length = 0;
     for (const w of this.columns) {
       w.wind.release();
