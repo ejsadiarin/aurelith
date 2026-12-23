@@ -61,7 +61,7 @@ import {
   type BagEntry,
   type ConsumableId,
 } from './inventory';
-import { DEFAULT_ULTIMATE, assignArt, defaultLoadout, defaultUltimate, isLoadoutArt, isUltimate, loadoutFor, sanitizeLoadout, sanitizeUltimate, type LoadoutSlot, type UltimateId } from './loadout';
+import { DEFAULT_ULTIMATE, assignArt, defaultLoadout, defaultUltimate, isLoadoutArt, isUltimate, loadoutFor, carryLoadout, sanitizeLoadout, sanitizeUltimate, type LoadoutSlot, type UltimateId } from './loadout';
 
 const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
@@ -1004,7 +1004,7 @@ function sanitizeBuild(raw: SavedBuild | null | undefined): SavedBuild | null {
   if (!raw || typeof raw !== 'object' || !raw.items) return null;
   const items = emptyItems();
   for (const slot of ITEM_SLOTS) items[slot] = typeof raw.items[slot] === 'string' ? raw.items[slot] : null;
-  return { items, loadout: sanitizeLoadout(raw.loadout) };
+  return { items, loadout: carryLoadout(raw.loadout) };
 }
 
 /** The same relic as a weapon of `family`: rarity, level and stats are kept. */
@@ -1095,7 +1095,7 @@ function migrateToBuilds(save: SaveData, loadout: LoadoutSlot[], ultimate: Ultim
 /** Bring an older save up to the current version (null if unknown). */
 export function migrateSave(save: SaveData): SaveData | null {
   if (!save || typeof save !== 'object' || !LOADABLE_VERSIONS.includes(save.version)) return null;
-  const loadout = sanitizeLoadout(save.loadout);
+  const loadout = carryLoadout(save.loadout);
   const ultimate = sanitizeUltimate(save.ultimate);
   // v7 → v8 (#58): the gear-only satchel becomes the backpack, in the same order.
   // v9 → v10 (#80): classes become outfits.

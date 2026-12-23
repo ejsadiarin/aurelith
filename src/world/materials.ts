@@ -316,7 +316,7 @@ export function makeLightShaftMaterial(color: number, height: number): THREE.Sha
       varying vec2 vUv;
       varying vec3 vWorld;
       void main() {
-        float edge = pow(sin(vUv.x * 3.14159), 1.8);
+        float edge = pow(max(0.0, sin(vUv.x * 3.14159)), 1.8);
         float rise = smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
         float bands = 0.8 + 0.2 * sin(vUv.y * 40.0 - uTime * 2.2 + vUv.x * 9.0);
         float shimmer = 0.88 + 0.12 * sin(uTime * 1.3 + vUv.y * 18.0);

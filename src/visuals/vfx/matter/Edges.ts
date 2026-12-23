@@ -99,7 +99,7 @@ const BLADE_FRAG = /* glsl */ `
   void main() {
     float gap = sceneGap(vViewZ);
     if (gap < 0.0 || vUv.x > vState.x) discard;
-    float ends = pow(sin(3.14159 * vUv.x), 0.5);
+    float ends = pow(max(0.0, sin(3.14159 * vUv.x)), 0.5);
     float fade = 1.0 - vState.y;
     float streak = texture2D(uNoise, vec2(vUv.x * 1.6 - uTime * 1.4 + vState.z, vUv.y * 2.6)).r;
     float fine = texture2D(uNoise, vec2(vUv.x * 0.7 - uTime * 0.9, vUv.y * 2.2 + vState.z)).r;

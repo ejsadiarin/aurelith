@@ -72,6 +72,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #112, #113: every playstyle with the real keys, and the combinations that must pay.
+    id: 'styles',
+    script: 'styles:check',
+    triggers: ['src/training/presets.ts', 'src/combat/families.ts', 'src/combat/hands.ts', 'src/core/PathArts.ts', 'src/core/HandArts.ts', 'src/core/FireArts.ts', 'src/core/StormArts.ts', 'src/game/loadout.ts', 'src/game/builds.ts'],
+    browser: true,
+  },
+  {
     // #83: the katana's and longsword's own skills, their counters and the weapon lock.
     id: 'blades',
     script: 'blades:check',
@@ -81,7 +88,7 @@ export const GATES: readonly Gate[] = [
   {
     id: 'ultimate',
     script: 'ultimate:check',
-    triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/ui/cutin.css', 'src/visuals/MirrorClones.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
+    triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/visuals/MirrorClones.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
     browser: true,
   },
   {

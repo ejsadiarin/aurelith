@@ -18,7 +18,7 @@ weaves, waits and punishes.
 | **Circlet** | one utility passive or a second attunement |
 | **Relic** | the Ultimate |
 
-- **Weapon arts need their weapon.** Tidal Breathing, Cleave, Moonfang and Hundredfold are blade arts.
+- **Weapon arts need their weapon.** Moonfang, Hundredfold and the water forms are blade arts.
 - **Spells need a casting weapon and the element.** An all-element robe opens fire, water, frost and storm; a dawn-and-dusk
   wand adds light and dark on top. Gear stacks, so a mage is never tied to one element.
 - **Breadth costs depth.** A robe of one element gives it +20 % and its strongest spell; a four-element robe gives neither.
@@ -35,14 +35,14 @@ weaves, waits and punishes.
 ## 2. Weapon families
 | Family | Feel | Signature |
 | --- | --- | --- |
-| **Katana** | fastest to close, thin defence | draw-cut: a lightning dash that cuts on arrival; Tidal Breathing |
-| **Longsword** (+ shield) | the knight: solid, all-round | guard, then an instant counter |
-| **Twin longswords** | relentless rhythm | hits build tempo; missing drops it |
+| **Katana** | fastest to close, thin defence | two paths: storm and wind (Flashcut, Thunderstep, Skyclap, Silence), or water (the eleven forms) |
+| **Longsword** (+ shield) | the knight: solid, all-round | a paladin: holds, heals, gives blows back; modest damage |
+| **Twin longswords** | relentless rhythm | hits build tempo; chained dashes, cuts left hanging behind |
 | **Greataxe** | slow, huge, frightening | "High Noon": the longer the fight goes, the harder and heavier it hits, then it burns out |
-| **Spear** | reach and spacing | tip hits hurt more; vaults over people |
-| **Staff** | the great spells, slow and wide | charge while walking |
-| **Wand** | quick, small, precise | casts on the move; free off-hand |
-| **Runehands** (unarmed wizard) | runes drawn in the air, close-range magic | basics draw glyphs; three glyphs combine into a spell, and the order decides which |
+| **Spear** | reach and spacing | tip hits hurt more; water, ice and lightning; quick, long skills |
+| **Staff** | stand still: wide, far, destructive, slow casts; best against many | blasts ×1.35, range ×1.25, casts ×0.8 |
+| **Wand** | quick, on the move, control over damage; best one on one | casts ×1.35, holds ×1.45 |
+| **Runehands** (unarmed wizard) | draw in, throw off, be somewhere else | Lodestone, Recoil, Elsewhere, then Hollow Purple |
 | **Bow** | secondary weapon | only its basic shot, no skills (owner, 2026-12-22) |
 
 First to build: **Katana, Longsword, Staff, Runehands**. Two ways to rush, two ways to answer.
@@ -153,23 +153,48 @@ An elemental blade skill asks for its weapon, never for an attunement. Numbers i
 
 | Skill | Who | What it does | Interactions | How it is beaten |
 | --- | --- | --- | --- | --- |
-| **Undertow** (Tide) | spear | 0.28 s, then a stream 11 m out; the first one it reaches is soaked (1.5) and hauled onto the point (1.05) | puts out fire in steam; a frozen one slides in and shatters; the wet way is there for frost and storm | a wall stops it; sidestep the line; the heaviest only get wet |
-| **Icicle** (Frost) | spear | 0.3 s, the point driven into the ground: ice 5.6 m ahead (2.35) and a spike that stands 10 s | freezes the soaked; the spike stops shots, fire melts it, Stonebreaker makes shards of it | a narrow line and a long recovery |
-| **Skybolt** (Storm) | spear | thrown up to 24 m (1.25); it sticks, 0.55 s later lightning finds it (2.2, 3 m); it comes back | on wet ground or in a soaked one 4.8 m, and it arcs; it follows whoever it hit | step away from it; the hands are empty for up to 1.4 s |
-| **Heron Vault** | spear | over a target or a wall, up to 11 m, and back with the point (2.3) | what it leaves or lands in goes with the steel; walls are passed over | move while they are in the air |
+| **Undertow** (Tide) | spear | 0.2 s, then a stream 16 m out; the first one it reaches is soaked (1.5) and hauled onto the point (1.05) | puts out fire in steam; a frozen one slides in and shatters; the wet way is there for frost and storm | a wall stops it; sidestep the line; the heaviest only get wet |
+| **Icicle** (Frost) | spear | 0.2 s, the point driven into the ground: ice 8.5 m ahead (2.35) and a spike that stands 10 s | freezes the soaked; the spike stops shots, fire melts it, Stonebreaker makes shards of it | a narrow line and a long recovery |
+| **Skybolt** (Storm) | spear | thrown up to 32 m (1.25); it sticks, 0.4 s later lightning finds it (2.2, 3 m); it comes back | on wet ground or in a soaked one 4.8 m, and it arcs; it follows whoever it hit | step away from it; the hands are empty for up to 1.4 s |
+| **Heron Vault** | spear | over a target or a wall, up to 15 m, and back with the point (2.3) | what it leaves or lands in goes with the steel; walls are passed over | move while they are in the air |
 | **Windshear** (Gale) | twin longswords | 0.26 s, two crossed edges fly 16 m and cut twice (2 × 1.3), timber too, along both tilts | fans fire and takes it along; blows steam away | a stone wall; sidestep |
 | **Emberbrand** (Solar, buff) | longsword, twin longswords | 8 s: blows +10 % and burning, plain steel skills too | lights the ground; water puts it out in a cloud, which hides you | get them wet; outlast it |
 | **Thunderstep** (Storm) | katana, twin longswords | 0.18 s of crackle, then 8 m as lightning (2.5) | 14 m from wet ground; arcs between the soaked | raised stone grounds it: 0.45 s open |
 | **Crescendo** | twin longswords | spends tempo: 3 to 8 cuts (0.36 each) and a crossed one (1.15 to 2.15) | every cut takes up what lies underfoot; meets shots and walls | step out: a cut that finds nobody ends it, 0.45 s open |
-| **Sunfall** (Solar) | greataxe | a leap up to 10 m, once over behind the axe, down in fire (3.5, 3.4 m) | burns the ground, melts ice; over water it is all steam | the landing is marked for 0.94 s |
-| **Eclipse Edge** (Void) | greataxe, katana | a wide cut of dark (2.7; katana 2.4 and quicker) that goes on 11 m; swallows shots, +0.4 each up to 4, and 4 Focus | wipes fire, water, ice and steam; strong against stone and ice | it stops no blade; 0.46 s of tell for the axe |
+| **Sunfall** (Solar) | greataxe | up to three times before it rests: a leap up to 12 m, out of reach at the top, down in fire (3.5, 4.6 m) | burns the ground, melts ice; over water it is all steam | the landing is marked for 1.27 s |
+| **Eclipse Edge** (Void) | katana | a wide cut of dark (2.7; katana 2.4 and quicker) that goes on 11 m; swallows shots, +0.4 each up to 4, and 4 Focus | wipes fire, water, ice and steam; strong against stone and ice | it stops no blade; 0.46 s of tell for the axe |
 | **High Noon** (buff) | greataxe | 10 s: blows up to +50 %, rising with time, blows landed and taken; light hits do not interrupt; from 60 % the axe burns. Then 3.5 s at -25 % and slower | standing in fire feeds it, being soaked holds it down | keep away, then come in when it burns out |
 | **Winter's Edge** (Frost) | katana | 0.32 s of cold breath, one level draw, 5.2 m (2.45) | freezes the soaked solid; a pool becomes ice with spikes | dry, it only chills; short, with a long follow-through |
 
 - **The spear's point:** a blow in the last third of its reach does ×1.25, basic attacks too, with a glint.
 - **Tempo:** each swing of the twin longswords that lands adds one, up to 10, and makes the next come 1.5 % sooner. A swing at nothing, a missed skill or 4 s without a blow takes it all.
-- **Default bars** filled only empty keys: spear Undertow, Icicle, Skybolt, Heron Vault; twin longswords Windshear, Thunderstep, Crescendo, Emberbrand; greataxe Sunfall, Eclipse
-  Edge, High Noon. For the full katana and longsword bars Winter's Edge, Thunderstep, Eclipse Edge and Emberbrand are in the pool. A bar the player had changed is left alone.
+- **Default bars** live in `src/game/loadout.ts` and match the playstyles of `src/training/presets.ts`. A bar the player had changed is left alone; an untouched older one takes today's.
+
+### Weapon identities (#106, #113; owner 2026-12-23)
+Every weapon has skills that **set up** (wet, burning, charged, lifted, gathered) and skills that **pay off**. Numbers: `src/combat/families.ts`,
+`hands.ts`, `blades.ts`. `scripts/styles-check.ts` plays every playstyle with the real keys and measures the combinations.
+
+| Skill | Who | What it does |
+| --- | --- | --- |
+| **Sunrend** | greataxe | a fan of fire 13 m far, 0.72 rad to either side (2.6); the ground keeps burning |
+| **Cinderquake** | greataxe | the ground breaks 7 m round (3.4) and again further out; every fire within 12 m goes up |
+| **Day's Arc**, **Unbowed** | greataxe | the axe thrown and caught; stand and take it, then give it back |
+| **Gale Draw**, **Skyclap** | katana | lift them; fall as lightning and jump to everyone charged |
+| **Silence** | katana | through up to six, the charged first; a quiet beat; then every cut opens (2.4, ×1.6 on a charge). Ends the combination |
+| **Water forms** `tide1`–`tide11` | katana (6 and 7 also spear) | ordinary skills; Tidal Breathing is a buff for them. Constant Flux is a dragon that circles, then dives |
+| **Stormlance** | spear | lightning 19 m down a line; ice on it bursts into a live pool |
+| **Thousand Points** | spear | 2.6 s of thrusts, each with a bullet of lightning; follows the cursor |
+| **Swallow Chain** | twin longswords | a dash that lands opens the next, up to five |
+| **Wake of Blades** | twin longswords | the dash leaves 2 s of cuts behind; twice, to cross them. Tempo adds to each cut |
+| **Hallowed Ground** | longsword | 7 m, 7 s: drags them in, slows them; inside it you heal, take 35 % less and cannot be knocked down |
+| **Verdict** | longsword | a sword of light 15 m away: holds for 1.7 s, heals, leaves a shield |
+| **Lodestone**, **Recoil**, **Elsewhere** | bare hands | draw in (follows the cursor), throw off, stand behind them (twice) |
+
+- **Casts in a row** are rows in `REPEATS` (`content.ts`); the key shows how many are left.
+- **Ultimates** (T, full Resonance): Cleave, Hollow Purple, Dawnbringer, Rising Sun, Sanctum, Requiem. They go off at once in the player's own
+  camera (#114): no cut-in, no stopped world.
+- **Full-screen frames** are for Ultimates and ground opened 4 m and wider (`FeedbackDirector`). Ordinary skills are read from the steel and the target.
+- **Difficulty** (#123): 1 to 3 on `WEAPON_INFO` and each playstyle.
 
 ## 3. Elements
 Fire (Solar), Water (Tide), Frost, Storm · Light, Dark · Gravity (Void), Wind (Gale), Stone. The reactions are #77's:

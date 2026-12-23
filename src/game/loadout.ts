@@ -338,6 +338,14 @@ export function sanitizeLoadout(raw: unknown): LoadoutSlot[] {
   return out;
 }
 
+/**
+ * #107: a saved bar on its way through a migration. A whole one is passed on as it was: `loadoutFor` still has to see
+ * which keys held an art that left the bar, to give them the weapon's next skill.
+ */
+export function carryLoadout(raw: unknown): LoadoutSlot[] {
+  return Array.isArray(raw) && raw.length === LOADOUT_SIZE ? raw.map((art) => (typeof art === 'string' && art in SLOT_CATEGORY ? (art as LoadoutSlot) : null)) : sanitizeLoadout(raw);
+}
+
 /** A bar of an earlier version, its retired arts included. */
 function was(skills: string[], buffs: string[]): readonly (string | null)[] {
   return [

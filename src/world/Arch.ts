@@ -630,7 +630,7 @@ export class Arch {
         varying vec2 vUv;
         varying vec3 vWorld;
         void main() {
-          float edge = pow(sin(vUv.x * 3.14159), 1.7);
+          float edge = pow(max(0.0, sin(vUv.x * 3.14159)), 1.7);
           float rise = smoothstep(0.0, 0.05, vUv.y) * (1.0 - smoothstep(0.4, 1.0, vUv.y));
           float bands = 0.8 + 0.2 * sin(vUv.y * 46.0 - uTime * 2.0 + vUv.x * 7.0);
           float shimmer = 0.88 + 0.12 * sin(uTime * 1.3 + vUv.y * 17.0);

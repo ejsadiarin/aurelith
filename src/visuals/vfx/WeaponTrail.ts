@@ -39,7 +39,7 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 void main() {
-  float fade = pow(1.0 - vAge, 1.8);
+  float fade = pow(max(0.0, 1.0 - vAge), 1.8);
   // Brightest toward the blade edge, a soft core band near it.
   float core = smoothstep(0.55, 0.95, vEdge);
   float streak = 0.55 + 0.45 * noise(vec2(vAge * 9.0 - time * 6.0, vEdge * 3.0));

@@ -47,7 +47,7 @@ const RIBBON_FRAGMENT = /* glsl */ `
     if (vAlong > sweep) discard;
     float decay = smoothstep(${HOLD.toFixed(3)}, ${LIFE.toFixed(3)}, uAge);
     // Sharp blade ends; the tail end burns out first as it fades.
-    float taper = pow(sin(3.14159 * vAlong), 0.45) * (1.0 - decay * (1.0 - vAlong) * 0.6);
+    float taper = pow(max(0.0, sin(3.14159 * vAlong)), 0.45) * (1.0 - decay * (1.0 - vAlong) * 0.6);
     float thin = mix(1.0, 0.18, decay) * taper;
     float s = abs(vSide);
     float core = 1.0 - smoothstep(0.05 * thin, 0.16 * thin, s);

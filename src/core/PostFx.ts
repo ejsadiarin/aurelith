@@ -181,6 +181,9 @@ export class PostFx {
     this.sun.renderOrder = -1;
 
     this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.82, luminanceSmoothing: 0.18, intensity: 0.9, radius: 0.72, levels: 6 });
+    // One invalid pixel (a shader's NaN at a multisampled edge) would be spread over the screen in black blocks: it ends here.
+    const glare = this.bloom.luminanceMaterial;
+    glare.fragmentShader = glare.fragmentShader.replace('texture2D(inputBuffer,vUv)', 'clamp(texture2D(inputBuffer,vUv),0.0,6.0e4)');
     this.godRays = new GodRaysEffect(camera, this.sun, {
       blendFunction: BlendFunction.SCREEN,
       samples: 48,
