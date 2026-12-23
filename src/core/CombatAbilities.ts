@@ -156,13 +156,14 @@ export class CombatAbilities extends ElementalCombat {
         target.pos.y + target.model.height * (cls.basicKind === 'arrow' ? 0.62 : 0.55),
         target.pos.z,
       );
-      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : family === 'staff' ? 1 : 0.8);
+      const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+      const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
+      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : family === 'staff' ? 1 : 0.8, shot);
       this.audio.cast('bolt');
       const rolled = this.rollDamage(rawDamage, 0);
-      const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
       this.strikeQueue.push({
         source: 'basic',
-        shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
+        shot,
         timer: flight,
         kind: 'single',
         center: to.clone(),
@@ -269,13 +270,14 @@ export class CombatAbilities extends ElementalCombat {
     const met = firstAlongShot(this.enemies.all, from, dir, length);
     if (met) length = met.distance;
     const to = from.clone().addScaledVector(dir, length);
-    this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : size);
+    const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+    const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
+    this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : size, shot);
     this.audio.cast('bolt');
     const rolled = met ? this.rollDamage(rawDamage, 0) : { damage: rawDamage, crit: false };
-    const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
     this.strikeQueue.push({
       source: 'basic',
-      shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
+      shot,
       timer: flight,
       kind: 'single',
       center: to,
@@ -395,13 +397,14 @@ export class CombatAbilities extends ElementalCombat {
         this.mage.root.updateMatrixWorld(true);
         const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
         const to = new THREE.Vector3(target.x, groundY + target.height * 0.52, target.z);
-        this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1);
+        const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+        const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
+        this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1, shot);
         this.audio.cast('bolt');
         const rolled = this.rollDamage(rawDamage);
-        const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
         this.strikeQueue.push({
           source: 'basic',
-          shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
+          shot,
           timer: flight,
           kind: 'single',
           center: to,

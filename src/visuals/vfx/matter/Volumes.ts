@@ -71,6 +71,15 @@ export interface VolumeSpawn {
   spin?: number;
   /** Height / width of the quad. */
   aspect?: number;
+  /** #105: hangs in the air (1) or stands and burns (2): wind and void take it along (`Currents`). */
+  airy?: 1 | 2;
+  /** Curls over (rad/s): its velocity turns about the way (rx, rz), so edges of a torn cloud roll up. */
+  roll?: number;
+  rx?: number;
+  rz?: number;
+  /** Carried by the air (m/s), on top of its own velocity and not slowed by drag. */
+  kx?: number;
+  kz?: number;
   /** Called every step while alive, to follow something. */
   follow?: (p: VolumeParticle, dt: number) => boolean;
 }
@@ -85,26 +94,33 @@ export interface VolumeParticle {
   vx: number;
   vy: number;
   vz: number;
+  s0: number;
+  s1: number;
+  drag: number;
+  gravity: number;
+  fadeOut: number;
+  opacity: number;
+  ax: number;
+  ay: number;
+  az: number;
+  airy: number;
+  roll: number;
+  rx: number;
+  rz: number;
+  kx: number;
+  kz: number;
+  r: number;
+  g: number;
+  b: number;
+  /** The last flight that moved it. */
+  mark: number;
 }
 
 interface Particle extends VolumeParticle {
   sheet: number;
   loop: boolean;
-  life: number;
   delay: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  drag: number;
-  gravity: number;
-  s0: number;
-  s1: number;
-  opacity: number;
   fadeIn: number;
-  fadeOut: number;
-  r: number;
-  g: number;
-  b: number;
   ramp: number;
   heat: number;
   glow: number;
@@ -113,9 +129,6 @@ interface Particle extends VolumeParticle {
   to: number;
   fps: number;
   align: number;
-  ax: number;
-  ay: number;
-  az: number;
   angle: number;
   spin: number;
   aspect: number;
@@ -417,12 +430,24 @@ export class Volumes {
     p.aspect = o.aspect ?? 1;
     p.flip = p.align !== 2 && Math.random() < 0.5 ? -1 : 1;
     p.phase = Math.random() * SHEET_FRAMES;
+    p.airy = o.airy ?? 0;
+    p.roll = o.roll ?? 0;
+    p.rx = o.rx ?? 0;
+    p.rz = o.rz ?? 1;
+    p.kx = o.kx ?? 0;
+    p.kz = o.kz ?? 0;
+    p.mark = 0;
     p.follow = o.follow ?? null;
     return p;
   }
 
   get active(): number {
     return this.order.length;
+  }
+
+  /** What is on screen now (read right after a step). */
+  get live(): readonly VolumeParticle[] {
+    return this.order;
   }
 
   update(dt: number, eye: THREE.Vector3): void {
@@ -443,9 +468,18 @@ export class Volumes {
       p.vx *= keep;
       p.vz *= keep;
       p.vy = p.vy * keep - p.gravity * dt;
-      p.x += p.vx * dt;
+      if (p.roll !== 0) {
+        const side = p.vx * p.rz - p.vz * p.rx;
+        const c = Math.cos(p.roll * dt);
+        const s = Math.sin(p.roll * dt);
+        const turned = side * c - p.vy * s;
+        p.vy = side * s + p.vy * c;
+        p.vx += (turned - side) * p.rz;
+        p.vz -= (turned - side) * p.rx;
+      }
+      p.x += (p.vx + p.kx) * dt;
       p.y += p.vy * dt;
-      p.z += p.vz * dt;
+      p.z += (p.vz + p.kz) * dt;
       p.angle += p.spin * dt;
       const dx = p.x - eye.x;
       const dy = p.y - eye.y;
@@ -499,6 +533,6 @@ function blank(): Particle {
   return {
     active: false, x: 0, y: 0, z: 0, t: 0, sheet: 0, loop: false, life: 1, delay: 0, vx: 0, vy: 0, vz: 0, drag: 0, gravity: 0,
     s0: 1, s1: 1, opacity: 1, fadeIn: 0, fadeOut: 0, r: 1, g: 1, b: 1, ramp: 0, heat: 1, glow: 1, snap: 1, from: 0, to: 1, fps: 30,
-    align: 0, ax: 0, ay: 1, az: 0, angle: 0, spin: 0, aspect: 1, flip: 1, phase: 0, depth: 0, follow: null,
+    align: 0, ax: 0, ay: 1, az: 0, angle: 0, spin: 0, aspect: 1, flip: 1, phase: 0, depth: 0, airy: 0, roll: 0, rx: 0, rz: 1, kx: 0, kz: 0, mark: 0, follow: null,
   };
 }

@@ -52,7 +52,7 @@ describe('SurfaceField', () => {
     expect(f.sample(0, 0).burning).toBe(0);
     expect(f.sightBlocked(-10, 0, 10, 0)).toBe(true);
     expect(f.sightBlocked(-10, 12, 10, 12)).toBe(false);
-    expect(f.paint('gale', 0, 0, 5, 1, hero).reaction).toBe('erase');
+    expect(f.paint('gale', 0, 0, 5, 1, hero).reaction).toBe('disperse');
     expect(f.sightBlocked(-10, 0, 10, 0)).toBe(false);
   });
 
