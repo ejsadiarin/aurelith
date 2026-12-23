@@ -130,11 +130,16 @@ export class DeathFx<T> {
   update(dt: number, elapsed: number, hero: THREE.Vector3): void {
     if (this.ash.visible) {
       let live = 0;
+      // Embers still to come count too: a burst with none due on its first frame is not over.
+      let waiting = 0;
       for (let i = 0; i < ASH; i++) {
         const age = this.ashAge[i];
         if (age >= this.ashLife[i]) continue;
         this.ashAge[i] = age + dt;
-        if (age + dt < 0) continue;
+        if (age + dt < 0) {
+          waiting++;
+          continue;
+        }
         live++;
         this.ashPos[i * 3] += (this.ashVel[i * 3] + Math.sin(elapsed * 2 + i) * 0.3) * dt;
         this.ashPos[i * 3 + 1] += this.ashVel[i * 3 + 1] * dt;
@@ -154,7 +159,7 @@ export class DeathFx<T> {
       this.activeAsh = live;
       (this.ashGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
       (this.ashGeo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
-      if (live === 0) this.ash.visible = false;
+      if (live + waiting === 0) this.ash.visible = false;
     }
     for (const m of this.motes) {
       if (!m.payload) continue;
