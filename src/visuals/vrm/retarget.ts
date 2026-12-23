@@ -76,6 +76,7 @@ function childOf(name: string): string | null {
 
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const UP = new THREE.Vector3(0, 1, 0);
+const SIDE = new THREE.Vector3(1, 0, 0);
 /** −1..1, without corners. */
 const soft = (x: number): number => x / Math.sqrt(1 + x * x);
 
@@ -389,11 +390,21 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
         const own = held?.feet[leg.side === '_l' ? 'l' : 'r'];
         if (own) {
           if (own.at) {
-            ankleAt.x = own.at[0];
-            ankleAt.z = own.at[1];
+            ankleAt.x = own.hang === null ? own.at[0] : pelvisAt.x + own.at[0];
+            ankleAt.z = own.hang === null ? own.at[1] : pelvisAt.z + own.at[1];
           }
           ankleAt.z += own.dz;
           const s = leg.side === '_l' ? 1 : -1;
+          if (own.hang !== null) {
+            // Off the ground the leg is the hero's own: it hangs from the hip, the knee forward.
+            const at = (bone: string): RestBone => to.get(`${bone}${leg.side}`) as RestBone;
+            ankleAt.y = pelvisAt.y + leg.hip.y - own.hang * (leg.shin.length() + leg.ankle.length());
+            thigh.setFromAxisAngle(SIDE, -0.5).multiply(at('thigh').rotation);
+            calf.setFromAxisAngle(SIDE, 0.3).multiply(at('calf').rotation);
+            _turn.setFromAxisAngle(SIDE, own.point);
+            world.get(`foot${leg.side}`)?.copy(at('foot').rotation).premultiply(_turn);
+            world.get(`ball${leg.side}`)?.copy((to.get(`ball${leg.side}`) ?? at('foot')).rotation).premultiply(_turn);
+          }
           _turn.setFromAxisAngle(UP, s * own.knee);
           thigh.premultiply(_turn);
           calf.premultiply(_turn);

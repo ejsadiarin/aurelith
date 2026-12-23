@@ -21,6 +21,9 @@ export interface FootStyle {
   /** Foot and knee turned outward (+), radians. */
   out: number;
   knee: number;
+  /** Off the ground: how far below the hip the ankle hangs, of the leg's length, and the toes pointed (radians). */
+  hang: number | null;
+  point: number;
 }
 
 /** One frame of one clip, in the target's own bones, open to change. */
@@ -35,7 +38,7 @@ export class PoseFrame {
   /** Width of the stance against the clip's. */
   stance = 1;
   readonly pelvis = new THREE.Vector3();
-  readonly feet: Record<Side, FootStyle> = { l: { at: null, dy: 0, dz: 0, out: 0, knee: 0 }, r: { at: null, dy: 0, dz: 0, out: 0, knee: 0 } };
+  readonly feet: Record<Side, FootStyle> = { l: { at: null, dy: 0, dz: 0, out: 0, knee: 0, hang: null, point: 0 }, r: { at: null, dy: 0, dz: 0, out: 0, knee: 0, hang: null, point: 0 } };
   private readonly groups: Record<string, THREE.Quaternion[]> = {};
 
   constructor(
@@ -64,8 +67,8 @@ export class PoseFrame {
     this.u = duration > 0 ? time / duration : 0;
     this.stance = 1;
     for (const foot of [this.feet.l, this.feet.r]) {
-      foot.at = null;
-      foot.dy = foot.dz = foot.out = foot.knee = 0;
+      foot.at = foot.hang = null;
+      foot.dy = foot.dz = foot.out = foot.knee = foot.point = 0;
     }
   }
 
@@ -222,8 +225,8 @@ const GRACE: Manner = {
       f.turn('neck', 'x', 0.045);
       f.turn('neck', 'y', 0.06);
       f.turn('head', 'z', -0.15);
-      f.feet.r = { at: [-0.058, -0.045], dy: 0, dz: 0, out: 0.22, knee: 0.02 };
-      f.feet.l = { at: [0.05, 0.135], dy: 0, dz: 0, out: 0.2, knee: -0.34 };
+      f.feet.r = { at: [-0.058, -0.045], dy: 0, dz: 0, out: 0.22, knee: 0.02, hang: null, point: 0 };
+      f.feet.l = { at: [0.05, 0.135], dy: 0, dz: 0, out: 0.2, knee: -0.34, hang: null, point: 0 };
       f.turn('arm_l', 'z', -0.06);
       f.turn('hand_l', 'z', 0.35);
       const rest = f.clip === 'Idle_Rest' ? 1 : f.clip === 'Idle_Hair' ? 1 - smooth(0.02, 0.2, f.u) + smooth(0.74, 0.97, f.u) : 0;
@@ -241,13 +244,19 @@ const GRACE: Manner = {
       return;
     }
     if (AIR.test(f.clip)) {
-      // Long in the air: one leg drawn up behind the other.
-      f.stance = 0.4;
-      f.feet.r.dy = 0.17;
-      f.feet.r.dz = -0.12;
-      f.feet.l.dz = 0.05;
+      // A dancer in the air: one leg long, the other drawn up beside it, toes pointed, the arms low and soft.
+      const drift = f.clip === 'Jump_Loop' ? 1 : 0;
+      const sway = wave(f.u);
+      f.feet.l = { at: [0.035, -0.05 - 0.13 * drift], dy: 0, dz: 0, out: 0.05, knee: -0.05, hang: 0.965, point: 0.75 };
+      f.feet.r = { at: [-0.035, -0.13 - 0.17 * drift], dy: 0, dz: 0, out: 0, knee: 0.04, hang: 0.7 + 0.012 * sway, point: 0.85 };
+      f.turn('pelvis', 'z', -0.05);
       f.turn('chest', 'x', -0.1);
-      f.turn('neck', 'x', 0.05);
+      f.turn('neck', 'x', 0.06);
+      f.turn('head', 'z', -0.06);
+      f.turn('arm_l', 'z', drift ? -0.42 : -0.5);
+      f.turn('arm_r', 'z', drift ? 0.3 : 0.38);
+      f.turn('arm_l', 'y', 0.2);
+      f.turn('hand_l', 'z', 0.4);
       return;
     }
     if (f.clip === 'Sword_Idle') {
@@ -295,8 +304,8 @@ const POWER: Manner = {
       const breath = wave(f.u);
       f.pelvis.x = 0;
       f.pelvis.y -= 0.022;
-      f.feet.r = { at: [-0.185, -0.055], dy: 0, dz: 0, out: 0.32, knee: 0.26 };
-      f.feet.l = { at: [0.185, 0.055], dy: 0, dz: 0, out: 0.26, knee: 0.2 };
+      f.feet.r = { at: [-0.185, -0.055], dy: 0, dz: 0, out: 0.32, knee: 0.26, hang: null, point: 0 };
+      f.feet.l = { at: [0.185, 0.055], dy: 0, dz: 0, out: 0.26, knee: 0.2, hang: null, point: 0 };
       f.turn('chest', 'x', -0.1 - 0.012 * breath);
       f.turn('neck', 'x', 0.11);
       if (f.clip === 'Idle_FoldArms_Loop') return;
@@ -319,10 +328,13 @@ const POWER: Manner = {
       return;
     }
     if (AIR.test(f.clip)) {
-      f.stance = 1.25;
-      f.feet.l.dz = 0.08;
-      f.turn('arm_l', 'z', 0.12);
-      f.turn('arm_r', 'z', -0.12);
+      // He stands on the air: legs apart, one a little behind, the chest open.
+      const drift = f.clip === 'Jump_Loop' ? 1 : 0;
+      f.feet.l = { at: [0.14, 0.04 - 0.14 * drift], dy: 0, dz: 0, out: 0.2, knee: 0.16, hang: 0.93, point: 0.42 };
+      f.feet.r = { at: [-0.14, -0.1 - 0.16 * drift], dy: 0, dz: 0, out: 0.24, knee: 0.18, hang: 0.82, point: 0.5 };
+      f.turn('chest', 'x', -0.08);
+      f.turn('arm_l', 'z', -0.3);
+      f.turn('arm_r', 'z', 0.2);
       return;
     }
     if (f.clip === 'Sword_Idle') {

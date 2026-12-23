@@ -45,6 +45,8 @@ export interface EnemyVisual {
   readonly falls?: boolean;
   /** #133: seconds from the killing blow until nothing is left (default 1.65). */
   readonly lasts?: number;
+  /** Times longer a giant takes over it. */
+  readonly slow?: number;
   /** A place on the body, for the ash that comes off it as it burns away. */
   ashPoint?(out: THREE.Vector3): void;
   /** v2: where the base loop is (0..1): instances of a kind must not move in lockstep. */
@@ -2029,7 +2031,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
         if (enemy.model.ashPoint && !enemy.dummy && enemy.model.root.visible) {
           this.burning = enemy.model;
           const tint = enemy.kind === 'wisp';
-          if (this.deathFx.shed(dt, enemy.deathTimer, enemy.model.height, tint, this.ashFrom, _v1)) this.vfx.smoulder(_v1, enemy.model.height);
+          if (this.deathFx.shed(dt, enemy.deathTimer / (enemy.model.slow ?? 1), enemy.model.height, tint, this.ashFrom, _v1)) this.vfx.smoulder(_v1, enemy.model.height);
         }
         if (enemy.bar) enemy.bar.root.visible = false;
         if (enemy.deathTimer > (enemy.model.lasts ?? 1.65)) {

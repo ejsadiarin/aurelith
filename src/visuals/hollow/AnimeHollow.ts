@@ -154,9 +154,9 @@ export class AnimeHollow {
     if (flash.value > 0) flash.value = Math.max(0, flash.value - dt * 6);
     if (this.dying) {
       this.deathTime += dt;
-      const k = (this.deathTime - DEATH.rest) / DEATH.burn;
+      const k = (this.deathTime / this.slow - DEATH.rest) / DEATH.burn;
       dissolve.value = k <= 0 ? 0 : Math.min(1.02, 0.02 + k);
-      if (this.weapon && k > 0.35) this.weapon.visible = false;
+      if (this.weapon && k > 0.42) this.weapon.visible = false;
       // The shadow doesn't thin with the body: it goes when half of it has.
       if (k > 0.5 && this.shaded) {
         this.shaded = false;
@@ -264,7 +264,7 @@ export class AnimeHollow {
     this.dying = true;
     this.deathTime = 0;
     this.outline.visible = true;
-    this.play('Death01', this.height > 3 ? 1.1 : 1.55, 0.1);
+    this.play('Death01', this.height > 3 ? 0.85 : 1.55, 0.1);
   }
 
   get clipPhase(): number {
@@ -272,10 +272,23 @@ export class AnimeHollow {
   }
 
   /** Seconds from the killing blow until nothing is left. */
-  readonly lasts = DEATH.end;
+  get lasts(): number {
+    return DEATH.end * this.slow;
+  }
+
+  /** A giant takes longer to come down and to burn. */
+  get slow(): number {
+    return this.height > 3 ? 1.9 : 1;
+  }
 
   /** A place on the body as it lies, for the ash that comes off it. */
   ashPoint(out: THREE.Vector3): void {
+    // What it held goes the same way, along its length.
+    if (this.weapon?.visible && Math.random() < 0.4) {
+      const shaft = this.weapon.children[0] ?? this.weapon;
+      shaft.localToWorld(out.set(0, -0.3 + 1.35 * Math.random(), 0));
+      return;
+    }
     this.shell ??= this.shellBones();
     const bone = this.shell[Math.floor(Math.random() * this.shell.length)];
     bone.getWorldPosition(out);
