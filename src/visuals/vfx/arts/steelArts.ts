@@ -196,8 +196,8 @@ function drawnIn(m: Matter, x: number, y: number, z: number, n: number, r: numbe
 /** Tilt of the cut across the body, half its length (m), its width, and the sparks it throws. */
 const BITES: Readonly<Record<string, { roll: number; half: number; width: number; sparks: number; speed: number }>> = {
   stillwater: { roll: 0.04, half: 1.9, width: 0.07, sparks: 34, speed: 13 },
-  petal: { roll: Math.PI / 2, half: 1.5, width: 0.075, sparks: 26, speed: 10 },
-  reed: { roll: 0.5, half: 0.8, width: 0.035, sparks: 5, speed: 8 },
+  petal: { roll: Math.PI / 2, half: 1.7, width: 0.1, sparks: 30, speed: 10 },
+  reed: { roll: 0.5, half: 0.85, width: 0.045, sparks: 9, speed: 9 },
   crescendo: { roll: 0.78, half: 0.95, width: 0.045, sparks: 7, speed: 9 },
   oath: { roll: 0.62, half: 1.7, width: 0.09, sparks: 30, speed: 11 },
   sunder: { roll: Math.PI / 2, half: 1.4, width: 0.08, sparks: 18, speed: 9 },
@@ -221,8 +221,12 @@ export function steelBite(m: Matter, id: string, x: number, y: number, z: number
     const nx = x - ux * (radius + 0.12);
     const nz = z - uz * (radius + 0.12);
     cutLine(m, nx, y, nz, uz * c, s, -ux * c, b.half * grow, b.width * grow, flurry ? 0.16 : 0.26);
+    // Struck from behind them, back towards the camera: it comes out on this side.
+    if (id === 'petal') cutLine(m, x + ux * (radius + 0.12), y, z + uz * (radius + 0.12), 0, 1, 0, b.half, b.width, 0.3);
     if (id === 'crescendo' && heavy) cutLine(m, nx, y, nz, uz * c, -s, -ux * c, b.half * grow, b.width * grow, 0.26);
   }
+  // The point comes out behind them.
+  if (id === 'heron') m.steel.flare(x + ux * (radius + 0.2), y, z + uz * (radius + 0.2), yaw, 0.35, 1.5, 0.07, 0.28, WHITE, 2.4, 0.7);
   const way = beat % 2 ? 1 : -1;
   m.steel.fan(x + ux * radius * 0.6, y + 0.1, z + uz * radius * 0.6, ux + uz * c * 0.7 * way, 0.45, uz - ux * c * 0.7 * way, Math.round(b.sparks * grow), b.speed, flurry ? 0.5 : 0.42, 0.024, flurry ? 0.5 : 0.85);
 }
@@ -350,7 +354,7 @@ export function reedSteel(m: Matter, x: number, y: number, z: number, yaw: numbe
     const l = rnd(1.1, 1.8);
     const c = Math.cos(roll) * l * way;
     const s = Math.sin(roll) * l * way;
-    needle(m, cx - Math.cos(yaw) * c, h - s, cz + Math.sin(yaw) * c, cx + Math.cos(yaw) * c, h + s, cz - Math.sin(yaw) * c, 0.032, 0.15, WHITE, 1.9, k * 0.015, 0.3);
+    needle(m, cx - Math.cos(yaw) * c, h - s, cz + Math.sin(yaw) * c, cx + Math.cos(yaw) * c, h + s, cz - Math.sin(yaw) * c, 0.042, 0.18, WHITE, 2.2, k * 0.015, 0.3);
   }
   const a = yaw + rnd(-0.45, 0.45);
   straightScar(m, x + Math.sin(a) * range * rnd(0.4, 0.75), z + Math.cos(a) * range * rnd(0.4, 0.75), yaw + Math.PI / 2, -0.4, 0.4, 0.05, 3.5, 0.03, rnd(-0.7, 0.7));
@@ -525,7 +529,7 @@ export function sunderSteel(m: Matter, x: number, y: number, z: number, yaw: num
   if (first) {
     needle(m, x - ux * 1.2, y + 4.4, z - uz * 1.2, x - ux * 0.2, y + 0.1, z - uz * 0.2, 0.11, 0.32, WHITE, 2.4, 0, 0.05);
     m.steel.fan(x, y + 0.2, z, ux * 0.6, 0.8, uz * 0.6, 40, 13, 0.5, 0.028, 1);
-  } else m.steel.fan(x, y + 0.2, z, ux * 0.5, 1, uz * 0.5, 7, 10, 0.55, 0.026, 0.8);
+  } else m.steel.fan(x, y + 0.2, z, ux * 0.5, 1, uz * 0.5, 11, 11, 0.55, 0.028, 0.9);
 }
 
 /* ---- Stonebreaker ----------------------------------------------------------------------------------------- */
@@ -555,12 +559,12 @@ export const STEP_STEEL = 0xb9c9d6;
 
 /** One blink: a hairline from where the hero was to where they are, and the ground cut where they turned. */
 export function stepLine(m: Matter, a: THREE.Vector3, b: THREE.Vector3): void {
-  needle(m, a.x, a.y + 1.1, a.z, b.x, b.y + 1.1, b.z, 0.055, 0.42, WHITE, 2, 0, 0.04);
-  needle(m, a.x, a.y + 0.75, a.z, b.x, b.y + 0.8, b.z, 0.022, 0.5, COLD, 1.4, 0.03, 0.15);
+  needle(m, a.x, a.y + 1.1, a.z, b.x, b.y + 1.1, b.z, 0.06, 0.6, WHITE, 2.2, 0, 0.04);
+  needle(m, a.x, a.y + 0.75, a.z, b.x, b.y + 0.8, b.z, 0.026, 0.65, COLD, 1.5, 0.03, 0.15);
   const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
   const ux = (b.x - a.x) / l;
   const uz = (b.z - a.z) / l;
-  scar(m, b.x - ux * 1.6, b.z - uz * 1.6, b.x + ux * 0.25, b.z + uz * 0.25, 0.09, 5, 0.05);
+  scar(m, b.x - ux * 1.6, b.z - uz * 1.6, b.x + ux * 0.25, b.z + uz * 0.25, 0.14, 5, 0.05);
 }
 
 /** The guard clicks home: that is the moment they are cut. */

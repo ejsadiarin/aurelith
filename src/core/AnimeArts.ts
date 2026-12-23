@@ -336,6 +336,7 @@ export class AnimeArts extends ActionVerbs {
         _pts[1].set(x, this.playerPos.y, z);
         stepLine(this.vfx.matter, _pts[0], _pts[1]);
         this.vfx.matter.smokeTrail(x, this.playerPos.y, z, _dir.x, _dir.z, 0.8);
+        this.vfx.matter.dustRing(x, this.playerPos.y, z, 0.5, 0x9c8560, 6, 0.9);
         this.fovKick = Math.min(9, this.fovKick + 1.2);
         // The cut that will appear: a diagonal through the body, remembered now.
         const top = enemy.pos.y + enemy.model.height * 0.9;
