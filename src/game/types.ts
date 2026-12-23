@@ -64,7 +64,8 @@ export type SpellId =
   | 'crescendo'
   | 'sunfall'
   | 'eclipsecut'
-  | 'noon';
+  | 'noon'
+  | 'winteredge';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

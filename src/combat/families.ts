@@ -5,7 +5,7 @@
  * strength against skills and cover in clash power (`elements/table.ts`).
  */
 
-export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'emberbrand' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'noon';
+export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'emberbrand' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'noon' | 'winteredge';
 
 export const FAMILIES = {
   /** The spear's point: a blow landing in the last part of its reach does more. */
@@ -152,6 +152,7 @@ export const FAMILIES = {
     weak: 0.75,
     slow: 0.82,
   },
+  winteredge: { tell: 0.32, range: 5.2, halfAngle: 1.05, damage: 2.45, /** The ground under the sweep freezes: how far out, how wide (m). */ at: 2.8, radius: 2.4, top: 2.3 },
 } as const;
 
 /** What the spear's point adds at `distance` (to the target's near side) of a blow that reaches `reach`. */

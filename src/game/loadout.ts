@@ -66,6 +66,7 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   sunfall: 'skill',
   eclipsecut: 'skill',
   noon: 'buff',
+  winteredge: 'skill',
 };
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -122,6 +123,7 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   sunfall: 'attack',
   eclipsecut: 'defence',
   noon: 'support',
+  winteredge: 'attack',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
@@ -140,7 +142,7 @@ export type SkillArt = Extract<
   | 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder'
   | 'parry' | 'mirror' | 'tower'
   | 'upheaval' | 'boulder' | 'faultline' | 'stonebreaker'
-  | 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut'
+  | 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'winteredge'
 >;
 export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona' | 'rally' | 'emberbrand' | 'noon'>;
 /** Anything that can sit in a slot. */

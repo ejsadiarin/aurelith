@@ -217,7 +217,7 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   icicle: bladeSkill('icicle', 0.62, { blend: 0.1 }),
   skybolt: bladeSkill('skybolt', 0.52, { blend: 0.12, smear: false }),
   skybolt_catch: bladeSkill('skybolt_catch', 0.12, { blend: 0.05, rootLock: false, smear: false }, 'upper'),
-  heron: bladeSkill('heron', 1.0, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0.05, duration: 0.86, rate: 0.6 }, flip: { from: 0.26, to: 0.88, hop: 0.05, turns: 0, tilt: 0.95 } }),
+  heron: bladeSkill('heron', 1.0, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0, duration: 0.86, rate: 0.5 }, flip: { from: 0.26, to: 0.88, hop: 0.05, turns: 0, tilt: 0.95 } }),
   // The twin longswords' (Emberbrand also the longsword's, Thunderstep also the katana's).
   windshear: bladeSkill('windshear', 0.5, { blend: 0.1 }),
   emberbrand: bladeSkill('emberbrand', 0.6, { blend: 0.12, rootLock: false }),
@@ -228,9 +228,10 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   crescendo_last: bladeSkill('crescendo_last', 0.44, { blend: 0.06 }),
   overbalanced: bladeSkill('overbalanced', 0.45, { blend: 0.07 }),
   // The greataxe's. Sunfall turns once over behind the axe; Eclipse Edge has a quicker pose for the katana.
-  sunfall: bladeSkill('sunfall', 1.18, { blend: 0.12, pre: { clip: 'NinjaJump_Start', from: 0.05, duration: 0.92, rate: 0.6 }, flip: { from: 0.34, to: 0.9, hop: 0 } }),
+  sunfall: bladeSkill('sunfall', 1.18, { blend: 0.12, pre: { clip: 'NinjaJump_Start', from: 0, duration: 0.92, rate: 0.48 }, flip: { from: 0.34, to: 0.9, hop: 0 } }),
   eclipsecut: bladeSkill('eclipsecut', 0.76, { blend: 0.14 }),
   eclipsecut_k: bladeSkill('eclipsecut_k', 0.5, { blend: 0.09 }),
+  winteredge: bladeSkill('winteredge', 0.66, { blend: 0.1 }),
   noon: bladeSkill('noon', 0.7, { blend: 0.14, rootLock: false }),
   rally: bladeSkill('rally', 0.6, { blend: 0.12, rootLock: false }),
   // #97: the guard dropped wide after a parry that met nothing; the shield held up, legs free to walk.

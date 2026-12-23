@@ -187,6 +187,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   sunfall: { shape: { kind: 'circle', radius: FAMILIES.sunfall.radius, range: FAMILIES.sunfall.range }, color: 0xffb35a },
   eclipsecut: { shape: { kind: 'line', length: FAMILIES.eclipsecut.length, halfWidth: FAMILIES.eclipsecut.halfWidth, fixed: true }, color: 0x9a6bd8 },
   noon: { shape: { kind: 'self', radius: 2.2 }, color: 0xffd27a },
+  winteredge: { shape: { kind: 'line', length: FAMILIES.winteredge.range, halfWidth: 2.2, fixed: true }, color: 0xbfe6ff },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

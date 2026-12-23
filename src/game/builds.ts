@@ -78,6 +78,7 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   sunfall: only('greataxe'),
   eclipsecut: only('katana', 'greataxe'),
   noon: only('greataxe'),
+  winteredge: only('katana'),
 };
 
 export interface FamilyProfile {

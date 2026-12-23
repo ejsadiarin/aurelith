@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CUES } from '../src/audio/cues';
 import { ACTION_ANIMS, type ActionId } from '../src/combat/abilityAnims';
-import { FAMILIES, Tempo, crescendoCuts, crescendoLast, pullShare, spearSeconds, tipShare } from '../src/combat/families';
+import { FAMILIES, Noon, Tempo, crescendoCuts, crescendoLast, eclipseDamage, pullShare, spearSeconds, tipShare } from '../src/combat/families';
 import { attackOf } from '../src/combat/elements/table';
 import { AIM_SHAPES, type AimSpell } from '../src/game/aimShapes';
 import { ART_REQUIREMENT, WEAPON_FAMILIES, canUse, weaponAllows, type WeaponFamily } from '../src/game/builds';
@@ -13,7 +13,8 @@ const SETS: Partial<Record<WeaponFamily, readonly SpellId[]>> = {
   spear: ['undertow', 'icicle', 'skybolt', 'heron'],
   twinblades: ['windshear', 'emberbrand', 'thunderstep', 'crescendo'],
   longsword: ['emberbrand'],
-  katana: ['thunderstep'],
+  greataxe: ['sunfall', 'eclipsecut', 'noon'],
+  katana: ['thunderstep', 'eclipsecut', 'winteredge'],
 };
 const ALL = [...new Set(Object.values(SETS).flat())];
 
@@ -57,7 +58,21 @@ describe('the other blades and the elemental blade skills (#83, #101)', () => {
     expect(defaultLoadout('longsword')).not.toContain('emberbrand');
   });
 
+  it('the greataxe’s bar gains Sunfall, Eclipse Edge and High Noon; the katana’s is full and stays', () => {
+    expect(defaultLoadout('greataxe')).toEqual(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut', null, 'corona', 'noon', null]);
+    const old: LoadoutSlot[] = ['faultline', 'cleave', 'moonfang', 'parry', null, null, null, 'corona', null, null];
+    expect(loadoutFor('greataxe', old)).toEqual(defaultLoadout('greataxe'));
+    expect(WEAPON_FAMILIES.filter((f) => weaponAllows('eclipsecut', f))).toEqual(['katana', 'greataxe']);
+    expect(WEAPON_FAMILIES.filter((f) => weaponAllows('winteredge', f))).toEqual(['katana']);
+    for (const id of ['thunderstep', 'eclipsecut', 'winteredge'] as const) expect(defaultLoadout('katana')).not.toContain(id);
+  });
+
   it('the blow comes when the pose says so', () => {
+    expect(ACTION_ANIMS.sunfall.windup).toBeCloseTo(FAMILIES.sunfall.crouch + FAMILIES.sunfall.air, 5);
+    expect(ACTION_ANIMS.eclipsecut.windup).toBe(FAMILIES.eclipsecut.tell);
+    expect(ACTION_ANIMS.eclipsecut_k.windup).toBe(FAMILIES.eclipsecut.quick);
+    expect(ACTION_ANIMS.noon.windup).toBe(FAMILIES.noon.raise);
+    expect(ACTION_ANIMS.winteredge.windup).toBe(FAMILIES.winteredge.tell);
     expect(ACTION_ANIMS.windshear.windup).toBe(FAMILIES.windshear.tell);
     expect(ACTION_ANIMS.emberbrand.windup).toBe(FAMILIES.emberbrand.light);
     expect(ACTION_ANIMS.thunderstep.windup).toBe(FAMILIES.thunderstep.tell);
@@ -126,5 +141,56 @@ describe('the twin longswords', () => {
     expect(total(0)).toBeLessThan(FAMILIES.windshear.damage * 2);
     expect(total(10)).toBeGreaterThan(4);
     expect(total(10)).toBeLessThan(5.5);
+  });
+});
+
+describe('the greataxe', () => {
+  const run = (n: Noon, seconds: number, ground: 'fire' | 'water' | null = null): boolean => {
+    let burnt = false;
+    for (let i = 0; i < Math.round(seconds * 60); i++) burnt = n.step(1 / 60, ground) || burnt;
+    return burnt;
+  };
+
+  it('High Noon climbs with time and blows, then burns out, once, and passes', () => {
+    const n = new Noon();
+    expect(n.damage).toBe(1);
+    n.begin();
+    const start = n.damage;
+    run(n, 3);
+    const alone = n.damage;
+    expect(alone).toBeGreaterThan(start);
+    for (let i = 0; i < 6; i++) n.landed();
+    n.struck();
+    expect(n.damage).toBeGreaterThan(alone + 0.15);
+    expect(n.damage).toBeLessThanOrEqual(1 + FAMILIES.noon.damage);
+    expect(n.burning).toBe(true);
+    expect(run(n, 7.1)).toBe(true);
+    expect(n.high).toBe(false);
+    expect(n.damage).toBe(FAMILIES.noon.weak);
+    n.landed(); // nothing to climb now
+    expect(n.power).toBe(0);
+    expect(run(n, FAMILIES.noon.out + 0.1)).toBe(false);
+    expect(n.damage).toBe(1);
+  });
+
+  it('fire feeds it, water holds it down; time alone never brings it to its height', () => {
+    const at = (ground: 'fire' | 'water' | null): number => {
+      const n = new Noon();
+      n.begin();
+      run(n, 6, ground);
+      return n.power;
+    };
+    expect(at('fire')).toBeGreaterThan(at(null));
+    expect(at('water')).toBeLessThan(at(null));
+    const n = new Noon();
+    n.begin();
+    run(n, 9.9);
+    expect(n.power).toBeLessThan(0.8);
+  });
+
+  it('Eclipse Edge grows with what it swallowed, to a limit; the katana’s is lighter', () => {
+    expect(eclipseDamage(2, false)).toBeGreaterThan(eclipseDamage(0, false));
+    expect(eclipseDamage(9, false)).toBe(eclipseDamage(FAMILIES.eclipsecut.most, false));
+    expect(eclipseDamage(0, true)).toBeLessThan(eclipseDamage(0, false));
   });
 });

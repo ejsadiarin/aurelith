@@ -700,6 +700,16 @@ export const CUES: Record<string, AudioCue> = {
     release: { synth: [{ k: 'whoosh', f0: 900, f1: 120, dur: 0.9, peak: 0.1, q: 0.4 }, { k: 'bell', midi: 45, dur: 1.2, peak: 0.05 }] },
     priority: 4,
   },
+  // The katana's.
+  winteredge: {
+    release: { samples: [{ family: 'metal', gain: 0.25, rate: 1.5 }], synth: [{ k: 'whoosh', f0: 3000, f1: 1200, dur: 0.32, peak: 0.05, q: 0.6 }] },
+    impact: { samples: [{ family: 'blade', gain: 0.6, rate: 1.15 }], synth: [{ k: 'bell', midi: 91, dur: 0.4, peak: 0.04 }] },
+    priority: 4,
+  },
+  winteredge_cut: {
+    release: { samples: [{ family: 'blade', gain: 0.7, rate: 1.05 }], synth: [{ k: 'whoosh', f0: 900, f1: 3400, dur: 0.16, peak: 0.14, q: 0.9 }, { k: 'crunch', f0: 3600, f1: 900, dur: 0.4, peak: 0.1, at: 0.05 }, { k: 'bell', midi: 88, dur: 0.8, peak: 0.05, at: 0.05 }] },
+    priority: 5,
+  },
   rally: {
     release: { samples: [{ family: 'blade', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 1200, dur: 0.36, peak: 0.05, q: 0.9 }] },
     priority: 3,

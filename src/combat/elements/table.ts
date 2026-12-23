@@ -82,6 +82,7 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   // The greataxe's.
   sunfall: attack('solar', 1, 7, 1),
   eclipsecut: attack('void', 1, 6, 1),
+  winteredge: attack('frost', 1, 4, 1),
   ...Object.fromEntries(TIDAL_POWER.map((power, i) => [`tidal${i}`, attack('tide', power > 0 && power < 2.5 ? 0.6 : 1, power, i === 4 ? 1 : 0.9)])),
 };
 

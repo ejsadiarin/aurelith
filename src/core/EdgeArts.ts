@@ -6,15 +6,15 @@ import type { Shot } from '../combat/elements/clash';
 import { enemiesInCone } from '../combat/HitResolver';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import {
-  eclipseCut, eclipseDraw, eclipseFly, eclipseMouth, eclipseSwallow, emberBurn, noonGlow, noonOut, noonRise, noonStrike, sunfallLand, sunfallLeap, sunfallMark, sunfallTrail,
+  eclipseCut, eclipseDraw, eclipseFly, eclipseMouth, eclipseSwallow, emberBurn, noonGlow, noonOut, noonRise, noonStrike, sunfallLand, sunfallLeap, sunfallMark, sunfallTrail, winterBreath, winterCut,
 } from '../visuals/vfx/arts/familyArts';
 import type { Running } from './BladeArts';
 import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
 import { TwinArts } from './TwinArts';
 
 /**
- * The greataxe's Sunfall and High Noon, and Eclipse Edge, which the katana
- * shares (#83, #101). Numbers and rules: `combat/families`.
+ * The greataxe's Sunfall and High Noon, Eclipse Edge, which the katana shares,
+ * and the katana's Winter's Edge (#83, #101). Numbers and rules: `combat/families`.
  */
 
 /** Eclipse Edge past the blade. */
@@ -61,6 +61,7 @@ export class EdgeArts extends TwinArts {
       case 'sunfall': this.updateSunfall(b, dt); break;
       case 'eclipsecut': this.updateEclipseEdge(b); break;
       case 'noon': this.updateRaise(b); break;
+      case 'winteredge': this.updateWinter(b); break;
       default: super.updateSkill(b, dt);
     }
   }
@@ -315,6 +316,40 @@ export class EdgeArts extends TwinArts {
     const killed = super.applyHit(enemy, amount, crit, source, weight);
     if (own) this.noon.landed();
     return killed;
+  }
+
+  // ---- Winter's Edge ----------------------------------------------------------------------------
+
+  private updateWinter(b: Running): void {
+    const w = FAMILIES.winteredge;
+    const p = this.playerPos;
+    if (b.t < w.tell) {
+      if (b.t > this.beat * 0.04) winterBreath(this.vfx.matter, this.hilt(_a), p.x, p.y, p.z, Math.min(1, this.beat++ / 7));
+      return;
+    }
+    this.blow(w.damage);
+    const ux = Math.sin(b.yaw);
+    const uz = Math.cos(b.yaw);
+    _dir.set(ux, 0, uz);
+    let froze = 0;
+    // The blow first, then the cold on the ground: who stands in water is soaked, and that is what freezes.
+    for (const enemy of enemiesInCone(this.enemies.all, p, b.yaw, w.range, w.halfAngle)) {
+      if (this.elements.walled(p, enemy.pos)) continue;
+      this.cutDown(enemy, w.damage, 'heavy', 'winteredge');
+      if (!enemy.alive) continue;
+      if (enemy.frozen) froze++;
+      else this.enemies.react(enemy, _dir, 0.4, 0, 0.4);
+    }
+    winterCut(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, b.yaw, w.range, w.halfAngle, (x, z) => this.world.heightAt(x, z));
+    this.audio.cue('winteredge_cut', { at: p });
+    const at = _a.set(p.x + ux * w.at, 0, p.z + uz * w.at);
+    at.y = this.world.heightAt(at.x, at.z);
+    this.elements.blast('winteredge', at, w.radius);
+    this.world.slicePath([{ x: p.x + ux * 0.8, z: p.z + uz * 0.8 }, { x: p.x + ux * w.range, z: p.z + uz * w.range }], 1, { x: p.x, z: p.z }, null, { roll: -0.1, top: w.top, rock: false });
+    this.shake(froze > 0 ? 0.3 : 0.2, 0.28);
+    this.combatKick(froze > 0 ? 3.6 : 2.6);
+    this.fireHint('winteredge', 'Winter’s Edge. Wet them first: what is soaked freezes solid, and a frozen one shatters under the next heavy blow.', 4800);
+    this.endBlade();
   }
 
   // ---- time -------------------------------------------------------------------------------------

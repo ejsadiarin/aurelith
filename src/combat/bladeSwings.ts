@@ -687,6 +687,35 @@ export const BLADE_SWINGS = {
       { t: 0.92, r: [-0.08, -0.26, 0.28], d: [0.1, 0.45, 0.88] },
     ],
   },
+  // Winter's Edge: folded over the scabbard on a deep back leg, still; then the draw opens the whole body, hip to fingertips.
+  winteredge: {
+    id: 'winteredge',
+    release: 0.32,
+    active: 0.12,
+    left: 'own',
+    trail: 'r',
+    sheathed: 0.3,
+    body: [
+      { t: 0, hip: 14, chest: 20, lean: 8, drop: 0.08 },
+      { t: 0.15, hip: 44, chest: 74, lean: 28, side: -4, drop: 0.3, z: -0.06, x: 0.03, fl: [0.05, -0.32], fr: [-0.02, 0.3], pl: [34, 10] },
+      { t: 0.26, hip: 48, chest: 80, lean: 31, side: -5, drop: 0.33, z: -0.07, pl: [38, 14] },
+      { t: 0.32, hip: -4, chest: 24, lean: 18, side: 0, drop: 0.28, z: 0.16, x: 0, fr: [-0.02, 0.68], pl: [6, 28] },
+      { t: 0.365, hip: -34, chest: -40, lean: 10, side: 3, drop: 0.26, z: 0.2, pl: [-4, 36] },
+      { t: 0.43, hip: -46, chest: -74, lean: 5, side: 5, drop: 0.25, pr: [-14, 0] },
+      { t: 0.68, hip: -46, chest: -77, lean: 4, side: 5, drop: 0.24 },
+      { t: 1.0, hip: -10, chest: -16, lean: 4, side: 0, drop: 0.04, z: 0.06, fl: [0.03, -0.02], fr: [-0.02, 0.14], pl: [0, 0], pr: [0, 0] },
+    ],
+    keys: [
+      { t: 0, r: [0.1, -0.27, 0.26], d: SHEATHED, l: [0.2, -0.31, 0.13], ld: HILT, lf: SHEATH, aim: 0 },
+      { t: 0.15, r: [0.13, -0.3, 0.2], d: SHEATHED },
+      { t: 0.28, r: [0.14, -0.31, 0.18], d: SHEATHED },
+      { t: 0.32, r: [0.04, -0.12, 0.5], d: [0.5, -0.04, 0.86], l: [0.24, -0.33, 0.02], aim: 0.3 },
+      { t: 0.365, r: [-0.34, 0.06, 0.44], d: [-0.66, 0.14, 0.74], l: [0.27, -0.31, -0.05] },
+      { t: 0.43, r: [-0.54, 0.16, 0.12], d: [-0.96, 0.26, 0.02], l: [0.28, -0.3, -0.08] },
+      { t: 0.68, r: [-0.54, 0.18, 0.06], d: [-0.94, 0.3, -0.12], aim: 0 },
+      { t: 1.0, r: [-0.36, -0.16, 0.18], d: [-0.55, 0.2, 0.8], l: [0.24, -0.3, 0.06] },
+    ],
+  },
   // Up on the toes with the axe held to the sun, and the butt of it driven into the ground.
   noon: {
     id: 'noon',

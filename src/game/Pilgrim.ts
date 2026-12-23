@@ -209,6 +209,7 @@ export class Pilgrim {
     sunfall: 0,
     eclipsecut: 0,
     noon: 0,
+    winteredge: 0,
   };
 
   /** #25: the 7 skill and 3 buff slots; a slot may be empty. */

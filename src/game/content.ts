@@ -896,6 +896,14 @@ export const SPELLS: Record<
     school: 'Greataxe',
     description: 'For 10 s your blows grow heavier, with time, with each one landed and each one taken, up to half again. Light hits do not interrupt you, and near its height the axe burns. Then it burns out: 3.5 s weaker and slower.',
   },
+  winteredge: {
+    name: 'Winter’s Edge',
+    cost: 24,
+    cooldown: 8,
+    glyph: 'i-winteredge',
+    school: 'Katana · Frost',
+    description: 'A breath of cold, then one level draw through everything within 5 m. What is soaked freezes solid, wet ground turns to ice with spikes standing on it; what is dry is only chilled.',
+  },
 };
 
 export interface TidalForm {

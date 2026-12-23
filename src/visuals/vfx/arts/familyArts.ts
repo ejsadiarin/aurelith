@@ -496,8 +496,15 @@ export function eclipseCut(m: Matter, kit: VfxKit, x: number, y: number, z: numb
   const ux = Math.sin(yaw);
   const uz = Math.cos(yaw);
   const s = 1 + shots * 0.06;
-  m.edges.blade({ x, y: y + 1.05, z, yaw, roll: 0.06, size: range * 0.6, grow: range * s, life: 0.36, sweep: 0.3, color: DARK, edge: 0.5 });
-  m.edges.blade({ x, y: y + 1.0, z, yaw, roll: 0.03, size: range * 0.5, grow: range * 0.92 * s, life: 0.3, sweep: 0.3, delay: 0.015, color: 0x5a2f8e, edge: 0.9 + shots * 0.15 });
+  m.edges.blade({ x, y: y + 1.05, z, yaw, roll: 0.06, size: range * 0.6, grow: range * s, life: 0.36, sweep: 0.3, color: DARK, edge: 0.12 });
+  m.edges.blade({ x, y: y + 1.0, z, yaw, roll: 0.03, size: range * 0.5, grow: range * 0.92 * s, life: 0.3, sweep: 0.3, delay: 0.015, color: 0x5a2f8e, edge: 0.2 + shots * 0.12 });
+  // Its body: nothing to see through, laid along the arc in the order the blade passes.
+  for (let i = 0; i < 26; i++) {
+    const u = i / 25;
+    const a = yaw + (0.5 - u) * -2;
+    const d = range * (0.84 - Math.abs(u - 0.5) * 0.24);
+    puff(m, x + Math.sin(a) * d, y + 1.02 + rnd(-0.06, 0.06), z + Math.cos(a) * d, Math.sin(a) * 2.4, 0, Math.cos(a) * 2.4, 0.34, 0.42, 1.3, 0x07030d, u * 0.05);
+  }
   for (let i = 0; i < 12; i++) {
     const a = yaw + rnd(-1, 1);
     const d = range * rnd(0.6, 0.95);
@@ -511,8 +518,9 @@ export function eclipseCut(m: Matter, kit: VfxKit, x: number, y: number, z: numb
 export function eclipseFly(m: Matter, x: number, y: number, z: number, yaw: number, half: number, speed: number, u: number, beat: number): void {
   const s = half * (1.1 - u * 0.3);
   if (beat % 2 === 0) {
-    m.edges.blade({ x: x - Math.sin(yaw) * s * 0.9, y: y + 1.05, z: z - Math.cos(yaw) * s * 0.9, yaw, roll: 0.05, size: s, grow: s * 1.03, life: 0.085, speed, color: DARK, edge: 0.6 });
+    m.edges.blade({ x: x - Math.sin(yaw) * s * 0.9, y: y + 1.05, z: z - Math.cos(yaw) * s * 0.9, yaw, roll: 0.05, size: s, grow: s * 1.03, life: 0.085, speed, color: DARK, edge: 0.14 });
   }
+  for (let i = -2; i <= 2; i++) puff(m, x + Math.cos(yaw) * i * half * 0.42 - Math.sin(yaw) * i * i * 0.13, y + 1.02, z - Math.sin(yaw) * i * half * 0.42 - Math.cos(yaw) * i * i * 0.13, Math.sin(yaw) * speed * 0.5, 0, Math.cos(yaw) * speed * 0.5, 0.36 * (1.2 - u * 0.5), 0.2, 1.3, 0x07030d);
   const side = rnd(-0.9, 0.9) * half;
   m.volumes.spawn({ sheet: 'burst', x: x + Math.cos(yaw) * side, y: y + rnd(0.7, 1.3), z: z - Math.sin(yaw) * side, vy: rnd(-0.2, 0.6), size: 0.5, grow: rnd(0.8, 1.3), life: rnd(0.35, 0.6), from: 0.2, ramp: 'void', smoke: 0x120a1e, glow: 0.7 });
   if (beat % 2) m.flakes.spawn({ kind: 'stone', x: x + Math.cos(yaw) * side, y: y + 0.1, z: z - Math.sin(yaw) * side, vx: Math.sin(yaw) * 5, vy: rnd(2, 5), vz: Math.cos(yaw) * 5, size: rnd(0.05, 0.12), life: 0.8, color: 0x6a5c62 });
@@ -522,7 +530,7 @@ export function eclipseFly(m: Matter, x: number, y: number, z: number, yaw: numb
 
 /** The butt goes in under the sun: dust rolls out, daylight comes down the haft. */
 export function noonStrike(m: Matter, kit: VfxKit, tip: THREE.Vector3, x: number, y: number, z: number): void {
-  m.dustRing(x, y, z, 1.9, 0xc0a06a, 14, 1.8);
+  m.dustRing(x, y, z, 1.3, 0xc0a06a, 11, 1.3);
   chips(m, x, y + 0.1, z, 12, 5, 0, 0, 0.12);
   m.light(tip.x, tip.y + 0.4, tip.z, 0xffd27a, 14, 16, 1.2);
   for (const roll of [0.4, 2]) m.edges.blade({ x: tip.x, y: tip.y - 0.2, z: tip.z, yaw: roll, roll: Math.PI / 2, size: 0.3, grow: 1.1, life: 0.34, sweep: 0.4, color: 0xffdf9e, edge: 1 });
@@ -550,4 +558,37 @@ export function noonOut(m: Matter, tip: THREE.Vector3, x: number, y: number, z: 
     puff(m, x + Math.cos(a) * 0.3, y + rnd(0.7, 1.6), z + Math.sin(a) * 0.3, Math.cos(a) * 0.8, rnd(1, 2.2), Math.sin(a) * 0.8, 0.4, 1.4, 0.6, 0x5c524c);
   }
   puff(m, tip.x, tip.y, tip.z, 0, 1.2, 0, 0.4, 1.4, 0.7, 0x4c4440);
+}
+
+/* ---- Winter's Edge ----------------------------------------------------------------------------------- */
+
+/** The tell: breath in the air, rime creeping out round the feet towards the scabbard. */
+export function winterBreath(m: Matter, hilt: THREE.Vector3, x: number, y: number, z: number, u: number): void {
+  m.volumes.spawn({ sheet: 'puff', x: hilt.x, y: hilt.y, z: hilt.z, vx: rnd(-0.5, 0.5), vy: rnd(-0.6, 0.2), vz: rnd(-0.5, 0.5), size: 0.2, grow: 0.7, life: 0.55, fadeIn: 0.15, fadeOut: 0.6, opacity: 0.45, snap: 1.2, from: 0.35, smoke: 0xd4e8f6, heat: 0 });
+  const a = Math.random() * TAU;
+  m.crystals.spawn({ x: x + Math.cos(a) * (0.5 + u), y: y - 0.04, z: z + Math.sin(a) * (0.5 + u), dx: Math.cos(a) * 0.5, dy: 1, dz: Math.sin(a) * 0.5, length: rnd(0.12, 0.3), width: 0.1, stand: 0.5 });
+}
+
+/** The draw: a pale level edge, and the cold it leaves standing in the very shape of the cut. */
+export function winterCut(m: Matter, kit: VfxKit, x: number, y: number, z: number, yaw: number, range: number, half: number, heightAt: (x: number, z: number) => number): void {
+  m.edges.blade({ x, y: y + 1.05, z, yaw, roll: -0.1, size: range * 0.55, grow: range, life: 0.36, sweep: 0.24, color: 0xc4e6fa, edge: 0.8 });
+  const n = 30;
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    const a = yaw + (0.5 - u) * -2 * half;
+    // Tallest in the middle of the sweep; two rows, the outer one leaning on with the blow.
+    const d = range * (i % 2 ? 0.86 : 0.66) + rnd(-0.2, 0.2);
+    const px = x + Math.sin(a) * d;
+    const pz = z + Math.cos(a) * d;
+    const tall = (0.4 + Math.sin(Math.PI * u) * 0.9) * rnd(0.6, 1.15);
+    m.crystals.spawn({ x: px, y: heightAt(px, pz) - 0.05, z: pz, dx: Math.sin(a) * 0.8, dy: 1, dz: Math.cos(a) * 0.8, length: tall, width: 0.18 + tall * 0.24, delay: u * 0.07, stand: rnd(1.1, 1.7) });
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = yaw + rnd(-half, half);
+    const d = rnd(1, range * 0.8);
+    puff(m, x + Math.sin(a) * d, y + rnd(0.2, 1.2), z + Math.cos(a) * d, Math.sin(a) * 4, 0.2, Math.cos(a) * 4, 0.6, 1.1, 0.5, 0xc9dfee);
+  }
+  m.crystals.shards(x + Math.sin(yaw) * 2.6, y + 1, z + Math.cos(yaw) * 2.6, 12, 6, 0.1, Math.sin(yaw) * 0.6, Math.cos(yaw) * 0.6);
+  m.light(x + Math.sin(yaw) * 2.6, y + 1.4, z + Math.cos(yaw) * 2.6, 0xb8e4ff, 9, 9, 0.35);
+  kit.distort(x + Math.sin(yaw) * 2.6, y + 1, z + Math.cos(yaw) * 2.6, 0.18);
 }

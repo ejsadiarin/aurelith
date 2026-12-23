@@ -60,6 +60,8 @@ const BLADE_ARTS: Record<string, { at: number; blow?: number }> = {
   flashcut: { at: 7 }, stillwater: { at: 2.6, blow: 0.15 }, petal: { at: 6 }, reed: { at: 2.8 }, shieldrush: { at: 5 }, oath: { at: 2.6, blow: 0.1 }, sunder: { at: 7 },
   // #101: two of magic, two of the blades.
   upheaval: { at: 8 }, boulder: { at: 9 }, faultline: { at: 7 }, stonebreaker: { at: 2.6 },
+  // #83, #101: the other blades' (Crescendo with no tempo built, Eclipse Edge with nothing swallowed: their floor).
+  undertow: { at: 7 }, icicle: { at: 4.6 }, skybolt: { at: 9 }, heron: { at: 6 }, windshear: { at: 7 }, thunderstep: { at: 5 }, crescendo: { at: 2.6 }, sunfall: { at: 7 }, eclipsecut: { at: 3.4 }, winteredge: { at: 3 },
 };
 const NEW_ARTS = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'] as const;
 
