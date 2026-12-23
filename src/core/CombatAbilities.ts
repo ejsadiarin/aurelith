@@ -218,31 +218,27 @@ export class CombatAbilities extends ElementalCombat {
     return null;
   }
 
-  /** #69: look the cursor up again before using it. */
-  protected refreshPointerAim(): void {}
-
   /**
-   * #69: a basic attack towards the cursor, enemy or not. Nothing is selected:
-   * the swing or the shot strikes whatever it really touches.
+   * #69, #103: a basic attack at nothing marked: the way the hero faces, without
+   * turning and whatever the cursor does. Nothing is selected: the swing or the
+   * shot strikes whatever it really touches.
    */
   protected freeAttack(): boolean {
     const pilgrim = this.pilgrim;
     if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.cooldowns.bolt > 0) return false;
-    this.refreshPointerAim();
     const cls = pilgrim.heroClass;
     const rawDamage = pilgrim.stats.attackPower * cls.basicDamage;
     const snap = this.freeAimSnap();
     const at: PathPoint = { x: 0, y: 0, z: 0 };
-    const pointed = snap !== null || this.cursorPoint(at);
-    if (snap) this.shotAim(snap, at);
-    else if (!pointed) {
+    if (snap) {
+      this.shotAim(snap, at);
+      this.playerFacing = Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z);
+    } else {
       at.x = this.playerPos.x + Math.sin(this.playerFacing) * cls.basicRange;
       at.z = this.playerPos.z + Math.cos(this.playerFacing) * cls.basicRange;
-      at.y = this.playerPos.y + 1.2;
+      // Chest height over the ground ahead, so a shot follows a slope.
+      at.y = (this.airborne ? this.playerPos.y : this.world.heightAt(at.x, at.z)) + 1.2;
     }
-    const dx = at.x - this.playerPos.x;
-    const dz = at.z - this.playerPos.z;
-    if (Math.hypot(dx, dz) > 0.3) this.playerFacing = Math.atan2(dx, dz);
     this.markFacingOff = true;
     pilgrim.startCooldown('bolt', cls.basicCooldown);
     this.ui.pulseSpell('bolt');
