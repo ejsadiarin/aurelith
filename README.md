@@ -23,7 +23,7 @@ npm run preview    # serve the production build
 - A hand-built, procedurally modelled 3D valley: meadow, ruins, waterfall, floating islands, shrine stones and the Crownless Arch.
 - A living valley: shader-driven wind gusts, cloud shadows crossing the meadow, layered tree canopy motion, drifting ground mist, sun shafts, a waterfall rainbow, pond ripples and wing-beating birds.
 - Third-person movement with a full **Aether Flight** mode: inertia, banking, vertical lift, speed boost, canyon weaving and smooth landings. Press `F` (or Space again in mid-air) to take wing.
-- **Click-to-strike** combat. Click a Hollow to mark it, then click again to attack. Basic attacks are fully manual and can be spammed as the cooldown allows.
+- **Attack on a key, or a double click.** `V` swings the way you face; double-click a Hollow to lock on, close in and keep attacking. Basic attacks are fully manual and can be spammed as the cooldown allows.
 - Four attuned spells — Starfall, Frost Nova, Solar Lance and Dawnmend — plus the **Aegis Ward**, a hexagonal defensive sphere that absorbs damage until it shatters. Space jumps and Shift evades on the ground; both become flight controls in the air.
 - A new outer **Sundered Spires** flight zone: pale sandstone pillars, mesas and arches around the valley rim, built to be woven through at speed. The sky deepens with altitude.
 - Six mythic arts inspired by classic anime: Zoltraak, Hollow Purple, Rasengan, Cleave, Thunderclap and Tidal Breathing. Zoltraak has a charged sniper mode; Rasengan grows while held; Hollow Purple is a huge straight-line erasure; Cleave lets you draw a cut across the world; Thunderclap chains lightning, or hold it to call Honoikazuchi no Kami.
@@ -67,10 +67,10 @@ npm run preview    # serve the production build
 | `WASD` / click ground | Run (eases in and out; reversing at a sprint skids into a pivot) |
 | Hold `Ctrl` | Walk |
 | Hold `Shift` | Sprint (after the evade) |
-| Click a Hollow | Mark it and strike: one plain swing per blow, repeating while you stay on it. Every swing of a weapon hits the same; blades swing faster than ranged weapons, the greataxe slow and hard. Clicks during a swing are buffered for 0.25 s |
+| Click / double-click a Hollow | One click marks it (name and health). A double click locks on, runs into reach and keeps attacking: one plain swing per blow. Every swing of a weapon hits the same; blades swing faster than ranged weapons, the greataxe slow and hard |
 | Attack while flying | Dive strike onto the target |
-| `V` | Attack towards the cursor, or at the locked target (running into reach first). Hold to keep attacking |
-| `Tab` / middle mouse | Lock on (`Tab` again cycles; middle mouse unlocks). The camera frames both of you; arts and projectiles aim at the target |
+| `V` | No lock: one attack the way you face (the mouse plays no part); hold to see your reach. Locked: attack it, running into reach first; hold to keep attacking. Presses during a swing are buffered for 0.25 s |
+| Middle mouse | Lock on; on another Hollow it moves the lock, on the locked one or the ground it lets go. The camera frames both of you; arts and projectiles aim at the target |
 | `Shift` (or `Alt`) | Evade: 3.4 m with i-frames (magic flickers; blades take turns at a smoke dash, a roll and a vault; the bow rolls). Evade just before a blow lands for a **perfect dodge**: the world slows to 0.3× for 1.2 s and your next blow crits |
 | Guard skills | Parry (blades), Rune Mirror (staff, wand, bare hands) and Tower Guard (longsword and shield) sit on your skill keys like any other skill; see the Constellation → Loadout |
 | Right drag | Turn the camera (never attacks or guards) |

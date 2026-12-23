@@ -17,7 +17,7 @@
  *  - load: 12 patches and 4 walls live; 100 casts leave GPU resources flat; ≥ 60 fps
  *  Shots → docs/shots/77/
  *
- *   npm run elements:check   (ELEMENTS_ONLY=steam,freeze,conduct,wall,clash,hero,steel,load; ELEMENTS_SHOTS=0)
+ *   npm run elements:check   (ELEMENTS_ONLY=steam,freeze,conduct,storm,gale,wildfire,wall,clash,hero,steel,load; ELEMENTS_SHOTS=0)
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -398,6 +398,201 @@ async function main(): Promise<void> {
       check(wet.last?.edge === 'tide', 'over water it lands soaked', JSON.stringify(wet.last));
       const block = await thrown('__a.elements.cover(0, 27, 0, -1)');
       check(block.last?.special === true && block.last.hits === 1 && (await walls())[0]?.standing === 8, 'beside a wall a block of the wall is thrown instead', `${JSON.stringify(block.last)}, ${(await walls())[0]?.standing} standing`);
+    }
+
+    /* ---- 4c. Storm, Gale and Solar magic (#101) ------------------------------ */
+    interface Tempest {
+      last: { id: string; hits: number; count: number; loads: string[]; shocked: boolean; spout: boolean; grounded: boolean } | null;
+      clouds: unknown[];
+      columns: Array<{ kind: string; load: string; x: number; z: number }>;
+      fires: Array<{ area: number; wind: number }>;
+    }
+    const tempest = (): Promise<Tempest> => run<Tempest>('__a.tempest.state()');
+    const throwIt = (id: string, x: number, z: number): Promise<unknown> => run(`__a.cast('${id}', { target: { x: ${x}, z: ${z} } })`);
+    const enemyAt = async (id: number): Promise<V | null> => (await game()).enemies.find((e) => e.id === id)?.pos ?? null;
+    if (want('storm')) {
+      const row: Array<[number, number]> = [[0, 22], [5, 21], [9.5, 20], [14, 19], [18.5, 18]];
+      await reset();
+      for (const [x, z] of row) await spawn('sentinel', x, z);
+      await throwIt('chainbolt', 0, 22);
+      await step(70);
+      let s = await tempest();
+      check(s.last?.count === 4 && !s.last.shocked, 'Chain Lightning leaps along a dry row to four targets and stops', JSON.stringify(s.last));
+      await reset();
+      for (const [x, z] of [...row, [23, 17] as [number, number]]) await spawn('sentinel', x, z);
+      await run(`(async () => { for (let i = 0; i < 6; i++) __a.elements.paint('tide', i * 4.6, 22 - i, 3.2); await __a.step(20); __a.training.resetStats(); })()`);
+      await throwIt('chainbolt', 0, 22);
+      await step(34);
+      await shot('chain-pool');
+      await step(40);
+      s = await tempest();
+      const pool = (await run<Stats>('__a.training.stats()')).perSpell.find((p) => p.source === 'reaction:shock');
+      check((s.last?.count ?? 0) === 6 && Boolean(s.last?.shocked) && (pool?.hits ?? 0) >= 5, `over water it reaches all six, and the whole pool shocks ${pool?.hits} of them`, `${JSON.stringify(s.last)}, pool ${JSON.stringify(pool)}`);
+      await reset();
+      await spawn('sentinel', 0, 20);
+      await run('(async () => { __a.elements.cover(0, 25, 0, -1); await __a.step(50); })()');
+      await throwIt('chainbolt', 0, 20);
+      await step(50);
+      s = await tempest();
+      check(Boolean(s.last?.grounded) && s.last?.hits === 0, 'a raised wall in the way takes the bolt', JSON.stringify(s.last));
+
+      await reset();
+      const still = await spawn('sentinel', 2.6, 21);
+      await throwIt('stormcloud', 0, 20);
+      await step(60 * 4);
+      s = await tempest();
+      const spared = (await run<Stats>('__a.training.stats()')).total;
+      check(s.last?.count === 1 && spared === 0, 'Storm Cloud: one strike at its middle, then who stands still is spared', `${JSON.stringify(s.last)}, damage ${spared}`);
+      await run(`__a.elements.status(${still}, 'soaked')`);
+      await step(120);
+      s = await tempest();
+      check((s.last?.hits ?? 0) >= 1, 'soaked, even one who stands still draws it', JSON.stringify(s.last));
+      await reset();
+      await run(`__a.training.toggle('freezeDummies', false)`);
+      await spawn('runner', 0, 20);
+      await throwIt('stormcloud', 0, 20);
+      await step(100);
+      await shot('storm-cloud');
+      await step(60 * 5);
+      s = await tempest();
+      check((s.last?.hits ?? 0) >= 4 && s.clouds.length <= 1, `a runner under it is struck again and again (${s.last?.hits} of ${s.last?.count} strikes)`, JSON.stringify(s.last));
+      await step(140, false);
+      check((await tempest()).clouds.length === 0, 'and it is gone after 7 s', 'the cloud stays');
+      // Over a waterspout.
+      await reset();
+      await run(`__a.elements.paint('tide', 0, 23, 3.5)`);
+      await throwIt('stormcloud', 0, 19);
+      await step(40);
+      await throwIt('cyclone', 0, 12);
+      await step(170);
+      s = await tempest();
+      const c = await run<{ reactions: Record<string, number> }>('__a.elements.state()');
+      check((c.reactions.waterspout ?? 0) >= 1 && (c.reactions.shock ?? 0) >= 1, 'over a waterspout it strikes the spout, and the water it stands in shocks', JSON.stringify(c.reactions));
+    }
+
+    if (want('gale')) {
+      await reset();
+      const pulled = await spawn('striker', 2.8, 22);
+      const golem = await spawn('colossus', -2.8, 20);
+      const g0 = await enemyAt(golem);
+      await throwIt('cyclone', 0, 12);
+      await step(150);
+      await shot('cyclone-dust');
+      let s = await tempest();
+      const p1 = await enemyAt(pulled);
+      const g1 = await enemyAt(golem);
+      check(Boolean(p1 && Math.abs(p1.x) < 2 && s.last && s.last.hits >= 3 && s.last.loads[0] === 'dust'), `Cyclone drags a Striker into its middle (2.8 → ${p1 ? Math.abs(p1.x).toFixed(1) : '?'} m off its line) and takes up dust from the bare floor`, `${JSON.stringify(s.last)} at ${JSON.stringify(p1)}`);
+      check(Boolean(g0 && g1 && Math.hypot(g1.x - g0.x, g1.z - g0.z) < 1.6), 'a Colossus barely moves', `${JSON.stringify(g0)} → ${JSON.stringify(g1)}`);
+      for (const [paint, load, reaction, status] of [['solar', 'fire', 'firestorm', 'burning'], ['tide', 'water', 'waterspout', 'soaked']] as const) {
+        await reset();
+        const id = await spawn('striker', 0.6, 17);
+        await run(`__a.elements.paint('${paint}', 0, 23.5, 2.2)`);
+        await throwIt('cyclone', 0, 12);
+        await step(150);
+        await shot(`cyclone-${load}`);
+        s = await tempest();
+        const st = await statusOf(id);
+        const c = await state();
+        check(Boolean(s.last?.loads.includes(load)) && (c.reactions[reaction] ?? 0) >= 1 && Boolean(st[status]), `over ${paint} it becomes a ${reaction}: who it holds is ${status}`, `${JSON.stringify(s.last)}, ${JSON.stringify(st)}`);
+      }
+      await reset();
+      await run('(async () => { __a.elements.cover(0, 22, 0, -1); await __a.step(50); })()');
+      await throwIt('cyclone', 0, 12);
+      await step(170, false);
+      s = await tempest();
+      check(Boolean(s.last?.grounded) && s.columns.length === 0, 'a raised wall ends it', JSON.stringify(s));
+      // Steam.
+      await reset();
+      await run(`(async () => { __a.elements.paint('solar', 0, 22, 3); await __a.step(12); __a.elements.paint('tide', 0, 22, 3.2); await __a.step(30); })()`);
+      const cloud = await run<{ here: { steam: number } }>('__a.elements.surfaces(0, 22)');
+      await throwIt('cyclone', 0, 12);
+      await step(150);
+      const gone = await run<{ here: { steam: number } }>('__a.elements.surfaces(0, 22)');
+      check(cloud.here.steam > 0.5 && gone.here.steam === 0, 'it carries steam away', `steam ${cloud.here.steam} → ${gone.here.steam}`);
+
+      // Arrows, through a standing Updraft; then the hero and an enemy in one.
+      await reset(false);
+      const archer = await foe('archer', 0, 16);
+      await step(10, false);
+      const hp0 = (await game()).player.hp;
+      await throwIt('updraft', 0, 24);
+      await step(50, false);
+      for (let i = 0; i < 2; i++) {
+        await run(`__a.hollow.force(${archer}, 'windup')`);
+        await step(75);
+        if (i === 0) await shot('updraft-arrow');
+      }
+      s = await tempest();
+      const hp1 = (await game()).player.hp;
+      check((s.last?.count ?? 0) >= 1 && hp1 >= hp0, `Updraft takes ${s.last?.count} arrow(s) out of the air, the hero is unhurt`, `${JSON.stringify(s.last)}, hero ${hp0} → ${hp1}`);
+      await reset();
+      const thrown = await spawn('striker', 0.5, 22);
+      await throwIt('updraft', 0, 22);
+      let top = 0;
+      for (let i = 0; i < 20; i++) {
+        await step(6);
+        top = Math.max(top, (await enemyAt(thrown))?.y ?? 0);
+        if (i === 9) await shot('updraft');
+      }
+      const floor = await run<number>('__a.terrain.heightAt(0, 22)');
+      await step(80);
+      const down = (await enemyAt(thrown))?.y ?? 9;
+      s = await tempest();
+      check(top - floor > 2.6 && down - floor < 0.3 && (s.last?.hits ?? 0) >= 2, `a Striker goes up ${(top - floor).toFixed(1)} m, is dropped and hurt by the fall`, `top ${(top - floor).toFixed(2)}, down ${(down - floor).toFixed(2)}, ${JSON.stringify(s.last)}`);
+      await reset();
+      await throwIt('updraft', 0, 30);
+      await step(170);
+      const y1 = (await game()).player.pos.y - floor;
+      await step(300, false);
+      const y2 = (await game()).player.pos.y - floor;
+      check(y1 > 7 && Math.abs(y2) < 0.2, `at the hero's own feet it carries them ${y1.toFixed(1)} m up, and lets them down after`, `${y1.toFixed(2)} → ${y2.toFixed(2)}`);
+    }
+
+    if (want('wildfire')) {
+      // The grass round the floor: the hero on it, looking along it.
+      const meadow = (): Promise<unknown> => run(`(async () => { __a.teleport(-16, 54); __a.arts.face(Math.PI / 2); await __a.step(20); })()`);
+      await reset();
+      await throwIt('wildfire', 0, 20);
+      await step(200, false);
+      const bare = Math.max(0, ...(await tempest()).fires.map((f) => f.area));
+      await reset();
+      await meadow();
+      await spawn('sentinel', -8, 54);
+      await throwIt('wildfire', -8, 54);
+      await step(60);
+      const a0 = (await tempest()).fires[0]?.area ?? 0;
+      await step(240);
+      await shot('wildfire-spreads');
+      const s = await tempest();
+      const a1 = s.last?.count ?? 0;
+      check(bare <= 17 && a1 > a0 + 12 && s.last?.hits === 1, `Wildfire stays where it landed on the bare floor (${bare} m²), on grass it goes on by itself (${a0} → ${a1} m² in 4 s)`, `bare ${bare}, ${a0} → ${a1}, ${JSON.stringify(s.last)}`);
+      await step(60 * 14, false);
+      const over = await tempest();
+      check((over.last?.count ?? 999) <= 130 && over.fires.length === 0, `it ends by itself, after ${over.last?.count} m²`, JSON.stringify(over));
+      const reachOf = async (wind: string | null): Promise<number> => {
+        await reset();
+        await meadow();
+        await throwIt('wildfire', -9, 54);
+        await step(50);
+        if (wind) await throwIt(wind, 6, 54);
+        await step(130);
+        if (wind) await shot(`wildfire-${wind}`);
+        let far = -9;
+        for (let x = -8; x < 16; x++) if ((await run<{ here: { burning: number } }>(`__a.elements.surfaces(${x}, 54)`)).here.burning > 0.3) far = x;
+        return far;
+      };
+      const calm = await reachOf(null);
+      const blown = await reachOf('cyclone');
+      const orb = await reachOf('rasengan');
+      check(blown > calm + 4 && orb > calm + 1, `wind drives it: calm it reaches x ${calm}, before a Cyclone ${blown}, after a Rasengan ${orb}`, `calm ${calm}, cyclone ${blown}, rasengan ${orb}`);
+      await reset();
+      await meadow();
+      await run(`(async () => { for (let z = 48; z < 61; z += 1.5) __a.elements.paint('tide', -4, z, 1.8); await __a.step(10); })()`);
+      await throwIt('wildfire', -9, 54);
+      await step(300, false);
+      let past = 0;
+      for (let x = -1; x < 6; x++) if ((await run<{ here: { burning: number } }>(`__a.elements.surfaces(${x}, 54)`)).here.burning > 0.3) past++;
+      check(past === 0, 'a strip of wet ground stops it', `${past} m burn past the water`);
     }
 
     /* ---- 5. Skill against skill ---------------------------------------------- */

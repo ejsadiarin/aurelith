@@ -89,7 +89,7 @@ export const TEMPEST = {
     /** A burning metre tries to pass it on this often (s), this many times. */
     every: 0.4,
     tries: 5,
-    calm: 0.34,
+    calm: 0.13,
     /** Wind: how long a gust drives it (s). */
     gust: 3,
   },

@@ -24,6 +24,9 @@ const REACTION_COLOR: Readonly<Record<ReactionId, number>> = {
   firestorm: 0xff8a2e,
   waterspout: 0x2f9fd8,
   shock: 0xffe24a,
+  electrify: 0xffe24a,
+  splinter: 0xdcebff,
+  gather: 0x9fe3b4,
 };
 
 const BURSTS = 40;

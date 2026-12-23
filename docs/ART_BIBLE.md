@@ -46,6 +46,18 @@ overrides anything older in this file that disagrees.
 7. **Retire** as default ingredients: flat concentric rings, rune discs, hemispherical domes, straight glow bars. Allowed
    only where the art is about that shape.
 
+### Magic guards may glow (owner, 2026-12-23, #104)
+The one exception to "matter, not light": a defence made of magic is **made of light**, and it should look it. It covers Rune Mirror, the
+hexagon barriers, Tower Guard's aura and sign, and the flash of a Parry. Attacks keep the rules above.
+- **White hexagons** for barriers: thin bright outlines, little fill, the caster always visible through them. They light cell by cell, burn white
+  where they are struck while the flare runs through the neighbours, and end as drifting outlines and motes. Never chips, dust, wood or stone,
+  in look or in sound (glass and bells).
+- **Our own sign**, the Hollow Sun: a ring left open at the top like the Crownless Arch, nine rays, the three Halo Stones about an empty middle.
+  No cross and no real order's emblem.
+- **Colour says what it is:** white-blue is a barrier, gold a blade's or shield's guard, and an element tints its own. Saturated colour first,
+  white only at the hottest line, so it still reads in full sun.
+- What touches the ground (feet, the thing struck) is still matter: dust, water, ice.
+
 ### Materials
 | Element | Body | Trace |
 | --- | --- | --- |

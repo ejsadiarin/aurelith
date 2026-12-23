@@ -39,11 +39,18 @@ import { InputGuards } from './KeyboardCapture';
 import { clampPitch, wheelNotches, zoomDistance } from './cameraRig';
 import { LAYER } from '../physics/Physics';
 
+/** #103: two clicks on one Hollow within this are a double click (ms). */
+const DOUBLE_CLICK_MS = 350;
+
 /**
  * Keyboard/pointer/wheel intents, targeting, aim markers, ripples and click-to-move.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 export class InputController extends SkillShots {
+  /** #103: the last left click on a Hollow, waiting to become a double click. */
+  private enemyClickId = -1;
+  private enemyClickAt = 0;
+
   /** Where the cursor was last looked up from, and its ray. */
   private readonly aimedFrom = new THREE.Vector3(Infinity, 0, 0);
   private readonly aimedAlong = new THREE.Vector3();
@@ -294,9 +301,10 @@ export class InputController extends SkillShots {
         return;
       }
       if (event.button === 1) {
-        // Middle mouse: lock on / off (#15).
+        // Middle mouse: lock on / off (#15), or move the lock to the Hollow under it (#103).
         event.preventDefault();
-        this.lockToggle();
+        updatePointer(event);
+        this.lockClick(this.pickEnemy() ?? this.pickEnemyNearScreen(event.clientX, event.clientY));
         return;
       }
       if (event.button !== 0) return;
@@ -323,12 +331,10 @@ export class InputController extends SkillShots {
       const enemy =
         this.pickEnemy() ?? this.pickEnemyNearScreen(event.clientX, event.clientY);
       if (enemy) {
-        // Mark, show the reach ring, and strike or walk into reach (#31).
-        this.selectEnemy(enemy);
-        this.startAttack({ enemy });
-        this.fireHint('mark', 'The Hollow is marked. You close in and strike. WASD or a ground click breaks off.', 3600);
+        this.clickEnemy(enemy, event.timeStamp);
         return;
       }
+      this.enemyClickId = -1;
       const ground = this.groundAtPointer();
       if (!ground) return;
       const breakable = this.world.pickDestructible(ground.x, ground.z, 1.15);
@@ -407,7 +413,7 @@ export class InputController extends SkillShots {
     const wheel = (event: WheelEvent): void => {
       if (this.ui.hasOpenPanel()) return;
       event.preventDefault();
-      // #68: zoom, locked on or not (Tab cycles targets). Each notch is a ratio, so steps are fine close up.
+      // #68: zoom, locked on or not. Each notch is a ratio, so steps are fine close up.
       this.cameraDistanceTarget = zoomDistance(this.cameraDistanceTarget, wheelNotches(event.deltaY, event.deltaMode));
       this.cameraInputTimer = 0;
       this.pointerDirty = true;
@@ -462,6 +468,26 @@ export class InputController extends SkillShots {
       canvas.removeEventListener('wheel', wheel);
       canvas.removeEventListener('contextmenu', contextmenu);
     });
+  }
+
+  /**
+   * #103 (#70): one click marks a Hollow (its name and health show) and nothing
+   * moves; a double click locks on, closes in and keeps attacking.
+   */
+  private clickEnemy(enemy: Enemy, at: number): void {
+    const double = enemy.id === this.enemyClickId && at - this.enemyClickAt <= DOUBLE_CLICK_MS;
+    this.enemyClickId = double ? -1 : enemy.id;
+    this.enemyClickAt = at;
+    if (double) {
+      this.setLock(enemy);
+      this.startAttack({ enemy });
+      return;
+    }
+    // A lock owns the mark.
+    if (this.lockTarget?.alive) return;
+    this.selectEnemy(enemy);
+    this.markFacingOff = true;
+    this.fireHint('mark', 'The Hollow is marked. Double-click it to lock on, close in and strike.', 3600);
   }
 
   protected createAimMarker(): { group: THREE.Group; ring: THREE.Mesh } {
@@ -541,14 +567,6 @@ export class InputController extends SkillShots {
     this.updatePointerAim();
     this.updateChase(dt);
     this.updateSkillShot(dt);
-  }
-
-  /** #69: the cursor as it is now, however long the mouse has been still. */
-  protected override refreshPointerAim(): void {
-    if (!this.pointerInside) return;
-    this.pointerDirty = true;
-    this.lastAimSample = -Infinity;
-    this.updatePointerAim();
   }
 
   protected updatePointerAim(): void {

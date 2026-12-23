@@ -8,8 +8,9 @@ import { SPELLS } from '../game/content';
 import type { Enemy } from '../game/Enemies';
 import { slotActionFor } from '../game/loadout';
 import type { SpellId } from '../game/types';
-import { mirrorRaise, mirrorStrike, mirrorWake, parryRaise, parryStrike, towerBlock, towerBreak, towerRaise } from '../visuals/vfx/arts/guardArts';
-import { BladeArts } from './BladeArts';
+import { EDGE_LIGHT, mirrorLand, mirrorRaise, mirrorStrike, parryRaise, parryStrike, TowerLight } from '../visuals/vfx/arts/guardArts';
+import type { EdgeElement } from '../combat/elements/table';
+import { EdgeArts } from './EdgeArts';
 import { keyLabel } from './bindings';
 import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
 import type { VerbsSnapshot } from './ActionVerbs';
@@ -21,7 +22,7 @@ import type { VerbsSnapshot } from './ActionVerbs';
  * Numbers and rules: `combat/guards`.
  */
 
-interface Guard {
+export interface Guard {
   id: GuardSkillId;
   /** When it went up (hero time). */
   at: number;
@@ -38,24 +39,34 @@ interface Returned {
   plate: number;
   target: Enemy | null;
   shot: Shot | null;
-  wake: number;
   t: number;
   readonly pos: THREE.Vector3;
   readonly to: THREE.Vector3;
 }
 
+/** How far before the feet a parry's blade passes over the ground (m). */
+const PARRY_REACH = 2.2;
+
 const _a = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 
-export class GuardArts extends BladeArts {
-  private guard: Guard | null = null;
-  private readonly returned: Returned[] = Array.from({ length: 6 }, () => ({ live: false, plate: -1, target: null, shot: null, wake: 0, t: 0, pos: new THREE.Vector3(), to: new THREE.Vector3() }));
+export class GuardArts extends EdgeArts {
+  protected guard: Guard | null = null;
+  /** #104: Rune Mirror's pane (−1: none), Tower Guard's light, and what a parry's blade went through. */
+  private pane = -1;
+  private towerLight: TowerLight | null = null;
+  private parryEdge: EdgeElement | null = null;
+  private readonly returned: Returned[] = Array.from({ length: 6 }, () => ({ live: false, plate: -1, target: null, shot: null, t: 0, pos: new THREE.Vector3(), to: new THREE.Vector3() }));
   private lastGuardStyle: string | null = null;
+  /** Where the pane was last rungAt (y = 0: not yet). */
+  private readonly rungAt = new THREE.Vector3();
   private readonly tally = { parried: 0, missed: 0, turned: 0, returned: 0, blocked: 0, perfect: 0, broken: 0, through: 0 };
 
   // ---- casting ---------------------------------------------------------------
 
   protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
+    // #83: no guard without the spear in hand.
+    if (isGuardSkill(spell) && this.emptyHanded()) return;
     const guard = this.guard;
     if (!isGuardSkill(spell)) {
       if (guard) {
@@ -124,30 +135,41 @@ export class GuardArts extends BladeArts {
     if (id === 'parry') {
       this.lastGuardStyle = 'shield';
       this.mage.perform(PARRY_STYLE.anim);
-      this.vfx.parryGuard(p, _dir);
-      parryRaise(this.vfx.matter, p.x, p.y, p.z, yaw);
+      this.parryEdge = this.elements.takeUp(p.x, p.z, p.x + _dir.x * PARRY_REACH, p.z + _dir.z * PARRY_REACH);
+      parryRaise(this.vfx, p, yaw, this.parryEdge);
       this.fireHint('parry', 'Parry. Meet the blow as it lands: too early and you stand open.', 4600);
     } else if (id === 'mirror') {
       this.lastGuardStyle = 'mirror';
       this.mage.perform('parry_ward');
-      this.vfx.runes.raise(p, yaw, GUARDS.mirror.window);
-      mirrorRaise(this.vfx.matter, p.x, p.y, p.z, yaw);
+      this.dropPane();
+      this.rungAt.set(0, 0, 0);
+      this.pane = mirrorRaise(this.vfx, p, yaw);
       this.fireHint('mirror', 'Rune Mirror. Raise it as a shot arrives and it goes back.', 4600);
     } else {
       this.lastGuardStyle = 'tower';
       this.moveTarget = null;
       this.mage.perform('tower');
-      towerRaise(this.vfx.matter, p.x, p.y, p.z, yaw);
+      (this.towerLight ??= new TowerLight(this.vfx)).raise(p, yaw);
       this.audio.cue('tower_set', { at: p });
       this.fireHint('tower', 'Tower Guard. Hold the key. Your back is open.', 4600);
     }
   }
 
-  private lowerGuard(): void {
+  /** The pane goes out into light, wherever it was last rungAt. */
+  private dropPane(): void {
+    if (this.pane < 0) return;
+    if (this.vfx.hex.standing(this.pane)) this.audio.cue('mirror_break', { at: this.playerPos });
+    this.vfx.hex.end(this.pane, this.rungAt.y > 0 ? this.rungAt : null);
+    this.pane = -1;
+  }
+
+  protected lowerGuard(broken = false): void {
     const guard = this.guard;
     if (!guard) return;
     this.guard = null;
+    if (guard.id === 'mirror') this.dropPane();
     if (guard.id === 'tower') {
+      this.towerLight?.end(this.playerPos, this.playerFacing, broken);
       // The cooldown runs from when the shield comes down.
       this.pilgrim?.startCooldown('tower', GUARDS.tower.cooldown);
       if (this.mage.action.id === 'tower') this.mage.abortActions();
@@ -170,11 +192,11 @@ export class GuardArts extends BladeArts {
   private updateGuard(dt: number): void {
     this.tellParryMoved(dt);
     this.updateReturned(dt);
-    this.vfx.runes.follow(this.playerPos);
+    if (this.pane >= 0) this.vfx.hex.place(this.pane, this.playerPos);
     const guard = this.guard;
     if (!guard) return;
     if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') {
-      this.guard = null;
+      this.lowerGuard();
       return;
     }
     const since = this.elapsed - guard.at;
@@ -188,7 +210,7 @@ export class GuardArts extends BladeArts {
       }
       if (phase === 'done') this.guard = null;
     } else if (guard.id === 'mirror') {
-      if (!mirrorUp(since)) this.guard = null;
+      if (!mirrorUp(since)) this.lowerGuard();
     } else {
       // Knocked down: the shield is gone. A flinch from behind only hides the pose.
       if (this.mage.rootLocked || this.flight.active || !this.shieldWorn) {
@@ -203,6 +225,7 @@ export class GuardArts extends BladeArts {
       }
       if (this.mage.action.id !== 'tower') this.mage.perform('tower');
       this.combatTimer = Math.max(this.combatTimer, 2);
+      this.towerLight?.update(dt, this.playerPos, this.playerFacing, (x, z) => this.world.heightAt(x, z));
     }
   }
 
@@ -212,7 +235,7 @@ export class GuardArts extends BladeArts {
     const guard = this.guard;
     if (guard && this.pilgrim && this.mode === 'playing') {
       const since = this.elapsed - guard.at;
-      // A shot's archer; the blow itself came from where it struck.
+      // A shot's archer; the blow itself came from where it rungAt.
       const shooter = this.enemies.shooter;
       if (guard.id === 'parry' && !guard.missed && parryPhase(since) === 'window') {
         this.parryTurn(source, attacker);
@@ -269,10 +292,16 @@ export class GuardArts extends BladeArts {
     pilgrim.invuln = Math.max(pilgrim.invuln, 0.3);
     const dir = this.toward(attacker?.pos ?? source);
     this.breakAttacker(attacker, dir);
+    if (attacker?.alive && this.parryEdge) {
+      // #104: what the blade went through takes hold of whoever rungAt it.
+      this.elements.edge = this.parryEdge;
+      this.elements.onHit(attacker, 1, 'parry', 'light');
+      this.elements.edge = null;
+    }
     this.playerFacing = Math.atan2(dir.x, dir.z);
     this.mage.setFacing(this.playerFacing, true);
-    this.vfx.parryBreak(this.playerPos, dir, PARRY_STYLE.spark);
-    parryStrike(this.vfx.matter, this.playerPos.x, this.playerPos.y, this.playerPos.z, this.playerFacing);
+    this.vfx.parryBreak(this.playerPos, dir, this.parryEdge ? EDGE_LIGHT[this.parryEdge].mid : PARRY_STYLE.spark);
+    parryStrike(this.vfx, this.playerPos, this.playerFacing, this.parryEdge);
     this.audio.parry(PARRY_STYLE.cue);
     this.shake(PARRY_STYLE.shake, 0.32);
     this.shove(dir.x, dir.z, PARRY_STYLE.move, 0.16);
@@ -288,9 +317,10 @@ export class GuardArts extends BladeArts {
     this.answered(guard);
     this.pilgrim!.invuln = Math.max(this.pilgrim!.invuln, 0.12);
     this.playerFacing = yaw;
-    this.vfx.runes.strike(yaw);
-    mirrorStrike(this.vfx.matter, p.x + dir.x * 0.85, p.y + 1.15, p.z + dir.z * 0.85, yaw);
-    this.audio.cue('parry:arcane', { at: p });
+    this.vfx.hex.place(this.pane, p, yaw);
+    this.rungAt.set(p.x + dir.x * 0.95, p.y + 1.2, p.z + dir.z * 0.95);
+    mirrorStrike(this.vfx, this.pane, this.rungAt.x, this.rungAt.y, this.rungAt.z, yaw);
+    this.audio.cue('mirror_ring', { at: p });
     this.shake(0.14, 0.2);
     if (shooter?.alive) {
       this.sendBack(shooter, _a.set(p.x + dir.x * 0.9, p.y + 1.15, p.z + dir.z * 0.9));
@@ -309,16 +339,15 @@ export class GuardArts extends BladeArts {
     r.target = target;
     r.pos.copy(from);
     r.to.set(target.pos.x, target.pos.y + target.model.height * 0.6, target.pos.z);
-    r.wake = 0;
     r.t = 0;
-    r.plate = this.vfx.runes.takeShot();
-    this.vfx.runes.placeShot(r.plate, from);
+    r.plate = this.vfx.hex.takeShot();
+    this.vfx.hex.placeShot(r.plate, from);
     r.shot = this.elements.follow('mirror', from, 0.3);
   }
 
   private endReturned(r: Returned): void {
     r.live = false;
-    this.vfx.runes.endShot(r.plate);
+    this.vfx.hex.endShot(r.plate);
     this.elements.end(r.shot);
     r.shot = null;
     r.target = null;
@@ -333,12 +362,7 @@ export class GuardArts extends BladeArts {
       const left = r.pos.distanceTo(r.to);
       const step = GUARDS.mirror.speed * dt;
       r.pos.lerp(r.to, left > 0 ? Math.min(1, step / left) : 1);
-      this.vfx.runes.placeShot(r.plate, r.pos);
-      r.wake -= dt;
-      if (r.wake <= 0) {
-        r.wake = 0.03;
-        mirrorWake(this.vfx.matter, r.pos.x, r.pos.y, r.pos.z);
-      }
+      this.vfx.hex.placeShot(r.plate, r.pos);
       // A wall stops it; so does running out of time.
       if (!this.elements.carry(r.shot, r.pos) || r.t > 2 || !this.pilgrim) {
         this.endReturned(r);
@@ -351,8 +375,8 @@ export class GuardArts extends BladeArts {
         if (target.alive) this.enemies.react(target, _dir.copy(r.to).sub(this.playerPos).setY(0).normalize(), GUARDS.mirror.push, 0, GUARDS.mirror.stagger);
         this.tally.returned++;
       }
-      mirrorStrike(this.vfx.matter, r.pos.x, r.pos.y, r.pos.z, this.playerFacing + Math.PI);
-      this.audio.cue('tower_block', { at: r.pos, gain: 0.7 });
+      mirrorLand(this.vfx, r.pos);
+      this.audio.cue('mirror_ring', { at: r.pos, gain: 0.7 });
       this.endReturned(r);
     }
   }
@@ -370,14 +394,14 @@ export class GuardArts extends BladeArts {
     }
     if (blow.kind === 'break') {
       this.tally.broken++;
-      towerBreak(this.vfx.matter, p.x, p.y, p.z, yaw);
       this.audio.cue('tower_block', { at: p });
-      this.lowerGuard();
+      this.audio.cue('mirror_break', { at: p, gain: 0.8 });
+      this.lowerGuard(true);
       this.showPlayerStatus('GUARD BROKEN');
       return false;
     }
     const perfect = blow.kind === 'perfect';
-    towerBlock(this.vfx.matter, p.x, p.y, p.z, yaw, heavy, perfect);
+    this.towerLight?.strike(p, yaw, heavy, perfect);
     this.audio.cue('tower_block', { at: p, gain: heavy || perfect ? 1.2 : 0.85 });
     if (perfect) {
       this.tally.perfect++;
@@ -411,7 +435,9 @@ export class GuardArts extends BladeArts {
     super.resetBladeArts();
     this.guard = null;
     for (const r of this.returned) if (r.live) this.endReturned(r);
-    this.vfx.runes.clear();
+    this.pane = -1;
+    this.towerLight?.drop();
+    this.vfx.clearGuardLight();
   }
 
   /** Parry and the raised shield hold the hero to them; the pane does not. */
@@ -463,7 +489,7 @@ export class GuardArts extends BladeArts {
     if (!this.committed) super.jump();
   }
 
-  protected override beginCharge(spell: Parameters<BladeArts['beginCharge']>[0]): void {
+  protected override beginCharge(spell: Parameters<EdgeArts['beginCharge']>[0]): void {
     if (this.guard?.id === 'parry') return;
     this.lowerGuard();
     super.beginCharge(spell);

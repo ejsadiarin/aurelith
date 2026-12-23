@@ -56,10 +56,14 @@ interface Stats {
 }
 
 /** #83 blade skills: where the dummy stands for each, and the blow the two answers are given. */
-const BLADE_ARTS: Record<string, { at: number; blow?: number }> = {
+const BLADE_ARTS: Record<string, { at: number; blow?: number; /** A Sentinel is too heavy for Undertow to pull. */ on?: string }> = {
   flashcut: { at: 7 }, stillwater: { at: 2.6, blow: 0.15 }, petal: { at: 6 }, reed: { at: 2.8 }, shieldrush: { at: 5 }, oath: { at: 2.6, blow: 0.1 }, sunder: { at: 7 },
   // #101: two of magic, two of the blades.
   upheaval: { at: 8 }, boulder: { at: 9 }, faultline: { at: 7 }, stonebreaker: { at: 2.6 },
+  // #83, #101: the other blades' (Crescendo with no tempo built, Eclipse Edge with nothing swallowed: their floor).
+  undertow: { at: 7, on: 'striker' }, icicle: { at: 4.6 }, skybolt: { at: 9 }, heron: { at: 6 }, windshear: { at: 7 }, thunderstep: { at: 5 }, crescendo: { at: 2.6 }, sunfall: { at: 7 }, eclipsecut: { at: 3.4 }, winteredge: { at: 3 },
+  // #101: Storm Cloud is weighed on someone who runs. Updraft is control, and lets a Sentinel fall once.
+  chainbolt: { at: 9 }, stormcloud: { at: 9, on: 'runner' }, cyclone: { at: 9 }, updraft: { at: 9 }, wildfire: { at: 9 },
 };
 const NEW_ARTS = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'] as const;
 
@@ -464,7 +468,7 @@ async function main(): Promise<void> {
         const P = await enter('mage');
         const blade = BLADE_ARTS[id];
         const dummy = { x: P.x, z: P.z - (blade?.at ?? 9) };
-        await debug(page, `(__a.training.spawn('sentinel', ${dummy.x}, ${dummy.z}), __a.training.resetStats())`);
+        await debug(page, `(__a.training.spawn('${blade?.on ?? 'sentinel'}', ${dummy.x}, ${dummy.z}), __a.training.resetStats())`);
         await step(4);
         await wield(page, id);
         const power = await debug<number>(page, '__a.builds.state().spellPower');

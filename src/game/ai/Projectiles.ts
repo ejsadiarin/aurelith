@@ -113,12 +113,23 @@ export class HollowProjectiles {
   update(dt: number, hero: THREE.Vector3, heroAlive: boolean, groundAt: (x: number, z: number) => number, hit: (damage: number, at: THREE.Vector3, owner: number) => void, elements: ElementSystem | null = null): void {
     for (const a of this.arrows) {
       if (!a.active) continue;
-      a.life -= dt;
-      a.mesh.position.addScaledVector(a.vel, dt);
+      // #104: a veil slows it.
+      const pace = a.shot?.pace ?? 1;
+      a.life -= dt * pace;
+      a.mesh.position.addScaledVector(a.vel, dt * pace);
       if (a.shot && elements && !elements.carry(a.shot, a.mesh.position)) {
         // Stopped by a wall, or met in the air last frame.
         this.stop(a, elements);
         continue;
+      }
+      if (a.shot?.turned) {
+        // #104: the wind has it now.
+        const speed = a.vel.length();
+        _d.copy(a.shot.turned).normalize();
+        a.vel.copy(_d).multiplyScalar(speed);
+        a.mesh.quaternion.setFromUnitVectors(_up, _d);
+        a.life = 0.7;
+        a.shot.turned = null;
       }
       const p = a.mesh.position;
       const dx = p.x - hero.x;

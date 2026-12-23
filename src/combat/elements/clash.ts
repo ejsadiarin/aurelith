@@ -113,6 +113,9 @@ export interface Shot {
   speed: number;
   length: number;
   travelled: number;
+  /** #104: share of its speed left by a veil it went through, and where a wind turned it (its owner steers it there once). */
+  pace: number;
+  turned: { x: number; y: number; z: number } | null;
   /** Flies by itself (`launch`) instead of being moved by its owner (`follow`). */
   driven: boolean;
 }
@@ -231,6 +234,8 @@ export class ClashField {
       speed: 0,
       length: 0,
       travelled: 0,
+      pace: 1,
+      turned: null,
       driven,
     };
     this.shots.push(shot);

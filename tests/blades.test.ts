@@ -48,8 +48,8 @@ describe('blade skills (#83): who may use them', () => {
     expect(defaultLoadout('katana').slice(0, 4)).toEqual([...KATANA]);
     expect(defaultLoadout('longsword').slice(0, 3)).toEqual(['shieldrush', 'oath', 'sunder']);
     expect(defaultLoadout('longsword')[7]).toBe('rally');
-    expect(SKILL_ARTS.slice(-15)).toEqual(['bastion', ...KATANA, 'shieldrush', 'oath', 'sunder', 'parry', 'mirror', 'tower', 'upheaval', 'boulder', 'faultline', 'stonebreaker']);
-    expect(BUFF_ARTS[BUFF_ARTS.length - 1]).toBe('rally');
+    expect(SKILL_ARTS.slice(SKILL_ARTS.indexOf('bastion'), SKILL_ARTS.indexOf('stonebreaker') + 1)).toEqual(['bastion', ...KATANA, 'shieldrush', 'oath', 'sunder', 'parry', 'mirror', 'tower', 'upheaval', 'boulder', 'faultline', 'stonebreaker']);
+    expect(BUFF_ARTS).toContain('rally');
     for (const art of ALL) {
       expect(CUES[art], art).toBeTruthy();
       if (art !== 'reed') expect(AIM_SHAPES[art as AimSpell], art).toBeTruthy();

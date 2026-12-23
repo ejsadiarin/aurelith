@@ -6,7 +6,7 @@
  *    angle stays while walking and click-to-moving;
  *  - the wheel zooms 16 m → 0.9 m, eased, finer close up; at the face the head
  *    fills about half the frame, unclipped;
- *  - locked on, the wheel still zooms and Tab cycles;
+ *  - locked on, the wheel still zooms;
  *  - from a close-up, a lock, an attack or a cast eases back and returns;
  *  - circling the slab, a house and a tree: never under the ground or behind a wall.
  *
@@ -172,7 +172,7 @@ async function lock(page: Page): Promise<void> {
   await wheel(page, -4);
   await step(page, 90);
   const lockId = (): Promise<number | null> => debug<number | null>(page, '__a.verbs.state().lock');
-  await page.keyboard.press('Tab');
+  await debug(page, '__a.verbs.lock()');
   await step(page, 30);
   const first = await lockId();
   const before = await cam(page);
@@ -180,10 +180,7 @@ async function lock(page: Page): Promise<void> {
   await step(page, 30);
   const after = await cam(page);
   check(first !== null && (await lockId()) === first && after.chosen < before.chosen - 1, `locked on, the wheel zooms (${before.chosen.toFixed(1)} → ${after.chosen.toFixed(1)} m) and keeps the target`);
-  await page.keyboard.press('Tab');
-  await step(page, 5);
-  check((await lockId()) !== first, 'Tab cycles the target');
-  await page.mouse.click(640, 360, { button: 'middle' });
+  await debug(page, '__a.verbs.unlock()');
   await wheel(page, -20);
   await step(page, 150);
 
@@ -200,8 +197,8 @@ async function lock(page: Page): Promise<void> {
   };
   await eased(
     'lock-on',
-    () => page.keyboard.press('Tab'),
-    () => page.mouse.click(640, 360, { button: 'middle' }),
+    () => debug(page, '__a.verbs.lock()'),
+    () => debug(page, '__a.verbs.unlock()'),
   );
   await eased('basic attack', () => debug(page, '__a.verbs.press()'));
   await eased(

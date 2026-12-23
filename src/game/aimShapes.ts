@@ -7,8 +7,10 @@
  * are the `width` arguments of the hit queries.
  */
 import { BLADES } from '../combat/blades';
+import { FAMILIES } from '../combat/families';
 import { STONE } from '../combat/stone';
 import { TEMPEST } from '../combat/tempest';
+import { WARDS } from '../combat/wards';
 import type { SpellId } from './types';
 
 /** Arts that aim. Cleave keeps its draw gesture, Reed Storm its held key (#83); the basic attack is click-driven. */
@@ -72,6 +74,8 @@ export const SKILL_RANGE = {
   cyclone: { short: TEMPEST.cyclone.range, charged: TEMPEST.cyclone.range },
   updraft: { short: TEMPEST.updraft.range, charged: TEMPEST.updraft.range },
   wildfire: { short: TEMPEST.wildfire.range, charged: TEMPEST.wildfire.range },
+  lattice: { short: 12, charged: 12 },
+  veil: { short: 12, charged: 12 },
 } as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
 
 /** The range sentence appended to an art's description. */
@@ -185,6 +189,25 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   cyclone: { shape: { kind: 'line', length: TEMPEST.cyclone.range, halfWidth: TEMPEST.cyclone.core, fixed: true }, color: 0xc9f0e6 },
   updraft: { shape: { kind: 'circle', radius: TEMPEST.updraft.radius, range: TEMPEST.updraft.range }, color: 0xc9f0e6 },
   wildfire: { shape: { kind: 'circle', radius: TEMPEST.wildfire.radius, range: TEMPEST.wildfire.range }, color: 0xffb060 },
+  // #83, #101: the spear.
+  undertow: { shape: { kind: 'line', length: FAMILIES.undertow.length, halfWidth: FAMILIES.undertow.halfWidth, fixed: true }, color: 0x7fd4ea },
+  icicle: { shape: { kind: 'line', length: FAMILIES.icicle.reach, halfWidth: FAMILIES.icicle.halfWidth, fixed: true }, color: 0xbfe6ff },
+  skybolt: { shape: { kind: 'arrow', min: 3, max: FAMILIES.skybolt.range, halfWidth: 0.35, blastRadius: FAMILIES.skybolt.radius }, color: 0xbfe9ff },
+  heron: { shape: { kind: 'circle', radius: 1.8, range: FAMILIES.heron.range }, color: 0xe8edf2 },
+  windshear: { shape: { kind: 'line', length: FAMILIES.windshear.length, halfWidth: FAMILIES.windshear.halfWidth, fixed: true }, color: 0xbfe9cf },
+  emberbrand: { shape: { kind: 'self', radius: 2 }, color: 0xff9a4a },
+  thunderstep: { shape: { kind: 'arrow', min: FAMILIES.thunderstep.length, max: FAMILIES.thunderstep.length, halfWidth: FAMILIES.thunderstep.halfWidth }, color: 0xbfe9ff },
+  crescendo: { shape: { kind: 'self', radius: FAMILIES.crescendo.range }, color: 0xe8edf2 },
+  sunfall: { shape: { kind: 'circle', radius: FAMILIES.sunfall.radius, range: FAMILIES.sunfall.range }, color: 0xffb35a },
+  eclipsecut: { shape: { kind: 'line', length: FAMILIES.eclipsecut.length, halfWidth: FAMILIES.eclipsecut.halfWidth, fixed: true }, color: 0x9a6bd8 },
+  noon: { shape: { kind: 'self', radius: 2.2 }, color: 0xffd27a },
+  winteredge: { shape: { kind: 'line', length: FAMILIES.winteredge.range, halfWidth: 2.2, fixed: true }, color: 0xbfe6ff },
+  // #104.
+  lattice: { shape: { kind: 'wall', width: WARDS.lattice.width, min: 2.2, range: SKILL_RANGE.lattice.short, halfWidth: 0.3 }, color: 0xdcebff },
+  cloister: { shape: { kind: 'self', radius: WARDS.cloister.radius }, color: 0xdcebff },
+  veil: { shape: { kind: 'wall', width: WARDS.veil.width, min: 2.2, range: SKILL_RANGE.veil.short, halfWidth: 0.5 }, color: 0x5fd0ff },
+  rime: { shape: { kind: 'self', radius: WARDS.rime.ground }, color: 0xa8e4ff },
+  galewheel: { shape: { kind: 'self', radius: WARDS.galewheel.radius }, color: 0x9affd0 },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {
@@ -371,8 +394,9 @@ export const WALL_WIDTH_MAX = 16;
  * Bastion's wall for an aimed point, or along a line dragged from (ax, az) to
  * (bx, bz). The preview and the cast both read this.
  */
-export function wallPlan(heroX: number, heroZ: number, pointX: number, pointZ: number, line: { ax: number; az: number; bx: number; bz: number } | null, out: WallPlan): WallPlan {
-  const shape = AIM_SHAPES.bastion.shape as Extract<AimShape, { kind: 'wall' }>;
+export function wallPlan(heroX: number, heroZ: number, pointX: number, pointZ: number, line: { ax: number; az: number; bx: number; bz: number } | null, out: WallPlan, spell: AimSpell = 'bastion'): WallPlan {
+  const own = AIM_SHAPES[spell].shape;
+  const shape = (own.kind === 'wall' ? own : AIM_SHAPES.bastion.shape) as Extract<AimShape, { kind: 'wall' }>;
   if (line) {
     const lx = line.bx - line.ax;
     const lz = line.bz - line.az;

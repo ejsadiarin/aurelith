@@ -25,9 +25,9 @@ import { STONE } from '../combat/stone';
  * layer runs what follows, one skill at a time. Numbers and rules: `combat/blades`.
  */
 
-type Phase = 'tell' | 'move' | 'hold' | 'end';
+export type Phase = 'tell' | 'move' | 'hold' | 'end';
 
-interface Running {
+export interface Running {
   id: BladeSkillId;
   phase: Phase;
   /** Seconds in this phase. */
@@ -60,7 +60,10 @@ const _dir = new THREE.Vector3();
 const _steel = new THREE.Vector3();
 const _land = { x: 0, z: 0 };
 
-const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>(['flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'faultline', 'stonebreaker']);
+const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
+  'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'faultline', 'stonebreaker',
+  'undertow', 'icicle', 'skybolt', 'heron', 'windshear', 'emberbrand', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'noon', 'winteredge',
+]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
 export class BladeArts extends TempestArts {
@@ -70,21 +73,21 @@ export class BladeArts extends TempestArts {
   private readonly flurry = new ReedFlurry();
   /** Harness: Reed Storm from a debug cast is held this long. */
   protected reedHeld = 0;
-  private readonly from = new THREE.Vector3();
-  private readonly spot = new THREE.Vector3();
-  private carried: Enemy | null = null;
+  protected readonly from = new THREE.Vector3();
+  protected readonly spot = new THREE.Vector3();
+  protected carried: Enemy | null = null;
   /** What the running skill's steel came through (#100). */
-  private edge: EdgeElement | null = null;
-  private beat = 0;
-  private stalled = 0;
-  private emit = 0;
+  protected edge: EdgeElement | null = null;
+  protected beat = 0;
+  protected stalled = 0;
+  protected emit = 0;
   /** Enemies the running charge or split has already struck. */
-  private readonly struck = new Set<number>();
+  protected readonly struck = new Set<number>();
   private split: { t: number; done: number; yaw: number; x: number; z: number; shot: Shot | null } | null = null;
   private rallyTimer = 0;
   private readonly queued: { spell: BladeSkillId | null; left: number; aimed: boolean; at: THREE.Vector3 } = { spell: null, left: 0, aimed: false, at: new THREE.Vector3() };
-  private lastBlade: BladeRecord | null = null;
-  private pressedAt = 0;
+  protected lastBlade: BladeRecord | null = null;
+  protected pressedAt = 0;
 
   protected override initBase(container: HTMLElement, options: GameOptions = {}): void {
     super.initBase(container, options);
@@ -116,13 +119,18 @@ export class BladeArts extends TempestArts {
       this.queueSkill(spell);
       return;
     }
-    const aim = this.getAimTarget(spell, spell === 'petal' ? BLADES.petal.range : 22).clone();
+    const aim = this.getAimTarget(spell, this.skillRange(spell)).clone();
     const before = pilgrim.cooldowns[spell];
     super.castSpell(spell);
     if (!(before <= 0 && pilgrim.cooldowns[spell] > 0)) return; // refused (cost, lock, tide…)
     this.stopChase('cast');
     this.moveTarget = null;
     this.startBlade(spell, aim);
+  }
+
+  /** How far from the hero an aimed point may lie (m). */
+  protected skillRange(spell: BladeSkillId): number {
+    return spell === 'petal' ? BLADES.petal.range : 22;
   }
 
   /** Pressed a moment early: it comes out as soon as the hero is free, where it was aimed. */
@@ -187,23 +195,34 @@ export class BladeArts extends TempestArts {
     else if (id === 'reed') {
       this.flurry.start();
       this.mage.perform('reed_a');
-    }
+    } else this.beginSkill(id, aim);
   }
 
-  private hilt(out: THREE.Vector3): THREE.Vector3 {
+  /** The skills of `FamilyArts` (#83, #101), built on this layer: the press, and every step while one runs. */
+  protected beginSkill(id: BladeSkillId, aim: THREE.Vector3): void {
+    void id;
+    void aim;
+  }
+
+  protected updateSkill(b: Running, dt: number): void {
+    void b;
+    void dt;
+  }
+
+  protected hilt(out: THREE.Vector3): THREE.Vector3 {
     const tip = this.mage.rig?.tip;
     return tip?.parent ? tip.parent.getWorldPosition(out) : out.copy(this.playerPos).setY(this.playerPos.y + 1);
   }
 
   // ---- shared -------------------------------------------------------------------
 
-  private phase(phase: Phase): void {
+  protected phase(phase: Phase): void {
     if (!this.blade) return;
     this.blade.phase = phase;
     this.blade.t = 0;
   }
 
-  private cutDown(enemy: Enemy, power: number, weight: HitWeight, id: BladeSkillId): void {
+  protected cutDown(enemy: Enemy, power: number, weight: HitWeight, id: BladeSkillId): void {
     if (!enemy.alive || !this.pilgrim) return;
     const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power);
     this.elements.edge = this.edge;
@@ -214,7 +233,7 @@ export class BladeArts extends TempestArts {
   }
 
   /** #100: fire, water or ice on the ground between here and `from` goes with the blade. */
-  private takeUp(from: THREE.Vector3): void {
+  protected takeUp(from: THREE.Vector3): void {
     this.edge = this.elements.takeUp(from.x, from.z, this.playerPos.x, this.playerPos.z);
   }
 
@@ -225,14 +244,14 @@ export class BladeArts extends TempestArts {
   }
 
   /** The blow meets walls, ice and shots `ahead` metres in front. */
-  private strikeCover(id: BladeSkillId, yaw: number, ahead: number, radius: number): void {
+  protected strikeCover(id: BladeSkillId, yaw: number, ahead: number, radius: number): void {
     const p = this.playerPos;
     this.elements.edge = this.edge;
     this.elements.steel(id, _steel.set(p.x + Math.sin(yaw) * ahead, p.y, p.z + Math.cos(yaw) * ahead), radius);
     this.elements.edge = null;
   }
 
-  private blow(power: number): void {
+  protected blow(power: number): void {
     const last = this.lastBlade;
     if (!last) return;
     if (last.blowAt < 0) last.blowAt = this.elapsed - this.pressedAt;
@@ -240,7 +259,7 @@ export class BladeArts extends TempestArts {
   }
 
   /** Straight ahead at one speed; walls stop it. */
-  private rush(length: number, seconds: number, yaw: number): void {
+  protected rush(length: number, seconds: number, yaw: number): void {
     const p = this.playerPos;
     const x = THREE.MathUtils.clamp(p.x + Math.sin(yaw) * length, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
     const z = THREE.MathUtils.clamp(p.z + Math.cos(yaw) * length, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
@@ -249,7 +268,7 @@ export class BladeArts extends TempestArts {
   }
 
   /** Loose timber and stone along a cut or a charge; the ground is left alone. */
-  private clip(at: THREE.Vector3, radius: number, power: number): void {
+  protected clip(at: THREE.Vector3, radius: number, power: number): void {
     this.world.damageDestruction(at, radius, (this.pilgrim?.stats.spellPower ?? 0) * power, { heavy: true, color: 0xdfe9f2, craterRadius: 0, spare: this.footing() });
   }
 
@@ -279,10 +298,11 @@ export class BladeArts extends TempestArts {
       case 'faultline': this.updateFaultline(b); break;
       case 'stonebreaker': this.updateStonebreaker(b); break;
       case 'rally': break;
+      default: this.updateSkill(b, dt);
     }
   }
 
-  private endBlade(): void {
+  protected endBlade(): void {
     this.still.lower();
     this.oath.lower();
     this.blade = null;

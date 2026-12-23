@@ -87,12 +87,16 @@ export interface AurelithDebugApi {
   readonly arts: ReturnType<Game['debugArts']>;
   /** #83: blade skills: the one running, how the last went, and test blows. */
   readonly blades: ReturnType<Game['debugBlades']>;
+  /** #83, #101: the other blades' skills: the thrown spear, ice spikes standing. */
+  readonly families: ReturnType<Game['debugFamilies']>;
   /** #101: the Stone set: the last cast, rocks in the air. */
   readonly stone: ReturnType<Game['debugStone']>;
   /** #101: Storm, Gale and Solar magic: the last cast, clouds, columns, fires. */
   readonly tempest: ReturnType<Game['debugTempest']>;
   /** #97: guard skills. */
   readonly guards: ReturnType<Game['debugGuards']>;
+  /** #104: the defences standing, what they met, and a test blow on a barrier. */
+  readonly wards: ReturnType<Game['debugWards']>;
   /** Anime Arts II (#26): `state()` (resonance, cut-in, sanctum, requiem, clash, control arts), `fill()`, `set(id)`, `cast()`, `skip()`, `eclipse(id)`, `press()`. */
   readonly ultimate: ReturnType<Game['debugUltimate']>;
   /** Audio (#17): `state()` (voices, peak dB, bus log, samples), `cues()`, `cue(id, part, at)`, `side(x, y, z)`. */
@@ -183,11 +187,17 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     get blades() {
       return game.debugBlades();
     },
+    get families() {
+      return game.debugFamilies();
+    },
     get stone() {
       return game.debugStone();
     },
     get tempest() {
       return game.debugTempest();
+    },
+    get wards() {
+      return game.debugWards();
     },
     get guards() {
       return game.debugGuards();

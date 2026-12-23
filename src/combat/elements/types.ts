@@ -31,9 +31,12 @@ export const STATUS_IDS: readonly StatusId[] = ['burning', 'soaked', 'chilled', 
  * - erase: void swallowed a surface
  * - firestorm / waterspout: a column of wind took up the fire or the water it crossed (#101)
  * - shock: lightning went into a pool and through all of it (#101)
+ * - electrify: lightning stays in a barrier or a veil and jumps to whoever touches it (#104)
+ * - splinter: stone broke a barrier of light
+ * - gather: a wind took up the fire, water or ice it passed over, and carries it
  */
-export type ReactionId = 'steam' | 'freeze' | 'shatter' | 'conduct' | 'discharge' | 'spread' | 'melt' | 'disperse' | 'smother' | 'erase' | 'firestorm' | 'waterspout' | 'shock';
-export const REACTION_IDS: readonly ReactionId[] = ['steam', 'freeze', 'shatter', 'conduct', 'discharge', 'spread', 'melt', 'disperse', 'smother', 'erase', 'firestorm', 'waterspout', 'shock'];
+export type ReactionId = 'steam' | 'freeze' | 'shatter' | 'conduct' | 'discharge' | 'spread' | 'melt' | 'disperse' | 'smother' | 'erase' | 'electrify' | 'splinter' | 'gather' | 'firestorm' | 'waterspout' | 'shock';
+export const REACTION_IDS: readonly ReactionId[] = ['steam', 'freeze', 'shatter', 'conduct', 'discharge', 'spread', 'melt', 'disperse', 'smother', 'erase', 'electrify', 'splinter', 'gather', 'firestorm', 'waterspout', 'shock'];
 
 /**
  * - burst: equals met, both are gone

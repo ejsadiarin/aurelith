@@ -20,7 +20,8 @@ import type { AimPath } from '../visuals/AimPreview';
 import { PATH_POINTS, copyShotPath, createShotPath, isTravelSpell, pathEnd, pathHalfWidth, type TravelSpell } from '../game/aimPath';
 import { LAYER } from '../physics/Physics';
 import { COVER } from '../combat/elements/CoverField';
-import { GuardArts } from './GuardArts';
+import { WARDS, wallFace } from '../combat/wards';
+import { WardArts } from './WardArts';
 
 
 interface AimingState {
@@ -61,7 +62,7 @@ function xyz(path: { end: string; length: number }, points: THREE.Vector3[]): { 
  * Charge arts keep hold-to-charge and their preview grows with the charge.
  * Settings → Controls → Cast mode → Quick cast restores cast-on-press.
  */
-export class SkillShots extends GuardArts {
+export class SkillShots extends WardArts {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
   private readonly aimInput: AimInput = {
@@ -242,7 +243,7 @@ export class SkillShots extends GuardArts {
     let path: AimPath | null = null;
     let lineY = Number.NaN;
     if (isTravelSpell(spell)) path = this.flightStrip(spell, aim, ratio, charging);
-    else if (spell === 'bastion') {
+    else if (spell === 'bastion' || spell === 'lattice' || spell === 'veil') {
       // The strip lies where the stone will stand.
       path = this.wallPath(aim, aiming);
       aim.kind = 'line';
@@ -288,8 +289,10 @@ export class SkillShots extends GuardArts {
 
   /** #77: Bastion's curve on the ground (`bastionArc`'s parabola). */
   private wallPath(aim: AimResult, aiming: AimingState): AimPath {
-    const plan = wallPlan(this.playerPos.x, this.playerPos.z, aim.pointX, aim.pointZ, this.dragLine(aiming), _wall);
-    const bow = (COVER.stone.bow * plan.width) / COVER.stone.width;
+    const plan = wallPlan(this.playerPos.x, this.playerPos.z, aim.pointX, aim.pointZ, this.dragLine(aiming), _wall, aiming.spell);
+    // #104: the barriers and the veil have a curve of their own.
+    const ward = aiming.spell === 'lattice' || aiming.spell === 'veil' ? WARDS[aiming.spell] : null;
+    const bow = ward ? -wallFace(ward.width / 2, ward.bend) : (COVER.stone.bow * plan.width) / COVER.stone.width;
     const path = this.aimPath;
     const xyz = path.xyz;
     let length = 0;

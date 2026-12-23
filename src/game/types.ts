@@ -58,7 +58,26 @@ export type SpellId =
   | 'stormcloud'
   | 'cyclone'
   | 'updraft'
-  | 'wildfire';
+  | 'wildfire'
+  // #83, #101: the spear's.
+  | 'undertow'
+  | 'icicle'
+  | 'skybolt'
+  | 'heron'
+  | 'windshear'
+  | 'emberbrand'
+  | 'thunderstep'
+  | 'crescendo'
+  | 'sunfall'
+  | 'eclipsecut'
+  | 'noon'
+  | 'winteredge'
+  // #104: defences.
+  | 'lattice'
+  | 'cloister'
+  | 'veil'
+  | 'rime'
+  | 'galewheel';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -97,7 +116,10 @@ export type SkillId =
   | 'stormcloud'
   | 'cyclone'
   | 'updraft'
-  | 'wildfire';
+  | 'wildfire'
+  | 'lattice'
+  | 'cloister'
+  | 'veil';
 
 export interface Item {
   id: string;

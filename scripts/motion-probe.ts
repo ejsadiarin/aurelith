@@ -191,7 +191,33 @@ const steady = (id: string, keys: string[]): Case => ({
 
 const FAMILIES = WEAPON_FAMILIES;
 
+/** #83, #101: the skills' own poses, one after another as they are used, back to the stance each time. */
+const SKILLS: Partial<Record<WeaponFamily, Array<Array<keyof typeof ACTION_ANIMS>>>> = {
+  spear: [['undertow', 'undertow_haul'], ['icicle'], ['skybolt'], ['skybolt_catch']],
+  twinblades: [['windshear'], ['emberbrand'], ['thunderstep'], ['crescendo', 'crescendo_l', 'crescendo_r', 'crescendo_last'], ['overbalanced']],
+  greataxe: [['eclipsecut'], ['noon']],
+  katana: [['eclipsecut_k'], ['winteredge']],
+};
+const skills = (family: WeaponFamily): Case => ({
+  id: `skills-${family}`,
+  classId: CLASS_OF[family],
+  run: async (t) => {
+    await arm(t, family);
+    await t.settle(0.4);
+    await t.begin();
+    for (const chain of SKILLS[family]!) {
+      for (const [i, id] of chain.entries()) {
+        await t.js(`__a.motion.perform('${id}')`);
+        const anim = ACTION_ANIMS[id];
+        const last = i === chain.length - 1;
+        await t.steps(last ? anim.windup + anim.active + anim.recovery + 0.4 : id.startsWith('crescendo') ? 0.13 + anim.windup - 0.06 : 0.44);
+      }
+    }
+  },
+});
+
 const CASES: Case[] = [
+  ...(Object.keys(SKILLS) as WeaponFamily[]).map(skills),
   steady('jog', ['KeyW']),
   steady('sprint', ['ShiftLeft', 'KeyW']),
   {
@@ -465,6 +491,11 @@ const LIMITS: Record<string, Partial<typeof LIMIT>> = {
   'kata-greataxe': { body: 14 },
   'attack-spear': { body: 14 },
   'kata-spear': { body: 14 },
+  // The arms are thrown into a skill's wind-up as in the first blade skills (Sunder 24, Oath's Answer 78 by this measure).
+  'skills-spear': { body: 60 },
+  'skills-twinblades': { body: 70 },
+  'skills-greataxe': { body: 60 },
+  'skills-katana': { body: 60 },
 };
 /** Degrees the locked hero may look past its target, on average. */
 const FACING = 10;

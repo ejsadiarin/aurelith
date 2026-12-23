@@ -66,8 +66,8 @@ export interface ActionAnim {
    * chains from the held pose instead of from idle.
    */
   tail?: { seconds: number; clip?: string; from?: number; to: number };
-  /** A full body turn about the hips toward the travel (backflip, aerial). */
-  flip?: { from: number; to: number; hop: number };
+  /** A full body turn about the hips toward the travel (backflip, aerial). `turns` 0 only takes the feet off the ground; `tilt` (radians) tips the body forward at the top of it. */
+  flip?: { from: number; to: number; hop: number; turns?: number; tilt?: number };
 }
 
 /** Pose modifiers of an action at one moment. */
@@ -202,7 +202,7 @@ export function poseAt(spec: ActionAnim, t: number): ActionPosture {
   let hop = 0;
   if (spec.flip) {
     const u = Math.min(1, Math.max(0, (t - spec.flip.from) / (spec.flip.to - spec.flip.from)));
-    turn = u * u * (3 - 2 * u) * Math.PI * 2;
+    turn = u * u * (3 - 2 * u) * Math.PI * 2 * (spec.flip.turns ?? 1) + Math.sin(Math.PI * u) * (spec.flip.tilt ?? 0);
     hop = 4 * u * (1 - u) * spec.flip.hop;
   }
   const speed = spec.speed ?? 1;

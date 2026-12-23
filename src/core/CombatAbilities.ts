@@ -157,13 +157,14 @@ export class CombatAbilities extends ElementalCombat {
         target.pos.y + target.model.height * (cls.basicKind === 'arrow' ? 0.62 : 0.55),
         target.pos.z,
       );
-      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : family === 'staff' ? 1 : 0.8);
+      const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+      const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
+      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : family === 'staff' ? 1 : 0.8, shot);
       this.audio.cast('bolt');
       const rolled = this.rollDamage(rawDamage, 0);
-      const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
       this.strikeQueue.push({
         source: 'basic',
-        shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
+        shot,
         timer: flight,
         kind: 'single',
         center: to.clone(),
@@ -220,31 +221,27 @@ export class CombatAbilities extends ElementalCombat {
     return null;
   }
 
-  /** #69: look the cursor up again before using it. */
-  protected refreshPointerAim(): void {}
-
   /**
-   * #69: a basic attack towards the cursor, enemy or not. Nothing is selected:
-   * the swing or the shot strikes whatever it really touches.
+   * #69, #103: a basic attack at nothing marked: the way the hero faces, without
+   * turning and whatever the cursor does. Nothing is selected: the swing or the
+   * shot strikes whatever it really touches.
    */
   protected freeAttack(): boolean {
     const pilgrim = this.pilgrim;
     if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.cooldowns.bolt > 0) return false;
-    this.refreshPointerAim();
     const cls = pilgrim.heroClass;
     const rawDamage = pilgrim.stats.attackPower * cls.basicDamage;
     const snap = this.freeAimSnap();
     const at: PathPoint = { x: 0, y: 0, z: 0 };
-    const pointed = snap !== null || this.cursorPoint(at);
-    if (snap) this.shotAim(snap, at);
-    else if (!pointed) {
+    if (snap) {
+      this.shotAim(snap, at);
+      this.playerFacing = Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z);
+    } else {
       at.x = this.playerPos.x + Math.sin(this.playerFacing) * cls.basicRange;
       at.z = this.playerPos.z + Math.cos(this.playerFacing) * cls.basicRange;
-      at.y = this.playerPos.y + 1.2;
+      // Chest height over the ground ahead, so a shot follows a slope.
+      at.y = (this.airborne ? this.playerPos.y : this.world.heightAt(at.x, at.z)) + 1.2;
     }
-    const dx = at.x - this.playerPos.x;
-    const dz = at.z - this.playerPos.z;
-    if (Math.hypot(dx, dz) > 0.3) this.playerFacing = Math.atan2(dx, dz);
     this.markFacingOff = true;
     pilgrim.startCooldown('bolt', cls.basicCooldown);
     this.ui.pulseSpell('bolt');
@@ -274,13 +271,14 @@ export class CombatAbilities extends ElementalCombat {
     const met = firstAlongShot(this.enemies.all, from, dir, length);
     if (met) length = met.distance;
     const to = from.clone().addScaledVector(dir, length);
-    this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : size);
+    const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+    const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
+    this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : size, shot);
     this.audio.cast('bolt');
     const rolled = met ? this.rollDamage(rawDamage, 0) : { damage: rawDamage, crit: false };
-    const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
     this.strikeQueue.push({
       source: 'basic',
-      shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
+      shot,
       timer: flight,
       kind: 'single',
       center: to,
@@ -400,13 +398,14 @@ export class CombatAbilities extends ElementalCombat {
         this.mage.root.updateMatrixWorld(true);
         const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
         const to = new THREE.Vector3(target.x, groundY + target.height * 0.52, target.z);
-        this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1);
+        const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+        const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
+        this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1, shot);
         this.audio.cast('bolt');
         const rolled = this.rollDamage(rawDamage);
-        const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
         this.strikeQueue.push({
           source: 'basic',
-          shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
+          shot,
           timer: flight,
           kind: 'single',
           center: to,

@@ -28,4 +28,8 @@ export const REACTIONS: Readonly<Record<ReactionId, ReactionEntry>> = {
   firestorm: { callout: 'FIRE STORM', cue: 'reaction:firestorm', rest: 1 },
   waterspout: { callout: 'WATERSPOUT', cue: 'reaction:waterspout', rest: 1 },
   shock: { callout: 'SHOCK', cue: 'reaction:shock', rest: 0.3 },
+  // #104: what the standing defences make of the elements.
+  electrify: { callout: 'ELECTRIFIED', cue: 'reaction:electrify', rest: 0.4 },
+  splinter: { callout: 'SPLINTERED', cue: 'reaction:splinter', rest: 0.25 },
+  gather: { callout: 'SWEPT UP', cue: 'reaction:gather', rest: 0.5 },
 };

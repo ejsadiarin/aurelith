@@ -69,7 +69,7 @@ const REELS: Record<string, Scene[]> = {
     { id: 'void', caption: 'Void swallows fire and steam alike', setup: `__a.elements.paint('solar', 0, 23, 3); __a.elements.paint('solar', 0, 15, 3); __a.step(20); __a.elements.paint('tide', 0, 15, 3.4)`, beats: [[1, cast('purple', 2)]], seconds: 3.8, cam: wide },
     { id: 'wall', caption: 'Bastion · a raised wall stops an archer’s bolts', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 17)`, beats: [[0.3, '__a.elements.cover(0, 25, 0, -1)'], [1, "__a.hollow.force(globalThis.__archer, 'windup')"], [3, "__a.hollow.force(globalThis.__archer, 'windup')"]], seconds: 5, cam: side },
     { id: 'wallbreak', caption: 'Strong skills smash the wall apart', setup: `__a.elements.cover(0, 23, 0, -1); __a.step(40)`, beats: [[0.6, cast('rasengan', 18, 1)], [2.4, cast('purple', 10)]], seconds: 5, cam: side },
-    { id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 15.5); __a.step(10)`, beats: [[0.2, "__a.hollow.force(globalThis.__archer, 'windup')"]], when: [['__a.hollow.fx().arrows > 0', "__a.cast('bolt')"]], seconds: 3, cam: [[8, 3, 28], [0, 1.4, 23.5]] },
+    { id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `__a.builds.armoury('weapon:staff'); globalThis.__archer = __a.spawnEnemy('archer', 0, 19); __a.step(10)`, beats: [[0.2, 0.57], [2.4, 0.6], [4.6, 0.63]].flatMap(([t, lead]): Array<[number, string]> => [[t, "__a.hollow.force(globalThis.__archer, 'windup')"], [t + lead, "__a.cast('bolt')"]]), seconds: 6.4, cam: [[8.4, 2.8, 27.6], [0, 1.3, 25.4]] },
   ],
   aim: [],
   animation: [
@@ -118,15 +118,26 @@ for (const [where, cam, before] of [['ground', ground, ''], ['air', high, takeWi
 const wear = (...keys: string[]): string => keys.map((k) => `__a.builds.armoury('${k}')`).join('; ');
 const bolts = [0.4, 0.95, 1.5, 2.05].map((t): [number, string] => [t, "__a.cast('bolt')"]);
 
-// #69: V is the basic attack. Cooldowns on: the weapon keeps its own speed.
+// #69, #103: V is the basic attack. Cooldowns on: the weapon keeps its own speed. A drawn cursor shows where the mouse is.
 const own = `__a.training.toggle('noCooldowns', false); __a.verbs.unlock()`;
 const v = `${key('KeyV', true)}; ${key('KeyV', false)}`;
-const tapAt = (t: number, x: number, z: number): [number, string] => [t, `__a.aim.cursor(${x}, ${z}); ${v}`];
+/** Put the (drawn) mouse on a world point `y` m over the ground. */
+const hover = (x: number, z: number, y = 1.1): string => `{ const at = __a.aim.project(${x}, __a.terrain.heightAt(${x}, ${z}) + ${y}, ${z}); if (at) { __a.aim.cursor(${x}, ${z}); globalThis.__cursor = { ...at, note: '', left: 0 }; document.querySelector('canvas').dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: at.clientX, clientY: at.clientY, bubbles: true })); } }`;
+/** A click there: 0 left, 1 middle; `times` 2 is a double click. */
+const clickOn = (button: number, note: string, times = 1): string => `{ const c = globalThis.__cursor; const canvas = document.querySelector('canvas'); for (let i = 0; i < ${times}; i++) for (const type of ['pointerdown', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type, { button: ${button}, pointerId: 1, clientX: c.clientX, clientY: c.clientY, bubbles: true })); c.note = '${note}'; c.left = 24; }`;
+const click = (t: number, x: number, z: number, button: number, note: string, times = 1): Array<[number, string]> => [
+  [t, hover(x, z)],
+  [t + 0.35, clickOn(button, note, times)],
+];
+const HIGH_BEHIND: [[number, number, number], [number, number, number]] = [[0, 8, 40], [0, 0.6, 24]];
 REELS.attack = [
-  { id: 'air', caption: 'V: attack towards the cursor, enemy or not', setup: `${own}; ${wear('weapon:longsword')}`, beats: [tapAt(0.4, 4, 27), tapAt(1.2, -4, 27), tapAt(2, -3, 34), tapAt(2.8, 3, 34)], seconds: 3.8, cam: [[0, 5.5, 39], [0, 0.8, 29]] },
-  { id: 'unmarked', caption: 'V at an enemy under the cursor: it is hit, nothing is selected', setup: `${own}; ${wear('weapon:katana')}; ${dummies([2.5, 27.5])}`, beats: [tapAt(0.5, 2.5, 27.5), tapAt(1.2, 2.5, 27.5), tapAt(1.9, 2.5, 27.5)], seconds: 3, cam: [[-5, 3.5, 34], [1.5, 1, 28]] },
-  { id: 'run', caption: 'Locked (Tab) and out of reach: V runs in and keeps attacking', setup: `${own}; ${wear('weapon:longsword')}; globalThis.__far = __a.training.spawn('sentinel', 0, 16)[0]`, beats: [[0.4, '__a.verbs.lock(globalThis.__far)'], [1.1, v]], seconds: 5, cam: [[13, 6, 27], [0, 1, 22]] },
-  { id: 'hold', caption: 'Hold V: the staff fires as fast as it can, towards the cursor', setup: `${own}; ${wear('weapon:staff')}; ${dummies([0, 21])}`, beats: [[0.4, `__a.aim.cursor(0, 21); ${key('KeyV', true)}`], [3.4, `__a.aim.cursor(5, 20)`], [4.6, key('KeyV', false)]], seconds: 5.4, cam: [[9, 5, 35], [0, 1.2, 25]] },
+  { id: 'facing', caption: 'V strikes the way the hero faces · the mouse is behind, and nothing turns', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([0, 27.4], [0, 33])}`, beats: [[0.2, hover(0, 33)], [0.9, v], [1.6, v], [2.3, v]], seconds: 3.4, cam: [[8, 4, 33], [0, 0.9, 30]] },
+  { id: 'turn', caption: 'Turn with A or D and V follows the body, not the mouse', setup: `${own}; ${wear('weapon:katana')}; ${dummies([-3.4, 30])}`, beats: [[0.2, hover(5, 27)], [0.5, v], [1.2, key('KeyA', true)], [1.45, key('KeyA', false)], [2.2, v], [2.8, v], [3.4, v]], seconds: 4.4, cam: [[0, 6, 38], [-1, 0.8, 29]] },
+  { id: 'spam', caption: 'Spam V · the weapon sets the pace', setup: `${own}; ${wear('weapon:katana')}; ${dummies([0, 27.6])}`, beats: Array.from({ length: 16 }, (_, i): [number, string] => [0.4 + i * 0.16, v]), seconds: 3.8, cam: [[5, 2.6, 31], [0, 1, 28.6]] },
+  { id: 'hold', caption: 'Hold V with no lock · one blow, then only your reach', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([0, 22])}`, beats: [[0.5, key('KeyV', true)], [3, key('KeyV', false)]], seconds: 3.8, cam: [[0, 10, 39], [0, 0, 27]] },
+  { id: 'hold-staff', caption: 'Hold V, staff · a far longer reach, and green when something is inside it', setup: `${own}; ${wear('weapon:staff')}; ${dummies([0, 21])}`, beats: [[0.5, key('KeyV', true)], [3, key('KeyV', false)]], seconds: 3.6, cam: [[0, 22, 50], [0, 0, 26]] },
+  { id: 'middle', caption: 'Middle click locks · hold V chases · another switches · ground lets go', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([-4, 20], [4, 20])}`, beats: [...click(0.3, -4, 20, 1, 'middle click'), [1.5, key('KeyV', true)], ...click(4, 4, 20, 1, 'middle click'), [3.8, key('KeyV', false)], [4.9, v], ...click(6.6, -7, 26, 1, 'middle click')], seconds: 7.8, cam: HIGH_BEHIND },
+  { id: 'double', caption: 'One click only marks · double click locks, runs in and keeps attacking', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([3, 18])}`, beats: [...click(0.3, 3, 18, 0, 'click'), ...click(1.9, 3, 18, 0, 'double click', 2), [5.6, key('KeyS', true)], [6.2, key('KeyS', false)]], seconds: 6.8, cam: HIGH_BEHIND },
 ];
 
 // #86: one scene per weapon family's basic attack, pressed at its own rhythm.
@@ -295,6 +306,74 @@ REELS.stone = [
   { id: 'breaker-ridge', caption: 'Faultline’s ridge is stone for Stonebreaker too', setup: `${greataxe}; ${strikers([0, 18.6])}; ${stoneCast('faultline', 18)}; await __a.step(100); ${longsword}; await __a.step(40)`, beats: [[0.5, stoneCast('stonebreaker', 18)]], seconds: 3, cam: [[8.6, 3.6, 31], [0, 1, 24.5]] },
 ];
 
+// #83, #101: the spear, twin longswords, greataxe and the elemental blade skills: each alone, close enough to judge the body, then with what it meets.
+const spear = wear('weapon:spear', 'robe:medium:none');
+const twins = wear('weapon:twinblades', 'robe:light:none');
+const famCast = (id: string, z: number, x = 0): string => `__a.cast('${id}', { target: { x: ${x}, z: ${z} } })`;
+REELS.families = [
+  { id: 'undertow', caption: 'Undertow · a stream finds them and hauls them onto the point', setup: `${calm}; ${spear}; ${strikers([0, 21.4])}`, beats: [[0.5, famCast('undertow', 18)]], seconds: 2.8, cam: [[6.2, 2.4, 30.2], [0, 1, 26.6]] },
+  { id: 'undertow-fire', caption: 'Undertow through fire · steam; the burning one is put out', setup: `${calm}; ${spear}; ${strikers([0, 21.4])}; __a.elements.paint('solar', 0, 23.4, 2.4)`, beats: [[0.9, famCast('undertow', 18)]], seconds: 3.4, cam: [[7.4, 3, 30], [0, 1, 25.2]] },
+  { id: 'undertow-ice', caption: 'Undertow, then Icicle · what is soaked freezes', setup: `${calm}; ${spear}; ${strikers([0, 22])}`, beats: [[0.4, famCast('undertow', 18)], [1.9, famCast('icicle', 18)]], seconds: 4, cam: [[6.2, 2.4, 29.8], [0, 1, 26.6]] },
+  { id: 'icicle', caption: 'Icicle · driven into the ground, the ice runs out and stands', setup: `${calm}; ${spear}; ${strikers([0.2, 25.6])}`, beats: [[0.5, famCast('icicle', 18)]], seconds: 2.8, cam: [[5.2, 2.2, 30.4], [0, 1, 27.4]] },
+  { id: 'icicle-cover', caption: 'The spike stops arrows · fire turns it to water', setup: `${calm}; ${spear}; ${famCast('icicle', 18)}; await __a.step(70); globalThis.__archer = __a.spawnEnemy('archer', 0, 17.5); __a.step(10)`, beats: [[0.3, "__a.hollow.force(globalThis.__archer, 'windup')"], [2.4, "__a.elements.paint('solar', 0.4, 25, 1.7)"]], seconds: 4.6, cam: [[7.4, 2.8, 30], [0, 1.1, 24.4]] },
+  { id: 'skybolt', caption: 'Skybolt · thrown, it sticks, then lightning finds it', setup: `${calm}; ${spear}; ${strikers([0, 20.6], [1.6, 19.8])}`, beats: [[0.5, famCast('skybolt', 20.6)]], seconds: 3.4, cam: [[7.6, 2.8, 32.4], [0, 1.4, 24.4]] },
+  { id: 'skybolt-body', caption: 'Skybolt · the throw and the catch, up close', setup: `${calm}; ${spear}`, beats: [[0.4, famCast('skybolt', 12)]], seconds: 2.8, cam: [[3.7, 1.7, 28.4], [0, 1.1, 29.8]] },
+  { id: 'skybolt-wet', caption: 'Skybolt into water · it reaches everyone standing in it', setup: `${calm}; ${spear}; ${strikers([0, 20], [3.2, 19.2], [-3, 19.4])}; __a.elements.paint('tide', 0, 19.6, 5)`, beats: [[0.5, famCast('skybolt', 20)]], seconds: 3.2, cam: [[8.4, 3.8, 30], [0, 1.2, 21.4]] },
+  { id: 'heron', caption: 'Heron Vault · over them, and back with the point', setup: `${calm}; ${spear}; ${strikers([0, 25.6])}`, beats: [[0.5, famCast('heron', 25.6)]], seconds: 2.9, cam: [[7, 2.2, 26.8], [0, 1.6, 25.6]] },
+  { id: 'heron-wall', caption: 'Heron Vault · a wall is no higher than you are', setup: `${calm}; ${spear}; ${strikers([0, 24.4])}; ${wallAt(26.6)}`, beats: [[0.6, famCast('heron', 24.4)]], seconds: 3, cam: [[10.5, 7.2, 27.5], [0, 1.6, 23.5]] },
+  { id: 'windshear', caption: 'Windshear · thrown open, two crossed edges fly on', setup: `${calm}; ${twins}; ${strikers([0, 23], [0.6, 18.4])}`, beats: [[0.5, famCast('windshear', 14)]], seconds: 2.6, cam: [[6, 2.3, 31], [0, 1.1, 26]] },
+  { id: 'windshear-fire', caption: 'Windshear through fire · it is fanned, and the blades burn on', setup: `${calm}; ${twins}; ${strikers([0, 18.6])}; __a.elements.paint('solar', 0, 24.4, 1.9)`, beats: [[0.8, famCast('windshear', 14)]], seconds: 3.2, cam: [[8.4, 3.2, 28.6], [0, 1, 22]] },
+  { id: 'emberbrand', caption: 'Emberbrand · fire struck down the steel, 8 s', setup: `${calm}; ${twins}; ${strikers([0, 27.2])}`, beats: [[0.5, famCast('emberbrand', 26)], [1.5, "__a.cast('bolt')"], [1.9, "__a.cast('bolt')"], [2.4, "__a.cast('bolt')"]], seconds: 3.6, cam: [[3.6, 1.9, 26.4], [0, 1.1, 29.2]] },
+  { id: 'emberbrand-out', caption: 'Water puts it out in a cloud of steam', setup: `${calm}; ${longsword}; __a.elements.paint('tide', 0, 25, 2.6); ${famCast('emberbrand', 26)}; await __a.step(50)`, beats: [[0.5, key('KeyW', true)], [1.7, key('KeyW', false)]], seconds: 3.2, cam: [[6, 2.6, 29], [0, 1, 26.6]] },
+  { id: 'thunderstep', caption: 'Thunderstep · a crackle, then gone', setup: `${calm}; ${twins}; ${strikers([0.3, 26], [-0.4, 23.6])}`, beats: [[0.5, famCast('thunderstep', 18)]], seconds: 2.4, cam: [[6.6, 2.4, 30.8], [0, 1, 26]] },
+  { id: 'thunderstep-wet', caption: 'Thunderstep from water · it runs 14 m and arcs between the wet', setup: `${calm}; ${katana}; ${strikers([0.3, 24.4], [2.8, 23.6], [-0.3, 19.4])}; __a.elements.paint('tide', 0, 27, 4.6)`, beats: [[0.6, famCast('thunderstep', 18)]], seconds: 2.8, cam: [[9, 3.6, 30.6], [0, 1, 23]] },
+  { id: 'thunderstep-wall', caption: 'Raised stone grounds it, and you with it', setup: `${calm}; ${twins}; ${wallAt(24.6)}`, beats: [[0.6, famCast('thunderstep', 18)]], seconds: 2.4, cam: [[5.4, 2.4, 29.8], [0, 1, 26]] },
+  { id: 'crescendo', caption: 'Crescendo · tempo built, then spent: the more, the longer', setup: `${calm}; ${twins}; ${dummies([0, 27.4])}`, beats: [...[0.3, 0.65, 1, 1.35, 1.7, 2.05, 2.4, 2.75, 3.1, 3.45].map((t): [number, string] => [t, "__a.cast('bolt')"]), [4, famCast('crescendo', 26)]], seconds: 6.3, cam: [[4.3, 2, 30.8], [0, 1, 28.4]] },
+  { id: 'crescendo-miss', caption: 'Crescendo at nobody · the rhythm breaks and you stand open', setup: `${calm}; ${twins}`, beats: [[0.4, famCast('crescendo', 26)]], seconds: 2, cam: [[4, 1.9, 27.4], [0, 1, 29.2]] },
+  { id: 'sunfall', caption: 'Sunfall · the landing is marked; over once behind the axe, down in fire', setup: `${calm}; ${greataxe}; ${strikers([0, 23.4], [2, 22.6])}`, beats: [[0.5, famCast('sunfall', 23.4)]], seconds: 3.4, cam: [[7.6, 2.8, 30], [0, 1.5, 26]] },
+  { id: 'sunfall-wet', caption: 'Sunfall into water · it goes up in steam', setup: `${calm}; ${greataxe}; ${strikers([0, 23.4])}; __a.elements.paint('tide', 0, 23.4, 4.4)`, beats: [[0.8, famCast('sunfall', 23.4)]], seconds: 3.4, cam: [[8.4, 3.2, 29.6], [0, 1.2, 25]] },
+  { id: 'eclipsecut', caption: 'Eclipse Edge · a wide cut of dark that goes on', setup: `${calm}; ${greataxe}; ${strikers([0.4, 26.6], [0, 21.4])}; __a.elements.paint('solar', 0, 23.6, 1.5)`, beats: [[0.5, famCast('eclipsecut', 18)]], seconds: 2.8, cam: [[5.8, 2.4, 31], [0, 1, 26.8]] },
+  { id: 'eclipsecut-shot', caption: 'Eclipse Edge · arrows go into it, and it cuts harder', setup: `${calm}; ${greataxe}; globalThis.__archer = __a.spawnEnemy('archer', 0, 19.5); __a.step(10)`, beats: [[0.3, "__a.hollow.force(globalThis.__archer, 'windup')"]], when: [["(__a.elements.state().shots.some((s) => s.team === 'hollow') ? (globalThis.__seen = (globalThis.__seen ?? 0) + 1) : 0) > 0", '0'], ["__a.elements.state().shots.some((s) => s.team === 'hollow') || (globalThis.__archerT = (globalThis.__archerT ?? 0) + 1) > 22", famCast('eclipsecut', 19)]], seconds: 2.8, cam: [[5.4, 2.2, 31.2], [0, 1.1, 27]] },
+  { id: 'eclipsecut-katana', caption: 'Eclipse Edge in the katana’s hands · quicker, lighter', setup: `${calm}; ${katana}; ${strikers([0.3, 26.6])}`, beats: [[0.5, famCast('eclipsecut', 18)]], seconds: 2.2, cam: [[4.8, 2, 30.8], [0, 1, 27.8]] },
+  { id: 'noon', caption: 'High Noon · heavier with every blow, then it burns out', setup: `${calm}; ${greataxe}; ${dummies([0, 26.6])}`, beats: [[0.4, famCast('noon', 26)], ...[1.8, 3.4, 5, 6.6, 8.2].map((t): [number, string] => [t, "__a.cast('bolt')"])], seconds: 11.8, cam: [[4.8, 2.2, 31], [0, 1.1, 28]] },
+  { id: 'winteredge', caption: 'Winter’s Edge · one draw; what is soaked freezes, what is dry is chilled', setup: `${calm}; ${katana}; globalThis.__w = __a.training.spawn('striker', 0.8, 26.4)[0]; ${strikers([-1.4, 26.8])}; __a.elements.status(globalThis.__w, 'soaked')`, beats: [[0.5, famCast('winteredge', 18)]], seconds: 2.8, cam: [[4.6, 2.1, 31], [0, 1, 27.9]] },
+  { id: 'winteredge-water', caption: 'Winter’s Edge over water · the pool freezes and stands up; then Flashcut shatters', setup: `${calm}; ${katana}; ${strikers([0, 25.6])}; __a.elements.paint('tide', 0, 26.4, 3.6)`, beats: [[0.8, famCast('winteredge', 18)], [2.3, famCast('flashcut', 18)]], seconds: 4.2, cam: [[7, 2.8, 30.6], [0, 1, 26]] },
+  { id: 'windshear-trees', caption: 'Windshear · trees are cut along both edges', setup: `${calm}; ${twins}; __a.training.prefab('trees')`, beats: [[0.5, famCast('windshear', 10)]], seconds: 3.4, cam: [[11, 4, 31], [0, 1.8, 20]] },
+];
+
+// #101: Storm, Gale and Solar magic, each alone and with what it meets.
+const staffIn = wear('weapon:staff');
+const paint = (element: string, x: number, z: number, r: number): string => `__a.elements.paint('${element}', ${x}, ${z}, ${r})`;
+const cold = "__a.training.toggle('freezeDummies', true)";
+const loose = "__a.training.toggle('freezeDummies', false)";
+/** On the grass round the floor, looking along it (+x). */
+const meadow = '__a.teleport(-16, 54); __a.arts.face(Math.PI / 2); await __a.step(20)';
+const wetRow = `for (let i = 0; i < 6; i++) __a.elements.paint('tide', -7 + i * 3, 21 - (i % 2), 3); await __a.step(20)`;
+REELS.storm = [
+  { id: 'chain', caption: 'Chain Lightning · leaps from one to the next, four on dry ground', setup: `${cold}; ${staffIn}; ${strikers([-5, 22], [0, 20.5], [4.6, 22.5], [9.4, 20.5], [14.5, 21])}`, beats: [[0.5, stoneCast('chainbolt', 22, -5)]], seconds: 2.4, cam: [[2, 5, 33], [2.6, 0.9, 21]] },
+  { id: 'chain-wet', caption: 'Chain Lightning on wet ground · further, more, and the whole pool shocks', setup: `${cold}; ${staffIn}; ${strikers([-7, 21], [-2.4, 18.6], [2.4, 21], [7.6, 19.6], [1, 24])}; ${wetRow}`, beats: [[0.6, stoneCast('chainbolt', 21, -7)]], seconds: 3, cam: [[3, 6.5, 33], [0.6, 0.3, 21]] },
+  { id: 'chain-wall', caption: 'How it is beaten · raised stone takes the bolt', setup: `${cold}; ${staffIn}; ${strikers([0, 19])}; ${wallAt(24)}`, beats: [[0.5, stoneCast('chainbolt', 19)]], seconds: 2, cam: [[8, 4, 33], [0, 1.3, 25]] },
+  { id: 'cloud', caption: 'Storm Cloud · gathers, then strikes whoever moves; the one who stands still is spared', setup: `${loose}; ${staffIn}; __a.training.spawn('runner', 0, 19.5); __a.training.spawn('sentinel', 3.4, 21.6)`, beats: [[0.5, stoneCast('stormcloud', 20)]], seconds: 6.4, cam: [[8.5, 2.6, 34.5], [0, 3.5, 20]] },
+  { id: 'cloud-pool', caption: 'Storm Cloud over water · every strike shocks the pool', setup: `${cold}; ${staffIn}; ${strikers([-2.6, 20], [2.8, 18.6])}; ${paint('tide', 0, 19.5, 4.6)}`, beats: [[0.4, stoneCast('stormcloud', 19.5)]], seconds: 4.4, cam: [[8.5, 4.4, 33], [0, 2.4, 19.5]] },
+  { id: 'cloud-spout', caption: 'Storm Cloud over a waterspout · it strikes the spout and all it holds', setup: `${cold}; ${staffIn}; ${strikers([1.4, 18.6], [-1.8, 17])}; ${paint('tide', 0, 23.4, 2.6)}`, beats: [[0.3, stoneCast('stormcloud', 17.5)], [1, stoneCast('cyclone', 12)]], seconds: 5, cam: [[10, 3.6, 31], [0, 3.2, 19]] },
+];
+REELS.gale = [
+  { id: 'cyclone', caption: 'Cyclone · a walking column of wind drags them in; over bare earth it is dust', setup: `${cold}; ${staffIn}; ${strikers([2.6, 23], [-2.4, 19.5])}`, beats: [[0.5, stoneCast('cyclone', 12)]], seconds: 5, cam: [[10.5, 3.4, 31.5], [0, 2.4, 20.5]] },
+  { id: 'cyclone-fire', caption: 'Cyclone + fire = fire storm', setup: `${cold}; ${staffIn}; ${strikers([1.8, 17.4], [-1.6, 15.6])}; ${paint('solar', 0, 23, 2.4)}`, beats: [[0.5, stoneCast('cyclone', 12)]], seconds: 5, cam: [[10.5, 3.4, 30], [0, 2.6, 19]] },
+  { id: 'cyclone-water', caption: 'Cyclone + water = waterspout: whoever it takes is soaked', setup: `${cold}; ${staffIn}; ${strikers([1.8, 17.4], [-1.6, 15.6])}; ${paint('tide', 0, 23, 2.8)}`, beats: [[0.5, stoneCast('cyclone', 12)]], seconds: 5, cam: [[10.5, 3.4, 30], [0, 2.6, 19]] },
+  { id: 'cyclone-both', caption: 'A fire storm walks into water · steam, and it is only wind again', setup: `${cold}; ${staffIn}; ${paint('solar', 0, 24.4, 1.8)}; ${paint('tide', 0, 17, 2.4)}`, beats: [[0.4, stoneCast('cyclone', 12)]], seconds: 4.6, cam: [[10.5, 3.6, 30.5], [0, 2.4, 20]] },
+  { id: 'cyclone-steam', caption: 'Cyclone carries steam away', setup: `${staffIn}; ${paint('solar', 0, 20, 3)}; __a.step(20); ${paint('tide', 0, 20, 3.4)}`, beats: [[0.9, stoneCast('cyclone', 12)]], seconds: 5, cam: [[10, 4.4, 32], [0, 2, 20.5]] },
+  { id: 'updraft', caption: 'Updraft · air rushes in, throws them up, lets them fall', setup: `${cold}; ${staffIn}; ${strikers([0.6, 22.6], [-1, 21.4])}`, beats: [[0.5, stoneCast('updraft', 22)]], seconds: 3.8, cam: [[8.5, 2.6, 31], [0, 2.8, 22]] },
+  { id: 'updraft-ride', caption: 'Updraft at your own feet · rise, jump at the top, look down on them', setup: staffIn, beats: [[0.5, stoneCast('updraft', 30)], [2.6, key('KeyW', true)], [2.75, key('Space', true)], [2.95, key('Space', false)], [4.4, key('KeyW', false)]], seconds: 5, cam: [[11, 5, 38], [0, 4.6, 28]] },
+  { id: 'updraft-arrow', caption: 'Updraft · arrows are carried off', setup: `${staffIn}; globalThis.__archer = __a.spawnEnemy('archer', 0, 14.5); __a.step(10)`, beats: [[0.3, stoneCast('updraft', 24)], [1.2, "__a.hollow.force(globalThis.__archer, 'windup')"], [2.8, "__a.hollow.force(globalThis.__archer, 'windup')"]], seconds: 4.6, cam: [[7.5, 2.4, 29.5], [0, 2.6, 23.4]] },
+];
+REELS.solar = [
+  { id: 'wildfire', caption: 'Wildfire · thrown along the ground, on grass it goes on by itself', setup: `${cold}; ${staffIn}; ${meadow}; __a.training.spawn('sentinel', -8, 54)`, beats: [[0.5, stoneCast('wildfire', 54, -8)]], seconds: 6, cam: [[-12, 7, 41], [-6.5, 1, 54]] },
+  { id: 'wildfire-cyclone', caption: 'Wildfire + Cyclone · the wind drives it across the field, and takes it along', setup: `${staffIn}; ${meadow}`, beats: [[0.4, stoneCast('wildfire', 54, -10)], [1.8, stoneCast('cyclone', 54, 6)]], seconds: 6.6, cam: [[-6, 8, 39], [-2.5, 1.4, 54]] },
+  { id: 'wildfire-orb', caption: 'Wildfire + Rasengan · any gale skill pushes it on', setup: `${staffIn}; ${meadow}`, beats: [[0.4, stoneCast('wildfire', 54, -10)], [1.8, cast('rasengan', 54, 0.3, -6)]], seconds: 5, cam: [[-7, 7.5, 40], [-4, 1, 54]] },
+  { id: 'wildfire-water', caption: 'How it is beaten · water stops it', setup: `${staffIn}; ${meadow}; for (let z = 48; z < 61; z += 1.5) __a.elements.paint('tide', -5, z, 1.7); await __a.step(30)`, beats: [[0.4, stoneCast('wildfire', 54, -9.5)]], seconds: 6, cam: [[-10, 7, 41], [-6, 0.8, 54]] },
+];
+
 // #97: guards, each timed to the blow or shot it answers.
 const press = (code: string): string => `${key(code, true)}; ${key(code, false)}`;
 const windup = (under: number): string => `(() => { const e = __a.verbs.enemy(globalThis.__foe); return !!e && e.windup > 0 && e.windup <= ${under}; })()`;
@@ -305,13 +384,49 @@ const draw = "__a.hollow.force(globalThis.__archer, 'windup')";
 const guardCam: Scene['cam'] = [[-4.6, 1.9, 27.4], [0, 1.1, 28.7]];
 // Over the shoulder, so the pane shows its face.
 const shotCam: Scene['cam'] = [[-4.6, 3.1, 34.4], [0.2, 1, 25]];
+// #104: near enough to judge the light. The hero faces −z; the shield side is −x.
+const guardNear: Scene['cam'] = [[-2.6, 1.7, 26.2], [0.1, 1.1, 29.2]];
+const paneFront: Scene['cam'] = [[-2.3, 1.9, 26.6], [0.1, 1.15, 29.4]];
+const onEdge = (element: string): string => `${katana}; ${strikerAt(0, 27.4)}; __a.elements.paint('${element}', 0, 28.4, 1.5)`;
+const staff = wear('weapon:staff');
+const ward = (id: string, z: number): string => `__a.cast('${id}', { target: { x: 0, z: ${z} } })`;
+const wardCam: Scene['cam'] = [[-5.6, 2.9, 33.4], [0.2, 1.2, 26]];
+const domeCam: Scene['cam'] = [[-4.4, 2.6, 25.2], [0, 1, 29.8]];
+const wheelCam: Scene['cam'] = [[-4.8, 2.3, 33], [0.2, 1.1, 29]];
 REELS.guards = [
-  { id: 'parry', caption: 'Parry (a slotted skill) · met in time: the Striker staggers', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.6, cam: guardCam },
-  { id: 'parry-miss', caption: 'Parry too early · 0.4 s open, and the blow lands', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.45), press('KeyZ')]], seconds: 3.4, cam: guardCam },
-  { id: 'mirror', caption: 'Rune Mirror · the shot goes back to the archer', setup: `${calm}; ${wear('weapon:staff')}; ${looses}`, beats: [[0.3, draw]], when: [[arrow, press('KeyZ')]], seconds: 3, cam: shotCam },
-  { id: 'mirror-blow', caption: 'Rune Mirror · a blow is turned aside', setup: `${wear('weapon:staff')}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.22), press('KeyZ')]], seconds: 3.2, cam: guardCam },
-  { id: 'tower', caption: 'Tower Guard · hold: the front is stopped, each blow costs Focus', setup: `${longsword}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.6), key('KeyC', true)]], seconds: 4.2, cam: guardCam },
-  { id: 'tower-walk', caption: 'Tower Guard · slow steps behind the shield, shots stopped', setup: `${calm}; ${longsword}; ${looses}`, beats: [[0.3, key('KeyC', true)], [0.5, draw], [0.7, key('KeyW', true)], [2.2, `${key('KeyW', false)}; ${key('KeyC', false)}`]], seconds: 3, cam: shotCam },
+  { id: 'mirror', caption: 'Rune Mirror · hexagons light up; the shot goes back to the archer', setup: `${calm}; ${wear('weapon:staff')}; ${looses}`, beats: [[0.3, draw]], when: [[arrow, press('KeyZ')]], seconds: 3, cam: shotCam },
+  { id: 'mirror-near', caption: 'Rune Mirror · cell by cell, then it goes out into light', setup: wear('weapon:staff'), beats: [[0.4, press('KeyZ')]], seconds: 2.2, cam: paneFront },
+  { id: 'mirror-blow', caption: 'Rune Mirror · a blow rings through its neighbours', setup: `${wear('weapon:staff')}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.22), press('KeyZ')]], seconds: 3.2, cam: guardNear },
+  { id: 'parry', caption: 'Parry · met in time: the Striker staggers', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-fire', caption: 'Parry through fire · the edge burns whoever struck it', setup: onEdge('solar'), beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-water', caption: 'Parry through water', setup: onEdge('tide'), beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-ice', caption: 'Parry over ice', setup: `${onEdge('tide')}; __a.elements.paint('frost', 0, 28.4, 1.5)`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-miss', caption: 'Parry too early · 0.4 s open, and the blow lands', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.45), press('KeyZ')]], seconds: 3, cam: guardCam },
+  { id: 'tower', caption: 'Tower Guard · the sign of the Hollow Sun; blows run through it', setup: `${longsword}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.6), key('KeyC', true)]], seconds: 4, cam: guardCam },
+  { id: 'tower-near', caption: 'Tower Guard · raised, and put away', setup: longsword, beats: [[0.4, key('KeyC', true)], [2, key('KeyC', false)]], seconds: 2.8, cam: guardNear },
+  { id: 'tower-walk', caption: 'Tower Guard · the paladin’s walk', setup: `${calm}; ${longsword}`, beats: [[0.3, key('KeyC', true)], [0.5, key('KeyW', true)], [2.7, `${key('KeyW', false)}; ${key('KeyC', false)}`]], seconds: 3.4, cam: guardNear, follow: [[0, [-2.7, 1.9, -3.1]]] },
+  { id: 'tower-break', caption: 'Tower Guard · out of Focus: it breaks', setup: longsword, beats: [[0.4, key('KeyC', true)], [1.4, "__a.training.toggle('infiniteFocus', false); __a.blades.strikeHero(1, 0, 27)"], ...Array.from({ length: 6 }, (_, i): [number, string] => [1.5 + i * 0.26, `for (let i = 0; i < ${i < 5 ? 2 : 12}; i++) __a.blades.strikeHero(1, 0, 27)`]), [3.3, `${key('KeyC', false)}; __a.training.toggle('infiniteFocus', true)`]], seconds: 3.6, cam: guardNear },
+  // The new defences, each raised, struck, beaten, and with what it meets.
+  { id: 'lattice', caption: 'Halo Lattice · it stops an archer’s shots, cell by cell', setup: `${staff}; ${looses}`, beats: [[0.4, ward('lattice', 26.4)], [1.1, draw], [2.7, draw]], seconds: 4.4, cam: wardCam },
+  { id: 'lattice-through', caption: 'Halo Lattice · your own arts pass through it', setup: `${staff}; ${dummies([0, 21])}; ${ward('lattice', 26.4)}; await __a.step(60)`, beats: [[0.4, "__a.cast('bolt')"], [1.3, cast('zoltraak', 21, 0.3)]], seconds: 2.8, cam: wardCam },
+  { id: 'lattice-stone', caption: 'Halo Lattice · a golem’s stone shatters it', setup: `${staff}; ${ward('lattice', 26.4)}; await __a.step(40); __a.spawnEnemy('golem', 0, 22.6)`, beats: [], seconds: 4.6, cam: wardCam },
+  { id: 'lattice-storm', caption: 'Lightning stays in the Lattice · whoever touches it is struck', setup: `${staff}; ${ward('lattice', 26)}; await __a.step(60)`, beats: [[0.4, cast('thunder', 25.4)], [1.1, "__a.spawnEnemy('husk', -0.7, 24.5); __a.spawnEnemy('husk', 0.9, 24.2)"]], seconds: 4.4, cam: wardCam },
+  { id: 'lattice-end', caption: 'Halo Lattice · its time is up: it goes out into light', setup: `${staff}; ${ward('lattice', 26.4)}; await __a.step(372)`, beats: [], seconds: 2, cam: wardCam },
+  { id: 'cloister', caption: 'Cloister · a dome around you; blows ring on it from every side', setup: `${staff}; ${attackers}`, beats: [[0.4, ward('cloister', 26)], ...([[1.4, 0, 24], [1.75, -6, 28], [2.1, 5, 26], [2.45, -5, 33], [2.8, 0, 24]] as const).map(([t, x, z]): [number, string] => [t, `__a.wards.strike(${x}, ${z}, 2, 'aether')`])], seconds: 4, cam: domeCam },
+  { id: 'cloister-husks', caption: 'Cloister · husks are held at the light, until a cell breaks', setup: `${staff}; ${ward('cloister', 26)}; await __a.step(40); __a.spawnEnemy('husk', 0.4, 25.4); __a.spawnEnemy('husk', -3.4, 27)`, beats: [], seconds: 5.4, cam: domeCam },
+  { id: 'cloister-stone', caption: 'Cloister · heavy stone breaks a hole in it, then all of it', setup: `${staff}; ${ward('cloister', 26)}; await __a.step(60)`, beats: [[0.5, "__a.wards.strike(-3, 26, 4, 'stone')"], [1.2, "__a.wards.strike(-5, 29, 4, 'stone')"], [1.8, "__a.wards.strike(0, 24, 4, 'stone')"], [2.2, "for (const [x, z] of [[3, 26], [5, 30], [4, 34], [-4, 34], [0, 36]]) __a.wards.strike(x, z, 7, 'stone')"]], seconds: 3.4, cam: domeCam },
+  { id: 'veil', caption: 'Rainveil · shots come out of it slow and weak', setup: `${staff}; ${looses}`, beats: [[0.4, ward('veil', 26.2)], [1, draw], [2.6, draw]], seconds: 4.4, cam: wardCam },
+  { id: 'veil-wade', caption: 'Rainveil · whoever wades through is soaked and held back', setup: `${staff}; ${ward('veil', 25.6)}; await __a.step(50); __a.spawnEnemy('husk', -0.9, 21.5); __a.spawnEnemy('husk', 1.1, 21)`, beats: [], seconds: 4, cam: wardCam },
+  { id: 'veil-storm', caption: 'Lightning + Rainveil · it shocks everyone it touches', setup: `${staff}; ${ward('veil', 25.6)}; await __a.step(40); `, beats: [[0.3, cast('thunder', 25)], [1, "__a.spawnEnemy('husk', -0.9, 23.2); __a.spawnEnemy('husk', 1.1, 22.8)"]], seconds: 4, cam: wardCam },
+  { id: 'veil-ice', caption: 'Frost + Rainveil · it stands still: a wall of ice', setup: `${staff}; ${ward('veil', 26)}; await __a.step(60)`, beats: [[0.4, cast('nova', 26)]], seconds: 5, cam: [[-7.5, 7.5, 38.5], [0, 0.8, 27]] },
+  { id: 'veil-steam', caption: 'Fire + Rainveil · it boils away into steam', setup: `${staff}; ${ward('veil', 25.6)}; await __a.step(60)`, beats: [[0.4, cast('starfall', 24.4, 0.3)]], seconds: 3.6, cam: wardCam },
+  { id: 'rime', caption: 'Rimeguard · met as it goes up: whoever struck is frozen', setup: `${katana}; __a.loadout.set(4, 'rime'); ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.12), press('KeyZ')]], seconds: 4.2, cam: guardCam },
+  { id: 'rime-near', caption: 'Rimeguard · the star of frost', setup: `${katana}; __a.loadout.set(4, 'rime')`, beats: [[0.4, press('KeyZ')]], seconds: 2.8, cam: guardNear },
+  { id: 'rime-chill', caption: 'Rimeguard · later, most of the blow is taken and the attacker chilled', setup: `${katana}; __a.loadout.set(4, 'rime'); ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.7), press('KeyZ')]], seconds: 3.6, cam: guardCam },
+  { id: 'rime-melt', caption: 'Rimeguard · fire melts it', setup: `${katana}; __a.loadout.set(4, 'rime')`, beats: [[0.4, press('KeyZ')], [1.1, "__a.elements.paint('solar', 0, 30, 1.6)"]], seconds: 2.6, cam: guardNear },
+  { id: 'wheel', caption: 'Galewheel · it turns shots away', setup: `${katana}; ${looses}`, beats: [[0.3, draw], [0.7, ward('galewheel', 26)], [2, draw]], seconds: 4.4, cam: wheelCam },
+  { id: 'wheel-fire', caption: 'Galewheel over fire · it sweeps it up and burns whoever is near', setup: `${katana}; ${dummies([1.9, 28.2])}; __a.elements.paint('solar', 0, 30, 2.4)`, beats: [[0.5, ward('galewheel', 26)]], seconds: 4, cam: wheelCam },
+  { id: 'wheel-steam', caption: 'Galewheel clears steam', setup: `${katana}; __a.elements.paint('solar', 0, 29, 3); await __a.step(20); __a.elements.paint('tide', 0, 29, 3.2); await __a.step(20)`, beats: [[0.6, ward('galewheel', 26)]], seconds: 3.4, cam: wheelCam },
   { id: 'loadout', caption: 'The loadout names each role and the mix', setup: `${katana}; __a.loadout.open()`, beats: [], seconds: 3, still: true },
 ];
 
@@ -354,6 +469,45 @@ try {
           globalThis.__film = async (caption) => {
             await __a.step(2);
             g.drawImage(game, 0, 0, 1280, 720);
+            // #103: the lock reticle is DOM, so it is redrawn here; then the mouse, where a scene moves one.
+            const mark = document.querySelector('.lock-reticle');
+            const spot = mark && !mark.hidden && /translate\\((-?[\\d.]+)px, (-?[\\d.]+)px\\)/.exec(mark.style.transform);
+            if (spot) {
+              g.save();
+              g.translate(Number(spot[1]), Number(spot[2]));
+              g.rotate(Math.PI / 4);
+              g.fillStyle = 'rgba(255,190,110,.35)';
+              g.fillRect(-9, -9, 18, 18);
+              g.strokeStyle = '#ffd36a';
+              g.lineWidth = 3;
+              g.strokeRect(-9, -9, 18, 18);
+              g.restore();
+            }
+            const c = globalThis.__cursor;
+            if (c) {
+              const x = c.clientX, y = c.clientY;
+              g.beginPath();
+              for (const [dx, dy] of [[0, 0], [0, 26], [7, 20], [12, 30], [17, 27], [12, 18], [21, 18]]) g.lineTo(x + dx, y + dy);
+              g.closePath();
+              g.fillStyle = '#fff';
+              g.strokeStyle = '#111';
+              g.lineWidth = 2;
+              g.fill();
+              g.stroke();
+              if (c.left > 0) {
+                c.left--;
+                g.beginPath();
+                g.arc(x, y, 30 - c.left, 0, Math.PI * 2);
+                g.strokeStyle = '#ffd36a';
+                g.lineWidth = 4;
+                g.stroke();
+                g.font = '600 22px system-ui, sans-serif';
+                g.fillStyle = 'rgba(12,14,20,.72)';
+                g.fillRect(x + 26, y + 20, g.measureText(c.note).width + 16, 32);
+                g.fillStyle = '#ffd36a';
+                g.fillText(c.note, x + 34, y + 43);
+              }
+            }
             g.font = '600 25px system-ui, sans-serif';
             g.fillStyle = 'rgba(12,14,20,.72)';
             g.fillRect(28, 646, g.measureText(caption).width + 36, 48);
@@ -366,7 +520,10 @@ try {
       }
       await debug(page, `(async () => {
         __a.training.clear(); __a.training.reset(); __a.elements.clear();
+        globalThis.__cursor = null;
         for (const e of __a.hollow.list()) __a.hollow.hit(e.id, 1e9, 1.2);
+        // Off whatever the last scene left them standing on; who is still up there is flying.
+        await __a.step(40, { render: false });
         if (__a.state().player.pos.y - __a.terrain.heightAt(0, 30) > 3) { ${key('Backquote', true)}; ${key('Backquote', false)}; await __a.step(150, { render: false }); }
         __a.teleport(0, 30); __a.arts.face(Math.PI); __a.clearCamera();
         if (__a.state().tidal > 0) __a.cast('breath');

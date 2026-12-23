@@ -7,8 +7,10 @@ import * as THREE from 'three';
 import { VfxKit } from './vfx/kit/VfxKit';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
-import * as ParryArts from './vfx/arts/parry';
-import { RunePlates } from './vfx/arts/guardArts';
+import { HexLight } from './vfx/HexLight';
+import { AuraLight, SignLight } from './vfx/SignLight';
+import { VeilLight, WheelLight } from './vfx/WardLight';
+import { WARDS } from '../combat/wards';
 import { createVfxTextures, VfxTextures } from './vfx/textures';
 import { Particle, ParticleField, ShardField } from './vfx/Particles';
 
@@ -125,8 +127,17 @@ interface FlashFx {
   vy: number;
 }
 
+/** The rules' side of a bolt in the air: where it is, and what stopped it (#105). */
+export interface BoltFlight {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly stopped: string | null;
+}
+
 interface BoltFx {
   active: boolean;
+  shot: BoltFlight | null;
   t: number;
   flight: number;
   fromX: number;
@@ -522,8 +533,12 @@ export class SpellVfx {
   readonly kit: VfxKit;
   /** #78: lit volumes, ice, water and skill light (drawn by the post stack's MatterPass). */
   readonly matter = new Matter();
-  /** #97: Rune Mirror's pane. */
-  readonly runes = new RunePlates();
+  /** #104: the magic guards' light: hexagons, signs, and the aura round a body. */
+  readonly hex = new HexLight();
+  readonly sign = new SignLight();
+  readonly aura = new AuraLight();
+  readonly veil = new VeilLight(WARDS.veil.width, WARDS.veil.height, WARDS.veil.bend);
+  readonly wheel = new WheelLight();
   /** Where the camera is, for sorting. Set by the game each frame. */
   readonly eye = new THREE.Vector3();
   /** The screen-drawn Cleave's slash along the player's stroke. */
@@ -537,7 +552,7 @@ export class SpellVfx {
     this.kit = new VfxKit(scene);
     this.strokeSlash = new StrokeSlash(scene);
     scene.add(this.matter.lights);
-    scene.add(this.runes.mesh);
+    scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh);
 
     this.tex = createVfxTextures();
     this.ringGeo = new THREE.PlaneGeometry(1, 1);
@@ -640,7 +655,11 @@ export class SpellVfx {
     this.updateWard(step, elapsed);
     this.kit.update(step, elapsed);
     this.matter.update(step, elapsed, this.eye);
-    this.runes.update(step);
+    this.hex.update(step);
+    this.sign.update(step);
+    this.aura.update(step);
+    this.veil.update(step);
+    this.wheel.update(step);
 
     this.glowField.update(step);
     this.starField.update(step);
@@ -653,7 +672,8 @@ export class SpellVfx {
 
   // ------------------------------------------------------------------ spells
 
-  bolt(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR, scale = 1): void {
+  /** `shot`: the bolt keeps pace with it, and bursts where it is met. */
+  bolt(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR, scale = 1, shot: BoltFlight | null = null): void {
     if (this.disposed) return;
     const b = this.acquireBolt();
     if (!b) {
@@ -662,6 +682,7 @@ export class SpellVfx {
     }
 
     b.active = true;
+    b.shot = shot;
     b.t = 0;
     b.fromX = from.x;
     b.fromY = from.y;
@@ -1573,7 +1594,11 @@ export class SpellVfx {
     this.setTidalAura(true, a);
     for (let i = 0; i < 11; i++) this.tidalForm(i, a, 0, 4);
     this.matter.warm(a);
-    this.runes.warm(a);
+    this.hex.warm(a);
+    this.sign.warm(a);
+    this.aura.warm(a);
+    this.veil.warm(a);
+    this.wheel.warm(a);
   }
 
   /** Stop the persistent rehearsal effects (ward, tidal aura). */
@@ -1581,7 +1606,16 @@ export class SpellVfx {
     this.setWard(false, null);
     this.setTidalAura(false);
     this.matter.clear();
-    this.runes.clear();
+    this.clearGuardLight();
+  }
+
+  /** #104: no barrier, sign or aura left standing. */
+  clearGuardLight(): void {
+    this.hex.clear();
+    this.sign.clear();
+    this.aura.clear();
+    this.veil.clear();
+    this.wheel.clear();
   }
 
   waystone(at: THREE.Vector3): void {
@@ -3220,18 +3254,12 @@ export class SpellVfx {
     if (kind === 'rasengan' && charged) this.streakBurst(from, AZURE, 1.2, 7);
   }
 
-  /** #65: the glint as the parry window opens (`at` feet, `dir` the guarded direction). */
-  parryGuard(at: THREE.Vector3, dir: THREE.Vector3): void {
-    if (this.disposed) return;
-    ParryArts.parryGuard(this.kit, at, dir);
-  }
-
   /** #65: the blow turned aside, with a spark burst in the guard's colour. */
   parryBreak(at: THREE.Vector3, dir: THREE.Vector3, spark: number): void {
     if (this.disposed) return;
-    ParryArts.parryBreak(this.kit, at, dir);
     const p = _parryAt.set(at.x + dir.x * 0.9, at.y + 1.25, at.z + dir.z * 0.9);
-    this.spawnFlash(p.x, p.y, p.z, spark, 0.35, 1.4, 0.18, 'star', 1, 1, 0.9);
+    this.spawnFlash(p.x, p.y, p.z, spark, 0.5, 2.6, 0.22, 'star', 1, 1, 0.9);
+    this.kit.distort(p.x, p.y, p.z, 0.22);
     this.streakBurst(p, spark, 1.25, 16);
   }
 
@@ -3372,7 +3400,11 @@ export class SpellVfx {
     if (this.disposed) return;
     this.disposed = true;
     this.matter.dispose();
-    this.runes.dispose();
+    this.hex.dispose();
+    this.sign.dispose();
+    this.aura.dispose();
+    this.veil.dispose();
+    this.wheel.dispose();
     this.strokeSlash.dispose();
     this.kit.dispose();
 
@@ -3975,6 +4007,7 @@ export class SpellVfx {
 
     return {
       active: false,
+      shot: null,
       t: 0,
       flight: 0.25,
       fromX: 0,
@@ -4038,6 +4071,13 @@ export class SpellVfx {
     for (const b of this.bolts) {
       if (!b.active) continue;
       b.t += dt;
+      const met = !b.arrived && b.shot?.stopped ? b.shot : null;
+      if (met) {
+        b.toX = met.x;
+        b.toY = met.y;
+        b.toZ = met.z;
+        b.t = Math.max(b.t, b.flight);
+      }
 
       let targetX = b.toX;
       let targetY = b.toY;
@@ -4045,7 +4085,7 @@ export class SpellVfx {
 
       const rawU = Math.min(1, b.t / b.flight);
       if (!b.arrived) {
-        const u = 1 - (1 - rawU) * (1 - rawU);
+        const u = b.shot ? rawU : 1 - (1 - rawU) * (1 - rawU);
         const iu = 1 - u;
         targetX = iu * iu * b.fromX + 2 * iu * u * b.ctrlX + u * u * b.toX;
         targetY = iu * iu * b.fromY + 2 * iu * u * b.ctrlY + u * u * b.toY;

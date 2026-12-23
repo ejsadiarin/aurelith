@@ -54,6 +54,10 @@ export type ActionId =
   | 'cyclone'
   | 'updraft'
   | 'wildfire'
+  | 'lattice'
+  | 'cloister'
+  | 'veil'
+  | 'galewheel'
   | 'gravity_repel'
   | 'gravity_launch'
   | 'sanctum'
@@ -216,10 +220,34 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   // #101.
   faultline: bladeSkill('faultline', 0.98, { blend: 0.14 }),
   stonebreaker: bladeSkill('stonebreaker', 0.62, { blend: 0.1 }),
+  // #83, #101: the spear. The vault keeps its feet off the ground and tips over the shaft at the top.
+  undertow: bladeSkill('undertow', 0.5, { blend: 0.1 }),
+  undertow_haul: bladeSkill('undertow_haul', 0.6, { blend: 0.06 }),
+  icicle: bladeSkill('icicle', 0.62, { blend: 0.1 }),
+  skybolt: bladeSkill('skybolt', 0.52, { blend: 0.12, smear: false }),
+  skybolt_catch: bladeSkill('skybolt_catch', 0.12, { blend: 0.05, rootLock: false, smear: false }, 'upper'),
+  heron: bladeSkill('heron', 1.0, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0, duration: 0.86, rate: 0.5 }, flip: { from: 0.26, to: 0.88, hop: 0.05, turns: 0, tilt: 0.95 } }),
+  // The twin longswords' (Emberbrand also the longsword's, Thunderstep also the katana's).
+  windshear: bladeSkill('windshear', 0.5, { blend: 0.1 }),
+  emberbrand: bladeSkill('emberbrand', 0.6, { blend: 0.12, rootLock: false }),
+  thunderstep: bladeSkill('thunderstep', 0.46, { blend: 0.12 }),
+  crescendo: bladeSkill('crescendo', 0.2, { blend: 0.08 }),
+  crescendo_r: bladeSkill('crescendo_r', 0.06, { blend: 0.05 }),
+  crescendo_l: bladeSkill('crescendo_l', 0.06, { blend: 0.05 }),
+  crescendo_last: bladeSkill('crescendo_last', 0.44, { blend: 0.15 }),
+  overbalanced: bladeSkill('overbalanced', 0.45, { blend: 0.12 }),
+  // The greataxe's. Sunfall turns once over behind the axe; Eclipse Edge has a quicker pose for the katana.
+  sunfall: bladeSkill('sunfall', 1.18, { blend: 0.12, pre: { clip: 'NinjaJump_Start', from: 0, duration: 0.92, rate: 0.48 }, flip: { from: 0.34, to: 0.9, hop: 0 } }),
+  eclipsecut: bladeSkill('eclipsecut', 0.76, { blend: 0.14 }),
+  eclipsecut_k: bladeSkill('eclipsecut_k', 0.5, { blend: 0.09 }),
+  winteredge: bladeSkill('winteredge', 0.66, { blend: 0.1 }),
+  noon: bladeSkill('noon', 0.7, { blend: 0.14, rootLock: false }),
   rally: bladeSkill('rally', 0.6, { blend: 0.12, rootLock: false }),
   // #97: the guard dropped wide after a parry that met nothing; the shield held up, legs free to walk.
   parry_open: bladeSkill('parry_open', 0.4, { blend: 0.05, rootLock: false }),
   tower: bladeSkill('tower', 2.6, { blend: 0.09, rootLock: false }, 'upper'),
+  // #104: the blade laid across before the chest, legs free to walk.
+  rime: bladeSkill('rime', 1.7, { blend: 0.08, rootLock: false }, 'upper'),
 };
 
 export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
@@ -293,6 +321,12 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   cyclone: full('Melee_Hook', 0.1, 0.34, 0.16, 0.38, { rootLock: true, ...HOOK }),
   updraft: full('Sword_Regular_A', 0.05, 0.24, 0.14, 0.36, { ...RISING }),
   wildfire: full('Sword_Regular_B', 0.06, 0.3, 0.14, 0.36, { rootLock: true, ...BACKHAND }),
+  // #104: both palms pushed forward and the wall lights before them; a hand thrown up and the dome closes; the
+  // water called up with a rising sweep; the wind set turning with an open arm.
+  lattice: full('Push_Loop', 0.1, 0.16, 0.2, 0.32, { speed: 1.4 }),
+  cloister: full('Spell_Simple_Enter', 0, 0.2, 0.2, 0.34, { strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
+  veil: upper('Sword_Regular_A', 0.04, 0.18, 0.12, 0.3, { ...RISING }),
+  galewheel: upper('Sword_Regular_B', 0.06, 0.12, 0.12, 0.28, { ...BACKHAND }),
   // Mirror Legion: the shield snapped open, the selves step out.
   legion: upper('Idle_Shield_Break', 0.05, 0.18, 0.1, 0.3, { speed: 1.2 }),
   // Twin Gravity: a two-handed push (Repel) and the overhand hurl (Collapse).

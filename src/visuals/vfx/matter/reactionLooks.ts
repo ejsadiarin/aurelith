@@ -81,6 +81,37 @@ const arcFrom = (s: ReactionScene, width: number): void => {
   s.kit.ribbon('bolt', _pts, 5, { width, jitter: 0.3, duration: 0.24, core: 0xffffff, mid: 0xa8e2ff, edge: 0x5a7dff, intensity: 2 });
 };
 
+/** Sparks that jump from what is charged down to the ground around it. */
+const spit = (s: ReactionScene, n: number, width: number, apart: number): void => {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * TAU;
+    const from = s.r * rnd(0.3, 1);
+    const to = from + rnd(0.2, 0.9);
+    const ex = s.x + Math.cos(a) * to;
+    const ez = s.z + Math.sin(a) * to;
+    _pts[0].set(s.x + Math.cos(a) * from, s.y + rnd(0.5, 1.8), s.z + Math.sin(a) * from);
+    _pts[1].set(ex, s.ground(ex, ez) + 0.04, ez);
+    s.kit.ribbon('bolt', _pts, 2, { width, jitter: 0.3, duration: rnd(0.14, 0.22), delay: i * apart, core: 0xffffff, mid: 0xffe04a, edge: 0xff9a14, intensity: 1.8 });
+  }
+};
+
+/** Fire, water or ice lifted off the ground round (x, z), circling as it rises. */
+const drawUp = (s: ReactionScene, n: number, reach: number, speed: number): void => {
+  const { m, x, z, r, element } = s;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + rnd(-0.2, 0.2);
+    const d = r * reach;
+    const px = x + Math.cos(a) * d;
+    const pz = z + Math.sin(a) * d;
+    const y = s.ground(px, pz) + 0.2;
+    const vx = -Math.sin(a) * speed - Math.cos(a) * 1.4;
+    const vz = Math.cos(a) * speed - Math.sin(a) * 1.4;
+    if (element === 'solar') m.volumes.spawn({ sheet: 'flame', x: px, y, z: pz, vx, vz, vy: rnd(1.4, 2.8), drag: 1.2, size: 0.6, grow: rnd(1.1, 1.6), life: rnd(0.5, 0.8), align: 'up', fadeIn: 0.05, fadeOut: 0.5, fps: 40, ramp: 'fire', smoke: 0x2c2420 });
+    else if (element === 'tide') m.water.spray(px, y, pz, 14, { speed: 4.2, spread: 0.35, size: 0.055, dx: vx / speed, dy: 0.7, dz: vz / speed });
+    else m.flakes.spawn({ kind: 'stone', x: px, y, z: pz, vx, vy: rnd(2, 4), vz, size: rnd(0.06, 0.15), life: rnd(0.8, 1.3), color: 0xcfeefc });
+  }
+};
+
 export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
   /** Fire meets water: it flashes up in jets, billows into a cloud, and the ground is left damp and smoking. */
   steam: {
@@ -213,6 +244,12 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
       play(s) {
         s.m.ground.stamp('char', s.x, s.z, 0.9, 0.7);
         s.m.ground.stamp('heat', s.x, s.z, 0.6, 0.6);
+        // What is left of the charge runs over the body for a moment.
+        for (let i = 0; i < 5; i++) {
+          const a = Math.random() * TAU;
+          for (let k = 0; k < 4; k++) _pts[k].set(s.x + Math.cos(a + k * 0.8) * 0.5, s.y + 0.5 - k * 0.35, s.z + Math.sin(a + k * 0.8) * 0.5);
+          s.kit.ribbon('bolt', _pts, 4, { width: 0.09, jitter: 0.18, duration: 0.16, delay: i * 0.13, core: 0xffffff, mid: 0xa8e2ff, edge: 0x5a7dff, intensity: 1.5 });
+        }
         wisp(s, s.x, s.z, 0.9, 1.3, 0, 0x5a5350, 0.4);
       },
     },
@@ -259,13 +296,13 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
       play(s) {
         const { m, x, z, r } = s;
         // Brands thrown past the edge of it, each with its own thread of smoke.
-        for (let i = 0; i < 7; i++) {
+        for (let i = 0; i < (s.chained ? 2 : 5); i++) {
           const a = s.line ? Math.atan2(s.dx, s.dz) + rnd(-0.8, 0.8) : Math.random() * TAU;
           const d = r * rnd(1.1, 1.7);
           const px = x + Math.sin(a) * d;
           const pz = z + Math.cos(a) * d;
-          m.ground.stamp('heat', px, pz, 0.45, 0.9);
-          m.ground.stamp('char', px, pz, 0.6, 0.7);
+          m.ground.stamp('heat', px, pz, 0.5, 0.42);
+          m.ground.stamp('char', px, pz, 0.6, 0.6);
           wisp(s, px, pz, 0.8, rnd(1.2, 2), rnd(0, 0.3), 0x4a413b, 0.4);
         }
       },
@@ -287,17 +324,19 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
       play(s) {
         const { m, x, z, r, target } = s;
         // The sheet lets go all at once: a low ring of water runs out over the rim.
-        if (!target) m.water.wave(x, z, 0, TAU, r * 0.35, r * 1.35, 0.42, 0.95);
+        if (!target) m.water.wave(x, z, 0, TAU, r * 0.35, r * 1.5, 0.7, 1.15);
         m.water.spray(x, s.ground(x, z) + (target ? 1 : 0.2), z, target ? 60 : 110, { speed: 4.2, spread: 1, dy: 0.85, radius: r * 0.5 });
-        m.ground.wash(x, z, r * 1.3);
-        m.ground.stamp('wet', x, z, r * 1.25);
+        m.ground.wash(x, z, r * 1.4, 0);
+        m.ground.stamp('wet', x, z, r * 1.4);
+        Currents.quench(m.volumes, x, z, r * 1.6);
       },
     },
     trace: {
-      at: 0.55,
+      at: 0.62,
       play(s) {
-        s.m.ground.wash(s.x, s.z, s.r * 1.3);
-        s.m.ground.stamp('wet', s.x, s.z, s.r * 1.25);
+        Currents.quench(s.m.volumes, s.x, s.z, s.r * 1.6);
+        s.m.ground.wash(s.x, s.z, s.r * 1.4, 0);
+        s.m.ground.stamp('wet', s.x, s.z, s.r * 1.4);
         for (let i = 0; i < 9; i++) {
           const a = i * 2.39996;
           const d = s.r * Math.sqrt((i + 0.5) / 9);
@@ -490,6 +529,55 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
           crawl({ ...s, x, z }, i * 0.11, 0.1);
           wisp(s, x, z, 1, rnd(1.2, 1.9), rnd(0, 0.5), STEAM, 0.32);
         }
+      },
+    },
+  },
+
+  /** Lightning into a barrier or a veil (#104): it strikes in, runs out along it, and goes on spitting to the ground. */
+  electrify: {
+    meet({ m, kit, x, y, z }) {
+      for (let i = 0; i < 2; i++) {
+        _pts[0].set(x + rnd(-0.7, 0.7), y + 5.5, z + rnd(-0.7, 0.7));
+        _pts[1].set(x + rnd(-0.4, 0.4), y + 3, z + rnd(-0.4, 0.4));
+        _pts[2].set(x, y + 1.1, z);
+        kit.ribbon('bolt', _pts, 3, { width: 0.34, jitter: 0.4, duration: 0.24, delay: i * 0.05, core: 0xffffff, mid: 0xffe04a, edge: 0xff9a14, intensity: 2.2 });
+      }
+      m.light(x, y + 1.5, z, 0xffe26a, 20, 11, 0.26, 0.8);
+    },
+    change: { at: 0.06, play: (s) => spit(s, 7, 0.2, 0.05) },
+    trace: { at: 0.45, play: (s) => spit(s, 7, 0.11, 0.22) },
+  },
+
+  /** Stone through a barrier of light (#104): rock bursts on it, the cells fly (`HexLight`), and grit comes down among them. */
+  splinter: {
+    meet({ m, x, y, z, r, dx, dz }) {
+      for (let i = 0; i < 18; i++) {
+        const a = Math.random() * TAU;
+        const v = rnd(2, 6.5);
+        m.flakes.spawn({ kind: 'stone', x, y, z, vx: Math.cos(a) * v - dx * 2, vy: rnd(0.5, 4.5), vz: Math.sin(a) * v - dz * 2, size: rnd(0.07, 0.24), life: rnd(1.2, 2.2), color: i % 2 ? 0x8f7a5e : 0x6f5d48 });
+      }
+      m.light(x, y, z, 0xe6f0ff, 16, 5 + r * 2, 0.3);
+    },
+    change: {
+      at: 0.04,
+      play({ m, x, y, z, r, dx, dz }) {
+        for (let i = 0; i < 5; i++) {
+          m.volumes.spawn({ sheet: 'puff', x, y: y + rnd(-0.4, 0.4), z, vx: -dx * rnd(1, 4) + rnd(-2, 2), vz: -dz * rnd(1, 4) + rnd(-2, 2), vy: rnd(0, 1.4), drag: 2.6, size: 0.45, grow: r * rnd(0.8, 1.2), life: rnd(0.7, 1.2), from: 0.12, snap: 1.6, fadeOut: 0.7, opacity: 0.5, smoke: 0xa8967c, heat: 0, airy: 1 });
+        }
+      },
+    },
+    trace: { at: 0.4, play: ({ m, x, y, z, ground }) => m.dustRing(x, Math.min(y, ground(x, z)), z, 0.8, 0x9c8a70, 6, 1.1) },
+  },
+
+  /** Wind takes up what lies on the ground (#104): it is drawn in, whirls up, and the ground is left swept bare. */
+  gather: {
+    meet: (s) => drawUp(s, 9, 1.15, 3.2),
+    change: { at: 0.1, play: (s) => drawUp(s, 9, 0.85, 5) },
+    trace: {
+      at: 0.45,
+      play({ m, x, y, z, r }) {
+        m.ground.wash(x, z, r, 0.6);
+        m.dustRing(x, y - 0.2, z, r * 0.8, 0xb09a74, 9, 1);
       },
     },
   },
