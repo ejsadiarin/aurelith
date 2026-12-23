@@ -10,11 +10,13 @@
  */
 import * as THREE from 'three';
 import { keyedTime } from '../../combat/AnimEvents';
-import type { SwingKey, SwingSpec, V3 } from '../../combat/swings';
+import type { BodyKey, SwingKey, SwingSpec, V3 } from '../../combat/swings';
 
 /** Torso and footing channels, in `BodyChannel` order. */
-export const BODY = { yaw: 0, lean: 1, side: 2, drop: 3, x: 4, z: 5, leftX: 6, leftZ: 7, rightX: 8, rightZ: 9 } as const;
-export const BODY_CHANNELS = 10;
+export const BODY = { yaw: 0, lean: 1, side: 2, drop: 3, x: 4, z: 5, leftX: 6, leftZ: 7, rightX: 8, rightZ: 9, hip: 10, leftTurn: 11, leftHeel: 12, rightTurn: 13, rightHeel: 14, leftLift: 15, rightLift: 16 } as const;
+export const BODY_CHANNELS = 17;
+/** The hips' part of the torso's turn where a swing doesn't say (#99). */
+export const HIP_SHARE = 0.45;
 
 export interface SwingPose {
   /** Right grip and its frame: +Y along the weapon, +Z out of the palm. */
@@ -171,6 +173,8 @@ export class SwingPath {
   private readonly leftQ: Turn | null = null;
   private readonly haft: Track | null = null;
   private readonly body: Track[] = [];
+  /** #99: the body's own keys and clock. */
+  private readonly own: OwnBody | null;
   private readonly scratch = new THREE.Vector3();
 
   constructor(readonly spec: SwingSpec) {
@@ -178,6 +182,16 @@ export class SwingPath {
     const base = { yaw: 0, lean: 0, side: 0, drop: 0, x: 0, z: 0, fl: [0, 0] as readonly [number, number], fr: [0, 0] as readonly [number, number], aim: 0, along: 0.3 };
     let last: SwingKey & typeof base = { ...base, t: 0, r: [0, 0, 0], d: [0, 1, 0] };
     const keys = spec.keys.map((key) => (last = { ...last, rf: undefined, lf: undefined, ...key }));
+    this.own = spec.body ? ownBody(spec.body) : null;
+    if (this.own) {
+      // The wrists relax against the shoulders where the body really has them.
+      const out = new Float32Array(BODY_CHANNELS);
+      for (const key of keys) {
+        sampleOwn(this.own, key.t, out, this.scratch);
+        key.yaw = out[BODY.yaw] / RAD;
+        key.lean = out[BODY.lean] / RAD;
+      }
+    }
     this.length = keys[keys.length - 1].t;
     this.clock = keys.map((key, i) => [key.t, i]);
     this.right = new Track(keys.map((key) => vec(key.r)));
@@ -238,7 +252,53 @@ export class SwingPath {
     this.body[3].at(i, u, v);
     b[BODY.rightX] = v.x;
     b[BODY.rightZ] = v.y;
+    b[BODY.hip] = b[BODY.yaw] * HIP_SHARE;
+    if (this.own) sampleOwn(this.own, t, b, v);
     return out;
+  }
+}
+
+type OwnBody = { clock: Array<[number, number]>; tracks: Track[] };
+
+function ownBody(spec: readonly BodyKey[]): OwnBody {
+  const none = [0, 0] as const;
+  let last: Required<BodyKey> = { t: 0, hip: 0, chest: 0, lean: 0, side: 0, drop: 0, x: 0, z: 0, fl: none, fr: none, pl: none, pr: none };
+  const keys = spec.map((key) => (last = { ...last, ...key }));
+  return {
+    clock: keys.map((key, i) => [key.t, i]),
+    tracks: [
+      new Track(keys.map((k) => new THREE.Vector3(k.hip, 0, 0).multiplyScalar(RAD))),
+      new Track(keys.map((k) => new THREE.Vector3(k.chest, 0, 0).multiplyScalar(RAD))),
+      new Track(keys.map((k) => new THREE.Vector3(k.lean, k.side, 0).multiplyScalar(RAD))),
+      new Track(keys.map((k) => new THREE.Vector3(k.drop, k.x, k.z))),
+      new Track(keys.map((k) => new THREE.Vector3(k.fl[0], k.fl[1], k.fl[2] ?? 0))),
+      new Track(keys.map((k) => new THREE.Vector3(k.fr[0], k.fr[1], k.fr[2] ?? 0))),
+      new Track(keys.map((k) => new THREE.Vector3(k.pl[0], k.pl[1], 0).multiplyScalar(RAD))),
+      new Track(keys.map((k) => new THREE.Vector3(k.pr[0], k.pr[1], 0).multiplyScalar(RAD))),
+    ],
+  };
+}
+
+/** Channels of each track above, x y z. */
+const OWN: ReadonlyArray<readonly number[]> = [
+  [BODY.hip],
+  [BODY.yaw],
+  [BODY.lean, BODY.side],
+  [BODY.drop, BODY.x, BODY.z],
+  [BODY.leftX, BODY.leftZ, BODY.leftLift],
+  [BODY.rightX, BODY.rightZ, BODY.rightLift],
+  [BODY.leftTurn, BODY.leftHeel],
+  [BODY.rightTurn, BODY.rightHeel],
+];
+
+function sampleOwn(own: OwnBody, t: number, b: Float32Array, v: THREE.Vector3): void {
+  const at = keyedTime(own.clock, Math.max(0, t));
+  const i = Math.min(own.clock.length - 2, Math.floor(at));
+  for (let k = 0; k < OWN.length; k++) {
+    own.tracks[k].at(i, at - i, v);
+    b[OWN[k][0]] = v.x;
+    if (OWN[k].length > 1) b[OWN[k][1]] = v.y;
+    if (OWN[k].length > 2) b[OWN[k][2]] = v.z;
   }
 }
 

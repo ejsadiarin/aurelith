@@ -149,9 +149,17 @@ const evades = (family: string, caption: string, presses: number): Scene => ({
   seconds: 0.4 + presses * 1.1 + 0.3,
   cam: [[-0.6, 2.4, 24.2], [-0.6, 0.9, 30]],
 });
+/** #99: from ahead and to her right, both hips and shoulders in view. */
+const TURNING: Shot = [[2.05, 1.5, 28], [0.1, 0.88, 29.7]];
+/** The same presses from the game's own camera. */
+const played = (scene: Scene): Scene => ({ ...scene, id: `${scene.id}-game`, caption: `${scene.caption} · game camera`, cam: undefined });
+const longswordTurns = attacks('longsword', 'Longsword · hips, shoulders, blade: the whole body turns with every cut', 2.4, TURNING);
+const katanaTurns = attacks('katana', 'Katana · the body winds up and lets go: three one-handed, then both hands', 2.6, TURNING);
 REELS.animation.push(
-  attacks('longsword', 'Longsword · side to side, the last ends shoulder to the enemy', 2.4),
-  attacks('katana', 'Katana · three one-handed slashes, then both hands', 2.6),
+  longswordTurns,
+  played(longswordTurns),
+  katanaTurns,
+  played(katanaTurns),
   attacks('twinblades', 'Twin longswords · right diagonal, left diagonal, X', 2.6),
   attacks('greataxe', 'Greataxe · both hands: overhead, wide swing, rising', 2.9, [[3.3, 1.7, 27.6], [0.1, 0.95, 29.2]]),
   attacks('spear', 'Spear · shorter reach: still the one behind, no further', 2.9, [[5.2, 1.9, 28.6], [0, 0.95, 27.4]], dummies([0, 24.6])),

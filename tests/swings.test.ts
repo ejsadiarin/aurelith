@@ -86,7 +86,7 @@ describe('what each weapon does (#89)', () => {
     // The last one: a step, a clean stop, then stillness past the next press.
     const last = set[3];
     const path = pathOf(last);
-    expect(path.sample(last.release + 0.04, pose).body[BODY.leftZ] - path.sample(0.09, pose).body[BODY.leftZ]).toBeGreaterThan(0.35);
+    expect(path.sample(last.release + 0.04, pose).body[BODY.rightZ] - path.sample(0.09, pose).body[BODY.rightZ]).toBeGreaterThan(0.35);
     const at = aimed(last, 0.3).clone();
     const grip = pose.right.clone();
     for (let t = 0.3; t <= 0.54; t += 0.02) {
@@ -99,12 +99,59 @@ describe('what each weapon does (#89)', () => {
     const set = swings('longsword');
     expect(set).toHaveLength(4);
     for (let i = 1; i < set.length; i++) expect(gap(set, i, 'longsword'), set[i].id).toBeLessThan(0.45);
-    for (const spec of set) expect(facing(spec), spec.id).toBeLessThan(70);
+    for (const spec of set) expect(facing(spec), spec.id).toBeLessThan(85);
     // The fourth crosses from her left to her right and ends side on, the left shoulder ahead.
     const last = set[3];
     expect(tip(last, 0, 0.9).x).toBeGreaterThan(0.8);
     expect(tip(last, 0.3, 0.9).x).toBeLessThan(-1);
     expect(pose.body[BODY.yaw] * DEG).toBeLessThan(-50);
+  });
+
+  it.each([...swings('longsword'), ...swings('katana')])('$id: the whole body turns, hips first, then shoulders (#99)', (spec) => {
+    const path = pathOf(spec);
+    const channel = (c: number, from: number, to: number): number[] => {
+      const out: number[] = [];
+      for (let t = from; t <= to; t += 1 / 240) out.push(path.sample(t, pose).body[c]);
+      return out;
+    };
+    /** The turn of the cut, degrees, and when half of it is done. */
+    const turn = (c: number): { range: number; half: number } => {
+      const from = spec.release - 0.1;
+      const xs = channel(c, from, spec.release + 0.13);
+      const low = Math.min(...xs);
+      const high = Math.max(...xs);
+      const mid = (low + high) / 2;
+      const up = xs[xs.length - 1] > mid;
+      let i = xs.length - 1;
+      while (i > 0 && xs[i - 1] > mid === up) i--;
+      return { range: (high - low) * DEG, half: from + i / 240 };
+    };
+    const hips = turn(BODY.hip);
+    const chest = turn(BODY.yaw);
+    expect(hips.range).toBeGreaterThan(50);
+    expect(chest.range).toBeGreaterThan(70);
+    // Over a frame between the two, and the shoulders are through by the blow.
+    expect(chest.half - hips.half).toBeGreaterThan(0.018);
+    expect(chest.half).toBeLessThanOrEqual(spec.release + 0.005);
+    // Feet step or pivot.
+    const moved = (c: number): number => {
+      const xs = channel(c, 0, spec.release + 0.13);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    const step = Math.max(moved(BODY.leftZ), moved(BODY.rightZ));
+    const pivot = Math.max(moved(BODY.leftTurn), moved(BODY.rightTurn)) * DEG;
+    expect(step > 0.2 || pivot > 12).toBe(true);
+  });
+
+  it('only longsword and katana move the body on its own keys: the rest turn hips and spine together as before (#99)', () => {
+    for (const { family, spec } of all) {
+      expect(spec.body !== undefined, spec.id).toBe(family === 'longsword' || family === 'katana');
+      if (spec.body) continue;
+      for (let t = 0; t <= pathOf(spec).length; t += 0.02) {
+        const { body } = pathOf(spec).sample(t, pose);
+        expect(body[BODY.hip]).toBeCloseTo(body[BODY.yaw] * 0.45, 6);
+      }
+    }
   });
 
   it('twin blades: right diagonal, left diagonal, X, at 0.3 s, the body turning with each', () => {
