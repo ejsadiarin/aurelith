@@ -14,8 +14,11 @@ export interface CueSource {
 }
 
 function sampleSeconds(l: SampleLayer, samples: CueSource['samples']): number {
-  const len = (samples.get(l.family)?.[0]?.duration ?? 0.5) / (l.rate ?? 1);
-  return (l.at ?? 0) + (l.dur ?? len);
+  if (l.dur !== undefined) return (l.at ?? 0) + l.dur;
+  // The longest member, at the slowest `vary` may play it.
+  let len = 0;
+  for (const b of samples.get(l.family) ?? []) len = Math.max(len, b.duration);
+  return (l.at ?? 0) + (len || 0.5) / ((l.rate ?? 1) * 0.96);
 }
 
 export function layerSeconds(layer: CueLayer | undefined, samples: CueSource['samples']): number {

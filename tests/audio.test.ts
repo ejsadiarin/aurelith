@@ -23,13 +23,12 @@ describe('audio cues (#17)', () => {
     expect(new Set(ids.map((id) => CUES[id])).size).toBe(ids.length);
   });
 
-  it('a held charge opens up as it fills, quietly (#108)', () => {
+  it('a held charge opens up as it fills (#108)', () => {
     for (const id of ['rasengan', 'zoltraak', 'thunder', 'moonfang', 'cannon', 'dawnbringer', 'gravity']) {
       const c = CUES[id].charge;
       expect(c, id).toBeDefined();
       expect(c!.to, id).toBeGreaterThan(c!.from);
       expect(c!.beds.length, id).toBeGreaterThan(0);
-      expect(c!.gain, id).toBeLessThanOrEqual(0.35);
     }
   });
 

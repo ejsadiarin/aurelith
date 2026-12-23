@@ -48,7 +48,6 @@ const BREAK = 'oga-breaking75/sfx_breaking_and_falling.x/bfh1_';
 const KNIVES = 'oga-fantasy-weapons/weapons-apparel.x/sfx/sword-knife-clash-';
 const LEATHER = 'oga-fantasy-weapons/weapons-apparel.x/sfx/quiver-leather-squeeze-';
 const BOW = 'oga-battle-sfx/battle_sound_effects_0.x/battle_sound_effects/Bow.wav';
-const SWISH = 'oga-battle-sfx/battle_sound_effects_0.x/battle_sound_effects/swish_';
 const ICE = 'oga-ice-shatter/IceShatters_0.x/IceShatters/LedasLuzta';
 const BEACH = (n: number): string => `oga-beach-ocean-waves/wave_0${n}_cc0-18363__jasinski__alkaibeach.flac`;
 const CANNON = 'oga-battle-at-sea/';
@@ -56,8 +55,8 @@ const CANNON = 'oga-battle-at-sea/';
 /** The storm's microphone is mostly rumble: take the rumble down and lift the air. */
 const WIND_EQ = 'highpass=f=140,equalizer=f=250:t=q:w=0.8:g=-5,treble=g=16:f=2200';
 /** A swing: its low thump is the stick, not the air. */
-const SWING_EQ = 'highpass=f=520,highpass=f=420,treble=g=12:f=2200';
-const HEAVY_EQ = 'highpass=f=300,highpass=f=240,treble=g=10:f=1600';
+const SWING_EQ = 'highpass=f=520,highpass=f=420,equalizer=f=900:t=o:w=1:g=-6,treble=g=12:f=2200';
+const HEAVY_EQ = 'highpass=f=300,highpass=f=240,equalizer=f=600:t=o:w=1:g=-9,treble=g=11:f=1600';
 
 const gust = (ss: number, t: number, rate = 1): Take => ({ src: ARWEN, ss, t, rate, af: WIND_EQ, in: (t / rate) * 0.38, out: (t / rate) * 0.55 });
 const swing = (n: string, rate: number, af = SWING_EQ): Take => ({ src: `${BAMBOO}${n}.flac`, rate, af, in: 0.015, out: 0.12 });
@@ -211,8 +210,8 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
     ],
   },
   // Steel and bow.
-  swish: { lufs: -20, takes: [swing('16', 1.3), swing('17', 1.25), swing('22', 1.2), swing('15', 1.25), swing('12', 1.3)] },
-  swish_heavy: { lufs: -18, takes: [swing('43', 0.9, HEAVY_EQ), swing('08', 0.85, HEAVY_EQ), swing('14', 0.85, HEAVY_EQ), { src: `${SWISH}3.wav`, rate: 0.95, af: HEAVY_EQ, in: 0.03, out: 0.15 }] },
+  swish: { lufs: -20, takes: [swing('16', 1.3), swing('17', 1.25), swing('22', 1.2), swing('15', 1.25), swing('16', 1.12)] },
+  swish_heavy: { lufs: -18, takes: [swing('17', 0.82, HEAVY_EQ), swing('08', 0.85, HEAVY_EQ), swing('14', 0.85, HEAVY_EQ), swing('22', 0.85, HEAVY_EQ)] },
   draw: { lufs: -24, takes: ['22', '20', '24'].map((n) => ({ src: `${KNIVES}${n}.wav`, t: 0.6, af: 'treble=g=-6:f=6000', in: 0.03, out: 0.25 })) },
   clang: { lufs: -19, takes: ['09', '14', '16', '28'].map((n) => ({ src: `${KNIVES}${n}.wav`, t: 1.1, af: 'treble=g=-5:f=7000', out: 0.7 })) },
   bow_shot: {
