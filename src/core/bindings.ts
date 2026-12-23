@@ -4,7 +4,8 @@
  *
  * Actions live in contexts. A key may appear once per context; the Tidal
  * stance deliberately reuses the skill and buff keys (#63: Q E R F Z X C, then
- * 1 2 3 4; 5 releases the stance), so `tidal` actions only conflict with each
+ * 1 2 3 4; 5 releases the stance; Parry keeps its bar key and the form it
+ * displaces is on 6), so `tidal` actions only conflict with each
  * other and with the always-on actions (movement, jump, dash, dodge, attack,
  * lock-on).
  * #69: V is the basic attack; lock-on on Tab.
@@ -63,6 +64,7 @@ export type ActionId =
   | 'tidal8'
   | 'tidal9'
   | 'tidal10'
+  | 'tidalSpare'
   | 'tidalRelease';
 
 export type ActionContext = 'always' | 'field' | 'tidal';
@@ -151,6 +153,7 @@ export const ACTIONS: ActionInfo[] = [
       defaultCode: TIDAL_DEFAULTS[index],
     }),
   ),
+  { id: 'tidalSpare', label: 'The form on Parry\'s key', group: 'Tidal forms', context: 'tidal', defaultCode: 'Digit6' },
   { id: 'tidalRelease', label: 'Release the stance', group: 'Tidal forms', context: 'tidal', defaultCode: 'Digit5' },
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
   { id: 'inventory', label: 'Backpack', group: 'Interface', context: 'field', defaultCode: 'KeyB' },
@@ -196,6 +199,9 @@ export function mouseCode(button: number): string {
 
 /** `BindingMap.tidalForm` result for the stance-release key. */
 export const TIDAL_RELEASE = -1;
+
+/** `BindingMap.tidalForm` result for the key that casts whatever Parry's own key displaced (#101 round). */
+export const TIDAL_SPARE = -2;
 
 /**
  * Defaults that moved after #57, by the settings version that moved them
@@ -402,6 +408,8 @@ export class BindingMap {
       for (const binding of all) this.bound.add(parseBinding(binding).code);
       if (action.id === 'tidalRelease') {
         this.tidal.set(code, TIDAL_RELEASE);
+      } else if (action.id === 'tidalSpare') {
+        this.tidal.set(code, TIDAL_SPARE);
       } else if (action.context === 'tidal') {
         this.tidal.set(code, Number(action.id.slice(5)));
       } else {
@@ -429,6 +437,19 @@ export class BindingMap {
       if (chord !== undefined) return chord;
     }
     return this.tidal.get(code);
+  }
+
+  /**
+   * What a key does in the Tidal stance: a form, `TIDAL_RELEASE`, or undefined
+   * (not the stance's key). `parry` is the slot action that holds Parry: its key
+   * stays Parry's, and the spare key casts what it would have.
+   */
+  stanceKey(code: string, parry: ActionId | null, mods?: { ctrlKey: boolean; altKey: boolean }): number | undefined {
+    const form = this.tidalForm(code, mods);
+    if (parry && this.action(code, mods) === parry) return undefined;
+    if (form !== TIDAL_SPARE) return form;
+    const displaced = parry ? this.tidal.get(this.held.get(parry)?.[0] ?? '') : undefined;
+    return displaced === TIDAL_SPARE ? undefined : displaced;
   }
 
   /** Does this physical key take part in any binding (chord base included)? */

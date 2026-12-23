@@ -956,8 +956,16 @@ async function main(): Promise<void> {
       await page.mouse.up({ button: 'right' });
       await step(1, false);
       const rightQuiet = (await verbs()).parry.cooldown === 0 && (await verbs()).parry.window === 0;
-      // The guard itself (hotbar, debug verb) still goes up inside the stance.
-      await debug(page, '__a.verbs.parry()');
+      // Parry keeps its bar key in the stance; the form that sat there is on 6.
+      const parryKey = await keyOf('parry');
+      await page.keyboard.press('Digit6');
+      await step(50, false);
+      const moved = await lastCast();
+      if (parryKey !== 'z' || moved !== 'tidal:4') forms.push(`Digit6 → ${moved} (Parry on ${parryKey})`);
+      await step(2);
+      const chips = await page.evaluate(() => [...document.querySelectorAll('.tidal-form:not([hidden]) .tidal-key')].map((e) => e.textContent).join(' '));
+      if (chips !== 'Q E R F 6 X C 1 2 3 4 Z') forms.push(`chips ${chips}`);
+      await page.keyboard.press(parryKey);
       await step(1, false);
       const parry = await verbs();
       const parried = rightQuiet && parry.parry.window > 0;
@@ -972,7 +980,7 @@ async function main(): Promise<void> {
       await step(20, false);
       const buff = await lastCast();
       if (inStance > 0 && forms.length === 0 && parried && stillIn > 0 && released <= 0 && buff === 'ward') {
-        ok(`Tidal stance: 1 2 3 4 cast forms 8–11, the right button does nothing, Parry still goes up (window ${parry.parry.window.toFixed(2)} s), 5 releases it; outside, 1 casts the buff again (parries before ${parriesBefore})`);
+        ok(`Tidal stance: 1 2 3 4 cast forms 8–11, the right button does nothing, Parry keeps Z (window ${parry.parry.window.toFixed(2)} s) and its form moves to 6, 5 releases it; outside, 1 casts the buff again (parries before ${parriesBefore})`);
       } else {
         fail(`tidal keys: stance ${inStance.toFixed(1)}, wrong forms [${forms.join(', ')}], parried ${parried}, still in ${stillIn.toFixed(1)}, after 5 ${released.toFixed(1)}, 1 → ${buff}`);
       }

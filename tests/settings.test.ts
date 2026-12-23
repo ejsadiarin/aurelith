@@ -200,6 +200,27 @@ describe('#63 Tidal keys', () => {
     expect(map.action('Digit1')).toBe('buff1');
   });
 
+  it('Parry keeps its bar key in the stance and the form it displaces moves to 6', async () => {
+    const { TIDAL_RELEASE } = await import('../src/core/bindings');
+    const map = new BindingMap(DEFAULT_BINDINGS);
+    // Katana: Parry on Z (skill 5), where the fifth form sits.
+    expect(map.stanceKey('KeyZ', 'skill5')).toBeUndefined();
+    expect(map.stanceKey('Digit6', 'skill5')).toBe(4);
+    expect(map.stanceKey('KeyX', 'skill5')).toBe(5);
+    expect(map.stanceKey('Digit5', 'skill5')).toBe(TIDAL_RELEASE);
+    // No Parry on the bar: every form where it was, 6 does nothing.
+    expect(map.stanceKey('KeyZ', null)).toBe(4);
+    expect(map.stanceKey('Digit6', null)).toBeUndefined();
+    // Parry on a key no form uses: nothing to displace.
+    const own = new BindingMap({ ...DEFAULT_BINDINGS, skill5: 'KeyU' });
+    expect(own.stanceKey('KeyU', 'skill5')).toBeUndefined();
+    expect(own.stanceKey('KeyZ', 'skill5')).toBe(4);
+    expect(own.stanceKey('Digit6', 'skill5')).toBeUndefined();
+    // Parry on the release key: the spare key releases.
+    const five = new BindingMap({ ...DEFAULT_BINDINGS, skill5: 'Digit5' });
+    expect(five.stanceKey('Digit6', 'skill5')).toBe(TIDAL_RELEASE);
+  });
+
   it('v3 settings on the old defaults move; custom keys stay; nothing doubles up', async () => {
     const { ACTIONS, findConflicts: conflicts } = await import('../src/core/bindings');
     const old = { ...DEFAULT_BINDINGS, tidal7: 'Digit5', tidal8: 'Digit6', tidal9: 'Digit7', tidal10: 'Digit8', parry: 'Digit4' } as Record<string, string>;

@@ -460,8 +460,8 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Guard skills (#97): `COMBAT_ONLY=parry,mirror,tower,parrylong,tidal,bindings npm run combat:check`. Right click only turns the camera. Parry with
   the real key on each blade (timed, mistimed, 0 shader links, 50 parries keep GPU resources flat); Rune Mirror returns an archer's bolt and it hits
   the archer; Tower Guard blocks the front, not the back, is refused without a shield, costs Focus and breaks without it. Contact sheet and clips →
-  `docs/shots/97/`. Tidal forms stay on Q E R F Z X C 1 2 3 4, `tidalRelease` on 5 (in the stance the slot keys cast forms, so a slotted guard is
-  reached from the hotbar). Settings v7 drops the parry action; a chosen parry key is explained once (`controls.parryNotice`); mouse buttons 3–4
+  `docs/shots/97/`. Tidal forms stay on Q E R F Z X C 1 2 3 4, `tidalRelease` on 5; in the stance Parry keeps its bar key (`BindingMap.stanceKey`) and
+  the form it displaces is on 6 (`tidalSpare`). Settings v7 drops the parry action; a chosen parry key is explained once (`controls.parryNotice`); mouse buttons 3–4
   bind as `Mouse<n>`. `tests/guards.test.ts`, `__a.guards.state()`, `__a.verbs.parry()` (the weapon's guard).
 - Double jump + flight key (#64): `npm run loco:metrics` checks the double jump (2 rises, a third press ignored, apex above
   the single jump's, never takes flight, resets on landing; `LOCOMOTION.jump.airJumps/airVelocity/flipTime`, the front flip turns

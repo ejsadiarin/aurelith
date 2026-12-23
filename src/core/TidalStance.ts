@@ -1,6 +1,7 @@
 import { groundRun, pathHalfWidth, pathPointAt, purpleSeconds } from '../game/aimPath';
 import { voidCollapse, voidFurrow } from '../visuals/vfx/arts/matterArts';
 import { TIDAL_ACTIONS } from './bindings';
+import { slotActionFor } from '../game/loadout';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -59,8 +60,10 @@ export class TidalStance extends CombatAbilities {
     this.audio.impact(false);
     this.castKind = 'nova';
     this.castTimer = 0.8;
-    const forms = TIDAL_ACTIONS.map((id) => this.keyOf(id)).join(' ');
-    this.ui.showTutorial(`Tidal Breathing. ${forms} cast the eleven Water Forms. Press ${this.keyOf('tidalRelease')} to release.`, 6200);
+    const parry = slotActionFor(this.pilgrim.loadout, 'parry');
+    const parryKey = parry ? this.keyOf(parry) : '';
+    const forms = TIDAL_ACTIONS.map((id) => this.keyOf(id)).map((key) => (key === parryKey ? this.keyOf('tidalSpare') : key)).join(' ');
+    this.ui.showTutorial(`Tidal Breathing. ${forms} cast the eleven Water Forms.${parry ? ` ${parryKey} stays Parry.` : ''} Press ${this.keyOf('tidalRelease')} to release.`, 6200);
     this.shake(0.22, 0.36);
   }
 

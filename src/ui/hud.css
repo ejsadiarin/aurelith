@@ -672,6 +672,19 @@ body.hud-idle .objective-text {
   clip-path: none;
 }
 
+.tidal-parry {
+  margin-left: 6px;
+  border-color: rgba(255, 194, 122, 0.55);
+}
+
+.tidal-parry[hidden] {
+  display: none;
+}
+
+.tidal-parry .tidal-glyph {
+  color: #ffd9a8;
+}
+
 .tidal-glyph {
   position: absolute;
   inset: 0;

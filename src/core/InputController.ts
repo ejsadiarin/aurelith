@@ -58,7 +58,8 @@ export class InputController extends SkillShots {
     if (this.tidalTimer > 0) {
       // #63: forms first (8–11 sit on the buff keys 1–4), then the release key;
       // the Breath key still releases when no form claims it.
-      const formIndex = this.bindings.tidalForm(code, event);
+      // Parry keeps its bar key; the form that sat there is on the spare key.
+      const formIndex = this.bindings.stanceKey(code, this.pilgrim ? slotActionFor(this.pilgrim.loadout, 'parry') : null, event);
       if (formIndex === TIDAL_RELEASE) {
         this.exitTidal('released');
         return;

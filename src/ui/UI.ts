@@ -311,6 +311,8 @@ export class UI {
   private lastChargeRatio = -1;
   private tidalButtons: HTMLButtonElement[] = [];
   private tidalCds: HTMLElement[] = [];
+  private tidalParry: HTMLButtonElement | null = null;
+  private tidalParryCd = '';
   private lastTidalRemaining = -1;
   private lastTidalCooldowns: number[] = [];
   private hudIdleTimer = 0;
@@ -398,6 +400,7 @@ export class UI {
     }
     this.slotCdRatio.clear();
     this.cacheHotbarRefs();
+    this.placeStanceKeys();
     if (this.pilgrim) this.updateHotbarStates(this.pilgrim);
     if (this.openPanelName === 'skills') this.renderLoadout();
   }
@@ -766,10 +769,29 @@ export class UI {
       this.tidalRelease.title = `Release the stance — ${spells.tidalRelease}`;
     }
     this.tidalKeyLabels = tidal.slice();
+    this.placeStanceKeys();
+  }
+
+  /** In the Tidal stance Parry keeps its bar key; the form that sat there shows the spare key. */
+  private placeStanceKeys(): void {
+    const slot = this.pilgrim ? this.pilgrim.loadout.indexOf('parry') : -1;
+    const parry = slot >= 0 ? (this.keyLabels[SLOT_ACTIONS[slot]] ?? SLOT_KEYS[slot]) : null;
+    const spare = this.keyLabels.tidalSpare ?? '6';
+    const place = (label: string): string => (label === parry ? spare : label);
     this.tidalButtons.forEach((button, index) => {
       const chip = button.querySelector('.tidal-key');
-      if (chip && tidal[index]) chip.textContent = tidal[index];
+      const key = place(this.tidalKeyLabels[index] ?? '');
+      if (chip && key) chip.textContent = key;
+      button.setAttribute('aria-label', `${TIDAL_FORMS[index].name}, key ${key}`);
     });
+    const release = this.tidalRelease.querySelector('kbd');
+    if (release) release.textContent = place(this.keyLabels.tidalRelease ?? '5');
+    if (!this.tidalParry) return;
+    this.tidalParry.hidden = parry === null;
+    const chip = this.tidalParry.querySelector('.tidal-key');
+    if (chip) chip.textContent = parry ?? '';
+    this.tidalParry.title = `${SPELLS.parry.name} — ${parry ?? ''}`;
+    this.tidalParry.setAttribute('aria-label', `${SPELLS.parry.name}, key ${parry ?? ''}`);
   }
 
   hasOpenPanel(): boolean {
@@ -1405,6 +1427,17 @@ export class UI {
       this.tidalTimer.textContent = `${rounded.toFixed(1)}s`;
       this.tidalPanel.classList.toggle('is-fading', remaining < 5);
     }
+    if (this.tidalParry && !this.tidalParry.hidden && this.pilgrim) {
+      const left = this.pilgrim.cooldowns.parry;
+      const label = left > 0.02 ? left.toFixed(1) : '';
+      this.tidalParry.classList.toggle('no-mana', this.pilgrim.mana < SPELLS.parry.cost);
+      if (label !== this.tidalParryCd) {
+        this.tidalParryCd = label;
+        this.tidalParry.classList.toggle('cooling', label !== '');
+        const cd = this.tidalParry.querySelector('.tidal-cd');
+        if (cd) cd.textContent = label;
+      }
+    }
     for (let i = 0; i < this.tidalButtons.length; i++) {
       const remainingTime = cooldowns[i] ?? 0;
       const total = totals[i] ?? 1;
@@ -1432,9 +1465,15 @@ export class UI {
         <span class="tidal-name">${form.shortName}</span>
         <span class="tidal-cd"></span>
       </button>`,
-    ).join('');
+    ).join('') + `<button class="tidal-form tidal-parry" type="button" data-ui hidden>
+        <span class="tidal-key"></span>
+        <span class="tidal-glyph"><svg><use href="#${SPELLS.parry.glyph}"></use></svg></span>
+        <span class="tidal-cd"></span>
+      </button>`;
+    this.tidalParry = this.tidalForms.querySelector<HTMLButtonElement>('.tidal-parry');
+    this.tidalParry?.addEventListener('click', () => this.callbacks.onSpell('parry'));
     this.tidalRelease.addEventListener('click', () => this.callbacks.onTidalExit());
-    this.tidalButtons = Array.from(this.tidalForms.querySelectorAll<HTMLButtonElement>('.tidal-form'));
+    this.tidalButtons = Array.from(this.tidalForms.querySelectorAll<HTMLButtonElement>('.tidal-form[data-form]'));
     for (const button of this.tidalButtons) {
       const index = Number(button.dataset.form);
       const describe = (): void => {
