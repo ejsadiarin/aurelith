@@ -43,6 +43,8 @@ export interface AurelithDebugApi {
       path?: Array<{ x: number; z: number }>;
     },
   ) => void;
+  /** The healing world: how deep an open wound shows at a point (m). */
+  scar: (x: number, z: number) => number;
   setSeed: (seed: number) => void;
   camera: (position: { x: number; y: number; z: number }, look: { x: number; y: number; z: number }) => void;
   clearCamera: () => void;
@@ -173,6 +175,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     get mood() {
       return game.debugMood();
     },
+    scar: (x, z) => game.world.scarDepth(x, z),
     get slices() {
       return game.debugSlices();
     },

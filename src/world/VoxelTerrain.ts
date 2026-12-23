@@ -521,8 +521,39 @@ export class VoxelTerrain {
     }
   }
 
+  /** The healing world: rock stands; blows only throw chips off it. */
+  stands = false;
+  /** A blow met rock that stands: where, and how big it was. */
+  onStrike: ((x: number, y: number, z: number, size: number) => void) | null = null;
+
+  /** Where an op first meets rock, or null. */
+  private meets(op: VoxelOp): [number, number, number, number] | null {
+    if (op[0] === 0) return this.near(op[1], op[2], op[3], op[4]) ? [op[1], op[2], op[3], op[4]] : null;
+    if (op[0] === 5) return [op[2], op[3], op[4], 0.8];
+    if (op[0] !== 1 && op[0] !== 4) return null;
+    const line = op[0] === 1 ? [op[1], op[2], op[3], op[4], op[5], op[6]] : [op[1], (op[5] + op[6]) / 2, op[2], op[3], (op[5] + op[6]) / 2, op[4]];
+    const n = Math.max(1, Math.ceil(Math.hypot(line[3] - line[0], line[4] - line[1], line[5] - line[2])));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const at = [line[0] + (line[3] - line[0]) * t, line[1] + (line[4] - line[1]) * t, line[2] + (line[5] - line[2]) * t];
+      if (this.solidAt(at[0], at[1], at[2])) return [at[0], at[1], at[2], op[0] === 1 ? op[7] : 1.2];
+    }
+    return null;
+  }
+
+  private near(x: number, y: number, z: number, r: number): boolean {
+    const d = r * 0.7;
+    return this.solidAt(x, y, z) || this.solidAt(x + d, y, z) || this.solidAt(x - d, y, z) || this.solidAt(x, y, z + d) || this.solidAt(x, y, z - d) || this.solidAt(x, y - d, z);
+  }
+
   /** Apply an op to every volume; returns the solid volume removed (m³). */
   private edit(raw: VoxelOp, kind: VoxelEdit['kind']): number {
+    if (this.stands && kind !== 'add') {
+      const met = this.meets(raw);
+      this.lastTouched = met !== null;
+      if (met) this.onStrike?.(...met);
+      return 0;
+    }
     const t0 = performance.now();
     const op = raw.map((v, i) => (i === 0 ? v : Math.round(v * 1000) / 1000));
     let removed = 0;

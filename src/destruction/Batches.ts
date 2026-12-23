@@ -111,6 +111,9 @@ export class BatchObject implements SliceSource {
     return out.identity();
   }
 
+  /** The healing world: ruins and cliffs stand. */
+  stands: () => boolean = () => false;
+
   available(): boolean {
     return this.saved === null;
   }

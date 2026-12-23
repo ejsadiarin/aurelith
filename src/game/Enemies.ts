@@ -2063,6 +2063,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
         }
         enemy.pos.y = this.world.heightAt(enemy.pos.x, enemy.pos.z) + enemy.airHeight;
         enemy.model.root.position.copy(enemy.pos);
+      enemy.model.root.position.y -= this.world.sunkAt(enemy.pos);
         if (enemy.flashTimer > 0) {
           // Only long enough for a blow's white flash to leave the model.
           enemy.flashTimer = Math.max(0, enemy.flashTimer - dt);
@@ -2132,6 +2133,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       this.resolveMove(enemy, _prev);
       enemy.pos.y = this.world.heightAt(enemy.pos.x, enemy.pos.z) + enemy.airHeight;
       enemy.model.root.position.copy(enemy.pos);
+      enemy.model.root.position.y -= this.world.sunkAt(enemy.pos);
       enemy.model.root.rotation.y = enemy.facing;
       enemy.model.root.rotation.x = THREE.MathUtils.damp(enemy.model.root.rotation.x, 0, 10, dt);
       enemy.model.root.scale.y = THREE.MathUtils.damp(enemy.model.root.scale.y, 1, 8, dt);

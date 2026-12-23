@@ -350,7 +350,7 @@ async function main(): Promise<void> {
     else fail(`spire not severed: ${spireTop.toFixed(1)} → ${spireStump.toFixed(1)}`);
     await debug(page, `(async () => { __a.voxels.carve(${sx}, ${spireStump}, ${sz}, 4); await __a.voxels.ready(); __a.save(); })()`);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { version?: number; world?: { voxel?: number[][] } });
-    await openGame(page, url, 'seed=5&debug=1&mute=1');
+    await openGame(page, url, 'lasting=1&seed=5&debug=1&mute=1');
     await page.waitForSelector('#btn-continue', { state: 'visible', timeout: 30_000 });
     await page.click('#btn-continue');
     await waitForPlaying(page, { timeout: 180_000 });

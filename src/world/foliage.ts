@@ -67,7 +67,7 @@ export function withLeaves<T extends THREE.MeshStandardMaterial>(material: T): T
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   // Sun behind a crown shines through its leaves (anime/light.ts).
-  material.defines = { ...material.defines, ANIME_THROUGH: 'leafK * 0.9', ANIME_EDGE: 'vec2(0.02, 0.5)', ANIME_OPEN: 'leafOpen' };
+  material.defines = { ...material.defines, ANIME_THROUGH: 'leafK * 0.9', ANIME_EDGE: 'vec2(0.02, 0.5)', ANIME_OPEN: 'leafOpen', ANIME_WARM: 'leafWarm' };
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, foliageUniforms);
@@ -115,11 +115,12 @@ varying vec3 vLeafN;`)
     }
   }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vLeaf;\nvarying vec3 vLeafN;\nuniform sampler2D uLeafTex;\nuniform vec2 uLeafCells;\nfloat leafK;\nfloat leafOpen;')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vLeaf;\nvarying vec3 vLeafN;\nuniform sampler2D uLeafTex;\nuniform vec2 uLeafCells;\nfloat leafK;\nfloat leafOpen;\nfloat leafWarm;')
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 leafN = normalize(vLeafN);
   leafK = vLeaf.z;
   leafOpen = 1.0;
+  leafWarm = 0.0;
   if (leafK > 0.5) {
     float kind = floor(vLeaf.w + 0.5);
     vec2 at = clamp(vLeaf.xy * 0.5 + 0.5, 0.004, 0.996);
@@ -135,6 +136,7 @@ varying vec3 vLeafN;`)
     float hue = kind == 1.0 ? 0.1 : 0.34;
     leafC = mix(leafC, leafC * vec3(1.25, 1.02, 0.7), max(leafT.b * 2.0 - 1.0, 0.0) * hue);
     diffuseColor.rgb = mix(leafC, leafC * vec3(0.82, 0.98, 1.2), max(1.0 - leafT.b * 2.0, 0.0) * hue);
+    leafWarm = kind == 1.0 ? 1.0 : 0.0;
     leafOpen = 0.8 + 0.2 * smoothstep(-0.7, 0.5, leafN.y);
   } else {
     diffuseColor.rgb *= LEAF_CORE;
@@ -144,7 +146,7 @@ varying vec3 vLeafN;`)
       // Mixed geometry (scatter) colours its own crown core.
       .replace('LEAF_CORE', /attribute vec4 aPaint/.test(shader.vertexShader) ? 'vec3(1.0)' : 'vec3(0.62, 0.62, 0.72)');
   };
-  material.customProgramCacheKey = () => `${key}|leaves3`;
+  material.customProgramCacheKey = () => `${key}|leaves4`;
   return material;
 }
 
@@ -356,7 +358,8 @@ export function withKitLeaves(solid: THREE.BufferGeometry, leaf: Float32Array, l
         normal[v * 3 + k] = light[i * 4 + k] / 127;
         cardN[v * 4 + k] = light[i * 4 + k];
       }
-      paint.set([shade, 0, sway, 255], v * 4);
+      // A bough starts in the dark under the one above and ends in the light.
+      paint.set([flat ? Math.min(255, Math.max(0, shade + (y < 0 ? 92 : -34))) : shade, 0, sway, 255], v * 4);
       card.set([x, y, flat ? -s : s, leaf[o + 4] * 0.98], v * 4);
       v++;
     }

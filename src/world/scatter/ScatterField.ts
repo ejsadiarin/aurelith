@@ -1,6 +1,7 @@
 import { withLeaves } from '../foliage';
 import { seatFoot, soften, withSoftEdges } from '../softShade';
 import { mood } from '../anime/moods';
+import { GUST_GLSL, gustUniforms } from '../anime/gust';
 import { connectedParts } from './parts';
 import * as THREE from 'three';
 import { LAYER, type Physics, type Rapier } from '../../physics/Physics';
@@ -100,7 +101,8 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
     shader.uniforms.uTime = wind.uTime;
     shader.uniforms.uWindStrength = wind.uWindStrength;
     shader.uniforms.uLooks = looks;
-    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nuniform highp sampler2D uLooks;\nattribute vec4 aPaint;\nattribute vec3 aTint;\nvarying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\n${shader.vertexShader}`.replace(
+    Object.assign(shader.uniforms, gustUniforms);
+    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nuniform highp sampler2D uLooks;\nattribute vec4 aPaint;\nattribute vec3 aTint;\nvarying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\n${GUST_GLSL}\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -112,6 +114,12 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
       #endif
       float sphase = uTime * 0.95 + swayOrigin.x * 0.13 + swayOrigin.z * 0.11;
       float sgust = (sin(sphase) * 0.7 + sin(sphase * 1.73 + 1.3) * 0.3) * uWindStrength;
+      vec2 blown = gustAt(swayOrigin.xz) * aPaint.b * 2.6;
+      #ifdef USE_INSTANCING
+        // Into the model's own turn and size.
+        blown = vec2(dot(instanceMatrix[0].xz, blown), dot(instanceMatrix[2].xz, blown)) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
+      #endif
+      transformed.xz += blown;
       transformed.x += sgust * aPaint.b * 0.2;
       transformed.z += cos(sphase * 0.81 + 0.4) * aPaint.b * 0.12 * uWindStrength;
       int look = int(aTint.x + 0.5);
@@ -124,7 +132,7 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
       vGlowC = vec3(0.0);
       if (aPaint.g < 0.12) {
         // Leaves; the inside of the crown is their deepest tone.
-        vPaint = aPaint.r > 0.9 ? lo.rgb * 0.62 : ramp;
+        vPaint = aLeaf.z == 0.0 ? aPaint.r > 0.9 ? lo.rgb * 0.62 : aPaint.r > 0.82 ? mix(lo.rgb, mid, 0.5) : mix(mid, hi, 0.35) : ramp;
         vTop.a *= 0.8;
       } else if (aPaint.g < 0.38) {
         vPaint = vec3(0.02);
@@ -139,10 +147,10 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
       vPaint *= vec3(1.0 + aTint.y * 0.12, 1.0, 1.0 - aTint.y * 0.12) * (1.0 + aTint.z * 0.1);`,
     );
     shader.fragmentShader = `varying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\n${shader.fragmentShader}`
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(vPaint, vTop.rgb, smoothstep(0.5, 0.72, vUpN) * vTop.a);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  // What stands right before the eye thins out instead of filling the picture.\n  float nearK = smoothstep(2.2, 4.8, length(vViewPosition));\n  if (nearK < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= nearK) discard;\n  diffuseColor.rgb *= mix(vPaint, vTop.rgb, smoothstep(0.5, 0.72, vUpN) * vTop.a);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vGlowC;');
   };
-  m.customProgramCacheKey = () => 'aurelith-nature-3';
+  m.customProgramCacheKey = () => 'aurelith-nature-7';
   return m;
 }
 
@@ -170,7 +178,17 @@ interface Bucket {
   dirty: boolean;
 }
 
+/** The healing world: small growth is back after this long (s); trees and rocks follow the slice field's clock. */
+const REGROW_SMALL = 45;
+/** Seconds a new tree takes to grow up. */
+const GROW = 2.6;
+
 export class ScatterField implements ScatterDamage {
+  /** The open world heals: what was broken grows back. */
+  heals = false;
+  private clock = 0;
+  private readonly regrow: Array<{ i: number; at: number }> = [];
+  private readonly growing: Array<{ i: number; t: number }> = [];
   /** Every bucket's mesh (added to the world by `World.growScatter`). */
   readonly group = new THREE.Group();
   readonly placements: readonly Placement[];
@@ -430,7 +448,7 @@ export class ScatterField implements ScatterDamage {
         interior: (p.kind === 'tree' ? 'wood' : 'stone') as Interior,
         available: () => this.state[index] === 0,
         promote: () => this.breakInstance(index, 2),
-        restore: () => this.restoreInstance(index),
+        restore: () => (this.heals ? this.growBack(index) : this.restoreInstance(index)),
       });
       this.stats.sources++;
     }
@@ -438,7 +456,50 @@ export class ScatterField implements ScatterDamage {
 
   /* LOD ------------------------------------------------------------------ */
 
-  update(eye: THREE.Vector3): void {
+  /** Up from a sapling, with a little overshoot. */
+  private growBack(i: number): void {
+    this.restoreInstance(i);
+    const d = Math.hypot(this.px[i] - this.eyeX, this.pz[i] - this.eyeZ) / (this.reach[i] * this.lodScale);
+    const band = LOD[KINDS[this.kind[i]]];
+    const lod = d < band[0] ? 0 : d < band[1] ? 1 : d < band[2] ? 2 : -1;
+    this.growing.push({ i, t: 0 });
+    this.sizeOf(i, 0.04);
+    this.place(i, lod < 0 ? -1 : this.lodBucket[i * 3 + lod]);
+    this.lodNow[i] = lod;
+  }
+
+  private sizeOf(i: number, k: number): void {
+    this.matrixOf(i, _m);
+    _m.scale(_s.setScalar(k));
+    _m.toArray(this.matrices, i * 16);
+    const b = this.bucketOf[i];
+    if (b < 0) return;
+    this.writeSlot(this.buckets[b], this.slotOf[i], i);
+    this.buckets[b].dirty = true;
+  }
+
+  private heal(dt: number): void {
+    this.clock += dt;
+    while (this.regrow.length > 0 && this.regrow[0].at <= this.clock) {
+      const { i } = this.regrow.shift()!;
+      if (this.state[i] === 1) this.growBack(i);
+    }
+    for (let k = this.growing.length - 1; k >= 0; k--) {
+      const g = this.growing[k];
+      g.t += dt / GROW;
+      const u = Math.min(1, g.t) - 1;
+      this.sizeOf(g.i, g.t >= 1 ? 1 : Math.max(0.04, 1 + 2.2 * u * u * u + 1.2 * u * u));
+      if (g.t >= 1) this.growing.splice(k, 1);
+    }
+  }
+
+  private eyeX = 0;
+  private eyeZ = 0;
+
+  update(eye: THREE.Vector3, dt = 0): void {
+    this.eyeX = eye.x;
+    this.eyeZ = eye.z;
+    if (this.heals) this.heal(dt);
     const jump = Math.hypot(eye.x - this.lastEye.x, eye.z - this.lastEye.z) > 40;
     this.lastEye.copy(eye);
     const n = this.count;
@@ -680,7 +741,10 @@ export class ScatterField implements ScatterDamage {
             : slices.shatterSource(index, { x: ax, y: ay, z: az }, heavy ? 1.6 : 1) > 0;
         if (!done) this.breakInstance(i, 1);
       });
-    } else this.breakInstance(i, 1);
+    } else {
+      this.breakInstance(i, 1);
+      if (this.heals) this.regrow.push({ i, at: this.clock + REGROW_SMALL });
+    }
   }
 
   private colorOf(i: number): number {
@@ -712,7 +776,7 @@ export class ScatterField implements ScatterDamage {
     this.place(i, -1);
     this.seat(i);
     this.addCollider(i);
-    this.lastEye.set(Infinity, 0, Infinity);
+    if (!this.heals) this.lastEye.set(Infinity, 0, Infinity);
   }
 
   /* Persistence ------------------------------------------------------------- */
@@ -738,7 +802,9 @@ export class ScatterField implements ScatterDamage {
 
   /** Reset world: everything stands again. */
   reset(): void {
+    this.regrow.length = this.growing.length = 0;
     for (let i = 0; i < this.count; i++) if (this.state[i] !== 0) this.restoreInstance(i);
+    this.lastEye.set(Infinity, 0, Infinity);
   }
 
   /** Placements within `radius` of a point (debug API, checks). */

@@ -1,3 +1,5 @@
+import { gust } from './anime/gust';
+import { Scars } from './terrain/Scars';
 import { rand } from '../core/rng';
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
@@ -858,6 +860,11 @@ export interface GroundDecor {
   restoreGround(): void;
 }
 
+/** What breaks (and comes back) in the healing world; the rest stands. */
+const MORTAL = new Set<DestructibleKind>(['tree', 'boulder', 'barrel', 'crate', 'cart', 'stall', 'lantern', 'fence'] as DestructibleKind[]);
+/** Seconds until a felled tree, a boulder or a crate is back. */
+const REGROW = 90;
+
 const NO_DECOR: GroundDecor = {
   scorchGround: () => undefined,
   restoreGround: () => undefined,
@@ -878,21 +885,57 @@ export class Destruction {
   private readonly terrain: Terrain;
   private readonly physics: Physics;
   private scatter: ScatterDamage | null = null;
-  private readonly flora: GroundDecor;
+  private readonly decor: GroundDecor;
   private readonly material: THREE.MeshStandardMaterial;
   private readonly props: Prop[] = [];
   private events: DestructionEvent[] = [];
   private quality = 1;
+  private healing: boolean;
+
+  /**
+   * The healing world (owner decision, 2026-12-24): the open world shows every
+   * blow and closes again. Houses, ruins and cliffs stand; trees, boulders and
+   * street props break and come back. False: destruction is real and lasts
+   * (Training Grounds, a battle arena, the checks of the engine itself).
+   */
+  get heals(): boolean {
+    return this.healing;
+  }
+
+  set heals(on: boolean) {
+    this.healing = on;
+    this.terrain.scars = on ? (this.terrain.scars ?? new Scars()) : null;
+    this.slices.heal = on ? { after: REGROW, pieces: 8, occupied: (x, z, radius) => this.occupied(x, z, radius) } : null;
+    if (this.voxels) this.voxels.stands = on;
+  }
+
+  /** Is a character standing there? Set by the world. */
+  occupied: (x: number, z: number, radius: number) => boolean = () => false;
+
+  /** What skills do to the ground cover: nothing that lasts in a healing world. */
+  private get flora(): GroundDecor {
+    return this.healing ? NO_DECOR : this.decor;
+  }
+
+  /** Does this prop shrug everything off here? */
+  private stands(prop: Prop): boolean {
+    return this.healing && !MORTAL.has(prop.kind);
+  }
+
+  /** Blows on what stands: when each last rang, so a flurry is one answer. */
+  private readonly rang = new Map<Prop, number>();
 
   constructor(
     terrain: Terrain,
     physics: Physics,
     flora: GroundDecor | null,
     placements: readonly Placement[] = VALLEY_PLACEMENTS,
+    heals = false,
   ) {
+    this.healing = heals;
     this.terrain = terrain;
     this.physics = physics;
-    this.flora = flora ?? NO_DECOR;
+    this.decor = flora ?? NO_DECOR;
     this.group.name = 'DestructibleValley';
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -924,6 +967,8 @@ export class Destruction {
       });
     };
 
+    // Before the props: they ask what stands here.
+    this.heals = heals;
     this.structures = new Structures(this.slices, (x, z) => terrain.heightAt(x, z));
     // Big pieces landing hard dent the ground and shake it (#22).
     this.slices.onLand = (x, y, z, radius, energy, interior) => {
@@ -1135,6 +1180,7 @@ export class Destruction {
       height: prop.height,
       interior: prop.interior,
       available: () => prop.alive,
+      stands: () => this.stands(prop),
       reserve: (on) => {
         prop.reserved = on;
       },
@@ -1147,9 +1193,11 @@ export class Destruction {
         this.removeColliders(prop);
       },
       // Reset world restores props itself.
-      restore: () => undefined,
+      restore: () => {
+        if (this.healing) this.standBack(prop);
+      },
     });
-    if (prop.building) {
+    if (prop.building && !(this.healing && MORTAL.has(prop.kind))) {
       this.structures.register(prop.sliceIndex, prop.x, prop.z, {
         promoted: () => {
           prop.structural = true;
@@ -1324,6 +1372,11 @@ export class Destruction {
 
   attachVoxels(voxels: VoxelTerrain): void {
     this.voxels = voxels;
+    voxels.stands = this.healing;
+    voxels.onStrike = (x, y, z, size) => {
+      this.events.push({ kind: 'crater', x, y, z, color: 0xe8c9a0, dustColor: 0xc9a77e, scale: Math.min(2.6, 0.7 + size * 0.35), shake: Math.min(0.3, 0.06 + size * 0.03), shakeDuration: 0.3, kick: 1, big: false, material: 'stone', slash: true });
+      this.debris.spawn({ x, y, z, count: Math.min(14, 4 + Math.round(size * 2)), colors: VOXEL_DEBRIS, material: 'stone', spread: Math.min(3, size * 0.7), height: 1.5, life: 5 });
+    };
     this.group.add(voxels.group);
     voxels.onDetach = (soup, vx, vy, vz) => {
       this.slices.addLoose(soup, 'stone', vx, vy, vz);
@@ -1540,6 +1593,7 @@ export class Destruction {
     amount: number,
     options: DestructionOptions = {},
   ): number {
+    gust(center.x, center.z, radius * 2.2 + 5, 0.35 + Math.min(0.65, amount / 90));
     let hits = 0;
     // Existing rubble scatters from the blast (Starfall, Purple, Rasengan, novas).
     this.debris.blast(
@@ -1626,6 +1680,7 @@ export class Destruction {
       const x = from.x + dx * t;
       const z = from.z + dz * t;
       this.debris.blast(x, this.terrain.heightAt(x, z) + 0.2, z, width + 1.5, 4, (dx / len) * 5, (dz / len) * 5);
+      if (i === 2) gust(x, z, len * 0.6 + 5, 0.5);
     }
     for (const prop of this.props) {
       if (!prop.alive && !prop.structural) continue;
@@ -1731,6 +1786,7 @@ export class Destruction {
         const dug = cut.carve((Math.min(to, ground.to) - ground.from) * scale + (to >= ground.to - 1e-3 ? 1 : 0));
         if (dug) {
           this.debris.blast(b.x, this.terrain.heightAt(b.x, b.z) + 0.2, b.z, radius + 1, 7);
+          gust(b.x, b.z, radius * 3 + 6, 0.9);
           const line = [{ x: a.x, z: a.z }, { x: b.x, z: b.z }];
           if (this.flora.scorchPath) this.flora.scorchPath(line, options.width * 1.2);
           else if (this.terrain.waterMask(b.x, b.z, 0.2) < 0.35) this.flora.scorchGround(b.x, b.z, options.width * 1.2);
@@ -1800,6 +1856,7 @@ export class Destruction {
     for (let i = 0; i < path.length; i += Math.max(1, Math.floor(path.length / 6))) {
       const a = path[i];
       this.debris.blast(a.x, this.terrain.heightAt(a.x, a.z) + 0.15, a.z, reach + 1.4, 5.5);
+      gust(a.x, a.z, reach * 2 + 5, 0.55);
     }
     if (path.length > 0) {
       for (const prop of this.props) {
@@ -1894,6 +1951,7 @@ export class Destruction {
       const x = origin.x + fx * radius * 0.5;
       const z = origin.z + fz * radius * 0.5;
       this.debris.blast(x, this.terrain.heightAt(x, z) + 0.2, z, radius * 0.75 + 1, 5, fx * 6, fz * 6);
+      gust(origin.x, origin.z, radius * 1.8 + 3, 0.5);
     }
     for (const prop of this.props) {
       if (!prop.alive && !prop.structural) continue;
@@ -1958,8 +2016,12 @@ export class Destruction {
   private applyDamage(prop: Prop, amount: number, heavy: boolean, color: number, reach: number): void {
     // A prop with a cut on its way is sliced, not shattered (#21).
     if (amount <= 0 || prop.reserved) return;
+    if (this.stands(prop)) {
+      this.ring(prop, amount, color);
+      return;
+    }
     const force = (heavy ? 8 : 4.5) + Math.min(5, amount / 20);
-    if (prop.building && prop.sliceIndex >= 0 && this.structures.has(prop.sliceIndex)) {
+    if (prop.building && !this.healing && prop.sliceIndex >= 0 && this.structures.has(prop.sliceIndex)) {
       // Buildings come apart member by member (#22).
       if (prop.alive) {
         prop.hitTime = 0.32;
@@ -2013,6 +2075,74 @@ export class Destruction {
     });
   }
 
+  /** A blow on something that stands: dust, chips and leaves off it, a shiver, a sound. */
+  private ring(prop: Prop, amount: number, color: number): void {
+    const now = performance.now();
+    if (now - (this.rang.get(prop) ?? -1e9) < 160) return;
+    this.rang.set(prop, now);
+    const base = this.terrain.heightAt(prop.x, prop.z);
+    // On the wall that was struck, not in the middle of the house.
+    let dx = _at.x - prop.x;
+    let dz = _at.z - prop.z;
+    const l = Math.hypot(dx, dz);
+    const out = Math.min(l, prop.radius * 0.85);
+    dx = l > 0.01 ? (dx / l) * out : 0;
+    dz = l > 0.01 ? (dz / l) * out : 0;
+    const y = THREE.MathUtils.clamp(_at.y, base + 0.4, base + prop.height * 0.8);
+    const wood = prop.sound !== 'stone';
+    if (!prop.building) {
+      prop.hitTime = 0.24;
+      prop.hitTilt = 0;
+      prop.hitWobble = Math.min(0.25, amount / 160);
+    }
+    this.debris.spawn({ x: prop.x + dx, y, z: prop.z + dz, count: Math.round(Math.min(14, 4 + amount * 0.12) * this.quality), colors: prop.debrisColors, speed: 3, up: 3.2, size: 0.13, spread: 0.6, height: 0.6, life: 4, splinter: wood ? 0.6 : 0.15, material: wood ? 'wood' : 'stone' });
+    // What lies on the roof slides off it.
+    if (prop.building && amount > 12) this.debris.spawn({ x: prop.x + dx * 0.8, y: base + prop.height * 0.75, z: prop.z + dz * 0.8, count: Math.round(8 * this.quality), colors: [0xdb4a2a, 0xee8a2a, 0xffc04a], speed: 1.6, up: 1.4, size: 0.16, spread: prop.radius * 0.6, height: 0.6, life: 6, material: 'leaf' });
+    this.events.push({ kind: 'propHit', x: prop.x + dx, y, z: prop.z + dz, color, dustColor: prop.dustColor, scale: Math.min(1.5, 0.7 + amount * 0.01), shake: 0, shakeDuration: 0, kick: 0, big: false, material: prop.sound });
+  }
+
+  /** The healing world: a prop is whole again, up from the ground. */
+  private standBack(prop: Prop): void {
+    prop.alive = true;
+    prop.reserved = false;
+    prop.structural = false;
+    prop.hp = prop.maxHp;
+    prop.hitTime = 0;
+    prop.mesh.visible = true;
+    prop.mesh.rotation.set(0, prop.yaw, 0);
+    prop.rubble.visible = false;
+    if (prop.rotor) prop.rotor.visible = true;
+    this.addColliders(prop);
+    this.rising.push({ prop, t: 0 });
+    prop.mesh.scale.setScalar(0.04);
+  }
+
+  private readonly rising: Array<{ prop: Prop; t: number }> = [];
+  /** Props laid down as plain rubble (no slice source), waiting to come back. */
+  private readonly laid: Array<{ prop: Prop; at: number }> = [];
+  private clock = 0;
+
+  private heal(dt: number): void {
+    this.clock += dt;
+    for (let i = this.laid.length - 1; i >= 0; i--) {
+      const { prop, at } = this.laid[i];
+      if (at > this.clock) continue;
+      if (!prop.alive && this.occupied(prop.x, prop.z, prop.radius + 0.8)) {
+        this.laid[i].at = this.clock + 4;
+        continue;
+      }
+      this.laid.splice(i, 1);
+      if (!prop.alive) this.standBack(prop);
+    }
+    for (let i = this.rising.length - 1; i >= 0; i--) {
+      const g = this.rising[i];
+      g.t += dt / (g.prop.style === 'tree' ? 2.4 : 0.6);
+      const u = Math.min(1, g.t) - 1;
+      g.prop.mesh.scale.setScalar(g.t >= 1 ? 1 : Math.max(0.04, 1 + 2.2 * u * u * u + 1.2 * u * u));
+      if (g.t >= 1) this.rising.splice(i, 1);
+    }
+  }
+
   /** #100: the blow being dealt tears things to pieces. */
   private tearing = false;
 
@@ -2022,7 +2152,7 @@ export class Destruction {
     // Both run inside the slice budget (a Cleave can break a dozen props in
     // one frame); the prop stands, reserved, until its turn. The old rubble
     // swap stays as the fallback.
-    const real = prop.sliceIndex >= 0 && !prop.building;
+    const real = prop.sliceIndex >= 0 && (!prop.building || this.healing);
     if (real) {
       prop.reserved = true;
       const index = prop.sliceIndex;
@@ -2165,6 +2295,7 @@ export class Destruction {
 
   /** The pre-#22 break: hide the prop, show its static rubble mesh. */
   private layRubble(prop: Prop): void {
+    if (this.healing) this.laid.push({ prop, at: this.clock + REGROW });
     prop.alive = false;
     prop.mesh.visible = false;
     this.removeColliders(prop);
@@ -2217,6 +2348,7 @@ export class Destruction {
   }
 
   update(dt: number, elapsed: number): void {
+    if (this.healing) this.heal(Math.min(dt, 0.05));
     this.voxels?.update(dt);
     this.debris.update(dt);
     this.slices.update(dt);
@@ -2244,6 +2376,7 @@ export class Destruction {
   }
 
   reset(): void {
+    this.rising.length = this.laid.length = 0;
     this.voxels?.reset();
     this.structures.reset();
     this.slices.reset();

@@ -390,6 +390,7 @@ export class GameBase {
     this.mage.root.position.copy(this.playerPos);
     this.mage.setFacing(this.playerFacing, true);
 
+    this.world.standers = () => this.enemies.all.filter((e) => e.alive).map((e) => e.pos);
     this.enemies = new EnemyManager(this.scene, this.world, this.vfx, {
       onPlayerHit: (amount, heavy, source, attacker) => this.onPlayerHit(amount, heavy, source, attacker),
       onNearMiss: (source, radius) => this.onNearMiss(source, radius),
@@ -648,7 +649,7 @@ export class GameBase {
     if (!(await this.mage.attachAssets(this.assets))) return;
     this.mage.staffOrb.userData.noLod = true;
     // Foot IK plants on decks and steps too (#5), not only the terrain.
-    this.mage.setGroundSampler((x, z) => this.world.groundAt(x, z, this.playerPos.y));
+    this.mage.setGroundSampler((x, z) => this.world.groundAt(x, z, this.playerPos.y) - this.world.scarDepth(x, z));
     this.mageLod = new DetailLod(this.mage.root, 0.09);
     pruneShadowCasters(this.mage.root, 60);
   }

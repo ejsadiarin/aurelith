@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rand } from '../core/rng';
 import { clamp, distToSegment, fbm2, hash3, lerp, noise2, ridged2, smoothstep } from './noise';
+import { Scars, shownDepth, type ScarBrush } from './terrain/Scars';
 import { FINE, HeightStore, TILE, TILE_METERS } from './terrain/HeightStore';
 import { TerrainChunks, type ChunkStats } from './terrain/TerrainChunks';
 import { TerrainMaterial } from './terrain/TerrainMaterial';
@@ -219,6 +220,7 @@ const MAX_CUT_POINTS = 160;
 const MAX_CUT_LENGTH = 120;
 const MIN_CUT_SPACING = 0.25;
 const _cutT = [0];
+const _scarT: [number] = [0];
 const _cutSample = [0, 0];
 
 /**
@@ -1029,6 +1031,8 @@ export class Terrain {
   private render: { material: TerrainMaterial; chunks: TerrainChunks; mask: WorldField; paint: WorldField } | null = null;
   private readonly root = new THREE.Group();
   private lastCarveMs = 0;
+  /** The healing world: skills open the ground for the eye only (Scars.ts). Null: edits are real and last. */
+  scars: Scars | null = null;
 
   constructor(layout: TerrainLayout = VALLEY_LAYOUT) {
     this.layout = layout;
@@ -1369,7 +1373,72 @@ export class Terrain {
     if (d < 0.055) return false;
     const seed = rand() * Math.PI * 2;
     const spare = footing ? validSpare([footing.x, footing.z, footing.inner ?? 1.6, footing.outer ?? 4]) : undefined;
+    if (this.scars) return this.scarCrater(this.scars, x, z, r, d, seed, spare);
     return this.applyCrater(spare ? { kind: 'crater', x, z, radius: r, depth: d, seed, spare } : { kind: 'crater', x, z, radius: r, depth: d, seed });
+  }
+
+  /** A crater that is only seen: the bowl of `applyCrater`, shallower, stamped into the scar window. */
+  private scarCrater(scars: Scars, x: number, z: number, r: number, d: number, seed: number, spare: [number, number, number, number] | undefined): boolean {
+    const deep = shownDepth(d);
+    const lipWidth = 0.15 + Math.min(0.1, r * 0.006);
+    const extent = r * 1.75;
+    const brush: ScarBrush = (px, pz, out) => {
+      const dx = px - x;
+      const dz = pz - z;
+      const angle = Math.atan2(dz, dx);
+      const wobble = 1 + 0.13 * Math.sin(angle * 3 + seed) + 0.06 * Math.sin(angle * 7 - seed * 1.7);
+      const dist = spare && r > spare[3] + 0.5
+        ? Math.max(0, Math.hypot(dx, dz) - spare[3]) / Math.max(0.3, r * wobble - spare[3])
+        : Math.hypot(dx, dz) / (r * wobble);
+      if (dist > 1.7) return false;
+      const keep = spare ? smoothstep(spare[2], spare[3], Math.hypot(px - spare[0], pz - spare[1])) : 1;
+      const bowl = Math.pow(1 - smoothstep(0.42, 0.96, dist), 0.86);
+      const lip = Math.exp(-Math.pow((dist - 1.0) / lipWidth, 2)) * 0.2;
+      out[0] = (bowl - lip) * deep * keep;
+      out[1] = (1 - smoothstep(0.82, 1.3, dist)) * clamp(d / 0.35, 0.35, 1) * keep;
+      out[2] = (1 - smoothstep(0.16, 1.1, dist)) * 0.75 * keep;
+      return true;
+    };
+    return scars.stamp(x - extent, z - extent, x + extent, z + extent, brush);
+  }
+
+  /** A trench that is only seen, over [`from`, `to`) metres of its line. */
+  private scarCut(scars: Scars, path: Array<{ x: number; z: number }>, w: number, d: number, seed: number, spare: [number, number, number, number] | undefined, from = 0, to = Infinity): boolean {
+    const lengths = cutLengths(path);
+    const deep = shownDepth(d);
+    const reach = w * 1.8 + 0.4;
+    const stretch = from <= 0 && to === Infinity ? path : cutStretch(path, lengths, from, to);
+    let opened = false;
+    // In short runs: a long slanting slash has a wide box with little in it.
+    for (let k = 0; k + 1 < stretch.length; k++) {
+      const a = stretch[k];
+      const b = stretch[k + 1];
+      const parts = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 6));
+      for (let q = 0; q < parts; q++) {
+        const ax = lerp(a.x, b.x, q / parts);
+        const az = lerp(a.z, b.z, q / parts);
+        const bx = lerp(a.x, b.x, (q + 1) / parts);
+        const bz = lerp(a.z, b.z, (q + 1) / parts);
+        const brush: ScarBrush = (px, pz, out) => {
+          if (distToSegment(px, pz, ax, az, bx, bz, _scarT) > reach) return false;
+          nearestOnCut(path, lengths, px, pz, _cutSample);
+          if (_cutSample[1] < from || _cutSample[1] >= to) return false;
+          const dist = _cutSample[0] / (w * cutWobble(_cutSample[1], seed));
+          let keep = this.craterDepthScale(px, pz);
+          if (keep < 0.22) return false;
+          if (spare) keep *= smoothstep(spare[2], spare[3], Math.hypot(px - spare[0], pz - spare[1]));
+          const core = 1 - smoothstep(0.1, 0.58, dist);
+          const shoulder = 1 - smoothstep(0.46, 1.04, dist);
+          const lip = Math.exp(-Math.pow((dist - 1.0) / 0.18, 2)) * 0.22;
+          out[0] = (core * 0.68 + shoulder * 0.32 - lip) * deep * keep;
+          out[1] = (1 - smoothstep(0.86, 1.4, dist)) * Math.min(1, keep * 2);
+          out[2] = (1 - smoothstep(0.12, 1.1, dist)) * 0.7 * keep;
+          return true;
+        };
+        if (scars.stamp(Math.min(ax, bx) - reach, Math.min(az, bz) - reach, Math.max(ax, bx) + reach, Math.max(az, bz) + reach, brush)) opened = true;
+      }
+    }
+    return opened;
   }
 
   private applyCrater(edit: Extract<TerrainEdit, { kind: 'crater' }>): boolean {
@@ -1429,6 +1498,7 @@ export class Terrain {
     const d = clamp(Number.isFinite(depth) ? depth : 0.55, 0.18, CUT_MAX_DEPTH);
     const seed = cutSeed(path, w);
     const spare = footing ? validSpare([footing.x, footing.z, footing.inner ?? 1.6, footing.outer ?? 4]) : undefined;
+    if (this.scars) return this.scarCut(this.scars, path, w, d, seed, spare);
     return this.applyCut(spare ? { kind: 'cut', points: path, width: w, depth: d, seed, spare } : { kind: 'cut', points: path, width: w, depth: d, seed });
   }
 
@@ -1456,6 +1526,11 @@ export class Terrain {
         if (next <= from && from > 0) return false;
         // Cells beyond the end round it off: they belong to the last step.
         const last = next >= length;
+        if (this.scars) {
+          const opened = this.scarCut(this.scars, path, w, d, edit.seed, spare, from, last ? Infinity : next);
+          from = next;
+          return opened;
+        }
         if (!this.applyCut(edit, from, last ? Infinity : next, logged)) {
           // Nothing to carve there (kept ground, water): the next step still goes on.
           from = next;
@@ -1657,6 +1732,7 @@ export class Terrain {
   }
 
   resetCraters(): void {
+    this.scars?.clear();
     const rect = this.store.reset();
     const hadEdits = this.editLog.length > 0;
     this.craters.length = 0;

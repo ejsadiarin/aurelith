@@ -58,6 +58,14 @@ export const GATES: readonly Gate[] = [
     env: { AURELITH_GPU: 'headless' },
   },
   {
+    // The open world heals: scars for the eye, trees that grow back, houses that stand.
+    id: 'heal',
+    script: 'heal:check',
+    triggers: ['src/world/terrain/Scars.ts', 'src/world/Destruction.ts', 'src/world/scatter/ScatterField.ts', 'src/destruction/SliceField.ts', 'src/world/VoxelTerrain.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     id: 'inventory',
     script: 'inventory:check',
     triggers: ['src/game/inventory.ts', 'src/ui/Backpack.ts', 'src/visuals/GroundLoot.ts', 'src/game/Pilgrim.ts', 'src/core/EncounterDirector.ts', 'src/core/bindings.ts', 'index.html'],

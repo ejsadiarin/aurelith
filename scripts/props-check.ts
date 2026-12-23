@@ -30,7 +30,7 @@ async function enter(browser: Browser, url: string, block: boolean): Promise<{ p
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   if (block) await page.route('**/props/*.glb', (route) => route.fulfill({ status: 404 }));
   const errors = captureErrors(page);
-  await openGame(page, url, 'play=1&sandbox=1&seed=5&debug=1&mute=1');
+  await openGame(page, url, 'play=1&sandbox=1&lasting=1&seed=5&debug=1&mute=1');
   await waitForPlaying(page, { timeout: 180_000 });
   await page.mouse.move(640, 40);
   return { page, errors };

@@ -46,6 +46,8 @@ export interface SliceSource {
   available(): boolean;
   /** A cut is queued (true) or settled (false): the owner holds other damage off. */
   reserve?(on: boolean): void;
+  /** The healing world: it stands whatever hits it (houses, ruins, cliffs). */
+  stands?(): boolean;
   /** #77: raised cover: few chunks, and every piece of it goes after this many seconds. */
   life?: number;
 }
@@ -249,6 +251,33 @@ export class SliceField {
     physics.onPreStep(() => this.snapshot());
   }
 
+  /**
+   * The healing world: what is cut or shattered comes back `after` seconds
+   * later, unless somebody is standing there; loose pieces fade after `pieces`.
+   */
+  heal: { after: number; pieces: number; occupied(x: number, z: number, radius: number): boolean } | null = null;
+  private readonly regrow: Array<{ index: number; at: number }> = [];
+
+  private regrowDue(): void {
+    for (let k = this.regrow.length - 1; k >= 0; k--) {
+      const { index, at } = this.regrow[k];
+      if (at > this.clock) continue;
+      const s = this.sources[index];
+      if (this.promoted[index] && this.heal?.occupied(s.x, s.z, s.radius + 0.8)) {
+        this.regrow[k].at = this.clock + 4;
+        continue;
+      }
+      this.regrow.splice(k, 1);
+      if (!this.promoted[index]) continue;
+      this.renewSource(index);
+      s.restore();
+    }
+  }
+
+  private standing(index: number): boolean {
+    return this.sources[index].stands?.() ?? false;
+  }
+
   register(source: SliceSource): number {
     this.sources.push(source);
     this.promoted.push(false);
@@ -278,7 +307,7 @@ export class SliceField {
     for (let i = 0; i < this.sources.length; i++) {
       const s = this.sources[i];
       // Distance first: the ground query may generate far terrain (#20: thousands of scatter sources).
-      if (this.promoted[i] || !near(s.x, s.z, s.radius) || !s.available()) continue;
+      if (this.promoted[i] || !near(s.x, s.z, s.radius) || !s.available() || this.standing(i)) continue;
       // Buried roots (crags, columns sunk in turf) don't count: cut above ground.
       const ground = this.groundAt(s.x, s.z);
       const bottom = s.baseY ?? ground;
@@ -443,7 +472,7 @@ export class SliceField {
   /** World-space soup of a standing source. */
   sourceSoup(index: number): Soup | null {
     const source = this.sources[index];
-    if (!source || this.promoted[index] || !source.available()) return null;
+    if (!source || this.promoted[index] || !source.available() || this.standing(index)) return null;
     return transformSoup(source.soup(), source.matrix(_m).elements);
   }
 
@@ -453,6 +482,7 @@ export class SliceField {
     this.sources[index].promote();
     this.promoted[index] = true;
     this.stats.promoted++;
+    if (this.heal) this.regrow.push({ index, at: this.clock + this.heal.after });
   }
 
   /** #77: a pooled source (raised cover) stands whole again somewhere else; its old pieces stay. */
@@ -665,7 +695,7 @@ export class SliceField {
    */
   fell(index: number, dirX: number, dirZ: number): boolean {
     const source = this.sources[index];
-    if (!source || this.promoted[index] || !source.available()) return false;
+    if (!source || this.promoted[index] || !source.available() || this.standing(index)) return false;
     const l = Math.hypot(dirX, dirZ) || 1;
     const fx = dirX / l;
     const fz = dirZ / l;
@@ -764,6 +794,7 @@ export class SliceField {
   update(dt: number): void {
     const step = dt > 0.05 ? 0.05 : dt < 0 ? 0 : dt;
     this.clock += step;
+    if (this.regrow.length > 0) this.regrowDue();
     const t0 = performance.now();
     while (this.queue.length > 0 && performance.now() - t0 < FRAME_BUDGET_MS) {
       const job = this.queue.shift()!;
@@ -845,6 +876,7 @@ export class SliceField {
 
   /** Reset world: pieces gone, every source standing again. */
   reset(): void {
+    this.regrow.length = 0;
     for (const job of this.queue) if (job.target.kind === 'source') this.sources[job.target.index]?.reserve?.(false);
     this.queue.length = 0;
     this.deferred.length = 0;
@@ -947,7 +979,7 @@ export class SliceField {
     }
     if (target.kind === 'source') {
       const source = this.sources[target.index];
-      if (!source || this.promoted[target.index] || !source.available()) return false;
+      if (!source || this.promoted[target.index] || !source.available() || this.standing(target.index)) return false;
       world = transformSoup(source.soup(), source.matrix(_m).elements);
       interior = source.interior;
       anchoredSource = true;
@@ -979,6 +1011,7 @@ export class SliceField {
       this.sources[target.index].promote();
       this.promoted[target.index] = true;
       this.stats.promoted++;
+      if (this.heal) this.regrow.push({ index: target.index, at: this.clock + this.heal.after });
     } else {
       if (inherit && !inherit.isFixed()) {
         baseVel = inherit.linvel();
@@ -992,8 +1025,8 @@ export class SliceField {
     const below = this.addPiece(result.below, result.belowCaps, interior, generation, anchoredSource, GLOW[interior], member);
     const above = this.addPiece(result.above, result.aboveCaps, interior, generation, false, GLOW[interior], member);
     this.lastAbove = above;
-    if (below) below.expire = expire;
-    if (above) above.expire = expire;
+    if (below) below.expire = Math.min(below.expire, expire);
+    if (above) above.expire = Math.min(above.expire, expire);
     if (member && old) {
       this.onSplit?.(old, below, above);
       this.stats.slices++;
@@ -1143,7 +1176,7 @@ export class SliceField {
       vy: 0,
       landings: 0,
       landCooldown: 0,
-      expire: Infinity,
+      expire: this.heal ? this.clock + (anchored ? this.heal.after : this.heal.pieces * (0.75 + 0.25 * ((this.pieces.length * 0.618) % 1))) : Infinity,
     };
     this.pieces.push(piece);
     this.stats.pieces = this.pieces.length;

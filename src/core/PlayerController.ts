@@ -423,6 +423,7 @@ export class PlayerController extends CameraDirector {
       }
     }
     this.mage.root.position.copy(this.playerPos);
+    this.mage.root.position.y -= this.world.sunkAt(this.playerPos);
     this.mage.setFacing(this.playerFacing, false);
     void dt;
   }
@@ -431,6 +432,7 @@ export class PlayerController extends CameraDirector {
     if (!this.mage) return;
     this.mageLod.update(this.camera.position.distanceTo(this.playerPos));
     this.mage.root.position.copy(this.playerPos);
+    this.mage.root.position.y -= this.world.sunkAt(this.playerPos);
     this.mage.setFacing(this.playerFacing, false);
 
     // Whole-body lean: into acceleration, into the slope, with the jump arc

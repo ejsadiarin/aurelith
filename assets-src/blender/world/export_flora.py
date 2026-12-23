@@ -125,17 +125,17 @@ def conifer(id_, height, spread, seed, tiers):
     for lod, (step, sides) in enumerate(((1, 7), (2, 5), (3, 4))):
         rnd = np.random.default_rng(seed)
         wood = Soup()
-        plants.tube(wood, [(0, 0, -0.3), (0.05, 0, height * 0.5), (0, 0, height * 0.97)], [height * 0.026, height * 0.015, 0.03], GREY, sides, flare=0.8, seed=seed)
+        plants.tube(wood, [(0, 0, -0.3), (0.05, 0, height * 0.5), (0, 0, height * 0.84)], [height * 0.026, height * 0.015, 0.03], GREY, sides, flare=0.8, seed=seed)
         inner = Soup()
         m = 9 if lod == 0 else 7
         ang = np.linspace(0, math.tau, m, endpoint=False)
         rows = 7 if lod < 2 else 4
-        rings = [(height * (0.12 + 0.88 * q / (rows - 1)), spread * (0.34, 0.4, 0.5)[lod] * (1 - q / (rows - 1)) ** 0.85 + 0.02) for q in range(rows)]
+        rings = [(height * (0.12 + 0.76 * q / (rows - 1)), spread * (0.34, 0.38, 0.42)[lod] * (1 - q / (rows - 1)) ** 0.85 + 0.02) for q in range(rows)]
         v = np.concatenate([np.stack([np.cos(ang) * r, np.sin(ang) * r, np.full(m, z)], 1) for z, r in rings])
         k = np.arange(m)
         inner.add(v, np.concatenate([np.stack([q * m + k, q * m + (k + 1) % m, (q + 1) * m + (k + 1) % m, (q + 1) * m + k], 1) for q in range(rows - 1)]), (0, 0, 0))
         at, nor, size, tone, turn, U, V = [], [], [], [], [], [], []
-        T = max(6, tiers // step)
+        T = max((6, 7, 9)[lod], tiers // step)
         for t in range(T):
             u = t / (T - 1)
             z = height * (0.12 + 0.86 * u ** 0.92)
@@ -157,7 +157,7 @@ def conifer(id_, height, spread, seed, tiers):
                     nor.append(unit(out * 0.75 + UP * 0.55))
                     tone.append(np.clip(0.1 + 0.62 * (d / reach) + 0.28 * u + rnd.normal() * 0.07, 0, 1))
                     U.append(side); V.append(way)
-        P, A = solid([(wood, BARK, None, None), (inner, FOLIAGE, None, 0.95)])
+        P, A = solid([(wood, BARK, None, None), (inner, FOLIAGE, None, (0.95, 0.88, 0.78)[lod])])
         levels.append((P, A, tuple(map(np.array, (at, nor, size, tone, turn))) + ((np.array(U), np.array(V)),)))
     add(id_, "tree", levels, 3)
 
@@ -214,7 +214,26 @@ def toadstool_level(r, h, lean, sides, rows):
     pts = plants.curve((0, 0, -0.08), (top[0], top[1], top[2] + r * 0.05), (lean[0] * -0.35, lean[1] * -0.35, h * 0.5), 4 if rows < 6 else 7)
     n = len(pts)
     plants.tube(stem, pts, r * (0.16 if r < 1 else 0.125) * np.linspace(1.6, 0.9, n), ((0.55,) * 3, (1, 1, 1)), max(5, sides // 2), lump=0.04, tip=False)
-    P, A = solid([(cap, SKIN, None, None), (gill, GLOW, None, None), (stem, BARK, None, None)])
+    # The profiles run from the crown down: turned, the cap looks up and its gills down.
+    cap.f, gill.f = [f[:, ::-1] for f in cap.f], [f[:, ::-1] for f in gill.f]
+    dots = Soup()
+    if rows >= 5:
+        rnd = np.random.default_rng(int(r * 1000))
+        for i in range(7):
+            an, t = i * 2.4 + rnd.uniform(-0.3, 0.3), (0.16, 0.5, 0.74, 0.42, 0.84, 0.62, 0.8)[i]
+            sr = rnd.uniform(0.07, 0.14)
+            e = np.linspace(0, math.tau, 7)[:-1]
+            pa, pt = an + np.cos(e) * sr / max(0.3, math.sin(t * math.pi / 2)), np.clip(t + np.sin(e) * sr * 0.7, 0.02, 0.97)
+            R, z = r * 1.03 * np.sin(pt * math.pi / 2) ** 0.86, r * 0.64 * np.cos(pt * math.pi / 2) ** 0.9 - r * 0.1 * pt ** 6 + r * 0.02
+            p = np.stack([np.cos(pa) * R, np.sin(pa) * R, z], 1)
+            p = np.concatenate([p, [p.mean(0) + np.array([0, 0, 0.015 * r])]]) + np.array(top)
+            k = np.arange(6)
+            f = np.stack([k, (k + 1) % 6, np.full(6, 6)], 1)
+            if stone.normals(p, f)[:, 2].mean() < 0:
+                f = f[:, ::-1]
+            dots.add(p, f, (0.5, 0.5, 0.5))
+    parts = [(cap, SKIN, None, None), (gill, GLOW, None, None), (stem, BARK, None, None)]
+    P, A = solid(parts + ([(dots, GLOW, None, None)] if dots.v else []))
     return P, A, None
 
 
@@ -241,7 +260,10 @@ def glow(g, su, q):
     out = Soup().add(v.reshape(-1, 3), f, np.clip(c.reshape(-1, 4) * 0.72, 0, 1))
     if q < 2:
         for k in range(1, len(g.v)):
-            out.add(g.v[k], g.f[k] - sum(len(x) for x in g.v[:k]), g.c[k])
+            face = g.f[k] - sum(len(x) for x in g.v[:k])
+            if stone.normals(g.v[k], face)[:, 2].mean() < 0:  # spots look up
+                face = face[:, ::-1]
+            out.add(g.v[k], face, g.c[k])
     return out
 
 

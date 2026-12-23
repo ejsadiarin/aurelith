@@ -1,3 +1,4 @@
+import { SCAR_GLSL, scarUniforms } from './Scars';
 import * as THREE from 'three';
 import { PAL } from '../palette';
 import { mood } from '../anime/moods';
@@ -129,14 +130,17 @@ export class TerrainMaterial {
 
     const material = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, dithering: true });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms, groundUniforms);
+      Object.assign(shader.uniforms, this.uniforms, groundUniforms, scarUniforms);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTWorld;\nvarying vec3 vTNormal;')
+        .replace('#include <common>', `#include <common>\nvarying vec3 vTWorld;\nvarying vec3 vTNormal;\n${SCAR_GLSL}`)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
   vTWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-  vTNormal = normalize(mat3(modelMatrix) * objectNormal);`,
+  vTNormal = normalize(mat3(modelMatrix) * objectNormal);
+  float tDown = scarAt(vTWorld.xz).x;
+  transformed.y -= tDown;
+  vTWorld.y -= tDown;`,
         );
       const palette = Object.keys(PALETTE)
         .map((name) => `uniform vec3 ${name};`)
@@ -173,6 +177,7 @@ uniform sampler2D uBare;
 uniform sampler2D uRockC;
 float tSoft;
 ${GROUND_PARS}
+${SCAR_GLSL}
 float tDetailFade;
 vec3 tPerturb;
 vec3 tLayer(vec3 base, int layer, vec2 xz, float weight) {
@@ -206,7 +211,14 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   vec3 tFlat = normalize(cross(dFdx(tW), dFdy(tW)));
   if (tFlat.y < 0.0) tFlat = -tFlat;
   vec3 gN = normalize(mix(tN, tFlat, uFacet));
-  float ny = gN.y;
+  // An open wound: its walls catch the light, whatever the mesh can show.
+  vec4 tScar = scarAt(xz);
+  if (tScar.g > 0.003 || abs(tScar.x) > 0.003) {
+    float se = 0.22;
+    vec2 sg = vec2(scarAt(xz + vec2(se, 0.0)).x - scarAt(xz - vec2(se, 0.0)).x, scarAt(xz + vec2(0.0, se)).x - scarAt(xz - vec2(0.0, se)).x) / (2.0 * se);
+    gN = normalize(gN + vec3(sg.x, 0.0, sg.y) * 0.9);
+  }
+  float ny = tScar.g > 0.003 ? max(gN.y, 0.93) : gN.y;
   float sunDot = dot(gN, uSunDir);
   float tDist = length(cameraPosition - tW);
   tDetailFade = 1.0 - smoothstep(60.0, 220.0, tDist);
@@ -280,11 +292,20 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
 
   // Damage: exposed earth, ash and the ember rim.
   vec4 tDmg = texture(uDamage, (xz - uDamageT.xy) * uDamageT.zw);
+  if (tScar.g > 0.003) {
+    float rim = tScar.g * (1.0 - tScar.g) * 4.0;
+    tDmg = max(tDmg, vec4(tScar.a * (1.0 - snow * 0.7), tScar.g, rim * exp(-tScar.z * 1.1), 0.0));
+  }
   if (tDmg.g > 0.004) {
     vec3 ec = mix(uFresh, uSoil, smoothstep(0.3, 0.8, fineN));
     col = mix(col, tLayer(ec, 5, xz, tDmg.g), tDmg.g * 0.9);
   }
   col = mix(col, mix(uAsh, uBurnt, 0.32), tDmg.r * 0.72);
+  // Life comes back along the closing edge.
+  if (tScar.z > 2.2 && tScar.g > 0.003) {
+    float seam = tScar.g * (1.0 - tScar.g) * 4.0;
+    col = mix(col, turf.rgb * 1.5 + vec3(0.12, 0.14, 0.04), seam * 0.6);
+  }
   col += uEmber * tDmg.b * vec3(0.18, 0.12, 0.08);
 
   // Painterly finish: crest warmth, a light posterise, a touch more colour.

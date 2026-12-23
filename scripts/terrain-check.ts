@@ -52,7 +52,7 @@ async function main(): Promise<void> {
   };
 
   try {
-    await openGame(page, url, 'play=1&sandbox=1&seed=5&debug=1&mute=1');
+    await openGame(page, url, 'play=1&sandbox=1&lasting=1&seed=5&debug=1&mute=1');
     await waitForPlaying(page);
     await debug(page, `(async () => { __a.pause(); await __a.step(10); })()`);
 
@@ -192,7 +192,7 @@ async function main(): Promise<void> {
     await debug(page, `(async () => { __a.damageWorld('crater', { x: ${px}, z: ${pz}, radius: 7, depth: 3 }); await __a.step(2, { render: false }); __a.save(); })()`);
     const carved = await debug<number>(page, `__a.terrain.heightAt(${px}, ${pz})`);
     const savedEdits = await page.evaluate(() => (JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { version?: number; world?: { edits?: unknown[] } }));
-    await openGame(page, url, 'seed=5&debug=1&mute=1');
+    await openGame(page, url, 'lasting=1&seed=5&debug=1&mute=1');
     await page.waitForSelector('#btn-continue', { state: 'visible', timeout: 30_000 });
     await page.click('#btn-continue');
     // Continue plays the arrival intro; software GL runs it slowly.

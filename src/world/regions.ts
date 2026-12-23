@@ -42,7 +42,7 @@ export const REGIONS: Record<RegionId, Region> = {
   },
   whisperwood: { id: 'whisperwood', name: 'Whisperwood', title: 'Whisperwood', sub: 'The old trees remember the sun', minimap: '#1f4a33' },
   glasswater: { id: 'glasswater', name: 'Glasswater', title: 'Glasswater Lake', sub: 'Where the aqueduct drank the sky', minimap: '#2b5f6c' },
-  'pale-steppe': { id: 'pale-steppe', name: 'Pale Steppe', title: 'The Pale Steppe', sub: 'Wind, grass and standing stones', minimap: '#7b7448' },
+  'pale-steppe': { id: 'pale-steppe', name: 'Pale Steppe', title: 'The Pale Steppe', sub: 'Snow, crystal and northern lights', minimap: '#7b7448' },
   emberwick: { id: 'emberwick', name: 'Emberwick', title: 'Emberwick', sub: 'A village that kept its hearths lit', minimap: '#7a5338' },
   mountains: { id: 'mountains', name: 'The Crownwall', title: 'The Crownwall', sub: 'The mountains at the edge of the light', minimap: '#4b4652' },
 };

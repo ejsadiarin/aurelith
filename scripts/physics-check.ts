@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   const ok = (message: string): void => console.log(`ok   ${message}`);
 
   try {
-    await openGame(page, url, 'play=1&sandbox=1&seed=5&debug=1&mute=1');
+    await openGame(page, url, 'play=1&sandbox=1&lasting=1&seed=5&debug=1&mute=1');
     await waitForPlaying(page);
     await debug(page, `(async () => { __a.pause(); await __a.step(5, { render: false }); })()`);
     const props = await debug<Bounds[]>(page, `__a.physics.props()`);

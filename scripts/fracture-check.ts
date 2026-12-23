@@ -214,7 +214,7 @@ async function main(): Promise<void> {
     const valleyHut = { x: -13.8, z: 19 };
     await debug(page, `(async () => { __a.damageWorld('crater', { x: ${valleyHut.x}, z: ${valleyHut.z}, radius: 5, depth: 0.3 }); await __a.step(2, { render: false }); __a.save(); })()`);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { version?: number; world?: { ruins?: string[] } });
-    await openGame(page, url, 'seed=5&debug=1&mute=1');
+    await openGame(page, url, 'lasting=1&seed=5&debug=1&mute=1');
     await page.waitForSelector('#btn-continue', { state: 'visible', timeout: 30_000 });
     await page.click('#btn-continue');
     await waitForPlaying(page, { timeout: 180_000 });

@@ -315,13 +315,15 @@ export function withSoftEdges<T extends THREE.MeshStandardMaterial>(material: T,
     float footN = 0.5 + 0.25 * sin(vSoftW.x * 1.9 + vSoftW.z * 0.7) + 0.25 * sin(vSoftW.z * 2.7 - vSoftW.x * 1.3);
     float footK = 1.0 - smoothstep(0.02, ${f(o.climb ?? 0.5)} * (0.5 + footN), footH);
     diffuseColor.rgb = mix(diffuseColor.rgb, land.rgb * 0.82, footK * ${f(foot)});
+    // Snow light: stone stands cool there.
+    diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)) * vec3(0.92, 1.1, 1.55), land.a * 0.7);
     vec3 softUp = normalize(cross(dFdx(vSoftW), dFdy(vSoftW)));
     diffuseColor.rgb = mix(diffuseColor.rgb, land.rgb, smoothstep(0.62, 0.86, abs(softUp.y) + 0.08 * (footN - 0.5)) * land.a * 0.94);` : ''}
   }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
   if (softWorn > 0.0) normal = normalize(mix(normal, normalize(vSoft) * faceDirection, softWorn * 0.85));`);
   };
-  material.customProgramCacheKey = () => `${key}|soft-${o.radius}-${o.wear}-${foot}-${o.climb ?? 0.5}-land`;
+  material.customProgramCacheKey = () => `${key}|soft-${o.radius}-${o.wear}-${foot}-${o.climb ?? 0.5}-land2`;
   material.flatShading = false;
   return material;
 }

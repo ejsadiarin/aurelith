@@ -675,7 +675,7 @@ export class Ruins {
       const lean = (rnd() - 0.5) * 0.09;
       // Faceted slabs (detail 0): broad face to the centre, thin edge on.
       this.stone.add(wornRock(4720 + i, 0, 0.14), PAL.stone, {
-        matrix: trs(x, y + h * 0.44, z, -a + Math.PI / 2, lean, (rnd() - 0.5) * 0.06, 1.05 + rnd() * 0.35, h * 0.56, 0.36 + rnd() * 0.1),
+        matrix: trs(x, y + h * 0.26, z, -a + Math.PI / 2, lean, (rnd() - 0.5) * 0.06, 1.05 + rnd() * 0.35, h * 0.74, 0.36 + rnd() * 0.1),
         variation: 0.13,
         painter: this.mossPaint,
       });

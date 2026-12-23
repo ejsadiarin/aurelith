@@ -100,7 +100,12 @@ const ANIME_LIGHTS = /* glsl */ `
   #ifdef ANIME_OPEN
     aOpen = ANIME_OPEN;
   #endif
-  vec3 aLight = mix(M_SHADE * (aUp * 0.16 + 0.84) * aOpen + M_BOUNCE * (0.5 - aUp * 0.5), M_SUN, aSun);
+  vec3 aShade = M_SHADE;
+  #ifdef ANIME_WARM
+    // Light runs through petals: a blossom's shade stays rose under a blue sky.
+    aShade = mix(aShade, vec3(dot(aShade, vec3(0.3, 0.4, 0.3))) * vec3(1.62, 1.08, 1.42), 0.72 * (ANIME_WARM));
+  #endif
+  vec3 aLight = mix(aShade * (aUp * 0.16 + 0.84) * aOpen + M_BOUNCE * (0.5 - aUp * 0.5), M_SUN, aSun);
   // Where light turns to shade colour runs warm, as painters do it.
   aLight += vec3(0.16, 0.03, 0.0) * aSun * (1.0 - aSun) * 2.2 * M_SUN;
   aLight += moodLamps(cameraPosition - aVw * length(vViewPosition), aNw);

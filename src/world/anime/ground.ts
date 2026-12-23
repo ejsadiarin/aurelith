@@ -27,13 +27,13 @@ interface Land {
 }
 
 export const LANDS: Record<RegionId, Land> = {
-  'halo-fields': { turf: 0x74c23a, bare: 0xd9bf95, rock: 0xc9b49c, tip: [1.32, 1.2, 0.85], tall: 1, thick: 1, snow: 0, flowers: [0xffffff, 0xffd94f, 0x9fb2ff, 0xffb6c8], bloom: 0.62 },
-  'sundered-spires': { turf: 0x86b83c, bare: 0xd2b48c, rock: 0xcdb096, tip: [1.32, 1.15, 0.82], tall: 0.85, thick: 0.75, snow: 0, flowers: [0xffffff, 0xffc94f, 0xffa27a, 0xffe9a0], bloom: 0.35 },
-  glasswater: { turf: 0x7cc73e, bare: 0xe6d8c6, rock: 0xb9b0bc, tip: [1.3, 1.2, 0.9], tall: 0.9, thick: 1, snow: 0, flowers: [0xffffff, 0xffe27a, 0xffb7d2, 0xc9b8ff], bloom: 0.55 },
-  emberwick: { turf: 0xc9a746, bare: 0xc9a274, rock: 0xa89290, tip: [1.32, 1.12, 0.8], tall: 1.1, thick: 0.95, snow: 0, flowers: [0xfff4ee, 0xffffff, 0xd8b8ff, 0xffb08a], bloom: 0.6 },
+  'halo-fields': { turf: 0x79b84e, bare: 0xd9bf95, rock: 0xc9b49c, tip: [1.32, 1.2, 0.85], tall: 1, thick: 1, snow: 0, flowers: [0xffffff, 0xffd94f, 0x9fb2ff, 0xffb6c8], bloom: 0.62 },
+  'sundered-spires': { turf: 0x88b04c, bare: 0xd2b48c, rock: 0xcdb096, tip: [1.32, 1.15, 0.82], tall: 0.85, thick: 0.75, snow: 0, flowers: [0xffffff, 0xffc94f, 0xffa27a, 0xffe9a0], bloom: 0.35 },
+  glasswater: { turf: 0x80bd52, bare: 0xe6d8c6, rock: 0xb9b0bc, tip: [1.3, 1.2, 0.9], tall: 0.9, thick: 1, snow: 0, flowers: [0xffffff, 0xffe27a, 0xffb7d2, 0xc9b8ff], bloom: 0.55 },
+  emberwick: { turf: 0xd2a566, bare: 0xc9a274, rock: 0xa89290, tip: [1.32, 1.12, 0.8], tall: 1.1, thick: 0.95, snow: 0, flowers: [0xfff4ee, 0xffffff, 0xd8b8ff, 0xffb08a], bloom: 0.6 },
   whisperwood: { turf: 0x3fc4b0, bare: 0x6fa9a4, rock: 0x5784a0, tip: [1.2, 1.32, 1.4], tall: 0.8, thick: 0.85, snow: 0, flowers: [0xff9ce0, 0xb8fff0, 0xe8d0ff, 0x9ce8ff], bloom: 0.7 },
   'pale-steppe': { turf: 0xeff5ff, bare: 0xc9d8ee, rock: 0x7f95c4, tip: [0.86, 0.96, 1.1], tall: 0.7, thick: 0.1, snow: 1, flowers: [0xffffff, 0xbfe0ff, 0x9fd0ff, 0xe6f2ff], bloom: 0.05 },
-  mountains: { turf: 0x6fae48, bare: 0xb9ad9c, rock: 0x9fa6b8, tip: [1.25, 1.15, 0.9], tall: 0.8, thick: 0.6, snow: 0, flowers: [0xffffff, 0xffe27a, 0xc9b8ff, 0xffffff], bloom: 0.3 },
+  mountains: { turf: 0x74a856, bare: 0xb9ad9c, rock: 0x9fa6b8, tip: [1.25, 1.15, 0.9], tall: 0.8, thick: 0.6, snow: 0, flowers: [0xffffff, 0xffe27a, 0xc9b8ff, 0xffffff], bloom: 0.3 },
 };
 
 /** Texels a side, over ±`HALF` metres. */

@@ -1,3 +1,4 @@
+import { gustUniforms } from './anime/gust';
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
 import { FOG_COLOR, PAL } from './palette';
@@ -113,6 +114,9 @@ const SHADOW_MAP_SIZE = 2048;
  * flower meadow, three halo shrines, a broken crown arch, a tiered waterfall,
  * a great golden tree and a scatter of hallowed ruins.
  */
+/** `?debug=1&lasting=1`: the open world breaks for good, as the Training Grounds do (checks of the engine). */
+const LASTING = typeof location !== 'undefined' && /[?&]debug=1/.test(location.search) && /[?&]lasting=1/.test(location.search);
+
 export class World {
   readonly group: THREE.Group;
   readonly locations: WorldLocations;
@@ -265,7 +269,8 @@ export class World {
     this.group.add(this.crags.group);
 
     // #24: Emberwick's buildings and street props join the valley's props.
-    this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora, [...VALLEY_PLACEMENTS, ...emberwickPlacements()]);
+    this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora, [...VALLEY_PLACEMENTS, ...emberwickPlacements()], !LASTING);
+    this.destruction.occupied = (x, z, r) => this.standingAt(x, z, r);
     this.group.add(this.destruction.group);
     this.villagers = new Villagers((x, z) => this.terrainField.heightAt(x, z));
     this.group.add(this.villagers.group);
@@ -417,7 +422,9 @@ export class World {
         if (object instanceof THREE.Mesh && object.geometry.userData.parts) meshes.push(object);
       });
       for (const parts of groupParts(meshes, { maxRadius: 30 })) {
-        field.register(new BatchObject({ id: `${name}-${n++}`, parts, interior: 'stone', colliders: toggle(hullsOf(parts)) }));
+        const stone = new BatchObject({ id: `${name}-${n++}`, parts, interior: 'stone', colliders: toggle(hullsOf(parts)) });
+        stone.stands = () => this.destruction.heals;
+        field.register(stone);
       }
     }
     for (const tree of this.flora.groveTrees) {
@@ -478,6 +485,7 @@ export class World {
     this.scatterRulesMs = performance.now() - t0;
     const field = new ScatterField(this.destruction.scatterHost(), kit, placements, this.flora.windUniforms);
     this.scatterGroup.add(field.group);
+    field.heals = this.destruction.heals;
     field.registerSources();
     this.destruction.attachScatter(field);
     this.terrainField.onReshape((minX, minZ, maxX, maxZ) => field.reseat(minX, minZ, maxX, maxZ));
@@ -635,7 +643,9 @@ export class World {
     const slope = Math.hypot(gx, gz) / (2 * e);
     let d = 1 - smoothstep(0.55, 0.9, slope);
     const path = t.pathEdge(x, z);
-    d *= path < 0 ? 0.12 : 0.12 + 0.88 * smoothstep(0, 1.2, path);
+    // The spawn clearing grew green again (Terrain.buildMask), so its paths carry a lawn.
+    const lawn = 0.12 + 0.6 * (1 - smoothstep(6, 13, Math.hypot(x, z - 10)));
+    d *= path < 0 ? lawn : lawn + (1 - lawn) * smoothstep(0, 1.2, path);
     if (t.isProtected(x, z)) d *= 0.2;
     return d;
   }
@@ -674,6 +684,8 @@ export class World {
 
   /** The valley's ground edits for the save (#18). Coordinates kept to 1 cm. */
   saveState(): SavedWorld {
+    // The healing world has nothing to remember.
+    if (this.destruction.heals) return { version: 1, edits: [], ruins: [], voxel: [], felled: [] };
     const r = (v: number): number => Math.round(v * 100) / 100;
     // The kept footing and an unfinished trench's length replay with the edit (#66, #100).
     const kept = (edit: { spare?: [number, number, number, number]; upTo?: number }): Pick<Extract<SavedTerrainEdit, { kind: 'cut' }>, 'spare' | 'upTo'> => ({
@@ -699,6 +711,8 @@ export class World {
    * terrain, its damage, and the scorched ground cover. Returns the count applied.
    */
   restoreEdits(world: SavedWorld | undefined): number {
+    // Saves from before the world healed: it has, by now.
+    if (this.destruction.heals) return 0;
     if (world && Array.isArray(world.ruins)) this.destruction.restoreRuins(world.ruins);
     if (world && Array.isArray(world.voxel)) this.voxels.restore(world.voxel);
     if (world && Array.isArray(world.felled)) {
@@ -1159,6 +1173,39 @@ export class World {
     }
   }
 
+  /** Does the open world heal? The engine's own checks switch it off to break things for good. */
+  get heals(): boolean {
+    return this.destruction.heals;
+  }
+
+  set heals(on: boolean) {
+    this.destruction.heals = on;
+    if (this.scatterField) this.scatterField.heals = on;
+  }
+
+  /** The eye's ground: how deep an open scar is at a point (m); characters stand in it. */
+  scarDepth(x: number, z: number): number {
+    return this.zoneId === 'valley' ? (this.terrainField.scars?.depthAt(x, z) ?? 0) : 0;
+  }
+
+  /** How far a character at `p` is drawn below where it really stands: into the wound under its feet. */
+  sunkAt(p: { x: number; y: number; z: number }): number {
+    const d = this.scarDepth(p.x, p.z);
+    if (d === 0) return 0;
+    const above = p.y - this.heightAt(p.x, p.z);
+    return above > 0.5 ? 0 : d * (1 - Math.max(0, above) * 2);
+  }
+
+  private readonly heroAt = new THREE.Vector3();
+  /** Who else stands in the world (enemies): set by the game. */
+  standers: () => ReadonlyArray<{ x: number; z: number }> = () => [];
+
+  private standingAt(x: number, z: number, r: number): boolean {
+    if (Math.hypot(this.heroAt.x - x, this.heroAt.z - z) < r) return true;
+    for (const p of this.standers()) if (Math.hypot(p.x - x, p.z - z) < r) return true;
+    return false;
+  }
+
   get destructionStats(): { props: number; alive: number; debris: number; craters: number } {
     const destruction = this.activeDestruction;
     return {
@@ -1190,8 +1237,11 @@ export class World {
       this.shrines.update(dt, elapsed);
       this.arch.update(dt, elapsed);
       this.atmosphere.update(elapsed);
+      this.heroAt.copy(focus);
+      gustUniforms.uGustNow.value = this.flora.windUniforms.uTime.value;
+      this.terrainField.scars?.update(dt, focus.x, focus.z);
       this.destruction.update(dt, elapsed);
-      this.scatterField?.update(this.viewCamera ? this.viewCamera.position : focus);
+      this.scatterField?.update(this.viewCamera ? this.viewCamera.position : focus, dt);
       this.grass.setPusher(0, focus.x, focus.y, focus.z, 0.95);
       // #51: while Dawnbringer gathers, the grass within GATHER_PULL_RADIUS leans in
       // toward the hero, harder as the charge grows, and springs back on release.
