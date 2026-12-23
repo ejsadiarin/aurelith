@@ -61,7 +61,10 @@ export type SpellId =
   | 'windshear'
   | 'emberbrand'
   | 'thunderstep'
-  | 'crescendo';
+  | 'crescendo'
+  | 'sunfall'
+  | 'eclipsecut'
+  | 'noon';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

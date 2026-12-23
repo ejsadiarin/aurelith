@@ -5,7 +5,7 @@
  * strength against skills and cover in clash power (`elements/table.ts`).
  */
 
-export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'emberbrand' | 'thunderstep' | 'crescendo';
+export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'emberbrand' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'noon';
 
 export const FAMILIES = {
   /** The spear's point: a blow landing in the last part of its reach does more. */
@@ -97,6 +97,61 @@ export const FAMILIES = {
     /** A cut that finds nobody ends it, and leaves this long open (s). */
     open: 0.45,
   },
+  sunfall: {
+    crouch: 0.32,
+    air: 0.62,
+    height: 3.8,
+    range: 10,
+    pick: 3,
+    /** Lands this far short of the one it was aimed at: the axe comes down on them. */
+    short: 1.9,
+    radius: 3.4,
+    damage: 3.7,
+    /** Left of that at the rim (share). */
+    rim: 0.65,
+  },
+  eclipsecut: {
+    /** The greataxe takes its time; the katana does not. */
+    tell: 0.46,
+    quick: 0.26,
+    /** Shots are swallowed from this long before the cut to this long after it (s), this near the blade (m). */
+    before: 0.16,
+    after: 0.2,
+    mouth: 2.3,
+    range: 4.9,
+    halfAngle: 1.1,
+    damage: 2.7,
+    quickDamage: 2.4,
+    /** Each shot swallowed adds this, up to `most` of them. */
+    perShot: 0.4,
+    most: 4,
+    focus: 4,
+    /** The dark goes on past the blade, weaker. */
+    length: 11,
+    speed: 24,
+    beyond: 0.55,
+    halfWidth: 1.7,
+    top: 2.2,
+  },
+  noon: {
+    raise: 0.42,
+    seconds: 10,
+    /** Power starts here and rises by itself, with each blow landed and each one taken; 1 is noon. */
+    start: 0.12,
+    rise: 0.055,
+    hit: 0.06,
+    taken: 0.04,
+    /** Standing in fire it rises faster; soaked, slower. */
+    fire: 2,
+    wet: 0.35,
+    /** What full power adds to a blow; from `burns` on the steel burns. */
+    damage: 0.5,
+    burns: 0.6,
+    /** Then it has burnt out: weaker and slower this long. */
+    out: 3.5,
+    weak: 0.75,
+    slow: 0.82,
+  },
 } as const;
 
 /** What the spear's point adds at `distance` (to the target's near side) of a blow that reaches `reach`. */
@@ -156,4 +211,65 @@ export function crescendoCuts(tempo: number): number {
 export function crescendoLast(tempo: number): number {
   const c = FAMILIES.crescendo;
   return c.last + c.perTempo * Math.min(tempo, FAMILIES.tempo.most);
+}
+
+/** Eclipse Edge: its blow after `shots` swallowed; the greataxe's or the katana's. */
+export function eclipseDamage(shots: number, quick: boolean): number {
+  const e = FAMILIES.eclipsecut;
+  return (quick ? e.quickDamage : e.damage) + e.perShot * Math.min(e.most, shots);
+}
+
+/** High Noon: power that rises through the fight, then burns out. Clock-free. */
+export class Noon {
+  /** Seconds of it left, then of the burn-out. */
+  left = 0;
+  out = 0;
+  power = 0;
+
+  begin(): void {
+    this.left = FAMILIES.noon.seconds;
+    this.out = 0;
+    this.power = FAMILIES.noon.start;
+  }
+
+  get high(): boolean {
+    return this.left > 0;
+  }
+
+  /** `ground` is what the hero stands in. True in the step it burns out. */
+  step(dt: number, ground: 'fire' | 'water' | null): boolean {
+    const n = FAMILIES.noon;
+    if (this.left > 0) {
+      this.left -= dt;
+      this.power = Math.min(1, this.power + n.rise * dt * (ground === 'fire' ? n.fire : ground === 'water' ? n.wet : 1));
+      if (this.left > 0) return false;
+      this.left = 0;
+      this.power = 0;
+      this.out = n.out;
+      return true;
+    }
+    this.out = Math.max(0, this.out - dt);
+    return false;
+  }
+
+  landed(): void {
+    if (this.high) this.power = Math.min(1, this.power + FAMILIES.noon.hit);
+  }
+
+  struck(): void {
+    if (this.high) this.power = Math.min(1, this.power + FAMILIES.noon.taken);
+  }
+
+  get burning(): boolean {
+    return this.high && this.power >= FAMILIES.noon.burns;
+  }
+
+  /** Multiplier on every blow. */
+  get damage(): number {
+    return this.high ? 1 + FAMILIES.noon.damage * this.power : this.out > 0 ? FAMILIES.noon.weak : 1;
+  }
+
+  end(): void {
+    this.left = this.out = this.power = 0;
+  }
 }

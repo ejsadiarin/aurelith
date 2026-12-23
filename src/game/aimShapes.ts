@@ -184,6 +184,9 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   emberbrand: { shape: { kind: 'self', radius: 2 }, color: 0xff9a4a },
   thunderstep: { shape: { kind: 'arrow', min: FAMILIES.thunderstep.length, max: FAMILIES.thunderstep.length, halfWidth: FAMILIES.thunderstep.halfWidth }, color: 0xbfe9ff },
   crescendo: { shape: { kind: 'self', radius: FAMILIES.crescendo.range }, color: 0xe8edf2 },
+  sunfall: { shape: { kind: 'circle', radius: FAMILIES.sunfall.radius, range: FAMILIES.sunfall.range }, color: 0xffb35a },
+  eclipsecut: { shape: { kind: 'line', length: FAMILIES.eclipsecut.length, halfWidth: FAMILIES.eclipsecut.halfWidth, fixed: true }, color: 0x9a6bd8 },
+  noon: { shape: { kind: 'self', radius: 2.2 }, color: 0xffd27a },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

@@ -604,6 +604,46 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'blade', gain: 0.8, rate: 0.8 }, { family: 'punch_heavy', gain: 0.7, rate: 0.9, at: 0.03 }], synth: [{ k: 'whoosh', f0: 500, f1: 2600, dur: 0.24, peak: 0.16, q: 0.8 }, { k: 'sub', f0: 90, f1: 40, dur: 0.3, peak: 0.14 }] },
     priority: 5,
   },
+  // The greataxe's (Eclipse Edge also the katana's).
+  sunfall: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.5 }], synth: [{ k: 'whoosh', f0: 120, f1: 460, dur: 0.4, peak: 0.07, q: 0.7 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.8, rate: 0.7 }] },
+    priority: 4,
+  },
+  sunfall_leap: {
+    release: { samples: [{ family: 'step_dirt', gain: 0.7, rate: 0.7 }, { family: 'cloth', gain: 0.7, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 200, f1: 900, dur: 0.6, peak: 0.12, q: 0.5 }] },
+    priority: 3,
+  },
+  sunfall_land: {
+    release: { samples: [{ family: 'boom', gain: 1, rate: 0.9 }, { family: 'sub_boom', gain: 0.9, rate: 0.9 }, { family: 'stone', gain: 0.7, rate: 0.7, at: 0.04 }], synth: [{ k: 'sub', f0: 80, f1: 28, dur: 0.7, peak: 0.28 }, { k: 'whoosh', f0: 1600, f1: 240, dur: 0.9, peak: 0.12, q: 0.4 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  eclipsecut: {
+    release: { samples: [{ family: 'cloth', gain: 0.4, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 900, f1: 120, dur: 0.44, peak: 0.08, q: 0.6 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.7, rate: 0.75 }] },
+    priority: 4,
+  },
+  eclipsecut_cut: {
+    release: { samples: [{ family: 'blade', gain: 0.6, rate: 0.6 }, { family: 'sub_boom', gain: 0.5, rate: 1.1 }], synth: [{ k: 'whoosh', f0: 1400, f1: 90, dur: 0.5, peak: 0.16, q: 0.5 }, { k: 'sub', f0: 110, f1: 34, dur: 0.6, peak: 0.18 }] },
+    priority: 5,
+  },
+  eclipsecut_swallow: {
+    release: { synth: [{ k: 'whoosh', f0: 2400, f1: 160, dur: 0.18, peak: 0.12, q: 1.2 }, { k: 'sub', f0: 70, f1: 120, dur: 0.12, peak: 0.12 }] },
+    priority: 3,
+  },
+  noon: {
+    release: { samples: [{ family: 'cloth', gain: 0.4, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 160, f1: 700, dur: 0.44, peak: 0.06, q: 0.8 }] },
+    priority: 3,
+  },
+  noon_high: {
+    release: { samples: [{ family: 'metal', gain: 0.6, rate: 0.6 }, { family: 'step_dirt', gain: 0.8, rate: 0.6 }], synth: [{ k: 'bell', midi: 50, dur: 1.6, peak: 0.08 }, { k: 'bell', midi: 57, dur: 1.4, peak: 0.05, at: 0.05 }, { k: 'sub', f0: 60, f1: 48, dur: 0.8, peak: 0.16 }] },
+    priority: 5,
+  },
+  noon_out: {
+    release: { synth: [{ k: 'whoosh', f0: 900, f1: 120, dur: 0.9, peak: 0.1, q: 0.4 }, { k: 'bell', midi: 45, dur: 1.2, peak: 0.05 }] },
+    priority: 4,
+  },
   rally: {
     release: { samples: [{ family: 'blade', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 1200, dur: 0.36, peak: 0.05, q: 0.9 }] },
     priority: 3,

@@ -93,11 +93,9 @@ export class TwinArts extends SpearArts {
     if (source === 'basic') this.swungAt = -1;
     if (own && this.twin && this.blade?.id !== 'crescendo') this.riseTempo();
     // Emberbrand: whatever the steel does, it does burning.
-    const lit = own && this.brandLeft > 0 && this.elements.edge === null;
-    if (lit) {
-      this.elements.edge = 'solar';
-      amount *= FAMILIES.emberbrand.damage;
-    }
+    if (own && this.brandLeft > 0) amount *= FAMILIES.emberbrand.damage;
+    const lit = own && this.burning() && this.elements.edge === null;
+    if (lit) this.elements.edge = 'solar';
     const killed = super.applyHit(enemy, amount, crit, source, weight);
     if (lit) this.elements.edge = null;
     return killed;
@@ -227,7 +225,7 @@ export class TwinArts extends SpearArts {
     this.endBlade();
   }
 
-  private eachBlade(visit: (grip: THREE.Vector3, tip: THREE.Vector3, i: number) => void): void {
+  protected eachBlade(visit: (grip: THREE.Vector3, tip: THREE.Vector3, i: number) => void): void {
     const rig = this.mage.rig;
     this.mage.root.updateMatrixWorld(true);
     [rig?.tip, rig?.offTip].forEach((tip, i) => {
@@ -270,15 +268,20 @@ export class TwinArts extends SpearArts {
     });
   }
 
+  /** The steel is alight: whatever it does, it does burning. */
+  protected burning(): boolean {
+    return this.brandLeft > 0;
+  }
+
   /** #100: burning steel stays burning steel, whatever it is drawn through. */
   protected override takeUp(from: THREE.Vector3): void {
     super.takeUp(from);
-    if (this.brandLeft > 0) this.edge = 'solar';
+    if (this.burning()) this.edge = 'solar';
   }
 
-  /** A plain swing under Emberbrand marks the ground it falls on. */
+  /** A plain swing with burning steel marks the ground it falls on. */
   protected override updateStrikes(dt: number): void {
-    if (this.brandLeft > 0) this.elements.edge = 'solar';
+    if (this.burning()) this.elements.edge = 'solar';
     super.updateStrikes(dt);
     this.elements.edge = null;
   }

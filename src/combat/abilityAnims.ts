@@ -227,6 +227,11 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   crescendo_l: bladeSkill('crescendo_l', 0.06, { blend: 0.05 }),
   crescendo_last: bladeSkill('crescendo_last', 0.44, { blend: 0.06 }),
   overbalanced: bladeSkill('overbalanced', 0.45, { blend: 0.07 }),
+  // The greataxe's. Sunfall turns once over behind the axe; Eclipse Edge has a quicker pose for the katana.
+  sunfall: bladeSkill('sunfall', 1.18, { blend: 0.12, pre: { clip: 'NinjaJump_Start', from: 0.05, duration: 0.92, rate: 0.6 }, flip: { from: 0.34, to: 0.9, hop: 0 } }),
+  eclipsecut: bladeSkill('eclipsecut', 0.76, { blend: 0.14 }),
+  eclipsecut_k: bladeSkill('eclipsecut_k', 0.5, { blend: 0.09 }),
+  noon: bladeSkill('noon', 0.7, { blend: 0.14, rootLock: false }),
   rally: bladeSkill('rally', 0.6, { blend: 0.12, rootLock: false }),
   // #97: the guard dropped wide after a parry that met nothing; the shield held up, legs free to walk.
   parry_open: bladeSkill('parry_open', 0.4, { blend: 0.05, rootLock: false }),

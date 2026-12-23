@@ -872,6 +872,30 @@ export const SPELLS: Record<
     school: 'Twin longswords',
     description: 'Spend your tempo: 3 to 8 running cuts and a crossed one, heavier the more you had. Blows with the twin longswords build tempo; a swing at nothing drops it. A cut that finds nobody ends it and leaves you open.',
   },
+  sunfall: {
+    name: 'Sunfall',
+    cost: 32,
+    cooldown: 12,
+    glyph: 'i-sunfall',
+    school: 'Greataxe · Solar',
+    description: 'Leap up to 10 m, turned right over behind the axe, and come down in fire. Embers mark the landing. It burns on where it lands; over water it goes up in steam.',
+  },
+  eclipsecut: {
+    name: 'Eclipse Edge',
+    cost: 26,
+    cooldown: 9,
+    glyph: 'i-eclipsecut',
+    school: 'Blade · Void',
+    description: 'A wide cut of dark that swallows every shot in front of it, up to four, each making it heavier. It goes on 11 m and wipes fire, water and ice off the ground. It stops no blade.',
+  },
+  noon: {
+    name: 'High Noon',
+    cost: 30,
+    cooldown: 28,
+    glyph: 'i-noon',
+    school: 'Greataxe',
+    description: 'For 10 s your blows grow heavier, with time, with each one landed and each one taken, up to half again. Light hits do not interrupt you, and near its height the axe burns. Then it burns out: 3.5 s weaker and slower.',
+  },
 };
 
 export interface TidalForm {

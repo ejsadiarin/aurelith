@@ -406,3 +406,148 @@ export function crescendoEnd(m: Matter, kit: VfxKit, x: number, y: number, z: nu
 export function tempoRise(m: Matter, tip: THREE.Vector3, yaw: number, u: number): void {
   m.edges.blade({ x: tip.x, y: tip.y, z: tip.z, yaw, roll: rnd(-1, 1), size: 0.14, grow: 0.26 + u * 0.34, life: 0.2, sweep: 0.4, color: 0xf4f0dc, edge: 0.4 + u * 0.7 });
 }
+
+/* ---- Sunfall ---------------------------------------------------------------------------------- */
+
+const EMBERS = [0xffb040, 0xff7a24, 0xffd98a] as const;
+
+/** Where it comes down: embers running round the rim and drawn in, the ground beginning to glow. */
+export function sunfallMark(m: Matter, x: number, z: number, radius: number, life: number): void {
+  const n = 54;
+  for (let i = 0; i < n; i++) {
+    const inner = i % 3 === 0;
+    m.flakes.spawn({ kind: 'petal', x, y: 0, z, size: rnd(0.12, 0.24), life: life + rnd(0, 0.15), delay: (i / n) * 0.12, color: EMBERS[i % 3], orbit: { x, z, r: (inner ? radius * 0.5 : radius * 0.94) + rnd(-0.1, 0.1), speed: inner ? -3 : 2.6, angle: (i / n) * TAU } });
+  }
+  m.ground.stamp('heat', x, z, radius * 0.5, 0.5);
+}
+
+export function sunfallLeap(m: Matter, x: number, y: number, z: number): void {
+  m.dustRing(x, y, z, 1.2, DUST, 11, 1.2);
+  chips(m, x, y + 0.1, z, 10, 5, 0, 0, 0.12);
+}
+
+/** The axe head catches: fire dragged over with it, more the nearer the ground. `u` 0–1. */
+export function sunfallTrail(m: Matter, tip: THREE.Vector3, u: number): void {
+  m.fireTrail(tip.x, tip.y, tip.z, 0.4 + u * 0.6);
+  if (u > 0.5) m.fireTrail(tip.x, tip.y + 0.3, tip.z, 0.5 + u * 0.4);
+}
+
+/** Down in fire: the ground opens under the head, slabs round it, a burst that rolls up. */
+export function sunfallLand(m: Matter, kit: VfxKit, x: number, y: number, z: number, radius: number, wet: boolean): void {
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * TAU + rnd(-0.15, 0.15);
+    const sx = Math.cos(a);
+    const sz = Math.sin(a);
+    const r = radius * rnd(0.34, 0.5);
+    m.flakes.slab({ x: x + sx * r, z: z + sz * r, dx: sx, dz: sz, lean: rnd(0.6, 1), height: rnd(0.7, 1.3), width: rnd(0.4, 0.75), stand: rnd(1.6, 2.6), color: i % 3 ? 0xa89070 : 0x86694a });
+  }
+  chips(m, x, y + 0.3, z, 20, 8.5, 0, 0, 0.2);
+  kit.distort(x, y + 0.8, z, 0.6);
+  if (wet) {
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * TAU;
+      puff(m, x + Math.cos(a) * 0.8, y + 0.5, z + Math.sin(a) * 0.8, Math.cos(a) * rnd(3, 6), rnd(1.5, 5), Math.sin(a) * rnd(3, 6), 1.1, 1.6, 0.85, 0xdfe8ec);
+    }
+    m.fireBurst(x, y, z, radius * 0.36);
+    return;
+  }
+  m.fireBurst(x, y, z, radius * 0.62);
+  for (let i = 0; i < 16; i++) {
+    const a = Math.random() * TAU;
+    const v = rnd(3, 9);
+    m.flakes.spawn({ kind: 'petal', x, y: y + 0.5, z, vx: Math.cos(a) * v, vy: rnd(3, 9), vz: Math.sin(a) * v, size: rnd(0.06, 0.13), life: rnd(1, 2), color: EMBERS[i % 3] });
+  }
+}
+
+/* ---- Eclipse Edge ------------------------------------------------------------------------------- */
+
+const DARK = 0x1d0f2e;
+
+/** The tell: light and dust run in towards the hidden blade. */
+export function eclipseDraw(m: Matter, tip: THREE.Vector3, x: number, y: number, z: number): void {
+  for (let i = 0; i < 5; i++) {
+    const a = Math.random() * TAU;
+    const r = rnd(1.4, 2.4);
+    const px = x + Math.cos(a) * r;
+    const pz = z + Math.sin(a) * r;
+    puff(m, px, y + rnd(0.3, 1.6), pz, (tip.x - px) * 3, (tip.y - y - 1) * 1.5, (tip.z - pz) * 3, 0.36, 0.4, 0.5, 0x4a3a5c);
+  }
+  m.volumes.spawn({ sheet: 'burst', x: tip.x, y: tip.y, z: tip.z, size: 0.5, grow: 0.2, life: 0.22, from: 0.2, to: 0.5, ramp: 'void', smoke: 0x120a1e, glow: 0.7 });
+}
+
+/** The mouth of it, where the blade is: a small orb of nothing. Call every frame of the window. */
+export function eclipseMouth(m: Matter, tip: THREE.Vector3, r: number): void {
+  m.edges.orb('void', tip.x, tip.y, tip.z, r);
+}
+
+/** A shot goes in: pulled long, and gone. */
+export function eclipseSwallow(m: Matter, x: number, y: number, z: number, tip: THREE.Vector3): void {
+  const dx = tip.x - x;
+  const dy = tip.y - y;
+  const dz = tip.z - z;
+  for (let i = 0; i < 5; i++) {
+    const u = i / 5;
+    m.volumes.spawn({ sheet: 'burst', x: x + dx * u, y: y + dy * u, z: z + dz * u, vx: dx * 4, vy: dy * 4, vz: dz * 4, drag: 5, size: 0.5 - u * 0.2, grow: 0.12, life: 0.24, delay: u * 0.05, from: 0.2, to: 0.6, ramp: 'void', smoke: 0x120a1e, glow: 1 });
+  }
+}
+
+/** The cut: a sheet of dark as wide as the blade's sweep, its rim the only light. */
+export function eclipseCut(m: Matter, kit: VfxKit, x: number, y: number, z: number, yaw: number, range: number, shots: number): void {
+  const ux = Math.sin(yaw);
+  const uz = Math.cos(yaw);
+  const s = 1 + shots * 0.06;
+  m.edges.blade({ x, y: y + 1.05, z, yaw, roll: 0.06, size: range * 0.6, grow: range * s, life: 0.36, sweep: 0.3, color: DARK, edge: 0.5 });
+  m.edges.blade({ x, y: y + 1.0, z, yaw, roll: 0.03, size: range * 0.5, grow: range * 0.92 * s, life: 0.3, sweep: 0.3, delay: 0.015, color: 0x5a2f8e, edge: 0.9 + shots * 0.15 });
+  for (let i = 0; i < 12; i++) {
+    const a = yaw + rnd(-1, 1);
+    const d = range * rnd(0.6, 0.95);
+    m.volumes.spawn({ sheet: 'burst', x: x + Math.sin(a) * d, y: y + rnd(0.7, 1.3), z: z + Math.cos(a) * d, vx: ux * 5, vz: uz * 5, vy: rnd(-0.3, 0.8), drag: 2.4, size: 0.5, grow: rnd(0.9, 1.5), life: rnd(0.35, 0.6), from: 0.18, ramp: 'void', smoke: 0x120a1e, glow: 0.8 });
+    puff(m, x + Math.sin(a) * d * 0.7, y + 0.15, z + Math.cos(a) * d * 0.7, Math.sin(a) * 5, 0.5, Math.cos(a) * 5, 0.5, 0.9, 0.5, 0x7a6a72);
+  }
+  if (shots > 0) kit.distort(x + ux * 2, y + 1, z + uz * 2, 0.2 + shots * 0.08);
+}
+
+/** One step of the dark going on past the blade; what lay on the ground is lifted into it. */
+export function eclipseFly(m: Matter, x: number, y: number, z: number, yaw: number, half: number, speed: number, u: number, beat: number): void {
+  const s = half * (1.1 - u * 0.3);
+  if (beat % 2 === 0) {
+    m.edges.blade({ x: x - Math.sin(yaw) * s * 0.9, y: y + 1.05, z: z - Math.cos(yaw) * s * 0.9, yaw, roll: 0.05, size: s, grow: s * 1.03, life: 0.085, speed, color: DARK, edge: 0.6 });
+  }
+  const side = rnd(-0.9, 0.9) * half;
+  m.volumes.spawn({ sheet: 'burst', x: x + Math.cos(yaw) * side, y: y + rnd(0.7, 1.3), z: z - Math.sin(yaw) * side, vy: rnd(-0.2, 0.6), size: 0.5, grow: rnd(0.8, 1.3), life: rnd(0.35, 0.6), from: 0.2, ramp: 'void', smoke: 0x120a1e, glow: 0.7 });
+  if (beat % 2) m.flakes.spawn({ kind: 'stone', x: x + Math.cos(yaw) * side, y: y + 0.1, z: z - Math.sin(yaw) * side, vx: Math.sin(yaw) * 5, vy: rnd(2, 5), vz: Math.cos(yaw) * 5, size: rnd(0.05, 0.12), life: 0.8, color: 0x6a5c62 });
+}
+
+/* ---- High Noon ------------------------------------------------------------------------------------ */
+
+/** The butt goes in under the sun: dust rolls out, daylight comes down the haft. */
+export function noonStrike(m: Matter, kit: VfxKit, tip: THREE.Vector3, x: number, y: number, z: number): void {
+  m.dustRing(x, y, z, 1.9, 0xc0a06a, 14, 1.8);
+  chips(m, x, y + 0.1, z, 12, 5, 0, 0, 0.12);
+  m.light(tip.x, tip.y + 0.4, tip.z, 0xffd27a, 14, 16, 1.2);
+  for (const roll of [0.4, 2]) m.edges.blade({ x: tip.x, y: tip.y - 0.2, z: tip.z, yaw: roll, roll: Math.PI / 2, size: 0.3, grow: 1.1, life: 0.34, sweep: 0.4, color: 0xffdf9e, edge: 1 });
+  kit.distort(x, y + 0.4, z, 0.35);
+}
+
+/** While it rises: motes of daylight drawn up round the hero, thicker and brighter towards noon. */
+export function noonRise(m: Matter, tip: THREE.Vector3, x: number, y: number, z: number, power: number): void {
+  const a = Math.random() * TAU;
+  const r = rnd(0.5, 1.3);
+  m.flakes.spawn({ kind: 'petal', x: x + Math.cos(a) * r, y: y + rnd(0, 0.4), z: z + Math.sin(a) * r, vx: -Math.sin(a) * 1.2, vy: rnd(1, 2.4) * (0.6 + power), vz: Math.cos(a) * 1.2, size: rnd(0.04, 0.08) * (0.8 + power * 0.7), life: rnd(0.7, 1.2), color: power > 0.6 ? 0xffb040 : 0xffd98a });
+  // Heat off the head of the axe.
+  m.volumes.spawn({ sheet: 'puff', x: tip.x, y: tip.y, z: tip.z, vy: rnd(0.8, 1.6), size: 0.2, grow: 0.5 + power * 0.4, life: 0.6, fadeIn: 0.2, fadeOut: 0.7, opacity: 0.16 + power * 0.16, snap: 1.2, from: 0.3, smoke: 0xf0d6a0, heat: 0 });
+}
+
+/** The axe lights the ground round it as it nears its height. */
+export function noonGlow(m: Matter, tip: THREE.Vector3, power: number): void {
+  m.light(tip.x, tip.y, tip.z, 0xffb65a, 1.5 + power * 6, 6 + power * 4, 0.5, 0.2);
+}
+
+/** Burnt out: smoke off the shoulders and the steel. */
+export function noonOut(m: Matter, tip: THREE.Vector3, x: number, y: number, z: number): void {
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU;
+    puff(m, x + Math.cos(a) * 0.3, y + rnd(0.7, 1.6), z + Math.sin(a) * 0.3, Math.cos(a) * 0.8, rnd(1, 2.2), Math.sin(a) * 0.8, 0.4, 1.4, 0.6, 0x5c524c);
+  }
+  puff(m, tip.x, tip.y, tip.z, 0, 1.2, 0, 0.4, 1.4, 0.7, 0x4c4440);
+}
