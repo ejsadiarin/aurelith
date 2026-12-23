@@ -120,7 +120,7 @@ async function main(): Promise<void> {
       }
       ff.stdin.end();
       await once(ff, 'close');
-      await debug(page, '__a.clearCamera(); __a.pause(false)');
+      await debug(page, '(() => { __a.clearCamera(); __a.pause(false); })()');
       if (p.fly) await page.keyboard.press('Backquote');
       console.log(`${p.id} filmed`);
     }
