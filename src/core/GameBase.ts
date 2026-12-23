@@ -23,9 +23,6 @@ import { EnemyManager, type AiPhase, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
 import {
   SPELLS,
-  TIDAL_FORMS,
-  TIDAL_MODE_DRAIN,
-  TIDAL_MODE_DURATION,
   createItem,
   itemScore,
 } from '../game/content';
@@ -95,10 +92,6 @@ export class GameBase {
   protected cleaveCanvas!: HTMLCanvasElement;
   protected cleaveCtx: CanvasRenderingContext2D | null = null;
   protected tidalTimer = 0;
-  protected tidalGrace = 0;
-  protected tidalFormCooldowns = new Array<number>(TIDAL_FORMS.length).fill(0);
-  /** Hit-bus source for the Tidal form being performed (`tidal0`…`tidal10`). */
-  protected tidalHitSource = 'tidal';
   protected readonly flight = new FlightController();
   protected flightAmount = 0;
   protected flightBank = 0;
@@ -442,8 +435,6 @@ export class GameBase {
       onToggleMute: () => this.toggleMute(),
       onDash: () => void this.performEvade(),
       onJump: () => this.jump(),
-      onTidalForm: (index) => this.castTidalForm(index),
-      onTidalExit: () => this.exitTidal('released'),
       onPanelOpened: () => this.onPanelOpened(),
       onPanelClosed: () => this.onPanelClosed(),
       onReturnToTitle: () => this.returnToTitle(),
@@ -1080,8 +1071,7 @@ export class GameBase {
     return false;
   }
   protected jump(): void {}
-  protected castTidalForm(index: number): void {}
-  protected exitTidal(reason: string): void {}
+  protected exitTidal(): void {}
   protected onPanelOpened(): void {}
   /* Filled by InputController (#32). */
   protected enterImmersive(): void {}

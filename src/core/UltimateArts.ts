@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CLASH, ClashState, beamsHeadOn, clashRates } from '../combat/beamClash';
 import { ART_ELEMENTS, ECLIPSE_POWER, ENEMY_ELEMENTS, powerOf } from '../combat/elements/table';
 import { ResonanceGauge } from '../combat/resonance';
+import type { ShotPath } from '../game/aimPath';
 import type { ChargeSpell, PathPoint } from '../game/aimShapes';
 import { ECLIPSE, type Enemy, type HitWeight } from '../game/Enemies';
 import { SPELLS } from '../game/content';
@@ -24,6 +25,16 @@ export const ULTIMATE = {
   requiem: { radius: 12.5, blades: 60, rain: 3, portalHeight: 22, fall: 0.22, hitRadius: 2.2, bladeSP: 0.6, blastRadius: 3, blastSP: 1.1, detonateGap: 0.03, maxSlices: 4 },
   eclipse: { tick: 0.25, damage: 0.45, clashSP: 8 },
 } as const;
+
+/** What the cut-in says of each. */
+const CUT_IN: Record<UltimateId, { epithet: string; color: string; accent: string; seed: number }> = {
+  sanctum: { epithet: 'Domain · the eclipse obeys', color: '#1a1206', accent: '#ffd36b', seed: 26 },
+  requiem: { epithet: 'Sixty blades of morning', color: '#2a2210', accent: '#fff1c4', seed: 2626 },
+  cleave: { epithet: 'The world is a page', color: '#1c1216', accent: '#ffe9c9', seed: 55 },
+  purple: { epithet: 'The imaginary mass', color: '#160a26', accent: '#c9a0ff', seed: 100 },
+  dawnbringer: { epithet: 'Every last light', color: '#2a1a08', accent: '#ffe2a0', seed: 25 },
+  risingsun: { epithet: 'And who decided that?', color: '#2a0f04', accent: '#ffb040', seed: 12 },
+};
 
 const GOLD = { core: 0xffffff, mid: 0xffd36b, edge: 0xb8741a };
 const INK = { core: 0xfff6da, mid: 0xffc24a, edge: 0x2a1a08 };
@@ -78,7 +89,8 @@ interface Requiem {
 export class UltimateArts extends ControlArts {
   protected readonly resonance = new ResonanceGauge();
   protected cutIn: CutIn | null = null;
-  private pendingUltimate: UltimateId | null = null;
+  /** What comes when the cut-in is over. */
+  private pendingUltimate: (() => void) | null = null;
   private seenPerfect = 0;
   private seenParry = 0;
   private seenCorona = 0;
@@ -153,14 +165,28 @@ export class UltimateArts extends ControlArts {
       this.audio.ui();
       return;
     }
+    if (this.dawnGather) return;
     if (!this.resonance.full) {
       this.audio.ui();
       this.showPlayerStatus('RESONANCE NOT FULL');
       return;
     }
-    this.resonance.consume();
+    // #107: three are aimed first; the gauge is paid when they are let go.
+    if (id === 'cleave') this.beginCleave();
+    else if (id === 'sanctum' || id === 'requiem' || !this.aimUltimate(id)) this.launchUltimate(id, () => this.releaseUltimate(id, null));
+  }
+
+  /** Shows the aim of `id`; false when the cast mode has none (Quick cast). Filled by `SkillShots`. */
+  protected aimUltimate(id: UltimateId): boolean {
+    void id;
+    return false;
+  }
+
+  /** Pay the gauge, stop the world for the cut-in, then `release`. */
+  protected launchUltimate(id: UltimateId, release: () => void): void {
+    if (!this.pilgrim || !this.resonance.consume()) return;
     if (this.chargeState.active) this.cancelCharge();
-    this.pendingUltimate = id;
+    this.pendingUltimate = release;
     this.lastUltimate = id;
     this.cutIn ??= new CutIn(document.body);
     if (!this.disposersHasCutIn) {
@@ -168,19 +194,19 @@ export class UltimateArts extends ControlArts {
       this.disposers.push(() => this.cutIn?.dispose());
     }
     const portrait = (document.getElementById('hud-portrait-image') as HTMLImageElement | null)?.src ?? '';
-    const meta = SPELLS[id];
-    this.cutIn.play({
-      id,
-      name: meta.name,
-      epithet: id === 'sanctum' ? 'Domain · the eclipse obeys' : 'Sixty blades of morning',
-      portrait,
-      color: id === 'sanctum' ? '#1a1206' : '#2a2210',
-      accent: id === 'sanctum' ? '#ffd36b' : '#fff1c4',
-      seed: id === 'sanctum' ? 26 : 2626,
-      reduced: this.settings.get().accessibility.reduceFlashing,
-    });
+    this.cutIn.play({ id, name: SPELLS[id].name, portrait, reduced: this.settings.get().accessibility.reduceFlashing, ...CUT_IN[id] });
     this.audio.cue('ultimate', { part: 'release' });
-    this.events.emit('cast', { id, source: 'player', point: this.playerPos.clone() });
+    if (id === 'sanctum' || id === 'requiem') this.events.emit('cast', { id, source: 'player', point: this.playerPos.clone() });
+  }
+
+  protected override commitCleave(samples: Parameters<ControlArts['commitCleave']>[0], eye: THREE.Vector3): void {
+    if (!this.resonance.full) {
+      this.cancelCleave();
+      this.showPlayerStatus('RESONANCE NOT FULL');
+      return;
+    }
+    this.cancelCleave();
+    this.launchUltimate('cleave', () => this.executeCleaveStroke(samples, eye));
   }
 
   private disposersHasCutIn = false;
@@ -192,7 +218,7 @@ export class UltimateArts extends ControlArts {
   protected tickCutIn(dt: number): boolean {
     const cut = this.cutIn;
     if (!cut?.active) {
-      if (this.pendingUltimate) this.releaseUltimate();
+      if (this.pendingUltimate) this.firePending();
       return false;
     }
     cut.update(dt);
@@ -207,19 +233,76 @@ export class UltimateArts extends ControlArts {
     );
     this.camera.position.copy(_a);
     this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.55, this.playerPos.z);
-    if (!cut.active && this.pendingUltimate) this.releaseUltimate();
+    if (!cut.active && this.pendingUltimate) this.firePending();
     return cut.active;
   }
 
-  private releaseUltimate(): void {
-    const id = this.pendingUltimate;
+  private firePending(): void {
+    const release = this.pendingUltimate;
     this.pendingUltimate = null;
-    if (!id) return;
-    if (id === 'sanctum') this.performAbility('sanctum', () => this.openSanctum());
-    else {
-      const point = this.getAimTarget('requiem', 30).clone();
-      this.performAbility('requiem', () => this.openRequiem(point));
+    if (release && this.pilgrim && !this.pilgrim.dead) release();
+  }
+
+  /** The world moves again: the art itself. `aim` is where and how it was aimed (null: at the cursor or the marked one). */
+  protected releaseUltimate(id: UltimateId, aim: { point: THREE.Vector3; path: ShotPath | null } | null): void {
+    switch (id) {
+      case 'sanctum':
+        this.performAbility('sanctum', () => this.openSanctum());
+        return;
+      case 'requiem': {
+        const point = this.getAimTarget('requiem', 30).clone();
+        this.performAbility('requiem', () => this.openRequiem(point));
+        return;
+      }
+      case 'purple':
+        this.withAim(aim, () => this.castSpell('purple'));
+        return;
+      case 'dawnbringer':
+        // The light is gathered for a moment, and nothing stops it any more.
+        this.beginCharge('dawnbringer');
+        if (this.chargeState.active) this.dawnGather = { aim };
     }
+  }
+
+  private withAim(aim: { point: THREE.Vector3; path: ShotPath | null } | null, cast: () => void): void {
+    this.skillShotPoint = aim?.point ?? null;
+    this.skillShotPath = aim?.path ?? null;
+    try {
+      cast();
+    } finally {
+      this.skillShotPoint = null;
+      this.skillShotPath = null;
+    }
+  }
+
+  /** #107: Dawnbringer's light on its way into the hands. */
+  private dawnGather: { aim: { point: THREE.Vector3; path: ShotPath | null } | null } | null = null;
+
+  private updateGather(): void {
+    const gather = this.dawnGather;
+    if (!gather || !this.pilgrim) return;
+    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.3);
+    if (this.chargeState.active && this.chargeState.ratio < 1) return;
+    this.dawnGather = null;
+    if (this.chargeState.active) this.withAim(gather.aim, () => this.releaseCharge());
+  }
+
+  protected override releaseCharge(): void {
+    // No key holds it: letting one go does not end it.
+    if (this.dawnGather) return;
+    super.releaseCharge();
+  }
+
+  protected override cancelCharge(): void {
+    // Something else ended it (a panel, a change of gear): the gauge comes back.
+    if (this.dawnGather && this.pilgrim && !this.pilgrim.dead) this.resonance.fill();
+    this.dawnGather = null;
+    super.cancelCharge();
+  }
+
+  protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
+    if (this.dawnGather) return;
+    super.castSpell(spell);
   }
 
   // ---- Sanctum of the Hollow Sun ------------------------------------------------
@@ -742,6 +825,7 @@ export class UltimateArts extends ControlArts {
 
   protected updateUltimateArts(dt: number): void {
     this.updateResonance(dt);
+    this.updateGather();
     this.updateSanctum(dt);
     this.updateRequiem(dt);
     this.updateEclipse(dt);
@@ -750,6 +834,8 @@ export class UltimateArts extends ControlArts {
 
   protected resetUltimateArts(): void {
     this.resetElements();
+    this.dawnGather = null;
+    this.pendingUltimate = null;
     this.resonance.reset();
     this.seenPerfect = this.perfectCount;
     this.seenParry = this.parryCount;

@@ -1,6 +1,6 @@
 import { particleBudget } from '../visuals/vfx/Particles';
 import { GRAPHICS_PRESETS, detectPreset, type Settings, type SettingsSection } from './settings';
-import { ACTIONS, TIDAL_ACTIONS, keyLabel } from './bindings';
+import { ACTIONS, keyLabel } from './bindings';
 import { SettingsSheet } from '../ui/SettingsSheet';
 import { CombatFeed } from '../ui/CombatFeed';
 import { TrainingMode } from './TrainingMode';
@@ -149,7 +149,7 @@ export class SettingsLayer extends TrainingMode {
       this.bindings.update(c.bindings);
       const labels: Record<string, string> = {};
       for (const action of ACTIONS) labels[action.id] = keyLabel(c.bindings[action.id]);
-      this.ui.setKeyLabels(labels, TIDAL_ACTIONS.map((id) => keyLabel(c.bindings[id])));
+      this.ui.setKeyLabels(labels);
       if (this.pilgrim) this.ui.setUltimate(this.pilgrim.ultimate);
       this.mouseSensitivity = c.mouseSensitivity;
       this.invertY = c.invertY;

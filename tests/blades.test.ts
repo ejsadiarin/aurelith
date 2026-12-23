@@ -27,10 +27,12 @@ describe('blade skills (#83): who may use them', () => {
   });
 
   it('the shared blade arts follow the design table', () => {
-    expect(families('breath')).toEqual(['katana', 'longsword', 'spear']);
+    expect(families('breath')).toEqual(['katana', 'spear']);
+    // #107: the water path is the katana's; the spear has the thrust and the whirlpool.
+    for (let i = 1; i <= 11; i++) expect(families(`tide${i}` as SpellId), `tide${i}`).toEqual(i === 6 || i === 7 ? ['katana', 'spear'] : ['katana']);
     expect(families('hundredfold')).toEqual(['katana', 'twinblades']);
     for (const art of ['cleave', 'moonfang', 'corona', 'requiem'] as const) expect(families(art), art).toEqual(['katana', 'longsword', 'twinblades', 'greataxe', 'spear']);
-    expect(canUse('breath', { family: 'greataxe', attunement: [] })).toEqual({ ok: false, need: 'Needs a katana, longsword or spear' });
+    expect(canUse('breath', { family: 'greataxe', attunement: [] })).toEqual({ ok: false, need: 'Needs a katana or spear' });
   });
 
   it('hold in the sandbox too, and are known from the start of a journey', () => {
@@ -45,7 +47,7 @@ describe('blade skills (#83): who may use them', () => {
   });
 
   it('open the bars, are appended to the pools and have everything a skill needs', () => {
-    expect(defaultLoadout('katana').slice(0, 4)).toEqual([...KATANA]);
+    expect(defaultLoadout('katana').slice(0, 4)).toEqual(['flashcut', 'thunderstep', 'galedraw', 'skyclap']);
     expect(defaultLoadout('longsword').slice(0, 3)).toEqual(['shieldrush', 'oath', 'sunder']);
     expect(defaultLoadout('longsword')[7]).toBe('rally');
     expect(SKILL_ARTS.slice(SKILL_ARTS.indexOf('bastion'), SKILL_ARTS.indexOf('stonebreaker') + 1)).toEqual(['bastion', ...KATANA, 'shieldrush', 'oath', 'sunder', 'parry', 'mirror', 'tower', 'upheaval', 'boulder', 'faultline', 'stonebreaker']);
@@ -62,24 +64,29 @@ describe('blade skills (#83): who may use them', () => {
 });
 
 describe('older bars (#83)', () => {
-  const formerKatana: LoadoutSlot[] = ['hundredfold', 'moonfang', 'cleave', null, null, null, null, 'breath', 'corona', null];
+  const formerKatana: (SpellId | null)[] = ['hundredfold', 'moonfang', 'cleave', null, null, null, null, 'breath', 'corona', null];
   it('an untouched one takes the new default', () => {
     expect(loadoutFor('katana', formerKatana)).toEqual(defaultLoadout('katana'));
     expect(loadoutFor('longsword', ['cleave', 'moonfang', 'hundredfold', null, null, null, null, 'breath', 'corona', null])).toEqual(defaultLoadout('longsword'));
   });
   it('a chosen one keeps every art its blade still knows, key by key', () => {
-    const mine: LoadoutSlot[] = ['moonfang', 'hundredfold', null, 'cleave', null, null, null, 'corona', 'breath', null];
+    const mine: LoadoutSlot[] = ['moonfang', 'hundredfold', null, 'reed', null, null, null, 'corona', 'breath', null];
     expect(loadoutFor('katana', mine)).toEqual(mine);
-    expect(loadoutFor('longsword', mine)).toEqual(['moonfang', null, null, 'cleave', null, null, null, 'corona', 'breath', null]);
-    expect(loadoutFor('greataxe', mine)).toEqual(['moonfang', null, null, 'cleave', null, null, null, 'corona', null, null]);
+    expect(loadoutFor('longsword', mine)).toEqual(['moonfang', null, null, null, null, null, null, 'corona', null, null]);
+    expect(loadoutFor('greataxe', mine)).toEqual(['moonfang', null, null, null, null, null, null, 'corona', null, null]);
+  });
+  it('the key of an art that became an Ultimate takes the next skill of the weapon’s own bar (#107)', () => {
+    const mine = ['moonfang', 'cleave', 'flashcut', null, null, null, null, 'corona', null, null];
+    expect(loadoutFor('katana', mine)).toEqual(['moonfang', 'thunderstep', 'flashcut', null, null, null, null, 'corona', null, null]);
+    expect(loadoutFor('staff', ['purple', 'starfall', 'dawnbringer', null, null, null, null, 'ward', null, null])).toEqual(['zoltraak', 'starfall', 'cannon', null, null, null, null, 'ward', null, null]);
   });
   it('a save goes through it for the weapon in hand and every remembered one', () => {
     const p = new Pilgrim(null, 'spear', 'seraphine', true);
     const save = p.toSave();
-    save.loadout = ['moonfang', 'hundredfold', 'cleave', null, null, null, null, 'breath', 'corona', null];
-    save.familyLoadouts = { katana: formerKatana };
+    save.loadout = ['moonfang', 'hundredfold', 'heron', null, null, null, null, 'breath', 'corona', null];
+    save.familyLoadouts = { katana: formerKatana as LoadoutSlot[] };
     const again = new Pilgrim(save);
-    expect(again.loadout).toEqual(['moonfang', null, 'cleave', null, null, null, null, 'breath', 'corona', null]);
+    expect(again.loadout).toEqual(['moonfang', null, 'heron', null, null, null, null, 'breath', 'corona', null]);
     again.wield('katana');
     expect(again.loadout).toEqual(defaultLoadout('katana'));
   });

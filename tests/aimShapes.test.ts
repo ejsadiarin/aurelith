@@ -27,9 +27,9 @@ describe('skill-shot aim shapes (#31)', () => {
   it('fixes Solar Lance and Hollow Purple lengths whatever the cursor distance', () => {
     expect(resolveAim('beam', { ...base, cursorZ: 3 }, createAimResult()).length).toBe(22);
     const purple = resolveAim('purple', { ...base, cursorX: -5, cursorZ: 0 }, createAimResult());
-    expect(purple.length).toBe(34);
+    expect(purple.length).toBe(60);
     expect(purple.dirX).toBeCloseTo(-1);
-    expect(purple.halfWidth).toBe(3.3);
+    expect(purple.halfWidth).toBe(4.2);
   });
 
   it('grows the Zoltraak reach monotonically with the charge and fires the full length once charged', () => {

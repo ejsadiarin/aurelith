@@ -33,7 +33,8 @@ export const CHARGE_MAX: Record<ChargeSpell, number> = {
   thunder: 2.1,
   moonfang: 1.2,
   cannon: 2.5,
-  dawnbringer: 4,
+  // #107: it gathers by itself once the Ultimate is paid.
+  dawnbringer: 1.5,
   gravity: 2.5,
 };
 
@@ -58,12 +59,12 @@ export const CHARGE_THRESHOLD: Record<ChargeSpell, number> = {
 export const SKILL_RANGE = {
   zoltraak: { short: 28, charged: 82 },
   beam: { short: 22, charged: 22 },
-  purple: { short: 34, charged: 34 },
+  purple: { short: 60, charged: 60 },
   rasengan: { short: 17, charged: 17 },
   moonfang: { short: 60, charged: 90 },
   cannon: { short: 46, charged: 46 },
   gravity: { short: 42, charged: 42 },
-  dawnbringer: { short: 30, charged: 30 },
+  dawnbringer: { short: 55, charged: 55 },
   starfall: { short: 22, charged: 22 },
   thunder: { short: 28, charged: 28 },
   chains: { short: 24, charged: 24 },
@@ -89,6 +90,9 @@ export function rangeNote(spell: keyof typeof SKILL_RANGE): string {
   const r: { short: number; charged: number } = SKILL_RANGE[spell];
   return r.charged > r.short ? ` Range ${r.short} m, ${r.charged} m charged.` : ` Range ${r.short} m.`;
 }
+
+/** Hollow Purple's half width (m): the orb, what it hits and its preview. */
+export const PURPLE_RADIUS = 4.2;
 
 export type AimShape =
   /** Area at the cursor, clamped to `range`; `chargedRadius` once `chargeAt` is reached. */
@@ -142,7 +146,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
     },
     color: 0xc9a2ff,
   },
-  purple: { shape: { kind: 'line', length: SKILL_RANGE.purple.short, halfWidth: 3.3, fixed: true }, color: 0xb071ff },
+  purple: { shape: { kind: 'line', length: SKILL_RANGE.purple.short, halfWidth: PURPLE_RADIUS, fixed: true }, color: 0xb071ff },
   rasengan: {
     shape: { kind: 'arrow', min: 0, max: SKILL_RANGE.rasengan.short, halfWidth: 0.5, blastRadius: 3.1, blastPerCharge: 4.1 },
     color: 0x7fc8ff,
@@ -220,6 +224,29 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   rainfall: { shape: { kind: 'circle', radius: TIDE.rainfall.radius, range: SKILL_RANGE.rainfall.short }, color: 0x5fd2ff },
   icespears: { shape: { kind: 'arrow', min: 4, max: SKILL_RANGE.icespears.short, halfWidth: 0.4 }, color: 0xa9dcff },
   glacier: { shape: { kind: 'wall', width: FROST.glacier.width, min: 3.4, range: SKILL_RANGE.glacier.short, halfWidth: 0.75 }, color: 0xa9dcff },
+  // #107: the water forms (reaches as in `TidalStance.castTide`).
+  tide1: { shape: { kind: 'line', length: 9.4, halfWidth: 4.2, fixed: true }, color: 0x7fe7f0 },
+  tide2: { shape: { kind: 'self', radius: 5.5 }, color: 0x7fe7f0 },
+  tide3: { shape: { kind: 'line', length: 8.2, halfWidth: 3.2, fixed: true }, color: 0x7fe7f0 },
+  tide4: { shape: { kind: 'line', length: 10.5, halfWidth: 1.4, fixed: true }, color: 0x7fe7f0 },
+  tide5: { shape: { kind: 'self', radius: 6.8 }, color: 0x7fe7f0 },
+  tide6: { shape: { kind: 'self', radius: 6.4 }, color: 0x7fe7f0 },
+  tide7: { shape: { kind: 'line', length: 15, halfWidth: 1.1, fixed: true }, color: 0x7fe7f0 },
+  tide8: { shape: { kind: 'circle', radius: 4.8, range: 17 }, color: 0x7fe7f0 },
+  tide9: { shape: { kind: 'self', radius: 8.4 }, color: 0x7fe7f0 },
+  tide10: { shape: { kind: 'self', radius: 8.6 }, color: 0x7fe7f0 },
+  tide11: { shape: { kind: 'self', radius: 9 }, color: 0x7fe7f0 },
+  // #110, #111, #112.
+  sunrend: { shape: { kind: 'line', length: 13, halfWidth: 2.6, fixed: true }, color: 0xffa04a },
+  cinderquake: { shape: { kind: 'self', radius: 7 }, color: 0xff8a3a },
+  dayarc: { shape: { kind: 'arrow', min: 6, max: 15, halfWidth: 1.4 }, color: 0xffb35a },
+  unbowed: { shape: { kind: 'self', radius: 2.4 }, color: 0xffd27a },
+  risingsun: { shape: { kind: 'arrow', min: 6, max: 45, halfWidth: 1.6, blastRadius: 12 }, color: 0xffb040 },
+  galedraw: { shape: { kind: 'line', length: 16, halfWidth: 1.6, fixed: true }, color: 0xc9f0e6 },
+  skyclap: { shape: { kind: 'circle', radius: 3.6, range: 16 }, color: 0xffe98a },
+  stormlance: { shape: { kind: 'line', length: 12, halfWidth: 0.9, fixed: true }, color: 0xbfe9ff },
+  zoltrain: { shape: { kind: 'circle', radius: 3.4, range: 34 }, color: 0xc9a2ff },
+  zolrain: { shape: { kind: 'circle', radius: 5, range: 40 }, color: 0xc9a2ff },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

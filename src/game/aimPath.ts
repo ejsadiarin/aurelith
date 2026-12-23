@@ -14,7 +14,7 @@
  * It ends at the aim point (`point` arts), at the first solid thing, or at the
  * art's range measured along it.
  */
-import { SKILL_RANGE, beamPoint, rasenganPoint, type AimSpell, type PathPoint } from './aimShapes';
+import { PURPLE_RADIUS, SKILL_RANGE, beamPoint, rasenganPoint, type AimSpell, type PathPoint } from './aimShapes';
 
 export type TravelSpell = 'zoltraak' | 'beam' | 'purple' | 'rasengan' | 'moonfang' | 'cannon' | 'gravity' | 'dawnbringer' | 'boulder' | 'icespears';
 
@@ -72,7 +72,7 @@ export function pathHalfWidth(spell: TravelSpell, charged: boolean, ratio: numbe
     case 'beam':
       return 1.6;
     case 'purple':
-      return 3.3;
+      return PURPLE_RADIUS;
     case 'moonfang':
       return 1.6 + 1.8 * ratio;
     case 'cannon':
@@ -92,7 +92,7 @@ export function pathHalfWidth(spell: TravelSpell, charged: boolean, ratio: numbe
 
 /** #100: how long the Hollow Purple's orb takes over `length` metres (s): slow enough to watch it eat its way. */
 export function purpleSeconds(length: number): number {
-  return Math.min(1.15, Math.max(0.7, 0.45 + length * 0.02));
+  return Math.min(2.1, Math.max(0.8, 0.5 + length * 0.027));
 }
 
 /** Points of a path, evenly spaced in flight parameter (one per preview strip row). */

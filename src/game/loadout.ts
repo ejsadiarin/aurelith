@@ -10,7 +10,7 @@ import type { SpellId } from './types';
 /** Ability categories: skills on Q–C, buffs on 1–3, the dash step, the Ultimate. */
 export type SlotCategory = 'basic' | 'skill' | 'buff' | 'utility' | 'ultimate';
 
-export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
+export const SLOT_CATEGORY = {
   bolt: 'basic',
   starfall: 'skill',
   nova: 'skill',
@@ -19,16 +19,17 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   step: 'utility',
   ward: 'buff',
   zoltraak: 'skill',
-  purple: 'skill',
+  purple: 'ultimate',
   rasengan: 'skill',
   breath: 'buff',
-  cleave: 'skill',
+  // #107: too strong for a key of their own: they are paid with Resonance.
+  cleave: 'ultimate',
   thunder: 'skill',
   moonfang: 'skill',
   hundredfold: 'skill',
   corona: 'buff',
   cannon: 'skill',
-  dawnbringer: 'skill',
+  dawnbringer: 'ultimate',
   chains: 'skill',
   legion: 'skill',
   gravity: 'skill',
@@ -83,7 +84,30 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   rainfall: 'skill',
   icespears: 'skill',
   glacier: 'skill',
-};
+  // #107.
+  tide1: 'skill',
+  tide2: 'skill',
+  tide3: 'skill',
+  tide4: 'skill',
+  tide5: 'skill',
+  tide6: 'skill',
+  tide7: 'skill',
+  tide8: 'skill',
+  tide9: 'skill',
+  tide10: 'skill',
+  tide11: 'skill',
+  // #110, #111, #112.
+  sunrend: 'skill',
+  cinderquake: 'skill',
+  dayarc: 'skill',
+  unbowed: 'skill',
+  risingsun: 'ultimate',
+  galedraw: 'skill',
+  skyclap: 'skill',
+  stormlance: 'skill',
+  zoltrain: 'skill',
+  zolrain: 'skill',
+} as const satisfies Record<SpellId, SlotCategory>;
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
 export type SkillRole = 'attack' | 'defence' | 'movement' | 'support';
@@ -99,7 +123,7 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   zoltraak: 'attack',
   purple: 'attack',
   rasengan: 'attack',
-  breath: 'attack',
+  breath: 'support',
   cleave: 'attack',
   thunder: 'attack',
   moonfang: 'attack',
@@ -155,6 +179,27 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   rainfall: 'support',
   icespears: 'attack',
   glacier: 'defence',
+  tide1: 'attack',
+  tide2: 'attack',
+  tide3: 'attack',
+  tide4: 'attack',
+  tide5: 'support',
+  tide6: 'attack',
+  tide7: 'attack',
+  tide8: 'attack',
+  tide9: 'movement',
+  tide10: 'attack',
+  tide11: 'defence',
+  sunrend: 'attack',
+  cinderquake: 'attack',
+  dayarc: 'attack',
+  unbowed: 'defence',
+  risingsun: 'attack',
+  galedraw: 'attack',
+  skyclap: 'attack',
+  stormlance: 'attack',
+  zoltrain: 'attack',
+  zolrain: 'attack',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
@@ -167,18 +212,9 @@ export function roleMix(loadout: readonly (SpellId | null)[]): string {
   return `${parts.join(', ')}${count.attack > 0 && count.defence === 0 ? ': glass cannon' : ''}`;
 }
 
-export type SkillArt = Extract<
-  SpellId,
-  'starfall' | 'nova' | 'beam' | 'zoltraak' | 'purple' | 'rasengan' | 'cleave' | 'thunder' | 'moonfang' | 'hundredfold' | 'cannon' | 'dawnbringer' | 'chains' | 'legion' | 'gravity' | 'bastion'
-  | 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder'
-  | 'parry' | 'mirror' | 'tower'
-  | 'upheaval' | 'boulder' | 'faultline' | 'stonebreaker'
-  | 'chainbolt' | 'stormcloud' | 'cyclone' | 'updraft' | 'wildfire'
-  | 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'winteredge'
-  | 'lattice' | 'cloister' | 'veil' | 'rime' | 'galewheel'
-  | 'riptide' | 'waterprison' | 'rainfall' | 'icespears' | 'glacier'
->;
-export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona' | 'rally' | 'emberbrand' | 'noon'>;
+type InCategory<C extends SlotCategory> = { [K in SpellId]: (typeof SLOT_CATEGORY)[K] extends C ? K : never }[SpellId];
+export type SkillArt = InCategory<'skill'>;
+export type BuffArt = InCategory<'buff'>;
 /** Anything that can sit in a slot. */
 export type LoadoutArt = SkillArt | BuffArt;
 /** A slot may be left empty (#85): a weapon with few arts. */
@@ -209,9 +245,12 @@ export const BUFF_SLOTS = BUFF_SLOT_ACTIONS.length;
 export const LOADOUT_SIZE = SLOT_ACTIONS.length;
 
 export const DEFAULT_LOADOUT: readonly LoadoutArt[] = [
-  'starfall', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'nova',
-  'ward', 'mend', 'breath',
+  'starfall', 'zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova',
+  'ward', 'mend', 'corona',
 ];
+
+/** #107: arts that left the bar: three became Ultimates. A key that held one is filled anew by `loadoutFor`. */
+const LEFT_THE_BAR: ReadonlySet<unknown> = new Set(['cleave', 'purple', 'dawnbringer']);
 
 export function isLoadoutArt(id: unknown): id is LoadoutArt {
   return typeof id === 'string' && (LOADOUT_ARTS as readonly string[]).includes(id);
@@ -240,7 +279,8 @@ export function slotOfAction(action: string): number {
  */
 export function migrateLegacyLoadout(old: readonly unknown[]): LoadoutSlot[] {
   const arts = old.filter(isLoadoutArt);
-  const skills = ['starfall', ...arts.filter((a) => SLOT_CATEGORY[a] === 'skill'), 'nova', 'beam'];
+  // Always seven, or the buffs would slide onto other keys.
+  const skills = ['starfall', ...arts.filter((a) => SLOT_CATEGORY[a] === 'skill'), 'nova', 'beam', ...DEFAULT_LOADOUT.slice(0, SKILL_SLOTS)];
   const buffs = [...arts.filter((a) => SLOT_CATEGORY[a] === 'buff'), 'ward', 'mend', 'breath'];
   const unique = (list: string[], n: number): string[] => list.filter((a, i) => list.indexOf(a) === i).slice(0, n);
   const order: readonly string[] = ['ward', 'mend', 'breath', 'corona'];
@@ -262,7 +302,7 @@ export function sanitizeLoadout(raw: unknown): LoadoutSlot[] {
   if (Array.isArray(raw)) {
     for (let i = 0; i < LOADOUT_SIZE; i++) {
       const id = raw[i];
-      if (id === null) empty.add(i);
+      if (id === null || LEFT_THE_BAR.has(id)) empty.add(i);
       else if (isLoadoutArt(id) && fitsSlot(id, i) && !used.has(id)) {
         out[i] = id;
         used.add(id);
@@ -278,6 +318,14 @@ export function sanitizeLoadout(raw: unknown): LoadoutSlot[] {
   return out;
 }
 
+/** A bar of an earlier version, its retired arts included. */
+function was(skills: string[], buffs: string[]): readonly (string | null)[] {
+  return [
+    ...Array.from({ length: SKILL_SLOTS }, (_, i) => skills[i] ?? null),
+    ...Array.from({ length: BUFF_SLOTS }, (_, i) => buffs[i] ?? null),
+  ];
+}
+
 /** #85: the bar a weapon starts with: its skills (Q E R F Z X C), then its buffs (1 2 3). */
 function bar(skills: SkillArt[], buffs: BuffArt[]): readonly LoadoutSlot[] {
   return [
@@ -287,36 +335,41 @@ function bar(skills: SkillArt[], buffs: BuffArt[]): readonly LoadoutSlot[] {
 }
 
 const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
-  katana: bar(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']),
-  longsword: bar(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang', 'parry', 'tower'], ['rally', 'breath', 'corona']),
-  twinblades: bar(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']),
-  greataxe: bar(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut'], ['corona', 'noon']),
-  spear: bar(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']),
-  staff: bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']),
+  katana: bar(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'hundredfold', 'parry', 'petal'], ['corona']),
+  longsword: bar(['shieldrush', 'oath', 'sunder', 'stonebreaker', 'moonfang', 'parry', 'tower'], ['rally', 'emberbrand', 'corona']),
+  twinblades: bar(['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']),
+  greataxe: bar(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc', 'parry', 'unbowed'], ['noon', 'corona']),
+  spear: bar(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7'], ['corona']),
+  staff: bar(['starfall', 'zoltraak', 'cannon', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']),
   wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'mirror'], ['ward', 'mend']),
   runehands: bar(['rasengan', 'nova', 'gravity', 'bastion', 'mirror', 'thunder', 'chains'], ['ward', 'mend']),
   bow: bar([], []),
+};
+
+/** #107: the Ultimate each weapon starts with. */
+const FAMILY_ULTIMATE: Record<WeaponFamily, UltimateId> = {
+  katana: 'cleave', longsword: 'requiem', twinblades: 'requiem', greataxe: 'risingsun', spear: 'requiem', staff: 'purple', wand: 'sanctum', runehands: 'dawnbringer', bow: 'sanctum',
 };
 
 /**
  * Earlier default bars: before blades had skills of their own (#83), and before
  * guards were skills (#97), before the Stone set and the other blades' skills (#101). A bar still exactly one of these takes today's.
  */
-const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly LoadoutSlot[]>>> = {
-  katana: [
-    bar(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
-    bar(['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold'], ['breath', 'corona']),
+const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (string | null)[]>>> = {
+  katana: [was(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']), 
+    was(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
+    was(['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold'], ['breath', 'corona']),
   ],
-  longsword: [
-    bar(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
-    bar(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang'], ['rally', 'breath', 'corona']),
+  longsword: [was(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang', 'parry', 'tower'], ['rally', 'breath', 'corona']), 
+    was(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
+    was(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang'], ['rally', 'breath', 'corona']),
   ],
-  twinblades: [bar(['hundredfold', 'cleave', 'moonfang'], ['corona']), bar(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona'])],
-  greataxe: [bar(['cleave', 'moonfang'], ['corona']), bar(['cleave', 'moonfang', 'parry'], ['corona']), bar(['faultline', 'cleave', 'moonfang', 'parry'], ['corona'])],
-  spear: [bar(['moonfang', 'cleave'], ['breath', 'corona']), bar(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
-  staff: [bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend'])],
-  wand: [bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'legion'], ['ward', 'mend'])],
-  runehands: [bar(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend'])],
+  twinblades: [was(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang'], ['corona']), was(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona'])],
+  greataxe: [was(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut'], ['corona', 'noon']), was(['cleave', 'moonfang'], ['corona']), was(['cleave', 'moonfang', 'parry'], ['corona']), was(['faultline', 'cleave', 'moonfang', 'parry'], ['corona'])],
+  spear: [was(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']), was(['moonfang', 'cleave'], ['breath', 'corona']), was(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
+  staff: [was(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']), was(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend'])],
+  wand: [was(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'legion'], ['ward', 'mend'])],
+  runehands: [was(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend'])],
 };
 
 /**
@@ -325,10 +378,23 @@ const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly Loadou
  * knows leave it, and their keys stay empty.
  */
 export function loadoutFor(family: WeaponFamily, raw: unknown): LoadoutSlot[] {
+  // A bar that an older save already brought through `sanitizeLoadout` has lost its retired arts.
+  const same = (former: readonly (string | null)[], bar: readonly unknown[]): boolean =>
+    bar.length === LOADOUT_SIZE && former.every((art, i) => (bar[i] ?? null) === art || (LEFT_THE_BAR.has(art) && bar[i] === null));
+  if (Array.isArray(raw) && FORMER_LOADOUT[family]?.some((former) => same(former, raw))) return defaultLoadout(family);
   const loadout = sanitizeLoadout(raw);
-  if (FORMER_LOADOUT[family]?.some((former) => loadout.every((art, i) => art === former[i]))) return defaultLoadout(family);
-  if (!FAMILY[family].blade) return loadout;
-  return loadout.map((art) => (art && ART_REQUIREMENT[art].kind === 'blade' && !weaponAllows(art, family) ? null : art));
+  if (FAMILY[family].blade) {
+    loadout.forEach((art, i) => {
+      if (art && ART_REQUIREMENT[art].kind === 'blade' && !weaponAllows(art, family)) loadout[i] = null;
+    });
+  }
+  if (!Array.isArray(raw)) return loadout;
+  // #107: a key whose art became an Ultimate takes the next skill of this weapon's own bar.
+  raw.forEach((art, i) => {
+    if (i >= LOADOUT_SIZE || !LEFT_THE_BAR.has(art) || loadout[i]) return;
+    loadout[i] = FAMILY_LOADOUT[family].find((spare) => spare && fitsSlot(spare, i) && !loadout.includes(spare)) ?? null;
+  });
+  return loadout;
 }
 
 export function defaultLoadout(family: WeaponFamily): LoadoutSlot[] {
@@ -347,7 +413,7 @@ export function assignArt(loadout: readonly LoadoutSlot[], slot: number, art: Lo
 }
 
 /** #26: Resonance Ultimates (one equipped, cast with T (#57; X before) when the gauge is full). */
-export type UltimateId = Extract<SpellId, 'sanctum' | 'requiem'>;
+export type UltimateId = InCategory<'ultimate'>;
 export const ULTIMATES: readonly UltimateId[] = (Object.keys(SLOT_CATEGORY) as SpellId[]).filter(
   (id): id is UltimateId => SLOT_CATEGORY[id] === 'ultimate',
 );
@@ -361,9 +427,8 @@ export function sanitizeUltimate(raw: unknown): UltimateId {
   return isUltimate(raw) ? raw : DEFAULT_ULTIMATE;
 }
 
-/** Blades call the rain of blades; magic (and the bow) opens the Sanctum. */
 export function defaultUltimate(family: WeaponFamily): UltimateId {
-  return FAMILY_LOADOUT[family].includes('cleave') ? 'requiem' : 'sanctum';
+  return FAMILY_ULTIMATE[family];
 }
 
 /** The slot action that casts `art` in this loadout (null when it is not slotted). */

@@ -11,9 +11,6 @@ import { EnemyManager, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
 import {
   armouryItem, SLOT_META, SPELLS,
-  TIDAL_FORMS,
-  TIDAL_MODE_DRAIN,
-  TIDAL_MODE_DURATION,
   createItem,
   itemScore,
 } from '../game/content';
@@ -84,12 +81,6 @@ export class EncounterDirector extends TidalStance {
     this.ui.updateDamageNumbers(
       (point) => this.projectWorld(point.x, point.y, point.z),
       dt,
-    );
-    this.ui.setTidalMode(
-      this.tidalTimer > 0,
-      this.tidalTimer,
-      this.tidalFormCooldowns,
-      TIDAL_FORM_TOTALS,
     );
 
     const boss = this.enemies.activeBoss;
@@ -334,8 +325,6 @@ export class EncounterDirector extends TidalStance {
     return {
       begin: (id) => {
         if (!this.pilgrim || this.activeShrine || this.pilgrim.litShrines[id]) return false;
-        // The Tidal stance silences the other arts: leave it to fight the siege.
-        if (this.tidalTimer > 0) this.exitTidal('debug');
         const at = this.world.locations.shrines[id];
         this.playerPos.set(at.x + 7, this.world.heightAt(at.x + 7, at.z + 7), at.z + 7);
         this.mage.root.position.copy(this.playerPos);
@@ -901,7 +890,7 @@ export class EncounterDirector extends TidalStance {
     this.cancelCharge();
     this.cancelAim();
     this.cancelCleave();
-    if (this.tidalTimer > 0 && !pilgrim.abilityUnlocked('breath')) this.exitTidal('released');
+    if (this.tidalTimer > 0 && !pilgrim.abilityUnlocked('breath')) this.exitTidal();
     this.mage.setWeapon(pilgrim.family, pilgrim.equipped.offhand?.weight !== undefined);
     this.ui.setUltimate(pilgrim.ultimate);
     this.ui.refreshBuild();

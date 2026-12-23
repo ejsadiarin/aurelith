@@ -1,3 +1,4 @@
+import { rand } from '../core/rng';
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
 import { withRockGrain } from './rockGrain';
@@ -1352,6 +1353,29 @@ export class Destruction {
     const y = Number.isFinite(center.y) ? Math.max(center.y, gy + 0.5) : gy + 0.5;
     voxels.carveSphere(center.x, y, center.z, r * 0.8);
     return false;
+  }
+
+  /**
+   * #107: tear a hole of radius `r` out of whatever rock stands at `at`, there
+   * and nowhere else, with a ragged rim. True when it met rock.
+   */
+  breakRock(at: { x: number; y: number; z: number }, r: number, spare?: Footing): boolean {
+    const voxels = this.voxels;
+    if (!voxels) return false;
+    const room = spare ? Math.hypot(at.x - spare.x, at.z - spare.z) - (spare.inner ?? FOOTING_INNER) : Infinity;
+    const reach = Math.min(r, room);
+    if (reach < 1.5 || voxels.carveSphere(at.x, at.y, at.z, reach) === 0) return false;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + rand();
+      const up = (rand() - 0.35) * reach;
+      const out = reach * (0.8 + rand() * 0.25);
+      const x = at.x + Math.cos(a) * out;
+      const z = at.z + Math.sin(a) * out;
+      const bite = Math.min(reach * (0.3 + rand() * 0.22), spare ? Math.hypot(x - spare.x, z - spare.z) - (spare.inner ?? FOOTING_INNER) : Infinity);
+      if (bite > 0.8) voxels.carveSphere(x, at.y + up, z, bite);
+    }
+    this.debris.blast(at.x, at.y, at.z, reach + 2, 11);
+    return true;
   }
 
   /**

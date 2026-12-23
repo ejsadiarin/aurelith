@@ -81,17 +81,17 @@ describe('default bars (#97)', () => {
   });
 
   it('keeps the signature skills', () => {
-    expect(defaultLoadout('katana').slice(0, 4)).toEqual(['flashcut', 'stillwater', 'petal', 'reed']);
+    expect(defaultLoadout('katana').slice(0, 4)).toEqual(['flashcut', 'thunderstep', 'galedraw', 'skyclap']);
     expect(defaultLoadout('longsword').slice(0, 3)).toEqual(['shieldrush', 'oath', 'sunder']);
     expect(defaultLoadout('longsword')).toContain('rally');
   });
 
   it('an untouched old default takes the new one; a changed bar stays', () => {
-    const old: LoadoutSlot[] = ['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova', 'ward', 'mend', null];
+    const old: (string | null)[] = ['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova', 'ward', 'mend', null];
     expect(loadoutFor('staff', old)).toEqual(defaultLoadout('staff'));
-    const katana: LoadoutSlot[] = ['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold', 'breath', 'corona', null];
+    const katana: (string | null)[] = ['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold', 'breath', 'corona', null];
     expect(loadoutFor('katana', katana)).toEqual(defaultLoadout('katana'));
-    const changed: LoadoutSlot[] = ['moonfang', 'stillwater', 'petal', 'reed', 'flashcut', 'cleave', 'hundredfold', 'breath', 'corona', null];
+    const changed: LoadoutSlot[] = ['moonfang', 'stillwater', 'petal', 'reed', 'flashcut', 'parry', 'hundredfold', 'breath', 'corona', null];
     expect(loadoutFor('katana', changed)).toEqual(changed);
   });
 });

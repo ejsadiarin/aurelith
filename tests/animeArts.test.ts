@@ -26,7 +26,7 @@ const NEW_ARTS: SpellId[] = ['moonfang', 'hundredfold', 'corona', 'cannon', 'daw
 
 describe('loadout (#25, #57)', () => {
   it('7 skills on Q E R F Z X C and 3 buffs on 1 2 3 by default', () => {
-    expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'nova', 'ward', 'mend', 'breath']);
+    expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'ward', 'mend', 'corona']);
     const keys = ART_SLOT_ACTIONS.map((action) => DEFAULT_BINDINGS[action]);
     expect(keys).toEqual(['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3']);
     expect(Object.values(DEFAULT_BINDINGS)).not.toContain('Mouse2');
@@ -36,8 +36,9 @@ describe('loadout (#25, #57)', () => {
 
   it('every ability has a slot category; skills and buffs are the pools', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
-    expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT, ...NEW_ARTS]));
-    expect(LOADOUT_ARTS).toHaveLength(62); // 55 skills (#77 Bastion, #83 seven blade skills, #97 three guards, #101 four of stone, #83/#101 ten for the blade families, #104 five defences, #101 five of storm, gale and solar, #101 three of water, two of ice) + 7 buffs
+    expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT, ...NEW_ARTS.filter((id) => id !== 'dawnbringer')]));
+    expect(LOADOUT_ARTS).toHaveLength(79); // 72 skills (#107: eleven water forms, three arts fewer; #110–#112: nine) + 7 buffs
+    for (const id of ['cleave', 'purple', 'dawnbringer', 'risingsun'] as const) expect(SLOT_CATEGORY[id]).toBe('ultimate');
     expect(SLOT_CATEGORY.starfall).toBe('skill');
     expect(SLOT_CATEGORY.ward).toBe('buff');
     expect(SLOT_CATEGORY.corona).toBe('buff');
@@ -46,12 +47,13 @@ describe('loadout (#25, #57)', () => {
   it('sanitizes garbage, duplicates and wrong-kind entries into 7 + 3 unique entries', () => {
     expect(sanitizeLoadout(undefined)).toEqual([...DEFAULT_LOADOUT]);
     const repaired = sanitizeLoadout(['moonfang', 'moonfang', 'ward', 7, 'cannon', 'cleave', 'gravity', 'nova', 'starfall', 'corona', 'breath']);
-    expect(repaired).toEqual(['moonfang', 'starfall', 'zoltraak', 'purple', 'cannon', 'cleave', 'gravity', 'ward', 'mend', 'corona']);
+    // #107: Cleave is an Ultimate now; its key waits for the weapon's own bar (`loadoutFor`).
+    expect(repaired).toEqual(['moonfang', 'starfall', 'zoltraak', 'beam', 'cannon', null, 'gravity', 'ward', 'mend', 'corona']);
     expect(new Set(repaired).size).toBe(10);
   });
 
   it('a #25 six-art loadout migrates onto the new slots', () => {
-    expect(sanitizeLoadout(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'])).toEqual([...DEFAULT_LOADOUT]);
+    expect(sanitizeLoadout(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'])).toEqual(['starfall', 'zoltraak', 'rasengan', 'thunder', 'nova', 'beam', 'chains', 'ward', 'mend', 'breath']);
     const custom = sanitizeLoadout(['moonfang', 'corona', 'cannon', 'breath', 'chains', 'gravity']);
     expect(custom.slice(0, 7)).toEqual(['starfall', 'moonfang', 'cannon', 'chains', 'gravity', 'nova', 'beam']);
     expect(custom.slice(7)).toEqual(['ward', 'breath', 'corona']);
@@ -64,9 +66,9 @@ describe('loadout (#25, #57)', () => {
     expect(b[5]).toBe('moonfang');
     expect(b[0]).toBe('thunder');
     expect(slotActionFor(b, 'moonfang')).toBe('skill6');
-    expect(slotActionFor(b, 'corona')).toBeNull();
-    expect(assignArt(b, 2, 'corona')).toEqual(b);
-    expect(assignArt(b, 9, 'corona')[9]).toBe('corona');
+    expect(slotActionFor(b, 'breath')).toBeNull();
+    expect(assignArt(b, 2, 'breath')).toEqual(b);
+    expect(assignArt(b, 9, 'breath')[9]).toBe('breath');
     expect(slotOfAction('skill3')).toBe(2);
     expect(slotOfAction('buff1')).toBe(7);
     expect(slotOfAction('jump')).toBe(-1);
@@ -85,12 +87,12 @@ describe('loadout (#25, #57)', () => {
     const v7 = { ...Pilgrim.makeStarterSave(), version: 7, loadout: ['dawnbringer', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'] } as SaveData;
     const fromV7 = migrateSave(v7)!.loadout!;
     expect(fromV7).toHaveLength(10);
-    expect(fromV7).toEqual(expect.arrayContaining(['dawnbringer', 'purple', 'rasengan', 'breath', 'cleave', 'thunder']));
+    expect(fromV7).toEqual(expect.arrayContaining(['rasengan', 'breath', 'thunder']));
 
     const pilgrim = new Pilgrim(null, 'mage', 'seraphine', true);
-    pilgrim.setLoadoutSlot(1, 'dawnbringer');
+    pilgrim.setLoadoutSlot(1, 'gravity');
     const again = new Pilgrim(migrateSave(pilgrim.toSave()), 'mage');
-    expect(again.loadout[1]).toBe('dawnbringer');
+    expect(again.loadout[1]).toBe('gravity');
     expect(again.loadout[0]).toBe('starfall');
   });
 
@@ -105,7 +107,7 @@ describe('loadout (#25, #57)', () => {
     expect(CHARGE_SPELLS).toEqual(expect.arrayContaining(['moonfang', 'cannon', 'dawnbringer']));
     expect(CHARGE_MAX.moonfang).toBe(1.2);
     expect(CHARGE_MAX.cannon).toBe(2.5);
-    expect(CHARGE_MAX.dawnbringer).toBe(4);
+    expect(CHARGE_MAX.dawnbringer).toBe(1.5); // #107: it gathers by itself
     // A sandbox pilgrim has every new art kindled.
     const sandbox = new Pilgrim(null, 'mage', 'seraphine', true);
     // #85: every star is lit, and the held weapon still decides.

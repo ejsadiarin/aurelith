@@ -362,11 +362,7 @@ export class Game extends SettingsLayer {
   protected resetSkillModes(): void {
     this.cancelCharge();
     this.cancelCleave();
-    this.tidalTimer = 0;
-    this.tidalGrace = 0;
-    this.tidalFormCooldowns.fill(0);
-    this.vfx.setTidalAura(false);
-    this.ui.setTidalMode(false, 0, [], []);
+    this.exitTidal();
     this.ui.setCharge(null);
     this.flight.reset();
     this.flightAmount = 0;
@@ -614,29 +610,17 @@ export class Game extends SettingsLayer {
     if (isChargeSpell(spell)) {
       return this.executeChargedSpell(spell, THREE.MathUtils.clamp(options.charge ?? 0.42, 0, 1));
     }
-    if (spell === 'breath') {
-      if (this.tidalTimer > 0) this.exitTidal('debug');
-      else this.enterTidalBreathing();
-      return true;
-    }
     // #83: the key a debug cast cannot hold.
     if (spell === 'reed') this.reedHeld = (options.charge ?? 1) * BLADES.reed.max;
     this.castSpell(spell as Exclude<SpellId, 'bolt'>);
     return true;
   }
 
+  /** The water form with this index (0–10). */
   debugCastTidal(index: number): boolean {
-    if (!this.pilgrim || this.mode !== 'playing' || this.pilgrim.needFor('breath') !== null) return false;
-    if (this.tidalTimer <= 0) {
-      this.pilgrim.cooldowns.breath = 0;
-      this.pilgrim.mana = this.pilgrim.stats.maxMana;
-      this.enterTidalBreathing();
-    }
-    if (!TIDAL_FORMS[index]) return false;
-    this.pilgrim.mana = this.pilgrim.stats.maxMana;
-    this.tidalFormCooldowns[index] = 0;
-    this.castTidalForm(index);
-    return true;
+    const spell = `tide${index + 1}` as SpellId;
+    if (!TIDAL_FORMS[index] || !this.pilgrim || this.pilgrim.needFor(spell) !== null) return false;
+    return this.debugCast(spell);
   }
 
   /** Move the hero to (x, z): onto the terrain, or with `y` onto the surface below that height (#53). */

@@ -49,10 +49,10 @@ describe('the Stone set (#101): what it needs', () => {
   });
 
   it('opens the greataxe’s bar; an untouched older bar takes it, a changed one stays', () => {
-    expect(defaultLoadout('greataxe')[0]).toBe('faultline');
-    const old: LoadoutSlot[] = ['cleave', 'moonfang', 'parry', null, null, null, null, 'corona', null, null];
+    expect(defaultLoadout('greataxe')).toContain('faultline');
+    const old: (string | null)[] = ['cleave', 'moonfang', 'parry', null, null, null, null, 'corona', null, null];
     expect(loadoutFor('greataxe', old)).toEqual(defaultLoadout('greataxe'));
-    const mine: LoadoutSlot[] = ['moonfang', 'cleave', 'parry', null, null, null, null, 'corona', null, null];
+    const mine: LoadoutSlot[] = ['moonfang', 'faultline', 'parry', null, null, null, null, 'corona', null, null];
     expect(loadoutFor('greataxe', mine)).toEqual(mine);
   });
 

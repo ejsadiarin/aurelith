@@ -115,7 +115,7 @@ export class AnimeArts extends ActionVerbs {
       super.castSpell(spell);
       return;
     }
-    if (spell === 'hundredfold' && pilgrim.abilityUnlocked('hundredfold') && this.tidalTimer <= 0 && pilgrim.cooldowns.hundredfold <= 0) {
+    if (spell === 'hundredfold' && pilgrim.abilityUnlocked('hundredfold') && pilgrim.cooldowns.hundredfold <= 0) {
       if (this.hundredfoldBusy) return;
       if (pickHundredfoldTargets(this.playerPos, this.enemies.all).length === 0) {
         this.audio.ui();
@@ -668,7 +668,7 @@ export class AnimeArts extends ActionVerbs {
     if (!pilgrim || this.mode !== 'playing') return;
     const center = s.to;
     const blast = 10 + 3 * s.ratio;
-    const damage = pilgrim.stats.spellPower * (4.7 + 3 * s.ratio);
+    const damage = pilgrim.stats.spellPower * (7 + 4 * s.ratio);
     this.elements.blast('dawnbringer', center, blast, s.ratio);
     let hits = 0;
     for (const enemy of this.enemies.all) {
@@ -686,6 +686,7 @@ export class AnimeArts extends ActionVerbs {
       craterRadius: center.y - this.world.heightAt(center.x, center.z) < 3 ? 10 + 2 * s.ratio : 0,
       craterDepth: 3.2 + 2 * s.ratio,
     });
+    this.world.breakRock(center, blast * 0.8);
     this.world.debrisStorm(center.x, center.z, blast, 32);
     const kit = this.vfx.kit;
     const y = center.y;

@@ -31,7 +31,7 @@ const spell = (school: School): ArtRequirement => ({ kind: 'spell', school });
 export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   bolt: free,
   step: free,
-  breath: only('katana', 'longsword', 'spear'),
+  breath: only('katana', 'spear'),
   cleave: blade,
   moonfang: blade,
   hundredfold: only('katana', 'twinblades'),
@@ -82,7 +82,8 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   thunderstep: only('katana', 'twinblades'),
   crescendo: only('twinblades'),
   sunfall: only('greataxe'),
-  eclipsecut: only('katana', 'greataxe'),
+  // #110: the axe is all fire; the dark stays with the katana.
+  eclipsecut: only('katana'),
   noon: only('greataxe'),
   winteredge: only('katana'),
   lattice: spell('light'),
@@ -95,6 +96,29 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   rainfall: spell('tide'),
   icespears: spell('frost'),
   glacier: spell('frost'),
+  // #107: the katana's water path; the spear has the two that thrust and drag.
+  tide1: only('katana'),
+  tide2: only('katana'),
+  tide3: only('katana'),
+  tide4: only('katana'),
+  tide5: only('katana'),
+  tide6: only('katana', 'spear'),
+  tide7: only('katana', 'spear'),
+  tide8: only('katana'),
+  tide9: only('katana'),
+  tide10: only('katana'),
+  tide11: only('katana'),
+  // #110, #111, #112.
+  sunrend: only('greataxe'),
+  cinderquake: only('greataxe'),
+  dayarc: only('greataxe'),
+  unbowed: only('greataxe'),
+  risingsun: only('greataxe'),
+  galedraw: only('katana'),
+  skyclap: only('katana'),
+  stormlance: only('spear'),
+  zoltrain: spell('void'),
+  zolrain: spell('void'),
 };
 
 export interface FamilyProfile {
@@ -264,12 +288,12 @@ export interface WeaponInfo {
 }
 
 export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
-  katana: { icon: 'w-katana', line: 'Fastest to close in. Draw, cut, gone.', opens: ['flashcut', 'stillwater', 'petal', 'reed'] },
+  katana: { icon: 'w-katana', line: 'Wind and lightning, or the water path. Draw, cut, gone.', opens: ['flashcut', 'thunderstep', 'skyclap', 'tide1'] },
   longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['shieldrush', 'oath', 'sunder', 'stonebreaker'] },
   twinblades: { icon: 'w-twinblades', line: 'Two long blades in relentless rhythm.', opens: ['windshear', 'thunderstep', 'crescendo', 'emberbrand'] },
-  greataxe: { icon: 'w-greataxe', line: 'Slow, huge swings that hit hardest.', opens: ['faultline', 'sunfall', 'eclipsecut', 'noon'] },
-  spear: { icon: 'w-spear', line: 'The longest melee reach. Hold them off.', opens: ['undertow', 'icicle', 'skybolt', 'heron'] },
-  staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'purple', 'thunder', 'nova'] },
+  greataxe: { icon: 'w-greataxe', line: 'Fire. Slow, huge swings that hit hardest.', opens: ['sunrend', 'cinderquake', 'sunfall', 'noon'] },
+  spear: { icon: 'w-spear', line: 'Water, ice and lightning at the longest reach.', opens: ['skybolt', 'stormlance', 'icicle', 'undertow'] },
+  staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'cannon', 'thunder', 'nova'] },
   wand: { icon: 'w-wand', line: 'Quick bolts, cast light and precise.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },
   runehands: { icon: 'w-runehands', line: 'No weapon: runes by hand, magic up close.', opens: ['rasengan', 'gravity', 'bastion', 'nova'] },
   bow: { icon: 'w-bow', line: 'A second weapon: one clean shot from far off.', opens: [] },

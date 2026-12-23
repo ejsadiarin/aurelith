@@ -12,7 +12,7 @@ import type { TrainingSnapshot } from './TrainingStats';
 export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies';
 
 export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: string }> = {
-  noCooldowns: { label: 'No CD', title: 'No cooldowns: every art, form and dash is always ready' },
+  noCooldowns: { label: 'No CD', title: 'No cooldowns: every skill, the evade and the Ultimate are always ready' },
   infiniteFocus: { label: '∞ Focus', title: 'Infinite focus: focus never runs out' },
   godMode: { label: 'God', title: 'God mode: hits still register but deal no damage' },
   hitboxes: { label: 'Hitboxes', title: 'Show hitboxes: draw every hit query and enemy radius' },
@@ -71,7 +71,7 @@ function fmt(value: number): string {
 function abilityName(source: string): string {
   if (source in SPELLS) return SPELLS[source as SpellId].name;
   const tidal = /^tidal(\d+)$/.exec(source);
-  if (tidal) return TIDAL_FORMS[Number(tidal[1])]?.shortName ?? source;
+  if (tidal) return TIDAL_FORMS[Number(tidal[1])]?.name ?? source;
   return source.replace(/^tidal:/, '');
 }
 
@@ -179,10 +179,6 @@ export class TrainingPanel {
                   `<button type="button" class="tp-art" data-cast="${id}" title="Cast ${SPELLS[id].name} at the aim point">${SPELLS[id].name}</button>`,
               )
               .join('')}
-            ${TIDAL_FORMS.map(
-              (form, index) =>
-                `<button type="button" class="tp-art tp-art-tide" data-cast="tidal:${index}" title="${form.name}">${form.shortName}</button>`,
-            ).join('')}
           </div>
         </details>
         <details class="tp-fold" data-fold="loadout">
@@ -310,7 +306,7 @@ export class TrainingPanel {
     });
     this.root.querySelectorAll<HTMLButtonElement>('[data-cast]').forEach((button) => {
       const cast = button.dataset.cast ?? '';
-      button.disabled = !weaponAllows(cast.startsWith('tidal:') ? 'breath' : (cast as SpellId), held);
+      button.disabled = !weaponAllows(cast as SpellId, held);
     });
   }
 

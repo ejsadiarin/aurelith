@@ -96,9 +96,9 @@ describe('cut-in sigils (#26)', () => {
 });
 
 describe('Anime Arts II data (#26)', () => {
-  it('three arts join the loadout pool; two Ultimates; the default loadout is 7 + 3', () => {
+  it('three arts join the loadout pool; six Ultimates; the default loadout is 7 + 3', () => {
     for (const id of ARTS) expect(LOADOUT_ARTS).toContain(id);
-    expect([...ULTIMATES].sort()).toEqual(['requiem', 'sanctum']);
+    expect([...ULTIMATES].sort()).toEqual(['cleave', 'dawnbringer', 'purple', 'requiem', 'risingsun', 'sanctum']);
     expect(DEFAULT_LOADOUT).toHaveLength(10);
     expect(sanitizeUltimate('nope')).toBe(DEFAULT_ULTIMATE);
     expect(sanitizeUltimate('requiem')).toBe('requiem');
@@ -107,8 +107,9 @@ describe('Anime Arts II data (#26)', () => {
   it('every new art and Ultimate has a spell, a skill node, an aim shape, an animation and a cue', () => {
     for (const id of [...ARTS, ...ULTIMATES] as SpellId[]) {
       expect(SPELLS[id], id).toBeTruthy();
-      expect(SKILL_NODES.some((n) => n.id === id), id).toBe(true);
-      expect(id in AIM_SHAPES, id).toBe(true);
+      // Rising Sun is the greataxe's from the start; Cleave is drawn, not aimed.
+      if (id !== 'risingsun') expect(SKILL_NODES.some((n) => n.id === id), id).toBe(true);
+      if (id !== 'cleave') expect(id in AIM_SHAPES, id).toBe(true);
       expect(CUES[id], id).toBeTruthy();
     }
     for (const a of ['chains', 'chains_yank', 'legion', 'gravity_repel', 'gravity_launch', 'sanctum', 'requiem']) {
@@ -123,7 +124,7 @@ describe('Anime Arts II data (#26)', () => {
     expect(DEFAULT_BINDINGS.ultimate).toBe('KeyT');
     expect(DEFAULT_BINDINGS.lockOn).toBe('');
     expect(DEFAULT_BINDINGS.attack).toBe('KeyV');
-    const field = ACTIONS.filter((a) => a.context !== 'tidal').map((a) => DEFAULT_BINDINGS[a.id]);
+    const field = ACTIONS.map((a) => DEFAULT_BINDINGS[a.id]);
     expect(new Set(field).size).toBe(field.length);
   });
 
@@ -146,7 +147,7 @@ describe('Anime Arts II data (#26)', () => {
   it('sandbox runs unlock every new art and Ultimate', () => {
     const pilgrim = new Pilgrim(null, 'mage', 'seraphine', true);
     for (const id of [...ARTS, ...ULTIMATES] as SpellId[]) {
-      pilgrim.wield(weaponAllows(id, 'staff') ? 'staff' : 'katana');
+      pilgrim.wield((['staff', 'katana', 'greataxe'] as const).find((family) => weaponAllows(id, family))!);
       expect(pilgrim.abilityUnlocked(id), id).toBe(true);
     }
   });

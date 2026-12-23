@@ -22,7 +22,7 @@ export interface ElementAttack {
 
 const attack = (element: ElementId, potency: number, power: number, ground = 0, chargePower = 0): ElementAttack => ({ element, potency, power, ground, chargePower });
 
-/** The eleven Tidal forms, by index. The fifth (Blessed Rain) only wets the field. */
+/** The water forms, by index: a blow of `tide1` comes as `tidal0`. The fifth (Blessed Rain) only wets the field. */
 const TIDAL_POWER = [3, 3, 1.5, 1.5, 0, 1.5, 5, 5, 3, 2, 5] as const;
 
 export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
@@ -37,7 +37,8 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   // Storm
   thunder: attack('storm', 1, 3.5, 1, 4),
   // Gale
-  moonfang: attack('gale', 1, 4.5, 1, 5),
+  // #107: plain light; it reacts with nothing.
+  moonfang: attack('aether', 0, 4.5, 0, 5),
   rasengan: attack('gale', 1, 3, 1, 5),
   // Void
   zoltraak: attack('void', 1, 3.5, 1, 4),
@@ -73,7 +74,7 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   chains: attack('aether', 0, 3),
   legion: attack('aether', 0, 0),
   // Steel (#83)
-  flashcut: attack('aether', 0, 3),
+  flashcut: attack('gale', 1, 3, 0.9),
   stillwater: attack('aether', 0, 3),
   // #97: a shot sent back by Rune Mirror.
   mirror: attack('aether', 0, 3),
@@ -105,6 +106,19 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   sunfall: attack('solar', 1, 7, 1),
   eclipsecut: attack('void', 1, 6, 1),
   winteredge: attack('frost', 1, 4, 1),
+  // #110: fire, all of it.
+  sunrend: attack('solar', 1, 5, 1),
+  cinderquake: attack('solar', 1, 6, 1),
+  dayarc: attack('solar', 0.7, 4, 0.4),
+  unbowed: attack('solar', 1, 3, 0.5),
+  risingsun: attack('solar', 1, 16, 1),
+  // #111.
+  galedraw: attack('gale', 1, 4, 0.9),
+  skyclap: attack('storm', 1, 5, 1),
+  stormlance: attack('storm', 1, 4, 1),
+  // #112.
+  zoltrain: attack('void', 0.3, 1.2, 0),
+  zolrain: attack('void', 0.4, 2, 0.6),
   ...Object.fromEntries(TIDAL_POWER.map((power, i) => [`tidal${i}`, attack('tide', power > 0 && power < 2.5 ? 0.6 : 1, power, i === 4 ? 1 : 0.9)])),
 };
 

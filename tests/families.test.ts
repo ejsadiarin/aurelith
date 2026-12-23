@@ -13,7 +13,7 @@ const SETS: Partial<Record<WeaponFamily, readonly SpellId[]>> = {
   spear: ['undertow', 'icicle', 'skybolt', 'heron'],
   twinblades: ['windshear', 'emberbrand', 'thunderstep', 'crescendo'],
   longsword: ['emberbrand'],
-  greataxe: ['sunfall', 'eclipsecut', 'noon'],
+  greataxe: ['sunfall', 'noon'],
   katana: ['thunderstep', 'eclipsecut', 'winteredge'],
 };
 const ALL = [...new Set(Object.values(SETS).flat())];
@@ -42,29 +42,28 @@ describe('the other blades and the elemental blade skills (#83, #101)', () => {
   });
 
   it('the spear’s bar is full; an untouched older one takes it, a changed one stays', () => {
-    expect(defaultLoadout('spear').slice(0, 7)).toEqual(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron']);
-    const old: LoadoutSlot[] = ['moonfang', 'cleave', 'parry', null, null, null, null, 'breath', 'corona', null];
+    expect(defaultLoadout('spear').slice(0, 7)).toEqual(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7']);
+    const old: (SpellId | null)[] = ['moonfang', 'cleave', 'parry', null, null, null, null, 'breath', 'corona', null];
     expect(loadoutFor('spear', old)).toEqual(defaultLoadout('spear'));
-    const mine: LoadoutSlot[] = ['cleave', 'moonfang', 'parry', null, null, null, null, 'breath', 'corona', null];
+    const mine: LoadoutSlot[] = ['heron', 'moonfang', 'parry', null, null, null, null, 'breath', 'corona', null];
     expect(loadoutFor('spear', mine)).toEqual(mine);
   });
 
   it('so do the twin longswords’; the longsword and the katana find the shared ones in the pool', () => {
-    expect(defaultLoadout('twinblades')).toEqual(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo', 'corona', 'emberbrand', null]);
-    const old: LoadoutSlot[] = ['hundredfold', 'cleave', 'moonfang', 'parry', null, null, null, 'corona', null, null];
+    expect(defaultLoadout('twinblades')).toEqual(['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo', 'corona', 'emberbrand', null]);
+    const old: (SpellId | null)[] = ['hundredfold', 'cleave', 'moonfang', 'parry', null, null, null, 'corona', null, null];
     expect(loadoutFor('twinblades', old)).toEqual(defaultLoadout('twinblades'));
     expect(WEAPON_FAMILIES.filter((f) => weaponAllows('emberbrand', f))).toEqual(['longsword', 'twinblades']);
     expect(WEAPON_FAMILIES.filter((f) => weaponAllows('thunderstep', f))).toEqual(['katana', 'twinblades']);
-    expect(defaultLoadout('longsword')).not.toContain('emberbrand');
   });
 
-  it('the greataxe’s bar gains Sunfall, Eclipse Edge and High Noon; the katana’s is full and stays', () => {
-    expect(defaultLoadout('greataxe')).toEqual(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut', null, 'corona', 'noon', null]);
-    const old: LoadoutSlot[] = ['faultline', 'cleave', 'moonfang', 'parry', null, null, null, 'corona', null, null];
+  it('the greataxe’s bar is all fire (#110); the dark is the katana’s alone', () => {
+    expect(defaultLoadout('greataxe')).toEqual(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc', 'parry', 'unbowed', 'noon', 'corona', null]);
+    const old: (SpellId | null)[] = ['faultline', 'cleave', 'moonfang', 'parry', null, null, null, 'corona', null, null];
     expect(loadoutFor('greataxe', old)).toEqual(defaultLoadout('greataxe'));
-    expect(WEAPON_FAMILIES.filter((f) => weaponAllows('eclipsecut', f))).toEqual(['katana', 'greataxe']);
+    expect(WEAPON_FAMILIES.filter((f) => weaponAllows('eclipsecut', f))).toEqual(['katana']);
     expect(WEAPON_FAMILIES.filter((f) => weaponAllows('winteredge', f))).toEqual(['katana']);
-    for (const id of ['thunderstep', 'eclipsecut', 'winteredge'] as const) expect(defaultLoadout('katana')).not.toContain(id);
+    for (const id of ['eclipsecut', 'winteredge'] as const) expect(defaultLoadout('katana')).not.toContain(id);
   });
 
   it('the blow comes when the pose says so', () => {

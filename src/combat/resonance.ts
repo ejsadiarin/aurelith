@@ -70,6 +70,12 @@ export class ResonanceGauge {
     return true;
   }
 
+  /** Full at once: a paid Ultimate that never came. */
+  fill(): void {
+    this.value = RESONANCE.max;
+    this.sinceGain = 0;
+  }
+
   reset(): void {
     this.value = 0;
     this.sinceGain = Infinity;

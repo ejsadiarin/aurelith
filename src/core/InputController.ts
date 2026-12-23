@@ -1,4 +1,4 @@
-import { MOUSE_BINDABLE, TIDAL_RELEASE, mouseCode, type ActionId } from './bindings';
+import { MOUSE_BINDABLE, mouseCode, type ActionId } from './bindings';
 import { isGuardSkill } from '../combat/guards';
 import { DEFAULT_LOADOUT, slotActionFor, slotOfAction, type LoadoutArt } from '../game/loadout';
 import { isChargeSpell } from '../game/aimShapes';
@@ -13,9 +13,6 @@ import { EnemyManager, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
 import {
   SPELLS,
-  TIDAL_FORMS,
-  TIDAL_MODE_DRAIN,
-  TIDAL_MODE_DURATION,
   createItem,
   itemScore,
 } from '../game/content';
@@ -57,31 +54,11 @@ export class InputController extends SkillShots {
 
   /**
    * A bound action pressed (a key, or #63 a bindable mouse button) in play:
-   * the Tidal stance's forms and release first, then loadout slots, then verbs.
+   * loadout slots first, then verbs.
    */
   protected pressAction(action: ActionId | undefined, code: string, event: { preventDefault(): void; ctrlKey: boolean; altKey: boolean }): void {
     // #25/#57: the 7 skill keys and 3 buff keys are loadout slots; resolve what they hold.
     const slotArt = action !== undefined ? this.artForAction(action) : null;
-    if (this.tidalTimer > 0) {
-      // #63: forms first (8–11 sit on the buff keys 1–4), then the release key;
-      // the Breath key still releases when no form claims it.
-      // Parry keeps its bar key; the form that sat there is on the spare key.
-      const formIndex = this.bindings.stanceKey(code, this.pilgrim ? slotActionFor(this.pilgrim.loadout, 'parry') : null, event);
-      if (formIndex === TIDAL_RELEASE) {
-        this.exitTidal('released');
-        return;
-      }
-      if (formIndex !== undefined) {
-        this.stopChase('cast');
-        this.castTidalForm(formIndex);
-        return;
-      }
-      if (slotArt === 'breath') {
-        this.exitTidal('released');
-        return;
-      }
-    }
-
     if (slotArt) {
       this.pressArt(slotArt, code);
       return;
@@ -609,15 +586,16 @@ export class InputController extends SkillShots {
       this.aimSurfaceOf = this.aimPoint;
       return;
     }
-    const ground = this.groundAlongRay(this.raycaster.ray);
+    // #96: the first thing under the cursor, a ledge or a roof included. #107: high on a
+    // cliff the line of sight meets no ground behind it; the rock is what is aimed at.
+    const first = this.world.physics.raycast(this.raycaster.ray.origin, this.raycaster.ray.direction, 165, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, this.aimSurface);
+    const ground = this.groundAlongRay(this.raycaster.ray) ?? (first ? new THREE.Vector3(this.aimSurface.x, this.world.heightAt(this.aimSurface.x, this.aimSurface.z), this.aimSurface.z) : null);
     if (!ground) {
       this.aimMarker.visible = false;
       this.aimPoint = null;
       return;
     }
     this.aimPoint = ground;
-    // #96: the first thing under the cursor, a ledge or a roof included.
-    const first = this.world.physics.raycast(this.raycaster.ray.origin, this.raycaster.ray.direction, 165, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, this.aimSurface);
     if (!first) this.aimSurface.copy(ground);
     this.aimSurfaceOf = ground;
     this.aimMarkerTarget.set(ground.x, this.world.heightAt(ground.x, ground.z) + 0.055, ground.z);

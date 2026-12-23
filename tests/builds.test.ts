@@ -115,7 +115,7 @@ describe('builds (#80)', () => {
   it('refuses unusable arts, remembers loadouts per family and swaps two builds', () => {
     const p = new Pilgrim(null, 'mage');
     p.autoEquip = false;
-    expect(p.setLoadoutSlot(0, 'cleave')).toBe(false);
+    expect(p.setLoadoutSlot(0, 'moonfang')).toBe(false);
     expect(p.setLoadoutSlot(0, 'nova')).toBe(true);
     const staffArts = [...p.loadout];
     const staff = p.equipped.weapon!.id;
@@ -123,7 +123,7 @@ describe('builds (#80)', () => {
     const sword = createItem({ slot: 'weapon', family: 'longsword' });
     p.addItem(sword);
     p.equipFromBag(sword.id);
-    expect(p.setLoadoutSlot(0, 'cleave')).toBe(true);
+    expect(p.setLoadoutSlot(0, 'moonfang')).toBe(true);
     const swordArts = [...p.loadout];
     expect(p.swapBuild()).toBe(true);
     expect([p.equipped.weapon?.id, p.activeBuild]).toEqual([staff, 0]);
@@ -152,9 +152,9 @@ describe('builds (#80)', () => {
     for (const art of ['breath', 'cleave', 'moonfang', 'hundredfold', 'corona', 'requiem'] as const) {
       expect(p.abilityUnlocked(art), art).toBe(false);
       // #83: a family-bound art names its weapons.
-      expect(p.needFor(art)).toBe(art === 'breath' ? 'Needs a katana, longsword or spear' : art === 'hundredfold' ? 'Needs a katana or twin longswords' : 'Needs a blade');
+      expect(p.needFor(art)).toBe(art === 'breath' ? 'Needs a katana or spear' : art === 'hundredfold' ? 'Needs a katana or twin longswords' : 'Needs a blade');
     }
-    expect(p.setLoadoutSlot(0, 'cleave')).toBe(false);
+    expect(p.setLoadoutSlot(0, 'moonfang')).toBe(false);
     // Every school counts as attuned, whatever is worn.
     p.wearArmoury('robe:light:none');
     for (const art of ['nova', 'purple', 'starfall', 'sanctum'] as const) expect(p.abilityUnlocked(art), art).toBe(true);
@@ -176,8 +176,7 @@ describe('builds (#80)', () => {
         expect(p.loadout).toHaveLength(LOADOUT_SIZE);
         const held = p.loadout.filter((art) => art !== null);
         if (family === 'bow') expect(held).toEqual([]);
-        // #83: only Cleave, Moonfang and Black Corona are left to a greataxe until it gets skills of its own.
-        else expect(held.length, family).toBeGreaterThanOrEqual(family === 'greataxe' ? 3 : 4);
+        else expect(held.length, family).toBeGreaterThanOrEqual(8);
         held.forEach((art) => expect(weaponAllows(art, family), `${family} ${art}`).toBe(true));
         p.loadout.forEach((art, i) => art && expect(fitsSlot(art, i)).toBe(true));
         expect(weaponAllows(p.ultimate, family), `${family} ultimate`).toBe(family !== 'bow');
@@ -199,10 +198,10 @@ describe('builds (#80)', () => {
     expect(new Pilgrim(p.toSave()).loadout).toEqual(katana);
     expect(sanitizeLoadout(katana)).toEqual(katana);
     p.wield('staff');
-    expect([p.loadout, p.ultimate]).toEqual([defaultLoadout('staff'), 'sanctum']);
+    expect([p.loadout, p.ultimate]).toEqual([defaultLoadout('staff'), 'purple']);
     expect(p.setLoadoutSlot(0, 'gravity')).toBe(true);
     p.wield('katana');
-    expect([p.loadout, p.ultimate]).toEqual([katana, 'requiem']);
+    expect([p.loadout, p.ultimate]).toEqual([katana, 'cleave']);
     p.wield('staff');
     expect(p.loadout[0]).toBe('gravity');
   });

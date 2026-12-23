@@ -10,7 +10,11 @@ export type ItemSlot = 'weapon' | 'offhand' | 'robe' | 'circlet' | 'charm';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 
+/** #107: the water forms, each a skill of its own (the hit bus knows them as `tidal0`…`tidal10`). */
+export type TideForm = `tide${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11}`;
+
 export type SpellId =
+  | TideForm
   | 'bolt'
   | 'starfall'
   | 'nova'
@@ -84,7 +88,20 @@ export type SpellId =
   | 'rainfall'
   // #101: Frost.
   | 'icespears'
-  | 'glacier';
+  | 'glacier'
+  // #110: the greataxe's fire.
+  | 'sunrend'
+  | 'cinderquake'
+  | 'dayarc'
+  | 'unbowed'
+  | 'risingsun'
+  // #111: katana and spear.
+  | 'galedraw'
+  | 'skyclap'
+  | 'stormlance'
+  // #112: Zoltraak's kin.
+  | 'zoltrain'
+  | 'zolrain';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

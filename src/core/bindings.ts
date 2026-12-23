@@ -2,12 +2,8 @@
  * Rebindable input actions (#9). The keyboard handler, movement, flight and
  * the hotbar key chips all read this table instead of hard-coded codes.
  *
- * Actions live in contexts. A key may appear once per context; the Tidal
- * stance deliberately reuses the skill and buff keys (#63: Q E R F Z X C, then
- * 1 2 3 4; 5 releases the stance; Parry keeps its bar key and the form it
- * displaces is on 6), so `tidal` actions only conflict with each
- * other and with the always-on actions (movement, jump, dash, dodge, attack,
- * lock-on).
+ * Actions live in contexts; a key may appear once among them. (#107: the Tidal
+ * stance and its own set of keys are gone; its forms are skills on the bar.)
  * #69: V is the basic attack. #103: lock-on is the middle mouse button or a
  * double click; a key for it can be bound, none is by default.
  *
@@ -18,7 +14,6 @@
  * Mouse buttons bind as `Mouse3` / `Mouse4`
  * (back / forward); #97: the right button only turns the camera.
  */
-import { TIDAL_FORMS } from '../game/content';
 
 export type ActionId =
   | 'moveForward'
@@ -54,21 +49,8 @@ export type ActionId =
   | 'training'
   | 'settings'
   | 'fullscreen'
-  | 'tidal0'
-  | 'tidal1'
-  | 'tidal2'
-  | 'tidal3'
-  | 'tidal4'
-  | 'tidal5'
-  | 'tidal6'
-  | 'tidal7'
-  | 'tidal8'
-  | 'tidal9'
-  | 'tidal10'
-  | 'tidalSpare'
-  | 'tidalRelease';
 
-export type ActionContext = 'always' | 'field' | 'tidal';
+export type ActionContext = 'always' | 'field';
 
 /**
  * A binding is a `KeyboardEvent.code`, optionally with Ctrl/Alt modifiers as a
@@ -108,13 +90,10 @@ export function chordOf(event: { code: string; ctrlKey: boolean; altKey: boolean
 export interface ActionInfo {
   id: ActionId;
   label: string;
-  group: 'Movement' | 'Combat' | 'Arts' | 'Tidal forms' | 'Interface';
+  group: 'Movement' | 'Combat' | 'Arts' | 'Interface';
   context: ActionContext;
   defaultCode: string;
 }
-
-const TIDAL_LABELS = TIDAL_FORMS.map((form) => form.shortName);
-const TIDAL_DEFAULTS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3', 'Digit4'];
 
 export const ACTIONS: ActionInfo[] = [
   { id: 'moveForward', label: 'Move forward', group: 'Movement', context: 'always', defaultCode: 'KeyW' },
@@ -145,17 +124,6 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'buff1', label: 'Buff slot 1', group: 'Arts', context: 'field', defaultCode: 'Digit1' },
   { id: 'buff2', label: 'Buff slot 2', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
   { id: 'buff3', label: 'Buff slot 3', group: 'Arts', context: 'field', defaultCode: 'Digit3' },
-  ...TIDAL_LABELS.map(
-    (label, index): ActionInfo => ({
-      id: `tidal${index}` as ActionId,
-      label,
-      group: 'Tidal forms',
-      context: 'tidal',
-      defaultCode: TIDAL_DEFAULTS[index],
-    }),
-  ),
-  { id: 'tidalSpare', label: 'The form on Parry\'s key', group: 'Tidal forms', context: 'tidal', defaultCode: 'Digit6' },
-  { id: 'tidalRelease', label: 'Release the stance', group: 'Tidal forms', context: 'tidal', defaultCode: 'Digit5' },
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
   { id: 'inventory', label: 'Backpack', group: 'Interface', context: 'field', defaultCode: 'KeyB' },
   { id: 'skills', label: 'Constellation', group: 'Interface', context: 'field', defaultCode: 'KeyK' },
@@ -187,8 +155,6 @@ export const ALTERNATES: Partial<Record<ActionId, string[]>> = {
 /** Keys that can never be bound (they open menus or belong to the browser). */
 export const RESERVED_CODES = new Set(['Escape', 'Tab', 'MetaLeft', 'MetaRight', 'F5', 'F11', 'F12']);
 
-export const TIDAL_ACTIONS: ActionId[] = TIDAL_LABELS.map((_, index) => `tidal${index}` as ActionId);
-
 /** Mouse buttons that can be bound (back, forward). Left and middle stay hard-wired; #97: right only turns the camera. */
 export const MOUSE_BINDABLE = new Set([3, 4]);
 
@@ -197,22 +163,12 @@ export function mouseCode(button: number): string {
   return `Mouse${button}`;
 }
 
-/** `BindingMap.tidalForm` result for the stance-release key. */
-export const TIDAL_RELEASE = -1;
-
-/** `BindingMap.tidalForm` result for the key that casts whatever Parry's own key displaced (#101 round). */
-export const TIDAL_SPARE = -2;
-
 /**
  * Defaults that moved after #57, by the settings version that moved them
  * (#63 → v4, #64 → v5). A saved binding still on the old default moves to the
  * new one; a key the player chose stays.
  */
 const MOVED_DEFAULTS: Array<[version: number, action: ActionId, from: string, to: string]> = [
-  [4, 'tidal7', 'Digit5', 'Digit1'],
-  [4, 'tidal8', 'Digit6', 'Digit2'],
-  [4, 'tidal9', 'Digit7', 'Digit3'],
-  [4, 'tidal10', 'Digit8', 'Digit4'],
   [5, 'flight', 'KeyH', 'Backquote'],
 ];
 
@@ -307,7 +263,6 @@ const LEGACY_DEFAULTS: Record<string, string> = {
   lockOn: 'KeyV', flight: 'KeyF', descend: 'KeyC', interact: 'KeyE', ultimate: 'KeyX', training: 'KeyT',
   starfall: 'Digit1', nova: 'Digit2', beam: 'Digit3', mend: 'Digit4',
   zoltraak: 'Digit5', purple: 'Digit6', rasengan: 'Digit7', breath: 'Digit8', cleave: 'Digit9', thunder: 'Digit0', ward: 'KeyQ',
-  tidal0: 'Digit1', tidal1: 'Digit2', tidal2: 'Digit3', tidal3: 'Digit4', tidal4: 'Digit5', tidal5: 'Digit6', tidal6: 'Digit7', tidal7: 'Digit9', tidal8: 'Digit0', tidal9: 'Minus', tidal10: 'Equal',
 };
 const LEGACY_TARGET: Record<string, ActionId> = {
   starfall: 'skill1', zoltraak: 'skill2', purple: 'skill3', rasengan: 'skill4', cleave: 'skill5', thunder: 'skill6', nova: 'skill7',
@@ -386,7 +341,6 @@ export function rebind(
 /** Reverse lookup for the keydown handler, per context. */
 export class BindingMap {
   private field = new Map<string, ActionId>();
-  private tidal = new Map<string, number>();
   private held = new Map<ActionId, string[]>();
   private parsed = new Map<ActionId, ParsedBinding[]>();
   private bound = new Set<string>();
@@ -397,7 +351,6 @@ export class BindingMap {
 
   update(bindings: Record<ActionId, string>): void {
     this.field.clear();
-    this.tidal.clear();
     this.held.clear();
     this.parsed.clear();
     this.bound.clear();
@@ -407,16 +360,8 @@ export class BindingMap {
       this.held.set(action.id, all);
       this.parsed.set(action.id, all.map(parseBinding));
       for (const binding of all) this.bound.add(parseBinding(binding).code);
-      if (action.id === 'tidalRelease') {
-        this.tidal.set(code, TIDAL_RELEASE);
-      } else if (action.id === 'tidalSpare') {
-        this.tidal.set(code, TIDAL_SPARE);
-      } else if (action.context === 'tidal') {
-        this.tidal.set(code, Number(action.id.slice(5)));
-      } else {
-        if (code) this.field.set(code, action.id);
-        for (const alt of ALTERNATES[action.id] ?? []) this.field.set(alt, action.id);
-      }
+      if (code) this.field.set(code, action.id);
+      for (const alt of ALTERNATES[action.id] ?? []) this.field.set(alt, action.id);
     }
   }
 
@@ -430,27 +375,6 @@ export class BindingMap {
       if (chord) return chord;
     }
     return this.field.get(code);
-  }
-
-  tidalForm(code: string, mods?: { ctrlKey: boolean; altKey: boolean }): number | undefined {
-    if (mods && (mods.ctrlKey || mods.altKey)) {
-      const chord = this.tidal.get(chordOf({ code, ctrlKey: mods.ctrlKey, altKey: mods.altKey }));
-      if (chord !== undefined) return chord;
-    }
-    return this.tidal.get(code);
-  }
-
-  /**
-   * What a key does in the Tidal stance: a form, `TIDAL_RELEASE`, or undefined
-   * (not the stance's key). `parry` is the slot action that holds Parry: its key
-   * stays Parry's, and the spare key casts what it would have.
-   */
-  stanceKey(code: string, parry: ActionId | null, mods?: { ctrlKey: boolean; altKey: boolean }): number | undefined {
-    const form = this.tidalForm(code, mods);
-    if (parry && this.action(code, mods) === parry) return undefined;
-    if (form !== TIDAL_SPARE) return form;
-    const displaced = parry ? this.tidal.get(this.held.get(parry)?.[0] ?? '') : undefined;
-    return displaced === TIDAL_SPARE ? undefined : displaced;
   }
 
   /** Does this physical key take part in any binding (chord base included)? */

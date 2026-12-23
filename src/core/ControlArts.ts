@@ -114,7 +114,7 @@ export class ControlArts extends AnimeArts {
     if (!pilgrim || this.mode !== 'playing') return super.castSpell(spell);
     if (spell === 'gravity') {
       // A tap (Quick cast, hotbar) is Repel; Collapse needs the hold.
-      if (!pilgrim.abilityUnlocked('gravity') || this.tidalTimer > 0) return super.castSpell(spell);
+      if (!pilgrim.abilityUnlocked('gravity')) return super.castSpell(spell);
       this.executeChargedSpell('gravity', 0);
       return;
     }
@@ -124,7 +124,7 @@ export class ControlArts extends AnimeArts {
       return;
     }
     if (spell !== 'chains' && spell !== 'legion') return super.castSpell(spell);
-    if (spell === 'chains' && pilgrim.abilityUnlocked('chains') && pilgrim.cooldowns.chains <= 0 && this.tidalTimer <= 0) {
+    if (spell === 'chains' && pilgrim.abilityUnlocked('chains') && pilgrim.cooldowns.chains <= 0) {
       const point = this.getAimTarget('chains', 24);
       if (this.pickChainTargets(point, true) === 0) {
         this.audio.ui();

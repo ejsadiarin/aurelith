@@ -24,7 +24,7 @@ function play(events: ElementEvent[], traits: ElementTraits = NORMAL, from: Elem
 describe('element table', () => {
   it('covers every skill, all eleven Tidal forms, each class and each enemy attack', () => {
     for (const [id, category] of Object.entries(SLOT_CATEGORY)) {
-      if (category === 'skill') expect(ART_ELEMENTS[id], id).toBeTruthy();
+      if (category === 'skill' && !id.startsWith('tide')) expect(ART_ELEMENTS[id], id).toBeTruthy();
     }
     for (let i = 0; i < 11; i++) expect(ART_ELEMENTS[`tidal${i}`]?.element).toBe('tide');
     for (const c of ['mage', 'warrior', 'ranger'] as const) expect(attackOf('basic', c)).toBe(BASIC_ELEMENTS[c]);
@@ -135,7 +135,7 @@ describe('reactions', () => {
   });
 
   it('Gale + Burning = spread: the fire is handed on', () => {
-    const { state, last } = play([strike('starfall', 100, 'heavy'), strike('moonfang')]);
+    const { state, last } = play([strike('starfall', 100, 'heavy'), strike('windshear')]);
     expect(last.reaction).toBe('spread');
     expect(last.spreadPool).toBeGreaterThan(0);
     expect(state.burning.t).toBeGreaterThan(0);
@@ -153,7 +153,7 @@ describe('reactions', () => {
 
   it('every reaction id is reachable by a target or the ground', () => {
     const seen = new Set<ReactionId>();
-    for (const list of [['starfall', 'tidal0'], ['tidal0', 'nova', 'cleave!'], ['tidal0', 'thunder'], ['thunder', 'cleave!'], ['starfall', 'moonfang'], ['nova', 'starfall']]) {
+    for (const list of [['starfall', 'tidal0'], ['tidal0', 'nova', 'cleave!'], ['tidal0', 'thunder'], ['thunder', 'cleave!'], ['starfall', 'windshear'], ['nova', 'starfall']]) {
       for (const r of play(list.map((s) => strike(s.replace('!', ''), 100, s.endsWith('!') ? 'heavy' : 'medium'))).reactions) seen.add(r);
     }
     // These three belong to surfaces (tests/surfaces.test.ts).

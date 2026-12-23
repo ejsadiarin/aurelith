@@ -36,9 +36,6 @@ import { EnemyManager, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
 import {
   SPELLS,
-  TIDAL_FORMS,
-  TIDAL_MODE_DRAIN,
-  TIDAL_MODE_DURATION,
   createItem,
   itemScore,
 } from '../game/content';
@@ -63,6 +60,8 @@ import { AIM_SHAPES, zoltraakBend } from '../game/aimShapes';
 
 /** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
 /** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
+/** #107: an Ultimate's blow, in spell power. */
+const CLEAVE_DAMAGE = 9;
 const CLEAVE_SEVER_MAX = 6;
 const CLEAVE_MAX_LENGTH = 120;
 /** #55: a screen-drawn Cleave needs this many pixels of stroke and reaches this far. */
@@ -870,7 +869,13 @@ export class CombatAbilities extends ElementalCombat {
     castRainfall: (target) => this.castRainfall(target),
     castIceSpears: (target) => this.castIceSpears(target),
     castGlacier: (target) => this.castGlacier(target),
+    castTide: (index, target) => this.castTide(index, target),
   };
+
+  /** Focus a skill costs now. */
+  protected costOf(spell: SpellId): number {
+    return SPELLS[spell].cost;
+  }
 
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {
     if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
@@ -880,17 +885,8 @@ export class CombatAbilities extends ElementalCombat {
       this.ui.showTutorial(this.lockMessage(spell), 4200);
       return;
     }
-    if (this.tidalTimer > 0 && spell !== 'breath' && !isGuardSkill(spell)) {
-      this.audio.ui();
-      this.showPlayerStatus('THE TIDE HAS YOUR VOICE');
-      return;
-    }
     if (this.cleave.armed && spell !== 'cleave') this.cancelCleave();
     if (this.chargeState.active) this.cancelCharge();
-    if (spell === 'breath' && this.tidalTimer > 0) {
-      this.exitTidal('released');
-      return;
-    }
     if (spell === 'cleave') {
       this.beginCleave();
       return;
@@ -904,14 +900,15 @@ export class CombatAbilities extends ElementalCombat {
       this.audio.ui();
       return;
     }
-    if (this.pilgrim.mana < meta.cost) {
+    const cost = this.costOf(spell);
+    if (this.pilgrim.mana < cost) {
       this.audio.ui();
       this.showPlayerStatus('NOT ENOUGH FOCUS');
       return;
     }
 
     const targetPos = this.getAimTarget(spell);
-    if (!this.pilgrim.spendMana(meta.cost)) return;
+    if (!this.pilgrim.spendMana(cost)) return;
     this.events.emit('cast', { id: spell, source: 'player', point: targetPos.clone() });
 
     if (isRegistryAbility(spell)) {
@@ -1148,6 +1145,8 @@ export class CombatAbilities extends ElementalCombat {
             : spell === 'gravity'
               ? 0.3 + ratio * 0.7
               : 0.16 + ratio * 0.3;
+    // The sun hangs over the raised hands, where it will fly from.
+    if (spell === 'dawnbringer') at.set(this.playerPos.x, this.playerPos.y + 2.6 + radius, this.playerPos.z);
     this.vfx.setChargeOrb(spell, at, radius, ratio);
 
     let label = 'Rasengan';
@@ -1170,7 +1169,7 @@ export class CombatAbilities extends ElementalCombat {
       hint = ready ? 'Release to pour the sun · steer with the cursor' : 'Gathering the sun…';
     } else if (spell === 'dawnbringer') {
       label = 'Dawnbringer Sphere';
-      hint = ratio >= 0.98 ? 'Every last light · release' : 'The valley gives its light · you are open';
+      hint = ratio >= 0.98 ? 'Every last light · release' : 'The valley gives its light';
     } else if (spell === 'gravity') {
       const collapse = ratio >= CHARGE_THRESHOLD.gravity;
       label = collapse ? 'Twin Gravity · Collapse' : 'Twin Gravity · Repel';
@@ -1632,7 +1631,7 @@ export class CombatAbilities extends ElementalCombat {
       this.showPlayerStatus('NOTHING TO CUT');
       return;
     }
-    this.executeCleaveStroke(samples, this.camera.position.clone());
+    this.commitCleave(samples, this.camera.position.clone());
   }
 
   /**
@@ -1793,7 +1792,7 @@ export class CombatAbilities extends ElementalCombat {
       if (!this.pilgrim) return;
       const path = points.map((point) => ({ x: point.x, z: point.z }));
           this.events.emit('cast', { id: 'cleave', source: 'player', point: points[points.length - 1].clone() });
-          const damage = this.pilgrim.stats.spellPower * 4.6;
+          const damage = this.pilgrim.stats.spellPower * CLEAVE_DAMAGE;
           const targets = this.enemiesAlongPath(points, 1.25);
           for (const enemy of targets) {
             const rolled = this.rollDamage(damage);
@@ -1820,6 +1819,11 @@ export class CombatAbilities extends ElementalCombat {
           this.impactFrame('critical', '#f2a8d2');
           this.fireHint('cleave-cut', 'The line remembers. Terrain, timber and Hollow share the same cut.', 4800);
     });
+  }
+
+  /** #107: the drawn stroke; `UltimateArts` makes the world stand still first. */
+  protected commitCleave(samples: StrokeSample[], eye: THREE.Vector3): void {
+    this.executeCleaveStroke(samples, eye);
   }
 
   /**
@@ -1859,7 +1863,7 @@ export class CombatAbilities extends ElementalCombat {
     this.performAbility('cleave', () => {
       if (!this.pilgrim) return;
       this.events.emit('cast', { id: 'cleave', source: 'player', point: new THREE.Vector3(mid.x, mid.y, mid.z) });
-      const damage = this.pilgrim.stats.spellPower * 4.6;
+      const damage = this.pilgrim.stats.spellPower * CLEAVE_DAMAGE;
       const points = landed.map((s) => new THREE.Vector3(s.x, s.y, s.z));
       const slain: Enemy[] = [];
       for (const enemy of this.enemiesAlongPath(points, 1.25)) {
@@ -2024,7 +2028,8 @@ export class CombatAbilities extends ElementalCombat {
 
   /* Filled by TidalStance (next layer). */
   protected enterTidalBreathing(): void {}
-  protected exitTidal(reason: string): void {}
+  protected exitTidal(): void {}
+  protected castTide(index: number, aim: THREE.Vector3): void {}
   protected castHollowPurple(target: THREE.Vector3): void {}
   /* Filled by InputController (later layer). */
   protected selectEnemy(enemy: Enemy): void {}

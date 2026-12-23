@@ -457,6 +457,43 @@ export function starterEquipment(start: ClassId | WeaponFamily = 'mage'): Record
   };
 }
 
+export interface TidalForm {
+  name: string;
+  description: string;
+  cost: number;
+  cooldown: number;
+}
+
+/** The eleven water forms (#107: skills like any other), by index: `tide1` is index 0. */
+export const TIDAL_FORMS: readonly TidalForm[] = [
+  { name: 'Surface Slash', description: 'One broad, level cut with the weight of the whole tide behind it.', cost: 21, cooldown: 5 },
+  { name: 'Water Wheel', description: 'A somersault inside a standing wheel of water: it cuts all round, and nothing touches you in it.', cost: 20, cooldown: 7 },
+  { name: 'Flowing Dance', description: 'Three cuts that flow into one another while you move with them.', cost: 23, cooldown: 8 },
+  { name: 'Striking Tide', description: 'Four thrown sweeps in a row, like surf on stone. They fell timber.', cost: 30, cooldown: 10 },
+  { name: 'Blessed Rain', description: 'A gentle cut: rain soaks the ground around you and gives back 22 % vitality.', cost: 30, cooldown: 18 },
+  { name: 'Whirlpool', description: 'A vortex round you that drags them in and cuts three times.', cost: 22, cooldown: 10 },
+  { name: 'Ripple Thrust', description: 'The fastest thrust there is: one drop of water through 15 m of anything.', cost: 32, cooldown: 9 },
+  { name: 'Waterfall Basin', description: 'A waterfall comes down where you aim and leaves a basin.', cost: 32, cooldown: 11 },
+  { name: 'Splashing Flow', description: 'Footwork too quick to follow, spray on every side.', cost: 18, cooldown: 8 },
+  { name: 'Constant Flux', description: 'A dragon of water that turns four times, wider and harder each time.', cost: 38, cooldown: 18 },
+  { name: 'Dead Calm', description: 'Stillness: for a breath nothing reaches you, a shield forms, and one clean ring goes out.', cost: 34, cooldown: 20 },
+];
+
+const tideSpell = (index: number): { name: string; cost: number; cooldown: number; glyph: string; school: string; description: string; requiresSkill: SkillId } => ({
+  name: TIDAL_FORMS[index].name,
+  cost: TIDAL_FORMS[index].cost,
+  cooldown: TIDAL_FORMS[index].cooldown,
+  glyph: `i-tide-${index + 1}`,
+  school: 'Tide',
+  description: TIDAL_FORMS[index].description,
+  requiresSkill: 'breath',
+});
+
+/** `tide1` → 0; −1 for anything else. */
+export function tideIndex(id: string): number {
+  return /^tide\d+$/.test(id) ? Number(id.slice(4)) - 1 : -1;
+}
+
 export const SPELLS: Record<
   SpellId,
   {
@@ -530,11 +567,11 @@ export const SPELLS: Record<
   },
   purple: {
     name: 'Hollow Purple',
-    cost: 58,
-    cooldown: 18,
+    cost: 0,
+    cooldown: 0,
     glyph: 'i-purple',
-    school: 'Void',
-    description: 'Blue and red collapse into a huge circle that travels in a straight line, erasing everything in its way.' + rangeNote('purple'),
+    school: 'Ultimate',
+    description: 'Ultimate (full Resonance). Blue and red collapse into one great sphere that travels in a straight line and erases everything in its way, mountains too.' + rangeNote('purple'),
     requiresSkill: 'purple',
   },
   rasengan: {
@@ -548,20 +585,20 @@ export const SPELLS: Record<
   },
   breath: {
     name: 'Tidal Breathing',
-    cost: 34,
-    cooldown: 24,
+    cost: 24,
+    cooldown: 26,
     glyph: 'i-breath',
     school: 'Tide',
-    description: 'Enter the Tidal Breathing stance for 22s and move 10% faster. The eleven Water Forms replace your mythic bar while the breath lasts.',
+    description: 'Breathe with the tide for 12 s: you move 10 % faster, water forms cost a quarter less, and each form that differs from the last hits 8 % harder, up to four times.',
     requiresSkill: 'breath',
   },
   cleave: {
     name: 'Cleave',
-    cost: 28,
-    cooldown: 9,
+    cost: 0,
+    cooldown: 0,
     glyph: 'i-cleave',
-    school: 'Severance',
-    description: 'Draw a line across the world. On release, the cut follows your hand, carving terrain and every Hollow it crosses.',
+    school: 'Ultimate',
+    description: 'Ultimate (full Resonance). Draw a line across the world: what it touches first falls apart along it, rock, houses and Hollow alike.',
     requiresSkill: 'cleave',
   },
   ward: {
@@ -620,11 +657,11 @@ export const SPELLS: Record<
   },
   dawnbringer: {
     name: 'Dawnbringer Sphere',
-    cost: 60,
-    cooldown: 24,
+    cost: 0,
+    cooldown: 0,
     glyph: 'i-dawnbringer',
-    school: 'Dawn',
-    description: 'Raise both hands and gather the last light of the world (hold up to 4 s, vulnerable). Hurl the sphere: it falls slowly and leaves a crater of daylight.' + rangeNote('dawnbringer'),
+    school: 'Ultimate',
+    description: 'Ultimate (full Resonance). Raise both hands and gather the last light of the world, then hurl it: a small sun that falls slowly and leaves a crater of daylight, in the ground or in a cliff.' + rangeNote('dawnbringer'),
     requiresSkill: 'dawnbringer',
   },
   // #26 Anime Arts II: control arts (slots) and Resonance Ultimates (X).
@@ -661,7 +698,7 @@ export const SPELLS: Record<
     cooldown: 0,
     glyph: 'i-sanctum',
     school: 'Ultimate',
-    description: 'Ultimate (full Resonance, X). Raise a 30 m dome under an eclipsed sun for 12 s: every art you cast inside finds its mark, cooldowns run twice as fast, and Hollow inside are slowed and cannot leave.',
+    description: 'Ultimate (full Resonance). Raise a 30 m dome under an eclipsed sun for 12 s: every art you cast inside finds its mark, cooldowns run twice as fast, and Hollow inside are slowed and cannot leave.',
     requiresSkill: 'sanctum',
   },
   requiem: {
@@ -670,7 +707,7 @@ export const SPELLS: Record<
     cooldown: 0,
     glyph: 'i-requiem',
     school: 'Ultimate',
-    description: 'Ultimate (full Resonance, X). Open sixty portals of light over the field and rain blades for 3 s. They stay where they strike, then detonate one after another.' + rangeNote('requiem'),
+    description: 'Ultimate (full Resonance). Open sixty portals of light over the field and rain blades for 3 s. They stay where they strike, then detonate one after another.' + rangeNote('requiem'),
     requiresSkill: 'requiem',
   },
   // #77: utility: cover.
@@ -1042,96 +1079,103 @@ export const SPELLS: Record<
     description: 'Raise a wall of ice for 14 s; drag to draw where it stands. It stops steps, shots and beams. Run along its foot or on top of it and you slide, fast. Fire melts it to water, stone bursts it into shards.' + rangeNote('glacier'),
     requiresSkill: 'glacier',
   },
+  // #107.
+  tide1: tideSpell(0),
+  tide2: tideSpell(1),
+  tide3: tideSpell(2),
+  tide4: tideSpell(3),
+  tide5: tideSpell(4),
+  tide6: tideSpell(5),
+  tide7: tideSpell(6),
+  tide8: tideSpell(7),
+  tide9: tideSpell(8),
+  tide10: tideSpell(9),
+  tide11: tideSpell(10),
+  // #110, #111, #112.
+  sunrend: {
+    name: 'Sunrend',
+    cost: 28,
+    cooldown: 9,
+    glyph: 'i-sunrend',
+    school: 'Solar',
+    description: 'A two-handed sweep that throws a wall of fire 13 m ahead. It sets light to the ground and to whoever it passes.',
+  },
+  cinderquake: {
+    name: 'Cinderquake',
+    cost: 30,
+    cooldown: 11,
+    glyph: 'i-cinderquake',
+    school: 'Solar',
+    description: 'The axe comes down at your feet and the ground breaks open in a ring. Every fire burning near you goes up with it: burning enemies and burning ground erupt.',
+  },
+  dayarc: {
+    name: 'Day’s Arc',
+    cost: 26,
+    cooldown: 9,
+    glyph: 'i-dayarc',
+    school: 'Solar',
+    description: 'Throw the axe, spinning and alight. It cuts on its way out and again on its way back to your hand.',
+  },
+  unbowed: {
+    name: 'Unbowed',
+    cost: 16,
+    cooldown: 10,
+    glyph: 'i-unbowed',
+    school: 'Solar',
+    description: 'Stand and take it for 1.2 s: blows do a third and cannot move you. Each one feeds High Noon, and all of it goes back out as a burst of heat.',
+  },
+  risingsun: {
+    name: 'Rising Sun',
+    cost: 0,
+    cooldown: 0,
+    glyph: 'i-risingsun',
+    school: 'Ultimate',
+    description: 'Ultimate (full Resonance). A sun rises off the axe and grows until it fills the sky. One swing sends it down; what it touches is gone, cliffs too.',
+  },
+  galedraw: {
+    name: 'Gale Draw',
+    cost: 22,
+    cooldown: 7,
+    glyph: 'i-galedraw',
+    school: 'Gale',
+    description: 'One rising draw looses a thin blade of wind 16 m ahead. Whoever it cuts is thrown into the air.',
+  },
+  skyclap: {
+    name: 'Skyclap',
+    cost: 30,
+    cooldown: 11,
+    glyph: 'i-skyclap',
+    school: 'Storm',
+    description: 'Leap out of sight, then fall as a bolt of lightning on the place you marked. It jumps on to every charged enemy near it.',
+  },
+  stormlance: {
+    name: 'Stormlance',
+    cost: 25,
+    cooldown: 8,
+    glyph: 'i-stormlance',
+    school: 'Storm',
+    description: 'A thrust that sends lightning 12 m down its line. Ice it crosses bursts into water, and water carries the bolt to everyone standing in it.',
+  },
+  zoltrain: {
+    name: 'Zoltraak: Barrage',
+    cost: 34,
+    cooldown: 12,
+    glyph: 'i-zoltrain',
+    school: 'Arcane',
+    description: 'A dozen circles open around you and fire one after another, each on its own curve, at whatever stands where you point.',
+    requiresSkill: 'zoltraak',
+  },
+  zolrain: {
+    name: 'Zoltraak: Skyfall',
+    cost: 34,
+    cooldown: 13,
+    glyph: 'i-zolrain',
+    school: 'Arcane',
+    description: 'Circles open high above the place you mark and eight shots come straight down through roof and rock.',
+    requiresSkill: 'zoltraak',
+  },
+
 };
 
-export interface TidalForm {
-  name: string;
-  shortName: string;
-  description: string;
-  cost: number;
-  cooldown: number;
-}
-
-/** The eleven canonical forms of Water Breathing, used while Tidal Breathing is active. */
-export const TIDAL_FORMS: TidalForm[] = [
-  {
-    name: 'First Form: Water Surface Slash',
-    shortName: 'Surface Slash',
-    description: 'A single concentrated horizontal slash, delivered with the momentum of the whole tide.',
-    cost: 6,
-    cooldown: 2.4,
-  },
-  {
-    name: 'Second Form: Water Wheel',
-    shortName: 'Water Wheel',
-    description: 'Spin through the air inside a vertical wheel of water, cutting everything around the arc.',
-    cost: 8,
-    cooldown: 4,
-  },
-  {
-    name: 'Third Form: Flowing Dance',
-    shortName: 'Flowing Dance',
-    description: 'Weave through the current with three flowing cuts that chase the first across the field.',
-    cost: 7,
-    cooldown: 4.5,
-  },
-  {
-    name: 'Fourth Form: Striking Tide',
-    shortName: 'Striking Tide',
-    description: 'Four consecutive sweeping slashes, each heavier than the last, like surf breaking on stone.',
-    cost: 9,
-    cooldown: 5,
-  },
-  {
-    name: 'Fifth Form: Blessed Rain After the Drought',
-    shortName: 'Blessed Rain',
-    description: 'A sword strike of kindness. Restores vitality and lays a gentle rain over the wounded field.',
-    cost: 14,
-    cooldown: 10,
-  },
-  {
-    name: 'Sixth Form: Whirlpool',
-    shortName: 'Whirlpool',
-    description: 'Twist body and blade into a razor vortex that drags the Hollow inward and shreds them.',
-    cost: 10,
-    cooldown: 6,
-  },
-  {
-    name: 'Seventh Form: Drop Ripple Thrust',
-    shortName: 'Ripple Thrust',
-    description: 'The fastest thrust in Water Breathing, a single drop piercing the still pond of the world.',
-    cost: 9,
-    cooldown: 5,
-  },
-  {
-    name: 'Eighth Form: Waterfall Basin',
-    shortName: 'Waterfall Basin',
-    description: 'Cut down with the full weight of a waterfall, cleaving earth and Hollow alike.',
-    cost: 12,
-    cooldown: 7,
-  },
-  {
-    name: 'Ninth Form: Splashing Water Flow, Turbulent',
-    shortName: 'Splashing Flow',
-    description: 'Blinding footwork and scattering spray, leaving no safe place inside the torrent.',
-    cost: 8,
-    cooldown: 4,
-  },
-  {
-    name: 'Tenth Form: Constant Flux',
-    shortName: 'Constant Flux',
-    description: 'A water dragon gathers with every rotation, its cutting power multiplying until the wave breaks.',
-    cost: 16,
-    cooldown: 9,
-  },
-  {
-    name: 'Eleventh Form: Dead Calm',
-    shortName: 'Dead Calm',
-    description: 'Perfect stillness. Nullify the next blows, then answer with one clean, expanding ring.',
-    cost: 24,
-    cooldown: 16,
-  },
-];
-
-export const TIDAL_MODE_DURATION = 22;
-export const TIDAL_MODE_DRAIN = 2.2;
+/** #107: Tidal Breathing, the water path's buff: forms cost less, and each one different from the last hits harder. */
+export const BREATH = { seconds: 12, cost: 0.75, flow: 0.08, most: 4, /** A form later than this after the last starts anew (s). */ rest: 5 } as const;

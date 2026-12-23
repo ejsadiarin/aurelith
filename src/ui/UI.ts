@@ -74,8 +74,6 @@ export interface UICallbacks {
   onToggleMute: () => void;
   onDash: () => void;
   onJump: () => void;
-  onTidalForm: (index: number) => void;
-  onTidalExit: () => void;
   onPanelOpened: (panel: PanelName) => void;
   onPanelClosed: () => void;
   onReturnToTitle: () => void;
@@ -198,11 +196,6 @@ export class UI {
   private readonly chargeHint = byId('charge-hint');
   private readonly chargeFill = byId('charge-fill');
   private readonly chargeMark = byId('charge-mark');
-  private readonly tidalPanel = byId('tidal-panel');
-  private readonly tidalTimer = byId('tidal-timer');
-  private readonly tidalForms = byId('tidal-forms');
-  private readonly tidalRelease = byId<HTMLButtonElement>('tidal-release');
-  private readonly tidalReadout = byId('tidal-readout');
   private readonly hudTitle = byId('hud-title');
   private readonly journalPath = byId('journal-path');
   private readonly hpFill = byId('hud-hp-fill');
@@ -309,12 +302,6 @@ export class UI {
   private classHideTimer = 0;
   private lastDashCooldown = -1;
   private lastChargeRatio = -1;
-  private tidalButtons: HTMLButtonElement[] = [];
-  private tidalCds: HTMLElement[] = [];
-  private tidalParry: HTMLButtonElement | null = null;
-  private tidalParryCd = '';
-  private lastTidalRemaining = -1;
-  private lastTidalCooldowns: number[] = [];
   private hudIdleTimer = 0;
   private hudInCombat = false;
   private lastFlightSpeed = -1;
@@ -347,7 +334,6 @@ export class UI {
     this.buildConstellation();
     this.bindLoadout();
     this.buildSkillLines();
-    this.buildTidalForms();
     this.cacheHotbarRefs();
     this.applyHudPreferences();
   }
@@ -400,7 +386,6 @@ export class UI {
     }
     this.slotCdRatio.clear();
     this.cacheHotbarRefs();
-    this.placeStanceKeys();
     if (this.pilgrim) this.updateHotbarStates(this.pilgrim);
     if (this.openPanelName === 'skills') this.renderLoadout();
   }
@@ -415,7 +400,6 @@ export class UI {
       const cd = slot.querySelector<HTMLElement>('.slot-cd');
       if (cd) this.slotCds.set(id, cd);
     }
-    this.tidalCds = this.tidalButtons.map((button) => button.querySelector<HTMLElement>('.tidal-cd') as HTMLElement);
   }
 
   private applyHudPreferences(): void {
@@ -720,7 +704,6 @@ export class UI {
   /** Extra modal layers (the settings sheet, #9) that pause play and take Esc. */
   private readonly overlays: Array<{ isOpen: () => boolean; close: () => void }> = [];
   private damageNumberMode: 'off' | 'on' | 'merged' = 'merged';
-  private tidalKeyLabels = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3', '4'];
 
   registerOverlay(overlay: { isOpen: () => boolean; close: () => void }): void {
     this.overlays.push(overlay);
@@ -737,8 +720,8 @@ export class UI {
     document.documentElement.style.setProperty('--minimap-size', `${px}px`);
   }
 
-  /** Rebinding (#9): refresh every hotbar and Tidal key chip and tooltip. */
-  setKeyLabels(spells: Partial<Record<string, string>>, tidal: string[]): void {
+  /** Rebinding (#9): refresh every hotbar key chip and tooltip. */
+  setKeyLabels(spells: Partial<Record<string, string>>): void {
     this.keyLabels = { ...spells };
     document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]').forEach((slot) => {
       // #25: an art slot shows its slot action's key, whatever art it holds.
@@ -762,36 +745,6 @@ export class UI {
       byId('btn-gear').title = `Backpack — ${spells.inventory}${spells.gear ? ` · ${spells.gear}` : ''}`;
     }
     if (spells.dash) this.btnDash.title = `Dash — ${spells.dash}`;
-    if (spells.tidalRelease) {
-      // #63: the stance's own release key.
-      const chip = this.tidalRelease.querySelector('kbd');
-      if (chip) chip.textContent = spells.tidalRelease;
-      this.tidalRelease.title = `Release the stance — ${spells.tidalRelease}`;
-    }
-    this.tidalKeyLabels = tidal.slice();
-    this.placeStanceKeys();
-  }
-
-  /** In the Tidal stance Parry keeps its bar key; the form that sat there shows the spare key. */
-  private placeStanceKeys(): void {
-    const slot = this.pilgrim ? this.pilgrim.loadout.indexOf('parry') : -1;
-    const parry = slot >= 0 ? (this.keyLabels[SLOT_ACTIONS[slot]] ?? SLOT_KEYS[slot]) : null;
-    const spare = this.keyLabels.tidalSpare ?? '6';
-    const place = (label: string): string => (label === parry ? spare : label);
-    this.tidalButtons.forEach((button, index) => {
-      const chip = button.querySelector('.tidal-key');
-      const key = place(this.tidalKeyLabels[index] ?? '');
-      if (chip && key) chip.textContent = key;
-      button.setAttribute('aria-label', `${TIDAL_FORMS[index].name}, key ${key}`);
-    });
-    const release = this.tidalRelease.querySelector('kbd');
-    if (release) release.textContent = place(this.keyLabels.tidalRelease ?? '5');
-    if (!this.tidalParry) return;
-    this.tidalParry.hidden = parry === null;
-    const chip = this.tidalParry.querySelector('.tidal-key');
-    if (chip) chip.textContent = parry ?? '';
-    this.tidalParry.title = `${SPELLS.parry.name} — ${parry ?? ''}`;
-    this.tidalParry.setAttribute('aria-label', `${SPELLS.parry.name}, key ${parry ?? ''}`);
   }
 
   hasOpenPanel(): boolean {
@@ -1379,15 +1332,6 @@ export class UI {
     }
   }
 
-  pulseTidalForm(index: number): void {
-    const button = this.tidalButtons[index];
-    if (!button) return;
-    button.classList.remove('cast-pulse');
-    void button.offsetWidth;
-    button.classList.add('cast-pulse');
-    window.setTimeout(() => button.classList.remove('cast-pulse'), 420);
-  }
-
   setCleaveArmed(armed: boolean): void {
     document.body.classList.toggle('cleave-armed', armed);
     this.chargeMeter.classList.toggle('hidden', true);
@@ -1399,98 +1343,6 @@ export class UI {
       this.chargeMark.style.left = '0%';
       this.chargeMeter.classList.remove('hidden', 'is-ready');
       this.chargeMeter.dataset.kind = 'cleave';
-    }
-  }
-
-  setTidalMode(
-    active: boolean,
-    remaining: number,
-    cooldowns: readonly number[],
-    totals: readonly number[],
-  ): void {
-    document.body.classList.toggle('tidal-active', active);
-    this.tidalPanel.classList.toggle('hidden', !active);
-    if (!active) {
-      this.lastTidalRemaining = -1;
-      this.lastTidalCooldowns.length = 0;
-      for (let i = 0; i < this.tidalButtons.length; i += 1) {
-        const button = this.tidalButtons[i];
-        button.classList.remove('cooling', 'no-mana', 'cast-pulse');
-        const cd = this.tidalCds[i];
-        if (cd) cd.textContent = '';
-      }
-      return;
-    }
-    const rounded = Math.ceil(remaining * 10) / 10;
-    if (rounded !== this.lastTidalRemaining) {
-      this.lastTidalRemaining = rounded;
-      this.tidalTimer.textContent = `${rounded.toFixed(1)}s`;
-      this.tidalPanel.classList.toggle('is-fading', remaining < 5);
-    }
-    if (this.tidalParry && !this.tidalParry.hidden && this.pilgrim) {
-      const left = this.pilgrim.cooldowns.parry;
-      const label = left > 0.02 ? left.toFixed(1) : '';
-      this.tidalParry.classList.toggle('no-mana', this.pilgrim.mana < SPELLS.parry.cost);
-      if (label !== this.tidalParryCd) {
-        this.tidalParryCd = label;
-        this.tidalParry.classList.toggle('cooling', label !== '');
-        const cd = this.tidalParry.querySelector('.tidal-cd');
-        if (cd) cd.textContent = label;
-      }
-    }
-    for (let i = 0; i < this.tidalButtons.length; i++) {
-      const remainingTime = cooldowns[i] ?? 0;
-      const total = totals[i] ?? 1;
-      const ratio = total > 0 ? Math.max(0, Math.min(1, remainingTime / total)) : 0;
-      const button = this.tidalButtons[i];
-      const cost = TIDAL_FORMS[i]?.cost ?? 0;
-      button.classList.toggle('no-mana', Boolean(this.pilgrim && this.pilgrim.mana < cost));
-      if (Math.abs((this.lastTidalCooldowns[i] ?? -1) - ratio) < 0.01) continue;
-      this.lastTidalCooldowns[i] = ratio;
-      button.classList.toggle('cooling', ratio > 0.01);
-      const cd = this.tidalCds[i];
-      if (cd) {
-        cd.textContent = ratio > 0.01 ? remainingTime.toFixed(1) : '';
-      }
-    }
-  }
-
-  /** Build the eleven Water Form buttons once; visibility is driven by setTidalMode. */
-  private buildTidalForms(): void {
-    const keys = this.tidalKeyLabels;
-    this.tidalForms.innerHTML = TIDAL_FORMS.map(
-      (form, index) => `<button class="tidal-form" type="button" data-form="${index}" data-ui title="${form.name} — ${form.description} · ${form.cost} Focus · ${form.cooldown}s cooldown" aria-label="${form.name}, key ${keys[index]}">
-        <span class="tidal-key">${keys[index]}</span>
-        <span class="tidal-glyph"><svg><use href="#i-tide-${index + 1}"></use></svg></span>
-        <span class="tidal-name">${form.shortName}</span>
-        <span class="tidal-cd"></span>
-      </button>`,
-    ).join('') + `<button class="tidal-form tidal-parry" type="button" data-ui hidden>
-        <span class="tidal-key"></span>
-        <span class="tidal-glyph"><svg><use href="#${SPELLS.parry.glyph}"></use></svg></span>
-        <span class="tidal-cd"></span>
-      </button>`;
-    this.tidalParry = this.tidalForms.querySelector<HTMLButtonElement>('.tidal-parry');
-    this.tidalParry?.addEventListener('click', () => this.callbacks.onSpell('parry'));
-    this.tidalRelease.addEventListener('click', () => this.callbacks.onTidalExit());
-    this.tidalButtons = Array.from(this.tidalForms.querySelectorAll<HTMLButtonElement>('.tidal-form[data-form]'));
-    for (const button of this.tidalButtons) {
-      const index = Number(button.dataset.form);
-      const describe = (): void => {
-        const form = TIDAL_FORMS[index];
-        if (form) this.tidalReadout.textContent = `${form.name} — ${form.description}`;
-      };
-      button.addEventListener('pointerenter', describe);
-      button.addEventListener('focus', describe);
-      button.addEventListener('pointerleave', () => {
-        this.tidalReadout.textContent = 'Hover a Form to read its technique.';
-      });
-      button.addEventListener('blur', () => {
-        this.tidalReadout.textContent = 'Hover a Form to read its technique.';
-      });
-      button.addEventListener('click', () => {
-        if (Number.isFinite(index)) this.callbacks.onTidalForm(index);
-      });
     }
   }
 

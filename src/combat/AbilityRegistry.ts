@@ -8,11 +8,12 @@
 import type { TempestId } from './tempest';
 import type * as THREE from 'three';
 import { SPELLS } from '../game/content';
-import type { SpellId } from '../game/types';
+import type { SpellId, TideForm } from '../game/types';
 import type { HitWeight } from '../game/Enemies';
 import type { ActionId } from './abilityAnims';
 
 export type ActiveAbilityId =
+  | TideForm
   | 'starfall'
   | 'nova'
   | 'beam'
@@ -53,6 +54,8 @@ export interface AbilityRuntime {
   castRainfall(target: THREE.Vector3): void;
   castIceSpears(target: THREE.Vector3): void;
   castGlacier(target: THREE.Vector3): void;
+  /** #107: a water form, by index. */
+  castTide(index: number, target: THREE.Vector3): void;
 }
 
 export interface AbilityDefinition {
@@ -65,6 +68,12 @@ export interface AbilityDefinition {
   anim?: ActionId;
   cast: (runtime: AbilityRuntime, target: THREE.Vector3) => void;
 }
+
+const tide = (index: number): { weight: HitWeight; anim: ActionId; cast: AbilityDefinition['cast'] } => ({
+  weight: 'medium',
+  anim: `tidal${index}`,
+  cast: (runtime, target) => runtime.castTide(index, target),
+});
 
 const DEFINITIONS: Record<
   ActiveAbilityId,
@@ -141,6 +150,17 @@ const DEFINITIONS: Record<
     weight: 'heavy',
     cast: (runtime, target) => runtime.castGlacier(target),
   },
+  tide1: tide(0),
+  tide2: tide(1),
+  tide3: tide(2),
+  tide4: tide(3),
+  tide5: tide(4),
+  tide6: tide(5),
+  tide7: tide(6),
+  tide8: tide(7),
+  tide9: tide(8),
+  tide10: tide(9),
+  tide11: tide(10),
 };
 
 export const ABILITIES: Record<ActiveAbilityId, AbilityDefinition> = Object.fromEntries(

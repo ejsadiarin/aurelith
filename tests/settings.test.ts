@@ -122,8 +122,6 @@ describe('bindings', () => {
     const map = new BindingMap(bindings);
     expect(map.action('KeyJ')).toBe('skill1');
     expect(map.action('KeyQ')).toBeUndefined();
-    // Tidal forms keep their own context: Q is still form one.
-    expect(map.tidalForm('KeyQ')).toBe(0);
   });
 
   it('swaps on a clash within a context', () => {
@@ -131,14 +129,6 @@ describe('bindings', () => {
     expect(swapped).toEqual(['buff2']);
     expect(bindings.buff2).toBe('Digit1');
     expect(bindings.buff1).toBe('Digit2');
-  });
-
-  it('lets Tidal forms share the skill keys but not movement keys', () => {
-    expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'KeyZ')).toEqual(['tidal4']);
-    expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'KeyW')).toEqual(['moveForward']);
-    expect(findConflicts(DEFAULT_BINDINGS, 'skill1', 'KeyQ')).toEqual([]);
-    // #63: forms 8–11 sit on 1–4.
-    expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'Digit4')).toEqual(['tidal10']);
   });
 
   it('keeps hard-wired alternates', () => {
@@ -189,48 +179,13 @@ describe('#57 key layout', () => {
   });
 });
 
-describe('#63 Tidal keys', () => {
-  it('forms on Q E R F Z X C 1 2 3 4, release on 5', async () => {
-    const { TIDAL_ACTIONS, TIDAL_RELEASE } = await import('../src/core/bindings');
-    expect(TIDAL_ACTIONS.map((id) => DEFAULT_BINDINGS[id])).toEqual(['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3', 'Digit4']);
-    expect(DEFAULT_BINDINGS.tidalRelease).toBe('Digit5');
-    const map = new BindingMap(DEFAULT_BINDINGS);
-    expect(map.tidalForm('Digit4')).toBe(10);
-    expect(map.tidalForm('Digit5')).toBe(TIDAL_RELEASE);
-    expect(map.action('Digit1')).toBe('buff1');
-  });
-
-  it('Parry keeps its bar key in the stance and the form it displaces moves to 6', async () => {
-    const { TIDAL_RELEASE } = await import('../src/core/bindings');
-    const map = new BindingMap(DEFAULT_BINDINGS);
-    // Katana: Parry on Z (skill 5), where the fifth form sits.
-    expect(map.stanceKey('KeyZ', 'skill5')).toBeUndefined();
-    expect(map.stanceKey('Digit6', 'skill5')).toBe(4);
-    expect(map.stanceKey('KeyX', 'skill5')).toBe(5);
-    expect(map.stanceKey('Digit5', 'skill5')).toBe(TIDAL_RELEASE);
-    // No Parry on the bar: every form where it was, 6 does nothing.
-    expect(map.stanceKey('KeyZ', null)).toBe(4);
-    expect(map.stanceKey('Digit6', null)).toBeUndefined();
-    // Parry on a key no form uses: nothing to displace.
-    const own = new BindingMap({ ...DEFAULT_BINDINGS, skill5: 'KeyU' });
-    expect(own.stanceKey('KeyU', 'skill5')).toBeUndefined();
-    expect(own.stanceKey('KeyZ', 'skill5')).toBe(4);
-    expect(own.stanceKey('Digit6', 'skill5')).toBeUndefined();
-    // Parry on the release key: the spare key releases.
-    const five = new BindingMap({ ...DEFAULT_BINDINGS, skill5: 'Digit5' });
-    expect(five.stanceKey('Digit6', 'skill5')).toBe(TIDAL_RELEASE);
-  });
-
-  it('v3 settings on the old defaults move; custom keys stay; nothing doubles up', async () => {
+describe('#107 the stance keys are gone', () => {
+  it('saved ones are dropped; a skill key chosen by the player stays', async () => {
     const { ACTIONS, findConflicts: conflicts } = await import('../src/core/bindings');
-    const old = { ...DEFAULT_BINDINGS, tidal7: 'Digit5', tidal8: 'Digit6', tidal9: 'Digit7', tidal10: 'Digit8', parry: 'Digit4' } as Record<string, string>;
-    delete old.tidalRelease;
-    const moved = sanitizeSettings({ version: 3, controls: { bindings: old } }).controls;
-    expect(moved.bindings).toEqual(DEFAULT_BINDINGS);
-    expect(moved.parryNotice).toBe('');
-    const custom = sanitizeSettings({ version: 3, controls: { bindings: { ...old, parry: 'KeyJ', tidal8: 'Numpad2' } } }).controls.bindings;
-    expect(custom.tidal8).toBe('Numpad2');
-    expect(custom.tidal7).toBe('Digit1');
+    const old = { ...DEFAULT_BINDINGS, tidal7: 'Digit5', tidal8: 'Numpad2', tidalRelease: 'Digit5', tidalSpare: 'Digit6' } as Record<string, string>;
+    expect(sanitizeSettings({ version: 8, controls: { bindings: old } }).controls.bindings).toEqual(DEFAULT_BINDINGS);
+    const custom = sanitizeSettings({ version: 3, controls: { bindings: { ...old, skill2: 'Digit5' } } }).controls.bindings;
+    expect(custom.skill2).toBe('Digit5');
     for (const a of ACTIONS) expect(conflicts(custom, a.id, custom[a.id]), a.id).toEqual([]);
   });
 });
@@ -279,8 +234,8 @@ describe('#64 flight key', () => {
     expect(v4.version).toBe(8);
     const custom = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyU' } } });
     expect(custom.controls.bindings.flight).toBe('KeyU');
-    // v3 saves take both moves (Tidal and flight).
-    const v3 = sanitizeSettings({ version: 3, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH', parry: 'Digit4', tidal10: 'Digit8' } } });
+    // v3 saves take both moves (the parry key and flight).
+    const v3 = sanitizeSettings({ version: 3, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH', parry: 'Digit4' } } });
     expect(v3.controls.bindings).toEqual(DEFAULT_BINDINGS);
   });
 });

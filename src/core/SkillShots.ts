@@ -5,7 +5,7 @@ import {
   clipAim,
   createAimResult,
   isAimSpell,
-  isChargeSpell,
+  isChargeSpell as holds,
   resolveAim,
   wallPlan,
   WALL_DRAG_MIN,
@@ -14,7 +14,9 @@ import {
   type PathPoint,
   type AimResult,
   type AimSpell,
+  type ChargeSpell,
 } from '../game/aimShapes';
+import { isUltimate, type UltimateId } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import type { AimPath } from '../visuals/AimPreview';
 import { PATH_POINTS, copyShotPath, createShotPath, isTravelSpell, pathEnd, pathHalfWidth, type TravelSpell } from '../game/aimPath';
@@ -63,6 +65,9 @@ function xyz(path: { end: string; length: number }, points: THREE.Vector3[]): { 
  * Charge arts keep hold-to-charge and their preview grows with the charge.
  * Settings → Controls → Cast mode → Quick cast restores cast-on-press.
  */
+/** Held to charge. #107: an Ultimate never is; Dawnbringer gathers by itself. */
+const isChargeSpell = (spell: AimSpell): spell is ChargeSpell & AimSpell => holds(spell) && !isUltimate(spell);
+
 export class SkillShots extends WardArts {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
@@ -139,12 +144,12 @@ export class SkillShots extends WardArts {
   /**
    * Key pressed for an art in skill-shot mode. Charge arts start charging here;
    * the others only aim. Returns false when the art can't aim (it was handled
-   * the quick way instead, e.g. to show "locked" or the Tidal status).
+   * the quick way instead, e.g. to show "locked").
    */
   protected beginAim(spell: AimSpell, code: string | null): boolean {
     const pilgrim = this.pilgrim;
     if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.dead) return false;
-    if (!pilgrim.abilityUnlocked(spell) || (this.tidalTimer > 0 && spell !== 'breath')) {
+    if (!pilgrim.abilityUnlocked(spell)) {
       this.castSpell(spell);
       return false;
     }
@@ -166,12 +171,32 @@ export class SkillShots extends WardArts {
     return true;
   }
 
+  /** #107: T shows an aimed Ultimate's flight; a click lets it go, T again puts it away. */
+  protected override aimUltimate(id: UltimateId): boolean {
+    if (!this.skillShotMode || !isAimSpell(id)) return false;
+    return this.beginAim(id, null);
+  }
+
+  protected override castUltimate(): void {
+    if (this.aiming && isUltimate(this.aiming.spell)) {
+      this.cancelAim();
+      return;
+    }
+    super.castUltimate();
+  }
+
+  /** How far the aimed art is charged; a Dawnbringer always comes down full. */
+  private aimRatio(spell: AimSpell): number {
+    if (spell === 'dawnbringer') return 1;
+    return isChargeSpell(spell) && this.chargeState.active ? this.chargeState.ratio : 0;
+  }
+
   /** Cast the aimed art at the current preview. */
   protected commitAim(): boolean {
     const aiming = this.aiming;
     if (!aiming || !this.pilgrim) return false;
     const { spell } = aiming;
-    const ratio = isChargeSpell(spell) && this.chargeState.active ? this.chargeState.ratio : 0;
+    const ratio = this.aimRatio(spell);
     this.resolveCurrentAim(spell, ratio);
     const aim = this.aimResult;
     this.aiming = null;
@@ -184,6 +209,11 @@ export class SkillShots extends WardArts {
       ratio,
       charged: aim.charged,
     };
+    if (isUltimate(spell)) {
+      const aimed = { point: this.committedPoint.clone(), path: isTravelSpell(spell) ? copyShotPath(this.previewPath, createShotPath()) : null };
+      this.launchUltimate(spell, () => this.releaseUltimate(spell, aimed));
+      return true;
+    }
     this.skillShotPoint = this.committedPoint;
     this.wallLine = this.dragLine(aiming);
     // #96: the cast flies exactly the previewed path.
@@ -234,7 +264,7 @@ export class SkillShots extends WardArts {
       return;
     }
     aiming.time += dt;
-    const ratio = charging ? this.chargeState.ratio : 0;
+    const ratio = this.aimRatio(aiming.spell);
     const aim = this.resolveCurrentAim(aiming.spell, ratio);
     const meta = SPELLS[aiming.spell];
     const blocked = !charging && (pilgrim.cooldowns[aiming.spell] > 0 || pilgrim.mana < meta.cost);

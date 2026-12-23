@@ -995,6 +995,11 @@ export class World {
     return this.activeDestruction.openErasure(...args);
   }
 
+  /** #107: a hole torn out of a cliff where it was struck. */
+  breakRock(...args: Parameters<Destruction['breakRock']>): boolean {
+    return this.activeDestruction.breakRock(...args);
+  }
+
   /** #96: a flight high over the ground still hollows out the rock it passes through. */
   boreFlight(flight: ReadonlyArray<{ x: number; y: number; z: number }>, radius: number, spare?: DestructionOptions['spare']): void {
     this.activeDestruction.boreFlight(flight, radius, spare);

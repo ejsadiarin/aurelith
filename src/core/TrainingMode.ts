@@ -113,9 +113,6 @@ export class TrainingMode extends InputController {
         return this.world.spawnPrefab(kind, x, z, yaw);
       },
       cast: (ability) => {
-        const tidal = /^tidal:(\d+)$/.exec(ability);
-        if (tidal) return this.debugCastTidal(Number(tidal[1]));
-        if (this.tidalTimer > 0 && ability !== 'breath') this.exitTidal('released');
         return this.debugCast(ability);
       },
       setLoadoutSlot: (slot, art) => {
@@ -144,8 +141,9 @@ export class TrainingMode extends InputController {
     if (!training || !pilgrim) return;
     if (training.toggles.noCooldowns) {
       for (const key of Object.keys(pilgrim.cooldowns) as SpellId[]) pilgrim.cooldowns[key] = 0;
-      this.tidalFormCooldowns.fill(0);
       this.dashCooldown = 0;
+      // #107: the Ultimate is always ready too.
+      this.resonance.fill();
     }
     if (training.toggles.infiniteFocus) pilgrim.mana = pilgrim.stats.maxMana;
     this.godMode = training.toggles.godMode;
