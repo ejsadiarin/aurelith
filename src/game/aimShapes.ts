@@ -162,6 +162,10 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   oath: { shape: { kind: 'self', radius: 2.2 }, color: 0xf0d9a8 },
   sunder: { shape: { kind: 'line', length: BLADES.sunder.length, halfWidth: BLADES.sunder.halfWidth, fixed: true }, color: 0xe0b77a },
   rally: { shape: { kind: 'self', radius: 2.2 }, color: 0xffe2a0 },
+  // #97: guards fire on the key; nothing to aim.
+  parry: { shape: { kind: 'self', radius: 1.6 }, color: 0xe8edf2 },
+  mirror: { shape: { kind: 'self', radius: 1.6 }, color: 0xe8d8a8 },
+  tower: { shape: { kind: 'self', radius: 1.8 }, color: 0xf0d9a8 },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

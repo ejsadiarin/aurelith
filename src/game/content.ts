@@ -1,3 +1,4 @@
+import { GUARDS } from '../combat/guards';
 import { rangeNote } from './aimShapes';
 import type { ClassId, Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
 import { FAMILY, SCHOOLS, isWeaponFamily, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
@@ -745,6 +746,31 @@ export const SPELLS: Record<
     glyph: 'i-rally',
     school: 'Longsword',
     description: 'Raise the blade. For 8 s light hits do not interrupt you, and each blow you land adds a small shield.',
+  },
+  // #97: guards. Defence is a skill: it costs a place on the bar.
+  parry: {
+    name: 'Parry',
+    cost: GUARDS.parry.cost,
+    cooldown: GUARDS.parry.cooldown,
+    glyph: 'i-parry',
+    school: 'Guard',
+    description: 'Snap the blade up for 0.18 s. A blow that meets it staggers whoever struck and gives back half the Focus and most of the cooldown. Raise it too early and you stand open for 0.4 s.',
+  },
+  mirror: {
+    name: 'Rune Mirror',
+    cost: GUARDS.mirror.cost,
+    cooldown: GUARDS.mirror.cooldown,
+    glyph: 'i-mirror',
+    school: 'Guard',
+    description: 'Raise a pane of carved runes for half a second. It sends a shot back at whoever fired it, and turns a blow aside with a small stagger.',
+  },
+  tower: {
+    name: 'Tower Guard',
+    cost: GUARDS.tower.cost,
+    cooldown: GUARDS.tower.cooldown,
+    glyph: 'i-tower',
+    school: 'Guard',
+    description: 'Hold the key, up to 2.5 s, behind your shield: everything from the front is stopped while you walk slowly. Each blow costs Focus and a heavy one drives you back; meet one as the shield goes up and it staggers. Your back is open. Needs a shield.',
   },
 };
 

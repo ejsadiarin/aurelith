@@ -28,6 +28,10 @@ interface Scene {
   classId?: string;
   /** A camera that goes with the hero: [from this second, offset from the hero]. */
   follow?: Array<[number, [number, number, number]]>;
+  /** Run once, on the first filmed frame where the condition holds: timing a guard to a blow. */
+  when?: Array<[string, string]>;
+  /** A page still (the DOM included) instead of the game canvas, held for `seconds`. */
+  still?: boolean;
 }
 
 const side: Scene['cam'] = [[11, 5, 31], [0, 1.3, 23]];
@@ -257,6 +261,26 @@ REELS.blades = [
   { id: 'rally', caption: 'Rallying Light · every blow adds a little shield', setup: `${longsword}; ${dummies([0, 27.6])}`, beats: [[0.4, skill('rally', 26)], ...[1.7, 2.2, 2.7, 3.2].map((t): [number, string] => [t, "__a.cast('bolt')"])], seconds: 4.4, cam: [[3.8, 1.9, 26.6], [0, 1.25, 29.4]] },
 ];
 
+// #97: guards, each timed to the blow or shot it answers.
+const press = (code: string): string => `${key(code, true)}; ${key(code, false)}`;
+const windup = (under: number): string => `(() => { const e = __a.verbs.enemy(globalThis.__foe); return !!e && e.windup > 0 && e.windup <= ${under}; })()`;
+const arrow = '__a.hollow.fx().arrows > 0';
+const looses = `globalThis.__archer = __a.spawnEnemy('archer', 0, 20.5); __a.step(10)`;
+const draw = "__a.hollow.force(globalThis.__archer, 'windup')";
+// From the hero's shield side (hero faces −z, so that is −x).
+const guardCam: Scene['cam'] = [[-4.6, 1.9, 27.4], [0, 1.1, 28.7]];
+// Over the shoulder, so the pane shows its face.
+const shotCam: Scene['cam'] = [[-4.6, 3.1, 34.4], [0.2, 1, 25]];
+REELS.guards = [
+  { id: 'parry', caption: 'Parry (a slotted skill) · met in time: the Striker staggers', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.6, cam: guardCam },
+  { id: 'parry-miss', caption: 'Parry too early · 0.4 s open, and the blow lands', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.45), press('KeyZ')]], seconds: 3.4, cam: guardCam },
+  { id: 'mirror', caption: 'Rune Mirror · the shot goes back to the archer', setup: `${calm}; ${wear('weapon:staff')}; ${looses}`, beats: [[0.3, draw]], when: [[arrow, press('KeyZ')]], seconds: 3, cam: shotCam },
+  { id: 'mirror-blow', caption: 'Rune Mirror · a blow is turned aside', setup: `${wear('weapon:staff')}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.22), press('KeyZ')]], seconds: 3.2, cam: guardCam },
+  { id: 'tower', caption: 'Tower Guard · hold: the front is stopped, each blow costs Focus', setup: `${longsword}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.6), key('KeyC', true)]], seconds: 4.2, cam: guardCam },
+  { id: 'tower-walk', caption: 'Tower Guard · slow steps behind the shield, shots stopped', setup: `${calm}; ${longsword}; ${looses}`, beats: [[0.3, key('KeyC', true)], [0.5, draw], [0.7, key('KeyW', true)], [2.2, `${key('KeyW', false)}; ${key('KeyC', false)}`]], seconds: 3, cam: shotCam },
+  { id: 'loadout', caption: 'The loadout names each role and the mix', setup: `${katana}; __a.loadout.open()`, beats: [], seconds: 3, still: true },
+];
+
 const argv = process.argv.slice(2);
 const flag = (name: string): string => {
   const i = argv.indexOf(`--${name}`);
@@ -321,7 +345,26 @@ try {
       const beats = [...scene.beats];
       const first = Math.round((beats[0]?.[0] ?? 0) * FPS);
       const stills = [0.18, 0.42, 0.75].map((u) => Math.round(first + (total - first) * u));
+      const waiting = [...(scene.when ?? [])];
+      if (scene.still) {
+        // The panel lives in the DOM: photograph the page once and hold it.
+        await debug(page, '(async () => { await __a.step(4); })()');
+        await page.waitForTimeout(600);
+        const jpg = await page.screenshot({ type: 'jpeg', quality: 90, style: '#aurelith-perf { display: none !important; }' });
+        await sharp(jpg).toFile(`${OUT}/${reel}-${scene.id}${tag}.jpg`);
+        for (let f = 0; f < total; f++) if (!ff.stdin.write(jpg)) await once(ff.stdin, 'drain');
+        for (let i = 0; i < 3; i++) tiles.push(await sharp(jpg).resize(640).toBuffer());
+        await page.keyboard.press('Escape');
+        console.log(`${reel}: ${scene.id} still → ${OUT}/${reel}-${scene.id}${tag}.jpg`);
+        continue;
+      }
       for (let f = 0; f < total; f++) {
+        for (let i = waiting.length - 1; i >= 0; i--) {
+          if (!(await debug<boolean>(page, waiting[i][0]))) continue;
+          await debug(page, `(() => { ${waiting[i][1]}; })()`);
+          if (process.env.SHOWCASE_LOG) console.log(`  ${scene.id}: acted at ${(f / FPS).toFixed(2)} s`);
+          waiting.splice(i, 1);
+        }
         while (beats.length && beats[0][0] * FPS <= f) await debug(page, `(() => { ${beats.shift()![1]}; })()`);
         const eye = scene.follow?.filter(([t]) => t * FPS <= f).at(-1)?.[1];
         if (eye) await debug(page, `(() => { const p = __a.state().player.pos; __a.camera({ x: p.x + ${eye[0]}, y: p.y + ${eye[1]}, z: p.z + ${eye[2]} }, { x: p.x, y: p.y + 0.95, z: p.z }); })()`);

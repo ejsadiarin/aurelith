@@ -351,8 +351,8 @@ async function main(): Promise<void> {
       await debug(yard, `(async () => { if (__a.state().tidal > 0) __a.cast('breath'); __a.training.reset(); await __a.step(60, { render: false }); })()`);
     }
     check(bare.length === 0, `Training Grounds: all ${FAMILIES.length} weapons take up usable arts on their keys`, bare.join(' | '));
-    // #83: the twin longswords still have keys to spare.
-    await debug(yard, `__a.builds.wield('twinblades')`);
+    // The greataxe still has keys to spare.
+    await debug(yard, `__a.builds.wield('greataxe')`);
     await step(yard, 2);
     await press(yard, 'f');
     check((await build(yard)).loadout[3] === null, 'an empty slot stays empty and its key does nothing');

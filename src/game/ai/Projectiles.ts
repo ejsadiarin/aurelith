@@ -22,6 +22,7 @@ interface Arrow {
   active: boolean;
   /** #77: the bolt as the clash rules see it: walls and skills can stop it. */
   shot: Shot | null;
+  owner: number;
 }
 
 const _q = new THREE.Quaternion();
@@ -67,7 +68,7 @@ export class HollowProjectiles {
       const mesh = new THREE.Mesh(this.arrowGeo, this.arrowMat);
       mesh.visible = false;
       this.group.add(mesh);
-      this.arrows.push({ mesh, vel: new THREE.Vector3(), life: 0, damage: 0, active: false, shot: null });
+      this.arrows.push({ mesh, vel: new THREE.Vector3(), life: 0, damage: 0, active: false, shot: null, owner: 0 });
     }
     for (let i = 0; i < LINES; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xff7a4a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
@@ -95,6 +96,7 @@ export class HollowProjectiles {
     arrow.vel.copy(_d).multiplyScalar(speed / distance);
     arrow.life = distance / speed + 0.6;
     arrow.damage = damage;
+    arrow.owner = owner;
     arrow.active = true;
     arrow.mesh.position.copy(from);
     arrow.mesh.quaternion.setFromUnitVectors(_up, _d.normalize());
@@ -108,7 +110,7 @@ export class HollowProjectiles {
   }
 
   /** Move the arrows; `hit(damage)` when one passes through the hero (chest). */
-  update(dt: number, hero: THREE.Vector3, heroAlive: boolean, groundAt: (x: number, z: number) => number, hit: (damage: number, at: THREE.Vector3) => void, elements: ElementSystem | null = null): void {
+  update(dt: number, hero: THREE.Vector3, heroAlive: boolean, groundAt: (x: number, z: number) => number, hit: (damage: number, at: THREE.Vector3, owner: number) => void, elements: ElementSystem | null = null): void {
     for (const a of this.arrows) {
       if (!a.active) continue;
       a.life -= dt;
@@ -125,7 +127,7 @@ export class HollowProjectiles {
       if (heroAlive && dx * dx + dy * dy * 0.5 + dz * dz < 0.7 * 0.7) {
         const carried = elements && a.shot ? elements.strengthOf(a.shot) : 1;
         this.stop(a, elements);
-        hit(a.damage * carried, p);
+        hit(a.damage * carried, p, a.owner);
         continue;
       }
       if (a.life <= 0 || p.y < groundAt(p.x, p.z)) this.stop(a, elements);

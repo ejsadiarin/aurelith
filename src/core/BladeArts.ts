@@ -61,7 +61,7 @@ const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>(['flashcut', 'stillwat
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
 export class BladeArts extends UltimateArts {
-  private blade: Running | null = null;
+  protected blade: Running | null = null;
   private readonly still = new HeldGuard(BLADES.stillwater.window);
   private readonly oath = new HeldGuard(BLADES.oath.window);
   private readonly flurry = new ReedFlurry();
@@ -277,7 +277,7 @@ export class BladeArts extends UltimateArts {
     this.carried = null;
   }
 
-  private dropBlade(): void {
+  protected dropBlade(): void {
     if (this.dash?.skill) this.dash = null;
     this.leap = null;
     this.endBlade();
@@ -509,7 +509,7 @@ export class BladeArts extends UltimateArts {
 
   // ---- Shield Rush ----------------------------------------------------------------------------
 
-  private get shieldWorn(): boolean {
+  protected get shieldWorn(): boolean {
     return this.pilgrim?.equipped.offhand?.weight !== undefined;
   }
 
@@ -835,11 +835,6 @@ export class BladeArts extends UltimateArts {
     // A flurry can be left at any time; its last cut goes with it.
     if (gone) this.endBlade();
     return gone;
-  }
-
-  protected override performParry(): void {
-    if (this.blade) return;
-    super.performParry();
   }
 
   protected override jump(): void {

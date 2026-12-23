@@ -29,7 +29,7 @@ describe('loadout (#25, #57)', () => {
     expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'nova', 'ward', 'mend', 'breath']);
     const keys = ART_SLOT_ACTIONS.map((action) => DEFAULT_BINDINGS[action]);
     expect(keys).toEqual(['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3']);
-    expect(DEFAULT_BINDINGS.parry).toBe('Mouse2');
+    expect(Object.values(DEFAULT_BINDINGS)).not.toContain('Mouse2');
     expect(DEFAULT_BINDINGS.interact).toBe('KeyG');
     expect(DEFAULT_BINDINGS.ultimate).toBe('KeyT');
   });
@@ -37,7 +37,7 @@ describe('loadout (#25, #57)', () => {
   it('every ability has a slot category; skills and buffs are the pools', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
     expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT, ...NEW_ARTS]));
-    expect(LOADOUT_ARTS).toHaveLength(28); // 23 skills (#77 Bastion, #83 seven blade skills) + 5 buffs
+    expect(LOADOUT_ARTS).toHaveLength(31); // 26 skills (#77 Bastion, #83 seven blade skills, #97 three guards) + 5 buffs
     expect(SLOT_CATEGORY.starfall).toBe('skill');
     expect(SLOT_CATEGORY.ward).toBe('buff');
     expect(SLOT_CATEGORY.corona).toBe('buff');
@@ -69,7 +69,7 @@ describe('loadout (#25, #57)', () => {
     expect(assignArt(b, 9, 'corona')[9]).toBe('corona');
     expect(slotOfAction('skill3')).toBe(2);
     expect(slotOfAction('buff1')).toBe(7);
-    expect(slotOfAction('parry')).toBe(-1);
+    expect(slotOfAction('jump')).toBe(-1);
   });
 
   it('old saves migrate to the default loadout; the loadout round-trips', () => {

@@ -48,7 +48,7 @@ describe('blade skills (#83): who may use them', () => {
     expect(defaultLoadout('katana').slice(0, 4)).toEqual([...KATANA]);
     expect(defaultLoadout('longsword').slice(0, 3)).toEqual(['shieldrush', 'oath', 'sunder']);
     expect(defaultLoadout('longsword')[7]).toBe('rally');
-    expect(SKILL_ARTS.slice(-8)).toEqual(['bastion', ...KATANA, 'shieldrush', 'oath', 'sunder']);
+    expect(SKILL_ARTS.slice(-11)).toEqual(['bastion', ...KATANA, 'shieldrush', 'oath', 'sunder', 'parry', 'mirror', 'tower']);
     expect(BUFF_ARTS[BUFF_ARTS.length - 1]).toBe('rally');
     for (const art of ALL) {
       expect(CUES[art], art).toBeTruthy();

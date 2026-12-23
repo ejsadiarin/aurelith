@@ -19,11 +19,12 @@ export const SCHOOL_NAMES: Record<School, string> = {
 };
 
 /** `families`: only these blades (#83); without it any blade will do. */
-export type ArtRequirement = { kind: 'free' } | { kind: 'blade'; families?: readonly WeaponFamily[] } | { kind: 'spell'; school: School };
+export type ArtRequirement = { kind: 'free' } | /** #97: any weapon that casts, whatever the raiment's schools. */ { kind: 'magic' } | { kind: 'blade'; families?: readonly WeaponFamily[] } | { kind: 'spell'; school: School };
 
 const free: ArtRequirement = { kind: 'free' };
 const blade: ArtRequirement = { kind: 'blade' };
 const only = (...families: WeaponFamily[]): ArtRequirement => ({ kind: 'blade', families });
+const magic: ArtRequirement = { kind: 'magic' };
 const spell = (school: School): ArtRequirement => ({ kind: 'spell', school });
 
 export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
@@ -59,6 +60,9 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   oath: only('longsword'),
   sunder: only('longsword'),
   rally: only('longsword'),
+  parry: blade,
+  mirror: magic,
+  tower: only('longsword'),
 };
 
 export interface FamilyProfile {
@@ -210,6 +214,7 @@ export function canUse(art: SpellId, build: BuildView): Usability {
 export function requirementLabel(art: SpellId): string {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return 'Any weapon';
+  if (need.kind === 'magic') return 'Staff, wand or hands';
   if (need.kind === 'spell') return `${SCHOOL_NAMES[need.school]} spell`;
   if (!need.families) return 'Blade';
   const list = familyList(need.families).slice(2);

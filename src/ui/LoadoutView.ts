@@ -5,7 +5,7 @@
  */
 import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, hasArts, requirementLabel, weaponAllows, type WeaponFamily } from '../game/builds';
 import { SPELLS } from '../game/content';
-import { LOADOUT_ARTS, SKILL_SLOTS, SLOT_CATEGORY, ULTIMATES, fitsSlot, isLoadoutArt, isUltimate, type LoadoutArt, type UltimateId } from '../game/loadout';
+import { LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, SLOT_CATEGORY, ULTIMATES, fitsSlot, isLoadoutArt, isUltimate, roleMix, type LoadoutArt, type UltimateId } from '../game/loadout';
 import type { Pilgrim } from '../game/Pilgrim';
 import type { SpellId } from '../game/types';
 import { weaponIcon, weaponRow } from './weapons';
@@ -22,6 +22,9 @@ export interface LoadoutKeys {
 }
 
 const icon = (glyph: string): string => `<svg aria-hidden="true"><use href="#${glyph}"></use></svg>`;
+
+/** #97: attack, defence, movement or support. */
+const role = (art: SpellId): string => `<span class="lo-role" data-role="${SKILL_ROLE[art]}">${SKILL_ROLE[art]}</span>`;
 
 /** What a weapon must be for `art`, as a group heading. */
 function weaponGroup(art: SpellId): string {
@@ -122,6 +125,7 @@ export class LoadoutView {
     for (const art of others) groups.set(weaponGroup(art), [...(groups.get(weaponGroup(art)) ?? []), art]);
     const scroll = this.body.scrollTop;
     this.body.innerHTML = `${held}
+      <p class="lo-mix" data-loadout-mix>${roleMix(pilgrim.loadout)}</p>
       <h4 class="lo-label">Your keys <small>${this.pick ? `Now pick a ${SLOT_CATEGORY[this.pick]} key for ${SPELLS[this.pick].name}.` : 'Pick a skill below, then a key. Or drag it there.'}</small></h4>
       <div class="lo-slots">${pilgrim.loadout.slice(0, SKILL_SLOTS).map((_, i) => this.slot(pilgrim, i)).join('')}</div>
       <div class="lo-slots lo-second">
@@ -150,7 +154,7 @@ export class LoadoutView {
     }
     const need = pilgrim.needFor(art);
     return `<button type="button" class="lo-slot${pilgrim.abilityUnlocked(art) ? '' : ' is-locked'}${open}" data-loadout-slot="${index}" data-ui title="${kind} key ${key}: ${SPELLS[art].name}${need ? ` (${need})` : ''}">
-        <b>${key}</b>${icon(SPELLS[art].glyph)}<span>${SPELLS[art].name}</span></button>`;
+        <b>${key}</b>${icon(SPELLS[art].glyph)}<span>${SPELLS[art].name}</span>${role(art)}</button>`;
   }
 
   private ultimate(pilgrim: Pilgrim, id: UltimateId): string {
@@ -172,7 +176,7 @@ export class LoadoutView {
         <span class="lo-card-name">${meta.name}</span>
         ${slot >= 0 ? `<b>${this.keys.slot(slot)}</b>` : ''}
         <span class="lo-card-text">${meta.description}</span>
-        <em>${why || `${kind} · ${requirementLabel(art)}`}</em>
+        <em>${role(art)}${why || `${kind} · ${requirementLabel(art)}`}</em>
       </button>`;
   }
 }

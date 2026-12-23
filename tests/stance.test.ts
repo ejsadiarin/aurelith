@@ -101,10 +101,10 @@ describe('stance (#95)', () => {
   });
 
   it('never takes a key a saved binding already uses', () => {
-    const saved = { ...DEFAULT_BINDINGS, parry: 'KeyL' } as Record<string, string>;
+    const saved = { ...DEFAULT_BINDINGS, interact: 'KeyL' } as Record<string, string>;
     delete saved.sheathe;
     const out = sanitizeBindings(saved);
-    expect(out.parry).toBe('KeyL');
+    expect(out.interact).toBe('KeyL');
     expect(out.sheathe).not.toBe('KeyL');
   });
 });

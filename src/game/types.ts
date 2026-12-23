@@ -43,7 +43,11 @@ export type SpellId =
   | 'shieldrush'
   | 'oath'
   | 'sunder'
-  | 'rally';
+  | 'rally'
+  // #97: guard skills.
+  | 'parry'
+  | 'mirror'
+  | 'tower';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

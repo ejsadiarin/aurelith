@@ -1,3 +1,4 @@
+import { isGuardSkill } from '../combat/guards';
 import { CHARGE_THRESHOLD, flatRange, isChargeSpell, releasePoint, type ChargeSpell, type PathPoint } from '../game/aimShapes';
 import {
   buildShotPath,
@@ -861,7 +862,7 @@ export class CombatAbilities extends ElementalCombat {
       this.ui.showTutorial(this.lockMessage(spell), 4200);
       return;
     }
-    if (this.tidalTimer > 0 && spell !== 'breath') {
+    if (this.tidalTimer > 0 && spell !== 'breath' && !isGuardSkill(spell)) {
       this.audio.ui();
       this.showPlayerStatus('THE TIDE HAS YOUR VOICE');
       return;

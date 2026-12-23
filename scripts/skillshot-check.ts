@@ -178,6 +178,27 @@ async function main(): Promise<void> {
     if (failures.length) for (const f of failures) fail(f);
     else ok(`${ARTS.length} keyed arts (click-cast): the key arms the preview and never casts; left click casts at the preview; self arts fire on the key`);
 
+    // ---- #97: guards go up on the key in every cast mode, with nothing to aim ----
+    const unaimed: string[] = [];
+    for (const [art, weapon] of [['parry', 'katana'], ['mirror', 'staff'], ['tower', 'longsword']]) {
+      for (const mode of ['click', 'skillshot']) {
+        await debug(page, `(__a.settings.set('controls.castMode', '${mode}'), __a.builds.wield('${weapon}'), __a.loadout.set(0, '${art}'))`);
+        await step(30);
+        await page.keyboard.down('KeyQ');
+        await step(2);
+        const state = await aim();
+        const up = await debug<{ id: string } | null>(page, '__a.guards.state().up');
+        await page.keyboard.up('KeyQ');
+        if (state.aiming !== null || up?.id !== art) unaimed.push(`${art} (${mode}): aiming ${state.aiming}, up ${up?.id}`);
+        await step(420);
+      }
+    }
+    // Back as it was: each weapon's own bar, and the staff's set-up one.
+    await debug(page, "(__a.settings.set('controls.castMode', 'click'), ['katana', 'longsword'].forEach((w) => (__a.builds.wield(w), __a.loadout.reset())), __a.builds.wield('staff'), __a.loadout.reset())");
+    await debug(page, `${JSON.stringify(LOADOUT)}.forEach((art, slot) => __a.loadout.set(slot, art))`);
+    if (unaimed.length) for (const f of unaimed) fail(f);
+    else ok('Parry, Rune Mirror and Tower Guard go up on their key press in click and release-key modes, with no aim to confirm');
+
     // ---- Zoltraak: hold left click to charge; the reach grows, the sniper runs 82 m ----
     await wield(page, 'zoltraak');
     await debug(page, `__a.teleport(${hero.x}, ${hero.z})`);

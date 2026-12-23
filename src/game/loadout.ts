@@ -45,12 +45,68 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   oath: 'skill',
   sunder: 'skill',
   rally: 'buff',
+  // #97.
+  parry: 'skill',
+  mirror: 'skill',
+  tower: 'skill',
 };
+
+/** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
+export type SkillRole = 'attack' | 'defence' | 'movement' | 'support';
+
+export const SKILL_ROLE: Record<SpellId, SkillRole> = {
+  bolt: 'attack',
+  starfall: 'attack',
+  nova: 'attack',
+  beam: 'attack',
+  mend: 'support',
+  step: 'movement',
+  ward: 'defence',
+  zoltraak: 'attack',
+  purple: 'attack',
+  rasengan: 'attack',
+  breath: 'attack',
+  cleave: 'attack',
+  thunder: 'attack',
+  moonfang: 'attack',
+  hundredfold: 'attack',
+  corona: 'support',
+  cannon: 'attack',
+  dawnbringer: 'attack',
+  chains: 'support',
+  legion: 'support',
+  gravity: 'attack',
+  sanctum: 'support',
+  requiem: 'attack',
+  bastion: 'defence',
+  flashcut: 'movement',
+  stillwater: 'defence',
+  petal: 'movement',
+  reed: 'attack',
+  shieldrush: 'movement',
+  oath: 'defence',
+  sunder: 'attack',
+  rally: 'support',
+  parry: 'defence',
+  mirror: 'defence',
+  tower: 'defence',
+};
+
+/** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
+export function roleMix(loadout: readonly (SpellId | null)[]): string {
+  const count: Record<SkillRole, number> = { attack: 0, defence: 0, movement: 0, support: 0 };
+  for (const art of loadout) if (art) count[SKILL_ROLE[art]]++;
+  const parts = [`${count.attack} attack`, `${count.defence} defence`];
+  if (count.movement) parts.push(`${count.movement} movement`);
+  if (count.support) parts.push(`${count.support} support`);
+  return `${parts.join(', ')}${count.attack > 0 && count.defence === 0 ? ': glass cannon' : ''}`;
+}
 
 export type SkillArt = Extract<
   SpellId,
   'starfall' | 'nova' | 'beam' | 'zoltraak' | 'purple' | 'rasengan' | 'cleave' | 'thunder' | 'moonfang' | 'hundredfold' | 'cannon' | 'dawnbringer' | 'chains' | 'legion' | 'gravity' | 'bastion'
   | 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder'
+  | 'parry' | 'mirror' | 'tower'
 >;
 export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona' | 'rally'>;
 /** Anything that can sit in a slot. */
@@ -161,21 +217,36 @@ function bar(skills: SkillArt[], buffs: BuffArt[]): readonly LoadoutSlot[] {
 }
 
 const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
-  katana: bar(['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold'], ['breath', 'corona']),
-  longsword: bar(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang'], ['rally', 'breath', 'corona']),
-  twinblades: bar(['hundredfold', 'cleave', 'moonfang'], ['corona']),
-  greataxe: bar(['cleave', 'moonfang'], ['corona']),
-  spear: bar(['moonfang', 'cleave'], ['breath', 'corona']),
-  staff: bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend']),
-  wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'legion'], ['ward', 'mend']),
-  runehands: bar(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend']),
+  katana: bar(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']),
+  longsword: bar(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang', 'parry', 'tower'], ['rally', 'breath', 'corona']),
+  twinblades: bar(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona']),
+  greataxe: bar(['cleave', 'moonfang', 'parry'], ['corona']),
+  spear: bar(['moonfang', 'cleave', 'parry'], ['breath', 'corona']),
+  staff: bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']),
+  wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'mirror'], ['ward', 'mend']),
+  runehands: bar(['rasengan', 'nova', 'gravity', 'bastion', 'mirror', 'thunder', 'chains'], ['ward', 'mend']),
   bow: bar([], []),
 };
 
-/** The bars blades started with before they had skills of their own (#83). */
-const FORMER_LOADOUT: Partial<Record<WeaponFamily, readonly LoadoutSlot[]>> = {
-  katana: bar(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
-  longsword: bar(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
+/**
+ * Earlier default bars: before blades had skills of their own (#83), and before
+ * guards were skills (#97). A bar still exactly one of these takes today's.
+ */
+const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly LoadoutSlot[]>>> = {
+  katana: [
+    bar(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
+    bar(['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold'], ['breath', 'corona']),
+  ],
+  longsword: [
+    bar(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
+    bar(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang'], ['rally', 'breath', 'corona']),
+  ],
+  twinblades: [bar(['hundredfold', 'cleave', 'moonfang'], ['corona'])],
+  greataxe: [bar(['cleave', 'moonfang'], ['corona'])],
+  spear: [bar(['moonfang', 'cleave'], ['breath', 'corona'])],
+  staff: [bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend'])],
+  wand: [bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'legion'], ['ward', 'mend'])],
+  runehands: [bar(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend'])],
 };
 
 /**
@@ -185,8 +256,7 @@ const FORMER_LOADOUT: Partial<Record<WeaponFamily, readonly LoadoutSlot[]>> = {
  */
 export function loadoutFor(family: WeaponFamily, raw: unknown): LoadoutSlot[] {
   const loadout = sanitizeLoadout(raw);
-  const former = FORMER_LOADOUT[family];
-  if (former && loadout.every((art, i) => art === former[i])) return defaultLoadout(family);
+  if (FORMER_LOADOUT[family]?.some((former) => loadout.every((art, i) => art === former[i]))) return defaultLoadout(family);
   if (!FAMILY[family].blade) return loadout;
   return loadout.map((art) => (art && ART_REQUIREMENT[art].kind === 'blade' && !weaponAllows(art, family) ? null : art));
 }

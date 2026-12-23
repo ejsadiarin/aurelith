@@ -137,9 +137,8 @@ describe('bindings', () => {
     expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'KeyZ')).toEqual(['tidal4']);
     expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'KeyW')).toEqual(['moveForward']);
     expect(findConflicts(DEFAULT_BINDINGS, 'skill1', 'KeyQ')).toEqual([]);
-    // #63: forms 8–11 sit on 1–4; parry (always on, RMB) stays clear of them.
+    // #63: forms 8–11 sit on 1–4.
     expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'Digit4')).toEqual(['tidal10']);
-    expect(findConflicts(DEFAULT_BINDINGS, 'tidal0', 'Mouse2')).toEqual(['parry']);
   });
 
   it('keeps hard-wired alternates', () => {
@@ -162,7 +161,7 @@ describe('cast mode (#54)', () => {
     expect(defaultSettings().controls.castMode).toBe('click');
     const v1 = { ...defaultSettings(), version: 1, controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
     expect(sanitizeSettings(v1).controls.castMode).toBe('click');
-    expect(sanitizeSettings(v1).version).toBe(6);
+    expect(sanitizeSettings(v1).version).toBe(7);
     const quick = { ...v1, controls: { ...v1.controls, castMode: 'quick' } };
     expect(sanitizeSettings(quick).controls.castMode).toBe('quick');
     const v2 = { ...defaultSettings(), controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
@@ -179,45 +178,74 @@ describe('#57 key layout', () => {
   it('old settings move to the QERFZXC layout; custom keys follow their job', async () => {
     const { migrateLegacyBindings } = await import('../src/core/bindings');
     expect(migrateLegacyBindings({ starfall: 'Digit1', ward: 'KeyQ', parry: 'KeyR' })).toEqual(DEFAULT_BINDINGS);
-    // A custom Cleave key (old slot 5) goes to the slot holding Cleave; a custom
-    // parry key that a new default uses swaps with it.
+    // A custom Cleave key (old slot 5) goes to the slot holding Cleave; a parry
+    // key is no action any more (#97).
     const m = migrateLegacyBindings({ cleave: 'KeyJ', parry: 'KeyQ' });
     expect(m.skill5).toBe('KeyJ');
-    expect(m.parry).toBe('KeyQ');
-    // (skill1 takes parry's previous key: the right mouse button since #63.)
-    expect(m.skill1).toBe('Mouse2');
+    expect(m.skill1).toBe('KeyQ');
     const v2 = sanitizeSettings({ version: 2, controls: { bindings: { thunder: 'KeyU' } } });
     expect(v2.controls.bindings.skill6).toBe('KeyU');
-    expect(v2.version).toBe(6);
+    expect(v2.version).toBe(7);
   });
 });
 
-describe('#63 Tidal keys and parry', () => {
-  it('forms on Q E R F Z X C 1 2 3 4, release on 5, parry on the right mouse button', async () => {
-    const { TIDAL_ACTIONS, TIDAL_RELEASE, keyLabel: label } = await import('../src/core/bindings');
+describe('#63 Tidal keys', () => {
+  it('forms on Q E R F Z X C 1 2 3 4, release on 5', async () => {
+    const { TIDAL_ACTIONS, TIDAL_RELEASE } = await import('../src/core/bindings');
     expect(TIDAL_ACTIONS.map((id) => DEFAULT_BINDINGS[id])).toEqual(['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3', 'Digit4']);
     expect(DEFAULT_BINDINGS.tidalRelease).toBe('Digit5');
-    expect(DEFAULT_BINDINGS.parry).toBe('Mouse2');
     const map = new BindingMap(DEFAULT_BINDINGS);
     expect(map.tidalForm('Digit4')).toBe(10);
     expect(map.tidalForm('Digit5')).toBe(TIDAL_RELEASE);
-    // Outside the stance 1–3 are still the buffs and RMB parries.
     expect(map.action('Digit1')).toBe('buff1');
-    expect(map.action('Mouse2')).toBe('parry');
-    expect(label('Mouse2')).toBe('RMB');
   });
 
   it('v3 settings on the old defaults move; custom keys stay; nothing doubles up', async () => {
     const { ACTIONS, findConflicts: conflicts } = await import('../src/core/bindings');
     const old = { ...DEFAULT_BINDINGS, tidal7: 'Digit5', tidal8: 'Digit6', tidal9: 'Digit7', tidal10: 'Digit8', parry: 'Digit4' } as Record<string, string>;
     delete old.tidalRelease;
-    const moved = sanitizeSettings({ version: 3, controls: { bindings: old } }).controls.bindings;
-    expect(moved).toEqual(DEFAULT_BINDINGS);
+    const moved = sanitizeSettings({ version: 3, controls: { bindings: old } }).controls;
+    expect(moved.bindings).toEqual(DEFAULT_BINDINGS);
+    expect(moved.parryNotice).toBe('');
     const custom = sanitizeSettings({ version: 3, controls: { bindings: { ...old, parry: 'KeyJ', tidal8: 'Numpad2' } } }).controls.bindings;
-    expect(custom.parry).toBe('KeyJ');
     expect(custom.tidal8).toBe('Numpad2');
     expect(custom.tidal7).toBe('Digit1');
     for (const a of ACTIONS) expect(conflicts(custom, a.id, custom[a.id]), a.id).toEqual([]);
+  });
+});
+
+describe('#97 the parry key goes; right click is the camera', () => {
+  const at = (version: number, over: Record<string, string>) =>
+    sanitizeSettings({ version, controls: { bindings: { ...DEFAULT_BINDINGS, ...over } } });
+
+  it('the default parry on the right button just disappears', () => {
+    const s = at(5, { parry: 'Mouse2' });
+    expect(s.version).toBe(7);
+    expect(s.controls.bindings).toEqual(DEFAULT_BINDINGS);
+    expect('parry' in s.controls.bindings).toBe(false);
+    expect(s.controls.parryNotice).toBe('');
+  });
+
+  it('a chosen parry key is dropped and remembered until it has been explained', () => {
+    const s = at(5, { parry: 'KeyJ' });
+    expect(s.controls.parryNotice).toBe('KeyJ');
+    // Saved again before it was told: still waiting; once cleared it stays cleared.
+    expect(sanitizeSettings(s).controls.parryNotice).toBe('KeyJ');
+    expect(sanitizeSettings({ ...s, controls: { ...s.controls, parryNotice: '' } }).controls.parryNotice).toBe('');
+  });
+
+  it('nothing stays on the right button: what a parry swap put there takes its key back', () => {
+    const s = at(5, { parry: 'KeyQ', skill1: 'Mouse2' });
+    expect(s.controls.bindings.skill1).toBe('KeyQ');
+    expect(s.controls.parryNotice).toBe('KeyQ');
+    const chosen = at(5, { parry: 'KeyJ', jump: 'Mouse2' });
+    expect(chosen.controls.bindings.jump).not.toBe('Mouse2');
+    expect(Object.values(at(7, { jump: 'Mouse2' }).controls.bindings)).not.toContain('Mouse2');
+  });
+
+  it('cannot be bound any more', async () => {
+    const { MOUSE_BINDABLE } = await import('../src/core/bindings');
+    expect(MOUSE_BINDABLE.has(2)).toBe(false);
   });
 });
 
@@ -227,10 +255,10 @@ describe('#64 flight key', () => {
     expect(keyLabel('Backquote')).toBe('`');
     const v4 = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH' } } });
     expect(v4.controls.bindings.flight).toBe('Backquote');
-    expect(v4.version).toBe(6);
+    expect(v4.version).toBe(7);
     const custom = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyU' } } });
     expect(custom.controls.bindings.flight).toBe('KeyU');
-    // v3 saves take both moves (Tidal/parry and flight).
+    // v3 saves take both moves (Tidal and flight).
     const v3 = sanitizeSettings({ version: 3, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH', parry: 'Digit4', tidal10: 'Digit8' } } });
     expect(v3.controls.bindings).toEqual(DEFAULT_BINDINGS);
   });

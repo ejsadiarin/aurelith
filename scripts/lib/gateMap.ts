@@ -75,7 +75,7 @@ export const GATES: readonly Gate[] = [
     // #83: the katana's and longsword's own skills, their counters and the weapon lock.
     id: 'blades',
     script: 'blades:check',
-    triggers: ['src/core/BladeArts.ts', 'src/combat/blades.ts', 'src/combat/bladeSwings.ts', 'src/visuals/vfx/arts/bladeArts.ts', 'src/visuals/vfx/matter/Flakes.ts', 'src/game/loadout.ts', 'src/game/builds.ts', 'src/core/PlayerController.ts', 'src/core/ActionVerbs.ts'],
+    triggers: ['src/core/BladeArts.ts', 'src/core/GuardArts.ts', 'src/combat/guards.ts', 'src/visuals/vfx/arts/guardArts.ts', 'src/combat/blades.ts', 'src/combat/bladeSwings.ts', 'src/visuals/vfx/arts/bladeArts.ts', 'src/visuals/vfx/matter/Flakes.ts', 'src/game/loadout.ts', 'src/game/builds.ts', 'src/core/PlayerController.ts', 'src/core/ActionVerbs.ts'],
     browser: true,
   },
   {
@@ -87,7 +87,7 @@ export const GATES: readonly Gate[] = [
   {
     id: 'combat',
     script: 'combat:check',
-    triggers: ['src/core/ActionVerbs.ts', 'src/core/AttackMove.ts', 'src/combat/', 'src/core/ChargeController.ts', 'src/core/CleaveDrawer.ts', 'src/game/Dummy.ts', 'src/training/', 'src/core/TrainingMode.ts'],
+    triggers: ['src/core/ActionVerbs.ts', 'src/core/AttackMove.ts', 'src/core/GuardArts.ts', 'src/visuals/vfx/arts/guardArts.ts', 'src/visuals/vfx/arts/parry.ts', 'src/combat/', 'src/core/ChargeController.ts', 'src/core/CleaveDrawer.ts', 'src/game/Dummy.ts', 'src/training/', 'src/core/TrainingMode.ts'],
     browser: true,
   },
   {

@@ -530,11 +530,7 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'cloth', gain: 0.6, rate: 1.2 }], synth: [{ k: 'whoosh', f0: 1800, f1: 300, dur: 0.28, peak: 0.08, q: 1 }] },
     priority: 2,
   },
-  parry: {
-    release: { samples: [{ family: 'metal', gain: 0.9 }, { family: 'bell', gain: 0.35, rate: 1.4 }], synth: [{ k: 'sub', f0: 140, f1: 60, dur: 0.2, peak: 0.1 }] },
-    priority: 4,
-  },
-  // #65: each class's parry over the shared ring: an arcane chime, a heavy shield clang, a wind whip.
+  // #65: the clang of a timed parry; the chime of a rune pane meeting something.
   'parry:arcane': {
     release: {
       samples: [{ family: 'glass', gain: 0.55, rate: 1.3 }, { family: 'ui_chime', gain: 0.5, rate: 0.9 }],
@@ -546,8 +542,29 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'metal', gain: 1 }, { family: 'punch_heavy', gain: 0.6 }], synth: [{ k: 'sub', f0: 120, f1: 45, dur: 0.3, peak: 0.16 }, { k: 'crunch', f0: 2400, f1: 500, dur: 0.12, peak: 0.05 }] },
     priority: 4,
   },
-  'parry:wind': {
-    release: { samples: [{ family: 'blade', gain: 0.7, rate: 1.25 }, { family: 'cloth', gain: 0.6, rate: 1.3 }], synth: [{ k: 'whoosh', f0: 2400, f1: 420, dur: 0.34, peak: 0.1, q: 1.1 }, { k: 'bell', midi: 86, dur: 0.4, peak: 0.03 }] },
+  // #97: a parry's own cast cue is just the blade coming up; the ring above is the reward.
+  'parry:ring': {
+    release: { samples: [{ family: 'metal', gain: 0.9 }, { family: 'bell', gain: 0.35, rate: 1.4 }], synth: [{ k: 'sub', f0: 140, f1: 60, dur: 0.2, peak: 0.1 }] },
+    priority: 4,
+  },
+  parry: {
+    release: { samples: [{ family: 'blade', gain: 0.45, rate: 1.6 }, { family: 'cloth', gain: 0.4, rate: 1.2 }] },
+    priority: 3,
+  },
+  mirror: {
+    release: { samples: [{ family: 'stone', gain: 0.45, rate: 1.5 }, { family: 'glass', gain: 0.25, rate: 0.8 }], synth: [{ k: 'bell', midi: 79, dur: 0.8, peak: 0.035, at: 0.02 }, { k: 'bell', midi: 86, dur: 0.6, peak: 0.02, at: 0.07 }] },
+    priority: 3,
+  },
+  tower: {
+    release: { samples: [{ family: 'cloth', gain: 0.6, rate: 0.8 }] },
+    priority: 2,
+  },
+  tower_set: {
+    release: { samples: [{ family: 'metal', gain: 0.55, rate: 0.65 }, { family: 'soft_heavy', gain: 0.6, rate: 0.9 }], synth: [{ k: 'sub', f0: 90, f1: 45, dur: 0.22, peak: 0.1 }] },
+    priority: 3,
+  },
+  tower_block: {
+    release: { samples: [{ family: 'metal', gain: 1, rate: 0.75 }, { family: 'punch_heavy', gain: 0.7 }], synth: [{ k: 'sub', f0: 105, f1: 40, dur: 0.3, peak: 0.16 }, { k: 'crunch', f0: 2000, f1: 400, dur: 0.12, peak: 0.05 }] },
     priority: 4,
   },
   launcher: {

@@ -36,7 +36,6 @@ export type ActionId =
   | 'vault'
   | 'parry'
   | 'parry_ward'
-  | 'parry_sweep'
   | 'dive'
   | 'moonfang'
   | 'moonfang_charged'
@@ -184,6 +183,9 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   oath_strike: bladeSkill('oath_strike', 0.38, { blend: 0.07 }),
   sunder: bladeSkill('sunder', 0.84, { blend: 0.14 }),
   rally: bladeSkill('rally', 0.6, { blend: 0.12, rootLock: false }),
+  // #97: the guard dropped wide after a parry that met nothing; the shield held up, legs free to walk.
+  parry_open: bladeSkill('parry_open', 0.4, { blend: 0.05, rootLock: false }),
+  tower: bladeSkill('tower', 2.6, { blend: 0.09, rootLock: false }, 'upper'),
 };
 
 export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
@@ -226,9 +228,8 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   vault: full('NinjaJump_Start', 0.05, 0.02, 0.3, 0.12, { blend: 0.07, keys: [[0, 0.06], [0.08, 0.17], [0.18, 0.32], [0.44, 0.55]], flip: { from: 0.03, to: 0.4, hop: 0.4 } }),
   // Parry: the guard snapped up.
   parry: upper('Sword_Block', 0.12, 0.04, 0.18, 0.2, { blend: 0.06, keys: [[0, 0.1], [0.05, 0.2], [0.22, 0.5], [0.42, 0.84]] }),
-  // #65: the mage throws an open palm up for the rune ward; the ranger sweeps the bow limb across.
-  parry_ward: upper('Spell_Simple_Enter', 0.1, 0.04, 0.18, 0.2, { blend: 0.06, keys: [[0, 0.25], [0.05, 0.46], [0.22, 0.52], [0.42, 0.53]] }),
-  parry_sweep: upper('Sword_Regular_A', 0.1, 0.04, 0.16, 0.2, { smear: true, blend: 0.05, keys: [[0, 0.17], [0.04, 0.24], [0.09, 0.3], [0.2, 0.33], [0.4, 0.42]] }),
+  // #97: Rune Mirror: an open palm thrown up, held for the pane's half second.
+  parry_ward: upper('Spell_Simple_Enter', 0.1, 0.04, 0.5, 0.18, { blend: 0.06, keys: [[0, 0.25], [0.05, 0.46], [0.5, 0.52], [0.72, 0.53]] }),
   // Dive strike from flight.
   dive: full('Sword_Dash', 0.3, 0.12, 0.14, 0.3, { smear: true, ...LUNGE }),
   // #25 Anime Arts I.
