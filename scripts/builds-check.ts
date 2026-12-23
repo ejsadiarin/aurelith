@@ -327,9 +327,9 @@ async function main(): Promise<void> {
     for (const [ult, hand, other] of [['sanctum', 'staff', 'katana'], ['requiem', 'katana', 'staff']]) {
       const refused = await debug<boolean>(box, `(__a.builds.wield('${other}'), !__a.ultimate.set('${ult}') && __a.ultimate.state().ultimate !== '${ult}')`);
       await debug(box, `(async () => { __a.builds.wield('${hand}'); __a.ultimate.set('${ult}'); __a.ultimate.fill(); __a.ultimate.cast(); await __a.step(10, { render: false }); })()`);
-      const answered = await debug<boolean>(box, `(() => { const u = __a.ultimate.state(); return u.cutIn.active || u.lastUltimate === '${ult}'; })()`);
+      const answered = await debug<boolean>(box, `(() => { const u = __a.ultimate.state(); return u.lastUltimate === '${ult}'; })()`);
       check(refused && answered, `${ult} answers the ${hand} and not the ${other}`);
-      await debug(box, `(async () => { __a.ultimate.skip(); await __a.step(900, { render: false }); })()`);
+      await debug(box, `(async () => { await __a.step(900, { render: false }); })()`);
     }
     await box.close();
 

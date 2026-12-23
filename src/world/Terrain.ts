@@ -943,10 +943,10 @@ type CutEdit = Extract<TerrainEdit, { kind: 'cut' }>;
 export type ReshapeListener = (minX: number, minZ: number, maxX: number, maxZ: number) => void;
 
 /** Crater limits: cataclysm arts reach 14 m wide and 6 m deep. */
-export const CRATER_MAX_RADIUS = 14;
-export const CRATER_MAX_DEPTH = 6;
+export const CRATER_MAX_RADIUS = 18;
+export const CRATER_MAX_DEPTH = 7.5;
 export const CUT_MAX_DEPTH = 4;
-export const CUT_MAX_WIDTH = 4;
+export const CUT_MAX_WIDTH = 7;
 
 const _paintC = new THREE.Color();
 

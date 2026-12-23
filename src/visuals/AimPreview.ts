@@ -301,7 +301,8 @@ export class AimPreview {
       if (showLanding) this.layDisc(this.landing, discX, discZ, Math.min(1.5, Math.max(0.7, aim.halfWidth)));
       if (showCap) this.layCap(q[e], q[e + 1], q[e + 2], aim.radius > 0 ? Math.min(aim.radius, 3) : Math.min(1.5, Math.max(0.6, aim.halfWidth)));
     }
-    if (showDisc) this.layDisc(this.disc, discX, discZ, aim.radius);
+    if (aim.fan > 0) this.layFan(heroX, heroZ, aim);
+    else if (showDisc) this.layDisc(this.disc, discX, discZ, aim.radius);
     if (showRange) this.layRing(this.range, heroX, heroZ, aim.range - 0.09, aim.range + 0.09);
     if (showStrip && path) {
       this.layPath(path, aim.halfWidth);
@@ -316,7 +317,7 @@ export class AimPreview {
     }
     const showHead = aim.kind === 'arrow' && !path;
     if (showHead) this.layHead(heroX + aim.dirX * aim.length, heroZ + aim.dirZ * aim.length, aim.dirX, aim.dirZ, aim.halfWidth * 2.1);
-    this.setVisible(this.disc, showDisc, color, invalidMix, this.opacity * (aim.kind === 'arrow' ? 0.75 : 1), time);
+    this.setVisible(this.disc, showDisc, color, invalidMix, this.opacity * (aim.fan > 0 ? 0.6 : aim.kind === 'arrow' ? 0.75 : 1), time);
     this.setVisible(this.range, showRange, color, invalidMix, this.opacity * 0.7, time);
     this.setVisible(this.strip, showStrip, color, invalidMix, this.opacity, time);
     this.setVisible(this.head, showHead, color, invalidMix, this.opacity, time);
@@ -409,6 +410,22 @@ export class AimPreview {
     pos[index * 3] = x;
     pos[index * 3 + 1] = (Number.isNaN(this.lineY) ? this.heightAt(x, z) : this.lineY) + LIFT + 0.01;
     pos[index * 3 + 2] = z;
+  }
+
+  /** #115: the disc folded into a fan: half its spokes go out, half come back, so it closes on itself. */
+  private layFan(cx: number, cz: number, aim: AimResult): void {
+    const pos = this.disc.positions;
+    const yaw = Math.atan2(aim.dirX, aim.dirZ);
+    this.setVertex(pos, 0, cx, cz);
+    for (let s = 0; s < DISC_SEGMENTS; s++) {
+      const u = Math.abs((s / DISC_SEGMENTS) * 2 - 1);
+      const a = yaw + (u * 2 - 1) * aim.fan;
+      for (let r = 0; r < DISC_RINGS; r++) {
+        const d = (aim.radius * (r + 1)) / DISC_RINGS;
+        this.setVertex(pos, 1 + r * DISC_SEGMENTS + s, cx + Math.sin(a) * d, cz + Math.cos(a) * d);
+      }
+    }
+    this.disc.attribute.needsUpdate = true;
   }
 
   /** A ring in the air, facing the eye: the end of a flight that meets nothing. */

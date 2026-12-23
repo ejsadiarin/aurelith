@@ -1,3 +1,4 @@
+import { FLUX, fluxDragon, fluxFall } from '../visuals/vfx/arts/matterArts';
 import { groundRun, pathHalfWidth, pathPointAt, purpleSeconds } from '../game/aimPath';
 import { voidCollapse, voidFurrow } from '../visuals/vfx/arts/matterArts';
 import { PURPLE_RADIUS } from '../game/aimShapes';
@@ -39,7 +40,9 @@ import { CombatAbilities } from './CombatAbilities';
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 /** Hollow Purple's way through the world (#100), metres. The trench starts `ahead` of the hand: its round end reaches back to the feet. */
-const PURPLE = { ahead: 4.4, radius: 4.3, width: 4.6, depth: 2.4, /** Down to the trench's floor, so the tunnel can be walked. */ bore: 4.4, /** What it tears out of rock where it ends. */ burst: 8, damage: 11, /** The orb touches the ground from this height. */ clearance: 3, end: 5.4, endDepth: 2.8 };
+const PURPLE = { ahead: 5.2, radius: 6.2, width: 6.8, depth: 3.6, /** Down to the trench's floor, so the tunnel can be walked. */ bore: 6.4, /** What it tears out of rock where it ends. */ burst: 13, damage: 13, /** The orb touches the ground from this height. */ clearance: 4.4, end: 10, endDepth: 5 };
+/** #116: how far off Constant Flux's dragon may fall, and how wide (m). */
+const FLUX_AIM = { min: 5, range: 16, radius: 6 };
 const _run = { from: 0, to: 0 };
 
 export class TidalStance extends CombatAbilities {
@@ -298,31 +301,40 @@ export class TidalStance extends CombatAbilities {
         break;
       }
       case 9: {
+        // #116: the dragon winds round the hero, striking wider and harder, then falls where it was aimed.
+        const to = distanceXZ(aim, origin);
+        const reach = THREE.MathUtils.clamp(to, FLUX_AIM.min, FLUX_AIM.range);
+        const mark = new THREE.Vector3(origin.x + Math.sin(facing) * reach, 0, origin.z + Math.cos(facing) * reach);
+        mark.y = this.world.heightAt(mark.x, mark.z);
         this.vfx.tidalForm(9, origin, facing, 8.6);
-        for (let i = 0; i < 4; i++) {
+        fluxDragon(this.vfx.matter, origin, facing, mark.x, mark.y, mark.z);
+        for (let i = 0; i < 3; i++) {
           this.pendingArts.push({
-            timer: i * 0.38,
+            timer: 0.4 + i * 0.45,
             fire: () => {
-              const center = this.playerPos.clone();
-              const radius = 5.2 + i * 1.05;
-              const damage = base * (0.7 + i * 0.2);
-              this.elements.blast('tidal9', center, radius);
-              damageTargets(center, radius, damage, 0.7);
-              this.world.damageDestruction(center, radius, damage, {
-                heavy: i === 3,
-                color: TIDE,
-                craterRadius: i === 3 ? 3.1 : 0,
-                craterDepth: 0.5,
-                spare: this.footing(),
-              });
-              if (i === 3) {
-                this.audio.impact(true);
-                this.shake(0.34, 0.48);
-                this.combatKick(4.4);
-              }
+              const radius = 5.2 + i * 1.3;
+              this.elements.blast('tidal9', origin, radius);
+              damageTargets(origin, radius, base * (0.75 + i * 0.2), 0.7);
+              this.world.damageDestruction(origin, radius, base * 0.8, { color: TIDE });
+              this.shake(0.16, 0.2);
             },
           });
         }
+        this.pendingArts.push({
+          timer: FLUX.circle + FLUX.dive - 0.04,
+          fire: () => {
+            const damage = base * 2.6;
+            fluxFall(this.vfx.matter, this.vfx.kit, mark.x, mark.y, mark.z, FLUX_AIM.radius);
+            this.elements.blast('tidal9', mark, FLUX_AIM.radius);
+            damageTargets(mark, FLUX_AIM.radius, damage, 0.5);
+            this.world.damageDestruction(mark, FLUX_AIM.radius, damage, { heavy: true, color: TIDE, craterRadius: 4.6, craterDepth: 1.9, spare: this.footing() });
+            this.world.breakRock(mark.clone().setY(mark.y + 2), 4.5, this.footing());
+            this.audio.cue('riptide', { at: mark, part: 'impact' });
+            this.audio.impact(true);
+            this.shake(0.75, 0.8);
+            this.combatKick(6.5);
+          },
+        });
         this.audio.cast('nova');
         break;
       }
@@ -407,11 +419,12 @@ export class TidalStance extends CombatAbilities {
       const low = point.y - ground < PURPLE.clearance;
       if (low) this.world.damageDestruction(point.clone().setY(ground), PURPLE.end, damage, { heavy: true, color: 0xc9a0ff, craterRadius: PURPLE.end, craterDepth: PURPLE.endDepth, spare: this.footing() });
       this.world.breakRock(point, PURPLE.burst, this.footing());
-      voidCollapse(this.vfx.matter, point.x, point.y, point.z, low ? 3.2 : 2.6);
+      voidCollapse(this.vfx.matter, point.x, point.y, point.z, low ? 5.6 : 5);
       this.vfx.kit.distort(point.x, point.y, point.z, 1);
       this.audio.cast('beam');
       this.audio.impact(true);
-      this.shake(0.8, 0.85);
+      this.world.debrisStorm(point.x, point.z, PURPLE.end, 36);
+      this.shake(0.9, 1);
       this.combatKick(8);
       this.impactFrame('critical', '#c9a0ff');
     };

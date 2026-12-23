@@ -28,7 +28,7 @@ import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
 import { vrmRigRequested } from './vrm/flag';
 import { BLADE_SWINGS } from '../combat/bladeSwings';
-import { FAMILY, type WeaponFamily } from '../game/builds';
+import { castSpeed, FAMILY, type WeaponFamily } from '../game/builds';
 import { needsWeapon, Stance, type StanceForce, type StanceState } from '../game/stance';
 
 export interface MageMotion {
@@ -510,7 +510,8 @@ export class Mage {
 
     // Cast glow clocks.
     // Ability timeline: fires release markers, then poses the action.
-    this.timeline.update(dt);
+    // #120: a spell goes as fast as the hands that cast it.
+    this.timeline.update(dt * (this.timeline.id ? castSpeed(this.family, this.timeline.id) : 1));
     if (this.timeline.id !== 'basic') this.sinceBasic += dt;
     const pose = this.timeline.pose();
     const spec = this.timeline.spec;

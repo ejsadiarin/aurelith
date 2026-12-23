@@ -119,6 +119,16 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   stormlance: only('spear'),
   zoltrain: spell('void'),
   zolrain: spell('void'),
+  // #113.
+  silence: only('katana'),
+  stormpoints: only('spear'),
+  swallow: only('twinblades'),
+  wake: only('twinblades'),
+  hallow: only('longsword'),
+  verdict: only('longsword'),
+  elsewhere: only('runehands'),
+  lodestone: only('runehands'),
+  recoil: only('runehands'),
 };
 
 export interface FamilyProfile {
@@ -162,12 +172,40 @@ export const FAMILY: Record<WeaponFamily, FamilyProfile> = {
   longsword: family('Longsword', 'warrior', 1, [4.8, 0.5, 1.4 / 1.5, 1.45 / 1.05, 0.72, 0.75, 1.5, 0.03, 1, 0.08]),
   twinblades: family('Twin Longswords', 'warrior', 2, [4.4, 0.3, 1.4 / 1.45, 1.25, 0.72, 0.75, 1.45, 0.05, 1.02, 0.05]),
   greataxe: family('Greataxe', 'warrior', 2, [5.4, 1.35, 3.78 / 1.65, 1.5, 0.65, 0.7, 1.65, 0.02, 0.93, 0.1]),
-  spear: family('Spear', 'warrior', 2, [5.8, 0.58, 1.4 / 1.45, 1.3, 0.75, 0.78, 1.45, 0.04, 1, 0.06]),
-  staff: family('Staff', 'mage', 2, [13, 0.8, 1.4 / 0.9, 1, 1.15, 1.08, 0.9, 0, 1, 0]),
-  wand: family('Wand', 'mage', 1, [10, 0.62, 1.4 / 0.9, 0.95, 1.05, 1, 0.9, 0.03, 1.04, 0]),
+  spear: family('Spear', 'warrior', 2, [5.8, 0.52, 1.4 / 1.45, 1.3, 0.75, 0.78, 1.45, 0.04, 1, 0.06]),
+  staff: family('Staff', 'mage', 2, [13, 0.8, 1.4 / 0.9, 1, 1.15, 1.2, 0.9, 0, 1, 0]),
+  wand: family('Wand', 'mage', 1, [10, 0.62, 1.4 / 0.9, 0.95, 1.05, 0.88, 0.9, 0.03, 1.06, 0]),
   runehands: family('Runehands', 'mage', 2, [6, 0.7, 1.4 / 1, 1.15, 1.1, 1.05, 1, 0.02, 1.02, 0.04]),
   bow: family('Bow', 'ranger', 2, [16.5, 0.68, 1.4 / 1.18, 0.93, 0.98, 0.9, 1.18, 0.1, 1.12, 0]),
 };
+
+/**
+ * #120: what the hands do to a spell. The staff is for standing still against
+ * many: wider, further, harder, slower. The wand is for one opponent, on the
+ * move: quicker, lighter, and what it holds stays held.
+ */
+export interface CastingStyle {
+  /** Casts go this much faster. */
+  speed: number;
+  /** Radius of blasts, storms and fires. */
+  area: number;
+  /** Range of what is placed. */
+  reach: number;
+  /** How long slows, frost and binds last. */
+  control: number;
+}
+const PLAIN: CastingStyle = { speed: 1, area: 1, reach: 1, control: 1 };
+const CASTING: Partial<Record<WeaponFamily, CastingStyle>> = {
+  staff: { speed: 0.8, area: 1.35, reach: 1.25, control: 1 },
+  wand: { speed: 1.35, area: 1, reach: 1, control: 1.45 },
+  runehands: { speed: 1.1, area: 1, reach: 1, control: 1.15 },
+};
+export const castingStyle = (family: WeaponFamily): CastingStyle => CASTING[family] ?? PLAIN;
+/** Zoltraak and its kin are quick in any hand: they are thrown on the run. */
+const QUICK_SPELLS: ReadonlySet<string> = new Set(['zoltraak', 'zoltraak_charged', 'zoltrain', 'zolrain', 'basic', 'blink', 'parry_ward', 'step']);
+export const castSpeed = (family: WeaponFamily, action: string): number => (QUICK_SPELLS.has(action) ? Math.max(1, castingStyle(family).speed) : castingStyle(family).speed);
+/** Spells whose blast grows with the staff. */
+export const WIDE_SPELLS: ReadonlySet<string> = new Set(['starfall', 'nova', 'stormcloud', 'updraft', 'wildfire', 'cyclone']);
 
 export const WEAPON_FAMILIES = Object.keys(FAMILY) as WeaponFamily[];
 
@@ -289,13 +327,13 @@ export interface WeaponInfo {
 
 export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
   katana: { icon: 'w-katana', line: 'Wind and lightning, or the water path. Draw, cut, gone.', opens: ['flashcut', 'thunderstep', 'skyclap', 'tide1'] },
-  longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['shieldrush', 'oath', 'sunder', 'stonebreaker'] },
-  twinblades: { icon: 'w-twinblades', line: 'Two long blades in relentless rhythm.', opens: ['windshear', 'thunderstep', 'crescendo', 'emberbrand'] },
+  longsword: { icon: 'w-longsword', line: 'Sword and shield: hold them, heal, give their blows back.', opens: ['hallow', 'verdict', 'oath', 'shieldrush'] },
+  twinblades: { icon: 'w-twinblades', line: 'Dash after dash, cuts left hanging behind you.', opens: ['swallow', 'wake', 'windshear', 'crescendo'] },
   greataxe: { icon: 'w-greataxe', line: 'Fire. Slow, huge swings that hit hardest.', opens: ['sunrend', 'cinderquake', 'sunfall', 'noon'] },
-  spear: { icon: 'w-spear', line: 'Water, ice and lightning at the longest reach.', opens: ['skybolt', 'stormlance', 'icicle', 'undertow'] },
-  staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'cannon', 'thunder', 'nova'] },
-  wand: { icon: 'w-wand', line: 'Quick bolts, cast light and precise.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },
-  runehands: { icon: 'w-runehands', line: 'No weapon: runes by hand, magic up close.', opens: ['rasengan', 'gravity', 'bastion', 'nova'] },
+  spear: { icon: 'w-spear', line: 'Water, ice and lightning at the longest reach.', opens: ['skybolt', 'stormpoints', 'stormlance', 'icicle'] },
+  staff: { icon: 'w-staff', line: 'Stand your ground: wide, far, destructive spells, cast slowly. Best against many.', opens: ['starfall', 'cannon', 'thunder', 'nova'] },
+  wand: { icon: 'w-wand', line: 'Quick casts on the move, and holds that last. Best one on one.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },
+  runehands: { icon: 'w-runehands', line: 'Pull them in, throw them off, be somewhere else.', opens: ['lodestone', 'recoil', 'elsewhere', 'rasengan'] },
   bow: { icon: 'w-bow', line: 'A second weapon: one clean shot from far off.', opens: [] },
 };
 

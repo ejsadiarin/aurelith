@@ -42,7 +42,7 @@ describe('the other blades and the elemental blade skills (#83, #101)', () => {
   });
 
   it('the spear’s bar is full; an untouched older one takes it, a changed one stays', () => {
-    expect(defaultLoadout('spear').slice(0, 7)).toEqual(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7']);
+    expect(defaultLoadout('spear').slice(0, 7)).toEqual(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', 'parry', 'heron']);
     const old: (SpellId | null)[] = ['moonfang', 'cleave', 'parry', null, null, null, null, 'breath', 'corona', null];
     expect(loadoutFor('spear', old)).toEqual(defaultLoadout('spear'));
     const mine: LoadoutSlot[] = ['heron', 'moonfang', 'parry', null, null, null, null, 'breath', 'corona', null];
@@ -50,7 +50,7 @@ describe('the other blades and the elemental blade skills (#83, #101)', () => {
   });
 
   it('so do the twin longswords’; the longsword and the katana find the shared ones in the pool', () => {
-    expect(defaultLoadout('twinblades')).toEqual(['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo', 'corona', 'emberbrand', null]);
+    expect(defaultLoadout('twinblades')).toEqual(['swallow', 'windshear', 'wake', 'hundredfold', 'thunderstep', 'parry', 'crescendo', 'corona', 'emberbrand', null]);
     const old: (SpellId | null)[] = ['hundredfold', 'cleave', 'moonfang', 'parry', null, null, null, 'corona', null, null];
     expect(loadoutFor('twinblades', old)).toEqual(defaultLoadout('twinblades'));
     expect(WEAPON_FAMILIES.filter((f) => weaponAllows('emberbrand', f))).toEqual(['longsword', 'twinblades']);

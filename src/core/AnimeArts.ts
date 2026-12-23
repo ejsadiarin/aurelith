@@ -10,6 +10,7 @@ import { SPELLS } from '../game/content';
 import type { SpellId } from '../game/types';
 import { Afterimages } from '../visuals/Afterimages';
 import { sunSurface, tickMaterial } from '../visuals/vfx/kit/materials';
+import { rand } from './rng';
 import { cannonTorrent, dawnbringerLand, moonfangFlight } from '../visuals/vfx/arts/matterArts';
 import { STEP_STEEL, sheatheStar, stepCut, stepLine } from '../visuals/vfx/arts/steelArts';
 import type { Shot } from '../combat/elements/clash';
@@ -95,6 +96,9 @@ function turnToward(from: number, to: number, maxStep: number): number {
   while (d < -Math.PI) d += Math.PI * 2;
   return from + THREE.MathUtils.clamp(d, -maxStep, maxStep);
 }
+
+/** #114: how far the two suns break the world: the blast (m), the shockwave after it (shares of the blast), the breaks round the rim. */
+const SUN_BLAST = { base: 13, perCharge: 5, wave: 1.7, breaks: 8 } as const;
 
 export class AnimeArts extends ActionVerbs {
   protected readonly corona = new CoronaRhythm();
@@ -391,7 +395,7 @@ export class AnimeArts extends ActionVerbs {
     this.afterimages.spawn(color);
   }
 
-  private blinkTo(x: number, z: number, facing: number): void {
+  protected blinkTo(x: number, z: number, facing: number): void {
     this.playerPos.set(x, this.world.heightAt(x, z), z);
     this.mage.root.position.copy(this.playerPos);
     this.playerFacing = facing;
@@ -702,7 +706,7 @@ export class AnimeArts extends ActionVerbs {
     const pilgrim = this.pilgrim;
     if (!pilgrim || this.mode !== 'playing') return;
     const center = s.to;
-    const blast = 10 + 3 * s.ratio;
+    const blast = SUN_BLAST.base + SUN_BLAST.perCharge * s.ratio;
     const damage = pilgrim.stats.spellPower * (7 + 4 * s.ratio) * s.power;
     this.elements.blast(s.art, center, blast, s.ratio);
     let hits = 0;
@@ -718,11 +722,12 @@ export class AnimeArts extends ActionVerbs {
     this.world.damageDestruction(center, blast, damage, {
       heavy: true,
       color: DAWN.mid,
-      craterRadius: center.y - this.world.heightAt(center.x, center.z) < 3 ? 10 + 2 * s.ratio : 0,
-      craterDepth: 3.2 + 2 * s.ratio,
+      craterRadius: center.y - this.world.heightAt(center.x, center.z) < 5 ? blast * 0.86 : 0,
+      craterDepth: 4.5 + 3 * s.ratio,
     });
     this.world.breakRock(center, blast * 0.8);
-    this.world.debrisStorm(center.x, center.z, blast, 32);
+    this.world.debrisStorm(center.x, center.z, blast, 48);
+    this.sunShockwave(center.clone(), blast, damage);
     const kit = this.vfx.kit;
     const y = center.y;
     dawnbringerLand(this.vfx.matter, kit, center.x, y, center.z, blast);
@@ -731,6 +736,38 @@ export class AnimeArts extends ActionVerbs {
     this.shake(0.95, 1.1);
     this.combatKick(9);
     this.gloomLevel = 0;
+  }
+
+  /** #114: a moment later it runs on outward: whatever still stands goes down, and the rim breaks open. */
+  private sunShockwave(center: THREE.Vector3, blast: number, damage: number): void {
+    const reach = blast * SUN_BLAST.wave;
+    const turn = rand() * Math.PI * 2;
+    this.scheduler.schedule(0.22, () => {
+      if (!this.pilgrim || this.mode !== 'playing') return;
+      this.world.damageDestruction(center, reach, damage * 0.5, { heavy: true, color: DAWN.mid });
+      this.vfx.kit.distort(center.x, center.y + 1, center.z, 1);
+      this.shake(0.6, 0.7);
+      for (const enemy of this.enemies.all) {
+        const d = Math.hypot(enemy.pos.x - center.x, enemy.pos.z - center.z);
+        if (!enemy.alive || d <= blast + enemy.radius || d > reach + enemy.radius) continue;
+        const rolled = this.rollDamage(damage * 0.25);
+        this.applyHit(enemy, rolled.damage, rolled.crit, 'dawnbringer', 'medium');
+        _dir.set(enemy.pos.x - center.x, 0, enemy.pos.z - center.z).normalize();
+        if (enemy.alive) this.enemies.react(enemy, _dir, 1.4, 5, 0.8);
+      }
+    });
+    for (let i = 0; i < SUN_BLAST.breaks; i++) {
+      const a = turn + (i / SUN_BLAST.breaks) * Math.PI * 2;
+      const x = center.x + Math.cos(a) * blast * 1.12;
+      const z = center.z + Math.sin(a) * blast * 1.12;
+      this.scheduler.schedule(0.3 + i * 0.05, () => {
+        if (!this.pilgrim || this.mode !== 'playing') return;
+        const at = new THREE.Vector3(x, this.world.heightAt(x, z), z);
+        this.world.damageDestruction(at, 3.4, damage * 0.3, { heavy: true, color: 0xff8a3a, craterRadius: 3, craterDepth: 1.2, spare: this.footing() });
+        this.world.breakRock(at.clone().setY(at.y + 2), 3.5, this.footing());
+        this.vfx.matter.fireBurst(at.x, at.y, at.z, 2, 'sun');
+      });
+    }
   }
 
   // ---- per frame -------------------------------------------------------------

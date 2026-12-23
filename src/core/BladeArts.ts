@@ -66,6 +66,7 @@ const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
   'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'faultline', 'stonebreaker',
   'undertow', 'icicle', 'skybolt', 'heron', 'windshear', 'emberbrand', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'noon', 'winteredge',
   'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance',
+  'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict',
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
@@ -793,6 +794,14 @@ export class BladeArts extends ArcaneArts {
       const x = s.x + ux * d1;
       const z = s.z + uz * d1;
       sunderBreak(this.vfx.matter, x, this.world.heightAt(x, z), z, s.yaw, u, s.done === 0);
+      for (const side of [-1, 1]) {
+        const out = halfWidth * (0.45 + u * 0.5);
+        const sx = x - uz * side * out;
+        const sz = z + ux * side * out;
+        sunderBreak(this.vfx.matter, sx, this.world.heightAt(sx, sz), sz, s.yaw + side * 0.5, u, false);
+      }
+      this.shake(0.2, 0.16);
+      this.world.breakRock(_a.set(x, this.world.heightAt(x, z) + 1.4, z), 2.4, this.footing());
       if (s.done === 0) this.openGround(s.x, s.z, ux, uz);
       // Water in its way is thrown up; fire is buried.
       _a.set(x, this.world.heightAt(x, z), z);
@@ -804,6 +813,8 @@ export class BladeArts extends ArcaneArts {
         if (this.struck.has(enemy.id) || enemy.airHeight > 2.5) continue;
         this.struck.add(enemy.id);
         this.cutDown(enemy, damage, 'heavy', 'sunder');
+        // #121: thrown up with the stone, and slow to stand.
+        if (enemy.alive) this.enemies.react(enemy, _dir.set(ux, 0, uz), 0.35, 7.5, 1.1);
       }
       s.done++;
     }
@@ -817,7 +828,7 @@ export class BladeArts extends ArcaneArts {
     const met = this.elements.cover.sweep(x, y, z, x + ux * length, y, z + uz * length, 0.3);
     const reach = met ? Math.max(1.6, met.t * length) : length;
     const path = [1.5, reach].map((d) => ({ x: x + ux * d, z: z + uz * d }));
-    this.world.damageDestructionPath(path, 0.75, this.pilgrim!.stats.spellPower * damage * 0.7, { heavy: true, color: 0xb59a78, cutDepth: 0.75, spare: this.footing() });
+    this.world.damageDestructionPath(path, 1.7, this.pilgrim!.stats.spellPower * damage * 0.7, { heavy: true, color: 0xb59a78, cutDepth: 1.3, spare: this.footing() });
   }
 
   // ---- Rallying Light -------------------------------------------------------------------------------

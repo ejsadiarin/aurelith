@@ -392,7 +392,7 @@ export class WaterArts extends StoneArts {
         this.elements.chill(enemy);
         prisonFreeze(m, enemy.pos.x, enemy.pos.y + half, enemy.pos.z, size);
         this.audio.cue('prison_freeze', { at: enemy.pos });
-      } else if (p.end || p.t >= k.hold) {
+      } else if (p.end || p.t >= k.hold * this.style.control) {
         this.openPrison(p, p.end ?? 'time', true);
         return true;
       } else {

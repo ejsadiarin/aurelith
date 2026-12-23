@@ -79,6 +79,10 @@ export class TwinArts extends SpearArts {
     if (this.tempo.drop() >= 3) this.showPlayerStatus('TEMPO LOST');
   }
 
+  protected tempoCount(): number {
+    return this.twin ? this.tempo.count : 0;
+  }
+
   private riseTempo(): void {
     if (!this.tempo.hit(this.elapsed)) return;
     const n = this.tempo.count;

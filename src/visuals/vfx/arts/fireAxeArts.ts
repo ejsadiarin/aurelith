@@ -96,15 +96,17 @@ export function faultFire(m: Matter, x: number, y: number, z: number, yaw: numbe
 
 /** The axe in the ground at the feet: a ring of earth heaved up, fire in the cracks between. */
 export function cinderSlam(m: Matter, kit: VfxKit, x: number, y: number, z: number, radius: number, ground: (x: number, z: number) => number): void {
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * TAU + rnd(-0.12, 0.12);
+  const n = Math.round(radius * 3.4);
+  const big = Math.sqrt(radius / 4.2);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + rnd(-0.12, 0.12);
     const sx = Math.cos(a);
     const sz = Math.sin(a);
     const r = radius * (i % 2 ? rnd(0.5, 0.62) : rnd(0.8, 0.95));
-    m.flakes.slab({ x: x + sx * r, z: z + sz * r, dx: sx, dz: sz, lean: rnd(0.55, 0.95), height: rnd(0.8, 1.5), width: rnd(0.55, 1), delay: r * 0.022, stand: rnd(1.5, 2.4), color: i % 3 ? ROCK : SCORCHED });
+    m.flakes.slab({ x: x + sx * r, z: z + sz * r, dx: sx, dz: sz, lean: rnd(0.55, 0.95), height: rnd(0.8, 1.6) * big, width: rnd(0.55, 1) * big, delay: r * 0.022, stand: rnd(1.5, 2.4), color: i % 3 ? ROCK : SCORCHED });
     const px = x + sx * radius * 0.72;
     const pz = z + sz * radius * 0.72;
-    m.volumes.spawn({ sheet: 'burst', x: px, y: ground(px, pz) + 0.4, z: pz, vx: sx * 4, vz: sz * 4, vy: rnd(1.5, 3.4), drag: 2.8, size: 0.7, grow: rnd(1.7, 2.4), life: rnd(0.6, 0.95), delay: radius * 0.015, snap: 1.9, from: 0.16, ramp: 'fire', smoke: 0x362a24 });
+    m.volumes.spawn({ sheet: 'burst', x: px, y: ground(px, pz) + 0.4, z: pz, vx: sx * 4, vz: sz * 4, vy: rnd(1.5, 3.4), drag: 2.8, size: 0.7 * big, grow: rnd(1.8, 2.6) * big, life: rnd(0.6, 0.95), delay: radius * 0.015, snap: 1.9, from: 0.16, ramp: 'fire', smoke: 0x362a24 });
     puff(m, x + sx * 1.4, y + 0.2, z + sz * 1.4, sx * rnd(7, 11), rnd(0.6, 2.2), sz * rnd(7, 11), 0.9, 1.6, 0.8, DUST);
   }
   // Cracks run out from the head.

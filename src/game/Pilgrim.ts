@@ -5,6 +5,7 @@ import {
   createItem,
   isArmouryItem,
   itemScore,
+  REPEATS,
   SPELLS,
   starterEquipment,
 } from './content';
@@ -768,9 +769,42 @@ export class Pilgrim {
   startCooldown(spell: SpellId, baseSeconds: number, extraReduction = 0): number {
     const reduction = clamp(this.stats.cooldownReduction + extraReduction, 0, 0.65);
     const seconds = baseSeconds * (1 - reduction);
+    const repeat = REPEATS[spell];
+    if (repeat) {
+      const run = this.repeats.get(spell) ?? { left: repeat.times, window: 0, seconds };
+      run.left--;
+      run.window = repeat.window;
+      run.seconds = seconds;
+      if (run.left > 0) {
+        this.repeats.set(spell, run);
+        this.cooldowns[spell] = repeat.gap;
+        return repeat.gap;
+      }
+      this.repeats.delete(spell);
+    }
     this.cooldowns[spell] = seconds;
     return seconds;
   }
+
+  /** #115: casts left of a skill that is in the middle of its run, 0 when it is not. */
+  repeatsLeft(spell: SpellId): number {
+    return this.repeats.get(spell)?.left ?? 0;
+  }
+
+  /** The run is broken: it rests from here on. */
+  endRepeats(spell: SpellId): void {
+    const run = this.repeats.get(spell);
+    if (!run) return;
+    this.repeats.delete(spell);
+    this.cooldowns[spell] = run.seconds;
+  }
+
+  /** What casting it now costs (focus, before other reductions). */
+  castCost(spell: SpellId, cost: number): number {
+    return this.repeats.has(spell) ? cost * (REPEATS[spell]?.cost ?? 1) : cost;
+  }
+
+  private readonly repeats = new Map<SpellId, { left: number; window: number; seconds: number }>();
 
   cooldownRatio(spell: SpellId, baseSeconds: number): number {
     if (baseSeconds <= 0) return 0;
@@ -780,6 +814,13 @@ export class Pilgrim {
   tick(dt: number, inCombat: boolean): void {
     for (const spell of Object.keys(this.cooldowns) as SpellId[]) {
       this.cooldowns[spell] = Math.max(0, this.cooldowns[spell] - dt);
+    }
+    for (const [spell, run] of this.repeats) {
+      run.window -= dt;
+      if (run.window > 0) continue;
+      // Left unused: it rests from here on.
+      this.repeats.delete(spell);
+      this.cooldowns[spell] = run.seconds;
     }
     this.invuln = Math.max(0, this.invuln - dt);
     if (this.shieldTimer > 0) {
@@ -815,6 +856,7 @@ export class Pilgrim {
     this.shieldTimer = 0;
     this.invuln = 1.6;
     for (const spell of Object.keys(this.cooldowns) as SpellId[]) this.cooldowns[spell] = 0;
+    this.repeats.clear();
   }
 
   private restore(raw: SaveData): void {

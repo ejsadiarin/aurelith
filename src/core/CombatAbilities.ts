@@ -1,3 +1,4 @@
+import { castingStyle, type CastingStyle } from '../game/builds';
 import { isGuardSkill } from '../combat/guards';
 import { CHARGE_THRESHOLD, flatRange, isChargeSpell, releasePoint, type ChargeSpell, type PathPoint } from '../game/aimShapes';
 import {
@@ -64,6 +65,8 @@ import { AIM_SHAPES, zoltraakBend } from '../game/aimShapes';
 /** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
 /** #107: an Ultimate's blow, in spell power. */
 const CLEAVE_DAMAGE = 9;
+/** #114: how many places along the stroke burst open at most. */
+const CLEAVE_BURSTS = 12;
 const CLEAVE_SEVER_MAX = 6;
 const CLEAVE_MAX_LENGTH = 120;
 /** #55: a screen-drawn Cleave needs this many pixels of stroke and reaches this far. */
@@ -932,9 +935,15 @@ export class CombatAbilities extends ElementalCombat {
     castSkyfall: (target) => this.castSkyfall(target),
   };
 
+  /** #120: what the weapon in hand does to a spell. */
+  protected get style(): CastingStyle {
+    return castingStyle(this.pilgrim?.family ?? 'staff');
+  }
+
   /** Focus a skill costs now. */
   protected costOf(spell: SpellId): number {
-    return SPELLS[spell].cost;
+    const cost = SPELLS[spell].cost;
+    return this.pilgrim?.castCost(spell, cost) ?? cost;
   }
 
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {
@@ -1021,7 +1030,7 @@ export class CombatAbilities extends ElementalCombat {
       const point = this.aimPoint.clone();
       const dist = distanceXZ(this.playerPos, point);
       // #96: the range is the true 3D distance.
-      const reach = flatRange(maxRange, this.playerPos.y - this.world.heightAt(point.x, point.z));
+      const reach = flatRange(maxRange * this.style.reach, this.playerPos.y - this.world.heightAt(point.x, point.z));
       if (dist > reach) {
         point.x = this.playerPos.x + ((point.x - this.playerPos.x) / dist) * reach;
         point.z = this.playerPos.z + ((point.z - this.playerPos.z) / dist) * reach;
@@ -1070,7 +1079,7 @@ export class CombatAbilities extends ElementalCombat {
 
   protected castStarfall(target: THREE.Vector3): void {
     if (!this.pilgrim) return;
-    const radius = 4.1;
+    const radius = 4.1 * this.style.area;
     const base = this.pilgrim.stats.spellPower * 2.05;
     this.spellFlourish(0xffcf7d, 1.15);
     this.vfx.targetRune(
@@ -1100,7 +1109,7 @@ export class CombatAbilities extends ElementalCombat {
 
   protected castNova(): void {
     if (!this.pilgrim) return;
-    const radius = 6.1 * this.pilgrim.stats.novaScale;
+    const radius = 6.1 * this.pilgrim.stats.novaScale * this.style.area;
     const damage = this.pilgrim.stats.spellPower * 1.35 * this.pilgrim.stats.novaScale;
     this.spellFlourish(0x8ef3e2, 1.25);
     this.castKind = 'nova';
@@ -1853,7 +1862,7 @@ export class CombatAbilities extends ElementalCombat {
       const path = points.map((point) => ({ x: point.x, z: point.z }));
           this.events.emit('cast', { id: 'cleave', source: 'player', point: points[points.length - 1].clone() });
           const damage = this.pilgrim.stats.spellPower * CLEAVE_DAMAGE;
-          const targets = this.enemiesAlongPath(points, 1.25);
+          const targets = this.enemiesAlongPath(points, 2);
           for (const enemy of targets) {
             const rolled = this.rollDamage(damage);
             this.applyHit(enemy, rolled.damage, rolled.crit, 'cleave', 'heavy');
@@ -1926,7 +1935,7 @@ export class CombatAbilities extends ElementalCombat {
       const damage = this.pilgrim.stats.spellPower * CLEAVE_DAMAGE;
       const points = landed.map((s) => new THREE.Vector3(s.x, s.y, s.z));
       const slain: Enemy[] = [];
-      for (const enemy of this.enemiesAlongPath(points, 1.25)) {
+      for (const enemy of this.enemiesAlongPath(points, 2)) {
         const rolled = this.rollDamage(damage);
         const killed = this.applyHit(enemy, rolled.damage, rolled.crit, 'cleave', 'heavy');
         enemy.slowFactor = Math.min(enemy.slowFactor, 0.72);
@@ -1947,7 +1956,7 @@ export class CombatAbilities extends ElementalCombat {
       this.scheduler.schedule(0.05, () => {
         let run: Array<{ x: number; z: number }> = [];
         const flush = (): void => {
-          if (run.length >= 2) this.world.damageDestructionPath(run, 0.5, damage * 0.25, { heavy: false, color: 0xf2a8d2, cutDepth: 0.5, spare: this.footing() });
+          if (run.length >= 2) this.world.damageDestructionPath(run, 1.5, damage * 0.6, { heavy: true, color: 0xf2a8d2, cutDepth: 1.8, spare: this.footing() });
           run = [];
         };
         for (const s of samples) {
@@ -1956,12 +1965,30 @@ export class CombatAbilities extends ElementalCombat {
         }
         flush();
       });
+      this.burstStroke(landed, damage);
       this.audio.cast('beam');
       this.audio.impact(true);
-      this.shake(0.3, 0.4);
-      this.combatKick(4.2);
+      this.shake(0.55, 0.6);
+      this.combatKick(6);
       this.fireHint('cleave-cut', 'The line remembers. Whatever it touched first shares the same cut.', 4800);
     });
+  }
+
+  /** #114: a breath after the cut, the line bursts open: rock, walls and ground break all along it. */
+  private burstStroke(landed: readonly StrokeSample[], damage: number): void {
+    const at: THREE.Vector3[] = [];
+    for (const s of landed) {
+      const p = new THREE.Vector3(s.x, s.y, s.z);
+      if (at.length < CLEAVE_BURSTS && at.every((q) => q.distanceTo(p) > 4.5)) at.push(p);
+    }
+    at.forEach((p, i) => this.scheduler.schedule(0.42 + i * 0.045, () => {
+      if (!this.pilgrim || this.mode !== 'playing') return;
+      const low = p.y - this.world.heightAt(p.x, p.z) < 2.5;
+      this.world.damageDestruction(p, 4.6, damage * 0.7, { heavy: true, color: 0xffe9c9, craterRadius: low ? 3.4 : 0, craterDepth: 1.8, spare: this.footing() });
+      this.world.breakRock(p, 4.6, this.footing());
+      this.vfx.matter.dustRing(p.x, p.y, p.z, 2.6, 0xb8a078, 9);
+      this.shake(0.3, 0.25);
+    }));
   }
 
   /**

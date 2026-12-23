@@ -107,6 +107,16 @@ export const SLOT_CATEGORY = {
   stormlance: 'skill',
   zoltrain: 'skill',
   zolrain: 'skill',
+  // #113.
+  silence: 'skill',
+  stormpoints: 'skill',
+  swallow: 'skill',
+  wake: 'skill',
+  hallow: 'skill',
+  verdict: 'skill',
+  elsewhere: 'skill',
+  lodestone: 'skill',
+  recoil: 'skill',
 } as const satisfies Record<SpellId, SlotCategory>;
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -200,6 +210,16 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   stormlance: 'attack',
   zoltrain: 'attack',
   zolrain: 'attack',
+  // #113.
+  silence: 'attack',
+  stormpoints: 'attack',
+  swallow: 'attack',
+  wake: 'attack',
+  hallow: 'defence',
+  verdict: 'attack',
+  elsewhere: 'movement',
+  lodestone: 'attack',
+  recoil: 'attack',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
@@ -335,14 +355,14 @@ function bar(skills: SkillArt[], buffs: BuffArt[]): readonly LoadoutSlot[] {
 }
 
 const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
-  katana: bar(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'hundredfold', 'parry', 'petal'], ['corona']),
-  longsword: bar(['shieldrush', 'oath', 'sunder', 'stonebreaker', 'moonfang', 'parry', 'tower'], ['rally', 'emberbrand', 'corona']),
-  twinblades: bar(['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']),
+  katana: bar(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence', 'parry', 'petal'], ['corona']),
+  longsword: bar(['shieldrush', 'oath', 'sunder', 'hallow', 'verdict', 'parry', 'tower'], ['rally', 'emberbrand', 'corona']),
+  twinblades: bar(['swallow', 'windshear', 'wake', 'hundredfold', 'thunderstep', 'parry', 'crescendo'], ['corona', 'emberbrand']),
   greataxe: bar(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc', 'parry', 'unbowed'], ['noon', 'corona']),
-  spear: bar(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7'], ['corona']),
+  spear: bar(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', 'parry', 'heron'], ['corona']),
   staff: bar(['starfall', 'zoltraak', 'cannon', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']),
   wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'mirror'], ['ward', 'mend']),
-  runehands: bar(['rasengan', 'nova', 'gravity', 'bastion', 'mirror', 'thunder', 'chains'], ['ward', 'mend']),
+  runehands: bar(['lodestone', 'recoil', 'elsewhere', 'chains', 'rasengan', 'mirror', 'cloister'], ['ward', 'mend']),
   bow: bar([], []),
 };
 
@@ -356,20 +376,20 @@ const FAMILY_ULTIMATE: Record<WeaponFamily, UltimateId> = {
  * guards were skills (#97), before the Stone set and the other blades' skills (#101). A bar still exactly one of these takes today's.
  */
 const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (string | null)[]>>> = {
-  katana: [was(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']), 
+  katana: [was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'hundredfold', 'parry', 'petal'], ['corona']), was(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']), 
     was(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
     was(['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold'], ['breath', 'corona']),
   ],
-  longsword: [was(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang', 'parry', 'tower'], ['rally', 'breath', 'corona']), 
+  longsword: [was(['shieldrush', 'oath', 'sunder', 'stonebreaker', 'moonfang', 'parry', 'tower'], ['rally', 'emberbrand', 'corona']), was(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang', 'parry', 'tower'], ['rally', 'breath', 'corona']), 
     was(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
     was(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang'], ['rally', 'breath', 'corona']),
   ],
-  twinblades: [was(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang'], ['corona']), was(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona'])],
+  twinblades: [was(['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang'], ['corona']), was(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona'])],
   greataxe: [was(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut'], ['corona', 'noon']), was(['cleave', 'moonfang'], ['corona']), was(['cleave', 'moonfang', 'parry'], ['corona']), was(['faultline', 'cleave', 'moonfang', 'parry'], ['corona'])],
-  spear: [was(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']), was(['moonfang', 'cleave'], ['breath', 'corona']), was(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
+  spear: [was(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7'], ['corona']), was(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']), was(['moonfang', 'cleave'], ['breath', 'corona']), was(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
   staff: [was(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']), was(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend'])],
   wand: [was(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'legion'], ['ward', 'mend'])],
-  runehands: [was(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend'])],
+  runehands: [was(['rasengan', 'nova', 'gravity', 'bastion', 'mirror', 'thunder', 'chains'], ['ward', 'mend']), was(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend'])],
 };
 
 /**

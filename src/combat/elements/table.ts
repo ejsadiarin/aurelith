@@ -117,6 +117,16 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   galedraw: attack('gale', 1, 4, 0.9),
   skyclap: attack('storm', 1, 5, 1),
   stormlance: attack('storm', 1, 4, 1),
+  // #113. Silence is shock on each of them; the swallows are only steel.
+  silence: attack('storm', 1, 5, 1),
+  stormpoints: attack('storm', 0.22, 0.6, 0),
+  swallow: attack('aether', 0, 2),
+  wake: attack('aether', 0, 2),
+  hallow: attack('aether', 0, 3),
+  verdict: attack('aether', 0, 5),
+  elsewhere: attack('void', 0, 0),
+  lodestone: attack('void', 0.3, 4, 0.4),
+  recoil: attack('void', 0.6, 7, 0.6),
   // #112.
   zoltrain: attack('void', 0.3, 1.2, 0),
   zolrain: attack('void', 0.4, 2, 0.6),

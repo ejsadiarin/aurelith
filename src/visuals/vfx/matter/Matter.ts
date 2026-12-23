@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { matterUniforms } from './MatterPass';
 import { Crystals } from './Crystals';
+import { Dragon } from './Dragon';
 import { Edges } from './Edges';
 import { Flakes } from './Flakes';
 import { Volumes, type RampId, type VolumeParticle, type VolumeSpawn } from './Volumes';
@@ -39,6 +40,8 @@ export class Matter {
   readonly volumes = new Volumes();
   readonly crystals = new Crystals();
   readonly water = new Water();
+  /** #116: Constant Flux. */
+  readonly dragon = new Dragon();
   /** Air blades, and void / gale orbs. */
   readonly edges = new Edges();
   /** Petals, reed leaves, broken stone (#83). */
@@ -64,7 +67,7 @@ export class Matter {
   private groups = 0;
 
   constructor() {
-    this.group.add(this.crystals.mesh, this.water.group, this.flakes.group, this.volumes.mesh, this.edges.group, this.steel.group);
+    this.group.add(this.crystals.mesh, this.water.group, this.dragon.mesh, this.flakes.group, this.volumes.mesh, this.edges.group, this.steel.group);
     this.lights.name = 'skill-lights';
     for (let i = 0; i < LIGHTS; i++) {
       // Always present at zero: adding a light later would recompile every material.
@@ -87,12 +90,12 @@ export class Matter {
   }
 
   get active(): number {
-    return this.volumes.active + this.crystals.active + this.water.active + this.edges.active + this.flakes.active + this.steel.active;
+    return this.volumes.active + this.crystals.active + this.water.active + this.dragon.active + this.edges.active + this.flakes.active + this.steel.active;
   }
 
   /** Everything ever spawned (harness). */
   get spawned(): number {
-    return this.volumes.spawned + this.crystals.spawned + this.water.spawned + this.edges.spawned + this.flakes.spawned + this.steel.spawned;
+    return this.volumes.spawned + this.crystals.spawned + this.water.spawned + this.dragon.spawned + this.edges.spawned + this.flakes.spawned + this.steel.spawned;
   }
 
   update(dt: number, elapsed: number, eye: THREE.Vector3): void {
@@ -100,6 +103,7 @@ export class Matter {
     this.tick?.(dt);
     this.crystals.update(dt);
     this.water.update(dt);
+    this.dragon.update(dt);
     this.edges.update(dt);
     this.flakes.update(dt);
     this.steel.update(dt);
@@ -345,6 +349,7 @@ export class Matter {
     this.volumes.clear();
     this.crystals.clear();
     this.water.clear();
+    this.dragon.clear();
     this.edges.clear();
     this.flakes.clear();
     this.steel.clear();
@@ -360,6 +365,7 @@ export class Matter {
     _pts[1].copy(at).y += 1;
     this.water.stream(_pts, 2, { radius: 0.05, duration: 0.05 });
     this.water.spray(at.x, at.y, at.z, 1, { speed: 0.1 });
+    this.dragon.fly(_pts, 2, 0.05, 0.05);
     this.edges.blade({ x: at.x, y: at.y, z: at.z, yaw: 0, size: 0.1, life: 0.05, color: 0xffffff });
     // Alive until `endRehearsal` clears them: the compile spans several frames.
     for (const kind of ['petal', 'reed', 'stone'] as const) this.flakes.spawn({ kind, x: at.x, y: at.y, z: at.z, size: 0.05, life: 30, color: 0xffffff });
@@ -374,6 +380,7 @@ export class Matter {
     this.volumes.dispose();
     this.crystals.dispose();
     this.water.dispose();
+    this.dragon.dispose();
     this.edges.dispose();
     this.flakes.dispose();
     this.steel.dispose();

@@ -61,7 +61,8 @@ interface Drop {
   rain: boolean;
 }
 
-const SURFACE = /* glsl */ `
+/** How water looks: the scene bent through it, sun, foam. Shared with the dragon (#116). */
+export const WATER_SURFACE = /* glsl */ `
   uniform sampler2D uNoise;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
@@ -141,7 +142,7 @@ const STREAM_FRAG = /* glsl */ `
   varying vec2 vUv;
   varying float vBody;
   varying float vViewZ;
-  ${SURFACE}
+  ${WATER_SURFACE}
   #include <fog_pars_fragment>
   void main() {
     float gap = sceneGap(vViewZ);
@@ -202,7 +203,7 @@ const DROP_FRAG = /* glsl */ `
   varying vec3 vWorld;
   varying float vViewZ;
   varying float vFoam;
-  ${SURFACE}
+  ${WATER_SURFACE}
   #include <fog_pars_fragment>
   void main() {
     float r = dot(vP, vP);
@@ -279,7 +280,7 @@ const WAVE_FRAG = /* glsl */ `
   varying float vBody;
   varying float vViewZ;
   varying float vKeep;
-  ${SURFACE}
+  ${WATER_SURFACE}
   #include <fog_pars_fragment>
   void main() {
     float gap = sceneGap(vViewZ);
@@ -399,7 +400,7 @@ const BALL_FRAG = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vD;
   varying float vViewZ;
-  ${SURFACE}
+  ${WATER_SURFACE}
   #include <fog_pars_fragment>
   void main() {
     float gap = sceneGap(vViewZ);

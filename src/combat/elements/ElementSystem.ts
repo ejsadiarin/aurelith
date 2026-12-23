@@ -701,9 +701,15 @@ export class ElementSystem {
 
   /* Blows --------------------------------------------------------------- */
 
+  /** #120: how long what the hero lays on them lasts (×). */
+  grip = 1;
+  private readonly held: ElementTraits = { ...NORMAL };
+
   private traits(enemy: Enemy): ElementTraits {
-    if (enemy.isBoss || enemy.kind === 'warden') return BOSS;
-    return enemy.kind === 'golem' || enemy.elite || enemy.dummy?.type === 'colossus' ? STURDY : NORMAL;
+    const kind = enemy.isBoss || enemy.kind === 'warden' ? BOSS : enemy.kind === 'golem' || enemy.elite || enemy.dummy?.type === 'colossus' ? STURDY : NORMAL;
+    if (this.grip === 1) return kind;
+    // #120: the wand's holds last.
+    return Object.assign(this.held, kind, { hold: kind.hold * this.grip });
   }
 
   /**

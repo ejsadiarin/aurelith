@@ -1178,6 +1178,9 @@ export class UI {
         slot.dataset.need = need;
         slot.title = need ? `${meta.name} — ${need}` : meta.name;
       }
+      // #115: casts left in a run of them.
+      const left = String(pilgrim.repeatsLeft(spellId) || '');
+      if ((slot.dataset.left ?? '') !== left) slot.dataset.left = left;
       slot.classList.remove('no-mana');
       const cd = this.slotCds.get(spellId);
       if (!unlocked) {
@@ -1214,12 +1217,12 @@ export class UI {
           cd.dataset.cd = '';
         }
         slot.classList.remove('cooling');
-        if (meta.cost > 0 && pilgrim.mana < meta.cost) slot.classList.add('no-mana');
+        if (meta.cost > 0 && pilgrim.mana < pilgrim.castCost(spellId, meta.cost)) slot.classList.add('no-mana');
       }
 
       const ready =
         pilgrim.cooldowns[spellId] <= 0.02 &&
-        (meta.cost === 0 || pilgrim.mana >= meta.cost);
+        (meta.cost === 0 || pilgrim.mana >= pilgrim.castCost(spellId, meta.cost));
       const wasReady = this.spellReady.get(spellId);
       if (wasReady === false && ready) {
         slot.classList.remove('ready-pulse');

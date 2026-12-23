@@ -1,6 +1,6 @@
 /**
  * Anime Arts II check (#26), production preview, GPU, Training Grounds (real keys + fixed steps):
- *  - cutin: Resonance fills from damage; T (X before #57) at full casts the Ultimate; the
+ *  - cast: Resonance fills from damage; T (X before #57) at full casts the Ultimate; the
  *    cut-in shows the hero portrait, stops world time (a walking Runner holds
  *    still), cannot be skipped the first time, can the second; reduceFlashing
  *    marks it reduced
@@ -14,7 +14,7 @@
  *  - clash: a Warden's eclipse beam meets the Solar Cannon; mashing wins (clip)
  *  - balance: damage per focus of Chains / Gravity vs the median of the old arts
  *
- *   npm run ultimate:check   (ULT_ONLY=cutin,sanctum,requiem,chains,legion,gravity,clash,balance; ULT_SHOTS=0)
+ *   npm run ultimate:check   (ULT_ONLY=cast,sanctum,requiem,chains,legion,gravity,clash,balance; ULT_SHOTS=0)
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -41,7 +41,6 @@ interface UltState {
   resonance: number;
   full: boolean;
   ultimate: string;
-  cutIn: { active: boolean; skippable: boolean; progress: number; lastEnd: string | null };
   sanctum: { t: number; trapped: number; grade: string } | null;
   requiem: { t: number; landed: number; detonated: number; hits: number; slices: number } | null;
   clash: { d: number; length: number; ratio: number; presses: number } | null;
@@ -126,9 +125,14 @@ async function main(): Promise<void> {
     await waitForPlaying(page, { timeout: 180_000 });
 
     /* ---- 1. Resonance + cut-in -------------------------------------------- */
-    if (want('cutin')) {
+    if (want('cast')) {
       const P = await enter(false);
-      await debug(page, `(__a.ultimate.set('sanctum'), __a.ultimate.resetSeen(), __a.training.spawn('sentinel', ${P.x}, ${P.z - 8}))`);
+      await debug(page, `(__a.ultimate.set('sanctum'), __a.training.spawn('sentinel', ${P.x}, ${P.z - 8}))`);
+      await step(4);
+      // Without cooldowns the gauge is always full: rules on, and spent once.
+      await debug(page, "(__a.training.toggle('noCooldowns', false), __a.ultimate.fill(), __a.ultimate.cast())");
+      await step(120, false);
+      await debug(page, `(__a.training.reset(), __a.training.clear(), __a.training.spawn('sentinel', ${P.x}, ${P.z - 8}))`);
       await step(4);
       const r0 = (await ult()).resonance;
       for (let i = 0; i < 6; i++) {
@@ -146,8 +150,8 @@ async function main(): Promise<void> {
       // Not full: T refuses.
       await page.keyboard.press('KeyT');
       await step(2);
-      if (!(await ult()).cutIn.active) ok('T (#57; X before) below full Resonance does nothing');
-      else fail('cut-in played without full Resonance');
+      if (!(await ult()).sanctum) ok('T (#57; X before) below full Resonance does nothing');
+      else fail('it went off without full Resonance');
 
       await debug(page, `(__a.training.clear(), __a.training.spawn('runner', ${P.x + 4}, ${P.z - 12}))`);
       await debug(page, "__a.training.toggle('freezeDummies', false)");
@@ -157,57 +161,25 @@ async function main(): Promise<void> {
       const resonant = await page.$eval('.portrait-frame', (el) => el.classList.contains('is-resonant'));
       if (resonant) ok('full gauge: the portrait glows and shows the T badge');
       else fail('portrait not marked resonant');
-      const before = (await debug<{ enemies: Array<{ pos: V }> }>(page, '__a.state()')).enemies[0]?.pos;
+      // #114: at once, with the world running and the camera where the player has it.
+      type Seen = { enemies: Array<{ pos: V }>; camera?: V };
+      const eye = (): Promise<V> => debug<V>(page, '(([x, y, z]) => ({ x, y, z }))(__a.cameraState().position)');
+      const before = (await debug<Seen>(page, '__a.state()')).enemies[0]?.pos;
+      const eye0 = await eye();
       await page.keyboard.press('KeyT');
-      await step(6);
-      let s = await ult();
-      const img = await page.$eval('.cutin-portrait', (el) => (el as HTMLImageElement).src).catch(() => '');
-      const heroImg = await page.$eval('#hud-portrait-image', (el) => (el as HTMLImageElement).src);
-      if (s.cutIn.active && img && img === heroImg) ok(`X casts the Ultimate: cut-in with the hero portrait (${img.split('/').pop()})`);
-      else fail(`cut-in active ${s.cutIn.active}, portrait ${img} vs ${heroImg}`);
-      await step(8);
-      await shot('cutin');
-      const during = (await debug<{ enemies: Array<{ pos: V }> }>(page, '__a.state()')).enemies[0]?.pos;
-      await step(10);
-      const later = (await debug<{ enemies: Array<{ pos: V }> }>(page, '__a.state()')).enemies[0]?.pos;
-      if (during && later && Math.hypot(during.x - later.x, during.z - later.z) < 0.01) ok('world time stops during the cut-in (the Runner holds still)');
-      else fail(`Runner moved during the cut-in ${JSON.stringify(during)} → ${JSON.stringify(later)} (before ${JSON.stringify(before)})`);
-      await page.keyboard.press('KeyQ');
-      await step(2);
-      s = await ult();
-      if (s.cutIn.active) ok('first view cannot be skipped');
-      else fail('first view was skipped');
-      for (let i = 0; i < 90 && (await ult()).cutIn.active; i++) await step(3);
-      s = await ult();
-      if (!s.cutIn.active && s.cutIn.lastEnd === 'done') ok('the cut-in ends on its own (≤ 1.2 s) and the cast resumes');
-      else fail(`cut-in end ${JSON.stringify(s.cutIn)}`);
-      await step(30);
-      if ((await ult()).sanctum) ok('the Sanctum opens after the cut-in');
-      else fail('no Sanctum after the cut-in');
-      await debug(page, '__a.training.reset()');
-      await step(10);
-      // Second view: skippable.
-      await debug(page, '__a.ultimate.fill()');
-      await page.keyboard.press('KeyT');
-      await step(6);
-      await page.keyboard.press('KeyQ');
-      await step(2);
-      s = await ult();
-      if (!s.cutIn.active && s.cutIn.lastEnd === 'skipped') ok('second view: any key skips the cut-in');
-      else fail(`skip failed ${JSON.stringify(s.cutIn)}`);
-      await debug(page, '__a.training.reset()');
-      await debug(page, "__a.settings.set('accessibility.reduceFlashing', true)");
-      await step(4);
-      await debug(page, '__a.ultimate.fill()');
-      await page.keyboard.press('KeyT');
-      await step(4);
-      const reduced = await page.$eval('.cutin', (el) => el.classList.contains('is-reduced'));
-      if (reduced) ok('reduceFlashing: the cut-in plays reduced (no flash, dim speed lines)');
-      else fail('reduceFlashing not applied to the cut-in');
-      await shot('cutin-reduced');
-      await debug(page, "__a.settings.set('accessibility.reduceFlashing', false)");
-      await page.keyboard.press('KeyQ');
-      await step(4);
+      let far = 0;
+      for (let i = 0; i < 20; i++) {
+        await step(3);
+        const e = await eye();
+        far = Math.max(far, Math.hypot(e.x - eye0.x, e.y - eye0.y, e.z - eye0.z));
+      }
+      const after = (await debug<Seen>(page, '__a.state()')).enemies[0]?.pos;
+      if ((await ult()).sanctum) ok('T casts the Ultimate at once');
+      else fail('no Sanctum a second after T');
+      if (far < 1.5) ok(`the camera stays the player's (${far.toFixed(2)} m of shake)`);
+      else fail(`the camera moved ${far.toFixed(2)} m on the cast`);
+      if (before && after && Math.hypot(before.x - after.x, before.z - after.z) > 0.05) ok('the world keeps moving (the Runner runs on)');
+      else fail('the Runner stood still');
       await debug(page, '__a.training.reset()');
     }
 
@@ -218,8 +190,7 @@ async function main(): Promise<void> {
       const runner = await debug<number>(page, `__a.training.spawn('runner', ${P.x + 3}, ${P.z - 9})[0]`);
       await debug(page, `__a.training.spawn('sentinel', ${P.x - 5}, ${P.z - 14})`);
       await step(10);
-      await debug(page, '(__a.ultimate.fill(), __a.ultimate.skip(), __a.ultimate.cast())');
-      for (let i = 0; i < 60 && (await ult()).cutIn.active; i++) await debug(page, '__a.ultimate.skip()').then(() => step(2));
+      await debug(page, '(__a.ultimate.fill(), __a.ultimate.cast())');
       await debug(page, `__a.camera({ x: ${P.x + 26}, y: 20, z: ${P.z + 26} }, { x: ${P.x}, y: 2, z: ${P.z - 6} })`);
       await clip('sanctum', 60, 3);
       let s = await ult();
@@ -264,7 +235,6 @@ async function main(): Promise<void> {
       await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 15})`);
       await step(10);
       await debug(page, '(__a.ultimate.fill(), __a.ultimate.cast())');
-      for (let i = 0; i < 60 && (await ult()).cutIn.active; i++) await debug(page, '__a.ultimate.skip()').then(() => step(2));
       await debug(page, `__a.camera({ x: ${P.x + 22}, y: 16, z: ${P.z + 4} }, { x: ${P.x}, y: 2, z: ${P.z - 15} })`);
       let max = 0;
       let det = 0;

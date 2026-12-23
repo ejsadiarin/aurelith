@@ -95,6 +95,25 @@ export const TEMPEST = {
   },
 } as const;
 
+/** #120: the same numbers in hands that cast wider. */
+export type Tempest = { readonly [K in keyof typeof TEMPEST]: { readonly [P in keyof (typeof TEMPEST)[K]]: number } };
+const WIDER = new Map<number, Tempest>([[1, TEMPEST]]);
+export function tempestFor(area: number): Tempest {
+  let t = WIDER.get(area);
+  if (!t) {
+    const { chainbolt, stormcloud, cyclone, updraft, wildfire } = TEMPEST;
+    t = {
+      chainbolt,
+      stormcloud: { ...stormcloud, radius: stormcloud.radius * area, blast: stormcloud.blast * area, damage: stormcloud.damage * 1.1 },
+      cyclone: { ...cyclone, core: cyclone.core * area, pull: cyclone.pull * area, height: cyclone.height * area, damage: cyclone.damage * 1.1 },
+      updraft: { ...updraft, radius: updraft.radius * area },
+      wildfire: { ...wildfire, radius: wildfire.radius * area, most: wildfire.most * area * area },
+    };
+    WIDER.set(area, t);
+  }
+  return t;
+}
+
 /* ---- lightning ------------------------------------------------------------ */
 
 export interface ChainTarget {
@@ -227,6 +246,7 @@ export class Wildfire {
     z: number,
     radius: number,
     private readonly random: () => number,
+    private readonly most: number = TEMPEST.wildfire.most,
   ) {
     const r = Math.ceil(radius);
     const cx = Math.floor(x);
@@ -242,7 +262,7 @@ export class Wildfire {
   }
 
   get done(): boolean {
-    return this.embers.length === 0 || this.t >= TEMPEST.wildfire.life || this.burned.size >= TEMPEST.wildfire.most;
+    return this.embers.length === 0 || this.t >= TEMPEST.wildfire.life || this.burned.size >= this.most;
   }
 
   /** The way it is driven, 0–1 strong. */

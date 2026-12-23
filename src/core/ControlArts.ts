@@ -232,18 +232,18 @@ export class ControlArts extends AnimeArts {
     if (!pilgrim) return;
     this.performAbility('chains', () => {
       if (this.pickChainTargets(point, false) === 0) return;
-      this.chainTimer = CONTROL.chains.hold;
+      this.chainTimer = CONTROL.chains.hold * this.style.control;
       const kit = this.vfx.kit;
       const damage = pilgrim.stats.spellPower * CONTROL.chains.bindSP;
       for (const b of this.bound) {
         const x = b.enemy ? b.enemy.pos.x : b.hx;
         const z = b.enemy ? b.enemy.pos.z : b.hz;
         const y = this.world.heightAt(x, z) + 0.06;
-        kit.spawn('sigil', { x, y, z, from: 2.6, to: 3.1, duration: CONTROL.chains.hold, erode: 0.3, spin: 0.6, ...GOLD, intensity: 2 });
+        kit.spawn('sigil', { x, y, z, from: 2.6, to: 3.1, duration: CONTROL.chains.hold * this.style.control, erode: 0.3, spin: 0.6, ...GOLD, intensity: 2 });
         kit.spawn('ring', { x, y: y + 0.05, z, from: 0.5, to: 3.4, duration: 0.5, erode: 0.3, ...GOLD, intensity: 2.2 });
         for (const line of b.lines) kit.spawn('crack', { x: line.ax, y: line.ay + 0.04, z: line.az, yaw: rand() * Math.PI * 2, from: 1.2, to: 1.6, duration: 2.2, erode: 0.2, ...GOLD, intensity: 2 });
         if (b.enemy) {
-          this.enemies.freeze(b.enemy, CONTROL.chains.hold);
+          this.enemies.freeze(b.enemy, CONTROL.chains.hold * this.style.control);
           const rolled = this.rollDamage(damage);
           this.applyHit(b.enemy, rolled.damage, rolled.crit, 'chains', 'medium');
         } else if (b.body) {

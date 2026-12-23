@@ -133,7 +133,7 @@ describe('registered like any other skill', () => {
     }
   });
 
-  it('magic, blades, or both; on no default bar but Galewheel on the twin longswords’', () => {
+  it('magic, blades, or both; on no default bar but the Cloister on the bare hands’', () => {
     expect(requirementLabel('rime')).toBe('Blade');
     for (const family of WEAPON_FAMILIES) {
       const blade = weaponAllows('parry', family);
@@ -141,7 +141,7 @@ describe('registered like any other skill', () => {
       expect(weaponAllows('galewheel', family), family).toBe(family !== 'bow');
       const bar = defaultLoadout(family);
       expect(bar).toHaveLength(SKILL_SLOTS + BUFF_SLOTS);
-      for (const id of WARD_SKILLS) expect(bar.includes(id), `${family} ${id}`).toBe(family === 'twinblades' && id === 'galewheel');
+      for (const id of WARD_SKILLS) expect(bar.includes(id), `${family} ${id}`).toBe(family === 'runehands' && id === 'cloister');
     }
   });
 });

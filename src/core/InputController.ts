@@ -129,7 +129,7 @@ export class InputController extends SkillShots {
 
   /** #63: the action bound to a pointer button, if any, in play. */
   private pressMouseAction(event: PointerEvent): void {
-    if (this.mode !== 'playing' || this.ui.hasOpenPanel() || this.cutIn?.active) return;
+    if (this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
     const action = this.bindings.action(mouseCode(event.button), event);
     if (action === undefined) return;
     this.ui.wakeHud();
@@ -210,11 +210,6 @@ export class InputController extends SkillShots {
       if (this.mode === 'victory') {
         return;
       }
-      // #26: world time is stopped for a cut-in; a key skips it once seen.
-      if (this.cutIn?.active) {
-        this.cutIn.skip();
-        return;
-      }
 
       this.pressAction(action, event.code, event);
     };
@@ -257,10 +252,6 @@ export class InputController extends SkillShots {
       this.ui.wakeHud();
       if (this.mode === 'title' || this.mode === 'dead' || this.mode === 'victory') return;
       if (this.ui.hasOpenPanel()) return;
-      if (this.cutIn?.active) {
-        this.cutIn.skip();
-        return;
-      }
       if (event.button === 2 && this.aiming) {
         // Right-click cancels a skill-shot aim instead of orbiting (#31).
         this.cancelAim();

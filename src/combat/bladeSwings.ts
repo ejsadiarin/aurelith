@@ -773,6 +773,18 @@ const BASE = {
 /** Everything from `from` seconds on, `by` seconds later. */
 const later = <T extends { t: number }>(keys: readonly T[], from: number, by: number): T[] => keys.map((k) => (k.t >= from ? { ...k, t: +(k.t + by).toFixed(3) } : k));
 
+/** The same, played `k` times as long. */
+const hurry = <T extends { t: number }>(keys: readonly T[], k: number): T[] => keys.map((key) => ({ ...key, t: +(key.t * k).toFixed(3) }));
+
+/** The last pose held until `t`. */
+const until = <T extends { t: number }>(keys: readonly T[], t: number): T[] => keys.map((key, i) => (i === keys.length - 1 ? { ...key, t } : key));
+
+/** A whole skill played so that its blow comes at `release`. */
+const hasten = (spec: SwingSpec, release: number): SwingSpec => {
+  const k = release / spec.release;
+  return { ...spec, release, active: +(spec.active * k).toFixed(3), keys: hurry(spec.keys, k), ...(spec.body ? { body: hurry(spec.body, k) } : {}), ...(spec.sheathed ? { sheathed: spec.sheathed * k } : {}) };
+};
+
 /** The butt of the axe in the ground between the feet, both hands on it: nothing moves this one. */
 const PLANTED = { r: [-0.05, -0.1, 0.34], d: [0.02, 0.99, 0.04], along: -0.2 } as const;
 
@@ -881,7 +893,24 @@ const FIRE_AND_STORM = {
   // Falling Petal's leap, longer in the air; it comes down as something else.
   skyclap: { ...BASE.petal, id: 'skyclap', release: 0.74, keys: later(BASE.petal.keys, 0.42, 0.08) },
   // Undertow's drive, the whole length behind one step.
-  stormlance: { ...BASE.undertow, id: 'stormlance' },
+  stormlance: { ...hasten(BASE.undertow, 0.2), id: 'stormlance' },
+  // #117: the spear is quick.
+  undertow: hasten(BASE.undertow, 0.2),
+  icicle: hasten(BASE.icicle, 0.2),
+  skybolt: hasten(BASE.skybolt, 0.26),
+  heron: hasten(BASE.heron, 0.72),
+  // #113. Hand to the hilt, low, and held there while the lightning carries it from one to the next.
+  silence: { ...BASE.flashcut, id: 'silence', release: 0.17, sheathed: 0.16, keys: until(hurry(BASE.flashcut.keys, 0.66), 1.25) },
+  // Two thrusts, a high one and a low one, over and over.
+  points_a: { ...BASE.undertow, id: 'points_a', release: 0.07, active: 0.06, keys: until(hurry(BASE.undertow.keys, 0.25), 0.36), body: until(hurry(BASE.undertow.body, 0.25), 0.36) },
+  points_b: { ...BASE.undertow, id: 'points_b', release: 0.07, active: 0.06, keys: until(hurry(BASE.undertow.keys, 0.25), 0.36).map((k) => ({ ...k, r: [k.r[0] + 0.07, k.r[1] + 0.16, k.r[2]] as const })), body: until(hurry(BASE.undertow.body, 0.25), 0.36) },
+  stormpoints: { ...BASE.undertow, id: 'stormpoints', release: 0.22, keys: hurry(BASE.undertow.keys, 0.78), body: hurry(BASE.undertow.body, 0.78) },
+  swallow: { ...BASE.thunderstep, id: 'swallow', release: 0.06, active: 0.12, trail: 'both', keys: hurry(BASE.thunderstep.keys, 0.42), body: hurry(BASE.thunderstep.body, 0.42) },
+  wake: { ...BASE.thunderstep, id: 'wake', release: 0.26, active: 0.16, trail: 'both', keys: hurry(BASE.thunderstep.keys, 1.3), body: hurry(BASE.thunderstep.body, 1.3) },
+  // Up with both hands, and straight down into the ground.
+  hallow: { ...BASE.sunder, id: 'hallow' },
+  sunder: hasten(BASE.sunder, 0.42),
+  verdict: { ...BASE.rally, id: 'verdict' },
 } satisfies Record<string, SwingSpec>;
 
 export const BLADE_SWINGS = { ...BASE, ...FIRE_AND_STORM };

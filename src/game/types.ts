@@ -101,7 +101,17 @@ export type SpellId =
   | 'stormlance'
   // #112: Zoltraak's kin.
   | 'zoltrain'
-  | 'zolrain';
+  | 'zolrain'
+  // #113: the second pass.
+  | 'silence'
+  | 'stormpoints'
+  | 'swallow'
+  | 'wake'
+  | 'hallow'
+  | 'verdict'
+  | 'elsewhere'
+  | 'lodestone'
+  | 'recoil';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

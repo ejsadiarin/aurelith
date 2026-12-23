@@ -517,19 +517,20 @@ const stroke = (t: number, from: [number, number, number], to: [number, number, 
 };
 const before = '__a.teleport(0, 10); __a.arts.face(Math.PI); await __a.step(60, { render: false })';
 REELS.ultimates = [
-  { id: 'ult-sun', caption: 'Rising Sun (greataxe) · T, then click where it goes', setup: ultimate('risingsun', greataxe, dummies([0, 12], [2.4, 11], [-2.4, 13])), beats: keyThen(0.4, 'KeyT', 'T', 0, 12), seconds: 8 },
-  { id: 'ult-cleave', caption: 'Cleave (katana) · T, then draw the cut across the great wall', setup: ultimate('cleave', katana, before), beats: [...keyThen(0.4, 'KeyT', 'T', -4, -10).slice(0, 1), ...stroke(1, [-13, 7, -31], [13, 11, -31])], seconds: 6.5 },
-  { id: 'ult-purple', caption: 'Hollow Purple (magic) · straight through the great wall', setup: ultimate('purple', staffIn, before), beats: keyThen(0.4, 'KeyT', 'T', 0, -31, 7), seconds: 6.5 },
-  { id: 'ult-dawn', caption: 'Dawnbringer (magic) · a slow sun into the great wall', setup: ultimate('dawnbringer', staffIn, before), beats: keyThen(0.4, 'KeyT', 'T', 0, -31, 7), seconds: 11 },
+  { id: 'ult-sun', caption: 'Rising Sun (greataxe) · T, then click where it goes', setup: ultimate('risingsun', greataxe, dummies([0, 12], [2.4, 11], [-2.4, 13])), beats: keyThen(0.4, 'KeyT', 'T', 0, 12), seconds: 6.5 },
+  { id: 'ult-cleave', caption: 'Cleave (katana) · T, then draw the cut across the great wall', setup: ultimate('cleave', katana, before), beats: [...keyThen(0.4, 'KeyT', 'T', -4, -10).slice(0, 1), ...stroke(1, [-13, 7, -31], [13, 11, -31])], seconds: 5 },
+  { id: 'ult-purple', caption: 'Hollow Purple (magic) · straight through the great wall', setup: ultimate('purple', staffIn, before), beats: keyThen(0.4, 'KeyT', 'T', 0, -31, 7), seconds: 5 },
+  { id: 'ult-dawn', caption: 'Dawnbringer (magic) · a slow sun into the great wall', setup: ultimate('dawnbringer', staffIn, before), beats: keyThen(0.4, 'KeyT', 'T', 0, -31, 7), seconds: 9.5 },
 ];
 REELS.fireaxe = [
-  { id: 'sunrend', caption: 'Sunrend · a heavy cut that sets the ground alight', setup: `${calm}; ${greataxe}; ${strikers([0, 22], [2.4, 21])}`, beats: [[0.4, famCast('sunrend', 20)]], seconds: 3.2, cam: nearer },
+  { id: 'sunrend', caption: 'Sunrend · a fan of fire now, the same 13 m far', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [5, 22], [-5, 22])}`, beats: [[0.4, famCast('sunrend', 20)]], seconds: 3.2, cam: nearer },
   { id: 'fault-fire', caption: 'Faultline · the ground splits and burns', setup: `${calm}; ${greataxe}; ${strikers([0, 21.6])}`, beats: [[0.4, famCast('faultline', 20)]], seconds: 3.6, cam: nearer },
-  { id: 'cinder', caption: 'Cinderquake alone · it cracks the ground, little damage', setup: `${calm}; ${greataxe}; ${strikers([0, 26.4], [2.4, 25.6], [-2.4, 25.6])}`, beats: [[0.4, famCast('cinderquake', 26)]], seconds: 2.6, cam: nearer },
+  { id: 'cinder', caption: 'Cinderquake · 12 m round you, the ground breaks twice', setup: `${calm}; ${greataxe}; ${strikers([0, 26.4], [2.4, 25.6], [-2.4, 25.6])}`, beats: [[0.4, famCast('cinderquake', 26)]], seconds: 2.6, cam: nearer },
   { id: 'cinder-set', caption: 'Sunrend first, then Cinderquake · every fire goes off', setup: `${calm}; ${greataxe}; ${strikers([0, 25.4], [2.4, 24.6], [-2.4, 24.6])}`, beats: [[0.4, famCast('sunrend', 20)], [2.2, famCast('cinderquake', 25)]], seconds: 4.8, cam: nearer },
   { id: 'dayarc', caption: 'Day’s Arc · the axe is thrown, and comes back', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [2.2, 21.4])}`, beats: [[0.4, famCast('dayarc', 18)]], seconds: 3.4, cam: nearer },
   { id: 'meteor', caption: 'Sunfall · high up, then down like a meteor', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [2.2, 19.2])}`, beats: [[0.4, famCast('sunfall', 20)]], seconds: 4, cam: [[11, 3.6, 31], [0, 3, 23.5]] },
   { id: 'meteor-game', caption: 'Sunfall · as you see it when you play', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [2.2, 19.2])}`, beats: [[0.4, famCast('sunfall', 20)]], seconds: 4 },
+  { id: 'meteor-three', caption: 'Sunfall three times in a row, before it rests', setup: `${calm}; ${real}; ${greataxe}; ${strikers([0, 21], [6, 15], [-4, 10])}`, beats: [...keyThen(0.4, 'KeyF', 'F', 0, 21), ...keyThen(2.1, 'KeyF', 'F', 6, 15), ...keyThen(3.8, 'KeyF', 'F', -4, 10)], seconds: 6.6 },
   { id: 'unbowed', caption: 'Unbowed · they hit you, you keep standing', setup: `${calm}; ${greataxe}; ${strikers([0, 27])}`, beats: [[0.4, famCast('unbowed', 26)], [1.1, '__a.blades.strikeHero(60, 0, 27)'], [1.7, '__a.blades.strikeHero(60, 0, 27)'], [2.3, "__a.cast('bolt')"]], seconds: 3.8, cam: [[4.2, 2.1, 25.4], [0, 1.1, 29.4]] },
 ];
 REELS.storm2 = [
@@ -558,8 +559,25 @@ REELS.water = [
   form(7, 'Ripple Thrust · one drop, 15 m', 2.6, [0, 24], [0.2, 19]),
   form(8, 'Waterfall Basin · falls where you aim', 3.4, [0, 22.4], [2, 22]),
   form(9, 'Splashing Flow · quick feet, spray on every side', 3, [0, 27], [1.6, 26]),
-  form(10, 'Constant Flux · the dragon turns four times', 4.6, [0, 25.6], [2.6, 26], [-2.6, 26]),
+  { ...form(10, 'Constant Flux · the dragon winds round you, then dives', 5, [0, 19], [3.6, 28], [-3.4, 27]), cam: [[7.5, 5.2, 41], [0, 2.6, 25]] },
   form(11, 'Dead Calm · nothing reaches you, then one clean ring', 3.6, [0, 26.4], [2.4, 27]),
+];
+// #113: the second pass, skill by skill.
+const hands2 = `__a.builds.wield('runehands')`;
+const far: Scene['cam'] = [[4.5, 6.5, 40], [0, 1, 22]];
+REELS.pass2 = [
+  { id: 'silence', caption: 'Silence (katana) · one after the other, a breath, then all of it', setup: `${calm}; ${katana}; ${strikers([-3, 25], [3, 23], [-2, 20], [4, 18])}`, beats: [[0.4, famCast('silence', 20)]], seconds: 3.6, cam: far },
+  { id: 'points', caption: 'Thousand Points (spear) · it follows your cursor for 2.6 s', setup: `${calm}; ${spear}; ${strikers([-6, 20], [0, 17], [6, 20])}`, beats: [[0.3, hover(-6, 20)], [0.4, famCast('stormpoints', 20)], ...Array.from({ length: 24 }, (_, i): [number, string] => [0.9 + i * 0.09, hover(-6 + i * 0.52, 20 - Math.sin((i / 23) * Math.PI) * 3)])], seconds: 4, cam: far },
+  { id: 'swallow', caption: 'Swallow Chain (twin longswords) · each dash that lands opens the next', setup: `${calm}; ${real}; ${twins}; ${strikers([-2, 25], [3, 21], [-3, 17])}`, beats: [[0.4, "__a.cast('swallow', { target: { x: -2, z: 25 } })"], [0.85, "__a.cast('swallow', { target: { x: 3, z: 21 } })"], [1.3, "__a.cast('swallow', { target: { x: -3, z: 17 } })"], [1.75, "__a.cast('swallow', { target: { x: 3, z: 21 } })"], [2.2, "__a.cast('swallow', { target: { x: -2, z: 25 } })"]], seconds: 3.4, cam: far },
+  { id: 'wake', caption: 'Wake of Blades (twin longswords) · twice, crossed: what is left behind keeps cutting', setup: `${calm}; ${real}; ${twins}; ${strikers([0, 22], [1.6, 21], [-1.4, 23])}`, beats: [[0.4, "__a.cast('wake', { target: { x: 0, z: 15 } })"], [1.3, "__a.teleport(-7, 22); __a.cast('wake', { target: { x: 8, z: 22 } })"]], seconds: 4.4, cam: far },
+  { id: 'hallow', caption: 'Hallowed Ground (longsword) · they are held, you heal and stand', setup: `${longsword}; ${strikerAt(3, 26)}; ${strikers([-4, 27], [1, 23])}`, beats: [[0.4, famCast('hallow', 27)]], seconds: 4.6, cam: [[5, 5.5, 39], [0, 0.8, 28]] },
+  { id: 'verdict', caption: 'Verdict (longsword) · a sword of light holds the one you mark', setup: `${calm}; ${longsword}; ${strikers([0, 20])}`, beats: [[0.4, famCast('verdict', 20)]], seconds: 3, cam: far },
+  { id: 'sunder', caption: 'Sunder (longsword) · wider, longer, and it throws them', setup: `${calm}; ${longsword}; ${strikers([0, 24], [1.6, 20], [-1.6, 18])}`, beats: [[0.4, skill('sunder', 18)]], seconds: 3.2, cam: far },
+  { id: 'lodestone', caption: 'Lodestone, then Recoil (bare hands) · in, and off', setup: `${calm}; ${hands2}; ${strikers([-5, 22], [5, 21], [0, 17])}`, beats: [[0.3, hover(-2, 22)], [0.4, famCast('lodestone', 22)], [1.2, hover(1, 23)], [3.4, famCast('recoil', 22)]], seconds: 5.2, cam: far },
+  { id: 'elsewhere', caption: 'Elsewhere (bare hands) · you stand behind them, twice', setup: `${calm}; ${real}; ${hands2}; ${strikers([0, 21], [6, 16])}`, beats: [[0.5, famCast('elsewhere', 21)], [1.5, "__a.cast('elsewhere', { target: { x: 6, z: 16 } })"]], seconds: 3, cam: far },
+  { id: 'fern', caption: 'Zoltraak on the run (staff) · taps, the barrage, Skyfall', setup: `${calm}; ${staffIn}; ${strikers([0, 14], [3, 13], [-3, 13])}`, beats: [[0.2, key('KeyD', true)], [0.4, cast('zoltraak', 14)], [1, cast('zoltraak', 14)], [1.6, `${key('KeyD', false)}; ${key('KeyA', true)}`], [1.8, famCast('zoltrain', 14)], [3.6, famCast('zolrain', 14)], [5.4, key('KeyA', false)]], seconds: 6 },
+  { id: 'fern-charged', caption: 'Zoltraak, fully held', setup: `${calm}; ${staffIn}; ${strikers([0, 6])}`, beats: [[0.4, cast('zoltraak', 6, 1)]], seconds: 2.4, cam: far },
+  { id: 'staff-fire', caption: 'Staff · Wildfire, Cyclone, Starfall: wider and further than with a wand', setup: `${calm}; ${staffIn}; ${strikers([0, 16], [4, 14], [-4, 14], [2, 11], [-2, 11])}`, beats: [[0.4, famCast('wildfire', 16)], [2.2, famCast('cyclone', 14)], [4.4, famCast('starfall', 14)]], seconds: 7 },
 ];
 /** One click takes the whole playstyle; then its own combination, on its own keys. */
 const style = (id: string, caption: string, at: Array<[number, number]>, presses: Array<[number, string, number, number]>, seconds: number): Scene => ({
@@ -572,15 +590,15 @@ const style = (id: string, caption: string, at: Array<[number, number]>, presses
 const trio: Array<[number, number]> = [[0, 24.4], [2.2, 23.6], [-2.2, 23.6]];
 REELS.styles = [
   style('noon', 'Pride of Noon · greataxe, heavy fire', trio, [[0.4, '1', 0, 24], [1.7, 'Q', 0, 23], [3.3, 'E', 0, 23], [5, 'R', 0, 24], [6.8, 'F', 0, 22]], 9.6),
-  style('thunder', 'Thunder, Then Silence · katana, lightning and wind', trio, [[0.4, 'Q', 0, 18], [1.7, 'E', 0, 28], [3, 'R', 0, 23.6], [4.3, 'F', 0, 23.6]], 6.8),
+  style('thunder', 'Thunder, Then Silence · katana, lightning and wind', trio, [[0.4, 'Q', 0, 18], [1.7, 'E', 0, 28], [3, 'R', 0, 23.6], [4.3, 'F', 0, 23.6], [6, 'Z', 0, 23.6]], 8.6),
   style('current', 'The Quiet Current · katana, the water path', trio, [[0.4, '1', 0, 24], [1.6, 'R', 0, 25], [3.4, 'Z', 0, 24], [5.2, 'E', 0, 20]], 7),
-  style('rainspear', 'Rain and Lightning · spear', trio, [[0.4, 'Q', 0, 24], [2, 'E', 0, 26], [3.6, 'R', 0, 26], [5.6, 'F', 0, 22]], 7.6),
+  style('rainspear', 'Rain and Lightning · spear', trio, [[0.4, 'Q', 0, 24], [2, 'E', 0, 26], [3.2, 'R', 0, 26], [4.8, 'F', 0, 22], [6, 'Z', 0, 24]], 9.4),
   style('plain', 'The Plain Mage · Zoltraak and hexagon shields', [[0, 18], [2.6, 16], [-2.6, 16]], [[0.4, 'Q', 0, 18], [1.4, 'E', 0, 18], [4, 'R', 0, 17], [6.4, 'Z', 0, 25]], 8.6),
-  style('infinite', 'Red and Blue · bare hands, gravity, then Hollow Purple', [[0, 18], [3, 17], [-3, 17]], [[0.4, 'E', 0, 18], [2, 'R', 0, 18], [4, 'T', 0, 16]], 9.4),
+  style('infinite', 'Red and Blue · bare hands, gravity, then Hollow Purple', [[0, 18], [3, 17], [-3, 17]], [[0.4, 'Q', 0, 18], [3, 'F', 0, 18], [4.6, 'R', 0, 18], [5.6, 'T', 0, 24]], 10),
   style('wildfire', 'Burning Season · fire driven by wind', [[0, 18], [3, 17], [-3, 17]], [[0.4, 'Q', 0, 20], [2.2, 'E', 0, 18], [5, 'R', 0, 17]], 8.4),
   style('winter', 'Winter Court · wand, water and ice', [[0, 19], [2.6, 18], [-2.6, 18]], [[0.4, 'Q', 0, 19], [2.4, 'E', 0, 19], [4.6, 'R', 0, 18]], 7.4),
-  style('oath', 'The Oathkeeper · longsword and shield', [[0, 25], [1.8, 24]], [[0.4, 'Q', 0, 24], [2, 'R', 0, 20], [3.8, 'F', 0, 20], [5.4, 'Z', 0, 16]], 7.2),
-  style('thousand', 'Ten Thousand Cuts · twin longswords, tempo', [[0, 27.4], [1.6, 26]], [[0.4, '2', 0, 27], [1.4, 'V', 0, 27], [1.8, 'V', 0, 27], [2.2, 'V', 0, 27], [2.6, 'V', 0, 27], [3.2, 'R', 0, 22], [4.4, 'C', 0, 26]], 7.2),
+  style('oath', 'The Oathkeeper · longsword and shield', [[0, 25], [1.8, 24]], [[0.4, 'Q', 0, 24], [2, 'F', 0, 24], [3.6, 'Z', 0, 24], [5.2, 'R', 0, 20]], 7.4),
+  style('thousand', 'Ten Thousand Cuts · twin longswords, tempo', [[0, 27.4], [1.6, 26]], [[0.4, 'Q', 0, 27], [1.1, 'Q', 0, 27], [1.8, 'Q', 0, 27], [2.5, 'Q', 0, 27], [3.2, 'Q', 0, 27], [4.4, 'R', 0, 20], [5.4, 'R', 0, 30], [6.8, 'C', 0, 26]], 9),
 ];
 
 const argv = process.argv.slice(2);

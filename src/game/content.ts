@@ -475,7 +475,7 @@ export const TIDAL_FORMS: readonly TidalForm[] = [
   { name: 'Ripple Thrust', description: 'The fastest thrust there is: one drop of water through 15 m of anything.', cost: 32, cooldown: 9 },
   { name: 'Waterfall Basin', description: 'A waterfall comes down where you aim and leaves a basin.', cost: 32, cooldown: 11 },
   { name: 'Splashing Flow', description: 'Footwork too quick to follow, spray on every side.', cost: 18, cooldown: 8 },
-  { name: 'Constant Flux', description: 'A dragon of water that turns four times, wider and harder each time.', cost: 38, cooldown: 18 },
+  { name: 'Constant Flux', description: 'A dragon of water rises, winds round you, wider and harder with every turn, then dives on the place you mark and breaks the ground open.', cost: 38, cooldown: 18 },
   { name: 'Dead Calm', description: 'Stillness: for a breath nothing reaches you, a shield forms, and one clean ring goes out.', cost: 34, cooldown: 20 },
 ];
 
@@ -493,6 +493,14 @@ const tideSpell = (index: number): { name: string; cost: number; cooldown: numbe
 export function tideIndex(id: string): number {
   return /^tide\d+$/.test(id) ? Number(id.slice(4)) - 1 : -1;
 }
+
+/** #115: skills that can be cast several times in a row before they rest. `gap` and `window` in seconds; `cost` is the share of focus each one after the first takes. */
+export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; window: number; cost: number }>> = {
+  sunfall: { times: 3, gap: 0.2, window: 5, cost: 0.4 },
+  swallow: { times: 5, gap: 0.04, window: 1.5, cost: 0.4 },
+  wake: { times: 2, gap: 0.2, window: 3, cost: 0.5 },
+  elsewhere: { times: 2, gap: 0.12, window: 3, cost: 0.6 },
+};
 
 export const SPELLS: Record<
   SpellId,
@@ -775,7 +783,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-sunder',
     school: 'Longsword',
-    description: 'A slow overhead blow that splits the ground in an 11 m line and throws stone up along it.',
+    description: 'A slow overhead blow that splits the ground 15 m ahead, as wide as a cart. Stone breaks out all along it and throws whoever stands there into the air.',
   },
   rally: {
     name: 'Rallying Light',
@@ -898,7 +906,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-undertow',
     school: 'Spear · Tide',
-    description: 'A thrust that throws a stream 11 m out. The first one it reaches is soaked and dragged in, onto your point. It puts out fire on its way; walls stop it, and the heaviest only get wet.',
+    description: 'A thrust that throws a stream 16 m out. The first one it reaches is soaked and dragged in, onto your point. It puts out fire on its way; walls stop it, and the heaviest only get wet.',
   },
   icicle: {
     name: 'Icicle',
@@ -914,7 +922,7 @@ export const SPELLS: Record<
     cooldown: 11,
     glyph: 'i-skybolt',
     school: 'Spear · Storm',
-    description: 'Throw the spear, up to 24 m. It sticks where it lands, or in the first it hits, and a moment later lightning finds it, wider on wet ground. Then it comes back. Until it does, your hands are empty.',
+    description: 'Throw the spear, up to 32 m. It sticks where it lands, or in the first it hits, and a moment later lightning finds it, wider on wet ground. Then it comes back. Until it does, your hands are empty.',
   },
   heron: {
     name: 'Heron Vault',
@@ -922,7 +930,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-heron',
     school: 'Spear',
-    description: 'Plant the spear and vault over a target or a wall, up to 11 m. You land a spear’s length behind and strike back with the point.',
+    description: 'Plant the spear and vault over a target or a wall, up to 15 m. You land a spear’s length behind and strike back with the point.',
   },
   windshear: {
     name: 'Windshear',
@@ -1098,7 +1106,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-sunrend',
     school: 'Solar',
-    description: 'A two-handed sweep that throws a wall of fire 13 m ahead. It sets light to the ground and to whoever it passes.',
+    description: 'A two-handed sweep that throws a fan of fire 13 m ahead and to both sides. It sets light to the ground and to whoever it passes.',
   },
   cinderquake: {
     name: 'Cinderquake',
@@ -1106,7 +1114,7 @@ export const SPELLS: Record<
     cooldown: 11,
     glyph: 'i-cinderquake',
     school: 'Solar',
-    description: 'The axe comes down at your feet and the ground breaks open in a ring. Every fire burning near you goes up with it: burning enemies and burning ground erupt.',
+    description: 'The axe comes down at your feet and the ground breaks open 12 m around you. Every fire burning near you goes up with it: burning enemies and burning ground erupt.',
   },
   dayarc: {
     name: 'Day’s Arc',
@@ -1154,7 +1162,80 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-stormlance',
     school: 'Storm',
-    description: 'A thrust that sends lightning 12 m down its line. Ice it crosses bursts into water, and water carries the bolt to everyone standing in it.',
+    description: 'A thrust that sends lightning 19 m down its line. Ice it crosses bursts into water, and water carries the bolt to everyone standing in it.',
+  },
+  // #113.
+  silence: {
+    name: 'Silence',
+    cost: 34,
+    cooldown: 13,
+    glyph: 'i-silence',
+    school: 'Storm',
+    description: 'Pass through up to six within 13 m as one line of lightning, the charged ones first. The blade goes home, nothing moves for a breath, and then every cut opens at once. Whoever carried a charge takes far more.',
+  },
+  stormpoints: {
+    name: 'Thousand Points',
+    cost: 34,
+    cooldown: 12,
+    glyph: 'i-stormpoints',
+    school: 'Storm',
+    description: 'Thrust faster than the eye for 2.6 s. Every thrust looses a bullet of lightning 22 m ahead, and the spear follows your cursor all the while.',
+  },
+  swallow: {
+    name: 'Swallow Chain',
+    cost: 14,
+    cooldown: 9,
+    glyph: 'i-swallow',
+    school: 'Blades',
+    description: 'Dash through them. Each dash that lands opens the next, up to five, and every one builds tempo; the fifth hits hardest.',
+  },
+  wake: {
+    name: 'Wake of Blades',
+    cost: 28,
+    cooldown: 12,
+    glyph: 'i-wake',
+    school: 'Blades',
+    description: 'Dash up to 15 m and leave the way behind you full of cuts for two seconds. It can be cast twice: cross the first with the second. Tempo makes every cut heavier.',
+  },
+  hallow: {
+    name: 'Hallowed Ground',
+    cost: 32,
+    cooldown: 16,
+    glyph: 'i-hallow',
+    school: 'Light',
+    description: 'Drive the sword into the ground: a 7 m ring of light for 7 s. It drags them in and holds them, slows whoever stays, and while you stand in it you heal, take less and cannot be knocked down.',
+  },
+  verdict: {
+    name: 'Verdict',
+    cost: 26,
+    cooldown: 10,
+    glyph: 'i-verdict',
+    school: 'Light',
+    description: 'A great sword of light falls on the one you mark, up to 15 m away. It holds them for 1.7 s, heals you and leaves a shield.',
+  },
+  elsewhere: {
+    name: 'Elsewhere',
+    cost: 12,
+    cooldown: 8,
+    glyph: 'i-elsewhere',
+    school: 'Void',
+    description: 'Be somewhere else, up to 14 m away. Aim at an enemy and you stand behind them. Twice in a row.',
+  },
+  lodestone: {
+    name: 'Lodestone',
+    cost: 24,
+    cooldown: 9,
+    glyph: 'i-lodestone',
+    school: 'Void',
+    description: 'A blue weight hangs where you point for 2 s and goes where the cursor goes. Everyone within 7.5 m is dragged along, then it shuts on them.',
+  },
+  recoil: {
+    name: 'Recoil',
+    cost: 24,
+    cooldown: 8,
+    glyph: 'i-recoil',
+    school: 'Void',
+    description: 'Let go of the opposite: a red burst from the fingertips drives everything in a 12 m fan away from you, walls included.',
   },
   zoltrain: {
     name: 'Zoltraak: Barrage',

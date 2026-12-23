@@ -11,7 +11,6 @@ import { DEFAULT_LOADOUT, DEFAULT_ULTIMATE, LOADOUT_ARTS, ULTIMATES, sanitizeUlt
 import { Pilgrim, SAVE_VERSION, migrateSave } from '../src/game/Pilgrim';
 import { SKILL_NODES } from '../src/game/skills';
 import type { SaveData, SpellId } from '../src/game/types';
-import { sigilPath } from '../src/ui/CutIn';
 
 const ARTS: SpellId[] = ['chains', 'legion', 'gravity'];
 
@@ -84,14 +83,6 @@ describe('beam clash (#26, #52)', () => {
     const before = mash.d;
     mash.press();
     expect(mash.d).toBe(before);
-  });
-});
-
-describe('cut-in sigils (#26)', () => {
-  it('are deterministic per seed and differ between seeds', () => {
-    expect(sigilPath(7)).toBe(sigilPath(7));
-    expect(sigilPath(7)).not.toBe(sigilPath(8));
-    expect(sigilPath(7)).toMatch(/^M50 /);
   });
 });
 

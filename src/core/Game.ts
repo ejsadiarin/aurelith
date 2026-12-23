@@ -76,15 +76,6 @@ export class Game extends SettingsLayer {
       return;
     }
 
-    // #26: an Ultimate cut-in stops world time; the camera holds a low angle on the hero.
-    if (this.tickCutIn(dt)) {
-      this.world.update(0, this.elapsed, this.playerPos);
-      this.vfx.eye.copy(this.camera.position);
-      this.vfx.update(0, this.elapsed);
-      this.renderHUD(dt, false);
-      return;
-    }
-
     // Playing. Witch time (#15 perfect dodge) slows the world; the hero keeps 1×.
     const worldDt = dt * (this.mode === 'playing' ? this.worldTimeScale() : 1);
     if (!panelOpen) {

@@ -131,7 +131,7 @@ export function dawnbringerLand(m: Matter, kit: VfxKit, x: number, y: number, z:
     });
   }
   // … a wall of dust runs out, and the bowl keeps burning.
-  m.dustRing(x, y, z, blast * 0.85, 0xb89a6c, 20, 2.8);
+  m.dustRing(x, y, z, Math.min(blast, 12) * 0.85, 0xb89a6c, 16, 1.5);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * TAU + 0.4;
     m.groundFire(x + Math.cos(a) * blast * 0.45, y, z + Math.sin(a) * blast * 0.45, blast * 0.2, rnd(3.5, 5.5), 7, 'sun');
@@ -357,33 +357,66 @@ export function tidalForm(m: Matter, kit: VfxKit, form: number, at: THREE.Vector
       }
       m.waterStream(_pts, weave(r, 1.4, 11, 0.8), 0.45, 0.7, { run: 0.26, body: 0.7, foam: 1.2 });
       break;
-    case 9: { // Constant Flux: the water dragon.
-      const n = 60;
-      const len = r * 1.7;
-      for (let strand = 0; strand < 3; strand++) {
-        for (let i = 0; i < n; i++) {
-          const t = i / (n - 1);
-          const coil = strand === 0 ? 0 : 0.95 * (1 - t * 0.4);
-          const c = t * 17 + strand * Math.PI;
-          const w = Math.sin(t * 7.5) * 1.9 * (0.35 + t);
-          _pts[i].set(
-            at.x + fx * len * t + sx * (w + Math.cos(c) * coil),
-            at.y + 1.1 + Math.sin(t * Math.PI * 0.92) * 4.4 + Math.cos(t * 7.5) * 0.7 + Math.sin(c) * coil,
-            at.z + fz * len * t + sz * (w + Math.cos(c) * coil),
-          );
-        }
-        m.waterStream(_pts, n, strand === 0 ? 1.05 : 0.34, 1.35, { run: 0.6, foam: strand === 0 ? 0.85 : 1.4, delay: strand * 0.03 });
-      }
-      m.splash(at.x + fx * len, at.y, at.z + fz * len, 2.4, fx, fz);
-      m.splash(at.x, at.y, at.z, 1.5);
-      kit.distort(at.x + fx * r * 0.5, at.y + 2, at.z + fz * r * 0.5, 0.6);
+    case 9: // Constant Flux: `fluxDragon` flies it; here only the water it comes out of.
+      m.splash(at.x + sx * 3, at.y, at.z + sz * 3, 2, -fx, -fz);
+      m.wave(at.x, at.z, facing, r * 0.7, 6.28, 0.7, 0.9);
       break;
-    }
     default: // Dead Calm: everything goes still, and the ground turns to a mirror.
       m.wave(at.x, at.z, facing, r, 6.28, 0.5, 1.4);
       m.ground.stamp('wet', at.x, at.z, r * 1.25);
       m.coldMist(at.x, at.z, r * 0.9, 7);
   }
+}
+
+/** #116 Constant Flux: seconds round the hero, then down onto the mark. */
+export const FLUX = { circle: 1.5, dive: 0.62, turns: 1.6, from: 3.4, to: 6.2 } as const;
+const _flux = Array.from({ length: 180 }, () => new THREE.Vector3());
+
+/** The dragon comes up out of the ground beside the hero, winds round, wider each turn, rises and falls on (x, y, z). */
+export function fluxDragon(m: Matter, at: THREE.Vector3, facing: number, x: number, y: number, z: number): void {
+  const n = 110;
+  const start = facing + Math.PI * (0.5 - FLUX.turns * 2);
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    const a = start + u * FLUX.turns * TAU;
+    const r = FLUX.from + (FLUX.to - FLUX.from) * u;
+    const rise = Math.min(1, u * 5);
+    _flux[i].set(at.x + Math.sin(a) * r, at.y - 2.5 * (1 - rise) + 1.6 * rise + u * 2.6 + Math.sin(u * 16) * 0.5 * rise, at.z + Math.cos(a) * r);
+  }
+  // Out of the last turn, up and over the hero, and down.
+  const p0 = _flux[n - 1];
+  const way = _flux[n - 1].clone().sub(_flux[n - 2]).normalize().multiplyScalar(9);
+  const p1 = p0.clone().add(way).setY(p0.y + 6);
+  const p2 = new THREE.Vector3(x - Math.sin(facing) * 3.5, y + 11, z - Math.cos(facing) * 3.5);
+  const dive = 60;
+  for (let i = 1; i <= dive; i++) {
+    const u = i / dive;
+    const v = 1 - u;
+    _flux[n - 1 + i].set(0, 0, 0)
+      .addScaledVector(p0, v * v * v).addScaledVector(p1, 3 * v * v * u).addScaledVector(p2, 3 * v * u * u);
+    _flux[n - 1 + i].x += x * u * u * u;
+    _flux[n - 1 + i].y += y * u * u * u;
+    _flux[n - 1 + i].z += z * u * u * u;
+  }
+  m.dragon.fly(_flux, n + dive, FLUX.circle + FLUX.dive, 0.75);
+  m.dragon.onFly = (hx, hy, hz, vx, _vy, vz, dt) => {
+    m.water.spray(hx, hy, hz, Math.max(1, Math.round(dt * 320)), { speed: 3.4, spread: 1, dx: -vx * 0.02, dy: 0.35, dz: -vz * 0.02, radius: 0.8, size: 0.05 });
+  };
+}
+
+/** Where it goes in: the ground gives, a ring of water stands up and runs out. */
+export function fluxFall(m: Matter, kit: VfxKit, x: number, y: number, z: number, r: number): void {
+  m.splash(x, y, z, r * 0.62);
+  m.splash(x, y, z, r * 0.4);
+  m.wave(x, z, 0, r * 1.5, 6.28, 2.4, 1.3);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + rnd(-0.3, 0.3);
+    m.splash(x + Math.cos(a) * r * 0.55, y, z + Math.sin(a) * r * 0.55, 1.5, Math.cos(a), Math.sin(a));
+  }
+  m.coldMist(x, z, r * 0.9, 7);
+  m.ground.stamp('wet', x, z, r * 1.5);
+  m.dustRing(x, y, z, r * 0.7, 0x8f8676, 8);
+  kit.distort(x, y + 1, z, 0.9);
 }
 
 /* ---- cuts ---------------------------------------------------------------- */
@@ -463,6 +496,34 @@ export function zoltraakSheath(m: Matter, points: readonly THREE.Vector3[], coun
   }
   const end = points[count - 1];
   strikeBurst(m, end.x, end.y - 0.3, end.z, charged ? 2 : 1, 0xb48cff);
+  zoltraakWake(m, points, count, charged ? 1.6 : 1);
+}
+
+/** #118: where a shot went stays written in the air: motes thrown off all along it, drifting out and up, for a second and more. */
+export function zoltraakWake(m: Matter, points: readonly THREE.Vector3[], count: number, s: number): void {
+  let total = 0;
+  for (let i = 1; i < count; i++) total += points[i].distanceTo(points[i - 1]);
+  const n = Math.min(90, Math.round(total * 2.2 * s));
+  let seg = 1;
+  let gone = 0;
+  let len = points[1].distanceTo(points[0]);
+  for (let k = 0; k < n; k++) {
+    const d = ((k + Math.random()) / n) * total;
+    while (seg < count - 1 && gone + len < d) {
+      gone += len;
+      seg++;
+      len = points[seg].distanceTo(points[seg - 1]);
+    }
+    _d.lerpVectors(points[seg - 1], points[seg], Math.min(1, (d - gone) / (len || 1)));
+    const a = Math.random() * TAU;
+    const v = rnd(0.6, 2.6) * s;
+    m.flakes.spawn({ kind: 'petal', x: _d.x, y: _d.y, z: _d.z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 + 0.7, vz: Math.sin(a * 1.7) * v, size: rnd(0.05, 0.13) * s, life: rnd(0.8, 1.7), color: k % 4 === 0 ? 0xffffff : k % 2 ? 0xc9a2ff : 0x9a6bff });
+  }
+  // The violet air left behind hangs a moment longer than the light.
+  for (let i = 2; i < count; i += 3) {
+    const q = points[i];
+    m.volumes.spawn({ sheet: 'puff', x: q.x, y: q.y, z: q.z, vy: 0.5, size: 0.35 * s, grow: 1.1 * s, life: rnd(0.7, 1.1), snap: 1.3, from: 0.15, fadeOut: 0.8, opacity: 0.4, smoke: 0xa884e8, heat: 0 });
+  }
 }
 
 /** Dawnmend: warm light welling up out of the ground, and the ground answers. */

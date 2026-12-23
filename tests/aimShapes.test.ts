@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIM_SHAPES, clipAim, createAimResult, isAimSpell, resolveAim, type AimInput } from '../src/game/aimShapes';
+import { AIM_SHAPES, PURPLE_RADIUS, clipAim, createAimResult, isAimSpell, resolveAim, type AimInput } from '../src/game/aimShapes';
 import { SPELLS } from '../src/game/content';
 import type { SpellId } from '../src/game/types';
 
@@ -29,7 +29,7 @@ describe('skill-shot aim shapes (#31)', () => {
     const purple = resolveAim('purple', { ...base, cursorX: -5, cursorZ: 0 }, createAimResult());
     expect(purple.length).toBe(60);
     expect(purple.dirX).toBeCloseTo(-1);
-    expect(purple.halfWidth).toBe(4.2);
+    expect(purple.halfWidth).toBe(PURPLE_RADIUS);
   });
 
   it('grows the Zoltraak reach monotonically with the charge and fires the full length once charged', () => {

@@ -24,7 +24,7 @@ import { LAYER } from '../physics/Physics';
 import { FROST } from '../combat/frost';
 import { COVER } from '../combat/elements/CoverField';
 import { WARDS, wallFace } from '../combat/wards';
-import { WardArts } from './WardArts';
+import { HandArts } from './HandArts';
 
 
 interface AimingState {
@@ -68,7 +68,7 @@ function xyz(path: { end: string; length: number }, points: THREE.Vector3[]): { 
 /** Held to charge. #107: an Ultimate never is; Dawnbringer gathers by itself. */
 const isChargeSpell = (spell: AimSpell): spell is ChargeSpell & AimSpell => holds(spell) && !isUltimate(spell);
 
-export class SkillShots extends WardArts {
+export class SkillShots extends HandArts {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
   private readonly aimInput: AimInput = {
@@ -150,6 +150,10 @@ export class SkillShots extends WardArts {
     const pilgrim = this.pilgrim;
     if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.dead) return false;
     if (!pilgrim.abilityUnlocked(spell)) {
+      this.castSpell(spell);
+      return false;
+    }
+    if (this.quickRepeat(spell)) {
       this.castSpell(spell);
       return false;
     }
@@ -357,6 +361,8 @@ export class SkillShots extends WardArts {
     input.heroY = this.playerPos.y;
     input.ratio = ratio;
     input.novaScale = this.pilgrim?.stats.novaScale ?? 1;
+    input.area = this.style.area;
+    input.reach = this.style.reach;
     const aim = resolveAim(spell, input, this.aimResult);
     if ((spell === 'step' || spell === 'flashcut' || spell === 'shieldrush') && aim.length > 0) {
       const y = this.playerPos.y + 0.9;

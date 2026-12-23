@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEMPEST, Wildfire, cloudPick, cycloneArt, leapsOn, liftSpeed, nextLeap, takeOn, type ChainTarget, type FireGround, type TempestId, type WindLoad } from '../combat/tempest';
+import { tempestFor, type Tempest, Wildfire, cloudPick, cycloneArt, leapsOn, liftSpeed, nextLeap, takeOn, type ChainTarget, type FireGround, type TempestId, type WindLoad } from '../combat/tempest';
 import { STATUS } from '../combat/elements/status';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import { LOCOMOTION } from '../game/Locomotion';
@@ -113,6 +113,10 @@ const _ground = { burning: 0, wet: 0, fuel: 0 };
 const heavy = (e: Enemy): boolean => e.isBoss || e.kind === 'warden' || e.kind === 'golem' || e.dummy?.type === 'colossus';
 
 export class TempestArts extends WaterArts {
+  private get tempest(): Tempest {
+    return tempestFor(this.style.area);
+  }
+
   private readonly leaps: Chain[] = [];
   private readonly clouds: Cloud[] = [];
   private readonly columns: Column[] = [];
@@ -179,7 +183,7 @@ export class TempestArts extends WaterArts {
   }
 
   private castChain(target: THREE.Vector3): void {
-    const c = TEMPEST.chainbolt;
+    const c = this.tempest.chainbolt;
     this.gather = null;
     const last = this.begin('chainbolt');
     const from = this.hand(new THREE.Vector3());
@@ -234,7 +238,7 @@ export class TempestArts extends WaterArts {
     if (inPool) enemy.elements.conductLock = STATUS.lock;
     this.tempestHit(enemy, chain.power, 'medium', 'chainbolt');
     if (enemy.alive) this.enemies.react(enemy, _dir.set(to.x - chain.at.x, 0, to.z - chain.at.z).normalize(), 0.25, 0, 0.3);
-    if (!wet) chain.power *= TEMPEST.chainbolt.keep;
+    if (!wet) chain.power *= this.tempest.chainbolt.keep;
     if (inPool && !chain.shocked) {
       chain.shocked = true;
       this.elements.shock(to.x, to.z);
@@ -265,7 +269,7 @@ export class TempestArts extends WaterArts {
     for (let i = this.leaps.length - 1; i >= 0; i--) {
       const chain = this.leaps[i];
       chain.t += dt;
-      if (chain.t < TEMPEST.chainbolt.hop) continue;
+      if (chain.t < this.tempest.chainbolt.hop) continue;
       let on = leapsOn(chain.struck.length, chain.wetStruck);
       if (on) {
         const all: ChainTarget[] = [];
@@ -294,7 +298,7 @@ export class TempestArts extends WaterArts {
   }
 
   private updateClouds(dt: number): void {
-    const s = TEMPEST.stormcloud;
+    const s = this.tempest.stormcloud;
     const { matter, kit } = this.vfx;
     for (let i = this.clouds.length - 1; i >= 0; i--) {
       const c = this.clouds[i];
@@ -336,7 +340,7 @@ export class TempestArts extends WaterArts {
   private watch(c: Cloud, every: number): void {
     for (const e of this.enemies.all) {
       if (!e.alive) continue;
-      const near = Math.hypot(e.pos.x - c.x, e.pos.z - c.z) <= TEMPEST.stormcloud.radius + 2;
+      const near = Math.hypot(e.pos.x - c.x, e.pos.z - c.z) <= this.tempest.stormcloud.radius + 2;
       const was = c.seen.get(e.id);
       if (!near) {
         if (was) c.seen.delete(e.id);
@@ -351,7 +355,7 @@ export class TempestArts extends WaterArts {
   }
 
   private aimStrike(c: Cloud, top: number): void {
-    const s = TEMPEST.stormcloud;
+    const s = this.tempest.stormcloud;
     const at = { t: 0, spark: 0, fx: c.x, fz: c.z };
     const spout = this.columns.find((w) => w.load === 'water' && Math.hypot(w.x - c.x, w.z - c.z) < s.radius + 1.5);
     if (spout) c.strike = { ...at, enemy: null, spout, x: spout.x, z: spout.z };
@@ -374,7 +378,7 @@ export class TempestArts extends WaterArts {
   }
 
   private updateStrike(c: Cloud, dt: number): void {
-    const s = TEMPEST.stormcloud;
+    const s = this.tempest.stormcloud;
     const k = c.strike!;
     k.t += dt;
     // It follows until the last tenth of a second.
@@ -410,7 +414,7 @@ export class TempestArts extends WaterArts {
     } else this.vfx.lightning(_b.clone(), at, STORM, 1.45);
     if (last && wet) last.shocked = true;
     this.elements.blast('stormcloud', at, s.blast);
-    const reach = k.spout ? TEMPEST.cyclone.pull * 0.8 : s.blast;
+    const reach = k.spout ? this.tempest.cyclone.pull * 0.8 : s.blast;
     if (k.spout) {
       if (last) last.spout = true;
       boltLand(this.vfx.matter, this.vfx.kit, k.x, y + 3.4, k.z, y, true);
@@ -431,8 +435,8 @@ export class TempestArts extends WaterArts {
     _dir.set(target.x - p.x, 0, target.z - p.z);
     if (_dir.lengthSq() < 0.04) _dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
     _dir.normalize();
-    const c = TEMPEST.cyclone;
-    const u = TEMPEST.updraft;
+    const c = this.tempest.cyclone;
+    const u = this.tempest.updraft;
     const walks = kind === 'cyclone';
     const x = walks ? p.x + _dir.x * c.from : target.x;
     const z = walks ? p.z + _dir.z * c.from : target.z;
@@ -442,7 +446,7 @@ export class TempestArts extends WaterArts {
     wind.begin(x, y, z);
     wind.height = walks ? c.height : u.height;
     wind.foot = walks ? 0.75 : u.radius * 0.72;
-    wind.crown = walks ? 2.9 : u.radius * 1.05;
+    wind.crown = walks ? 2.9 * this.style.area : u.radius * 1.05;
     wind.spin = walks ? 9 : 2.6;
     wind.rise = walks ? 5.6 : 10.5;
     wind.steep = walks ? 0.22 : 2.6;
@@ -503,7 +507,7 @@ export class TempestArts extends WaterArts {
     const last = this.recordOf(w.kind);
     last?.loads.push(load);
     w.load = load;
-    w.held = TEMPEST.cyclone.hold;
+    w.held = this.tempest.cyclone.hold;
     if (steam) this.elements.announce('steam', 'gale', w.x, w.z, 2.6, w.dx, w.dz);
     else if (load === 'fire') this.elements.announce('firestorm', 'gale', w.x, w.z, 2.6, w.dx, w.dz);
     else if (load === 'water') this.elements.announce('waterspout', 'gale', w.x, w.z, 2.6, w.dx, w.dz);
@@ -544,7 +548,7 @@ export class TempestArts extends WaterArts {
 
   /** One step of its walk; true when something ended it. */
   private walkCyclone(w: Column, dt: number): boolean {
-    const c = TEMPEST.cyclone;
+    const c = this.tempest.cyclone;
     const age = w.t - c.gather;
     w.wind.strength = Math.min(1, w.t / c.gather, (w.life - w.t) / 0.5 + 0.15);
     if (age > 0) {
@@ -610,7 +614,7 @@ export class TempestArts extends WaterArts {
   }
 
   private holdUpdraft(w: Column, dt: number): boolean {
-    const u = TEMPEST.updraft;
+    const u = this.tempest.updraft;
     if (w.t < u.tell) {
       while (w.beat < 4 && w.t >= (w.beat * u.tell) / 4) updraftGather(this.vfx.matter, w.x, w.y, w.z, u.radius, w.beat++ / 3);
       return false;
@@ -654,7 +658,7 @@ export class TempestArts extends WaterArts {
 
   /** The hero goes up with it, and stays up while in it. */
   private liftHero(w: Column, dt: number): void {
-    const u = TEMPEST.updraft;
+    const u = this.tempest.updraft;
     const p = this.playerPos;
     if (this.flight.active || this.pilgrim?.dead || Math.hypot(p.x - w.x, p.z - w.z) > u.radius || p.y < w.y - 1.5 || p.y > w.y + u.height + 1) return;
     if (!this.airborne) {
@@ -680,7 +684,7 @@ export class TempestArts extends WaterArts {
   }
 
   private updateFallers(dt: number): void {
-    const u = TEMPEST.updraft;
+    const u = this.tempest.updraft;
     for (let i = this.fallers.length - 1; i >= 0; i--) {
       const f = this.fallers[i];
       const e = f.enemy;
@@ -713,7 +717,7 @@ export class TempestArts extends WaterArts {
   }
 
   private updateRuns(dt: number): void {
-    const f = TEMPEST.wildfire;
+    const f = this.tempest.wildfire;
     for (let i = this.runs.length - 1; i >= 0; i--) {
       const r = this.runs[i];
       const step = Math.min(r.left, f.run * dt);
@@ -739,7 +743,7 @@ export class TempestArts extends WaterArts {
   }
 
   private landFire(r: FireRun): void {
-    const f = TEMPEST.wildfire;
+    const f = this.tempest.wildfire;
     const at = new THREE.Vector3(r.x, this.groundY(r.x, r.z), r.z);
     const drowned = this.elements.isWet(r.x, r.z);
     this.elements.blast('wildfire', at, f.radius);
@@ -757,7 +761,7 @@ export class TempestArts extends WaterArts {
     this.shake(0.2, 0.3);
     if (drowned) return;
     if (this.fires.length >= FIRES) this.fires.shift();
-    this.fires.push({ sim: new Wildfire(r.x, r.z, f.radius, rand), smoke: 0.4, sound: 0.4, x: r.x, z: r.z });
+    this.fires.push({ sim: new Wildfire(r.x, r.z, f.radius, rand, f.most), smoke: 0.4, sound: 0.4, x: r.x, z: r.z });
   }
 
   private driveFires(x: number, z: number, dx: number, dz: number, radius: number): void {
@@ -771,7 +775,7 @@ export class TempestArts extends WaterArts {
       const wind = f.sim.wind;
       f.sound -= dt;
       f.sim.step(dt, this.fireGround, (x, z, dx, dz) => {
-        this.elements.kindle(x, z, 0.72, TEMPEST.wildfire.burn);
+        this.elements.kindle(x, z, 0.72, this.tempest.wildfire.burn);
         fireCatch(matter, x, this.groundY(x, z), z, dx, dz, wind.strength);
         f.x = x;
         f.z = z;

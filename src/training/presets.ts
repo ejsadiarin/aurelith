@@ -28,8 +28,8 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'thunder', name: 'Thunder, Then Silence', line: 'Katana · lightning and wind', family: 'katana',
-    skills: ['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'hundredfold', 'parry', 'petal'], buffs: ['corona'], ultimate: 'cleave',
-    combo: 'Flashcut (Q) in, Thunderstep (E) through them so they carry the charge, Gale Draw (R) lifts them, Skyclap (F) falls on them and jumps to everyone charged.',
+    skills: ['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence', 'parry', 'petal'], buffs: ['corona'], ultimate: 'cleave',
+    combo: 'Flashcut (Q) in, Thunderstep (E) through them so they carry the charge, Gale Draw (R) lifts them, Skyclap (F) falls on them and jumps to everyone charged. End on Silence (Z).',
   },
   {
     id: 'current', name: 'The Quiet Current', line: 'Katana · the water path', family: 'katana',
@@ -38,8 +38,8 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'rainspear', name: 'Rain and Lightning', line: 'Spear · water, ice, Skybolt', family: 'spear',
-    skills: ['undertow', 'icicle', 'skybolt', 'stormlance', 'tide6', 'parry', 'heron'], buffs: ['corona'], ultimate: 'requiem',
-    combo: 'Undertow (Q) hauls one in and wets the ground, Icicle (E) freezes it; Skybolt (R) into the ice bursts it into water, and Stormlance (F) runs through the whole pool.',
+    skills: ['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', 'parry', 'heron'], buffs: ['corona'], ultimate: 'requiem',
+    combo: 'Undertow (Q) hauls one in and wets the ground, Icicle (E) freezes it; Skybolt (R) into the ice bursts it into water, and Stormlance (F) runs through the whole pool. Thousand Points (Z) finishes them: keep the cursor on them.',
   },
   {
     id: 'plain', name: 'The Plain Mage', line: 'Staff · Zoltraak and hexagon shields', family: 'staff',
@@ -48,8 +48,8 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'infinite', name: 'Red and Blue', line: 'Bare hands · gravity', family: 'runehands',
-    skills: ['gravity', 'chains', 'rasengan', 'updraft', 'mirror', 'cloister', 'nova'], buffs: ['ward', 'mend'], ultimate: 'purple',
-    combo: 'Hold Twin Gravity (Q) to crush them together, Chains (E) keep them there, then T: Hollow Purple through all of it.',
+    skills: ['lodestone', 'recoil', 'elsewhere', 'chains', 'rasengan', 'mirror', 'cloister'], buffs: ['ward', 'mend'], ultimate: 'purple',
+    combo: 'Lodestone (Q) drags them together, Chains (F) keep them there, Elsewhere (R) puts you where they all stand in one line, then T: Hollow Purple through all of it. Recoil (E) when they get close.',
   },
   {
     id: 'wildfire', name: 'Burning Season', line: 'Staff · fire driven by wind', family: 'staff',
@@ -63,12 +63,12 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'oath', name: 'The Oathkeeper', line: 'Longsword and shield', family: 'longsword',
-    skills: ['shieldrush', 'oath', 'sunder', 'stonebreaker', 'moonfang', 'parry', 'tower'], buffs: ['rally', 'emberbrand', 'corona'], ultimate: 'requiem',
-    combo: 'Tower Guard (C) and Oath’s Answer (E) store their blows and give them back; Sunder (R) throws up stone, Stonebreaker (F) bursts it at them.',
+    skills: ['shieldrush', 'oath', 'sunder', 'hallow', 'verdict', 'parry', 'tower'], buffs: ['rally', 'emberbrand', 'corona'], ultimate: 'requiem',
+    combo: 'Tower Guard (C) and Oath’s Answer (E) store their blows and give them back; Hallowed Ground (F) holds them with you while you heal; Verdict (Z) pins the one that matters, Sunder (R) on top.',
   },
   {
     id: 'thousand', name: 'Ten Thousand Cuts', line: 'Twin longswords · tempo', family: 'twinblades',
-    skills: ['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo'], buffs: ['corona', 'emberbrand'], ultimate: 'requiem',
-    combo: 'Attack (V) to build tempo, Emberbrand (2) so every cut burns, Windshear (R) fans the fire, Crescendo (C) spends all of it.',
+    skills: ['swallow', 'windshear', 'wake', 'hundredfold', 'thunderstep', 'parry', 'crescendo'], buffs: ['corona', 'emberbrand'], ultimate: 'requiem',
+    combo: 'Swallow Chain (Q, up to five times) builds tempo, Wake of Blades (R, twice) crosses the place where they stand, Crescendo (C) spends all of it.',
   },
 ];

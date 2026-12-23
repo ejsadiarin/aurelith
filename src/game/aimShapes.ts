@@ -7,8 +7,10 @@
  * are the `width` arguments of the hit queries.
  */
 import { BLADES } from '../combat/blades';
+import { HANDS } from '../combat/hands';
 import { FAMILIES } from '../combat/families';
 import { STONE } from '../combat/stone';
+import { WIDE_SPELLS } from './builds';
 import { TEMPEST } from '../combat/tempest';
 import { WARDS } from '../combat/wards';
 import { FROST } from '../combat/frost';
@@ -92,7 +94,7 @@ export function rangeNote(spell: keyof typeof SKILL_RANGE): string {
 }
 
 /** Hollow Purple's half width (m): the orb, what it hits and its preview. */
-export const PURPLE_RADIUS = 4.2;
+export const PURPLE_RADIUS = 5.6;
 
 export type AimShape =
   /** Area at the cursor, clamped to `range`; `chargedRadius` once `chargeAt` is reached. */
@@ -117,6 +119,8 @@ export type AimShape =
    * (+ `blastPerCharge` × charge) draws the landing circle.
    */
   | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number }
+  /** #115: a fan from the hero toward the cursor, `half` radians to either side. */
+  | { kind: 'fan'; length: number; half: number }
   /** Ring around the hero; Frost Nova scales with the pilgrim's `novaScale`. */
   | { kind: 'self'; radius: number; scaleBy?: 'novaScale' }
   /** #77: a wall across the aim, `min`–`range` from the hero, or along a dragged line. */
@@ -166,7 +170,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   corona: { shape: { kind: 'self', radius: 2.2 }, color: 0xff4a5e },
   cannon: { shape: { kind: 'line', length: SKILL_RANGE.cannon.short, halfWidth: 1.5, fixed: false }, color: 0xffd36b },
   dawnbringer: {
-    shape: { kind: 'arrow', min: 6, max: SKILL_RANGE.dawnbringer.short, halfWidth: 1.2, blastRadius: 10, blastPerCharge: 3 },
+    shape: { kind: 'arrow', min: 6, max: SKILL_RANGE.dawnbringer.short, halfWidth: 1.2, blastRadius: 13, blastPerCharge: 5 },
     color: 0xfff0c2,
   },
   // #26 Anime Arts II.
@@ -234,19 +238,29 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   tide7: { shape: { kind: 'line', length: 15, halfWidth: 1.1, fixed: true }, color: 0x7fe7f0 },
   tide8: { shape: { kind: 'circle', radius: 4.8, range: 17 }, color: 0x7fe7f0 },
   tide9: { shape: { kind: 'self', radius: 8.4 }, color: 0x7fe7f0 },
-  tide10: { shape: { kind: 'self', radius: 8.6 }, color: 0x7fe7f0 },
+  tide10: { shape: { kind: 'circle', radius: 6, range: 16 }, color: 0x7fe7f0 },
   tide11: { shape: { kind: 'self', radius: 9 }, color: 0x7fe7f0 },
   // #110, #111, #112.
-  sunrend: { shape: { kind: 'line', length: FAMILIES.sunrend.length, halfWidth: FAMILIES.sunrend.halfWidth, fixed: true }, color: 0xffa04a },
+  sunrend: { shape: { kind: 'fan', length: FAMILIES.sunrend.length, half: FAMILIES.sunrend.half }, color: 0xffa04a },
   cinderquake: { shape: { kind: 'self', radius: FAMILIES.cinderquake.reach }, color: 0xff8a3a },
   dayarc: { shape: { kind: 'arrow', min: FAMILIES.dayarc.least, max: FAMILIES.dayarc.range, halfWidth: FAMILIES.dayarc.halfWidth }, color: 0xffb35a },
   unbowed: { shape: { kind: 'self', radius: FAMILIES.unbowed.radius }, color: 0xffd27a },
-  risingsun: { shape: { kind: 'arrow', min: 6, max: 45, halfWidth: 1.6, blastRadius: 12 }, color: 0xffb040 },
+  risingsun: { shape: { kind: 'arrow', min: 6, max: 45, halfWidth: 1.6, blastRadius: 18 }, color: 0xffb040 },
   galedraw: { shape: { kind: 'line', length: FAMILIES.galedraw.length, halfWidth: FAMILIES.galedraw.halfWidth, fixed: true }, color: 0xc9f0e6 },
   skyclap: { shape: { kind: 'circle', radius: FAMILIES.skyclap.radius, range: FAMILIES.skyclap.range }, color: 0xffe98a },
   stormlance: { shape: { kind: 'line', length: FAMILIES.stormlance.length, halfWidth: FAMILIES.stormlance.halfWidth, fixed: true }, color: 0xbfe9ff },
   zoltrain: { shape: { kind: 'circle', radius: 3.4, range: 34 }, color: 0xc9a2ff },
   zolrain: { shape: { kind: 'circle', radius: 5, range: 40 }, color: 0xc9a2ff },
+  // #113.
+  silence: { shape: { kind: 'self', radius: FAMILIES.silence.range }, color: 0xffe98a },
+  stormpoints: { shape: { kind: 'line', length: FAMILIES.stormpoints.range, halfWidth: 0.9, fixed: true }, color: 0xbfe0ff },
+  swallow: { shape: { kind: 'arrow', min: FAMILIES.swallow.least, max: FAMILIES.swallow.length, halfWidth: 0.7 }, color: 0xdfe6ff },
+  wake: { shape: { kind: 'arrow', min: FAMILIES.wake.least, max: FAMILIES.wake.length, halfWidth: FAMILIES.wake.halfWidth }, color: 0xc9b4ff },
+  hallow: { shape: { kind: 'self', radius: FAMILIES.hallow.radius }, color: 0xffdf8a },
+  verdict: { shape: { kind: 'circle', radius: FAMILIES.verdict.radius, range: FAMILIES.verdict.range }, color: 0xffdf8a },
+  elsewhere: { shape: { kind: 'circle', radius: 1, range: HANDS.elsewhere.range }, color: 0x7fbcff },
+  lodestone: { shape: { kind: 'circle', radius: HANDS.lodestone.radius, range: HANDS.lodestone.range }, color: 0x5aa6ff },
+  recoil: { shape: { kind: 'fan', length: HANDS.recoil.length, half: HANDS.recoil.half }, color: 0xff7a66 },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {
@@ -267,6 +281,9 @@ export interface AimInput {
   /** Charge ratio 0–1 (0 for uncharged arts). */
   ratio: number;
   novaScale: number;
+  /** #120: the staff's wider blasts and longer reach (1 = plain). */
+  area?: number;
+  reach?: number;
 }
 
 export interface AimResult {
@@ -283,6 +300,8 @@ export interface AimResult {
   halfWidth: number;
   /** Area radius (circle, self, arrow blast), 0 when none. */
   radius: number;
+  /** Half the angle of a fan (radians), 0 when it is no fan. */
+  fan: number;
   /** Cast range around the hero (range ring), 0 when none. */
   range: number;
   /** True when the cursor was beyond range and the point was pulled in. */
@@ -302,6 +321,7 @@ export function createAimResult(): AimResult {
     reach: 0,
     halfWidth: 0,
     radius: 0,
+    fan: 0,
     range: 0,
     clamped: false,
     charged: false,
@@ -346,6 +366,7 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
   out.reach = 0;
   out.halfWidth = 0;
   out.radius = 0;
+  out.fan = 0;
   out.range = 0;
   out.clamped = false;
   out.charged = false;
@@ -354,13 +375,14 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
 
   switch (shape.kind) {
     case 'circle': {
-      const flat = flatRange(shape.range, dy);
+      const flat = flatRange(shape.range * (input.reach ?? 1), dy);
       const reach = Math.min(distance, flat);
       out.clamped = distance > flat;
       out.pointX = input.heroX + dx * reach;
       out.pointZ = input.heroZ + dz * reach;
       out.charged = shape.chargeAt !== undefined && ratio >= shape.chargeAt;
       out.radius = out.charged && shape.chargedRadius !== undefined ? shape.chargedRadius : shape.radius;
+      if (WIDE_SPELLS.has(spell)) out.radius *= input.area ?? 1;
       // The ring on the ground: what is left of the range at this height.
       out.range = flat;
       return out;
@@ -407,10 +429,17 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
       out.halfWidth = shape.halfWidth;
       return out;
     }
+    case 'fan': {
+      out.pointX = input.heroX + dx * shape.length;
+      out.pointZ = input.heroZ + dz * shape.length;
+      out.radius = shape.length;
+      out.fan = shape.half;
+      return out;
+    }
     case 'self': {
       out.pointX = input.heroX;
       out.pointZ = input.heroZ;
-      out.radius = shape.radius * (shape.scaleBy === 'novaScale' ? input.novaScale : 1);
+      out.radius = shape.radius * (shape.scaleBy === 'novaScale' ? input.novaScale : 1) * (WIDE_SPELLS.has(spell) ? (input.area ?? 1) : 1);
       return out;
     }
   }

@@ -460,6 +460,8 @@ export const CUES: Record<string, AudioCue> = {
     tier: 'soft',
   },
   rally: { release: mix(STEEL.draw(0.8), at(0.4, GALE.breath(1.3))), priority: 3, tier: 'soft' },
+  hallow: { release: STEEL.heave(0.8), impact: mix(STEEL.chop(0.75), LIGHT.choir(2.4, 0.2, [50, 57, 62, 69]), LIGHT.bells(0.7)), priority: 4, weight: 'heavy' },
+  verdict: { release: mix(STEEL.draw(0.8), LIGHT.bells(1)), impact: mix(L([s('blast', 0.7, { rate: 0.95 })]), LIGHT.choir(1.5, 0.16, [57, 62, 69]), STONE.fall(0.4)), priority: 5, weight: 'heavy' },
   rally_light: { release: mix(LIGHT.choir(2.2, 0.24, [62, 69, 74, 81]), LIGHT.bells(0.8), L([s('bell', 0.35, { rate: 1.1 })])), priority: 4 },
   ward_rise: { release: mix(LIGHT.choir(1.8, 0.2, [62, 69, 74]), LIGHT.bells(0.9, [74, 81, 86, 93]), ARCANE.glint(0.9, 0.03, 8)), priority: 4 },
   ward_hit: { release: L([s('bell', 0.35, { rate: 1.7 }), s('soft_heavy', 0.35)], [bell(88, 0.9, 0.06), bell(95, 0.7, 0.03, 0.02)]), priority: 3, tier: 'soft' },
@@ -549,6 +551,11 @@ export const CUES: Record<string, AudioCue> = {
     priority: 4,
     weight: 'heavy',
   },
+  // #113. Silence: quick cracks, then nothing, then all the thunder there is.
+  silence: { release: mix(CLOTH(1), STORM.charge(0.2, 0.2)), impact: mix(STEEL.cut(1.1), STORM.crack(0.75), after(0.05, L([s('thunder_crack', 0.8, { rate: 0.9 })]))), tail: after(0.3, STORM.roll(0.9, 0.85)), priority: 5, weight: 'heavy' },
+  silence_step: { release: mix(STORM.snap(1.3), at(0.5, GALE.rush(1.6))), priority: 4 },
+  stormpoints: { release: mix(STEEL.swing(1.2), STORM.charge(0.5, 0.2)), impact: STORM.snap(1.5), priority: 3, tier: 'soft' },
+  stormpoints_thrust: { release: mix(STEEL.swing(1.5), at(0.5, STORM.snap(1.5))), priority: 3, tier: 'soft' },
   chainbolt: { release: mix(STORM.charge(0.35, 0.2), at(0.7, STORM.snap(1.1))), impact: STORM.snap(1.15), priority: 4 },
   chainbolt_hop: { release: STORM.snap(1.3), priority: 3, tier: 'soft' },
   stormcloud: { release: mix(STORM.roll(0.9, 0.85), at(0.6, GALE.breath(0.8))), priority: 4 },
@@ -570,6 +577,11 @@ export const CUES: Record<string, AudioCue> = {
   updraft_fall: { release: mix(FEET(0.7, 1), L([], [sub(92, 36, 0.3, 0.12)])), priority: 3, tier: 'soft' },
   // Galedraw: razor wind out of the scabbard.
   galedraw: { release: mix(at(0.7, STEEL.draw(1.2)), GALE.edge(1), after(0.05, GALE.rush(1.1))), impact: mix(STEEL.cut(1.15), at(0.6, GALE.edge(1.2))), priority: 4 },
+  swallow: { release: CLOTH(1.2, 0.2), impact: STEEL.cut(1.3), priority: 4 },
+  swallow_go: { release: mix(STEEL.swing(1.4), GALE.rush(1.5)), priority: 4 },
+  wake: { release: mix(CLOTH(0.9), STEEL.draw(1.1)), impact: mix(STEEL.cut(1), GALE.rush(1)), priority: 4, weight: 'heavy' },
+  wake_cut: { release: mix(STEEL.swing(1.6), at(0.4, STEEL.cut(1.4))), priority: 3, tier: 'soft' },
+  wake_last: { release: mix(STEEL.cut(0.95), at(0.8, GALE.edge(1))), priority: 4 },
   windshear: { release: mix(CLOTH(0.9, 0.25), GALE.edge(0.9)), impact: STEEL.cut(1.15), priority: 4 },
   windshear_fly: { release: mix(GALE.edge(0.85), after(0.05, GALE.rush(1))), priority: 4 },
   galewheel: { release: mix(GALE.rush(0.85), after(0.3, GALE.stay(2.2, 1.2, 0.2), 0.8)), impact: GALE.edge(1.1), priority: 3 },
@@ -604,6 +616,10 @@ export const CUES: Record<string, AudioCue> = {
     priority: 4,
     weight: 'heavy',
   },
+  // Bare hands (#119): air shutting, a weight humming, and the opposite let go.
+  elsewhere: { release: mix(GALE.rush(1.7), L([], [sub(150, 60, 0.18, 0.12)])), priority: 4 },
+  lodestone: { release: L([s('wind_gust', 0.5, { rate: 0.7 })], [sub(44, 70, 1.9, 0.16)]), impact: L([s('blast', 0.6, { rate: 0.8 })], [sub(110, 34, 0.5, 0.2)]), priority: 4, weight: 'heavy' },
+  recoil: { release: L([], [sub(60, 180, 0.3, 0.12)]), impact: mix(L([s('blast', 0.9, { rate: 1.05 })], [sub(140, 36, 0.5, 0.2)]), at(0.7, GALE.rush(0.8))), priority: 5, weight: 'heavy' },
   gravity_launch: {
     release: mix(VOID.drop(1), STONE.grind(0.8, 0.9), at(0.7, GALE.rush(0.7))),
     impact: mix(L([s('blast', 0.9, { rate: 0.8 }), s('wood_heavy', 0.4)]), STONE.burst(0.85)),

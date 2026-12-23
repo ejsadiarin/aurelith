@@ -164,7 +164,7 @@ describe('where they go', () => {
     const aim = (spell: AimSpell, z: number) => resolveAim(spell, { heroX: 0, heroZ: 0, facing: 0, cursorX: 0, cursorZ: z, ratio: 0, novaScale: 1 }, createAimResult());
     expect(aim('flashcut', 3).length).toBe(12);
     expect(aim('shieldrush', 30).length).toBe(7);
-    expect(aim('sunder', 2).length).toBe(11);
+    expect(aim('sunder', 2).length).toBe(BLADES.sunder.length);
     expect(aim('petal', 30).pointZ).toBe(BLADES.petal.range);
   });
 

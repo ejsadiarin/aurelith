@@ -8,14 +8,13 @@ import { ECLIPSE, type Enemy, type HitWeight } from '../game/Enemies';
 import { SPELLS } from '../game/content';
 import { isUltimate, type UltimateId } from '../game/loadout';
 import type { SpellId } from '../game/types';
-import { CutIn } from '../ui/CutIn';
 import { fresnelShell, tickMaterial } from '../visuals/vfx/kit/materials';
 import { LAYER } from '../physics/Physics';
 import { rand } from './rng';
 import { ControlArts } from './ControlArts';
 
 /**
- * Anime Arts II, Ultimates (#26): the Resonance gauge, the anime cut-in, the
+ * Anime Arts II, Ultimates (#26): the Resonance gauge, the
  * Sanctum of the Hollow Sun (domain), Heaven's Requiem (blade rain) and the
  * Hollow Warden's eclipse beam with its clash against the Solar Cannon (#52).
  */
@@ -25,16 +24,6 @@ export const ULTIMATE = {
   requiem: { radius: 12.5, blades: 60, rain: 3, portalHeight: 22, fall: 0.22, hitRadius: 2.2, bladeSP: 0.6, blastRadius: 3, blastSP: 1.1, detonateGap: 0.03, maxSlices: 4 },
   eclipse: { tick: 0.25, damage: 0.45, clashSP: 8 },
 } as const;
-
-/** What the cut-in says of each. */
-const CUT_IN: Record<UltimateId, { epithet: string; color: string; accent: string; seed: number }> = {
-  sanctum: { epithet: 'Domain · the eclipse obeys', color: '#1a1206', accent: '#ffd36b', seed: 26 },
-  requiem: { epithet: 'Sixty blades of morning', color: '#2a2210', accent: '#fff1c4', seed: 2626 },
-  cleave: { epithet: 'The world is a page', color: '#1c1216', accent: '#ffe9c9', seed: 55 },
-  purple: { epithet: 'The imaginary mass', color: '#160a26', accent: '#c9a0ff', seed: 100 },
-  dawnbringer: { epithet: 'Every last light', color: '#2a1a08', accent: '#ffe2a0', seed: 25 },
-  risingsun: { epithet: 'And who decided that?', color: '#2a0f04', accent: '#ffb040', seed: 12 },
-};
 
 const GOLD = { core: 0xffffff, mid: 0xffd36b, edge: 0xb8741a };
 const INK = { core: 0xfff6da, mid: 0xffc24a, edge: 0x2a1a08 };
@@ -88,9 +77,6 @@ interface Requiem {
 
 export class UltimateArts extends ControlArts {
   protected readonly resonance = new ResonanceGauge();
-  protected cutIn: CutIn | null = null;
-  /** What comes when the cut-in is over. */
-  private pendingUltimate: (() => void) | null = null;
   private seenPerfect = 0;
   private seenParry = 0;
   private seenCorona = 0;
@@ -150,11 +136,11 @@ export class UltimateArts extends ControlArts {
     }
   }
 
-  // ---- the Ultimate key and the cut-in ------------------------------------------
+  // ---- the Ultimate key ------------------------------------------
 
   protected castUltimate(): void {
     const pilgrim = this.pilgrim;
-    if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.cutIn?.active) return;
+    if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
     const id = pilgrim.ultimate;
     if (!pilgrim.abilityUnlocked(id)) {
       this.audio.ui();
@@ -182,21 +168,15 @@ export class UltimateArts extends ControlArts {
     return false;
   }
 
-  /** Pay the gauge, stop the world for the cut-in, then `release`. */
+  /** #114: pay the gauge, and it goes off at once, in the player's own camera. */
   protected launchUltimate(id: UltimateId, release: () => void): void {
-    if (!this.pilgrim || !this.resonance.consume()) return;
+    if (!this.pilgrim || this.pilgrim.dead || !this.resonance.consume()) return;
     if (this.chargeState.active) this.cancelCharge();
-    this.pendingUltimate = release;
     this.lastUltimate = id;
-    this.cutIn ??= new CutIn(document.body);
-    if (!this.disposersHasCutIn) {
-      this.disposersHasCutIn = true;
-      this.disposers.push(() => this.cutIn?.dispose());
-    }
-    const portrait = (document.getElementById('hud-portrait-image') as HTMLImageElement | null)?.src ?? '';
-    this.cutIn.play({ id, name: SPELLS[id].name, portrait, reduced: this.settings.get().accessibility.reduceFlashing, ...CUT_IN[id] });
+    this.showPlayerStatus(SPELLS[id].name.toUpperCase());
     this.audio.cue('ultimate', { part: 'release' });
     if (id === 'sanctum' || id === 'requiem') this.events.emit('cast', { id, source: 'player', point: this.playerPos.clone() });
+    release();
   }
 
   protected override commitCleave(samples: Parameters<ControlArts['commitCleave']>[0], eye: THREE.Vector3): void {
@@ -209,41 +189,7 @@ export class UltimateArts extends ControlArts {
     this.launchUltimate('cleave', () => this.executeCleaveStroke(samples, eye));
   }
 
-  private disposersHasCutIn = false;
-
-  /**
-   * Called by `Game.update` before the world: while a cut-in plays, world time
-   * stops and the camera holds a low angle on the hero. True while it plays.
-   */
-  protected tickCutIn(dt: number): boolean {
-    const cut = this.cutIn;
-    if (!cut?.active) {
-      if (this.pendingUltimate) this.firePending();
-      return false;
-    }
-    cut.update(dt);
-    // A dramatic low angle: in front of the hero, below the chest, looking up.
-    const yaw = this.playerFacing;
-    const side = 0.9;
-    const k = cut.progress;
-    _a.set(
-      this.playerPos.x + Math.sin(yaw) * 3.4 + Math.cos(yaw) * side,
-      this.playerPos.y + 0.45 + k * 0.25,
-      this.playerPos.z + Math.cos(yaw) * 3.4 - Math.sin(yaw) * side,
-    );
-    this.camera.position.copy(_a);
-    this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.55, this.playerPos.z);
-    if (!cut.active && this.pendingUltimate) this.firePending();
-    return cut.active;
-  }
-
-  private firePending(): void {
-    const release = this.pendingUltimate;
-    this.pendingUltimate = null;
-    if (release && this.pilgrim && !this.pilgrim.dead) release();
-  }
-
-  /** The world moves again: the art itself. `aim` is where and how it was aimed (null: at the cursor or the marked one). */
+  /** The art itself. `aim` is where and how it was aimed (null: at the cursor or the marked one). */
   protected releaseUltimate(id: UltimateId, aim: { point: THREE.Vector3; path: ShotPath | null } | null): void {
     switch (id) {
       case 'sanctum':
@@ -829,13 +775,13 @@ export class UltimateArts extends ControlArts {
     this.updateSanctum(dt);
     this.updateRequiem(dt);
     this.updateEclipse(dt);
+    this.elements.grip = this.style.control;
     this.updateElements(dt, dt * this.worldTimeScale());
   }
 
   protected resetUltimateArts(): void {
     this.resetElements();
     this.dawnGather = null;
-    this.pendingUltimate = null;
     this.resonance.reset();
     this.seenPerfect = this.perfectCount;
     this.seenParry = this.parryCount;
@@ -849,8 +795,6 @@ export class UltimateArts extends ControlArts {
     this.requiem = null;
     if (this.bladeMesh) this.bladeMesh.count = 0;
     this.clash = null;
-    this.pendingUltimate = null;
-    if (this.cutIn?.active) this.cutIn.skip();
     this.lastArc = -1;
   }
 
@@ -860,7 +804,6 @@ export class UltimateArts extends ControlArts {
       resonance: number;
       full: boolean;
       ultimate: string;
-      cutIn: { active: boolean; skippable: boolean; progress: number; lastEnd: string | null };
       sanctum: { t: number; trapped: number; grade: string; x: number; z: number } | null;
       requiem: { t: number; landed: number; detonated: number; hits: number; slices: number } | null;
       clash: { d: number; length: number; ratio: number; presses: number } | null;
@@ -874,8 +817,6 @@ export class UltimateArts extends ControlArts {
     fill: () => void;
     set: (id: string) => boolean;
     cast: () => boolean;
-    skip: () => boolean;
-    resetSeen: () => void;
     eclipse: (enemyId: number) => boolean;
     press: () => boolean;
   } {
@@ -889,7 +830,6 @@ export class UltimateArts extends ControlArts {
           resonance: this.resonance.value,
           full: this.resonance.full,
           ultimate: this.pilgrim?.ultimate ?? '',
-          cutIn: { active: Boolean(this.cutIn?.active), skippable: Boolean(this.cutIn?.skippable), progress: this.cutIn?.progress ?? 0, lastEnd: this.cutIn?.lastEnd ?? null },
           sanctum: s ? { t: s.t, trapped: s.trapped.size, grade: this.postFx.grade, x: s.x, z: s.z } : null,
           requiem: r ? { t: r.t, landed: r.blades.filter((b) => b.landed).length, detonated: r.blades.filter((b) => b.detonated).length, hits: r.hits, slices: r.slices } : null,
           clash: c ? { d: c.state.d, length: c.state.length, ratio: c.state.ratio, presses: c.state.presses } : null,
@@ -917,11 +857,6 @@ export class UltimateArts extends ControlArts {
         const ok = this.lastUltimate !== null;
         if (!ok) this.lastUltimate = before;
         return ok;
-      },
-      skip: () => this.cutIn?.skip() ?? false,
-      resetSeen: () => {
-        this.cutIn ??= new CutIn(document.body);
-        this.cutIn.resetSeen();
       },
       eclipse: (enemyId) => {
         const e = this.enemies.all.find((x) => x.id === enemyId && x.alive);

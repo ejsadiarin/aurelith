@@ -141,7 +141,7 @@ export class FireArts extends EdgeArts {
     sunrendSweep(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, b.yaw, 4.4);
     _a.set(p.x + ux, p.y + 0.9, p.z + uz);
     _b.set(p.x + ux * s.length, this.soil(p.x + ux * s.length, p.z + uz * s.length) + 0.9, p.z + uz * s.length);
-    this.walls.push({ x: p.x, z: p.z, yaw: b.yaw, head: 0.6, lit: 1.2, shot: this.elements.launch('sunrend', _a, _b, (s.length - 1) / s.speed, s.halfWidth, 0, 'wave'), beat: 0, struck: new Set() });
+    this.walls.push({ x: p.x, z: p.z, yaw: b.yaw, head: 0.6, lit: 1.2, shot: this.elements.launch('sunrend', _a, _b, (s.length - 1) / s.speed, 3.4, 0, 'wave'), beat: 0, struck: new Set() });
     this.audio.cue('sunrend', { at: p, part: 'impact' });
     this.shake(0.4, 0.45);
     this.combatKick(4.6);
@@ -157,23 +157,37 @@ export class FireArts extends EdgeArts {
     w.head = Math.min(s.length, w.head + s.speed * dt);
     const share = this.elements.at(w.shot, Math.max(0, w.head - 1));
     if (share <= 0) return true;
-    _a.set(w.x + ux * from, 0, w.z + uz * from);
-    _b.set(w.x + ux * w.head, 0, w.z + uz * w.head);
-    const half = s.halfWidth * Math.min(1, 0.45 + w.head * 0.2);
-    for (const enemy of this.enemies.enemiesAlongLine(_a, _b, half)) {
-      if (w.struck.has(enemy.id) || enemy.airHeight > 3) continue;
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive || w.struck.has(enemy.id) || enemy.airHeight > 3) continue;
+      const dx = enemy.pos.x - w.x;
+      const dz = enemy.pos.z - w.z;
+      const d = Math.hypot(dx, dz);
+      if (d - enemy.radius > w.head || d + enemy.radius < from - 1) continue;
+      // Someone wide, or close, is caught by the edge of it.
+      const off = Math.abs(Math.atan2(dx * uz - dz * ux, dx * ux + dz * uz));
+      if (off > s.half + Math.atan2(enemy.radius, Math.max(0.6, d))) continue;
       w.struck.add(enemy.id);
       this.burn(enemy, s.damage * share, 'heavy', 'sunrend');
-      if (enemy.alive) this.enemies.react(enemy, _dir.set(ux, 0, uz), 0.9, 0, 0.5);
+      if (enemy.alive) this.enemies.react(enemy, _dir.set(dx, 0, dz).normalize(), 0.9, 0, 0.5);
     }
     if (w.head > 1.4) {
-      sunrendWall(this.vfx.matter, _b.x, this.soil, _b.z, w.yaw, half, s.speed, w.head / s.length, w.beat);
-      if (w.head - w.lit > 2 || w.head >= s.length) {
-        _a.set(w.x + ux * w.lit, 0, w.z + uz * w.lit);
-        w.lit = w.head;
-        this.elements.markLine('sunrend', _a, _b, half * 0.82);
+      const light = w.head - w.lit > 2.4 || w.head >= s.length;
+      const gap = (s.half * 2) / s.spokes;
+      for (let i = 0; i < s.spokes; i++) {
+        const yaw = w.yaw + (i - (s.spokes - 1) / 2) * gap;
+        const sx = Math.sin(yaw);
+        const sz = Math.cos(yaw);
+        const half = Math.max(0.5, Math.tan(gap / 2) * w.head);
+        _b.set(w.x + sx * w.head, 0, w.z + sz * w.head);
+        // Every other spoke each step: the front is wide, the fire stays as thick.
+        if ((w.beat + i) % 2 === 0) sunrendWall(this.vfx.matter, _b.x, this.soil, _b.z, yaw, half, s.speed, w.head / s.length, w.beat >> 1);
+        if (light) {
+          _a.set(w.x + sx * w.lit, 0, w.z + sz * w.lit);
+          this.elements.markLine('sunrend', _a, _b, Math.max(0.9, half * 0.85));
+        }
+        if (w.beat % 5 === i) this.clip(_b.setY(this.soil(_b.x, _b.z) + 0.9), 1.7, 0.7);
       }
-      if (w.beat % 5 === 0) this.clip(_b.setY(this.soil(_b.x, _b.z) + 0.9), 1.7, 0.7);
+      if (light) w.lit = w.head;
     }
     w.beat++;
     return w.head >= s.length;
@@ -191,8 +205,8 @@ export class FireArts extends EdgeArts {
     // What burns before the blow goes up with it; what the blow lights does not.
     const bodies = this.enemies.all.filter((e) => e.alive && e.elements.burning.t > 0 && distanceXZ(e.pos, at) <= c.reach + e.radius);
     const patches: Array<{ x: number; z: number }> = [];
-    for (let i = 0; i < 70 && patches.length < c.patches; i++) {
-      const r = c.reach * Math.sqrt((i + 0.5) / 70);
+    for (let i = 0; i < 140 && patches.length < c.patches; i++) {
+      const r = c.reach * Math.sqrt((i + 0.5) / 140);
       const x = at.x + Math.cos(i * 2.39996) * r;
       const z = at.z + Math.sin(i * 2.39996) * r;
       if (r < 1.3 || !this.elements.isBurning(x, z)) continue;
@@ -207,10 +221,25 @@ export class FireArts extends EdgeArts {
     }
     cinderSlam(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, c.radius, this.soil);
     this.elements.blast('cinderquake', at, c.radius);
-    this.world.damageDestruction(at, c.radius, (this.pilgrim?.stats.spellPower ?? 0) * c.damage, { heavy: true, color: 0xff8a3a, craterRadius: 2.4, craterDepth: 0.5, spare: this.footing() });
+    this.world.damageDestruction(at, c.radius, (this.pilgrim?.stats.spellPower ?? 0) * c.damage, { heavy: true, color: 0xff8a3a, craterRadius: c.radius * 0.85, craterDepth: 1.7, spare: this.footing() });
+    this.world.debrisStorm(at.x, at.z, c.radius, 24);
+    // #115: the ground breaks again further out, a moment later, and takes down what stands there.
+    const turn = this.elapsed;
+    for (let i = 0; i < 9; i++) {
+      const a = turn + (i / 9) * Math.PI * 2;
+      const x = at.x + Math.cos(a) * c.reach * 0.8;
+      const z = at.z + Math.sin(a) * c.reach * 0.8;
+      this.scheduler.schedule(0.16 + (i % 3) * 0.05, () => {
+        if (!this.pilgrim || this.mode !== 'playing') return;
+        const spot = new THREE.Vector3(x, this.soil(x, z), z);
+        cinderErupt(this.vfx.matter, this.vfx.kit, x, spot.y, z, true);
+        this.world.damageDestruction(spot, 3, this.pilgrim.stats.spellPower * c.damage, { heavy: true, color: 0xff8a3a, craterRadius: 1.8, craterDepth: 0.7, spare: this.footing() });
+        this.world.breakRock(spot.setY(spot.y + 1.4), 2.6, this.footing());
+      });
+    }
     this.audio.cue('cinderquake', { at, part: 'impact' });
-    this.shake(0.62, 0.6);
-    this.combatKick(5.2);
+    this.shake(0.9, 0.8);
+    this.combatKick(7.5);
     const caught = new Map<number, number>();
     const erupt = (where: () => { x: number; z: number }, big: boolean, delay: number): void => {
       this.scheduler.schedule(delay, () => {

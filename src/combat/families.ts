@@ -7,15 +7,17 @@
 
 export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'emberbrand' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'noon' | 'winteredge'
   // #110: the fire axe. #111: storm and gale for the katana, lightning for the spear.
-  | 'sunrend' | 'cinderquake' | 'dayarc' | 'unbowed' | 'galedraw' | 'skyclap' | 'stormlance';
+  | 'sunrend' | 'cinderquake' | 'dayarc' | 'unbowed' | 'galedraw' | 'skyclap' | 'stormlance'
+  // #113: Silence for the katana, Thousand Points for the spear, two for the twin longswords, two for the longsword.
+  | 'silence' | 'stormpoints' | 'swallow' | 'wake' | 'hallow' | 'verdict';
 
 export const FAMILIES = {
   /** The spear's point: a blow landing in the last part of its reach does more. */
   tip: { from: 0.66, damage: 1.25 },
   undertow: {
-    tell: 0.28,
-    length: 11,
-    speed: 46,
+    tell: 0.2,
+    length: 16,
+    speed: 62,
     halfWidth: 0.95,
     damage: 1.5,
     /** Dragged in over this long, up to `stop` metres before the hero, and there onto the point. */
@@ -26,27 +28,27 @@ export const FAMILIES = {
     carry: 0.3,
   },
   icicle: {
-    tell: 0.3,
-    reach: 5.6,
+    tell: 0.2,
+    reach: 8.5,
     halfWidth: 0.85,
     damage: 2.35,
     /** The spike it leaves: where, how thick and tall, how strong, how long. */
-    at: 4.5,
-    half: 0.62,
+    at: 6.4,
+    half: 0.7,
     height: 2.7,
     hp: 4,
     life: 10,
   },
   skybolt: {
-    throw: 0.36,
-    range: 24,
-    speed: 48,
+    throw: 0.26,
+    range: 32,
+    speed: 70,
     damage: 1.25,
     /** Whoever is this near its line is run through. */
     halfWidth: 0.7,
     /** It stands this long before the lightning finds it: time to step away (s). */
-    wait: 0.55,
-    radius: 3,
+    wait: 0.4,
+    radius: 3.6,
     /** Through soaked ground the strike spreads. */
     wetRadius: 4.8,
     bolt: 2.2,
@@ -54,12 +56,12 @@ export const FAMILIES = {
     back: 0.34,
   },
   heron: {
-    plant: 0.26,
-    air: 0.62,
+    plant: 0.18,
+    air: 0.54,
     height: 3.1,
     /** Over a wall it goes as high as it must, up to this (m). */
     most: 7.5,
-    range: 11,
+    range: 15,
     pick: 2.8,
     /** Comes down this far past the target: a spear's length, so the thrust back is the tip's. */
     past: 3,
@@ -113,8 +115,8 @@ export const FAMILIES = {
     pick: 3,
     /** Lands this far short of the one it was aimed at: the axe comes down on them. */
     short: 1.9,
-    radius: 4.2,
-    damage: 3.8,
+    radius: 4.6,
+    damage: 3.5,
     /** Left of that at the rim (share). */
     rim: 0.65,
   },
@@ -160,23 +162,23 @@ export const FAMILIES = {
     weak: 0.75,
     slow: 0.82,
   },
-  /** #110. A wall of fire off the axe, as wide as the sweep, that runs on by itself. */
-  sunrend: { tell: 0.46, length: 13, speed: 23, halfWidth: 2.6, damage: 2.6 },
+  /** #110, #115. A fan of fire off the axe that runs on by itself: `half` radians to either side. */
+  sunrend: { tell: 0.46, length: 13, speed: 23, half: 0.72, spokes: 5, damage: 2.6 },
   cinderquake: {
     tell: 0.5,
     /** The blow itself, and how far it reaches for fires to set off (m). */
-    radius: 4.2,
-    reach: 7.5,
-    damage: 2.2,
+    radius: 7,
+    reach: 12,
+    damage: 3.4,
     rim: 0.6,
     /** What each burning body, and each patch of burning ground, does to those round it. */
-    body: 1.3,
-    bodyRadius: 2.3,
-    ground: 0.7,
-    groundRadius: 1.8,
+    body: 1.6,
+    bodyRadius: 3,
+    ground: 0.9,
+    groundRadius: 2.4,
     /** No more patches than this go up, this far apart (m); nobody is caught by more than `most` eruptions. */
-    patches: 7,
-    apart: 2.1,
+    patches: 12,
+    apart: 2.6,
     most: 2,
   },
   /** The axe itself, thrown: seconds out and back, and how wide it swings off the straight line (m). */
@@ -211,7 +213,18 @@ export const FAMILIES = {
     jump: 11,
     jumpDamage: 1.2,
   },
-  stormlance: { tell: 0.28, length: 12, halfWidth: 0.9, damage: 2.3 },
+  stormlance: { tell: 0.2, length: 19, halfWidth: 1.05, damage: 2.4 },
+  /** #116. Through one after the other, then the quiet, then all of it. */
+  silence: { tell: 0.16, range: 13, steps: 6, step: 0.075, alone: 9, hush: 0.52, damage: 2.4, /** Whoever carried a charge takes this much more (×). */ charged: 1.6 },
+  /** #117. A thrust every so often, each with a bullet of lightning; `spread` radians in all. */
+  stormpoints: { tell: 0.22, seconds: 2.6, every: 0.1, reach: 6.6, halfWidth: 0.8, turn: 11, point: 0.14, bullet: 0.2, range: 22, speed: 78, spread: 0.1 },
+  /** #122. Up to five dashes, each opened by the one before it landing. */
+  swallow: { tell: 0.06, least: 3.5, length: 8, dash: 0.12, halfWidth: 1.3, damage: 1, last: 2.1 },
+  /** What the dash leaves behind it: a cut every so often, and a last one. */
+  wake: { tell: 0.26, least: 6, length: 15, dash: 0.16, halfWidth: 1.9, damage: 1.2, every: 0.17, cuts: 12, cut: 0.26, last: 1.3, perTempo: 0.04, slow: 0.55 },
+  /** #121. */
+  hallow: { tell: 0.52, radius: 7, seconds: 7, every: 0.5, damage: 1.4, hold: 1, tick: 0.1, slow: 0.4, /** Share of full health each beat. */ heal: 0.016, /** Share of a blow that gets through. */ through: 0.65 },
+  verdict: { tell: 0.34, fall: 0.42, range: 15, pick: 3.5, radius: 2.8, damage: 2.4, hold: 1.7, heal: 0.06, shield: 0.08 },
   winteredge: { tell: 0.32, range: 5.2, halfAngle: 1.05, damage: 2.45, /** The ground under the sweep freezes: how far out, how wide (m). */ at: 2.8, radius: 2.4, top: 2.3 },
 } as const;
 

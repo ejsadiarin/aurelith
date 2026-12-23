@@ -37,7 +37,7 @@ describe('loadout (#25, #57)', () => {
   it('every ability has a slot category; skills and buffs are the pools', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
     expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT, ...NEW_ARTS.filter((id) => id !== 'dawnbringer')]));
-    expect(LOADOUT_ARTS).toHaveLength(79); // 72 skills (#107: eleven water forms, three arts fewer; #110–#112: nine) + 7 buffs
+    expect(LOADOUT_ARTS).toHaveLength(88); // 81 skills (#107: eleven water forms, three arts fewer; #110–#112: nine; #113: nine) + 7 buffs
     for (const id of ['cleave', 'purple', 'dawnbringer', 'risingsun'] as const) expect(SLOT_CATEGORY[id]).toBe('ultimate');
     expect(SLOT_CATEGORY.starfall).toBe('skill');
     expect(SLOT_CATEGORY.ward).toBe('buff');

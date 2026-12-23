@@ -39,7 +39,7 @@ export const BLADES = {
   },
   shieldrush: { brace: 0.16, length: 7, dash: 0.44, halfWidth: 1, damage: 2.4, slamDamage: 1, slamStagger: 1.6, /** Lighter than this and it is carried. */ carry: 0.3 },
   oath: { window: 0.8, range: 4.8, halfAngle: 0.95, base: 1.1, most: 4.2, /** Share of the hero's health that fills it. */ full: 0.24 },
-  sunder: { windup: 0.52, length: 11, halfWidth: 1.2, speed: 34, damage: 3.6 },
+  sunder: { windup: 0.42, length: 15, halfWidth: 2.3, speed: 40, damage: 4.2 },
   rally: { seconds: 8, perBlow: 0.02, cap: 0.12 },
 } as const;
 
