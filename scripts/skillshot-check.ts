@@ -755,10 +755,11 @@ async function main(): Promise<void> {
         fail(`${classId}: dummy off screen`);
         continue;
       }
-      await page.mouse.click(spot.clientX, spot.clientY);
+      // #103: a double click locks on and closes in (one click only marks).
+      await page.mouse.dblclick(spot.clientX, spot.clientY);
       await step(3, true);
       const start = await aim();
-      if (!start.chase.active || start.chase.target !== id) fail(`${classId}: click did not start a chase (${JSON.stringify(start.chase)})`);
+      if (!start.chase.active || start.chase.target !== id) fail(`${classId}: double click did not start a chase (${JSON.stringify(start.chase)})`);
       if (!start.chase.ring || !near(start.chase.reach, reach, 1e-6)) fail(`${classId}: reach ring ${start.chase.ring} r ${start.chase.reach} ≠ ${reach}`);
       if (classId === 'warrior') await page.screenshot({ path: 'docs/shots/31/chase-ring-warrior.jpg', type: 'jpeg', quality: 72 });
       let hitAt = -1;
@@ -790,7 +791,7 @@ async function main(): Promise<void> {
         const where = await debug<{ x: number; y: number; z: number }>(page, `__a.state().enemies.find((e) => e.id === ${id}).pos`);
         const p = await project(where.x, where.y + 1.2, where.z);
         if (!p) return false;
-        await page.mouse.click(p.clientX, p.clientY);
+        await page.mouse.dblclick(p.clientX, p.clientY);
         await step(2);
         return (await aim()).chase.active;
       };
@@ -823,7 +824,7 @@ async function main(): Promise<void> {
       if (await restart()) {
         const o = await debug<{ x: number; y: number; z: number }>(page, `__a.state().enemies.find((e) => e.id === ${other}).pos`);
         const p = await project(o.x, o.y + 1.2, o.z);
-        await page.mouse.click(p!.clientX, p!.clientY);
+        await page.mouse.dblclick(p!.clientX, p!.clientY);
         await step(1);
         const c = (await aim()).chase;
         results.push(c.active && c.target === other ? 'other mob ✓' : `other mob ✗ (${c.target})`);

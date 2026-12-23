@@ -111,15 +111,26 @@ for (const [where, cam, before] of [['ground', ground, ''], ['air', high, takeWi
 const wear = (...keys: string[]): string => keys.map((k) => `__a.builds.armoury('${k}')`).join('; ');
 const bolts = [0.4, 0.95, 1.5, 2.05].map((t): [number, string] => [t, "__a.cast('bolt')"]);
 
-// #69: V is the basic attack. Cooldowns on: the weapon keeps its own speed.
+// #69, #103: V is the basic attack. Cooldowns on: the weapon keeps its own speed. A drawn cursor shows where the mouse is.
 const own = `__a.training.toggle('noCooldowns', false); __a.verbs.unlock()`;
 const v = `${key('KeyV', true)}; ${key('KeyV', false)}`;
-const tapAt = (t: number, x: number, z: number): [number, string] => [t, `__a.aim.cursor(${x}, ${z}); ${v}`];
+/** Put the (drawn) mouse on a world point `y` m over the ground. */
+const hover = (x: number, z: number, y = 1.1): string => `{ const at = __a.aim.project(${x}, __a.terrain.heightAt(${x}, ${z}) + ${y}, ${z}); if (at) { __a.aim.cursor(${x}, ${z}); globalThis.__cursor = { ...at, note: '', left: 0 }; document.querySelector('canvas').dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: at.clientX, clientY: at.clientY, bubbles: true })); } }`;
+/** A click there: 0 left, 1 middle; `times` 2 is a double click. */
+const clickOn = (button: number, note: string, times = 1): string => `{ const c = globalThis.__cursor; const canvas = document.querySelector('canvas'); for (let i = 0; i < ${times}; i++) for (const type of ['pointerdown', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type, { button: ${button}, pointerId: 1, clientX: c.clientX, clientY: c.clientY, bubbles: true })); c.note = '${note}'; c.left = 24; }`;
+const click = (t: number, x: number, z: number, button: number, note: string, times = 1): Array<[number, string]> => [
+  [t, hover(x, z)],
+  [t + 0.35, clickOn(button, note, times)],
+];
+const HIGH_BEHIND: [[number, number, number], [number, number, number]] = [[0, 8, 40], [0, 0.6, 24]];
 REELS.attack = [
-  { id: 'air', caption: 'V: attack towards the cursor, enemy or not', setup: `${own}; ${wear('weapon:longsword')}`, beats: [tapAt(0.4, 4, 27), tapAt(1.2, -4, 27), tapAt(2, -3, 34), tapAt(2.8, 3, 34)], seconds: 3.8, cam: [[0, 5.5, 39], [0, 0.8, 29]] },
-  { id: 'unmarked', caption: 'V at an enemy under the cursor: it is hit, nothing is selected', setup: `${own}; ${wear('weapon:katana')}; ${dummies([2.5, 27.5])}`, beats: [tapAt(0.5, 2.5, 27.5), tapAt(1.2, 2.5, 27.5), tapAt(1.9, 2.5, 27.5)], seconds: 3, cam: [[-5, 3.5, 34], [1.5, 1, 28]] },
-  { id: 'run', caption: 'Locked (Tab) and out of reach: V runs in and keeps attacking', setup: `${own}; ${wear('weapon:longsword')}; globalThis.__far = __a.training.spawn('sentinel', 0, 16)[0]`, beats: [[0.4, '__a.verbs.lock(globalThis.__far)'], [1.1, v]], seconds: 5, cam: [[13, 6, 27], [0, 1, 22]] },
-  { id: 'hold', caption: 'Hold V: the staff fires as fast as it can, towards the cursor', setup: `${own}; ${wear('weapon:staff')}; ${dummies([0, 21])}`, beats: [[0.4, `__a.aim.cursor(0, 21); ${key('KeyV', true)}`], [3.4, `__a.aim.cursor(5, 20)`], [4.6, key('KeyV', false)]], seconds: 5.4, cam: [[9, 5, 35], [0, 1.2, 25]] },
+  { id: 'facing', caption: 'V strikes the way the hero faces · the mouse is behind, and nothing turns', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([0, 27.4], [0, 33])}`, beats: [[0.2, hover(0, 33)], [0.9, v], [1.6, v], [2.3, v]], seconds: 3.4, cam: [[8, 4, 33], [0, 0.9, 30]] },
+  { id: 'turn', caption: 'Turn with A or D and V follows the body, not the mouse', setup: `${own}; ${wear('weapon:katana')}; ${dummies([-3.4, 30])}`, beats: [[0.2, hover(5, 27)], [0.5, v], [1.2, key('KeyA', true)], [1.45, key('KeyA', false)], [2.2, v], [2.8, v], [3.4, v]], seconds: 4.4, cam: [[0, 6, 38], [-1, 0.8, 29]] },
+  { id: 'spam', caption: 'Spam V · the weapon sets the pace', setup: `${own}; ${wear('weapon:katana')}; ${dummies([0, 27.6])}`, beats: Array.from({ length: 16 }, (_, i): [number, string] => [0.4 + i * 0.16, v]), seconds: 3.8, cam: [[5, 2.6, 31], [0, 1, 28.6]] },
+  { id: 'hold', caption: 'Hold V with no lock · one blow, then only your reach', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([0, 22])}`, beats: [[0.5, key('KeyV', true)], [3, key('KeyV', false)]], seconds: 3.8, cam: [[0, 10, 39], [0, 0, 27]] },
+  { id: 'hold-staff', caption: 'Hold V, staff · a far longer reach, and green when something is inside it', setup: `${own}; ${wear('weapon:staff')}; ${dummies([0, 21])}`, beats: [[0.5, key('KeyV', true)], [3, key('KeyV', false)]], seconds: 3.6, cam: [[0, 22, 50], [0, 0, 26]] },
+  { id: 'middle', caption: 'Middle click locks · hold V chases · another switches · ground lets go', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([-4, 20], [4, 20])}`, beats: [...click(0.3, -4, 20, 1, 'middle click'), [1.5, key('KeyV', true)], ...click(4, 4, 20, 1, 'middle click'), [3.8, key('KeyV', false)], [4.9, v], ...click(6.6, -7, 26, 1, 'middle click')], seconds: 7.8, cam: HIGH_BEHIND },
+  { id: 'double', caption: 'One click only marks · double click locks, runs in and keeps attacking', setup: `${own}; ${wear('weapon:longsword')}; ${dummies([3, 18])}`, beats: [...click(0.3, 3, 18, 0, 'click'), ...click(1.9, 3, 18, 0, 'double click', 2), [5.6, key('KeyS', true)], [6.2, key('KeyS', false)]], seconds: 6.8, cam: HIGH_BEHIND },
 ];
 
 // #86: one scene per weapon family's basic attack, pressed at its own rhythm.
@@ -347,6 +358,45 @@ try {
           globalThis.__film = async (caption) => {
             await __a.step(2);
             g.drawImage(game, 0, 0, 1280, 720);
+            // #103: the lock reticle is DOM, so it is redrawn here; then the mouse, where a scene moves one.
+            const mark = document.querySelector('.lock-reticle');
+            const spot = mark && !mark.hidden && /translate\\((-?[\\d.]+)px, (-?[\\d.]+)px\\)/.exec(mark.style.transform);
+            if (spot) {
+              g.save();
+              g.translate(Number(spot[1]), Number(spot[2]));
+              g.rotate(Math.PI / 4);
+              g.fillStyle = 'rgba(255,190,110,.35)';
+              g.fillRect(-9, -9, 18, 18);
+              g.strokeStyle = '#ffd36a';
+              g.lineWidth = 3;
+              g.strokeRect(-9, -9, 18, 18);
+              g.restore();
+            }
+            const c = globalThis.__cursor;
+            if (c) {
+              const x = c.clientX, y = c.clientY;
+              g.beginPath();
+              for (const [dx, dy] of [[0, 0], [0, 26], [7, 20], [12, 30], [17, 27], [12, 18], [21, 18]]) g.lineTo(x + dx, y + dy);
+              g.closePath();
+              g.fillStyle = '#fff';
+              g.strokeStyle = '#111';
+              g.lineWidth = 2;
+              g.fill();
+              g.stroke();
+              if (c.left > 0) {
+                c.left--;
+                g.beginPath();
+                g.arc(x, y, 30 - c.left, 0, Math.PI * 2);
+                g.strokeStyle = '#ffd36a';
+                g.lineWidth = 4;
+                g.stroke();
+                g.font = '600 22px system-ui, sans-serif';
+                g.fillStyle = 'rgba(12,14,20,.72)';
+                g.fillRect(x + 26, y + 20, g.measureText(c.note).width + 16, 32);
+                g.fillStyle = '#ffd36a';
+                g.fillText(c.note, x + 34, y + 43);
+              }
+            }
             g.font = '600 25px system-ui, sans-serif';
             g.fillStyle = 'rgba(12,14,20,.72)';
             g.fillRect(28, 646, g.measureText(caption).width + 36, 48);
@@ -359,6 +409,7 @@ try {
       }
       await debug(page, `(async () => {
         __a.training.clear(); __a.training.reset(); __a.elements.clear();
+        globalThis.__cursor = null;
         for (const e of __a.hollow.list()) __a.hollow.hit(e.id, 1e9, 1.2);
         if (__a.state().player.pos.y - __a.terrain.heightAt(0, 30) > 3) { ${key('Backquote', true)}; ${key('Backquote', false)}; await __a.step(150, { render: false }); }
         __a.teleport(0, 30); __a.arts.face(Math.PI); __a.clearCamera();
