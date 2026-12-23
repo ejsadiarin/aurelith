@@ -430,7 +430,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   `__a.blades.{state,strikeHero}`; `__a.cast('reed', { charge })` holds the key for that share of 1.6 s. An art bound to certain weapons lists them in
   `ART_REQUIREMENT` (`only('katana')`); `loadoutFor(family, saved)` takes arts a blade no longer knows off its bar.
 - The other blades (#83, #101): `BLADES_ONLY=spear,twin,axe,winter npm run blades:check`: each skill's hits, its tell, its counter and an interaction;
-  `lock` and `flat` cover them too. `npm run showcase -- families [--only undertow,…]` films each skill and interaction. `tests/families.test.ts`.
+  `lock` and `flat` cover them too. Their poses: `npm run motion:probe -- --only skills-spear,skills-twinblades,skills-greataxe,skills-katana`. `npm run showcase -- families [--only undertow,…]` films each skill and interaction. `tests/families.test.ts`.
   `__a.families.{state,twin,edge}()`: the thrown spear and ice spikes; tempo, brand, shears; High Noon and shots swallowed.
 - Builds (#80): `npm run builds:check` (production preview, real keys): a v9 save loads with nothing lost; a staff refuses blade arts, frost spells need frost, a longsword unlocks Cleave; a two-handed weapon returns the off-hand to the bag; the sandbox casts every art bare-handed. Shots → `docs/shots/80/`. `tests/builds.test.ts`.
   `__a.builds.{state,equip,unequip,armoury,swap,give}`.

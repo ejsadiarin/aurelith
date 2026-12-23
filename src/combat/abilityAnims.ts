@@ -221,12 +221,12 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   // The twin longswords' (Emberbrand also the longsword's, Thunderstep also the katana's).
   windshear: bladeSkill('windshear', 0.5, { blend: 0.1 }),
   emberbrand: bladeSkill('emberbrand', 0.6, { blend: 0.12, rootLock: false }),
-  thunderstep: bladeSkill('thunderstep', 0.46, { blend: 0.08 }),
+  thunderstep: bladeSkill('thunderstep', 0.46, { blend: 0.12 }),
   crescendo: bladeSkill('crescendo', 0.2, { blend: 0.08 }),
   crescendo_r: bladeSkill('crescendo_r', 0.06, { blend: 0.05 }),
   crescendo_l: bladeSkill('crescendo_l', 0.06, { blend: 0.05 }),
-  crescendo_last: bladeSkill('crescendo_last', 0.44, { blend: 0.06 }),
-  overbalanced: bladeSkill('overbalanced', 0.45, { blend: 0.07 }),
+  crescendo_last: bladeSkill('crescendo_last', 0.44, { blend: 0.15 }),
+  overbalanced: bladeSkill('overbalanced', 0.45, { blend: 0.12 }),
   // The greataxe's. Sunfall turns once over behind the axe; Eclipse Edge has a quicker pose for the katana.
   sunfall: bladeSkill('sunfall', 1.18, { blend: 0.12, pre: { clip: 'NinjaJump_Start', from: 0, duration: 0.92, rate: 0.48 }, flip: { from: 0.34, to: 0.9, hop: 0 } }),
   eclipsecut: bladeSkill('eclipsecut', 0.76, { blend: 0.14 }),
