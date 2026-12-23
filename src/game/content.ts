@@ -762,7 +762,7 @@ export const SPELLS: Record<
     cooldown: GUARDS.mirror.cooldown,
     glyph: 'i-mirror',
     school: 'Guard',
-    description: 'Raise a pane of carved runes for half a second. It sends a shot back at whoever fired it, and turns a blow aside with a small stagger.',
+    description: 'Raise a pane of shining hexagons for half a second. It sends a shot back at whoever fired it, and turns a blow aside with a small stagger.',
   },
   tower: {
     name: 'Tower Guard',

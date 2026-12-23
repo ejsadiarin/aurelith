@@ -599,8 +599,26 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'blade', gain: 0.45, rate: 1.6 }, { family: 'cloth', gain: 0.4, rate: 1.2 }] },
     priority: 3,
   },
+  // #104: glass and bells; nothing of wood or stone.
   mirror: {
-    release: { samples: [{ family: 'stone', gain: 0.45, rate: 1.5 }, { family: 'glass', gain: 0.25, rate: 0.8 }], synth: [{ k: 'bell', midi: 79, dur: 0.8, peak: 0.035, at: 0.02 }, { k: 'bell', midi: 86, dur: 0.6, peak: 0.02, at: 0.07 }] },
+    release: {
+      samples: [{ family: 'ui_chime', gain: 0.35, rate: 1.5 }],
+      synth: [{ k: 'bell', midi: 84, dur: 0.9, peak: 0.045 }, { k: 'bell', midi: 91, dur: 0.8, peak: 0.035, at: 0.035 }, { k: 'bell', midi: 96, dur: 0.7, peak: 0.028, at: 0.07 }, { k: 'whoosh', f0: 2400, f1: 7200, dur: 0.3, peak: 0.022, q: 2 }],
+    },
+    priority: 3,
+  },
+  mirror_ring: {
+    release: {
+      samples: [{ family: 'bell', gain: 0.6, rate: 1.7 }, { family: 'glass', gain: 0.25, rate: 1.9 }],
+      synth: [{ k: 'bell', midi: 88, dur: 1.3, peak: 0.08 }, { k: 'bell', midi: 95, dur: 1.1, peak: 0.05, at: 0.02 }, { k: 'bell', midi: 100, dur: 0.9, peak: 0.03, at: 0.06 }, { k: 'sub', f0: 190, f1: 80, dur: 0.2, peak: 0.07 }],
+    },
+    priority: 4,
+  },
+  mirror_break: {
+    release: {
+      samples: [{ family: 'glass', gain: 0.28, rate: 2.1 }],
+      synth: [{ k: 'bell', midi: 103, dur: 0.5, peak: 0.03 }, { k: 'bell', midi: 98, dur: 0.6, peak: 0.028, at: 0.05 }, { k: 'bell', midi: 93, dur: 0.8, peak: 0.024, at: 0.11 }, { k: 'whoosh', f0: 7000, f1: 2200, dur: 0.5, peak: 0.018, q: 2.4 }],
+    },
     priority: 3,
   },
   tower: {
@@ -608,11 +626,11 @@ export const CUES: Record<string, AudioCue> = {
     priority: 2,
   },
   tower_set: {
-    release: { samples: [{ family: 'metal', gain: 0.55, rate: 0.65 }, { family: 'soft_heavy', gain: 0.6, rate: 0.9 }], synth: [{ k: 'sub', f0: 90, f1: 45, dur: 0.22, peak: 0.1 }] },
+    release: { samples: [{ family: 'metal', gain: 0.45, rate: 0.65 }, { family: 'soft_heavy', gain: 0.5, rate: 0.9 }], synth: [{ k: 'sub', f0: 90, f1: 45, dur: 0.22, peak: 0.1 }, { k: 'bell', midi: 60, dur: 1.8, peak: 0.05 }, { k: 'bell', midi: 67, dur: 1.6, peak: 0.04, at: 0.05 }, { k: 'bell', midi: 76, dur: 1.4, peak: 0.028, at: 0.1 }] },
     priority: 3,
   },
   tower_block: {
-    release: { samples: [{ family: 'metal', gain: 1, rate: 0.75 }, { family: 'punch_heavy', gain: 0.7 }], synth: [{ k: 'sub', f0: 105, f1: 40, dur: 0.3, peak: 0.16 }, { k: 'crunch', f0: 2000, f1: 400, dur: 0.12, peak: 0.05 }] },
+    release: { samples: [{ family: 'metal', gain: 1, rate: 0.75 }, { family: 'punch_heavy', gain: 0.6 }], synth: [{ k: 'sub', f0: 105, f1: 40, dur: 0.3, peak: 0.16 }, { k: 'bell', midi: 67, dur: 1.4, peak: 0.06 }, { k: 'bell', midi: 79, dur: 1, peak: 0.035, at: 0.02 }] },
     priority: 4,
   },
   launcher: {

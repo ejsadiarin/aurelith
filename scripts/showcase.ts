@@ -298,13 +298,23 @@ const draw = "__a.hollow.force(globalThis.__archer, 'windup')";
 const guardCam: Scene['cam'] = [[-4.6, 1.9, 27.4], [0, 1.1, 28.7]];
 // Over the shoulder, so the pane shows its face.
 const shotCam: Scene['cam'] = [[-4.6, 3.1, 34.4], [0.2, 1, 25]];
+// #104: near enough to judge the light. The hero faces −z; the shield side is −x.
+const guardNear: Scene['cam'] = [[-2.6, 1.7, 26.2], [0.1, 1.1, 29.2]];
+const paneFront: Scene['cam'] = [[-2.3, 1.9, 26.6], [0.1, 1.15, 29.4]];
+const onEdge = (element: string): string => `${katana}; ${strikerAt(0, 27.4)}; __a.elements.paint('${element}', 0, 28.4, 1.5)`;
 REELS.guards = [
-  { id: 'parry', caption: 'Parry (a slotted skill) · met in time: the Striker staggers', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.6, cam: guardCam },
-  { id: 'parry-miss', caption: 'Parry too early · 0.4 s open, and the blow lands', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.45), press('KeyZ')]], seconds: 3.4, cam: guardCam },
-  { id: 'mirror', caption: 'Rune Mirror · the shot goes back to the archer', setup: `${calm}; ${wear('weapon:staff')}; ${looses}`, beats: [[0.3, draw]], when: [[arrow, press('KeyZ')]], seconds: 3, cam: shotCam },
-  { id: 'mirror-blow', caption: 'Rune Mirror · a blow is turned aside', setup: `${wear('weapon:staff')}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.22), press('KeyZ')]], seconds: 3.2, cam: guardCam },
-  { id: 'tower', caption: 'Tower Guard · hold: the front is stopped, each blow costs Focus', setup: `${longsword}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.6), key('KeyC', true)]], seconds: 4.2, cam: guardCam },
-  { id: 'tower-walk', caption: 'Tower Guard · slow steps behind the shield, shots stopped', setup: `${calm}; ${longsword}; ${looses}`, beats: [[0.3, key('KeyC', true)], [0.5, draw], [0.7, key('KeyW', true)], [2.2, `${key('KeyW', false)}; ${key('KeyC', false)}`]], seconds: 3, cam: shotCam },
+  { id: 'mirror', caption: 'Rune Mirror · hexagons light up; the shot goes back to the archer', setup: `${calm}; ${wear('weapon:staff')}; ${looses}`, beats: [[0.3, draw]], when: [[arrow, press('KeyZ')]], seconds: 3, cam: shotCam },
+  { id: 'mirror-near', caption: 'Rune Mirror · cell by cell, then it goes out into light', setup: wear('weapon:staff'), beats: [[0.4, press('KeyZ')]], seconds: 2.2, cam: paneFront },
+  { id: 'mirror-blow', caption: 'Rune Mirror · a blow rings through its neighbours', setup: `${wear('weapon:staff')}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.22), press('KeyZ')]], seconds: 3.2, cam: guardNear },
+  { id: 'parry', caption: 'Parry · met in time: the Striker staggers', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-fire', caption: 'Parry through fire · the edge burns whoever struck it', setup: onEdge('solar'), beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-water', caption: 'Parry through water', setup: onEdge('tide'), beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-ice', caption: 'Parry over ice', setup: `${onEdge('tide')}; __a.elements.paint('frost', 0, 28.4, 1.5)`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-miss', caption: 'Parry too early · 0.4 s open, and the blow lands', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.45), press('KeyZ')]], seconds: 3, cam: guardCam },
+  { id: 'tower', caption: 'Tower Guard · the sign of the Hollow Sun; blows run through it', setup: `${longsword}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.6), key('KeyC', true)]], seconds: 4, cam: guardCam },
+  { id: 'tower-near', caption: 'Tower Guard · raised, and put away', setup: longsword, beats: [[0.4, key('KeyC', true)], [2, key('KeyC', false)]], seconds: 2.8, cam: guardNear },
+  { id: 'tower-walk', caption: 'Tower Guard · the paladin’s walk', setup: `${calm}; ${longsword}`, beats: [[0.3, key('KeyC', true)], [0.5, key('KeyW', true)], [2.7, `${key('KeyW', false)}; ${key('KeyC', false)}`]], seconds: 3.4, cam: guardNear, follow: [[0, [-2.7, 1.9, -3.1]]] },
+  { id: 'tower-break', caption: 'Tower Guard · out of Focus: it breaks', setup: longsword, beats: [[0.4, key('KeyC', true)], [1.4, "__a.training.toggle('infiniteFocus', false); __a.blades.strikeHero(1, 0, 27)"], ...Array.from({ length: 24 }, (_, i): [number, string] => [1.5 + i * 0.07, '__a.blades.strikeHero(1, 0, 27)']), [3.3, `${key('KeyC', false)}; __a.training.toggle('infiniteFocus', true)`]], seconds: 3.6, cam: guardNear },
   { id: 'loadout', caption: 'The loadout names each role and the mix', setup: `${katana}; __a.loadout.open()`, beats: [], seconds: 3, still: true },
 ];
 
