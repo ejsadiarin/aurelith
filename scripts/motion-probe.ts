@@ -457,6 +457,8 @@ const LIMITS: Record<string, Partial<typeof LIMIT>> = {
   'kata-katana': { body: 14 },
   'attack-longsword': { body: 14 },
   'kata-longsword': { body: 14 },
+  // The longsword again (#99): the arms come home from a chest that turned, as in attack-longsword.
+  'attack-running': { body: 14 },
   'attack-twinblades': { body: 14 },
   'kata-twinblades': { body: 14 },
   'attack-greataxe': { body: 14 },

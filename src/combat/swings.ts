@@ -228,9 +228,9 @@ const LONGSWORD: SwingSpec[] = [
     roll: 0.7,
     body: [
       { t: 0, hip: -34, chest: -54 },
-      { t: 0.085, hip: -48, chest: -76, x: -0.03 },
-      { t: 0.125, hip: -8, chest: -56 },
-      { t: 0.165, hip: 30, chest: 12, x: 0.02 },
+      { t: 0.085, hip: -48, chest: -76, lean: -6, x: -0.03, fr: [0, 0, 0.11] },
+      { t: 0.125, hip: -8, chest: -56, lean: -3, fl: [0, 0, 0.1], fr: [0, 0, 0.04] },
+      { t: 0.165, hip: 30, chest: 12, lean: 0, x: 0.02, fl: [0, 0], fr: [0, 0] },
       { t: 0.205, hip: 45, chest: 56, side: -4 },
       { t: 0.27, hip: 50, chest: 73, pl: [16, 14] },
       { t: 0.45, hip: 49, chest: 75 },

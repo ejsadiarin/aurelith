@@ -137,7 +137,7 @@ function bodyKeys([start, cock, contact, end, rest]: Strike, release: number, le
   ];
 }
 const SWORD_BODIES: readonly BodyClip[] = [
-  { clip: 'Sword_Attack', strike: [0.19, 0.38, 0.57, 0.66, 0.85] },
+  { clip: 'Sword_Attack', strike: [0.42, 0.47, 0.57, 0.66, 0.85] },
   { clip: 'Sword_Regular_B', strike: [0.02, 0.17, 0.25, 0.33, 0.5] },
   { clip: 'Sword_Regular_A', strike: [0.08, 0.17, 0.235, 0.3, 0.42] },
   { clip: 'Sword_Regular_B', strike: [0.02, 0.17, 0.25, 0.33, 0.5] },
