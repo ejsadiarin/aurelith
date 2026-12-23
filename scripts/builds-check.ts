@@ -290,7 +290,7 @@ async function main(): Promise<void> {
     const blades = arts.filter((a) => ART_REQUIREMENT[a as SpellId].kind === 'blade');
     const spells = arts.filter((a) => !blades.includes(a));
     // #83: the katana has its own; the longsword's skills are refused like a spell.
-    const known = blades.filter((a) => weaponAllows(a as SpellId, 'katana'));
+    const known = arts.filter((a) => weaponAllows(a as SpellId, 'katana'));
     const unknown = arts.filter((a) => !known.includes(a));
     // A staff: the blade arts can neither be slotted nor cast.
     await openLoadout(box);
@@ -321,7 +321,7 @@ async function main(): Promise<void> {
       if (!(await casts(box, art))) wrong.push(`${art} refused`);
       await debug(box, `(async () => { if (__a.state().tidal > 0) __a.cast('breath'); await __a.step(150, { render: false }); })()`);
     }
-    check(wrong.length === 0, `katana: ${spells.length} spells and ${blades.length - known.length} longsword skills refused, ${known.length} blade arts cast`, wrong.join(', '));
+    check(wrong.length === 0, `katana: ${unknown.length} spells and skills of other weapons refused, ${known.length} of its own cast`, wrong.join(', '));
     s = await build(box);
     check(s.mastery === 20, 'sandbox: mastery counts as full', String(s.mastery));
     for (const [ult, hand, other] of [['sanctum', 'staff', 'katana'], ['requiem', 'katana', 'staff']]) {

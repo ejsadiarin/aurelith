@@ -450,8 +450,10 @@ async function main(): Promise<void> {
         await page.keyboard.up('v');
         const gaps = at.slice(1).map((f, i) => f - at[i]);
         const gap = Math.round(cooldown * 60);
+        // The twin longswords' tempo (#83) brings each next swing sooner, by up to 15 %.
+        const least = family === 'twinblades' ? Math.floor(gap * 0.85) : gap - 1;
         const allowed = Math.floor(179 / Math.max(...gaps)) + 1;
-        if (lockPressed !== 1 || gaps.some((g) => g < gap - 1 || g > gap + 2) || at.length !== allowed) bad.push(`hold: swings at ${at.join(',')} (cooldown ${cooldown.toFixed(2)} s)`);
+        if (lockPressed !== 1 || gaps.some((g) => g < least || g > gap + 2) || (family === 'twinblades' ? at.length < allowed : at.length !== allowed)) bad.push(`hold: swings at ${at.join(',')} (cooldown ${cooldown.toFixed(2)} s)`);
         await step(60, false);
         if ((await swingFrames(60)).length) bad.push('hold: keeps attacking after the key is up');
 
