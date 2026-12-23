@@ -205,10 +205,8 @@ export class CombatAbilities extends ElementalCombat {
         color: cls.basicColor,
         heavy: false,
         weight: heavy ? 'heavy' : 'light',
-        // The spear's long sweep lands past the spared footing: it would dig a pit under the enemy.
-        craterRadius: family === 'spear' ? 0 : undefined,
-        // #66: swung again and again from one spot, it must not dig the hero's footing away.
-        spareCaster: true,
+        // #102: a blade cuts and breaks what it meets; it doesn't dig holes.
+        craterRadius: 0,
       });
     }, aimed);
     this.lastSwing = attackName(swung);
