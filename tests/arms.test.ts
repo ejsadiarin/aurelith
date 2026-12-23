@@ -27,7 +27,8 @@ describe('weapon families on the hero', () => {
   it.each(WEAPON_FAMILIES)('%s shows its own pieces and nothing else', (family) => {
     for (const shield of [false, true]) {
       showArms(arms, family, shield);
-      const expected = meshesOf(arms.families[family].objects);
+      // #109: the arrow is on the string only while it is drawn.
+      const expected = meshesOf(arms.families[family].objects).filter((o) => o.name !== 'nocked-arrow');
       if (shield && FAMILY[family].hands === 1) expected.push(...meshesOf([arms.shield]));
       expect(expected.length).toBeGreaterThan(0);
       expect(drawn()).toEqual(new Set(expected));

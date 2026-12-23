@@ -703,6 +703,40 @@ const RUNEHANDS: SwingSpec[] = [
   },
 ];
 
+/* ---- Bow: side on, the left arm out, the string to the cheek; `ld` is the way the bow stands ---- */
+
+const BOW_UP: V3 = [-0.12, 1, 0];
+const BOW_PALM: V3 = [0.6, 0, 0.8];
+
+const BOW: SwingSpec[] = [
+  {
+    // The arrow laid on as the bow comes up, drawn through the push of the front arm, held a breath, loosed.
+    id: 'bow-draw',
+    release: 0.22,
+    active: 0.06,
+    left: 'own',
+    hands: { r: 'fist', l: 'fist' },
+    body: [
+      { t: 0, hip: -16, chest: -26, lean: 3, drop: 0.02 },
+      { t: 0.07, hip: -34, chest: -52, lean: 2, drop: 0.05, fl: [0.03, 0.12, 0.03], fr: [-0.03, -0.1] },
+      { t: 0.17, hip: -44, chest: -74, lean: -2, drop: 0.07, z: 0.03, fl: [0.03, 0.22], fr: [-0.04, -0.18], pr: [-30, 0] },
+      { t: 0.22, hip: -45, chest: -77, lean: -3, drop: 0.07 },
+      { t: 0.27, hip: -46, chest: -82, lean: -2, drop: 0.06, z: 0.04 },
+      { t: 0.44, hip: -44, chest: -78, lean: -1, drop: 0.06 },
+      { t: 0.74, hip: -22, chest: -34, lean: 2, drop: 0.03, z: 0, fl: [0.02, 0.08], fr: [-0.02, -0.06], pr: [0, 0] },
+    ],
+    keys: [
+      { t: 0, r: [-0.08, -0.04, 0.32], d: [0.3, 0.9, 0.2], rf: [0.3, 0, 0.95], l: [0.12, -0.02, 0.44], ld: BOW_UP, lf: BOW_PALM, aim: 0.5 },
+      { t: 0.07, r: [-0.01, 0.13, 0.4], d: [0.2, 0.95, 0.1], rf: [0.2, 0, 1], l: [0.05, 0.13, 0.62], ld: BOW_UP, lf: BOW_PALM, aim: 1 },
+      { t: 0.17, r: [-0.07, 0.2, 0.05], d: [0.15, 0.97, 0.05], rf: [0.15, 0, 1], l: [0.02, 0.16, 0.67], ld: BOW_UP, lf: BOW_PALM },
+      { t: 0.22, r: [-0.07, 0.205, 0.03], d: [0.15, 0.97, 0.05], rf: [0.15, 0, 1], l: [0.02, 0.165, 0.675], ld: BOW_UP, lf: BOW_PALM },
+      { t: 0.265, r: [-0.15, 0.24, -0.13], d: [0.1, 0.9, 0.3], rf: [0.1, 0.3, 0.9], l: [0.02, 0.15, 0.68], ld: [-0.12, 1, 0.22], lf: BOW_PALM },
+      { t: 0.44, r: [-0.18, 0.21, -0.14], d: [0.1, 0.9, 0.3], rf: [0.1, 0.2, 0.9], l: [0.03, 0.12, 0.67], ld: [-0.12, 1, 0.12], lf: BOW_PALM, aim: 0.6 },
+      { t: 0.74, r: [-0.2, -0.14, 0.2], d: [0.3, 0.85, 0.4], rf: [0.2, -0.3, 0.9], l: [0.2, -0.14, 0.34], ld: [-0.1, 0.95, 0.3], lf: BOW_PALM, aim: 0 },
+    ],
+  },
+];
+
 export const SWINGS: Partial<Record<WeaponFamily, readonly SwingSpec[]>> = {
   katana: KATANA,
   longsword: LONGSWORD,
@@ -712,4 +746,5 @@ export const SWINGS: Partial<Record<WeaponFamily, readonly SwingSpec[]>> = {
   staff: STAFF,
   wand: WAND,
   runehands: RUNEHANDS,
+  bow: BOW,
 };

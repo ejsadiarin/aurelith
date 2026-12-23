@@ -219,7 +219,7 @@ export function buildShield(m: HeroMaterials): THREE.Group {
   return group;
 }
 
-/** Veilrunner recurve bow: limbs along ±Y from the grip, string on −Z. */
+/** Veilrunner recurve bow: limbs along ±Y from the grip; the string (`BowString`) goes on −Z. */
 export function buildBow(m: HeroMaterials): { group: THREE.Group; focus: THREE.Object3D } {
   const group = new THREE.Group();
   group.name = 'bow';
@@ -244,12 +244,7 @@ export function buildBow(m: HeroMaterials): { group: THREE.Group; focus: THREE.O
     nock.position.copy(points[sign < 0 ? 0 : 16]);
     group.add(nock);
   }
-  const top = points[16];
-  const bottom = points[0];
-  const stringGeo = new THREE.CylinderGeometry(0.0025, 0.0025, top.distanceTo(bottom), 3);
-  const string = mesh(stringGeo, m.string, false);
-  string.position.copy(top).add(bottom).multiplyScalar(0.5);
-  group.add(string);
+  // #109: the string moves, so it is a part of its own (`BowString`).
   // Grip sits at the origin; shift so the hand holds the riser.
   group.position.z = -0.13;
   const wrapper = new THREE.Group();

@@ -4,6 +4,7 @@ import { orbTravel, rasenganLift } from '../game/aimShapes';
 import { pathPointAt, type ShotPath, purpleSeconds } from '../game/aimPath';
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
+import { Arrows } from './vfx/Arrows';
 import { VfxKit } from './vfx/kit/VfxKit';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
@@ -533,6 +534,8 @@ export class SpellVfx {
   readonly kit: VfxKit;
   /** #78: lit volumes, ice, water and skill light (drawn by the post stack's MatterPass). */
   readonly matter = new Matter();
+  /** #109: the hero's arrows, in the air and where they stand. */
+  readonly arrows = new Arrows(this.matter);
   /** #104: the magic guards' light: hexagons, signs, and the aura round a body. */
   readonly hex = new HexLight();
   readonly sign = new SignLight();
@@ -551,7 +554,7 @@ export class SpellVfx {
     scene.add(this.root);
     this.kit = new VfxKit(scene);
     this.strokeSlash = new StrokeSlash(scene);
-    scene.add(this.matter.lights);
+    scene.add(this.matter.lights, this.arrows.mesh);
     scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh);
 
     this.tex = createVfxTextures();
@@ -654,6 +657,7 @@ export class SpellVfx {
     this.updateFlightStreaks(step, elapsed);
     this.updateWard(step, elapsed);
     this.kit.update(step, elapsed);
+    this.arrows.update(step);
     this.matter.update(step, elapsed, this.eye);
     this.hex.update(step);
     this.sign.update(step);
@@ -1594,6 +1598,7 @@ export class SpellVfx {
     this.setTidalAura(true, a);
     for (let i = 0; i < 11; i++) this.tidalForm(i, a, 0, 4);
     this.matter.warm(a);
+    this.arrows.warm(a);
     this.hex.warm(a);
     this.sign.warm(a);
     this.aura.warm(a);
@@ -1606,6 +1611,7 @@ export class SpellVfx {
     this.setWard(false, null);
     this.setTidalAura(false);
     this.matter.clear();
+    this.arrows.clear();
     this.clearGuardLight();
   }
 
@@ -3400,6 +3406,7 @@ export class SpellVfx {
     if (this.disposed) return;
     this.disposed = true;
     this.matter.dispose();
+    this.arrows.dispose();
     this.hex.dispose();
     this.sign.dispose();
     this.aura.dispose();

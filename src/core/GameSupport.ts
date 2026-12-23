@@ -9,6 +9,7 @@ import type { HitWeight } from './events';
 import type { ClassId, HeroId, ShrineId } from '../game/types';
 import { TIDAL_FORMS } from '../game/content';
 import type { Shot } from '../combat/elements/clash';
+import type { ArrowGround } from '../visuals/vfx/arts/arrowArts';
 
 export type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
 
@@ -128,6 +129,9 @@ export interface PendingStrike {
   weight?: HitWeight;
   /** #77: the bolt or orb that carries it: nothing lands if it was stopped on the way. */
   shot?: Shot | null;
+  /** #109: the arrow that carries it (`vfx.arrows`), and what it goes into when it meets no body. */
+  arrow?: number;
+  ground?: ArrowGround;
   /** #77: charge ratio of the art (clash power). */
   charge?: number;
   /** #77: damage of an orb that goes off early, against a wall. */

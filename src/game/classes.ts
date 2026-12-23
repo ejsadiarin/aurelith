@@ -117,7 +117,8 @@ export const HERO_CLASSES: Record<ClassId, HeroClassDefinition> = {
     basicCooldown: 0.68,
     basicDamage: 1.4 / 1.18,
     basicKind: 'arrow',
-    basicColor: 0xa9f5d8,
+    // #109: wood and feather, not light.
+    basicColor: 0xcdb892,
     dashColor: 0xa9f5d8,
     traits: ['+12% movement', '+10% critical chance', '16.5m basic range', 'Shift dash weaves the field'],
     startingSkills: ['ember', 'crit'],

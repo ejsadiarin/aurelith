@@ -65,6 +65,8 @@ export interface RigInput extends GraphInput {
   airflow: THREE.Vector3;
   /** #89: the weapon's own choreography, while a basic attack plays. */
   swing?: SwingState | null;
+  /** #109: the bowstring is in the hand; the bow is held on its target. */
+  bow?: { nocked: boolean; aimed: boolean };
   /** #95: whether the weapon is in hand or put away (absent: in hand). */
   stance?: Stance;
   /** What the hero is doing, for a face that can show it (#75). */
@@ -88,6 +90,8 @@ export interface HeroBody {
   readonly tip: THREE.Object3D | null;
   /** The left blade's tip, for a pair (#89). */
   readonly offTip: THREE.Object3D | null;
+  /** #109: the point of the arrow on the bowstring (world), if there is one. */
+  nockedPoint(out: THREE.Vector3): boolean;
   /** Spring-bone cost of the last frame, ms. */
   readonly springMs: number;
   /** Expressions, on the rigs that have a face to move (debug API). */
@@ -120,6 +124,7 @@ export class HeroRig implements HeroBody {
   private readonly textures: Partial<Record<OutfitTexture, THREE.Texture>>;
   private classId: ClassId = 'mage';
   private readonly arms: Arms;
+  private readonly stringAt = new THREE.Vector3();
   private readonly upright = new UprightHold();
   private readonly weaponPose: WeaponPose;
   private readonly carry: WeaponCarry;
@@ -229,6 +234,7 @@ export class HeroRig implements HeroBody {
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
     this.scabbard.update(dt, arm, swing);
+    if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     const springs = this.classSprings[this.classId];
     // One world-matrix refresh for the posed skeleton; the springs walk their
     // chains from here without recursive updates (parents first: the root moved).
@@ -304,6 +310,11 @@ export class HeroRig implements HeroBody {
     return this.arms.families[this.family].tip;
   }
 
+  /** #109: the point of the arrow on the string. */
+  nockedPoint(out: THREE.Vector3): boolean {
+    return this.family === 'bow' && this.arms.bow.point(out);
+  }
+
   get offTip(): THREE.Object3D | null {
     return this.arms.families[this.family].offTip ?? null;
   }
@@ -338,6 +349,7 @@ export class HeroRig implements HeroBody {
 
   dispose(): void {
     this.graph.dispose();
+    this.arms.bow.dispose();
     for (const list of Object.values(this.cloths)) for (const cloth of list) cloth.dispose();
     this.root.traverse((object) => {
       const mesh = object as THREE.Mesh;

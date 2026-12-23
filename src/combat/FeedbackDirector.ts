@@ -330,7 +330,7 @@ export class FeedbackDirector {
       (profile.stagger ?? 0) * intensity,
     );
     this.host.spawnDamageNumber(hit);
-    if (FRAMELESS.has(hit.source)) return;
+    if (FRAMELESS.has(hit.source) || hit.frameless) return;
     // The greataxe's plain swing keeps its weight, not the ink frame.
     this.impact(name === 'heavy' && hit.source === 'basic' ? 'medium' : name, hit.point);
   }

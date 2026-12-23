@@ -6,6 +6,12 @@
 /** Room around a body that still counts as a touch (the bolt's own size). */
 const SHOT_PAD = 0.25;
 
+/** Seconds a basic shot is in the air over `distance` m: a bolt gathers its way, an arrow is simply fast (#109). */
+export function shotSeconds(kind: 'bolt' | 'arrow', distance: number): number {
+  if (kind === 'arrow') return Math.min(0.28, Math.max(0.07, distance / 60));
+  return 0.22 + Math.min(0.06, Math.max(0, distance * 0.0022));
+}
+
 export interface ShotBody {
   alive: boolean;
   pos: { x: number; y: number; z: number };

@@ -255,6 +255,7 @@ export class Game extends SettingsLayer {
     this.victoryTimer = 0;
     this.victoryShown = false;
     this.strikeQueue = [];
+    this.vfx.arrows.clear();
     this.pendingBeams = [];
     this.pendingNovas = [];
     this.pendingArts = [];
@@ -413,6 +414,7 @@ export class Game extends SettingsLayer {
     this.clearTarget();
     this.enemies.clearAllEnemies(true);
     this.strikeQueue = [];
+    this.vfx.arrows.clear();
     this.pendingBeams = [];
     this.pendingNovas = [];
     this.pendingArts = [];

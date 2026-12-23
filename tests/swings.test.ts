@@ -143,15 +143,29 @@ describe('what each weapon does (#89)', () => {
     expect(step > 0.2 || pivot > 12).toBe(true);
   });
 
-  it('only longsword and katana move the body on its own keys: the rest turn hips and spine together as before (#99)', () => {
+  it('only longsword, katana and bow move the body on its own keys: the rest turn hips and spine together as before (#99, #109)', () => {
     for (const { family, spec } of all) {
-      expect(spec.body !== undefined, spec.id).toBe(family === 'longsword' || family === 'katana');
+      expect(spec.body !== undefined, spec.id).toBe(family === 'longsword' || family === 'katana' || family === 'bow');
       if (spec.body) continue;
       for (let t = 0; t <= pathOf(spec).length; t += 0.02) {
         const { body } = pathOf(spec).sample(t, pose);
         expect(body[BODY.hip]).toBeCloseTo(body[BODY.yaw] * 0.45, 6);
       }
     }
+  });
+
+  it('bow: drawn along the line of the arrow, side on, and the string hand let go only after the release (#109)', () => {
+    const spec = swings('bow')[0];
+    const path = pathOf(spec);
+    path.sample(spec.release, pose);
+    const line = pose.left.clone().sub(pose.right);
+    expect(line.length()).toBeGreaterThan(0.6);
+    // Level and straight ahead, the shoulders turned well off it.
+    expect(line.normalize().z).toBeGreaterThan(0.98);
+    expect(pose.body[BODY.yaw] * DEG).toBeLessThan(-65);
+    const drawn = pose.right.z;
+    path.sample(spec.release + 0.045, pose);
+    expect(pose.right.z).toBeLessThan(drawn - 0.1);
   });
 
   it('twin blades: right diagonal, left diagonal, X, at 0.3 s, the body turning with each', () => {

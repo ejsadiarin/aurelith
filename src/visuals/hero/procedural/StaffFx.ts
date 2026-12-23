@@ -97,7 +97,8 @@ export class StaffFx {
     else if (family === 'bow') this.orbBaseScale.set(0.28, 0.42, 0.28);
     else this.orbBaseScale.set(0.34, 0.5, 0.34);
     this.orb.scale.copy(this.orbBaseScale);
-    this.orb.visible = family !== 'runehands';
+    // #109: a bow is wood and string; its shots leave the arrow's point.
+    this.orb.visible = family !== 'runehands' && family !== 'bow';
     const crowned = family === 'staff' || family === 'wand';
     if (crowned) {
       focus.add(this.effects);

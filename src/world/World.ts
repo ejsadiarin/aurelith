@@ -866,6 +866,12 @@ export class World {
     return this.arena && this.zoneId === 'training' ? this.arena.terrain : this.terrainField;
   }
 
+  /** #109: what stands at a point: a prop's own stuff, else stone (ruins, crags). */
+  matterAt(x: number, z: number): 'wood' | 'stone' {
+    const prop = this.activeDestruction.matterAt(x, z);
+    return prop === 'stone' || prop === null ? 'stone' : 'wood';
+  }
+
   private get activeDestruction(): Destruction {
     return this.arena && this.zoneId === 'training' ? this.arena.destruction : this.destruction;
   }

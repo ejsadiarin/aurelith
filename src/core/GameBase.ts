@@ -18,6 +18,7 @@ import { World } from '../world/World';
 import type { VoxelTerrain } from '../world/VoxelTerrain';
 import { ContactShadows } from '../visuals/ContactShadows';
 import { regionAt } from '../world/regions';
+import { LAYER } from '../physics/Physics';
 import type { BreakableTarget, Footing } from '../world/Destruction';
 import { EnemyManager, type AiPhase, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
@@ -376,7 +377,11 @@ export class GameBase {
     this.vfx.kit.onDistort = (x, y, z, strength) => this.postFx.shockWave(x, y, z, strength);
     this.postFx.matter.matter.add(this.vfx.matter.group);
     this.postFx.matterLoad = () => this.vfx.matter.active;
-    this.vfx.matter.groundAt = (x, z) => this.world.heightAt(x, z);
+    this.vfx.matter.groundAt = this.vfx.arrows.groundAt = (x, z) => this.world.heightAt(x, z);
+    const behind = new THREE.Vector3();
+    const met = new THREE.Vector3();
+    // #109: is the wall, tree or ground an arrow went into still there?
+    this.vfx.arrows.stands = (point, dir) => this.world.physics.raycast(behind.copy(point).addScaledVector(dir, -0.7), dir, 1.3, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, met) !== null;
     this.audio = new AudioDirector();
 
     this.playerPos.copy(this.world.locations.start);
@@ -1224,14 +1229,18 @@ export class GameBase {
   }
 
   /** #16: GPU memory and scene material counts (allocation-stability checks). */
-  debugVfx(): { matter: SpellVfx['matter']; kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; programs: () => string[]; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; matter: { active: number; spawned: number }; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
+  debugVfx(): { matter: SpellVfx['matter']; kit: (visible: boolean) => void; clear: () => void; orbs: () => ReturnType<SpellVfx['activeOrbs']>; arrows: () => ReturnType<SpellVfx['arrows']['list']>; programs: () => string[]; census: () => Record<string, number>; stats: () => { kit: ReturnType<SpellVfx['kit']['stats']>; matter: { active: number; spawned: number }; geometries: number; textures: number; programs: number; materials: number; objects: number } } {
     return {
       matter: this.vfx.matter,
       kit: (visible) => {
         this.vfx.kit.root.visible = visible;
       },
-      clear: () => this.vfx.kit.clear(),
+      clear: () => {
+        this.vfx.kit.clear();
+        this.vfx.arrows.clear();
+      },
       orbs: () => this.vfx.activeOrbs(),
+      arrows: () => this.vfx.arrows.list(),
       /** Linked programs, to name one that links late. */
       programs: () => (this.renderer.info.programs ?? []).map((p) => `${p.name}#${p.id}:${p.cacheKey.length}`),
       census: () => {
