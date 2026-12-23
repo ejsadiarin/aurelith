@@ -386,7 +386,7 @@ export class UltimateArts extends ControlArts {
     // #77: a wall goes where it was aimed, not onto a Hollow.
     if (spell === 'bastion') return point;
     // #101: nor does the pillar meant for the hero's own feet.
-    if (spell === 'upheaval' && Math.hypot(point.x - this.playerPos.x, point.z - this.playerPos.z) < 1.2) return point;
+    if ((spell === 'upheaval' || spell === 'updraft') && Math.hypot(point.x - this.playerPos.x, point.z - this.playerPos.z) < 1.2) return point;
     return this.domainSnap(point);
   }
 

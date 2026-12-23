@@ -46,6 +46,12 @@ const SPELLS = [
   'boulder',
   'faultline',
   'stonebreaker',
+  // #101 Storm, Gale and Solar magic.
+  'chainbolt',
+  'stormcloud',
+  'cyclone',
+  'updraft',
+  'wildfire',
 ] as const;
 
 async function main(): Promise<void> {

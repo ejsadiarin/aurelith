@@ -5,6 +5,7 @@
  * the canonical SPELLS table; each entry declares its runtime cast and the
  * impact profile weight used by the FeedbackDirector (#6).
  */
+import type { TempestId } from './tempest';
 import type * as THREE from 'three';
 import { SPELLS } from '../game/content';
 import type { SpellId } from '../game/types';
@@ -22,7 +23,8 @@ export type ActiveAbilityId =
   | 'breath'
   | 'bastion'
   | 'upheaval'
-  | 'boulder';
+  | 'boulder'
+  | TempestId;
 
 /** The cast implementations an ability may call. */
 export interface AbilityRuntime {
@@ -39,6 +41,8 @@ export interface AbilityRuntime {
   /** #101. */
   castUpheaval(target: THREE.Vector3): void;
   castBoulder(target: THREE.Vector3): void;
+  /** #101: Storm, Gale and Solar. */
+  castTempest(id: TempestId, target: THREE.Vector3): void;
 }
 
 export interface AbilityDefinition {
@@ -102,6 +106,11 @@ const DEFINITIONS: Record<
     weight: 'heavy',
     cast: (runtime, target) => runtime.castBoulder(target),
   },
+  chainbolt: { weight: 'medium', cast: (runtime, target) => runtime.castTempest('chainbolt', target) },
+  stormcloud: { weight: 'heavy', cast: (runtime, target) => runtime.castTempest('stormcloud', target) },
+  cyclone: { weight: 'medium', cast: (runtime, target) => runtime.castTempest('cyclone', target) },
+  updraft: { weight: 'medium', cast: (runtime, target) => runtime.castTempest('updraft', target) },
+  wildfire: { weight: 'medium', cast: (runtime, target) => runtime.castTempest('wildfire', target) },
 };
 
 export const ABILITIES: Record<ActiveAbilityId, AbilityDefinition> = Object.fromEntries(

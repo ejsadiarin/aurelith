@@ -8,6 +8,7 @@
  */
 import { BLADES } from '../combat/blades';
 import { STONE } from '../combat/stone';
+import { TEMPEST } from '../combat/tempest';
 import type { SpellId } from './types';
 
 /** Arts that aim. Cleave keeps its draw gesture, Reed Storm its held key (#83); the basic attack is click-driven. */
@@ -66,6 +67,11 @@ export const SKILL_RANGE = {
   bastion: { short: 18, charged: 18 },
   upheaval: { short: 18, charged: 18 },
   boulder: { short: 26, charged: 26 },
+  chainbolt: { short: TEMPEST.chainbolt.range, charged: TEMPEST.chainbolt.range },
+  stormcloud: { short: TEMPEST.stormcloud.range, charged: TEMPEST.stormcloud.range },
+  cyclone: { short: TEMPEST.cyclone.range, charged: TEMPEST.cyclone.range },
+  updraft: { short: TEMPEST.updraft.range, charged: TEMPEST.updraft.range },
+  wildfire: { short: TEMPEST.wildfire.range, charged: TEMPEST.wildfire.range },
 } as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
 
 /** The range sentence appended to an art's description. */
@@ -174,6 +180,11 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   boulder: { shape: { kind: 'arrow', min: 3, max: SKILL_RANGE.boulder.short, halfWidth: STONE.boulder.radius, blastRadius: STONE.boulder.blast }, color: 0xe0b77a },
   faultline: { shape: { kind: 'line', length: STONE.faultline.length, halfWidth: STONE.faultline.halfWidth, fixed: true }, color: 0xe0b77a },
   stonebreaker: { shape: { kind: 'line', length: STONE.stonebreaker.reach + STONE.stonebreaker.shards, halfWidth: STONE.stonebreaker.halfWidth, fixed: true }, color: 0xe0b77a },
+  chainbolt: { shape: { kind: 'circle', radius: TEMPEST.chainbolt.seek, range: TEMPEST.chainbolt.range }, color: 0xbfe9ff },
+  stormcloud: { shape: { kind: 'circle', radius: TEMPEST.stormcloud.radius, range: TEMPEST.stormcloud.range }, color: 0xbfe9ff },
+  cyclone: { shape: { kind: 'line', length: TEMPEST.cyclone.range, halfWidth: TEMPEST.cyclone.core, fixed: true }, color: 0xc9f0e6 },
+  updraft: { shape: { kind: 'circle', radius: TEMPEST.updraft.radius, range: TEMPEST.updraft.range }, color: 0xc9f0e6 },
+  wildfire: { shape: { kind: 'circle', radius: TEMPEST.wildfire.radius, range: TEMPEST.wildfire.range }, color: 0xffb060 },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

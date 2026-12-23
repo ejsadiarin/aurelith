@@ -52,6 +52,14 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   boulder: attack('stone', 0, 7, 0, 4),
   faultline: attack('stone', 0, 6, 1),
   stonebreaker: attack('stone', 0, 7, 0),
+  // #101. A Cyclone is what it has taken on: wind, `firestorm` or `waterspout`.
+  chainbolt: attack('storm', 1, 3.5, 0),
+  stormcloud: attack('storm', 1, 3, 0),
+  cyclone: attack('gale', 0.5, 4, 1),
+  firestorm: attack('solar', 0.5, 4, 0.9),
+  waterspout: attack('tide', 0.5, 4, 0.9),
+  updraft: attack('gale', 1, 3, 1),
+  wildfire: attack('solar', 1, 3.5, 1),
   // Unaligned force
   cleave: attack('aether', 0, 5),
   hundredfold: attack('aether', 0, 3),

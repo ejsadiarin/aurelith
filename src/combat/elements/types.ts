@@ -29,9 +29,11 @@ export const STATUS_IDS: readonly StatusId[] = ['burning', 'soaked', 'chilled', 
  * - disperse: wind tore a cloud open and carried it off
  * - smother: earth or a raised wall buried what lay there
  * - erase: void swallowed a surface
+ * - firestorm / waterspout: a column of wind took up the fire or the water it crossed (#101)
+ * - shock: lightning went into a pool and through all of it (#101)
  */
-export type ReactionId = 'steam' | 'freeze' | 'shatter' | 'conduct' | 'discharge' | 'spread' | 'melt' | 'disperse' | 'smother' | 'erase';
-export const REACTION_IDS: readonly ReactionId[] = ['steam', 'freeze', 'shatter', 'conduct', 'discharge', 'spread', 'melt', 'disperse', 'smother', 'erase'];
+export type ReactionId = 'steam' | 'freeze' | 'shatter' | 'conduct' | 'discharge' | 'spread' | 'melt' | 'disperse' | 'smother' | 'erase' | 'firestorm' | 'waterspout' | 'shock';
+export const REACTION_IDS: readonly ReactionId[] = ['steam', 'freeze', 'shatter', 'conduct', 'discharge', 'spread', 'melt', 'disperse', 'smother', 'erase', 'firestorm', 'waterspout', 'shock'];
 
 /**
  * - burst: equals met, both are gone

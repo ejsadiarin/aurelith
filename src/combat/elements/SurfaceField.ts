@@ -116,6 +116,9 @@ const OFFSET = 4096;
 
 const cellKey = (ix: number, iz: number): number => (iz + OFFSET) * 8192 + (ix + OFFSET);
 
+/** A cell and its eight neighbours, nearest first. */
+const AROUND = [0, 0, 1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, 1, 1, -1, -1, -1] as const;
+
 /** How far beside its path a gale still clears steam (m). */
 const STEAM_DRAG = 2.5;
 
@@ -701,6 +704,41 @@ export class SurfaceField implements SurfaceSampler {
     });
     return n;
   }
+
+  /**
+   * #101: the pool at (x, z): wet cells joined to it, streams included. Writes
+   * centres (x, z) into `out` (its length is the cap); returns how many, 0 on dry ground.
+   */
+  pool(x: number, z: number, out: Float32Array): number {
+    const max = out.length >> 1;
+    const seen = this.poolSeen;
+    seen.clear();
+    let n = 0;
+    const visit = (ix: number, iz: number): void => {
+      if (n >= max || seen.has(cellKey(ix, iz))) return;
+      const cx = (ix + 0.5) * this.cell;
+      const cz = (iz + 0.5) * this.cell;
+      const i = this.slots.get(cellKey(ix, iz));
+      const wet = i !== undefined && this.kind[i] !== NONE ? this.kind[i] === WET && this.shown(i) >= 0.3 : this.ground.water(cx, cz) > 0.5;
+      if (!wet) return;
+      seen.add(cellKey(ix, iz));
+      out[n * 2] = cx;
+      out[n * 2 + 1] = cz;
+      n++;
+    };
+    // The cell itself, or one beside it.
+    const ax = Math.floor(x / this.cell);
+    const az = Math.floor(z / this.cell);
+    for (let k = 0; k < 9 && n === 0; k++) visit(ax + AROUND[k * 2], az + AROUND[k * 2 + 1]);
+    for (let k = 0; k < n; k++) {
+      const ix = Math.floor(out[k * 2] / this.cell);
+      const iz = Math.floor(out[k * 2 + 1] / this.cell);
+      for (let s = 1; s < 9; s++) visit(ix + AROUND[s * 2], iz + AROUND[s * 2 + 1]);
+    }
+    return n;
+  }
+
+  private readonly poolSeen = new Set<number>();
 
   /** Every live cell (stand-in views, tests). */
   forEachCell(visit: (x: number, z: number, kind: SurfaceKind | null, amount: number, steam: number) => void): void {

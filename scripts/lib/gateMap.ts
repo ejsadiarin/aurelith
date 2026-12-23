@@ -94,7 +94,7 @@ export const GATES: readonly Gate[] = [
     // #77: statuses, reactions, surfaces, raised cover, skill against skill.
     id: 'elements',
     script: 'elements:check',
-    triggers: ['src/combat/elements/', 'src/core/StoneArts.ts', 'src/combat/stone.ts', 'src/visuals/vfx/arts/stoneArts.ts', 'src/core/ElementalCombat.ts', 'src/core/CombatAbilities.ts', 'src/core/TidalStance.ts', 'src/core/AnimeArts.ts', 'src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/game/Enemies.ts', 'src/game/ai/', 'src/destruction/SliceField.ts'],
+    triggers: ['src/combat/elements/', 'src/core/TempestArts.ts', 'src/combat/tempest.ts', 'src/visuals/vfx/arts/tempestArts.ts', 'src/core/StoneArts.ts', 'src/combat/stone.ts', 'src/visuals/vfx/arts/stoneArts.ts', 'src/core/ElementalCombat.ts', 'src/core/CombatAbilities.ts', 'src/core/TidalStance.ts', 'src/core/AnimeArts.ts', 'src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/game/Enemies.ts', 'src/game/ai/', 'src/destruction/SliceField.ts'],
     browser: true,
   },
   {

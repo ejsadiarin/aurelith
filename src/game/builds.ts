@@ -67,6 +67,11 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   boulder: spell('stone'),
   faultline: only('greataxe'),
   stonebreaker: only('longsword'),
+  chainbolt: spell('storm'),
+  stormcloud: spell('storm'),
+  cyclone: spell('gale'),
+  updraft: spell('gale'),
+  wildfire: spell('solar'),
 };
 
 export interface FamilyProfile {

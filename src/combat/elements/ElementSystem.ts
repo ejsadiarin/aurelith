@@ -72,6 +72,8 @@ export const ELEMENT_TUNING = {
   heroChilled: 0.88,
   /** The Warden's scorched ground, for enemies (damage per second). */
   hostileBurn: 4,
+  /** #101: what a shocked pool does to whoever stands in it (spell power). */
+  shockSP: 0.5,
   /** The same callout rests this long (s). */
   calloutRest: 0.6,
   /** Bastion lifts whoever stands on it this far off, for this many spellpower. */
@@ -86,6 +88,8 @@ const _view = { x: 0, y: 0, z: 0 };
 const _from = { x: 0, y: 0, z: 0 };
 const _way = { x: 0, z: 0 };
 const _wet = new Float32Array(400);
+/** A shocked pool ends here: 260 m². */
+const _pool = new Float32Array(520);
 const _surface = { burning: 0, wet: 0, ice: 0, steam: 0 };
 
 export class ElementSystem {
@@ -282,6 +286,7 @@ export class ElementSystem {
       if (power >= ELEMENT_TUNING.counterPower) this.answer(center, radius, power, a.element);
     }
     if (a.element === 'frost') this.raiseSpikes(center.x, center.z, radius);
+    if (a.element === 'storm') this.shock(center.x, center.z);
     this.mark(art, center, radius * 0.92);
   }
 
@@ -304,6 +309,10 @@ export class ElementSystem {
   mark(art: string, center: THREE.Vector3, radius: number): void {
     const a = this.attack(art);
     if (!a || a.ground <= 0) return;
+    if (a.element === 'gale' && this.onWind) {
+      const { dx, dz } = this.came('gale', center.x, center.z);
+      this.onWind(center.x, center.z, dx, dz, radius);
+    }
     this.report(this.surfaces.paint(a.element, center.x, center.z, radius, a.ground, this.heroPaint()), a.element);
   }
 
@@ -314,6 +323,7 @@ export class ElementSystem {
   }
 
   private line(a: ElementAttack, ax: number, az: number, bx: number, bz: number, radius: number): void {
+    if (a.element === 'gale') this.onWind?.((ax + bx) / 2, (az + bz) / 2, bx - ax, bz - az, radius + Math.hypot(bx - ax, bz - az) / 2);
     this.report(this.surfaces.paintLine(a.element, ax, az, bx, bz, radius, a.ground, this.heroPaint()), a.element, bx - ax, bz - az);
   }
 
@@ -347,6 +357,69 @@ export class ElementSystem {
       this.cover.blast(p.x, p.z, radius * r, a.power * 0.7, a.element);
       this.mark(art, p, radius * r);
     }
+  }
+
+  /** #101: a gale skill's wind went over (x, z) along (dx, dz): Wildfire runs before it. */
+  onWind: ((x: number, z: number, dx: number, dz: number, radius: number) => void) | null = null;
+
+  /** #101: a gale skill that lays its own wind on the ground (`mark` takes the way from the hero). */
+  gust(art: string, center: THREE.Vector3, dx: number, dz: number, radius: number): void {
+    const a = this.attack(art);
+    if (!a || a.ground <= 0) return;
+    this.report(this.surfaces.paint(a.element, center.x, center.z, radius, a.ground, this.heroPaint()), a.element, dx, dz);
+    if (a.element === 'gale') this.onWind?.(center.x, center.z, dx, dz, radius);
+  }
+
+  /** #101: set one patch of ground alight without a word: fire going on by itself. `burn`: damage per second, in spell power. */
+  kindle(x: number, z: number, radius: number, burn: number): void {
+    const by = this.heroPaint();
+    by.burn = this.host.spellPower() * burn;
+    this.surfaces.paint('solar', x, z, radius, 1, by);
+  }
+
+  /** #101: standing water, a stream or wet ground here. */
+  isWet(x: number, z: number): boolean {
+    return this.host.water(x, z) > 0.5 || this.surfaces.sample(x, z, _surface).wet >= 0.3;
+  }
+
+  /** #101: a skill of the hero's changed what it is made of: seen, heard and named like any reaction. */
+  announce(kind: ReactionId, element: ElementId, x: number, z: number, radius: number, dx: number, dz: number): void {
+    const y = this.host.heightAt(x, z);
+    const how = this.came(element, x, z);
+    how.dx = dx;
+    how.dz = dz;
+    this.react(kind, x, y + 0.3, z, radius, how);
+    if (this.rested(REACTIONS[kind].callout)) this.host.calloutAt(x, y + 2.6, z, REACTIONS[kind].callout);
+  }
+
+  /**
+   * #101: lightning goes into the ground at (x, z). In a pool of wet ground it
+   * runs through all of it and strikes whoever stands there. Returns how many.
+   */
+  shock(x: number, z: number): number {
+    const n = this.surfaces.pool(x, z, _pool);
+    if (n < 4) return 0;
+    this.announce('shock', 'storm', x, z, Math.sqrt(n / Math.PI), 0, 1);
+    const amount = this.host.spellPower() * ELEMENT_TUNING.shockSP;
+    let struck = 0;
+    for (const e of this.host.enemies.all) {
+      if (!e.alive || e.airHeight > 0.4) continue;
+      let least = Infinity;
+      for (let i = 0; i < n; i++) least = Math.min(least, Math.hypot(_pool[i * 2] - e.pos.x, _pool[i * 2 + 1] - e.pos.z));
+      if (least > 0.6 + e.radius) continue;
+      struck++;
+      const away = Math.hypot(e.pos.x - x, e.pos.z - z);
+      // It runs outward: the far end feels it a moment later.
+      this.host.later(0.04 + away * 0.016, () => {
+        if (!e.alive) return;
+        this.host.strike(e, amount, 'reaction:shock', 'medium');
+        this.host.enemies.react(e, _p.set(0, 0, 1), 0, 0, 0.35);
+        if (e.elements.frozen.t > 0) return;
+        e.elements.conductLock = STATUS.lock;
+        stepElements(e.elements, { type: 'hit', attack: ARC, weight: 'light', amount: 0, owner: HERO_OWNER, team: 'dawn' }, this.traits(e), this.fx);
+      });
+    }
+    return struck;
   }
 
   /** `dx, dz`: the way a line ran; without them something went off there, thrown from the hero. */

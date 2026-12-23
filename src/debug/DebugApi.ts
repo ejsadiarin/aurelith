@@ -89,6 +89,8 @@ export interface AurelithDebugApi {
   readonly blades: ReturnType<Game['debugBlades']>;
   /** #101: the Stone set: the last cast, rocks in the air. */
   readonly stone: ReturnType<Game['debugStone']>;
+  /** #101: Storm, Gale and Solar magic: the last cast, clouds, columns, fires. */
+  readonly tempest: ReturnType<Game['debugTempest']>;
   /** #97: guard skills. */
   readonly guards: ReturnType<Game['debugGuards']>;
   /** Anime Arts II (#26): `state()` (resonance, cut-in, sanctum, requiem, clash, control arts), `fill()`, `set(id)`, `cast()`, `skip()`, `eclipse(id)`, `press()`. */
@@ -183,6 +185,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get stone() {
       return game.debugStone();
+    },
+    get tempest() {
+      return game.debugTempest();
     },
     get guards() {
       return game.debugGuards();

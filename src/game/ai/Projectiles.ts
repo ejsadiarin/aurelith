@@ -124,7 +124,7 @@ export class HollowProjectiles {
       const dx = p.x - hero.x;
       const dy = p.y - (hero.y + 1.1);
       const dz = p.z - hero.z;
-      if (heroAlive && dx * dx + dy * dy * 0.5 + dz * dz < 0.7 * 0.7) {
+      if (heroAlive && a.damage > 0 && dx * dx + dy * dy * 0.5 + dz * dz < 0.7 * 0.7) {
         const carried = elements && a.shot ? elements.strengthOf(a.shot) : 1;
         this.stop(a, elements);
         hit(a.damage * carried, p, a.owner);
@@ -138,6 +138,36 @@ export class HollowProjectiles {
       const pop = g.age < 0.12 ? 0.2 + (g.age / 0.12) * 0.9 : 1.1 - Math.min(0.2, (g.age - 0.12) * 0.8);
       g.sprite.scale.setScalar(0.62 * pop);
     }
+  }
+
+  /**
+   * #101: a column of wind at (x, z) takes the arrows inside `radius`: they are
+   * nobody's any more, go round and up with it and fall away. Returns how many it took.
+   */
+  sweep(x: number, z: number, radius: number, base: number, top: number, spin: number, rise: number, dt: number, elements: ElementSystem | null): number {
+    let taken = 0;
+    for (const a of this.arrows) {
+      if (!a.active) continue;
+      const p = a.mesh.position;
+      const dx = p.x - x;
+      const dz = p.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d > radius || p.y < base - 1 || p.y > top) continue;
+      if (a.damage > 0) {
+        taken++;
+        a.damage = 0;
+        a.life = 1.6;
+        elements?.end(a.shot);
+        a.shot = null;
+      }
+      const k = 1 - Math.exp(-7 * dt);
+      const inv = 1 / Math.max(0.3, d);
+      a.vel.x += (-dz * inv * spin - dx * 1.2 - a.vel.x) * k;
+      a.vel.z += (dx * inv * spin - dz * 1.2 - a.vel.z) * k;
+      a.vel.y += (rise - a.vel.y) * k;
+      a.mesh.quaternion.setFromUnitVectors(_up, _d.copy(a.vel).normalize());
+    }
+    return taken;
   }
 
   private stop(a: Arrow, elements: ElementSystem | null): void {

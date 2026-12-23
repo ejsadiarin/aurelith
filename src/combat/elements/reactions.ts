@@ -25,4 +25,7 @@ export const REACTIONS: Readonly<Record<ReactionId, ReactionEntry>> = {
   disperse: { callout: 'BLOWN AWAY', cue: 'reaction:disperse', rest: 0.5 },
   smother: { callout: 'SMOTHERED', cue: 'reaction:smother', rest: 0.5 },
   erase: { callout: 'DEVOURED', cue: 'reaction:erase', rest: 0.4 },
+  firestorm: { callout: 'FIRE STORM', cue: 'reaction:firestorm', rest: 1 },
+  waterspout: { callout: 'WATERSPOUT', cue: 'reaction:waterspout', rest: 1 },
+  shock: { callout: 'SHOCK', cue: 'reaction:shock', rest: 0.3 },
 };

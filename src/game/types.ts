@@ -52,7 +52,13 @@ export type SpellId =
   | 'upheaval'
   | 'boulder'
   | 'faultline'
-  | 'stonebreaker';
+  | 'stonebreaker'
+  // #101: Storm, Gale and Solar magic.
+  | 'chainbolt'
+  | 'stormcloud'
+  | 'cyclone'
+  | 'updraft'
+  | 'wildfire';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -86,7 +92,12 @@ export type SkillId =
   | 'requiem'
   | 'bastion'
   | 'upheaval'
-  | 'boulder';
+  | 'boulder'
+  | 'chainbolt'
+  | 'stormcloud'
+  | 'cyclone'
+  | 'updraft'
+  | 'wildfire';
 
 export interface Item {
   id: string;

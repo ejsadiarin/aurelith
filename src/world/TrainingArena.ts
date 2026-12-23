@@ -91,6 +91,11 @@ function arenaHeight(x: number, z: number): number {
   return h;
 }
 
+/** #101: does a fire find anything to burn here? Only the grassy apron round the floor. */
+export function arenaFuel(x: number, z: number): number {
+  return arenaRadius(x, z) > 47.4 && slabOutside(x, z) > 5.5 ? 1 : 0;
+}
+
 const C_FLAG = new THREE.Color(0xcdb58a);
 const C_FLAG_LIGHT = new THREE.Color(0xe0cba0);
 const C_FLAG_DARK = new THREE.Color(0xae956b);

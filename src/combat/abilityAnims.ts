@@ -49,6 +49,11 @@ export type ActionId =
   | 'legion'
   | 'upheaval'
   | 'boulder'
+  | 'chainbolt'
+  | 'stormcloud'
+  | 'cyclone'
+  | 'updraft'
+  | 'wildfire'
   | 'gravity_repel'
   | 'gravity_launch'
   | 'sanctum'
@@ -281,6 +286,13 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // #101: both palms driven down and the ground answers; the rock hauled up out of it and thrown overhand.
   upheaval: full('Farm_PlantSeed', 0.25, 0.22, 0.14, 0.34, { strike: [0.05, 0.24, 0.6, 0.72, 0.85], tail: { seconds: 0.15, to: 0.95 } }),
   boulder: full('OverhandThrow', 0.2, 0.55, 0.14, 0.36, { rootLock: true, ...HURL }),
+  // #101 Storm, Gale and Solar: a lunge that lets the bolt go; the sky called with the hand held high; the
+  // whole body wound up and turned with the wind; a scoop from the ground up; a low sweep that throws the fire along it.
+  chainbolt: full('Punch_Cross', 0.12, 0.28, 0.12, 0.32, { strike: [0.03, 0.14, 0.215, 0.27, 0.5], tail: { seconds: 0.2, to: 0.7 } }),
+  stormcloud: full('Spell_Simple_Enter', 0, 0.32, 0.16, 0.42, { rootLock: true, strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
+  cyclone: full('Melee_Hook', 0.1, 0.34, 0.16, 0.38, { rootLock: true, ...HOOK }),
+  updraft: full('Sword_Regular_A', 0.05, 0.24, 0.14, 0.36, { ...RISING }),
+  wildfire: full('Sword_Regular_B', 0.06, 0.3, 0.14, 0.36, { rootLock: true, ...BACKHAND }),
   // Mirror Legion: the shield snapped open, the selves step out.
   legion: upper('Idle_Shield_Break', 0.05, 0.18, 0.1, 0.3, { speed: 1.2 }),
   // Twin Gravity: a two-handed push (Repel) and the overhand hurl (Collapse).

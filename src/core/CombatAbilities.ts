@@ -17,6 +17,7 @@ import {
   type TravelSpell,
 } from '../game/aimPath';
 import { STONE } from '../combat/stone';
+import type { TempestId } from '../combat/tempest';
 import { hitProbe } from '../combat/HitProbe';
 import * as THREE from 'three';
 import { TERRAIN_HALF } from '../world/Terrain';
@@ -864,6 +865,7 @@ export class CombatAbilities extends ElementalCombat {
     castBastion: (target) => this.castBastion(target),
     castUpheaval: (target) => this.castUpheaval(target),
     castBoulder: (target) => this.castBoulder(target),
+    castTempest: (id, target) => this.castTempest(id, target),
   };
 
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {
@@ -975,6 +977,12 @@ export class CombatAbilities extends ElementalCombat {
   }
 
   protected castBoulder(target: THREE.Vector3): void {
+    void target;
+  }
+
+  /** #101: filled by `TempestArts`. */
+  protected castTempest(id: TempestId, target: THREE.Vector3): void {
+    void id;
     void target;
   }
 

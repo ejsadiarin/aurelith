@@ -5,6 +5,7 @@ import type { SurfaceView } from '../combat/elements/surfaceView';
 import { STATUS_IDS, type ElementId, type StatusId } from '../combat/elements/types';
 import type { Enemy } from '../game/Enemies';
 import { regionAt } from '../world/regions';
+import { arenaFuel } from '../world/TrainingArena';
 import type { HitWeight } from './events';
 import type { GameOptions } from './GameSupport';
 import { PlayerController } from './PlayerController';
@@ -74,10 +75,10 @@ export class ElementalCombat extends PlayerController {
     return system;
   }
 
-  /** Grass feeds a fire, roads, bare rock and the Training floor don't. */
-  private groundFuel(x: number, z: number): number {
+  /** Grass feeds a fire (the Training Grounds' apron too), roads, bare rock and the Training floor don't. */
+  protected groundFuel(x: number, z: number): number {
     const world = this.world;
-    if (world.zone !== 'valley') return 0;
+    if (world.zone !== 'valley') return arenaFuel(x, z);
     const ground = world.ground;
     if (ground.pathEdge(x, z) < 0.2 || ground.isProtected(x, z)) return 0;
     const region = regionAt(x, z).id;

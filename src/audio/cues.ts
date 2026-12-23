@@ -557,6 +557,65 @@ export const CUES: Record<string, AudioCue> = {
     priority: 5,
     weight: 'heavy',
   },
+  // #101 Storm, Gale and Solar magic. Lightning cracks first and rolls after; wind has no attack, only a body.
+  chainbolt: {
+    release: { samples: [{ family: 'metal', gain: 0.2, rate: 2.1 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 300, f1: 2600, dur: 0.28, peak: 0.05 }, { k: 'crunch', f0: 6200, f1: 2400, dur: 0.26, peak: 0.04 }] },
+    impact: { synth: [{ k: 'crunch', f0: 7200, f1: 700, dur: 0.12, peak: 0.1 }, { k: 'zap', wave: 'sawtooth', f0: 2400, f1: 160, dur: 0.14, peak: 0.07 }] },
+    priority: 4,
+  },
+  chainbolt_hop: {
+    release: { samples: [{ family: 'boom', gain: 0.24, rate: 2 }], synth: [{ k: 'crunch', f0: 8200, f1: 900, dur: 0.1, peak: 0.12 }, { k: 'zap', wave: 'sawtooth', f0: 3000, f1: 220, dur: 0.12, peak: 0.08 }] },
+    priority: 3,
+  },
+  stormcloud: {
+    release: { samples: [{ family: 'sub_boom', gain: 0.5, rate: 0.7 }, { family: 'boom', gain: 0.3, rate: 0.5, at: 0.3 }], synth: [{ k: 'whoosh', f0: 160, f1: 420, dur: 1, peak: 0.07, q: 0.5 }, { k: 'sub', f0: 52, f1: 36, dur: 1.1, peak: 0.13 }] },
+    priority: 4,
+  },
+  stormcloud_strike: {
+    release: { samples: [{ family: 'boom', gain: 0.8, rate: 1.1 }, { family: 'sub_boom', gain: 0.5, rate: 0.8, at: 0.12 }], synth: [{ k: 'crunch', f0: 8000, f1: 300, dur: 0.24, peak: 0.16 }, { k: 'sub', f0: 90, f1: 30, dur: 0.6, peak: 0.2, at: 0.03 }] },
+    priority: 5,
+  },
+  cyclone: {
+    release: { samples: [{ family: 'cloth', gain: 0.6, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 180, f1: 900, dur: 0.9, peak: 0.13, q: 0.7 }, { k: 'whoosh', f0: 420, f1: 1500, dur: 1.1, peak: 0.05, q: 2, at: 0.2 }] },
+    impact: { samples: [{ family: 'cloth', gain: 0.4, rate: 0.9 }, { family: 'soft_heavy', gain: 0.3, rate: 1.1 }] },
+    priority: 4,
+  },
+  // One turn of the column; `TempestArts` repeats it while it walks.
+  cyclone_turn: {
+    release: { synth: [{ k: 'whoosh', f0: 260, f1: 720, dur: 0.8, peak: 0.08, q: 0.9 }, { k: 'sub', f0: 58, f1: 50, dur: 0.7, peak: 0.06 }] },
+    priority: 1,
+  },
+  updraft: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 240, f1: 2200, dur: 0.95, peak: 0.12, q: 0.7 }, { k: 'sub', f0: 46, f1: 92, dur: 0.6, peak: 0.1 }] },
+    impact: { samples: [{ family: 'soft_heavy', gain: 0.6, rate: 1 }] },
+    priority: 3,
+  },
+  updraft_fall: {
+    release: { samples: [{ family: 'step_dirt', gain: 0.9, rate: 0.6 }, { family: 'punch_heavy', gain: 0.5, rate: 0.8 }], synth: [{ k: 'sub', f0: 92, f1: 36, dur: 0.3, peak: 0.14 }] },
+    priority: 3,
+  },
+  wildfire: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 300, f1: 1400, dur: 0.6, peak: 0.12, q: 0.5 }, { k: 'crunch', f0: 2600, f1: 900, dur: 0.6, peak: 0.05 }] },
+    impact: { samples: [{ family: 'boom', gain: 0.4, rate: 1.3 }], synth: [{ k: 'whoosh', f0: 900, f1: 200, dur: 0.4, peak: 0.1, q: 0.5 }] },
+    priority: 4,
+  },
+  // Dry grass catching, a handful at a time.
+  wildfire_catch: {
+    release: { samples: [{ family: 'step_dirt', gain: 0.25, rate: 1.7 }], synth: [{ k: 'crunch', f0: 3400, f1: 1300, dur: 0.4, peak: 0.035 }, { k: 'whoosh', f0: 420, f1: 260, dur: 0.6, peak: 0.04, q: 0.5 }] },
+    priority: 1,
+  },
+  'reaction:firestorm': {
+    release: { samples: [{ family: 'boom', gain: 0.7, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 200, f1: 1800, dur: 0.9, peak: 0.16, q: 0.5 }, { k: 'sub', f0: 60, f1: 40, dur: 0.8, peak: 0.16 }] },
+    priority: 4,
+  },
+  'reaction:waterspout': {
+    release: { synth: [{ k: 'splash', f0: 700, dur: 0.7, peak: 0.12 }, { k: 'whoosh', f0: 300, f1: 1100, dur: 0.8, peak: 0.1, q: 0.6 }, { k: 'sub', f0: 70, f1: 46, dur: 0.6, peak: 0.12 }] },
+    priority: 4,
+  },
+  'reaction:shock': {
+    release: { samples: [{ family: 'boom', gain: 0.4, rate: 1.5 }], synth: [{ k: 'crunch', f0: 7600, f1: 1100, dur: 0.4, peak: 0.12 }, { k: 'zap', wave: 'sawtooth', f0: 1400, f1: 120, dur: 0.5, peak: 0.09 }, { k: 'splash', f0: 700, dur: 0.4, peak: 0.06, at: 0.05 }] },
+    priority: 4,
+  },
   rally: {
     release: { samples: [{ family: 'blade', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 1200, dur: 0.36, peak: 0.05, q: 0.9 }] },
     priority: 3,

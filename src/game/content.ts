@@ -807,6 +807,52 @@ export const SPELLS: Record<
     school: 'Longsword',
     description: 'A heavy blow with both hands. Raised stone or ice in front of it bursts, and the pieces fly on for 11 m: the more blocks, the harder they hit. Through fire they burn; pieces of ice chill.',
   },
+  // #101: Storm, Gale and Solar magic.
+  chainbolt: {
+    name: 'Chain Lightning',
+    cost: 22,
+    cooldown: 7,
+    glyph: 'i-chainbolt',
+    school: 'Storm',
+    description: 'A bolt that leaps from one target to the next, up to four of them within 6 m of each other. Soaked targets and wet ground carry it further, up to eight, and the whole pool is shocked. Raised stone takes the bolt and ends it.' + rangeNote('chainbolt'),
+    requiresSkill: 'chainbolt',
+  },
+  stormcloud: {
+    name: 'Storm Cloud',
+    cost: 34,
+    cooldown: 14,
+    glyph: 'i-stormcloud',
+    school: 'Storm',
+    description: 'A dark cloud gathers over the circle, strikes once at its middle, then at whatever moves under it for 7 s. Who stands still is spared, unless soaked. It strikes a waterspout first.' + rangeNote('stormcloud'),
+    requiresSkill: 'stormcloud',
+  },
+  cyclone: {
+    name: 'Cyclone',
+    cost: 30,
+    cooldown: 12,
+    glyph: 'i-cyclone',
+    school: 'Gale',
+    description: 'A column of wind walks away from you and drags in what it passes, arrows too. It takes on what it crosses: over fire a fire storm, over water a waterspout that soaks, over bare earth blinding dust. A stone wall stops it.' + rangeNote('cyclone'),
+    requiresSkill: 'cyclone',
+  },
+  updraft: {
+    name: 'Updraft',
+    cost: 22,
+    cooldown: 10,
+    glyph: 'i-updraft',
+    school: 'Gale',
+    description: 'Air rushes together, then rises for 5 s. It carries you up, throws enemies into the air and lets them fall, and takes arrows and steam with it. The heaviest stay on the ground.' + rangeNote('updraft'),
+    requiresSkill: 'updraft',
+  },
+  wildfire: {
+    name: 'Wildfire',
+    cost: 24,
+    cooldown: 11,
+    glyph: 'i-wildfire',
+    school: 'Solar',
+    description: 'Throw a fire along the ground. On grass it spreads by itself, and any wind skill drives it on. Water, ice and bare stone stop it; it burns out after 12 s.' + rangeNote('wildfire'),
+    requiresSkill: 'wildfire',
+  },
 };
 
 export interface TidalForm {

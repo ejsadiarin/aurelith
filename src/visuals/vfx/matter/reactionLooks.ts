@@ -401,4 +401,96 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
       },
     },
   },
+
+  /** #101: a column of wind drinks up the fire it stands in: the flames bend in, wind up it, and sparks fly off the top. */
+  firestorm: {
+    meet({ m, x, y, z }) {
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * TAU + rnd(-0.2, 0.2);
+        const c = Math.cos(a);
+        const n = Math.sin(a);
+        m.volumes.spawn({ sheet: 'jet', x: x + c * 2.6, y: y + 0.3, z: z + n * 2.6, vx: -c * 7 - n * 4, vz: -n * 7 + c * 4, vy: 1.2, drag: 1.6, align: 'along', ax: -c - n * 0.6, ay: 0.1, az: -n + c * 0.6, size: 1.6, grow: 3, aspect: 0.5, life: rnd(0.4, 0.6), fadeOut: 0.5, smoke: 0x33291f, fps: 64 });
+      }
+    },
+    change: {
+      at: 0.16,
+      play({ m, kit, x, y, z }) {
+        for (let i = 0; i < 6; i++) m.volumes.spawn({ sheet: 'burst', x: x + rnd(-0.6, 0.6), y: y + 0.6 + i * 0.7, z: z + rnd(-0.6, 0.6), vy: rnd(5, 8), drag: 1.2, size: 1.4, grow: rnd(2.8, 3.8), life: rnd(0.6, 0.9), delay: i * 0.03, from: 0.17, snap: 1.7, smoke: 0x33291f });
+        m.light(x, y + 2.4, z, 0xff9a4a, 46, 20, 0.6, 0.3);
+        kit.distort(x, y + 2, z, 0.5);
+      },
+    },
+    trace: {
+      at: 0.4,
+      play({ m, x, y, z }) {
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * TAU;
+          m.flakes.spawn({ kind: 'reed', x: x + Math.cos(a) * 1.8, y: y + rnd(3, 6), z: z + Math.sin(a) * 1.8, vx: -Math.sin(a) * 7, vy: rnd(1, 4), vz: Math.cos(a) * 7, size: rnd(0.07, 0.14), life: rnd(1, 2), color: 0xff7a2a });
+        }
+        m.ground.stamp('char', x, z, 2.2, 0.9);
+      },
+    },
+  },
+
+  /** #101: over water it sucks the pool up into itself: the water runs in, stands up, and rains down round it. */
+  waterspout: {
+    meet({ m, x, z }) {
+      m.water.wave(x, z, 0, TAU, 3.4, 0.6, 0.7, 0.4);
+    },
+    change: {
+      at: 0.14,
+      play({ m, x, y, z }) {
+        for (let i = 0; i < 12; i++) _pts[i].set(x + Math.cos(i * 0.9) * 0.3, y + (i / 11) * 6.2, z + Math.sin(i * 0.9) * 0.3);
+        m.waterStream(_pts, 12, 0.95, 0.8, { run: 0.34, foam: 1.2 });
+        m.water.spray(x, y + 0.2, z, 150, { speed: 7, spread: 1, dy: 1, radius: 1 });
+      },
+    },
+    trace: {
+      at: 0.7,
+      play({ m, x, y, z }) {
+        m.water.spray(x, y + 6, z, 120, { speed: 3, spread: 2, dy: -0.2, radius: 2.6 });
+        m.ground.stamp('wet', x, z, 3.2);
+      },
+    },
+  },
+
+  /** #101: lightning goes into a pool: the whole surface lights and jumps, current runs to its edges, and it is left steaming. */
+  shock: {
+    meet(s) {
+      const { m, x, y, z, r } = s;
+      for (let i = 0; i < 5; i++) crawl(s, 0, 0.34);
+      m.light(x, y + 1, z, 0xbfe0ff, 40, 8 + r * 3, 0.32, 0.8);
+      m.water.wave(x, z, 0, TAU, 0.4, r * 0.95, 0.3, 0.45);
+    },
+    change: {
+      at: 0.08,
+      play(s) {
+        const n = Math.round(6 + s.r * 2.4);
+        for (let i = 0; i < n; i++) {
+          const a = i * 2.39996;
+          const d = s.r * 1.1 * Math.sqrt((i + 0.5) / n);
+          const x = s.x + Math.cos(a) * d;
+          const z = s.z + Math.sin(a) * d;
+          if (!s.wet(x, z)) continue;
+          // All over the pool at once, not only where it struck.
+          crawl({ ...s, x, z }, (d / s.r) * 0.14, 0.2);
+          s.m.water.spray(x, s.ground(x, z) + 0.05, z, 14, { speed: 4.2, spread: 0.4, dy: 1.2, radius: 0.35 });
+        }
+      },
+    },
+    trace: {
+      at: 0.45,
+      play(s) {
+        for (let i = 0; i < 7; i++) {
+          const a = Math.random() * TAU;
+          const d = s.r * Math.sqrt(Math.random());
+          const x = s.x + Math.cos(a) * d;
+          const z = s.z + Math.sin(a) * d;
+          if (!s.wet(x, z)) continue;
+          crawl({ ...s, x, z }, i * 0.11, 0.1);
+          wisp(s, x, z, 1, rnd(1.2, 1.9), rnd(0, 0.5), STEAM, 0.32);
+        }
+      },
+    },
+  },
 };
