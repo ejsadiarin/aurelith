@@ -807,6 +807,39 @@ export const SPELLS: Record<
     school: 'Longsword',
     description: 'A heavy blow with both hands. Raised stone or ice in front of it bursts, and the pieces fly on for 11 m: the more blocks, the harder they hit. Through fire they burn; pieces of ice chill.',
   },
+  // #83, #101: the spear's.
+  undertow: {
+    name: 'Undertow',
+    cost: 22,
+    cooldown: 8,
+    glyph: 'i-undertow',
+    school: 'Spear · Tide',
+    description: 'A thrust that throws a stream 11 m out. The first one it reaches is soaked and dragged in, onto your point. It puts out fire on its way; walls stop it, and the heaviest only get wet.',
+  },
+  icicle: {
+    name: 'Icicle',
+    cost: 24,
+    cooldown: 8,
+    glyph: 'i-icicle',
+    school: 'Spear · Frost',
+    description: 'Drive the spear into the ground: ice runs 5.6 m ahead and leaves a spike standing for 10 s. It freezes whoever is soaked. The spike stops shots until it is broken, or melted by fire.',
+  },
+  skybolt: {
+    name: 'Skybolt',
+    cost: 30,
+    cooldown: 11,
+    glyph: 'i-skybolt',
+    school: 'Spear · Storm',
+    description: 'Throw the spear, up to 24 m. It sticks where it lands, or in the first it hits, and a moment later lightning finds it, wider on wet ground. Then it comes back. Until it does, your hands are empty.',
+  },
+  heron: {
+    name: 'Heron Vault',
+    cost: 24,
+    cooldown: 9,
+    glyph: 'i-heron',
+    school: 'Spear',
+    description: 'Plant the spear and vault over a target or a wall, up to 11 m. You land a spear’s length behind and strike back with the point.',
+  },
 };
 
 export interface TidalForm {

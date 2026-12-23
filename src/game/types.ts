@@ -52,7 +52,12 @@ export type SpellId =
   | 'upheaval'
   | 'boulder'
   | 'faultline'
-  | 'stonebreaker';
+  | 'stonebreaker'
+  // #83, #101: the spear's.
+  | 'undertow'
+  | 'icicle'
+  | 'skybolt'
+  | 'heron';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

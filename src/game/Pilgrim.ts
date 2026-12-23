@@ -198,6 +198,10 @@ export class Pilgrim {
     boulder: 0,
     faultline: 0,
     stonebreaker: 0,
+    undertow: 0,
+    icicle: 0,
+    skybolt: 0,
+    heron: 0,
   };
 
   /** #25: the 7 skill and 3 buff slots; a slot may be empty. */

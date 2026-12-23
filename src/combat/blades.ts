@@ -3,9 +3,10 @@
  * clock-free: callers pass the time, nothing here is random, so a server or a
  * Rival (#82) can run the same rules. Damage is in units of spell power.
  */
+import type { FamilySkillId } from './families';
 import { isPerfectGuard } from './pace';
 
-export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker';
+export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker' | FamilySkillId;
 
 export const BLADES = {
   flashcut: {
@@ -142,7 +143,7 @@ interface Spot {
  * Falling Petal: lands `past` metres behind the target as seen from the hero;
  * with nobody there, on the aimed point.
  */
-export function petalLanding(hero: Spot, aim: Spot, target: (Spot & { radius: number }) | null, out: Spot): Spot {
+export function petalLanding(hero: Spot, aim: Spot, target: (Spot & { radius: number }) | null, out: Spot, behind: number = BLADES.petal.past): Spot {
   if (!target) {
     out.x = aim.x;
     out.z = aim.z;
@@ -156,7 +157,7 @@ export function petalLanding(hero: Spot, aim: Spot, target: (Spot & { radius: nu
     dz = aim.z - hero.z;
   }
   const inv = 1 / (Math.hypot(dx, dz) || 1);
-  const past = target.radius + BLADES.petal.past;
+  const past = target.radius + behind;
   out.x = target.x + dx * inv * past;
   out.z = target.z + dz * inv * past;
   return out;

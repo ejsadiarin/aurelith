@@ -12,6 +12,9 @@
  *  - oath: what is taken inside the window costs nothing and makes the strike heavier, up to the cap; later it hurts
  *  - sunder: cuts along 11 m, throws them up, breaks a raised wall's block, leaves the hero's footing
  *  - rally: light hits do not break a tell; blows add shield up to the cap; without it a hit interrupts
+ *  - spear (#83, #101): Undertow drags the first one in and soaks it, not a Colossus, and stops at a wall; Icicle freezes what is soaked and
+ *    leaves a spike that fire melts; Skybolt empties the hands, strikes after its wait, wider on wet ground, and comes back; Heron Vault
+ *    lands a spear's length behind; the point does more than the shaft
  *  - lock: in the sandbox and the Training Grounds only the skill's own weapon slots and casts it
  *  - flat: 100 casts leave GPU resources flat and link no shader program (nor does the first of each, in `keys`)
  *  Shots → docs/shots/83/
@@ -21,6 +24,9 @@
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { BLADES } from '../src/combat/blades';
+import { ART_REQUIREMENT, WEAPON_FAMILIES } from '../src/game/builds';
+import { SLOT_CATEGORY } from '../src/game/loadout';
+import type { SpellId } from '../src/game/types';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 interface V { x: number; y: number; z: number }
@@ -36,6 +42,12 @@ const ONLY = process.env.BLADES_ONLY?.split(',');
 const want = (name: string): boolean => !ONLY || ONLY.includes(name);
 const KATANA = ['flashcut', 'stillwater', 'petal', 'reed'];
 const LONGSWORD = ['shieldrush', 'oath', 'sunder', 'rally'];
+/** #83, #101: the other blades' skills, by the weapon they are checked with. */
+const OTHERS: Record<string, SpellId[]> = { spear: ['undertow', 'icicle', 'skybolt', 'heron'] };
+const handsOf = (id: SpellId): readonly string[] => {
+  const need = ART_REQUIREMENT[id];
+  return need.kind === 'blade' ? (need.families ?? WEAPON_FAMILIES) : [];
+};
 /** #97: the guard skills and who may slot them (lock only). */
 const GUARD_HANDS: Record<string, string[]> = { parry: ['katana', 'longsword', 'twinblades', 'greataxe', 'spear'], mirror: ['staff', 'wand', 'runehands'], tower: ['longsword'] };
 let failed = false;
@@ -455,6 +467,109 @@ async function main(): Promise<void> {
       check((await blades()).rally === 0, 'and it runs out');
     }
 
+    /** Statuses and place of one dummy. */
+    const foeState = async (id: number): Promise<{ x: number; z: number; statuses: Record<string, number> }> => {
+      const pos = (await state()).enemies.find((e) => e.id === id)?.pos ?? { x: NaN, y: 0, z: NaN };
+      const el = (await run<{ enemies: Array<{ id: number; statuses: Record<string, number> }> }>('__a.elements.state()')).enemies.find((e) => e.id === id);
+      return { x: pos.x, z: pos.z, statuses: el?.statuses ?? {} };
+    };
+    const ground = (x: number, z: number): Promise<{ here: { burning: number; wet: number; ice: number } }> => run(`__a.elements.surfaces(${x}, ${z})`);
+
+    if (want('spear')) {
+      interface Fam { spear: { phase: string; host: number | null } | null; inHand: boolean; spikes: number }
+      const fam = (): Promise<Fam> => run<Fam>('__a.families.state()');
+      await reset('spear');
+      const far = await spawn('striker', 0, 21);
+      await cast('undertow');
+      await step(15);
+      check((await damage()) === 0, 'Undertow: nothing leaves the point during its 0.28 s tell');
+      await until((b) => b.running === null);
+      const pulled = await foeState(far);
+      const b1 = await blades();
+      check(30 - pulled.z < 4.2 && 30 - pulled.z > 2.4 && (pulled.statuses.soaked ?? 0) > 0 && b1.last?.hits === 2, 'the one it reaches is soaked and hauled onto the point', `from 9 m to ${(30 - pulled.z).toFixed(1)} m, ${b1.last?.hits} hits`);
+      check((await ground(0, 24)).here.wet > 0.3, 'its way is wet');
+      await reset('spear');
+      const heavy = await spawn('colossus', 0, 23);
+      await cast('undertow');
+      await until((b) => b.running === null);
+      const still = await foeState(heavy);
+      check(Math.abs(still.z - 23) < 0.2 && (await blades()).last?.hits === 1, 'a Colossus only gets wet');
+      await reset('spear');
+      const hidden = await spawn('striker', 0, 21);
+      await run('__a.elements.cover(0, 25, 0, 1)');
+      await step(40);
+      await cast('undertow');
+      await until((b) => b.running === null);
+      check((await blades()).last?.hits === 0 && Math.abs((await foeState(hidden)).z - 21) < 0.2, 'a raised wall stops it');
+
+      await reset('spear');
+      const dry = await spawn('striker', -0.4, 27);
+      const wet = await spawn('striker', 0.3, 25.2);
+      await run(`__a.elements.status(${wet}, 'soaked')`);
+      await cast('icicle');
+      await step(17);
+      check((await damage()) === 0, 'Icicle: nothing during its 0.3 s tell');
+      await until((b) => b.running === null);
+      await step(30);
+      const covers = (): Promise<Array<{ kind: string; standing: number }>> => run('__a.elements.cover()');
+      check((await foeState(wet)).statuses.frozen > 0 && !((await foeState(dry)).statuses.frozen > 0), 'it freezes the soaked one, chills the dry one', JSON.stringify([(await foeState(wet)).statuses, (await foeState(dry)).statuses]));
+      check((await covers()).some((c) => c.kind === 'ice' && c.standing === 1) && (await fam()).spikes === 1, 'and leaves a spike standing');
+      await run("__a.elements.paint('solar', 0, 25.5, 2)");
+      await step(20);
+      check((await covers()).length === 0, 'fire melts the spike');
+
+      const bolt = async (soak: boolean): Promise<{ hits: number; aside: boolean; at: number; empty: boolean; back: Fam }> => {
+        await reset('spear');
+        await spawn('striker', 0, 20);
+        const beside = await spawn('striker', 3.9, 20);
+        if (soak) await run("__a.elements.paint('tide', 0, 20, 3)");
+        await cast('skybolt', 0, 20);
+        for (let i = 0; i < 60 && (await fam()).spear?.phase !== 'stuck'; i++) await step(1);
+        const n0 = (await blades()).last!.hits;
+        await cast('undertow');
+        const empty = !(await fam()).inHand && (await blades()).running === null;
+        let at = 0;
+        while (at < 90 && (await blades()).last!.hits <= n0) { await step(1); at++; }
+        const hits = (await blades()).last!.hits;
+        const aside = (await foe(beside)).poise < 24;
+        await step(60);
+        return { hits, aside, at, empty, back: await fam() };
+      };
+      const dryBolt = await bolt(false);
+      check(dryBolt.empty, 'Skybolt: while the spear is away the hands are empty');
+      check(dryBolt.at >= 30 && dryBolt.at <= 37 && dryBolt.hits === 2 && !dryBolt.aside, 'the lightning comes 0.55 s after it sticks, 3 m wide', `${(dryBolt.at / 60).toFixed(2)} s, ${dryBolt.hits} hits`);
+      check(dryBolt.back.inHand && dryBolt.back.spear === null, 'and the spear is back in the hand');
+      check((await bolt(true)).aside, 'on wet ground it reaches further');
+
+      await reset('spear');
+      const over = await spawn('striker', 0, 25);
+      await cast('heron', 0, 25);
+      await step(34);
+      const up = await hero();
+      await until((b) => b.running === null);
+      const down = await hero();
+      check(up.y - down.y > 2.2 && down.z < 21.8 && down.z > 19.5, "Heron Vault goes over and lands a spear's length behind", `${(up.y - down.y).toFixed(1)} m up, ${(25 - down.z).toFixed(1)} m past`);
+      check((await blades()).last?.hits === 1 && (await foe(over)).poise < 24, 'and strikes back');
+
+      // The point against the shaft: the same thrust near and at the end of its reach.
+      const poke = async (z: number): Promise<number> => {
+        await reset('spear');
+        await spawn('sentinel', 0, z);
+        await run('__a.verbs.unlock()');
+        const got: number[] = [];
+        for (let i = 0; i < 12; i++) {
+          const before = await damage();
+          await run("__a.cast('bolt')");
+          await step(45);
+          got.push((await damage()) - before);
+        }
+        return Math.min(...got);
+      };
+      const near = await poke(27.4);
+      const tip = await poke(25);
+      check(tip > near * 1.15 && tip < near * 1.4, 'a blow with the point does more than one with the shaft', `${near.toFixed(0)} against ${tip.toFixed(0)}`);
+    }
+
     if (want('lock')) {
       for (const sandbox of [false, true]) {
         if (sandbox) {
@@ -465,9 +580,9 @@ async function main(): Promise<void> {
         const wrong: string[] = [];
         for (const weapon of ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'staff', 'wand', 'runehands', 'bow']) {
           await run(`__a.builds.wield('${weapon}')`);
-          for (const art of [...KATANA, ...LONGSWORD, ...Object.keys(GUARD_HANDS)]) {
-            const mine = (weapon === 'katana' && KATANA.includes(art)) || (weapon === 'longsword' && LONGSWORD.includes(art)) || (GUARD_HANDS[art]?.includes(weapon) ?? false);
-            const slotted = await run<boolean>(`__a.loadout.set(${art === 'rally' ? 7 : 0}, '${art}')`);
+          for (const art of [...KATANA, ...LONGSWORD, ...Object.keys(GUARD_HANDS), ...Object.values(OTHERS).flat()]) {
+            const mine = (weapon === 'katana' && KATANA.includes(art)) || (weapon === 'longsword' && LONGSWORD.includes(art)) || (GUARD_HANDS[art] ?? (Object.values(OTHERS).flat().includes(art as SpellId) ? handsOf(art as SpellId) : [])).includes(weapon);
+            const slotted = await run<boolean>(`__a.loadout.set(${SLOT_CATEGORY[art as SpellId] === 'buff' ? 7 : 0}, '${art}')`);
             const casts = mine ? true : await run<boolean>(`__a.cast('${art}')`);
             if (slotted !== mine || casts !== mine) wrong.push(`${weapon} ${art}`);
           }
@@ -485,10 +600,10 @@ async function main(): Promise<void> {
       const gpu = (): Promise<Gpu> => run<Gpu>('__a.vfx.stats()');
       const volley = (n: number): Promise<unknown> =>
         run(`(async () => {
-          const ids = ${JSON.stringify([...KATANA, ...LONGSWORD])};
+          const ids = ${JSON.stringify([...KATANA.map((id) => [id, 'katana']), ...LONGSWORD.map((id) => [id, 'longsword']), ...Object.entries(OTHERS).flatMap(([w, list]) => list.map((id) => [id, w]))])};
           for (let i = 0; i < ${n}; i++) {
-            const id = ids[i % 8];
-            __a.builds.wield(i % 8 < 4 ? 'katana' : 'longsword');
+            const [id, weapon] = ids[i % ids.length];
+            __a.builds.wield(weapon);
             __a.teleport(0, 30); __a.arts.face(Math.PI);
             __a.cast(id, { target: { x: 0, z: 25 }, charge: 0.3 });
             if (id === 'stillwater' || id === 'oath') { await __a.step(8, { render: false }); __a.blades.strikeHero(10, 0, 26); }
@@ -498,6 +613,7 @@ async function main(): Promise<void> {
       const settle = (): Promise<unknown> => run('(async () => { await __a.step(640, { render: false }); __a.training.reset(); __a.elements.clear(); __a.teleport(0, 30); await __a.step(40); })()');
       await spawn('striker', 0, 25);
       await spawn('sentinel', 2.5, 24);
+      await volley(8 + Object.values(OTHERS).flat().length * 2);
       await volley(24);
       await settle();
       const a = await gpu();

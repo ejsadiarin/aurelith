@@ -67,6 +67,10 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   boulder: spell('stone'),
   faultline: only('greataxe'),
   stonebreaker: only('longsword'),
+  undertow: only('spear'),
+  icicle: only('spear'),
+  skybolt: only('spear'),
+  heron: only('spear'),
 };
 
 export interface FamilyProfile {
@@ -237,7 +241,7 @@ export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
   longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['shieldrush', 'oath', 'sunder', 'stonebreaker'] },
   twinblades: { icon: 'w-twinblades', line: 'Two long blades in relentless rhythm.', opens: ['hundredfold', 'cleave', 'moonfang', 'corona'] },
   greataxe: { icon: 'w-greataxe', line: 'Slow, huge swings that hit hardest.', opens: ['faultline', 'cleave', 'moonfang'] },
-  spear: { icon: 'w-spear', line: 'The longest melee reach. Hold them off.', opens: ['moonfang', 'cleave', 'breath'] },
+  spear: { icon: 'w-spear', line: 'The longest melee reach. Hold them off.', opens: ['undertow', 'icicle', 'skybolt', 'heron'] },
   staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'purple', 'thunder', 'nova'] },
   wand: { icon: 'w-wand', line: 'Quick bolts, cast light and precise.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },
   runehands: { icon: 'w-runehands', line: 'No weapon: runes by hand, magic up close.', opens: ['rasengan', 'gravity', 'bastion', 'nova'] },

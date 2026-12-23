@@ -211,6 +211,13 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   // #101.
   faultline: bladeSkill('faultline', 0.98, { blend: 0.14 }),
   stonebreaker: bladeSkill('stonebreaker', 0.62, { blend: 0.1 }),
+  // #83, #101: the spear. The vault keeps its feet off the ground and tips over the shaft at the top.
+  undertow: bladeSkill('undertow', 0.5, { blend: 0.1 }),
+  undertow_haul: bladeSkill('undertow_haul', 0.6, { blend: 0.06 }),
+  icicle: bladeSkill('icicle', 0.62, { blend: 0.1 }),
+  skybolt: bladeSkill('skybolt', 0.52, { blend: 0.12, smear: false }),
+  skybolt_catch: bladeSkill('skybolt_catch', 0.12, { blend: 0.05, rootLock: false, smear: false }, 'upper'),
+  heron: bladeSkill('heron', 1.0, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0.05, duration: 0.86, rate: 0.6 }, flip: { from: 0.26, to: 0.88, hop: 0.05, turns: 0, tilt: 0.95 } }),
   rally: bladeSkill('rally', 0.6, { blend: 0.12, rootLock: false }),
   // #97: the guard dropped wide after a parry that met nothing; the shield held up, legs free to walk.
   parry_open: bladeSkill('parry_open', 0.4, { blend: 0.05, rootLock: false }),

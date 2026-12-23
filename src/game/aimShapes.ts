@@ -7,6 +7,7 @@
  * are the `width` arguments of the hit queries.
  */
 import { BLADES } from '../combat/blades';
+import { FAMILIES } from '../combat/families';
 import { STONE } from '../combat/stone';
 import type { SpellId } from './types';
 
@@ -174,6 +175,11 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   boulder: { shape: { kind: 'arrow', min: 3, max: SKILL_RANGE.boulder.short, halfWidth: STONE.boulder.radius, blastRadius: STONE.boulder.blast }, color: 0xe0b77a },
   faultline: { shape: { kind: 'line', length: STONE.faultline.length, halfWidth: STONE.faultline.halfWidth, fixed: true }, color: 0xe0b77a },
   stonebreaker: { shape: { kind: 'line', length: STONE.stonebreaker.reach + STONE.stonebreaker.shards, halfWidth: STONE.stonebreaker.halfWidth, fixed: true }, color: 0xe0b77a },
+  // #83, #101: the spear.
+  undertow: { shape: { kind: 'line', length: FAMILIES.undertow.length, halfWidth: FAMILIES.undertow.halfWidth, fixed: true }, color: 0x7fd4ea },
+  icicle: { shape: { kind: 'line', length: FAMILIES.icicle.reach, halfWidth: FAMILIES.icicle.halfWidth, fixed: true }, color: 0xbfe6ff },
+  skybolt: { shape: { kind: 'arrow', min: 3, max: FAMILIES.skybolt.range, halfWidth: 0.35, blastRadius: FAMILIES.skybolt.radius }, color: 0xbfe9ff },
+  heron: { shape: { kind: 'circle', radius: 1.8, range: FAMILIES.heron.range }, color: 0xe8edf2 },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

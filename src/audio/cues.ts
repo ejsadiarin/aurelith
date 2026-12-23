@@ -506,6 +506,60 @@ export const CUES: Record<string, AudioCue> = {
     priority: 5,
     weight: 'heavy',
   },
+  // #83, #101: the spear. Water, ice, thunder; the wood creaks when it is leant on.
+  undertow: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 260, f1: 900, dur: 0.3, peak: 0.07, q: 0.8 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.5, rate: 1 }], synth: [{ k: 'splash', f0: 900, dur: 0.4, peak: 0.12 }] },
+    priority: 4,
+  },
+  undertow_stream: {
+    release: { synth: [{ k: 'splash', f0: 700, dur: 0.7, peak: 0.16 }, { k: 'whoosh', f0: 900, f1: 260, dur: 0.6, peak: 0.12, q: 0.5 }] },
+    priority: 4,
+  },
+  undertow_haul: {
+    release: { samples: [{ family: 'cloth', gain: 0.6, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 240, f1: 800, dur: 0.4, peak: 0.12, q: 0.5 }, { k: 'splash', f0: 500, dur: 0.5, peak: 0.1 }] },
+    priority: 3,
+  },
+  icicle: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 200, f1: 620, dur: 0.32, peak: 0.07, q: 0.9 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.6, rate: 1 }], synth: [{ k: 'bell', midi: 90, dur: 0.3, peak: 0.04 }] },
+    priority: 4,
+  },
+  icicle_grow: {
+    release: { samples: [{ family: 'stone', gain: 0.4, rate: 1.7 }], synth: [{ k: 'crunch', f0: 3200, f1: 700, dur: 0.4, peak: 0.12 }, { k: 'bell', midi: 93, dur: 0.6, peak: 0.05 }] },
+    priority: 5,
+  },
+  skybolt: {
+    release: { samples: [{ family: 'cloth', gain: 0.6, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 180, f1: 500, dur: 0.36, peak: 0.07, q: 0.8 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.7, rate: 0.9 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 1400, f1: 300, dur: 0.25, peak: 0.08 }] },
+    priority: 4,
+  },
+  skybolt_throw: {
+    release: { samples: [{ family: 'blade', gain: 0.4, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 500, f1: 1800, dur: 0.3, peak: 0.14, q: 0.7 }] },
+    priority: 4,
+  },
+  skybolt_stick: {
+    release: { samples: [{ family: 'metal', gain: 0.5, rate: 0.8 }, { family: 'step_dirt', gain: 0.8, rate: 0.7 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 300, f1: 1600, dur: 0.5, peak: 0.05 }] },
+    priority: 4,
+  },
+  skybolt_strike: {
+    release: { samples: [{ family: 'boom', gain: 0.9, rate: 1 }, { family: 'sub_boom', gain: 0.8, rate: 0.9 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 2400, f1: 120, dur: 0.4, peak: 0.16 }, { k: 'crunch', f0: 3000, f1: 160, dur: 0.5, peak: 0.12 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  heron: {
+    release: { samples: [{ family: 'stone', gain: 0.3, rate: 1.2 }, { family: 'cloth', gain: 0.6, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 160, f1: 420, dur: 0.3, peak: 0.05, q: 0.8 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.7, rate: 1.05 }, { family: 'metal', gain: 0.3, rate: 1.1 }] },
+    priority: 4,
+  },
+  heron_leap: {
+    release: { samples: [{ family: 'cloth', gain: 0.7, rate: 0.9 }], synth: [{ k: 'whoosh', f0: 260, f1: 980, dur: 0.5, peak: 0.12, q: 0.6 }] },
+    priority: 3,
+  },
+  heron_land: {
+    release: { samples: [{ family: 'step_dirt', gain: 0.8, rate: 0.8 }, { family: 'blade', gain: 0.6, rate: 1 }], synth: [{ k: 'whoosh', f0: 900, f1: 2200, dur: 0.16, peak: 0.12, q: 0.9 }] },
+    priority: 4,
+  },
   rally: {
     release: { samples: [{ family: 'blade', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 1200, dur: 0.36, peak: 0.05, q: 0.9 }] },
     priority: 3,

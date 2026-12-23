@@ -87,6 +87,8 @@ export interface AurelithDebugApi {
   readonly arts: ReturnType<Game['debugArts']>;
   /** #83: blade skills: the one running, how the last went, and test blows. */
   readonly blades: ReturnType<Game['debugBlades']>;
+  /** #83, #101: the other blades' skills: the thrown spear, ice spikes standing. */
+  readonly families: ReturnType<Game['debugFamilies']>;
   /** #101: the Stone set: the last cast, rocks in the air. */
   readonly stone: ReturnType<Game['debugStone']>;
   /** #97: guard skills. */
@@ -180,6 +182,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get blades() {
       return game.debugBlades();
+    },
+    get families() {
+      return game.debugFamilies();
     },
     get stone() {
       return game.debugStone();

@@ -467,6 +467,11 @@ export class ElementSystem {
     return cover;
   }
 
+  /** #101: ice of a skill's own (Icicle): stands like Nova's spikes. */
+  raiseIce(specs: readonly SegmentSpec[], own: RaiseOptions): Cover | null {
+    return this.cover.raise('ice', specs.filter((s) => this.roomFor(s)), HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz), own);
+  }
+
   /** #101: a block of raised stone within `reach` of the hero comes out of its wall, whole. Null: none there. */
   takeBlock(reach: number, out: THREE.Vector3): boolean {
     const p = this.host.heroPos;

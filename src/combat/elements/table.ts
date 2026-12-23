@@ -68,6 +68,12 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   reed: attack('aether', 0, 0.8),
   shieldrush: attack('aether', 0, 5),
   oath: attack('aether', 0, 5),
+  // #83, #101: the spear. The thrown spear itself is steel; the lightning that finds it is `skybolt`.
+  undertow: attack('tide', 1, 3.5, 0.8),
+  icicle: attack('frost', 1, 4, 0.9),
+  skybolt: attack('storm', 1, 4.5, 1),
+  skyspear: attack('aether', 0, 3),
+  heron: attack('aether', 0, 3),
   ...Object.fromEntries(TIDAL_POWER.map((power, i) => [`tidal${i}`, attack('tide', power > 0 && power < 2.5 ? 0.6 : 1, power, i === 4 ? 1 : 0.9)])),
 };
 

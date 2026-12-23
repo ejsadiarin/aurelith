@@ -288,6 +288,22 @@ REELS.stone = [
   { id: 'breaker-ridge', caption: 'Faultline’s ridge is stone for Stonebreaker too', setup: `${greataxe}; ${strikers([0, 18.6])}; ${stoneCast('faultline', 18)}; await __a.step(100); ${longsword}; await __a.step(40)`, beats: [[0.5, stoneCast('stonebreaker', 18)]], seconds: 3, cam: [[8.6, 3.6, 31], [0, 1, 24.5]] },
 ];
 
+// #83, #101: the spear, twin longswords, greataxe and the elemental blade skills: each alone, close enough to judge the body, then with what it meets.
+const spear = wear('weapon:spear', 'robe:medium:none');
+const famCast = (id: string, z: number, x = 0): string => `__a.cast('${id}', { target: { x: ${x}, z: ${z} } })`;
+REELS.families = [
+  { id: 'undertow', caption: 'Undertow · a stream finds them and hauls them onto the point', setup: `${calm}; ${spear}; ${strikers([0, 21.4])}`, beats: [[0.5, famCast('undertow', 18)]], seconds: 2.8, cam: [[6.2, 2.4, 30.2], [0, 1, 26.6]] },
+  { id: 'undertow-fire', caption: 'Undertow through fire · steam; the burning one is put out', setup: `${calm}; ${spear}; ${strikers([0, 21.4])}; __a.elements.paint('solar', 0, 23.4, 2.4)`, beats: [[0.9, famCast('undertow', 18)]], seconds: 3.4, cam: [[7.4, 3, 30], [0, 1, 25.2]] },
+  { id: 'undertow-ice', caption: 'Undertow, then Icicle · what is soaked freezes', setup: `${calm}; ${spear}; ${strikers([0, 22])}`, beats: [[0.4, famCast('undertow', 18)], [1.9, famCast('icicle', 18)]], seconds: 4, cam: [[6.2, 2.4, 29.8], [0, 1, 26.6]] },
+  { id: 'icicle', caption: 'Icicle · driven into the ground, the ice runs out and stands', setup: `${calm}; ${spear}; ${strikers([0.2, 25.6])}`, beats: [[0.5, famCast('icicle', 18)]], seconds: 2.8, cam: [[5.2, 2.2, 30.4], [0, 1, 27.4]] },
+  { id: 'icicle-cover', caption: 'The spike stops arrows · fire turns it to water', setup: `${calm}; ${spear}; ${famCast('icicle', 18)}; await __a.step(70); globalThis.__archer = __a.spawnEnemy('archer', 0, 17.5); __a.step(10)`, beats: [[0.3, "__a.hollow.force(globalThis.__archer, 'windup')"], [2.4, "__a.elements.paint('solar', 0.4, 25, 1.7)"]], seconds: 4.6, cam: [[7.4, 2.8, 30], [0, 1.1, 24.4]] },
+  { id: 'skybolt', caption: 'Skybolt · thrown, it sticks, then lightning finds it', setup: `${calm}; ${spear}; ${strikers([0, 20.6], [1.6, 19.8])}`, beats: [[0.5, famCast('skybolt', 20.6)]], seconds: 3.4, cam: [[7.6, 2.8, 32.4], [0, 1.4, 24.4]] },
+  { id: 'skybolt-body', caption: 'Skybolt · the throw and the catch, up close', setup: `${calm}; ${spear}`, beats: [[0.4, famCast('skybolt', 12)]], seconds: 2.8, cam: [[3.7, 1.7, 28.4], [0, 1.1, 29.8]] },
+  { id: 'skybolt-wet', caption: 'Skybolt into water · it reaches everyone standing in it', setup: `${calm}; ${spear}; ${strikers([0, 20], [3.2, 19.2], [-3, 19.4])}; __a.elements.paint('tide', 0, 19.6, 5)`, beats: [[0.5, famCast('skybolt', 20)]], seconds: 3.2, cam: [[8.4, 3.8, 30], [0, 1.2, 21.4]] },
+  { id: 'heron', caption: 'Heron Vault · over them, and back with the point', setup: `${calm}; ${spear}; ${strikers([0, 25.6])}`, beats: [[0.5, famCast('heron', 25.6)]], seconds: 2.9, cam: [[7, 2.2, 26.8], [0, 1.6, 25.6]] },
+  { id: 'heron-wall', caption: 'Heron Vault · a wall is no higher than you are', setup: `${calm}; ${spear}; ${strikers([0, 24.4])}; ${wallAt(26.6)}`, beats: [[0.6, famCast('heron', 24.4)]], seconds: 3, cam: [[8.4, 3.2, 28], [0, 1.7, 25]] },
+];
+
 // #97: guards, each timed to the blow or shot it answers.
 const press = (code: string): string => `${key(code, true)}; ${key(code, false)}`;
 const windup = (under: number): string => `(() => { const e = __a.verbs.enemy(globalThis.__foe); return !!e && e.windup > 0 && e.windup <= ${under}; })()`;
