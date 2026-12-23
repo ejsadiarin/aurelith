@@ -612,7 +612,7 @@ async function main(): Promise<void> {
       check(some >= 3 && (await twin()).tempo === 0, 'a swing at nothing drops it', `${some} → ${(await twin()).tempo}`);
 
       await reset('twinblades');
-      const line = [await spawn('striker', 0, 26.6), await spawn('striker', 0.4, 17.4)];
+      const line = [await spawn('colossus', 0, 26.4), await spawn('striker', 0.4, 17.4)];
       await run("__a.elements.paint('solar', 0, 21.5, 1.4)");
       await cast('windshear', 0, 14);
       await step(14);
@@ -620,7 +620,7 @@ async function main(): Promise<void> {
       await step(50);
       const cut = await blades();
       check(cut.last?.hits === 4, 'it cuts both on its way, twice each', String(cut.last?.hits));
-      check(!((await foeState(line[0])).statuses.burning > 0) && (await foeState(line[1])).statuses.burning > 0, 'past the fire it burns, before it it does not');
+      check(!((await foeState(line[0])).statuses.burning > 0) && (await foeState(line[1])).statuses.burning > 0, 'past the fire it burns, before it it does not', JSON.stringify([await foeState(line[0]), await foeState(line[1])]));
       await reset('twinblades');
       await spawn('striker', 0, 20);
       await run('__a.elements.cover(0, 25, 0, 1)');
