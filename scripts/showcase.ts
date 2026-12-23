@@ -222,8 +222,10 @@ const windup = (under: number): string => `(() => { const e = __a.verbs.enemy(gl
 const arrow = '__a.hollow.fx().arrows > 0';
 const looses = `globalThis.__archer = __a.spawnEnemy('archer', 0, 20.5); __a.step(10)`;
 const draw = "__a.hollow.force(globalThis.__archer, 'windup')";
-const guardCam: Scene['cam'] = [[4.4, 2.0, 31.6], [0, 1.1, 28.4]];
-const shotCam: Scene['cam'] = [[7.4, 2.6, 30.6], [0, 1.1, 26]];
+// From the hero's shield side (hero faces −z, so that is −x).
+const guardCam: Scene['cam'] = [[-4.6, 1.9, 27.4], [0, 1.1, 28.7]];
+// Over the shoulder, so the pane shows its face.
+const shotCam: Scene['cam'] = [[-4.6, 3.1, 34.4], [0.2, 1, 25]];
 REELS.guards = [
   { id: 'parry', caption: 'Parry (a slotted skill) · met in time: the Striker staggers', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.6, cam: guardCam },
   { id: 'parry-miss', caption: 'Parry too early · 0.4 s open, and the blow lands', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.45), press('KeyZ')]], seconds: 3.4, cam: guardCam },
@@ -303,7 +305,7 @@ try {
         // The panel lives in the DOM: photograph the page once and hold it.
         await debug(page, '(async () => { await __a.step(4); })()');
         await page.waitForTimeout(600);
-        const jpg = await page.screenshot({ type: 'jpeg', quality: 90 });
+        const jpg = await page.screenshot({ type: 'jpeg', quality: 90, style: '#aurelith-perf { display: none !important; }' });
         await sharp(jpg).toFile(`${OUT}/${reel}-${scene.id}${tag}.jpg`);
         for (let f = 0; f < total; f++) if (!ff.stdin.write(jpg)) await once(ff.stdin, 'drain');
         for (let i = 0; i < 3; i++) tiles.push(await sharp(jpg).resize(640).toBuffer());

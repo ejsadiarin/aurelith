@@ -310,7 +310,7 @@ export class RunePlates {
       }
       shown = true;
       shot.t += dt;
-      this.put(PANE + s, shot.pos.x, shot.pos.y, shot.pos.z, shot.t * 17, 0.5, shot.t * 23, 0.85);
+      this.put(PANE + s, shot.pos.x, shot.pos.y, shot.pos.z, shot.t * 17, 0.5, shot.t * 23, 1.35);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.visible = shown;

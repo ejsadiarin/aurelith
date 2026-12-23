@@ -27,8 +27,8 @@ export function parryBreak(kit: VfxKit, at: THREE.Vector3, dir: THREE.Vector3): 
   _n.set(dir.x, 0, dir.z).normalize();
   const yaw = Math.atan2(dir.x, dir.z);
   const p = front(at, dir, 0.7, 1.15);
-  kit.spawn('ring', { ...p, normal: _n, from: 0.55, to: 2.4, duration: 0.3, erode: 0.2, ...SHIELD, intensity: 3.4 });
-  kit.spawn('ring', { ...p, normal: _n, from: 0.5, to: 0.95, duration: 0.45, erode: 0.55, ...SHIELD, intensity: 3 });
-  kit.spawn('arc', { x: at.x, y: at.y + 1.15, z: at.z, yaw, from: [1.2, 1, 1.2], to: [2.2, 1, 2.2], duration: 0.24, reveal: 0.2, erode: 0.3, ...SHIELD, intensity: 3 });
+  kit.spawn('ring', { ...p, normal: _n, from: 0.5, to: 1.45, duration: 0.24, erode: 0.35, ...SHIELD, intensity: 2, opacity: 0.8 });
+  kit.spawn('ring', { ...p, normal: _n, from: 0.4, to: 0.8, duration: 0.34, erode: 0.55, ...SHIELD, intensity: 1.8 });
+  kit.spawn('arc', { x: at.x, y: at.y + 1.15, z: at.z, yaw, from: [1.1, 1, 1.1], to: [1.7, 1, 1.7], duration: 0.22, reveal: 0.2, erode: 0.35, ...SHIELD, intensity: 2 });
   kit.distort(p.x, p.y, p.z, 0.22);
 }

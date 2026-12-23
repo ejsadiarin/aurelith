@@ -3231,7 +3231,7 @@ export class SpellVfx {
     if (this.disposed) return;
     ParryArts.parryBreak(this.kit, at, dir);
     const p = _parryAt.set(at.x + dir.x * 0.9, at.y + 1.25, at.z + dir.z * 0.9);
-    this.spawnFlash(p.x, p.y, p.z, spark, 0.4, 2.2, 0.22, 'star', 1, 1, 0.95);
+    this.spawnFlash(p.x, p.y, p.z, spark, 0.35, 1.4, 0.18, 'star', 1, 1, 0.9);
     this.streakBurst(p, spark, 1.25, 16);
   }
 
