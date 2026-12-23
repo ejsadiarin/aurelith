@@ -4,6 +4,7 @@ import { Crystals } from './Crystals';
 import { Edges } from './Edges';
 import { Flakes } from './Flakes';
 import { Volumes, type RampId, type VolumeParticle, type VolumeSpawn } from './Volumes';
+import { Steel } from './Steel';
 import { Water } from './Water';
 import { GroundStates } from '../../../world/terrain/GroundStates';
 
@@ -42,6 +43,8 @@ export class Matter {
   readonly edges = new Edges();
   /** Petals, reed leaves, broken stone (#83). */
   readonly flakes = new Flakes();
+  /** Sparks, glints, flares and scars in the ground (#109). */
+  readonly steel = new Steel();
   /** Char, embers, puddles and ice left on the terrain. */
   readonly ground = new GroundStates();
   /** Runs each step before the kit moves (the element view keeps fires lit). */
@@ -61,7 +64,7 @@ export class Matter {
   private groups = 0;
 
   constructor() {
-    this.group.add(this.crystals.mesh, this.water.group, this.flakes.group, this.volumes.mesh, this.edges.group);
+    this.group.add(this.crystals.mesh, this.water.group, this.flakes.group, this.volumes.mesh, this.edges.group, this.steel.group);
     this.lights.name = 'skill-lights';
     for (let i = 0; i < LIGHTS; i++) {
       // Always present at zero: adding a light later would recompile every material.
@@ -80,15 +83,16 @@ export class Matter {
     this.crystals.groundAt = fn;
     this.water.groundAt = fn;
     this.flakes.groundAt = fn;
+    this.steel.groundAt = fn;
   }
 
   get active(): number {
-    return this.volumes.active + this.crystals.active + this.water.active + this.edges.active + this.flakes.active;
+    return this.volumes.active + this.crystals.active + this.water.active + this.edges.active + this.flakes.active + this.steel.active;
   }
 
   /** Everything ever spawned (harness). */
   get spawned(): number {
-    return this.volumes.spawned + this.crystals.spawned + this.water.spawned + this.edges.spawned + this.flakes.spawned;
+    return this.volumes.spawned + this.crystals.spawned + this.water.spawned + this.edges.spawned + this.flakes.spawned + this.steel.spawned;
   }
 
   update(dt: number, elapsed: number, eye: THREE.Vector3): void {
@@ -98,6 +102,7 @@ export class Matter {
     this.water.update(dt);
     this.edges.update(dt);
     this.flakes.update(dt);
+    this.steel.update(dt);
     this.volumes.update(dt, eye);
     this.ground.update(dt, eye.x, eye.z);
     for (const s of this.pool) {
@@ -342,6 +347,7 @@ export class Matter {
     this.water.clear();
     this.edges.clear();
     this.flakes.clear();
+    this.steel.clear();
     this.ground.clear();
     for (const s of this.pool) s.t = s.life;
   }
@@ -357,6 +363,8 @@ export class Matter {
     this.edges.blade({ x: at.x, y: at.y, z: at.z, yaw: 0, size: 0.1, life: 0.05, color: 0xffffff });
     // Alive until `endRehearsal` clears them: the compile spans several frames.
     for (const kind of ['petal', 'reed', 'stone'] as const) this.flakes.spawn({ kind, x: at.x, y: at.y, z: at.z, size: 0.05, life: 30, color: 0xffffff });
+    this.steel.spark(at.x, at.y, at.z, 0, 0, 0, 30);
+    this.steel.scar({ x0: at.x, z0: at.z, x1: at.x + 1, z1: at.z, width: 0.01, life: 30 });
     this.edges.orb('void', at.x, at.y, at.z, 0.1);
     this.water.wave(at.x, at.z, 0, 1, 0, 1, 0.1, 0.05);
     this.water.ball(at.x, at.y, at.z);
@@ -368,6 +376,7 @@ export class Matter {
     this.water.dispose();
     this.edges.dispose();
     this.flakes.dispose();
+    this.steel.dispose();
     for (const s of this.pool) s.light.dispose();
     this.group.removeFromParent();
     this.lights.removeFromParent();
