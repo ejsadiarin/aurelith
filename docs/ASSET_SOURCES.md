@@ -59,8 +59,8 @@ realistic motion clashes with the anime style).
   fall back to WebP. Install KTX-Software and pass `--ktx2` to switch.
 - **`--stylize`** grades materials, vertex colours and textures toward the art bible (saturation
   cap, warm shift, lifted shadows) so mixed packs read as one world.
-- **VRM heroes (#75):** `npm run assets:vrm` (`scripts/assets/build-vrm.ts`) turns two of VRoid's CC0 samples into the
-  `?rig=vrm` stand-ins. gltf-transform drops the VRM extension, so it edits the GLB directly: one atlas per material class,
+- **VRM heroes (#75):** `npm run assets:vrm` (`scripts/assets/build-vrm.ts`) turns VRoid's CC0 samples into the
+  heroes, the Hollow and the villagers (reshaped and dressed: `scripts/assets/lib/`). gltf-transform drops the VRM extension, so it edits the GLB directly: one atlas per material class,
   merged primitives, hidden triangles and unused morph targets removed, WebP, meshopt. The VRoid set on OpenGameArt is listed
   as CC0, but **read the licence inside each file**: `AvatarSample_D_Darkness`, `Base_*` and `HairSample_*` say `CC0`;
   `AvatarSample_D/E/F/G`, `Sendagaya Shino` and `Sakurada Fumiriya` say `Other`, so we don't use them.

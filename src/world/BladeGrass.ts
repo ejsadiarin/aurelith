@@ -1,3 +1,4 @@
+import { GrassPress, PRESS_SIZE } from './GrassPress';
 import * as THREE from 'three';
 import type { WindUniforms } from './materials';
 import { PAL } from './palette';
@@ -168,9 +169,13 @@ export class BladeGrass {
     uFocus: { value: new THREE.Vector3() },
     uPush: { value: [] as THREE.Vector4[] },
     uPushS: { value: new Array<number>(DISCS).fill(1) },
+    uPress: { value: null as unknown as THREE.Texture },
     uDamage: { value: null as unknown as THREE.Texture },
     uDamageT: { value: new THREE.Vector4() },
   };
+  /** #128: the grass lies down under skills. */
+  private readonly press = new GrassPress();
+  private readonly pressTexture: THREE.DataTexture;
   private density = 1;
   private enabled = true;
 
@@ -185,6 +190,12 @@ export class BladeGrass {
     this.texture.generateMipmaps = false;
     this.texture.needsUpdate = true;
     this.uniforms.uGrassData.value = this.texture;
+    this.pressTexture = new THREE.DataTexture(this.press.bytes, PRESS_SIZE, PRESS_SIZE, THREE.RedFormat, THREE.UnsignedByteType);
+    this.pressTexture.wrapS = this.pressTexture.wrapT = THREE.RepeatWrapping;
+    this.pressTexture.magFilter = this.pressTexture.minFilter = THREE.LinearFilter;
+    this.pressTexture.unpackAlignment = 1;
+    this.pressTexture.needsUpdate = true;
+    this.uniforms.uPress.value = this.pressTexture;
     this.uniforms.uDamage.value = ground.damage.texture;
     this.uniforms.uDamageT.value = ground.damage.transform;
     for (let i = 0; i < DISCS; i++) this.uniforms.uPush.value.push(new THREE.Vector4(0, 0, 0, -1e4));
@@ -200,6 +211,7 @@ export class BladeGrass {
         uniform vec3 uFocus;
         uniform vec4 uPush[${DISCS}];
         uniform float uPushS[${DISCS}];
+        uniform sampler2D uPress;
         uniform sampler2D uDamage;
         uniform vec4 uDamageT;
         attribute vec4 aBlade;
@@ -222,13 +234,15 @@ export class BladeGrass {
         vec4 c11 = grassCell(g0 + vec2(1.0, 1.0));
         vec4 cell = mix(mix(c00, c10, ft.x), mix(c01, c11, ft.x), ft.y);
         float lean = fract(sin(dot(aBlade.xy, vec2(12.9898, 78.233))) * 43758.5453);
-        float width = 0.05 + fract(lean * 13.7) * 0.04;
+        // Toward a border the field thins and shortens, so it ends in low tufts, not a wall of spikes.
+        float lush = smoothstep(0.0, 0.8, cell.g);
+        float width = (0.036 + fract(lean * 13.7) * 0.034) * mix(0.75, 1.0, lush);
         float bh = aBlade.w;
         float soil = texture(uDamage, (root - uDamageT.xy) * uDamageT.zw).g;
         float dist = length(root - uFocus.xz);
         float keep = step(fract(lean * 7.31 + aBlade.x * 0.37), cell.g) * (1.0 - smoothstep(0.2, 0.55, soil));
         float fade = 1.0 - smoothstep(${(RADIUS * 0.72).toFixed(1)}, ${RADIUS.toFixed(1)}, dist);
-        float height = bh * cell.b * keep * fade;
+        float height = bh * mix(0.42, 1.0, lush) * cell.b * keep * fade;
         float corner = position.x;
         vec2 side = vec2(cos(aBlade.z), sin(aBlade.z));
         vec3 p = vec3(root.x, cell.r - 0.04, root.y);
@@ -252,12 +266,26 @@ export class BladeGrass {
             bend += (dl > 0.001 ? d / dl : side) * k * height * 0.9;
             up *= 1.0 - abs(k) * 0.7;
           }
+          // #128: flat and outward under a skill, so its light and matter are seen.
+          vec2 pressAt = root / ${PRESS_SIZE.toFixed(1)};
+          float down = texture(uPress, pressAt).r;
+          if (down > 0.004) {
+            float cellUv = 1.2 / ${PRESS_SIZE.toFixed(1)};
+            vec2 slope = vec2(
+              texture(uPress, pressAt - vec2(cellUv, 0.0)).r - texture(uPress, pressAt + vec2(cellUv, 0.0)).r,
+              texture(uPress, pressAt - vec2(0.0, cellUv)).r - texture(uPress, pressAt + vec2(0.0, cellUv)).r);
+            vec2 away = slope + side * 0.12;
+            bend += normalize(away + vec2(1e-4)) * down * height * 0.85;
+            up *= 1.0 - 0.9 * down;
+          }
           p.xz += bend;
           p.y += up;
         }
         float tip = step(1.5, corner);
         vec3 baseC = mix(${linear(PAL.grassDeep)}, ${linear(PAL.grassMid)}, 0.35 + lean * 0.3);
         vec3 tipC = mix(${linear(PAL.grassLight)}, ${linear(PAL.grassGold)}, clamp(cell.a + (lean - 0.5) * 0.3, 0.0, 1.0));
+        // Far blades settle into the ground's own colour, or their tips read as noise.
+        tipC = mix(tipC, baseC, 0.18 + 0.5 * smoothstep(10.0, 46.0, dist));
         vGrass = mix(baseC, tipC, tip);
         vec3 transformed = p - vec3(tileO.x, 0.0, tileO.y);
         `,
@@ -343,8 +371,22 @@ export class BladeGrass {
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) this.enqueue(x, z);
   }
 
-  update(focus: THREE.Vector3, camera: THREE.Camera | null): void {
+  /** #128: an effect of half width `radius` at (x, y, z) lays the blades under it down. */
+  touch(x: number, y: number, z: number, radius: number): void {
+    if (!this.group.visible || x < this.originX || x >= this.originX + WINDOW || z < this.originZ || z >= this.originZ + WINDOW) return;
+    const above = y - this.data[this.offset(Math.floor(x), Math.floor(z))];
+    // Far under the ground: a rehearsal, not a skill.
+    if (above > -4) this.press.press(x, z, radius, above);
+  }
+
+  /** How flat the grass lies there, 0..1 (checks). */
+  pressedAt(x: number, z: number): number {
+    return this.press.at(x, z);
+  }
+
+  update(focus: THREE.Vector3, camera: THREE.Camera | null, dt = 1 / 60): void {
     if (!this.group.visible) return;
+    if (this.press.update(dt)) this.pressTexture.needsUpdate = true;
     this.uniforms.uFocus.value.copy(focus);
     this.recentre(focus);
     this.drain();
@@ -496,6 +538,7 @@ export class BladeGrass {
     this.farGeo.dispose();
     this.material.dispose();
     this.texture.dispose();
+    this.pressTexture.dispose();
     this.group.clear();
   }
 }

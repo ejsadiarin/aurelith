@@ -1133,7 +1133,7 @@ export class World {
       springStep(pull, this.gather > 0 ? -(0.3 + 0.7 * this.gather) : 0, dt);
       if (Math.abs(pull.x) < 1e-3 && Math.abs(pull.v) < 1e-3) pull.x = pull.v = 0;
       this.grass.setAttractor(focus.x, this.heightAt(focus.x, focus.z), focus.z, GATHER_PULL_RADIUS, pull.x);
-      this.grass.update(focus, this.viewCamera);
+      this.grass.update(focus, this.viewCamera, dt);
       this.villagers.update(dt, elapsed, focus);
       this.fires.update(dt, elapsed);
       this.veil.update(elapsed, focus);

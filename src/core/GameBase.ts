@@ -6,6 +6,7 @@ import type { ChargeSpell } from '../game/aimShapes';
 import { CUE_IDS, footSurface } from '../audio/cues';
 import { stereoSide } from '../audio/spatial';
 import { AudioBridge } from './AudioBridge';
+import { onTouch } from '../visuals/vfx/touch';
 import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
 import type { AnimeKitData } from '../visuals/hollow/AnimeKit';
 import { vrmRigRequested } from '../visuals/vrm/flag';
@@ -369,6 +370,8 @@ export class GameBase {
     this.mageLod = new DetailLod(this.mage.root, 0.09);
     pruneShadowCasters(this.mage.root, 60);
     this.vfx = new SpellVfx(this.scene);
+    onTouch((x, y, z, r) => this.world.grass.touch(x, y, z, r));
+    this.disposers.push(() => onTouch(null));
     this.vfx.kit.onDistort = (x, y, z, strength) => this.postFx.shockWave(x, y, z, strength);
     this.postFx.matter.matter.add(this.vfx.matter.group);
     this.postFx.matterLoad = () => this.vfx.matter.active;

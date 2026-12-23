@@ -1,3 +1,4 @@
+import { touch, touchPath } from '../touch';
 import * as THREE from 'three';
 import { fresnelShell, groundCrack, lightningRibbon, scrollingNoise, toonFire, waterRibbon, type VfxShape } from './materials';
 
@@ -390,6 +391,7 @@ export class VfxKit {
     item.mesh.position.set(o.x, o.y, o.z);
     item.mesh.quaternion.copy(item.base);
     item.mesh.scale.set(item.s0x || 1e-4, item.s0y || 1e-4, item.s0z || 1e-4);
+    if (kind !== 'beam') touch(o.x, o.y, o.z, Math.min(9, Math.max(item.s0x, item.s1x) * 0.9));
   }
 
   /**
@@ -410,6 +412,7 @@ export class VfxKit {
     item.mesh.quaternion.identity();
     item.mesh.scale.set(1, 1, 1);
     item.base.identity();
+    touchPath(points, count, Math.max(0.7, (o.width ?? 0.5) * 0.8));
 
     // Cumulative length, then resample by arc length.
     const n = Math.min(count, _cum.length);

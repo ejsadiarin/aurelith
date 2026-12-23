@@ -107,7 +107,10 @@ export class AnimeHollow {
     if (name === this.baseName) return;
     const next = this.action(name);
     if (!next) return;
+    const phase = this.clipPhase;
     next.reset().setLoop(THREE.LoopRepeat, Infinity).setEffectiveWeight(1).play();
+    // Each keeps its own place in the stride from clip to clip.
+    next.time = phase * next.getClip().duration;
     if (this.base && fade > 0) next.crossFadeFrom(this.base, fade, false);
     else if (this.base) this.base.stop();
     this.base = next;

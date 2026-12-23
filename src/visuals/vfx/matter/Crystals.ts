@@ -1,3 +1,4 @@
+import { touch } from '../touch';
 import * as THREE from 'three';
 import { PAL, SUN_DIR } from '../../../world/palette';
 import { MATTER_DEPTH_GLSL, matterUniforms } from './MatterPass';
@@ -282,6 +283,7 @@ export class Crystals {
     c.z = o.z;
     c.length = o.length;
     c.width = o.width;
+    touch(o.x, o.y, o.z, 0.5 + o.length * 0.4);
     c.q.setFromUnitVectors(_up, _v.set(o.dx, o.dy, o.dz).normalize());
     _q.setFromAxisAngle(_up, Math.random() * Math.PI * 2);
     c.q.multiply(_q);

@@ -1,3 +1,4 @@
+import { touch, touchPath } from '../touch';
 import * as THREE from 'three';
 import { PAL, SUN_DIR } from '../../../world/palette';
 import { MATTER_DEPTH_GLSL, matterUniforms } from './MatterPass';
@@ -544,6 +545,7 @@ export class Water {
   stream(points: ArrayLike<THREE.Vector3>, count: number, o: StreamSpawn): void {
     if (count < 2) return;
     this.spawned++;
+    touchPath(points, count, o.radius + 0.4);
     let s = this.streams.find((x) => !x.active);
     if (!s) s = this.streams.reduce((old, x) => (x.t / x.duration > old.t / old.duration ? x : old));
     const n = Math.min(count, _cum.length);
@@ -604,6 +606,7 @@ export class Water {
       const a = yaw - span / 2 + (span * i) / WAVE_COLS;
       const h = this.groundAt(x + Math.sin(a) * middle, z + Math.cos(a) * middle);
       for (let j = 0; j <= WAVE_ROWS; j++) ground.setXY(i * (WAVE_ROWS + 1) + j, h, 1);
+      for (let r = from; r <= to; r += 1.5) touch(x + Math.sin(a) * r, h, z + Math.cos(a) * r, 1);
     }
     ground.needsUpdate = true;
     w.material.uniforms.uArc.value.set(x, z, yaw, span);

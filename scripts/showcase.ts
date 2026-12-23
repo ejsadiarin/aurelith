@@ -565,6 +565,26 @@ REELS.water = [
 // #113: the second pass, skill by skill.
 const hands2 = `__a.builds.wield('runehands')`;
 const far: Scene['cam'] = [[4.5, 6.5, 40], [0, 1, 22]];
+// #124–#128: adult heroes, the anime Hollow, turning, Silence on a lock.
+const foe = (kind: string, x: number, z: number): string => `__a.spawnEnemy('${kind}', ${x}, ${z})`;
+const held = '__a.hollow.hold(true)';
+const parade = (kind: string, caption: string, k: number, attack = 1.6): Scene => ({
+  id: kind, caption, setup: `${held}; globalThis.__foe = ${foe(kind, 1.5, 27.2)}; __a.step(60)`,
+  beats: [[0.2, `__a.hollow.drive(globalThis.__foe, 1.5, 28.4, 1.6)`], [attack, `__a.hollow.force(globalThis.__foe, 'windup')`], [3.4, `__a.hollow.hit(globalThis.__foe, 1e9, 1, 0, -1)`]],
+  seconds: 4.8, cam: [[2.2 + 3.4 * k, 1.5 * k, 28.6 + 2.4 * k], [1, 0.95 * k, 28.3]],
+});
+REELS.characters = [
+  { id: 'turn', caption: 'Turning on the spot · hips, legs and body come round together', setup: held, beats: [[0.4, key('KeyS', true)], [0.52, key('KeyS', false)], [1.3, key('KeyW', true)], [1.42, key('KeyW', false)], [2.2, key('KeyD', true)], [2.32, key('KeyD', false)], [3, key('KeyA', true)], [3.12, key('KeyA', false)]], seconds: 4, follow: [[0, [2.6, 1.5, 3.4]]] },
+  { id: 'run', caption: 'Seraphine · an adult elf; the coat swings and settles', setup: held, beats: [[0.3, key('KeyW', true)], [2.6, key('KeyW', false)]], seconds: 3.6, follow: [[0, [3.6, 1.4, 1.2]]] },
+  parade('husk', 'Hollow Husk · the walking dead', 1),
+  parade('archer', 'Hollow Archer', 1),
+  parade('vanguard', 'Hollow Vanguard · the elite', 1.25),
+  parade('golem', 'Golem · a brute in stone plate', 1.5),
+  parade('wisp', 'Wisp · a wraith with a broken halo', 1),
+  { ...parade('flyer', 'Ashwing · it dives with its wings drawn back', 1.5), cam: [[7.5, 2.4, 32], [1, 2.9, 28]] },
+  { ...parade('warden', 'The Warden · 5.8 m, antlers and a greatsword', 3), cam: [[10.5, 3.6, 35], [1, 2.9, 28]] },
+  { id: 'silence-lock', caption: 'Silence with a lock · the far one is locked, so it goes first', setup: `${calm}; ${katana}; ${strikers([-3, 25], [3, 23], [-2, 20])}; globalThis.__far = __a.training.spawn('striker', 4, 18)[0]; __a.verbs.lock(globalThis.__far)`, beats: [[0.6, famCast('silence', 20)]], seconds: 3.8, cam: far },
+];
 REELS.pass2 = [
   { id: 'silence', caption: 'Silence (katana) · one after the other, a breath, then all of it', setup: `${calm}; ${katana}; ${strikers([-3, 25], [3, 23], [-2, 20], [4, 18])}`, beats: [[0.4, famCast('silence', 20)]], seconds: 3.6, cam: far },
   { id: 'points', caption: 'Thousand Points (spear) · it follows your cursor for 2.6 s', setup: `${calm}; ${spear}; ${strikers([-6, 20], [0, 17], [6, 20])}`, beats: [[0.3, hover(-6, 20)], [0.4, famCast('stormpoints', 20)], ...Array.from({ length: 24 }, (_, i): [number, string] => [0.9 + i * 0.09, hover(-6 + i * 0.52, 20 - Math.sin((i / 23) * Math.PI) * 3)])], seconds: 4, cam: far },

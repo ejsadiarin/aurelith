@@ -1,3 +1,4 @@
+import { touch } from '../touch';
 import * as THREE from 'three';
 import { PAL, SUN_DIR } from '../../../world/palette';
 import { MATTER_DEPTH_GLSL, matterUniforms } from './MatterPass';
@@ -407,6 +408,7 @@ export class Volumes {
     p.gravity = o.gravity ?? 0;
     p.s0 = o.size;
     p.s1 = o.grow ?? o.size;
+    touch(p.x, p.y, p.z, Math.min(4, p.s1 * 0.45));
     p.opacity = o.opacity ?? 1;
     p.fadeIn = o.fadeIn ?? 0.02;
     p.fadeOut = o.fadeOut ?? 0.3;
