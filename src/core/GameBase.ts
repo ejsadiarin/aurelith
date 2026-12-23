@@ -396,6 +396,7 @@ export class GameBase {
       camera: this.camera,
       playerPos: this.playerPos,
       classId: () => this.pilgrim?.classId ?? 'mage',
+      weapon: () => this.pilgrim?.family,
       takeChargeRatio: () => {
         const r = this.lastChargeRatio;
         this.lastChargeRatio = 0;

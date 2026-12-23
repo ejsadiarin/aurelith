@@ -35,7 +35,8 @@ Raw downloads land in `.cache/assets-src/<id>/` (gitignored). Only optimized out
 | **ambientCG**: `https://ambientcg.com/api/v2/full_json?type=Material&q=grass&include=downloadData`; zips via `https://ambientcg.com/get?file=<Id>_1K-JPG.zip` | CC0 | ✅ `curl` | terrain splat layers |
 | **ShareTextures**: <https://www.sharetextures.com> | CC0 | ⚠️ direct links, check each asset | ground, bark and wood textures |
 | **Kenney**: <https://kenney.nl/assets> (Nature Kit, Castle Kit, Impact Sounds, RPG Audio, Interface Sounds, Game Icons) | CC0 | ✅ `kenney` (Impact Sounds verified) | props, UI icons, **SFX** |
-| **OpenGameArt**: <https://opengameart.org> (filter CC0, e.g. "Orchestral and World Music Pack") | mixed: **CC0 only** | ✅ direct file URLs | gap-filling audio and music |
+| **OpenGameArt**: <https://opengameart.org> (filter CC0, e.g. "Orchestral and World Music Pack") | mixed: **CC0 only** | ✅ direct file URLs | **recorded SFX** (#108: wind, water, fire, ice, steel, bow), gap-filling audio and music; check the license on each page, some packs offer several |
+| **Wikimedia Commons**: <https://commons.wikimedia.org> (audio: thunder, howling wind, gravel) | mixed: **public domain and CC0 only**, stated per file page | ✅ direct file URLs; send a descriptive User-Agent | recorded nature sounds (#108) |
 | **game-icons.net**: <https://github.com/game-icons/icons> | **CC BY 3.0** (attribution) | ✅ `git` | ability icons (credit per author in `ASSETS.md` and on the title screen) |
 | **Sonniss GDC bundles**: <https://sonniss.com/gameaudiogdc> | royalty-free; **no redistribution of raw files, no ML training** | ⚠️ multi-GB zips | top-quality SFX. **Never commit** (this repo is public). Local-only, gitignored enhancement layer at most. |
 | Amazon Berkeley Objects | CC BY 4.0, realistic household items | ⚠️ | not a style fit; skip unless stylized |

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AudioDirector } from '../audio/Audio';
-import { resolveCue } from '../audio/cues';
+import { CUES, resolveCue } from '../audio/cues';
 import type { CombatEventMap, TypedEventBus } from './events';
 
 /**
@@ -15,6 +15,8 @@ export interface AudioBridgeHost {
   readonly camera: THREE.PerspectiveCamera;
   readonly playerPos: THREE.Vector3;
   classId(): string;
+  /** The weapon in hand (#108): basic attacks sound like it. Without one, like the class. */
+  weapon?(): string | undefined;
   /** Charge ratio of the last released charged art (consumed by its cast). */
   takeChargeRatio(): number;
 }
@@ -34,11 +36,15 @@ export class AudioBridge {
 
   constructor(private readonly host: AudioBridgeHost) {
     const { events, audio } = host;
+    const hand = (): string => {
+      const weapon = host.weapon?.();
+      return weapon && CUES[`basic:${weapon}`] ? weapon : host.classId();
+    };
     this.offs.push(
       events.on('cast', (e) => {
         if (e.source !== 'player') return;
         const charge = e.id === 'zoltraak' || e.id === 'thunder' || e.id === 'moonfang' ? host.takeChargeRatio() : 0;
-        const id = resolveCue(e.id, host.classId(), charge);
+        const id = resolveCue(e.id, hand(), charge);
         if (!id) return;
         this.lastCharge.set(e.id, charge);
         audio.cue(id, { at: host.playerPos, part: 'release' });
@@ -48,7 +54,7 @@ export class AudioBridge {
         const key = e.source;
         if (now - (this.lastHit.get(key) ?? -1e9) < HIT_SPACING) return;
         this.lastHit.set(key, now);
-        const id = resolveCue(e.source, host.classId(), this.lastCharge.get(e.source) ?? 0) ?? 'enemy:hit';
+        const id = resolveCue(e.source, hand(), this.lastCharge.get(e.source) ?? 0) ?? 'enemy:hit';
         audio.cue(id, { at: e.point, part: 'impact' });
       }),
       events.on('kill', (e) => {
