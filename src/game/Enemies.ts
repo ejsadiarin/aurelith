@@ -41,6 +41,8 @@ export interface EnemyVisual {
   react?(dir: THREE.Vector3): void;
   /** v2: world positions of the feet (foot-drift measurement). */
   footPositions?(out: THREE.Vector3[]): void;
+  /** #124: it falls through its own death clip; no tumbling capsule carries it. */
+  readonly falls?: boolean;
   /** v2: where the base loop is (0..1): instances of a kind must not move in lockstep. */
   readonly clipPhase?: number;
 }
@@ -1118,6 +1120,9 @@ export class EnemyManager {
    */
   createWarmBodies(at: THREE.Vector3): { show: (visible: boolean) => void; dispose: () => void } {
     const make = (): EnemyVisual[] => {
+      const body = this.animeBody?.('vanguard', 1);
+      // The anime bodies share one pair of programs and cast the heroes' kind of weapon.
+      if (body) return [body];
       const list: EnemyVisual[] = [
         new EnemyModel(this.scene, 'wisp'),
         new EnemyModel(this.scene, 'golem'),
@@ -1146,8 +1151,13 @@ export class EnemyManager {
     return { show, dispose: () => all.forEach((visual) => visual.dispose()) };
   }
 
+  /** #124: the anime bodies, once their kit is ready; null for a kind that has none. */
+  animeBody: ((kind: EnemyKind | 'vanguard', seed: number) => EnemyVisual | null) | null = null;
+
   /** #14 model factory: skinned KayKit Hollows when the kit loaded, procedural otherwise. */
   private createVisual(kind: EnemyKind, elite: boolean, seed: number): EnemyVisual {
+    const anime = this.animeBody?.(elite && kind === 'husk' ? 'vanguard' : kind, seed);
+    if (anime) return anime;
     if (kind === 'husk' || kind === 'archer') {
       const variant = elite ? 'vanguard' : kind;
       const kit = hollowKit();
@@ -1833,7 +1843,7 @@ export class EnemyManager {
         this.setPhase(enemy, 'idle');
       }
       // Skinned Hollows fall through their own death clip; the rest tumble (#5).
-      if (enemy.kind !== 'husk' && enemy.kind !== 'archer') this.spawnCorpse(enemy, info);
+      if (!enemy.model.falls && enemy.kind !== 'husk' && enemy.kind !== 'archer') this.spawnCorpse(enemy, info);
       if (enemy.bar) enemy.bar.root.visible = false;
       this.events.onEnemyDeath(enemy);
       if (this.selected === enemy) this.selected = null;

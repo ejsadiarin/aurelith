@@ -22,13 +22,14 @@ import sharp from 'sharp';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { reshapeMesh, reshapeSkeleton, type Shape, type V3 } from './lib/reshape';
 import { Tailor, type UvRect } from './lib/tailor';
+import { enemyRecipes } from './lib/enemies';
 
-type Rgb = [number, number, number];
-type Stop = [at: number, color: string];
+export type Rgb = [number, number, number];
+export type Stop = [at: number, color: string];
 /** Recolours one decoded RGBA image in place. */
-type Grade = (data: Uint8Array, width: number, height: number) => void;
+export type Grade = (data: Uint8Array, width: number, height: number) => void;
 
-interface Tile {
+export interface Tile {
   /** Matches the source material name; absent for a tile painted here. */
   material?: RegExp;
   /** #126: draws the tile (cloth for tailored parts) at its own size. */
@@ -55,7 +56,7 @@ interface Sheet {
   quality: number;
 }
 
-interface Recipe {
+export interface Recipe {
   source: string;
   out: string;
   title: string;
@@ -66,6 +67,8 @@ interface Recipe {
   shape?: Shape;
   /** Sews clothes onto the reshaped body; `rect` turns a sheet rectangle in pixels into UVs of sheet `CLOTH`. */
   tailor?: (t: Tailor, rect: (x: number, y: number, w: number, h: number) => UvRect) => void;
+  /** #124: an enemy: no face morphs or cloth simulation; share of the source's triangles kept, by material. */
+  enemy?: { keep: (material: string) => number };
   /** Triangles to leave out, by source material and the name of the bone that carries them. */
   drop?: (material: string, bone: string, at: V3) => boolean;
 }
@@ -718,6 +721,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
         continue;
       }
       const material = materialNames.findIndex((name) => tile.material?.test(name));
+      if (material < 0 && recipe.enemy) continue;
       if (material < 0) throw new Error(`${id}: no material matches ${tile.material}`);
       const tex = await pixels(json, bin, mainTex(material));
       sources.set(material, { ...tex, data: Uint8Array.from(tex.data) });
@@ -772,6 +776,10 @@ async function build(id: string, recipe: Recipe): Promise<void> {
 
   // Morph targets the expressions use, in order.
   const usedTargets: number[] = [];
+  if (recipe.enemy) {
+    vrm.blendShapeMaster.blendShapeGroups = [];
+    for (const mesh of json.meshes) for (const primitive of mesh.primitives) delete primitive.targets;
+  }
   for (const group of vrm.blendShapeMaster.blendShapeGroups) {
     group.binds = group.binds.filter((b: Json) => b.weight > 0);
     for (const bind of group.binds) if (!usedTargets.includes(bind.index)) usedTargets.push(bind.index);
@@ -853,6 +861,14 @@ async function build(id: string, recipe: Recipe): Promise<void> {
         }
         list.push(a, b, c);
       }
+      const keep = recipe.enemy?.keep(materialNames[primitive.material]) ?? 1;
+      if (keep < 1 && list.length > 300) {
+        const attributes = new Float32Array(sourceVertices * 5);
+        for (let v = 0; v < sourceVertices; v++) attributes.set([normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2], uv[v * 2], uv[v * 2 + 1]], v * 5);
+        const [simple] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(list), position.subarray(0, sourceVertices * 3), 3, attributes, 5, [0.3, 0.3, 0.3, 0.6, 0.6], null, Math.floor((list.length * keep) / 3) * 3, 0.05);
+        parts[at.sheet].push({ order: recipe.sheets[at.sheet].tiles.indexOf(at.tile), list: Array.from(simple) });
+        continue;
+      }
       parts[at.sheet].push({ order: recipe.sheets[at.sheet].tiles.indexOf(at.tile), list });
     }
 
@@ -867,8 +883,10 @@ async function build(id: string, recipe: Recipe): Promise<void> {
       if (!at) continue;
       const [W, H] = recipe.sheets[at.sheet].size;
       const [x, y, w, h] = at.tile.rect;
-      outUv[v * 2] = (x + uv[v * 2] * w) / W;
-      outUv[v * 2 + 1] = (y + uv[v * 2 + 1] * h) / H;
+      // An enemy's hair shares its sheet: strands that run past their tile are folded back into it.
+      const fold = (t: number): number => (recipe.enemy ? 0.01 + 0.98 * (1 - Math.abs(1 - (((t % 2) + 2) % 2))) : t);
+      outUv[v * 2] = (x + fold(uv[v * 2]) * w) / W;
+      outUv[v * 2 + 1] = (y + fold(uv[v * 2 + 1]) * h) / H;
     }
 
     const primitives: Json[] = [];
@@ -999,6 +1017,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
     };
   });
   // The licence stays in the file, with a note of what changed.
+  if (recipe.enemy) vrm.secondaryAnimation = { boneGroups: [], colliderGroups: [] };
   delete vrm.meta.texture;
   vrm.meta.title = recipe.title;
   json.images = images;
@@ -1011,7 +1030,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
   json.asset.extras = { source: recipe.source.split('/').pop(), license: 'CC0-1.0', built: 'scripts/assets/build-vrm.ts' };
 
   const out = writer.finish(json);
-  await mkdir('public/assets/models/vrm', { recursive: true });
+  await mkdir(recipe.out.replace(/\/[^/]+$/, ''), { recursive: true });
   await writeFile(recipe.out, out);
   console.log(`${recipe.out}: ${(out.length / 1024).toFixed(0)} KB · ${total} triangles · ${json.materials.length} materials · ${usedTargets.length} morph targets`);
 }
@@ -1079,8 +1098,9 @@ async function main(): Promise<void> {
   await MeshoptEncoder.ready;
   await MeshoptSimplifier.ready;
   const at = process.argv.indexOf('--only');
-  const only = at >= 0 ? process.argv[at + 1] : null;
-  for (const [id, recipe] of Object.entries(RECIPES)) if (!only || only === id) await build(id, recipe);
+  const only = at >= 0 ? process.argv[at + 1].split(',') : null;
+  const recipes = { ...RECIPES, ...enemyRecipes({ ramp, multiply, swatches, coatCloth }) };
+  for (const [id, recipe] of Object.entries(recipes)) if (!only || only.includes(id) || (only[0] === 'enemies' && recipe.enemy)) await build(id, recipe);
 }
 
 main().catch((error) => {

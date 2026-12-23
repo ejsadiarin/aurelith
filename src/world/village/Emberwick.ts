@@ -95,9 +95,18 @@ export function emberwickPlacements(): Placement[] {
 
 type Mode = 'idle' | 'walk' | 'flee' | 'hide' | 'return';
 
+/** What drives an anime body (`AnimeHollow`). */
+export interface VillagerBody {
+  readonly root: THREE.Group;
+  update(dt: number, elapsed: number, motion: { moving: boolean; speed: number; distance?: number }): void;
+  dispose(): void;
+}
+
 interface Villager {
   id: number;
   root: THREE.Group;
+  /** #124: an anime body on the villager's root; the block figure under it hides. */
+  body: VillagerBody | null;
   legs: [THREE.Mesh, THREE.Mesh];
   arms: [THREE.Mesh, THREE.Mesh];
   x: number;
@@ -143,6 +152,7 @@ export class Villagers {
   private readonly list: Villager[] = [];
   private readonly material: THREE.MeshStandardMaterial;
   private readonly geometries: THREE.BufferGeometry[] = [];
+  private readonly focus = new THREE.Vector3();
   private calm = CALM_AFTER;
   private alarmed = false;
 
@@ -195,6 +205,7 @@ export class Villagers {
       const v: Villager = {
         id: i,
         root,
+        body: null,
         legs,
         arms,
         x: EMBERWICK.x + sx,
@@ -227,6 +238,20 @@ export class Villagers {
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       mesh.geometry = g;
       this.geometries.push(g);
+    }
+  }
+
+  /** #124: everyone gets an anime body; one `make` has none for keeps the block figure. */
+  adopt(make: (id: number) => VillagerBody | null): void {
+    for (const v of this.list) {
+      if (v.body) continue;
+      const body = make(v.id);
+      if (!body) continue;
+      for (const child of v.root.children) child.visible = false;
+      body.root.removeFromParent();
+      v.root.scale.setScalar(1);
+      v.root.add(body.root);
+      v.body = body;
     }
   }
 
@@ -272,6 +297,7 @@ export class Villagers {
         }
       }
     }
+    this.focus.copy(focus);
     for (const v of this.list) this.step(v, dt, elapsed);
   }
 
@@ -308,6 +334,11 @@ export class Villagers {
         v.yaw += delta * Math.min(1, dt * 8);
         moving = true;
       }
+    }
+    if (v.body) {
+      v.body.update(dt, elapsed, { moving, speed: moving ? speed : 0, distance: Math.hypot(v.x - this.focus.x, v.z - this.focus.z) });
+      this.place(v, 0);
+      return;
     }
     // Walk cycle; fleeing folk throw their arms up.
     v.phase += dt * (moving ? speed * 3.2 : 0);
@@ -349,6 +380,7 @@ export class Villagers {
   }
 
   dispose(): void {
+    for (const v of this.list) v.body?.dispose();
     this.material.dispose();
     for (const g of this.geometries) g.dispose();
     this.group.removeFromParent();

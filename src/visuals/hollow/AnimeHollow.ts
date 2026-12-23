@@ -1,0 +1,290 @@
+/**
+ * One anime Hollow (#124): the same enemy-visual contract as the older bodies
+ * (`SkinnedHollow`), on the heroes' own clips. The AI state picks the clip; a
+ * windup is slowed so its blow lands when the AI strikes; the gait follows the
+ * ground covered. Wraiths and the winged hover, sway and flap on top.
+ */
+import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import type { MToonMaterial } from '@pixiv/three-vrm';
+import { damp, hash01 } from '../characters/ProceduralKit';
+import type { EnemyMotion } from '../EnemyModels';
+import { ownMaterial, type AnimeTemplate, type AnimeVariant, type HollowUniforms } from './AnimeKit';
+
+const DISSOLVE_START = 0.55;
+const DISSOLVE_TIME = 0.95;
+/** Beyond this the outline is thinner than a pixel. */
+const OUTLINE_FAR = 34;
+
+const _dir = new THREE.Vector3();
+const _fwd = new THREE.Vector3();
+
+export class AnimeHollow {
+  readonly root = new THREE.Group();
+  readonly height: number;
+  readonly variant: AnimeVariant;
+
+  /** The winged one drops out of the sky; the rest fall where they stand. */
+  readonly falls: boolean;
+
+  private readonly model: THREE.Object3D;
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly uniforms: HollowUniforms = { dissolve: { value: 0 }, flash: { value: 0 } };
+  private readonly surface: MToonMaterial;
+  private readonly outline: MToonMaterial;
+  private readonly weapon: THREE.Object3D | null;
+  private readonly actions = new Map<string, THREE.AnimationAction>();
+  private readonly feet: THREE.Object3D[];
+  private readonly wings: Array<{ bone: THREE.Object3D; side: number; outer: boolean }> = [];
+  private readonly rate: number;
+  private readonly size: number;
+  private readonly hovers: boolean;
+  private readonly offset: number;
+
+  private base: THREE.AnimationAction | null = null;
+  private baseName = '';
+  private oneShot: THREE.AnimationAction | null = null;
+  private lastState = '';
+  private pending = 0;
+  private frame: number;
+  private dying = false;
+  private deathTime = 0;
+  private disposed = false;
+  private lean = 0;
+  private flap = 0;
+  private spread = 0;
+
+  constructor(
+    scene: THREE.Object3D,
+    private readonly template: AnimeTemplate,
+    seed: number,
+  ) {
+    this.variant = template.variant;
+    this.falls = this.variant !== 'flyer';
+    this.model = cloneSkinned(template.scene);
+    const big = this.variant === 'warden';
+    this.size = big ? 1 : 0.95 + hash01(seed * 3.17) * 0.1;
+    this.model.scale.setScalar(template.scale * this.size);
+    this.height = template.spec.height * this.size;
+    this.rate = template.spec.pace * (0.92 + hash01(seed * 7.91 + 2) * 0.16);
+    this.offset = hash01(seed * 5.3) * 20;
+    this.hovers = this.variant === 'wisp' || this.variant === 'flyer';
+    this.root.name = `enemy-${this.variant}`;
+    this.root.add(this.model);
+
+    this.surface = ownMaterial(template.surface, this.uniforms);
+    this.outline = ownMaterial(template.outline, this.uniforms);
+    if (!big) this.surface.color.offsetHSL(0, 0, (hash01(seed * 2.9) - 0.5) * 0.12);
+    const body = this.model.getObjectByName('hollow-body') as THREE.SkinnedMesh;
+    body.material = [this.surface, this.outline];
+    this.weapon = this.model.getObjectByName('hollow-weapon') ?? null;
+    this.feet = ['ball_l', 'ball_r'].map((n) => this.model.getObjectByName(n)).filter((b): b is THREE.Object3D => Boolean(b));
+    for (const side of ['l', 'r'] as const) for (const part of ['a', 'b'] as const) {
+      const bone = this.model.getObjectByName(`wing_${part}_${side}`);
+      if (bone) this.wings.push({ bone, side: side === 'l' ? 1 : -1, outer: part === 'b' });
+    }
+
+    this.mixer = new THREE.AnimationMixer(this.model);
+    this.setBase(template.spec.moves.idle, 0);
+    // Golden-ratio steps, so Hollows spawned together start well apart (#61).
+    if (this.base) this.base.time = ((seed * 0.6180339887) % 1) * this.base.getClip().duration;
+    this.mixer.update(0);
+    this.frame = Math.floor(hash01(seed * 9.1) * 4);
+    scene.add(this.root);
+  }
+
+  private action(name: string): THREE.AnimationAction | null {
+    let action = this.actions.get(name);
+    if (action) return action;
+    const clip = this.template.clips.get(name);
+    if (!clip) return null;
+    action = this.mixer.clipAction(clip);
+    this.actions.set(name, action);
+    return action;
+  }
+
+  private setBase(name: string, fade: number): void {
+    if (name === this.baseName) return;
+    const next = this.action(name);
+    if (!next) return;
+    next.reset().setLoop(THREE.LoopRepeat, Infinity).setEffectiveWeight(1).play();
+    if (this.base && fade > 0) next.crossFadeFrom(this.base, fade, false);
+    else if (this.base) this.base.stop();
+    this.base = next;
+    this.baseName = name;
+  }
+
+  private play(name: string, timeScale: number, fade = 0.12, from = 0): THREE.AnimationAction | null {
+    const next = this.action(name);
+    // A clip that is also the gait keeps looping there.
+    if (!next || next === this.base) return null;
+    next.reset();
+    next.setLoop(THREE.LoopOnce, 1);
+    next.clampWhenFinished = true;
+    next.timeScale = timeScale;
+    next.time = from;
+    next.setEffectiveWeight(1).play();
+    const prev = this.oneShot ?? this.base;
+    if (prev && prev !== next) next.crossFadeFrom(prev, fade, false);
+    this.oneShot = next;
+    return next;
+  }
+
+  /** Leave a one-shot and return to the gait. */
+  private release(fade = 0.2): void {
+    const shot = this.oneShot;
+    if (!shot) return;
+    this.oneShot = null;
+    if (this.base) {
+      // Where it left off, not from the top: a pack that rose together must not breathe together.
+      const { time } = this.base;
+      this.base.reset().setEffectiveWeight(1).play();
+      this.base.time = time;
+      this.base.crossFadeFrom(shot, fade, false);
+    } else shot.fadeOut(fade);
+  }
+
+  update(dt: number, elapsed: number, motion: EnemyMotion): void {
+    if (this.disposed) return;
+    const { flash, dissolve } = this.uniforms;
+    if (flash.value > 0) flash.value = Math.max(0, flash.value - dt * 6);
+    if (this.dying) {
+      this.deathTime += dt;
+      const k = (this.deathTime - DISSOLVE_START) / DISSOLVE_TIME;
+      dissolve.value = k <= 0 ? 0 : Math.min(1.02, 0.02 + k);
+      if (this.weapon && k > 0.35) this.weapon.visible = false;
+      this.mixer.update(dt);
+      return;
+    }
+
+    const state = motion.state ?? (motion.moving ? 'move' : 'idle');
+    if (state !== this.lastState) this.enter(state, motion);
+    this.lastState = state;
+    const { moves } = this.template.spec;
+
+    if (!this.oneShot || state === 'idle' || state === 'move') {
+      const speed = Math.max(0, motion.speed);
+      if (motion.moving && speed > 0.1 && !this.hovers) {
+        const walk = this.pace(moves.walk);
+        const run = this.pace(moves.run);
+        const name = motion.backward ? 'Walk_B_Loop' : speed < Math.sqrt(walk * run) * 1.02 ? moves.walk : moves.run;
+        this.setBase(name, 0.22);
+        if (this.base) this.base.timeScale = speed / this.pace(name);
+      } else {
+        this.setBase(moves.idle, 0.3);
+        if (this.base) this.base.timeScale = this.rate;
+      }
+    }
+    if (this.oneShot && (state === 'idle' || state === 'move') && !this.oneShot.isRunning()) this.release();
+
+    const push = this.hovers ? 0.05 : 0.02;
+    this.lean = damp(this.lean, motion.moving ? Math.min(this.hovers ? 0.45 : 0.1, motion.speed * push) : 0, 6, dt);
+    this.model.rotation.x = this.lean;
+    const clock = elapsed + this.offset;
+    if (this.variant === 'wisp') {
+      this.model.position.y = 0.2 + Math.sin(clock * 1.9) * 0.07;
+      this.model.rotation.z = Math.sin(clock * 1.3) * 0.05;
+    }
+
+    const distance = motion.distance ?? 0;
+    this.outline.visible = distance < OUTLINE_FAR * Math.max(1, this.height / 2);
+    // Far Hollows animate at 1/2 to 1/8 rate.
+    const every = distance < 24 ? 1 : distance < 48 ? 2 : distance < 80 ? 4 : 8;
+    this.pending += dt;
+    this.frame++;
+    if (this.frame % every !== 0) return;
+    this.mixer.update(this.pending);
+    if (this.wings.length > 0) this.beat(this.pending, state);
+    this.pending = 0;
+  }
+
+  /** Wings: slow strokes aloft, drawn up and back for a dive, folded in it. */
+  private beat(dt: number, state: string): void {
+    const diving = state === 'attack';
+    this.flap += dt * (state === 'windup' ? 5 : diving ? 2 : 8.5);
+    this.spread = damp(this.spread, state === 'windup' ? 0.6 : diving ? -0.7 : 0, 9, dt);
+    const stroke = Math.sin(this.flap);
+    for (const { bone, side, outer } of this.wings) {
+      const lag = outer ? Math.sin(this.flap - 0.9) * 0.45 : stroke * 0.55;
+      bone.rotation.set(0, side * (diving ? 0.5 : outer ? 0.1 : 0.15), -side * (lag + this.spread * (outer ? 0.4 : 0.8)));
+    }
+  }
+
+  private pace(name: string): number {
+    return (this.template.gait.get(name) ?? 1) * this.size;
+  }
+
+  private enter(state: string, motion: EnemyMotion): void {
+    const { moves } = this.template.spec;
+    const { hitAt } = this.template;
+    if (state === 'windup') {
+      const windup = Math.max(0.15, motion.windup ?? 0.6);
+      if (moves.aim) this.play(moves.aim, 1, 0.18)?.setLoop(THREE.LoopRepeat, Infinity);
+      else this.play(moves.attack, hitAt / windup, 0.12);
+    } else if (state === 'attack') {
+      if (moves.aim) this.play(moves.attack, 1.2, 0.06);
+      else if (this.oneShot) this.oneShot.timeScale = 1.1;
+      else this.play(moves.attack, 1.1, 0.06, hitAt);
+    } else if (state === 'recover') {
+      if (this.oneShot && !this.oneShot.isRunning()) this.release(0.25);
+    } else if (state === 'airborne') {
+      this.play('Jump_Loop', 1, 0.1)?.setLoop(THREE.LoopRepeat, Infinity);
+    } else if (state === 'knockdown') {
+      this.play('LayToIdle', 2.1, 0.1);
+    } else if (state === 'spawn') {
+      if (!this.hovers) this.play('LayToIdle', 2.2, 0);
+    } else if (state === 'idle' || state === 'move') {
+      if (this.oneShot && (this.lastState === 'windup' || this.lastState === 'airborne')) this.release(0.18);
+    }
+  }
+
+  /** A blow rocks it: from the front on the head, from behind on the chest. */
+  react(dir: THREE.Vector3): void {
+    if (this.dying || this.lastState === 'airborne' || this.lastState === 'knockdown') return;
+    _fwd.set(0, 0, 1).applyQuaternion(this.root.quaternion);
+    const front = _dir.copy(dir).setY(0).normalize().dot(_fwd) < 0;
+    this.play(front ? 'Hit_Head' : 'Hit_Chest', 1.4, 0.06);
+  }
+
+  flash(): void {
+    this.uniforms.flash.value = 1;
+  }
+
+  playDeath(): void {
+    if (this.dying) return;
+    this.dying = true;
+    this.deathTime = 0;
+    this.outline.visible = true;
+    this.play('Death01', this.height > 3 ? 1.1 : 1.7, 0.08);
+  }
+
+  get clipPhase(): number {
+    return this.base ? this.base.time / Math.max(1e-3, this.base.getClip().duration) : 0;
+  }
+
+  /** True once the dissolve has eaten the whole body. */
+  get gone(): boolean {
+    return this.dying && this.uniforms.dissolve.value >= 1;
+  }
+
+  /** World positions of the two toe-balls (harness foot-drift measurement). */
+  footPositions(out: THREE.Vector3[]): void {
+    for (let i = 0; i < this.feet.length && i < out.length; i++) this.feet[i].getWorldPosition(out[i]);
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.model);
+    this.surface.dispose();
+    this.outline.dispose();
+    // Geometry, textures and weapons belong to the template.
+    this.model.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (mesh.isSkinnedMesh) mesh.skeleton.dispose();
+    });
+    this.root.removeFromParent();
+    this.root.clear();
+  }
+}

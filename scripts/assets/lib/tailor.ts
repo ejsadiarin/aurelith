@@ -41,6 +41,8 @@ export interface Coat {
   /** Torn hem: how far it runs up in places (m). */
   torn?: number;
   chains?: number;
+  /** No bones of its own: it follows the legs (enemies, who have no cloth simulation). */
+  still?: boolean;
   uv: UvRect;
 }
 
@@ -147,7 +149,8 @@ export class Tailor {
       return Math.PI + Math.sign(off || 1) * Math.max(back * 0.5, Math.abs(off));
     };
     const roots: Array<[number, number, number]> = [];
-    for (let k = 0; k < chains; k++) {
+    const thighs = [this.joint('L_UpperLeg').node, this.joint('R_UpperLeg').node];
+    for (let k = 0; k < (o.still ? 0 : chains); k++) {
       const theta = angle(k / (chains - 1));
       const a = this.bone(`J_Sec_${o.name}${k}_0`, hips, ring(theta, 0.08));
       const b = this.bone(`J_Sec_${o.name}${k}_1`, a, ring(theta, 0.4));
@@ -159,8 +162,13 @@ export class Tailor {
     const rows = 9;
     const cols = 45;
     const [ux, uy, uw, uh] = o.uv;
-    const weights = (r: number, c: number): Weights => {
+    const weights = (r: number, c: number, p: V3): Weights => {
       const t = r / (rows - 1);
+      if (o.still) {
+        const legs = 0.72 * Math.min(1, t * 1.6);
+        const left = Math.min(1, Math.max(0, 0.5 - p[0] / (o.waist[0] * 1.2)));
+        return [[hips, 1 - legs], [thighs[0], legs * left], [thighs[1], legs * (1 - left)]];
+      }
       const u = (c / (cols - 1)) * (chains - 1);
       const k = Math.min(chains - 2, Math.floor(u));
       const f = u - k;

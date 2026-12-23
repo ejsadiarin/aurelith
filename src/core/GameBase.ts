@@ -7,6 +7,8 @@ import { CUE_IDS, footSurface } from '../audio/cues';
 import { stereoSide } from '../audio/spatial';
 import { AudioBridge } from './AudioBridge';
 import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
+import type { AnimeKitData } from '../visuals/hollow/AnimeKit';
+import { vrmRigRequested } from '../visuals/vrm/flag';
 import { EMBERWICK } from '../world/village/Emberwick';
 import { preparePropKit } from '../world/props/PropKit';
 import * as THREE from 'three';
@@ -480,12 +482,34 @@ export class GameBase {
     this.applyQualityScale();
   }
 
+  private animeKit: AnimeKitData | null = null;
+
+  /** three-vrm comes with the first anime body, never in the main chunk. */
+  private async loadAnimeHollows(): Promise<AnimeKitData | null> {
+    const [{ prepareAnimeKit }, { AnimeHollow }] = await Promise.all([import('../visuals/hollow/AnimeKit'), import('../visuals/hollow/AnimeHollow')]);
+    const kit = await prepareAnimeKit(this.assets);
+    this.animeKit = kit;
+    if (!kit) return null;
+    this.enemies.animeBody = (kind, seed) => {
+      // Two of the walking dead: a man and a woman.
+      const template = kit.templates[kind === 'husk' && seed % 2 === 1 ? 'huskf' : kind] ?? kit.templates[kind];
+      return template ? new AnimeHollow(this.scene, template, seed) : null;
+    };
+    this.world.villagers.adopt((id) => {
+      const template = kit.templates[(['man', 'woman', 'man2', 'woman2'] as const)[id % 4]];
+      return template ? new AnimeHollow(this.scene, template, id + 1) : null;
+    });
+    return kit;
+  }
+
   /** Preload an asset group (boot screen progress feeds from this). */
   async preloadAssets(group: AssetGroup, onProgress?: (ratio: number) => void): Promise<void> {
     await this.assets.preload(group, (event) => onProgress?.(event.ratio));
     // #14: the skinned Hollow roster (procedural Hollows stand in without it).
     if (group === 'boot') {
-      await prepareHollowKit(this.assets);
+      // #124: the anime Hollow; the older roster only where one of them is missing.
+      const anime = vrmRigRequested() ? await this.loadAnimeHollows() : null;
+      if (!anime?.templates.husk || !anime.templates.vanguard || !anime.templates.archer) await prepareHollowKit(this.assets);
       this.world.adoptPropModels(await preparePropKit(this.assets));
     }
   }
@@ -1316,6 +1340,10 @@ export class GameBase {
         tokens: enemies.tokens,
       }),
       kit: () => {
+        const anime = this.animeKit?.templates;
+        if (anime?.husk) {
+          return { loaded: true, clips: anime.husk.clips.size, gait: Object.fromEntries(anime.husk.gait) };
+        }
         const kit = hollowKit();
         return { loaded: Boolean(kit), clips: kit?.clips.size ?? 0, gait: kit ? Object.fromEntries(kit.gaitSpeed) : {} };
       },
