@@ -143,7 +143,7 @@ export class CloudSea {
           float h = billow(p);
           float hx = billow(p + vec2(e, 0.0));
           float hz = billow(p + vec2(0.0, e));
-          const float tall = 13.0;
+          const float tall = 17.0;
           vN = normalize(vec3((h - hx) * tall / e, 1.0, (h - hz) * tall / e));
           vHigh = h;
           vW = vec3(p.x, ${CLOUD_SEA.level.toFixed(1)} + (h - 1.35) * tall, p.y);
@@ -161,8 +161,8 @@ export class CloudSea {
           vec3 dir = normalize(ray);
           vec3 n = normalize(vN);
           float wrap = dot(n, M_SUN_DIR) * 0.5 + 0.5;
-          float s = clamp(wrap * 0.95 - 0.12 + (vHigh - 0.9) * 0.42, 0.0, 1.0);
-          s = smoothstep(0.1, 0.9, s);
+          float s = clamp(wrap * 1.15 - 0.42 + (vHigh - 0.95) * 0.75, 0.0, 1.0);
+          s = smoothstep(0.05, 0.85, s);
           vec3 col = mix(mix(M_CLOUD_LO, M_CLOUD_MID, clamp(s * 2.0, 0.0, 1.0)), M_CLOUD_HI, clamp(s * 2.0 - 1.0, 0.0, 1.0));
           float rim = pow(1.0 - abs(dot(n, dir)), 3.0);
           float back = pow(max(dot(dir, M_SUN_DIR), 0.0), 3.0);

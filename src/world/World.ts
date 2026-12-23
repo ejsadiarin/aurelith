@@ -8,7 +8,10 @@ import {
   TREE_POS,
   WATERFALL_POS,
   Terrain,
+  BROOKS,
   LAKE,
+  WATER_BODIES,
+  brookAt,
   islandness,
   pondNorm,
   type TerrainEdit,
@@ -73,6 +76,8 @@ export interface WorldLocations {
 }
 
 const SHADOW_RADIUS = 46;
+const _heard = [0, 0];
+const _near = { weights: mood.weights as Readonly<typeof mood.weights>, brook: 0, shore: 0, fall: 0, homes: 0 };
 const _threats: Threat[] = [];
 /** How far ahead of the feet a mantle looks for the ledge top (m, #53). */
 const LEDGE_PROBE = 0.8;
@@ -525,6 +530,22 @@ export class World {
     this.scatterField?.dress(places);
     places.smoke(this.destruction.marks('chimney'));
     for (const w of this.destruction.marks('window')) mood.lamps.push({ x: w.x, y: w.y, z: w.z, reach: 4.6, color: new THREE.Color(0xffa648), power: 1.0 });
+  }
+
+  /** #128: what a listener at (x, z) has around: running water, a shore, falling water, lit homes. */
+  surroundings(x: number, z: number): { weights: Readonly<typeof mood.weights>; brook: number; shore: number; fall: number; homes: number } {
+    const near = _near;
+    near.weights = mood.weights;
+    near.brook = near.shore = near.fall = near.homes = 0;
+    if (this.zoneId !== 'valley') return near;
+    const close = (d: number, from: number, to: number): number => 1 - smoothstep(from, to, d);
+    this.terrainField.streamAt(x, z, _heard);
+    near.brook = close(_heard[0], 2, 20);
+    for (const b of BROOKS) near.brook = Math.max(near.brook, close(brookAt(b.nodes, x, z, _heard), 2, 22));
+    for (const b of WATER_BODIES) if (b.kind !== 'splash') near.shore = Math.max(near.shore, close((pondNorm(x, z, b) - 1) * b.radius, 0, 16) * (b.radius > 15 ? 1 : 0.5));
+    near.fall = Math.max(close(Math.hypot(x - WATERFALL_POS.x, z - WATERFALL_POS.z), 6, 42), close(Math.hypot(x + 4, z + 180), 8, 60) * 0.8);
+    near.homes = close(Math.hypot(x - EMBERWICK.x, z - EMBERWICK.z), 26, 52);
+    return near;
   }
 
   private places: Places | null = null;

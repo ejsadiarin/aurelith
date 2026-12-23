@@ -63,7 +63,7 @@ export const MOODS: Record<MoodId, Mood> = {
   },
   /** Emberwick: autumn dusk, every window lit. */
   hearth: {
-    sunDir: [-0.7, 0.34, 0.34], sun: 0xffc096, sunPower: 1.08, shade: 0x8f80d2, bounce: 0xe58a6a, bouncePower: 0.24,
+    sunDir: [-0.7, 0.34, 0.34], sun: 0xffb98e, sunPower: 0.94, shade: 0x7f72c6, bounce: 0xe58a6a, bouncePower: 0.24,
     zenith: 0x3a3f92, sky: 0x8a6bbe, horizon: 0xffb27a, haze: 0xb98cc0, hazeSun: 0xffb079, hazeFar: 210, hazeStart: 14, hazeMax: 0.93, low: 0.004, lowHeight: 3,
     cloud: [0x6a58a8, 0xc98ab4, 0xffc38a], cloudAmount: 1, cirrus: 0.8, stars: 0.45, aurora: 0, glow: 0.45, waterBody: 0x3a4f8e, waterClear: 3, caustic: 0.2, lamps: 1,
   },

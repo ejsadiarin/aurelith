@@ -13,6 +13,8 @@ import { vrmRigRequested } from '../visuals/vrm/flag';
 import { EMBERWICK } from '../world/village/Emberwick';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { preparePropKit } from '../world/props/PropKit';
+import { mood, type MoodId } from '../world/anime/moods';
+import { measureBeds } from '../audio/Soundscape';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -406,6 +408,7 @@ export class GameBase {
       events: this.events,
       camera: this.camera,
       playerPos: this.playerPos,
+      surroundings: () => this.world.surroundings(this.playerPos.x, this.playerPos.z),
       classId: () => this.pilgrim?.classId ?? 'mage',
       weapon: () => this.pilgrim?.family,
       takeChargeRatio: () => {
@@ -1159,6 +1162,15 @@ export class GameBase {
   protected groundAlongRay(ray: THREE.Ray): THREE.Vector3 | null { void ray; return null; }
 
   /** Physics debug/test surface (#5): world stats and queries, plus click-to-move. */
+  /** The place's mood and sound (#128): hold one with `hold(id)`, let go with `hold(null)`. */
+  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; quality: (steps: number) => void } {
+    return {
+      state: () => ({ id: mood.id, weights: { ...mood.weights }, lamps: mood.lamps.length, sound: { ...this.audio.scapeStats } }),
+      hold: (id) => void (mood.forced = id),
+      quality: (steps) => this.postFx.water.setQuality(steps),
+    };
+  }
+
   /** Terrain v2 (#18): stats, carve, ground-cover samples, facets, edits. */
   debugTerrain(): ReturnType<World['terrainDebug']> {
     return this.world.terrainDebug();
@@ -1233,8 +1245,10 @@ export class GameBase {
     resetMeter: () => void;
     side: (x: number, y: number, z: number) => number;
     init: () => void;
+    beds: typeof measureBeds;
   } {
     return {
+      beds: measureBeds,
       init: () => this.audio.init(),
       state: () => this.audio.debugState(),
       cues: () => [...CUE_IDS],

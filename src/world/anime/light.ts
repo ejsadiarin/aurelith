@@ -66,7 +66,8 @@ vec3 moodLamps(vec3 p, vec3 n) {
     float fall = 1.0 - d / reach;
     sum += uLamp[i * 2 + 1].rgb * fall * fall * smoothstep(-0.35, 0.55, dot(n, to / d));
   }
-  return sum;
+  // Many lamps together stay candlelight.
+  return sum / (1.0 + 0.55 * max(sum.r, max(sum.g, sum.b)));
 }
 #endif
 `;

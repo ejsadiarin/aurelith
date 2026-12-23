@@ -70,6 +70,8 @@ export interface AurelithDebugApi {
   readonly physics: ReturnType<Game['debugPhysics']>;
   /** Terrain v2 (#18): `stats()`, `carve(x, z, r, d)`, `sample(x, z, r)`, `facets(v)`, `edits()`, `prepare()`. */
   readonly terrain: ReturnType<Game['debugTerrain']>;
+  /** The place's mood (#128): `state()`, `hold('aurora' | null)`, `quality(steps)` of the water's mirror. */
+  readonly mood: ReturnType<Game['debugMood']>;
   readonly slices: ReturnType<Game['debugSlices']>;
   /** Voxel formations (#23): `info()`, `stats()`, `top(x, z)`, `carve`, `tunnel`, `cut`, `ops()`, `ready()`. */
   readonly voxels: ReturnType<Game['debugVoxels']>;
@@ -167,6 +169,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get terrain() {
       return game.debugTerrain();
+    },
+    get mood() {
+      return game.debugMood();
     },
     get slices() {
       return game.debugSlices();

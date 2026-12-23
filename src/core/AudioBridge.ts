@@ -14,6 +14,8 @@ export interface AudioBridgeHost {
   readonly events: TypedEventBus<CombatEventMap>;
   readonly camera: THREE.PerspectiveCamera;
   readonly playerPos: THREE.Vector3;
+  /** #128: what the place around the listener sounds of. */
+  surroundings(): Parameters<AudioDirector['surroundings']>[0];
   classId(): string;
   /** The weapon in hand (#108): basic attacks sound like it. Without one, like the class. */
   weapon?(): string | undefined;
@@ -33,6 +35,7 @@ export class AudioBridge {
   private readonly lastCharge = new Map<string, number>();
   private readonly offs: (() => void)[] = [];
   private lastTell = 0;
+  private frame = 0;
 
   constructor(private readonly host: AudioBridgeHost) {
     const { events, audio } = host;
@@ -89,6 +92,7 @@ export class AudioBridge {
     _cam.up.y = _up.y;
     _cam.up.z = _up.z;
     this.host.audio.update(_cam);
+    if (++this.frame % 12 === 0) this.host.audio.surroundings(this.host.surroundings());
   }
 
   dispose(): void {

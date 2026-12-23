@@ -1,3 +1,4 @@
+import { Soundscape, type Surroundings } from './Soundscape';
 import { CUES, COMBAT_FAMILIES, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
 import { ChargeVoice, layerSeconds, playLayer, type CueSource } from './cuePlayer';
 import { makeSynthCtx, noise as synthNoise, tone as synthTone } from './synth';
@@ -117,7 +118,7 @@ function clamp(value: number, lo: number, hi: number): number {
 
 /**
  * AudioDirector — a small generative score, the mixer and the cue engine.
- * The score is four crossfaded pad layers, filtered wind, a breathy overtone
+ * The score is four crossfaded pad layers, a breathy overtone
  * choir, a boss drone, sparse bells and a combat heartbeat. Skills play the
  * cues of `cues.ts`: recordings with soft synthesis over them (#108).
  */
@@ -280,6 +281,8 @@ export class AudioDirector {
 
     this.source = { synth: makeSynthCtx(ctx, noise), samples: this.samples, lastPick: new Map(), rand: Math.random };
     void this.loadSamples(ctx);
+    this.scape = new Soundscape(ctx, noise, ambienceDuck, musicDuck, reverb);
+    this.scapeVolumes(this.scape, 0);
 
     ctx.onstatechange = () => {
       if (ctx.state === 'running') this.startMusic();
@@ -298,6 +301,25 @@ export class AudioDirector {
     this._muted = muted;
     if (!this.engine) return;
     this.applyMasterMute(this.engine, true);
+  }
+
+  /** #128: how the place sounds. */
+  private scape: Soundscape | null = null;
+
+  private scapeVolumes(scape: Soundscape, ramp: number): void {
+    const now = scape.nature.context.currentTime;
+    scape.nature.gain.setTargetAtTime(0.42 * this.volumes.ambience, now, ramp);
+    scape.tune.gain.setTargetAtTime(0.4 * this.volumes.music, now, ramp);
+  }
+
+  /** What is around the listener; `calm` is the score's own say. */
+  surroundings(around: Omit<Surroundings, 'calm'>): void {
+    if (this.scape && this.engine?.started) this.scape.hear({ ...around, calm: this.currentMood !== 'combat' && this.currentMood !== 'boss' });
+  }
+
+  /** Beds playing, lives heard, phrases sung (checks). */
+  get scapeStats(): Soundscape['stats'] | null {
+    return this.scape?.stats ?? null;
   }
 
   private volumes = { master: 0.9, music: 0.8, sfx: 0.9, ambience: 0.8, voice: 1 };
@@ -321,6 +343,7 @@ export class AudioDirector {
     ramp(e.sfxBus.gain, dbToGain(-7) * volumes.sfx);
     ramp(e.ambienceBus.gain, dbToGain(-20) * volumes.ambience);
     ramp(e.voiceBus.gain, volumes.voice);
+    if (this.scape) this.scapeVolumes(this.scape, 0.06);
     this.applyMasterMute(e, true);
   }
 
@@ -621,7 +644,6 @@ export class AudioDirector {
     this.createMoodLayers(e);
     this.createChoir(e);
     this.createBossDrone(e);
-    this.createWind(e);
     this.applyMood(true);
 
     this.scheduleChime(8000 + Math.random() * 8000);
@@ -776,50 +798,6 @@ export class AudioDirector {
     lfo.connect(depth);
     depth.connect(filter.frequency);
     lfo.start();
-  }
-
-  private createWind(e: AudioEngine): void {
-    const makeLayer = (
-      pan: number,
-      filterType: BiquadFilterType,
-      cutoff: number,
-      q: number,
-      level: number,
-      lfoRate: number,
-      lfoDepth: number,
-      offset: number,
-    ): void => {
-      const src = e.ctx.createBufferSource();
-      src.buffer = e.noise;
-      src.loop = true;
-      const filter = e.ctx.createBiquadFilter();
-      filter.type = filterType;
-      filter.frequency.value = cutoff;
-      filter.Q.value = q;
-      const gain = e.ctx.createGain();
-      gain.gain.value = 0.0001;
-      const panner = e.ctx.createStereoPanner();
-      panner.pan.value = pan;
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(panner);
-      panner.connect(e.ambienceBus);
-      gain.gain.setTargetAtTime(level, e.ctx.currentTime + 0.05, 2.6);
-
-      const lfo = e.ctx.createOscillator();
-      lfo.type = 'sine';
-      lfo.frequency.value = lfoRate;
-      const depth = e.ctx.createGain();
-      depth.gain.value = lfoDepth;
-      lfo.connect(depth);
-      depth.connect(filter.frequency);
-      lfo.start();
-      src.start(e.ctx.currentTime + 0.02, offset);
-    };
-
-    makeLayer(-0.55, 'lowpass', 380, 0.6, 0.23, 0.047, 150, 0.1);
-    makeLayer(0.55, 'bandpass', 1150, 0.7, 0.07, 0.033, 300, 1.1);
-    makeLayer(0.12, 'bandpass', 2500, 0.8, 0.028, 0.021, 500, 2.0);
   }
 
   private applyMood(initial: boolean): void {
