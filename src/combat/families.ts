@@ -48,7 +48,7 @@ export const FAMILIES = {
     halfWidth: 0.7,
     /** It stands this long before the lightning finds it: time to step away (s). */
     wait: 0.4,
-    radius: 3.6,
+    radius: 3,
     /** Through soaked ground the strike spreads. */
     wetRadius: 4.8,
     bolt: 2.2,

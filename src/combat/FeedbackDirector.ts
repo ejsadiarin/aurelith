@@ -350,7 +350,8 @@ export class FeedbackDirector {
       hurt.kind === 'cut' || hurt.radius >= 4 ? 'heavy' : hurt.kind === 'crater' ? 'medium' : 'light';
     this.host.addTrauma(this.profiles[name].trauma * 0.5 * this.intensityValue);
     // #107: a slash opens the ground a stretch at a time; a frame for each washed the whole view out.
-    if (hurt.kind !== 'cut' && !hurt.frameless) this.impact(name, hurt.point);
+    // #113: nor does every small hole: only what opens the ground wide does that.
+    if (hurt.kind === 'crater' && hurt.radius >= 4 && !hurt.frameless) this.impact(name, hurt.point);
   }
 
   private onPlayerHurt(hurt: PlayerHurtEvent): void {

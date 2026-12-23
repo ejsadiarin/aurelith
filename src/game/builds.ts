@@ -318,23 +318,32 @@ export function requirementLabel(art: SpellId): string {
   return list[0].toUpperCase() + list.slice(1);
 }
 
+/** #123: 1 forgives, 2 wants timing, 3 wants timing, aim and a plan. */
+export type Difficulty = 1 | 2 | 3;
+export const DIFFICULTY_NAME: Record<Difficulty, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
+/** Three pips, filled up to it, and the word. */
+export const difficultyMark = (level: Difficulty): string =>
+  `<span class="difficulty is-${level}" title="Difficulty: ${DIFFICULTY_NAME[level]}"><i></i><i></i><i></i>${DIFFICULTY_NAME[level]}</span>`;
+
 /** #85: how each weapon is offered: an icon, how it plays and a few skills it opens. */
 export interface WeaponInfo {
   icon: string;
   line: string;
   opens: readonly SpellId[];
+  /** #123: how much it asks of the player. */
+  difficulty: Difficulty;
 }
 
 export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
-  katana: { icon: 'w-katana', line: 'Wind and lightning, or the water path. Draw, cut, gone.', opens: ['flashcut', 'thunderstep', 'skyclap', 'tide1'] },
-  longsword: { icon: 'w-longsword', line: 'Sword and shield: hold them, heal, give their blows back.', opens: ['hallow', 'verdict', 'oath', 'shieldrush'] },
-  twinblades: { icon: 'w-twinblades', line: 'Dash after dash, cuts left hanging behind you.', opens: ['swallow', 'wake', 'windshear', 'crescendo'] },
-  greataxe: { icon: 'w-greataxe', line: 'Fire. Slow, huge swings that hit hardest.', opens: ['sunrend', 'cinderquake', 'sunfall', 'noon'] },
-  spear: { icon: 'w-spear', line: 'Water, ice and lightning at the longest reach.', opens: ['skybolt', 'stormpoints', 'stormlance', 'icicle'] },
-  staff: { icon: 'w-staff', line: 'Stand your ground: wide, far, destructive spells, cast slowly. Best against many.', opens: ['starfall', 'cannon', 'thunder', 'nova'] },
-  wand: { icon: 'w-wand', line: 'Quick casts on the move, and holds that last. Best one on one.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },
-  runehands: { icon: 'w-runehands', line: 'Pull them in, throw them off, be somewhere else.', opens: ['lodestone', 'recoil', 'elsewhere', 'rasengan'] },
-  bow: { icon: 'w-bow', line: 'A second weapon: one clean shot from far off.', opens: [] },
+  katana: { icon: 'w-katana', line: 'Wind and lightning, or the water path. Draw, cut, gone.', opens: ['flashcut', 'thunderstep', 'skyclap', 'tide1'], difficulty: 3 },
+  longsword: { icon: 'w-longsword', line: 'Sword and shield: hold them, heal, give their blows back.', opens: ['hallow', 'verdict', 'oath', 'shieldrush'], difficulty: 1 },
+  twinblades: { icon: 'w-twinblades', line: 'Dash after dash, cuts left hanging behind you.', opens: ['swallow', 'wake', 'windshear', 'crescendo'], difficulty: 3 },
+  greataxe: { icon: 'w-greataxe', line: 'Fire. Slow, huge swings that hit hardest.', opens: ['sunrend', 'cinderquake', 'sunfall', 'noon'], difficulty: 2 },
+  spear: { icon: 'w-spear', line: 'Water, ice and lightning at the longest reach.', opens: ['skybolt', 'stormpoints', 'stormlance', 'icicle'], difficulty: 2 },
+  staff: { icon: 'w-staff', line: 'Stand your ground: wide, far, destructive spells, cast slowly. Best against many.', opens: ['starfall', 'cannon', 'thunder', 'nova'], difficulty: 1 },
+  wand: { icon: 'w-wand', line: 'Quick casts on the move, and holds that last. Best one on one.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'], difficulty: 2 },
+  runehands: { icon: 'w-runehands', line: 'Pull them in, throw them off, be somewhere else.', opens: ['lodestone', 'recoil', 'elsewhere', 'rasengan'], difficulty: 3 },
+  bow: { icon: 'w-bow', line: 'A second weapon: one clean shot from far off.', opens: [], difficulty: 1 },
 };
 
 export const MASTERY_MAX = 20;

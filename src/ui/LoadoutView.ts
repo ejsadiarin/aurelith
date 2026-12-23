@@ -3,7 +3,7 @@
  * keys, then the skills this weapon can use; the rest folded away under
  * "Needs another weapon". Pick a skill and a key, or drag it there.
  */
-import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, hasArts, requirementLabel, weaponAllows, type WeaponFamily } from '../game/builds';
+import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, difficultyMark, hasArts, requirementLabel, weaponAllows, type WeaponFamily } from '../game/builds';
 import { SPELLS } from '../game/content';
 import { LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, SLOT_CATEGORY, ULTIMATES, fitsSlot, isLoadoutArt, isUltimate, roleMix, type LoadoutArt, type UltimateId } from '../game/loadout';
 import type { Pilgrim } from '../game/Pilgrim';
@@ -107,6 +107,7 @@ export class LoadoutView {
         <div>
           <h3>${FAMILY[family].name}</h3>
           <p>${WEAPON_INFO[family].line}</p>
+          ${difficultyMark(WEAPON_INFO[family].difficulty)}
         </div>
       </div>
       ${weaponRow(pilgrim)}`;

@@ -63,14 +63,19 @@ async function play(browser: Browser, url: string, style: Playstyle): Promise<vo
   for (const [i, id] of [...style.skills, ...style.buffs].entries()) {
     const code = i < style.skills.length ? KEYS[i] : BUFFS[i - style.skills.length];
     // Two reach no further than the blade in the hand.
-    const near = id === 'crescendo' || id === 'stonebreaker';
+    const near = id === 'crescendo' || id === 'stonebreaker' || id === 'hallow';
     await w.d(place(near ? '[[0, 15.4]]' : '[[0, 13.6], [1.6, 13], [-1.6, 13]]'));
     await w.step(40);
     const before = await w.damage();
     await press(w, code, 0, 13.2, id === 'cannon' ? 70 : 0);
     let went = false;
+    // Between the casts of a run (Sunfall ×3) there is only a blink of a rest.
+    for (let k = 0; k < 10 && !went; k++) {
+      went = (await w.d<number>(`__a.state().cooldowns['${id}'] ?? 0`)) > 0;
+      await w.step(3);
+    }
     // Three seconds: the slowest of them have landed.
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 5; k++) {
       await w.step(30);
       went ||= (await w.d<number>(`__a.state().cooldowns['${id}'] ?? 0`)) > 0;
     }

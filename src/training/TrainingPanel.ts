@@ -5,7 +5,7 @@ import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS } from '../game/loadou
 const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
-import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, hasArts, weaponAllows, type WeaponFamily } from '../game/builds';
+import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, weaponAllows, type WeaponFamily } from '../game/builds';
 import type { SpellId } from '../game/types';
 import { PLAYSTYLES } from './presets';
 import type { TrainingSnapshot } from './TrainingStats';
@@ -13,12 +13,16 @@ import type { TrainingSnapshot } from './TrainingStats';
 export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies';
 
 export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: string }> = {
-  noCooldowns: { label: 'No CD', title: 'No cooldowns: every skill, the evade and the Ultimate are always ready' },
-  infiniteFocus: { label: '∞ Focus', title: 'Infinite focus: focus never runs out' },
-  godMode: { label: 'God', title: 'God mode: hits still register but deal no damage' },
-  hitboxes: { label: 'Hitboxes', title: 'Show hitboxes: draw every hit query and enemy radius' },
-  freezeDummies: { label: 'Freeze', title: 'Freeze dummies: they hold still and stop attacking' },
+  noCooldowns: { label: 'No cooldowns', title: 'No cooldowns: every skill, the evade and the Ultimate are always ready' },
+  infiniteFocus: { label: 'Endless focus', title: 'Infinite focus: focus never runs out' },
+  godMode: { label: 'Take no damage', title: 'God mode: hits still register but deal no damage' },
+  hitboxes: { label: 'Show hitboxes', title: 'Show hitboxes: draw every hit query and enemy radius' },
+  freezeDummies: { label: 'Dummies hold still', title: 'Freeze dummies: they hold still and stop attacking' },
 };
+
+/** #123: what one comes here for first. */
+const TABS = [['styles', 'Playstyles'], ['field', 'Field'], ['numbers', 'Numbers'], ['more', 'More']] as const;
+type TabId = (typeof TABS)[number][0];
 
 export const TIME_SCALES = [0.1, 0.25, 0.5, 1] as const;
 
@@ -108,105 +112,102 @@ export class TrainingPanel {
         <span class="tp-mark">${svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>')}</span>
         <span class="tp-title">Training Grounds</span>
         <span class="tp-key"><kbd>Y</kbd></span>
-        <button class="tp-icon" type="button" data-act="collapse" title="Collapse (T hides the panel)" aria-label="Collapse panel">${svg('<path d="M6 9l6 6 6-6"/>')}</button>
+        <button class="tp-icon" type="button" data-act="collapse" title="Collapse (Y hides the panel)" aria-label="Collapse panel">${svg('<path d="M6 9l6 6 6-6"/>')}</button>
       </header>
       <section class="tp-meter" aria-live="off">
-        <div class="tp-dps"><b data-el="dps">0</b><small>DPS · 5 s</small></div>
+        <div class="tp-dps"><b data-el="dps">0</b><small>damage / s</small></div>
         <dl class="tp-stats">
           <div><dt>Total</dt><dd data-el="total">0</dd></div>
           <div><dt>Hits</dt><dd data-el="hits">0</dd></div>
-          <div class="tp-max"><dt>Max</dt><dd data-el="max">—</dd></div>
+          <div class="tp-max"><dt>Best</dt><dd data-el="max">—</dd></div>
         </dl>
       </section>
+      <nav class="tp-tabs" role="tablist">
+        ${TABS.map(([id, name], i) => `<button type="button" class="tp-tab" role="tab" data-tab="${id}" aria-selected="${i === 0}">${name}</button>`).join('')}
+      </nav>
       <div class="tp-body" data-el="body">
-        <section class="tp-row">
-          <h4>Dummies <span data-el="count" class="tp-count">0</span></h4>
-          <div class="tp-grid tp-dummies">
-            ${DUMMY_ORDER.map(
-              (type) =>
-                `<button type="button" class="tp-btn tp-dummy" data-spawn="${type}" title="${DUMMY_TYPES[type].name} · ${DUMMY_TYPES[type].blurb}" aria-label="Spawn ${DUMMY_TYPES[type].name}">${svg(DUMMY_ICONS[type])}</button>`,
-            ).join('')}
-            <button type="button" class="tp-btn tp-dummy tp-danger" data-act="clear" title="Clear all dummies" aria-label="Clear dummies">${svg('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>')}</button>
-          </div>
-        </section>
-        <section class="tp-row">
-          <h4>Rules</h4>
-          <div class="tp-chips">
-            ${(Object.keys(TOGGLE_LABELS) as TrainingToggle[])
-              .map(
-                (name) =>
-                  `<button type="button" class="tp-chip" data-toggle="${name}" aria-pressed="false" title="${TOGGLE_LABELS[name].title}">${TOGGLE_LABELS[name].label}</button>`,
-              )
-              .join('')}
-          </div>
-        </section>
-        <section class="tp-row tp-inline">
-          <h4>Time</h4>
-          <div class="tp-seg">
-            ${TIME_SCALES.map(
-              (scale) =>
-                `<button type="button" class="tp-seg-btn" data-scale="${scale}" aria-pressed="${scale === 1}">${scale === 1 ? '1×' : `${scale}×`}</button>`,
+        <div class="tp-page" data-page="styles">
+          <div class="tp-styles">
+            ${PLAYSTYLES.map(
+              (s) => `<button type="button" class="tp-style" data-style="${s.id}" aria-pressed="false">
+              <span class="tp-style-icon">${svg(`<use href="#${WEAPON_INFO[s.family].icon}"/>`)}</span>
+              <span class="tp-style-text"><b>${s.name}</b><em>${FAMILY[s.family].name}</em><small>${s.line}</small></span>
+              ${difficultyMark(s.difficulty)}
+              <span class="tp-style-more">
+                <span class="tp-keys">${[...s.skills, ...s.buffs, s.ultimate].map((id, i) => `<span title="${SPELLS[id].name}"><kbd>${i < s.skills.length ? TP_SLOT_KEYS[i] : i < s.skills.length + s.buffs.length ? TP_SLOT_KEYS[SKILL_SLOTS + i - s.skills.length] : 'T'}</kbd>${svg(`<use href="#${SPELLS[id].glyph}"/>`)}</span>`).join('')}</span>
+                <span class="tp-combo">${s.combo}</span>
+              </span>
+            </button>`,
             ).join('')}
           </div>
-        </section>
-        <section class="tp-row">
-          <h4>Weapon</h4>
+          <h4>Or only the weapon</h4>
           <div class="tp-weapons">
             ${WEAPON_FAMILIES.map(
               (family) =>
-                `<button type="button" class="tp-seg-btn tp-weapon" data-weapon="${family}" title="${FAMILY[family].name}: ${WEAPON_INFO[family].line}" aria-label="${FAMILY[family].name}" aria-pressed="false">${svg(`<use href="#${WEAPON_INFO[family].icon}"/>`)}</button>`,
+                `<button type="button" class="tp-weapon" data-weapon="${family}" title="${WEAPON_INFO[family].line}" aria-pressed="false">${svg(`<use href="#${WEAPON_INFO[family].icon}"/>`)}<b>${FAMILY[family].name}</b>${difficultyMark(WEAPON_INFO[family].difficulty)}</button>`,
             ).join('')}
           </div>
-        </section>
-        <details class="tp-fold" data-fold="styles" open>
-          <summary>Playstyles</summary>
-          <div class="tp-styles">
-            ${PLAYSTYLES.map((s) => `<button type="button" class="tp-style" data-style="${s.id}" title="${s.combo}"><b>${s.name}</b><small>${s.line}</small></button>`).join('')}
-          </div>
-        </details>
-        <div class="tp-actions">
-          <button type="button" class="tp-btn tp-wide" data-prefab="cottage" title="Spawn an Emberwick cottage ahead (walls, roof, interior: all members)">${svg('<path d="M4 11l8-6 8 6M6 10v9h12v-9M10 19v-5h4v5"/>')}<span>Spawn cottage</span></button>
-          <button type="button" class="tp-btn tp-wide" data-prefab="tower" title="Spawn Emberwick's stone watchtower ahead (made for cutting in half)">${svg('<path d="M8 21V7h8v14M7 7V4h2v2h2V4h2v2h2V4h2v3M11 21v-4h2v4"/>')}<span>Spawn tower</span></button>
-          <button type="button" class="tp-btn tp-wide" data-prefab="trees" title="Spawn a row of five trees ahead">${svg('<path d="M6 20v-5M12 20v-6M18 20v-5M3 15l3-7 3 7zM9 14l3-8 3 8zM15 15l3-7 3 7z"/>')}<span>Spawn tree row</span></button>
-          <button type="button" class="tp-btn tp-wide" data-act="reset-world" title="Restore terrain, props and debris">${svg('<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/>')}<span>Reset world</span></button>
-          <button type="button" class="tp-btn tp-wide" data-act="reset-stats" title="Zero the DPS meter and combat log">${svg('<path d="M5 19V9M10 19V5M15 19v-7M20 19v-4"/>')}<span>Reset meter</span></button>
         </div>
-        <details class="tp-fold" data-fold="spells">
-          <summary>Per art</summary>
-          <div class="tp-spells" data-el="spells"><p class="tp-empty">Strike a dummy to begin.</p></div>
-        </details>
-        <details class="tp-fold" data-fold="log">
-          <summary>Combat log</summary>
-          <ol class="tp-log" data-el="log"></ol>
-        </details>
-        <details class="tp-fold" data-fold="arts">
-          <summary>Arts palette</summary>
-          <div class="tp-arts">
-            ${(Object.keys(SPELLS) as SpellId[])
-              .map(
-                (id) =>
-                  `<button type="button" class="tp-art" data-cast="${id}" title="Cast ${SPELLS[id].name} at the aim point">${SPELLS[id].name}</button>`,
-              )
+        <div class="tp-page" data-page="field" hidden>
+          <h4>Dummies <span data-el="count" class="tp-count">0</span></h4>
+          <div class="tp-dummies">
+            ${DUMMY_ORDER.map(
+              (type) => `<button type="button" class="tp-btn tp-dummy" data-spawn="${type}" title="${DUMMY_TYPES[type].blurb}">${svg(DUMMY_ICONS[type])}<span>${DUMMY_TYPES[type].name}</span></button>`,
+            ).join('')}
+            <button type="button" class="tp-btn tp-dummy tp-danger" data-act="clear">${svg('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>')}<span>Clear all</span></button>
+          </div>
+          <h4>Things to break</h4>
+          <div class="tp-actions">
+            <button type="button" class="tp-btn tp-wide" data-prefab="cottage">${svg('<path d="M4 11l8-6 8 6M6 10v9h12v-9M10 19v-5h4v5"/>')}<span>Cottage</span></button>
+            <button type="button" class="tp-btn tp-wide" data-prefab="tower">${svg('<path d="M8 21V7h8v14M7 7V4h2v2h2V4h2v2h2V4h2v3M11 21v-4h2v4"/>')}<span>Tower</span></button>
+            <button type="button" class="tp-btn tp-wide" data-prefab="trees">${svg('<path d="M6 20v-5M12 20v-6M18 20v-5M3 15l3-7 3 7zM9 14l3-8 3 8zM15 15l3-7 3 7z"/>')}<span>Trees</span></button>
+            <button type="button" class="tp-btn tp-wide" data-act="reset-world" title="Put the ground, props and the great wall back">${svg('<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/>')}<span>Reset world</span></button>
+          </div>
+          <h4>Rules</h4>
+          <div class="tp-rules">
+            ${(Object.keys(TOGGLE_LABELS) as TrainingToggle[])
+              .map((name) => `<button type="button" class="tp-rule" data-toggle="${name}" aria-pressed="false" title="${TOGGLE_LABELS[name].title}"><span>${TOGGLE_LABELS[name].label}</span><i></i></button>`)
               .join('')}
           </div>
-        </details>
-        <details class="tp-fold" data-fold="loadout">
-          <summary>Loadout (7 skills · 3 buffs)</summary>
-          <div class="tp-loadout">
-            ${SLOT_ACTIONS.map((_, slot) => {
-              const pool = slot < SKILL_SLOTS ? SKILL_ARTS : BUFF_ARTS;
-              return `<label class="tp-loadout-row"><span>${TP_SLOT_KEYS[slot]}</span><select data-loadout-slot="${slot}"><option value="" disabled>Empty</option>${pool.map((art) => `<option value="${art}">${SPELLS[art].name}</option>`).join('')}</select></label>`;
-            }).join('')}
+          <h4>Speed of time</h4>
+          <div class="tp-seg">
+            ${TIME_SCALES.map(
+              (scale) => `<button type="button" class="tp-seg-btn" data-scale="${scale}" aria-pressed="${scale === 1}">${scale === 1 ? '1×' : `${scale}×`}</button>`,
+            ).join('')}
           </div>
-        </details>
-        <details class="tp-fold" data-fold="audio">
-          <summary>Audio audition</summary>
-          <div class="tp-arts">
-            ${CUE_IDS.map((id) => `<button type="button" class="tp-art" data-cue="${id}" title="Play the ${id} cue (release, then impact)">${id}</button>`).join('')}
-          </div>
-        </details>
-        <button type="button" class="tp-leave" data-act="exit">Leave the Grounds</button>
-      </div>`;
+        </div>
+        <div class="tp-page" data-page="numbers" hidden>
+          <h4>Damage by skill</h4>
+          <div class="tp-spells" data-el="spells"><p class="tp-empty">Strike a dummy to begin.</p></div>
+          <button type="button" class="tp-btn tp-wide" data-act="reset-stats">${svg('<path d="M5 19V9M10 19V5M15 19v-7M20 19v-4"/>')}<span>Start again from zero</span></button>
+          <h4>Last blows</h4>
+          <ol class="tp-log" data-el="log"></ol>
+        </div>
+        <div class="tp-page" data-page="more" hidden>
+          <details class="tp-fold" data-fold="loadout" open>
+            <summary>Your keys</summary>
+            <div class="tp-loadout">
+              ${SLOT_ACTIONS.map((_, slot) => {
+                const pool = slot < SKILL_SLOTS ? SKILL_ARTS : BUFF_ARTS;
+                return `<label class="tp-loadout-row"><kbd>${TP_SLOT_KEYS[slot]}</kbd><select data-loadout-slot="${slot}"><option value="" disabled>Empty</option>${pool.map((art) => `<option value="${art}">${SPELLS[art].name}</option>`).join('')}</select></label>`;
+              }).join('')}
+            </div>
+          </details>
+          <details class="tp-fold" data-fold="arts">
+            <summary>Cast any skill</summary>
+            <div class="tp-arts">
+              ${(Object.keys(SPELLS) as SpellId[]).map((id) => `<button type="button" class="tp-art" data-cast="${id}">${SPELLS[id].name}</button>`).join('')}
+            </div>
+          </details>
+          <details class="tp-fold" data-fold="audio">
+            <summary>Listen to sounds</summary>
+            <div class="tp-arts">
+              ${CUE_IDS.map((id) => `<button type="button" class="tp-art" data-cue="${id}">${id}</button>`).join('')}
+            </div>
+          </details>
+        </div>
+      </div>
+      <button type="button" class="tp-leave" data-act="exit">Leave the Grounds</button>`;
     document.body.appendChild(root);
     this.root = root;
     const el = <T extends HTMLElement>(name: string): T => root.querySelector<T>(`[data-el="${name}"]`)!;
@@ -248,7 +249,8 @@ export class TrainingPanel {
     if (!target || !this.root.contains(target)) return;
     const { spawn, toggle, scale, act, cast, prefab, cue } = target.dataset;
     const weapon = target.dataset.weapon as WeaponFamily | undefined;
-    if (spawn) this.callbacks.spawn(spawn as DummyType);
+    if (target.dataset.tab) this.openTab(target.dataset.tab as TabId);
+    else if (spawn) this.callbacks.spawn(spawn as DummyType);
     else if (prefab) this.callbacks.spawnPrefab(prefab as 'cottage' | 'tower' | 'trees');
     else if (toggle) {
       const on = target.getAttribute('aria-pressed') !== 'true';
@@ -273,12 +275,29 @@ export class TrainingPanel {
     target.blur();
   };
 
-  /** Reflect the current loadout in the picker. */
+  openTab(id: TabId): void {
+    this.root.querySelectorAll<HTMLElement>('[data-tab]').forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === id)));
+    this.root.querySelectorAll<HTMLElement>('[data-page]').forEach((page) => page.toggleAttribute('hidden', page.dataset.page !== id));
+    this.body.scrollTop = 0;
+  }
+
+  /** Reflect the current loadout in the picker, and which playstyle it is, if it is one. */
   setLoadout(loadout: ReadonlyArray<string | null>): void {
+    this.bar = loadout.slice(0, SKILL_SLOTS).join();
+    this.markStyle();
     this.root.querySelectorAll<HTMLSelectElement>('select[data-loadout-slot]').forEach((select) => {
       const art = loadout[Number(select.dataset.loadoutSlot)] ?? '';
       if (select.value !== art) select.value = art;
     });
+  }
+
+  private bar = '';
+  private held: WeaponFamily | null = null;
+  private markStyle(): void {
+    for (const style of PLAYSTYLES) {
+      const mine = style.family === this.held && Array.from({ length: SKILL_SLOTS }, (_, i) => style.skills[i] ?? null).join() === this.bar;
+      this.root.querySelector(`[data-style="${style.id}"]`)?.setAttribute('aria-pressed', String(mine));
+    }
   }
 
   get visible(): boolean {
@@ -306,6 +325,8 @@ export class TrainingPanel {
 
   /** #85: mark the held weapon and offer only what it can do. */
   setWeapon(held: WeaponFamily): void {
+    this.held = held;
+    this.markStyle();
     for (const [family, button] of this.weaponButtons) button.setAttribute('aria-pressed', String(family === held));
     this.root.querySelector<HTMLElement>('[data-fold="loadout"]')?.toggleAttribute('hidden', !hasArts(held));
     this.root.querySelectorAll<HTMLOptionElement>('select[data-loadout-slot] option').forEach((option) => {
@@ -337,7 +358,7 @@ export class TrainingPanel {
     } else {
       const top = snapshot.perSpell[0].damage || 1;
       this.spellsEl.innerHTML = snapshot.perSpell
-        .slice(0, 10)
+        .slice(0, 12)
         .map(
           (stat) =>
             `<div class="tp-spell"><span class="tp-spell-name">${abilityName(stat.source)}</span><span class="tp-spell-num">${fmt(stat.damage)} · ${stat.hits}×</span><i style="width:${Math.round((stat.damage / top) * 100)}%"></i></div>`,

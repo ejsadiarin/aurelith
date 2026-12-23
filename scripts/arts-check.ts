@@ -197,7 +197,7 @@ async function main(): Promise<void> {
       await wield(page, 'starfall');
       await step(10);
       const staffOptions = await page.$$eval('select[data-loadout-slot="0"] option:not([disabled])', (els) => els.map((el) => (el as HTMLOptionElement).value));
-      await debug(page, `(() => { const d = document.querySelector('.tp-fold[data-fold="loadout"]'); if (d) d.open = true; })()`);
+      await debug(page, `(() => { document.querySelector('.tp-tab[data-tab="more"]').click(); const d = document.querySelector('.tp-fold[data-fold="loadout"]'); if (d) d.open = true; })()`);
       await page.selectOption('select[data-loadout-slot="1"]', 'dawnbringer');
       await step(2);
       const picked = await debug<string[]>(page, '__a.loadout.get()');

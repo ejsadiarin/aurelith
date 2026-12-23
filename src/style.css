@@ -7644,9 +7644,6 @@ button.bag-cell:hover,
 /* ---- #85 empty hotbar slot, Training weapon row --------------------------- */
 .spell-slot.is-empty { opacity: 0.35; }
 .spell-slot.is-empty .slot-icon { visibility: hidden; }
-.tp-weapons { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; }
-.tp-weapon { display: grid; place-items: center; min-width: 0; padding: 5px 0; }
-.tp-weapon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .tp-art:disabled { opacity: 0.35; cursor: not-allowed; }
 /* The nine weapons and the sandbox/Return row stay on one laptop screen. */
 @media (max-height: 880px) and (min-width: 901px) {

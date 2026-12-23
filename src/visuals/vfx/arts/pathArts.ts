@@ -74,8 +74,14 @@ export function pointThrust(m: Matter, kit: VfxKit, tip: THREE.Vector3, yaw: num
   const x = tip.x - ux * 1.6 + uz * side;
   const y = tip.y + up;
   const z = tip.z - uz * 1.6 - ux * side;
-  needle(m, x, y, z, x + ux * reach, y, z + uz * reach, 0.085, 0.13, 0xe9f4ff, 2.2, 0, 0.55);
-  if (beat % 2 === 0) bolt(kit, tip.x, tip.y, tip.z, tip.x + ux * 2.4 + rnd(-0.6, 0.6), tip.y + rnd(-0.4, 0.5), tip.z + uz * 2.4 + rnd(-0.6, 0.6), 0.08, 0.25, 0.12, 0, 1.8);
+  needle(m, x, y, z, x + ux * reach, y, z + uz * reach, 0.17, 0.16, 0xe9f4ff, 2.6, 0, 0.4);
+  // The points that are not the real one: the eye sees them all at once.
+  for (let k = 0; k < 2; k++) {
+    const s2 = rnd(-0.75, 0.75);
+    const u2 = rnd(-0.55, 0.7);
+    needle(m, x + uz * s2, y + u2, z - ux * s2, x + uz * s2 * 1.3 + ux * reach * rnd(0.6, 0.9), y + u2, z - ux * s2 * 1.3 + uz * reach * rnd(0.6, 0.9), 0.08, 0.14, 0xa8d0ff, 2, rnd(0, 0.04), 0.4);
+  }
+  if (beat % 2 === 0) bolt(kit, tip.x, tip.y, tip.z, tip.x + ux * 2.4 + rnd(-0.6, 0.6), tip.y + rnd(-0.4, 0.5), tip.z + uz * 2.4 + rnd(-0.6, 0.6), 0.16, 0.35, 0.16, 0, 2.2);
   if (beat % 3 === 0) {
     kit.spawn('ring', { x: tip.x + ux * 0.5, y: tip.y, z: tip.z + uz * 0.5, from: 0.2, to: 1.1, duration: 0.2, erode: 0.4, yaw, pitch: Math.PI / 2, ...BOLT, intensity: 1.4 });
     m.light(tip.x + ux, tip.y, tip.z + uz, 0xbfe0ff, 11, 9, 0.12, 0.5);
@@ -86,15 +92,15 @@ export function pointThrust(m: Matter, kit: VfxKit, tip: THREE.Vector3, yaw: num
 /** A bullet of lightning on its way, drawn from where it was to where it is. */
 export function pointBullet(m: Matter, kit: VfxKit, ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
   const len = Math.hypot(bx - ax, bz - az) || 1;
-  const back = 1.5 / len;
-  needle(m, ax - (bx - ax) * back, ay, az - (bz - az) * back, bx, by, bz, 0.13, 0.07, 0xd9ecff, 3, 0, 0.6);
-  if (Math.random() < 0.35) bolt(kit, ax, ay, az, bx, by, bz, 0.09, 0.22, 0.1, 0, 2);
+  const back = 2.6 / len;
+  needle(m, ax - (bx - ax) * back, ay, az - (bz - az) * back, bx, by, bz, 0.3, 0.1, 0xd9ecff, 3.4, 0, 0.6);
+  bolt(kit, ax - (bx - ax) * back, ay, az - (bz - az) * back, bx, by, bz, 0.2, 0.3, 0.12, 0, 2.4);
 }
 
 export function pointHit(m: Matter, kit: VfxKit, x: number, y: number, z: number): void {
   for (let i = 0; i < 3; i++) {
     const a = Math.random() * TAU;
-    bolt(kit, x, y, z, x + Math.cos(a) * 0.9, y + rnd(-0.5, 0.7), z + Math.sin(a) * 0.9, 0.06, 0.2, 0.13, 0, 1.8);
+    bolt(kit, x, y, z, x + Math.cos(a) * 1.3, y + rnd(-0.6, 0.9), z + Math.sin(a) * 1.3, 0.12, 0.3, 0.17, 0, 2.2);
   }
   m.light(x, y, z, 0xbfe0ff, 6, 6, 0.1, 0.4);
 }
@@ -157,7 +163,7 @@ export function wakeSlash(m: Matter, a: THREE.Vector3, b: THREE.Vector3, half: n
 
 /** The sword goes into the ground, and light runs out of it in a wheel. */
 export function hallowPlant(m: Matter, kit: VfxKit, x: number, y: number, z: number, radius: number, seconds: number): void {
-  kit.spawn('sigil', { x, y: y + 0.08, z, from: radius * 0.4, to: radius * 1.05, duration: seconds, erode: 0.2, spin: 0.16, ...GOLD, intensity: 1.7, opacity: 0.9 });
+  kit.spawn('sigil', { x, y: y + 0.08, z, from: radius * 0.8, to: radius * 2, duration: seconds, erode: 0.2, spin: 0.16, ...GOLD, intensity: 1.7, opacity: 0.9 });
   kit.spawn('ring', { x, y: y + 0.1, z, from: 1, to: radius * 2, duration: 0.6, erode: 0.3, ...GOLD, intensity: 2.6 });
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU;
@@ -192,7 +198,7 @@ export function hallowDraw(m: Matter, x: number, y: number, z: number, tx: numbe
 /* ---- Verdict --------------------------------------------------------------------------------- */
 
 export function verdictMark(kit: VfxKit, x: number, y: number, z: number, radius: number, seconds: number): void {
-  kit.spawn('sigil', { x, y: y + 0.09, z, from: radius * 1.5, to: radius * 0.9, duration: seconds + 0.25, erode: 0.2, spin: 1.2, ...GOLD, intensity: 2 });
+  kit.spawn('sigil', { x, y: y + 0.09, z, from: radius * 3, to: radius * 1.9, duration: seconds + 0.25, erode: 0.2, spin: 1.2, ...GOLD, intensity: 2 });
 }
 
 /** A sword of light, taller than a house, point down. `u` 0–1 of its fall. Call every step. */
@@ -201,9 +207,9 @@ export function verdictSword(m: Matter, x: number, y: number, z: number, u: numb
   const ux = Math.cos(yaw);
   const uz = -Math.sin(yaw);
   const life = 0.05;
-  cutLine(m, x, y + h + 3.4, z, 0, 1, 0, 3.4, 0.62, life, SUNLIGHT, 2.6);
-  cutLine(m, x, y + h + 3.4, z, 0, 1, 0, 3.3, 0.24, life, 0xffffff, 4);
-  cutLine(m, x, y + h + 6.8, z, ux, 0, uz, 1.5, 0.34, life, SUNLIGHT, 2.6);
+  cutLine(m, x, y + h + 3.4, z, 0, 1, 0, 3.4, 0.95, life, SUNLIGHT, 2.6);
+  cutLine(m, x, y + h + 3.4, z, 0, 1, 0, 3.3, 0.4, life, 0xffffff, 4);
+  cutLine(m, x, y + h + 6.8, z, ux, 0, uz, 1.8, 0.5, life, SUNLIGHT, 2.6);
   cutLine(m, x, y + h + 7.9, z, 0, 1, 0, 1, 0.24, life, SUNLIGHT, 2.4);
   if (Math.random() < 0.5) m.flakes.spawn({ kind: 'petal', x: x + rnd(-0.6, 0.6), y: y + h + rnd(1, 7), z: z + rnd(-0.6, 0.6), vy: 2, size: 0.09, life: 0.8, color: 0xffe08c });
 }

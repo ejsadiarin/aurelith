@@ -1,4 +1,4 @@
-import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, hasArts, type WeaponFamily } from '../game/builds';
+import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
 import { weaponIcon, weaponRow } from './weapons';
@@ -556,6 +556,7 @@ export class UI {
         <span class="weapon-emblem">${weaponIcon(family)}</span>
         <span class="weapon-name">${FAMILY[family].name}</span>
         <span class="weapon-line">${info.line}</span>
+        ${difficultyMark(info.difficulty)}
         <span class="weapon-skills">${info.opens.map((art) => `<span>${SPELLS[art].name}</span>`).join('')}</span>
       </button>`;
     }).join('');
