@@ -576,10 +576,13 @@ async function main(): Promise<void> {
         await throwIt('wildfire', -9, 54);
         await step(50);
         if (wind) await throwIt(wind, 6, 54);
-        await step(190);
-        if (wind) await shot(`wildfire-${wind}`);
+        // The furthest the front ever gets downwind, anywhere across its width: it wanders, and burns out behind.
         let far = -9;
-        for (let x = -8; x < 16; x++) if ((await run<{ here: { burning: number } }>(`__a.elements.surfaces(${x}, 54)`)).here.burning > 0.3) far = x;
+        for (let t = 0; t < 8; t++) {
+          await step(24);
+          far = Math.max(far, await run<number>(`(() => { for (let x = 18; x > -9; x--) for (let z = 46; z <= 62; z++) if (__a.elements.surfaces(x, z).here.burning > 0.3) return x; return -9; })()`));
+        }
+        if (wind) await shot(`wildfire-${wind}`);
         return far;
       };
       const calm = await reachOf(null);
