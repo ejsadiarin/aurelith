@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import { FAMILIES } from '../../../combat/families';
 import type { VfxKit } from '../kit/VfxKit';
 import type { Matter } from '../matter/Matter';
 import { chips, puff, sparks } from './bladeArts';
 
 /**
- * The spear's skills as matter (#83, #101): a stream of real water, ice that
- * grows out of the ground, lightning with the ground it burns. Steel stays steel.
+ * The other blades' skills and the elemental ones as matter (#83, #101): real
+ * water, ice that grows out of the ground, fire on steel, moved air, lightning
+ * with the ground it burns. Steel stays steel.
  */
 const TAU = Math.PI * 2;
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -227,4 +229,180 @@ export function heronLand(m: Matter, kit: VfxKit, x: number, y: number, z: numbe
     const u = 1 + i * 0.5;
     puff(m, x + ux * u, y + 0.15, z + uz * u, -uz * side * 3 + ux * 3, rnd(0.3, 1), ux * side * 3 + uz * 3, 0.38, 0.75, 0.5, PALE, i * 0.006);
   }
+}
+
+/* ---- Windshear ---------------------------------------------------------------------- */
+
+const GALE = 0xc4ecd6;
+
+/** The tell: air drawn in under the crossed arms, dust with it. */
+export function windshearGather(m: Matter, x: number, y: number, z: number): void {
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + rnd(-0.2, 0.2);
+    const r = rnd(1.4, 2.2);
+    // Round and in.
+    puff(m, x + Math.cos(a) * r, y + 0.15, z + Math.sin(a) * r, -Math.cos(a) * 4 - Math.sin(a) * 3.4, 0.4, -Math.sin(a) * 4 + Math.cos(a) * 3.4, 0.4, 0.5, 0.5, i % 2 ? DUST : PALE);
+  }
+}
+
+/** One step of the flight: the two crossed edges, whatever they carry, and the ground parted under them. */
+export function windshearFly(m: Matter, x: number, y: number, z: number, yaw: number, roll: number, top: number, fire: boolean, beat: number): void {
+  const ux = Math.sin(yaw);
+  const uz = Math.cos(yaw);
+  const s = top / 1.75;
+  for (const side of [-1, 1]) {
+    if (beat % 2 === 0) m.edges.blade({ x: x - ux * s * 0.9, y: y + 1.2, z: z - uz * s * 0.9, yaw, roll: roll * side, size: s, grow: s * 1.04, life: 0.085, speed: FAMILIES.windshear.speed, color: fire ? 0xffb066 : GALE, edge: fire ? 0.9 : 1.1 });
+    if (!fire) continue;
+    const u = rnd(-1, 1);
+    m.fireTrail(x - uz * u * 1.3 * side, y + 1.2 + Math.abs(u) * Math.sin(roll) * 1.1 * Math.sign(u * side), z + ux * u * 1.3 * side, 0.55);
+  }
+  if (beat % 2) return;
+  for (const side of [-1, 1]) {
+    puff(m, x - uz * side * 0.5, y + 0.2, z + ux * side * 0.5, -uz * side * rnd(3, 6) + ux * 6, rnd(0.6, 2), ux * side * rnd(3, 6) + uz * 6, 0.55, 0.9, 0.6, DUST);
+    m.flakes.spawn({ kind: 'reed', x, y: y + rnd(0.3, 1.8), z, vx: ux * rnd(8, 15) - uz * side * rnd(1, 5), vy: rnd(0.5, 3), vz: uz * rnd(8, 15) + ux * side * rnd(1, 5), size: rnd(0.3, 0.6), life: rnd(0.8, 1.6), color: 0xa8b05a });
+  }
+}
+
+/** One of its two edges goes through someone. */
+export function windshearCut(m: Matter, x: number, y: number, z: number, yaw: number, roll: number): void {
+  m.edges.blade({ x: x - Math.sin(yaw) * 1.2, y, z: z - Math.cos(yaw) * 1.2, yaw, roll, size: 1.3, grow: 1.9, life: 0.24, sweep: 0.28, color: 0xdcefe4, edge: 0.8 });
+  for (let i = 0; i < 3; i++) puff(m, x, y, z, Math.sin(yaw) * rnd(2, 5) + rnd(-2, 2), rnd(0, 2), Math.cos(yaw) * rnd(2, 5) + rnd(-2, 2), 0.35, 0.6, 0.45, 0xc9d8cc);
+}
+
+/** Where they end: the air lets go. */
+export function windshearEnd(m: Matter, x: number, y: number, z: number, yaw: number): void {
+  m.dustRing(x, y, z, 1, DUST, 8, 1.1);
+  for (let i = 0; i < 6; i++) {
+    const a = yaw + rnd(-1, 1);
+    puff(m, x, y + 0.8, z, Math.sin(a) * 4, rnd(0.5, 2.4), Math.cos(a) * 4, 0.6, 1, 0.5, 0xcfdcd2);
+  }
+}
+
+/* ---- Emberbrand ----------------------------------------------------------------------- */
+
+/** Fire struck down the steel. */
+export function emberLight(m: Matter, grip: THREE.Vector3, tip: THREE.Vector3, x: number, y: number, z: number): void {
+  for (let i = 0; i < 6; i++) {
+    const u = 0.15 + i * 0.17;
+    m.fireTrail(grip.x + (tip.x - grip.x) * u, grip.y + (tip.y - grip.y) * u, grip.z + (tip.z - grip.z) * u, 0.5);
+  }
+  sparks(m, grip.x, grip.y, grip.z, 1);
+  m.light(tip.x, tip.y, tip.z, 0xff9a4a, 12, 11, 0.8, 0.3);
+  for (let i = 0; i < 9; i++) {
+    const a = Math.random() * TAU;
+    puff(m, x, y + 0.15, z, Math.cos(a) * 3, 0.5, Math.sin(a) * 3, 0.45, 0.8, 0.5, 0x8d7558);
+  }
+}
+
+/** While it burns: low flame clinging to the outer blade, dragged behind it, and now and then an ember. */
+export function emberBurn(m: Matter, grip: THREE.Vector3, tip: THREE.Vector3, vx: number, vy: number, vz: number): void {
+  const u = rnd(0.25, 1);
+  const x = grip.x + (tip.x - grip.x) * u;
+  const y = grip.y + (tip.y - grip.y) * u;
+  const z = grip.z + (tip.z - grip.z) * u;
+  m.volumes.spawn({ sheet: 'burst', x, y, z, vx: vx * 0.12, vy: vy * 0.12 + 0.9, vz: vz * 0.12, drag: 1.5, size: 0.26, grow: rnd(0.42, 0.62), life: rnd(0.16, 0.28), from: 0.17, to: 0.46, snap: 1.1, fadeOut: 0.5, ramp: 'fire', smoke: 0x5a3422, opacity: 1, glow: 1.5 });
+  if (Math.random() < 0.14) m.flakes.spawn({ kind: 'petal', x, y, z, vx: rnd(-0.5, 0.5), vy: rnd(0.4, 1.4), vz: rnd(-0.5, 0.5), size: rnd(0.03, 0.06), life: rnd(0.5, 1), color: 0xffa040 });
+}
+
+/** It lights the one who carries it. */
+export function emberGlow(m: Matter, tip: THREE.Vector3): void {
+  m.light(tip.x, tip.y, tip.z, 0xff8a3a, 3.4, 6, 0.6, 0.4);
+}
+
+/** Water: gone, in a cloud. */
+export function emberOut(m: Matter, x: number, y: number, z: number): void {
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + rnd(-0.2, 0.2);
+    puff(m, x + Math.cos(a) * 0.4, y + rnd(0.4, 1.4), z + Math.sin(a) * 0.4, Math.cos(a) * 2.6, rnd(1, 2.6), Math.sin(a) * 2.6, 0.7, 1.4, 0.8, 0xdfe8ec);
+  }
+}
+
+/* ---- Thunderstep ------------------------------------------------------------------------ */
+
+/** The tell: arcs from the steel to the ground on both sides. */
+export function thunderCoil(m: Matter, kit: VfxKit, x: number, y: number, z: number, u: number): void {
+  const a = Math.random() * TAU;
+  _pts[0].set(x + rnd(-0.2, 0.2), y + 0.8, z + rnd(-0.2, 0.2));
+  _pts[1].set(x + Math.cos(a) * (0.7 + u * 0.7), y + 0.05, z + Math.sin(a) * (0.7 + u * 0.7));
+  kit.ribbon('bolt', _pts, 2, { width: 0.09, jitter: 0.25, duration: 0.1, ...BOLT, intensity: 1.9 });
+  chips(m, _pts[1].x, _pts[1].y, _pts[1].z, 1, 2.6, 0, 0, 0.07);
+}
+
+/** The step: one jagged way through the air, burnt into the ground; over water it lifts. */
+export function thunderWay(m: Matter, kit: VfxKit, from: THREE.Vector3, to: THREE.Vector3, wet: boolean): void {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+  const n = Math.max(3, Math.min(12, Math.round(len / 1.1)));
+  for (let k = 0; k < 3; k++) {
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1);
+      const off = i === 0 || i === n - 1 ? 0 : rnd(-0.45, 0.45) * (k ? 1.5 : 1);
+      _pts[i].set(from.x + dx * u - uz * off, from.y + (to.y - from.y) * u + 0.95 + (k ? rnd(-0.5, 0.6) : rnd(-0.15, 0.15)), from.z + dz * u + ux * off);
+    }
+    kit.ribbon('bolt', _pts, n, { width: k ? 0.1 : 0.26, jitter: k ? 0.3 : 0.12, duration: k ? 0.2 + k * 0.05 : 0.3, ...BOLT, intensity: k ? 1.6 : 2.3 });
+  }
+  m.ground.line('char', from.x, from.z, to.x, to.z, 0.7, 0.8);
+  m.ground.line('heat', from.x, from.z, to.x, to.z, 0.34, 0.8);
+  for (let i = 0; i < Math.round(len * 1.6); i++) {
+    const u = (i + 0.5) / Math.round(len * 1.6);
+    const side = i % 2 ? 1 : -1;
+    const x = from.x + dx * u;
+    const y = from.y + (to.y - from.y) * u;
+    const z = from.z + dz * u;
+    if (wet) m.water.spray(x, y + 0.1, z, 9, { speed: 5, spread: 0.5, size: 0.06, dx: -uz * side * 0.7, dy: 1, dz: ux * side * 0.7, radius: 0.25 });
+    else puff(m, x, y + 0.15, z, -uz * side * rnd(2.4, 5), rnd(0.4, 1.4), ux * side * rnd(2.4, 5), 0.45, 0.8, 0.65, DUST);
+  }
+  m.light((from.x + to.x) / 2, from.y + 1.4, (from.z + to.z) / 2, 0xbfe0ff, 24, 16, 0.22, 0.7);
+}
+
+/** Someone it went through. */
+export function thunderThrough(m: Matter, kit: VfxKit, x: number, y: number, z: number, yaw: number): void {
+  for (let i = 0; i < 2; i++) spark(kit, x, y, z, 1, 0.2, 0.1);
+  m.edges.blade({ x: x - Math.sin(yaw) * 1.1, y, z: z - Math.cos(yaw) * 1.1, yaw, roll: rnd(-0.5, 0.5), size: 1.2, grow: 1.7, life: 0.2, sweep: 0.25, color: 0xd6e8f8, edge: 0.9 });
+}
+
+/** Raised stone took it: it runs down the face into the ground. */
+export function thunderGrounded(m: Matter, kit: VfxKit, x: number, y: number, z: number): void {
+  for (let i = 0; i < 6; i++) {
+    _pts[0].set(x + rnd(-0.8, 0.8), y + rnd(1, 2.2), z + rnd(-0.3, 0.3));
+    _pts[1].set(x + rnd(-1.4, 1.4), y + 0.05, z + rnd(-0.8, 0.8));
+    kit.ribbon('bolt', _pts, 2, { width: 0.12, jitter: 0.4, duration: rnd(0.16, 0.3), delay: i * 0.02, ...BOLT, intensity: 1.8 });
+  }
+  chips(m, x, y + 1, z, 12, 5, 0, 0, 0.13);
+  m.dustRing(x, y, z, 0.9, DUST, 8, 1.1);
+}
+
+/* ---- Crescendo ----------------------------------------------------------------------------- */
+
+/** One running cut: brighter and wider the further into it. `u` 0–1. */
+export function crescendoCut(m: Matter, x: number, y: number, z: number, yaw: number, right: boolean, range: number, u: number): void {
+  const ux = Math.sin(yaw);
+  const uz = Math.cos(yaw);
+  m.edges.blade({ x, y: y + 1.05, z, yaw: yaw + (right ? 0.12 : -0.12), roll: right ? 0.66 : -0.66, size: range * 0.42, grow: range * (0.66 + u * 0.2), life: 0.2, sweep: 0.34, color: 0xd6e0ea, edge: 0.35 + u * 0.5 });
+  const side = right ? 1 : -1;
+  for (let i = 0; i < 3; i++) puff(m, x + ux * rnd(0.8, 2), y + 0.15, z + uz * rnd(0.8, 2), uz * side * rnd(2, 4) + ux * 2, rnd(0.2, 1), -ux * side * rnd(2, 4) + uz * 2, 0.36, 0.65, 0.5, PALE);
+}
+
+/** The crossed one that ends it; `u` 0–1 is the tempo spent. */
+export function crescendoEnd(m: Matter, kit: VfxKit, x: number, y: number, z: number, yaw: number, range: number, u: number): void {
+  const ux = Math.sin(yaw);
+  const uz = Math.cos(yaw);
+  const s = 0.85 + u * 0.4;
+  for (const side of [-1, 1]) m.edges.blade({ x, y: y + 1.1, z, yaw, roll: side * 0.78, size: range * 0.55 * s, grow: range * s, life: 0.36, sweep: 0.24, color: 0xdfe8f0, edge: 0.7 + u * 0.7 });
+  m.dustRing(x + ux * 2, y, z + uz * 2, 1 + u * 0.7, DUST, 10, 1.2);
+  chips(m, x + ux * 2, y + 0.2, z + uz * 2, Math.round(6 + u * 14), 5 + u * 3, ux * 0.4, uz * 0.4, 0.13);
+  for (let i = 0; i < 10; i++) {
+    const a = yaw + rnd(-0.8, 0.8);
+    const v = rnd(4, 9) * s;
+    puff(m, x + ux * 1.6, y + 0.2, z + uz * 1.6, Math.sin(a) * v, rnd(0.4, 1.8), Math.cos(a) * v, rnd(0.5, 0.7), 1, 0.58, DUST);
+  }
+  if (u > 0.4) kit.distort(x + ux * 2, y + 1, z + uz * 2, 0.2 + u * 0.3);
+}
+
+/** Tempo on the steel: a thin ring of air off each point as it grows. */
+export function tempoRise(m: Matter, tip: THREE.Vector3, yaw: number, u: number): void {
+  m.edges.blade({ x: tip.x, y: tip.y, z: tip.z, yaw, roll: rnd(-1, 1), size: 0.14, grow: 0.26 + u * 0.34, life: 0.2, sweep: 0.4, color: 0xf4f0dc, edge: 0.4 + u * 0.7 });
 }

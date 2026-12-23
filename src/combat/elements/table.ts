@@ -74,6 +74,11 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   skybolt: attack('storm', 1, 4.5, 1),
   skyspear: attack('aether', 0, 3),
   heron: attack('aether', 0, 3),
+  // The twin blades'. Windshear carries fire along when it crosses some.
+  windshear: attack('gale', 1, 4, 0.9),
+  thunderstep: attack('storm', 1, 3.5, 0),
+  crescendo: attack('aether', 0, 2),
+  emberbrand: attack('solar', 1, 0, 1),
   ...Object.fromEntries(TIDAL_POWER.map((power, i) => [`tidal${i}`, attack('tide', power > 0 && power < 2.5 ? 0.6 : 1, power, i === 4 ? 1 : 0.9)])),
 };
 
@@ -88,8 +93,8 @@ export const EDGES: Readonly<Record<'solar' | 'tide' | 'frost', { potency: numbe
   frost: { potency: 1, ground: 0 },
 };
 export type EdgeElement = keyof typeof EDGES;
-/** #101: thrown rock takes fire, water or ice along too, though it is stone itself. */
-export const TAKES_EDGE: ReadonlySet<string> = new Set(['boulder', 'stonebreaker']);
+/** #101: thrown rock takes fire, water or ice along too, though it is stone itself; so does Windshear's air, and a plain blow under Emberbrand. */
+export const TAKES_EDGE: ReadonlySet<string> = new Set(['boulder', 'stonebreaker', 'windshear', 'basic']);
 
 export type BasicClass = 'mage' | 'warrior' | 'ranger';
 

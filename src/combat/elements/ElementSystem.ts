@@ -302,6 +302,12 @@ export class ElementSystem {
     return true;
   }
 
+  /** #101: fire a skill carries goes out in water: a cloud where it was. */
+  quench(at: THREE.Vector3, radius: number): void {
+    this.surfaces.cloud(at.x, at.z, radius, this.heroPaint());
+    this.react('steam', at.x, at.y + 0.6, at.z, radius);
+  }
+
   /** Only the ground. */
   mark(art: string, center: THREE.Vector3, radius: number): void {
     const a = this.attack(art);

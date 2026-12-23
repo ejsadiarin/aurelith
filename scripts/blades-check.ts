@@ -15,6 +15,9 @@
  *  - spear (#83, #101): Undertow drags the first one in and soaks it, not a Colossus, and stops at a wall; Icicle freezes what is soaked and
  *    leaves a spike that fire melts; Skybolt empties the hands, strikes after its wait, wider on wet ground, and comes back; Heron Vault
  *    lands a spear's length behind; the point does more than the shaft
+ *  - twin (#83, #101): blows build tempo and a swing at nothing drops it; Crescendo is as long as the tempo it spends and breaks on a miss;
+ *    Windshear cuts twice, takes fire along and stops at stone; Emberbrand lights what a plain blow hits until water puts it out;
+ *    Thunderstep goes 8 m, 14 m from wet ground, and stone grounds it
  *  - lock: in the sandbox and the Training Grounds only the skill's own weapon slots and casts it
  *  - flat: 100 casts leave GPU resources flat and link no shader program (nor does the first of each, in `keys`)
  *  Shots → docs/shots/83/
@@ -43,7 +46,7 @@ const want = (name: string): boolean => !ONLY || ONLY.includes(name);
 const KATANA = ['flashcut', 'stillwater', 'petal', 'reed'];
 const LONGSWORD = ['shieldrush', 'oath', 'sunder', 'rally'];
 /** #83, #101: the other blades' skills, by the weapon they are checked with. */
-const OTHERS: Record<string, SpellId[]> = { spear: ['undertow', 'icicle', 'skybolt', 'heron'] };
+const OTHERS: Record<string, SpellId[]> = { spear: ['undertow', 'icicle', 'skybolt', 'heron'], twinblades: ['windshear', 'emberbrand', 'thunderstep', 'crescendo'] };
 const handsOf = (id: SpellId): readonly string[] => {
   const need = ART_REQUIREMENT[id];
   return need.kind === 'blade' ? (need.families ?? WEAPON_FAMILIES) : [];
@@ -568,6 +571,96 @@ async function main(): Promise<void> {
       const near = await poke(27.4);
       const tip = await poke(25);
       check(tip > near * 1.15 && tip < near * 1.4, 'a blow with the point does more than one with the shaft', `${near.toFixed(0)} against ${tip.toFixed(0)}`);
+    }
+
+    if (want('twin')) {
+      interface Twin { tempo: number; brand: number; shears: Array<{ head: number; edge: string | null }>; cuts: number; spent: number }
+      const twin = (): Promise<Twin> => run<Twin>('__a.families.twin()');
+      const swing = async (n: number): Promise<void> => {
+        for (let i = 0; i < n; i++) {
+          await run("__a.cast('bolt')");
+          await step(24);
+        }
+      };
+      await reset('twinblades');
+      await cast('crescendo', 0, 26);
+      await until((b) => b.running === null);
+      const miss = await blades();
+      check(Boolean(miss.last?.missed) && (await twin()).cuts === 1 && !(await run<boolean>('__a.verbs.dodge(1, 0)')), 'Crescendo at nobody breaks on its first cut and leaves the hero open');
+      await reset('twinblades');
+      await spawn('sentinel', 0, 27.2);
+      await cast('crescendo', 0, 26);
+      await until((b) => b.running === null);
+      const none = [(await twin()).cuts, (await blades()).last!.power];
+      await reset('twinblades');
+      await spawn('sentinel', 0, 27.2);
+      await swing(11);
+      const built = (await twin()).tempo;
+      await cast('crescendo', 0, 26);
+      await until((b) => b.running === null);
+      const full = [(await twin()).cuts, (await blades()).last!.power];
+      check(built === 10, 'eleven blows build a full tempo', String(built));
+      check(none[0] === 3 && full[0] === 8 && full[1] > none[1] * 1.7 && (await twin()).tempo === 0, 'Crescendo spends it: 3 cuts at none, 8 at full, and a heavier last one', `${none.join(' / ')} against ${full.join(' / ')}`);
+      await reset('twinblades');
+      await spawn('sentinel', 0, 27.2);
+      await swing(4);
+      const some = (await twin()).tempo;
+      await run('(__a.verbs.unlock(), __a.training.clear())');
+      await run("__a.aim.cursor(0, 34)");
+      await page.keyboard.press('v');
+      await step(40);
+      check(some >= 3 && (await twin()).tempo === 0, 'a swing at nothing drops it', `${some} → ${(await twin()).tempo}`);
+
+      await reset('twinblades');
+      const line = [await spawn('striker', 0, 26.6), await spawn('striker', 0.4, 17.4)];
+      await run("__a.elements.paint('solar', 0, 21.5, 1.4)");
+      await cast('windshear', 0, 14);
+      await step(14);
+      check((await damage()) === 0, 'Windshear: nothing during its 0.26 s tell');
+      await step(50);
+      const cut = await blades();
+      check(cut.last?.hits === 4, 'it cuts both on its way, twice each', String(cut.last?.hits));
+      check(!((await foeState(line[0])).statuses.burning > 0) && (await foeState(line[1])).statuses.burning > 0, 'past the fire it burns, before it it does not');
+      await reset('twinblades');
+      await spawn('striker', 0, 20);
+      await run('__a.elements.cover(0, 25, 0, 1)');
+      await step(40);
+      await cast('windshear', 0, 14);
+      await step(60);
+      check((await blades()).last?.hits === 0, 'a raised wall stops it');
+
+      await reset('twinblades');
+      const lit = await spawn('sentinel', 0, 27.2);
+      await cast('emberbrand', 0, 26);
+      await step(60);
+      await swing(1);
+      check((await twin()).brand > 6 && (await foeState(lit)).statuses.burning > 0, 'Emberbrand: one plain blow sets its target alight');
+      await run('__a.elements.clear()');
+      await run("__a.elements.paint('tide', 0, 30, 2)");
+      await step(3);
+      const cloud = await run<{ here: { steam: number } }>('__a.elements.surfaces(0, 30)');
+      check((await twin()).brand === 0 && cloud.here.steam > 0, 'water puts it out in a cloud');
+
+      const run8 = async (setup: string): Promise<Blades> => {
+        await reset('twinblades');
+        await run(`(async () => { ${setup}; await __a.step(40); })()`);
+        await cast('thunderstep', 0, 14);
+        await until((b) => b.running === null);
+        return blades();
+      };
+      const dry = (await run8('0')).last!.travelled;
+      const soaked = (await run8("__a.elements.paint('tide', 0, 29, 2.4)")).last!.travelled;
+      check(Math.abs(dry - 8) < 0.4 && Math.abs(soaked - 14) < 0.5, 'Thunderstep goes 8 m, 14 m from wet ground', `${dry.toFixed(1)} m, ${soaked.toFixed(1)} m`);
+      const stone = await run8('__a.elements.cover(0, 25, 0, 1)');
+      check(Boolean(stone.last?.missed) && stone.last!.travelled < 5 && !(await run<boolean>('__a.verbs.dodge(1, 0)')), 'raised stone grounds it and leaves the hero open', `${stone.last!.travelled.toFixed(1)} m`);
+      await reset('twinblades');
+      const a = await spawn('striker', 0, 26);
+      const b2 = await spawn('striker', 3, 25);
+      await run(`(__a.elements.status(${a}, 'soaked'), __a.elements.status(${b2}, 'soaked'))`);
+      await cast('thunderstep', 0, 14);
+      await until((b) => b.running === null);
+      await step(20);
+      check((await foeState(b2)).statuses.charged > 0, 'it arcs from a soaked one to the next');
     }
 
     if (want('lock')) {

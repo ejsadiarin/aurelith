@@ -218,6 +218,15 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   skybolt: bladeSkill('skybolt', 0.52, { blend: 0.12, smear: false }),
   skybolt_catch: bladeSkill('skybolt_catch', 0.12, { blend: 0.05, rootLock: false, smear: false }, 'upper'),
   heron: bladeSkill('heron', 1.0, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0.05, duration: 0.86, rate: 0.6 }, flip: { from: 0.26, to: 0.88, hop: 0.05, turns: 0, tilt: 0.95 } }),
+  // The twin longswords' (Emberbrand also the longsword's, Thunderstep also the katana's).
+  windshear: bladeSkill('windshear', 0.5, { blend: 0.1 }),
+  emberbrand: bladeSkill('emberbrand', 0.6, { blend: 0.12, rootLock: false }),
+  thunderstep: bladeSkill('thunderstep', 0.46, { blend: 0.08 }),
+  crescendo: bladeSkill('crescendo', 0.2, { blend: 0.08 }),
+  crescendo_r: bladeSkill('crescendo_r', 0.06, { blend: 0.05 }),
+  crescendo_l: bladeSkill('crescendo_l', 0.06, { blend: 0.05 }),
+  crescendo_last: bladeSkill('crescendo_last', 0.44, { blend: 0.06 }),
+  overbalanced: bladeSkill('overbalanced', 0.45, { blend: 0.07 }),
   rally: bladeSkill('rally', 0.6, { blend: 0.12, rootLock: false }),
   // #97: the guard dropped wide after a parry that met nothing; the shield held up, legs free to walk.
   parry_open: bladeSkill('parry_open', 0.4, { blend: 0.05, rootLock: false }),

@@ -61,7 +61,7 @@ const _land = { x: 0, z: 0 };
 
 const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
   'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'faultline', 'stonebreaker',
-  'undertow', 'icicle', 'skybolt', 'heron',
+  'undertow', 'icicle', 'skybolt', 'heron', 'windshear', 'emberbrand', 'thunderstep', 'crescendo',
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 

@@ -560,6 +560,50 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'step_dirt', gain: 0.8, rate: 0.8 }, { family: 'blade', gain: 0.6, rate: 1 }], synth: [{ k: 'whoosh', f0: 900, f1: 2200, dur: 0.16, peak: 0.12, q: 0.9 }] },
     priority: 4,
   },
+  // The twin longswords'.
+  windshear: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.9 }], synth: [{ k: 'whoosh', f0: 220, f1: 700, dur: 0.26, peak: 0.06, q: 0.8 }] },
+    impact: { samples: [{ family: 'blade', gain: 0.6, rate: 1.1 }, { family: 'punch_heavy', gain: 0.4, rate: 1.2 }] },
+    priority: 4,
+  },
+  windshear_fly: {
+    release: { samples: [{ family: 'blade', gain: 0.6, rate: 0.85 }], synth: [{ k: 'whoosh', f0: 700, f1: 2600, dur: 0.22, peak: 0.16, q: 0.9 }, { k: 'whoosh', f0: 1500, f1: 380, dur: 0.55, peak: 0.1, q: 0.5, at: 0.05 }] },
+    priority: 4,
+  },
+  emberbrand: {
+    release: { samples: [{ family: 'metal', gain: 0.4, rate: 1.3 }], synth: [{ k: 'whoosh', f0: 260, f1: 900, dur: 0.34, peak: 0.05, q: 0.9 }] },
+    priority: 3,
+  },
+  emberbrand_light: {
+    release: { samples: [{ family: 'blade', gain: 0.6, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 160, f1: 620, dur: 0.6, peak: 0.16, q: 0.4 }, { k: 'crunch', f0: 1800, f1: 500, dur: 0.4, peak: 0.05 }] },
+    priority: 4,
+  },
+  emberbrand_out: {
+    release: { synth: [{ k: 'whoosh', f0: 3600, f1: 900, dur: 0.7, peak: 0.12, q: 0.4 }, { k: 'splash', f0: 1400, dur: 0.3, peak: 0.08 }] },
+    priority: 4,
+  },
+  thunderstep: {
+    release: { samples: [{ family: 'cloth', gain: 0.4, rate: 1 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 260, f1: 1800, dur: 0.18, peak: 0.06 }] },
+    impact: { samples: [{ family: 'blade', gain: 0.5, rate: 1.2 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 1800, f1: 240, dur: 0.2, peak: 0.08 }] },
+    priority: 4,
+  },
+  thunderstep_go: {
+    release: { samples: [{ family: 'boom', gain: 0.5, rate: 1.5 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 2600, f1: 160, dur: 0.26, peak: 0.14 }, { k: 'crunch', f0: 3400, f1: 300, dur: 0.3, peak: 0.1 }] },
+    priority: 5,
+  },
+  crescendo: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 1.1 }] },
+    impact: { samples: [{ family: 'blade', gain: 0.5, rate: 1.2 }] },
+    priority: 4,
+  },
+  crescendo_cut: {
+    release: { samples: [{ family: 'blade', gain: 0.5, rate: 1.25 }], synth: [{ k: 'whoosh', f0: 900, f1: 2400, dur: 0.12, peak: 0.1, q: 1.1 }] },
+    priority: 3,
+  },
+  crescendo_last: {
+    release: { samples: [{ family: 'blade', gain: 0.8, rate: 0.8 }, { family: 'punch_heavy', gain: 0.7, rate: 0.9, at: 0.03 }], synth: [{ k: 'whoosh', f0: 500, f1: 2600, dur: 0.24, peak: 0.16, q: 0.8 }, { k: 'sub', f0: 90, f1: 40, dur: 0.3, peak: 0.14 }] },
+    priority: 5,
+  },
   rally: {
     release: { samples: [{ family: 'blade', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 1200, dur: 0.36, peak: 0.05, q: 0.9 }] },
     priority: 3,

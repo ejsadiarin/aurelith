@@ -45,7 +45,7 @@ const _to = { x: 0, z: 0 };
 const _up = new THREE.Vector3(0, 1, 0);
 const _q = new THREE.Quaternion();
 
-export class FamilyArts extends BladeArts {
+export class SpearArts extends BladeArts {
   /** Undertow: the stream, and how far it has come. */
   private stream: { shot: Shot | null; head: number; length: number } | null = null;
   private readonly pulledFrom = new THREE.Vector3();
@@ -88,13 +88,13 @@ export class FamilyArts extends BladeArts {
   // ---- shared -------------------------------------------------------------------
 
   /** The weapon's point in the world, as the body is now. */
-  private point(out: THREE.Vector3): THREE.Vector3 {
+  protected point(out: THREE.Vector3): THREE.Vector3 {
     this.mage.root.updateMatrixWorld(true);
     return this.mage.rig?.tip?.getWorldPosition(out) ?? out.copy(this.playerPos).setY(this.playerPos.y + 1.3);
   }
 
   /** How far `length` metres ahead of the hero are clear of walls. */
-  private clearAhead(yaw: number, length: number, up = 1): number {
+  protected clearAhead(yaw: number, length: number, up = 1): number {
     const p = this.playerPos;
     _a.set(p.x, p.y + up, p.z);
     _b.set(p.x + Math.sin(yaw) * length, p.y + up, p.z + Math.cos(yaw) * length);

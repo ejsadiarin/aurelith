@@ -180,6 +180,10 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   icicle: { shape: { kind: 'line', length: FAMILIES.icicle.reach, halfWidth: FAMILIES.icicle.halfWidth, fixed: true }, color: 0xbfe6ff },
   skybolt: { shape: { kind: 'arrow', min: 3, max: FAMILIES.skybolt.range, halfWidth: 0.35, blastRadius: FAMILIES.skybolt.radius }, color: 0xbfe9ff },
   heron: { shape: { kind: 'circle', radius: 1.8, range: FAMILIES.heron.range }, color: 0xe8edf2 },
+  windshear: { shape: { kind: 'line', length: FAMILIES.windshear.length, halfWidth: FAMILIES.windshear.halfWidth, fixed: true }, color: 0xbfe9cf },
+  emberbrand: { shape: { kind: 'self', radius: 2 }, color: 0xff9a4a },
+  thunderstep: { shape: { kind: 'arrow', min: FAMILIES.thunderstep.length, max: FAMILIES.thunderstep.length, halfWidth: FAMILIES.thunderstep.halfWidth }, color: 0xbfe9ff },
+  crescendo: { shape: { kind: 'self', radius: FAMILIES.crescendo.range }, color: 0xe8edf2 },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

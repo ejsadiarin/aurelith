@@ -840,6 +840,38 @@ export const SPELLS: Record<
     school: 'Spear',
     description: 'Plant the spear and vault over a target or a wall, up to 11 m. You land a spear’s length behind and strike back with the point.',
   },
+  windshear: {
+    name: 'Windshear',
+    cost: 26,
+    cooldown: 8,
+    glyph: 'i-windshear',
+    school: 'Twin longswords · Gale',
+    description: 'Throw both blades open: two crossed edges of air fly 16 m and cut whoever they pass, twice, and any timber on the way. They clear steam, fan fire, and through flames they burn. A stone wall stops them.',
+  },
+  emberbrand: {
+    name: 'Emberbrand',
+    cost: 28,
+    cooldown: 20,
+    glyph: 'i-emberbrand',
+    school: 'Blade · Solar',
+    description: 'Strike fire down your steel. For 8 s it burns whoever it touches and the ground where it falls, and every skill of plain steel burns with it. Water puts it out, in a cloud of steam.',
+  },
+  thunderstep: {
+    name: 'Thunderstep',
+    cost: 26,
+    cooldown: 8,
+    glyph: 'i-thunderstep',
+    school: 'Blade · Storm',
+    description: 'A crackle, then 8 m as lightning, cutting everyone on the way. From soaked ground it runs 14 m. Raised stone grounds it, and you with it.',
+  },
+  crescendo: {
+    name: 'Crescendo',
+    cost: 24,
+    cooldown: 9,
+    glyph: 'i-crescendo',
+    school: 'Twin longswords',
+    description: 'Spend your tempo: 3 to 8 running cuts and a crossed one, heavier the more you had. Blows with the twin longswords build tempo; a swing at nothing drops it. A cut that finds nobody ends it and leaves you open.',
+  },
 };
 
 export interface TidalForm {

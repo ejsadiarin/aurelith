@@ -71,6 +71,10 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   icicle: only('spear'),
   skybolt: only('spear'),
   heron: only('spear'),
+  windshear: only('twinblades'),
+  emberbrand: only('longsword', 'twinblades'),
+  thunderstep: only('katana', 'twinblades'),
+  crescendo: only('twinblades'),
 };
 
 export interface FamilyProfile {
@@ -239,7 +243,7 @@ export interface WeaponInfo {
 export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
   katana: { icon: 'w-katana', line: 'Fastest to close in. Draw, cut, gone.', opens: ['flashcut', 'stillwater', 'petal', 'reed'] },
   longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['shieldrush', 'oath', 'sunder', 'stonebreaker'] },
-  twinblades: { icon: 'w-twinblades', line: 'Two long blades in relentless rhythm.', opens: ['hundredfold', 'cleave', 'moonfang', 'corona'] },
+  twinblades: { icon: 'w-twinblades', line: 'Two long blades in relentless rhythm.', opens: ['windshear', 'thunderstep', 'crescendo', 'emberbrand'] },
   greataxe: { icon: 'w-greataxe', line: 'Slow, huge swings that hit hardest.', opens: ['faultline', 'cleave', 'moonfang'] },
   spear: { icon: 'w-spear', line: 'The longest melee reach. Hold them off.', opens: ['undertow', 'icicle', 'skybolt', 'heron'] },
   staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'purple', 'thunder', 'nova'] },

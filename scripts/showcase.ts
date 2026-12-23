@@ -290,6 +290,7 @@ REELS.stone = [
 
 // #83, #101: the spear, twin longswords, greataxe and the elemental blade skills: each alone, close enough to judge the body, then with what it meets.
 const spear = wear('weapon:spear', 'robe:medium:none');
+const twins = wear('weapon:twinblades', 'robe:light:none');
 const famCast = (id: string, z: number, x = 0): string => `__a.cast('${id}', { target: { x: ${x}, z: ${z} } })`;
 REELS.families = [
   { id: 'undertow', caption: 'Undertow · a stream finds them and hauls them onto the point', setup: `${calm}; ${spear}; ${strikers([0, 21.4])}`, beats: [[0.5, famCast('undertow', 18)]], seconds: 2.8, cam: [[6.2, 2.4, 30.2], [0, 1, 26.6]] },
@@ -302,6 +303,16 @@ REELS.families = [
   { id: 'skybolt-wet', caption: 'Skybolt into water · it reaches everyone standing in it', setup: `${calm}; ${spear}; ${strikers([0, 20], [3.2, 19.2], [-3, 19.4])}; __a.elements.paint('tide', 0, 19.6, 5)`, beats: [[0.5, famCast('skybolt', 20)]], seconds: 3.2, cam: [[8.4, 3.8, 30], [0, 1.2, 21.4]] },
   { id: 'heron', caption: 'Heron Vault · over them, and back with the point', setup: `${calm}; ${spear}; ${strikers([0, 25.6])}`, beats: [[0.5, famCast('heron', 25.6)]], seconds: 2.9, cam: [[7, 2.2, 26.8], [0, 1.6, 25.6]] },
   { id: 'heron-wall', caption: 'Heron Vault · a wall is no higher than you are', setup: `${calm}; ${spear}; ${strikers([0, 24.4])}; ${wallAt(26.6)}`, beats: [[0.6, famCast('heron', 24.4)]], seconds: 3, cam: [[8.4, 3.2, 28], [0, 1.7, 25]] },
+  { id: 'windshear', caption: 'Windshear · thrown open, two crossed edges fly on', setup: `${calm}; ${twins}; ${strikers([0, 23], [0.6, 18.4])}`, beats: [[0.5, famCast('windshear', 14)]], seconds: 2.6, cam: [[6, 2.3, 31], [0, 1.1, 26]] },
+  { id: 'windshear-fire', caption: 'Windshear through fire · it is fanned, and the blades burn on', setup: `${calm}; ${twins}; ${strikers([0, 18.6])}; __a.elements.paint('solar', 0, 24.4, 1.9)`, beats: [[0.8, famCast('windshear', 14)]], seconds: 3.2, cam: [[8.4, 3.2, 28.6], [0, 1, 22]] },
+  { id: 'emberbrand', caption: 'Emberbrand · fire struck down the steel, 8 s', setup: `${calm}; ${twins}; ${strikers([0, 27.2])}`, beats: [[0.5, famCast('emberbrand', 26)], [1.5, "__a.cast('bolt')"], [1.9, "__a.cast('bolt')"], [2.4, "__a.cast('bolt')"]], seconds: 3.6, cam: [[3.6, 1.9, 26.4], [0, 1.1, 29.2]] },
+  { id: 'emberbrand-out', caption: 'Water puts it out in a cloud of steam', setup: `${calm}; ${longsword}; __a.elements.paint('tide', 0, 25, 2.6); ${famCast('emberbrand', 26)}; await __a.step(50)`, beats: [[0.5, key('KeyW', true)], [1.7, key('KeyW', false)]], seconds: 3.2, cam: [[6, 2.6, 29], [0, 1, 26.6]] },
+  { id: 'thunderstep', caption: 'Thunderstep · a crackle, then gone', setup: `${calm}; ${twins}; ${strikers([0.3, 26], [-0.4, 23.6])}`, beats: [[0.5, famCast('thunderstep', 18)]], seconds: 2.4, cam: [[6.6, 2.4, 30.8], [0, 1, 26]] },
+  { id: 'thunderstep-wet', caption: 'Thunderstep from water · it runs 14 m and arcs between the wet', setup: `${calm}; ${katana}; ${strikers([0.3, 24.4], [2.8, 23.6], [-0.3, 19.4])}; __a.elements.paint('tide', 0, 27, 4.6)`, beats: [[0.6, famCast('thunderstep', 18)]], seconds: 2.8, cam: [[9, 3.6, 30.6], [0, 1, 23]] },
+  { id: 'thunderstep-wall', caption: 'Raised stone grounds it, and you with it', setup: `${calm}; ${twins}; ${wallAt(24.6)}`, beats: [[0.6, famCast('thunderstep', 18)]], seconds: 2.4, cam: [[5.4, 2.4, 29.8], [0, 1, 26]] },
+  { id: 'crescendo', caption: 'Crescendo · tempo built, then spent: the more, the longer', setup: `${calm}; ${twins}; ${dummies([0, 27.4])}`, beats: [...[0.3, 0.65, 1, 1.35, 1.7, 2.05, 2.4, 2.75, 3.1, 3.45].map((t): [number, string] => [t, "__a.cast('bolt')"]), [4, famCast('crescendo', 26)]], seconds: 6.3, cam: [[4.3, 2, 30.8], [0, 1, 28.4]] },
+  { id: 'crescendo-miss', caption: 'Crescendo at nobody · the rhythm breaks and you stand open', setup: `${calm}; ${twins}`, beats: [[0.4, famCast('crescendo', 26)]], seconds: 2, cam: [[4, 1.9, 27.4], [0, 1, 29.2]] },
+  { id: 'windshear-trees', caption: 'Windshear · trees are cut along both edges', setup: `${calm}; ${twins}; __a.training.prefab('trees')`, beats: [[0.5, famCast('windshear', 10)]], seconds: 3.4, cam: [[11, 4, 31], [0, 1.8, 20]] },
 ];
 
 // #97: guards, each timed to the blow or shot it answers.

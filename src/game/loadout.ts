@@ -59,6 +59,10 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   icicle: 'skill',
   skybolt: 'skill',
   heron: 'skill',
+  windshear: 'skill',
+  emberbrand: 'buff',
+  thunderstep: 'skill',
+  crescendo: 'skill',
 };
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -108,6 +112,10 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   icicle: 'attack',
   skybolt: 'attack',
   heron: 'movement',
+  windshear: 'attack',
+  emberbrand: 'support',
+  thunderstep: 'movement',
+  crescendo: 'attack',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
@@ -126,9 +134,9 @@ export type SkillArt = Extract<
   | 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder'
   | 'parry' | 'mirror' | 'tower'
   | 'upheaval' | 'boulder' | 'faultline' | 'stonebreaker'
-  | 'undertow' | 'icicle' | 'skybolt' | 'heron'
+  | 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'thunderstep' | 'crescendo'
 >;
-export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona' | 'rally'>;
+export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona' | 'rally' | 'emberbrand'>;
 /** Anything that can sit in a slot. */
 export type LoadoutArt = SkillArt | BuffArt;
 /** A slot may be left empty (#85): a weapon with few arts. */
@@ -239,7 +247,7 @@ function bar(skills: SkillArt[], buffs: BuffArt[]): readonly LoadoutSlot[] {
 const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
   katana: bar(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']),
   longsword: bar(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang', 'parry', 'tower'], ['rally', 'breath', 'corona']),
-  twinblades: bar(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona']),
+  twinblades: bar(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']),
   greataxe: bar(['faultline', 'cleave', 'moonfang', 'parry'], ['corona']),
   spear: bar(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']),
   staff: bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']),
@@ -261,7 +269,7 @@ const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly Loadou
     bar(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
     bar(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang'], ['rally', 'breath', 'corona']),
   ],
-  twinblades: [bar(['hundredfold', 'cleave', 'moonfang'], ['corona'])],
+  twinblades: [bar(['hundredfold', 'cleave', 'moonfang'], ['corona']), bar(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona'])],
   greataxe: [bar(['cleave', 'moonfang'], ['corona']), bar(['cleave', 'moonfang', 'parry'], ['corona'])],
   spear: [bar(['moonfang', 'cleave'], ['breath', 'corona']), bar(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
   staff: [bar(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend'])],

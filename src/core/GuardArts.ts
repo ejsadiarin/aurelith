@@ -9,7 +9,7 @@ import type { Enemy } from '../game/Enemies';
 import { slotActionFor } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import { mirrorRaise, mirrorStrike, mirrorWake, parryRaise, parryStrike, towerBlock, towerBreak, towerRaise } from '../visuals/vfx/arts/guardArts';
-import { FamilyArts } from './FamilyArts';
+import { TwinArts } from './TwinArts';
 import { keyLabel } from './bindings';
 import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
 import type { VerbsSnapshot } from './ActionVerbs';
@@ -47,7 +47,7 @@ interface Returned {
 const _a = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 
-export class GuardArts extends FamilyArts {
+export class GuardArts extends TwinArts {
   private guard: Guard | null = null;
   private readonly returned: Returned[] = Array.from({ length: 6 }, () => ({ live: false, plate: -1, target: null, shot: null, wake: 0, t: 0, pos: new THREE.Vector3(), to: new THREE.Vector3() }));
   private lastGuardStyle: string | null = null;
@@ -465,7 +465,7 @@ export class GuardArts extends FamilyArts {
     if (!this.committed) super.jump();
   }
 
-  protected override beginCharge(spell: Parameters<FamilyArts['beginCharge']>[0]): void {
+  protected override beginCharge(spell: Parameters<TwinArts['beginCharge']>[0]): void {
     if (this.guard?.id === 'parry') return;
     this.lowerGuard();
     super.beginCharge(spell);

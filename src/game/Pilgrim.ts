@@ -202,6 +202,10 @@ export class Pilgrim {
     icicle: 0,
     skybolt: 0,
     heron: 0,
+    windshear: 0,
+    emberbrand: 0,
+    thunderstep: 0,
+    crescendo: 0,
   };
 
   /** #25: the 7 skill and 3 buff slots; a slot may be empty. */
