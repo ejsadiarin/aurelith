@@ -175,7 +175,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     get mood() {
       return game.debugMood();
     },
-    scar: (x, z) => game.world.scarDepth(x, z),
+    scar: (x, z) => game.debugScar(x, z),
     get slices() {
       return game.debugSlices();
     },

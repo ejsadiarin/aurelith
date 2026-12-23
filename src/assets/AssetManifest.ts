@@ -66,6 +66,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'hollow-shield', url: 'assets/models/hollow/shield.glb', kind: 'gltf', group: 'lazy', bytes: 16_000 },
   // #128 set-pieces of the anime world: assets-src/blender/world/export_places.py, scripts/assets/build-places.ts.
   { id: 'world-places', url: 'assets/world/places.glb', kind: 'gltf', group: 'boot', bytes: 1_172_000 },
+  // Emberwick's houses: assets-src/blender/world/houses.py.
+  { id: 'world-village', url: 'assets/world/village.glb', kind: 'gltf', group: 'boot', bytes: 1_962_000 },
   // Props modelled in Blender: assets-src/blender/props, `npm run assets:blender`;
   // split into closed parts by world/props/PropKit.ts.
   { id: 'prop-crate', url: 'assets/models/props/crate.glb', kind: 'gltf', group: 'boot', bytes: 12_000 },

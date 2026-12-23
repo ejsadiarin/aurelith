@@ -12,4 +12,8 @@ mkdirSync('.cache/assets-src/blender', { recursive: true });
 const log = execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/export_places.py', '--', RAW], { stdio: ['ignore', 'pipe', 'inherit'] }).toString();
 console.log(log.split('\n').filter((l) => /^\S+ +\d+$|triangles/.test(l)).join('\n'));
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', RAW, OUT], { stdio: 'inherit' });
+// Emberwick's houses, the same way.
+const HOUSES = resolve('.cache/assets-src/blender/village.glb');
+execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/export_village.py', '--', HOUSES], { stdio: ['ignore', 'ignore', 'inherit'] });
+execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', HOUSES, 'public/assets/world/village.glb'], { stdio: 'inherit' });
 console.log(`places.glb ${(statSync(OUT).size / 1024).toFixed(0)} KB`);

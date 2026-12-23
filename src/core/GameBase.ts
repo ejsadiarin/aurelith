@@ -535,7 +535,7 @@ export class GameBase {
     this.warmArts();
     // #20: the landscape grows before the compile so its material is warm.
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
-    this.world.raisePlaces(await this.assets.load<GLTF>('world-places'));
+    this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village')])));
     await this.vfx.matter.load(import.meta.env.BASE_URL ?? '/');
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.
@@ -1173,6 +1173,10 @@ export class GameBase {
   }
 
   /** Terrain v2 (#18): stats, carve, ground-cover samples, facets, edits. */
+  debugScar(x: number, z: number): number {
+    return this.world.scarDepth(x, z);
+  }
+
   debugTerrain(): ReturnType<World['terrainDebug']> {
     return this.world.terrainDebug();
   }

@@ -294,6 +294,8 @@ interface Prop {
   hitTilt: number;
   hitWobble: number;
   alive: boolean;
+  /** A house from Blender: its own triangles block the way. */
+  shell?: { points: Float32Array; index: Uint32Array };
   /** World-space collision hulls (#5); empty for trees (trunk cylinder instead). */
   solids: Float32Array[];
   colliders: Rapier.Collider[];
@@ -1258,6 +1260,42 @@ export class Destruction {
     }
   }
 
+  /**
+   * The healing world: what stands wears its Blender model (houses.py), a mesh
+   * that never has to come apart. `find` gives the model of a kind and variant.
+   */
+  clothe(find: (kind: string, variant: number) => { solid: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; chimneys: number[]; lamps: number[] } | null, made: THREE.Material, glow: THREE.Material): number {
+    let n = 0;
+    for (const prop of this.props) {
+      if (!this.stands(prop) || prop.shell) continue;
+      const model = find(prop.kind, prop.variant);
+      if (!model) continue;
+      const { mesh } = prop;
+      const own = (g: THREE.BufferGeometry): THREE.BufferGeometry => (prop.scale === 1 ? g : g.clone().scale(prop.scale, prop.scale, prop.scale));
+      mesh.geometry.dispose();
+      mesh.geometry = own(model.solid);
+      mesh.material = made;
+      if (model.glow) {
+        const lit = new THREE.Mesh(own(model.glow), glow);
+        lit.name = `${mesh.name}-glow`;
+        mesh.add(lit);
+      }
+      // Blender's z is up and its −y is our front.
+      const marks: Array<[string, number, number, number]> = [];
+      for (const [kind, list] of [['chimney', model.chimneys], ['window', model.lamps]] as const) for (let i = 0; i + 2 < list.length; i += 3) marks.push([kind, list[i] * prop.scale, list[i + 2] * prop.scale, -list[i + 1] * prop.scale]);
+      mesh.geometry.userData = { marks };
+      mesh.updateMatrix();
+      const src = mesh.geometry.getAttribute('position');
+      const points = new Float32Array(src.count * 3);
+      const v = new THREE.Vector3();
+      for (let i = 0; i < src.count; i++) v.fromBufferAttribute(src, i).applyMatrix4(mesh.matrix).toArray(points, i * 3);
+      prop.shell = { points, index: Uint32Array.from(mesh.geometry.index!.array) };
+      this.addColliders(prop);
+      n++;
+    }
+    return n;
+  }
+
   /** The windmill's sails come loose as one tumbling piece when it breaks. */
   private dropRotor(prop: Prop): void {
     const rotor = prop.rotor;
@@ -1484,6 +1522,11 @@ export class Destruction {
     if (prop.kind === 'tree') {
       const gy = this.terrain.heightAt(prop.x, prop.z);
       prop.colliders.push(this.physics.addCylinder(prop.x, gy - 0.3, prop.z, 0.36 * (prop.radius / 0.95), prop.height * 0.55 + 0.3, LAYER.PROP));
+      return;
+    }
+    if (prop.shell) {
+      const collider = this.physics.addTrimesh(prop.shell.points, prop.shell.index, LAYER.PROP);
+      if (collider) prop.colliders.push(collider);
       return;
     }
     for (const points of prop.solids) {

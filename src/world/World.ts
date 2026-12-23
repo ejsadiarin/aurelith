@@ -35,7 +35,7 @@ import { Veil } from './Veil';
 import { installAnimeLight } from './anime/light';
 import { mood } from './anime/moods';
 import { landAt } from './anime/ground';
-import { PLACE_SITES, Places } from './anime/Places';
+import { PLACE_SITES, Places, unpack } from './anime/Places';
 import { Ambience } from './anime/Ambience';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { NatureKit } from './scatter/NatureKit';
@@ -517,7 +517,7 @@ export class World {
   }
 
   /** The set-pieces of #128; without their pack the land simply stands without them. */
-  raisePlaces(gltf: GLTF | null): void {
+  raisePlaces(gltf: GLTF | null, village: GLTF | null = null): void {
     if (!gltf || this.places) return;
     const physics = this.valleyPhysics;
     const from = new THREE.Vector3();
@@ -536,6 +536,14 @@ export class World {
     this.valleyGroups.push(places.group);
     places.group.visible = this.zoneId === 'valley';
     this.scatterField?.dress(places);
+    if (village) {
+      const models = unpack(village);
+      const list = (v: unknown): number[] => (Array.isArray(v) || ArrayBuffer.isView(v) ? Array.from(v as ArrayLike<number>) : []);
+      this.destruction.clothe((kind, variant) => {
+        const m = models.get(`${kind}-${variant}`) ?? models.get(`${kind}-0`);
+        return m ? { solid: m.geometry, glow: models.get(`${kind}-${variant}-glow`)?.geometry ?? models.get(`${kind}-0-glow`)?.geometry ?? null, chimneys: list(m.extras.chimneys), lamps: list(m.extras.lamps) } : null;
+      }, places.made, places.glow);
+    }
     places.smoke(this.destruction.marks('chimney'));
     for (const w of this.destruction.marks('window')) mood.lamps.push({ x: w.x, y: w.y, z: w.z, reach: 4.6, color: new THREE.Color(0xffa648), power: 1.0 });
   }

@@ -41,7 +41,7 @@ export interface PlacesHost {
   wind: { uTime: { value: number } };
 }
 
-interface Piece {
+export interface Piece {
   geometry: THREE.BufferGeometry;
   extras: Record<string, unknown>;
 }
@@ -52,7 +52,7 @@ const _up = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3();
 
 /** Every named mesh of the pack, its node transform baked in. */
-function unpack(gltf: GLTF): Map<string, Piece> {
+export function unpack(gltf: GLTF): Map<string, Piece> {
   const out = new Map<string, Piece>();
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => {
@@ -84,9 +84,9 @@ export class Places {
   readonly isleTrees: Array<[number, number, number, number]> = [];
   private far: FarRanges | null = null;
   private readonly pieces: Map<string, Piece>;
-  private readonly made: THREE.MeshStandardMaterial;
+  readonly made: THREE.MeshStandardMaterial;
   private readonly cliff: THREE.MeshStandardMaterial;
-  private readonly glow: THREE.MeshBasicMaterial;
+  readonly glow: THREE.MeshBasicMaterial;
   private readonly crystal: THREE.MeshStandardMaterial;
   private readonly fallUniforms: Record<string, THREE.IUniform>;
   /** What of it is drawn over the frame (falls, smoke): shown with the valley. */

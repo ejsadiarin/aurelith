@@ -73,7 +73,7 @@ async function main(): Promise<void> {
     // frame at a time (wall time per rendered step; SwiftShader-safe). Its impact
     // frame used to link the ring material's two passes, which warm-up had
     // compiled for the valley's lights: ~180 ms on WSLg.
-    await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1');
+    await openGame(page, url, 'play=1&training=1&lasting=1&seed=5&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
     await page.mouse.move(640, 60);
     await debug(page, '__a.voxels.ready()');
@@ -115,7 +115,7 @@ async function main(): Promise<void> {
     if (COLD_ONLY) return;
 
     /* ---- Training Grounds: the acceptance cut ---------------------------------- */
-    await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1');
+    await openGame(page, url, 'play=1&training=1&lasting=1&seed=5&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
     await page.waitForTimeout(5000); // let the zone title fade
     const path = [
