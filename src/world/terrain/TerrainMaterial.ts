@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { PAL, SUN_DIR } from '../palette';
+import { PAL } from '../palette';
+import { mood } from '../anime/moods';
 import { LAYER_COUNT, createProceduralLayers, type WorldField } from './TerrainTextures';
 import { GROUND_COLOR, GROUND_PARS, GROUND_ROUGHNESS, groundUniforms } from './GroundStates';
 
@@ -116,7 +117,7 @@ export class TerrainMaterial {
       uPaint: { value: fields.paint.texture },
       uPaintT: { value: fields.paint.transform },
       uRing: { value: new THREE.Vector3(options.ringHalf || 1, options.ringHalf > 0 ? 1 : 0, options.rockHeight) },
-      uSunDir: { value: new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize() },
+      uSunDir: { value: mood.sunDir },
     };
     for (const [name, hex] of Object.entries(PALETTE)) this.uniforms[name] = { value: lin(hex) };
 

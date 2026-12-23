@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { SUN_DIR } from './palette';
 import { mulberry32 } from './noise';
 
 /**
@@ -52,8 +51,8 @@ export function withLeaves<T extends THREE.MeshStandardMaterial>(material: T): T
   if (typeof document !== 'undefined') foliageUniforms.uLeafTex.value ??= sprayTexture();
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
-  const sun = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
-  const f = (v: number): string => v.toFixed(4);
+  // Sun behind a crown shines through its leaves (anime/light.ts).
+  material.defines = { ...material.defines, ANIME_THROUGH: 'leafK * 0.9', ANIME_EDGE: 'vec2(0.02, 0.5)' };
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, foliageUniforms);
@@ -107,13 +106,6 @@ varying float vLeafSeed;`)
   }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (leafK > 0.5) normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  if (leafK > 0.5) {
-    // Sun through thin leaves at the rim of the crown.
-    vec3 leafEye = normalize(vViewPosition) * mat3(viewMatrix);
-    float glow = pow(clamp(dot(-leafEye, vec3(${f(sun.x)}, ${f(sun.y)}, ${f(sun.z)})) * 0.5 + 0.5, 0.0, 1.0), 3.0);
-    totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.92, 0.55) * glow * 0.55;
-  }`)
       // Mixed geometry (scatter) must not darken trunks and rocks.
       .replace('LEAF_CORE', /attribute vec4 aPaint/.test(shader.vertexShader) ? 'mix(vec3(1.0), vec3(0.42, 0.46, 0.5), vFoliage)' : 'vec3(1.0)');
   };

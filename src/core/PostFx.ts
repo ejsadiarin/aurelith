@@ -4,8 +4,8 @@
  *   RenderPass (HalfFloat, MSAA ×4 when chosen)
  *   → N8AO (soft, warm screen-space AO; Settings → Ambient occlusion)
  *   → matter (#78): lit volumes, ice and water over the frame, only while some is alive
- *   → one merged EffectPass: mipmap bloom · god rays · tone mapping (ACES)
- *     · golden-hour LUT grade · vignette · dither
+ *   → one merged EffectPass: mipmap bloom · god rays · tone mapping (neutral)
+ *     · anime LUT grade · vignette · dither
  *   → shock-wave distortion (#16), enabled only while a ripple plays
  *   → SMAA (Settings → Anti-aliasing; off with MSAA, never both)
  *   → impact frames (#6), enabled only while one is playing
@@ -33,47 +33,33 @@ import {
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { ImpactEffect, type ImpactMode, type ImpactOptions } from './ImpactEffect';
-import { PAL, SUN_DIR } from '../world/palette';
+import { PAL } from '../world/palette';
+import { mood } from '../world/anime/moods';
 import { MatterPass } from '../visuals/vfx/matter/MatterPass';
 
 export type AntiAliasMode = 'off' | 'smaa' | 'msaa';
-export type ToneMapping = 'agx' | 'aces';
+export type ToneMapping = 'agx' | 'aces' | 'neutral';
 
 /** How far out the god-ray sun source sits (inside the 900 m far plane). */
 const SUN_DISTANCE = 620;
 
 /**
- * A warm golden-hour grade, built in code (ART_BIBLE: "golden hour, forever"):
- * shadows lean lavender, highlights lean honey, a gentle S-curve and a touch
- * of saturation. Applied in sRGB after tone mapping.
+ * The anime grade (assets-src/blender/world/post.py): a gentle S-curve and a
+ * little more colour. The moods bring the warmth and the cold themselves.
+ * Applied in sRGB after tone mapping.
  */
-export function goldenHourLut(size = 32): LookupTexture {
+export function animeLut(size = 32): LookupTexture {
   const lut = LookupTexture.createNeutral(size);
   const data = lut.image.data as unknown as ArrayLike<number> & { [i: number]: number };
   const scale = data instanceof Uint8Array ? 255 : 1;
   for (let i = 0; i < size * size * size; i++) {
     const o = i * 4;
-    let r = data[o] / scale;
-    let g = data[o + 1] / scale;
-    let b = data[o + 2] / scale;
-    const lum = r * 0.2126 + g * 0.7152 + b * 0.0722;
-    const shadow = (1 - lum) * (1 - lum) * 0.07;
-    const high = lum * lum * 0.06;
-    r += (0.56 - r) * shadow + (1.0 - r) * high;
-    g += (0.5 - g) * shadow + (0.86 - g) * high;
-    b += (0.66 - b) * shadow + (0.6 - b) * high;
-    // A touch of saturation and a soft S-curve.
-    const l2 = r * 0.2126 + g * 0.7152 + b * 0.0722;
-    r = l2 + (r - l2) * 1.07;
-    g = l2 + (g - l2) * 1.07;
-    b = l2 + (b - l2) * 1.07;
-    const s = (v: number): number => {
-      const c = Math.min(1, Math.max(0, v));
-      return c + (c * c * (3 - 2 * c) - c) * 0.14;
-    };
-    data[o] = s(r) * scale;
-    data[o + 1] = s(g) * scale;
-    data[o + 2] = s(b) * scale;
+    const c = [0, 1, 2].map((k) => {
+      const v = data[o + k] / scale;
+      return v + (v * v * (3 - 2 * v) - v) * 0.22;
+    });
+    const g = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+    for (let k = 0; k < 3; k++) data[o + k] = Math.min(1, Math.max(0, g + (c[k] - g) * 1.09)) * scale;
   }
   lut.needsUpdate = true;
   return lut;
@@ -136,7 +122,7 @@ export class PostFx {
   private readonly shockAt = new THREE.Vector3();
   private shockLast = 0;
   private readonly sun: THREE.Mesh;
-  private readonly sunDir = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
+  private readonly sunDir = mood.sunDir;
   private aaMode: AntiAliasMode = 'smaa';
   private bloomOn = true;
   private raysOn = true;
@@ -159,9 +145,9 @@ export class PostFx {
     this.ao = new N8AOPostPass(scene, camera, width, height);
     this.ao.configuration.aoRadius = 2.2;
     this.ao.configuration.distanceFalloff = 1.0;
-    this.ao.configuration.intensity = 2.1;
-    // Warm, violet-brown occlusion rather than black (ART_BIBLE shadows are full of air).
-    this.ao.configuration.color = new THREE.Color(0x3a2732);
+    this.ao.configuration.intensity = 1.5;
+    // Occlusion is a colour too: blue-violet, never black.
+    this.ao.configuration.color = new THREE.Color(0x4a4a86);
     this.ao.configuration.halfRes = true;
     this.ao.configuration.gammaCorrection = false;
     this.ao.setQualityMode('Low');
@@ -196,10 +182,9 @@ export class PostFx {
       blur: true,
       resolutionScale: 0.4,
     });
-    // ACES over AgX: AgX desaturates the meadow greens and the sky; ACES keeps
-    // the ART_BIBLE's saturated golden hour (A/B shots in docs/shots/19).
-    this.toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-    this.lut = new LUT3DEffect(goldenHourLut(), { tetrahedralInterpolation: false });
+    // Neutral: colours stay as painted up to the shoulder; only what is brighter than white rolls off.
+    this.toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
+    this.lut = new LUT3DEffect(animeLut(), { tetrahedralInterpolation: false });
     this.vignette = new VignetteEffect({ offset: 0.32, darkness: 0.36 });
     this.mainPass = new EffectPass(camera, this.bloom, this.godRays, this.toneMapping, this.lut, this.vignette);
     this.mainPass.dithering = true;
@@ -331,7 +316,7 @@ export class PostFx {
 
   /** Tone-mapping operator (ACES by default; AgX for comparison). */
   setToneMapping(mode: ToneMapping): void {
-    this.toneMapping.mode = mode === 'aces' ? ToneMappingMode.ACES_FILMIC : ToneMappingMode.AGX;
+    this.toneMapping.mode = mode === 'aces' ? ToneMappingMode.ACES_FILMIC : mode === 'agx' ? ToneMappingMode.AGX : ToneMappingMode.NEUTRAL;
   }
 
   /** Settings → Impact frames (#9). */
@@ -348,7 +333,7 @@ export class PostFx {
       smaa: this.smaaPass.enabled,
       msaaSamples: this.composer.multisampling,
       impactPass: this.impact.allowed,
-      toneMapping: this.toneMapping.mode === ToneMappingMode.AGX ? 'agx' : 'aces',
+      toneMapping: this.toneMapping.mode === ToneMappingMode.AGX ? 'agx' : this.toneMapping.mode === ToneMappingMode.NEUTRAL ? 'neutral' : 'aces',
     };
   }
 

@@ -1,6 +1,6 @@
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
-import { FOG_COLOR, PAL, SUN_DIR } from './palette';
+import { FOG_COLOR, PAL } from './palette';
 import {
   CROWN_POS,
   SHRINE_POS,
@@ -28,7 +28,8 @@ import { takeSolids } from './geometry';
 import { GroundSnap } from './GroundSnap';
 import { applyZoneBounds } from './bounds';
 import { Veil } from './Veil';
-import { installHeightFog } from './HeightFog';
+import { installAnimeLight } from './anime/light';
+import { mood } from './anime/moods';
 import { NatureKit } from './scatter/NatureKit';
 import { BladeGrass, springStep, type Spring } from './BladeGrass';
 import { smoothstep } from './noise';
@@ -90,6 +91,7 @@ const SHADOW_TIERS = {
   ultra: { size: 4096, radius: 96, softness: 2.6 },
 } as const;
 const ENVIRONMENT_INTENSITY = 0.5;
+const SUN_INTENSITY = 3.0;
 /** #51: Dawnbringer's gather pulls the blade grass in from this far (m). */
 const GATHER_PULL_RADIUS = 12;
 const SHADOW_MAP_SIZE = 2048;
@@ -147,6 +149,7 @@ export class World {
   bellsRung = 0;
 
   private readonly sun: THREE.DirectionalLight;
+  private readonly hemi: THREE.HemisphereLight;
   /** #25 Dawnbringer: the valley gives up its light (0..1) and the grass bends to the hero. */
   private gloom = 0;
   private gather = 0;
@@ -154,11 +157,12 @@ export class World {
   private readonly grassPull: Spring = { x: 0, v: 0 };
   private readonly sceneRef: THREE.Scene;
   private readonly sunTarget = new THREE.Object3D();
-  private readonly sunDir = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
+  private readonly sunDir = mood.sunDir;
   private readonly sunRight = new THREE.Vector3();
   private readonly sunUp = new THREE.Vector3();
   private readonly worldUp = new THREE.Vector3(0, 1, 0);
   private readonly shadowFocus = new THREE.Vector3();
+  private readonly moodAt = new THREE.Vector3(1e6, 0, 0);
   private shadowTexel = (SHADOW_RADIUS * 2) / SHADOW_MAP_SIZE;
   private readonly fog: THREE.FogExp2;
 
@@ -169,7 +173,9 @@ export class World {
 
     // The game level's atmosphere. Tone mapping and postprocessing belong to
     // the Game, so this class only establishes fog and shadow quality.
-    installHeightFog();
+    installAnimeLight();
+    mood.update(0, 0, START_POS.x, 0, START_POS.z, 'valley', true);
+    // Only switches the haze on; its colour and depth come from the mood.
     scene.fog = new THREE.FogExp2(FOG_COLOR, 0.00205);
     this.baseFogDensity = 0.00205;
     this.fog = scene.fog;
@@ -178,7 +184,8 @@ export class World {
     renderer.shadowMap.type = THREE.PCFShadowMap;
 
     /* Lighting ------------------------------------------------------ */
-    this.sun = new THREE.DirectionalLight(0xffd8a8, 3.0);
+    // What the characters and effects are lit by; the world's own light is `anime/light.ts`.
+    this.sun = new THREE.DirectionalLight(0xffd8a8, SUN_INTENSITY);
     this.sun.position.set(-60, 32, 44);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
@@ -197,8 +204,8 @@ export class World {
 
     // #19: the sky's image-based light carries most of the ambient now, so
     // the flat hemisphere and ambient terms are much lower than before (1.02 / 0.28).
-    const hemi = new THREE.HemisphereLight(0xffd7a6, 0x245c63, 0.5);
-    this.group.add(hemi);
+    this.hemi = new THREE.HemisphereLight(0xffd7a6, 0x245c63, 0.5);
+    this.group.add(this.hemi);
 
     const ambient = new THREE.AmbientLight(0x9396c6, 0.08);
     this.group.add(ambient);
@@ -454,6 +461,7 @@ export class World {
    */
   async growScatter(base: string): Promise<void> {
     if (this.scatterField) return;
+    void this.sky.loadPictures(base);
     const kit = await NatureKit.load(base);
     const t0 = performance.now();
     const placements = scatter(WORLD_SEED, this.scatterSampler());
@@ -499,7 +507,8 @@ export class World {
     if (Math.abs(g - this.gloom) < 1e-3 && Math.abs(gather - this.gather) < 1e-3) return;
     this.gloom = g;
     this.gather = THREE.MathUtils.clamp(gather, 0, 1);
-    this.sun.intensity = 3.0 * (1 - 0.62 * g);
+    mood.gloom = g;
+    this.sun.intensity = SUN_INTENSITY * (1 - 0.62 * g);
     this.sceneRef.environmentIntensity = ENVIRONMENT_INTENSITY * (1 - 0.55 * g);
   }
 
@@ -1111,6 +1120,12 @@ export class World {
   }
 
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
+    mood.update(dt, elapsed, focus.x, focus.y, focus.z, this.zoneId, focus.distanceToSquared(this.moodAt) > 900);
+    this.moodAt.copy(focus);
+    // Characters and effects take the mood's light, kept bright enough to read.
+    this.sun.color.copy(mood.sun);
+    this.hemi.color.copy(mood.shade);
+    this.hemi.groundColor.copy(mood.shade).multiplyScalar(0.55);
     this.sky.update(elapsed, focus);
     if (this.arena && this.zoneId === 'training') {
       this.arena.update(dt, elapsed, focus, this.viewCamera ?? undefined);
@@ -1203,6 +1218,7 @@ export class World {
   /** Settings → View distance (#9): fog density scales inversely. */
   setViewDistance(scale: number): void {
     this.fog.density = this.baseFogDensity / Math.max(0.3, scale);
+    mood.viewScale = scale;
   }
 
   /** Settings → Vegetation density (#9). */
