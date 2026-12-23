@@ -9,6 +9,7 @@
 import { BLADES } from '../combat/blades';
 import { FAMILIES } from '../combat/families';
 import { STONE } from '../combat/stone';
+import { FROST } from '../combat/frost';
 import { TIDE } from '../combat/waters';
 import type { SpellId } from './types';
 
@@ -70,6 +71,8 @@ export const SKILL_RANGE = {
   boulder: { short: 26, charged: 26 },
   waterprison: { short: 20, charged: 20 },
   rainfall: { short: 22, charged: 22 },
+  icespears: { short: 30, charged: 30 },
+  glacier: { short: 18, charged: 18 },
 } as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
 
 /** The range sentence appended to an art's description. */
@@ -195,6 +198,8 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   riptide: { shape: { kind: 'line', length: TIDE.riptide.length, halfWidth: 3.6, fixed: true }, color: 0x5fd2ff },
   waterprison: { shape: { kind: 'circle', radius: TIDE.prison.radius, range: SKILL_RANGE.waterprison.short }, color: 0x5fd2ff },
   rainfall: { shape: { kind: 'circle', radius: TIDE.rainfall.radius, range: SKILL_RANGE.rainfall.short }, color: 0x5fd2ff },
+  icespears: { shape: { kind: 'arrow', min: 4, max: SKILL_RANGE.icespears.short, halfWidth: 0.4 }, color: 0xa9dcff },
+  glacier: { shape: { kind: 'wall', width: FROST.glacier.width, min: 3.4, range: SKILL_RANGE.glacier.short, halfWidth: 0.75 }, color: 0xa9dcff },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {
@@ -381,8 +386,8 @@ export const WALL_WIDTH_MAX = 16;
  * Bastion's wall for an aimed point, or along a line dragged from (ax, az) to
  * (bx, bz). The preview and the cast both read this.
  */
-export function wallPlan(heroX: number, heroZ: number, pointX: number, pointZ: number, line: { ax: number; az: number; bx: number; bz: number } | null, out: WallPlan): WallPlan {
-  const shape = AIM_SHAPES.bastion.shape as Extract<AimShape, { kind: 'wall' }>;
+export function wallPlan(heroX: number, heroZ: number, pointX: number, pointZ: number, line: { ax: number; az: number; bx: number; bz: number } | null, out: WallPlan, spell: 'bastion' | 'glacier' = 'bastion'): WallPlan {
+  const shape = AIM_SHAPES[spell].shape as Extract<AimShape, { kind: 'wall' }>;
   if (line) {
     const lx = line.bx - line.ax;
     const lz = line.bz - line.az;

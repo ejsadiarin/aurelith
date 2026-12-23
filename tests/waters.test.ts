@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SurfaceField } from '../src/combat/elements/SurfaceField';
+import { FROST, glacierSpecs, iceShardDamage, spearSeat } from '../src/combat/frost';
+import { COVER, CoverField } from '../src/combat/elements/CoverField';
 import { attackOf } from '../src/combat/elements/table';
 import { TIDE, laneAt, lanePoint, laneRuns, prisonAnswer, prisonDamage, running, tideWave } from '../src/combat/waters';
 
@@ -88,5 +90,50 @@ describe('pools (#101)', () => {
       expect(attackOf(art)?.ground).toBe(1);
     }
     expect(attackOf('rainfall')?.potency).toBe(0);
+  });
+});
+
+describe('Glacier (#101)', () => {
+  it('stands side by side across the aim, level on top', () => {
+    const specs = glacierSpecs(0, 10, 0, 1);
+    expect(specs).toHaveLength(FROST.glacier.segments);
+    expect(new Set(specs.map((s) => s.height)).size).toBe(1);
+    for (let i = 1; i < specs.length; i++) expect(Math.hypot(specs[i].x - specs[i - 1].x, specs[i].z - specs[i - 1].z)).toBeLessThan(specs[i].halfWidth + specs[i - 1].halfWidth);
+    expect(glacierSpecs(0, 0, 0, 1, 16).length).toBeLessThanOrEqual(COVER.maxSegments);
+  });
+
+  it('remembers what broke it: fire melts, stone bursts', () => {
+    const cover = new CoverField();
+    const c = cover.raise('ice', glacierSpecs(0, 10, 0, 1), 0, 'dawn', () => 0, { look: 'glacier', hp: FROST.glacier.hp })!;
+    cover.update(1);
+    const by: string[] = [];
+    cover.onBreak = (w) => by.push(w.by);
+    expect(cover.strike(c, c.segments[2], 5, 'solar', 0, 0)).toBeGreaterThan(0);
+    expect(cover.strike(c, c.segments[3], 2, 'stone', 0, 0)).toBe(0);
+    cover.strike(c, c.segments[3], 6, 'stone', 0, 0);
+    expect(by).toEqual(['solar', 'stone']);
+    expect(iceShardDamage(0)).toBe(0);
+    expect(iceShardDamage(9)).toBe(FROST.glacier.most);
+  });
+
+  it('its foot is ice though the ground was dry; fire there is left burning', () => {
+    const f = dry();
+    f.paint('solar', 6, 0, 2, 1, by);
+    f.glaze(0, 0, 2, by);
+    f.glaze(6, 0, 2, by);
+    expect(f.contact(0, 0).kind).toBe('ice');
+    expect(f.contact(6, 0).kind).toBe('burning');
+  });
+});
+
+describe('Ice Spears (#101)', () => {
+  it('hang in a fan over the shoulders, the middle one highest', () => {
+    const at = Array.from({ length: FROST.icespears.count }, (_, i) => {
+      const s = { right: 0, up: 0, back: 0 };
+      spearSeat(i, s);
+      return s;
+    });
+    expect(at[0].right).toBeCloseTo(-at[4].right, 6);
+    expect(Math.max(...at.map((s) => s.up))).toBe(at[2].up);
   });
 });

@@ -165,10 +165,78 @@ export function buildIceSpike(): THREE.BufferGeometry {
   return b.build();
 }
 
+/**
+ * #101 a block of Glacier: clear slabs frozen side by side, broken off level on
+ * top. `bary` marks its real edges for the ice shader (`matter/Crystals.ts`).
+ */
+export function buildGlacierBlock(): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const core = new THREE.Color(0xeaf8ff);
+  const painter = (c: THREE.Color, _n: THREE.Vector3, centre: THREE.Vector3): void => {
+    c.lerp(core, Math.min(1, Math.max(0, centre.y)) * 0.5);
+  };
+  const slabs = [
+    { x: -0.33, w: 0.4, top: 0.985, d: 0.84, z: 0.02, seed: 3 },
+    { x: 0.02, w: 0.42, top: 1, d: 1, z: -0.02, seed: 6 },
+    { x: 0.35, w: 0.38, top: 0.975, d: 0.86, z: 0.04, seed: 9 },
+  ];
+  for (const s of slabs) {
+    const box = new THREE.BoxGeometry(s.w, s.top + 0.06, s.d, 1, 3, 1);
+    const p = box.getAttribute('position') as THREE.BufferAttribute;
+    const half = (s.top + 0.06) / 2;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const y = p.getY(i);
+      const z = p.getZ(i);
+      const u = (y + half) / (half * 2);
+      const h = (k: number): number => hash3(Math.sign(x), Math.round(u * 3), Math.sign(z), s.seed * 10 + k) - 0.5;
+      // Wide at the foot; only the top stays level.
+      const flare = 1.1 - 0.16 * u;
+      p.setXYZ(i, x * flare + h(1) * 0.07, y + (u > 0.99 || u < 0.01 ? 0 : h(2) * 0.14), z * flare + h(3) * 0.14);
+    }
+    b.add(box, 0x9fdcf2, { matrix: trs(s.x, half - 0.06, s.z), variation: 0.12, painter });
+  }
+  // Points leaning off its faces.
+  for (const [x, z, h, lean] of [[-0.2, 0.5, 0.62, 0.34], [0.24, 0.52, 0.44, 0.42], [0.1, -0.52, 0.56, -0.36], [-0.3, -0.5, 0.4, -0.44]] as const) {
+    b.add(new THREE.ConeGeometry(0.1, h, 5, 1), 0x9fdcf2, { matrix: trs(x, h * 0.42, z, x * 9, lean, 0), variation: 0.12, painter });
+  }
+  return withEdges(b.build());
+}
+
+/** Barycentrics whose inner diagonals are pushed out, so only edges between two planes light up. */
+function withEdges(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  const n = g.getAttribute('normal') as THREE.BufferAttribute;
+  const bary = new Float32Array(p.count * 3);
+  const flat = new Map<string, number[]>();
+  const corner = (i: number): string => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+  const edge = (i: number, j: number): string => [corner(i), corner(j)].sort().join('|');
+  for (let t = 0; t < p.count; t += 3) for (let k = 0; k < 3; k++) {
+    const key = edge(t + ((k + 1) % 3), t + ((k + 2) % 3));
+    const at = flat.get(key);
+    if (at) at.push(t);
+    else flat.set(key, [t]);
+  }
+  for (let t = 0; t < p.count; t += 3) for (let k = 0; k < 3; k++) {
+    // The edge opposite corner k: hidden when both its sides lie in (nearly) one plane.
+    const sides = flat.get(edge(t + ((k + 1) % 3), t + ((k + 2) % 3)))!;
+    const other = sides.find((s) => s !== t);
+    const hidden = other !== undefined && n.getX(t) * n.getX(other) + n.getY(t) * n.getY(other) + n.getZ(t) * n.getZ(other) > 0.93;
+    for (let v = 0; v < 3; v++) bary[(t + v) * 3 + k] = v === k || hidden ? 1 : 0;
+  }
+  g.setAttribute('bary', new THREE.BufferAttribute(bary, 3));
+  return g;
+}
+
 export function stoneMaterial(): THREE.Material {
   return withRockGrain(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0.01 }), { scale: 0.9, strength: 0.75, bump: 0.8 });
 }
 
 export function iceMaterial(): THREE.Material {
   return new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.16, metalness: 0.02, emissive: 0x2a6f8a, emissiveIntensity: 0.22 });
+}
+
+/** Glacier's blocks are drawn by the matter kit; the world's own mesh only throws their shadow. */
+export function shadowOnly(): THREE.Material {
+  return new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 }

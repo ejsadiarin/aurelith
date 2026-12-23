@@ -769,6 +769,41 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'boom', gain: 0.25, rate: 0.5 }], synth: [{ k: 'whoosh', f0: 3400, f1: 4600, dur: 6.4, peak: 0.055, q: 0.3, at: 0.6 }, { k: 'crunch', f0: 7600, f1: 6200, dur: 6.2, peak: 0.02, at: 0.7 }] },
     priority: 3,
   },
+  // #101 the Frost set: glass and creaking weight.
+  icespears: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 700, f1: 1900, dur: 0.4, peak: 0.07, q: 0.8 }] },
+    impact: { samples: [{ family: 'glass', gain: 0.35, rate: 1.4 }, { family: 'punch', gain: 0.45, rate: 1.1 }] },
+    priority: 4,
+  },
+  icespears_form: {
+    release: { samples: [{ family: 'glass', gain: 0.22, rate: 2 }, { family: 'creak', gain: 0.2, rate: 2 }], synth: [{ k: 'bell', midi: 93, dur: 0.4, peak: 0.018 }] },
+    priority: 2,
+  },
+  icespears_throw: {
+    release: { synth: [{ k: 'whoosh', f0: 900, f1: 3200, dur: 0.24, peak: 0.11, q: 1 }] },
+    priority: 3,
+  },
+  icespears_stick: {
+    release: { samples: [{ family: 'stone', gain: 0.4, rate: 1.6 }, { family: 'glass', gain: 0.4, rate: 1.3 }], synth: [{ k: 'crunch', f0: 4200, f1: 900, dur: 0.14, peak: 0.07 }] },
+    priority: 3,
+  },
+  glacier: {
+    release: { samples: [{ family: 'creak', gain: 0.5, rate: 0.8 }], synth: [{ k: 'sub', f0: 46, f1: 74, dur: 0.6, peak: 0.12 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.6, rate: 0.9 }, { family: 'glass', gain: 0.4, rate: 0.9 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  glacier_rise: {
+    release: { samples: [{ family: 'stone', gain: 0.8, rate: 0.8 }, { family: 'creak', gain: 0.8, rate: 0.7, at: 0.08 }, { family: 'glass', gain: 0.5, rate: 0.8, at: 0.14 }, { family: 'stone', gain: 0.6, rate: 1.1, at: 0.28 }], synth: [{ k: 'sub', f0: 58, f1: 104, dur: 0.5, peak: 0.18 }, { k: 'crunch', f0: 3600, f1: 700, dur: 0.6, peak: 0.08 }] },
+    tail: { samples: [{ family: 'creak', gain: 0.35, rate: 1.1, at: 0.6 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  glacier_burst: {
+    release: { samples: [{ family: 'glass', gain: 1, rate: 0.7 }, { family: 'stone', gain: 0.8, rate: 1 }, { family: 'glass', gain: 0.7, rate: 1.1, at: 0.07 }, { family: 'glass', gain: 0.4, rate: 1.5, at: 0.2 }], synth: [{ k: 'sub', f0: 92, f1: 34, dur: 0.45, peak: 0.2 }, { k: 'crunch', f0: 5600, f1: 800, dur: 0.5, peak: 0.12 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
   rally: {
     release: { samples: [{ family: 'blade', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 1200, dur: 0.36, peak: 0.05, q: 0.9 }] },
     priority: 3,

@@ -346,6 +346,16 @@ export class SurfaceField implements SurfaceSampler {
     if (patch.cells === 0) this.dropPatch(patch);
   }
 
+  /** #101: ice laid straight onto the ground, water or no water (Glacier's foot). Fire there keeps burning. */
+  glaze(x: number, z: number, radius: number, by: PaintSource): void {
+    const patch = this.patchFor('ice', x, z, radius, by.team);
+    this.eachCell(x, z, radius, (ix, iz) => {
+      const i = this.slotAt(ix, iz);
+      if (i >= 0 && this.kind[i] !== BURNING) this.set(i, ICE, 1, SURFACE.ice, 0, by, patch);
+    });
+    if (patch.cells === 0) this.dropPatch(patch);
+  }
+
   /** Wind: clears steam in the disc and carries fire one ring further out. */
   private blow(x: number, z: number, radius: number, by: PaintSource): void {
     const r = this.result;

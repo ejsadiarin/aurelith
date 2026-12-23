@@ -25,7 +25,9 @@ export type ActiveAbilityId =
   | 'boulder'
   | 'riptide'
   | 'waterprison'
-  | 'rainfall';
+  | 'rainfall'
+  | 'icespears'
+  | 'glacier';
 
 /** The cast implementations an ability may call. */
 export interface AbilityRuntime {
@@ -45,6 +47,8 @@ export interface AbilityRuntime {
   castRiptide(target: THREE.Vector3): void;
   castWaterPrison(target: THREE.Vector3): void;
   castRainfall(target: THREE.Vector3): void;
+  castIceSpears(target: THREE.Vector3): void;
+  castGlacier(target: THREE.Vector3): void;
 }
 
 export interface AbilityDefinition {
@@ -119,6 +123,14 @@ const DEFINITIONS: Record<
   rainfall: {
     weight: 'medium',
     cast: (runtime, target) => runtime.castRainfall(target),
+  },
+  icespears: {
+    weight: 'medium',
+    cast: (runtime, target) => runtime.castIceSpears(target),
+  },
+  glacier: {
+    weight: 'heavy',
+    cast: (runtime, target) => runtime.castGlacier(target),
   },
 };
 

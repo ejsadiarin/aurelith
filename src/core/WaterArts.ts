@@ -1,11 +1,20 @@
 import * as THREE from 'three';
 import { TIDE, laneAt, laneRuns, laneYaw, lanePoint, prisonAnswer, prisonDamage, running, tideWave, type PrisonEnd, type TideWave } from '../combat/waters';
+import { FROST, iceShardDamage, spearSeat } from '../combat/frost';
 import { attackOf } from '../combat/elements/table';
 import { isHeavy, type ElementId } from '../combat/elements/types';
+import type { Shot } from '../combat/elements/clash';
+import type { Cover, CoverSegment } from '../combat/elements/CoverField';
+import { pathPointAt } from '../game/aimPath';
+import { wallPlan, type PathPoint, type WallPlan } from '../game/aimShapes';
 import type { Enemy, HitWeight } from '../game/Enemies';
+import type { SpellId } from '../game/types';
+import { glacierBurst, glacierMelt, glacierRise, slideDust, spearForm, spearStick, spearThrow, spearWake } from '../visuals/vfx/arts/frostArts';
+import type { HeldCrystal } from '../visuals/vfx/matter/Crystals';
 import { prisonBurst, prisonDrip, prisonFreeze, prisonGather, prisonShatter, prisonShock, rainCloud, rainMist, riptideCrash, riptideFall, riptideGather, riptideRun } from '../visuals/vfx/arts/tideArts';
 import { WAVE_COLUMNS, type DrivenWave, type WaterBall } from '../visuals/vfx/matter/Water';
 import { damp } from '../visuals/characters/ProceduralKit';
+import { COVER } from '../combat/elements/CoverField';
 import type { GameOptions } from './GameSupport';
 import { StoneArts } from './StoneArts';
 
@@ -15,7 +24,7 @@ import { StoneArts } from './StoneArts';
  * (`ElementSystem`); this layer moves the water and holds who is caught in it.
  * Numbers and rules: `combat/waters`.
  */
-export type WaterSkillId = 'riptide' | 'waterprison' | 'rainfall';
+export type WaterSkillId = 'riptide' | 'waterprison' | 'rainfall' | 'icespears' | 'glacier';
 
 interface Riptide {
   wave: TideWave;
@@ -53,13 +62,39 @@ interface Rain {
   drops: number;
 }
 
+interface Spear {
+  phase: 'seat' | 'fly' | 'stuck';
+  /** Its place in the volley. */
+  i: number;
+  t: number;
+  ice: HeldCrystal | null;
+  /** Its tip. */
+  pos: THREE.Vector3;
+  dir: THREE.Vector3;
+  end: THREE.Vector3;
+  left: number;
+  shot: Shot | null;
+  enemy: Enemy | null;
+  off: THREE.Vector3;
+}
+
+interface Volley {
+  t: number;
+  /** Seconds since the first was thrown, or −1. */
+  thrown: number;
+  spears: Spear[];
+}
+
 export interface WaterRecord {
   id: WaterSkillId;
   hits: number;
   /** Riptide: how many it carried. Water Prison: 1 when it closed on someone. */
   held: number;
-  /** Riptide: strips a wall stopped. */
+  /** Riptide: strips a wall stopped. Ice Spears: stuck in the ground or a wall. Glacier: blocks raised. */
   stopped: number;
+  /** Glacier: blocks melted, and burst into shards. */
+  melted: number;
+  burst: number;
   /** Water Prison: how it ended. */
   end: PrisonEnd | null;
 }
@@ -69,6 +104,10 @@ const _b = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 const _out = { d: 0 };
 const _at = { x: 0, z: 0 };
+const _seat = { right: 0, up: 0, back: 0 };
+const _pt: PathPoint = { x: 0, y: 0, z: 0 };
+const _plan: WallPlan = { x: 0, z: 0, dirX: 0, dirZ: 1, width: 0 };
+const SPEAR = 1.75;
 
 export class WaterArts extends StoneArts {
   private readonly riptides: Riptide[] = [];
@@ -76,15 +115,27 @@ export class WaterArts extends StoneArts {
   private readonly rains: Rain[] = [];
   /** Balls of water that are coming apart. */
   private readonly loose: WaterBall[] = [];
+  private readonly volleys: Volley[] = [];
+  private readonly burstIce = { x: 0, y: 0, z: 0, dx: 0, dz: 0, n: 0 };
+  private sliding = false;
+  private slideBeat = 0;
+  private glazeIn = 0;
   private lastWater: WaterRecord | null = null;
 
   protected override initBase(container: HTMLElement, options: GameOptions = {}): void {
     super.initBase(container, options);
+    this.vfx.matter.group.add(this.vfx.matter.crystals.adopt(this.elements.bodies.glacier));
+    this.elements.onIceBurst = (s, x, z) => this.iceBroke(s, x, z);
+    this.elements.onIceMelt = (s) => {
+      if (s.look !== 'glacier') return;
+      glacierMelt(this.vfx.matter, s.x, s.y, s.z, s.height);
+      if (this.lastWater?.id === 'glacier') this.lastWater.melted++;
+    };
     this.disposers.push(this.events.on('hit', (hit) => this.prisonStruck(hit.target, hit.source, hit.weight)));
   }
 
   private recordWater(id: WaterSkillId): WaterRecord {
-    return (this.lastWater = { id, hits: 0, held: 0, stopped: 0, end: null });
+    return (this.lastWater = { id, hits: 0, held: 0, stopped: 0, melted: 0, burst: 0, end: null });
   }
 
   private waterHit(enemy: Enemy, power: number, weight: HitWeight, id: WaterSkillId): void {
@@ -483,6 +534,270 @@ export class WaterArts extends StoneArts {
     }
   }
 
+  // ---- Ice Spears ---------------------------------------------------------------------------
+
+  protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
+    const before = this.pilgrim?.cooldowns.icespears ?? 0;
+    super.castSpell(spell);
+    if (spell === 'icespears' && before <= 0 && (this.pilgrim?.cooldowns.icespears ?? 0) > 0) this.formSpears();
+  }
+
+  /** From the press: one after another they freeze out of the air over the shoulders. */
+  private formSpears(): void {
+    this.recordWater('icespears');
+    this.volleys.push({
+      t: 0, thrown: -1,
+      spears: Array.from({ length: FROST.icespears.count }, (_, i): Spear => ({ phase: 'seat', i, t: 0, ice: null, pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), end: new THREE.Vector3(), left: 0, shot: null, enemy: null, off: new THREE.Vector3() })),
+    });
+    this.fireHint('icespears', 'Ice Spears. Soak them first, with rain or a wave, and the first spear freezes them solid.', 4800);
+  }
+
+  protected override castIceSpears(target: THREE.Vector3): void {
+    const volley = this.volleys.find((v) => v.thrown < 0);
+    if (!volley) return;
+    const path = this.shotPath ?? this.buildShot('icespears', 0, this.aimPoint ? this.shotAim(null) : target);
+    this.lastShot = { spell: 'icespears', path };
+    const e = pathPointAt(path, path.length, _pt);
+    const p = this.playerPos;
+    // Aimed at someone's feet, they go for the body.
+    for (const foe of this.enemies.all) {
+      if (!foe.alive || Math.hypot(foe.pos.x - e.x, foe.pos.z - e.z) > foe.radius + 0.7 || e.y > foe.pos.y + foe.model.height * 0.3) continue;
+      e.x = foe.pos.x;
+      e.z = foe.pos.z;
+      e.y = foe.pos.y + foe.model.height * 0.55;
+      break;
+    }
+    if (Math.hypot(e.x - p.x, e.z - p.z) > 0.3) this.playerFacing = Math.atan2(e.x - p.x, e.z - p.z);
+    const f = this.playerFacing;
+    for (const s of volley.spears) {
+      const u = s.i - (volley.spears.length - 1) / 2;
+      const k = FROST.icespears.spread;
+      s.end.set(e.x + Math.cos(f) * -u * k, e.y + (s.i % 2 ? 0.5 : -0.4) * k, e.z + Math.sin(f) * u * k);
+    }
+    volley.thrown = 0;
+    this.combatKick(2);
+  }
+
+  private updateVolleys(dt: number): void {
+    const k = FROST.icespears;
+    for (let i = this.volleys.length - 1; i >= 0; i--) {
+      const v = this.volleys[i];
+      v.t += dt;
+      if (v.thrown >= 0) v.thrown += dt;
+      else if (v.t > k.windup + 0.15 || this.mage.action.id !== 'icespears') {
+        // Stopped before the throw: they fall to pieces.
+        for (const s of v.spears) this.breakSpear(s);
+        this.volleys.splice(i, 1);
+        continue;
+      }
+      let live = 0;
+      for (const s of v.spears) if (this.runSpear(v, s, dt)) live++;
+      if (live === 0) this.volleys.splice(i, 1);
+    }
+  }
+
+  private breakSpear(s: Spear): void {
+    this.elements.end(s.shot);
+    if (!s.ice) return;
+    this.vfx.matter.crystals.letGo(s.ice, -10);
+    this.vfx.matter.crystals.shards(s.pos.x, s.pos.y, s.pos.z, 5, 2.5, 0.14);
+    s.ice = null;
+  }
+
+  /** Root of the ice so that its tip is at `pos`. */
+  private placeSpear(s: Spear, sunk: number): void {
+    if (!s.ice) return;
+    const back = SPEAR - sunk;
+    s.ice.x = s.pos.x - s.dir.x * back;
+    s.ice.y = s.pos.y - s.dir.y * back;
+    s.ice.z = s.pos.z - s.dir.z * back;
+    this.vfx.matter.crystals.point(s.ice, s.dir.x, s.dir.y, s.dir.z);
+  }
+
+  private runSpear(v: Volley, s: Spear, dt: number): boolean {
+    const k = FROST.icespears;
+    const m = this.vfx.matter;
+    if (s.phase === 'stuck') {
+      s.t += dt;
+      const e = s.enemy;
+      if (!s.ice?.active || !e) return false;
+      if (!e.alive || s.t > k.stand) {
+        this.breakSpear(s);
+        return false;
+      }
+      s.pos.copy(e.pos).add(s.off);
+      this.placeSpear(s, 0.45);
+      return true;
+    }
+    if (s.phase === 'seat') {
+      if (v.t < s.i * k.form) return true;
+      const p = this.playerPos;
+      const f = this.playerFacing;
+      spearSeat(s.i, _seat);
+      const bob = Math.sin(this.elapsed * 6 + s.i) * 0.03;
+      s.pos.set(p.x - Math.cos(f) * _seat.right - Math.sin(f) * (_seat.back - SPEAR * 0.5), p.y + _seat.up + bob, p.z + Math.sin(f) * _seat.right - Math.cos(f) * (_seat.back - SPEAR * 0.5));
+      if (v.thrown >= 0) s.dir.subVectors(s.end, s.pos).normalize();
+      else s.dir.set(Math.sin(f), 0.12, Math.cos(f)).normalize();
+      if (!s.ice) {
+        s.ice = m.crystals.hold(s.pos.x, s.pos.y, s.pos.z, SPEAR, 0.3);
+        spearForm(m, s.pos.x, s.pos.y, s.pos.z);
+        this.audio.cue('icespears_form', { at: s.pos });
+      }
+      this.placeSpear(s, 0);
+      if (v.thrown < s.i * k.gap) return true;
+      s.phase = 'fly';
+      s.left = s.pos.distanceTo(s.end) + k.past;
+      s.shot = this.elements.follow('icespears', s.pos, k.radius);
+      spearThrow(m, s.pos.x, s.pos.y, s.pos.z, s.dir.x, s.dir.y, s.dir.z);
+      this.audio.cue('icespears_throw', { at: s.pos });
+      return true;
+    }
+    return this.flySpear(s, dt);
+  }
+
+  /** One step of the flight; false when the ice is left to melt where it is. */
+  private flySpear(s: Spear, dt: number): boolean {
+    const k = FROST.icespears;
+    const m = this.vfx.matter;
+    // Short steps, so nothing thin is flown through.
+    let way = Math.min(k.speed * dt, s.left);
+    s.left -= way;
+    while (way > 0) {
+      const d = Math.min(way, 0.4);
+      way -= d;
+      _b.copy(s.pos).addScaledVector(s.dir, d);
+      if (!this.elements.carry(s.shot, _b)) {
+        // A wall holds it, or something met it in the air.
+        if (s.shot?.stopped === 'clash') this.breakSpear(s);
+        else this.stickSpear(s, 0.3, false);
+        return false;
+      }
+      s.pos.copy(_b);
+      for (const e of this.enemies.all) {
+        if (!e.alive || Math.hypot(e.pos.x - s.pos.x, e.pos.z - s.pos.z) > e.radius + k.radius) continue;
+        const y = s.pos.y - e.pos.y;
+        if (y < -0.2 || y > e.model.height + 0.25) continue;
+        this.elements.end(s.shot);
+        this.waterHit(e, k.damage, 'light', 'icespears');
+        if (e.alive) this.enemies.react(e, _dir.set(s.dir.x, 0, s.dir.z), 0.12, 0, 0.12);
+        spearStick(m, s.pos.x, s.pos.y, s.pos.z, s.dir.x, s.dir.z, false);
+        this.audio.cue('icespears_stick', { at: s.pos });
+        s.phase = 'stuck';
+        s.t = 0;
+        s.enemy = e;
+        s.off.copy(s.pos).sub(e.pos);
+        this.placeSpear(s, 0.45);
+        return true;
+      }
+      if (s.pos.y <= this.ground(s.pos.x, s.pos.z)) {
+        this.stickSpear(s, 0.35, true);
+        return false;
+      }
+    }
+    if (s.left <= 0) {
+      this.breakSpear(s);
+      return false;
+    }
+    this.placeSpear(s, 0);
+    spearWake(m, s.pos.x, s.pos.y, s.pos.z, s.dir.x, s.dir.y, s.dir.z);
+    return true;
+  }
+
+  private stickSpear(s: Spear, sunk: number, ground: boolean): void {
+    this.elements.end(s.shot);
+    // It drives in and stands up out of the ground, however flat it came.
+    if (ground && s.dir.y > -0.62) {
+      s.dir.y = -0.62 - s.i * 0.05;
+      s.dir.normalize();
+    }
+    this.placeSpear(s, sunk);
+    if (s.ice) this.vfx.matter.crystals.letGo(s.ice, FROST.icespears.stand);
+    spearStick(this.vfx.matter, s.pos.x, s.pos.y, s.pos.z, s.dir.x, s.dir.z, ground);
+    this.audio.cue('icespears_stick', { at: s.pos });
+    if (ground) this.elements.mark('icespears', s.pos, 1.2);
+    if (this.lastWater?.id === 'icespears') this.lastWater.stopped++;
+  }
+
+  // ---- Glacier ------------------------------------------------------------------------------
+
+  protected override castGlacier(target: THREE.Vector3): void {
+    const p = this.playerPos;
+    if (Math.hypot(target.x - p.x, target.z - p.z) < 0.1) target = _a.set(p.x + Math.sin(this.playerFacing) * 6, 0, p.z + Math.cos(this.playerFacing) * 6);
+    const { x, z, dirX, dirZ, width } = wallPlan(p.x, p.z, target.x, target.z, this.wallLine, _plan, 'glacier');
+    const last = this.recordWater('glacier');
+    const cover = this.elements.raiseGlacier(x, z, dirX, dirZ, width);
+    if (!cover) {
+      this.showPlayerStatus('NO ROOM');
+      return;
+    }
+    last.stopped = cover.used;
+    for (let i = 0; i < cover.used; i++) {
+      const s = cover.segments[i];
+      glacierRise(this.vfx.matter, s.x, s.z, s.yaw, s.halfWidth, s.halfThick, this.ground, i * 1.6 * COVER.ripple);
+    }
+    this.audio.cue('glacier_rise', { at: _a.set(x, cover.y, z) });
+    this.shake(0.32, 0.5);
+    this.combatKick(2.8);
+    this.fireHint('glacier', 'Glacier. Run along its foot, or jump up and run on top: you slide. Fire melts it, stone bursts it.', 5200);
+  }
+
+  /** Stone broke a block: what goes in the same blow is one volley of shards. */
+  private iceBroke(s: CoverSegment, fromX: number, fromZ: number): void {
+    const b = this.burstIce;
+    b.x += s.x;
+    b.y += s.y;
+    b.z += s.z;
+    const l = Math.hypot(s.x - fromX, s.z - fromZ) || 1;
+    b.dx += (s.x - fromX) / l;
+    b.dz += (s.z - fromZ) / l;
+    b.n++;
+  }
+
+  private updateIce(dt: number): void {
+    const g = FROST.glacier;
+    const b = this.burstIce;
+    if (b.n > 0) {
+      const l = Math.hypot(b.dx, b.dz) || 1;
+      const ux = b.dx / l;
+      const uz = b.dz / l;
+      const at = _a.set(b.x / b.n, b.y / b.n, b.z / b.n);
+      glacierBurst(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, ux, uz, b.n, g.shards);
+      this.audio.cue('glacier_burst', { at });
+      const power = iceShardDamage(b.n);
+      if (this.lastWater?.id === 'glacier') this.lastWater.burst += b.n;
+      for (const enemy of this.enemies.enemiesAlongLine(at, _b.set(at.x + ux * g.shards, at.y, at.z + uz * g.shards), g.halfWidth)) {
+        if (enemy.airHeight > 2.5) continue;
+        this.waterHit(enemy, power, 'medium', 'glacier');
+        if (enemy.alive) this.enemies.react(enemy, _dir.set(ux, 0, uz), 0.8, 0, 0.5);
+      }
+      b.x = b.y = b.z = b.dx = b.dz = b.n = 0;
+    }
+    this.glazeIn -= dt;
+    if (this.glazeIn <= 0) {
+      this.glazeIn = g.every;
+      for (const c of this.elements.cover.covers) if (c.active && !c.sinking && c.segments[0].look === 'glacier') this.elements.glaze(c);
+    }
+    this.sliding = !this.airborne && !this.flight.active && this.slidesOn() !== null;
+    if (!this.sliding || this.loco.speed < 4) return;
+    this.slideBeat -= dt;
+    if (this.slideBeat > 0) return;
+    this.slideBeat = 0.05;
+    slideDust(this.vfx.matter, this.playerPos.x, this.playerPos.y, this.playerPos.z, this.loco.vx, this.loco.vz);
+  }
+
+  /** The Glacier whose top or glazed foot the hero runs on. */
+  private slidesOn(): Cover | null {
+    return this.elements.glacierNear(this.playerPos.x, this.playerPos.z, FROST.glacier.glaze + 0.5);
+  }
+
+  protected override speedScale(): number {
+    return super.speedScale() * (this.sliding ? FROST.glacier.speed : 1);
+  }
+
+  protected override grip(): number {
+    return this.sliding ? FROST.glacier.slide : super.grip();
+  }
+
   // ---- time -----------------------------------------------------------------------------------
 
   protected override updateBladeArts(dt: number): void {
@@ -491,6 +806,8 @@ export class WaterArts extends StoneArts {
     this.updateRiptides(dt);
     this.updatePrisons(dt);
     this.updateRains(dt);
+    this.updateVolleys(dt);
+    this.updateIce(dt);
   }
 
   protected override resetBladeArts(): void {
@@ -501,17 +818,23 @@ export class WaterArts extends StoneArts {
     }
     for (const p of this.prisons) if (p.ball) p.ball.fade = 1;
     for (const ball of this.loose) ball.fade = 1;
+    for (const v of this.volleys) for (const s of v.spears) this.breakSpear(s);
+    this.volleys.length = 0;
+    this.burstIce.n = 0;
+    this.sliding = false;
     this.riptides.length = this.prisons.length = this.rains.length = this.loose.length = 0;
   }
 
   /** Harness surface (`__aurelith.waters`). */
-  debugWaters(): { state: () => { last: WaterRecord | null; waves: Array<{ d: number; running: number; carried: number }>; prisons: Array<{ phase: string; enemy: number | null; height: number }>; rains: number } } {
+  debugWaters(): { state: () => { last: WaterRecord | null; waves: Array<{ d: number; running: number; carried: number }>; prisons: Array<{ phase: string; enemy: number | null; height: number }>; rains: number; spears: string[]; sliding: boolean } } {
     return {
       state: () => ({
         last: this.lastWater ? { ...this.lastWater } : null,
         waves: this.riptides.map((r) => ({ d: r.wave.d, running: running(r.wave), carried: r.carried.size })),
         prisons: this.prisons.map((p) => ({ phase: p.phase, enemy: p.enemy?.id ?? null, height: p.enemy?.airHeight ?? 0 })),
         rains: this.rains.length,
+        spears: this.volleys.flatMap((v) => v.spears.map((s) => s.phase)),
+        sliding: this.sliding,
       }),
     };
   }

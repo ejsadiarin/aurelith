@@ -384,7 +384,7 @@ export class UltimateArts extends ControlArts {
   protected override getAimTarget(spell: Exclude<SpellId, 'bolt'>, maxRange = 22): THREE.Vector3 {
     const point = super.getAimTarget(spell, maxRange);
     // #77: a wall goes where it was aimed, not onto a Hollow.
-    if (spell === 'bastion') return point;
+    if (spell === 'bastion' || spell === 'glacier') return point;
     // #101: nor does the pillar meant for the hero's own feet.
     if (spell === 'upheaval' && Math.hypot(point.x - this.playerPos.x, point.z - this.playerPos.z) < 1.2) return point;
     return this.domainSnap(point);

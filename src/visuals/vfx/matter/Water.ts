@@ -69,6 +69,7 @@ const SURFACE = /* glsl */ `
   uniform vec3 uShallow;
   uniform vec3 uFoam;
   uniform float uTime;
+  uniform float uBend; // how far it bends what is behind it
   ${MATTER_DEPTH_GLSL}
   vec3 sky(vec3 d) {
     float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
@@ -78,7 +79,7 @@ const SURFACE = /* glsl */ `
   vec3 waterColor(vec3 n, vec3 eye, float viewZ, float thick, float foam) {
     vec2 screen = gl_FragCoord.xy * uView.xy;
     vec3 vn = (viewMatrix * vec4(n, 0.0)).xyz;
-    vec2 bend = vn.xy * 0.07 * clamp(9.0 / viewZ, 0.25, 1.5);
+    vec2 bend = vn.xy * uBend * clamp(9.0 / viewZ, 0.25, 1.5);
     vec3 behind = texture2D(uSceneColor, clamp(screen - bend, 0.002, 0.998)).rgb;
     float facing = clamp(dot(n, eye), 0.0, 1.0);
     vec3 tint = exp(-(vec3(1.0) - uShallow) * thick * 2.2);
@@ -383,7 +384,7 @@ const BALL_VERT = /* glsl */ `
     float t = uTime + uBall.z;
     float a = texture2D(uNoise, d.xy * 0.34 + vec2(t * 0.11, -t * 0.17)).r;
     float b = texture2D(uNoise, d.zy * 0.62 + vec2(-t * 0.23, t * 0.13)).b;
-    float r = mix(1.0 + (a - 0.5) * 0.3 + (b - 0.5) * 0.12, facets(d), uBall.x);
+    float r = mix(1.0 + (a - 0.5) * 0.24 + (b - 0.5) * 0.05, facets(d), uBall.x);
     vWorld = uAt.xyz + d * r * uAt.w;
     vD = d;
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
@@ -417,7 +418,7 @@ const BALL_FRAG = /* glsl */ `
     float b = texture2D(uNoise, vD.xy * 1.3 + vec2(-uTime * 0.3, uTime * 0.42)).b;
     float c = texture2D(uNoise, vD.zy * 0.9 + uTime * 0.12).g;
     vec3 n = normalize(mix(facet, vD, 0.35 * (1.0 - ice)));
-    n = normalize(n + vec3(a - 0.5, b - 0.5, c - 0.5) * mix(0.7, 0.16, ice));
+    n = normalize(n + vec3(a - 0.5, b - 0.5, c - 0.5) * mix(0.26, 0.16, ice));
     float solid = 1.0 - uBall.y * 1.5 + (a * 0.6 + b * 0.5 - 0.55) * step(0.001, uBall.y) * 1.6;
     if (solid < 0.02) discard;
     float facing = clamp(dot(n, eye), 0.0, 1.0);
@@ -426,9 +427,9 @@ const BALL_FRAG = /* glsl */ `
     float streak = smoothstep(0.62, 0.78, a * 0.62 + b * 0.5);
     float foam = streak * (0.12 + 0.7 * pow(1.0 - facing, 1.5)) + smoothstep(0.3, 0.02, solid) + smoothstep(0.35, 0.0, gap) * 0.7;
     float crack = smoothstep(0.05, 0.0, abs(c - 0.5)) * 0.7 + smoothstep(0.62, 0.86, b) * 0.35;
-    vec3 color = waterColor(n, eye, vViewZ, thick, mix(foam, crack, ice));
+    vec3 color = waterColor(n, eye, vViewZ, thick, mix(foam, crack * 0.6, ice));
     float lambert = clamp(dot(n, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
-    color = mix(color, vec3(0.62, 0.84, 1.0) * (0.35 + lambert * 0.85), ice * (0.24 + 0.26 * (1.0 - facing)));
+    color = mix(color, vec3(0.62, 0.84, 1.0) * (0.35 + lambert * 0.85), ice * (0.1 + 0.34 * (1.0 - facing)));
     gl_FragColor = vec4(color, 1.0);
     #include <fog_fragment>
   }
@@ -464,6 +465,7 @@ export class Water {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       ...matterUniforms,
       uNoise: { value: vfxNoise() },
+      uBend: { value: 0.07 },
       uSunDir: { value: new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize() },
       uSunColor: { value: new THREE.Color(PAL.sunCream).multiplyScalar(1.8) },
       uDeep: { value: new THREE.Color(0x0f5f8c) },
@@ -510,7 +512,7 @@ export class Water {
     for (let i = 0; i < BALLS; i++) {
       const mesh = new THREE.Mesh(
         round,
-        new THREE.ShaderMaterial({ name: 'matter-ball', uniforms: { ...shared(), uAt: { value: new THREE.Vector4() }, uBall: { value: new THREE.Vector3(0, 0, i * 2.7) } }, vertexShader: BALL_VERT, fragmentShader: BALL_FRAG, fog: true }),
+        new THREE.ShaderMaterial({ name: 'matter-ball', uniforms: { ...shared(), uBend: { value: 0.035 }, uAt: { value: new THREE.Vector4() }, uBall: { value: new THREE.Vector3(0, 0, i * 2.7) } }, vertexShader: BALL_VERT, fragmentShader: BALL_FRAG, fog: true }),
       );
       mesh.name = 'matter-ball';
       mesh.frustumCulled = false;
@@ -625,7 +627,7 @@ export class Water {
     const w = this.takeWave();
     Object.assign(w, { active: true, driven: true, t: 0, delay: 0, duration: Infinity, height, spat: 0 });
     w.material.uniforms.uRun.value.w = Math.random() * 9;
-    w.material.uniforms.uRoll.value = 1;
+    w.material.uniforms.uRoll.value = 0.55;
     return this.waves.indexOf(w);
   }
 

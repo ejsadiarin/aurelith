@@ -8,7 +8,7 @@ import * as THREE from 'three';
  */
 const TAU = Math.PI * 2;
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
-const MIST = 0xd3e6ee;
+const MIST = 0xaac3d0;
 const _pts = Array.from({ length: 14 }, () => new THREE.Vector3());
 
 const mist = (m: Matter, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, opacity = 0.42, color = MIST): void => {
@@ -76,10 +76,10 @@ export function prisonDrip(m: Matter, x: number, y: number, z: number, r: number
 
 /** The ball gives way: all of its water at once. */
 export function prisonBurst(m: Matter, kit: VfxKit, x: number, y: number, z: number, r: number, ground: number): void {
-  m.water.spray(x, y, z, 150, { speed: 6.5, spread: 1.5, size: 0.055, dy: 0.25, radius: r * 0.8 });
+  m.water.spray(x, y, z, 150, { speed: 6.5, spread: 1.5, size: 0.042, dy: 0.25, radius: r * 0.8 });
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * TAU + rnd(-0.2, 0.2);
-    mist(m, x + Math.cos(a) * r * 0.6, y + rnd(-0.4, 0.5), z + Math.sin(a) * r * 0.6, Math.cos(a) * 4, rnd(0, 2), Math.sin(a) * 4, 1.5, rnd(0.7, 1.1), 0.5);
+    mist(m, x + Math.cos(a) * r * 0.6, y + rnd(-0.4, 0.5), z + Math.sin(a) * r * 0.6, Math.cos(a) * 4, rnd(0, 2), Math.sin(a) * 4, 1.3, rnd(0.5, 0.8), 0.36);
   }
   m.splash(x, ground, z, r * 1.25);
   kit.distort(x, y, z, 0.3);

@@ -932,6 +932,25 @@ export const SPELLS: Record<
     description: 'Six seconds of rain over a 6 m circle. It soaks everyone under it, you too, floods the ground and puts out fire. Lightning runs through the whole pool; frost makes a field of ice of it.' + rangeNote('rainfall'),
     requiresSkill: 'rainfall',
   },
+  // #101: the Frost set.
+  icespears: {
+    name: 'Ice Spears',
+    cost: 24,
+    cooldown: 7,
+    glyph: 'i-icespears',
+    school: 'Frost',
+    description: 'Five lances of ice form over your shoulders and fly one after another. They stick where they land and chill; what is soaked freezes solid. Raised stone stops them.' + rangeNote('icespears'),
+    requiresSkill: 'icespears',
+  },
+  glacier: {
+    name: 'Glacier',
+    cost: 24,
+    cooldown: 14,
+    glyph: 'i-glacier',
+    school: 'Frost',
+    description: 'Raise a wall of ice for 14 s; drag to draw where it stands. It stops steps, shots and beams. Run along its foot or on top of it and you slide, fast. Fire melts it to water, stone bursts it into shards.' + rangeNote('glacier'),
+    requiresSkill: 'glacier',
+  },
 };
 
 export interface TidalForm {

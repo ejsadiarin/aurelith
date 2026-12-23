@@ -407,6 +407,32 @@ export const SKILL_NODES: SkillNode[] = [
     glyph: 'i-rainfall',
     branch: 'tide',
   },
+  {
+    id: 'icespears',
+    name: 'Ice Spears',
+    epithet: 'Winter, aimed',
+    description: 'Unlocks Ice Spears: five lances thrown one after another; they freeze what is soaked.',
+    flavor: 'Each one takes a breath to make. Hold five.',
+    cost: 1,
+    requires: 'frost',
+    x: 700,
+    y: 176,
+    glyph: 'i-icespears',
+    branch: 'tide',
+  },
+  {
+    id: 'glacier',
+    name: 'Glacier',
+    epithet: 'The slow river, all at once',
+    description: 'Unlocks Glacier: a wall of ice to hide behind, slide along, or see broken.',
+    flavor: 'It moves a hand’s breadth in a hundred years. Not tonight.',
+    cost: 1,
+    requires: 'frost',
+    x: 872,
+    y: 226,
+    glyph: 'i-glacier',
+    branch: 'tide',
+  },
 ];
 
 export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
@@ -440,6 +466,8 @@ export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
   ['breath', 'riptide'],
   ['riptide', 'waterprison'],
   ['breath', 'rainfall'],
+  ['frost', 'icespears'],
+  ['frost', 'glacier'],
 ];
 
 export const ROOT_POS = { x: 500, y: 516 };
