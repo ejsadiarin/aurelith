@@ -4,15 +4,19 @@
  *
  *   npm run swing:lab -- katana,spear [--query rig=classic] [--every 2] [--cam side|front|both|left|back|top|close|wide] [--tag x] [--swings 4] [--real] [--run]
  *   npm run swing:lab -- katana --actions flashcut,petal   # skills posed in place instead of the basics (#83)
+ *   npm run swing:lab -- longsword --measure   # hips, chest, head and blade in numbers, no pictures (#99); --verbose: hips/chest/blade/head and both feet every frame
  *   SMOKE_URL=http://127.0.0.1:5173 …     # a running dev server or preview (else dist/ is served)
  *
  * Writes .shots/swings/<family><-tag>.jpg, one row of frames per swing and camera.
  */
 import { mkdirSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 import sharp from 'sharp';
+import { Quaternion, Vector3 } from 'three';
 import { ACTION_ANIMS, BASIC_ANIMS } from '../src/combat/abilityAnims';
 import { actionLength } from '../src/combat/AnimEvents';
 import { FAMILY, type WeaponFamily } from '../src/game/builds';
+import type { MotionSample } from '../src/debug/MotionProbe';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 const argv = process.argv.slice(2);
@@ -27,6 +31,7 @@ const tag = flag('tag', '') && `-${flag('tag', '')}`;
 const size = Number(flag('size', '260'));
 /** Poses only: no target, no VFX in the way. */
 const bare = !argv.includes('--real');
+const measure = argv.includes('--measure');
 const actions = flag('actions', '').split(',').filter(Boolean) as Array<keyof typeof ACTION_ANIMS>;
 const OUT = '.shots/swings';
 /** Eye and look-at offsets from the hero, who faces −z; the weapon hand is on +x. */
@@ -40,8 +45,66 @@ const CAMERA: Record<string, [number[], number[]]> = {
   wide: [[5, 2, 0.5], [0, 1.05, -2]],
 };
 
+/** #99: how far, and in what order, the body turns through each swing, chained at the weapon's own rhythm. */
+async function measureTurns(page: Page, family: WeaponFamily): Promise<void> {
+  const set = BASIC_ANIMS[family];
+  const step = Math.round(FAMILY[family].basicCooldown * 60);
+  const samples = await debug<MotionSample[]>(page, `(async () => {
+    __a.motion.clear(); __a.motion.sample();
+    for (let s = 0; s < ${set.length}; s++) {
+      __a.motion.perform('basic'); __a.motion.mark('swing');
+      for (let f = 0; f < ${step}; f++) { await __a.step(1, { render: false }); __a.motion.sample(); }
+    }
+    for (let f = 0; f < 40; f++) { await __a.step(1, { render: false }); __a.motion.sample(); }
+    return __a.motion.take();
+  })()`);
+  const deg = 180 / Math.PI;
+  const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+  const still = new Quaternion().fromArray(samples[0].head).invert();
+  const face = (s: MotionSample): number => {
+    const v = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(s.head).multiply(still));
+    return Math.atan2(v.x, v.z) * deg;
+  };
+  /** Where the point of the blade is round the body. */
+  const blade = (s: MotionSample): number => wrap(Math.atan2(s.p[18] - s.root[0], s.p[20] - s.root[2]) - s.yaw) * deg;
+  /** Toe-balls in hero space, left and right: cm to the left, cm ahead. */
+  const feet = (s: MotionSample): string =>
+    [12, 15]
+      .map((k) => {
+        const x = s.p[k] - s.root[0];
+        const z = s.p[k + 2] - s.root[2];
+        return `${((x * Math.cos(s.yaw) - z * Math.sin(s.yaw)) * 100).toFixed(0)},${((x * Math.sin(s.yaw) + z * Math.cos(s.yaw)) * 100).toFixed(0)}`;
+      })
+      .join(' ');
+  for (let i = 0; i < set.length; i++) {
+    const anim = set[i];
+    const run = samples.slice(1 + i * step, 1 + (i + 1) * step);
+    const at = Math.round(anim.windup * 60);
+    // The cut: from the coil to the end of the follow-through.
+    const cut = run.slice(Math.max(0, at - 7), at + 9);
+    const span = (xs: number[]): number => Math.max(...xs) - Math.min(...xs);
+    /** Frame (from the release) by which half of the turn is done. */
+    const half = (pick: (s: MotionSample) => number): number => {
+      const xs = cut.map(pick);
+      const mid = (Math.max(...xs) + Math.min(...xs)) / 2;
+      const up = xs[xs.length - 1] > mid;
+      for (let f = xs.length - 1; f > 0; f--) if (xs[f - 1] > mid !== up) return +(f - 1 + (mid - xs[f - 1]) / (xs[f] - xs[f - 1]) + Math.max(0, at - 7) + 1 - at).toFixed(1);
+      return NaN;
+    };
+    const hips = (s: MotionSample): number => s.turn[0] * deg;
+    const chest = (s: MotionSample): number => s.turn[1] * deg;
+    const drop = run.map((s) => s.p[1] - s.root[1]);
+    const foot = (k: number): number => Math.max(...run.map((s) => Math.hypot(s.p[k] - run[0].p[k], s.p[k + 2] - run[0].p[k + 2])));
+    console.log(
+      `${anim.swing?.id ?? anim.clip}: hips ${span(cut.map(hips)).toFixed(0)}° chest ${span(cut.map(chest)).toFixed(0)}° · halfway at frame hips ${half(hips)} chest ${half(chest)} blade ${half(blade)} (0 = release)` +
+        ` · head off by ≤ ${Math.max(...run.map((s) => Math.abs(face(s)))).toFixed(0)}° · hips rise and fall ${(span(drop) * 100).toFixed(0)} cm · feet travel ${(foot(12) * 100).toFixed(0)} / ${(foot(15) * 100).toFixed(0)} cm`,
+    );
+    if (argv.includes('--verbose')) console.log(run.map((s, f) => `${f + 1 - at}: ${hips(s).toFixed(0)}/${chest(s).toFixed(0)}/${blade(s).toFixed(0)}/${face(s).toFixed(0)} ${feet(s)}`).join('  '));
+  }
+}
+
 mkdirSync(OUT, { recursive: true });
-const preview = process.env.SMOKE_URL ? null : await startPreview(4392);
+const preview = process.env.SMOKE_URL ? null : await startPreview(4411);
 const browser = await launchChromium(false);
 try {
   const page = await browser.newPage({ viewport: { width: 640, height: 640 } });
@@ -76,6 +139,11 @@ try {
     if (argv.includes('--run')) {
       await page.keyboard.down('KeyW');
       await debug(page, '__a.step(50, { render: false }).then(() => 0)');
+    }
+    if (measure) {
+      await measureTurns(page, family);
+      if (argv.includes('--run')) await page.keyboard.up('KeyW');
+      continue;
     }
     const swings = actions.length || Number(flag('swings', String(BASIC_ANIMS[family].length)));
     const frames = Math.round((FAMILY[family].basicCooldown * 60) / every);

@@ -41,6 +41,10 @@ export interface MotionSample {
   q: number[];
   /** World positions, PROBE_POINTS order (x y z each). */
   p: number[];
+  /** Hips and shoulders turned from the facing, radians, to the hero's left (#99). */
+  turn: [hips: number, chest: number];
+  /** Where the head is turned, hero space (x y z w). */
+  head: number[];
   /** Hero root position and visual yaw. */
   root: [number, number, number];
   yaw: number;
@@ -57,6 +61,9 @@ export interface MotionSample {
 }
 
 const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _root = new THREE.Quaternion();
 
 export class MotionProbe {
   private samples: MotionSample[] = [];
@@ -96,11 +103,24 @@ export class MotionProbe {
       else _v.set(0, 0, 0);
       p.push(_v.x, _v.y, _v.z);
     }
+    // The hips by their sockets, the chest by its collarbones: bones that never move in their parents.
+    this.mage.root.getWorldQuaternion(_root).invert();
+    const across = (bone: string): number => {
+      const l = rig.bones.get(`${bone}_l`);
+      const r = rig.bones.get(`${bone}_r`);
+      if (!l || !r) return 0;
+      l.getWorldPosition(_v).sub(r.getWorldPosition(_w)).applyQuaternion(_root);
+      return Math.atan2(-_v.z, _v.x);
+    };
+    const turn: [number, number] = [across('thigh'), across('clavicle')];
+    const head = rig.bones.get('Head')?.getWorldQuaternion(_q).premultiply(_root).toArray() ?? [0, 0, 0, 1];
     const action = this.mage.action;
     const root = this.mage.root.position;
     this.samples.push({
       q,
       p,
+      turn,
+      head,
       root: [root.x, root.y, root.z],
       yaw: this.mage.root.rotation.y,
       speed: this.speed(),

@@ -121,14 +121,28 @@ const HOOK: Extra = { strike: [0.02, 0.12, 0.215, 0.27, 0.45], tail: { seconds: 
 /** Seconds a hand takes from wherever it was into the wind-up. */
 const settle = (release: number): number => Math.min(0.3, Math.max(0.15, release * 0.92));
 
+/** #99: a clip that moves the body under a weapon's own path: legs, bend and weight. */
+interface BodyClip {
+  clip: string;
+  strike: Strike;
+}
+const SWORD_BODIES: readonly BodyClip[] = [
+  { clip: 'Sword_Attack', strike: [0.19, 0.38, 0.57, 0.66, 0.85] },
+  { clip: 'Sword_Regular_B', strike: [0.02, 0.17, 0.25, 0.33, 0.5] },
+  { clip: 'Sword_Regular_A', strike: [0.08, 0.17, 0.235, 0.3, 0.42] },
+  { clip: 'Sword_Regular_B', strike: [0.02, 0.17, 0.25, 0.33, 0.5] },
+];
+
 /**
  * #89: attacks whose weapon has its own path (`swings.ts`). The clip is only
  * the stance under it: legs and a quiet torso.
  */
-const choreographed = (family: WeaponFamily, stance: string): ActionAnim[] =>
-  (SWINGS[family] ?? []).map((swing) => {
+const choreographed = (family: WeaponFamily, stance: string, bodies: readonly BodyClip[] = []): ActionAnim[] =>
+  (SWINGS[family] ?? []).map((swing, i) => {
     const length = swing.keys[swing.keys.length - 1].t;
-    return upper(stance, 0, swing.release, swing.active, +(length - swing.release - swing.active).toFixed(3), {
+    const body = bodies[i];
+    return upper(body?.clip ?? stance, 0, swing.release, swing.active, +(length - swing.release - swing.active).toFixed(3), {
+      ...(body ? { strike: body.strike } : {}),
       swing,
       blend: settle(swing.release),
       // The blow lands, then the hero is free to dodge, however long the follow-through.
@@ -144,7 +158,7 @@ const choreographed = (family: WeaponFamily, stance: string): ActionAnim[] =>
  */
 export const BASIC_ANIMS: Record<WeaponFamily, ActionAnim[]> = {
   katana: choreographed('katana', 'Sword_Idle'),
-  longsword: choreographed('longsword', 'Sword_Idle'),
+  longsword: choreographed('longsword', 'Sword_Idle', SWORD_BODIES),
   twinblades: choreographed('twinblades', 'Sword_Idle'),
   greataxe: choreographed('greataxe', 'Sword_Idle'),
   spear: choreographed('spear', 'Sword_Idle'),

@@ -41,6 +41,28 @@ export interface SwingKey {
   aim?: number;
 }
 
+/**
+ * #99: the body on its own clock, so the hips can start, the shoulders follow
+ * and the blade arrive last. Turns are headings from the enemy, whatever the
+ * clip under it does: 0 is square on, positive to the hero's left. The head
+ * stays on the enemy by itself.
+ */
+export interface BodyKey {
+  t: number;
+  hip: number;
+  chest: number;
+  lean?: number;
+  side?: number;
+  drop?: number;
+  x?: number;
+  z?: number;
+  fl?: V2;
+  fr?: V2;
+  /** Feet on the spot, degrees: turned to the hero's left, and the heel off the ground. */
+  pl?: V2;
+  pr?: V2;
+}
+
 export type HandShape = 'fist' | 'open' | 'point' | 'rest';
 
 export interface SwingSpec {
@@ -62,6 +84,8 @@ export interface SwingSpec {
   /** A thrust hits a long narrow line instead of an arc. */
   thrust?: boolean;
   keys: readonly SwingKey[];
+  /** #99: torso, hips and feet on their own keys; those in `keys` are then ignored. */
+  body?: readonly BodyKey[];
 }
 
 /* ---- Katana: a draw and two one-handed cuts, then both hands for the last ---- */
@@ -79,6 +103,16 @@ const KATANA: SwingSpec[] = [
     left: 'own',
     trail: 'r',
     roll: -0.16,
+    body: [
+      { t: 0, hip: 18, chest: 34, lean: 9, drop: 0.07, fl: [0.03, 0.04], fr: [-0.02, -0.04], x: 0.02 },
+      { t: 0.1, hip: 38, chest: 66, lean: 13, drop: 0.12, z: 0.02, x: 0.03, pr: [10, 22] },
+      { t: 0.135, hip: 6, chest: 52, lean: 11, drop: 0.12, z: 0.1, fl: [0.03, 0.24], pr: [0, 10] },
+      { t: 0.165, hip: -24, chest: -8, lean: 8, drop: 0.11, z: 0.16, x: 0, fl: [0.03, 0.4], pr: [-12, 0], pl: [-6, 0] },
+      { t: 0.205, hip: -40, chest: -48, lean: 6, drop: 0.1, z: 0.18 },
+      { t: 0.25, hip: -46, chest: -72, lean: 5, side: 3, drop: 0.09, pr: [-20, 0], pl: [-14, 0] },
+      { t: 0.4, hip: -46, chest: -75, lean: 4, drop: 0.085 },
+      { t: 0.56, hip: -28, chest: -44, lean: 4, side: 0, drop: 0.05, fl: [0.03, 0.18], fr: [-0.02, -0.02], pl: [0, 0], pr: [0, 0], z: 0.08 },
+    ],
     keys: [
       { t: 0, r: [0.12, -0.27, 0.24], d: [0.88, -0.28, 0.1], l: [0.17, -0.31, 0.17], ld: HILT, lf: SHEATH, yaw: 22, lean: 12, drop: 0.074, aim: 0, fl: [0.03, 0.04], fr: [-0.02, -0.04], z: 0 },
       { t: 0.1, r: [0.18, -0.25, 0.17], d: [0.8, -0.24, -0.55], l: [0.17, -0.26, 0.07], yaw: 30, lean: 14, drop: 0.099, z: 0.02 },
@@ -97,6 +131,16 @@ const KATANA: SwingSpec[] = [
     left: 'own',
     trail: 'r',
     roll: 0.75,
+    body: [
+      { t: 0, hip: -46, chest: -74, lean: 3, drop: 0.08, fl: [0.03, 0.38], fr: [-0.02, -0.04], pl: [-14, 0], pr: [-20, 0], z: 0.16 },
+      { t: 0.09, hip: -49, chest: -80, lean: -4, side: 5, drop: 0.03, fl: [0.03, 0.26], fr: [-0.02, 0.02], x: -0.04, z: 0.08 },
+      { t: 0.125, hip: -2, chest: -62, lean: 0, drop: 0.05, fr: [-0.01, 0.3], pl: [0, 0], pr: [-8, 0], z: 0.14 },
+      { t: 0.155, hip: 24, chest: 6, lean: 9, side: 0, drop: 0.1, x: 0, fl: [0.03, -0.1], fr: [0, 0.56], pl: [12, 14], z: 0.18 },
+      { t: 0.195, hip: 42, chest: 46, lean: 16, side: -4, drop: 0.14, fl: [0.03, -0.24], fr: [0, 0.64], z: 0.18 },
+      { t: 0.24, hip: 47, chest: 66, lean: 18, drop: 0.15, pl: [24, 26], pr: [0, 0] },
+      { t: 0.4, hip: 47, chest: 68, lean: 16, drop: 0.14 },
+      { t: 0.54, hip: 28, chest: 40, lean: 9, side: 0, drop: 0.07, pl: [0, 0], fl: [0.03, -0.1], fr: [-0.02, 0.4], z: 0.12 },
+    ],
     keys: [
       { t: 0, r: [-0.5, 0.18, 0.1], d: [-0.85, 0.5, -0.1], l: [0.18, -0.26, 0.23], ld: HILT, lf: SHEATH, yaw: -42, lean: 2, drop: 0.056, aim: 0, fl: [0.03, 0.32], fr: [-0.02, -0.04], z: 0.14 },
       { t: 0.095, r: [-0.36, 0.34, 0.05], d: [-0.55, 0.58, -0.6], l: [0.18, -0.26, 0.23], yaw: -44, lean: -4, drop: 0.031, fl: [0.03, 0.28], fr: [-0.02, 0.06], z: 0.1 },
@@ -115,6 +159,16 @@ const KATANA: SwingSpec[] = [
     left: 'own',
     trail: 'r',
     roll: -0.75,
+    body: [
+      { t: 0, hip: 47, chest: 67, lean: 16, side: -4, drop: 0.14, fl: [0.03, -0.24], fr: [0, 0.64], pl: [24, 26], z: 0.18 },
+      { t: 0.08, hip: 51, chest: 76, lean: 19, side: -5, drop: 0.17, x: 0.03, z: 0.16 },
+      { t: 0.115, hip: 4, chest: 60, lean: 15, drop: 0.13, fl: [0.03, 0.14], fr: [-0.01, 0.44], pl: [8, 10], z: 0.2 },
+      { t: 0.145, hip: -24, chest: -8, lean: 6, side: 0, drop: 0.06, x: 0, fl: [0.03, 0.52], fr: [-0.02, 0.2], pl: [-4, 0], pr: [-10, 12], z: 0.26 },
+      { t: 0.185, hip: -40, chest: -44, lean: -3, side: 4, drop: 0.02, fl: [0.03, 0.54], fr: [-0.02, 0.14] },
+      { t: 0.235, hip: -46, chest: -70, lean: -7, drop: 0.0, pl: [-14, 0], pr: [-20, 18] },
+      { t: 0.4, hip: -46, chest: -73, lean: -7, drop: 0.01 },
+      { t: 0.54, hip: -28, chest: -44, lean: 0, side: 0, drop: 0.02, fl: [0.03, 0.3], pl: [0, 0], pr: [0, 0], z: 0.12 },
+    ],
     keys: [
       { t: 0, r: [0.23, -0.32, 0.2], d: [0.84, -0.49, 0.12], l: [0.17, -0.26, 0.07], ld: HILT, lf: SHEATH, yaw: 30, lean: 15, drop: 0.105, aim: 0, fl: [0.03, 0.42], fr: [-0.02, 0.12], z: 0.2 },
       { t: 0.085, r: [0.21, -0.32, 0.16], d: [0.74, -0.54, -0.4], l: [0.17, -0.26, 0.07], yaw: 32, lean: 17, drop: 0.124, fr: [-0.02, 0.12] },
@@ -133,6 +187,17 @@ const KATANA: SwingSpec[] = [
     left: 'haft',
     trail: 'r',
     roll: 1.42,
+    body: [
+      { t: 0, hip: -46, chest: -72, lean: -6, side: 3, drop: 0.01, fl: [0.03, 0.5], fr: [-0.02, 0.14], pl: [-12, 0], pr: [-20, 16], z: 0.24 },
+      { t: 0.1, hip: -44, chest: -62, lean: -9, side: 2, drop: -0.01, fl: [0.03, 0.26], fr: [-0.02, 0.06], pr: [-20, 0], z: 0.1 },
+      { t: 0.165, hip: -40, chest: -58, lean: -11, drop: 0.0, fl: [0.03, 0.2], fr: [-0.02, 0.1], z: 0.08 },
+      { t: 0.198, hip: -8, chest: -40, lean: -3, drop: 0.04, fr: [-0.01, 0.42], pr: [-6, 0], pl: [0, 6], z: 0.18 },
+      { t: 0.23, hip: 14, chest: -8, lean: 10, side: 0, drop: 0.11, fl: [0.03, -0.04], fr: [0, 0.7], pr: [0, 0], pl: [6, 18], z: 0.24 },
+      { t: 0.265, hip: 22, chest: 12, lean: 18, drop: 0.18, fl: [0.03, -0.2], fr: [0, 0.82], z: 0.28 },
+      { t: 0.31, hip: 24, chest: 18, lean: 19, drop: 0.19, pl: [10, 26] },
+      { t: 0.54, hip: 24, chest: 18, lean: 18, drop: 0.185 },
+      { t: 0.78, hip: 0, chest: 0, lean: 7, drop: 0.06, fl: [0.03, -0.06], fr: [-0.02, 0.4], pl: [0, 0], pr: [0, 0], z: 0.13 },
+    ],
     keys: [
       { t: 0, r: [-0.28, 0.36, 0.18], d: [-0.4, 0.9, -0.15], along: -0.15, yaw: -26, lean: -5, drop: 0, aim: 0, fl: [0.03, 0.34], fr: [-0.02, 0.3], z: 0.18 },
       { t: 0.09, r: [-0.07, 0.42, 0.22], d: [-0.06, 0.78, -0.62], yaw: -10, lean: -8, drop: -0.02, fl: [0.03, 0.1], fr: [-0.02, 0.2], z: 0.08 },
@@ -160,13 +225,23 @@ const LONGSWORD: SwingSpec[] = [
     left: 'own',
     trail: 'r',
     roll: 0.7,
+    body: [
+      { t: 0, hip: -34, chest: -54 },
+      { t: 0.085, hip: -48, chest: -76, x: -0.03 },
+      { t: 0.125, hip: -8, chest: -56 },
+      { t: 0.165, hip: 30, chest: 12, x: 0.02 },
+      { t: 0.205, hip: 45, chest: 56, side: -4 },
+      { t: 0.27, hip: 50, chest: 73, pl: [16, 14] },
+      { t: 0.45, hip: 49, chest: 75 },
+      { t: 0.64, hip: 26, chest: 40, side: 0, x: 0, pl: [0, 0] },
+    ],
     keys: [
       { t: 0, r: [-0.36, 0.06, 0.2], d: [-0.45, 0.85, 0.1], l: [0.18, -0.12, 0.29], ld: GUARD_D, yaw: -24, lean: 2, drop: 0.025, fl: [0.02, 0.14], aim: 0 },
       { t: 0.105, r: [-0.38, 0.3, 0.02], d: [-0.5, 0.6, -0.62], l: [0.07, -0.12, 0.34], yaw: -44, lean: -3, drop: 0.037, z: -0.03, fr: [-0.02, -0.1] },
       { t: 0.17, r: [-0.07, 0.08, 0.55], d: [-0.02, 0.24, 0.97], l: [0.28, -0.12, 0.2], yaw: 0, lean: 9, drop: 0.062, z: 0.14, fr: [0, 0.34], aim: 0.5 },
       { t: 0.21, r: [0.14, -0.18, 0.44], d: [0.62, -0.38, 0.69], l: [0.34, -0.14, 0.06], yaw: 19, lean: 14, drop: 0.081, z: 0.18 },
-      { t: 0.26, r: [0.23, -0.3, 0.26], d: [0.86, -0.48, 0.24], l: [0.35, -0.12, 0.0], yaw: 27, lean: 15, drop: 0.087 },
-      { t: 0.45, r: [0.24, -0.3, 0.21], d: [0.86, -0.46, 0.2], l: [0.34, -0.12, 0.02], yaw: 29, lean: 13, drop: 0.081, aim: 0 },
+      { t: 0.26, r: [0.27, -0.3, 0.2], d: [0.88, -0.46, 0.0], l: [0.35, -0.12, 0.0], yaw: 27, lean: 15, drop: 0.087 },
+      { t: 0.45, r: [0.28, -0.3, 0.14], d: [0.87, -0.44, -0.14], l: [0.34, -0.12, 0.02], yaw: 29, lean: 13, drop: 0.081, aim: 0 },
       { t: 0.64, r: [0.08, -0.26, 0.28], d: [0.5, 0.0, 0.8], l: [0.26, -0.14, 0.16], yaw: 20, lean: 7, drop: 0.043, z: 0.08, fr: [0, 0.2] },
     ],
   },
@@ -178,8 +253,18 @@ const LONGSWORD: SwingSpec[] = [
     left: 'own',
     trail: 'r',
     roll: -0.62,
+    body: [
+      { t: 0, hip: 48, chest: 73, side: -4, pl: [16, 14] },
+      { t: 0.085, hip: 53, chest: 80, side: -5, drop: 0.05, pl: [20, 18] },
+      { t: 0.125, hip: 12, chest: 58, lean: -4, drop: 0.03, fl: [0, 0.1], pl: [0, 6] },
+      { t: 0.165, hip: -28, chest: -10, lean: -8, side: 0, drop: 0, fl: [0.02, 0.18], fr: [0, 0.08], pl: [-10, 0], pr: [-14, 0] },
+      { t: 0.205, hip: -45, chest: -55, lean: -17, side: 4, drop: -0.02 },
+      { t: 0.27, hip: -50, chest: -74, lean: -21, drop: -0.04, pr: [-24, 0] },
+      { t: 0.45, hip: -49, chest: -76, lean: -21 },
+      { t: 0.64, hip: -28, chest: -42, lean: -10, side: 0, drop: -0.02, fl: [0, 0.1], fr: [0, 0], pl: [0, 0], pr: [0, 0] },
+    ],
     keys: [
-      { t: 0, r: [0.22, -0.3, 0.22], d: [0.86, -0.46, 0.16], l: [0.34, -0.12, 0.03], ld: GUARD_D, yaw: 29, lean: 13, drop: 0.081, z: 0.16, fr: [0, 0.32], aim: 0 },
+      { t: 0, r: [0.27, -0.3, 0.16], d: [0.88, -0.44, -0.08], l: [0.34, -0.12, 0.03], ld: GUARD_D, yaw: 29, lean: 13, drop: 0.081, z: 0.16, fr: [0, 0.32], aim: 0 },
       { t: 0.105, r: [0.22, -0.28, 0.15], d: [0.76, -0.46, -0.46], l: [0.32, -0.06, 0.14], yaw: 33, lean: 15, drop: 0.099 },
       { t: 0.17, r: [-0.07, -0.01, 0.56], d: [0.06, 0.0, 1], l: [0.32, -0.14, 0.12], yaw: 2, lean: 7, drop: 0.068, z: 0.2, fl: [0.02, 0.3], aim: 0.5 },
       { t: 0.21, r: [-0.36, 0.2, 0.4], d: [-0.62, 0.42, 0.66], l: [0.17, -0.12, 0.30], yaw: -26, lean: 1, drop: 0.043 },
@@ -196,13 +281,23 @@ const LONGSWORD: SwingSpec[] = [
     left: 'own',
     trail: 'r',
     roll: 0.08,
+    body: [
+      { t: 0, hip: -49, chest: -75, lean: -19, side: 4, drop: -0.03, fl: [0.02, 0.18], fr: [0, -0.02], pr: [-20, 0] },
+      { t: 0.085, hip: -53, chest: -81, lean: -14, side: 3, drop: 0, z: -0.04, x: -0.03, fl: [0, 0.1], pr: [-16, 0] },
+      { t: 0.125, hip: -10, chest: -58, lean: -4, z: 0.04, fr: [0, 0.1], pr: [0, 0] },
+      { t: 0.165, hip: 30, chest: 12, lean: 2, side: 0, z: 0.12, x: 0.02, fl: [0, 0], fr: [0, 0.2], pl: [10, 10] },
+      { t: 0.205, hip: 46, chest: 56, lean: 4, side: -3, drop: 0.03, z: 0.14, fr: [0, 0.24] },
+      { t: 0.27, hip: 51, chest: 74, drop: 0.04, pl: [20, 20] },
+      { t: 0.45, hip: 50, chest: 76 },
+      { t: 0.64, hip: 26, chest: 40, lean: 0, side: 0, drop: 0, z: 0.06, x: 0, fr: [0, 0.1], pl: [0, 0] },
+    ],
     keys: [
       { t: 0, r: [-0.46, 0.22, 0.12], d: [-0.8, 0.5, -0.2], l: [0.10, -0.12, 0.33], ld: GUARD_D, yaw: -40, lean: 0, drop: 0.031, z: 0.12, fl: [0.02, 0.28], fr: [0, 0.2], aim: 0 },
       { t: 0.105, r: [-0.44, 0.06, 0.0], d: [-0.7, 0.1, -0.7], l: [0.05, -0.12, 0.34], yaw: -48, lean: 4, drop: 0.062, z: 0.1, fr: [0, 0.12] },
       { t: 0.17, r: [-0.07, 0.03, 0.56], d: [-0.04, 0.03, 1], l: [0.3, -0.12, 0.18], yaw: 0, lean: 8, drop: 0.081, z: 0.24, fr: [0, 0.5], aim: 0.6 },
       { t: 0.21, r: [0.22, -0.02, 0.43], d: [0.76, -0.06, 0.64], l: [0.35, -0.12, 0.05], yaw: 20, lean: 9, drop: 0.087, z: 0.26 },
-      { t: 0.26, r: [0.33, -0.05, 0.22], d: [0.96, -0.1, 0.24], l: [0.36, -0.14, -0.02], yaw: 30, lean: 9, drop: 0.087 },
-      { t: 0.45, r: [0.33, -0.06, 0.17], d: [0.97, -0.08, 0.14], yaw: 32, lean: 8, drop: 0.081, aim: 0 },
+      { t: 0.26, r: [0.36, -0.05, 0.16], d: [0.98, -0.1, 0.04], l: [0.36, -0.14, -0.02], yaw: 30, lean: 9, drop: 0.087 },
+      { t: 0.45, r: [0.36, -0.06, 0.1], d: [0.97, -0.08, -0.2], yaw: 32, lean: 8, drop: 0.081, aim: 0 },
       { t: 0.64, r: [0.14, -0.14, 0.28], d: [0.7, 0.2, 0.65], l: [0.28, -0.14, 0.14], yaw: 16, lean: 5, drop: 0.043, z: 0.14, fr: [0, 0.28] },
     ],
   },
@@ -214,8 +309,18 @@ const LONGSWORD: SwingSpec[] = [
     left: 'own',
     trail: 'r',
     roll: -0.12,
+    body: [
+      { t: 0, hip: 50, chest: 74, side: -3, drop: 0.02, z: 0.08, fr: [0, 0.14], pl: [20, 20] },
+      { t: 0.09, hip: 54, chest: 82, lean: -2, side: -4, drop: 0.04, z: 0.04, fl: [0, 0.16], fr: [0, 0], pl: [14, 24] },
+      { t: 0.135, hip: 10, chest: 60, lean: -6, z: 0.08, fl: [-0.02, 0.56], fr: [0, -0.2], pl: [-6, 0] },
+      { t: 0.175, hip: -28, chest: -8, lean: -12, side: 0, drop: -0.05, z: 0.14, fl: [-0.04, 0.9], fr: [-0.02, -0.46], pr: [-16, 0] },
+      { t: 0.215, hip: -46, chest: -56, lean: -17, side: 3, drop: -0.1, z: 0.16, fl: [-0.04, 0.94], fr: [-0.02, -0.52] },
+      { t: 0.28, hip: -52, chest: -78, lean: -20, drop: -0.12, pl: [-16, 0], pr: [-28, 0] },
+      { t: 0.48, hip: -52, chest: -80, lean: -20 },
+      { t: 0.72, hip: -28, chest: -44, lean: -10, side: 0, drop: -0.12, z: 0.08, fl: [0, 0.8], fr: [0, -0.44], pl: [0, 0], pr: [0, 0] },
+    ],
     keys: [
-      { t: 0, r: [0.32, -0.03, 0.18], d: [0.97, 0.0, 0.08], l: [0.36, -0.14, 0.0], ld: GUARD_D, yaw: 32, lean: 8, drop: 0.081, z: 0.24, fr: [0, 0.48], aim: 0 },
+      { t: 0, r: [0.35, -0.04, 0.12], d: [0.97, -0.02, -0.14], l: [0.36, -0.14, 0.0], ld: GUARD_D, yaw: 32, lean: 8, drop: 0.081, z: 0.24, fr: [0, 0.48], aim: 0 },
       { t: 0.11, r: [0.29, 0.04, 0.13], d: [0.8, 0.12, -0.6], l: [0.35, -0.16, 0.04], yaw: 35, lean: 7, drop: 0.081, z: 0.22, fl: [0.02, 0.2] },
       { t: 0.18, r: [-0.09, 0.04, 0.56], d: [0.04, 0.03, 1], l: [0.3, -0.12, 0.22], yaw: 0, lean: 8, drop: 0.093, z: 0.34, fl: [0.02, 0.6], aim: 0.6 },
       { t: 0.22, r: [-0.42, 0.06, 0.34], d: [-0.76, 0.08, 0.64], l: [0.13, -0.12, 0.32], yaw: -34, lean: 5, drop: 0.099, z: 0.36 },

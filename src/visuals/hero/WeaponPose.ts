@@ -41,6 +41,13 @@ const TAKE_HOLD = 0.42;
 /** Seconds the torso and feet take back to the clip. */
 const BODY_END = 0.42;
 
+/** #99: while the legs run, the chest turns this much of what it does standing. */
+const RUN_TURN = 0.72;
+/** #99: how far the head may turn on the shoulders to stay on the enemy, and what it leaves of their turn. */
+const NECK_MOST = 1.25;
+const GAZE_LEFT = 0.12;
+const GAZE_HOLD = 0.88;
+
 const SPINE = ['spine_01', 'spine_02', 'spine_03'] as const;
 const SPINE_SHARE = [0.28, 0.34, 0.38] as const;
 
@@ -202,6 +209,7 @@ class Hand {
 }
 
 interface Leg {
+  ball: THREE.Bone | null;
   thigh: THREE.Bone;
   calf: THREE.Bone;
   foot: THREE.Bone;
@@ -209,6 +217,8 @@ interface Leg {
   q: THREE.Quaternion;
   knee: THREE.Vector3;
 }
+
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class WeaponPose {
   /** 0..1 how far the weapon, not the clip, has the arms (the carry angle lets go). */
@@ -229,6 +239,16 @@ export class WeaponPose {
   private haftTurn = 0;
   private bodyKey = -1;
   private standing = 1;
+  /** #99: goals of a swing whose turns are headings, as turns of the clip's body. */
+  private readonly goal = new Float32Array(BODY_CHANNELS);
+  private readonly goalBefore = new Float32Array(BODY_CHANNELS);
+  private clipHip = 0;
+  private clipChest = 0;
+  private clipSeen = false;
+  /** 0..1 how much the head is held on the enemy. */
+  private gaze = 0;
+  private readonly held = new THREE.Quaternion();
+  private readonly headRest = new THREE.Quaternion();
   private readonly aimQ = new THREE.Quaternion();
 
   constructor(ctx: KitContext) {
@@ -245,6 +265,9 @@ export class WeaponPose {
       const frame = hand.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(grip.quaternion);
       return new Hand(side, ctx.bones.get(`clavicle_${side}`) ?? null, upper, lower, hand, offset, frame);
     };
+    const head = ctx.bones.get('Head');
+    // Built in the bind pose: the head looks straight ahead.
+    if (head) this.headRest.copy(head.getWorldQuaternion(_q)).invert();
     this.right = limb('r');
     this.left = limb('l');
     this.chest = ctx.bones.get('spine_03') ?? null;
@@ -254,8 +277,25 @@ export class WeaponPose {
       const thigh = ctx.bones.get(`thigh_${side}`);
       const calf = ctx.bones.get(`calf_${side}`);
       const foot = ctx.bones.get(`foot_${side}`);
-      if (thigh && calf && foot) this.legs.push({ thigh, calf, foot, at: new THREE.Vector3(), q: new THREE.Quaternion(), knee: new THREE.Vector3() });
+      if (thigh && calf && foot) this.legs.push({ ball: ctx.bones.get(`ball_${side}`) ?? null, thigh, calf, foot, at: new THREE.Vector3(), q: new THREE.Quaternion(), knee: new THREE.Vector3() });
     }
+  }
+
+  /** #99: where the hips or the shoulders face (radians to the hero's left), read across bones fixed in them. `_rootInv` must be set. */
+  private facing(bone: 'thigh' | 'clavicle'): number {
+    const l = this.bones.get(`${bone}_l`);
+    const r = this.bones.get(`${bone}_r`);
+    if (!l || !r) return 0;
+    l.getWorldPosition(_s).sub(r.getWorldPosition(_e)).applyQuaternion(_rootInv);
+    return Math.atan2(-_s.z, _s.x);
+  }
+
+  /** A swing's headings as turns away from where the clip has the body. */
+  private headings(from: Float32Array, out: Float32Array, hip: number, chest: number): Float32Array {
+    out.set(from);
+    out[BODY.hip] = wrap(from[BODY.hip] - hip);
+    out[BODY.yaw] = wrap(from[BODY.yaw] * (RUN_TURN + (1 - RUN_TURN) * this.standing) - chest);
+    return out;
   }
 
   /** What the fingers do this frame, or null to leave them to the weapon's own grip. */
@@ -268,17 +308,33 @@ export class WeaponPose {
   /** Torso, hips and feet of the swing. Call after the graph, before foot IK. */
   body(dt: number, swing: SwingState | null, graph: AnimGraph, root: THREE.Object3D): void {
     let goal: ArrayLike<number> = this.zero;
+    const headed = swing !== null && swing.path.spec.body !== undefined;
     if (swing) goal = swing.path.sample(swing.time, this.pose).body;
+    let hip = 0;
+    let chest = 0;
+    if (headed) {
+      root.updateWorldMatrix(true, true);
+      _rootInv.copy(root.getWorldQuaternion(_root)).invert();
+      hip = this.facing('thigh');
+      chest = this.facing('clavicle');
+      goal = this.headings(this.pose.body, this.goal, hip, chest);
+    }
     const key = swing ? swing.key : -1;
     if (key !== this.bodyKey) {
-      const before = swing ? swing.path.sample(swing.time - dt, this.before).body : goal;
+      let before: ArrayLike<number> = swing ? swing.path.sample(swing.time - dt, this.before).body : goal;
+      // The clip's own speed is part of the goal's; without a frame before, it stands.
+      if (headed) before = this.headings(this.before.body, this.goalBefore, this.clipSeen ? this.clipHip : hip, this.clipSeen ? this.clipChest : chest);
       this.torso.blend(before, goal, swing ? swing.blend : BODY_END, dt);
       this.bodyKey = key;
     }
+    this.clipHip = hip;
+    this.clipChest = chest;
+    this.clipSeen = headed;
     this.torso.apply(goal, dt);
+    this.gaze = damp(this.gaze, headed ? 1 : 0, headed ? 16 : 7, dt);
     this.standing = damp(this.standing, graph.standing ? 1 : 0, 14, dt);
     const b = this.torso.shown;
-    let still = !swing;
+    let still = !swing && this.gaze < 1e-3;
     for (let i = 0; i < b.length && still; i++) if (Math.abs(b[i]) > 1e-4) still = false;
     if (still) return;
 
@@ -288,7 +344,7 @@ export class WeaponPose {
     const yaw = b[BODY.yaw];
     const lean = b[BODY.lean];
     const pelvis = this.bones.get('pelvis');
-    const hipYaw = yaw * 0.45 * stand;
+    const hipYaw = b[BODY.hip] * stand;
     const hipLean = lean * 0.35 * stand;
     if (pelvis?.parent && stand > 0.01) {
       for (let i = 0; i < this.legs.length; i++) {
@@ -301,6 +357,7 @@ export class WeaponPose {
         leg.knee.sub(_s).addScaledVector(_dir.subVectors(leg.at, _s).normalize(), -leg.knee.dot(_dir)).normalize();
         leg.knee.addScaledVector(_p.set(i === 0 ? 0.25 : -0.25, 0, 1).applyQuaternion(_root), 1.2).normalize();
         leg.at.add(_p.set(b[i === 0 ? BODY.leftX : BODY.rightX], 0, b[i === 0 ? BODY.leftZ : BODY.rightZ]).multiplyScalar(this.scale * stand).applyQuaternion(_root));
+        this.pivot(leg, b[i === 0 ? BODY.leftTurn : BODY.rightTurn] * stand, b[i === 0 ? BODY.leftHeel : BODY.rightHeel] * stand);
       }
       this.turn(pelvis, UP, hipYaw);
       this.turn(pelvis, _axis.set(1, 0, 0), hipLean);
@@ -327,14 +384,48 @@ export class WeaponPose {
     }
     const neck = this.bones.get('neck_01');
     const head = this.bones.get('Head');
+    // #99: a body that turns this far needs the head held on the enemy, not merely turned back.
+    const own = 1 - this.gaze;
+    if (neck && head && this.gaze > 1e-3) {
+      _rootInv.copy(_root).invert();
+      const shoulders = this.facing('clavicle');
+      const look = clamp(shoulders * GAZE_LEFT, shoulders - NECK_MOST, shoulders + NECK_MOST);
+      // Level and towards the enemy: the neck takes its part of the way, the head the rest.
+      this.held.copy(_root).multiply(_q2.setFromAxisAngle(UP, look)).multiply(_q3.copy(this.headRest).invert());
+      this.hold(neck, head, this.gaze * 0.45);
+      this.hold(head, head, this.gaze * GAZE_HOLD);
+    }
+    if (own < 1e-3) return;
     if (neck) {
-      this.turn(neck, _axis.set(1, 0, 0), -lean * 0.3);
-      this.turn(neck, UP, -yaw * 0.4);
+      this.turn(neck, _axis.set(1, 0, 0), -lean * 0.3 * own);
+      this.turn(neck, UP, -yaw * 0.4 * own);
     }
     if (head) {
-      this.turn(head, _axis.set(1, 0, 0), -lean * 0.4);
-      this.turn(head, UP, -yaw * 0.45);
+      this.turn(head, _axis.set(1, 0, 0), -lean * 0.4 * own);
+      this.turn(head, UP, -yaw * 0.45 * own);
     }
+  }
+
+  /** #99: the foot turned on the spot about its ball, and the heel lifted off it. */
+  private pivot(leg: Leg, turn: number, heel: number): void {
+    if ((Math.abs(turn) < 1e-4 && Math.abs(heel) < 1e-4) || !leg.ball) return;
+    leg.ball.getWorldPosition(_p).sub(leg.foot.getWorldPosition(_s)).add(leg.at);
+    _q3.setFromAxisAngle(UP, turn);
+    // Heel up: about the foot's own side axis, from its ankle to its ball.
+    _dir.subVectors(_p, leg.at).setY(0).applyQuaternion(_q3).normalize();
+    _q2.setFromAxisAngle(_axis.set(_dir.z, 0, -_dir.x), heel);
+    _q3.premultiply(_q2);
+    leg.at.sub(_p).applyQuaternion(_q3).add(_p);
+    leg.q.premultiply(_q3);
+    leg.knee.applyQuaternion(_q2.setFromAxisAngle(UP, turn * 0.6));
+  }
+
+  /** Turn `bone` by `share` of what `head` lacks to stand at `held` (world). */
+  private hold(bone: THREE.Object3D, head: THREE.Object3D, share: number): void {
+    head.getWorldQuaternion(_q3).invert().premultiply(this.held);
+    _q2.identity().slerp(_q3, share);
+    bone.getWorldQuaternion(_q);
+    setWorld(bone, _q.premultiply(_q2));
   }
 
   /** Both arms onto the weapon. Call after foot IK, when the chest is final. */
