@@ -270,7 +270,9 @@ export class VrmHeroRig implements HeroBody {
       name: 'cape',
       material: this.cel.cape(look.cloth, look.trim),
       trim: this.cel.cape(look.cloth, look.trim),
-      width: span * 1.05,
+      // Narrower than the shoulders and tapering, so their breadth and the thin waist show (#129).
+      width: span * 0.8,
+      hemWidth: span * 0.7,
       length: 0.92,
       bone: 'spine_03',
       top: new THREE.Vector3(0, neck.y - 0.035, chest.z - 0.115),

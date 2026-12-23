@@ -43,9 +43,11 @@ export interface Shape {
   /** By bone name without side: `Hips`, `Shoulder`, `UpperArm`, `J_Sec_*_Skirt*` … */
   parts: Record<string, Part>;
   face?: FaceShape;
+  /** #129: moulds the body (not hair or face) in the source's space before the bones scale it. */
+  sculpt?: (p: V3) => V3;
 }
 
-const smooth = (a: number, b: number, x: number): number => {
+export const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
@@ -146,12 +148,30 @@ export function reshapeMesh(
   skinJoints: number[],
   r: Rebuilt,
   face: FaceShape | null,
+  sculpt: ((p: V3) => V3) | null = null,
 ): void {
   const { position, normal, joints, weights, targets } = mesh;
   const count = position.length / 3;
   for (let v = 0; v < count; v++) {
     const from: V3 = [position[v * 3], position[v * 3 + 1], position[v * 3 + 2]];
-    const at = face ? warpFace(from, face) : from;
+    const at = sculpt ? sculpt(from) : face ? warpFace(from, face) : from;
+    if (sculpt) {
+      // The surface turns with the mould: n' = J⁻ᵀ n, up to scale the cofactors of J.
+      const e = 1e-3;
+      const col = [0, 1, 2].map((c) => {
+        const q: V3 = [...from];
+        q[c] += e;
+        return sculpt(q).map((x, k) => (x - at[k]) / e);
+      });
+      const n = [normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2]];
+      for (let k = 0; k < 3; k++) {
+        const [k1, k2] = [(k + 1) % 3, (k + 2) % 3];
+        normal[v * 3 + k] = [0, 1, 2].reduce((sum, c) => {
+          const [a, b] = [col[(c + 1) % 3], col[(c + 2) % 3]];
+          return sum + n[c] * (a[k1] * b[k2] - a[k2] * b[k1]);
+        }, 0);
+      }
+    }
     const out: V3 = [0, 0, 0];
     const grow: V3 = [0, 0, 0];
     let sum = 0;

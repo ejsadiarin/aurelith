@@ -20,7 +20,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
-import { reshapeMesh, reshapeSkeleton, type Shape, type V3 } from './lib/reshape';
+import { reshapeMesh, reshapeSkeleton, smooth, type Rebuilt, type Shape, type V3 } from './lib/reshape';
 import { Tailor, type UvRect } from './lib/tailor';
 import { enemyRecipes } from './lib/enemies';
 
@@ -41,7 +41,17 @@ export interface Tile {
   outfits?: Partial<Record<'warrior' | 'ranger', Grade>>;
   /** Outline strength of this tile, 0..1 (the face keeps its own mask). */
   outline?: number;
+  /** #129: a garment cut from the body's own surface and painted by place (`Suit`). */
+  suit?: Suit;
+  suits?: Partial<Record<'warrior' | 'ranger', Suit>>;
 }
+
+/** Joint positions after the reshape, by VRoid name without prefix. */
+export type Joints = (name: string) => V3;
+/** Colour of the garment at a point of the reshaped body, or null where it leaves the skin bare. */
+export type Suit = (joint: Joints) => (p: V3) => Rgb | null;
+/** Thickness of a suit, m. */
+const SUIT_THICKNESS = 0.0045;
 
 interface Sheet {
   /** Output material name; keeps VRoid's suffix so the runtime can classify it. */
@@ -117,40 +127,6 @@ const skinAndCloth = (skin: string, dark: Stop[]): Grade => {
   };
 };
 
-interface Patch {
-  /** Rectangle in thousandths of the texture. */
-  rect: [x0: number, y0: number, x1: number, y1: number];
-  /** Recolour through a ramp of the original luminance. */
-  paint?: Stop[];
-  /** Cut the area away (its triangles are dropped). */
-  cut?: boolean;
-  /** Smooth over a painted detail by bridging its left and right edges. */
-  bridge?: boolean;
-}
-
-/** A grade followed by painted details: trims, a tabard, a belt. */
-const tailored = (grade: Grade, patches: Patch[]): Grade => (data, w, h) => {
-  const original = Uint8Array.from(data);
-  const each = (p: Patch, visit: (i: number, x: number, x0: number, x1: number, y: number) => void): void => {
-    const [x0, y0, x1, y1] = [p.rect[0] * w, p.rect[1] * h, p.rect[2] * w, p.rect[3] * h].map((v) => Math.round(v / 1000));
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) visit((y * w + x) * 4, x, x0, x1, y);
-  };
-  for (const p of patches.filter((q) => q.bridge)) {
-    each(p, (i, x, x0, x1, y) => {
-      const t = (x - x0) / (x1 - x0);
-      for (let c = 0; c < 3; c++) original[i + c] = data[i + c] = Math.round(data[(y * w + x0 - 2) * 4 + c] * (1 - t) + data[(y * w + x1 + 1) * 4 + c] * t);
-    });
-  }
-  grade(data, w, h);
-  for (const p of patches) {
-    if (p.cut) each(p, (i) => { data[i + 3] = 0; });
-    if (!p.paint) continue;
-    const painted = Uint8Array.from(original);
-    ramp(p.paint)(painted, w, h);
-    each(p, (i) => { for (let c = 0; c < 3; c++) data[i + c] = painted[i + c]; });
-  }
-};
-
 /* ------------------------------------------------------------------ */
 /* Recipes                                                              */
 /* ------------------------------------------------------------------ */
@@ -165,47 +141,15 @@ const GOLD: Stop[] = [
   [1, '#fff0c4'],
 ];
 
-/** Seraphine's coat: cloth in four tones, everything bright in the source (cravat, buckles) ivory. */
-const coat = (deep: string, dark: string, mid: string, light: string): Grade =>
-  ramp([[0, deep], [0.05, dark], [0.14, mid], [0.27, light], [0.45, '#b59c82'], [0.7, '#e4d3b4'], [1, '#fff8ea']]);
-
-const TRIM: Stop[] = [[0.2, '#5c4022'], [0.6, '#a98350'], [0.9, '#dcbc80'], [1, '#f2dcaa']];
-const DARK_BELT: Stop[] = [[0.2, '#120f14'], [0.7, '#2b252c'], [1, '#4a424a']];
-const SILVER: Stop[] = [[0.2, '#3a4258'], [0.6, '#8e9ab4'], [0.9, '#c6cfe0'], [1, '#e8eef8']];
-
-/** Elian's hooded sweater becomes a tunic: no drawstrings or pockets, a tabard, a belt and gold trim. */
-const tunic = (cloth: [string, string, string, string], tabard: [string, string], TRIM: Stop[], BELT: Stop[] = DARK_BELT): Grade =>
-  tailored(ramp([[0.1, cloth[0]], [0.45, cloth[1]], [0.75, cloth[2]], [1, cloth[3]]]), [
-    { rect: [338, 415, 364, 632], cut: true },
-    { rect: [636, 415, 662, 632], cut: true },
-    { rect: [355, 750, 412, 872], bridge: true },
-    { rect: [588, 750, 645, 872], bridge: true },
-    // Tabard, front and back, edged in gold.
-    ...([[415, 585], [100, 178], [822, 902]] as const).flatMap(([a, b]): Patch[] => [
-      { rect: [a, 480, b, 910], paint: [[0.2, tabard[0]], [1, tabard[1]]] },
-    ]),
-    { rect: [407, 480, 419, 910], paint: TRIM },
-    { rect: [581, 480, 593, 910], paint: TRIM },
-    { rect: [174, 480, 184, 910], paint: TRIM },
-    { rect: [816, 480, 826, 910], paint: TRIM },
-    { rect: [100, 778, 902, 822], paint: BELT },
-    { rect: [478, 772, 522, 828], paint: TRIM },
-    { rect: [488, 784, 512, 816], paint: BELT },
-    { rect: [98, 912, 904, 930], paint: TRIM },
-    { rect: [0, 394, 304, 408], paint: TRIM },
-    { rect: [696, 394, 1000, 408], paint: TRIM },
-    // The hood's opening edge.
-    { rect: [235, 117, 765, 129], paint: TRIM },
-  ]);
-
 /** Cloth for a tailored coat: inked folds that widen toward the hem, a trim down both edges and round the hem. */
-const coatCloth = (dark: string, mid: string, light: string, trim: string, lining = dark): Grade => {
+const coatCloth = (dark: string, mid: string, light: string, trim: string, lining = dark, panels = false): Grade => {
   const [d, m, l, t, n] = [dark, mid, light, trim, lining].map(hex);
   return (data, w, h) => {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const u = x / (w - 1);
       const v = y / (h - 1);
-      const side = Math.min(u, 1 - u) * w;
+      const half = w / 2;
+      const side = panels ? Math.min(x % half, half - 1 - (x % half)) : Math.min(u, 1 - u) * w;
       const fold = Math.sin((u - 0.5) * 58 + Math.sin(v * 2.2 + u * 9) * 0.8) * (0.35 + v * 0.65);
       const edge = side < w * 0.011 || v > 0.965;
       const line = !edge && ((side > w * 0.017 && side < w * 0.021) || (v > 0.935 && v < 0.945));
@@ -229,6 +173,44 @@ const swatches = (...colors: string[]): Grade => (data, w, h) => {
   }
 };
 
+const bell = (x: number, at: number, r: number): number => Math.exp(-(((x - at) / r) ** 2));
+
+/** #129: an hourglass: bust, a thin waist, full hips. */
+const womanly = (p: V3): V3 => {
+  let [x, y, z] = p;
+  const side = Math.sign(x) || 1;
+  const body = 1 - smooth(0.12, 0.17, y > 1.2 ? Math.abs(x) : 0);
+  const waist = bell(y, 1.125, 0.075) * body;
+  const hips = bell(y, 0.945, 0.1);
+  const bust = Math.exp(-(((Math.abs(x) - 0.064) / 0.062) ** 2 + ((y - 1.282) / 0.062) ** 2)) * smooth(0.02, 0.07, -z) * body;
+  const seat = Math.exp(-(((Math.abs(x) - 0.068) / 0.07) ** 2 + ((y - 0.925) / 0.075) ** 2)) * smooth(0.0, 0.07, z);
+  x *= 1 - 0.13 * waist + 0.14 * hips;
+  z = -0.02 + (z + 0.02) * (1 - 0.1 * waist);
+  z += -0.036 * bust + 0.03 * seat;
+  x += side * 0.007 * bust;
+  y -= 0.004 * bust;
+  return [x, y, z];
+};
+
+/** #129: a fighter: a chest that stands out over a thin waist, round shoulders. */
+const manly = (p: V3): V3 => {
+  let [x, y, z] = p;
+  const side = Math.sign(x) || 1;
+  const w = Math.abs(x);
+  const torso = 1 - smooth(0.14, 0.28, w);
+  const waist = bell(y, 1.1, 0.085) * (1 - smooth(0.2, 0.3, w));
+  const chest = Math.exp(-(((w - 0.07) / 0.078) ** 2 + ((y - 1.335) / 0.075) ** 2)) * smooth(1.235, 1.3, y) * smooth(0.0, 0.06, -z);
+  const back = bell(y, 1.34, 0.1) * smooth(0.0, 0.06, z) * torso;
+  x += side * Math.min(w, 0.15) * (0.13 * bell(y, 1.33, 0.09) * torso - 0.11 * waist);
+  z *= 1 - 0.08 * waist;
+  z += -0.044 * chest + 0.014 * back;
+  // Deltoids, upper arms and forearms.
+  const round = y > 1.25 ? 0.2 * bell(w, 0.18, 0.05) + 0.12 * bell(w, 0.265, 0.05) + 0.08 * bell(w, 0.42, 0.05) : 0;
+  y = 1.4 + (y - 1.4) * (1 + round);
+  z *= 1 + round;
+  return [x, y, z];
+};
+
 /** #126: a grown woman: long legs, a small head, a waist; the face longer, the eyes calmer. */
 const WOMAN: Shape = {
   parts: {
@@ -247,6 +229,7 @@ const WOMAN: Shape = {
     Foot: { scale: [1.06, 1, 1.1] },
     'J_Sec_*Skirt*': { scale: [1.04, 1.3, 1.04] },
   },
+  sculpt: womanly,
   face: { eyeY: 1.566, eyeX: 0.044, eyes: [0.93, 0.84], jaw: 1.13, chin: 0.97, cheeks: 0.985 },
 };
 
@@ -255,20 +238,151 @@ const MAN: Shape = {
   parts: {
     Hips: { scale: [1.0, 1.02, 1.03] },
     Spine: { scale: [1.0, 1.04, 1.04] },
-    Chest: { scale: [1.07, 1.04, 1.08] },
-    UpperChest: { scale: [1.12, 1.04, 1.12] },
+    Chest: { scale: [1.09, 1.04, 1.1] },
+    UpperChest: { scale: [1.23, 1.04, 1.15] },
     Neck: { scale: [1.14, 1.08, 1.14] },
     Head: { scale: [0.93, 0.95, 0.95] },
-    Shoulder: { scale: [1.16, 1.02, 1.08] },
-    UpperArm: { scale: [1.07, 1.12, 1.14] },
-    LowerArm: { scale: [1.07, 1.08, 1.1] },
+    Shoulder: { scale: [1.48, 1.04, 1.14] },
+    UpperArm: { scale: [1.07, 1.24, 1.26] },
+    LowerArm: { scale: [1.07, 1.16, 1.18] },
     Hand: { scale: [1.12, 1.12, 1.12] },
     UpperLeg: { scale: [1.06, 1.1, 1.08] },
     LowerLeg: { scale: [1.06, 1.12, 1.08] },
     Foot: { scale: [1.08, 1, 1.12] },
   },
+  sculpt: manly,
   face: { eyeY: 1.602, eyeX: 0.046, eyes: [0.96, 0.84], jaw: 1.16, chin: 1.07, cheeks: 1 },
 };
+
+/** Fine woven tone, so a large panel isn't one flat colour. */
+const weave = (c: Rgb, p: V3): Rgb => {
+  const k = 1 + 0.035 * Math.sin(p[1] * 90 + Math.sin(p[0] * 40) * 2) * Math.sin(p[0] * 70 + p[2] * 60);
+  return c.map((v) => Math.min(255, Math.round(v * k))) as Rgb;
+};
+
+/** #129, Seraphine: a high-necked bodice over a laced corset, fitted sleeves, trousers in thigh-high boots. */
+const bodice = (cloth: string, deep: string, panel: string, corset: string, trim: string, boots: string): Suit => (joint) => {
+  const [c, d, f, l, t, b] = [cloth, deep, panel, corset, trim, boots].map(hex);
+  const [waist, chest, neck, hip, knee] = [joint('C_Spine')[1] + 0.055, joint('C_UpperChest')[1], joint('C_Neck')[1], joint('L_UpperLeg')[1], joint('L_LowerLeg')[1]];
+  const [arm, elbow, hand] = ['L_UpperArm', 'L_LowerArm', 'L_Hand'].map((n) => Math.abs(joint(n)[0]));
+  const under = chest - 0.075;
+  return (p) => {
+    const x = Math.abs(p[0]);
+    const y = p[1];
+    const front = p[2] < 0;
+    if (y > waist && x > arm - 0.004) {
+      if (x > hand - 0.012) return null;
+      const u = (x - elbow) / (hand - elbow);
+      if (x < arm + 0.006) return t;
+      if (u > 0.9 || Math.abs(u - 0.3) < 0.022) return t;
+      if (u > 0.3) return Math.abs(Math.sin(u * 34)) < 0.12 ? d : l;
+      return weave(c, p);
+    }
+    if (y > neck + 0.045) return null;
+    if (y > neck + 0.036) return t;
+    if (y > under) {
+      const half = 0.016 + 0.05 * smooth(under, neck - 0.03, y);
+      if (front && x < half) return x > half - 0.0055 ? t : Math.abs(p[0]) < 0.0022 ? d : weave(f, p);
+      if (!front && x < 0.0025) return d;
+      return weave(c, p);
+    }
+    const seam = under - 0.006 - 0.012 * Math.cos(Math.min(1, x / 0.13) * Math.PI);
+    if (y > seam - 0.012 && y <= under) return y > seam - 0.004 ? weave(c, p) : t;
+    if (y > waist) {
+      // Boning, and laces down the front.
+      if (front && x < 0.014) return Math.abs(Math.sin((y + (p[0] > 0 ? 1 : -1) * p[0] * 0.9) * 190)) < 0.45 ? t : d;
+      if (front && x < 0.018) return d;
+      const a = Math.atan2(p[0], -p[2]);
+      return Math.abs(Math.sin(a * 5 + 0.7)) < 0.09 ? d : l;
+    }
+    const top = hip - (hip - knee) * 0.45;
+    if (y > top) return weave(d, p);
+    if (y > top - 0.014) return t;
+    const cuff = top - 0.05;
+    if (y > cuff) return b.map((v) => Math.min(255, v * 1.25)) as Rgb;
+    if (Math.abs(y - knee) < 0.006) return t;
+    return b;
+  };
+};
+
+/** #129, Elian: a fitted jerkin with a leather harness, close sleeves and bare hands. */
+const jerkin = (cloth: string, deep: string, side: string, leather: string, trim: string): Suit => (joint) => {
+  const [c, d, s, l, t] = [cloth, deep, side, leather, trim].map(hex);
+  const [hips, chest, neck] = [joint('C_Hips')[1], joint('C_UpperChest')[1], joint('C_Neck')[1]];
+  const [arm, elbow, hand] = ['L_UpperArm', 'L_LowerArm', 'L_Hand'].map((n) => Math.abs(joint(n)[0]));
+  return (p) => {
+    const x = Math.abs(p[0]);
+    const y = p[1];
+    const front = p[2] < 0;
+    if (y < hips - 0.02) return null;
+    if (x > arm + 0.01 && y > chest - 0.1) {
+      if (x > hand - 0.012) return null;
+      const u = (x - arm) / (elbow - arm);
+      if (Math.abs(u - 0.62) < 0.035 || Math.abs(u - 0.74) < 0.02) return l;
+      return weave(s, p);
+    }
+    if (y > neck + 0.03) return null;
+    if (y > neck + 0.02) return t;
+    // Straps from the shoulders to the sides, under the chest and round the ribs.
+    const strap = y - (chest - 0.075 + 0.03 * smooth(0, 0.14, x));
+    if (Math.abs(strap) < 0.013) return Math.abs(Math.abs(strap) - 0.011) < 0.0018 ? d : l;
+    const brace = x - (0.062 + 0.35 * Math.max(0, y - chest - 0.02));
+    if (y > chest - 0.075 && Math.abs(brace) < 0.013) return Math.abs(Math.abs(brace) - 0.011) < 0.0018 ? d : l;
+    if (front && x < 0.0035) return d;
+    if (front && x < 0.0085) return t;
+    // The chest's lower edge and the muscles of the belly, inked.
+    if (front && y < chest - 0.09) {
+      const v = (chest - 0.09 - y) / 0.055;
+      if (x < 0.07 && Math.abs(v - Math.round(v)) < 0.035 && Math.round(v) > 0) return d;
+      if (Math.abs(x - 0.072) < 0.0022) return d;
+    }
+    if (x > 0.105 + 0.02 * smooth(chest, neck, y) && y < chest + 0.02) return weave(s, p);
+    return weave(c, p);
+  };
+};
+
+/** #129: Seraphine's hair falls to her waist, with a lock before each shoulder. */
+function longHair(t: Tailor): void {
+  const head = t.joint('C_Head').at;
+  const chest = t.joint('C_UpperChest').at;
+  const spine = t.joint('C_Spine').at;
+  const c: V3 = [0, head[1] + 0.075, head[2] + 0.004];
+  const uv: UvRect = [0, 0.03, 1, 0.44];
+  const n = 11;
+  const chains: number[][] = [];
+  for (const layer of [0, 1]) for (let k = 0; k < n - layer; k++) {
+    // 0 is behind, ±1 beside the ears.
+    const s = ((k + layer * 0.5) / (n - 1)) * 2 - 1;
+    const a = s * 1.25;
+    const dir: V3 = [Math.sin(a), 0, Math.cos(a)];
+    const r = 0.088 - layer * 0.008;
+    const long = spine[1] + 0.03 + 0.09 * s * s + 0.035 * Math.sin(k * 2.4) + layer * 0.05;
+    const back = chest[2] + 0.112 - layer * 0.012;
+    const at = (y: number, w: number, z: number): V3 => [s * w, y, z];
+    const path: V3[] = [
+      [dir[0] * r * 0.72, c[1] + 0.05, c[2] + dir[2] * r * 0.72],
+      [dir[0] * r, c[1] - 0.02, c[2] + dir[2] * r],
+      [Math.sin(s * 0.95) * r * 0.92, c[1] - 0.09, c[2] + Math.cos(s * 0.95) * r * 0.96 + 0.004],
+      at(chest[1] + 0.085, 0.082, back - 0.014 * s * s - 0.004),
+      at(chest[1] - 0.03, 0.108, back - 0.02 * s * s + 0.006),
+      at((chest[1] + long) / 2 - 0.02, 0.105, back - 0.028 * s * s + 0.002),
+      at(long, 0.085, back - 0.03 * s * s + 0.008),
+    ];
+    // The layer beneath rides on the chains of the one above.
+    const chain = t.lock(`LongHair${k}`, path, path.map((_, i): V3 => (i < 3 ? dir : [s * 0.45, 0, 1])), (u) => (0.031 + 0.012 * layer) * Math.min(1, 0.45 + u * 2.2) * Math.pow(Math.max(0, 1 - u ** 5), 0.8) + 0.0006, (u) => 0.0095 * Math.pow(Math.max(0, 1 - u ** 4), 0.7) + 0.0004, 2, uv, layer ? chains[k] : undefined);
+    chains.push(chain);
+  }
+  t.both((side, m) => {
+    for (const [i, dx, len] of [[0, -0.012, 0], [1, 0.006, 0.05]] as const) {
+      const x = 0.079 + dx * 0.4;
+      const path: V3[] = [
+        m([-x * 0.82, c[1] + 0.045, c[2] - 0.055]), m([-x - 0.004, c[1] - 0.02, c[2] - 0.06]), m([-x - 0.002, c[1] - 0.09, c[2] - 0.062]),
+        m([-0.07 - dx, chest[1] + 0.1, chest[2] - 0.08]), m([-0.086 - dx, chest[1] + 0.0, chest[2] - 0.15]), m([-0.084 - dx, chest[1] - 0.1 + len, chest[2] - 0.15]),
+      ];
+      t.lock(`FrontHair${side}${i}`, path, path.map((_, q): V3 => (q < 3 ? m([-1, 0, -0.35]) : m([-0.3, 0, -1]))), (u) => 0.017 * Math.min(1, 0.5 + u * 2) * Math.pow(Math.max(0, 1 - u ** 4), 0.8) + 0.0005, (u) => 0.0065 * Math.pow(Math.max(0, 1 - u ** 4), 0.7) + 0.0004, 2, uv);
+    }
+  });
+}
 
 const RECIPES: Record<string, Recipe> = {
   // Seraphine, the Dawnsworn: ivory-blonde hair, plum coat, gold trim, aether eyes.
@@ -277,7 +391,25 @@ const RECIPES: Record<string, Recipe> = {
     out: 'public/assets/models/vrm/seraphine.vrm',
     title: 'AURELITH Seraphine (reshaped; VRoid AvatarSample_D, CC0)',
     shape: WOMAN,
-    hairTriangles: 16500,
+    // #129: her wide coat goes; bodice, corset and boots follow the body, a split tail hangs from the belt.
+    drop: (material) => /Tops/.test(material),
+    tailor: (t, rect) => {
+      const swatch = (k: number): UvRect => rect(160 * k + 24, 1920 + 20, 112, 88);
+      const hips = t.joint('C_Hips');
+      const spine = t.joint('C_Spine');
+      const waist = spine.at[1] + 0.05;
+      const z = hips.at[2] + 0.004;
+      // Two tails, so a leg that swings back passes between them.
+      for (const [k, arc] of [[0, [1.0, Math.PI - 0.6]], [1, [Math.PI + 0.6, Math.PI * 2 - 1.0]]] as Array<[number, [number, number]]>) t.coat({ name: `Coat${'LR'[k]}`, arc, chains: 5, top: waist - 0.004, hem: 0.36, waist: [0.112, 0.098], skirt: [0.2, 0.21], z, front: 1.12, flare: (u) => 0.72 * smooth(0, 0.27, u) + 0.28 * u, uv: rect(640 * k, 1280, 640, 640) });
+      const ring = (y: number, a: number, b: number): { at: V3; a: V3; b: V3 } => ({ at: [0, y, z - 0.004], a: [a, 0, 0], b: [0, 0, b] });
+      t.loft([ring(waist + 0.02, 0.113, 0.1), ring(waist, 0.117, 0.104), ring(waist - 0.02, 0.122, 0.108)], [[spine.node, 0.6], [hips.node, 0.4]], swatch(3), { cols: 33 });
+      t.loft([ring(waist + 0.024, 0.115, 0.102), ring(waist + 0.017, 0.117, 0.104)], [[spine.node, 0.6], [hips.node, 0.4]], swatch(1), { cols: 33 });
+      t.loft([ring(waist - 0.017, 0.125, 0.111), ring(waist - 0.024, 0.126, 0.112)], [[spine.node, 0.6], [hips.node, 0.4]], swatch(1), { cols: 33 });
+      t.plate([0, waist, z - 0.108], [0.019, 0.019, 0.01], [0, 0, -1], [1, 0, 0], [0, Math.PI * 2], [0.001, 1.5], [[spine.node, 0.6], [hips.node, 0.4]], swatch(1), 6);
+      longHair(t);
+    },
+    // Her own bob is mostly under the long hair now.
+    hairTriangles: 14000,
     sheets: [
       {
         name: 'Seraphine_Skin_00_SKIN',
@@ -340,26 +472,41 @@ const RECIPES: Record<string, Recipe> = {
         quality: 88,
         tiles: [
           {
-            material: /_Tops_01_CLOTH/,
-            rect: [0, 0, 2048, 1536],
-            grade: coat('#24141f', '#4a2438', '#74405a', '#9c6a76'),
+            suit: bodice('#86476a', '#33203a', '#4a2c52', '#52304f', '#dcb468', '#3a2738'),
+            rect: [0, 0, 1280, 1280],
+            suits: {
+              warrior: bodice('#a5353c', '#2c1820', '#47202a', '#5a1f28', '#e0b660', '#3a2022'),
+              ranger: bodice('#4b8265', '#1f2c28', '#2b4a3c', '#5c4128', '#c9a05a', '#42301f'),
+            },
+          },
+          {
+            paint: coatCloth('#5c3150', '#743d5e', '#8f5276', '#dcb468', undefined, true),
+            rect: [0, 1280, 1280, 640],
             outfits: {
-              warrior: coat('#260f12', '#5a1c22', '#96343a', '#bb6a5c'),
-              ranger: coat('#101c18', '#24443a', '#3f6e58', '#7c9a7a'),
+              warrior: coatCloth('#6f1f28', '#8f2c34', '#ad4246', '#e0b660', undefined, true),
+              ranger: coatCloth('#2b5240', '#3a6a52', '#4f8468', '#c9a05a', undefined, true),
+            },
+          },
+          {
+            paint: swatches('#743d5e', '#dcb468', '#b9c0d0', '#3a2738'),
+            rect: [0, 1920, 1280, 128],
+            outfits: {
+              warrior: swatches('#8f2c34', '#e0b660', '#b9c0d0', '#3a2022'),
+              ranger: swatches('#3a6a52', '#c9a05a', '#8a6a45', '#42301f'),
             },
           },
           {
             material: /_Shoes_01_CLOTH/,
-            rect: [0, 1536, 512, 512],
+            rect: [1280, 0, 512, 512],
             grade: ramp([
               [0, '#1f1822'],
-              [0.16, '#3a2c3c'],
-              [0.45, '#8f7058'],
-              [0.75, '#d9be8c'],
-              [1, '#fbf0d4'],
+              [0.2, '#33242f'],
+              [0.6, '#4a3644'],
+              [0.85, '#8a6a4a'],
+              [1, '#dcb468'],
             ]),
           },
-          { material: /_HAIR_02/, rect: [1024, 1536, 256, 512], grade: ramp(GOLD) },
+          { material: /_HAIR_02/, rect: [1280, 512, 256, 512], grade: ramp(GOLD) },
         ],
       },
       {
@@ -393,19 +540,29 @@ const RECIPES: Record<string, Recipe> = {
     out: 'public/assets/models/vrm/elian.vrm',
     title: 'AURELITH Elian (reshaped; VRoid HairSample_Male, CC0)',
     shape: MAN,
-    // The sweater's strings go; its hood lies on the shoulders of the coat.
-    drop: (material, bone) => /Tops/.test(material) && /HoodString/.test(bone),
+    // #129: the loose sweater goes; the jerkin follows the chest.
+    drop: (material) => /Tops/.test(material),
     tailor: (t, rect) => {
       const swatch = (k: number): UvRect => rect(768 + 160 * k + 24, 1920 + 20, 112, 88);
       const hips = t.joint('C_Hips');
-      t.coat({ name: 'Coat', top: hips.at[1] + 0.07, hem: 0.36, waist: [0.158, 0.128], skirt: [0.3, 0.29], z: hips.at[2] + 0.002, front: 0.34, back: 0.05, uv: rect(768, 1280, 1280, 640) });
+      for (const [k, arc] of [[0, [0.34, Math.PI - 0.2]], [1, [Math.PI + 0.2, Math.PI * 2 - 0.34]]] as Array<[number, [number, number]]>) t.coat({ name: `Coat${'LR'[k]}`, arc, chains: 5, top: hips.at[1] + 0.075, hem: 0.36, waist: [0.142, 0.118], skirt: [0.3, 0.29], z: hips.at[2] + 0.002, front: 0.34, uv: rect(768 + 640 * k, 1280, 640, 640) });
+      const spine = t.joint('C_Spine');
+      const neck = t.joint('C_Neck');
+      const chest = t.joint('C_UpperChest');
+      const mid = hips.at[2];
+      const ring = (y: number, a: number, b: number, z = mid): { at: V3; a: V3; b: V3 } => ({ at: [0, y, z], a: [a, 0, 0], b: [0, 0, b] });
+      const waistY = hips.at[1] + 0.085;
+      t.loft([ring(waistY + 0.028, 0.143, 0.119), ring(waistY, 0.147, 0.123), ring(waistY - 0.028, 0.151, 0.127)], [[hips.node, 0.7], [spine.node, 0.3]], swatch(3), { cols: 33 });
+      t.plate([0, waistY, mid - 0.121], [0.03, 0.025, 0.012], [0, 0, -1], [1, 0, 0], [0, Math.PI * 2], [0.001, 1.5], [[hips.node, 0.7], [spine.node, 0.3]], swatch(1), 6);
+      // A standing collar, open at the throat (θ −π/2 is the front).
+      t.loft([ring(neck.at[1] - 0.012, 0.082, 0.078, neck.at[2] + 0.002), ring(neck.at[1] + 0.03, 0.074, 0.07, neck.at[2] + 0.002), ring(neck.at[1] + 0.066, 0.08, 0.076, neck.at[2] + 0.004)], [[neck.node, 0.5], [chest.node, 0.5]], swatch(0), { from: -Math.PI / 2 + 0.55, to: Math.PI * 1.5 - 0.55, cols: 25 });
       t.both((side, m) => {
         const s = t.joint(`${side}_UpperArm`);
         const arm = t.joint(`${side}_LowerArm`);
         const hand = t.joint(`${side}_Hand`);
         const shoulder = t.joint(`${side}_Shoulder`);
         // Two layered shoulder plates.
-        for (const [k, dx, r, col] of [[0, 0.035, 0.105, 2], [1, 0, 0.098, 2]] as const) {
+        for (const [k, dx, r, col] of [[0, 0.03, 0.112, 2], [1, -0.012, 0.102, 2]] as const) {
           t.plate([s.at[0] - m([dx, 0, 0])[0], s.at[1] - 0.012 - k * 0.0, s.at[2]], [r * 1.05, r * 0.86, r], m([-0.5, 0.86, 0]), [0, 0, 1], [0, Math.PI * 2], [0.02, 1.15], [[s.node, 0.55], [shoulder.node, 0.45]], swatch(col));
         }
         // Bracers.
@@ -459,12 +616,11 @@ const RECIPES: Record<string, Recipe> = {
         quality: 88,
         tiles: [
           {
-            material: /_Tops_01_CLOTH/,
+            suit: jerkin('#33405f', '#121622', '#232b42', '#4a3a34', '#c6cfe0'),
             rect: [0, 0, 1280, 1280],
-            grade: tunic(['#0e111b', '#1a2032', '#2a3350', '#46527a'], ['#0c0f18', '#38425e'], SILVER),
-            outfits: {
-              warrior: tunic(['#17090b', '#30101a', '#561a26', '#7e3038'], ['#14080b', '#4a1c26'], TRIM),
-              ranger: tunic(['#0b1411', '#172a24', '#294639', '#456652'], ['#17100b', '#5a4230'], TRIM),
+            suits: {
+              warrior: jerkin('#6e2430', '#1c0c10', '#43161f', '#4a2f26', '#d2ac62'),
+              ranger: jerkin('#3a6350', '#101c18', '#5a4230', '#38271b', '#c39a5c'),
             },
           },
           {
@@ -478,11 +634,11 @@ const RECIPES: Record<string, Recipe> = {
             grade: ramp([[0, '#0c0b10'], [0.12, '#1d1a20'], [0.3, '#3a333a'], [1, '#a59a8c']]),
           },
           {
-            paint: coatCloth('#151a29', '#1b2134', '#222a42', '#b9c3d6'),
+            paint: coatCloth('#151a29', '#1b2134', '#222a42', '#b9c3d6', undefined, true),
             rect: [768, 1280, 1280, 640],
             outfits: {
-              warrior: coatCloth('#2c0d15', '#3a121c', '#481824', '#d2ac62'),
-              ranger: coatCloth('#14251f', '#1b3029', '#233d33', '#b08c56'),
+              warrior: coatCloth('#2c0d15', '#3a121c', '#481824', '#d2ac62', undefined, true),
+              ranger: coatCloth('#14251f', '#1b3029', '#233d33', '#b08c56', undefined, true),
             },
           },
           {
@@ -686,6 +842,18 @@ async function build(id: string, recipe: Recipe): Promise<void> {
   };
   const mainTex = (material: number): number => vrm.materialProperties[material].textureProperties._MainTex;
 
+  const names: string[] = json.nodes.map((n: Json) => n.name);
+  const sourceNodes = names.length;
+  const rebuilt = reshapeSkeleton(json, recipe.shape ?? { parts: {} });
+  const jointAt: Joints = (name) => {
+    const node = names.indexOf(`J_Bip_${name}`);
+    if (node < 0) throw new Error(`${id}: no bone ${name}`);
+    return rebuilt.after[node];
+  };
+  const suitTile = recipe.sheets.flatMap((sheet, i) => sheet.tiles.filter((t) => t.suit).map((tile) => ({ sheet: i, tile })))[0];
+  const suitMap = suitTile ? bodyMap(json, bin, materialNames, rebuilt, recipe, suitTile.tile.rect) : null;
+  let suitPixels: Pixels | null = null;
+
   const writer = new Writer();
   const images: Json[] = [];
   const textures: Json[] = [];
@@ -707,6 +875,25 @@ async function build(id: string, recipe: Recipe): Promise<void> {
     const masks: sharp.OverlayOptions[] = [];
     let masked = false;
     for (const tile of sheet.tiles) {
+      if (tile.suit && suitMap) {
+        const [x, y, w, h] = tile.rect;
+        const drawn = (suit: Suit): Pixels => {
+          const at = suit(jointAt);
+          const data = new Uint8Array(w * h * 4);
+          for (let i = 0; i < w * h; i++) {
+            if (!suitMap.on[i]) continue;
+            const c = at([suitMap.at[i * 3], suitMap.at[i * 3 + 1], suitMap.at[i * 3 + 2]]);
+            if (c) data.set([...c, 255], i * 4);
+          }
+          return { data, width: w, height: h };
+        };
+        const png = (t: Pixels): Promise<Buffer> => sharp(bleed(t), { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+        suitPixels = drawn(tile.suit);
+        layers.push({ input: await png(suitPixels), left: x, top: y });
+        for (const [classId, suit] of Object.entries(tile.suits ?? {})) outfits.push({ name: classId, layers: [{ input: await png(drawn(suit)), left: x, top: y }], size: sheet.size, quality: sheet.quality });
+        masks.push({ input: { create: { width: w / 4, height: h / 4, channels: 4, background: '#fff' } }, left: x / 4, top: y / 4 });
+        continue;
+      }
       if (tile.paint) {
         const [x, y, w, h] = tile.rect;
         const drawn = async (grade: Grade): Promise<Buffer> => {
@@ -785,9 +972,6 @@ async function build(id: string, recipe: Recipe): Promise<void> {
     for (const bind of group.binds) if (!usedTargets.includes(bind.index)) usedTargets.push(bind.index);
   }
 
-  const names: string[] = json.nodes.map((n: Json) => n.name);
-  const sourceNodes = names.length;
-  const rebuilt = reshapeSkeleton(json, recipe.shape ?? { parts: {} });
   const tailor = new Tailor(sourceNodes, (name) => {
     const node = names.indexOf(`J_Bip_${name}`);
     if (node < 0) throw new Error(`${id}: no bone ${name}`);
@@ -797,6 +981,10 @@ async function build(id: string, recipe: Recipe): Promise<void> {
   const [clothW, clothH] = recipe.sheets[clothSheet].size;
   recipe.tailor?.(tailor, (x, y, w, h) => [x / clothW, y / clothH, w / clothW, h / clothH]);
   tailor.finish();
+  // Joint numbers take 8 bits: chain ends, which no vertex follows, and the bones of clothes left out don't get one.
+  const barren = /_end$|Hood|Sleeve|Skirt/;
+  const allJoints: number[][] = json.skins.map((s: Json) => [...s.joints]);
+  if (recipe.drop?.('_Tops_01_CLOTH', '', [0, 0, 0])) for (const skin of json.skins) skin.joints = skin.joints.filter((node: number) => !barren.test(names[node]));
   addBones(json, tailor);
 
   let total = 0;
@@ -810,13 +998,20 @@ async function build(id: string, recipe: Recipe): Promise<void> {
     let weights = readAccessor(json, bin, first.attributes.WEIGHTS_0).array as Float32Array;
     const sourceVertices = position.length / 3;
     const morphs: Float32Array[] = first.targets ? usedTargets.map((t) => readAccessor(json, bin, first.targets[t].POSITION).array as Float32Array) : [];
-    const skinJoints: number[] = json.skins[json.nodes.find((n: Json) => n.mesh === json.meshes.indexOf(mesh)).skin].joints;
+    const skinIndex: number = json.nodes.find((n: Json) => n.mesh === json.meshes.indexOf(mesh)).skin;
+    const skinJoints: number[] = json.skins[skinIndex].joints;
+    const from = allJoints[skinIndex];
     const source = Float32Array.from(position);
-    reshapeMesh({ position, normal, joints, weights, targets: morphs }, skinJoints, rebuilt, /^Face/.test(mesh.name) ? (recipe.shape?.face ?? null) : null);
-    // The tailored parts join the body's own mesh.
-    const sewn = /^Body/.test(mesh.name) ? tailor.skin.length : 0;
-    const vertices = sourceVertices + sewn;
-    if (sewn > 0) {
+    reshapeMesh({ position, normal, joints, weights, targets: morphs }, from, rebuilt, /^Face/.test(mesh.name) ? (recipe.shape?.face ?? null) : null, /^Body/.test(mesh.name) ? (recipe.shape?.sculpt ?? null) : null);
+    const slot = from.map((node) => skinJoints.indexOf(node)).map((at) => (at < 0 ? 0xffff : at));
+    for (let i = 0; i < joints.length; i++) joints[i] = weights[i] > 0 ? slot[joints[i]] : 0;
+    // The tailored parts join the body's own mesh, and after them the suit's copies of its skin.
+    const isBody = /^Body/.test(mesh.name);
+    const sewn = isBody ? tailor.skin.length : 0;
+    const worn = isBody && suitMap && suitPixels ? cutSuit(json, bin, mesh, materialNames, uv, suitPixels) : null;
+    const copies = worn?.from ?? [];
+    const vertices = sourceVertices + sewn + copies.length;
+    if (sewn + copies.length > 0) {
       const join = <T extends Float32Array | Uint16Array>(a: T, b: ArrayLike<number>): T => {
         const out = new (a.constructor as new (n: number) => T)(a.length + b.length);
         out.set(a);
@@ -835,6 +1030,11 @@ async function build(id: string, recipe: Recipe): Promise<void> {
         return at;
       }));
       weights = join(weights, four(([, w]) => w));
+      const pick = (from: ArrayLike<number>, size: number, grow = 0): number[] => copies.flatMap((v) => Array.from({ length: size }, (_, c) => from[v * size + c] + (grow ? (normal[v * 3 + c] / (Math.hypot(normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2]) || 1)) * grow : 0)));
+      position = join(position, pick(position, 3, SUIT_THICKNESS));
+      normal = join(normal, pick(normal, 3));
+      joints = join(joints, pick(joints, 4));
+      weights = join(weights, pick(weights, 4));
     }
 
     // Triangles per output sheet, in tile order (overlays blend in that order).
@@ -850,10 +1050,11 @@ async function build(id: string, recipe: Recipe): Promise<void> {
       for (let i = 0; i < index.length; i += 3) {
         const [a, b, c] = [index[i], index[i + 1], index[i + 2]];
         if (hidden(texels, uv, a, b, c, cutoff)) continue;
+        if (worn?.covered.has(`${a},${b},${c}`)) continue;
         if (recipe.drop) {
           let best = 0;
           for (let k = 1; k < 4; k++) if (weights[a * 4 + k] > weights[a * 4 + best]) best = k;
-          if (recipe.drop(materialNames[primitive.material], names[skinJoints[joints[a * 4 + best]]], [source[a * 3], source[a * 3 + 1], source[a * 3 + 2]])) continue;
+          if (recipe.drop(materialNames[primitive.material], names[skinJoints[joints[a * 4 + best]]] ?? '', [source[a * 3], source[a * 3 + 1], source[a * 3 + 2]])) continue;
         }
         for (const v of [a, b, c]) {
           if (owner[v] !== -1 && owner[v] !== primitive.material) throw new Error(`${mesh.name}: vertex ${v} is shared by two materials`);
@@ -877,6 +1078,20 @@ async function build(id: string, recipe: Recipe): Promise<void> {
     outUv.set(uv);
     outUv.set(sewn > 0 ? tailor.uv : [], sourceVertices * 2);
     if (sewn > 0) parts[clothSheet].push({ order: 99, list: tailor.index.map((v) => v + sourceVertices) });
+    if (sewn > 0 && tailor.hairIndex.length > 0) parts[recipe.sheets.length - 1].push({ order: 99, list: tailor.hairIndex.map((v) => v + sourceVertices) });
+    if (worn && suitTile) {
+      const [W, H] = recipe.sheets[suitTile.sheet].size;
+      const [x, y, w, h] = suitTile.tile.rect;
+      copies.forEach((v, i) => outUv.set([(x + uv[v * 2] * w) / W, (y + uv[v * 2 + 1] * h) / H], (sourceVertices + sewn + i) * 2));
+      let list = worn.index.map((v) => v + sourceVertices + sewn);
+      const keep = recipe.enemy?.keep('_Tops') ?? 1;
+      if (keep < 1) {
+        const attributes = new Float32Array(vertices * 5);
+        for (let v = 0; v < vertices; v++) attributes.set([normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2], outUv[v * 2], outUv[v * 2 + 1]], v * 5);
+        list = Array.from(MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(list), position, 3, attributes, 5, [0.3, 0.3, 0.3, 0.6, 0.6], null, Math.floor((list.length * keep) / 3) * 3, 0.05)[0]);
+      }
+      parts[suitTile.sheet].push({ order: 98, list });
+    }
     for (let v = 0; v < sourceVertices; v++) {
       if (owner[v] < 0) continue;
       const at = place(owner[v]);
@@ -926,6 +1141,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
       const l = Math.hypot(normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2]) || 1;
       for (let c = 0; c < 3; c++) nq[i * 4 + c] = Math.round((normal[v * 3 + c] / l) * 127);
     });
+    if (kept.some((v) => [0, 1, 2, 3].some((c) => weights[v * 4 + c] > 0 && joints[v * 4 + c] > 255))) throw new Error(`${id}: a vertex follows a joint past the 256th, or one that was left out`);
     const jq = Uint8Array.from(gather(joints, 4, new Uint16Array(n * 4)));
     const wq = new Uint16Array(n * 4);
     kept.forEach((v, i) => {
@@ -1045,9 +1261,12 @@ function addBones(json: Json, tailor: Tailor): void {
     json.nodes.push({ name: bone.name, translation: [bone.at[0] - p[0], bone.at[1] - p[1], bone.at[2] - p[2]] });
     const parent = json.nodes[bone.parent];
     parent.children = [...(parent.children ?? []), base + i];
-    for (const skin of json.skins) skin.joints.push(base + i);
+    if (!/_end$/.test(bone.name)) for (const skin of json.skins) skin.joints.push(base + i);
   });
   const physics = json.extensions.VRM.secondaryAnimation;
+  // The bones of the clothes that were left out have nothing to swing.
+  for (const group of physics.boneGroups) group.bones = group.bones.filter((b: number) => !/Skirt|Sleeve|Hood/.test(json.nodes[b].name));
+  physics.boneGroups = physics.boneGroups.filter((g: Json) => g.bones.length > 0);
   const groups: number[] = [];
   for (const side of ['L', 'R']) {
     const hip = tailor.joint(`${side}_UpperLeg`);
@@ -1059,10 +1278,90 @@ function addBones(json: Json, tailor: Tailor): void {
       physics.colliderGroups.push({ node: from.node, colliders });
     }
   }
-  physics.boneGroups.push({
+  if (tailor.hairSprings.length > 0) {
+    // Long hair rests on the back and shoulders.
+    const rest = (name: string, spheres: Array<[number, number, number, number]>): number => {
+      physics.colliderGroups.push({ node: tailor.joint(name).node, colliders: spheres.map(([x, y, z, radius]) => ({ offset: { x, y, z }, radius })) });
+      return physics.colliderGroups.length - 1;
+    };
+    physics.boneGroups.push({
+      comment: 'LongHair', stiffiness: 0.16, gravityPower: 0.55, gravityDir: { x: 0, y: -1, z: 0 }, dragForce: 0.35, center: -1, hitRadius: 0.018,
+      bones: tailor.hairSprings,
+      colliderGroups: [
+        rest('C_Chest', [[0.045, 0.04, 0.02, 0.095], [-0.045, 0.04, 0.02, 0.095]]),
+        rest('C_UpperChest', [[0.05, 0.03, 0.02, 0.1], [-0.05, 0.03, 0.02, 0.1], [0.055, 0.075, 0.025, 0.095], [-0.055, 0.075, 0.025, 0.095], [0, 0.085, 0.025, 0.09], [0.1, 0.07, 0.02, 0.07], [-0.1, 0.07, 0.02, 0.07]]),
+        rest('C_Hips', [[0.05, 0.0, 0.01, 0.1], [-0.05, 0.0, 0.01, 0.1]]),
+      ],
+    });
+  }
+  if (tailor.springs.length > 0) physics.boneGroups.push({
     comment: 'Coat', stiffiness: 0.55, gravityPower: 0, gravityDir: { x: 0, y: -1, z: 0 }, dragForce: 0.2, center: -1, hitRadius: 0.02,
     bones: tailor.springs, colliderGroups: groups,
   });
+}
+
+const BODY_SKIN = /_Body_00_SKIN/;
+
+/** Every texel of a suit's tile that lies on the body: where on the reshaped body it is. */
+function bodyMap(json: Json, bin: Buffer, materials: string[], rebuilt: Rebuilt, recipe: Recipe, [, , w, h]: Tile['rect']): { on: Uint8Array; at: Float32Array } {
+  const on = new Uint8Array(w * h);
+  const at = new Float32Array(w * h * 3);
+  const mesh = json.meshes.find((m: Json) => /^Body/.test(m.name));
+  const { attributes } = mesh.primitives[0];
+  const read = (name: string): any => readAccessor(json, bin, attributes[name]).array;
+  const [position, normal, uv] = [read('POSITION'), read('NORMAL'), read('TEXCOORD_0')];
+  reshapeMesh({ position, normal, joints: read('JOINTS_0'), weights: read('WEIGHTS_0'), targets: [] }, json.skins[json.nodes.find((n: Json) => n.mesh === json.meshes.indexOf(mesh)).skin].joints, rebuilt, null, recipe.shape?.sculpt ?? null);
+  for (const primitive of mesh.primitives) {
+    if (!BODY_SKIN.test(materials[primitive.material])) continue;
+    const index = readAccessor(json, bin, primitive.indices).array as Uint32Array;
+    for (let i = 0; i < index.length; i += 3) {
+      const t = [index[i], index[i + 1], index[i + 2]];
+      const [ax, bx, cx] = t.map((v) => uv[v * 2] * w - 0.5);
+      const [ay, by, cy] = t.map((v) => uv[v * 2 + 1] * h - 0.5);
+      const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+      if (Math.abs(area) < 1e-9) continue;
+      for (let y = Math.max(0, Math.floor(Math.min(ay, by, cy))); y <= Math.min(h - 1, Math.ceil(Math.max(ay, by, cy))); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(ax, bx, cx))); x <= Math.min(w - 1, Math.ceil(Math.max(ax, bx, cx))); x++) {
+          const b = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area;
+          const c = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area;
+          const a = 1 - b - c;
+          const inside = Math.min(a, b, c);
+          // A rim round each triangle, so no texel at a seam stays empty.
+          if (inside < -0.08 || (inside < 0 && on[y * w + x])) continue;
+          on[y * w + x] = 1;
+          for (let k = 0; k < 3; k++) at[(y * w + x) * 3 + k] = position[t[0] * 3 + k] * a + position[t[1] * 3 + k] * b + position[t[2] * 3 + k] * c;
+        }
+      }
+    }
+  }
+  return { on, at };
+}
+
+/** The body triangles a suit covers: copies for the garment, and which skin needs no drawing under it. */
+function cutSuit(json: Json, bin: Buffer, mesh: Json, materials: string[], uv: Float32Array, suit: Pixels): { from: number[]; index: number[]; covered: Set<string> } {
+  const inverse: Pixels = { ...suit, data: Uint8Array.from(suit.data) };
+  for (let i = 3; i < inverse.data.length; i += 4) inverse.data[i] = 255 - inverse.data[i];
+  const copy = new Map<number, number>();
+  const from: number[] = [];
+  const index: number[] = [];
+  const covered = new Set<string>();
+  for (const primitive of mesh.primitives) {
+    if (!BODY_SKIN.test(materials[primitive.material])) continue;
+    const list = readAccessor(json, bin, primitive.indices).array as Uint32Array;
+    for (let i = 0; i < list.length; i += 3) {
+      const t = [list[i], list[i + 1], list[i + 2]];
+      if (hidden(suit, uv, t[0], t[1], t[2], 127)) continue;
+      if (hidden(inverse, uv, t[0], t[1], t[2], 127)) covered.add(t.join(','));
+      for (const v of t) {
+        if (!copy.has(v)) {
+          copy.set(v, from.length);
+          from.push(v);
+        }
+        index.push(copy.get(v) as number);
+      }
+    }
+  }
+  return { from, index, covered };
 }
 
 /** Spread edge colours a few texels into transparent areas. */

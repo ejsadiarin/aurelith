@@ -585,6 +585,20 @@ REELS.characters = [
   { ...parade('warden', 'The Warden · 5.8 m, antlers and a greatsword', 3), cam: [[10.5, 3.6, 35], [1, 2.9, 28]] },
   { id: 'silence-lock', caption: 'Silence with a lock · the far one is locked, so it goes first', setup: `${calm}; ${katana}; ${strikers([-3, 25], [3, 23], [-2, 20])}; globalThis.__far = __a.training.spawn('striker', 4, 18)[0]; __a.verbs.lock(globalThis.__far)`, beats: [[0.6, famCast('silence', 20)]], seconds: 3.8, cam: far },
 ];
+/** #129, #130: a hero walks a circle in front of the camera, then runs from it. */
+const heroWalk = (hero: string, classId: string, caption: string): Scene => ({
+  id: `hero-${hero}-${classId}`, caption, setup: `__a.start({ training: true, hero: '${hero}', classId: '${classId}' }); await __a.step(30); ${held}`,
+  beats: [[0.5, key('KeyS', true)], [1.5, `${key('KeyS', false)}; ${key('KeyA', true)}`], [2.2, `${key('KeyA', false)}; ${key('KeyW', true)}`], [4.2, key('KeyW', false)]], seconds: 5, follow: [[0, [0.9, 1.35, 3.9]]],
+});
+REELS.outfits = [
+  heroWalk('seraphine', 'mage', 'Seraphine · long hair, a fitted bodice, split coat tails'),
+  heroWalk('seraphine', 'warrior', 'Seraphine, warrior'),
+  heroWalk('elian', 'mage', 'Elian · broad shoulders, a chest that stands out, a thin waist'),
+  heroWalk('elian', 'ranger', 'Elian, ranger'),
+  parade('husk', 'Husk · grave wrappings and a burial shroud', 1),
+  parade('archer', "Archer · a hunter's leathers and a torn cloak", 1),
+  { ...parade('flyer', 'Ashwing · feathers', 1.5), cam: [[7.5, 2.4, 32], [1, 2.9, 28]] },
+];
 REELS.pass2 = [
   { id: 'silence', caption: 'Silence (katana) · one after the other, a breath, then all of it', setup: `${calm}; ${katana}; ${strikers([-3, 25], [3, 23], [-2, 20], [4, 18])}`, beats: [[0.4, famCast('silence', 20)]], seconds: 3.6, cam: far },
   { id: 'points', caption: 'Thousand Points (spear) · it follows your cursor for 2.6 s', setup: `${calm}; ${spear}; ${strikers([-6, 20], [0, 17], [6, 20])}`, beats: [[0.3, hover(-6, 20)], [0.4, famCast('stormpoints', 20)], ...Array.from({ length: 24 }, (_, i): [number, string] => [0.9 + i * 0.09, hover(-6 + i * 0.52, 20 - Math.sin((i / 23) * Math.PI) * 3)])], seconds: 4, cam: far },

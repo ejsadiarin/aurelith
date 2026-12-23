@@ -212,6 +212,14 @@ function advance(dt: number): void {
   updateMs = updateMs * 0.9 + (performance.now() - t0) * 0.1;
 }
 
+/** Black shapes on white: does the outline alone say who this is (#129)? */
+function silhouette(on: boolean): void {
+  scene.overrideMaterial = on ? new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }) : null;
+  scene.background = on ? new THREE.Color(0xffffff) : background;
+  ground.visible = !on;
+  renderer.render(scene, camera);
+}
+
 /** Camera offset that follows the first hero (travelling clips); null = fixed. */
 let follow: { x: number; y: number; z: number } | null = null;
 
@@ -275,7 +283,7 @@ function setFollow(offset: { x: number; y: number; z: number } | null): void {
   follow = offset;
 }
 
-const lab = { ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
+const lab = { silhouette, ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
 (window as unknown as { __lab: typeof lab }).__lab = lab;
 
 addEventListener('resize', () => {

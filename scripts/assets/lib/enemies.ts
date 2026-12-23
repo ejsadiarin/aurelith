@@ -6,7 +6,7 @@
  * What they share: ashen skin with dark veins, ember (or teal) eyes that glow,
  * clothes that were good once.
  */
-import type { Grade, Recipe, Stop, Tile } from '../build-vrm';
+import type { Grade, Joints, Recipe, Rgb, Stop, Suit, Tile } from '../build-vrm';
 import type { Shape, V3 } from './reshape';
 import type { Tailor, UvRect, Weights } from './tailor';
 
@@ -63,7 +63,9 @@ interface Look {
   skin: string;
   eyes: [string, string];
   hair: Stop[];
-  tops: Grade;
+  tops?: Grade;
+  /** #130: clothes cut from the body itself, in place of the sample's. */
+  suit?: Suit;
   bottoms?: Grade;
   shoes: Grade;
   coat: Grade;
@@ -78,6 +80,7 @@ interface Look {
 function sheet(p: Paint, name: string, look: Look): Recipe['sheets'] {
   const worn = (grade: Grade, ink: [number, number, number], dirt: number, veins = 0): Grade => (look.folk ? grade : stained(grade, ink, dirt, veins));
   const skin = worn(p.multiply(look.skin), INK, 0.8, look.veins ?? 1);
+  const cloth = look.tops ?? look.shoes;
   const tiles: Tile[] = [
     { material: /_Body_00_SKIN/, rect: [0, 0, 384, 384], grade: skin },
     { material: /_Face_00_SKIN/, rect: [384, 0, 256, 256], grade: worn(p.multiply(look.skin), INK, 0.35, (look.veins ?? 1) * 0.9) },
@@ -89,8 +92,8 @@ function sheet(p: Paint, name: string, look: Look): Recipe['sheets'] {
     { material: /FaceMouth/, rect: [896, 0, 128, 128], outline: 0, grade: p.multiply(look.folk ? '#ffe2d6' : '#7a5a68') },
     { material: /HairBack/, rect: [640, 192, 128, 192], grade: lift(p.ramp(look.hair), 0.85) },
     { material: /Hair_00_HAIR(_01)?$/, rect: [768, 128, 256, 256], grade: lift(p.ramp(look.hair), 0.85) },
-    { material: /_Tops_01_CLOTH/, rect: [0, 384, 640, 448], grade: worn(lift(look.tops, 0.62), INK, 0.9) },
-    { material: /_Bottoms_01_CLOTH/, rect: [640, 384, 384, 448], grade: worn(lift(look.bottoms ?? look.tops), INK, 0.9) },
+    look.suit ? { suit: look.suit, rect: [0, 384, 640, 448] } : { material: /_Tops_01_CLOTH/, rect: [0, 384, 640, 448], grade: worn(lift(cloth, 0.62), INK, 0.9) },
+    { material: /_Bottoms_01_CLOTH/, rect: [640, 384, 384, 448], grade: worn(lift(look.bottoms ?? cloth), INK, 0.9) },
     { material: /_Shoes_01_CLOTH/, rect: [0, 832, 192, 192], grade: worn(lift(look.shoes), INK, 0.7) },
     { paint: worn(lift(look.coat, 0.74), INK, 0.8), rect: [192, 832, 832, 160] },
     { paint: lift(p.swatches(...look.parts), 0.82), rect: [192, 992, 832, 32] },
@@ -240,6 +243,144 @@ function wings(t: Tailor, rect: Rect, span: number): void {
   });
 }
 
+/** A ragged cloak from the shoulders down the back; it follows chest and hips. */
+function cloak(t: Tailor, rect: Rect, hem: number, width: number, torn: number): void {
+  const chest = t.joint('C_UpperChest');
+  const hips = t.joint('C_Hips');
+  const top = chest.at[1] + 0.12;
+  const [rows, cols] = [9, 21];
+  t.grid(rows, cols, (i, k) => {
+    const v = i / (rows - 1);
+    const u = k / (cols - 1) - 0.5;
+    const tear = torn * v * Math.max(0, Math.sin(k * 1.9) * 0.6 + Math.sin(k * 3.7) * 0.5);
+    return [u * width * (0.85 + 0.4 * v), top + (hem - top) * v + tear, chest.at[2] + 0.125 + v * 0.1 - Math.abs(u) ** 2 * 0.42 + Math.sin(u * 22) * 0.015 * v];
+  }, (i, k) => { const [x, y, w, h] = COAT_UV(rect); return [x + (k / (cols - 1)) * w, y + (i / (rows - 1)) * h]; }, (i) => { const v = Math.min(1, (i / (rows - 1)) * 1.8); return [[chest.node, 1 - v], [hips.node, v]]; }, () => [0, hips.at[1], hips.at[2] - 2]);
+}
+
+/* ---- cuts (#130) ----------------------------------------------------------- */
+
+const rgb = (c: string): Rgb => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as Rgb;
+
+/** Where a point lies: along an arm or leg (0 at its root, 1 at the wrist or ankle), or on the trunk. */
+function place(joint: Joints): (p: V3) => { part: 'arm' | 'leg' | 'trunk' | 'hand'; u: number; round: number } {
+  const [arm, hand] = [Math.abs(joint('L_UpperArm')[0]), Math.abs(joint('L_Hand')[0])];
+  const [armY, armZ] = [joint('L_LowerArm')[1], joint('L_LowerArm')[2]];
+  const chest = joint('C_Chest')[1];
+  const [leg, foot] = [joint('L_UpperLeg'), joint('L_Foot')];
+  return (p) => {
+    const x = Math.abs(p[0]);
+    if (x > arm && p[1] > chest) return { part: x > hand ? 'hand' : 'arm', u: (x - arm) / (hand - arm), round: Math.atan2(p[1] - armY, p[2] - armZ) };
+    if (p[1] < leg[1] - 0.05) return { part: 'leg', u: (leg[1] - p[1]) / (leg[1] - foot[1]), round: Math.atan2(x - Math.abs(leg[0]), p[2] - leg[2]) };
+    return { part: 'trunk', u: 0, round: Math.atan2(p[0], -p[2]) };
+  };
+}
+
+/** Strips of cloth wound over each other: tone by strip, inked edges; `gap` leaves some of them missing. */
+const wound = (along: number, round: number, tones: [Rgb, Rgb, Rgb], gap: number): Rgb | null => {
+  const a = along + Math.sin(round) * 0.35 + Math.sin(round * 2 + Math.floor(along) * 1.7) * 0.16;
+  const strip = Math.floor(a);
+  const f = a - strip;
+  if (gap > 0 && noise(strip * 3.7 + 11, round * 1.1 + 5) < gap) return null;
+  if (f < 0.13) return tones[0];
+  return noise(strip * 5.1, 3) > 0.5 ? tones[1] : tones[2];
+};
+
+/** Grave wrappings that have come loose, over bare grey skin. */
+const wrappings = (dark: string, mid: string, light: string): Suit => (joint) => {
+  const tones: [Rgb, Rgb, Rgb] = [rgb(dark), rgb(mid), rgb(light)];
+  const at = place(joint);
+  const [hips, neck] = [joint('C_Hips')[1], joint('C_Neck')[1]];
+  return (p) => {
+    const { part, u, round } = at(p);
+    if (part === 'hand' || part === 'leg' || p[1] < hips - 0.03 || p[1] > neck + 0.02) return null;
+    if (part === 'arm') return u > 0.5 || (p[0] > 0 && u > 0.12) ? wound(u * 11, round, tones, 0.16) : null;
+    // One sash from the left shoulder to the right hip, and turns round the belly.
+    const sash = p[1] - (joint('C_Chest')[1] + 0.03) - p[0] * (p[2] < 0 ? 0.95 : -0.95);
+    if (Math.abs(sash) < 0.055) return Math.abs(sash) > 0.049 || Math.abs(sash) < 0.003 ? tones[0] : sash > 0 ? tones[2] : tones[1];
+    return p[1] < joint('C_Chest')[1] + 0.01 ? wound((p[1] - hips) * 26, round, tones, 0.1) : null;
+  };
+};
+
+/** A burial shroud wound from throat to ankle. */
+const shroud = (dark: string, mid: string, light: string, cord: string): Suit => (joint) => {
+  const tones: [Rgb, Rgb, Rgb] = [rgb(dark), rgb(mid), rgb(light)];
+  const tie = rgb(cord);
+  const at = place(joint);
+  const [neck, waist, hip] = [joint('C_Neck')[1], joint('C_Spine')[1] + 0.05, joint('C_Hips')[1]];
+  return (p) => {
+    const { part, u, round } = at(p);
+    if (part === 'hand' || p[1] > neck + 0.05) return null;
+    if (part === 'arm') return wound(u * 10, round, tones, 0);
+    if (part === 'leg') return u > 1 ? null : wound(u * 13, round, tones, 0);
+    // Cords crossed over the breast, as the dead are bound.
+    const cross = Math.abs(Math.abs(p[0]) - Math.abs(p[1] - (waist + 0.13)) * 0.75);
+    if (p[1] > waist && cross < 0.007) return tie;
+    return wound((p[1] - hip) * 20, round * 0.5, tones, 0);
+  };
+};
+
+/** A hunter's leathers: a laced vest of scales over wrapped arms. */
+const leathers = (dark: string, hide: string, edge: string, wrap: string): Suit => (joint) => {
+  const [d, h, e, w] = [dark, hide, edge, wrap].map(rgb);
+  const at = place(joint);
+  const [hips, neck] = [joint('C_Hips')[1], joint('C_Neck')[1]];
+  return (p) => {
+    const { part, u, round } = at(p);
+    if (part === 'hand' || part === 'leg' || p[1] < hips - 0.03 || p[1] > neck + 0.02) return null;
+    if (part === 'arm') return u < 0.05 ? e : wound(u * 9, round, [d, w, w], u < 0.45 ? 0.1 : 0);
+    const x = Math.abs(p[0]);
+    if (p[2] < 0 && x < 0.018) return Math.abs(Math.sin(p[1] * 120 + p[0] * 90)) < 0.35 ? e : d;
+    // Overlapping scales of hide.
+    const row = p[1] * 24;
+    const k = Math.floor(row);
+    const s = round * 4.2 + (k % 2) * 0.5;
+    const f = s - Math.floor(s) - 0.5;
+    const bottom = row - k - f * f * 1.6;
+    return bottom < 0.12 ? d : bottom < 0.24 ? e : h;
+  };
+};
+
+/** Feathers laid over the whole body, dark at the root and rust at the tip. */
+const plumage = (dark: string, mid: string, light: string, tip: string): Suit => (joint) => {
+  const [d, m, l, r] = [dark, mid, light, tip].map(rgb);
+  const at = place(joint);
+  const neck = joint('C_Neck')[1];
+  return (p) => {
+    const { part, u, round } = at(p);
+    if (part === 'hand' || p[1] > neck + 0.05 || (part === 'leg' && u > 1)) return null;
+    const row = part === 'arm' ? (1 - u) * 6 : part === 'leg' ? (1 - u) * 8 : p[1] * 12;
+    const k = Math.floor(row);
+    const s = round * (part === 'trunk' ? 2.2 : 1.12) + (k % 2) * 0.5;
+    const f = s - Math.floor(s) - 0.5;
+    // Pointed tips, each with its quill.
+    const v = row - k - Math.abs(f) * 1.15;
+    if (v < 0.07) return d;
+    if (Math.abs(f) < 0.035) return l;
+    return v < 0.2 ? r : noise(k * 2.3, Math.floor(s) * 1.7) > 0.45 ? m : l;
+  };
+};
+
+/** Village clothes: a linen shirt, with a waistcoat or braces over it. */
+const shirt = (linen: string, fold: string, vest: string, edge: string, waistcoat: boolean): Suit => (joint) => {
+  const [n, f, v, e] = [linen, fold, vest, edge].map(rgb);
+  const at = place(joint);
+  const [hips, chest, neck] = [joint('C_Hips')[1], joint('C_UpperChest')[1], joint('C_Neck')[1]];
+  return (p) => {
+    const { part, u, round } = at(p);
+    if (part === 'hand' || part === 'leg' || p[1] < hips - 0.03 || p[1] > neck + 0.015) return null;
+    if (part === 'arm') return u > 0.62 ? null : u > 0.55 ? f : Math.sin(u * 40 + Math.sin(round * 2) * 1.5) > 0.86 ? f : n;
+    const x = Math.abs(p[0]);
+    if (waistcoat) {
+      const open = p[2] < 0 ? 0.012 + 0.09 * Math.max(0, (p[1] - chest + 0.04) / 0.14) : 0;
+      if (x < open) return x < 0.002 ? f : n;
+      if (p[2] < 0 && x < open + 0.008) return e;
+      return p[2] < 0 && Math.abs(x - 0.03) < 0.005 && Math.abs(Math.sin(p[1] * 60)) > 0.96 ? e : v;
+    }
+    if (Math.abs(x - 0.075) < 0.014) return Math.abs(x - 0.075) > 0.011 ? e : v;
+    return p[2] < 0 && x < 0.002 ? f : Math.sin(p[1] * 45 + round * 3) > 0.93 ? f : n;
+  };
+};
+
 /* ---- shapes -------------------------------------------------------------- */
 
 const MAN_FACE = { eyeY: 1.602, eyeX: 0.046, eyes: [1.02, 0.86] as [number, number], jaw: 1.16, chin: 0.94, cheeks: 0.96 };
@@ -288,7 +429,8 @@ const LADY: Shape = {
 
 export function enemyRecipes(p: Paint): Record<string, Recipe> {
   const out = (id: string): Pick<Recipe, 'out' | 'title' | 'hairTriangles'> => ({ out: `public/assets/models/enemies/${id}.vrm`, title: `AURELITH Hollow ${id} (reshaped VRoid sample, CC0)`, hairTriangles: 99999 });
-  const strings = (material: string, bone: string): boolean => /Tops/.test(material) && /HoodString/.test(bone);
+  /** The samples' own tops, which the heroes wore too. */
+  const tops = (material: string): boolean => /Tops/.test(material);
   /** The sample's bunches, left and right of the head. */
   const tails = (m: string, at: V3): boolean => /HAIR/.test(m) && Math.abs(at[0]) > 0.108;
   const ash: Stop[] = [[0.05, '#2c2834'], [0.2, '#5a5464'], [0.45, '#948da0'], [1, '#d8d2e0']];
@@ -297,7 +439,7 @@ export function enemyRecipes(p: Paint): Record<string, Recipe> {
   const TEAL: [string, string] = ['#063a40', '#5ff0dc'];
   const hipCoat = (t: Tailor, rect: Rect, o: { hem: number; flare: number; front: number; torn: number; w?: [number, number] }): void => {
     const hips = t.joint('C_Hips');
-    const w = o.w ?? [0.152, 0.122];
+    const w = o.w ?? [0.136, 0.113];
     t.coat({ name: 'Rag', top: hips.at[1] + 0.07, hem: hips.at[1] * o.hem, waist: w, skirt: [w[0] + o.flare, w[1] + o.flare], z: hips.at[2], front: o.front, torn: o.torn, still: true, uv: COAT_UV(rect) });
   };
   const FOLK_MAN: Shape = { ...knight(0.98, 0.93), face: { ...MAN_FACE, eyes: [0.97, 0.88], chin: 1.05 } };
@@ -306,18 +448,18 @@ export function enemyRecipes(p: Paint): Record<string, Recipe> {
   const straw: Stop[] = [[0.05, '#5c4020'], [0.2, '#8f6b36'], [0.45, '#c79f5c'], [1, '#f6e2ae']];
   const dress = (a: string, b: string, c: string): Grade => p.ramp([[0, a], [0.6, a], [0.85, b], [1, c]]);
   const man = (id: string, hair: Stop[], skin: string, cloth: [string, string, string], trousers: [string, string], coatOver: boolean): Recipe => ({
-    ...out(id), source: M_HAIR, shape: FOLK_MAN, enemy: keep(0.42, 0.35), drop: strings,
+    ...out(id), source: M_HAIR, shape: FOLK_MAN, enemy: keep(0.42, 0.35), drop: tops,
     sheets: sheet(p, id, {
       folk: true, skin, eyes: ['#2a1c12', '#6b4a2e'], hair,
-      tops: p.ramp([[0.1, cloth[0]], [0.6, cloth[1]], [1, cloth[2]]]),
+      suit: coatOver ? shirt('#d5dce2', '#b4bec8', cloth[1], '#d8b26a', true) : shirt('#8fa9bd', '#7b95aa', '#5a3a26', '#3e281a', false),
       bottoms: p.ramp([[0, trousers[0]], [0.4, trousers[1]], [1, '#cbb89a']]),
       shoes: p.ramp([[0, '#20140e'], [0.3, '#5a3a24'], [1, '#b58a5c']]),
       coat: p.coatCloth(cloth[0], cloth[0], cloth[0], cloth[2]),
       parts: [cloth[1], '#d8b26a', '#8a8f98', '#4a3a30', '#e8dcc4', '#5a3a26', '#2a1e18', '#a04a3a'],
     }),
     tailor: (t, rect) => {
-      hipCoat(t, rect, { hem: coatOver ? 0.5 : 0.7, flare: coatOver ? 0.1 : 0.04, front: coatOver ? 0.3 : 0.12, torn: 0, w: [0.176, 0.152] });
-      belt(t, rect, [0.186, 0.164]);
+      hipCoat(t, rect, { hem: coatOver ? 0.5 : 0.7, flare: coatOver ? 0.1 : 0.04, front: coatOver ? 0.3 : 0.12, torn: 0, w: [0.156, 0.134] });
+      belt(t, rect, [0.164, 0.142]);
     },
   });
   const woman = (id: string, hair: Stop[], skin: string, cloth: [string, string, string]): Recipe => ({
@@ -339,29 +481,35 @@ export function enemyRecipes(p: Paint): Record<string, Recipe> {
     woman: woman('woman', brown, '#ffe6d6', ['#5c2a2c', '#a85850', '#e8b8a0']),
     woman2: woman('woman2', straw, '#f6d2b8', ['#2c3e5a', '#5a7ea2', '#c4d8e4']),
     husk: {
-      ...out('husk'), source: M_HAIR, shape: GAUNT, enemy: keep(0.42, 0.35), drop: strings,
+      ...out('husk'), source: M_HAIR, shape: GAUNT, enemy: keep(0.42, 0.35), drop: tops,
       sheets: sheet(p, 'Husk', {
         skin: '#9d9aa8', eyes: EMBER, hair: ash,
-        tops: p.ramp([[0.1, '#1b1719'], [0.45, '#352d2c'], [0.75, '#554840'], [1, '#75655a']]),
+        suit: wrappings('#5d5148', '#a3937c', '#c2b397'),
         bottoms: p.ramp([[0, '#121016'], [0.2, '#2a2529'], [0.5, '#463d3f'], [1, '#7a6d68']]),
         shoes: p.ramp([[0, '#0f0d12'], [0.3, '#30282a'], [1, '#6b5c54']]),
         coat: p.coatCloth('#2a2322', '#3a302d', '#4a3e39', '#2a2322'),
         parts: ['#3a302d', '#5c4a3a', '#5a5462', '#2f2a34', '#b9ab98', '#4a3426', '#1a1518', '#7a3020'],
       }),
       tailor: (t, rect) => {
-        hipCoat(t, rect, { hem: 0.52, flare: 0.07, front: 0.55, torn: 0.24 });
-        belt(t, rect, [0.158, 0.128]);
+        // A loincloth's worth of rag over the trousers.
+        hipCoat(t, rect, { hem: 0.66, flare: 0.03, front: 0.75, torn: 0.3 });
+        belt(t, rect, [0.138, 0.116]);
       },
     },
     huskf: {
-      ...out('huskf'), source: F_COAT, shape: LADY, enemy: keep(0.42, 0.22),
+      ...out('huskf'), source: F_COAT, shape: LADY, enemy: keep(0.42, 0.22), drop: tops,
       sheets: sheet(p, 'HuskF', {
         skin: '#a3a4ad', eyes: EMBER, hair: ink,
-        tops: p.ramp([[0, '#0f1214'], [0.05, '#1d2527'], [0.14, '#33403f'], [0.27, '#52605a'], [0.5, '#7d8074'], [1, '#aba995']]),
+        suit: shroud('#6f7470', '#b3b5a6', '#cfcdb9', '#5a3a30'),
         shoes: p.ramp([[0, '#0f0d12'], [0.4, '#2c2a2e'], [1, '#6a645e']]),
-        coat: p.coatCloth('#232c2c', '#33403f', '#42504d', '#232c2c'),
+        coat: p.coatCloth('#6f7468', '#8f9284', '#a9a999', '#6f7468'),
         parts: ['#33403f', '#5c5a4a', '#5a5462', '#2f2a34', '#b9ab98', '#3a3026', '#15181a', '#7a3020'],
       }),
+      tailor: (t, rect) => {
+        // The shroud's loose end trails round her legs, and lies over her shoulders.
+        hipCoat(t, rect, { hem: 0.2, flare: 0.075, front: 0.32, torn: 0.34, w: [0.124, 0.108] });
+        cloak(t, rect, t.joint('C_Hips').at[1] + 0.02, 0.34, 0.2);
+      },
     },
     vanguard: {
       ...out('vanguard'), source: M_BASE, shape: knight(1.06), enemy: keep(0.4, 0.5),
@@ -389,10 +537,10 @@ export function enemyRecipes(p: Paint): Record<string, Recipe> {
     },
     archer: {
       ...out('archer'), source: M_HAIR, shape: { ...GAUNT, parts: { ...GAUNT.parts, UpperChest: { scale: [1.08, 1.03, 1.04] } } }, enemy: keep(0.42, 0.25),
-      drop: (m, bone) => strings(m, bone) || /HAIR/.test(m),
+      drop: (m) => tops(m) || /HAIR/.test(m),
       sheets: sheet(p, 'Archer', {
         skin: '#94939f', eyes: EMBER, hair: ink,
-        tops: p.ramp([[0.1, '#14181a'], [0.45, '#26302f'], [0.75, '#3c4a45'], [1, '#5a6a60']]),
+        suit: leathers('#2a1e18', '#6f5038', '#a07c50', '#8f8a76'),
         bottoms: p.ramp([[0, '#101114'], [0.3, '#26262a'], [1, '#5a5654']]),
         shoes: p.ramp([[0, '#120f10'], [0.4, '#3a2c24'], [1, '#7a6250']]),
         coat: p.coatCloth('#1b2524', '#263230', '#31403c', '#5a4a34'),
@@ -401,8 +549,9 @@ export function enemyRecipes(p: Paint): Record<string, Recipe> {
       tailor: (t, rect) => {
         cowl(t, rect, 0.93);
         mask(t, rect, 0.9, 4, 0.95);
-        hipCoat(t, rect, { hem: 0.44, flare: 0.09, front: 0.45, torn: 0.26 });
-        belt(t, rect, [0.158, 0.128]);
+        cloak(t, rect, 0.42, 0.42, 0.3);
+        hipCoat(t, rect, { hem: 0.74, flare: 0.03, front: 0.3, torn: 0.08 });
+        belt(t, rect, [0.138, 0.116]);
         guard(t, rect, 'LowerArm', 'Hand', [0.25, 0.92], [0.056, 0.044], 5);
         pauldrons(t, rect, 0.9, 5, 1);
       },
@@ -497,16 +646,18 @@ export function enemyRecipes(p: Paint): Record<string, Recipe> {
       },
     },
     flyer: {
-      ...out('flyer'), source: F_COAT, shape: { ...LADY, parts: { ...LADY.parts, Hand: { scale: [1.55, 1.05, 1.15] }, Foot: { scale: [1.1, 1, 1.35] }, 'J_Sec_*Skirt*': { scale: [0.94, 0.92, 0.94] } } }, enemy: keep(0.42, 0.22),
+      ...out('flyer'), source: F_COAT, shape: { ...LADY, parts: { ...LADY.parts, Hand: { scale: [1.55, 1.05, 1.15] }, Foot: { scale: [1.1, 1, 1.35] }, 'J_Sec_*Skirt*': { scale: [0.94, 0.92, 0.94] } } }, enemy: keep(0.42, 0.22), drop: tops,
       sheets: sheet(p, 'Flyer', {
         skin: '#9a95a6', eyes: EMBER, hair: [[0.05, '#2a0f14'], [0.2, '#4a1a20'], [0.45, '#7c3230'], [1, '#d08a6a']],
-        tops: p.ramp([[0, '#120e18'], [0.05, '#201a2a'], [0.14, '#3a3048'], [0.27, '#564a66'], [0.5, '#8a7c92'], [1, '#c0b2bc']]),
+        suit: plumage('#33293f', '#4a3d58', '#584a68', '#7d4a48'),
         shoes: p.ramp([[0, '#120e18'], [0.4, '#2c2636'], [1, '#6a6076']]),
         coat: p.coatCloth('#1c1626', '#2c2338', '#40334e', '#7a3a34'),
         parts: ['#2c2338', '#8a6a42', '#4c465a', '#2a2634', '#c8b8a2', '#2e2028', '#120e16', '#a03a24'],
       }),
       tailor: (t, rect) => {
         wings(t, rect, 1.5);
+        // Tail feathers.
+        hipCoat(t, rect, { hem: 0.55, flare: 0.05, front: 1.7, torn: 0.3, w: [0.128, 0.112] });
         mask(t, rect, 0.86, 4, 0.8);
         horns(t, rect, 0.88, [[0.07, 0.07, 0], [0.12, 0.13, 0.05], [0.13, 0.17, 0.13]], 0.016);
       },

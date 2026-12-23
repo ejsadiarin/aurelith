@@ -17,6 +17,8 @@ const MAX_AIR = 0.85;
 const MAX_TUG = 45;
 /** Furthest a joint may swing from its rest direction, radians: a hard flinch must not bare the scalp. */
 const HAIR_CONE = THREE.MathUtils.degToRad(17);
+/** Long hair (#129) hangs straight down whichever way the head tilts. */
+const LONG_CONE = THREE.MathUtils.degToRad(55);
 const CLOTH_CONE = THREE.MathUtils.degToRad(48);
 
 interface Joint {
@@ -54,17 +56,18 @@ export class VrmSprings {
       const s = joint.settings;
       const cloth = /skirt|sleeve|coat|hood|ribbon|tie/i.test(joint.bone.name);
       const bust = /bust/i.test(joint.bone.name);
+      const long = /LongHair|FrontHair/.test(joint.bone.name);
       this.joints.push({
         joint,
         stiffness: bust ? s.stiffness * 1.4 : s.stiffness,
         // VRoid leaves cloth almost undamped; it would never settle.
         drag: Math.max(s.dragForce, cloth ? 0.22 : bust ? 0.4 : 0.3),
         gravity: s.gravityDir.clone().multiplyScalar(s.gravityPower).add(_v.set(0, cloth ? -0.05 : 0, 0)),
-        air: bust ? 0 : cloth ? 0.55 : 0.4,
+        air: bust ? 0 : cloth ? 0.55 : long ? 0.26 : 0.4,
       });
       joint.settings = { ...s, gravityDir: new THREE.Vector3(), gravityPower: 1 };
       joint.center = space;
-      joint.limit ??= new VRMSpringBoneLimitCone({ angle: cloth || bust ? CLOTH_CONE : HAIR_CONE });
+      joint.limit ??= new VRMSpringBoneLimitCone({ angle: cloth || bust ? CLOTH_CONE : long ? LONG_CONE : HAIR_CONE });
     }
     this.reset();
   }

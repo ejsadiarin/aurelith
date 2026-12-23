@@ -44,6 +44,10 @@ export interface Coat {
   /** No bones of its own: it follows the legs (enemies, who have no cloth simulation). */
   still?: boolean;
   uv: UvRect;
+  /** #129: how far the skirts have flared at `t` (0 waist, 1 hem); default a bell. */
+  flare?: (t: number) => number;
+  /** #129: one panel only, from this angle to that (0 is the front, over the left side to the back). */
+  arc?: [number, number];
 }
 
 export class Tailor {
@@ -56,6 +60,9 @@ export class Tailor {
   readonly bones: NewBone[] = [];
   /** Chains by their first new bone, for the spring simulation. */
   readonly springs: number[] = [];
+  /** #129: long hair: its own chains, and its triangles, which go on the hair sheet. */
+  readonly hairSprings: number[] = [];
+  readonly hairIndex: number[] = [];
 
   constructor(
     private readonly nodeCount: number,
@@ -131,10 +138,9 @@ export class Tailor {
     const chains = o.chains ?? 10;
     const back = o.back ?? 0;
     // θ 0 is the front (−Z); it runs over the left side to the back and round.
-    const from = o.front;
-    const to = Math.PI * 2 - o.front;
+    const [from, to] = o.arc ?? [o.front, Math.PI * 2 - o.front];
     const ring = (theta: number, t: number, pad = 0): V3 => {
-      const flare = Math.pow(t, 0.82);
+      const flare = o.flare ? o.flare(t) : Math.pow(t, 0.82);
       const rx = lerp(o.waist[0], o.skirt[0], flare) + pad;
       const rz = lerp(o.waist[1], o.skirt[1], flare) + pad;
       const fold = Math.sin(theta * 9 + 0.6) * 0.016 * t + Math.sin(theta * 5) * 0.012 * t;
@@ -160,7 +166,7 @@ export class Tailor {
       roots.push([a, b, c]);
     }
     const rows = 9;
-    const cols = 45;
+    const cols = o.arc ? 25 : 45;
     const [ux, uy, uw, uh] = o.uv;
     const weights = (r: number, c: number, p: V3): Weights => {
       const t = r / (rows - 1);
@@ -200,6 +206,54 @@ export class Tailor {
       return add(add(ring.at, ring.a, Math.cos(theta)), ring.b, Math.sin(theta));
     };
     this.grid(rings.length, cols, point, (r, c) => [rect[0] + (c / (cols - 1)) * rect[2], rect[1] + (rings[r].uv ?? r / Math.max(1, rings.length - 1)) * rect[3]], (_r, _c, p) => skin(p), (r) => rings[r].at);
+  }
+
+  /**
+   * #129: a lock of long hair along `path`, flat against the head, on its own
+   * spring chain from the `hang`th point down (or on another lock's, `share`; returns the chain). `width` and `thick` are half sizes.
+   */
+  lock(name: string, path: V3[], out: V3[], width: (t: number) => number, thick: (t: number) => number, hang: number, uv: UvRect, share?: number[]): number[] {
+    /** Rings per span of the path. */
+    const PER = 2;
+    const head = this.joint('C_Head').node;
+    const nodes: number[] = share ?? [];
+    if (!share) for (let i = hang; i < path.length; i++) {
+      const bone = this.bone(`J_Sec_${name}_${i === path.length - 1 ? 'end' : i - hang}`, nodes[nodes.length - 1] ?? head, path[i]);
+      nodes.push(bone);
+    }
+    if (!share) this.hairSprings.push(nodes[0]);
+    // Rounder than the bones: Catmull-Rom between them.
+    const steps = (path.length - 1) * PER;
+    const spline = (list: V3[], u: number): V3 => {
+      const i = Math.min(list.length - 2, Math.floor(u));
+      const f = u - i;
+      const [a, b, c, d] = [list[Math.max(0, i - 1)], list[i], list[i + 1], list[Math.min(list.length - 1, i + 2)]];
+      return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f)) as V3;
+    };
+    const rings = Array.from({ length: steps + 1 }, (_, i) => {
+      const u = i / PER;
+      const t = i / steps;
+      const at = spline(path, u);
+      const along = unit(sub(spline(path, Math.min(path.length - 1, u + 0.1)), spline(path, Math.max(0, u - 0.1))));
+      const side = unit(cross(along, spline(out, u)));
+      const face = unit(cross(side, along));
+      return { at, a: side.map((v) => v * width(t)) as V3, b: face.map((v) => v * thick(t)) as V3 };
+    });
+    const start = this.index.length;
+    const cols = 7;
+    this.grid(rings.length, cols, (r, c) => {
+      const theta = (c / (cols - 1)) * Math.PI * 2;
+      return add(add(rings[r].at, rings[r].a, Math.cos(theta)), rings[r].b, Math.sin(theta));
+    }, (r, c) => [uv[0] + (c / (cols - 1)) * uv[2], uv[1] + (r / steps) * uv[3]], (r) => {
+      const u = r / PER - hang;
+      if (u <= 0) return u <= -1 ? [[head, 1]] : [[head, -u + 1e-4], [nodes[0], 1 + u]];
+      // A joint swings what hangs below it.
+      const i = Math.min(nodes.length - 2, Math.floor(u));
+      const f = Math.min(1, u - i);
+      return i === 0 ? [[nodes[0], 1]] : [[nodes[i - 1], (1 - f) * 0.5], [nodes[i], 0.5 + f * 0.5]];
+    }, (r) => rings[r].at);
+    this.hairIndex.push(...this.index.splice(start));
+    return nodes;
   }
 
   /** A tapering, curving horn or spike along `path`. */
