@@ -8,7 +8,7 @@ import { SPELLS } from '../game/content';
 import type { Enemy } from '../game/Enemies';
 import { slotActionFor } from '../game/loadout';
 import type { SpellId } from '../game/types';
-import { EDGE_LIGHT, mirrorLand, mirrorRaise, mirrorStrike, parryRaise, parryStrike, TowerLight } from '../visuals/vfx/arts/guardArts';
+import { mirrorLand, mirrorRaise, mirrorStrike, parryRaise, parryStrike, TowerLight } from '../visuals/vfx/arts/guardArts';
 import type { EdgeElement } from '../combat/elements/table';
 import { StormArts } from './StormArts';
 import { keyLabel } from './bindings';
@@ -136,7 +136,7 @@ export class GuardArts extends StormArts {
       this.lastGuardStyle = 'shield';
       this.mage.perform(PARRY_STYLE.anim);
       this.parryEdge = this.elements.takeUp(p.x, p.z, p.x + _dir.x * PARRY_REACH, p.z + _dir.z * PARRY_REACH);
-      parryRaise(this.vfx, p, yaw, this.parryEdge);
+      parryRaise(this.vfx, p, yaw, this.parryEdge, this.pilgrim!.family, this.mage.rig);
       this.fireHint('parry', 'Parry. Meet the blow as it lands: too early and you stand open.', 4600);
     } else if (id === 'mirror') {
       this.lastGuardStyle = 'mirror';
@@ -300,8 +300,7 @@ export class GuardArts extends StormArts {
     }
     this.playerFacing = Math.atan2(dir.x, dir.z);
     this.mage.setFacing(this.playerFacing, true);
-    this.vfx.parryBreak(this.playerPos, dir, this.parryEdge ? EDGE_LIGHT[this.parryEdge].mid : PARRY_STYLE.spark);
-    parryStrike(this.vfx, this.playerPos, this.playerFacing, this.parryEdge);
+    parryStrike(this.vfx, this.playerPos, this.playerFacing, this.parryEdge, pilgrim.family, attacker?.alive ? attacker.pos : null);
     this.audio.parry(PARRY_STYLE.cue);
     this.shake(PARRY_STYLE.shake, 0.32);
     this.shove(dir.x, dir.z, PARRY_STYLE.move, 0.16);

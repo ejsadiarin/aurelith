@@ -120,7 +120,7 @@ exports[`AnimEvents action timeline (#12) > the pose timing of #76 left every ga
 exports[`AnimEvents action timeline (#12) > the pose timing of #76 left every gameplay time alone 2`] = `
 {
   "bow": [
-    "0.22 0.06 0.26 0.28",
+    "0.22 0.06 0.46 0.28",
   ],
   "greataxe": [
     "0.62 0.13 0.8 0.68",

@@ -3,6 +3,7 @@ import { FAMILIES } from '../../../combat/families';
 import type { VfxKit } from '../kit/VfxKit';
 import type { Matter } from '../matter/Matter';
 import { chips, puff, sparks } from './bladeArts';
+import { crescendoEndSteel, crescendoSteel, heronSteel } from './steelArts';
 
 /**
  * The other blades' skills and the elemental ones as matter (#83, #101): real
@@ -216,12 +217,10 @@ export function heronLeap(m: Matter, x: number, y: number, z: number, yaw: numbe
 }
 
 /** Down, and the point driven back the way they came from. */
-export function heronLand(m: Matter, kit: VfxKit, x: number, y: number, z: number, yaw: number, reach: number): void {
+export function heronLand(m: Matter, x: number, y: number, z: number, yaw: number, reach: number): void {
   const ux = Math.sin(yaw);
   const uz = Math.cos(yaw);
-  _pts[0].set(x + ux * 1, y + 1.05, z + uz * 1);
-  _pts[1].set(x + ux * reach, y + 0.95, z + uz * reach);
-  kit.ribbon('trail', _pts, 2, { width: 0.08, duration: 0.3, reveal: 0.08, erode: 0.45, taper: true, core: 0xf4f8fb, mid: 0xb4c6d4, edge: 0x5b7488, intensity: 1.9 });
+  heronSteel(m, x, y, z, yaw, reach);
   m.edges.blade({ x: x + ux * (reach - 2.4), y: y + 1, z: z + uz * (reach - 2.4), yaw, roll: 0.3, size: 0.7, grow: 1.5, life: 0.22, color: 0xcfdfe8, edge: 0.5 });
   m.dustRing(x, y, z, 1.1, DUST, 10, 1.1);
   for (let i = 0; i < 8; i++) {
@@ -382,6 +381,7 @@ export function crescendoCut(m: Matter, x: number, y: number, z: number, yaw: nu
   const ux = Math.sin(yaw);
   const uz = Math.cos(yaw);
   m.edges.blade({ x, y: y + 1.05, z, yaw: yaw + (right ? 0.12 : -0.12), roll: right ? 0.66 : -0.66, size: range * 0.42, grow: range * (0.66 + u * 0.2), life: 0.2, sweep: 0.34, color: 0xd6e0ea, edge: 0.35 + u * 0.5 });
+  crescendoSteel(m, x, y, z, yaw, right, u);
   const side = right ? 1 : -1;
   for (let i = 0; i < 3; i++) puff(m, x + ux * rnd(0.8, 2), y + 0.15, z + uz * rnd(0.8, 2), uz * side * rnd(2, 4) + ux * 2, rnd(0.2, 1), -ux * side * rnd(2, 4) + uz * 2, 0.36, 0.65, 0.5, PALE);
 }
@@ -392,6 +392,7 @@ export function crescendoEnd(m: Matter, kit: VfxKit, x: number, y: number, z: nu
   const uz = Math.cos(yaw);
   const s = 0.85 + u * 0.4;
   for (const side of [-1, 1]) m.edges.blade({ x, y: y + 1.1, z, yaw, roll: side * 0.78, size: range * 0.55 * s, grow: range * s, life: 0.36, sweep: 0.24, color: 0xdfe8f0, edge: 0.7 + u * 0.7 });
+  crescendoEndSteel(m, x, y, z, yaw, range, u);
   m.dustRing(x + ux * 2, y, z + uz * 2, 1 + u * 0.7, DUST, 10, 1.2);
   chips(m, x + ux * 2, y + 0.2, z + uz * 2, Math.round(6 + u * 14), 5 + u * 3, ux * 0.4, uz * 0.4, 0.13);
   for (let i = 0; i < 10; i++) {

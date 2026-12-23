@@ -55,6 +55,7 @@ export class VrmHeroRig implements HeroBody {
   private readonly face: VrmFace;
   private readonly springs: VrmSprings;
   private readonly arms: Arms;
+  private readonly stringAt = new THREE.Vector3();
   private readonly upright = new UprightHold();
   private readonly weaponPose: WeaponPose;
   private readonly carry: WeaponCarry;
@@ -159,6 +160,7 @@ export class VrmHeroRig implements HeroBody {
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
     this.scabbard.update(dt, arm, swing);
+    if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     this.root.updateWorldMatrix(true, true);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
     this.vrm.nodeConstraintManager?.update();
@@ -219,6 +221,11 @@ export class VrmHeroRig implements HeroBody {
     return this.arms.families[this.family].tip;
   }
 
+  /** #109: the point of the arrow on the string. */
+  nockedPoint(out: THREE.Vector3): boolean {
+    return this.family === 'bow' && this.arms.bow.point(out);
+  }
+
   get offTip(): THREE.Object3D | null {
     return this.arms.families[this.family].offTip ?? null;
   }
@@ -238,6 +245,7 @@ export class VrmHeroRig implements HeroBody {
 
   dispose(): void {
     this.graph.dispose();
+    this.arms.bow.dispose();
     this.cape?.dispose();
     this.cel.dispose();
     for (const texture of Object.values(this.outfits)) texture?.dispose();

@@ -192,8 +192,8 @@ export const BASIC_ANIMS: Record<WeaponFamily, ActionAnim[]> = {
   staff: choreographed('staff', 'Idle_Loop'),
   wand: choreographed('wand', 'Idle_Loop'),
   runehands: choreographed('runehands', 'Idle_Loop'),
-  // The bow arm out, the string hand to the cheek, a short hold, loose.
-  bow: [upper('Punch_Jab', 0.02, 0.22, 0.06, 0.26, { strike: [0.02, 0.24, 0.31, 0.36, 0.4], tail: { seconds: 0.25, to: 0.75 } })],
+  // #109: an arrow laid on, drawn to the cheek, loosed; free to go on as soon as it is away.
+  bow: choreographed('bow', 'Idle_Loop'),
 };
 
 /** #83: a blade skill's own path over a quiet stance; free to dodge again from `cancel` on. */

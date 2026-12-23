@@ -819,6 +819,7 @@ export class EncounterDirector extends TidalStance {
     this.lastAlpha = 1;
     this.moveTarget = null;
     this.strikeQueue = [];
+    this.vfx.arrows.clear();
     this.pendingBeams = [];
     this.pendingNovas = [];
     this.pendingArts = [];

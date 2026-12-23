@@ -103,6 +103,9 @@ const OUTFIT_TEXTURES: Record<OutfitTexture, string> = {
 };
 
 /** Chest over the ground, and the steepest a basic attack points, for `aimPitch`. */
+/** #109: the string hand has the arrow on the string from here (s); the bow stays on its target this long after. */
+const NOCKED = 0.03;
+const BOW_STAYS = 0.3;
 const CHEST_HEIGHT = 1.25;
 const MAX_AIM = 0.6;
 /** Seconds without an attack after which the rotation starts over. */
@@ -134,9 +137,8 @@ export class Mage {
   /** Pitch from the chest to what the running attack is aimed at. */
   private aimPitch = 0;
   private swing: SwingState | null = null;
-  /** Veilrunner string-release flash (#13). */
-  private readonly bowFlash: THREE.Mesh;
-  private bowFlashT = 0;
+  /** #109: what the bow does this frame. */
+  private readonly bow = { nocked: false, aimed: false };
   private readonly rigs: Partial<Record<HeroId, HeroBody>> = {};
   private fallback: FallbackHero | null;
   private fadeEntries: FadeEntry[] = [];
@@ -212,12 +214,6 @@ export class Mage {
     this.setFacing(0, true);
     scene.add(this.root);
     scene.add(this.trail.mesh, this.offTrail.mesh);
-    this.bowFlash = new THREE.Mesh(
-      new THREE.SphereGeometry(0.09, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
-    );
-    this.bowFlash.visible = false;
-    this.bowFlash.name = 'bow-flash';
   }
 
   /**
@@ -358,16 +354,6 @@ export class Mage {
     } else {
       spec = ACTION_ANIMS[id];
     }
-    if (id === 'basic' && this.classId === 'ranger') {
-      const release = handlers.release;
-      handlers = {
-        ...handlers,
-        release: () => {
-          this.flashBow();
-          release?.();
-        },
-      };
-    }
     this.aimPitch = 0;
     if (at) {
       const { x, y, z } = this.root.position;
@@ -386,12 +372,10 @@ export class Mage {
     return spec;
   }
 
-  private flashBow(): void {
-    const focus = this.classId === 'ranger' ? this.rig?.focus : null;
-    if (!focus) return;
-    if (this.bowFlash.parent !== focus) focus.add(this.bowFlash);
-    this.bowFlashT = 0.14;
-    this.bowFlash.visible = true;
+  /** #109: where an arrow leaves from: its own point on the string, or the bow. */
+  arrowPoint(out: THREE.Vector3): THREE.Vector3 {
+    this.root.updateMatrixWorld(true);
+    return this.rig?.nockedPoint(out) ? out : this.staffOrb.getWorldPosition(out);
   }
 
   /** Graph one-shots (hurt, knockdown, death, victory, fidget, interact, idle) or a legacy cast id. */
@@ -547,6 +531,10 @@ export class Mage {
     } else this.swing = null;
     this.rigInput.swing = this.swing;
     this.rigInput.stance = this.drawing;
+    const drawing = this.family === 'bow' && this.timeline.id === 'basic' && spec !== null;
+    this.bow.nocked = drawing && this.timeline.time > NOCKED && this.timeline.time < spec.windup;
+    this.bow.aimed = drawing && this.timeline.time < spec.windup + BOW_STAYS;
+    this.rigInput.bow = this.bow;
     if (this.chargeSpell) this.rig?.graph.setCharge(CHARGE_LOOPS[this.chargeSpell], this.chargeRatio);
     if (this.castKind) {
       this.castTime += dt;
@@ -591,7 +579,6 @@ export class Mage {
     else this.fallback?.update(dt, this.speedSmoothed);
     this.fx.update(dt, elapsed, this.spellGlow, this.palmIntensity, this.alphaApplied, this.drawing.drawn);
     this.updateTrail(dt, elapsed);
-    this.updateBowFlash(dt);
   }
 
   /** Smoothed 0..1 levitation blend (read-only, useful for debugging). */
@@ -626,8 +613,6 @@ export class Mage {
     this.fx.dispose();
     this.trail.dispose();
     this.offTrail.dispose();
-    this.bowFlash.geometry.dispose();
-    (this.bowFlash.material as THREE.Material).dispose();
     disposeHeroMaterials(this.mats);
     this.root.removeFromParent();
   }
@@ -681,17 +666,6 @@ export class Mage {
     // #83: plain steel in the light.
     if (id in BLADE_SWINGS) return 0xdfe8ee;
     return this.classId === 'warrior' ? 0xfff0c8 : 0xa6fff0;
-  }
-
-  /** A quick bright bloom at the bow as the string looses. */
-  private updateBowFlash(dt: number): void {
-    if (this.bowFlashT <= 0) return;
-    this.bowFlashT = Math.max(0, this.bowFlashT - dt);
-    const k = this.bowFlashT / 0.14;
-    const material = this.bowFlash.material as THREE.MeshBasicMaterial;
-    material.opacity = k * k * 0.9 * this.alphaApplied;
-    this.bowFlash.scale.setScalar(0.6 + (1 - k) * 1.4);
-    this.bowFlash.visible = this.bowFlashT > 0;
   }
 
   private applyLook(): void {

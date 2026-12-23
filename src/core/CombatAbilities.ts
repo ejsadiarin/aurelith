@@ -22,7 +22,10 @@ import { hitProbe } from '../combat/HitProbe';
 import * as THREE from 'three';
 import { TERRAIN_HALF } from '../world/Terrain';
 import { bodyPlane, type StrokeSample } from '../destruction/SliceField';
-import { LAYER } from '../physics/Physics';
+import { LAYER, RAPIER, type Rapier } from '../physics/Physics';
+import { firstAlongShot, shotSeconds } from '../combat/freeShot';
+import type { Shot } from '../combat/elements/clash';
+import { bowLoose, type ArrowGround } from '../visuals/vfx/arts/arrowArts';
 
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -50,7 +53,6 @@ import { getSeed, rand, setSeed } from './rng';
 import { rollDamage as rollDamageRoll } from '../combat/damage';
 import { CombatScheduler } from '../combat/CombatScheduler';
 import { ABILITIES, isRegistryAbility, type AbilityRuntime } from '../combat/AbilityRegistry';
-import { firstAlongShot } from '../combat/freeShot';
 import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
 import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
@@ -150,20 +152,27 @@ export class CombatAbilities extends ElementalCombat {
     this.castTimer = 0.4;
     const spec = this.performAbility('basic', () => {
       if (!this.pilgrim) return;
-      const from = this.shotOrigin(spec);
+      const arrow = cls.basicKind === 'arrow';
+      const from = arrow ? this.mage.arrowPoint(new THREE.Vector3()) : this.shotOrigin(spec);
       const to = new THREE.Vector3(
         target.pos.x,
-        target.pos.y + target.model.height * (cls.basicKind === 'arrow' ? 0.62 : 0.55),
+        target.pos.y + target.model.height * (arrow ? 0.62 : 0.55),
         target.pos.z,
       );
-      const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+      const flight = shotSeconds(cls.basicKind === 'arrow' ? 'arrow' : 'bolt', from.distanceTo(to));
       const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
-      this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : family === 'staff' ? 1 : 0.8, shot);
+      let loosed: number | undefined;
+      if (arrow) {
+        // It stops at the near side of the body, not in the middle of it.
+        const into = _arrowEnd.subVectors(from, to).setLength(Math.min(target.radius * 0.7, from.distanceTo(to) * 0.5)).add(to);
+        loosed = this.looseArrow(from, into, flight, shot);
+      } else this.vfx.bolt(from, to, cls.basicColor, family === 'staff' ? 1 : 0.8, shot);
       this.audio.cast('bolt');
       const rolled = this.rollDamage(rawDamage, 0);
       this.strikeQueue.push({
         source: 'basic',
         shot,
+        arrow: loosed,
         timer: flight,
         kind: 'single',
         center: to.clone(),
@@ -254,7 +263,7 @@ export class CombatAbilities extends ElementalCombat {
     this.castTimer = 0.4;
     const family = pilgrim.family;
     const spec = this.performAbility('basic', () => {
-      if (this.pilgrim) this.looseShot(cls, rawDamage, this.shotOrigin(spec), aimed, family === 'staff' ? 1 : 0.8);
+      if (this.pilgrim) this.looseShot(cls, rawDamage, cls.basicKind === 'arrow' ? this.mage.arrowPoint(new THREE.Vector3()) : this.shotOrigin(spec), aimed, family === 'staff' ? 1 : 0.8);
     }, aimed);
     this.lastSwing = attackName(spec);
     return true;
@@ -270,14 +279,19 @@ export class CombatAbilities extends ElementalCombat {
     const met = firstAlongShot(this.enemies.all, from, dir, length);
     if (met) length = met.distance;
     const to = from.clone().addScaledVector(dir, length);
-    const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+    const arrow = cls.basicKind === 'arrow';
+    const flight = shotSeconds(arrow ? 'arrow' : 'bolt', length);
     const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
-    this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : size, shot);
+    let loosed: number | undefined;
+    if (arrow) loosed = this.looseArrow(from, met ? _arrowEnd.copy(to).addScaledVector(dir, met.enemy.radius * 0.3 + 0.2) : to, flight, shot);
+    else this.vfx.bolt(from, to, cls.basicColor, size, shot);
     this.audio.cast('bolt');
     const rolled = met ? this.rollDamage(rawDamage, 0) : { damage: rawDamage, crit: false };
     this.strikeQueue.push({
       source: 'basic',
       shot,
+      arrow: loosed,
+      ground: surface && !met ? this.arrowGround(surface.collider, to) : undefined,
       timer: flight,
       kind: 'single',
       center: to,
@@ -316,6 +330,25 @@ export class CombatAbilities extends ElementalCombat {
       craterRadius: 0,
       spareCaster: true,
     });
+  }
+
+  /** An arrow's blow is read from the arrow: no flash over the whole screen. */
+  private arrowLands = false;
+
+  /** #109: an arrow leaves the string for `to`; returns its handle. */
+  private looseArrow(from: THREE.Vector3, to: THREE.Vector3, seconds: number, shot: Shot | null): number {
+    const dir = _loosed.subVectors(to, from).normalize();
+    bowLoose(this.vfx.matter, from.x, from.y, from.z, dir.x, dir.y, dir.z, this.playerPos.y);
+    return this.vfx.arrows.loose(from, to, seconds, shot);
+  }
+
+  /** What an arrow goes into there, for the look of it. */
+  private arrowGround(collider: Rapier.Collider | null, at: THREE.Vector3): ArrowGround {
+    const layer = collider ? collider.collisionGroups() >>> 16 : 0;
+    if (layer & LAYER.TERRAIN) return 'earth';
+    // A slim upright cylinder is a trunk.
+    if (layer & LAYER.MEMBER || (collider && collider.shapeType() === RAPIER.ShapeType.Cylinder && collider.radius() < 0.9)) return 'wood';
+    return this.world.matterAt(at.x, at.z) === 'stone' ? 'stone' : 'wood';
   }
 
   /** #86, #89: rune shots leave from the hand (or both) of that gesture; staff, wand and bow from their focus. */
@@ -394,17 +427,31 @@ export class CombatAbilities extends ElementalCombat {
     } else {
       this.performAbility('basic', () => {
         if (!this.pilgrim) return;
-        this.mage.root.updateMatrixWorld(true);
-        const from = this.mage.staffOrb.getWorldPosition(new THREE.Vector3());
+        const arrow = cls.basicKind === 'arrow';
+        const from = this.mage.arrowPoint(new THREE.Vector3());
         const to = new THREE.Vector3(target.x, groundY + target.height * 0.52, target.z);
-        const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+        const flight = shotSeconds(arrow ? 'arrow' : 'bolt', from.distanceTo(to));
         const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
-        this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : 1, shot);
+        let loosed: number | undefined;
+        let ground: ArrowGround | undefined;
+        if (arrow) {
+          // Low enough to go into the trunk, not the leaves; to its real face when a ray finds one.
+          const into = _arrowEnd.copy(to).setY(Math.min(to.y, groundY + 1.7));
+          const dir = _rayDir.subVectors(into, from);
+          const length = dir.length();
+          const face = this.world.physics.raycast(from, dir.normalize(), length, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, _rayHit);
+          if (face) into.copy(face.point);
+          else into.addScaledVector(dir, -Math.min(target.radius * 0.5, length * 0.5));
+          ground = this.arrowGround(face?.collider ?? null, into);
+          loosed = this.looseArrow(from, into, flight, shot);
+        } else this.vfx.bolt(from, to, cls.basicColor, 1, shot);
         this.audio.cast('bolt');
         const rolled = this.rollDamage(rawDamage);
         this.strikeQueue.push({
           source: 'basic',
           shot,
+          arrow: loosed,
+          ground,
           timer: flight,
           kind: 'single',
           center: to,
@@ -667,6 +714,7 @@ export class CombatAbilities extends ElementalCombat {
   }
 
   protected updateStrikes(dt: number): void {
+    this.vfx.arrows.fly(dt);
     for (const strike of this.strikeQueue) strike.timer -= dt;
     const ready = this.strikeQueue.filter((strike) => strike.timer <= 0);
     this.strikeQueue = this.strikeQueue.filter((strike) => strike.timer > 0);
@@ -684,10 +732,18 @@ export class CombatAbilities extends ElementalCombat {
       }
       if (strike.kind === 'single') {
         // A shot that ran out in the open air strikes nothing.
-        if (strike.whiff) continue;
-        this.vfx.impact(strike.center, strike.color, strike.scale ?? 0.52);
+        const { arrow } = strike;
+        if (strike.whiff) {
+          if (arrow !== undefined) this.vfx.arrows.land(arrow, 'air');
+          continue;
+        }
+        if (arrow === undefined) this.vfx.impact(strike.center, strike.color, strike.scale ?? 0.52);
+        else if (strike.enemy?.alive) this.vfx.arrows.land(arrow, 'body', strike.enemy);
+        // Whoever it was for is down: it flies on past.
+        else this.vfx.arrows.land(arrow, strike.enemy ? 'air' : (strike.ground ?? 'earth'));
         let killed = false;
         if (strike.enemy?.alive) {
+          this.arrowLands = arrow !== undefined;
           killed = this.applyHit(
             strike.enemy,
             strike.baseDamage,
@@ -695,6 +751,7 @@ export class CombatAbilities extends ElementalCombat {
             strike.source ?? 'basic',
             strike.weight ?? (strike.heavy ? 'heavy' : strike.crit ? 'medium' : 'light'),
           );
+          this.arrowLands = false;
         }
         this.world.damageDestruction(strike.center, 1.05, strike.baseDamage, {
           heavy: Boolean(strike.crit),
@@ -797,6 +854,7 @@ export class CombatAbilities extends ElementalCombat {
       point: info.point.clone(),
       weight,
       source,
+      frameless: this.arrowLands,
     });
     this.debugHitCount += 1;
     this.debugHitLog.push({
@@ -2046,6 +2104,8 @@ const _rayFrom = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
 const _rayHit = new THREE.Vector3();
 const _hand = new THREE.Vector3();
+const _arrowEnd = new THREE.Vector3();
+const _loosed = new THREE.Vector3();
 const _origin: PathPoint = { x: 0, y: 0, z: 0 };
 const _aimAt: PathPoint = { x: 0, y: 0, z: 0 };
 const _pt: PathPoint = { x: 0, y: 0, z: 0 };

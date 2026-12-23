@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { VfxKit } from '../kit/VfxKit';
 import type { Matter } from '../matter/Matter';
+import { oathSteel, petalSteel, reedLastSteel, reedSteel, rushSlamSteel, shieldRing, stillCutSteel, sunderSteel } from './steelArts';
 
 /**
  * The blade skills as matter (#83): steel, moved air, dust, stone, petals and
@@ -177,14 +178,10 @@ export function stillwaterCalm(m: Matter, x: number, y: number, z: number): void
 }
 
 /** The answer: one level sheet of cut air from hip to horizon, and everything loose blown out along it. */
-export function stillwaterCut(m: Matter, kit: VfxKit, x: number, y: number, z: number, yaw: number, reach: number): void {
-  const ux = Math.sin(yaw);
-  const uz = Math.cos(yaw);
+export function stillwaterCut(m: Matter, x: number, y: number, z: number, yaw: number, reach: number): void {
   m.edges.blade({ x, y: y + 1.08, z, yaw, roll: 0.05, size: 2.2, grow: 4.2, life: 0.4, sweep: 0.2, color: 0xc9d9e4, edge: 0.75 });
   m.edges.blade({ x, y: y + 1.05, z, yaw, roll: 0.05, size: 1.5, grow: 2.8, life: 0.26, sweep: 0.2, color: AIR, edge: 0.18 });
-  _pts[0].set(x + ux * 0.8, y + 1.08, z + uz * 0.8);
-  _pts[1].set(x + ux * reach, y + 1.08, z + uz * reach);
-  kit.ribbon('trail', _pts, 2, { width: 0.06, duration: 0.4, reveal: 0.12, erode: 0.45, taper: true, ...STEEL, intensity: 1.8 });
+  stillCutSteel(m, x, y, z, yaw, reach);
   for (let i = 0; i < 16; i++) {
     const a = yaw + rnd(-0.75, 0.75);
     const d = rnd(1, 2.4);
@@ -243,7 +240,14 @@ export function petalLand(m: Matter, x: number, y: number, z: number, yaw: numbe
   const ux = Math.sin(yaw);
   const uz = Math.cos(yaw);
   m.edges.blade({ x: x - ux * 0.3, y: y + 1.25, z: z - uz * 0.3, yaw, roll: Math.PI / 2, size: 1.8, grow: 2.5, life: 0.32, sweep: 0.22, color: 0xf3cbd6, edge: 0.7 });
+  petalSteel(m, x, y, z, yaw);
   m.dustRing(x + ux * 1.4, y, z + uz * 1.4, 0.9, DUST, 10, 1);
+  // Some come down on the cut and lie there.
+  for (let i = 0; i < 14; i++) {
+    const u = rnd(0.6, 3.6);
+    const side = rnd(-0.35, 0.35);
+    m.flakes.spawn({ kind: 'petal', x: x + ux * u - uz * side, y: y + rnd(0.5, 1.6), z: z + uz * u + ux * side, vx: rnd(-0.3, 0.3), vy: rnd(0, 0.8), vz: rnd(-0.3, 0.3), size: rnd(0.2, 0.34), life: rnd(3.2, 4.6), color: pick(PETALS) });
+  }
   for (let i = 0; i < 8; i++) {
     const u = 0.4 + i * 0.38;
     const side = i % 2 ? 1 : -1;
@@ -262,6 +266,7 @@ export function petalLand(m: Matter, x: number, y: number, z: number, yaw: numbe
 export function reedCut(m: Matter, x: number, y: number, z: number, yaw: number, roll: number, range: number, i: number): void {
   const turn = yaw + (i % 2 ? 0.16 : -0.16);
   m.edges.blade({ x, y: y + 1.1 + (i % 3) * 0.08, z, yaw: turn, roll, size: range * 0.36, grow: range * 0.66, life: 0.19, sweep: 0.42, color: 0xd8dfc0, edge: 0.34 });
+  reedSteel(m, x, y, z, yaw, roll, range, i);
   const across = i % 2 ? 1 : -1;
   for (let k = 0; k < 6; k++) {
     const a = yaw + rnd(-0.5, 0.5);
@@ -277,6 +282,7 @@ export function reedCut(m: Matter, x: number, y: number, z: number, yaw: number,
 
 /** The last one: a wide sheet of wind that empties the cone. */
 export function reedLast(m: Matter, x: number, y: number, z: number, yaw: number, range: number): void {
+  reedLastSteel(m, x, y, z, yaw, range);
   m.edges.blade({ x, y: y + 1, z, yaw, roll: 0.06, size: range * 0.5, grow: range * 1.05, life: 0.4, sweep: 0.25, color: 0xdde2c4, edge: 0.6 });
   m.edges.blade({ x, y: y + 0.7, z, yaw, roll: -0.08, size: range * 0.35, grow: range * 0.85, life: 0.34, sweep: 0.3, delay: 0.03, color: AIR, edge: 0.15 });
   for (let i = 0; i < 20; i++) {
@@ -309,7 +315,7 @@ export function rushWake(m: Matter, x: number, y: number, z: number, yaw: number
 export function rushSlam(m: Matter, kit: VfxKit, x: number, y: number, z: number, yaw: number, wall: boolean): void {
   const ux = Math.sin(yaw);
   const uz = Math.cos(yaw);
-  sparks(m, x, y + 1.1, z, wall ? 1.5 : 1);
+  rushSlamSteel(m, x, y, z, yaw, wall);
   m.dustRing(x, y, z, wall ? 1.7 : 1.05, DUST, wall ? 13 : 8, wall ? 1.7 : 1.1);
   for (let i = 0; i < 3; i++) m.edges.blade({ x: x - ux, y: y + 1.1, z: z - uz, yaw, roll: -1.05 + i * 1.05, size: 1.1, grow: wall ? 2.8 : 2.1, life: 0.26, color: 0xe2cfa6, edge: 0.3 });
   chips(m, x, y + (wall ? 1.2 : 0.4), z, wall ? 22 : 8, wall ? 7 : 4.5, -ux * 0.35, -uz * 0.35, wall ? 0.17 : 0.11);
@@ -318,7 +324,7 @@ export function rushSlam(m: Matter, kit: VfxKit, x: number, y: number, z: number
 
 /** A shot breaks on the shield (or on Oath's guard). */
 export function shieldBlock(m: Matter, x: number, y: number, z: number, yaw: number): void {
-  sparks(m, x, y, z, 1.1);
+  shieldRing(m, x, y, z, yaw);
   m.edges.blade({ x: x - Math.sin(yaw) * 0.7, y, z: z - Math.cos(yaw) * 0.7, yaw, roll: 0.9, size: 0.7, grow: 1.4, life: 0.2, color: 0xe2cfa6, edge: 0.5 });
   for (let i = 0; i < 6; i++) {
     const a = yaw + rnd(-1.4, 1.4);
@@ -353,6 +359,7 @@ export function oathStrike(m: Matter, kit: VfxKit, x: number, y: number, z: numb
   const s = 0.75 + filled * 0.45;
   m.edges.blade({ x, y: y + 1.05, z, yaw, roll: 0.62, size: range * 0.6 * s, grow: range * s, life: 0.36, sweep: 0.26, color: WARM, edge: 0.4 + filled * 0.5 });
   if (filled > 0.15) m.edges.blade({ x, y: y + 1, z, yaw: yaw + 0.06, roll: 0.66, size: range * 0.4 * s, grow: range * 0.8 * s, life: 0.3, sweep: 0.3, delay: 0.02, color: 0xffc070, edge: 0.3 });
+  oathSteel(m, x, y, z, yaw, range, filled);
   const n = Math.round(9 + filled * 14);
   for (let i = 0; i < n; i++) {
     const a = yaw + rnd(-0.8, 0.8);
@@ -360,10 +367,7 @@ export function oathStrike(m: Matter, kit: VfxKit, x: number, y: number, z: numb
     puff(m, x + ux * 1.8, y + 0.2, z + uz * 1.8, Math.sin(a) * v, rnd(0.4, 2.2), Math.cos(a) * v, rnd(0.5, 0.8), rnd(0.8, 1.3), 0.62);
   }
   chips(m, x + ux * 2.4, y + 0.15, z + uz * 2.4, Math.round(5 + filled * 16), 4.5 + filled * 4, ux * 0.3, uz * 0.3, 0.13);
-  if (filled > 0.15) {
-    sparks(m, x + ux * 2.2, y + 0.9, z + uz * 2.2, 0.9 + filled);
-    kit.distort(x + ux * 2.4, y + 0.9, z + uz * 2.4, 0.2 + filled * 0.4);
-  }
+  if (filled > 0.15) kit.distort(x + ux * 2.4, y + 0.9, z + uz * 2.4, 0.2 + filled * 0.4);
 }
 
 /* ---- Sunder ------------------------------------------------------------------------- */
@@ -395,10 +399,10 @@ export function sunderBreak(m: Matter, x: number, y: number, z: number, yaw: num
   }
   chips(m, x, y + 0.2, z, 6, 7.5, ux * 0.25, uz * 0.25, 0.17);
   m.volumes.spawn({ sheet: 'puff', x, y: y + 0.6, z, vx: ux * 1.5, vz: uz * 1.5, vy: rnd(3.5, 5.5), drag: 2.4, size: 0.8, grow: rnd(2, 2.8), life: rnd(1.3, 1.9), snap: 1.6, from: 0.08, fadeOut: 0.65, opacity: 0.66, smoke: 0xb39b76, heat: 0 });
+  sunderSteel(m, x, y, z, yaw, first);
   if (!first) return;
   m.edges.blade({ x: x - ux * 1.4, y: y + 1.2, z: z - uz * 1.4, yaw, roll: Math.PI / 2, size: 2, grow: 2.7, life: 0.3, sweep: 0.2, color: 0xe6d6b4, edge: 0.6 });
   m.dustRing(x, y, z, 1.5, 0xa58c68, 12, 1.6);
-  sparks(m, x, y + 0.3, z, 1.2);
 }
 
 /* ---- Rallying Light -------------------------------------------------------------------- */

@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../../../game/builds';
+import { BowString } from './BowString';
 import {
   attach,
   bonePos,
@@ -63,6 +64,9 @@ export interface Arm {
 }
 
 export interface Arms {
+  /** #109: the bow's string and the arrow on it, and the hand that draws them. */
+  bow: BowString;
+  stringHand: THREE.Object3D;
   families: Record<WeaponFamily, Arm>;
   shield: THREE.Object3D;
 }
@@ -186,6 +190,15 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
   finish(quiver);
   const bowArm = arm('bow', { group: bow.group, focus: bow.focus, tip: bowTip }, left);
   bowArm.objects.push(quiver);
+  // The welded bow bends about its grip; the string and the arrow are their own.
+  const limbs = new THREE.Object3D();
+  limbs.name = 'bow-limbs';
+  for (const child of [...bow.group.children]) if (child !== bow.focus && child !== bowTip) limbs.add(child);
+  bow.group.add(limbs);
+  const string = new BowString(bow.group, [limbs], m.string);
+  const stringHand = new THREE.Object3D();
+  stringHand.name = 'string-hand';
+  place(right, stringHand);
 
   const shield = buildShield(m);
   const forearm = ctx.bones.get('lowerarm_l');
@@ -210,8 +223,9 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
     runehands,
     bow: bowArm,
   };
-  showArms({ families, shield }, 'staff', false);
-  return { families, shield };
+  const arms: Arms = { families, shield, bow: string, stringHand };
+  showArms(arms, 'staff', false);
+  return arms;
 }
 
 /** Only the held family shows; the shield only beside a one-handed weapon. */

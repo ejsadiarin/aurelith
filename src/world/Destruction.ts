@@ -1447,6 +1447,12 @@ export class Destruction {
     return this.debris.activeCount;
   }
 
+  /** #109: what the prop standing there is made of, if one does. */
+  matterAt(x: number, z: number): 'wood' | 'stone' | 'thatch' | null {
+    for (const prop of this.props) if (prop.alive && (prop.x - x) ** 2 + (prop.z - z) ** 2 <= (prop.radius + 0.4) ** 2) return prop.sound;
+    return null;
+  }
+
   /** Every prop's ground disc (#20: the scatter keeps clear of huts, pillars and boulders). */
   propFootprints(): Array<{ x: number; z: number; r: number }> {
     return this.props.map((prop) => ({ x: prop.x, z: prop.z, r: prop.radius }));

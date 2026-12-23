@@ -12,6 +12,7 @@ import {
   boltCut, edgeCarried, edgeTaken, flashLine, flashOpen, flashTell, oathPlant, oathStrike, oathTake, petalLand, petalLeap, petalMark, petalTrail, rallyGain, rallyGleam, rallyRise, reedCut, reedLast,
   rushSlam, rushWake, shieldBlock, stillwaterCalm, stillwaterCut, sunderBreak, sunderHeave,
 } from '../visuals/vfx/arts/bladeArts';
+import { bladeGlint, oathHeld, oathStand, rushBrace, rushFurrow, steelBite, stillSteel } from '../visuals/vfx/arts/steelArts';
 import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
 import { flashGale, flashGust } from '../visuals/vfx/arts/stormBladeArts';
 import type { StoneSkillId } from './StoneArts';
@@ -188,10 +189,12 @@ export class BladeArts extends ArcaneArts {
     } else if (id === 'stillwater') {
       this.still.raise(this.elapsed);
       stillwaterCalm(this.vfx.matter, p.x, p.y, p.z);
+      stillSteel(this.vfx.matter, this.hilt(_a), p.x, p.y, p.z, yaw);
       this.fireHint('stillwater', 'Stillwater. The blade is home. Let them strike first.', 4600);
     } else if (id === 'oath') {
       this.oath.raise(this.elapsed);
       oathPlant(this.vfx.matter, p.x, p.y, p.z);
+      oathStand(this.vfx.matter, p.x, p.y, p.z, yaw);
       this.fireHint('oath', 'Hold. What you take now, you give back.', 4600);
     } else if (id === 'petal') this.aimPetal(aim);
     else if (id === 'reed') {
@@ -227,12 +230,24 @@ export class BladeArts extends ArcaneArts {
   protected cutDown(enemy: Enemy, power: number, weight: HitWeight, id: BladeSkillId): void {
     if (!enemy.alive || !this.pilgrim) return;
     const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power);
+    this.bite(enemy, weight, id);
     this.elements.edge = this.edge;
     this.applyHit(enemy, rolled.damage, rolled.crit, id, weight);
     this.elements.edge = null;
     if (this.edge && weight !== 'light') edgeCarried(this.vfx.matter, this.edge, enemy.pos.x, enemy.pos.y + enemy.model.height * 0.5, enemy.pos.z, this.playerFacing);
     if (this.lastBlade) this.lastBlade.hits++;
   }
+
+  /** #109: the steel seen going through them. */
+  private bite(enemy: Enemy, weight: HitWeight, id: string): void {
+    const p = this.playerPos;
+    const dx = enemy.pos.x - p.x;
+    const dz = enemy.pos.z - p.z;
+    // From where the hero stands; right on top of them, the way they face.
+    const yaw = dx * dx + dz * dz > 0.04 ? Math.atan2(dx, dz) : this.playerFacing;
+    steelBite(this.vfx.matter, id, enemy.pos.x, enemy.pos.y + enemy.model.height * 0.55, enemy.pos.z, enemy.radius, yaw, weight !== 'light', this.bites++);
+  }
+  private bites = 0;
 
   /** #100: fire, water or ice on the ground between here and `from` goes with the blade. */
   protected takeUp(from: THREE.Vector3): void {
@@ -401,7 +416,7 @@ export class BladeArts extends ArcaneArts {
     this.scheduler.schedule(0.05, () => {
       if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
       this.blow(power);
-      stillwaterCut(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, yaw, reach);
+      stillwaterCut(this.vfx.matter, p.x, p.y, p.z, yaw, reach);
       this.audio.cue('stillwater_answer', { at: p });
       _a.set(p.x, p.y + 1, p.z);
       _b.set(p.x + Math.sin(yaw) * reach, p.y + 1, p.z + Math.cos(yaw) * reach);
@@ -467,6 +482,7 @@ export class BladeArts extends ArcaneArts {
       const over = this.carried ? Math.max(0, this.carried.model.height - 1.9) : 0;
       this.leap = { t: 0, dur: air, height: height + Math.min(4, over), from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, this.petalFrom + 0.6) };
       petalLeap(this.vfx.matter, p.x, p.y, p.z);
+      bladeGlint(this.vfx.matter, this.mage.rig, 0.3, 0.05, 0.6);
       this.audio.cue('petal_leap', { at: p });
       this.phase('move');
     } else if (b.phase === 'move') {
@@ -559,7 +575,12 @@ export class BladeArts extends ArcaneArts {
     const ux = Math.sin(b.yaw);
     const uz = Math.cos(b.yaw);
     if (b.phase === 'tell') {
+      if (this.beat === 0 && b.t > 0.05) {
+        this.beat = 1;
+        rushBrace(this.vfx.matter, p.x, p.y, p.z, b.yaw);
+      }
       if (b.t < brace) return;
+      this.spot.copy(p);
       if (this.lastBlade) this.lastBlade.shield = shield;
       this.rush(length, dash, b.yaw);
       this.audio.cue('shieldrush_run', { at: p });
@@ -576,6 +597,8 @@ export class BladeArts extends ArcaneArts {
     if (this.emit <= 0) {
       this.emit = 0.034;
       rushWake(this.vfx.matter, p.x, p.y, p.z, b.yaw, shield, this.beat++);
+      rushFurrow(this.vfx.matter, this.spot.x, this.spot.z, p.x, p.z, distanceXZ(this.from, this.spot));
+      this.spot.copy(p);
     }
     const front = _a.set(p.x + ux * 0.9, p.y + 1.1, p.z + uz * 0.9);
     if (shield) {
@@ -700,6 +723,7 @@ export class BladeArts extends ArcaneArts {
     if (this.beat === 0 && b.t > 0.2) {
       this.beat = 1;
       sunderHeave(this.vfx.matter, p.x, p.y, p.z);
+      bladeGlint(this.vfx.matter, this.mage.rig, 0.28, 0.06, 0.8);
     }
     if (b.t < windup) return;
     const ux = Math.sin(b.yaw);
@@ -731,6 +755,10 @@ export class BladeArts extends ArcaneArts {
   }
 
   private updateStonebreaker(b: Running): void {
+    if (this.beat === 0 && b.t > 0.1) {
+      this.beat = 1;
+      bladeGlint(this.vfx.matter, this.mage.rig, 0.22, 0.06, 0.7);
+    }
     if (b.t < STONE.stonebreaker.windup) return;
     this.blow(STONE.stonebreaker.damage);
     this.runStonebreaker(b.yaw);
@@ -738,6 +766,7 @@ export class BladeArts extends ArcaneArts {
   }
 
   protected override stoneHit(enemy: Enemy, power: number, weight: HitWeight, id: StoneSkillId, edge: EdgeElement | null): void {
+    if (id === 'stonebreaker') this.bite(enemy, weight, id);
     super.stoneHit(enemy, power, weight, id, edge);
     if (this.lastBlade?.id === id) this.lastBlade.hits++;
   }
@@ -852,6 +881,7 @@ export class BladeArts extends ArcaneArts {
         if (this.lastBlade) this.lastBlade.taken++;
         const filled = Math.min(1, this.oath.held / (this.pilgrim.stats.maxHp * BLADES.oath.full));
         oathTake(this.vfx.matter, p.x, p.y, p.z, b.yaw, filled);
+        oathHeld(this.vfx.matter, this.hilt(_a), b.yaw, filled);
         this.audio.cue('oath_take', { at: p });
         this.shake(0.12 + filled * 0.14, 0.2);
         this.showPlayerStatus('HELD');

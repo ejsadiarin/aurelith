@@ -21,6 +21,8 @@ export interface HitEvent {
   weight: HitWeight;
   /** Ability id, `basic`, or a system name. */
   source: string;
+  /** #109: no full-screen frame for it (an arrow going in). */
+  frameless?: boolean;
 }
 
 export interface KillEvent {

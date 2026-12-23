@@ -233,7 +233,7 @@ REELS.stance = [
 
 // #100: blades and the elements: steel takes up what it is drawn through.
 const blade = (family: string, more: string): string => `${wear(`weapon:${family}`, ...(family === 'longsword' ? ['offhand:shield'] : []))}; ${more}`;
-REELS.steel = [
+REELS['steel-edges'] = [
   { id: 'steel-fire', caption: 'Flashcut through fire · the blade carries it into the target', setup: blade('katana', `${dummies([0, 21])}; __a.elements.paint('solar', 0, 26.4, 1.9)`), beats: [[0.8, "__a.cast('flashcut', { target: { x: 0, z: 18 } })"]], seconds: 3.2, cam: [[7, 2.8, 29], [0, 0.9, 24]] },
   { id: 'steel-water', caption: 'Flashcut through water soaks it · then lightning finds everyone wet', setup: blade('katana', `${dummies([0, 21], [2.4, 20.4])}; __a.elements.paint('tide', 0, 25, 4.5)`), beats: [[0.8, "__a.cast('flashcut', { target: { x: 0, z: 17 } })"], [2.4, `${wear('weapon:staff')}; __a.cast('thunder', { target: { x: 0, z: 21 }, charge: 0.4 })`]], seconds: 4.6, cam: [[9, 4, 29], [0.6, 0.9, 22]] },
   { id: 'steel-ice', caption: 'Falling Petal from ice · the cut chills', setup: blade('katana', `${dummies([0, 25])}; __a.elements.paint('tide', 0, 29, 3); __a.elements.paint('frost', 0, 29, 3)`), beats: [[0.8, "__a.cast('petal', { target: { x: 0, z: 25 } })"]], seconds: 3.4, cam: [[6.4, 2.5, 26.4], [0, 1.3, 26]] },
@@ -372,6 +372,8 @@ REELS.solar = [
   { id: 'wildfire-cyclone', caption: 'Wildfire + Cyclone · the wind drives it across the field, and takes it along', setup: `${staffIn}; ${meadow}`, beats: [[0.4, stoneCast('wildfire', 54, -10)], [1.8, stoneCast('cyclone', 54, 6)]], seconds: 6.6, cam: [[-6, 8, 39], [-2.5, 1.4, 54]] },
   { id: 'wildfire-orb', caption: 'Wildfire + Rasengan · any gale skill pushes it on', setup: `${staffIn}; ${meadow}`, beats: [[0.4, stoneCast('wildfire', 54, -10)], [1.8, cast('rasengan', 54, 0.3, -6)]], seconds: 5, cam: [[-7, 7.5, 40], [-4, 1, 54]] },
   { id: 'wildfire-water', caption: 'How it is beaten · water stops it', setup: `${staffIn}; ${meadow}; for (let z = 48; z < 61; z += 1.5) __a.elements.paint('tide', -5, z, 1.7); await __a.step(30)`, beats: [[0.4, stoneCast('wildfire', 54, -9.5)]], seconds: 6, cam: [[-10, 7, 41], [-6, 0.8, 54]] },
+];
+
 // #101: Tide magic, each skill alone and with what it meets.
 const magic = wear('weapon:staff');
 const at0 = (id: string, z: number, x = 0, charge = 0): string => `__a.cast('${id}', { target: { x: ${x}, z: ${z} }${charge ? `, charge: ${charge}` : ''} })`;
@@ -461,6 +463,39 @@ REELS.guards = [
   { id: 'wheel-fire', caption: 'Galewheel over fire · it sweeps it up and burns whoever is near', setup: `${katana}; ${dummies([1.9, 28.2])}; __a.elements.paint('solar', 0, 30, 2.4)`, beats: [[0.5, ward('galewheel', 26)]], seconds: 4, cam: wheelCam },
   { id: 'wheel-steam', caption: 'Galewheel clears steam', setup: `${katana}; __a.elements.paint('solar', 0, 29, 3); await __a.step(20); __a.elements.paint('tide', 0, 29, 3.2); await __a.step(20)`, beats: [[0.6, ward('galewheel', 26)]], seconds: 3.4, cam: wheelCam },
   { id: 'loadout', caption: 'The loadout names each role and the mix', setup: `${katana}; __a.loadout.open()`, beats: [], seconds: 3, still: true },
+];
+
+// #109: the bow, the parries and the steel skills. No `cam`: the game's own camera, as it is played.
+const bowIn = wear('weapon:bow', 'robe:light:none');
+const parryAs = (id: string, name: string, weapon: string, cam?: Scene['cam']): Scene => ({ id, caption: `Parry · ${name}`, setup: `${weapon}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.1), "__a.cast('parry')"]], seconds: 3.2, cam });
+const parryNear: Scene['cam'] = [[-4.2, 1.8, 26.8], [0, 1.1, 28.7]];
+/** Behind the shoulder, nearer than the game's camera: these are watched on a phone. */
+const shoulder: Scene['cam'] = [[2.3, 2.5, 33.4], [0.1, 1.2, 28.2]];
+REELS.bow = [
+  { id: 'draw', caption: 'Bow · the string is drawn, the arrow leaves, the string snaps back', setup: `${calm}; ${bowIn}; ${dummies([0, 24])}`, beats: bolts, seconds: 3.2, cam: [[2.6, 1.5, 28.4], [0, 1.05, 29.2]] },
+  { id: 'flight', caption: 'Bow · real arrows fly in an arc and stay in the target', setup: `${calm}; ${bowIn}; ${dummies([0, 19])}`, beats: bolts, seconds: 3.4, cam: [[6.5, 2, 26], [0, 1.2, 24]] },
+  { id: 'stuck', caption: 'Bow · straw flies where they go in', setup: `${calm}; ${bowIn}; ${dummies([0, 24])}`, beats: bolts, seconds: 3.2, cam: [[1.9, 2.1, 25.6], [0, 1.6, 24.4]] },
+  { id: 'tree', caption: 'Bow · they stick in trees, and enough of them bring one down', setup: `${calm}; ${bowIn}; __a.training.prefab('trees'); await __a.step(60)`, beats: [[0.4, v], [1.2, v], [2, v]], seconds: 3.4, cam: [[1.6, 1.7, 19.5], [0, 1.3, 17]] },
+  { id: 'game', caption: 'Bow · as you see it when you play', setup: `${calm}; ${bowIn}; ${dummies([0, 19])}`, beats: bolts, seconds: 3.2 },
+];
+REELS.steel = [
+  parryAs('parry-katana', 'katana: one long thin flash, sparks along the edge', katana, parryNear),
+  parryAs('parry-katana-game', 'katana, as you see it when you play', katana),
+  parryAs('parry-longsword', 'longsword: a broad flash, sparks both ways', longsword, shoulder),
+  parryAs('parry-greataxe', 'greataxe: low and heavy, the ground cracks', greataxe, shoulder),
+  parryAs('parry-twinblades', 'twin blades: crossed, two fans of sparks', twins, shoulder),
+  parryAs('parry-spear', 'spear: the shaft is whirled in the way', spear, shoulder),
+  { id: 'stillwater', caption: 'Stillwater · one level cut answers the blow', setup: `${katana}; ${strikerAt(0, 26.2)}`, beats: [], when: [[windup(0.35), skill('stillwater', 26)]], seconds: 3.2, cam: shoulder },
+  { id: 'petal', caption: 'Falling Petal · straight down, and the ground is cut under it', setup: `${calm}; ${katana}; ${dummies([0, 25])}`, beats: [[0.4, skill('petal', 25)]], seconds: 3.2, cam: [[6.4, 2.5, 26.4], [0, 1.3, 25]] },
+  { id: 'reed', caption: 'Reed Storm · every cut is a thin line, the last one a wide fan', setup: `${calm}; ${katana}; ${strikers([0, 26.8])}`, beats: [[0.4, skill('reed', 26)]], seconds: 3.6, cam: shoulder },
+  { id: 'hundredfold', caption: 'Hundredfold Step · lines first; the cuts open when the blade is home', setup: `${calm}; ${katana}; ${dummies([-2, 25], [2, 24], [0, 21])}`, beats: [[0.5, skill('hundredfold', 24)]], seconds: 3.2, cam: [[4.6, 3.4, 34], [0, 1, 25.4]] },
+  { id: 'heron', caption: 'Heron Vault · over them, and the point comes out in front', setup: `${calm}; ${spear}; ${dummies([0, 25.6])}`, beats: [[0.4, famCast('heron', 25.6)]], seconds: 3, cam: [[7, 2.2, 26.8], [0, 1.4, 25]] },
+  { id: 'crescendo', caption: 'Crescendo · each cut brighter, then a cross', setup: `${calm}; ${twins}; ${dummies([0, 27.4])}`, beats: [...[0.2, 0.55, 0.9, 1.25, 1.6, 1.95, 2.3, 2.65].map((t): [number, string] => [t, "__a.cast('bolt')"]), [3.1, famCast('crescendo', 26)]], seconds: 5.4, cam: shoulder },
+  { id: 'crescendo-game', caption: 'Crescendo · as you see it when you play', setup: `${calm}; ${twins}; ${dummies([0, 27.4])}; for (let i = 0; i < 9; i++) { __a.cast('bolt'); await __a.step(24, { render: false }); }`, beats: [[0.3, famCast('crescendo', 26)]], seconds: 2.4 },
+  { id: 'rush', caption: 'Shield Rush · feet plough the ground, the wall stops them', setup: `${calm}; ${longsword}; ${strikers([0, 26])}; ${wallAt(23.4)}`, beats: [[0.4, skill('shieldrush', 20)]], seconds: 2.8, cam: shoulder },
+  { id: 'oath', caption: 'Oath’s Answer · what the shield takes, the sword gives back', setup: `${longsword}; ${strikerAt(0, 27)}`, beats: [], when: [[windup(0.3), skill('oath', 27)]], seconds: 3.8, cam: [[3.9, 1.8, 30.4], [0, 1.05, 28.2]] },
+  { id: 'sunder', caption: 'Sunder · straight down, sparks all along the split', setup: `${calm}; ${longsword}; ${dummies([0, 24])}`, beats: [[0.4, skill('sunder', 18)]], seconds: 3.4, cam: [[7.2, 3.6, 30.4], [0, 0.8, 24.8]] },
+  { id: 'breaker', caption: 'Stonebreaker · steel on stone', setup: `${calm}; ${longsword}; ${dummies([0, 21])}; ${wallAt(27.2)}`, beats: [[0.5, stoneCast('stonebreaker', 18)]], seconds: 3, cam: shoulder },
 ];
 
 const argv = process.argv.slice(2);
