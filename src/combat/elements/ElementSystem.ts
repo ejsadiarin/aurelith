@@ -431,6 +431,8 @@ export class ElementSystem {
     if (!a || a.ground <= 0) return;
     this.report(this.surfaces.paint(a.element, center.x, center.z, radius, a.ground, this.heroPaint()), a.element, dx, dz);
     if (a.element === 'gale') this.onWind?.(center.x, center.z, dx, dz, radius);
+    // A fire storm or a waterspout is wind too.
+    else if (this.surfaces.clearSteam(center.x, center.z, radius + 2.5) > 2) this.announce('disperse', 'gale', center.x, center.z, radius, dx, dz);
   }
 
   /** #101: set one patch of ground alight without a word: fire going on by itself. `burn`: damage per second, in spell power. */
@@ -475,7 +477,7 @@ export class ElementSystem {
       // It runs outward: the far end feels it a moment later.
       this.host.later(0.04 + away * 0.016, () => {
         if (!e.alive) return;
-        this.host.strike(e, amount, 'reaction:shock', 'medium');
+        this.host.strike(e, amount, 'reaction:shock', 'light');
         this.host.enemies.react(e, _p.set(0, 0, 1), 0, 0, 0.35);
         if (e.elements.frozen.t > 0) return;
         e.elements.conductLock = STATUS.lock;
@@ -907,14 +909,14 @@ export class ElementSystem {
 
   /** #105: wind and void take along what hangs in the air where they fly. */
   private wakes(): void {
-    if (!this.view.onPass) return;
     for (const s of this.clash.shots) {
       if (s.element !== 'gale' && s.element !== 'void') continue;
       if (Math.abs(s.x - s.wx) + Math.abs(s.y - s.wy) + Math.abs(s.z - s.wz) < 1e-3) continue;
       _from.x = s.wx;
       _from.y = s.wy;
       _from.z = s.wz;
-      this.view.onPass(s.element, s.id, _from, s, s.radius, s.kind === 'wave' ? 'slit' : 'bore');
+      if (s.element === 'gale') this.onWind?.(s.x, s.z, s.x - s.wx, s.z - s.wz, s.radius + 1);
+      this.view.onPass?.(s.element, s.id, _from, s, s.radius, s.kind === 'wave' ? 'slit' : 'bore');
       s.wx = s.x;
       s.wy = s.y;
       s.wz = s.z;

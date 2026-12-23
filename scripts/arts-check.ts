@@ -56,14 +56,14 @@ interface Stats {
 }
 
 /** #83 blade skills: where the dummy stands for each, and the blow the two answers are given. */
-const BLADE_ARTS: Record<string, { at: number; blow?: number; /** A Sentinel is too heavy for Undertow to pull. */ on?: string }> = {
+const BLADE_ARTS: Record<string, { at: number; blow?: number; /** A Sentinel is too heavy for Undertow to pull. */ on?: string; /** Given to it first, so a Storm Cloud finds it. */ status?: string }> = {
   flashcut: { at: 7 }, stillwater: { at: 2.6, blow: 0.15 }, petal: { at: 6 }, reed: { at: 2.8 }, shieldrush: { at: 5 }, oath: { at: 2.6, blow: 0.1 }, sunder: { at: 7 },
   // #101: two of magic, two of the blades.
   upheaval: { at: 8 }, boulder: { at: 9 }, faultline: { at: 7 }, stonebreaker: { at: 2.6 },
   // #83, #101: the other blades' (Crescendo with no tempo built, Eclipse Edge with nothing swallowed: their floor).
   undertow: { at: 7, on: 'striker' }, icicle: { at: 4.6 }, skybolt: { at: 9 }, heron: { at: 6 }, windshear: { at: 7 }, thunderstep: { at: 5 }, crescendo: { at: 2.6 }, sunfall: { at: 7 }, eclipsecut: { at: 3.4 }, winteredge: { at: 3 },
-  // #101: Storm Cloud is weighed on someone who runs. Updraft is control, and lets a Sentinel fall once.
-  chainbolt: { at: 9 }, stormcloud: { at: 9, on: 'runner' }, cyclone: { at: 9 }, updraft: { at: 9 }, wildfire: { at: 9 },
+  // #101: Storm Cloud is weighed on someone soaked. Updraft is control, and lets a Sentinel fall once.
+  chainbolt: { at: 9 }, stormcloud: { at: 9, status: 'soaked' }, cyclone: { at: 9 }, updraft: { at: 9 }, wildfire: { at: 9 },
 };
 const NEW_ARTS = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'] as const;
 
@@ -473,6 +473,7 @@ async function main(): Promise<void> {
         await wield(page, id);
         const power = await debug<number>(page, '__a.builds.state().spellPower');
         reference ||= power;
+        if (blade?.status) await debug(page, `__a.elements.status(__a.state().enemies[0].id, '${blade.status}')`);
         await cursor(`${dummy.x}, ${dummy.z}`);
         // Reed Storm is weighed at its full hold: one cost, however long.
         const charge = id === 'reed' ? 1 : id === 'cannon' || id === 'dawnbringer' ? 0.5 : 0.42;
@@ -489,7 +490,9 @@ async function main(): Promise<void> {
         const expected = stats.total - stats.log.reduce((sum, l) => sum + (l.crit ? l.amount * (1 - 1 / mult) : 0), 0);
         return (expected * (reference / power)) / costs[id];
       };
-      for (const id of Object.keys(costs)) rows.push({ id, dpf: await weigh(id) });
+      // ARTS_WEIGH=cyclone,updraft: only these of the newer ones, beside the arts the median comes from.
+      const weighed = process.env.ARTS_WEIGH?.split(',');
+      for (const id of Object.keys(costs).filter((art) => !weighed || !BLADE_ARTS[art] || weighed.includes(art))) rows.push({ id, dpf: await weigh(id) });
       // Self-centred arts that cannot reach a dummy 9 m away (Frost Nova) do not count.
       const middle = (): number => {
         const old = rows.filter((r) => !NEW_ARTS.includes(r.id as (typeof NEW_ARTS)[number]) && !BLADE_ARTS[r.id] && r.dpf > 0).map((r) => r.dpf).sort((a, b) => a - b);

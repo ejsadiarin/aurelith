@@ -36,7 +36,7 @@ export const TEMPEST = {
     /** Slower than this is standing still (m/s). */
     still: 0.7,
     blast: 1.5,
-    damage: 0.85,
+    damage: 0.68,
     /** A strike into a waterspout reaches everyone it holds, this much harder. */
     spout: 1.5,
   },

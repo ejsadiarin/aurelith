@@ -261,6 +261,19 @@ export class SurfaceField implements SurfaceSampler {
     });
   }
 
+  /** #101: wind of any kind takes the steam in a disc. Returns how many cells it cleared. */
+  clearSteam(x: number, z: number, radius: number): number {
+    let cleared = 0;
+    this.eachCell(x, z, radius, (ix, iz) => {
+      const i = this.slots.get(cellKey(ix, iz));
+      if (i === undefined || this.steam[i] <= 0) return;
+      this.steam[i] = this.steamLife[i] = 0;
+      cleared++;
+      this.touchTile(ix, iz);
+    });
+    return cleared;
+  }
+
   private eachCell(x: number, z: number, radius: number, visit: (ix: number, iz: number, edge: number) => void): void {
     const c = this.cell;
     const x0 = Math.floor((x - radius) / c);

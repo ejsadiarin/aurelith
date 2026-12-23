@@ -47,7 +47,7 @@ const wisp = (s: ReactionScene, x: number, z: number, size: number, life: number
 };
 
 /** Current running over water: short bolts that hop from one wet point to the next. */
-const crawl = (s: ReactionScene, delay: number, width: number): void => {
+const crawl = (s: ReactionScene, delay: number, width: number, intensity = 1.7): void => {
   let a = Math.random() * TAU;
   let x = s.x;
   let z = s.z;
@@ -67,7 +67,7 @@ const crawl = (s: ReactionScene, delay: number, width: number): void => {
     if (!found) break;
   }
   if (n < 3) return;
-  s.kit.ribbon('bolt', _pts, n, { width, jitter: 0.22, duration: rnd(0.16, 0.26), delay, core: 0xffffff, mid: 0x9adcff, edge: 0x4a6dff, intensity: 1.7 });
+  s.kit.ribbon('bolt', _pts, n, { width, jitter: 0.22, duration: rnd(0.16, 0.26), delay, core: 0xffffff, mid: 0x9adcff, edge: 0x4a6dff, intensity });
   // It leaves the water with a spit.
   s.m.water.spray(x, s.ground(x, z) + 0.05, z, 10, { speed: 2.4, spread: 0.7, dy: 1.1, radius: 0.12 });
 };
@@ -497,14 +497,14 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
   shock: {
     meet(s) {
       const { m, x, y, z, r } = s;
-      for (let i = 0; i < 5; i++) crawl(s, 0, 0.34);
-      m.light(x, y + 1, z, 0xbfe0ff, 40, 8 + r * 3, 0.32, 0.8);
+      for (let i = 0; i < 4; i++) crawl(s, 0, 0.18, 0.9);
+      m.light(x, y + 1, z, 0xbfe0ff, 13, 7 + r * 2.4, 0.32, 0.8);
       m.water.wave(x, z, 0, TAU, 0.4, r * 0.95, 0.3, 0.45);
     },
     change: {
       at: 0.08,
       play(s) {
-        const n = Math.round(6 + s.r * 2.4);
+        const n = Math.round(5 + s.r * 1.6);
         for (let i = 0; i < n; i++) {
           const a = i * 2.39996;
           const d = s.r * 1.1 * Math.sqrt((i + 0.5) / n);
@@ -512,7 +512,7 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
           const z = s.z + Math.sin(a) * d;
           if (!s.wet(x, z)) continue;
           // All over the pool at once, not only where it struck.
-          crawl({ ...s, x, z }, (d / s.r) * 0.14, 0.2);
+          crawl({ ...s, x, z }, (d / s.r) * 0.14, 0.13, 0.75);
           s.m.water.spray(x, s.ground(x, z) + 0.05, z, 14, { speed: 4.2, spread: 0.4, dy: 1.2, radius: 0.35 });
         }
       },

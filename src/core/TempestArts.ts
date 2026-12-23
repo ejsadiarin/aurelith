@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { TEMPEST, Wildfire, cloudPick, cycloneArt, leapsOn, liftSpeed, nextLeap, takeOn, type ChainTarget, type FireGround, type TempestId, type WindLoad } from '../combat/tempest';
+import { STATUS } from '../combat/elements/status';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import { LOCOMOTION } from '../game/Locomotion';
 import type { SpellId } from '../game/types';
-import { WindColumn, boltGather, boltGrounded, boltLand, cloudFeeler, cloudFlicker, cloudPuffs, fallLand, fireCatch, fireLand, fireRun, fireSmoke, updraftGather, whirl } from '../visuals/vfx/arts/tempestArts';
+import { WindColumn, boltGather, boltGrounded, boltLeap, boltLand, cloudFeeler, cloudFlicker, cloudPuffs, fallLand, fireCatch, fireLand, fireRun, fireSmoke, updraftGather, whirl } from '../visuals/vfx/arts/tempestArts';
 import { damp } from '../visuals/characters/ProceduralKit';
 import type { GameOptions } from './GameSupport';
 import { rand } from './rng';
@@ -192,7 +193,7 @@ export class TempestArts extends StoneArts {
       _a.set(target.x, y + 0.1, target.z);
       if (this.meetsStone(from, _a)) return;
       const wet = this.elements.isWet(target.x, target.z);
-      this.vfx.chainLightning([from, _a.clone()], STORM, 1.3);
+      boltLeap(this.vfx.matter, this.vfx.kit, from, _a);
       boltLand(this.vfx.matter, this.vfx.kit, _a.x, y + 0.4, _a.z, y, wet);
       this.audio.cue('chainbolt_hop', { at: _a });
       last.shocked = wet;
@@ -208,7 +209,7 @@ export class TempestArts extends StoneArts {
     const met = this.elements.cover.sweep(from.x, from.y, from.z, to.x, to.y, to.z, 0.1);
     if (!met || met.cover.kind !== 'stone') return false;
     _b.lerpVectors(from, to, met.t);
-    this.vfx.chainLightning([from.clone(), _b.clone()], STORM, 1.2);
+    boltLeap(this.vfx.matter, this.vfx.kit, from, _b);
     boltGrounded(this.vfx.matter, this.vfx.kit, _b.x, _b.y, _b.z, this.groundY(_b.x, _b.z));
     this.elements.cover.strike(met.cover, met.segment, 3.5, 'storm', from.x, from.z);
     this.audio.cue('chainbolt_hop', { at: _b });
@@ -224,11 +225,13 @@ export class TempestArts extends StoneArts {
     if (this.meetsStone(chain.at, to)) return false;
     const inPool = enemy.airHeight < 0.4 && this.elements.isWet(enemy.pos.x, enemy.pos.z);
     const wet = inPool || enemy.elements.soaked.t > 0;
-    this.vfx.chainLightning([chain.at.clone(), to], STORM, 1.25);
+    boltLeap(this.vfx.matter, this.vfx.kit, chain.at, to);
     boltLand(this.vfx.matter, this.vfx.kit, to.x, to.y, to.z, y, inPool);
     this.audio.cue('chainbolt_hop', { at: to });
     chain.struck.push(enemy);
     if (wet) chain.wetStruck++;
+    // The pool carries it to everyone in it: that stands in for the arcs between the soaked.
+    if (inPool) enemy.elements.conductLock = STATUS.lock;
     this.tempestHit(enemy, chain.power, 'medium', 'chainbolt');
     if (enemy.alive) this.enemies.react(enemy, _dir.set(to.x - chain.at.x, 0, to.z - chain.at.z).normalize(), 0.25, 0, 0.3);
     if (!wet) chain.power *= TEMPEST.chainbolt.keep;
@@ -305,7 +308,7 @@ export class TempestArts extends StoneArts {
       const u = Math.min(1, c.t / s.gather);
       c.puff -= dt;
       if (c.puff <= 0) {
-        c.puff = 0.06;
+        c.puff = 0.045;
         // It thins out at the end instead of going all at once.
         cloudPuffs(matter, c.x, top, c.z, s.radius, u, end - c.t + 0.9);
       }
@@ -395,11 +398,16 @@ export class TempestArts extends StoneArts {
     const last = this.recordOf('stormcloud');
     if (last) last.count++;
     const at = new THREE.Vector3(k.x, y + 0.1, k.z);
-    this.vfx.lightning(new THREE.Vector3(k.fx, c.y + s.height - 0.2, k.fz), at, STORM, 1.45);
     cloudFlicker(this.vfx.matter, this.vfx.kit, k.fx, c.y + s.height, k.fz, 0.5);
     this.audio.cue('stormcloud_strike', { at });
     this.shake(0.16, 0.22);
     const wet = this.elements.isWet(k.x, k.z);
+    _b.set(k.fx, c.y + s.height - 0.2, k.fz);
+    // Dry ground is scorched and split; water only jumps.
+    if (wet) {
+      boltLeap(this.vfx.matter, this.vfx.kit, _b, at, 1.9);
+      boltLand(this.vfx.matter, this.vfx.kit, at.x, y + 0.6, at.z, y, true);
+    } else this.vfx.lightning(_b.clone(), at, STORM, 1.45);
     if (last && wet) last.shocked = true;
     this.elements.blast('stormcloud', at, s.blast);
     const reach = k.spout ? TEMPEST.cyclone.pull * 0.8 : s.blast;
@@ -437,6 +445,7 @@ export class TempestArts extends StoneArts {
     wind.crown = walks ? 2.9 : u.radius * 1.05;
     wind.spin = walks ? 9 : 2.6;
     wind.rise = walks ? 5.6 : 10.5;
+    wind.steep = walks ? 0.22 : 2.6;
     this.columns.push({
       kind, t: 0, life: walks ? c.gather + c.life : u.tell + u.life, x, y, z, dx: _dir.x, dz: _dir.z, wind,
       load: 'air', held: 0, tick: 0, marked: 0, sound: walks ? 0.7 : 0.9, beat: 0, body: 0, aloft: new Map(),

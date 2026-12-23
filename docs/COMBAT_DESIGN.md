@@ -117,6 +117,21 @@ Raised rock is one thing for every skill: it stops steps, shots and beams, has i
 
 Numbers in `src/combat/stone.ts`.
 
+### Storm, Gale and Solar magic (#101)
+Each of these stays in the world for a while and answers what it meets. Magic asks for the element's attunement; none is on a default bar.
+
+| Skill | Element | What it does | Interactions | How it is beaten |
+| --- | --- | --- | --- | --- |
+| **Chain Lightning** | Storm | a bolt that leaps to up to four targets, 6 m a leap, 0.09 s apart | out of a soaked target it leaps 11 m and loses nothing, up to eight targets; the whole pool they stand in shocks | keep apart; raised stone takes the bolt and ends it |
+| **Storm Cloud** | Storm | gathers for 0.9 s, strikes its middle, then for 7 s whatever moves under it (every 0.8 s, a feeler first) | the soaked are struck standing still; a strike on wet ground shocks the pool; a waterspout is struck first, with all it holds | stand still, or leave |
+| **Cyclone** | Gale | a column of wind walks 18 m and drags in what it passes | over fire a fire storm that burns its way on, over water a waterspout that soaks, over bare earth dust that slows; fire and water together end in steam; it carries off steam, arrows and loose stone | slow, a straight line; a raised wall stops it; golems and the Warden wade out |
+| **Updraft** | Gale | air rushes in for 0.45 s, then rises 8.5 m for 5 s: enemies are held up 1.5 s and dropped, the hero rides it and may jump again at the top | takes on fire and water like the Cyclone; carries off arrows, bolts and steam | step off the tell; the heaviest stay down |
+| **Wildfire** | Solar | a fire thrown along the ground; on grass it spreads by itself | every gale skill drives it on, a Cyclone also takes it up; rain, waves and earth put it out | water, ice, raised stone and bare ground stop it; 130 m² or 12 s and it is over |
+
+Decided while building: Storm Cloud and Updraft are control, still inside the damage-per-focus band (the cloud weighed on a soaked target; on one who stands
+still it lands one strike). Any storm blast on wet ground shocks the pool (`ElementSystem.shock`), so Skybolt and Thunderclap do too. The Training
+floor is bare; the grass round it burns. Numbers and rules in `src/combat/tempest.ts`.
+
 ### The other blades, and elements on steel (#83, #101)
 An elemental blade skill asks for its weapon, never for an attunement. Numbers in `src/combat/families.ts`, damage in spell power. All are known from the start.
 

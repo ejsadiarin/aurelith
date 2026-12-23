@@ -15,6 +15,8 @@ const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const BOLT = { core: 0xffffff, mid: 0xa8e2ff, edge: 0x4a6dff };
 const REEDS = [0xb7b25a, 0x8f9d4c, 0xd2c07c] as const;
 const _pts = Array.from({ length: 28 }, () => new THREE.Vector3());
+const _fork = Array.from({ length: 3 }, () => new THREE.Vector3());
+const _v = new THREE.Vector3();
 
 /* ---- lightning ------------------------------------------------------------ */
 
@@ -26,8 +28,36 @@ function crackle(kit: VfxKit, x: number, y: number, z: number, n: number, reach:
     _pts[0].set(x, y, z);
     _pts[1].set(x + Math.cos(a) * d * 0.5, y + rnd(-0.3, 0.3) * reach - down * 0.4, z + Math.sin(a) * d * 0.5);
     _pts[2].set(x + Math.cos(a) * d, y - down * rnd(0.6, 1) + (down > 0 ? 0 : rnd(-0.5, 0.5) * reach), z + Math.sin(a) * d);
-    kit.ribbon('bolt', _pts, 3, { width, jitter: reach * 0.12, duration: rnd(0.12, 0.2), delay: delay + i * 0.03, ...BOLT, intensity: 1.6 });
+    kit.ribbon('bolt', _pts, 3, { width, jitter: reach * 0.12, duration: rnd(0.12, 0.2), delay: delay + i * 0.03, ...BOLT, intensity: 1.05 });
   }
+}
+
+/** One leap: a thin jagged trunk that forks, struck twice in the same air. Dark between, so it reads as a line and not a wash. */
+export function boltLeap(m: Matter, kit: VfxKit, a: THREE.Vector3, b: THREE.Vector3, s = 1): void {
+  const len = a.distanceTo(b);
+  const n = Math.max(4, Math.min(14, Math.round(len * 1.1)));
+  const kink = Math.min(0.75, 0.16 + len * 0.05);
+  for (let k = 0; k < 2; k++) {
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const off = Math.min(1, Math.min(t, 1 - t) * 6) * kink;
+      _pts[i].lerpVectors(a, b, t);
+      _pts[i].x += rnd(-off, off);
+      _pts[i].y += rnd(-off, off) + Math.sin(t * Math.PI) * len * 0.05;
+      _pts[i].z += rnd(-off, off);
+    }
+    // The first stroke is the bright one; the second flickers beside it.
+    kit.ribbon('bolt', _pts, n + 1, { width: (k ? 0.12 : 0.22) * s, jitter: 0.1, duration: k ? 0.18 : 0.24, delay: k * 0.11, ...BOLT, intensity: k ? 1 : 1.25 });
+    if (k) continue;
+    for (let f = 0; f < 3; f++) {
+      const from = _pts[1 + Math.floor(Math.random() * (n - 1))];
+      _fork[0].copy(from);
+      _fork[2].copy(from).add(_v.set(rnd(-1, 1), rnd(-1.1, 0.5), rnd(-1, 1)).multiplyScalar(0.5 + len * 0.11));
+      _fork[1].lerpVectors(_fork[0], _fork[2], 0.5).add(_v.set(rnd(-0.25, 0.25), rnd(-0.25, 0.25), rnd(-0.25, 0.25)));
+      kit.ribbon('bolt', _fork, 3, { width: 0.08, jitter: 0.12, duration: 0.16, delay: 0.02, ...BOLT, intensity: 1 });
+    }
+  }
+  m.light((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 0xbfe0ff, 6 * s, 5 + len * 0.6, 0.2, 0.8);
 }
 
 /** Charge gathering in the hand before the bolt goes. */
@@ -38,9 +68,9 @@ export function boltGather(m: Matter, kit: VfxKit, x: number, y: number, z: numb
 
 /** A leap has landed: it runs down the body into the ground, which smokes, or into the water, which jumps. */
 export function boltLand(m: Matter, kit: VfxKit, x: number, y: number, z: number, ground: number, wet: boolean): void {
-  crackle(kit, x, y, z, 3, 1.3, y - ground, 0.15, 0.02);
-  m.volumes.spawn({ sheet: 'burst', x, y, z, size: 0.5, grow: 1.5, life: 0.3, snap: 2.4, from: 0.17, to: 0.8, ramp: 'aether', smoke: 0x7f8c9a, opacity: 0.8 });
-  m.light(x, y + 0.6, z, 0xbfe0ff, 24, 12, 0.24, 0.8);
+  crackle(kit, x, y, z, 3, 1.3, y - ground, 0.1, 0.02);
+  m.volumes.spawn({ sheet: 'burst', x, y, z, size: 0.35, grow: 1, life: 0.3, snap: 2.4, from: 0.17, to: 0.8, ramp: 'aether', smoke: 0x7f8c9a, opacity: 0.8 });
+  m.light(x, y + 0.6, z, 0xbfe0ff, 8, 9, 0.24, 0.8);
   if (wet) {
     m.water.spray(x, ground + 0.1, z, 46, { speed: 4.6, spread: 0.8, dy: 1.2, radius: 0.5 });
     return;
@@ -57,7 +87,7 @@ export function boltGrounded(m: Matter, kit: VfxKit, x: number, y: number, z: nu
     const a = Math.random() * TAU;
     m.flakes.spawn({ kind: 'stone', x, y, z, vx: Math.cos(a) * rnd(1, 4), vy: rnd(1, 4), vz: Math.sin(a) * rnd(1, 4), size: rnd(0.05, 0.14), life: rnd(0.8, 1.4), color: 0x8d7a62 });
   }
-  m.light(x, y, z, 0xbfe0ff, 16, 9, 0.2, 0.8);
+  m.light(x, y, z, 0xbfe0ff, 8, 8, 0.2, 0.8);
 }
 
 /* ---- Storm Cloud ---------------------------------------------------------- */
@@ -70,16 +100,16 @@ export function cloudPuffs(m: Matter, x: number, y: number, z: number, r: number
   const inward = 1 - u;
   for (let i = 0; i < 2; i++) {
     const a = Math.random() * TAU;
-    const d = r * Math.sqrt(Math.random()) * (1 + inward * 0.9);
+    const d = r * 0.88 * Math.sqrt(Math.random()) * (1 + inward * 0.8);
     // Two storeys: a wide dark belly, and heaps on top the sun still reaches.
     const top = Math.random() < 0.42;
-    const h = top ? rnd(0.7, 1.7) * (1 - (0.5 * d) / (r * 1.9)) : rnd(-0.35, 0.2);
-    const size = (top ? rnd(2.2, 3) : rnd(2.8, 3.8)) * (0.6 + 0.4 * u);
-    const life = Math.min(left, rnd(1.7, 2.5));
+    const h = top ? rnd(0.6, 1.5) * (1 - (0.5 * d) / (r * 1.9)) : rnd(-0.35, 0.2);
+    const size = (top ? rnd(3.4, 4.6) : rnd(4.6, 6.2)) * (0.7 + 0.3 * u);
+    const life = Math.min(left, rnd(1.9, 2.8));
     if (life < 0.35) continue;
     m.volumes.spawn({
       sheet: 'puff', x: x + Math.cos(a) * d, y: y + h, z: z + Math.sin(a) * d, vx: -Math.cos(a) * inward * 4.4 - Math.sin(a) * (0.7 + inward * 4), vz: -Math.sin(a) * inward * 4.4 + Math.cos(a) * (0.7 + inward * 4), vy: 0, drag: 0.7,
-      size: size * 0.75, grow: size * 1.25, life, from: 0.3, to: 0.72, snap: 1, fadeIn: 0.28, fadeOut: 0.4, opacity: top ? 0.72 : 0.85, smoke: top ? 0x5c6470 : 0x2a2f38, heat: 0, spin: rnd(-0.25, 0.25), aspect: top ? 0.8 : 0.55,
+      size: size * 0.75, grow: size * 1.25, life, from: 0.34, to: 0.62, snap: 1, fadeIn: 0.25, fadeOut: 0.35, opacity: top ? 0.8 : 0.95, smoke: top ? 0x5c6470 : 0x2a2f38, heat: 0, spin: rnd(-0.25, 0.25), aspect: top ? 0.8 : 0.55,
     });
   }
 }
@@ -134,6 +164,8 @@ export class WindColumn {
   /** Radians per second, and the speed things rise in it (m/s). */
   spin = 8;
   rise = 6;
+  /** How steep the streaks stand: low, they wrap round it; high, they go straight up. */
+  steep = 0.22;
   load: WindLoad = 'air';
   /** 0–1: how much of it is there. */
   strength = 0;
@@ -172,7 +204,7 @@ export class WindColumn {
     p.z = this.axisZ(h) + s * r;
     p.vx = p.vz = 0;
     p.ax = -s;
-    p.ay = 0.22;
+    p.ay = this.steep;
     p.az = c;
     return true;
   };
@@ -200,7 +232,7 @@ export class WindColumn {
     o.x = this.axisX(h) + Math.cos(a) * this.radius(h) * share;
     o.z = this.axisZ(h) + Math.sin(a) * this.radius(h) * share;
     o.ax = -Math.sin(a);
-    o.ay = 0.22;
+    o.ay = this.steep;
     o.az = Math.cos(a);
     o.size = size;
     o.grow = grow;
@@ -246,8 +278,8 @@ export class WindColumn {
     this.due -= dt;
     this.streamDue -= dt;
     this.lightDue -= dt;
-    if (this.load === 'water' && this.streamDue <= 0) {
-      this.streamDue = 0.17;
+    if (this.load === 'water' && this.streamDue <= 0 && this.strength > 0.5) {
+      this.streamDue = 0.12;
       this.water();
     }
     if (this.lightDue <= 0 && this.load === 'fire') {
@@ -255,8 +287,8 @@ export class WindColumn {
       this.m.light(this.x, this.y + this.height * 0.4, this.z, 0xff8a3a, 26 * this.strength, 15, 0.42, 0.4);
     }
     // Two rounds a step at most, however long the step was.
-    for (let i = 0; this.due <= 0 && i < 2; i++) {
-      this.due += 0.028;
+    for (let i = 0; this.due <= 0 && i < 3; i++) {
+      this.due += 0.02;
       this.round();
     }
   }
@@ -265,16 +297,17 @@ export class WindColumn {
     const v = this.m.volumes;
     const { load } = this;
     const fire = load === 'fire';
-    const h = Math.random() ** 1.25 * 0.82;
+    // Most of it starts low, where the ground is torn at, and climbs.
+    const h = Math.random() ** 1.7 * 0.8;
     if (fire) {
       // Tongues torn along by the turn, white-gold low down, and the smoke they end in.
-      const o = this.put('jet', h * 0.85, rnd(0.55, 1), rnd(1.5, 2.1), rnd(2.4, 3.4), rnd(0.42, 0.7));
+      const o = this.put('jet', h * 0.85, rnd(0.55, 1), rnd(1.5, 2.1), rnd(2.4, 3.3), rnd(0.4, 0.65));
       o.aspect = 0.58;
       o.heat = 1 - h * 0.35;
       o.glow = 1.05;
       o.fps = 64;
       v.spawn(o);
-      const up = this.put('burst', h * 0.6, rnd(0.2, 0.8), 0.9, rnd(1.8, 2.7), rnd(0.6, 0.95));
+      const up = this.put('burst', h * 0.5, rnd(0.1, 0.7), 1, rnd(1.8, 2.7), rnd(0.6, 0.95));
       up.from = 0.18;
       up.snap = 1.3;
       up.heat = 1;
@@ -285,14 +318,15 @@ export class WindColumn {
         v.spawn(s);
       }
     } else {
-      const o = this.put('puff', h, rnd(0.7, 1.05), rnd(0.8, 1.2), rnd(1.5, 2.3), rnd(0.75, 1.15));
-      v.spawn(o);
-      if (load === 'dust') v.spawn(this.put('puff', h * 0.6, rnd(0.3, 0.8), 0.9, rnd(1.6, 2.3), rnd(0.7, 1)));
-      if (Math.random() < 0.6) {
+      const wide = 0.75 + h * 0.6;
+      v.spawn(this.put('puff', h, rnd(0.55, 1), rnd(1, 1.4) * wide, rnd(1.7, 2.4) * wide, rnd(0.6, 0.95)));
+      if (load === 'dust' && Math.random() < 0.6) v.spawn(this.put('puff', h * 0.7, rnd(0.1, 0.5), 1.1, rnd(1.7, 2.3), rnd(0.6, 0.9)));
+      for (let i = 0; load !== 'water' && i < 2; i++) {
         // Streaks: the only thing that shows how fast it turns.
-        const j = this.put('jet', rnd(0.05, 0.9), rnd(0.9, 1.15), rnd(1.6, 2.4), rnd(2.4, 3.4), rnd(0.3, 0.5));
-        j.aspect = 0.26;
-        j.opacity = 0.5 * this.strength;
+        const at = rnd(0.02, 0.72);
+        const j = this.put('jet', at, rnd(0.9, 1.12), rnd(1.4, 2) * (0.7 + at * 0.6), rnd(2.2, 3) * (0.7 + at * 0.6), rnd(0.28, 0.46));
+        j.aspect = 0.2;
+        j.opacity = 0.45 * this.strength;
         j.smoke = load === 'dust' ? 0xcaa877 : 0xdfe8dd;
         v.spawn(j);
       }
@@ -330,16 +364,16 @@ export class WindColumn {
   private water(): void {
     const n = 26;
     const start = this.turn * 4;
-    for (let rope = 0; rope < 2; rope++) {
-      const inner = rope === 1;
-      const a0 = start + rope * 2.4 + rnd(-0.3, 0.3);
+    for (let rope = 0; rope < 3; rope++) {
+      const inner = rope === 2;
+      const a0 = start + rope * Math.PI;
       for (let i = 0; i < n; i++) {
         const h = (i / (n - 1)) * (inner ? 0.95 : 0.86);
-        const a = a0 + h * (inner ? 5 : 8.2);
-        const r = this.radius(h) * (inner ? 0.34 : 0.95);
+        const a = a0 + h * (inner ? 9 : 7.4);
+        const r = this.radius(h) * (inner ? 0.16 : 0.92);
         _pts[i].set(this.axisX(h) + Math.cos(a) * r, this.y + h * this.height * Math.max(0.3, this.strength), this.axisZ(h) + Math.sin(a) * r);
       }
-      this.m.waterStream(_pts, n, inner ? 0.62 : 0.3, 0.62, { run: 0.3, foam: inner ? 0.8 : 1.3, body: inner ? 1 : 0.8 });
+      this.m.waterStream(_pts, n, (inner ? 0.72 : 0.27) * (0.5 + 0.5 * this.strength), 0.36, { run: 0.08, foam: inner ? 0.8 : 1.3, body: inner ? 1 : 0.8 });
     }
     this.m.water.spray(this.x, this.y + this.height * 0.85, this.z, 14, { speed: 5, spread: 1.4, dy: 0.3, radius: this.crown * 0.8 });
   }

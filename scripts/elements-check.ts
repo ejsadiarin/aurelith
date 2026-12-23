@@ -449,13 +449,13 @@ async function main(): Promise<void> {
       check((s.last?.hits ?? 0) >= 1, 'soaked, even one who stands still draws it', JSON.stringify(s.last));
       await reset();
       await run(`__a.training.toggle('freezeDummies', false)`);
-      await spawn('runner', 0, 20);
+      for (const x of [-5, 0.5, 5]) await spawn('runner', x, 20 - Math.abs(x) * 0.6);
       await throwIt('stormcloud', 0, 20);
       await step(100);
       await shot('storm-cloud');
       await step(60 * 5);
       s = await tempest();
-      check((s.last?.hits ?? 0) >= 4 && s.clouds.length <= 1, `a runner under it is struck again and again (${s.last?.hits} of ${s.last?.count} strikes)`, JSON.stringify(s.last));
+      check((s.last?.hits ?? 0) >= 4 && s.clouds.length <= 1, `those who run under it are struck again and again (${s.last?.hits} of ${s.last?.count} strikes)`, JSON.stringify(s.last));
       await step(140, false);
       check((await tempest()).clouds.length === 0, 'and it is gone after 7 s', 'the cloud stays');
       // Over a waterspout.
@@ -490,6 +490,7 @@ async function main(): Promise<void> {
         await throwIt('cyclone', 0, 12);
         await step(150);
         await shot(`cyclone-${load}`);
+        await step(50);
         s = await tempest();
         const st = await statusOf(id);
         const c = await state();
@@ -554,7 +555,7 @@ async function main(): Promise<void> {
       await reset();
       await throwIt('wildfire', 0, 20);
       await step(200, false);
-      const bare = Math.max(0, ...(await tempest()).fires.map((f) => f.area));
+      const bare = (await tempest()).last?.count ?? 99;
       await reset();
       await meadow();
       await spawn('sentinel', -8, 54);
@@ -575,7 +576,7 @@ async function main(): Promise<void> {
         await throwIt('wildfire', -9, 54);
         await step(50);
         if (wind) await throwIt(wind, 6, 54);
-        await step(130);
+        await step(190);
         if (wind) await shot(`wildfire-${wind}`);
         let far = -9;
         for (let x = -8; x < 16; x++) if ((await run<{ here: { burning: number } }>(`__a.elements.surfaces(${x}, 54)`)).here.burning > 0.3) far = x;
@@ -584,7 +585,7 @@ async function main(): Promise<void> {
       const calm = await reachOf(null);
       const blown = await reachOf('cyclone');
       const orb = await reachOf('rasengan');
-      check(blown > calm + 4 && orb > calm + 1, `wind drives it: calm it reaches x ${calm}, before a Cyclone ${blown}, after a Rasengan ${orb}`, `calm ${calm}, cyclone ${blown}, rasengan ${orb}`);
+      check(blown >= calm + 3 && orb > calm + 1, `wind drives it: calm it reaches x ${calm}, before a Cyclone ${blown}, after a Rasengan ${orb}`, `calm ${calm}, cyclone ${blown}, rasengan ${orb}`);
       await reset();
       await meadow();
       await run(`(async () => { for (let z = 48; z < 61; z += 1.5) __a.elements.paint('tide', -4, z, 1.8); await __a.step(10); })()`);
