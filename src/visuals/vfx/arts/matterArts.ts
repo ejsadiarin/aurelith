@@ -407,7 +407,7 @@ export function moonfangFlight(m: Matter, x: number, ground: number, z: number, 
   const s = span / 1.82;
   const dx = Math.sin(yaw);
   const dz = Math.cos(yaw);
-  m.edges.blade({ x: x - dx * s * 0.92, y: ground + span * 0.42, z: z - dz * s * 0.92, yaw, roll: 1.2, size: s, grow: s * 1.03, life: 0.13, color: 0xc9b8ff, edge: charged ? 1.5 : 1.15 });
+  m.edges.blade({ x: x - dx * s * 0.92, y: ground + span * 0.42, z: z - dz * s * 0.92, yaw, roll: Math.PI / 2, size: s, grow: s * 1.03, life: 0.13, color: 0xc9b8ff, edge: charged ? 1.5 : 1.15 });
   for (const side of [-1, 1]) {
     m.volumes.spawn({
       sheet: 'puff', x: x - dz * side * 0.7, y: ground + 0.4, z: z + dx * side * 0.7, vx: -dz * side * rnd(3, 6) + dx * 5, vz: dx * side * rnd(3, 6) + dz * 5, vy: rnd(1, 3), drag: 2.6, size: span * 0.07,

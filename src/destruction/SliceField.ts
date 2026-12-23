@@ -1,3 +1,4 @@
+import { bladePlane, type CutBlade } from './cutBlade';
 import * as THREE from 'three';
 import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
 import { sliceSoup, soupBounds, soupVolume, transformSoup, type CapPainter, type Soup } from './Slicer';
@@ -343,6 +344,7 @@ export class SliceField {
     width: number,
     from: { x: number; z: number },
     eye: THREE.Vector3 | null = null,
+    blade: CutBlade | null = null,
   ): number {
     const seen = new Set<string>();
     const found: SliceTarget[] = [];
@@ -361,6 +363,7 @@ export class SliceField {
       for (const target of found) {
         const key = `${target.kind}:${target.index}`;
         if (seen.has(key)) continue;
+        if (blade && !this.yields(target, blade)) continue;
         seen.add(key);
         let nx: number;
         let ny: number;
@@ -394,6 +397,12 @@ export class SliceField {
             nz = -nz;
           }
           d = nx * eye.x + ny * eye.y + nz * eye.z;
+        } else if (blade) {
+          // #102: the blade's own plane, where it passes; the smaller side comes loose.
+          const side = (target.x - a.x) * -dz + (target.z - a.z) * dx;
+          const away = side > 0 ? -1 : 1;
+          const plane = bladePlane(blade, dx, dz, a.x, cutY, a.z, { x: -dz * away, z: dx * away });
+          ({ nx, ny, nz, d } = plane);
         } else {
           // s: horizontal, perpendicular to the slash, pointing away from the hero.
           let sx = dz;
@@ -414,6 +423,13 @@ export class SliceField {
     }
     this.stats.queued = this.queue.length;
     return queued;
+  }
+
+  /** Whether a blade gets through a target: not rock or masonry when it is too weak or not tall enough. */
+  private yields(target: SliceTarget, blade: CutBlade): boolean {
+    const interior = target.kind === 'source' ? this.sources[target.index]?.interior : this.pieces[target.index]?.interior;
+    if (interior !== 'stone' && interior !== 'earth') return true;
+    return blade.rock && target.baseY + target.height <= this.groundAt(target.x, target.z) + blade.top * 1.25;
   }
 
   /** Slice one target by an arbitrary world plane now (debug, tests, other arts). */

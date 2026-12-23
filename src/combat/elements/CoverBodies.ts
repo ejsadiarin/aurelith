@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { SliceField, SliceSource } from '../../destruction/SliceField';
 import { wholeSoup } from '../../destruction/Slicer';
+import { hash3 } from '../../world/noise';
 import { LAYER, type Physics, type Rapier } from '../../physics/Physics';
 import { COVER, type Cover, type CoverField, type CoverKind, type CoverSegment } from './CoverField';
 import { buildIceSpike, buildStoneBlock, iceMaterial, stoneMaterial } from './coverMesh';
@@ -23,6 +24,9 @@ const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
+const _side = new THREE.Vector3(1, 0, 0);
+const _ahead = new THREE.Vector3(0, 0, 1);
+const _lean = new THREE.Quaternion();
 
 interface BlockSource extends SliceSource {
   x: number;
@@ -89,6 +93,12 @@ export class CoverBodies {
     // Slides up out of the ground whole; it doesn't stretch.
     _p.set(s.x, s.y - ROOT - (1 - rise) * h, s.z);
     _q.setFromAxisAngle(_up, s.yaw);
+    if (s.kind === 'stone') {
+      // No two blocks alike: every other one is seen from behind, all lean a little.
+      const h1 = hash3(s.index, Math.round(s.x * 10), 3, 17) - 0.5;
+      if (s.index % 2) _q.multiply(_lean.setFromAxisAngle(_up, Math.PI));
+      _q.multiply(_lean.setFromAxisAngle(_ahead, h1 * 0.2)).multiply(_lean.setFromAxisAngle(_side, (h1 > 0 ? 0.5 - h1 : -0.5 - h1) * 0.16));
+    }
     _s.set(s.halfWidth * 2, h, s.halfThick * 2);
     return out.compose(_p, _q, _s);
   }

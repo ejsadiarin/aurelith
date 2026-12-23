@@ -189,6 +189,54 @@ export class VoxelVolume {
     return this.apply(b, (x, y, z) => Math.abs(nx * x + ny * y + nz * z - d) - half, 'carve');
   }
 
+  /** #102: a standing slot from (ax, az) to (bx, bz), between two heights: what an upright blade leaves. */
+  carveSlot(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, half: number): SampleBox | null {
+    const len = Math.hypot(bx - ax, bz - az) || 1;
+    const dx = (bx - ax) / len;
+    const dz = (bz - az) / len;
+    const midY = (y0 + y1) / 2;
+    const tall = (y1 - y0) / 2;
+    return this.apply(
+      [Math.min(ax, bx) - half, y0, Math.min(az, bz) - half, Math.max(ax, bx) + half, y1, Math.max(az, bz) + half],
+      (x, y, z) => {
+        const px = x - ax;
+        const pz = z - az;
+        return Math.max(Math.abs(px * dz - pz * dx) - half, Math.abs(px * dx + pz * dz - len / 2) - len / 2 - half * 0.5, Math.abs(y - midY) - tall);
+      },
+      'carve',
+    );
+  }
+
+  /** #102: a groove of radius `r` along the points in `line` (x, y, z, …). */
+  carveGroove(line: ArrayLike<number>, r: number): SampleBox | null {
+    const n = Math.floor(line.length / 3);
+    if (n < 2) return null;
+    const box: [number, number, number, number, number, number] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n * 3; i++) {
+      box[i % 3] = Math.min(box[i % 3], line[i] - r);
+      box[3 + (i % 3)] = Math.max(box[3 + (i % 3)], line[i] + r);
+    }
+    return this.apply(
+      box,
+      (x, y, z) => {
+        let best = Infinity;
+        for (let i = 0; i + 5 < n * 3; i += 3) {
+          const ax = line[i];
+          const ay = line[i + 1];
+          const az = line[i + 2];
+          const dx = line[i + 3] - ax;
+          const dy = line[i + 4] - ay;
+          const dz = line[i + 5] - az;
+          let t = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz || 1);
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t, z - az - dz * t));
+        }
+        return best - r;
+      },
+      'carve',
+    );
+  }
+
   addSphere(cx: number, cy: number, cz: number, r: number, material: number): SampleBox | null {
     return this.apply([cx - r, cy - r, cz - r, cx + r, cy + r, cz + r], (x, y, z) => Math.hypot(x - cx, y - cy, z - cz) - r, 'add', material);
   }

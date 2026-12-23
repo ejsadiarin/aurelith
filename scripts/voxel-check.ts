@@ -251,7 +251,8 @@ async function main(): Promise<void> {
     await page.waitForTimeout(1200);
     await wield(page, 'purple');
     await debug(page, `__a.cast('purple', { target: { x: 0, z: -48 } })`);
-    await page.waitForTimeout(1600);
+    // The orb eats its way for over a second (#100).
+    await page.waitForTimeout(3000);
     await ready();
     await record();
     const bored = !(await debug<boolean>(page, '__a.voxels.solid(0, 2.6, -36.5)')) && !(await debug<boolean>(page, '__a.voxels.solid(0, 2.6, -41)'));

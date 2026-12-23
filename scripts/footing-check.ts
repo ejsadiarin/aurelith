@@ -5,7 +5,7 @@
  *    still stands on the rock it stood on (no fall, solid under the feet);
  *  - a charged Rasengan, a charged Zoltraak and a charged Moonfang aimed just in front of the
  *    hero leave its footing as it was;
- *  - a blast centred on the hero (Frost Nova, Tidal Form 1) digs a ring crater around its feet, on the
+ *  - a blast centred on the hero (Tidal Form 1) digs a ring crater around its feet, on the
  *    ground and on the slab top, and the hero stays on its patch;
  *  - a Starfall aimed at the hero's own feet still craters them (aimed strikes are fully physical).
  * Shots → docs/shots/66/. `FOOTING_SHOTS=0` skips them.
@@ -146,7 +146,11 @@ async function main(): Promise<void> {
       let ringDug = 0;
       for (let i = 0; i < radii.length; i++) ringDug = Math.max(ringDug, ringBefore[i] - (await height(p.x + radii[i], p.z)));
       const h = await hero();
-      if (drop < 0.03 && ringDug > 0.15 && Math.abs(h.y - p.y) < 0.08) ok(`${label} on open ground: a ring ${ringDug.toFixed(2)} m deep 2.2–3.4 m out, the footing moved ${drop.toFixed(3)} m`);
+      // #102: Frost Nova freezes and leaves the ground as it was.
+      if (label === 'Frost Nova') {
+        if (drop < 0.01 && ringDug < 0.01) ok('Frost Nova on open ground: nothing dug');
+        else fail(`Nova dug: footing ${drop.toFixed(3)} m, ring ${ringDug.toFixed(2)} m`);
+      } else if (drop < 0.03 && ringDug > 0.15 && Math.abs(h.y - p.y) < 0.08) ok(`${label} on open ground: a ring ${ringDug.toFixed(2)} m deep 2.2–3.4 m out, the footing moved ${drop.toFixed(3)} m`);
       else fail(`${label} ring: footing dropped ${drop.toFixed(3)} m, ring ${ringDug.toFixed(2)} m, hero y ${p.y.toFixed(2)} → ${h.y.toFixed(2)}`);
       if (label === 'Frost Nova') await shot('nova-ring', [p.x - 4, p.y + 6, p.z + 5], [p.x, p.y, p.z]);
     }
@@ -172,7 +176,7 @@ async function main(): Promise<void> {
       const b = topsBefore[k];
       if (b === null || t === null || b - t > 0.5) bitten++;
     }
-    if (kept && bitten >= 6 && Math.abs(h2.y - p.y) < 0.15) ok(`Frost Nova on the slab top: rock kept under the feet, a ring bitten out 3 m around (${bitten}/8 points), the hero ${Math.abs(h2.y - p.y).toFixed(3)} m from where it stood`);
+    if (kept && bitten === 0 && Math.abs(h2.y - p.y) < 0.15) ok(`Frost Nova on the slab top: the rock is whole all around, the hero ${Math.abs(h2.y - p.y).toFixed(3)} m from where it stood`);
     else fail(`Nova on the slab: rock under the feet ${kept}, ring ${bitten}/8, hero y ${p.y.toFixed(2)} → ${h2.y.toFixed(2)}`);
     await shot('nova-ring-slab', [p.x + 5, p.y + 5, p.z + 5], [p.x, p.y - 0.5, p.z]);
 

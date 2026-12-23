@@ -170,6 +170,12 @@ export class MatterView implements SurfaceView {
           for (const side of [-1, 1]) {
             const dx = Math.sin(s.yaw) * side;
             const dz = Math.cos(s.yaw) * side;
+            // The crust lifts and breaks on both sides, clods fly.
+            const along = rnd(-0.6, 0.6);
+            const ax = Math.cos(s.yaw);
+            const az = -Math.sin(s.yaw);
+            m.flakes.slab({ x: s.x + dx * 0.95 + ax * along, z: s.z + dz * 0.95 + az * along, dx, dz, lean: rnd(0.75, 1.15), height: rnd(0.7, 1.3), width: rnd(0.5, 0.95), delay: s.rise > 0 ? 0 : rnd(0, 0.12), stand: rnd(5, 9), color: rnd(0, 1) < 0.5 ? 0xb79c74 : 0x9a8362 });
+            for (let i = 0; i < 4; i++) m.flakes.spawn({ kind: 'stone', x: s.x + dx * 0.6 + ax * rnd(-0.7, 0.7), y: s.y + rnd(0.2, 1.6), z: s.z + dz * 0.6 + az * rnd(-0.7, 0.7), vx: dx * rnd(1, 4), vy: rnd(3, 7.5), vz: dz * rnd(1, 4), size: rnd(0.07, 0.24), life: rnd(1, 2), color: rnd(0, 1) < 0.5 ? 0x86694a : 0xae9670 });
             m.volumes.spawn({ sheet: 'puff', x: s.x + dx * 0.5, y: s.y + 0.3, z: s.z + dz * 0.5, vx: dx * rnd(2, 4), vz: dz * rnd(2, 4), vy: rnd(0.6, 2.4), drag: 2.8, size: 0.9, grow: rnd(2, 3), life: rnd(1.1, 1.8), from: 0.12, snap: 1.5, fadeOut: 0.65, opacity: 0.7, smoke: 0xa88f6c, heat: 0 });
           }
         }
@@ -178,6 +184,15 @@ export class MatterView implements SurfaceView {
     }
     const at = one ?? cover;
     if (cover.kind === 'ice') m.crystals.shards(at.x, at.y + 1, at.z, event === 'break' ? 20 : 6, event === 'break' ? 7 : 4, 0.28);
-    else m.dustRing(at.x, at.y + 0.2, at.z, event === 'break' ? 1.5 : 0.7, 0xb09a78, event === 'break' ? 10 : 5, event === 'break' ? 1.9 : 1);
+    else {
+      // Chips off the face; a broken block comes down as stone and soil.
+      const n = event === 'break' ? 22 : 9;
+      for (let i = 0; i < n; i++) {
+        const a = rnd(0, Math.PI * 2);
+        const v = event === 'break' ? rnd(1.5, 6) : rnd(1, 4);
+        m.flakes.spawn({ kind: 'stone', x: at.x, y: at.y + rnd(0.5, 2), z: at.z, vx: Math.cos(a) * v, vy: rnd(1, 5), vz: Math.sin(a) * v, size: rnd(0.06, event === 'break' ? 0.3 : 0.16), life: rnd(0.9, 1.9), color: i % 3 ? 0xae9670 : 0x86694a });
+      }
+    }
+    if (cover.kind !== 'ice') m.dustRing(at.x, at.y + 0.2, at.z, event === 'break' ? 1.5 : 0.7, 0xb09a78, event === 'break' ? 10 : 5, event === 'break' ? 1.9 : 1);
   }
 }

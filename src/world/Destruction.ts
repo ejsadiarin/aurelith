@@ -4,6 +4,7 @@ import { withRockGrain } from './rockGrain';
 import { leavesFor } from './foliage';
 import { PAL } from './palette';
 import type { OpenCut, Terrain } from './Terrain';
+import { isUpright, type CutBlade } from '../destruction/cutBlade';
 import { DebrisField } from './Debris';
 import { LAYER, type Physics, type Rapier } from '../physics/Physics';
 import {
@@ -92,7 +93,7 @@ export interface DestructionOptions {
   pushX?: number;
   pushZ?: number;
   /** #21: also slice what the line crosses (cuts fall away from `from`). */
-  slice?: { from: { x: number; z: number }; width?: number };
+  slice?: { from: { x: number; z: number }; width?: number; blade?: CutBlade };
   /** #23: bore a tunnel of this radius at height y along the path through voxel formations. */
   tunnel?: { y: number; radius: number; path?: ReadonlyArray<{ x: number; y: number; z: number }> };
   /**
@@ -1230,9 +1231,19 @@ export class Destruction {
     return this.slices.cutStroke(samples, eye) + formations;
   }
 
-  slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null): number {
-    const formations = this.voxels?.slicePath(points, from, eye) ?? 0;
-    return this.slices.cutPath(points, width, from, eye) + formations;
+  slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null, blade: CutBlade | null = null): number {
+    let formations = 0;
+    if (blade && isUpright(blade)) {
+      const a = points[0];
+      const b = points[points.length - 1];
+      if (blade.rock) formations = this.voxels?.slot(a.x, a.z, b.x, b.z, blade.top) ?? 0;
+    } else if (!blade || blade.rock) formations = this.voxels?.slicePath(points, from, eye) ?? 0;
+    return this.slices.cutPath(points, width, from, eye, blade) + formations;
+  }
+
+  /** #102: a blade too weak for rock leaves a groove in the face it meets. */
+  scratch(x: number, z: number, dx: number, dz: number, top: number): boolean {
+    return this.voxels?.scratch(x, z, dx, dz, top) ?? false;
   }
 
   /**
@@ -1553,7 +1564,7 @@ export class Destruction {
     amount: number,
     options: DestructionOptions = {},
   ): number {
-    if (options.slice) this.slicePath([from, to], options.slice.width ?? 0.3, options.slice.from);
+    if (options.slice) this.slicePath([from, to], options.slice.width ?? 0.3, options.slice.from, null, options.slice.blade ?? null);
     const dx = to.x - from.x;
     const dz = to.z - from.z;
     const lengthSq = dx * dx + dz * dz;
@@ -1656,7 +1667,10 @@ export class Destruction {
           _at.x = prop.x;
           _at.y = base + 1.1;
           _at.z = prop.z;
+          // What it goes through is torn apart, trees too: nothing just falls over.
+          this.tearing = true;
           this.applyDamage(prop, amount, true, options.color, radius);
+          this.tearing = false;
         }
         const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
         const low = Math.min(a.y, b.y) - this.terrain.heightAt(mid.x, mid.z) < radius + 1;
@@ -1697,7 +1711,7 @@ export class Destruction {
     options: DestructionOptions = {},
   ): number {
     const path = cleanPath(points);
-    if (options.slice && path.length >= 2) this.slicePath(path, options.slice.width ?? 0.3, options.slice.from);
+    if (options.slice && path.length >= 2) this.slicePath(path, options.slice.width ?? 0.3, options.slice.from, null, options.slice.blade ?? null);
     if (options.tunnel && this.voxels && path.length >= 2) {
       const a = path[0];
       const b = path[path.length - 1];
@@ -1946,6 +1960,9 @@ export class Destruction {
     });
   }
 
+  /** #100: the blow being dealt tears things to pieces. */
+  private tearing = false;
+
   private breakProp(prop: Prop, heavy: boolean, force: number): void {
     const gy = this.terrain.heightAt(prop.x, prop.z);
     // #22: trees fell away from the blow; stone shatters into Voronoi chunks.
@@ -1956,12 +1973,13 @@ export class Destruction {
     if (real) {
       prop.reserved = true;
       const index = prop.sliceIndex;
+      const torn = this.tearing;
       const at = { x: _at.x, y: THREE.MathUtils.clamp(_at.y, gy + 0.2, gy + prop.height * 0.8), z: _at.z };
       this.slices.defer(() => {
         prop.reserved = false;
         if (!prop.alive) return;
         let done = false;
-        if (prop.style === 'tree') {
+        if (prop.style === 'tree' && !torn) {
           let dx = prop.x - at.x;
           let dz = prop.z - at.z;
           if (Math.hypot(dx, dz) < 0.05) {

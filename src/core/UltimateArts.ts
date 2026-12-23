@@ -585,7 +585,7 @@ export class UltimateArts extends ControlArts {
       r.slices++;
       const sx = Math.sin(b.yaw) * 1.6;
       const sz = Math.cos(b.yaw) * 1.6;
-      this.world.slicePath([{ x: b.x - sx, z: b.z - sz }, { x: b.x + sx, z: b.z + sz }], 0.1, this.playerPos);
+      this.world.slicePath([{ x: b.x - sx, z: b.z - sz }, { x: b.x + sx, z: b.z + sz }], 0.1, this.playerPos, null, { roll: Math.PI / 2, top: 8, rock: false });
     }
     this.world.damageDestruction(at, 1.2, SP * cfg.bladeSP, { color: BLADE.mid });
     this.vfx.kit.spawn('ring', { x: b.x, y: b.hy + 0.1, z: b.z, from: 0.3, to: 2.2, duration: 0.3, erode: 0.35, ...BLADE, intensity: 2.2 });

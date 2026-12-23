@@ -3,6 +3,7 @@ import { CORONA, CoronaRhythm } from '../combat/BlackCorona';
 import { HUNDREDFOLD, pickHundredfoldTargets, scheduleHundredfold } from '../combat/hundredfold';
 import { CHARGE_THRESHOLD, type ChargeSpell, type PathPoint } from '../game/aimShapes';
 import { copyShotPath, createShotPath, pathAtParam, pathEnd, pathHalfWidth, pathPointAt, pathStart, truncatePath, type ShotPath, type TravelSpell } from '../game/aimPath';
+import type { CutBlade } from '../destruction/cutBlade';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import { LOCOMOTION } from '../game/Locomotion';
 import { SPELLS } from '../game/content';
@@ -241,6 +242,17 @@ export class AnimeArts extends ActionVerbs {
     const segments = Math.ceil(length / 7.5);
     const cutDepth = 0.55 + 0.75 * ratio;
     const from = { x: this.playerPos.x, z: this.playerPos.z };
+    // #102: the cut is the crescent's: upright, as tall as it, through rock only when it has grown.
+    const blade: CutBlade = { roll: Math.PI / 2, top: span * 0.9, rock: charged };
+    if (path.end === 'surface' && !charged) {
+      const hit = pathEnd(path, { x: 0, y: 0, z: 0 });
+      this.scheduler.schedule(length / speed, () => {
+        if (!this.pilgrim || this.mode !== 'playing' || this.elements.at(wave, length - 0.5) <= 0) return;
+        const flat = Math.hypot(end.x - origin.x, end.z - origin.z) || 1;
+        this.world.scratch(hit.x, hit.z, (end.x - origin.x) / flat, (end.z - origin.z) / flat, blade.top);
+        this.vfx.matter.dustRing(hit.x, this.world.heightAt(hit.x, hit.z), hit.z, 1.6, 0xb08a62, 9);
+      });
+    }
     for (let k = 0; k < segments; k++) {
       const a = pathPointAt(path, (length * k) / segments, { x: 0, y: 0, z: 0 });
       const b = pathPointAt(path, (length * (k + 1)) / segments, { x: 0, y: 0, z: 0 });
@@ -248,8 +260,8 @@ export class AnimeArts extends ActionVerbs {
       const seg = [{ x: a.x, z: a.z }, { x: b.x, z: b.z }];
       this.scheduler.schedule((length * k) / segments / speed, () => {
         if (!this.pilgrim || this.mode !== 'playing' || this.elements.at(wave, (length * k) / segments) <= 0) return;
-        this.world.slicePath(seg, 0.35, from);
-        this.world.damageDestructionPath(seg, 1.1 + 0.8 * ratio, damage * 0.6, { heavy: true, color: MOON.mid, cutDepth, spare: this.footing() });
+        this.world.slicePath(seg, 0.35, from, null, blade);
+        this.world.damageDestructionPath(seg, 0.8 + 0.7 * ratio, damage * 0.6, { heavy: true, color: MOON.mid, cutDepth, spare: this.footing() });
       });
     }
     this.castKind = 'beam';

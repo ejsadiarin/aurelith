@@ -17,7 +17,7 @@ export const COVER = {
   stone: { segments: 7, width: 9.8, bow: 1.7, height: 2.7, thick: 0.85, hp: 6, life: 16 },
   ice: { segments: 6, radius: 0.55, height: 2.2, hp: 3, life: 9 },
   /** Seconds a segment takes to rise, and the ripple from the middle outward. */
-  rise: 0.24,
+  rise: 0.3,
   ripple: 0.035,
   /** Seconds it takes to sink back when its time is up. */
   sink: 0.7,
@@ -61,6 +61,7 @@ export interface CoverInfo {
 export interface CoverSegment {
   /** Pool index: `cover.index * maxSegments + i` (bodies and instances use it). */
   index: number;
+  kind: CoverKind;
   x: number;
   y: number;
   z: number;
@@ -116,6 +117,9 @@ export interface CoverHit {
   segment: CoverSegment;
 }
 
+/** How far each block of a wall comes up, against the wall's height. */
+const CREST = [0.94, 1.1, 0.9, 1.16, 0.98, 1.12, 0.88, 1.04] as const;
+
 /**
  * Bastion's arc: `n` blocks across `width`, centred on (x, z), facing `dir`
  * (away from the caster) and bowed back toward the caster at both ends.
@@ -144,7 +148,8 @@ export function bastionArc(x: number, z: number, dirX: number, dirZ: number, wid
       yaw: Math.atan2(nx, nz),
       halfWidth: (step / 2) * Math.hypot(1, slope) * 1.06,
       halfThick: COVER.stone.thick / 2,
-      height: COVER.stone.height * (1 - 0.14 * Math.abs(u)),
+      // Pushed out of the ground, not built: the crest runs up and down.
+      height: COVER.stone.height * (1 - 0.14 * Math.abs(u)) * CREST[i % CREST.length],
       order: Math.abs(i - (n - 1) / 2),
     });
   }
@@ -167,7 +172,7 @@ export class CoverField {
     for (let c = 0; c < COVER.maxStone + COVER.maxIce; c++) {
       const segments: CoverSegment[] = [];
       for (let i = 0; i < COVER.maxSegments; i++) {
-        segments.push({ index: c * COVER.maxSegments + i, x: 0, y: 0, z: 0, yaw: 0, halfWidth: 0, halfThick: 0, height: 0, hp: 0, maxHp: 0, standing: false, rise: 0, delay: 0, sin: 0, cos: 1 });
+        segments.push({ index: c * COVER.maxSegments + i, kind: c < COVER.maxStone ? 'stone' : 'ice', x: 0, y: 0, z: 0, yaw: 0, halfWidth: 0, halfThick: 0, height: 0, hp: 0, maxHp: 0, standing: false, rise: 0, delay: 0, sin: 0, cos: 1 });
       }
       this.covers.push({ index: c, id: 0, kind: c < COVER.maxStone ? 'stone' : 'ice', owner: 0, team: 'dawn', active: false, x: 0, y: 0, z: 0, segments, used: 0, standing: 0, segment: -1, life: 0, sinking: false });
     }

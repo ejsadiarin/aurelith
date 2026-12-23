@@ -20,7 +20,7 @@ import type { PaintedMesh } from './voxel/meshJob';
  * old meshes and colliders stay until then.
  */
 
-/** [0, x, y, z, r] sphere · [1, ax, ay, az, bx, by, bz, r] capsule · [2, nx, ny, nz, d, t, volume] slab · [3, x, y, z, r, material] add. */
+/** [0, x, y, z, r] sphere · [1, ax, ay, az, bx, by, bz, r] capsule · [2, nx, ny, nz, d, t, volume] slab · [3, x, y, z, r, material] add · [4, ax, az, bx, bz, y0, y1, half] upright slot · [5, r, x, y, z, …] groove. */
 export type VoxelOp = number[];
 
 export interface VoxelRegion {
@@ -361,6 +361,60 @@ export class VoxelTerrain {
   }
 
   /**
+   * #102: an upright blade `top` metres tall goes from a to b: a slot through
+   * whatever rock stands on that stretch. Returns the formations it cut.
+   */
+  slot(ax: number, az: number, bx: number, bz: number, top: number): number {
+    let cuts = 0;
+    for (const { volume, region } of this.volumes) {
+      const ground = region.shape.ground((ax + bx) / 2, (az + bz) / 2);
+      const b = volume.bounds();
+      if (Math.max(ax, bx) < b[0] || Math.min(ax, bx) > b[3] || Math.max(az, bz) < b[2] || Math.min(az, bz) > b[5]) continue;
+      if (this.crosses(ax, az, bx, bz, ground + 1.2).indexOf(volume) < 0 && this.crosses(ax, az, bx, bz, ground + top * 0.6).indexOf(volume) < 0) continue;
+      this.edit([4, ax, az, bx, bz, ground - 1, ground + top, Math.max(0.3, volume.voxel * 0.7)], 'slice');
+      if (this.lastTouched) cuts++;
+    }
+    return cuts;
+  }
+
+  /**
+   * #102: a blade too weak for rock strikes it going (dx, dz) at (x, z): a
+   * shallow upright groove down the face it meets, `top` metres high.
+   */
+  scratch(x: number, z: number, dx: number, dz: number, top: number): boolean {
+    let marked = false;
+    for (const { volume, region } of this.volumes) {
+      const ground = region.shape.ground(x, z);
+      const b = volume.bounds();
+      if (x < b[0] - 8 || x > b[3] + 8 || z < b[2] - 8 || z > b[5] + 8) continue;
+      const line: number[] = [];
+      for (let y = ground + 0.4; y <= ground + top; y += 1.1) {
+        // Down the face: the first rock on this height, looking along the flight.
+        let hit = Infinity;
+        for (let s = -5; s <= 8; s += volume.voxel * 0.5) {
+          if (volume.solidAt(x + dx * s, y, z + dz * s)) {
+            hit = s;
+            break;
+          }
+        }
+        if (hit === Infinity) {
+          // Over the top of the rock: the groove ends here.
+          if (line.length > 0) break;
+          continue;
+        }
+        line.push(x + dx * hit, y, z + dz * hit);
+      }
+      if (line.length < 6) continue;
+      this.edit([5, volume.voxel * 0.95, ...line], 'crater');
+      marked = true;
+    }
+    return marked;
+  }
+
+  /** Whether the last edit changed any rock. */
+  private lastTouched = false;
+
+  /**
    * #55: cut every formation the screen stroke touched (first surface hit
    * inside its bounds) by the plane through the eye and the stroke across it.
    */
@@ -451,6 +505,10 @@ export class VoxelTerrain {
         return op[6] === undefined || this.volumes[op[6]]?.volume === volume ? volume.carveSlab(op[1], op[2], op[3], op[4], op[5]) : null;
       case 3:
         return volume.addSphere(op[1], op[2], op[3], op[4], op[5]);
+      case 4:
+        return volume.carveSlot(op[1], op[2], op[3], op[4], op[5], op[6], op[7]);
+      case 5:
+        return volume.carveGroove(op.slice(2), op[1]);
       default:
         return null;
     }
@@ -474,7 +532,7 @@ export class VoxelTerrain {
       removed += Math.max(0, before - this.countSolid(volume, op)) * volume.voxel ** 3;
       // Big carves and every slice can sever something.
       let changed: SampleBox = box;
-      if (kind === 'slice' || (kind !== 'add' && (op[0] === 1 || op[4] >= 3))) {
+      if (kind === 'slice' || (kind !== 'add' && (op[0] === 1 || (op[0] === 0 && op[4] >= 3)))) {
         const { pieces: severed, box: lifted, removed: liftedSamples } = volume.detach();
         if (lifted) changed = union(box, lifted);
         detachedCount += severed.length;
@@ -484,6 +542,7 @@ export class VoxelTerrain {
       this.markGlow(volume, changed);
       for (const [i, j, k] of volume.chunksIn(changed)) results.push(this.requestChunk(state, i, j, k));
     }
+    this.lastTouched = touched;
     if (!touched) return 0;
     this.ops.push(op);
     this.stats.edits++;
@@ -514,7 +573,7 @@ export class VoxelTerrain {
 
   /** Solid samples in an op's reach (removed-volume estimate). */
   private countSolid(volume: VoxelVolume, op: VoxelOp): number {
-    if (op[0] === 2) return 0;
+    if (op[0] === 2 || op[0] >= 4) return 0;
     const r = op[0] === 1 ? op[7] : op[4];
     const v = volume.voxel;
     const x0 = Math.max(0, Math.floor(((op[0] === 1 ? Math.min(op[1], op[4]) : op[1]) - r - volume.ox) / v));

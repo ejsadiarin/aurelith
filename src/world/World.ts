@@ -42,6 +42,7 @@ import type { SavedTerrainEdit, SavedWorld } from '../game/types';
 import { CharacterMover, LAYER, Physics, WALK_BLOCKERS, type Rapier } from '../physics/Physics';
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
 import { EMBERWICK, emberwickPlacements, Villagers, type Threat } from './village/Emberwick';
+import type { CutBlade } from '../destruction/cutBlade';
 import type { VillageKind } from './village/prefabs';
 import { Fires } from './village/Fires';
 import {
@@ -952,8 +953,12 @@ export class World {
     return this.activeDestruction.sliceStroke(samples, eye);
   }
 
-  slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null): number {
-    return this.activeDestruction.slicePath(points, width, from, eye);
+  slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null, blade: CutBlade | null = null): number {
+    return this.activeDestruction.slicePath(points, width, from, eye, blade);
+  }
+
+  scratch(x: number, z: number, dx: number, dz: number, top: number): boolean {
+    return this.activeDestruction.scratch(x, z, dx, dz, top);
   }
 
   /** Slicing debug surface (#21). */

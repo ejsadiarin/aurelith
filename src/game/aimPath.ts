@@ -52,7 +52,11 @@ export const TRAVEL: Record<TravelSpell, TravelProfile> = {
 /** The charged Zoltraak flies on and cuts clean through. */
 const ZOLTRAAK_LONG: TravelProfile = { shape: 'straight', end: 'through', stop: 'ground', lift: 1.05 };
 
+/** An uncharged Moonfang is stopped by rock (#102); the grown fang goes through. */
+const MOONFANG_LIGHT: TravelProfile = { shape: 'straight', end: 'through', stop: 'rock', lift: 1.1 };
+
 export function travelProfile(spell: TravelSpell, charged: boolean): TravelProfile {
+  if (spell === 'moonfang' && !charged) return MOONFANG_LIGHT;
   return spell === 'zoltraak' && charged ? ZOLTRAAK_LONG : TRAVEL[spell];
 }
 

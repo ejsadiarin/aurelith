@@ -388,6 +388,26 @@ async function main(): Promise<void> {
       const slab = cut.some((id) => /slab/.test(id)) || voxAfter > voxBefore;
       if (trees >= 2 && cottage >= 1 && slab) ok(`charged Moonfang (90 m) sliced ${trees} trees, the cottage and the mountain slab in one cast (${cut.length} sources, voxel ops ${voxBefore} → ${voxAfter}) → moonfang-line.webp`);
       else fail(`moonfang line: cut ${cut.join(', ')}; voxel ops ${voxBefore} → ${voxAfter}`);
+      // #102: the slot in the rock is upright and the slab still stands around it.
+      await debug(page, '__a.voxels.ready()');
+      const probe = (x: number, y: number): Promise<boolean> => debug<boolean>(page, `[-32, -34].every((z) => __a.voxels.solid(${x}, ${y}, z))`);
+      const open = (y: number): Promise<boolean> => debug<boolean>(page, `[-32, -34].every((z) => [-0.5, 0, 0.5].some((x) => !__a.voxels.solid(x, ${y}, z)))`);
+      const slot = (await open(4)) && (await open(10)) && (await open(16));
+      const beside = (await probe(2.5, 4)) && (await probe(-2.5, 10)) && (await probe(2.5, 16));
+      if (slot && beside) ok('the charged fang leaves an upright slot, the same at 4, 10 and 16 m, with the rock whole beside it');
+      else fail(`moonfang slot: open ${slot}, rock beside it ${beside}`);
+      // Uncharged it only scratches rock.
+      await debug(page, '(async () => { __a.training.reset(); await __a.voxels.ready(); __a.teleport(0, -8); __a.arts.face(Math.PI); await __a.step(20); })()');
+      await debug(page, `__a.cast('moonfang', { target: { x: 0, z: -40 }, charge: 0.1 })`);
+      await step(70);
+      await debug(page, '__a.voxels.ready()');
+      const ops = await debug<number[][]>(page, '__a.voxels.ops()');
+      const whole = (await probe(0, 4)) && (await probe(0, 8));
+      if (whole && ops.length === 1 && ops[0][0] === 5) ok(`an uncharged Moonfang scratches the slab: a groove ${(ops[0][ops[0].length - 2] - ops[0][3]).toFixed(0)} m high, the rock behind it whole`);
+      else fail(`moonfang scratch: whole ${whole}, ops ${JSON.stringify(ops).slice(0, 200)}`);
+      await debug(page, '__a.camera({ x: 9, y: 6, z: -12 }, { x: 0, y: 4, z: -30 })');
+      await step(4);
+      await shot('moonfang-scratch');
       await debug(page, '__a.clearCamera()');
     }
 

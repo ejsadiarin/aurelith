@@ -586,7 +586,7 @@ export const SPELLS: Record<
     cooldown: 10,
     glyph: 'i-moonfang',
     school: 'Severance',
-    description: 'An iaido draw that looses a crescent of hollow light. Tap for a 12 m crescent; hold to grow it into a 40 m fang that splits all it passes.' + rangeNote('moonfang'),
+    description: 'An iaido draw that looses a crescent of hollow light. Tap for a 12 m crescent that cuts timber and scratches rock; hold to grow it into a 40 m fang that splits all it passes, upright.' + rangeNote('moonfang'),
     requiresSkill: 'moonfang',
   },
   hundredfold: {

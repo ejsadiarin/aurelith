@@ -13,6 +13,26 @@ const spire: VolumeShape = {
 };
 
 describe('voxel volumes (#23)', () => {
+  it('#102: an upright slot is as tall as the blade and leaves the rock standing', () => {
+    const volume = new VoxelVolume(spire);
+    expect(volume.carveSlot(0, -8, 0, 8, -1, 10, 0.5)).not.toBeNull();
+    expect(volume.solidAt(0, 5, 0)).toBe(false);
+    expect(volume.solidAt(1.5, 5, 0)).toBe(true);
+    expect(volume.solidAt(-1.5, 5, 0)).toBe(true);
+    // Above the blade it is untouched, so nothing falls.
+    expect(volume.solidAt(0, 14, 0)).toBe(true);
+    expect(volume.detach().pieces).toHaveLength(0);
+  });
+
+  it('#102: a scratch is a shallow groove', () => {
+    const volume = new VoxelVolume(spire);
+    const before = volume.solidVolume();
+    expect(volume.carveGroove([0, 1, -3, 0, 5, -3, 0, 9, -3], 0.5)).not.toBeNull();
+    expect(volume.solidAt(0, 5, -3)).toBe(false);
+    expect(volume.solidAt(0, 5, -1.5)).toBe(true);
+    expect(before - volume.solidVolume()).toBeLessThan(before * 0.03);
+  });
+
   it('a slab cut through a spire lifts its top out as one detached piece', () => {
     const volume = new VoxelVolume(spire);
     const before = volume.solidVolume();

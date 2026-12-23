@@ -279,11 +279,11 @@ export class TidalStance extends CombatAbilities {
                 const rolled = this.rollDamage(damage);
                 this.applyHit(enemy, rolled.damage, rolled.crit, this.tidalHitSource, 'heavy');
               }
+              // #102: a thrust pierces: a round hole.
+              this.world.boreFlight([_vecA.copy(origin).setY(origin.y + 1.3).clone(), _vecB.copy(end).setY(origin.y + 1.3).clone()], 0.8, this.footing());
               this.world.damageDestructionLine(origin, end, 1.0, damage, {
                 heavy: true,
                 color: TIDE,
-                // #21: the tidal slash forms cut.
-                slice: { from: this.playerPos },
                 craterRadius: 1.8,
                 craterDepth: 0.45,
                 spare: this.footing(),

@@ -274,8 +274,10 @@ export class CombatAbilities extends ElementalCombat {
       const swung = this.performAbility('basic', () => {
         if (!this.pilgrim) return;
         if (finisher) {
-          const sx = Math.cos(facing) * (target.radius + 1);
-          const sz = -Math.sin(facing) * (target.radius + 1);
+          // #102: in the plane of the swing itself, along the way the hero faces.
+          const sx = Math.sin(facing) * (target.radius + 1);
+          const sz = Math.cos(facing) * (target.radius + 1);
+          const roll = swung.swing?.roll ?? 0.3;
           this.world.slicePath(
             [
               { x: target.x - sx, z: target.z - sz },
@@ -283,6 +285,9 @@ export class CombatAbilities extends ElementalCombat {
             ],
             0.2,
             this.playerPos,
+            null,
+            // Never quite level: the top has to slide off.
+            { roll: Math.abs(roll) < 0.25 ? 0.25 * (roll < 0 ? -1 : 1) : roll, top: 6, rock: true },
           );
         }
         if (swung.swing?.thrust) {
@@ -527,8 +532,6 @@ export class CombatAbilities extends ElementalCombat {
         this.world.damageDestructionLine(scar.from, scar.to, 1.9, beam.damage, {
           heavy: true,
           color: 0xffd37d,
-          // #21: the Solar Lance's dawnlight shears what it pierces.
-          slice: { from: this.playerPos },
           craterRadius: scar.low ? 2.3 : 0,
           craterDepth: 0.5,
           spare: this.footing(),
@@ -563,10 +566,8 @@ export class CombatAbilities extends ElementalCombat {
       this.world.damageDestruction(center, nova.radius, nova.damage, {
         heavy: false,
         color: 0x8ef3e2,
-        craterRadius: Math.min(3.7, nova.radius * 0.58),
-        craterDepth: 0.7,
-        // #66: centred on the hero: a ring crater around its feet.
-        spare: this.footing(),
+        // #102: it freezes, it does not dig.
+        craterRadius: 0,
       });
     }
   }
@@ -1207,8 +1208,6 @@ export class CombatAbilities extends ElementalCombat {
       this.world.damageDestructionLine(scar.from, scar.to, charged ? 1.0 : 1.5, damage, {
         heavy: charged,
         color: ARCANE,
-        // #21: the charged sniper bolt cuts clean through.
-        slice: charged ? { from: this.playerPos, width: 0.2 } : undefined,
         craterRadius: charged && scar.low ? 1.8 : 0,
         craterDepth: 0.48,
         spare: this.footing(),
@@ -1216,6 +1215,8 @@ export class CombatAbilities extends ElementalCombat {
         pushZ: dir.z * 0.12,
       });
     }
+    // #102: a beam leaves a round hole, not a cut.
+    if (charged) this.world.boreFlight(this.pathPoints(path, 9), 0.95, this.footing());
     this.shake(charged ? 0.5 : 0.2, charged ? 0.6 : 0.3);
     this.combatKick(charged ? 5.2 : 2.0);
     if (charged) {

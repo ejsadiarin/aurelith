@@ -201,6 +201,22 @@ REELS.steel = [
   { id: 'steel-sunder', caption: 'Sunder · buries fire, throws up water', setup: blade('longsword', `__a.elements.paint('solar', 0, 25.4, 2); __a.elements.paint('tide', 0, 21.4, 2)`), beats: [[0.9, "__a.cast('sunder', { target: { x: 0, z: 18 } })"]], seconds: 3.6, cam: [[7.6, 3.6, 30], [0, 0.6, 23.6]] },
 ];
 
+// #101: the earth wall as earth.
+REELS.earth = [
+  { id: 'wall-rise', caption: 'Bastion · the ground itself is pushed up', setup: `${wear('weapon:staff')}`, beats: [[0.5, cast('bastion', 23)]], seconds: 3, cam: [[7, 3.4, 33], [0, 0.9, 23.5]] },
+  { id: 'wall-close', caption: 'Bastion · close up, no two parts alike', setup: `__a.elements.cover(0, 24, 0, 1); await __a.step(60)`, beats: [], seconds: 2, cam: [[2.6, 1.9, 29.4], [-0.6, 1.4, 24]] },
+  { id: 'wall-hit', caption: 'Shots chip it, a heavy blow breaks it into rock and soil', setup: `${wear('weapon:staff')}; __a.elements.cover(0, 23, 0, 1); await __a.step(60)`, beats: [[0.4, cast('zoltraak', 20)], [1.3, cast('zoltraak', 20)], [2.4, cast('rasengan', 21, 1)]], seconds: 4.4, cam: [[8, 3.8, 31], [0, 1, 23]] },
+];
+
+// #102: the world is cut in the shape of what cuts it.
+REELS.cuts = [
+  { id: 'cut-scratch', caption: 'Moonfang, a tap · cuts timber, only scratches rock', setup: `__a.teleport(0, -4); __a.arts.face(Math.PI)`, beats: [[0.5, cast('moonfang', -40, 0.1)]], seconds: 3, cam: [[12, 7, -6], [0, 4, -28]] },
+  { id: 'cut-fang', caption: 'Moonfang, fully charged · an upright cut through the rock', setup: `__a.teleport(0, -4); __a.arts.face(Math.PI)`, beats: [[0.5, cast('moonfang', -40, 1)]], seconds: 3.4, cam: [[17, 12, 4], [0, 8, -30]] },
+  { id: 'cut-trees', caption: 'Moonfang · trees are split upright', setup: `__a.training.prefab('trees')`, beats: [[0.5, cast('moonfang', 0, 0.3)]], seconds: 3.4, cam: [[13, 5, 30], [0, 2, 20]] },
+  { id: 'cut-zoltraak', caption: 'Zoltraak, charged · a beam leaves a round hole', setup: `__a.teleport(0, -8); __a.arts.face(Math.PI)`, beats: [[0.5, cast('zoltraak', -40, 1)]], seconds: 3, cam: [[8, 4.5, -11], [0, 2, -30]] },
+  { id: 'cut-nova', caption: 'Frost Nova · freezes the ground, digs nothing', setup: dummies([0, 26]), beats: [[0.5, cast('nova', 26)]], seconds: 3.4, cam: [[8, 5, 36], [0, 0.6, 28.5]] },
+];
+
 // #100: Hollow Purple eats its way, on the ground and from the air.
 REELS.purple = [
   { id: 'purple-side', caption: 'Hollow Purple · the ground breaks under the orb as it passes', setup: `${dummies([0, 18], [0.6, 8])}`, beats: [[0.4, cast('purple', -4)]], seconds: 4, cam: [[19, 7.5, 24], [0, 0.5, 14]] },
