@@ -1,14 +1,16 @@
 /**
  * Action-combat verbs check (#15), production preview, GPU, Training Grounds:
- *  - lock-on (Tab) on every dummy type with the reticle; Tab cycles and the wheel zooms;
- *    the camera turns to frame a target 90° off; middle mouse unlocks
+ *  - #103 lock-on by mouse: middle click on every dummy type with the reticle, switches on another, lets go on the
+ *    locked one or empty ground, the wheel zooms; one click only marks, a double click locks, closes in and keeps
+ *    attacking; Tab does nothing and focus stays; the camera turns to frame a target 90° off
  *  - #86 basic attacks: per weapon family a real click → attack-move; every
  *    non-crit swing deals the same damage; swings rotate with no immediate
  *    repeat; hits per second rank twin blades and katana > longsword > spear >
  *    staff; a press during cooldown is buffered
- *  - #69 the attack key (V), per weapon: into the air at the cursor for nothing, an unmarked Hollow is hit and
- *    not selected, locked turns and hits or runs in and keeps hitting, held 3 s = the cooldown's count, dive in
- *    flight; WASD, Space, Shift, a skill, Tab and a click stop it; Tidal stance and resting stance
+ *  - #69/#103 the attack key (V), per weapon: with no lock one blow the way the hero faces (cursor behind: no turn),
+ *    an unmarked Hollow ahead is hit and not selected, a hold only shows the reach ring, mashing is paced by the
+ *    cooldown; locked turns and hits or runs in and keeps hitting, held 3 s = the cooldown's count, dive in flight;
+ *    WASD, Space, Shift, a skill, a lock switch and a click stop it; Tidal stance and resting stance
  *  - #87 one evade: double-tapping a direction does nothing; Shift (and Alt)
  *    carry every family the same distance (±5 cm); blades rotate their evades
  *  - a perfect dodge (Shift within 0.12 s of a Striker blow) starts witch time:
@@ -22,7 +24,7 @@
  *    does nothing, 5 releases; outside it 1 is the buff slot again
  *  - a Bulwark's poise break staggers it (visible, 1.3× damage taken)
  *  - attacking in flight dives onto the target
- *  - Lock on / Evade rows in Settings → Controls, no Parry; a custom parry key is explained once
+ *  - Lock on (no key) / Evade rows in Settings → Controls, no Parry; a custom parry key is explained once
  *  Shots + clips → docs/shots/15/
  *
  *   npm run combat:check     # previews dist/ (run `npm run build` first)
@@ -127,48 +129,113 @@ async function main(): Promise<void> {
       const P = await enter('warrior', { cooldowns: true, frozen: true });
       const types = ['sentinel', 'runner', 'striker', 'bulwark', 'colossus', 'swarm', 'flyer'];
       const locked: string[] = [];
-      for (const type of types) {
-        await debug(page, '(__a.training.clear(), __a.verbs.unlock())');
-        const ids = await debug<number[]>(page, `__a.training.spawn('${type}', ${P.x + 1.5}, ${P.z - 9})`);
-        await step(10);
-        await page.keyboard.press('Tab');
-        await step(4);
-        const v = await verbs();
-        const reticle = await page.evaluate(() => {
+      /** The screen point of a Hollow's middle. */
+      const at = async (id: number): Promise<{ clientX: number; clientY: number }> => {
+        // (A flyer's position is its hovering body.)
+        const p = await debug<V>(page, `(() => { const e = __a.state().enemies.find((e) => e.id === ${id}); return { x: e.pos.x, y: e.pos.y, z: e.pos.z }; })()`);
+        const s = await project(p.x, p.y + 1, p.z);
+        if (process.env.LOCK_DEBUG) console.log(id, JSON.stringify(p), JSON.stringify(s));
+        if (!s) throw new Error(`enemy ${id} is off screen`);
+        return s;
+      };
+      const middle = async (s: { clientX: number; clientY: number }): Promise<number | null> => {
+        await page.mouse.click(s.clientX, s.clientY, { button: 'middle' });
+        await step(2);
+        return (await verbs()).lock;
+      };
+      const reticle = (): Promise<boolean> =>
+        page.evaluate(() => {
           const el = document.querySelector<HTMLElement>('.lock-reticle');
           return Boolean(el && !el.hidden);
         });
-        if (v.lock !== null && ids.includes(v.lock) && reticle) locked.push(type);
-        else fail(`lock-on ${type}: lock ${v.lock} (ids ${ids.join(',')}), reticle ${reticle}`);
+      /** Open ground, well clear of any dummy and of the HUD. */
+      const empty = { clientX: 180, clientY: 400 };
+      for (const type of types) {
+        await debug(page, '(__a.training.clear(), __a.verbs.unlock())');
+        // The flyer hovers 8 m up: farther off, so it is on screen.
+        const ids = await debug<number[]>(page, `__a.training.spawn('${type}', ${P.x + 1.5}, ${P.z - (type === 'flyer' ? 18 : 9)})`);
+        await step(10);
+        const lock = await middle(await at(ids[0]));
+        const shown = await reticle();
+        if (lock !== null && ids.includes(lock) && shown) locked.push(type);
+        else fail(`lock-on ${type}: lock ${lock} (ids ${ids.join(',')}), reticle ${shown}`);
         if (type === 'colossus') await shot('lock-reticle');
       }
-      if (locked.length === types.length) ok(`lock-on (Tab) works on every dummy type: ${locked.join(', ')}; reticle shown → ${OUT}/lock-reticle.jpg`);
+      if (locked.length === types.length) ok(`middle click locks every dummy type: ${locked.join(', ')}; reticle shown → ${OUT}/lock-reticle.jpg`);
 
-      // Tab cycles; the wheel zooms and keeps the target (#68); middle mouse unlocks.
+      // Middle click switches, lets go on the locked one and on empty ground; the wheel zooms (#68).
       await debug(page, '(__a.training.clear(), __a.verbs.unlock())');
-      const a = await spawn('sentinel', P.x - 6, P.z - 10);
+      const a = await spawn('sentinel', P.x - 5, P.z - 10);
       const b = await spawn('sentinel', P.x, P.z - 10);
-      const c = await spawn('sentinel', P.x + 6, P.z - 10);
+      await spawn('sentinel', P.x + 5, P.z - 10);
       await step(6);
-      await page.keyboard.press('Tab');
-      const seen = [(await verbs()).lock];
-      await page.keyboard.press('Tab');
-      seen.push((await verbs()).lock);
-      await page.keyboard.press('Tab');
-      seen.push((await verbs()).lock);
-      await page.mouse.move(640, 360);
+      const first = await middle(await at(a));
+      await step(60);
+      const switched = await middle(await at(b));
+      await step(60);
       const zoomed = (): Promise<number> => debug<number>(page, '__a.cameraState().chosen');
       const away = await zoomed();
+      await page.mouse.move(640, 360);
       await page.mouse.wheel(0, 120);
       await page.waitForTimeout(60);
       await step(2);
       const further = await zoomed();
       const wheeled = (await verbs()).lock;
-      await page.mouse.click(640, 360, { button: 'middle' });
-      const unlocked = (await verbs()).lock;
-      const cycled = new Set(seen).size === 3 && seen.every((id) => [a, b, c].includes(id as number));
-      if (cycled && wheeled === seen[2] && further > away && unlocked === null) ok(`Tab cycles ${seen.join(' → ')}, the wheel zooms out to ${further.toFixed(1)} m on the same target, middle mouse unlocks`);
-      else fail(`cycle: Tab ${seen.join(',')} wheel ${wheeled} (${away} → ${further} m) unlocked ${unlocked}`);
+      const same = await middle(await at(b));
+      await step(30);
+      await middle(await at(b));
+      await step(60);
+      const ground = await middle(empty);
+      // With no lock, empty ground takes the best in view (as before #103).
+      const best = await middle(empty);
+      if (first === a && switched === b && wheeled === b && further > away && same === null && ground === null && best !== null) {
+        ok(`middle click locks ${a}, switches to ${b}, lets go on it and on empty ground, takes the best in view; the wheel zooms to ${further.toFixed(1)} m on the same target`);
+      } else fail(`middle: ${first} → ${switched}, wheel ${wheeled} (${away} → ${further} m), same ${same}, ground ${ground}, best ${best}`);
+
+      // Tab: no lock, no cycle, and focus doesn't move.
+      await debug(page, '__a.verbs.unlock()');
+      const focused = (): Promise<string> => page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`);
+      const was = await focused();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await step(4);
+      const tabbed = (await verbs()).lock;
+      const is = await focused();
+      if (tabbed === null && is === was) ok(`Tab locks nothing and leaves focus on ${was}`);
+      else fail(`Tab: lock ${tabbed}, focus ${was} → ${is}`);
+
+      // One click marks and no more; a double click locks, closes in and keeps attacking.
+      await debug(page, `(__a.training.clear(), __a.teleport(${P.x}, ${P.z}), __a.arts.face(Math.PI), __a.training.toggle('noCooldowns', false))`);
+      await step(30);
+      const far = await spawn('sentinel', P.x + 4, P.z - 12);
+      await step(20);
+      const spot = await at(far);
+      await page.mouse.click(spot.clientX, spot.clientY);
+      await step(60);
+      const marked = await debug<{ lock: number | null; selected: number | null; swings: number; chase: boolean; facing: number }>(page, `(() => {
+        const v = __a.verbs.state();
+        return { lock: v.lock, selected: v.selected, swings: v.attack.swings, chase: __a.aim.state().chase.active, facing: __a.state().locomotion.facing };
+      })()`);
+      const stood = await hero();
+      const moved = Math.hypot(stood.x - P.x, stood.z - P.z);
+      if (marked.selected === far && marked.lock === null && !marked.chase && moved < 0.05 && Math.abs(Math.abs(marked.facing) - Math.PI) < 0.05) ok('one click marks the Hollow: no lock, no step, no turn');
+      else fail(`single click: ${JSON.stringify(marked)}, moved ${moved.toFixed(2)}`);
+      await shot('mark');
+      await page.waitForTimeout(500);
+      await page.mouse.dblclick(spot.clientX, spot.clientY);
+      await step(2);
+      const started = await debug<boolean>(page, '__a.aim.state().chase.active');
+      const lockedOn = (await verbs()).lock;
+      await debug(page, '__a.training.resetStats()');
+      await step(330, false);
+      const hits = await debug<number>(page, '__a.training.stats().hits');
+      const end = await hero();
+      const reach = await debug<number>(page, '__a.aim.state().chase.reach');
+      const gapNow = Math.hypot(end.x - (P.x + 4), end.z - (P.z - 12));
+      if (lockedOn === far && started && hits >= 3 && gapNow <= reach + 0.1) ok(`a double click locks on, runs in to ${gapNow.toFixed(1)} m and keeps attacking (${hits} blows)`);
+      else fail(`double click: lock ${lockedOn}, chase ${started}, hits ${hits}, gap ${gapNow.toFixed(1)} (reach ${reach})`);
+      await debug(page, `(__a.verbs.unlock(), __a.teleport(${P.x}, ${P.z}), __a.training.clear())`);
+      await step(60);
 
       // The camera turns to frame a target 90° to the right.
       await debug(page, '__a.training.clear()');
@@ -201,8 +268,8 @@ async function main(): Promise<void> {
           fail(`${family}: dummy off screen`);
           continue;
         }
-        // Real click on the dummy: attack-move keeps swinging on cooldown.
-        await page.mouse.click(s.clientX, s.clientY);
+        // Real double click on the dummy: lock, and attack-move keeps swinging on cooldown.
+        await page.mouse.dblclick(s.clientX, s.clientY);
         // Fixed steps in the page: each new swing, and each basic blow with whether the
         // dummy was guard-broken when it landed (a broken guard takes 1.3×).
         const watch = (frames: number): Promise<{ at: number[]; clips: string[]; blows: number[] }> =>
@@ -277,12 +344,12 @@ async function main(): Promise<void> {
 
     /* ---- 2b. The attack key (#69) ------------------------------------- */
     if (want('attack')) {
-      interface Now { swings: number; held: boolean; lock: number | null; selected: number | null; hits: number; facing: number; chase: boolean; resonance: number; mastery: string; focus: number; bolt: number; dives: number }
+      interface Now { swings: number; held: boolean; lock: number | null; selected: number | null; hits: number; facing: number; chase: boolean; ring: boolean; resonance: number; mastery: string; focus: number; bolt: number; dives: number }
       const now = (): Promise<Now> => debug<Now>(page, `(() => {
         const v = __a.verbs.state(), st = __a.state(), b = __a.builds.state();
         return { swings: v.attack.swings, held: v.attack.held, lock: v.lock, selected: v.selected, dives: v.dives,
-          hits: __a.training.stats().hits, facing: st.player.facing, focus: st.player.focus, bolt: st.cooldowns.bolt ?? 0,
-          chase: __a.aim.state().chase.active, resonance: __a.ultimate.state().resonance, mastery: JSON.stringify(b.masteryXp) };
+          hits: __a.training.stats().hits, facing: st.locomotion.facing, focus: st.player.focus, bolt: st.cooldowns.bolt ?? 0,
+          chase: __a.aim.state().chase.active, ring: __a.aim.state().chase.ring, resonance: __a.ultimate.state().resonance, mastery: JSON.stringify(b.masteryXp) };
       })()`);
       const off = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
       const over = async (x: number, y: number, z: number): Promise<void> => {
@@ -315,57 +382,53 @@ async function main(): Promise<void> {
         const bad: string[] = [];
         const near = melee ? 3.2 : 6;
 
-        // Into the air: swings or shoots towards the cursor, and nothing else.
-        await over(P.x + 4, P.y, P.z - 4);
+        // Into the air: the way the hero faces (−z), with the cursor behind on the right. No turn.
+        await over(P.x + 4, P.y, P.z + 4);
         const air0 = await now();
         await tap();
         await step(2);
         const turned = await now();
         await step(90, false);
         const air1 = await now();
-        const want1 = Math.atan2(4, -4);
         if (air1.swings !== air0.swings + 1) bad.push(`air: ${air1.swings - air0.swings} swings`);
-        if (off(turned.facing, want1) > 0.2) bad.push(`air: faces ${turned.facing.toFixed(2)}, cursor ${want1.toFixed(2)}`);
-        if (air1.selected !== null || air1.lock !== null || air1.chase || air1.held) bad.push(`air: selected ${air1.selected}, lock ${air1.lock}, chase ${air1.chase}, held ${air1.held}`);
+        if (off(turned.facing, Math.PI) > 0.05 || off(air1.facing, Math.PI) > 0.05) bad.push(`air: faces ${turned.facing.toFixed(2)} then ${air1.facing.toFixed(2)}, not ahead`);
+        if (air1.selected !== null || air1.lock !== null || air1.chase || air1.held || air1.ring) bad.push(`air: selected ${air1.selected}, lock ${air1.lock}, chase ${air1.chase}, held ${air1.held}, ring ${air1.ring}`);
         if (air1.hits !== air0.hits || air1.resonance !== air0.resonance || air1.mastery !== air0.mastery || air1.focus < air0.focus) bad.push(`air: hits ${air1.hits - air0.hits}, resonance ${air0.resonance}→${air1.resonance}, mastery ${air0.mastery}→${air1.mastery}, focus ${air0.focus}→${air1.focus}`);
 
-        // An enemy under the cursor is hit, and not selected.
+        // A Hollow behind, under the cursor, is left alone; one ahead is hit, and not selected.
+        await spawn('sentinel', P.x, P.z + near);
+        await step(20, false);
+        await over(P.x, P.y + 1.1, P.z + near);
+        const behind0 = await now();
+        await tap();
+        await step(90, false);
+        const behind1 = await now();
+        if (behind1.hits !== behind0.hits || off(behind1.facing, Math.PI) > 0.05) bad.push(`behind: hits ${behind1.hits - behind0.hits}, facing ${behind1.facing.toFixed(2)}`);
         const id = await spawn('sentinel', P.x, P.z - near);
         await step(20, false);
-        await over(P.x, P.y + 1.1, P.z - near);
         const free0 = await now();
         await tap();
         await step(90, false);
         const free1 = await now();
-        if (free1.hits <= free0.hits || free1.selected !== null || free1.lock !== null) bad.push(`unmarked: hits ${free1.hits - free0.hits}, selected ${free1.selected}`);
+        if (free1.hits <= free0.hits || free1.selected !== null || free1.lock !== null) bad.push(`ahead: hits ${free1.hits - free0.hits}, selected ${free1.selected}`);
 
-        // Held for 3 s: exactly what the cooldown allows.
+        // Held with no lock: the one blow, then after 0.2 s the reach ring and nothing more.
         const held0 = (await now()).swings;
         await page.keyboard.down('v');
-        // The press itself swings, before any step.
         const pressed = (await now()).swings - held0;
-        const cooldown = (await now()).bolt;
-        const at = [0, ...(await swingFrames(180)).map((f) => f + 1)].filter((f) => f < 180);
+        await step(6, false);
+        const early = (await now()).ring;
+        await step(12, false);
+        const late = (await now()).ring;
+        if (family === 'longsword') await shot('hold-ring');
+        const extra = (await swingFrames(160)).length;
         await page.keyboard.up('v');
-        const gaps = at.slice(1).map((f, i) => f - at[i]);
-        const gap = Math.round(cooldown * 60);
-        const allowed = Math.floor(179 / Math.max(...gaps)) + 1;
-        if (pressed !== 1 || gaps.some((g) => g < gap - 1 || g > gap + 2) || at.length !== allowed) bad.push(`hold: swings at ${at.join(',')} (cooldown ${cooldown.toFixed(2)} s)`);
         await step(60, false);
-        if ((await swingFrames(60)).length) bad.push('hold: keeps attacking after the key is up');
-        // Mashing gains nothing.
-        let mashed = 0;
-        for (let i = 0; i < 30; i++) {
-          await tap();
-          mashed += (await swingFrames(6)).length;
-        }
-        if (mashed > at.length || mashed < at.length - 3) bad.push(`mash: ${mashed} swings against ${at.length} held`);
-        await step(90, false);
+        const let_go = await now();
+        if (pressed !== 1 || early || !late || extra !== 0 || let_go.ring) bad.push(`hold, no lock: ${pressed} at the press, ring at 0.1 s ${early}, at 0.3 s ${late}, ${extra} more swings, ring after ${let_go.ring}`);
 
-        // Locked and in range: turns and hits.
-        await page.mouse.move(640, 40);
-        await page.keyboard.press('Tab');
-        await debug(page, '__a.arts.face(0)');
+        // Locked (middle of the Hollow ahead) and in range: turns and hits.
+        await debug(page, `(__a.verbs.lock(${id}), __a.arts.face(0))`);
         await step(4, false);
         const in0 = await now();
         await tap();
@@ -374,6 +437,34 @@ async function main(): Promise<void> {
         await step(90, false);
         const in1 = await now();
         if (in0.lock !== id || in1.hits <= in0.hits || off(inTurn.facing, Math.PI) > 0.25 || in1.chase) bad.push(`locked: lock ${in0.lock}, hits ${in1.hits - in0.hits}, facing ${inTurn.facing.toFixed(2)}, chase ${in1.chase}`);
+
+        // Held for 3 s at the lock: exactly what the cooldown allows.
+        const lockHeld0 = (await now()).swings;
+        await page.keyboard.down('v');
+        // The press itself swings, before any step.
+        const lockPressed = (await now()).swings - lockHeld0;
+        const cooldown = (await now()).bolt;
+        const at = [0, ...(await swingFrames(180)).map((f) => f + 1)].filter((f) => f < 180);
+        await page.keyboard.up('v');
+        const gaps = at.slice(1).map((f, i) => f - at[i]);
+        const gap = Math.round(cooldown * 60);
+        const allowed = Math.floor(179 / Math.max(...gaps)) + 1;
+        if (lockPressed !== 1 || gaps.some((g) => g < gap - 1 || g > gap + 2) || at.length !== allowed) bad.push(`hold: swings at ${at.join(',')} (cooldown ${cooldown.toFixed(2)} s)`);
+        await step(60, false);
+        if ((await swingFrames(60)).length) bad.push('hold: keeps attacking after the key is up');
+
+        // Mashing with no lock: paced by the weapon.
+        await debug(page, '__a.verbs.unlock()');
+        await step(90, false);
+        let mashed = 0;
+        for (let i = 0; i < 30; i++) {
+          const before = (await now()).swings;
+          await tap();
+          mashed += (await now()).swings - before;
+          mashed += (await swingFrames(6)).length;
+        }
+        if (mashed > at.length + 1 || mashed < at.length - 3) bad.push(`mash: ${mashed} swings against ${at.length} held`);
+        await step(90, false);
 
         // Locked and out of reach: runs, hits, keeps hitting.
         await debug(page, '__a.verbs.unlock()');
@@ -406,7 +497,7 @@ async function main(): Promise<void> {
         await step(60, false);
         if ((await now()).dives !== dive0.dives + 1) bad.push('flight: no dive strike');
 
-        if (bad.length === 0) ok(`attack key, ${family}: into the air at the cursor (free); hits an unmarked Hollow; locked turns and hits; runs ${far.toFixed(0)} m and keeps hitting; held 3 s = ${at.length} swings at ${cooldown.toFixed(2)} s; mashed ${mashed}; dives in flight`);
+        if (bad.length === 0) ok(`attack key, ${family}: one blow ahead with the cursor behind (free); hits an unmarked Hollow ahead; a hold only shows the ring; locked turns and hits; runs ${far.toFixed(0)} m and keeps hitting; held 3 s = ${at.length} swings at ${cooldown.toFixed(2)} s; mashed ${mashed}; dives in flight`);
         else fail(`attack key, ${family}: ${bad.join('; ')}`);
       }
 
@@ -416,21 +507,24 @@ async function main(): Promise<void> {
         await arm(family);
         const stops: string[] = [];
         const bad: string[] = [];
-        for (const stop of ['w', 'a', 's', 'd', 'Space', 'Shift', 'q', 'Tab', 'click'] as const) {
+        for (const stop of ['w', 'a', 's', 'd', 'Space', 'Shift', 'q', 'switch', 'click'] as const) {
           await debug(page, `(__a.verbs.unlock(), __a.training.clear(), __a.teleport(0, 30), __a.arts.face(Math.PI))`);
           await step(150, false);
           const a = await spawn('sentinel', P.x, P.z - 18);
-          await spawn('sentinel', P.x + 5, P.z - 16);
+          const b = await spawn('sentinel', P.x + 5, P.z - 16);
           await step(10, false);
           await debug(page, `__a.verbs.lock(${a})`);
           await page.keyboard.down('v');
           await step(10, false);
           const before = await now();
           if (stop === 'click') await page.mouse.click(900, 600);
-          else await page.keyboard.down(stop);
+          else if (stop === 'switch') {
+            const s = await debug<{ clientX: number; clientY: number }>(page, `(() => { const p = __a.state().enemies.find((e) => e.id === ${b}).pos; return __a.aim.project(p.x, p.y + 1, p.z); })()`);
+            await page.mouse.click(s.clientX, s.clientY, { button: 'middle' });
+          } else await page.keyboard.down(stop);
           await step(1, false);
           const after = await now();
-          if (stop !== 'click') await page.keyboard.up(stop);
+          if (stop !== 'click' && stop !== 'switch') await page.keyboard.up(stop);
           await page.keyboard.up('v');
           // Put an armed skill away (Escape with nothing to cancel opens the journal).
           if (await debug<boolean>(page, '__a.aim.state().aiming !== null')) await page.keyboard.press('Escape');
@@ -992,6 +1086,7 @@ async function main(): Promise<void> {
       const text = await page.evaluate(() => document.querySelector('.settings-sheet, #settings, [class*="settings"]')?.textContent ?? document.body.textContent ?? '');
       const rows = ['Lock on', 'Evade'].filter((label) => text.includes(label));
       const gone = (await page.locator('[data-bind="parry"]').count()) === 0;
+      const lockKey = (await page.locator('[data-bind="lockOn"]').textContent())?.trim();
       // #97: the right button cannot be captured.
       const capture = page.locator('[data-bind="dodge"]');
       const bound = (): Promise<string> => debug<string>(page, `__a.settings.get().controls.bindings.dodge`);
@@ -1005,8 +1100,8 @@ async function main(): Promise<void> {
       }
       const now = await bound();
       await page.keyboard.press('Escape');
-      if (rows.length === 2 && gone && now === was) ok(`Settings → Controls lists ${rows.join(', ')} and no Parry; the right button cannot be bound (dodge stays ${was})`);
-      else fail(`settings: rows ${rows.join(',')}, parry row gone ${gone}, dodge ${was} → ${now}`);
+      if (rows.length === 2 && gone && now === was && lockKey === '—') ok(`Settings → Controls lists ${rows.join(', ')} (lock on has no key) and no Parry; the right button cannot be bound (dodge stays ${was})`);
+      else fail(`settings: lock key ${lockKey}, rows ${rows.join(',')}, parry row gone ${gone}, dodge ${was} → ${now}`);
       await debug(page, '__a.settings.close()');
 
       // A parry key the player had chosen: dropped, explained once.

@@ -99,8 +99,8 @@ export interface AccessibilitySettings {
 }
 
 export interface Settings {
-  /** 2 (#54): cast mode `click` (key aims, left click casts) became the default. 3 (#57): QERFZXC. 4 (#63): Tidal 1–4, parry RMB. 5 (#64): flight on `. 6 (#69): V attacks, Tab locks on. 7 (#97): Parry is a skill; right click is the camera's. */
-  version: 7;
+  /** 2 (#54): cast mode `click` (key aims, left click casts) became the default. 3 (#57): QERFZXC. 4 (#63): Tidal 1–4, parry RMB. 5 (#64): flight on `. 6 (#69): V attacks, Tab locks on. 7 (#97): Parry is a skill; right click is the camera's. 8 (#103): Tab no longer locks on. */
+  version: 8;
   /** Set once the first-launch GPU benchmark has chosen a preset. */
   autoDetected: boolean;
   graphics: GraphicsSettings;
@@ -181,7 +181,7 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
 
 export function defaultSettings(): Settings {
   return {
-    version: 7,
+    version: 8,
     autoDetected: false,
     graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, fpsCap: 0, showFps: false },
     audio: {
@@ -259,12 +259,12 @@ export function sanitizeSettings(raw: unknown): Settings {
   // #54: v1 on the old default moves to click-cast. #57: v1–v2 bindings move to the QERFZXC layout.
   const legacyCast = version < 2 && c.castMode === 'skillshot';
   const saved = version < 3 ? migrateLegacyBindings(c.bindings) : version < 5 ? migrateMovedBindings(c.bindings, version) : sanitizeBindings(c.bindings);
-  // #69 (v6): V attacks, lock-on moves to Tab.
+  // #69 (v6): V attacks. #103 (v8): a saved Tab is reserved, so it reads as no lock key.
   const keyed = version < 6 ? migrateAttackKey(saved, c.bindings) : saved;
   // #97: the right button leaves combat (v7).
   const parry = version < 7 ? migrateParryKey(keyed, c.bindings, version) : { bindings: keyed, dropped: '' };
   return {
-    version: 7,
+    version: 8,
     autoDetected: bool(r.autoDetected, d.autoDetected),
     graphics: {
       preset: oneOf(g.preset, ['low', 'medium', 'high', 'ultra', 'custom'] as const, d.graphics.preset),

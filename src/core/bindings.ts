@@ -8,7 +8,8 @@
  * displaces is on 6), so `tidal` actions only conflict with each
  * other and with the always-on actions (movement, jump, dash, dodge, attack,
  * lock-on).
- * #69: V is the basic attack; lock-on on Tab.
+ * #69: V is the basic attack. #103: lock-on is the middle mouse button or a
+ * double click; a key for it can be bound, none is by default.
  *
  * #57: 7 skill slots on Q E R F Z X C and 3 buff slots on 1 2 3 (what each
  * holds is the loadout, `src/game/loadout.ts`); interact G, Ultimate T,
@@ -128,8 +129,8 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'interact', label: 'Interact', group: 'Movement', context: 'field', defaultCode: 'KeyG' },
   // #69: the basic attack (towards the cursor, or at the locked target); held, it keeps attacking.
   { id: 'attack', label: 'Attack (hold to keep attacking)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
-  // #15 action verbs. Tab and the middle mouse button always lock on too (#69: Tab by default).
-  { id: 'lockOn', label: 'Lock on · cycle (also Tab, middle mouse)', group: 'Combat', context: 'always', defaultCode: 'Tab' },
+  // #15 action verbs. #103: the mouse locks on; no key does unless the player binds one.
+  { id: 'lockOn', label: 'Lock on · cycle (also middle mouse, double click)', group: 'Combat', context: 'always', defaultCode: '' },
   { id: 'dodge', label: 'Evade (second key)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
   { id: 'swapBuild', label: 'Swap build (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyH' },
@@ -179,7 +180,6 @@ export const ALTERNATES: Partial<Record<ActionId, string[]>> = {
   moveLeft: ['ArrowLeft'],
   moveRight: ['ArrowRight'],
   dash: ['ShiftRight'],
-  lockOn: ['Tab'],
   dodge: ['AltRight'],
   walk: ['ControlRight'],
 };
@@ -262,7 +262,7 @@ function readBindings(raw: unknown): Record<ActionId, string> {
   if (!raw || typeof raw !== 'object') return out;
   for (const action of ACTIONS) {
     const code = (raw as Record<string, unknown>)[action.id];
-    // A reserved key is only ever valid as its action's own default (#69: Tab locks on).
+    // A reserved key (lock-on's old Tab) falls back to the default.
     if (typeof code === 'string' && code.length > 0 && code.length < 40 && (code === action.defaultCode || validBinding(code))) {
       out[action.id] = code;
     }
@@ -283,8 +283,8 @@ function placeNewActions(out: Record<ActionId, string>, raw: unknown): Record<Ac
 }
 
 /**
- * #69 (settings v6): V becomes the basic attack and lock-on moves to Tab. A
- * lock-on key the player chose stays. When the player put something else on
+ * #69 (settings v6): V becomes the basic attack and lock-on leaves it (#103: for
+ * no key). A lock-on key the player chose stays. When the player put something else on
  * V, that stays and the attack takes the first free spare key.
  */
 export function migrateAttackKey(bindings: Record<ActionId, string>, raw: unknown): Record<ActionId, string> {
@@ -292,7 +292,7 @@ export function migrateAttackKey(bindings: Record<ActionId, string>, raw: unknow
   const saved = raw as Record<string, unknown>;
   if (typeof saved.attack === 'string') return bindings;
   const out = { ...bindings };
-  if (typeof saved.lockOn !== 'string' || saved.lockOn === 'KeyV') out.lockOn = 'Tab';
+  if (typeof saved.lockOn !== 'string' || saved.lockOn === 'KeyV') out.lockOn = '';
   const free = (code: string): boolean => findConflicts(out, 'attack', code).length === 0;
   out.attack = ['KeyV', ...SPARE_CODES].find(free) ?? out.attack;
   return out;
@@ -353,6 +353,7 @@ export function findConflicts(
   action: ActionId,
   code: string,
 ): ActionId[] {
+  if (code === '') return [];
   const context = ACTION_INFO[action].context;
   return ACTIONS.filter(
     (other) =>
@@ -374,9 +375,9 @@ export function rebind(
   const next = { ...bindings };
   const previous = next[action];
   const swapped = findConflicts(next, action, code);
-  // A reserved key (lock-on's Tab) can't be handed on: the other action takes a spare one.
+  // No key (or a reserved one) can't be handed on: the other action takes a spare one.
   for (const other of swapped) {
-    next[other] = RESERVED_CODES.has(previous) ? (SPARE_CODES.find((spare) => spare !== code && findConflicts(next, other, spare).length === 0) ?? previous) : previous;
+    next[other] = previous === '' || RESERVED_CODES.has(previous) ? (SPARE_CODES.find((spare) => spare !== code && findConflicts(next, other, spare).length === 0) ?? previous) : previous;
   }
   next[action] = code;
   return { bindings: next, swapped };
@@ -402,7 +403,7 @@ export class BindingMap {
     this.bound.clear();
     for (const action of ACTIONS) {
       const code = bindings[action.id];
-      const all = [code, ...(ALTERNATES[action.id] ?? [])];
+      const all = [code, ...(ALTERNATES[action.id] ?? [])].filter(Boolean);
       this.held.set(action.id, all);
       this.parsed.set(action.id, all.map(parseBinding));
       for (const binding of all) this.bound.add(parseBinding(binding).code);
@@ -413,7 +414,7 @@ export class BindingMap {
       } else if (action.context === 'tidal') {
         this.tidal.set(code, Number(action.id.slice(5)));
       } else {
-        this.field.set(code, action.id);
+        if (code) this.field.set(code, action.id);
         for (const alt of ALTERNATES[action.id] ?? []) this.field.set(alt, action.id);
       }
     }
@@ -486,6 +487,7 @@ export function keyLabel(binding: string): string {
 }
 
 function baseKeyLabel(code: string): string {
+  if (code === '') return '—';
   if (code.startsWith('Digit')) return code.slice(5);
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Numpad')) return `N${code.slice(6)}`;

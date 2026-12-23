@@ -11,12 +11,11 @@ const v5 = (change: Record<string, string> = {}): Record<string, string> => {
 };
 const migrate = (bindings: Record<string, string>, version = 5) => sanitizeSettings({ version, controls: { bindings } }).controls.bindings;
 
-describe('#69: V attacks, lock-on moves to Tab', () => {
+describe('#69: V attacks, lock-on leaves it', () => {
   it('moves the old default', () => {
     const out = migrate(v5());
     expect(out.attack).toBe('KeyV');
-    expect(out.lockOn).toBe('Tab');
-    expect(new BindingMap(out).codes('lockOn')).toContain('Tab');
+    expect(out.lockOn).toBe('');
   });
 
   it('keeps a lock-on key the player chose', () => {
@@ -35,7 +34,7 @@ describe('#69: V attacks, lock-on moves to Tab', () => {
   it('carries over from the older layouts', () => {
     for (const version of [2, 4]) {
       const out = migrate(v5(), version);
-      expect([out.attack, out.lockOn], `v${version}`).toEqual(['KeyV', 'Tab']);
+      expect([out.attack, out.lockOn], `v${version}`).toEqual(['KeyV', '']);
     }
   });
 
@@ -44,10 +43,18 @@ describe('#69: V attacks, lock-on moves to Tab', () => {
     expect([out.attack, out.lockOn]).toEqual(['KeyJ', 'KeyV']);
   });
 
-  it('never hands Tab to another action', () => {
+  it('gives an action a spare key when lock-on, which has none, takes its key', () => {
     const { bindings } = rebind(DEFAULT_BINDINGS, 'lockOn', 'KeyK');
-    expect(bindings.skills).not.toBe('Tab');
+    expect(bindings.skills).not.toBe('');
     expect(bindings.skills).not.toBe('KeyK');
+  });
+
+  it('#103: a saved Tab lock no longer locks; a chosen key stays', () => {
+    const old = migrate({ ...DEFAULT_BINDINGS, lockOn: 'Tab' }, 7);
+    expect(old.lockOn).toBe('');
+    expect(new BindingMap(old).action('Tab')).toBeUndefined();
+    const mine = migrate({ ...DEFAULT_BINDINGS, lockOn: 'KeyJ' }, 7);
+    expect(new BindingMap(mine).action('KeyJ')).toBe('lockOn');
   });
 
   it('says where the attack went once', () => {

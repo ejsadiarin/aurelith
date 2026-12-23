@@ -34,6 +34,8 @@ const BLADE_EVADES: readonly Evade[] = [
 ];
 
 export const VERBS = {
+  /** #103: the attack key held this long with no lock shows the reach ring (s). */
+  holdRing: 0.2,
   iframes: 0.25,
   /** A dodge started at most this long before a blow lands is perfect. */
   perfect: 0.12,
@@ -62,8 +64,10 @@ export class ActionVerbs extends AttackMove {
   protected lockTarget: Enemy | null = null;
   private readonly buffer = new AttackBuffer();
   private swings = 0;
-  /** #69: the attack key is down: attack again as soon as the weapon allows. */
+  /** #69: the attack key is down: locked, attack again as soon as the weapon allows. */
   private attackHeld = false;
+  /** #103: seconds the attack key has been down (-1: up). Walking doesn't reset it. */
+  private attackDown = -1;
   /** #69: the buffered press came from the attack key, so it is decided again when it fires. */
   private bufferedKey = false;
 
@@ -109,8 +113,10 @@ export class ActionVerbs extends AttackMove {
         this.attackVerb(false);
       } else this.strike();
     }
-    if (this.ui.hasOpenPanel()) this.attackHeld = false;
-    else if (this.attackHeld && this.basicReady()) this.attackVerb(false);
+    if (this.ui.hasOpenPanel()) this.releaseAttack();
+    else if (this.attackHeld && this.lockTarget?.alive && this.basicReady()) this.attackVerb(false);
+    // #103: with no lock a hold only shows the reach (counted after the repeat above).
+    if (this.attackDown >= 0) this.attackDown += dt;
 
     const moved = this.settings.takeMovedAttackKey();
     if (moved) this.ui.showTutorial(`Attack is on ${keyLabel(moved)}: your V stays as you set it.`, 6000);
@@ -142,7 +148,7 @@ export class ActionVerbs extends AttackMove {
     return this.enemies.all.find((enemy) => enemy.id === id && enemy.alive) ?? null;
   }
 
-  /** Lock key / Tab: lock the best target, or cycle while locked. */
+  /** A lock key, if the player bound one: lock the best target, or cycle while locked. */
   protected lockOnPressed(): void {
     if (!this.pilgrim || this.mode !== 'playing') return;
     if (!this.lockTarget) {
@@ -153,9 +159,14 @@ export class ActionVerbs extends AttackMove {
     this.cycleLock(1);
   }
 
-  /** Middle mouse: toggle. */
-  protected lockToggle(): void {
-    if (this.lockTarget) this.setLock(null);
+  /**
+   * #103: middle mouse. Another Hollow under the cursor takes the lock; the locked
+   * one or empty ground lets it go; with no lock, empty ground takes the best in view.
+   */
+  protected lockClick(enemy: Enemy | null): void {
+    if (!this.pilgrim || this.mode !== 'playing') return;
+    if (enemy && enemy !== this.lockTarget) this.setLock(enemy);
+    else if (this.lockTarget) this.setLock(null);
     else this.lockOnPressed();
   }
 
@@ -174,6 +185,9 @@ export class ActionVerbs extends AttackMove {
     if (enemy) {
       this.selectEnemy(enemy);
       this.audio.ui();
+    } else {
+      // #103: an old mark no longer turns the hero: V goes where the body faces.
+      this.markFacingOff = true;
     }
     this.lockFocus = enemy ? enemy.pos : null;
   }
@@ -372,6 +386,8 @@ export class ActionVerbs extends AttackMove {
   /** The attack key went down. */
   protected pressAttack(): void {
     this.attackHeld = true;
+    this.attackDown = 0;
+    this.ensureAimPreview();
     this.attackPress();
     this.attackVerb(true);
   }
@@ -379,6 +395,13 @@ export class ActionVerbs extends AttackMove {
   /** The attack key came up: no more repeats (a buffered tap still fires). */
   protected releaseAttack(): void {
     this.attackHeld = false;
+    this.attackDown = -1;
+  }
+
+  /** #103: the ring a held key shows with nothing locked: is anything within reach? */
+  protected override heldReach(): boolean | null {
+    if (this.attackDown < VERBS.holdRing || this.lockTarget?.alive || this.flight.active) return null;
+    return this.enemies.nearest(this.playerPos, this.basicReach()) !== null;
   }
 
   /** WASD, a jump, an evade, a skill or a new target: the attack stops. */
@@ -394,8 +417,8 @@ export class ActionVerbs extends AttackMove {
 
   /**
    * One attack from the key: at the locked target (running to it when it is out
-   * of reach), else towards the cursor without marking anything. `press` is a
-   * fresh key press: only that one is buffered.
+   * of reach), else one blow the way the hero faces (#103: no turning, the cursor
+   * plays no part). `press` is a fresh key press: only that one is buffered.
    */
   private attackVerb(press: boolean): void {
     const pilgrim = this.pilgrim;
@@ -599,7 +622,7 @@ export class ActionVerbs extends AttackMove {
   protected resetVerbs(): void {
     this.setLock(null);
     this.buffer.clear();
-    this.attackHeld = false;
+    this.releaseAttack();
     this.dodgeIframes = 0;
     this.dodgeAge = Number.POSITIVE_INFINITY;
     this.witchTimer = 0;
