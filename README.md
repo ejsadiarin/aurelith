@@ -71,7 +71,8 @@ npm run preview    # serve the production build
 | Attack while flying | Dive strike onto the target |
 | `V` / `Tab` / middle mouse | Lock on (`V`/`Tab` again cycles; middle mouse unlocks). The camera frames both of you; arts and projectiles aim at the target |
 | `Shift` (or `Alt`) | Evade: 3.4 m with i-frames (magic flickers; blades take turns at a smoke dash, a roll and a vault; the bow rolls). Evade just before a blow lands for a **perfect dodge**: the world slows to 0.3× for 1.2 s and your next blow crits |
-| `4` | Parry (0.18 s window): staggers the attacker, refunds focus |
+| Guard skills | Parry (blades), Rune Mirror (staff, wand, bare hands) and Tower Guard (longsword and shield) sit on your skill keys like any other skill; see the Constellation → Loadout |
+| Right drag | Turn the camera (never attacks or guards) |
 | Click scenery | Break trees, boulders, pillars and cottages |
 | `Q` `E` `R` `F` `Z` `X` `C` | **The 7 skill slots** (`K` → Loadout, or the Training panel, chooses what each holds from the skill pool). Default: Starfall · Zoltraak (click; hold for the 82 m sniper) · Hollow Purple · Rasengan (hold to grow) · Cleave · Thunderclap (click to chain; hold for Honoikazuchi no Kami) · Frost Nova |
 | `1` `2` `3` | **The 3 buff slots** (buff pool: Aegis Ward, Dawnmend, Tidal Breathing, Black Corona). Default: Aegis Ward · Dawnmend · Tidal Breathing (enter/exit the stance) |

@@ -72,13 +72,29 @@ Shield Rush 2.4 (+1 into a wall) · Oath's Answer 1.1 to 4.2 · Sunder 3.6. Deci
 - Shield Rush carries everything up to a Bulwark; a golem, a Colossus or the Warden stops it.
 - All eight are known from the start; the Constellation gets them later.
 
+### Guard skills (#97, owner 2026-12-23)
+Right click only turns the camera. Defence is a skill like any other: it costs a place on the bar, has its own cooldown and still rewards timing.
+Every skill has a role (attack, defence, movement, support); the loadout screen shows the mix ("5 attack, 0 defence: glass cannon"). Nothing is
+forced, and everyone keeps the evade. All three are known from the start.
+
+| Skill | Who | What it does | Timed well | How it is beaten |
+| --- | --- | --- | --- | --- |
+| **Parry** (16 Focus, 4 s) | any blade | a 0.18 s window | staggers; half the Focus and 3/4 of the cooldown back | bait it: a miss leaves 0.4 s with no evade, attack or skill |
+| **Rune Mirror** (22 Focus, 7 s) | staff, wand, bare hands | a pane of carved runes for 0.5 s | a shot goes back to its archer (1.6 spell power); a blow is turned with a small stagger | wait it out |
+| **Tower Guard** (8 Focus, 6 s from lowering) | longsword and shield | hold up to 2.5 s, walking at 35 %; stops everything from the front; 7 Focus a blow, 16 a heavy one, which pushes 1.1 m | the first 0.15 s is free and staggers | get behind it, or drain the Focus: without enough the guard breaks |
+
+Aegis Ward, Stillwater and Oath's Answer are defence too. Default bars: every blade has Parry, casters Rune Mirror, the longsword also Tower
+Guard. They took an empty key where there was one; the katana gave up Moonfang Crescent's, the staff Solar Lance's, the wand and runehands
+Mirror Legion's. A bar the player had changed is left alone. Numbers in `src/combat/guards.ts`.
+
 ## 3. Elements
 Fire (Solar), Water (Tide), Frost, Storm · Light, Dark · Gravity (Void), Wind (Gale), Stone. The reactions are #77's:
 soaked + frost freezes, fire + water makes steam, storm runs through water. **Light** reveals, shields and blinds.
 **Dark** drains, hides and eats light and projectiles.
 
 ## 4. The fight: timing over spam
-1. **Fewer buttons, each one matters.** Five arts + dodge + guard + Ultimate, instead of today's seven skills and three buffs.
+1. **Fewer buttons, each one matters.** Five arts + dodge + guard + Ultimate, instead of today's seven skills and three buffs. (Since #97
+   the guard is one of the skills, not an extra button.)
 2. **Weaving.** An art used within 0.35 s of a landed basic is *woven*: it comes out faster and restores some Focus.
 3. **Strain.** A second art straight after the first, with no basic between, costs 50 % more Focus and recovers slower; a third,
    more still. Combos stay possible, dumping everything becomes a mistake.
@@ -87,7 +103,8 @@ soaked + frost freezes, fire + water makes steam, storm runs through water. **Li
    a *counter-hit*: +25 % and a longer stagger.
 6. **The triangle.** Quick hits beat startup · guard beats quick hits · guard-breaks beat guard · a dodge beats the heavy blow.
 7. **Dodge:** 0.25 s of invulnerability, two charges, 4 s each. Panic-rolling leaves you empty.
-8. **Perfect guard:** raise it within 0.15 s of the blow: no damage, attacker staggers.
+8. **Perfect guard:** raise it within 0.15 s of the blow: no damage, attacker staggers (Tower Guard, Stillwater, Oath's Answer; Parry's whole
+   window is 0.18 s).
 9. **No stun-locks.** Repeated stuns shorten (100 %, 50 %, immune). One *Break* every 45 s frees you.
 
 ### Knight against mage

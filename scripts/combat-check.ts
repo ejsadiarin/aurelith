@@ -11,14 +11,15 @@
  *  - a perfect dodge (Shift within 0.12 s of a Striker blow) starts witch time:
  *    the world runs at 0.3× while the hero runs at 1×, next blow crits; a late
  *    dodge is not perfect
- *  - a parry (right mouse button since #63; 4, R before) staggers the Striker (2 s, poise broken);
- *    #65: per class (shield / arcane / wind guard + break), no shader links, a contact sheet,
- *    and 50 parries keep the GPU resources flat
+ *  - #97 guard skills (`parry,mirror,tower`): Parry with the real key on every blade (timed, mistimed, no shader
+ *    links, resources flat over 50), right click raises nothing; Rune Mirror returns an archer's shot and turns a
+ *    blow; Tower Guard stops the front and not the back, costs Focus, walks slowly, is refused without a shield.
+ *    Sheets and clips → docs/shots/97/
  *  - #63 Tidal keys: in the stance 1 2 3 4 cast forms 8–11, the right button
- *    still parries, 5 releases; outside it 1 is the buff slot again
+ *    does nothing, 5 releases; outside it 1 is the buff slot again
  *  - a Bulwark's poise break staggers it (visible, 1.3× damage taken)
  *  - attacking in flight dives onto the target
- *  - Lock on / Evade / Parry rows in Settings → Controls
+ *  - Lock on / Evade rows in Settings → Controls, no Parry; a custom parry key is explained once
  *  Shots + clips → docs/shots/15/
  *
  *   npm run combat:check     # previews dist/ (run `npm run build` first)
@@ -38,9 +39,16 @@ interface Verbs {
   critArmed: boolean;
   dives: number;
 }
+interface Guards {
+  up: { id: string; since: number; missed: boolean } | null;
+  tally: { parried: number; missed: number; turned: number; returned: number; blocked: number; perfect: number; broken: number; through: number };
+  returning: number;
+  open: boolean;
+}
 interface Foe { airHeight: number; broken: number; stagger: number; poise: number; maxPoise: number; alive: boolean; windup: number; guardBroken: number }
 
 const OUT = 'docs/shots/15';
+const GUARD_OUT = 'docs/shots/97';
 const SHOTS = process.env.COMBAT_SHOTS !== '0';
 const ONLY = process.env.COMBAT_ONLY?.split(',');
 let failed = false;
@@ -389,26 +397,52 @@ async function main(): Promise<void> {
       const statsBefore = await debug<{ log: Array<{ crit?: boolean }> }>(page, '__a.training.stats()');
       void statsBefore;
     }
+    /* ---- #97 guard skills ------------------------------------------------- */
+    const KEYS = ['q', 'e', 'r', 'f', 'z', 'x', 'c', '1', '2', '3'];
+    const keyOf = async (art: string): Promise<string> => KEYS[(await debug<Array<string | null>>(page, '__a.loadout.get()')).indexOf(art)] ?? '';
+    const guards = (): Promise<Guards> => debug<Guards>(page, '__a.guards.state()');
+    const vitals = (): Promise<{ hp: number; focus: number }> => debug(page, '__a.state().player');
+    const cooldown = (art: string): Promise<number> => debug<number>(page, `__a.state().cooldowns.${art}`);
+    const links = (): Promise<number> => debug<number>(page, 'window.__links ?? 0');
+    const tile = async (): Promise<Buffer> =>
+      sharp(await page.screenshot({ type: 'png', clip: { x: 200, y: 75, width: 880, height: 660 } })).resize(320, 240).png().toBuffer();
+    const row = async (name: string, beats: Buffer[]): Promise<Buffer> => {
+      const label = Buffer.from(`<svg width="110" height="240"><rect width="110" height="240" fill="#14121a"/><text x="55" y="126" font-family="serif" font-size="15" fill="#e6c17c" text-anchor="middle">${name}</text></svg>`);
+      return sharp({ create: { width: 110 + 4 * 320, height: 240, channels: 3, background: '#14121a' } })
+        .composite([{ input: label, left: 0, top: 0 }, ...beats.slice(0, 4).map((b, i) => ({ input: b, left: 110 + i * 320, top: 0 }))])
+        .png()
+        .toBuffer();
+    };
+    const sheet = async (rows: Buffer[], name: string): Promise<void> => {
+      if (!SHOTS) return;
+      await sharp({ create: { width: 110 + 4 * 320, height: 240 * rows.length, channels: 3, background: '#14121a' } })
+        .composite(rows.map((input, i) => ({ input, left: 0, top: i * 240 })))
+        .jpeg({ quality: 76, mozjpeg: true })
+        .toFile(`${GUARD_OUT}/${name}.jpg`);
+    };
+    const sideCamera = (P: V): Promise<unknown> => debug(page, `__a.camera({ x: ${P.x + 4}, y: ${P.y + 2.4}, z: ${P.z + 2.6} }, { x: ${P.x}, y: ${P.y + 1.1}, z: ${P.z - 1.6} })`);
+    /** A fresh yard with the real Focus and cooldowns; `godMode` off when health matters. */
+    const yard = async (classId: string, family: string | null, godMode: boolean): Promise<V> => {
+      await enter(classId, { cooldowns: true, frozen: false });
+      if (family) await arm(family);
+      await debug(page, `(__a.training.toggle('infiniteFocus', false), __a.training.toggle('godMode', ${godMode}), __a.loadout.reset(), __a.verbs.unlock())`);
+      await step(30, false);
+      await page.mouse.move(640, 250);
+      return hero();
+    };
+    const BLADES_ALL = ['katana', 'longsword', 'twinblades', 'greataxe', 'spear'];
+
     if (want('parry')) {
-      // #65: every class parries the Striker with the right button, each with its own guard
-      // and break; one contact sheet row per class (raise · guard · break · after).
-      mkdirSync('docs/shots/65', { recursive: true });
-      const STYLE: Record<string, string> = { warrior: 'shield', mage: 'arcane', ranger: 'wind' };
+      mkdirSync(GUARD_OUT, { recursive: true });
       const rows: Buffer[] = [];
-      const tile = async (): Promise<Buffer> =>
-        sharp(await page.screenshot({ type: 'png', clip: { x: 200, y: 75, width: 880, height: 660 } })).resize(320, 240).png().toBuffer();
-      for (const cls of ['warrior', 'mage', 'ranger']) {
-        const P = await enter(cls, { cooldowns: true, frozen: false });
+      for (const family of BLADES_ALL) {
+        const P = await yard('warrior', family, true);
         const id = await striker(P);
-        await debug(page, `__a.camera({ x: ${P.x + 3.6}, y: ${P.y + 2.6}, z: ${P.z + 4.2} }, { x: ${P.x}, y: ${P.y + 1.1}, z: ${P.z - 2} })`);
-        // Early in the 0.18 s window, so the guard shows before the blow lands.
-        await untilWindup(id, 0.15);
-        const links0 = await debug<number>(page, 'window.__links ?? 0');
-        const parries0 = (await verbs()).parry.parries;
-        const start = await hero();
-        await page.mouse.move(640, 300);
-        await page.mouse.down({ button: 'right' });
-        await page.mouse.up({ button: 'right' });
+        const key = await keyOf('parry');
+        await sideCamera(P);
+        await untilWindup(id, 0.12);
+        const before = { links: await links(), v: await verbs(), p: await vitals() };
+        await page.keyboard.press(key);
         const beats: Buffer[] = [];
         const frames: Buffer[] = [];
         await step(2);
@@ -416,57 +450,251 @@ async function main(): Promise<void> {
         await step(4);
         beats.push(await tile());
         let parried = -1;
+        let after: { cd: number; focus: number } | null = null;
         for (let f = 0; f < 30; f++) {
           await step(1);
           if (f % 2 === 0) frames.push(await frame());
-          if (parried < 0 && (await verbs()).parry.parries > parries0) parried = f;
-          // After the shared ink impact frame, so the class break shows.
+          if (parried < 0 && (await verbs()).parry.parries > before.v.parry.parries) {
+            parried = f;
+            after = { cd: await cooldown('parry'), focus: (await vitals()).focus };
+          }
           if (parried >= 0 && f === parried + 6) beats.push(await tile());
         }
         await step(10);
         beats.push(await tile());
-        const links = (await debug<number>(page, 'window.__links ?? 0')) - links0;
-        const v = await verbs();
         const fo = await foe(id);
-        const end = await hero();
         await debug(page, '__a.clearCamera()');
-        if (cls === 'warrior') {
-          await shot('parry');
-          await saveClip(frames, 'parry', 80);
-        }
-        await saveClip(frames, `../65/parry-${cls}`, 80);
-        const moved = Math.hypot(end.x - start.x, end.z - start.z);
-        const label = Buffer.from(`<svg width="110" height="240"><rect width="110" height="240" fill="#14121a"/><text x="55" y="126" font-family="serif" font-size="16" fill="#e6c17c" text-anchor="middle">${cls}</text></svg>`);
-        rows.push(await sharp({ create: { width: 110 + 4 * 320, height: 240, channels: 3, background: '#14121a' } })
-          .composite([{ input: label, left: 0, top: 0 }, ...beats.slice(0, 4).map((b, i) => ({ input: b, left: 110 + i * 320, top: 0 }))])
-          .png()
-          .toBuffer());
-        const good = v.parry.parries === parries0 + 1 && fo.broken > 1.4 && fo.stagger > 1.4 && fo.windup <= 0 && v.parry.style === STYLE[cls] && links === 0;
-        if (good) ok(`${cls} parry (right button): ${v.parry.style} guard + break, the Striker staggers ${fo.stagger.toFixed(2)} s, body moved ${moved.toFixed(2)} m, ${links} shader links`);
-        else fail(`${cls} parry: parries ${v.parry.parries - parries0}, style ${v.parry.style}, broken ${fo.broken.toFixed(2)}, stagger ${fo.stagger.toFixed(2)}, windup ${fo.windup.toFixed(2)}, links ${links}`);
+        await saveClip(frames, `../97/parry-${family}`, 80);
+        rows.push(await row(family, beats));
+        const spent = before.p.focus - (after?.focus ?? 0);
+        const linked = (await links()) - before.links;
+        const good = after !== null && fo.broken > 1.4 && fo.windup <= 0 && after.cd < 1.2 && after.cd > 0 && spent > 6 && spent < 10 && linked === 0;
+        if (good) ok(`${family} parry (key ${key}): the Striker breaks and staggers ${fo.stagger.toFixed(2)} s; ${spent.toFixed(1)} Focus spent net of the half given back, ${after!.cd.toFixed(2)} s of 4 s cooldown left, ${linked} shader links`);
+        else fail(`${family} parry: parried ${parried >= 0}, broken ${fo.broken.toFixed(2)}, stagger ${fo.stagger.toFixed(2)}, cooldown ${after?.cd}, spent ${spent.toFixed(1)}, links ${linked}`);
       }
-      await sharp({ create: { width: 110 + 4 * 320, height: 240 * rows.length, channels: 3, background: '#14121a' } })
-        .composite(rows.map((input, i) => ({ input, left: 0, top: i * 240 })))
-        .jpeg({ quality: 76, mozjpeg: true })
-        .toFile('docs/shots/65/parry-sheet.jpg');
-      ok('parry contact sheet: warrior · mage · ranger × raise · guard · break · after → docs/shots/65/parry-sheet.jpg');
+      await sheet(rows, 'parry-sheet');
 
-      // 50 parries (whiffs and guards) leave the GPU resources flat: pooled VFX only.
+      // Mistimed: open for 0.4 s, no evade, no attack; the full cost and cooldown.
+      const P = await yard('warrior', 'katana', true);
+      const key = await keyOf('parry');
+      const p0 = await vitals();
+      await page.keyboard.press(key);
+      await step(1, false);
+      const spent = p0.focus - (await vitals()).focus;
+      await step(19, false);
+      const open = await guards();
+      const dodges0 = (await verbs()).dodge.dodges;
+      await page.keyboard.press('Shift');
+      await page.keyboard.press(await keyOf('flashcut'));
+      await step(2, false);
+      const blocked = (await verbs()).dodge.dodges === dodges0 && (await cooldown('flashcut')) === 0;
+      await shot('../97/parry-open');
+      await step(30, false);
+      await page.keyboard.press('Shift');
+      await step(2, false);
+      const freed = (await verbs()).dodge.dodges === dodges0 + 1;
+      const cd = await cooldown('parry');
+      if (open.open && blocked && freed && cd > 1.8 && spent > 12) ok(`a parry that meets nothing leaves the hero open (no evade, no skill), free again after 0.4 s; ${cd.toFixed(1)} s cooldown left`);
+      else fail(`mistimed parry: open ${open.open}, blocked ${blocked}, freed ${freed}, cooldown ${cd.toFixed(2)}, spent ${spent.toFixed(1)}`);
+
+      // Right click in a fight: the camera's, nothing else.
+      const Q = await yard('warrior', 'longsword', true);
+      const id = await striker(Q);
+      await untilWindup(id, 0.1);
+      const before = await verbs();
+      await page.mouse.move(640, 300);
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.move(760, 300);
+      await step(2);
+      await page.mouse.up({ button: 'right' });
+      const up = (await guards()).up;
+      await step(30, false);
+      const after = await verbs();
+      if (up === null && after.parry.parries === before.parry.parries && (await cooldown('parry')) === 0 && (await foe(id)).broken <= 0) ok(`right click against a winding Striker raises no guard and spends nothing`);
+      else fail(`right click: guard ${JSON.stringify(up)}, parries ${after.parry.parries - before.parry.parries}`);
+
+      // 50 parries leave the GPU resources flat.
+      await enter('warrior', { cooldowns: false, frozen: true });
+      await arm('katana');
       const res = (): Promise<{ geometries: number; textures: number; programs: number; materials: number }> => debug(page, '__a.vfx.stats()');
-      // Settle first (no dummies, the follow camera back), so only the parries can add anything.
-      await debug(page, '__a.training.clear()');
+      await debug(page, '(__a.training.clear(), __a.loadout.reset())');
       await step(240, false);
       await step(4);
-      const before = await res();
+      const r0 = await res();
       for (let i = 0; i < 50; i++) {
         await debug(page, '__a.verbs.parry()');
-        await step(30, false);
+        await step(40, false);
       }
       await step(4);
-      const after = await res();
-      const flat = after.geometries <= before.geometries && after.textures <= before.textures && after.programs <= before.programs && after.materials <= before.materials;
-      if (flat) ok(`50 parries: geometries ${before.geometries} → ${after.geometries}, textures ${before.textures} → ${after.textures}, programs ${before.programs} → ${after.programs}, materials ${before.materials} → ${after.materials}`);
-      else fail(`50 parries grew resources: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+      const r1 = await res();
+      const flat = r1.geometries <= r0.geometries && r1.textures <= r0.textures && r1.programs <= r0.programs && r1.materials <= r0.materials;
+      if (flat) ok(`50 parries: geometries ${r0.geometries} → ${r1.geometries}, textures ${r0.textures} → ${r1.textures}, programs ${r0.programs} → ${r1.programs}, materials ${r0.materials} → ${r1.materials}`);
+      else fail(`50 parries grew resources: ${JSON.stringify(r0)} → ${JSON.stringify(r1)}`);
+    }
+
+    if (want('mirror')) {
+      mkdirSync(GUARD_OUT, { recursive: true });
+      const rows: Buffer[] = [];
+      /** An archer 11 m ahead; wait for its arrow to leave. */
+      const loosed = async (): Promise<boolean> => {
+        for (let i = 0; i < 900; i++) {
+          if ((await debug<{ arrows: number }>(page, '__a.hollow.fx()')).arrows > 0) return true;
+          await step(1, false);
+        }
+        return false;
+      };
+      for (const family of ['staff', 'wand', 'runehands']) {
+        const P = await yard('mage', family, false);
+        const archer = await debug<number>(page, `__a.spawnEnemy('archer', ${P.x}, ${P.z - 11})`);
+        const archerHp = async (): Promise<number> => (await debug<Array<{ id: number; hp: number }>>(page, '__a.hollow.list()')).find((e) => e.id === archer)?.hp ?? 0;
+        const key = await keyOf('mirror');
+        await sideCamera(P);
+        const shotAt = await loosed();
+        const hp0 = await archerHp();
+        const p0 = await vitals();
+        const links0 = await links();
+        const t0 = (await guards()).tally;
+        await page.keyboard.press(key);
+        const beats: Buffer[] = [];
+        const frames: Buffer[] = [];
+        for (let f = 0; f < 48; f++) {
+          await step(1);
+          if (f === 4 || f === 17 || f === 26 || f === 40) beats.push(await tile());
+          if (f % 2 === 0) frames.push(await frame());
+        }
+        await step(30, false);
+        const t1 = (await guards()).tally;
+        const hp1 = await archerHp();
+        const hurt = p0.hp - (await vitals()).hp;
+        const linked = (await links()) - links0;
+        await debug(page, '__a.clearCamera()');
+        await saveClip(frames, `../97/mirror-${family}`, 80);
+        rows.push(await row(family, beats));
+        if (shotAt && t1.returned === t0.returned + 1 && hp1 < hp0 && hurt <= 0 && linked === 0) ok(`${family} Rune Mirror (key ${key}): the archer's shot goes back and takes ${(hp0 - hp1).toFixed(0)} from it, the hero takes nothing, ${linked} shader links`);
+        else fail(`${family} mirror: arrow ${shotAt}, returned ${t1.returned - t0.returned}, archer ${hp0} → ${hp1}, hero lost ${hurt}, links ${linked}`);
+      }
+      await sheet(rows, 'mirror-sheet');
+      // A blow is turned with a small stagger.
+      const P = await yard('mage', 'staff', false);
+      const id = await striker(P);
+      const key = await keyOf('mirror');
+      await untilWindup(id, 0.2);
+      const hp0 = (await vitals()).hp;
+      await page.keyboard.press(key);
+      let stagger = 0;
+      for (let f = 0; f < 40; f++) {
+        await step(1, false);
+        stagger = Math.max(stagger, (await foe(id)).stagger);
+      }
+      const hurt = hp0 - (await vitals()).hp;
+      if (hurt <= 0 && (await guards()).tally.turned === 1 && stagger > 0.2) ok(`Rune Mirror turns the Striker's blow aside (stagger ${stagger.toFixed(2)} s, no damage)`);
+      else fail(`mirror melee: hero lost ${hurt}, turned ${(await guards()).tally.turned}, stagger ${stagger.toFixed(2)}`);
+    }
+
+    if (want('tower')) {
+      mkdirSync(GUARD_OUT, { recursive: true });
+      const P = await yard('warrior', 'longsword', false);
+      const key = await keyOf('tower');
+      const id = await striker(P);
+      await sideCamera(P);
+      // Held well before the blow, so it is a plain block.
+      await untilWindup(id, 0.5);
+      const hp0 = (await vitals()).hp;
+      const links0 = await links();
+      await page.keyboard.down(key);
+      await step(4);
+      const raised = await tile();
+      await step(10);
+      const held = await tile();
+      // What the blow itself costs (Focus comes back by itself between blows).
+      let f0 = (await vitals()).focus;
+      let lost = 0;
+      let blowTile: Buffer | null = null;
+      const frames: Buffer[] = [];
+      for (let f = 0; f < 45; f++) {
+        await step(1);
+        if (f % 2 === 0) frames.push(await frame());
+        const now = (await vitals()).focus;
+        if (!blowTile && (await guards()).tally.blocked > 0) {
+          lost = f0 - now;
+          await step(3);
+          blowTile = await tile();
+        }
+        f0 = now;
+      }
+      const t = (await guards()).tally;
+      const linkedFront = (await links()) - links0;
+      const front = hp0 - (await vitals()).hp;
+      // From behind: straight through.
+      await debug(page, `__a.blades.strikeHero(12, ${P.x}, ${P.z + 3})`);
+      await step(3);
+      const behind = hp0 - (await vitals()).hp;
+      const behindTile = await tile();
+      await step(180, false);
+      const over = (await guards()).up;
+      await page.keyboard.up(key);
+      await debug(page, '__a.clearCamera()');
+      await saveClip(frames, '../97/tower', 80);
+      await sheet([await row('tower', [raised, held, blowTile ?? held, behindTile])], 'tower-sheet');
+      if (t.blocked >= 1 && front <= 0 && lost >= 6 && lost <= 8 && behind > 0 && over === null && (await cooldown('tower')) > 3 && linkedFront === 0) ok(`Tower Guard (hold ${key}): the Striker's blow is stopped for ${lost.toFixed(0)} Focus, a blow from behind takes ${behind.toFixed(0)} health, it comes down by itself after 2.5 s and then cools, ${linkedFront} shader links`);
+      else fail(`tower: blocked ${t.blocked}, front lost ${front}, focus ${lost}, behind ${behind}, still up ${JSON.stringify(over)}, links ${linkedFront}`);
+
+      // Met as it goes up: free, and the Striker staggers.
+      await yard('warrior', 'longsword', false);
+      const s2 = await striker(await hero());
+      await untilWindup(s2, 0.1);
+      const f1 = (await vitals()).focus;
+      await page.keyboard.down(key);
+      await step(20, false);
+      const perfect = (await guards()).tally.perfect;
+      const fo = await foe(s2);
+      const paid = f1 - (await vitals()).focus;
+      await page.keyboard.up(key);
+      await step(10, false);
+      if (perfect >= 1 && fo.broken > 1 && paid <= 8.5 && (await guards()).up === null) ok(`a blow met in the first 0.15 s staggers the Striker and costs no more than raising it (${paid.toFixed(0)} Focus); letting go lowers the shield`);
+      else fail(`perfect tower: perfect ${perfect}, broken ${fo.broken.toFixed(2)}, paid ${paid.toFixed(1)}`);
+
+      // Walking behind it is slow; a heavy blow drives back; an empty well breaks it.
+      await yard('warrior', 'longsword', false);
+      const walk = async (): Promise<number> => {
+        const a = await hero();
+        await page.keyboard.down('w');
+        await step(40, false);
+        await page.keyboard.up('w');
+        const b = await hero();
+        await step(20, false);
+        return Math.hypot(b.x - a.x, b.z - a.z);
+      };
+      const freely = await walk();
+      await page.keyboard.down(key);
+      await step(12, false);
+      const slowly = await walk();
+      await page.keyboard.up(key);
+      await step(420, false);
+      await page.keyboard.down(key);
+      await step(14, false);
+      const at = await hero();
+      let blows = 0;
+      for (; blows < 110 && (await guards()).up; blows++) {
+        await debug(page, `__a.blades.strikeHero(1, ${at.x}, ${at.z - 3})`);
+        await step(1, false);
+      }
+      const t2 = (await guards()).tally;
+      await page.keyboard.up(key);
+      if (slowly < freely * 0.55 && t2.broken >= 1 && blows > 3) ok(`behind the shield the hero walks ${slowly.toFixed(1)} m where ${freely.toFixed(1)} m is free; with the Focus gone (${blows} blows) the guard breaks`);
+      else fail(`tower walk/drain: ${slowly.toFixed(2)} vs ${freely.toFixed(2)} m, broken ${t2.broken}, blows ${blows}, ${JSON.stringify(t2)} ${JSON.stringify((await debug<{ player: unknown }>(page, '__a.state()')).player)}`);
+
+      // No shield: refused, nothing spent.
+      await yard('warrior', 'longsword', true);
+      await debug(page, "__a.builds.unequip('offhand')");
+      await step(20, false);
+      const f2 = (await vitals()).focus;
+      await page.keyboard.press(key);
+      await step(4);
+      const status = await page.evaluate(() => document.body.innerText);
+      await shot('../97/tower-no-shield');
+      if ((await guards()).up === null && (await vitals()).focus >= f2 && (await cooldown('tower')) === 0 && /needs a shield/i.test(status)) ok('without a shield Tower Guard is refused with "needs a shield", nothing spent');
+      else fail(`no shield: up ${JSON.stringify((await guards()).up)}, cooldown ${await cooldown('tower')}, message ${/needs a shield/i.test(status)}`);
     }
 
     /* ---- 6. Bulwark poise break --------------------------------------- */
@@ -508,7 +736,8 @@ async function main(): Promise<void> {
     /* ---- 8. Bindings in Settings -------------------------------------- */
     /* ---- #63: Tidal forms on 1–4, 5 releases, RMB parries in the stance ---- */
     if (want('tidal')) {
-      await enter('mage', { cooldowns: false, frozen: true });
+      await enter('warrior', { cooldowns: false, frozen: true });
+      await arm('katana');
       await page.mouse.move(640, 300);
       const tidalLeft = (): Promise<number> => debug<number>(page, '__a.state().tidal');
       const lastCast = (): Promise<string | null> => debug<string | null>(page, '__a.aim.state().lastCast?.id ?? null');
@@ -527,12 +756,16 @@ async function main(): Promise<void> {
         if (id !== `tidal:${7 + i}`) forms.push(`${code} → ${id}`);
       }
       const parriesBefore = (await verbs()).parry.parries;
-      const windowBefore = (await verbs()).parry.cooldown;
       await page.mouse.down({ button: 'right' });
       await page.mouse.up({ button: 'right' });
       await step(1, false);
+      const rightQuiet = (await verbs()).parry.cooldown === 0 && (await verbs()).parry.window === 0;
+      // The guard itself (hotbar, debug verb) still goes up inside the stance.
+      await debug(page, '__a.verbs.parry()');
+      await step(1, false);
       const parry = await verbs();
-      const parried = parry.parry.cooldown > windowBefore || parry.parry.window > 0;
+      const parried = rightQuiet && parry.parry.window > 0;
+      await step(50, false);
       const stillIn = await tidalLeft();
       await page.keyboard.press('Digit5');
       await step(10, false);
@@ -543,7 +776,7 @@ async function main(): Promise<void> {
       await step(20, false);
       const buff = await lastCast();
       if (inStance > 0 && forms.length === 0 && parried && stillIn > 0 && released <= 0 && buff === 'ward') {
-        ok(`Tidal stance: 1 2 3 4 cast forms 8–11, the right button parries in the stance (window ${parry.parry.window.toFixed(2)} s), 5 releases it; outside, 1 casts the buff again (parries before ${parriesBefore})`);
+        ok(`Tidal stance: 1 2 3 4 cast forms 8–11, the right button does nothing, Parry still goes up (window ${parry.parry.window.toFixed(2)} s), 5 releases it; outside, 1 casts the buff again (parries before ${parriesBefore})`);
       } else {
         fail(`tidal keys: stance ${inStance.toFixed(1)}, wrong forms [${forms.join(', ')}], parried ${parried}, still in ${stillIn.toFixed(1)}, after 5 ${released.toFixed(1)}, 1 → ${buff}`);
       }
@@ -553,13 +786,12 @@ async function main(): Promise<void> {
       await debug(page, `(__a.resume(), __a.settings.open('controls'))`);
       await page.waitForTimeout(400);
       const text = await page.evaluate(() => document.querySelector('.settings-sheet, #settings, [class*="settings"]')?.textContent ?? document.body.textContent ?? '');
-      const rows = ['Lock on', 'Evade', 'Parry'].filter((label) => text.includes(label));
-      // #63: rebinding captures a mouse button: Parry → J, then back to the right button.
-      const bound = (): Promise<string> => debug<string>(page, `__a.settings.get().controls.bindings.parry`);
-      const capture = page.locator('[data-bind="parry"]');
-      await capture.click();
-      await page.keyboard.press('KeyJ');
-      const toJ = await bound();
+      const rows = ['Lock on', 'Evade'].filter((label) => text.includes(label));
+      const gone = (await page.locator('[data-bind="parry"]').count()) === 0;
+      // #97: the right button cannot be captured.
+      const capture = page.locator('[data-bind="dodge"]');
+      const bound = (): Promise<string> => debug<string>(page, `__a.settings.get().controls.bindings.dodge`);
+      const was = await bound();
       await capture.click();
       const box = await capture.boundingBox();
       if (box) {
@@ -567,13 +799,25 @@ async function main(): Promise<void> {
         await page.mouse.down({ button: 'right' });
         await page.mouse.up({ button: 'right' });
       }
-      const toRmb = await bound();
-      const chip = (await capture.textContent())?.trim();
-      if (toJ === 'KeyJ' && toRmb === 'Mouse2' && chip === 'RMB') ok('the settings sheet binds Parry to J, then captures the right mouse button (chip "RMB")');
-      else fail(`mouse capture: J → ${toJ}, right button → ${toRmb}, chip ${chip}`);
+      const now = await bound();
+      await page.keyboard.press('Escape');
+      if (rows.length === 2 && gone && now === was) ok(`Settings → Controls lists ${rows.join(', ')} and no Parry; the right button cannot be bound (dodge stays ${was})`);
+      else fail(`settings: rows ${rows.join(',')}, parry row gone ${gone}, dodge ${was} → ${now}`);
       await debug(page, '__a.settings.close()');
-      if (rows.length === 3) ok(`Settings → Controls lists ${rows.join(', ')} (group Combat)`);
-      else fail(`settings rows: ${rows.join(',')}`);
+
+      // A parry key the player had chosen: dropped, explained once.
+      await page.evaluate(() => localStorage.setItem('aurelith.settings.v1', JSON.stringify({ version: 5, autoDetected: true, controls: { bindings: { parry: 'KeyJ' } } })));
+      const explained = async (): Promise<boolean> => {
+        await openGame(page, url, 'play=1&training=1&seed=11&debug=1&mute=1');
+        await waitForPlaying(page, { timeout: 180_000 });
+        await debug(page, `(async () => { __a.pause(); await __a.step(480, { render: false }); await __a.step(2); })()`);
+        return page.evaluate(() => /your parry key \(J\)/i.test(document.body.textContent ?? ''));
+      };
+      const first = await explained();
+      await shot('../97/parry-key-notice');
+      const second = await explained();
+      if (first && !second) ok('a saved custom parry key is dropped with one explanation (not repeated after a reload)');
+      else fail(`parry key notice: first ${first}, again ${second}`);
     }
 
     const errs = errors.filter((e) => !e.includes('favicon'));
