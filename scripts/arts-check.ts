@@ -133,6 +133,8 @@ async function main(): Promise<void> {
       ];
       const misses: string[] = [];
       for (const [family, expected] of bars) {
+        // #100: the staff's Hollow Purple digs a trench Flashcut would land in, and a blade skill needs footing: whole ground for each bar.
+        await debug(page, `(async () => { __a.training.clear(); __a.training.reset(); __a.teleport(${P.x}, ${P.z}); __a.arts.face(Math.PI); __a.training.spawn('sentinel', ${P.x}, ${P.z - 10}); })()`);
         await debug(page, `__a.builds.wield('${family}')`);
         await step(20);
         for (const [code, art] of expected) {

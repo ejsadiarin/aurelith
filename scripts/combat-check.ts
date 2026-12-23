@@ -919,13 +919,14 @@ async function main(): Promise<void> {
       await step(70);
       const up = await hero();
       await debug(page, `__a.verbs.lock(${id})`);
+      const before = (await verbs()).dives;
       await debug(page, '__a.verbs.press()');
       await step(50);
       const down = await hero();
-      const v = await verbs();
+      const dives = (await verbs()).dives - before;
       const dist = Math.hypot(down.x - P.x, down.z - (P.z - 12));
-      if (v.dives === 1 && dist < 3 && down.y < up.y - 1) ok(`attacking in flight dives onto the target (from ${(up.y - P.y).toFixed(1)} m up to ${dist.toFixed(1)} m from it)`);
-      else fail(`dive: dives ${v.dives}, distance ${dist.toFixed(1)}, y ${up.y.toFixed(1)} → ${down.y.toFixed(1)}`);
+      if (dives === 1 && dist < 3 && down.y < up.y - 1) ok(`attacking in flight dives onto the target (from ${(up.y - P.y).toFixed(1)} m up to ${dist.toFixed(1)} m from it)`);
+      else fail(`dive: dives ${dives}, distance ${dist.toFixed(1)}, y ${up.y.toFixed(1)} → ${down.y.toFixed(1)}`);
     }
 
     /* ---- 8. Bindings in Settings -------------------------------------- */

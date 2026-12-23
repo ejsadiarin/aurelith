@@ -33,6 +33,9 @@ async function main(): Promise<void> {
     const info = await debug<{ instances: number; sources: number; source: string; checksum: string; buckets: number }>(page, '__a.scatter.info()');
     ok(`scatter: ${info.instances} placements (${info.source}), ${info.sources} slice sources, ${info.buckets} instanced buckets, checksum ${info.checksum}`);
 
+    // The blade for the Cleave below, now: Hollows out there keep a fight going, and gear is locked in a fight.
+    await wield(page, 'cleave');
+
     /* ---- Regions: walk across each outer border -------------------------------- */
     const regions = [
       ['whisperwood', -150, 38, 'whisperwood'],
@@ -72,7 +75,6 @@ async function main(): Promise<void> {
     }
     await debug(page, `__a.teleport(${route[0].x - 3}, ${route[0].z - 3})`);
     await page.waitForTimeout(800);
-    await wield(page, 'cleave');
     await debug(page, `__a.cast('cleave', { path: ${JSON.stringify(route.map((t) => ({ x: t.x, z: t.z })))} })`);
     await page.waitForTimeout(3000);
     const afterCut = await debug<Near[]>(page, `__a.scatter.near(${site.x}, ${site.z}, 26)`);
