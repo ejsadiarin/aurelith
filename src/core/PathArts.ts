@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BladeSkillId } from '../combat/blades';
+import { chainOrder } from '../combat/chainOrder';
 import { FAMILIES } from '../combat/families';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import type { SpellId } from '../game/types';
@@ -100,27 +101,20 @@ export class PathArts extends StormArts {
 
   // ---- Silence ---------------------------------------------------------------------------
 
-  /** From one to the nearest next, the charged ones first. */
+  /** The locked enemy first (#127), then from one to the nearest next, the charged ones first. */
   private planSilence(): void {
     const s = FAMILIES.silence;
     this.cut = [];
     this.way = [];
     const left = this.enemies.all.filter((e) => e.alive && e.airHeight < 6 && distanceXZ(e.pos, this.playerPos) <= s.range + e.radius);
-    let at: { x: number; z: number } = this.playerPos;
-    while (left.length > 0 && this.way.length < s.steps) {
-      let best = 0;
-      let least = Infinity;
-      left.forEach((e, i) => {
-        const d = Math.hypot(e.pos.x - at.x, e.pos.z - at.z) - (e.elements.charged.t > 0 ? s.range : 0);
-        if (d < least) {
-          least = d;
-          best = i;
-        }
-      });
-      const [next] = left.splice(best, 1);
-      this.way.push(next);
-      at = next.pos;
-    }
+    const order = chainOrder(
+      left.map((e) => ({ x: e.pos.x, z: e.pos.z, charged: e.elements.charged.t > 0 })),
+      this.playerPos,
+      s.steps,
+      s.range,
+      this.lockTarget ? left.indexOf(this.lockTarget) : -1,
+    );
+    for (const i of order) this.way.push(left[i]);
     const first = this.way[0];
     if (first && this.blade) this.blade.yaw = Math.atan2(first.pos.x - this.playerPos.x, first.pos.z - this.playerPos.z);
   }
@@ -274,7 +268,7 @@ export class PathArts extends StormArts {
     if (b.phase === 'tell') {
       if (b.t < s.tell) return;
       // Through the one it was aimed at, never short of them.
-      const reach = THREE.MathUtils.clamp(distanceXZ(this.spot, p) + 1.6, s.least, s.length);
+      const reach = THREE.MathUtils.clamp(distanceXZ(this.spot, p) + s.over, s.least, s.length);
       this.rush(reach, s.dash, b.yaw);
       this.audio.cue('swallow_go', { at: p });
       this.phase('move');

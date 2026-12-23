@@ -234,13 +234,13 @@ export class VrmHeroRig implements HeroBody {
     this.footIk.ground = sampler;
   }
 
-  feet(): { l: number[]; r: number[]; clearance: number[]; ball: number[] } {
+  feet(): { l: number[]; r: number[]; clearance: number[]; ball: number[]; twist: number[] } {
     const at = (name: string): number[] => {
       const bone = this.bones.get(name);
       return bone ? bone.getWorldPosition(new THREE.Vector3()).toArray() : [0, 0, 0];
     };
     const ball = this.bones.has('ball_l') ? 'ball' : 'foot';
-    return { l: at(`${ball}_l`), r: at(`${ball}_r`), clearance: this.footIk.clearances, ball: this.footIk.ballClearances };
+    return { l: at(`${ball}_l`), r: at(`${ball}_r`), clearance: this.footIk.clearances, ball: this.footIk.ballClearances, twist: this.footIk.twists };
   }
 
   dispose(): void {

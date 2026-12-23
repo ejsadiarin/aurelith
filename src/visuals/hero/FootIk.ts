@@ -89,6 +89,16 @@ const RELEASE_HZ = 4.5;
 const KNEE_GIVE = 0.05;
 /** Most a planted foot may twist against its pose while the body turns over it. */
 const MAX_TWIST = 0.7;
+/**
+ * #125: the body turning faster than this (rad/s) takes its legs along: the feet
+ * step round under the hips, one and then the other, instead of staying planted
+ * until the turn is over.
+ */
+const TURNING = 2.2;
+const TURN_STEP = 0.1;
+const TURN_TWIST = 0.42;
+const TURN_ERROR = 0.05;
+const TURN_RELEASE_HZ = 11;
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (u: number): number => u * u * (3 - 2 * u);
@@ -105,6 +115,9 @@ export class FootIk {
   /** Unit travel direction in hero space. */
   private readonly travel = new THREE.Vector3(0, 0, 1);
   private pelvisDrop = 0;
+  private lastYaw = Number.NaN;
+  /** The body is turning: hold on for a moment after it ends, until both feet are under it. */
+  private turning = 0;
   /** Ankle height above the sole when the foot is flat (bind pose). */
   private readonly ankleRest: number;
   /** Toe-ball height above the sole plane in bind pose. */
@@ -151,8 +164,19 @@ export class FootIk {
     return this.legs.map((leg) => leg.ballClearance);
   }
 
+  /** #125: how far each foot points away from its pose, radians (the hips lead by this much). */
+  get twists(): number[] {
+    return this.legs.map((leg) => leg.offYaw.x * this.weight);
+  }
+
   update(dt: number, input: FootIkInput): void {
     const ground = this.ground;
+    this.model.getWorldQuaternion(_q);
+    _n.set(0, 0, 1).applyQuaternion(_q);
+    const facing = Math.atan2(_n.x, _n.z);
+    const rate = dt > 0 && !Number.isNaN(this.lastYaw) ? Math.abs(wrap(facing - this.lastYaw)) / dt : 0;
+    this.lastYaw = facing;
+    this.turning = rate > TURNING ? 0.12 : Math.max(0, this.turning - dt);
     const wanted = ground ? clamp(input.weight, 0, 1) : 0;
     this.planting = wanted > 0;
     // Feet meet the ground quickly on a landing and let go of it gently.
@@ -236,7 +260,8 @@ export class FootIk {
         leg.step = -1;
         // Stance lock: a planted toe-ball holds its world position until the
         // clip lifts it, so gait blends and turns can't skate it.
-        if (planted && this.weight > 0.5 && !leg.locked && Math.hypot(leg.offX.x, leg.offZ.x) < 0.09) {
+        const spun = this.turning > 0 && (Math.abs(leg.offYaw.x) > TURN_TWIST || Math.hypot(leg.offX.x, leg.offZ.x) > TURN_ERROR * 2);
+        if (planted && !spun && this.weight > 0.5 && !leg.locked && Math.hypot(leg.offX.x, leg.offZ.x) < 0.09) {
           leg.lock.set(_b.x + leg.offX.x, _b.y, _b.z + leg.offZ.x);
           leg.lockYaw = yaw + leg.offYaw.x;
           leg.locked = true;
@@ -245,7 +270,7 @@ export class FootIk {
         }
         // Hold until the foot lifts (or overreaches), so the catch-up to the
         // animated pose always happens in the air, never as a slide.
-        if (leg.locked && (!low || this.weight <= 0.5 || Math.hypot(leg.lock.x - _b.x, leg.lock.z - _b.z) > 0.34)) this.release(leg, vx, vz);
+        if (leg.locked && (!low || spun || this.weight <= 0.5 || Math.hypot(leg.lock.x - _b.x, leg.lock.z - _b.z) > 0.34)) this.release(leg, vx, vz);
         if (leg.locked) this.hold(leg, yaw);
         else this.springHome(leg, dt);
       }
@@ -310,14 +335,15 @@ export class FootIk {
       const error = Math.hypot(leg.lock.x - _b.x, leg.lock.z - _b.z);
       const turn = Math.abs(wrap(leg.lockYaw - yaw));
       const other = this.legs[leg === this.legs[0] ? 1 : 0];
-      const free = other.step < 0 || other.step > 0.75 || error > 0.24;
-      if ((error > STEP_ERROR || turn > STEP_TURN) && free) {
+      const spinning = this.turning > 0;
+      const free = other.step < 0 || other.step > (spinning ? 0.5 : 0.75) || error > 0.24;
+      if ((error > (spinning ? TURN_ERROR : STEP_ERROR) || turn > (spinning ? TURN_TWIST / 2 : STEP_TURN)) && free) {
         leg.step = 0;
         leg.from.copy(leg.lock);
         // From where the foot is seen: a hold that ran out of twist has already turned some of the way.
         leg.fromYaw = yaw + clamp(wrap(leg.lockYaw - yaw), -MAX_TWIST, MAX_TWIST);
         // A foot the clip throws forward (a lunge) goes with it; a settling one takes its time.
-        leg.stepTime = speed > 1.5 ? 0.11 : clamp(0.17 + error * 0.22, 0.17, 0.27);
+        leg.stepTime = spinning ? TURN_STEP : speed > 1.5 ? 0.11 : clamp(0.17 + error * 0.22, 0.17, 0.27);
         leg.stepLift = clamp(0.03 + error * 0.16, 0.035, 0.1);
       }
     }
@@ -359,9 +385,10 @@ export class FootIk {
   }
 
   private springHome(leg: Leg, dt: number): void {
-    stepSpring(leg.offX, 0, RELEASE_HZ, 1, dt);
-    stepSpring(leg.offZ, 0, RELEASE_HZ, 1, dt);
-    stepSpring(leg.offYaw, 0, RELEASE_HZ, 1, dt);
+    const hz = this.turning > 0 ? TURN_RELEASE_HZ : RELEASE_HZ;
+    stepSpring(leg.offX, 0, hz, 1, dt);
+    stepSpring(leg.offZ, 0, hz, 1, dt);
+    stepSpring(leg.offYaw, 0, hz, 1, dt);
   }
 
   private forget(leg: Leg): void {

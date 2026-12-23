@@ -118,7 +118,7 @@ export type AimShape =
    * Travel arrow from the hero toward the cursor, `min`–`max` long. `blastRadius`
    * (+ `blastPerCharge` × charge) draws the landing circle.
    */
-  | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number }
+  | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number; /** #127: a dash that ends this far past the cursor. */ over?: number }
   /** #115: a fan from the hero toward the cursor, `half` radians to either side. */
   | { kind: 'fan'; length: number; half: number }
   /** Ring around the hero; Frost Nova scales with the pilgrim's `novaScale`. */
@@ -254,7 +254,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   // #113.
   silence: { shape: { kind: 'self', radius: FAMILIES.silence.range }, color: 0xffe98a },
   stormpoints: { shape: { kind: 'line', length: FAMILIES.stormpoints.range, halfWidth: 0.9, fixed: true }, color: 0xbfe0ff },
-  swallow: { shape: { kind: 'arrow', min: FAMILIES.swallow.least, max: FAMILIES.swallow.length, halfWidth: 0.7 }, color: 0xdfe6ff },
+  swallow: { shape: { kind: 'arrow', min: FAMILIES.swallow.least, max: FAMILIES.swallow.length, halfWidth: 0.7, over: FAMILIES.swallow.over }, color: 0xdfe6ff },
   wake: { shape: { kind: 'arrow', min: FAMILIES.wake.least, max: FAMILIES.wake.length, halfWidth: FAMILIES.wake.halfWidth }, color: 0xc9b4ff },
   hallow: { shape: { kind: 'self', radius: FAMILIES.hallow.radius }, color: 0xffdf8a },
   verdict: { shape: { kind: 'circle', radius: FAMILIES.verdict.radius, range: FAMILIES.verdict.range }, color: 0xffdf8a },
@@ -407,7 +407,7 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
       return out;
     }
     case 'arrow': {
-      const travel = Math.min(shape.max, Math.max(shape.min, distance));
+      const travel = Math.min(shape.max, Math.max(shape.min, distance + (shape.over ?? 0)));
       out.clamped = distance > shape.max;
       out.length = travel;
       out.reach = travel;

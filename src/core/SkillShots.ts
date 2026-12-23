@@ -51,6 +51,8 @@ const _from = new THREE.Vector3();
 const _to = new THREE.Vector3();
 const _aim: PathPoint = { x: 0, y: 0, z: 0 };
 const _pt: PathPoint = { x: 0, y: 0, z: 0 };
+/** Dashes: their preview ends at the wall that stops them. */
+const DASHES: ReadonlySet<AimSpell> = new Set<AimSpell>(['step', 'flashcut', 'shieldrush', 'swallow', 'wake', 'thunderstep']);
 const _wall: WallPlan = { x: 0, z: 0, dirX: 0, dirZ: 1, width: 0 };
 
 /** A path as plain numbers for the harness. */
@@ -251,7 +253,7 @@ export class SkillShots extends HandArts {
     const preview = this.aimPreview;
     const aiming = this.aiming;
     if (!aiming) {
-      preview?.hide(dt);
+      if (!this.showNextDash(dt)) preview?.hide(dt);
       return;
     }
     const pilgrim = this.pilgrim;
@@ -288,6 +290,21 @@ export class SkillShots extends HandArts {
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
     this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[spell].color, invalid, dt, this.elapsed, lineY, path);
     this.previewLineY = lineY;
+  }
+
+  /**
+   * #127: while Swallow Chain waits for its next dash (cast on the key itself,
+   * without aiming), its line stays on the ground: where that dash would end.
+   */
+  private showNextDash(dt: number): boolean {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || pilgrim.dead || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.castMode === 'quick') return false;
+    if (this.dash || !this.quickRepeat('swallow')) return false;
+    const aim = this.resolveCurrentAim('swallow', 0);
+    const cam = this.camera.position;
+    this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
+    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES.swallow.color, false, dt, this.elapsed, Number.NaN, null);
+    return true;
   }
 
   /**
@@ -364,7 +381,7 @@ export class SkillShots extends HandArts {
     input.area = this.style.area;
     input.reach = this.style.reach;
     const aim = resolveAim(spell, input, this.aimResult);
-    if ((spell === 'step' || spell === 'flashcut' || spell === 'shieldrush') && aim.length > 0) {
+    if (DASHES.has(spell) && aim.length > 0) {
       const y = this.playerPos.y + 0.9;
       _from.set(this.playerPos.x, y, this.playerPos.z);
       _to.set(aim.pointX, y, aim.pointZ);

@@ -219,7 +219,7 @@ export const FAMILIES = {
   /** #117. A thrust every so often, each with a bullet of lightning; `spread` radians in all. */
   stormpoints: { tell: 0.22, seconds: 2.6, every: 0.1, reach: 6.6, halfWidth: 0.8, turn: 11, point: 0.14, bullet: 0.2, range: 22, speed: 78, spread: 0.1 },
   /** #122. Up to five dashes, each opened by the one before it landing. */
-  swallow: { tell: 0.06, least: 3.5, length: 8, dash: 0.12, halfWidth: 1.3, damage: 1, last: 2.1 },
+  swallow: { tell: 0.06, least: 3.5, length: 8, /** Past the one it was aimed at (m). */ over: 1.6, dash: 0.12, halfWidth: 1.3, damage: 1, last: 2.1 },
   /** What the dash leaves behind it: a cut every so often, and a last one. */
   wake: { tell: 0.26, least: 6, length: 15, dash: 0.16, halfWidth: 1.9, damage: 1.2, every: 0.17, cuts: 12, cut: 0.26, last: 1.3, perTempo: 0.04, slow: 0.55 },
   /** #121. */

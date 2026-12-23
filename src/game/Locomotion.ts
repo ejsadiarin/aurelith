@@ -25,8 +25,9 @@ export const LOCOMOTION = {
   turnInPlacePenalty: 0.55,
   /** Maximum heading turn rate per gait, rad/s. */
   turnRate: { walk: 900 * DEG, jog: 720 * DEG, sprint: 420 * DEG },
-  /** Below this speed the heading snaps to the input (turn in place). */
-  snapTurnBelow: 1.1,
+  /** #125: turning on the spot (below `spotTurnBelow`), rad/s: quick, but a turn the legs can follow. */
+  spotTurnBelow: 1.1,
+  spotTurnRate: 1080 * DEG,
   /** Shift must be held this long (after the tap-dash) to sprint. */
   sprintHoldDelay: 0.25,
   pivot: {
@@ -223,11 +224,10 @@ export class LocomotionModel {
         this.pivoting = true;
         this.pivotHeading = desired;
         speed = approach(speed, 0, L.pivot.decel * dt);
-      } else if (speed < L.snapTurnBelow) {
-        this.heading = desired;
       } else {
-        const rate =
-          speed > L.jogSpeed * input.speedScale * 1.05
+        const rate = speed < L.spotTurnBelow
+          ? L.spotTurnRate
+          : speed > L.jogSpeed * input.speedScale * 1.05
             ? L.turnRate.sprint
             : speed < (L.walkSpeed + 0.4) * input.speedScale
               ? L.turnRate.walk

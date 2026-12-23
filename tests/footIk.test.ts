@@ -71,3 +71,46 @@ describe('foot IK (#11 Part B)', () => {
     expect(Math.hypot(held.x - planted.x, held.z - planted.z)).toBeLessThan(0.01);
   });
 });
+
+describe('turning on the spot (#125)', () => {
+  /** The body eases through `angle` like the game's own turn; the feet step after it. */
+  const spin = (angle: number, idle: boolean): { worst: number; after: number } => {
+    const { model, bones } = rig();
+    const ik = new FootIk(model, bones);
+    ik.ground = () => 0;
+    const pose = [...bones.values()].map((b) => b.quaternion.clone());
+    const restore = (): void => [...bones.values()].forEach((b, i) => b.quaternion.copy(pose[i]));
+    const frame = (): void => {
+      restore();
+      model.updateMatrixWorld(true);
+      ik.update(1 / 60, { weight: 1, idle });
+    };
+    for (let i = 0; i < 30; i++) frame();
+    let yaw = 0;
+    let speed = 0;
+    let worst = 0;
+    let after = 0;
+    for (let i = 0; i < 40; i++) {
+      const drive = speed - 18 * (angle - yaw);
+      const ease = Math.exp(-18 / 60);
+      yaw = angle + (-(angle - yaw) + drive / 60) * ease;
+      speed = (speed - (18 * drive) / 60) * ease;
+      model.rotation.y = yaw;
+      frame();
+      const twist = Math.max(...ik.twists.map(Math.abs));
+      worst = Math.max(worst, twist);
+      if (i === 34) after = twist;
+    }
+    return { worst, after };
+  };
+
+  it('takes the feet along: never far behind the hips, and there when the turn ends', () => {
+    for (const angle of [Math.PI / 2, Math.PI]) {
+      for (const idle of [true, false]) {
+        const { worst, after } = spin(angle, idle);
+        expect(worst).toBeLessThan(0.8);
+        expect(after).toBeLessThan(0.25);
+      }
+    }
+  });
+});

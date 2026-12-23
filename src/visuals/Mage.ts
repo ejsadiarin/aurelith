@@ -67,6 +67,12 @@ export interface MageMotion {
    * Absent (menus, hero lab): the stance stays as it is.
    */
   engaged?: boolean;
+  /**
+   * #125: the feet may travel where the body doesn't face (a lock-on). False:
+   * the body is turning into its travel, so the stride runs forward all along
+   * instead of flashing through a backpedal. Absent: read from the velocity.
+   */
+  strafe?: boolean;
 }
 
 export type { CastKind, GraphActionId, PlayOptions, ActionId, ActionHandlers };
@@ -566,6 +572,10 @@ export class Mage {
     input.accel = motion.accel ?? this.accel;
     input.localVelocityX = this.velocity.x * cos - this.velocity.z * sin;
     input.localVelocityZ = this.velocity.x * sin + this.velocity.z * cos;
+    if (motion.strafe === false && input.grounded) {
+      input.localVelocityZ = Math.hypot(this.velocity.x, this.velocity.z);
+      input.localVelocityX = 0;
+    }
     input.elapsed = elapsed;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
     this.hurtT = Math.max(0, this.hurtT - dt);

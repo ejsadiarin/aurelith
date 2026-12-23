@@ -101,7 +101,7 @@ export interface HeroBody {
   setGround(sampler: GroundSampler | null): void;
   update(dt: number, input: RigInput): void;
   resetSprings(): void;
-  feet(): { l: number[]; r: number[]; clearance: number[]; ball: number[] };
+  feet(): { l: number[]; r: number[]; clearance: number[]; ball: number[]; twist: number[] };
   dispose(): void;
 }
 
@@ -324,14 +324,14 @@ export class HeroRig implements HeroBody {
   }
 
   /** Foot ball/ankle world positions and sole clearances (metrics, debug API). */
-  feet(): { l: number[]; r: number[]; clearance: number[]; ball: number[] } {
+  feet(): { l: number[]; r: number[]; clearance: number[]; ball: number[]; twist: number[] } {
     const pos = (name: string): number[] => {
       const bone = this.bones.get(name);
       if (!bone) return [0, 0, 0];
       const p = bone.getWorldPosition(new THREE.Vector3());
       return [p.x, p.y, p.z];
     };
-    return { l: pos('ball_l'), r: pos('ball_r'), clearance: this.footIk.clearances, ball: this.footIk.ballClearances };
+    return { l: pos('ball_l'), r: pos('ball_r'), clearance: this.footIk.clearances, ball: this.footIk.ballClearances, twist: this.footIk.twists };
   }
 
   /** Visible triangles (one hero, one class kit). */
