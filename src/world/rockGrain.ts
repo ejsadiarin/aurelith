@@ -69,7 +69,7 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     float face = smoothstep(0.44, 0.5, s.r) * 0.5 + smoothstep(0.56, 0.61, s.r) * 0.5;
     vec3 hewn = diffuseColor.rgb * mix(vec3(0.66, 0.66, 0.82), vec3(1.2, 1.16, 1.07), face);
     diffuseColor.rgb = mix(diffuseColor.rgb, hewn, ${f(hew)} * near);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.6, 0.76), smoothstep(0.42, 0.36, s.b) * ${f(hew * 0.8)} * near);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.6, 0.76), smoothstep(0.4, 0.33, s.b) * ${f(hew * 0.35)} * near);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.27, 1.18), smoothstep(0.6, 0.66, s.g) * ${f(hew * 0.6)} * near);` : ''}
   }`);
   };

@@ -48,12 +48,14 @@ export interface Prefab {
 
 /* ---------------------------------------------------------------- colours */
 
-const PLASTER = 0xeadcc0;
-const PLASTER_WARM = 0xe6c9a0;
-const TIMBER = 0x5f4532;
-const THATCH = 0xc9a256;
-const TILE = 0xa4583f;
-const TILE_DEEP = 0x8a4a38;
+const PLASTER = 0xfbeedb;
+const PLASTER_WARM = 0xf7dfc0;
+const TIMBER = 0x573530;
+const THATCH = 0xe0ae52;
+const TILE = 0xc4543c;
+const TILE_DEEP = 0xa8443a;
+const TILE_TEAL = 0x2f7f8c;
+const PETALS = [0xff8fb0, 0xfff2f4, 0xffc94f, 0xc9a8ff];
 const GLASS = 0xffcf7a;
 const HEARTH = 0xff8a4a;
 const CLOTH_RED = 0xb4553f;
@@ -103,6 +105,23 @@ export function prism(w: number, h: number, d: number): THREE.BufferGeometry {
   return g;
 }
 
+/** Panes and embers are painted brighter than white, so they shine (anime/light.ts). */
+const lit = (c: THREE.Color): void => void c.multiplyScalar(2.3);
+
+/** A roof slab in overlapping rows: closed, `run` long down the slope (+x is the eave), `d` deep. */
+function shingles(run: number, thick: number, d: number, rows: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const lip = thick * 0.55;
+  shape.moveTo(-run / 2, -thick / 2);
+  shape.lineTo(-run / 2, thick / 2);
+  for (let i = 0; i < rows; i++) {
+    const x = -run / 2 + (run * (i + 1)) / rows;
+    shape.lineTo(x, thick / 2 + lip);
+    shape.lineTo(x, i < rows - 1 ? thick / 2 : -thick / 2);
+  }
+  return new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, steps: Math.max(2, Math.round(d / 0.7)) }).translate(0, 0, -d / 2);
+}
+
 const box = (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d);
 const cyl = (r0: number, r1: number, h: number, n = 8): THREE.BufferGeometry => new THREE.CylinderGeometry(r0, r1, h, n, 1);
 
@@ -137,7 +156,24 @@ function wall(
     if (top < h - 0.05) put(c, y0 + (top + h) / 2, w, h - top, color);
     if (sill > 0.05 && glass) {
       // A warm window pane, set back in the opening.
-      b.add(box(w * 0.92, (top - sill) * 0.92, t * 0.3), GLASS, { matrix: m.clone().multiply(trs(c, y0 + (sill + top) / 2, 0)), variation: 0.03, solid: false });
+      const mid = y0 + (sill + top) / 2;
+      const high = top - sill;
+      const at = (dx: number, dy: number, dz: number): THREE.Matrix4 => m.clone().multiply(trs(c + dx, mid + dy, dz));
+      b.add(box(w * 0.96, high * 0.96, t * 0.3), GLASS, { matrix: at(0, 0, 0), variation: 0.03, solid: false, painter: lit });
+      // Frame, cross, sill and a box of flowers on the outside.
+      const out = t / 2;
+      for (const side of [-1, 1]) b.add(box(0.1, high + 0.16, 0.12), TIMBER, { matrix: at((side * w) / 2, 0, out), variation: 0.05, solid: false });
+      b.add(box(w + 0.26, 0.12, 0.18), TIMBER, { matrix: at(0, high / 2 + 0.04, out), variation: 0.05, solid: false });
+      b.add(box(0.06, high, 0.08), TIMBER, { matrix: at(0, 0, t * 0.2), variation: 0.04, solid: false });
+      b.add(box(w, 0.06, 0.08), TIMBER, { matrix: at(0, high * 0.08, t * 0.2), variation: 0.04, solid: false });
+      b.add(box(w + 0.2, 0.2, 0.3), PAL.barkLight, { matrix: at(0, -high / 2 - 0.12, out + 0.12), variation: 0.06, solid: false });
+      const seed = Math.round((c + mid) * 37 + len * 11);
+      for (let i = 0; i < 6; i++) {
+        const h = hash3(i, seed, 2.3, 7);
+        b.add(new THREE.IcosahedronGeometry(0.1 + h * 0.05, 0), i % 3 === 0 ? 0x5fa83c : PETALS[(i + seed) & 3], { matrix: at((i / 5 - 0.5) * w * 0.95, -high / 2 + 0.03 + h * 0.06, out + 0.12 + (h - 0.5) * 0.12), variation: 0.1, solid: false });
+      }
+      const p = new THREE.Vector3(c, mid, t / 2 + 0.9).applyMatrix4(m);
+      b.mark('window', p.x, p.y, p.z);
     }
     x = c + w / 2;
   }
@@ -163,8 +199,8 @@ function pitchedRoof(
   const thick = (thatch ? 0.32 : 0.18) * s;
   const paint = thatch ? thatchPaint : undefined;
   for (const side of [-1, 1]) {
-    b.add(box(slope, thick, d + over * 2), color, {
-      matrix: trs((side * half) / 2, y + rise / 2 + thick * 0.4, 0, 0, 0, -side * angle),
+    b.add(thatch ? box(slope, thick, d + over * 2) : shingles(slope, thick * 0.7, d + over * 2, Math.max(4, Math.round(slope / 0.5))), color, {
+      matrix: trs((side * half) / 2, y + rise / 2 + thick * 0.4, 0, side < 0 ? Math.PI : 0, 0, -angle),
       variation: thatch ? 0.12 : 0.08,
       painter: paint,
     });
@@ -179,6 +215,7 @@ function pitchedRoof(
 function chimney(b: MeshBuilder, s: number, x: number, z: number, y0: number, h: number): void {
   b.add(box(0.7 * s, h, 0.7 * s), PAL.stone, { matrix: trs(x, y0 + h / 2, z), variation: 0.1, painter: (c, n, ce, r) => { stonePaint(c, n, ce, r); sootPaint(c, n, ce); } });
   b.add(box(0.86 * s, 0.18 * s, 0.86 * s), PAL.stoneWarm, { matrix: trs(x, y0 + h + 0.09 * s, z), variation: 0.06 });
+  b.mark('chimney', x, y0 + h + 0.3 * s, z);
 }
 
 /** Table, stools, bed and a glowing hearth: what a blown-open wall reveals. */
@@ -194,7 +231,7 @@ function interior(b: MeshBuilder, s: number, w: number, d: number, y: number, rn
   b.add(box(0.94 * s, 0.14 * s, 1.5 * s), CLOTH_CREAM, { matrix: trs(-w / 2 + 0.75 * s, y + 0.47 * s, -d / 2 + 1.45 * s), variation: 0.05, solid: false });
   // Hearth on the right wall: stone surround and embers.
   b.add(box(0.5 * s, 1.1 * s, 1.3 * s), PAL.stoneWarm, { matrix: trs(w / 2 - 0.45 * s, y + 0.55 * s, -d * 0.15), variation: 0.08 });
-  b.add(box(0.2 * s, 0.32 * s, 0.7 * s), HEARTH, { matrix: trs(w / 2 - 0.72 * s, y + 0.2 * s, -d * 0.15), variation: 0.15, solid: false });
+  b.add(box(0.2 * s, 0.32 * s, 0.7 * s), HEARTH, { matrix: trs(w / 2 - 0.72 * s, y + 0.2 * s, -d * 0.15), variation: 0.15, solid: false, painter: lit });
 }
 
 /* -------------------------------------------------------------- buildings */
@@ -210,9 +247,9 @@ interface HouseSpec {
 }
 
 const COTTAGES: HouseSpec[] = [
-  { w: 5.6, d: 4.4, wallH: 2.6, stone: false, thatch: true, wallColor: PLASTER, roofColor: THATCH },
-  { w: 5.2, d: 4.6, wallH: 2.5, stone: true, thatch: false, wallColor: PAL.stoneWarm, roofColor: TILE },
-  { w: 7.6, d: 4.2, wallH: 2.4, stone: false, thatch: true, wallColor: PLASTER_WARM, roofColor: 0xd2ad62 },
+  { w: 5.6, d: 4.4, wallH: 2.6, stone: false, thatch: false, wallColor: PLASTER, roofColor: TILE },
+  { w: 5.2, d: 4.6, wallH: 2.5, stone: true, thatch: false, wallColor: 0xe6d6c0, roofColor: TILE_TEAL },
+  { w: 7.6, d: 4.2, wallH: 2.4, stone: false, thatch: true, wallColor: PLASTER_WARM, roofColor: THATCH },
 ];
 
 function house(b: MeshBuilder, s: number, spec: HouseSpec, rnd: () => number): void {
@@ -242,8 +279,23 @@ function house(b: MeshBuilder, s: number, spec: HouseSpec, rnd: () => number): v
   // The door leaf, ajar.
   b.add(box(0.95 * s, 1.95 * s, 0.1 * s), TIMBER, { matrix: trs(door[0] - 0.42 * s, y0 + 0.98 * s, d / 2 - 0.25 * s, -0.9), variation: 0.08, solid: false });
   b.add(box(w + 0.1 * s, 0.2 * s, d + 0.1 * s), TIMBER, { matrix: trs(0, y0 + h + 0.1 * s, 0), variation: 0.08 });
-  pitchedRoof(b, s, w, d, y0 + h + 0.2 * s, (spec.thatch ? 2.2 : 1.8) * s, 0.45 * s, spec.roofColor, spec.wallColor, spec.thatch);
-  chimney(b, s, w / 2 - 0.55 * s, -d * 0.15, y0 + h * 0.3, h * 0.7 + 2.6 * s);
+  pitchedRoof(b, s, w, d, y0 + h + 0.2 * s, (spec.thatch ? 2.8 : 3.1) * s, 0.55 * s, spec.roofColor, spec.wallColor, spec.thatch);
+  chimney(b, s, w / 2 - 0.55 * s, -d * 0.15, y0 + h * 0.3, h * 0.7 + 3.5 * s);
+  // A little roof over the door on two struts, and braces in the plaster.
+  b.add(box(1.7 * s, 0.1 * s, 1.0 * s), spec.roofColor, { matrix: trs(door[0], y0 + 2.3 * s, d / 2 + 0.42 * s, 0, 0.42), variation: 0.08, solid: false });
+  for (const side of [-1, 1]) b.add(box(0.09 * s, 0.09 * s, 0.95 * s), TIMBER, { matrix: trs(door[0] + side * 0.72 * s, y0 + 2.0 * s, d / 2 + 0.34 * s, 0, -0.75), variation: 0.05, solid: false });
+  if (!spec.stone) {
+    for (const [x, z, yaw] of [[0, d / 2 + 0.02, 0], [0, -d / 2 - 0.02, Math.PI], [w / 2 + 0.02, 0, Math.PI / 2], [-w / 2 - 0.02, 0, -Math.PI / 2]] as const) {
+      const half = (yaw === 0 || yaw === Math.PI ? w : d) / 2;
+      const m = trs(x, y0, z, yaw);
+      for (const side of [-1, 1]) {
+        b.add(box(0.13 * s, 1.25 * s, 0.07 * s), TIMBER, { matrix: m.clone().multiply(trs(side * (half - 0.5 * s), h - 0.62 * s, 0, 0, 0, side * 0.62)), variation: 0.05, solid: false });
+        b.add(box(0.12 * s, h, 0.06 * s), TIMBER, { matrix: m.clone().multiply(trs(side * half * 0.18 + (yaw === 0 ? door[0] + side * 0.35 * s : 0), h / 2, 0)), variation: 0.05, solid: false });
+      }
+      if (yaw !== 0) b.add(box(half * 2, 0.14 * s, 0.07 * s), TIMBER, { matrix: m.clone().multiply(trs(0, h * 0.34, 0)), variation: 0.05, solid: false });
+    }
+  }
+  b.mark('window', door[0], y0 + 1.9 * s, d / 2 + 1.0 * s);
   interior(b, s, w - t * 2, d - t * 2, 0.38 * s, rnd);
 }
 
@@ -284,9 +336,9 @@ function buildInn(s: number, _variant: number, seed: number): THREE.BufferGeomet
     b.add(box(0.28 * s, h2, 0.28 * s), TIMBER, { matrix: trs(x * (w2 / 2 - 0.12 * s), y2 + h2 / 2, 0.2 * s + z * (d2 / 2 - 0.12 * s)), variation: 0.08 });
   }
   b.add(box(w2 + 0.1, 0.2 * s, d2 + 0.1), TIMBER, { matrix: trs(0, y2 + h2 + 0.1 * s, 0.2 * s), variation: 0.08 });
-  pitchedRoof(b, s, w2, d2, y2 + h2 + 0.2 * s, 2.6 * s, 0.5 * s, TILE_DEEP, PLASTER, false);
-  chimney(b, s, -w / 2 + 0.7 * s, -d * 0.2, y0, h1 + h2 + 3.6 * s);
-  chimney(b, s, w / 2 - 0.7 * s, -d * 0.2, y0, h1 + h2 + 3.2 * s);
+  pitchedRoof(b, s, w2, d2, y2 + h2 + 0.2 * s, 3.6 * s, 0.6 * s, TILE_DEEP, PLASTER, false);
+  chimney(b, s, -w / 2 + 0.7 * s, -d * 0.2, y0, h1 + h2 + 4.4 * s);
+  chimney(b, s, w / 2 - 0.7 * s, -d * 0.2, y0, h1 + h2 + 4.0 * s);
   // Hanging sign on a bracket by the door.
   b.add(box(0.12 * s, 0.12 * s, 1.2 * s), TIMBER, { matrix: trs(1.4 * s, y0 + 2.5 * s, d / 2 + 0.6 * s), variation: 0.06, solid: false });
   b.add(box(0.9 * s, 0.6 * s, 0.08 * s), PAL.gold, { matrix: trs(1.4 * s, y0 + 2.05 * s, d / 2 + 1.05 * s, Math.PI / 2), variation: 0.1, solid: false });

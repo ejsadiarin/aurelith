@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PAL } from './palette';
 import { BROOKS, STREAM_NODES, STREAM_WIDTH, WATER_BODIES, type Terrain, pondRadiusAt } from './Terrain';
 import { MOOD_GLSL } from './anime/light';
-import { waterMaterial, waterScene } from './anime/WaterPass';
+import { OVERLAY_GLSL, overlayUniforms, waterMaterial, waterScene } from './anime/WaterPass';
 import { MeshBuilder, wornRock, trs } from './geometry';
 import { seatFoot, withSoftEdges } from './softShade';
 import { clamp, hash1, lerp, mulberry32, noise2, smoothstep, TAU } from './noise';
@@ -34,6 +34,7 @@ const fallVert = /* glsl */ `
 
 const fallFrag = /* glsl */ `
   ${MOOD_GLSL}
+  ${OVERLAY_GLSL}
   uniform float uTime;
   varying vec2 vUv;
   varying vec3 vWorld;
@@ -46,6 +47,7 @@ const fallFrag = /* glsl */ `
     return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
   }
   void main() {
+    if (overlayHidden()) discard;
     // Long falling strands, painted in two tones with hard borders.
     float fall = vUv.y * 3.4 - uTime * 2.1;
     float a = vnoise(vec2(vUv.x * 9.0 + sin(vUv.y * 5.0) * 0.3, fall * 0.55));
@@ -105,12 +107,7 @@ export class Water {
     const db = renderer.getDrawingBufferSize(new THREE.Vector2());
     this.pixelScale = Math.max(600, db.y);
 
-    this.fallUniforms = THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      {
-        uTime: { value: 0 },
-      },
-    ]);
+    this.fallUniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...overlayUniforms, uTime: { value: 0 } };
     const fallMat = new THREE.ShaderMaterial({
       uniforms: this.fallUniforms,
       vertexShader: fallVert,
@@ -132,8 +129,8 @@ export class Water {
     const falls = this.buildFalls();
     const fallMesh = new THREE.Mesh(falls, fallMat);
     fallMesh.renderOrder = 3;
-    fallMesh.frustumCulled = false;
-    this.group.add(fallMesh);
+    waterScene.add(fallMesh);
+    this.surfaces.push(fallMesh);
 
     this.group.add(this.buildCascadeRocks());
     this.group.add(this.buildMist());

@@ -1262,6 +1262,21 @@ export class Destruction {
   }
 
   /** What the scatter field needs from the valley's destruction (#20). */
+  /** Where every standing prop's marks of a kind are in the world (chimney mouths, lit windows). */
+  marks(kind: string): Array<{ x: number; y: number; z: number }> {
+    const out: Array<{ x: number; y: number; z: number }> = [];
+    const v = new THREE.Vector3();
+    for (const { mesh } of this.props) {
+      for (const [k, x, y, z] of (mesh.geometry.userData.marks as Array<[string, number, number, number]> | undefined) ?? []) {
+        if (k !== kind) continue;
+        mesh.updateMatrixWorld();
+        v.set(x, y, z).applyMatrix4(mesh.matrixWorld);
+        out.push({ x: v.x, y: v.y, z: v.z });
+      }
+    }
+    return out;
+  }
+
   scatterHost(): ScatterHost {
     return {
       physics: this.physics,

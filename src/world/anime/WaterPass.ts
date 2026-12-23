@@ -28,6 +28,26 @@ const uniforms = {
   uSteps: { value: 22 },
 };
 
+/**
+ * For whatever else belongs over the finished frame (falling water, petals,
+ * smoke: things without depth that water behind them would swallow). Give the
+ * material `overlayUniforms` and start its fragment with `if (overlayHidden())
+ * discard;`.
+ */
+export const overlayUniforms = { uDepth: uniforms.uDepth, uView: uniforms.uView };
+export const OVERLAY_GLSL = /* glsl */ `
+  uniform highp sampler2D uDepth;
+  uniform vec4 uView;
+  /** How far (m) the world lies behind this fragment. */
+  float overlayGap() {
+    float d = texture2D(uDepth, gl_FragCoord.xy * uView.xy).x;
+    float world = (uView.z * uView.w) / (uView.w - d * (uView.w - uView.z));
+    float n = gl_FragCoord.z;
+    return world - (uView.z * uView.w) / (uView.w - n * (uView.w - uView.z));
+  }
+  bool overlayHidden() { return overlayGap() < 0.0; }
+`;
+
 const VERT = /* glsl */ `
   attribute vec4 aFlow;  // direction xz, speed, ripple scale
   varying vec3 vWorld;
@@ -228,7 +248,7 @@ export class WaterPass extends Pass {
   get inView(): boolean {
     _m.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_m);
-    return waterScene.children.some((o) => o.visible && _frustum.intersectsObject(o));
+    return waterScene.children.some((o) => o.visible && (!o.frustumCulled || _frustum.intersectsObject(o)));
   }
 
   /** Mirror quality: steps traced per pixel. */

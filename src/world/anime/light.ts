@@ -129,6 +129,9 @@ const ANIME_LIGHTS = /* glsl */ `
     float aBack = pow(max(dot(-aVw, M_SUN_DIR), 0.0), 2.5);
     aCol += aBase * M_SUN * (aSun * 0.6 + 0.4) * aBack * (ANIME_THROUGH);
   #endif
+  // Paint brighter than white is a light itself: window panes, embers.
+  float aHot = max(max(aBase.r, aBase.g), aBase.b);
+  aCol = mix(aCol, aBase * 0.72, smoothstep(1.02, 1.3, aHot));
   reflectedLight.directDiffuse = aCol;
 }
 #else

@@ -143,6 +143,13 @@ export class MeshBuilder {
     return true;
   }
 
+  /** Points of note (a chimney's mouth, a lit window), kept in `userData.marks` as kind, x, y, z. */
+  mark(kind: string, x: number, y: number, z: number): void {
+    this.marks.push([kind, x, y, z]);
+  }
+
+  private readonly marks: Array<[string, number, number, number]> = [];
+
   /** Parts added so far: bracket an object's `add` calls to find its parts after `build` (#21). */
   get partCount(): number {
     return this.parts.length;
@@ -184,6 +191,7 @@ export class MeshBuilder {
     }
     merged.userData.parts = ranges;
     soften(merged, { crease: this.crease, colors });
+    if (this.marks.length > 0) merged.userData.marks = this.marks.splice(0);
     return merged;
   }
 }

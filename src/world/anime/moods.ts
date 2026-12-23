@@ -140,7 +140,7 @@ for (const r of [9, 20]) for (let i = 0; i < 8; i++) SPOTS.push([Math.cos((i * M
 
 /** vec4s in the block; see `MOOD_GLSL` for what each holds. */
 export const MOOD_SIZE = 16;
-export const LAMP_MAX = 10;
+export const LAMP_MAX = 14;
 
 /** The live numbers, shared by reference by every material (uniform `uMood`). */
 export const MOOD = new Float32Array(MOOD_SIZE * 4);

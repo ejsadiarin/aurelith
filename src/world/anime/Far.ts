@@ -54,7 +54,7 @@ export class FarRanges {
     });
     // Compass: north (−z) carries the sleeping peak behind the lake.
     const stand: Array<[THREE.BufferGeometry, number, number, number, number]> = [
-      [pieces.peak, 3, 690, 620, -34],
+      [pieces.peak, 3, 700, 980, -44],
       [pieces.alps, 62, 670, 940, -38],
       [pieces.alps, 128, 680, 900, -42],
       [pieces.alps, 196, 675, 960, -40],

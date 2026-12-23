@@ -8,6 +8,8 @@ import { EMBERWICK } from '../village/Emberwick';
 import { CloudSea, FarRanges } from './Far';
 import { MOOD_GLSL } from './light';
 import { LAMPS, MOOD, mood } from './moods';
+import { OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
+import { ChimneySmoke } from './Ambience';
 
 /**
  * The set-pieces of the anime world (#128), modelled in Blender
@@ -87,7 +89,8 @@ export class Places {
   private readonly glow: THREE.MeshBasicMaterial;
   private readonly crystal: THREE.MeshStandardMaterial;
   private readonly fallUniforms: Record<string, THREE.IUniform>;
-  private readonly isles: Array<{ object: THREE.Object3D; y: number; phase: number }> = [];
+  /** What of it is drawn over the frame (falls, smoke): shown with the valley. */
+  private readonly overlay: THREE.Object3D[] = [];
 
   constructor(gltf: GLTF, private readonly host: PlacesHost) {
     this.group.name = 'places';
@@ -98,7 +101,7 @@ export class Places {
     this.cliff = paint(0.95, { scale: 13, strength: 0.28, hew: 0.55 });
     this.glow = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), toneMapped: false });
     this.crystal = this.crystalMaterial();
-    this.fallUniforms = { uMood: { value: MOOD }, uLamp: { value: LAMPS }, uTime: host.wind.uTime };
+    this.fallUniforms = { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, uTime: host.wind.uTime };
     this.group.add(this.sea.mesh);
     this.skyIsles();
     this.glasswater();
@@ -255,7 +258,8 @@ export class Places {
       const mesh = new THREE.Mesh(g, this.fallMaterial());
       mesh.name = 'isle-fall';
       mesh.renderOrder = 3;
-      this.group.add(mesh);
+      this.overlay.push(mesh);
+      waterScene.add(mesh);
     }
   }
 
@@ -275,6 +279,7 @@ export class Places {
         }`,
       fragmentShader: /* glsl */ `
         ${MOOD_GLSL}
+        ${OVERLAY_GLSL}
         uniform float uTime;
         varying vec2 vUv;
         varying vec3 vP;
@@ -285,6 +290,7 @@ export class Places {
           return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
         }
         void main() {
+          if (overlayHidden()) discard;
           float a = vnoise(vec2(vUv.x * 9.0, vUv.y * 0.085 - uTime * 0.62));
           float b = vnoise(vec2(vUv.x * 26.0, vUv.y * 0.2 - uTime * 1.35 + 4.0));
           float s = smoothstep(0.38, 0.62, a * 0.65 + b * 0.35);
@@ -508,7 +514,15 @@ export class Places {
     }
   }
 
+  /** Chimneys of Emberwick, from its houses. */
+  smoke(chimneys: ReadonlyArray<{ x: number; y: number; z: number }>): void {
+    const smoke = new ChimneySmoke(chimneys);
+    this.overlay.push(smoke.mesh);
+    waterScene.add(smoke.mesh);
+  }
+
   update(eye: THREE.Vector3, valley: boolean): void {
+    for (const o of this.overlay) o.visible = valley;
     this.far?.update(eye);
     this.sea.update(eye, valley);
   }

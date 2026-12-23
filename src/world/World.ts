@@ -32,6 +32,7 @@ import { installAnimeLight } from './anime/light';
 import { mood } from './anime/moods';
 import { landAt } from './anime/ground';
 import { PLACE_SITES, Places } from './anime/Places';
+import { Ambience } from './anime/Ambience';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { NatureKit } from './scatter/NatureKit';
 import { BladeGrass, springStep, type Spring } from './BladeGrass';
@@ -522,9 +523,12 @@ export class World {
     this.valleyGroups.push(places.group);
     places.group.visible = this.zoneId === 'valley';
     this.scatterField?.dress(places);
+    places.smoke(this.destruction.marks('chimney'));
+    for (const w of this.destruction.marks('window')) mood.lamps.push({ x: w.x, y: w.y, z: w.z, reach: 4.6, color: new THREE.Color(0xffa648), power: 1.0 });
   }
 
   private places: Places | null = null;
+  private readonly ambience = new Ambience();
 
   /**
    * #25 Dawnbringer: dim the sun and the sky light (0 = normal, 1 = the valley's
@@ -1151,6 +1155,7 @@ export class World {
     this.sun.color.copy(mood.sun);
     this.hemi.color.copy(mood.shade);
     this.hemi.groundColor.copy(mood.shade).multiplyScalar(0.55);
+    this.ambience.update();
     this.sky.update(elapsed, focus);
     if (this.arena && this.zoneId === 'training') {
       this.arena.update(dt, elapsed, focus, this.viewCamera ?? undefined);
@@ -1189,6 +1194,7 @@ export class World {
     this.flora.setQuality(scale * this.vegetation);
     this.grass.setDensity(scale * this.vegetation);
     this.atmosphere.setQuality(scale);
+    this.ambience.setQuality(scale);
     this.destruction.setQuality(scale);
     this.arena?.setQuality(scale);
   }
