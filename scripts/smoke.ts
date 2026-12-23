@@ -46,6 +46,19 @@ const SPELLS = [
   'boulder',
   'faultline',
   'stonebreaker',
+  // #83, #101 the other blades'.
+  'undertow',
+  'icicle',
+  'skybolt',
+  'heron',
+  'windshear',
+  'emberbrand',
+  'thunderstep',
+  'crescendo',
+  'sunfall',
+  'eclipsecut',
+  'noon',
+  'winteredge',
 ] as const;
 
 async function main(): Promise<void> {

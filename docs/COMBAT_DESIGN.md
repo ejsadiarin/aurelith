@@ -62,7 +62,7 @@ Shared by all blades: Cleave, Moonfang Crescent, Black Corona, Heaven's Requiem.
 | Longsword | **Sunder** | an overhead blow that splits the ground in an 11 m line and throws stone up | slow windup |
 | Longsword | **Rallying Light** (buff) | the blade is raised: 8 s of steadier footing (small hits do not interrupt) and a small shield per hit | outlast it |
 
-Twin longswords, greataxe and spear follow with the same count, after the owner has judged these two.
+Twin longswords, greataxe and spear have theirs below, with the elemental blade skills (#101).
 
 As built (numbers in `src/combat/blades.ts`, damage in spell power): Flashcut 2.75 · Stillwater 1.6 (on a staggered target, so ×1.3) · Falling Petal 2.5 · Reed Storm 13 × 0.16 + 0.8 ·
 Shield Rush 2.4 (+1 into a wall) · Oath's Answer 1.1 to 4.2 · Sunder 3.6. Decided while building:
@@ -99,6 +99,29 @@ Raised rock is one thing for every skill: it stops steps, shots and beams, has i
 | **Stonebreaker** | longsword | a short blow; raised stone or ice in reach bursts and flies on 11 m | through fire the shards burn, ice shards chill | without stone it is only a short blow |
 
 Numbers in `src/combat/stone.ts`.
+
+### The other blades, and elements on steel (#83, #101)
+An elemental blade skill asks for its weapon, never for an attunement. Numbers in `src/combat/families.ts`, damage in spell power. All are known from the start.
+
+| Skill | Who | What it does | Interactions | How it is beaten |
+| --- | --- | --- | --- | --- |
+| **Undertow** (Tide) | spear | 0.28 s, then a stream 11 m out; the first one it reaches is soaked (1.5) and hauled onto the point (1.05) | puts out fire in steam; a frozen one slides in and shatters; the wet way is there for frost and storm | a wall stops it; sidestep the line; the heaviest only get wet |
+| **Icicle** (Frost) | spear | 0.3 s, the point driven into the ground: ice 5.6 m ahead (2.35) and a spike that stands 10 s | freezes the soaked; the spike stops shots, fire melts it, Stonebreaker makes shards of it | a narrow line and a long recovery |
+| **Skybolt** (Storm) | spear | thrown up to 24 m (1.25); it sticks, 0.55 s later lightning finds it (2.2, 3 m); it comes back | on wet ground or in a soaked one 4.8 m, and it arcs; it follows whoever it hit | step away from it; the hands are empty for up to 1.4 s |
+| **Heron Vault** | spear | over a target or a wall, up to 11 m, and back with the point (2.3) | what it leaves or lands in goes with the steel; walls are passed over | move while they are in the air |
+| **Windshear** (Gale) | twin longswords | 0.26 s, two crossed edges fly 16 m and cut twice (2 × 1.3), timber too, along both tilts | fans fire and takes it along; blows steam away | a stone wall; sidestep |
+| **Emberbrand** (Solar, buff) | longsword, twin longswords | 8 s: blows +10 % and burning, plain steel skills too | lights the ground; water puts it out in a cloud, which hides you | get them wet; outlast it |
+| **Thunderstep** (Storm) | katana, twin longswords | 0.18 s of crackle, then 8 m as lightning (2.5) | 14 m from wet ground; arcs between the soaked | raised stone grounds it: 0.45 s open |
+| **Crescendo** | twin longswords | spends tempo: 3 to 8 cuts (0.36 each) and a crossed one (1.15 to 2.15) | every cut takes up what lies underfoot; meets shots and walls | step out: a cut that finds nobody ends it, 0.45 s open |
+| **Sunfall** (Solar) | greataxe | a leap up to 10 m, once over behind the axe, down in fire (3.5, 3.4 m) | burns the ground, melts ice; over water it is all steam | the landing is marked for 0.94 s |
+| **Eclipse Edge** (Void) | greataxe, katana | a wide cut of dark (2.7; katana 2.4 and quicker) that goes on 11 m; swallows shots, +0.4 each up to 4, and 4 Focus | wipes fire, water, ice and steam; strong against stone and ice | it stops no blade; 0.46 s of tell for the axe |
+| **High Noon** (buff) | greataxe | 10 s: blows up to +50 %, rising with time, blows landed and taken; light hits do not interrupt; from 60 % the axe burns. Then 3.5 s at -25 % and slower | standing in fire feeds it, being soaked holds it down | keep away, then come in when it burns out |
+| **Winter's Edge** (Frost) | katana | 0.32 s of cold breath, one level draw, 5.2 m (2.45) | freezes the soaked solid; a pool becomes ice with spikes | dry, it only chills; short, with a long follow-through |
+
+- **The spear's point:** a blow in the last third of its reach does ×1.25, basic attacks too, with a glint.
+- **Tempo:** each swing of the twin longswords that lands adds one, up to 10, and makes the next come 1.5 % sooner. A swing at nothing, a missed skill or 4 s without a blow takes it all.
+- **Default bars** filled only empty keys: spear Undertow, Icicle, Skybolt, Heron Vault; twin longswords Windshear, Thunderstep, Crescendo, Emberbrand; greataxe Sunfall, Eclipse
+  Edge, High Noon. For the full katana and longsword bars Winter's Edge, Thunderstep, Eclipse Edge and Emberbrand are in the pool. A bar the player had changed is left alone.
 
 ## 3. Elements
 Fire (Solar), Water (Tide), Frost, Storm · Light, Dark · Gravity (Void), Wind (Gale), Stone. The reactions are #77's:
