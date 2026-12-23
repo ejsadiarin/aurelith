@@ -50,6 +50,7 @@ import { getSeed, rand, setSeed } from './rng';
 import { rollDamage as rollDamageRoll } from '../combat/damage';
 import { CombatScheduler } from '../combat/CombatScheduler';
 import { ABILITIES, isRegistryAbility, type AbilityRuntime } from '../combat/AbilityRegistry';
+import { firstAlongShot } from '../combat/freeShot';
 import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
 import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
@@ -135,46 +136,14 @@ export class CombatAbilities extends ElementalCombat {
       point: target.pos.clone(),
     });
 
-    const family = this.pilgrim.family;
     const aimed = target.pos.clone();
     aimed.y += target.model.height * 0.55;
     if (cls.basicKind === 'cleave') {
-      this.castKind = 'bolt';
-      this.castTimer = 0.34;
-      const heavy = family === 'greataxe';
-      const swung = this.performAbility('basic', () => {
-        if (!this.pilgrim) return;
-        // The swing covers the weapon's reach: the longsword's 2 m ahead, 2.8 m round.
-        const reach = cls.basicRange / 4.8;
-        if (swung.swing?.thrust) {
-          this.thrust(facing, distance, cls, rawDamage, target.pos.y + target.model.height * 0.5);
-          return;
-        }
-        this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2 * Math.min(reach, 1.2), slashRolls(swung));
-        this.audio.impact(heavy);
-        const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
-        const center = this.playerPos.clone().addScaledVector(forward, 2.0 * reach);
-        center.y = this.world.heightAt(center.x, center.z) + 0.35;
-        this.strikeQueue.push({
-          source: 'basic',
-          timer: 0.02,
-          kind: 'area',
-          center,
-          radius: 2.8 * reach,
-          baseDamage: rawDamage,
-          color: cls.basicColor,
-          heavy: false,
-          weight: heavy ? 'heavy' : 'light',
-          // The spear's long sweep lands past the spared footing: it would dig a pit under the enemy.
-          craterRadius: family === 'spear' ? 0 : undefined,
-          // #66: swung again and again from one spot, it must not dig the hero's footing away.
-          spareCaster: true,
-        });
-      }, aimed);
-      this.lastSwing = attackName(swung);
+      this.swingBlade(cls, rawDamage, facing, distance, target.pos.y + target.model.height * 0.5, aimed);
       return true;
     }
 
+    const family = this.pilgrim.family;
     this.castKind = 'bolt';
     this.castTimer = 0.4;
     const spec = this.performAbility('basic', () => {
@@ -205,6 +174,123 @@ export class CombatAbilities extends ElementalCombat {
     }, aimed);
     this.lastSwing = attackName(spec);
     return true;
+  }
+
+  /** The melee basic: the swing (or the spear's thrust) strikes what is there along `facing`. */
+  private swingBlade(cls: HeroClassDefinition, rawDamage: number, facing: number, distance: number, height: number, aimed: THREE.Vector3): void {
+    const family = this.pilgrim!.family;
+    this.castKind = 'bolt';
+    this.castTimer = 0.34;
+    const heavy = family === 'greataxe';
+    const swung = this.performAbility('basic', () => {
+      if (!this.pilgrim) return;
+      // The swing covers the weapon's reach: the longsword's 2 m ahead, 2.8 m round.
+      const reach = cls.basicRange / 4.8;
+      if (swung.swing?.thrust) {
+        this.thrust(facing, distance, cls, rawDamage, height);
+        return;
+      }
+      this.vfx.meleeSlash(this.playerPos, facing, cls.basicColor, 4.2 * Math.min(reach, 1.2), slashRolls(swung));
+      this.audio.impact(heavy);
+      const forward = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
+      const center = this.playerPos.clone().addScaledVector(forward, 2.0 * reach);
+      center.y = this.world.heightAt(center.x, center.z) + 0.35;
+      this.strikeQueue.push({
+        source: 'basic',
+        timer: 0.02,
+        kind: 'area',
+        center,
+        radius: 2.8 * reach,
+        baseDamage: rawDamage,
+        color: cls.basicColor,
+        heavy: false,
+        weight: heavy ? 'heavy' : 'light',
+        // The spear's long sweep lands past the spared footing: it would dig a pit under the enemy.
+        craterRadius: family === 'spear' ? 0 : undefined,
+        // #66: swung again and again from one spot, it must not dig the hero's footing away.
+        spareCaster: true,
+      });
+    }, aimed);
+    this.lastSwing = attackName(swung);
+  }
+
+  /** #69: an unmarked Hollow the attack key still aims at (the Sanctum's trapped). */
+  protected freeAimSnap(): Enemy | null {
+    return null;
+  }
+
+  /** #69: look the cursor up again before using it. */
+  protected refreshPointerAim(): void {}
+
+  /**
+   * #69: a basic attack towards the cursor, enemy or not. Nothing is selected:
+   * the swing or the shot strikes whatever it really touches.
+   */
+  protected freeAttack(): boolean {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.cooldowns.bolt > 0) return false;
+    this.refreshPointerAim();
+    const cls = pilgrim.heroClass;
+    const rawDamage = pilgrim.stats.attackPower * cls.basicDamage;
+    const snap = this.freeAimSnap();
+    const at: PathPoint = { x: 0, y: 0, z: 0 };
+    const pointed = snap !== null || this.cursorPoint(at);
+    if (snap) this.shotAim(snap, at);
+    else if (!pointed) {
+      at.x = this.playerPos.x + Math.sin(this.playerFacing) * cls.basicRange;
+      at.z = this.playerPos.z + Math.cos(this.playerFacing) * cls.basicRange;
+      at.y = this.playerPos.y + 1.2;
+    }
+    const dx = at.x - this.playerPos.x;
+    const dz = at.z - this.playerPos.z;
+    if (Math.hypot(dx, dz) > 0.3) this.playerFacing = Math.atan2(dx, dz);
+    this.markFacingOff = true;
+    pilgrim.startCooldown('bolt', cls.basicCooldown);
+    this.ui.pulseSpell('bolt');
+    const aimed = new THREE.Vector3(at.x, at.y, at.z);
+    this.events.emit('cast', { id: 'basic', source: 'player', point: aimed.clone() });
+    if (cls.basicKind === 'cleave') {
+      this.swingBlade(cls, rawDamage, this.playerFacing, cls.basicRange * 0.6, this.playerPos.y + 1, aimed);
+      return true;
+    }
+    this.castKind = 'bolt';
+    this.castTimer = 0.4;
+    const family = pilgrim.family;
+    const spec = this.performAbility('basic', () => {
+      if (this.pilgrim) this.looseShot(cls, rawDamage, this.shotOrigin(spec), aimed, family === 'staff' ? 1 : 0.8);
+    }, aimed);
+    this.lastSwing = attackName(spec);
+    return true;
+  }
+
+  /** #69: a basic shot from `from` through `aim`, to the first Hollow, stone or ground on its way. */
+  private looseShot(cls: HeroClassDefinition, rawDamage: number, from: THREE.Vector3, aim: THREE.Vector3, size: number): void {
+    const dir = _rayDir.subVectors(aim, from);
+    if (dir.lengthSq() < 0.04) dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
+    dir.normalize();
+    const surface = this.world.physics.raycast(from, dir, cls.basicRange, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, _rayHit);
+    let length = surface ? surface.distance : cls.basicRange;
+    const met = firstAlongShot(this.enemies.all, from, dir, length);
+    if (met) length = met.distance;
+    const to = from.clone().addScaledVector(dir, length);
+    this.vfx.bolt(from, to, cls.basicColor, cls.basicKind === 'arrow' ? 0.68 : size);
+    this.audio.cast('bolt');
+    const rolled = met ? this.rollDamage(rawDamage, 0) : { damage: rawDamage, crit: false };
+    const flight = 0.22 + THREE.MathUtils.clamp(from.distanceTo(to) * 0.0022, 0, 0.06);
+    this.strikeQueue.push({
+      source: 'basic',
+      shot: this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt'),
+      timer: flight,
+      kind: 'single',
+      center: to,
+      radius: 0,
+      baseDamage: rolled.damage,
+      color: cls.basicColor,
+      heavy: false,
+      enemy: met?.enemy,
+      crit: rolled.crit,
+      whiff: !met && !surface,
+    });
   }
 
   /** #89: a spear's thrust strikes a narrow line whose rounded end, like the light it leaves, stops at its range. */
@@ -588,6 +674,8 @@ export class CombatAbilities extends ElementalCombat {
         }
       }
       if (strike.kind === 'single') {
+        // A shot that ran out in the open air strikes nothing.
+        if (strike.whiff) continue;
         this.vfx.impact(strike.center, strike.color, strike.scale ?? 0.52);
         let killed = false;
         if (strike.enemy?.alive) {

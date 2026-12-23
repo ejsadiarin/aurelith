@@ -431,21 +431,16 @@ export class UltimateArts extends ControlArts {
 
   /** Basic projectiles home on the nearest trapped Hollow when nothing is marked. */
   protected override tryBasicAttack(): boolean {
-    const s = this.sanctum;
-    if (s && !this.selectedEnemy?.alive) {
-      let best: Enemy | null = null;
-      let bestD = Infinity;
-      for (const e of this.enemies.all) {
-        if (!e.alive || !s.trapped.has(e.id)) continue;
-        const d = Math.hypot(e.pos.x - this.playerPos.x, e.pos.z - this.playerPos.z);
-        if (d < bestD) {
-          bestD = d;
-          best = e;
-        }
-      }
+    if (this.sanctum && !this.selectedEnemy?.alive) {
+      const best = this.nearestTrapped(this.playerPos);
       if (best) this.selectEnemy(best);
     }
     return super.tryBasicAttack();
+  }
+
+  /** #69: the attack key snaps to it too, without marking it. */
+  protected override freeAimSnap(): Enemy | null {
+    return this.nearestTrapped(this.playerPos) ?? super.freeAimSnap();
   }
 
   // ---- Heaven's Requiem ------------------------------------------------------------

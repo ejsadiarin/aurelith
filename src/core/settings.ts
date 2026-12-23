@@ -3,7 +3,7 @@
  * `localStorage 'aurelith.settings.v1'`, validated on load, migrated from the
  * pre-settings keys, and exposed as a small reactive store.
  */
-import { DEFAULT_BINDINGS, migrateMovedBindings, migrateLegacyBindings, sanitizeBindings, type ActionId } from './bindings';
+import { DEFAULT_BINDINGS, migrateAttackKey, migrateMovedBindings, migrateLegacyBindings, sanitizeBindings, type ActionId } from './bindings';
 
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 export type ShadowQuality = 'off' | 'low' | 'high' | 'ultra';
@@ -98,7 +98,7 @@ export interface AccessibilitySettings {
 
 export interface Settings {
   /** 2 (#54): cast mode `click` (key aims, left click casts) became the default. 3 (#57): QERFZXC. 4 (#63): Tidal 1–4, parry RMB. 5 (#64): flight on `. */
-  version: 5;
+  version: 6;
   /** Set once the first-launch GPU benchmark has chosen a preset. */
   autoDetected: boolean;
   graphics: GraphicsSettings;
@@ -179,7 +179,7 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
 
 export function defaultSettings(): Settings {
   return {
-    version: 5,
+    version: 6,
     autoDetected: false,
     graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, fpsCap: 0, showFps: false },
     audio: {
@@ -255,8 +255,10 @@ export function sanitizeSettings(raw: unknown): Settings {
   const version = typeof r.version === 'number' ? r.version : 1;
   // #54: v1 on the old default moves to click-cast. #57: v1–v2 bindings move to the QERFZXC layout.
   const legacyCast = version < 2 && c.castMode === 'skillshot';
+  const bindings =
+    version < 3 ? migrateLegacyBindings(c.bindings) : version < 5 ? migrateMovedBindings(c.bindings, version) : sanitizeBindings(c.bindings);
   return {
-    version: 5,
+    version: 6,
     autoDetected: bool(r.autoDetected, d.autoDetected),
     graphics: {
       preset: oneOf(g.preset, ['low', 'medium', 'high', 'ultra', 'custom'] as const, d.graphics.preset),
@@ -289,8 +291,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       muteUnfocused: bool(a.muteUnfocused, d.audio.muteUnfocused),
     },
     controls: {
-      bindings:
-        version < 3 ? migrateLegacyBindings(c.bindings) : version < 5 ? migrateMovedBindings(c.bindings, version) : sanitizeBindings(c.bindings),
+      bindings: version < 6 ? migrateAttackKey(bindings, c.bindings) : bindings,
       mouseSensitivity: num(c.mouseSensitivity, d.controls.mouseSensitivity, 0.25, 3),
       invertY: bool(c.invertY, d.controls.invertY),
       cameraDistance: num(c.cameraDistance, d.controls.cameraDistance, 5, 16),
@@ -396,6 +397,16 @@ export class SettingsStore {
     this.value = this.load();
   }
 
+  /** #69: the key the attack got because the player had V bound to something else. */
+  private movedAttackKey: string | null = null;
+
+  /** That key, once. */
+  takeMovedAttackKey(): string | null {
+    const key = this.movedAttackKey;
+    this.movedAttackKey = null;
+    return key;
+  }
+
   private load(): Settings {
     if (!this.storage) return defaultSettings();
     let raw: string | null = null;
@@ -406,7 +417,17 @@ export class SettingsStore {
     }
     if (raw) {
       try {
-        return sanitizeSettings(JSON.parse(raw));
+        const parsed: unknown = JSON.parse(raw);
+        const settings = sanitizeSettings(parsed);
+        const version = (parsed as { version?: unknown } | null)?.version;
+        if (typeof version !== 'number' || version < 6) {
+          // #69: migrate once, and say so if the attack couldn't have V.
+          this.value = settings;
+          this.persist();
+          const attack = settings.controls.bindings.attack;
+          if (attack !== 'KeyV') this.movedAttackKey = attack;
+        }
+        return settings;
       } catch {
         return defaultSettings();
       }

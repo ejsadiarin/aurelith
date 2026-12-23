@@ -1,6 +1,6 @@
 /**
  * Action-combat verbs check (#15), production preview, GPU, Training Grounds:
- *  - lock-on (V) on every dummy type with the reticle; Tab cycles and the wheel zooms;
+ *  - lock-on (Tab) on every dummy type with the reticle; Tab cycles and the wheel zooms;
  *    the camera turns to frame a target 90° off; middle mouse unlocks
  *  - #86 basic attacks: per weapon family a real click → attack-move; every
  *    non-crit swing deals the same damage; swings rotate with no immediate
@@ -120,7 +120,7 @@ async function main(): Promise<void> {
         await debug(page, '(__a.training.clear(), __a.verbs.unlock())');
         const ids = await debug<number[]>(page, `__a.training.spawn('${type}', ${P.x + 1.5}, ${P.z - 9})`);
         await step(10);
-        await page.keyboard.press('v');
+        await page.keyboard.press('Tab');
         await step(4);
         const v = await verbs();
         const reticle = await page.evaluate(() => {
@@ -131,7 +131,7 @@ async function main(): Promise<void> {
         else fail(`lock-on ${type}: lock ${v.lock} (ids ${ids.join(',')}), reticle ${reticle}`);
         if (type === 'colossus') await shot('lock-reticle');
       }
-      if (locked.length === types.length) ok(`lock-on (V) works on every dummy type: ${locked.join(', ')}; reticle shown → ${OUT}/lock-reticle.jpg`);
+      if (locked.length === types.length) ok(`lock-on (Tab) works on every dummy type: ${locked.join(', ')}; reticle shown → ${OUT}/lock-reticle.jpg`);
 
       // Tab cycles; the wheel zooms and keeps the target (#68); middle mouse unlocks.
       await debug(page, '(__a.training.clear(), __a.verbs.unlock())');

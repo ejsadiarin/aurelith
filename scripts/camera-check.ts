@@ -172,7 +172,7 @@ async function lock(page: Page): Promise<void> {
   await wheel(page, -4);
   await step(page, 90);
   const lockId = (): Promise<number | null> => debug<number | null>(page, '__a.verbs.state().lock');
-  await page.keyboard.press('v');
+  await page.keyboard.press('Tab');
   await step(page, 30);
   const first = await lockId();
   const before = await cam(page);
@@ -200,7 +200,7 @@ async function lock(page: Page): Promise<void> {
   };
   await eased(
     'lock-on',
-    () => page.keyboard.press('v'),
+    () => page.keyboard.press('Tab'),
     () => page.mouse.click(640, 360, { button: 'middle' }),
   );
   await eased('basic attack', () => debug(page, '__a.verbs.press()'));
