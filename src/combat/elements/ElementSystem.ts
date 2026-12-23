@@ -16,13 +16,13 @@ import type { SliceField } from '../../destruction/SliceField';
 import type { Physics } from '../../physics/Physics';
 import { ClashField, resolveClash, shotStrength, type BeamResult, type ClashSide, type ClashVerdict, type LaunchSpec, type Shot, type ShotKind } from './clash';
 import { CoverBodies } from './CoverBodies';
-import { bastionArc, COVER, CoverField, type Cover, type SegmentSpec } from './CoverField';
+import { bastionArc, COVER, CoverField, type Cover, type RaiseOptions, type SegmentSpec } from './CoverField';
 import { DebugSurfaceView } from './DebugSurfaceView';
 import { BOSS, createEffects, createElementState, hasStatus, HERO_TRAITS, isHeld, NORMAL, STATUS, statusSlow, stepElements, STURDY, type ElementEvent, type ElementState, type ElementTraits } from './status';
 import { StatusChips } from './StatusChips';
 import { SURFACE, SurfaceField, type PaintResult, type PaintSource } from './SurfaceField';
 import type { SurfaceView } from './surfaceView';
-import { attackOf, ECLIPSE_POWER, EDGES, ENEMY_ELEMENTS, powerOf, type EdgeElement, type ElementAttack, type EnemyAttackId } from './table';
+import { attackOf, ECLIPSE_POWER, EDGES, ENEMY_ELEMENTS, powerOf, TAKES_EDGE, type EdgeElement, type ElementAttack, type EnemyAttackId } from './table';
 import { HERO_OWNER, STATUS_IDS, type ElementId, type OwnerId, type ReactionId, type StatusId, type TeamId } from './types';
 
 export interface ElementHost {
@@ -127,6 +127,10 @@ export class ElementSystem {
       this.bodies.raise(cover);
       this.view.onCover('raise', cover);
     };
+    this.cover.onLift = (cover) => {
+      this.bodies.lift(cover);
+      this.view.onCover('raise', cover);
+    };
     this.cover.onHit = (cover) => this.view.onCover('hit', cover);
     this.cover.onBreak = (cover, segment, fromX, fromZ, power, quiet) => {
       this.bodies.break(segment, fromX, fromZ, power, quiet);
@@ -178,7 +182,7 @@ export class ElementSystem {
 
   private attack(art: string): ElementAttack | null {
     const a = attackOf(art, this.host.classId());
-    if (!a || !this.edge || a.element !== 'aether') return a;
+    if (!a || !this.edge || (a.element !== 'aether' && !TAKES_EDGE.has(art))) return a;
     return Object.assign(this.edged, a, { element: this.edge }, EDGES[this.edge]);
   }
 
@@ -454,6 +458,68 @@ export class ElementSystem {
     for (const s of specs) this.surfaces.paint('stone', s.x, s.z, s.halfWidth + 0.3, 1, this.by);
     this.unseat(cover, owner === HERO_OWNER ? this.host.spellPower() * ELEMENT_TUNING.bastionSP : 0);
     return cover;
+  }
+
+  /** #101: raise rock of another shape. `under`: also where the hero stands. Whoever is struck by it is the caller's business. */
+  raiseRock(specs: readonly SegmentSpec[], own: RaiseOptions, under = false): Cover | null {
+    const cover = this.cover.raise('stone', under ? specs : specs.filter((s) => this.roomFor(s)), HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz), own);
+    if (cover) for (let i = 0; i < cover.used; i++) this.surfaces.paint('stone', cover.segments[i].x, cover.segments[i].z, cover.segments[i].halfWidth + 0.3, 1, this.heroPaint());
+    return cover;
+  }
+
+  /** #101: a block of raised stone within `reach` of the hero comes out of its wall, whole. Null: none there. */
+  takeBlock(reach: number, out: THREE.Vector3): boolean {
+    const p = this.host.heroPos;
+    let best: Cover | null = null;
+    let at = -1;
+    let least = reach;
+    for (const c of this.cover.covers) {
+      if (!c.active || c.kind !== 'stone') continue;
+      for (let i = 0; i < c.used; i++) {
+        const s = c.segments[i];
+        const d = Math.hypot(s.x - p.x, s.z - p.z) - s.halfWidth * 0.5;
+        // Not the one under the hero's own feet.
+        if (!s.standing || d >= least || p.y > s.y + s.height - 0.4) continue;
+        least = d;
+        best = c;
+        at = i;
+      }
+    }
+    if (!best) return false;
+    const s = best.segments[at];
+    out.set(s.x, s.y + s.height * 0.5, s.z);
+    this.cover.strike(best, s, 1e3, 'stone', p.x, p.z);
+    return true;
+  }
+
+  /** #101: every block standing within `reach` ahead of `from` bursts. `out` is where they stood on average. */
+  burst(from: THREE.Vector3, yaw: number, reach: number, out: THREE.Vector3): { blocks: number; ice: boolean } {
+    const ux = Math.sin(yaw);
+    const uz = Math.cos(yaw);
+    let blocks = 0;
+    let ice = 0;
+    this.bodies.push = { x: ux * 13, y: 2.5, z: uz * 13 };
+    out.set(0, 0, 0);
+    for (const c of this.cover.covers) {
+      if (!c.active) continue;
+      for (let i = 0; i < c.used; i++) {
+        const s = c.segments[i];
+        if (!s.standing) continue;
+        const dx = s.x - from.x;
+        const dz = s.z - from.z;
+        const ahead = dx * ux + dz * uz;
+        if (ahead < 0.2 || ahead > reach + s.halfThick || Math.abs(dx * uz - dz * ux) > 1.5 + s.halfWidth) continue;
+        blocks++;
+        if (c.kind === 'ice') ice++;
+        out.x += s.x;
+        out.y += s.y;
+        out.z += s.z;
+        this.cover.strike(c, s, 1e3, 'stone', from.x, from.z);
+      }
+    }
+    this.bodies.push = null;
+    if (blocks > 0) out.divideScalar(blocks);
+    return { blocks, ice: ice * 2 > blocks };
   }
 
   private roomFor(s: SegmentSpec): boolean {

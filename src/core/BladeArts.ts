@@ -13,12 +13,14 @@ import {
   rushSlam, rushWake, shieldBlock, stillwaterCalm, stillwaterCut, sunderBreak, sunderHeave,
 } from '../visuals/vfx/arts/bladeArts';
 import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
-import { UltimateArts } from './UltimateArts';
+import { StoneArts, type StoneSkillId } from './StoneArts';
+import { STONE } from '../combat/stone';
 
 /**
  * Blade skills (#83): Flashcut, Stillwater, Falling Petal and Reed Storm for the
  * katana; Shield Rush, Oath's Answer, Sunder and Rallying Light for the
- * longsword. Cost, cooldown and the aim go through the shared cast path; this
+ * longsword; the swing of Faultline (greataxe) and Stonebreaker (longsword),
+ * whose stone is `StoneArts`' (#101). Cost, cooldown and the aim go through the shared cast path; this
  * layer runs what follows, one skill at a time. Numbers and rules: `combat/blades`.
  */
 
@@ -57,10 +59,10 @@ const _dir = new THREE.Vector3();
 const _steel = new THREE.Vector3();
 const _land = { x: 0, z: 0 };
 
-const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>(['flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally']);
+const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>(['flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'faultline', 'stonebreaker']);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
-export class BladeArts extends UltimateArts {
+export class BladeArts extends StoneArts {
   protected blade: Running | null = null;
   private readonly still = new HeldGuard(BLADES.stillwater.window);
   private readonly oath = new HeldGuard(BLADES.oath.window);
@@ -244,7 +246,8 @@ export class BladeArts extends UltimateArts {
     this.world.damageDestruction(at, radius, (this.pilgrim?.stats.spellPower ?? 0) * power, { heavy: true, color: 0xdfe9f2, craterRadius: 0, spare: this.footing() });
   }
 
-  protected updateBladeArts(dt: number): void {
+  protected override updateBladeArts(dt: number): void {
+    super.updateBladeArts(dt);
     this.updateRally(dt);
     this.updateSplit(dt);
     this.updateQueue(dt);
@@ -266,6 +269,8 @@ export class BladeArts extends UltimateArts {
       case 'shieldrush': this.updateRush(b, dt); break;
       case 'oath': if (b.phase === 'hold' && !this.oath.up(this.elapsed)) this.answerOath(); break;
       case 'sunder': this.updateSunder(b); break;
+      case 'faultline': this.updateFaultline(b); break;
+      case 'stonebreaker': this.updateStonebreaker(b); break;
       case 'rally': break;
     }
   }
@@ -677,6 +682,32 @@ export class BladeArts extends UltimateArts {
     this.endBlade();
   }
 
+  // ---- Faultline, Stonebreaker (#101) --------------------------------------------------------------
+
+  private updateFaultline(b: Running): void {
+    const p = this.playerPos;
+    if (this.beat === 0 && b.t > 0.22) {
+      this.beat = 1;
+      sunderHeave(this.vfx.matter, p.x, p.y, p.z);
+    }
+    if (b.t < STONE.faultline.windup) return;
+    this.blow(STONE.faultline.damage);
+    this.runFaultline(b.yaw);
+    this.endBlade();
+  }
+
+  private updateStonebreaker(b: Running): void {
+    if (b.t < STONE.stonebreaker.windup) return;
+    this.blow(STONE.stonebreaker.damage);
+    this.runStonebreaker(b.yaw);
+    this.endBlade();
+  }
+
+  protected override stoneHit(enemy: Enemy, power: number, weight: HitWeight, id: StoneSkillId, edge: EdgeElement | null): void {
+    super.stoneHit(enemy, power, weight, id, edge);
+    if (this.lastBlade?.id === id) this.lastBlade.hits++;
+  }
+
   /** The split runs on after the blow, whatever the hero does next. */
   private updateSplit(dt: number): void {
     const s = this.split;
@@ -841,7 +872,8 @@ export class BladeArts extends UltimateArts {
     if (!this.blade) super.jump();
   }
 
-  protected resetBladeArts(): void {
+  protected override resetBladeArts(): void {
+    super.resetBladeArts();
     this.dropBlade();
     this.queued.spell = null;
     this.split = null;

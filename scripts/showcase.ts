@@ -269,6 +269,25 @@ REELS.blades = [
   { id: 'rally', caption: 'Rallying Light · every blow adds a little shield', setup: `${longsword}; ${dummies([0, 27.6])}`, beats: [[0.4, skill('rally', 26)], ...[1.7, 2.2, 2.7, 3.2].map((t): [number, string] => [t, "__a.cast('bolt')"])], seconds: 4.4, cam: [[3.8, 1.9, 26.6], [0, 1.25, 29.4]] },
 ];
 
+// #101: the Stone set, each alone and with what it meets.
+const stoneCast = (id: string, z: number, x = 0): string => `__a.cast('${id}', { target: { x: ${x}, z: ${z} } })`;
+const wallAt = (z: number): string => `__a.elements.cover(0, ${z}, 0, 1); await __a.step(50)`;
+const strikers = (...at: Array<[number, number]>): string => at.map(([x, z]) => `__a.training.spawn('striker', ${x}, ${z})`).join('; ');
+const greataxe = wear('weapon:greataxe', 'robe:heavy:none');
+REELS.stone = [
+  { id: 'upheaval', caption: 'Upheaval · the ground bulges, then throws them up', setup: `${wear('weapon:staff')}; ${strikers([0, 22])}`, beats: [[0.5, stoneCast('upheaval', 22)]], seconds: 3.4, cam: [[7.5, 3.4, 30], [0, 1.6, 22.4]] },
+  { id: 'upheaval-ride', caption: 'Upheaval at your own feet · ride it up, then jump off', setup: wear('weapon:staff'), beats: [[0.5, stoneCast('upheaval', 30)], [2.6, key('KeyW', true)], [2.75, key('Space', true)], [2.95, key('Space', false)], [3.6, key('KeyW', false)]], seconds: 4.4, cam: [[8, 3.4, 35], [0, 2, 28.8]] },
+  { id: 'upheaval-wall', caption: 'Upheaval under a wall · the wall goes up with it', setup: `${wear('weapon:staff')}; ${wallAt(23)}`, beats: [[0.6, stoneCast('upheaval', 23)]], seconds: 3, cam: [[8.5, 3.6, 32.5], [0, 1.8, 23]] },
+  { id: 'boulder', caption: 'Boulder · torn out of the ground and thrown', setup: `${wear('weapon:staff')}; ${strikers([0, 17])}`, beats: [[0.5, stoneCast('boulder', 17)]], seconds: 3, cam: [[7.5, 3, 32.5], [-0.4, 1.3, 24.5]] },
+  { id: 'boulder-fire', caption: 'Boulder over fire · it lands burning', setup: `${wear('weapon:staff')}; ${strikers([0, 17])}; __a.elements.paint('solar', 0, 21.4, 2.2)`, beats: [[0.8, stoneCast('boulder', 17)]], seconds: 3.6, cam: [[9, 3.4, 26.5], [0, 1.2, 20.5]] },
+  { id: 'boulder-wall', caption: 'Boulder beside a wall · a block of the wall is thrown instead', setup: `${wear('weapon:staff')}; ${strikers([0, 16])}; ${wallAt(27)}`, beats: [[0.6, stoneCast('boulder', 16)]], seconds: 3.2, cam: [[8.4, 4, 33], [0, 1.3, 24]] },
+  { id: 'faultline', caption: 'Faultline · the slam raises a ridge that stays as cover', setup: `${greataxe}; ${strikers([0, 25.5], [0.4, 22])}`, beats: [[0.5, stoneCast('faultline', 18)]], seconds: 3.8, cam: [[8.4, 4, 31], [0, 0.9, 25]] },
+  { id: 'faultline-close', caption: 'Faultline · the swing, up close', setup: greataxe, beats: [[0.4, stoneCast('faultline', 18)]], seconds: 2.4, cam: [[4, 1.8, 31.6], [0, 1, 28.6]] },
+  { id: 'breaker', caption: 'Stonebreaker · the wall bursts and flies at them', setup: `${longsword}; ${strikers([0, 22], [1.2, 19.5])}; ${wallAt(27.2)}`, beats: [[0.6, stoneCast('stonebreaker', 18)]], seconds: 3.2, cam: [[8.6, 3.4, 31.5], [0, 1.1, 24.5]] },
+  { id: 'breaker-fire', caption: 'Stonebreaker through fire · burning shards', setup: `${longsword}; ${strikers([0, 19.4])}; ${wallAt(27.2)}; __a.elements.paint('solar', 0, 23.6, 1.9)`, beats: [[0.8, stoneCast('stonebreaker', 18)]], seconds: 3.4, cam: [[8.6, 3.4, 29.5], [0, 1.1, 23]] },
+  { id: 'breaker-ridge', caption: 'Faultline’s ridge is stone for Stonebreaker too', setup: `${greataxe}; ${strikers([0, 18.6])}; ${stoneCast('faultline', 18)}; await __a.step(100); ${longsword}; await __a.step(40)`, beats: [[0.5, stoneCast('stonebreaker', 18)]], seconds: 3, cam: [[8.6, 3.6, 31], [0, 1, 24.5]] },
+];
+
 // #97: guards, each timed to the blow or shot it answers.
 const press = (code: string): string => `${key(code, true)}; ${key(code, false)}`;
 const windup = (under: number): string => `(() => { const e = __a.verbs.enemy(globalThis.__foe); return !!e && e.windup > 0 && e.windup <= ${under}; })()`;

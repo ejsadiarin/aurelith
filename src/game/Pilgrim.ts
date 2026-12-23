@@ -194,6 +194,10 @@ export class Pilgrim {
     parry: 0,
     mirror: 0,
     tower: 0,
+    upheaval: 0,
+    boulder: 0,
+    faultline: 0,
+    stonebreaker: 0,
   };
 
   /** #25: the 7 skill and 3 buff slots; a slot may be empty. */

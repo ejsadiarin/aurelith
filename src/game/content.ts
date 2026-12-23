@@ -772,6 +772,41 @@ export const SPELLS: Record<
     school: 'Guard',
     description: 'Hold the key, up to 2.5 s, behind your shield: everything from the front is stopped while you walk slowly. Each blow costs Focus and a heavy one drives you back; meet one as the shield goes up and it staggers. Your back is open. Needs a shield.',
   },
+  // #101: the Stone set.
+  upheaval: {
+    name: 'Upheaval',
+    cost: 24,
+    cooldown: 9,
+    glyph: 'i-upheaval',
+    school: 'Stone',
+    description: 'The ground bulges, then a pillar of rock comes up under the circle and throws whoever stands there into the air. Aim it at your own feet to ride it up. Under a raised wall it lifts the wall and mends it.' + rangeNote('upheaval'),
+    requiresSkill: 'upheaval',
+  },
+  boulder: {
+    name: 'Boulder',
+    cost: 26,
+    cooldown: 7,
+    glyph: 'i-boulder',
+    school: 'Stone',
+    description: 'Tear a rock out of the ground and throw it. Over fire it burns, over water it soaks what it hits. Beside raised stone it takes a block of that instead, bigger and heavier.' + rangeNote('boulder'),
+    requiresSkill: 'boulder',
+  },
+  faultline: {
+    name: 'Faultline',
+    cost: 34,
+    cooldown: 12,
+    glyph: 'i-faultline',
+    school: 'Greataxe',
+    description: 'A slow overhead slam. A ridge of rock runs 10 m out from the blow, throws what it meets aside and stands for 8 s as cover. It buries fire and water on its way.',
+  },
+  stonebreaker: {
+    name: 'Stonebreaker',
+    cost: 28,
+    cooldown: 9,
+    glyph: 'i-stonebreaker',
+    school: 'Longsword',
+    description: 'A heavy blow with both hands. Raised stone or ice in front of it bursts, and the pieces fly on for 11 m: the more blocks, the harder they hit. Through fire they burn; pieces of ice chill.',
+  },
 };
 
 export interface TidalForm {

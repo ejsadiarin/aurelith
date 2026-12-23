@@ -21,7 +21,7 @@ const REEDS = [0xc9c26a, 0xe6d48c, 0x93a552] as const;
 const pick = (from: readonly number[]): number => from[Math.floor(Math.random() * from.length)];
 
 /** A low roll of dust thrown one way. */
-function puff(m: Matter, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, opacity = 0.5, smoke = DUST, delay = 0): void {
+export function puff(m: Matter, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, opacity = 0.5, smoke = DUST, delay = 0): void {
   m.volumes.spawn({ sheet: 'puff', x, y, z, vx, vy, vz, drag: 3.2, size, grow: size * rnd(2.2, 3), life: life * rnd(0.8, 1.2), delay, snap: 1.4, from: 0.26, fadeOut: 0.75, opacity: opacity * 0.72, smoke, heat: 0 });
 }
 
@@ -31,7 +31,7 @@ export function sparks(m: Matter, x: number, y: number, z: number, s: number): v
   m.light(x, y + 0.6, z, 0xffc37a, 2.2 * s, 5, 0.14);
 }
 
-function chips(m: Matter, x: number, y: number, z: number, n: number, speed: number, dx = 0, dz = 0, size = 0.14): void {
+export function chips(m: Matter, x: number, y: number, z: number, n: number, speed: number, dx = 0, dz = 0, size = 0.14): void {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * TAU;
     const v = speed * rnd(0.3, 1);

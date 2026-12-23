@@ -9,9 +9,11 @@ import { elementEdge } from './clash';
 import type { ElementId, OwnerId, TeamId } from './types';
 
 export type CoverKind = 'stone' | 'ice';
+/** What a block is drawn as: a kind's own block, or one of stone's other shapes (#101). */
+export type CoverLook = CoverKind | 'pillar' | 'ridge';
 
 export const COVER = {
-  maxStone: 4,
+  maxStone: 6,
   maxIce: 4,
   maxSegments: 8,
   stone: { segments: 7, width: 9.8, bow: 1.7, height: 2.7, thick: 0.85, hp: 6, life: 16 },
@@ -62,6 +64,7 @@ export interface CoverSegment {
   /** Pool index: `cover.index * maxSegments + i` (bodies and instances use it). */
   index: number;
   kind: CoverKind;
+  look: CoverLook;
   x: number;
   y: number;
   z: number;
@@ -96,6 +99,10 @@ export interface Cover {
   segment: number;
   life: number;
   sinking: boolean;
+  /** Falls apart when its time is up instead of sinking back. */
+  crumbles: boolean;
+  /** Seconds before it is solid to walkers: the hero is still riding it up (#101). */
+  soft: number;
 }
 
 export interface SegmentSpec {
@@ -107,6 +114,15 @@ export interface SegmentSpec {
   height: number;
   /** Order in which it rises (0 first). */
   order: number;
+}
+
+/** What a raised block may have of its own (#101); otherwise its kind's (`COVER`). */
+export interface RaiseOptions {
+  look?: CoverLook;
+  hp?: number;
+  life?: number;
+  crumbles?: boolean;
+  soft?: number;
 }
 
 /** What a sweep met first. */
@@ -164,6 +180,8 @@ export class CoverField {
   private nextId = 1;
   /** A segment rose, was struck, or went. */
   onRaise: ((cover: Cover) => void) | null = null;
+  /** #101: a standing wall was pushed further up; its blocks have new heights. */
+  onLift: ((cover: Cover) => void) | null = null;
   onHit: ((cover: Cover, segment: CoverSegment, power: number) => void) | null = null;
   /** `from`: where the blow came from; null when it sank back or was cleared. */
   onBreak: ((cover: Cover, segment: CoverSegment, fromX: number, fromZ: number, power: number, quiet: boolean) => void) | null = null;
@@ -172,9 +190,9 @@ export class CoverField {
     for (let c = 0; c < COVER.maxStone + COVER.maxIce; c++) {
       const segments: CoverSegment[] = [];
       for (let i = 0; i < COVER.maxSegments; i++) {
-        segments.push({ index: c * COVER.maxSegments + i, kind: c < COVER.maxStone ? 'stone' : 'ice', x: 0, y: 0, z: 0, yaw: 0, halfWidth: 0, halfThick: 0, height: 0, hp: 0, maxHp: 0, standing: false, rise: 0, delay: 0, sin: 0, cos: 1 });
+        segments.push({ index: c * COVER.maxSegments + i, kind: c < COVER.maxStone ? 'stone' : 'ice', look: c < COVER.maxStone ? 'stone' : 'ice', x: 0, y: 0, z: 0, yaw: 0, halfWidth: 0, halfThick: 0, height: 0, hp: 0, maxHp: 0, standing: false, rise: 0, delay: 0, sin: 0, cos: 1 });
       }
-      this.covers.push({ index: c, id: 0, kind: c < COVER.maxStone ? 'stone' : 'ice', owner: 0, team: 'dawn', active: false, x: 0, y: 0, z: 0, segments, used: 0, standing: 0, segment: -1, life: 0, sinking: false });
+      this.covers.push({ index: c, id: 0, kind: c < COVER.maxStone ? 'stone' : 'ice', owner: 0, team: 'dawn', active: false, x: 0, y: 0, z: 0, segments, used: 0, standing: 0, segment: -1, life: 0, sinking: false, crumbles: false, soft: 0 });
     }
   }
 
@@ -185,7 +203,7 @@ export class CoverField {
   }
 
   /** Raise a wall from block specs; the oldest of its kind falls when all are in use. */
-  raise(kind: CoverKind, specs: readonly SegmentSpec[], owner: OwnerId, team: TeamId, heightAt: (x: number, z: number) => number): Cover | null {
+  raise(kind: CoverKind, specs: readonly SegmentSpec[], owner: OwnerId, team: TeamId, heightAt: (x: number, z: number) => number, own: RaiseOptions = {}): Cover | null {
     if (specs.length === 0) return null;
     let slot: Cover | null = null;
     let oldest: Cover | null = null;
@@ -208,7 +226,9 @@ export class CoverField {
     slot.team = team;
     slot.active = true;
     slot.sinking = false;
-    slot.life = cfg.life;
+    slot.life = own.life ?? cfg.life;
+    slot.crumbles = own.crumbles ?? false;
+    slot.soft = own.soft ?? 0;
     slot.segment = -1;
     slot.used = Math.min(specs.length, COVER.maxSegments);
     slot.standing = slot.used;
@@ -229,7 +249,8 @@ export class CoverField {
       const ex = s.cos * spec.halfWidth;
       const ez = -s.sin * spec.halfWidth;
       s.y = Math.min(heightAt(spec.x, spec.z), heightAt(spec.x + ex, spec.z + ez), heightAt(spec.x - ex, spec.z - ez));
-      s.hp = s.maxHp = cfg.hp;
+      s.hp = s.maxHp = own.hp ?? cfg.hp;
+      s.look = own.look ?? kind;
       s.standing = true;
       s.rise = 0;
       s.delay = spec.order * COVER.ripple;
@@ -247,6 +268,11 @@ export class CoverField {
     for (const c of this.covers) {
       if (!c.active) continue;
       c.life -= dt;
+      if (c.soft > 0) c.soft -= dt;
+      if (c.life <= 0 && c.crumbles) {
+        this.release(c, false);
+        continue;
+      }
       if (c.life <= 0 && !c.sinking) c.sinking = true;
       let up = 0;
       for (let i = 0; i < c.used; i++) {
@@ -325,6 +351,49 @@ export class CoverField {
         n++;
       }
     }
+    return n;
+  }
+
+  /** The standing wall whose block is at (x, z), within `reach` of it, or null; `segment` says which block. */
+  near(x: number, z: number, reach: number): Cover | null {
+    let best: Cover | null = null;
+    let least = reach;
+    for (const c of this.covers) {
+      if (!c.active) continue;
+      for (let i = 0; i < c.used; i++) {
+        const s = c.segments[i];
+        if (!s.standing) continue;
+        const dx = x - s.x;
+        const dz = z - s.z;
+        const d = Math.hypot(Math.max(0, Math.abs(dx * s.cos - dz * s.sin) - s.halfWidth), Math.max(0, Math.abs(dx * s.sin + dz * s.cos) - s.halfThick));
+        if (d >= least) continue;
+        least = d;
+        best = c;
+        c.segment = i;
+      }
+    }
+    return best;
+  }
+
+  /** #101: push the blocks of a wall near (x, z) up by `by`, never above `tallest`; they are whole again and stand as long as a new one. Returns how many moved. */
+  lift(c: Cover, x: number, z: number, within: number, by: number, tallest: number, soft = 0): number {
+    if (!c.active) return 0;
+    let n = 0;
+    for (let i = 0; i < c.used; i++) {
+      const s = c.segments[i];
+      if (!s.standing || Math.hypot(s.x - x, s.z - z) > within + s.halfWidth) continue;
+      const to = Math.max(s.height, Math.min(tallest, s.height + by));
+      // It goes on from where its top is now.
+      s.rise = Math.min(1, (s.rise * s.height) / to);
+      s.height = to;
+      s.hp = s.maxHp = Math.max(s.maxHp, COVER[c.kind].hp);
+      n++;
+    }
+    if (n === 0) return 0;
+    c.sinking = false;
+    c.life = Math.max(c.life, COVER[c.kind].life);
+    c.soft = soft;
+    this.onLift?.(c);
     return n;
   }
 

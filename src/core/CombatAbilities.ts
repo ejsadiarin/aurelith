@@ -852,6 +852,8 @@ export class CombatAbilities extends ElementalCombat {
     castHollowPurple: (target) => this.castHollowPurple(target),
     enterTidalBreathing: () => this.enterTidalBreathing(),
     castBastion: (target) => this.castBastion(target),
+    castUpheaval: (target) => this.castUpheaval(target),
+    castBoulder: (target) => this.castBoulder(target),
   };
 
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {
@@ -914,7 +916,8 @@ export class CombatAbilities extends ElementalCombat {
       });
     }
 
-    if (spell !== 'step' && spell !== 'mend' && spell !== 'nova') {
+    // Aimed at the hero's own feet there is no way to turn.
+    if (spell !== 'step' && spell !== 'mend' && spell !== 'nova' && distanceXZ(targetPos, this.playerPos) > 0.3) {
       this.playerFacing = Math.atan2(
         targetPos.x - this.playerPos.x,
         targetPos.z - this.playerPos.z,
@@ -954,6 +957,15 @@ export class CombatAbilities extends ElementalCombat {
       return point;
     }
     return fallback;
+  }
+
+  /** #101: filled by `StoneArts`. */
+  protected castUpheaval(target: THREE.Vector3): void {
+    void target;
+  }
+
+  protected castBoulder(target: THREE.Vector3): void {
+    void target;
   }
 
   protected castStarfall(target: THREE.Vector3): void {

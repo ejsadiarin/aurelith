@@ -47,6 +47,11 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   bastion: attack('stone', 0, 6),
   // Earth thrown over it smothers fire and water along its line (#100).
   sunder: attack('stone', 0, 6, 1),
+  // #101. A boulder out of a wall has the extra power (`boulderOf`).
+  upheaval: attack('stone', 0, 6, 1),
+  boulder: attack('stone', 0, 7, 0, 4),
+  faultline: attack('stone', 0, 6, 1),
+  stonebreaker: attack('stone', 0, 7, 0),
   // Unaligned force
   cleave: attack('aether', 0, 5),
   hundredfold: attack('aether', 0, 3),
@@ -77,6 +82,8 @@ export const EDGES: Readonly<Record<'solar' | 'tide' | 'frost', { potency: numbe
   frost: { potency: 1, ground: 0 },
 };
 export type EdgeElement = keyof typeof EDGES;
+/** #101: thrown rock takes fire, water or ice along too, though it is stone itself. */
+export const TAKES_EDGE: ReadonlySet<string> = new Set(['boulder', 'stonebreaker']);
 
 export type BasicClass = 'mage' | 'warrior' | 'ranger';
 

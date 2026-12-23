@@ -525,6 +525,11 @@ export class World {
     return out.copy(this.sunDir);
   }
 
+  /** #101: loose rocks flying from a point, pushed along (pushX, pushZ). */
+  rubble(x: number, y: number, z: number, count: number, size: number, pushX = 0, pushZ = 0): number {
+    return this.activeDestruction.debris.spawn({ x, y, z, count, size, colors: [0xa58763, 0xb79c74, 0x86694a, 0x9a8362], material: 'stone', spread: 0.5, height: 0.5, speed: 3.4, up: 3.6, pushX, pushZ });
+  }
+
   debrisStorm(x: number, z: number, radius: number, count: number): number {
     const debris = this.activeDestruction.debris;
     const y = this.heightAt(x, z);

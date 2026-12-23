@@ -187,9 +187,9 @@ describe('CoverField', () => {
     expect(cover.blocks(9, 1.2, 0, 9, 1.2, 10)).toBe(false);
   });
 
-  it('keeps at most four walls and sinks back by itself', () => {
+  it('keeps a limited number of walls, drops the oldest, and sinks back by itself', () => {
     const { cover } = field();
-    for (let i = 0; i < 6; i++) cover.raise('stone', bastionArc(i * 30, 0, 0, 1), 0, 'dawn', flat);
+    for (let i = 0; i < COVER.maxStone + 2; i++) cover.raise('stone', bastionArc(i * 30, 0, 0, 1), 0, 'dawn', flat);
     expect(cover.activeCount).toBe(COVER.maxStone);
     expect(Math.min(...cover.covers.filter((c) => c.active).map((c) => c.x))).toBeGreaterThan(50);
     for (let i = 0; i < 60 * 18; i++) cover.update(1 / 60);

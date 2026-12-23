@@ -614,13 +614,13 @@ export class SliceField {
    * Voronoi-shatter a standing source (#22): chunks fly from `impact`.
    * Wood splinters along `grain`. Returns the chunks made.
    */
-  shatterSource(index: number, impact: { x: number; y: number; z: number }, force: number, grain?: { x: number; y: number; z: number }): number {
+  shatterSource(index: number, impact: { x: number; y: number; z: number }, force: number, grain?: { x: number; y: number; z: number }, /** #101: velocity every piece starts with; it then breaks smaller. */ push: { x: number; y: number; z: number } | null = null): number {
     const world = this.sourceSoup(index);
     if (!world) return 0;
     const { interior, life } = this.sources[index];
     this.promoteSource(index);
     const first = this.pieces.length;
-    const made = this.shatterSoup(world, interior, 1, impact, force, grain, null, life !== undefined);
+    const made = this.shatterSoup(world, interior, 1, impact, force, grain, push, life !== undefined && !push);
     // Raised cover (#77) crumbles away instead of piling up; staggered, so it thins out.
     if (life !== undefined) for (let i = first; i < this.pieces.length; i++) this.pieces[i].expire = this.clock + life * (0.7 + 0.3 * ((i * 0.618) % 1));
     return made;

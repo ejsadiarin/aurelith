@@ -47,7 +47,12 @@ export type SpellId =
   // #97: guard skills.
   | 'parry'
   | 'mirror'
-  | 'tower';
+  | 'tower'
+  // #101: the Stone set.
+  | 'upheaval'
+  | 'boulder'
+  | 'faultline'
+  | 'stonebreaker';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -79,7 +84,9 @@ export type SkillId =
   | 'gravity'
   | 'sanctum'
   | 'requiem'
-  | 'bastion';
+  | 'bastion'
+  | 'upheaval'
+  | 'boulder';
 
 export interface Item {
   id: string;

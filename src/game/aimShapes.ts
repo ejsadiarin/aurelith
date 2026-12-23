@@ -7,6 +7,7 @@
  * are the `width` arguments of the hit queries.
  */
 import { BLADES } from '../combat/blades';
+import { STONE } from '../combat/stone';
 import type { SpellId } from './types';
 
 /** Arts that aim. Cleave keeps its draw gesture, Reed Storm its held key (#83); the basic attack is click-driven. */
@@ -63,6 +64,8 @@ export const SKILL_RANGE = {
   chains: { short: 24, charged: 24 },
   requiem: { short: 30, charged: 30 },
   bastion: { short: 18, charged: 18 },
+  upheaval: { short: 18, charged: 18 },
+  boulder: { short: 26, charged: 26 },
 } as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
 
 /** The range sentence appended to an art's description. */
@@ -166,6 +169,11 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   parry: { shape: { kind: 'self', radius: 1.6 }, color: 0xe8edf2 },
   mirror: { shape: { kind: 'self', radius: 1.6 }, color: 0xe8d8a8 },
   tower: { shape: { kind: 'self', radius: 1.8 }, color: 0xf0d9a8 },
+  // #101.
+  upheaval: { shape: { kind: 'circle', radius: STONE.upheaval.radius, range: SKILL_RANGE.upheaval.short }, color: 0xe0b77a },
+  boulder: { shape: { kind: 'arrow', min: 3, max: SKILL_RANGE.boulder.short, halfWidth: STONE.boulder.radius, blastRadius: STONE.boulder.blast }, color: 0xe0b77a },
+  faultline: { shape: { kind: 'line', length: STONE.faultline.length, halfWidth: STONE.faultline.halfWidth, fixed: true }, color: 0xe0b77a },
+  stonebreaker: { shape: { kind: 'line', length: STONE.stonebreaker.reach + STONE.stonebreaker.shards, halfWidth: STONE.stonebreaker.halfWidth, fixed: true }, color: 0xe0b77a },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

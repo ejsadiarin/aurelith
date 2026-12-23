@@ -20,7 +20,9 @@ export type ActiveAbilityId =
   | 'ward'
   | 'purple'
   | 'breath'
-  | 'bastion';
+  | 'bastion'
+  | 'upheaval'
+  | 'boulder';
 
 /** The cast implementations an ability may call. */
 export interface AbilityRuntime {
@@ -34,6 +36,9 @@ export interface AbilityRuntime {
   enterTidalBreathing(): void;
   /** #77: a curved stone wall. */
   castBastion(target: THREE.Vector3): void;
+  /** #101. */
+  castUpheaval(target: THREE.Vector3): void;
+  castBoulder(target: THREE.Vector3): void;
 }
 
 export interface AbilityDefinition {
@@ -88,6 +93,14 @@ const DEFINITIONS: Record<
     weight: 'medium',
     anim: 'chains',
     cast: (runtime, target) => runtime.castBastion(target),
+  },
+  upheaval: {
+    weight: 'heavy',
+    cast: (runtime, target) => runtime.castUpheaval(target),
+  },
+  boulder: {
+    weight: 'heavy',
+    cast: (runtime, target) => runtime.castBoulder(target),
   },
 };
 

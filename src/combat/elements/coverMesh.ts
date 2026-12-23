@@ -76,6 +76,83 @@ export function buildStoneBlock(): THREE.BufferGeometry {
   return b.build();
 }
 
+/**
+ * #101 Upheaval's pillar: a shaft of ground pushed straight up, courses of rock
+ * and soil with slabs torn up against its sides, and a level top of turned
+ * earth at y = 1 that carries whoever stands on it.
+ */
+export function buildPillar(): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const base = -0.06;
+  const courses = 7;
+  const step = (0.95 - base) / courses;
+  for (let i = 0; i < courses; i++) {
+    const h = (k: number): number => hash3(i * 2.3, k, 5, 71) - 0.5;
+    const r = 0.45 * (1 - 0.1 * (i / courses)) * (1 + h(1) * 0.16);
+    const drum = new THREE.CylinderGeometry(r * (0.97 + h(2) * 0.08), r, step * 1.1, 8, 1);
+    b.add(rough(drum, 0.05, 700 + i), STRATA[(i * 3 + 1) % STRATA.length], {
+      matrix: trs(h(3) * 0.05, base + step * (i + 0.5), h(4) * 0.05, h(5) * 1.4),
+      variation: 0.12,
+      painter: (c, n) => c.multiplyScalar(0.9 + Math.max(0, n.y) * 0.2),
+    });
+  }
+  // The top it was lifted with: flat, a little wider than the shaft.
+  b.add(new THREE.CylinderGeometry(0.5, 0.46, 0.07, 9, 1), STRATA[0], { matrix: trs(0, 0.965, 0, 0.3), variation: 0.1 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.35;
+    const top = 0.34 + (hash3(i, 3, 9, 71) + (i % 2)) * 0.2;
+    const slab = new THREE.BoxGeometry(0.3 + hash3(i, 1, 1, 72) * 0.14, top + 0.1, 0.12);
+    b.add(rough(slab, 0.05, 740 + i), STRATA[(i * 2 + 2) % STRATA.length], {
+      matrix: trs(Math.sin(a) * 0.46, top / 2 - 0.05, Math.cos(a) * 0.46, a, 0.1 + hash3(i, 2, 2, 73) * 0.12, (hash3(i, 5, 2, 74) - 0.5) * 0.3),
+      variation: 0.14,
+    });
+  }
+  return b.build();
+}
+
+/** #101 a stretch of Faultline's ridge: broken plates of rock on edge, driven up and away from the blow (−x). */
+export function buildRidge(): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const plates = [
+    { x: 0.2, z: -0.06, w: 0.52, top: 1, thick: 0.62, lean: 0.34, seed: 2 },
+    { x: -0.22, z: 0.1, w: 0.46, top: 0.82, thick: 0.56, lean: 0.42, seed: 5 },
+    { x: 0.4, z: 0.22, w: 0.32, top: 0.55, thick: 0.4, lean: 0.24, seed: 7 },
+    { x: -0.02, z: -0.34, w: 0.38, top: 0.48, thick: 0.34, lean: 0.5, seed: 9 },
+  ];
+  for (const p of plates) {
+    const box = new THREE.BoxGeometry(p.w, p.top + 0.16, p.thick, 1, 2, 1);
+    const q = box.getAttribute('position') as THREE.BufferAttribute;
+    const half = (p.top + 0.16) / 2;
+    for (let i = 0; i < q.count; i++) {
+      const u = (q.getY(i) + half) / (half * 2);
+      // To an edge at the top, and leaning.
+      const k = 1 - 0.72 * u * u;
+      q.setX(i, q.getX(i) * k - p.lean * u * u * p.top * 0.6);
+      q.setZ(i, q.getZ(i) * (1 - 0.6 * u));
+      if (u > 0.9 && q.getX(i) > -p.lean * p.top * 0.6) q.setY(i, q.getY(i) - 0.1 * p.top);
+    }
+    b.add(rough(box, 0.05, 800 + p.seed), STRATA[p.seed % STRATA.length], {
+      matrix: trs(p.x, half - 0.12, p.z, (hash3(p.seed, 1, 2, 81) - 0.5) * 0.5),
+      variation: 0.14,
+      painter: (c, n) => c.multiplyScalar(0.92 + Math.max(0, n.y) * 0.22),
+    });
+  }
+  for (const [x, z, r] of [[-0.4, -0.5, 0.12], [0.1, 0.56, 0.15], [0.42, -0.42, 0.1], [-0.36, 0.48, 0.1]] as const) {
+    b.add(rough(new THREE.DodecahedronGeometry(r, 0), 0.05, 830 + Math.round(x * 10)), STRATA[0], { matrix: trs(x, 0.07, z, x * 5), variation: 0.16 });
+  }
+  return b.build();
+}
+
+/** #101 the rock Boulder throws, about 1 m across: one lump of the same ground, soil still on it. */
+export function buildBoulder(): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  b.add(rough(new THREE.IcosahedronGeometry(0.5, 1), 0.13, 901), STRATA[3], { variation: 0.16, painter: (c, n) => c.multiplyScalar(0.86 + Math.max(0, n.y) * 0.24) });
+  b.add(rough(new THREE.DodecahedronGeometry(0.3, 0), 0.08, 902), STRATA[5], { matrix: trs(0.28, 0.16, 0.12, 1.1, 0.4, 0.2), variation: 0.16 });
+  b.add(rough(new THREE.DodecahedronGeometry(0.27, 0), 0.08, 903), STRATA[0], { matrix: trs(-0.26, -0.2, 0.16, 0.6, 1.2, 0.5), variation: 0.16 });
+  b.add(rough(new THREE.DodecahedronGeometry(0.24, 0), 0.08, 904), STRATA[1], { matrix: trs(0.02, 0.14, -0.34, 2.1, 0.3, 0.9), variation: 0.16 });
+  return b.build();
+}
+
 export function buildIceSpike(): THREE.BufferGeometry {
   const b = new MeshBuilder();
   const core = new THREE.Color(0xf2fcff);

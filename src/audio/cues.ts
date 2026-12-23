@@ -458,6 +458,54 @@ export const CUES: Record<string, AudioCue> = {
     priority: 5,
     weight: 'heavy',
   },
+  // #101 the Stone set. The ground groans, then gives.
+  upheaval: {
+    release: { samples: [{ family: 'stone', gain: 0.5, rate: 0.5 }], synth: [{ k: 'crunch', f0: 220, f1: 60, dur: 0.6, peak: 0.08 }, { k: 'sub', f0: 44, f1: 62, dur: 0.6, peak: 0.12 }] },
+    impact: { samples: [{ family: 'stone', gain: 0.7, rate: 0.85 }, { family: 'punch_heavy', gain: 0.6, rate: 0.8 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  upheaval_rise: {
+    release: { samples: [{ family: 'stone', gain: 1, rate: 0.6 }, { family: 'sub_boom', gain: 0.7, rate: 1.1 }, { family: 'stone', gain: 0.6, rate: 0.95, at: 0.12 }], synth: [{ k: 'sub', f0: 60, f1: 118, dur: 0.34, peak: 0.2 }, { k: 'crunch', f0: 700, f1: 120, dur: 0.5, peak: 0.1 }] },
+    tail: { samples: [{ family: 'stone', gain: 0.3, rate: 1.3, at: 0.4 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  boulder: {
+    release: { samples: [{ family: 'stone', gain: 0.8, rate: 0.7 }, { family: 'step_dirt', gain: 0.7, rate: 0.6 }], synth: [{ k: 'crunch', f0: 420, f1: 110, dur: 0.5, peak: 0.08 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.8, rate: 0.7 }] },
+    priority: 4,
+  },
+  boulder_throw: {
+    release: { samples: [{ family: 'cloth', gain: 0.7, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 240, f1: 760, dur: 0.5, peak: 0.12, q: 0.6 }] },
+    priority: 3,
+  },
+  boulder_crash: {
+    release: { samples: [{ family: 'stone', gain: 1, rate: 0.7 }, { family: 'boom', gain: 0.5, rate: 1.1 }, { family: 'stone', gain: 0.6, rate: 1.1, at: 0.09 }], synth: [{ k: 'sub', f0: 86, f1: 30, dur: 0.5, peak: 0.24 }, { k: 'crunch', f0: 1200, f1: 140, dur: 0.5, peak: 0.1 }] },
+    tail: { samples: [{ family: 'stone', gain: 0.3, rate: 1.4, at: 0.35 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  faultline: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.5 }], synth: [{ k: 'whoosh', f0: 130, f1: 520, dur: 0.6, peak: 0.08, q: 0.8 }] },
+    impact: { samples: [{ family: 'stone', gain: 0.7, rate: 0.85 }, { family: 'punch_heavy', gain: 0.7, rate: 0.75 }] },
+    priority: 4,
+  },
+  faultline_split: {
+    release: { samples: [{ family: 'metal', gain: 0.5, rate: 0.5 }, { family: 'stone', gain: 1, rate: 0.55 }, { family: 'sub_boom', gain: 0.8, rate: 0.9 }, { family: 'stone', gain: 0.9, rate: 0.7, at: 0.1 }, { family: 'stone', gain: 0.8, rate: 0.85, at: 0.21 }, { family: 'stone', gain: 0.6, rate: 1, at: 0.31 }], synth: [{ k: 'sub', f0: 66, f1: 28, dur: 0.9, peak: 0.26 }, { k: 'crunch', f0: 760, f1: 90, dur: 0.8, peak: 0.12 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  stonebreaker: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 220, f1: 700, dur: 0.36, peak: 0.07, q: 0.9 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.9, rate: 0.85 }, { family: 'metal', gain: 0.4, rate: 0.7 }] },
+    priority: 4,
+  },
+  stonebreaker_burst: {
+    release: { samples: [{ family: 'stone', gain: 1, rate: 0.85 }, { family: 'boom', gain: 0.6, rate: 1.2 }, { family: 'stone', gain: 0.8, rate: 1.15, at: 0.06 }, { family: 'stone', gain: 0.5, rate: 1.4, at: 0.2 }], synth: [{ k: 'sub', f0: 96, f1: 34, dur: 0.45, peak: 0.22 }, { k: 'crunch', f0: 2200, f1: 260, dur: 0.5, peak: 0.12 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
   rally: {
     release: { samples: [{ family: 'blade', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 1200, dur: 0.36, peak: 0.05, q: 0.9 }] },
     priority: 3,

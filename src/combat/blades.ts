@@ -5,7 +5,7 @@
  */
 import { isPerfectGuard } from './pace';
 
-export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally';
+export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker';
 
 export const BLADES = {
   flashcut: {

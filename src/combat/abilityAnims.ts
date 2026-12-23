@@ -47,6 +47,8 @@ export type ActionId =
   | 'chains'
   | 'chains_yank'
   | 'legion'
+  | 'upheaval'
+  | 'boulder'
   | 'gravity_repel'
   | 'gravity_launch'
   | 'sanctum'
@@ -206,6 +208,9 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   oath: bladeSkill('oath', 0.84, { blend: 0.08 }),
   oath_strike: bladeSkill('oath_strike', 0.38, { blend: 0.07 }),
   sunder: bladeSkill('sunder', 0.84, { blend: 0.14 }),
+  // #101.
+  faultline: bladeSkill('faultline', 0.98, { blend: 0.14 }),
+  stonebreaker: bladeSkill('stonebreaker', 0.62, { blend: 0.1 }),
   rally: bladeSkill('rally', 0.6, { blend: 0.12, rootLock: false }),
   // #97: the guard dropped wide after a parry that met nothing; the shield held up, legs free to walk.
   parry_open: bladeSkill('parry_open', 0.4, { blend: 0.05, rootLock: false }),
@@ -273,6 +278,9 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // Chains of Dawn: a palm planted on the earth; the yank is a hooked pull.
   chains: full('Farm_PlantSeed', 0.25, 0.2, 0.12, 0.34, { strike: [0.05, 0.24, 0.6, 0.72, 0.85], tail: { seconds: 0.15, to: 0.95 } }),
   chains_yank: full('Melee_Hook', 0.1, 0.12, 0.14, 0.32, { ...HOOK }),
+  // #101: both palms driven down and the ground answers; the rock hauled up out of it and thrown overhand.
+  upheaval: full('Farm_PlantSeed', 0.25, 0.22, 0.14, 0.34, { strike: [0.05, 0.24, 0.6, 0.72, 0.85], tail: { seconds: 0.15, to: 0.95 } }),
+  boulder: full('OverhandThrow', 0.2, 0.55, 0.14, 0.36, { rootLock: true, ...HURL }),
   // Mirror Legion: the shield snapped open, the selves step out.
   legion: upper('Idle_Shield_Break', 0.05, 0.18, 0.1, 0.3, { speed: 1.2 }),
   // Twin Gravity: a two-handed push (Repel) and the overhand hurl (Collapse).

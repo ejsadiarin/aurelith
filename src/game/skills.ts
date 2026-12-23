@@ -342,6 +342,32 @@ export const SKILL_NODES: SkillNode[] = [
     glyph: 'i-bastion',
     branch: 'tide',
   },
+  {
+    id: 'upheaval',
+    name: 'Upheaval',
+    epithet: 'What lies under, lifted',
+    description: 'Unlocks Upheaval: a pillar of rock under your target, under a wall, or under your own feet.',
+    flavor: 'The hills were made this way, only slower.',
+    cost: 1,
+    requires: 'bastion',
+    x: 650,
+    y: 580,
+    glyph: 'i-upheaval',
+    branch: 'tide',
+  },
+  {
+    id: 'boulder',
+    name: 'Boulder',
+    epithet: 'A piece of the valley, thrown',
+    description: 'Unlocks Boulder: tear a rock out of the ground, or out of a raised wall, and throw it.',
+    flavor: 'It had been lying there for a thousand years. It did not mind.',
+    cost: 1,
+    requires: 'bastion',
+    x: 800,
+    y: 590,
+    glyph: 'i-boulder',
+    branch: 'tide',
+  },
 ];
 
 export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
@@ -370,6 +396,8 @@ export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
   ['corona', 'sanctum'],
   ['sunbrand', 'requiem'],
   ['well', 'bastion'],
+  ['bastion', 'upheaval'],
+  ['bastion', 'boulder'],
 ];
 
 export const ROOT_POS = { x: 500, y: 516 };

@@ -9,8 +9,8 @@ import type { SliceField, SliceSource } from '../../destruction/SliceField';
 import { wholeSoup } from '../../destruction/Slicer';
 import { hash3 } from '../../world/noise';
 import { LAYER, type Physics, type Rapier } from '../../physics/Physics';
-import { COVER, type Cover, type CoverField, type CoverKind, type CoverSegment } from './CoverField';
-import { buildIceSpike, buildStoneBlock, iceMaterial, stoneMaterial } from './coverMesh';
+import { COVER, type Cover, type CoverField, type CoverLook, type CoverSegment } from './CoverField';
+import { buildIceSpike, buildPillar, buildRidge, buildStoneBlock, iceMaterial, stoneMaterial } from './coverMesh';
 
 /** Seconds the rubble of a wall stays. */
 const RUBBLE_LIFE = 9;
@@ -18,6 +18,8 @@ const RUBBLE_LIFE = 9;
 const AWAY = 1e7;
 /** Blocks reach this far into the ground. */
 const ROOT = 0.35;
+
+const LOOKS: readonly CoverLook[] = ['stone', 'ice', 'pillar', 'ridge'];
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -53,18 +55,21 @@ export interface CoverWorld {
 
 export class CoverBodies {
   readonly group = new THREE.Group();
-  private readonly geometry: Record<CoverKind, THREE.BufferGeometry> = { stone: buildStoneBlock(), ice: buildIceSpike() };
-  private readonly material: Record<CoverKind, THREE.Material> = { stone: stoneMaterial(), ice: iceMaterial() };
-  private readonly mesh: Record<CoverKind, THREE.InstancedMesh>;
+  private readonly geometry: Record<CoverLook, THREE.BufferGeometry> = { stone: buildStoneBlock(), ice: buildIceSpike(), pillar: buildPillar(), ridge: buildRidge() };
+  private readonly rock = stoneMaterial();
+  private readonly material: Record<CoverLook, THREE.Material> = { stone: this.rock, ice: iceMaterial(), pillar: this.rock, ridge: this.rock };
+  private readonly mesh: Record<CoverLook, THREE.InstancedMesh>;
   private readonly blocks: Block[] = [];
   private moving = false;
+  /** #101: blocks broken while this is set fly off with it (m/s). */
+  push: { x: number; y: number; z: number } | null = null;
 
   constructor(
     private readonly field: CoverField,
     private readonly world: CoverWorld,
   ) {
     this.group.name = 'raised-cover';
-    const make = (kind: CoverKind, count: number): THREE.InstancedMesh => {
+    const make = (kind: CoverLook, count: number): THREE.InstancedMesh => {
       const mesh = new THREE.InstancedMesh(this.geometry[kind], this.material[kind], count);
       mesh.name = `cover-${kind}`;
       mesh.castShadow = true;
@@ -74,18 +79,9 @@ export class CoverBodies {
       this.group.add(mesh);
       return mesh;
     };
-    this.mesh = { stone: make('stone', COVER.maxStone * COVER.maxSegments), ice: make('ice', COVER.maxIce * COVER.maxSegments) };
+    const blocks = COVER.maxStone * COVER.maxSegments;
+    this.mesh = { stone: make('stone', blocks), ice: make('ice', COVER.maxIce * COVER.maxSegments), pillar: make('pillar', COVER.maxStone), ridge: make('ridge', blocks) };
     for (let i = 0; i < field.covers.length * COVER.maxSegments; i++) this.blocks.push({ collider: null, physics: null, up: false, leaving: false, sources: new Map() });
-  }
-
-  /** Swap the look of a kind (#78): the same unit-box contract as `coverMesh.ts`. */
-  setLook(kind: CoverKind, geometry: THREE.BufferGeometry, material: THREE.Material): void {
-    this.geometry[kind].dispose();
-    this.material[kind].dispose();
-    this.geometry[kind] = geometry;
-    this.material[kind] = material;
-    this.mesh[kind].geometry = geometry;
-    this.mesh[kind].material = material;
   }
 
   private matrixOf(s: CoverSegment, out: THREE.Matrix4, rise = s.rise): THREE.Matrix4 {
@@ -93,7 +89,7 @@ export class CoverBodies {
     // Slides up out of the ground whole; it doesn't stretch.
     _p.set(s.x, s.y - ROOT - (1 - rise) * h, s.z);
     _q.setFromAxisAngle(_up, s.yaw);
-    if (s.kind === 'stone') {
+    if (s.look === 'stone') {
       // No two blocks alike: every other one is seen from behind, all lean a little.
       const h1 = hash3(s.index, Math.round(s.x * 10), 3, 17) - 0.5;
       if (s.index % 2) _q.multiply(_lean.setFromAxisAngle(_up, Math.PI));
@@ -109,17 +105,17 @@ export class CoverBodies {
     if (!block.up || !block.physics) return;
     s.y = y;
     this.drop(block);
-    block.collider = block.physics.addHull(this.hull(cover.kind, s), LAYER.MEMBER);
+    block.collider = block.physics.addHull(this.hull(s), LAYER.MEMBER);
     const entry = block.sources.get(this.world.slices());
     if (entry) entry.source.baseY = y;
     this.moving = true;
   }
 
-  private hull(kind: CoverKind, s: CoverSegment): Float32Array {
+  private hull(s: CoverSegment): Float32Array {
     const points = new Float32Array(24);
     let o = 0;
-    // Ice is narrower at the tip.
-    const tip = kind === 'ice' ? 0.25 : 1;
+    // Ice and a ridge's teeth are narrower at the tip.
+    const tip = s.look === 'ice' ? 0.25 : s.look === 'ridge' ? 0.5 : 1;
     for (const y of [s.y - ROOT, s.y + s.height]) {
       const k = y > s.y ? tip : 1;
       for (const u of [-1, 1]) {
@@ -143,8 +139,8 @@ export class CoverBodies {
       block.up = true;
       block.leaving = false;
       block.physics = physics;
-      block.collider = physics.addHull(this.hull(cover.kind, s), LAYER.MEMBER);
-      const { index, source } = this.sourceFor(block, s, cover.kind, slices);
+      if (cover.soft <= 0) block.collider = physics.addHull(this.hull(s), LAYER.MEMBER);
+      const { index, source } = this.sourceFor(block, s, slices);
       source.x = s.x;
       source.z = s.z;
       source.radius = Math.max(s.halfWidth, s.halfThick);
@@ -155,20 +151,35 @@ export class CoverBodies {
     this.moving = true;
   }
 
-  private sourceFor(block: Block, s: CoverSegment, kind: CoverKind, slices: SliceField): { index: number; source: BlockSource } {
+  /** #101: standing blocks grew: new colliders and cut heights. */
+  lift(cover: Cover): void {
+    for (let i = 0; i < cover.used; i++) {
+      const s = cover.segments[i];
+      const block = this.blocks[s.index];
+      if (!s.standing || !block.up || !block.physics) continue;
+      this.drop(block);
+      if (cover.soft <= 0) block.collider = block.physics.addHull(this.hull(s), LAYER.MEMBER);
+      const entry = block.sources.get(this.world.slices());
+      if (entry) entry.source.height = s.height;
+    }
+    this.moving = true;
+  }
+
+  private sourceFor(block: Block, s: CoverSegment, slices: SliceField): { index: number; source: BlockSource } {
     const known = block.sources.get(slices);
     if (known) return known;
     const source: BlockSource = {
-      id: `cover-${kind}-${s.index}`,
+      id: `cover-${s.kind}-${s.index}`,
       x: AWAY,
       z: AWAY,
       radius: 1,
       height: 1,
       baseY: 0,
-      interior: kind,
+      // Bastion and its kin are ground: broken open they show soil, not grey rock.
+      interior: s.kind === 'ice' ? 'ice' : 'earth',
       life: RUBBLE_LIFE,
       soup: () => {
-        const g = this.geometry[kind];
+        const g = this.geometry[s.look];
         return wholeSoup(
           (g.getAttribute('position') as THREE.BufferAttribute).array as Float32Array,
           (g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array,
@@ -215,9 +226,10 @@ export class CoverBodies {
     const dz = s.z - fromZ;
     const d = Math.hypot(dx, dz) || 1;
     const at = { x: s.x - (dx / d) * s.halfThick, y: s.y + s.height * 0.45, z: s.z - (dz / d) * s.halfThick };
+    const push = this.push;
     slices.defer(() => {
       if (!block.up || !block.leaving) return;
-      if (slices.shatterSource(entry.index, at, 4 + Math.min(7, power)) === 0) this.lower(block, entry.source);
+      if (slices.shatterSource(entry.index, at, 4 + Math.min(7, power), undefined, push) === 0) this.lower(block, entry.source);
     });
   }
 
@@ -231,30 +243,32 @@ export class CoverBodies {
     let moving = false;
     for (const c of this.field.covers) {
       if (!c.active) continue;
+      // The hero has been set down on it: now it carries them.
+      for (let i = 0; i < c.used && c.soft <= 0; i++) {
+        const block = this.blocks[c.segments[i].index];
+        if (block.up && !block.leaving && !block.collider && block.physics) block.collider = block.physics.addHull(this.hull(c.segments[i]), LAYER.MEMBER);
+      }
       for (let i = 0; i < c.used; i++) if (c.segments[i].standing && c.segments[i].rise < 1) moving = true;
     }
     if (!moving && !this.moving) return;
     this.moving = moving;
-    let stone = 0;
-    let ice = 0;
+    const { mesh } = this;
+    for (const look of LOOKS) mesh[look].count = 0;
     for (const c of this.field.covers) {
       for (let i = 0; i < c.used; i++) {
         const s = c.segments[i];
         if (!this.blocks[s.index].up) continue;
         this.matrixOf(s, _m);
-        if (c.kind === 'stone') this.mesh.stone.setMatrixAt(stone++, _m);
-        else this.mesh.ice.setMatrixAt(ice++, _m);
+        const drawn = mesh[s.look];
+        drawn.setMatrixAt(drawn.count++, _m);
       }
     }
-    this.mesh.stone.count = stone;
-    this.mesh.ice.count = ice;
-    this.mesh.stone.instanceMatrix.needsUpdate = true;
-    this.mesh.ice.instanceMatrix.needsUpdate = true;
+    for (const look of LOOKS) mesh[look].instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
     for (const block of this.blocks) this.drop(block);
-    for (const kind of ['stone', 'ice'] as const) {
+    for (const kind of LOOKS) {
       this.mesh[kind].dispose();
       this.geometry[kind].dispose();
       this.material[kind].dispose();

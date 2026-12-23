@@ -63,6 +63,10 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   parry: blade,
   mirror: magic,
   tower: only('longsword'),
+  upheaval: spell('stone'),
+  boulder: spell('stone'),
+  faultline: only('greataxe'),
+  stonebreaker: only('longsword'),
 };
 
 export interface FamilyProfile {
@@ -230,9 +234,9 @@ export interface WeaponInfo {
 
 export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
   katana: { icon: 'w-katana', line: 'Fastest to close in. Draw, cut, gone.', opens: ['flashcut', 'stillwater', 'petal', 'reed'] },
-  longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['shieldrush', 'oath', 'sunder', 'rally'] },
+  longsword: { icon: 'w-longsword', line: 'Sword and shield. Guard, then answer.', opens: ['shieldrush', 'oath', 'sunder', 'stonebreaker'] },
   twinblades: { icon: 'w-twinblades', line: 'Two long blades in relentless rhythm.', opens: ['hundredfold', 'cleave', 'moonfang', 'corona'] },
-  greataxe: { icon: 'w-greataxe', line: 'Slow, huge swings that hit hardest.', opens: ['cleave', 'moonfang', 'corona'] },
+  greataxe: { icon: 'w-greataxe', line: 'Slow, huge swings that hit hardest.', opens: ['faultline', 'cleave', 'moonfang'] },
   spear: { icon: 'w-spear', line: 'The longest melee reach. Hold them off.', opens: ['moonfang', 'cleave', 'breath'] },
   staff: { icon: 'w-staff', line: 'Great spells from range, slow and wide.', opens: ['starfall', 'purple', 'thunder', 'nova'] },
   wand: { icon: 'w-wand', line: 'Quick bolts, cast light and precise.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'] },

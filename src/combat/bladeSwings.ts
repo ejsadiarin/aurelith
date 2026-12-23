@@ -232,6 +232,43 @@ export const BLADE_SWINGS = {
       { t: 1.2, r: [-0.14, -0.26, 0.26], d: [0.05, 0.3, 0.95], lean: 7, drop: 0.05, z: 0, fr: [0, 0.08], fl: [0, 0] },
     ],
   },
+  // #101: the axe hauled up from the ground behind, held at the top, and the whole body dropped behind it.
+  faultline: {
+    id: 'faultline',
+    release: 0.62,
+    active: 0.14,
+    left: 'haft',
+    trail: 'r',
+    keys: [
+      { t: 0, r: [-0.17, -0.28, 0.25], d: [0.5, 0.8, 0.3], along: 0.4, yaw: -6, lean: 6, aim: 0 },
+      { t: 0.16, r: [-0.2, -0.22, 0.14], d: [-0.5, 0.35, -0.6], along: 0.34, yaw: -38, lean: 12, drop: 0.14, z: -0.05, fr: [-0.06, -0.24] },
+      { t: 0.36, r: [-0.12, 0.3, 0.08], d: [-0.15, 0.75, -0.64], along: 0.26, yaw: -26, lean: -10, drop: 0.02, z: -0.1, fr: [-0.04, -0.26], fl: [0.02, 0.08] },
+      { t: 0.54, r: [-0.05, 0.5, 0.08], d: [0.02, 0.24, -0.97], along: 0.22, yaw: -12, lean: -21, drop: -0.03, z: -0.13 },
+      { t: 0.62, r: [0, 0, 0.46], d: [0, 0.02, 1], along: 0.18, yaw: 4, lean: 26, drop: 0.24, z: 0.18, fr: [0, 0.44], fl: [0.03, -0.18] },
+      { t: 0.66, r: [0.01, -0.36, 0.36], d: [0.02, -0.56, 0.82], along: 0.17, yaw: 8, lean: 46, drop: 0.38, z: 0.24 },
+      { t: 1.0, r: [0.01, -0.36, 0.35], d: [0.02, -0.57, 0.81], lean: 44, drop: 0.38 },
+      { t: 1.2, r: [-0.06, -0.38, 0.24], d: [-0.1, -0.4, 0.9], along: 0.28, yaw: -4, lean: 24, drop: 0.18, z: 0.08, fr: [0, 0.26] },
+      { t: 1.48, r: [-0.18, -0.31, 0.22], d: [0.45, 0.8, 0.35], along: 0.4, yaw: -4, lean: 4, drop: 0.02, z: 0, fr: [0, 0], fl: [0, 0] },
+    ],
+  },
+  // #101: both hands on the grip, wound right round behind the shoulder, and the hips throw it level through the stone.
+  stonebreaker: {
+    id: 'stonebreaker',
+    release: 0.36,
+    active: 0.14,
+    left: 'haft',
+    trail: 'r',
+    keys: [
+      { t: 0, r: [-0.2, -0.2, 0.26], d: [-0.1, 0.6, 0.8], along: -0.12, yaw: -10, lean: 4, aim: 0 },
+      { t: 0.14, r: [-0.32, -0.02, 0.08], d: [-0.6, 0.66, -0.3], yaw: -48, lean: 8, drop: 0.12, z: -0.06, fr: [-0.05, -0.22] },
+      { t: 0.3, r: [-0.33, 0.06, -0.06], d: [-0.45, 0.3, -0.84], yaw: -76, lean: 10, drop: 0.2, z: -0.1, fr: [-0.06, -0.26] },
+      { t: 0.36, r: [-0.05, -0.04, 0.47], d: [-0.05, -0.02, 1], yaw: -2, lean: 20, drop: 0.24, z: 0.16, fr: [0, 0.4], fl: [0.04, -0.14], aim: 0.2 },
+      { t: 0.41, r: [0.2, -0.1, 0.34], d: [0.9, -0.12, 0.42], yaw: 46, lean: 22, drop: 0.26, z: 0.2 },
+      { t: 0.5, r: [0.28, -0.12, 0.14], d: [0.88, -0.1, -0.46], yaw: 72, lean: 19, drop: 0.25 },
+      { t: 0.7, r: [0.28, -0.14, 0.12], d: [0.84, -0.14, -0.52], yaw: 74, lean: 17, drop: 0.24, aim: 0 },
+      { t: 1.0, r: [-0.12, -0.26, 0.27], d: [0.1, 0.35, 0.93], yaw: 6, lean: 6, drop: 0.05, z: 0, fr: [0, 0.08], fl: [0, 0] },
+    ],
+  },
   // The blade lifted straight up into the last light; the shield arm across the heart.
   rally: {
     id: 'rally',
