@@ -180,5 +180,5 @@ export interface SavedWorld {
 
 /** Mirrors `TerrainEdit` (world/Terrain.ts) without importing the renderer. */
 export type SavedTerrainEdit =
-  | { kind: 'crater'; x: number; z: number; radius: number; depth: number; seed: number }
-  | { kind: 'cut'; points: Array<{ x: number; z: number }>; width: number; depth: number; seed: number };
+  | { kind: 'crater'; x: number; z: number; radius: number; depth: number; seed: number; spare?: [number, number, number, number] }
+  | { kind: 'cut'; points: Array<{ x: number; z: number }>; width: number; depth: number; seed: number; spare?: [number, number, number, number]; upTo?: number };

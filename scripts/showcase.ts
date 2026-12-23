@@ -44,7 +44,7 @@ const REELS: Record<string, Scene[]> = {
     { id: 'lance', caption: 'Solar Lance', setup: dummies([0, 16]), beats: [[0.3, cast('beam', 14)]], seconds: 2.8, cam: side },
     { id: 'thunder', caption: 'Thunderclap', setup: dummies([0, 20]), beats: [[0.3, cast('thunder', 20, 1)]], seconds: 3, cam: wide },
     { id: 'rasengan', caption: 'Rasengan', setup: dummies([0, 19]), beats: [[0.3, cast('rasengan', 19, 1)]], seconds: 3, cam: wide },
-    { id: 'purple', caption: 'Hollow Purple', setup: dummies([0, 14]), beats: [[0.3, cast('purple', 12)]], seconds: 3.6, cam: wide },
+    { id: 'purple', caption: 'Hollow Purple · the ground breaks under the orb as it passes', setup: dummies([0, 14]), beats: [[0.3, cast('purple', 12)]], seconds: 3.6, cam: wide },
     { id: 'moonfang', caption: 'Moonfang Crescent', setup: dummies([0, 18]), beats: [[0.3, cast('moonfang', 12, 0.6)]], seconds: 2.6, cam: side },
     { id: 'tidal', caption: 'Tidal Breathing · three water forms', setup: dummies([0, 26], [2.5, 25]), beats: [[0.3, `${holding('breath')}; __a.castTidal(3)`], [2.2, '__a.castTidal(6)'], [4.1, '__a.castTidal(9)']], seconds: 6.2, cam: side },
     { id: 'dawnbringer', caption: 'Dawnbringer Sphere', setup: dummies([0, 14]), beats: [[0.3, cast('dawnbringer', 12, 1)]], seconds: 6.5, cam: [[22, 11, 38], [0, 4, 16]] },
@@ -188,6 +188,13 @@ REELS.stance = [
   stances('wand', 'Wand · at the belt'),
   stances('runehands', 'Bare hands · the bands go dim'),
   stances('bow', 'Bow · on the back'),
+];
+
+// #100: Hollow Purple eats its way, on the ground and from the air.
+REELS.purple = [
+  { id: 'purple-side', caption: 'Hollow Purple · the ground breaks under the orb as it passes', setup: `${dummies([0, 18], [0.6, 8])}`, beats: [[0.4, cast('purple', -4)]], seconds: 4, cam: [[19, 7.5, 24], [0, 0.5, 14]] },
+  { id: 'purple-behind', caption: 'Hollow Purple · seen from behind the caster', setup: `${dummies([0, 16])}`, beats: [[0.4, cast('purple', -4)]], seconds: 4, cam: [[3.2, 3.6, 38], [0, 0.6, 14]] },
+  { id: 'purple-trees', caption: 'Hollow Purple · trees and a wall of stone in its way', setup: `__a.training.prefab('trees'); __a.elements.cover(0, 22, 0, 1); await __a.step(40)`, beats: [[0.4, cast('purple', -4)]], seconds: 4.4, cam: [[17, 7, 32], [0, 1, 16]] },
 ];
 
 // #83: the katana's and the longsword's own skills, each alone and against someone who hits back.

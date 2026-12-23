@@ -26,11 +26,11 @@ const SUN = { core: 0xfff8e4, mid: 0xffd37d, edge: 0xe0782a };
 
 /* ---- Hollow Purple ----------------------------------------------------- */
 
-export function purpleRelease(kit: VfxKit, points: readonly THREE.Vector3[], radius: number): void {
+export function purpleRelease(kit: VfxKit, points: readonly THREE.Vector3[], radius: number, seconds: number): void {
   // The wake closes behind the void as a thin violet seam.
   const n = Math.min(points.length, _pts.length);
   for (let i = 0; i < n; i++) _pts[i].copy(points[i]);
-  kit.ribbon('trail', _pts, n, { width: radius * 0.22, duration: 1.0, reveal: 0.5, erode: 0.5, ...VOID, intensity: 1.8, opacity: 0.8 });
+  kit.ribbon('trail', _pts, n, { width: radius * 0.22, duration: seconds * 1.6, reveal: 0.95, erode: 0.95, ...VOID, intensity: 1.8, opacity: 0.8 });
 }
 
 /* ---- Rasengan ---------------------------------------------------------- */

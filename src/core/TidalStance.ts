@@ -1,4 +1,5 @@
-import { pathHalfWidth } from '../game/aimPath';
+import { groundRun, pathHalfWidth, pathPointAt, purpleSeconds } from '../game/aimPath';
+import { voidCollapse, voidFurrow } from '../visuals/vfx/arts/matterArts';
 import { TIDAL_ACTIONS } from './bindings';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
@@ -37,6 +38,10 @@ import { CombatAbilities } from './CombatAbilities';
  * Tidal Breathing stance, its eleven forms and Hollow Purple.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
+/** Hollow Purple's way through the world (#100), metres. The trench starts `ahead` of the hand: its round end reaches back to the feet. */
+const PURPLE = { ahead: 4.4, radius: 3.4, width: 3.8, depth: 2, bore: 2.7, /** The orb touches the ground from this height. */ clearance: 3, end: 5.4, endDepth: 2.8 };
+const _run = { from: 0, to: 0 };
+
 export class TidalStance extends CombatAbilities {
   protected enterTidalBreathing(): void {
     if (!this.pilgrim) return;
@@ -410,7 +415,7 @@ export class TidalStance extends CombatAbilities {
     // Damage follows the orb's sweep: each victim is hit when the orb reaches
     // its place along the flight (#6 sync fix).
     const length = Math.max(1, path.length);
-    const travel = THREE.MathUtils.clamp(0.55 + length * 0.004, 0.55, 0.75);
+    const travel = purpleSeconds(length);
     const damage = this.pilgrim.stats.spellPower * 6.6;
     // #77: the orb in flight; it breaks through walls, weakened each time.
     const orb = this.elements.launch('purple', start, end, travel, 2.4);
@@ -424,32 +429,49 @@ export class TidalStance extends CombatAbilities {
         enemy.slowTimer = Math.max(enemy.slowTimer, 1.8);
       });
     }
-    // It erases where it runs along the ground or strikes it, not under a high flight.
-    const scar = this.pathScar(path);
+    // #100: it eats its way: whatever is under the orb goes as it passes, the
+    // ground too where the flight runs low. A high flight spares the ground below.
+    const run = groundRun(path, (x, z) => this.world.heightAt(x, z), PURPLE.clearance, _run) ? { from: Math.max(PURPLE.ahead, _run.from), to: _run.to } : null;
     const heroY = this.playerPos.y;
-    const level = Math.abs(end.y - this.world.heightAt(end.x, end.z) - 1.15) < 0.6 && heroY - this.world.heightAt(end.x, end.z) < 2.5;
-    this.scheduler.schedule(travel, () => {
-      if (!this.pilgrim || this.mode !== 'playing') return;
-      this.elements.markLine('purple', start, end, 3.1);
-      if (scar) {
-        const ground: Array<{ x: number; z: number }> = [];
-        for (let i = 0; i <= 12; i++) ground.push({ x: THREE.MathUtils.lerp(scar.from.x, scar.to.x, i / 12), z: THREE.MathUtils.lerp(scar.from.z, scar.to.z, i / 12) });
-        this.world.damageDestructionPath(ground, 3.1, damage, {
-          heavy: true,
-          color: 0xc9a0ff,
-          cutDepth: 0.95,
-          // #23: the erasure bores a walkable tunnel through any formation,
-          // but never the ground the hero stands on. A level shot bores level;
-          // one aimed up or down bores along its flight (#96).
-          tunnel: { y: heroY + 1.5, radius: 2.4, path: level ? points.map((q) => ({ x: q.x, y: heroY + 1.5, z: q.z })) : points },
-          spare: this.footing(),
-        });
-      } else if (!level) this.world.boreFlight(points, 2.4, this.footing());
+    const level = path.level;
+    // A level shot bores level (a walkable tunnel, #23); one aimed up or down along its flight (#96).
+    const way = this.pathPoints(path, 25).map((q) => ({ x: q.x, y: level ? Math.max(q.y, heroY + 1.5) : q.y, z: q.z }));
+    const erasure = this.world.openErasure(way, run, PURPLE.radius, damage, { width: PURPLE.width, depth: PURPLE.depth, bore: PURPLE.bore, color: 0xc9a0ff, spare: this.footing() });
+    const steps = Math.max(3, Math.min(14, Math.ceil(length / 2.6)));
+    let stopped = false;
+    const point = new THREE.Vector3();
+    const collapse = (at: number): void => {
+      stopped = true;
+      pathPointAt(path, at, point);
+      const ground = this.world.heightAt(point.x, point.z);
+      const low = point.y - ground < PURPLE.clearance;
+      if (low) this.world.damageDestruction(point.clone().setY(ground), PURPLE.end, damage, { heavy: true, color: 0xc9a0ff, craterRadius: PURPLE.end, craterDepth: PURPLE.endDepth, spare: this.footing() });
+      voidCollapse(this.vfx.matter, point.x, point.y, point.z, low ? 2.6 : 2);
+      this.vfx.kit.distort(point.x, point.y, point.z, 1);
       this.audio.cast('beam');
       this.audio.impact(true);
-      this.shake(0.74, 0.85);
+      this.shake(0.8, 0.85);
       this.combatKick(8);
       this.impactFrame('critical', '#c9a0ff');
-    });
+    };
+    for (let k = 0; k < steps; k++) {
+      const from = (length * k) / steps;
+      const to = (length * (k + 1)) / steps;
+      // As the orb's middle reaches the end of the stretch: its front hides the edge.
+      this.scheduler.schedule(travel * ((k + 0.8) / steps), () => {
+        if (stopped || !this.pilgrim || this.mode !== 'playing') return;
+        // A wall it couldn't break, or a stronger skill, ended it back there.
+        if (this.elements.at(orb, from) <= 0) return collapse(from);
+        const dug = erasure.step(from, to);
+        pathPointAt(path, (from + to) / 2, point);
+        // Fire, water and ice on the ground go with it.
+        if (dug) this.elements.mark('purple', point, PURPLE.width);
+        if (dug) {
+          if (Math.hypot(point.x - start.x, point.z - start.z) > 3) voidFurrow(this.vfx.matter, point.x, this.world.heightAt(point.x, point.z), point.z, dir.x, dir.z, PURPLE.width);
+          this.shake(0.22, 0.2);
+        }
+        if (k === steps - 1) collapse(length);
+      });
+    }
   }
 }

@@ -78,6 +78,11 @@ export function pathHalfWidth(spell: TravelSpell, charged: boolean, ratio: numbe
   }
 }
 
+/** #100: how long the Hollow Purple's orb takes over `length` metres (s): slow enough to watch it eat its way. */
+export function purpleSeconds(length: number): number {
+  return Math.min(1.15, Math.max(0.7, 0.45 + length * 0.02));
+}
+
 /** Points of a path, evenly spaced in flight parameter (one per preview strip row). */
 export const PATH_POINTS = 73;
 /** A hero this far above the ground at the target shoots down in 3D (m). */

@@ -50,6 +50,7 @@ import {
   type BreakableTarget,
   type DestructionEvent,
   type DestructionOptions,
+  type Erasure,
 } from './Destruction';
 
 export type { ShrineId } from './Shrines';
@@ -610,10 +611,15 @@ export class World {
   /** The valley's ground edits for the save (#18). Coordinates kept to 1 cm. */
   saveState(): SavedWorld {
     const r = (v: number): number => Math.round(v * 100) / 100;
+    // The kept footing and an unfinished trench's length replay with the edit (#66, #100).
+    const kept = (edit: { spare?: [number, number, number, number]; upTo?: number }): Pick<Extract<SavedTerrainEdit, { kind: 'cut' }>, 'spare' | 'upTo'> => ({
+      ...(edit.spare ? { spare: edit.spare.map(r) as [number, number, number, number] } : {}),
+      ...(edit.upTo !== undefined ? { upTo: r(edit.upTo) } : {}),
+    });
     const edits: SavedTerrainEdit[] = this.terrainField.edits.map((edit) =>
       edit.kind === 'crater'
-        ? { kind: 'crater', x: r(edit.x), z: r(edit.z), radius: r(edit.radius), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 }
-        : { kind: 'cut', points: edit.points.map((p) => ({ x: r(p.x), z: r(p.z) })), width: r(edit.width), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4 },
+        ? { kind: 'crater', x: r(edit.x), z: r(edit.z), radius: r(edit.radius), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4, ...kept(edit) }
+        : { kind: 'cut', points: edit.points.map((p) => ({ x: r(p.x), z: r(p.z) })), width: r(edit.width), depth: Math.round(edit.depth * 1000) / 1000, seed: Math.round(edit.seed * 1e4) / 1e4, ...kept(edit) },
     );
     return {
       version: 1,
@@ -972,6 +978,11 @@ export class World {
     options: DestructionOptions = {},
   ): number {
     return this.activeDestruction.damagePath(points, width, amount, options);
+  }
+
+  /** #100: something that destroys what it passes, step by step (`Erasure`). */
+  openErasure(...args: Parameters<Destruction['openErasure']>): Erasure {
+    return this.activeDestruction.openErasure(...args);
   }
 
   /** #96: a flight high over the ground still hollows out the rock it passes through. */

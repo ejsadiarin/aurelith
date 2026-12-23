@@ -188,6 +188,36 @@ export function voidCollapse(m: Matter, x: number, y: number, z: number, r: numb
   m.light(x, y, z, 0xa060ff, 14 * r, r * 6, 0.6);
 }
 
+/**
+ * #100: the void passes over the ground at (x, y, z): the earth it bites off is
+ * levered up on both sides, sucked in after it and falls back as stone and dust.
+ */
+export function voidFurrow(m: Matter, x: number, y: number, z: number, dx: number, dz: number, r: number): void {
+  for (const side of [-1, 1]) {
+    const sx = -dz * side;
+    const sz = dx * side;
+    // A few big plates and some small ones, never a row of posts.
+    for (let i = 0; i < 3; i++) {
+      const big = i === 0 ? rnd(1.2, 2.1) : rnd(0.45, 1);
+      const out = r * rnd(0.66, 1.12);
+      const along = rnd(-1.7, 1.7);
+      m.flakes.slab({
+        x: x + sx * out + dx * along, z: z + sz * out + dz * along, dx: sx * 0.95 + dx * 0.3, dz: sz * 0.95 + dz * 0.3, lean: rnd(0.55, 1.15),
+        height: big * rnd(1, 1.4), width: big * rnd(0.6, 1.1), delay: rnd(0, 0.08), stand: rnd(1.4, 2.4), color: i ? 0x7d7062 : 0xa08f78,
+      });
+    }
+    // Thrown up, and drawn along behind the orb.
+    for (let i = 0; i < 5; i++) {
+      const v = rnd(3, 8);
+      m.flakes.spawn({ kind: 'stone', x: x + sx * r * rnd(0.3, 0.9), y: y + 0.3, z: z + sz * r * rnd(0.3, 0.9), vx: dx * v - sx * rnd(0, 2.5), vz: dz * v - sz * rnd(0, 2.5), vy: rnd(4, 9.5), size: rnd(0.09, 0.3), life: rnd(1.1, 2), color: 0x7a6c5e });
+    }
+    m.volumes.spawn({
+      sheet: 'puff', x: x + sx * r * 0.7, y: y + 0.5, z: z + sz * r * 0.7, vx: sx * 3.2 + dx * 2, vz: sz * 3.2 + dz * 2, vy: rnd(2.2, 4.4), drag: 2.4,
+      size: rnd(1.3, 1.9), grow: rnd(3.4, 4.8), life: rnd(1.5, 2.3), snap: 1.5, from: 0.12, fadeOut: 0.7, opacity: 0.6, smoke: side > 0 ? 0xa58c68 : 0x8c7a74, heat: 0,
+    });
+  }
+}
+
 /* ---- gale ---------------------------------------------------------------- */
 
 /** Rasengan bursts: a ball of wind lets go, dragging dust round with it. */

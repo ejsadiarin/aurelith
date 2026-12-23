@@ -1,7 +1,7 @@
 import { Matter } from './vfx/matter/Matter';
 import * as MatterArts from './vfx/arts/matterArts';
 import { orbTravel, rasenganLift } from '../game/aimShapes';
-import { pathPointAt, type ShotPath } from '../game/aimPath';
+import { pathPointAt, type ShotPath, purpleSeconds } from '../game/aimPath';
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { VfxKit } from './vfx/kit/VfxKit';
@@ -1700,7 +1700,7 @@ export class SpellVfx {
   /** A large, straight-line void sphere with rose / azure rim arcs. */
   hollowPurpleOrb(from: THREE.Vector3, to: THREE.Vector3, radius: number, path: ShotPath | null = null, points: readonly THREE.Vector3[] = [from, to]): void {
     if (this.disposed) return;
-    Arts.purpleRelease(this.kit, points, radius);
+    Arts.purpleRelease(this.kit, points, radius, purpleSeconds(path ? path.length : from.distanceTo(to)));
     this.spawnOrb('void', from, to, radius, false, path);
   }
 
@@ -3107,7 +3107,7 @@ export class SpellVfx {
     orb.active = true;
     orb.kind = kind;
     orb.t = 0;
-    orb.dur = kind === 'rasengan' ? clamp(0.28 + dist * 0.004, 0.28, 0.42) : clamp(0.55 + dist * 0.004, 0.55, 0.75);
+    orb.dur = kind === 'rasengan' ? clamp(0.28 + dist * 0.004, 0.28, 0.42) : purpleSeconds(dist);
     orb.fromX = from.x;
     orb.fromY = from.y;
     orb.fromZ = from.z;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { withRockGrain } from './rockGrain';
 import { leavesFor } from './foliage';
 import { PAL } from './palette';
-import type { Terrain } from './Terrain';
+import type { OpenCut, Terrain } from './Terrain';
 import { DebrisField } from './Debris';
 import { LAYER, type Physics, type Rapier } from '../physics/Physics';
 import {
@@ -74,6 +74,11 @@ export interface DestructionEvent {
   bell?: boolean;
   /** #24: a lantern fell: a small cosmetic fire burns out where it lies. */
   fire?: boolean;
+}
+
+/** #100: destruction that travels; `step` takes metres along the flight and says whether ground moved. */
+export interface Erasure {
+  step(from: number, to: number): boolean;
 }
 
 export interface DestructionOptions {
@@ -1605,9 +1610,72 @@ export class Destruction {
   }
 
   /**
-   * Clip props and carve a continuous trench along a drawn path. Used by
-   * cleave-style slashes and Hollow Purple's erasure line.
+   * #100: an erasure that travels. `flight` is the way it goes; `step(from, to)`
+   * destroys everything between two distances along it: standing things, loose
+   * rubble, formations and, on the stretch given as `ground` (metres of the
+   * flight), the earth under it. Each thing is struck once.
    */
+  openErasure(flight: ReadonlyArray<{ x: number; y: number; z: number }>, ground: { from: number; to: number } | null, radius: number, amount: number, options: { width: number; depth: number; bore: number; color: number; spare?: Footing }): Erasure {
+    const at = (d: number): { x: number; y: number; z: number } => {
+      let left = Math.max(0, d);
+      for (let i = 1; i < flight.length; i++) {
+        const a = flight[i - 1];
+        const b = flight[i];
+        const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+        if (left <= len || i === flight.length - 1) {
+          const t = len > 1e-6 ? Math.min(1, left / len) : 0;
+          return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+        }
+        left -= len;
+      }
+      return flight[flight.length - 1];
+    };
+    let cut: OpenCut | null = null;
+    /** Metres of trench per metre of flight (a steep flight covers less ground). */
+    let scale = 1;
+    if (ground && ground.to - ground.from > 0.5) {
+      const line: Array<{ x: number; z: number }> = [];
+      const n = Math.max(2, Math.ceil((ground.to - ground.from) / 2.5));
+      for (let i = 0; i <= n; i++) line.push(at(ground.from + ((ground.to - ground.from) * i) / n));
+      cut = this.terrain.openCut(line, options.width, options.depth, options.spare);
+      if (cut) scale = cut.length / (ground.to - ground.from);
+    }
+    const struck = new Set<Prop>();
+    return {
+      step: (from, to) => {
+        const a = at(from);
+        const b = at(to);
+        for (const prop of this.props) {
+          if ((!prop.alive && !prop.structural) || struck.has(prop)) continue;
+          const d = distToSegment(prop.x, prop.z, a.x, a.z, b.x, b.z, _pathT);
+          if (d > radius + prop.radius) continue;
+          // A flight over the roof leaves the house alone.
+          const base = this.terrain.heightAt(prop.x, prop.z);
+          if (Math.min(a.y, b.y) - radius > base + Math.max(2.4, prop.radius * 1.6)) continue;
+          struck.add(prop);
+          _at.x = prop.x;
+          _at.y = base + 1.1;
+          _at.z = prop.z;
+          this.applyDamage(prop, amount, true, options.color, radius);
+        }
+        const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+        const low = Math.min(a.y, b.y) - this.terrain.heightAt(mid.x, mid.z) < radius + 1;
+        if (low) this.scatter?.damageSegment(a.x, a.z, b.x, b.z, radius, amount, true);
+        this.boreFlight([a, b], options.bore, options.spare);
+        if (!cut || !ground || to <= ground.from || from >= ground.to) return false;
+        const dug = cut.carve((Math.min(to, ground.to) - ground.from) * scale + (to >= ground.to - 1e-3 ? 1 : 0));
+        if (dug) {
+          this.debris.blast(b.x, this.terrain.heightAt(b.x, b.z) + 0.2, b.z, radius + 1, 7);
+          const line = [{ x: a.x, z: a.z }, { x: b.x, z: b.z }];
+          if (this.flora.scorchPath) this.flora.scorchPath(line, options.width * 1.2);
+          else if (this.terrain.waterMask(b.x, b.z, 0.2) < 0.35) this.flora.scorchGround(b.x, b.z, options.width * 1.2);
+          this.craterDebris(mid.x, mid.z, 1.6, 9);
+        }
+        return dug;
+      },
+    };
+  }
+
   /** Hollow out formations along a flight; its floor stays at the feet near the caster. */
   boreFlight(flight: ReadonlyArray<{ x: number; y: number; z: number }>, radius: number, spare?: Footing): void {
     if (!this.voxels) return;
@@ -1621,6 +1689,7 @@ export class Destruction {
     }
   }
 
+  /** Clip props and carve a continuous trench along a drawn path (cleave-style slashes). */
   damagePath(
     points: Array<{ x: number; z: number }>,
     width: number,
@@ -1781,13 +1850,13 @@ export class Destruction {
     return hits;
   }
 
-  private craterDebris(x: number, z: number, radius: number): void {
+  private craterDebris(x: number, z: number, radius: number, count = Math.min(70, 18 + radius * 3)): void {
     const gy = this.terrain.heightAt(x, z);
     this.debris.spawn({
       x,
       y: gy + 0.12,
       z,
-      count: Math.round(Math.min(70, 18 + radius * 3) * this.quality),
+      count: Math.round(count * this.quality),
       colors: [PAL.soil, PAL.stone, PAL.stoneWarm, PAL.barkDeep, PAL.moss],
       speed: 4.4,
       up: 5.6,

@@ -162,6 +162,12 @@ interface TerrainCrater {
 }
 
 
+/** #100: a trench opening along its line. `carve` opens it up to so many metres; true when ground moved. */
+export interface OpenCut {
+  readonly length: number;
+  carve(to: number): boolean;
+}
+
 export interface TerrainCut {
   points: Array<{ x: number; z: number }>;
   lengths: number[];
@@ -251,6 +257,12 @@ function cutLengths(points: Array<{ x: number; z: number }>): number[] {
   return lengths;
 }
 
+/** The edge wobble's phase, from where the cut lies. */
+function cutSeed(path: Array<{ x: number; z: number }>, width: number): number {
+  const end = path[path.length - 1];
+  return hash3(path[0].x, path[0].z, end.x * 0.73 + end.z + width, 911) * Math.PI * 2;
+}
+
 /** Deterministic edge wobble shared by the heightfield and the scorch pass. */
 function cutWobble(along: number, seed: number): number {
   return 1 + 0.11 * Math.sin(along * 2.45 + seed) + 0.05 * Math.sin(along * 6.3 - seed * 1.7);
@@ -265,7 +277,7 @@ let _cutMask = new Uint8Array(0);
  * cell of the whole path's bounding box against every segment (~10 ms).
  */
 function markCutCells(
-  points: Array<{ x: number; z: number }>,
+  points: ReadonlyArray<{ x: number; z: number }>,
   reach: number,
   x0: number,
   z0: number,
@@ -287,6 +299,21 @@ function markCutCells(
     for (let j = ja; j <= jb; j++) mask.fill(1, j * cols + ia, j * cols + ib + 1);
   }
   return mask;
+}
+
+/** The part of a cut's line from `from` to `to` metres (Infinity: its end). */
+function cutStretch(points: Array<{ x: number; z: number }>, lengths: number[], from: number, to: number): Array<{ x: number; z: number }> {
+  const at = (d: number): { x: number; z: number } => {
+    let i = 0;
+    while (i < points.length - 2 && lengths[i + 1] < d) i++;
+    const len = lengths[i + 1] - lengths[i];
+    const t = len > 1e-6 ? clamp((d - lengths[i]) / len, 0, 1) : 0;
+    return { x: points[i].x + (points[i + 1].x - points[i].x) * t, z: points[i].z + (points[i + 1].z - points[i].z) * t };
+  };
+  const out = [at(from)];
+  for (let i = 0; i < points.length; i++) if (lengths[i] > from && lengths[i] < to) out.push(points[i]);
+  out.push(at(Math.min(to, lengths[lengths.length - 1])));
+  return out;
 }
 
 /** out[0] = nearest distance, out[1] = distance along the polyline. */
@@ -908,7 +935,10 @@ export type TerrainEdit =
       seed: number;
       /** The caster's footing [x, z, inner, outer]: the trench fades out around it (older saves: none). */
       spare?: [number, number, number, number];
+      /** #100: how far along it the trench has opened, m (absent: all of it). */
+      upTo?: number;
     };
+type CutEdit = Extract<TerrainEdit, { kind: 'cut' }>;
 
 export type ReshapeListener = (minX: number, minZ: number, maxX: number, maxZ: number) => void;
 
@@ -1341,22 +1371,67 @@ export class Terrain {
     if (!path) return false;
     const w = clamp(Number.isFinite(width) ? width : 1, 0.5, CUT_MAX_WIDTH);
     const d = clamp(Number.isFinite(depth) ? depth : 0.55, 0.18, CUT_MAX_DEPTH);
-    const end = path[path.length - 1];
-    const seed = hash3(path[0].x, path[0].z, end.x * 0.73 + end.z + w, 911) * Math.PI * 2;
+    const seed = cutSeed(path, w);
     const spare = footing ? validSpare([footing.x, footing.z, footing.inner ?? 1.6, footing.outer ?? 4]) : undefined;
     return this.applyCut(spare ? { kind: 'cut', points: path, width: w, depth: d, seed, spare } : { kind: 'cut', points: path, width: w, depth: d, seed });
   }
 
-  private applyCut(edit: Extract<TerrainEdit, { kind: 'cut' }>): boolean {
+  /**
+   * #100: a cut that opens as something travels along it. `carve(metres)` opens
+   * the ground up to there; however many steps it takes, the trench is the one
+   * `carveCut` would have made, and one edit in the save (`upTo`: how far it got).
+   */
+  openCut(points: Array<{ x: number; z: number }>, width: number, depth: number, footing?: { x: number; z: number; inner?: number; outer?: number }): OpenCut | null {
+    const path = prepareCutPath(points, this.half);
+    if (!path) return null;
+    const w = clamp(width, 0.5, CUT_MAX_WIDTH);
+    const d = clamp(depth, 0.18, CUT_MAX_DEPTH);
+    const edit: CutEdit = { kind: 'cut', points: path, width: w, depth: d, seed: cutSeed(path, w), upTo: 0 };
+    const spare = footing ? validSpare([footing.x, footing.z, footing.inner ?? 1.6, footing.outer ?? 4]) : undefined;
+    if (spare) edit.spare = spare;
+    const lengths = cutLengths(path);
+    const length = lengths[lengths.length - 1];
+    let from = 0;
+    let logged = false;
+    return {
+      length,
+      carve: (to) => {
+        const next = Math.min(length, to);
+        if (next <= from && from > 0) return false;
+        // Cells beyond the end round it off: they belong to the last step.
+        const last = next >= length;
+        if (!this.applyCut(edit, from, last ? Infinity : next, logged)) {
+          // Nothing to carve there (kept ground, water): the next step still goes on.
+          from = next;
+          if (logged) this.setReach(edit, next, last);
+          return false;
+        }
+        logged = true;
+        from = next;
+        this.setReach(edit, next, last);
+        return true;
+      },
+    };
+  }
+
+  private setReach(edit: CutEdit, to: number, whole: boolean): void {
+    if (whole) delete edit.upTo;
+    else edit.upTo = to;
+  }
+
+  /** Cells whose nearest point on the cut lies in [`from`, `to`) metres; `more`: a further part of a cut already logged. */
+  private applyCut(edit: CutEdit, from = 0, to = edit.upTo ?? Infinity, more = false): boolean {
     const t0 = performance.now();
     const { points: path, width: w, depth: d, seed, spare } = edit;
     const lengths = cutLengths(path);
+    // Only the stretch being opened is searched.
+    const stretch = from <= 0 && to === Infinity ? path : cutStretch(path, lengths, from, to);
     const reach = w * 1.8 + 0.25;
     let minX = Infinity;
     let maxX = -Infinity;
     let minZ = Infinity;
     let maxZ = -Infinity;
-    for (const p of path) {
+    for (const p of stretch) {
       if (p.x < minX) minX = p.x;
       if (p.x > maxX) maxX = p.x;
       if (p.z < minZ) minZ = p.z;
@@ -1375,7 +1450,7 @@ export class Terrain {
     let touched = 0;
     const cols = i1 - i0 + 1;
     const step = store.xOf(i0 + 1) - store.xOf(i0);
-    const mask = markCutCells(path, reach, store.xOf(i0), store.xOf(j0), step, cols, j1 - j0 + 1);
+    const mask = markCutCells(stretch, reach, store.xOf(i0), store.xOf(j0), step, cols, j1 - j0 + 1);
     for (let j = j0; j <= j1; j++) {
       const vz = store.xOf(j);
       const row = (j - j0) * cols - i0;
@@ -1383,7 +1458,7 @@ export class Terrain {
         if (mask[row + i] === 0) continue;
         const vx = store.xOf(i);
         nearestOnCut(path, lengths, vx, vz, _cutSample);
-        if (_cutSample[0] > reach) continue;
+        if (_cutSample[0] > reach || _cutSample[1] < from || _cutSample[1] >= to) continue;
         const wobble = cutWobble(_cutSample[1], seed);
         const dist = _cutSample[0] / (w * wobble);
         if (dist > 1.36) continue;
@@ -1406,9 +1481,11 @@ export class Terrain {
     }
     if (touched === 0) return false;
     const cut: TerrainCut = { points: path, lengths, width: w, depth: d, seed, minX, maxX, minZ, maxZ };
-    this.cuts.push(cut);
-    this.editLog.push(edit);
-    this.stampCutDamage(cut);
+    if (!more) {
+      this.cuts.push(cut);
+      this.editLog.push(edit);
+    }
+    this.stampCutDamage(cut, stretch, from, to);
     this.reshaped(minX, minZ, maxX, maxZ);
     this.lastCarveMs = performance.now() - t0;
     return true;
@@ -1442,7 +1519,7 @@ export class Terrain {
     field.commitRows(j0, j1);
   }
 
-  private stampCutDamage(cut: TerrainCut): void {
+  private stampCutDamage(cut: TerrainCut, stretch: ReadonlyArray<{ x: number; z: number }>, from: number, to: number): void {
     const field = this.damage;
     const range = field.range(cut.minX, cut.minZ, cut.maxX, cut.maxZ);
     if (!range) return;
@@ -1450,7 +1527,7 @@ export class Terrain {
     const data = field.data;
     const cols = i1 - i0 + 1;
     // dist ≤ 1.5 with a wobble ≤ 1.16: within 1.74 widths of the line.
-    const mask = markCutCells(cut.points, cut.width * 1.8 + 0.25, field.x(i0), field.z(j0), field.x(i0 + 1) - field.x(i0), cols, j1 - j0 + 1);
+    const mask = markCutCells(stretch, cut.width * 1.8 + 0.25, field.x(i0), field.z(j0), field.x(i0 + 1) - field.x(i0), cols, j1 - j0 + 1);
     for (let j = j0; j <= j1; j++) {
       const z = field.z(j);
       const row = (j - j0) * cols - i0;
@@ -1458,6 +1535,7 @@ export class Terrain {
         if (mask[row + i] === 0) continue;
         const x = field.x(i);
         nearestOnCut(cut.points, cut.lengths, x, z, _cutSample);
+        if (_cutSample[1] < from || _cutSample[1] >= to) continue;
         const wobble = cutWobble(_cutSample[1], cut.seed);
         const dist = _cutSample[0] / (cut.width * wobble);
         if (dist > 1.5) continue;
@@ -1515,6 +1593,7 @@ export class Terrain {
         const spare = validSpare(edit.spare);
         const cut: Extract<TerrainEdit, { kind: 'cut' }> = { kind: 'cut', points: path, width: w, depth: d, seed: edit.seed };
         if (spare) cut.spare = spare;
+        if (typeof edit.upTo === 'number' && edit.upTo > 0) cut.upTo = edit.upTo;
         if (this.applyCut(cut)) applied++;
       }
     }
