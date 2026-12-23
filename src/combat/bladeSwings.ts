@@ -197,6 +197,19 @@ export const BLADE_SWINGS = {
       { t: 2.8, r: [-0.3, -0.16, 0.14], d: [-0.3, 0.4, 0.85], l: [0.12, -0.06, 0.32], yaw: -8, lean: 4, drop: 0.04 },
     ],
   },
+  // #104 Rimeguard: the blade level across the chest, the free hand behind its flat, the weight low.
+  rime: {
+    id: 'rime',
+    release: 0.08,
+    active: 1.6,
+    left: 'own',
+    keys: [
+      { t: 0, r: [-0.3, -0.16, 0.14], d: [-0.3, 0.4, 0.85], l: [0.1, -0.06, 0.32], ld: [-0.9, 0.35, 0.1], lf: [-0.4, 0.6, 0.6], yaw: -6, lean: 6, drop: 0.06, aim: 0 },
+      { t: 0.08, r: [-0.24, 0.08, 0.36], d: [0.95, 0.3, 0.1], l: [0.2, 0.12, 0.38], yaw: 6, lean: 10, drop: 0.16 },
+      { t: 1.68, r: [-0.24, 0.07, 0.37], d: [0.95, 0.3, 0.1], l: [0.2, 0.11, 0.39], yaw: 6, lean: 11, drop: 0.17 },
+      { t: 1.9, r: [-0.3, -0.16, 0.14], d: [-0.3, 0.4, 0.85], l: [0.12, -0.06, 0.32], yaw: -6, lean: 4, drop: 0.04 },
+    ],
+  },
   // What was held comes back: out from behind the shield and down across.
   oath_strike: {
     id: 'oath_strike',

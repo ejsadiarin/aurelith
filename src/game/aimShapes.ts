@@ -8,6 +8,7 @@
  */
 import { BLADES } from '../combat/blades';
 import { STONE } from '../combat/stone';
+import { WARDS } from '../combat/wards';
 import type { SpellId } from './types';
 
 /** Arts that aim. Cleave keeps its draw gesture, Reed Storm its held key (#83); the basic attack is click-driven. */
@@ -66,6 +67,8 @@ export const SKILL_RANGE = {
   bastion: { short: 18, charged: 18 },
   upheaval: { short: 18, charged: 18 },
   boulder: { short: 26, charged: 26 },
+  lattice: { short: 12, charged: 12 },
+  veil: { short: 12, charged: 12 },
 } as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
 
 /** The range sentence appended to an art's description. */
@@ -174,6 +177,12 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   boulder: { shape: { kind: 'arrow', min: 3, max: SKILL_RANGE.boulder.short, halfWidth: STONE.boulder.radius, blastRadius: STONE.boulder.blast }, color: 0xe0b77a },
   faultline: { shape: { kind: 'line', length: STONE.faultline.length, halfWidth: STONE.faultline.halfWidth, fixed: true }, color: 0xe0b77a },
   stonebreaker: { shape: { kind: 'line', length: STONE.stonebreaker.reach + STONE.stonebreaker.shards, halfWidth: STONE.stonebreaker.halfWidth, fixed: true }, color: 0xe0b77a },
+  // #104.
+  lattice: { shape: { kind: 'wall', width: WARDS.lattice.width, min: 2.2, range: SKILL_RANGE.lattice.short, halfWidth: 0.3 }, color: 0xdcebff },
+  cloister: { shape: { kind: 'self', radius: WARDS.cloister.radius }, color: 0xdcebff },
+  veil: { shape: { kind: 'wall', width: WARDS.veil.width, min: 2.2, range: SKILL_RANGE.veil.short, halfWidth: 0.5 }, color: 0x5fd0ff },
+  rime: { shape: { kind: 'self', radius: WARDS.rime.ground }, color: 0xa8e4ff },
+  galewheel: { shape: { kind: 'self', radius: WARDS.galewheel.radius }, color: 0x9affd0 },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {
@@ -360,8 +369,9 @@ export const WALL_WIDTH_MAX = 12;
  * Bastion's wall for an aimed point, or along a line dragged from (ax, az) to
  * (bx, bz). The preview and the cast both read this.
  */
-export function wallPlan(heroX: number, heroZ: number, pointX: number, pointZ: number, line: { ax: number; az: number; bx: number; bz: number } | null, out: WallPlan): WallPlan {
-  const shape = AIM_SHAPES.bastion.shape as Extract<AimShape, { kind: 'wall' }>;
+export function wallPlan(heroX: number, heroZ: number, pointX: number, pointZ: number, line: { ax: number; az: number; bx: number; bz: number } | null, out: WallPlan, spell: AimSpell = 'bastion'): WallPlan {
+  const own = AIM_SHAPES[spell].shape;
+  const shape = (own.kind === 'wall' ? own : AIM_SHAPES.bastion.shape) as Extract<AimShape, { kind: 'wall' }>;
   if (line) {
     const lx = line.bx - line.ax;
     const lz = line.bz - line.az;

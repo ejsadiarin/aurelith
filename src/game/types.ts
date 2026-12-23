@@ -52,7 +52,13 @@ export type SpellId =
   | 'upheaval'
   | 'boulder'
   | 'faultline'
-  | 'stonebreaker';
+  | 'stonebreaker'
+  // #104: defences.
+  | 'lattice'
+  | 'cloister'
+  | 'veil'
+  | 'rime'
+  | 'galewheel';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -86,7 +92,10 @@ export type SkillId =
   | 'requiem'
   | 'bastion'
   | 'upheaval'
-  | 'boulder';
+  | 'boulder'
+  | 'lattice'
+  | 'cloister'
+  | 'veil';
 
 export interface Item {
   id: string;

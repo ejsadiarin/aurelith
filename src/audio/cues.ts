@@ -621,6 +621,31 @@ export const CUES: Record<string, AudioCue> = {
     },
     priority: 3,
   },
+  // #104: the new defences.
+  lattice: { release: { samples: [{ family: 'cloth', gain: 0.35, rate: 1.1 }], synth: [{ k: 'whoosh', f0: 600, f1: 3200, dur: 0.3, peak: 0.04, q: 1.4 }] }, priority: 3 },
+  cloister: { release: { samples: [{ family: 'cloth', gain: 0.35, rate: 1 }], synth: [{ k: 'whoosh', f0: 500, f1: 2600, dur: 0.34, peak: 0.04, q: 1.4 }] }, priority: 3 },
+  ward_rise: {
+    release: { samples: [{ family: 'ui_chime', gain: 0.4, rate: 1.2 }], synth: [{ k: 'bell', midi: 72, dur: 1.6, peak: 0.05 }, { k: 'bell', midi: 79, dur: 1.5, peak: 0.045, at: 0.05 }, { k: 'bell', midi: 84, dur: 1.4, peak: 0.04, at: 0.1 }, { k: 'bell', midi: 91, dur: 1.3, peak: 0.035, at: 0.16 }, { k: 'sub', f0: 70, f1: 110, dur: 0.5, peak: 0.08 }] },
+    priority: 4,
+  },
+  ward_hit: { release: { samples: [{ family: 'bell', gain: 0.4, rate: 1.9 }], synth: [{ k: 'bell', midi: 93, dur: 0.9, peak: 0.06 }, { k: 'bell', midi: 100, dur: 0.7, peak: 0.03, at: 0.02 }, { k: 'sub', f0: 170, f1: 80, dur: 0.16, peak: 0.06 }] }, priority: 3 },
+  ward_crack: {
+    release: { samples: [{ family: 'glass', gain: 0.5, rate: 1.7 }, { family: 'bell', gain: 0.35, rate: 1.5 }], synth: [{ k: 'bell', midi: 96, dur: 0.8, peak: 0.06 }, { k: 'bell', midi: 90, dur: 0.9, peak: 0.05, at: 0.03 }, { k: 'bell', midi: 85, dur: 1, peak: 0.035, at: 0.08 }, { k: 'sub', f0: 130, f1: 50, dur: 0.25, peak: 0.1 }] },
+    priority: 4,
+  },
+  ward_break: {
+    release: { samples: [{ family: 'glass', gain: 0.35, rate: 1.9 }], synth: [{ k: 'bell', midi: 98, dur: 0.7, peak: 0.04 }, { k: 'bell', midi: 93, dur: 0.8, peak: 0.036, at: 0.07 }, { k: 'bell', midi: 86, dur: 1, peak: 0.032, at: 0.15 }, { k: 'bell', midi: 79, dur: 1.3, peak: 0.028, at: 0.24 }, { k: 'whoosh', f0: 6000, f1: 1400, dur: 0.8, peak: 0.022, q: 1.8 }] },
+    priority: 4,
+  },
+  ward_shock: { release: { samples: [{ family: 'laser_small', gain: 0.4, rate: 1.5 }], synth: [{ k: 'crunch', f0: 5200, f1: 900, dur: 0.22, peak: 0.08 }, { k: 'zap', wave: 'sawtooth', f0: 1900, f1: 160, dur: 0.24, peak: 0.04, drive: true }] }, priority: 4 },
+  veil: { release: WATER_RELEASE(0.9, 1), priority: 3 },
+  veil_rise: { release: { samples: [{ family: 'slime', gain: 0.25, rate: 0.8 }], synth: [{ k: 'splash', f0: 700, dur: 0.9, peak: 0.12 }, { k: 'whoosh', f0: 400, f1: 2600, dur: 0.6, peak: 0.07, q: 0.8 }, { k: 'bell', midi: 76, dur: 1.4, peak: 0.03, at: 0.1 }] }, tail: { synth: [{ k: 'whoosh', f0: 3200, f1: 2400, dur: 2.4, peak: 0.02, q: 0.6 }] }, priority: 4 },
+  veil_through: { release: { samples: [{ family: 'slime', gain: 0.2, rate: 1.5 }], synth: [{ k: 'splash', f0: 1000, dur: 0.4, peak: 0.12 }] }, priority: 3 },
+  veil_ice: { release: { samples: [{ family: 'glass', gain: 0.6, rate: 0.7 }], synth: [{ k: 'crunch', f0: 4200, f1: 1200, dur: 0.5, peak: 0.07 }, { k: 'bell', midi: 88, dur: 1.2, peak: 0.05, at: 0.04 }, { k: 'bell', midi: 95, dur: 1, peak: 0.035, at: 0.1 }] }, priority: 4 },
+  rime: { release: { samples: [{ family: 'blade', gain: 0.4, rate: 1.4 }, { family: 'glass', gain: 0.3, rate: 1.1 }], synth: [{ k: 'bell', midi: 83, dur: 1.2, peak: 0.045, at: 0.02 }, { k: 'bell', midi: 90, dur: 1, peak: 0.035, at: 0.07 }, { k: 'whoosh', f0: 5200, f1: 1800, dur: 0.5, peak: 0.03, q: 1.6 }] }, impact: { samples: [{ family: 'glass', gain: 0.5, rate: 1.3 }] }, priority: 3 },
+  rime_hit: { release: { samples: [{ family: 'glass', gain: 0.7, rate: 1 }, { family: 'metal', gain: 0.4, rate: 1.3 }], synth: [{ k: 'crunch', f0: 4800, f1: 1400, dur: 0.24, peak: 0.07 }, { k: 'bell', midi: 86, dur: 1.1, peak: 0.05 }, { k: 'sub', f0: 140, f1: 55, dur: 0.24, peak: 0.12 }] }, priority: 4 },
+  galewheel: { release: { samples: [{ family: 'cloth', gain: 0.6, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 260, f1: 1500, dur: 0.7, peak: 0.12, q: 0.7 }, { k: 'whoosh', f0: 900, f1: 420, dur: 2.6, peak: 0.05, q: 1.2, at: 0.4 }] }, impact: { samples: [{ family: 'cloth', gain: 0.4, rate: 1.2 }] }, priority: 3 },
+  wheel_turn: { release: { samples: [{ family: 'cloth', gain: 0.5, rate: 1.4 }], synth: [{ k: 'whoosh', f0: 700, f1: 3800, dur: 0.3, peak: 0.11, q: 1.1 }] }, priority: 3 },
   tower: {
     release: { samples: [{ family: 'cloth', gain: 0.6, rate: 0.8 }] },
     priority: 2,

@@ -19,12 +19,13 @@ export const SCHOOL_NAMES: Record<School, string> = {
 };
 
 /** `families`: only these blades (#83); without it any blade will do. */
-export type ArtRequirement = { kind: 'free' } | /** #97: any weapon that casts, whatever the raiment's schools. */ { kind: 'magic' } | { kind: 'blade'; families?: readonly WeaponFamily[] } | { kind: 'spell'; school: School };
+export type ArtRequirement = { kind: 'free' } | /** #97: any weapon that casts, whatever the raiment's schools. */ { kind: 'magic' } | { kind: 'blade'; families?: readonly WeaponFamily[] } | { kind: 'spell'; school: School } | /** #104: a blade or magic; the bow has its shot and nothing else. */ { kind: 'armed' };
 
 const free: ArtRequirement = { kind: 'free' };
 const blade: ArtRequirement = { kind: 'blade' };
 const only = (...families: WeaponFamily[]): ArtRequirement => ({ kind: 'blade', families });
 const magic: ArtRequirement = { kind: 'magic' };
+const armed: ArtRequirement = { kind: 'armed' };
 const spell = (school: School): ArtRequirement => ({ kind: 'spell', school });
 
 export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
@@ -67,6 +68,11 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   boulder: spell('stone'),
   faultline: only('greataxe'),
   stonebreaker: only('longsword'),
+  lattice: spell('light'),
+  cloister: spell('light'),
+  veil: spell('tide'),
+  rime: blade,
+  galewheel: armed,
 };
 
 export interface FamilyProfile {
@@ -167,6 +173,7 @@ export type Usability = { ok: true } | { ok: false; need: string };
 
 const OK: Usability = { ok: true };
 const NEEDS_BLADE: Usability = { ok: false, need: 'Needs a blade' };
+const NEEDS_ARMS: Usability = { ok: false, need: 'Needs a blade or magic' };
 const NEEDS_CASTER: Usability = { ok: false, need: 'Needs a staff, wand or bare hands' };
 const NEEDS_SCHOOL = Object.fromEntries(
   SCHOOLS.map((school) => [school, { ok: false, need: `Needs ${SCHOOL_NAMES[school]} attunement` }]),
@@ -190,6 +197,7 @@ const NEEDS_FAMILY = Object.fromEntries(
 function weaponNeed(art: SpellId, family: WeaponFamily): Usability {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return OK;
+  if (need.kind === 'armed') return hasArts(family) ? OK : NEEDS_ARMS;
   if (need.kind === 'blade') {
     if (need.families) return need.families.includes(family) ? OK : NEEDS_FAMILY[art]!;
     return FAMILY[family].blade ? OK : NEEDS_BLADE;
@@ -219,6 +227,7 @@ export function requirementLabel(art: SpellId): string {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return 'Any weapon';
   if (need.kind === 'magic') return 'Staff, wand or hands';
+  if (need.kind === 'armed') return 'Blade or magic';
   if (need.kind === 'spell') return `${SCHOOL_NAMES[need.school]} spell`;
   if (!need.families) return 'Blade';
   const list = familyList(need.families).slice(2);

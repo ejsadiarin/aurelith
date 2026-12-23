@@ -54,6 +54,12 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   boulder: 'skill',
   faultline: 'skill',
   stonebreaker: 'skill',
+  // #104.
+  lattice: 'skill',
+  cloister: 'skill',
+  veil: 'skill',
+  rime: 'skill',
+  galewheel: 'skill',
 };
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -99,6 +105,11 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   boulder: 'attack',
   faultline: 'attack',
   stonebreaker: 'attack',
+  lattice: 'defence',
+  cloister: 'defence',
+  veil: 'defence',
+  rime: 'defence',
+  galewheel: 'defence',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
@@ -117,6 +128,7 @@ export type SkillArt = Extract<
   | 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder'
   | 'parry' | 'mirror' | 'tower'
   | 'upheaval' | 'boulder' | 'faultline' | 'stonebreaker'
+  | 'lattice' | 'cloister' | 'veil' | 'rime' | 'galewheel'
 >;
 export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona' | 'rally'>;
 /** Anything that can sit in a slot. */

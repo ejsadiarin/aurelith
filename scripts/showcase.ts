@@ -302,6 +302,11 @@ const shotCam: Scene['cam'] = [[-4.6, 3.1, 34.4], [0.2, 1, 25]];
 const guardNear: Scene['cam'] = [[-2.6, 1.7, 26.2], [0.1, 1.1, 29.2]];
 const paneFront: Scene['cam'] = [[-2.3, 1.9, 26.6], [0.1, 1.15, 29.4]];
 const onEdge = (element: string): string => `${katana}; ${strikerAt(0, 27.4)}; __a.elements.paint('${element}', 0, 28.4, 1.5)`;
+const staff = wear('weapon:staff');
+const ward = (id: string, z: number): string => `__a.cast('${id}', { target: { x: 0, z: ${z} } })`;
+const wardCam: Scene['cam'] = [[-5.6, 2.9, 33.4], [0.2, 1.2, 26]];
+const domeCam: Scene['cam'] = [[-4.4, 2.6, 25.2], [0, 1, 29.8]];
+const wheelCam: Scene['cam'] = [[-4.8, 2.3, 33], [0.2, 1.1, 29]];
 REELS.guards = [
   { id: 'mirror', caption: 'Rune Mirror · hexagons light up; the shot goes back to the archer', setup: `${calm}; ${wear('weapon:staff')}; ${looses}`, beats: [[0.3, draw]], when: [[arrow, press('KeyZ')]], seconds: 3, cam: shotCam },
   { id: 'mirror-near', caption: 'Rune Mirror · cell by cell, then it goes out into light', setup: wear('weapon:staff'), beats: [[0.4, press('KeyZ')]], seconds: 2.2, cam: paneFront },
@@ -315,6 +320,27 @@ REELS.guards = [
   { id: 'tower-near', caption: 'Tower Guard · raised, and put away', setup: longsword, beats: [[0.4, key('KeyC', true)], [2, key('KeyC', false)]], seconds: 2.8, cam: guardNear },
   { id: 'tower-walk', caption: 'Tower Guard · the paladin’s walk', setup: `${calm}; ${longsword}`, beats: [[0.3, key('KeyC', true)], [0.5, key('KeyW', true)], [2.7, `${key('KeyW', false)}; ${key('KeyC', false)}`]], seconds: 3.4, cam: guardNear, follow: [[0, [-2.7, 1.9, -3.1]]] },
   { id: 'tower-break', caption: 'Tower Guard · out of Focus: it breaks', setup: longsword, beats: [[0.4, key('KeyC', true)], [1.4, "__a.training.toggle('infiniteFocus', false); __a.blades.strikeHero(1, 0, 27)"], ...Array.from({ length: 24 }, (_, i): [number, string] => [1.5 + i * 0.07, '__a.blades.strikeHero(1, 0, 27)']), [3.3, `${key('KeyC', false)}; __a.training.toggle('infiniteFocus', true)`]], seconds: 3.6, cam: guardNear },
+  // The new defences, each raised, struck, beaten, and with what it meets.
+  { id: 'lattice', caption: 'Halo Lattice · it stops an archer’s shots, cell by cell', setup: `${staff}; ${looses}`, beats: [[0.4, ward('lattice', 26.4)], [1.1, draw], [2.7, draw]], seconds: 4.4, cam: wardCam },
+  { id: 'lattice-through', caption: 'Halo Lattice · your own arts pass through it', setup: `${staff}; ${dummies([0, 21])}; ${ward('lattice', 26.4)}; await __a.step(60)`, beats: [[0.4, "__a.cast('bolt')"], [1.3, cast('zoltraak', 21, 0.3)]], seconds: 2.8, cam: wardCam },
+  { id: 'lattice-stone', caption: 'Halo Lattice · a golem’s stone shatters it', setup: `${staff}; ${ward('lattice', 26.4)}; await __a.step(40); __a.spawnEnemy('golem', 0, 22.6)`, beats: [], seconds: 4.6, cam: wardCam },
+  { id: 'lattice-storm', caption: 'Lightning stays in the Lattice · whoever touches it is struck', setup: `${staff}; ${ward('lattice', 26)}; await __a.step(60)`, beats: [[0.4, cast('thunder', 25.4)], [1.1, "__a.spawnEnemy('husk', -0.8, 22); __a.spawnEnemy('husk', 1, 21.5)"]], seconds: 4.4, cam: wardCam },
+  { id: 'lattice-end', caption: 'Halo Lattice · its time is up: it goes out into light', setup: `${staff}; ${ward('lattice', 26.4)}; await __a.step(372)`, beats: [], seconds: 2, cam: wardCam },
+  { id: 'cloister', caption: 'Cloister · a dome around you; blows ring on it from every side', setup: `${staff}; ${attackers}`, beats: [[0.4, ward('cloister', 26)], ...([[1.4, 0, 24], [1.75, -6, 28], [2.1, 5, 26], [2.45, -5, 33], [2.8, 0, 24]] as const).map(([t, x, z]): [number, string] => [t, `__a.wards.strike(${x}, ${z}, 2, 'aether')`])], seconds: 4, cam: domeCam },
+  { id: 'cloister-husks', caption: 'Cloister · husks are held at the light, until a cell breaks', setup: `${staff}; ${ward('cloister', 26)}; await __a.step(40); __a.spawnEnemy('husk', 0.4, 25.4); __a.spawnEnemy('husk', -3.4, 27)`, beats: [], seconds: 5.4, cam: domeCam },
+  { id: 'cloister-stone', caption: 'Cloister · heavy stone breaks a hole in it, then all of it', setup: `${staff}; ${ward('cloister', 26)}; await __a.step(60)`, beats: [[0.5, "__a.wards.strike(-3, 26, 4, 'stone')"], [1.2, "__a.wards.strike(-5, 29, 4, 'stone')"], [1.8, "__a.wards.strike(0, 24, 4, 'stone')"], [2.2, "for (const [x, z] of [[3, 26], [5, 30], [4, 34], [-4, 34], [0, 36]]) __a.wards.strike(x, z, 7, 'stone')"]], seconds: 3.4, cam: domeCam },
+  { id: 'veil', caption: 'Rainveil · shots come out of it slow and weak', setup: `${staff}; ${looses}`, beats: [[0.4, ward('veil', 26.2)], [1, draw], [2.6, draw]], seconds: 4.4, cam: wardCam },
+  { id: 'veil-wade', caption: 'Rainveil · whoever wades through is soaked and held back', setup: `${staff}; ${ward('veil', 25.6)}; await __a.step(50); __a.spawnEnemy('husk', -0.9, 21.5); __a.spawnEnemy('husk', 1.1, 21)`, beats: [], seconds: 4, cam: wardCam },
+  { id: 'veil-storm', caption: 'Lightning + Rainveil · it shocks everyone it touches', setup: `${staff}; ${ward('veil', 25.6)}; await __a.step(40); __a.spawnEnemy('husk', -0.9, 20.5); __a.spawnEnemy('husk', 1.1, 20)`, beats: [[0.3, cast('thunder', 25)]], seconds: 4, cam: wardCam },
+  { id: 'veil-ice', caption: 'Frost + Rainveil · it stands still: a wall of ice', setup: `${staff}; ${ward('veil', 26)}; await __a.step(60)`, beats: [[0.4, cast('nova', 26)]], seconds: 3.4, cam: wardCam },
+  { id: 'veil-steam', caption: 'Fire + Rainveil · it boils away into steam', setup: `${staff}; ${ward('veil', 25.6)}; await __a.step(60)`, beats: [[0.4, cast('starfall', 24.4, 0.3)]], seconds: 3.6, cam: wardCam },
+  { id: 'rime', caption: 'Rimeguard · met as it goes up: whoever struck is frozen', setup: `${katana}; __a.loadout.set(4, 'rime'); ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.12), press('KeyZ')]], seconds: 4.2, cam: guardCam },
+  { id: 'rime-near', caption: 'Rimeguard · the star of frost', setup: `${katana}; __a.loadout.set(4, 'rime')`, beats: [[0.4, press('KeyZ')]], seconds: 2.8, cam: guardNear },
+  { id: 'rime-chill', caption: 'Rimeguard · later, most of the blow is taken and the attacker chilled', setup: `${katana}; __a.loadout.set(4, 'rime'); ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.7), press('KeyZ')]], seconds: 3.6, cam: guardCam },
+  { id: 'rime-melt', caption: 'Rimeguard · fire melts it', setup: `${katana}; __a.loadout.set(4, 'rime')`, beats: [[0.4, press('KeyZ')], [1.1, "__a.elements.paint('solar', 0, 30, 1.6)"]], seconds: 2.6, cam: guardNear },
+  { id: 'wheel', caption: 'Galewheel · it turns shots away', setup: `${katana}; ${looses}`, beats: [[0.3, draw], [0.7, ward('galewheel', 26)], [2, draw]], seconds: 4.4, cam: wheelCam },
+  { id: 'wheel-fire', caption: 'Galewheel over fire · it sweeps it up and burns whoever is near', setup: `${katana}; ${dummies([1.9, 28.2])}; __a.elements.paint('solar', 0, 30, 2.4)`, beats: [[0.5, ward('galewheel', 26)]], seconds: 4, cam: wheelCam },
+  { id: 'wheel-steam', caption: 'Galewheel clears steam', setup: `${katana}; __a.elements.paint('solar', 0, 29, 3); await __a.step(20); __a.elements.paint('tide', 0, 29, 3.2); await __a.step(20)`, beats: [[0.6, ward('galewheel', 26)]], seconds: 3.4, cam: wheelCam },
   { id: 'loadout', caption: 'The loadout names each role and the mix', setup: `${katana}; __a.loadout.open()`, beats: [], seconds: 3, still: true },
 ];
 

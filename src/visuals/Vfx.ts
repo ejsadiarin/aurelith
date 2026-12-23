@@ -9,6 +9,8 @@ import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
 import { HexLight } from './vfx/HexLight';
 import { AuraLight, SignLight } from './vfx/SignLight';
+import { VeilLight, WheelLight } from './vfx/WardLight';
+import { WARDS } from '../combat/wards';
 import { createVfxTextures, VfxTextures } from './vfx/textures';
 import { Particle, ParticleField, ShardField } from './vfx/Particles';
 
@@ -526,6 +528,8 @@ export class SpellVfx {
   readonly hex = new HexLight();
   readonly sign = new SignLight();
   readonly aura = new AuraLight();
+  readonly veil = new VeilLight(WARDS.veil.width, WARDS.veil.height, WARDS.veil.bend);
+  readonly wheel = new WheelLight();
   /** Where the camera is, for sorting. Set by the game each frame. */
   readonly eye = new THREE.Vector3();
   /** The screen-drawn Cleave's slash along the player's stroke. */
@@ -539,7 +543,7 @@ export class SpellVfx {
     this.kit = new VfxKit(scene);
     this.strokeSlash = new StrokeSlash(scene);
     scene.add(this.matter.lights);
-    scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh);
+    scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh);
 
     this.tex = createVfxTextures();
     this.ringGeo = new THREE.PlaneGeometry(1, 1);
@@ -645,6 +649,8 @@ export class SpellVfx {
     this.hex.update(step);
     this.sign.update(step);
     this.aura.update(step);
+    this.veil.update(step);
+    this.wheel.update(step);
 
     this.glowField.update(step);
     this.starField.update(step);
@@ -1580,6 +1586,8 @@ export class SpellVfx {
     this.hex.warm(a);
     this.sign.warm(a);
     this.aura.warm(a);
+    this.veil.warm(a);
+    this.wheel.warm(a);
   }
 
   /** Stop the persistent rehearsal effects (ward, tidal aura). */
@@ -1595,6 +1603,8 @@ export class SpellVfx {
     this.hex.clear();
     this.sign.clear();
     this.aura.clear();
+    this.veil.clear();
+    this.wheel.clear();
   }
 
   waystone(at: THREE.Vector3): void {
@@ -3382,6 +3392,8 @@ export class SpellVfx {
     this.hex.dispose();
     this.sign.dispose();
     this.aura.dispose();
+    this.veil.dispose();
+    this.wheel.dispose();
     this.strokeSlash.dispose();
     this.kit.dispose();
 
