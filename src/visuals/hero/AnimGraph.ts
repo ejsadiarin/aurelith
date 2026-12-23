@@ -538,7 +538,7 @@ export class AnimGraph {
       } else this.endAction();
       return;
     }
-    if (!this.clips.has(pose.clip)) return;
+    if (!this.clips.has(pose.clip) && !this.withArms(pose.clip)) return;
     if (live && live.tailTime < 0 && live.key === pose.key) {
       live.time = pose.time;
       live.turn = pose.turn ?? 0;
@@ -1310,6 +1310,25 @@ export class AnimGraph {
   /* ------------------------------------------------------------------ */
   /* Clips and slots                                                      */
   /* ------------------------------------------------------------------ */
+
+  /**
+   * #99: `Body@Arms` is the clip `Body` with the arms resting as `Arms` starts. For
+   * swings, whose arms go along their own path: the reach starts from a quiet
+   * arm, so nothing of the clip's own arm shows as a twist or at letting go.
+   */
+  private withArms(name: string): boolean {
+    const [body, arms] = name.split('@').map((part) => this.clips.get(part));
+    if (!body || !arms) return false;
+    const isArm = (track: THREE.KeyframeTrack): boolean => /_[lr]$/.test(track.name.split('.')[0]) && !LOWER_BONES.has(track.name.split('.')[0]);
+    const resting = arms.tracks.filter(isArm).map((track) => {
+      const still = track.clone();
+      still.times = track.times.slice(0, 1);
+      still.values = track.values.slice(0, track.getValueSize());
+      return still;
+    });
+    this.clips.set(name, new THREE.AnimationClip(name, body.duration, [...body.tracks.filter((track) => !isArm(track)), ...resting]));
+    return true;
+  }
 
   /** A clip on one channel: the same clip can sit in the base and in an action. */
   private slot(name: string, channel: string): Slot | null {

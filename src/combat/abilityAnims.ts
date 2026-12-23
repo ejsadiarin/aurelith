@@ -126,6 +126,16 @@ interface BodyClip {
   clip: string;
   strike: Strike;
 }
+/** The blade has its own whip: under it the body gathers early and steps over some six frames, so no foot jumps. */
+function bodyKeys([start, cock, contact, end, rest]: Strike, release: number, length: number): Array<[number, number]> {
+  return [
+    [0, start + (cock - start) * 0.4],
+    [release - 0.1, cock],
+    [release, contact],
+    [release + 0.07, end],
+    [length, rest],
+  ];
+}
 const SWORD_BODIES: readonly BodyClip[] = [
   { clip: 'Sword_Attack', strike: [0.19, 0.38, 0.57, 0.66, 0.85] },
   { clip: 'Sword_Regular_B', strike: [0.02, 0.17, 0.25, 0.33, 0.5] },
@@ -141,8 +151,8 @@ const choreographed = (family: WeaponFamily, stance: string, bodies: readonly Bo
   (SWINGS[family] ?? []).map((swing, i) => {
     const length = swing.keys[swing.keys.length - 1].t;
     const body = bodies[i];
-    return upper(body?.clip ?? stance, 0, swing.release, swing.active, +(length - swing.release - swing.active).toFixed(3), {
-      ...(body ? { strike: body.strike } : {}),
+    return upper(body ? `${body.clip}@${stance}` : stance, 0, swing.release, swing.active, +(length - swing.release - swing.active).toFixed(3), {
+      ...(body ? { keys: bodyKeys(body.strike, swing.release, length) } : {}),
       swing,
       blend: settle(swing.release),
       // The blow lands, then the hero is free to dodge, however long the follow-through.

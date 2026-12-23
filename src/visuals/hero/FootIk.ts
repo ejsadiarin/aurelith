@@ -314,7 +314,8 @@ export class FootIk {
       if ((error > STEP_ERROR || turn > STEP_TURN) && free) {
         leg.step = 0;
         leg.from.copy(leg.lock);
-        leg.fromYaw = leg.lockYaw;
+        // From where the foot is seen: a hold that ran out of twist has already turned some of the way.
+        leg.fromYaw = yaw + clamp(wrap(leg.lockYaw - yaw), -MAX_TWIST, MAX_TWIST);
         // A foot the clip throws forward (a lunge) goes with it; a settling one takes its time.
         leg.stepTime = speed > 1.5 ? 0.11 : clamp(0.17 + error * 0.22, 0.17, 0.27);
         leg.stepLift = clamp(0.03 + error * 0.16, 0.035, 0.1);

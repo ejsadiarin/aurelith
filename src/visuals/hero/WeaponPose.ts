@@ -40,6 +40,8 @@ const LET_GO_FAST = 0.16;
 const TAKE_HOLD = 0.42;
 /** Seconds the torso and feet take back to the clip. */
 const BODY_END = 0.42;
+/** #99: the same with a body clip under the swing: as long as the graph takes to leave it, so its steps and ours cancel out. */
+const BODY_END_OWN = 0.32;
 
 /** #99: while the legs run, the chest turns this much of what it does standing. */
 const RUN_TURN = 0.72;
@@ -324,7 +326,7 @@ export class WeaponPose {
       let before: ArrayLike<number> = swing ? swing.path.sample(swing.time - dt, this.before).body : goal;
       // The clip's own speed is part of the goal's; without a frame before, it stands.
       if (headed) before = this.headings(this.before.body, this.goalBefore, this.clipSeen ? this.clipHip : hip, this.clipSeen ? this.clipChest : chest);
-      this.torso.blend(before, goal, swing ? swing.blend : BODY_END, dt);
+      this.torso.blend(before, goal, swing ? swing.blend : this.clipSeen ? BODY_END_OWN : BODY_END, dt);
       this.bodyKey = key;
     }
     this.clipHip = hip;
@@ -356,7 +358,7 @@ export class WeaponPose {
         leg.thigh.getWorldPosition(_s);
         leg.knee.sub(_s).addScaledVector(_dir.subVectors(leg.at, _s).normalize(), -leg.knee.dot(_dir)).normalize();
         leg.knee.addScaledVector(_p.set(i === 0 ? 0.25 : -0.25, 0, 1).applyQuaternion(_root), 1.2).normalize();
-        leg.at.add(_p.set(b[i === 0 ? BODY.leftX : BODY.rightX], 0, b[i === 0 ? BODY.leftZ : BODY.rightZ]).multiplyScalar(this.scale * stand).applyQuaternion(_root));
+        leg.at.add(_p.set(b[i === 0 ? BODY.leftX : BODY.rightX], b[i === 0 ? BODY.leftLift : BODY.rightLift], b[i === 0 ? BODY.leftZ : BODY.rightZ]).multiplyScalar(this.scale * stand).applyQuaternion(_root));
         this.pivot(leg, b[i === 0 ? BODY.leftTurn : BODY.rightTurn] * stand, b[i === 0 ? BODY.leftHeel : BODY.rightHeel] * stand);
       }
       this.turn(pelvis, UP, hipYaw);

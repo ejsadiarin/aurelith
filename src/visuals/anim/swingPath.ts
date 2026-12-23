@@ -13,8 +13,8 @@ import { keyedTime } from '../../combat/AnimEvents';
 import type { BodyKey, SwingKey, SwingSpec, V3 } from '../../combat/swings';
 
 /** Torso and footing channels, in `BodyChannel` order. */
-export const BODY = { yaw: 0, lean: 1, side: 2, drop: 3, x: 4, z: 5, leftX: 6, leftZ: 7, rightX: 8, rightZ: 9, hip: 10, leftTurn: 11, leftHeel: 12, rightTurn: 13, rightHeel: 14 } as const;
-export const BODY_CHANNELS = 15;
+export const BODY = { yaw: 0, lean: 1, side: 2, drop: 3, x: 4, z: 5, leftX: 6, leftZ: 7, rightX: 8, rightZ: 9, hip: 10, leftTurn: 11, leftHeel: 12, rightTurn: 13, rightHeel: 14, leftLift: 15, rightLift: 16 } as const;
+export const BODY_CHANNELS = 17;
 /** The hips' part of the torso's turn where a swing doesn't say (#99). */
 export const HIP_SHARE = 0.45;
 
@@ -261,8 +261,8 @@ export class SwingPath {
 type OwnBody = { clock: Array<[number, number]>; tracks: Track[] };
 
 function ownBody(spec: readonly BodyKey[]): OwnBody {
-  const none = [0, 0] as readonly [number, number];
-  let last = { t: 0, hip: 0, chest: 0, lean: 0, side: 0, drop: 0, x: 0, z: 0, fl: none, fr: none, pl: none, pr: none };
+  const none = [0, 0] as const;
+  let last: Required<BodyKey> = { t: 0, hip: 0, chest: 0, lean: 0, side: 0, drop: 0, x: 0, z: 0, fl: none, fr: none, pl: none, pr: none };
   const keys = spec.map((key) => (last = { ...last, ...key }));
   return {
     clock: keys.map((key, i) => [key.t, i]),
@@ -271,8 +271,8 @@ function ownBody(spec: readonly BodyKey[]): OwnBody {
       new Track(keys.map((k) => new THREE.Vector3(k.chest, 0, 0).multiplyScalar(RAD))),
       new Track(keys.map((k) => new THREE.Vector3(k.lean, k.side, 0).multiplyScalar(RAD))),
       new Track(keys.map((k) => new THREE.Vector3(k.drop, k.x, k.z))),
-      new Track(keys.map((k) => new THREE.Vector3(k.fl[0], k.fl[1], 0))),
-      new Track(keys.map((k) => new THREE.Vector3(k.fr[0], k.fr[1], 0))),
+      new Track(keys.map((k) => new THREE.Vector3(k.fl[0], k.fl[1], k.fl[2] ?? 0))),
+      new Track(keys.map((k) => new THREE.Vector3(k.fr[0], k.fr[1], k.fr[2] ?? 0))),
       new Track(keys.map((k) => new THREE.Vector3(k.pl[0], k.pl[1], 0).multiplyScalar(RAD))),
       new Track(keys.map((k) => new THREE.Vector3(k.pr[0], k.pr[1], 0).multiplyScalar(RAD))),
     ],
@@ -285,8 +285,8 @@ const OWN: ReadonlyArray<readonly number[]> = [
   [BODY.yaw],
   [BODY.lean, BODY.side],
   [BODY.drop, BODY.x, BODY.z],
-  [BODY.leftX, BODY.leftZ],
-  [BODY.rightX, BODY.rightZ],
+  [BODY.leftX, BODY.leftZ, BODY.leftLift],
+  [BODY.rightX, BODY.rightZ, BODY.rightLift],
   [BODY.leftTurn, BODY.leftHeel],
   [BODY.rightTurn, BODY.rightHeel],
 ];

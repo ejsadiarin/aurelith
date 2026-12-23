@@ -135,7 +135,7 @@ const evades = (family: string, caption: string, presses: number): Scene => ({
   cam: [[-0.6, 2.4, 24.2], [-0.6, 0.9, 30]],
 });
 /** #99: from ahead and to her right, both hips and shoulders in view. */
-const TURNING: Shot = [[2.5, 1.7, 27.1], [0.1, 0.92, 29.6]];
+const TURNING: Shot = [[2.05, 1.5, 28], [0.1, 0.88, 29.7]];
 /** The same presses from the game's own camera. */
 const played = (scene: Scene): Scene => ({ ...scene, id: `${scene.id}-game`, caption: `${scene.caption} · game camera`, cam: undefined });
 const longswordTurns = attacks('longsword', 'Longsword · hips, shoulders, blade: the whole body turns with every cut', 2.4, TURNING);
