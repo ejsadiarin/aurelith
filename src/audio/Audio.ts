@@ -527,10 +527,10 @@ export class AudioDirector {
     this.noise(out, t, 1.0, { type: 'bandpass', f0: 4200, f1: 900, peak: 0.03, attack: 0.01, q: 0.8 });
   }
 
-  /** #15 parry: a metallic ring with a hard transient. #65: a class cue (`parry:arcane|shield|wind`) when given. */
+  /** #15 parry: a metallic ring with a hard transient; `cue` when given. */
   parry(cue?: string): void {
     if (cue && this.cue(cue)) return;
-    if (this.cue('parry')) return;
+    if (this.cue('parry:ring')) return;
     const out = this.beginSfx(1.2, 0);
     if (!out || !this.engine) return;
     const t = this.engine.ctx.currentTime + 0.005;

@@ -20,7 +20,7 @@ import type { AimPath } from '../visuals/AimPreview';
 import { PATH_POINTS, copyShotPath, createShotPath, isTravelSpell, pathEnd, pathHalfWidth, type TravelSpell } from '../game/aimPath';
 import { LAYER } from '../physics/Physics';
 import { COVER } from '../combat/elements/CoverField';
-import { BladeArts } from './BladeArts';
+import { GuardArts } from './GuardArts';
 
 
 interface AimingState {
@@ -61,7 +61,7 @@ function xyz(path: { end: string; length: number }, points: THREE.Vector3[]): { 
  * Charge arts keep hold-to-charge and their preview grows with the charge.
  * Settings → Controls → Cast mode → Quick cast restores cast-on-press.
  */
-export class SkillShots extends BladeArts {
+export class SkillShots extends GuardArts {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
   private readonly aimInput: AimInput = {

@@ -3,7 +3,7 @@
  * `localStorage 'aurelith.settings.v1'`, validated on load, migrated from the
  * pre-settings keys, and exposed as a small reactive store.
  */
-import { DEFAULT_BINDINGS, migrateMovedBindings, migrateLegacyBindings, sanitizeBindings, type ActionId } from './bindings';
+import { DEFAULT_BINDINGS, migrateMovedBindings, migrateParryKey, migrateLegacyBindings, sanitizeBindings, type ActionId } from './bindings';
 
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 export type ShadowQuality = 'off' | 'low' | 'high' | 'ultra';
@@ -67,6 +67,8 @@ export interface ControlSettings {
   clickToMove: boolean;
   /** Press once to charge, again to release (Zoltraak, Rasengan, Thunder). */
   toggleCharge: boolean;
+  /** #97: a parry key the player had chosen, still to be explained ('' once told). */
+  parryNotice: string;
   /** #31: aim on press + cast on release (`skillshot`), or cast on press (`quick`). */
   castMode: CastMode;
   /** #32: fullscreen + Keyboard Lock (Chromium) when a run starts from the title. */
@@ -97,8 +99,8 @@ export interface AccessibilitySettings {
 }
 
 export interface Settings {
-  /** 2 (#54): cast mode `click` (key aims, left click casts) became the default. 3 (#57): QERFZXC. 4 (#63): Tidal 1–4, parry RMB. 5 (#64): flight on `. */
-  version: 5;
+  /** 2 (#54): cast mode `click` (key aims, left click casts) became the default. 3 (#57): QERFZXC. 4 (#63): Tidal 1–4, parry RMB. 5 (#64): flight on `. 7 (#97): Parry is a skill; right click is the camera's. */
+  version: 7;
   /** Set once the first-launch GPU benchmark has chosen a preset. */
   autoDetected: boolean;
   graphics: GraphicsSettings;
@@ -179,7 +181,7 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
 
 export function defaultSettings(): Settings {
   return {
-    version: 5,
+    version: 7,
     autoDetected: false,
     graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, fpsCap: 0, showFps: false },
     audio: {
@@ -201,6 +203,7 @@ export function defaultSettings(): Settings {
       cameraRecenter: true,
       clickToMove: true,
       toggleCharge: false,
+      parryNotice: '',
       castMode: 'click',
       immersiveFullscreen: true,
     },
@@ -255,8 +258,11 @@ export function sanitizeSettings(raw: unknown): Settings {
   const version = typeof r.version === 'number' ? r.version : 1;
   // #54: v1 on the old default moves to click-cast. #57: v1–v2 bindings move to the QERFZXC layout.
   const legacyCast = version < 2 && c.castMode === 'skillshot';
+  const saved = version < 3 ? migrateLegacyBindings(c.bindings) : version < 5 ? migrateMovedBindings(c.bindings, version) : sanitizeBindings(c.bindings);
+  // #97: the right button leaves combat (v7).
+  const parry = version < 7 ? migrateParryKey(saved, c.bindings, version) : { bindings: saved, dropped: '' };
   return {
-    version: 5,
+    version: 7,
     autoDetected: bool(r.autoDetected, d.autoDetected),
     graphics: {
       preset: oneOf(g.preset, ['low', 'medium', 'high', 'ultra', 'custom'] as const, d.graphics.preset),
@@ -289,8 +295,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       muteUnfocused: bool(a.muteUnfocused, d.audio.muteUnfocused),
     },
     controls: {
-      bindings:
-        version < 3 ? migrateLegacyBindings(c.bindings) : version < 5 ? migrateMovedBindings(c.bindings, version) : sanitizeBindings(c.bindings),
+      bindings: parry.bindings,
       mouseSensitivity: num(c.mouseSensitivity, d.controls.mouseSensitivity, 0.25, 3),
       invertY: bool(c.invertY, d.controls.invertY),
       cameraDistance: num(c.cameraDistance, d.controls.cameraDistance, 5, 16),
@@ -299,6 +304,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       cameraRecenter: bool(c.cameraRecenter, d.controls.cameraRecenter),
       clickToMove: bool(c.clickToMove, d.controls.clickToMove),
       toggleCharge: bool(c.toggleCharge, d.controls.toggleCharge),
+      parryNotice: parry.dropped || (typeof c.parryNotice === 'string' ? c.parryNotice.slice(0, 40) : ''),
       castMode: legacyCast ? 'click' : oneOf(c.castMode, ['click', 'skillshot', 'quick'] as const, d.controls.castMode),
       immersiveFullscreen: bool(c.immersiveFullscreen, d.controls.immersiveFullscreen),
     },

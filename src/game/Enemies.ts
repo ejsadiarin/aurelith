@@ -214,6 +214,7 @@ export interface HazardInfo {
 }
 
 interface PendingBolt {
+  owner: number;
   timer: number;
   damage: number;
   target: THREE.Vector3;
@@ -1566,11 +1567,16 @@ export class EnemyManager {
     enemy.bar = undefined;
   }
 
-  private damagePlayer(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy, attack: EnemyAttackId | null = null): void {
+  /** #97: whose shot is landing right now (set only while the hero is being hit by one). */
+  shooter: Enemy | null = null;
+
+  private damagePlayer(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy, attack: EnemyAttackId | null = null, shotBy?: number): void {
+    this.shooter = shotBy === undefined ? null : (this.all.find((e) => e.id === shotBy && e.alive) ?? null);
     // #77: the attack's element takes hold only if the blow really hurts.
     this.elements?.incomingAttack(attack);
     this.events.onPlayerHit(amount, heavy, source.clone(), attacker);
     this.elements?.incomingAttack(null);
+    this.shooter = null;
   }
 
   /** #15: a parried blow: the attacker is staggered and broken, its windup and telegraphs cancelled. */
@@ -1647,6 +1653,7 @@ export class EnemyManager {
     const to = _v2.set(target.x, target.y + 1.1, target.z).clone();
     this.vfx.bolt(from, to, 0x8ef3e2);
     this.pendingBolts.push({
+      owner: enemy.id,
       timer: 0.26,
       damage: enemy.damage,
       target: new THREE.Vector3(target.x, target.y, target.z),
@@ -2139,7 +2146,7 @@ export class EnemyManager {
 
     this.deathFx.update(dt, elapsed, player);
     this.scars.update(dt);
-    this.projectiles.update(dt, player, playerAlive, (x, z) => this.world.heightAt(x, z), (damage, at) => this.damagePlayer(damage, false, at, undefined, 'archer'), this.elements);
+    this.projectiles.update(dt, player, playerAlive, (x, z) => this.world.heightAt(x, z), (damage, at, by) => this.damagePlayer(damage, false, at, undefined, 'archer', by), this.elements);
 
     // Hazards tick after enemies, before cleanup.
     for (const hazard of this.hazards) {
@@ -2182,7 +2189,7 @@ export class EnemyManager {
       if (left <= 0) continue;
       this.vfx.impact(_v2.set(bolt.target.x, bolt.target.y + 1, bolt.target.z), 0x8ef3e2, 0.5);
       if (playerAlive && distanceXZ(player, bolt.target) <= bolt.radius) {
-        this.damagePlayer(bolt.damage * left, false, bolt.target, undefined, 'wisp');
+        this.damagePlayer(bolt.damage * left, false, bolt.target, undefined, 'wisp', bolt.owner);
       }
     }
     this.pendingBolts = this.pendingBolts.filter((bolt) => bolt.timer > 0);

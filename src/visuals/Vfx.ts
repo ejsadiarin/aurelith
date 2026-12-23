@@ -8,7 +8,7 @@ import { VfxKit } from './vfx/kit/VfxKit';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
 import * as ParryArts from './vfx/arts/parry';
-import type { ParryVfx } from '../combat/parryStyles';
+import { RunePlates } from './vfx/arts/guardArts';
 import { createVfxTextures, VfxTextures } from './vfx/textures';
 import { Particle, ParticleField, ShardField } from './vfx/Particles';
 
@@ -522,6 +522,8 @@ export class SpellVfx {
   readonly kit: VfxKit;
   /** #78: lit volumes, ice, water and skill light (drawn by the post stack's MatterPass). */
   readonly matter = new Matter();
+  /** #97: Rune Mirror's pane. */
+  readonly runes = new RunePlates();
   /** Where the camera is, for sorting. Set by the game each frame. */
   readonly eye = new THREE.Vector3();
   /** The screen-drawn Cleave's slash along the player's stroke. */
@@ -535,6 +537,7 @@ export class SpellVfx {
     this.kit = new VfxKit(scene);
     this.strokeSlash = new StrokeSlash(scene);
     scene.add(this.matter.lights);
+    scene.add(this.runes.mesh);
 
     this.tex = createVfxTextures();
     this.ringGeo = new THREE.PlaneGeometry(1, 1);
@@ -637,6 +640,7 @@ export class SpellVfx {
     this.updateWard(step, elapsed);
     this.kit.update(step, elapsed);
     this.matter.update(step, elapsed, this.eye);
+    this.runes.update(step);
 
     this.glowField.update(step);
     this.starField.update(step);
@@ -1569,6 +1573,7 @@ export class SpellVfx {
     this.setTidalAura(true, a);
     for (let i = 0; i < 11; i++) this.tidalForm(i, a, 0, 4);
     this.matter.warm(a);
+    this.runes.warm(a);
   }
 
   /** Stop the persistent rehearsal effects (ward, tidal aura). */
@@ -1576,6 +1581,7 @@ export class SpellVfx {
     this.setWard(false, null);
     this.setTidalAura(false);
     this.matter.clear();
+    this.runes.clear();
   }
 
   waystone(at: THREE.Vector3): void {
@@ -3214,19 +3220,19 @@ export class SpellVfx {
     if (kind === 'rasengan' && charged) this.streakBurst(from, AZURE, 1.2, 7);
   }
 
-  /** #65: the class guard as the parry window opens (`at` feet, `dir` the guarded direction). */
-  parryGuard(style: ParryVfx, at: THREE.Vector3, dir: THREE.Vector3): void {
+  /** #65: the glint as the parry window opens (`at` feet, `dir` the guarded direction). */
+  parryGuard(at: THREE.Vector3, dir: THREE.Vector3): void {
     if (this.disposed) return;
-    ParryArts.parryGuard(this.kit, style, at, dir);
+    ParryArts.parryGuard(this.kit, at, dir);
   }
 
-  /** #65: the class break: the blow turned aside, with a spark burst in the class colour. */
-  parryBreak(style: ParryVfx, at: THREE.Vector3, dir: THREE.Vector3, spark: number): void {
+  /** #65: the blow turned aside, with a spark burst in the guard's colour. */
+  parryBreak(at: THREE.Vector3, dir: THREE.Vector3, spark: number): void {
     if (this.disposed) return;
-    ParryArts.parryBreak(this.kit, style, at, dir);
+    ParryArts.parryBreak(this.kit, at, dir);
     const p = _parryAt.set(at.x + dir.x * 0.9, at.y + 1.25, at.z + dir.z * 0.9);
-    this.spawnFlash(p.x, p.y, p.z, spark, 0.4, style === 'shield' ? 2.2 : 1.6, 0.22, 'star', 1, 1, 0.95);
-    this.streakBurst(p, spark, style === 'shield' ? 1.25 : 0.95, style === 'shield' ? 16 : 11);
+    this.spawnFlash(p.x, p.y, p.z, spark, 0.4, 2.2, 0.22, 'star', 1, 1, 0.95);
+    this.streakBurst(p, spark, 1.25, 16);
   }
 
   /** Harness (#62): the orbs in flight, where they are and how far through. */
@@ -3366,6 +3372,7 @@ export class SpellVfx {
     if (this.disposed) return;
     this.disposed = true;
     this.matter.dispose();
+    this.runes.dispose();
     this.strokeSlash.dispose();
     this.kit.dispose();
 

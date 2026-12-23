@@ -171,6 +171,32 @@ export const BLADE_SWINGS = {
       { t: 0.95, r: [-0.3, -0.12, 0.12], d: [-0.3, 0.4, 0.85], l: [0.12, -0.06, 0.32], yaw: -8, lean: 5, drop: 0.05, fl: [0, 0.08], fr: [0, 0] },
     ],
   },
+  // #97: a parry that met nothing: carried wide, the chest bare.
+  parry_open: {
+    id: 'parry_open',
+    release: 0.36,
+    active: 0.02,
+    left: 'own',
+    keys: [
+      { t: 0, r: [-0.3, 0.2, 0.3], d: [-0.6, 0.8, 0.2], l: [0.24, -0.1, 0.24], ld: [-0.9, 0.35, 0.1], lf: [-0.4, 0.6, 0.6], yaw: -10, lean: -4, drop: 0.02, aim: 0 },
+      { t: 0.12, r: [-0.56, -0.02, 0.1], d: [-0.95, 0.05, 0.2], l: [0.42, -0.08, 0.02], yaw: -30, lean: -12, drop: 0.06 },
+      { t: 0.34, r: [-0.52, -0.16, 0.12], d: [-0.85, -0.4, 0.3], l: [0.38, -0.18, 0.06], yaw: -24, lean: 14, drop: 0.12 },
+      { t: 0.58, r: [-0.34, -0.2, 0.2], d: [-0.55, 0.15, 0.8], l: [0.24, -0.3, 0.08], yaw: -8, lean: 4, drop: 0.03 },
+    ],
+  },
+  // #97: behind the shield: it covers chin to hip, the blade cocked back beside it.
+  tower: {
+    id: 'tower',
+    release: 0.1,
+    active: 2.5,
+    left: 'own',
+    keys: [
+      { t: 0, r: [-0.3, -0.16, 0.14], d: [-0.3, 0.4, 0.85], l: [0.1, -0.02, 0.36], ld: [-0.9, 0.35, 0.1], lf: [-0.4, 0.6, 0.6], yaw: -8, lean: 6, drop: 0.06, aim: 0 },
+      { t: 0.08, r: [-0.36, -0.02, -0.06], d: [-0.25, 0.75, -0.6], l: [-0.02, 0.1, 0.42], yaw: -30, lean: 16, drop: 0.2 },
+      { t: 2.6, r: [-0.36, -0.02, -0.06], d: [-0.25, 0.75, -0.6], l: [-0.02, 0.1, 0.42], yaw: -30, lean: 16, drop: 0.2 },
+      { t: 2.8, r: [-0.3, -0.16, 0.14], d: [-0.3, 0.4, 0.85], l: [0.12, -0.06, 0.32], yaw: -8, lean: 4, drop: 0.04 },
+    ],
+  },
   // What was held comes back: out from behind the shield and down across.
   oath_strike: {
     id: 'oath_strike',

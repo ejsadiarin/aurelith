@@ -1,4 +1,5 @@
 import { MOUSE_BINDABLE, TIDAL_RELEASE, mouseCode, type ActionId } from './bindings';
+import { isGuardSkill } from '../combat/guards';
 import { DEFAULT_LOADOUT, slotActionFor, slotOfAction, type LoadoutArt } from '../game/loadout';
 import { isChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
@@ -35,7 +36,7 @@ import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, 
 import { SkillShots } from './SkillShots';
 import { AIM_SHAPES } from '../game/aimShapes';
 import { InputGuards } from './KeyboardCapture';
-import { CAMERA, clampPitch, wheelNotches, zoomDistance } from './cameraRig';
+import { clampPitch, wheelNotches, zoomDistance } from './cameraRig';
 import { LAYER } from '../physics/Physics';
 
 /**
@@ -98,9 +99,6 @@ export class InputController extends SkillShots {
       case 'lockOn':
         event.preventDefault();
         this.lockOnPressed();
-        break;
-      case 'parry':
-        this.performParry();
         break;
       case 'ultimate':
         event.preventDefault();
@@ -268,11 +266,9 @@ export class InputController extends SkillShots {
         event.preventDefault();
         return;
       }
-      // #63: a bound mouse button (parry on the right button by default) fires
-      // its action on the press; a right drag still orbits the camera after it.
-      // #68: below the looking distance the right button only looks (no parry under a drag).
-      const looking = event.button === 2 && this.cameraDistanceTarget < CAMERA.lookingDistance;
-      if (MOUSE_BINDABLE.has(event.button) && !looking) this.pressMouseAction(event);
+      // #63: a bound mouse button (back / forward) fires its action on the press.
+      // #97: the right button is never bound: it only turns the camera.
+      if (MOUSE_BINDABLE.has(event.button)) this.pressMouseAction(event);
       if (event.button === 2) {
         this.orbitDragging = true;
         this.lastPointer.set(event.clientX, event.clientY);
@@ -759,7 +755,8 @@ export class InputController extends SkillShots {
     // Casting an art ends an attack-move chase but keeps the mark (#31).
     this.stopChase('cast');
     // #83: Reed Storm lasts as long as its key is down, in every cast mode.
-    if (art === 'reed') {
+    // #97: a guard is timing: it goes up on the press.
+    if (art === 'reed' || isGuardSkill(art)) {
       if (this.aiming) this.cancelAim();
       this.castSpell(art);
       return;

@@ -26,7 +26,7 @@ function puff(m: Matter, x: number, y: number, z: number, vx: number, vy: number
 }
 
 /** Sparks where steel meets something hard. */
-function sparks(m: Matter, x: number, y: number, z: number, s: number): void {
+export function sparks(m: Matter, x: number, y: number, z: number, s: number): void {
   m.volumes.spawn({ sheet: 'burst', x, y, z, size: 0.3 * s, grow: 1.05 * s, life: 0.26, snap: 2.4, from: 0.17, to: 0.7, ramp: 'sun', smoke: 0x6a5c50, glow: 0.9 });
   m.light(x, y + 0.6, z, 0xffc37a, 2.2 * s, 5, 0.14);
 }

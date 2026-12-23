@@ -1,0 +1,503 @@
+import * as THREE from 'three';
+import { GUARDS, isGuardSkill, mirrorUp, parryPhase, parryRefund, towerBlow, towerDone, type GuardSkillId } from '../combat/guards';
+import { fromFront } from '../combat/blades';
+import { PARRY_STYLE } from '../combat/parryStyles';
+import type { Shot } from '../combat/elements/clash';
+import { FAMILY } from '../game/builds';
+import { SPELLS } from '../game/content';
+import type { Enemy } from '../game/Enemies';
+import { slotActionFor } from '../game/loadout';
+import type { SpellId } from '../game/types';
+import { mirrorRaise, mirrorStrike, mirrorWake, parryRaise, parryStrike, towerBlock, towerBreak, towerRaise } from '../visuals/vfx/arts/guardArts';
+import { BladeArts } from './BladeArts';
+import { keyLabel } from './bindings';
+import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
+import type { VerbsSnapshot } from './ActionVerbs';
+
+/**
+ * Guard skills (#97): Parry for any blade, Rune Mirror for any caster, Tower
+ * Guard for a longsword with a shield. Cost and cooldown go through the shared
+ * cast path; this layer holds the one guard that is up and meets the blow.
+ * Numbers and rules: `combat/guards`.
+ */
+
+interface Guard {
+  id: GuardSkillId;
+  /** When it went up (hero time). */
+  at: number;
+  /** Parry: the window closed on nothing. */
+  missed: boolean;
+  /** It has answered something (counted once for the gauge). */
+  answered: boolean;
+  /** Tower Guard: raised with its key down, so letting go lowers it. */
+  keyed: boolean;
+}
+
+interface Returned {
+  live: boolean;
+  plate: number;
+  target: Enemy | null;
+  shot: Shot | null;
+  wake: number;
+  t: number;
+  readonly pos: THREE.Vector3;
+  readonly to: THREE.Vector3;
+}
+
+const _a = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+
+export class GuardArts extends BladeArts {
+  private guard: Guard | null = null;
+  private readonly returned: Returned[] = Array.from({ length: 6 }, () => ({ live: false, plate: -1, target: null, shot: null, wake: 0, t: 0, pos: new THREE.Vector3(), to: new THREE.Vector3() }));
+  private lastGuardStyle: string | null = null;
+  private readonly tally = { parried: 0, missed: 0, turned: 0, returned: 0, blocked: 0, perfect: 0, broken: 0, through: 0 };
+
+  // ---- casting ---------------------------------------------------------------
+
+  protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
+    const guard = this.guard;
+    if (!isGuardSkill(spell)) {
+      if (guard) {
+        // A parry is committed to; a pane or a shield can be put away.
+        if (guard.id === 'parry') {
+          this.audio.ui();
+          return;
+        }
+        this.lowerGuard();
+      }
+      super.castSpell(spell);
+      return;
+    }
+    if (guard) {
+      // A shield raised from the hotbar comes down on a second press.
+      if (spell === 'tower' && guard.id === 'tower' && !guard.keyed) this.lowerGuard();
+      else this.audio.ui();
+      return;
+    }
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || pilgrim.dead || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
+    if (!pilgrim.abilityUnlocked(spell)) {
+      super.castSpell(spell);
+      return;
+    }
+    if (spell === 'tower') {
+      if (!this.shieldWorn) {
+        this.audio.ui();
+        this.showPlayerStatus('NEEDS A SHIELD');
+        this.ui.showTutorial(`${SPELLS.tower.name} needs a shield in your off hand. Put one on in the backpack (B).`, 4600);
+        return;
+      }
+      if (this.flight.active || this.airborne) {
+        this.audio.ui();
+        this.showPlayerStatus('NEEDS FOOTING');
+        return;
+      }
+    }
+    if (this.blade) {
+      // A flurry can be left for a guard; other blade skills run their course.
+      if (this.blade.id !== 'reed') {
+        this.audio.ui();
+        return;
+      }
+      this.dropBlade();
+    }
+    if (this.mage.rootLocked || !this.mage.tryCancelAction()) return;
+    const yaw = Math.atan2(this.guardDirection(_dir).x, _dir.z);
+    const before = pilgrim.cooldowns[spell];
+    super.castSpell(spell);
+    if (!(before <= 0 && pilgrim.cooldowns[spell] > 0)) return; // refused (cost)
+    this.playerFacing = yaw;
+    this.mage.setFacing(yaw, true);
+    this.raise(spell);
+  }
+
+  private raise(id: GuardSkillId): void {
+    const p = this.playerPos;
+    const yaw = this.playerFacing;
+    const action = this.pilgrim ? slotActionFor(this.pilgrim.loadout, id) : null;
+    this.guard = { id, at: this.elapsed, missed: false, answered: false, keyed: id === 'tower' && action !== null && this.held(action) };
+    this.stopChase('cast');
+    this.moveTarget = null;
+    this.combatTimer = Math.max(this.combatTimer, 3);
+    _dir.set(Math.sin(yaw), 0, Math.cos(yaw));
+    if (id === 'parry') {
+      this.lastGuardStyle = 'shield';
+      this.mage.perform(PARRY_STYLE.anim);
+      this.vfx.parryGuard(p, _dir);
+      parryRaise(this.vfx.matter, p.x, p.y, p.z, yaw);
+      this.fireHint('parry', 'Parry. Meet the blow as it lands: too early and you stand open.', 4600);
+    } else if (id === 'mirror') {
+      this.lastGuardStyle = 'mirror';
+      this.mage.perform('parry_ward');
+      this.vfx.runes.raise(p, yaw, GUARDS.mirror.window);
+      mirrorRaise(this.vfx.matter, p.x, p.y, p.z, yaw);
+      this.fireHint('mirror', 'Rune Mirror. Raise it as a shot arrives and it goes back.', 4600);
+    } else {
+      this.lastGuardStyle = 'tower';
+      this.moveTarget = null;
+      this.mage.perform('tower');
+      towerRaise(this.vfx.matter, p.x, p.y, p.z, yaw);
+      this.audio.cue('tower_set', { at: p });
+      this.fireHint('tower', 'Tower Guard. Hold the key. Your back is open.', 4600);
+    }
+  }
+
+  private lowerGuard(): void {
+    const guard = this.guard;
+    if (!guard) return;
+    this.guard = null;
+    if (guard.id === 'tower') {
+      // The cooldown runs from when the shield comes down.
+      this.pilgrim?.startCooldown('tower', GUARDS.tower.cooldown);
+      if (this.mage.action.id === 'tower') this.mage.abortActions();
+    }
+  }
+
+  /** #97: seconds until a dropped custom parry key is explained (once). */
+  private noticeIn = 7;
+
+  private tellParryMoved(dt: number): void {
+    if (this.noticeIn <= 0 || this.mode !== 'playing') return;
+    this.noticeIn -= dt;
+    if (this.noticeIn > 0) return;
+    const key = this.settings.get().controls.parryNotice;
+    if (!key) return;
+    this.ui.showTutorial(`Parry is a skill now, so your parry key (${keyLabel(key)}) is free. Put Parry or ${SPELLS.mirror.name} on your bar: Constellation (K) → Loadout.`, 9000);
+    this.settings.set('controls.parryNotice', '');
+  }
+
+  private updateGuard(dt: number): void {
+    this.tellParryMoved(dt);
+    this.updateReturned(dt);
+    this.vfx.runes.follow(this.playerPos);
+    const guard = this.guard;
+    if (!guard) return;
+    if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') {
+      this.guard = null;
+      return;
+    }
+    const since = this.elapsed - guard.at;
+    if (guard.id === 'parry') {
+      const phase = parryPhase(since);
+      if (phase !== 'window' && !guard.missed) {
+        guard.missed = true;
+        this.tally.missed++;
+        this.mage.perform('parry_open');
+        this.showPlayerStatus('OPEN');
+      }
+      if (phase === 'done') this.guard = null;
+    } else if (guard.id === 'mirror') {
+      if (!mirrorUp(since)) this.guard = null;
+    } else {
+      // Knocked down: the shield is gone. A flinch from behind only hides the pose.
+      if (this.mage.rootLocked || this.flight.active || !this.shieldWorn) {
+        this.lowerGuard();
+        return;
+      }
+      const action = this.pilgrim ? slotActionFor(this.pilgrim.loadout, 'tower') : null;
+      const held = !guard.keyed || (action !== null && this.held(action));
+      if (towerDone(since, held)) {
+        this.lowerGuard();
+        return;
+      }
+      if (this.mage.action.id !== 'tower') this.mage.perform('tower');
+      this.combatTimer = Math.max(this.combatTimer, 2);
+    }
+  }
+
+  // ---- what reaches the hero ----------------------------------------------------------
+
+  protected override onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {
+    const guard = this.guard;
+    if (guard && this.pilgrim && this.mode === 'playing') {
+      const since = this.elapsed - guard.at;
+      // A shot's archer; the blow itself came from where it struck.
+      const shooter = this.enemies.shooter;
+      if (guard.id === 'parry' && !guard.missed && parryPhase(since) === 'window') {
+        this.parryTurn(source, attacker);
+        return;
+      }
+      if (guard.id === 'mirror' && mirrorUp(since)) {
+        this.mirrorTurn(guard, source, attacker, shooter);
+        return;
+      }
+      if (guard.id === 'tower' && this.towerTake(guard, since, heavy, source, attacker, shooter)) return;
+    }
+    super.onPlayerHit(amount, heavy, source, attacker);
+  }
+
+  /** The direction of a blow from the hero's feet (ahead when it has none). */
+  private toward(from: THREE.Vector3): THREE.Vector3 {
+    _dir.set(from.x - this.playerPos.x, 0, from.z - this.playerPos.z);
+    if (_dir.lengthSq() < 1e-6) _dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
+    return _dir.normalize();
+  }
+
+  private answered(guard: Guard): void {
+    if (!guard.answered) this.parryCount++;
+    guard.answered = true;
+  }
+
+  /** The blow is staggered back into its owner (a timed parry or a shield met as it goes up). */
+  private breakAttacker(attacker: Enemy | undefined, dir: THREE.Vector3): void {
+    if (attacker?.alive) {
+      this.enemies.parried(attacker);
+      this.feedback?.parry(attacker, dir.clone(), new THREE.Vector3(attacker.pos.x, attacker.pos.y + attacker.model.height * 0.6, attacker.pos.z));
+    } else {
+      this.feedback?.impact('parry', this.playerPos.clone().setY(this.playerPos.y + 1.2));
+    }
+  }
+
+  private shove(dx: number, dz: number, distance: number, seconds: number): void {
+    if (this.dash || this.flight.active || distance === 0) return;
+    const from = this.playerPos.clone();
+    const to = from.clone();
+    to.x = THREE.MathUtils.clamp(from.x + dx * distance, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    to.z = THREE.MathUtils.clamp(from.z + dz * distance, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
+    this.dash = { from, to, t: 0, dur: seconds, keepFacing: true, quiet: true };
+  }
+
+  private parryTurn(source: THREE.Vector3, attacker?: Enemy): void {
+    const pilgrim = this.pilgrim!;
+    this.guard = null;
+    this.parryCount++;
+    this.tally.parried++;
+    const back = parryRefund(SPELLS.parry.cost, pilgrim.cooldowns.parry);
+    pilgrim.mana = Math.min(pilgrim.stats.maxMana, pilgrim.mana + back.focus);
+    pilgrim.cooldowns.parry = back.cooldown;
+    pilgrim.invuln = Math.max(pilgrim.invuln, 0.3);
+    const dir = this.toward(attacker?.pos ?? source);
+    this.breakAttacker(attacker, dir);
+    this.playerFacing = Math.atan2(dir.x, dir.z);
+    this.mage.setFacing(this.playerFacing, true);
+    this.vfx.parryBreak(this.playerPos, dir, PARRY_STYLE.spark);
+    parryStrike(this.vfx.matter, this.playerPos.x, this.playerPos.y, this.playerPos.z, this.playerFacing);
+    this.audio.parry(PARRY_STYLE.cue);
+    this.shake(PARRY_STYLE.shake, 0.32);
+    this.shove(dir.x, dir.z, PARRY_STYLE.move, 0.16);
+    this.showPlayerStatus(PARRY_STYLE.label);
+    this.ui.updateVitals(pilgrim, true);
+  }
+
+  private mirrorTurn(guard: Guard, source: THREE.Vector3, attacker: Enemy | undefined, shooter: Enemy | null): void {
+    const p = this.playerPos;
+    const by = shooter ?? attacker;
+    const dir = this.toward(by?.pos ?? source);
+    const yaw = Math.atan2(dir.x, dir.z);
+    this.answered(guard);
+    this.pilgrim!.invuln = Math.max(this.pilgrim!.invuln, 0.12);
+    this.playerFacing = yaw;
+    this.vfx.runes.strike(yaw);
+    mirrorStrike(this.vfx.matter, p.x + dir.x * 0.85, p.y + 1.15, p.z + dir.z * 0.85, yaw);
+    this.audio.cue('parry:arcane', { at: p });
+    this.shake(0.14, 0.2);
+    if (shooter?.alive) {
+      this.sendBack(shooter, _a.set(p.x + dir.x * 0.9, p.y + 1.15, p.z + dir.z * 0.9));
+      this.showPlayerStatus('RETURNED');
+      return;
+    }
+    this.tally.turned++;
+    if (attacker?.alive) this.enemies.react(attacker, dir.clone(), GUARDS.mirror.push, 0, GUARDS.mirror.stagger);
+    this.showPlayerStatus('TURNED');
+  }
+
+  private sendBack(target: Enemy, from: THREE.Vector3): void {
+    const r = this.returned.find((x) => !x.live);
+    if (!r) return;
+    r.live = true;
+    r.target = target;
+    r.pos.copy(from);
+    r.to.set(target.pos.x, target.pos.y + target.model.height * 0.6, target.pos.z);
+    r.wake = 0;
+    r.t = 0;
+    r.plate = this.vfx.runes.takeShot();
+    this.vfx.runes.placeShot(r.plate, from);
+    r.shot = this.elements.follow('mirror', from, 0.3);
+  }
+
+  private endReturned(r: Returned): void {
+    r.live = false;
+    this.vfx.runes.endShot(r.plate);
+    this.elements.end(r.shot);
+    r.shot = null;
+    r.target = null;
+  }
+
+  private updateReturned(dt: number): void {
+    for (const r of this.returned) {
+      if (!r.live) continue;
+      const target = r.target;
+      if (target?.alive) r.to.set(target.pos.x, target.pos.y + target.model.height * 0.6, target.pos.z);
+      r.t += dt;
+      const left = r.pos.distanceTo(r.to);
+      const step = GUARDS.mirror.speed * dt;
+      r.pos.lerp(r.to, left > 0 ? Math.min(1, step / left) : 1);
+      this.vfx.runes.placeShot(r.plate, r.pos);
+      r.wake -= dt;
+      if (r.wake <= 0) {
+        r.wake = 0.03;
+        mirrorWake(this.vfx.matter, r.pos.x, r.pos.y, r.pos.z);
+      }
+      // A wall stops it; so does running out of time.
+      if (!this.elements.carry(r.shot, r.pos) || r.t > 2 || !this.pilgrim) {
+        this.endReturned(r);
+        continue;
+      }
+      if (left > step + 0.3) continue;
+      if (target?.alive) {
+        const rolled = this.rollDamage(this.pilgrim.stats.spellPower * GUARDS.mirror.damage);
+        this.applyHit(target, rolled.damage, rolled.crit, 'mirror', 'medium');
+        if (target.alive) this.enemies.react(target, _dir.copy(r.to).sub(this.playerPos).setY(0).normalize(), GUARDS.mirror.push, 0, GUARDS.mirror.stagger);
+        this.tally.returned++;
+      }
+      mirrorStrike(this.vfx.matter, r.pos.x, r.pos.y, r.pos.z, this.playerFacing + Math.PI);
+      this.audio.cue('tower_block', { at: r.pos, gain: 0.7 });
+      this.endReturned(r);
+    }
+  }
+
+  /** True when the shield dealt with it. */
+  private towerTake(guard: Guard, since: number, heavy: boolean, source: THREE.Vector3, attacker: Enemy | undefined, shooter: Enemy | null): boolean {
+    const pilgrim = this.pilgrim!;
+    const p = this.playerPos;
+    const yaw = this.playerFacing;
+    const from = shooter?.pos ?? attacker?.pos ?? source;
+    const blow = towerBlow(since, fromFront(p.x, p.z, yaw, from.x, from.z), heavy, pilgrim.mana);
+    if (blow.kind === 'through') {
+      this.tally.through++;
+      return false;
+    }
+    if (blow.kind === 'break') {
+      this.tally.broken++;
+      towerBreak(this.vfx.matter, p.x, p.y, p.z, yaw);
+      this.audio.cue('tower_block', { at: p });
+      this.lowerGuard();
+      this.showPlayerStatus('GUARD BROKEN');
+      return false;
+    }
+    const perfect = blow.kind === 'perfect';
+    towerBlock(this.vfx.matter, p.x, p.y, p.z, yaw, heavy, perfect);
+    this.audio.cue('tower_block', { at: p, gain: heavy || perfect ? 1.2 : 0.85 });
+    if (perfect) {
+      this.tally.perfect++;
+      this.answered(guard);
+      pilgrim.invuln = Math.max(pilgrim.invuln, 0.2);
+      const dir = this.toward(from);
+      this.vfx.parryBreak(p, dir, PARRY_STYLE.spark);
+      this.breakAttacker(attacker, dir);
+      this.showPlayerStatus('PERFECT GUARD');
+      this.shake(0.22, 0.3);
+    } else {
+      this.tally.blocked++;
+      pilgrim.mana = Math.max(0, pilgrim.mana - blow.cost);
+      if (blow.push > 0) this.shove(-Math.sin(yaw), -Math.cos(yaw), blow.push, 0.18);
+      this.showPlayerStatus('BLOCKED');
+      this.shake(heavy ? 0.3 : 0.12, heavy ? 0.35 : 0.18);
+    }
+    this.combatTimer = Math.max(this.combatTimer, 3);
+    this.ui.updateVitals(pilgrim, true);
+    return true;
+  }
+
+  // ---- the hero meanwhile ---------------------------------------------------------
+
+  protected override updateBladeArts(dt: number): void {
+    super.updateBladeArts(dt);
+    this.updateGuard(dt);
+  }
+
+  protected override resetBladeArts(): void {
+    super.resetBladeArts();
+    this.guard = null;
+    for (const r of this.returned) if (r.live) this.endReturned(r);
+    this.vfx.runes.clear();
+  }
+
+  /** Parry and the raised shield hold the hero to them; the pane does not. */
+  private get committed(): boolean {
+    return this.guard?.id === 'parry' || this.guard?.id === 'tower';
+  }
+
+  protected override speedScale(): number {
+    const guard = this.guard;
+    const scale = guard?.id === 'tower' ? GUARDS.tower.speed : guard?.id === 'parry' && guard.missed ? GUARDS.parry.speedOpen : 1;
+    return super.speedScale() * scale;
+  }
+
+  protected override holdsFacing(): boolean {
+    return this.guard !== null || super.holdsFacing();
+  }
+
+  protected override updateFacing(dt: number): void {
+    super.updateFacing(dt);
+    const guard = this.guard;
+    if (guard?.id !== 'tower') return;
+    // The shield follows the lock or the cursor, slowly enough to be got behind.
+    const at = this.lockTarget?.alive ? this.lockTarget.pos : this.aimPoint;
+    if (at && distanceXZ(at, this.playerPos) > 0.6) {
+      const want = Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z);
+      const turn = Math.atan2(Math.sin(want - this.playerFacing), Math.cos(want - this.playerFacing));
+      const most = GUARDS.tower.turn * dt;
+      this.playerFacing += THREE.MathUtils.clamp(turn, -most, most);
+    }
+    this.mage.setFacing(this.playerFacing, false);
+  }
+
+  protected override tryBasicAttack(): boolean {
+    return this.committed ? false : super.tryBasicAttack();
+  }
+
+  protected override performEvade(dirX?: number, dirZ?: number): boolean {
+    if (this.guard?.id === 'parry') return false;
+    const gone = super.performEvade(dirX, dirZ);
+    if (gone) this.lowerGuard();
+    return gone;
+  }
+
+  protected override jump(): void {
+    if (!this.committed) super.jump();
+  }
+
+  protected override beginCharge(spell: Parameters<BladeArts['beginCharge']>[0]): void {
+    if (this.guard?.id === 'parry') return;
+    this.lowerGuard();
+    super.beginCharge(spell);
+  }
+
+  protected override beginCleave(): void {
+    if (this.guard?.id === 'parry') return;
+    this.lowerGuard();
+    super.beginCleave();
+  }
+
+  protected override castUltimate(): void {
+    this.lowerGuard();
+    super.castUltimate();
+  }
+
+  /** `__aurelith.verbs.parry()`: the guard this weapon has. */
+  protected override performParry(): void {
+    if (this.pilgrim) this.castSpell(FAMILY[this.pilgrim.family].casting ? 'mirror' : 'parry');
+  }
+
+  protected override verbsSnapshot(): VerbsSnapshot {
+    const guard = this.guard;
+    const window = guard?.id === 'parry' && !guard.missed ? Math.max(0, GUARDS.parry.window - (this.elapsed - guard.at)) : 0;
+    return { ...super.verbsSnapshot(), parry: { window, cooldown: this.pilgrim?.cooldowns.parry ?? 0, parries: this.parryCount, style: this.lastGuardStyle } };
+  }
+
+  /** Harness surface (`__aurelith.guards`). */
+  debugGuards(): {
+    state: () => { up: { id: string; since: number; missed: boolean } | null; tally: GuardArts['tally']; returning: number; open: boolean };
+  } {
+    return {
+      state: () => ({
+        up: this.guard ? { id: this.guard.id, since: this.elapsed - this.guard.at, missed: this.guard.missed } : null,
+        tally: { ...this.tally },
+        returning: this.returned.filter((r) => r.live).length,
+        open: this.guard?.id === 'parry' && this.guard.missed,
+      }),
+    };
+  }
+}

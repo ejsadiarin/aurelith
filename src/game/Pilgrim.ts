@@ -191,6 +191,9 @@ export class Pilgrim {
     oath: 0,
     sunder: 0,
     rally: 0,
+    parry: 0,
+    mirror: 0,
+    tower: 0,
   };
 
   /** #25: the 7 skill and 3 buff slots; a slot may be empty. */

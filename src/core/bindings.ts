@@ -5,15 +5,15 @@
  * Actions live in contexts. A key may appear once per context; the Tidal
  * stance deliberately reuses the skill and buff keys (#63: Q E R F Z X C, then
  * 1 2 3 4; 5 releases the stance), so `tidal` actions only conflict with each
- * other and with the always-on actions (movement, jump, dash, dodge, parry,
+ * other and with the always-on actions (movement, jump, dash, dodge,
  * lock-on).
  *
  * #57: 7 skill slots on Q E R F Z X C and 3 buff slots on 1 2 3 (what each
  * holds is the loadout, `src/game/loadout.ts`); interact G, Ultimate T,
  * Training panel Y, dive N. #64: flight on ` (press again to land); Space in
  * the air is a double jump.
- * #63: parry on the right mouse button. Mouse buttons bind as `Mouse2`
- * (right), `Mouse3` / `Mouse4` (back / forward).
+ * Mouse buttons bind as `Mouse3` / `Mouse4`
+ * (back / forward); #97: the right button only turns the camera.
  */
 import { TIDAL_FORMS } from '../game/content';
 
@@ -33,7 +33,6 @@ export type ActionId =
   | 'swapBuild'
   | 'sheathe'
   | 'dodge'
-  | 'parry'
   | 'skill1'
   | 'skill2'
   | 'skill3'
@@ -126,7 +125,6 @@ export const ACTIONS: ActionInfo[] = [
   // #15 action verbs. Tab and the middle mouse button always lock on too.
   { id: 'lockOn', label: 'Lock on · cycle (also Tab, middle mouse)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
   { id: 'dodge', label: 'Evade (second key)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
-  { id: 'parry', label: 'Parry', group: 'Combat', context: 'always', defaultCode: 'Mouse2' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
   { id: 'swapBuild', label: 'Swap build (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyH' },
   { id: 'sheathe', label: 'Draw / sheathe (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyL' },
@@ -184,8 +182,8 @@ export const RESERVED_CODES = new Set(['Escape', 'Tab', 'MetaLeft', 'MetaRight',
 
 export const TIDAL_ACTIONS: ActionId[] = TIDAL_LABELS.map((_, index) => `tidal${index}` as ActionId);
 
-/** Mouse buttons that can be bound (right, back, forward); left and middle stay hard-wired. */
-export const MOUSE_BINDABLE = new Set([2, 3, 4]);
+/** Mouse buttons that can be bound (back, forward). Left and middle stay hard-wired; #97: right only turns the camera. */
+export const MOUSE_BINDABLE = new Set([3, 4]);
 
 /** The binding code for a pointer button. */
 export function mouseCode(button: number): string {
@@ -201,8 +199,6 @@ export const TIDAL_RELEASE = -1;
  * new one; a key the player chose stays.
  */
 const MOVED_DEFAULTS: Array<[version: number, action: ActionId, from: string, to: string]> = [
-  // Parry first: it leaves Digit4 before the last Tidal form takes it.
-  [4, 'parry', 'Digit4', 'Mouse2'],
   [4, 'tidal7', 'Digit5', 'Digit1'],
   [4, 'tidal8', 'Digit6', 'Digit2'],
   [4, 'tidal9', 'Digit7', 'Digit3'],
@@ -217,6 +213,31 @@ export function migrateMovedBindings(raw: unknown, version: number): Record<Acti
     if (version < since && out[id] === from) out = rebind(out, id, to).bindings;
   }
   return placeNewActions(out, raw);
+}
+
+/** Parry's default key in each settings version: right button (#63, v4), 4 before it, R before #57. */
+const PARRY_DEFAULTS = ['Mouse2', 'Digit4', 'KeyR'];
+
+/**
+ * #97 (settings v7): Parry is a skill on the bar, not an action of its own.
+ * `bindings` is the saved set already brought up to date, `raw` the saved one.
+ * Whatever sat on the right button moves off it (to the old parry key, which it
+ * had swapped with, else its default). `dropped` is a parry key the player had
+ * chosen, to be explained once.
+ */
+export function migrateParryKey(bindings: Record<ActionId, string>, raw: unknown, version: number): { bindings: Record<ActionId, string>; dropped: string } {
+  const saved = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).parry : undefined;
+  const custom = typeof saved === 'string' && (version >= 4 ? saved !== 'Mouse2' : !PARRY_DEFAULTS.includes(saved));
+  const out = { ...bindings };
+  for (const action of ACTIONS) {
+    const was = raw && typeof raw === 'object' ? (raw as Record<string, unknown>)[action.id] : undefined;
+    if (was !== 'Mouse2') continue;
+    const free = [custom ? saved : '', action.defaultCode, ...SPARE_CODES].find(
+      (code): code is string => typeof code === 'string' && code !== '' && validBinding(code) && findConflicts(out, action.id, code).length === 0,
+    );
+    out[action.id] = free ?? action.defaultCode;
+  }
+  return { bindings: out, dropped: custom ? (saved as string) : '' };
 }
 
 /** Where a new action goes when its default key is taken. */
@@ -256,7 +277,7 @@ function placeNewActions(out: Record<ActionId, string>, raw: unknown): Record<Ac
  * actions → the slot that holds that art in the default loadout).
  */
 const LEGACY_DEFAULTS: Record<string, string> = {
-  flight: 'KeyF', descend: 'KeyC', interact: 'KeyE', parry: 'KeyR', ultimate: 'KeyX', training: 'KeyT',
+  flight: 'KeyF', descend: 'KeyC', interact: 'KeyE', ultimate: 'KeyX', training: 'KeyT',
   starfall: 'Digit1', nova: 'Digit2', beam: 'Digit3', mend: 'Digit4',
   zoltraak: 'Digit5', purple: 'Digit6', rasengan: 'Digit7', breath: 'Digit8', cleave: 'Digit9', thunder: 'Digit0', ward: 'KeyQ',
   tidal0: 'Digit1', tidal1: 'Digit2', tidal2: 'Digit3', tidal3: 'Digit4', tidal4: 'Digit5', tidal5: 'Digit6', tidal6: 'Digit7', tidal7: 'Digit9', tidal8: 'Digit0', tidal9: 'Minus', tidal10: 'Equal',
@@ -290,7 +311,8 @@ export function migrateLegacyBindings(raw: unknown): Record<ActionId, string> {
 
 function validBinding(binding: string): boolean {
   const { code } = parseBinding(binding);
-  return code.length > 0 && !RESERVED_CODES.has(code) && !(binding !== code && MODIFIER_CODES.has(code));
+  // #97: the right button is the camera's.
+  return code.length > 0 && code !== 'Mouse2' && !RESERVED_CODES.has(code) && !(binding !== code && MODIFIER_CODES.has(code));
 }
 
 function contextsClash(a: ActionContext, b: ActionContext): boolean {
@@ -420,7 +442,6 @@ export function keyLabel(binding: string): string {
 
 function baseKeyLabel(code: string): string {
   if (code.startsWith('Digit')) return code.slice(5);
-  if (code === 'Mouse2') return 'RMB';
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Numpad')) return `N${code.slice(6)}`;
   const named: Record<string, string> = {

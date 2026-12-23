@@ -54,6 +54,10 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   // Steel (#83)
   flashcut: attack('aether', 0, 3),
   stillwater: attack('aether', 0, 3),
+  // #97: a shot sent back by Rune Mirror.
+  mirror: attack('aether', 0, 3),
+  parry: attack('aether', 0, 0),
+  tower: attack('aether', 0, 0),
   petal: attack('aether', 0, 3),
   reed: attack('aether', 0, 0.8),
   shieldrush: attack('aether', 0, 5),

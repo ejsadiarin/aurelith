@@ -1,4 +1,3 @@
-import { PARRY_STYLES, type ParryVfx } from '../combat/parryStyles';
 import * as THREE from 'three';
 import { AttackBuffer } from '../combat/attackBuffer';
 import { LOCK_BREAK, cycleLockTarget, pickLockTarget, type LockCandidate } from '../combat/Targeting';
@@ -12,7 +11,8 @@ import type { ActionId } from '../combat/abilityAnims';
 
 /**
  * Action-combat verbs (#15): lock-on, the evade (#87) with its perfect dodge
- * (witch time), the buffered basic attack (#86), the flight dive strike and parry.
+ * (witch time), the buffered basic attack (#86) and the flight dive strike. Parry is a skill
+ * since #97 (`GuardArts`).
  *
  * Poise breaks (2 s stagger, 1.3× damage) live in EnemyManager; this layer
  * only drives the hero's side.
@@ -38,9 +38,6 @@ export const VERBS = {
   perfect: 0.12,
   witchTime: 1.2,
   witchScale: 0.3,
-  parryWindow: 0.18,
-  parryCooldown: 0.45,
-  parryFocus: 22,
 } as const;
 
 const _v = new THREE.Vector3();
@@ -53,7 +50,8 @@ export interface VerbsSnapshot {
   attack: { swings: number; buffered: number; clip: string | null };
   dodge: { cooldown: number; iframes: number; age: number; perfects: number; dodges: number; anim: string | null };
   witch: number;
-  parry: { window: number; cooldown: number; parries: number; style: ParryVfx | null };
+  /** #97: the guard skills, in the verb's old shape. */
+  parry: { window: number; cooldown: number; parries: number; style: string | null };
   critArmed: boolean;
   dives: number;
 }
@@ -74,11 +72,8 @@ export class ActionVerbs extends AttackMove {
   protected witchTimer = 0;
   private critArmed = false;
 
-  private parryWindowTimer = 0;
-  private parryCooldown = 0;
+  /** #97: timed guards (the gauge watches it). */
   protected parryCount = 0;
-  /** #65: the last parry's VFX style (harness). */
-  protected lastParryVfx: ParryVfx | null = null;
 
   private dives = 0;
 
@@ -95,8 +90,6 @@ export class ActionVerbs extends AttackMove {
   protected updateVerbs(dt: number): void {
     this.dodgeIframes = Math.max(0, this.dodgeIframes - dt);
     this.dodgeAge += dt;
-    this.parryWindowTimer = Math.max(0, this.parryWindowTimer - dt);
-    this.parryCooldown = Math.max(0, this.parryCooldown - dt);
     if (this.witchTimer > 0) {
       this.witchTimer = Math.max(0, this.witchTimer - dt);
       if (this.witchTimer === 0) this.renderer.domElement.classList.remove('witch-time');
@@ -301,13 +294,9 @@ export class ActionVerbs extends AttackMove {
     return true;
   }
 
-  /** A blow landed (or would have landed) on the hero: i-frames, perfect dodge, parry. */
+  /** A blow landed (or would have landed) on the hero: i-frames, perfect dodge. */
   protected override onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {
     if (this.pilgrim && this.mode === 'playing') {
-      if (this.parryWindowTimer > 0) {
-        this.parrySuccess(source, attacker);
-        return;
-      }
       if (this.dodgeIframes > 0) {
         if (this.dodgeAge <= VERBS.perfect) this.perfectDodge(source);
         else this.showPlayerStatus('DODGED');
@@ -338,57 +327,13 @@ export class ActionVerbs extends AttackMove {
     void source;
   }
 
-  // ---- parry --------------------------------------------------------------
+  // ---- guards -------------------------------------------------------------
 
-  protected performParry(): void {
-    const pilgrim = this.pilgrim;
-    if (!pilgrim || pilgrim.dead || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.parryCooldown > 0) return;
-    if (!this.mage.tryCancelAction()) return;
-    this.parryWindowTimer = VERBS.parryWindow;
-    this.parryCooldown = VERBS.parryCooldown;
-    // #65: each class guards its own way (pose + guard visual), from `PARRY_STYLES`.
-    const style = PARRY_STYLES[pilgrim.classId];
-    this.mage.perform(style.anim);
-    this.vfx.parryGuard(style.vfx, this.playerPos, this.guardDirection(_w));
-    this.lastParryVfx = style.vfx;
-    this.combatTimer = Math.max(this.combatTimer, 3);
-  }
-
-  private parrySuccess(source: THREE.Vector3, attacker?: Enemy): void {
-    const pilgrim = this.pilgrim!;
-    this.parryCount++;
-    this.parryWindowTimer = 0;
-    this.parryCooldown = 0;
-    pilgrim.mana = Math.min(pilgrim.stats.maxMana, pilgrim.mana + VERBS.parryFocus);
-    pilgrim.invuln = Math.max(pilgrim.invuln, 0.3);
-    const at = attacker?.pos ?? source;
-    const dir = _w.set(at.x - this.playerPos.x, 0, at.z - this.playerPos.z);
-    if (dir.lengthSq() < 1e-6) dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
-    dir.normalize();
-    if (attacker?.alive) {
-      this.enemies.parried(attacker);
-      this.feedback?.parry(attacker, dir.clone(), _v.set(attacker.pos.x, attacker.pos.y + attacker.model.height * 0.6, attacker.pos.z).clone());
-    } else {
-      this.feedback?.impact('parry', _v.copy(this.playerPos).setY(this.playerPos.y + 1.2).clone());
-    }
-    // #65: the class break (rune flare / shield flash / crossing gust), its cue,
-    // and its body move: the warrior shoves into the attacker, the ranger skids clear.
-    const style = PARRY_STYLES[pilgrim.classId];
-    this.playerFacing = Math.atan2(dir.x, dir.z);
-    this.vfx.parryBreak(style.vfx, this.playerPos, dir, style.spark);
-    this.audio.parry(style.cue);
-    if (style.shake > 0) this.shake(style.shake, 0.32);
-    if (style.move !== 0 && !this.dash && !this.flight.active) {
-      const to = this.playerPos.clone().addScaledVector(dir, style.move);
-      this.dash = { from: this.playerPos.clone(), to, t: 0, dur: 0.16, keepFacing: true, quiet: true };
-    }
-    this.lastParryVfx = style.vfx;
-    this.showPlayerStatus(style.label);
-    this.ui.updateVitals(pilgrim, true);
-  }
+  /** #97: the parry verb is the guard skill this weapon has (`GuardArts`). */
+  protected performParry(): void {}
 
   /** The direction a guard faces: the locked target if any, else where the hero faces. */
-  private guardDirection(out: THREE.Vector3): THREE.Vector3 {
+  protected guardDirection(out: THREE.Vector3): THREE.Vector3 {
     const target = this.lockTarget?.alive ? this.lockTarget : null;
     if (target) {
       out.set(target.pos.x - this.playerPos.x, 0, target.pos.z - this.playerPos.z);
@@ -556,7 +501,7 @@ export class ActionVerbs extends AttackMove {
         anim: this.lastEvade,
       },
       witch: this.witchTimer,
-      parry: { window: this.parryWindowTimer, cooldown: this.parryCooldown, parries: this.parryCount, style: this.lastParryVfx },
+      parry: { window: 0, cooldown: 0, parries: this.parryCount, style: null },
       critArmed: this.critArmed,
       dives: this.dives,
     };
@@ -570,8 +515,6 @@ export class ActionVerbs extends AttackMove {
     this.witchTimer = 0;
     this.renderer.domElement.classList.remove('witch-time');
     this.critArmed = false;
-    this.parryWindowTimer = 0;
-    this.parryCooldown = 0;
     this.bladeEvades = 0;
   }
 }
