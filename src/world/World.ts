@@ -853,6 +853,8 @@ export class World {
     this.zoneId = zone;
     const valley = zone === 'valley';
     for (const object of this.valleyGroups) object.visible = valley;
+    // It switches its own group with the density: a graphics change in the Grounds must not bring the valley's grass up there.
+    this.grass.show(valley);
     if (this.arena) this.arena.group.visible = !valley;
     if (this.debugPhysics) this.togglePhysicsDebug(true);
   }

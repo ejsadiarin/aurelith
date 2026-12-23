@@ -172,7 +172,7 @@ export class BladeGrass {
     uDamageT: { value: new THREE.Vector4() },
   };
   private density = 1;
-  enabled = true;
+  private enabled = true;
 
   constructor(
     private readonly ground: GrassGround,
@@ -298,6 +298,12 @@ export class BladeGrass {
     this.nearGeo.setDrawRange(0, near);
     this.farGeo.setDrawRange(0, Math.round(BLADES * this.density * FAR_FRACTION) * 3);
     this.group.visible = this.enabled && this.density > 0.01;
+  }
+
+  /** Off while another zone is played. */
+  show(on: boolean): void {
+    this.enabled = on;
+    this.group.visible = on && this.density > 0.01;
   }
 
   /** Settings → Shadows: blades receive the sun's shadow on High/Ultra. */

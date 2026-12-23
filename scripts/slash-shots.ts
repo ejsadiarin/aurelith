@@ -50,8 +50,9 @@ async function main(): Promise<void> {
     for (let n = 0; n < strokes.length; n++) {
       const [x0, y0, x1, y1] = strokes[n];
       await wield(page, 'cleave');
-      await debug(page, "__a.loadout.set(4, 'cleave')");
-      await page.keyboard.press('KeyZ');
+      // (Cleave is an Ultimate since #106: T, with a full gauge.)
+      await debug(page, "(() => { __a.ultimate.set('cleave'); __a.ultimate.fill(); })()");
+      await page.keyboard.press('KeyT');
       await page.waitForTimeout(150);
       await page.mouse.move(x0, y0);
       await page.mouse.down();

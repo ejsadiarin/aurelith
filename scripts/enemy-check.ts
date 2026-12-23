@@ -441,8 +441,9 @@ interface LooseCut { normal: V; capTilt: number[]; ms: number }
 /** #60: draw a real-mouse Cleave stroke from (x0, y0) to (x1, y1) and wait for its cut to land. */
 async function stroke(page: Page, x0: number, y0: number, x1: number, y1: number, before?: () => Promise<void>): Promise<{ severed?: number } | null> {
   await wield(page, 'cleave');
-  await debug(page, "__a.loadout.set(4, 'cleave')");
-  await page.keyboard.press('KeyZ');
+  // (Cleave is an Ultimate since #106: T, with a full gauge.)
+  await debug(page, "(() => { __a.ultimate.set('cleave'); __a.ultimate.fill(); })()");
+  await page.keyboard.press('KeyT');
   await page.waitForTimeout(150);
   await page.mouse.move(x0, y0);
   await page.mouse.down();

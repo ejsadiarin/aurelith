@@ -57,7 +57,7 @@ export class Game extends SettingsLayer {
       if (this.introTime >= INTRO_DURATION) {
         this.mode = 'playing';
         this.cameraYaw = 0;
-        this.fireHint('move', 'Click the meadow to walk · Space jumps · F takes flight · Shift dashes', 6000);
+        this.fireHint('move', 'Click the meadow to walk · Space jumps · ` takes flight · Shift evades', 6000);
       }
       this.renderHUD(dt, false);
       return;

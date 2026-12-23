@@ -81,6 +81,8 @@ async function play(browser: Browser, url: string, style: Playstyle): Promise<vo
     }
     const hurt = (await w.damage()) - before;
     const attack = SKILL_ROLE[id] === 'attack';
+    // The column wanders on and would carry off the next skill's dummies.
+    if (id === 'cyclone') await w.step(300);
     lines.push([went && (!attack || hurt > 0), `${style.name} · ${code.replace(/Key|Digit/, '')} ${id}: ${went ? 'goes off' : 'nothing happens'}${attack ? `, ${Math.round(hurt)} damage` : ''}`]);
   }
   await w.d(place('[[0, 6], [2, 5], [-2, 5]]'));
