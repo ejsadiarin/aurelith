@@ -204,6 +204,7 @@ async function main(): Promise<void> {
       await view([x0 - 8, gy + 14, z + 22], [x0 + 22, gy + 2, z]);
       await page.waitForTimeout(300);
       await shot('purple-before');
+      await wield(page, 'purple');
       await debug(page, `__a.cast('purple', { target: { x: ${C.x + 30}, z: ${z} } })`);
       await film('purple-row', 3.6);
       await shot('purple-after');

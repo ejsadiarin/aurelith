@@ -247,7 +247,8 @@ async function main(): Promise<void> {
     // ---- 2. Hollow Purple bores a tunnel; walk through it ---------------------------------
     await debug(page, '__a.training.reset()');
     await ready();
-    await debug(page, '__a.teleport(0, -20)');
+    // Past the tree row the stroke part planted: what the orb tears apart would lie in the way.
+    await debug(page, '__a.teleport(0, -23.5)');
     await page.waitForTimeout(1200);
     await wield(page, 'purple');
     await debug(page, `__a.cast('purple', { target: { x: 0, z: -48 } })`);
