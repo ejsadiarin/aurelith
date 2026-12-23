@@ -1,7 +1,7 @@
 /**
  * Audio check (#17), production preview, Training Grounds, real WebAudio:
  *  - the CC0 sample library loads (payload ≤ 6 MB on disk), every cue auditions
- *  - every ability has a cue with release + impact; charge arts have risers
+ *  - every ability has a cue with release + impact; charge arts have a held breath
  *  - ducking + impact silence on Hollow Purple and Honoikazuchi: the logged
  *    music/ambience bus gain dips ≥ 8 dB and recovers; the SFX gate closes
  *  - positional: a source to the camera's left is heard on the left (the
@@ -37,7 +37,7 @@ const bytes = files.reduce((sum, f) => sum + statSync(`${dir}/${f}`).size, 0);
 if (bytes <= 6 * 1024 * 1024) ok(`audio payload ${(bytes / 1024 / 1024).toFixed(2)} MB in ${files.length} CC0 Ogg files (≤ 6 MB)`);
 else fail(`audio payload ${(bytes / 1024 / 1024).toFixed(2)} MB > 6 MB`);
 
-const preview = await startPreview(4199);
+const preview = await startPreview(Number(process.env.AUDIO_PORT ?? 4199));
 const browser = await launchChromium(false);
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = captureErrors(page);

@@ -156,7 +156,10 @@ export function choir(s: SynthCtx, dest: AudioNode, when: number, dur: number, f
   const rise = Math.min(0.9, dur * 0.35);
   out.gain.setValueAtTime(0, when);
   out.gain.linearRampToValueAtTime(peak, when + rise);
-  out.gain.setTargetAtTime(0, when + rise + dur * 0.1, dur * 0.16);
+  out.gain.setValueAtTime(peak, when + rise + dur * 0.1);
+  // Down to nothing before the voices stop: no tick at the end.
+  out.gain.exponentialRampToValueAtTime(peak * 0.004, when + dur);
+  out.gain.linearRampToValueAtTime(0, when + dur + 0.08);
   out.connect(dest);
   const mouth = ctx.createBiquadFilter();
   mouth.type = 'lowpass';

@@ -91,7 +91,7 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
   },
   // Gale.
   wind_gust: { lufs: -20, takes: [gust(41, 1.9), gust(52, 2.1), gust(75, 1.8), gust(120, 2)] },
-  wind_rush: { lufs: -19, takes: [gust(51.6, 1.7, 2.1), gust(76, 1.6, 2.1), gust(121, 1.8, 2.3)] },
+  wind_rush: { lufs: -19, takes: [gust(51.6, 1.7, 2.1), gust(76, 1.28, 2.1), gust(121, 1.66, 2.3)] },
   wind_loop: { lufs: -22, takes: [{ src: ARWEN, ss: 48, t: 7, af: WIND_EQ, loop: 1.5 }] },
   wind_howl: { lufs: -24, takes: [{ src: 'commons/Howling_wind.ogg', ss: 62, t: 3.6, rate: 0.62, af: 'highpass=f=120,lowpass=f=1400', in: 1.4, out: 2.4 }] },
   air: {
