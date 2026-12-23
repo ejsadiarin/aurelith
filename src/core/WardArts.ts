@@ -192,7 +192,7 @@ export class WardArts extends GuardArts implements WardRules {
     if (this.mage.action.id === 'rime') this.mage.abortActions();
     if (melted) {
       this.wardTally.melted++;
-      this.elements.wardMeets('melt', this.playerPos, 1.4);
+      this.elements.wardMeets('melt', 'solar', this.playerPos, 1.4);
       this.audio.cue('veil_through', { at: this.playerPos });
       this.showPlayerStatus('MELTED');
     }
@@ -253,7 +253,7 @@ export class WardArts extends GuardArts implements WardRules {
     barrierStruck(this.vfx, _hit.x, _hit.y, _hit.z, seat.nx * c + seat.nz * s, -seat.nx * s + seat.nz * c, broke);
     this.wardTally.brokenCells += broke;
     this.audio.cue(broke > 0 ? 'ward_crack' : 'ward_hit', { at: _hit, gain: broke > 3 ? 1.3 : 1 });
-    if (element === 'stone' && broke > 1) this.elements.wardMeets('shatter', _hit, 1.6);
+    if (element === 'stone' && broke > 1) this.elements.wardMeets('splinter', 'stone', _hit, 1.6);
     if (b.cells.spent) this.dropBarrier(b, _hit.clone());
     return left;
   }
@@ -370,10 +370,9 @@ export class WardArts extends GuardArts implements WardRules {
     if (element === 'storm') {
       for (const b of this.barriers) {
         if (!this.inWay(b.pos, b.yaw, b.id === 'lattice' ? WARDS.lattice.width / 2 : WARDS.cloister.radius, b.id === 'lattice' ? WARDS.lattice.bend : 0, ax, az, bx, bz, radius)) continue;
-        if (b.cells.charged <= 0) this.elements.wardMeets('conduct', b.pos, 2);
+        if (b.cells.charged <= 0) this.elements.wardMeets('electrify', 'storm', b.pos, 2.4);
         b.cells.charged = WARDS.barrier.charge;
         this.vfx.hex.recolor(b.panel, CHARGED);
-        this.audio.cue('ward_shock', { at: b.pos });
       }
     }
     const v = this.veil;
@@ -382,16 +381,15 @@ export class WardArts extends GuardArts implements WardRules {
     const { x, y, z } = v.pos;
     const along = { x: Math.cos(v.yaw), z: -Math.sin(v.yaw) };
     if (meets === 'conduct') {
-      if (this.veilCharge <= 0) this.elements.wardMeets('conduct', v.pos, 2.4);
+      if (this.veilCharge <= 0) this.elements.wardMeets('electrify', 'storm', v.pos, 2.8);
       this.veilCharge = WARDS.barrier.charge;
-      this.audio.cue('ward_shock', { at: v.pos });
       return;
     }
     if (meets === 'steam') {
       this.wardTally.steam++;
       this.dropVeil(true);
       for (const u of [-0.33, 0, 0.33]) this.elements.wardCloud(x + along.x * u * WARDS.veil.width, z + along.z * u * WARDS.veil.width, 1.9);
-      this.elements.wardMeets('steam', _hit.set(x, y + 1, z), 2.8);
+      this.elements.wardMeets('steam', 'solar', _hit.set(x, y + 1, z), 2.8);
       return;
     }
     this.wardTally.iced++;
@@ -404,8 +402,7 @@ export class WardArts extends GuardArts implements WardRules {
       s.halfThick = 0.55;
     }
     this.elements.wardIce(specs, { hp, life });
-    this.elements.wardMeets('freeze', _hit.set(x, y + 1, z), 2.8);
-    this.audio.cue('veil_ice', { at: v.pos });
+    this.elements.wardMeets('freeze', 'frost', _hit.set(x, y + 1, z), 2.8);
   }
 
   /** Does a line (or a disc: a = b) of this radius touch something standing `half` to each side? */
@@ -425,6 +422,8 @@ export class WardArts extends GuardArts implements WardRules {
 
   /** The way round a standing Lattice, for whoever it holds. */
   detour(from: { x: number; y: number; z: number }, tx: number, tz: number, radius: number): { x: number; z: number } | null {
+    // The heaviest walk straight at it and break it (`holdBodies`).
+    if (radius > 1) return null;
     for (const b of this.barriers) {
       if (b.id !== 'lattice') continue;
       _from.set(from.x, b.pos.y + 0.9, from.z);
@@ -616,7 +615,7 @@ export class WardArts extends GuardArts implements WardRules {
       if (taken && !w.carry) {
         w.carry = taken;
         wheelCarries(this.vfx, p, taken);
-        this.audio.cue('wheel_turn', { at: p });
+        this.elements.wardMeets('gather', taken, p, 1.9);
       }
       this.elements.sweepGround(p.x, p.z, radius);
     }

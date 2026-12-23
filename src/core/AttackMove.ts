@@ -40,8 +40,8 @@ interface ChaseState {
 }
 
 /**
- * Click auto-attack polish (#31): the basic-attack reach ring, and attack-move
- * (walk into reach of the clicked Hollow or prop, then keep striking on
+ * Auto-attack (#31, double click since #103): the basic-attack reach ring, and attack-move
+ * (walk into reach of the locked Hollow or clicked prop, then keep striking on
  * cooldown). Owns the shared `AimPreview` used by the skill-shot layer.
  */
 export class AttackMove extends EncounterDirector {
@@ -84,7 +84,7 @@ export class AttackMove extends EncounterDirector {
   }
 
   /**
-   * A left-click on a Hollow or a breakable: show the reach ring, strike when
+   * A double click on a Hollow, a click on a breakable or V at the lock: show the reach ring, strike when
    * in reach, otherwise walk into reach first (attack-move).
    */
   protected startAttack(target: { enemy?: Enemy; breakable?: BreakableTarget }, run = false): void {
@@ -138,8 +138,14 @@ export class AttackMove extends EncounterDirector {
     const preview = this.aimPreview;
     if (!preview) return;
     const active = this.chase;
-    const showRing = Boolean(this.pilgrim && !this.pilgrim.dead) && (active !== null || this.ringTimer > 0);
-    preview.updateReach(showRing, this.playerPos.x, this.playerPos.z, this.basicReach(), this.ringInReach, dt, this.elapsed);
+    const held = this.heldReach();
+    const showRing = Boolean(this.pilgrim && !this.pilgrim.dead) && (active !== null || this.ringTimer > 0 || held !== null);
+    preview.updateReach(showRing, this.playerPos.x, this.playerPos.z, this.basicReach(), held ?? this.ringInReach, dt, this.elapsed);
+  }
+
+  /** #103: a held attack key asks for the ring: whether something is in reach, or null. */
+  protected heldReach(): boolean | null {
+    return null;
   }
 
   private steerChase(chase: ChaseState): void {

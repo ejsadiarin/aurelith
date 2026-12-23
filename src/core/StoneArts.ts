@@ -43,6 +43,8 @@ interface Rock {
   seconds: number;
   shot: Shot | null;
   edge: EdgeElement | null;
+  /** Torn out of a wall: that wall lets it by until it is clear of it. */
+  clear: boolean;
   shed: number;
   spin: THREE.Vector3;
   q: THREE.Quaternion;
@@ -244,7 +246,7 @@ export class StoneArts extends UltimateArts {
     last.special = wall;
     if (this.rocks.length >= ROCKS) this.dropRock(0);
     this.rocks.push({
-      phase: 'torn', t: 0, ...rock, from: _a.clone(), pos: _a.clone(), hand: new THREE.Vector3(), path: null, seconds: 0, shot: null, edge: null, shed: 0,
+      phase: 'torn', t: 0, ...rock, from: _a.clone(), pos: _a.clone(), hand: new THREE.Vector3(), path: null, seconds: 0, shot: null, edge: null, shed: 0, clear: !wall,
       spin: new THREE.Vector3(1.3, 0.7, 0.4), q: new THREE.Quaternion().setFromEuler(_e.set(p.x, p.z, f)),
     });
     boulderTear(this.vfx.matter, _a.x, _a.y, _a.z, wall);
@@ -262,7 +264,7 @@ export class StoneArts extends UltimateArts {
     rock.path = path;
     rock.seconds = boulderSeconds(path.length);
     rock.hand.copy(rock.pos);
-    rock.shot = this.elements.follow('boulder', rock.pos, rock.size, rock.charge);
+    if (rock.clear) rock.shot = this.elements.follow('boulder', rock.pos, rock.size, rock.charge);
     const e = pathPointAt(path, path.length, _pt);
     if (Math.hypot(e.x - this.playerPos.x, e.z - this.playerPos.z) > 0.3) this.playerFacing = Math.atan2(e.x - this.playerPos.x, e.z - this.playerPos.z);
     const speed = path.length / rock.seconds;
@@ -333,6 +335,10 @@ export class StoneArts extends UltimateArts {
       const edge = this.elements.takeUp(r.pos.x, r.pos.z, _b.x, _b.z);
       // Fire holds; water puts it out again.
       if (edge && edge !== r.edge) r.edge = edge;
+    }
+    if (!r.clear && Math.hypot(_b.x - r.hand.x, _b.z - r.hand.z) > STONE.boulder.clear) {
+      r.clear = true;
+      r.shot = this.elements.follow('boulder', _b, r.size, r.charge);
     }
     const on = this.elements.carry(r.shot, _b);
     r.pos.copy(_b);

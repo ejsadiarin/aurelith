@@ -26,10 +26,15 @@ export const STATUS_IDS: readonly StatusId[] = ['burning', 'soaked', 'chilled', 
  * - discharge: a solid blow on a charged target lets one arc go
  * - spread: wind carried fire to its neighbours
  * - melt: fire on ice or a chilled target leaves water
- * - erase: void wiped a surface; wind blew a cloud away
+ * - disperse: wind tore a cloud open and carried it off
+ * - smother: earth or a raised wall buried what lay there
+ * - erase: void swallowed a surface
+ * - electrify: lightning stays in a barrier or a veil and jumps to whoever touches it (#104)
+ * - splinter: stone broke a barrier of light
+ * - gather: a wind took up the fire, water or ice it passed over, and carries it
  */
-export type ReactionId = 'steam' | 'freeze' | 'shatter' | 'conduct' | 'discharge' | 'spread' | 'melt' | 'erase';
-export const REACTION_IDS: readonly ReactionId[] = ['steam', 'freeze', 'shatter', 'conduct', 'discharge', 'spread', 'melt', 'erase'];
+export type ReactionId = 'steam' | 'freeze' | 'shatter' | 'conduct' | 'discharge' | 'spread' | 'melt' | 'disperse' | 'smother' | 'erase' | 'electrify' | 'splinter' | 'gather';
+export const REACTION_IDS: readonly ReactionId[] = ['steam', 'freeze', 'shatter', 'conduct', 'discharge', 'spread', 'melt', 'disperse', 'smother', 'erase', 'electrify', 'splinter', 'gather'];
 
 /**
  * - burst: equals met, both are gone

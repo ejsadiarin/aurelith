@@ -1790,7 +1790,8 @@ export class Destruction {
     if (width > 0 && points.length >= 2) {
       const rawCutDepth = options.cutDepth ?? options.craterDepth ?? 0.55;
       const cutDepth = Number.isFinite(rawCutDepth) ? rawCutDepth : 0.55;
-      if (this.terrain.carveCut(points, width, cutDepth, options.spare)) {
+      // 0: the blow strikes what stands there and leaves the ground whole (Faultline).
+      if (cutDepth > 0 && this.terrain.carveCut(points, width, cutDepth, options.spare)) {
         const length = path.length >= 2 ? pathLength(path) : 0;
         // Clear grass along the whole trench (#22: it used to sample ≤ 6 points,
         // leaving tufts floating over long cuts), debris every few metres.

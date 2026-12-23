@@ -50,12 +50,62 @@ export function edgeCarried(m: Matter, edge: 'solar' | 'tide' | 'frost', x: numb
     m.splash(x, y - 0.4, z, 1.1, ux * 4, uz * 4);
   } else {
     m.coldMist(x, z, 1.1, 5);
+    // The cut freezes over: ice stands out of it, and rime on the ground under it.
+    for (let i = 0; i < 7; i++) {
+      const a = yaw + rnd(-1.3, 1.3);
+      m.crystals.spawn({ x: x + Math.sin(a) * 0.3, y: y + rnd(-0.55, 0.35), z: z + Math.cos(a) * 0.3, dx: Math.sin(a), dy: rnd(-0.1, 0.8), dz: Math.cos(a), length: rnd(0.35, 0.8), width: rnd(0.14, 0.26), delay: rnd(0, 0.06), stand: rnd(1.1, 1.8) });
+    }
+    m.ground.stamp('ice', x, z, 1.3, 0.6);
     for (let i = 0; i < 12; i++) {
       const a = yaw + rnd(-1.1, 1.1);
       const v = rnd(2, 6.5);
       m.flakes.spawn({ kind: 'stone', x, y, z, vx: Math.sin(a) * v, vy: rnd(1.5, 5), vz: Math.cos(a) * v, size: rnd(0.06, 0.18), life: rnd(0.8, 1.5), color: 0xcfeefc });
     }
   }
+}
+
+/**
+ * #105: what the steel picked up, seen going with it: from where `inPool` last
+ * holds on the way from `from`, to the blade at `to`.
+ */
+export function edgeTaken(m: Matter, edge: 'solar' | 'tide' | 'frost', from: THREE.Vector3, to: THREE.Vector3, height: number, inPool: (x: number, z: number) => boolean): void {
+  const len = Math.hypot(to.x - from.x, to.z - from.z);
+  if (len < 0.5) return;
+  const ux = (to.x - from.x) / len;
+  const uz = (to.z - from.z) / len;
+  let start = 0;
+  for (let d = 0; d <= len; d += 0.5) if (inPool(from.x + ux * d, from.z + uz * d)) start = d;
+  // It is drawn up out of the pool, not off its rim.
+  start = Math.max(0, start - 2.6);
+  const run = len - start;
+  if (run < 0.8) return;
+  const at = (d: number, out: THREE.Vector3): THREE.Vector3 => {
+    const k = Math.min(1, d / 1.4);
+    return out.set(from.x + ux * (start + d), from.y + ((to.y - from.y) * (start + d)) / len + 0.15 + (height - 0.15) * k, from.z + uz * (start + d));
+  };
+  const n = Math.min(26, Math.ceil(run / 0.3));
+  const p = _pts[0];
+  if (edge === 'tide') {
+    for (let i = 0; i < 12; i++) at((run * i) / 11, _pts[i]);
+    m.waterStream(_pts, 12, 0.3, 0.6, { run: 0.1, flat: 0.45, foam: 1.1 });
+    for (let i = 0; i < 5; i++) {
+      at((run * (i + 0.5)) / 5, p);
+      m.water.spray(p.x, p.y, p.z, 14, { speed: 2.6, spread: 0.9, dx: ux, dy: 0.4, dz: uz, radius: 0.15 });
+    }
+    m.ground.line('wet', from.x + ux * start, from.z + uz * start, to.x, to.z, 0.55, 0.9);
+    return;
+  }
+  for (let i = 0; i < n; i++) {
+    at((run * (i + 0.5)) / n, p);
+    if (edge === 'solar') {
+      m.volumes.spawn({ sheet: 'jet', x: p.x, y: p.y, z: p.z, vx: ux * 5, vy: 0.5, vz: uz * 5, drag: 3, align: 'along', ax: ux, ay: 0, az: uz, size: rnd(0.9, 1.4), grow: rnd(1.6, 2.3), aspect: 0.5, life: rnd(0.4, 0.75), fadeOut: 0.6, fps: 60, ramp: 'fire', smoke: 0x3a2c24 });
+      if (i % 3 === 0) m.fireTrail(p.x, p.y - 0.15, p.z, rnd(0.4, 0.65));
+    } else {
+      m.crystals.spawn({ x: p.x + rnd(-0.12, 0.12), y: p.y, z: p.z + rnd(-0.12, 0.12), dx: ux * 1.2 + rnd(-0.4, 0.4), dy: rnd(-0.2, 0.7), dz: uz * 1.2 + rnd(-0.4, 0.4), length: rnd(0.25, 0.6), width: rnd(0.08, 0.16), delay: (i / n) * 0.08, stand: rnd(0.25, 0.5) });
+    }
+  }
+  if (edge === 'solar') m.ground.line('heat', from.x + ux * start, from.z + uz * start, to.x, to.z, 0.35, 0.8);
+  else m.ground.line('ice', from.x + ux * start, from.z + uz * start, to.x, to.z, 0.5, 0.8);
 }
 
 /* ---- Flashcut -------------------------------------------------------------- */

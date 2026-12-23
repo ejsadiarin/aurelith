@@ -127,8 +127,17 @@ interface FlashFx {
   vy: number;
 }
 
+/** The rules' side of a bolt in the air: where it is, and what stopped it (#105). */
+export interface BoltFlight {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly stopped: string | null;
+}
+
 interface BoltFx {
   active: boolean;
+  shot: BoltFlight | null;
   t: number;
   flight: number;
   fromX: number;
@@ -663,7 +672,8 @@ export class SpellVfx {
 
   // ------------------------------------------------------------------ spells
 
-  bolt(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR, scale = 1): void {
+  /** `shot`: the bolt keeps pace with it, and bursts where it is met. */
+  bolt(from: THREE.Vector3, to: THREE.Vector3, color = SOLAR, scale = 1, shot: BoltFlight | null = null): void {
     if (this.disposed) return;
     const b = this.acquireBolt();
     if (!b) {
@@ -672,6 +682,7 @@ export class SpellVfx {
     }
 
     b.active = true;
+    b.shot = shot;
     b.t = 0;
     b.fromX = from.x;
     b.fromY = from.y;
@@ -3996,6 +4007,7 @@ export class SpellVfx {
 
     return {
       active: false,
+      shot: null,
       t: 0,
       flight: 0.25,
       fromX: 0,
@@ -4059,6 +4071,13 @@ export class SpellVfx {
     for (const b of this.bolts) {
       if (!b.active) continue;
       b.t += dt;
+      const met = !b.arrived && b.shot?.stopped ? b.shot : null;
+      if (met) {
+        b.toX = met.x;
+        b.toY = met.y;
+        b.toZ = met.z;
+        b.t = Math.max(b.t, b.flight);
+      }
 
       let targetX = b.toX;
       let targetY = b.toY;
@@ -4066,7 +4085,7 @@ export class SpellVfx {
 
       const rawU = Math.min(1, b.t / b.flight);
       if (!b.arrived) {
-        const u = 1 - (1 - rawU) * (1 - rawU);
+        const u = b.shot ? rawU : 1 - (1 - rawU) * (1 - rawU);
         const iu = 1 - u;
         targetX = iu * iu * b.fromX + 2 * iu * u * b.ctrlX + u * u * b.toX;
         targetY = iu * iu * b.fromY + 2 * iu * u * b.ctrlY + u * u * b.toY;

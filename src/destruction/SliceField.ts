@@ -620,9 +620,9 @@ export class SliceField {
     const { interior, life } = this.sources[index];
     this.promoteSource(index);
     const first = this.pieces.length;
-    const made = this.shatterSoup(world, interior, 1, impact, force, grain, push, life !== undefined && !push);
+    const made = this.shatterSoup(world, interior, 1, impact, force, grain, push, life !== undefined && !push, push !== null);
     // Raised cover (#77) crumbles away instead of piling up; staggered, so it thins out.
-    if (life !== undefined) for (let i = first; i < this.pieces.length; i++) this.pieces[i].expire = this.clock + life * (0.7 + 0.3 * ((i * 0.618) % 1));
+    if (life !== undefined) for (let i = first; i < this.pieces.length; i++) this.pieces[i].expire = this.clock + life * (push ? 0.45 : 1) * (0.7 + 0.3 * ((i * 0.618) % 1));
     return made;
   }
 
@@ -700,13 +700,15 @@ export class SliceField {
     grain: { x: number; y: number; z: number } | undefined,
     inherit: Rapier.Vector | null,
     few = false,
+    /** Smashed to pieces rather than broken. */
+    fine = false,
   ): number {
     const t0 = performance.now();
     const volume = Math.abs(soupVolume(world));
     // Props break into 8–18 chunks; a building's members into 3–7 (a hut has ~25).
     const count = few
       ? Math.round(THREE.MathUtils.clamp(2 + Math.cbrt(volume) * 4, 3, 7))
-      : Math.round(THREE.MathUtils.clamp(5 + Math.cbrt(volume) * 4, volume < 0.4 ? 4 : 8, 18));
+      : Math.round(THREE.MathUtils.clamp((5 + Math.cbrt(volume) * 4) * (fine ? 1.7 : 1), volume < 0.4 ? 4 : 8, fine ? 22 : 18));
     const random = seededRandom((Math.round(impact.x * 97) ^ Math.round(impact.z * 131) ^ (this.stats.slices + 1) * 7919) >>> 0);
     const seeds = fractureSeeds(world, count, impact, random);
     const chunks = fractureSoup(world, seeds, { grain, grainSquash: grain ? 0.25 : 1, painter: this.painterFor(interior) });
@@ -723,14 +725,18 @@ export class SliceField {
       ox /= ol;
       oy = oy / ol + 0.35;
       oz /= ol;
-      const speed = (force * (0.6 + random() * 0.6)) / (1 + Math.cbrt(piece.volume)) / Math.max(1, ol * 0.5);
+      const speed = (force * (fine ? 0.3 : 1) * (0.6 + random() * 0.6)) / (1 + Math.cbrt(piece.volume)) / Math.max(1, ol * 0.5);
       piece.body.setLinvel(
         { x: (inherit?.x ?? 0) + ox * speed, y: (inherit?.y ?? 0) + oy * speed, z: (inherit?.z ?? 0) + oz * speed },
         true,
       );
       piece.body.setAngvel({ x: (random() - 0.5) * 4, y: (random() - 0.5) * 4, z: (random() - 0.5) * 4 }, true);
       piece.slick = 0;
-      for (const collider of piece.colliders) collider.setFriction(FRICTION[interior]);
+      for (const collider of piece.colliders) {
+        collider.setFriction(FRICTION[interior]);
+        // Sent flying: they don't jam against each other or what is left standing.
+        if (fine) collider.setCollisionGroups(groups(LAYER.DEBRIS, LAYER.TERRAIN | LAYER.STATIC));
+      }
     }
     this.stats.shatters++;
     this.stats.lastShatterMs = performance.now() - t0;
@@ -742,7 +748,7 @@ export class SliceField {
 
   private painterFor(interior: Interior): CapPainter {
     return (out, surface, center) => {
-      const kind = interior === 'hollow' || interior === 'ice' ? interior : interiorOf(surface[0], surface[1], surface[2], interior);
+      const kind = interior === 'hollow' || interior === 'ice' || interior === 'earth' ? interior : interiorOf(surface[0], surface[1], surface[2], interior);
       const c = center ? HEART[kind] : SAP[kind];
       out[0] = c.r;
       out[1] = c.g;

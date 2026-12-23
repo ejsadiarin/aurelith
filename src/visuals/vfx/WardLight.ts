@@ -199,12 +199,12 @@ const WHEEL_FRAG = /* glsl */ `
     float along = vUv.x + uTime * vBand.x;
     float n = texture2D(uNoise, vec2(along * 1.0, vUv.y * 0.55 + vBand.y)).b;
     float fine = texture2D(uNoise, vec2(along * 2.0, vUv.y * 1.6 + vBand.y * 3.0)).a;
-    float gust = 0.5 + 0.5 * sin(along * 12.566 + vBand.y * 9.0);
+    float gust = 0.5 + 0.5 * sin(along * 12.566 + vBand.y * 9.0 + n * 2.6 + vUv.y * 2.4);
     float across = 1.0 - abs(vUv.y - 0.5) * 2.0;
-    float streak = smoothstep(0.42, 0.72, n * 0.6 + fine * 0.4 + gust * 0.16) * smoothstep(0.0, 0.45, across);
-    float edge = smoothstep(0.06, 0.0, abs(vUv.y - 0.5 - 0.3 * sin(along * 6.283 + vBand.y * 5.0))) * smoothstep(0.25, 0.85, gust);
+    float streak = smoothstep(0.36, 0.7, n * 0.55 + fine * 0.3 + gust * 0.3 - 0.06) * smoothstep(0.0, 0.5, across);
+    float edge = smoothstep(0.06, 0.0, abs(vUv.y - 0.5 - 0.3 * sin(along * 6.283 + vBand.y * 5.0))) * smoothstep(0.62, 0.95, gust);
     vec3 tint = mix(uTint, uCarry, uCarried * (0.55 + 0.45 * n));
-    float light = (streak * 0.85 + edge * 1.5) * uUp * (1.0 + uHit) * vBand.z;
+    float light = (streak * 1.0 + edge * 1.6) * uUp * (1.0 + uHit) * vBand.z;
     if (light < 0.004) discard;
     gl_FragColor = vec4(mix(tint, vec3(1.0), edge * 0.3) * light, clamp((streak * 0.16 + edge * 0.35) * uUp, 0.0, 0.6));
   }
@@ -212,10 +212,10 @@ const WHEEL_FRAG = /* glsl */ `
 
 /** Radius at foot and top, height above the feet, thickness, tilt, turns a second, brightness. */
 const BANDS: ReadonlyArray<readonly [number, number, number, number, number, number, number]> = [
-  [1.55, 1.8, 0.12, 0.42, 0.05, 1.5, 1],
-  [1.95, 2.25, 0.75, 0.5, 0.16, 1.1, 1],
-  [1.85, 1.95, 1.35, 0.4, -0.18, 1.35, 0.85],
-  [1.35, 1.1, 1.95, 0.34, 0.1, 1.8, 0.7],
+  [1.35, 1.85, 0.06, 0.85, 0.06, 0.95, 1],
+  [1.8, 2.25, 0.5, 0.95, 0.17, 0.7, 0.9],
+  [2.0, 1.9, 1.0, 0.8, -0.2, 0.85, 0.8],
+  [1.6, 1.15, 1.6, 0.7, 0.12, 1.15, 0.6],
 ];
 
 function wheelGeometry(): THREE.BufferGeometry {
