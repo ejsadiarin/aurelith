@@ -128,8 +128,8 @@ async function main(): Promise<void> {
       await cursor(`${P.x}, ${P.z - 10}`);
       // #57/#85: a fresh bar per weapon: Q E R F Z X C cast the skills, 1 2 3 the buffs.
       const bars: Array<[string, Array<[string, string]>]> = [
-        ['staff', [['KeyQ', 'starfall'], ['KeyE', 'zoltraak'], ['KeyR', 'purple'], ['KeyF', 'rasengan'], ['KeyZ', 'beam'], ['KeyX', 'thunder'], ['KeyC', 'nova'], ['Digit1', 'ward'], ['Digit2', 'mend']]],
-        ['katana', [['KeyQ', 'flashcut'], ['KeyE', 'stillwater'], ['KeyR', 'petal'], ['KeyF', 'reed'], ['KeyZ', 'moonfang'], ['KeyX', 'cleave'], ['KeyC', 'hundredfold'], ['Digit1', 'breath'], ['Digit2', 'corona']]],
+        ['staff', [['KeyQ', 'starfall'], ['KeyE', 'zoltraak'], ['KeyR', 'purple'], ['KeyF', 'rasengan'], ['KeyZ', 'mirror'], ['KeyX', 'thunder'], ['KeyC', 'nova'], ['Digit1', 'ward'], ['Digit2', 'mend']]],
+        ['katana', [['KeyQ', 'flashcut'], ['KeyE', 'stillwater'], ['KeyR', 'petal'], ['KeyF', 'reed'], ['KeyZ', 'parry'], ['KeyX', 'cleave'], ['KeyC', 'hundredfold'], ['Digit1', 'breath'], ['Digit2', 'corona']]],
       ];
       const misses: string[] = [];
       for (const [family, expected] of bars) {
@@ -148,13 +148,15 @@ async function main(): Promise<void> {
             const last = (await debug<{ lastCast: { id: string; time: number } | null }>(page, '__a.aim.state()')).lastCast;
             if (last?.id !== art || last.time === before) misses.push(`${code} cast ${last?.id}, not ${art}`);
             if (art === 'breath') await holdKey(code, 4);
+            // #97: a parry is committed to (window and, missed, 0.4 s open).
+            if (art === 'parry') await step(40);
           }
           // #83: a blade skill has the hero until it is done.
           await step(40);
           for (let i = 0; i < 30 && (await debug<{ running: unknown }>(page, '__a.blades.state()')).running; i++) await step(4);
         }
       }
-      if (misses.length === 0) ok('default bars (#57, #85): the staff casts Starfall, Zoltraak, Purple, Rasengan, Solar Lance, Thunder, Nova, Ward, Mend; the katana Flashcut, Stillwater, Falling Petal, Reed Storm (#83), Moonfang, Cleave (armed), Hundredfold, Tidal Breathing, Black Corona');
+      if (misses.length === 0) ok('default bars (#57, #85): the staff casts Starfall, Zoltraak, Purple, Rasengan, Rune Mirror, Thunder, Nova, Ward, Mend; the katana Flashcut, Stillwater, Falling Petal, Reed Storm (#83), Parry (#97), Cleave (armed), Hundredfold, Tidal Breathing, Black Corona');
       else fail(`default keys: ${misses.join('; ')}`);
       // Moonfang back off its default key, so the click below has to move it.
       await debug(page, '__a.loadout.reset()');

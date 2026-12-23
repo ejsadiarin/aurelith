@@ -25,7 +25,7 @@ const SHOTS = process.env.VRM_SHOTS !== '0';
 const ONLY = process.env.VRM_ONLY?.split(',') ?? null;
 const want = (name: string): boolean => !ONLY || ONLY.includes(name);
 
-const ARTS = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally'];
+const ARTS = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'parry', 'mirror', 'tower'];
 const HEROES = ['seraphine', 'elian'] as const;
 const CLASSES = ['mage', 'warrior', 'ranger'] as const;
 

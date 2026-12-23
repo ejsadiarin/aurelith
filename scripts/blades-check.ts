@@ -36,6 +36,8 @@ const ONLY = process.env.BLADES_ONLY?.split(',');
 const want = (name: string): boolean => !ONLY || ONLY.includes(name);
 const KATANA = ['flashcut', 'stillwater', 'petal', 'reed'];
 const LONGSWORD = ['shieldrush', 'oath', 'sunder', 'rally'];
+/** #97: the guard skills and who may slot them (lock only). */
+const GUARD_HANDS: Record<string, string[]> = { parry: ['katana', 'longsword', 'twinblades', 'greataxe', 'spear'], mirror: ['staff', 'wand', 'runehands'], tower: ['longsword'] };
 let failed = false;
 const check = (pass: boolean, m: string, detail = ''): void => {
   if (!pass) failed = true;
@@ -463,15 +465,15 @@ async function main(): Promise<void> {
         const wrong: string[] = [];
         for (const weapon of ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'staff', 'wand', 'runehands', 'bow']) {
           await run(`__a.builds.wield('${weapon}')`);
-          for (const art of [...KATANA, ...LONGSWORD]) {
-            const mine = (weapon === 'katana' && KATANA.includes(art)) || (weapon === 'longsword' && LONGSWORD.includes(art));
+          for (const art of [...KATANA, ...LONGSWORD, ...Object.keys(GUARD_HANDS)]) {
+            const mine = (weapon === 'katana' && KATANA.includes(art)) || (weapon === 'longsword' && LONGSWORD.includes(art)) || (GUARD_HANDS[art]?.includes(weapon) ?? false);
             const slotted = await run<boolean>(`__a.loadout.set(${art === 'rally' ? 7 : 0}, '${art}')`);
             const casts = mine ? true : await run<boolean>(`__a.cast('${art}')`);
             if (slotted !== mine || casts !== mine) wrong.push(`${weapon} ${art}`);
           }
           await run('__a.loadout.reset()');
         }
-        check(wrong.length === 0, `${sandbox ? 'sandbox' : 'Training Grounds'}: only its own weapon slots and casts a blade skill`, wrong.join(', '));
+        check(wrong.length === 0, `${sandbox ? 'sandbox' : 'Training Grounds'}: only its own weapon slots and casts a blade or guard skill`, wrong.join(', '));
       }
       await run(`(__a.resume(), __a.start({ training: true, weapon: 'katana' }))`);
       await waitForPlaying(page, { timeout: 120_000 });

@@ -37,6 +37,10 @@ const SPELLS = [
   'oath',
   'sunder',
   'rally',
+  // #97 guards.
+  'parry',
+  'mirror',
+  'tower',
 ] as const;
 
 async function main(): Promise<void> {
