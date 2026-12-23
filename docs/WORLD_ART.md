@@ -35,6 +35,10 @@ Scenery comes before destruction. In the open world:
 - **Trees and boulders fall and grow back** after 90 s (`SliceField.heal`), never under somebody; bushes after 45 s; barrels, crates, carts, stalls, fences too.
 - **Houses, ruins, shrines and cliffs stand** (`Destruction.stands`): chips, dust, leaves off the roof. So houses wear their full Blender models
   (`assets-src/blender/world/houses.py` → `village.glb`, `Destruction.clothe`).
+- A blow leaves soot and embers on the wall it hits, gone after 14 s; lantern heads, banners and washing swing in the wind and from blows (`anime/made.ts`).
+- Emberwick's carts, stalls, crates, barrels, fences and posts wear Blender models too (`street.py`) but break into their old closed parts (`Prop.core`).
+  Paths to every door, gardens, washing lines and benches: `village/yards.ts`.
+- The great golden tree is the flora kit's `elder-a` (`export_flora.py`), with its rope and lanterns from `Places.elder`.
 - Blows bend trees and grass (`anime/gust.ts`).
 - The Training Grounds (and a later arena) keep real, lasting destruction. `?debug=1&lasting=1` gives it to the open world for the engine's checks. Check: `npm run heal:check`.
 
