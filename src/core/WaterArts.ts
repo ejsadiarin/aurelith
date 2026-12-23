@@ -94,6 +94,12 @@ export class WaterArts extends StoneArts {
     if (this.lastWater?.id === id) this.lastWater.hits++;
   }
 
+  /** Hurt without a blow (rain, drowning): no flash, no number. */
+  private seep(enemy: Enemy, power: number): void {
+    const dealt = this.enemies.burn(enemy, (this.pilgrim?.stats.spellPower ?? 0) * power);
+    if (dealt > 0) this.events.emit('statusDamage', { target: enemy, amount: dealt, status: 'soaked' });
+  }
+
   private readonly ground = (x: number, z: number): number => this.world.heightAt(x, z);
 
   // ---- Riptide -----------------------------------------------------------------------
@@ -342,7 +348,7 @@ export class WaterArts extends StoneArts {
         p.drown += dt;
         if (p.drown >= k.every) {
           p.drown -= k.every;
-          this.waterHit(enemy, k.drown, 'light', 'waterprison');
+          this.seep(enemy, k.drown);
           if (!enemy.alive) return false;
         }
         enemy.knockVX = enemy.knockVZ = enemy.knockTimer = 0;
@@ -452,7 +458,7 @@ export class WaterArts extends StoneArts {
         continue;
       }
       // Heavier as it sets in, thin at the end.
-      r.drops += dt * 1150 * Math.min(1, t / 0.4, (k.seconds - t) / 0.7);
+      r.drops += dt * 1500 * Math.min(1, t / 0.4, (k.seconds - t) / 0.7);
       const n = Math.floor(r.drops);
       r.drops -= n;
       m.water.rain(r.x, r.z, k.radius, k.top, n);
@@ -470,7 +476,8 @@ export class WaterArts extends StoneArts {
       this.elements.mark('rainfall', at, k.radius * 0.96);
       for (const enemy of this.enemies.enemiesInRadius(at, k.radius)) {
         this.elements.soak(enemy);
-        this.waterHit(enemy, k.damage, 'light', 'rainfall');
+        this.seep(enemy, k.damage);
+        if (this.lastWater?.id === 'rainfall') this.lastWater.hits++;
       }
       if (Math.hypot(this.playerPos.x - r.x, this.playerPos.z - r.z) < k.radius) this.elements.soakHero();
     }
