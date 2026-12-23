@@ -320,7 +320,7 @@ REELS.families = [
   { id: 'skybolt-body', caption: 'Skybolt · the throw and the catch, up close', setup: `${calm}; ${spear}`, beats: [[0.4, famCast('skybolt', 12)]], seconds: 2.8, cam: [[3.7, 1.7, 28.4], [0, 1.1, 29.8]] },
   { id: 'skybolt-wet', caption: 'Skybolt into water · it reaches everyone standing in it', setup: `${calm}; ${spear}; ${strikers([0, 20], [3.2, 19.2], [-3, 19.4])}; __a.elements.paint('tide', 0, 19.6, 5)`, beats: [[0.5, famCast('skybolt', 20)]], seconds: 3.2, cam: [[8.4, 3.8, 30], [0, 1.2, 21.4]] },
   { id: 'heron', caption: 'Heron Vault · over them, and back with the point', setup: `${calm}; ${spear}; ${strikers([0, 25.6])}`, beats: [[0.5, famCast('heron', 25.6)]], seconds: 2.9, cam: [[7, 2.2, 26.8], [0, 1.6, 25.6]] },
-  { id: 'heron-wall', caption: 'Heron Vault · a wall is no higher than you are', setup: `${calm}; ${spear}; ${strikers([0, 24.4])}; ${wallAt(26.6)}`, beats: [[0.6, famCast('heron', 24.4)]], seconds: 3, cam: [[8.4, 3.2, 28], [0, 1.7, 25]] },
+  { id: 'heron-wall', caption: 'Heron Vault · a wall is no higher than you are', setup: `${calm}; ${spear}; ${strikers([0, 24.4])}; ${wallAt(26.6)}`, beats: [[0.6, famCast('heron', 24.4)]], seconds: 3, cam: [[10.5, 7.2, 27.5], [0, 1.6, 23.5]] },
   { id: 'windshear', caption: 'Windshear · thrown open, two crossed edges fly on', setup: `${calm}; ${twins}; ${strikers([0, 23], [0.6, 18.4])}`, beats: [[0.5, famCast('windshear', 14)]], seconds: 2.6, cam: [[6, 2.3, 31], [0, 1.1, 26]] },
   { id: 'windshear-fire', caption: 'Windshear through fire · it is fanned, and the blades burn on', setup: `${calm}; ${twins}; ${strikers([0, 18.6])}; __a.elements.paint('solar', 0, 24.4, 1.9)`, beats: [[0.8, famCast('windshear', 14)]], seconds: 3.2, cam: [[8.4, 3.2, 28.6], [0, 1, 22]] },
   { id: 'emberbrand', caption: 'Emberbrand · fire struck down the steel, 8 s', setup: `${calm}; ${twins}; ${strikers([0, 27.2])}`, beats: [[0.5, famCast('emberbrand', 26)], [1.5, "__a.cast('bolt')"], [1.9, "__a.cast('bolt')"], [2.4, "__a.cast('bolt')"]], seconds: 3.6, cam: [[3.6, 1.9, 26.4], [0, 1.1, 29.2]] },
@@ -453,6 +453,8 @@ try {
         __a.training.clear(); __a.training.reset(); __a.elements.clear();
         globalThis.__cursor = null;
         for (const e of __a.hollow.list()) __a.hollow.hit(e.id, 1e9, 1.2);
+        // Off whatever the last scene left them standing on; who is still up there is flying.
+        await __a.step(40, { render: false });
         if (__a.state().player.pos.y - __a.terrain.heightAt(0, 30) > 3) { ${key('Backquote', true)}; ${key('Backquote', false)}; await __a.step(150, { render: false }); }
         __a.teleport(0, 30); __a.arts.face(Math.PI); __a.clearCamera();
         if (__a.state().tidal > 0) __a.cast('breath');

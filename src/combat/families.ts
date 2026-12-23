@@ -55,6 +55,8 @@ export const FAMILIES = {
     plant: 0.26,
     air: 0.62,
     height: 3.1,
+    /** Over a wall it goes as high as it must, up to this (m). */
+    most: 7.5,
     range: 11,
     pick: 2.8,
     /** Comes down this far past the target: a spear's length, so the thrust back is the tip's. */

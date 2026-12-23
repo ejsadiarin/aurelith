@@ -572,6 +572,22 @@ export class SpearArts extends BladeArts {
     this.fireHint('heron', 'Heron Vault. You land a spear’s length behind them, where the point does most. Walls are no higher than you are.', 4600);
   }
 
+  /** How high the leap has to go to pass over what is raised on the way (at mid-leap; more for a wall near either end). */
+  private vaultClears(from: number): number {
+    const p = this.playerPos;
+    let need = 0;
+    for (let i = 1; i < 16; i++) {
+      const u = i / 16;
+      const x = p.x + (this.spot.x - p.x) * u;
+      const z = p.z + (this.spot.z - p.z) * u;
+      const wall = this.elements.cover.near(x, z, 0.6);
+      if (!wall) continue;
+      const s = wall.segments[wall.segment];
+      need = Math.max(need, (s.y + s.height * s.rise + 0.35 - from) / (4 * u * (1 - u)));
+    }
+    return Math.min(FAMILIES.heron.most, need);
+  }
+
   private updateVault(b: Running): void {
     const h = FAMILIES.heron;
     const p = this.playerPos;
@@ -586,7 +602,7 @@ export class SpearArts extends BladeArts {
       this.airY = p.y;
       this.jumpFromY = -Infinity;
       const tall = this.vaultOver ? Math.max(0, this.vaultOver.model.height - 2) : 0;
-      this.leap = { t: 0, dur: h.air, height: h.height + Math.min(4, tall), from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, this.vaultFrom + 0.6) };
+      this.leap = { t: 0, dur: h.air, height: Math.max(h.height + Math.min(4, tall), this.vaultClears(p.y)), from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, this.vaultFrom + 0.6) };
       heronLeap(this.vfx.matter, p.x, p.y, p.z, b.yaw);
       this.audio.cue('heron_leap', { at: p });
       this.phase('move');
