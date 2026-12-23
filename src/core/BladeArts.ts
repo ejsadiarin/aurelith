@@ -4,11 +4,12 @@ import type { ActionId } from '../combat/abilityAnims';
 import { enemiesInCone } from '../combat/HitResolver';
 import { LAYER } from '../physics/Physics';
 import type { Shot } from '../combat/elements/clash';
+import type { EdgeElement } from '../combat/elements/table';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import { slotActionFor } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import {
-  boltCut, flashLine, flashOpen, flashTell, oathPlant, oathStrike, oathTake, petalLand, petalLeap, petalMark, petalTrail, rallyGain, rallyGleam, rallyRise, reedCut, reedLast,
+  boltCut, edgeCarried, flashLine, flashOpen, flashTell, oathPlant, oathStrike, oathTake, petalLand, petalLeap, petalMark, petalTrail, rallyGain, rallyGleam, rallyRise, reedCut, reedLast,
   rushSlam, rushWake, shieldBlock, stillwaterCalm, stillwaterCut, sunderBreak, sunderHeave,
 } from '../visuals/vfx/arts/bladeArts';
 import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
@@ -53,6 +54,7 @@ export interface BladeRecord {
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _dir = new THREE.Vector3();
+const _steel = new THREE.Vector3();
 const _land = { x: 0, z: 0 };
 
 const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>(['flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally']);
@@ -68,6 +70,8 @@ export class BladeArts extends UltimateArts {
   private readonly from = new THREE.Vector3();
   private readonly spot = new THREE.Vector3();
   private carried: Enemy | null = null;
+  /** What the running skill's steel came through (#100). */
+  private edge: EdgeElement | null = null;
   private beat = 0;
   private stalled = 0;
   private emit = 0;
@@ -158,6 +162,7 @@ export class BladeArts extends UltimateArts {
     this.stalled = 0;
     this.emit = 0;
     this.from.copy(p);
+    this.takeUp(p);
     if (id === 'rally') {
       this.performAbility('rally', () => this.rallyUp());
       return;
@@ -198,8 +203,24 @@ export class BladeArts extends UltimateArts {
   private cutDown(enemy: Enemy, power: number, weight: HitWeight, id: BladeSkillId): void {
     if (!enemy.alive || !this.pilgrim) return;
     const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power);
+    this.elements.edge = this.edge;
     this.applyHit(enemy, rolled.damage, rolled.crit, id, weight);
+    this.elements.edge = null;
+    if (this.edge && weight !== 'light') edgeCarried(this.vfx.matter, this.edge, enemy.pos.x, enemy.pos.y + enemy.model.height * 0.5, enemy.pos.z, this.playerFacing);
     if (this.lastBlade) this.lastBlade.hits++;
+  }
+
+  /** #100: fire, water or ice on the ground between here and `from` goes with the blade. */
+  private takeUp(from: THREE.Vector3): void {
+    this.edge = this.elements.takeUp(from.x, from.z, this.playerPos.x, this.playerPos.z);
+  }
+
+  /** The blow meets walls, ice and shots `ahead` metres in front. */
+  private strikeCover(id: BladeSkillId, yaw: number, ahead: number, radius: number): void {
+    const p = this.playerPos;
+    this.elements.edge = this.edge;
+    this.elements.steel(id, _steel.set(p.x + Math.sin(yaw) * ahead, p.y, p.z + Math.cos(yaw) * ahead), radius);
+    this.elements.edge = null;
   }
 
   private blow(power: number): void {
@@ -293,12 +314,14 @@ export class BladeArts extends UltimateArts {
       this.phase('move');
     } else if (b.phase === 'move' && !this.dash) {
       if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
+      this.takeUp(this.from);
       for (let u = 0.25; u <= 1; u += 0.25) this.clip(_a.lerpVectors(this.from, p, u).setY(p.y + 0.9), 1, 0.5);
       _b.copy(p).addScaledVector(_dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)), 0.8);
       for (const enemy of this.enemies.enemiesAlongLine(this.from, _b, halfWidth)) this.struck.add(enemy.id);
       this.phase('hold');
     } else if (b.phase === 'hold' && b.t >= opens) {
       this.blow(damage);
+      this.strikeCover('flashcut', b.yaw, 1, 1.6);
       let i = 0;
       for (const enemy of this.enemies.all) {
         if (!enemy.alive || !this.struck.has(enemy.id)) continue;
@@ -355,6 +378,7 @@ export class BladeArts extends UltimateArts {
         this.cutDown(attacker, power, 'heavy', 'stillwater');
       }
       this.clip(_a.lerp(_b, 0.25), 1.4, 0.6);
+      this.strikeCover('stillwater', yaw, 2.6, 2.4);
       this.shake(0.24, 0.3);
       this.combatKick(3);
       this.showPlayerStatus(perfect ? 'STILLWATER · PERFECT' : 'STILLWATER');
@@ -417,6 +441,8 @@ export class BladeArts extends UltimateArts {
       if (this.airborne) return;
       this.dash = null;
       if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
+      // In the air it touched nothing: only where it left and where it lands.
+      this.edge ??= this.elements.takeUp(p.x, p.z, p.x, p.z);
       this.blow(damage);
       const yaw = b.yaw;
       petalLand(this.vfx.matter, p.x, p.y, p.z, yaw);
@@ -424,6 +450,7 @@ export class BladeArts extends UltimateArts {
       _a.set(p.x + Math.sin(yaw) * 1.5, p.y, p.z + Math.cos(yaw) * 1.5);
       for (const enemy of this.enemies.all) if (enemy.alive && enemy.airHeight < 2.5 && distanceXZ(enemy.pos, _a) <= radius + enemy.radius) this.cutDown(enemy, damage, 'heavy', 'petal');
       this.clip(_a, 1.7, 0.8);
+      this.strikeCover('petal', yaw, 1.5, 2.2);
       this.shake(0.22, 0.3);
       this.combatKick(2.6);
       this.endBlade();
@@ -452,6 +479,7 @@ export class BladeArts extends UltimateArts {
         if (enemy.alive) this.enemies.react(enemy, _dir, reed.push, 0, 0.3);
       }
       this.clip(_a.copy(p).addScaledVector(_dir, 2.2), 1.8, 0.6);
+      this.strikeCover('reed', b.yaw, 2.2, 1.8);
       this.shake(0.2, 0.28);
       this.combatKick(2.4);
       this.endBlade();
@@ -466,6 +494,8 @@ export class BladeArts extends UltimateArts {
       if (n % 2 === 0) this.mage.perform(n % 4 === 0 ? 'reed_a' : 'reed_b');
       reedCut(this.vfx.matter, p.x, p.y, p.z, b.yaw, reedRoll(n), reed.range, n);
       this.audio.cue('reed_cut', { at: p });
+      // Arrows don't get through the flurry.
+      this.strikeCover('reed', b.yaw, 1.7, 1.5);
       if (this.lastBlade && this.lastBlade.blowAt < 0) this.blow(reed.damage);
       for (const enemy of enemiesInCone(this.enemies.all, p, b.yaw, reed.range, reed.halfAngle)) this.cutDown(enemy, reed.damage, 'light', 'reed');
       if (n % 3 === 0) this.clip(_a.set(p.x + Math.sin(b.yaw) * 2.2, p.y + 0.6, p.z + Math.cos(b.yaw) * 2.2), 1.4, 0.2);
@@ -526,6 +556,7 @@ export class BladeArts extends UltimateArts {
         const along = dx * ux + dz * uz;
         if (along < -0.2 || along > enemy.radius + 1.15 || Math.abs(dx * uz - dz * ux) > halfWidth * 0.8 + enemy.radius) continue;
         this.struck.add(enemy.id);
+        this.takeUp(this.from);
         this.blow(damage);
         if (shield) this.enemies.guardBreak(enemy);
         this.cutDown(enemy, damage, 'medium', 'shieldrush');
@@ -613,6 +644,7 @@ export class BladeArts extends UltimateArts {
           if (blows > 0 && enemy.alive) this.enemies.react(enemy, _dir.set(Math.sin(yaw), 0, Math.cos(yaw)), 1 + filled * 2, 0, 0.4 + filled * 0.8);
         }
         this.clip(_a.set(p.x + Math.sin(yaw) * 2.4, p.y + 0.6, p.z + Math.cos(yaw) * 2.4), 1.8, power * 0.5);
+        this.strikeCover('oath', yaw, 2.4, 2.4);
         this.shake(0.18 + filled * 0.3, 0.4);
         this.combatKick(2 + filled * 3);
         if (blows > 0) this.showPlayerStatus('OATH ANSWERED');
@@ -668,6 +700,10 @@ export class BladeArts extends UltimateArts {
       const z = s.z + uz * d1;
       sunderBreak(this.vfx.matter, x, this.world.heightAt(x, z), z, s.yaw, u, s.done === 0);
       if (s.done === 0) this.openGround(s.x, s.z, ux, uz);
+      // Water in its way is thrown up; fire is buried.
+      _a.set(x, this.world.heightAt(x, z), z);
+      if (this.elements.takeUp(x, z, x, z) === 'tide') this.vfx.matter.splash(x, _a.y + 0.2, z, 1.3, ux * 3, uz * 3);
+      this.elements.mark('sunder', _a, halfWidth + 0.8);
       _a.set(s.x + ux * d0, 0, s.z + uz * d0);
       _b.set(x, 0, z);
       for (const enemy of this.enemies.enemiesAlongLine(_a, _b, halfWidth)) {

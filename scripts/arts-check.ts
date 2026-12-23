@@ -434,7 +434,7 @@ async function main(): Promise<void> {
       const rows: Array<{ id: string; dpf: number }> = [];
       // Every art scales with spell power, which differs by weapon: compare them as the same hand would cast them.
       let reference = 0;
-      for (const id of Object.keys(costs)) {
+      const weigh = async (id: string): Promise<number> => {
         const P = await enter('mage');
         const blade = BLADE_ARTS[id];
         const dummy = { x: P.x, z: P.z - (blade?.at ?? 9) };
@@ -457,13 +457,23 @@ async function main(): Promise<void> {
         const mult = await debug<number>(page, '__a.arts.critMultiplier()');
         // (The log keeps the last 30 hits: remove the crit excess from the total.)
         const expected = stats.total - stats.log.reduce((sum, l) => sum + (l.crit ? l.amount * (1 - 1 / mult) : 0), 0);
-        rows.push({ id, dpf: (expected * (reference / power)) / costs[id] });
-      }
+        return (expected * (reference / power)) / costs[id];
+      };
+      for (const id of Object.keys(costs)) rows.push({ id, dpf: await weigh(id) });
       // Self-centred arts that cannot reach a dummy 9 m away (Frost Nova) do not count.
-      const old = rows.filter((r) => !NEW_ARTS.includes(r.id as (typeof NEW_ARTS)[number]) && !BLADE_ARTS[r.id] && r.dpf > 0).map((r) => r.dpf).sort((a, b) => a - b);
-      const median = old.length % 2 ? old[(old.length - 1) / 2] : (old[old.length / 2 - 1] + old[old.length / 2]) / 2;
+      const middle = (): number => {
+        const old = rows.filter((r) => !NEW_ARTS.includes(r.id as (typeof NEW_ARTS)[number]) && !BLADE_ARTS[r.id] && r.dpf > 0).map((r) => r.dpf).sort((a, b) => a - b);
+        return old.length % 2 ? old[(old.length - 1) / 2] : (old[old.length / 2 - 1] + old[old.length / 2]) / 2;
+      };
+      const judged = (id: string): boolean => NEW_ARTS.includes(id as (typeof NEW_ARTS)[number]) || Boolean(BLADE_ARTS[id]);
+      // One cast is one roll of the dice (±10 %): when something falls outside, everything is weighed twice more and averaged.
+      if (rows.some((r) => judged(r.id) && Math.abs(r.dpf / middle() - 1) > 0.25)) {
+        for (const r of rows) r.dpf = (r.dpf + (await weigh(r.id)) + (await weigh(r.id))) / 3;
+        console.log('     (average of three)');
+      }
+      const median = middle();
       console.log(`     damage per focus (one Sentinel): ${rows.map((r) => `${r.id} ${r.dpf.toFixed(1)}`).join(' · ')} · median of existing ${median.toFixed(1)}`);
-      for (const r of rows.filter((x) => NEW_ARTS.includes(x.id as (typeof NEW_ARTS)[number]) || BLADE_ARTS[x.id])) {
+      for (const r of rows.filter((x) => judged(x.id))) {
         const ratio = r.dpf / median;
         if (ratio >= 0.75 && ratio <= 1.25) ok(`balance: ${r.id} ${r.dpf.toFixed(1)} dmg/focus = ${(ratio * 100).toFixed(0)} % of the median`);
         else fail(`balance: ${r.id} ${r.dpf.toFixed(1)} dmg/focus = ${(ratio * 100).toFixed(0)} % of the median ${median.toFixed(1)}`);

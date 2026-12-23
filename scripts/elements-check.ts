@@ -11,10 +11,13 @@
  *  - clash: a Starbolt meets an archer's bolt in the air and both burst; Hollow
  *    Purple swallows one and flies on; a golem's slam is answered by a blast
  *  - hero: the Warden's slam sets the hero alight, gently
+ *  - steel (#100): a Flashcut drawn through fire, water or ice carries it into the
+ *    target; Falling Petal, Oath and Shield Rush break wall blocks; Reed Storm cuts
+ *    an arrow; Sunder buries fire
  *  - load: 12 patches and 4 walls live; 100 casts leave GPU resources flat; ≥ 60 fps
  *  Shots → docs/shots/77/
  *
- *   npm run elements:check   (ELEMENTS_ONLY=steam,freeze,conduct,wall,clash,hero,load; ELEMENTS_SHOTS=0)
+ *   npm run elements:check   (ELEMENTS_ONLY=steam,freeze,conduct,wall,clash,hero,steel,load; ELEMENTS_SHOTS=0)
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -431,6 +434,54 @@ async function main(): Promise<void> {
     }
 
     /* ---- 7. Load ------------------------------------------------------------------ */
+    if (want('steel')) {
+      // What the blade is drawn through goes with it: fire, water, ice, bare ground.
+      for (const [paint, status] of [['solar', 'burning'], ['tide', 'soaked'], ['ice', 'chilled'], ['', '']] as const) {
+        await reset();
+        const id = await spawn('sentinel', 0, 21);
+        if (paint === 'ice') await run(`(__a.elements.paint('tide', 0, 26.5, 1.8), __a.elements.paint('frost', 0, 26.5, 1.8))`);
+        else if (paint) await run(`__a.elements.paint('${paint}', 0, 26.5, 1.8)`);
+        await run(`(async () => { __a.builds.wield('katana'); await __a.step(4); __a.cast('flashcut', { target: { x: 0, z: 18 } }); await __a.step(34); })()`);
+        const now = await statusOf(id);
+        const got = Object.keys(now).filter((k) => (now[k] ?? 0) > 0);
+        if (status) {
+          check(got.includes(status), `Flashcut through ${paint} leaves the target ${status}`, `Flashcut through ${paint}: ${JSON.stringify(now)}`);
+          await shot(`steel-${paint}`);
+        } else check(got.length === 0, 'over bare ground it is plain steel', `plain Flashcut: ${JSON.stringify(now)}`);
+      }
+      // Walls: each heavy blow costs a block.
+      for (const [skill, weapon, z] of [['petal', 'katana', 24.5], ['oath', 'longsword', 27.4], ['shieldrush', 'longsword', 25.5]] as const) {
+        await reset();
+        await run(`(async () => { __a.builds.wield('${weapon}'); __a.elements.cover(0, ${z}, 0, 1); await __a.step(50, { render: false }); })()`);
+        const hp = async (): Promise<number> => (await walls()).reduce((n, w) => n + w.segments.reduce((m, s) => m + Math.max(0, s.hp), 0), 0);
+        const before = await hp();
+        await run(`(async () => { __a.cast('${skill}', { target: { x: 0, z: ${skill === 'petal' ? z + 1.2 : 20} } }); await __a.step(90, { render: false }); })()`);
+        const after = await hp();
+        check(after < before - 2, `${skill} strikes a raised wall: ${before.toFixed(0)} → ${after.toFixed(0)} strength`, `${skill} on a wall: ${before} → ${after}`);
+      }
+      // Reed Storm cuts arrows; Sunder buries fire.
+      await reset(false);
+      const archer = await foe('archer', 0, 19);
+      await run(`(async () => { __a.builds.wield('katana'); await __a.step(10, { render: false }); __a.hollow.force(${archer}, 'windup'); })()`);
+      let near = false;
+      for (let i = 0; i < 260 && !near; i++) {
+        await step(1, false);
+        near = (await state()).shots.some((s) => s.team === 'hollow' && s.z > 21);
+      }
+      const hp0 = (await game()).player.hp;
+      await run(`__a.cast('reed', { target: { x: 0, z: 19 }, charge: 1 })`);
+      await step(70, false);
+      const left = (await state()).shots.filter((s) => s.team === 'hollow').length;
+      check(near && left === 0 && (await game()).player.hp >= hp0 - 1, 'Reed Storm cuts an archer’s bolt out of the air', `reed: bolt near ${near}, ${left} left, hero ${hp0} → ${(await game()).player.hp}`);
+      await reset();
+      await run(`(async () => { __a.builds.wield('longsword'); __a.elements.paint('solar', 0, 23, 2.5); await __a.step(4); })()`);
+      const fire = async (): Promise<number> => (await run<{ here: { burning: number } }>('__a.elements.surfaces(0, 23)')).here.burning;
+      const lit = await fire();
+      await run(`(async () => { __a.cast('sunder', { target: { x: 0, z: 18 } }); await __a.step(70); })()`);
+      check(lit > 0.5 && (await fire()) < 0.1, 'Sunder buries the fire along its line', `sunder: fire ${lit} → ${await fire()}`);
+      await shot('steel-sunder');
+    }
+
     if (want('load')) {
       const gpu = (): Promise<Gpu> => run<Gpu>('__a.vfx.stats()');
       const crowd = async (): Promise<void> => {

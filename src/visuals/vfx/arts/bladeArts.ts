@@ -39,6 +39,25 @@ function chips(m: Matter, x: number, y: number, z: number, n: number, speed: num
   }
 }
 
+/** #100: a blow whose steel came through fire, water or ice brings some of it along. */
+export function edgeCarried(m: Matter, edge: 'solar' | 'tide' | 'frost', x: number, y: number, z: number, yaw: number): void {
+  const ux = Math.sin(yaw);
+  const uz = Math.cos(yaw);
+  if (edge === 'solar') {
+    m.fireBurst(x, y, z, 0.9);
+    for (let i = 0; i < 4; i++) m.fireTrail(x - ux * i * 0.55, y - 0.1 * i, z - uz * i * 0.55, 0.5 - i * 0.07);
+  } else if (edge === 'tide') {
+    m.splash(x, y - 0.4, z, 1.1, ux * 4, uz * 4);
+  } else {
+    m.coldMist(x, z, 1.1, 5);
+    for (let i = 0; i < 12; i++) {
+      const a = yaw + rnd(-1.1, 1.1);
+      const v = rnd(2, 6.5);
+      m.flakes.spawn({ kind: 'stone', x, y, z, vx: Math.sin(a) * v, vy: rnd(1.5, 5), vz: Math.cos(a) * v, size: rnd(0.06, 0.18), life: rnd(0.8, 1.5), color: 0xcfeefc });
+    }
+  }
+}
+
 /* ---- Flashcut -------------------------------------------------------------- */
 
 /** The tell: a glint on the guard, and the dust round the feet drawn in under them. */

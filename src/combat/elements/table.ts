@@ -45,7 +45,8 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   gravity: attack('void', 1, 7, 1, 3),
   // Stone
   bastion: attack('stone', 0, 6),
-  sunder: attack('stone', 0, 6),
+  // Earth thrown over it smothers fire and water along its line (#100).
+  sunder: attack('stone', 0, 6, 1),
   // Unaligned force
   cleave: attack('aether', 0, 5),
   hundredfold: attack('aether', 0, 3),
@@ -60,6 +61,18 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   oath: attack('aether', 0, 5),
   ...Object.fromEntries(TIDAL_POWER.map((power, i) => [`tidal${i}`, attack('tide', power > 0 && power < 2.5 ? 0.6 : 1, power, i === 4 ? 1 : 0.9)])),
 };
+
+/**
+ * #100: plain steel takes up what it is drawn through: burning, wet or icy
+ * ground gives a blade skill its element for that one blow. Power stays the
+ * skill's own.
+ */
+export const EDGES: Readonly<Record<'solar' | 'tide' | 'frost', { potency: number; ground: number }>> = {
+  solar: { potency: 1, ground: 0.5 },
+  tide: { potency: 1, ground: 0.4 },
+  frost: { potency: 1, ground: 0 },
+};
+export type EdgeElement = keyof typeof EDGES;
 
 export type BasicClass = 'mage' | 'warrior' | 'ranger';
 

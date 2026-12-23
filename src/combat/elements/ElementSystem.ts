@@ -22,7 +22,7 @@ import { BOSS, createEffects, createElementState, hasStatus, HERO_TRAITS, isHeld
 import { StatusChips } from './StatusChips';
 import { SURFACE, SurfaceField, type PaintResult, type PaintSource } from './SurfaceField';
 import type { SurfaceView } from './surfaceView';
-import { attackOf, ECLIPSE_POWER, ENEMY_ELEMENTS, powerOf, type ElementAttack, type EnemyAttackId } from './table';
+import { attackOf, ECLIPSE_POWER, EDGES, ENEMY_ELEMENTS, powerOf, type EdgeElement, type ElementAttack, type EnemyAttackId } from './table';
 import { HERO_OWNER, STATUS_IDS, type ElementId, type OwnerId, type ReactionId, type StatusId, type TeamId } from './types';
 
 export interface ElementHost {
@@ -90,6 +90,7 @@ export const ELEMENT_TUNING = {
 const _view = { x: 0, y: 0, z: 0 };
 const _way = { x: 0, z: 0 };
 const _wet = new Float32Array(400);
+const _surface = { burning: 0, wet: 0, ice: 0, steam: 0 };
 
 export class ElementSystem {
   readonly surfaces: SurfaceField;
@@ -171,8 +172,43 @@ export class ElementSystem {
 
   /* The hero's casts ---------------------------------------------------- */
 
+  /** #100: what the blade carries while its blow is resolved (`takeUp`); null is plain steel. */
+  edge: EdgeElement | null = null;
+  private readonly edged: ElementAttack = { element: 'aether', potency: 0, power: 0, ground: 0 };
+
   private attack(art: string): ElementAttack | null {
-    return attackOf(art, this.host.classId());
+    const a = attackOf(art, this.host.classId());
+    if (!a || !this.edge || a.element !== 'aether') return a;
+    return Object.assign(this.edged, a, { element: this.edge }, EDGES[this.edge]);
+  }
+
+  /** #100: what steel drawn from (ax, az) to (bx, bz) picks up from the ground: the most of fire, water or ice there. */
+  takeUp(ax: number, az: number, bx: number, bz: number): EdgeElement | null {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+    let fire = 0;
+    let water = 0;
+    let ice = 0;
+    for (let i = 0; i <= n; i++) {
+      const x = ax + ((bx - ax) * i) / n;
+      const z = az + ((bz - az) * i) / n;
+      const s = this.surfaces.sample(x, z, _surface);
+      fire = Math.max(fire, s.burning);
+      water = Math.max(water, s.wet, this.host.water(x, z));
+      ice = Math.max(ice, s.ice);
+    }
+    const most = Math.max(fire, water, ice);
+    if (most < SURFACE.contact) return null;
+    return most === fire ? 'solar' : most === ice ? 'frost' : 'tide';
+  }
+
+  /** #100: a blade's blow meets what stands or flies there: walls, ice, hostile shots, ground telegraphs. */
+  steel(art: string, at: THREE.Vector3, radius: number): void {
+    const a = this.attack(art);
+    if (!a) return;
+    this.clash.blast(this.spec(art, a, 'wave', radius, 0), at.x, at.y + 0.9, at.z, radius);
+    this.cover.blast(at.x, at.z, radius, a.power, a.element);
+    if (a.power >= ELEMENT_TUNING.counterPower) this.answer(at, radius, a.power, a.element);
+    this.mark(art, at, radius * 0.7);
   }
 
   private heroPaint(): PaintSource {

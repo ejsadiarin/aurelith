@@ -39,7 +39,7 @@ import { CombatAbilities } from './CombatAbilities';
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 /** Hollow Purple's way through the world (#100), metres. The trench starts `ahead` of the hand: its round end reaches back to the feet. */
-const PURPLE = { ahead: 4.4, radius: 3.4, width: 3.8, depth: 2, bore: 2.7, /** The orb touches the ground from this height. */ clearance: 3, end: 5.4, endDepth: 2.8 };
+const PURPLE = { ahead: 4.4, radius: 3.4, width: 3.8, depth: 2, /** Down to the trench's floor, so the tunnel can be walked. */ bore: 3.3, /** The orb touches the ground from this height. */ clearance: 3, end: 5.4, endDepth: 2.8 };
 const _run = { from: 0, to: 0 };
 
 export class TidalStance extends CombatAbilities {
@@ -435,7 +435,7 @@ export class TidalStance extends CombatAbilities {
     const heroY = this.playerPos.y;
     const level = path.level;
     // A level shot bores level (a walkable tunnel, #23); one aimed up or down along its flight (#96).
-    const way = this.pathPoints(path, 25).map((q) => ({ x: q.x, y: level ? Math.max(q.y, heroY + 1.5) : q.y, z: q.z }));
+    const way = this.pathPoints(path, 25).map((q) => ({ x: q.x, y: level ? Math.max(q.y - 0.8, heroY + 0.7) : q.y, z: q.z }));
     const erasure = this.world.openErasure(way, run, PURPLE.radius, damage, { width: PURPLE.width, depth: PURPLE.depth, bore: PURPLE.bore, color: 0xc9a0ff, spare: this.footing() });
     const steps = Math.max(3, Math.min(14, Math.ceil(length / 2.6)));
     let stopped = false;

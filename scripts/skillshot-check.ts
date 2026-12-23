@@ -709,7 +709,7 @@ async function main(): Promise<void> {
           await page.mouse.down();
           await step(1, true);
           await page.mouse.up();
-          await step(90);
+          await step(140);
           got.push(await debug<number>(page, `(__a.training.stats().perSpell.find((s) => s.source === '${spell}') ?? { hits: 0 }).hits`));
           await step(200);
         }

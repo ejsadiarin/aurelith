@@ -190,6 +190,17 @@ REELS.stance = [
   stances('bow', 'Bow · on the back'),
 ];
 
+// #100: blades and the elements: steel takes up what it is drawn through.
+const blade = (family: string, more: string): string => `${wear(`weapon:${family}`, ...(family === 'longsword' ? ['offhand:shield'] : []))}; ${more}`;
+REELS.steel = [
+  { id: 'steel-fire', caption: 'Flashcut through fire · the blade carries it into the target', setup: blade('katana', `${dummies([0, 21])}; __a.elements.paint('solar', 0, 26.4, 1.9)`), beats: [[0.8, "__a.cast('flashcut', { target: { x: 0, z: 18 } })"]], seconds: 3.2, cam: [[7, 2.8, 29], [0, 0.9, 24]] },
+  { id: 'steel-water', caption: 'Flashcut through water soaks it · then lightning finds everyone wet', setup: blade('katana', `${dummies([0, 21], [2.4, 20.4])}; __a.elements.paint('tide', 0, 25, 4.5)`), beats: [[0.8, "__a.cast('flashcut', { target: { x: 0, z: 17 } })"], [2.4, `${wear('weapon:staff')}; __a.cast('thunder', { target: { x: 0, z: 21 }, charge: 0.4 })`]], seconds: 4.6, cam: [[9, 4, 29], [0.6, 0.9, 22]] },
+  { id: 'steel-ice', caption: 'Falling Petal from ice · the cut chills', setup: blade('katana', `${dummies([0, 25])}; __a.elements.paint('tide', 0, 29, 3); __a.elements.paint('frost', 0, 29, 3)`), beats: [[0.8, "__a.cast('petal', { target: { x: 0, z: 25 } })"]], seconds: 3.4, cam: [[6.4, 2.5, 26.4], [0, 1.3, 26]] },
+  { id: 'steel-arrow', caption: 'Reed Storm · arrows don’t get through', setup: blade('katana', `globalThis.__archer = __a.spawnEnemy('archer', 0, 20); __a.step(10)`), beats: [[0.3, "__a.hollow.force(globalThis.__archer, 'windup')"], [0.95, "__a.cast('reed', { target: { x: 0, z: 20 }, charge: 1 })"]], seconds: 3.4, cam: [[4.8, 2.1, 32], [0, 1.1, 26.6]] },
+  { id: 'steel-wall', caption: 'Oath’s Answer and Shield Rush break a stone wall', setup: blade('longsword', `__a.elements.cover(0, 27.2, 0, 1); await __a.step(50)`), beats: [[0.5, "__a.cast('oath', { target: { x: 0, z: 20 } })"], [2.3, "__a.cast('shieldrush', { target: { x: 1.6, z: 20 } })"]], seconds: 4.4, cam: [[6.5, 3, 32.4], [0, 1, 27.4]] },
+  { id: 'steel-sunder', caption: 'Sunder · buries fire, throws up water', setup: blade('longsword', `__a.elements.paint('solar', 0, 25.4, 2); __a.elements.paint('tide', 0, 21.4, 2)`), beats: [[0.9, "__a.cast('sunder', { target: { x: 0, z: 18 } })"]], seconds: 3.6, cam: [[7.6, 3.6, 30], [0, 0.6, 23.6]] },
+];
+
 // #100: Hollow Purple eats its way, on the ground and from the air.
 REELS.purple = [
   { id: 'purple-side', caption: 'Hollow Purple · the ground breaks under the orb as it passes', setup: `${dummies([0, 18], [0.6, 8])}`, beats: [[0.4, cast('purple', -4)]], seconds: 4, cam: [[19, 7.5, 24], [0, 0.5, 14]] },
