@@ -591,7 +591,7 @@ const trio: Array<[number, number]> = [[0, 24.4], [2.2, 23.6], [-2.2, 23.6]];
 REELS.styles = [
   style('noon', 'Pride of Noon · greataxe, heavy fire', trio, [[0.4, '1', 0, 24], [1.7, 'Q', 0, 23], [3.3, 'E', 0, 23], [5, 'R', 0, 24], [6.8, 'F', 0, 22]], 9.6),
   style('thunder', 'Thunder, Then Silence · katana, lightning and wind', trio, [[0.4, 'Q', 0, 18], [1.7, 'E', 0, 28], [3, 'R', 0, 23.6], [4.3, 'F', 0, 23.6], [6, 'Z', 0, 23.6]], 8.6),
-  style('current', 'The Quiet Current · katana, the water path', trio, [[0.4, '1', 0, 24], [1.6, 'R', 0, 25], [3.4, 'Z', 0, 24], [5.2, 'E', 0, 20]], 7),
+  style('current', 'The Quiet Current · katana, the water path', trio, [[0.4, '1', 0, 24], [1.6, 'R', 0, 25], [3.4, 'Z', 0, 24], [5, 'E', 0, 20], [6.2, 'F', 0, 22]], 10),
   style('rainspear', 'Rain and Lightning · spear', trio, [[0.4, 'Q', 0, 24], [2, 'E', 0, 26], [3.2, 'R', 0, 26], [4.8, 'F', 0, 22], [6, 'Z', 0, 24]], 9.4),
   style('plain', 'The Plain Mage · Zoltraak and hexagon shields', [[0, 18], [2.6, 16], [-2.6, 16]], [[0.4, 'Q', 0, 18], [1.4, 'E', 0, 18], [4, 'R', 0, 17], [6.4, 'Z', 0, 25]], 8.6),
   style('infinite', 'Red and Blue · bare hands, gravity, then Hollow Purple', [[0, 18], [3, 17], [-3, 17]], [[0.4, 'Q', 0, 18], [3, 'F', 0, 18], [4.6, 'R', 0, 18], [5.6, 'T', 0, 24]], 10),

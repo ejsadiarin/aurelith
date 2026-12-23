@@ -34,8 +34,8 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'current', name: 'The Quiet Current', line: 'The water path. Never the same form twice.', family: 'katana', difficulty: 2,
-    skills: ['tide1', 'tide7', 'tide6', 'tide4', 'tide8', 'parry', 'tide11'], buffs: ['breath', 'corona'], ultimate: 'cleave',
-    combo: 'Breathe (1), then never the same form twice: Whirlpool (R) gathers them, Waterfall Basin (Z) lands on them, Ripple Thrust (E) ends it.',
+    skills: ['tide1', 'tide7', 'tide6', 'tide10', 'tide8', 'parry', 'tide11'], buffs: ['breath', 'corona'], ultimate: 'cleave',
+    combo: 'Breathe (1), then never the same form twice: Whirlpool (R) gathers them, Waterfall Basin (Z) lands on them, Ripple Thrust (E) runs them through, and the dragon of Constant Flux (F) ends it.',
   },
   {
     id: 'rainspear', name: 'Rain and Lightning', line: 'Water, ice and lightning from the longest reach.', family: 'spear', difficulty: 2,
