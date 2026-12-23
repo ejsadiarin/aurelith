@@ -138,6 +138,8 @@ export class ElementSystem {
     this.clash = new ClashField(this.cover, {
       onClash: (v, x, y, z, a, b) => {
         this.view.onClash(v.outcome, put(x, y, z), a.element, b.element, v.power);
+        // An elemental pair has its reaction's own sound.
+        if (!v.reaction) host.reactionSound('skills:meet', x, y, z);
         if (v.reaction) this.react(v.reaction, x, y, z, 1.2 + v.power * 0.15, this.came(a.element, x, z));
         // Fire and water meeting in the air leave a cloud; ice falls as a puddle.
         if (v.reaction === 'steam') this.surfaces.cloud(x, z, 1.6 + v.power * 0.15, this.by);

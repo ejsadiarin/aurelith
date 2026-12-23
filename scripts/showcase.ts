@@ -69,7 +69,7 @@ const REELS: Record<string, Scene[]> = {
     { id: 'void', caption: 'Void swallows fire and steam alike', setup: `__a.elements.paint('solar', 0, 23, 3); __a.elements.paint('solar', 0, 15, 3); __a.step(20); __a.elements.paint('tide', 0, 15, 3.4)`, beats: [[1, cast('purple', 2)]], seconds: 3.8, cam: wide },
     { id: 'wall', caption: 'Bastion · a raised wall stops an archer’s bolts', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 17)`, beats: [[0.3, '__a.elements.cover(0, 25, 0, -1)'], [1, "__a.hollow.force(globalThis.__archer, 'windup')"], [3, "__a.hollow.force(globalThis.__archer, 'windup')"]], seconds: 5, cam: side },
     { id: 'wallbreak', caption: 'Strong skills smash the wall apart', setup: `__a.elements.cover(0, 23, 0, -1); __a.step(40)`, beats: [[0.6, cast('rasengan', 18, 1)], [2.4, cast('purple', 10)]], seconds: 5, cam: side },
-    { id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 15.5); __a.step(10)`, beats: [[0.2, "__a.hollow.force(globalThis.__archer, 'windup')"]], when: [['__a.hollow.fx().arrows > 0', "__a.cast('bolt')"]], seconds: 3, cam: [[8, 3, 28], [0, 1.4, 23.5]] },
+    { id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `__a.builds.armoury('weapon:staff'); globalThis.__archer = __a.spawnEnemy('archer', 0, 19); __a.step(10)`, beats: [[0.2, 0.57], [2.4, 0.6], [4.6, 0.63]].flatMap(([t, lead]): Array<[number, string]> => [[t, "__a.hollow.force(globalThis.__archer, 'windup')"], [t + lead, "__a.cast('bolt')"]]), seconds: 6.4, cam: [[8.4, 2.8, 27.6], [0, 1.3, 25.4]] },
   ],
   aim: [],
   animation: [

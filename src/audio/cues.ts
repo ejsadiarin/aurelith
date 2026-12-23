@@ -412,6 +412,11 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'sub_boom', gain: 0.5, rate: 1.4, at: 0.3 }], synth: [{ k: 'whoosh', f0: 260, f1: 3400, dur: 0.3, peak: 0.09, q: 1.4 }, { k: 'zap', wave: 'sine', f0: 70, f1: 210, dur: 0.3, peak: 0.07 }, { k: 'sub', f0: 90, f1: 30, dur: 0.3, peak: 0.16, at: 0.3 }] },
     priority: 3,
   },
+  // Two skills burst on each other in the air.
+  'skills:meet': {
+    release: { samples: [{ family: 'punch', gain: 0.5, rate: 1.5 }, { family: 'wood_crack', gain: 0.4, rate: 1.6 }], synth: [{ k: 'crunch', f0: 4200, f1: 700, dur: 0.16, peak: 0.08 }, { k: 'whoosh', f0: 2200, f1: 500, dur: 0.3, peak: 0.05, q: 0.8, at: 0.03 }] },
+    priority: 3,
+  },
   // #77 Bastion: stone torn up, then the wall seating itself.
   bastion: {
     release: { samples: [{ family: 'stone', gain: 0.8, rate: 0.55 }, { family: 'sub_boom', gain: 0.5, rate: 1.2 }], synth: [{ k: 'crunch', f0: 500, f1: 90, dur: 0.6, peak: 0.1 }] },

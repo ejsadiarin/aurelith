@@ -92,6 +92,28 @@ Fire (Solar), Water (Tide), Frost, Storm · Light, Dark · Gravity (Void), Wind 
 soaked + frost freezes, fire + water makes steam, storm runs through water. **Light** reveals, shields and blinds.
 **Dark** drains, hides and eats light and projectiles.
 
+### A reaction you cannot miss (#105)
+Whoever watches without a caption must see that A did something to B. So every reaction has **three beats**: the two
+visibly *meet*, something *changes* shape or place, a *trace* stays. Matter first; the callout only names it.
+
+To add one (rain on fire, a cyclone, a storm cloud …):
+1. Add its id to `ReactionId` and `REACTION_IDS` (`src/combat/elements/types.ts`). The compiler then asks for the rest.
+2. A row in `REACTIONS` (`src/combat/elements/reactions.ts`): callout, cue id, how long the same sound rests.
+3. A cue of its own in `src/audio/cues.ts` (`reaction:<id>`), made of its two materials.
+4. A row in `REACTION_LOOKS` (`src/visuals/vfx/matter/reactionLooks.ts`): `meet` plays at once, `change` and `trace` at
+   their second. The scene says where, how big, which way the skill went (`dx, dz`), whether it hit a body (`target`), ran
+   in a line (`line`) or jumped from somewhere (`chained`, `from…`), and can ask for the ground's height and water.
+5. Where the rule happens: a surface returns it in `PaintResult.reaction`, a status in `status.ts`, two skills in
+   `pairReaction`. `ElementSystem` does the callout, the sound and the look from there.
+6. A scene in the `interactions` reel. Look at the stills with the caption covered.
+
+- **What flies through the air moves it.** Anything registered as a Gale or Void shot (`elements.launch` / `follow`) drags
+  steam, mist, smoke and flames along by itself, frame by frame (`SurfaceView.onPass` → `matter/Currents.ts`): a `wave`
+  opens a slit, an orb or a bolt bores a tunnel, void draws everything in. Give new cloud, smoke or rain particles
+  `airy: 1` (standing fire `airy: 2`) and they take part.
+- A skill that takes time to arrive marks the ground with `sweepLine`, not `markLine`: the ground answers when it gets there.
+- Fire of an art's own (`Matter.groundFire`) goes out by itself on water, ice and steam.
+
 ## 4. The fight: timing over spam
 1. **Fewer buttons, each one matters.** Five arts + dodge + guard + Ultimate, instead of today's seven skills and three buffs. (Since #97
    the guard is one of the skills, not an extra button.)
