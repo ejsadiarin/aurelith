@@ -13,7 +13,8 @@ import {
   rushSlam, rushWake, shieldBlock, stillwaterCalm, stillwaterCut, sunderBreak, sunderHeave,
 } from '../visuals/vfx/arts/bladeArts';
 import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
-import { StoneArts, type StoneSkillId } from './StoneArts';
+import type { StoneSkillId } from './StoneArts';
+import { WaterArts } from './WaterArts';
 import { STONE } from '../combat/stone';
 
 /**
@@ -65,7 +66,7 @@ const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
-export class BladeArts extends StoneArts {
+export class BladeArts extends WaterArts {
   protected blade: Running | null = null;
   private readonly still = new HeldGuard(BLADES.stillwater.window);
   private readonly oath = new HeldGuard(BLADES.oath.window);

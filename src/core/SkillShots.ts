@@ -19,6 +19,7 @@ import type { SpellId } from '../game/types';
 import type { AimPath } from '../visuals/AimPreview';
 import { PATH_POINTS, copyShotPath, createShotPath, isTravelSpell, pathEnd, pathHalfWidth, type TravelSpell } from '../game/aimPath';
 import { LAYER } from '../physics/Physics';
+import { FROST } from '../combat/frost';
 import { COVER } from '../combat/elements/CoverField';
 import { WARDS, wallFace } from '../combat/wards';
 import { WardArts } from './WardArts';
@@ -120,7 +121,7 @@ export class SkillShots extends WardArts {
       }
       // The charge could not start (cooldown, focus): cast the usual way to show why.
     }
-    if (aiming.spell === 'bastion') {
+    if (aiming.spell === 'bastion' || aiming.spell === 'glacier') {
       // #77: press, drag along the ground, let go: the wall stands on that line.
       const aim = this.resolveCurrentAim(aiming.spell, 0);
       aiming.anchor = { x: aim.pointX, z: aim.pointZ };
@@ -243,7 +244,7 @@ export class SkillShots extends WardArts {
     let path: AimPath | null = null;
     let lineY = Number.NaN;
     if (isTravelSpell(spell)) path = this.flightStrip(spell, aim, ratio, charging);
-    else if (spell === 'bastion' || spell === 'lattice' || spell === 'veil') {
+    else if (spell === 'bastion' || spell === 'lattice' || spell === 'veil' || spell === 'glacier') {
       // The strip lies where the stone will stand.
       path = this.wallPath(aim, aiming);
       aim.kind = 'line';
@@ -292,7 +293,7 @@ export class SkillShots extends WardArts {
     const plan = wallPlan(this.playerPos.x, this.playerPos.z, aim.pointX, aim.pointZ, this.dragLine(aiming), _wall, aiming.spell);
     // #104: the barriers and the veil have a curve of their own.
     const ward = aiming.spell === 'lattice' || aiming.spell === 'veil' ? WARDS[aiming.spell] : null;
-    const bow = ward ? -wallFace(ward.width / 2, ward.bend) : (COVER.stone.bow * plan.width) / COVER.stone.width;
+    const bow = ward ? -wallFace(ward.width / 2, ward.bend) : aiming.spell === 'glacier' ? (FROST.glacier.bow * plan.width) / FROST.glacier.width : (COVER.stone.bow * plan.width) / COVER.stone.width;
     const path = this.aimPath;
     const xyz = path.xyz;
     let length = 0;

@@ -62,7 +62,11 @@ const BLADE_ARTS: Record<string, { at: number; blow?: number; /** A Sentinel is 
   upheaval: { at: 8 }, boulder: { at: 9 }, faultline: { at: 7 }, stonebreaker: { at: 2.6 },
   // #83, #101: the other blades' (Crescendo with no tempo built, Eclipse Edge with nothing swallowed: their floor).
   undertow: { at: 7, on: 'striker' }, icicle: { at: 4.6 }, skybolt: { at: 9 }, heron: { at: 6 }, windshear: { at: 7 }, thunderstep: { at: 5 }, crescendo: { at: 2.6 }, sunfall: { at: 7 }, eclipsecut: { at: 3.4 }, winteredge: { at: 3 },
+  // #101 Tide and Frost magic.
+  riptide: { at: 8 }, waterprison: { at: 8, on: 'striker' }, rainfall: { at: 8 }, icespears: { at: 8 }, glacier: { at: 7 },
 };
+/** #101: they hold, soak or shield; their damage may be lower, never higher. */
+const CONTROL: ReadonlySet<string> = new Set(['rainfall', 'glacier']);
 const NEW_ARTS = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'] as const;
 
 async function main(): Promise<void> {
@@ -503,7 +507,7 @@ async function main(): Promise<void> {
       console.log(`     damage per focus (one Sentinel): ${rows.map((r) => `${r.id} ${r.dpf.toFixed(1)}`).join(' · ')} · median of existing ${median.toFixed(1)}`);
       for (const r of rows.filter((x) => judged(x.id))) {
         const ratio = r.dpf / median;
-        if (ratio >= 0.75 && ratio <= 1.25) ok(`balance: ${r.id} ${r.dpf.toFixed(1)} dmg/focus = ${(ratio * 100).toFixed(0)} % of the median`);
+        if ((ratio >= 0.75 || CONTROL.has(r.id)) && ratio <= 1.25) ok(`balance: ${r.id} ${r.dpf.toFixed(1)} dmg/focus = ${(ratio * 100).toFixed(0)} % of the median`);
         else fail(`balance: ${r.id} ${r.dpf.toFixed(1)} dmg/focus = ${(ratio * 100).toFixed(0)} % of the median ${median.toFixed(1)}`);
       }
     }

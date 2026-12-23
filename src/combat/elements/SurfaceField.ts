@@ -346,6 +346,16 @@ export class SurfaceField implements SurfaceSampler {
     if (patch.cells === 0) this.dropPatch(patch);
   }
 
+  /** #101: ice laid straight onto the ground, water or no water (Glacier's foot). Fire there keeps burning. */
+  glaze(x: number, z: number, radius: number, by: PaintSource): void {
+    const patch = this.patchFor('ice', x, z, radius, by.team);
+    this.eachCell(x, z, radius, (ix, iz) => {
+      const i = this.slotAt(ix, iz);
+      if (i >= 0 && this.kind[i] !== BURNING) this.set(i, ICE, 1, SURFACE.ice, 0, by, patch);
+    });
+    if (patch.cells === 0) this.dropPatch(patch);
+  }
+
   /** Wind: clears steam in the disc and carries fire one ring further out. */
   private blow(x: number, z: number, radius: number, by: PaintSource): void {
     const r = this.result;
@@ -699,6 +709,33 @@ export class SurfaceField implements SurfaceSampler {
       out[n * 2 + 1] = cz;
       n++;
     });
+    return n;
+  }
+
+  /**
+   * #101: the pool of water that reaches within `reach` of (x, z): every wet cell
+   * joined to it (diagonals too), nearest first by steps. Painted water only: a
+   * lake is nobody's pool. Writes centres into `out`; returns how many.
+   */
+  pool(x: number, z: number, reach: number, out: Float32Array): number {
+    const seen = new Set<number>();
+    let n = 0;
+    const take = (ix: number, iz: number): void => {
+      const key = cellKey(ix, iz);
+      if (n * 2 + 1 >= out.length || seen.has(key)) return;
+      const i = this.slots.get(key);
+      if (i === undefined || this.kind[i] !== WET || this.shown(i) < 0.3) return;
+      seen.add(key);
+      out[n * 2] = (ix + 0.5) * this.cell;
+      out[n * 2 + 1] = (iz + 0.5) * this.cell;
+      n++;
+    };
+    this.eachCell(x, z, Math.max(reach, this.cell), take);
+    for (let k = 0; k < n; k++) {
+      const ix = Math.floor(out[k * 2] / this.cell);
+      const iz = Math.floor(out[k * 2 + 1] / this.cell);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) take(ix + dx, iz + dz);
+    }
     return n;
   }
 

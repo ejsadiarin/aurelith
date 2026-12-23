@@ -73,6 +73,11 @@ export const SLOT_CATEGORY: Record<SpellId, SlotCategory> = {
   veil: 'skill',
   rime: 'skill',
   galewheel: 'skill',
+  riptide: 'skill',
+  waterprison: 'skill',
+  rainfall: 'skill',
+  icespears: 'skill',
+  glacier: 'skill',
 };
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -135,6 +140,11 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   veil: 'defence',
   rime: 'defence',
   galewheel: 'defence',
+  riptide: 'attack',
+  waterprison: 'support',
+  rainfall: 'support',
+  icespears: 'attack',
+  glacier: 'defence',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
@@ -155,6 +165,7 @@ export type SkillArt = Extract<
   | 'upheaval' | 'boulder' | 'faultline' | 'stonebreaker'
   | 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'winteredge'
   | 'lattice' | 'cloister' | 'veil' | 'rime' | 'galewheel'
+  | 'riptide' | 'waterprison' | 'rainfall' | 'icespears' | 'glacier'
 >;
 export type BuffArt = Extract<SpellId, 'ward' | 'mend' | 'breath' | 'corona' | 'rally' | 'emberbrand' | 'noon'>;
 /** Anything that can sit in a slot. */

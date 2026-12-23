@@ -117,6 +117,22 @@ Raised rock is one thing for every skill: it stops steps, shots and beams, has i
 
 Numbers in `src/combat/stone.ts`.
 
+### Tide and Frost magic (#101)
+Water is laid down, then something is done with it. A **pool** is every wet cell joined together (a lake is nobody's pool): lightning into any part
+of it shocks everyone standing in it (0.7 spell power, charged), cold runs through all of it and catches whoever is soaked.
+
+| Skill | Who | What it does | Interactions | How it is beaten |
+| --- | --- | --- | --- | --- |
+| **Riptide** | magic, Tide | a wave stands up for 0.34 s, then runs 18 m, 5.6 m wide at first and 11 m at its end; it carries whoever it catches | puts out fire, swallows arrows, leaves a pool; a wall stops the strips that meet it and the rest runs on; borne into a wall hurts again | step aside, stand behind stone; golems and giants aren't moved |
+| **Water Prison** | magic, Tide | water gathers for 0.5 s, then holds one target 1.1 m off the ground for 3.2 s | a strong blow bursts it (1.1), lightning hurts most (2.2), frost makes ice of it that falls and shatters (1.6, more on the frozen) | step out of the ring; the heavy can't be held |
+| **Rainfall** | magic, Tide | 6 s of rain over a 6 m circle: everyone is soaked, the caster too | puts out fire on the ground and on people; lightning or cold through the pool | walk out of it; alone it hardly hurts |
+| **Ice Spears** | magic, Frost | five lances form over the shoulders in 0.5 s and fly one after another; they stick and chill | someone soaked freezes at the first; one in a pool freezes all of it | the tell; stone stops them; sidestep, they fly straight |
+| **Glacier** | magic, Frost | a wall of ice 10.4 m wide and 2.35 m high, 14 s; drag to draw it | on top or along its foot the hero slides, 1.4 times as fast; fire melts blocks to water and steam (fire at its foot too, slowly); stone (Boulder, Stonebreaker, Sunder …) bursts it and the shards fly on 8 m | weaker than stone (5 against 6), fire is worth half as much again |
+
+Decided while building: Rainfall and Glacier are control skills and do less damage than the ±25 % rule asks (about 55 % and 30 % of the median).
+Rain and drowning hurt without a flash or a number. The hero's own fire goes out in the hero's own rain. All five stand in the loadout pool,
+on no default bar. Numbers in `src/combat/waters.ts` and `src/combat/frost.ts`.
+
 ### The other blades, and elements on steel (#83, #101)
 An elemental blade skill asks for its weapon, never for an attunement. Numbers in `src/combat/families.ts`, damage in spell power. All are known from the start.
 

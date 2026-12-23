@@ -949,6 +949,53 @@ export const SPELLS: Record<
     school: 'Gale',
     description: 'Wind circles you for 3.5 s and goes where you go. It turns shots away and sweeps fire, water, ice and steam off the ground, and carries them round: a burning wheel burns. It does not stop a blow.',
   },
+  // #101: the Tide set.
+  riptide: {
+    name: 'Riptide',
+    cost: 28,
+    cooldown: 10,
+    glyph: 'i-riptide',
+    school: 'Tide',
+    description: 'A wave stands up in front of you and runs 18 m. It carries off whoever it catches, puts out fire and leaves the ground wet. A wall splits it; whoever is borne into one is hurt again.',
+    requiresSkill: 'riptide',
+  },
+  waterprison: {
+    name: 'Water Prison',
+    cost: 28,
+    cooldown: 12,
+    glyph: 'i-waterprison',
+    school: 'Tide',
+    description: 'Water gathers under the circle, then closes on one target and holds it off the ground for 3 s. A strong blow bursts it, lightning hurts far more, and frost turns it to ice that falls and shatters. Giants are too heavy.' + rangeNote('waterprison'),
+    requiresSkill: 'waterprison',
+  },
+  rainfall: {
+    name: 'Rainfall',
+    cost: 24,
+    cooldown: 14,
+    glyph: 'i-rainfall',
+    school: 'Tide',
+    description: 'Six seconds of rain over a 6 m circle. It soaks everyone under it, you too, floods the ground and puts out fire. Lightning runs through the whole pool; frost makes a field of ice of it.' + rangeNote('rainfall'),
+    requiresSkill: 'rainfall',
+  },
+  // #101: the Frost set.
+  icespears: {
+    name: 'Ice Spears',
+    cost: 24,
+    cooldown: 7,
+    glyph: 'i-icespears',
+    school: 'Frost',
+    description: 'Five lances of ice form over your shoulders and fly one after another. They stick where they land and chill; what is soaked freezes solid. Raised stone stops them.' + rangeNote('icespears'),
+    requiresSkill: 'icespears',
+  },
+  glacier: {
+    name: 'Glacier',
+    cost: 24,
+    cooldown: 14,
+    glyph: 'i-glacier',
+    school: 'Frost',
+    description: 'Raise a wall of ice for 14 s; drag to draw where it stands. It stops steps, shots and beams. Run along its foot or on top of it and you slide, fast. Fire melts it to water, stone bursts it into shards.' + rangeNote('glacier'),
+    requiresSkill: 'glacier',
+  },
 };
 
 export interface TidalForm {

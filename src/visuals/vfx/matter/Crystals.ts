@@ -45,6 +45,15 @@ interface Crystal {
   spin: THREE.Vector3;
   floor: number;
   rested: number;
+  held: boolean;
+}
+
+/** #101 a spear of ice its owner moves (root at x, y, z) until it lets go of it. */
+export interface HeldCrystal {
+  readonly active: boolean;
+  x: number;
+  y: number;
+  z: number;
 }
 
 const CAPACITY = 420;
@@ -241,7 +250,7 @@ export class Crystals {
     this.mesh.count = 0;
     this.mesh.renderOrder = 1;
     for (let i = 0; i < CAPACITY; i++) {
-      this.list.push({ active: false, shard: false, group: 0, t: 0, delay: 0, stand: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, length: 1, width: 1, seed: 0, q: new THREE.Quaternion(), spin: new THREE.Vector3(), floor: 0, rested: 0 });
+      this.list.push({ active: false, shard: false, group: 0, t: 0, delay: 0, stand: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, length: 1, width: 1, seed: 0, q: new THREE.Quaternion(), spin: new THREE.Vector3(), floor: 0, rested: 0, held: false });
     }
   }
 
@@ -250,7 +259,10 @@ export class Crystals {
       this.cursor = (this.cursor + 1) % CAPACITY;
       if (!this.list[this.cursor].active) break;
     }
+    // All in use: the next one gives way, unless someone is moving it.
+    while (this.list[this.cursor].active && this.list[this.cursor].held) this.cursor = (this.cursor + 1) % CAPACITY;
     const c = this.list[this.cursor];
+    c.held = false;
     this.spawned++;
     c.active = true;
     c.t = 0;
@@ -273,6 +285,45 @@ export class Crystals {
     c.q.setFromUnitVectors(_up, _v.set(o.dx, o.dy, o.dz).normalize());
     _q.setFromAxisAngle(_up, Math.random() * Math.PI * 2);
     c.q.multiply(_q);
+  }
+
+  /** #101: ice held in the air. `point` turns it; `letGo` leaves it standing where it is. */
+  hold(x: number, y: number, z: number, length: number, width: number): HeldCrystal {
+    this.spawn({ x, y, z, dx: 0, dy: 1, dz: 0, length, width, stand: Infinity });
+    const c = this.list[this.cursor];
+    c.held = true;
+    return c;
+  }
+
+  point(held: HeldCrystal, dx: number, dy: number, dz: number): void {
+    (held as Crystal).q.setFromUnitVectors(_up, _v.set(dx, dy, dz).normalize());
+  }
+
+  letGo(held: HeldCrystal, stand: number): void {
+    const c = held as Crystal;
+    if (!c.active || !c.held) return;
+    c.held = false;
+    c.stand = c.t + stand;
+  }
+
+  /** Blocks of raised ice (`CoverBodies`), drawn with the same ice where that mesh has them. */
+  private blocks: THREE.InstancedMesh | null = null;
+  private blockSource: THREE.InstancedMesh | null = null;
+
+  adopt(source: THREE.InstancedMesh): THREE.InstancedMesh {
+    const n = source.instanceMatrix.count;
+    const info = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) info[i * 4] = (i * 1.37) % 7;
+    source.geometry.setAttribute('iInfo', new THREE.InstancedBufferAttribute(info, 4));
+    const mesh = new THREE.InstancedMesh(source.geometry, this.material, n);
+    mesh.instanceMatrix = source.instanceMatrix;
+    mesh.name = 'matter-glacier';
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.renderOrder = 1;
+    this.blocks = mesh;
+    this.blockSource = source;
+    return mesh;
   }
 
   /** Loose shards thrown from a point. */
@@ -304,7 +355,7 @@ export class Crystals {
   shatter(x: number, z: number, radius: number, group = -1, speed = 6): number {
     let broke = 0;
     for (const c of this.list) {
-      if (!c.active || c.shard || c.delay > 0) continue;
+      if (!c.active || c.shard || c.held || c.delay > 0) continue;
       if (group >= 0 ? c.group !== group : Math.hypot(c.x - x, c.z - z) > radius) continue;
       c.active = false;
       broke++;
@@ -319,10 +370,11 @@ export class Crystals {
   }
 
   get active(): number {
-    return this.count;
+    return this.count + (this.blocks?.count ?? 0);
   }
 
   update(dt: number): void {
+    if (this.blocks && this.blockSource) this.blocks.count = this.blockSource.count;
     let n = 0;
     for (const c of this.list) {
       if (!c.active) continue;

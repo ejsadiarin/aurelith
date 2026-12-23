@@ -215,6 +215,11 @@ export class Pilgrim {
     veil: 0,
     rime: 0,
     galewheel: 0,
+    riptide: 0,
+    waterprison: 0,
+    rainfall: 0,
+    icespears: 0,
+    glacier: 0,
   };
 
   /** #25: the 7 skill and 3 buff slots; a slot may be empty. */

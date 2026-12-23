@@ -16,7 +16,8 @@ import type { SliceField } from '../../destruction/SliceField';
 import type { Physics } from '../../physics/Physics';
 import { ClashField, resolveClash, shotStrength, type BeamResult, type ClashSide, type ClashVerdict, type LaunchSpec, type Shot, type ShotKind } from './clash';
 import { CoverBodies } from './CoverBodies';
-import { bastionArc, COVER, CoverField, type Cover, type RaiseOptions, type SegmentSpec } from './CoverField';
+import { FROST, glacierSpecs } from '../frost';
+import { bastionArc, COVER, CoverField, type Cover, type CoverSegment, type RaiseOptions, type SegmentSpec } from './CoverField';
 import { DebugSurfaceView } from './DebugSurfaceView';
 import { BOSS, createEffects, createElementState, hasStatus, HERO_TRAITS, isHeld, NORMAL, STATUS, statusSlow, stepElements, STURDY, type ElementEvent, type ElementState, type ElementTraits } from './status';
 import { StatusChips } from './StatusChips';
@@ -90,12 +91,21 @@ export const ELEMENT_TUNING = {
   counterFrom: 0.5,
   /** Blasts weaker than this never answer one. */
   counterPower: 2.5,
+  /** #101: a pool this large (cells) takes lightning, or cold, through all of it. */
+  poolCells: 12,
+  /** Lightning in a pool: damage to everyone standing in it (spellpower), and the wait for the next (s). */
+  poolShock: 0.7,
+  poolRest: 0.8,
+  /** Cold runs through a pool this fast (m/s), and this far. */
+  poolFreeze: 14,
+  poolReach: 11,
 } as const;
 
 const _view = { x: 0, y: 0, z: 0 };
 const _from = { x: 0, y: 0, z: 0 };
 const _way = { x: 0, z: 0 };
 const _wet = new Float32Array(400);
+const _pool = new Float32Array(900);
 const _surface = { burning: 0, wet: 0, ice: 0, steam: 0 };
 
 export class ElementSystem {
@@ -143,6 +153,12 @@ export class ElementSystem {
     };
     this.cover.onHit = (cover) => this.view.onCover('hit', cover);
     this.cover.onBreak = (cover, segment, fromX, fromZ, power, quiet) => {
+      if (!quiet && cover.kind === 'ice' && cover.by === 'solar') {
+        this.melted(segment);
+        return;
+      }
+      // #101: stone goes through ice and drives the pieces on (Stonebreaker sees to its own).
+      if (!quiet && cover.by === 'stone' && segment.look === 'glacier' && !this.bodies.push) this.onIceBurst?.(segment, fromX, fromZ);
       this.bodies.break(segment, fromX, fromZ, power, quiet);
       this.view.onCover('break', cover);
       if (!quiet) host.sound(cover.kind === 'stone' ? 'wall' : 'ice', segment.x, segment.y + 1, segment.z);
@@ -161,6 +177,49 @@ export class ElementSystem {
     this.clash.onBeamBroken = (owner) => host.enemies.breakEclipse(owner);
     host.scene.add(this.bodies.group, this.standIn.group, this.chips.mesh);
     host.enemies.elements = this;
+  }
+
+  /** #101: a block of Glacier burst under stone; the blow came from (fromX, fromZ). */
+  onIceBurst: ((segment: CoverSegment, fromX: number, fromZ: number) => void) | null = null;
+  /** #101: a block of ice went to water. */
+  onIceMelt: ((segment: CoverSegment) => void) | null = null;
+
+  /** Fire took a block of ice: water where it stood, steam over it. */
+  private melted(s: CoverSegment): void {
+    this.bodies.break(s, s.x, s.z, 0, true);
+    this.host.later(0, () => {
+      this.surfaces.paint('tide', s.x, s.z, 2, 1, this.heroPaint());
+      this.surfaces.cloud(s.x, s.z, 1.6, this.heroPaint());
+    });
+    this.react('melt', s.x, s.y + 0.4, s.z, 1.6, this.came('solar', s.x, s.z));
+    if (this.rested(REACTIONS.melt.callout)) this.host.calloutAt(s.x, s.y + s.height + 0.6, s.z, REACTIONS.melt.callout);
+    this.onIceMelt?.(s);
+  }
+
+  /** #101 Glacier: a wall of ice across (dirX, dirZ), the ground glazed on both sides. */
+  raiseGlacier(x: number, z: number, dirX: number, dirZ: number, width: number): Cover | null {
+    const g = FROST.glacier;
+    const cover = this.raiseIce(glacierSpecs(x, z, dirX, dirZ, width), { look: 'glacier', hp: g.hp, life: g.life });
+    if (!cover) return null;
+    // Standing water freezes with it, all of the pool; then its own glaze.
+    this.mark('glacier', _p.set(x, 0, z), 1.4);
+    this.glaze(cover);
+    this.unseat(cover, this.host.spellPower() * g.damage, 'glacier');
+    return cover;
+  }
+
+  glaze(cover: Cover): void {
+    for (let i = 0; i < cover.used; i++) {
+      const s = cover.segments[i];
+      if (!s.standing) continue;
+      for (const side of [-1, 1]) this.surfaces.glaze(s.x + s.sin * side * (s.halfThick + 0.6), s.z + s.cos * side * (s.halfThick + 0.6), FROST.glacier.glaze, this.heroPaint());
+    }
+  }
+
+  /** Is there a standing Glacier within `reach` of (x, z)? */
+  glacierNear(x: number, z: number, reach: number): Cover | null {
+    const c = this.cover.near(x, z, reach);
+    return c && c.segments[c.segment].look === 'glacier' ? c : null;
   }
 
   /**
@@ -367,6 +426,7 @@ export class ElementSystem {
     const a = this.attack(art);
     if (!a || a.ground <= 0) return;
     this.report(this.surfaces.paint(a.element, center.x, center.z, radius, a.ground, this.heroPaint()), a.element);
+    if (a.element === 'storm' || a.element === 'frost') this.throughPool(a.element, center.x, center.z, radius);
   }
 
   markLine(art: string, from: THREE.Vector3, to: THREE.Vector3, radius: number): void {
@@ -410,6 +470,105 @@ export class ElementSystem {
       this.pass(a, p.x, p.z, p.x, p.z, radius * r);
       this.mark(art, p, radius * r);
     }
+  }
+
+  private poolRested = 0;
+
+  /** #101: what meets a pool at one point goes through all of it: lightning at once, cold running outward. */
+  private throughPool(element: 'storm' | 'frost', x: number, z: number, radius: number): void {
+    if (element === 'storm' && this.clock < this.poolRested) return;
+    const n = this.surfaces.pool(x, z, radius + 1.2, _pool);
+    if (n < ELEMENT_TUNING.poolCells) return;
+    if (element === 'storm') this.shockPool(x, z, n);
+    else this.freezePool(x, z, n);
+  }
+
+  private shockPool(x: number, z: number, n: number): void {
+    this.poolRested = this.clock + ELEMENT_TUNING.poolRest;
+    const struck: Enemy[] = [];
+    for (const e of this.host.enemies.all) {
+      if (!e.alive || e.airHeight > 0.8) continue;
+      for (let i = 0; i < n; i++) {
+        if (Math.hypot(e.pos.x - _pool[i * 2], e.pos.z - _pool[i * 2 + 1]) > e.radius + 0.6) continue;
+        struck.push(e);
+        break;
+      }
+    }
+    // Seen all over the water, not only where it struck.
+    const spots = Math.min(5, Math.ceil(n / 22));
+    for (let k = 0; k < spots; k++) {
+      const i = Math.floor(((k + 0.5) / spots) * n);
+      const px = _pool[i * 2];
+      const pz = _pool[i * 2 + 1];
+      this.host.later(0.04 + Math.hypot(px - x, pz - z) * 0.012, () => this.react('conduct', px, this.host.heightAt(px, pz) + 0.2, pz, 2, this.came('storm', px, pz)));
+    }
+    if (this.rested('CONDUCT')) this.host.calloutAt(x, this.host.heightAt(x, z) + 2, z, 'CONDUCT');
+    const amount = this.host.spellPower() * ELEMENT_TUNING.poolShock;
+    this.host.later(0.06, () => {
+      for (const e of struck) {
+        if (!e.alive) continue;
+        this.host.strike(e, amount, 'reaction:conduct', 'light');
+        if (e.elements.frozen.t <= 0) stepElements(e.elements, { type: 'hit', attack: ARC, weight: 'light', amount: 0, owner: HERO_OWNER, team: 'dawn' }, this.traits(e), this.fx);
+      }
+    });
+  }
+
+  private freezePool(x: number, z: number, n: number): void {
+    const { poolFreeze, poolReach } = ELEMENT_TUNING;
+    const rings = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) {
+      const px = _pool[i * 2];
+      const pz = _pool[i * 2 + 1];
+      const d = Math.hypot(px - x, pz - z);
+      if (d > poolReach) continue;
+      const ring = rings.get(Math.floor(d));
+      if (ring) ring.push(px, pz);
+      else rings.set(Math.floor(d), [px, pz]);
+    }
+    for (const [d, cells] of rings) {
+      this.host.later(d / poolFreeze, () => {
+        for (let i = 0; i < cells.length; i += 2) this.surfaces.paint('frost', cells[i], cells[i + 1], 0.72, 1, this.heroPaint());
+        // It is seen running out: a patch of spikes here and there on the front.
+        const every = Math.max(1, Math.round(cells.length / 2 / 3));
+        if (d % 2 === 1) for (let i = 0; i < cells.length; i += every * 2) this.react('freeze', cells[i], this.host.heightAt(cells[i], cells[i + 1]) + 0.3, cells[i + 1], 1.5, this.came('frost', cells[i], cells[i + 1]));
+        for (const e of this.host.enemies.all) {
+          // Whoever stands soaked in it is caught as it passes.
+          if (!e.alive || e.airHeight > 0.5 || e.elements.soaked.t <= 0) continue;
+          const away = Math.hypot(e.pos.x - x, e.pos.z - z);
+          if (away < d - 0.2 || away > d + 1.2) continue;
+          this.chill(e);
+        }
+      });
+    }
+  }
+
+  /** #101: cold takes hold of someone without a blow. */
+  chill(enemy: Enemy): void {
+    const state = enemy.elements;
+    const wasHeld = isHeld(state);
+    const fx = stepElements(state, { type: 'hit', attack: COLD, weight: 'light', amount: 0, owner: HERO_OWNER, team: 'dawn' }, this.traits(enemy), this.fx);
+    if (fx.reaction) {
+      const { x, z } = enemy.pos;
+      this.react(fx.reaction, x, enemy.pos.y + enemy.model.height * 0.55, z, Math.max(1, enemy.radius * 2), this.came('frost', x, z, true));
+      this.say(enemy, state.brittle ? 'BRITTLE' : REACTIONS[fx.reaction].callout);
+    }
+    enemy.frozen = isHeld(state);
+    if (enemy.frozen && !wasHeld) this.host.enemies.onFrozen(enemy);
+  }
+
+  /** #101: water comes down on someone without a blow: it soaks, and puts fire out. */
+  soak(enemy: Enemy): void {
+    const state = enemy.elements;
+    if (state.frozen.t > 0) return;
+    const fx = stepElements(state, RAIN, this.traits(enemy), this.fx);
+    if (fx.reaction !== 'steam') return;
+    const { x, z } = enemy.pos;
+    this.react('steam', x, enemy.pos.y + 0.8, z, 1.2, this.came('tide', x, z, true));
+  }
+
+  /** The same for the hero: a fire on them goes out. */
+  soakHero(): void {
+    this.heroEvent(RAIN);
   }
 
   /** `dx, dz`: the way a line ran; without them something went off there, thrown from the hero. */
@@ -666,7 +825,7 @@ export class ElementSystem {
   }
 
   /** Whoever stood where the stone came up is thrown clear of it. */
-  private unseat(cover: Cover, damage: number): void {
+  private unseat(cover: Cover, damage: number, source = 'bastion'): void {
     for (const e of this.host.enemies.all) {
       if (!e.alive) continue;
       const x = e.pos.x;
@@ -675,7 +834,7 @@ export class ElementSystem {
       _p.set(e.pos.x - x, 0, e.pos.z - z);
       if (_p.lengthSq() < 1e-6) _p.set(cover.x - x, 0, cover.z - z);
       _p.normalize();
-      if (damage > 0) this.host.strike(e, damage, 'bastion', 'medium');
+      if (damage > 0) this.host.strike(e, damage, source, 'medium');
       if (e.alive) this.host.enemies.react(e, _p, 0.9, 5, 0.6);
     }
   }
@@ -857,6 +1016,13 @@ export class ElementSystem {
         if (!s.standing) continue;
         const ground = this.host.heightAt(s.x, s.z);
         if (ground < s.y - 0.12) this.bodies.reseat(c, s, ground);
+        if (s.look !== 'glacier') continue;
+        // Fire at its foot eats it away.
+        const out = s.halfThick + 0.5;
+        const hot = Math.max(this.surfaces.sample(s.x + s.sin * out, s.z + s.cos * out, _surface).burning, this.surfaces.sample(s.x - s.sin * out, s.z - s.cos * out, _surface).burning);
+        if (hot < 0.3) continue;
+        if (s.hp > FROST.glacier.thaw) s.hp -= FROST.glacier.thaw;
+        else this.cover.strike(c, s, 1, 'solar', s.x, s.z);
       }
     }
   }
@@ -976,6 +1142,8 @@ const CONE: ReadonlyArray<readonly [number, number]> = [
 ];
 /** What a jumped arc carries: a charge, no power. */
 const ARC: ElementAttack = { element: 'storm', potency: 1, power: 0, ground: 0 };
+const COLD: ElementAttack = { element: 'frost', potency: 1, power: 0, ground: 0 };
+const RAIN: Extract<ElementEvent, { type: 'touch' }> = { type: 'touch', surface: 'wet', burn: 0, owner: HERO_OWNER, team: 'dawn' };
 
 function put(x: number, y: number, z: number): typeof _view {
   _view.x = x;
