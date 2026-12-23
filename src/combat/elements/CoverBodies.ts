@@ -10,7 +10,7 @@ import { wholeSoup } from '../../destruction/Slicer';
 import { hash3 } from '../../world/noise';
 import { LAYER, type Physics, type Rapier } from '../../physics/Physics';
 import { COVER, type Cover, type CoverField, type CoverLook, type CoverSegment } from './CoverField';
-import { buildIceSpike, buildPillar, buildRidge, buildStoneBlock, iceMaterial, stoneMaterial } from './coverMesh';
+import { buildGlacierBlock, buildIceSpike, buildPillar, buildRidge, buildStoneBlock, iceMaterial, shadowOnly, stoneMaterial } from './coverMesh';
 
 /** Seconds the rubble of a wall stays. */
 const RUBBLE_LIFE = 9;
@@ -19,7 +19,7 @@ const AWAY = 1e7;
 /** Blocks reach this far into the ground. */
 const ROOT = 0.35;
 
-const LOOKS: readonly CoverLook[] = ['stone', 'ice', 'pillar', 'ridge'];
+const LOOKS: readonly CoverLook[] = ['stone', 'ice', 'pillar', 'ridge', 'glacier'];
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -55,9 +55,9 @@ export interface CoverWorld {
 
 export class CoverBodies {
   readonly group = new THREE.Group();
-  private readonly geometry: Record<CoverLook, THREE.BufferGeometry> = { stone: buildStoneBlock(), ice: buildIceSpike(), pillar: buildPillar(), ridge: buildRidge() };
+  private readonly geometry: Record<CoverLook, THREE.BufferGeometry> = { stone: buildStoneBlock(), ice: buildIceSpike(), pillar: buildPillar(), ridge: buildRidge(), glacier: buildGlacierBlock() };
   private readonly rock = stoneMaterial();
-  private readonly material: Record<CoverLook, THREE.Material> = { stone: this.rock, ice: iceMaterial(), pillar: this.rock, ridge: this.rock };
+  private readonly material: Record<CoverLook, THREE.Material> = { stone: this.rock, ice: iceMaterial(), pillar: this.rock, ridge: this.rock, glacier: shadowOnly() };
   private readonly mesh: Record<CoverLook, THREE.InstancedMesh>;
   private readonly blocks: Block[] = [];
   private moving = false;
@@ -80,8 +80,13 @@ export class CoverBodies {
       return mesh;
     };
     const blocks = COVER.maxStone * COVER.maxSegments;
-    this.mesh = { stone: make('stone', blocks), ice: make('ice', COVER.maxIce * COVER.maxSegments), pillar: make('pillar', COVER.maxStone), ridge: make('ridge', blocks) };
+    this.mesh = { stone: make('stone', blocks), ice: make('ice', COVER.maxIce * COVER.maxSegments), pillar: make('pillar', COVER.maxStone), ridge: make('ridge', blocks), glacier: make('glacier', COVER.maxIce * COVER.maxSegments) };
     for (let i = 0; i < field.covers.length * COVER.maxSegments; i++) this.blocks.push({ collider: null, physics: null, up: false, leaving: false, sources: new Map() });
+  }
+
+  /** #101: for the matter kit, which draws them as clear ice. */
+  get glacier(): THREE.InstancedMesh {
+    return this.mesh.glacier;
   }
 
   private matrixOf(s: CoverSegment, out: THREE.Matrix4, rise = s.rise): THREE.Matrix4 {

@@ -116,9 +116,6 @@ const OFFSET = 4096;
 
 const cellKey = (ix: number, iz: number): number => (iz + OFFSET) * 8192 + (ix + OFFSET);
 
-/** A cell and its eight neighbours, nearest first. */
-const AROUND = [0, 0, 1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, 1, 1, -1, -1, -1] as const;
-
 /** How far beside its path a gale still clears steam (m). */
 const STEAM_DRAG = 2.5;
 
@@ -358,6 +355,16 @@ export class SurfaceField implements SurfaceSampler {
         this.touchTile(ix, iz);
       } else this.set(i, ICE, SURFACE.rimeAmount * amount, SURFACE.rime, 0, by, patch);
       r.painted++;
+    });
+    if (patch.cells === 0) this.dropPatch(patch);
+  }
+
+  /** #101: ice laid straight onto the ground, water or no water (Glacier's foot). Fire there keeps burning. */
+  glaze(x: number, z: number, radius: number, by: PaintSource): void {
+    const patch = this.patchFor('ice', x, z, radius, by.team);
+    this.eachCell(x, z, radius, (ix, iz) => {
+      const i = this.slotAt(ix, iz);
+      if (i >= 0 && this.kind[i] !== BURNING) this.set(i, ICE, 1, SURFACE.ice, 0, by, patch);
     });
     if (patch.cells === 0) this.dropPatch(patch);
   }
@@ -719,39 +726,31 @@ export class SurfaceField implements SurfaceSampler {
   }
 
   /**
-   * #101: the pool at (x, z): wet cells joined to it, streams included. Writes
-   * centres (x, z) into `out` (its length is the cap); returns how many, 0 on dry ground.
+   * #101: the pool of water that reaches within `reach` of (x, z): every wet cell
+   * joined to it (diagonals too), nearest first by steps. Painted water only: a
+   * lake is nobody's pool. Writes centres into `out`; returns how many.
    */
-  pool(x: number, z: number, out: Float32Array): number {
-    const max = out.length >> 1;
-    const seen = this.poolSeen;
-    seen.clear();
+  pool(x: number, z: number, reach: number, out: Float32Array): number {
+    const seen = new Set<number>();
     let n = 0;
-    const visit = (ix: number, iz: number): void => {
-      if (n >= max || seen.has(cellKey(ix, iz))) return;
-      const cx = (ix + 0.5) * this.cell;
-      const cz = (iz + 0.5) * this.cell;
-      const i = this.slots.get(cellKey(ix, iz));
-      const wet = i !== undefined && this.kind[i] !== NONE ? this.kind[i] === WET && this.shown(i) >= 0.3 : this.ground.water(cx, cz) > 0.5;
-      if (!wet) return;
-      seen.add(cellKey(ix, iz));
-      out[n * 2] = cx;
-      out[n * 2 + 1] = cz;
+    const take = (ix: number, iz: number): void => {
+      const key = cellKey(ix, iz);
+      if (n * 2 + 1 >= out.length || seen.has(key)) return;
+      const i = this.slots.get(key);
+      if (i === undefined || this.kind[i] !== WET || this.shown(i) < 0.3) return;
+      seen.add(key);
+      out[n * 2] = (ix + 0.5) * this.cell;
+      out[n * 2 + 1] = (iz + 0.5) * this.cell;
       n++;
     };
-    // The cell itself, or one beside it.
-    const ax = Math.floor(x / this.cell);
-    const az = Math.floor(z / this.cell);
-    for (let k = 0; k < 9 && n === 0; k++) visit(ax + AROUND[k * 2], az + AROUND[k * 2 + 1]);
+    this.eachCell(x, z, Math.max(reach, this.cell), take);
     for (let k = 0; k < n; k++) {
       const ix = Math.floor(out[k * 2] / this.cell);
       const iz = Math.floor(out[k * 2 + 1] / this.cell);
-      for (let s = 1; s < 9; s++) visit(ix + AROUND[s * 2], iz + AROUND[s * 2 + 1]);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) take(ix + dx, iz + dz);
     }
     return n;
   }
-
-  private readonly poolSeen = new Set<number>();
 
   /** Every live cell (stand-in views, tests). */
   forEachCell(visit: (x: number, z: number, kind: SurfaceKind | null, amount: number, steam: number) => void): void {

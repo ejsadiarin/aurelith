@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { CUES } from '../src/audio/cues';
 import { ABILITIES } from '../src/combat/AbilityRegistry';
 import { ACTION_ANIMS } from '../src/combat/abilityAnims';
-import { SurfaceField } from '../src/combat/elements/SurfaceField';
 import { attackOf } from '../src/combat/elements/table';
 import { TEMPEST, Wildfire, cloudPick, cycloneArt, leapsOn, liftSpeed, nextLeap, takeOn, type FireGround, type TempestId } from '../src/combat/tempest';
 import { AIM_SHAPES } from '../src/game/aimShapes';
@@ -17,7 +16,6 @@ const seeded = (seed: number) => (): number => {
   seed = (seed * 1103515245 + 12345) & 0x7fffffff;
   return seed / 0x7fffffff;
 };
-const by = { owner: 0, team: 'dawn' as const, burn: 1 };
 
 describe('Storm, Gale and Solar magic (#101): what it needs', () => {
   it('each has a slot, an aim, a sound, an element, a pose, a node, and is on no default bar', () => {
@@ -113,20 +111,5 @@ describe('Wildfire', () => {
     const blown = run(meadow, 2, (f, t) => t < 0.02 && f.blow(1, 0)).lit;
     expect(Math.max(...blown.map(([x]) => x))).toBeGreaterThan(calm + 2);
     expect(Math.min(...blown.map(([x]) => x))).toBeGreaterThan(-3);
-  });
-});
-
-describe('a pool', () => {
-  it('is all the wet ground joined to a point, and no other', () => {
-    const f = new SurfaceField({ fuel: () => 1, water: () => 0 });
-    f.paint('tide', 0, 0, 3, 1, by);
-    f.paint('tide', 5, 0, 3, 1, by);
-    f.paint('tide', 20, 0, 3, 1, by);
-    const out = new Float32Array(520);
-    const n = f.pool(0, 0, out);
-    expect(n).toBeGreaterThan(40);
-    expect(Math.max(...Array.from({ length: n }, (_, i) => out[i * 2]))).toBeLessThan(9);
-    expect(f.pool(0, 12, out)).toBe(0);
-    expect(new SurfaceField({ fuel: () => 1, water: () => 1 }).pool(0, 0, out)).toBe(260);
   });
 });

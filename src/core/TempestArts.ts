@@ -8,7 +8,7 @@ import { WindColumn, boltGather, boltGrounded, boltLeap, boltLand, cloudFeeler, 
 import { damp } from '../visuals/characters/ProceduralKit';
 import type { GameOptions } from './GameSupport';
 import { rand } from './rng';
-import { StoneArts } from './StoneArts';
+import { WaterArts } from './WaterArts';
 
 /**
  * Storm, Gale and Solar magic (#101): Chain Lightning, Storm Cloud, Cyclone,
@@ -112,7 +112,7 @@ const _ground = { burning: 0, wet: 0, fuel: 0 };
 /** The wind has no hold on these. */
 const heavy = (e: Enemy): boolean => e.isBoss || e.kind === 'warden' || e.kind === 'golem' || e.dummy?.type === 'colossus';
 
-export class TempestArts extends StoneArts {
+export class TempestArts extends WaterArts {
   private readonly leaps: Chain[] = [];
   private readonly clouds: Cloud[] = [];
   private readonly columns: Column[] = [];

@@ -17,7 +17,7 @@
  *  - load: 12 patches and 4 walls live; 100 casts leave GPU resources flat; ≥ 60 fps
  *  Shots → docs/shots/77/
  *
- *   npm run elements:check   (ELEMENTS_ONLY=steam,freeze,conduct,storm,gale,wildfire,wall,clash,hero,steel,load; ELEMENTS_SHOTS=0)
+ *   npm run elements:check   (ELEMENTS_ONLY=steam,freeze,conduct,storm,gale,wildfire,wall,stone,tide,ice,clash,hero,steel,load; ELEMENTS_SHOTS=0)
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -594,6 +594,159 @@ async function main(): Promise<void> {
       let past = 0;
       for (let x = -1; x < 6; x++) if ((await run<{ here: { burning: number } }>(`__a.elements.surfaces(${x}, 54)`)).here.burning > 0.3) past++;
       check(past === 0, 'a strip of wet ground stops it', `${past} m burn past the water`);
+    }
+
+    /* ---- 4d. Tide and Frost magic (#101) -------------------------------------- */
+    interface Waters { last: { id: string; hits: number; held: number; stopped: number; melted: number; burst: number; end: string | null } | null; waves: Array<{ d: number; running: number; carried: number }>; prisons: Array<{ phase: string; enemy: number | null; height: number }>; rains: number; spears: string[]; sliding: boolean }
+    const waters = (): Promise<Waters> => run<Waters>('__a.waters.state()');
+    const place = async (art: string, x: number, z: number, frames: number, charge = 0): Promise<void> => {
+      await run(`__a.cast('${art}', { target: { x: ${x}, z: ${z} }, charge: ${charge} })`);
+      await step(frames);
+    };
+    const at = async (id: number): Promise<V> => (await game()).enemies.find((e) => e.id === id)!.pos;
+    const melee = async (family = 'staff'): Promise<void> => {
+      await reset();
+      await run(`(() => { __a.builds.wield('${family}'); __a.teleport(0, 30); __a.arts.face(Math.PI); })()`);
+    };
+    if (want('tide')) {
+      await melee();
+      const a = (await spawn('striker', 0.6, 22))!;
+      const giant = (await spawn('colossus', -2, 20))!;
+      await run(`__a.elements.paint('solar', 0, 25, 2)`);
+      const [z0, g0] = [(await at(a)).z, (await at(giant)).z];
+      const steam0 = (await state()).reactions.steam ?? 0;
+      await place('riptide', 0, 14, 40);
+      const early = (await waters()).last;
+      await step(130);
+      const w = (await waters()).last;
+      check(early?.hits === 0 && w?.held === 1 && z0 - (await at(a)).z > 7 && g0 - (await at(giant)).z < 3, `Riptide stands up first, then carries one ${(z0 - (await at(a)).z).toFixed(1)} m; a Colossus stays`, JSON.stringify({ early, w, z0, z1: (await at(a)).z, g0, g1: (await at(giant)).z }));
+      check(((await state()).reactions.steam ?? 0) > steam0, 'it puts out the fire on its way');
+      await shot('riptide');
+      await melee();
+      await run('(async () => { __a.elements.cover(0, 21, 0, 1); await __a.step(40); })()');
+      const behind = (await spawn('sentinel', 0, 17))!;
+      await place('riptide', 0, 14, 170);
+      const s = (await waters()).last;
+      check(s?.stopped === 9 && s.hits === 0 && Object.keys(await statusOf(behind)).length === 0, 'a wall of stone across it stops all of it', JSON.stringify(s));
+      await melee();
+      await run(`__a.cast('upheaval', { target: { x: 0, z: 22 } })`);
+      await step(80);
+      await place('riptide', 0, 14, 170);
+      const split = (await waters()).last;
+      check(Boolean(split && split.stopped > 0 && split.stopped < 7), `a pillar only splits it (${split?.stopped} of 9 strips)`, JSON.stringify(split));
+
+      // Water Prison: held, then each way out.
+      const hold = async (): Promise<number> => {
+        await melee();
+        const id = (await spawn('striker', 0, 23))!;
+        await place('waterprison', 0, 23, 80);
+        return id;
+      };
+      await hold();
+      const h = (await waters()).prisons[0];
+      check(h?.phase === 'hold' && h.height > 0.7, `Water Prison holds one ${h?.height.toFixed(2)} m off the ground`, JSON.stringify(await waters()));
+      await shot('water-prison');
+      await step(200);
+      const time = (await waters()).last;
+      check(time?.end === 'time' && (await waters()).prisons.length === 0, 'it lets go by itself', JSON.stringify(time));
+      await hold();
+      await place('boulder', 0, 23, 110);
+      const struck = (await waters()).last;
+      check(struck?.end === 'struck', 'a strong blow bursts it', JSON.stringify(struck));
+      await hold();
+      await place('thunder', 0, 23, 60, 0.2);
+      const storm = (await waters()).last;
+      check(storm?.end === 'storm', 'lightning ends it', JSON.stringify(storm));
+      await hold();
+      await place('icespears', 0, 23, 45);
+      const mid = (await waters()).prisons[0]?.phase;
+      await step(140);
+      const ice = (await waters()).last;
+      check(mid === 'ice' && ice?.id === 'icespears', 'cold turns it to ice first', JSON.stringify({ mid, ice }));
+      check((await waters()).prisons.length === 0, 'and the ice falls and shatters');
+      await melee();
+      await spawn('colossus', 0, 23);
+      await place('waterprison', 0, 23, 80);
+      check((await waters()).prisons.length === 0 && (await waters()).last?.held === 0, 'a Colossus is too heavy for it');
+
+      // Rainfall: soaks, douses, and the pool takes lightning and cold.
+      await melee();
+      const ids = [(await spawn('sentinel', -4, 22))!, (await spawn('sentinel', 4, 22))!, (await spawn('sentinel', 0, 25))!];
+      await run(`__a.elements.paint('solar', 0, 21, 2)`);
+      const s0 = (await state()).reactions.steam ?? 0;
+      await place('rainfall', 0, 22, 150);
+      const soaked = await Promise.all(ids.map(statusOf));
+      check(soaked.every((x) => x.soaked > 0) && ((await state()).reactions.steam ?? 0) > s0, 'Rainfall soaks everyone under it and puts the fire out', JSON.stringify(soaked));
+      await shot('rainfall');
+      await place('thunder', 0, 25, 40, 0.2);
+      const charged = await Promise.all(ids.map(statusOf));
+      check(charged.every((x) => x.charged > 0), 'lightning at one end shocks everyone in the pool', JSON.stringify(charged));
+      await place('icespears', 0, 21, 120);
+      const caught = (await state()).enemies.filter((e) => e.frozen).length;
+      check(caught >= 2, `cold freezes the whole pool: ${caught} of 3 are caught in it`, `${caught} frozen`);
+    }
+    if (want('ice')) {
+      await melee();
+      const id = (await spawn('sentinel', 0, 20))!;
+      await place('icespears', 0, 20, 25);
+      const forming = await waters();
+      check(forming.last?.hits === 0 && forming.spears.length === 5, 'Ice Spears form before they are thrown', JSON.stringify(forming));
+      await step(110);
+      const v = await waters();
+      check(v.last?.hits === 5 && ((await statusOf(id)).chilled ?? 0) > 0, 'all five strike and chill', JSON.stringify({ last: v.last, status: await statusOf(id) }));
+      await melee();
+      const wet = (await spawn('sentinel', 0, 20))!;
+      await run(`__a.elements.paint('tide', 0, 20, 2)`);
+      await step(20);
+      await place('icespears', 0, 20, 70);
+      check(((await statusOf(wet)).frozen ?? 0) > 0, 'someone soaked is frozen solid', JSON.stringify(await statusOf(wet)));
+      await melee();
+      await run('(async () => { __a.elements.cover(0, 24, 0, 1); await __a.step(40); })()');
+      const safe = (await spawn('sentinel', 0, 20))!;
+      await place('icespears', 0, 20, 110);
+      check((await waters()).last?.hits === 0 && !(await statusOf(safe)).chilled, 'a wall of stone stops them', JSON.stringify((await waters()).last));
+
+      const raise = async (z: number): Promise<void> => {
+        await melee();
+        await place('glacier', 0, z, 80);
+      };
+      await raise(22);
+      const g = (await walls())[0];
+      check(g?.kind === 'ice' && g.standing === 7, `Glacier stands, ${g?.standing} blocks of ice`, JSON.stringify(g));
+      await shot('glacier');
+      const run0 = async (x: number, z: number, y?: number): Promise<{ sliding: boolean; far: number }> => {
+        await run(`(() => { __a.teleport(${x}, ${z}${y === undefined ? '' : `, ${y}`}); __a.arts.face(Math.PI / 2); __a.clearCamera(); })()`);
+        await step(40);
+        await page.keyboard.down('d');
+        await step(35);
+        await page.keyboard.up('d');
+        const p = (await game()).player.pos;
+        const { sliding } = await waters();
+        await step(40);
+        const q = (await game()).player.pos;
+        return { sliding, far: Math.hypot(q.x - p.x, q.z - p.z) };
+      };
+      const dry = await run0(-4, 34);
+      const foot = await run0(-4.4, 23.9);
+      const top = await run0(-4.4, 22, 20);
+      check(!dry.sliding && foot.sliding && foot.far > dry.far + 1, `along its foot the hero slides on for ${foot.far.toFixed(1)} m (${dry.far.toFixed(1)} on dry ground)`, JSON.stringify({ dry, foot }));
+      check(top.sliding, 'and so along its top', JSON.stringify(top));
+      await raise(20);
+      await place('starfall', 0, 20, 150);
+      const melted = (await waters()).last;
+      check((melted?.melted ?? 0) >= 2 && ((await walls())[0]?.standing ?? 0) < 7, `fire melts it (${melted?.melted} blocks)`, JSON.stringify(melted));
+      await raise(23);
+      const near = (await spawn('sentinel', 0, 18.5))!;
+      await place('boulder', 0, 22, 120);
+      const burst = (await waters()).last;
+      check((burst?.burst ?? 0) >= 1 && ((await statusOf(near)).chilled ?? 0) > 0, `a Boulder bursts ${burst?.burst} blocks and the shards chill who stands behind`, JSON.stringify({ burst, s: await statusOf(near) }));
+      await melee();
+      await place('glacier', 0, 26.4, 80);
+      await run(`(() => { __a.builds.wield('longsword'); __a.arts.face(Math.PI); })()`);
+      await run(`__a.cast('stonebreaker', { target: { x: 0, z: 18 } })`);
+      await step(80);
+      const sb = await run<{ last: { blocks: number; edge: string | null } | null }>('__a.stone.state()');
+      check((sb.last?.blocks ?? 0) >= 2 && sb.last?.edge === 'frost', `Stonebreaker makes ice shards of ${sb.last?.blocks} blocks`, JSON.stringify(sb.last));
     }
 
     /* ---- 5. Skill against skill ---------------------------------------------- */

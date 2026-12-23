@@ -1,8 +1,9 @@
-/** Name shader programs that link after boot (#45): npx tsx scripts/late-programs.ts */
+/** Name shader programs that link after boot (#45): npx tsx scripts/late-programs.ts [arts…] (SMOKE_URL: a preview that is up) */
 import { closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { wield } from './lib/wield';
 
 const preview = process.env.SMOKE_URL ? null : await startPreview(4342);
+const only = process.argv.slice(2);
 const browser = await launchChromium(false);
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 try {
@@ -10,9 +11,8 @@ try {
   await waitForPlaying(page, { timeout: 120_000 });
   let seen = new Set(await debug<string[]>(page, '__a.vfx.programs()'));
   console.log(`boot: ${seen.size} programs`);
-  const arts = ['starfall', 'nova', 'beam', 'mend', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'parry', 'mirror', 'tower', 'upheaval', 'boulder', 'faultline', 'stonebreaker', 'chainbolt', 'stormcloud', 'cyclone', 'updraft', 'wildfire'];
-  const only = process.env.LATE_ONLY?.split(',');
-  for (const art of only ?? [...arts, ...Array.from({ length: 11 }, (_, i) => i)]) {
+  const arts = ['starfall', 'nova', 'beam', 'mend', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'parry', 'mirror', 'tower', 'upheaval', 'boulder', 'faultline', 'stonebreaker', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier', 'chainbolt', 'stormcloud', 'cyclone', 'updraft', 'wildfire'];
+  for (const art of only.length ? only : [...arts, ...Array.from({ length: 11 }, (_, i) => i)]) {
     await wield(page, typeof art === 'number' ? 'breath' : art);
     await debug(page, typeof art === 'number' ? `__a.castTidal(${art})` : `__a.cast('${art}', { charge: 0.8, path: [{ x: -4, z: 2 }, { x: 4, z: 2 }] })`);
     await page.waitForTimeout(900);

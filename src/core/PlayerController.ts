@@ -119,6 +119,11 @@ export class PlayerController extends CameraDirector {
     );
   }
 
+  /** #101: how firmly the feet hold the ground (`LocomotionInput.grip`). */
+  protected grip(): number {
+    return 1;
+  }
+
   /** #83 Falling Petal: a set arc over `dur` seconds instead of the jump's own gravity. */
   protected leap: { t: number; dur: number; height: number; from: number; to: number } | null = null;
 
@@ -180,6 +185,7 @@ export class PlayerController extends CameraDirector {
         walk,
         sprint: !walk && this.sprintHold > LOCOMOTION.sprintHoldDelay,
         speedScale: this.speedScale(),
+        grip: this.grip(),
         grade: this.groundGrade,
         grounded,
       },

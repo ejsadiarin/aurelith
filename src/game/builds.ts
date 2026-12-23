@@ -90,6 +90,11 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   veil: spell('tide'),
   rime: blade,
   galewheel: armed,
+  riptide: spell('tide'),
+  waterprison: spell('tide'),
+  rainfall: spell('tide'),
+  icespears: spell('frost'),
+  glacier: spell('frost'),
 };
 
 export interface FamilyProfile {

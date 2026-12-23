@@ -58,6 +58,11 @@ export type ActionId =
   | 'cloister'
   | 'veil'
   | 'galewheel'
+  | 'riptide'
+  | 'waterprison'
+  | 'rainfall'
+  | 'icespears'
+  | 'glacier'
   | 'gravity_repel'
   | 'gravity_launch'
   | 'sanctum'
@@ -327,6 +332,13 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   cloister: full('Spell_Simple_Enter', 0, 0.2, 0.2, 0.34, { strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
   veil: upper('Sword_Regular_A', 0.04, 0.18, 0.12, 0.3, { ...RISING }),
   galewheel: upper('Sword_Regular_B', 0.06, 0.12, 0.12, 0.28, { ...BACKHAND }),
+  // #101 Tide: the wave shoved out with the whole body; the ball drawn up and shut; both arms raised for the rain.
+  riptide: full('Push_Loop', 0.1, 0.34, 0.3, 0.38, { rootLock: true, pre: { clip: 'Farm_PlantSeed', from: 0.2, duration: 0.2, rate: 1.4 } }),
+  waterprison: full('Melee_Hook', 0.05, 0.2, 0.14, 0.34, { ...HOOK }),
+  rainfall: full('Spell_Simple_Enter', 0.0, 0.3, 0.2, 0.42, { rootLock: true, strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
+  // #101 Frost: the volley gathered overhead and hurled; the wall hauled up out of the ground.
+  icespears: full('OverhandThrow', 0.2, 0.5, 0.5, 0.34, { rootLock: true, ...HURL }),
+  glacier: full('Farm_PlantSeed', 0.25, 0.24, 0.16, 0.36, { rootLock: true, strike: [0.05, 0.24, 0.6, 0.72, 0.85], tail: { seconds: 0.15, to: 0.95 } }),
   // Mirror Legion: the shield snapped open, the selves step out.
   legion: upper('Idle_Shield_Break', 0.05, 0.18, 0.1, 0.3, { speed: 1.2 }),
   // Twin Gravity: a two-handed push (Repel) and the overhand hurl (Collapse).

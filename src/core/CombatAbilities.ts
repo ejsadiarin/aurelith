@@ -865,6 +865,11 @@ export class CombatAbilities extends ElementalCombat {
     castUpheaval: (target) => this.castUpheaval(target),
     castBoulder: (target) => this.castBoulder(target),
     castTempest: (id, target) => this.castTempest(id, target),
+    castRiptide: (target) => this.castRiptide(target),
+    castWaterPrison: (target) => this.castWaterPrison(target),
+    castRainfall: (target) => this.castRainfall(target),
+    castIceSpears: (target) => this.castIceSpears(target),
+    castGlacier: (target) => this.castGlacier(target),
   };
 
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {
@@ -982,6 +987,27 @@ export class CombatAbilities extends ElementalCombat {
   /** #101: filled by `TempestArts`. */
   protected castTempest(id: TempestId, target: THREE.Vector3): void {
     void id;
+    void target;
+  }
+
+  /** #101: filled by `WaterArts`. */
+  protected castRiptide(target: THREE.Vector3): void {
+    void target;
+  }
+
+  protected castWaterPrison(target: THREE.Vector3): void {
+    void target;
+  }
+
+  protected castRainfall(target: THREE.Vector3): void {
+    void target;
+  }
+
+  protected castIceSpears(target: THREE.Vector3): void {
+    void target;
+  }
+
+  protected castGlacier(target: THREE.Vector3): void {
     void target;
   }
 

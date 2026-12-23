@@ -93,6 +93,8 @@ export interface AurelithDebugApi {
   readonly stone: ReturnType<Game['debugStone']>;
   /** #101: Storm, Gale and Solar magic: the last cast, clouds, columns, fires. */
   readonly tempest: ReturnType<Game['debugTempest']>;
+  /** #101: Tide and Frost magic: the last cast, waves, prisons, rain. */
+  readonly waters: ReturnType<Game['debugWaters']>;
   /** #97: guard skills. */
   readonly guards: ReturnType<Game['debugGuards']>;
   /** #104: the defences standing, what they met, and a test blow on a barrier. */
@@ -198,6 +200,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get wards() {
       return game.debugWards();
+    },
+    get waters() {
+      return game.debugWaters();
     },
     get guards() {
       return game.debugGuards();

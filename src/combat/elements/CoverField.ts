@@ -10,7 +10,7 @@ import type { ElementId, OwnerId, TeamId } from './types';
 
 export type CoverKind = 'stone' | 'ice';
 /** What a block is drawn as: a kind's own block, or one of stone's other shapes (#101). */
-export type CoverLook = CoverKind | 'pillar' | 'ridge';
+export type CoverLook = CoverKind | 'pillar' | 'ridge' | 'glacier';
 
 export const COVER = {
   maxStone: 6,
@@ -103,6 +103,8 @@ export interface Cover {
   crumbles: boolean;
   /** Seconds before it is solid to walkers: the hero is still riding it up (#101). */
   soft: number;
+  /** What struck it last. */
+  by: ElementId;
 }
 
 export interface SegmentSpec {
@@ -193,7 +195,7 @@ export class CoverField {
       for (let i = 0; i < COVER.maxSegments; i++) {
         segments.push({ index: c * COVER.maxSegments + i, kind: c < COVER.maxStone ? 'stone' : 'ice', look: c < COVER.maxStone ? 'stone' : 'ice', x: 0, y: 0, z: 0, yaw: 0, halfWidth: 0, halfThick: 0, height: 0, hp: 0, maxHp: 0, standing: false, rise: 0, delay: 0, sin: 0, cos: 1 });
       }
-      this.covers.push({ index: c, id: 0, kind: c < COVER.maxStone ? 'stone' : 'ice', owner: 0, team: 'dawn', active: false, x: 0, y: 0, z: 0, segments, used: 0, standing: 0, segment: -1, life: 0, sinking: false, crumbles: false, soft: 0 });
+      this.covers.push({ index: c, id: 0, kind: c < COVER.maxStone ? 'stone' : 'ice', owner: 0, team: 'dawn', active: false, x: 0, y: 0, z: 0, segments, used: 0, standing: 0, segment: -1, life: 0, sinking: false, crumbles: false, soft: 0, by: 'aether' });
     }
   }
 
@@ -230,6 +232,7 @@ export class CoverField {
     slot.life = own.life ?? cfg.life;
     slot.crumbles = own.crumbles ?? false;
     slot.soft = own.soft ?? 0;
+    slot.by = 'aether';
     slot.segment = -1;
     slot.used = Math.min(specs.length, COVER.maxSegments);
     slot.standing = slot.used;
@@ -327,6 +330,7 @@ export class CoverField {
     const edge = elementEdge(element, cover.kind === 'stone' ? 'stone' : 'frost');
     const force = power * edge;
     const need = segment.hp;
+    cover.by = element;
     segment.hp = Math.max(0, need - force);
     cover.segment = cover.segments.indexOf(segment);
     if (segment.hp > 1e-3) {

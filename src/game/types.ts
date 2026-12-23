@@ -77,7 +77,14 @@ export type SpellId =
   | 'cloister'
   | 'veil'
   | 'rime'
-  | 'galewheel';
+  | 'galewheel'
+  // #101: Tide.
+  | 'riptide'
+  | 'waterprison'
+  | 'rainfall'
+  // #101: Frost.
+  | 'icespears'
+  | 'glacier';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
@@ -119,7 +126,12 @@ export type SkillId =
   | 'wildfire'
   | 'lattice'
   | 'cloister'
-  | 'veil';
+  | 'veil'
+  | 'riptide'
+  | 'waterprison'
+  | 'rainfall'
+  | 'icespears'
+  | 'glacier';
 
 export interface Item {
   id: string;

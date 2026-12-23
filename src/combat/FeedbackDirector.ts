@@ -207,7 +207,7 @@ const PRIORITY: Record<ProfileName, number> = {
 };
 
 /** #83: arts whose blows are read from the steel and the target alone: no full-screen frame, even on a kill. */
-const FRAMELESS: ReadonlySet<string> = new Set(['flashcut', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'faultline', 'stonebreaker', 'chainbolt', 'reaction:shock', 'stormcloud', 'cyclone', 'firestorm', 'waterspout', 'updraft', 'wildfire', 'undertow', 'icicle', 'skybolt', 'skyspear', 'heron', 'windshear', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'winteredge']);
+const FRAMELESS: ReadonlySet<string> = new Set(['flashcut', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'faultline', 'stonebreaker', 'chainbolt', 'reaction:shock', 'stormcloud', 'cyclone', 'firestorm', 'waterspout', 'updraft', 'wildfire', 'undertow', 'icicle', 'skybolt', 'skyspear', 'heron', 'windshear', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'winteredge', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier']);
 
 export interface FeedbackHost {
   playImpact: (

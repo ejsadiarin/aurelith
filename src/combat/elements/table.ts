@@ -60,6 +60,13 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   waterspout: attack('tide', 0.5, 4, 0.9),
   updraft: attack('gale', 1, 3, 1),
   wildfire: attack('solar', 1, 3.5, 1),
+  // #101 Tide. Rain soaks through `ElementSystem.soak`, so its drops don't react one by one.
+  riptide: attack('tide', 1, 5, 1),
+  waterprison: attack('tide', 1, 3, 1),
+  rainfall: attack('tide', 0, 1, 1),
+  // Frost.
+  icespears: attack('frost', 1, 2, 0.9),
+  glacier: attack('frost', 1, 5, 1),
   // Unaligned force
   cleave: attack('aether', 0, 5),
   hundredfold: attack('aether', 0, 3),

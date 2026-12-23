@@ -359,6 +359,7 @@ export class Matter {
     for (const kind of ['petal', 'reed', 'stone'] as const) this.flakes.spawn({ kind, x: at.x, y: at.y, z: at.z, size: 0.05, life: 30, color: 0xffffff });
     this.edges.orb('void', at.x, at.y, at.z, 0.1);
     this.water.wave(at.x, at.z, 0, 1, 0, 1, 0.1, 0.05);
+    this.water.ball(at.x, at.y, at.z);
   }
 
   dispose(): void {

@@ -16,7 +16,7 @@
  */
 import { SKILL_RANGE, beamPoint, rasenganPoint, type AimSpell, type PathPoint } from './aimShapes';
 
-export type TravelSpell = 'zoltraak' | 'beam' | 'purple' | 'rasengan' | 'moonfang' | 'cannon' | 'gravity' | 'dawnbringer' | 'boulder';
+export type TravelSpell = 'zoltraak' | 'beam' | 'purple' | 'rasengan' | 'moonfang' | 'cannon' | 'gravity' | 'dawnbringer' | 'boulder' | 'icespears';
 
 export function isTravelSpell(spell: AimSpell): spell is TravelSpell {
   return spell in TRAVEL;
@@ -49,6 +49,8 @@ export const TRAVEL: Record<TravelSpell, TravelProfile> = {
   dawnbringer: { shape: 'lob', end: 'point', stop: 'solid', lift: 0 },
   // #101: thrown; it breaks on the first solid thing.
   boulder: { shape: 'lob', end: 'point', stop: 'solid', lift: 0 },
+  // #101: five in a row down one line.
+  icespears: { shape: 'straight', end: 'point', stop: 'solid', lift: 0 },
 };
 
 /** The charged Zoltraak flies on and cuts clean through. */
@@ -81,6 +83,8 @@ export function pathHalfWidth(spell: TravelSpell, charged: boolean, ratio: numbe
       return 0.5;
     case 'dawnbringer':
       return 1.2;
+    case 'icespears':
+      return 0.45;
     case 'boulder':
       return 0.75;
   }

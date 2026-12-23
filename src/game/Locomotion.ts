@@ -104,6 +104,8 @@ export interface LocomotionInput {
   sprint: boolean;
   /** Class, gear, charge and stance multipliers. */
   speedScale: number;
+  /** #101: share of the grip left (1 = firm ground): on ice it is slow to stop. */
+  grip?: number;
   /** Ground grade along the heading (rise over run, positive uphill). */
   grade: number;
   grounded: boolean;
@@ -189,6 +191,7 @@ export class LocomotionModel {
     if (dt <= 0) return;
     const L = LOCOMOTION;
     const length = Math.hypot(input.dirX, input.dirZ);
+    const grip = input.grounded ? (input.grip ?? 1) : 1;
     const hasInput = length > 1e-4 && input.magnitude > 1e-3;
     const before = this.speedValue;
     const headingBefore = this.heading;
@@ -236,10 +239,10 @@ export class LocomotionModel {
         const offAxis = Math.abs(wrapAngle(desired - this.heading)) > Math.PI / 2;
         let rate = target > speed ? (input.grounded ? L.accel : L.airAccel) : input.grounded ? L.decel : L.airDecel;
         if (offAxis && target > speed) rate *= L.turnInPlacePenalty;
-        speed = approach(speed, target, rate * dt);
+        speed = approach(speed, target, (target < speed ? rate * grip : rate) * dt);
       }
     } else {
-      speed = approach(speed, 0, (input.grounded ? L.decel : L.airDecel) * dt);
+      speed = approach(speed, 0, (input.grounded ? L.decel * grip : L.airDecel) * dt);
     }
 
     this.speedValue = speed;
