@@ -803,7 +803,7 @@ function regionShape(x: number, z: number, h: number): number {
     if (d >= bank) continue;
     const bed = _brook[0] - 0.78 * (1 - 0.5 * smoothstep(half * 0.3, half, d));
     // Banks stand above the water, however low the land around lies.
-    h = lerp(bed, Math.max(h, _brook[0] + 0.28 * (1 - smoothstep(bank * 0.6, bank, d))), smoothstep(half * 0.92, half * 1.55, d) * 0.5 + smoothstep(half, bank * 0.93, d) * 0.5);
+    h = lerp(bed, Math.max(h, _brook[0] + 0.28 * (1 - smoothstep(bank * 0.6, bank, d))), smoothstep(half * 0.92, half * 1.55, d) * 0.75 + smoothstep(half, bank * 0.93, d) * 0.25);
   }
   // Lakes: the land around them stands above their level.
   for (const lake of LAKES) {

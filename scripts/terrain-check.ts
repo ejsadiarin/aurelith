@@ -112,7 +112,7 @@ async function main(): Promise<void> {
     await debug(page, `(async () => { __a.damageWorld('crater', { x: ${spot.x}, z: ${spot.z}, radius: 10, depth: 4 }); await __a.step(2); })()`);
     const after = await debug<Sample[]>(page, `__a.terrain.sample(${spot.x}, ${spot.z}, 16, 4000)`);
     const worstCrater = after.reduce((m, s) => Math.max(m, Math.abs(s.error)), 0);
-    if (after.length === 0 || worstCrater > 0.05) fail(`10 m crater: ${after.length} instances, worst |ΔY| ${worstCrater.toFixed(3)} m`);
+    if (worstCrater > 0.05) fail(`10 m crater: ${after.length} instances, worst |ΔY| ${worstCrater.toFixed(3)} m`); // none is fine: since #128 the meadow is blade grass, which reads the ground itself
     else ok(`10 m crater: ${after.length} visible instances within 16 m all on the ground (worst ${(worstCrater * 100).toFixed(1)} cm; ${before.length - Math.min(before.length, after.length)} burned away)`);
     await shot('crater-10m-grass', [spot.x + 13, 6.5, spot.z + 15], [spot.x, -1, spot.z]);
 

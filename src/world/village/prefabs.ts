@@ -108,6 +108,33 @@ export function prism(w: number, h: number, d: number): THREE.BufferGeometry {
 /** Panes and embers are painted brighter than white, so they shine (anime/light.ts). */
 const lit = (c: THREE.Color): void => void c.multiplyScalar(2.3);
 
+/** Trim that comes away as one piece: many small boxes, each its own colour, in a single part. */
+class Trim {
+  private readonly geometries: THREE.BufferGeometry[] = [];
+  private readonly colors: THREE.Color[] = [];
+
+  add(geometry: THREE.BufferGeometry, color: number, matrix: THREE.Matrix4): void {
+    const g = (geometry.index ? geometry.toNonIndexed() : geometry.clone()).applyMatrix4(matrix);
+    this.geometries.push(g);
+    const c = new THREE.Color(color);
+    for (let i = 0; i < g.getAttribute('position').count; i += 3) this.colors.push(c);
+  }
+
+  into(b: MeshBuilder): void {
+    const total = this.geometries.reduce((n, g) => n + g.getAttribute('position').array.length, 0);
+    const pos = new Float32Array(total);
+    let o = 0;
+    for (const g of this.geometries) {
+      pos.set(g.getAttribute('position').array as Float32Array, o);
+      o += g.getAttribute('position').array.length;
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    let face = 0;
+    b.add(merged, 0xffffff, { variation: 0, solid: false, painter: (c, _n, _p, rnd) => void c.copy(this.colors[face++]).multiplyScalar(0.96 + rnd * 0.08) });
+  }
+}
+
 /** A roof slab in overlapping rows: closed, `run` long down the slope (+x is the eave), `d` deep. */
 function shingles(run: number, thick: number, d: number, rows: number): THREE.BufferGeometry {
   const shape = new THREE.Shape();
@@ -162,16 +189,18 @@ function wall(
       b.add(box(w * 0.96, high * 0.96, t * 0.3), GLASS, { matrix: at(0, 0, 0), variation: 0.03, solid: false, painter: lit });
       // Frame, cross, sill and a box of flowers on the outside.
       const out = t / 2;
-      for (const side of [-1, 1]) b.add(box(0.1, high + 0.16, 0.12), TIMBER, { matrix: at((side * w) / 2, 0, out), variation: 0.05, solid: false });
-      b.add(box(w + 0.26, 0.12, 0.18), TIMBER, { matrix: at(0, high / 2 + 0.04, out), variation: 0.05, solid: false });
-      b.add(box(0.06, high, 0.08), TIMBER, { matrix: at(0, 0, t * 0.2), variation: 0.04, solid: false });
-      b.add(box(w, 0.06, 0.08), TIMBER, { matrix: at(0, high * 0.08, t * 0.2), variation: 0.04, solid: false });
-      b.add(box(w + 0.2, 0.2, 0.3), PAL.barkLight, { matrix: at(0, -high / 2 - 0.12, out + 0.12), variation: 0.06, solid: false });
+      const trim = new Trim();
+      for (const side of [-1, 1]) trim.add(box(0.1, high + 0.16, 0.12), TIMBER, at((side * w) / 2, 0, out));
+      trim.add(box(w + 0.26, 0.12, 0.18), TIMBER, at(0, high / 2 + 0.04, out));
+      trim.add(box(0.06, high, 0.08), TIMBER, at(0, 0, t * 0.2));
+      trim.add(box(w, 0.06, 0.08), TIMBER, at(0, high * 0.08, t * 0.2));
+      trim.add(box(w + 0.2, 0.2, 0.3), PAL.barkLight, at(0, -high / 2 - 0.12, out + 0.12));
       const seed = Math.round((c + mid) * 37 + len * 11);
       for (let i = 0; i < 6; i++) {
         const h = hash3(i, seed, 2.3, 7);
-        b.add(new THREE.IcosahedronGeometry(0.1 + h * 0.05, 0), i % 3 === 0 ? 0x5fa83c : PETALS[(i + seed) & 3], { matrix: at((i / 5 - 0.5) * w * 0.95, -high / 2 + 0.03 + h * 0.06, out + 0.12 + (h - 0.5) * 0.12), variation: 0.1, solid: false });
+        trim.add(new THREE.IcosahedronGeometry(0.1 + h * 0.05, 0), i % 3 === 0 ? 0x5fa83c : PETALS[(i + seed) & 3], at((i / 5 - 0.5) * w * 0.95, -high / 2 + 0.03 + h * 0.06, out + 0.12 + (h - 0.5) * 0.12));
       }
+      trim.into(b);
       const p = new THREE.Vector3(c, mid, t / 2 + 0.9).applyMatrix4(m);
       b.mark('window', p.x, p.y, p.z);
     }
@@ -282,17 +311,21 @@ function house(b: MeshBuilder, s: number, spec: HouseSpec, rnd: () => number): v
   pitchedRoof(b, s, w, d, y0 + h + 0.2 * s, (spec.thatch ? 2.8 : 3.1) * s, 0.55 * s, spec.roofColor, spec.wallColor, spec.thatch);
   chimney(b, s, w / 2 - 0.55 * s, -d * 0.15, y0 + h * 0.3, h * 0.7 + 3.5 * s);
   // A little roof over the door on two struts, and braces in the plaster.
-  b.add(box(1.7 * s, 0.1 * s, 1.0 * s), spec.roofColor, { matrix: trs(door[0], y0 + 2.3 * s, d / 2 + 0.42 * s, 0, 0.42), variation: 0.08, solid: false });
-  for (const side of [-1, 1]) b.add(box(0.09 * s, 0.09 * s, 0.95 * s), TIMBER, { matrix: trs(door[0] + side * 0.72 * s, y0 + 2.0 * s, d / 2 + 0.34 * s, 0, -0.75), variation: 0.05, solid: false });
+  const porch = new Trim();
+  porch.add(box(1.7 * s, 0.1 * s, 1.0 * s), spec.roofColor, trs(door[0], y0 + 2.3 * s, d / 2 + 0.42 * s, 0, 0.42));
+  for (const side of [-1, 1]) porch.add(box(0.09 * s, 0.09 * s, 0.95 * s), TIMBER, trs(door[0] + side * 0.72 * s, y0 + 2.0 * s, d / 2 + 0.34 * s, 0, -0.75));
+  porch.into(b);
   if (!spec.stone) {
     for (const [x, z, yaw] of [[0, d / 2 + 0.02, 0], [0, -d / 2 - 0.02, Math.PI], [w / 2 + 0.02, 0, Math.PI / 2], [-w / 2 - 0.02, 0, -Math.PI / 2]] as const) {
       const half = (yaw === 0 || yaw === Math.PI ? w : d) / 2;
       const m = trs(x, y0, z, yaw);
+      const braces = new Trim();
       for (const side of [-1, 1]) {
-        b.add(box(0.13 * s, 1.25 * s, 0.07 * s), TIMBER, { matrix: m.clone().multiply(trs(side * (half - 0.5 * s), h - 0.62 * s, 0, 0, 0, side * 0.62)), variation: 0.05, solid: false });
-        b.add(box(0.12 * s, h, 0.06 * s), TIMBER, { matrix: m.clone().multiply(trs(side * half * 0.18 + (yaw === 0 ? door[0] + side * 0.35 * s : 0), h / 2, 0)), variation: 0.05, solid: false });
+        braces.add(box(0.13 * s, 1.25 * s, 0.07 * s), TIMBER, m.clone().multiply(trs(side * (half - 0.5 * s), h - 0.62 * s, 0, 0, 0, side * 0.62)));
+        braces.add(box(0.12 * s, h, 0.06 * s), TIMBER, m.clone().multiply(trs(side * half * 0.18 + (yaw === 0 ? door[0] + side * 0.35 * s : 0), h / 2, 0)));
       }
-      if (yaw !== 0) b.add(box(half * 2, 0.14 * s, 0.07 * s), TIMBER, { matrix: m.clone().multiply(trs(0, h * 0.34, 0)), variation: 0.05, solid: false });
+      if (yaw !== 0) braces.add(box(half * 2, 0.14 * s, 0.07 * s), TIMBER, m.clone().multiply(trs(0, h * 0.34, 0)));
+      braces.into(b);
     }
   }
   b.mark('window', door[0], y0 + 1.9 * s, d / 2 + 1.0 * s);

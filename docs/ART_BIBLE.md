@@ -20,6 +20,11 @@ Objective: rekindle three Halo Stones, then face the **Hollow Warden** beneath t
 - heroine cape `#6d2f4a`; cloth `#2d2437`; skin `#f1c9b0`; hair `#f2dfb4`; gold `#e7b65f`
 - magic `#ffd889` (solar), `#8ef3e2` (aether), `#ff8f6a` (ember)
 
+## Direction 3: a world to be in (owner, 2026-12-24)
+The world itself becomes anime: Genshin-like scenery that matches the characters. This overrides the "World" line and the golden hour of
+Direction 2 below; skills and characters keep their rules. The places, their palettes, how it is built and how to extend it:
+[WORLD_ART.md](WORLD_ART.md). The test for every picture of the world: **do I want to be there?**
+
 ## Direction 2: a tangible world, anime heroes (owner, 2026-12-22)
 The owner finds the skills and the ground too cartoonish and wants the best art we can make. This section
 overrides anything older in this file that disagrees.

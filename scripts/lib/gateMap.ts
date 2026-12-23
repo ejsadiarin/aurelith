@@ -41,6 +41,13 @@ export const GATES: readonly Gate[] = [
     parallel: true,
   },
   {
+    id: 'sound',
+    script: 'sound:check',
+    triggers: ['src/audio/Soundscape.ts', 'src/audio/Audio.ts', 'src/world/anime/moods.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     id: 'input',
     script: 'input:check',
     triggers: ['src/core/KeyboardCapture.ts', 'src/core/InputController.ts', 'src/core/bindings.ts', 'index.html'],

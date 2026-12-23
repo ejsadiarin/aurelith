@@ -45,7 +45,8 @@ export class NatureKit {
           const leaf = data.leaf.subarray(lod.leafStart * LEAF_FLOATS, (lod.leafStart + lod.leafCount) * LEAF_FLOATS);
           return withKitLeaves(solid, leaf, data.leafLight.subarray(lod.leafStart * 4, (lod.leafStart + lod.leafCount) * 4), asset.height);
         });
-        const near = asset.lods[0];
+        // Trees are cut from their middle level: the leaves fall away at the blow, the limbs are what is left.
+        const near = asset.lods[asset.kind === 'tree' ? 1 : 0];
         kit.add({
           asset: { id: asset.id, kind: asset.kind, height: asset.height, radius: asset.radius, lods: asset.lods },
           lods,

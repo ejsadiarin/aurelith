@@ -33,7 +33,12 @@ async function main(): Promise<void> {
     for (const b of beds) check(b.rms > 0.008 && b.peak < 1.2 && b.seam < 0.12, `bed ${b.bed.padEnd(9)} rms ${b.rms.toFixed(3)} · peak ${b.peak.toFixed(2)} · seam ${b.seam.toFixed(3)} · ${b.ms.toFixed(0)} ms`);
     for (const [name, x, z, want] of PLACES) {
       await debug(page, `__a.teleport(${x}, ${z})`);
-      await page.waitForTimeout(6500);
+      // Under load frames come slowly: give the beds time to open.
+      for (let i = 0; i < 24; i++) {
+        await page.waitForTimeout(700);
+        const open = await debug<Record<string, number>>(page, '__a.mood.state().sound.open');
+        if (i > 6 && want.every((b) => (open?.[b] ?? 0) > 0.05)) break;
+      }
       const s = await debug<{ id: string; sound: { open: Record<string, number>; lives: number; phrases: number } }>(page, '__a.mood.state()');
       const open = s.sound.open ?? {};
       check(want.every((b) => (open[b] ?? 0) > 0.05), `${name} (${s.id}): ${Object.entries(open).filter(([, v]) => v > 0.02).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ')} · lives ${s.sound.lives} · phrases ${s.sound.phrases}`);

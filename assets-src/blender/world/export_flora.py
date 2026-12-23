@@ -235,7 +235,10 @@ def glow(g, su, q):
     step = max(1, su // 2)
     rows = [0, 2, 4, 6] if q else [0, 1, 2, 4, 6]
     v, c = v[rows][:, ::step], c[rows][:, ::step]
-    out = Soup().add(v.reshape(-1, 3), stone.grid_faces(v.shape[1], len(rows), True), np.clip(c.reshape(-1, 4) * 0.72, 0, 1))
+    f = stone.grid_faces(v.shape[1], len(rows), True)
+    if stone.normals(v.reshape(-1, 3), f)[:, 2].mean() > 0:  # gills look down
+        f = f[:, ::-1]
+    out = Soup().add(v.reshape(-1, 3), f, np.clip(c.reshape(-1, 4) * 0.72, 0, 1))
     if q < 2:
         for k in range(1, len(g.v)):
             out.add(g.v[k], g.f[k] - sum(len(x) for x in g.v[:k]), g.c[k])

@@ -19,7 +19,7 @@ export function makeWindUniforms(): WindUniforms {
 export function withWind(
   material: THREE.Material,
   wind: WindUniforms,
-  kind: 'grass' | 'canopy' | 'reed',
+  kind: 'grass' | 'canopy',
   amount: number,
 ): void {
   material.onBeforeCompile = (shader) => {
@@ -28,7 +28,7 @@ export function withWind(
     shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nvarying float vCloudShade;\n${shader.vertexShader}`;
     shader.fragmentShader = `varying float vCloudShade;\n${shader.fragmentShader}`;
     const inject =
-      kind === 'grass' || kind === 'reed'
+      kind === 'grass'
         ? `
         #ifdef USE_INSTANCING
           vec3 windOrigin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
@@ -36,7 +36,7 @@ export function withWind(
           vec3 windOrigin = position;
         #endif
         float bladeH = clamp(position.y, 0.0, 1.4);
-        float phase = uTime * ${kind === 'reed' ? '1.05' : '1.8'} + windOrigin.x * 0.34 + windOrigin.z * 0.27;
+        float phase = uTime * 1.8 + windOrigin.x * 0.34 + windOrigin.z * 0.27;
         float gust = (sin(phase) * 0.7 + sin(phase * 1.73 + 1.7) * 0.3) * uWindStrength;
         float bend = pow(bladeH, 1.35) * ${amount.toFixed(3)};
         transformed.x += gust * bend;
@@ -158,20 +158,6 @@ export function createGrassMaterial(wind: WindUniforms): THREE.MeshStandardMater
     dithering: true,
   });
   withWind(m, wind, 'grass', 0.12);
-  return m;
-}
-
-export function createReedMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.9,
-    metalness: 0,
-    side: THREE.DoubleSide,
-    emissive: new THREE.Color(0x172b22),
-    emissiveIntensity: 0.2,
-    dithering: true,
-  });
-  withWind(m, wind, 'reed', 0.2);
   return m;
 }
 

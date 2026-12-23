@@ -50,7 +50,7 @@ describe('Blender props', () => {
     addPropModel(b, parts, new THREE.Matrix4());
     const painted = b.build().getAttribute('color').array as Float32Array;
     const source = parts.flatMap((p) => [...p.colors]);
-    for (let f = 0; f < source.length / 3; f++) for (let k = 0; k < 3; k++) expect(painted[f * 9 + k]).toBeCloseTo(source[f * 3 + k], 5);
+    for (let f = 0; f < source.length / 3; f++) for (let k = 0; k < 3; k++) expect(Math.abs(painted[f * 9 + k] - source[f * 3 + k])).toBeLessThan(0.05); // neighbouring facets melt a little (softShade)
   });
 
   it('slices like a procedural prop: volume kept, both halves real', async () => {

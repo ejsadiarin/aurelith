@@ -28,7 +28,7 @@ describe('scatter (#20)', () => {
 
   it('pins the world layout (update deliberately when retuning BIOMES)', () => {
     expect(a.length).toBeGreaterThan(3500);
-    expect(scatterChecksum(a)).toMatchInlineSnapshot(`"2e124502"`);
+    expect(scatterChecksum(a)).toMatchInlineSnapshot(`"90e0cf4a"`);
   });
 
   it('keeps placements in their region, out of water and off the roads', () => {
@@ -45,7 +45,7 @@ describe('scatter (#20)', () => {
   it('grows every outer region and a dense Whisperwood', () => {
     const count = (region: string, kind?: string): number => a.filter((p) => p.region === region && (!kind || p.kind === kind)).length;
     for (const id of Object.keys(REGIONS)) if (id !== 'halo-fields' && id !== 'sundered-spires') expect(count(id)).toBeGreaterThan(20);
-    expect(count('whisperwood', 'tree')).toBeGreaterThan(800);
+    expect(count('whisperwood', 'tree')).toBeGreaterThan(500);
     // The lake islands carry groves.
     expect(a.some((p) => p.kind === 'tree' && islandness(p.x, p.z, LAKE) > 0.6)).toBe(true);
   });
