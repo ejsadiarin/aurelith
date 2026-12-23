@@ -10,9 +10,9 @@ import { attach, handGrip, type KitContext } from '../hero/procedural/Gear';
 /** Cape per class for the heroes who wear one: cloth and trim. */
 export const CAPES: Partial<Record<HeroId, Record<ClassId, { cloth: number; trim: number }>>> = {
   elian: {
-    mage: { cloth: 0x74344c, trim: 0xd9b36a },
-    warrior: { cloth: 0x8c2a30, trim: 0xd9b36a },
-    ranger: { cloth: 0x2f5a45, trim: 0xa98350 },
+    mage: { cloth: 0x232c4a, trim: 0xb9c3d6 },
+    warrior: { cloth: 0x5c1826, trim: 0xd2ac62 },
+    ranger: { cloth: 0x274538, trim: 0xb08c56 },
   },
 };
 
