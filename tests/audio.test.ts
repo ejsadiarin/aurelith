@@ -1,6 +1,9 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CUES, CUE_IDS, SAMPLE_FAMILIES, footSurface, pickIndex, resolveCue, vary } from '../src/audio/cues';
+import * as THREE from 'three';
+import { AudioBridge, type AudioBridgeHost } from '../src/core/AudioBridge';
+import { TypedEventBus, type CombatEventMap } from '../src/core/events';
 import { CUE_TRIM } from '../src/audio/levels';
 import { airCutoff, distanceGain, stereoSide } from '../src/audio/spatial';
 import { WEAPON_FAMILIES } from '../src/game/builds';
@@ -132,5 +135,24 @@ describe('footsteps (#17)', () => {
     expect(footSurface('emberwick', false, false)).toBe('dirt');
     expect(footSurface('emberwick', true, false)).toBe('wood');
     expect(footSurface('halo-fields', false, true)).toBe('dirt');
+  });
+});
+
+describe('combat bus to cues (#108)', () => {
+  it('plays the weapon in hand, and both halves of a water form', () => {
+    const played: string[] = [];
+    const events = new TypedEventBus<CombatEventMap>();
+    let weapon: string | undefined = 'greataxe';
+    const audio = { cue: (id: string, o: { part?: string }) => played.push(`${id} ${o.part}`) };
+    const host = { audio, events, camera: new THREE.PerspectiveCamera(), playerPos: new THREE.Vector3(), classId: () => 'warrior', weapon: () => weapon, takeChargeRatio: () => 0 };
+    const bridge = new AudioBridge(host as unknown as AudioBridgeHost);
+    const point = new THREE.Vector3();
+    events.emit('cast', { id: 'basic', source: 'player', point });
+    events.emit('cast', { id: 'tide3', source: 'player', point } as unknown as CombatEventMap['cast']);
+    events.emit('hit', { source: 'tidal2', point } as unknown as CombatEventMap['hit']);
+    weapon = undefined;
+    events.emit('cast', { id: 'basic', source: 'player', point });
+    expect(played).toEqual(['basic:greataxe release', 'tide3 release', 'tidal:2 impact', 'basic:warrior release']);
+    bridge.dispose();
   });
 });
