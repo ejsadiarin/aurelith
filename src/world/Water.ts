@@ -10,7 +10,8 @@ import {
   type WaterBody,
   pondRadiusAt,
 } from './Terrain';
-import { MeshBuilder, rockGeometry, trs } from './geometry';
+import { MeshBuilder, wornRock, trs } from './geometry';
+import { seatFoot, withSoftEdges } from './softShade';
 import { clamp, hash1, lerp, mulberry32, noise2, smoothstep, TAU } from './noise';
 import { mistTexture, sparkleTexture } from './textures';
 
@@ -661,7 +662,7 @@ export class Water {
       seed: number,
       yaw = 0,
     ): void => {
-      b.add(rockGeometry(seed, 1, 0.4), PAL.stone, {
+      b.add(wornRock(seed, 1, 0.4), PAL.stone, {
         matrix: trs(x, y, z, yaw, 0, 0, sx, sy, sz),
         variation: 0.16,
         bakeLight: 0.04,
@@ -705,7 +706,7 @@ export class Water {
       if (x < 41 && z > -16 && z < -6) continue;
       if (Math.hypot(x - 34, z + 6) < 8.5) continue;
       const s = 0.4 + rnd() * 0.95;
-      b.add(rockGeometry(200 + i, rnd() > 0.5 ? 1 : 0, 0.45), PAL.stone, {
+      b.add(wornRock(200 + i, rnd() > 0.5 ? 1 : 0, 0.45), PAL.stone, {
         matrix: trs(x, this.terrain.heightAt(x, z) + s * 0.22, z, rnd() * TAU, 0, 0, s * (1 + rnd() * 0.4), s * 0.7, s),
         variation: 0.13,
         painter,
@@ -718,7 +719,7 @@ export class Water {
       const x = main.x + Math.cos(a) * r * main.squash;
       const z = main.z + Math.sin(a) * r / main.squash;
       const s = 0.4 + rnd() * 0.7;
-      b.add(rockGeometry(300 + i, 0, 0.4), PAL.stoneShadow, {
+      b.add(wornRock(300 + i, 0, 0.4), PAL.stoneShadow, {
         matrix: trs(x, main.level - s * 0.25, z, rnd() * TAU, 0, 0, s * 1.3, s * 0.5, s),
         variation: 0.12,
         painter,
@@ -741,7 +742,7 @@ export class Water {
         const x = n.x + nx * d * side;
         const z = n.z + nz * d * side;
         const s = 0.22 + hash1(i * 11 + side) * 0.45;
-        b.add(rockGeometry(400 + i * 3 + side, 0, 0.4), PAL.stone, {
+        b.add(wornRock(400 + i * 3 + side, 0, 0.4), PAL.stone, {
           matrix: trs(x, this.terrain.heightAt(x, z) + s * 0.25, z, hash1(i + side) * TAU, 0, 0, s * 1.2, s * 0.65, s),
           variation: 0.12,
           painter,
@@ -751,12 +752,13 @@ export class Water {
 
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.9,
       metalness: 0.01,
       dithering: true,
     });
+    withSoftEdges(mat, { radius: 0.06, wear: 0.12, foot: 0.7, climb: 0.35 });
     const mesh = new THREE.Mesh(b.build(), mat);
+    seatFoot(mesh.geometry, null, (x, z) => this.terrain.heightAt(x, z));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     return mesh;
@@ -906,7 +908,6 @@ export class Water {
     }
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.86,
       metalness: 0,
       side: THREE.DoubleSide,

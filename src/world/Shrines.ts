@@ -5,13 +5,14 @@ import {
   MeshBuilder,
   archBlockGeometry,
   drumGeometry,
-  rockGeometry,
+  wornRock,
   spiralPoints,
   taperedLimbGeometry,
   trs,
   tubeFromPoints,
 } from './geometry';
 import { createGoldMaterial, createStoneMaterial } from './materials';
+import { seatFoot } from './softShade';
 import { ClothBatch } from './cloth';
 import { clamp, damp, hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
 import { beamTexture, glowTexture } from './textures';
@@ -122,7 +123,6 @@ export class Shrines {
 
     this.orbitMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.28,
       metalness: 0.74,
       emissive: new THREE.Color(PAL.gold),
@@ -135,6 +135,7 @@ export class Shrines {
     }
 
     const stoneMesh = new THREE.Mesh(this.stone.build(), createStoneMaterial());
+    seatFoot(stoneMesh.geometry, null, (x, z) => this.terrain.heightAt(x, z));
     stoneMesh.castShadow = true;
     stoneMesh.receiveShadow = true;
     this.group.add(stoneMesh);
@@ -311,7 +312,6 @@ export class Shrines {
     const runeGeo = this.makeRunes(spec, base, y);
     const runeMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       metalness: 0.56,
       roughness: 0.3,
       emissive: new THREE.Color(spec.colorLight),
@@ -375,7 +375,7 @@ export class Shrines {
     for (const st of stones) {
       const x = Math.cos(st.a) * st.r;
       const z = Math.sin(st.a) * st.r;
-      const geo = rockGeometry(st.seed, 1, 0.26);
+      const geo = wornRock(st.seed, 1, 0.26);
       this.addStone(
         b,
         geo,
@@ -420,7 +420,7 @@ export class Shrines {
       const z = s.spec.z + Math.sin(a) * r;
       this.addStone(
         trs(s.spec.x, s.groundY, s.spec.z, 0),
-        rockGeometry(1300 + i, 0, 0.4),
+        wornRock(1300 + i, 0, 0.4),
         PAL.stone,
         trs(Math.cos(a) * r, this.terrain.heightAt(x, z) - s.groundY + 0.15, Math.sin(a) * r, rnd() * TAU, 0, 0, 0.3 + rnd() * 0.35, 0.15 + rnd() * 0.2, 0.25 + rnd() * 0.3),
         0.12,
@@ -454,7 +454,7 @@ export class Shrines {
     for (const f of fins) {
       this.addStone(
         b,
-        rockGeometry(f.seed, 1, 0.22),
+        wornRock(f.seed, 1, 0.22),
         f.color,
         trs(f.x, 0.45 + f.h * 0.54, f.z, f.yaw, 0.02, f.rz, f.sx, f.h * 0.55, 0.32),
         0.12,
@@ -472,7 +472,7 @@ export class Shrines {
       const r = 2.32;
       this.addStone(
         b,
-        rockGeometry(1450 + i, 0, 0.42),
+        wornRock(1450 + i, 0, 0.42),
         i % 3 === 0 ? PAL.stoneLight : i % 3 === 1 ? PAL.stoneWarm : PAL.stone,
         trs(Math.cos(a) * r, 0.58, Math.sin(a) * r, a + hash1(i) * 0.5, 0.04, 0.02, 0.45 + hash1(i + 4) * 0.22, 0.24 + hash1(i + 8) * 0.18, 0.34 + hash1(i + 2) * 0.2),
         0.12,
@@ -513,7 +513,7 @@ export class Shrines {
       const z = s.spec.z + Math.sin(a) * r;
       this.addStone(
         b,
-        rockGeometry(1500 + i, 0, 0.45),
+        wornRock(1500 + i, 0, 0.45),
         PAL.stoneShadow,
         trs(Math.cos(a) * r, this.terrain.heightAt(x, z) - s.groundY + 0.2, Math.sin(a) * r, rnd() * TAU, 0, 0, 0.22 + rnd() * 0.4, 0.14 + rnd() * 0.2, 0.25 + rnd() * 0.3),
         0.12,
@@ -600,7 +600,7 @@ export class Shrines {
       const z = s.spec.z + Math.sin(a) * r;
       this.addStone(
         b,
-        rockGeometry(1700 + i, 0, 0.42),
+        wornRock(1700 + i, 0, 0.42),
         PAL.stone,
         trs(Math.cos(a) * r, this.terrain.heightAt(x, z) - s.groundY + 0.14, Math.sin(a) * r, rnd() * TAU, 0, 0.4, 0.3 + rnd() * 0.4, 0.16 + rnd() * 0.2, 0.25 + rnd() * 0.35),
         0.12,

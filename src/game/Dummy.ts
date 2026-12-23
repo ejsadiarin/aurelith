@@ -209,7 +209,6 @@ export class DummyModel {
     this.root.name = `dummy-${type}`;
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.9,
       metalness: 0.02,
       emissive: 0xffffff,

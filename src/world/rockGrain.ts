@@ -44,16 +44,19 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGrainP;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrainP;\nvarying vec3 vGrainN;')
       .replace('#include <project_vertex>', `#include <project_vertex>
   vGrainP = transformed;
+  vGrainN = objectNormal;
   #ifdef USE_INSTANCING
     vGrainP = mat3(instanceMatrix) * transformed + fract(instanceMatrix[3].xyz * 0.37) * 9.0;
+    vGrainN = mat3(instanceMatrix) * objectNormal;
   #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 precision highp sampler2DArray;
 varying vec3 vGrainP;
+varying vec3 vGrainN;
 uniform sampler2DArray uGrainTex;
 uniform sampler2DArray uGrainNrm;
 uniform vec4 uGrain;
@@ -72,7 +75,7 @@ vec3 reliefAt(vec3 p, vec3 w, float soft) {
       .replace('#include <color_fragment>', `#include <color_fragment>
   gRelief = vec3(0.0);
   if (uGrain.w > 0.5) {
-    vec3 gw = abs(normalize(cross(dFdx(vGrainP), dFdy(vGrainP))));
+    vec3 gw = abs(normalize(vGrainN));
     gw = pow(gw, vec3(4.0));
     gw /= gw.x + gw.y + gw.z;
     vec3 gp = vGrainP / ${o.scale.toFixed(3)};

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PAL, SUN_DIR } from './palette';
+import { withSoftEdges } from './softShade';
 import { MeshBuilder, leafTriangleGeometry, rockGeometry, taperedLimbGeometry, trs } from './geometry';
 import { hash1, hash2, hash3, mulberry32, noise2, TAU, clamp } from './noise';
 import { cloudTexture, glowTexture, mistTexture, moonTexture, mountainPanoramaTexture } from './textures';
@@ -466,12 +467,11 @@ export class Sky {
       this.buildIslandBody(builder, s.r, s.seed, s.variant);
       const mat = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        flatShading: true,
         roughness: 0.95,
         metalness: 0,
         dithering: true,
       });
-      const mesh = new THREE.Mesh(builder.build(), mat);
+      const mesh = new THREE.Mesh(builder.build(), withSoftEdges(mat, { radius: 0.35, wear: 0.08 }));
       mesh.receiveShadow = false;
       mesh.castShadow = false;
       group.add(mesh);

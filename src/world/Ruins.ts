@@ -6,13 +6,14 @@ import {
   MeshBuilder,
   archBlockGeometry,
   drumGeometry,
-  rockGeometry,
+  wornRock,
   spiralPoints,
   taperedLimbGeometry,
   trs,
   tubeFromPoints,
 } from './geometry';
 import { createGoldMaterial, createStoneMaterial } from './materials';
+import { seatFoot } from './softShade';
 import { ClothBatch } from './cloth';
 import { hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
 
@@ -212,13 +213,13 @@ export class Ruins {
       const sx = 0.45 + rnd() * 0.25;
       const sz = 0.36 + rnd() * 0.2;
       if (fallen) {
-        this.stone.add(rockGeometry(311 + i, 1, 0.28), PAL.stone, {
+        this.stone.add(wornRock(311 + i, 1, 0.28), PAL.stone, {
           matrix: trs(x, cy + 0.4, z, a + 1.2, 0, 1.18, sx * 1.2, h * 0.58, sz * 1.2),
           variation: 0.12,
           painter: this.mossPaint,
         });
       } else {
-        this.stone.add(rockGeometry(311 + i, 1, 0.24), PAL.stone, {
+        this.stone.add(wornRock(311 + i, 1, 0.24), PAL.stone, {
           matrix: trs(x, cy + h * 0.48, z, a + hash1(i + 8) * 0.5, Math.sin(a) * 0.06, Math.cos(a) * 0.08, sx, h * 0.55, sz),
           variation: 0.13,
           painter: this.mossPaint,
@@ -279,7 +280,7 @@ export class Ruins {
     for (let i = 0; i < 10; i++) {
       const a = rnd() * TAU;
       const r = 7.3 + rnd() * 3.5;
-      this.stone.add(rockGeometry(340 + i, 0, 0.4), PAL.stone, {
+      this.stone.add(wornRock(340 + i, 0, 0.4), PAL.stone, {
         matrix: trs(cx + Math.cos(a) * r, this.ground(cx + Math.cos(a) * r, cz + Math.sin(a) * r) + 0.2, cz + Math.sin(a) * r, rnd() * TAU, 0, 0, 0.3 + rnd() * 0.5, 0.24 + rnd() * 0.28, 0.3 + rnd() * 0.45),
         variation: 0.1,
         painter: this.mossPaint,
@@ -494,7 +495,7 @@ export class Ruins {
       const r = 2 + hash1(i * 5 + 4) * 4.5;
       const x = cx + Math.cos(a) * r;
       const z = cz + Math.sin(a) * r;
-      this.stone.add(rockGeometry(750 + i, 0, 0.38), PAL.stone, {
+      this.stone.add(wornRock(750 + i, 0, 0.38), PAL.stone, {
         matrix: trs(x, this.ground(x, z) + 0.18, z, hash1(i) * TAU, 0, 0.15, 0.4 + hash1(i + 3) * 0.7, 0.18, 0.35 + hash1(i + 9) * 0.5),
         variation: 0.12,
         painter: this.mossPaint,
@@ -565,7 +566,7 @@ export class Ruins {
     const archCenter = base.clone().multiply(trs(0, -2.15, 0));
     this.addArcRing(archCenter, 1.65, 2.0, 3.9, 10, 801, [4]);
     for (const x of [-2.15, 2.15]) {
-      this.stone.add(rockGeometry(820 + Math.round(x), 1, 0.36), PAL.stone, {
+      this.stone.add(wornRock(820 + Math.round(x), 1, 0.36), PAL.stone, {
         matrix: base.clone().multiply(trs(x, -1.55, 0, 0.2, 0, 0, 0.9, 1.7, 1.6)),
         variation: 0.12,
         painter: this.mossPaint,
@@ -664,7 +665,7 @@ export class Ruins {
       // The gap faces west, toward the road from the valley.
       if (i === 8) continue;
       if (i === 3 || i === 12) {
-        this.stone.add(rockGeometry(4720 + i, 0, 0.18), PAL.stone, {
+        this.stone.add(wornRock(4720 + i, 0, 0.18), PAL.stone, {
           matrix: trs(x, y + 0.45, z, a + 1.1, 0, 1.45, 0.95, h * 0.52, 0.5),
           variation: 0.12,
           painter: this.mossPaint,
@@ -673,7 +674,7 @@ export class Ruins {
       }
       const lean = (rnd() - 0.5) * 0.09;
       // Faceted slabs (detail 0): broad face to the centre, thin edge on.
-      this.stone.add(rockGeometry(4720 + i, 0, 0.14), PAL.stone, {
+      this.stone.add(wornRock(4720 + i, 0, 0.14), PAL.stone, {
         matrix: trs(x, y + h * 0.44, z, -a + Math.PI / 2, lean, (rnd() - 0.5) * 0.06, 1.05 + rnd() * 0.35, h * 0.56, 0.36 + rnd() * 0.1),
         variation: 0.13,
         painter: this.mossPaint,
@@ -704,7 +705,7 @@ export class Ruins {
       variation: 0.08,
       painter: this.mossPaint,
     });
-    this.stone.add(rockGeometry(4799, 0, 0.12), PAL.stoneWarm, {
+    this.stone.add(wornRock(4799, 0, 0.12), PAL.stoneWarm, {
       matrix: trs(cx, cy + 3.6, cz, 0.6, 0.07, -0.05, 1.15, 3.9, 0.7),
       variation: 0.1,
       painter: this.mossPaint,
@@ -725,7 +726,7 @@ export class Ruins {
       const x = cx + Math.cos(a) * d;
       const z = cz + Math.sin(a) * d;
       const s = 0.5 + rnd() * 0.6;
-      this.stone.add(rockGeometry(4740 + i, 1, 0.3), PAL.stone, {
+      this.stone.add(wornRock(4740 + i, 1, 0.3), PAL.stone, {
         matrix: trs(x, this.ground(x, z) + s * 0.4, z, rnd() * TAU, 0, 0, s * 1.2, s, s),
         variation: 0.12,
         painter: this.mossPaint,
@@ -920,7 +921,7 @@ export class Ruins {
     // Ivy gathering on the plinth.
     for (let i = 0; i < 4; i++) {
       const a = hash1(seed + i) * TAU;
-      this.stone.add(rockGeometry(seed + i * 5, 0, 0.45), PAL.moss, {
+      this.stone.add(wornRock(seed + i * 5, 0, 0.45), PAL.moss, {
         matrix: local(Math.cos(a) * 0.7, 0.42 + hash1(i) * 0.3, Math.sin(a) * 0.58, a, 0, 0, 0.3, 0.18, 0.25),
         variation: 0.1,
       });
@@ -945,7 +946,7 @@ export class Ruins {
       if (this.terrain.waterMask(x, z, 0.4) > 0.02) continue;
       const y = this.ground(x, z);
       const sc = 0.16 + rnd() * 0.48;
-      this.stone.add(rockGeometry(1100 + i, 0, 0.45), i % 5 === 0 ? PAL.stoneWarm : PAL.stone, {
+      this.stone.add(wornRock(1100 + i, 0, 0.45), i % 5 === 0 ? PAL.stoneWarm : PAL.stone, {
         matrix: trs(x, y + sc * 0.24, z, rnd() * TAU, 0, 0, sc * (1.1 + rnd() * 0.5), sc * 0.5, sc),
         variation: 0.13,
         painter: this.mossPaint,
@@ -972,6 +973,7 @@ export class Ruins {
 
   private buildMeshes(): void {
     const stoneMesh = new THREE.Mesh(this.stone.build(), createStoneMaterial());
+    seatFoot(stoneMesh.geometry, null, (x, z) => this.terrain.heightAt(x, z));
     stoneMesh.castShadow = true;
     stoneMesh.receiveShadow = true;
     this.group.add(stoneMesh);

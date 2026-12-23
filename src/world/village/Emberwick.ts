@@ -161,7 +161,7 @@ export class Villagers {
     count = 8,
   ) {
     this.group.name = 'EmberwickVillagers';
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     const legGeo = new THREE.BoxGeometry(0.16, 0.72, 0.18).translate(0, -0.36, 0);
     const armGeo = new THREE.BoxGeometry(0.13, 0.62, 0.14).translate(0, -0.31, 0);
     for (let i = 0; i < count; i++) {

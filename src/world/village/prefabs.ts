@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PAL } from '../palette';
 import { MeshBuilder, archBlockGeometry, drumGeometry, trs } from '../geometry';
+import { CREASE } from '../softShade';
 import { hash3, mulberry32, smoothstep, TAU } from '../noise';
 import { addPropModel, propModel } from '../props/PropKit';
 import type { Interior } from '../../destruction/SliceField';
@@ -247,14 +248,14 @@ function house(b: MeshBuilder, s: number, spec: HouseSpec, rnd: () => number): v
 }
 
 function buildCottage(scale: number, variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   house(b, scale, COTTAGES[variant % COTTAGES.length], mulberry32(seed));
   return b.build();
 }
 
 /** Two storeys: a stone ground floor, a jettied timber-and-plaster upper floor, a sign. */
 function buildInn(s: number, _variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   const rnd = mulberry32(seed);
   const w = 9 * s;
   const d = 6.4 * s;
@@ -301,7 +302,7 @@ function buildInn(s: number, _variant: number, seed: number): THREE.BufferGeomet
 
 /** A square stone watchtower in courses (tall: made for cutting in half). */
 function buildTower(s: number, _variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   const rnd = mulberry32(seed);
   const w = 4.4 * s;
   const t = 0.6 * s;
@@ -344,7 +345,7 @@ function buildTower(s: number, _variant: number, seed: number): THREE.BufferGeom
 
 /** A round stone windmill: three drums, a cap and the sails (a rotor). */
 function buildWindmill(s: number, _variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   b.add(box(6.4 * s, 0.4 * s, 6.4 * s), PAL.stone, { matrix: trs(0, 0.2 * s, 0), variation: 0.08, painter: stonePaint });
   const radii = [2.6, 2.3, 2.0, 1.75];
   let y = 0.4 * s;
@@ -367,7 +368,7 @@ function buildWindmill(s: number, _variant: number, seed: number): THREE.BufferG
 }
 
 function buildSails(s: number): THREE.BufferGeometry {
-  const b = new MeshBuilder();
+  const b = new MeshBuilder({ crease: CREASE.built });
   b.add(box(0.5 * s, 0.5 * s, 0.6 * s), TIMBER, { variation: 0.06 });
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * TAU;
@@ -380,7 +381,7 @@ function buildSails(s: number): THREE.BufferGeometry {
 
 /** A stone chapel: a nave with a tile roof and a bell tower whose bell can fall. */
 function buildChapel(s: number, _variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   const rnd = mulberry32(seed);
   const w = 6 * s;
   const d = 10 * s;
@@ -425,7 +426,7 @@ function buildChapel(s: number, _variant: number, seed: number): THREE.BufferGeo
 
 /** A stone arch bridge along z: piers, voussoirs, deck and parapets. */
 function buildBridge(s: number, _variant: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   const span = 7 * s;
   const width = 3.4 * s;
   const rise = 2.4 * s;
@@ -458,7 +459,7 @@ function buildBridge(s: number, _variant: number, seed: number): THREE.BufferGeo
 
 /** The village well: a stone ring, two posts, a roof and a bucket. */
 function buildWell(s: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   b.add(drumGeometry(1.1 * s, 0.9 * s, 41, 12), PAL.stoneWarm, { variation: 0.08, painter: stonePaint });
   b.add(cyl(0.85 * s, 0.85 * s, 0.05 * s, 12), PAL.waterMid, { matrix: trs(0, 0.6 * s, 0), variation: 0.04, solid: false });
   for (const x of [-1, 1]) b.add(box(0.18 * s, 2.3 * s, 0.18 * s), TIMBER, { matrix: trs(x * 0.95 * s, 1.15 * s, 0), variation: 0.06 });
@@ -479,14 +480,14 @@ function pitchedRoofSmall(b: MeshBuilder, s: number, w: number, d: number, y: nu
 /* ---------------------------------------------------------- street props */
 
 function buildBarrel(s: number, _v: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   b.add(new THREE.CylinderGeometry(0.4 * s, 0.4 * s, 1.0 * s, 10, 2), PAL.barkLight, { matrix: trs(0, 0.5 * s, 0, seed), variation: 0.1 });
   for (const y of [0.18, 0.82]) b.add(cyl(0.43 * s, 0.43 * s, 0.07 * s, 10), 0x4b4540, { matrix: trs(0, y * s, 0), variation: 0.05, solid: false });
   return b.build();
 }
 
 function buildCrate(s: number, _v: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   const rnd = mulberry32(seed);
   const stacked = rnd() > 0.5;
   const model = propModel('crate');
@@ -502,7 +503,7 @@ function buildCrate(s: number, _v: number, seed: number): THREE.BufferGeometry {
 }
 
 function buildCart(s: number, _v: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   b.add(box(1.5 * s, 0.14 * s, 2.4 * s), PAL.barkLight, { matrix: trs(0, 0.9 * s, 0), variation: 0.08 });
   for (const side of [-1, 1]) {
     b.add(box(0.1 * s, 0.5 * s, 2.4 * s), PAL.bark, { matrix: trs(side * 0.72 * s, 1.2 * s, 0), variation: 0.08 });
@@ -516,7 +517,7 @@ function buildCart(s: number, _v: number, seed: number): THREE.BufferGeometry {
 }
 
 function buildStall(s: number, variant: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.3 });
+  const b = new MeshBuilder({ solids: 0.3, crease: CREASE.built });
   const cloth = [CLOTH_RED, CLOTH_TEAL, PAL.gold][variant % 3];
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     b.add(box(0.12 * s, z < 0 ? 2.5 * s : 2.2 * s, 0.12 * s), TIMBER, { matrix: trs(x * 1.2 * s, (z < 0 ? 1.25 : 1.1) * s, z * 0.7 * s), variation: 0.06 });
@@ -531,7 +532,7 @@ function buildStall(s: number, variant: number): THREE.BufferGeometry {
 }
 
 function buildLantern(s: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.2 });
+  const b = new MeshBuilder({ solids: 0.2, crease: CREASE.built });
   b.add(box(0.14 * s, 2.6 * s, 0.14 * s), TIMBER, { matrix: trs(0, 1.3 * s, 0), variation: 0.06 });
   b.add(box(0.5 * s, 0.08 * s, 0.08 * s), TIMBER, { matrix: trs(0.22 * s, 2.5 * s, 0), variation: 0.05, solid: false });
   b.add(box(0.28 * s, 0.36 * s, 0.28 * s), GLASS, { matrix: trs(0.4 * s, 2.24 * s, 0), variation: 0.02, solid: false });
@@ -540,7 +541,7 @@ function buildLantern(s: number): THREE.BufferGeometry {
 }
 
 function buildFence(s: number, _v: number, seed: number): THREE.BufferGeometry {
-  const b = new MeshBuilder({ solids: 0.2 });
+  const b = new MeshBuilder({ solids: 0.2, crease: CREASE.built });
   const rnd = mulberry32(seed);
   const len = 4 * s;
   for (let i = 0; i <= 2; i++) {

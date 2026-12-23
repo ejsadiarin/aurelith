@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { withRockGrain } from './rockGrain';
+import { seatFoot, withSoftEdges } from './softShade';
 import { PAL } from './palette';
 import { type Terrain } from './Terrain';
-import { MeshBuilder, rockGeometry, trs, type FacePainter } from './geometry';
+import { MeshBuilder, wornRock, trs, type FacePainter } from './geometry';
 import { hash1, mulberry32, smoothstep, TAU } from './noise';
 
 /** A vertical, cylindrical flight obstruction. Arches never fill their opening. */
@@ -228,20 +229,20 @@ export class Crags {
     this.group.name = 'SandstoneCrags';
 
     this.fineRocks = [
-      rockGeometry(4101, 2, 0.28),
-      rockGeometry(4103, 2, 0.32),
-      rockGeometry(4107, 2, 0.25),
+      wornRock(4101, 2, 0.28),
+      wornRock(4103, 2, 0.32),
+      wornRock(4107, 2, 0.25),
     ];
     this.midRocks = [
-      rockGeometry(4201, 1, 0.3),
-      rockGeometry(4203, 1, 0.35),
-      rockGeometry(4207, 1, 0.26),
-      rockGeometry(4211, 1, 0.32),
+      wornRock(4201, 1, 0.3),
+      wornRock(4203, 1, 0.35),
+      wornRock(4207, 1, 0.26),
+      wornRock(4211, 1, 0.32),
     ];
     this.smallRocks = [
-      rockGeometry(4301, 0, 0.38),
-      rockGeometry(4303, 0, 0.32),
-      rockGeometry(4307, 0, 0.42),
+      wornRock(4301, 0, 0.38),
+      wornRock(4303, 0, 0.32),
+      wornRock(4307, 0, 0.42),
     ];
 
     this.buildSpires();
@@ -806,15 +807,13 @@ export class Crags {
   private buildMeshes(): void {
     const stoneMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.96,
       metalness: 0,
       dithering: true,
     });
-    withRockGrain(stoneMaterial, { scale: 7, strength: 0.8, bump: 0.85 });
+    withSoftEdges(withRockGrain(stoneMaterial, { scale: 9, strength: 0.42, bump: 0.55 }), { radius: 0.3, wear: 0.1, foot: 0.75, climb: 1.3 });
     const scrubMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.92,
       metalness: 0,
       side: THREE.DoubleSide,
@@ -822,6 +821,7 @@ export class Crags {
     });
 
     const stone = new THREE.Mesh(this.stone.build(), stoneMaterial);
+    seatFoot(stone.geometry, null, (x, z) => this.terrain.heightAt(x, z));
     stone.name = 'CragsSandstone';
     stone.castShadow = true;
     stone.receiveShadow = true;

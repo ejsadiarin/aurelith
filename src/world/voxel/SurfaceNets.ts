@@ -31,6 +31,8 @@ export interface NetsInput {
 
 export interface NetsOutput {
   positions: Float32Array;
+  /** Slope of the field at each vertex, unit length. */
+  normals: Float32Array;
   /** Material of the solid sample nearest each vertex. */
   materials: Uint8Array;
   indices: Uint32Array;
@@ -71,6 +73,7 @@ export function surfaceNets(input: NetsInput): NetsOutput {
   // Cell → vertex index (-1: none).
   const cellVertex = new Int32Array(cx * cy * cz).fill(-1);
   const positions: number[] = [];
+  const normals: number[] = [];
   const materials: number[] = [];
   const indices: number[] = [];
   const v = new Float32Array(8);
@@ -117,6 +120,14 @@ export function surfaceNets(input: NetsInput): NetsOutput {
         cellVertex[x + cx * (y + cy * z)] = positions.length / 3;
         positions.push(ox + (x + px / n) * scale, oy + (y + py / n) * scale, oz + (z + pz / n) * scale);
         materials.push(mat);
+        // The field's own slope there: the same from either chunk, so seams don't show.
+        const fx = px / n, fy = py / n, fz = pz / n;
+        const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+        const gx = mix(mix(v[1] - v[0], v[3] - v[2], fy), mix(v[5] - v[4], v[7] - v[6], fy), fz);
+        const gy = mix(mix(v[2] - v[0], v[3] - v[1], fx), mix(v[6] - v[4], v[7] - v[5], fx), fz);
+        const gz = mix(mix(v[4] - v[0], v[5] - v[1], fx), mix(v[6] - v[2], v[7] - v[3], fx), fy);
+        const gl = Math.hypot(gx, gy, gz) || 1;
+        normals.push(gx / gl, gy / gl, gz / gl);
       }
     }
   }
@@ -171,15 +182,17 @@ export function surfaceNets(input: NetsInput): NetsOutput {
   // Keep only the vertices the faces use (boundary cells outside the chunk).
   const remap = new Int32Array(positions.length / 3).fill(-1);
   const outPos: number[] = [];
+  const outNor: number[] = [];
   const outMat: number[] = [];
   for (let i = 0; i < indices.length; i++) {
     const old = indices[i];
     if (remap[old] < 0) {
       remap[old] = outMat.length;
       outPos.push(positions[old * 3], positions[old * 3 + 1], positions[old * 3 + 2]);
+      outNor.push(normals[old * 3], normals[old * 3 + 1], normals[old * 3 + 2]);
       outMat.push(materials[old]);
     }
     indices[i] = remap[old];
   }
-  return { positions: Float32Array.from(outPos), materials: Uint8Array.from(outMat), indices: Uint32Array.from(indices) };
+  return { positions: Float32Array.from(outPos), normals: Float32Array.from(outNor), materials: Uint8Array.from(outMat), indices: Uint32Array.from(indices) };
 }

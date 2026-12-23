@@ -1,4 +1,5 @@
 import { withLeaves } from '../foliage';
+import { seatFoot, soften, withSoftEdges } from '../softShade';
 import { connectedParts } from './parts';
 import * as THREE from 'three';
 import { LAYER, type Physics, type Rapier } from '../../physics/Physics';
@@ -101,7 +102,7 @@ function linear(hex: number): string {
 
 /** One material for the whole kit: palette ramps, instance tint, wind sway, back-lit leaves. */
 export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.86, metalness: 0, dithering: true });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0, dithering: true });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = wind.uTime;
     shader.uniforms.uWindStrength = wind.uWindStrength;
@@ -148,8 +149,9 @@ function stumpGeometry(): THREE.BufferGeometry {
   const paint = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) paint.set([110 + (i % 6) * 12, RAMP_BARK, 0, 255], i * 4);
   g.setAttribute('aPaint', new THREE.BufferAttribute(paint, 4, true));
-  g.deleteAttribute('normal');
   g.deleteAttribute('uv');
+  soften(g);
+  seatFoot(g, null, () => 0);
   return g;
 }
 
@@ -207,7 +209,7 @@ export class ScatterField implements ScatterDamage {
   ) {
     const t0 = performance.now();
     this.group.name = 'scatter-field';
-    this.material = withLeaves(natureMaterial(wind));
+    this.material = withLeaves(withSoftEdges(natureMaterial(wind), { radius: 0.05, wear: 0.1, foot: 0.75, climb: 0.5 }));
     // Pick a model per placement; count how many placements can use each geometry.
     const models: KitModel[] = [];
     const kept: Placement[] = [];

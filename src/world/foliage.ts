@@ -271,6 +271,19 @@ export function leafyKit(source: THREE.BufferGeometry, count: number, scale: num
   g.setAttribute('aPaint', new THREE.BufferAttribute(pnt, 4, true));
   g.setAttribute('aLeaf', new THREE.BufferAttribute(leaf, 4));
   g.setAttribute('aLeafN', new THREE.BufferAttribute(nor, 3));
+  // The solid part keeps its soft shading (#128); leaves have neither corners nor a foot.
+  const solid = source.getAttribute('normal');
+  if (solid) {
+    const normal = nor.slice();
+    normal.set(solid.array as Float32Array);
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    const soft = new Int8Array(size * 4);
+    soft.set(source.getAttribute('aSoft').array as Int8Array);
+    g.setAttribute('aSoft', new THREE.BufferAttribute(soft, 4, true));
+    const edge = new Uint16Array(size * 4).fill(65535);
+    edge.set(source.getAttribute('aEdge').array as Uint16Array);
+    g.setAttribute('aEdge', new THREE.BufferAttribute(edge, 4, true));
+  }
   g.computeBoundingSphere();
   g.computeBoundingBox();
   return g;

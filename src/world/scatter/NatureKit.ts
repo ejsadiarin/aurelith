@@ -1,6 +1,7 @@
 import { leafyKit } from '../foliage';
 import * as THREE from 'three';
 import { mulberry32 } from '../noise';
+import { CREASE, roundSoup, seatFoot, soften } from '../softShade';
 import { decodeKit, KIT_PATH, RAMP_BARK, RAMP_FOLIAGE, RAMP_STONE, type KitAsset, type KitKind } from './kitFormat';
 
 /**
@@ -38,13 +39,14 @@ export class NatureKit {
       const data = decodeKit(await response.arrayBuffer());
       const kit = new NatureKit('kaykit');
       for (const asset of data.header.assets) {
-        const lods = asset.lods.map((lod) => geometryOf(data.positions, data.paint, lod.start, lod.count));
-        const lod0 = asset.lods[0];
+        // Up close, crowns, hedges and rocks are rounded; bark and far models are only shaded soft.
+        const near = asset.lods.map((lod, i) => rounded(data.positions, data.paint, lod.start, lod.count, i === 0));
+        const lods = near.map((l) => geometryOf(l.positions, l.paint, 0, l.positions.length / 3));
         kit.add({
           asset,
           lods,
-          positions: data.positions.slice(lod0.start * 3, (lod0.start + lod0.count) * 3),
-          paint: data.paint.slice(lod0.start * 4, (lod0.start + lod0.count) * 4),
+          positions: near[0].positions,
+          paint: near[0].paint,
         });
       }
       kit.addProcedural(true);
@@ -153,10 +155,27 @@ function fallbackFamily(family: string): string {
   return 'tree-3';
 }
 
+function rounded(positions: Float32Array, paint: Uint8Array, start: number, count: number, round: boolean): { positions: Float32Array; paint: Uint8Array } {
+  const P = positions.slice(start * 3, (start + count) * 3);
+  const A = paint.slice(start * 4, (start + count) * 4);
+  if (!round) return { positions: P, paint: A };
+  const isBark = (t: number): boolean => A[t * 12 + 1] >= 64 && A[t * 12 + 1] < 192;
+  const out = roundSoup(P, 0.8, (t) => !isBark(t));
+  const mixed = new Uint8Array((out.carry.length / 2) * 4);
+  for (let i = 0; i < mixed.length; i++) {
+    const v = i >> 2;
+    mixed[i] = (A[out.carry[v * 2] * 4 + (i & 3)] + A[out.carry[v * 2 + 1] * 4 + (i & 3)]) >> 1;
+  }
+  return { positions: out.positions, paint: mixed };
+}
+
 function geometryOf(positions: Float32Array, paint: Uint8Array, start: number, count: number): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(positions.slice(start * 3, (start + count) * 3), 3));
-  g.setAttribute('aPaint', new THREE.BufferAttribute(paint.slice(start * 4, (start + count) * 4), 4, true));
+  const own = paint.slice(start * 4, (start + count) * 4);
+  soften(g, { crease: CREASE.rock, paint: own });
+  seatFoot(g, null, () => 0);
+  g.setAttribute('aPaint', new THREE.BufferAttribute(own, 4, true));
   g.computeBoundingSphere();
   g.computeBoundingBox();
   return g;

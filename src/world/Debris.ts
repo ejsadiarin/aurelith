@@ -124,7 +124,6 @@ export class DebrisField {
     const plank = new THREE.BoxGeometry(1, 1, 1);
     const material = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      flatShading: true,
       roughness: 0.92,
       metalness: 0.015,
       dithering: true,

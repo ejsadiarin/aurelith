@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { withRockGrain } from './rockGrain';
 import { PAL, SUN_DIR } from './palette';
+import { withSoftEdges } from './softShade';
 
 export interface WindUniforms {
   uTime: { value: number };
@@ -85,7 +86,6 @@ export function withWind(
 export function createStoneMaterial(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    flatShading: true,
     roughness: 0.9,
     metalness: 0.02,
     side: THREE.DoubleSide,
@@ -119,13 +119,12 @@ export function createStoneMaterial(): THREE.MeshStandardMaterial {
     );
   };
   material.customProgramCacheKey = () => 'aurelith-stone-grain';
-  return withRockGrain(material, { scale: 3.4, strength: 0.6, bump: 0.6 });
+  return withSoftEdges(withRockGrain(material, { scale: 4.2, strength: 0.34, bump: 0.42 }), { radius: 0.07, wear: 0.16, foot: 0.75, climb: 0.7 });
 }
 
 export function createGoldMaterial(emissiveIntensity = 0.28): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     vertexColors: true,
-    flatShading: true,
     roughness: 0.3,
     metalness: 0.72,
     emissive: new THREE.Color(0xd68a2a),
@@ -135,19 +134,18 @@ export function createGoldMaterial(emissiveIntensity = 0.28): THREE.MeshStandard
 }
 
 export function createWoodMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+  const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    flatShading: true,
     roughness: 0.94,
     metalness: 0,
     dithering: true,
   });
+  return withSoftEdges(m, { radius: 0.05, wear: 0.1, foot: 0.7, climb: 0.6 });
 }
 
 export function createFoliageMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    flatShading: true,
     roughness: 0.82,
     metalness: 0,
     dithering: true,
@@ -159,7 +157,6 @@ export function createFoliageMaterial(wind: WindUniforms): THREE.MeshStandardMat
 export function createGrassMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    flatShading: true,
     roughness: 0.86,
     metalness: 0,
     side: THREE.DoubleSide,
@@ -174,7 +171,6 @@ export function createGrassMaterial(wind: WindUniforms): THREE.MeshStandardMater
 export function createReedMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    flatShading: true,
     roughness: 0.9,
     metalness: 0,
     side: THREE.DoubleSide,

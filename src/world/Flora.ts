@@ -25,6 +25,7 @@ import {
   type WindUniforms,
   withWind,
 } from './materials';
+import { seatFoot } from './softShade';
 import {
   clamp,
   hash1,
@@ -671,7 +672,6 @@ export class Flora {
     const leafMat = createFoliageMaterial(this.wind);
     const goldMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.78,
       metalness: 0.04,
       emissive: new THREE.Color(0xc99836),
@@ -681,6 +681,7 @@ export class Flora {
     withWind(goldMat, this.wind, 'canopy', 0.13);
 
     const woodMesh = new THREE.Mesh(wood.build(), woodMat);
+    seatFoot(woodMesh.geometry, null, (x, z) => this.terrain.heightAt(x, z));
     woodMesh.castShadow = true;
     woodMesh.receiveShadow = true;
     this.group.add(woodMesh);
@@ -985,7 +986,6 @@ export class Flora {
   private buildFlowers(): void {
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.85,
       metalness: 0,
       side: THREE.DoubleSide,
@@ -1247,7 +1247,6 @@ export class Flora {
     }
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.94,
       metalness: 0,
       dithering: true,
@@ -1263,14 +1262,12 @@ export class Flora {
     const glowGeo = makeMushroomGeometry(true);
     const normalMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.88,
       metalness: 0,
       dithering: true,
     });
     const glowMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.5,
       metalness: 0.05,
       emissive: new THREE.Color(PAL.aether),
@@ -1370,7 +1367,6 @@ export class Flora {
     }
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.95,
       metalness: 0,
       side: THREE.DoubleSide,

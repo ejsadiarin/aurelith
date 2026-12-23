@@ -2,6 +2,7 @@ import { rand } from '../core/rng';
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
 import { withRockGrain } from './rockGrain';
+import { seatFoot, withSoftEdges } from './softShade';
 import { leavesFor } from './foliage';
 import { PAL } from './palette';
 import type { OpenCut, Terrain } from './Terrain';
@@ -12,7 +13,7 @@ import {
   MeshBuilder,
   takeSolids,
   drumGeometry,
-  rockGeometry,
+  wornRock,
   taperedLimbGeometry,
   trs,
 } from './geometry';
@@ -464,7 +465,7 @@ function buildBoulder(scale: number, variant: number, seed: number): THREE.Buffe
     const a = rnd() * TAU;
     const r = i === 0 ? 0 : 0.5 + rnd() * 0.45;
     const s = (i === 0 ? 0.9 : 0.35 + rnd() * 0.35) * scale;
-    b.add(rockGeometry(seed + i * 17, i === 0 ? 1 : 0, 0.38), i % 3 === 0 ? PAL.stoneWarm : PAL.stone, {
+    b.add(wornRock(seed + i * 17, i === 0 ? 1 : 0, 0.38), i % 3 === 0 ? PAL.stoneWarm : PAL.stone, {
       matrix: trs(
         Math.cos(a) * r * scale,
         s * 0.48,
@@ -555,7 +556,7 @@ function buildSlab(scale: number, _variant: number, seed: number): THREE.BufferG
     }
   }
   // A capstone ridge.
-  b.add(rockGeometry(seed + 9, 1, 0.3), PAL.stone, {
+  b.add(wornRock(seed + 9, 1, 0.3), PAL.stone, {
     matrix: trs(0, 8.2 * scale, 0, rnd() * TAU, 0, 0, 1.8 * scale, 0.7 * scale, 1.1 * scale),
     variation: 0.12,
     painter: mossPaint,
@@ -795,7 +796,7 @@ function buildRubble(kind: PropStyle, radius: number, seed: number): THREE.Buffe
     const a = rnd() * TAU;
     const r = Math.sqrt(rnd()) * radius * 0.95;
     const s = (0.14 + rnd() * 0.38) * (kind === 'hut' ? 1.3 : 1);
-    b.add(rockGeometry(seed + i * 13, 0, 0.42), i % 3 === 0 ? PAL.stoneWarm : PAL.stone, {
+    b.add(wornRock(seed + i * 13, 0, 0.42), i % 3 === 0 ? PAL.stoneWarm : PAL.stone, {
       matrix: trs(
         Math.cos(a) * r,
         0.08 + s * 0.3,
@@ -895,12 +896,11 @@ export class Destruction {
     this.group.name = 'DestructibleValley';
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.91,
       metalness: 0.015,
       dithering: true,
     });
-    withRockGrain(this.material, { scale: 3, strength: 0.28, bump: 0.3 });
+    withSoftEdges(withRockGrain(this.material, { scale: 3, strength: 0.28, bump: 0.3 }), { radius: 0.035, wear: 0.14, foot: 0.6, climb: 0.35 });
     this.debris = new DebrisField(terrain, physics);
     this.group.add(this.debris.group);
     this.slices = new SliceField(physics, this.material, (x, z) => terrain.heightAt(x, z));
@@ -1054,6 +1054,7 @@ export class Destruction {
       if (leaves) mesh.add(leaves);
     }
     mesh.updateMatrix();
+    seatFoot(geometry, mesh.matrix, (x, z) => this.terrain.heightAt(x, z));
     const solids = takeSolids(geometry, mesh.matrix);
 
     const rubbleGeo = buildRubble(style, radius, p.seed);
@@ -1203,6 +1204,8 @@ export class Destruction {
       prop.solids = takeSolids(geometry, trs(mesh.position.x, mesh.position.y, mesh.position.z, prop.yaw));
       mesh.geometry.dispose();
       mesh.geometry = geometry;
+      mesh.updateMatrix();
+      seatFoot(geometry, mesh.matrix, (x, z) => this.terrain.heightAt(x, z));
       if (prop.alive) this.addColliders(prop);
     }
   }

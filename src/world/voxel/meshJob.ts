@@ -20,7 +20,7 @@ export function meshAndPaint(job: MeshJob): PaintedMesh {
   const P = out.positions;
   const I = out.indices;
   const count = P.length / 3;
-  // Area-weighted vertex normals, for the painter only (the material is flat-shaded).
+  // Area-weighted vertex normals, for the painter only (the mesh is lit by the slope of the field).
   const N = new Float32Array(P.length);
   for (let t = 0; t < I.length; t += 3) {
     const a = I[t] * 3;

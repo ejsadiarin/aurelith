@@ -12,6 +12,7 @@ import {
   tubeFromPoints,
 } from './geometry';
 import { createGoldMaterial, createStoneMaterial } from './materials';
+import { seatFoot } from './softShade';
 import { ClothBatch } from './cloth';
 import { clamp, damp, hash1, hash3, mulberry32, smoothstep, TAU } from './noise';
 import { beamTexture, glowTexture, sparkleTexture } from './textures';
@@ -79,6 +80,7 @@ export class Arch {
     this.goldShards = this.buildShards(true);
 
     const stoneMesh = new THREE.Mesh(this.stone.build(), createStoneMaterial());
+    seatFoot(stoneMesh.geometry, null, (x, z) => this.terrain.heightAt(x, z));
     stoneMesh.castShadow = true;
     stoneMesh.receiveShadow = true;
     this.group.add(stoneMesh);

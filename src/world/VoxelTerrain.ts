@@ -103,7 +103,7 @@ export class VoxelTerrain {
     if (!sharedPool) sharedPool = new MesherPool(2);
     poolUsers++;
     this.pool = sharedPool;
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0, dithering: true });
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, dithering: true });
     this.material.onBeforeCompile = (shader) => {
       shader.uniforms.uVoxelTime = this.uniforms.uVoxelTime;
       shader.vertexShader = shader.vertexShader
@@ -111,6 +111,13 @@ export class VoxelTerrain {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uVoxelTime;\nvarying float vGlow;')
+        // Weathered rock is round; where the surface turns hard (a cut's rim) it stays an edge.
+        .replace(
+          '#include <normal_fragment_begin>',
+          `#include <normal_fragment_begin>
+          vec3 facet = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+          normal = normalize(mix(facet, normal, smoothstep(0.78, 0.9, dot(facet, normal))));`,
+        )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
@@ -118,7 +125,7 @@ export class VoxelTerrain {
           totalEmissiveRadiance += vec3(1.0, 0.56, 0.24) * hot * hot * 1.3;`,
         );
     };
-    withRockGrain(this.material, { scale: 7, strength: 0.8, bump: 0.85 });
+    withRockGrain(this.material, { scale: 9, strength: 0.42, bump: 0.55 });
   }
 
   /** Add a formation and mesh it (async). */
@@ -651,10 +658,11 @@ export class VoxelTerrain {
     chunk.mesh = mesh;
   }
 
-  /** Flat-shaded (no normals needed); fresh vertices in the latest edit glow. */
+  /** Rounded by the field's slope (the shader keeps cut rims sharp); fresh vertices in the latest edit glow. */
   private buildGeometry(out: PaintedMesh): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(out.positions, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(out.normals, 3));
     geometry.setIndex(new THREE.BufferAttribute(out.indices, 1));
     geometry.setAttribute('color', new THREE.BufferAttribute(out.colors, 3));
     const P = out.positions;

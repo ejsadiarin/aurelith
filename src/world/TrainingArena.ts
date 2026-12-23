@@ -213,7 +213,6 @@ export class TrainingArena {
 
     this.decorMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
       roughness: 0.88,
       metalness: 0.04,
       dithering: true,

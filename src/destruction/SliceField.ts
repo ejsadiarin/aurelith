@@ -2,6 +2,7 @@ import { bladePlane, type CutBlade } from './cutBlade';
 import * as THREE from 'three';
 import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
 import { sliceSoup, soupBounds, soupVolume, transformSoup, type CapPainter, type Soup } from './Slicer';
+import { CREASE, soften } from '../world/softShade';
 import { fractureSeeds, fractureSoup, seededRandom } from './Fracture';
 
 /**
@@ -1064,9 +1065,9 @@ export class SliceField {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(P, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(world.colors, 3));
-    geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
     geometry.userData.parts = world.parts;
+    soften(geometry, { crease: interior === 'wood' || interior === 'thatch' ? CREASE.built : CREASE.rock, caps });
     const mesh = new THREE.Mesh(geometry, this.material);
     mesh.position.set(cx, cy, cz);
     mesh.castShadow = true;

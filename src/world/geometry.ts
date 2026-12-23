@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hash1, hash3, TAU } from './noise';
+import { CREASE, roundSoup, soften } from './softShade';
 
 /* ------------------------------------------------------------------ */
 /* Merging and face-painting                                           */
@@ -49,13 +50,16 @@ export class MeshBuilder {
   /** Part index each solid came from (#21: a sliced object drops its own hulls). */
   private readonly solidParts: number[] = [];
   private readonly solidMin: number;
+  private readonly crease: number;
 
   /**
    * `solids`: record each part whose bounding box reaches this size (m) as a
    * convex collision hull; `build()` hands them over in `userData.solids`.
+   * `crease`: facets meeting at less than this angle melt together (`softShade`).
    */
-  constructor(options: { solids?: number } = {}) {
+  constructor(options: { solids?: number; crease?: number } = {}) {
     this.solidMin = options.solids ?? Infinity;
+    this.crease = options.crease ?? CREASE.rock;
   }
 
   add(geometry: THREE.BufferGeometry, color: number, opts: AddOptions = {}): void {
@@ -148,7 +152,7 @@ export class MeshBuilder {
     return this.parts.length === 0;
   }
 
-  build(computeNormals = true): THREE.BufferGeometry {
+  build(): THREE.BufferGeometry {
     let total = 0;
     for (const p of this.parts) {
       const attr = p.getAttribute('position');
@@ -172,7 +176,6 @@ export class MeshBuilder {
     const merged = new THREE.BufferGeometry();
     merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     merged.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    if (computeNormals) merged.computeVertexNormals();
     merged.computeBoundingSphere();
     merged.computeBoundingBox();
     if (this.solids.length > 0) {
@@ -180,6 +183,7 @@ export class MeshBuilder {
       merged.userData.solidParts = Int32Array.from(this.solidParts.splice(0));
     }
     merged.userData.parts = ranges;
+    soften(merged, { crease: this.crease, colors });
     return merged;
   }
 }
@@ -242,6 +246,16 @@ export function faceMesh(
 /* ------------------------------------------------------------------ */
 /* Primitive world geometry                                           */
 /* ------------------------------------------------------------------ */
+
+/** `rockGeometry` weathered round: four times the triangles, for rocks that stand large or close. */
+export function wornRock(seed: number, detail = 1, lumpiness = 0.32, bulge = 0.4): THREE.BufferGeometry {
+  const rough = rockGeometry(seed, detail, lumpiness);
+  const flat = rough.index ? rough.toNonIndexed() : rough;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(roundSoup((flat.getAttribute('position') as THREE.BufferAttribute).array as Float32Array, bulge).positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
 
 /** A faceted, watertight boulder. Vertex displacement is hashed by position. */
 export function rockGeometry(seed: number, detail = 1, lumpiness = 0.32): THREE.BufferGeometry {
