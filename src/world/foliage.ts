@@ -230,11 +230,127 @@ export function leavesFor(geometry: THREE.BufferGeometry, perBlob = 60, seed = 1
     for (let i = parts[k]; i < parts[k] + BLOB; i++) C.setXYZ(i, C.getX(i) * 0.62, C.getY(i) * 0.62, C.getZ(i) * 0.7);
   }
   C.needsUpdate = true;
-  cardMaterial ??= withLeaves(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, dithering: true, side: THREE.DoubleSide }));
-  const mesh = new THREE.Mesh(g, cardMaterial);
+  const mesh = new THREE.Mesh(g, leafMaterial());
   mesh.name = 'foliage';
   mesh.receiveShadow = true;
   mesh.castShadow = false;
+  return mesh;
+}
+
+function leafMaterial(): THREE.MeshStandardMaterial {
+  return (cardMaterial ??= withLeaves(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, dithering: true, side: THREE.DoubleSide })));
+}
+
+/** What a felled crown wears, by the exact colour its soup carries for the inside of the crown. */
+interface CrownWear {
+  r: number;
+  g: number;
+  b: number;
+  lo: THREE.Color;
+  mid: THREE.Color;
+  hi: THREE.Color;
+  spray: number;
+}
+const wears: CrownWear[] = [];
+
+/** The colour that stands for the inside of a crown in a tree's soup; pieces that show it grow leaves (`pieceLeaves`). */
+export function crownColor(look: { lo: number; mid: number; hi: number; spray: number }, out: THREE.Color): THREE.Color {
+  out.set(look.lo).multiplyScalar(0.62);
+  if (!wears.some((w) => w.r === out.r && w.g === out.g && w.b === out.b && w.spray === look.spray)) {
+    wears.push({ r: out.r, g: out.g, b: out.b, lo: new THREE.Color(look.lo), mid: new THREE.Color(look.mid), hi: new THREE.Color(look.hi), spray: look.spray });
+  }
+  return out;
+}
+
+const _sum = new Float32Array(4096);
+const _tri = new Int32Array(4096);
+
+/** Leaves over what a cut or felled piece still has of its crown; null when it has none. Positions are the piece's own. */
+export function pieceLeaves(P: Float32Array, C: Float32Array, seed: number): THREE.Mesh | null {
+  let wear: CrownWear | null = null;
+  let n = 0;
+  let area = 0;
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (let i = 0; i < P.length && n < _tri.length; i += 9) {
+    if (wear ? Math.abs(C[i] - wear.r) + Math.abs(C[i + 1] - wear.g) + Math.abs(C[i + 2] - wear.b) > 1e-4 : false) continue;
+    if (!wear) {
+      wear = wears.find((w) => Math.abs(C[i] - w.r) + Math.abs(C[i + 1] - w.g) + Math.abs(C[i + 2] - w.b) < 1e-4) ?? null;
+      if (!wear) continue;
+    }
+    const ux = P[i + 3] - P[i], uy = P[i + 4] - P[i + 1], uz = P[i + 5] - P[i + 2];
+    const vx = P[i + 6] - P[i], vy = P[i + 7] - P[i + 1], vz = P[i + 8] - P[i + 2];
+    const a = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) * 0.5;
+    area += a;
+    cx += P[i] * a;
+    cy += P[i + 1] * a;
+    cz += P[i + 2] * a;
+    _tri[n] = i;
+    _sum[n++] = area;
+  }
+  if (!wear || area < 0.4 || typeof document === 'undefined') return null;
+  cx /= area;
+  cy /= area;
+  cz /= area;
+  const count = Math.min(300, Math.max(10, Math.round(area * 2.2)));
+  const size = Math.min(1, 0.5 * Math.sqrt((5 * area) / count));
+  const pos = new Float32Array(count * 12);
+  const col = new Float32Array(count * 12);
+  const nor = new Float32Array(count * 12);
+  const leaf = new Float32Array(count * 16);
+  const idx = new Uint16Array(count * 6);
+  const rnd = mulberry32(seed);
+  for (let q = 0; q < count; q++) {
+    const pick = rnd() * area;
+    let a = 0;
+    let b = n - 1;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (_sum[m] < pick) a = m + 1;
+      else b = m;
+    }
+    const i = _tri[a];
+    const s = Math.sqrt(rnd());
+    const t = rnd();
+    const at = [0, 1, 2].map((k) => P[i + k] * (1 - s) + P[i + 3 + k] * s * (1 - t) + P[i + 6 + k] * s * t);
+    let nx = at[0] - cx, ny = at[1] - cy, nz = at[2] - cz;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l;
+    ny /= l;
+    nz /= l;
+    const out = size * (rnd() * 0.5);
+    const tone = Math.min(1, Math.max(0, 0.42 + ny * 0.42 + (rnd() - 0.5) * 0.4));
+    const [c0, c1, k] = tone < 0.5 ? [wear.lo, wear.mid, tone * 2] : [wear.mid, wear.hi, tone * 2 - 1];
+    const w = size * (0.78 + rnd() * 0.45);
+    const turn = wear.spray + rnd() * 0.98;
+    for (let v = 0; v < 4; v++) {
+      const o = q * 12 + v * 3;
+      pos[o] = at[0] + nx * out;
+      pos[o + 1] = at[1] + ny * out;
+      pos[o + 2] = at[2] + nz * out;
+      nor[o] = nx;
+      nor[o + 1] = ny;
+      nor[o + 2] = nz;
+      col[o] = c0.r + (c1.r - c0.r) * k;
+      col[o + 1] = c0.g + (c1.g - c0.g) * k;
+      col[o + 2] = c0.b + (c1.b - c0.b) * k;
+      leaf.set([v & 1 ? 1 : -1, v > 1 ? 1 : -1, w, turn], q * 16 + v * 4);
+    }
+    idx.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4 + 1, q * 4 + 3, q * 4 + 2], q * 6);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('aLeaf', new THREE.BufferAttribute(leaf, 4));
+  g.setAttribute('aLeafN', new THREE.BufferAttribute(nor, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  g.boundingSphere!.radius += size * 1.5;
+  const mesh = new THREE.Mesh(g, leafMaterial());
+  mesh.name = 'foliage';
+  mesh.receiveShadow = true;
   return mesh;
 }
 

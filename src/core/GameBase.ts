@@ -1322,6 +1322,8 @@ export class GameBase {
     hold: (on: boolean) => void;
     /** A scripted blow: `amount` damage and `stagger` (feedback-profile units) from (dx, dz). */
     hit: (id: number, amount: number, stagger?: number, dx?: number, dz?: number) => boolean;
+    /** Give one more life than it was born with. */
+    toughen: (id: number, hp: number) => void;
     drive: (id: number, x: number, z: number, speed: number) => boolean;
     /** #60: Cleave scars glowing on survivors. */
     scars: () => number;
@@ -1384,6 +1386,10 @@ export class GameBase {
         enemies.react(e, dir, 0, 0, stagger);
         enemies.damage(e, amount, false, { dir, point: e.pos.clone(), weight: stagger >= 1 ? 'cataclysm' : 'medium', source: 'harness' });
         return true;
+      },
+      toughen: (id, hp) => {
+        const e = enemies.all.find((x) => x.id === id);
+        if (e) e.hp = e.maxHp = hp;
       },
       scars: () => enemies.scars.active,
       drive: (id, x, z, speed) => {

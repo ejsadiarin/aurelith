@@ -545,6 +545,8 @@ async function cleaveSection(page: Page, url: string): Promise<void> {
 
   // A survivor (the Warden takes the blow) wears a scar along the line.
   const golem = await debug<number>(page, `__a.spawnEnemy('warden', ${P.x}, ${P.z - 14})`);
+  // Since #107 Cleave is an Ultimate and fells a fresh Warden: this one is hardier.
+  await debug(page, `__a.hollow.toughen(${golem}, 200000)`);
   await page.waitForTimeout(1200);
   const g = (await list()).find((h) => h.id === golem)!;
   const gp = await debug<{ clientX: number; clientY: number }>(page, `__a.aim.project(${g.x}, ${(await ground(g.x, g.z)) + 2.6}, ${g.z})`);
@@ -553,7 +555,7 @@ async function cleaveSection(page: Page, url: string): Promise<void> {
   const scarred = await debug<{ scars: number; alive: boolean }>(page, `({ scars: __a.hollow.scars(), alive: __a.hollow.list().some((h) => h.id === ${golem} && h.hp > 0) })`);
   if (scarred.alive && scarred.scars >= 1) ok(`cleave scar: the Warden survives the stroke and wears ${scarred.scars} glowing scar along the line`);
   else fail(`cleave scar: ${JSON.stringify(scarred)}`);
-  await debug(page, `__a.hollow.hit(${golem}, 999999, 0)`);
+  await debug(page, `__a.hollow.hit(${golem}, 9999999, 0)`);
   await page.waitForTimeout(2500);
 
   // Contact sheet at 0.3×, close up: cut · parting · lying · ash.

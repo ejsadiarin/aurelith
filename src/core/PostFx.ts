@@ -147,6 +147,10 @@ export class PostFx {
     this.composer.addPass(this.renderPass);
 
     this.ao = new N8AOPostPass(scene, camera, width, height);
+    // N8AO would draw the whole scene twice more each frame to keep occlusion off transparent things
+    // (4–5 ms of CPU in Emberwick). Skills are drawn after it (MatterPass), so nothing needs that.
+    (this.ao as unknown as { autoDetectTransparency: boolean }).autoDetectTransparency = false;
+    this.ao.configuration.transparencyAware = false;
     this.ao.configuration.aoRadius = 2.2;
     this.ao.configuration.distanceFalloff = 1.0;
     this.ao.configuration.intensity = 1.5;

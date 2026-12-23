@@ -53,6 +53,9 @@ export interface EnemyVisual {
   readonly clipPhase?: number;
 }
 
+/** Metres from the hero beyond which nobody walks. */
+const FAR_OFF = 90;
+
 /** #14 AI phases: per-kind state machines over approach/circle/kite → windup → attack → recover. */
 export type AiPhase = 'idle' | 'approach' | 'circle' | 'kite' | 'windup' | 'attack' | 'recover';
 
@@ -920,6 +923,9 @@ export class EnemyManager {
    * move swept through Rapier's character controller against walls, huts,
    * trunks and pillars, so knockback cannot tunnel through scenery.
    */
+  /** Where the hero is. */
+  private readonly near = new THREE.Vector3();
+
   private resolveMove(enemy: Enemy, from: THREE.Vector3): void {
     for (const other of this.enemies) {
       if (other === enemy || !other.alive) continue;
@@ -949,6 +955,12 @@ export class EnemyManager {
     const dx = enemy.pos.x - from.x;
     const dz = enemy.pos.z - from.z;
     if (dx * dx + dz * dz < 1e-10) return;
+    // Out of sight it holds its ground: feeling its way along detailed walls costs too much.
+    if (enemy.knockTimer <= 0 && Math.hypot(from.x - this.near.x, from.z - this.near.z) > FAR_OFF) {
+      enemy.pos.x = from.x;
+      enemy.pos.z = from.z;
+      return;
+    }
     const mover = this.world.enemyMover(enemy.radius);
     mover.move(from, dx, dz, _resolved);
     enemy.pos.x = _resolved.x;
@@ -2012,6 +2024,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
     camera: THREE.Camera,
   ): void {
     this.time = elapsed;
+    this.near.copy(player);
     this.ambientRespawn += dt;
 
     this.refreshGroup(dt, player);

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
 import { sliceSoup, soupBounds, soupVolume, transformSoup, type CapPainter, type Soup } from './Slicer';
 import { CREASE, soften } from '../world/softShade';
+import { pieceLeaves } from '../world/foliage';
 import { fractureSeeds, fractureSoup, seededRandom } from './Fracture';
 
 /**
@@ -1107,6 +1108,9 @@ export class SliceField {
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = true;
     mesh.name = 'slice-piece';
+    // A crown stays a crown, whichever way it falls.
+    const leaves = interior === 'wood' ? pieceLeaves(P, world.colors, this.pieces.length + 1) : null;
+    if (leaves) mesh.add(leaves);
     this.group.add(mesh);
 
     // Cap colours to cool toward.
@@ -1253,6 +1257,7 @@ export class SliceField {
     if (piece.anchored) this.stats.anchored--;
     this.group.remove(piece.mesh);
     piece.mesh.geometry.dispose();
+    for (const leaves of piece.mesh.children) (leaves as THREE.Mesh).geometry.dispose();
     this.pieces.splice(index, 1);
     this.stats.pieces = this.pieces.length;
   }

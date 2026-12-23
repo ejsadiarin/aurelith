@@ -561,6 +561,8 @@ interface PathSegment {
 
 class PathNetwork {
   private segments: PathSegment[] = [];
+  /** The same by path, with the bounds of each: most points lie near none. */
+  private readonly lines: Array<{ minX: number; maxX: number; minZ: number; maxZ: number; segments: PathSegment[] }> = [];
 
   constructor(specs: PathSpec[], sample: (x: number, z: number) => number) {
     for (const spec of specs) {
@@ -575,6 +577,7 @@ class PathNetwork {
           heights[i] = lerp(heights[i0], heights[i1], run / total);
         }
       }
+      const first = this.segments.length;
       for (let i = 0; i < pts.length - 1; i++) {
         const reach = spec.width + 2.4;
         this.segments.push({
@@ -591,6 +594,8 @@ class PathNetwork {
           width: spec.width,
         });
       }
+      const own = this.segments.slice(first);
+      this.lines.push({ minX: Math.min(...own.map((q) => q.minX)), maxX: Math.max(...own.map((q) => q.maxX)), minZ: Math.min(...own.map((q) => q.minZ)), maxZ: Math.max(...own.map((q) => q.maxZ)), segments: own });
     }
   }
 
@@ -599,23 +604,26 @@ class PathNetwork {
     let bestEdge = Infinity;
     let targetSum = 0;
     let weightSum = 0;
-    for (const s of this.segments) {
-      if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
-      const abx = s.bx - s.ax;
-      const abz = s.bz - s.az;
-      const denom = abx * abx + abz * abz;
-      let t = denom > 1e-9 ? ((x - s.ax) * abx + (z - s.az) * abz) / denom : 0;
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const dx = x - (s.ax + abx * t);
-      const dz = z - (s.az + abz * t);
-      const d = Math.sqrt(dx * dx + dz * dz);
-      const edge = d - s.width;
-      if (edge < bestEdge) bestEdge = edge;
-      const target = s.ha + (s.hb - s.ha) * t;
-      const w = 1 - smoothstep(s.width * 0.55, s.width + 2.4, d);
-      if (w > 0) {
-        targetSum += target * w;
-        weightSum += w;
+    for (const line of this.lines) {
+      if (x < line.minX || x > line.maxX || z < line.minZ || z > line.maxZ) continue;
+      for (const s of line.segments) {
+        if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
+        const abx = s.bx - s.ax;
+        const abz = s.bz - s.az;
+        const denom = abx * abx + abz * abz;
+        let t = denom > 1e-9 ? ((x - s.ax) * abx + (z - s.az) * abz) / denom : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const dx = x - (s.ax + abx * t);
+        const dz = z - (s.az + abz * t);
+        const d = Math.sqrt(dx * dx + dz * dz);
+        const edge = d - s.width;
+        if (edge < bestEdge) bestEdge = edge;
+        const target = s.ha + (s.hb - s.ha) * t;
+        const w = 1 - smoothstep(s.width * 0.55, s.width + 2.4, d);
+        if (w > 0) {
+          targetSum += target * w;
+          weightSum += w;
+        }
       }
     }
     if (weightSum > 1e-5) {

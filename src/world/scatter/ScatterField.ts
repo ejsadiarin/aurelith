@@ -1,4 +1,4 @@
-import { withLeaves } from '../foliage';
+import { crownColor, withLeaves } from '../foliage';
 import { seatFoot, soften, withSoftEdges } from '../softShade';
 import { mood } from '../anime/moods';
 import { GUST_GLSL, gustUniforms } from '../anime/gust';
@@ -651,8 +651,8 @@ export class ScatterField implements ScatterDamage {
         const ramp = paint[src * 4 + 1];
         if (ramp === RAMP_BARK) _c.copy(bark0).lerp(bark1, shade);
         else if (ramp === RAMP_GLOW) _c.set(look.glow ?? 0xffffff);
-        // A felled crown shows its leaves' body colour, not the dark inside.
-        else if (ramp === RAMP_FOLIAGE && shade > 0.9) _c.copy(mid);
+        // The inside of the crown: the falling piece grows its leaves over it.
+        else if (ramp === RAMP_FOLIAGE && look.spray !== undefined && p.kind === 'tree') crownColor(look, _c);
         else if (shade > 0.5) _c.copy(mid).lerp(lo, shade * 2 - 1);
         else _c.copy(hi).lerp(mid, shade * 2);
         colors[v * 3] = _c.r;
