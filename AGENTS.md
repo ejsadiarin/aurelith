@@ -327,8 +327,8 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   blades and detonates them all; Chains binds 5 of 6 dummies and the recast yanks them; Legion's echo is 3 × 35 %; Gravity Repel
   throws dummies + bodies, Collapse gathers ≥ 30 bodies with the physics step ≤ 4 ms and launches them; the Warden's eclipse beam
   clashes with the Solar Cannon and mashing wins; balance vs the old arts' median. Shots/clips → `docs/shots/26/`.
-  `tests/animeArts2.test.ts`. `ULT_ONLY=cutin,sanctum,requiem,chains,legion,gravity,clash,balance`.
-  `__a.ultimate.{state,fill,set,cast,skip,resetSeen,eclipse,press}`.
+  `tests/animeArts2.test.ts`. `ULT_ONLY=cast,sanctum,requiem,chains,legion,gravity,clash,balance`.
+  `__a.ultimate.{state,fill,set,cast,eclipse,press}`.
 - Anime Arts I (#25): `npm run arts:check` (production preview, GPU, Training Grounds, real keys/clicks + fixed steps): on a fresh
   loadout Q E R F Z X C cast the 7 skills and 1 2 3 the buffs (#57); the Loadout tab (click art → slot) puts Moonfang on Q and the
   real key casts it; the Training picker writes a skill and a buff slot (buff slots offer only buffs); the loadout survives save + reload + Continue; a contact sheet (anticipation · release · impact · dissipation) and

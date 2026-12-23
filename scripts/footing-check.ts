@@ -58,6 +58,7 @@ async function main(): Promise<void> {
   try {
     await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
+    await debug(page, '__a.builds.plain(true)');
     await page.mouse.move(640, 40);
     for (const t of ['godMode', 'noCooldowns', 'infiniteFocus']) await debug(page, `__a.training.toggle("${t}", true)`);
     await debug(page, "__a.settings.set('graphics.fpsCap', 60)");

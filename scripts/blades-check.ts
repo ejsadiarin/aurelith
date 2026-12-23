@@ -50,7 +50,7 @@ const want = (name: string): boolean => !ONLY || ONLY.includes(name);
 const KATANA = ['flashcut', 'stillwater', 'petal', 'reed'];
 const LONGSWORD = ['shieldrush', 'oath', 'sunder', 'rally'];
 /** #83, #101: the other blades' skills, by the weapon they are checked with. */
-const OTHERS: Record<string, SpellId[]> = { spear: ['undertow', 'icicle', 'skybolt', 'heron'], twinblades: ['windshear', 'emberbrand', 'thunderstep', 'crescendo'], greataxe: ['sunfall', 'eclipsecut', 'noon'], katana: ['winteredge'] };
+const OTHERS: Record<string, SpellId[]> = { spear: ['undertow', 'icicle', 'skybolt', 'heron'], twinblades: ['windshear', 'emberbrand', 'thunderstep', 'crescendo'], greataxe: ['sunfall', 'noon'], katana: ['eclipsecut', 'winteredge'] };
 const handsOf = (id: SpellId): readonly string[] => {
   const need = ART_REQUIREMENT[id];
   return need.kind === 'blade' ? (need.families ?? WEAPON_FAMILIES) : [];
@@ -126,16 +126,19 @@ async function main(): Promise<void> {
     }`);
     await openGame(page, url, 'play=1&training=1&seed=83&debug=1&mute=1&weapon=katana');
     await waitForPlaying(page, { timeout: 180_000 });
+    await debug(page, '__a.builds.plain(true)');
     await run(`(async () => { __a.settings.set('graphics.fpsCap', 0); __a.training.toggle('noCooldowns', true); __a.training.toggle('infiniteFocus', true); __a.training.panel(false); __a.pause(); await __a.step(60); })()`);
     const links0 = await run<number>('window.__links');
 
     if (want('keys')) {
       for (const [weapon, keys] of [
-        ['katana', [['q', 'flashcut', true], ['e', 'stillwater', false], ['r', 'petal', true], ['f', 'reed', false]]],
+        ['katana', [['q', 'flashcut', true], ['c', 'petal', true], ['e', 'stillwater', false], ['f', 'reed', false]]],
         ['longsword', [['q', 'shieldrush', true], ['e', 'oath', false], ['r', 'sunder', true], ['1', 'rally', false]]],
       ] as const) {
         await reset(weapon);
         await run('__a.loadout.reset()');
+        // Off the default bar since #111; still in the pool.
+        if (weapon === 'katana') await run("(__a.loadout.set(1, 'stillwater'), __a.loadout.set(3, 'reed'))");
         const cast: string[] = [];
         const previewed: string[] = [];
         for (const [key, id, aimed] of keys) {
@@ -156,7 +159,7 @@ async function main(): Promise<void> {
           await step(70);
         }
         const all = keys.map((k) => k[1]);
-        check(cast.join() === all.join(), `${weapon}: the real keys Q E R ${weapon === 'katana' ? 'F' : '1'} cast ${all.join(', ')}`, cast.join());
+        check(cast.join() === all.join(), `${weapon}: the real keys ${keys.map((k) => k[0].toUpperCase()).join(' ')} cast ${all.join(', ')}`, cast.join());
         check(previewed.length === keys.filter((k) => k[2]).length, `${weapon}: the aimed ones show their reach first`, previewed.join());
       }
       const late = (await run<number>('window.__links')) - links0;
@@ -268,7 +271,7 @@ async function main(): Promise<void> {
 
     if (want('reed')) {
       await reset('katana');
-      await run('__a.loadout.reset()');
+      await run("(__a.loadout.reset(), __a.loadout.set(3, 'reed'))");
       await spawn('sentinel', 0, 27.2);
       await cursor(0, 26);
       const z0 = (await hero()).z;
@@ -407,12 +410,12 @@ async function main(): Promise<void> {
 
     if (want('sunder')) {
       await reset('longsword');
-      const line = [await spawn('striker', 0, 27), await spawn('striker', 0.4, 23.5), await spawn('striker', 0, 19.8)];
-      const beyond = await spawn('striker', 0, 15.5);
+      const line = [await spawn('striker', 0, 27), await spawn('striker', 0.4, 22), await spawn('striker', 0, 15.8)];
+      const beyond = await spawn('striker', 0, 11);
       const ground = (z: number): Promise<number> => run<number>(`__a.terrain.heightAt(0, ${z})`);
       const g0 = [await ground(30), await ground(24)];
       await cast('sunder');
-      await step(29);
+      await step(Math.round(BLADES.sunder.windup * 60) - 3);
       const early = await damage();
       await shot('sunder-up');
       await step(6);
@@ -424,8 +427,8 @@ async function main(): Promise<void> {
       }
       const b = await blades();
       const p = await hero();
-      check(early === 0, 'Sunder: nothing lands during its 0.52 s windup');
-      check(b.last?.hits === 3 && line.every((id) => (most.get(id) ?? 0) > 0.2) && (most.get(beyond) ?? 0) < 0.1, 'everything on its 11 m is struck and thrown up, nothing past it', `${b.last?.hits} hit`);
+      check(early === 0, `Sunder: nothing lands during its ${BLADES.sunder.windup} s windup`);
+      check(b.last?.hits === 3 && line.every((id) => (most.get(id) ?? 0) > 0.2) && (most.get(beyond) ?? 0) < 0.1, 'everything on its 15 m is struck and thrown up, nothing past it', `${b.last?.hits} hit`);
       check(g0[1] - (await ground(24)) > 0.25 && Math.abs(g0[0] - (await ground(30))) < 0.06 && Math.abs(p.z - 30) < 0.3, "the ground splits ahead, not under the hero's feet", `${(g0[1] - (await ground(24))).toFixed(2)} m ahead, ${(g0[0] - (await ground(30))).toFixed(2)} m under the feet`);
       await reset('longsword');
       const behind = await spawn('striker', 0, 20.5);
@@ -553,14 +556,14 @@ async function main(): Promise<void> {
       const wet = await spawn('striker', 0.3, 25.2);
       await run(`__a.elements.status(${wet}, 'soaked')`);
       await cast('icicle');
-      await step(17);
-      check((await damage()) === 0, 'Icicle: nothing during its 0.3 s tell');
+      await step(Math.round(FAMILIES.icicle.tell * 60) - 2);
+      check((await damage()) === 0, `Icicle: nothing during its ${FAMILIES.icicle.tell} s tell`);
       await until((b) => b.running === null);
       await step(30);
       const covers = (): Promise<Array<{ kind: string; standing: number }>> => run('__a.elements.cover()');
       check((await foeState(wet)).statuses.frozen > 0 && !((await foeState(dry)).statuses.frozen > 0), 'it freezes the soaked one, chills the dry one', JSON.stringify([(await foeState(wet)).statuses, (await foeState(dry)).statuses]));
       check((await covers()).some((c) => c.kind === 'ice' && c.standing === 1) && (await fam()).spikes === 1, 'and leaves a spike standing');
-      await run("__a.elements.paint('solar', 0, 25.5, 2)");
+      await run(`__a.elements.paint('solar', 0, ${30 - FAMILIES.icicle.at}, 2)`);
       await step(20);
       check((await covers()).length === 0, 'fire melts the spike');
 
@@ -583,7 +586,7 @@ async function main(): Promise<void> {
       };
       const dryBolt = await bolt(false);
       check(dryBolt.empty, 'Skybolt: while the spear is away the hands are empty');
-      check(dryBolt.at >= 30 && dryBolt.at <= 37 && dryBolt.hits === 2 && !dryBolt.aside, 'the lightning comes 0.55 s after it sticks, 3 m wide', `${(dryBolt.at / 60).toFixed(2)} s, ${dryBolt.hits} hits`);
+      check(Math.abs(dryBolt.at / 60 - FAMILIES.skybolt.wait) < 0.08 && dryBolt.hits === 2 && !dryBolt.aside, `the lightning comes ${FAMILIES.skybolt.wait} s after it sticks, 3 m wide`, `${(dryBolt.at / 60).toFixed(2)} s, ${dryBolt.hits} hits`);
       check(dryBolt.back.inHand && dryBolt.back.spear === null, 'and the spear is back in the hand');
       check((await bolt(true)).aside, 'on wet ground it reaches further');
 
@@ -711,7 +714,7 @@ async function main(): Promise<void> {
       const edge = (): Promise<Edge> => run<Edge>('__a.families.edge()');
       await reset('greataxe');
       const under = await spawn('striker', 0, 23);
-      const outside = await spawn('striker', 5, 23);
+      const outside = await spawn('striker', 5.8, 23);
       await cast('sunfall', 0, 23);
       await step(50);
       check((await damage()) === 0 && (await hero()).y > 1.5, 'Sunfall: nothing lands while it is in the air');
@@ -729,14 +732,24 @@ async function main(): Promise<void> {
       check(cloud.here.steam > 0.3 && cloud.here.burning === 0, 'over water it goes up in steam');
 
       const cutAt = async (arrow: boolean): Promise<{ lost: number; b: Blades; e: Edge }> => {
-        await reset('greataxe', { god: false });
+        await reset('katana', { god: false });
         if (arrow) {
           const archer = await run<number>(`__a.spawnEnemy('archer', 0, 17)`);
           await step(20);
           await run(`__a.hollow.force(${archer}, 'windup')`);
-          const near = async (): Promise<boolean> => (await run<{ shots: Array<{ team: string }> }>('__a.elements.state()')).shots.some((s) => s.team === 'hollow');
-          // Raised when the archer draws: the cut meets the arrow.
-          for (let i = 0; i < 200 && !(await near()); i++) await step(1);
+          const away = async (): Promise<number> => {
+            const p = await hero();
+            const shot = (await run<{ shots: Array<{ team: string; x: number; z: number }> }>('__a.elements.state()')).shots.find((s) => s.team === 'hollow');
+            return shot ? Math.hypot(shot.x - p.x, shot.z - p.z) : Infinity;
+          };
+          // Timed as a player would: started so that the blade is dark when the arrow gets there.
+          let before = Infinity;
+          for (let i = 0; i < 260; i++) {
+            const now = await away();
+            if (Number.isFinite(before) && (now - 2.3) / Math.max(0.01, before - now) <= FAMILIES.eclipsecut.quick * 60) break;
+            before = now;
+            await step(1);
+          }
         } else await run("__a.elements.paint('solar', 0, 24, 2)");
         const hp0 = (await state()).player.hp;
         await cast('eclipsecut', 0, 18);
@@ -745,14 +758,14 @@ async function main(): Promise<void> {
         return { lost: hp0 - (await state()).player.hp, b: await blades(), e: await edge() };
       };
       const plain = await cutAt(false);
-      check(plain.b.last?.power === FAMILIES.eclipsecut.damage && (await ground(0, 24)).here.burning === 0, 'Eclipse Edge wipes the fire off its way', `${plain.b.last?.power}`);
+      check(plain.b.last?.power === FAMILIES.eclipsecut.quickDamage && (await ground(0, 24)).here.burning === 0, 'Eclipse Edge wipes the fire off its way', `${plain.b.last?.power}`);
       const ate = await cutAt(true);
-      check(ate.e.swallowed >= 1 && ate.lost <= 0.5 && (ate.b.last?.power ?? 0) >= FAMILIES.eclipsecut.damage, 'it swallows an arrow', `${ate.e.swallowed} swallowed, lost ${ate.lost.toFixed(1)} hp`);
-      await reset('greataxe', { god: false });
+      check(ate.e.swallowed >= 1 && ate.lost <= 0.5 && (ate.b.last?.power ?? 0) >= FAMILIES.eclipsecut.quickDamage, 'it swallows an arrow', `${ate.e.swallowed} swallowed, lost ${ate.lost.toFixed(1)} hp`);
+      await reset('katana', { god: false });
       const puncher = await spawn('striker', 0, 27);
       const max = (await state()).player.hp;
       await cast('eclipsecut', 0, 18);
-      await step(22);
+      await step(8);
       await run(`__a.blades.strikeHero(20, 0, 27, ${puncher})`);
       check(max - (await state()).player.hp > 1, 'it stops no blade');
 
@@ -803,6 +816,7 @@ async function main(): Promise<void> {
         if (sandbox) {
           await run(`(__a.resume(), __a.start({ sandbox: true, weapon: 'katana' }))`);
           await waitForPlaying(page, { timeout: 120_000 });
+          await debug(page, '__a.builds.plain(true)');
           await run('(async () => { __a.pause(); await __a.step(20); })()');
         }
         const wrong: string[] = [];
@@ -820,6 +834,7 @@ async function main(): Promise<void> {
       }
       await run(`(__a.resume(), __a.start({ training: true, weapon: 'katana' }))`);
       await waitForPlaying(page, { timeout: 120_000 });
+      await debug(page, '__a.builds.plain(true)');
       await run(`(async () => { __a.training.toggle('noCooldowns', true); __a.training.toggle('infiniteFocus', true); __a.training.panel(false); __a.pause(); await __a.step(60); })()`);
     }
 

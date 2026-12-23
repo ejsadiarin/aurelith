@@ -99,6 +99,7 @@ async function main(): Promise<void> {
 
     await openGame(page, preview.url, 'play=1&sandbox=1&seed=1&debug=1&mute=1');
     await waitForPlaying(page);
+    await debug(page, '__a.builds.plain(true)');
 
     const initial = await page.evaluate(() => {
       const api = (window as unknown as { __aurelith: { state: () => unknown } }).__aurelith;
@@ -393,6 +394,7 @@ async function main(): Promise<void> {
     }
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForPlaying(page);
+    await debug(page, '__a.builds.plain(true)');
     const persisted = await debug<{ key: string; chip: string }>(
       page,
       `(() => { const e = __a.settings.effects(); return { key: e.starfallKey, chip: e.starfallChip }; })()`,
@@ -414,6 +416,7 @@ async function main(): Promise<void> {
     const entered = Date.now();
     await tpage.click('#btn-training');
     await waitForPlaying(tpage);
+    await debug(tpage, '__a.builds.plain(true)');
     const entryMs = Date.now() - entered;
     const tState = await debug<{ zone: string; player: { level: number } | null }>(tpage, '__a.state()');
     p(`training: entered from title in ${entryMs} ms · zone ${tState.zone} · level ${tState.player?.level}`);

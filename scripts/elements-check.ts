@@ -140,6 +140,7 @@ async function main(): Promise<void> {
   try {
     await openGame(page, url, 'play=1&training=1&seed=77&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
+    await debug(page, '__a.builds.plain(true)');
     await page.mouse.move(640, 40);
     await run(`(async () => { __a.training.panel(false); __a.training.toggle('noCooldowns', true); __a.training.toggle('infiniteFocus', true); __a.pause(); await __a.step(200, { render: false }); })()`);
 
@@ -162,10 +163,11 @@ async function main(): Promise<void> {
       check((s2.reactions.steam ?? 0) >= 2 && !after.burning && blind.here.steam > 0.5 && blind.here.burning < 0.3, `a Tidal form turns the fire on the dummy and on the ground to steam (cloud ${blind.here.steam.toFixed(2)})`, `steam: reactions ${JSON.stringify(s2.reactions)}, dummy ${JSON.stringify(after)}, ground ${JSON.stringify(blind.here)}`);
       await step(60);
       await shot('steam');
-      await run(`__a.cast('moonfang', { target: { x: 0, z: 10 }, charge: 0.3 })`);
-      await step(20);
+      // (#107: Moonfang is plain light now; the katana's wind is Gale Draw.)
+      await run(`__a.cast('galedraw', { target: { x: 0, z: 10 } })`);
+      await step(60);
       const cleared = await run<{ here: { steam: number } }>('__a.elements.surfaces(0, 22.5)');
-      check(cleared.here.steam === 0, 'Moonfang’s wind clears the cloud', `steam left after the gale: ${cleared.here.steam}`);
+      check(cleared.here.steam === 0, 'Gale Draw’s wind clears the cloud', `steam left after the gale: ${cleared.here.steam}`);
       // Wind on fire.
       await reset();
       const pair = [await spawn('sentinel', 0, 22), await spawn('sentinel', 4.6, 22)];
@@ -785,9 +787,10 @@ async function main(): Promise<void> {
       let swallowed = false;
       for (let i = 0; i < 5 && !swallowed; i++) {
         await run(`__a.elements.clear()`);
+        // The archer looses about 53 frames after it draws, the orb leaves the hand 28 after the cast: they meet between the two.
+        await run(`__a.hollow.force(${archer}, 'windup')`);
+        await step(22 + i * 3, false);
         await run(`__a.cast('purple', { target: { x: 0, z: 10 } })`);
-        await step(4 + i * 3, false);
-        if (!(await inFlight())) continue;
         for (let f = 0; f < 60 && !swallowed; f++) {
           await step(1, false);
           swallowed = ((await state()).seen.clashes.overpower ?? 0) > hits0;

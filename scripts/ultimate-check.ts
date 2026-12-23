@@ -93,6 +93,7 @@ async function main(): Promise<void> {
   const enter = async (freeze = true): Promise<V> => {
     await debug(page, `(async () => { __a.resume(); __a.start({ training: true, classId: 'mage' }); })()`);
     await waitForPlaying(page, { timeout: 120_000 });
+    await debug(page, '__a.builds.plain(true)');
     await debug(page, `(async () => {
       // These checks cast arts with key holds: release-to-cast mode (#54 click-cast is covered by aim:check).
       __a.settings.set('controls.castMode', 'skillshot');
@@ -123,6 +124,7 @@ async function main(): Promise<void> {
   try {
     await openGame(page, url, 'play=1&training=1&seed=26&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
+    await debug(page, '__a.builds.plain(true)');
 
     /* ---- 1. Resonance + cut-in -------------------------------------------- */
     if (want('cast')) {
@@ -439,7 +441,8 @@ async function main(): Promise<void> {
         console.log(`     ${id}: cost ${cost}, ${mine.length} hits [${mine.slice(0, 12).map((l) => Math.round(l.amount) + (l.crit ? '!' : '')).join(' ')}] other sources ${JSON.stringify(st.perSpell.filter((p) => p.source !== source).map((p) => `${p.source}:${Math.round(p.damage)}`))}`);
         return dmg / Math.max(1, cost);
       };
-      const old = ['zoltraak', 'purple', 'rasengan', 'thunder'];
+      // (Hollow Purple was the fourth, near the top. It is an Ultimate since #106 and costs no focus: it counts as above the rest, which keeps the yardstick where it was.)
+      const old = ['zoltraak', 'rasengan', 'thunder'];
       const olds: number[] = [];
       for (const id of old) {
         olds.push(

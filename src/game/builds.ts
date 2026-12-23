@@ -172,7 +172,7 @@ export const FAMILY: Record<WeaponFamily, FamilyProfile> = {
   longsword: family('Longsword', 'warrior', 1, [4.8, 0.5, 1.4 / 1.5, 1.45 / 1.05, 0.72, 0.75, 1.5, 0.03, 1, 0.08]),
   twinblades: family('Twin Longswords', 'warrior', 2, [4.4, 0.3, 1.4 / 1.45, 1.25, 0.72, 0.75, 1.45, 0.05, 1.02, 0.05]),
   greataxe: family('Greataxe', 'warrior', 2, [5.4, 1.35, 3.78 / 1.65, 1.5, 0.65, 0.7, 1.65, 0.02, 0.93, 0.1]),
-  spear: family('Spear', 'warrior', 2, [5.8, 0.52, 1.4 / 1.45, 1.3, 0.75, 0.78, 1.45, 0.04, 1, 0.06]),
+  spear: family('Spear', 'warrior', 2, [5.8, 0.56, 1.4 / 1.45, 1.3, 0.75, 0.78, 1.45, 0.04, 1, 0.06]),
   staff: family('Staff', 'mage', 2, [13, 0.8, 1.4 / 0.9, 1, 1.15, 1.2, 0.9, 0, 1, 0]),
   wand: family('Wand', 'mage', 1, [10, 0.62, 1.4 / 0.9, 0.95, 1.05, 0.88, 0.9, 0.03, 1.06, 0]),
   runehands: family('Runehands', 'mage', 2, [6, 0.7, 1.4 / 1, 1.15, 1.1, 1.05, 1, 0.02, 1.02, 0.04]),
@@ -200,7 +200,12 @@ const CASTING: Partial<Record<WeaponFamily, CastingStyle>> = {
   wand: { speed: 1.35, area: 1, reach: 1, control: 1.45 },
   runehands: { speed: 1.1, area: 1, reach: 1, control: 1.15 },
 };
-export const castingStyle = (family: WeaponFamily): CastingStyle => CASTING[family] ?? PLAIN;
+let plain = false;
+/** Harness: checks that measure a spell itself cast it as if in no weapon's style. */
+export function castPlain(on: boolean): void {
+  plain = on;
+}
+export const castingStyle = (family: WeaponFamily): CastingStyle => (plain ? PLAIN : (CASTING[family] ?? PLAIN));
 /** Zoltraak and its kin are quick in any hand: they are thrown on the run. */
 const QUICK_SPELLS: ReadonlySet<string> = new Set(['zoltraak', 'zoltraak_charged', 'zoltrain', 'zolrain', 'basic', 'blink', 'parry_ward', 'step']);
 export const castSpeed = (family: WeaponFamily, action: string): number => (QUICK_SPELLS.has(action) ? Math.max(1, castingStyle(family).speed) : castingStyle(family).speed);

@@ -21,6 +21,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
+import { defaultLoadout } from '../src/game/loadout';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { wield } from './lib/wield';
 
@@ -69,7 +70,8 @@ const BLADE_ARTS: Record<string, { at: number; blow?: number; /** A Sentinel is 
 };
 /** #101: they hold, soak or shield; their damage may be lower, never higher. */
 const CONTROL: ReadonlySet<string> = new Set(['rainfall', 'glacier']);
-const NEW_ARTS = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'] as const;
+// (Dawnbringer is an Ultimate since #106: it costs light, not focus; its crater is checked under `world`.)
+const NEW_ARTS = ['moonfang', 'hundredfold', 'corona', 'cannon'] as const;
 
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
@@ -95,6 +97,7 @@ async function main(): Promise<void> {
   const enter = async (classId = 'mage'): Promise<V> => {
     await debug(page, `(async () => { __a.resume(); __a.start({ training: true, classId: '${classId}' }); })()`);
     await waitForPlaying(page, { timeout: 120_000 });
+    await debug(page, '__a.builds.plain(true)');
     await debug(page, `(async () => {
       // These checks cast arts with key holds: release-to-cast mode (#54 click-cast is covered by aim:check).
       __a.settings.set('controls.castMode', 'skillshot');
@@ -129,6 +132,7 @@ async function main(): Promise<void> {
   try {
     await openGame(page, url, 'play=1&training=1&seed=25&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
+    await debug(page, '__a.builds.plain(true)');
 
     /* ---- 1. Loadout ---------------------------------------------------- */
     if (want('loadout')) {
@@ -137,10 +141,8 @@ async function main(): Promise<void> {
       await step(4);
       await cursor(`${P.x}, ${P.z - 10}`);
       // #57/#85: a fresh bar per weapon: Q E R F Z X C cast the skills, 1 2 3 the buffs.
-      const bars: Array<[string, Array<[string, string]>]> = [
-        ['staff', [['KeyQ', 'starfall'], ['KeyE', 'zoltraak'], ['KeyR', 'purple'], ['KeyF', 'rasengan'], ['KeyZ', 'mirror'], ['KeyX', 'thunder'], ['KeyC', 'nova'], ['Digit1', 'ward'], ['Digit2', 'mend']]],
-        ['katana', [['KeyQ', 'flashcut'], ['KeyE', 'stillwater'], ['KeyR', 'petal'], ['KeyF', 'reed'], ['KeyZ', 'parry'], ['KeyX', 'cleave'], ['KeyC', 'hundredfold'], ['Digit1', 'breath'], ['Digit2', 'corona']]],
-      ];
+      const KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3'];
+      const bars = (['staff', 'katana'] as const).map((family): [string, Array<[string, string]>] => [family, defaultLoadout(family).flatMap((art, i): Array<[string, string]> => (art ? [[KEYS[i], art]] : []))]);
       const misses: string[] = [];
       for (const [family, expected] of bars) {
         // #100: the staff's Hollow Purple digs a trench Flashcut would land in, and a blade skill needs footing: whole ground for each bar.
@@ -150,7 +152,8 @@ async function main(): Promise<void> {
         for (const [code, art] of expected) {
           await cursor(`${P.x}, ${P.z - 10}`);
           const before = (await debug<{ lastCast: { time: number } | null }>(page, '__a.aim.state()')).lastCast?.time ?? -1;
-          await holdKey(code, 8);
+          // The Solar Cannon has to be gathered: a tap only fizzles.
+          await holdKey(code, art === 'cannon' ? 120 : 8);
           await step(4);
           if (art === 'cleave') {
             const armed = await page.evaluate(() => document.body.classList.contains('cleave-armed'));
@@ -168,7 +171,7 @@ async function main(): Promise<void> {
           for (let i = 0; i < 30 && (await debug<{ running: unknown }>(page, '__a.blades.state()')).running; i++) await step(4);
         }
       }
-      if (misses.length === 0) ok('default bars (#57, #85): the staff casts Starfall, Zoltraak, Purple, Rasengan, Rune Mirror, Thunder, Nova, Ward, Mend; the katana Flashcut, Stillwater, Falling Petal, Reed Storm (#83), Parry (#97), Cleave (armed), Hundredfold, Tidal Breathing, Black Corona');
+      if (misses.length === 0) ok(`default bars (#57, #85): every key of the staff and the katana casts its skill (${bars.map(([f, b]) => `${f} ${b.length}`).join(', ')})`);
       else fail(`default keys: ${misses.join('; ')}`);
       // Moonfang back off its default key, so the click below has to move it.
       await debug(page, '__a.loadout.reset()');
@@ -198,7 +201,7 @@ async function main(): Promise<void> {
       await step(10);
       const staffOptions = await page.$$eval('select[data-loadout-slot="0"] option:not([disabled])', (els) => els.map((el) => (el as HTMLOptionElement).value));
       await debug(page, `(() => { document.querySelector('.tp-tab[data-tab="more"]').click(); const d = document.querySelector('.tp-fold[data-fold="loadout"]'); if (d) d.open = true; })()`);
-      await page.selectOption('select[data-loadout-slot="1"]', 'dawnbringer');
+      await page.selectOption('select[data-loadout-slot="1"]', 'boulder');
       await step(2);
       const picked = await debug<string[]>(page, '__a.loadout.get()');
       await wield(page, 'corona');
@@ -208,17 +211,19 @@ async function main(): Promise<void> {
       const buffs = await debug<string[]>(page, '__a.loadout.get()');
       const buffChip = await page.$eval('.spell-slot[data-slot="7"]', (el) => (el as HTMLElement).dataset.spell);
       const buffOptions = await page.$$eval('select[data-loadout-slot="7"] option:not([disabled])', (els) => els.map((el) => (el as HTMLOptionElement).value));
-      if (picked[1] === 'dawnbringer' && staffOptions.includes('starfall') && !staffOptions.includes('cleave') && buffs[7] === 'corona' && buffChip === 'corona' && !buffOptions.includes('starfall') && !buffOptions.includes('ward')) ok(`Training Grounds picker writes the loadout (skill 2 = Dawnbringer, buff 1 = Black Corona; a staff is offered no blade art, a katana buff slot no spell: ${buffOptions.join(', ')})`);
+      if (picked[1] === 'boulder' && staffOptions.includes('starfall') && !staffOptions.includes('cleave') && buffs[7] === 'corona' && buffChip === 'corona' && !buffOptions.includes('starfall') && !buffOptions.includes('ward')) ok(`Training Grounds picker writes the loadout (skill 2 = Boulder, buff 1 = Black Corona; a staff is offered no blade art, a katana buff slot no spell: ${buffOptions.join(', ')})`);
       else fail(`training picker: ${buffs.join(',')} · buff chip ${buffChip} · options ${buffOptions.join(',')}`);
 
       // Persistence: a sandbox journey saves the loadout; reload + Continue restores it.
       await debug(page, `(async () => { __a.resume(); __a.start({ sandbox: true }); })()`);
       await waitForPlaying(page, { timeout: 120_000 });
+      await debug(page, '__a.builds.plain(true)');
       await debug(page, `(() => { __a.loadout.set(0, 'cannon'); __a.loadout.set(5, 'gravity'); __a.save(); })()`);
       await openGame(page, url, 'debug=1&mute=1');
       await page.waitForSelector('#btn-continue', { state: 'visible', timeout: 60_000 });
       await page.click('#btn-continue');
       await waitForPlaying(page, { timeout: 180_000 });
+      await debug(page, '__a.builds.plain(true)');
       const restored = await debug<string[]>(page, '__a.loadout.get()');
       const hotbar = await page.$$eval('.mythic-slot[data-slot]', (els) => els.map((el) => (el as HTMLElement).dataset.spell));
       if (restored[0] === 'cannon' && restored[5] === 'gravity' && hotbar[0] === 'cannon' && hotbar[5] === 'gravity') ok(`loadout survives save + reload + Continue: ${restored.join(', ')}`);
@@ -226,6 +231,7 @@ async function main(): Promise<void> {
       await debug(page, '(__a.loadout.reset(), __a.save())');
       await openGame(page, url, 'play=1&training=1&seed=25&debug=1&mute=1');
       await waitForPlaying(page, { timeout: 180_000 });
+      await debug(page, '__a.builds.plain(true)');
     }
 
     /* ---- 2. Contact sheet + clips -------------------------------------- */
@@ -248,9 +254,9 @@ async function main(): Promise<void> {
         const frames: Buffer[] = [];
         const beats: Buffer[] = [];
         // Anticipation: the charge (charge arts held for real) or the windup.
-        const key = { moonfang: 'KeyQ', hundredfold: 'KeyE', corona: 'Digit1', cannon: 'KeyF', dawnbringer: 'KeyZ' }[art];
-        await debug(page, `(() => { [[0, 'moonfang'], [1, 'hundredfold'], [7, 'corona'], [3, 'cannon'], [4, 'dawnbringer']].forEach(([i, a]) => __a.loadout.set(i, a)); })()`);
-        const hold = art === 'moonfang' ? 72 : art === 'cannon' ? 120 : art === 'dawnbringer' ? 200 : 2;
+        const key = { moonfang: 'KeyQ', hundredfold: 'KeyE', corona: 'Digit1', cannon: 'KeyF' }[art];
+        await debug(page, `(() => { [[0, 'moonfang'], [1, 'hundredfold'], [7, 'corona'], [3, 'cannon']].forEach(([i, a]) => __a.loadout.set(i, a)); })()`);
+        const hold = art === 'moonfang' ? 72 : art === 'cannon' ? 120 : 2;
         await page.keyboard.down(key);
         for (let f = 0; f < hold; f += 4) {
           await step(4);
@@ -259,9 +265,9 @@ async function main(): Promise<void> {
         }
         if (beats.length === 0) beats.push(await frame());
         await page.keyboard.up(key);
-        const total = art === 'cannon' ? 210 : art === 'dawnbringer' ? 160 : 110;
+        const total = art === 'cannon' ? 210 : 110;
         const releaseAt = art === 'hundredfold' ? 12 : 16;
-        const impactAt = art === 'hundredfold' ? 76 : art === 'moonfang' ? 32 : art === 'cannon' ? 100 : art === 'dawnbringer' ? 130 : 34;
+        const impactAt = art === 'hundredfold' ? 76 : art === 'moonfang' ? 32 : art === 'cannon' ? 100 : 34;
         for (let f = 0; f <= total; f += 2) {
           await step(2);
           if (f % 4 === 0) frames.push(await frame());
@@ -464,7 +470,7 @@ async function main(): Promise<void> {
 
     /* ---- 7. Balance: damage per focus on one Sentinel ------------------- */
     if (want('balance')) {
-      const costs = await debug<Record<string, number>>(page, `(() => { const o = {}; for (const id of ['starfall','nova','beam','zoltraak','purple','rasengan','cleave','thunder','moonfang','hundredfold','cannon','dawnbringer',${Object.keys(BLADE_ARTS).map((id) => `'${id}'`).join(',')}]) o[id] = __a.arts.cost(id); return o; })()`);
+      const costs = await debug<Record<string, number>>(page, `(() => { const o = {}; for (const id of ['starfall','nova','beam','zoltraak','purple','rasengan','cleave','thunder','moonfang','hundredfold','cannon',${Object.keys(BLADE_ARTS).map((id) => `'${id}'`).join(',')}]) o[id] = __a.arts.cost(id); return o; })()`);
       const rows: Array<{ id: string; dpf: number }> = [];
       // Every art scales with spell power, which differs by weapon: compare them as the same hand would cast them.
       let reference = 0;
@@ -480,7 +486,7 @@ async function main(): Promise<void> {
         if (blade?.status) await debug(page, `__a.elements.status(__a.state().enemies[0].id, '${blade.status}')`);
         await cursor(`${dummy.x}, ${dummy.z}`);
         // Reed Storm is weighed at its full hold: one cost, however long.
-        const charge = id === 'reed' ? 1 : id === 'cannon' || id === 'dawnbringer' ? 0.5 : 0.42;
+        const charge = id === 'reed' ? 1 : id === 'cannon' ? 0.5 : 0.42;
         await debug(page, `__a.cast('${id}', { target: { x: ${dummy.x}, z: ${dummy.z} }, charge: ${charge}${id === 'cleave' ? `, path: [{ x: ${dummy.x - 5}, z: ${dummy.z} }, { x: ${dummy.x + 5}, z: ${dummy.z} }]` : ''} })`);
         if (blade?.blow) {
           await step(18, false);
@@ -498,6 +504,7 @@ async function main(): Promise<void> {
       const weighed = process.env.ARTS_WEIGH?.split(',');
       for (const id of Object.keys(costs).filter((art) => !weighed || !BLADE_ARTS[art] || weighed.includes(art))) rows.push({ id, dpf: await weigh(id) });
       // Self-centred arts that cannot reach a dummy 9 m away (Frost Nova) do not count.
+      // Purple and Cleave are Ultimates now and cost no focus: they count as above everything, which keeps the yardstick where it was.
       const middle = (): number => {
         const old = rows.filter((r) => !NEW_ARTS.includes(r.id as (typeof NEW_ARTS)[number]) && !BLADE_ARTS[r.id] && r.dpf > 0).map((r) => r.dpf).sort((a, b) => a - b);
         return old.length % 2 ? old[(old.length - 1) / 2] : (old[old.length / 2 - 1] + old[old.length / 2]) / 2;

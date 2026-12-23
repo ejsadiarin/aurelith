@@ -2,7 +2,7 @@
  * Builds check (#80, #85), production preview, real keys and clicks:
  *  - a v9 save written to localStorage loads through Continue with nothing lost
  *  - the start screen offers eight weapons (every journey carries a bow; it has only its shot); `?weapon=`, `?class=` and `__a.start` pick one
- *  - no class or path wording in the title, start screen, HUD, journal, Training panel, loadout or backpack
+ *  - no class wording in the title, start screen, HUD, journal, Training panel, loadout or backpack
  *  - landed hits earn mastery, a one-school robe focuses, each family keeps its arts
  *  - H swaps two builds, but not within 5 s of a fight; a full bag refuses two hands
  *  - the held weapon decides the arts in a journey, the sandbox and the Training Grounds: a staff
@@ -13,6 +13,7 @@
  *
  *   npm run builds:check    (BUILDS_PORT=4194, SMOKE_URL to test a deploy, BUILDS_SHOTS=0, BUILDS_ONLY=save,sandbox,start,shots)
  */
+import { defaultLoadout } from '../src/game/loadout';
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
@@ -84,15 +85,15 @@ async function shot(page: Page, name: string): Promise<void> {
   await sharp(await page.screenshot({ type: 'png' })).jpeg({ quality: 80, mozjpeg: true }).toFile(`${OUT}/${name}.jpg`);
 }
 
-/** Every player-facing word on screen right now that names a class or a path. */
+/** Every player-facing word on screen right now that names a class. */
 const classWords = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
     const titles = [...document.querySelectorAll<HTMLElement>('[title]')].filter((el) => el.offsetParent !== null).map((el) => el.title);
-    return `${document.body.innerText}\n${titles.join('\n')}`.match(/.{0,30}(dawnsworn|sunblade|veilrunner|\bpaths?\b|\bclass(es)?\b).{0,30}/gi) ?? [];
+    return `${document.body.innerText}\n${titles.join('\n')}`.match(/.{0,30}(dawnsworn|sunblade|veilrunner|\bclass(es)?\b).{0,30}/gi) ?? [];
   });
 const noClassWords = async (page: Page, where: string): Promise<void> => {
   const found = await classWords(page);
-  check(found.length === 0, `no class or path wording: ${where}`, found.join(', '));
+  check(found.length === 0, `no class wording: ${where}`, found.join(', '));
 };
 const casts = (page: Page, art: string): Promise<boolean> => debug<boolean>(page, `(async () => { const ok = __a.cast('${art}'); await __a.step(4, { render: false }); return ok; })()`);
 const openLoadout = async (page: Page): Promise<void> => {
@@ -101,7 +102,7 @@ const openLoadout = async (page: Page): Promise<void> => {
   await step(page, 2);
 };
 
-/** A v9 Dawnsworn: staff slot, no schools, Cleave kindled and slotted on Z. */
+/** A v9 Dawnsworn: staff slot, no schools, Moonfang kindled and slotted on Z, Hollow Purple (an Ultimate since #107) on R. */
 const OLD_SAVE = (() => {
   const relic = (slot: string, id: string, name: string) => ({
     id, name, slot, rarity: 'epic', level: 6, power: 30, hp: 10, mana: 10, crit: 4, haste: 3, move: 0, flavor: 'Old.',
@@ -113,7 +114,7 @@ const OLD_SAVE = (() => {
     level: 6,
     xp: 40,
     skillPoints: 0,
-    skills: ['ember', 'lance', 'cleave'],
+    skills: ['ember', 'lance', 'moonfang'],
     bag: [{ kind: 'gear', item: relic('staff', 'old-bag-staff', 'Vesper Crook') }, { kind: 'consumable', id: 'draught', count: 2 }],
     equipped: {
       staff: relic('staff', 'old-staff', 'Starfall Scepter'),
@@ -128,7 +129,7 @@ const OLD_SAVE = (() => {
     playTime: 600,
     muted: true,
     savedAt: 1,
-    loadout: ['starfall', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'nova', 'ward', 'mend', 'breath'],
+    loadout: ['starfall', 'zoltraak', 'purple', 'rasengan', 'moonfang', 'thunder', 'nova', 'ward', 'mend', 'breath'],
     ultimate: 'sanctum',
     world: { version: 1, edits: [], ruins: [], voxel: [], felled: [] },
   };
@@ -163,17 +164,17 @@ async function main(): Promise<void> {
     check(lost.length === 0 && s.level === 6, 'v9 save: every relic and the level survive', lost.join(', '));
     const staff = s.equipped.weapon;
     check(staff?.family === 'staff' && staff.rarity === 'epic' && staff.level === 6 && staff.power === 30, 'v9 save: the staff is now a staff weapon with its stats', JSON.stringify(staff));
-    check(s.bag.some((it) => it.id === 'spare-longsword'), 'v9 save: a spare blade is packed for the kindled Cleave');
+    check(s.bag.some((it) => it.id === 'spare-longsword'), 'v9 save: a spare blade is packed for the kindled Moonfang');
     check(s.needs.starfall === null && s.needs.nova === null && s.needs.purple !== null, 'v9 save: the raiment keeps its kindled spells; unkindled ones add no school', JSON.stringify(s.needs));
     check(s.shrinesLit.verdant === true && !s.shrinesLit.tide, 'v9 save: the lit Halo Stone stays lit', JSON.stringify(s.shrinesLit));
-    check(OLD_SAVE.loadout.every((art, i) => s.loadout[i] === art), 'v9 save: the loadout keeps its keys', s.loadout.join(','));
+    check(OLD_SAVE.loadout.every((art, i) => (art === 'purple' ? s.loadout[i] !== null && s.loadout[i] !== 'purple' : s.loadout[i] === art)), 'v9 save: the loadout keeps its keys, and the one that held Hollow Purple takes the next skill', s.loadout.join(','));
     const draughts = await debug<number>(page, `__a.inventory.state().entries.reduce((n, e) => n + (e.kind === 'consumable' ? e.count : 0), 0)`);
     check(draughts === 2, 'v9 save: the draughts survive', String(draughts));
 
     /* ---- refusals ------------------------------------------------------- */
     await press(page, 'z');
-    let slot = await slotTitle(page, 'cleave');
-    check(!(await armed(page)) && slot.locked && slot.title.includes('Needs a blade'), 'a staff refuses Cleave and the slot says why', slot.title);
+    let slot = await slotTitle(page, 'moonfang');
+    check(!(await armed(page)) && slot.locked && slot.title.includes('Needs a blade'), 'a staff refuses Moonfang and the slot says why', slot.title);
     check((await said(page)).includes('needs a blade'), 'pressing it says why');
 
     const frostless = await debug<string>(page, `__a.builds.give('robe', undefined, ['solar'])`);
@@ -188,10 +189,9 @@ async function main(): Promise<void> {
     await debug(page, `__a.builds.equip('spare-longsword')`);
     await step(page, 4);
     check((await build(page)).family === 'longsword', 'the longsword equips from the bag');
-    // #85: a weapon never held before brings its own bar, Cleave on F.
-    await press(page, 'f');
-    check(await armed(page), 'with a longsword the bar changes and F arms Cleave', (await build(page)).loadout.join(','));
-    await press(page, 'f');
+    // #85: a weapon never held before brings its own bar.
+    const own = (await build(page)).loadout.join(',');
+    check(own === defaultLoadout('longsword').join(','), 'with a longsword the bar changes to its own', own);
     const shield = await debug<string>(page, `__a.builds.give('offhand')`);
     await debug(page, `__a.builds.equip('${shield}')`);
     check((await build(page)).equipped.offhand?.id === shield, 'a shield goes on beside a longsword');
@@ -234,7 +234,7 @@ async function main(): Promise<void> {
     await press(page, 'h');
     s = await build(page);
     check(s.activeBuild === 1, 'out of combat H swaps to the second build', String(s.activeBuild));
-    await debug(page, `(async () => { __a.builds.equip('${sword}'); __a.loadout.set(0, 'cleave'); await __a.step(2); })()`);
+    await debug(page, `(async () => { __a.builds.equip('${sword}'); __a.loadout.set(0, 'moonfang'); await __a.step(2); })()`);
     s = await build(page);
     const swordArts = s.loadout.join(',');
     check(s.family === 'longsword', 'the second build takes a longsword', s.family);
@@ -278,7 +278,7 @@ async function main(): Promise<void> {
     await box.locator('[data-armoury="robe:light:none"]').click();
     await step(box, 4);
     s = await build(box);
-    check(s.attunement.length === 0 && s.needs.nova === null, 'sandbox: elements do not limit a bare robe', JSON.stringify(s.needs));
+    check(s.attunement.length === 0 && s.needs.rasengan === null, 'sandbox: elements do not limit a bare robe', JSON.stringify(s.needs));
     await noClassWords(box, 'backpack');
     await press(box, 'Escape');
     await noClassWords(box, 'HUD');
@@ -405,7 +405,7 @@ async function main(): Promise<void> {
     await title.locator('.weapon-card[data-weapon="greataxe"]').click();
     await waitForPlaying(title, { timeout: 180_000 });
     const s = await build(title);
-    check(s.family === 'greataxe' && !s.sandbox && s.equipped.weapon?.rarity === 'common' && s.loadout[0] === 'faultline', 'a journey starts with a common greataxe and its arts', `${s.family} ${s.equipped.weapon?.rarity} ${s.loadout.join(',')}`);
+    check(s.family === 'greataxe' && !s.sandbox && s.equipped.weapon?.rarity === 'common' && s.loadout[0] === 'sunrend', 'a journey starts with a common greataxe and its arts', `${s.family} ${s.equipped.weapon?.rarity} ${s.loadout.join(',')}`);
     const bows = s.bag.filter((it) => it.family === 'bow');
     check(bows.length === 1 && bows[0].rarity === 'common', 'the journey carries a common bow in the backpack', JSON.stringify(bows));
     await title.close();

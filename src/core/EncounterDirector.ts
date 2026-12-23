@@ -18,7 +18,7 @@ import { Pilgrim } from '../game/Pilgrim';
 import { BAG_CAPACITY, CONSUMABLES, type ConsumableId } from '../game/inventory';
 import { GroundLoot, pileName } from '../visuals/GroundLoot';
 import { keyLabel } from './bindings';
-import { FAMILY, canSwapBuild, type WeaponFamily } from '../game/builds';
+import { castPlain, FAMILY, canSwapBuild, type WeaponFamily } from '../game/builds';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, Item, SaveData, SavedBagEntry, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
@@ -982,6 +982,8 @@ export class EncounterDirector extends TidalStance {
       },
       equip: (uid: string) => this.equipItem(uid),
       wield: (family: WeaponFamily) => this.wieldWeapon(family),
+      /** #120: spells as they are, in no weapon's style. */
+      plain: (on: boolean) => castPlain(on),
       unequip: (slot: 'weapon' | 'offhand') => this.unequipItem(slot),
       armoury: (key: string) => this.wearArmoury(key),
       swap: () => this.swapBuild(),

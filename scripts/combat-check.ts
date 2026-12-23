@@ -102,6 +102,7 @@ async function main(): Promise<void> {
   const enter = async (classId: string, opts: { cooldowns: boolean; frozen: boolean }): Promise<V> => {
     await debug(page, `(async () => { __a.resume(); __a.start({ training: true, classId: '${classId}' }); })()`);
     await waitForPlaying(page, { timeout: 120_000 });
+    await debug(page, '__a.builds.plain(true)');
     await debug(page, `(async () => {
       __a.training.toggle('noCooldowns', ${!opts.cooldowns});
       __a.training.toggle('infiniteFocus', true);
@@ -125,6 +126,7 @@ async function main(): Promise<void> {
     }`);
     await openGame(page, url, 'play=1&training=1&seed=11&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
+    await debug(page, '__a.builds.plain(true)');
 
     /* ---- 1. Lock-on ---------------------------------------------------- */
     if (want('lock')) {
@@ -1284,60 +1286,31 @@ async function main(): Promise<void> {
     }
 
     /* ---- 8. Bindings in Settings -------------------------------------- */
-    /* ---- #63: Tidal forms on 1–4, 5 releases, RMB parries in the stance ---- */
+    /* ---- #107: water forms are ordinary skills on ordinary keys; the breath is a buff for them ---- */
     if (want('tidal')) {
       await enter('warrior', { cooldowns: false, frozen: true });
       await arm('katana');
       await page.mouse.move(640, 300);
-      const tidalLeft = (): Promise<number> => debug<number>(page, '__a.state().tidal');
       const lastCast = (): Promise<string | null> => debug<string | null>(page, '__a.aim.state().lastCast?.id ?? null');
-      await wield(page, 'breath');
-      await debug(page, "__a.loadout.set(9, 'breath')");
-      await page.keyboard.press('Digit3'); // buff slot 3 holds Tidal Breathing
+      const forms = ['tide1', 'tide2', 'tide3', 'tide5', 'tide6', 'tide7', 'tide11'];
+      await debug(page, `(${JSON.stringify(forms)}.forEach((art, slot) => __a.loadout.set(slot, art)), __a.loadout.set(9, 'breath'))`);
+      await page.keyboard.press('Digit3');
       await step(20);
-      const inStance = await tidalLeft();
-      mkdirSync('docs/shots/63', { recursive: true });
-      await page.screenshot({ path: 'docs/shots/63/stance-hotbar.jpg', type: 'jpeg', quality: 72 });
-      const forms: string[] = [];
-      for (const [i, code] of ['Digit1', 'Digit2', 'Digit3', 'Digit4'].entries()) {
+      const breathing = await debug<number>(page, '__a.state().tidal');
+      const wrong: string[] = [];
+      for (const [i, code] of ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC'].entries()) {
         await page.keyboard.press(code);
-        await step(50, false);
+        await step(2);
+        if (await debug<boolean>(page, 'Boolean(__a.aim.state().aiming)')) {
+          await page.mouse.down();
+          await page.mouse.up();
+        }
+        await step(90, false);
         const id = await lastCast();
-        if (id !== `tidal:${7 + i}`) forms.push(`${code} → ${id}`);
+        if (id !== forms[i]) wrong.push(`${code} → ${id}, not ${forms[i]}`);
       }
-      const parriesBefore = (await verbs()).parry.parries;
-      await page.mouse.down({ button: 'right' });
-      await page.mouse.up({ button: 'right' });
-      await step(1, false);
-      const rightQuiet = (await verbs()).parry.cooldown === 0 && (await verbs()).parry.window === 0;
-      // Parry keeps its bar key in the stance; the form that sat there is on 6.
-      const parryKey = await keyOf('parry');
-      await page.keyboard.press('Digit6');
-      await step(50, false);
-      const moved = await lastCast();
-      if (parryKey !== 'z' || moved !== 'tidal:4') forms.push(`Digit6 → ${moved} (Parry on ${parryKey})`);
-      await step(2);
-      const chips = await page.evaluate(() => [...document.querySelectorAll('.tidal-form:not([hidden]) .tidal-key')].map((e) => e.textContent).join(' '));
-      if (chips !== 'Q E R F 6 X C 1 2 3 4 Z') forms.push(`chips ${chips}`);
-      await page.keyboard.press(parryKey);
-      await step(1, false);
-      const parry = await verbs();
-      const parried = rightQuiet && parry.parry.window > 0;
-      await step(50, false);
-      const stillIn = await tidalLeft();
-      await page.keyboard.press('Digit5');
-      await step(10, false);
-      const released = await tidalLeft();
-      await step(30, false);
-      await wield(page, 'ward');
-      await page.keyboard.press('Digit1');
-      await step(20, false);
-      const buff = await lastCast();
-      if (inStance > 0 && forms.length === 0 && parried && stillIn > 0 && released <= 0 && buff === 'ward') {
-        ok(`Tidal stance: 1 2 3 4 cast forms 8–11, the right button does nothing, Parry keeps Z (window ${parry.parry.window.toFixed(2)} s) and its form moves to 6, 5 releases it; outside, 1 casts the buff again (parries before ${parriesBefore})`);
-      } else {
-        fail(`tidal keys: stance ${inStance.toFixed(1)}, wrong forms [${forms.join(', ')}], parried ${parried}, still in ${stillIn.toFixed(1)}, after 5 ${released.toFixed(1)}, 1 → ${buff}`);
-      }
+      if (breathing > 0 && wrong.length === 0) ok(`water forms cast from the seven skill keys, under the breath (${breathing.toFixed(1)} s left)`);
+      else fail(`water forms: breath ${breathing.toFixed(1)}, ${wrong.join('; ')}`);
     }
 
     if (want('bindings')) {
@@ -1369,6 +1342,7 @@ async function main(): Promise<void> {
       const explained = async (): Promise<boolean> => {
         await openGame(page, url, 'play=1&training=1&seed=11&debug=1&mute=1');
         await waitForPlaying(page, { timeout: 180_000 });
+        await debug(page, '__a.builds.plain(true)');
         await debug(page, `(async () => { __a.pause(); await __a.step(480, { render: false }); await __a.step(2); })()`);
         return page.evaluate(() => /your parry key \(J\)/i.test(document.body.textContent ?? ''));
       };

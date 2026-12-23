@@ -162,6 +162,7 @@ async function zoom(page: Page): Promise<void> {
 /** Locked on, and from a close-up. */
 async function lock(page: Page): Promise<void> {
   await debug(page, `(async () => {
+    __a.builds.wield('staff');
     __a.teleport(0, 20); __a.arts.face(Math.PI);
     __a.training.clear();
     __a.training.spawn('sentinel', 0, 12); __a.training.spawn('sentinel', 3, 12);
