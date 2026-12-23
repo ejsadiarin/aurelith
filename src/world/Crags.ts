@@ -811,7 +811,7 @@ export class Crags {
       metalness: 0,
       dithering: true,
     });
-    withSoftEdges(withRockGrain(stoneMaterial, { scale: 9, strength: 0.42, bump: 0.55 }), { radius: 0.3, wear: 0.1, foot: 0.75, climb: 1.3 });
+    withSoftEdges(withRockGrain(stoneMaterial, { scale: 11, strength: 0.3, hew: 0.62 }), { radius: 0.3, wear: 0.1, foot: 0.75, climb: 1.3 });
     const scrubMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.92,

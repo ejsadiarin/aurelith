@@ -128,7 +128,7 @@ export class DebrisField {
       metalness: 0.015,
       dithering: true,
     });
-    withRockGrain(material, { scale: 1.6, strength: 0.5, bump: 0.5 });
+    withRockGrain(material, { scale: 2.2, strength: 0.3, hew: 0.4 });
     this.mesh = this.makeMesh(rock, material, 'DestructionDebris');
     this.planks = this.makeMesh(plank, material, 'DestructionDebrisPlanks');
     this.group.name = 'DebrisField';

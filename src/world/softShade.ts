@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundPaint } from './anime/ground';
 
 /**
  * Soft scenery (#128). The world is built from few, large triangles; shaded
@@ -272,8 +273,6 @@ export interface EdgeOptions {
   foot?: number;
   /** Metres it climbs. */
   climb?: number;
-  /** The ground's colour (default: moss and earth). */
-  ground?: THREE.ColorRepresentation;
 }
 
 /** Worn corners and a settled foot for a soft-shaded material. Chains after an existing patch. */
@@ -281,10 +280,11 @@ export function withSoftEdges<T extends THREE.MeshStandardMaterial>(material: T,
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const foot = o.foot ?? 0;
-  const g = new THREE.Color(o.ground ?? 0x5f7a45);
   const f = (v: number): string => v.toFixed(4);
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
+    const land = groundPaint();
+    Object.assign(shader.uniforms, { uLandC: { value: land.turf }, uLandT: { value: land.transform } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aSoft;\nattribute vec4 aEdge;\nvarying vec3 vSoft;\nvarying vec4 vEdge;\nvarying vec3 vSoftW;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -301,7 +301,7 @@ export function withSoftEdges<T extends THREE.MeshStandardMaterial>(material: T,
   #endif
   vSoftW = (modelMatrix * softW).xyz;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSoft;\nvarying vec4 vEdge;\nvarying vec3 vSoftW;\nfloat softWorn;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSoft;\nvarying vec4 vEdge;\nvarying vec3 vSoftW;\nuniform sampler2D uLandC;\nuniform vec4 uLandT;\nfloat softWorn;')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   // After every patch that paints the surface.
   softWorn = 0.0;
@@ -309,17 +309,19 @@ export function withSoftEdges<T extends THREE.MeshStandardMaterial>(material: T,
     float softD = min(vEdge.x, min(vEdge.y, vEdge.z));
     softWorn = 1.0 - smoothstep(0.0, clamp(fwidth(softD) * 1.5, ${f(o.radius)}, ${f(o.radius * 2.5)}), softD);
     diffuseColor.rgb *= 1.0 + ${f(o.wear)} * softWorn;${foot > 0 ? `
-    // Earth and moss climb the foot, unevenly.
+    // The land climbs the foot, unevenly; where snow lies it lies on top of things too.
+    vec4 land = texture2D(uLandC, (vSoftW.xz - uLandT.xy) * uLandT.z);
     float footH = vEdge.w - ${f(UNDER)};
     float footN = 0.5 + 0.25 * sin(vSoftW.x * 1.9 + vSoftW.z * 0.7) + 0.25 * sin(vSoftW.z * 2.7 - vSoftW.x * 1.3);
     float footK = 1.0 - smoothstep(0.02, ${f(o.climb ?? 0.5)} * (0.5 + footN), footH);
-    float footL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${f(g.r)}, ${f(g.g)}, ${f(g.b)}) * (0.55 + footL * 0.9), footK * ${f(foot)});` : ''}
+    diffuseColor.rgb = mix(diffuseColor.rgb, land.rgb * 0.82, footK * ${f(foot)});
+    vec3 softUp = normalize(cross(dFdx(vSoftW), dFdy(vSoftW)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, land.rgb, smoothstep(0.62, 0.86, abs(softUp.y) + 0.08 * (footN - 0.5)) * land.a * 0.94);` : ''}
   }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
   if (softWorn > 0.0) normal = normalize(mix(normal, normalize(vSoft) * faceDirection, softWorn * 0.85));`);
   };
-  material.customProgramCacheKey = () => `${key}|soft-${o.radius}-${o.wear}-${foot}-${o.climb ?? 0.5}-${g.getHexString()}`;
+  material.customProgramCacheKey = () => `${key}|soft-${o.radius}-${o.wear}-${foot}-${o.climb ?? 0.5}-land`;
   material.flatShading = false;
   return material;
 }

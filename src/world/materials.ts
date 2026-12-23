@@ -112,7 +112,7 @@ export function createStoneMaterial(): THREE.MeshStandardMaterial {
     );
   };
   material.customProgramCacheKey = () => 'aurelith-stone-grain';
-  return withSoftEdges(withRockGrain(material, { scale: 4.2, strength: 0.34, bump: 0.42 }), { radius: 0.07, wear: 0.16, foot: 0.75, climb: 0.7 });
+  return withSoftEdges(withRockGrain(material, { scale: 4.5, strength: 0.3, hew: 0.42 }), { radius: 0.07, wear: 0.16, foot: 0.75, climb: 0.7 });
 }
 
 export function createGoldMaterial(emissiveIntensity = 0.28): THREE.MeshStandardMaterial {

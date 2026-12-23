@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { noise2 } from '../noise';
-import { regionAt, type RegionId } from '../regions';
+import { regionAt, sectorAt, type RegionId } from '../regions';
 
 /**
  * What the ground of each place is painted with (#128). Two small textures
@@ -37,6 +37,14 @@ export const LANDS: Record<RegionId, Land> = {
 };
 
 /** Texels a side, over ±`HALF` metres. */
+/** Whose ground lies at a point; the mountain wall belongs to the land before it. */
+export function landAt(x: number, z: number): RegionId {
+  const id = regionAt(x, z).id;
+  if (id !== 'mountains') return id;
+  const sector = sectorAt(x, z);
+  return sector === 'pale-steppe' || sector === 'whisperwood' ? sector : 'mountains';
+}
+
 const SIZE = 256;
 const HALF = 384;
 
@@ -74,7 +82,7 @@ export function groundPaint(): GroundPaint {
       const z = -HALF + (j - 3.5) * step;
       const wx = x + (noise2(x * 0.045 + 5, z * 0.045) - 0.5) * 26;
       const wz = z + (noise2(x * 0.045, z * 0.045 + 9) - 0.5) * 26;
-      field.set(rows.get(regionAt(wx, wz).id)!, (j * n + i) * 12);
+      field.set(rows.get(landAt(wx, wz))!, (j * n + i) * 12);
     }
   }
   for (let pass = 0; pass < 6; pass++) {

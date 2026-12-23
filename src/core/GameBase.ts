@@ -11,6 +11,7 @@ import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
 import type { AnimeKitData } from '../visuals/hollow/AnimeKit';
 import { vrmRigRequested } from '../visuals/vrm/flag';
 import { EMBERWICK } from '../world/village/Emberwick';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { preparePropKit } from '../world/props/PropKit';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
@@ -530,6 +531,7 @@ export class GameBase {
     this.warmArts();
     // #20: the landscape grows before the compile so its material is warm.
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
+    this.world.raisePlaces(await this.assets.load<GLTF>('world-places'));
     await this.vfx.matter.load(import.meta.env.BASE_URL ?? '/');
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.

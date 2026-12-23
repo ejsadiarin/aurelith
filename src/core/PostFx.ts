@@ -3,6 +3,7 @@
  *
  *   RenderPass (HalfFloat, MSAA ×4 when chosen)
  *   → N8AO (soft, warm screen-space AO; Settings → Ambient occlusion)
+ *   → water (#128): clear surfaces that bend, tint and mirror the frame, only while in view
  *   → matter (#78): lit volumes, ice and water over the frame, only while some is alive
  *   → one merged EffectPass: mipmap bloom · god rays · tone mapping (neutral)
  *     · anime LUT grade · vignette · dither
@@ -36,6 +37,7 @@ import { ImpactEffect, type ImpactMode, type ImpactOptions } from './ImpactEffec
 import { PAL } from '../world/palette';
 import { mood } from '../world/anime/moods';
 import { MatterPass } from '../visuals/vfx/matter/MatterPass';
+import { WaterPass } from '../world/anime/WaterPass';
 
 export type AntiAliasMode = 'off' | 'smaa' | 'msaa';
 export type ToneMapping = 'agx' | 'aces' | 'neutral';
@@ -109,6 +111,8 @@ export class PostFx {
   readonly ao: N8AOPostPass;
   /** #78: skills made of matter; reads the frame's colour and depth. */
   readonly matter: MatterPass;
+  /** #128: clear water over the finished world, only while some is in view. */
+  readonly water: WaterPass;
   /** How much matter is alive (0 skips the pass). */
   matterLoad: () => number = () => 0;
   private readonly renderPass: RenderPass;
@@ -152,6 +156,9 @@ export class PostFx {
     this.ao.configuration.gammaCorrection = false;
     this.ao.setQualityMode('Low');
     this.composer.addPass(this.ao);
+
+    this.water = new WaterPass(camera);
+    this.composer.addPass(this.water);
 
     this.matter = new MatterPass(scene, camera);
     this.composer.addPass(this.matter);
@@ -242,6 +249,7 @@ export class PostFx {
   render(): void {
     if (this.raysOn) this.placeSun();
     this.matter.enabled = this.warming || this.matterLoad() > 0;
+    this.water.enabled = this.warming || this.water.inView;
     const impact = this.impact.active;
     const shock = (this.shock as ShockWaveEffect & { active: boolean }).active;
     if (this.impactPass.enabled !== impact || this.shockPass.enabled !== shock) {

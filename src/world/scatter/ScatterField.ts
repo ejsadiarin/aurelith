@@ -1,5 +1,6 @@
 import { withLeaves } from '../foliage';
 import { seatFoot, soften, withSoftEdges } from '../softShade';
+import { mood } from '../anime/moods';
 import { connectedParts } from './parts';
 import * as THREE from 'three';
 import { LAYER, type Physics, type Rapier } from '../../physics/Physics';
@@ -370,6 +371,42 @@ export class ScatterField implements ScatterDamage {
       bucket.tint.addUpdateRange(0, bucket.count * 3);
       bucket.tint.needsUpdate = true;
       if (bucket.count > 0) mesh.computeBoundingSphere();
+    }
+  }
+
+  /** #128: trees for the isles, lights in the forest: what needs both the kit and the set-pieces. */
+  dress(places: { isleTrees: ReadonlyArray<readonly [number, number, number, number]>; hang(giants: Array<{ x: number; y: number; z: number; scale: number }>): void }): void {
+    const giants: Array<{ x: number; y: number; z: number; scale: number }> = [];
+    const caps = { 'cap-blue': 0x54dcff, 'cap-teal': 0x5cffc4, 'cap-violet': 0xc06bff } as Record<string, number>;
+    for (let i = 0; i < this.count; i++) {
+      const p = this.placements[i];
+      if (p.family === 'giant') giants.push({ x: p.x, y: this.py[i], z: p.z, scale: p.scale });
+      if (p.family !== 'glowtree') continue;
+      const h = this.models[i].asset.height * p.scale;
+      mood.lamps.push({ x: p.x, y: this.py[i] + h * 0.72, z: p.z, reach: 5 + 6 * p.scale, color: new THREE.Color(caps[lookOf(p)] ?? 0x54dcff), power: 1.25 });
+    }
+    places.hang(giants);
+    const looks: LookId[] = ['green', 'lime', 'cherry', 'deep', 'cherry-pale'];
+    const families = ['cloud', 'round', 'cloud'];
+    const byModel = new Map<KitModel, number[]>();
+    places.isleTrees.forEach((_, i) => {
+      const model = this.kit.pick(families[i % 3], i * 7);
+      if (model) byModel.set(model, [...(byModel.get(model) ?? []), i]);
+    });
+    for (const [model, list] of byModel) {
+      const g = model.lods[1].clone();
+      const tint = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
+      g.setAttribute('aTint', tint);
+      const mesh = new THREE.InstancedMesh(g, this.material, list.length);
+      list.forEach((t, k) => {
+        const [x, y, z, scale] = places.isleTrees[t];
+        mesh.setMatrixAt(k, _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(_up, t * 2.4), _s.setScalar(scale)));
+        tint.setXYZ(k, lookRow(looks[t % looks.length]), Math.sin(t * 3), Math.cos(t * 5));
+      });
+      mesh.name = 'isle-trees';
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      this.group.add(mesh);
     }
   }
 

@@ -229,7 +229,7 @@ function withEdges(g: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 export function stoneMaterial(): THREE.Material {
-  return withRockGrain(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0.01 }), { scale: 0.9, strength: 0.75, bump: 0.8 });
+  return withRockGrain(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0.01 }), { scale: 2.4, strength: 0.5, hew: 0.7 });
 }
 
 export function iceMaterial(): THREE.Material {

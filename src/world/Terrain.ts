@@ -58,12 +58,18 @@ export const LAKE: WaterBody = {
   causeway: { ax: -38, az: -146, bx: -44, bz: -184, width: 1.7 },
 };
 
+/** The Frost Mere on the Pale Steppe (#128): still black water between ice pans, the Hollow Ring on its far shore. */
+export const MERE: WaterBody = { x: 216, z: -66, radius: 21, level: 0.5, phase: 1.9, squash: 1.12, kind: 'pond', depth: 2.2 };
+
 export const WATER_BODIES: WaterBody[] = [
   { x: 49, z: -13, radius: 9.8, level: 0.72, phase: 0.8, squash: 0.86, kind: 'pond' },
   { x: 12.4, z: 57, radius: 5.2, level: 0.18, phase: 2.6, squash: 0.74, kind: 'marsh' },
   { x: 58.5, z: -12, radius: 3.1, level: 0.72, phase: 1.4, squash: 1, kind: 'splash' },
   LAKE,
+  MERE,
 ];
+
+const LAKES = [LAKE, MERE];
 
 /** 1 on an island's dry crown or the causeway, 0 in open water (#20). */
 export function islandness(x: number, z: number, body: WaterBody): number {
@@ -128,22 +134,51 @@ export const EMBER_BROOK: StreamNode[] = [
   { x: 87, z: 206, level: 7.8 },
 ];
 
-/** Distance to the Emberwick brook's centre line, and the water level there. */
-export function emberBrook(x: number, z: number, out: number[]): number {
+/** The Glowbrook (#128): clear water winding through the glowcaps of Whisperwood. */
+export const GLOW_BROOK: StreamNode[] = [
+  { x: -149, z: 122, level: 0.8 },
+  { x: -151, z: 108, level: 0.45 },
+  { x: -153, z: 96, level: 0.2 },
+  { x: -160, z: 86, level: 0.12 },
+  { x: -170, z: 80, level: 0.05 },
+  { x: -180, z: 76, level: -0.05 },
+  { x: -190, z: 70, level: -0.2 },
+  { x: -199, z: 64, level: -0.45 },
+  { x: -210, z: 58, level: -0.75 },
+  { x: -223, z: 52, level: -0.95 },
+  { x: -238, z: 46, level: -1.05 },
+];
+
+/** Brooks of the outer lands: half width of the water, and how far the banks run out. */
+export const BROOKS: Array<{ nodes: StreamNode[]; half: number; bank: number }> = [
+  { nodes: EMBER_BROOK, half: 1.3, bank: 7 },
+  { nodes: GLOW_BROOK, half: 1.9, bank: 8 },
+];
+
+/** Distance to a brook's centre line, and the water level there. */
+export function brookAt(nodes: readonly StreamNode[], x: number, z: number, out: number[]): number {
   let best = Infinity;
-  const t = [0];
-  for (let i = 0; i < EMBER_BROOK.length - 1; i++) {
-    const a = EMBER_BROOK[i];
-    const b = EMBER_BROOK[i + 1];
-    const d = distToSegment(x, z, a.x, a.z, b.x, b.z, t);
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const a = nodes[i];
+    const b = nodes[i + 1];
+    const d = distToSegment(x, z, a.x, a.z, b.x, b.z, _along);
     if (d < best) {
       best = d;
-      out[0] = a.level + (b.level - a.level) * t[0];
+      out[0] = a.level + (b.level - a.level) * _along[0];
     }
   }
   return best;
 }
+const _along = [0];
 const _brook = [0];
+
+/** Bounds of each brook with its banks, for a cheap early-out. */
+const BROOK_BOUNDS = BROOKS.map(({ nodes, bank }) => ({
+  minX: Math.min(...nodes.map((n) => n.x)) - bank,
+  maxX: Math.max(...nodes.map((n) => n.x)) + bank,
+  minZ: Math.min(...nodes.map((n) => n.z)) - bank,
+  maxZ: Math.max(...nodes.map((n) => n.z)) + bank,
+}));
 
 interface FlattenZone {
   x: number;
@@ -759,17 +794,26 @@ function regionShape(x: number, z: number, h: number): number {
   if (ember < EMBER_SHELF.outer) {
     h = lerp(h, EMBER_SHELF.level + (noise2(x * 0.05, z * 0.05) - 0.5) * 0.4, 1 - smoothstep(EMBER_SHELF.inner, EMBER_SHELF.outer, ember));
   }
-  // The brook's bed and banks (#24), under the village bridge.
-  if (Math.abs(x - 95) < 24 && z > 116 && z < 216) {
-    const d = emberBrook(x, z, _brook);
-    if (d < 7) h = lerp(_brook[0] - 0.55, h, smoothstep(1.2, 6.5, d));
+  // The brooks' beds and banks (#24, #128).
+  for (let i = 0; i < BROOKS.length; i++) {
+    const b = BROOK_BOUNDS[i];
+    if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    const { nodes, half, bank } = BROOKS[i];
+    const d = brookAt(nodes, x, z, _brook);
+    if (d >= bank) continue;
+    const bed = _brook[0] - 0.78 * (1 - 0.5 * smoothstep(half * 0.3, half, d));
+    // Banks stand above the water, however low the land around lies.
+    h = lerp(bed, Math.max(h, _brook[0] + 0.28 * (1 - smoothstep(bank * 0.6, bank, d))), smoothstep(half * 0.92, half * 1.55, d) * 0.5 + smoothstep(half, bank * 0.93, d) * 0.5);
   }
-  // Glasswater rim: the land around the lake stands above its level.
-  const d = pondNorm(x, z, LAKE);
-  if (d < 2.2) {
-    const rim = LAKE.level + 0.55 + Math.max(0, d - 0.95) * 2.4;
+  // Lakes: the land around them stands above their level.
+  for (const lake of LAKES) {
+    const reach = lake.radius * 2.8;
+    if (Math.abs(x - lake.x) > reach || Math.abs(z - lake.z) > reach) continue;
+    const d = pondNorm(x, z, lake);
+    if (d >= 2.2) continue;
+    const rim = lake.level + 0.55 + Math.max(0, d - 0.95) * 2.4;
     h = lerp(h, Math.max(h, rim), 1 - smoothstep(1.5, 2.2, d));
-    h = lerp(h, Math.min(h, LAKE.level + 0.7 + Math.max(0, d - 0.95) * 4), 1 - smoothstep(1.0, 1.25, d));
+    h = lerp(h, Math.min(h, lake.level + 0.7 + Math.max(0, d - 0.95) * 4), 1 - smoothstep(1.0, 1.25, d));
   }
   return h;
 }
@@ -808,7 +852,7 @@ export const VALLEY_LAYOUT: TerrainLayout = {
   id: 'valley',
   size: TERRAIN_SIZE,
   ringHalf: RING_HALF,
-  maskHalf: 118,
+  maskHalf: 276,
   rawHeight,
   paths: PATH_SPECS,
   stream: STREAM_NODES,
@@ -1051,7 +1095,7 @@ export class Terrain {
   private buildMask(): WorldField {
     const half = this.layout.maskHalf ?? 0;
     if (half <= 0) return emptyField();
-    const field = new WorldField(-half, -half, half, half, 0.5);
+    const field = new WorldField(-half, -half, half, half, half > 200 ? 0.75 : 0.5);
     const data = field.data;
     const valley = this.layout.id === 'valley';
     for (let j = 0; j < field.depth; j++) {
@@ -1079,9 +1123,21 @@ export class Terrain {
           near = true;
           if (_streamSample[1] > waterLevel) waterLevel = _streamSample[1];
         }
+        let brook = 0;
+        if (valley) {
+          for (let k = 0; k < BROOKS.length; k++) {
+            const b = BROOK_BOUNDS[k];
+            if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+            const d = brookAt(BROOKS[k].nodes, x, z, _brook);
+            if (d > BROOKS[k].half + 2) continue;
+            near = true;
+            waterLevel = Math.max(waterLevel, _brook[0]);
+            brook = Math.max(brook, 1 - smoothstep(BROOKS[k].half * 0.8, BROOKS[k].half * 1.25, d));
+          }
+        }
         if (!near) continue;
         const y = this.computeHeight(x, z);
-        let wet = 0;
+        let wet = brook;
         for (const body of this.water) {
           const d = pondNorm(x, z, body);
           if (d < 1.02 && y < body.level + 0.35) wet = Math.max(wet, 1 - smoothstep(0.85, 1.1, d));
@@ -1174,7 +1230,7 @@ export class Terrain {
           const carve = 1 - smoothstep(0.92, 1.14, d);
           let bed = body.level - 0.45 - (body.depth - 0.45) * (1 - smoothstep(0.42, 0.93, d));
           const cd = causewayDistance(x, z, body);
-          if (cd < body.causeway!.width + 1.6) bed = lerp(bed, body.level - 0.24, 1 - smoothstep(body.causeway!.width, body.causeway!.width + 1.6, cd));
+          if (body.causeway && cd < body.causeway.width + 1.6) bed = lerp(bed, body.level - 0.24, 1 - smoothstep(body.causeway.width, body.causeway.width + 1.6, cd));
           h = lerp(h, bed, carve);
           if (body.islands) {
             for (const island of body.islands) {
@@ -1663,6 +1719,15 @@ export class Terrain {
     this.stream.sample(x, z, _streamSample);
     if (_streamSample[0] < STREAM_WIDTH + margin) {
       mask = Math.max(mask, 1 - smoothstep(STREAM_WIDTH * 0.55, STREAM_WIDTH + margin, _streamSample[0]));
+    }
+    if (this.layout.id !== 'valley') return mask;
+    for (let i = 0; i < BROOKS.length; i++) {
+      const b = BROOK_BOUNDS[i];
+      if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+      const d = brookAt(BROOKS[i].nodes, x, z, _brook);
+      // Things that ask for a margin (trees, rocks) keep off the banks too.
+      const reach = margin > 0.1 ? margin + 1.4 : margin;
+      if (d < BROOKS[i].half + reach) mask = Math.max(mask, 1 - smoothstep(BROOKS[i].half * 0.7, BROOKS[i].half + reach, d));
     }
     return mask;
   }

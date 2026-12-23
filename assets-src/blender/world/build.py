@@ -23,6 +23,10 @@ TILE_BLUE = srgb(0x3A67B8)
 GOLD = srgb(0xF2B63C)
 
 
+# 1 = for pictures; 0 = the fewest cuts that still show every tile (the game).
+DETAIL = 1.0
+
+
 def shade(c, k):
     return tuple(x * k for x in c)
 
@@ -137,7 +141,12 @@ def panel(soup, surf, nu, nv, col, thick=0.08, tiles=None, relief=0.035, seed=0,
     """A sheet surf(u, v) → xyz (arrays), with rows of rounded tiles and an underside.
 
     tiles = (across, down). v runs from the ridge to the eave."""
-    U, V = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv))
+    us, vs = np.linspace(0, 1, nu), np.linspace(0, 1, nv)
+    if DETAIL < 0.5 and tiles:  # crown and joint of each tile, top and lip of each row
+        us = np.linspace(0, 1, tiles[0] * 2 + 1)
+        vs = np.unique(np.concatenate([[0.0], (np.arange(tiles[1])[:, None] + np.array([0.03, 0.97])).ravel() / tiles[1], [1.0]]))
+        nu, nv = len(us), len(vs)
+    U, V = np.meshgrid(us, vs)
     P = np.stack(surf(U, V), -1)
     f = grid_faces(nu, nv)
     n = normals(P.reshape(-1, 3), f).reshape(P.shape)
@@ -165,7 +174,15 @@ def panel(soup, surf, nu, nv, col, thick=0.08, tiles=None, relief=0.035, seed=0,
     nn = normals(v, f)
     soup.add(v, f, c.reshape(-1, 3), n=nn)
     lo = P.reshape(-1, 3)
-    soup.add(lo, f[:, ::-1], under or shade(WOOD_DARK, 0.9), n=-n.reshape(-1, 3))
+    if DETAIL < 0.5 and tiles:
+        cu, cv = np.meshgrid(np.linspace(0, 1, 11), np.linspace(0, 1, 6))
+        cp = np.stack(surf(cu, cv), -1).reshape(-1, 3)
+        cf = grid_faces(11, 6)
+        cn = normals(cp, cf)
+        flip = cn[:, 2].mean() > 0
+        soup.add(cp, cf[:, ::-1] if flip else cf, under or shade(WOOD_DARK, 0.9), n=-cn if flip else cn)
+    else:
+        soup.add(lo, f[:, ::-1], under or shade(WOOD_DARK, 0.9), n=-n.reshape(-1, 3))
     # Rim
     idx = np.arange(nu * nv).reshape(nv, nu)
     loop = np.concatenate([idx[0], idx[1:, -1], idx[-1, ::-1][1:], idx[::-1, 0][1:-1]])
@@ -551,9 +568,9 @@ def tower(at=(0, 0, 0), h=22.0, r=4.0, roof=TILE_BLUE, seed=1):
 
     def drum(c, r, z0, z1, flare=0.0):
         rows = int((z1 - z0) / 0.62)
-        nu = 132
+        nu = 132 if DETAIL > 0.5 else 54
         a = np.linspace(0, math.tau, nu, endpoint=False)
-        zz = np.linspace(z0, z1, rows * 4 + 1)
+        zz = np.linspace(z0, z1, rows * (4 if DETAIL > 0.5 else 2) + 1)
         A, Z = np.meshgrid(a, zz)
         row = (Z - z0) / 0.62
         k = np.floor(np.minimum(row, rows - 1e-3))

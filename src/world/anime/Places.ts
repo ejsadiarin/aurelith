@@ -1,0 +1,546 @@
+import * as THREE from 'three';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { mulberry32 } from '../noise';
+import { LAYER, type Physics } from '../../physics/Physics';
+import { withRockGrain } from '../rockGrain';
+import { GLOW_BROOK, LAKE, MERE } from '../Terrain';
+import { EMBERWICK } from '../village/Emberwick';
+import { CloudSea, FarRanges } from './Far';
+import { MOOD_GLSL } from './light';
+import { LAMPS, MOOD, mood } from './moods';
+
+/**
+ * The set-pieces of the anime world (#128), modelled in Blender
+ * (assets-src/blender/world/export_places.py) and stood in the land here:
+ *
+ * - Halo Fields: isles adrift in the sky, one with a tower and waterfalls;
+ * - Glasswater: a torii in the water, the lakeside shrine, stone lanterns;
+ * - Emberwick: street lamps, string lights, pumpkins, smoke from chimneys;
+ * - Whisperwood: a red bridge over the Glowbrook, hanging lights;
+ * - Pale Steppe: the Hollow Ring on the Frost Mere, crystals, drifting ice;
+ * - over it all: pagodas on the high buttes above the sea of clouds.
+ *
+ * They are scenery: solid, but arts don't break them.
+ */
+
+/** Ground the scatter leaves open for them. */
+export const PLACE_SITES = {
+  shrine: { x: -46, z: -193, r: 13 },
+  toriiShore: { x: -38, z: -143, r: 6 },
+  ring: { x: 230, z: -92, r: 15 },
+  redBridge: { x: -180, z: 76, r: 6 },
+} as const;
+
+export interface PlacesHost {
+  ground(x: number, z: number): number;
+  /** Highest static surface at a point (buttes, spires). */
+  top(x: number, z: number): number;
+  physics: Physics;
+  wind: { uTime: { value: number } };
+}
+
+interface Piece {
+  geometry: THREE.BufferGeometry;
+  extras: Record<string, unknown>;
+}
+
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _up = new THREE.Vector3(0, 1, 0);
+const _v = new THREE.Vector3();
+
+/** Every named mesh of the pack, its node transform baked in. */
+function unpack(gltf: GLTF): Map<string, Piece> {
+  const out = new Map<string, Piece>();
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const src = o.geometry as THREE.BufferGeometry;
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color'] as const) {
+      const a = src.getAttribute(name);
+      if (!a) continue;
+      const n = a.itemSize;
+      const data = new Float32Array(a.count * n);
+      for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) data[i * n + k] = a.getComponent(i, k);
+      g.setAttribute(name, new THREE.BufferAttribute(data, n));
+    }
+    if (src.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from(src.index.array), 1));
+    g.applyMatrix4(o.matrixWorld);
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    const named = o.name || o.parent?.name || '';
+    out.set(named.replace(/\./g, ''), { geometry: g, extras: { ...o.parent?.userData, ...o.userData } });
+  });
+  return out;
+}
+
+export class Places {
+  readonly group = new THREE.Group();
+  readonly sea = new CloudSea();
+  /** Trees the flora kit should grow on the isles: x, y, z, scale. */
+  readonly isleTrees: Array<[number, number, number, number]> = [];
+  private far: FarRanges | null = null;
+  private readonly pieces: Map<string, Piece>;
+  private readonly made: THREE.MeshStandardMaterial;
+  private readonly cliff: THREE.MeshStandardMaterial;
+  private readonly glow: THREE.MeshBasicMaterial;
+  private readonly crystal: THREE.MeshStandardMaterial;
+  private readonly fallUniforms: Record<string, THREE.IUniform>;
+  private readonly isles: Array<{ object: THREE.Object3D; y: number; phase: number }> = [];
+
+  constructor(gltf: GLTF, private readonly host: PlacesHost) {
+    this.group.name = 'places';
+    this.pieces = unpack(gltf);
+    const paint = (roughness: number, grain: Parameters<typeof withRockGrain>[1]): THREE.MeshStandardMaterial =>
+      withRockGrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness: 0, dithering: true }), grain);
+    this.made = paint(0.72, { scale: 2.2, strength: 0.18 });
+    this.cliff = paint(0.95, { scale: 13, strength: 0.28, hew: 0.55 });
+    this.glow = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), toneMapped: false });
+    this.crystal = this.crystalMaterial();
+    this.fallUniforms = { uMood: { value: MOOD }, uLamp: { value: LAMPS }, uTime: host.wind.uTime };
+    this.group.add(this.sea.mesh);
+    this.skyIsles();
+    this.glasswater();
+    this.steppe();
+    this.whisperwood();
+    this.emberwick();
+    this.heights();
+    const alps = this.pieces.get('alps');
+    const peak = this.pieces.get('peak');
+    if (alps && peak) {
+      this.far = new FarRanges({ alps: alps.geometry, peak: peak.geometry });
+      this.group.add(this.far.group);
+    }
+  }
+
+  /* Tools --------------------------------------------------------------- */
+
+  private crystalMaterial(): THREE.MeshStandardMaterial {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0 });
+    // Lit from inside: brighter to the tip, a cold rim, slow breath.
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        float cRim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+        totalEmissiveRadiance += diffuseColor.rgb * (0.16 + 0.05 * sin(M_TIME * 0.8)) + vec3(0.7, 0.93, 1.0) * smoothstep(0.55, 1.0, cRim) * 0.42;`,
+      );
+    };
+    m.customProgramCacheKey = () => 'aurelith-crystal-set';
+    return m;
+  }
+
+  private materialOf(name: string): THREE.Material {
+    if (name.endsWith('-glow')) return this.glow;
+    if (name.startsWith('isle')) return this.cliff;
+    if (name.startsWith('crystal')) return this.crystal;
+    return this.made;
+  }
+
+  /** One standing copy, with its lit part and a collider of its own triangles. */
+  private stand(name: string, x: number, y: number, z: number, yaw = 0, scale = 1, solid = true): THREE.Group | null {
+    const group = new THREE.Group();
+    group.name = `place-${name}`;
+    for (const part of [name, `${name}-glow`]) {
+      const piece = this.pieces.get(part);
+      if (!piece) {
+        if (part === name) return null;
+        continue;
+      }
+      const mesh = new THREE.Mesh(piece.geometry, this.materialOf(part));
+      mesh.castShadow = part === name;
+      mesh.receiveShadow = part === name;
+      group.add(mesh);
+    }
+    group.position.set(x, y, z);
+    group.rotation.y = yaw;
+    group.scale.setScalar(scale);
+    group.updateMatrixWorld(true);
+    this.group.add(group);
+    if (solid) this.collide(name, group.matrixWorld);
+    return group;
+  }
+
+  private collide(name: string, matrix: THREE.Matrix4): void {
+    const g = this.pieces.get(name)!.geometry;
+    const src = g.getAttribute('position').array as Float32Array;
+    const v = new Float32Array(src.length);
+    for (let i = 0; i < v.length; i += 3) _v.fromArray(src, i).applyMatrix4(matrix).toArray(v, i);
+    this.host.physics.addTrimesh(v, g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: v.length / 3 }, (_, i) => i), LAYER.STATIC);
+  }
+
+  /** Many small copies in one draw: x, y, z, yaw, scale. */
+  private many(name: string, at: Array<[number, number, number, number, number]>, shadow = true): void {
+    if (at.length === 0) return;
+    for (const part of [name, `${name}-glow`]) {
+      const piece = this.pieces.get(part);
+      if (!piece) continue;
+      const mesh = new THREE.InstancedMesh(piece.geometry, this.materialOf(part), at.length);
+      at.forEach(([x, y, z, yaw, scale], i) => mesh.setMatrixAt(i, _m.compose(_v.set(x, y, z), _q.setFromAxisAngle(_up, yaw), new THREE.Vector3(scale, scale, scale))));
+      mesh.name = `places-${part}`;
+      mesh.castShadow = shadow && part === name;
+      mesh.receiveShadow = part === name;
+      mesh.computeBoundingSphere();
+      this.group.add(mesh);
+    }
+  }
+
+  private lamp(x: number, y: number, z: number, reach: number, color: number, power: number): void {
+    mood.lamps.push({ x, y, z, reach, color: new THREE.Color(color), power });
+  }
+
+  private lanterns(at: Array<[number, number]>, scale = 1): void {
+    const g = this.host.ground;
+    this.many('lantern', at.map(([x, z], i) => [x, g(x, z) - 0.03, z, i * 0.7, scale]));
+    for (const [x, z] of at) {
+      this.lamp(x, g(x, z) + 1.35 * scale, z, 7, 0xffb45e, 1.1);
+      this.host.physics.addCylinder(x, g(x, z), z, 0.36 * scale, 2 * scale, LAYER.STATIC);
+    }
+  }
+
+  /** Stepping stones along a line. */
+  private paving(points: Array<[number, number]>, wide: number, seed: number): void {
+    const rnd = mulberry32(seed);
+    const kinds: Array<Array<[number, number, number, number, number]>> = [[], [], []];
+    const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+    const n = Math.round(curve.getLength() / 0.72);
+    for (let i = 0; i <= n; i++) {
+      const p = curve.getPointAt(i / n);
+      const t = curve.getTangentAt(i / n);
+      for (const side of [-0.5, 0.5]) {
+        const x = p.x - t.z * side * wide + (rnd() - 0.5) * 0.2;
+        const z = p.z + t.x * side * wide + (rnd() - 0.5) * 0.2;
+        kinds[Math.floor(rnd() * 3)].push([x, this.host.ground(x, z) + 0.01, z, rnd() * 6.28, 0.92 + rnd() * 0.2]);
+      }
+    }
+    kinds.forEach((list, i) => this.many(`flag-${'abc'[i]}`, list, false));
+  }
+
+  /* Places --------------------------------------------------------------- */
+
+  private skyIsles(): void {
+    // kind, x, y, z, yaw, scale
+    const list: Array<[string, number, number, number, number, number]> = [
+      ['isle-a', 2, 64, -206, 0.3, 1],
+      ['isle-b', 52, 84, -196, 1.2, 1],
+      ['isle-c', -36, 58, -176, 2.1, 1],
+      ['isle-b', -74, 78, -132, 4.0, 0.9],
+      ['isle-c', 34, 52, -160, 0.4, 0.8],
+      ['isle-b', 128, 72, -58, 2.6, 1.15],
+      ['isle-c', 150, 58, 44, 5.0, 1.1],
+      ['isle-b', -150, 76, 12, 0.9, 1.1],
+      ['isle-c', -128, 60, 112, 3.0, 1],
+      ['isle-b', 38, 80, 168, 5.6, 1.05],
+      ['isle-c', 74, 62, 132, 1.7, 0.9],
+    ];
+    for (const [name, x, y, z, yaw, scale] of list) {
+      const isle = this.stand(name, x, y, z, yaw, scale);
+      if (!isle) continue;
+      const trees = (this.pieces.get(name)!.extras.trees as number[] | undefined) ?? [];
+      for (let i = 0; i < trees.length; i += 4) {
+        // Blender (x, y, z up) → here (x, z up, −y).
+        _v.set(trees[i], trees[i + 2], -trees[i + 1]).applyMatrix4(isle.matrixWorld);
+        this.isleTrees.push([_v.x, _v.y, _v.z, trees[i + 3] * scale]);
+      }
+    }
+    const top = Number(this.pieces.get('isle-a')?.extras.top ?? 2);
+    this.stand('tower', 4, 64 + top - 0.8, -212, 0.6);
+    const falls: THREE.BufferGeometry[] = [];
+    const surf = LAKE.level;
+    falls.push(ribbon(-8, 64.6, -182.6, 63.4 - surf, 4, [-0.12, 1], 5.5));
+    falls.push(ribbon(13, 64.2, -183.6, 63 - surf, 2, [0.2, 1], 4.5));
+    falls.push(ribbon(50, 84.6, -184.4, 82, 2.2, [0, 1], 3));
+    for (const g of falls) {
+      const mesh = new THREE.Mesh(g, this.fallMaterial());
+      mesh.name = 'isle-fall';
+      mesh.renderOrder = 3;
+      this.group.add(mesh);
+    }
+  }
+
+  private fallCache: THREE.ShaderMaterial | null = null;
+
+  private fallMaterial(): THREE.ShaderMaterial {
+    return (this.fallCache ??= new THREE.ShaderMaterial({
+      name: 'isle-fall',
+      uniforms: this.fallUniforms,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vP;
+        void main() {
+          vUv = uv;
+          vP = position;
+          gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${MOOD_GLSL}
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vP;
+        float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        void main() {
+          float a = vnoise(vec2(vUv.x * 9.0, vUv.y * 0.085 - uTime * 0.62));
+          float b = vnoise(vec2(vUv.x * 26.0, vUv.y * 0.2 - uTime * 1.35 + 4.0));
+          float s = smoothstep(0.38, 0.62, a * 0.65 + b * 0.35);
+          vec3 light = mix(M_SHADE * 1.1, M_SUN, 0.75);
+          vec3 col = mix(mix(M_SKY, vec3(0.75, 0.93, 1.0), 0.55), vec3(1.0), s) * light;
+          vec3 ray = vP - cameraPosition;
+          vec4 air = moodHaze(ray, cameraPosition.y);
+          col = mix(col, air.rgb, air.a);
+          float edge = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
+          // It frays into mist on its long way down.
+          float fray = smoothstep(82.0, 30.0, vUv.y * (0.75 + 0.5 * a));
+          gl_FragColor = vec4(col, edge * (0.6 + s * 0.4) * mix(0.25, 1.0, fray));
+        }`,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: false,
+    }));
+  }
+
+  private glasswater(): void {
+    const g = this.host.ground;
+    const s = PLACE_SITES.shrine;
+    this.stand('shrine', s.x, g(s.x, s.z) - 0.35, s.z - 1.5, 0.06, 0.92);
+    for (const dx of [-3, 0, 3]) this.lamp(s.x + dx, g(s.x, s.z) + 2.4, s.z + 3.2, 8, 0xffb45e, 0.9);
+    // The great gate stands in the water, the causeway runs through it.
+    this.stand('torii', -41.2, LAKE.level - 0.75, -165, 0.17, 1.55);
+    this.stand('torii', PLACE_SITES.toriiShore.x + 0.2, g(-38, -143.6) - 0.1, -143.6, 0.35, 1.05);
+    this.stand('torii', -44.6, g(-44.6, -183.2) - 0.05, -183.2, 0.12, 0.95);
+    this.lanterns([[-40.6, -141.6], [-35.4, -142.8], [-46.6, -138.2], [-43.4, -134.6], [-55.2, -131.6], [-52.6, -127.8], [-47.6, -184.6], [-41.8, -184.2], [-50.8, -187.4], [-39.6, -187.6]]);
+    this.paving([[-63, -126], [-57, -130.4], [-52, -134], [-46, -138], [-41.6, -141], [-38.4, -144.4]], 1.05, 5);
+    this.paving([[-44.3, -182], [-45, -185], [-45.8, -188]], 1.05, 6);
+  }
+
+  private steppe(): void {
+    const g = this.host.ground;
+    const site = PLACE_SITES.ring;
+    // Its face looks back over the mere.
+    const yaw = Math.atan2(MERE.x - site.x, MERE.z - site.z);
+    const y = g(site.x, site.z) - 0.15;
+    const ring = this.stand('ring', site.x, y, site.z, yaw);
+    const portal = this.pieces.get('ring')?.extras.portal as number[] | undefined;
+    if (ring && portal) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(portal[3], 72), this.portalMaterial());
+      disc.position.set(0, portal[2], 0);
+      disc.name = 'hollow-ring-veil';
+      ring.add(disc);
+      this.lamp(site.x + Math.sin(yaw) * 3, y + portal[2], site.z + Math.cos(yaw) * 3, 24, 0x4de8ff, 1.5);
+    }
+    const rnd = mulberry32(91);
+    const kinds: Array<Array<[number, number, number, number, number]>> = [[], [], []];
+    const put = (x: number, z: number, scale: number): void => {
+      const h = Math.max(g(x, z), MERE.level - 0.3) - 0.1;
+      kinds[Math.floor(rnd() * 3)].push([x, h, z, rnd() * 6.28, scale]);
+      this.lamp(x, h + 1.4 * scale, z, 5 + 4 * scale, 0x4de8ff, 0.75);
+      if (scale > 0.7) this.host.physics.addCylinder(x, h, z, 0.7 * scale, 2.6 * scale, LAYER.STATIC);
+    };
+    for (let i = 0; i < 17; i++) {
+      const a = (i / 17) * Math.PI * 2 + rnd() * 0.25;
+      const r = MERE.radius * (0.96 + rnd() * 0.24);
+      const x = MERE.x + Math.cos(a) * r * MERE.squash;
+      const z = MERE.z + (Math.sin(a) * r) / MERE.squash;
+      if (Math.hypot(x - site.x, z - site.z) > 9) put(x, z, 0.6 + rnd() * 1.1);
+    }
+    // A trail of them from the road, so the mere is found.
+    for (const [x, z, k] of [[180, -30, 0.7], [186, -42, 1], [193, -40, 0.6], [196, -52, 1.3], [174, -10, 0.55], [205, -34, 0.8], [168, -28, 0.9], [150, 6, 0.6]] as const) put(x, z, k);
+    kinds.forEach((list, i) => this.many(`crystal-${'abc'[i]}`, list));
+    const ice: Array<Array<[number, number, number, number, number]>> = [[], [], []];
+    for (let i = 0; i < 60; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r = Math.sqrt(rnd()) * MERE.radius * 0.95;
+      const x = MERE.x + Math.cos(a) * r * MERE.squash;
+      const z = MERE.z + (Math.sin(a) * r) / MERE.squash;
+      if (g(x, z) > MERE.level - 0.35 || ice.flat().some((p) => Math.hypot(p[0] - x, p[2] - z) < 1.9 * p[4])) continue;
+      ice[i % 3].push([x, MERE.level, z, rnd() * 6.28, 0.6 + rnd() * 1.1]);
+    }
+    ice.forEach((list, i) => this.many(`ice-${'abc'[i]}`, list, false));
+  }
+
+  private portalMaterial(): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      name: 'hollow-ring',
+      uniforms: this.fallUniforms,
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        varying vec2 vUv;
+        float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        void main() {
+          float r = length(vUv);
+          float turn = uTime * 0.16 + (1.0 - r) * 2.6;
+          vec2 p = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vUv;
+          float arms = atan(p.y, p.x) * 3.0 + log(r + 0.08) * 5.0;
+          float n = vnoise(vec2(sin(arms), cos(arms)) * r * 2.2 + 3.0) * 0.6 + vnoise(p * 6.0 + 9.0) * 0.25 + vnoise(p * 13.0) * 0.15;
+          float k = smoothstep(0.34, 0.66, n);
+          vec3 col = mix(vec3(0.01, 0.07, 0.4), vec3(0.04, 0.72, 0.66), k);
+          col = mix(col, vec3(0.78, 1.0, 0.96), max(smoothstep(0.62, 0.78, n) * 0.7, smoothstep(0.3, 0.0, r)));
+          col += vec3(0.2, 0.9, 1.0) * smoothstep(0.86, 1.0, r) * 0.9;
+          gl_FragColor = vec4(col * 1.1, 0.62 + k * 0.32);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+  }
+
+  private whisperwood(): void {
+    const g = this.host.ground;
+    const b = PLACE_SITES.redBridge;
+    // Square to the brook where the wood path ends.
+    const i = GLOW_BROOK.findIndex((n) => n.x === -180);
+    const [a, c] = [GLOW_BROOK[i - 1], GLOW_BROOK[i + 1]];
+    const across = Math.atan2(c.x - a.x, c.z - a.z);
+    const bank = Math.max(g(b.x + Math.cos(across) * 3.6, b.z - Math.sin(across) * 3.6), g(b.x - Math.cos(across) * 3.6, b.z + Math.sin(across) * 3.6));
+    this.stand('bridge', b.x, Math.max(bank, GLOW_BROOK[i].level + 0.35), b.z, across, 1.12);
+    this.lanterns([[-177.4, 70.6], [-181.6, 69.4], [-178.2, 82.6], [-182.6, 81.6]], 0.9);
+  }
+
+  /** Hanging lights under the great trees: call once the forest stands. */
+  hang(giants: ReadonlyArray<{ x: number; y: number; z: number; scale: number }>): void {
+    const rnd = mulberry32(415);
+    const at: Array<[number, number, number, number, number]> = [];
+    for (const t of giants) {
+      for (let i = 0; i < 9; i++) {
+        const a = rnd() * Math.PI * 2;
+        const r = (2.5 + rnd() * 4.5) * t.scale;
+        at.push([t.x + Math.cos(a) * r, t.y + (9.4 + rnd() * 1.6) * t.scale, t.z + Math.sin(a) * r, rnd() * 6, 0.7 + rnd() * 0.6]);
+      }
+    }
+    this.many('vine', at, false);
+  }
+
+  private emberwick(): void {
+    const g = this.host.ground;
+    const { x: ex, z: ez } = EMBERWICK;
+    const light = (this.pieces.get('lamp')?.extras.light as number[] | undefined) ?? [0.72, 0, 2.3];
+    const posts: Array<[number, number, number]> = [
+      [-9, -3.4, 0.2], [9.4, -3.6, 3.2], [-9.6, 4.2, 0.1], [10.6, 4.8, 3.0], [-21, 3.6, 1.6], [21.5, -4.2, 4.6], [-28.5, -3.8, 4.8], [31, 4.4, 1.5], [-3.4, -9.2, 0.8], [4.6, 9.6, 3.9],
+    ];
+    this.many('lamp', posts.map(([x, z, yaw]) => [ex + x, g(ex + x, ez + z), ez + z, yaw, 1.08]));
+    const heads: THREE.Vector3[] = [];
+    for (const [x, z, yaw] of posts) {
+      const h = new THREE.Vector3(ex + x + Math.cos(yaw) * light[0] * 1.08, g(ex + x, ez + z) + light[2] * 1.08, ez + z - Math.sin(yaw) * light[0] * 1.08);
+      heads.push(h);
+      this.lamp(h.x, h.y, h.z, 13, 0xffa648, 1.9);
+    }
+    // String lights from lamp to lamp over the square.
+    const top = (i: number): THREE.Vector3 => new THREE.Vector3(ex + posts[i][0], g(ex + posts[i][0], ez + posts[i][1]) + 2.95, ez + posts[i][1]);
+    const pairs: Array<[number, number, number]> = [[0, 8, 0.5], [8, 1, 0.9], [2, 9, 1.1], [9, 3, 0.5], [0, 2, 0.6], [1, 3, 0.7], [0, 6, 1.4], [2, 4, 0.9], [1, 5, 1.0], [3, 7, 1.4]];
+    const bulbs: THREE.Matrix4[] = [];
+    const cord: number[] = [];
+    for (const [i, j, sag] of pairs) {
+      const [a, b] = [top(i), top(j)];
+      const n = Math.max(8, Math.round(a.distanceTo(b) / 0.62));
+      let last: THREE.Vector3 | null = null;
+      for (let k = 0; k <= n; k++) {
+        const t = k / n;
+        const p = a.clone().lerp(b, t);
+        p.y -= sag * 4 * t * (1 - t);
+        if (last) cord.push(last.x, last.y, last.z, p.x, p.y, p.z);
+        last = p;
+        if (k > 0 && k < n) bulbs.push(new THREE.Matrix4().makeTranslation(p.x, p.y - 0.1, p.z));
+        if (k > 0 && k % 7 === 3) this.lamp(p.x, p.y - 0.1, p.z, 6, 0xffb45e, 0.8);
+      }
+    }
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cord, 3)), new THREE.LineBasicMaterial({ color: 0x3a2530 }));
+    lines.name = 'string-lights-cord';
+    this.group.add(lines);
+    const bulb = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.085, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.75, 0.8), toneMapped: false }), bulbs.length);
+    bulbs.forEach((m, i) => bulb.setMatrixAt(i, m));
+    bulb.name = 'string-lights';
+    bulb.computeBoundingSphere();
+    this.group.add(bulb);
+    const rnd = mulberry32(77);
+    const pumpkins: Array<Array<[number, number, number, number, number]>> = [[], []];
+    for (const [x, z] of [[-24, -6.4], [-13.6, -7.4], [-22.5, 7.6], [-10.4, 8.4], [2.2, 10.6], [14.6, 9.4], [25, 8.6], [-3.8, -10.4], [5.4, -10.6], [-7.6, -4.6], [7.6, 7.2], [23.6, -8]] as const) {
+      const n = 2 + Math.floor(rnd() * 2);
+      for (let i = 0; i < n; i++) {
+        const px = ex + x + (rnd() - 0.5) * 1.5;
+        const pz = ez + z + (rnd() - 0.5) * 1.1;
+        pumpkins[Math.floor(rnd() * 2)].push([px, g(px, pz) - 0.03, pz, rnd() * 6, 0.75 + rnd() * 0.5]);
+      }
+    }
+    this.many('pumpkin', pumpkins[0]);
+    this.many('pumpkin-b', pumpkins[1]);
+    this.paving([[-34, 0], [-22, 0.4], [-10, -0.3], [-2.6, 0]].map(([x, z]) => [ex + x, ez + z] as [number, number]), 1.15, 8);
+    this.paving([[2.6, 0], [12, 0.4], [24, -0.3], [36, 0.2]].map(([x, z]) => [ex + x, ez + z] as [number, number]), 1.15, 9);
+  }
+
+  /** What stands above the clouds. */
+  private heights(): void {
+    const spots: Array<[string, number, number, number, number]> = [
+      ['pagoda', 66, -98, 0.4, 1.15],
+      ['pavilion', 22, -92, 0.1, 1],
+      ['pagoda', -58, -90, 0.9, 0.95],
+      ['pavilion', -100, 30, 1.2, 1.05],
+      ['pavilion', -74, 86, 0.6, 0.95],
+      ['pagoda', -8, 94, 0.2, 0.95],
+      ['pavilion', 95, 30, 0.5, 0.95],
+    ];
+    for (const [name, x, z, yaw, scale] of spots) {
+      let y = this.host.top(x, z);
+      // The lowest of its corners, sunk a little: no foot hangs in the air.
+      for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) y = Math.min(y, Math.max(this.host.top(x + dx, z + dz), y - 2.4));
+      if (y < 26) continue;
+      this.stand(name, x, y - 0.35, z, yaw, scale);
+      const lamps = (this.pieces.get(name)?.extras.lamps as number[] | undefined) ?? [];
+      for (let i = 0; i < lamps.length; i += 6) {
+        const c = Math.cos(yaw);
+        const s = Math.sin(yaw);
+        const [px, pz] = [lamps[i], -lamps[i + 1]];
+        this.lamp(x + (px * c + pz * s) * scale, y + lamps[i + 2] * scale, z + (-px * s + pz * c) * scale, 7, 0xffb45e, 0.9);
+      }
+    }
+  }
+
+  update(eye: THREE.Vector3, valley: boolean): void {
+    this.far?.update(eye);
+    this.sea.update(eye, valley);
+  }
+}
+
+/** A ribbon of falling water; uv.y runs down in metres. */
+function ribbon(x: number, y: number, z: number, drop: number, wide: number, out: [number, number], throw_: number): THREE.BufferGeometry {
+  const n = 8;
+  const m = 40;
+  const l = Math.hypot(out[0], out[1]);
+  const [ox, oz] = [out[0] / l, out[1] / l];
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  for (let j = 0; j <= m; j++) {
+    const t = j / m;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n - 0.5;
+      const w = wide * (1 + 0.55 * t);
+      const f = throw_ * Math.sqrt(t) + Math.sin(i * 1.7 + t * 5) * 0.12;
+      pos.push(x - oz * u * w + ox * f, y - drop * t ** 1.15 + 0.2 * (1 - 4 * u * u) * (1 - t), z + ox * u * w + oz * f);
+      uv.push(i / n, t * drop);
+      if (i < n && j < m) {
+        const a = j * (n + 1) + i;
+        index.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeBoundingSphere();
+  return g;
+}

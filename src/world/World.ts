@@ -30,6 +30,9 @@ import { applyZoneBounds } from './bounds';
 import { Veil } from './Veil';
 import { installAnimeLight } from './anime/light';
 import { mood } from './anime/moods';
+import { landAt } from './anime/ground';
+import { PLACE_SITES, Places } from './anime/Places';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { NatureKit } from './scatter/NatureKit';
 import { BladeGrass, springStep, type Spring } from './BladeGrass';
 import { smoothstep } from './noise';
@@ -81,6 +84,7 @@ export const WORLD_SEED = 20;
 const RESERVED_SITES = [
   { x: SITES.emberwick.x, z: SITES.emberwick.z, r: 46 },
   { x: SITES.steppeStones.x, z: SITES.steppeStones.z, r: 17 },
+  ...Object.values(PLACE_SITES),
 ];
 /** Deepest water the hero wades through (m); deeper is swum over in flight (#20). */
 const WADE_DEPTH = 0.9;
@@ -276,7 +280,7 @@ export class World {
       {
         heightAt: (x, z) => this.terrainField.heightAt(x, z),
         density: (x, z) => this.grassDensity(x, z),
-        region: (x, z) => regionAt(x, z).id,
+        region: landAt,
         damage: this.terrainField.damageMap,
       },
       this.flora.windUniforms,
@@ -497,6 +501,30 @@ export class World {
     this.scatterField = field;
     this.scatterSource = kit.source;
   }
+
+  /** The set-pieces of #128; without their pack the land simply stands without them. */
+  raisePlaces(gltf: GLTF | null): void {
+    if (!gltf || this.places) return;
+    const physics = this.valleyPhysics;
+    const from = new THREE.Vector3();
+    const down = new THREE.Vector3(0, -1, 0);
+    const hit = new THREE.Vector3();
+    // Rays see colliders only after a step.
+    physics.world.step();
+    const places = new Places(gltf, {
+      ground: (x, z) => this.terrainField.heightAt(x, z),
+      top: (x, z) => (physics.raycast(from.set(x, 130, z), down, 130, WALK_BLOCKERS, hit) ? hit.y : this.terrainField.heightAt(x, z)),
+      physics,
+      wind: this.flora.windUniforms,
+    });
+    this.places = places;
+    this.group.add(places.group);
+    this.valleyGroups.push(places.group);
+    places.group.visible = this.zoneId === 'valley';
+    this.scatterField?.dress(places);
+  }
+
+  private places: Places | null = null;
 
   /**
    * #25 Dawnbringer: dim the sun and the sky light (0 = normal, 1 = the valley's
@@ -858,6 +886,7 @@ export class World {
     this.zoneId = zone;
     const valley = zone === 'valley';
     for (const object of this.valleyGroups) object.visible = valley;
+    this.water.setVisible(valley);
     // It switches its own group with the density: a graphics change in the Grounds must not bring the valley's grass up there.
     this.grass.show(valley);
     if (this.arena) this.arena.group.visible = !valley;
@@ -1150,6 +1179,7 @@ export class World {
       this.veil.update(elapsed, focus);
     }
 
+    this.places?.update(this.viewCamera ? this.viewCamera.position : focus, this.zoneId === 'valley');
     this.followSun(focus);
   }
 

@@ -900,7 +900,7 @@ export class Destruction {
       metalness: 0.015,
       dithering: true,
     });
-    withSoftEdges(withRockGrain(this.material, { scale: 3, strength: 0.28, bump: 0.3 }), { radius: 0.035, wear: 0.14, foot: 0.6, climb: 0.35 });
+    withSoftEdges(withRockGrain(this.material, { scale: 2.6, strength: 0.24 }), { radius: 0.035, wear: 0.14, foot: 0.6, climb: 0.35 });
     this.debris = new DebrisField(terrain, physics);
     this.group.add(this.debris.group);
     this.slices = new SliceField(physics, this.material, (x, z) => terrain.heightAt(x, z));

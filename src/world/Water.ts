@@ -1,15 +1,8 @@
 import * as THREE from 'three';
-import { PAL, SUN_DIR } from './palette';
-import {
-  STREAM_NODES,
-  STREAM_WIDTH,
-  EMBER_BROOK,
-  WATER_BODIES,
-  LAKE,
-  type Terrain,
-  type WaterBody,
-  pondRadiusAt,
-} from './Terrain';
+import { PAL } from './palette';
+import { BROOKS, STREAM_NODES, STREAM_WIDTH, WATER_BODIES, type Terrain, pondRadiusAt } from './Terrain';
+import { MOOD_GLSL } from './anime/light';
+import { waterMaterial, waterScene } from './anime/WaterPass';
 import { MeshBuilder, wornRock, trs } from './geometry';
 import { seatFoot, withSoftEdges } from './softShade';
 import { clamp, hash1, lerp, mulberry32, noise2, smoothstep, TAU } from './noise';
@@ -18,135 +11,6 @@ import { mistTexture, sparkleTexture } from './textures';
 /* ------------------------------------------------------------------ */
 /* Shaders                                                             */
 /* ------------------------------------------------------------------ */
-
-const waterVert = /* glsl */ `
-  uniform float uTime;
-  attribute float aFoam;
-  attribute float aFlow;
-  varying vec2 vUv;
-  varying vec3 vWorld;
-  varying float vFoam;
-  varying float vFlow;
-  #include <fog_pars_vertex>
-  void main() {
-    vec3 p = position;
-    float ripple = sin(p.x * 1.2 + p.z * 0.9 + uTime * 0.9) * 0.018
-                 + sin(p.z * 2.3 - uTime * 0.6) * 0.01;
-    p.y += ripple * (0.45 + aFlow * 0.8);
-    vWorld = p;
-    vUv = uv;
-    vFoam = aFoam;
-    vFlow = aFlow;
-    vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-    #include <fog_vertex>
-  }
-`;
-
-const waterFrag = /* glsl */ `
-  uniform float uTime;
-  uniform vec3 uDeep;
-  uniform vec3 uMid;
-  uniform vec3 uShallow;
-  uniform vec3 uFoam;
-  uniform vec3 uSky;
-  uniform vec3 uSunColor;
-  uniform vec3 uSunDir;
-  uniform vec4 uLake;
-  varying vec2 vUv;
-  varying vec3 vWorld;
-  varying float vFoam;
-  varying float vFlow;
-  #include <fog_pars_fragment>
-
-  float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-  }
-  float vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
-  }
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.55;
-    for (int i = 0; i < 3; i++) {
-      v += vnoise(p) * a;
-      p = p * 2.07 + vec2(11.2, -7.4);
-      a *= 0.5;
-    }
-    return v;
-  }
-
-  void main() {
-    vec2 p = vWorld.xz;
-    float t = uTime;
-    vec3 n = normalize(vec3(
-      -0.16 * sin(p.x * 0.95 + p.y * 0.72 + t * 0.85) - 0.06 * sin(p.x * 2.4 - p.y * 1.8 - t * 1.2),
-      1.0,
-      -0.13 * cos(p.y * 1.15 - p.x * 0.55 + t * 0.73) - 0.05 * cos(p.y * 3.1 + p.x * 2.1 + t * 1.4)
-    ));
-    vec3 viewDir = normalize(cameraPosition - vWorld);
-    float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 2.1);
-
-    float flowA = fbm(p * 0.4 + vec2(t * 0.024, -t * 0.03));
-    float flowB = fbm(p * 1.55 + vec2(-t * 0.11, t * 0.08));
-    // Glasswater (#20): the open lake deepens toward its middle, and its
-    // foam stays on the rim (a pond's foam attribute spans the whole body).
-    vec2 lakeD = vec2((p.x - uLake.x) / uLake.w, (p.y - uLake.y) * uLake.w) / uLake.z;
-    float lakeR = length(lakeD);
-    float inLake = step(lakeR, 1.4);
-    float foamV = vFoam * mix(1.0, smoothstep(0.8, 1.0, lakeR), inLake);
-    float shore = smoothstep(0.04, 0.58, foamV);
-    vec3 col = mix(uMid, uDeep, (1.0 - shore) * 0.36 + smoothstep(0.22, 0.8, flowA) * 0.34);
-    col = mix(col, uShallow, (smoothstep(0.5, 0.88, flowB) * 0.3 + shore * 0.2) * (1.0 - inLake * 0.55));
-    float open = smoothstep(1.02, 0.5, lakeR);
-    col = mix(col, uDeep * 0.84, inLake * (0.3 + open * 0.42));
-    col = mix(col, uSky, fres * 0.25);
-
-    // Painted movement streaks.
-    float streak = smoothstep(0.48, 0.86, fbm(vec2(p.x * 1.1, p.y * 2.2 + t * (0.22 + vFlow * 0.3))));
-    col += uShallow * streak * 0.07;
-
-    // Sun glitter.
-    vec3 refl = reflect(-uSunDir, n);
-    float spec = pow(max(dot(refl, viewDir), 0.0), 160.0);
-    float broad = pow(max(dot(refl, viewDir), 0.0), 14.0) * 0.035;
-    col += uSunColor * (spec * 0.95 + broad * 1.35);
-
-    // Shore and lip foam, broken into painterly lace by noise.
-    float foamNoise = fbm(p * 2.4 + vec2(t * 0.09, -t * 0.13));
-    float shoreFoam = smoothstep(0.35, 0.82, foamV) * smoothstep(0.38, 0.78, foamNoise);
-    float lipFoam = smoothstep(0.82, 1.0, foamV) * 0.48;
-    col = mix(col, uFoam, clamp(shoreFoam * 0.73 + lipFoam, 0.0, 0.8));
-
-    // Tiny caustic ribbons beneath the surface.
-    float caustic = smoothstep(0.7, 0.92, abs(fbm(p * 0.8 + vec2(t * 0.05, -t * 0.03)) - 0.5) * 2.4);
-    col += uShallow * caustic * 0.08;
-
-    // Slow rain of ripples across the pond.
-    float ripA = fract(t * 0.105);
-    float ripB = fract(t * 0.087 + 0.37);
-    float ripC = fract(t * 0.128 + 0.71);
-    float ripple = 0.0;
-    ripple += smoothstep(0.075, 0.0, abs(length(p - vec2(46.5, -14.5)) - ripA * 5.4)) * (1.0 - ripA);
-    ripple += smoothstep(0.06, 0.0, abs(length(p - vec2(51.5, -11.5)) - ripB * 3.7)) * (1.0 - ripB);
-    ripple += smoothstep(0.05, 0.0, abs(length(p - vec2(49.5, -16.2)) - ripC * 2.8)) * (1.0 - ripC);
-    col += uShallow * ripple * 0.14;
-
-    float alpha = mix(0.91, 0.985, fres) + clamp(lipFoam, 0.0, 1.0) * 0.06;
-    alpha = clamp(alpha, 0.88, 0.995);
-    gl_FragColor = vec4(col, alpha);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    #include <fog_fragment>
-    #include <dithering_fragment>
-  }
-`;
 
 const fallVert = /* glsl */ `
   uniform float uTime;
@@ -169,60 +33,33 @@ const fallVert = /* glsl */ `
 `;
 
 const fallFrag = /* glsl */ `
+  ${MOOD_GLSL}
   uniform float uTime;
-  uniform vec3 uMid;
-  uniform vec3 uShallow;
-  uniform vec3 uFoam;
-  uniform vec3 uSunColor;
-  uniform vec3 uSunDir;
   varying vec2 vUv;
   varying vec3 vWorld;
   varying float vFoam;
   #include <fog_pars_fragment>
-
-  float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-  }
+  float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
+    vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
   }
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.55;
-    for (int i = 0; i < 3; i++) { v += vnoise(p) * a; p = p * 2.03 + 13.1; a *= 0.5; }
-    return v;
-  }
-
   void main() {
-    float t = uTime;
-    vec2 uv = vUv;
-    float scroll = uv.y * 1.8 + t * 0.62;
-    float streak = fbm(vec2(uv.x * 8.5, scroll * 7.0));
-    float fine = fbm(vec2(uv.x * 21.0, scroll * 21.0 + 4.0));
-    float lace = smoothstep(0.38, 0.72, streak * 0.7 + fine * 0.5);
-    vec3 col = mix(uMid, uShallow, lace * 0.85);
-    col = mix(col, uFoam, smoothstep(0.6, 0.92, lace) * 0.78);
-    float bottom = smoothstep(0.52, 1.0, uv.y);
-    col = mix(col, uFoam, bottom * (0.35 + fine * 0.35));
-    // foam gathers on the lip too
-    col = mix(col, uFoam, smoothstep(0.18, 0.0, uv.y) * 0.4);
-    float edge = smoothstep(0.0, 0.12, uv.x) * smoothstep(1.0, 0.88, uv.x);
-    float alpha = (0.8 + lace * 0.2) * edge * smoothstep(0.0, 0.06, uv.y);
-    vec3 viewDir = normalize(cameraPosition - vWorld);
-    vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-    float halo = pow(max(dot(viewDir, -uSunDir), 0.0), 1.5);
-    col += uSunColor * halo * 0.24;
-    gl_FragColor = vec4(col, alpha * 0.97);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+    // Long falling strands, painted in two tones with hard borders.
+    float fall = vUv.y * 3.4 - uTime * 2.1;
+    float a = vnoise(vec2(vUv.x * 9.0 + sin(vUv.y * 5.0) * 0.3, fall * 0.55));
+    float b = vnoise(vec2(vUv.x * 24.0, fall * 1.1 + 4.0));
+    float s = smoothstep(0.4, 0.6, a * 0.65 + b * 0.35 + vFoam * 0.12);
+    vec3 light = mix(M_SHADE * 1.1, M_SUN, 0.7);
+    vec3 col = mix(mix(M_WATER, M_SKY, 0.45) * 1.25, vec3(1.0), s) * light;
+    float lip = smoothstep(0.14, 0.0, vUv.y) + smoothstep(0.8, 1.0, vUv.y) * (0.5 + b * 0.5);
+    col = mix(col, light, clamp(lip, 0.0, 1.0) * 0.8);
+    vec3 dir = normalize(vWorld - cameraPosition);
+    col += M_SUN * pow(max(dot(dir, M_SUN_DIR), 0.0), 3.0) * 0.35;
+    float edge = smoothstep(0.0, 0.1, vUv.x) * smoothstep(1.0, 0.9, vUv.x);
+    gl_FragColor = vec4(col, (0.68 + s * 0.32) * edge);
     #include <fog_fragment>
-    #include <dithering_fragment>
   }
 `;
 
@@ -254,7 +91,8 @@ const FALL_POOLS = [
 export class Water {
   readonly group = new THREE.Group();
   private readonly terrain: Terrain;
-  private readonly stillUniforms: Record<string, THREE.IUniform>;
+  /** The clear surfaces: drawn by `WaterPass`, not with the world. */
+  readonly surfaces: THREE.Mesh[] = [];
   private readonly fallUniforms: Record<string, THREE.IUniform>;
   private mistUniforms!: Record<string, THREE.IUniform>;
   private sparkleUniforms!: Record<string, THREE.IUniform>;
@@ -267,40 +105,10 @@ export class Water {
     const db = renderer.getDrawingBufferSize(new THREE.Vector2());
     this.pixelScale = Math.max(600, db.y);
 
-    this.stillUniforms = THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      {
-        uTime: { value: 0 },
-        uDeep: { value: new THREE.Color(PAL.waterDeep) },
-        uMid: { value: new THREE.Color(PAL.waterMid) },
-        uShallow: { value: new THREE.Color(PAL.waterShallow) },
-        uFoam: { value: new THREE.Color(PAL.foam) },
-        uSky: { value: new THREE.Color(0x9fc8cd) },
-        uLake: { value: new THREE.Vector4(LAKE.x, LAKE.z, LAKE.radius, LAKE.squash) },
-        uSunColor: { value: new THREE.Color(PAL.sunCream).multiplyScalar(1.4) },
-        uSunDir: { value: new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize() },
-      },
-    ]);
-    const stillMat = new THREE.ShaderMaterial({
-      uniforms: this.stillUniforms,
-      vertexShader: waterVert,
-      fragmentShader: waterFrag,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      fog: true,
-      vertexColors: false,
-    });
-
     this.fallUniforms = THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
         uTime: { value: 0 },
-        uMid: { value: new THREE.Color(PAL.waterMid) },
-        uShallow: { value: new THREE.Color(PAL.waterShallow) },
-        uFoam: { value: new THREE.Color(PAL.foam) },
-        uSunColor: { value: new THREE.Color(PAL.sunCream).multiplyScalar(1.2) },
-        uSunDir: { value: new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize() },
       },
     ]);
     const fallMat = new THREE.ShaderMaterial({
@@ -313,11 +121,13 @@ export class Water {
       fog: true,
     });
 
-    const still = this.buildStillWater();
-    const stillMesh = new THREE.Mesh(still, stillMat);
-    stillMesh.renderOrder = 2;
-    stillMesh.frustumCulled = false;
-    this.group.add(stillMesh);
+    const material = waterMaterial();
+    for (const geometry of this.buildSurfaces()) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = 'clear-water';
+      waterScene.add(mesh);
+      this.surfaces.push(mesh);
+    }
 
     const falls = this.buildFalls();
     const fallMesh = new THREE.Mesh(falls, fallMat);
@@ -335,252 +145,81 @@ export class Water {
   /* Geometry                                                         */
   /* ---------------------------------------------------------------- */
 
-  private buildStillWater(): THREE.BufferGeometry {
-    const pos: number[] = [];
-    const uv: number[] = [];
-    const foam: number[] = [];
-    const flow: number[] = [];
-
+  /**
+   * One sheet per water body, brook and pool. A sheet runs on under its banks;
+   * the ground in the frame decides where the water ends. `aFlow` = direction
+   * (x, z), speed (m/s), ripple size.
+   */
+  private buildSurfaces(): THREE.BufferGeometry[] {
+    const out: THREE.BufferGeometry[] = [];
+    const sheet = (pos: number[], flow: number[]): void => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 4));
+      g.computeBoundingSphere();
+      out.push(g);
+    };
     for (const body of WATER_BODIES) {
-      this.pushPond(pos, uv, foam, flow, body);
-    }
-
-    this.pushStream(pos, uv, foam, flow, STREAM_NODES, STREAM_WIDTH);
-    this.pushStream(pos, uv, foam, flow, EMBER_BROOK, 2.6);
-    this.pushFoamRing(pos, uv, foam, flow, 58.62, 0.735, -12, 1.3, 3.6, 34, 0.95);
-
-    for (const pool of FALL_POOLS) {
-      this.pushDisc(pos, uv, foam, flow, pool.x, pool.y, pool.z, pool.r, pool.r, 24, 3, 0.55, 0.7);
-      this.pushFoamRing(pos, uv, foam, flow, pool.x, pool.y + 0.02, pool.z, pool.r * 0.55, pool.r * 1.14, 28, 0.9);
-    }
-
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('aFoam', new THREE.Float32BufferAttribute(foam, 1));
-    g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 1));
-    g.computeBoundingSphere();
-    return g;
-  }
-
-  private pushDisc(
-    pos: number[],
-    uv: number[],
-    foam: number[],
-    flow: number[],
-    cx: number,
-    y: number,
-    cz: number,
-    rx: number,
-    rz: number,
-    segments: number,
-    rings: number,
-    rimFoam: number,
-    flowValue: number,
-  ): void {
-    // Center fan closes the little pool surface.
-    for (let i = 0; i < segments; i++) {
-      const a0 = (i / segments) * TAU;
-      const a1 = ((i + 1) / segments) * TAU;
-      const rOuter = 0.18;
-      const w0 = 1 + 0.03 * Math.sin(a0 * 5 + 1.7);
-      const w1 = 1 + 0.03 * Math.sin(a1 * 5 + 1.7);
-      pos.push(cx, y, cz);
-      uv.push(0.5, 0.5);
-      foam.push(0);
-      flow.push(flowValue);
-      pos.push(cx + Math.cos(a1) * rx * rOuter * w1, y, cz + Math.sin(a1) * rz * rOuter * w1);
-      uv.push(0.5 + Math.cos(a1) * 0.09, 0.5 + Math.sin(a1) * 0.09);
-      foam.push(0.02);
-      flow.push(flowValue);
-      pos.push(cx + Math.cos(a0) * rx * rOuter * w0, y, cz + Math.sin(a0) * rz * rOuter * w0);
-      uv.push(0.5 + Math.cos(a0) * 0.09, 0.5 + Math.sin(a0) * 0.09);
-      foam.push(0.02);
-      flow.push(flowValue);
-    }
-    for (let r = 0; r < rings; r++) {
-      const f0 = r / rings;
-      const f1 = (r + 1) / rings;
-      for (let i = 0; i < segments; i++) {
-        const a0 = (i / segments) * TAU;
-        const a1 = ((i + 1) / segments) * TAU;
-        const r0 = 0.18 + f0 * 0.82;
-        const r1 = 0.18 + f1 * 0.82;
-        const wob0 = 1 + 0.03 * Math.sin(a0 * 5 + 1.7);
-        const wob1 = 1 + 0.03 * Math.sin(a1 * 5 + 1.7);
-        const pts = [
-          [cx + Math.cos(a0) * rx * r0 * wob0, cz + Math.sin(a0) * rz * r0 * wob0],
-          [cx + Math.cos(a1) * rx * r0 * wob1, cz + Math.sin(a1) * rz * r0 * wob1],
-          [cx + Math.cos(a1) * rx * r1 * wob1, cz + Math.sin(a1) * rz * r1 * wob1],
-          [cx + Math.cos(a0) * rx * r1 * wob0, cz + Math.sin(a0) * rz * r1 * wob0],
-        ];
-        const fv0 = rimFoam * smoothstep(0.55, 1.0, f0);
-        const fv1 = rimFoam * smoothstep(0.55, 1.0, f1);
-        const uvs = [
-          [f0 * 0.5 + 0.5 + Math.cos(a0) * f0 * 0.5, 0.5 + Math.sin(a0) * f0 * 0.5],
-          [f0 * 0.5 + 0.5 + Math.cos(a1) * f0 * 0.5, 0.5 + Math.sin(a1) * f0 * 0.5],
-          [f1 * 0.5 + 0.5 + Math.cos(a1) * f1 * 0.5, 0.5 + Math.sin(a1) * f1 * 0.5],
-          [f1 * 0.5 + 0.5 + Math.cos(a0) * f1 * 0.5, 0.5 + Math.sin(a0) * f1 * 0.5],
-        ];
-        const push = (k: number, fv: number): void => {
-          pos.push(pts[k][0], y, pts[k][1]);
-          uv.push(uvs[k][0], uvs[k][1]);
-          foam.push(fv);
-          flow.push(flowValue);
-        };
-        push(0, fv0);
-        push(1, fv0);
-        push(2, fv1);
-        push(1, fv0);
-        push(3, fv1);
-        push(2, fv1);
-      }
-    }
-  }
-
-  private pushPond(
-    pos: number[],
-    uv: number[],
-    foam: number[],
-    flow: number[],
-    body: WaterBody,
-  ): void {
-    const segments = 72;
-    const rim = 0.995;
-    const flowValue = body.kind === 'marsh' ? 0.15 : 0.25;
-    for (let i = 0; i < segments; i++) {
-      const a0 = (i / segments) * TAU;
-      const a1 = ((i + 1) / segments) * TAU;
-      const R0 = pondRadiusAt(a0, body) * rim;
-      const R1 = pondRadiusAt(a1, body) * rim;
-      const p0x = body.x + Math.cos(a0) * R0 * body.squash;
-      const p0z = body.z + Math.sin(a0) * R0 / body.squash;
-      const p1x = body.x + Math.cos(a1) * R1 * body.squash;
-      const p1z = body.z + Math.sin(a1) * R1 / body.squash;
-      // A watertight triangle fan; the shader supplies all the movement.
-      pos.push(body.x, body.level, body.z);
-      uv.push(0.5, 0.5);
-      foam.push(0.01);
-      flow.push(flowValue);
-      pos.push(p0x, body.level, p0z);
-      uv.push(0.5 + Math.cos(a0) * 0.5, 0.5 + Math.sin(a0) * 0.5);
-      foam.push(body.kind === 'marsh' ? 0.74 : 0.58);
-      flow.push(flowValue);
-      pos.push(p1x, body.level, p1z);
-      uv.push(0.5 + Math.cos(a1) * 0.5, 0.5 + Math.sin(a1) * 0.5);
-      foam.push(body.kind === 'marsh' ? 0.74 : 0.58);
-      flow.push(flowValue);
-    }
-  }
-
-  private pushStream(
-    pos: number[],
-    uv: number[],
-    foam: number[],
-    flow: number[],
-    nodes: ReadonlyArray<{ x: number; z: number; level: number }>,
-    streamWidth: number,
-  ): void {
-    const STREAM_NODES = nodes;
-    const STREAM_WIDTH = streamWidth;
-    const rows: Array<{ x: number; z: number; level: number }> = [];
-    const dists: number[] = [];
-    let total = 0;
-    for (let i = 0; i < STREAM_NODES.length; i++) {
-      const n = STREAM_NODES[i];
-      const prev = STREAM_NODES[Math.max(0, i - 1)];
-      const next = STREAM_NODES[Math.min(STREAM_NODES.length - 1, i + 1)];
-      const tx = next.x - prev.x;
-      const tz = next.z - prev.z;
-      const tl = Math.hypot(tx, tz) || 1;
-      const nx = -tz / tl;
-      const nz = tx / tl;
-      if (i === 0) {
-        dists.push(0);
-      } else {
-        total += Math.hypot(n.x - STREAM_NODES[i - 1].x, n.z - STREAM_NODES[i - 1].z);
-        dists.push(total);
-      }
-      const width = STREAM_WIDTH * (0.78 + 0.16 * Math.sin(i * 1.7 + 0.8));
-      for (let s = 0; s < 3; s++) {
-        const off = (s - 1) * width * 0.5; // -half, 0, +half
-        const edge = s === 0 || s === 2;
-        rows.push({
-          x: n.x + nx * off,
-          z: n.z + nz * off,
-          level: n.level + (edge ? -0.008 : 0.012),
-        });
-      }
-    }
-    const vLen = total || 1;
-    for (let i = 0; i < STREAM_NODES.length - 1; i++) {
-      for (let s = 0; s < 2; s++) {
-        const aIdx = i * 3 + s;
-        const bIdx = i * 3 + s + 1;
-        const cIdx = (i + 1) * 3 + s;
-        const dIdx = (i + 1) * 3 + s + 1;
-        const a = rows[aIdx];
-        const b = rows[bIdx];
-        const c = rows[cIdx];
-        const d = rows[dIdx];
-        const u0 = s * 0.5;
-        const u1 = (s + 1) * 0.5;
-        const v0 = dists[i] / vLen;
-        const v1 = dists[i + 1] / vLen;
-        const edgeFoam0 = s === 0 ? 0.5 : s === 1 ? 0.06 : 0.4;
-        const edgeFoam1 = s === 0 ? 0.5 : s === 1 ? 0.06 : 0.4;
-        const push = (p: { x: number; z: number; level: number }, u: number, v: number, fv: number): void => {
-          pos.push(p.x, p.level, p.z);
-          uv.push(u, v);
-          foam.push(fv);
-          flow.push(1);
-        };
-        const wob = Math.sin(i * 2.1 + s) * 0.03;
-        push(a, u0, v0 + wob, edgeFoam0);
-        push(b, u1, v0 - wob, edgeFoam1);
-        push(d, u1, v1 + wob, edgeFoam1);
-        push(a, u0, v0 + wob, edgeFoam0);
-        push(d, u1, v1 + wob, edgeFoam1);
-        push(c, u0, v1 - wob, edgeFoam0);
-      }
-    }
-  }
-
-  private pushFoamRing(
-    pos: number[],
-    uv: number[],
-    foam: number[],
-    flow: number[],
-    cx: number,
-    y: number,
-    cz: number,
-    inner: number,
-    outer: number,
-    segments: number,
-    foamValue: number,
-  ): void {
-    for (let i = 0; i < segments; i++) {
-      const a0 = (i / segments) * TAU;
-      const a1 = ((i + 1) / segments) * TAU;
-      const wob = 1 + 0.08 * Math.sin(a0 * 5.0 + 1.3);
-      const wob1 = 1 + 0.08 * Math.sin(a1 * 5.0 + 1.3);
-      const p0 = [cx + Math.cos(a0) * inner * wob, cz + Math.sin(a0) * inner * wob];
-      const p1 = [cx + Math.cos(a1) * inner * wob1, cz + Math.sin(a1) * inner * wob1];
-      const p2 = [cx + Math.cos(a1) * outer * wob1, cz + Math.sin(a1) * outer * wob1];
-      const p3 = [cx + Math.cos(a0) * outer * wob, cz + Math.sin(a0) * outer * wob];
-      const push = (p: number[], fv: number): void => {
-        pos.push(p[0], y, p[1]);
-        uv.push(0.5, 0.5);
-        foam.push(fv);
-        flow.push(0.8);
+      const pos: number[] = [];
+      const flow: number[] = [];
+      const n = 72;
+      const at = (i: number): void => {
+        const a = (i / n) * TAU;
+        const r = pondRadiusAt(a, body) * 1.1;
+        pos.push(body.x + Math.cos(a) * r * body.squash, body.level, body.z + (Math.sin(a) * r) / body.squash);
       };
-      push(p0, 0.4);
-      push(p1, 0.4);
-      push(p2, foamValue);
-      push(p1, 0.4);
-      push(p3, foamValue);
-      push(p2, foamValue);
+      for (let i = 0; i < n; i++) {
+        pos.push(body.x, body.level, body.z);
+        at(i + 1);
+        at(i);
+        for (let k = 0; k < 3; k++) flow.push(0.8, 0.6, body.kind === 'splash' ? 0.5 : 0.05, body.radius > 15 ? 1.7 : 1);
+      }
+      sheet(pos, flow);
     }
+    this.pushBrook(sheet, STREAM_NODES, STREAM_WIDTH * 0.62, 0.55);
+    for (const brook of BROOKS) this.pushBrook(sheet, brook.nodes, brook.half * 1.7, 0.6);
+    for (const pool of FALL_POOLS) {
+      const pos: number[] = [];
+      const flow: number[] = [];
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * TAU;
+        const b = ((i + 1) / 24) * TAU;
+        pos.push(pool.x, pool.y, pool.z, pool.x + Math.cos(b) * pool.r, pool.y, pool.z + Math.sin(b) * pool.r, pool.x + Math.cos(a) * pool.r, pool.y, pool.z + Math.sin(a) * pool.r);
+        for (let k = 0; k < 3; k++) flow.push(-1, 0, 1, 0.7);
+      }
+      sheet(pos, flow);
+    }
+    return out;
+  }
+
+  /** A ribbon along the nodes, smoothed, its flow running downstream. */
+  private pushBrook(sheet: (pos: number[], flow: number[]) => void, nodes: ReadonlyArray<{ x: number; z: number; level: number }>, half: number, speed: number): void {
+    const curve = new THREE.CatmullRomCurve3(nodes.map((n) => new THREE.Vector3(n.x, n.level, n.z)), false, 'centripetal');
+    const steps = nodes.length * 5;
+    const rows: Array<{ l: THREE.Vector3; r: THREE.Vector3; t: THREE.Vector3 }> = [];
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const p = curve.getPoint(u);
+      const t = curve.getTangent(u).setY(0).normalize();
+      const side = new THREE.Vector3(-t.z, 0, t.x).multiplyScalar(half);
+      rows.push({ l: p.clone().add(side), r: p.clone().sub(side), t });
+    }
+    const pos: number[] = [];
+    const flow: number[] = [];
+    const push = (v: THREE.Vector3, t: THREE.Vector3): void => {
+      pos.push(v.x, v.y, v.z);
+      flow.push(t.x, t.z, speed, 0.8);
+    };
+    for (let i = 0; i < steps; i++) {
+      const [a, b] = [rows[i], rows[i + 1]];
+      for (const [v, t] of [[a.l, a.t], [b.l, b.t], [b.r, b.t], [a.l, a.t], [b.r, b.t], [a.r, a.t]] as const) push(v, t);
+    }
+    sheet(pos, flow);
+  }
+
+  /** Shown with the valley, hidden in the Training Grounds. */
+  setVisible(on: boolean): void {
+    for (const mesh of this.surfaces) mesh.visible = on;
   }
 
   private buildFalls(): THREE.BufferGeometry {
@@ -1012,7 +651,6 @@ export class Water {
   }
 
   update(elapsed: number): void {
-    this.stillUniforms.uTime.value = elapsed;
     this.fallUniforms.uTime.value = elapsed;
     this.mistUniforms.uTime.value = elapsed;
     this.sparkleUniforms.uTime.value = elapsed;

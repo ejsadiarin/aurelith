@@ -1,45 +1,47 @@
 import * as THREE from 'three';
-import { loadTerrainLayers } from './terrain/TerrainLayers';
-import { LAYER } from './terrain/TerrainTextures';
 
 /**
- * Real surface for the vertex-coloured world (#78): cliffs, ruins, props and
- * rubble keep their painted colour and gain the grain and relief of the
- * terrain's rock layer, projected from three sides in object space (so it
- * travels with a falling piece). Until the layers load, or without them,
- * `uGrain.w` is 0 and nothing changes.
+ * Brushwork (#128, before: #78's rock grain). Everything made or hewn keeps
+ * its painted vertex colour and gains the strokes of a brush, laid on from
+ * three sides in object space (so they travel with a falling piece): broad
+ * washes, dry streaks and, on rock, flat hewn planes with crisp borders and
+ * dark beds. Mirrors `painted` in assets-src/blender/world/kit.py; the
+ * strokes are public/assets/world/strokes.webp (R shards, G streaks, B beds,
+ * A wash). Until they load, or without them, `uStrokesOn` is 0 and nothing
+ * changes.
  */
-const blank = new THREE.DataArrayTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, 1);
+const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1);
 blank.needsUpdate = true;
-const shared = {
-  uGrainTex: { value: blank as THREE.Texture },
-  uGrainNrm: { value: blank as THREE.Texture },
-  /** layer, mean luminance, unused, on/off */
-  uGrain: { value: new THREE.Vector4(0, 0.5, 0, 0) },
-};
+const shared = { uStrokes: { value: blank as THREE.Texture }, uStrokesOn: { value: 0 } };
 let asked = false;
 
 export interface GrainOptions {
-  /** Metres per repeat of the large pattern. */
+  /** Metres per repeat. */
   scale: number;
-  /** How far the grain darkens and lightens the paint (0..1). */
+  /** How far the washes darken and lighten the paint (0–1). */
   strength: number;
-  /** Relief. */
-  bump: number;
+  /** Hewn planes, beds and nicks: rock 0.6–0.8, carpentry 0. */
+  hew?: number;
+}
+
+function load(): void {
+  if (asked || typeof document === 'undefined') return;
+  asked = true;
+  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL ?? '/'}assets/world/strokes.webp`, (t) => {
+    t.colorSpace = THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    shared.uStrokes.value = t;
+    shared.uStrokesOn.value = 1;
+  });
 }
 
 export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T, o: GrainOptions): T {
-  if (!asked && typeof window !== 'undefined') {
-    asked = true;
-    void loadTerrainLayers().then((layers) => {
-      if (!layers) return;
-      shared.uGrainTex.value = layers.albedo;
-      shared.uGrainNrm.value = layers.normal;
-      shared.uGrain.value.set(LAYER.rock, layers.means[LAYER.rock], 0, 1);
-    });
-  }
+  load();
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
+  const f = (v: number): string => v.toFixed(3);
+  const hew = o.hew ?? 0;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);
@@ -53,44 +55,24 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     vGrainN = mat3(instanceMatrix) * objectNormal;
   #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-precision highp sampler2DArray;
-varying vec3 vGrainP;
-varying vec3 vGrainN;
-uniform sampler2DArray uGrainTex;
-uniform sampler2DArray uGrainNrm;
-uniform vec4 uGrain;
-uniform mat3 normalMatrix;
-vec3 gRelief;
-float grainAt(vec3 p, vec3 w, float soft) {
-  vec3 l = vec3(0.299, 0.587, 0.114);
-  return dot(texture(uGrainTex, vec3(p.zy, uGrain.x), soft).rgb, l) * w.x + dot(texture(uGrainTex, vec3(p.xz, uGrain.x), soft).rgb, l) * w.y + dot(texture(uGrainTex, vec3(p.xy, uGrain.x), soft).rgb, l) * w.z;
-}
-vec3 reliefAt(vec3 p, vec3 w, float soft) {
-  vec2 x = texture(uGrainNrm, vec3(p.zy, uGrain.x), soft).xy * 2.0 - 1.0;
-  vec2 y = texture(uGrainNrm, vec3(p.xz, uGrain.x), soft).xy * 2.0 - 1.0;
-  vec2 z = texture(uGrainNrm, vec3(p.xy, uGrain.x), soft).xy * 2.0 - 1.0;
-  return vec3(0.0, x.y, x.x) * w.x + vec3(y.x, 0.0, y.y) * w.y + vec3(z.x, z.y, 0.0) * w.z;
-}`)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrainP;\nvarying vec3 vGrainN;\nuniform sampler2D uStrokes;\nuniform float uStrokesOn;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-  gRelief = vec3(0.0);
-  if (uGrain.w > 0.5) {
-    vec3 gw = abs(normalize(vGrainN));
-    gw = pow(gw, vec3(4.0));
+  if (uStrokesOn > 0.5) {
+    vec3 gw = pow(abs(normalize(vGrainN)), vec3(5.0));
     gw /= gw.x + gw.y + gw.z;
-    vec3 gp = vGrainP / ${o.scale.toFixed(3)};
-    // Broad weathering, then the rock's own blocks; sampled soft so it reads as form, not speckle.
-    float big = grainAt(gp * 0.17 + 0.3, gw, 2.5) / uGrain.y - 1.0;
-    float mid = grainAt(gp * 0.6, gw, 1.5) / uGrain.y - 1.0;
-    float near = 1.0 - smoothstep(35.0, 140.0, length(vViewPosition));
-    float h = big * 0.75 + mid * 0.6;
-    diffuseColor.rgb *= clamp(1.0 + h * ${(o.strength * 1.25).toFixed(3)}, 0.5, 1.4);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.82, 0.92), smoothstep(-0.05, -0.4, h) * ${o.strength.toFixed(3)});
-    gRelief = (reliefAt(gp * 0.6, gw, 0.0) + reliefAt(gp * 0.17 + 0.3, gw, 0.0) * 0.8) * near;
-  }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  normal = normalize(normal + normalMatrix * gRelief * ${o.bump.toFixed(3)});`);
+    vec3 gp = vGrainP / ${f(o.scale)};
+    // Strokes run upright on walls (texture up = world up).
+    vec4 s = texture2D(uStrokes, gp.zy) * gw.x + texture2D(uStrokes, gp.xz) * gw.y + texture2D(uStrokes, gp.xy) * gw.z;
+    float near = 1.0 - smoothstep(60.0, 220.0, length(vViewPosition)) * 0.6;
+    diffuseColor.rgb *= 1.0 + ((s.r - 0.5) * 1.1 + (s.g - 0.5) * 0.8 + (s.a - 0.5) * 0.9) * ${f(o.strength)} * near;
+    ${hew > 0 ? `
+    float face = smoothstep(0.44, 0.5, s.r) * 0.5 + smoothstep(0.56, 0.61, s.r) * 0.5;
+    vec3 hewn = diffuseColor.rgb * mix(vec3(0.66, 0.66, 0.82), vec3(1.2, 1.16, 1.07), face);
+    diffuseColor.rgb = mix(diffuseColor.rgb, hewn, ${f(hew)} * near);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.6, 0.76), smoothstep(0.42, 0.36, s.b) * ${f(hew * 0.8)} * near);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.27, 1.18), smoothstep(0.6, 0.66, s.g) * ${f(hew * 0.6)} * near);` : ''}
+  }`);
   };
-  material.customProgramCacheKey = () => `${key}|grain-${o.scale}-${o.strength}-${o.bump}`;
+  material.customProgramCacheKey = () => `${key}|strokes-${o.scale}-${o.strength}-${hew}`;
   return material;
 }

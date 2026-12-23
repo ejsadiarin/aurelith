@@ -130,7 +130,7 @@ def conifer(id_, height, spread, seed, tiers):
         m = 9 if lod == 0 else 7
         ang = np.linspace(0, math.tau, m, endpoint=False)
         rows = 7 if lod < 2 else 4
-        rings = [(height * (0.12 + 0.88 * q / (rows - 1)), spread * (0.42, 0.55, 0.66)[lod] * (1 - q / (rows - 1)) ** 0.85 + 0.02) for q in range(rows)]
+        rings = [(height * (0.12 + 0.88 * q / (rows - 1)), spread * (0.34, 0.4, 0.5)[lod] * (1 - q / (rows - 1)) ** 0.85 + 0.02) for q in range(rows)]
         v = np.concatenate([np.stack([np.cos(ang) * r, np.sin(ang) * r, np.full(m, z)], 1) for z, r in rings])
         k = np.arange(m)
         inner.add(v, np.concatenate([np.stack([q * m + k, q * m + (k + 1) % m, (q + 1) * m + (k + 1) % m, (q + 1) * m + k], 1) for q in range(rows - 1)]), (0, 0, 0))
@@ -144,14 +144,14 @@ def conifer(id_, height, spread, seed, tiers):
             for b in range(n):
                 a = b * math.tau / n + t * 0.7 + rnd.uniform(-0.16, 0.16)
                 out = np.array([math.cos(a), math.sin(a), 0])
-                tilt = rnd.uniform(0.28, 0.5) * (1 - u * 0.7)
+                tilt = rnd.uniform(0.7, 1.05) * (1 - u * 0.45)
                 steps = max(1, int(round(reach / (1.5, 2.0, 3.0)[lod])))
                 for q in range(steps):
                     d = reach * (q + 0.6) / steps
                     s = reach / steps * (0.74, 0.86, 0.9)[lod] + 0.14
                     p = out * d + np.array([0, 0, z - d * tilt - 0.1 * d * d / max(reach, 0.1)])
                     way = unit(out + np.array([0, 0, -tilt]))
-                    f = unit(np.cross(np.cross(way, UP), way) + rnd.normal(size=3) * 0.12)
+                    f = unit(np.cross(np.cross(way, UP), way) + rnd.normal(size=3) * 0.22)
                     side = np.cross(way, f)
                     at.append(p); size.append(s); turn.append(rnd.random())
                     nor.append(unit(out * 0.75 + UP * 0.55))
