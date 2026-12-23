@@ -807,6 +807,34 @@ export const SPELLS: Record<
     school: 'Longsword',
     description: 'A heavy blow with both hands. Raised stone or ice in front of it bursts, and the pieces fly on for 11 m: the more blocks, the harder they hit. Through fire they burn; pieces of ice chill.',
   },
+  // #101: the Tide set.
+  riptide: {
+    name: 'Riptide',
+    cost: 28,
+    cooldown: 10,
+    glyph: 'i-riptide',
+    school: 'Tide',
+    description: 'A wave stands up in front of you and runs 18 m. It carries off whoever it catches, puts out fire and leaves the ground wet. A wall splits it; whoever is borne into one is hurt again.',
+    requiresSkill: 'riptide',
+  },
+  waterprison: {
+    name: 'Water Prison',
+    cost: 28,
+    cooldown: 12,
+    glyph: 'i-waterprison',
+    school: 'Tide',
+    description: 'Water gathers under the circle, then closes on one target and holds it off the ground for 3 s. A strong blow bursts it, lightning hurts far more, and frost turns it to ice that falls and shatters. Giants are too heavy.' + rangeNote('waterprison'),
+    requiresSkill: 'waterprison',
+  },
+  rainfall: {
+    name: 'Rainfall',
+    cost: 24,
+    cooldown: 14,
+    glyph: 'i-rainfall',
+    school: 'Tide',
+    description: 'Six seconds of rain over a 6 m circle. It soaks everyone under it, you too, floods the ground and puts out fire. Lightning runs through the whole pool; frost makes a field of ice of it.' + rangeNote('rainfall'),
+    requiresSkill: 'rainfall',
+  },
 };
 
 export interface TidalForm {

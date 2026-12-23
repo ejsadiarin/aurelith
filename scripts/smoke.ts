@@ -46,6 +46,10 @@ const SPELLS = [
   'boulder',
   'faultline',
   'stonebreaker',
+  // #101 Tide.
+  'riptide',
+  'waterprison',
+  'rainfall',
 ] as const;
 
 async function main(): Promise<void> {

@@ -864,6 +864,9 @@ export class CombatAbilities extends ElementalCombat {
     castBastion: (target) => this.castBastion(target),
     castUpheaval: (target) => this.castUpheaval(target),
     castBoulder: (target) => this.castBoulder(target),
+    castRiptide: (target) => this.castRiptide(target),
+    castWaterPrison: (target) => this.castWaterPrison(target),
+    castRainfall: (target) => this.castRainfall(target),
   };
 
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {
@@ -975,6 +978,19 @@ export class CombatAbilities extends ElementalCombat {
   }
 
   protected castBoulder(target: THREE.Vector3): void {
+    void target;
+  }
+
+  /** #101: filled by `WaterArts`. */
+  protected castRiptide(target: THREE.Vector3): void {
+    void target;
+  }
+
+  protected castWaterPrison(target: THREE.Vector3): void {
+    void target;
+  }
+
+  protected castRainfall(target: THREE.Vector3): void {
     void target;
   }
 

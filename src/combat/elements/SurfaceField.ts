@@ -702,6 +702,33 @@ export class SurfaceField implements SurfaceSampler {
     return n;
   }
 
+  /**
+   * #101: the pool of water that reaches within `reach` of (x, z): every wet cell
+   * joined to it (diagonals too), nearest first by steps. Painted water only: a
+   * lake is nobody's pool. Writes centres into `out`; returns how many.
+   */
+  pool(x: number, z: number, reach: number, out: Float32Array): number {
+    const seen = new Set<number>();
+    let n = 0;
+    const take = (ix: number, iz: number): void => {
+      const key = cellKey(ix, iz);
+      if (n * 2 + 1 >= out.length || seen.has(key)) return;
+      const i = this.slots.get(key);
+      if (i === undefined || this.kind[i] !== WET || this.shown(i) < 0.3) return;
+      seen.add(key);
+      out[n * 2] = (ix + 0.5) * this.cell;
+      out[n * 2 + 1] = (iz + 0.5) * this.cell;
+      n++;
+    };
+    this.eachCell(x, z, Math.max(reach, this.cell), take);
+    for (let k = 0; k < n; k++) {
+      const ix = Math.floor(out[k * 2] / this.cell);
+      const iz = Math.floor(out[k * 2 + 1] / this.cell);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) take(ix + dx, iz + dz);
+    }
+    return n;
+  }
+
   /** Every live cell (stand-in views, tests). */
   forEachCell(visit: (x: number, z: number, kind: SurfaceKind | null, amount: number, steam: number) => void): void {
     for (let i = 0; i < this.count; i++) {

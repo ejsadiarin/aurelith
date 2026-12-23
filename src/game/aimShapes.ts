@@ -8,6 +8,7 @@
  */
 import { BLADES } from '../combat/blades';
 import { STONE } from '../combat/stone';
+import { TIDE } from '../combat/waters';
 import type { SpellId } from './types';
 
 /** Arts that aim. Cleave keeps its draw gesture, Reed Storm its held key (#83); the basic attack is click-driven. */
@@ -66,6 +67,8 @@ export const SKILL_RANGE = {
   bastion: { short: 18, charged: 18 },
   upheaval: { short: 18, charged: 18 },
   boulder: { short: 26, charged: 26 },
+  waterprison: { short: 20, charged: 20 },
+  rainfall: { short: 22, charged: 22 },
 } as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
 
 /** The range sentence appended to an art's description. */
@@ -174,6 +177,10 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   boulder: { shape: { kind: 'arrow', min: 3, max: SKILL_RANGE.boulder.short, halfWidth: STONE.boulder.radius, blastRadius: STONE.boulder.blast }, color: 0xe0b77a },
   faultline: { shape: { kind: 'line', length: STONE.faultline.length, halfWidth: STONE.faultline.halfWidth, fixed: true }, color: 0xe0b77a },
   stonebreaker: { shape: { kind: 'line', length: STONE.stonebreaker.reach + STONE.stonebreaker.shards, halfWidth: STONE.stonebreaker.halfWidth, fixed: true }, color: 0xe0b77a },
+  // #101 Tide.
+  riptide: { shape: { kind: 'line', length: TIDE.riptide.length, halfWidth: 3.6, fixed: true }, color: 0x5fd2ff },
+  waterprison: { shape: { kind: 'circle', radius: TIDE.prison.radius, range: SKILL_RANGE.waterprison.short }, color: 0x5fd2ff },
+  rainfall: { shape: { kind: 'circle', radius: TIDE.rainfall.radius, range: SKILL_RANGE.rainfall.short }, color: 0x5fd2ff },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

@@ -295,6 +295,25 @@ REELS.stone = [
   { id: 'breaker-ridge', caption: 'Faultline’s ridge is stone for Stonebreaker too', setup: `${greataxe}; ${strikers([0, 18.6])}; ${stoneCast('faultline', 18)}; await __a.step(100); ${longsword}; await __a.step(40)`, beats: [[0.5, stoneCast('stonebreaker', 18)]], seconds: 3, cam: [[8.6, 3.6, 31], [0, 1, 24.5]] },
 ];
 
+// #101: Tide magic, each skill alone and with what it meets.
+const magic = wear('weapon:staff');
+const at0 = (id: string, z: number, x = 0, charge = 0): string => `__a.cast('${id}', { target: { x: ${x}, z: ${z} }${charge ? `, charge: ${charge}` : ''} })`;
+const lay = (element: string, z: number, r: number, x = 0): string => `__a.elements.paint('${element}', ${x}, ${z}, ${r})`;
+REELS.tide = [
+  { id: 'riptide', caption: 'Riptide · a wave stands up, runs, and carries them off', setup: `${magic}; ${strikers([-1.4, 24], [1.2, 22], [0.2, 19])}`, beats: [[0.4, at0('riptide', 14)]], seconds: 3.6, cam: [[10, 4.4, 28], [0, 1.1, 20]] },
+  { id: 'riptide-cast', caption: 'Riptide · from behind the caster', setup: `${magic}; ${strikers([0.6, 21])}`, beats: [[0.4, at0('riptide', 14)]], seconds: 3.4, cam: [[3.4, 3.2, 36], [0, 1.2, 24]] },
+  { id: 'riptide-fire', caption: 'Riptide · puts out the fire on its way', setup: `${magic}; ${lay('solar', 20, 3.4)}`, beats: [[0.9, at0('riptide', 14)]], seconds: 4, cam: [[11, 5, 28], [0, 0.8, 19]] },
+  { id: 'riptide-wall', caption: 'Riptide against a pillar of stone · split, the rest runs on', setup: `${magic}; ${stoneCast('upheaval', 22)}; await __a.step(100); ${strikers([-2.6, 18], [2.6, 18], [0, 19.4])}`, beats: [[0.5, at0('riptide', 14)]], seconds: 3.6, cam: [[7, 8, 33], [0, 0.8, 19.5]] },
+  { id: 'riptide-bastion', caption: 'Riptide against a wall · it breaks there', setup: `${magic}; ${wallAt(20)}; ${strikers([0.4, 23.4])}`, beats: [[0.5, at0('riptide', 14)]], seconds: 3.2, cam: [[10.5, 5, 29], [0, 1.4, 20.5]] },
+  { id: 'prison', caption: 'Water Prison · held off the ground', setup: `${magic}; ${strikers([0, 23])}`, beats: [[0.4, at0('waterprison', 23)]], seconds: 5, cam: [[4.6, 2.3, 27.6], [0, 1.7, 23]] },
+  { id: 'prison-storm', caption: 'Water Prison + lightning · it hurts far more', setup: `${magic}; ${strikers([0, 23])}`, beats: [[0.4, at0('waterprison', 23)], [2, at0('thunder', 23, 0, 0.2)]], seconds: 3.8, cam: [[5.4, 2.6, 28], [0, 1.6, 23]] },
+  { id: 'prison-ice', caption: 'Water Prison + frost · ice, a fall, and it shatters', setup: `${magic}; ${strikers([0, 26])}`, beats: [[0.4, at0('waterprison', 26)], [2, "__a.cast('nova')"]], seconds: 4, cam: [[5.6, 2.6, 25.4], [0, 1.6, 26.4]] },
+  { id: 'rain', caption: 'Rainfall · six seconds of rain, everyone soaked', setup: `${magic}; ${strikers([-2, 22], [2.4, 20.6])}`, beats: [[0.4, at0('rainfall', 22)]], seconds: 5, cam: [[11, 5.2, 32], [0, 2.6, 22]] },
+  { id: 'rain-fire', caption: 'Rainfall · puts the fire out', setup: `${magic}; ${lay('solar', 22, 4)}`, beats: [[0.8, at0('rainfall', 22)]], seconds: 4.6, cam: [[10, 4.8, 31], [0, 1.6, 22]] },
+  { id: 'rain-storm', caption: 'Rainfall + lightning · the whole pool is shocked', setup: `${magic}; ${strikers([-4, 22.5], [4, 21], [0, 18.6], [0.6, 24])}`, beats: [[0.3, at0('rainfall', 22)], [3.2, at0('thunder', 24, 0.6, 0.2)]], seconds: 5, cam: [[11, 6, 32], [0, 1, 21.5]] },
+  { id: 'rain-frost', caption: 'Rainfall + Frost Nova · a field of ice', setup: `${magic}; ${strikers([-3, 23], [3, 21.6])}`, beats: [[0.3, at0('rainfall', 24)], [3.4, "__a.cast('nova')"]], seconds: 6.4, cam: [[11, 6.4, 34], [0, 0.8, 24]] },
+];
+
 // #97: guards, each timed to the blow or shot it answers.
 const press = (code: string): string => `${key(code, true)}; ${key(code, false)}`;
 const windup = (under: number): string => `(() => { const e = __a.verbs.enemy(globalThis.__foe); return !!e && e.windup > 0 && e.windup <= ${under}; })()`;

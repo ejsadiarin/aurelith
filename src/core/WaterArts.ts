@@ -1,0 +1,511 @@
+import * as THREE from 'three';
+import { TIDE, laneAt, laneRuns, laneYaw, lanePoint, prisonAnswer, prisonDamage, running, tideWave, type PrisonEnd, type TideWave } from '../combat/waters';
+import { attackOf } from '../combat/elements/table';
+import { isHeavy, type ElementId } from '../combat/elements/types';
+import type { Enemy, HitWeight } from '../game/Enemies';
+import { prisonBurst, prisonDrip, prisonFreeze, prisonGather, prisonShatter, prisonShock, rainCloud, rainMist, riptideCrash, riptideFall, riptideGather, riptideRun } from '../visuals/vfx/arts/tideArts';
+import { WAVE_COLUMNS, type DrivenWave, type WaterBall } from '../visuals/vfx/matter/Water';
+import { damp } from '../visuals/characters/ProceduralKit';
+import type { GameOptions } from './GameSupport';
+import { StoneArts } from './StoneArts';
+
+/**
+ * Tide and Frost magic (#101), a layer between `StoneArts` and `BladeArts`.
+ * Wet ground, soaking, freezing and lightning in a pool are the element rules'
+ * (`ElementSystem`); this layer moves the water and holds who is caught in it.
+ * Numbers and rules: `combat/waters`.
+ */
+export type WaterSkillId = 'riptide' | 'waterprison' | 'rainfall';
+
+interface Riptide {
+  wave: TideWave;
+  t: number;
+  /** Seconds since it began to fall apart, or −1. */
+  fall: number;
+  body: number;
+  back: number;
+  look: DrivenWave;
+  next: number;
+  foam: number;
+  struck: Set<number>;
+  carried: Map<number, number>;
+}
+
+interface Prison {
+  t: number;
+  beat: number;
+  phase: 'gather' | 'hold' | 'ice';
+  x: number;
+  z: number;
+  enemy: Enemy | null;
+  ball: WaterBall | null;
+  drown: number;
+  /** A blow has ended it: dealt with in the next step, outside that blow. */
+  end: PrisonEnd | null;
+}
+
+interface Rain {
+  t: number;
+  x: number;
+  z: number;
+  tick: number;
+  puff: number;
+  drops: number;
+}
+
+export interface WaterRecord {
+  id: WaterSkillId;
+  hits: number;
+  /** Riptide: how many it carried. Water Prison: 1 when it closed on someone. */
+  held: number;
+  /** Riptide: strips a wall stopped. */
+  stopped: number;
+  /** Water Prison: how it ended. */
+  end: PrisonEnd | null;
+}
+
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _out = { d: 0 };
+const _at = { x: 0, z: 0 };
+
+export class WaterArts extends StoneArts {
+  private readonly riptides: Riptide[] = [];
+  private readonly prisons: Prison[] = [];
+  private readonly rains: Rain[] = [];
+  /** Balls of water that are coming apart. */
+  private readonly loose: WaterBall[] = [];
+  private lastWater: WaterRecord | null = null;
+
+  protected override initBase(container: HTMLElement, options: GameOptions = {}): void {
+    super.initBase(container, options);
+    this.disposers.push(this.events.on('hit', (hit) => this.prisonStruck(hit.target, hit.source, hit.weight)));
+  }
+
+  private recordWater(id: WaterSkillId): WaterRecord {
+    return (this.lastWater = { id, hits: 0, held: 0, stopped: 0, end: null });
+  }
+
+  private waterHit(enemy: Enemy, power: number, weight: HitWeight, id: WaterSkillId): void {
+    if (!enemy.alive || !this.pilgrim) return;
+    const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power);
+    this.applyHit(enemy, rolled.damage, rolled.crit, id, weight);
+    if (this.lastWater?.id === id) this.lastWater.hits++;
+  }
+
+  private readonly ground = (x: number, z: number): number => this.world.heightAt(x, z);
+
+  // ---- Riptide -----------------------------------------------------------------------
+
+  protected override castRiptide(target: THREE.Vector3): void {
+    const p = this.playerPos;
+    const yaw = Math.hypot(target.x - p.x, target.z - p.z) > 0.3 ? Math.atan2(target.x - p.x, target.z - p.z) : this.playerFacing;
+    const { water } = this.vfx.matter;
+    const wave = tideWave(p.x, p.z, yaw);
+    this.recordWater('riptide');
+    this.riptides.push({
+      wave, t: 0, fall: -1, body: water.hold(TIDE.riptide.height), back: water.hold(TIDE.riptide.height), next: wave.d, foam: 0, struck: new Set(), carried: new Map(),
+      look: { x: wave.x, z: wave.z, yaw, span: TIDE.riptide.half * 2.2, r: 0, height: 0, lean: 0.3, fade: 0, keep: new Float32Array(WAVE_COLUMNS).fill(1) },
+    });
+    riptideGather(this.vfx.matter, p.x + Math.sin(yaw) * wave.d, p.z + Math.cos(yaw) * wave.d, yaw, this.ground, 2.6);
+    this.audio.cue('riptide_run', { at: p });
+    this.shake(0.2, 0.7);
+    this.combatKick(2.4);
+    this.fireHint('riptide', 'Riptide. It carries whoever it catches and leaves the ground wet: freeze it, or send lightning through it.', 5000);
+  }
+
+  private updateRiptides(dt: number): void {
+    for (let i = this.riptides.length - 1; i >= 0; i--) {
+      const r = this.riptides[i];
+      if (!this.runRiptide(r, dt)) continue;
+      this.vfx.matter.water.letGo(r.body);
+      this.vfx.matter.water.letGo(r.back);
+      this.riptides.splice(i, 1);
+    }
+  }
+
+  private runRiptide(r: Riptide, dt: number): boolean {
+    const k = TIDE.riptide;
+    const w = r.wave;
+    r.t += dt;
+    if (r.fall < 0 && r.t > k.rise) {
+      const from = w.d;
+      w.d = Math.min(k.length, w.d + k.speed * dt);
+      this.stopLanes(r, from);
+      this.sweepUp(r, dt);
+      this.wetBehind(r);
+      if (w.d >= k.length || running(w) === 0) {
+        r.fall = 0;
+        for (const id of r.carried.keys()) this.letOff(id, r, false);
+        r.carried.clear();
+        for (let i = 0; i < k.lanes; i += 2) {
+          if (!laneRuns(w, i)) continue;
+          lanePoint(w, i, w.d, _at);
+          const a = laneYaw(w, i);
+          riptideFall(this.vfx.matter, _at.x, this.ground(_at.x, _at.z), _at.z, Math.sin(a), Math.cos(a));
+        }
+        this.audio.cue('riptide_break', { at: _a.set(_at.x, this.playerPos.y, _at.z) });
+      }
+    } else if (r.fall >= 0) r.fall += dt;
+    this.drawRiptide(r, dt);
+    return r.fall >= k.fall;
+  }
+
+  /** Raised cover in a strip's way ends that strip, and takes its share of the blow. */
+  private stopLanes(r: Riptide, from: number): void {
+    const k = TIDE.riptide;
+    const w = r.wave;
+    for (let i = 0; i < k.lanes; i++) {
+      if (!laneRuns(w, i)) continue;
+      lanePoint(w, i, from - 0.2, _at);
+      const { x, z } = _at;
+      lanePoint(w, i, w.d + 0.4, _at);
+      const met = this.elements.cover.sweep(x, this.ground(x, z) + 0.7, z, _at.x, this.ground(_at.x, _at.z) + 0.7, _at.z, 0.05);
+      if (!met) continue;
+      w.stop[i] = w.d;
+      if (this.lastWater?.id === 'riptide') this.lastWater.stopped++;
+      this.elements.cover.strike(met.cover, met.segment, k.power / k.lanes, 'tide', x, z);
+      const a = laneYaw(w, i);
+      riptideCrash(this.vfx.matter, _at.x, this.ground(_at.x, _at.z), _at.z, Math.sin(a), Math.cos(a), k.height);
+      this.audio.cue('riptide_crash', { at: _a.set(_at.x, this.playerPos.y, _at.z) });
+      for (const [id, off] of r.carried) if (Math.abs(off - (a - w.yaw)) < k.half / k.lanes + 0.01) this.letOff(id, r, true);
+    }
+  }
+
+  /** Whoever the crest reaches is struck, and goes along if light enough. */
+  private sweepUp(r: Riptide, dt: number): void {
+    const k = TIDE.riptide;
+    const w = r.wave;
+    lanePoint(w, k.lanes >> 1, w.d, _at);
+    _a.set(_at.x, this.ground(_at.x, _at.z) + 1, _at.z);
+    // Arrows in its way are swallowed.
+    this.elements.intercept('riptide', _a, 2.6);
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive || enemy.airHeight > 2.4) continue;
+      const off = r.carried.get(enemy.id);
+      if (off !== undefined) {
+        const a = w.yaw + off;
+        const at = k.back + w.d + 0.35;
+        enemy.airVelocity = 0;
+        enemy.airHeight = damp(enemy.airHeight, 0.55, 6, dt);
+        if (!this.enemies.carry(enemy, w.x + Math.sin(a) * at, w.z + Math.cos(a) * at)) this.letOff(enemy.id, r, true);
+        continue;
+      }
+      if (r.struck.has(enemy.id)) continue;
+      const lane = laneAt(w, enemy.pos.x, enemy.pos.z, _out);
+      if (lane < 0 || !laneRuns(w, lane) || _out.d > w.d + 0.7 + enemy.radius || _out.d < w.d - 1.6) continue;
+      r.struck.add(enemy.id);
+      this.waterHit(enemy, k.damage, 'medium', 'riptide');
+      if (!enemy.alive) continue;
+      if (this.enemies.resistOf(enemy) < k.carry || enemy.isBoss || enemy.frozen) {
+        this.enemies.react(enemy, _dir.set(Math.sin(w.yaw), 0, Math.cos(w.yaw)), 0.5, 0, 0.4);
+        continue;
+      }
+      r.carried.set(enemy.id, Math.atan2(enemy.pos.x - w.x, enemy.pos.z - w.z) - w.yaw);
+      if (this.lastWater?.id === 'riptide') this.lastWater.held++;
+    }
+  }
+
+  /** The water lets go of someone; into a wall it hurts again. */
+  private letOff(id: number, r: Riptide, wall: boolean): void {
+    r.carried.delete(id);
+    const enemy = this.enemies.all.find((e) => e.id === id);
+    if (!enemy?.alive) return;
+    if (wall) this.waterHit(enemy, TIDE.riptide.slam, 'medium', 'riptide');
+    const a = r.wave.yaw;
+    const back = wall ? -0.4 : 1;
+    if (enemy.alive) this.enemies.react(enemy, _dir.set(Math.sin(a) * back, 0, Math.cos(a) * back), 0.8, wall ? 0 : 3, wall ? 0.9 : 0.5);
+  }
+
+  /** Every metre the ground behind it is left wet, and fires go out. */
+  private wetBehind(r: Riptide): void {
+    const k = TIDE.riptide;
+    const w = r.wave;
+    if (w.d < r.next) return;
+    r.next += 1.2;
+    let first = -1;
+    for (let i = 0; i <= k.lanes; i++) {
+      const on = i < k.lanes && laneRuns(w, i);
+      if (on && first < 0) first = i;
+      if (on || first < 0) continue;
+      lanePoint(w, first, w.d - 0.4, _at);
+      _a.set(_at.x, 0, _at.z);
+      lanePoint(w, i - 1, w.d - 0.4, _at);
+      _b.set(_at.x, 0, _at.z);
+      this.elements.markLine('riptide', _a, _b, 1.15);
+      first = -1;
+    }
+  }
+
+  private drawRiptide(r: Riptide, dt: number): void {
+    const k = TIDE.riptide;
+    const w = r.wave;
+    const o = r.look;
+    const { water } = this.vfx.matter;
+    const up = Math.min(1, r.t / k.rise);
+    const gone = r.fall < 0 ? 0 : Math.min(1, r.fall / k.fall);
+    // Out of the shaken ground, over its own height, then down to size.
+    const rise = up < 1 ? 1.12 * (1 - (1 - up) * (1 - up)) : 1 + 0.12 * Math.exp(-(r.t - k.rise) * 5);
+    o.r = k.back + w.d + (r.fall > 0 ? r.fall * 5 : 0) - (1 - up) * 0.8;
+    o.height = k.height * rise * (1 - gone * gone * 0.8);
+    o.lean = 0.3 + 0.75 * Math.min(1, Math.max(0, r.t - 0.12) / 0.5);
+    o.fade = gone;
+    // A stopped strip sinks; its neighbours close in a little.
+    for (let i = 0; i < WAVE_COLUMNS; i++) {
+      const lane = Math.min(k.lanes - 1, Math.floor((i / WAVE_COLUMNS) * k.lanes));
+      o.keep[i] = damp(o.keep[i], laneRuns(w, lane) ? 1 : 0, 11, dt);
+    }
+    water.drive(r.body, o);
+    // The body of water behind the crest.
+    const { height, r: crest, lean } = o;
+    o.r = crest - 1.7;
+    o.height = height * 0.66;
+    o.lean = 0.45;
+    water.drive(r.back, o);
+    o.r = crest;
+    o.height = height;
+    o.lean = lean;
+    r.foam += dt * (r.fall < 0 ? 55 : 0);
+    while (r.foam >= 1) {
+      r.foam--;
+      const lane = Math.floor(Math.random() * k.lanes);
+      if (!laneRuns(w, lane)) continue;
+      const a = laneYaw(w, lane) + (Math.random() - 0.5) * (k.half / k.lanes) * 2;
+      const x = w.x + Math.sin(a) * crest;
+      const z = w.z + Math.cos(a) * crest;
+      riptideRun(this.vfx.matter, x, this.ground(x, z), z, Math.sin(a), Math.cos(a), height);
+    }
+  }
+
+  // ---- Water Prison ---------------------------------------------------------------------
+
+  protected override castWaterPrison(target: THREE.Vector3): void {
+    this.recordWater('waterprison');
+    this.prisons.push({ t: 0, beat: 0, phase: 'gather', x: target.x, z: target.z, enemy: null, ball: null, drown: 0, end: null });
+    this.audio.cue('prison_gather', { at: target });
+    this.fireHint('waterprison', 'Water Prison. A strong blow breaks it, lightning hurts far more, and cold turns it to ice that falls and shatters.', 5200);
+  }
+
+  /** `hit` bus: is this a blow on someone held? */
+  private prisonStruck(target: Enemy, source: string, weight: HitWeight): void {
+    if (source === 'waterprison' || source.startsWith('reaction:')) return;
+    for (const p of this.prisons) {
+      if (p.enemy !== target || p.end) continue;
+      const element: ElementId | null = attackOf(source, this.pilgrim?.classId)?.element ?? null;
+      // Ice only waits for something hard enough.
+      p.end = p.phase === 'ice' ? (isHeavy(weight) ? 'ice' : null) : prisonAnswer(element, isHeavy(weight));
+    }
+  }
+
+  private updatePrisons(dt: number): void {
+    for (let i = this.prisons.length - 1; i >= 0; i--) if (this.runPrison(this.prisons[i], dt)) this.prisons.splice(i, 1);
+    for (let i = this.loose.length - 1; i >= 0; i--) {
+      const ball = this.loose[i];
+      ball.fade = Math.min(1, ball.fade + dt / 0.22);
+      ball.r += dt * 4.5;
+      if (ball.fade >= 1) this.loose.splice(i, 1);
+    }
+  }
+
+  private runPrison(p: Prison, dt: number): boolean {
+    const k = TIDE.prison;
+    const m = this.vfx.matter;
+    p.t += dt;
+    if (p.phase === 'gather') {
+      const y = this.ground(p.x, p.z);
+      while (p.beat < 4 && p.t >= (p.beat * k.tell) / 4) prisonGather(m, p.x, y, p.z, k.radius, p.beat++ / 3);
+      return p.t >= k.tell && !this.closePrison(p, y);
+    }
+    const enemy = p.enemy!;
+    const ball = p.ball;
+    if (!enemy.alive) {
+      this.openPrison(p, 'time', false);
+      return true;
+    }
+    const half = enemy.model.height * 0.5;
+    const size = Math.max(1.15, half + 0.38);
+    if (p.phase === 'hold') {
+      // Chilled before the water shut: it freezes at once.
+      if (enemy.frozen) p.end = 'ice';
+      if (p.end === 'ice') {
+        p.phase = 'ice';
+        p.end = null;
+        p.t = 0;
+        this.elements.chill(enemy);
+        prisonFreeze(m, enemy.pos.x, enemy.pos.y + half, enemy.pos.z, size);
+        this.audio.cue('prison_freeze', { at: enemy.pos });
+      } else if (p.end || p.t >= k.hold) {
+        this.openPrison(p, p.end ?? 'time', true);
+        return true;
+      } else {
+        p.drown += dt;
+        if (p.drown >= k.every) {
+          p.drown -= k.every;
+          this.waterHit(enemy, k.drown, 'light', 'waterprison');
+          if (!enemy.alive) return false;
+        }
+        enemy.knockVX = enemy.knockVZ = enemy.knockTimer = 0;
+        enemy.pos.x = damp(enemy.pos.x, p.x, 6, dt);
+        enemy.pos.z = damp(enemy.pos.z, p.z, 6, dt);
+        enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.3);
+        prisonDrip(m, enemy.pos.x, enemy.pos.y + half, enemy.pos.z, size * (Math.random() < 0.3 ? 1 : 0));
+      }
+    }
+    if (p.phase === 'hold' || p.t < k.hang) {
+      enemy.airVelocity = 0;
+      enemy.airHeight = damp(enemy.airHeight, k.lift + Math.sin(this.elapsed * 2.1) * 0.12, 7, dt);
+    } else if (p.end || enemy.airHeight <= 0.05 || p.t > 2) {
+      this.openPrison(p, 'ice', true);
+      return true;
+    }
+    if (ball) {
+      ball.x = enemy.pos.x;
+      ball.z = enemy.pos.z;
+      ball.y = this.ground(ball.x, ball.z) + enemy.airHeight + half;
+      ball.r = damp(ball.r, size, 11, dt);
+      ball.ice = damp(ball.ice, p.phase === 'ice' ? 1 : 0, 16, dt);
+    }
+    return false;
+  }
+
+  /** The water shuts on whoever is nearest its middle. False: nobody it can hold. */
+  private closePrison(p: Prison, y: number): boolean {
+    const k = TIDE.prison;
+    const at = _a.set(p.x, y, p.z);
+    let best: Enemy | null = null;
+    let least = Infinity;
+    for (const e of this.enemies.enemiesInRadius(at, k.radius)) {
+      const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
+      if (d >= least || e.airHeight > 3) continue;
+      least = d;
+      best = e;
+    }
+    const heavy = best !== null && (this.enemies.resistOf(best) < k.carry || best.isBoss);
+    if (best) this.waterHit(best, k.close, 'light', 'waterprison');
+    this.elements.mark('waterprison', at, k.radius);
+    const held = best !== null && !heavy && best.alive && !best.frozen && !this.prisons.some((o) => o.enemy === best);
+    if (!best || !held) {
+      this.vfx.matter.splash(p.x, y, p.z, 1.5);
+      this.audio.cue('prison_burst', { at, gain: 0.6 });
+      if (best && heavy) this.showEnemyStatus(best, 'TOO HEAVY');
+      return false;
+    }
+    p.phase = 'hold';
+    p.t = 0;
+    p.enemy = best;
+    p.ball = this.vfx.matter.water.ball(best.pos.x, best.pos.y + 0.6, best.pos.z);
+    if (this.lastWater?.id === 'waterprison') this.lastWater.held = 1;
+    this.enemies.onFrozen(best);
+    this.audio.cue('prison_close', { at });
+    return true;
+  }
+
+  private openPrison(p: Prison, end: PrisonEnd, strike: boolean): void {
+    const enemy = p.enemy!;
+    const { matter, kit } = this.vfx;
+    const half = enemy.model.height * 0.5;
+    const { x, z } = enemy.pos;
+    const y = enemy.pos.y + half;
+    const size = p.ball?.r ?? half + 0.4;
+    // Out of the list first: the blow below must not find it again.
+    p.enemy = null;
+    if (this.lastWater?.id === 'waterprison') this.lastWater.end = end;
+    if (end === 'ice') {
+      if (p.ball) p.ball.fade = 1;
+      prisonShatter(matter, kit, x, y, z, size);
+      this.audio.cue('prison_shatter', { at: enemy.pos });
+    } else {
+      if (p.ball) this.loose.push(p.ball);
+      if (end === 'storm') prisonShock(matter, kit, x, y, z, size);
+      prisonBurst(matter, kit, x, y, z, size, this.ground(x, z));
+      this.audio.cue(end === 'storm' ? 'prison_shock' : 'prison_burst', { at: enemy.pos });
+      this.elements.mark('waterprison', _a.set(x, 0, z), 2.2);
+    }
+    this.shake(end === 'time' ? 0.12 : 0.34, 0.3);
+    if (!strike || !enemy.alive) return;
+    this.waterHit(enemy, prisonDamage(end), end === 'time' ? 'medium' : 'heavy', 'waterprison');
+    if (enemy.alive && end !== 'time') this.showEnemyStatus(enemy, end === 'storm' ? 'ELECTROCUTED' : end === 'ice' ? 'SHATTERED' : 'BURST');
+  }
+
+  // ---- Rainfall ----------------------------------------------------------------------------
+
+  protected override castRainfall(target: THREE.Vector3): void {
+    this.recordWater('rainfall');
+    this.rains.push({ t: 0, x: target.x, z: target.z, tick: 0, puff: 0, drops: 0 });
+    const k = TIDE.rainfall;
+    rainCloud(this.vfx.matter, target.x, this.ground(target.x, target.z) + k.top + 0.6, target.z, k.radius, 16, k.seconds + k.tell + 0.6);
+    this.audio.cue('rainfall_fall', { at: _a.set(target.x, this.ground(target.x, target.z) + 3, target.z) });
+    this.fireHint('rainfall', 'Rainfall. Everyone under it is soaked, you too, and fires go out. Lightning runs through the whole pool; cold freezes it.', 5200);
+  }
+
+  private updateRains(dt: number): void {
+    const k = TIDE.rainfall;
+    const m = this.vfx.matter;
+    for (let i = this.rains.length - 1; i >= 0; i--) {
+      const r = this.rains[i];
+      r.t += dt;
+      const t = r.t - k.tell;
+      if (t < 0) continue;
+      if (t > k.seconds) {
+        this.rains.splice(i, 1);
+        continue;
+      }
+      // Heavier as it sets in, thin at the end.
+      r.drops += dt * 1150 * Math.min(1, t / 0.4, (k.seconds - t) / 0.7);
+      const n = Math.floor(r.drops);
+      r.drops -= n;
+      m.water.rain(r.x, r.z, k.radius, k.top, n);
+      r.puff -= dt;
+      if (r.puff <= 0) {
+        r.puff = 0.09;
+        rainMist(m, r.x, r.z, k.radius, this.ground);
+      }
+      r.tick -= dt;
+      if (r.tick > 0) continue;
+      r.tick += k.every;
+      // The first drops are still on their way down.
+      if (t < 0.45) continue;
+      const at = _a.set(r.x, this.ground(r.x, r.z), r.z);
+      this.elements.mark('rainfall', at, k.radius * 0.96);
+      for (const enemy of this.enemies.enemiesInRadius(at, k.radius)) {
+        this.elements.soak(enemy);
+        this.waterHit(enemy, k.damage, 'light', 'rainfall');
+      }
+      if (Math.hypot(this.playerPos.x - r.x, this.playerPos.z - r.z) < k.radius) this.elements.soakHero();
+    }
+  }
+
+  // ---- time -----------------------------------------------------------------------------------
+
+  protected override updateBladeArts(dt: number): void {
+    super.updateBladeArts(dt);
+    if (!this.pilgrim || this.mode !== 'playing') return;
+    this.updateRiptides(dt);
+    this.updatePrisons(dt);
+    this.updateRains(dt);
+  }
+
+  protected override resetBladeArts(): void {
+    super.resetBladeArts();
+    for (const r of this.riptides) {
+      this.vfx.matter.water.letGo(r.body);
+      this.vfx.matter.water.letGo(r.back);
+    }
+    for (const p of this.prisons) if (p.ball) p.ball.fade = 1;
+    for (const ball of this.loose) ball.fade = 1;
+    this.riptides.length = this.prisons.length = this.rains.length = this.loose.length = 0;
+  }
+
+  /** Harness surface (`__aurelith.waters`). */
+  debugWaters(): { state: () => { last: WaterRecord | null; waves: Array<{ d: number; running: number; carried: number }>; prisons: Array<{ phase: string; enemy: number | null; height: number }>; rains: number } } {
+    return {
+      state: () => ({
+        last: this.lastWater ? { ...this.lastWater } : null,
+        waves: this.riptides.map((r) => ({ d: r.wave.d, running: running(r.wave), carried: r.carried.size })),
+        prisons: this.prisons.map((p) => ({ phase: p.phase, enemy: p.enemy?.id ?? null, height: p.enemy?.airHeight ?? 0 })),
+        rains: this.rains.length,
+      }),
+    };
+  }
+}

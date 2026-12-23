@@ -12,8 +12,9 @@ import { vfxNoise } from '../kit/noise';
 const SEGMENTS = 56;
 const SIDES = 14;
 const STREAMS = 10;
-const DROPS = 1400;
-const WAVES = 4;
+const DROPS = 2400;
+const WAVES = 6;
+const BALLS = 3;
 const WAVE_COLS = 72;
 const WAVE_ROWS = 22;
 
@@ -56,6 +57,8 @@ interface Drop {
   t: number;
   life: number;
   floor: number;
+  /** Rain falls at its own speed and splashes where it lands. */
+  rain: boolean;
 }
 
 const SURFACE = /* glsl */ `
@@ -184,7 +187,7 @@ const DROP_VERT = /* glsl */ `
     vec3 along = speed > 0.3 ? v / speed : vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
     vec3 side = normalize(cross(along, eye));
     vP = position.xy;
-    vWorld = iDrop.xyz + side * position.x * iDrop.w + along * position.y * iDrop.w * (1.0 + min(speed * 0.16, 2.6));
+    vWorld = iDrop.xyz + side * position.x * iDrop.w + along * position.y * iDrop.w * (1.0 + min(speed * 0.16, 2.6) + max(0.0, speed - 13.0) * 1.5);
     vFoam = iSpeed.w;
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
     vViewZ = -mvPosition.z;
@@ -214,9 +217,10 @@ const DROP_FRAG = /* glsl */ `
 /** A breaking wave: a curling profile swept over an arc, running outward. */
 const WAVE_VERT = /* glsl */ `
   attribute vec2 cell;    // across the arc (0..1), along the profile (0..1, back foot → curl tip)
-  attribute float ground; // height of the ground under this column
+  attribute vec2 ground;  // height of the ground under this column, and how much of the wave stands there (0..1)
   uniform vec4 uArc;      // centre x, z, yaw, span
   uniform vec4 uRun;      // radius, height, crest lean, seed
+  uniform float uRoll;    // 0 torn and short, 1 a long unbroken roller
   uniform float uTime;
   uniform sampler2D uNoise;
   varying vec3 vWorld;
@@ -224,6 +228,7 @@ const WAVE_VERT = /* glsl */ `
   varying vec2 vUv;
   varying float vBody;
   varying float vViewZ;
+  varying float vKeep;
   #include <fog_pars_vertex>
   vec2 profile(float s, float lean) {
     // Long back, steep shoulder, then the lip throwing forward and down.
@@ -238,13 +243,13 @@ const WAVE_VERT = /* glsl */ `
   }
   vec3 place(vec2 c) {
     float a = uArc.z - uArc.w * 0.5 + uArc.w * c.x;
-    float ends = pow(sin(3.14159 * clamp(c.x, 0.0, 1.0)), 0.55);
-    float n = texture2D(uNoise, vec2(c.x * 1.7 + uRun.w, uTime * 0.35)).r;
-    float n2 = texture2D(uNoise, vec2(c.x * 4.5 - uRun.w, c.y * 0.8 - uTime * 0.8)).b;
-    float h = uRun.y * ends * (0.68 + n * 0.7);
+    float ends = pow(sin(3.14159 * clamp(c.x, 0.0, 1.0)), mix(0.55, 0.26, uRoll));
+    float n = texture2D(uNoise, vec2(c.x * mix(1.7, 0.42, uRoll) + uRun.w, uTime * 0.35)).r;
+    float n2 = texture2D(uNoise, vec2(c.x * mix(4.5, 1.6, uRoll) - uRun.w, c.y * 0.8 - uTime * 0.8)).b;
+    float h = uRun.y * ends * mix(0.68 + n * 0.7, 0.9 + n * 0.3, uRoll) * (0.12 + 0.88 * ground.y);
     vec2 p = profile(c.y, uRun.z) * vec2(h * 0.95, h);
-    p += vec2(n2 - 0.5, n - 0.5) * 0.3 * h * smoothstep(0.1, 0.7, c.y);
-    float r = uRun.x + p.x - (1.0 - ends) * uRun.y * 0.9 + (n - 0.5) * uRun.y * 0.8;
+    p += vec2(n2 - 0.5, n - 0.5) * mix(0.3, 0.2, uRoll) * h * smoothstep(0.1, 0.7, c.y);
+    float r = uRun.x + p.x - (1.0 - ends) * uRun.y * 0.9 + (n - 0.5) * uRun.y * mix(0.8, 0.5, uRoll);
     return vec3(uArc.x + sin(a) * r, p.y, uArc.y + cos(a) * r);
   }
   void main() {
@@ -252,8 +257,9 @@ const WAVE_VERT = /* glsl */ `
     vec3 du = place(cell + vec2(0.012, 0.0)) - p;
     vec3 dv = place(cell + vec2(0.0, 0.02)) - p;
     vN = normalize(cross(dv, du));
-    vWorld = p + vec3(0.0, ground - 0.08, 0.0);
+    vWorld = p + vec3(0.0, ground.x - 0.08, 0.0);
     vUv = cell;
+    vKeep = ground.y;
     vBody = cell.y;
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
     vViewZ = -mvPosition.z;
@@ -265,11 +271,13 @@ const WAVE_VERT = /* glsl */ `
 const WAVE_FRAG = /* glsl */ `
   uniform float uFade;
   uniform vec4 uRun;
+  uniform float uRoll;
   varying vec3 vWorld;
   varying vec3 vN;
   varying vec2 vUv;
   varying float vBody;
   varying float vViewZ;
+  varying float vKeep;
   ${SURFACE}
   #include <fog_pars_fragment>
   void main() {
@@ -279,13 +287,13 @@ const WAVE_FRAG = /* glsl */ `
     vec3 n = normalize(vN);
     if (dot(n, eye) < 0.0) n = -n;
     // Streaks are drawn up the face and thrown off the lip.
-    vec2 flow = vec2(vUv.x * 9.0 + uRun.w, vUv.y * 1.3 - uTime * 1.5);
+    vec2 flow = vec2(vUv.x * mix(9.0, 3.4, uRoll) + uRun.w, vUv.y * 1.3 - uTime * 1.5);
     float a = texture2D(uNoise, flow * vec2(1.0, 0.45)).r;
     float b = texture2D(uNoise, flow * vec2(2.2, 0.8) + 0.4).b;
-    float c = texture2D(uNoise, vec2(vUv.x * 5.0, vUv.y * 1.1 - uTime * 0.7)).g;
+    float c = texture2D(uNoise, vec2(vUv.x * mix(5.0, 2.0, uRoll), vUv.y * 1.1 - uTime * 0.7)).g;
     n = normalize(n + vec3(a - 0.5, (b - 0.5) * 0.7, c - 0.5) * 0.75);
     float side = min(vUv.x, 1.0 - vUv.x) * 9.0;
-    float solid = min(min(side, 1.0), min(vUv.y * 7.0, (1.0 - vUv.y) * 5.0)) - uFade * 1.3 + (a * 0.6 + b * 0.55 - 0.52) * 1.05;
+    float solid = min(min(side, 1.0), min(vUv.y * 7.0, (1.0 - vUv.y) * 5.0)) - uFade * 1.3 - (1.0 - vKeep) * 2.0 + (a * 0.6 + b * 0.55 - 0.52) * 1.05;
     if (solid < 0.02) discard;
     float lip = smoothstep(0.52, 0.72, vUv.y);
     float foam = smoothstep(0.5, 0.62, a * 0.55 + b * 0.5) * (0.2 + lip * 0.8) * (0.55 + 0.45 * step(0.5, c)) + smoothstep(0.32, 0.03, solid) * 0.9 + smoothstep(0.88, 1.0, vUv.y) * 0.7;
@@ -313,7 +321,118 @@ interface Wave {
   x: number;
   z: number;
   spat: number;
+  driven: boolean;
 }
+
+/** Columns of a wave: what `DrivenWave.keep` is counted in. */
+export const WAVE_COLUMNS = WAVE_COLS + 1;
+
+/** #101 Riptide: a wave whose owner moves it. Set the fields each frame, then `Water.drive`. */
+export interface DrivenWave {
+  x: number;
+  z: number;
+  yaw: number;
+  span: number;
+  /** Distance of the crest from (x, z). */
+  r: number;
+  height: number;
+  /** 0.3 upright … 1.15 breaking. */
+  lean: number;
+  /** 0 whole … 1 gone. */
+  fade: number;
+  /** How much of it stands, per column: a wall takes a piece out of it. */
+  keep: Float32Array;
+}
+
+/** #101 Water Prison: a ball of water its owner moves. */
+export interface WaterBall {
+  readonly mesh: THREE.Mesh;
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  /** 0 water … 1 ice. */
+  ice: number;
+  /** 0 whole … 1 gone. */
+  fade: number;
+}
+
+const BALL_VERT = /* glsl */ `
+  uniform vec4 uAt; // centre, radius
+  uniform vec3 uBall; // ice, fade, seed
+  uniform float uTime;
+  uniform sampler2D uNoise;
+  varying vec3 vWorld;
+  varying vec3 vD;
+  varying float vViewZ;
+  #include <fog_pars_vertex>
+  float facets(vec3 d) {
+    float m = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float k = float(i) + 0.5;
+      float y = 1.0 - k / 8.0;
+      float a = k * 2.39996 + uBall.z;
+      float w = sqrt(1.0 - y * y);
+      m = max(m, dot(d, vec3(cos(a) * w, y, sin(a) * w)) * (1.0 + 0.09 * sin(k * 5.3 + uBall.z)));
+    }
+    return 0.93 / max(m, 0.5);
+  }
+  void main() {
+    vec3 d = normalize(position);
+    float t = uTime + uBall.z;
+    float a = texture2D(uNoise, d.xy * 0.34 + vec2(t * 0.11, -t * 0.17)).r;
+    float b = texture2D(uNoise, d.zy * 0.62 + vec2(-t * 0.23, t * 0.13)).b;
+    float r = mix(1.0 + (a - 0.5) * 0.3 + (b - 0.5) * 0.12, facets(d), uBall.x);
+    vWorld = uAt.xyz + d * r * uAt.w;
+    vD = d;
+    vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
+    vViewZ = -mvPosition.z;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`;
+
+const BALL_FRAG = /* glsl */ `
+  uniform vec3 uBall;
+  varying vec3 vWorld;
+  varying vec3 vD;
+  varying float vViewZ;
+  ${SURFACE}
+  #include <fog_pars_fragment>
+  void main() {
+    float gap = sceneGap(vViewZ);
+    if (gap < 0.0) discard;
+    vec3 eye = normalize(cameraPosition - vWorld);
+    vec3 facet = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    if (dot(facet, eye) < 0.0) facet = -facet;
+    float ice = uBall.x;
+    // Currents wind round it.
+    float s = uTime * 0.9 * (1.0 - ice);
+    vec3 d = vec3(vD.x * cos(s) - vD.z * sin(s), vD.y, vD.x * sin(s) + vD.z * cos(s));
+    vec3 w = pow(abs(d), vec3(4.0));
+    w /= w.x + w.y + w.z;
+    vec2 lift = vec2(uBall.z, -uTime * 0.12);
+    float a = texture2D(uNoise, d.zy * vec2(0.42, 0.6) + lift).r * w.x + texture2D(uNoise, d.xz * 0.5 + lift).r * w.y + texture2D(uNoise, d.xy * vec2(0.42, 0.6) - lift).r * w.z;
+    float b = texture2D(uNoise, vD.xy * 1.3 + vec2(-uTime * 0.3, uTime * 0.42)).b;
+    float c = texture2D(uNoise, vD.zy * 0.9 + uTime * 0.12).g;
+    vec3 n = normalize(mix(facet, vD, 0.35 * (1.0 - ice)));
+    n = normalize(n + vec3(a - 0.5, b - 0.5, c - 0.5) * mix(0.7, 0.16, ice));
+    float solid = 1.0 - uBall.y * 1.5 + (a * 0.6 + b * 0.5 - 0.55) * step(0.001, uBall.y) * 1.6;
+    if (solid < 0.02) discard;
+    float facing = clamp(dot(n, eye), 0.0, 1.0);
+    // Clear in the middle, so whoever is inside is seen; deep at the rim.
+    float thick = mix(0.07 + pow(1.0 - facing, 1.6) * 0.95, 0.34 + (1.0 - facing) * 0.6 + (c - 0.5) * 0.3, ice);
+    float streak = smoothstep(0.62, 0.78, a * 0.62 + b * 0.5);
+    float foam = streak * (0.12 + 0.7 * pow(1.0 - facing, 1.5)) + smoothstep(0.3, 0.02, solid) + smoothstep(0.35, 0.0, gap) * 0.7;
+    float crack = smoothstep(0.05, 0.0, abs(c - 0.5)) * 0.7 + smoothstep(0.62, 0.86, b) * 0.35;
+    vec3 color = waterColor(n, eye, vViewZ, thick, mix(foam, crack, ice));
+    float lambert = clamp(dot(n, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
+    color = mix(color, vec3(0.62, 0.84, 1.0) * (0.35 + lambert * 0.85), ice * (0.24 + 0.26 * (1.0 - facing)));
+    gl_FragColor = vec4(color, 1.0);
+    #include <fog_fragment>
+  }
+`;
 
 const _t = new THREE.Vector3();
 const _a = new THREE.Vector3();
@@ -328,6 +447,7 @@ export class Water {
   groundAt: (x: number, z: number) => number = () => 0;
   private readonly streams: Stream[] = [];
   private readonly waves: Wave[] = [];
+  private readonly balls: WaterBall[] = [];
   private readonly drops: Drop[] = [];
   private readonly dropGeometry = new THREE.InstancedBufferGeometry();
   private readonly dropMesh: THREE.Mesh;
@@ -372,7 +492,7 @@ export class Water {
       const geometry = waveGeometry();
       const material = new THREE.ShaderMaterial({
         name: 'matter-wave',
-        uniforms: { ...shared(), uArc: { value: new THREE.Vector4() }, uRun: { value: new THREE.Vector4() }, uFade: { value: 0 } },
+        uniforms: { ...shared(), uArc: { value: new THREE.Vector4() }, uRun: { value: new THREE.Vector4() }, uRoll: { value: 0 }, uFade: { value: 0 } },
         vertexShader: WAVE_VERT,
         fragmentShader: WAVE_FRAG,
         fog: true,
@@ -384,7 +504,20 @@ export class Water {
       mesh.visible = false;
       mesh.renderOrder = 2;
       this.group.add(mesh);
-      this.waves.push({ mesh, geometry, material, active: false, t: 0, delay: 0, duration: 1, r0: 0, r1: 1, height: 1, yaw: 0, span: 1, x: 0, z: 0, spat: 0 });
+      this.waves.push({ mesh, geometry, material, active: false, t: 0, delay: 0, duration: 1, r0: 0, r1: 1, height: 1, yaw: 0, span: 1, x: 0, z: 0, spat: 0, driven: false });
+    }
+    const round = new THREE.IcosahedronGeometry(1, 14);
+    for (let i = 0; i < BALLS; i++) {
+      const mesh = new THREE.Mesh(
+        round,
+        new THREE.ShaderMaterial({ name: 'matter-ball', uniforms: { ...shared(), uAt: { value: new THREE.Vector4() }, uBall: { value: new THREE.Vector3(0, 0, i * 2.7) } }, vertexShader: BALL_VERT, fragmentShader: BALL_FRAG, fog: true }),
+      );
+      mesh.name = 'matter-ball';
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      mesh.renderOrder = 2;
+      this.group.add(mesh);
+      this.balls.push({ mesh, active: false, x: 0, y: 0, z: 0, r: 1, ice: 0, fade: 0 });
     }
     this.dropGeometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
     this.dropGeometry.setIndex([0, 1, 2, 1, 3, 2]);
@@ -401,7 +534,7 @@ export class Water {
     this.dropMesh.frustumCulled = false;
     this.dropMesh.renderOrder = 3;
     this.group.add(this.dropMesh);
-    for (let i = 0; i < DROPS; i++) this.drops.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0.05, t: 0, life: 1, floor: 0 });
+    for (let i = 0; i < DROPS; i++) this.drops.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0.05, t: 0, life: 1, floor: 0, rain: false });
   }
 
   /** A body of water that runs along `points[0..count)`. */
@@ -460,20 +593,106 @@ export class Water {
   /** A wave that rises at `from` metres, runs out to `to` and breaks. */
   wave(x: number, z: number, yaw: number, span: number, from: number, to: number, height: number, duration: number, delay = 0): void {
     this.spawned++;
-    let w = this.waves.find((v) => !v.active);
-    if (!w) w = this.waves.reduce((old, v) => (v.t / v.duration > old.t / old.duration ? v : old));
-    Object.assign(w, { active: true, t: 0, delay, duration, r0: from, r1: to, height, yaw, span, x, z, spat: 0 });
+    const w = this.takeWave();
+    Object.assign(w, { active: true, driven: false, t: 0, delay, duration, r0: from, r1: to, height, yaw, span, x, z, spat: 0 });
     const ground = w.geometry.getAttribute('ground') as THREE.BufferAttribute;
     const middle = from + (to - from) * 0.55;
     for (let i = 0; i <= WAVE_COLS; i++) {
       const a = yaw - span / 2 + (span * i) / WAVE_COLS;
       const h = this.groundAt(x + Math.sin(a) * middle, z + Math.cos(a) * middle);
-      for (let j = 0; j <= WAVE_ROWS; j++) ground.setX(i * (WAVE_ROWS + 1) + j, h);
+      for (let j = 0; j <= WAVE_ROWS; j++) ground.setXY(i * (WAVE_ROWS + 1) + j, h, 1);
     }
     ground.needsUpdate = true;
     w.material.uniforms.uArc.value.set(x, z, yaw, span);
+    w.material.uniforms.uRoll.value = 0;
     w.material.uniforms.uRun.value.set(from, 0.01, 0.3, Math.random() * 9);
     w.mesh.visible = false;
+  }
+
+  /** A free wave, or the one furthest gone; never one that is being driven. */
+  private takeWave(): Wave {
+    let best = this.waves[0];
+    for (const w of this.waves) {
+      if (!w.active) return w;
+      if (best.driven || (!w.driven && w.t / w.duration > best.t / best.duration)) best = w;
+    }
+    return best;
+  }
+
+  /** #101: a wave its owner moves: give it to `drive` every frame, and to `letGo` at the end. */
+  hold(height: number): number {
+    this.spawned++;
+    const w = this.takeWave();
+    Object.assign(w, { active: true, driven: true, t: 0, delay: 0, duration: Infinity, height, spat: 0 });
+    w.material.uniforms.uRun.value.w = Math.random() * 9;
+    w.material.uniforms.uRoll.value = 1;
+    return this.waves.indexOf(w);
+  }
+
+  drive(index: number, o: DrivenWave): void {
+    const w = this.waves[index];
+    if (!w?.driven) return;
+    Object.assign(w, { x: o.x, z: o.z, yaw: o.yaw, span: o.span, r0: o.r, height: o.height });
+    const ground = w.geometry.getAttribute('ground') as THREE.BufferAttribute;
+    for (let i = 0; i <= WAVE_COLS; i++) {
+      const a = o.yaw - o.span / 2 + (o.span * i) / WAVE_COLS;
+      const h = this.groundAt(o.x + Math.sin(a) * o.r, o.z + Math.cos(a) * o.r);
+      for (let j = 0; j <= WAVE_ROWS; j++) ground.setXY(i * (WAVE_ROWS + 1) + j, h, o.keep[i]);
+    }
+    ground.needsUpdate = true;
+    const u = w.material.uniforms;
+    u.uArc.value.set(o.x, o.z, o.yaw, o.span);
+    u.uRun.value.x = o.r;
+    u.uRun.value.y = Math.max(0.01, o.height);
+    u.uRun.value.z = o.lean;
+    u.uFade.value = o.fade;
+    w.mesh.visible = o.fade < 1;
+  }
+
+  letGo(index: number): void {
+    const w = this.waves[index];
+    if (!w?.driven) return;
+    w.active = w.driven = false;
+    w.mesh.visible = false;
+  }
+
+  /** #101: a ball of water its owner moves (set its fields) until `fade` reaches 1. Null: all in use. */
+  ball(x: number, y: number, z: number): WaterBall | null {
+    const b = this.balls.find((v) => !v.active);
+    if (!b) return null;
+    this.spawned++;
+    return Object.assign(b, { active: true, x, y, z, r: 0.05, ice: 0, fade: 0 });
+  }
+
+  /** #101: `n` drops of rain falling through a disc, from `top` metres over it. */
+  rain(x: number, z: number, radius: number, top: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const d = this.takeDrop();
+      const a = Math.random() * Math.PI * 2;
+      const r = radius * Math.sqrt(Math.random());
+      d.rain = true;
+      d.x = x + Math.cos(a) * r;
+      d.z = z + Math.sin(a) * r;
+      d.floor = this.groundAt(d.x, d.z) + 0.03;
+      d.y = d.floor + top * (0.8 + Math.random() * 0.3);
+      d.vx = 0.7;
+      d.vy = -15 - Math.random() * 3;
+      d.vz = 0.4;
+      d.size = 0.016 + Math.random() * 0.012;
+      d.life = 2;
+    }
+  }
+
+  private takeDrop(): Drop {
+    for (let k = 0; k < DROPS; k++) {
+      this.cursor = (this.cursor + 1) % DROPS;
+      if (!this.drops[this.cursor].active) break;
+    }
+    const d = this.drops[this.cursor];
+    d.active = true;
+    d.rain = false;
+    d.t = 0;
+    return d;
   }
 
   /** Ballistic droplets thrown from a point, mostly along (dx, dy, dz). */
@@ -481,15 +700,9 @@ export class Water {
     const spread = o.spread ?? 1;
     const dir = _n.set(o.dx ?? 0, o.dy ?? 1, o.dz ?? 0);
     for (let i = 0; i < n; i++) {
-      for (let k = 0; k < DROPS; k++) {
-        this.cursor = (this.cursor + 1) % DROPS;
-        if (!this.drops[this.cursor].active) break;
-      }
-      const d = this.drops[this.cursor];
+      const d = this.takeDrop();
       const s = o.speed * (0.3 + Math.random() * 0.9);
       const r = o.radius ?? 0.2;
-      d.active = true;
-      d.t = 0;
       d.life = 0.9 + Math.random() * 0.8;
       d.x = x + (Math.random() - 0.5) * 2 * r;
       d.y = y + (Math.random() - 0.5) * r;
@@ -534,6 +747,7 @@ export class Water {
     for (const w of this.waves) {
       if (!w.active) continue;
       live++;
+      if (w.driven) continue;
       if (w.delay > 0) {
         w.delay -= dt;
         if (w.delay > 0) continue;
@@ -567,14 +781,39 @@ export class Water {
         this.spray(px, this.groundAt(px, pz) + h * (0.75 + Math.random() * 0.4), pz, 1, { speed: 3.2 + w.height * 1.5, spread: 0.6, size: 0.05, dx: Math.sin(a) * 0.9, dy: 0.45, dz: Math.cos(a) * 0.9, radius: 0.12 });
       }
     }
+    for (const b of this.balls) {
+      if (!b.active) continue;
+      if (b.fade >= 1) {
+        b.active = false;
+        b.mesh.visible = false;
+        continue;
+      }
+      live++;
+      b.mesh.visible = true;
+      const u = (b.mesh.material as THREE.ShaderMaterial).uniforms;
+      u.uAt.value.set(b.x, b.y, b.z, b.r);
+      u.uBall.value.x = b.ice;
+      u.uBall.value.y = b.fade;
+    }
     let n = 0;
     for (const d of this.drops) {
       if (!d.active) continue;
       d.t += dt;
-      d.vy -= 13 * dt;
+      if (!d.rain) d.vy -= 13 * dt;
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       d.z += d.vz * dt;
+      if (d.rain && d.y < d.floor) {
+        // It lands: a drop thrown back up.
+        d.rain = false;
+        d.y = d.floor;
+        d.vx = (Math.random() - 0.5) * 2;
+        d.vy = 1.4 + Math.random() * 1.6;
+        d.vz = (Math.random() - 0.5) * 2;
+        d.t = 0;
+        d.life = 0.34;
+        d.size *= 0.9;
+      }
       if (d.t > d.life || (d.vy < 0 && d.y < d.floor)) {
         d.active = false;
         continue;
@@ -600,14 +839,20 @@ export class Water {
       s.active = false;
       s.mesh.visible = false;
     }
+    for (const b of this.balls) {
+      b.active = false;
+      b.mesh.visible = false;
+    }
     for (const w of this.waves) {
-      w.active = false;
+      w.active = w.driven = false;
       w.mesh.visible = false;
     }
     for (const d of this.drops) d.active = false;
   }
 
   dispose(): void {
+    this.balls[0].mesh.geometry.dispose();
+    for (const b of this.balls) (b.mesh.material as THREE.Material).dispose();
     for (const w of this.waves) {
       w.geometry.dispose();
       w.material.dispose();
@@ -663,7 +908,7 @@ function waveGeometry(): THREE.BufferGeometry {
   }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
   g.setAttribute('cell', new THREE.BufferAttribute(cell, 2));
-  g.setAttribute('ground', new THREE.BufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('ground', new THREE.BufferAttribute(new Float32Array(count * 2).fill(1), 2).setUsage(THREE.DynamicDrawUsage));
   g.setIndex(index);
   return g;
 }

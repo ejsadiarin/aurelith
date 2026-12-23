@@ -368,6 +368,45 @@ export const SKILL_NODES: SkillNode[] = [
     glyph: 'i-boulder',
     branch: 'tide',
   },
+  {
+    id: 'riptide',
+    name: 'Riptide',
+    epithet: 'The sea remembers the road',
+    description: 'Unlocks Riptide: a wave that carries enemies off, puts out fire and leaves the ground wet.',
+    flavor: 'There has been no sea here for an age. It came anyway.',
+    cost: 1,
+    requires: 'breath',
+    x: 968,
+    y: 510,
+    glyph: 'i-riptide',
+    branch: 'tide',
+  },
+  {
+    id: 'waterprison',
+    name: 'Water Prison',
+    epithet: 'A room with no floor',
+    description: 'Unlocks Water Prison: a ball of water that holds one enemy off the ground.',
+    flavor: 'Quiet in there. That is the worst of it.',
+    cost: 1,
+    requires: 'riptide',
+    x: 966,
+    y: 598,
+    glyph: 'i-waterprison',
+    branch: 'tide',
+  },
+  {
+    id: 'rainfall',
+    name: 'Rainfall',
+    epithet: 'What the fields were promised',
+    description: 'Unlocks Rainfall: six seconds of rain that soaks everyone and floods the ground.',
+    flavor: 'The Halo Fields had forgotten the smell of it.',
+    cost: 1,
+    requires: 'breath',
+    x: 880,
+    y: 612,
+    glyph: 'i-rainfall',
+    branch: 'tide',
+  },
 ];
 
 export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
@@ -398,6 +437,9 @@ export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
   ['well', 'bastion'],
   ['bastion', 'upheaval'],
   ['bastion', 'boulder'],
+  ['breath', 'riptide'],
+  ['riptide', 'waterprison'],
+  ['breath', 'rainfall'],
 ];
 
 export const ROOT_POS = { x: 500, y: 516 };

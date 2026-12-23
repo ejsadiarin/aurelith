@@ -557,6 +557,65 @@ export const CUES: Record<string, AudioCue> = {
     priority: 5,
     weight: 'heavy',
   },
+  // #101 the Tide set: weight of water, then its hiss.
+  riptide: {
+    release: { samples: [{ family: 'slime', gain: 0.5, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 160, f1: 700, dur: 0.6, peak: 0.1, q: 0.5 }] },
+    impact: { samples: [{ family: 'soft_heavy', gain: 0.7, rate: 0.8 }], synth: [{ k: 'splash', f0: 620, dur: 0.5, peak: 0.12 }] },
+    priority: 4,
+    weight: 'heavy',
+  },
+  riptide_run: {
+    release: { samples: [{ family: 'sub_boom', gain: 0.5, rate: 0.9 }], synth: [{ k: 'whoosh', f0: 260, f1: 1500, dur: 1.7, peak: 0.16, q: 0.35 }, { k: 'whoosh', f0: 2400, f1: 3600, dur: 1.8, peak: 0.07, q: 0.4, at: 0.15 }, { k: 'sub', f0: 48, f1: 70, dur: 1.5, peak: 0.14 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  riptide_break: {
+    release: { synth: [{ k: 'splash', f0: 620, dur: 1.1, peak: 0.2 }, { k: 'whoosh', f0: 2600, f1: 500, dur: 1.4, peak: 0.1, q: 0.4 }, { k: 'sub', f0: 70, f1: 34, dur: 0.5, peak: 0.14 }] },
+    priority: 4,
+  },
+  riptide_crash: {
+    release: { samples: [{ family: 'soft_heavy', gain: 0.5, rate: 0.8 }], synth: [{ k: 'splash', f0: 620, dur: 0.7, peak: 0.16 }] },
+    priority: 3,
+  },
+  waterprison: {
+    release: { samples: [{ family: 'cloth', gain: 0.35, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 300, f1: 1100, dur: 0.4, peak: 0.06, q: 0.7 }] },
+    impact: { samples: [{ family: 'slime', gain: 0.35, rate: 0.9 }] },
+    priority: 3,
+  },
+  prison_gather: {
+    release: { samples: [{ family: 'slime', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 240, f1: 1300, dur: 0.55, peak: 0.1, q: 0.8 }] },
+    priority: 3,
+  },
+  prison_close: {
+    release: { samples: [{ family: 'slime', gain: 0.8, rate: 0.55 }, { family: 'soft_heavy', gain: 0.6, rate: 0.7 }], synth: [{ k: 'sub', f0: 120, f1: 52, dur: 0.4, peak: 0.16 }, { k: 'splash', f0: 620, dur: 0.35, peak: 0.08 }] },
+    priority: 4,
+  },
+  prison_burst: {
+    release: { samples: [{ family: 'soft_heavy', gain: 0.7, rate: 1 }], synth: [{ k: 'splash', f0: 620, dur: 0.9, peak: 0.2 }, { k: 'sub', f0: 90, f1: 38, dur: 0.35, peak: 0.12 }] },
+    priority: 4,
+  },
+  prison_shock: {
+    release: { samples: [{ family: 'laser_large', gain: 0.5, rate: 1.3 }, { family: 'boom', gain: 0.6, rate: 1.2, at: 0.05 }], synth: [{ k: 'crunch', f0: 6400, f1: 700, dur: 0.5, peak: 0.12 }, { k: 'splash', f0: 620, dur: 0.9, peak: 0.16, at: 0.08 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  prison_freeze: {
+    release: { samples: [{ family: 'glass', gain: 0.4, rate: 1.6 }, { family: 'creak', gain: 0.6, rate: 1.4 }, { family: 'stone', gain: 0.4, rate: 1.6, at: 0.14 }] },
+    priority: 4,
+  },
+  prison_shatter: {
+    release: { samples: [{ family: 'glass', gain: 0.9, rate: 0.8 }, { family: 'glass', gain: 0.6, rate: 1.2, at: 0.05 }, { family: 'stone', gain: 0.7, rate: 1.2 }], synth: [{ k: 'crunch', f0: 5200, f1: 900, dur: 0.5, peak: 0.12 }, { k: 'sub', f0: 96, f1: 40, dur: 0.4, peak: 0.18 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  rainfall: {
+    release: { samples: [{ family: 'field', gain: 0.35, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 500, f1: 200, dur: 0.9, peak: 0.06, q: 0.5 }] },
+    priority: 3,
+  },
+  rainfall_fall: {
+    release: { samples: [{ family: 'boom', gain: 0.25, rate: 0.5 }], synth: [{ k: 'whoosh', f0: 3400, f1: 4600, dur: 6.4, peak: 0.055, q: 0.3, at: 0.6 }, { k: 'crunch', f0: 7600, f1: 6200, dur: 6.2, peak: 0.02, at: 0.7 }] },
+    priority: 3,
+  },
   rally: {
     release: { samples: [{ family: 'blade', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 300, f1: 1200, dur: 0.36, peak: 0.05, q: 0.9 }] },
     priority: 3,

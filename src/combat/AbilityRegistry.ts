@@ -22,7 +22,10 @@ export type ActiveAbilityId =
   | 'breath'
   | 'bastion'
   | 'upheaval'
-  | 'boulder';
+  | 'boulder'
+  | 'riptide'
+  | 'waterprison'
+  | 'rainfall';
 
 /** The cast implementations an ability may call. */
 export interface AbilityRuntime {
@@ -39,6 +42,9 @@ export interface AbilityRuntime {
   /** #101. */
   castUpheaval(target: THREE.Vector3): void;
   castBoulder(target: THREE.Vector3): void;
+  castRiptide(target: THREE.Vector3): void;
+  castWaterPrison(target: THREE.Vector3): void;
+  castRainfall(target: THREE.Vector3): void;
 }
 
 export interface AbilityDefinition {
@@ -101,6 +107,18 @@ const DEFINITIONS: Record<
   boulder: {
     weight: 'heavy',
     cast: (runtime, target) => runtime.castBoulder(target),
+  },
+  riptide: {
+    weight: 'heavy',
+    cast: (runtime, target) => runtime.castRiptide(target),
+  },
+  waterprison: {
+    weight: 'medium',
+    cast: (runtime, target) => runtime.castWaterPrison(target),
+  },
+  rainfall: {
+    weight: 'medium',
+    cast: (runtime, target) => runtime.castRainfall(target),
   },
 };
 
