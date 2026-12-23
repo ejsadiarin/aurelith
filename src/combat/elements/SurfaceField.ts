@@ -77,6 +77,10 @@ export interface PaintResult {
   freeze: number;
   melt: number;
   spread: number;
+  /** Wind took the steam. */
+  disperse: number;
+  /** Stone buried it. */
+  smother: number;
   erase: number;
   /** The reaction with the most cells (≥ 3), or null. */
   reaction: ReactionId | null;
@@ -138,7 +142,7 @@ export class SurfaceField implements SurfaceSampler {
   private acc = 0;
   private readonly dirty = new Int32Array(MAX_DIRTY * 2);
   private dirtyCount = 0;
-  private readonly result: PaintResult = { painted: 0, steam: 0, freeze: 0, melt: 0, spread: 0, erase: 0, reaction: null, x: 0, z: 0, radius: 0 };
+  private readonly result: PaintResult = { painted: 0, steam: 0, freeze: 0, melt: 0, spread: 0, disperse: 0, smother: 0, erase: 0, reaction: null, x: 0, z: 0, radius: 0 };
   private readonly at: SurfaceContact = { kind: null, amount: 0, burn: 0, owner: 0, team: 'dawn', natural: false };
   private readonly spreadList = new Int32Array(1024);
   /** Bumped on every visible change (views that rebuild whole buffers). */
@@ -162,7 +166,7 @@ export class SurfaceField implements SurfaceSampler {
   /** Paint one element on a disc. `strength` 0–1. The result object is reused. */
   paint(element: ElementId, x: number, z: number, radius: number, strength: number, by: PaintSource): PaintResult {
     const r = this.result;
-    r.painted = r.steam = r.freeze = r.melt = r.spread = r.erase = 0;
+    r.painted = r.steam = r.freeze = r.melt = r.spread = r.disperse = r.smother = r.erase = 0;
     r.reaction = null;
     r.x = x;
     r.z = z;
@@ -176,6 +180,8 @@ export class SurfaceField implements SurfaceSampler {
     if (r.freeze > best) (r.reaction = 'freeze'), (best = r.freeze);
     if (r.melt > best) (r.reaction = 'melt'), (best = r.melt);
     if (r.spread > best) (r.reaction = 'spread'), (best = r.spread);
+    if (r.disperse > best) (r.reaction = 'disperse'), (best = r.disperse);
+    if (r.smother > best) (r.reaction = 'smother'), (best = r.smother);
     if (r.erase > best) (r.reaction = 'erase'), (best = r.erase);
     if (r.reaction) r.radius = Math.max(1, Math.sqrt(best / Math.PI) * this.cell);
     return r;
@@ -189,6 +195,8 @@ export class SurfaceField implements SurfaceSampler {
     let freeze = 0;
     let melt = 0;
     let spread = 0;
+    let disperse = 0;
+    let smother = 0;
     let erase = 0;
     let painted = 0;
     let reaction: ReactionId | null = null;
@@ -206,8 +214,10 @@ export class SurfaceField implements SurfaceSampler {
       freeze += r.freeze;
       melt += r.melt;
       spread += r.spread;
+      disperse += r.disperse;
+      smother += r.smother;
       erase += r.erase;
-      const cells = r.steam + r.freeze + r.melt + r.spread + r.erase;
+      const cells = r.steam + r.freeze + r.melt + r.spread + r.disperse + r.smother + r.erase;
       if (r.reaction && cells > most) {
         most = cells;
         reaction = r.reaction;
@@ -230,6 +240,8 @@ export class SurfaceField implements SurfaceSampler {
     r.freeze = freeze;
     r.melt = melt;
     r.spread = spread;
+    r.disperse = disperse;
+    r.smother = smother;
     r.erase = erase;
     r.reaction = reaction;
     r.x = rx;
@@ -360,7 +372,7 @@ export class SurfaceField implements SurfaceSampler {
         sz += iz + 0.5;
       }
     });
-    r.erase += cleared;
+    r.disperse += cleared;
     if (n === 0) return;
     const cells = n / 2;
     const cx = (sx / cells) * this.cell;
@@ -399,10 +411,11 @@ export class SurfaceField implements SurfaceSampler {
   /** Void leaves bare ground; raised stone smothers what it stands on. */
   private wipe(x: number, z: number, radius: number, steam: boolean): void {
     const r = this.result;
+    let gone = 0;
     this.eachCell(x, z, radius, (ix, iz) => {
       const i = this.slots.get(cellKey(ix, iz));
       if (i === undefined) return;
-      if (this.kind[i] !== NONE || (steam && this.steam[i] > 0)) r.erase++;
+      if (this.kind[i] !== NONE || (steam && this.steam[i] > 0)) gone++;
       this.leavePatch(i);
       this.kind[i] = NONE;
       this.amount[i] = 0;
@@ -410,6 +423,8 @@ export class SurfaceField implements SurfaceSampler {
       if (steam) this.steam[i] = this.steamLife[i] = 0;
       this.touchTile(ix, iz);
     });
+    if (steam) r.erase += gone;
+    else r.smother += gone;
   }
 
   private addSteam(i: number, by: PaintSource): void {

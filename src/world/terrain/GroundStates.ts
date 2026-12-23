@@ -83,6 +83,24 @@ export class GroundStates {
     this.clock = STEP;
   }
 
+  /** Water runs over it: soot and embers go (#105: a melt leaves a clear pool). */
+  wash(x: number, z: number, radius: number, keep = 0.1): void {
+    const r = Math.ceil(radius / CELL);
+    const ci = Math.round(x / CELL);
+    const cj = Math.round(z / CELL);
+    for (let j = cj - r; j <= cj + r; j++) {
+      for (let i = ci - r; i <= ci + r; i++) {
+        const d = Math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - z) / radius;
+        if (d >= 1) continue;
+        const o = ((j & (SIZE - 1)) * SIZE + (i & (SIZE - 1))) * 4;
+        const k = keep + (1 - keep) * d * d;
+        this.value[o] *= k;
+        this.value[o + 3] *= k;
+      }
+    }
+    this.live = true;
+  }
+
   /** Take what the element rules say lies in a rect (#77): wet and ice as they are, fire as embers and char. */
   follow(minX: number, minZ: number, maxX: number, maxZ: number, field: { sample(x: number, z: number, out?: Sample): Sample }): void {
     const half = GROUND_WINDOW / 2 - CELL * 2;
@@ -205,6 +223,8 @@ export const GROUND_COLOR = /* glsl */ `
         sheet = mix(sheet, vec3(0.93, 0.98, 1.0), clamp(crackA + crackB + smoothstep(0.58, 0.8, n2) * 0.55, 0.0, 1.0));
         float rim = smoothstep(0.75, 0.2, gIce) * gIce * 2.0;
         col = mix(col, mix(sheet, vec3(0.92, 0.97, 1.0), clamp(rim, 0.0, 1.0)), gIce * 0.92);
+        // It mirrors the sky at a low angle, and the sun only where a crack catches it.
+        gGlow += (gSky * 0.3 + vec3(2.2, 1.9, 1.4) * pow(clamp(dot(gRefl, uSunDir), 0.0, 1.0), 90.0) * (0.15 + 0.85 * crackA)) * gIce * gFres;
       }
       tPerturb *= 1.0 - max(pool, gIce * 0.8);
     }
@@ -214,6 +234,7 @@ export const GROUND_COLOR = /* glsl */ `
 export const GROUND_ROUGHNESS = /* glsl */ `
   // GROUND_COLOR already mirrors the sky and the sun in standing water: a glossy
   // surface here would add a second, blinding sun.
-  roughnessFactor = mix(roughnessFactor, 0.5, gWet * gWet);
-  roughnessFactor = mix(roughnessFactor, 0.16, gIce);
+  roughnessFactor = mix(roughnessFactor, 0.82, gWet * gWet);
+  // #105: the same for ice; its glints are painted in GROUND_COLOR.
+  roughnessFactor = mix(roughnessFactor, 0.78, gIce);
 `;

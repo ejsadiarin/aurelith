@@ -9,7 +9,7 @@ import type { Enemy, HitWeight } from '../game/Enemies';
 import { slotActionFor } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import {
-  boltCut, edgeCarried, flashLine, flashOpen, flashTell, oathPlant, oathStrike, oathTake, petalLand, petalLeap, petalMark, petalTrail, rallyGain, rallyGleam, rallyRise, reedCut, reedLast,
+  boltCut, edgeCarried, edgeTaken, flashLine, flashOpen, flashTell, oathPlant, oathStrike, oathTake, petalLand, petalLeap, petalMark, petalTrail, rallyGain, rallyGleam, rallyRise, reedCut, reedLast,
   rushSlam, rushWake, shieldBlock, stillwaterCalm, stillwaterCut, sunderBreak, sunderHeave,
 } from '../visuals/vfx/arts/bladeArts';
 import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
@@ -217,6 +217,12 @@ export class BladeArts extends StoneArts {
     this.edge = this.elements.takeUp(from.x, from.z, this.playerPos.x, this.playerPos.z);
   }
 
+  /** #105: it is seen going with the steel, from the pool to where the blade is now. */
+  private drawEdge(from: THREE.Vector3, height: number): void {
+    const edge = this.edge;
+    if (edge) edgeTaken(this.vfx.matter, edge, from, this.playerPos, height, (x, z) => this.elements.takeUp(x, z, x, z) === edge);
+  }
+
   /** The blow meets walls, ice and shots `ahead` metres in front. */
   private strikeCover(id: BladeSkillId, yaw: number, ahead: number, radius: number): void {
     const p = this.playerPos;
@@ -320,6 +326,7 @@ export class BladeArts extends StoneArts {
     } else if (b.phase === 'move' && !this.dash) {
       if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
       this.takeUp(this.from);
+      this.drawEdge(this.from, 0.9);
       for (let u = 0.25; u <= 1; u += 0.25) this.clip(_a.lerpVectors(this.from, p, u).setY(p.y + 0.9), 1, 0.5);
       _b.copy(p).addScaledVector(_dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)), 0.8);
       for (const enemy of this.enemies.enemiesAlongLine(this.from, _b, halfWidth)) this.struck.add(enemy.id);

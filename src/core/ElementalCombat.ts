@@ -60,6 +60,11 @@ export class ElementalCombat extends PlayerController {
         this.lastCrash = this.elapsed;
         this.audio.cue(kind === 'wall' ? 'destroy:stone' : 'ice_break', { at: _at.set(x, y, z), part: 'both', gain: 0.9 });
       },
+      reactionSound: (cue, x, y, z) => this.audio.cue(cue, { at: _at.set(x, y, z), aside: true }),
+      calloutAt: (x, y, z, text) => {
+        const screen = this.projectWorld(x, y, z);
+        if (screen) this.ui.spawnCombatText(screen.x, screen.y, text, 'status');
+      },
       callout: (enemy, text) => (enemy ? this.showEnemyStatus(enemy, text) : this.showPlayerStatus(text)),
     });
     this.disposers.push(

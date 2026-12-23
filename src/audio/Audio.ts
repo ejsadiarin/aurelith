@@ -1071,9 +1071,10 @@ export class AudioDirector {
    * Play a cue (#17). `part`: release (cast), impact (+tail, with the cue's
    * weight: heavy ducks the music, cataclysm also cuts every SFX for ~75 ms
    * right after the transient, then lets the tail ring), or both for the
-   * audition panel. `at` makes it positional.
+   * audition panel. `at` makes it positional. `aside`: heard beside a skill's own
+   * sound, never instead of it (#105).
    */
-  cue(id: string, opts: { at?: Vec3; part?: 'release' | 'impact' | 'both'; gain?: number } = {}): boolean {
+  cue(id: string, opts: { at?: Vec3; part?: 'release' | 'impact' | 'both'; gain?: number; aside?: boolean } = {}): boolean {
     const cue = CUES[id];
     const e = this.engine;
     if (!cue || !e || !this.synth) return false;
@@ -1081,7 +1082,7 @@ export class AudioDirector {
     const gain = opts.gain ?? 1;
     let played = false;
     if (part !== 'impact') {
-      this.cuedRelease = true;
+      if (!opts.aside) this.cuedRelease = true;
       const dur = this.layerDuration(cue.release);
       const out = this.beginSfx(dur, 0, cue.priority, opts.at);
       if (out) {

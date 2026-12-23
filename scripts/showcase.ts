@@ -36,6 +36,8 @@ interface Scene {
 
 const side: Scene['cam'] = [[11, 5, 31], [0, 1.3, 23]];
 const wide: Scene['cam'] = [[15, 7, 34], [0, 1.5, 21]];
+/** From behind and above: a gap ahead is seen as a gap. */
+const over: Scene['cam'] = [[5, 7.5, 37], [0, 0.6, 20.5]];
 const close: Scene['cam'] = [[4.2, 2.1, 27.2], [0, 1.1, 30]];
 const cast = (id: string, z = 20, charge = 0.3, x = 0): string => `${holding(id)}; __a.cast('${id}', { target: { x: ${x}, z: ${z} }, charge: ${charge} })`;
 const dummies = (...at: Array<[number, number]>): string => at.map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join(';');
@@ -55,14 +57,19 @@ const REELS: Record<string, Scene[]> = {
   ],
   interactions: [
     { id: 'steam', caption: 'Fire + water = steam · the cloud hides you', setup: dummies([0, 22]), beats: [[0.3, cast('starfall', 22, 0.4)], [2.6, `${holding('breath')}; __a.teleport(0, 27.5); __a.castTidal(0)`]], seconds: 5.6, cam: side },
-    { id: 'wind', caption: 'Wind clears the steam', setup: `${dummies([0, 22])}; __a.elements.paint('solar', 0, 22, 3); __a.step(20); __a.elements.paint('tide', 0, 22, 3.4)`, beats: [[1.2, cast('moonfang', 10)]], seconds: 3.4, cam: side },
+    { id: 'wind', caption: 'Wind on steam · Moonfang slits the cloud and carries it off', setup: `${dummies([0, 22])}; __a.elements.paint('solar', 0, 22, 3); __a.step(20); __a.elements.paint('tide', 0, 22, 3.4)`, beats: [[1.2, cast('moonfang', 10)]], seconds: 3.4, cam: over },
+    { id: 'wind-orb', caption: 'Wind on steam · Rasengan bores in and throws it out in a whirl', setup: `${dummies([0, 21])}; __a.elements.paint('solar', 0, 22, 3); __a.step(20); __a.elements.paint('tide', 0, 22, 3.4)`, beats: [[1.2, cast('rasengan', 21, 0.2)]], seconds: 3.4, cam: over },
+    { id: 'wind-through', caption: 'Wind on steam · an orb flying through leaves a tunnel', setup: `${dummies([0, 12])}; __a.elements.paint('solar', 0, 23, 3); __a.step(20); __a.elements.paint('tide', 0, 23, 3.4)`, beats: [[1.2, cast('rasengan', 12, 0.4)]], seconds: 3.2, cam: [[5.5, 3.2, 35], [0, 1.6, 22]] },
     { id: 'wildfire', caption: 'Fire + wind = the fire spreads to the next target', setup: `const d = __a.training.spawn('sentinel', 0, 22); __a.training.spawn('sentinel', 4.6, 22); __a.elements.paint('solar', 0, 22, 2.5); __a.elements.status(d[0], 'burning')`, beats: [[0.8, cast('rasengan', 22, 0.2)]], seconds: 3.6, cam: side },
     { id: 'freeze', caption: 'Water + frost = frozen solid · a heavy blow shatters it', setup: `const d = __a.training.spawn('sentinel', 0, 23); __a.elements.paint('tide', 0, 25, 6); __a.elements.status(d[0], 'soaked')`, beats: [[0.6, cast('nova', 26)], [2.9, `${holding('cleave')}; __a.cast('cleave', { path: [{ x: -4, z: 23 }, { x: 4, z: 23 }] })`]], seconds: 4.8, cam: [[8, 4.5, 15], [0, 1.2, 24]] },
     { id: 'conduct', caption: 'Water + lightning = it arcs between everyone standing wet', setup: `${dummies([0, 21], [3.4, 20], [-3.4, 20])}; __a.elements.paint('tide', 0, 20.5, 5.5)`, beats: [[0.8, cast('thunder', 21)]], seconds: 3.2, cam: side },
     { id: 'melt', caption: 'Fire melts ice back to water', setup: `__a.elements.paint('tide', 0, 22, 3.5); __a.elements.paint('frost', 0, 22, 3.5)`, beats: [[0.8, cast('starfall', 22, 0.4)]], seconds: 4, cam: side },
+    { id: 'discharge', caption: 'A blow on a charged target · one arc leaps to the next', setup: `const d = __a.training.spawn('sentinel', 0, 26.5); __a.training.spawn('sentinel', 3.4, 25); __a.elements.status(d[0], 'charged')`, beats: [[0.7, `${holding('cleave')}; __a.cast('cleave', { path: [{ x: -2, z: 26.5 }, { x: 1.2, z: 26.5 }] })`]], seconds: 2.6, cam: [[8, 3.6, 32], [1.4, 1.2, 26]] },
+    { id: 'smother', caption: 'Bastion raised in a fire · the earth buries it', setup: `__a.elements.paint('solar', 0, 23, 3.2)`, beats: [[0.8, cast('bastion', 23)]], seconds: 3.6, cam: side },
+    { id: 'void', caption: 'Void swallows fire and steam alike', setup: `__a.elements.paint('solar', 0, 23, 3); __a.elements.paint('solar', 0, 15, 3); __a.step(20); __a.elements.paint('tide', 0, 15, 3.4)`, beats: [[1, cast('purple', 2)]], seconds: 3.8, cam: wide },
     { id: 'wall', caption: 'Bastion · a raised wall stops an archer’s bolts', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 17)`, beats: [[0.3, '__a.elements.cover(0, 25, 0, -1)'], [1, "__a.hollow.force(globalThis.__archer, 'windup')"], [3, "__a.hollow.force(globalThis.__archer, 'windup')"]], seconds: 5, cam: side },
     { id: 'wallbreak', caption: 'Strong skills smash the wall apart', setup: `__a.elements.cover(0, 23, 0, -1); __a.step(40)`, beats: [[0.6, cast('rasengan', 18, 1)], [2.4, cast('purple', 10)]], seconds: 5, cam: side },
-{ id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 19); __a.step(10)`, beats: [0.2, 2.4, 4.6].flatMap((t): Array<[number, string]> => [[t, "__a.hollow.force(globalThis.__archer, 'windup')"], [t + 0.75, "__a.cast('bolt')"]]), seconds: 6.6, cam: [[8, 3, 27], [0, 1.4, 24.5]] },
+    { id: 'clash', caption: 'Your bolt meets the archer’s in mid-air and both burst', setup: `globalThis.__archer = __a.spawnEnemy('archer', 0, 15.5); __a.step(10)`, beats: [[0.2, "__a.hollow.force(globalThis.__archer, 'windup')"]], when: [['__a.hollow.fx().arrows > 0', "__a.cast('bolt')"]], seconds: 3, cam: [[8, 3, 28], [0, 1.4, 23.5]] },
   ],
   aim: [],
   animation: [

@@ -3,7 +3,7 @@ import { matterUniforms } from './MatterPass';
 import { Crystals } from './Crystals';
 import { Edges } from './Edges';
 import { Flakes } from './Flakes';
-import { Volumes, type RampId, type VolumeSpawn } from './Volumes';
+import { Volumes, type RampId, type VolumeParticle, type VolumeSpawn } from './Volumes';
 import { Water } from './Water';
 import { GroundStates } from '../../../world/terrain/GroundStates';
 
@@ -46,6 +46,16 @@ export class Matter {
   readonly ground = new GroundStates();
   /** Runs each step before the kit moves (the element view keeps fires lit). */
   tick: ((dt: number) => void) | null = null;
+  /** #105: does what lies at a point put a flame there out (the element view answers)? */
+  douses: ((x: number, z: number) => boolean) | null = null;
+  /** Flames on ground that turned to water, ice or bare earth go out. */
+  readonly snuff = (p: VolumeParticle): boolean => {
+    if (p.life - p.t > 0.32 && this.douses?.(p.x, p.z)) {
+      p.life = p.t + 0.3;
+      p.fadeOut = 0.3 / p.life;
+    }
+    return true;
+  };
   private readonly pool: SkillLight[] = [];
   private height: (x: number, z: number) => number = () => 0;
   private groups = 0;
@@ -145,7 +155,7 @@ export class Matter {
       const a = Math.random() * TAU;
       v.spawn({
         sheet: 'puff', x: x + Math.cos(a) * r * 0.5, y: y + r * rnd(0.5, 1.2), z: z + Math.sin(a) * r * 0.5, vx: Math.cos(a) * 0.5, vz: Math.sin(a) * 0.5, vy: rnd(0.7, 1.5), drag: 0.4,
-        size: r * 1.3, grow: r * rnd(2.8, 3.8), life: rnd(2.4, 3.6), delay: rnd(0.3, 0.55), fadeIn: 0.18, fadeOut: 0.65, opacity: 0.62, snap: 1.3, from: 0.15, smoke: 0x3d3430, heat: 0,
+        size: r * 1.3, grow: r * rnd(2.8, 3.8), life: rnd(2.4, 3.6), delay: rnd(0.3, 0.55), fadeIn: 0.18, fadeOut: 0.65, opacity: 0.62, snap: 1.3, from: 0.15, smoke: 0x3d3430, heat: 0, airy: 1,
       });
     }
   }
@@ -163,7 +173,7 @@ export class Matter {
       const size = (rnd(1.3, 2) + core * 0.9) * (0.7 + r * 0.16);
       this.volumes.spawn({
         sheet: 'flame', x: px, y: this.height(px, pz) - 0.1 * size, z: pz, size: size * 0.55, grow: size, life: life * rnd(0.55, 1) * (0.75 + core * 0.25), delay: rnd(0, 0.2), align: 'up', aspect: rnd(0.95, 1.3),
-        fadeIn: 0.05, fadeOut: 0.4, fps: rnd(30, 42), ramp, smoke: 0x2c2420,
+        fadeIn: 0.05, fadeOut: 0.4, fps: rnd(30, 42), ramp, smoke: 0x2c2420, airy: 2, follow: this.snuff,
       });
     }
     this.ground.stamp('char', x, z, r * 1.15);
@@ -274,7 +284,7 @@ export class Matter {
       const d = r * Math.sqrt(Math.random());
       this.volumes.spawn({
         sheet: 'puff', x: x + Math.cos(a) * d, y: this.height(x + Math.cos(a) * d, z + Math.sin(a) * d) + 0.35, z: z + Math.sin(a) * d, vx: Math.cos(a) * 0.9, vz: Math.sin(a) * 0.9, vy: 0.12, drag: 0.8,
-        size: r * 0.75, grow: r * rnd(1.2, 1.7), life: rnd(1.8, 2.8), fadeIn: 0.2, fadeOut: 0.75, opacity: 0.26, snap: 1.2, from: 0.42, smoke: 0xb9cfe2, heat: 0,
+        size: r * 0.75, grow: r * rnd(1.2, 1.7), life: rnd(1.8, 2.8), fadeIn: 0.2, fadeOut: 0.75, opacity: 0.26, snap: 1.2, from: 0.42, smoke: 0xb9cfe2, heat: 0, airy: 1,
       });
     }
   }

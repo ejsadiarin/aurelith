@@ -222,7 +222,7 @@ export class AnimeArts extends ActionVerbs {
 
     // #77: a wide wave: walls it doesn't cut stop it, hostile skills weaken it.
     const wave = this.elements.launch('moonfang', origin, end, length / speed, halfWidth, ratio, 'wave');
-    this.elements.markLine('moonfang', origin, end, halfWidth);
+    this.elements.sweepLine('moonfang', wave, origin, end, halfWidth, length / speed);
     this.crescents.push({ path, speed, span, t: 0, spawn: 0, charged, shot: wave, length });
     // The cut line left hanging in the air.
     const cut = this.pathPoints(path, 12);

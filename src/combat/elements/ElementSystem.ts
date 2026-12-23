@@ -21,7 +21,8 @@ import { DebugSurfaceView } from './DebugSurfaceView';
 import { BOSS, createEffects, createElementState, hasStatus, HERO_TRAITS, isHeld, NORMAL, STATUS, statusSlow, stepElements, STURDY, type ElementEvent, type ElementState, type ElementTraits } from './status';
 import { StatusChips } from './StatusChips';
 import { SURFACE, SurfaceField, type PaintResult, type PaintSource } from './SurfaceField';
-import type { SurfaceView } from './surfaceView';
+import type { ReactionHow, SurfaceView } from './surfaceView';
+import { REACTIONS } from './reactions';
 import { attackOf, ECLIPSE_POWER, EDGES, ENEMY_ELEMENTS, powerOf, TAKES_EDGE, type EdgeElement, type ElementAttack, type EnemyAttackId } from './table';
 import { HERO_OWNER, STATUS_IDS, type ElementId, type OwnerId, type ReactionId, type StatusId, type TeamId } from './types';
 
@@ -52,18 +53,12 @@ export interface ElementHost {
   callout(enemy: Enemy | null, text: string): void;
   /** Something of the rules' own is heard: a wall going, ice breaking. */
   sound(kind: 'wall' | 'ice', x: number, y: number, z: number): void;
+  /** #105: a reaction's own cue. */
+  reactionSound(cue: string, x: number, y: number, z: number): void;
+  /** Callout over a place. */
+  calloutAt(x: number, y: number, z: number, text: string): void;
 }
 
-const CALLOUT: Readonly<Record<ReactionId, string>> = {
-  steam: 'STEAM',
-  freeze: 'FROZEN',
-  shatter: 'SHATTER',
-  conduct: 'CONDUCT',
-  discharge: 'DISCHARGE',
-  spread: 'WILDFIRE',
-  melt: 'MELT',
-  erase: '',
-};
 const HERO_CALLOUT: Readonly<Partial<Record<StatusId, string>>> = { burning: 'BURNING', soaked: 'SOAKED', chilled: 'CHILLED' };
 
 export const ELEMENT_TUNING = {
@@ -88,6 +83,7 @@ export const ELEMENT_TUNING = {
 } as const;
 
 const _view = { x: 0, y: 0, z: 0 };
+const _from = { x: 0, y: 0, z: 0 };
 const _way = { x: 0, z: 0 };
 const _wet = new Float32Array(400);
 const _surface = { burning: 0, wet: 0, ice: 0, steam: 0 };
@@ -114,6 +110,8 @@ export class ElementSystem {
   private contactTimer = 0;
   private clock = 0;
   private readonly calloutAt = new Map<string, number>();
+  private readonly heardAt = new Map<ReactionId, number>();
+  private readonly how: ReactionHow = { element: 'aether', dx: 0, dz: 1, target: false, line: false, chained: false, fromX: 0, fromY: 0, fromZ: 0 };
   /** The enemy attack now landing on the hero: its element applies if it hurts. */
   private incoming: EnemyAttackId | null = null;
   private readonly flush = (minX: number, minZ: number, maxX: number, maxZ: number): void => this.view.onChanged(minX, minZ, maxX, maxZ, this.surfaces);
@@ -140,7 +138,7 @@ export class ElementSystem {
     this.clash = new ClashField(this.cover, {
       onClash: (v, x, y, z, a, b) => {
         this.view.onClash(v.outcome, put(x, y, z), a.element, b.element, v.power);
-        if (v.reaction) this.react(v.reaction, x, y, z, 1.2 + v.power * 0.15);
+        if (v.reaction) this.react(v.reaction, x, y, z, 1.2 + v.power * 0.15, this.came(a.element, x, z));
         // Fire and water meeting in the air leave a cloud; ice falls as a puddle.
         if (v.reaction === 'steam') this.surfaces.cloud(x, z, 1.6 + v.power * 0.15, this.by);
       },
@@ -306,13 +304,34 @@ export class ElementSystem {
   mark(art: string, center: THREE.Vector3, radius: number): void {
     const a = this.attack(art);
     if (!a || a.ground <= 0) return;
-    this.report(this.surfaces.paint(a.element, center.x, center.z, radius, a.ground, this.heroPaint()));
+    this.report(this.surfaces.paint(a.element, center.x, center.z, radius, a.ground, this.heroPaint()), a.element);
   }
 
   markLine(art: string, from: THREE.Vector3, to: THREE.Vector3, radius: number): void {
     const a = this.attack(art);
     if (!a || a.ground <= 0) return;
-    this.report(this.surfaces.paintLine(a.element, from.x, from.z, to.x, to.z, radius, a.ground, this.heroPaint()));
+    this.line(a, from.x, from.z, to.x, to.z, radius);
+  }
+
+  private line(a: ElementAttack, ax: number, az: number, bx: number, bz: number, radius: number): void {
+    this.report(this.surfaces.paintLine(a.element, ax, az, bx, bz, radius, a.ground, this.heroPaint()), a.element, bx - ax, bz - az);
+  }
+
+  /** #105: the same for something that takes `seconds` to get there: the ground answers as `shot` passes over it, and not past where it was stopped. */
+  sweepLine(art: string, shot: Shot | null, from: THREE.Vector3, to: THREE.Vector3, radius: number, seconds: number): void {
+    const a = this.attack(art);
+    if (!a || a.ground <= 0) return;
+    const { x, z } = from;
+    const dx = to.x - x;
+    const dz = to.z - z;
+    const length = from.distanceTo(to);
+    const n = Math.max(1, Math.ceil(length / 5));
+    const run = (k: number): void => {
+      if (this.at(shot, (length * k) / n) <= 0) return;
+      this.line(a, x + (dx * k) / n, z + (dz * k) / n, x + (dx * (k + 1)) / n, z + (dz * (k + 1)) / n, radius);
+    };
+    run(0);
+    for (let k = 1; k < n; k++) this.host.later((seconds * k) / n, () => run(k));
   }
 
   /** A frontal wave: marks a fan of ground and meets what is in it. */
@@ -330,21 +349,55 @@ export class ElementSystem {
     }
   }
 
-  private report(r: PaintResult): void {
-    // Raising a wall and Void's passing leave nothing to call out.
-    if (r.reaction) this.react(r.reaction, r.x, this.host.heightAt(r.x, r.z) + 0.3, r.z, r.radius);
+  /** `dx, dz`: the way a line ran; without them something went off there, thrown from the hero. */
+  private report(r: PaintResult, element: ElementId, dx = 0, dz = 0): void {
+    const kind = r.reaction;
+    if (!kind) return;
+    const how = this.came(element, r.x, r.z);
+    const length = Math.hypot(dx, dz);
+    if (length > 1e-3) {
+      how.dx = dx / length;
+      how.dz = dz / length;
+      how.line = true;
+    }
+    const y = this.host.heightAt(r.x, r.z);
+    const { x, z } = r;
+    this.react(kind, x, y + 0.3, z, r.radius, how);
+    if (this.rested(REACTIONS[kind].callout)) this.host.calloutAt(x, y + 2, z, REACTIONS[kind].callout);
   }
 
-  private react(kind: ReactionId, x: number, y: number, z: number, radius: number): void {
+  /** How it came to (x, z): from the hero, unless the caller knows better. */
+  private came(element: ElementId, x: number, z: number, target = false): ReactionHow {
+    const how = this.how;
+    const dx = x - this.host.heroPos.x;
+    const dz = z - this.host.heroPos.z;
+    const d = Math.hypot(dx, dz);
+    how.element = element;
+    how.dx = d > 0.01 ? dx / d : 0;
+    how.dz = d > 0.01 ? dz / d : 1;
+    how.target = target;
+    how.line = how.chained = false;
+    return how;
+  }
+
+  private react(kind: ReactionId, x: number, y: number, z: number, radius: number, how: ReactionHow): void {
     this.counts[kind] = (this.counts[kind] ?? 0) + 1;
-    this.view.onReaction(kind, put(x, y, z), radius);
+    this.view.onReaction(kind, put(x, y, z), radius, how);
+    const { cue, rest } = REACTIONS[kind];
+    if (this.clock - (this.heardAt.get(kind) ?? -Infinity) < rest) return;
+    this.heardAt.set(kind, this.clock);
+    this.host.reactionSound(cue, x, y, z);
+  }
+
+  /** May this callout be shown again? Takes its turn if so. */
+  private rested(text: string): boolean {
+    if (!text || this.clock - (this.calloutAt.get(text) ?? -Infinity) < ELEMENT_TUNING.calloutRest) return false;
+    this.calloutAt.set(text, this.clock);
+    return true;
   }
 
   private say(enemy: Enemy | null, text: string): void {
-    if (!text) return;
-    if (this.clock - (this.calloutAt.get(text) ?? -Infinity) < ELEMENT_TUNING.calloutRest) return;
-    this.calloutAt.set(text, this.clock);
-    this.host.callout(enemy, text);
+    if (this.rested(text)) this.host.callout(enemy, text);
   }
 
   /* Blows --------------------------------------------------------------- */
@@ -370,16 +423,15 @@ export class ElementSystem {
     const { reaction, mult, arcs, arcShare, arcRadius, spreadPool, spreadRadius, discharge } = fx;
     if (reaction) {
       const size = reaction === 'spread' ? spreadRadius : reaction === 'steam' ? 2.4 : Math.max(1, enemy.radius * 2);
-      this.react(reaction, x, y, z, size);
-      this.say(enemy, reaction === 'freeze' && state.brittle ? 'BRITTLE' : CALLOUT[reaction]);
+      this.react(reaction, x, y, z, size, this.came(attack.element, x, z, true));
+      this.say(enemy, reaction === 'freeze' && state.brittle ? 'BRITTLE' : REACTIONS[reaction].callout);
     }
     if (reaction === 'steam') this.surfaces.cloud(x, z, 2.4, this.heroPaint());
-    if (reaction === 'shatter') this.host.sound('ice', x, y, z);
     if (reaction === 'spread') this.spread(enemy, spreadPool, spreadRadius);
     if (arcs > 0) {
       const chain = reaction === 'conduct' ? 'conduct' : 'discharge';
       const sent = this.arc(enemy, amount * arcShare, arcs, arcRadius, chain);
-      if (discharge && sent > 0) this.say(enemy, CALLOUT.discharge);
+      if (discharge && sent > 0) this.say(enemy, REACTIONS.discharge.callout);
     }
     const held = isHeld(state);
     if (held && !wasHeld) this.host.enemies.onFrozen(enemy);
@@ -409,7 +461,12 @@ export class ElementSystem {
       sent++;
       this.host.later(0.05 + k * 0.05, () => {
         if (!target.alive) return;
-        this.react(chain, target.pos.x, target.pos.y + target.model.height * 0.55, target.pos.z, 1);
+        const how = this.came('storm', target.pos.x, target.pos.z, true);
+        how.chained = true;
+        how.fromX = from.pos.x;
+        how.fromY = from.pos.y + from.model.height * 0.55;
+        how.fromZ = from.pos.z;
+        this.react(chain, target.pos.x, target.pos.y + target.model.height * 0.55, target.pos.z, 1, how);
         this.host.strike(target, amount, `reaction:${chain}`, 'light');
         // The arc charges what it hits, but doesn't jump on from there.
         if (target.elements.frozen.t <= 0) {
@@ -425,7 +482,14 @@ export class ElementSystem {
     for (const e of this.host.enemies.all) {
       if (!e.alive || e === from || Math.hypot(e.pos.x - from.pos.x, e.pos.z - from.pos.z) > radius + e.radius) continue;
       const fx = stepElements(e.elements, { type: 'ignite', pool, owner: HERO_OWNER, team: 'dawn' }, this.traits(e), this.fx);
-      if (fx.gained) this.react('spread', e.pos.x, e.pos.y + e.model.height * 0.4, e.pos.z, 0.9);
+      if (!fx.gained) continue;
+      // The fire crosses from the one that burned to this one.
+      const how = this.came('gale', e.pos.x, e.pos.z, true);
+      how.chained = true;
+      how.fromX = from.pos.x;
+      how.fromY = from.pos.y + from.model.height * 0.4;
+      how.fromZ = from.pos.z;
+      this.react('spread', e.pos.x, e.pos.y + e.model.height * 0.4, e.pos.z, 0.9, how);
     }
   }
 
@@ -455,7 +519,7 @@ export class ElementSystem {
     const specs = bastionArc(x, z, dirX, dirZ, width, (COVER.stone.bow * width) / COVER.stone.width, n).filter((s) => this.roomFor(s));
     const cover = this.cover.raise('stone', specs, owner, team, (px, pz) => this.host.heightAt(px, pz));
     if (!cover) return null;
-    for (const s of specs) this.surfaces.paint('stone', s.x, s.z, s.halfWidth + 0.3, 1, this.by);
+    for (const s of specs) this.report(this.surfaces.paint('stone', s.x, s.z, s.halfWidth + 0.3, 1, this.by), 'stone');
     this.unseat(cover, owner === HERO_OWNER ? this.host.spellPower() * ELEMENT_TUNING.bastionSP : 0);
     return cover;
   }
@@ -463,7 +527,7 @@ export class ElementSystem {
   /** #101: raise rock of another shape. `under`: also where the hero stands. Whoever is struck by it is the caller's business. */
   raiseRock(specs: readonly SegmentSpec[], own: RaiseOptions, under = false): Cover | null {
     const cover = this.cover.raise('stone', under ? specs : specs.filter((s) => this.roomFor(s)), HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz), own);
-    if (cover) for (let i = 0; i < cover.used; i++) this.surfaces.paint('stone', cover.segments[i].x, cover.segments[i].z, cover.segments[i].halfWidth + 0.3, 1, this.heroPaint());
+    if (cover) for (let i = 0; i < cover.used; i++) this.report(this.surfaces.paint('stone', cover.segments[i].x, cover.segments[i].z, cover.segments[i].halfWidth + 0.3, 1, this.heroPaint()), 'stone');
     return cover;
   }
 
@@ -602,7 +666,7 @@ export class ElementSystem {
     this.by.owner = owner;
     this.by.team = 'hollow';
     this.by.burn = ELEMENT_TUNING.hostileBurn;
-    this.report(this.surfaces.paint(a.element, pos.x, pos.z, radius * 0.8, a.ground, this.by));
+    this.report(this.surfaces.paint(a.element, pos.x, pos.z, radius * 0.8, a.ground, this.by), a.element);
   }
 
   /**
@@ -644,7 +708,7 @@ export class ElementSystem {
     // Never held, never a chain on the hero: it reads as a deeper chill.
     if (fx.reaction === 'steam') {
       this.surfaces.cloud(this.host.heroPos.x, this.host.heroPos.z, 1.5, this.heroPaint());
-      this.react('steam', this.host.heroPos.x, this.host.heroPos.y + 1, this.host.heroPos.z, 1.5);
+      this.react('steam', this.host.heroPos.x, this.host.heroPos.y + 1, this.host.heroPos.z, 1.5, this.came('tide', this.host.heroPos.x, this.host.heroPos.z, true));
     }
     if (fx.gained) {
       const text = HERO_CALLOUT[fx.gained];
@@ -676,6 +740,7 @@ export class ElementSystem {
     this.clock += dt;
     this.clash.advance(dt);
     this.clash.resolve();
+    this.wakes();
     this.surfaces.update(worldDt);
     this.cover.update(worldDt);
     this.bodies.update();
@@ -689,6 +754,22 @@ export class ElementSystem {
     this.updateHero(dt, contact);
     this.surfaces.flushDirty(this.flush);
     this.standIn.update(dt, elapsed);
+  }
+
+  /** #105: wind and void take along what hangs in the air where they fly. */
+  private wakes(): void {
+    if (!this.view.onPass) return;
+    for (const s of this.clash.shots) {
+      if (s.element !== 'gale' && s.element !== 'void') continue;
+      if (Math.abs(s.x - s.wx) + Math.abs(s.y - s.wy) + Math.abs(s.z - s.wz) < 1e-3) continue;
+      _from.x = s.wx;
+      _from.y = s.wy;
+      _from.z = s.wz;
+      this.view.onPass(s.element, s.id, _from, s, s.radius, s.kind === 'wave' ? 'slit' : 'bore');
+      s.wx = s.x;
+      s.wy = s.y;
+      s.wz = s.z;
+    }
   }
 
   /** Blocks follow ground that was dug from under them. */
@@ -721,7 +802,7 @@ export class ElementSystem {
         const fx = stepElements(state, e, this.traits(enemy), this.fx);
         if (fx.reaction === 'steam') {
           this.surfaces.cloud(enemy.pos.x, enemy.pos.z, 1.2, this.by);
-          this.react('steam', enemy.pos.x, enemy.pos.y + 0.6, enemy.pos.z, 1.2);
+          this.react('steam', enemy.pos.x, enemy.pos.y + 0.6, enemy.pos.z, 1.2, this.came('tide', enemy.pos.x, enemy.pos.z, true));
         }
       }
     }
