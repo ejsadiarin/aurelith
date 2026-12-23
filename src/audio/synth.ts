@@ -9,6 +9,27 @@ export interface SynthCtx {
   noise: AudioBuffer;
   /** A tanh curve for saturation (shared). */
   crunch: Float32Array<ArrayBuffer>;
+  /** Two seconds of electrical ticks, built on first use. */
+  static: () => AudioBuffer;
+}
+
+export function makeSynthCtx(ctx: BaseAudioContext, noiseBuffer: AudioBuffer): SynthCtx {
+  let ticks: AudioBuffer | null = null;
+  return { ctx, noise: noiseBuffer, crunch: makeCrunchCurve(), static: () => (ticks ??= makeStatic(ctx)) };
+}
+
+/** Sparse ticks of 1–5 ms at random spacing and strength: static, small sparks, embers. */
+function makeStatic(ctx: BaseAudioContext, seconds = 2, perSecond = 55): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const buffer = ctx.createBuffer(1, Math.floor(rate * seconds), rate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < seconds * perSecond; i++) {
+    const at = Math.floor(Math.random() * data.length);
+    const len = rate * (0.001 + Math.random() * 0.004);
+    const peak = Math.random() ** 2.5;
+    for (let j = 0; j < len && at + j < data.length; j++) data[at + j] += (Math.random() * 2 - 1) * peak * (1 - j / len) ** 2;
+  }
+  return buffer;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -128,6 +149,94 @@ export function bell(s: SynthCtx, dest: AudioNode, when: number, freq: number, d
   }
 }
 
+/** A soft, wordless choir: detuned voices through the two formants of an open "ah". */
+export function choir(s: SynthCtx, dest: AudioNode, when: number, dur: number, freqs: number[], peak: number): void {
+  const { ctx } = s;
+  const out = ctx.createGain();
+  const rise = Math.min(0.9, dur * 0.35);
+  out.gain.setValueAtTime(0, when);
+  out.gain.linearRampToValueAtTime(peak, when + rise);
+  out.gain.setTargetAtTime(0, when + rise + dur * 0.1, dur * 0.16);
+  out.connect(dest);
+  const mouth = ctx.createBiquadFilter();
+  mouth.type = 'lowpass';
+  mouth.frequency.value = 1700;
+  mouth.Q.value = 0.4;
+  for (const [f, q, g] of [[640, 2.4, 1], [1080, 3.2, 0.7]]) {
+    const formant = ctx.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.value = f;
+    formant.Q.value = q;
+    const level = ctx.createGain();
+    level.gain.value = g;
+    mouth.connect(formant);
+    formant.connect(level);
+    level.connect(out);
+  }
+  const sway = ctx.createOscillator();
+  sway.frequency.value = 4.7;
+  const swayDepth = ctx.createGain();
+  swayDepth.gain.value = 7;
+  sway.connect(swayDepth);
+  sway.start(when);
+  sway.stop(when + dur + 0.1);
+  for (const freq of freqs) {
+    for (const cents of [-9, 0, 8]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      osc.detune.value = cents;
+      swayDepth.connect(osc.detune);
+      const g = ctx.createGain();
+      g.gain.value = 0.7 / freqs.length;
+      osc.connect(g);
+      g.connect(mouth);
+      osc.start(when);
+      osc.stop(when + dur + 0.1);
+    }
+  }
+}
+
+/** Small glassy pings scattered over `dur`, thinning out: light catching on something. */
+export function shimmer(s: SynthCtx, dest: AudioNode, when: number, dur: number, freqs: number[], n: number, peak: number, rand: () => number): void {
+  const { ctx } = s;
+  for (let i = 0; i < n; i++) {
+    const at = when + dur * 0.75 * (i / n) ** 1.3 + rand() * 0.03;
+    const len = 0.18 + rand() * 0.35;
+    const osc = ctx.createOscillator();
+    osc.frequency.value = freqs[Math.floor(rand() * freqs.length)] * (1 + (rand() - 0.5) * 0.006);
+    const g = ctx.createGain();
+    const p = peak * (0.35 + rand() * 0.65) * (1 - (0.6 * i) / n);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(p, at + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(at);
+    osc.stop(at + len + 0.02);
+  }
+}
+
+/** A stretch of electrical ticks. */
+export function sparkle(s: SynthCtx, dest: AudioNode, when: number, dur: number, peak: number, highpass: number, rand: () => number): void {
+  const { ctx } = s;
+  const src = ctx.createBufferSource();
+  src.buffer = s.static();
+  src.loop = true;
+  const f = ctx.createBiquadFilter();
+  f.type = 'highpass';
+  f.frequency.value = highpass;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.linearRampToValueAtTime(peak, when + dur * 0.3);
+  g.gain.linearRampToValueAtTime(0.0001, when + dur);
+  src.connect(f);
+  f.connect(g);
+  g.connect(dest);
+  src.start(when, rand() * 1.5);
+  src.stop(when + dur + 0.02);
+}
+
 /** A decoded sample with pitch and gain, optional loop (returns the source). */
 export function sample(
   s: SynthCtx,
@@ -144,12 +253,12 @@ export function sample(
   const g = ctx.createGain();
   const peak = o.gain ?? 1;
   if (o.attack) {
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), when + o.attack);
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(peak, when + o.attack);
   } else g.gain.value = peak;
   if (o.dur !== undefined) {
-    g.gain.setValueAtTime(peak, when + Math.max(0.01, o.dur * 0.7));
-    g.gain.exponentialRampToValueAtTime(0.0001, when + o.dur);
+    g.gain.setValueAtTime(peak, when + Math.max(o.attack ?? 0.01, o.dur * 0.55));
+    g.gain.linearRampToValueAtTime(0, when + o.dur);
   }
   src.connect(g);
   g.connect(dest);
