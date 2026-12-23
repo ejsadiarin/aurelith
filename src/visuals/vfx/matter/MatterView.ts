@@ -1,9 +1,11 @@
-import type { ClashOutcome, CoverInfo, ElementId, ReactionId, SurfaceSample, SurfaceSampler, SurfaceView } from '../../../combat/elements/surfaceView';
+import type { ClashOutcome, CoverInfo, ElementId, ReactionHow, ReactionId, SurfaceSample, SurfaceSampler, SurfaceView, WakeShape } from '../../../combat/elements/surfaceView';
 import type { VfxKit } from '../kit/VfxKit';
 import * as THREE from 'three';
 import { strikeBurst } from '../arts/matterArts';
-import type { Matter } from './Matter';
 import type { VolumeParticle } from './Volumes';
+import * as Currents from './Currents';
+import type { Matter } from './Matter';
+import { REACTION_LOOKS, STEAM, type Beat, type ReactionLook, type ReactionScene } from './reactionLooks';
 
 /**
  * Draws the element rules (#77) with the matter kit (#78): ground states in the
@@ -30,15 +32,24 @@ interface Spot {
   burn: number;
   steam: number;
   next: number;
-  /** The last steam puff here, blown off when the spot is cleared. */
-  puff?: VolumeParticle;
 }
 
 const _s: SurfaceSample = { burning: 0, wet: 0, ice: 0, steam: 0 };
-const _arc = [new THREE.Vector3(), new THREE.Vector3()];
+const _torn = new THREE.Vector3();
+/** Reactions still playing their later beats; more than this and the oldest cuts short. */
+const PLAYING = 24;
+
+interface Playing extends ReactionScene {
+  look: ReactionLook | null;
+  t: number;
+  stage: number;
+}
 
 export class MatterView implements SurfaceView {
   private readonly spots = new Map<number, Spot>();
+  private readonly playing: Playing[] = [];
+  private nextPlay = 0;
+  private field: SurfaceSampler | null = null;
   /** What the rules reported (harness), as the stand-in view counts it. */
   readonly seen = { changed: 0, reactions: {} as Record<string, number>, clashes: {} as Record<string, number>, cover: {} as Record<string, number> };
 
@@ -48,10 +59,21 @@ export class MatterView implements SurfaceView {
     private readonly heightAt: (x: number, z: number) => number,
   ) {
     matter.tick = (dt) => this.update(dt);
+    // Fire keeps standing where the rules know nothing (an art's own flames), not on water, ice or steam.
+    matter.douses = (x, z) => {
+      if (!this.field) return false;
+      const s = this.field.sample(x, z, _s);
+      return s.burning < 0.1 && s.wet + s.ice + s.steam > 0.3;
+    };
+    const wet = (x: number, z: number): boolean => (this.field?.sample(x, z, _s).wet ?? 0) > 0.3;
+    for (let i = 0; i < PLAYING; i++) {
+      this.playing.push({ look: null, t: 0, stage: 0, m: matter, kit, x: 0, y: 0, z: 0, r: 1, ground: heightAt, wet, element: 'aether', dx: 0, dz: 1, target: false, line: false, chained: false, fromX: 0, fromY: 0, fromZ: 0 });
+    }
   }
 
   onChanged(minX: number, minZ: number, maxX: number, maxZ: number, field: SurfaceSampler): void {
     this.seen.changed++;
+    this.field = field;
     this.matter.ground.follow(minX, minZ, maxX, maxZ, field);
     for (let i = Math.floor(minX / STEP); i <= Math.floor(maxX / STEP); i++) {
       for (let j = Math.floor(minZ / STEP); j <= Math.floor(maxZ / STEP); j++) {
@@ -62,18 +84,7 @@ export class MatterView implements SurfaceView {
         const s = field.sample(x, z, _s);
         const spot = this.spots.get(key);
         if (s.burning < 0.18 && s.steam < 0.15) {
-          if (spot) {
-            // Steam gone at a stroke was blown off (a gale): its cloud goes with it.
-            const puff = spot.puff;
-            if (puff && spot.steam > 0.35 && puff.t < puff.life) {
-              const a = Math.atan2(x - (minX + maxX) / 2, z - (minZ + maxZ) / 2);
-              puff.vx += Math.sin(a) * 5;
-              puff.vz += Math.cos(a) * 5;
-              puff.vy += 1.5;
-              puff.life = Math.min(puff.life, puff.t + 0.45);
-            }
-            this.spots.delete(key);
-          }
+          if (spot) this.spots.delete(key);
           continue;
         }
         if (spot) {
@@ -84,7 +95,35 @@ export class MatterView implements SurfaceView {
     }
   }
 
+  /** A flame of ours goes out with the fire under it. */
+  private readonly burns = (p: VolumeParticle): boolean => {
+    if (p.life - p.t > 0.32 && this.field && this.field.sample(p.x - p.kx * p.t, p.z - p.kz * p.t, _s).burning < 0.1) {
+      p.life = p.t + 0.3;
+      p.fadeOut = 0.3 / p.life;
+    }
+    return true;
+  };
+
+  /** Each reaction's second and third beat, when their time comes. */
+  private playOn(dt: number): void {
+    for (const s of this.playing) {
+      if (!s.look) continue;
+      s.t += dt;
+      this.beats(s);
+    }
+  }
+
+  private beats(s: Playing): void {
+    while (s.look) {
+      const beat: Beat = s.stage === 0 ? s.look.change : s.look.trace;
+      if (s.t < beat.at) return;
+      beat.play(s);
+      if (++s.stage > 1) s.look = null;
+    }
+  }
+
   private update(dt: number): void {
+    this.playOn(dt);
     const v = this.matter.volumes;
     for (const spot of this.spots.values()) {
       spot.next -= dt;
@@ -93,53 +132,44 @@ export class MatterView implements SurfaceView {
       if (spot.burn >= 0.18) {
         const size = 0.7 + spot.burn * rnd(0.7, 1.5);
         // Each flame outlives the wait for the next, so a spot never goes out between two.
-        v.spawn({ sheet: 'flame', x: spot.x + rnd(-0.3, 0.3), y: y - 0.1 * size, z: spot.z + rnd(-0.3, 0.3), size: size * 0.7, grow: size, life: 1.5, align: 'up', aspect: rnd(0.95, 1.3), fadeIn: 0.25, fadeOut: 0.35, fps: rnd(30, 42), smoke: 0x2c2420 });
+        v.spawn({ sheet: 'flame', x: spot.x + rnd(-0.3, 0.3), y: y - 0.1 * size, z: spot.z + rnd(-0.3, 0.3), size: size * 0.7, grow: size, life: 1.5, align: 'up', aspect: rnd(0.95, 1.3), fadeIn: 0.25, fadeOut: 0.35, fps: rnd(30, 42), smoke: 0x2c2420, airy: 2, follow: this.burns });
       }
       if (spot.steam >= 0.15) {
-        spot.puff = v.spawn({ sheet: 'puff', x: spot.x, y: y + rnd(0.3, 1.3), z: spot.z, vx: rnd(-0.4, 0.4), vz: rnd(-0.4, 0.4), vy: rnd(0.3, 0.8), size: 1.7, grow: rnd(3, 4.2), life: 2.4, from: 0.35, to: 0.9, snap: 1.1, fadeIn: 0.3, fadeOut: 0.6, opacity: 0.55 * Math.min(1, spot.steam * 1.5), smoke: 0xd8e2e8, heat: 0 });
+        v.spawn({ sheet: 'puff', x: spot.x, y: y + rnd(0.3, 1.3), z: spot.z, vx: rnd(-0.4, 0.4), vz: rnd(-0.4, 0.4), vy: rnd(0.3, 0.8), size: 1.7, grow: rnd(3, 4.2), life: 2.4, from: 0.35, to: 0.9, snap: 1.1, fadeIn: 0.3, fadeOut: 0.6, opacity: 0.55 * Math.min(1, spot.steam * 1.5), smoke: STEAM, heat: 0, airy: 1 });
       }
       spot.next = rnd(0.75, 1.05);
     }
   }
 
-  onReaction(kind: ReactionId, at: { x: number; y: number; z: number }, radius: number): void {
+  onReaction(kind: ReactionId, at: { x: number; y: number; z: number }, radius: number, how: ReactionHow): void {
     count(this.seen.reactions, kind);
-    const m = this.matter;
-    const { x, y, z } = at;
-    const r = Math.max(0.8, Math.min(5, radius));
-    if (kind === 'steam') {
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * TAU + rnd(-0.3, 0.3);
-        m.volumes.spawn({ sheet: 'puff', x: x + Math.cos(a) * r * 0.3, y: y + 0.4, z: z + Math.sin(a) * r * 0.3, vx: Math.cos(a) * r * 1.8, vz: Math.sin(a) * r * 1.8, vy: rnd(1.4, 3.4), drag: 1.8, size: r * 0.8, grow: r * rnd(1.8, 2.6), life: rnd(1.4, 2.2), from: 0.1, snap: 1.6, fadeOut: 0.65, opacity: 0.75, smoke: 0xdfe8ec, heat: 0 });
-      }
-    } else if (kind === 'freeze') {
-      m.crystals.shards(x, y + 0.6, z, 6, 3, 0.18);
-      m.coldMist(x, z, r, 5);
-      m.light(x, y + 1, z, 0x9fd8ff, 10, 7, 0.4);
-    } else if (kind === 'shatter') {
-      m.crystals.shards(x, y + 0.9, z, 30, 9, 0.34);
-      m.shatterIce(x, z, r, 7);
-      m.coldMist(x, z, r, 6);
-      m.light(x, y + 1, z, 0xc8ecff, 20, 9, 0.3);
-      this.kit.distort(x, y + 1, z, 0.5);
-    } else if (kind === 'conduct' || kind === 'discharge') {
-      const n = kind === 'conduct' ? 6 : 2;
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * TAU;
-        const d = rnd(0.6, 1) * r;
-        _arc[0].set(x, y + 1, z);
-        const ex = x + Math.cos(a) * d;
-        const ez = z + Math.sin(a) * d;
-        _arc[1].set(ex, this.heightAt(ex, ez) + 0.1, ez);
-        this.kit.ribbon('bolt', _arc, 2, { width: 0.22, jitter: 0.35, duration: rnd(0.14, 0.28), delay: i * 0.02, core: 0xffffff, mid: 0xa8e2ff, edge: 0x5a7dff, intensity: 2 });
-      }
-      m.light(x, y + 1, z, 0xbfe0ff, 18, 10, 0.22, 0.8);
-    } else if (kind === 'spread') {
-      for (let i = 0; i < 5; i++) m.fireTrail(x + rnd(-r, r) * 0.6, y + 0.5, z + rnd(-r, r) * 0.6, 0.9);
-    } else if (kind === 'melt') {
-      m.water.spray(x, y + 0.5, z, 40, { speed: 3.4, spread: 1, dy: 0.8, radius: r * 0.4 });
-    } else {
-      m.dustRing(x, y, z, r * 0.6, 0x9a90a0, 6, 1.1);
+    const s = this.playing[this.nextPlay];
+    this.nextPlay = (this.nextPlay + 1) % PLAYING;
+    Object.assign(s, how);
+    s.x = at.x;
+    s.y = at.y;
+    s.z = at.z;
+    s.r = Math.max(0.8, Math.min(5, radius));
+    s.t = 0;
+    s.stage = 0;
+    s.look = REACTION_LOOKS[kind];
+    s.look.meet(s);
+    this.beats(s);
+  }
+
+  onPass(element: 'gale' | 'void', id: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, radius: number, shape: WakeShape): void {
+    const v = this.matter.volumes;
+    if (element === 'void') {
+      Currents.swallow(v, b.x, b.y, b.z, radius * 2.4, 12);
+      return;
+    }
+    if (Currents.gale(v, id, a, b, radius, shape, _torn) < 2) return;
+    // The air it brings along goes in with it.
+    const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+    const dx = Math.sin(yaw);
+    const dz = Math.cos(yaw);
+    for (let i = 0; i < 2; i++) {
+      v.spawn({ sheet: 'jet', x: b.x + rnd(-0.4, 0.4) * radius, y: b.y + rnd(-0.5, 0.8), z: b.z + rnd(-0.4, 0.4) * radius, vx: dx * 9, vz: dz * 9, drag: 2, align: 'along', ax: dx, ay: 0, az: dz, size: rnd(1.4, 2), grow: rnd(3, 4.4), aspect: 0.3, life: rnd(0.4, 0.7), fadeIn: 0.15, fadeOut: 0.6, opacity: 0.4, smoke: STEAM, heat: 0, fps: 60 });
     }
   }
 

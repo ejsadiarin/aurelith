@@ -102,6 +102,10 @@ export interface Shot {
   px: number;
   py: number;
   pz: number;
+  /** How far its wake has been drawn. */
+  wx: number;
+  wy: number;
+  wz: number;
   /** Straight flight (self-driven shots); others are moved with `moveTo`. */
   dx: number;
   dy: number;
@@ -218,6 +222,9 @@ export class ClashField {
       px: x,
       py: y,
       pz: z,
+      wx: x,
+      wy: y,
+      wz: z,
       dx: 0,
       dy: 0,
       dz: 0,
