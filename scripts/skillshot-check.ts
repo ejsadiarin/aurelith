@@ -193,7 +193,8 @@ async function main(): Promise<void> {
         await step(420);
       }
     }
-    await debug(page, "__a.settings.set('controls.castMode', 'click')");
+    // Back as it was: each weapon's own bar, and the staff's set-up one.
+    await debug(page, "(__a.settings.set('controls.castMode', 'click'), ['katana', 'longsword'].forEach((w) => (__a.builds.wield(w), __a.loadout.reset())), __a.builds.wield('staff'), __a.loadout.reset())");
     await debug(page, `${JSON.stringify(LOADOUT)}.forEach((art, slot) => __a.loadout.set(slot, art))`);
     if (unaimed.length) for (const f of unaimed) fail(f);
     else ok('Parry, Rune Mirror and Tower Guard go up on their key press in click and release-key modes, with no aim to confirm');
