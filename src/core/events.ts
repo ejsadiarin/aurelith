@@ -42,6 +42,8 @@ export interface WorldDamageEvent {
   point: THREE.Vector3;
   radius: number;
   amount: number;
+  /** Opened by a slash, a stretch at a time: no full-screen frame. */
+  frameless?: boolean;
 }
 
 export interface PlayerHurtEvent {

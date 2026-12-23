@@ -81,6 +81,27 @@ describe('FeedbackDirector profiles', () => {
     expect(modes).toEqual(['flash', 'flash']);
   });
 
+  it('leaves the screen alone when a slash opens the ground, and for the water forms (#107)', () => {
+    const events = new TypedEventBus<CombatEventMap>();
+    const modes: string[] = [];
+    let trauma = 0;
+    const none = (): void => undefined;
+    new FeedbackDirector(events, {
+      playImpact: (mode) => modes.push(mode),
+      addTrauma: (amount) => { trauma += amount; },
+      cameraKick: none, fovPunch: none, freezeHero: none, freezeEnemy: none, reactEnemy: none, spawnDamageNumber: none,
+      project: () => null,
+      viewport: () => ({ width: 1000, height: 500 }),
+    });
+    const ground = { kind: 'crater' as const, point: new THREE.Vector3(), radius: 5, amount: 5 };
+    events.emit('worldDamage', { ...ground, frameless: true });
+    expect(trauma).toBeGreaterThan(0);
+    events.emit('hit', { target: fakeEnemy(), amount: 9, crit: true, dir: new THREE.Vector3(1, 0, 0), point: new THREE.Vector3(), weight: 'heavy', source: 'tidal6' });
+    expect(modes).toEqual([]);
+    events.emit('worldDamage', ground);
+    expect(modes).toHaveLength(1);
+  });
+
   it('allows debug patches without losing nested hitstop fields', () => {
     const events = new TypedEventBus<CombatEventMap>();
     const director = new FeedbackDirector(events, {

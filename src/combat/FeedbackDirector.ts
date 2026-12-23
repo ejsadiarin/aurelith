@@ -207,7 +207,7 @@ const PRIORITY: Record<ProfileName, number> = {
 };
 
 /** #83: arts whose blows are read from the steel and the target alone: no full-screen frame, even on a kill. */
-const FRAMELESS: ReadonlySet<string> = new Set(['moonfang', 'zoltrain', 'zolrain', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'faultline', 'stonebreaker', 'chainbolt', 'reaction:shock', 'stormcloud', 'cyclone', 'firestorm', 'waterspout', 'updraft', 'wildfire', 'undertow', 'icicle', 'skybolt', 'skyspear', 'heron', 'windshear', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'winteredge', 'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier']);
+const FRAMELESS: ReadonlySet<string> = new Set(['moonfang', 'zoltrain', 'zolrain', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'faultline', 'stonebreaker', 'chainbolt', 'reaction:shock', 'stormcloud', 'cyclone', 'firestorm', 'waterspout', 'updraft', 'wildfire', 'undertow', 'icicle', 'skybolt', 'skyspear', 'heron', 'windshear', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'winteredge', 'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier', ...Array.from({ length: 11 }, (_, i) => `tidal${i}`)]);
 
 export interface FeedbackHost {
   playImpact: (
@@ -350,7 +350,7 @@ export class FeedbackDirector {
       hurt.kind === 'cut' || hurt.radius >= 4 ? 'heavy' : hurt.kind === 'crater' ? 'medium' : 'light';
     this.host.addTrauma(this.profiles[name].trauma * 0.5 * this.intensityValue);
     // #107: a slash opens the ground a stretch at a time; a frame for each washed the whole view out.
-    if (hurt.kind !== 'cut') this.impact(name, hurt.point);
+    if (hurt.kind !== 'cut' && !hurt.frameless) this.impact(name, hurt.point);
   }
 
   private onPlayerHurt(hurt: PlayerHurtEvent): void {

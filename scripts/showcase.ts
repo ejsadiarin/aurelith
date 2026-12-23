@@ -498,6 +498,91 @@ REELS.steel = [
   { id: 'breaker', caption: 'Stonebreaker · steel on stone', setup: `${calm}; ${longsword}; ${dummies([0, 21])}; ${wallAt(27.2)}`, beats: [[0.5, stoneCast('stonebreaker', 18)]], seconds: 3, cam: shoulder },
 ];
 
+// #106: the weapon identities. The Ultimates and the playstyles are played with the real keys and mouse
+// (the drawn cursor names the key); skills on their own are cast straight, from a little nearer than the game's camera.
+const nearer: Scene['cam'] = [[2.8, 4.4, 37.5], [0, 1, 24.5]];
+/** Point at (x, z), press the key, and click once it aims. The cursor shows `label`. */
+const keyThen = (t: number, code: string, label: string, x: number, z: number, y = 1.1): Array<[number, string]> => [
+  [t, `${hover(x, z, y)}; globalThis.__cursor.note = '${label}'; globalThis.__cursor.left = 26; ${key(code, true)}; ${key(code, false)}`],
+  [t + 0.3, `if (__a.aim.state().aiming) { ${clickOn(0, label)} }`],
+];
+const SLOT_KEYS: Record<string, string> = { Q: 'KeyQ', E: 'KeyE', R: 'KeyR', F: 'KeyF', Z: 'KeyZ', X: 'KeyX', C: 'KeyC', V: 'KeyV', T: 'KeyT', 1: 'Digit1', 2: 'Digit2', 3: 'Digit3' };
+const keysAt = (...presses: Array<[number, string, number, number]>): Array<[number, string]> => presses.flatMap(([t, k, x, z]) => keyThen(t, SLOT_KEYS[k], k, x, z)).sort((a, b) => a[0] - b[0]);
+const real = "__a.training.toggle('noCooldowns', false)";
+const ultimate = (id: string, weapon: string, more = ''): string => `${calm}; ${weapon}; ${real}; __a.ultimate.set('${id}'); __a.ultimate.fill(); ${more}`;
+/** A stroke of the held left button across the screen, between two points in the world. */
+const stroke = (t: number, from: [number, number, number], to: [number, number, number]): Array<[number, string]> => {
+  const at = (u: number, type: string): string => `{ const a = __a.aim.project(${from.join(', ')}); const b = __a.aim.project(${to.join(', ')}); const clientX = a.clientX + (b.clientX - a.clientX) * ${u}; const clientY = a.clientY + (b.clientY - a.clientY) * ${u}; globalThis.__cursor = { clientX, clientY, note: '', left: 0 }; document.querySelector('canvas').dispatchEvent(new PointerEvent('${type}', { button: ${type === 'pointermove' ? -1 : 0}, buttons: 1, pointerId: 1, clientX, clientY, bubbles: true })); }`;
+  return [[t, at(0, 'pointerdown')], ...Array.from({ length: 9 }, (_, i): [number, string] => [t + 0.05 * (i + 1), at((i + 1) / 9, 'pointermove')]), [t + 0.5, at(1, 'pointerup')]];
+};
+const before = '__a.teleport(0, 10); __a.arts.face(Math.PI); await __a.step(60, { render: false })';
+REELS.ultimates = [
+  { id: 'ult-sun', caption: 'Rising Sun (greataxe) · T, then click where it goes', setup: ultimate('risingsun', greataxe, dummies([0, 12], [2.4, 11], [-2.4, 13])), beats: keyThen(0.4, 'KeyT', 'T', 0, 12), seconds: 8 },
+  { id: 'ult-cleave', caption: 'Cleave (katana) · T, then draw the cut across the great wall', setup: ultimate('cleave', katana, before), beats: [...keyThen(0.4, 'KeyT', 'T', -4, -10).slice(0, 1), ...stroke(1, [-13, 7, -31], [13, 11, -31])], seconds: 6.5 },
+  { id: 'ult-purple', caption: 'Hollow Purple (magic) · straight through the great wall', setup: ultimate('purple', staffIn, before), beats: keyThen(0.4, 'KeyT', 'T', 0, -31, 7), seconds: 6.5 },
+  { id: 'ult-dawn', caption: 'Dawnbringer (magic) · a slow sun into the great wall', setup: ultimate('dawnbringer', staffIn, before), beats: keyThen(0.4, 'KeyT', 'T', 0, -31, 7), seconds: 11 },
+];
+REELS.fireaxe = [
+  { id: 'sunrend', caption: 'Sunrend · a heavy cut that sets the ground alight', setup: `${calm}; ${greataxe}; ${strikers([0, 22], [2.4, 21])}`, beats: [[0.4, famCast('sunrend', 20)]], seconds: 3.2, cam: nearer },
+  { id: 'fault-fire', caption: 'Faultline · the ground splits and burns', setup: `${calm}; ${greataxe}; ${strikers([0, 21.6])}`, beats: [[0.4, famCast('faultline', 20)]], seconds: 3.6, cam: nearer },
+  { id: 'cinder', caption: 'Cinderquake alone · it cracks the ground, little damage', setup: `${calm}; ${greataxe}; ${strikers([0, 26.4], [2.4, 25.6], [-2.4, 25.6])}`, beats: [[0.4, famCast('cinderquake', 26)]], seconds: 2.6, cam: nearer },
+  { id: 'cinder-set', caption: 'Sunrend first, then Cinderquake · every fire goes off', setup: `${calm}; ${greataxe}; ${strikers([0, 25.4], [2.4, 24.6], [-2.4, 24.6])}`, beats: [[0.4, famCast('sunrend', 20)], [2.2, famCast('cinderquake', 25)]], seconds: 4.8, cam: nearer },
+  { id: 'dayarc', caption: 'Day’s Arc · the axe is thrown, and comes back', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [2.2, 21.4])}`, beats: [[0.4, famCast('dayarc', 18)]], seconds: 3.4, cam: nearer },
+  { id: 'meteor', caption: 'Sunfall · high up, then down like a meteor', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [2.2, 19.2])}`, beats: [[0.4, famCast('sunfall', 20)]], seconds: 4, cam: [[11, 3.6, 31], [0, 3, 23.5]] },
+  { id: 'meteor-game', caption: 'Sunfall · as you see it when you play', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [2.2, 19.2])}`, beats: [[0.4, famCast('sunfall', 20)]], seconds: 4 },
+  { id: 'unbowed', caption: 'Unbowed · they hit you, you keep standing', setup: `${calm}; ${greataxe}; ${strikers([0, 27])}`, beats: [[0.4, famCast('unbowed', 26)], [1.1, '__a.blades.strikeHero(60, 0, 27)'], [1.7, '__a.blades.strikeHero(60, 0, 27)'], [2.3, "__a.cast('bolt')"]], seconds: 3.8, cam: [[4.2, 2.1, 25.4], [0, 1.1, 29.4]] },
+];
+REELS.storm2 = [
+  { id: 'flash-wind', caption: 'Flashcut · wind: gone before it is seen', setup: `${calm}; ${katana}; ${strikers([0.3, 25], [-0.4, 21.6])}`, beats: [[0.4, famCast('flashcut', 18)]], seconds: 2.6, cam: nearer },
+  { id: 'step-storm', caption: 'Thunderstep · lightning; whoever is cut carries the charge', setup: `${calm}; ${katana}; ${strikers([0.3, 25], [-0.4, 22.6])}`, beats: [[0.4, famCast('thunderstep', 18)]], seconds: 2.6, cam: nearer },
+  { id: 'gale', caption: 'Gale Draw · the draw throws them into the air', setup: `${calm}; ${katana}; ${strikers([0, 23], [1.8, 22])}`, beats: [[0.4, famCast('galedraw', 18)]], seconds: 3, cam: nearer },
+  { id: 'clap', caption: 'Skyclap · up, then a thunderbolt onto the target', setup: `${calm}; ${katana}; ${strikers([0, 21])}`, beats: [[0.4, famCast('skyclap', 21)]], seconds: 3.2, cam: [[11, 3.6, 31], [0, 3, 23.5]] },
+  { id: 'clap-set', caption: 'Thunderstep first, then Skyclap · it jumps to everyone charged', setup: `${calm}; ${katana}; ${strikers([0.3, 26], [-0.4, 24.4], [5, 17])}`, beats: [[0.4, famCast('thunderstep', 18)], [2, '__a.cast(\'skyclap\', { target: { x: 5, z: 17 } })']], seconds: 4.6, cam: [[-6, 6, 36], [1, 0.8, 21]] },
+  { id: 'fang', caption: 'Moonfang · no element: first a tap, then fully held', setup: `${calm}; ${katana}; ${dummies([0, 20])}`, beats: [[0.4, cast('moonfang', 12, 0.1)], [2, cast('moonfang', 12, 1)]], seconds: 4.4, cam: nearer },
+];
+REELS.spear2 = [
+  { id: 'lance', caption: 'Stormlance · lightning down one line', setup: `${calm}; ${spear}; ${strikers([0, 24], [0.2, 20])}`, beats: [[0.4, famCast('stormlance', 18)]], seconds: 2.8, cam: nearer },
+  { id: 'lance-ice', caption: 'Icicle, then Stormlance · the ice bursts into a live pool', setup: `${calm}; ${spear}; ${strikers([0, 25.6], [2.4, 24.8], [-2.4, 24.8])}`, beats: [[0.4, famCast('icicle', 24)], [2, famCast('stormlance', 24)]], seconds: 4.2, cam: nearer },
+  { id: 'bolt-ice', caption: 'Icicle, then Skybolt · the same pool, from the sky', setup: `${calm}; ${spear}; ${strikers([0, 25], [3.4, 25], [-3.4, 25])}`, beats: [[0.4, famCast('icicle', 24)], [2, famCast('skybolt', 25)]], seconds: 4.8, cam: nearer },
+  { id: 'spear-whirl', caption: 'Whirlpool with the spear · it gathers them', setup: `${calm}; ${spear}; ${strikers([0, 25.6], [3, 27], [-3, 27])}`, beats: [[0.4, famCast('tide6', 26)]], seconds: 3.2, cam: nearer },
+  { id: 'spear-ripple', caption: 'Ripple Thrust with the spear · one drop, 15 m', setup: `${calm}; ${spear}; ${strikers([0, 24], [0.2, 19])}`, beats: [[0.4, famCast('tide7', 18)]], seconds: 2.6, cam: nearer },
+];
+const form = (n: number, caption: string, seconds: number, ...at: Array<[number, number]>): Scene => ({ id: `tide${n}`, caption, setup: `${calm}; ${katana}; ${strikers(...at)}`, beats: [[0.4, famCast(`tide${n}`, at[0][1])]], seconds, cam: nearer });
+REELS.water = [
+  form(1, 'Surface Slash · one broad, level cut', 2.6, [0, 25], [2.4, 24.6]),
+  form(2, 'Water Wheel · a somersault in a wheel of water', 3, [0, 27.4], [1.8, 28.6]),
+  form(3, 'Flowing Dance · three cuts on the move', 3.2, [0, 26.4], [1, 24.4]),
+  form(4, 'Striking Tide · four sweeps in a row', 3.6, [0, 23], [2, 21]),
+  form(5, 'Blessed Rain · soaks the ground, heals you', 3.6, [0, 27]),
+  form(6, 'Whirlpool · gathers them and cuts three times', 3.2, [0, 25.6], [3, 27], [-3, 27]),
+  form(7, 'Ripple Thrust · one drop, 15 m', 2.6, [0, 24], [0.2, 19]),
+  form(8, 'Waterfall Basin · falls where you aim', 3.4, [0, 22.4], [2, 22]),
+  form(9, 'Splashing Flow · quick feet, spray on every side', 3, [0, 27], [1.6, 26]),
+  form(10, 'Constant Flux · the dragon turns four times', 4.6, [0, 25.6], [2.6, 26], [-2.6, 26]),
+  form(11, 'Dead Calm · nothing reaches you, then one clean ring', 3.6, [0, 26.4], [2.4, 27]),
+];
+/** One click takes the whole playstyle; then its own combination, on its own keys. */
+const style = (id: string, caption: string, at: Array<[number, number]>, presses: Array<[number, string, number, number]>, seconds: number): Scene => ({
+  id: `style-${id}`,
+  caption,
+  setup: `${calm}; __a.training.playstyle('${id}'); __a.stance.force(null); __a.ultimate.fill(); ${strikers(...at)}; await __a.step(30, { render: false })`,
+  beats: keysAt(...presses),
+  seconds,
+});
+const trio: Array<[number, number]> = [[0, 24.4], [2.2, 23.6], [-2.2, 23.6]];
+REELS.styles = [
+  style('noon', 'Pride of Noon · greataxe, heavy fire', trio, [[0.4, '1', 0, 24], [1.7, 'Q', 0, 23], [3.3, 'E', 0, 23], [5, 'R', 0, 24], [6.8, 'F', 0, 22]], 9.6),
+  style('thunder', 'Thunder, Then Silence · katana, lightning and wind', trio, [[0.4, 'Q', 0, 18], [1.7, 'E', 0, 28], [3, 'R', 0, 23.6], [4.3, 'F', 0, 23.6]], 6.8),
+  style('current', 'The Quiet Current · katana, the water path', trio, [[0.4, '1', 0, 24], [1.6, 'R', 0, 25], [3.4, 'Z', 0, 24], [5.2, 'E', 0, 20]], 7),
+  style('rainspear', 'Rain and Lightning · spear', trio, [[0.4, 'Q', 0, 24], [2, 'E', 0, 26], [3.6, 'R', 0, 26], [5.6, 'F', 0, 22]], 7.6),
+  style('plain', 'The Plain Mage · Zoltraak and hexagon shields', [[0, 18], [2.6, 16], [-2.6, 16]], [[0.4, 'Q', 0, 18], [1.4, 'E', 0, 18], [4, 'R', 0, 17], [6.4, 'Z', 0, 25]], 8.6),
+  style('infinite', 'Red and Blue · bare hands, gravity, then Hollow Purple', [[0, 18], [3, 17], [-3, 17]], [[0.4, 'E', 0, 18], [2, 'R', 0, 18], [4, 'T', 0, 16]], 9.4),
+  style('wildfire', 'Burning Season · fire driven by wind', [[0, 18], [3, 17], [-3, 17]], [[0.4, 'Q', 0, 20], [2.2, 'E', 0, 18], [5, 'R', 0, 17]], 8.4),
+  style('winter', 'Winter Court · wand, water and ice', [[0, 19], [2.6, 18], [-2.6, 18]], [[0.4, 'Q', 0, 19], [2.4, 'E', 0, 19], [4.6, 'R', 0, 18]], 7.4),
+  style('oath', 'The Oathkeeper · longsword and shield', [[0, 25], [1.8, 24]], [[0.4, 'Q', 0, 24], [2, 'R', 0, 20], [3.8, 'F', 0, 20], [5.4, 'Z', 0, 16]], 7.2),
+  style('thousand', 'Ten Thousand Cuts · twin longswords, tempo', [[0, 27.4], [1.6, 26]], [[0.4, '2', 0, 27], [1.4, 'V', 0, 27], [1.8, 'V', 0, 27], [2.2, 'V', 0, 27], [2.6, 'V', 0, 27], [3.2, 'R', 0, 22], [4.4, 'C', 0, 26]], 7.2),
+];
+
 const argv = process.argv.slice(2);
 const flag = (name: string): string => {
   const i = argv.indexOf(`--${name}`);
@@ -613,7 +698,7 @@ try {
         await sharp(jpg).toFile(`${OUT}/${reel}-${scene.id}${tag}.jpg`);
         for (let f = 0; f < total; f++) if (!ff.stdin.write(jpg)) await once(ff.stdin, 'drain');
         for (let i = 0; i < 3; i++) tiles.push(await sharp(jpg).resize(640).toBuffer());
-        await page.keyboard.press('Escape');
+        await page.keyboard.keyThen('Escape');
         console.log(`${reel}: ${scene.id} still → ${OUT}/${reel}-${scene.id}${tag}.jpg`);
         continue;
       }

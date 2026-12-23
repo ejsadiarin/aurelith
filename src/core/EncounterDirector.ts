@@ -1185,6 +1185,7 @@ export class EncounterDirector extends TidalStance {
         point: new THREE.Vector3(ev.x, ev.y, ev.z),
         radius: ev.scale,
         amount: ev.scale,
+        frameless: ev.slash,
       });
       this.audio.impact(ev.big);
       this.shake(ev.shake, ev.shakeDuration);

@@ -72,6 +72,8 @@ export interface DestructionEvent {
   material: 'wood' | 'leaf' | 'stone' | 'thatch' | 'earth';
   /** #22: a landing thud: dust and a little shake, no impact feedback or hit-stop. */
   quiet?: boolean;
+  /** #107: ground or rock opened by a slash, one of many in a row: it shakes and sounds, the screen doesn't flash. */
+  slash?: boolean;
   /** #24: Emberwick's chapel bell came down with its belfry (it tolls). */
   bell?: boolean;
   /** #24: a lantern fell: a small cosmetic fire burns out where it lies. */
@@ -1323,6 +1325,7 @@ export class Destruction {
         kick: 1.4,
         big: edit.removed > 60 || edit.detached > 0,
         material: 'stone',
+        slash: edit.kind === 'slice',
       });
       if (edit.kind !== 'slice') this.debris.spawn({ x: edit.x, y: edit.y, z: edit.z, count: Math.min(18, 4 + Math.round(size * 1.5)), colors: VOXEL_DEBRIS, material: 'stone', spread: Math.min(6, 1 + size * 0.5), height: 4 });
     };
@@ -1851,6 +1854,7 @@ export class Destruction {
           kick: 1.7,
           big: length >= 6 || width >= 1.5,
           material: 'earth',
+          slash: true,
         });
       }
     }
