@@ -1,4 +1,5 @@
 import { GUARDS } from '../combat/guards';
+import { WARDS } from '../combat/wards';
 import { rangeNote } from './aimShapes';
 import type { ClassId, Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
 import { FAMILY, SCHOOLS, isWeaponFamily, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
@@ -762,7 +763,7 @@ export const SPELLS: Record<
     cooldown: GUARDS.mirror.cooldown,
     glyph: 'i-mirror',
     school: 'Guard',
-    description: 'Raise a pane of carved runes for half a second. It sends a shot back at whoever fired it, and turns a blow aside with a small stagger.',
+    description: 'Raise a pane of shining hexagons for half a second. It sends a shot back at whoever fired it, and turns a blow aside with a small stagger.',
   },
   tower: {
     name: 'Tower Guard',
@@ -903,6 +904,50 @@ export const SPELLS: Record<
     glyph: 'i-winteredge',
     school: 'Katana · Frost',
     description: 'A breath of cold, then one level draw through everything within 5 m. What is soaked freezes solid, wet ground turns to ice with spikes standing on it; what is dry is only chilled.',
+  },
+  // #104: defences.
+  lattice: {
+    name: 'Halo Lattice',
+    cost: WARDS.lattice.cost,
+    cooldown: WARDS.lattice.cooldown,
+    glyph: 'i-lattice',
+    school: 'Light',
+    description: 'A wall of shining hexagons, for 7 s. It stops shots, blows and steps, and your own arts pass through it. Every cell breaks by itself, and a heavy blow of stone shatters it. Lightning stays in it and strikes whoever touches it.' + rangeNote('lattice'),
+    requiresSkill: 'lattice',
+  },
+  cloister: {
+    name: 'Cloister',
+    cost: WARDS.cloister.cost,
+    cooldown: WARDS.cloister.cooldown,
+    glyph: 'i-cloister',
+    school: 'Light',
+    description: 'A dome of hexagons where you stand, for 5.5 s, against every side at once. It does not follow you, its cells are thinner than the Lattice, and a hole stays a hole.',
+    requiresSkill: 'cloister',
+  },
+  veil: {
+    name: 'Rainveil',
+    cost: WARDS.veil.cost,
+    cooldown: WARDS.veil.cooldown,
+    glyph: 'i-veil',
+    school: 'Tide',
+    description: 'A curtain of falling water, for 6 s. Shots come out of it slow and at half their strength; whoever wades through is soaked and held back. Storm electrifies it, frost turns it into a wall of ice, fire boils it into steam.' + rangeNote('veil'),
+    requiresSkill: 'veil',
+  },
+  rime: {
+    name: 'Rimeguard',
+    cost: WARDS.rime.cost,
+    cooldown: WARDS.rime.cooldown,
+    glyph: 'i-rime',
+    school: 'Guard',
+    description: 'The blade laid across in a star of frost, for 1.6 s. It takes three quarters of a blow and chills whoever struck; met as it goes up, it takes all of it and freezes them. Shots pass it, and fire melts it.',
+  },
+  galewheel: {
+    name: 'Galewheel',
+    cost: WARDS.galewheel.cost,
+    cooldown: WARDS.galewheel.cooldown,
+    glyph: 'i-galewheel',
+    school: 'Gale',
+    description: 'Wind circles you for 3.5 s and goes where you go. It turns shots away and sweeps fire, water, ice and steam off the ground, and carries them round: a burning wheel burns. It does not stop a blow.',
   },
 };
 

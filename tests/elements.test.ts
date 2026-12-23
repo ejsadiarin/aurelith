@@ -157,7 +157,7 @@ describe('reactions', () => {
       for (const r of play(list.map((s) => strike(s.replace('!', ''), 100, s.endsWith('!') ? 'heavy' : 'medium'))).reactions) seen.add(r);
     }
     // These three belong to surfaces (tests/surfaces.test.ts).
-    expect([...seen].sort()).toEqual(REACTION_IDS.filter((r) => r !== 'erase' && r !== 'disperse' && r !== 'smother').sort());
+    expect([...seen].sort()).toEqual(REACTION_IDS.filter((r) => !['erase', 'disperse', 'smother', 'electrify', 'splinter', 'gather'].includes(r)).sort());
   });
 });
 

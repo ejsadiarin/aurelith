@@ -368,6 +368,45 @@ export const SKILL_NODES: SkillNode[] = [
     glyph: 'i-boulder',
     branch: 'tide',
   },
+  {
+    id: 'veil',
+    name: 'Rainveil',
+    epithet: 'Rain that waits where you ask it',
+    description: 'Unlocks Rainveil: a curtain of water that slows and weakens shots and soaks whoever wades through.',
+    flavor: 'It is only rain. It has simply agreed to stay.',
+    cost: 1,
+    requires: 'well',
+    x: 556,
+    y: 452,
+    glyph: 'i-veil',
+    branch: 'tide',
+  },
+  {
+    id: 'lattice',
+    name: 'Halo Lattice',
+    epithet: 'Light, set cell by cell',
+    description: 'Unlocks Halo Lattice: a wall of shining hexagons that your own arts pass through.',
+    flavor: 'Bees knew it first. The Halo only made it brighter.',
+    cost: 1,
+    requires: 'ember',
+    x: 330,
+    y: 498,
+    glyph: 'i-lattice',
+    branch: 'solar',
+  },
+  {
+    id: 'cloister',
+    name: 'Cloister',
+    epithet: 'A room with no door',
+    description: 'Unlocks Cloister: a dome of hexagons around the place where you stand.',
+    flavor: 'For as long as it lasts, nothing outside has ever happened.',
+    cost: 1,
+    requires: 'lattice',
+    x: 392,
+    y: 566,
+    glyph: 'i-cloister',
+    branch: 'solar',
+  },
 ];
 
 export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
@@ -398,6 +437,9 @@ export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
   ['well', 'bastion'],
   ['bastion', 'upheaval'],
   ['bastion', 'boulder'],
+  ['well', 'veil'],
+  ['ember', 'lattice'],
+  ['lattice', 'cloister'],
 ];
 
 export const ROOT_POS = { x: 500, y: 516 };

@@ -25,4 +25,8 @@ export const REACTIONS: Readonly<Record<ReactionId, ReactionEntry>> = {
   disperse: { callout: 'BLOWN AWAY', cue: 'reaction:disperse', rest: 0.5 },
   smother: { callout: 'SMOTHERED', cue: 'reaction:smother', rest: 0.5 },
   erase: { callout: 'DEVOURED', cue: 'reaction:erase', rest: 0.4 },
+  // #104: what the standing defences make of the elements.
+  electrify: { callout: 'ELECTRIFIED', cue: 'reaction:electrify', rest: 0.4 },
+  splinter: { callout: 'SPLINTERED', cue: 'reaction:splinter', rest: 0.25 },
+  gather: { callout: 'SWEPT UP', cue: 'reaction:gather', rest: 0.5 },
 };

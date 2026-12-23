@@ -93,6 +93,8 @@ export interface AurelithDebugApi {
   readonly stone: ReturnType<Game['debugStone']>;
   /** #97: guard skills. */
   readonly guards: ReturnType<Game['debugGuards']>;
+  /** #104: the defences standing, what they met, and a test blow on a barrier. */
+  readonly wards: ReturnType<Game['debugWards']>;
   /** Anime Arts II (#26): `state()` (resonance, cut-in, sanctum, requiem, clash, control arts), `fill()`, `set(id)`, `cast()`, `skip()`, `eclipse(id)`, `press()`. */
   readonly ultimate: ReturnType<Game['debugUltimate']>;
   /** Audio (#17): `state()` (voices, peak dB, bus log, samples), `cues()`, `cue(id, part, at)`, `side(x, y, z)`. */
@@ -188,6 +190,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get stone() {
       return game.debugStone();
+    },
+    get wards() {
+      return game.debugWards();
     },
     get guards() {
       return game.debugGuards();

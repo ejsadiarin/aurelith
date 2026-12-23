@@ -64,6 +64,13 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   mirror: attack('aether', 0, 3),
   parry: attack('aether', 0, 0),
   tower: attack('aether', 0, 0),
+  // #104: what the new defences do to whoever touches them; `wardshock` is storm left in a barrier or a veil.
+  lattice: attack('aether', 0, 0),
+  cloister: attack('aether', 0, 0),
+  veil: attack('tide', 1, 0, 0.9),
+  rime: attack('frost', 1, 0, 0.8),
+  galewheel: attack('gale', 1, 0),
+  wardshock: attack('storm', 1, 0),
   petal: attack('aether', 0, 3),
   reed: attack('aether', 0, 0.8),
   shieldrush: attack('aether', 0, 5),
@@ -98,7 +105,7 @@ export const EDGES: Readonly<Record<'solar' | 'tide' | 'frost', { potency: numbe
 };
 export type EdgeElement = keyof typeof EDGES;
 /** #101: thrown rock takes fire, water or ice along too, though it is stone itself; so does Windshear's air, and a plain blow under Emberbrand. */
-export const TAKES_EDGE: ReadonlySet<string> = new Set(['boulder', 'stonebreaker', 'windshear', 'basic']);
+export const TAKES_EDGE: ReadonlySet<string> = new Set(['boulder', 'stonebreaker', 'windshear', 'basic', 'galewheel']);
 
 export type BasicClass = 'mage' | 'warrior' | 'ranger';
 

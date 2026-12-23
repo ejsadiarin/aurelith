@@ -49,6 +49,10 @@ export type ActionId =
   | 'legion'
   | 'upheaval'
   | 'boulder'
+  | 'lattice'
+  | 'cloister'
+  | 'veil'
+  | 'galewheel'
   | 'gravity_repel'
   | 'gravity_launch'
   | 'sanctum'
@@ -237,6 +241,8 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   // #97: the guard dropped wide after a parry that met nothing; the shield held up, legs free to walk.
   parry_open: bladeSkill('parry_open', 0.4, { blend: 0.05, rootLock: false }),
   tower: bladeSkill('tower', 2.6, { blend: 0.09, rootLock: false }, 'upper'),
+  // #104: the blade laid across before the chest, legs free to walk.
+  rime: bladeSkill('rime', 1.7, { blend: 0.08, rootLock: false }, 'upper'),
 };
 
 export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
@@ -303,6 +309,12 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // #101: both palms driven down and the ground answers; the rock hauled up out of it and thrown overhand.
   upheaval: full('Farm_PlantSeed', 0.25, 0.22, 0.14, 0.34, { strike: [0.05, 0.24, 0.6, 0.72, 0.85], tail: { seconds: 0.15, to: 0.95 } }),
   boulder: full('OverhandThrow', 0.2, 0.55, 0.14, 0.36, { rootLock: true, ...HURL }),
+  // #104: both palms pushed forward and the wall lights before them; a hand thrown up and the dome closes; the
+  // water called up with a rising sweep; the wind set turning with an open arm.
+  lattice: full('Push_Loop', 0.1, 0.16, 0.2, 0.32, { speed: 1.4 }),
+  cloister: full('Spell_Simple_Enter', 0, 0.2, 0.2, 0.34, { strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
+  veil: upper('Sword_Regular_A', 0.04, 0.18, 0.12, 0.3, { ...RISING }),
+  galewheel: upper('Sword_Regular_B', 0.06, 0.12, 0.12, 0.28, { ...BACKHAND }),
   // Mirror Legion: the shield snapped open, the selves step out.
   legion: upper('Idle_Shield_Break', 0.05, 0.18, 0.1, 0.3, { speed: 1.2 }),
   // Twin Gravity: a two-handed push (Repel) and the overhand hurl (Collapse).

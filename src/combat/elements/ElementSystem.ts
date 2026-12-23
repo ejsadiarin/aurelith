@@ -59,6 +59,16 @@ export interface ElementHost {
   calloutAt(x: number, y: number, z: number, text: string): void;
 }
 
+/** #104: the hero's standing defences, as shots and arts meet them (`WardArts`). */
+export interface WardRules {
+  /** A hostile shot moves on to `to`: may slow or turn it. False: it is stopped here. */
+  shot(shot: Shot, to: { x: number; y: number; z: number }): boolean;
+  /** An art of real strength runs from a to b, `radius` wide (a = b: a blast). */
+  art(element: ElementId, ax: number, az: number, bx: number, bz: number, radius: number): void;
+  /** The way round a barrier that holds this walker, or null. */
+  detour(from: { x: number; y: number; z: number }, tx: number, tz: number, radius: number): { x: number; z: number } | null;
+}
+
 const HERO_CALLOUT: Readonly<Partial<Record<StatusId, string>>> = { burning: 'BURNING', soaked: 'SOAKED', chilled: 'CHILLED' };
 
 export const ELEMENT_TUNING = {
@@ -97,6 +107,8 @@ export class ElementSystem {
   readonly hero: ElementState = createElementState();
   /** Movement multiplier of the hero's statuses. */
   heroSlow = 1;
+  /** #104: set once the hero has a defence of that kind. */
+  wards: WardRules | null = null;
   /** Reactions so far, by id (harness). */
   readonly counts: Record<string, number> = {};
   private view: SurfaceView;
@@ -211,6 +223,7 @@ export class ElementSystem {
     if (!a) return;
     this.clash.blast(this.spec(art, a, 'wave', radius, 0), at.x, at.y + 0.9, at.z, radius);
     this.cover.blast(at.x, at.z, radius, a.power, a.element);
+    this.pass(a, at.x, at.z, at.x, at.z, radius);
     if (a.power >= ELEMENT_TUNING.counterPower) this.answer(at, radius, a.power, a.element);
     this.mark(art, at, radius * 0.7);
   }
@@ -230,6 +243,7 @@ export class ElementSystem {
   launch(art: string, from: THREE.Vector3, to: THREE.Vector3, seconds: number, radius: number, charge = 0, kind: ShotKind = 'orb'): Shot | null {
     const a = this.attack(art);
     if (!a) return null;
+    this.pass(a, from.x, from.z, to.x, to.z, radius);
     return this.clash.launch(this.spec(art, a, kind, radius, charge), from.x, from.y, from.z, to.x, to.y, to.z, seconds);
   }
 
@@ -242,7 +256,12 @@ export class ElementSystem {
 
   /** False when a wall or another skill stopped it. */
   carry(shot: Shot | null, to: THREE.Vector3): boolean {
-    return !shot || this.clash.moveTo(shot, to.x, to.y, to.z);
+    if (!shot) return true;
+    if (this.wards && shot.team === 'hollow' && !shot.dead && !this.wards.shot(shot, to)) {
+      shot.dead = true;
+      return false;
+    }
+    return this.clash.moveTo(shot, to.x, to.y, to.z);
   }
 
   end(shot: Shot | null): void {
@@ -268,9 +287,42 @@ export class ElementSystem {
       const length = from.distanceTo(to);
       to.sub(from).multiplyScalar(Math.max(0, r.t - 0.5 / Math.max(0.5, length))).add(from);
     }
+    this.pass(a, from.x, from.z, to.x, to.z, radius);
     // The Solar Cannon only burns where it touches down (it marks that itself).
     if (a.ground > 0 && art !== 'cannon') this.markLine(art, from, to, Math.min(1.8, Math.max(0.9, radius)));
     return out;
+  }
+
+  /* #104: standing defences ---------------------------------------------- */
+
+  /** A light touch of an element (a basic bolt) changes nothing that stands. */
+  private pass(a: ElementAttack, ax: number, az: number, bx: number, bz: number, radius: number): void {
+    if (a.potency >= 1) this.wards?.art(a.element, ax, az, bx, bz, radius);
+  }
+
+  /** A defence met an element: counted and shown like any other reaction. */
+  wardMeets(kind: ReactionId, element: ElementId, at: { x: number; y: number; z: number }, radius: number): void {
+    const { x, y, z } = at;
+    this.react(kind, x, y, z, radius, this.came(element, x, z));
+    if (this.rested(REACTIONS[kind].callout)) this.host.calloutAt(x, y + 1.8, z, REACTIONS[kind].callout);
+  }
+
+  wardCloud(x: number, z: number, radius: number): void {
+    this.surfaces.cloud(x, z, radius, this.heroPaint());
+  }
+
+  /** A veil that froze stands on as ice, with every rule raised ice has. */
+  wardIce(specs: readonly SegmentSpec[], own: RaiseOptions): Cover | null {
+    const cover = this.cover.raise('ice', specs.filter((s) => this.roomFor(s)), HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz), own);
+    if (cover) this.unseat(cover, 0);
+    return cover;
+  }
+
+  /** Whatever lies on the ground or hangs over it here is swept off. */
+  sweepGround(x: number, z: number, radius: number): void {
+    const steam = this.surfaces.sample(x, z, _surface).steam > 0.1;
+    this.surfaces.paint('void', x, z, radius, 1, this.heroPaint());
+    if (steam) this.wardMeets('disperse', 'gale', { x, y: this.host.heightAt(x, z) + 0.3, z }, radius);
   }
 
   /** Something goes off at a point: the ground, hostile shots, telegraphs and cover in reach. */
@@ -283,6 +335,7 @@ export class ElementSystem {
       this.cover.blast(center.x, center.z, radius, power, a.element);
       if (power >= ELEMENT_TUNING.counterPower) this.answer(center, radius, power, a.element);
     }
+    this.pass(a, center.x, center.z, center.x, center.z, radius);
     if (a.element === 'frost') this.raiseSpikes(center.x, center.z, radius);
     this.mark(art, center, radius * 0.92);
   }
@@ -354,6 +407,7 @@ export class ElementSystem {
       const p = _p.set(origin.x + fx * radius * d, origin.y, origin.z + fz * radius * d);
       this.clash.blast(this.spec(art, a, 'wave', radius * r, 0), p.x, p.y + 0.9, p.z, radius * r);
       this.cover.blast(p.x, p.z, radius * r, a.power * 0.7, a.element);
+      this.pass(a, p.x, p.z, p.x, p.z, radius * r);
       this.mark(art, p, radius * r);
     }
   }
@@ -676,6 +730,7 @@ export class ElementSystem {
   slam(id: EnemyAttackId, owner: OwnerId, pos: THREE.Vector3, radius: number): void {
     const a = ENEMY_ELEMENTS[id];
     this.cover.blast(pos.x, pos.z, radius, a.power, a.element);
+    this.pass(a, pos.x, pos.z, pos.x, pos.z, radius);
     if (a.ground <= 0) return;
     this.by.owner = owner;
     this.by.team = 'hollow';
@@ -707,6 +762,11 @@ export class ElementSystem {
   /** Remember what is about to hit the hero; `heroHurt` applies it if it lands. */
   incomingAttack(id: EnemyAttackId | null): void {
     this.incoming = id;
+  }
+
+  /** #104: the enemy attack landing on the hero right now, while its blow is resolved. */
+  get landing(): EnemyAttackId | null {
+    return this.incoming;
   }
 
   heroHurt(amount: number): void {
@@ -743,6 +803,8 @@ export class ElementSystem {
 
   /** Where to walk first when a wall is in the way, or null. The result object is reused. */
   detour(from: THREE.Vector3, tx: number, tz: number, radius: number): { x: number; z: number } | null {
+    const held = this.wards?.detour(from, tx, tz, radius);
+    if (held) return held;
     if (this.cover.activeCount === 0) return null;
     return this.cover.detour(from.x, from.z, tx, tz, radius, 9, this.host.heightAt(from.x, from.z), _way) ? _way : null;
   }

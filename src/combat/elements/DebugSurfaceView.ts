@@ -21,6 +21,9 @@ const REACTION_COLOR: Readonly<Record<ReactionId, number>> = {
   disperse: 0x9fe3b4,
   smother: 0xb59a78,
   erase: 0x9a5bff,
+  electrify: 0xffe24a,
+  splinter: 0xdcebff,
+  gather: 0x9fe3b4,
 };
 
 const BURSTS = 40;

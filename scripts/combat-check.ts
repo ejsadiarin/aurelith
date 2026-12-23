@@ -20,6 +20,8 @@
  *    links, resources flat over 50), right click raises nothing; Rune Mirror returns an archer's shot and turns a
  *    blow; Tower Guard stops the front and not the back, costs Focus, walks slowly, is refused without a shield.
  *    Sheets and clips → docs/shots/97/
+ *  - #104 the new defences (`wards`): Halo Lattice, Cloister, Rainveil, Rimeguard, Galewheel: what each stops, what beats
+ *    it, what storm, frost, fire and stone make of it
  *  - #63 Tidal keys: in the stance 1 2 3 4 cast forms 8–11, the right button
  *    does nothing, 5 releases; outside it 1 is the buff slot again
  *  - a Bulwark's poise break staggers it (visible, 1.3× damage taken)
@@ -984,6 +986,262 @@ async function main(): Promise<void> {
       await shot('../97/tower-no-shield');
       if ((await guards()).up === null && (await vitals()).focus >= f2 && (await cooldown('tower')) === 0 && /needs a shield/i.test(status)) ok('without a shield Tower Guard is refused with "needs a shield", nothing spent');
       else fail(`no shield: up ${JSON.stringify((await guards()).up)}, cooldown ${await cooldown('tower')}, message ${/needs a shield/i.test(status)}`);
+    }
+
+    // ---- #104: the new defences -------------------------------------------
+    if (want('wards')) {
+      interface Wards {
+        barriers: Array<{ id: string; cells: number; standing: number; charged: number; life: number }>;
+        veil: { life: number; charge: number } | null;
+        rime: number | null;
+        wheel: { life: number; carry: string | null } | null;
+        tally: Record<'stopped' | 'brokenCells' | 'blocked' | 'veiled' | 'turned' | 'chilled' | 'frozen' | 'shocked' | 'steam' | 'iced' | 'melted', number>;
+      }
+      const wards = (): Promise<Wards> => debug<Wards>(page, '__a.wards.state()');
+      const counts = (): Promise<Record<string, number>> => debug(page, '__a.elements.state().reactions');
+      const say = (good: boolean, yes: string, no: unknown): void => (good ? ok(yes) : fail(`${yes}: ${JSON.stringify(no)}`));
+      /** Shaders linked since the ground was cleared, whatever a restart of the run links. */
+      let base = 0;
+      const late: string[] = [];
+      const tally = async (what: string): Promise<void> => {
+        const n = (await links()) - base;
+        if (n > 0) late.push(`${what} ${n}`);
+      };
+      const call = (id: string, x: number, z: number): Promise<unknown> => debug(page, `__a.cast('${id}', { target: { x: ${x}, z: ${z} }, charge: 0.4 })`);
+      /** Fresh ground with free casts; the hero can be hurt. */
+      const ground = async (family: string): Promise<V> => {
+        const P = await yard(MELEE.has(family) ? 'warrior' : 'mage', family, false);
+        await debug(page, "(__a.training.toggle('noCooldowns', true), __a.training.toggle('infiniteFocus', true), __a.elements.clear(), __a.vfx.clear())");
+        // One of each kind far off: a Hollow's own material links with the first of its kind, not with what is checked here.
+        await debug(page, `(['husk', 'archer', 'golem'].forEach((k, i) => __a.spawnEnemy(k, ${P.x + 40} + i * 4, ${P.z + 40})), __a.training.spawn('striker', ${P.x + 36}, ${P.z + 40}))`);
+        await step(30);
+        await debug(page, `__a.camera({ x: ${P.x + 30}, y: ${P.y + 6}, z: ${P.z + 30} }, { x: ${P.x + 44}, y: ${P.y}, z: ${P.z + 40} })`);
+        await step(4);
+        await debug(page, '__a.clearCamera()');
+        await step(4);
+        base = await links();
+        return P;
+      };
+      const archerAt = (P: V): Promise<number> => debug<number>(page, `__a.spawnEnemy('archer', ${P.x}, ${P.z - 10})`);
+      const until = async (test: () => Promise<boolean>, frames: number): Promise<boolean> => {
+        for (let i = 0; i < frames; i += 2) {
+          if (await test()) return true;
+          await step(2, false);
+        }
+        return false;
+      };
+      const at = (id: number): Promise<{ x: number; z: number } | undefined> => debug(page, `__a.hollow.list().find((e) => e.id === ${id})`);
+
+      // The real key and click: aimed like any placed art, paid for, cooling.
+      let P = await yard('mage', 'staff', false);
+      await debug(page, "__a.loadout.set(0, 'lattice')");
+      const spot = await project(P.x, P.y, P.z - 3.6);
+      await page.mouse.move(spot!.clientX, spot!.clientY);
+      const focus0 = (await vitals()).focus;
+      await page.keyboard.press('q');
+      await step(4);
+      const armed = await debug<{ aiming: unknown }>(page, '__a.aim.state()');
+      await page.mouse.down();
+      await page.mouse.up();
+      await step(30);
+      let w = await wards();
+      say(Boolean(armed.aiming) && w.barriers[0]?.id === 'lattice' && focus0 - (await vitals()).focus > 18 && (await cooldown('lattice')) > 10, `Halo Lattice: Q shows where it will stand, a click raises ${w.barriers[0]?.cells} cells for its Focus and cooldown`, { armed, w });
+
+      // An archer's shot stops in it; the hero's own goes through.
+      P = await ground('staff');
+      await call('lattice', P.x, P.z - 3.6);
+      await step(30, false);
+      await archerAt(P);
+      const hp0 = (await vitals()).hp;
+      await until(async () => (await wards()).tally.stopped > 0, 400);
+      await shot('../97/ward-lattice');
+      w = await wards();
+      say(w.tally.stopped > 0 && (await vitals()).hp >= hp0, `an archer's shot stops in the Lattice (${w.tally.stopped}), the hero unhurt`, w);
+      const target = (await debug<number[]>(page, `(__a.hollow.list().forEach((e) => __a.hollow.hit(e.id, 1e9, 1)), __a.training.spawn('sentinel', ${P.x}, ${P.z - 8}))`))[0];
+      await debug(page, `__a.verbs.lock(${target})`);
+      const hits0 = await debug<number>(page, '__a.training.stats().hits');
+      await debug(page, "__a.cast('bolt')");
+      await step(60, false);
+      say((await debug<number>(page, '__a.training.stats().hits')) > hits0, 'the hero\'s own bolt passes through it', w);
+
+      // Cell by cell, and stone shatters.
+      await tally('lattice');
+      P = await ground('staff');
+      await call('lattice', P.x, P.z - 3.6);
+      await step(30, false);
+      const one = await debug<number[]>(page, `[1, 1, 1, 1].map(() => { __a.wards.strike(${P.x}, ${P.z - 8}, 1, 'aether'); return __a.wards.state().barriers[0].standing; })`);
+      const c0 = (await counts()).splinter ?? 0;
+      await debug(page, `__a.wards.strike(${P.x + 2}, ${P.z - 8}, 4, 'stone')`);
+      const seven = (await wards()).barriers[0];
+      await step(6);
+      await shot('../97/ward-splinter');
+      const cells = seven.cells;
+      say(one[2] === cells && one[3] === cells - 1 && one[3] - seven.standing >= 5 && ((await counts()).splinter ?? 0) > c0, `four light blows break one cell, one heavy stone blow ${one[3] - seven.standing} (reaction: splinter)`, { one, seven });
+      const golem = await debug<number>(page, `__a.spawnEnemy('golem', ${P.x - 1}, ${P.z - 7})`);
+      const before = (await wards()).barriers[0]?.standing ?? 0;
+      await until(async () => ((await wards()).barriers[0]?.standing ?? 0) < before - 3, 500);
+      say(((await wards()).barriers[0]?.standing ?? 0) < before - 3, 'a golem walks into it and breaks its way through', { golem, before, now: await wards() });
+
+      // Storm stays in it.
+      await tally('stone');
+      P = await ground('staff');
+      await call('lattice', P.x, P.z - 3.6);
+      await step(30, false);
+      await call('thunder', P.x, P.z - 4);
+      await step(40, false);
+      const charged = (await wards()).barriers[0]?.charged ?? 0;
+      const husk = await debug<number>(page, `__a.spawnEnemy('husk', ${P.x}, ${P.z - 6})`);
+      await until(async () => (await wards()).tally.shocked > 0, 200);
+      w = await wards();
+      say(charged > 0 && w.tally.shocked > 0 && ((await counts()).electrify ?? 0) > 0, `Thunderclap stays in the Lattice (${charged.toFixed(1)} s) and shocks a husk that touches it`, { charged, husk, w });
+
+      // Cloister: every side, holes, bodies held, time.
+      await tally('storm');
+      P = await ground('staff');
+      await call('cloister', P.x, P.z - 4);
+      await step(40);
+      const h1 = (await vitals()).hp;
+      for (const [x, z] of [[0, -4], [4, 0], [-4, 1], [0, 5]]) await debug(page, `__a.blades.strikeHero(5, ${P.x + x}, ${P.z + z})`);
+      const held = (await vitals()).hp;
+      const near = await debug<number>(page, `__a.spawnEnemy('husk', ${P.x}, ${P.z - 4})`);
+      await step(80, false);
+      const pos = await at(near);
+      await shot('../97/ward-cloister');
+      const gap = pos ? Math.hypot(pos.x - P.x, pos.z - P.z) : 0;
+      for (let i = 0; i < 3; i++) await debug(page, `__a.blades.strikeHero(5, ${P.x + 4}, ${P.z})`);
+      const holed = (await vitals()).hp;
+      await step(300, false);
+      say(held >= h1 && gap > 1.6 && holed < held && (await wards()).barriers.length === 0, `Cloister stops blows from four sides and holds a husk ${gap.toFixed(2)} m off; through a hole the blow lands; it goes out by itself`, { h1, held, holed, gap, w: await wards() });
+
+      // Rainveil: slow, weak shots; soaked waders; steam, ice, storm.
+      const veil = async (): Promise<V> => {
+        const Q = await ground('staff');
+        await call('veil', Q.x, Q.z - 3.8);
+        await step(40);
+        return Q;
+      };
+      await tally('cloister');
+      P = await veil();
+      await archerAt(P);
+      await until(async () => (await wards()).tally.veiled > 0, 400);
+      await step(2);
+      await shot('../97/ward-veil');
+      const slow = await debug<number>(page, '__a.hollow.fx().arrows');
+      say((await wards()).tally.veiled > 0 && slow > 0, 'an archer\'s shot comes out of the Rainveil slowed and still in the air', await wards());
+      await tally('veil shot');
+      P = await veil();
+      const wader = await debug<number>(page, `__a.spawnEnemy('husk', ${P.x}, ${P.z - 5.2})`);
+      let soaked = false;
+      let inWater = 0;
+      for (let i = 0; i < 100; i++) {
+        await step(2, false);
+        soaked ||= await debug<boolean>(page, `(__a.elements.state().enemies.find((e) => e.id === ${wader})?.statuses.soaked ?? 0) > 0`);
+        const p = await at(wader);
+        if (p && Math.abs(p.z - (P.z - 3.8)) < 0.9) inWater += 2;
+      }
+      say(soaked && inWater > 40, `a husk wades through it for ${(inWater / 60).toFixed(1)} s and comes out soaked`, { soaked, inWater });
+      await tally('veil wade');
+      P = await veil();
+      await call('starfall', P.x, P.z - 4.5);
+      await until(async () => (await wards()).tally.steam > 0, 200);
+      w = await wards();
+      say(w.tally.steam > 0 && w.veil === null, 'fire boils the veil into steam', w);
+      await tally('veil steam');
+      P = await veil();
+      await call('nova', P.x, P.z - 4);
+      await until(async () => (await wards()).tally.iced > 0, 120);
+      await step(30);
+      await shot('../97/ward-ice');
+      w = await wards();
+      const ice = await debug<number>(page, '__a.elements.state().covers');
+      say(w.tally.iced > 0 && w.veil === null && ice > 0, 'frost turns the veil into raised ice', { w, ice });
+      await tally('veil ice');
+      P = await veil();
+      await call('thunder', P.x, P.z - 4);
+      await step(30, false);
+      await debug(page, `__a.spawnEnemy('husk', ${P.x}, ${P.z - 5})`);
+      await until(async () => (await wards()).tally.shocked > 0, 160);
+      say((await wards()).tally.shocked > 0, 'lightning runs through the veil and shocks who touches it', await wards());
+
+      // Rimeguard, by its key.
+      await tally('veil storm');
+      P = await ground('katana');
+      await debug(page, "__a.loadout.set(0, 'rime')");
+      let id = await striker(P);
+      await untilWindup(id, 0.14);
+      await step(1);
+      base = await links(); // its telegraph's own
+      const h2 = (await vitals()).hp;
+      await page.keyboard.press('q');
+      await step(14);
+      await shot('../97/ward-rime');
+      w = await wards();
+      const frozen = w.tally.frozen;
+      say(frozen === 1 && (await vitals()).hp >= h2, 'Rimeguard met as it goes up takes the whole blow and freezes the Striker', w);
+      await tally('rime freeze');
+      P = await ground('katana');
+      await debug(page, "__a.loadout.set(0, 'rime')");
+      id = await striker(P);
+      await untilWindup(id, 0.7);
+      await step(1);
+      base = await links(); // its telegraph's own
+      const t2 = (await wards()).tally.chilled;
+      await page.keyboard.press('q');
+      await step(60, false);
+      say((await wards()).tally.chilled === t2 + 1, 'later in its time it chills instead', await wards());
+      await step(120, false);
+      await page.keyboard.press('q');
+      await step(20, false);
+      const up = (await wards()).rime !== null;
+      await debug(page, `__a.elements.paint('solar', ${P.x}, ${P.z}, 1.5)`);
+      await step(4, false);
+      const now = await hero();
+      await debug(page, `__a.elements.paint('solar', ${now.x}, ${now.z}, 1.5)`);
+      await step(4, false);
+      say(up && (await wards()).rime === null && (await wards()).tally.melted > 0, 'fire under it melts it', await wards());
+
+      // Galewheel.
+      await tally('rime chill');
+      P = await ground('katana');
+      await archerAt(P);
+      const h3 = (await vitals()).hp;
+      const flew = await until(async () => (await debug<{ arrows: number }>(page, '__a.hollow.fx()')).arrows > 0, 500);
+      await call('galewheel', P.x, P.z - 4);
+      await until(async () => (await wards()).tally.turned > 0, 60);
+      await step(3);
+      await shot('../97/ward-wheel');
+      await step(30, false);
+      say(flew && (await wards()).tally.turned > 0 && (await vitals()).hp >= h3, 'Galewheel turns an archer\'s shot away', await wards());
+      await tally('wheel');
+      P = await ground('katana');
+      await debug(page, `__a.elements.paint('solar', ${P.x}, ${P.z}, 2.2)`);
+      await call('galewheel', P.x, P.z - 4);
+      await step(40);
+      const carry = (await wards()).wheel?.carry;
+      const left = await debug<{ burning: number }>(page, `__a.elements.surfaces(${P.x + 1}, ${P.z}).here`);
+      say(carry === 'solar' && !(left.burning > 0) && ((await counts()).gather ?? 0) > 0, 'over fire it sweeps the ground clean and burns', { carry, left });
+
+      // Nothing compiled on the way, and raising them for a while leaves the GPU flat.
+      const res = (): Promise<Record<string, number>> => debug(page, '__a.vfx.stats()');
+      await tally('wheel fire');
+      P = await ground('staff');
+      const loop = async (n: number): Promise<void> => {
+        for (let i = 0; i < n; i++) {
+          for (const art of ['lattice', 'cloister', 'veil', 'galewheel']) {
+            await call(art, P.x, P.z - 4);
+            await step(26, false);
+          }
+          await debug(page, `__a.wards.strike(${P.x}, ${P.z - 8}, 6, 'stone')`);
+        }
+        await step(400, false);
+        await step(4);
+      };
+      await loop(2);
+      const r0 = await res();
+      await loop(10);
+      const r1 = await res();
+      await tally('loop');
+      say(late.length === 0 && ['geometries', 'textures', 'programs', 'materials'].every((k) => r1[k] <= r0[k]), `no shader linked by any of it; 40 defences leave geometries, textures, programs and materials flat`, { late, r0, r1 });
     }
 
     /* ---- 6. Bulwark poise break --------------------------------------- */
