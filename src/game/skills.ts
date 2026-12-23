@@ -388,11 +388,11 @@ export const SKILL_NODES: SkillNode[] = [
     description: 'Unlocks Halo Lattice: a wall of shining hexagons that your own arts pass through.',
     flavor: 'Bees knew it first. The Halo only made it brighter.',
     cost: 1,
-    requires: 'mend',
-    x: 958,
-    y: 508,
+    requires: 'ember',
+    x: 330,
+    y: 498,
     glyph: 'i-lattice',
-    branch: 'tide',
+    branch: 'solar',
   },
   {
     id: 'cloister',
@@ -402,10 +402,10 @@ export const SKILL_NODES: SkillNode[] = [
     flavor: 'For as long as it lasts, nothing outside has ever happened.',
     cost: 1,
     requires: 'lattice',
-    x: 958,
-    y: 600,
+    x: 392,
+    y: 566,
     glyph: 'i-cloister',
-    branch: 'tide',
+    branch: 'solar',
   },
 ];
 
@@ -438,7 +438,7 @@ export const SKILL_LINKS: [SkillId | 'root', SkillId][] = [
   ['bastion', 'upheaval'],
   ['bastion', 'boulder'],
   ['well', 'veil'],
-  ['mend', 'lattice'],
+  ['ember', 'lattice'],
   ['lattice', 'cloister'],
 ];
 

@@ -76,8 +76,9 @@ const VEIL_FRAG = /* glsl */ `
       vec2 q = vec2(vP.x * 0.34 + fract(sin(beat * 12.9) * 43.7), vP.y * 0.26 + fract(sin(beat * 7.7) * 91.3));
       float n = texture2D(uNoise, q).r;
       float n2 = texture2D(uNoise, q * 1.9 + 0.37).r;
-      float vein = smoothstep(0.03, 0.0, abs(n - 0.5)) + 0.7 * smoothstep(0.035, 0.0, abs(n2 - 0.52));
-      color += (vec3(2.6, 2.4, 0.9) * vein + vec3(0.35, 0.32, 0.08)) * uCharge;
+      float vein = smoothstep(0.022, 0.0, abs(n - 0.5)) + 0.7 * smoothstep(0.024, 0.0, abs(n2 - 0.52));
+      // The water darkens round them, so the yellow stands out.
+      color = mix(color, color * vec3(0.5, 0.36, 0.3), uCharge) + (vec3(2.6, 1.7, 0.12) * vein + vec3(0.7, 0.46, 0.02) * crest) * uCharge;
     }
     float body = side * uFade;
     float cover = clamp(0.3 + threads * 0.16 + (crest + foot + ring) * 0.3, 0.0, 0.8);
@@ -204,9 +205,9 @@ const WHEEL_FRAG = /* glsl */ `
     float streak = smoothstep(0.36, 0.7, n * 0.55 + fine * 0.3 + gust * 0.3 - 0.06) * smoothstep(0.0, 0.5, across);
     float edge = smoothstep(0.06, 0.0, abs(vUv.y - 0.5 - 0.3 * sin(along * 6.283 + vBand.y * 5.0))) * smoothstep(0.62, 0.95, gust);
     vec3 tint = mix(uTint, uCarry, uCarried * (0.55 + 0.45 * n));
-    float light = (streak * 1.0 + edge * 1.6) * uUp * (1.0 + uHit) * vBand.z;
+    float light = (streak * 0.62 + edge * 1.5) * uUp * (1.0 + uHit) * vBand.z;
     if (light < 0.004) discard;
-    gl_FragColor = vec4(mix(tint, vec3(1.0), edge * 0.3) * light, clamp((streak * 0.16 + edge * 0.35) * uUp, 0.0, 0.6));
+    gl_FragColor = vec4(mix(tint, vec3(1.0), edge * 0.3) * light, clamp((streak * 0.1 + edge * 0.3) * uUp, 0.0, 0.6));
   }
 `;
 
@@ -261,7 +262,7 @@ export class WheelLight {
   constructor() {
     this.material = new THREE.ShaderMaterial({
       name: 'vfx-wheel',
-      uniforms: { uNoise: { value: vfxNoise() }, uTime: { value: 0 }, uUp: { value: 0 }, uHit: { value: 0 }, uTint: { value: new THREE.Color(0x7dffc4) }, uCarry: { value: new THREE.Color(0xff6a14) }, uCarried: { value: 0 } },
+      uniforms: { uNoise: { value: vfxNoise() }, uTime: { value: 0 }, uUp: { value: 0 }, uHit: { value: 0 }, uTint: { value: new THREE.Color(0x5cf5ae) }, uCarry: { value: new THREE.Color(0xff6a14) }, uCarried: { value: 0 } },
       vertexShader: WHEEL_VERT,
       fragmentShader: WHEEL_FRAG,
       ...SHARED,
@@ -275,7 +276,7 @@ export class WheelLight {
 
   raise(): void {
     this.on = true;
-    this.hit = 0.8;
+    this.hit = 0.25;
     this.carried = this.carrying = 0;
     this.mesh.visible = true;
   }

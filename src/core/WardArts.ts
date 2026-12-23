@@ -57,7 +57,7 @@ const WALL_CELLS = hexWall(WARDS.lattice.width, WARDS.lattice.height, WARDS.latt
 const DOME_CELLS = hexDome(WARDS.cloister.radius);
 const CHARGED = { tint: 0xffe25a, fill: 1.25 };
 /** Hollow this heavy walk through a barrier and break it on the way. */
-const SMASH = { every: 0.35, power: 3 };
+const SMASH = { every: 0.35, power: 4 };
 
 const _cross: Crossing = { t: 0, x: 0, y: 0, z: 0 };
 const _plan: WallPlan = { x: 0, z: 0, dirX: 0, dirZ: 1, width: 0 };
@@ -288,7 +288,7 @@ export class WardArts extends GuardArts implements WardRules {
         if (Math.abs(f) > reach) continue;
         nz = f >= 0 ? 1 : -1;
         depth = reach - Math.abs(f);
-        cell = b.cells.at(at.x, 0.9, at.z - f);
+        cell = b.cells.at(at.x, 1.1, at.z - f);
       } else {
         const d = Math.hypot(at.x, at.z);
         const { hold, radius } = WARDS.cloister;

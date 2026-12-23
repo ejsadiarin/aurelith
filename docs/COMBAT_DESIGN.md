@@ -80,12 +80,29 @@ forced, and everyone keeps the evade. All three are known from the start.
 | Skill | Who | What it does | Timed well | How it is beaten |
 | --- | --- | --- | --- | --- |
 | **Parry** (16 Focus, 4 s) | any blade | a 0.18 s window | staggers; half the Focus and 3/4 of the cooldown back | bait it: a miss leaves 0.4 s with no evade, attack or skill |
-| **Rune Mirror** (22 Focus, 7 s) | staff, wand, bare hands | a pane of carved runes for 0.5 s | a shot goes back to its archer (1.6 spell power); a blow is turned with a small stagger | wait it out |
+| **Rune Mirror** (22 Focus, 7 s) | staff, wand, bare hands | a pane of shining hexagons for 0.5 s | a shot goes back to its archer (1.6 spell power); a blow is turned with a small stagger | wait it out |
 | **Tower Guard** (8 Focus, 6 s from lowering) | longsword and shield | hold up to 2.5 s, walking at 35 %; stops everything from the front; 7 Focus a blow, 16 a heavy one, which pushes 1.1 m | the first 0.15 s is free and staggers | get behind it, or drain the Focus: without enough the guard breaks |
 
 Aegis Ward, Stillwater and Oath's Answer are defence too. Default bars: every blade has Parry, casters Rune Mirror, the longsword also Tower
 Guard. They took an empty key where there was one; the katana gave up Moonfang Crescent's, the staff Solar Lance's, the wand and runehands
 Mirror Legion's. A bar the player had changed is left alone. Numbers in `src/combat/guards.ts`.
+
+A parry carries what its blade went through (#104): over fire, water or ice it looks like it and leaves its status on whoever struck.
+
+### New defences (#104)
+Magic guards are made of light (`docs/ART_BIBLE.md` → Magic guards may glow). In the skill pool, on no default bar. Two hexagon skills rather than one
+with tap and hold: a wall is aimed, a dome is raised on the spot, and choosing one costs a slot.
+
+| Skill | Who | What it does | How it is beaten | What the elements make of it |
+| --- | --- | --- | --- | --- |
+| **Halo Lattice** (26 Focus, 13 s) | Light magic | a wall of 39 hexagons, 6.4 m wide, 7 s; stops shots, blows and steps; your own arts pass through | cell by cell (3.2 power each); go round it | heavy stone **splinters** a cell and all its neighbours, and golems walk through it; storm **electrifies** it for 4 s: touching it shocks |
+| **Cloister** (32 Focus, 18 s) | Light magic | a dome, 2 m, 5.5 s, against every side; stays where it was raised | thinner cells (2.4); a hole stays a hole; pull the caster out | the same |
+| **Rainveil** (22 Focus, 12 s) | Tide magic | a curtain of water, 6.6 m, 6 s: shots come out at 40 % speed and half power, waders are soaked and dragged back | it stops nothing outright; blows reach through; go round | storm **electrifies** it, frost turns it into raised **ice**, fire boils it into **steam** |
+| **Rimeguard** (14 Focus, 9 s) | any blade | 1.6 s behind a star of frost, half speed: takes 3/4 of a blow and chills whoever struck; in the first 0.2 s takes all of it and freezes them | shots pass it; wait it out | fire **melts** it; a soaked attacker freezes at once; wet ground round it turns to ice |
+| **Galewheel** (18 Focus, 12 s) | blade or magic | wind round you for 3.5 s, moving with you: turns shots up to 3 power away, pushes a little | walk in and strike: it stops no blow; heavy shots | **gathers** fire, water or ice off the ground and carries its status to whoever is near; clears steam; spreads the fire of a burning enemy |
+
+Lattice, Cloister and Rainveil are kindled in the Constellation; the other two are known from the start. A light touch (a basic bolt) changes nothing that
+stands: only an art of full potency does. Numbers and rules in `src/combat/wards.ts`. A fire guard was left out on purpose.
 
 ### Stone skills (#101)
 Raised rock is one thing for every skill: it stops steps, shots and beams, has its own strength, and can be thrown, lifted or burst.

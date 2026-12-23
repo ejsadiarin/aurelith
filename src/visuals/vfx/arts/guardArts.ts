@@ -110,6 +110,8 @@ const SIGN_HEIGHT = 1.22;
 export class TowerLight {
   private sign = -1;
   private motes = 0;
+  /** Rest before the next ring: a flurry must not white out. */
+  private rest = 0;
   private strode = 0;
   private side = 1;
   private readonly last = new THREE.Vector3();
@@ -139,6 +141,7 @@ export class TowerLight {
   update(dt: number, p: THREE.Vector3, yaw: number, ground: (x: number, z: number) => number): void {
     const v = this.v;
     this.place(p, yaw);
+    this.rest -= dt;
     const dx = p.x - this.last.x;
     const dz = p.z - this.last.z;
     const moved = Math.hypot(dx, dz);
@@ -177,10 +180,11 @@ export class TowerLight {
     v.aura.strike(strong ? 1.4 : 0.8);
     _n.set(ux, 0, uz);
     const c = { core: 0xffffff, mid: 0xffd27a, edge: 0xff8a1e };
-    v.kit.spawn('ring', { x: x + ux * 0.08, y, z: z + uz * 0.08, normal: _n, from: 0.4, to: strong ? 2.2 : 1.5, duration: 0.4, erode: 0.35, ...c, intensity: strong ? 2 : 1.6 });
+    if (this.rest <= 0) v.kit.spawn('ring', { x: x + ux * 0.08, y, z: z + uz * 0.08, normal: _n, from: 0.4, to: strong ? 2.2 : 1.5, duration: 0.4, erode: 0.35, ...c, intensity: strong ? 2 : 1.6 });
     v.hex.burst(x, y, z, strong ? 26 : 14, { tint: GOLD, speed: 5, dx: ux * 0.8, dz: uz * 0.8, dy: 0.2, size: 0.03, life: 0.5 });
     sparks(m, x - ux * 0.25, p.y + 1.1, z - uz * 0.25, perfect ? 1.7 : heavy ? 1.3 : 0.85);
     m.light(x, y, z, GOLD, strong ? 14 : 8, 8, 0.36);
+    this.rest = 0.2;
     const n = heavy ? 9 : 4;
     for (let i = 0; i < n; i++) {
       const a = yaw + Math.PI + rnd(-0.8, 0.8);

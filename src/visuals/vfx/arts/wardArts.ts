@@ -26,10 +26,10 @@ export function barrierStruck(v: Vfx, x: number, y: number, z: number, nx: numbe
   if (_n.lengthSq() < 0.01) _n.set(0, 1, 0);
   _n.normalize();
   const big = Math.min(1, broke / 5);
-  v.kit.spawn('ring', { x: x + _n.x * 0.12, y, z: z + _n.z * 0.12, normal: _n, from: 0.15, to: 0.9 + big * 1.3, duration: 0.3 + big * 0.14, erode: 0.35, core: 0xffffff, mid: 0xbcd8ff, edge: 0x5a90ff, intensity: 1.5 + big });
+  v.kit.spawn('ring', { x: x + _n.x * 0.12, y, z: z + _n.z * 0.12, normal: _n, from: 0.15, to: 0.9 + big * 1.3, duration: 0.3 + big * 0.14, erode: 0.35, core: 0xffffff, mid: 0xbcd8ff, edge: 0x5a90ff, intensity: 1.3 + big * 0.3 });
   v.hex.burst(x, y, z, 10 + broke * 5, { tint: HEX_WHITE, speed: 3.4 + big * 3, dx: _n.x * 0.7, dz: _n.z * 0.7, outlines: 0.35, size: 0.03 + big * 0.012, life: 0.6 });
   v.matter.light(x, y, z, 0xdcebff, 7 + big * 10, 7, 0.32);
-  if (big > 0.5) v.kit.distort(x, y, z, 0.2 + big * 0.15);
+  if (big > 0.5) v.kit.distort(x, y, z, 0.16);
 }
 
 /** Storm left in a barrier or a veil jumps to whoever touches it. */
@@ -152,7 +152,7 @@ export function wheelSheds(v: Vfx, p: THREE.Vector3, turn: number, radius: numbe
 
 /** A shot caught by the wind and thrown off. */
 export function wheelTurned(v: Vfx, x: number, y: number, z: number, dx: number, dz: number): void {
-  v.wheel.strike(1);
+  v.wheel.strike(0.4);
   _n.set(dx, 0, dz);
   v.kit.spawn('ring', { x, y, z, normal: _n, from: 0.15, to: 0.9, duration: 0.28, erode: 0.35, core: 0xf4fff6, mid: 0x8dffc8, edge: 0x2fbf86, intensity: 1.7 });
   v.hex.burst(x, y, z, 12, { tint: 0x9affd0, speed: 5, dx, dz, spread: 0.4, size: 0.024, life: 0.45 });
