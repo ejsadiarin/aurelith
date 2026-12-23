@@ -1,5 +1,6 @@
-import { CUES, COMBAT_FAMILIES, SAMPLE_FAMILIES, pickIndex, vary, type AudioCue, type CueLayer, type SampleFamily } from './cues';
-import { makeCrunchCurve, bell as synthBell, noise as synthNoise, sample as playSample, tone as synthTone, midiToFreq as m2f, type SynthCtx } from './synth';
+import { CUES, COMBAT_FAMILIES, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
+import { ChargeVoice, layerSeconds, playLayer, type CueSource } from './cuePlayer';
+import { makeSynthCtx, noise as synthNoise, tone as synthTone } from './synth';
 import { airCutoff, makePanner, placeListener, type Vec3 } from './spatial';
 
 export type Mood = 'explore' | 'combat' | 'boss' | 'victory';
@@ -115,10 +116,10 @@ function clamp(value: number, lo: number, hi: number): number {
 }
 
 /**
- * AudioDirector — a small generative score and a compact synthesized spell kit.
+ * AudioDirector — a small generative score, the mixer and the cue engine.
  * The score is four crossfaded pad layers, filtered wind, a breathy overtone
- * choir, a boss drone, sparse bells and a combat heartbeat. SFX are built from
- * oscillators and shaped noise only; no samples, no network.
+ * choir, a boss drone, sparse bells and a combat heartbeat. Skills play the
+ * cues of `cues.ts`: recordings with soft synthesis over them (#108).
  */
 export class AudioDirector {
   private engine: AudioEngine | null = null;
@@ -128,9 +129,9 @@ export class AudioDirector {
   private readonly voices: { end: number; priority: number; input: GainNode | null }[] = [];
   private readonly maxVoices = 32;
   private lastVoiceInput: GainNode | null = null;
-  private synth: SynthCtx | null = null;
+  /** What cues are played from: the synth, the samples and the last picks. */
+  private source: CueSource | null = null;
   private readonly samples = new Map<SampleFamily, AudioBuffer[]>();
-  private readonly lastPick = new Map<SampleFamily, number>();
   private samplesBytes = 0;
   private samplesState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private hrtf = true;
@@ -139,7 +140,7 @@ export class AudioDirector {
   private pendingLegacy: { cast: CastKind | null; impact: boolean | null; flush: boolean } = { cast: null, impact: null, flush: false };
   private cuedRelease = false;
   private cuedImpact = false;
-  private charge: { src: AudioBufferSourceNode | null; osc: OscillatorNode; gain: GainNode; cue: AudioCue } | null = null;
+  private charge: ChargeVoice | null = null;
   /** Bus-gain log for the ducking proof (debug). */
   private readonly busLog: { t: number; music: number; ambience: number; sfx: number; lowpass: number }[] = [];
   private peakDb = -Infinity;
@@ -277,7 +278,7 @@ export class AudioDirector {
       started: false,
     };
 
-    this.synth = { ctx, noise, crunch: makeCrunchCurve() };
+    this.source = { synth: makeSynthCtx(ctx, noise), samples: this.samples, lastPick: new Map(), rand: Math.random };
     void this.loadSamples(ctx);
 
     ctx.onstatechange = () => {
@@ -543,7 +544,7 @@ export class AudioDirector {
   enemyDeath(): void {
     // #17: deaths are positional cues raised by the bus (`kill`); this stays as
     // the fallback when no cue engine is up.
-    if (this.synth) return;
+    if (this.source) return;
     const out = this.beginSfx(1.4, this.randomPan(0.3));
     if (!out || !this.engine) return;
     const t = this.engine.ctx.currentTime + 0.01;
@@ -895,7 +896,7 @@ export class AudioDirector {
     this.thump(out, t + 0.23, boss ? 42 : 51, peak * 0.55);
     // #17: combat percussion layer: low frame-drum toms and a brushed rim,
     // denser for the boss.
-    const s2 = this.synth;
+    const s2 = this.source?.synth;
     if (s2) {
       const toms = boss ? [0.46, 0.58, 0.69, 0.92] : [0.46, 0.69];
       for (let i = 0; i < toms.length; i++) {
@@ -1017,56 +1018,6 @@ export class AudioDirector {
     return input;
   }
 
-  private layerDuration(layer: CueLayer | undefined): number {
-    if (!layer) return 0;
-    let d = 0.1;
-    for (const l of layer.synth ?? []) d = Math.max(d, (l.at ?? 0) + l.dur);
-    for (const l of layer.samples ?? []) {
-      const buffers = this.samples.get(l.family);
-      const len = buffers?.[0]?.duration ?? 0.5;
-      d = Math.max(d, (l.at ?? 0) + len / (l.rate ?? 1));
-    }
-    return d;
-  }
-
-  private playLayer(layer: CueLayer, out: AudioNode, t: number, gain: number): void {
-    const s = this.synth;
-    if (!s) return;
-    for (const l of layer.samples ?? []) {
-      const buffers = this.samples.get(l.family);
-      if (!buffers?.length) continue;
-      const i = pickIndex(l.family, Math.random, this.lastPick.get(l.family) ?? -1) % buffers.length;
-      this.lastPick.set(l.family, i);
-      const v = vary(Math.random);
-      playSample(s, out, t + (l.at ?? 0), buffers[i], { rate: (l.rate ?? 1) * v.rate, gain: l.gain * v.gain * gain });
-    }
-    for (const l of layer.synth ?? []) {
-      const at = t + (l.at ?? 0);
-      const r = vary(Math.random).rate;
-      switch (l.k) {
-        case 'sub':
-          synthTone(s, out, at, l.dur, { f0: l.f0 * r, f1: l.f1, peak: l.peak * gain, attack: 0.004, cutoff: 180 });
-          break;
-        case 'whoosh':
-          synthNoise(s, out, at, l.dur, { type: 'bandpass', f0: l.f0 * r, f1: l.f1 * r, peak: l.peak * gain, attack: l.dur * 0.35, q: l.q ?? 0.9 });
-          break;
-        case 'crunch':
-          synthNoise(s, out, at, l.dur, { type: 'lowpass', f0: l.f0 * r, f1: l.f1, peak: l.peak * gain, attack: 0.004, q: 0.7, drive: true });
-          break;
-        case 'zap':
-          synthTone(s, out, at, l.dur, { type: l.wave, f0: l.f0 * r, f1: l.f1 * r, peak: l.peak * gain, attack: 0.006, cutoff: 6000, drive: l.drive });
-          break;
-        case 'bell':
-          synthBell(s, out, at, m2f(l.midi) * r, l.dur, l.peak * gain);
-          break;
-        case 'splash':
-          synthNoise(s, out, at, l.dur, { type: 'bandpass', f0: l.f0 * r * 2.2, f1: l.f0 * r * 0.6, peak: l.peak * gain, attack: 0.008, q: 0.8 });
-          synthTone(s, out, at + 0.02, l.dur * 0.4, { type: 'sine', f0: l.f0 * r * 0.9, f1: l.f0 * r * 2.4, peak: l.peak * 0.35 * gain, attack: 0.004 });
-          break;
-      }
-    }
-  }
-
   /**
    * Play a cue (#17). `part`: release (cast), impact (+tail, with the cue's
    * weight: heavy ducks the music, cataclysm also cuts every SFX for ~75 ms
@@ -1077,16 +1028,17 @@ export class AudioDirector {
   cue(id: string, opts: { at?: Vec3; part?: 'release' | 'impact' | 'both'; gain?: number; aside?: boolean } = {}): boolean {
     const cue = CUES[id];
     const e = this.engine;
-    if (!cue || !e || !this.synth) return false;
+    const src = this.source;
+    if (!cue || !e || !src) return false;
     const part = opts.part ?? 'release';
     const gain = opts.gain ?? 1;
     let played = false;
     if (part !== 'impact') {
       if (!opts.aside) this.cuedRelease = true;
-      const dur = this.layerDuration(cue.release);
+      const dur = layerSeconds(cue.release, this.samples);
       const out = this.beginSfx(dur, 0, cue.priority, opts.at);
       if (out) {
-        this.playLayer(cue.release, out, e.ctx.currentTime + 0.005, gain);
+        playLayer(src, cue.release, out, e.ctx.currentTime + 0.005, gain * cueTrim(id, 'release'));
         played = true;
       }
     }
@@ -1095,11 +1047,12 @@ export class AudioDirector {
       const delay = part === 'both' ? 0.35 : 0;
       const t = e.ctx.currentTime + 0.005 + delay;
       const silence = cue.weight === 'cataclysm' ? 0.075 : 0;
-      const dur = Math.max(this.layerDuration(cue.impact), this.layerDuration(cue.tail) + 0.04 + silence);
+      const dur = Math.max(layerSeconds(cue.impact, this.samples), layerSeconds(cue.tail, this.samples) + 0.04 + silence);
       const out = this.beginSfx(dur + delay, 0, cue.priority + 1, opts.at);
       if (out) {
-        if (cue.impact) this.playLayer(cue.impact, out, t, gain);
-        if (cue.tail) this.playLayer(cue.tail, out, t + 0.04 + silence, gain);
+        const level = gain * cueTrim(id, 'impact');
+        if (cue.impact) playLayer(src, cue.impact, out, t, level);
+        if (cue.tail) playLayer(src, cue.tail, out, t + 0.04 + silence, level);
         played = true;
       }
       if (cue.weight === 'cataclysm') {
@@ -1161,61 +1114,25 @@ export class AudioDirector {
     g.linearRampToValueAtTime(1, when + seconds + 0.01);
   }
 
-  /** A rising charge loop for a held art; `chargeLevel` raises its pitch. */
+  /** The breath of a held art (#108): it brightens and swells with the charge, and never climbs in pitch. */
   chargeStart(id: string): void {
     this.chargeStop(false);
     const cue = CUES[id];
     const e = this.engine;
-    const s = this.synth;
-    if (!cue?.charge || !e || !s || e.ctx.state !== 'running' || this._muted) return;
-    const now = e.ctx.currentTime;
-    const gain = e.ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(cue.charge.gain, now + 0.25);
-    gain.connect(e.sfxBus);
-    const osc = e.ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.value = cue.charge.f0;
-    const lp = e.ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 1800;
-    osc.connect(lp);
-    lp.connect(gain);
-    osc.start(now);
-    let src: AudioBufferSourceNode | null = null;
-    const loop = cue.charge.loop ? this.samples.get(cue.charge.loop)?.[0] : undefined;
-    if (loop) src = playSample(s, gain, now, loop, { loop: true, gain: 2.2, rate: 0.8 });
-    this.charge = { src, osc, gain, cue };
+    if (!cue?.charge || !e || !this.source || e.ctx.state !== 'running' || this._muted) return;
+    this.charge = new ChargeVoice(this.source, e.sfxBus, cue.charge, e.ctx.currentTime);
   }
 
   chargeLevel(ratio: number): void {
-    const c = this.charge;
-    const e = this.engine;
-    if (!c || !e || !c.cue.charge) return;
-    const r = clamp(ratio, 0, 1);
-    const now = e.ctx.currentTime;
-    c.osc.frequency.setTargetAtTime(c.cue.charge.f0 + (c.cue.charge.f1 - c.cue.charge.f0) * r * r, now, 0.05);
-    if (c.src) c.src.playbackRate.setTargetAtTime(0.8 + 0.9 * r, now, 0.05);
-    c.gain.gain.setTargetAtTime(c.cue.charge.gain * (0.6 + 0.8 * r), now, 0.08);
+    if (this.charge && this.engine) this.charge.set(clamp(ratio, 0, 1), this.engine.ctx.currentTime);
   }
 
   chargeStop(released = true): void {
-    const c = this.charge;
-    const e = this.engine;
+    const voice = this.charge;
     this.charge = null;
-    if (!c || !e) return;
-    const now = e.ctx.currentTime;
-    c.gain.gain.cancelScheduledValues(now);
-    c.gain.gain.setTargetAtTime(0.0001, now, released ? 0.02 : 0.08);
-    c.osc.stop(now + 0.4);
-    c.src?.stop(now + 0.4);
-    window.setTimeout(() => {
-      try {
-        c.gain.disconnect();
-      } catch {
-        // gone
-      }
-    }, 600);
+    if (!voice || !this.engine) return;
+    voice.stop(this.engine.ctx.currentTime, released);
+    window.setTimeout(() => voice.disconnect(), 1000);
   }
 
   /** Per frame: the listener follows the camera; meter the output; log the buses. */

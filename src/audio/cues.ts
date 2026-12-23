@@ -283,14 +283,13 @@ const CLOTH = (r = 1, gain = 0.35): CueLayer => L([s('cloth', gain, { rate: r })
 const FEET = (r = 1, gain = 0.8): CueLayer => L([s('step_dirt', gain, { rate: r }), s('soft_heavy', gain * 0.5, { rate: r })]);
 
 /** Held charges: the breath of the element. */
-const HOLD: Record<'arcane' | 'gale' | 'storm' | 'solar' | 'light' | 'void' | 'steel', ChargeLayer> = {
+const HOLD: Record<'arcane' | 'gale' | 'storm' | 'solar' | 'light' | 'void', ChargeLayer> = {
   arcane: { beds: [{ family: 'wind_loop', gain: 0.6, rate: 1.2 }], from: 500, to: 2200, notes: [74, 81, 88], shimmer: 0.05, gain: 0.3 },
   gale: { beds: [{ family: 'wind_loop', gain: 1, rate: 1.1 }], from: 500, to: 2400, notes: [], gain: 0.3 },
   storm: { beds: [{ family: 'static', gain: 0.5 }, { family: 'wind_loop', gain: 0.6, rate: 0.8 }], from: 900, to: 6000, notes: [], gain: 0.3 },
   solar: { beds: [{ family: 'fire_loop', gain: 1, rate: 0.9 }, { family: 'wind_loop', gain: 0.35, rate: 0.8 }], from: 500, to: 3200, notes: [], gain: 0.32 },
   light: { beds: [{ family: 'fire_loop', gain: 0.5, rate: 0.8 }, { family: 'wind_loop', gain: 0.5 }], from: 450, to: 2000, notes: [62, 69, 74, 81], shimmer: 0.07, gain: 0.3 },
   void: { beds: [{ family: 'wind_loop', gain: 1, rate: 0.55 }], from: 260, to: 800, notes: [38, 45], shimmer: 0.12, gain: 0.34 },
-  steel: { beds: [{ family: 'wind_loop', gain: 0.8, rate: 1.4 }], from: 700, to: 2800, notes: [81, 88], shimmer: 0.03, gain: 0.28 },
 };
 
 /** The eleven Water Forms: one element, each its own size, movement and weight. */
@@ -350,31 +349,15 @@ export const CUES: Record<string, AudioCue> = {
   },
   // A barrage of light shots.
   zoltrain: {
-    charge: HOLD.arcane,
     release: mix(...[0, 0.09, 0.17, 0.27, 0.36, 0.44, 0.55].map((t, i) => after(t, at(0.55, ARCANE.rush(1.25 + (i % 3) * 0.14)))), ARCANE.glint(0.8, 0.045, 14)),
     impact: at(0.9, ARCANE.land(1.2)),
     priority: 3,
-  },
-  // One long, clean, piercing shot.
-  zolsnipe: {
-    charge: HOLD.arcane,
-    release: mix(L([s('wind_rush', 1, { rate: 1.5, hp: 500 }), s('wind_rush', 0.6, { rate: 0.75, hp: 300, at: 0.04 }), s('air', 0.5, { rate: 0.8, hp: 1500 })]), L([], [bell(93, 1.6, 0.03, 0.01), sub(110, 50, 0.3, 0.12)]), ARCANE.glint(1.1, 0.04, 10)),
-    impact: mix(ARCANE.land(0.85), L([s('thunder_crack', 0.3, { rate: 1.6, dur: 0.4, hp: 300 })])),
-    priority: 4,
-    weight: 'heavy',
   },
   // Shots falling from the sky.
   zolrain: {
     release: mix(ARCANE.glint(1.3, 0.05, 18), GALE.breath(1.2), ...[0.3, 0.47, 0.6, 0.78, 0.92].map((t) => after(t, at(0.4, ARCANE.rush(1.1))))),
     impact: at(0.9, ARCANE.land(1.1)),
     priority: 4,
-  },
-  // A small shield of glass.
-  hexpane: {
-    release: mix(ARCANE.glint(0.4, 0.05, 7), L([s('air', 0.3, { hp: 1500, dur: 0.35 })], [bell(86, 0.9, 0.05), bell(93, 0.7, 0.035, 0.03)])),
-    impact: L([s('ice_crack', 0.3, { rate: 1.3 })], [bell(93, 0.8, 0.06), bell(98, 0.6, 0.03, 0.02)]),
-    priority: 3,
-    tier: 'soft',
   },
   step: {
     release: mix(at(0.8, GALE.rush(1.4)), ARCANE.glint(0.25, 0.03, 4)),
@@ -425,7 +408,6 @@ export const CUES: Record<string, AudioCue> = {
   },
   // The Rising Sun (greataxe): a roar that gathers, then one slow, enormous blast.
   risingsun: {
-    charge: HOLD.solar,
     release: mix(L([s('fire_roar', 0.7, { rate: 0.7, in: 0.6 }), s('fire_roar', 0.9, { rate: 0.9, at: 0.7, in: 0.4 }), s('fire_loop', 0.8, { dur: 2.4, in: 0.6 })]), LIGHT.choir(2.4, 0.16, [50, 57, 62]), after(0.9, STEEL.heave(0.7), 0.5)),
     impact: mix(SOLAR.blast(0.65), L([s('fire_roar', 0.9, { rate: 0.6, at: 0.1 }), s('rock_burst', 0.6, { rate: 0.75, at: 0.06 })])),
     tail: mix(after(0.3, STONE.fall(0.6, 0.7)), SOLAR.burn(3.4, 0.8)),
@@ -440,12 +422,23 @@ export const CUES: Record<string, AudioCue> = {
     weight: 'heavy',
   },
   sunrend: {
-    charge: HOLD.solar,
     release: mix(STEEL.heave(0.75), SOLAR.roar(1.15)),
     impact: mix(STEEL.chop(0.75), SOLAR.blast(1.15)),
     tail: SOLAR.burn(1.4, 0.5),
     priority: 5,
     weight: 'heavy',
+  },
+  // Day's Arc: a burning axe, turning over and over on its way out.
+  dayarc: {
+    release: mix(STEEL.heave(0.85), at(0.8, SOLAR.kindle(1.05)), after(0.26, STEEL.heave(0.95), 0.6), after(0.5, STEEL.heave(1), 0.45), SOLAR.burn(1.2, 0.5)),
+    impact: mix(STEEL.chop(0.9), at(0.6, SOLAR.kindle(1.2))),
+    priority: 4,
+  },
+  // Unbowed: a stance set in iron, and the heat going back out.
+  unbowed: {
+    release: mix(STEEL.plate(0.6), FEET(0.65, 0.7), at(0.5, SOLAR.kindle(0.75))),
+    impact: mix(SOLAR.roar(1.1), L([s('punch_heavy', 0.7, { rate: 0.85 })])),
+    priority: 4,
   },
   wildfire: { release: mix(CLOTH(0.7), SOLAR.kindle(0.9), at(0.4, GALE.breath(1.2))), impact: mix(SOLAR.roar(1.1), at(0.5, SOLAR.kindle())), priority: 4 },
   // Dry grass catching, a handful at a time.
@@ -545,7 +538,6 @@ export const CUES: Record<string, AudioCue> = {
   },
   // Skyclap: a crackle that rises, then the sky itself.
   skyclap: {
-    charge: HOLD.storm,
     release: mix(STORM.charge(1.1, 0.3), L([s('wind_gust', 0.4, { rate: 1.1 }), s('thunder_roll', 0.3, { lp: 400, dur: 1.3, in: 0.4 })])),
     impact: mix(STORM.crack(0.85), after(0.05, L([s('thunder_crack', 0.6, { rate: 1.15 })]))),
     tail: after(0.3, STORM.roll(0.7, 0.9)),
@@ -580,7 +572,7 @@ export const CUES: Record<string, AudioCue> = {
   updraft: { release: mix(GALE.breath(1), after(0.12, GALE.rush(0.9), 0.8), CLOTH(0.8, 0.25)), impact: L([s('soft_heavy', 0.7), s('air', 0.3)]), priority: 3 },
   updraft_fall: { release: mix(FEET(0.7, 1), L([], [sub(92, 36, 0.3, 0.12)])), priority: 3, tier: 'soft' },
   // Galedraw: razor wind out of the scabbard.
-  galedraw: { charge: HOLD.steel, release: mix(at(0.7, STEEL.draw(1.2)), GALE.edge(1), after(0.05, GALE.rush(1.1))), impact: mix(STEEL.cut(1.15), at(0.6, GALE.edge(1.2))), priority: 4 },
+  galedraw: { release: mix(at(0.7, STEEL.draw(1.2)), GALE.edge(1), after(0.05, GALE.rush(1.1))), impact: mix(STEEL.cut(1.15), at(0.6, GALE.edge(1.2))), priority: 4 },
   windshear: { release: mix(CLOTH(0.9, 0.25), GALE.edge(0.9)), impact: STEEL.cut(1.15), priority: 4 },
   windshear_fly: { release: mix(GALE.edge(0.85), after(0.05, GALE.rush(1))), priority: 4 },
   galewheel: { release: mix(GALE.rush(0.85), after(0.3, GALE.stay(2.2, 1.2, 0.2), 0.8)), impact: GALE.edge(1.1), priority: 3 },
@@ -654,15 +646,15 @@ export const CUES: Record<string, AudioCue> = {
   },
   // #25 Anime Arts I.
   moonfang: {
-    charge: HOLD.steel,
-    release: mix(STEEL.heave(0.9), GALE.edge(0.75), after(0.06, GALE.rush(0.9), 0.8)),
+    charge: HOLD.light,
+    release: mix(STEEL.heave(0.9), GALE.edge(0.75), LIGHT.bells(0.5, [81, 86, 93]), ARCANE.glint(0.7, 0.03, 8)),
     impact: L([s('wood_crack', 0.6), s('rock_hit', 0.6, { rate: 0.85 }), s('slice', 0.6, { rate: 0.75 })], [sub(96, 36, 0.6, 0.16)]),
     tail: at(0.5, GALE.breath(1)),
     priority: 4,
     weight: 'heavy',
   },
   moonfang_charged: {
-    release: mix(STEEL.heave(0.7), GALE.edge(0.6), after(0.05, GALE.rush(0.65)), L([], [sub(70, 30, 1, 0.18)])),
+    release: mix(STEEL.heave(0.7), GALE.edge(0.6), after(0.05, GALE.rush(0.65), 0.7), LIGHT.bells(0.7), LIGHT.choir(1.8, 0.14, [62, 69, 74]), L([], [sub(70, 30, 1, 0.18)])),
     impact: mix(L([s('blast', 0.7, { rate: 0.95 }), s('wood_crack', 0.7)]), STONE.burst(0.9)),
     tail: mix(L([s('creak', 0.3, { at: 0.3 })]), at(0.7, GALE.breath(0.8))),
     priority: 5,
@@ -782,11 +774,12 @@ for (let i = 0; i < TIDAL.length; i++) {
 export const CUE_IDS = Object.keys(CUES);
 
 /**
- * Map a cast/hit source to a cue id: `tidal3` → `tidal:3`, `basic` → per class,
+ * Map a cast/hit source to a cue id: `tidal3` → `tidal:3`, `basic` → per weapon family
+ * (or class),
  * a charged Zoltraak/Thunder by charge.
  */
-export function resolveCue(source: string, classId: string, charge = 0): string | null {
-  if (source === 'basic') return `basic:${classId}`;
+export function resolveCue(source: string, hand: string, charge = 0): string | null {
+  if (source === 'basic') return `basic:${hand}`;
   const tidal = /^tidal:?(\d+)$/.exec(source);
   if (tidal) return `tidal:${tidal[1]}`;
   if (source === 'zoltraak' && charge >= 0.55) return 'zoltraak_charged';

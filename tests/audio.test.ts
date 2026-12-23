@@ -1,7 +1,11 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CUES, CUE_IDS, SAMPLE_FAMILIES, footSurface, pickIndex, resolveCue, vary } from '../src/audio/cues';
+import { CUE_TRIM } from '../src/audio/levels';
 import { airCutoff, distanceGain, stereoSide } from '../src/audio/spatial';
+import { WEAPON_FAMILIES } from '../src/game/builds';
 import { TIDAL_FORMS } from '../src/game/content';
+import { SLOT_CATEGORY } from '../src/game/loadout';
 import type { SpellId } from '../src/game/types';
 
 const SPELLS: SpellId[] = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step', 'zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder', 'ward'];
@@ -19,12 +23,42 @@ describe('audio cues (#17)', () => {
     expect(new Set(ids.map((id) => CUES[id])).size).toBe(ids.length);
   });
 
-  it('charge arts have rising charge loops', () => {
-    for (const id of ['rasengan', 'zoltraak', 'thunder']) {
+  it('a held charge opens up as it fills, quietly (#108)', () => {
+    for (const id of ['rasengan', 'zoltraak', 'thunder', 'moonfang', 'cannon', 'dawnbringer', 'gravity']) {
       const c = CUES[id].charge;
       expect(c, id).toBeDefined();
-      expect(c!.f1).toBeGreaterThan(c!.f0);
+      expect(c!.to, id).toBeGreaterThan(c!.from);
+      expect(c!.beds.length, id).toBeGreaterThan(0);
+      expect(c!.gain, id).toBeLessThanOrEqual(0.35);
     }
+  });
+
+  it('every skill in the pool has a sound, and so does every weapon', () => {
+    // The identities skills are named here until their ids are in SLOT_CATEGORY on every branch.
+    const added = ['sunrend', 'cinderquake', 'dayarc', 'unbowed', 'risingsun', 'galedraw', 'skyclap', 'stormlance', 'zoltrain', 'zolrain', ...TIDAL_FORMS.map((_, i) => `tide${i + 1}`)];
+    for (const id of [...Object.keys(SLOT_CATEGORY), ...added]) expect(resolveCue(id, 'mage'), id).toBe(id);
+    for (const family of WEAPON_FAMILIES) {
+      const cue = CUES[resolveCue('basic', family)!];
+      expect(cue?.release, family).toBeDefined();
+      expect(cue?.impact, family).toBeDefined();
+    }
+  });
+
+  it('a water form sounds when it is cast and when it lands', () => {
+    // Cast as `tide1`…`tide11`, landing as `tidal0`…`tidal10`.
+    TIDAL_FORMS.forEach((_, i) => {
+      expect(CUES[resolveCue(`tide${i + 1}`, 'katana')!].release, `tide${i + 1}`).toBeDefined();
+      expect(CUES[resolveCue(`tidal${i}`, 'katana')!].impact, `tidal${i}`).toBeDefined();
+    });
+  });
+
+  it('the files on disk are exactly the families in the table', () => {
+    const wanted = Object.entries(SAMPLE_FAMILIES).flatMap(([f, n]) => Array.from({ length: n }, (_, i) => `${f}_${i}.ogg`));
+    expect(readdirSync('public/assets/audio/sfx').filter((f) => f.endsWith('.ogg')).sort()).toEqual(wanted.sort());
+  });
+
+  it('every cue has a measured level', () => {
+    for (const id of CUE_IDS) expect(CUE_TRIM[id], `${id}: run scripts/audio-levels.ts --write`).toBeDefined();
   });
 
   it('every sample a cue names is shipped', () => {
@@ -38,6 +72,7 @@ describe('audio cues (#17)', () => {
 
   it('resolves sources to cues', () => {
     expect(resolveCue('basic', 'warrior')).toBe('basic:warrior');
+    expect(resolveCue('basic', 'greataxe')).toBe('basic:greataxe');
     expect(resolveCue('tidal3', 'mage')).toBe('tidal:3');
     expect(resolveCue('tidal:10', 'mage')).toBe('tidal:10');
     expect(resolveCue('zoltraak', 'mage', 0.2)).toBe('zoltraak');
