@@ -43,6 +43,8 @@ export interface Placement {
   region: RegionId;
   /** Breakable by arts (#21/#22). */
   destructible: boolean;
+  /** A row of looks.ts instead of the region's pick (the valley's authored trees). */
+  look?: string;
 }
 
 interface Layer {
@@ -131,8 +133,8 @@ export const BIOMES: Biome[] = [
     // The bright valley: open meadow, small groves, hedges in flower.
     region: 'halo-fields',
     layers: [
-      { name: 'groves', kind: 'tree', families: ['cloud', 'round', 'cloud'], spacing: 12, density: 0.75, clump: { freq: 0.03, min: 0.5 }, scale: [0.75, 1.2], clearance: 1, radius: 2, maxSlope: 28, pathGap: 3.5, destructible: true },
-      { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 8, density: 0.4, clump: { freq: 0.045, min: 0.48 }, scale: [0.8, 1.5], clearance: 0.7, radius: 0.9, pathGap: 1.5 },
+      { name: 'groves', kind: 'tree', families: ['cloud', 'round', 'cloud'], spacing: 10.5, density: 0.8, clump: { freq: 0.03, min: 0.44 }, scale: [0.75, 1.25], clearance: 1, radius: 2, maxSlope: 28, pathGap: 3.5, destructible: true },
+      { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 6, density: 0.5, clump: { freq: 0.045, min: 0.42 }, scale: [0.8, 1.6], clearance: 0.7, radius: 0.9, pathGap: 1.5 },
       { name: 'stones', kind: 'rock', families: ['boulder'], spacing: 15, density: 0.35, scale: [0.4, 1.1], clearance: 0.8, radius: 0.9, pathGap: 1.5 },
     ],
   },

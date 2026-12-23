@@ -42,7 +42,7 @@ import { NatureKit } from './scatter/NatureKit';
 import { BladeGrass, springStep, type Spring } from './BladeGrass';
 import { smoothstep } from './noise';
 import { ScatterField } from './scatter/ScatterField';
-import { scatter, scatterChecksum, type ScatterSampler } from './scatter/rules';
+import { type Placement, scatter, scatterChecksum, type ScatterSampler } from './scatter/rules';
 import { regionAt, SITES } from './regions';
 
 /** How faceted the ground reads with Settings → Faceted terrain on. */
@@ -430,8 +430,7 @@ export class World {
     for (const tree of this.flora.groveTrees) {
       const trunk = { collider: trunks[tree.base] as Rapier.Collider | null };
       const base = this.flora.treeBases[tree.base];
-      field.register(
-        new BatchObject({
+      const object = new BatchObject({
           id: `grove-tree-${tree.base}`,
           parts: tree.parts,
           interior: 'wood',
@@ -444,8 +443,9 @@ export class World {
               trunk.collider = null;
             }
           },
-        }),
-      );
+        });
+      this.groves.push(object);
+      field.register(object);
     }
   }
 
@@ -482,6 +482,7 @@ export class World {
     const kit = await NatureKit.load(base);
     const t0 = performance.now();
     const placements = scatter(WORLD_SEED, this.scatterSampler());
+    if (this.destruction.heals && kit.source === 'flora') this.growAuthored(placements);
     this.scatterRulesMs = performance.now() - t0;
     const field = new ScatterField(this.destruction.scatterHost(), kit, placements, this.flora.windUniforms);
     this.scatterGroup.add(field.group);
@@ -514,6 +515,22 @@ export class World {
     }
     this.scatterField = field;
     this.scatterSource = kit.source;
+  }
+
+  private readonly groves: BatchObject[] = [];
+
+  /** The valley's authored trees and boulders, grown from the flora kit in place of the old ones. */
+  private growAuthored(placements: Placement[]): void {
+    const add = (family: string, kind: Placement['kind'], look: string, x: number, z: number, scale: number, seed: number): void => {
+      placements.push({ id: 63 * 0x40000000 + placements.length, family, kind, x, z, yaw: (seed * 2.399) % (Math.PI * 2), scale, tint: seed, region: 'halo-fields', destructible: true, look });
+    };
+    const LOOK = { blossom: ['cherry', 'cherry-pale', 'cherry-deep'], golden: ['gold', 'lime', 'gold'], green: ['green', 'deep', 'lime'] };
+    for (const object of this.groves) object.promote();
+    for (const t of this.flora.groves) add(t.seed % 3 === 1 ? 'round' : 'cloud', 'tree', LOOK[t.kind][t.seed % 3], t.x, t.z, 0.86 * t.scale, t.seed);
+    for (const p of this.destruction.retire(['tree', 'boulder'])) {
+      if (p.kind === 'tree') add('cloud', 'tree', [LOOK.blossom, LOOK.green, LOOK.golden][p.variant % 3][p.seed % 2], p.x, p.z, 0.84 * p.scale, p.seed);
+      else add('boulder', 'rock', 'granite', p.x, p.z, 1.15 * p.scale, p.seed);
+    }
   }
 
   /** The set-pieces of #128; without their pack the land simply stands without them. */

@@ -1260,6 +1260,22 @@ export class Destruction {
     }
   }
 
+  /** Take every prop of these kinds out for good (the flora kit grows better ones there). Returns where they stood. */
+  retire(kinds: readonly DestructibleKind[]): Array<{ kind: string; x: number; z: number; yaw: number; scale: number; variant: number; seed: number }> {
+    const out = [];
+    for (let i = this.props.length - 1; i >= 0; i--) {
+      const prop = this.props[i];
+      if (!kinds.includes(prop.kind)) continue;
+      out.push({ kind: prop.kind, x: prop.x, z: prop.z, yaw: prop.yaw, scale: prop.scale, variant: prop.variant, seed: prop.seed });
+      prop.alive = false;
+      this.removeColliders(prop);
+      prop.mesh.removeFromParent();
+      prop.rubble.removeFromParent();
+      this.props.splice(i, 1);
+    }
+    return out;
+  }
+
   /**
    * The healing world: what stands wears its Blender model (houses.py), a mesh
    * that never has to come apart. `find` gives the model of a kind and variant.

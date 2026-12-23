@@ -27,6 +27,17 @@ clear. Quality is paramount: the world sets the tone of the game.
    multiplied by, never darkness; a warm band where light turns to shade; light off the ground from below; sun through leaves; lamps; haze that
    turns to the sun's colour toward it.
 
+## The healing world (owner decisions, 2026-12-24)
+
+Scenery comes before destruction. In the open world:
+- **The ground heals.** A skill opens it for the eye only: `terrain/Scars.ts` stamps depth, bare earth and soot into a window round the viewer, the
+  terrain and grass shaders show it and close it over about 5 s. Heights, colliders and saves never change; characters are drawn standing in the wound (`World.sunkAt`).
+- **Trees and boulders fall and grow back** after 90 s (`SliceField.heal`), never under somebody; bushes after 45 s; barrels, crates, carts, stalls, fences too.
+- **Houses, ruins, shrines and cliffs stand** (`Destruction.stands`): chips, dust, leaves off the roof. So houses wear their full Blender models
+  (`assets-src/blender/world/houses.py` → `village.glb`, `Destruction.clothe`).
+- Blows bend trees and grass (`anime/gust.ts`).
+- The Training Grounds (and a later arena) keep real, lasting destruction. `?debug=1&lasting=1` gives it to the open world for the engine's checks. Check: `npm run heal:check`.
+
 ## Rules
 - Shadows are blue, violet or teal, never grey or black. No surface is one flat tone.
 - Leaves are lit as one crown (normals point out of it), not leaf by leaf.

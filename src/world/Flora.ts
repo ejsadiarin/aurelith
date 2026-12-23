@@ -225,6 +225,8 @@ export class Flora {
   readonly treeBases: Array<{ x: number; z: number; r: number }> = [];
   /** Grove trees as sliceable batch objects (#21): their parts in the wood/leaf batches. */
   readonly groveTrees: Array<{ base: number; parts: BatchPart[] }> = [];
+  /** Where the groves stand and what they are, for the flora kit to grow in their place. */
+  readonly groves: Array<{ x: number; z: number; scale: number; kind: 'blossom' | 'golden' | 'green'; seed: number }> = [];
   private readonly blossomTrees: Array<{ x: number; y: number; z: number }> = [];
   private readonly flowerPoints: Array<{ x: number; y: number; z: number }> = [];
   private readonly densityMeshes: Array<{ mesh: THREE.InstancedMesh; full: number; floor: number; base: Float32Array }> = [];
@@ -536,6 +538,7 @@ export class Flora {
       this.addSmallTree(t, y, wood, leaves);
       grove.push({ base: this.treeBases.length, wood: [w0, wood.partCount], leaves: [l0, leaves.partCount] });
       this.treeBases.push({ x: t.x, z: t.z, r: 0.8 * t.scale });
+      this.groves.push({ x: t.x, z: t.z, scale: t.scale, kind: t.kind === 'blossom' ? 'blossom' : t.kind === 'golden' ? 'golden' : 'green', seed: t.seed });
       if (t.kind === 'blossom') {
         this.blossomTrees.push({ x: t.x, y, z: t.z });
       }

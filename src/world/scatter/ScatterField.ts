@@ -87,6 +87,7 @@ function hash01(n: number): number {
 
 /** The look a placement wears. */
 function lookOf(p: Placement): LookId {
+  if (p.look && p.look in LOOKS) return p.look as LookId;
   const list = REGION_LOOKS[p.region][p.family === 'glowcap' || p.family === 'glowtree' ? 'mushroom' : p.kind];
   if (p.family.startsWith('pine') && !LOOKS[list[p.tint % list.length]].spray) return 'pine-green';
   return list[p.tint % list.length];
