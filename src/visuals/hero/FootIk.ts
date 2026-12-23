@@ -176,7 +176,9 @@ export class FootIk {
     const facing = Math.atan2(_n.x, _n.z);
     const rate = dt > 0 && !Number.isNaN(this.lastYaw) ? Math.abs(wrap(facing - this.lastYaw)) / dt : 0;
     this.lastYaw = facing;
-    this.turning = rate > TURNING ? 0.12 : Math.max(0, this.turning - dt);
+    const behind = input.idle && this.legs.some((leg) => leg.step >= 0 || Math.abs(leg.offYaw.x) > TURN_TWIST / 2);
+    if (rate > TURNING) this.turning = 0.12;
+    else if (!behind) this.turning = Math.max(0, this.turning - dt);
     const wanted = ground ? clamp(input.weight, 0, 1) : 0;
     this.planting = wanted > 0;
     // Feet meet the ground quickly on a landing and let go of it gently.
