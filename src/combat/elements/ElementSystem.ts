@@ -147,6 +147,8 @@ export class ElementSystem {
     this.clash = new ClashField(this.cover, {
       onClash: (v, x, y, z, a, b) => {
         this.view.onClash(v.outcome, put(x, y, z), a.element, b.element, v.power);
+        // An elemental pair has its reaction's own sound.
+        if (!v.reaction) host.reactionSound('skills:meet', x, y, z);
         if (v.reaction) this.react(v.reaction, x, y, z, 1.2 + v.power * 0.15, this.came(a.element, x, z));
         // Fire and water meeting in the air leave a cloud; ice falls as a puddle.
         if (v.reaction === 'steam') this.surfaces.cloud(x, z, 1.6 + v.power * 0.15, this.by);
@@ -307,6 +309,13 @@ export class ElementSystem {
     if (!a || !met) return false;
     this.cover.strike(met.cover, met.segment, a.power, a.element, from.x, from.z);
     return true;
+  }
+
+  /** #101: a reaction a skill brings about itself: fire on steel put out by water, a standing spike melted by fire. */
+  bring(kind: 'steam' | 'melt', at: THREE.Vector3, radius: number): void {
+    if (kind === 'steam') this.surfaces.cloud(at.x, at.z, radius, this.heroPaint());
+    this.react(kind, at.x, at.y + 0.6, at.z, radius, this.came(kind === 'steam' ? 'tide' : 'solar', at.x, at.z, true));
+    if (this.rested(REACTIONS[kind].callout)) this.host.calloutAt(at.x, at.y + 2, at.z, REACTIONS[kind].callout);
   }
 
   /** Only the ground. */
@@ -638,6 +647,11 @@ export class ElementSystem {
     const cover = this.cover.raise('stone', under ? specs : specs.filter((s) => this.roomFor(s)), HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz), own);
     if (cover) for (let i = 0; i < cover.used; i++) this.report(this.surfaces.paint('stone', cover.segments[i].x, cover.segments[i].z, cover.segments[i].halfWidth + 0.3, 1, this.heroPaint()), 'stone');
     return cover;
+  }
+
+  /** #101: ice of a skill's own (Icicle): stands like Nova's spikes. */
+  raiseIce(specs: readonly SegmentSpec[], own: RaiseOptions): Cover | null {
+    return this.cover.raise('ice', specs.filter((s) => this.roomFor(s)), HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz), own);
   }
 
   /** #101: the block of raised stone nearest the hero within `reach`; `segment` says which. */

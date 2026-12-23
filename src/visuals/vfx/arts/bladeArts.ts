@@ -75,6 +75,8 @@ export function edgeTaken(m: Matter, edge: 'solar' | 'tide' | 'frost', from: THR
   const uz = (to.z - from.z) / len;
   let start = 0;
   for (let d = 0; d <= len; d += 0.5) if (inPool(from.x + ux * d, from.z + uz * d)) start = d;
+  // It is drawn up out of the pool, not off its rim.
+  start = Math.max(0, start - 2.6);
   const run = len - start;
   if (run < 0.8) return;
   const at = (d: number, out: THREE.Vector3): THREE.Vector3 => {
@@ -85,7 +87,7 @@ export function edgeTaken(m: Matter, edge: 'solar' | 'tide' | 'frost', from: THR
   const p = _pts[0];
   if (edge === 'tide') {
     for (let i = 0; i < 12; i++) at((run * i) / 11, _pts[i]);
-    m.waterStream(_pts, 12, 0.17, 0.5, { run: 0.12, flat: 0.5, foam: 1.2 });
+    m.waterStream(_pts, 12, 0.3, 0.6, { run: 0.1, flat: 0.45, foam: 1.1 });
     for (let i = 0; i < 5; i++) {
       at((run * (i + 0.5)) / 5, p);
       m.water.spray(p.x, p.y, p.z, 14, { speed: 2.6, spread: 0.9, dx: ux, dy: 0.4, dz: uz, radius: 0.15 });

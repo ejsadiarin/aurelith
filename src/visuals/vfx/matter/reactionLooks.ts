@@ -213,6 +213,12 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
       play(s) {
         s.m.ground.stamp('char', s.x, s.z, 0.9, 0.7);
         s.m.ground.stamp('heat', s.x, s.z, 0.6, 0.6);
+        // What is left of the charge runs over the body for a moment.
+        for (let i = 0; i < 5; i++) {
+          const a = Math.random() * TAU;
+          for (let k = 0; k < 4; k++) _pts[k].set(s.x + Math.cos(a + k * 0.8) * 0.5, s.y + 0.5 - k * 0.35, s.z + Math.sin(a + k * 0.8) * 0.5);
+          s.kit.ribbon('bolt', _pts, 4, { width: 0.09, jitter: 0.18, duration: 0.16, delay: i * 0.13, core: 0xffffff, mid: 0xa8e2ff, edge: 0x5a7dff, intensity: 1.5 });
+        }
         wisp(s, s.x, s.z, 0.9, 1.3, 0, 0x5a5350, 0.4);
       },
     },
@@ -259,13 +265,13 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
       play(s) {
         const { m, x, z, r } = s;
         // Brands thrown past the edge of it, each with its own thread of smoke.
-        for (let i = 0; i < 7; i++) {
+        for (let i = 0; i < (s.chained ? 2 : 5); i++) {
           const a = s.line ? Math.atan2(s.dx, s.dz) + rnd(-0.8, 0.8) : Math.random() * TAU;
           const d = r * rnd(1.1, 1.7);
           const px = x + Math.sin(a) * d;
           const pz = z + Math.cos(a) * d;
-          m.ground.stamp('heat', px, pz, 0.45, 0.9);
-          m.ground.stamp('char', px, pz, 0.6, 0.7);
+          m.ground.stamp('heat', px, pz, 0.5, 0.42);
+          m.ground.stamp('char', px, pz, 0.6, 0.6);
           wisp(s, px, pz, 0.8, rnd(1.2, 2), rnd(0, 0.3), 0x4a413b, 0.4);
         }
       },
@@ -287,17 +293,19 @@ export const REACTION_LOOKS: Readonly<Record<ReactionId, ReactionLook>> = {
       play(s) {
         const { m, x, z, r, target } = s;
         // The sheet lets go all at once: a low ring of water runs out over the rim.
-        if (!target) m.water.wave(x, z, 0, TAU, r * 0.35, r * 1.35, 0.42, 0.95);
+        if (!target) m.water.wave(x, z, 0, TAU, r * 0.35, r * 1.5, 0.7, 1.15);
         m.water.spray(x, s.ground(x, z) + (target ? 1 : 0.2), z, target ? 60 : 110, { speed: 4.2, spread: 1, dy: 0.85, radius: r * 0.5 });
-        m.ground.wash(x, z, r * 1.3);
-        m.ground.stamp('wet', x, z, r * 1.25);
+        m.ground.wash(x, z, r * 1.4, 0);
+        m.ground.stamp('wet', x, z, r * 1.4);
+        Currents.quench(m.volumes, x, z, r * 1.6);
       },
     },
     trace: {
-      at: 0.55,
+      at: 0.62,
       play(s) {
-        s.m.ground.wash(s.x, s.z, s.r * 1.3);
-        s.m.ground.stamp('wet', s.x, s.z, s.r * 1.25);
+        Currents.quench(s.m.volumes, s.x, s.z, s.r * 1.6);
+        s.m.ground.wash(s.x, s.z, s.r * 1.4, 0);
+        s.m.ground.stamp('wet', s.x, s.z, s.r * 1.4);
         for (let i = 0; i < 9; i++) {
           const a = i * 2.39996;
           const d = s.r * Math.sqrt((i + 0.5) / 9);

@@ -161,7 +161,7 @@ describe('cast mode (#54)', () => {
     expect(defaultSettings().controls.castMode).toBe('click');
     const v1 = { ...defaultSettings(), version: 1, controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
     expect(sanitizeSettings(v1).controls.castMode).toBe('click');
-    expect(sanitizeSettings(v1).version).toBe(7);
+    expect(sanitizeSettings(v1).version).toBe(8);
     const quick = { ...v1, controls: { ...v1.controls, castMode: 'quick' } };
     expect(sanitizeSettings(quick).controls.castMode).toBe('quick');
     const v2 = { ...defaultSettings(), controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
@@ -185,7 +185,7 @@ describe('#57 key layout', () => {
     expect(m.skill1).toBe('KeyQ');
     const v2 = sanitizeSettings({ version: 2, controls: { bindings: { thunder: 'KeyU' } } });
     expect(v2.controls.bindings.skill6).toBe('KeyU');
-    expect(v2.version).toBe(7);
+    expect(v2.version).toBe(8);
   });
 });
 
@@ -241,7 +241,7 @@ describe('#97 the parry key goes; right click is the camera', () => {
 
   it('the default parry on the right button just disappears', () => {
     const s = at(5, { parry: 'Mouse2' });
-    expect(s.version).toBe(7);
+    expect(s.version).toBe(8);
     expect(s.controls.bindings).toEqual(DEFAULT_BINDINGS);
     expect('parry' in s.controls.bindings).toBe(false);
     expect(s.controls.parryNotice).toBe('');
@@ -276,7 +276,7 @@ describe('#64 flight key', () => {
     expect(keyLabel('Backquote')).toBe('`');
     const v4 = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH' } } });
     expect(v4.controls.bindings.flight).toBe('Backquote');
-    expect(v4.version).toBe(7);
+    expect(v4.version).toBe(8);
     const custom = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyU' } } });
     expect(custom.controls.bindings.flight).toBe('KeyU');
     // v3 saves take both moves (Tidal and flight).

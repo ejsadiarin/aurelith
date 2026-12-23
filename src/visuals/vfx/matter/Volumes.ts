@@ -109,6 +109,9 @@ export interface VolumeParticle {
   rz: number;
   kx: number;
   kz: number;
+  r: number;
+  g: number;
+  b: number;
   /** The last flight that moved it. */
   mark: number;
 }
@@ -118,9 +121,6 @@ interface Particle extends VolumeParticle {
   loop: boolean;
   delay: number;
   fadeIn: number;
-  r: number;
-  g: number;
-  b: number;
   ramp: number;
   heat: number;
   glow: number;

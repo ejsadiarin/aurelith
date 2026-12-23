@@ -520,7 +520,7 @@ export class UI {
     if (basic) {
       basic.style.setProperty('--school', cls.accent);
       basic.style.setProperty('--school-soft', `rgba(${cls.accentRgb}, 0.16)`);
-      basic.title = `${cls.basicName} — ${this.keyLabels.attack ?? 'V'} or click a Hollow`;
+      basic.title = `${cls.basicName} — ${this.keyLabels.attack ?? 'V'}, or double-click a Hollow`;
       basic.setAttribute('aria-label', `${cls.basicName}, basic attack`);
       const name = basic.querySelector('.slot-name');
       if (name) name.textContent = cls.basicName;

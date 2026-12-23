@@ -412,6 +412,11 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'sub_boom', gain: 0.5, rate: 1.4, at: 0.3 }], synth: [{ k: 'whoosh', f0: 260, f1: 3400, dur: 0.3, peak: 0.09, q: 1.4 }, { k: 'zap', wave: 'sine', f0: 70, f1: 210, dur: 0.3, peak: 0.07 }, { k: 'sub', f0: 90, f1: 30, dur: 0.3, peak: 0.16, at: 0.3 }] },
     priority: 3,
   },
+  // Two skills burst on each other in the air.
+  'skills:meet': {
+    release: { samples: [{ family: 'punch', gain: 0.5, rate: 1.5 }, { family: 'wood_crack', gain: 0.4, rate: 1.6 }], synth: [{ k: 'crunch', f0: 4200, f1: 700, dur: 0.16, peak: 0.08 }, { k: 'whoosh', f0: 2200, f1: 500, dur: 0.3, peak: 0.05, q: 0.8, at: 0.03 }] },
+    priority: 3,
+  },
   // #77 Bastion: stone torn up, then the wall seating itself.
   bastion: {
     release: { samples: [{ family: 'stone', gain: 0.8, rate: 0.55 }, { family: 'sub_boom', gain: 0.5, rate: 1.2 }], synth: [{ k: 'crunch', f0: 500, f1: 90, dur: 0.6, peak: 0.1 }] },
@@ -556,6 +561,154 @@ export const CUES: Record<string, AudioCue> = {
     release: { samples: [{ family: 'stone', gain: 1, rate: 0.85 }, { family: 'boom', gain: 0.6, rate: 1.2 }, { family: 'stone', gain: 0.8, rate: 1.15, at: 0.06 }, { family: 'stone', gain: 0.5, rate: 1.4, at: 0.2 }], synth: [{ k: 'sub', f0: 96, f1: 34, dur: 0.45, peak: 0.22 }, { k: 'crunch', f0: 2200, f1: 260, dur: 0.5, peak: 0.12 }] },
     priority: 5,
     weight: 'heavy',
+  },
+  // #83, #101: the spear. Water, ice, thunder; the wood creaks when it is leant on.
+  undertow: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 260, f1: 900, dur: 0.3, peak: 0.07, q: 0.8 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.5, rate: 1 }], synth: [{ k: 'splash', f0: 900, dur: 0.4, peak: 0.12 }] },
+    priority: 4,
+  },
+  undertow_stream: {
+    release: { synth: [{ k: 'splash', f0: 700, dur: 0.7, peak: 0.16 }, { k: 'whoosh', f0: 900, f1: 260, dur: 0.6, peak: 0.12, q: 0.5 }] },
+    priority: 4,
+  },
+  undertow_haul: {
+    release: { samples: [{ family: 'cloth', gain: 0.6, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 240, f1: 800, dur: 0.4, peak: 0.12, q: 0.5 }, { k: 'splash', f0: 500, dur: 0.5, peak: 0.1 }] },
+    priority: 3,
+  },
+  icicle: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 200, f1: 620, dur: 0.32, peak: 0.07, q: 0.9 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.6, rate: 1 }], synth: [{ k: 'bell', midi: 90, dur: 0.3, peak: 0.04 }] },
+    priority: 4,
+  },
+  icicle_grow: {
+    release: { samples: [{ family: 'stone', gain: 0.4, rate: 1.7 }], synth: [{ k: 'crunch', f0: 3200, f1: 700, dur: 0.4, peak: 0.12 }, { k: 'bell', midi: 93, dur: 0.6, peak: 0.05 }] },
+    priority: 5,
+  },
+  skybolt: {
+    release: { samples: [{ family: 'cloth', gain: 0.6, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 180, f1: 500, dur: 0.36, peak: 0.07, q: 0.8 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.7, rate: 0.9 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 1400, f1: 300, dur: 0.25, peak: 0.08 }] },
+    priority: 4,
+  },
+  skybolt_throw: {
+    release: { samples: [{ family: 'blade', gain: 0.4, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 500, f1: 1800, dur: 0.3, peak: 0.14, q: 0.7 }] },
+    priority: 4,
+  },
+  skybolt_stick: {
+    release: { samples: [{ family: 'metal', gain: 0.5, rate: 0.8 }, { family: 'step_dirt', gain: 0.8, rate: 0.7 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 300, f1: 1600, dur: 0.5, peak: 0.05 }] },
+    priority: 4,
+  },
+  skybolt_strike: {
+    release: { samples: [{ family: 'boom', gain: 0.9, rate: 1 }, { family: 'sub_boom', gain: 0.8, rate: 0.9 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 2400, f1: 120, dur: 0.4, peak: 0.16 }, { k: 'crunch', f0: 3000, f1: 160, dur: 0.5, peak: 0.12 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  heron: {
+    release: { samples: [{ family: 'stone', gain: 0.3, rate: 1.2 }, { family: 'cloth', gain: 0.6, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 160, f1: 420, dur: 0.3, peak: 0.05, q: 0.8 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.7, rate: 1.05 }, { family: 'metal', gain: 0.3, rate: 1.1 }] },
+    priority: 4,
+  },
+  heron_leap: {
+    release: { samples: [{ family: 'cloth', gain: 0.7, rate: 0.9 }], synth: [{ k: 'whoosh', f0: 260, f1: 980, dur: 0.5, peak: 0.12, q: 0.6 }] },
+    priority: 3,
+  },
+  heron_land: {
+    release: { samples: [{ family: 'step_dirt', gain: 0.8, rate: 0.8 }, { family: 'blade', gain: 0.6, rate: 1 }], synth: [{ k: 'whoosh', f0: 900, f1: 2200, dur: 0.16, peak: 0.12, q: 0.9 }] },
+    priority: 4,
+  },
+  // The twin longswords'.
+  windshear: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.9 }], synth: [{ k: 'whoosh', f0: 220, f1: 700, dur: 0.26, peak: 0.06, q: 0.8 }] },
+    impact: { samples: [{ family: 'blade', gain: 0.6, rate: 1.1 }, { family: 'punch_heavy', gain: 0.4, rate: 1.2 }] },
+    priority: 4,
+  },
+  windshear_fly: {
+    release: { samples: [{ family: 'blade', gain: 0.6, rate: 0.85 }], synth: [{ k: 'whoosh', f0: 700, f1: 2600, dur: 0.22, peak: 0.16, q: 0.9 }, { k: 'whoosh', f0: 1500, f1: 380, dur: 0.55, peak: 0.1, q: 0.5, at: 0.05 }] },
+    priority: 4,
+  },
+  emberbrand: {
+    release: { samples: [{ family: 'metal', gain: 0.4, rate: 1.3 }], synth: [{ k: 'whoosh', f0: 260, f1: 900, dur: 0.34, peak: 0.05, q: 0.9 }] },
+    priority: 3,
+  },
+  emberbrand_light: {
+    release: { samples: [{ family: 'blade', gain: 0.6, rate: 0.8 }], synth: [{ k: 'whoosh', f0: 160, f1: 620, dur: 0.6, peak: 0.16, q: 0.4 }, { k: 'crunch', f0: 1800, f1: 500, dur: 0.4, peak: 0.05 }] },
+    priority: 4,
+  },
+  emberbrand_out: {
+    release: { synth: [{ k: 'whoosh', f0: 3600, f1: 900, dur: 0.7, peak: 0.12, q: 0.4 }, { k: 'splash', f0: 1400, dur: 0.3, peak: 0.08 }] },
+    priority: 4,
+  },
+  thunderstep: {
+    release: { samples: [{ family: 'cloth', gain: 0.4, rate: 1 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 260, f1: 1800, dur: 0.18, peak: 0.06 }] },
+    impact: { samples: [{ family: 'blade', gain: 0.5, rate: 1.2 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 1800, f1: 240, dur: 0.2, peak: 0.08 }] },
+    priority: 4,
+  },
+  thunderstep_go: {
+    release: { samples: [{ family: 'boom', gain: 0.5, rate: 1.5 }], synth: [{ k: 'zap', wave: 'sawtooth', f0: 2600, f1: 160, dur: 0.26, peak: 0.14 }, { k: 'crunch', f0: 3400, f1: 300, dur: 0.3, peak: 0.1 }] },
+    priority: 5,
+  },
+  crescendo: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 1.1 }] },
+    impact: { samples: [{ family: 'blade', gain: 0.5, rate: 1.2 }] },
+    priority: 4,
+  },
+  crescendo_cut: {
+    release: { samples: [{ family: 'blade', gain: 0.5, rate: 1.25 }], synth: [{ k: 'whoosh', f0: 900, f1: 2400, dur: 0.12, peak: 0.1, q: 1.1 }] },
+    priority: 3,
+  },
+  crescendo_last: {
+    release: { samples: [{ family: 'blade', gain: 0.8, rate: 0.8 }, { family: 'punch_heavy', gain: 0.7, rate: 0.9, at: 0.03 }], synth: [{ k: 'whoosh', f0: 500, f1: 2600, dur: 0.24, peak: 0.16, q: 0.8 }, { k: 'sub', f0: 90, f1: 40, dur: 0.3, peak: 0.14 }] },
+    priority: 5,
+  },
+  // The greataxe's (Eclipse Edge also the katana's).
+  sunfall: {
+    release: { samples: [{ family: 'cloth', gain: 0.5, rate: 0.5 }], synth: [{ k: 'whoosh', f0: 120, f1: 460, dur: 0.4, peak: 0.07, q: 0.7 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.8, rate: 0.7 }] },
+    priority: 4,
+  },
+  sunfall_leap: {
+    release: { samples: [{ family: 'step_dirt', gain: 0.7, rate: 0.7 }, { family: 'cloth', gain: 0.7, rate: 0.7 }], synth: [{ k: 'whoosh', f0: 200, f1: 900, dur: 0.6, peak: 0.12, q: 0.5 }] },
+    priority: 3,
+  },
+  sunfall_land: {
+    release: { samples: [{ family: 'boom', gain: 1, rate: 0.9 }, { family: 'sub_boom', gain: 0.9, rate: 0.9 }, { family: 'stone', gain: 0.7, rate: 0.7, at: 0.04 }], synth: [{ k: 'sub', f0: 80, f1: 28, dur: 0.7, peak: 0.28 }, { k: 'whoosh', f0: 1600, f1: 240, dur: 0.9, peak: 0.12, q: 0.4 }] },
+    priority: 5,
+    weight: 'heavy',
+  },
+  eclipsecut: {
+    release: { samples: [{ family: 'cloth', gain: 0.4, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 900, f1: 120, dur: 0.44, peak: 0.08, q: 0.6 }] },
+    impact: { samples: [{ family: 'punch_heavy', gain: 0.7, rate: 0.75 }] },
+    priority: 4,
+  },
+  eclipsecut_cut: {
+    release: { samples: [{ family: 'blade', gain: 0.6, rate: 0.6 }, { family: 'sub_boom', gain: 0.5, rate: 1.1 }], synth: [{ k: 'whoosh', f0: 1400, f1: 90, dur: 0.5, peak: 0.16, q: 0.5 }, { k: 'sub', f0: 110, f1: 34, dur: 0.6, peak: 0.18 }] },
+    priority: 5,
+  },
+  eclipsecut_swallow: {
+    release: { synth: [{ k: 'whoosh', f0: 2400, f1: 160, dur: 0.18, peak: 0.12, q: 1.2 }, { k: 'sub', f0: 70, f1: 120, dur: 0.12, peak: 0.12 }] },
+    priority: 3,
+  },
+  noon: {
+    release: { samples: [{ family: 'cloth', gain: 0.4, rate: 0.6 }], synth: [{ k: 'whoosh', f0: 160, f1: 700, dur: 0.44, peak: 0.06, q: 0.8 }] },
+    priority: 3,
+  },
+  noon_high: {
+    release: { samples: [{ family: 'metal', gain: 0.6, rate: 0.6 }, { family: 'step_dirt', gain: 0.8, rate: 0.6 }], synth: [{ k: 'bell', midi: 50, dur: 1.6, peak: 0.08 }, { k: 'bell', midi: 57, dur: 1.4, peak: 0.05, at: 0.05 }, { k: 'sub', f0: 60, f1: 48, dur: 0.8, peak: 0.16 }] },
+    priority: 5,
+  },
+  noon_out: {
+    release: { synth: [{ k: 'whoosh', f0: 900, f1: 120, dur: 0.9, peak: 0.1, q: 0.4 }, { k: 'bell', midi: 45, dur: 1.2, peak: 0.05 }] },
+    priority: 4,
+  },
+  // The katana's.
+  winteredge: {
+    release: { samples: [{ family: 'metal', gain: 0.25, rate: 1.5 }], synth: [{ k: 'whoosh', f0: 3000, f1: 1200, dur: 0.32, peak: 0.05, q: 0.6 }] },
+    impact: { samples: [{ family: 'blade', gain: 0.6, rate: 1.15 }], synth: [{ k: 'bell', midi: 91, dur: 0.4, peak: 0.04 }] },
+    priority: 4,
+  },
+  winteredge_cut: {
+    release: { samples: [{ family: 'blade', gain: 0.7, rate: 1.05 }], synth: [{ k: 'whoosh', f0: 900, f1: 3400, dur: 0.16, peak: 0.14, q: 0.9 }, { k: 'crunch', f0: 3600, f1: 900, dur: 0.4, peak: 0.1, at: 0.05 }, { k: 'bell', midi: 88, dur: 0.8, peak: 0.05, at: 0.05 }] },
+    priority: 5,
   },
   // #101 the Tide set: weight of water, then its hiss.
   riptide: {

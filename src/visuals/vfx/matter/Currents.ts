@@ -162,3 +162,15 @@ export function swallow(v: Volumes, x: number, y: number, z: number, r: number, 
     p.drag = 0;
   }
 }
+
+/** Water puts the fire out from under it: dark smoke near (x, z) turns pale and thins. */
+export function quench(v: Volumes, x: number, z: number, r: number): void {
+  for (const p of v.live) {
+    if (p.airy !== 1 || p.mark === -2 || Math.hypot(p.x - x, p.z - z) > r || p.r > 0.2) continue;
+    p.mark = -2;
+    p.r = 0.36;
+    p.g = 0.44;
+    p.b = 0.5;
+    release(p, 0.8, 1.25, rnd(0.6, 1.1));
+  }
+}

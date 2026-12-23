@@ -182,6 +182,12 @@ export class MatterView implements SurfaceView {
       strikeBurst(m, at.x, at.y, at.z, s * (kind === 'overpower' ? 0.6 : 1), COLOR[b]);
       // The two fronts meet flat: a pressure disc between them.
       for (let i = 0; i < 4; i++) m.edges.blade({ x: at.x, y: at.y, z: at.z, yaw: (i / 4) * TAU, roll: rnd(-1.4, 1.4), size: 0.6, grow: 1.6 * s, life: 0.24, color: COLOR[i % 2 ? a : b], edge: 0.8 });
+      // What is left of both comes down.
+      for (let i = 0; i < 12; i++) {
+        const turn = rnd(0, TAU);
+        const v = rnd(1, 3.4);
+        m.flakes.spawn({ kind: 'stone', x: at.x, y: at.y, z: at.z, vx: Math.cos(turn) * v, vy: rnd(0.5, 3.6), vz: Math.sin(turn) * v, size: rnd(0.04, 0.12), life: rnd(1, 1.8), color: COLOR[i % 2 ? a : b] });
+      }
       if (kind === 'burst') this.kit.distort(at.x, at.y, at.z, Math.min(1, 0.3 * s));
     } else if (b === 'iceWall') m.crystals.shards(at.x, at.y, at.z, 10, 5, 0.2);
     else m.dustRing(at.x, at.y - 0.6, at.z, 0.7 * s, 0xb09a78, 7, 1.1);

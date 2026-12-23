@@ -7,6 +7,7 @@
  * are the `width` arguments of the hit queries.
  */
 import { BLADES } from '../combat/blades';
+import { FAMILIES } from '../combat/families';
 import { STONE } from '../combat/stone';
 import { TIDE } from '../combat/waters';
 import type { SpellId } from './types';
@@ -177,6 +178,19 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   boulder: { shape: { kind: 'arrow', min: 3, max: SKILL_RANGE.boulder.short, halfWidth: STONE.boulder.radius, blastRadius: STONE.boulder.blast }, color: 0xe0b77a },
   faultline: { shape: { kind: 'line', length: STONE.faultline.length, halfWidth: STONE.faultline.halfWidth, fixed: true }, color: 0xe0b77a },
   stonebreaker: { shape: { kind: 'line', length: STONE.stonebreaker.reach + STONE.stonebreaker.shards, halfWidth: STONE.stonebreaker.halfWidth, fixed: true }, color: 0xe0b77a },
+  // #83, #101: the spear.
+  undertow: { shape: { kind: 'line', length: FAMILIES.undertow.length, halfWidth: FAMILIES.undertow.halfWidth, fixed: true }, color: 0x7fd4ea },
+  icicle: { shape: { kind: 'line', length: FAMILIES.icicle.reach, halfWidth: FAMILIES.icicle.halfWidth, fixed: true }, color: 0xbfe6ff },
+  skybolt: { shape: { kind: 'arrow', min: 3, max: FAMILIES.skybolt.range, halfWidth: 0.35, blastRadius: FAMILIES.skybolt.radius }, color: 0xbfe9ff },
+  heron: { shape: { kind: 'circle', radius: 1.8, range: FAMILIES.heron.range }, color: 0xe8edf2 },
+  windshear: { shape: { kind: 'line', length: FAMILIES.windshear.length, halfWidth: FAMILIES.windshear.halfWidth, fixed: true }, color: 0xbfe9cf },
+  emberbrand: { shape: { kind: 'self', radius: 2 }, color: 0xff9a4a },
+  thunderstep: { shape: { kind: 'arrow', min: FAMILIES.thunderstep.length, max: FAMILIES.thunderstep.length, halfWidth: FAMILIES.thunderstep.halfWidth }, color: 0xbfe9ff },
+  crescendo: { shape: { kind: 'self', radius: FAMILIES.crescendo.range }, color: 0xe8edf2 },
+  sunfall: { shape: { kind: 'circle', radius: FAMILIES.sunfall.radius, range: FAMILIES.sunfall.range }, color: 0xffb35a },
+  eclipsecut: { shape: { kind: 'line', length: FAMILIES.eclipsecut.length, halfWidth: FAMILIES.eclipsecut.halfWidth, fixed: true }, color: 0x9a6bd8 },
+  noon: { shape: { kind: 'self', radius: 2.2 }, color: 0xffd27a },
+  winteredge: { shape: { kind: 'line', length: FAMILIES.winteredge.range, halfWidth: 2.2, fixed: true }, color: 0xbfe6ff },
   // #101 Tide.
   riptide: { shape: { kind: 'line', length: TIDE.riptide.length, halfWidth: 3.6, fixed: true }, color: 0x5fd2ff },
   waterprison: { shape: { kind: 'circle', radius: TIDE.prison.radius, range: SKILL_RANGE.waterprison.short }, color: 0x5fd2ff },
