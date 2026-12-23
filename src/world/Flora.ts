@@ -362,10 +362,7 @@ export class Flora {
     this.grassMaterial = createGrassMaterial(this.wind);
 
     this.buildTrees();
-    this.buildGrass();
-    this.buildClover();
     this.buildFlowers();
-    this.buildReeds();
     this.buildShrubsAndStones();
     this.buildMushrooms();
     this.buildLitter();
@@ -1035,7 +1032,6 @@ export class Flora {
       mesh.count = placed;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      this.group.add(mesh);
       this.trackDensity(mesh, 0.55);
     }
   }

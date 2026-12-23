@@ -584,10 +584,6 @@ export class World {
     const path = t.pathEdge(x, z);
     d *= path < 0 ? 0.12 : 0.12 + 0.88 * smoothstep(0, 1.2, path);
     if (t.isProtected(x, z)) d *= 0.2;
-    const region = regionAt(x, z).id;
-    if (region === 'whisperwood') d *= 0.55;
-    else if (region === 'mountains') d *= 0.45;
-    else if (region === 'sundered-spires') d *= 0.7;
     return d;
   }
 

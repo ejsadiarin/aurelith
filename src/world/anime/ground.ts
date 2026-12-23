@@ -1,0 +1,137 @@
+import * as THREE from 'three';
+import { noise2 } from '../noise';
+import { regionAt, type RegionId } from '../regions';
+
+/**
+ * What the ground of each place is painted with (#128). Two small textures
+ * cover the land, read by the terrain and by the blade grass, so blades start
+ * in exactly the colour of the ground they stand on:
+ *
+ * - `turf`: the meadow's colour, and in alpha how much snow lies there;
+ * - `bare`: the colour of roads and worn earth, and in alpha how strongly
+ *   blades grow (0 bare … 1).
+ */
+interface Land {
+  turf: number;
+  bare: number;
+  rock: number;
+  /** Blade tips against their roots (×). */
+  tip: [number, number, number];
+  /** Blade height × and share of blades kept. */
+  tall: number;
+  thick: number;
+  snow: number;
+  flowers: [number, number, number, number];
+  /** Share of the meadow in flower (0–1). */
+  bloom: number;
+}
+
+export const LANDS: Record<RegionId, Land> = {
+  'halo-fields': { turf: 0x74c23a, bare: 0xd9bf95, rock: 0xc9b49c, tip: [1.32, 1.2, 0.85], tall: 1, thick: 1, snow: 0, flowers: [0xffffff, 0xffd94f, 0x9fb2ff, 0xffb6c8], bloom: 0.62 },
+  'sundered-spires': { turf: 0x86b83c, bare: 0xd2b48c, rock: 0xcdb096, tip: [1.32, 1.15, 0.82], tall: 0.85, thick: 0.75, snow: 0, flowers: [0xffffff, 0xffc94f, 0xffa27a, 0xffe9a0], bloom: 0.35 },
+  glasswater: { turf: 0x7cc73e, bare: 0xe6d8c6, rock: 0xb9b0bc, tip: [1.3, 1.2, 0.9], tall: 0.9, thick: 1, snow: 0, flowers: [0xffffff, 0xffe27a, 0xffb7d2, 0xc9b8ff], bloom: 0.55 },
+  emberwick: { turf: 0xc9a746, bare: 0xc9a274, rock: 0xa89290, tip: [1.32, 1.12, 0.8], tall: 1.1, thick: 0.95, snow: 0, flowers: [0xfff4ee, 0xffffff, 0xd8b8ff, 0xffb08a], bloom: 0.6 },
+  whisperwood: { turf: 0x3fc4b0, bare: 0x6fa9a4, rock: 0x5784a0, tip: [1.2, 1.32, 1.4], tall: 0.8, thick: 0.85, snow: 0, flowers: [0xff9ce0, 0xb8fff0, 0xe8d0ff, 0x9ce8ff], bloom: 0.7 },
+  'pale-steppe': { turf: 0xeff5ff, bare: 0xc9d8ee, rock: 0x7f95c4, tip: [0.86, 0.96, 1.1], tall: 0.7, thick: 0.1, snow: 1, flowers: [0xffffff, 0xbfe0ff, 0x9fd0ff, 0xe6f2ff], bloom: 0.05 },
+  mountains: { turf: 0x6fae48, bare: 0xb9ad9c, rock: 0x9fa6b8, tip: [1.25, 1.15, 0.9], tall: 0.8, thick: 0.6, snow: 0, flowers: [0xffffff, 0xffe27a, 0xc9b8ff, 0xffffff], bloom: 0.3 },
+};
+
+/** Texels a side, over ±`HALF` metres. */
+const SIZE = 256;
+const HALF = 384;
+
+export interface GroundPaint {
+  turf: THREE.DataTexture;
+  bare: THREE.DataTexture;
+  rock: THREE.DataTexture;
+  /** xz of the corner, then 1 / size. */
+  transform: THREE.Vector4;
+}
+
+let shared: GroundPaint | null = null;
+
+/** The valley's paint, built once: regions run into each other over ~25 m along broken edges. */
+export function groundPaint(): GroundPaint {
+  if (shared) return shared;
+  const ids = Object.keys(LANDS) as RegionId[];
+  const color = new THREE.Color();
+  const rows = new Map(
+    ids.map((id) => {
+      const l = LANDS[id];
+      const lin = (hex: number): number[] => {
+        color.set(hex);
+        return [color.r, color.g, color.b];
+      };
+      return [id, [...lin(l.turf), l.snow, ...lin(l.bare), l.thick, ...lin(l.rock), l.tall]] as const;
+    }),
+  );
+  const n = SIZE + 8;
+  const step = (HALF * 2) / SIZE;
+  let field = new Float32Array(n * n * 12);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x = -HALF + (i - 3.5) * step;
+      const z = -HALF + (j - 3.5) * step;
+      const wx = x + (noise2(x * 0.045 + 5, z * 0.045) - 0.5) * 26;
+      const wz = z + (noise2(x * 0.045, z * 0.045 + 9) - 0.5) * 26;
+      field.set(rows.get(regionAt(wx, wz).id)!, (j * n + i) * 12);
+    }
+  }
+  for (let pass = 0; pass < 6; pass++) {
+    const out = new Float32Array(field.length);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const i0 = Math.max(0, i - 1) , i1 = Math.min(n - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(n - 1, j + 1);
+        for (let c = 0; c < 12; c++) {
+          out[(j * n + i) * 12 + c] =
+            (field[(j * n + i) * 12 + c] * 2 + field[(j * n + i0) * 12 + c] + field[(j * n + i1) * 12 + c] + field[(j0 * n + i) * 12 + c] + field[(j1 * n + i) * 12 + c]) / 6;
+        }
+      }
+    }
+    field = out;
+  }
+  const make = (offset: number): THREE.DataTexture => {
+    const data = new Uint16Array(SIZE * SIZE * 4);
+    for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) for (let c = 0; c < 4; c++) data[(j * SIZE + i) * 4 + c] = THREE.DataUtils.toHalfFloat(field[((j + 4) * n + i + 4) * 12 + offset + c]);
+    const t = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+  };
+  shared = { turf: make(0), bare: make(4), rock: make(8), transform: new THREE.Vector4(-HALF, -HALF, 1 / (HALF * 2), 0) };
+  return shared;
+}
+
+/** The Training Grounds: one plain land. */
+export function plainPaint(id: RegionId): GroundPaint {
+  const l = LANDS[id];
+  const c = new THREE.Color();
+  const one = (hex: number, a: number): THREE.DataTexture => {
+    c.set(hex);
+    const t = new THREE.DataTexture(new Uint16Array([c.r, c.g, c.b, a].map((v) => THREE.DataUtils.toHalfFloat(v))), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.needsUpdate = true;
+    return t;
+  };
+  return { turf: one(l.turf, l.snow), bare: one(l.bare, l.thick), rock: one(l.rock, l.tall), transform: new THREE.Vector4(-HALF, -HALF, 1 / (HALF * 2), 0) };
+}
+
+/** `vary` from the Blender scenes: broad warm and cool drifts over a colour. */
+export const GROUND_PAINT_GLSL = /* glsl */ `
+  uniform sampler2D uTurf;
+  uniform vec4 uTurfT;
+  float gHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float gNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), u.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), u.x), u.y) * 2.0 - 1.0;
+  }
+  vec4 turfAt(vec2 xz) {
+    vec4 c = texture(uTurf, (xz - uTurfT.xy) * uTurfT.z);
+    float k = gNoise(xz * 0.09) * 0.6 + gNoise(xz * 0.19 + 7.0) * 0.4;
+    float h = gNoise(xz * 0.035 + 31.0);
+    float calm = 1.0 - 0.8 * c.a;
+    c.rgb *= (1.0 + 0.2 * k * calm) * (1.0 + h * vec3(0.2, 0.04, -0.12) * calm);
+    return c;
+  }
+`;

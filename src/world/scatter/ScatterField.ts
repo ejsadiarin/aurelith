@@ -7,8 +7,9 @@ import type { Interior, SliceField } from '../../destruction/SliceField';
 import type { Soup } from '../../destruction/Slicer';
 import type { WindUniforms } from '../materials';
 import { PAL } from '../palette';
-import type { RegionId } from '../regions';
 import { RAMP_BARK, RAMP_FOLIAGE } from './kitFormat';
+import { RAMP_GLOW } from './floraFormat';
+import { LOOKS, lookRow, looksTexture, REGION_LOOKS, type Look, type LookId } from './looks';
 import type { KitModel, NatureKit } from './NatureKit';
 import type { Placement, ScatterKind } from './rules';
 
@@ -29,19 +30,6 @@ import type { Placement, ScatterKind } from './rules';
  * - Persistence: broken placements' ids are saved; on load a felled tree is
  *   a stump and a broken rock or bush is gone.
  */
-
-/** Per-region tints: foliage for plants, stone for rocks (sRGB hex). */
-const TINTS: Record<RegionId, { foliage: number[]; stone: number[] }> = {
-  'halo-fields': { foliage: [0x7fa046, 0x93ab4a, 0x6c9a48, 0xe3a7b4], stone: [0xd0bc99, 0xc4ad8b] },
-  'sundered-spires': { foliage: [0x8c9a52, 0xa29a4e], stone: [0xc9a98a, 0xb39578] },
-  whisperwood: { foliage: [0x4f7d3f, 0x5f8a3c, 0x3f6e45, 0x6b8f3a, 0xc9a43b], stone: [0x8f938c, 0x9d958c] },
-  glasswater: { foliage: [0x8fae6a, 0xa7b86c, 0x7c9f63], stone: [0xa7a59b, 0x9e988d] },
-  'pale-steppe': { foliage: [0x9c9a4a, 0xb5a14d, 0x8f9a4f], stone: [0xc8b89a, 0xb9ab92] },
-  emberwick: { foliage: [0xd08a3a, 0xc4652f, 0xe0b24a, 0x8fa04a, 0xb8a04a], stone: [0xc9a98a] },
-  mountains: { foliage: [0x4f7a54, 0x5f7f4a], stone: [0x9a9487, 0x9b9285, 0xa7a091] },
-};
-
-const MUSHROOM_TINTS = [0xd8573f, 0xe8c27a, 0xf1e2c4, 0xc2703f];
 
 /** Damage needed to break, matching the valley's props (tree 34, boulder 56); see `hpOf`. */
 const HP: Record<ScatterKind, number> = { tree: 34, rock: 56, bush: 1, mushroom: 1 };
@@ -95,42 +83,65 @@ function hash01(n: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function linear(hex: number): string {
-  _c.set(hex);
-  return `vec3(${_c.r.toFixed(4)}, ${_c.g.toFixed(4)}, ${_c.b.toFixed(4)})`;
+/** The look a placement wears. */
+function lookOf(p: Placement): LookId {
+  const list = REGION_LOOKS[p.region][p.family === 'glowcap' || p.family === 'glowtree' ? 'mushroom' : p.kind];
+  if (p.family.startsWith('pine') && !LOOKS[list[p.tint % list.length]].spray) return 'pine-green';
+  return list[p.tint % list.length];
 }
 
-/** One material for the whole kit: palette ramps, instance tint, wind sway, back-lit leaves. */
+/** One material for the whole kit: a row of colours per look, wind, moss or snow on top. */
 export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0, dithering: true });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, dithering: true });
+  const looks = { value: looksTexture() };
+  m.defines = { ...m.defines, LEAF_SPRAY: 'texelFetch(uLooks, ivec2(0, int(aTint.x + 0.5)), 0).a' };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = wind.uTime;
     shader.uniforms.uWindStrength = wind.uWindStrength;
-    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nattribute vec4 aPaint;\nattribute vec3 aTint;\nvarying vec3 vPaint;\nvarying float vFoliage;\n${shader.vertexShader}`.replace(
+    shader.uniforms.uLooks = looks;
+    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nuniform highp sampler2D uLooks;\nattribute vec4 aPaint;\nattribute vec3 aTint;\nvarying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 swayOrigin = instanceMatrix[3].xyz;
+        vUpN = normalize(mat3(instanceMatrix) * objectNormal).y;
       #else
         vec3 swayOrigin = vec3(0.0);
+        vUpN = objectNormal.y;
       #endif
       float sphase = uTime * 0.95 + swayOrigin.x * 0.13 + swayOrigin.z * 0.11;
       float sgust = (sin(sphase) * 0.7 + sin(sphase * 1.73 + 1.3) * 0.3) * uWindStrength;
       transformed.x += sgust * aPaint.b * 0.2;
       transformed.z += cos(sphase * 0.81 + 0.4) * aPaint.b * 0.12 * uWindStrength;
-      vec3 tintC = aTint;
-      float shade = aPaint.r;
-      vec3 leafC = mix(tintC * 1.3 + vec3(0.05, 0.045, 0.0), tintC * 0.56 + vec3(0.0, 0.03, 0.045), shade);
-      vec3 barkC = mix(${linear(PAL.barkLight)}, ${linear(PAL.barkDeep)}, shade);
-      vec3 stoneC = mix(tintC * 1.16, tintC * 0.6 + vec3(0.02, 0.03, 0.06), shade);
-      vPaint = aPaint.g < 0.25 ? leafC : aPaint.g < 0.75 ? barkC : stoneC;
-      vFoliage = aPaint.g < 0.25 ? 1.0 : 0.0;`,
+      int look = int(aTint.x + 0.5);
+      vec4 lo = texelFetch(uLooks, ivec2(0, look), 0);
+      vec3 mid = texelFetch(uLooks, ivec2(1, look), 0).rgb;
+      vec3 hi = texelFetch(uLooks, ivec2(2, look), 0).rgb;
+      vTop = texelFetch(uLooks, ivec2(3, look), 0);
+      float lit = 1.0 - aPaint.r;
+      vec3 ramp = lit < 0.5 ? mix(lo.rgb, mid, lit * 2.0) : mix(mid, hi, lit * 2.0 - 1.0);
+      vGlowC = vec3(0.0);
+      if (aPaint.g < 0.12) {
+        // Leaves; the inside of the crown is their deepest tone.
+        vPaint = aPaint.r > 0.9 ? lo.rgb * 0.62 : ramp;
+        vTop.a *= 0.8;
+      } else if (aPaint.g < 0.38) {
+        vPaint = vec3(0.02);
+        vGlowC = texelFetch(uLooks, ivec2(6, look), 0).rgb * (0.25 + lit * 1.15);
+        vTop.a = 0.0;
+      } else if (aPaint.g < 0.63) {
+        vPaint = mix(texelFetch(uLooks, ivec2(5, look), 0).rgb, texelFetch(uLooks, ivec2(4, look), 0).rgb, lit);
+        vTop.a *= 0.35;
+      } else {
+        vPaint = ramp;
+      }
+      vPaint *= vec3(1.0 + aTint.y * 0.12, 1.0, 1.0 - aTint.y * 0.12) * (1.0 + aTint.z * 0.1);`,
     );
-    shader.fragmentShader = `varying vec3 vPaint;\nvarying float vFoliage;\n${shader.fragmentShader}`
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vPaint;')
-;
+    shader.fragmentShader = `varying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\n${shader.fragmentShader}`
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(vPaint, vTop.rgb, smoothstep(0.5, 0.72, vUpN) * vTop.a);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vGlowC;');
   };
-  m.customProgramCacheKey = () => 'aurelith-nature';
+  m.customProgramCacheKey = () => 'aurelith-nature-3';
   return m;
 }
 
@@ -290,11 +301,10 @@ export class ScatterField implements ScatterDamage {
       this.kind[i] = kinds.indexOf(p.kind);
       this.reach[i] = Math.sqrt(p.scale);
       this.hp[i] = hpOf(p.kind, p.scale);
-      // Linear tint (the shader works in linear space).
-      _c.set(this.colorOf(i));
-      this.tints[i * 3] = _c.r;
-      this.tints[i * 3 + 1] = _c.g;
-      this.tints[i * 3 + 2] = _c.b;
+      // Look row, warmth, brightness.
+      this.tints[i * 3] = lookRow(lookOf(p));
+      this.tints[i * 3 + 1] = hash01(p.id * 3 + 1) * 2 - 1;
+      this.tints[i * 3 + 2] = hash01(p.id * 5 + 2) * 2 - 1;
       this.seat(i);
       const key = this.cellKey(p.x, p.z);
       let list = this.grid.get(key);
@@ -526,10 +536,8 @@ export class ScatterField implements ScatterDamage {
   private soupOf(i: number): Soup {
     const p = this.placements[i];
     const model = this.models[i];
-    const tints = p.kind === 'rock' ? TINTS[p.region].stone : TINTS[p.region].foliage;
-    const tint = new THREE.Color(tints[p.tint % tints.length]);
-    const bark0 = new THREE.Color(PAL.barkLight);
-    const bark1 = new THREE.Color(PAL.barkDeep);
+    const look: Look = LOOKS[lookOf(p)];
+    const [lo, mid, hi, bark0, bark1] = [look.lo, look.mid, look.hi, look.bark?.[0] ?? PAL.barkLight, look.bark?.[1] ?? PAL.barkDeep].map((h) => new THREE.Color(h));
     const pos = model.positions;
     const paint = model.paint;
     const { order, parts } = connectedParts(pos);
@@ -542,9 +550,12 @@ export class ScatterField implements ScatterDamage {
         positions.set(pos.subarray(src * 3, src * 3 + 3), v * 3);
         const shade = paint[src * 4] / 255;
         const ramp = paint[src * 4 + 1];
-        if (ramp === RAMP_FOLIAGE) _c.copy(tint).multiplyScalar(1.3 - shade * 0.84);
-        else if (ramp === RAMP_BARK) _c.copy(bark0).lerp(bark1, shade);
-        else _c.copy(tint).multiplyScalar(1.16 - shade * 0.56);
+        if (ramp === RAMP_BARK) _c.copy(bark0).lerp(bark1, shade);
+        else if (ramp === RAMP_GLOW) _c.set(look.glow ?? 0xffffff);
+        // A felled crown shows its leaves' body colour, not the dark inside.
+        else if (ramp === RAMP_FOLIAGE && shade > 0.9) _c.copy(mid);
+        else if (shade > 0.5) _c.copy(mid).lerp(lo, shade * 2 - 1);
+        else _c.copy(hi).lerp(mid, shade * 2);
         colors[v * 3] = _c.r;
         colors[v * 3 + 1] = _c.g;
         colors[v * 3 + 2] = _c.b;
@@ -636,9 +647,7 @@ export class ScatterField implements ScatterDamage {
   }
 
   private colorOf(i: number): number {
-    const p = this.placements[i];
-    const tints = p.kind === 'mushroom' ? MUSHROOM_TINTS : p.kind === 'rock' ? TINTS[p.region].stone : TINTS[p.region].foliage;
-    return tints[p.tint % tints.length];
+    return LOOKS[lookOf(this.placements[i])].mid;
   }
 
   /** Hide it (or stand a stump) and drop its collider. `how` 2 = the slice field owns it now. */

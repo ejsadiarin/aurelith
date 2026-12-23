@@ -11,15 +11,13 @@ import { mulberry32 } from './noise';
  * shader opens it toward the camera. `aLeaf` = corner x, y, size (m), seed.
  * Solid vertices carry size 0, so one geometry can hold both (scatter).
  */
-export const foliageUniforms = { uLeafTime: { value: 0 }, uLeafWind: { value: 1 }, uLeafTex: { value: null as THREE.Texture | null } };
+export const foliageUniforms = { uLeafTime: { value: 0 }, uLeafWind: { value: 1 }, uLeafTex: { value: null as THREE.Texture | null }, uLeafCells: { value: new THREE.Vector2(1, 1) } };
 
-/** R: coverage of a spray of pointed leaves · G: tone per leaf. */
+/** One drawn spray (no assets): R tone, G half, B random, A cover, like the atlas. */
 function sprayTexture(): THREE.Texture {
   const n = 256;
   const canvas = Object.assign(document.createElement('canvas'), { width: n, height: n });
   const c = canvas.getContext('2d')!;
-  c.fillStyle = '#000';
-  c.fillRect(0, 0, n, n);
   const rnd = mulberry32(77);
   for (let i = 0; i < 64; i++) {
     const ring = i < 26 ? 0.68 : i < 48 ? 0.44 : 0.18;
@@ -31,7 +29,7 @@ function sprayTexture(): THREE.Texture {
     c.translate(n / 2 + Math.cos(a) * d, n / 2 + Math.sin(a) * d);
     c.rotate(a + (rnd() - 0.5) * 1.7);
     for (const [k, t] of [[1, tone], [0.5, Math.max(40, tone - 45)]]) {
-      c.fillStyle = `rgb(255,${t},0)`;
+      c.fillStyle = `rgb(${t},${k === 1 ? 160 : 90},${Math.round((i * 97) % 256)})`;
       c.beginPath();
       c.moveTo(-len * 0.5, 0);
       c.quadraticCurveTo(0, -len * 0.34 * k, len * 0.55, 0);
@@ -46,13 +44,30 @@ function sprayTexture(): THREE.Texture {
   return t;
 }
 
-/** Open the sprays in a material's shader. Chains after an existing patch. */
+/** The painted atlas (assets-src/blender/world/textures.py); the drawn spray above stands in until it loads. */
+function loadSprays(): void {
+  if (foliageUniforms.uLeafTex.value || typeof document === 'undefined') return;
+  foliageUniforms.uLeafTex.value = sprayTexture();
+  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL ?? '/'}assets/world/sprays.webp`, (t) => {
+    t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = 4;
+    foliageUniforms.uLeafTex.value?.dispose();
+    foliageUniforms.uLeafTex.value = t;
+    foliageUniforms.uLeafCells.value.set(4, 2);
+  });
+}
+
+/**
+ * Open the sprays in a material's shader. Chains after an existing patch.
+ * A material that defines `LEAF_SPRAY` (GLSL) picks the spray itself;
+ * otherwise it is the whole part of `aLeaf.w`.
+ */
 export function withLeaves<T extends THREE.MeshStandardMaterial>(material: T): T {
-  if (typeof document !== 'undefined') foliageUniforms.uLeafTex.value ??= sprayTexture();
+  loadSprays();
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   // Sun behind a crown shines through its leaves (anime/light.ts).
-  material.defines = { ...material.defines, ANIME_THROUGH: 'leafK * 0.9', ANIME_EDGE: 'vec2(0.02, 0.5)' };
+  material.defines = { ...material.defines, ANIME_THROUGH: 'leafK * 0.9', ANIME_EDGE: 'vec2(0.02, 0.5)', ANIME_OPEN: 'leafOpen' };
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, foliageUniforms);
@@ -62,54 +77,74 @@ attribute vec4 aLeaf;
 attribute vec3 aLeafN;
 uniform float uLeafTime;
 uniform float uLeafWind;
-varying vec3 vLeaf;
-varying vec3 vLeafN;
-varying float vLeafSeed;`)
+varying vec4 vLeaf;
+varying vec3 vLeafN;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-  vLeaf = vec3(aLeaf.xy, aLeaf.z > 0.0 ? 1.0 : 0.0);
+  float leafIs = aLeaf.z == 0.0 ? 0.0 : 1.0;
+  #ifdef LEAF_SPRAY
+    float leafKind = LEAF_SPRAY;
+  #else
+    float leafKind = floor(aLeaf.w);
+  #endif
+  vLeaf = vec4(aLeaf.xy, leafIs, leafKind);
   vLeafN = vec3(0.0, 1.0, 0.0);
-  vLeafSeed = aLeaf.w;
-  if (aLeaf.z > 0.0) {
+  if (leafIs > 0.5) {
     mat3 leafM = mat3(modelMatrix);
     #ifdef USE_INSTANCING
       leafM = leafM * mat3(instanceMatrix);
     #endif
     vLeafN = normalize(leafM * aLeafN);
-    vec2 leafP = (modelMatrix * vec4(transformed, 1.0)).xz;
-    #ifdef USE_INSTANCING
-      leafP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;
-    #endif
-    float gust = sin(uLeafTime * 1.1 + leafP.x * 0.21 + leafP.y * 0.17) * 0.6 + sin(uLeafTime * 2.7 + aLeaf.w * 9.0) * 0.4;
-    float turn = aLeaf.w * 6.2832 + gust * 0.13 * uLeafWind;
-    vec2 open = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * aLeaf.xy;
-    open.x += gust * 0.09 * uLeafWind;
-    float leafS = aLeaf.z * length(leafM[0]);
-    // Stand clear of the solid canopy on the side we see.
-    vec3 leafView = (viewMatrix * vec4(vLeafN, 0.0)).xyz;
-    mvPosition.xyz += normalize(-mvPosition.xyz) * leafS * 1.05 * smoothstep(-0.35, 0.25, leafView.z);
-    mvPosition.xy += open * leafS;
-    gl_Position = projectionMatrix * mvPosition;
+    if (aLeaf.z > 0.0) {
+      vec2 leafP = (modelMatrix * vec4(transformed, 1.0)).xz;
+      #ifdef USE_INSTANCING
+        leafP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;
+      #endif
+      float seed = fract(aLeaf.w);
+      float gust = sin(uLeafTime * 1.1 + leafP.x * 0.21 + leafP.y * 0.17) * 0.6 + sin(uLeafTime * 2.7 + seed * 9.0) * 0.4;
+      float turn = seed * 6.2832;
+      if (leafKind > 3.5) turn = (seed - 0.5) * 0.5;
+      turn += gust * 0.12 * uLeafWind;
+      vec2 open = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * aLeaf.xy;
+      open.x += gust * 0.09 * uLeafWind;
+      float leafS = aLeaf.z * length(leafM[0]);
+      // Stand clear of the solid canopy on the side we see.
+      vec3 leafView = (viewMatrix * vec4(vLeafN, 0.0)).xyz;
+      mvPosition.xyz += normalize(-mvPosition.xyz) * leafS * 0.7 * smoothstep(-0.35, 0.25, leafView.z);
+      mvPosition.xy += open * leafS;
+      gl_Position = projectionMatrix * mvPosition;
+    }
   }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeaf;\nvarying vec3 vLeafN;\nvarying float vLeafSeed;\nuniform sampler2D uLeafTex;')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vLeaf;\nvarying vec3 vLeafN;\nuniform sampler2D uLeafTex;\nuniform vec2 uLeafCells;\nfloat leafK;\nfloat leafOpen;')
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 leafN = normalize(vLeafN);
-  float leafK = vLeaf.z;
+  leafK = vLeaf.z;
+  leafOpen = 1.0;
   if (leafK > 0.5) {
-    vec2 leafT = texture2D(uLeafTex, vLeaf.xy * 0.5 + 0.5).rg;
-    if (leafT.r < 0.45) discard;
-    float tone = leafT.g / max(leafT.r, 0.01);
-    // The underside of the crown sinks into cool shade, its top opens to the sky.
-    diffuseColor.rgb *= mix(vec3(0.40, 0.46, 0.56), vec3(1.12, 1.08, 0.98), smoothstep(-0.75, 0.75, leafN.y)) * (0.58 + 0.66 * tone) * (0.88 + 0.24 * fract(vLeafSeed * 7.31));
+    float kind = floor(vLeaf.w + 0.5);
+    vec2 at = clamp(vLeaf.xy * 0.5 + 0.5, 0.004, 0.996);
+    // Atlas rows count from the top; its first four sprays share the upper one.
+    vec2 cell = uLeafCells.y > 1.5 ? vec2(mod(kind, 4.0), 1.0 - floor(kind / 4.0)) : vec2(0.0);
+    vec2 uv = (cell + at) / uLeafCells;
+    vec4 leafT = texture2D(uLeafTex, uv);
+    // Far off the mip levels thin out: hold the cover.
+    vec2 px = fwidth(vLeaf.xy) * 256.0;
+    float cover = leafT.a * (1.0 + 0.32 * max(0.0, log2(max(max(px.x, px.y), 1.0))));
+    if (cover < 0.42) discard;
+    vec3 leafC = diffuseColor.rgb * (0.64 + leafT.r * 0.52 + (leafT.g - 0.5) * 0.16);
+    float hue = kind == 1.0 ? 0.1 : 0.34;
+    leafC = mix(leafC, leafC * vec3(1.25, 1.02, 0.7), max(leafT.b * 2.0 - 1.0, 0.0) * hue);
+    diffuseColor.rgb = mix(leafC, leafC * vec3(0.82, 0.98, 1.2), max(1.0 - leafT.b * 2.0, 0.0) * hue);
+    leafOpen = 0.8 + 0.2 * smoothstep(-0.7, 0.5, leafN.y);
   } else {
     diffuseColor.rgb *= LEAF_CORE;
   }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (leafK > 0.5) normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);`)
-      // Mixed geometry (scatter) must not darken trunks and rocks.
-      .replace('LEAF_CORE', /attribute vec4 aPaint/.test(shader.vertexShader) ? 'mix(vec3(1.0), vec3(0.42, 0.46, 0.5), vFoliage)' : 'vec3(1.0)');
+      // Mixed geometry (scatter) colours its own crown core.
+      .replace('LEAF_CORE', /attribute vec4 aPaint/.test(shader.vertexShader) ? 'vec3(1.0)' : 'vec3(0.62, 0.62, 0.72)');
   };
-  material.customProgramCacheKey = () => `${key}|leaves`;
+  material.customProgramCacheKey = () => `${key}|leaves3`;
   return material;
 }
 
@@ -158,12 +193,18 @@ export function leavesFor(geometry: THREE.BufferGeometry, perBlob = 60, seed = 1
       n.copy(p).sub(centre).divide(size).normalize();
       p.addScaledVector(n, r * (rnd() * 0.16 - 0.04));
       const s = r * (0.34 + rnd() * 0.2);
-      const turn = rnd();
+      const turn = rnd() * 0.98;
       const v = pos.length / 3;
+      // Cooler and deeper under the crown, warm and pale where it meets the sun.
+      const lift = Math.min(1, Math.max(0, n.y * 0.55 + 0.42 + (rnd() - 0.5) * 0.2));
+      const c0 = [C.getX(t), C.getY(t), C.getZ(t)];
+      const pink = c0[0] > c0[1] * 1.12 && c0[2] > c0[1] * 0.72;
+      const spray = pink ? 1 : 0;
+      const tone = pink ? [0.86 + 0.14 * lift, 0.36 + 0.42 * lift, 0.52 + 0.32 * lift] : c0.map((v0, i) => v0 * ([0.62, 0.8, 0.95][i] + lift * [1.05, 0.62, 0.25][i]));
       for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         pos.push(p.x, p.y, p.z);
-        col.push(C.getX(t), C.getY(t), C.getZ(t));
-        leaf.push(x, y, s, turn);
+        col.push(tone[0], tone[1], tone[2]);
+        leaf.push(x, y, s, spray + turn);
         nor.push(n.x, n.y, n.z);
       }
       idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
@@ -184,10 +225,10 @@ export function leavesFor(geometry: THREE.BufferGeometry, perBlob = 60, seed = 1
   // What shows between the leaves is the shaded inside of the crown.
   for (let k = 0; k < parts.length; k += 2) {
     if (parts[k + 1] !== BLOB) continue;
-    for (let i = parts[k]; i < parts[k] + BLOB; i++) C.setXYZ(i, C.getX(i) * 0.5, C.getY(i) * 0.52, C.getZ(i) * 0.58);
+    for (let i = parts[k]; i < parts[k] + BLOB; i++) C.setXYZ(i, C.getX(i) * 0.62, C.getY(i) * 0.62, C.getZ(i) * 0.7);
   }
   C.needsUpdate = true;
-  cardMaterial ??= withLeaves(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, dithering: true, side: THREE.DoubleSide }));
+  cardMaterial ??= withLeaves(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, dithering: true, side: THREE.DoubleSide }));
   const mesh = new THREE.Mesh(g, cardMaterial);
   mesh.name = 'foliage';
   mesh.receiveShadow = true;
@@ -276,6 +317,58 @@ export function leafyKit(source: THREE.BufferGeometry, count: number, scale: num
     edge.set(source.getAttribute('aEdge').array as Uint16Array);
     g.setAttribute('aEdge', new THREE.BufferAttribute(edge, 4, true));
   }
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  return g;
+}
+
+/**
+ * A flora-kit level as one geometry: its solid part, then its leaves (six
+ * corners each). `leaf` rows are centre, size, seed, side, up (floraFormat.ts);
+ * a leaf with a side and an up is laid out here, the others open in the shader.
+ */
+export function withKitLeaves(solid: THREE.BufferGeometry, leaf: Float32Array, light: Int8Array, height: number): THREE.BufferGeometry {
+  const F = 11;
+  const total = solid.getAttribute('position').count;
+  const n = leaf.length / F;
+  const size = total + n * 6;
+  const grow = <A extends Float32Array | Uint8Array | Int8Array | Uint16Array>(name: string, out: A): A => {
+    out.set(solid.getAttribute(name).array as ArrayLike<number>);
+    return out;
+  };
+  const pos = grow('position', new Float32Array(size * 3));
+  const normal = grow('normal', new Float32Array(size * 3));
+  const paint = grow('aPaint', new Uint8Array(size * 4));
+  const soft = grow('aSoft', new Int8Array(size * 4));
+  const edge = grow('aEdge', new Uint16Array(size * 4).fill(65535));
+  const card = new Float32Array(size * 4);
+  const cardN = new Int8Array(size * 4);
+  let v = total;
+  for (let i = 0; i < n; i++) {
+    const o = i * F;
+    const s = leaf[o + 3];
+    const flat = leaf[o + 5] !== 0 || leaf[o + 6] !== 0 || leaf[o + 7] !== 0;
+    const shade = 255 - light[i * 4 + 3] * 2;
+    const sway = Math.min(255, Math.max(0, Math.round((leaf[o + 1] / height) ** 1.5 * 140)));
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, -1], [1, 1], [-1, 1]]) {
+      for (let k = 0; k < 3; k++) {
+        pos[v * 3 + k] = leaf[o + k] + (flat ? (leaf[o + 5 + k] * x + leaf[o + 8 + k] * y) * s : 0);
+        normal[v * 3 + k] = light[i * 4 + k] / 127;
+        cardN[v * 4 + k] = light[i * 4 + k];
+      }
+      paint.set([shade, 0, sway, 255], v * 4);
+      card.set([x, y, flat ? -s : s, leaf[o + 4] * 0.98], v * 4);
+      v++;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  g.setAttribute('aPaint', new THREE.BufferAttribute(paint, 4, true));
+  g.setAttribute('aSoft', new THREE.BufferAttribute(soft, 4, true));
+  g.setAttribute('aEdge', new THREE.BufferAttribute(edge, 4, true));
+  g.setAttribute('aLeaf', new THREE.BufferAttribute(card, 4));
+  g.setAttribute('aLeafN', new THREE.BufferAttribute(cardN, 4, true));
   g.computeBoundingSphere();
   g.computeBoundingBox();
   return g;

@@ -1,0 +1,283 @@
+"""What grows, for the game: blender -b -P export_flora.py → public/assets/world/flora.bin
+
+Every plant and rock with three levels of detail, from the same generators as
+the pictures. A level is solid triangles (wood, the dark inside of the crown,
+stone, mushroom) plus leaves. Format: src/world/scatter/kitFormat.ts.
+
+Paint bytes: shade (0 light … 255 dark), ramp, sway, 255.
+"""
+import json
+import math
+import os
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+
+import build
+import kit
+import plants
+import stone
+from kit import Soup
+from plants import Crown, UP, unit
+
+FOLIAGE, GLOW, BARK, SKIN, STONE = 0, 64, 128, 192, 255
+GREY = ((0, 0, 0), (1, 1, 1))
+BLOCKS = {"pos": [], "paint": [], "leaf": [], "leafn": []}
+ASSETS = []
+verts = leaves = 0
+
+
+def triangles(soup):
+    """Unindexed triangles (y up) and per-corner brightness."""
+    v, c = soup.verts(), np.concatenate(soup.c)
+    f = np.concatenate([q if q.shape[1] == 3 else np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]) for q in soup.f])
+    p = v[f]
+    area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+    f = f[area > 1e-9]
+    p = v[f.ravel()]
+    return np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1).astype(np.float32), np.clip(c[f.ravel()][:, :3].mean(1), 0, 1)
+
+
+def solid(parts):
+    """parts: (soup, ramp, sway 0–1 function of height or None, shade override)."""
+    P, A = [], []
+    for soup, ramp, sway, flat in parts:
+        p, light = triangles(soup)
+        a = np.zeros((len(p), 4), np.uint8)
+        a[:, 0] = np.uint8((1 - light) * 255) if flat is None else int(flat * 255)
+        a[:, 1] = ramp
+        a[:, 2] = 0 if sway is None else np.uint8(np.clip(sway(p[:, 1]), 0, 1) * 255)
+        a[:, 3] = 255
+        P.append(p)
+        A.append(a)
+    return np.concatenate(P), np.concatenate(A)
+
+
+def add(id_, kind, levels, spray=0):
+    global verts, leaves
+    lods, height, radius = [], 0, 0
+    for i, (P, A, L) in enumerate(levels):
+        lod = dict(start=verts, count=len(P), leafStart=leaves, leafCount=0 if L is None else len(L[0]))
+        BLOCKS["pos"].append(P)
+        BLOCKS["paint"].append(A)
+        verts += len(P)
+        if i == 0:
+            height, radius = float(P[:, 1].max()), float(np.hypot(P[:, 0], P[:, 2]).max())
+        if L is not None:
+            at, nor, size, tone, turn, face = L
+            n = len(at)
+            y = lambda q: np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1)
+            BLOCKS["leaf"].append(np.concatenate([y(at), np.asarray(size)[:, None], np.asarray(turn)[:, None], y(face[0]), y(face[1])], 1).astype(np.float32))
+            BLOCKS["leafn"].append(np.concatenate([np.int8(np.round(y(nor) * 127)), np.int8(np.round(np.clip(tone, 0, 1) * 127))[:, None]], 1))
+            leaves += n
+            if i == 0:
+                height = max(height, float(at[:, 2].max()))
+        lods.append(lod)
+    ASSETS.append(dict(id=id_, kind=kind, height=round(height, 3), radius=round(radius, 3), spray=spray, lods=lods))
+    print(id_, [(l["count"] // 3, l["leafCount"]) for l in lods])
+
+
+def core(crown, level, k):
+    s = Soup()
+    for c, r in crown.lobes:
+        plants.bpy_ico(s, c, r * k, level)
+    return s
+
+
+def crown_leaves(crown, count, size, rnd, up=0.0):
+    at, nor, t, depth = crown.points(40.0)
+    keep = rnd.permutation(np.nonzero(depth > 0.5)[0])[:count]
+    n = len(keep)
+    none = np.zeros((n, 3))
+    return at[keep], nor[keep], size * rnd.uniform(0.78, 1.24, n), t[keep], rnd.random(n), (none, none)
+
+
+def tree(id_, shape, height, spread, seed, count, size, **kw):
+    rnd = np.random.default_rng(seed)
+    sway = lambda y: (np.maximum(y, 0) / height) ** 1.5 * 0.55
+    levels = []
+    for coarse, twigs, lv, k, n, s in ((0.72, 1, 1, 0.8, count, size), (0.42, 0, 1, 0.84, int(count * 0.38), size * 1.5), (0.3, 0, 0, 0.98, int(count * 0.1), size * 2.6)):
+        wood, crown = plants.tree_parts(shape, height, spread, seed, bark=GREY, coarse=coarse, twigs=twigs, **kw)
+        P, A = solid([(wood, BARK, sway, None), (core(crown, lv, k), FOLIAGE, sway, 0.92)])
+        levels.append((P, A, crown_leaves(crown, n, s, np.random.default_rng(seed + 5))))
+    add(id_, "tree", levels)
+
+
+def bush(id_, radius, seed, count, size):
+    rnd = np.random.default_rng(seed)
+    lob = [((0, 0, radius * 0.5), (radius * 0.72, radius * 0.72, radius * 0.54))]
+    for i in range(5):
+        a = i * math.tau / 5 + rnd.uniform(-0.4, 0.4)
+        r = radius * rnd.uniform(0.36, 0.52)
+        lob.append(((math.cos(a) * radius * 0.58, math.sin(a) * radius * 0.58, r * 0.62), (r, r, r * 0.7)))
+    levels = []
+    for lv, k, n, s in ((1, 0.84, count, size), (0, 0.9, int(count * 0.4), size * 1.5), (0, 1.0, int(count * 0.12), size * 2.4)):
+        crown = Crown(lob, (0, 0, 0), seed)
+        P, A = solid([(core(crown, lv, k), FOLIAGE, lambda y: y * 0.12, 0.92)])
+        levels.append((P, A, crown_leaves(crown, n, s, np.random.default_rng(seed + 5))))
+    add(id_, "bush", levels)
+
+
+def conifer(id_, height, spread, seed, tiers):
+    levels = []
+    for lod, (step, sides) in enumerate(((1, 7), (2, 5), (3, 4))):
+        rnd = np.random.default_rng(seed)
+        wood = Soup()
+        plants.tube(wood, [(0, 0, -0.3), (0.05, 0, height * 0.5), (0, 0, height * 0.97)], [height * 0.026, height * 0.015, 0.03], GREY, sides, flare=0.8, seed=seed)
+        inner = Soup()
+        m = 9 if lod == 0 else 7
+        ang = np.linspace(0, math.tau, m, endpoint=False)
+        rows = 7 if lod < 2 else 4
+        rings = [(height * (0.12 + 0.88 * q / (rows - 1)), spread * (0.42, 0.55, 0.66)[lod] * (1 - q / (rows - 1)) ** 0.85 + 0.02) for q in range(rows)]
+        v = np.concatenate([np.stack([np.cos(ang) * r, np.sin(ang) * r, np.full(m, z)], 1) for z, r in rings])
+        k = np.arange(m)
+        inner.add(v, np.concatenate([np.stack([q * m + k, q * m + (k + 1) % m, (q + 1) * m + (k + 1) % m, (q + 1) * m + k], 1) for q in range(rows - 1)]), (0, 0, 0))
+        at, nor, size, tone, turn, U, V = [], [], [], [], [], [], []
+        T = max(6, tiers // step)
+        for t in range(T):
+            u = t / (T - 1)
+            z = height * (0.12 + 0.86 * u ** 0.92)
+            reach = spread * (1 - u) ** 0.82 * rnd.uniform(0.9, 1.08) + 0.2
+            n = max(4, int((11 * (1 - u) + 4) / (1, 1.25, 1.7)[lod]))
+            for b in range(n):
+                a = b * math.tau / n + t * 0.7 + rnd.uniform(-0.16, 0.16)
+                out = np.array([math.cos(a), math.sin(a), 0])
+                tilt = rnd.uniform(0.28, 0.5) * (1 - u * 0.7)
+                steps = max(1, int(round(reach / (1.5, 2.0, 3.0)[lod])))
+                for q in range(steps):
+                    d = reach * (q + 0.6) / steps
+                    s = reach / steps * (0.74, 0.86, 0.9)[lod] + 0.14
+                    p = out * d + np.array([0, 0, z - d * tilt - 0.1 * d * d / max(reach, 0.1)])
+                    way = unit(out + np.array([0, 0, -tilt]))
+                    f = unit(np.cross(np.cross(way, UP), way) + rnd.normal(size=3) * 0.12)
+                    side = np.cross(way, f)
+                    at.append(p); size.append(s); turn.append(rnd.random())
+                    nor.append(unit(out * 0.75 + UP * 0.55))
+                    tone.append(np.clip(0.1 + 0.62 * (d / reach) + 0.28 * u + rnd.normal() * 0.07, 0, 1))
+                    U.append(side); V.append(way)
+        P, A = solid([(wood, BARK, None, None), (inner, FOLIAGE, None, 0.95)])
+        levels.append((P, A, tuple(map(np.array, (at, nor, size, tone, turn))) + ((np.array(U), np.array(V)),)))
+    add(id_, "tree", levels, 3)
+
+
+def rock(id_, seed, size, **kw):
+    levels = []
+    for lv in (4, 3, 2):
+        s = Soup()
+        stone.rock(s, seed, size, (0, 0, size[2] * 0.42), pal=((0, 0, 0), (0.5, 0.5, 0.5), (1, 1, 1)), moss=None, level=lv, **kw)
+        P, A = solid([(s, STONE, None, None)])
+        levels.append((P, A, None))
+    add(id_, "rock", levels)
+
+
+def glowcap(id_, kind, r, h, seed, lean, spots, lods=True):
+    levels = []
+    for q in range(3):
+        s, g = Soup(), Soup()
+        build.mushroom(s, g, (0, 0, 0), r, h, ((0.12, 0.12, 0.12), (1, 1, 1)), (1, 1, 1), seed, lean, 0.62, spots)
+        cap = Soup()
+        cap.v, cap.f, cap.c, cap.uv, cap.n, cap.count = s.v[:1], s.f[:1], s.c[:1], s.uv[:1], s.n[:1], len(s.v[0])
+        stem = Soup()
+        for v, f, c, uv, n in zip(s.v[1:], s.f[1:], s.c[1:], s.uv[1:], s.n[1:]):
+            stem.v.append(v); stem.c.append(c); stem.uv.append(uv); stem.n.append(n)
+        off = len(s.v[0])
+        stem.f = [f - off for f in s.f[1:]]
+        thin = [(1, 1), (2, 2), (4, 3)][q] if kind == "tree" else [(3, 2), (4, 3), (6, 4)][q]
+        parts = [(coarser(cap, 72, 18, *thin), SKIN, None, None), (glow(g, thin[0], q), GLOW, None, None), (stem, BARK, None, None)]
+        P, A = solid(parts)
+        levels.append((P, A, None))
+    levels[1] = levels[2]
+    levels[2] = toadstool_level(r, h, lean, 14, 5)
+    add(id_, kind, levels)
+
+
+def toadstool(id_, kind, r, h, seed, lean, big=False):
+    """The small (and far) mushrooms: a lathe cap, a glowing underside, a stem."""
+    levels = []
+    for sides, rows in (((14, 5), (9, 3), (6, 2)) if not big else ((22, 7), (14, 5), (9, 3))):
+        levels.append(toadstool_level(r, h, lean, sides, rows))
+    add(id_, kind, levels)
+
+
+def toadstool_level(r, h, lean, sides, rows):
+    cap, gill, stem = Soup(), Soup(), Soup()
+    top = (lean[0], lean[1], h)
+    prof = []
+    for q in range(rows + 1):
+        t = q / rows
+        k = 0.12 + 0.88 * t * t
+        prof.append((r * math.sin(t * math.pi / 2) ** 0.86 + 1e-4, r * 0.62 * math.cos(t * math.pi / 2) ** 0.9 - r * 0.1 * t ** 6, (k, k, k)))
+    build.lathe(cap, prof, sides, (1, 1, 1), top)
+    build.lathe(gill, [(r * 0.99, -r * 0.1, (0.35,) * 3), (r * 0.55, r * 0.02, (0.6,) * 3), (r * 0.12, r * 0.08, (1, 1, 1))], sides, (1, 1, 1), top)
+    pts = plants.curve((0, 0, -0.08), (top[0], top[1], top[2] + r * 0.05), (lean[0] * -0.35, lean[1] * -0.35, h * 0.5), 4 if rows < 6 else 7)
+    n = len(pts)
+    plants.tube(stem, pts, r * (0.16 if r < 1 else 0.125) * np.linspace(1.6, 0.9, n), ((0.55,) * 3, (1, 1, 1)), max(5, sides // 2), lump=0.04, tip=False)
+    P, A = solid([(cap, SKIN, None, None), (gill, GLOW, None, None), (stem, BARK, None, None)])
+    return P, A, None
+
+
+def coarser(soup, nu, nv, su, sv):
+    """Every su-th column and sv-th row of a wrapped grid."""
+    v, c = soup.verts().reshape(nv, nu, 3), np.concatenate(soup.c).reshape(nv, nu, 4)
+    rows = sorted(set(list(range(0, nv, sv)) + [nv - 1]))
+    v, c = v[rows][:, ::su], c[rows][:, ::su]
+    f = stone.grid_faces(v.shape[1], len(rows), True)[:, ::-1]
+    n = stone.normals(v.reshape(-1, 3), f)
+    if (n[:, 2]).mean() < 0:
+        f = f[:, ::-1]
+    return Soup().add(v.reshape(-1, 3), f, c.reshape(-1, 4))
+
+
+def glow(g, su, q):
+    v, c = g.v[0].reshape(7, 144, 3), g.c[0].reshape(7, 144, 4)
+    step = max(1, su // 2)
+    rows = [0, 2, 4, 6] if q else [0, 1, 2, 4, 6]
+    v, c = v[rows][:, ::step], c[rows][:, ::step]
+    out = Soup().add(v.reshape(-1, 3), stone.grid_faces(v.shape[1], len(rows), True), np.clip(c.reshape(-1, 4) * 0.72, 0, 1))
+    if q < 2:
+        for k in range(1, len(g.v)):
+            out.add(g.v[k], g.f[k] - sum(len(x) for x in g.v[:k]), g.c[k])
+    return out
+
+
+def main():
+    kit.fresh(kit.Mood())
+    tree("cloud-a", "cloud", 8.4, 5.0, 11, 820, 0.62, lean=(1.2, -0.3), trunk=0.42, split=0.38)
+    tree("cloud-b", "cloud", 7.4, 4.5, 23, 760, 0.58, lean=(-0.8, 0.2), trunk=0.36, split=0.38)
+    tree("cloud-c", "cloud", 9.4, 5.4, 47, 860, 0.66, lean=(0.3, 0.6), trunk=0.44, split=0.42)
+    tree("round-a", "round", 8.0, 4.2, 31, 620, 0.62, trunk=0.32)
+    tree("round-b", "round", 9.6, 4.3, 53, 660, 0.64, trunk=0.36, lean=(0.5, 0.2))
+    tree("layers-a", "layers", 6.4, 3.6, 3, 520, 0.5, lean=(1.4, 0), trunk=0.3)
+    tree("layers-b", "layers", 5.4, 3.3, 8, 480, 0.48, lean=(-1.2, 0.3), trunk=0.28)
+    tree("giant-a", "cloud", 17.0, 8.6, 71, 900, 1.15, trunk=1.15, split=0.55, lean=(0.8, 0.4))
+    tree("giant-b", "round", 19.0, 8.0, 83, 900, 1.2, trunk=1.3, split=0.6, lean=(-0.6, 0.5))
+    conifer("pine-a", 11.5, 3.1, 5, 15)
+    conifer("pine-b", 8.6, 2.5, 9, 12)
+    conifer("pine-c", 14.0, 3.4, 13, 17)
+    for i, (r, seed) in enumerate(((0.8, 4), (0.95, 9), (0.7, 14))):
+        bush(f"bush-{'abc'[i]}", r, seed, 170, 0.27)
+    for i, (seed, size) in enumerate(((61, (1.0, 0.8, 0.7)), (64, (0.85, 0.95, 0.95)), (67, (1.25, 0.8, 0.55)), (72, (0.7, 0.65, 1.15)), (77, (1.0, 1.0, 0.6)))):
+        rock(f"boulder-{'abcde'[i]}", seed, size)
+    glowcap("glowtree-a", "tree", 2.6, 5.2, 2, (0.5, 0.1), 12)
+    glowcap("glowtree-b", "tree", 2.0, 4.4, 5, (-0.4, 0.2), 10)
+    glowcap("glowtree-c", "tree", 3.1, 6.6, 9, (0.3, -0.4), 13)
+    for i, (r, h) in enumerate(((0.3, 0.62), (0.2, 0.5), (0.42, 0.75))):
+        toadstool(f"glowcap-{'abc'[i]}", "bush", r, h, 20 + i, (0.05, 0.03))
+    header = json.dumps(dict(version=2, vertices=verts, leaves=leaves, assets=ASSETS), separators=(",", ":")).encode()
+    header += b" " * (-(len(header) + 4) % 4)
+    pos = np.concatenate(BLOCKS["pos"])
+    leaf = np.concatenate(BLOCKS["leaf"])
+    out = os.path.join(kit.ROOT, "public", "assets", "world", "flora.bin")
+    # Positions to 16 bits per asset would save half; the whole kit compresses well as it is.
+    with open(out, "wb") as f:
+        f.write(struct.pack("<I", len(header)) + header)
+        f.write(pos.astype("<f4").tobytes())
+        f.write(np.concatenate(BLOCKS["paint"]).tobytes())
+        f.write(leaf.astype("<f4").tobytes())
+        f.write(np.concatenate(BLOCKS["leafn"]).tobytes())
+    print("flora.bin", verts // 3, "triangles", leaves, "leaves", os.path.getsize(out) // 1024, "KB")
+
+
+main()

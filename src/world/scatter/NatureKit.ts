@@ -1,17 +1,18 @@
-import { leafyKit } from '../foliage';
+import { leafyKit, withKitLeaves } from '../foliage';
+import { decodeFlora, FLORA_PATH, LEAF_FLOATS } from './floraFormat';
 import * as THREE from 'three';
 import { mulberry32 } from '../noise';
-import { CREASE, roundSoup, seatFoot, soften } from '../softShade';
-import { decodeKit, KIT_PATH, RAMP_BARK, RAMP_FOLIAGE, RAMP_STONE, type KitAsset, type KitKind } from './kitFormat';
+import { CREASE, seatFoot, soften } from '../softShade';
+import { RAMP_BARK, RAMP_FOLIAGE, RAMP_STONE, type KitAsset, type KitKind } from './kitFormat';
 
 /**
- * The nature kit (#20) as GPU-ready geometry: every asset's LODs as
- * non-indexed `position` + `aPaint` geometries (see kitFormat.ts), grouped by
- * family (`tree-3` ← `tree-3-a`, `tree-3-b`, …).
+ * The nature kit as GPU-ready geometry: every asset's levels as non-indexed
+ * solids (`position`, `aPaint`, soft shading) with their leaves behind them,
+ * grouped by family (`cloud` ← `cloud-a`, `cloud-b`, …).
  *
- * `load()` reads the baked KayKit kit; without `public/assets` it falls back
- * to procedural stand-ins with the same families, so the world still grows.
- * Mushrooms are always procedural (the kit has none).
+ * `load()` reads the flora kit grown in Blender (floraFormat.ts); without
+ * `public/assets` it falls back to procedural stand-ins, so the world still
+ * grows.
  */
 
 export interface KitModel {
@@ -26,30 +27,32 @@ export interface KitModel {
 export class NatureKit {
   readonly models: KitModel[] = [];
   readonly families = new Map<string, KitModel[]>();
-  readonly source: 'kaykit' | 'procedural';
+  readonly source: 'flora' | 'procedural';
 
-  private constructor(source: 'kaykit' | 'procedural') {
+  private constructor(source: 'flora' | 'procedural') {
     this.source = source;
   }
 
   static async load(base: string): Promise<NatureKit> {
     try {
-      const response = await fetch(`${base}${KIT_PATH}`);
+      const response = await fetch(`${base}${FLORA_PATH}`);
       if (!response.ok) throw new Error(String(response.status));
-      const data = decodeKit(await response.arrayBuffer());
-      const kit = new NatureKit('kaykit');
-      for (const asset of data.header.assets) {
-        // Up close, crowns, hedges and rocks are rounded; bark and far models are only shaded soft.
-        const near = asset.lods.map((lod, i) => rounded(data.positions, data.paint, lod.start, lod.count, i === 0));
-        const lods = near.map((l) => geometryOf(l.positions, l.paint, 0, l.positions.length / 3));
+      const data = decodeFlora(await response.arrayBuffer());
+      const kit = new NatureKit('flora');
+      for (const asset of data.assets) {
+        const lods = asset.lods.map((lod) => {
+          const solid = geometryOf(data.positions, data.paint, lod.start, lod.count);
+          const leaf = data.leaf.subarray(lod.leafStart * LEAF_FLOATS, (lod.leafStart + lod.leafCount) * LEAF_FLOATS);
+          return withKitLeaves(solid, leaf, data.leafLight.subarray(lod.leafStart * 4, (lod.leafStart + lod.leafCount) * 4), asset.height);
+        });
+        const near = asset.lods[0];
         kit.add({
-          asset,
+          asset: { id: asset.id, kind: asset.kind, height: asset.height, radius: asset.radius, lods: asset.lods },
           lods,
-          positions: near[0].positions,
-          paint: near[0].paint,
+          positions: data.positions.slice(near.start * 3, (near.start + near.count) * 3),
+          paint: data.paint.slice(near.start * 4, (near.start + near.count) * 4),
         });
       }
-      kit.addProcedural(true);
       return kit;
     } catch {
       const kit = new NatureKit('procedural');
@@ -77,7 +80,7 @@ export class NatureKit {
 
   private add(model: KitModel): void {
     const { id, kind } = model.asset;
-    if ((kind === 'tree' || kind === 'bush') && !/bare|mushroom/.test(id)) {
+    if (this.source === 'procedural' && (kind === 'tree' || kind === 'bush') && !/bare|mushroom|glow/.test(id)) {
       const counts = kind === 'tree' ? [440, 130, 0] : [90, 30, 0];
       const sizes = [0.125, 0.21, 0];
       model.lods = model.lods.map((g, i) => (counts[i] > 0 ? leafyKit(g, counts[i], kind === 'bush' ? sizes[i] * 1.7 : sizes[i], 40 + this.models.length * 3 + i) : g));
@@ -149,24 +152,13 @@ export class NatureKit {
 
 /** The procedural kit only has a few families; map the rest onto them. */
 function fallbackFamily(family: string): string {
-  if (family.startsWith('tree-bare')) return 'tree-bare-1';
+  if (family.startsWith('pine')) return 'tree-1';
+  if (family.startsWith('layers')) return 'tree-4';
+  if (family.startsWith('round')) return 'tree-2';
   if (family.startsWith('bush')) return 'bush-1';
-  if (family.startsWith('rock')) return 'rock-1';
+  if (family.startsWith('boulder')) return 'rock-1';
+  if (family === 'glowcap') return 'mushroom';
   return 'tree-3';
-}
-
-function rounded(positions: Float32Array, paint: Uint8Array, start: number, count: number, round: boolean): { positions: Float32Array; paint: Uint8Array } {
-  const P = positions.slice(start * 3, (start + count) * 3);
-  const A = paint.slice(start * 4, (start + count) * 4);
-  if (!round) return { positions: P, paint: A };
-  const isBark = (t: number): boolean => A[t * 12 + 1] >= 64 && A[t * 12 + 1] < 192;
-  const out = roundSoup(P, 0.8, (t) => !isBark(t));
-  const mixed = new Uint8Array((out.carry.length / 2) * 4);
-  for (let i = 0; i < mixed.length; i++) {
-    const v = i >> 2;
-    mixed[i] = (A[out.carry[v * 2] * 4 + (i & 3)] + A[out.carry[v * 2 + 1] * 4 + (i & 3)]) >> 1;
-  }
-  return { positions: out.positions, paint: mixed };
 }
 
 function geometryOf(positions: Float32Array, paint: Uint8Array, start: number, count: number): THREE.BufferGeometry {

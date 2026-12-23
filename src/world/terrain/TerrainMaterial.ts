@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PAL } from '../palette';
 import { mood } from '../anime/moods';
+import { GROUND_PAINT_GLSL, groundPaint, plainPaint } from '../anime/ground';
 import { LAYER_COUNT, createProceduralLayers, type WorldField } from './TerrainTextures';
 import { GROUND_COLOR, GROUND_PARS, GROUND_ROUGHNESS, groundUniforms } from './GroundStates';
 
@@ -120,6 +121,11 @@ export class TerrainMaterial {
       uSunDir: { value: mood.sunDir },
     };
     for (const [name, hex] of Object.entries(PALETTE)) this.uniforms[name] = { value: lin(hex) };
+    const paint = options.ringHalf > 0 ? groundPaint() : plainPaint('halo-fields');
+    this.uniforms.uTurf = { value: paint.turf };
+    this.uniforms.uBare = { value: paint.bare };
+    this.uniforms.uRockC = { value: paint.rock };
+    this.uniforms.uTurfT = { value: paint.transform };
 
     const material = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, dithering: true });
     material.onBeforeCompile = (shader) => {
@@ -162,6 +168,10 @@ uniform vec3 uRing;
 uniform vec3 uSunDir;
 ${palette}
 ${NOISE_GLSL}
+${GROUND_PAINT_GLSL}
+uniform sampler2D uBare;
+uniform sampler2D uRockC;
+float tSoft;
 ${GROUND_PARS}
 float tDetailFade;
 vec3 tPerturb;
@@ -169,10 +179,10 @@ vec3 tLayer(vec3 base, int layer, vec2 xz, float weight) {
   if (weight < 0.004) return base;
   vec4 s = texture(uLayers, vec3(xz / uLayerScale[layer], float(layer)));
   float l = dot(s.rgb, vec3(0.299, 0.587, 0.114));
-  float d = mix(1.0, clamp(l / uLayerMean[layer], 0.35, 1.8), uDetail * tDetailFade);
+  float d = mix(1.0, clamp(l / uLayerMean[layer], 0.35, 1.8), uDetail * tDetailFade * tSoft);
   vec3 tint = mix(vec3(1.0), s.rgb / max(l, 0.04), uChroma * tDetailFade);
   vec3 n = texture(uLayerNormals, vec3(xz / uLayerScale[layer], float(layer))).xyz * 2.0 - 1.0;
-  tPerturb += vec3(n.x, 0.0, n.y) * weight;
+  tPerturb += vec3(n.x, 0.0, n.y) * weight * tSoft;
   return base * d * tint;
 }
 vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
@@ -208,33 +218,32 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   float grain = tNoise(xz * 0.47);
   float clover = tFbm2(xz * 0.086 + vec2(-3.1, 6.2));
 
-  // Meadow tones.
-  vec3 col = uGrassMid;
-  col = mix(col, uGrassDeep, smoothstep(0.42, 0.7, hollow) * 0.78);
-  col = mix(col, uGrassTeal, smoothstep(0.55, 0.82, clover) * 0.36);
-  col = mix(col, uGrassLight, smoothstep(0.37, 0.69, patchN + ny * 0.1) * 0.92);
-  float dryW = smoothstep(0.62, 0.88, fineN * 0.55 + patchN * 0.55) * 0.58;
-  dryW = max(dryW, clamp(sunDot, 0.0, 1.0) * smoothstep(0.35, 0.95, ny) * 0.12);
-  col = tLayer(col, 0, xz, 1.0 - dryW);
-  col = mix(col, tLayer(uGrassGold, 1, xz, dryW), dryW);
-  col = mix(col, uSoil, smoothstep(0.83, 0.95, fineN * 0.7 + grain * 0.3) * 0.07);
+  // Turf: the land's own colour in broad warm and cool drifts; the photo only roughens it.
+  vec4 turf = turfAt(xz);
+  float snow = turf.a;
+  tSoft = 0.34;
+  vec3 col = tLayer(turf.rgb, 0, xz, 1.0 - snow);
+  vec2 landAt = (xz - uTurfT.xy) * uTurfT.z;
+  vec3 bareC = texture(uBare, landAt).rgb;
+  vec3 rockC = texture(uRockC, landAt).rgb;
+  // Snow: soft drifts, blue in the hollows.
+  col = mix(col, turf.rgb * (0.97 + 0.05 * patchN) * mix(vec3(0.86, 0.92, 1.0), vec3(1.0), smoothstep(0.25, 0.6, hollow)), snow);
 
   // Paths, beds and shores from the authored mask.
   vec4 tMask = texture(uMask, (xz - uMaskT.xy) * uMaskT.zw);
   float broken = 0.64 + 0.36 * smoothstep(0.34, 0.78, tNoise(xz * 0.72 + vec2(2.4, -1.1)));
   float pathW = tMask.r * 0.88 * broken;
   if (pathW > 0.004) {
-    vec3 pc = mix(uPathGold, uPathLight, smoothstep(0.42, 0.8, fineN) * 0.72);
-    pc = mix(pc, uPathEdge, smoothstep(0.58, 0.9, grain) * 0.2);
+    tSoft = 0.6;
+    vec3 pc = bareC * (0.88 + 0.24 * fineN);
     col = mix(col, tLayer(pc, 2, xz, pathW), pathW);
   }
   if (tMask.g > 0.004) {
-    vec3 bc = mix(uBed, uBedSand, smoothstep(0.1, 0.7, fineN) * 0.55);
-    bc = mix(bc, uGrassTeal, smoothstep(0.55, 0.9, grain) * 0.22);
+    vec3 bc = bareC * (0.6 + 0.35 * fineN);
     col = mix(col, tLayer(bc, 4, xz, tMask.g), tMask.g);
   }
   if (tMask.b > 0.004) {
-    vec3 sc = mix(uBedSand, uPathLight, fineN * 0.36);
+    vec3 sc = mix(bareC, vec3(dot(bareC, vec3(0.34))) * 1.12, 0.25) * (0.9 + fineN * 0.2);
     col = mix(col, tLayer(sc, 4, xz, tMask.b * 0.73), tMask.b * 0.73);
   }
 
@@ -246,17 +255,15 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   float rockStart = uRing.z + uRing.y * smoothstep(1.1, 1.5, e) * 10.0;
   float rockW = clamp(max(max(ringW * 0.96, smoothstep(rockStart, rockStart + 9.0, tW.y) * 0.86), smoothstep(0.92, 0.69, ny) * 0.7), 0.0, 1.0);
   if (rockW > 0.01) {
-    vec3 rc = mix(uCliff, uCliffLight, smoothstep(0.45, 0.9, ny + sunDot * 0.2) * 0.76);
-    rc = mix(rc, uCliffWarm, clamp(sunDot, 0.0, 1.0) * 0.2);
-    rc = mix(rc, uStoneShadow, smoothstep(0.48, 0.82, hollow) * 0.22);
+    vec3 rc = rockC * mix(0.8, 1.06, smoothstep(0.45, 0.9, ny + sunDot * 0.2));
+    rc = mix(rc, rc * vec3(0.72, 0.72, 0.9), smoothstep(0.48, 0.82, hollow) * 0.4);
     float strata = 0.5 + 0.5 * sin(tW.y * 1.15 + tFbm2(xz * 0.12) * 5.0);
-    rc = mix(rc, uCliffLight, strata * 0.16);
+    rc *= 0.92 + 0.16 * strata;
     float low = 1.0 - smoothstep(11.0, 14.0, tW.y);
-    rc = mix(rc, uMoss, smoothstep(0.48, 0.78, patchN + ny * 0.2) * 0.46 * low);
-    rc = mix(rc, uMossDeep, smoothstep(0.58, 0.9, hollow) * 0.2 * low);
-    float haze = clamp(smoothstep(6.0, 26.0, tW.y) * 0.48 + ringW * smoothstep(0.83, 0.99, e) * 0.48, 0.0, 1.0);
+    rc = mix(rc, turf.rgb, smoothstep(0.48, 0.78, patchN + ny * 0.2) * 0.6 * max(low, snow));
     rc = tRock(rc, tW, gN);
-    rc = mix(rc, uHaze, haze * 0.58);
+    // High ground wears snow where it is flat enough.
+    rc = mix(rc, vec3(0.93, 0.96, 1.0), smoothstep(26.0, 44.0, tW.y + patchN * 12.0) * smoothstep(0.45, 0.72, ny) * 0.9);
     col = mix(col, rc, rockW);
   }
 
@@ -281,10 +288,8 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   col += uEmber * tDmg.b * vec3(0.18, 0.12, 0.08);
 
   // Painterly finish: crest warmth, a light posterise, a touch more colour.
-  if (ny > 0.65) col *= 1.0 + (ny - 0.65) * 0.1;
-  col = mix(col, uGrassGold, smoothstep(0.62, 0.9, patchN + grain * 0.2) * smoothstep(0.1, 0.7, ny) * 0.09 * (1.0 - rockW));
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  col = max(mix(vec3(lum), col, 1.1), 0.0);
+  col = max(mix(vec3(lum), col, 1.04), 0.0);
 ${GROUND_COLOR}
   diffuseColor.rgb = col;
   vec3 tSplatN = normalize(gN + tPerturb * uNormalStrength * tDetailFade);
@@ -318,18 +323,9 @@ ${GROUND_COLOR}
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
   normal = normalize((viewMatrix * vec4(tSplatN, 0.0)).xyz);`,
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `{
-    // Warm the sunlit highlights.
-    float hl = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
-    outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.06, 1.0, 0.9), smoothstep(0.45, 1.2, hl) * 0.45);
-  }
-  #include <opaque_fragment>`,
         );
     };
-    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v3';
+    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v4';
     this.material = material;
   }
 

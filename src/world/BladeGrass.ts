@@ -1,7 +1,8 @@
 import { GrassPress, PRESS_SIZE } from './GrassPress';
 import * as THREE from 'three';
+import { foliageUniforms } from './foliage';
 import type { WindUniforms } from './materials';
-import { PAL } from './palette';
+import { GROUND_PAINT_GLSL, groundPaint, LANDS } from './anime/ground';
 import type { RegionId } from './regions';
 
 /**
@@ -13,7 +14,7 @@ import type { RegionId } from './regions';
  *   RADIUS of the focus and in the view frustum. Blades are shuffled, so a
  *   prefix of the patch is an even thinning (draw range = density setting).
  * - Ground: a toroidal WINDOW × WINDOW RGBA float texture at 1 m holding
- *   ground height, grass density, tallness and hue. Cells entering the window
+ *   ground height, grass density, tallness and bloom. Cells entering the window
  *   (or reshaped by craters and cuts) are recomputed on a per-frame budget;
  *   until then they carry no grass.
  * - Scars: the vertex shader reads the terrain's damage field (#18), so
@@ -27,10 +28,10 @@ import type { RegionId } from './regions';
 
 const TILE = 12;
 const RADIUS = 60;
-const NEAR = 30;
+const NEAR = 22;
 const WINDOW = 128;
-/** Blades per tile at full density (~35 per m²). */
-const BLADES = 5040;
+/** Blades per tile at full density (~70 per m² near, a third of that far, each broader). */
+const BLADES = 10080;
 const FAR_FRACTION = 0.34;
 const PUSHERS = 6;
 /** The attractor's slot, after the trample discs. */
@@ -40,6 +41,11 @@ const DISCS = PUSHERS + 1;
 const CELL_BUDGET = 1400;
 const CELL_MS = 1.5;
 const MAX_TILES = 120;
+
+const REGIONS = Object.keys(LANDS) as RegionId[];
+/** Flowers per tile where the meadow blooms, and how far they are drawn (m). */
+const FLOWERS = 1500;
+const FLOWER_RADIUS = 40;
 
 /** What the grass needs to know about the ground. */
 export interface GrassGround {
@@ -51,22 +57,14 @@ export interface GrassGround {
   damage: { texture: THREE.Texture; transform: THREE.Vector4 };
 }
 
-/** Per-region tallness (×) and hue (0 green … 1 straw gold). */
-const LOOK: Record<RegionId, [number, number]> = {
-  'halo-fields': [1, 0.18],
-  'sundered-spires': [0.75, 0.42],
-  whisperwood: [0.8, 0.05],
-  glasswater: [1.05, 0.12],
-  'pale-steppe': [1.55, 0.62],
-  emberwick: [1.15, 0.5],
-  mountains: [0.6, 0.3],
-};
-
-function makePatch(): THREE.BufferGeometry {
-  const n = BLADES;
-  const pos = new Float32Array(n * 9);
-  const blade = new Float32Array(n * 12);
-  const normal = new Float32Array(n * 9);
+/** `position` = (side −1/1, how far up 0–1, 0); near blades have a waist, far ones are single triangles. */
+function makePatch(count: number, waist: boolean): THREE.BufferGeometry {
+  const corners: Array<[number, number]> = waist ? [[-1, 0], [1, 0], [-1, 0.52], [1, 0.52], [0, 1]] : [[-1, 0], [1, 0], [0, 1]];
+  const faces = waist ? [0, 1, 3, 0, 3, 2, 2, 3, 4] : [0, 1, 2];
+  const c = corners.length;
+  const pos = new Float32Array(count * c * 3);
+  const blade = new Float32Array(count * c * 4);
+  const index = new Uint32Array(count * faces.length);
   let seed = 0x2f6e2b1;
   const rnd = (): number => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -74,33 +72,25 @@ function makePatch(): THREE.BufferGeometry {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  for (let b = 0; b < n; b++) {
+  for (let b = 0; b < count; b++) {
     const x = rnd() * TILE;
     const z = rnd() * TILE;
     const yaw = rnd() * Math.PI * 2;
-    const h = 0.22 + rnd() * 0.3;
-    for (let k = 0; k < 3; k++) {
-      const v = b * 3 + k;
-      // position: (corner, 0, 0); the shader builds the blade.
-      pos[v * 3] = k;
-      normal[v * 3 + 1] = 1;
-      blade[v * 4] = x;
-      blade[v * 4 + 1] = z;
-      blade[v * 4 + 2] = yaw;
-      blade[v * 4 + 3] = h;
-    }
+    const h = 0.17 + rnd() * 0.2;
+    corners.forEach(([side, up], k) => {
+      const v = b * c + k;
+      pos[v * 3] = side;
+      pos[v * 3 + 1] = up;
+      blade.set([x, z, yaw, h], v * 4);
+    });
+    faces.forEach((f, k) => (index[b * faces.length + k] = b * c + f));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   g.setAttribute('aBlade', new THREE.BufferAttribute(blade, 4));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(TILE / 2, 0, TILE / 2), 1e5);
   return g;
-}
-
-function linear(hex: number): string {
-  const c = new THREE.Color(hex);
-  return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 }
 
 /**
@@ -141,6 +131,30 @@ export function springStep(s: Spring, target: number, dt: number, k = 70, c = 9)
   s.x += s.v * h;
 }
 
+/** Flower heads on stems: `position` = (corner x, corner y, 0 stem / 1 head). */
+function makeFlowers(): THREE.BufferGeometry {
+  const pos = new Float32Array(FLOWERS * 8 * 3);
+  const blade = new Float32Array(FLOWERS * 8 * 4);
+  const index = new Uint32Array(FLOWERS * 12);
+  let seed = 77123;
+  const rnd = (): number => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let b = 0; b < FLOWERS; b++) {
+    const root = [rnd() * TILE, rnd() * TILE, rnd() * Math.PI * 2, rnd()];
+    for (let k = 0; k < 8; k++) {
+      const v = b * 8 + k;
+      pos.set([k & 1 ? 1 : -1, k & 2 ? 1 : -1, k < 4 ? 0 : 1], v * 3);
+      blade.set(root, v * 4);
+    }
+    for (let q = 0; q < 2; q++) index.set([0, 1, 3, 0, 3, 2].map((f) => b * 8 + q * 4 + f), b * 12 + q * 6);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aBlade', new THREE.BufferAttribute(blade, 4));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(TILE / 2, 0, TILE / 2), 1e5);
+  return g;
+}
+
 const _frustum = new THREE.Frustum();
 const _proj = new THREE.Matrix4();
 const _sphere = new THREE.Sphere();
@@ -154,6 +168,9 @@ export class BladeGrass {
   private readonly nearGeo: THREE.BufferGeometry;
   private readonly farGeo: THREE.BufferGeometry;
   private readonly material: THREE.MeshStandardMaterial;
+  private readonly flowers: THREE.InstancedMesh;
+  private readonly flowerGeo: THREE.BufferGeometry;
+  private readonly flowerMaterial: THREE.MeshStandardMaterial;
   private readonly data = new Float32Array(WINDOW * WINDOW * 4);
   private readonly texture: THREE.DataTexture;
   /** World cell of the window's first column/row. */
@@ -172,6 +189,8 @@ export class BladeGrass {
     uPress: { value: null as unknown as THREE.Texture },
     uDamage: { value: null as unknown as THREE.Texture },
     uDamageT: { value: new THREE.Vector4() },
+    uTurf: { value: null as unknown as THREE.Texture },
+    uTurfT: { value: new THREE.Vector4() },
   };
   /** #128: the grass lies down under skills. */
   private readonly press = new GrassPress();
@@ -198,9 +217,14 @@ export class BladeGrass {
     this.uniforms.uPress.value = this.pressTexture;
     this.uniforms.uDamage.value = ground.damage.texture;
     this.uniforms.uDamageT.value = ground.damage.transform;
+    const paint = groundPaint();
+    this.uniforms.uTurf.value = paint.turf;
+    this.uniforms.uTurfT.value = paint.transform;
     for (let i = 0; i < DISCS; i++) this.uniforms.uPush.value.push(new THREE.Vector4(0, 0, 0, -1e4));
 
-    this.material = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide, dithering: true });
+    this.material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, dithering: true });
+    // Lit as the ground it covers, deeper at the root, the sun showing through its tips.
+    this.material.defines = { ...this.material.defines, ANIME_THROUGH: 'vGrassUp * 0.55', ANIME_OPEN: 'mix(0.7, 1.0, vGrassUp)' };
     const u = this.uniforms;
     this.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, u, { uTime: wind.uTime, uWindStrength: wind.uWindStrength });
@@ -216,6 +240,8 @@ export class BladeGrass {
         uniform vec4 uDamageT;
         attribute vec4 aBlade;
         varying vec3 vGrass;
+        varying float vGrassUp;
+        ${GROUND_PAINT_GLSL}
         vec4 grassCell(vec2 g) {
           vec2 t = mod(g, ${WINDOW.toFixed(1)});
           return texelFetch(uGrassData, ivec2(t), 0);
@@ -236,20 +262,22 @@ export class BladeGrass {
         float lean = fract(sin(dot(aBlade.xy, vec2(12.9898, 78.233))) * 43758.5453);
         // Toward a border the field thins and shortens, so it ends in low tufts, not a wall of spikes.
         float lush = smoothstep(0.0, 0.8, cell.g);
-        float width = (0.036 + fract(lean * 13.7) * 0.034) * mix(0.75, 1.0, lush);
+        float width = (0.011 + fract(lean * 13.7) * 0.009) * mix(0.75, 1.0, lush);
         float bh = aBlade.w;
         float soil = texture(uDamage, (root - uDamageT.xy) * uDamageT.zw).g;
         float dist = length(root - uFocus.xz);
+        // Broader with distance, so thinner rows still cover.
+        width *= 1.0 + min(length(root - cameraPosition.xz), 60.0) * 0.12;
+        float clump = 0.72 + 0.4 * gNoise(root * 0.9) + 0.22 * gNoise(root * 0.21 + 3.0);
         float keep = step(fract(lean * 7.31 + aBlade.x * 0.37), cell.g) * (1.0 - smoothstep(0.2, 0.55, soil));
         float fade = 1.0 - smoothstep(${(RADIUS * 0.72).toFixed(1)}, ${RADIUS.toFixed(1)}, dist);
-        float height = bh * mix(0.42, 1.0, lush) * cell.b * keep * fade;
-        float corner = position.x;
+        float height = bh * mix(0.42, 1.0, lush) * max(clump, 0.25) * cell.b * keep * fade;
+        float upAt = position.y;
         vec2 side = vec2(cos(aBlade.z), sin(aBlade.z));
         vec3 p = vec3(root.x, cell.r - 0.04, root.y);
-        if (corner < 0.5) p.xz -= side * width * 0.5;
-        else if (corner < 1.5) p.xz += side * width * 0.5;
-        else {
-          vec2 leanDir = vec2(-side.y, side.x) * (lean - 0.5) * 0.5;
+        p.xz += side * position.x * width * (upAt > 0.3 ? 0.74 : 1.0);
+        if (upAt > 0.0) {
+          vec2 leanDir = vec2(-side.y, side.x) * (lean - 0.5) * 1.1;
           float phase = uTime * 1.8 + root.x * 0.34 + root.y * 0.27;
           float gust = (sin(phase) * 0.7 + sin(phase * 1.73 + 1.7) * 0.3) * uWindStrength;
           vec2 bend = leanDir * height + vec2(gust, cos(phase * 0.83 + 0.6) * 0.55 * uWindStrength) * height * 0.32;
@@ -278,32 +306,135 @@ export class BladeGrass {
             bend += normalize(away + vec2(1e-4)) * down * height * 0.85;
             up *= 1.0 - 0.9 * down;
           }
-          p.xz += bend;
-          p.y += up;
+          p.xz += bend * upAt * upAt;
+          p.y += up * (upAt > 0.9 ? 1.0 : upAt * 1.08);
         }
-        float tip = step(1.5, corner);
-        vec3 baseC = mix(${linear(PAL.grassDeep)}, ${linear(PAL.grassMid)}, 0.35 + lean * 0.3);
-        vec3 tipC = mix(${linear(PAL.grassLight)}, ${linear(PAL.grassGold)}, clamp(cell.a + (lean - 0.5) * 0.3, 0.0, 1.0));
-        // Far blades settle into the ground's own colour, or their tips read as noise.
-        tipC = mix(tipC, baseC, 0.18 + 0.5 * smoothstep(10.0, 46.0, dist));
-        vGrass = mix(baseC, tipC, tip);
+        // Rooted in the ground's own colour, brightening to the tip; the far field stays close to it.
+        vec4 turf = turfAt(root);
+        vec3 tipC = turf.rgb * mix(vec3(1.32, 1.2, 0.86), vec3(0.86, 0.95, 1.08), turf.a);
+        tipC *= 0.94 + lean * 0.16;
+        tipC *= 1.0 + gNoise(root * 0.33 + 11.0) * vec3(0.14, 0.03, -0.12);
+        float far = smoothstep(14.0, 52.0, dist);
+        // A gust silvers the tips in long bands.
+        float wave = smoothstep(0.35, 0.8, gNoise(vec2(root.x * 0.05 - uTime * 0.42, root.y * 0.13 - uTime * 0.12)));
+        vGrass = mix(turf.rgb * mix(0.8, 0.97, far), tipC * (1.0 + wave * 0.2), upAt * mix(1.0, 0.6, far));
+        vGrassUp = upAt;
         vec3 transformed = p - vec3(tileO.x, 0.0, tileO.y);
         `,
-      );
-      shader.fragmentShader = `varying vec3 vGrass;\n${shader.fragmentShader}`.replace(
+      )
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
+      shader.fragmentShader = `varying vec3 vGrass;\nvarying float vGrassUp;\n${shader.fragmentShader}`.replace(
         '#include <color_fragment>',
         '#include <color_fragment>\n  diffuseColor.rgb *= vGrass;',
-      );
+      )
+        // Both faces stand in the same light.
+        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    this.material.customProgramCacheKey = () => 'aurelith-blade-grass';
+    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-2';
 
-    this.nearGeo = makePatch();
-    this.farGeo = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal', 'aBlade']) this.farGeo.setAttribute(name, this.nearGeo.getAttribute(name));
-    this.farGeo.boundingSphere = this.nearGeo.boundingSphere!.clone();
+    this.nearGeo = makePatch(BLADES, true);
+    this.farGeo = makePatch(Math.ceil(BLADES * FAR_FRACTION), false);
     this.near = this.makeMesh(this.nearGeo, 'blade-grass-near');
     this.far = this.makeMesh(this.farGeo, 'blade-grass-far');
+    this.flowerGeo = makeFlowers();
+    this.flowerMaterial = this.makeFlowerMaterial(wind);
+    this.flowers = this.makeMesh(this.flowerGeo, 'meadow-flowers');
+    this.flowers.material = this.flowerMaterial;
     this.setDensity(1);
+  }
+
+  private makeFlowerMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, dithering: true });
+    m.defines = { ...m.defines, ANIME_THROUGH: '0.6', ANIME_EDGE: 'vec2(-0.1, 0.35)' };
+    const colors: THREE.Color[] = REGIONS.flatMap((id) => LANDS[id].flowers.map((hex) => new THREE.Color(hex)));
+    m.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.uniforms, foliageUniforms, { uTime: wind.uTime, uWindStrength: wind.uWindStrength, uBloom: { value: colors } });
+      shader.vertexShader = `
+        uniform float uTime;
+        uniform float uWindStrength;
+        uniform sampler2D uGrassData;
+        uniform vec3 uFocus;
+        uniform vec4 uPush[${DISCS}];
+        uniform float uPushS[${DISCS}];
+        uniform sampler2D uPress;
+        uniform sampler2D uDamage;
+        uniform vec4 uDamageT;
+        uniform vec3 uBloom[${colors.length}];
+        attribute vec4 aBlade;
+        varying vec3 vPetal;
+        varying vec3 vHead;
+        ${GROUND_PAINT_GLSL}
+        ${shader.vertexShader}`
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+        .replace(
+          '#include <begin_vertex>',
+          `
+        vec2 tileO = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+        vec2 root = tileO + aBlade.xy;
+        vec4 cell = texelFetch(uGrassData, ivec2(mod(floor(root), ${WINDOW.toFixed(1)})), 0);
+        float place = floor(cell.a * 0.5);
+        float bloom = cell.a - place * 2.0;
+        float r1 = fract(sin(dot(root, vec2(12.9898, 78.233))) * 43758.5453);
+        float r2 = fract(r1 * 91.7);
+        // Drifts of flowers with a few strays between.
+        float drift = smoothstep(0.02, 0.5, gNoise(root * 0.17 + 40.0) + 0.45 * gNoise(root * 0.5)) + 0.05;
+        float dist = length(root - uFocus.xz);
+        float soil = texture(uDamage, (root - uDamageT.xy) * uDamageT.zw).g;
+        float grows = step(r1, drift * bloom * smoothstep(0.25, 0.7, cell.g)) * (1.0 - smoothstep(0.2, 0.5, soil)) * (1.0 - smoothstep(${(FLOWER_RADIUS * 0.7).toFixed(1)}, ${FLOWER_RADIUS.toFixed(1)}, dist));
+        float high = (0.17 + aBlade.w * 0.19) * grows;
+        float size = (0.036 + r2 * 0.026) * grows * (1.0 + min(dist, 40.0) * 0.022);
+        float phase = uTime * 1.7 + root.x * 0.34 + root.y * 0.27;
+        vec2 lean = vec2(cos(aBlade.z), sin(aBlade.z)) * 0.06 + vec2(sin(phase), cos(phase * 0.83)) * 0.045 * uWindStrength;
+        for (int i = 0; i < ${DISCS}; i++) {
+          vec4 q = uPush[i];
+          if (q.z < 0.001) continue;
+          vec2 d = root - q.xy;
+          float k = (1.0 - smoothstep(q.z * 0.35, q.z, length(d))) * (1.0 - smoothstep(0.6, 2.4, q.w - cell.r)) * uPushS[i];
+          lean += normalize(d + 1e-4) * k * 0.25;
+          high *= 1.0 - abs(k) * 0.7;
+        }
+        high *= 1.0 - 0.9 * texture(uPress, root / ${PRESS_SIZE.toFixed(1)}).r;
+        vec3 top = vec3(root.x + lean.x, cell.r - 0.02 + high, root.y + lean.y);
+        vec3 p;
+        if (position.z < 0.5) {
+          p = mix(vec3(root.x, cell.r - 0.03, root.y), top, position.y * 0.5 + 0.5);
+          p.xz += vec2(sin(aBlade.z), -cos(aBlade.z)) * position.x * 0.004 * (1.0 + dist * 0.06) * step(0.001, grows);
+          vHead = vec3(0.0, 0.0, -1.0);
+          vPetal = turfAt(root).rgb * vec3(0.8, 1.0, 0.7);
+        } else {
+          // The head looks up and a little toward the eye.
+          vec3 face = normalize(vec3(cos(aBlade.z) * 0.45, 1.0, sin(aBlade.z) * 0.45) + normalize(cameraPosition - top) * 0.75);
+          vec3 u = normalize(cross(face, vec3(sin(aBlade.z * 3.0), 0.1, cos(aBlade.z * 3.0))));
+          vec3 w = cross(face, u);
+          p = top + (u * position.x + w * position.y) * size;
+          float which = floor(fract(r2 * 7.3 + gNoise(root * 0.21) * 0.8 + 1.0) * 4.0);
+          vHead = vec3(position.xy, floor(fract(r1 * 53.0) * 4.0));
+          vPetal = uBloom[int(place * 4.0 + which)] * (0.92 + r2 * 0.14);
+        }
+        vec3 transformed = p - vec3(tileO.x, 0.0, tileO.y);
+        `,
+        );
+      shader.fragmentShader = `varying vec3 vPetal;\nvarying vec3 vHead;\nuniform sampler2D uLeafTex;\nuniform vec2 uLeafCells;\n${shader.fragmentShader}`
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          diffuseColor.rgb *= vPetal;
+          if (vHead.z > -0.5) {
+            vec2 at = clamp(vHead.xy * 0.5 + 0.5, 0.01, 0.99);
+            if (uLeafCells.y > 1.5) {
+              // Quarter of the atlas's seventh cell.
+              vec2 quarter = vec2(mod(vHead.z, 2.0), 1.0 - floor(vHead.z / 2.0)) * 0.5;
+              vec4 t = texture2D(uLeafTex, (vec2(2.0, 0.0) + quarter + at * 0.5) / uLeafCells);
+              vec2 px = fwidth(vHead.xy) * 128.0;
+              if (t.a * (1.0 + 0.35 * max(0.0, log2(max(max(px.x, px.y), 1.0)))) < 0.45) discard;
+              diffuseColor.rgb = mix(diffuseColor.rgb * (0.6 + t.r * 0.42 + (t.g - 0.5) * 0.16), vec3(1.0, 0.58, 0.05), smoothstep(0.5, 0.9, t.b));
+            } else if (length(vHead.xy) > 0.8) discard;
+          }`,
+        )
+        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
+    };
+    m.customProgramCacheKey = () => 'aurelith-meadow-flowers';
+    return m;
   }
 
   private makeMesh(geometry: THREE.BufferGeometry, name: string): THREE.InstancedMesh {
@@ -322,9 +453,10 @@ export class BladeGrass {
   /** Settings → Vegetation × adaptive quality: 0 hides the field. */
   setDensity(scale: number): void {
     this.density = Math.max(0, Math.min(1, scale));
-    const near = Math.round(BLADES * this.density) * 3;
+    const near = Math.round(BLADES * this.density) * 9;
     this.nearGeo.setDrawRange(0, near);
     this.farGeo.setDrawRange(0, Math.round(BLADES * this.density * FAR_FRACTION) * 3);
+    this.flowerGeo.setDrawRange(0, Math.round(FLOWERS * this.density) * 12);
     this.group.visible = this.enabled && this.density > 0.01;
   }
 
@@ -338,6 +470,7 @@ export class BladeGrass {
   setShadows(on: boolean): void {
     this.near.receiveShadow = on;
     this.far.receiveShadow = on;
+    this.flowers.receiveShadow = on;
   }
 
   /** Trampling discs for this frame (the hero first). */
@@ -476,11 +609,12 @@ export class BladeGrass {
       const wx = x + 0.5;
       const wz = z + 0.5;
       const o = this.offset(x, z);
-      const look = LOOK[this.ground.region(wx, wz)];
+      const region = this.ground.region(wx, wz);
+      const land = LANDS[region];
       this.data[o] = this.ground.heightAt(wx, wz);
-      this.data[o + 1] = this.ground.density(wx, wz);
-      this.data[o + 2] = look[0];
-      this.data[o + 3] = look[1];
+      this.data[o + 1] = this.ground.density(wx, wz) * land.thick;
+      this.data[o + 2] = land.tall;
+      this.data[o + 3] = REGIONS.indexOf(region) * 2 + land.bloom;
       n++;
     }
     if (n > 0) this.dirtyTexture = true;
@@ -505,6 +639,7 @@ export class BladeGrass {
     const t1z = Math.floor((focus.z + RADIUS) / TILE);
     let near = 0;
     let far = 0;
+    let bloom = 0;
     const half = TILE / 2;
     for (let tx = t0x; tx <= t1x; tx++) {
       for (let tz = t0z; tz <= t1z; tz++) {
@@ -518,6 +653,7 @@ export class BladeGrass {
           if (!_frustum.intersectsSphere(_sphere)) continue;
         }
         _m.makeTranslation(tx * TILE, 0, tz * TILE);
+        if (d < FLOWER_RADIUS + half * 1.42 && bloom < MAX_TILES) _m.toArray(this.flowers.instanceMatrix.array, bloom++ * 16);
         if (d < NEAR + half * 1.42) {
           if (near < MAX_TILES) _m.toArray(this.near.instanceMatrix.array, near++ * 16);
         } else if (far < MAX_TILES) _m.toArray(this.far.instanceMatrix.array, far++ * 16);
@@ -525,6 +661,8 @@ export class BladeGrass {
     }
     this.near.count = near;
     this.far.count = far;
+    this.flowers.count = bloom;
+    this.flowers.instanceMatrix.needsUpdate = true;
     this.near.instanceMatrix.needsUpdate = true;
     this.far.instanceMatrix.needsUpdate = true;
     this.stats.tiles = near + far;
@@ -537,6 +675,8 @@ export class BladeGrass {
     this.nearGeo.dispose();
     this.farGeo.dispose();
     this.material.dispose();
+    this.flowerGeo.dispose();
+    this.flowerMaterial.dispose();
     this.texture.dispose();
     this.pressTexture.dispose();
     this.group.clear();

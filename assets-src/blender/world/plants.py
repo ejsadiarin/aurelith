@@ -102,7 +102,8 @@ class Crown:
         self.lo, self.hi = lo, hi
         self.mid = np.mean([c for c, _ in self.lobes], 0) - np.array([0, 0, (hi - lo) * 0.22])
 
-    def fill(self, density, size, droop=0.0, casters=0.22):
+    def points(self, density):
+        """Where leaves sit: positions, soft normals, tone (0 low … 1 lit top), depth (0 inside … 1 skin)."""
         rnd = self.rnd
         at, nor, depth, lobe_t = [], [], [], []
         for k, (c, r) in enumerate(self.lobes):
@@ -127,6 +128,12 @@ class Crown:
         n = len(at)
         h = (at[:, 2] - self.lo) / max(self.hi - self.lo, 1e-3)
         t = np.clip(h * 0.62 + nor[:, 2] * 0.3 + 0.1 + (lt - 0.5) * 0.18 + 0.16 * noise(at, 0.55, self.seed + 3) + rnd.normal(size=n) * 0.05, 0, 1)
+        return at, nor, t, depth
+
+    def fill(self, density, size, droop=0.0, casters=0.22):
+        rnd = self.rnd
+        at, nor, t, depth = self.points(density)
+        n = len(at)
         a, b, c = self.colors
         col = np.where((t < 0.5)[:, None], a + (b - a) * (t * 2)[:, None], b + (c - b) * (t * 2 - 1)[:, None])
         rgba = np.concatenate([col, depth[:, None]], 1).astype(np.float32)
@@ -228,32 +235,41 @@ def lobes_for(shape, height, spread, seed):
     return out
 
 
-def tree(name, look="green", shape="cloud", height=9.0, spread=4.5, seed=1, density=7.0, size=0.55, lean=(0.0, 0.0), bark=BARK, trunk=0.34, moss=None, hidden=True, split=0.42):
-    """A whole tree as a collection to instance. Returns (collection, parts for export)."""
-    spray, colors = LOOKS[look]
+def tree_parts(shape, height, spread, seed, lean=(0.0, 0.0), bark=BARK, trunk=0.34, moss=None, split=0.42, colors=(0, 0, 0), coarse=1.0, twigs=3):
+    """Wood (soup) and crown of a tree. `coarse` < 1 thins the wood's rings and sides."""
     rnd = np.random.default_rng(seed * 7 + 1)
+    k_ = lambda n, lo: max(lo, int(round(n * coarse)))
     lob = lobes_for(shape, height, spread, seed)
     lx, ly = lean
     lob = [((c[0] + lx * (c[2] / height), c[1] + ly * (c[2] / height), c[2]), r) for c, r in lob]
     wood = Soup()
     fork = np.array([lx * 0.35 + rnd.uniform(-0.2, 0.2), ly * 0.35, height * split * 0.8])
-    trunk_pts = curve((0, 0, -0.3), fork, (rnd.uniform(-0.5, 0.5) * trunk * 3, rnd.uniform(-0.5, 0.5) * trunk * 3, height * split * 0.45), 11)
-    tube(wood, trunk_pts, np.linspace(trunk * 1.15, trunk * 0.72, 11), bark, 14, flare=0.95, lump=0.14, seed=seed, tip=False, moss=moss)
+    n0 = k_(11, 4)
+    trunk_pts = curve((0, 0, -0.3), fork, (rnd.uniform(-0.5, 0.5) * trunk * 3, rnd.uniform(-0.5, 0.5) * trunk * 3, height * split * 0.45), n0)
+    tube(wood, trunk_pts, np.linspace(trunk * 1.15, trunk * 0.72, n0), bark, k_(14, 5), flare=0.95, lump=0.14, seed=seed, tip=False, moss=moss)
     order = sorted(range(len(lob)), key=lambda i: lob[i][0][2])
+    n1 = k_(9, 3)
     for q, i in enumerate(order):
         c, r = np.array(lob[i][0]), np.array(lob[i][1])
         start = trunk_pts[-1] - np.array([0, 0, trunk * (0.2 + (q % 3) * 0.5)])
         end = c - np.array([0, 0, r[2] * 0.1])
         out = end - start
-        path = curve(start, end, np.array([out[0] * 0.25, out[1] * 0.25, out[2] * 0.62 + 0.2]), 9)
-        path[1:-1] += rnd.normal(size=(7, 3)) * trunk * 0.22
+        path = curve(start, end, np.array([out[0] * 0.25, out[1] * 0.25, out[2] * 0.62 + 0.2]), n1)
+        if n1 > 4:
+            path[1:-1] += rnd.normal(size=(n1 - 2, 3)) * trunk * 0.22
         w = trunk * rnd.uniform(0.36, 0.52)
-        tube(wood, path, np.linspace(w, w * 0.28, 9), bark, 8, lump=0.1, seed=seed + i)
-        for k in range(3):
-            j = 4 + k
+        tube(wood, path, np.linspace(w, w * 0.28, n1), bark, k_(8, 3), lump=0.1, seed=seed + i, tip=coarse > 0.6)
+        for k in range(twigs):
+            j = min(4 + k, n1 - 1)
             tip = c + unit(rnd.normal(size=3) + UP * 0.2) * r * 0.75
-            tube(wood, curve(path[j], tip, (tip - path[j]) * 0.4 + UP * 0.25, 5), np.linspace(w * 0.4, w * 0.1, 5), bark, 5, lump=0.0, seed=seed)
-    crown = Crown(lob, colors, seed)
+            tube(wood, curve(path[j], tip, (tip - path[j]) * 0.4 + UP * 0.25, 5), np.linspace(w * 0.4, w * 0.1, 5), bark, k_(5, 3), lump=0.0, seed=seed)
+    return wood, Crown(lob, colors, seed)
+
+
+def tree(name, look="green", shape="cloud", height=9.0, spread=4.5, seed=1, density=7.0, size=0.55, lean=(0.0, 0.0), bark=BARK, trunk=0.34, moss=None, hidden=True, split=0.42):
+    """A whole tree as a collection to instance."""
+    spray, colors = LOOKS[look]
+    wood, crown = tree_parts(shape, height, spread, seed, lean, bark, trunk, moss, split, colors)
     thin, thick = crown.fill(density, size)
     coll = collection(name, hidden)
     place(wood.mesh(name + "-wood"), material_bark(), coll=coll)

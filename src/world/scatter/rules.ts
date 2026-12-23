@@ -7,7 +7,7 @@
  * then a minimum distance against every earlier blocking layer); a candidate
  * survives the layer's density noise, slope, height and water limits, path
  * and landmark exclusion. Families name kit models without their letter
- * (`tree-3`, `rock-1`); the kit picks a member per placement.
+ * (`cloud`, `boulder`); the kit picks a member per placement.
  */
 import { mulberry32, fbm2, noise2 } from '../noise';
 import { outerness, type RegionId } from '../regions';
@@ -74,67 +74,73 @@ export interface Biome {
   layers: Layer[];
 }
 
-const TREES = ['tree-1', 'tree-2', 'tree-3'];
-
-/** Every region's layers, outer lands first. */
+/** Every region's layers, outer lands first. Families: assets-src/blender/world/export_flora.py. */
 export const BIOMES: Biome[] = [
   {
+    // The glowcap forest: great dark trunks, lit mushrooms between them.
     region: 'whisperwood',
     layers: [
-      { name: 'giants', kind: 'tree', families: ['tree-3'], spacing: 22, density: 0.55, clump: { freq: 0.02, min: 0.42 }, scale: [2.4, 3.3], clearance: 1, radius: 3.5, maxSlope: 22, pathGap: 6, destructible: true },
-      { name: 'trees', kind: 'tree', families: TREES, spacing: 4.4, density: 0.9, clump: { freq: 0.035, min: 0.2 }, scale: [1.35, 2.1], clearance: 0.9, radius: 1.5, maxSlope: 30, pathGap: 2.5, destructible: true },
-      { name: 'snags', kind: 'tree', families: ['tree-bare-1', 'tree-bare-2'], spacing: 26, density: 0.6, scale: [1.2, 1.7], clearance: 1, radius: 1.2, pathGap: 2, destructible: true },
-      { name: 'mushrooms', kind: 'mushroom', families: ['mushroom'], spacing: 2.2, density: 0.5, clump: { freq: 0.06, min: 0.62 }, scale: [0.7, 1.6], clearance: 0.6, radius: 0.4, pathGap: 0.6 },
-      { name: 'bushes', kind: 'bush', families: ['bush-1', 'bush-2', 'bush-3'], spacing: 3.4, density: 0.55, clump: { freq: 0.05, min: 0.3 }, scale: [1.3, 2.4], clearance: 0.7, radius: 0.8, pathGap: 1 },
-      { name: 'rocks', kind: 'rock', families: ['rock-1', 'rock-3'], spacing: 13, density: 0.5, scale: [0.9, 2.2], clearance: 0.8, radius: 1.2, pathGap: 1.5, destructible: true },
+      { name: 'giants', kind: 'tree', families: ['giant'], spacing: 17, density: 0.7, clump: { freq: 0.02, min: 0.34 }, scale: [0.9, 1.25], clearance: 1, radius: 3.4, maxSlope: 22, pathGap: 5, destructible: true },
+      { name: 'glowtrees', kind: 'tree', families: ['glowtree'], spacing: 9.5, density: 0.85, clump: { freq: 0.03, min: 0.25 }, scale: [0.55, 1.35], clearance: 0.9, radius: 1.6, maxSlope: 26, pathGap: 1.6, destructible: true },
+      { name: 'trees', kind: 'tree', families: ['cloud', 'round'], spacing: 9, density: 0.6, clump: { freq: 0.035, min: 0.42 }, scale: [1, 1.5], clearance: 1, radius: 1.8, maxSlope: 30, pathGap: 3.5, destructible: true },
+      { name: 'mushrooms', kind: 'mushroom', families: ['glowcap'], spacing: 1.9, density: 0.72, clump: { freq: 0.07, min: 0.46 }, scale: [0.7, 1.9], clearance: 0.5, radius: 0.35, pathGap: 0.3 },
+      { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 4.4, density: 0.5, clump: { freq: 0.05, min: 0.36 }, scale: [0.9, 1.6], clearance: 0.7, radius: 0.8, pathGap: 1 },
+      { name: 'rocks', kind: 'rock', families: ['boulder'], spacing: 12, density: 0.5, scale: [0.6, 1.7], clearance: 0.8, radius: 1.1, pathGap: 1.2, destructible: true },
     ],
   },
   {
+    // Cherry blossoms all round the lake.
     region: 'glasswater',
     layers: [
-      { name: 'willows', kind: 'tree', families: ['tree-2', 'tree-1'], spacing: 8, density: 0.7, scale: [1.1, 1.6], clearance: 1, radius: 1.6, shore: true, pathGap: 3, destructible: true },
-      { name: 'trees', kind: 'tree', families: TREES, spacing: 14, density: 0.45, clump: { freq: 0.03, min: 0.45 }, scale: [1, 1.5], clearance: 1, radius: 1.6, maxSlope: 26, pathGap: 3, destructible: true },
-      { name: 'isle-trees', kind: 'tree', families: ['tree-2', 'tree-1'], spacing: 3.6, density: 0.8, scale: [1.05, 1.6], clearance: 0.9, radius: 1.2, island: true, pathGap: 1.5, destructible: true },
-      { name: 'shore-rocks', kind: 'rock', families: ['rock-2', 'rock-3'], spacing: 5, density: 0.45, scale: [0.6, 1.6], clearance: 0.8, radius: 0.9, shore: true, pathGap: 1, destructible: true },
-      { name: 'bushes', kind: 'bush', families: ['bush-2', 'bush-4'], spacing: 5, density: 0.5, scale: [1.2, 2], clearance: 0.7, radius: 0.8, pathGap: 1 },
+      { name: 'willows', kind: 'tree', families: ['cloud', 'cloud', 'round'], spacing: 8.5, density: 0.85, scale: [0.8, 1.25], clearance: 1, radius: 2, shore: true, pathGap: 2.5, destructible: true },
+      { name: 'trees', kind: 'tree', families: ['cloud', 'round', 'cloud'], spacing: 9.5, density: 0.7, clump: { freq: 0.03, min: 0.36 }, scale: [0.85, 1.4], clearance: 1, radius: 2, maxSlope: 28, pathGap: 2.4, destructible: true },
+      { name: 'isle-trees', kind: 'tree', families: ['cloud', 'round'], spacing: 5, density: 0.8, scale: [0.7, 1.1], clearance: 0.9, radius: 1.5, island: true, pathGap: 1.5, destructible: true },
+      { name: 'shore-rocks', kind: 'rock', families: ['boulder'], spacing: 5, density: 0.45, scale: [0.5, 1.4], clearance: 0.8, radius: 0.9, shore: true, pathGap: 1, destructible: true },
+      { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 5, density: 0.5, scale: [0.9, 1.6], clearance: 0.7, radius: 0.8, pathGap: 1 },
     ],
   },
   {
+    // Snow, pines and stones under the northern lights.
     region: 'pale-steppe',
     layers: [
-      { name: 'lone-trees', kind: 'tree', families: ['tree-4'], spacing: 34, density: 0.45, clump: { freq: 0.015, min: 0.4 }, scale: [1.2, 1.9], clearance: 1, radius: 2, pathGap: 4, destructible: true },
-      { name: 'boulders', kind: 'rock', families: ['rock-3', 'rock-1'], spacing: 24, density: 0.45, scale: [1, 2.6], clearance: 1, radius: 1.8, pathGap: 2, destructible: true },
-      { name: 'scrub', kind: 'bush', families: ['bush-2', 'bush-4'], spacing: 9, density: 0.4, clump: { freq: 0.04, min: 0.45 }, scale: [1, 1.8], clearance: 0.7, radius: 0.8, pathGap: 1 },
+      { name: 'pines', kind: 'tree', families: ['pine'], spacing: 7, density: 0.85, clump: { freq: 0.022, min: 0.46 }, scale: [0.8, 1.35], clearance: 1, radius: 1.5, maxSlope: 30, pathGap: 4, destructible: true },
+      { name: 'lone-pines', kind: 'tree', families: ['pine'], spacing: 30, density: 0.5, scale: [1.1, 1.5], clearance: 1, radius: 2, pathGap: 5, destructible: true },
+      { name: 'boulders', kind: 'rock', families: ['boulder'], spacing: 17, density: 0.5, scale: [0.8, 2.6], clearance: 1, radius: 1.6, pathGap: 2, destructible: true },
+      { name: 'scrub', kind: 'bush', families: ['bush'], spacing: 9, density: 0.35, clump: { freq: 0.04, min: 0.45 }, scale: [0.8, 1.4], clearance: 0.7, radius: 0.8, pathGap: 1 },
     ],
   },
   {
+    // Autumn: maples, orchards, hedges.
     region: 'emberwick',
     layers: [
-      { name: 'orchard', kind: 'tree', families: ['tree-3', 'tree-1'], spacing: 9, density: 0.6, clump: { freq: 0.025, min: 0.4 }, scale: [0.9, 1.35], clearance: 1, radius: 1.6, maxSlope: 24, pathGap: 3, destructible: true },
-      { name: 'hedges', kind: 'bush', families: ['bush-1', 'bush-3'], spacing: 4, density: 0.45, clump: { freq: 0.05, min: 0.5 }, scale: [1.3, 2.2], clearance: 0.7, radius: 0.8, pathGap: 0.8 },
-      { name: 'rocks', kind: 'rock', families: ['rock-3'], spacing: 22, density: 0.4, scale: [0.8, 1.6], clearance: 0.8, radius: 1, pathGap: 1.5, destructible: true },
+      { name: 'orchard', kind: 'tree', families: ['cloud', 'round', 'layers', 'cloud'], spacing: 8.5, density: 0.78, clump: { freq: 0.025, min: 0.34 }, scale: [0.8, 1.35], clearance: 1, radius: 1.9, maxSlope: 26, pathGap: 2.6, destructible: true },
+      { name: 'pines', kind: 'tree', families: ['pine'], spacing: 26, density: 0.4, scale: [0.9, 1.3], clearance: 1, radius: 1.5, pathGap: 4, destructible: true },
+      { name: 'hedges', kind: 'bush', families: ['bush'], spacing: 4, density: 0.5, clump: { freq: 0.05, min: 0.46 }, scale: [0.9, 1.6], clearance: 0.7, radius: 0.8, pathGap: 0.8 },
+      { name: 'rocks', kind: 'rock', families: ['boulder'], spacing: 22, density: 0.4, scale: [0.6, 1.3], clearance: 0.8, radius: 1, pathGap: 1.5, destructible: true },
     ],
   },
   {
     region: 'sundered-spires',
     layers: [
-      { name: 'snags', kind: 'tree', families: ['tree-bare-2', 'tree-4'], spacing: 26, density: 0.4, scale: [1, 1.5], clearance: 1, radius: 1.5, maxSlope: 30, pathGap: 3, destructible: true },
-      { name: 'rocks', kind: 'rock', families: ['rock-1', 'rock-3'], spacing: 12, density: 0.45, scale: [0.8, 2.4], clearance: 0.8, radius: 1.2, pathGap: 1.5, destructible: true },
-      { name: 'bushes', kind: 'bush', families: ['bush-2', 'bush-4'], spacing: 7, density: 0.35, scale: [1, 1.8], clearance: 0.7, radius: 0.8, pathGap: 1 },
+      { name: 'cliff-trees', kind: 'tree', families: ['layers', 'round'], spacing: 15, density: 0.5, scale: [0.8, 1.3], clearance: 1, radius: 1.6, maxSlope: 32, pathGap: 3, destructible: true },
+      { name: 'rocks', kind: 'rock', families: ['boulder'], spacing: 12, density: 0.45, scale: [0.6, 2.2], clearance: 0.8, radius: 1.1, pathGap: 1.5, destructible: true },
+      { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 7, density: 0.4, scale: [0.8, 1.5], clearance: 0.7, radius: 0.8, pathGap: 1 },
     ],
   },
   {
+    // The bright valley: open meadow, small groves, hedges in flower.
     region: 'halo-fields',
     layers: [
-      { name: 'bushes', kind: 'bush', families: ['bush-1', 'bush-3', 'bush-4'], spacing: 9, density: 0.28, clump: { freq: 0.045, min: 0.52 }, scale: [1.2, 2], clearance: 0.7, radius: 0.9, pathGap: 1.5 },
-      { name: 'stones', kind: 'rock', families: ['rock-3', 'rock-2'], spacing: 17, density: 0.3, scale: [0.6, 1.3], clearance: 0.8, radius: 0.9, pathGap: 1.5 },
+      { name: 'groves', kind: 'tree', families: ['cloud', 'round', 'cloud'], spacing: 12, density: 0.75, clump: { freq: 0.03, min: 0.5 }, scale: [0.75, 1.2], clearance: 1, radius: 2, maxSlope: 28, pathGap: 3.5, destructible: true },
+      { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 8, density: 0.4, clump: { freq: 0.045, min: 0.48 }, scale: [0.8, 1.5], clearance: 0.7, radius: 0.9, pathGap: 1.5 },
+      { name: 'stones', kind: 'rock', families: ['boulder'], spacing: 15, density: 0.35, scale: [0.4, 1.1], clearance: 0.8, radius: 0.9, pathGap: 1.5 },
     ],
   },
   {
     region: 'mountains',
     layers: [
-      { name: 'pines', kind: 'tree', families: ['tree-1'], spacing: 11, density: 0.45, clump: { freq: 0.03, min: 0.4 }, scale: [1, 1.5], clearance: 1, radius: 1.4, maxSlope: 30, destructible: true },
-      { name: 'boulders', kind: 'rock', families: ['rock-1', 'rock-2', 'rock-3'], spacing: 15, density: 0.55, scale: [1.2, 3], clearance: 1, radius: 2, maxSlope: 40, destructible: true },
+      { name: 'pines', kind: 'tree', families: ['pine'], spacing: 9, density: 0.6, clump: { freq: 0.03, min: 0.36 }, scale: [0.9, 1.5], clearance: 1, radius: 1.4, maxSlope: 32, destructible: true },
+      { name: 'boulders', kind: 'rock', families: ['boulder'], spacing: 15, density: 0.55, scale: [1.2, 3], clearance: 1, radius: 2, maxSlope: 40, destructible: true },
     ],
   },
 ];
