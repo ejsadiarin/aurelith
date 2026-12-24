@@ -64,6 +64,13 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'hollow-axe', url: 'assets/models/hollow/axe.glb', kind: 'gltf', group: 'lazy', bytes: 13_000 },
   { id: 'hollow-crossbow', url: 'assets/models/hollow/crossbow.glb', kind: 'gltf', group: 'lazy', bytes: 14_000 },
   { id: 'hollow-shield', url: 'assets/models/hollow/shield.glb', kind: 'gltf', group: 'lazy', bytes: 16_000 },
+  // #140 creatures: scripts/assets/build-creatures.ts from Mesh2Motion (CC0).
+  { id: 'creature-gull', url: 'assets/models/creatures/gull.glb', kind: 'gltf', group: 'lazy', bytes: 185672 },
+  { id: 'creature-eagle', url: 'assets/models/creatures/eagle.glb', kind: 'gltf', group: 'lazy', bytes: 79024 },
+  { id: 'creature-fox', url: 'assets/models/creatures/fox.glb', kind: 'gltf', group: 'lazy', bytes: 272876 },
+  { id: 'creature-cat', url: 'assets/models/creatures/cat.glb', kind: 'gltf', group: 'lazy', bytes: 274480 },
+  { id: 'creature-dog', url: 'assets/models/creatures/dog.glb', kind: 'gltf', group: 'lazy', bytes: 281984 },
+  { id: 'creature-horse', url: 'assets/models/creatures/horse.glb', kind: 'gltf', group: 'lazy', bytes: 202668 },
   // #128 set-pieces of the anime world: assets-src/blender/world/export_places.py, scripts/assets/build-places.ts.
   { id: 'world-places', url: 'assets/world/places.glb', kind: 'gltf', group: 'boot', bytes: 1426264 },
   // Emberwick's houses: assets-src/blender/world/houses.py.

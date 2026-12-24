@@ -38,6 +38,7 @@ import { mood } from './anime/moods';
 import { landAt } from './anime/ground';
 import { PLACE_SITES, Places, unpack, type Piece } from './anime/Places';
 import { LIGHTHOUSE, onPier, PILLARS, SKY_TEMPLE } from './anime/sites';
+import { Creatures, type CreatureKind } from './creatures/Creatures';
 import { waterScene } from './anime/WaterPass';
 import { updateAir } from './anime/AirPass';
 import { Ambience } from './anime/Ambience';
@@ -578,6 +579,27 @@ export class World {
     }
     places.smoke(this.destruction.marks('chimney'));
     for (const w of this.destruction.marks('window')) mood.lamps.push({ x: w.x, y: w.y, z: w.z, reach: 4.6, color: new THREE.Color(0xffa648), power: 1.0 });
+  }
+
+  private creatures: Creatures | null = null;
+
+  /** #140: the animals, once their bodies are here. Without them the land is simply quieter. */
+  raiseCreatures(models: ReadonlyMap<CreatureKind, GLTF>): void {
+    if (this.creatures || models.size === 0) return;
+    const t = this.terrainField;
+    this.creatures = new Creatures(models, {
+      ground: (x, z) => t.heightAt(x, z),
+      road: (x, z) => t.pathEdge(x, z) < 0.2,
+      open: (x, z) => t.waterMask(x, z, 0.1) < 0.02 && !t.isProtected(x, z, 0.3) && !this.scatterField?.trunkAt(x, z, 0.7) && this.destruction.matterAt(x, z) === null,
+    });
+    this.group.add(this.creatures.group);
+    this.valleyGroups.push(this.creatures.group);
+    this.creatures.group.visible = this.zoneId === 'valley';
+  }
+
+  /** Debug surface of the animals (#140). */
+  get wildlife(): Creatures | null {
+    return this.creatures;
   }
 
   /** #128: what a listener at (x, z) has around: running water, a shore, falling water, lit homes. */
@@ -1162,6 +1184,7 @@ export class World {
         if (!ev.quiet && ev.kind !== 'propHit') _threats.push({ x: ev.x, z: ev.z });
       }
       if (_threats.length > 0) this.villagers.alarm(_threats);
+      if (_threats.length > 0) this.creatures?.scare(_threats[0].x, _threats[0].z);
     }
     return events;
   }
@@ -1308,6 +1331,7 @@ export class World {
       this.grass.setAttractor(focus.x, this.heightAt(focus.x, focus.z), focus.z, GATHER_PULL_RADIUS, pull.x);
       this.grass.update(focus, this.viewCamera, dt);
       this.villagers.update(dt, elapsed, focus);
+      this.creatures?.update(dt, focus);
       this.fires.update(dt, elapsed);
       this.veil.update(elapsed, focus);
     }

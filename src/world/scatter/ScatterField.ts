@@ -940,6 +940,24 @@ export class ScatterField implements ScatterDamage {
     return out;
   }
 
+  /** Does a standing trunk or rock take up this spot (#140)? */
+  trunkAt(x: number, z: number, spare: number): boolean {
+    const c0 = Math.floor((x - 3) / GRID);
+    const r0 = Math.floor((z - 3) / GRID);
+    for (let c = c0; c <= Math.floor((x + 3) / GRID); c++) {
+      for (let r = r0; r <= Math.floor((z + 3) / GRID); r++) {
+        const list = this.grid.get(c * 4096 + r);
+        if (!list) continue;
+        for (const i of list) {
+          const p = this.placements[i];
+          if (this.state[i] !== 0 || p.kind === 'bush' || (p.kind === 'mushroom' && p.scale < 1.6)) continue;
+          if (Math.hypot(this.px[i] - x, this.pz[i] - z) < spare + (p.kind === 'rock' ? this.models[i].asset.radius * p.scale * 0.8 : 0.3 * p.scale)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private visitAll(minX: number, minZ: number, maxX: number, maxZ: number, fn: (i: number) => void): void {
     for (let c = Math.floor(minX / GRID); c <= Math.floor(maxX / GRID); c++) {
       for (let r = Math.floor(minZ / GRID); r <= Math.floor(maxZ / GRID); r++) {

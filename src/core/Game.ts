@@ -617,6 +617,10 @@ export class Game extends SettingsLayer {
   }
 
   /** Move the hero to (x, z): onto the terrain, or with `y` onto the surface below that height (#53). */
+  debugCreatures() {
+    return this.world.wildlife?.list() ?? [];
+  }
+
   debugHide(name: string, on: boolean): number {
     return this.world.hide(name, on);
   }
