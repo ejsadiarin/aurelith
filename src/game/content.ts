@@ -642,7 +642,7 @@ export const SPELLS: Record<
     cooldown: 14,
     glyph: 'i-hundredfold',
     school: 'Aether',
-    description: 'Blink between up to six Hollow in a breath, return, and sheathe. Only then do the cuts appear, all at once.',
+    description: 'Blink to the one you marked and on through up to five more near you, return, and sheathe. Only then do the cuts appear, all at once.',
     requiresSkill: 'hundredfold',
   },
   corona: {
@@ -1195,7 +1195,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-wake',
     school: 'Blades',
-    description: 'Dash up to 15 m and leave the way behind you full of cuts for two seconds. It can be cast twice: cross the first with the second. Tempo makes every cut heavier.',
+    description: 'Dash up to 15 m and leave the way behind you full of cuts for two seconds: they slow whoever stands in them. It can be cast twice: cross the first with the second. Tempo makes every cut heavier.',
   },
   hallow: {
     name: 'Hallowed Ground',
@@ -1203,7 +1203,7 @@ export const SPELLS: Record<
     cooldown: 16,
     glyph: 'i-hallow',
     school: 'Light',
-    description: 'Drive the sword into the ground: a 7 m ring of light for 7 s. It drags them in and holds them, slows whoever stays, and while you stand in it you heal, take less and cannot be knocked down.',
+    description: 'Drive the sword into the ground: a 7 m ring of light for 7 s. It knocks them back a step and slows whoever is in it or at its edge, and while you stand in it you heal, take less and cannot be knocked down.',
   },
   verdict: {
     name: 'Verdict',
@@ -1211,7 +1211,7 @@ export const SPELLS: Record<
     cooldown: 10,
     glyph: 'i-verdict',
     school: 'Light',
-    description: 'A great sword of light falls on the one you mark, up to 15 m away. It holds them for 1.7 s, heals you and leaves a shield.',
+    description: 'A great golden sword falls out of the sky on the one you mark, up to 15 m away. It holds them for 1.7 s, heals you and leaves a shield.',
   },
   elsewhere: {
     name: 'Elsewhere',

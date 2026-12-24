@@ -21,12 +21,13 @@ export const FROST = {
     stand: 2.6,
   },
   glacier: {
-    width: 10.4,
-    bow: 0.7,
+    /** Bastion's own arc (`COVER.stone`): as wide, as bowed. */
+    width: 12.6,
+    bow: 1.8,
     /** As tall as the Bastion (`COVER.stone.height`). */
     height: 3.5,
     thick: 1.5,
-    segments: 7,
+    segments: 9,
     hp: 5,
     life: 14,
     /** Whoever stood there is thrown off it. */

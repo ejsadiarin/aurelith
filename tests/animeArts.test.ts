@@ -208,5 +208,8 @@ describe('Hundredfold Step (#25)', () => {
     const picked = pickHundredfoldTargets({ x: 0, z: 0 }, pool);
     expect(picked).toHaveLength(6);
     expect(picked.map((p) => p.pos.x)).toEqual([3, 6, 9, 12, 15, 18]);
+    // The marked one first, then the nearest from there; one out of reach changes nothing.
+    expect(pickHundredfoldTargets({ x: 0, z: 0 }, pool, pool[5]).map((p) => p.pos.x)).toEqual([12, 9, 6, 3, 15, 18]);
+    expect(pickHundredfoldTargets({ x: 0, z: 0 }, pool, pool[1])[0].pos.x).toBe(3);
   });
 });

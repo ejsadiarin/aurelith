@@ -11,6 +11,7 @@ import type { SpellId } from '../game/types';
 import { Afterimages } from '../visuals/Afterimages';
 import { sunSurface, tickMaterial } from '../visuals/vfx/kit/materials';
 import { rand } from './rng';
+import { gustOff, gustTrail } from '../visuals/vfx/arts/windArts';
 import { cannonTorrent, dawnbringerLand, moonfangFlight } from '../visuals/vfx/arts/matterArts';
 import { STEP_STEEL, sheatheStar, stepCut, stepLine } from '../visuals/vfx/arts/steelArts';
 import type { Shot } from '../combat/elements/clash';
@@ -311,7 +312,8 @@ export class AnimeArts extends ActionVerbs {
   private castHundredfold(): void {
     const pilgrim = this.pilgrim;
     if (!pilgrim) return;
-    const targets = pickHundredfoldTargets(this.playerPos, this.enemies.all);
+    // The one the player marked first, then whoever is near.
+    const targets = pickHundredfoldTargets(this.playerPos, this.enemies.all, this.markedEnemy());
     if (targets.length === 0) return;
     const home = this.playerPos.clone();
     const homeFacing = this.playerFacing;
@@ -342,9 +344,11 @@ export class AnimeArts extends ActionVerbs {
         _pts[0].copy(prev);
         _pts[1].set(x, this.playerPos.y, z);
         stepLine(this.vfx.matter, _pts[0], _pts[1]);
+        gustOff(this.vfx.matter, this.vfx.kit, prev.x, prev.y, prev.z, Math.atan2(x - prev.x, z - prev.z), i === 0 ? 1.3 : 1);
+        gustTrail(this.vfx.matter, this.vfx.kit, _pts[0], _pts[1], 1, targets.length > 3 ? 4 : 6);
         this.vfx.matter.smokeTrail(x, this.playerPos.y, z, _dir.x, _dir.z, 0.8);
         this.vfx.matter.dustRing(x, this.playerPos.y, z, 0.5, 0x9c8560, 6, 0.9);
-        this.fovKick = Math.min(9, this.fovKick + 1.2);
+        this.fovKick = Math.min(9, this.fovKick + 2.2);
         // The cut that will appear: a diagonal through the body, remembered now.
         const top = enemy.pos.y + enemy.model.height * 0.9;
         const side = i % 2 === 0 ? 1 : -1;
@@ -358,6 +362,7 @@ export class AnimeArts extends ActionVerbs {
         if (!this.pilgrim) return;
         this.spawnGhost(color);
         stepLine(this.vfx.matter, prev, home);
+        gustTrail(this.vfx.matter, this.vfx.kit, prev, home, 1.1, 7);
         this.vfx.matter.smokeTrail(home.x, home.y, home.z, home.x - prev.x > 0 ? 1 : -1, 0, 0.8);
         this.blinkTo(home.x, home.z, homeFacing);
       },

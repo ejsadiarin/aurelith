@@ -97,6 +97,8 @@ describe('Glacier (#101)', () => {
   it('stands side by side across the aim, level on top', () => {
     const specs = glacierSpecs(0, 10, 0, 1);
     expect(specs).toHaveLength(FROST.glacier.segments);
+    // Bastion's own arc: as wide, as bowed, as tall.
+    expect([FROST.glacier.width, FROST.glacier.bow, FROST.glacier.height]).toEqual([COVER.stone.width, COVER.stone.bow, COVER.stone.height]);
     expect(new Set(specs.map((s) => s.height)).size).toBe(1);
     for (let i = 1; i < specs.length; i++) expect(Math.hypot(specs[i].x - specs[i - 1].x, specs[i].z - specs[i - 1].z)).toBeLessThan(specs[i].halfWidth + specs[i - 1].halfWidth);
     expect(glacierSpecs(0, 0, 0, 1, 16).length).toBeLessThanOrEqual(COVER.maxSegments);

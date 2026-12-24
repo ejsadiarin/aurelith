@@ -5,7 +5,8 @@ import { beamPoint, type PathPoint } from '../game/aimShapes';
 import type { UltimateId } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import type { Enemy } from '../game/Enemies';
-import { circleFire, circleOpen, grandGather, grandLoose, grandSparks, shotBeam, shotLand } from '../visuals/vfx/arts/arcaneArts';
+import type { RuneCircle } from '../visuals/vfx/RuneCircle';
+import { circleMotes, grandGather, grandLoose, grandSparks, shotLand, zoltraakMotes } from '../visuals/vfx/arts/arcaneArts';
 import { rand } from './rng';
 import { TempestArts } from './TempestArts';
 
@@ -24,6 +25,7 @@ const _to = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _run = { from: 0, to: 0 };
 const DOWN = new THREE.Vector3(0, -1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 
 export class ArcaneArts extends TempestArts {
   private readonly shotPoints = Array.from({ length: POINTS }, () => new THREE.Vector3());
@@ -103,7 +105,11 @@ export class ArcaneArts extends TempestArts {
     const poured = g.t - c.gather;
     if (beat && poured < c.pour - 0.25) grandSparks(this.vfx.matter, g.points, c.radius);
     while (g.ticks < c.ticks && poured >= g.ticks * c.every) this.grandTick(g);
-    if (poured >= c.pour) this.grand = null;
+    if (poured < c.pour) return;
+    // It closes, and the last of it hangs in the air.
+    zoltraakMotes(this.vfx.motes, g.points, 110, c.radius * 0.75, 0);
+    circleMotes(this.vfx.motes, g.points[0], g.points[1], 3.1, 46, 0);
+    this.grand = null;
   }
 
   private pour(g: NonNullable<ArcaneArts['grand']>, at: THREE.Vector3): void {
@@ -215,11 +221,12 @@ export class ArcaneArts extends TempestArts {
       barragePlace(i, _place);
       return out.set(p.x + Math.cos(yaw) * -_place.right + Math.sin(yaw) * _place.ahead, p.y + _place.up, p.z + Math.sin(yaw) * _place.right + Math.cos(yaw) * _place.ahead);
     };
+    const open: RuneCircle[] = [];
     for (let i = 0; i < c.shots; i++) {
       const fires = c.first + i * c.every;
       this.scheduler.schedule(i * c.open, () => {
         circle(i, _from);
-        circleOpen(this.vfx.kit, _from.x, _from.y, _from.z, _n.set(at.x - _from.x, at.y + 1 - _from.y, at.z - _from.z).normalize(), 0.85, fires - i * c.open + 0.16, i % 2 ? 2.4 : -2.4);
+        open[i] = this.vfx.openCircle(_from, _n.set(at.x - _from.x, at.y + 1 - _from.y, at.z - _from.z).normalize(), 0.6, fires - i * c.open);
       });
       this.scheduler.schedule(fires, () => {
         if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
@@ -233,7 +240,7 @@ export class ArcaneArts extends TempestArts {
           _to.set(at.x + Math.cos(a) * r, 0, at.z + Math.sin(a) * r);
           _to.y = Math.max(at.y, this.world.heightAt(_to.x, _to.z)) + 0.1;
         }
-        circleFire(this.vfx.kit, this.vfx.matter, _from.x, _from.y, _from.z, _n.subVectors(_to, _from).normalize(), 0.85);
+        open[i]?.flare();
         this.arcaneShot('zoltrain', enemy, c.damage, (i % 2 ? 1 : -1) * c.bend * (0.4 + rand() * 0.6), c.halfWidth, 1);
       });
     }
@@ -245,6 +252,7 @@ export class ArcaneArts extends TempestArts {
     const at = target.clone();
     this.castKind = 'beam';
     this.castTimer = c.first;
+    const open: [RuneCircle, RuneCircle][] = [];
     for (let i = 0; i < c.shots; i++) {
       const fires = c.first + i * c.every;
       // Once its circle is open a shot falls where the circle hangs: stepping away helps.
@@ -259,14 +267,13 @@ export class ArcaneArts extends TempestArts {
           spot.set(at.x + _spot.x, 0, at.z + _spot.z);
         }
         spot.y = Math.max(this.world.heightAt(spot.x, spot.z), at.y) + c.height;
-        circleOpen(this.vfx.kit, spot.x, spot.y, spot.z, DOWN, 2.1, fires - i * c.open + 0.2, i % 2 ? 1.6 : -1.6);
         // The same circle, small, on the ground: where not to stand.
-        circleOpen(this.vfx.kit, spot.x, this.world.heightAt(spot.x, spot.z) + 0.1, spot.z, DOWN, 1.2, fires - i * c.open, 1);
+        open[i] = [this.vfx.openCircle(spot, DOWN, 1.5, fires - i * c.open), this.vfx.openCircle(_from.set(spot.x, this.world.heightAt(spot.x, spot.z) + 0.12, spot.z), UP, 0.95, fires - i * c.open)];
       });
       this.scheduler.schedule(fires, () => {
         if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
         const ground = this.world.heightAt(spot.x, spot.z);
-        circleFire(this.vfx.kit, this.vfx.matter, spot.x, spot.y, spot.z, DOWN, 2.1);
+        for (const circle of open[i] ?? []) circle.flare();
         _from.copy(spot);
         _to.set(spot.x, ground + 0.05, spot.z);
         // Rock and roofs do not stop it.
@@ -291,7 +298,7 @@ export class ArcaneArts extends TempestArts {
       beamPoint(_from, _to, bend, i / (POINTS - 1), _pt);
       this.shotPoints[i].set(_pt.x, _pt.y, _pt.z);
     }
-    shotBeam(this.vfx.kit, this.vfx.matter, this.shotPoints, art === 'zolrain' ? 0.68 : 0.3);
+    this.vfx.thinLaser(this.shotPoints, art === 'zolrain' ? 0.36 : 0.15, art === 'zolrain' ? 9 : 5);
     shotLand(this.vfx.kit, this.vfx.matter, _to.x, _to.y, _to.z, this.world.heightAt(_to.x, _to.z), big);
     if (!this.pilgrim) return;
     if (enemy?.alive && carried > 0 && damage > 0) {

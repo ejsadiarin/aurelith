@@ -209,6 +209,9 @@ const PRIORITY: Record<ProfileName, number> = {
 /** Arts whose impact frame has their own colour instead of the profile's gold. */
 const ACCENTS: Readonly<Record<string, string>> = { zoltraak: '#8f92ff' };
 
+/** Arts of many cuts: they hurt and slow, and leave who they hit standing where they are. */
+const ROOTED: ReadonlySet<string> = new Set(['wake', 'crescendo', 'hallow']);
+
 /** #83: arts whose blows are read from the steel and the target alone: no full-screen frame, even on a kill. */
 const FRAMELESS: ReadonlySet<string> = new Set(['moonfang', 'zoltrain', 'zolrain', 'zolgrand', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'faultline', 'stonebreaker', 'chainbolt', 'reaction:shock', 'stormcloud', 'cyclone', 'firestorm', 'waterspout', 'updraft', 'wildfire', 'undertow', 'icicle', 'skybolt', 'skyspear', 'heron', 'windshear', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'winteredge', 'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier', 'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict', 'elsewhere', 'lodestone', 'recoil', ...Array.from({ length: 11 }, (_, i) => `tidal${i}`)]);
 
@@ -325,12 +328,13 @@ export class FeedbackDirector {
     this.host.addTrauma(profile.trauma * intensity);
     this.host.cameraKick(hit.dir, (profile.kick ?? 0) * intensity);
     this.host.fovPunch((profile.fovPunch ?? 0) * intensity);
+    const rooted = ROOTED.has(hit.source);
     this.host.reactEnemy(
       hit.target,
       hit.dir,
-      (profile.knockback ?? 0) * intensity,
-      (profile.launch ?? 0) * intensity,
-      (profile.stagger ?? 0) * intensity,
+      rooted ? 0 : (profile.knockback ?? 0) * intensity,
+      rooted ? 0 : (profile.launch ?? 0) * intensity,
+      Math.min(rooted ? 0.12 : Infinity, (profile.stagger ?? 0) * intensity),
     );
     this.host.spawnDamageNumber(hit);
     if (FRAMELESS.has(hit.source) || hit.frameless) return;

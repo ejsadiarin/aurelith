@@ -717,7 +717,7 @@ async function main(): Promise<void> {
       };
       await raise(22);
       const g = (await walls())[0];
-      check(g?.kind === 'ice' && g.standing === 7, `Glacier stands, ${g?.standing} blocks of ice`, JSON.stringify(g));
+      check(g?.kind === 'ice' && g.standing === 9, `Glacier stands, ${g?.standing} blocks of ice`, JSON.stringify(g));
       await shot('glacier');
       const run0 = async (x: number, z: number, y?: number): Promise<{ sliding: boolean; far: number }> => {
         await run(`(() => { __a.teleport(${x}, ${z}${y === undefined ? '' : `, ${y}`}); __a.arts.face(Math.PI / 2); __a.clearCamera(); })()`);
@@ -766,7 +766,7 @@ async function main(): Promise<void> {
       await raise(20);
       await place('starfall', 0, 20, 150);
       const melted = (await waters()).last;
-      check((melted?.melted ?? 0) >= 2 && ((await walls())[0]?.standing ?? 0) < 7, `fire melts it (${melted?.melted} blocks)`, JSON.stringify(melted));
+      check((melted?.melted ?? 0) >= 2 && ((await walls())[0]?.standing ?? 0) < 9, `fire melts it (${melted?.melted} blocks)`, JSON.stringify(melted));
       await raise(23);
       const near = (await spawn('sentinel', 0, 18.5))!;
       await place('boulder', 0, 22, 120);

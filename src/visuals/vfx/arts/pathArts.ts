@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { VfxKit } from '../kit/VfxKit';
+import type { LightMotes } from '../LightMotes';
 import type { Matter } from '../matter/Matter';
 import { chips, puff } from './bladeArts';
 import { cracks, cutLine, needle, straightScar } from './steelArts';
@@ -190,34 +191,19 @@ export function hallowBreath(m: Matter, kit: VfxKit, x: number, y: (x: number, z
   m.light(x, y(x, z) + 1.6, z, 0xffd98a, 9, radius * 2, 0.6);
 }
 
-/** A chain of light drags someone in. */
-export function hallowDraw(m: Matter, x: number, y: number, z: number, tx: number, ty: number, tz: number): void {
-  for (const k of [-0.18, 0.18]) needle(m, tx, ty + k, tz, x, y + 0.8 + k, z, 0.08, 0.36, SUNLIGHT, 2.2, 0, 0.3);
-}
-
 /* ---- Verdict --------------------------------------------------------------------------------- */
 
 export function verdictMark(kit: VfxKit, x: number, y: number, z: number, radius: number, seconds: number): void {
   kit.spawn('sigil', { x, y: y + 0.09, z, from: radius * 3, to: radius * 1.9, duration: seconds + 0.25, erode: 0.2, spin: 1.2, ...GOLD, intensity: 2 });
 }
 
-/** A sword of light, taller than a house, point down. `u` 0–1 of its fall. Call every step. */
-export function verdictSword(m: Matter, x: number, y: number, z: number, u: number, yaw: number): void {
-  const h = 15 * (1 - u * u * u);
-  const ux = Math.cos(yaw);
-  const uz = -Math.sin(yaw);
-  const life = 0.05;
-  cutLine(m, x, y + h + 3.4, z, 0, 1, 0, 3.4, 0.95, life, SUNLIGHT, 2.6);
-  cutLine(m, x, y + h + 3.4, z, 0, 1, 0, 3.3, 0.4, life, 0xffffff, 4);
-  cutLine(m, x, y + h + 6.8, z, ux, 0, uz, 1.8, 0.5, life, SUNLIGHT, 2.6);
-  cutLine(m, x, y + h + 7.9, z, 0, 1, 0, 1, 0.24, life, SUNLIGHT, 2.4);
-  if (Math.random() < 0.5) m.flakes.spawn({ kind: 'petal', x: x + rnd(-0.6, 0.6), y: y + h + rnd(1, 7), z: z + rnd(-0.6, 0.6), vy: 2, size: 0.09, life: 0.8, color: 0xffe08c });
+/** What the golden sword sheds on its way down (`GoldSword`). Call every step. */
+export function verdictFall(motes: LightMotes, x: number, y: number, z: number, u: number): void {
+  const h = 25 * (1 - u ** 2.3);
+  for (let i = 0; i < 3; i++) motes.spawn({ x: x + rnd(-0.7, 0.7), y: y + h + rnd(3, 10), z: z + rnd(-0.7, 0.7), vy: rnd(0.5, 2), size: rnd(0.05, 0.11), life: rnd(0.5, 1.1), color: i ? 0xffb93a : 0xfff2cc });
 }
 
 export function verdictLand(m: Matter, kit: VfxKit, x: number, y: number, z: number, radius: number): void {
-  for (let i = 0; i < 5; i++) verdictSword(m, x, y - 1.2, z, 1, 0.3);
-  cutLine(m, x, y + 2.6, z, 0, 1, 0, 3.4, 0.6, 0.55, SUNLIGHT, 2.6);
-  cutLine(m, x, y + 6, z, 0.95, 0, -0.3, 1.5, 0.32, 0.55, SUNLIGHT, 2.4);
   kit.spawn('ring', { x, y: y + 0.12, z, from: 0.6, to: radius * 2.6, duration: 0.5, erode: 0.35, ...GOLD, intensity: 2.8 });
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * TAU + rnd(-0.2, 0.2);

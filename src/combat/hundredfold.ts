@@ -44,15 +44,22 @@ export function scheduleHundredfold(scheduler: CombatScheduler, count: number, b
 
 /**
  * Up to six targets within range, visited nearest-neighbour from the hero so
- * the blinks read as one path.
+ * the blinks read as one path. `first` (the locked or marked one) comes before
+ * all others if it is in reach.
  */
 export function pickHundredfoldTargets<T extends { pos: { x: number; z: number }; alive: boolean }>(
   hero: { x: number; z: number },
   candidates: readonly T[],
+  first: T | null = null,
 ): T[] {
   const pool = candidates.filter((e) => e.alive && Math.hypot(e.pos.x - hero.x, e.pos.z - hero.z) <= HUNDREDFOLD.range);
   const out: T[] = [];
   let at = hero;
+  const marked = first ? pool.indexOf(first) : -1;
+  if (marked >= 0) {
+    out.push(pool.splice(marked, 1)[0]);
+    at = out[0].pos;
+  }
   while (out.length < HUNDREDFOLD.maxTargets && pool.length > 0) {
     let best = 0;
     let bestD = Number.POSITIVE_INFINITY;

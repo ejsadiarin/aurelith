@@ -14,6 +14,8 @@ const LAYERS: readonly Layer[] = [
   { size: 1.36, ahead: -0.1, spin: -0.4, from: 0.22, light: 0.9, band: true },
   { size: 0.6, ahead: 0.7, spin: 1.5, from: 0.55, light: 0.4, band: true },
 ];
+/** One of many: Barrage's and Skyfall's. */
+export const SHOT_LAYERS: readonly Layer[] = [{ size: 1, ahead: 0, spin: 0.8, from: 0, light: 1 }];
 /** The Grand Circle: one, larger than whoever casts it, and a small one far ahead where the beam gathers. */
 export const GRAND_LAYERS: readonly Layer[] = [
   { size: 2.45, ahead: 0, spin: 0.22, from: 0, light: 1 },
@@ -104,6 +106,8 @@ export class RuneCircle {
   private wantSize = 1;
   private spin = 0;
   private marked = false;
+  /** Open, its shot still to come. */
+  private waiting = false;
   /** Seconds since it was last held: a hold nobody keeps up goes out by itself. */
   private idle = 0;
 
@@ -150,6 +154,27 @@ export class RuneCircle {
     }
   }
 
+  /** Written at once, and waiting `seconds` for its shot. */
+  open(at: THREE.Vector3, dir: THREE.Vector3, size: number, seconds: number): void {
+    this.begin();
+    this.held = false;
+    this.at.copy(at);
+    this.dir.copy(dir);
+    this.wantSize = size;
+    this.size = size * 0.4;
+    this.left = seconds + 0.3;
+    this.waiting = true;
+  }
+
+  /** The shot of an `open` circle leaves. */
+  flare(): void {
+    if (!this.waiting) return;
+    this.waiting = false;
+    this.draw = 1;
+    this.flash = 1;
+    this.left = 0.42;
+  }
+
   /** The shot leaves through it: it flares, and stays while the beam does. */
   fire(at: THREE.Vector3, dir: THREE.Vector3, long: boolean): void {
     if (!this.held) this.begin();
@@ -182,7 +207,7 @@ export class RuneCircle {
         return;
       }
     }
-    this.draw = this.held ? Math.min(1, this.draw + dt * 3.2) : this.draw;
+    this.draw = this.held || this.waiting ? Math.min(1, this.draw + dt * (this.waiting ? 5 : 3.2)) : this.draw;
     this.flash = damp(this.flash, 0, 7, dt);
     this.size = damp(this.size, this.wantSize, 14, dt);
     this.spin += dt * (0.8 + this.charge * 2.2 + this.flash * 5);
@@ -203,7 +228,7 @@ export class RuneCircle {
       u.uCharge.value = this.charge;
       u.uFlash.value = this.flash;
       u.uFade.value = fade * layer.light;
-      u.uPour.value = this.held || layer.band ? 0 : fade;
+      u.uPour.value = this.held || this.waiting || layer.band ? 0 : fade;
       u.uTime.value = elapsed;
     }
   }
@@ -215,6 +240,7 @@ export class RuneCircle {
     this.flash = 0;
     this.size = 0.35;
     this.marked = false;
+    this.waiting = false;
   }
 
   dispose(): void {

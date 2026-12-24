@@ -4,8 +4,9 @@ import { chainOrder } from '../combat/chainOrder';
 import { FAMILIES } from '../combat/families';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import type { SpellId } from '../game/types';
+import { gustOff, gustTrail } from '../visuals/vfx/arts/windArts';
 import {
-  hallowBreath, hallowDraw, hallowPlant, pointBullet, pointHit, pointThrust, silenceHush, silenceOpen, silenceStep, swallowPass, verdictLand, verdictMark, verdictSword, wakeGather, wakeOpen, wakeSlash,
+  hallowBreath, hallowPlant, pointBullet, pointHit, pointThrust, silenceHush, silenceOpen, silenceStep, swallowPass, verdictLand, verdictMark, verdictFall, wakeGather, wakeOpen, wakeSlash,
 } from '../visuals/vfx/arts/pathArts';
 import { thunderGo } from '../visuals/vfx/arts/stormBladeArts';
 import { thunderCoil } from '../visuals/vfx/arts/familyArts';
@@ -56,7 +57,7 @@ export class PathArts extends StormArts {
   private readonly bullets: Bullet[] = [];
   private readonly wakes: Wake[] = [];
   private hallow: { t: number; tick: number; beat: number; at: THREE.Vector3 } | null = null;
-  private verdict: { t: number; at: THREE.Vector3; on: Enemy | null; yaw: number } | null = null;
+  private verdict: { t: number; at: THREE.Vector3; on: Enemy | null; sword: number } | null = null;
   private readonly soilAt = (x: number, z: number): number => this.world.heightAt(x, z);
 
   protected override skillRange(spell: BladeSkillId): number {
@@ -280,6 +281,8 @@ export class PathArts extends StormArts {
     this.blow(power);
     this.takeUp(this.from);
     swallowPass(this.vfx.matter, this.from, p, this.chain++, last);
+    gustOff(this.vfx.matter, this.vfx.kit, this.from.x, this.from.y, this.from.z, b.yaw, last ? 1.3 : 1);
+    gustTrail(this.vfx.matter, this.vfx.kit, this.from, p, last ? 1.4 : 1.1, last ? 9 : 7);
     _b.set(p.x + Math.sin(b.yaw) * 0.8, p.y, p.z + Math.cos(b.yaw) * 0.8);
     let hits = 0;
     for (const enemy of this.enemies.enemiesAlongLine(this.from, _b, s.halfWidth)) {
@@ -327,6 +330,8 @@ export class PathArts extends StormArts {
     const a = this.from.clone();
     const to = p.clone();
     wakeOpen(this.vfx.matter, this.vfx.kit, a, to);
+    gustOff(this.vfx.matter, this.vfx.kit, a.x, a.y, a.z, b.yaw, 1.3);
+    gustTrail(this.vfx.matter, this.vfx.kit, a, to, 1.2, 8);
     for (const enemy of this.enemies.enemiesAlongLine(a, to, s.halfWidth)) if (enemy.airHeight < 3) this.cutDown(enemy, s.damage, 'heavy', 'wake');
     for (let u = 0.15; u <= 1; u += 0.2) this.clip(_a.lerpVectors(a, to, u).setY(p.y + 0.9), 1.3, 0.8);
     this.world.slicePath([{ x: a.x, z: a.z }, { x: to.x, z: to.z }], 0.8, { x: a.x, z: a.z }, null, { roll: 0.5, top: 2.6, rock: false });
@@ -349,7 +354,7 @@ export class PathArts extends StormArts {
       if (enemy.airHeight > 3) continue;
       this.fling(enemy, (last ? s.last : s.cut) * (1 + w.more), last ? 'heavy' : 'light', 'wake');
       enemy.slowFactor = Math.min(enemy.slowFactor, s.slow);
-      enemy.slowTimer = Math.max(enemy.slowTimer, 0.35);
+      enemy.slowTimer = Math.max(enemy.slowTimer, 0.8);
     }
     if (last) {
       this.shake(0.3, 0.3);
@@ -370,10 +375,9 @@ export class PathArts extends StormArts {
     this.hallow = { t: 0, tick: 0, beat: 0, at };
     for (const enemy of this.enemies.enemiesInRadius(at, s.radius)) {
       if (enemy.airHeight > 3) continue;
-      hallowDraw(this.vfx.matter, at.x, at.y, at.z, enemy.pos.x, enemy.pos.y + enemy.model.height * 0.5, enemy.pos.z);
       this.cutDown(enemy, s.damage, 'medium', 'hallow');
-      // In, not away: they are held here with you.
-      if (enemy.alive) this.enemies.react(enemy, this.aside(enemy, at.x, at.z, b.yaw).multiplyScalar(-1), Math.min(1.1, distanceXZ(enemy.pos, at) * 0.16), 0, s.hold);
+      // A step back, no more.
+      if (enemy.alive) this.enemies.react(enemy, this.aside(enemy, at.x, at.z, b.yaw), s.push, 0, 0.2);
     }
     this.world.damageDestruction(at, 2.4, (this.pilgrim?.stats.spellPower ?? 0) * s.damage, { heavy: true, color: 0xffdf8a, craterRadius: 0, spare: this.footing() });
     this.audio.cue('hallow', { at, part: 'impact' });
@@ -400,10 +404,10 @@ export class PathArts extends StormArts {
     if (h.t < h.tick) return;
     h.tick += s.every;
     hallowBreath(this.vfx.matter, this.vfx.kit, h.at.x, this.soilAt, h.at.z, s.radius, h.beat++);
-    for (const enemy of this.enemies.enemiesInRadius(h.at, s.radius)) {
+    for (const enemy of this.enemies.enemiesInRadius(h.at, s.radius + s.past)) {
       enemy.slowFactor = Math.min(enemy.slowFactor, s.slow);
       enemy.slowTimer = Math.max(enemy.slowTimer, s.every + 0.2);
-      this.fling(enemy, s.tick, 'light', 'hallow');
+      if (distanceXZ(enemy.pos, h.at) <= s.radius + enemy.radius) this.fling(enemy, s.tick, 'light', 'hallow');
     }
     if (!this.hallowed()) return;
     const healed = this.pilgrim.heal(this.pilgrim.stats.maxHp * s.heal);
@@ -433,8 +437,10 @@ export class PathArts extends StormArts {
     }
     const at = (on ? on.pos : aim).clone();
     at.y = this.soilAt(at.x, at.z);
-    this.verdict = { t: -s.tell, at, on, yaw: rand() * Math.PI };
-    if (this.blade) this.blade.yaw = distanceXZ(at, this.playerPos) > 0.2 ? Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z) : this.playerFacing;
+    const yaw = distanceXZ(at, this.playerPos) > 0.2 ? Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z) : this.playerFacing;
+    // The flat of it toward the caster.
+    this.verdict = { t: -s.tell, at, on, sword: this.vfx.goldSword.call(yaw) };
+    if (this.blade) this.blade.yaw = yaw;
     verdictMark(this.vfx.kit, at.x, at.y, at.z, s.radius, s.tell + s.fall);
   }
 
@@ -454,12 +460,14 @@ export class PathArts extends StormArts {
       v.at.z = THREE.MathUtils.damp(v.at.z, v.on.pos.z, 9, dt);
       v.at.y = this.soilAt(v.at.x, v.at.z);
     }
-    if (v.t < 0) return;
     if (v.t < s.fall) {
-      verdictSword(this.vfx.matter, v.at.x, v.at.y, v.at.z, v.t / s.fall, v.yaw);
+      const u = Math.max(0, v.t / s.fall);
+      this.vfx.goldSword.place(v.sword, v.at.x, v.at.y, v.at.z, Math.min(1, (v.t + s.tell) / s.tell), u);
+      if (u > 0) verdictFall(this.vfx.motes, v.at.x, v.at.y, v.at.z, u);
       return;
     }
     this.verdict = null;
+    this.vfx.goldSword.land(v.sword);
     verdictLand(this.vfx.matter, this.vfx.kit, v.at.x, v.at.y, v.at.z, s.radius);
     let hits = 0;
     for (const enemy of this.enemies.enemiesInRadius(v.at, s.radius)) {
@@ -497,6 +505,7 @@ export class PathArts extends StormArts {
   }
 
   private clearPaths(): void {
+    this.vfx.goldSword.clear();
     this.bullets.length = 0;
     this.wakes.length = 0;
     this.hallow = null;

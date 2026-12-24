@@ -1,21 +1,11 @@
 import * as THREE from 'three';
 import type { VfxKit } from '../kit/VfxKit';
 import type { Matter } from '../matter/Matter';
+import type { LightMotes } from '../LightMotes';
 import { zoltraakWake } from './matterArts';
 
-/** Looks of Zoltraak's kin (#112): plain circles of blue-white light, thin quick shots, small hard impacts. */
+/** Looks of Zoltraak's kin (#112). The beams are `LightBeam`s, the circles `RuneCircle`s: here is what they do to the air, and what they leave. */
 const ARCANE = { core: 0xf2f4ff, mid: 0x7f86ff, edge: 0x2a1fd8 };
-
-/** A circle that opens facing `normal` and waits until its shot has gone. */
-export function circleOpen(kit: VfxKit, x: number, y: number, z: number, normal: THREE.Vector3, size: number, seconds: number, spin: number): void {
-  kit.spawn('sigil', { x, y, z, normal, from: size * 0.35, to: size * 1.25, duration: seconds, erode: 0.25, spin, ...ARCANE, intensity: 1.5, opacity: 1 });
-}
-
-/** The shot leaves: the circle flares. */
-export function circleFire(kit: VfxKit, m: Matter, x: number, y: number, z: number, normal: THREE.Vector3, size: number): void {
-  kit.spawn('ring', { x, y, z, normal, from: size * 0.5, to: size * 1.2, duration: 0.16, erode: 0.4, ...ARCANE, intensity: 0.8 });
-  m.light(x, y, z, ARCANE.mid, 1.6, 5, 0.08);
-}
 
 /** A shot meets something. */
 export function shotLand(kit: VfxKit, m: Matter, x: number, y: number, z: number, ground: number, big: number): void {
@@ -24,16 +14,36 @@ export function shotLand(kit: VfxKit, m: Matter, x: number, y: number, z: number
   if (y - ground < 1.6) m.dustRing(x, ground, z, 0.7 * big, 0xa88f6c, 6);
 }
 
-/** The shot itself: one thin line of light. Zoltraak's full beam, twelve at a time, would white the screen out. */
-export function shotBeam(kit: VfxKit, m: Matter, points: readonly THREE.Vector3[], width: number): void {
-  kit.ribbon('trail', points, points.length, { width: width * 1.7, duration: 0.36, reveal: 0.18, erode: 0.45, taper: false, ...ARCANE, intensity: 2 });
-  zoltraakWake(m, points, points.length, 0.5);
+/** What is left of a shot: a few motes of its light, waking along the way it went as it closes. */
+export function zoltraakMotes(motes: LightMotes, points: readonly THREE.Vector3[], n: number, radius: number, after: number): void {
+  for (let k = 0; k < n; k++) {
+    const f = ((k + Math.random()) / n) * (points.length - 1.01);
+    const i = Math.floor(f);
+    _p.lerpVectors(points[i], points[i + 1], f - i);
+    const a = rnd(0, Math.PI * 2);
+    const r = radius * rnd(0.2, 1.1);
+    motes.spawn({ x: _p.x + Math.cos(a) * r, y: _p.y + Math.sin(a) * r, z: _p.z + Math.sin(a * 1.7) * r, vx: Math.cos(a) * 0.5, vy: rnd(0, 0.5), vz: Math.sin(a) * 0.5, size: rnd(0.035, 0.075) * (1 + radius * 0.35), life: rnd(0.9, 1.9), delay: after + rnd(0, 0.35), color: pick() });
+  }
+}
+
+/** And of its circle: the rim comes apart. */
+export function circleMotes(motes: LightMotes, at: THREE.Vector3, to: THREE.Vector3, radius: number, n: number, after: number): void {
+  _p.subVectors(to, at).normalize();
+  const l = Math.hypot(_p.x, _p.z) || 1;
+  const sx = _p.z / l;
+  const sz = -_p.x / l;
+  for (let k = 0; k < n; k++) {
+    const a = ((k + Math.random()) / n) * Math.PI * 2;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    motes.spawn({ x: at.x + sx * c * radius, y: at.y + s * radius, z: at.z + sz * c * radius, vx: sx * c * 0.7, vy: s * 0.5 + 0.2, vz: sz * c * 0.7, size: rnd(0.035, 0.07) * (1 + radius * 0.12), life: rnd(0.8, 1.6), delay: after + rnd(0, 0.2), color: pick() });
+  }
 }
 
 // ---- the Grand Circle ----------------------------------------------------------------------
 
 const _p = new THREE.Vector3();
-const BLUES = [0xffffff, 0xd4d8ff, 0xa6acff, 0x8a90ff] as const;
+const BLUES = [0xd4d8ff, 0x8f96ff, 0x5b57ff, 0x5b57ff] as const;
 const pick = (): number => BLUES[Math.floor(Math.random() * BLUES.length)];
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 

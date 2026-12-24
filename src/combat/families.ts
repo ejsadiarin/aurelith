@@ -75,12 +75,12 @@ export const FAMILIES = {
     tell: 0.26,
     length: 16,
     speed: 34,
-    halfWidth: 1.5,
+    halfWidth: 2.1,
     /** Each of the two blades. */
     damage: 1.3,
     between: 0.05,
     /** How tall the cut it leaves in timber is (m), and its tilt either way (radians). */
-    top: 3,
+    top: 4,
     roll: 0.8,
   },
   emberbrand: { light: 0.34, seconds: 8, damage: 1.1 },
@@ -95,10 +95,10 @@ export const FAMILIES = {
     range: 3.7,
     halfAngle: 0.95,
     step: 0.55,
-    damage: 0.36,
+    damage: 0.4,
     /** The crossed cut at the end, and what each point of tempo adds to it. */
     gather: 0.2,
-    last: 1.15,
+    last: 1.25,
     perTempo: 0.1,
     /** A cut that finds nobody ends it, and leaves this long open (s). */
     open: 0.45,
@@ -221,10 +221,10 @@ export const FAMILIES = {
   /** #122. Up to five dashes, each opened by the one before it landing. */
   swallow: { tell: 0.06, least: 3.5, length: 8, /** Past the one it was aimed at (m). */ over: 1.6, dash: 0.12, halfWidth: 1.3, damage: 1, last: 2.1 },
   /** What the dash leaves behind it: a cut every so often, and a last one. */
-  wake: { tell: 0.26, least: 6, length: 15, dash: 0.16, halfWidth: 1.9, damage: 1.2, every: 0.17, cuts: 12, cut: 0.26, last: 1.3, perTempo: 0.04, slow: 0.55 },
+  wake: { tell: 0.26, least: 6, length: 15, dash: 0.16, halfWidth: 1.9, damage: 1.2, every: 0.17, cuts: 12, cut: 0.29, last: 1.45, perTempo: 0.04, slow: 0.4 },
   /** #121. */
-  hallow: { tell: 0.52, radius: 7, seconds: 7, every: 0.5, damage: 1.4, hold: 1, tick: 0.1, slow: 0.4, /** Share of full health each beat. */ heal: 0.016, /** Share of a blow that gets through. */ through: 0.65 },
-  verdict: { tell: 0.34, fall: 0.42, range: 15, pick: 3.5, radius: 2.8, damage: 2.4, hold: 1.7, heal: 0.06, shield: 0.08 },
+  hallow: { tell: 0.52, radius: 7, seconds: 7, every: 0.5, damage: 1.4, /** Knocked back a step when it is planted (m/s), and how far past the rim it slows (m). */ push: 1.6, past: 1.5, tick: 0.1, slow: 0.4, /** Share of full health each beat. */ heal: 0.016, /** Share of a blow that gets through. */ through: 0.65 },
+  verdict: { tell: 0.34, fall: 0.5, range: 15, pick: 3.5, radius: 2.8, damage: 2.4, hold: 1.7, heal: 0.06, shield: 0.08 },
   winteredge: { tell: 0.32, range: 5.2, halfAngle: 1.05, damage: 2.45, /** The ground under the sweep freezes: how far out, how wide (m). */ at: 2.8, radius: 2.4, top: 2.3 },
 } as const;
 

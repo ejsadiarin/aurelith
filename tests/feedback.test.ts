@@ -60,6 +60,23 @@ describe('FeedbackDirector profiles', () => {
     expect(modes.every((mode) => mode === 'flash')).toBe(true);
   });
 
+  it('Wake of Blades, Crescendo and Hallowed Ground leave who they hit where they stand', () => {
+    const events = new TypedEventBus<CombatEventMap>();
+    const moved: Array<[number, number, number]> = [];
+    const none = (): void => undefined;
+    new FeedbackDirector(events, {
+      playImpact: none, addTrauma: none, cameraKick: none, fovPunch: none, freezeHero: none, freezeEnemy: none,
+      reactEnemy: (_e, _d, knockback, launch, stagger) => moved.push([knockback, launch, stagger]), spawnDamageNumber: none, project: () => null, viewport: () => ({ width: 1000, height: 500 }),
+    });
+    const hit = { target: fakeEnemy(), amount: 50, crit: true, dir: new THREE.Vector3(1, 0, 0), point: new THREE.Vector3(), weight: 'heavy' as const };
+    for (const source of ['wake', 'crescendo', 'hallow']) events.emit('hit', { ...hit, source });
+    for (const [knockback, launch, stagger] of moved) {
+      expect([knockback, launch]).toEqual([0, 0]);
+      expect(stagger).toBeLessThanOrEqual(0.12);
+    }
+    expect(moved).toHaveLength(3);
+  });
+
   it('never uses invert/ink/crack when reduceFlashes is on', () => {
     const events = new TypedEventBus<CombatEventMap>();
     const modes: string[] = [];

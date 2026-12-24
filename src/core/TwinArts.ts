@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { thunderClap, thunderGo } from '../visuals/vfx/arts/stormBladeArts';
 import type { BladeSkillId } from '../combat/blades';
+import { gustOff, gustTrail } from '../visuals/vfx/arts/windArts';
 import { FAMILIES, Tempo, crescendoCuts, crescendoLast } from '../combat/families';
 import type { Shot } from '../combat/elements/clash';
 import type { EdgeElement } from '../combat/elements/table';
@@ -36,6 +37,7 @@ interface Shear {
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
+const _tail = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 const _tip = new THREE.Vector3();
 const _grip = new THREE.Vector3();
@@ -148,6 +150,7 @@ export class TwinArts extends SpearArts {
     const shot = this.elements.launch('windshear', _a, _b, w.length / w.speed, w.halfWidth, 0, 'wave');
     this.shears.push({ x: p.x, z: p.z, yaw: b.yaw, head: 0.8, length, shot, edge: this.elements.edge, cut: 0, beat: 0, struck: new Set() });
     this.elements.edge = null;
+    gustOff(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, b.yaw, 1.8);
     this.audio.cue('windshear_fly', { at: p });
     this.shake(0.2, 0.26);
     this.combatKick(3);
@@ -178,6 +181,12 @@ export class TwinArts extends SpearArts {
     this.elements.edge = s.edge;
     if (s.edge && s.beat % 3 === 0) this.elements.mark('windshear', _b, 0.8);
     this.elements.edge = null;
+    // The wind that comes after it.
+    if (s.beat % 6 === 5) {
+      const back = Math.max(0.6, s.head - 6.5);
+      _tail.set(s.x + ux * back, this.world.heightAt(s.x + ux * back, s.z + uz * back), s.z + uz * back);
+      gustTrail(m, this.vfx.kit, _tail, _b, 1.9, 6);
+    }
     windshearFly(m, _b.x, _b.y, _b.z, s.yaw, w.roll, w.top, s.edge !== null, s.beat++);
     for (const enemy of this.enemies.enemiesAlongLine(_a, _b, w.halfWidth)) {
       if (s.struck.has(enemy.id) || enemy.airHeight > w.top) continue;
@@ -386,7 +395,7 @@ export class TwinArts extends SpearArts {
       _dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw));
       for (const enemy of enemiesInCone(this.enemies.all, p, b.yaw, c.range + 0.4, c.halfAngle)) {
         this.cutDown(enemy, power, 'heavy', 'crescendo');
-        if (enemy.alive) this.enemies.react(enemy, _dir, 0.8 + u, 0, 0.5);
+        if (enemy.alive) this.enemies.react(enemy, _dir, 0.3, 0, 0.12);
       }
       const from = { x: p.x, z: p.z };
       const path = [{ x: p.x + _dir.x, z: p.z + _dir.z }, { x: p.x + _dir.x * c.range, z: p.z + _dir.z * c.range }];

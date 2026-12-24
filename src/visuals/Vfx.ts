@@ -6,8 +6,11 @@ import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { Arrows } from './vfx/Arrows';
 import { VfxKit } from './vfx/kit/VfxKit';
+import { circleMotes, zoltraakMotes } from './vfx/arts/arcaneArts';
+import { GoldSword } from './vfx/GoldSword';
 import { LightBeam } from './vfx/LightBeam';
-import { GRAND_LAYERS, RuneCircle } from './vfx/RuneCircle';
+import { LightMotes } from './vfx/LightMotes';
+import { GRAND_LAYERS, SHOT_LAYERS, RuneCircle } from './vfx/RuneCircle';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
 import { HexLight } from './vfx/HexLight';
@@ -542,6 +545,14 @@ export class SpellVfx {
   /** The plain shots', taken in turn: quick taps overlap. */
   private readonly shotBeams: LightBeam[] = [];
   private nextBeam = 0;
+  /** The thin ones of the barrage and Skyfall, and the circles they come out of. */
+  private readonly thinBeams: LightBeam[] = [];
+  private nextThin = 0;
+  private readonly shotCircles: RuneCircle[] = [];
+  private nextCircle = 0;
+  readonly motes: LightMotes;
+  /** Verdict's. */
+  readonly goldSword: GoldSword;
   /** #78: lit volumes, ice, water and skill light (drawn by the post stack's MatterPass). */
   readonly matter = new Matter();
   /** #109: the hero's arrows, in the air and where they stand. */
@@ -567,6 +578,10 @@ export class SpellVfx {
     this.grandCircle = new RuneCircle(scene, GRAND_LAYERS);
     this.grandBeam = new LightBeam(scene);
     for (let i = 0; i < 4; i++) this.shotBeams.push(new LightBeam(scene));
+    for (let i = 0; i < 9; i++) this.thinBeams.push(new LightBeam(scene));
+    for (let i = 0; i < 16; i++) this.shotCircles.push(new RuneCircle(scene, SHOT_LAYERS));
+    this.motes = new LightMotes(scene);
+    this.goldSword = new GoldSword(scene, this.motes);
     this.strokeSlash = new StrokeSlash(scene);
     scene.add(this.matter.lights, this.arrows.mesh);
     scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh);
@@ -675,6 +690,10 @@ export class SpellVfx {
     this.grandCircle.update(step, elapsed);
     this.grandBeam.update(step, elapsed, this.eye);
     for (const beam of this.shotBeams) beam.update(step, elapsed, this.eye);
+    for (const beam of this.thinBeams) beam.update(step, elapsed, this.eye);
+    for (const circle of this.shotCircles) circle.update(step, elapsed);
+    this.goldSword.update(step, elapsed);
+    this.motes.update(step);
     this.arrows.update(step);
     this.matter.update(step, elapsed, this.eye);
     this.hex.update(step);
@@ -1590,6 +1609,22 @@ export class SpellVfx {
     if (changed) this.applyChargeLook(c, kind);
   }
 
+  /** One of many thin Zoltraaks: the same light, a breath long, and the few motes it leaves. */
+  thinLaser(points: readonly THREE.Vector3[], radius: number, motes: number): void {
+    if (this.disposed) return;
+    this.thinBeams[this.nextThin].fire(points, radius, 0.34);
+    this.nextThin = (this.nextThin + 1) % this.thinBeams.length;
+    zoltraakMotes(this.motes, points, motes, radius, 0.28);
+  }
+
+  /** A circle that waits `seconds` for its shot (`RuneCircle.flare` when it leaves). */
+  openCircle(at: THREE.Vector3, dir: THREE.Vector3, size: number, seconds: number): RuneCircle {
+    const circle = this.shotCircles[this.nextCircle];
+    this.nextCircle = (this.nextCircle + 1) % this.shotCircles.length;
+    circle.open(at, dir, size, seconds);
+    return circle;
+  }
+
   /** A thin, piercing arcane ray rather than the wide Solar Lance beam. */
   arcaneLaser(points: readonly THREE.Vector3[], color: number, width = 0.32, charged = false): void {
     if (this.disposed || points.length < 2) return;
@@ -1608,6 +1643,8 @@ export class SpellVfx {
     this.shotBeams[this.nextBeam].fire(points, w, charged ? 1.1 : 0.42);
     this.nextBeam = (this.nextBeam + 1) % this.shotBeams.length;
     Arts.zoltraakBeam(this.kit, this.matter, points, charged);
+    zoltraakMotes(this.motes, points, charged ? 34 : 15, w, charged ? 0.95 : 0.34);
+    circleMotes(this.motes, points[0], points[1], charged ? 1.3 : 0.85, charged ? 16 : 8, charged ? 1.45 : 0.62);
 
     _v.set(dx / len, dy / len, dz / len);
     this.spawnFlash(from.x, from.y, from.z, color, charged ? 1.2 : 0.7, charged ? 3.2 : 1.8, 0.24, 'star', 1, 1, 0.9);
@@ -3333,7 +3370,10 @@ export class SpellVfx {
     this.circle.dispose();
     this.grandCircle.dispose();
     this.grandBeam.dispose();
-    for (const beam of this.shotBeams) beam.dispose();
+    for (const beam of [...this.shotBeams, ...this.thinBeams]) beam.dispose();
+    for (const circle of this.shotCircles) circle.dispose();
+    this.goldSword.dispose();
+    this.motes.dispose();
 
     for (const r of this.rings) {
       r.active = false;
