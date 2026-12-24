@@ -11,6 +11,7 @@ import type { Stance } from '../../game/stance';
 import * as THREE from 'three';
 import type { ClassId, HeroId } from '../../game/types';
 import { AnimGraph, type GraphInput } from './AnimGraph';
+import { PetHand, type Stroke } from './PetHand';
 import { FootIk, type GroundSampler } from './FootIk';
 import type { HeroMaterials } from './heroMaterials';
 import { ScabbardHold } from './ScabbardHold';
@@ -67,6 +68,8 @@ export interface RigInput extends GraphInput {
   swing?: SwingState | null;
   /** #109: the bowstring is in the hand; the bow is held on its target. */
   bow?: { nocked: boolean; aimed: boolean };
+  /** #148: an animal's head under the free hand. */
+  stroke?: Stroke;
   /** #95: whether the weapon is in hand or put away (absent: in hand). */
   stance?: Stance;
   /** What the hero is doing, for a face that can show it (#75). */
@@ -219,6 +222,8 @@ export class HeroRig implements HeroBody {
     this.classSprings[classId].reset();
   }
 
+  private petHand: PetHand | null = null;
+
   update(dt: number, input: RigInput): void {
     const swing = input.swing ?? null;
     this.graph.shapeHands(this.weaponPose.shape('r', swing), this.weaponPose.shape('l', swing));
@@ -235,6 +240,7 @@ export class HeroRig implements HeroBody {
     if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
+    (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
     const springs = this.classSprings[this.classId];
     // One world-matrix refresh for the posed skeleton; the springs walk their
     // chains from here without recursive updates (parents first: the root moved).

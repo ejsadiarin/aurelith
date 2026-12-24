@@ -331,6 +331,8 @@ export class Beast implements Brain {
   private calm = 0;
   private fond = 0;
   private came = false;
+  /** Another of its kind is with them already: it keeps its distance. */
+  held = false;
   private side = 1;
 
   constructor(
@@ -405,6 +407,11 @@ export class Beast implements Brain {
     this.toZ = b.z + Math.cos(way) * 2;
   }
 
+  /** Went up to whoever stands there. */
+  get visiting(): boolean {
+    return this.came || this.state === 'pet';
+  }
+
   /** At ease with whoever stands there. */
   get easy(): boolean {
     const { pet } = this.ways;
@@ -416,6 +423,11 @@ export class Beast implements Brain {
     const { pet } = this.ways;
     if (!pet || !this.easy || this.state === 'run' || (this.state === 'pet' && this.clock > 1)) return false;
     return stir.speed < 3 && Math.abs(stir.y - this.body.y) < 1.5 && Math.hypot(stir.x - this.body.x, stir.z - this.body.z) < pet.reach + (this.state === 'rest' && this.rest === 'sleep' ? 0.35 : 0.9);
+  }
+
+  /** Under the hand: petted, and done stepping up to it. */
+  get settled(): boolean {
+    return this.state === 'pet' && this.speed < 0.15 && this.clock > 0.5;
   }
 
   /** A kind hand: it turns to it, leans in and stays a while. */
@@ -451,7 +463,7 @@ export class Beast implements Brain {
     let lean = 0;
     b.pace = 1;
     // Someone stands there quietly: it comes to see, once.
-    if (ways.pet && !this.came && this.easy && this.calm > 1.5 && near < 11 && near > ways.pet.reach + 0.3 && (this.state === 'watch' || (this.state === 'rest' && this.rest !== 'sleep'))) {
+    if (ways.pet && !this.came && !this.held && this.easy && this.calm > 1.5 && near < 11 && near > ways.pet.reach + 0.3 && (this.state === 'watch' || (this.state === 'rest' && this.rest !== 'sleep'))) {
       this.came = true;
       this.state = 'come';
       this.clock = 24;

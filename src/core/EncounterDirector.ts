@@ -1,3 +1,4 @@
+import type { Beast } from '../world/creatures/brain';
 import type { CreatureKind } from '../world/creatures/Creatures';
 import { EMBERWICK } from '../world/village/Emberwick';
 import { CAMERA } from './cameraRig';
@@ -268,10 +269,29 @@ export class EncounterDirector extends TidalStance {
     friend.brain.pet();
     this.playerFacing = Math.atan2(friend.x - this.playerPos.x, friend.z - this.playerPos.z);
     const tall = friend.kind === 'horse';
-    this.mage.play(tall ? 'interact' : 'kneel');
+    // By turns a hand over the head and one under the chin.
+    this.patted = this.pats++ % 2 === 0 ? friend.brain : null;
+    if (!tall) this.mage.play('kneel');
+    else if (!this.patted) this.mage.play('interact');
     this.audio.cue(`pet:${friend.kind}`, { at: { x: friend.x, y: friend.y + 0.4, z: friend.z } });
     this.vfx.fondness(_vecA.set(friend.x, friend.y + (tall ? 1.5 : 0.42), friend.z), tall ? 0.5 : 0.22);
     this.setInteractPrompt(null);
+  }
+
+  private pats = 0;
+  private patted: Beast | null = null;
+
+  /** Keep the hand on the head while it is petted there. */
+  protected updatePat(): void {
+    const { stroke } = this.mage;
+    if (!this.patted) {
+      stroke.on = false;
+      return;
+    }
+    const moving = this.playerSpeed > 0.4 || this.airborne || this.inCombat;
+    stroke.on = !moving && (this.world.wildlife?.crown(this.patted, stroke.from, stroke.to) ?? false);
+    stroke.tall = stroke.from.y - this.playerPos.y > 1.1;
+    if (moving || this.patted.state !== 'pet') this.patted = null;
   }
 
   /**

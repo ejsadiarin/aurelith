@@ -98,6 +98,7 @@ export class Game extends SettingsLayer {
       this.updateUltimateArts(dt);
       this.updateEmberwick(dt);
       this.updateInteractionTarget();
+      this.updatePat();
       this.updateVictoryCountdown(dt);
       this.updateAim(dt);
       if (this.pilgrim) {

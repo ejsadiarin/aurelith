@@ -9,6 +9,7 @@
  *
  * Origin at the feet, facing +Z.
  */
+import { PetHand } from '../hero/PetHand';
 import * as THREE from 'three';
 import { MToonMaterial, VRMUtils, type VRM } from '@pixiv/three-vrm';
 import type { ClassId, HeroId } from '../../game/types';
@@ -166,6 +167,7 @@ export class VrmHeroRig implements HeroBody {
     if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
+    (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
     this.root.updateWorldMatrix(true, true);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
     this.vrm.nodeConstraintManager?.update();
@@ -178,6 +180,8 @@ export class VrmHeroRig implements HeroBody {
     for (const material of this.materials) (material as { update?: (delta: number) => void }).update?.(dt);
     this.posed = true;
   }
+
+  private petHand: PetHand | null = null;
 
   resetSprings(): void {
     this.weaponPose.reset();

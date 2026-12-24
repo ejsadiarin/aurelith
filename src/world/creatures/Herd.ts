@@ -185,6 +185,9 @@ function shells(body: THREE.BufferGeometry): THREE.BufferGeometry {
 export class Herd {
   readonly mesh: THREE.InstancedMesh;
   readonly clips = new Map<string, Baked>();
+  private readonly boneNames: string[];
+  /** From the body as it was built into the packed file's own scale. */
+  private readonly packed: THREE.Matrix4;
   private readonly ones: One[] = [];
   private readonly pose: THREE.InstancedBufferAttribute;
   private readonly poseB: THREE.InstancedBufferAttribute;
@@ -200,7 +203,13 @@ export class Herd {
     });
     if (!skin) throw new Error(`creature ${name}: no skinned body`);
     const source = skin as THREE.SkinnedMesh;
+    // The packer squeezes positions into whole numbers and lets the bones' inverses undo it.
+    gltf.scene.updateMatrixWorld(true);
+    const { bones, boneInverses } = source.skeleton;
+    const k = Math.max(0, bones.findIndex((b) => b.name === 'head'));
+    this.packed = new THREE.Matrix4().multiplyMatrices(bones[k].matrixWorld, boneInverses[k]).invert();
     const { data, width, height } = this.bake(gltf, source, carry);
+    this.boneNames = source.skeleton.bones.map((b) => b.name);
     this.texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
     this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter;
     this.texture.needsUpdate = true;
@@ -359,6 +368,28 @@ export class Herd {
     this.poseB.setX(i, one.last.from + (Math.floor((one.lastTime / one.last.seconds) * one.last.frames) % one.last.frames));
     _q.setFromEuler(_e.set(-body.pitch, body.yaw, body.roll, 'YXZ'));
     this.mesh.setMatrixAt(i, _m.compose(_p.set(body.x, body.y, body.z), _q, _s.setScalar(this.scales[i])));
+  }
+
+  /** Where a point of the body at rest is now, in the world: on `bone` of animal `i`. */
+  locate(i: number, bone: string, at: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+    const k = Math.max(0, this.boneNames.indexOf(bone));
+    const data = this.texture.image.data as unknown as Float32Array;
+    _p.copy(at).applyMatrix4(this.packed);
+    out.set(0, 0, 0);
+    const add = (row: number, share: number): void => {
+      if (share <= 0) return;
+      const o = (row * this.boneNames.length + k) * TEXELS * 4;
+      const c = (r: number): number => (data[o + r * 4] * _p.x + data[o + r * 4 + 1] * _p.y + data[o + r * 4 + 2] * _p.z + data[o + r * 4 + 3]) * share;
+      out.x += c(0);
+      out.y += c(1);
+      out.z += c(2);
+    };
+    const left = this.pose.getW(i);
+    add(this.pose.getX(i), (1 - this.pose.getZ(i)) * (1 - left));
+    add(this.pose.getY(i), this.pose.getZ(i) * (1 - left));
+    add(this.poseB.getX(i), left);
+    this.mesh.getMatrixAt(i, _m);
+    return out.applyMatrix4(_m);
   }
 
   /** Fur is for close looks: `eye` is where the camera is. */

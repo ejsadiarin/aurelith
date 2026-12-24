@@ -9,6 +9,7 @@
  * Origin at the feet, facing +Z. `root.rotation.y` is the facing; the player
  * controller owns `root.rotation.x/z` (lean) and `root.scale` (squash).
  */
+import type { Stroke } from './hero/PetHand';
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -190,6 +191,8 @@ export class Mage {
   private hurtT = 0;
   private spellGlow = 0;
   private palmIntensity = 0;
+  /** #148: the head under the free hand, while an animal is petted. */
+  readonly stroke: Stroke = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), tall: false };
   private readonly rigInput: RigInput = {
     speed: 0,
     grounded: true,
@@ -577,6 +580,7 @@ export class Mage {
       input.localVelocityX = 0;
     }
     input.elapsed = elapsed;
+    input.stroke = this.stroke;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
     this.hurtT = Math.max(0, this.hurtT - dt);
     input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 ? 'hurt' : this.actionMood();

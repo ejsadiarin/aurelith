@@ -23,6 +23,14 @@ const COATS = {
   cream: { base: 0xe8d2aa, dark: 0xa88a6c, light: 0xfffaee, mark: 0xf6e8cc, iris: 0x4a3020, parts: { 10: 0xfff4de }, fur: 0 },
 } satisfies Record<string, Coat>;
 
+/** Where a hand strokes the head, on the body at rest: from … to (#148). */
+const CROWN: Partial<Record<CreatureKind, readonly [THREE.Vector3, THREE.Vector3]>> = {
+  cat: [new THREE.Vector3(0, 1.61, 1.19), new THREE.Vector3(0, 1.65, 0.96)],
+  dog: [new THREE.Vector3(0, 1.62, 1.16), new THREE.Vector3(0, 1.65, 0.92)],
+  fox: [new THREE.Vector3(0, 1.58, 1.16), new THREE.Vector3(0, 1.61, 0.92)],
+  horse: [new THREE.Vector3(0, 1.86, 1.28), new THREE.Vector3(0, 1.7, 1.375)],
+};
+
 /** How they carry their tails against the fox's clips (rad per bone). */
 const CARRY: Partial<Record<CreatureKind, Record<string, number>>> = {
   cat: { tail_1: 0.55, tail_2: 0.4, tail_3: 0.25, tail_4: -0.5 },
@@ -85,7 +93,7 @@ const pets = (x: number, z: number, r: number, run: number, reach: number): Beas
   ...foxes(x, z, r), pet: { tame: true, reach, clip: 'sit' }, onRoads: true, shy: 1.6, wary: 3, watch: 'sit', flight: 7, run: { clip: 'trot', speed: run },
 });
 const horses = (x: number, z: number, r: number): BeastWays => ({
-  home: { x, z, r }, shy: 8, bulk: 1.7, pet: { tame: false, reach: 1.95, clip: 'idle' }, wary: 1.8, watch: 'idle', flight: 34, walk: { clip: 'walk', speed: 1.25 }, run: { clip: 'run', speed: 8.4 },
+  home: { x, z, r }, shy: 8, bulk: 1.7, pet: { tame: false, reach: 1.85, clip: 'idle' }, wary: 1.8, watch: 'idle', flight: 34, walk: { clip: 'walk', speed: 1.25 }, run: { clip: 'run', speed: 8.4 },
   rests: [{ clip: 'graze', for: [8, 22], often: 5 }, { clip: 'idle', for: [4, 10], often: 2 }],
 });
 
@@ -96,8 +104,8 @@ export const GROUPS: Group[] = [
   { name: 'ember-foxes', kind: 'fox', coat: 'red', count: 3, at: { x: 590, z: 262, reach: 150 }, size: 0.36, brain: beasts(foxes(590, 262, 22)) },
   { name: 'spirit-foxes', kind: 'fox', coat: 'spirit', count: 4, at: { x: -776, z: 74, reach: 120 }, size: 0.36, brain: beasts(foxes(-776, 74, 24)) },
   { name: 'arctic-foxes', kind: 'fox', coat: 'arctic', count: 3, at: { x: 732, z: -672, reach: 170 }, size: 0.36, brain: beasts(foxes(732, -672, 26)) },
-  { name: 'village-cats', kind: 'cat', coat: 'tabby', count: 2, at: { x: 662, z: 190, reach: 110 }, size: 0.23, brain: beasts(pets(662, 190, 13, 2.4, 0.74)) },
-  { name: 'village-cat', kind: 'cat', coat: 'smoke', count: 1, at: { x: 688, z: 202, reach: 110 }, size: 0.23, brain: beasts(pets(688, 202, 10, 2.4, 0.74)) },
+  { name: 'village-cats', kind: 'cat', coat: 'tabby', count: 2, at: { x: 662, z: 190, reach: 110 }, size: 0.23, brain: beasts(pets(662, 190, 13, 2.4, 0.64)) },
+  { name: 'village-cat', kind: 'cat', coat: 'smoke', count: 1, at: { x: 688, z: 202, reach: 110 }, size: 0.23, brain: beasts(pets(688, 202, 10, 2.4, 0.64)) },
   { name: 'village-dog', kind: 'dog', coat: 'shiba', count: 1, at: { x: 676, z: 196, reach: 110 }, size: 0.31, brain: beasts(pets(676, 196, 15, 2.9, 0.8)) },
   { name: 'meadow-horses', kind: 'horse', coat: 'bay', count: 4, at: { x: 118, z: 318, reach: 300 }, size: 0.98, brain: beasts(horses(118, 318, 24)) },
   { name: 'pale-horses', kind: 'horse', coat: 'cream', count: 3, at: { x: 96, z: 346, reach: 300 }, size: 0.98, brain: beasts(horses(96, 346, 20)) },
@@ -151,8 +159,13 @@ export class Creatures {
       const on = Math.hypot(group.at.x - hero.x, group.at.z - hero.z) < group.at.reach;
       herd.mesh.visible = on;
       if (!on) continue;
+      // One at a time goes up to whoever waits.
+      let guest = brains.find((b) => b instanceof Beast && b.visiting);
       for (let i = 0; i < brains.length; i++) {
-        brains[i].update(Math.min(dt, 0.1), stir, this.land);
+        const one = brains[i];
+        if (one instanceof Beast) one.held = guest !== undefined && guest !== one;
+        one.update(Math.min(dt, 0.1), stir, this.land);
+        if (!guest && one instanceof Beast && one.visiting) guest = one;
         herd.set(i, brains[i].body, dt);
       }
       herd.near(eye, brains);
@@ -174,6 +187,19 @@ export class Creatures {
       }
     }
     return best;
+  }
+
+  /** The stroke over the head of the one with this brain, in the world. False: it has moved on. */
+  crown(brain: Beast, from: THREE.Vector3, to: THREE.Vector3): boolean {
+    for (const { group, herd, brains } of this.living) {
+      const i = brains.indexOf(brain);
+      const line = CROWN[group.kind];
+      if (i < 0 || !line || !herd.mesh.visible) continue;
+      herd.locate(i, 'head', line[0], from);
+      herd.locate(i, 'head', line[1], to);
+      return brain.settled;
+    }
+    return false;
   }
 
   /** Debug and checks: who is where, doing what. */
