@@ -1,3 +1,4 @@
+import { COURT, courtDistance } from './court';
 import { mark } from './anime/made';
 import { gust } from './anime/gust';
 import { Scars } from './terrain/Scars';
@@ -31,6 +32,7 @@ import { isVillageKind, PREFABS, type VillageKind } from './village/prefabs';
 
 /** Debris for a cut or a dissolving piece, by interior (#21). */
 const VOXEL_DEBRIS = [0xe6d4b4, 0xd5bd98, 0xf3e7cf, 0xb39676];
+const COURT_CHIPS = [0x4a4440, 0x5e5650, 0x38343a, 0x6b5a50];
 const SLICE_DEBRIS: Record<Interior, { colors: number[]; material: 'wood' | 'stone' | 'earth' | 'leaf' }> = {
   wood: { colors: [0xd9b07a, 0xa36c3c, 0x6d5243], material: 'wood' },
   stone: { colors: [PAL.stone, PAL.stoneWarm, PAL.stoneLight], material: 'stone' },
@@ -2052,20 +2054,22 @@ export class Destruction {
 
   private craterDebris(x: number, z: number, radius: number, count = Math.min(70, 18 + radius * 3)): void {
     const gy = this.terrain.heightAt(x, z);
+    // The Hollow Court's floor breaks into its own dark slabs (#152).
+    const slabs = this.healing && courtDistance(x, z) < COURT.floor;
     this.debris.spawn({
       x,
       y: gy + 0.12,
       z,
       count: Math.round(count * this.quality),
-      colors: [PAL.soil, PAL.stone, PAL.stoneWarm, PAL.barkDeep, PAL.moss],
+      colors: slabs ? COURT_CHIPS : [PAL.soil, PAL.stone, PAL.stoneWarm, PAL.barkDeep, PAL.moss],
       speed: 4.4,
       up: 5.6,
       size: 0.2,
       spread: radius * 0.7,
       height: 0.3,
       life: 7.5,
-      splinter: 0.25,
-      material: 'earth',
+      splinter: slabs ? 0 : 0.25,
+      material: slabs ? 'stone' : 'earth',
     });
     // Big craters break the bedrock: chunky ejecta rocks from the rim (#18).
     if (radius > 3.5) {
@@ -2074,7 +2078,7 @@ export class Destruction {
         y: gy + 0.4,
         z,
         count: Math.round(Math.min(36, radius * 2.6) * this.quality),
-        colors: [PAL.stone, PAL.stoneWarm, PAL.cliff, PAL.soil],
+        colors: slabs ? COURT_CHIPS : [PAL.stone, PAL.stoneWarm, PAL.cliff, PAL.soil],
         speed: 3 + radius * 0.45,
         up: 5 + radius * 0.5,
         size: 0.3 + Math.min(0.5, radius * 0.04),
