@@ -360,15 +360,15 @@ const TIDAL: AudioCue[] = [
   // Fourth, Striking Tide.
   { release: mix(STEEL.swing(1.05), TIDE.flow(1.3)), impact: mix(STEEL.cut(), TIDE.splash(0.95)), priority: 2 },
   // Fifth, Blessed Rain: hardly a blow at all.
-  { release: L([s('rain_loop', 0.9, { dur: 1.5, in: 0.3 }), s('swish', 0.35, { rate: 0.9 })]), impact: L([s('drip', 1), s('drip', 0.8, { at: 0.09 }), s('splash', 0.4, { rate: 1.10 })]), priority: 2, tier: 'soft' },
+  { release: L([s('rain_loop', 0.9, { dur: 1.5, in: 0.3 }), s('swish', 0.35, { rate: 0.9 })]), impact: L([s('drip', 1), s('drip', 0.8, { at: 0.09 }), s('splash', 0.7, { rate: 1.10 })]), priority: 2, tier: 'skill' },
   // Sixth, Whirlpool.
   { release: mix(at(0.7, STEEL.heave(0.9)), L([s('water_loop', 1, { rate: 0.75, dur: 1.5, in: 0.25 }), s('bubble', 0.7, { at: 0.2, rate: 0.8 })])), impact: mix(TIDE.close(), TIDE.splash(0.8)), priority: 2 },
   // Seventh, Drop Ripple Thrust: a point, a drop.
-  { release: mix(STEEL.swing(1.35), after(0.05, L([s('drip', 1)]))), impact: mix(STEEL.cut(1.15), L([s('drip', 0.9, { at: 0.04 }), s('splash', 0.5, { rate: 1.06 })])), priority: 2 },
+  { release: mix(STEEL.swing(1.35), after(0.05, L([s('drip', 1)]))), impact: mix(STEEL.cut(1.15), L([s('drip', 0.9, { at: 0.04 }), s('splash', 0.5, { rate: 1.06 })])), priority: 2, tier: 'heavy', impactTier: 'skill' },
   // Eighth, Waterfall Basin: straight down.
   { release: mix(STEEL.heave(0.85), TIDE.flow(0.8)), impact: mix(TIDE.crash(1.1), STEEL.chop(0.9)), priority: 2 },
   // Ninth, Splashing Water Flow: running steps.
-  { release: L([s('splash', 0.5, { rate: 1.10 }), s('splash', 0.45, { rate: 1.19, at: 0.17 }), s('splash', 0.4, { rate: 1.27, at: 0.33 }), s('swish', 0.7, { rate: 1 })]), impact: mix(STEEL.cut(), TIDE.splash(1.1)), priority: 2 },
+  { release: L([s('splash', 0.5, { rate: 1.10 }), s('splash', 0.45, { rate: 1.19, at: 0.17 }), s('splash', 0.4, { rate: 1.27, at: 0.33 }), s('swish', 0.7, { rate: 1 })]), impact: mix(STEEL.cut(), TIDE.splash(1.1)), priority: 2, tier: 'heavy' },
   // Tenth, Constant Flux: the dragon.
   { release: mix(STEEL.heave(0.8), L([s('wave', 1, { rate: 0.9 }), s('splash_big', 0.5, { rate: 0.8, in: 0.3 })])), impact: mix(TIDE.crash(0.85), STEEL.chop(0.8)), tail: TIDE.drain(1.8, 0.85), priority: 3, weight: 'heavy' },
   // Eleventh, Dead Calm: one drop on still water.
@@ -542,12 +542,14 @@ export const CUES: Record<string, AudioCue> = {
   zoltrain: {
     release: mix(...[0, 0.09, 0.17, 0.27, 0.36, 0.44, 0.55].map((t, i) => after(t, L([s('zol', 0.6, { rate: 1.15 + (i % 3) * 0.09, dur: 0.5 })])))),
     impact: L([s('zol_hit', 0.9, { rate: 1.15 })]),
+    tier: 'heavy',
     priority: 4,
   },
   // Shots falling from the sky.
   zolrain: {
     release: mix(GALE.breath(1.2), ...[0.3, 0.47, 0.6, 0.78, 0.92].map((t, i) => after(t, L([s('zol', 0.55, { rate: 1 + (i % 3) * 0.08, dur: 0.6 })])))),
     impact: L([s('zol_hit', 0.9, { rate: 1.08 })]),
+    tier: 'heavy',
     priority: 4,
   },
   step: {
@@ -557,7 +559,7 @@ export const CUES: Record<string, AudioCue> = {
     priority: 2,
     tier: 'soft',
   },
-  ward: { release: mix(LIGHT.bloom(), LIGHT.choir(1.4, 0.2), LIGHT.bells(0.7)), impact: PANE(0.9), priority: 3 },
+  ward: { release: mix(LIGHT.bloom(), LIGHT.choir(1.4, 0.2), LIGHT.bells(0.7)), impact: PANE(0.9), tier: 'heavy', priority: 3 },
   rasengan: {
     charge: HOLD.gale,
     release: mix(GALE.rush(0.95), L([s('wind_loop', 0.7, { rate: 1.8, dur: 0.9, in: 0.05 })])),
@@ -578,9 +580,11 @@ export const CUES: Record<string, AudioCue> = {
     weight: 'heavy',
   },
   beam: {
-    release: mix(LIGHT.choir(1, 0.14, [69, 74, 81]), SOLAR.kindle(1.2), at(0.6, ARCANE.rush(0.9))),
-    impact: mix(L([s('punch', 0.6, { rate: 0.9 })]), at(0.6, SOLAR.kindle(1.4))),
-    priority: 3,
+    // A lance of the sun: struck like Zoltraak, but it burns.
+    release: mix(SOLAR.kindle(1.15), L([s('zol', 0.7, { rate: 0.9 }), s('fire_blast', 0.35, { rate: 1.35, dur: 0.8 })])),
+    impact: mix(L([s('zol_hit', 0.6, { rate: 0.95 })]), SOLAR.kindle(1.3)),
+    priority: 4,
+    tier: 'heavy',
   },
   cannon: {
     charge: HOLD.solar,
@@ -610,7 +614,7 @@ export const CUES: Record<string, AudioCue> = {
     release: mix(STEEL.heave(0.8), SOLAR.kindle(0.85)),
     impact: mix(STONE.burst(0.9), SOLAR.roar(1.1)),
     tail: SOLAR.burn(1.8, 0.6),
-    tier: 'roar',
+    tier: 'heavy',
     priority: 5,
     weight: 'heavy',
   },
@@ -658,7 +662,7 @@ export const CUES: Record<string, AudioCue> = {
   rally: { release: mix(STEEL.draw(0.8), at(0.4, GALE.breath(1.3))), priority: 3, tier: 'soft' },
   hallow: { release: STEEL.heave(0.8), impact: mix(LIGHT.bloom(0.85), STEEL.chop(0.75), LIGHT.choir(2.4, 0.2, [50, 57, 62, 69]), LIGHT.bells(0.7)), priority: 4, weight: 'heavy' },
   verdict: { release: mix(STEEL.draw(0.8), LIGHT.bells(1)), impact: mix(L([s('blast', 0.7, { rate: 0.95 })]), LIGHT.choir(1.5, 0.16, [57, 62, 69]), STONE.fall(0.4)), priority: 5, weight: 'heavy' },
-  rally_light: { release: mix(LIGHT.bloom(), LIGHT.choir(2.2, 0.24, [62, 69, 74, 81]), LIGHT.bells(0.8), L([], [bell(50, 1.4, 0.04)])), priority: 4 },
+  rally_light: { release: mix(LIGHT.bloom(), LIGHT.choir(2.2, 0.24, [62, 69, 74, 81]), LIGHT.bells(0.8), L([], [bell(50, 1.4, 0.04)])), tier: 'heavy', priority: 4 },
   ward_rise: { release: mix(LIGHT.bloom(), LIGHT.choir(1.8, 0.2, [62, 69, 74]), LIGHT.bells(0.9), ARCANE.breath(0.9, 0.24)), priority: 4 },
   ward_hit: { release: PANE(1, 62), priority: 3, tier: 'soft' },
   ward_crack: { release: mix(PANE(0.85, 57), at(0.6, FROST.shatter(1.1)), BLOW.weight(0.9)), priority: 4 },
@@ -666,12 +670,12 @@ export const CUES: Record<string, AudioCue> = {
   tower: { release: CLOTH(0.8, 0.6), priority: 2, tier: 'basic' },
   tower_set: { release: mix(STEEL.plate(0.65), FEET(0.8, 0.5), LIGHT.choir(1.5, 0.16, [57, 62, 69])), priority: 3 },
   tower_block: { release: mix(STEEL.plate(0.75), BLOW.weight(0.7, 1.2), L([s('punch_heavy', 0.6)], [sub(105, 40, 0.3, 0.16)])), priority: 4 },
-  chains: { release: mix(L([s('clang', 0.4, { rate: 0.8 }), s('draw', 0.7, { rate: 0.8, at: 0.08 }), s('hit_plate', 0.5, { rate: 0.9, at: 0.16 })]), LIGHT.choir(1.1, 0.12, [50, 57, 62])), impact: mix(STEEL.plate(0.95), BLOW.flesh(0.9, 0.5)), priority: 3 },
+  chains: { release: mix(L([s('clang', 0.4, { rate: 0.8 }), s('draw', 0.7, { rate: 0.8, at: 0.08 }), s('hit_plate', 0.5, { rate: 0.9, at: 0.16 })]), LIGHT.choir(1.1, 0.12, [50, 57, 62])), impact: mix(STEEL.plate(0.95), BLOW.flesh(0.9, 0.5)), tier: 'heavy', priority: 3 },
   chains_yank: { release: mix(L([s('draw', 1, { rate: 0.7 }), s('hit_plate', 0.7, { rate: 0.7 })]), at(0.7, STEEL.heave())), impact: mix(L([s('punch_heavy', 1, { rate: 0.8 }), s('rock_hit', 0.5)], [sub(90, 35, 0.6, 0.18)])), priority: 4, weight: 'heavy' },
 
   // ---- frost -----------------------------------------------------------------------------
   nova: { release: FROST.creep(0.95), impact: mix(L([s('ice_spike', 1, { rate: 0.85 }), s('ice_spike', 0.7, { rate: 1.05, at: 0.07 })]), at(0.6, FROST.shatter(0.9))), priority: 4, weight: 'heavy' },
-  icicle: { release: mix(at(0.8, STEEL.swing(0.9)), at(0.6, FROST.chill(0.4))), impact: mix(STEEL.cut(1.1), at(0.6, FROST.crack(1.1))), priority: 4 },
+  icicle: { release: mix(at(0.8, STEEL.swing(0.9)), at(0.6, FROST.chill(0.4))), impact: mix(STEEL.cut(1.1), at(0.6, FROST.crack(1.1))), tier: 'heavy', impactTier: 'skill', priority: 4 },
   icicle_grow: { release: L([s('ice_spike', 1, { rate: 0.92 })]), priority: 5 },
   icespears: { release: mix(FROST.creep(1.1), at(0.4, FROST.chill(0.7))), impact: L([s('ice_hit', 1), s('hit_cut', 0.4)]), priority: 4 },
   icespears_form: { release: mix(at(0.8, FROST.crack(1.35)), at(0.7, FROST.chill(0.3))), priority: 2, tier: 'faint' },
@@ -695,7 +699,7 @@ export const CUES: Record<string, AudioCue> = {
     priority: 2,
     tier: 'soft',
   },
-  undertow: { release: mix(at(0.8, STEEL.swing(1.05)), at(0.6, TIDE.flow(1.3))), impact: mix(STEEL.cut(), TIDE.splash(1.05)), priority: 4 },
+  undertow: { release: mix(at(0.8, STEEL.swing(1.05)), at(0.6, TIDE.flow(1.3))), impact: mix(STEEL.cut(), TIDE.splash(1.05)), tier: 'heavy', priority: 4 },
   undertow_stream: { release: mix(TIDE.splash(0.8), TIDE.flow(0.9)), priority: 4 },
   undertow_haul: { release: mix(TIDE.flow(0.75), L([s('bubble', 0.5, { rate: 0.8 })])), priority: 3 },
   riptide: { release: mix(TIDE.flow(0.7), L([s('bubble', 0.5, { rate: 0.7 })])), impact: mix(TIDE.splash(0.8), L([s('soft_heavy', 0.6, { rate: 0.8 })])), priority: 4, weight: 'heavy' },
@@ -738,7 +742,7 @@ export const CUES: Record<string, AudioCue> = {
     release: mix(STORM.charge(1.1, 0.3), L([s('wind_gust', 0.4, { rate: 1.1 }), s('thunder_roll', 0.3, { lp: 400, dur: 1.3, in: 0.4 })])),
     impact: mix(STORM.crack(0.85), after(0.05, L([s('thunder_crack', 0.6, { rate: 1.15 })]))),
     tail: after(0.3, STORM.roll(0.7, 0.9)),
-    tier: 'roar',
+    tier: 'heavy',
     priority: 5,
     weight: 'heavy',
   },
@@ -747,15 +751,16 @@ export const CUES: Record<string, AudioCue> = {
     release: mix(STEEL.swing(1.25), STORM.charge(0.35, 0.2)),
     impact: mix(STEEL.cut(1.1), STORM.crack(1.2)),
     tail: after(0.25, STORM.roll(0.35, 1.1)),
-    tier: 'roar',
+    tier: 'heavy',
     priority: 4,
     weight: 'heavy',
   },
   // #113. Silence: quick cracks, then nothing, then all the thunder there is.
-  silence: { release: mix(CLOTH(1), STORM.charge(0.2, 0.2)), impact: mix(STEEL.cut(1.1), STORM.crack(0.75), after(0.05, L([s('thunder_crack', 0.8, { rate: 0.9 })]))), tail: after(0.3, STORM.roll(0.9, 0.85)), tier: 'roar', priority: 5, weight: 'heavy' },
+  silence: { release: mix(CLOTH(1), STORM.charge(0.2, 0.2)), impact: mix(STEEL.cut(1.1), STORM.crack(0.75), after(0.05, L([s('thunder_crack', 0.8, { rate: 0.9 })]))), tail: after(0.3, STORM.roll(0.9, 0.85)), tier: 'heavy', priority: 5, weight: 'heavy' },
   silence_step: { release: mix(STORM.snap(1.3), at(0.5, GALE.rush(1.6))), priority: 4 },
-  stormpoints: { release: mix(STEEL.swing(1.2), STORM.charge(0.5, 0.2)), impact: STORM.snap(1.5), priority: 3, tier: 'soft' },
-  stormpoints_thrust: { release: mix(STEEL.swing(1.5), at(0.5, STORM.snap(1.5))), priority: 3, tier: 'soft' },
+  // A storm of thrusts: every point goes in with a small thunderclap behind it.
+  stormpoints: { release: mix(STEEL.swing(1.1), STORM.charge(0.5, 0.2)), impact: mix(BLOW.edge(1.05, 0.8), BLOW.weight(0.95, 0.9), L([s('zap', 0.35, { rate: 1.3 }), s('thunder_crack', 0.35, { rate: 1.45, dur: 0.3 })])), priority: 3, tier: 'hit' },
+  stormpoints_thrust: { release: L([s('swish', 0.9, { rate: 1.2 }), s('wind_rush', 0.35, { rate: 1.3 })]), priority: 3, tier: 'basic' },
   chainbolt: { release: mix(STORM.snap(0.95), L([s('thunder_crack', 0.5, { rate: 1.35 })])), impact: mix(STORM.snap(1.05), L([s('thunder_crack', 0.6, { rate: 1.2 })])), tier: 'roar', priority: 4 },
   chainbolt_hop: { release: mix(STORM.snap(1.15), L([s('thunder_crack', 0.4, { rate: 1.5 })])), priority: 3 },
   stormcloud: { release: mix(STORM.roll(0.9, 0.85), at(0.6, GALE.breath(0.8))), priority: 4 },
@@ -779,7 +784,7 @@ export const CUES: Record<string, AudioCue> = {
   galedraw: { release: mix(at(0.7, STEEL.draw(1.2)), GALE.edge(1), after(0.05, GALE.rush(1.1))), impact: mix(STEEL.cut(1.15), at(0.6, GALE.edge(1.2))), priority: 4 },
   swallow: { release: CLOTH(1.2, 0.2), impact: STEEL.cut(1.3), priority: 4 },
   swallow_go: { release: mix(STEEL.swing(1.4), GALE.rush(1.5)), priority: 4 },
-  wake: { release: mix(CLOTH(0.9), STEEL.draw(1.1)), impact: mix(STEEL.cut(1), GALE.rush(1)), priority: 4, weight: 'heavy' },
+  wake: { release: mix(CLOTH(0.9), STEEL.draw(1.1)), impact: mix(STEEL.cut(1), GALE.rush(1)), priority: 4, tier: 'skill', weight: 'heavy' },
   wake_cut: { release: mix(STEEL.swing(1.6), at(0.4, STEEL.cut(1.4))), priority: 3, tier: 'soft' },
   wake_last: { release: mix(STEEL.cut(0.95), at(0.8, GALE.edge(1))), priority: 4 },
   windshear: { release: mix(CLOTH(0.9, 0.25), GALE.edge(0.9)), impact: STEEL.cut(1.15), priority: 4 },

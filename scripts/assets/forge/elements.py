@@ -86,10 +86,12 @@ def zol(i):
     rushing = wide(sweep(t, 6500, 1600, 1.3, .06) * (1 + .5 * np.sin(2 * np.pi * 31 * k)), 13); hit = whole('boom2', .7, rate=1.25)
     x = put((norm(core), .62), (rushing, .75), (snap(hit, 1), .8), (snap(tear(.06, 24), 1), .5), (sub(130, 44, .5), .7), (hp(grains(.7, 160, (4000, 13000), (.4, 3), 1.2), 3500), .22, .03)); return room(balance(x, [-3, 0, -1, -2, -2, -1, -2, -4, -9], 8), .9, .26, 10000)
 def zol_big(i):
-    t = 1.9; n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .02) * np.where(k < .7, 1, np.exp(-(k - .7) * 3.4)); root = [110, 103.8][i]
-    core = tones(t, [(root, 1), (root * 2, .9), (root * 3, .8), (root * 4, .6), (root * 6, .5), (root * 8.02, .35), (root * 12, .25), (root * 16.1, .16), (root * 24, .1)], .007, 6) * e[:, None]; core = np.tanh(core * 2)
-    torrent = wide(bp(rng.standard_normal(n), 900, 12000) * e * (1 + .6 * np.sin(2 * np.pi * 27 * k)), 13); torrent /= np.abs(torrent).max()
-    x = put((norm(core), .7), (torrent, .6), (whole('boom1', 1.6), 1), (snap(tear(.12, 40), 1), .6), (sweep(1.6, 9000, 700, 1.4, .05), .6), (sub(88, 34, 1.5), .9), (hp(grains(1.7, 320, (4000, 13000), (.4, 3), 1), 3500), .2, .05)); return room(balance(x, [0, 2, 0, -2, -2, -1, -2, -4, -9], 8), 1.6, .3, 9000)
+    """The tap's own sound (`zol`), held open: the same chord, the same struck breath, poured for a second and a half."""
+    t = 2.5; n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .012) * np.where(k < 1.05, 1 - .18 * k, .811 * np.exp(-(k - 1.05) * 3.2)); root = [220, 233.1][i]
+    core = tones(t, [(root / 2, .5), (root, 1), (root * 1.5, .7), (root * 2, .8), (root * 3, .5), (root * 4.02, .35), (root * 6, .28), (root * 8.03, .2), (root * 12, .12)], .006) * e[:, None]; core = np.tanh(core * 1.7)
+    pour = wide(bp(rng.standard_normal(n), 1100, 9500) * e * (1 + .5 * np.sin(2 * np.pi * 31 * k)), 13); pour /= np.abs(pour).max()
+    head = zol(i); head = head[:secs(.9)] * np.linspace(1, 0, secs(.9))[:, None] ** .6
+    x = put((head, 1.1), (norm(core), .5), (pour, .42), (whole('boom1', 1.6), .75), (sub(120, 40, 1.4), .7), (hp(grains(2., 340, (4000, 13000), (.4, 3), 1), 3500), .16, .05)); return room(balance(x, [-2, 0, -1, -2, -2, -1, -2, -4, -9], 6), 1.5, .28, 10000)
 def zol_hit(i): x = put((whole(['boom2', 'boom1', 'boom2'][i], .8, rate=[1.1, 1.25, .95][i]), 1), (sweep(.4, 7000, 900, 1.1, .04), .6), (zol(i)[:secs(.35)] * np.linspace(1, 0, secs(.35))[:, None], .4), (grains(.6, 140, (1500, 9000), (1, 5)), .3, .02), (cut(*BODY[i], .3, rate=.8), .7)); return room(balance(x, [-2, 1, 0, -2, -3, -3, -4, -6, -11], 9), .8, .2)
 def purple_draw(_):
     """Everything drawn in: air, light, the pitch of the room itself."""

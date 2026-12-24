@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -12,6 +12,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
 import { holding } from './lib/wield';
+import { SPELLS } from '../src/game/content';
+import type { SpellId } from '../src/game/types';
 
 interface Scene {
   title: string;
@@ -109,7 +111,52 @@ function skills(): Scene[] {
   ];
 }
 
-const all = { hits, world, skills }[reel]?.();
+/** Every other skill, weapon by weapon: [id, metres to the foe, seconds on film, charge, what happens after]. */
+type Art = [id: SpellId, far: number, seconds: number, charge?: number, more?: [number, string][]];
+const ARTS: Record<string, { hand: string; arts: Art[] }> = {
+  greataxe: { hand: 'greataxe', arts: [['sunfall', 8, 3.4], ['sunrend', 4, 3.2], ['cinderquake', 4, 3.6], ['dayarc', 9, 3.4], ['unbowed', 3, 3.2], ['faultline', 8, 3.4], ['noon', 3, 5.4, 0, [[1.8, 'V'], [3.4, 'V']]], ['risingsun', 14, 7.5]] },
+  spear: { hand: 'spear', arts: [['skybolt', 10, 4.4], ['stormpoints', 2.8, 3.6], ['stormlance', 5, 3.2], ['undertow', 8, 3.2], ['icicle', 4, 3.4], ['heron', 7, 3], ['tide6', 3, 2.8], ['tide7', 4, 2.4]] },
+  katana: { hand: 'katana', arts: [['thunderstep', 9, 3], ['skyclap', 9, 4.2], ['silence', 6, 4], ['galedraw', 6, 2.6], ['petal', 4, 2.6], ['reed', 2.6, 3.4], ['winteredge', 4, 3], ['eclipsecut', 5, 2.8]] },
+  water: { hand: 'katana', arts: [['tide1', 3, 2.2], ['tide2', 3, 2.4], ['tide4', 3, 2.2], ['tide5', 3, 2.8], ['tide8', 4, 3], ['tide9', 5, 2.8], ['tide10', 6, 4.4], ['tide11', 3, 3]] },
+  swords: { hand: '', arts: [['shieldrush', 7, 3], ['sunder', 4, 3.2], ['stonebreaker', 2.4, 3], ['verdict', 5, 3.6], ['rally', 3, 3], ['windshear', 7, 2.8], ['swallow', 5, 3], ['wake', 4, 3.4], ['crescendo', 3, 3.4], ['emberbrand', 3, 3], ['hundredfold', 6, 3.8], ['hallow', 3, 3.6]] },
+  spells: { hand: 'staff', arts: [['zoltrain', 11, 3.2], ['zolrain', 11, 4], ['beam', 11, 2.8], ['rasengan', 10, 3.4, 0.8], ['cannon', 14, 5.4, 1], ['updraft', 7, 3.2], ['upheaval', 8, 3.4], ['glacier', 7, 3.2], ['bastion', 5, 2.8], ['stormcloud', 9, 5.4]] },
+  spells2: { hand: 'staff', arts: [['rainfall', 8, 4.4], ['waterprison', 7, 4], ['gravity', 6, 3.4, 0], ['chains', 8, 3.4], ['legion', 7, 3.4], ['ward', 7, 3], ['elsewhere', 8, 2.6], ['lodestone', 7, 3.4], ['recoil', 4, 3]] },
+  ultimates: { hand: '', arts: [['dawnbringer', 16, 7.5, 1], ['cleave', 9, 3.6], ['requiem', 9, 7], ['sanctum', 8, 6]] },
+};
+
+function arts(group: string): Scene[] {
+  const { hand, arts: list } = ARTS[group];
+  return list.map(([id, far, seconds, charge, more]): Scene => {
+    const z = 30 - far;
+    const hands = ['elsewhere', 'lodestone', 'recoil'].includes(id);
+    return {
+      title: SPELLS[id].name,
+      note: hands ? 'Runehands' : (NAMES[hand] ?? ''),
+      at: [0, 30, Math.PI],
+      setup: `__a.training.reset(); ${hands ? arm('runehands') : hand ? arm(hand) : holding(id)}; __a.training.spawn('sentinel', 0, ${z}); __a.training.spawn('sentinel', 1.5, ${z - 0.9})`,
+      // Three of the ultimates only leave by their own key.
+      beats: ['risingsun', 'requiem', 'sanctum'].includes(id) ? [[0.35, `__a.ultimate.set('${id}'); __a.ultimate.fill(); __a.aim.cursor(0, ${z})`], [0.4, '__a.ultimate.cast()']] : [[0.4, `__a.cast('${id}', { target: { x: 0, z: ${z} }${charge !== undefined ? `, charge: ${charge}` : ''} })`], ...(more ?? [])],
+      seconds,
+      cam: far < 6 ? [5, 3, 2.5, 3.5] : [6, 5, 3.4, 6.5],
+    };
+  });
+}
+
+/** Guards, each put up as a Striker's blow comes down. */
+function guards(): Scene[] {
+  const list: [SpellId, string, number][] = [['parry', 'katana', 0.13], ['parry', 'longsword', 0.13], ['parry', 'greataxe', 0.13], ['tower', 'longsword', 0.3], ['oath', 'longsword', 0.3], ['stillwater', 'katana', 0.3], ['rime', 'spear', 0.3], ['mirror', 'staff', 0.3], ['lattice', 'staff', 0.4], ['cloister', 'staff', 0.4], ['veil', 'staff', 0.5]];
+  return list.map(([id, hand, before]): Scene => ({
+    title: SPELLS[id].name,
+    note: `${NAMES[hand]}, against a heavy blow`,
+    at: [0, 30, Math.PI],
+    setup: `__a.training.reset(); ${arm(hand)}; ${hand === 'longsword' ? "__a.builds.armoury('offhand:shield')" : ''}; __a.training.toggle('freezeDummies', false); window.__foe = __a.training.spawn('striker', 0, 27.6)[0]`,
+    beats: [[0, `guard:${before}:__a.cast('${id}', { target: { x: 0, z: 27 } })`]],
+    seconds: 2.2,
+    cam: [4.4, 2, 2.1, 1.8],
+  }));
+}
+
+const all = { hits, world, skills, guards }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -142,16 +189,21 @@ for (const scene of scenes) {
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
   await debug(page, `(async () => { __a.training?.clear?.(); for (const e of __a.hollow.list()) __a.hollow.hit?.(e.id, 99999); __a.teleport(${x}, ${z}); __a.arts.face(${yaw}); ${scene.setup ?? ''}; const y = __a.state().player.pos.y; __a.camera({ x: ${x + cos * side - sin * back}, y: y + ${up}, z: ${z - sin * side - cos * back} }, { x: ${x + sin * look}, y: y + 1.1, z: ${z + cos * look} }); document.querySelector('.sr-cap').innerHTML = ${JSON.stringify(`${scene.title}<small>${scene.note}</small>`)}; })()`);
   // The last scene dies away, the weapon is up, a string of blows is forgotten.
-  await page.waitForTimeout(reel === 'skills' ? 1300 : 750);
+  await page.waitForTimeout(reel === 'hits' || reel === 'world' ? 750 : 1300);
+  // A guard's film starts a second before the blow it answers.
+  if (scene.beats[0][1].startsWith('guard:')) await page.waitForFunction('(() => { const e = __aurelith.verbs.enemy(window.__foe); return !!e && e.windup > 0.8; })()', null, { timeout: 8000, polling: 16 }).catch(() => console.log('  no blow came'));
   const from = (await heard()).at(-1)?.t ?? 0;
   const start = await clock();
   const t0 = await page.evaluate<number>('window.__tap.context.currentTime');
   for (const [t, what] of scene.beats) {
     await page.waitForTimeout(Math.max(0, (start + t - (await clock())) * 1000));
-    if (what === 'V') await page.keyboard.press('KeyV');
+    if (what.startsWith('guard:')) {
+      const [, before, cast] = /^guard:([\d.]+):(.*)$/.exec(what)!;
+      await page.evaluate(`new Promise((done) => { const __a = window.__aurelith; const t = performance.now(); const f = () => { const e = __a.verbs.enemy(window.__foe); if ((e && e.windup > 0 && e.windup <= ${before}) || performance.now() - t > 1500) { ${cast}; done(0); } else requestAnimationFrame(f); }; f(); })`);
+    } else if (what === 'V') await page.keyboard.press('KeyV');
     else if (what.startsWith('down:')) await page.keyboard.down(what.slice(5));
     else if (what.startsWith('up:')) await page.keyboard.up(what.slice(3));
-    else await debug(page, what);
+    else await debug(page, `(() => { ${what}; })()`);
   }
   await page.waitForTimeout(Math.max(0, (start + scene.seconds - (await clock())) * 1000));
   cuts.push([start, await clock()]);

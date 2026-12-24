@@ -6,6 +6,7 @@ import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { Arrows } from './vfx/Arrows';
 import { VfxKit } from './vfx/kit/VfxKit';
+import { RuneCircle } from './vfx/RuneCircle';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
 import { HexLight } from './vfx/HexLight';
@@ -532,6 +533,8 @@ export class SpellVfx {
 
   /** #16: pooled shader primitives behind the signature arts. */
   readonly kit: VfxKit;
+  /** Zoltraak's magic circle, at the staff. */
+  readonly circle: RuneCircle;
   /** #78: lit volumes, ice, water and skill light (drawn by the post stack's MatterPass). */
   readonly matter = new Matter();
   /** #109: the hero's arrows, in the air and where they stand. */
@@ -553,6 +556,7 @@ export class SpellVfx {
     this.root.name = 'SpellVfx';
     scene.add(this.root);
     this.kit = new VfxKit(scene);
+    this.circle = new RuneCircle(scene);
     this.strokeSlash = new StrokeSlash(scene);
     scene.add(this.matter.lights, this.arrows.mesh);
     scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh);
@@ -657,6 +661,7 @@ export class SpellVfx {
     this.updateFlightStreaks(step, elapsed);
     this.updateWard(step, elapsed);
     this.kit.update(step, elapsed);
+    this.circle.update(step, elapsed);
     this.arrows.update(step);
     this.matter.update(step, elapsed, this.eye);
     this.hex.update(step);
@@ -3310,6 +3315,7 @@ export class SpellVfx {
     this.wheel.dispose();
     this.strokeSlash.dispose();
     this.kit.dispose();
+    this.circle.dispose();
 
     for (const r of this.rings) {
       r.active = false;

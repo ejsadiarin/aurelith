@@ -1278,7 +1278,9 @@ export class CombatAbilities extends ElementalCombat {
               : 0.16 + ratio * 0.3;
     // The sun hangs over the raised hands, where it will fly from.
     if (spell === 'dawnbringer') at.set(this.playerPos.x, this.playerPos.y + 2.6 + radius, this.playerPos.z);
-    this.vfx.setChargeOrb(spell, at, radius, ratio);
+    // Zoltraak gathers in its circle, not in an orb.
+    if (spell === 'zoltraak') this.holdCircle(ratio);
+    else this.vfx.setChargeOrb(spell, at, radius, ratio);
 
     let label = 'Rasengan';
     let hint = 'Hold to gather · release to hurl';
@@ -1331,7 +1333,18 @@ export class CombatAbilities extends ElementalCombat {
     this.mage.setCharge(null);
     if (!spell) return;
     this.vfx.setChargeOrb(spell, null, 0, 0);
+    this.vfx.circle.cancel();
     this.ui.setCharge(null);
+  }
+
+  /** Zoltraak's circle, held open where the shot will leave, turned the way it will go. */
+  private holdCircle(ratio: number): void {
+    const aim = this.shotAim(null, _aimAt);
+    const from = this.pathOrigin('zoltraak', ratio, aim, _origin);
+    _circleDir.set(aim.x - from.x, aim.y + 1.05 - from.y, aim.z - from.z);
+    if (_circleDir.lengthSq() < 0.04) _circleDir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
+    _circleDir.normalize();
+    this.vfx.circle.hold(_circleAt.set(from.x, from.y, from.z).addScaledVector(_circleDir, CIRCLE_AHEAD), _circleDir, ratio, CHARGE_THRESHOLD.zoltraak);
   }
 
   protected executeChargedSpell(
@@ -1376,6 +1389,7 @@ export class CombatAbilities extends ElementalCombat {
   /** Pose + gameplay of a paid charged art (#25: `AnimeArts` adds its own). */
   protected fireChargedArt(spell: ChargeSpell, ratio: number, aim: THREE.Vector3 | null): void {
     const path = this.skillShotPath;
+    if (spell === 'zoltraak') this.holdCircle(ratio);
     if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio, path));
     else if (spell === 'rasengan') this.performAbility('rasengan', () => this.fireRasengan(ratio, path));
     else if (spell === 'thunder') this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio, aim));
@@ -1455,7 +1469,10 @@ export class CombatAbilities extends ElementalCombat {
 
     this.spellFlourish(ARCANE, charged ? 1.75 : 1.1);
     this.vfx.streakBurst(from, ARCANE, charged ? 1.5 : 0.8, charged ? 9 : 5);
-    this.vfx.arcaneLaser(this.pathPoints(path, 24), ARCANE, charged ? 0.14 : 0.3, charged);
+    const beam = this.pathPoints(path, 24);
+    this.vfx.arcaneLaser(beam, ARCANE, charged ? 0.14 : 0.3, charged);
+    _circleDir.subVectors(beam[1], beam[0]).normalize();
+    this.vfx.circle.fire(_circleAt.copy(beam[0]).addScaledVector(_circleDir, CIRCLE_AHEAD), _circleDir, charged);
     this.lastZoltraakAt = this.elapsed;
     if (!charged) {
       if (bend !== 0) this.zoltraakSide = -this.zoltraakSide;
@@ -2192,6 +2209,10 @@ export class CombatAbilities extends ElementalCombat {
 
 const _rayFrom = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
+const _circleAt = new THREE.Vector3();
+const _circleDir = new THREE.Vector3();
+/** Metres the circle stands before the staff. */
+const CIRCLE_AHEAD = 0.75;
 const _swingFrom = new THREE.Vector3();
 /** Across the arc of a swing, radians off the way it goes. */
 const SWING_RAYS = [0, -0.45, 0.45];

@@ -719,6 +719,7 @@ export class AnimeArts extends ActionVerbs {
       this.applyHit(enemy, rolled.damage, rolled.crit, s.art, 'cataclysm');
       hits++;
     }
+    if (hits === 0) this.events.emit('land', { source: s.art, point: center.clone() });
     this.world.damageDestruction(center, blast, damage, {
       heavy: true,
       color: DAWN.mid,
