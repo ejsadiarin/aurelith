@@ -12,6 +12,8 @@ import { COURT, courtDistance } from '../../world/court';
 import { PILLARS } from '../../world/anime/sites';
 import { MESA_SITES, SPIRE_SITES } from '../../world/Crags';
 import { fbm2, hash3, noise2, smoothstep } from '../../world/noise';
+import { marginColour } from './margin';
+import { firstAt, type Crown, type TreeKind } from './woods';
 import { LAKE, MERE, pondNorm, VALLEY_LAYOUT, ISLE_POOL } from '../../world/Terrain';
 
 export type Rgb = readonly [number, number, number];
@@ -153,7 +155,6 @@ const OPEN = hex(0x66b0b4);
 const DEEP = hex(0x4a86a0);
 const FOAM = hex(0xf2f8ee);
 const INK = hex(0x46483a);
-const PAPER = hex(0xe9dfc4);
 /** The sun of the map stands north-west. */
 const LIGHT = ((): Rgb => {
   const v = [-0.62, 0.66, -0.44];
@@ -167,6 +168,7 @@ const LIGHT = ((): Rgb => {
  */
 export function* paintGround(f: Fields, data: Uint8ClampedArray, width: number, height: number, x0: number, z0: number, mpp: number): Generator<void, void> {
   const t = [0, 0, 0];
+  const past = [0, 0, 0];
   const soft = Math.max(1.6, mpp);
   for (let py = 0; py < height; py++) {
     const z = z0 + (py + 0.5) * mpp;
@@ -241,10 +243,11 @@ export function* paintGround(f: Fields, data: Uint8ClampedArray, width: number, 
         }
       }
       mix(t, INK, 0.72 * Math.max(0, 1 - Math.abs(d) / soft));
-      // The edge of the known world fades into the paper.
-      const edge = Math.max(Math.abs(x), -z, z) + (noise2(x * 0.011, z * 0.011) - 0.5) * 120;
-      if (edge > EXTENT - 190) mix(t, PAPER, smoothstep(EXTENT - 190, EXTENT - 10, edge));
-      const tone = 0.945 + wash * 0.11 + grain * 0.045;
+      // The edge of the known world gives way to what lies past it, wholly by the rim.
+      const edge = Math.max(Math.abs(x), -z, z) + noise2(x * 0.011, z * 0.011) * 70;
+      const gone = edge > EXTENT - 150 ? smoothstep(EXTENT - 150, EXTENT - 8, edge) : 0;
+      if (gone > 0) mix(t, marginColour(x, z, past) as unknown as Rgb, gone);
+      const tone = 1 + (wash * 0.11 + grain * 0.045 - 0.055) * (1 - gone);
       const q = (py * width + px) * 4;
       data[q] = t[0] * tone;
       data[q + 1] = t[1] * tone;
@@ -256,79 +259,40 @@ export function* paintGround(f: Fields, data: Uint8ClampedArray, width: number, 
   }
 }
 
-/* Trees -------------------------------------------------------------------- */
+/* Flowers ------------------------------------------------------------------ */
 
-type TreeKind = 'leaf' | 'pine' | 'blossom' | 'autumn' | 'bamboo' | 'bloom' | 'palm';
-
-/** How thickly each land is wooded (share of the cells), and with what. */
-const WOODS: ReadonlyArray<readonly [LandId, number, TreeKind]> = [
-  ['whisper', 0.9, 'leaf'],
-  ['ember', 0.3, 'autumn'],
-  ['glasswater', 0.24, 'leaf'],
-  ['springs', 0.66, 'bamboo'],
-  ['flowers', 0.55, 'bloom'],
-  ['steppe', 0.11, 'pine'],
-  ['peaks', 0.24, 'pine'],
-  ['halo', 0.17, 'blossom'],
-];
 const CELL = 25;
+const FLOWERS = landBox('flowers');
 
-const BOXES = WOODS.map(([id]) => landBox(id));
-
-/** Distance squared to the nearest road, coarse: trees stand back from them. */
-const ROAD_CELLS = ((): Set<number> => {
-  const out = new Set<number>();
-  for (const road of ROADS) for (const [x, z] of road.points) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) out.add((Math.floor(x / 14) + dx) * 4096 + Math.floor(z / 14) + dz);
-  return out;
-})();
-
-/** What grows in a cell of the tree grid, if anything. */
-export function treeAt(f: Fields, i: number, j: number, offset = 0): { x: number; z: number; kind: TreeKind; size: number; shade: number } | null {
+/** The flower hills carry drifts of bloom, a cell of the grid at a time. */
+function bloomAt(f: Fields, i: number, j: number, offset: number): { x: number; z: number; size: number; shade: number } | null {
   const x = (i + offset + 0.18 + 0.64 * hash3(i, j, 1, 37)) * CELL;
   const z = (j + offset + 0.18 + 0.64 * hash3(i, j, 2, 37)) * CELL;
-  if (Math.max(Math.abs(x), Math.abs(z)) > EXTENT - 120) return null;
-  const d = coastAt(f, x, z);
-  const pick = hash3(i, j, offset ? 8 : 3, 37);
-  let kind: TreeKind | null = null;
-  if (z > 300 && d < SAND * 1.3) {
-    if (d < 20 || pick > 0.09) return null;
-    kind = 'palm';
-  } else {
-    if (d < 20) return null;
-    // Groves and clearings.
-    const grove = smoothstep(0.36, 0.64, fbm2(x * 0.008 + 17, z * 0.008 - 5, 3));
-    let density = 0.05 * grove;
-    let found: TreeKind = 'leaf';
-    let near = 1.05;
-    for (let k = 0; k < WOODS.length; k++) {
-      const [id, share, what] = WOODS[k];
-      const box = BOXES[k];
-      if (x < box[0] || x > box[1] || z < box[2] || z > box[3]) continue;
-      const q = landDistance(id, x, z);
-      if (q >= near) continue;
-      near = q;
-      found = what;
-      density = share * (id === 'whisper' || id === 'springs' ? 0.45 + 0.55 * grove : grove) * (1 - smoothstep(0.85, 1.05, q) * 0.7);
-    }
-    if (pick > density) return null;
-    kind = found;
-  }
-  if (heightAt(f, x, z) > 100 || rimAt(x, z) > 0.34) return null;
-  if (courtDistance(x, z) < COURT.floor + 52) return null;
-  if (ROAD_CELLS.has(Math.floor(x / 14) * 4096 + Math.floor(z / 14))) return null;
-  for (const lake of [LAKE, MERE, ISLE_POOL]) if (Math.abs(x - lake.x) < lake.radius * 2 && pondNorm(x, z, lake) < 1.12) return null;
-  return { x, z, kind, size: 7.5 + 4.5 * hash3(i, j, 4, 37), shade: hash3(i, j, 5, 37) };
+  if (x < FLOWERS[0] || x > FLOWERS[1] || z < FLOWERS[2] || z > FLOWERS[3]) return null;
+  const q = landDistance('flowers', x, z);
+  const grove = smoothstep(0.36, 0.64, fbm2(x * 0.008 + 17, z * 0.008 - 5, 3));
+  if (q >= 1.05 || hash3(i, j, offset ? 8 : 3, 37) > 0.55 * grove || coastAt(f, x, z) < 20) return null;
+  return { x, z, size: 7.5 + 4.5 * hash3(i, j, 4, 37), shade: hash3(i, j, 5, 37) };
 }
 
-const CROWN: Readonly<Record<TreeKind, readonly [string, string, string]>> = {
+/** Crowns thinned for the whole chart, near in and nearest (`woods.ts`). */
+export type Woods = readonly [readonly Crown[], readonly Crown[], readonly Crown[]];
+
+const CROWN: Readonly<Record<TreeKind | 'bloom', readonly [string, string, string]>> = {
   // body, second body, light
   leaf: ['#4f8660', '#5d9568', '#94c088'],
+  deep: ['#3f7558', '#4a8260', '#7fb07e'],
+  blossom: ['#d997a3', '#e3a9b4', '#f9dce0'],
+  autumn: ['#c9832f', '#d79a3c', '#f4cc7a'],
+  maple: ['#b8583c', '#c56a42', '#eb9c6c'],
+  gold: ['#c99a34', '#d8ad45', '#f4d98c'],
   pine: ['#47705f', '#557d68', '#8fb29a'],
-  blossom: ['#d997a3', '#86ad62', '#f6cdd2'],
-  autumn: ['#c4763f', '#d09338', '#f0c274'],
-  bamboo: ['#6f9f57', '#82ad5e', '#bcd689'],
-  bloom: ['#c9849f', '#d8a0b0', '#f4d5d8'],
+  snowpine: ['#5f8490', '#6d919b', '#f2f7f4'],
+  mystic: ['#2f675f', '#3a756b', '#74b39c'],
+  glow: ['#4a9ea3', '#57aeb0', '#cdf6e6'],
   palm: ['#5e9460', '#6fa268', '#a9ca86'],
+  elder: ['#c8912f', '#d6a23c', '#ffe6a0'],
+  bloom: ['#c9849f', '#d8a0b0', '#f4d5d8'],
 };
 
 /** Mountains are drawn as peaks on this grid (m). */
@@ -453,7 +417,7 @@ const ROCKS = [
 ].sort((a, b) => a.z - b.z);
 
 /** Stamp the mountains, trees and rocks that touch the piece (same frame as `paintGround`). */
-export function* paintStamps(f: Fields, ctx: CanvasRenderingContext2D, width: number, height: number, x0: number, z0: number, mpp: number): Generator<void, void> {
+export function* paintStamps(f: Fields, woods: Woods, ctx: CanvasRenderingContext2D, width: number, height: number, x0: number, z0: number, mpp: number): Generator<void, void> {
   const x1 = x0 + width * mpp;
   const z1 = z0 + height * mpp;
   let done = 0;
@@ -467,7 +431,7 @@ export function* paintStamps(f: Fields, ctx: CanvasRenderingContext2D, width: nu
       yield;
     }
   }
-  // Near in the trees are drawn nearer their true size, and more of them.
+  // Near in the flowers are drawn smaller, and more of them.
   const fine = mpp < 0.9;
   const shrink = fine ? 0.66 : 1;
   const reach = 18;
@@ -475,11 +439,20 @@ export function* paintStamps(f: Fields, ctx: CanvasRenderingContext2D, width: nu
     for (let pass = 0; pass < (fine ? 2 : 1); pass++) {
       for (let i = Math.floor((x0 - reach) / CELL) - 1; i <= Math.floor((x1 + reach) / CELL); i++) {
         if (++done % 40 === 0) yield;
-        const tree = treeAt(f, i, j, pass * 0.5);
-        if (!tree) continue;
-        drawTree(ctx, (tree.x - x0) / mpp, (tree.z - z0) / mpp, (tree.size * 0.95 * shrink) / mpp, tree.kind, tree.shade);
+        const bloom = bloomAt(f, i, j, pass * 0.5);
+        if (bloom) drawTree(ctx, (bloom.x - x0) / mpp, (bloom.z - z0) / mpp, (bloom.size * 0.95 * shrink) / mpp, 'bloom', bloom.shade);
       }
     }
+  }
+  // The trees, each where one stands; thinned less the nearer the look.
+  const crowns = woods[mpp > 1.2 ? 0 : mpp > 0.6 ? 1 : 2];
+  for (let k = firstAt(crowns, z0 - reach); k < crowns.length && crowns[k].z <= z1 + reach; k++) {
+    const tree = crowns[k];
+    if (tree.x < x0 - reach || tree.x > x1 + reach) continue;
+    // Under the drawn mountains nothing more is shown.
+    if (rimAt(tree.x, tree.z) > 0.45 || Math.max(Math.abs(tree.x), Math.abs(tree.z)) > EXTENT - 130) continue;
+    drawTree(ctx, (tree.x - x0) / mpp, (tree.z - z0) / mpp, tree.r / mpp, tree.kind, tree.shade);
+    if (++done % 40 === 0) yield;
   }
   for (const rock of ROCKS) {
     if (rock.x + rock.r * 2 < x0 || rock.x - rock.r * 2 > x1 || rock.z + rock.r < z0 || rock.z - rock.h - rock.r > z1) continue;
@@ -488,7 +461,7 @@ export function* paintStamps(f: Fields, ctx: CanvasRenderingContext2D, width: nu
   }
 }
 
-function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, kind: TreeKind, shade: number): void {
+function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, kind: TreeKind | 'bloom', shade: number): void {
   const [first, second, light] = CROWN[kind];
   const body = shade < 0.5 ? first : second;
   const blob = (cx: number, cy: number, radius: number, fill: string): void => {
@@ -504,7 +477,7 @@ function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   ctx.fill();
   ctx.strokeStyle = 'rgba(38, 48, 36, 0.55)';
   ctx.lineWidth = Math.max(0.55, r * 0.11);
-  if (kind === 'pine') {
+  if (kind === 'pine' || kind === 'snowpine') {
     ctx.fillStyle = body;
     ctx.beginPath();
     ctx.moveTo(x, y - r * 1.35);
@@ -522,7 +495,7 @@ function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
     ctx.fill();
     return;
   }
-  if (kind === 'bamboo' || kind === 'palm') {
+  if (kind === 'palm') {
     ctx.strokeStyle = body;
     ctx.lineWidth = Math.max(0.8, r * 0.2);
     ctx.beginPath();
@@ -549,4 +522,6 @@ function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   ctx.fillStyle = body;
   ctx.fill();
   blob(x - r * 0.22, y - r * 0.42, r * 0.34, light);
+  // The great tree is broad enough to show its clumps.
+  if (kind === 'elder') for (const [dx, dy, s] of [[0.38, -0.12, 0.24], [-0.5, 0.16, 0.2], [0.05, 0.22, 0.18]] as const) blob(x + dx * r, y + dy * r, s * r, light);
 }

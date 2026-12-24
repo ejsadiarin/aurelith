@@ -30,6 +30,7 @@ interface MapState {
   player: { x: number; z: number };
   boxes: Box[];
   chosen: string | null;
+  trees: number;
 }
 
 const SHOTS = process.env.MAP_SHOTS !== '0';
@@ -70,6 +71,13 @@ async function main(): Promise<void> {
     await page.mouse.down();
     await page.mouse.move(box.x + 700 + dx, box.y + 400 + dy, { steps: 6 });
     await page.mouse.up();
+  };
+
+  /** Real touch points through the protocol: down, each step of the way, up. */
+  const touch = await page.context().newCDPSession(page);
+  type Finger = { x: number; y: number; id: number };
+  const fingers = async (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Finger[]): Promise<void> => {
+    await touch.send('Input.dispatchTouchEvent', { type, touchPoints });
   };
 
   try {
@@ -169,6 +177,44 @@ async function main(): Promise<void> {
     await page.click('[data-map="out"]');
     await settle();
     check(stepped.scale > home.scale && Math.abs((await map()).scale - home.scale) < 0.01, 'the + and − buttons zoom');
+    // Pinch: two fingers zoom about the point between them, one goes on to pan.
+    await debug(page, '__a.map.look(0, 0, 0.8)');
+    await settle();
+    const before = await map();
+    const mid = { x: box.x + 420, y: box.y + 280 };
+    const under = (s: MapState): { x: number; z: number } => ({ x: s.centre.x + (mid.x - box.x - s.size.w / 2) / s.scale, z: s.centre.z + (mid.y - box.y - s.size.h / 2) / s.scale });
+    const pair = (spread: number): Finger[] => [{ x: mid.x - spread, y: mid.y, id: 1 }, { x: mid.x + spread, y: mid.y, id: 2 }];
+    await fingers('touchStart', [pair(60)[0]]);
+    await fingers('touchStart', pair(60));
+    for (let spread = 70; spread <= 150; spread += 10) await fingers('touchMove', pair(spread));
+    await settle();
+    const pinched = await map();
+    const drift = Math.hypot(under(pinched).x - under(before).x, under(pinched).z - under(before).z) * pinched.scale;
+    check(Math.abs(pinched.scale / before.scale - 2.5) < 0.1 && drift < 6, `a pinch zooms about the point between the fingers (×${(pinched.scale / before.scale).toFixed(2)}, ${drift.toFixed(1)} px adrift)`);
+    // `touchEnd` with one finger listed lifts that one only.
+    const [left, right] = pair(150);
+    await fingers('touchEnd', [right]);
+    for (let k = 1; k <= 6; k++) await fingers('touchMove', [{ ...left, x: left.x - k * 25 }]);
+    await fingers('touchEnd', []);
+    await settle();
+    const slid = await map();
+    check(slid.centre.x > pinched.centre.x + 40 && Math.abs(slid.scale - pinched.scale) < 0.001 && slid.chosen === pinched.chosen, `one finger lifted, the other pans on and picks nothing (${(slid.centre.x - pinched.centre.x).toFixed(0)} m, ×${(slid.scale / pinched.scale).toFixed(3)})`);
+    await fingers('touchStart', [pair(150)[0]]);
+    await fingers('touchStart', pair(150));
+    for (let spread = 140; spread >= 60; spread -= 10) await fingers('touchMove', pair(spread));
+    await fingers('touchEnd', []);
+    await settle();
+    check((await map()).scale < slid.scale * 0.5 && (await page.evaluate(() => window.visualViewport?.scale)) === 1, 'fingers drawn together zoom out, and the page itself does not');
+    // A trackpad's pinch is a ctrl+wheel in small steps.
+    const still0 = (await map()).scale;
+    await page.mouse.move(mid.x, mid.y);
+    await page.keyboard.down('Control');
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -8);
+    await page.keyboard.up('Control');
+    await settle();
+    const tracked = (await map()).scale / still0;
+    check(tracked > 1.4 && tracked < 1.9, `a trackpad pinch zooms (×${tracked.toFixed(2)})`);
+    check((await map()).trees > 1000, `the chart draws the world's own trees (${(await map()).trees})`);
     await debug(page, '__a.map.look(300, -200, 0.9)');
     await settle();
     const court = (await map()).boxes.find((b) => b.id === 'court');
@@ -180,6 +226,12 @@ async function main(): Promise<void> {
     for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 600);
     await settle();
     await shot('map-1440-world');
+    // A very wide screen: the margin is painted to the frame.
+    await page.setViewportSize({ width: 2560, height: 1080 });
+    await settle(1200);
+    await shot('map-2560-world');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await settle(800);
     const overlap = (await map()).boxes.some((a, i, all) => all.some((b, j) => i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
     check(!overlap, 'no mark or name covers another');
     await page.click('.wm-close');
@@ -206,7 +258,8 @@ async function main(): Promise<void> {
     check(/1 of 3/.test(header) && /Kindled/.test(shrine), 'a kindled stone shows as kindled');
     await shot('map-1440-shrines');
     await page.keyboard.press('Escape');
-    await settle();
+    await settle(900);
+    if (SHOTS) await page.screenshot({ clip: { x: 1240, y: 0, width: 200, height: 190 } }).then((png) => sharp(png).webp({ quality: 90 }).toFile(`${OUT}/minimap-1440.webp`));
 
     // A smaller screen.
     await page.setViewportSize({ width: 1280, height: 720 });

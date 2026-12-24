@@ -3,6 +3,8 @@ import { DYES } from '../game/attire';
 import { STRINGS } from './strings';
 import { hasPicture, iconFor, paintIcon, pictured } from './icons';
 import { WorldMap } from './map/WorldMap';
+import { MapPainting } from './map/Painting';
+import type { WorldTree } from './map/woods';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
@@ -157,7 +159,8 @@ export class UI {
   private pilgrim: Pilgrim | null = null;
   private minimap: Minimap | null = null;
   /** #137: the world map, and where the hero stood at the last minimap update. */
-  readonly worldMap = new WorldMap({ opened: () => this.callbacks.onPanelOpened('map'), closed: () => this.callbacks.onPanelClosed() });
+  private readonly mapPainting = new MapPainting();
+  readonly worldMap = new WorldMap(this.mapPainting, { opened: () => this.callbacks.onPanelOpened('map'), closed: () => this.callbacks.onPanelClosed() });
   private readonly mapSnapshot = { x: 0, z: 0, facing: 0, lit: { verdant: false, tide: false, sun: false } as Record<ShrineId, boolean> };
   private openPanelName: PanelName | null = null;
   private selectedSkill: SkillId | null = null;
@@ -740,14 +743,18 @@ export class UI {
   }
 
   attachMinimap(locations: MapLocations): void {
-    this.minimap = new Minimap(this.minimapCanvas, locations);
+    this.minimap = new Minimap(this.minimapCanvas, locations, this.mapPainting);
+    this.mapPainting.warm();
     this.registerOverlay({ isOpen: () => this.worldMap.isOpen, close: () => this.worldMap.close() });
     byId('btn-map').addEventListener('click', (event) => {
       (event.currentTarget as HTMLElement).blur();
       this.callbacks.onMapRequest();
     });
-    // The map is painted once the world has settled, in idle moments.
-    window.setTimeout(() => this.worldMap.prepare(), 6000);
+  }
+
+  /** #137: the world's trees are known: the maps can be painted. */
+  setMapTrees(trees: readonly WorldTree[]): void {
+    this.mapPainting.setTrees(trees);
   }
 
   /** #137: open the world map over a paused game, or close it. */

@@ -1,6 +1,7 @@
 /** #137: the world map's names never cover each other, and its places lie where the world stands them. */
 import { describe, expect, it } from 'vitest';
 import { layout, overlaps, type Box, type Wanted } from '../src/ui/map/layout';
+import { firstAt, thin, type WorldTree } from '../src/ui/map/woods';
 import { AREAS, PLACES } from '../src/ui/map/places';
 import { WORLD_HALF } from '../src/world/atlas';
 import { COURT } from '../src/world/court';
@@ -36,5 +37,27 @@ describe('world map', () => {
       if (area.id === 'sea' || area.id === 'halo-fields' || area.id === 'sundered-spires') continue;
       expect(regionAt(area.x, area.z).id, area.id).toBe(area.id);
     }
+  });
+});
+
+describe('world map trees', () => {
+  const tree = (x: number, z: number, look = 'green'): WorldTree => ({ x, z, look, scale: 1 });
+
+  it('draws one real tree a patch, coloured by the look it wears', () => {
+    const wood = [tree(1, 1, 'maple'), tree(3, 2, 'maple'), tree(5, 5, 'maple'), tree(101, 41, 'pine-snow')];
+    const crowns = thin(wood, 20);
+    expect(crowns).toHaveLength(2);
+    for (const crown of crowns) expect(wood.some((t) => t.x === crown.x && t.z === crown.z)).toBe(true);
+    expect(crowns.map((c) => c.kind)).toEqual(['maple', 'snowpine']);
+    expect(thin(wood, 20, 2)).toHaveLength(1);
+  });
+
+  it('keeps the great tree, and lists crowns north first', () => {
+    const crowns = thin([tree(0, 80), tree(0, -80), tree(40, 0, 'elder')], 30, 2);
+    expect(crowns.map((c) => c.kind)).toEqual(['elder']);
+    const many = thin([tree(0, 80), tree(0, -80), tree(40, 0)], 30);
+    expect(many.map((c) => c.z)).toEqual([-80, 0, 80]);
+    expect(firstAt(many, -10)).toBe(1);
+    expect(firstAt(many, 200)).toBe(3);
   });
 });

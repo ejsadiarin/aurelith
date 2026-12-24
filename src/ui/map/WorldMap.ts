@@ -1,16 +1,18 @@
 /**
  * The world map (#137): opened from the minimap or its key, over a paused game.
- * The painted ground is made once in idle slices and kept; near in, finer
- * squares of it are painted as they come into view. Drag to pan, wheel or the
- * buttons to zoom, click a place for its line. No travel.
+ * The painted ground is made once in idle slices and kept (`Painting.ts`); near
+ * in, finer squares of it are painted as they come into view. Drag to pan,
+ * wheel, pinch or the buttons to zoom, click a place for its line. No travel.
  */
 import './worldMap.css';
 import type { ShrineId } from '../../game/types';
 import { regionAt } from '../../world/regions';
 import { STRINGS } from '../strings';
-import { drawCartouche, drawCompass, drawGroundLines, drawMark, drawName, drawScale, MARK, setNameStyle, shapes, type NameStyle, type Shapes } from './draw';
+import { drawCartouche, drawCompass, drawGroundLines, drawMark, drawName, drawScale, MARK, setNameStyle, type NameStyle } from './draw';
 import { layout, type Box, type Wanted } from './layout';
-import { EXTENT, makeFields, paintGround, paintStamps, sampleWorld, type Fields } from './paint';
+import { drawMarginArt, MARGIN_X, MARGIN_Z } from './margin';
+import { EXTENT } from './paint';
+import { BASE_PPM, LEVELS, type MapPainting } from './Painting';
 import { AREAS, PLACES, type AreaName, type Place } from './places';
 
 export interface MapSnapshot {
@@ -25,44 +27,12 @@ export interface MapHooks {
   closed(): void;
 }
 
-/** The whole painting, pixels a side. */
-const BASE = 1536;
-const BASE_PPM = BASE / (EXTENT * 2);
-/** Finer squares near in: screen pixels a metre of each level. */
-const LEVELS = [1.25, 2.5, 5] as const;
-const TILE = 256;
-const TILES_KEPT = 56;
 const MOST = 3.5;
 /** What the first view takes in, metres along the shorter side. */
 const FIRST_VIEW = 820;
 const PAPER = '#e9dfc4';
 
-interface Job {
-  key: string;
-  steps: Generator<void, void>;
-  done(): void;
-}
-
-const canvasOf = (w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] => {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  return [canvas, canvas.getContext('2d')!];
-};
-
 export class WorldMap {
-  private readonly fields: Fields = makeFields();
-  private readonly base: HTMLCanvasElement;
-  private readonly baseCtx: CanvasRenderingContext2D;
-  private readonly jobs: Job[] = [];
-  private readonly tiles = new Map<string, HTMLCanvasElement>();
-  private running = false;
-  private started = false;
-  private ready = false;
-  /** The longest the painter has held the thread at once (ms). */
-  private longestSlice = 0;
-  private painting = 0;
-
   private root: HTMLElement | null = null;
   private canvas!: HTMLCanvasElement;
   private ctx!: CanvasRenderingContext2D;
@@ -70,7 +40,6 @@ export class WorldMap {
   private card!: HTMLElement;
   private where!: HTMLElement;
   private keyChip!: HTMLElement;
-  private vectors: Shapes | null = null;
   private visible = false;
   private queued = 0;
   private width = 1;
@@ -87,8 +56,14 @@ export class WorldMap {
   private openedAt = 0;
   private openMs = 0;
 
-  constructor(private readonly hooks: MapHooks) {
-    [this.base, this.baseCtx] = canvasOf(BASE, BASE);
+  /** Fingers (or the mouse) held on the chart, at their last place. */
+  private readonly held = new Map<number, { x: number; y: number }>();
+
+  constructor(
+    private readonly painting: MapPainting,
+    private readonly hooks: MapHooks,
+  ) {
+    painting.onPaint = () => this.requestDraw();
   }
 
   get isOpen(): boolean {
@@ -100,69 +75,6 @@ export class WorldMap {
     if (this.root) this.keyChip.textContent = label;
   }
 
-  /* Painting --------------------------------------------------------------- */
-
-  /** Start the painting, in idle time; safe to call again. */
-  prepare(): void {
-    if (this.started) return;
-    this.started = true;
-    this.enqueue({ key: 'fields', steps: sampleWorld(this.fields), done: () => undefined });
-    this.enqueue({ key: 'base', steps: this.paintBase(), done: () => (this.ready = true) });
-  }
-
-  private *paintBase(): Generator<void, void> {
-    const strip = 96;
-    const mpp = (EXTENT * 2) / BASE;
-    const image = this.baseCtx.createImageData(BASE, strip);
-    for (let top = 0; top < BASE; top += strip) {
-      const rows = Math.min(strip, BASE - top);
-      yield* paintGround(this.fields, image.data, BASE, rows, -EXTENT, -EXTENT + top * mpp, mpp);
-      this.baseCtx.putImageData(image, 0, top, 0, 0, BASE, rows);
-      this.requestDraw();
-      yield;
-    }
-    yield* paintStamps(this.fields, this.baseCtx, BASE, BASE, -EXTENT, -EXTENT, mpp);
-  }
-
-  private *paintTile(canvas: HTMLCanvasElement, x0: number, z0: number, mpp: number): Generator<void, void> {
-    const ctx = canvas.getContext('2d')!;
-    const image = ctx.createImageData(TILE, TILE);
-    yield* paintGround(this.fields, image.data, TILE, TILE, x0, z0, mpp);
-    ctx.putImageData(image, 0, 0);
-    yield;
-    yield* paintStamps(this.fields, ctx, TILE, TILE, x0, z0, mpp);
-  }
-
-  private enqueue(job: Job): void {
-    this.jobs.push(job);
-    this.run();
-  }
-
-  private run(): void {
-    if (this.running || this.jobs.length === 0) return;
-    this.running = true;
-    const slice = (deadline?: IdleDeadline): void => {
-      this.running = false;
-      const start = performance.now();
-      // Open and waiting, it may take more of the frame: the world stands still behind it.
-      const budget = this.visible ? 9 : Math.max(1.5, Math.min(4, deadline?.timeRemaining() ?? 4));
-      while (this.jobs.length > 0 && performance.now() - start < budget) {
-        const job = this.jobs[0];
-        if (job.steps.next().done) {
-          this.jobs.shift();
-          job.done();
-          this.requestDraw();
-        }
-      }
-      const took = performance.now() - start;
-      this.painting += took;
-      this.longestSlice = Math.max(this.longestSlice, took);
-      this.run();
-    };
-    if (this.visible || typeof requestIdleCallback !== 'function') window.setTimeout(slice, this.visible ? 4 : 30);
-    else requestIdleCallback(slice, { timeout: 300 });
-  }
-
   /* Opening ----------------------------------------------------------------- */
 
   open(snapshot: MapSnapshot): void {
@@ -172,7 +84,8 @@ export class WorldMap {
     this.snapshot = { ...snapshot, lit: { ...snapshot.lit } };
     this.visible = true;
     this.chosen = null;
-    this.prepare();
+    this.painting.urgent = true;
+    this.painting.prepare();
     this.root!.classList.add('is-visible');
     document.body.classList.add('map-open');
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -185,7 +98,6 @@ export class WorldMap {
     this.describe();
     this.draw();
     this.openMs = performance.now() - this.openedAt;
-    this.run();
     this.hooks.opened();
   }
 
@@ -194,12 +106,10 @@ export class WorldMap {
     this.visible = false;
     this.root!.classList.remove('is-visible');
     document.body.classList.remove('map-open');
+    this.held.clear();
+    this.painting.urgent = false;
     // Squares not yet painted are not wanted any more.
-    for (let i = this.jobs.length - 1; i >= 0; i--) {
-      if (!this.jobs[i].key.startsWith('tile:')) continue;
-      this.tiles.delete(this.jobs[i].key);
-      this.jobs.splice(i, 1);
-    }
+    this.painting.drop();
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.hooks.closed();
   }
@@ -238,7 +148,6 @@ export class WorldMap {
     this.card = root.querySelector('.wm-card')!;
     this.where = root.querySelector('.wm-where')!;
     this.keyChip = root.querySelector('.wm-key')!;
-    this.vectors = shapes();
     this.bind(root);
   }
 
@@ -254,37 +163,50 @@ export class WorldMap {
       });
     }
     const canvas = this.canvas;
-    let drag: { id: number; x: number; y: number; moved: number } | null = null;
+    const held = this.held;
+    /** How far the hand has travelled; a press that stays put is a click. */
+    let moved = 0;
     canvas.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: 0 };
+      if (event.button !== 0 || held.size >= 2) return;
+      // A second finger makes it a pinch, never a click.
+      moved = held.size === 0 ? 0 : Infinity;
+      held.set(event.pointerId, { x: event.clientX, y: event.clientY });
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener('pointermove', (event) => {
-      if (!drag || drag.id !== event.pointerId) {
+      const finger = held.get(event.pointerId);
+      if (!finger) {
         canvas.classList.toggle('on-place', this.hit(event.offsetX, event.offsetY) !== null);
         return;
       }
-      const dx = event.clientX - drag.x;
-      const dy = event.clientY - drag.y;
-      drag.moved += Math.abs(dx) + Math.abs(dy);
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-      if (drag.moved < 5) return;
-      canvas.classList.add('is-dragging');
-      this.cx -= dx / this.scale;
-      this.cz -= dy / this.scale;
-      this.clampCentre();
-      this.requestDraw();
+      const dx = event.clientX - finger.x;
+      const dy = event.clientY - finger.y;
+      if (held.size === 2) {
+        let other = finger;
+        for (const f of held.values()) if (f !== finger) other = f;
+        // The ground between the fingers stays between them.
+        const before = Math.hypot(finger.x - other.x, finger.y - other.y);
+        const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
+        const box = canvas.getBoundingClientRect();
+        this.pan(dx / 2, dy / 2);
+        if (before > 8 && after > 8) this.zoom(after / before, (event.clientX + other.x) / 2 - box.left, (event.clientY + other.y) / 2 - box.top);
+      } else {
+        moved += Math.abs(dx) + Math.abs(dy);
+        if (moved >= 5) {
+          canvas.classList.add('is-dragging');
+          this.pan(dx, dy);
+        }
+      }
+      finger.x = event.clientX;
+      finger.y = event.clientY;
     });
     const release = (event: PointerEvent): void => {
-      if (!drag || drag.id !== event.pointerId) return;
-      if (drag.moved < 5 && event.type === 'pointerup') {
+      if (!held.delete(event.pointerId) || held.size > 0) return;
+      if (moved < 5 && event.type === 'pointerup') {
         this.chosen = this.hit(event.offsetX, event.offsetY);
         this.showCard();
         this.requestDraw();
       }
-      drag = null;
       canvas.classList.remove('is-dragging');
     };
     canvas.addEventListener('pointerup', release);
@@ -296,7 +218,9 @@ export class WorldMap {
         event.preventDefault();
         const box = canvas.getBoundingClientRect();
         const delta = event.deltaY * (event.deltaMode === 1 ? 33 : 1);
-        this.zoom(Math.exp(-delta * 0.0018), event.clientX - box.left, event.clientY - box.top);
+        // A trackpad's pinch arrives as ctrl+wheel in small steps; a real wheel with Ctrl held is capped.
+        const factor = event.ctrlKey ? Math.exp(-Math.max(-40, Math.min(40, delta)) * 0.01) : Math.exp(-delta * 0.0018);
+        this.zoom(factor, event.clientX - box.left, event.clientY - box.top);
       },
       { passive: false },
     );
@@ -331,6 +255,14 @@ export class WorldMap {
     };
     this.cx = limit(this.cx, this.width);
     this.cz = limit(this.cz, this.height);
+  }
+
+  /** Move the chart by screen pixels. */
+  private pan(dx: number, dy: number): void {
+    this.cx -= dx / this.scale;
+    this.cz -= dy / this.scale;
+    this.clampCentre();
+    this.requestDraw();
   }
 
   private zoom(factor: number, x: number, y: number): void {
@@ -405,14 +337,25 @@ export class WorldMap {
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // The painting, then the finer squares, in world metres.
+    // The washes past the edge, the painting, the finer squares: all in world metres.
     ctx.save();
     ctx.translate(this.width / 2 - this.cx * s, this.height / 2 - this.cz * s);
     ctx.scale(s, s);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(this.base, -EXTENT, -EXTENT, EXTENT * 2, EXTENT * 2);
-    this.drawTiles(ctx);
-    drawGroundLines(ctx, this.vectors!, s);
+    const { painting } = this;
+    const x0 = this.cx - this.width / 2 / s;
+    const z0 = this.cz - this.height / 2 / s;
+    const x1 = x0 + this.width / s;
+    const z1 = z0 + this.height / s;
+    if (x0 < -EXTENT || z0 < -EXTENT || x1 > EXTENT || z1 > EXTENT) ctx.drawImage(painting.margin, -EXTENT * MARGIN_X, -EXTENT * MARGIN_Z, EXTENT * MARGIN_X * 2, EXTENT * MARGIN_Z * 2);
+    ctx.drawImage(painting.base, -EXTENT, -EXTENT, EXTENT * 2, EXTENT * 2);
+    const needed = s * this.dpr;
+    if (needed > BASE_PPM * 1.3 && painting.ready) {
+      const level = LEVELS.find((ppm) => ppm >= needed * 0.75) ?? LEVELS[LEVELS.length - 1];
+      painting.drop(painting.drawTiles(ctx, level, s, x0, z0, x1, z1));
+    }
+    drawMarginArt(ctx, painting.art, s, x0, z0, x1, z1);
+    drawGroundLines(ctx, painting.lines, s);
     ctx.restore();
 
     const margin = this.width / 2 - (this.cx + EXTENT) * s;
@@ -425,48 +368,6 @@ export class WorldMap {
     this.marker.style.transform = `translate(${me.x.toFixed(1)}px, ${me.y.toFixed(1)}px)`;
     const angle = Math.atan2(Math.sin(this.snapshot.facing), -Math.cos(this.snapshot.facing));
     this.marker.style.setProperty('--facing', `${angle.toFixed(4)}rad`);
-  }
-
-  private drawTiles(ctx: CanvasRenderingContext2D): void {
-    const needed = this.scale * this.dpr;
-    if (needed <= BASE_PPM * 1.3 || !this.ready) return;
-    const level = LEVELS.find((ppm) => ppm >= needed * 0.75) ?? LEVELS[LEVELS.length - 1];
-    const span = TILE / level;
-    const from = (c: number, half: number): number => Math.floor((c - half / this.scale + EXTENT) / span);
-    const to = (c: number, half: number): number => Math.floor((c + half / this.scale + EXTENT) / span);
-    const wanted = new Set<string>();
-    for (let j = from(this.cz, this.height / 2); j <= to(this.cz, this.height / 2); j++) {
-      for (let i = from(this.cx, this.width / 2); i <= to(this.cx, this.width / 2); i++) {
-        const x0 = -EXTENT + i * span;
-        const z0 = -EXTENT + j * span;
-        if (x0 >= EXTENT || z0 >= EXTENT || x0 + span <= -EXTENT || z0 + span <= -EXTENT) continue;
-        const key = `tile:${level}:${i}:${j}`;
-        wanted.add(key);
-        const tile = this.tiles.get(key);
-        if (tile) {
-          if (!tile.dataset.painted) continue;
-          // A hair over, so no seam shows between neighbours.
-          ctx.drawImage(tile, x0, z0, span + 0.6 / this.scale, span + 0.6 / this.scale);
-          this.tiles.delete(key);
-          this.tiles.set(key, tile);
-          continue;
-        }
-        const [canvas] = canvasOf(TILE, TILE);
-        this.tiles.set(key, canvas);
-        this.enqueue({ key, steps: this.paintTile(canvas, x0, z0, 1 / level), done: () => (canvas.dataset.painted = '1') });
-      }
-    }
-    // Squares still waiting that have left the view make way (the one being painted finishes).
-    for (let i = this.jobs.length - 1; i > 0; i--) {
-      const { key } = this.jobs[i];
-      if (!key.startsWith('tile:') || wanted.has(key)) continue;
-      this.tiles.delete(key);
-      this.jobs.splice(i, 1);
-    }
-    for (const [key, tile] of this.tiles) {
-      if (this.tiles.size <= TILES_KEPT) break;
-      if (tile.dataset.painted) this.tiles.delete(key);
-    }
   }
 
   private drawNames(ctx: CanvasRenderingContext2D): void {
@@ -562,20 +463,22 @@ export class WorldMap {
     boxes: Array<{ id: string } & Box>;
     chosen: string | null;
     tiles: number;
+    trees: number;
   } {
     return {
       open: this.visible,
-      ready: this.ready,
+      ready: this.painting.ready,
       openMs: this.openMs,
-      longestSlice: this.longestSlice,
-      paintMs: this.painting,
+      longestSlice: this.painting.longestSlice,
+      paintMs: this.painting.spent,
       scale: this.scale,
       centre: { x: this.cx, z: this.cz },
       size: { w: this.width, h: this.height },
       player: { x: this.snapshot.x, z: this.snapshot.z },
       boxes: [...this.hits].map(([id, box]) => ({ id, ...box })),
       chosen: this.chosen?.id ?? null,
-      tiles: [...this.tiles.values()].filter((t) => t.dataset.painted).length,
+      tiles: this.painting.painted,
+      trees: this.painting.trees,
     };
   }
 
