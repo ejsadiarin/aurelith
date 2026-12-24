@@ -166,7 +166,10 @@ export class BossPresence {
     }
     if (this.fallenTimer > 0) {
       this.fallenTimer -= dt;
-      if (this.fallenTimer <= 0) this.root.classList.remove('is-fallen');
+      if (this.fallenTimer <= 0) {
+        this.root.classList.remove('is-fallen');
+        document.body.classList.remove('boss-fallen');
+      }
     }
     if (this.shiftTimer > 0) {
       this.shiftTimer -= dt;
@@ -200,6 +203,7 @@ export class BossPresence {
     this.write(legend.fallenLine, legend.fallen);
     this.root.classList.remove('is-shifting');
     this.root.classList.add('is-fallen');
+    document.body.classList.add('boss-fallen');
     this.fallenTimer = 4.6;
   }
 
@@ -211,6 +215,7 @@ export class BossPresence {
     this.root.dataset.phase = '0';
     this.fallenTimer = this.shiftTimer = 0;
     this.root.classList.remove('is-fallen', 'is-shifting');
+    document.body.classList.remove('boss-fallen');
     if (this.level === 0) return;
     this.level = 0;
     this.darken();

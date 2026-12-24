@@ -564,3 +564,6 @@ body.boss-fight .tutorial-chip { display: none; }
 @keyframes starPop { from { opacity: 0; scale: 2.4; } }
 @media (max-width: 900px) { #target-ui { width: 250px; } #target-ui .target-name { font-size: 16px; } .loot-compare { width: 300px; right: 20px; } }
 @media (prefers-reduced-motion: reduce) { .target-core i, .loot-rays::after, .loot-rings, .loot-picture .picture { animation: none; } }
+/* Its fall is one quiet picture: what was won is told after it. */
+:is(.toast-stack, .loot-compare, .tutorial-chip) { transition: opacity 0.5s ease; }
+body.boss-fallen :is(.toast-stack, .loot-compare, .tutorial-chip) { opacity: 0 !important; pointer-events: none; }
