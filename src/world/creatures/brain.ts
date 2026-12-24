@@ -351,9 +351,24 @@ export interface BeastWays {
   wet?: Wet;
 }
 
+/** Who a tamed one belongs to (#148): it walks beside them, or waits at its home. */
+export interface Master {
+  order: 'follow' | 'home';
+  home: { x: number; z: number; r: number };
+  /** Its place beside them: first, second, third. */
+  place: number;
+}
+/** Farther than this (m) it turns up again behind them. */
+const LOST = 42;
+
 export class Beast implements Brain {
   readonly body: Body;
-  state: 'rest' | 'walk' | 'watch' | 'run' | 'come' | 'pet' = 'rest';
+  state: 'rest' | 'walk' | 'watch' | 'run' | 'come' | 'pet' | 'heel' = 'rest';
+  /** Tamed: whose it is. */
+  master: Master | null = null;
+  private stuck = 0;
+  /** As it was before anyone tamed it. */
+  private readonly born: BeastWays;
   private clock: number;
   private rest: string;
   private speed = 0;
@@ -369,7 +384,7 @@ export class Beast implements Brain {
   private side = 1;
 
   constructor(
-    private readonly ways: BeastWays,
+    private ways: BeastWays,
     private readonly rnd: () => number,
     land: Land,
   ) {
@@ -383,16 +398,20 @@ export class Beast implements Brain {
       if (this.room(land, x, z) && (!ways.onRoads || land.road(x, z))) break;
     }
     this.body = { x, y: this.ground(land, x, z), z, yaw: rnd() * TAU, pitch: 0, roll: 0, clip: 'idle', pace: 1 };
+    this.born = ways;
     this.rest = ways.rests[0].clip;
     this.clock = rnd() * 4;
     this.pick();
   }
 
   private room(land: Land, x: number, z: number): boolean {
+    // Beside someone it swims where it must.
+    if (this.master?.order === 'follow' && land.water && land.water(x, z) > -Infinity) return true;
     return room(land, x, z, this.ways.bulk, this.ways.wet);
   }
 
   private ground(land: Land, x: number, z: number): number {
+    if (this.master && land.water) return Math.max(land.ground(x, z), land.water(x, z) - this.ways.bulk * 0.42);
     return this.ways.wet === 'swim' && land.water ? Math.max(land.ground(x, z), land.water(x, z)) : land.ground(x, z);
   }
 
@@ -453,6 +472,96 @@ export class Beast implements Brain {
     return this.came || this.state === 'pet';
   }
 
+  /** Wild again, and back where it lives. */
+  free(land: Land): void {
+    if (!this.master) return;
+    this.master = null;
+    this.ways = this.born;
+    this.fond = this.calm = 0;
+    this.place(this.ways.home.x, this.ways.home.z, land);
+    this.state = 'rest';
+    this.pick();
+  }
+
+  /** From now on it is someone's: at ease with them for good. */
+  tame(master: Master): void {
+    this.master = master;
+    this.ways = { ...this.ways, home: master.home, onRoads: false, pet: this.ways.pet && { ...this.ways.pet, tame: true } };
+    if (this.state !== 'pet') this.obey(master.order);
+  }
+
+  obey(order: Master['order']): void {
+    if (!this.master) return;
+    this.master.order = order;
+    this.stuck = 0;
+    if (order === 'follow') this.state = 'heel';
+    else {
+      this.state = 'rest';
+      this.pick();
+    }
+  }
+
+  /** Sent off: it runs from where they stand, toward home. */
+  depart(land: Land, from: { x: number; z: number }): void {
+    if (!this.aim(land, from)) return;
+    this.state = 'run';
+    this.clock = 7;
+  }
+
+  /** Put down somewhere, standing. */
+  place(x: number, z: number, land: Land): void {
+    Object.assign(this.body, { x, z, y: this.ground(land, x, z) });
+    this.speed = this.stuck = 0;
+  }
+
+  /** Beside whoever it follows: at their pace, round what stands between, and close by when they stop. */
+  private heel(dt: number, stir: Stir, land: Land): void {
+    const b = this.body;
+    const { ways, master } = this;
+    const gap = Math.hypot(stir.x - b.x, stir.z - b.z);
+    const flying = stir.y - Math.max(land.ground(stir.x, stir.z), land.water?.(stir.x, stir.z) ?? -Infinity) > 5;
+    if (gap > LOST || this.stuck > 2.5) {
+      if (flying) {
+        b.clip = 'idle';
+        return;
+      }
+      // Up from behind, out of their sight.
+      for (let k = 0; k < 24; k++) {
+        const a = Math.atan2(stir.x - this.toX, stir.z - this.toZ) + Math.PI + (this.rnd() - 0.5) * (0.6 + k * 0.25);
+        const d = 11 + this.rnd() * 4;
+        const [x, z] = [stir.x + Math.sin(a) * d, stir.z + Math.cos(a) * d];
+        if (!this.room(land, x, z)) continue;
+        this.place(x, z, land);
+        b.yaw = a + Math.PI;
+        break;
+      }
+      this.stuck = 0;
+      return;
+    }
+    const near = (ways.pet?.reach ?? 1) + 0.9 + master!.place * 0.7;
+    const going = this.speed > 0.25;
+    let want = 0;
+    if (gap > near + (going ? 0 : 1.1)) {
+      // A place of its own at their side, not all on one line.
+      const side = Math.atan2(b.x - stir.x, b.z - stir.z) + (master!.place % 2 ? 0.5 : -0.5) * Math.min(1, gap / 6);
+      this.around({ x: stir.x + Math.sin(side) * near * 0.8, z: stir.z + Math.cos(side) * near * 0.8 }, land);
+      const walk = ways.walk.speed;
+      want = gap > 5 || stir.speed > walk * 2 ? Math.max(walk, Math.min(Math.max(ways.run.speed, stir.speed * 1.25), stir.speed + (gap - near) * 1.1)) : walk * Math.min(1.6, 0.8 + (gap - near) * 0.4);
+      b.yaw = turnTo(b.yaw, Math.atan2(this.toX - b.x, this.toZ - b.z), (3 + this.speed * 0.5) * dt);
+      this.rest = 'idle';
+      this.clock = 1.5 + this.rnd() * 2;
+    } else {
+      // Stopped: it looks up at them, then settles.
+      if (this.clock > 0 && this.rest === 'idle') b.yaw = turnTo(b.yaw, Math.atan2(stir.x - b.x, stir.z - b.z), 2 * dt);
+      if (this.clock <= 0) this.pick();
+      b.clip = this.rest;
+      b.pace = 1;
+    }
+    const was = [b.x, b.z];
+    this.move(dt, want, land);
+    if (want > 0) this.stuck = Math.hypot(b.x - was[0], b.z - was[1]) < want * dt * 0.2 ? this.stuck + dt : Math.max(0, this.stuck - dt * 2);
+  }
+
   /** At ease with whoever stands there. */
   get easy(): boolean {
     const { pet } = this.ways;
@@ -490,14 +599,21 @@ export class Beast implements Brain {
     } else if (stir.speed < 0.5) this.calm += dt;
     // At ease, only a loud blow or someone sprinting at it drives it off.
     const loud = stir.bang !== null && stir.bang.age < 1.5 && Math.hypot(stir.bang.x - b.x, stir.bang.z - b.z) < 34;
-    if (loud) this.fond = this.calm = 0;
-    const scared = loud || (this.easy ? stir.speed > 6 && gap < Math.min(3, ways.shy) : fright(b, stir, ways.shy));
+    if (loud && !this.master) this.fond = this.calm = 0;
+    // Its own person's fights don't drive a companion off.
+    const scared = this.master === null && (loud || (this.easy ? stir.speed > 6 && gap < Math.min(3, ways.shy) : fright(b, stir, ways.shy)));
     if (scared && this.state !== 'run') {
       const from = stir.bang && stir.bang.age < 1.5 ? stir.bang : stir;
       if (this.aim(land, from)) {
         this.state = 'run';
         this.clock = 9;
       }
+    }
+    if (this.master?.order === 'follow' && this.state !== 'pet') {
+      this.state = 'heel';
+      this.heel(dt, stir, land);
+      b.roll += (0 - b.roll) * ease(7, dt);
+      return;
     }
     const near = gap;
     let want = 0;
@@ -553,7 +669,7 @@ export class Beast implements Brain {
           lean = Math.sin(this.clock * 2.6) * 0.075 * Math.min(1, this.clock, 4.2 - this.clock);
         }
         if (this.clock <= 0 || near > ways.pet!.reach + 1.6) {
-          this.state = asleep ? 'rest' : 'watch';
+          this.state = this.master?.order === 'follow' ? 'heel' : asleep ? 'rest' : 'watch';
           this.clock = 5;
         }
         break;
@@ -575,6 +691,14 @@ export class Beast implements Brain {
       }
       b.yaw = turnTo(b.yaw, Math.atan2(this.toX - b.x, this.toZ - b.z), (this.state === 'run' ? 5 : 2.4) * dt);
     }
+    this.move(dt, want, land);
+    b.roll += (lean - b.roll) * ease(7, dt);
+  }
+
+  /** One moment on its feet: up to the speed wanted, over the ground, at the gait that fits. */
+  private move(dt: number, want: number, land: Land): void {
+    const b = this.body;
+    const { ways } = this;
     this.speed += (want - this.speed) * ease(want > this.speed ? 4 : 7, dt);
     if (this.speed > 0.05) {
       const nx = b.x + Math.sin(b.yaw) * this.speed * dt;
@@ -582,7 +706,7 @@ export class Beast implements Brain {
       if (this.room(land, nx, nz)) {
         b.x = nx;
         b.z = nz;
-      } else if (this.state !== 'come' && this.state !== 'pet') this.clock = 0;
+      } else if (this.state !== 'come' && this.state !== 'pet' && this.state !== 'heel') this.clock = 0;
       const gait = this.speed > (ways.walk.speed + ways.run.speed) / 2 ? ways.run : ways.walk;
       if (want > 0 || this.speed > ways.walk.speed * 0.4) {
         b.clip = gait.clip;
@@ -594,7 +718,6 @@ export class Beast implements Brain {
     const behind = this.ground(land, b.x - Math.sin(b.yaw) * 0.6, b.z - Math.cos(b.yaw) * 0.6);
     this.slope += (Math.atan2(ahead - behind, 1.2) - this.slope) * ease(6, dt);
     b.pitch = this.slope;
-    b.roll += (lean - b.roll) * ease(7, dt);
   }
 }
 

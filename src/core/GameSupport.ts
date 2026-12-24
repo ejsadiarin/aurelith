@@ -163,7 +163,7 @@ export interface PendingNova {
 }
 
 export interface InteractTarget {
-  kind: 'shrine' | 'crown' | 'restore' | 'loot' | 'pet';
+  kind: 'shrine' | 'crown' | 'restore' | 'loot' | 'pet' | 'stall';
   shrine?: ShrineId;
   /** #58: the ground pile to take. */
   lootId?: number;

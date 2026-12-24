@@ -33,6 +33,7 @@
     "pose:pop": "tsx scripts/pose-pop.ts",
     "motion:probe": "tsx scripts/motion-probe.ts",
     "swing:lab": "tsx scripts/swing-lab.ts",
+    "tame:check": "tsx scripts/tame-check.ts",
     "creature:check": "tsx scripts/creature-check.ts",
     "assets:creatures": "tsx scripts/assets/build-creatures.ts",
     "heal:check": "tsx scripts/heal-check.ts",

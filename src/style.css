@@ -2123,6 +2123,49 @@ body.boss-fight .zone-lockup {
   background: rgba(0, 0, 0, 0.2);
 }
 
+.interaction-second {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: 4px;
+  padding-left: 14px;
+  border-left: 1px solid rgba(232, 202, 141, 0.28);
+}
+
+.companion-list {
+  display: grid;
+  gap: 6px;
+  max-height: 148px;
+  overflow-y: auto;
+}
+
+.companion-list p {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.companion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.companion input {
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid rgba(232, 202, 141, 0.28);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--parchment);
+  font: 600 14px var(--sans);
+}
+
+.companion span {
+  font: 12px var(--sans);
+  opacity: 0.75;
+}
+
 .interaction-prompt::before {
   content: '';
   position: absolute;

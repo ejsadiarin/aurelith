@@ -124,7 +124,7 @@ describe('Anime Arts II data (#26)', () => {
     delete v6.ultimate;
     const migrated = migrateSave(v6)!;
     expect(migrated.version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(12);
+    expect(SAVE_VERSION).toBe(13);
     expect(migrated.ultimate).toBe(DEFAULT_ULTIMATE);
     const pilgrim = new Pilgrim(null, 'mage', 'seraphine', true);
     expect(pilgrim.setUltimate('requiem')).toBe(false); // a staff (#85)

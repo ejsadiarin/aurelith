@@ -82,6 +82,8 @@ export interface UICallbacks {
   onAutoEquipChanged: (value: boolean) => void;
   /** #149: other clothes, looks only. */
   onAttire: (attire: Attire, dye?: string) => void;
+  /** #148: an order to companion `i`, or its new name. */
+  onCompanion: (what: 'follow' | 'home' | 'rename' | 'release', i: number, name?: string) => void;
   onEquipItem: (itemId: string) => void;
   onDiscardItem: (itemId: string) => void;
   /** #58: drink a consumable stack from the backpack (by bag uid). */
@@ -225,6 +227,7 @@ export class UI {
   private readonly hotbarObjective = byId('hotbar-objective');
   private readonly interaction = byId('interaction-prompt');
   private readonly interactionText = byId('interaction-text');
+  private readonly interactionSecond = byId('interaction-second');
   private readonly tutorial = byId('tutorial');
   private readonly tutorialText = byId('tutorial-text');
   private readonly toastStack = byId('toast-stack');
@@ -466,6 +469,26 @@ export class UI {
     this.hudIdleTimer = window.setTimeout(() => {
       if (!this.hudInCombat) document.body.classList.add('hud-idle');
     }, 4000);
+  }
+
+  /** #148: who is yours, what they are told to do, and what they are called. */
+  private showCompanions(pilgrim: Pilgrim): void {
+    const list = byId('companion-list');
+    if (pilgrim.companions.length === 0) {
+      list.innerHTML = '<p>None yet. Stand still near a cat, dog, fox, horse or wolf and feed it. The market in Emberwick has food.</p>';
+      return;
+    }
+    list.replaceChildren(
+      ...pilgrim.companions.map((c, i) => {
+        const row = document.createElement('div');
+        row.className = 'companion';
+        row.dataset.companion = String(i);
+        const follows = c.order === 'follow';
+        row.innerHTML = `<input type="text" maxlength="16" spellcheck="false" aria-label="Name" data-ui /><span>${c.kind} · ${follows ? 'with you' : 'at home'}</span><button type="button" class="bag-btn" data-order="${follows ? 'home' : 'follow'}" data-ui>${follows ? 'Send home' : 'Call'}</button><button type="button" class="bag-btn" data-order="release" data-ui>Set free</button>`;
+        row.querySelector('input')!.value = c.name;
+        return row;
+      }),
+    );
   }
 
   private showAttire(attire: Attire): void {
@@ -968,6 +991,15 @@ export class UI {
       this.callbacks.onAttire(attire, dye);
       this.showAttire(attire);
     });
+    const companions = byId('companion-list');
+    const which = (target: EventTarget | null): number => Number((target as HTMLElement | null)?.closest<HTMLElement>('[data-companion]')?.dataset.companion ?? -1);
+    companions.addEventListener('click', (event) => {
+      const order = (event.target as HTMLElement).closest<HTMLElement>('[data-order]')?.dataset.order as 'follow' | 'home' | 'release' | undefined;
+      if (order && which(event.target) >= 0) this.callbacks.onCompanion(order, which(event.target));
+    });
+    companions.addEventListener('change', (event) => {
+      if (event.target instanceof HTMLInputElement && which(event.target) >= 0) this.callbacks.onCompanion('rename', which(event.target), event.target.value);
+    });
     this.autoEquipToggle.addEventListener('change', () => {
       if (!this.pilgrim) return;
       this.callbacks.onAutoEquipChanged(this.autoEquipToggle.checked);
@@ -1443,12 +1475,18 @@ export class UI {
     }, 300);
   }
 
-  setInteraction(label: string | null): void {
+  setInteraction(label: string | null, second: { key: string; label: string } | null = null): void {
     if (!label || this.openPanelName) {
       this.interaction.classList.add('hidden');
       return;
     }
     this.interactionText.textContent = label;
+    const other = this.interactionSecond;
+    other.classList.toggle('hidden', !second);
+    if (second) {
+      other.children[0].textContent = second.key;
+      other.children[1].textContent = second.label;
+    }
     this.interaction.classList.remove('hidden');
   }
 
@@ -2006,7 +2044,8 @@ export class UI {
       })
       .join('');
 
-    this.backpack.render(pilgrim);
+      this.showCompanions(this.pilgrim!);
+      this.backpack.render(pilgrim);
     this.autoEquipToggle.checked = pilgrim.autoEquip;
 
     const stats: [string, string][] = [

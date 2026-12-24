@@ -65,6 +65,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // Taming: fed with real keys, they follow, go home, and are there after a reload.
+    id: 'tame',
+    script: 'tame:check',
+    triggers: ['src/core/CompanionKeeper.ts', 'src/game/companions.ts', 'src/world/creatures/', 'scripts/tame-check.ts'],
+    browser: true,
+  },
+  {
     // The open world heals: scars for the eye, trees that grow back, houses that stand.
     id: 'heal',
     script: 'heal:check',

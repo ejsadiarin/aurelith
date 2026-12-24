@@ -1,5 +1,7 @@
 import type { Beast } from '../world/creatures/brain';
 import type { CreatureKind } from '../world/creatures/Creatures';
+import { stalls } from '../world/village/Emberwick';
+import { CompanionKeeper } from './CompanionKeeper';
 import { EMBERWICK } from '../world/village/Emberwick';
 import { CAMERA } from './cameraRig';
 import * as THREE from 'three';
@@ -43,6 +45,7 @@ const PET_LABEL: Partial<Record<CreatureKind, string>> = { cat: 'Pet the cat', d
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 const _threats: Array<{ x: number; z: number }> = [];
+const STALLS = stalls();
 
 export class EncounterDirector extends TidalStance {
   protected renderHUD(dt: number, inCombat: boolean): void {
@@ -224,21 +227,31 @@ export class EncounterDirector extends TidalStance {
       }
     }
     if (!target) target = loot;
+    // #148: food for animals at the market.
+    if (!target && this.raid.state !== 'active' && distanceXZ(this.playerPos, _vecA.set(EMBERWICK.x, 0, EMBERWICK.z)) < 16) {
+      for (const at of STALLS) {
+        const distance = Math.hypot(at.x - this.playerPos.x, at.z - this.playerPos.z);
+        if (distance < 3.6 && this.companions.wants()) target = { kind: 'stall', label: 'Take food for animals', distance };
+      }
+    }
     // #148: an animal within reach that is at ease.
+    let second: string | null = null;
     if (!target && !this.inCombat && !this.flight.active) {
       const friend = this.world.wildlife?.willing();
-      if (friend) target = { kind: 'pet', label: PET_LABEL[friend.kind] ?? 'Pet it', distance: distanceXZ(this.playerPos, _vecA.set(friend.x, 0, friend.z)) };
+      const mine = friend && this.companions.of(friend.brain);
+      second = this.companions.offer(friend ?? null);
+      if (friend) target = { kind: 'pet', label: mine ? `${friend.kind === 'horse' ? 'Stroke' : 'Pet'} ${mine.name}` : (PET_LABEL[friend.kind] ?? 'Pet it'), distance: distanceXZ(this.playerPos, _vecA.set(friend.x, 0, friend.z)) };
     }
-    this.setInteractPrompt(target);
+    this.setInteractPrompt(target, second);
     if (target?.kind === 'shrine') {
       this.fireHint('shrine', `Press ${this.keyOf('interact')} at the Halo Stone. The Hollow will come to stop you.`, 4500);
     }
   }
 
-  protected setInteractPrompt(target: InteractTarget | null): void {
+  protected setInteractPrompt(target: InteractTarget | null, second: string | null = null): void {
     this.currentInteractTarget = target;
     this.lastInteractLabel = target?.label ?? '';
-    this.ui.setInteraction(target ? target.label : null);
+    this.ui.setInteraction(target ? target.label : null, second ? { key: this.keyOf('companion'), label: second } : null);
   }
 
   protected interact(): void {
@@ -251,6 +264,8 @@ export class EncounterDirector extends TidalStance {
       this.beginBossEncounter();
     } else if (target.kind === 'loot' && target.lootId !== undefined) {
       this.pickUpLoot(target.lootId);
+    } else if (target.kind === 'stall') {
+      this.companions.stock();
     } else if (target.kind === 'pet') {
       this.petAnimal();
     } else if (target.kind === 'restore') {
@@ -262,15 +277,52 @@ export class EncounterDirector extends TidalStance {
     }
   }
 
+  private keeper: CompanionKeeper | null = null;
+
+  /** #148: tamed animals. */
+  protected get companions(): CompanionKeeper {
+    if (!this.keeper) {
+      const keeper = new CompanionKeeper({
+        pilgrim: () => this.pilgrim,
+        wildlife: () => this.world.wildlife,
+        give: (friend) => this.petAnimal(friend, true),
+        say: (eyebrow, title, sub) => this.ui.toast('rare', eyebrow, title, sub, 4200),
+        key: () => this.keyOf('companion'),
+        changed: () => {
+          this.audio.pickup(1);
+          this.ui.refreshPanels();
+          this.save();
+        },
+        scene: this.scene,
+      });
+      this.keeper = keeper;
+      this.disposers.push(() => keeper.dispose());
+    }
+    return this.keeper;
+  }
+
+  protected override tellCompanion(what: 'follow' | 'home' | 'rename' | 'release', i: number, name = ''): void {
+    const one = this.pilgrim?.companions[i];
+    if (!one) return;
+    if (what === 'rename') this.companions.rename(one, name);
+    else if (what === 'release') this.companions.release(one);
+    else this.companions.order(one, what);
+  }
+
+  protected companionKey(): void {
+    if (!this.pilgrim || this.trainingRun || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.world.zone !== 'valley') return;
+    const friend = this.inCombat || this.flight.active ? null : this.world.wildlife?.willing();
+    this.companions.press(friend ?? null);
+  }
+
   /** #148: down on a knee for a small one, a hand to the neck of a horse. Any step ends it. */
-  protected petAnimal(): void {
-    const friend = this.world.wildlife?.willing();
+  protected petAnimal(friend = this.world.wildlife?.willing(), fed = false): void {
     if (!friend) return;
     friend.brain.pet();
     this.playerFacing = Math.atan2(friend.x - this.playerPos.x, friend.z - this.playerPos.z);
     const tall = friend.kind === 'horse' || friend.kind === 'deer' || friend.kind === 'doe';
     // By turns a hand over the head and one under the chin.
-    this.patted = this.pats++ % 2 === 0 ? friend.brain : null;
+    this.patted = !fed && this.pats++ % 2 === 0 ? friend.brain : null;
     if (!tall) this.mage.play('kneel');
     else if (!this.patted) this.mage.play('interact');
     this.audio.cue(`pet:${friend.kind}`, { at: { x: friend.x, y: friend.y + 0.4, z: friend.z } });
@@ -1066,6 +1118,13 @@ export class EncounterDirector extends TidalStance {
 
   protected useItem(uid: string): void {
     if (!this.pilgrim) return;
+    const entry = this.pilgrim.bag.find((e) => e.uid === uid);
+    const food = entry?.kind === 'consumable' ? CONSUMABLES[entry.id].food : undefined;
+    if (food) {
+      this.audio.ui();
+      this.ui.toast('common', 'NOT FOR YOU', `${food} love it`, `Stand still near one, then press ${this.keyOf('companion')}.`, 3200);
+      return;
+    }
     const used = this.pilgrim.useFromBag(uid);
     if (!used) {
       this.audio.ui();

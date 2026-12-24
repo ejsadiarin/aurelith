@@ -29,6 +29,8 @@ export interface AurelithDebugApi {
   hide: (name: string, on: boolean) => number;
   /** The animals (#140): group, place, clip, state. */
   creatures: () => ReturnType<Game['debugCreatures']>;
+  /** #148: `list()`, `food(n)`, `order(i, 'follow' | 'home')`, `rename(i, name)`, `release(i)`. */
+  readonly companions: ReturnType<Game['debugCompanions']>;
   small: () => ReturnType<Game['debugSmallLife']>;
   setTimeScale: (scale: number) => void;
   pause: (paused?: boolean) => void;
@@ -146,6 +148,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     castTidal: (index) => game.debugCastTidal(index),
     teleport: (x, z, y) => game.debugTeleport(x, z, y),
     creatures: () => game.debugCreatures(),
+    get companions() {
+      return game.debugCompanions();
+    },
     small: () => game.debugSmallLife(),
     hide: (name, on) => game.debugHide(name, on),
     setTimeScale: (scale) => game.debugSetTimeScale(scale),

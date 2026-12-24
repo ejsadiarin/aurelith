@@ -9,6 +9,7 @@ import {
   SPELLS,
   starterEquipment,
 } from './content';
+import { type Companion, sanitizeCompanions } from './companions';
 import { type Dyes, firstDyes, sanitizeDyes } from './attire';
 import { FIRST_HOUR, wrapHour } from '../world/anime/hours';
 import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
@@ -76,8 +77,8 @@ export const BASE_MOVE_SPEED = 6.35;
  * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`); v10 (#80) no classes: the
  * `staff` slot is `weapon` plus `offhand`, mastery and two builds. Older saves migrate.
  */
-export const SAVE_VERSION = 12;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+export const SAVE_VERSION = 13;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 export { BAG_CAPACITY };
 
 export interface AddItemResult {
@@ -164,6 +165,8 @@ export class Pilgrim {
   hour = FIRST_HOUR;
   /** #149: what the hero wears; looks only. */
   attire: Attire = 'traveller';
+  /** #148: tamed animals. */
+  companions: Companion[] = [];
   dyes: Dyes = firstDyes('seraphine');
   muted = false;
 
@@ -688,6 +691,7 @@ export class Pilgrim {
     const entry = findEntry(this.bag, uid);
     if (!entry || entry.kind !== 'consumable' || this.dead) return null;
     const meta = CONSUMABLES[entry.id];
+    if (meta.food) return null;
     const hp = Math.min(this.stats.maxHp - this.hp, Math.round(this.stats.maxHp * meta.heal));
     const focus = Math.min(this.stats.maxMana - this.mana, Math.round(this.stats.maxMana * meta.focus));
     if (hp <= 0 && focus <= 0) return null;
@@ -695,6 +699,12 @@ export class Pilgrim {
     this.hp += hp;
     this.mana += focus;
     return { id: entry.id, hp, focus };
+  }
+
+  /** One of a food out of the bag (#148); false if there is none. */
+  giveFood(id: ConsumableId): boolean {
+    const entry = this.bag.find((e) => e.kind === 'consumable' && e.id === id);
+    return entry ? takeOne(this.bag, entry.uid) : false;
   }
 
   discard(uid: string): BagEntry | null {
@@ -880,6 +890,7 @@ export class Pilgrim {
     this.itemsFound = Math.max(0, isFiniteNumber(save.itemsFound) ? save.itemsFound : 0);
     this.playTime = Math.max(0, isFiniteNumber(save.playTime) ? save.playTime : 0);
     this.muted = Boolean(save.muted);
+    this.companions = sanitizeCompanions(save.companions);
     this.dyes = sanitizeDyes(save.dyes, this.heroId);
     this.attire = save.attire === 'seaside' ? 'seaside' : 'traveller';
     this.hour = isFiniteNumber(save.hour) ? wrapHour(save.hour) : FIRST_HOUR;
@@ -956,6 +967,7 @@ export class Pilgrim {
       bossDefeated: this.bossDefeated,
       itemsFound: this.itemsFound,
       playTime: Math.floor(this.playTime),
+      companions: this.companions.map((c) => ({ ...c })),
       attire: this.attire,
       dyes: { ...this.dyes },
       hour: Math.round(this.hour * 100) / 100,
@@ -1128,6 +1140,7 @@ export function migrateSave(save: SaveData): SaveData | null {
   const ruins = Array.isArray(world.ruins) ? world.ruins.filter((id): id is string => typeof id === 'string') : [];
   const voxel = Array.isArray(world.voxel) ? world.voxel.filter((op): op is number[] => Array.isArray(op) && op.every((v) => typeof v === 'number')) : [];
   const felled = Array.isArray(world.felled) ? world.felled.filter((id) => Number.isFinite(id)) : [];
+  // v12 → v13 (#148): no companions yet.
   // v11 → v12 (#149): no attire yet; everyone starts in their traveller's clothes.
   // v10 → v11 (#138): no hour yet; `restore` starts it in the morning.
   // v5 → v6 (#25): no loadout yet → today's bindings exactly. v6 → v7 (#26): the default Ultimate.

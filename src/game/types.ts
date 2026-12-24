@@ -1,3 +1,5 @@
+import type { Companion } from './companions';
+import type { ConsumableId } from './inventory';
 import type { ArmourWeight, School, WeaponFamily } from './builds';
 
 export type ShrineId = 'verdant' | 'tide' | 'sun';
@@ -214,7 +216,7 @@ export interface DerivedStats extends ItemStats {
 }
 
 /** A backpack slot as saved (#58): one relic, or a stack of a consumable. */
-export type SavedBagEntry = { kind: 'gear'; item: Item } | { kind: 'consumable'; id: 'draught'; count: number };
+export type SavedBagEntry = { kind: 'gear'; item: Item } | { kind: 'consumable'; id: ConsumableId; count: number };
 
 /** #149: what the hero wears; looks only. */
 export type Attire = 'traveller' | 'seaside';
@@ -242,6 +244,8 @@ export interface SaveData {
   bossDefeated: boolean;
   itemsFound: number;
   playTime: number;
+  /** #148 (save v13): tamed animals. */
+  companions?: Companion[];
   /** #138 (save v11): the time of day, 0–24. */
   hour?: number;
   muted: boolean;

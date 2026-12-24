@@ -15,7 +15,9 @@ export type { SavedBagEntry };
 
 export const BAG_CAPACITY = 30;
 
-export type ConsumableId = 'draught';
+/** #148: what animals eat. */
+export type FoodId = 'fish' | 'meat' | 'apple';
+export type ConsumableId = 'draught' | FoodId;
 
 export interface ConsumableMeta {
   id: ConsumableId;
@@ -27,6 +29,8 @@ export interface ConsumableMeta {
   focus: number;
   icon: string;
   flavor: string;
+  /** For animals, and whose favourite it is. */
+  food?: string;
 }
 
 export const CONSUMABLES: Record<ConsumableId, ConsumableMeta> = {
@@ -40,6 +44,9 @@ export const CONSUMABLES: Record<ConsumableId, ConsumableMeta> = {
     icon: 'i-draught',
     flavor: 'Well water left an hour in the last light. It tastes of warm stone.',
   },
+  fish: { id: 'fish', name: 'Lake Fish', rarity: 'common', maxStack: 5, heal: 0, focus: 0, icon: 'i-fish', food: 'Cats and foxes', flavor: 'Fresh from Glasswater this morning. Someone small has already noticed.' },
+  meat: { id: 'meat', name: 'Smoked Ham', rarity: 'common', maxStack: 5, heal: 0, focus: 0, icon: 'i-meat', food: 'Dogs and wolves', flavor: 'Smoked over maple for three days. It can be smelled across a snowfield.' },
+  apple: { id: 'apple', name: 'Red Apple', rarity: 'common', maxStack: 5, heal: 0, focus: 0, icon: 'i-apple', food: 'Horses', flavor: 'The orchard behind the inn grows them this red every autumn.' },
 };
 
 export type BagEntry =
@@ -105,6 +112,11 @@ export function addStack(
     left -= take;
   }
   return { added: start - left, overflow: left };
+}
+
+/** How many of a consumable the bag holds. */
+export function countOf(bag: readonly BagEntry[], id: ConsumableId): number {
+  return bag.reduce((n, e) => n + (e.kind === 'consumable' && e.id === id ? e.count : 0), 0);
 }
 
 /** Would `count` more of a consumable fit? */

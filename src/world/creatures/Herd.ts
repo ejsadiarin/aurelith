@@ -196,7 +196,7 @@ export class Herd {
   readonly coat: THREE.InstancedMesh | null = null;
 
   /** `scales`: one per animal. */
-  constructor(name: string, gltf: GLTF, paint: Coat, private readonly scales: readonly number[], carry: Readonly<Record<string, number>> = {}, private readonly sideways = false) {
+  constructor(name: string, gltf: GLTF, paint: Coat, private readonly scales: number[], carry: Readonly<Record<string, number>> = {}, private readonly sideways = false) {
     let skin: THREE.SkinnedMesh | null = null;
     gltf.scene.traverse((o) => {
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) skin = o as THREE.SkinnedMesh;
@@ -260,6 +260,19 @@ export class Herd {
     }
     const first = [...this.clips.values()][0];
     for (let i = 0; i < count; i++) this.ones.push({ clip: first, time: i * 0.37, last: first, lastTime: 0, fade: 0 });
+  }
+
+  /** Animals `a` and `b` change places in the draw: who is always shown comes first. */
+  swap(a: number, b: number): void {
+    [this.scales[a], this.scales[b]] = [this.scales[b], this.scales[a]];
+    [this.ones[a], this.ones[b]] = [this.ones[b], this.ones[a]];
+  }
+
+  /** Draw only the first `n`. */
+  show(n: number): void {
+    this.mesh.count = n;
+    if (this.coat) this.coat.count = n;
+    this.mesh.visible = n > 0;
   }
 
   /** Seconds a clip lasts (0: it has none by that name). */

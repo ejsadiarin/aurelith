@@ -100,6 +100,7 @@ export class Game extends SettingsLayer {
       this.updateEmberwick(dt);
       this.updateInteractionTarget();
       this.updatePat();
+      this.companions.update(dt);
       const heard = this.world.wildlife?.heard;
       if (heard) {
         this.audio.cue(`call:${heard.kind}`, { at: heard });
@@ -229,6 +230,7 @@ export class Game extends SettingsLayer {
     mood.hour = mood.held ?? this.pilgrim.hour;
     this.mage.setHero(this.pilgrim.heroId);
     void this.wearAttire(this.pilgrim.attire);
+    this.companions.restore();
     this.mage.setWeapon(this.pilgrim.family, this.pilgrim.equipped.offhand?.weight !== undefined);
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setLoadout(this.pilgrim.loadout);
@@ -629,6 +631,19 @@ export class Game extends SettingsLayer {
   /** Move the hero to (x, z): onto the terrain, or with `y` onto the surface below that height (#53). */
   debugCreatures() {
     return this.world.wildlife?.list() ?? [];
+  }
+
+  /** #148 debug surface: tamed animals. */
+  debugCompanions() {
+    const { companions } = this;
+    const at = (i: number) => this.pilgrim!.companions[i];
+    return {
+      list: () => companions.state(),
+      food: (n = 3) => (['fish', 'meat', 'apple'] as const).forEach((id) => void this.pilgrim?.addConsumable(id, n)),
+      order: (i: number, order: 'follow' | 'home') => companions.order(at(i), order),
+      rename: (i: number, name: string) => companions.rename(at(i), name),
+      release: (i: number) => companions.release(at(i)),
+    };
   }
 
   debugSmallLife() {

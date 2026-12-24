@@ -93,6 +93,9 @@ export class InputController extends SkillShots {
       case 'interact':
         this.interact();
         break;
+      case 'companion':
+        this.companionKey();
+        break;
       // #15 action verbs.
       case 'lockOn':
         event.preventDefault();

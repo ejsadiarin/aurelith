@@ -268,7 +268,7 @@ export class BackpackView {
              <button type="button" class="bag-btn" data-bag-action="keep" data-ui>Keep</button>
            </div>`
         : `<div class="bag-actions">
-             <button type="button" class="bag-btn is-primary" data-bag-action="${entry.kind === 'gear' ? 'equip' : 'use'}" data-ui>${entry.kind === 'gear' ? 'Equip' : 'Drink'}</button>
+             ${entry.kind === 'consumable' && CONSUMABLES[entry.id].food ? '' : `<button type="button" class="bag-btn is-primary" data-bag-action="${entry.kind === 'gear' ? 'equip' : 'use'}" data-ui>${entry.kind === 'gear' ? 'Equip' : 'Drink'}</button>`}
              <button type="button" class="bag-btn" data-bag-action="discard" data-ui>Discard</button>
            </div>`;
     const rarity = entry.kind === 'gear' ? entry.item.rarity : CONSUMABLES[entry.id].rarity;
@@ -291,7 +291,7 @@ export class BackpackView {
     const meta = CONSUMABLES[entry.id];
     return `<p class="bag-kind">${RARITY_META[meta.rarity].label} consumable · stack ${entry.count} / ${meta.maxStack}</p>
       <h4 class="bag-name">${escapeHtml(meta.name)}</h4>
-      <div class="bag-stats"><span class="up">Restores <strong>${Math.round(meta.heal * 100)}%</strong> Vitality</span><span class="up">and <strong>${Math.round(meta.focus * 100)}%</strong> Focus</span></div>
+      ${meta.food ? `<div class="bag-stats"><span class="up">${escapeHtml(meta.food)} <strong>love it</strong></span></div>` : `<div class="bag-stats"><span class="up">Restores <strong>${Math.round(meta.heal * 100)}%</strong> Vitality</span><span class="up">and <strong>${Math.round(meta.focus * 100)}%</strong> Focus</span></div>`}
       <p class="bag-flavor">${escapeHtml(meta.flavor)}</p>`;
   }
 
@@ -305,7 +305,7 @@ export class BackpackView {
       if (!entry) return;
       const rarity = entry.kind === 'gear' ? entry.item.rarity : CONSUMABLES[entry.id].rarity;
       color = RARITY_META[rarity].color;
-      const hint = entry.kind === 'gear' ? 'Right-click or drag onto its slot to equip' : 'Right-click to drink';
+      const hint = entry.kind === 'gear' ? 'Right-click or drag onto its slot to equip' : CONSUMABLES[entry.id].food ? 'Stand still near an animal to feed it' : 'Right-click to drink';
       html = `${this.describe(entry, pilgrim)}<p class="bag-tip-hint">${hint}</p>`;
     } else if (cell.dataset.keepsake) {
       const keepsake = KEEPSAKES.find((k) => k.id === cell.dataset.keepsake);

@@ -24,6 +24,9 @@ export const EMBERWICK = {
 
 type Local = [kind: VillageKind, variant: number, dx: number, dz: number, scale: number, yaw: number | 'face'];
 
+/** Where the market stalls stand (#148: they have food for animals). */
+export const stalls = (): Array<{ x: number; z: number }> => LAYOUT.filter(([kind]) => kind === 'stall').map(([, , dx, dz]) => ({ x: EMBERWICK.x + dx, z: EMBERWICK.z + dz }));
+
 /** Relative to the square; `'face'` turns the front door (+z) toward the street or the square. */
 const LAYOUT: Local[] = [
   ['well', 0, 0, 0, 1, 0.3],

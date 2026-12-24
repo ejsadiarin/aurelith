@@ -26,6 +26,7 @@ export type ActionId =
   | 'flight'
   | 'descend'
   | 'interact'
+  | 'companion'
   | 'attack'
   | 'lockOn'
   | 'ultimate'
@@ -106,6 +107,8 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'flight', label: 'Take flight / land', group: 'Movement', context: 'field', defaultCode: 'Backquote' },
   { id: 'descend', label: 'Dive in flight (Ctrl too)', group: 'Movement', context: 'always', defaultCode: 'KeyN' },
   { id: 'interact', label: 'Interact', group: 'Movement', context: 'field', defaultCode: 'KeyG' },
+  // #148: feed an animal; near a companion, follow or wait at home.
+  { id: 'companion', label: 'Feed an animal · companion: follow or go home', group: 'Movement', context: 'field', defaultCode: 'KeyJ' },
   // #69: the basic attack (towards the cursor, or at the locked target); held, it keeps attacking.
   { id: 'attack', label: 'Attack (hold to keep attacking)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
   // #15 action verbs. #103: the mouse locks on; no key does unless the player binds one.

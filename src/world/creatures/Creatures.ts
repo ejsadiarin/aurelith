@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from '../noise';
+import type { Order } from '../../game/companions';
 import { inland } from '../atlas';
 import { LIGHTHOUSE, PIER, PILLARS, SKY_TEMPLE } from '../anime/sites';
 import { Beast, Bird, newSkein, Passing, room, type BeastWays, type BirdWays, type Brain, type Land, type Perch, type Stir, type Taken, type Wet } from './brain';
@@ -243,7 +244,13 @@ interface Living {
   group: Group;
   herd: Herd;
   brains: Brain[];
+  /** Which of the group each one is: the tamed ones move to the front of the draw. */
+  ids: number[];
+  tamed: number;
 }
+
+/** Companions wait in Emberwick, on open ground round the square (#148). */
+const HEARTH = { x: 670, z: 195 };
 
 export class Creatures {
   readonly group = new THREE.Group();
@@ -263,7 +270,7 @@ export class Creatures {
       brains.forEach((b, i) => herd.set(i, b.body, 0));
       herd.commit();
       this.group.add(herd.mesh);
-      this.living.push({ group, herd, brains });
+      this.living.push({ group, herd, brains, ids: brains.map((_, i) => i), tamed: 0 });
     });
   }
 
@@ -308,10 +315,13 @@ export class Creatures {
     stir.dark = night;
     this.listen(dt, night);
     if (stir.bang && (stir.bang.age += dt) > 2) stir.bang = null;
-    for (const { group, herd, brains } of this.living) {
+    for (const one of this.living) {
+      const { group, herd, tamed } = one;
       const on = Math.hypot(group.at.x - hero.x, group.at.z - hero.z) < group.at.reach;
-      herd.mesh.visible = on;
-      if (!on) continue;
+      herd.show(on ? one.brains.length : tamed);
+      if (!on && tamed === 0) continue;
+      const brains = on ? one.brains : one.brains.slice(0, tamed);
+      for (let i = 0; i < tamed; i++) this.lead(brains[i] as Beast, dt);
       // One at a time goes up to whoever waits.
       let guest = brains.find((b) => b instanceof Beast && b.visiting);
       for (let i = 0; i < brains.length; i++) {
@@ -326,6 +336,74 @@ export class Creatures {
     }
   }
 
+  /** One sent home goes there once it is out of sight. */
+  private lead(one: Beast, dt: number): void {
+    const { master, body } = one;
+    if (!master || master.order !== 'home' || Math.hypot(body.x - master.home.x, body.z - master.home.z) < 55) return;
+    const away = (this.leaving.get(one) ?? 0) + dt;
+    this.leaving.set(one, away);
+    if (away < 5) return;
+    this.leaving.delete(one);
+    one.place(master.home.x, master.home.z, this.land);
+    one.obey('home');
+  }
+
+  private readonly leaving = new Map<Beast, number>();
+
+  /** This animal of that group is tamed. False: there is no such one, or it is already. */
+  tame(name: string, id: number, order: Order, place: number, there = false): Beast | null {
+    const one = this.living.find((l) => l.group.name === name);
+    const i = one ? one.ids.indexOf(id) : -1;
+    if (!one || i < one.tamed) return null;
+    const { brains, ids, herd } = one;
+    const j = one.tamed++;
+    [brains[i], brains[j]] = [brains[j], brains[i]];
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    herd.swap(i, j);
+    const beast = brains[j] as Beast;
+    const home = this.hearth(place + name.length * 7 + id);
+    beast.tame({ order, home, place });
+    if (there && order === 'home') beast.place(home.x, home.z, this.land);
+    return beast;
+  }
+
+  private hearth(seed: number): { x: number; z: number; r: number } {
+    const rnd = mulberry32(5000 + seed);
+    for (let k = 0; k < 200; k++) {
+      const a = rnd() * Math.PI * 2;
+      const d = 9 + rnd() * 17;
+      const [x, z] = [HEARTH.x + Math.cos(a) * d, HEARTH.z + Math.sin(a) * d];
+      if (room(this.land, x, z, 1.9)) return { x, z, r: 6 };
+    }
+    return { ...HEARTH, r: 8 };
+  }
+
+  /** Every tamed one is wild again, as at the start of a journey. */
+  untame(): void {
+    for (const one of this.living) {
+      for (let i = 0; i < one.tamed; i++) (one.brains[i] as Beast).free(this.land);
+      one.tamed = 0;
+    }
+    this.leaving.clear();
+  }
+
+  /** Follow, or go home. */
+  order(beast: Beast, order: Order, place: number): void {
+    if (!beast.master) return;
+    beast.master.place = place;
+    beast.obey(order);
+    if (order === 'home') beast.depart(this.land, this.stir);
+  }
+
+  /** Which one of which group this is. */
+  idOf(beast: Beast): { group: string; index: number; kind: CreatureKind } | null {
+    for (const { group, brains, ids } of this.living) {
+      const i = brains.indexOf(beast);
+      if (i >= 0) return { group: group.name, index: ids[i], kind: group.kind };
+    }
+    return null;
+  }
+
   /** The nearest one that would be petted, if any (#148). */
   willing(): { kind: CreatureKind; x: number; y: number; z: number; brain: Beast } | null {
     let best: ReturnType<Creatures['willing']> = null;
@@ -335,7 +413,8 @@ export class Creatures {
       for (const brain of brains) {
         if (!(brain instanceof Beast) || !brain.willing(this.stir)) continue;
         const { x, y, z } = brain.body;
-        const d = Math.hypot(x - this.stir.x, z - this.stir.z);
+        // A wild one that lets you near comes before those that always do.
+        const d = Math.hypot(x - this.stir.x, z - this.stir.z) + (brain.master ? 2 : 0);
         if (d < near) [near, best] = [d, { kind: group.kind, x, y, z, brain }];
       }
     }

@@ -459,6 +459,7 @@ export class GameBase {
       onPanelClosed: () => this.onPanelClosed(),
       onReturnToTitle: () => this.returnToTitle(),
       onAutoEquipChanged: (value) => this.setAutoEquip(value),
+      onCompanion: (what, i, name) => this.tellCompanion(what, i, name),
       onAttire: (attire, dye) => void this.wearAttire(attire, dye),
       onEquipItem: (itemId) => this.equipItem(itemId),
       onDiscardItem: (itemId) => this.discardItem(itemId),
@@ -531,6 +532,9 @@ export class GameBase {
   protected warmArts(): void {}
 
   /** #149: change clothes. The first time their body is fetched and its shaders are linked before it shows. */
+  /** #148: orders from the backpack. */
+  protected tellCompanion(_what: 'follow' | 'home' | 'rename' | 'release', _i: number, _name?: string): void {}
+
   async wearAttire(attire: Attire, dye?: string): Promise<boolean> {
     const { pilgrim } = this;
     if (pilgrim) {
