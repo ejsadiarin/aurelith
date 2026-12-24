@@ -98,6 +98,12 @@ def zol_big(i):
     pour = wide(bp(rng.standard_normal(n), 500, 7000) * e * (1 + .45 * np.sin(2 * np.pi * 31 * k)), 13); pour /= np.abs(pour).max()
     head = zol(i); head = head[:secs(.9)] * np.linspace(1, 0, secs(.9))[:, None] ** .6
     x = put((head, 1.1), (norm(core), .45), (pour, .55), (wide(sweep(1.9, 5000, 500, 1.2, .25)), .6, .05), (whole('boom1', 1.8, rate=.9), .95), (whole('boom3', 1.8), .5, .02), (sub(115, 32, 1.6), .95)); return room(balance(x, [2, 3, 0, -2, -3, -3, -4, -6, -11], 8), 1.5, .28, 8000)
+def zol_grand(_):
+    """The Grand Circle let go: the tap's strike a size up, the floor gone from under it, then a wall of wind and one low chord for as long as the beam pours."""
+    t = 3.4; n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .02) * np.where(k < 1.6, 1 - .1 * k, .84 * np.exp(-(k - 1.6) * 3.4)); r = 110
+    core = np.tanh(tones(t, [(r / 2, .8), (r, 1), (r * 1.5, .8), (r * 2, .7), (r * 3, .4)], .007) * e[:, None] * 1.8); pour = wide(bp(rng.standard_normal(n), 280, 6500) * e * (1 + .4 * np.sin(2 * np.pi * 23 * k)), 13); pour /= np.abs(pour).max()
+    head = zol(0); roar = air(drive(take('boom4', .2, 3., i=.001, o=1.6), 2), 1, 2500)
+    x = put((head, 1.1), (snap(tear(.2, 70), 1), .7), (whole('boom1', 2.4, rate=.8), 1.1), (whole('boom3', 2.4, rate=.9), .8, .03), (roar, .6, .02), (norm(core), .5), (pour, .6), (wide(sweep(2.4, 7000, 350, 1.3, .12)), .7, .03), (sub(98, 26, 2.6), 1.1)); return room(balance(x, [3, 3, 0, -2, -3, -3, -4, -6, -11], 9), 2., .3, 7000)
 def zol_hit(i): x = put((whole(['boom2', 'boom1', 'boom2'][i], .8, rate=[1.1, 1.25, .95][i]), 1), (sweep(.4, 7000, 900, 1.1, .04), .6), (zol_breath(i)[:secs(.35)] * np.linspace(1, 0, secs(.35))[:, None], .4), (grains(.6, 140, (1500, 9000), (1, 5)), .3, .02), (cut(*BODY[i], .3, rate=.8), .7)); return room(balance(x, [-2, 1, 0, -2, -3, -3, -4, -6, -11], 9), .8, .2)
 def purple_draw(_):
     """Everything drawn in: air, light, the pitch of the room itself."""
@@ -128,6 +134,6 @@ ELEMENTS = {
     'fire_whoosh': (-17, 4, fire_whoosh), 'fire_roar': (-15, 3, fire_roar), 'fire_loop': (-22, 1, fire_loop), 'fire_blast': (-13, 3, fire_blast),
     'splash': (-17, 4, splash), 'wave': (-17, 3, wave), 'water_loop': (-22, 1, water_loop),
     'wind_gust': (-18, 4, gust), 'wind_rush': (-17, 3, rush), 'wind_loop': (-22, 1, wind_loop), 'wind_slash': (-16, 4, wind_slash), 'cyclone_loop': (-18, 1, cyclone), 'swish': (-19, 5, swish), 'swish_heavy': (-17, 4, swish_heavy),
-    'zol_breath': (-15, 3, zol_breath), 'zol': (-15, 3, zol), 'zol_big': (-12, 2, zol_big), 'zol_hit': (-15, 3, zol_hit), 'purple_draw': (-15, 1, purple_draw), 'purple_blast': (-10, 1, purple_blast), 'blast': (-13, 3, blast), 'void_in': (-18, 2, void_in),
+    'zol_breath': (-15, 3, zol_breath), 'zol': (-15, 3, zol), 'zol_big': (-12, 2, zol_big), 'zol_grand': (-10, 1, zol_grand), 'zol_hit': (-15, 3, zol_hit), 'purple_draw': (-15, 1, purple_draw), 'purple_blast': (-10, 1, purple_blast), 'blast': (-13, 3, blast), 'void_in': (-18, 2, void_in),
     'earth_tear': (-15, 3, earth_tear),
 }

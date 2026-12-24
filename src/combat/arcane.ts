@@ -7,6 +7,11 @@ export const ARCANE = {
   zoltrain: { shots: 12, open: 0.035, first: 0.34, every: 0.065, damage: 0.3, bend: 1.9, halfWidth: 0.5 },
   /** Circles open high over the mark; each shot comes straight down. */
   zolrain: { shots: 8, height: 17, open: 0.06, first: 0.6, every: 0.11, damage: 0.45, radius: 1.5, bore: 0.8, spread: 5 },
+  /**
+   * The Grand Circle, an Ultimate: written over `gather` seconds in front of and
+   * above the caster, then one beam as wide as a house wall for `pour` seconds.
+   */
+  zolgrand: { gather: 1.25, pour: 1.7, up: 2.9, ahead: 1.8, radius: 2.1, halfWidth: 2.5, every: 0.17, ticks: 10, damage: 1.25, dig: { radius: 2.8, width: 3, depth: 1.5, bore: 2.4, steps: 14, seconds: 0.7, clearance: 4.4, ahead: 5 } },
 } as const;
 
 export interface CirclePlace {

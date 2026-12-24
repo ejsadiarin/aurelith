@@ -317,6 +317,7 @@ const AUDITION: [string, string[], number][] = [
   ['Light: Mend', ['mend'], 2.8],
   ['Void: Hollow Purple', ['purple'], 4.4],
   ['Ultimate: Rising Sun', ['risingsun'], 5.6],
+  ['Ultimate: Grand Circle', ['zolgrand'], 4.5],
 ];
 
 async function audition(newPage: () => Promise<Page>): Promise<void> {

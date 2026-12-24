@@ -18,8 +18,8 @@ export const SHEET_FRAMES = 64;
 /** Sheets that loop; the others play once over the particle's life. */
 const LOOPS: Record<SheetId, boolean> = { burst: false, flame: true, puff: false, jet: true };
 
-export type RampId = 'fire' | 'aether' | 'void' | 'sun';
-const RAMP_IDS: Record<RampId, number> = { fire: 0, aether: 1, void: 2, sun: 3 };
+export type RampId = 'fire' | 'aether' | 'void' | 'sun' | 'arcane';
+const RAMP_IDS: Record<RampId, number> = { fire: 0, aether: 1, void: 2, sun: 3, arcane: 4 };
 
 /** Heat → linear HDR, five stops (heat 0.2, 0.45, 0.7, 0.88, 1). */
 const RAMPS: Record<RampId, readonly (readonly [number, number, number])[]> = {
@@ -27,6 +27,7 @@ const RAMPS: Record<RampId, readonly (readonly [number, number, number])[]> = {
   sun: [[0.3, 0.05, 0.004], [1.3, 0.36, 0.03], [2.9, 1.25, 0.16], [4.6, 2.9, 0.8], [6.4, 5.4, 2.9]],
   aether: [[0.0, 0.03, 0.12], [0.02, 0.22, 0.62], [0.12, 0.9, 1.9], [0.8, 2.6, 4.0], [3.2, 5.2, 6.2]],
   void: [[0.05, 0.0, 0.1], [0.26, 0.02, 0.6], [0.8, 0.12, 2.0], [2.2, 0.8, 4.2], [4.6, 3.2, 6.4]],
+  arcane: [[0.01, 0.005, 0.12], [0.05, 0.04, 0.75], [0.2, 0.2, 2.2], [1.1, 1.2, 4.4], [4.2, 4.4, 6.6]],
 };
 
 export interface VolumeSpawn {
@@ -200,7 +201,7 @@ const FRAG = /* glsl */ `
   precision highp sampler2DArray;
   uniform sampler2DArray uLight; // lit from right, above, left
   uniform sampler2DArray uBody;  // opacity, heat, lit from below
-  uniform vec3 uRamps[20];
+  uniform vec3 uRamps[25];
   uniform vec3 uSunColor;
   uniform vec3 uSkyColor;
   uniform vec3 uGroundColor;

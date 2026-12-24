@@ -344,4 +344,6 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   tide10: [-1.8, -1.2],
   'tidal:10': [-0.9, 1],
   tide11: [-0.9, 1],
+  zolgrand: [-1.8, -5.1],
+  zolgrand_gather: [5.7, 0],
 };

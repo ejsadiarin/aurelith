@@ -1466,7 +1466,7 @@ export class CombatAbilities extends ElementalCombat {
     this.spellFlourish(ARCANE, charged ? 1.75 : 1.1);
     this.vfx.streakBurst(from, ARCANE, charged ? 1.5 : 0.8, charged ? 9 : 5);
     const beam = this.pathPoints(path, 24);
-    this.vfx.arcaneLaser(beam, ARCANE, charged ? 0.8 : 0.52, charged);
+    this.vfx.arcaneLaser(beam, ARCANE, charged ? 0.62 : 0.4, charged);
     _circleDir.subVectors(beam[1], beam[0]).normalize();
     this.vfx.circle.fire(_circleAt.copy(beam[0]).addScaledVector(_circleDir, CIRCLE_AHEAD), _circleDir, charged);
     this.lastZoltraakAt = this.elapsed;

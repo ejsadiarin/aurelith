@@ -119,6 +119,7 @@ const ARTS: Record<string, { hand: string; arts: Art[] }> = {
   katana: { hand: 'katana', arts: [['thunderstep', 9, 3], ['skyclap', 9, 4.2], ['silence', 6, 4], ['galedraw', 6, 2.6], ['petal', 4, 2.6], ['reed', 2.6, 3.4], ['winteredge', 4, 3], ['eclipsecut', 5, 2.8]] },
   water: { hand: 'katana', arts: [['tide1', 3, 2.2], ['tide2', 3, 2.4], ['tide4', 3, 2.2], ['tide5', 3, 2.8], ['tide8', 4, 3], ['tide9', 5, 2.8], ['tide10', 6, 4.4], ['tide11', 3, 3]] },
   swords: { hand: '', arts: [['shieldrush', 7, 3], ['sunder', 4, 3.2], ['stonebreaker', 2.4, 3], ['verdict', 5, 3.6], ['rally', 3, 3], ['windshear', 7, 2.8], ['swallow', 5, 3], ['wake', 4, 3.4], ['crescendo', 3, 3.4], ['emberbrand', 3, 3], ['hundredfold', 6, 3.8], ['hallow', 3, 3.6]] },
+  grand: { hand: 'staff', arts: [['zolgrand', 14, 5]] },
   spells: { hand: 'staff', arts: [['zoltrain', 11, 3.2], ['zolrain', 11, 4], ['beam', 11, 2.8], ['rasengan', 10, 3.4, 0.8], ['cannon', 14, 5.4, 1], ['updraft', 7, 3.2], ['upheaval', 8, 3.4], ['glacier', 7, 3.2], ['bastion', 5, 2.8], ['stormcloud', 9, 5.4]] },
   spells2: { hand: 'staff', arts: [['rainfall', 8, 4.4], ['waterprison', 7, 4], ['gravity', 6, 3.4, 0], ['chains', 8, 3.4], ['legion', 7, 3.4], ['ward', 7, 3], ['elsewhere', 8, 2.6], ['lodestone', 7, 3.4], ['recoil', 4, 3]] },
   ultimates: { hand: '', arts: [['dawnbringer', 16, 7.5, 1], ['cleave', 9, 3.6], ['requiem', 9, 7], ['sanctum', 8, 6]] },
@@ -135,7 +136,7 @@ function arts(group: string): Scene[] {
       at: [0, 30, Math.PI],
       setup: `__a.training.reset(); ${hands ? arm('runehands') : hand ? arm(hand) : holding(id)}; __a.training.spawn('sentinel', 0, ${z}); __a.training.spawn('sentinel', 1.5, ${z - 0.9})`,
       // Three of the ultimates only leave by their own key.
-      beats: ['risingsun', 'requiem', 'sanctum'].includes(id) ? [[0.35, `__a.ultimate.set('${id}'); __a.ultimate.fill(); __a.aim.cursor(0, ${z})`], [0.4, '__a.ultimate.cast()']] : [[0.4, `__a.cast('${id}', { target: { x: 0, z: ${z} }${charge !== undefined ? `, charge: ${charge}` : ''} })`], ...(more ?? [])],
+      beats: ['risingsun', 'requiem', 'sanctum', 'zolgrand'].includes(id) ? [[0.35, `__a.ultimate.set('${id}'); __a.ultimate.fill(); __a.aim.cursor(0, ${z})`], [0.4, '__a.ultimate.cast()']] : [[0.4, `__a.cast('${id}', { target: { x: 0, z: ${z} }${charge !== undefined ? `, charge: ${charge}` : ''} })`], ...(more ?? [])],
       seconds,
       cam: far < 6 ? [5, 3, 2.5, 3.5] : [6, 5, 3.4, 6.5],
     };

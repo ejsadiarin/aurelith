@@ -130,6 +130,7 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   // #112.
   zoltrain: attack('void', 0.3, 1.2, 0),
   zolrain: attack('void', 0.4, 2, 0.6),
+  zolgrand: attack('void', 1, 16, 1),
   ...Object.fromEntries(TIDAL_POWER.map((power, i) => [`tidal${i}`, attack('tide', power > 0 && power < 2.5 ? 0.6 : 1, power, i === 4 ? 1 : 0.9)])),
 };
 

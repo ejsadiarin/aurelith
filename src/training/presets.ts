@@ -44,8 +44,8 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'plain', name: 'The Plain Mage', line: 'Zoltraak on the move, behind hexagon shields.', family: 'staff', difficulty: 1,
-    skills: ['zoltraak', 'zoltrain', 'zolrain', 'mirror', 'lattice', 'cloister', 'legion'], buffs: ['ward', 'mend'], ultimate: 'sanctum',
-    combo: 'Zoltraak (Q): tap it, or hold for the long shot. The barrage (E) for one who stands, Skyfall (R) for one who hides. A small pane (F), a wall (Z) or a dome (X).',
+    skills: ['zoltraak', 'zoltrain', 'zolrain', 'mirror', 'lattice', 'cloister', 'legion'], buffs: ['ward', 'mend'], ultimate: 'zolgrand',
+    combo: 'Zoltraak (Q): tap it, or hold for the long shot. The barrage (E) for one who stands, Skyfall (R) for one who hides. A small pane (F), a wall (Z) or a dome (X). Full Resonance: the Grand Circle (T).',
   },
   {
     id: 'infinite', name: 'Red and Blue', line: 'Draw them in, throw them off, stand behind them.', family: 'runehands', difficulty: 3,

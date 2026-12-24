@@ -6,7 +6,8 @@ import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import { Arrows } from './vfx/Arrows';
 import { VfxKit } from './vfx/kit/VfxKit';
-import { RuneCircle } from './vfx/RuneCircle';
+import { LightBeam } from './vfx/LightBeam';
+import { GRAND_LAYERS, RuneCircle } from './vfx/RuneCircle';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
 import { HexLight } from './vfx/HexLight';
@@ -535,6 +536,12 @@ export class SpellVfx {
   readonly kit: VfxKit;
   /** Zoltraak's magic circle, at the staff. */
   readonly circle: RuneCircle;
+  /** The Grand Circle and its beam. */
+  readonly grandCircle: RuneCircle;
+  readonly grandBeam: LightBeam;
+  /** The plain shots', taken in turn: quick taps overlap. */
+  private readonly shotBeams: LightBeam[] = [];
+  private nextBeam = 0;
   /** #78: lit volumes, ice, water and skill light (drawn by the post stack's MatterPass). */
   readonly matter = new Matter();
   /** #109: the hero's arrows, in the air and where they stand. */
@@ -557,6 +564,9 @@ export class SpellVfx {
     scene.add(this.root);
     this.kit = new VfxKit(scene);
     this.circle = new RuneCircle(scene);
+    this.grandCircle = new RuneCircle(scene, GRAND_LAYERS);
+    this.grandBeam = new LightBeam(scene);
+    for (let i = 0; i < 4; i++) this.shotBeams.push(new LightBeam(scene));
     this.strokeSlash = new StrokeSlash(scene);
     scene.add(this.matter.lights, this.arrows.mesh);
     scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh);
@@ -662,6 +672,9 @@ export class SpellVfx {
     this.updateWard(step, elapsed);
     this.kit.update(step, elapsed);
     this.circle.update(step, elapsed);
+    this.grandCircle.update(step, elapsed);
+    this.grandBeam.update(step, elapsed);
+    for (const beam of this.shotBeams) beam.update(step, elapsed);
     this.arrows.update(step);
     this.matter.update(step, elapsed, this.eye);
     this.hex.update(step);
@@ -1590,9 +1603,11 @@ export class SpellVfx {
       this.spawnFlash(to.x, to.y, to.z, color, 0.4, 1.3, 0.2, 'star', 1, 1, 0.8);
       return;
     }
-    // #16: the beam is two pooled ribbons (no per-cast geometry).
+    // The beam is a tube built once and laid along the flight (no per-cast geometry).
     const w = clamp(width, 0.05, 1.4);
-    Arts.zoltraakBeam(this.kit, this.matter, points, color, w, charged);
+    this.shotBeams[this.nextBeam].fire(points, w, charged ? 1.1 : 0.42);
+    this.nextBeam = (this.nextBeam + 1) % this.shotBeams.length;
+    Arts.zoltraakBeam(this.kit, this.matter, points, charged);
 
     _v.set(dx / len, dy / len, dz / len);
     this.spawnFlash(from.x, from.y, from.z, color, charged ? 1.2 : 0.7, charged ? 3.2 : 1.8, 0.24, 'star', 1, 1, 0.9);
@@ -3316,6 +3331,9 @@ export class SpellVfx {
     this.strokeSlash.dispose();
     this.kit.dispose();
     this.circle.dispose();
+    this.grandCircle.dispose();
+    this.grandBeam.dispose();
+    for (const beam of this.shotBeams) beam.dispose();
 
     for (const r of this.rings) {
       r.active = false;

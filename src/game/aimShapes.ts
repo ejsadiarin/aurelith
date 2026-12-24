@@ -62,6 +62,7 @@ export const SKILL_RANGE = {
   zoltraak: { short: 28, charged: 82 },
   beam: { short: 22, charged: 22 },
   purple: { short: 60, charged: 60 },
+  zolgrand: { short: 70, charged: 70 },
   rasengan: { short: 17, charged: 17 },
   moonfang: { short: 60, charged: 90 },
   cannon: { short: 46, charged: 46 },
@@ -148,7 +149,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
       chargedHalfWidth: 1.15,
       chargeAt: 0.55,
     },
-    color: 0xc9a2ff,
+    color: 0x8f96ff,
   },
   purple: { shape: { kind: 'line', length: SKILL_RANGE.purple.short, halfWidth: PURPLE_RADIUS, fixed: true }, color: 0xb071ff },
   rasengan: {
@@ -249,8 +250,9 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   galedraw: { shape: { kind: 'line', length: FAMILIES.galedraw.length, halfWidth: FAMILIES.galedraw.halfWidth, fixed: true }, color: 0xc9f0e6 },
   skyclap: { shape: { kind: 'circle', radius: FAMILIES.skyclap.radius, range: FAMILIES.skyclap.range }, color: 0xffe98a },
   stormlance: { shape: { kind: 'line', length: FAMILIES.stormlance.length, halfWidth: FAMILIES.stormlance.halfWidth, fixed: true }, color: 0xbfe9ff },
-  zoltrain: { shape: { kind: 'circle', radius: 3.4, range: 34 }, color: 0xc9a2ff },
-  zolrain: { shape: { kind: 'circle', radius: 5, range: 40 }, color: 0xc9a2ff },
+  zoltrain: { shape: { kind: 'circle', radius: 3.4, range: 34 }, color: 0x8f96ff },
+  zolrain: { shape: { kind: 'circle', radius: 5, range: 40 }, color: 0x8f96ff },
+  zolgrand: { shape: { kind: 'line', length: SKILL_RANGE.zolgrand.short, halfWidth: 2.5, fixed: true }, color: 0x8f96ff },
   // #113.
   silence: { shape: { kind: 'self', radius: FAMILIES.silence.range }, color: 0xffe98a },
   stormpoints: { shape: { kind: 'line', length: FAMILIES.stormpoints.range, halfWidth: 0.9, fixed: true }, color: 0xbfe0ff },

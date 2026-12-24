@@ -104,6 +104,7 @@ export type SpellId =
   // #112: Zoltraak's kin.
   | 'zoltrain'
   | 'zolrain'
+  | 'zolgrand'
   // #113: the second pass.
   | 'silence'
   | 'stormpoints'

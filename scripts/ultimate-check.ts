@@ -14,7 +14,7 @@
  *  - clash: a Warden's eclipse beam meets the Solar Cannon; mashing wins (clip)
  *  - balance: damage per focus of Chains / Gravity vs the median of the old arts
  *
- *   npm run ultimate:check   (ULT_ONLY=cast,sanctum,requiem,chains,legion,gravity,clash,balance; ULT_SHOTS=0)
+ *   npm run ultimate:check   (ULT_ONLY=cast,sanctum,requiem,grand,chains,legion,gravity,clash,balance; ULT_SHOTS=0)
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -261,6 +261,26 @@ async function main(): Promise<void> {
       }
       if (max >= 40 && max <= 80 && det === max) ok(`Heaven's Requiem: ${max} blades stuck, ${det} detonated in sequence, ${hitsOf(st, 'requiem')} hits`);
       else fail(`requiem landed ${max}, detonated ${det}`);
+    }
+
+    /* ---- The Grand Circle (staff) --------------------------------------------- */
+    if (want('grand')) {
+      const P = await enter(true);
+      await wield(page, 'zolgrand');
+      await debug(page, `(__a.settings.set('controls.castMode', 'quick'), __a.ultimate.set('zolgrand'), __a.training.spawn('sentinel', ${P.x}, ${P.z - 12}), __a.training.spawn('sentinel', ${P.x}, ${P.z - 30}), __a.training.spawn('sentinel', ${P.x + 9}, ${P.z - 12}))`);
+      await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 15})`);
+      await step(10);
+      const programs = await debug<string[]>(page, '__a.vfx.programs()');
+      await debug(page, '(__a.ultimate.fill(), __a.ultimate.cast())');
+      await step(60);
+      const early = hitsOf(await stats(), 'zolgrand');
+      await step(140);
+      const hits = hitsOf(await stats(), 'zolgrand');
+      const late = (await debug<string[]>(page, '__a.vfx.programs()')).filter((p) => !programs.includes(p));
+      if (early === 0 && hits === 20) ok('the Grand Circle: nothing while it is written, then ten blows on both in its way and none on the one beside it');
+      else fail(`Grand Circle: ${early} hits while written, ${hits} in all (20 expected)`);
+      if (late.length === 0) ok('and no shader is linked for it');
+      else fail(`Grand Circle linked ${late.join(', ')}`);
     }
 
     /* ---- 4. Chains of Dawn -------------------------------------------------- */

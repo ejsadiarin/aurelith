@@ -1255,6 +1255,15 @@ export const SPELLS: Record<
     description: 'Circles open high above the place you mark and eight shots come straight down through roof and rock.',
     requiresSkill: 'zoltraak',
   },
+  zolgrand: {
+    name: 'Zoltraak: Grand Circle',
+    cost: 0,
+    cooldown: 0,
+    glyph: 'i-zolgrand',
+    school: 'Ultimate',
+    description: 'Ultimate (full Resonance). One circle, far larger than you, and the whole of the magic through it: a beam that pours for almost two seconds and goes through everything.' + rangeNote('zolgrand'),
+    requiresSkill: 'zoltraak',
+  },
 
 };
 

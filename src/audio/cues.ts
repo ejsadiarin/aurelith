@@ -80,6 +80,7 @@ export const SAMPLE_FAMILIES = {
   zol: 3,
   zol_breath: 3,
   zol_big: 2,
+  zol_grand: 1,
   zol_hit: 3,
   purple_draw: 1,
   purple_blast: 1,
@@ -553,6 +554,16 @@ export const CUES: Record<string, AudioCue> = {
     tier: 'heavy',
     priority: 4,
   },
+  // The Grand Circle: it draws the air in while it is written, then lets all of it go.
+  zolgrand: {
+    release: L([s('zol_grand', 1)]),
+    impact: L([s('zol_hit', 1, { rate: 0.8 })]),
+    tier: 'ultimate',
+    impactTier: 'hit',
+    priority: 6,
+    weight: 'cataclysm',
+  },
+  zolgrand_gather: { release: L([s('void_in', 1, { rate: 1.02 })]), priority: 5, tier: 'heavy' },
   step: {
     release: mix(at(0.8, GALE.rush(1.4)), ARCANE.breath(0.25, 0.24)),
     // Arrival: a soft air-pop where the blink lands.

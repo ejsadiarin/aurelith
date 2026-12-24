@@ -87,9 +87,9 @@ describe('beam clash (#26, #52)', () => {
 });
 
 describe('Anime Arts II data (#26)', () => {
-  it('three arts join the loadout pool; six Ultimates; the default loadout is 7 + 3', () => {
+  it('three arts join the loadout pool; seven Ultimates; the default loadout is 7 + 3', () => {
     for (const id of ARTS) expect(LOADOUT_ARTS).toContain(id);
-    expect([...ULTIMATES].sort()).toEqual(['cleave', 'dawnbringer', 'purple', 'requiem', 'risingsun', 'sanctum']);
+    expect([...ULTIMATES].sort()).toEqual(['cleave', 'dawnbringer', 'purple', 'requiem', 'risingsun', 'sanctum', 'zolgrand']);
     expect(DEFAULT_LOADOUT).toHaveLength(10);
     expect(sanitizeUltimate('nope')).toBe(DEFAULT_ULTIMATE);
     expect(sanitizeUltimate('requiem')).toBe('requiem');
@@ -98,8 +98,8 @@ describe('Anime Arts II data (#26)', () => {
   it('every new art and Ultimate has a spell, a skill node, an aim shape, an animation and a cue', () => {
     for (const id of [...ARTS, ...ULTIMATES] as SpellId[]) {
       expect(SPELLS[id], id).toBeTruthy();
-      // Rising Sun is the greataxe's from the start; Cleave is drawn, not aimed.
-      if (id !== 'risingsun') expect(SKILL_NODES.some((n) => n.id === id), id).toBe(true);
+      // Rising Sun is the greataxe's from the start; the Grand Circle comes with Zoltraak; Cleave is drawn, not aimed.
+      if (id !== 'risingsun' && id !== 'zolgrand') expect(SKILL_NODES.some((n) => n.id === id), id).toBe(true);
       if (id !== 'cleave') expect(id in AIM_SHAPES, id).toBe(true);
       expect(CUES[id], id).toBeTruthy();
     }

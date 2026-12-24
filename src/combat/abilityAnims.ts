@@ -46,6 +46,7 @@ export type ActionId =
   | 'dawnbringer'
   | 'zoltrain'
   | 'zolrain'
+  | 'zolgrand'
   | 'chains'
   | 'chains_yank'
   | 'legion'
@@ -330,6 +331,7 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // Black Corona stance: the shield snapped up and broken open.
   corona: upper('Idle_Shield_Break', 0.1, 0.16, 0.12, 0.3, { speed: 1.4 }),
   // Solar Cannon: both palms driven forward and held for the 3 s pour.
+  zolgrand: full('Push_Loop', 0.1, 1.25, 1.75, 0.45, { rootLock: true, blend: 0.2 }),
   cannon: full('Push_Loop', 0.1, 0.16, 3.0, 0.4, { rootLock: true }),
   // Dawnbringer: the gathered sphere thrown overhand.
   dawnbringer: full('OverhandThrow', 0.2, 0.22, 0.14, 0.4, { rootLock: true, ...HURL }),

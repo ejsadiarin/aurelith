@@ -207,10 +207,10 @@ const PRIORITY: Record<ProfileName, number> = {
 };
 
 /** Arts whose impact frame has their own colour instead of the profile's gold. */
-const ACCENTS: Readonly<Record<string, string>> = { zoltraak: '#b56cff' };
+const ACCENTS: Readonly<Record<string, string>> = { zoltraak: '#8f92ff' };
 
 /** #83: arts whose blows are read from the steel and the target alone: no full-screen frame, even on a kill. */
-const FRAMELESS: ReadonlySet<string> = new Set(['moonfang', 'zoltrain', 'zolrain', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'faultline', 'stonebreaker', 'chainbolt', 'reaction:shock', 'stormcloud', 'cyclone', 'firestorm', 'waterspout', 'updraft', 'wildfire', 'undertow', 'icicle', 'skybolt', 'skyspear', 'heron', 'windshear', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'winteredge', 'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier', 'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict', 'elsewhere', 'lodestone', 'recoil', ...Array.from({ length: 11 }, (_, i) => `tidal${i}`)]);
+const FRAMELESS: ReadonlySet<string> = new Set(['moonfang', 'zoltrain', 'zolrain', 'zolgrand', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'faultline', 'stonebreaker', 'chainbolt', 'reaction:shock', 'stormcloud', 'cyclone', 'firestorm', 'waterspout', 'updraft', 'wildfire', 'undertow', 'icicle', 'skybolt', 'skyspear', 'heron', 'windshear', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'winteredge', 'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier', 'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict', 'elsewhere', 'lodestone', 'recoil', ...Array.from({ length: 11 }, (_, i) => `tidal${i}`)]);
 
 export interface FeedbackHost {
   playImpact: (

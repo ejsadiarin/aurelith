@@ -107,6 +107,7 @@ export const SLOT_CATEGORY = {
   stormlance: 'skill',
   zoltrain: 'skill',
   zolrain: 'skill',
+  zolgrand: 'ultimate',
   // #113.
   silence: 'skill',
   stormpoints: 'skill',
@@ -210,6 +211,7 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   stormlance: 'attack',
   zoltrain: 'attack',
   zolrain: 'attack',
+  zolgrand: 'attack',
   // #113.
   silence: 'attack',
   stormpoints: 'attack',

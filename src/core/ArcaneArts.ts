@@ -1,16 +1,20 @@
 import * as THREE from 'three';
 import { ARCANE, barragePlace, skyfallPlace, type CirclePlace } from '../combat/arcane';
-import { beamPoint } from '../game/aimShapes';
+import { copyShotPath, createShotPath, groundRun, pathHalfWidth, pathPointAt, type ShotPath, type TravelSpell } from '../game/aimPath';
+import { beamPoint, type PathPoint } from '../game/aimShapes';
+import type { UltimateId } from '../game/loadout';
+import type { SpellId } from '../game/types';
 import type { Enemy } from '../game/Enemies';
-import { circleFire, circleOpen, shotBeam, shotLand } from '../visuals/vfx/arts/arcaneArts';
+import { circleFire, circleOpen, grandGather, grandLoose, grandSparks, shotBeam, shotLand } from '../visuals/vfx/arts/arcaneArts';
 import { rand } from './rng';
 import { TempestArts } from './TempestArts';
 
 /**
  * Zoltraak's kin (#112): the barrage (many circles, many shots, one place) and
- * Skyfall (the same shots straight down from high above). Numbers: `combat/arcane`.
+ * Skyfall (the same shots straight down from high above), and the Grand Circle,
+ * its Ultimate. Numbers: `combat/arcane`.
  */
-const VIOLET = 0xc9a2ff;
+const VIOLET = 0x8f96ff;
 const POINTS = 14;
 const _place: CirclePlace = { right: 0, up: 0, ahead: 0 };
 const _spot = { x: 0, z: 0 };
@@ -18,10 +22,178 @@ const _pt = { x: 0, y: 0, z: 0 };
 const _from = new THREE.Vector3();
 const _to = new THREE.Vector3();
 const _n = new THREE.Vector3();
+const _run = { from: 0, to: 0 };
 const DOWN = new THREE.Vector3(0, -1, 0);
 
 export class ArcaneArts extends TempestArts {
   private readonly shotPoints = Array.from({ length: POINTS }, () => new THREE.Vector3());
+
+  /** The Grand Circle being written (`t` below its gather time) or pouring. */
+  private grand: { t: number; path: ShotPath; points: THREE.Vector3[]; ticks: number; emit: number; poured: boolean; carried: number } | null = null;
+
+  // ---- the Grand Circle ---------------------------------------------------------------
+
+  /** It leaves the middle of the circle, over the caster's head and a step ahead. */
+  protected override pathOrigin(spell: TravelSpell, ratio: number, aim: PathPoint, out: PathPoint): PathPoint {
+    if (spell !== 'zolgrand') return super.pathOrigin(spell, ratio, aim, out);
+    const c = ARCANE.zolgrand;
+    const dx = aim.x - this.playerPos.x;
+    const dz = aim.z - this.playerPos.z;
+    const d = Math.hypot(dx, dz);
+    out.x = this.playerPos.x + (d > 0.05 ? dx / d : Math.sin(this.playerFacing)) * c.ahead;
+    out.y = this.playerPos.y + c.up;
+    out.z = this.playerPos.z + (d > 0.05 ? dz / d : Math.cos(this.playerFacing)) * c.ahead;
+    return out;
+  }
+
+  /** Never down into the caster's own feet. */
+  protected override shapeAim(spell: TravelSpell, ratio: number, aim: PathPoint): void {
+    if (spell !== 'zolgrand') return super.shapeAim(spell, ratio, aim);
+    const dx = aim.x - this.playerPos.x;
+    const dz = aim.z - this.playerPos.z;
+    const d = Math.hypot(dx, dz);
+    if (d >= 9) return;
+    aim.x = this.playerPos.x + (d > 0.05 ? dx / d : Math.sin(this.playerFacing)) * 9;
+    aim.z = this.playerPos.z + (d > 0.05 ? dz / d : Math.cos(this.playerFacing)) * 9;
+    aim.y = Math.max(aim.y, this.world.heightAt(aim.x, aim.z));
+  }
+
+  protected override releaseUltimate(id: UltimateId, aim: { point: THREE.Vector3; path: ShotPath | null } | null): void {
+    if (id !== 'zolgrand') {
+      super.releaseUltimate(id, aim);
+      return;
+    }
+    const path = aim?.path ? copyShotPath(aim.path, createShotPath()) : this.buildShot('zolgrand', 0, this.shotAim(this.selectedEnemy?.alive ? this.selectedEnemy : null));
+    this.lastShot = { spell: 'zolgrand', path };
+    const points = this.pathPoints(path, 24);
+    this.playerFacing = Math.atan2(points[points.length - 1].x - this.playerPos.x, points[points.length - 1].z - this.playerPos.z);
+    this.moveTarget = null;
+    this.mage.abortActions();
+    this.mage.perform('zolgrand');
+    this.grand = { t: 0, path, points, ticks: 0, emit: 0, poured: false, carried: 1 };
+    this.audio.cue('zolgrand_gather', { at: this.playerPos });
+  }
+
+  private updateGrand(dt: number): void {
+    const g = this.grand;
+    if (!g || !this.pilgrim) return;
+    if (this.pilgrim.dead) return this.dropGrand();
+    const c = ARCANE.zolgrand;
+    g.t += dt;
+    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.2);
+    const end = g.points[g.points.length - 1];
+    const yaw = Math.atan2(end.x - this.playerPos.x, end.z - this.playerPos.z);
+    this.playerFacing = yaw;
+    this.mage.setFacing(yaw, false);
+    _n.subVectors(g.points[1], g.points[0]).normalize();
+    const at = _from.copy(g.points[0]);
+    g.emit -= dt;
+    const beat = g.emit <= 0;
+    if (beat) g.emit = 0.03;
+    if (g.t < c.gather) {
+      const u = g.t / c.gather;
+      // The day drains into it.
+      this.gatherLight(u);
+      this.vfx.grandCircle.hold(at, _n, u, 0.96);
+      if (beat) grandGather(this.vfx.matter, at, _n, u);
+      return;
+    }
+    if (!g.poured) this.pour(g, at);
+    this.gatherLight(1);
+    const poured = g.t - c.gather;
+    if (beat && poured < c.pour - 0.25) grandSparks(this.vfx.matter, g.points, c.radius);
+    while (g.ticks < c.ticks && poured >= g.ticks * c.every) this.grandTick(g);
+    if (poured >= c.pour) this.grand = null;
+  }
+
+  private pour(g: NonNullable<ArcaneArts['grand']>, at: THREE.Vector3): void {
+    const c = ARCANE.zolgrand;
+    g.poured = true;
+    g.carried = this.beamThrough('zolgrand', g.path, 2).carried;
+    g.points = this.pathPoints(g.path, 24);
+    this.vfx.grandCircle.fire(at, _n, true);
+    this.vfx.grandBeam.fire(g.points, c.radius, c.pour);
+    grandLoose(this.vfx.matter, this.vfx.kit, g.points);
+    this.audio.cue('zolgrand', { at: this.playerPos, part: 'release', aside: true });
+    this.impactFrame('critical', '#8f92ff');
+    this.shake(0.9, 1.4);
+    this.combatKick(9);
+    this.digGrand(g.path);
+  }
+
+  /** It goes through what stands in the way, a stretch at a time. */
+  private digGrand(path: ShotPath): void {
+    const d = ARCANE.zolgrand.dig;
+    const run = groundRun(path, (x, z) => this.world.heightAt(x, z), d.clearance, _run) ? { from: Math.max(d.ahead, _run.from), to: _run.to } : null;
+    const power = (this.pilgrim?.stats.spellPower ?? 0) * ARCANE.zolgrand.damage * ARCANE.zolgrand.ticks;
+    const erasure = this.world.openErasure(this.pathPoints(path, 25), run, d.radius, power, { width: d.width, depth: d.depth, bore: d.bore, color: VIOLET, spare: this.footing() });
+    for (let k = 0; k < d.steps; k++) {
+      const from = (path.length * k) / d.steps;
+      const to = (path.length * (k + 1)) / d.steps;
+      this.scheduler.schedule((d.seconds * k) / d.steps, () => {
+        if (!this.pilgrim || this.mode !== 'playing') return;
+        if (!erasure.step(from, to)) return;
+        pathPointAt(path, (from + to) / 2, _pt);
+        this.elements.mark('zolgrand', _to.set(_pt.x, _pt.y, _pt.z), d.width);
+      });
+    }
+  }
+
+  private grandTick(g: NonNullable<ArcaneArts['grand']>): void {
+    const c = ARCANE.zolgrand;
+    const first = g.ticks++ === 0;
+    if (!this.pilgrim || g.carried <= 0) return;
+    for (const { enemy } of this.pathEnemies(g.path, pathHalfWidth('zolgrand', false, 0))) {
+      const rolled = this.rollDamage(this.pilgrim.stats.spellPower * c.damage * g.carried);
+      this.applyHit(enemy, rolled.damage, rolled.crit, 'zolgrand', first ? 'heavy' : 'light');
+      enemy.slowFactor = Math.min(enemy.slowFactor, 0.5);
+      enemy.slowTimer = Math.max(enemy.slowTimer, 0.6);
+    }
+    this.shake(0.16, 0.2);
+  }
+
+  private dropGrand(): void {
+    this.grand = null;
+    this.vfx.grandCircle.cancel();
+    this.vfx.grandBeam.stop();
+  }
+
+  protected override updateBladeArts(dt: number): void {
+    super.updateBladeArts(dt);
+    if (this.mode === 'playing') this.updateGrand(dt);
+  }
+
+  protected override resetBladeArts(): void {
+    super.resetBladeArts();
+    if (this.grand) this.dropGrand();
+  }
+
+  // Nothing else is done while it is cast.
+  protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
+    if (!this.grand) super.castSpell(spell);
+  }
+
+  protected override castUltimate(): void {
+    if (!this.grand) super.castUltimate();
+  }
+
+  protected override tryBasicAttack(): boolean {
+    return this.grand ? false : super.tryBasicAttack();
+  }
+
+  protected override performEvade(dirX?: number, dirZ?: number): boolean {
+    return this.grand ? false : super.performEvade(dirX, dirZ);
+  }
+
+  protected override jump(): void {
+    if (!this.grand) super.jump();
+  }
+
+  protected override steadyFooting(): boolean {
+    return this.grand !== null || super.steadyFooting();
+  }
+
+  // ---- the barrage and Skyfall ----------------------------------------------------------
 
   /** Who stands within `radius` of the mark, the nearest first. */
   private under(at: THREE.Vector3, radius: number): Enemy[] {

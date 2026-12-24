@@ -119,6 +119,7 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   stormlance: only('spear'),
   zoltrain: spell('void'),
   zolrain: spell('void'),
+  zolgrand: spell('void'),
   // #113.
   silence: only('katana'),
   stormpoints: only('spear'),

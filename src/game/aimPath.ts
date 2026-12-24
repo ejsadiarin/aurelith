@@ -16,7 +16,7 @@
  */
 import { PURPLE_RADIUS, SKILL_RANGE, beamPoint, rasenganPoint, type AimSpell, type PathPoint } from './aimShapes';
 
-export type TravelSpell = 'zoltraak' | 'beam' | 'purple' | 'rasengan' | 'moonfang' | 'cannon' | 'gravity' | 'dawnbringer' | 'boulder' | 'icespears';
+export type TravelSpell = 'zoltraak' | 'zolgrand' | 'beam' | 'purple' | 'rasengan' | 'moonfang' | 'cannon' | 'gravity' | 'dawnbringer' | 'boulder' | 'icespears';
 
 export function isTravelSpell(spell: AimSpell): spell is TravelSpell {
   return spell in TRAVEL;
@@ -40,6 +40,7 @@ export interface TravelProfile {
 
 export const TRAVEL: Record<TravelSpell, TravelProfile> = {
   zoltraak: { shape: 'straight', end: 'point', stop: 'solid', lift: 1.05 },
+  zolgrand: { shape: 'straight', end: 'through', stop: 'ground', lift: 2.8 },
   beam: { shape: 'straight', end: 'through', stop: 'rock', lift: 1.1 },
   purple: { shape: 'straight', end: 'through', stop: 'ground', lift: 1.15 },
   rasengan: { shape: 'orb', end: 'point', stop: 'solid', lift: 1.15 },
@@ -69,6 +70,8 @@ export function pathHalfWidth(spell: TravelSpell, charged: boolean, ratio: numbe
   switch (spell) {
     case 'zoltraak':
       return charged ? 1.15 : 1.7;
+    case 'zolgrand':
+      return 2.5;
     case 'beam':
       return 1.6;
     case 'purple':
