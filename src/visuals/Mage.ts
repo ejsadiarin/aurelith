@@ -17,7 +17,7 @@ import type { Attire, ClassId, HeroId } from '../game/types';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { applyFade, clamp, collectFadeEntries, damp, wrapAngle, type FadeEntry } from './characters/ProceduralKit';
 import { ActionTimeline, actionLength, type ActionAnim, type ActionHandlers } from '../combat/AnimEvents';
-import { ACTION_ANIMS, BASIC_ANIMS, CHARGE_LOOPS, type ActionId } from '../combat/abilityAnims';
+import { ACTION_ANIMS, TWIN_ANIMS, BASIC_ANIMS, CHARGE_LOOPS, type ActionId } from '../combat/abilityAnims';
 import type { CastKind, GraphActionId, PlayOptions } from './hero/AnimGraph';
 import type { SwingState } from './hero/WeaponPose';
 import { pathOf } from './anim/swingPath';
@@ -403,7 +403,7 @@ export class Mage {
       this.basicIndex = (this.basicIndex + 1) % set.length;
       spec = set[this.basicIndex];
     } else {
-      spec = ACTION_ANIMS[id];
+      spec = (this.family === 'twinblades' && TWIN_ANIMS[id]) || ACTION_ANIMS[id];
     }
     this.aimPitch = 0;
     if (at) {

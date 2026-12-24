@@ -209,6 +209,7 @@ export class HeroRig implements HeroBody {
     this.classId = classId;
     this.family = family;
     showArms(this.arms, family, shield);
+    this.weaponPose.shield = this.arms.shield.visible;
     this.carry.show(family);
     const outfit = CLASS_OUTFIT[classId];
     for (const part of ['peasant', 'ranger'] as const) {

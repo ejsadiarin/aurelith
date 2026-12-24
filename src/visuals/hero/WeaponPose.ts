@@ -239,6 +239,10 @@ export class WeaponPose {
   private readonly haftGoal = new Float32Array(2);
   private haftKey = -2;
   private haftTurn = 0;
+  /** A shield hangs on the left forearm: that has to roll with the hand, or it shows the enemy its straps. */
+  shield = false;
+  private roll = 0;
+  private readonly wristRest = new THREE.Quaternion();
   private bodyKey = -1;
   private standing = 1;
   /** #99: goals of a swing whose turns are headings, as turns of the clip's body. */
@@ -272,6 +276,7 @@ export class WeaponPose {
     if (head) this.headRest.copy(head.getWorldQuaternion(_q)).invert();
     this.right = limb('r');
     this.left = limb('l');
+    if (this.left) this.wristRest.copy(this.left.hand.quaternion).invert();
     this.chest = ctx.bones.get('spine_03') ?? null;
     const r = this.right;
     this.scale = r ? (at(r.upper).distanceTo(at(r.lower)) + at(r.lower).distanceTo(at(r.hand))) / 0.52 : 1;
@@ -437,6 +442,8 @@ export class WeaponPose {
     const ready = !swing && stance !== undefined && speed < 2.4 && !graph.upperActive && (graph.state === 'loco' || graph.state === 'fidget');
     const spec = swing?.path.spec;
     const sourceR: Source = swing ? 'swing' : ready ? 'stance' : 'clip';
+    // Only poses that say which way the shield faces.
+    this.roll = damp(this.roll, this.shield && spec?.left === 'own' && spec.keys[0].lf !== undefined ? 1 : 0, 22, dt);
     const sourceL: Source = (spec ? spec.left === 'haft' : ready) ? 'haft' : spec?.left === 'own' ? 'swing' : 'clip';
     this.weight = damp(this.weight, sourceR === 'clip' ? 0 : 1, sourceR === 'clip' ? 8 : 14, dt);
 
@@ -558,6 +565,19 @@ export class WeaponPose {
     hand.pole.normalize();
     _pole.copy(hand.pole).applyQuaternion(_root);
     reach(hand.upper, hand.lower, hand.hand, _wrist, _pole);
+    setWorld(hand.hand, _q);
+    if (hand.side === 'l' && this.roll > 0.01) this.rollForearm(hand);
+  }
+
+  /** Hand the wrist's twist about the forearm to the forearm itself. `_q` is the hand's world turn. */
+  private rollForearm(hand: Hand): void {
+    _q2.copy(hand.hand.quaternion).multiply(this.wristRest);
+    _dir.copy(hand.hand.position).normalize();
+    let twist = 2 * Math.atan2(_dir.x * _q2.x + _dir.y * _q2.y + _dir.z * _q2.z, _q2.w);
+    if (twist > Math.PI) twist -= Math.PI * 2;
+    else if (twist < -Math.PI) twist += Math.PI * 2;
+    hand.lower.quaternion.multiply(_q2.setFromAxisAngle(_dir, twist * this.roll));
+    hand.lower.updateWorldMatrix(false, true);
     setWorld(hand.hand, _q);
   }
 

@@ -144,6 +144,7 @@ export class VrmHeroRig implements HeroBody {
     this.classId = classId;
     this.family = family;
     showArms(this.arms, family, shield);
+    this.weaponPose.shield = this.arms.shield.visible;
     this.carry.show(family);
     const worn = this.dye === 'weapon' ? classId : this.dye;
     const outfit = this.outfits[worn] ?? this.outfits.mage;

@@ -10,7 +10,7 @@ import type { ChargeSpell } from '../game/aimShapes';
 import type { WeaponFamily } from '../game/builds';
 import type { ActionAnim } from './AnimEvents';
 import type { SwingSpec } from './swings';
-import { BLADE_SWINGS, type BladeSwingId } from './bladeSwings';
+import { BLADE_SWINGS, TWIN_SWINGS, type BladeSwingId } from './bladeSwings';
 import { SWINGS } from './swings';
 
 export type ActionId =
@@ -406,3 +406,16 @@ export function actionAnim(id: Exclude<ActionId, 'basic'>): ActionAnim {
 export function attackName(anim: ActionAnim): string {
   return anim.swing?.id ?? anim.clip;
 }
+
+const twin = (id: keyof typeof TWIN_SWINGS, extra: Extra): ActionAnim => {
+  const spec: SwingSpec = TWIN_SWINGS[id];
+  const length = spec.keys[spec.keys.length - 1].t;
+  return anim('full', 'Sword_Idle', 0, spec.release, spec.active, +(length - spec.release - spec.active).toFixed(3), { swing: spec, rootLock: true, smear: true, ...extra });
+};
+/** Skills other blades have too, as two swords do them: the same moments, both hands at work. */
+export const TWIN_ANIMS: Partial<Record<ActionId, ActionAnim>> = {
+  thunderstep: twin('thunderstep', { cancelableAfter: 0.46, blend: 0.12 }),
+  emberbrand: twin('emberbrand', { cancelableAfter: 0.6, blend: 0.12, rootLock: false }),
+  hundredfold: twin('hundredfold', { blend: 0.05 }),
+  moonfang: twin('moonfang', { blend: 0.06, rootLock: false }),
+};
