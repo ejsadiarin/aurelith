@@ -405,15 +405,13 @@
   place-items: center;
 }
 
-/* ---------- the backpack ---------- */
-#panel-gear {
+/* ---------- every sheet ---------- */
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) {
   --serif: var(--sans);
   --prose: var(--sans);
   --gold: #8fdcff;
   --gold-bright: #ffffff;
   --parchment: var(--text);
-  width: min(1240px, 95vw);
-  height: min(800px, 92vh);
   border: 0;
   background:
     linear-gradient(118deg, rgba(127, 227, 255, 0.1), transparent 34%),
@@ -421,32 +419,32 @@
   box-shadow: 0 30px 90px rgba(5, 8, 24, 0.6);
   clip-path: polygon(26px 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%, 0 26px);
 }
-#panel-gear::before,
-#panel-gear .sheet-corner,
-#panel-gear .sheet-rule,
-#panel-gear .eyebrow,
-#panel-gear .gear-flavor,
-#panel-gear .gear-body::before,
-#panel-gear .equipped-row::before {
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet)::before,
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .sheet-corner,
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .sheet-rule,
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .eyebrow,
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .gear-flavor,
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .gear-body::before,
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .equipped-row::before {
   display: none;
 }
-#panel-gear .sheet-head {
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .sheet-head {
   padding: 22px 36px 14px;
   align-items: center;
 }
-#panel-gear .sheet-head h2 {
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .sheet-head h2 {
   font: 800 27px/1 var(--sans);
   letter-spacing: 0;
   color: #fff;
   text-shadow: none;
 }
-#panel-gear .close-btn {
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .close-btn {
   border: 0;
   color: #fff;
   background: rgba(196, 220, 255, 0.14);
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
 }
-#panel-gear .close-btn:hover {
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .close-btn:hover {
   background: #fff;
   color: var(--night-deep);
 }
@@ -455,7 +453,7 @@
   gap: 30px;
   padding: 8px 36px 18px;
 }
-#panel-gear .column-label {
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .column-label {
   color: #fff;
   font: 700 14px/1.2 var(--sans);
   letter-spacing: 0;
@@ -464,7 +462,7 @@
 #panel-gear .equipped-column::before {
   opacity: 0;
 }
-#panel-gear .sheet-foot {
+:is(#panel-gear, #panel-skills, #panel-journal, .settings-sheet) .sheet-foot {
   border: 0;
   background: rgba(10, 15, 34, 0.42);
   color: var(--text-dim);
@@ -478,10 +476,18 @@
   padding-right: 14px;
 }
 
-#panel-gear .weapon-row {
+#panel-gear,
+#panel-skills,
+#panel-journal {
+  width: min(1240px, 95vw);
+  height: min(800px, 92vh);
+}
+
+/* ---------- the backpack ---------- */
+:is(#panel-gear, #panel-skills) .weapon-row {
   gap: 7px;
 }
-#panel-gear .weapon-pick {
+:is(#panel-gear, #panel-skills) .weapon-pick {
   padding: 6px 2px 8px;
   gap: 2px;
   border: 0;
@@ -491,22 +497,22 @@
   font: 600 12px/1.15 var(--sans);
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
 }
-#panel-gear .weapon-pick .picture {
+:is(#panel-gear, #panel-skills) .weapon-pick .picture {
   width: 50px;
   height: 50px;
   justify-self: center;
   margin: 0 auto;
 }
-#panel-gear .weapon-pick:hover {
+:is(#panel-gear, #panel-skills) .weapon-pick:hover {
   background: rgba(196, 220, 255, 0.24);
   color: #fff;
 }
-#panel-gear .weapon-pick.is-held {
+:is(#panel-gear, #panel-skills) .weapon-pick.is-held {
   background: linear-gradient(180deg, #ffffff, #a9dcff);
   color: #17203c;
   font-weight: 800;
 }
-#panel-gear .bag-btn {
+:is(#panel-gear, #panel-skills) .bag-btn {
   border: 0;
   border-radius: 0;
   padding: 7px 14px;
@@ -517,14 +523,14 @@
   text-transform: none;
   clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 }
-#panel-gear .bag-btn:hover {
+:is(#panel-gear, #panel-skills) .bag-btn:hover {
   background: rgba(196, 220, 255, 0.34);
 }
-#panel-gear .bag-btn.is-primary {
+:is(#panel-gear, #panel-skills) .bag-btn.is-primary {
   background: var(--sunlit);
   color: #2a1d04;
 }
-#panel-gear .bag-btn.is-danger {
+:is(#panel-gear, #panel-skills) .bag-btn.is-danger {
   background: #ff6b78;
   color: #2b060b;
 }

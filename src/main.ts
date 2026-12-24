@@ -12,6 +12,7 @@ import './ui/hud.css';
 import './ui/training.css';
 import './ui/settings.css';
 import './ui/anime.css';
+import './ui/panels.css';
 import { loadIcons } from './ui/icons';
 import { Game, type GameOptions, type QualityPreset } from './core/Game';
 import { setSeed } from './core/rng';

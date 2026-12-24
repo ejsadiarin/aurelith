@@ -13,6 +13,8 @@ const place = (id: string): string | null => {
   return `${x.toFixed(3)}% ${y.toFixed(3)}%`;
 };
 
+export const hasPicture = (id: string): boolean => ART_ICONS[id] !== undefined;
+
 /** Fetch the sheet; `has-painted-icons` on the body turns the pictures on. */
 export function loadIcons(base: string): void {
   const url = `${base}assets/icons/arts.webp`;

@@ -1,4 +1,6 @@
 import { CUE_IDS } from '../audio/cues';
+import { pictured } from '../ui/icons';
+import { weaponIcon } from '../ui/weapons';
 import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS } from '../game/loadout';
 
 /** #57: slot key chips in the picker (7 skills, 3 buffs). */
@@ -130,11 +132,11 @@ export class TrainingPanel {
           <div class="tp-styles">
             ${PLAYSTYLES.map(
               (s) => `<button type="button" class="tp-style" data-style="${s.id}" aria-pressed="false">
-              <span class="tp-style-icon">${svg(`<use href="#${WEAPON_INFO[s.family].icon}"/>`)}</span>
+              <span class="tp-style-icon">${weaponIcon(s.family)}</span>
               <span class="tp-style-text"><b>${s.name}</b><em>${FAMILY[s.family].name}</em><small>${s.line}</small></span>
               ${difficultyMark(s.difficulty)}
               <span class="tp-style-more">
-                <span class="tp-keys">${[...s.skills, ...s.buffs, s.ultimate].map((id, i) => `<span title="${SPELLS[id].name}"><kbd>${i < s.skills.length ? TP_SLOT_KEYS[i] : i < s.skills.length + s.buffs.length ? TP_SLOT_KEYS[SKILL_SLOTS + i - s.skills.length] : 'T'}</kbd>${svg(`<use href="#${SPELLS[id].glyph}"/>`)}</span>`).join('')}</span>
+                <span class="tp-keys">${[...s.skills, ...s.buffs, s.ultimate].map((id, i) => `<span title="${SPELLS[id].name}"><kbd>${i < s.skills.length ? TP_SLOT_KEYS[i] : i < s.skills.length + s.buffs.length ? TP_SLOT_KEYS[SKILL_SLOTS + i - s.skills.length] : 'T'}</kbd>${pictured(id, SPELLS[id].glyph)}</span>`).join('')}</span>
                 <span class="tp-combo">${s.combo}</span>
               </span>
             </button>`,
@@ -144,7 +146,7 @@ export class TrainingPanel {
           <div class="tp-weapons">
             ${WEAPON_FAMILIES.map(
               (family) =>
-                `<button type="button" class="tp-weapon" data-weapon="${family}" title="${WEAPON_INFO[family].line}" aria-pressed="false">${svg(`<use href="#${WEAPON_INFO[family].icon}"/>`)}<b>${FAMILY[family].name}</b>${difficultyMark(WEAPON_INFO[family].difficulty)}</button>`,
+                `<button type="button" class="tp-weapon" data-weapon="${family}" title="${WEAPON_INFO[family].line}" aria-pressed="false">${weaponIcon(family)}<b>${FAMILY[family].name}</b>${difficultyMark(WEAPON_INFO[family].difficulty)}</button>`,
             ).join('')}
           </div>
         </div>

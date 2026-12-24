@@ -651,7 +651,7 @@ body.hud-in-combat .hotbar-wrap {
 
 /* What hangs under a part moves with it. */
 .side-right {
-  top: calc(12px + 184px * var(--map-scale) + 68px * var(--objective-scale));
+  top: calc(12px + 184px * var(--map-scale) + 94px * var(--objective-scale));
 }
 
 @media (max-width: 900px) {

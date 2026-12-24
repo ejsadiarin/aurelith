@@ -1,6 +1,6 @@
 import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
-import { iconFor, paintIcon, pictured } from './icons';
+import { hasPicture, iconFor, paintIcon, pictured } from './icons';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
@@ -140,6 +140,9 @@ function formatTime(seconds: number): string {
 function setText(element: HTMLElement | null, value: string): void {
   if (element && element.textContent !== value) element.textContent = value;
 }
+
+/** Stars whose skill goes by another name. */
+const NODE_ART: Readonly<Record<string, string>> = { lance: 'beam' };
 
 export class UI {
   private callbacks: UICallbacks;
@@ -1119,13 +1122,15 @@ export class UI {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'skill-node';
+      // A star that only makes you stronger has no picture: it stays a line drawing in a round frame.
+      button.classList.toggle('is-art', hasPicture(NODE_ART[node.id] ?? node.id));
       button.dataset.skill = node.id;
       button.style.left = `${(node.x / 1000) * 100}%`;
       button.style.top = `${(node.y / 620) * 100}%`;
       button.innerHTML = `
         <span class="node-halo"></span>
         <span class="node-ring">
-          <svg><use href="#${node.glyph}"></use></svg>
+          ${pictured(NODE_ART[node.id] ?? node.id, node.glyph)}
         </span>
         <span class="node-copy">
           <span class="node-name">${escapeHtml(node.name)}</span>
@@ -2168,7 +2173,7 @@ export class UI {
       action = `<div class="skill-unavailable">${escapeHtml(check.reason)}${dependencyName && !this.pilgrim.skills.has(node.requires!) ? `<span>Requires ${escapeHtml(dependencyName)}</span>` : ''}</div>`;
     }
     this.skillDetail.innerHTML = `
-      <span class="detail-sigil"><svg><use href="#${node.glyph}"></use></svg></span>
+      <span class="detail-sigil">${pictured(NODE_ART[node.id] ?? node.id, node.glyph)}</span>
       <p class="detail-branch branch-${node.branch}">${node.branch === 'solar' ? 'SOLAR BRANCH' : node.branch === 'tide' ? 'TIDE BRANCH' : 'MYTHIC BRANCH'} · ${node.cost} STARLIGHT</p>
       <h3>${escapeHtml(node.name)}</h3>
       <p class="detail-epithet">${escapeHtml(node.epithet)}</p>
