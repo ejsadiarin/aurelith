@@ -155,7 +155,7 @@ export const GLOW_BROOK: StreamNode[] = RIVERS.find((r) => r.name === 'glowbrook
  */
 export const BROOKS: Array<{ nodes: StreamNode[]; half: number; bank: number }> = [
   { nodes: EMBER_BROOK, half: 1.3, bank: 7 },
-  ...RIVERS.flatMap((r) => reaches(r.nodes).map((nodes) => ({ nodes, half: r.half, bank: r.half * 3 + 6 }))),
+  ...RIVERS.flatMap((r) => reaches(r.nodes).map((nodes) => ({ nodes, half: r.half, bank: r.half * 6 + 10 }))),
 ];
 
 /** Twelve nodes at a time, each reach starting where the last ended; none under the lake. */
@@ -954,8 +954,11 @@ function rawHeight(x: number, z: number): number {
     const d = Math.hypot(fx - k.cx, fz - k.cz);
     if (d < k.outer) h = lerp(h, firstWorld(fx, fz), 1 - smoothstep(k.inner, k.outer, d));
   }
-  if (z > 100) h = shoreHeight(x, z, h);
-  return waterside(x, z, h);
+  if (z <= 100) return waterside(x, z, h);
+  h = shoreHeight(x, z, h);
+  // Rivers end at the sea: no banks run on under it.
+  const d = z > 300 ? inland(x, z) : 100;
+  return d < -16 ? h : lerp(h, waterside(x, z, h), smoothstep(-16, 6, d));
 }
 
 /** Emberwick's shelf, and the beds and banks of brooks, rivers and lakes. */
@@ -994,8 +997,13 @@ function waterside(x: number, z: number, h: number): number {
     // A river's banks wander; its bed keeps to the middle.
     const d = near * bank * (half > 2 ? 0.84 + 0.32 * noise2(x * 0.055 + 3, z * 0.055) : 1);
     const bed = level - 0.78 * (1 - 0.5 * smoothstep(half * 0.3, half, d));
+    if (half > 2) {
+      // A river lies in a broad vale: a strip of shore, then a slope one can walk up.
+      const shore = lerp(bed, level + 0.45, smoothstep(half * 0.88, half * 1.4, d));
+      return lerp(shore, Math.max(h, level + 0.45), smoothstep(half * 1.3, bank, d));
+    }
     // Banks stand above the water, however low the land around lies.
-    h = lerp(bed, Math.max(h, level + (half > 2 ? 0.42 : 0.28) * (1 - smoothstep(bank * 0.6, bank, d))), smoothstep(half * 0.92, half * 1.55, d) * 0.75 + smoothstep(half, bank * 0.93, d) * 0.25);
+    h = lerp(bed, Math.max(h, level + 0.28 * (1 - smoothstep(bank * 0.6, bank, d))), smoothstep(half * 0.92, half * 1.55, d) * 0.75 + smoothstep(half, bank * 0.93, d) * 0.25);
   }
   return h;
 }

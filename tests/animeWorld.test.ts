@@ -51,6 +51,8 @@ describe('brooks and the mere (#128)', () => {
         const [a, n, b] = [nodes[i - 1], nodes[i], nodes[i + 1]];
         // Emberwick's lane crosses here on its bridge; the ramp cuts the bank.
         if (Math.hypot(n.x - 95 - MOVED.ember.x, n.z - 166 - MOVED.ember.z) < 12) continue;
+        // At its mouth a river has the sea on both sides.
+        if (inland(n.x, n.z) < 12) continue;
         const l = Math.hypot(b.x - a.x, b.z - a.z);
         const [sx, sz] = [-(b.z - a.z) / l, (b.x - a.x) / l];
         expect(terrain.baseHeightAt(n.x, n.z)).toBeLessThan(n.level - 0.3);
@@ -79,6 +81,21 @@ describe('the bigger world (#136)', () => {
       const [a, b] = [road.points[i - 1], road.points[i]];
       const rise = Math.abs(terrain.baseHeightAt(...a) - terrain.baseHeightAt(...b)) / Math.hypot(a[0] - b[0], a[1] - b[1]);
       expect(rise, `${road.name} at ${b.map(Math.round)}`).toBeLessThan(0.45);
+    }
+  });
+  it('one can climb out of every river', () => {
+    for (const r of RIVERS) for (let i = 4; i < r.nodes.length - 4; i += 3) {
+      const [a, n, b] = [r.nodes[i - 1], r.nodes[i], r.nodes[i + 1]];
+      const l = Math.hypot(b.x - a.x, b.z - a.z);
+      const rise = (side: number): number => {
+        let worst = 0;
+        for (let d = r.half * 1.4; d < r.half * 6 + 10; d += 2) {
+          const at = (q: number): number => terrain.baseHeightAt(n.x - ((b.z - a.z) / l) * side * q, n.z + ((b.x - a.x) / l) * side * q);
+          worst = Math.max(worst, (at(d + 2) - at(d)) / 2);
+        }
+        return worst;
+      };
+      expect(Math.min(rise(-1), rise(1)), `${r.name} at ${Math.round(n.x)}, ${Math.round(n.z)}`).toBeLessThan(0.95);
     }
   });
   it('the sea lies only where the sea is', () => {
