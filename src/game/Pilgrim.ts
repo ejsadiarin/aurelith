@@ -9,6 +9,7 @@ import {
   SPELLS,
   starterEquipment,
 } from './content';
+import { type Dyes, firstDyes, sanitizeDyes } from './attire';
 import { FIRST_HOUR, wrapHour } from '../world/anime/hours';
 import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
 import { HERO_CLASSES, isClassId, type HeroClassDefinition } from './classes';
@@ -163,6 +164,7 @@ export class Pilgrim {
   hour = FIRST_HOUR;
   /** #149: what the hero wears; looks only. */
   attire: Attire = 'traveller';
+  dyes: Dyes = firstDyes('seraphine');
   muted = false;
 
   cooldowns = Object.fromEntries((Object.keys(SPELLS) as SpellId[]).map((id) => [id, 0])) as Record<SpellId, number>;
@@ -878,6 +880,7 @@ export class Pilgrim {
     this.itemsFound = Math.max(0, isFiniteNumber(save.itemsFound) ? save.itemsFound : 0);
     this.playTime = Math.max(0, isFiniteNumber(save.playTime) ? save.playTime : 0);
     this.muted = Boolean(save.muted);
+    this.dyes = sanitizeDyes(save.dyes, this.heroId);
     this.attire = save.attire === 'seaside' ? 'seaside' : 'traveller';
     this.hour = isFiniteNumber(save.hour) ? wrapHour(save.hour) : FIRST_HOUR;
 
@@ -954,6 +957,7 @@ export class Pilgrim {
       itemsFound: this.itemsFound,
       playTime: Math.floor(this.playTime),
       attire: this.attire,
+      dyes: { ...this.dyes },
       hour: Math.round(this.hour * 100) / 100,
       muted: this.muted,
       loadout: [...this.loadout],

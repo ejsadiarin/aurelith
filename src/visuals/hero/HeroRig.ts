@@ -97,6 +97,8 @@ export interface HeroBody {
   nockedPoint(out: THREE.Vector3): boolean;
   /** Spring-bone cost of the last frame, ms. */
   readonly springMs: number;
+  /** #149: the colours of the clothes, on the rigs that have a choice. */
+  dye?: string;
   /** Expressions, on the rigs that have a face to move (debug API). */
   readonly faceState?: Record<string, number | string>;
   /** The kit, plus the weapon family and shield actually worn (#88). */

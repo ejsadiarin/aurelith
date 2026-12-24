@@ -1,4 +1,5 @@
 import type { Attire } from '../game/types';
+import { DYES } from '../game/attire';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
@@ -80,7 +81,7 @@ export interface UICallbacks {
   onReturnToTitle: () => void;
   onAutoEquipChanged: (value: boolean) => void;
   /** #149: other clothes, looks only. */
-  onAttire: (attire: Attire) => void;
+  onAttire: (attire: Attire, dye?: string) => void;
   onEquipItem: (itemId: string) => void;
   onDiscardItem: (itemId: string) => void;
   /** #58: drink a consumable stack from the backpack (by bag uid). */
@@ -473,6 +474,13 @@ export class UI {
       button.classList.toggle('is-primary', on);
       button.setAttribute('aria-pressed', String(on));
     }
+    const { pilgrim } = this;
+    if (!pilgrim) return;
+    byId('attire-dyes').innerHTML = DYES[attire].map(({ id, name, swatch }) => {
+      const [a, b] = swatch[pilgrim.heroId];
+      const on = pilgrim.dyes[attire] === id;
+      return `<button type="button" class="dye${on ? ' is-on' : ''}" data-dye="${id}" aria-pressed="${on}" aria-label="${name}" title="${name}" style="--a:${a};--b:${b}" data-ui></button>`;
+    }).join('') + `<span class="dye-name">${DYES[attire].find((d) => d.id === pilgrim.dyes[attire])?.name ?? ''}</span>`;
   }
 
   setPilgrim(pilgrim: Pilgrim): void {
@@ -953,9 +961,11 @@ export class UI {
     this.panelScrim.addEventListener('click', () => this.closePanels());
 
     byId('attire-list').addEventListener('click', (event) => {
-      const attire = (event.target as HTMLElement).closest<HTMLElement>('[data-attire]')?.dataset.attire as Attire | undefined;
+      const at = event.target as HTMLElement;
+      const dye = at.closest<HTMLElement>('[data-dye]')?.dataset.dye;
+      const attire = (at.closest<HTMLElement>('[data-attire]')?.dataset.attire as Attire | undefined) ?? (dye ? this.pilgrim?.attire : undefined);
       if (!attire) return;
-      this.callbacks.onAttire(attire);
+      this.callbacks.onAttire(attire, dye);
       this.showAttire(attire);
     });
     this.autoEquipToggle.addEventListener('change', () => {

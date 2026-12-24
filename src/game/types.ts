@@ -222,6 +222,8 @@ export type Attire = 'traveller' | 'seaside';
 export interface SaveData {
   /** #149 (save v12). */
   attire?: Attire;
+  /** The colours of each set of clothes (`attire.ts`). */
+  dyes?: Partial<Record<Attire, string>>;
   version: number;
   classId?: ClassId;
   heroId?: HeroId;

@@ -40,6 +40,12 @@ export const ASSETS: readonly AssetEntry[] = [
   // #149: the same two dressed for the sea; fetched when they are first worn.
   { id: 'vrm-seraphine-seaside', url: 'assets/models/vrm/seraphine-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 880_000 },
   { id: 'vrm-elian-seaside', url: 'assets/models/vrm/elian-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 655_000 },
+  { id: 'vrm-seraphine-seaside-lagoon', url: 'assets/models/vrm/seraphine-seaside-lagoon.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
+  { id: 'vrm-seraphine-seaside-coral', url: 'assets/models/vrm/seraphine-seaside-coral.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
+  { id: 'vrm-seraphine-seaside-midnight', url: 'assets/models/vrm/seraphine-seaside-midnight.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
+  { id: 'vrm-elian-seaside-ivory', url: 'assets/models/vrm/elian-seaside-ivory.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
+  { id: 'vrm-elian-seaside-coral', url: 'assets/models/vrm/elian-seaside-coral.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
+  { id: 'vrm-elian-seaside-midnight', url: 'assets/models/vrm/elian-seaside-midnight.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
   { id: 'vrm-seraphine-warrior', url: 'assets/models/vrm/seraphine-warrior.webp', kind: 'texture', group: 'lazy', bytes: 319_000 },
   { id: 'vrm-seraphine-ranger', url: 'assets/models/vrm/seraphine-ranger.webp', kind: 'texture', group: 'lazy', bytes: 286_000 },
   { id: 'vrm-elian-warrior', url: 'assets/models/vrm/elian-warrior.webp', kind: 'texture', group: 'lazy', bytes: 50_000 },

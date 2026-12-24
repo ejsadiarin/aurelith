@@ -7,8 +7,17 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { AssetLoader, VrmSource } from '../../assets/AssetLoader';
 import type { Attire, HeroId } from '../../game/types';
 import type { HeroMaterials } from '../hero/heroMaterials';
+import { DYES, firstDyes } from '../../game/attire';
 import { vrmOverride } from './flag';
 import { VrmHeroRig, type Outfits } from './VrmHeroRig';
+
+const ready = (texture: THREE.Texture): THREE.Texture => {
+  texture.flipY = false;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+};
 
 /** Every hero whose VRM loads; a missing or broken file leaves that hero to the classic rig. */
 export async function loadVrmHeroes(
@@ -28,12 +37,15 @@ export async function loadVrmHeroes(
         for (const classId of ['warrior', 'ranger'] as const) {
           const texture = await assets.load<THREE.Texture>(`vrm-${hero}-${classId}`);
           if (!texture) continue;
-          texture.flipY = false;
-          texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-          texture.anisotropy = 4;
-          texture.needsUpdate = true;
-          outfits[classId] = texture;
+          outfits[classId] = ready(texture);
         }
+      }
+      if (!override && attire !== 'traveller') {
+        await Promise.all(DYES[attire].map(async ({ id }) => {
+          if (id === firstDyes(hero)[attire]) return;
+          const texture = await assets.load<THREE.Texture>(`vrm-${hero}-${attire}-${id}`);
+          if (texture) outfits[id] = ready(texture);
+        }));
       }
       const source = override
         ? await assets.loadEntry<VrmSource>({ id: `vrm:${override}`, url: override, kind: 'vrm', group: 'lazy' })

@@ -1,4 +1,5 @@
 import type { Attire } from '../game/types';
+import { sanitizeDyes } from '../game/attire';
 import type { ShotPath } from '../game/aimPath';
 import type { WeaponFamily } from '../game/builds';
 import { CAMERA } from './cameraRig';
@@ -458,7 +459,7 @@ export class GameBase {
       onPanelClosed: () => this.onPanelClosed(),
       onReturnToTitle: () => this.returnToTitle(),
       onAutoEquipChanged: (value) => this.setAutoEquip(value),
-      onAttire: (attire) => void this.wearAttire(attire),
+      onAttire: (attire, dye) => void this.wearAttire(attire, dye),
       onEquipItem: (itemId) => this.equipItem(itemId),
       onDiscardItem: (itemId) => this.discardItem(itemId),
       onUseItem: (uid) => this.useItem(uid),
@@ -530,8 +531,13 @@ export class GameBase {
   protected warmArts(): void {}
 
   /** #149: change clothes. The first time their body is fetched and its shaders are linked before it shows. */
-  async wearAttire(attire: Attire): Promise<boolean> {
-    if (this.pilgrim) this.pilgrim.attire = attire;
+  async wearAttire(attire: Attire, dye?: string): Promise<boolean> {
+    const { pilgrim } = this;
+    if (pilgrim) {
+      pilgrim.attire = attire;
+      if (dye) pilgrim.dyes = sanitizeDyes({ ...pilgrim.dyes, [attire]: dye }, pilgrim.heroId);
+    }
+    const colour = pilgrim?.dyes[attire] ?? dye;
     this.mage.onDress = (root) => {
       root.visible = true;
       try {
@@ -540,7 +546,7 @@ export class GameBase {
         root.visible = false;
       }
     };
-    const worn = await this.mage.setAttire(attire).catch(() => false);
+    const worn = await this.mage.setAttire(attire, colour).catch(() => false);
     this.debugNeedsRender = true;
     return worn;
   }
@@ -1190,12 +1196,12 @@ export class GameBase {
 
   /** Physics debug/test surface (#5): world stats and queries, plus click-to-move. */
   /** The place's mood and sound (#128): hold one with `hold(id)`, let go with `hold(null)`. */
-  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; wear: (attire: Attire) => Promise<boolean>; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
+  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; wear: (attire: Attire, dye?: string) => Promise<boolean>; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
     return {
       state: () => ({ id: mood.id, weights: { ...mood.weights }, lamps: mood.lamps.length, sound: { ...this.audio.scapeStats } }),
       hold: (id) => void (mood.forced = id),
       // #149: put on 'traveller' or 'seaside'.
-      wear: (attire) => this.wearAttire(attire),
+      wear: (attire, dye) => this.wearAttire(attire, dye),
       // #138: set and hold an hour, or let the day run on from here.
       hour: (h) => {
         if (h === null) mood.held = null;

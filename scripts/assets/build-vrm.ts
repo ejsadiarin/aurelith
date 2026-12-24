@@ -38,14 +38,14 @@ export interface Tile {
   rect: [x: number, y: number, w: number, h: number];
   grade?: Grade;
   /** Class outfits: the same tile regraded, written as `<hero>-<class>.webp`. */
-  outfits?: Partial<Record<'warrior' | 'ranger', Grade>>;
+  outfits?: Partial<Record<string, Grade>>;
   /** #149: the body's skin painted by place: `was` is the graded texel, or null where the source left the body out (under clothes). */
   skin?: (joint: Joints) => (p: V3, was: Rgb | null) => Rgb;
   /** Outline strength of this tile, 0..1 (the face keeps its own mask). */
   outline?: number;
   /** #129: a garment cut from the body's own surface and painted by place (`Suit`). */
   suit?: Suit;
-  suits?: Partial<Record<'warrior' | 'ranger', Suit>>;
+  suits?: Partial<Record<string, Suit>>;
   /** How far the garment stands off the skin, m (default `SUIT_THICKNESS`). */
   thick?: number;
 }
@@ -508,9 +508,32 @@ const blossoms = (u: number, v: number, cell: number, petal: Rgb, heart: Rgb, wh
 };
 const round = (p: V3, z: number, r: number): number => Math.atan2(p[0], -(p[2] - z)) * r;
 
-/** Seraphine: a one-piece with a high halter neck, deep sea blue, so it never passes for skin in a low sun, with gold edges and a sea-green panel down each side. */
-const onePiece: Suit = (joint) => {
-  const [blue, deep, sea, gold] = ['#24689a', '#174a74', '#3fb5ae', '#e6c070'].map(hex);
+/** Her seaside colours: swimsuit, its fine lines, side panel, trim; sarong above and at the hem, its folds, blossoms and their hearts. */
+type HerSea = Record<'suit' | 'line' | 'panel' | 'trim' | 'top' | 'low' | 'fold' | 'petal' | 'heart', string>;
+const HER_SEA: Record<string, HerSea> = {
+  // The owner's favourite: ivory, with gold seams so it reads as cloth in the lowest sun.
+  ivory: { suit: '#fbf6ec', line: '#e4d9d2', panel: '#f4ece2', trim: '#d9ab55', top: '#5cc4b8', low: '#1f6f9e', fold: '#1a4f78', petal: '#fbf4ee', heart: '#f0b860' },
+  lagoon: { suit: '#24689a', line: '#174a74', panel: '#3fb5ae', trim: '#e6c070', top: '#5cc4b8', low: '#1f6f9e', fold: '#1a4f78', petal: '#fbf4ee', heart: '#f0b860' },
+  coral: { suit: '#d9584f', line: '#a83a3c', panel: '#f08a62', trim: '#f0cc80', top: '#ffc27a', low: '#d9506a', fold: '#8f2f56', petal: '#fff4ea', heart: '#f6c65a' },
+  midnight: { suit: '#2a2750', line: '#17152f', panel: '#54459a', trim: '#cfd4ea', top: '#7a68c4', low: '#241f52', fold: '#120f30', petal: '#e6dcff', heart: '#f2d68a' },
+};
+/** His: shirt, its edges, blossoms and hearts; shorts, their gathers, cord and hems. */
+type HisSea = Record<'shirt' | 'edge' | 'petal' | 'heart' | 'shorts' | 'gather' | 'cord', string>;
+const HIS_SEA: Record<string, HisSea> = {
+  lagoon: { shirt: '#2c7f9c', edge: '#1d5c78', petal: '#f4f1ea', heart: '#f0c070', shorts: '#28344f', gather: '#1a2237', cord: '#f1ede4' },
+  ivory: { shirt: '#f3ead8', edge: '#c9b48c', petal: '#3f9db0', heart: '#f0c070', shorts: '#2c5f7c', gather: '#1d445c', cord: '#f1ede4' },
+  coral: { shirt: '#c9483f', edge: '#8f2c30', petal: '#f8ead6', heart: '#f6c65a', shorts: '#3a3440', gather: '#25212b', cord: '#f3e6d4' },
+  midnight: { shirt: '#23233a', edge: '#121222', petal: '#b9a6e8', heart: '#f2d68a', shorts: '#4a4e66', gather: '#33364a', cord: '#d8daea' },
+};
+const dyed = <P, T>(palettes: Record<string, P>, first: string, make: (p: P) => T): { base: T; others: Record<string, T> } => ({
+  base: make(palettes[first]),
+  others: Object.fromEntries(Object.entries(palettes).filter(([id]) => id !== first).map(([id, p]) => [id, make(p)])),
+});
+
+/** Seraphine: a one-piece with a high halter neck, gold edges and seams, and a panel down each side. */
+const onePiece = (c: HerSea): Suit => (joint) => {
+  const [cloth, deep, sea, gold] = [c.suit, c.line, c.panel, c.trim].map(hex);
+  const lining = hex(c.top);
   const [hip, chest, neck, waist] = [joint('L_UpperLeg'), joint('C_UpperChest'), joint('C_Neck'), joint('C_Spine')];
   const [arm, armY] = [Math.abs(joint('L_UpperArm')[0]), joint('L_UpperArm')[1]];
   return (p) => {
@@ -532,38 +555,43 @@ const onePiece: Suit = (joint) => {
     }
     if (out > 0) return null;
     if (out > -0.0055) return gold;
-    if (y < hip[1] + 0.03) return weave(sea, p);
+    if (y < hip[1] + 0.03) return weave(lining, p);
     if (y < chest[1] - 0.05) {
       // By the angle round the body: a line at a fixed width smears where the side turns away.
       const turn = Math.atan2(x, Math.abs(p[2] - waist[2])) - 1.02;
       if (Math.abs(turn) * 0.11 < 0.0022) return gold;
       if (turn > 0) return weave(sea, p);
     }
+    // Two seams run from the neck to the waist: pale cloth needs them to read as cloth in a low sun.
+    if (front && c === HER_SEA.ivory) {
+      const seam = 0.034 + 0.03 * bell(y, chest[1] - 0.06, 0.07) - 0.012 * bell(y, waist[1] + 0.03, 0.06);
+      if (Math.abs(x - seam) < 0.0021) return gold;
+    }
     // A few soft folds where it gathers at the neck.
     if (front && y > chest[1] - 0.05 && Math.abs(Math.sin(p[0] * 150 * (1 + (y - chest[1]) * 2))) < 0.09) return deep;
-    return weave(blue, p);
+    return weave(cloth, p);
   };
 };
 
 /** Her sarong: sea-green sinking into deep blue at the hem, white blossoms, a gold edge. */
-const sarongCloth: Grade = (data, w, h) => {
-  const [top, low, white, heart, gold] = ['#5cc4b8', '#1f6f9e', '#fbf4ee', '#f0b860', '#dcb468'].map(hex);
+const sarongCloth = (c: HerSea): Grade => (data, w, h) => {
+  const [top, low, white, heart, gold, dark] = [c.top, c.low, c.petal, c.heart, c.trim, c.fold].map(hex);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const u = x / (w - 1);
     const v = y / (h - 1);
     const fold = Math.sin((u - 0.5) * 60 + Math.sin(v * 2.4 + u * 8) * 0.9) * (0.4 + 0.6 * v);
-    let c = tint(top, low, smooth(0.1, 0.95, v));
-    c = tint(c, fold < -0.45 ? hex('#1a4f78') : hex('#ffffff'), fold < -0.45 ? 0.24 : fold > 0.7 ? 0.14 : 0);
-    if (v > 0.3) c = blossoms(u * 1.3, v * 0.62, 0.085 + 0.02 * v, white, heart) ?? c;
+    let o = tint(top, low, smooth(0.1, 0.95, v));
+    o = tint(o, fold < -0.45 ? dark : hex('#ffffff'), fold < -0.45 ? 0.24 : fold > 0.7 ? 0.14 : 0);
+    if (v > 0.3) o = blossoms(u * 1.3, v * 0.62, 0.085 + 0.02 * v, white, heart) ?? o;
     const side = Math.min(u, 1 - u) * w;
-    if (v > 0.972 || side < w * 0.008) c = gold;
-    data.set(c, (y * w + x) * 4);
+    if (v > 0.972 || side < w * 0.008) o = gold;
+    data.set(o, (y * w + x) * 4);
   }
 };
 
 /** Elian: an open shirt with white blossoms over deep-water shorts. */
-const beachShirt: Suit = (joint) => {
-  const [ground, deep, white, heart, shorts, shortsDeep, cord] = ['#2c7f9c', '#1d5c78', '#f4f1ea', '#f0c070', '#28344f', '#1a2237', '#f1ede4'].map(hex);
+const beachShirt = (c: HisSea): Suit => (joint) => {
+  const [ground, deep, white, heart, shorts, shortsDeep, cord] = [c.shirt, c.edge, c.petal, c.heart, c.shorts, c.gather, c.cord].map(hex);
   const [hips, chest, neck, knee] = ['C_Hips', 'C_UpperChest', 'C_Neck', 'L_LowerLeg'].map((n) => joint(n));
   const [arm, elbow] = ['L_UpperArm', 'L_LowerArm'].map((n) => Math.abs(joint(n)[0]));
   const band = hips[1] + 0.03;
@@ -601,8 +629,8 @@ const beachShirt: Suit = (joint) => {
 };
 
 /** The same shirt's loose tails. */
-const shirtCloth: Grade = (data, w, h) => {
-  const [ground, deep, white, heart] = ['#2c7f9c', '#1d5c78', '#f4f1ea', '#f0c070'].map(hex);
+const shirtCloth = (p: HisSea): Grade => (data, w, h) => {
+  const [ground, deep, white, heart] = [p.shirt, p.edge, p.petal, p.heart].map(hex);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const [u, v] = [x / (w - 1), y / (h - 1)];
     const fold = Math.sin(u * 44 + v * 3);
@@ -641,6 +669,16 @@ function band(t: Tailor, at: V3, along: V3, r: number, wide: number, node: numbe
 /** The same person, dressed for the sea. */
 function seaside(from: Recipe, who: 'seraphine' | 'elian'): Recipe {
   const woman = who === 'seraphine';
+  const her = {
+    suit: dyed(HER_SEA, 'ivory', onePiece),
+    sarong: dyed(HER_SEA, 'ivory', sarongCloth),
+    trims: dyed(HER_SEA, 'ivory', (c) => swatches(c.top, c.trim, '#fff6f2', '#f3a0b4', c.heart, c.suit)),
+  };
+  const his = {
+    suit: dyed(HIS_SEA, 'lagoon', beachShirt),
+    tails: dyed(HIS_SEA, 'lagoon', shirtCloth),
+    trims: dyed(HIS_SEA, 'lagoon', (c) => swatches(c.shirt, c.edge, c.shorts, c.cord, '#6b4a32', '#c6cfe0')),
+  };
   const sheets = from.sheets.map((sheet): Sheet => {
     if (/SKIN/.test(sheet.name)) return { ...sheet, tiles: sheet.tiles.map((tile) => (tile.material?.source.includes('_Body_00_SKIN') ? { ...tile, grade: undefined, skin: woman ? fairSkin : trainedSkin } : tile)) };
     if (!/CLOTH/.test(sheet.name)) return sheet;
@@ -650,15 +688,15 @@ function seaside(from: Recipe, who: 'seraphine' | 'elian'): Recipe {
       shade: [0.8, 0.76, 0.9],
       tiles: woman
         ? [
-            { suit: onePiece, rect: [0, 0, 1280, 1280], thick: 0.0035 },
-            { paint: sarongCloth, rect: [0, 1280, 1280, 640] },
-            { paint: swatches('#5cc4b8', '#dcb468', '#fff6f2', '#f3a0b4', '#f0b860', '#fbf6ec'), rect: [0, 1920, 1280, 128] },
+            { suit: her.suit.base, suits: her.suit.others, rect: [0, 0, 1280, 1280], thick: 0.0035 },
+            { paint: her.sarong.base, outfits: her.sarong.others, rect: [0, 1280, 1280, 640] },
+            { paint: her.trims.base, outfits: her.trims.others, rect: [0, 1920, 1280, 128] },
             { material: /_HAIR_02/, rect: [1280, 512, 256, 512], grade: ramp(GOLD) },
           ]
         : [
-            { suit: beachShirt, rect: [0, 0, 1280, 1280], thick: 0.008 },
-            { paint: shirtCloth, rect: [0, 1280, 1280, 640] },
-            { paint: swatches('#2c7f9c', '#1d5c78', '#28344f', '#f1ede4', '#6b4a32', '#c6cfe0'), rect: [0, 1920, 1280, 128] },
+            { suit: his.suit.base, suits: his.suit.others, rect: [0, 0, 1280, 1280], thick: 0.008 },
+            { paint: his.tails.base, outfits: his.tails.others, rect: [0, 1280, 1280, 640] },
+            { paint: his.trims.base, outfits: his.trims.others, rect: [0, 1920, 1280, 128] },
           ],
     };
   });
@@ -1220,7 +1258,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
         const png = (t: Pixels): Promise<Buffer> => sharp(bleed(t), { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
         suitPixels = drawn(tile.suit);
         layers.push({ input: await png(suitPixels), left: x, top: y });
-        for (const [classId, suit] of Object.entries(tile.suits ?? {})) outfits.push({ name: classId, layers: [{ input: await png(drawn(suit)), left: x, top: y }], size: sheet.size, quality: sheet.quality });
+        for (const [classId, suit] of Object.entries(tile.suits ?? {})) if (suit) outfits.push({ name: classId, layers: [{ input: await png(drawn(suit)), left: x, top: y }], size: sheet.size, quality: sheet.quality });
         masks.push({ input: { create: { width: w / 4, height: h / 4, channels: 4, background: '#fff' } }, left: x / 4, top: y / 4 });
         continue;
       }
@@ -1232,7 +1270,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
           return sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
         };
         layers.push({ input: await drawn(tile.paint), left: x, top: y });
-        for (const [classId, grade] of Object.entries(tile.outfits ?? {})) outfits.push({ name: classId, layers: [{ input: await drawn(grade), left: x, top: y }], size: sheet.size, quality: sheet.quality });
+        for (const [classId, grade] of Object.entries(tile.outfits ?? {})) if (grade) outfits.push({ name: classId, layers: [{ input: await drawn(grade), left: x, top: y }], size: sheet.size, quality: sheet.quality });
         const v = Math.round((tile.outline ?? 1) * 255);
         masks.push({ input: { create: { width: w / 4, height: h / 4, channels: 4, background: { r: v, g: v, b: v, alpha: 1 } } }, left: x / 4, top: y / 4 });
         continue;
@@ -1261,6 +1299,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
       const input = await sharp(bleed(tex), { raw: { width: tex.width, height: tex.height, channels: 4 } }).resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
       layers.push({ input, left: x, top: y, blend: 'over' });
       for (const [classId, grade] of Object.entries(tile.outfits ?? {})) {
+        if (!grade) continue;
         const variant = await pixels(json, bin, mainTex(material));
         grade(variant.data, variant.width, variant.height);
         const layer = await sharp(bleed(variant), { raw: { width: variant.width, height: variant.height, channels: 4 } }).resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();

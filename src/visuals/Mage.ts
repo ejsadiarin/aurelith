@@ -150,6 +150,7 @@ export class Mage {
   /** #149: their traveller's clothes and what else has been worn, by `hero:attire`. */
   private readonly wardrobe = new Map<string, HeroBody>();
   private attire: Attire = 'traveller';
+  private dye = 'weapon';
   private dress: ((hero: HeroId, attire: Attire) => Promise<HeroBody | null>) | null = null;
   /** A new body needs its shaders before it is seen. */
   onDress: ((root: THREE.Object3D) => Promise<unknown>) | null = null;
@@ -286,8 +287,9 @@ export class Mage {
   }
 
   /** #149: put on another set of clothes. Resolves false when there is none for this hero. */
-  async setAttire(attire: Attire): Promise<boolean> {
+  async setAttire(attire: Attire, dye = this.dye): Promise<boolean> {
     this.attire = attire;
+    this.dye = dye;
     const { hero } = this;
     const key = `${hero}:${attire}`;
     let rig = this.wardrobe.get(key);
@@ -304,6 +306,7 @@ export class Mage {
     const worn = this.rigs[hero];
     if (worn && worn !== rig) worn.root.visible = false;
     this.rigs[hero] = rig;
+    rig.dye = this.dye;
     this.applyLook();
     return true;
   }

@@ -40,8 +40,8 @@ import { VrmSprings } from './VrmSprings';
 const REQUIRED = ['pelvis', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r'];
 const FACE_SMOOTHING = 0.6;
 
-/** Cloth atlases for the classes other than the one baked into the VRM. */
-export type Outfits = Partial<Record<ClassId, THREE.Texture | null>>;
+/** Cloth atlases by class, or by dye (`game/attire.ts`) for clothes that aren't the traveller's; `mage` is the one baked into the VRM. */
+export type Outfits = Partial<Record<string, THREE.Texture | null>>;
 
 export class VrmHeroRig implements HeroBody {
   readonly root = new THREE.Group();
@@ -72,6 +72,8 @@ export class VrmHeroRig implements HeroBody {
   /** Bones changed since the last full matrix update. */
   private posed = true;
   private classId: ClassId = 'mage';
+  /** #149: the chosen colours; the traveller's `weapon` follows what is held. */
+  dye = 'weapon';
 
   constructor(
     readonly hero: HeroId,
@@ -137,7 +139,8 @@ export class VrmHeroRig implements HeroBody {
     this.family = family;
     showArms(this.arms, family, shield);
     this.carry.show(family);
-    const outfit = this.outfits[classId] ?? this.outfits.mage;
+    const worn = this.dye === 'weapon' ? classId : this.dye;
+    const outfit = this.outfits[worn] ?? this.outfits.mage;
     if (outfit) {
       for (const material of this.clothMaterials) {
         material.map = outfit;
@@ -145,7 +148,7 @@ export class VrmHeroRig implements HeroBody {
         material.rimMultiplyTexture = outfit;
       }
     }
-    const cape = CAPES[this.hero]?.[classId];
+    const cape = CAPES[this.hero]?.[worn as ClassId];
     if (this.cape && cape) this.cape.mesh.material = new Array<THREE.Material>(2).fill(this.cel.cape(cape.cloth, cape.trim));
     this.graph.setClass(classId);
     const { fists } = this.arms.families[family];

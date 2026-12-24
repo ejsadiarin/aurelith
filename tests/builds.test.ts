@@ -246,6 +246,11 @@ describe('builds (#80)', () => {
     p.attire = 'seaside';
     expect(new Pilgrim(p.toSave()).attire).toBe('seaside');
     expect(new Pilgrim({ ...p.toSave(), attire: 'crown' as never }).attire).toBe('traveller');
+    // Colours: her swimsuit is ivory until another is chosen.
+    expect(p.dyes).toEqual({ traveller: 'weapon', seaside: 'ivory' });
+    p.dyes.seaside = 'coral';
+    expect(new Pilgrim(p.toSave()).dyes.seaside).toBe('coral');
+    expect(new Pilgrim({ ...p.toSave(), dyes: { seaside: 'plaid' } }).dyes.seaside).toBe('ivory');
   });
 
   it('a v10 save keeps its builds and gets a morning (#138)', () => {
