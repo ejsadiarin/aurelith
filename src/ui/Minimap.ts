@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { ShrineId } from '../game/types';
 import { regionAt } from '../world/regions';
-import { LAKE, PATH_SPECS, pondRadiusAt } from '../world/Terrain';
+import { inland } from '../world/atlas';
+import { WALK_BOUNDS } from '../world/bounds';
+import { BROOKS, LAKE, PATH_SPECS, pondRadiusAt } from '../world/Terrain';
 
 export interface MapLocations {
   start: THREE.Vector3;
@@ -26,8 +28,13 @@ const SIZE = 320;
 const MAP_RADIUS = 151;
 /** Metres from the centre to the rim at the valley zoom. */
 const WORLD_EXTENT = 102;
-/** Furthest zoom: the whole walkable world (#18). */
-const MAX_EXTENT = 290;
+/** Out in the open world (#136): the land this far round the player. */
+const ROAM_EXTENT = 260;
+/** Beyond this the map goes with the player instead of staying on the valley. */
+const ROAM_FROM = 128;
+
+/** The roads that leave the valley and join the lands. */
+const ROADS_OUT = PATH_SPECS.slice(PATH_SPECS.findIndex((p) => p.name === 'Shore Road'));
 
 export class Minimap {
   private context: CanvasRenderingContext2D;
@@ -37,6 +44,11 @@ export class Minimap {
   /** Current zoom (m to the rim): the valley, growing as the player roams out (#18). */
   private extent = WORLD_EXTENT;
   private elapsed = 0;
+  /** What lies at the middle of the map now, and when the ground was painted. */
+  private midX = 0;
+  private midZ = 0;
+  private paintedX = 0;
+  private paintedZ = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -56,15 +68,17 @@ export class Minimap {
   }
 
   private m(x: number): number {
-    return SIZE / 2 + (x / this.extent) * (MAP_RADIUS - 8);
+    return SIZE / 2 + ((x - this.midX) / this.extent) * (MAP_RADIUS - 8);
   }
 
   private n(z: number): number {
-    return SIZE / 2 + (z / this.extent) * (MAP_RADIUS - 8);
+    return SIZE / 2 + ((z - this.midZ) / this.extent) * (MAP_RADIUS - 8);
   }
 
   private paintBase(): void {
     const ctx = this.baseContext;
+    this.paintedX = this.midX;
+    this.paintedZ = this.midZ;
     const cx = SIZE / 2;
     const cy = SIZE / 2;
 
@@ -207,11 +221,11 @@ export class Minimap {
       ctx.strokeStyle = 'rgba(190, 174, 140, .32)';
       ctx.lineWidth = 3;
       ctx.strokeRect(this.m(-ring), this.n(-ring), this.m(ring) - this.m(-ring), this.n(ring) - this.n(-ring));
-      const edge = 262;
+      const edge = WALK_BOUNDS;
       ctx.strokeStyle = 'rgba(255, 217, 160, .38)';
       ctx.lineWidth = 1.2;
       ctx.setLineDash([4, 5]);
-      ctx.strokeRect(this.m(-edge), this.n(-edge), this.m(edge) - this.m(-edge), this.n(edge) - this.n(-edge));
+      ctx.strokeRect(this.m(-edge.x), this.n(edge.zMin), this.m(edge.x) - this.m(-edge.x), this.n(edge.zMax) - this.n(edge.zMin));
       ctx.setLineDash([]);
     }
 
@@ -260,8 +274,15 @@ export class Minimap {
     ctx.globalAlpha = 0.42;
     for (let py = 0; py < SIZE; py += step) {
       for (let px = 0; px < SIZE; px += step) {
-        const x = (px + step / 2 - SIZE / 2) * scale;
-        const z = (py + step / 2 - SIZE / 2) * scale;
+        const x = this.midX + (px + step / 2 - SIZE / 2) * scale;
+        const z = this.midZ + (py + step / 2 - SIZE / 2) * scale;
+        if (z > 300 && inland(x, z) < 0) {
+          ctx.globalAlpha = 0.8;
+          ctx.fillStyle = '#2f7f9c';
+          ctx.fillRect(px, py, step, step);
+          ctx.globalAlpha = 0.42;
+          continue;
+        }
         const region = regionAt(x, z);
         if (region.id === 'halo-fields') continue;
         ctx.fillStyle = region.minimap;
@@ -280,11 +301,19 @@ export class Minimap {
       else ctx.lineTo(this.m(x), this.n(z));
     }
     ctx.fill();
+    ctx.strokeStyle = 'rgba(52, 140, 150, .75)';
+    ctx.lineCap = 'round';
+    for (const { nodes, half } of BROOKS) {
+      ctx.lineWidth = Math.max(1.2, (half * 2) / scale);
+      ctx.beginPath();
+      nodes.forEach((n, i) => (i === 0 ? ctx.moveTo(this.m(n.x), this.n(n.z)) : ctx.lineTo(this.m(n.x), this.n(n.z))));
+      ctx.stroke();
+    }
     ctx.strokeStyle = 'rgba(225, 198, 135, .3)';
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    for (const spec of PATH_SPECS.slice(-4)) {
+    for (const spec of ROADS_OUT) {
       spec.points.forEach(([x, z], i) => (i === 0 ? ctx.moveTo(this.m(x), this.n(z)) : ctx.lineTo(this.m(x), this.n(z))));
     }
     ctx.stroke();
@@ -295,10 +324,14 @@ export class Minimap {
     if (elapsed - this.lastDraw < 0.055) return;
     this.lastDraw = elapsed;
 
-    // Zoom out to keep the player on the map beyond the rampart ring.
+    // Zoom out as the player nears the ring; beyond it the map goes along.
     const reach = Math.max(Math.abs(state.player.x), Math.abs(state.player.z));
-    const desired = Math.min(MAX_EXTENT, Math.max(WORLD_EXTENT, reach * 1.15 + 12));
-    if (Math.abs(desired - this.extent) > this.extent * 0.04) {
+    const roams = reach > ROAM_FROM;
+    const desired = roams ? ROAM_EXTENT : Math.max(WORLD_EXTENT, reach * 1.15 + 12);
+    this.midX = roams ? state.player.x : 0;
+    this.midZ = roams ? state.player.z : 0;
+    const moved = Math.hypot(this.midX - this.paintedX, this.midZ - this.paintedZ);
+    if (Math.abs(desired - this.extent) > this.extent * 0.04 || moved > (roams ? 20 : 0)) {
       this.extent = desired;
       this.paintBase();
     }
@@ -307,7 +340,7 @@ export class Minimap {
     const cx = SIZE / 2;
     const cy = SIZE / 2;
     ctx.clearRect(0, 0, SIZE, SIZE);
-    ctx.drawImage(this.base, 0, 0);
+    ctx.drawImage(this.base, this.m(this.paintedX) - SIZE / 2, this.n(this.paintedZ) - SIZE / 2);
 
     ctx.save();
     ctx.beginPath();

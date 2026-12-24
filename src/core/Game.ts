@@ -617,6 +617,10 @@ export class Game extends SettingsLayer {
   }
 
   /** Move the hero to (x, z): onto the terrain, or with `y` onto the surface below that height (#53). */
+  debugHide(name: string, on: boolean): number {
+    return this.world.hide(name, on);
+  }
+
   debugTeleport(x: number, z: number, y?: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     const ground = y !== undefined && Number.isFinite(y) ? this.world.groundAt(x, z, y, 200) : this.world.heightAt(x, z);

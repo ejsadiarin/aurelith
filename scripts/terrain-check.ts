@@ -169,9 +169,9 @@ async function main(): Promise<void> {
     const edge = await debug<{ max: number; rest: number }>(
       page,
       `(async () => {
-        __a.teleport(232, -40);
+        __a.teleport(1262, 640);
         await __a.step(2, { render: false });
-        __a.physics.walkTo(320, -40);
+        __a.physics.walkTo(1350, 640);
         let max = 0;
         for (let i = 0; i < 600; i++) {
           await __a.step(1, { render: false });
@@ -180,9 +180,9 @@ async function main(): Promise<void> {
         return { max, rest: __a.state().player.pos.x };
       })()`,
     );
-    if (edge.max > 262.01 || edge.rest > 256) fail(`edge: reached x ${edge.max.toFixed(1)}, rests at ${edge.rest.toFixed(1)}`);
-    else ok(`walking at the edge: furthest x ${edge.max.toFixed(1)} (hard edge 262), the veil's push holds the player at ${edge.rest.toFixed(1)}`);
-    await shot('veil-edge', [228, 6, -30], [262, 8, -46]);
+    if (edge.max > 1290.01 || edge.rest > 1284) fail(`edge: reached x ${edge.max.toFixed(1)}, rests at ${edge.rest.toFixed(1)}`);
+    else ok(`walking at the edge: furthest x ${edge.max.toFixed(1)} (hard edge 1290), the veil's push holds the player at ${edge.rest.toFixed(1)}`);
+    await shot('veil-edge', [1256, 6, 650], [1290, 8, 634]);
 
     // ---- persistence: edits survive a reload; a new journey clears them ----------------
     await debug(page, `(async () => { __a.start({ classId: 'mage' }); __a.pause(); await __a.step(3, { render: false }); })()`);

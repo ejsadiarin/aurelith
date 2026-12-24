@@ -23,10 +23,10 @@ export const TOUR: Array<{ name: string; at: [number, number]; eye: [number, num
   { name: 'tide-shrine', at: [26, 4], eye: [-2, 3.4, 9], look: [8, 2.4, -10] },
   { name: 'sun-shrine', at: [-10, -32], eye: [5, 3.8, 8], look: [-6, 2.6, -10] },
   { name: 'crownless-arch', at: [4, -50], eye: [6, 4, 10], look: [-3, 7, -17] },
-  { name: 'whisperwood', at: [-176, 58], eye: [10, 16, 18], look: [-10, 3, -12] },
-  { name: 'glasswater', at: [-40, -142], eye: [6, 6, 8], look: [-2, 0, -40] },
-  { name: 'pale-steppe', at: [176, -14], eye: [-8, 5, 9], look: [14, 2, -12] },
-  { name: 'emberwick', at: [118, 160], eye: [-8, 6, 10], look: [16, 1, 6] },
+  { name: 'whisperwood', at: [-794, 56], eye: [10, 16, 18], look: [-10, 3, -12] },
+  { name: 'glasswater', at: [-70, -546], eye: [6, 6, 8], look: [-2, 0, -40] },
+  { name: 'pale-steppe', at: [720, -688], eye: [-8, 5, 9], look: [14, 2, -12] },
+  { name: 'emberwick', at: [656, 189], eye: [-8, 6, 10], look: [16, 1, 6] },
   { name: 'sundered-spires', at: [9, 96], eye: [-4, 5, 12], look: [2, 6, -14] },
 ];
 

@@ -29,15 +29,17 @@ MUSIC = {
     'bowed': (I + 'Vibraphone/Bowed', 'Vibes_bowed_{n}_rr1_Main.wav', 'A2 E3 G3 D4 A4 E5', 8),
     'chimes': (I + 'Hand Chimes', 'sus_{n}_r01_main.wav', 'C3 E3 G#3 C4 E4 G#4 C5 E5 G#5', 6),
     'glock': (I + 'Glockenspiel', 'glock_soft_{n}.wav', 'G4_01 C5_02 G5_01 C6_01 G6_01', 4),
+    'strum': ('Chordophones/Composite Chordophones/Strumstick/Finger', 'Strumstick_Finger_{n}_vl2_rr1.wav', 'Str1_Main_D2 Str1_Main_F#2 Str2_Main_A2 Str2_Main_C#3 Str3_Main_E3 Str3_Main_G3 Str3_Main_B3 Str3_Main_D4 Str3_Main_F#4 Str3_Main_A4', 4),
+    'marimba': (I + 'Marimba', 'Marimba_hit_Outrigger_{n}_med_01.wav', 'F1 C2 G2 B2 F3 C4 G4 B4 F5 C6', 3),
     'organ': (E + 'Pipe Organ/Quiet', 'NT5_Man3Quiet_{n}_rr1.wav', 'C2 F#2 C3 F#3 C4 F#4 C5', 8),
 }
 # loop: (id, start, seconds, high-pass Hz)
 NATURE = {
     'morning': ('2749', 30, 44, 350), 'spring': ('2715', 20, 40, 500), 'dusk': ('1859', 40, 44, 400), 'cricket': ('1020', 2, 26, 1500),
     'nightingale': ('0315', 10, 60, 700), 'brook': ('0864', 10, 36, 150), 'lap': ('1445', 30, 44, 90), 'fire': ('2855', 30, 40, 60),
-    'coldwind': ('0147', 10, 60, 100),
+    'surf': ('0698', 10, 60, 45), 'coldwind': ('0147', 10, 60, 100),
 }
-CALLS = {'owl': ('1763', 0, 9, 200), 'robin': ('1667', 0, 3, 1000), 'blackbird': ('3483', 0, 4, 900)}
+CALLS = {'owl': ('1763', 0, 9, 200), 'robin': ('1667', 0, 3, 1000), 'gull': ('2573', 0, 7, 500), 'blackbird': ('3483', 0, 4, 900)}
 
 def fetch(url, to):
     if not to.exists():

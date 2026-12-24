@@ -34,11 +34,13 @@ interface Place {
 const PLACES: Place[] = [
   { id: 'halo', caption: 'Halo Fields', hero: [-6, 26], eye: [[5, 1.9, 9], [-1, 3.0, 10]], look: [[1, 4, -20], [3, 11, -30]] },
   { id: 'elder', caption: 'The great golden tree', hero: [-47, 44], eye: [[8, 2.0, 13], [2, 3.4, 11]], look: [[-6, 8, -16], [-5, 9.5, -16]] },
-  { id: 'glasswater', caption: 'Glasswater · the lake shrine', hero: [-39.4, -148], eye: [[4.6, 1.7, 8.6], [1.6, 2.6, 7.0]], look: [[-2.6, 2.0, -14], [-3.4, 3.0, -20]] },
-  { id: 'emberwick', caption: 'Emberwick · always just after sunset', hero: [122, 167], eye: [[-7, 2.0, 2.2], [-4, 2.9, 4.4]], look: [[10, 2.2, -5], [10, 2.4, -6]] },
-  { id: 'healing', caption: 'The world heals', hero: [118, 168], seconds: 14, eye: [[-6, 3.6, -1.4], [-4.6, 3.9, -2.4]], look: [[2, 1.6, 9], [2.4, 1.6, 9]], act: "__a.cast('starfall', { target: { x: 120.5, z: 173.4 }, charge: 1 })" },
-  { id: 'whisperwood', caption: 'Whisperwood · the glowcap brook', hero: [-196, 62], eye: [[7, 1.5, 7.5], [5, 2.5, 8.6]], look: [[-9, 1.4, -5], [-9, 2.2, -4]] },
-  { id: 'steppe', caption: 'Pale Steppe · the Hollow Ring', hero: [212, -46], eye: [[-4, 2.2, 8], [0, 3.6, 9]], look: [[8, 3, -20], [9, 5, -26]] },
+  { id: 'glasswater', caption: 'Glasswater · the lake shrine', hero: [-69.4, -552], eye: [[4.6, 1.7, 8.6], [1.6, 2.6, 7.0]], look: [[-2.6, 2.0, -14], [-3.4, 3.0, -20]] },
+  { id: 'emberwick', caption: 'Emberwick · always just after sunset', hero: [660, 196], eye: [[-7, 2.0, 2.2], [-4, 2.9, 4.4]], look: [[10, 2.2, -5], [10, 2.4, -6]] },
+  { id: 'healing', caption: 'The world heals', hero: [656, 197], seconds: 14, eye: [[-6, 3.6, -1.4], [-4.6, 3.9, -2.4]], look: [[2, 1.6, 9], [2.4, 1.6, 9]], act: "__a.cast('starfall', { target: { x: 658.5, z: 202.4 }, charge: 1 })" },
+  { id: 'whisperwood', caption: 'Whisperwood · the glowcap brook', hero: [-814, 60], eye: [[7, 1.5, 7.5], [5, 2.5, 8.6]], look: [[-9, 1.4, -5], [-9, 2.2, -4]] },
+  { id: 'steppe', caption: 'Pale Steppe · the Hollow Ring', hero: [756, -720], eye: [[-4, 2.2, 8], [0, 3.6, 9]], look: [[8, 3, -20], [9, 5, -26]] },
+  { id: 'beach', caption: 'The Long Beach', hero: [-41, 851], eye: [[-7, 2.2, -13], [-2.5, 3.0, -9]], look: [[4, 1.4, 14], [3, 1.2, 24]] },
+  { id: 'peaks', caption: 'Cloudsea Peaks · the sky temple', hero: [-716, -731], eye: [[8, 2.4, 6], [6, 6, 7]], look: [[-20, 6, -9], [-20, 9, -9]] },
   { id: 'cloudsea', caption: 'Above the valley · fly through the clouds', hero: [20, -30], fly: 9, eye: [[-20, 4, 22], [16, 9, 30]], look: [[16, 4, -40], [-6, 6, -50]] },
 ];
 const SECONDS = 7;

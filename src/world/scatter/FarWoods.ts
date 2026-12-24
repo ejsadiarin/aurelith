@@ -16,8 +16,8 @@ export interface FarTree {
   width: number;
   /** × on the distance at which the real tree goes. */
   reach: number;
-  /** 0 round crown, 1 pine. */
-  pine: number;
+  /** 0 round crown, 1 pine, 2 palm. */
+  shape: number;
   lo: THREE.Color;
   mid: THREE.Color;
   hi: THREE.Color;
@@ -37,7 +37,7 @@ export class FarWoods {
     const paint = [new Uint8Array(n * 4), new Uint8Array(n * 4), new Uint8Array(n * 4)];
     trees.forEach((t, i) => {
       at.set([t.x, t.y, t.z, t.height], i * 4);
-      size.set([t.width, t.reach, t.pine, ((t.x * 0.37 + t.z * 0.71) % 1 + 1) % 1], i * 4);
+      size.set([t.width, t.reach, t.shape, ((t.x * 0.37 + t.z * 0.71) % 1 + 1) % 1], i * 4);
       [t.lo, t.mid, t.hi].forEach((c, k) => paint[k].set([Math.sqrt(c.r) * 255, Math.sqrt(c.g) * 255, Math.sqrt(c.b) * 255, 255], i * 4));
     });
     g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 4));
@@ -88,7 +88,14 @@ export class FarWoods {
           vec2 p = vUv;
           float lit;
           float in_;
-          if (vKind.x > 0.5) {
+          if (vKind.x > 1.5) {
+            vec2 q = vec2(p.x, (p.y - 0.78) / 0.34);
+            float a = atan(q.y, q.x);
+            float r = length(q);
+            in_ = 0.35 + 0.6 * pow(abs(sin(a * 3.5 + s)), 0.7) - r;
+            in_ = max(in_, p.y < 0.78 ? 0.05 - abs(p.x - 0.1 * p.y) : -1.0);
+            lit = 0.4 + q.y * 0.4 + q.x * vKind.z * 0.3;
+          } else if (vKind.x > 0.5) {
             // Tiers of a pine, sawn at the edge.
             float tier = fract(p.y * 4.2 + 0.1);
             float half_ = (1.0 - p.y) * 0.92 * (0.62 + 0.38 * (1.0 - tier));

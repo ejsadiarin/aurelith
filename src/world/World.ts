@@ -37,6 +37,8 @@ import { installAnimeLight } from './anime/light';
 import { mood } from './anime/moods';
 import { landAt } from './anime/ground';
 import { PLACE_SITES, Places, unpack, type Piece } from './anime/Places';
+import { LIGHTHOUSE, onPier, PILLARS, SKY_TEMPLE } from './anime/sites';
+import { waterScene } from './anime/WaterPass';
 import { updateAir } from './anime/AirPass';
 import { Ambience } from './anime/Ambience';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -95,6 +97,9 @@ const RESERVED_SITES = [
   { x: SITES.emberwick.x, z: SITES.emberwick.z, r: 46 },
   { x: ISLE_POOL.x, z: ISLE_POOL.z, r: 20 },
   { x: SITES.steppeStones.x, z: SITES.steppeStones.z, r: 17 },
+  { ...LIGHTHOUSE, r: 9 },
+  { ...SKY_TEMPLE, r: 24 },
+  ...PILLARS.map((p) => ({ x: p.x, z: p.z, r: p.r })),
   ...Object.values(PLACE_SITES),
 ];
 /** Deepest water the hero wades through (m); deeper is swum over in flight (#20). */
@@ -695,6 +700,7 @@ export class World {
       water: (x, z, margin) => t.waterMask(x, z, margin),
       path: (x, z) => t.pathEdge(x, z),
       blocked: (x, z, r) => {
+        if (onPier(x, z, r + 3)) return true;
         for (const s of RESERVED_SITES) if (Math.hypot(x - s.x, z - s.z) < s.r + r) return true;
         for (const s of solids) if (Math.hypot(x - s.x, z - s.z) < s.radius * 1.15 + r) return true;
         for (const b of bases) if (Math.hypot(x - b.x, z - b.z) < b.r + r + 1.5) return true;
@@ -996,7 +1002,7 @@ export class World {
    */
   deepWater(x: number, z: number): number {
     if (this.zoneId !== 'valley') return 0;
-    if (z > 400 && inland(x, z) < 0) return Math.max(0, -this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
+    if (z > 400 && inland(x, z) < 0) return onPier(x, z) ? 0 : Math.max(0, -this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
     if (pondNorm(x, z, LAKE) > 1.05) return 0;
     return Math.max(0, LAKE.level - this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
   }
@@ -1036,6 +1042,19 @@ export class World {
     const camera = this.viewCamera;
     if (!camera) return;
     this.activeTerrain.prepareView(camera.position, force);
+  }
+
+  /** Debug: hide or show every object of this name. */
+  hide(name: string, on: boolean): number {
+    let n = 0;
+    for (const root of [this.sceneRef, waterScene]) {
+      root.traverse((o) => {
+        if (o.name !== name) return;
+        o.visible = !on;
+        n++;
+      });
+    }
+    return n;
   }
 
   /** Terrain v2 debug surface (#18). */

@@ -10,7 +10,7 @@
  * (`cloud`, `boulder`); the kit picks a member per placement.
  */
 import { fbm2, noise2 } from '../noise';
-import { landBox, landDistance, type LandId } from '../atlas';
+import { inland, landBox, landDistance, type LandId } from '../atlas';
 import { outerness, type RegionId } from '../regions';
 
 export interface ScatterSampler {
@@ -70,6 +70,8 @@ interface Layer {
   /** Leave the path corridor this wide (m beyond the edge). */
   pathGap?: number;
   destructible?: boolean;
+  /** Only this far from the sea (m from, to). */
+  inland?: [number, number];
   /** Small things only grow thick in the heart of their land: share kept elsewhere. */
   edge?: number;
 }
@@ -145,6 +147,8 @@ export const BIOMES: Biome[] = [
     // Behind the sand: round green trees, bushes in the dunes.
     region: 'beach',
     layers: [
+      { name: 'palms', kind: 'tree', families: ['palm'], spacing: 7.5, density: 0.62, clump: { freq: 0.021, min: 0.46 }, scale: [0.8, 1.25], clearance: 1, radius: 1.6, pathGap: 3, inland: [17, 62], destructible: true },
+      { name: 'dune-bushes', kind: 'bush', families: ['bush'], spacing: 6, density: 0.4, clump: { freq: 0.05, min: 0.42 }, scale: [0.7, 1.3], clearance: 0.7, radius: 0.8, pathGap: 1.4, inland: [40, 62] },
       { name: 'stones', kind: 'rock', families: ['boulder'], spacing: 24, density: 0.3, scale: [0.5, 1.6], clearance: 1, radius: 1.2, pathGap: 3, destructible: true },
     ],
   },
@@ -301,6 +305,10 @@ export function scatter(seed: number, sampler: ScatterSampler, regions?: readonl
           const scale = layer.scale[0] + (layer.scale[1] - layer.scale[0]) * scaleR;
           const r = layer.radius * scale;
           if (layer.island && (sampler.island?.(x, z) ?? 0) < 0.6) continue;
+          if (layer.inland) {
+            const d = inland(x, z);
+            if (d < layer.inland[0] || d > layer.inland[1]) continue;
+          }
           if (biome.region === 'mountains' && sampler.height(x, z) > TREE_LINE) continue;
           const water = sampler.water(x, z, layer.shore || layer.island ? 0.1 : 0.25);
           if (water > 0.01) continue;

@@ -12,7 +12,7 @@ import { Music, renderPiece } from './music/Music';
  * - small lives: a robin, a bush warbler, wind chimes and a far temple bell,
  *   an owl, drips, singing ice, each now and then and somewhere else.
  */
-export type Bed = 'breeze' | 'leaves' | 'brook' | 'lap' | 'fall' | 'crickets' | 'hearth' | 'coldwind' | 'shimmer' | 'highwind' | 'morning' | 'spring' | 'dusk' | 'nightingale';
+export type Bed = 'breeze' | 'leaves' | 'brook' | 'lap' | 'fall' | 'crickets' | 'hearth' | 'coldwind' | 'shimmer' | 'highwind' | 'morning' | 'spring' | 'dusk' | 'nightingale' | 'surf';
 
 /** What the listener is near (0–1). */
 export interface Surroundings {
@@ -30,7 +30,7 @@ export interface Surroundings {
 /** Bed levels per place, before what is near. */
 export const BEDS: Record<MoodId, Partial<Record<Bed, number>>> = {
   skyfall: { morning: 0.6, leaves: 0.22, breeze: 0.12 },
-  beach: { breeze: 0.3 },
+  beach: { surf: 0.62, breeze: 0.1 },
   sakura: { spring: 0.42, leaves: 0.1 },
   hearth: { crickets: 0.5, dusk: 0.3 },
   glowcap: { nightingale: 0.42, shimmer: 0.4 },
@@ -40,14 +40,14 @@ export const BEDS: Record<MoodId, Partial<Record<Bed, number>>> = {
 };
 
 /** Beds that are recordings: the file under `audio/nature`. */
-const RECORDED: Partial<Record<Bed, string>> = { morning: 'morning', spring: 'spring', dusk: 'dusk', nightingale: 'nightingale', crickets: 'cricket', brook: 'brook', lap: 'lap', hearth: 'fire', coldwind: 'coldwind' };
+const RECORDED: Partial<Record<Bed, string>> = { morning: 'morning', spring: 'spring', dusk: 'dusk', nightingale: 'nightingale', crickets: 'cricket', brook: 'brook', lap: 'lap', hearth: 'fire', coldwind: 'coldwind', surf: 'surf' };
 
-type Life = 'songbird' | 'robin' | 'blackbird' | 'warbler' | 'chimes' | 'temple' | 'owl' | 'drip' | 'ice' | 'spore' | 'windbell';
+type Life = 'songbird' | 'robin' | 'blackbird' | 'warbler' | 'chimes' | 'temple' | 'owl' | 'drip' | 'ice' | 'spore' | 'windbell' | 'gull';
 
 /** Seconds between a place's small lives, on average. */
 export const LIVES: Record<MoodId, Partial<Record<Life, number>>> = {
   skyfall: { blackbird: 13 },
-  beach: {},
+  beach: { gull: 13 },
   sakura: { warbler: 17, robin: 15, chimes: 13, temple: 46 },
   hearth: { owl: 24, windbell: 21 },
   glowcap: { drip: 2.6, spore: 6 },
@@ -57,13 +57,13 @@ export const LIVES: Record<MoodId, Partial<Record<Life, number>>> = {
 };
 
 /** Lives that are recordings, and how loud. */
-const CALLS: Partial<Record<Life, [file: string, level: number]>> = { owl: ['owl', 0.3], robin: ['robin', 0.2], blackbird: ['blackbird', 0.22] };
+const CALLS: Partial<Record<Life, [file: string, level: number]>> = { owl: ['owl', 0.3], robin: ['robin', 0.2], blackbird: ['blackbird', 0.22], gull: ['gull', 0.2] };
 
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
 /** How loud each bed is for what is around the listener. Pure. */
 export function bedLevels(s: Surroundings): Record<Bed, number> {
-  const out: Record<Bed, number> = { breeze: 0, leaves: 0, brook: 0, lap: 0, fall: 0, crickets: 0, hearth: 0, coldwind: 0, shimmer: 0, highwind: 0, morning: 0, spring: 0, dusk: 0, nightingale: 0 };
+  const out: Record<Bed, number> = { breeze: 0, leaves: 0, brook: 0, lap: 0, fall: 0, crickets: 0, hearth: 0, coldwind: 0, shimmer: 0, highwind: 0, morning: 0, spring: 0, dusk: 0, nightingale: 0, surf: 0 };
   for (const id of Object.keys(BEDS) as MoodId[]) {
     const w = s.weights[id];
     if (w > 0) for (const bed of Object.keys(BEDS[id]) as Bed[]) out[bed] += BEDS[id][bed]! * w;
@@ -76,9 +76,9 @@ export function bedLevels(s: Surroundings): Record<Bed, number> {
 }
 
 /** Loudness (RMS) each loop is brought to. */
-const LOUDNESS: Record<Bed, number> = { breeze: 0.1, leaves: 0.055, brook: 0.09, lap: 0.08, fall: 0.12, crickets: 0.03, hearth: 0.05, coldwind: 0.11, shimmer: 0.045, highwind: 0.12, morning: 0.06, spring: 0.05, dusk: 0.045, nightingale: 0.05 };
+const LOUDNESS: Record<Bed, number> = { breeze: 0.1, leaves: 0.055, brook: 0.09, lap: 0.08, fall: 0.12, crickets: 0.03, hearth: 0.05, coldwind: 0.11, shimmer: 0.045, highwind: 0.12, morning: 0.06, spring: 0.05, dusk: 0.045, nightingale: 0.05, surf: 0.09 };
 /** Creatures: they hush while there is fighting. */
-const CALLS_OR_BIRDS: Partial<Record<Life, true>> = { songbird: true, warbler: true, robin: true, blackbird: true, owl: true };
+const CALLS_OR_BIRDS: Partial<Record<Life, true>> = { songbird: true, warbler: true, robin: true, blackbird: true, owl: true, gull: true };
 const LOOP = 18;
 const BLEND = 3;
 

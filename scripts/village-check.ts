@@ -29,7 +29,7 @@ interface Raid { state: string; raiders: Array<{ id: number; kind: string; x: nu
 const OUT = 'docs/shots/24';
 const SHOTS = process.env.VILLAGE_SHOTS !== '0';
 const ONLY = process.env.VILLAGE_ONLY?.split(',');
-const C = { x: 132, z: 166 };
+const C = { x: 670, z: 195 };
 
 let failed = false;
 const ok = (m: string): void => console.log(`ok   ${m}`);

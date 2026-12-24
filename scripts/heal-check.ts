@@ -71,8 +71,8 @@ async function main(): Promise<void> {
     // A tree.
     interface Tree { id: number; kind: string; x: number; z: number; standing: boolean }
     const near = (x: number, z: number, r: number): Promise<Tree[]> => run(`__a.scatter.near(${x}, ${z}, ${r})`);
-    await go(-150, 58);
-    const tree = (await near(-150, 58, 26)).filter((t) => t.kind === 'tree').sort((a, b) => Math.hypot(a.x + 150, a.z - 58) - Math.hypot(b.x + 150, b.z - 58))[0];
+    await go(-768, 56);
+    const tree = (await near(-768, 56, 26)).filter((t) => t.kind === 'tree').sort((a, b) => Math.hypot(a.x + 768, a.z - 56) - Math.hypot(b.x + 768, b.z - 56))[0];
     const standing = async (): Promise<boolean> => (await near(tree.x, tree.z, 0.5)).some((t) => t.id === tree.id && t.standing);
     await run(`__a.slices.cut([{ x: ${tree.x - 3}, z: ${tree.z} }, { x: ${tree.x + 3}, z: ${tree.z} }])`);
     await wait(1.5);

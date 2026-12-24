@@ -38,10 +38,12 @@ async function main(): Promise<void> {
 
     /* ---- Regions: walk across each outer border -------------------------------- */
     const regions = [
-      ['whisperwood', -150, 38, 'whisperwood'],
-      ['glasswater', -40, -150, 'glasswater lake'],
-      ['pale-steppe', 160, -14, 'the pale steppe'],
-      ['emberwick', 118, 150, 'emberwick'],
+      ['whisperwood', -768, 36, 'whisperwood'],
+      ['glasswater', -70, -554, 'glasswater lake'],
+      ['pale-steppe', 704, -688, 'the pale steppe'],
+      ['emberwick', 656, 179, 'emberwick'],
+      ['beach', -38, 838, 'the long beach'],
+      ['cloudsea-peaks', -640, -680, 'the cloudsea peaks'],
     ] as const;
     const reached: string[] = [];
     for (const [id, x, z, title] of regions) {
@@ -56,7 +58,7 @@ async function main(): Promise<void> {
     else fail(`regions: banners for ${reached.join(', ')} only`);
 
     /* ---- Whisperwood: fell a row of trees ------------------------------------- */
-    const site = { x: -170, z: 52 };
+    const site = { x: -788, z: 50 };
     await debug(page, `__a.teleport(${site.x}, ${site.z})`);
     await page.waitForTimeout(1500);
     const near = await debug<Near[]>(page, `__a.scatter.near(${site.x}, ${site.z}, 26)`);

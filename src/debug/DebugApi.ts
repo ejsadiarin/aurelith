@@ -25,6 +25,8 @@ export interface AurelithDebugApi {
   castTidal: (index: number) => boolean;
   /** `y`: drop onto the surface below that height (a slab or spire top, #53). */
   teleport: (x: number, z: number, y?: number) => void;
+  /** Take parts of the picture away by object name, to see what they cost. */
+  hide: (name: string, on: boolean) => number;
   setTimeScale: (scale: number) => void;
   pause: (paused?: boolean) => void;
   resume: () => void;
@@ -140,6 +142,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     cast: (spellId, options) => game.debugCast(spellId, options),
     castTidal: (index) => game.debugCastTidal(index),
     teleport: (x, z, y) => game.debugTeleport(x, z, y),
+    hide: (name, on) => game.debugHide(name, on),
     setTimeScale: (scale) => game.debugSetTimeScale(scale),
     pause: (paused = true) => game.debugPause(paused),
     resume: () => game.debugPause(false),

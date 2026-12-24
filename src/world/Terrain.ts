@@ -878,7 +878,7 @@ function knollsAt(x: number, z: number, floor: number): number {
 /** The long shoulder that carries the road up through the clouds, then the temple's height: x, z, height. */
 const SPUR: Array<[number, number, number]> = [[-440, -583, 14], [-520, -620, 22], [-580, -655, 31], [-640, -690, 40], [-740, -742, 47], [-800, -765, 48]];
 
-function spurDistance(x: number, z: number, out = _spur): number {
+export function spurDistance(x: number, z: number, out = _spur): number {
   let best = Infinity;
   for (let i = 0; i < SPUR.length - 1; i++) {
     const [a, b] = [SPUR[i], SPUR[i + 1]];
@@ -965,17 +965,6 @@ function waterside(x: number, z: number, h: number): number {
     const [fx, fz] = [x - MOVED.ember.x, z - MOVED.ember.z];
     h = lerp(h, EMBER_SHELF.level + (noise2(fx * 0.05, fz * 0.05) - 0.5) * 0.4, 1 - smoothstep(EMBER_SHELF.inner, EMBER_SHELF.outer, ember));
   }
-  // The brooks' beds and banks (#24, #128).
-  for (let i = 0; i < BROOKS.length; i++) {
-    const b = BROOK_BOUNDS[i];
-    if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
-    const { nodes, half, bank } = BROOKS[i];
-    const d = brookAt(nodes, x, z, _brook);
-    if (d >= bank) continue;
-    const bed = _brook[0] - 0.78 * (1 - 0.5 * smoothstep(half * 0.3, half, d));
-    // Banks stand above the water, however low the land around lies.
-    h = lerp(bed, Math.max(h, _brook[0] + 0.28 * (1 - smoothstep(bank * 0.6, bank, d))), smoothstep(half * 0.92, half * 1.55, d) * 0.75 + smoothstep(half, bank * 0.93, d) * 0.25);
-  }
   // Lakes: the land around them stands above their level.
   for (const lake of LAKES) {
     const reach = lake.radius * 2.8;
@@ -985,6 +974,28 @@ function waterside(x: number, z: number, h: number): number {
     const out = Math.max(0, d - 0.95) * lake.radius * 0.05;
     h = lerp(h, Math.max(h, lake.level + 0.55 + out), 1 - smoothstep(1.5, 2.2, d));
     h = lerp(h, Math.min(h, lake.level + 0.7 + out * 1.7), 1 - smoothstep(1.0, 1.25, d));
+  }
+  // The brooks' beds and banks (#24, #128).
+  let near = 1;
+  let at = -1;
+  let level = 0;
+  for (let i = 0; i < BROOKS.length; i++) {
+    const b = BROOK_BOUNDS[i];
+    if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    const d = brookAt(BROOKS[i].nodes, x, z, _brook) / BROOKS[i].bank;
+    if (d >= near) continue;
+    near = d;
+    at = i;
+    level = _brook[0];
+  }
+  if (at >= 0) {
+    // Only the nearest reach shapes the ground: its neighbour's bank must not fill its bed.
+    const { half, bank } = BROOKS[at];
+    // A river's banks wander; its bed keeps to the middle.
+    const d = near * bank * (half > 2 ? 0.84 + 0.32 * noise2(x * 0.055 + 3, z * 0.055) : 1);
+    const bed = level - 0.78 * (1 - 0.5 * smoothstep(half * 0.3, half, d));
+    // Banks stand above the water, however low the land around lies.
+    h = lerp(bed, Math.max(h, level + (half > 2 ? 0.42 : 0.28) * (1 - smoothstep(bank * 0.6, bank, d))), smoothstep(half * 0.92, half * 1.55, d) * 0.75 + smoothstep(half, bank * 0.93, d) * 0.25);
   }
   return h;
 }

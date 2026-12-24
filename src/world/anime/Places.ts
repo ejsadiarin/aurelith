@@ -7,6 +7,8 @@ import { CloudTowers, RingBreath } from './Wonders';
 import { GLOW_BROOK, ISLE_POOL, LAKE, MERE, TREE_POS } from '../Terrain';
 import { EMBERWICK } from '../village/Emberwick';
 import { MOVED } from '../atlas';
+import { inland } from '../atlas';
+import { LIGHTHOUSE, PIER, PILLARS, SKY_TEMPLE } from './sites';
 import { CloudSea, FarRanges } from './Far';
 import { MOOD_GLSL } from './light';
 import { hang, withMarks, withSwing } from './made';
@@ -85,7 +87,8 @@ export class Places {
   readonly group = new THREE.Group();
   readonly sea = new CloudSea();
   /** Trees the flora kit should grow on the isles: x, y, z, scale. */
-  readonly isleTrees: Array<[number, number, number, number]> = [];
+  readonly isleTrees: Array<[x: number, y: number, z: number, scale: number, autumn?: number]> = [];
+  private readonly boats: Array<{ o: THREE.Object3D; x: number; z: number; yaw: number; sails: number }> = [];
   private readonly farIsles: THREE.Object3D[] = [];
   private readonly towers = new CloudTowers();
   private far: FarRanges | null = null;
@@ -118,6 +121,8 @@ export class Places {
     this.emberwick();
     this.elder();
     this.heights();
+    this.seaside();
+    this.peaks();
     const alps = this.pieces.get('alps');
     const peak = this.pieces.get('peak');
     if (alps && peak) {
@@ -145,7 +150,7 @@ export class Places {
 
   private materialOf(name: string): THREE.Material {
     if (name.endsWith('-glow')) return this.glow;
-    if (name.startsWith('isle')) return this.cliff;
+    if (name.startsWith('isle') || name.startsWith('pillar')) return this.cliff;
     if (name.startsWith('crystal')) return this.crystal;
     return this.made;
   }
@@ -582,6 +587,118 @@ export class Places {
     }
   }
 
+  /** The Long Beach (#136): pier and boats, the lighthouse, what the tide leaves. */
+  private seaside(): void {
+    const g = this.host.ground;
+    this.stand('pier', PIER.x, PIER.deck, PIER.z);
+    this.lampsOf('pier', PIER.x, PIER.deck, PIER.z, 0, 1, 9);
+    const { x, z } = LIGHTHOUSE;
+    const foot = g(x, z);
+    this.stand('lighthouse', x, foot, z, -2.2);
+    this.lamp(x, foot + Number(this.pieces.get('lighthouse')?.extras.light ?? 22), z, 34, 0xffe2a0, 2);
+    const boat = (name: string, bx: number, bz: number, yaw: number, sails: number): void => {
+      const o = this.stand(name, bx, 0, bz, yaw, 1, false);
+      if (o) this.boats.push({ o, x: bx, z: bz, yaw, sails });
+    };
+    const head = PIER.z + PIER.length;
+    boat('sailboat', PIER.x + 6.4, head - 4, 1.72, 0);
+    boat('rowboat', PIER.x - 5.6, head + 1.5, 0.5, 0);
+    for (const [bx, bz, yaw, r] of [[-120, 1120, 0.4, 120], [330, 1210, 2.6, 150], [-420, 1230, 4.4, 130]] as const) boat('sailboat', bx, bz, yaw, r);
+    const shoreAt = (px: number, d: number): number => {
+      let pz = PIER.z - 140;
+      while (inland(px, pz) > d && pz < 1100) pz += 0.7;
+      return pz;
+    };
+    // One boat is drawn up on the sand.
+    const row = shoreAt(PIER.x - 34, 13);
+    this.stand('rowboat', PIER.x - 34, g(PIER.x - 34, row) + 0.22, row, 1.2);
+    const rnd = mulberry32(1360);
+    const left: Record<string, Array<[number, number, number, number, number]>> = { 'shell-a': [], 'shell-b': [], 'shell-c': [], starfish: [], 'driftwood-a': [], 'driftwood-b': [] };
+    const names = ['shell-a', 'shell-b', 'shell-c', 'shell-a', 'shell-b', 'starfish'];
+    for (let i = 0; i < 420; i++) {
+      // Thick near the pier, thinner along the coast.
+      const px = PIER.x + (rnd() - 0.5) * 2 * (30 + 480 * rnd() ** 2);
+      const pz = shoreAt(px, 1.5 + 17 * rnd() ** 1.7);
+      left[names[Math.floor(rnd() * 6)]].push([px, g(px, pz) + 0.005, pz, rnd() * 6.28, 0.6 + rnd() * 0.7]);
+    }
+    for (let i = 0; i < 26; i++) {
+      const px = PIER.x + (rnd() - 0.5) * 1000;
+      if (Math.abs(px - PIER.x) < 9) continue;
+      const pz = shoreAt(px, 9 + rnd() * 16);
+      left[`driftwood-${'ab'[i % 2]}`].push([px, g(px, pz) - 0.03, pz, rnd() * 6.28, 0.7 + rnd() * 0.8]);
+    }
+    for (const [name, at] of Object.entries(left)) this.many(name, at, name.startsWith('drift'));
+  }
+
+  /** Where the road comes out above the clouds: columns of rock with maples on top, the sky temple. */
+  private peaks(): void {
+    const g = this.host.ground;
+    const rnd = mulberry32(808);
+    const by: Array<Array<[number, number, number, number, number]>> = [[], [], []];
+    PILLARS.forEach((p, i) => {
+      const y = g(p.x, p.z) - 3;
+      by[p.kind].push([p.x, y, p.z, p.yaw, p.scale]);
+      const name = `pillar-${'abc'[p.kind]}`;
+      if (!this.pieces.has(name)) return;
+      _m.compose(_v.set(p.x, y, p.z), _q.setFromAxisAngle(_up, p.yaw), new THREE.Vector3(p.scale, p.scale, p.scale));
+      this.collide(name, _m.clone());
+      const crown = this.crownOf(name);
+      const own = i % 6 === 2 ? 1 : 0;
+      if (own) this.stand('pavilion', p.x, y + crown(0, 0) * p.scale - 0.4, p.z, p.yaw, 0.9);
+      const n = 3 + Math.floor(rnd() * 4);
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * 6.28 + rnd();
+        const r = (own ? 0.5 : 0.18 + 0.34 * rnd()) * p.r;
+        const [dx, dz] = [Math.cos(a) * r, Math.sin(a) * r];
+        // Back into the piece's own turn.
+        const c = Math.cos(p.yaw);
+        const s = Math.sin(p.yaw);
+        const top = crown((dx * c - dz * s) / p.scale, (dx * s + dz * c) / p.scale);
+        this.isleTrees.push([p.x + dx, y + top * p.scale - 0.3, p.z + dz, 0.55 + rnd() * 0.45, 1]);
+      }
+    });
+    by.forEach((list, i) => this.many(`pillar-${'abc'[i]}`, list));
+    const t = SKY_TEMPLE;
+    const y = g(t.x, t.z) - 0.3;
+    this.stand('pagoda', t.x, y, t.z, 1.1, 1.9);
+    this.lampsOf('pagoda', t.x, y, t.z, 1.1, 1.9, 12);
+    this.stand('torii', -752, g(-752, -747) - 0.1, -747, 1.12, 1.4);
+    this.lanterns([[-700, -716], [-694, -728], [-722, -728], [-716, -739], [-764, -743], [-758, -757], [-786, -748], [-778, -768]]);
+  }
+
+  /** Height of a piece's surface over a point of its own, from its corners near by. */
+  private crownOf(name: string): (x: number, z: number) => number {
+    const p = this.pieces.get(name)!.geometry.getAttribute('position');
+    return (x, z) => {
+      let best = -Infinity;
+      let sum = 0;
+      let n = 0;
+      for (let i = 0; i < p.count; i++) {
+        const d = Math.hypot(p.getX(i) - x, p.getZ(i) - z);
+        if (d > 3.2) continue;
+        const h = p.getY(i);
+        if (h > best + 3) {
+          best = h;
+          sum = n = 0;
+        }
+        if (h < best - 3) continue;
+        best = Math.max(best, h);
+        const w = 1 / (0.2 + d * d);
+        sum += h * w;
+        n += w;
+      }
+      return n > 0 ? sum / n : (this.pieces.get(name)!.geometry.boundingBox?.max.y ?? 0) - 2;
+    };
+  }
+
+  private lampsOf(name: string, x: number, y: number, z: number, yaw: number, scale: number, reach: number): void {
+    const lamps = (this.pieces.get(name)?.extras.lamps as number[] | undefined) ?? [];
+    const step = name === 'pier' ? 3 : 6;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    for (let i = 0; i + 2 < lamps.length; i += step) this.lamp(x + (lamps[i] * c - lamps[i + 1] * s) * scale, y + lamps[i + 2] * scale, z + (-lamps[i] * s - lamps[i + 1] * c) * scale, reach, 0xffb45e, 0.9);
+  }
+
   /** Chimneys of Emberwick, from its houses. */
   smoke(chimneys: ReadonlyArray<{ x: number; y: number; z: number }>): void {
     const smoke = new ChimneySmoke(chimneys);
@@ -591,6 +708,16 @@ export class Places {
 
   update(eye: THREE.Vector3, valley: boolean): void {
     for (const o of this.overlay) o.visible = valley;
+    if (valley && eye.z > 200) {
+      const t = this.host.wind.uTime.value;
+      this.boats.forEach(({ o, x, z, yaw, sails }, i) => {
+        // The ones out at sea go round slowly in wide rings.
+        const a = sails ? yaw + (t * 1.6) / sails : 0;
+        if (sails) o.position.set(x + Math.cos(a) * sails, 0, z + Math.sin(a) * sails * 0.5);
+        o.position.y = 0.05 + 0.09 * Math.sin(t * 0.9 + i * 2);
+        o.rotation.set(0.035 * Math.sin(t * 0.8 + i), sails ? -Math.atan2(Math.cos(a) * 0.5, -Math.sin(a)) : yaw + 0.05 * Math.sin(t * 0.23 + i), 0.05 * Math.sin(t * 0.67 + i * 3));
+      });
+    }
     this.far?.update(eye);
     this.sea.update(eye, valley);
     this.towers.update(eye, valley);

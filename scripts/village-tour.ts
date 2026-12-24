@@ -11,7 +11,7 @@ import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPrev
 const OUT = 'docs/shots/24';
 const SHOTS = process.env.TOUR_SHOTS !== '0';
 const ONLY = process.env.TOUR_ONLY?.split(',');
-const C = { x: 132, z: 166 };
+const C = { x: 670, z: 195 };
 
 /** name, hero (dx, dz) from the square, camera eye and look (dx, dy, dz) from the square's ground. */
 export const VILLAGE_POSES: Array<{ name: string; at: [number, number]; eye: [number, number, number]; look: [number, number, number] }> = [

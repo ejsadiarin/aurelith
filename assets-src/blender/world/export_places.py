@@ -16,6 +16,7 @@ import numpy as np
 import build
 import kit
 import plants
+import shore
 import stone
 from kit import Soup, place, srgb
 
@@ -103,6 +104,11 @@ def main():
         build.flagstones(s, [(0, 0)], lambda x, y: np.zeros(np.shape(x)), srgb(0xEDE3DC), 0.5, 11 + i)
         put(f"flag-{'abc'[i]}", s)
     vine()
+    at_the_sea()
+    for name, r, h, sd in (("pillar-a", 17, 74, 4), ("pillar-b", 12, 58, 11), ("pillar-c", 21, 92, 23)):
+        s = Soup()
+        stone.pillar(s, sd, r, h, (0, 0, 0), nu=66, nv=40)
+        put(name, s)
     far("alps", 200, 70, 8, [(-0.13, 0.0, 1.0, 0.13), (-0.3, 0.1, 0.62, 0.15), (0.06, 0.12, 0.6, 0.16), (0.3, 0.0, 0.72, 0.16), (0.44, 0.1, 0.5, 0.12), (-0.45, 0.0, 0.55, 0.12)], 0.33)
     far("peak", 130, 64, 5, [(0.0, 0.0, 1.05, 0.3), (-0.34, 0.1, 0.34, 0.16), (0.34, 0.12, 0.42, 0.2)], 0.42)
     bpy.ops.object.select_all(action="SELECT")
@@ -136,6 +142,22 @@ def ring():
         build.block(s, (x, y, h + 0.46), (1.5, 1.5, 0.18), srgb(0xFFFFFF), 0.2 * x, 0.08)
     put("ring", s, portal=[0.0, 0.0, cz, R])
     glow("ring", g, 0x7CF5FF, 1.6)
+
+
+def at_the_sea():
+    s, g, pts = shore.pier()
+    put("pier", s, lamps=[float(v) for p in pts for v in p])
+    glow("pier", g, 0xFFD27E, 1.3)
+    put("sailboat", shore.sailboat())
+    put("rowboat", shore.rowboat())
+    s, g, z = shore.lighthouse()
+    put("lighthouse", s, light=float(z))
+    glow("lighthouse", g, 0xFFE9A8, 1.8)
+    for i, col in enumerate((0xFFB6A0, 0xFFE3C2, 0xF2A8C4)):
+        put(f"shell-{'abc'[i]}", shore.scallop(0.16 + 0.05 * i, srgb(col)))
+    put("starfish", shore.starfish(0.2, srgb(0xFF7A50)))
+    for i in range(2):
+        put(f"driftwood-{'ab'[i]}", shore.driftwood(3 + i * 4))
 
 
 def vine():

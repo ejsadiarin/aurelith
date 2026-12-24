@@ -24,8 +24,13 @@ const VIEWPOINTS: Array<[string, number, number]> = [
   ['tide shrine', 34, 2],
   ['sun shrine', -16, -34],
   ['ESE pass', 90, 42],
-  ['outer lands', 180, 40],
-  ['veil edge', 244, -40],
+  ['emberwick', 660, 201],
+  ['glasswater', -70, -532],
+  ['whisperwood', -790, 56],
+  ['pale steppe', 734, -704],
+  ['beach', -30, 836],
+  ['cloudsea peaks', -716, -731],
+  ['veil edge', 1262, 330],
 ];
 
 async function main(): Promise<void> {

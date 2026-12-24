@@ -384,7 +384,7 @@ export class ScatterField implements ScatterDamage {
       let c = colors.get(look);
       if (!c) colors.set(look, (c = [new THREE.Color(LOOKS[look].lo), new THREE.Color(LOOKS[look].mid), new THREE.Color(LOOKS[look].hi)]));
       const { height, radius } = this.models[i].asset;
-      trees.push({ x: p.x, y: this.host.heightAt(p.x, p.z) - 0.3, z: p.z, height: height * p.scale, width: radius * p.scale * (p.family.startsWith('pine') ? 3 : 2.1), reach: this.reach[i], pine: p.family.startsWith('pine') ? 1 : 0, lo: c[0], mid: c[1], hi: c[2] });
+      trees.push({ x: p.x, y: this.host.heightAt(p.x, p.z) - 0.3, z: p.z, height: height * p.scale, width: radius * p.scale * (p.family.startsWith('pine') ? 3 : 2.1), reach: this.reach[i], shape: p.family.startsWith('pine') ? 1 : p.family === 'palm' ? 2 : 0, lo: c[0], mid: c[1], hi: c[2] });
     }
     this.woods = new FarWoods(trees);
     this.woods.from = LOD.tree[2];
@@ -510,7 +510,7 @@ export class ScatterField implements ScatterDamage {
   }
 
   /** #128: trees for the isles, lights in the forest: what needs both the kit and the set-pieces. */
-  dress(places: { isleTrees: ReadonlyArray<readonly [number, number, number, number]>; hang(giants: Array<{ x: number; y: number; z: number; scale: number }>): void }): void {
+  dress(places: { isleTrees: ReadonlyArray<readonly [number, number, number, number, number?]>; hang(giants: Array<{ x: number; y: number; z: number; scale: number }>): void }): void {
     const giants: Array<{ x: number; y: number; z: number; scale: number }> = [];
     const caps = { 'cap-blue': 0x3fa8ff, 'cap-teal': 0x46ffbe, 'cap-violet': 0xd45cff } as Record<string, number>;
     for (let i = 0; i < this.count; i++) {
@@ -523,6 +523,7 @@ export class ScatterField implements ScatterDamage {
     }
     places.hang(giants);
     const looks: LookId[] = ['green', 'lime', 'cherry', 'deep', 'cherry-pale'];
+    const autumn: LookId[] = ['amber', 'maple', 'gold'];
     const families = ['cloud', 'round', 'cloud'];
     const byModel = new Map<KitModel, number[]>();
     places.isleTrees.forEach((_, i) => {
@@ -537,7 +538,7 @@ export class ScatterField implements ScatterDamage {
       list.forEach((t, k) => {
         const [x, y, z, scale] = places.isleTrees[t];
         mesh.setMatrixAt(k, _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(_up, t * 2.4), _s.setScalar(scale)));
-        tint.setXYZ(k, lookRow(looks[t % looks.length]), Math.sin(t * 3), Math.cos(t * 5));
+        tint.setXYZ(k, lookRow(places.isleTrees[t][4] ? autumn[t % 3] : looks[t % looks.length]), Math.sin(t * 3), Math.cos(t * 5));
       });
       mesh.name = 'isle-trees';
       mesh.receiveShadow = true;

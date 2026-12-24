@@ -10,9 +10,9 @@ export type Instrument = keyof typeof tuning;
 
 const TUNING = tuning as Record<Instrument, Record<string, number>>;
 /** Seconds to let go once a note's time is over; struck things simply ring. */
-const RELEASE: Record<Instrument, number> = { piano: 1.3, harp: 2.5, tranh: 2, recorder: 0.18, harmonica: 0.2, kalimba: 2.5, glass: 1.8, bowed: 1.4, chimes: 3, glock: 3, organ: 0.9 };
+const RELEASE: Record<Instrument, number> = { piano: 1.3, harp: 2.5, tranh: 2, recorder: 0.18, harmonica: 0.2, kalimba: 2.5, glass: 1.8, bowed: 1.4, chimes: 3, glock: 3, strum: 2, marimba: 2, organ: 0.9 };
 const ATTACK: Partial<Record<Instrument, number>> = { piano: 0.006, recorder: 0.05, harmonica: 0.05, glass: 0.5, bowed: 0.35, organ: 0.6 };
-const RINGS: ReadonlySet<Instrument> = new Set<Instrument>(['harp', 'tranh', 'kalimba', 'chimes', 'glock']);
+const RINGS: ReadonlySet<Instrument> = new Set<Instrument>(['harp', 'tranh', 'kalimba', 'chimes', 'glock', 'strum', 'marimba']);
 
 const banks = new Map<Instrument, Map<number, AudioBuffer>>();
 const loading = new Map<Instrument, Promise<void>>();

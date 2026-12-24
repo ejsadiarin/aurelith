@@ -57,7 +57,29 @@ export interface Piece {
 }
 
 export const PIECES: Record<MoodId, Piece | null> = {
-  beach: null,
+  /** The Beach: barefoot, a strumstick over marimba, no hurry. */
+  beach: {
+    title: 'Salt and Sunlight',
+    tonic: 2, bpm: 112, beats: 4, felt: 3600, hall: 0.35, echo: 0, echoBeats: 1, level: 1.5, loose: 0.014,
+    figure: [[0, 0, 2, 1], [1, 1, 1, 0.6], [2, 1.5, 1, 0.55], [3, 2, 1.5, 0.7], [2, 3, 1, 0.55], [1, 3.5, 0.5, 0.5]],
+    sections: {
+      A: {
+        melody: 'f#5/1.5 e5/0.5 d5/1 a4 | b4/3 d5/1 | e5/1.5 f#5/0.5 g5/1 e5 | f#5/4 | a5/1.5 g5/0.5 f#5/1 d5 | e5/2 b4/1 d5 | c#5/1.5 d5/0.5 e5/1 c#5 | d5/4',
+        left: ['d3 a3 d4 f#4', 'g2 d3 b3 d4', 'a2 e3 c#4 g4', 'd3 a3 d4 f#4', 'b2 f#3 b3 d4', 'g2 e3 b3 d4', 'a2 e3 g3 c#4', 'd3 a3 d4 f#4'],
+      },
+      B: {
+        melody: 'b4/1 d5 g5 f#5 | e5/3 d5/1 | f#5/1 a5 g5/1.5 f#5/0.5 | f#5/1 e5/3 | g5/1 f#5 e5 d5 | c#5/2 a4 | b4/1 d5 e5/1.5 f#5/0.5 | e5/4',
+        left: ['g2 d3 b3 d4', 'a2 e3 c#4 e4', 'd3 a3 d4 f#4', 'c#3 a3 c#4 e4', 'b2 g3 b3 d4', 'f#2 c#3 a3 c#4', 'b2 e3 g3 d4', 'a2 e3 a3 c#4'],
+      },
+    },
+    forms: [
+      [{ play: 'A', lead: 'strum', comp: 'marimba' }, { play: 'B', lead: 'strum', comp: 'marimba', loud: 1.1 }, { play: 'A', lead: 'piano', comp: 'marimba' }],
+      [{ play: 'A', lead: 'marimba', comp: 'strum' }, { play: 'B', lead: 'recorder', comp: 'strum' }, { play: 'A', lead: 'strum', comp: 'marimba', loud: 0.9 }],
+      [{ play: 'B', lead: 'piano', comp: 'strum' }, { play: 'A', lead: 'strum', comp: 'marimba' }, { play: 'B', lead: 'strum', comp: 'marimba', loud: 0.85 }],
+    ],
+    rest: [20, 44],
+  },
+
   /** Halo Fields: a morning in 6/8, piano and harp. */
   skyfall: {
     title: 'First Light',

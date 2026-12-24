@@ -35,7 +35,9 @@ interface ChunkNode {
   normal: THREE.BufferAttribute;
   ready: boolean;
   dirty: boolean;
+  /** Last frame it was wanted, and drawn. */
   frame: number;
+  shown: number;
   minY: number;
   maxY: number;
 }
@@ -123,7 +125,7 @@ export class TerrainChunks {
     }
     // Hide what dropped out of the selection.
     for (const node of this.drawn) {
-      if (node.frame !== this.frame) node.mesh.visible = false;
+      if (node.shown !== this.frame) node.mesh.visible = false;
     }
     this.drawn.length = 0;
     const perLevel = this.stats.drawnPerLevel;
@@ -164,6 +166,7 @@ export class TerrainChunks {
       for (let k = 0; k < 4; k++) {
         const ck = nodeKey(cl, ix * 2 + (k & 1), iz * 2 + (k >> 1));
         const child = this.nodes.get(ck);
+        if (child) child.frame = this.frame;
         if (!child || !child.ready) {
           // Build within budget now; otherwise ask for it and keep the parent.
           if (this.budgetLeft > 0) this.build(this.acquire(ck), false);
@@ -189,14 +192,17 @@ export class TerrainChunks {
 
   private show(node: ChunkNode): void {
     if (node.dirty) this.build(node, false);
-    node.frame = this.frame;
+    node.frame = node.shown = this.frame;
     node.mesh.visible = true;
     this.nextDrawn.push(node);
   }
 
   private acquire(key: number): ChunkNode {
     const found = this.nodes.get(key);
-    if (found) return found;
+    if (found) {
+      found.frame = this.frame;
+      return found;
+    }
     let node: ChunkNode | undefined;
     if (this.pool.length < POOL) {
       node = this.createNode();
@@ -216,6 +222,8 @@ export class TerrainChunks {
     node.level = Math.floor(key / (4096 * 4096));
     node.iz = Math.floor(key / 4096) % 4096;
     node.ix = key % 4096;
+    // Wanted now: the next one in need of a place must not take this one's.
+    node.frame = this.frame;
     node.ready = false;
     node.dirty = false;
     node.mesh.castShadow = node.level <= 1;
@@ -252,6 +260,7 @@ export class TerrainChunks {
       ready: false,
       dirty: false,
       frame: 0,
+      shown: 0,
       minY: 0,
       maxY: 0,
     };

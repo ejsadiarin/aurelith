@@ -18,6 +18,7 @@ import numpy as np
 import build
 import kit
 import plants
+import shore
 import stone
 from kit import Soup
 from plants import Crown, UP, unit
@@ -323,6 +324,16 @@ def glow(g, su, q):
     return out
 
 
+def palm(id_, height, seed, lean):
+    sway = lambda y: (np.maximum(y, 0) / height) ** 1.8 * 0.6
+    levels = []
+    for level in range(3):
+        trunk, fronds, nuts = shore.palm(height, seed, level, lean, GREY)
+        P, A = solid([(trunk, BARK, sway, None), (fronds, SKIN, sway, None)] + ([(nuts, BARK, sway, None)] if nuts.v else []))
+        levels.append((P, A, None))
+    add(id_, "tree", levels)
+
+
 def main():
     kit.fresh(kit.Mood())
     tree("cloud-a", "cloud", 8.4, 5.0, 11, 820, 0.62, lean=(1.2, -0.3), trunk=0.42, split=0.38)
@@ -338,6 +349,9 @@ def main():
     conifer("pine-a", 11.5, 3.1, 5, 15)
     conifer("pine-b", 8.6, 2.5, 9, 12)
     conifer("pine-c", 14.0, 3.4, 13, 17)
+    palm("palm-a", 7.6, 2, 1.9)
+    palm("palm-b", 6.2, 5, 2.6)
+    palm("palm-c", 9.2, 8, 1.4)
     for i, (r, seed) in enumerate(((0.8, 4), (0.95, 9), (0.7, 14))):
         bush(f"bush-{'abc'[i]}", r, seed, 170, 0.27)
     for i, (seed, size) in enumerate(((61, (1.0, 0.8, 0.7)), (64, (0.85, 0.95, 0.95)), (67, (1.25, 0.8, 0.55)), (72, (0.7, 0.65, 1.15)), (77, (1.0, 1.0, 0.6)))):

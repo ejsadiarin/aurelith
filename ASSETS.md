@@ -86,7 +86,7 @@ per-icon authors credited below and in the title-screen credits. No login-walled
 | `quaternius-outfits-fantasy` | https://quaternius.itch.io/modular-character-outfits-fantasy | Quaternius | CC0 1.0 | 2026-12-04 | source of `hero/*.glb` outfits and `tex-*.webp` |
 | `kenney-impact-sounds` | https://kenney.nl/assets/impact-sounds | Kenney | CC0 1.0 | 2026-12-04 | 130 impact SFX; 45 shipped (#17, #108) (`public/assets/audio/sfx/`) |
 | `public/assets/audio/music/*.ogg` (88) | https://github.com/sgossner/VCSL (Versilian Community Sample Library: Knight upright piano, folk harp, dan tranh, alto recorder, harmonica, Kenyan kalimba, wine glasses, bowed vibraphone, hand chimes, glockenspiel, pipe organ) | Versilian Studios and contributors | CC0 1.0 (repository licence) | 2026-12-24 | #134: trimmed, levelled, pitch measured into `src/audio/samples.json` by `scripts/assets/build-audio.py` |
-| `public/assets/audio/nature/*.ogg` (12) | https://bigsoundbank.com (sounds 2749, 2715, 1859, 1020, 0315, 0864, 1445, 2855, 0147, 1763, 1667, 3483) | Joseph Sardin | CC0 1.0 (https://bigsoundbank.com/licenses.html) | 2026-12-24 | #134: high-passed, calmest stretch cut to a seamless loop by `scripts/assets/build-audio.py` |
+| `public/assets/audio/nature/*.ogg` (14) | https://bigsoundbank.com (sounds 2749, 2715, 1859, 1020, 0315, 0864, 1445, 2855, 0147, 1763, 1667, 3483, and for the beach 0698 (waves), 2573 (gulls)) | Joseph Sardin | CC0 1.0 (https://bigsoundbank.com/licenses.html) | 2026-12-24 | #134: high-passed, calmest stretch cut to a seamless loop by `scripts/assets/build-audio.py` |
 
 ## Fonts (npm packages, SIL OFL)
 

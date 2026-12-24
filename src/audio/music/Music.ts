@@ -3,7 +3,7 @@ import { type Note, type Piece, perform, PIECES, wants } from './pieces';
 import { type Instrument, loadInstruments, playNote } from './Sampler';
 
 /** How loud each instrument sits against the piano. */
-const MIX: Record<Instrument, number> = { piano: 1, harp: 1.4, tranh: 0.85, recorder: 0.55, harmonica: 0.75, kalimba: 2.6, glass: 1.7, bowed: 1.6, chimes: 0.9, glock: 1.3, organ: 1.4 };
+const MIX: Record<Instrument, number> = { piano: 1, harp: 1.4, tranh: 0.85, recorder: 0.55, harmonica: 0.75, kalimba: 2.6, glass: 1.7, bowed: 1.6, chimes: 0.9, glock: 1.3, strum: 1, marimba: 1.05, organ: 1.4 };
 /** Seconds of notes handed to the audio clock ahead of time. */
 const AHEAD = 1.6;
 

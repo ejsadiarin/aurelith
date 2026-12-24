@@ -8,10 +8,11 @@ import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPrev
 
 const PLACES: Array<[string, number, number, string[]]> = [
   ['Halo Fields', 0, 14, ['morning', 'leaves']],
-  ['Glasswater', -40, -142, ['lap', 'spring']],
-  ['Emberwick', 124, 166, ['crickets', 'hearth']],
-  ['Whisperwood', -183, 72, ['brook', 'nightingale']],
-  ['Pale Steppe', 199, -48, ['coldwind']],
+  ['Glasswater', -70, -546, ['lap', 'spring']],
+  ['Emberwick', 662, 195, ['crickets', 'hearth']],
+  ['Whisperwood', -801, 70, ['brook', 'nightingale']],
+  ['Pale Steppe', 743, -722, ['coldwind']],
+  ['The Beach', -30, 850, ['surf']],
 ];
 
 async function main(): Promise<void> {
