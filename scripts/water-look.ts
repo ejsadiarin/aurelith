@@ -24,7 +24,14 @@ const ACTS: Array<[string, number, string[], number, number[]?]> = [
   ['swim-side', 912, ['KeyW'], 3.4, [4.5, 1.6, -0.5]],
   ['tread', 915, [], 3, [2, 1.4, 3.2]],
   ['sprint', 912, ['KeyW', 'ShiftLeft'], 4, [-4, 2.6, -3.5]],
-  ['wet', 862, [], 1, [1.4, 1.5, 2.6]],
+  ['away', 890, ['KeyD'], 1.6, [5.5, 1.6, -1.5]],
+  ['foes', 889, [], 1.6, [3, 2.4, 4]],
+  ['wave', 903, [], 1.5, [7, 0.9, 1]],
+  ['wet', 902, ['KeyS'], 7.2, [1.5, 0.4, -2.6]],
+  ['lake', -640, ['KeyW'], 3, [3.5, 2, -4]],
+  ['leap', 914, ['Space'], 0.9, [3.4, 0.8, 2]],
+  ['plunge', 914, ['Space'], 3.2, [3.4, 0.8, 2]],
+  ['dive', 914, ['KeyW', 'ShiftLeft'], 0.3, [4, 2, 1]],
 ];
 const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 1440, height: 810 } });
@@ -62,8 +69,10 @@ try {
       await page.mouse.up({ button: 'right' });
       turned = true;
     }
-    await debug(page, `(() => { __a.clearCamera(); __a.teleport(-70, ${z}); __a.arts.face(0); })()`);
+    await debug(page, `(() => { __a.clearCamera(); __a.teleport(${z < 0 ? -60 : -70}, ${z}); __a.arts.face(0); })()`);
     await page.waitForTimeout(500);
+    if (name === 'foes') await debug(page, "(() => { for (const x of [-73, -75.5, -67]) __a.spawnEnemy('husk', x, 893); })()");
+    if (name === 'leap' || name === 'plunge') await debug(page, '__a.setTimeScale(0.25)');
     for (const key of keys) await page.keyboard.down(key);
     await page.waitForTimeout(seconds * 1000);
     if (cam) {
@@ -74,6 +83,7 @@ try {
     await keep(name);
     console.log(name, JSON.stringify(await debug(page, '__a.water.state()')));
     for (const key of keys) await page.keyboard.up(key);
+    await debug(page, '__a.setTimeScale(1)');
   }
   if (shots.length) {
     await sharp({ create: { width: 1920, height: 540 * Math.ceil(shots.length / 2), channels: 3, background: '#000' } })

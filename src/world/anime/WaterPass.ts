@@ -218,7 +218,7 @@ const FRAG = /* glsl */ `
     if (uFieldAt.w > -5e3) {
       float e = 0.11;
       vec2 g = vec2(fieldAt(vWorld + vec3(e, 0.0, 0.0)).r - fieldAt(vWorld - vec3(e, 0.0, 0.0)).r, fieldAt(vWorld + vec3(0.0, 0.0, e)).r - fieldAt(vWorld - vec3(0.0, 0.0, e)).r) / (2.0 * e);
-      slope += clamp(g, -1.3, 1.3) * 0.85;
+      slope += clamp(g, -1.3, 1.3) * 0.72;
     }
     float calm = 1.0 / (1.0 + dist * 0.012);
     vec3 n = normalize(up - vec3(slope.x, 0.0, slope.y) * mix(0.55, 1.0, calm));
@@ -233,6 +233,8 @@ const FRAG = /* glsl */ `
     float z1 = linZ(uv1);
     if (z1 < vZ) { uv1 = uv; z1 = sceneZ; }
     vec3 bed = eye + ray * (z1 / vZ);
+    // Nor what stands out of the water beside it.
+    if (bed.y > vWorld.y + 0.03) { uv1 = uv; z1 = sceneZ; bed = bed0; }
     float deep = max(vWorld.y - bed.y, 0.0);
     vec3 col = texture2D(uFrame, uv1).rgb;
     bool open_ = z1 > uView.w * 0.98;
@@ -241,7 +243,7 @@ const FRAG = /* glsl */ `
 
     // How much foam lies here, and how it moves with the water.
     vec2 fp = xz;
-    float much = stir.b * 0.85 + stir.a * 0.6;
+    float much = stir.b * 0.9 + stir.a * 0.78;
     #ifdef SEA
     float off = vSea.y;
     vec3 crest = seaCrest(vSea.x, off);
@@ -264,7 +266,7 @@ const FRAG = /* glsl */ `
     much += smoothstep(0.1, 0.005, deep) * max(runs, 0.25 * beach) * 1.25;
     much += smoothstep(0.44, 0.03, deep) * (runs * 0.6 + 0.08) * smoothstep(17.0, 7.0, off);
     // Whatever stands in it wears a ring.
-    much += smoothstep(0.07, 0.0, deep) * smoothstep(9.0, 14.0, off) * 0.8;
+    much += smoothstep(0.05, 0.0, deep) * smoothstep(9.0, 14.0, off) * 0.62;
     #else
     fp -= flow * speed * t * step(speed, 0.2);
     float lap = sin(t * 0.9 + vnoise(xz * 0.35) * 6.0) * 0.5 + 0.5;
@@ -297,7 +299,7 @@ const FRAG = /* glsl */ `
     #ifdef SEA
     // Glass green where the sand shines through, emerald over the shelf, then the blue drops away.
     float open2 = dot(own, vec3(0.3333));
-    vec3 glassy = open2 * vec3(0.24, 1.72, 1.08), jade = open2 * vec3(0.02, 0.98, 0.78), abyss = open2 * vec3(0.012, 0.21, 0.5);
+    vec3 glassy = open2 * vec3(0.34, 2.05, 1.42), jade = open2 * vec3(0.02, 0.98, 0.78), abyss = open2 * vec3(0.012, 0.21, 0.5);
     float drop_ = smoothstep(1.7, 3.6, deep);
     own = mix(mix(glassy, jade, smoothstep(0.4, 1.7, deep)), abyss, drop_);
     // The bed itself is seen through green glass, greener with every hand of depth.
@@ -312,7 +314,8 @@ const FRAG = /* glsl */ `
     col = mix(col, body, 1.0 - exp(-thick * absorb));
 
     // Mirror.
-    vec3 r = reflect(dir, n);
+    // Smoother than it is, or what stands on the shore comes back as crumbs.
+    vec3 r = reflect(dir, normalize(mix(n, up, 0.45 + 0.35 * smoothstep(8.0, 60.0, dist))));
     r.y = abs(r.y) + 0.01;
     vec3 seen = mix(moodSky(normalize(r)), air.rgb, air.a * 0.5);
     vec3 vp = (viewMatrix * vec4(vWorld, 1.0)).xyz;
@@ -353,14 +356,17 @@ const FRAG = /* glsl */ `
     col = mix(col, seen, fres);
 
     vec3 half_ = normalize(M_SUN_DIR - dir);
-    float glint = smoothstep(0.35, 0.7, pow(max(dot(n, half_), 0.0), 900.0)) * (1.0 - foam);
-    col += M_SUN * glint * 1.6 * (1.0 - air.a);
+    // Sparks, not plates: only the finest ripples catch the sun.
+    vec2 fine = (train(xz, vec2(0.6, -0.8), 0.71, 0.3) + train(xz, vec2(-0.8, -0.6), 0.47, 0.22)) * 0.11;
+    float glint = smoothstep(0.3, 0.75, pow(max(dot(normalize(n - vec3(fine.x, 0.0, fine.y) * mix(0.5, 1.0, near_)), half_), 0.0), 1500.0)) * (1.0 - foam);
+    col += M_SUN * glint * 0.9 * (1.0 - air.a);
     if (foam > 0.004) {
       // It has a thickness: the side to the sun is white, the other falls into blue shade.
       float lee = near_ > 0.02 ? foamOf(fp - normalize(sunway + 1e-4) * 0.07, much, near_) : foam;
       float folds = ink(fp + 1.3, 5.1).r * 0.6 + ink(fp, 1.7).r * 0.4;
       float lit = clamp(0.42 + (foam - lee) * 0.7 + 0.35 * dot(n, M_SUN_DIR) + 0.8 * (folds - 0.4), 0.0, 1.0);
       vec3 sunny = M_SUN / max(1.0, max(M_SUN.r, max(M_SUN.g, M_SUN.b)));
+      sunny = mix(sunny, vec3(dot(sunny, vec3(0.3, 0.6, 0.1))) * vec3(0.98, 1.0, 1.02), 0.7);
       vec3 white = mix(M_SHADE * 0.95 + vec3(0.0, 0.07, 0.08), sunny * 0.93, lit) + moodLamps(vWorld, n) * 0.6;
       col = mix(col, mix(white, air.rgb, air.a), clamp(foam * (0.5 + 0.45 * much), 0.0, 0.95) * exp(-dist * 0.0012));
     }

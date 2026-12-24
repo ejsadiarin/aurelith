@@ -84,7 +84,7 @@ const SIM = /* glsl */ `
       float along = clamp(dot(p - a.xy, way) / max(run * run, 1e-6), 0.0, 1.0);
       float off = length(p - a.xy - way * along) / a.z;
       float rag = noise(p * 5.0 + uSeed) * 0.7 + noise(p * 13.0 - uSeed) * 0.5;
-      thick += b.z * (b.w > 0.0 ? 1.0 : 0.34) * smoothstep(1.25, 0.2, off + (rag - 0.6) * 0.9);
+      thick += b.z * (b.w > 0.0 ? 1.0 : 0.6 * smoothstep(0.004, 0.035, run)) * smoothstep(1.6, 0.2, off + (rag - 0.6) * 1.1);
       // A blow: a dent with a rim thrown up round it.
       float o2 = off * off;
       h += b.w * (o2 * 0.9 - 1.0) * exp(-o2 * 1.1);

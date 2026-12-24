@@ -96,7 +96,8 @@ export class CameraDirector extends GameBase {
 
   /** The lowest the camera may be at (x, z), coming from height `fromY`. */
   private cameraFloor(x: number, z: number, fromY: number): number {
-    return this.world.groundAt(x, z, fromY, 60) + CAMERA.floor;
+    // Nor under water (#153).
+    return Math.max(this.world.groundAt(x, z, fromY, 60) + CAMERA.floor, this.world.waterTop(x, z) + 0.45);
   }
 
   /**

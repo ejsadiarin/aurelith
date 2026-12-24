@@ -16,7 +16,8 @@ const ROWS = [-60, ...Array.from({ length: 82 }, (_, i) => -44 + i * 1.3), 70, 8
  */
 export function buildSea(): THREE.Mesh {
   const xs = [-OPEN, -3000, -2200];
-  for (let x = -REACH; x <= REACH; x += 3.5) xs.push(x);
+  // Finer where the beach is.
+  for (let x = -REACH; x <= REACH; x += Math.abs(x) < 640 ? 2 : 5) xs.push(x);
   xs.push(2200, 3000, OPEN);
   const pos: number[] = [];
   const flow: number[] = [];

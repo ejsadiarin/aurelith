@@ -19,7 +19,7 @@ export const SWIM = {
   hang: 1.3,
   along: 1.24,
   /** The clips lie this much lower in the water than the feet say: the body is drawn higher, upright and stretched. */
-  lift: [0.66, 0.92],
+  lift: [1.1, 1.08],
   /** Vertical spring: rad/s and damping. */
   rise: 4.6,
   settle: 0.55,

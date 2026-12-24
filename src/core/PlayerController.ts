@@ -212,7 +212,7 @@ export class PlayerController extends CameraDirector {
     );
     if (this.loco.pivoting && this.loco.speed > LOCOMOTION.pivot.minSpeed * 0.92 && this.dashEmit <= 0) {
       // Skid dust as the sprint bites into the ground.
-      this.vfx.jumpDust(this.playerPos.clone(), 0xe9d3a8, 0.7);
+      if (!this.inWater) this.vfx.jumpDust(this.playerPos.clone(), 0xe9d3a8, 0.7);
       this.dashEmit = 0.12;
     }
     this.dashEmit = Math.max(0, this.dashEmit - dt);
@@ -300,9 +300,14 @@ export class PlayerController extends CameraDirector {
     return true;
   }
 
+  /** Feet in the water: they throw spray, not dust. */
+  protected get inWater(): boolean {
+    return (this.wading?.depth ?? 0) > 0.06;
+  }
+
   /** The water has the feet off the ground. */
   private lifted(): boolean {
-    if (this.leap || this.hang !== null) return false;
+    if (this.leap || this.hang !== null || (this.airborne && this.jumpVelocity > 0)) return false;
     const { x, y, z } = this.playerPos;
     const level = this.world.waterTop(x, z);
     if (level === -Infinity) return false;
@@ -788,7 +793,7 @@ export class PlayerController extends CameraDirector {
     this.jumpCutAllowed = this.held('jump');
     this.coyoteTimer = 0;
     this.landSquashVelocity -= 1.5;
-    this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 0.85);
+    if (!this.inWater) this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 0.85);
     this.audio.jump();
   }
 

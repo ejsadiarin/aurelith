@@ -329,7 +329,7 @@ export class ActionVerbs extends AttackMove {
       this.vfx.streakBurst(from, color, 0.9, 8);
       this.vfx.impact(_v.set(to.x, to.y + 1, to.z), color, 0.6);
     } else {
-      this.vfx.jumpDust(from, 0xe8dcc0, 0.7);
+      if (!this.inWater) this.vfx.jumpDust(from, 0xe8dcc0, 0.7);
     }
     this.audio.cue('dodge', { at: this.playerPos });
     this.fovKick = Math.min(9, this.fovKick + 2.4);

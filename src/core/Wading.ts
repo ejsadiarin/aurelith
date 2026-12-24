@@ -59,8 +59,8 @@ export class Wading {
     waterField.follow(this.at.x, this.at.z, level);
     waterField.strike(x, z, 0.35 + 0.45 * force, 0.16 + 0.42 * force, 0.7 + 0.6 * force);
     const water = this.matter;
-    const n = Math.round(26 + 130 * force);
-    water.water.spray(x, level + 0.05, z, n, { speed: 2 + 3.6 * force, spread: 0.72, size: 0.05 + 0.035 * force, dx: dx * 0.4, dy: 1, dz: dz * 0.4, radius: 0.22 + 0.3 * force, floor: level - 0.12 });
+    const n = Math.round(34 + 200 * force);
+    water.water.spray(x, level + 0.05, z, n, { speed: 2 + 3.6 * force, spread: 0.72, size: 0.032 + 0.03 * force, dx: dx * 0.4, dy: 1, dz: dz * 0.4, radius: 0.22 + 0.3 * force, floor: level - 0.12 });
     if (force > 0.35) water.spume(x, level, z, 0.55 + 0.75 * force);
   }
 
@@ -92,10 +92,12 @@ export class Wading {
       const deep = Math.min(1, this.depth / 0.9);
       const pace = Math.min(1, hero.speed / 6);
       // Legs cut the water; a body to the waist shoves it; a swimmer lies along it.
-      const r = hero.swimming ? 0.5 : 0.26 + 0.24 * deep;
+      const lies = hero.swimming ? 0.75 * Math.min(1, hero.speed / 1.5) : 0;
+      const r = hero.swimming ? 0.36 : 0.26 + 0.24 * deep;
       const push = (hero.swimming ? 0.014 : 0.006 + 0.016 * deep) * (1 - 0.8 * hero.under);
       const foam = (0.05 + 0.5 * pace) * (0.35 + 0.65 * deep) * (1 - 0.7 * hero.under);
-      waterField.body(0, feet.x, feet.z, r, push, hero.speed > 0.4 ? foam * 0.6 : 0.01);
+      // A swimmer's trail starts at the kicking feet, thicker with every kick.
+      waterField.body(0, feet.x - sin * lies, feet.z - cos * lies, r, push, hero.speed > 0.4 ? foam * (hero.swimming ? 0.25 + 0.7 * (1 - this.stroke) ** 2 : 0.5) : 0.01);
       if (hero.swimming) this.swimStrokes(dt, feet, level, hero, sin, cos);
       else if (hero.speed > 1.5 && hero.grounded) {
         // Shins throw it forward and to the sides.
@@ -103,8 +105,8 @@ export class Wading {
         if (this.spray <= 0) {
           this.spray = 0.85;
           const side = Math.random() < 0.5 ? 1 : -1;
-          this.matter.water.spray(feet.x + sin * 0.3 + cos * 0.14 * side, level + 0.03, feet.z + cos * 0.3 - sin * 0.14 * side, Math.round(5 + 13 * pace * (0.5 + 0.5 * deep)), {
-            speed: 1.4 + hero.speed * 0.3, spread: 0.55, size: 0.045, dx: sin * 0.75 + cos * 0.55 * side, dy: 0.75, dz: cos * 0.75 - sin * 0.55 * side, radius: 0.13, floor: level - 0.1,
+          this.matter.water.spray(feet.x + sin * 0.3 + cos * 0.14 * side, level + 0.03, feet.z + cos * 0.3 - sin * 0.14 * side, Math.round(8 + 18 * pace * (0.5 + 0.5 * deep)), {
+            speed: 1.4 + hero.speed * 0.3, spread: 0.55, size: 0.03, dx: sin * 0.75 + cos * 0.55 * side, dy: 0.75, dz: cos * 0.75 - sin * 0.55 * side, radius: 0.13, floor: level - 0.1,
           });
         }
       }
@@ -147,7 +149,7 @@ export class Wading {
     this.cue('water:stroke', feet, 0.45 + hero.speed * 0.09);
     const back = 0.75;
     waterField.strike(feet.x - sin * back, feet.z - cos * back, 0.26, 0.09, 0.55);
-    this.matter.water.spray(feet.x - sin * back, level, feet.z - cos * back, Math.round(7 + hero.speed * 4), { speed: 1.5 + hero.speed * 0.3, spread: 0.7, size: 0.045, dx: -sin * 0.35, dy: 1, dz: -cos * 0.35, radius: 0.18, floor: level - 0.1 });
+    this.matter.water.spray(feet.x - sin * back, level, feet.z - cos * back, Math.round(12 + hero.speed * 6), { speed: 1.5 + hero.speed * 0.3, spread: 0.7, size: 0.03, dx: -sin * 0.35, dy: 1, dz: -cos * 0.35, radius: 0.18, floor: level - 0.1 });
   }
 
   /** What has been under is wet, and dries from then on. */
@@ -160,7 +162,7 @@ export class Wading {
         wet.amount = Math.min(1, wet.amount + dt * 5);
       }
       // Standing in it keeps that much wet; what is above dries on.
-      if (up < wet.height) wet.height += (up - wet.height) * Math.min(1, dt / DRY);
+      if (up < wet.height) wet.height += (up - wet.height) * Math.min(1, dt / DRY) * 0.4;
       else return;
       wet.amount = Math.max(wet.amount - dt / (DRY * 2.5), 0.75);
       return;
@@ -177,7 +179,7 @@ export class Wading {
       if (level === -Infinity || p.y > level + 0.1 || p.y < level - 3) continue;
       const deep = Math.min(1, (level - p.y) / 0.9);
       if (deep < 0.03) continue;
-      waterField.body(1 + n, p.x, p.z, 0.3 + 0.2 * deep, 0.006 + 0.014 * deep, 0.12 + 0.12 * deep);
+      waterField.body(1 + n, p.x, p.z, 0.3 + 0.2 * deep, 0.006 + 0.014 * deep, 0.04 + 0.05 * deep);
       n++;
     }
   }
