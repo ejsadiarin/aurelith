@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AudioDirector } from '../audio/Audio';
 import { CUES, resolveCue } from '../audio/cues';
+import { bodyOf, touchOf } from '../audio/matter';
 import type { CombatEventMap, TypedEventBus } from './events';
 
 /**
@@ -59,7 +60,8 @@ export class AudioBridge {
       events.on('hit', (e) => {
         const now = performance.now();
         const key = e.source;
-        const id = resolveCue(e.source, hand(), this.lastCharge.get(e.source) ?? 0) ?? 'enemy:hit';
+        const own = resolveCue(e.source, hand(), this.lastCharge.get(e.source) ?? 0);
+        const id = own ?? 'enemy:hit';
         // A critical, a killing or a cratering blow of the weapon itself: the same hit with more behind it.
         const strong = e.source === 'basic' && (e.crit || e.target?.alive === false || (e.weight === 'heavy' && hand() !== 'greataxe'));
         // One swing through several enemies is one sound; only a strong blow among them speaks as well.
@@ -68,14 +70,25 @@ export class AudioBridge {
         if (strong) {
           this.lastStrong = now;
           audio.cue(`${id}:strong`, { at: e.point });
-        } else audio.cue(id, { at: e.point, part: 'impact' });
+        } else if (own) audio.cue(id, { at: e.point, part: 'impact' });
+        else audio.cue(id, { at: e.point });
+        // A skill lands with its own element; a weapon's blow sounds of the body it goes into (#153).
+        if (e.source === 'basic' || !own) audio.cue(`body:${bodyOf(e.target)}${strong ? ':strong' : ''}`, { at: e.point });
+      }),
+      events.on('meet', (e) => {
+        audio.cue(`strike:${e.matter}:${touchOf(hand())}`, { at: e.point, gain: e.under ? 0.5 : 1 });
       }),
       events.on('kill', (e) => {
         audio.cue('enemy:death', { at: e.target.pos });
       }),
       events.on('worldDamage', (e) => {
         if (e.kind === 'cut') return; // the Cleave cue covers the cut itself
-        audio.cue(e.kind === 'prop' ? 'destroy:wood' : 'destroy:stone', { at: e.point, gain: Math.min(1.2, 0.5 + e.radius * 0.12) });
+        const id = `destroy:${e.matter ?? (e.kind === 'prop' ? 'wood' : 'stone')}`;
+        // Three bays of a wall going at once are one crash.
+        const now = performance.now();
+        if (now - (this.lastHit.get(id) ?? -1e9) < HIT_SPACING) return;
+        this.lastHit.set(id, now);
+        audio.cue(id, { at: e.point, gain: Math.min(1.2, 0.5 + e.radius * 0.12) });
       }),
     );
   }

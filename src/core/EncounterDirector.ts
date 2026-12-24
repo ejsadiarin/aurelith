@@ -1,3 +1,4 @@
+import { propMatter } from '../audio/matter';
 import { BossPresence } from './BossPresence';
 import type { Beast } from '../world/creatures/brain';
 import type { CreatureKind } from '../world/creatures/Creatures';
@@ -1336,6 +1337,8 @@ export class EncounterDirector extends TidalStance {
         point: new THREE.Vector3(ev.x, ev.y, ev.z),
         radius: ev.scale,
         amount: ev.scale,
+        // A crater sounds of the ground it opens, a broken thing of what it was made of.
+        matter: ev.kind === 'crater' && ev.material === 'earth' ? this.world.groundMatter(ev.x, ev.z, ev.y) : propMatter(ev.material),
         frameless: ev.slash,
       });
       this.audio.impact(ev.big);

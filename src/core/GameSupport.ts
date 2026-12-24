@@ -1,3 +1,4 @@
+import type { Matter } from '../audio/matter';
 /**
  * Shared types, constants, math helpers and pooled vectors for the Game
  * subsystem chain (#3). No DOM or game state lives here.
@@ -132,6 +133,10 @@ export interface PendingStrike {
   /** #109: the arrow that carries it (`vfx.arrows`), and what it goes into when it meets no body. */
   arrow?: number;
   ground?: ArrowGround;
+  /** #153: what a basic shot goes into when it meets no body. */
+  into?: Matter;
+  /** #153: a basic swing: the way it goes, how far the weapon reaches, and whether it comes down on the ground. */
+  swing?: { facing: number; reach: number; down: boolean };
   /** #77: charge ratio of the art (clash power). */
   charge?: number;
   /** #77: damage of an orb that goes off early, against a wall. */

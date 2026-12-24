@@ -1,3 +1,4 @@
+import { groundMatter, type Matter } from '../audio/matter';
 import { gustUniforms } from './anime/gust';
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
@@ -28,7 +29,7 @@ import { Crags, VOXEL_SPIRES } from './Crags';
 import { VoxelTerrain } from './VoxelTerrain';
 import { PAINT_SANDSTONE, spireShape } from './voxel/shapes';
 import { Shrines, type ShrineId } from './Shrines';
-import { TrainingArena } from './TrainingArena';
+import { arenaRadius, TrainingArena } from './TrainingArena';
 import { takeSolids } from './geometry';
 import { GroundSnap } from './GroundSnap';
 import { applyZoneBounds } from './bounds';
@@ -1092,6 +1093,33 @@ export class World {
   matterAt(x: number, z: number): 'wood' | 'stone' {
     const prop = this.activeDestruction.matterAt(x, z);
     return prop === 'stone' || prop === null ? 'stone' : 'wood';
+  }
+
+  /** #153: what the ground at (x, z) is, for feet and blows standing at height `y`: water once they are in it. */
+  groundMatter(x: number, z: number, y: number): Matter {
+    const ground = this.heightAt(x, z);
+    // A floor above the terrain: a pier or a house is wood, a rock's top is rock.
+    const raised = this.groundAt(x, z, y) > ground + 0.12;
+    const prop = raised ? this.activeDestruction.matterAt(x, z) : null;
+    const deck = raised && (onPier(x, z) || (prop !== null && prop !== 'stone'));
+    if (raised && !deck) return 'stone';
+    if (!raised && this.zoneId === 'valley') {
+      const sea = z > 400 && inland(x, z) < 0 ? 0 : -Infinity;
+      if (Math.max(sea, this.waterAt(x, z)) > ground + 0.12) return 'water';
+    }
+    const e = 0.6;
+    const dx = this.heightAt(x + e, z) - this.heightAt(x - e, z);
+    const dz = this.heightAt(x, z + e) - this.heightAt(x, z - e);
+    const terrain = this.activeTerrain;
+    return groundMatter({
+      region: regionAt(x, z, ground).id,
+      y: ground,
+      up: (2 * e) / Math.hypot(dx, 2 * e, dz),
+      path: terrain.pathEdge(x, z),
+      deck,
+      shore: this.zoneId === 'valley' && terrain.waterMask(x, z, 0.1) > 0.05,
+      paved: this.zoneId === 'training' && arenaRadius(x, z) < 47,
+    });
   }
 
   private get activeDestruction(): Destruction {

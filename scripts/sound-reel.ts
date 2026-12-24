@@ -1,0 +1,157 @@
+/**
+ * Films with sound, for the owner to judge by ear (#153): the real game in real
+ * time, captioned, music off, the waiting between scenes cut out.
+ *
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills
+ *
+ * Writes .shots/sound/<reel>.mp4 and prints what was heard in every scene.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { captureErrors, closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
+import { holding } from './lib/wield';
+
+interface Scene {
+  title: string;
+  note: string;
+  /** Off camera: the hero at a place, looking along `yaw`. */
+  at: [x: number, z: number, yaw: number];
+  setup?: string;
+  /** On camera: [seconds, what]; `V` is the attack key. */
+  beats: [number, string][];
+  seconds: number;
+  /** Camera beside the hero: metres to the side, behind, up, and how far ahead it looks. */
+  cam?: [side: number, back: number, up: number, ahead: number];
+}
+
+const reel = process.argv[2] ?? 'hits';
+const url = process.env.SOUND_URL ?? 'http://127.0.0.1:4171';
+const arm = (family: string): string => (family === 'runehands' ? "__a.builds.unequip('weapon')" : `__a.builds.armoury('weapon:${family}')`);
+const ahead = (kind: string, [x, z, yaw]: Scene['at'], d = 2.3): string => `__a.spawnEnemy('${kind}', ${x + Math.sin(yaw) * d}, ${z + Math.cos(yaw) * d}); __a.hollow.hold(true)`;
+
+const NAMES: Record<string, string> = { katana: 'Katana', longsword: 'Longsword', twinblades: 'Twin blades', greataxe: 'Greataxe', spear: 'Spear', staff: 'Staff', wand: 'Wand', runehands: 'Runehands', bow: 'Bow' };
+const OPEN: Scene['at'] = [0, 20, 0];
+
+function hits(): Scene[] {
+  return Object.entries(NAMES).flatMap(([family, title]): Scene[] => {
+    const slow = family === 'greataxe' ? 0.5 : 0;
+    const blow = (note: string, at: Scene['at'], setup = ''): Scene => ({ title, note, at, setup: `${arm(family)}; ${setup}`, beats: [[0.25, 'V']], seconds: 1.5 + slow });
+    return [
+      { ...blow('only air', OPEN), beats: [[0.25, 'V'], [1.15 + slow, 'V']], seconds: 2.3 + slow * 2 },
+      blow('a Hollow husk: cloth and bone', OPEN, ahead('husk', OPEN)),
+      blow('a Hollow vanguard: armour', OPEN, ahead('vanguard', OPEN)),
+      blow('stone: a pillar', [-23, 32.7, 0], '__a.training.reset()'),
+      blow('wood: a tree', [-34.6, 0, -Math.PI / 2], '__a.training.reset()'),
+    ];
+  });
+}
+
+function world(): Scene[] {
+  const meadow: Scene['at'] = [20, 30, 0];
+  const sand: Scene['at'] = [-64, 850, 0];
+  const sea: Scene['at'] = [-64, 886, 0];
+  const snow: Scene['at'] = [752, -660, 0];
+  const list: Scene[] = [];
+  const add = (family: string, note: string, at: Scene['at'], foe = ''): void => {
+    list.push({ title: NAMES[family], note, at, setup: `${arm(family)}; ${foe ? ahead(foe, at) : ''}`, beats: [[0.25, 'V']], seconds: family === 'greataxe' ? 2.1 : 1.6 });
+  };
+  for (const family of ['katana', 'greataxe', 'staff']) add(family, 'a golem: stone', meadow, 'golem');
+  for (const family of ['katana', 'staff']) add(family, 'a wisp: hollow air', meadow, 'wisp');
+  add('greataxe', 'grass', meadow);
+  add('greataxe', 'sand', sand);
+  for (const family of ['katana', 'spear', 'greataxe']) add(family, 'water', sea);
+  add('greataxe', 'snow', snow);
+  return list;
+}
+
+function skills(): Scene[] {
+  const at: Scene['at'] = [0, 30, Math.PI];
+  const foes = (...xz: [number, number][]): string => xz.map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join('; ');
+  const one = (title: string, note: string, id: string, z: number, seconds: number, charge = 0, cam?: Scene['cam']): Scene => ({
+    title,
+    note,
+    at,
+    setup: `${holding(id)}; ${foes([0, z], [1.6, z - 1.2])}`,
+    beats: [[0.4, id.startsWith('tidal') ? `__a.castTidal(${id.slice(5)})` : `__a.cast('${id}', { target: { x: 0, z: ${z} }${charge ? `, charge: ${charge}` : ''} })`]],
+    seconds,
+    cam: cam ?? [5.5, 5, 3.4, 7],
+  });
+  return [
+    one('Zoltraak', 'arcane', 'zoltraak', 20, 2.4, 0.2),
+    one('Zoltraak, charged', 'arcane', 'zoltraak', 14, 3, 1),
+    one('Flashcut', 'wind, katana', 'flashcut', 22, 2.4),
+    one('Cyclone', 'wind', 'cyclone', 16, 4.6),
+    one('Thunderclap', 'storm', 'thunder', 20, 3.2, 0.3),
+    one('Chain Lightning', 'storm', 'chainbolt', 21, 2.6),
+    one('Water, Third Form', 'water', 'tidal2', 26, 2.8),
+    one('Riptide', 'water', 'riptide', 17, 3.8),
+    one('Ice Spears', 'frost', 'icespears', 19, 3.8),
+    one('Frost Nova', 'frost', 'nova', 27, 3.2),
+    one('Wildfire', 'fire', 'wildfire', 21, 3.6),
+    one('Starfall', 'fire', 'starfall', 20, 4.2, 0.6),
+    one('Boulder', 'stone', 'boulder', 18, 3.4),
+    one('Moonfang Crescent', 'light', 'moonfang', 18, 2.8, 0.7),
+    one('Dawnmend', 'light', 'mend', 22, 3),
+    one('Hollow Purple', 'void', 'purple', 12, 4.8),
+  ];
+}
+
+const scenes = { hits, world, skills }[reel]?.();
+if (!scenes) throw new Error(`no reel called ${reel}`);
+const out = '.shots/sound';
+const raw = `${out}/rec-${reel}`;
+rmSync(raw, { recursive: true, force: true });
+mkdirSync(raw, { recursive: true });
+const size = { width: 1280, height: 720 };
+const browser = await launchChromium();
+const context = await browser.newContext({ viewport: size, recordVideo: { dir: raw, size } });
+const page = await context.newPage();
+const errors = captureErrors(page);
+// A second listener on whatever the game sends to the speakers.
+await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
+await openGame(page, url, `play=1&${reel === 'world' ? 'sandbox=1' : 'training=1'}&seed=1&debug=1`);
+await waitForPlaying(page, { timeout: 60_000 });
+await page.addStyleTag({ content: '#aurelith-perf{display:none!important}.sr-cap{position:fixed;left:0;right:0;bottom:150px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}' });
+await page.mouse.click(640, 400);
+await debug(page, `(() => { __a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0); __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
+await page.waitForTimeout(3500);
+// Picture and sound start together: a green flash marks the moment in the picture.
+await page.evaluate(`(() => { const r = new MediaRecorder(window.__tap.stream, { audioBitsPerSecond: 256000 }); window.__chunks = []; r.ondataavailable = (e) => window.__chunks.push(e.data); r.onstart = () => { window.__t0 = performance.now(); const f = document.createElement('div'); f.className = 'sr-flash'; document.body.append(f); setTimeout(() => f.remove(), 400); }; r.start(); window.__rec = r; })()`);
+await page.waitForTimeout(700);
+const clock = (): Promise<number> => page.evaluate('(performance.now() - window.__t0) / 1000');
+const heard = async (): Promise<{ t: number; id: string }[]> => (await debug<{ heard: { t: number; id: string }[] }>(page, '__a.audio.state()')).heard;
+const cuts: [number, number][] = [];
+for (const scene of scenes) {
+  const [x, z, yaw] = scene.at;
+  const [side, back, up, look] = scene.cam ?? [3.3, 1.7, 1.9, 1.5];
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+  await debug(page, `(async () => { __a.training?.clear?.(); for (const e of __a.hollow.list()) __a.hollow.hit?.(e.id, 99999); __a.teleport(${x}, ${z}); __a.arts.face(${yaw}); ${scene.setup ?? ''}; const y = __a.state().player.pos.y; __a.camera({ x: ${x + cos * side - sin * back}, y: y + ${up}, z: ${z - sin * side - cos * back} }, { x: ${x + sin * look}, y: y + 1.1, z: ${z + cos * look} }); document.querySelector('.sr-cap').innerHTML = ${JSON.stringify(`${scene.title}<small>${scene.note}</small>`)}; })()`);
+  // The last scene dies away, the weapon is up, a string of blows is forgotten.
+  await page.waitForTimeout(reel === 'skills' ? 1300 : 900);
+  const from = (await heard()).at(-1)?.t ?? 0;
+  const start = await clock();
+  for (const [t, what] of scene.beats) {
+    await page.waitForTimeout(Math.max(0, (start + t - (await clock())) * 1000));
+    if (what === 'V') await page.keyboard.press('KeyV');
+    else await debug(page, what);
+  }
+  await page.waitForTimeout(Math.max(0, (start + scene.seconds - (await clock())) * 1000));
+  cuts.push([start, await clock()]);
+  console.log(`${scene.title.padEnd(18)} ${scene.note.padEnd(30)} ${(await heard()).filter((h) => h.t > from && !h.id.startsWith('step:')).map((h) => h.id.replace(' release', '')).join(', ')}`);
+}
+const audio = (await page.evaluate(`new Promise((done) => { window.__rec.onstop = () => { const f = new FileReader(); f.onload = () => done(f.result.split(',')[1]); f.readAsDataURL(new Blob(window.__chunks)); }; window.__rec.stop(); })`)) as string;
+writeFileSync(`${raw}/sound.webm`, Buffer.from(audio, 'base64'));
+await context.close();
+await closeBrowser(browser);
+
+const video = `${raw}/${readdirSync(raw).find((f) => f.endsWith('.webm') && f !== 'sound.webm')}`;
+// The first green frame is the recorder's zero.
+const pixels = execFileSync('ffmpeg', ['-v', 'error', '-i', video, '-vf', 'fps=25,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28 });
+let zero = -1;
+for (let i = 0; i + 2 < pixels.length && zero < 0; i += 3) if (pixels[i + 1] > 180 && pixels[i] < 90 && pixels[i + 2] < 90) zero = i / 3 / 25;
+if (zero < 0) throw new Error('no flash in the picture');
+const parts = cuts.map(([a, b], i) => `[0:v]trim=${(zero + a).toFixed(3)}:${(zero + b).toFixed(3)},setpts=PTS-STARTPTS,fps=30[v${i}];[1:a]atrim=${a.toFixed(3)}:${b.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=0.03,afade=t=out:st=${(b - a - 0.08).toFixed(3)}:d=0.08[a${i}]`);
+const joined = `${parts.join(';')};${cuts.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${cuts.length}:v=1:a=1[v][m];[m]volume=6dB,alimiter=limit=0.89[a]`;
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-i', `${raw}/sound.webm`, '-filter_complex', joined, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '24', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', `${out}/${reel}.mp4`]);
+console.log(`${out}/${reel}.mp4  ${cuts.reduce((s, [a, b]) => s + b - a, 0).toFixed(0)} s, ${cuts.length} scenes, picture zero at ${zero.toFixed(2)} s`);
+if (errors.length) console.log('errors', errors.slice(0, 3));

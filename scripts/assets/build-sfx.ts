@@ -311,6 +311,29 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
       { src: `${WEAR}quiver-leather-squeeze-08.wav`, af: 'highpass=f=150,lowpass=f=2600', in: 0.01, out: 0.15 },
     ],
   },
+  // Dry bone and the wood of a frame: a short knock with nothing under it.
+  hit_bone: {
+    lufs: -23,
+    takes: [
+      hit(`${WM}wood_hit_05.ogg`, 0.12, 'highpass=f=260,lowpass=f=3600'),
+      hit(`${WM}wood_hit_06.ogg`, 0.12, 'highpass=f=260,lowpass=f=3600'),
+      hit(`${WM}wood_hit_07.ogg`, 0.12, 'highpass=f=260,lowpass=f=3600'),
+      hit(`${WM}wood_hit_09.ogg`, 0.12, 'highpass=f=260,lowpass=f=3600'),
+    ],
+  },
+  // Steel dragged a hand's width over something hard.
+  scrape: {
+    lufs: -26,
+    takes: [1, 2, 4].map((n) => ({ src: `${WEAR}sword-table-leg-scrape-0${n}.wav`, t: 0.24, af: 'highpass=f=300,lowpass=f=3400,lowpass=f=4600', in: 0.004, out: 0.17, snap: true })),
+  },
+  // Packed soil: a dead thump and a little of it thrown up.
+  hit_earth: {
+    lufs: -21,
+    takes: ([[1, 1], [2, 4], [1, 5]] as const).map(([step, fall], i) => ({
+      ...hit(`${SFX2}footstep_0${step}.ogg`, 0.24, 'highpass=f=60,lowpass=f=1800,equalizer=f=120:t=o:w=1:g=5', { rate: 0.72 + i * 0.05 }),
+      with: { src: `${BREAK}rock_falling_0${fall}.ogg`, t: 0.4, af: 'highpass=f=200,lowpass=f=1700', in: 0.01, out: 0.28, gain: 0.28, at: 0.04 },
+    })),
+  },
   // A wall of pressed air: a soft front, a low body, a breath after it.
   hit_force: {
     lufs: -20,

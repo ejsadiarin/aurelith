@@ -1,3 +1,4 @@
+import type { Matter } from '../audio/matter';
 import { castingStyle, type CastingStyle } from '../game/builds';
 import { isGuardSkill } from '../combat/guards';
 import { CHARGE_THRESHOLD, flatRange, isChargeSpell, releasePoint, type ChargeSpell, type PathPoint } from '../game/aimShapes';
@@ -220,6 +221,8 @@ export class CombatAbilities extends ElementalCombat {
         color: cls.basicColor,
         heavy: false,
         weight: heavy ? 'heavy' : 'light',
+        // Only the axe is let fall all the way to the ground.
+        swing: { facing, reach: cls.basicRange * 0.72, down: heavy && Math.abs(swung.swing?.roll ?? 0) > 1.1 },
         // #102: a blade cuts and breaks what it meets; it doesn't dig holes.
         craterRadius: 0,
       });
@@ -274,6 +277,10 @@ export class CombatAbilities extends ElementalCombat {
 
   /** #69: a basic shot from `from` through `aim`, to the first Hollow, stone or ground on its way. */
   private looseShot(cls: HeroClassDefinition, rawDamage: number, from: THREE.Vector3, aim: THREE.Vector3, size: number): void {
+    // Close to a wall the staff's head is already through it: the shot starts on this side.
+    _swingFrom.set(this.playerPos.x, from.y, this.playerPos.z);
+    const past = _swingFrom.distanceTo(from);
+    if (past > 0.05 && this.world.physics.raycast(_swingFrom, _rayDir.subVectors(from, _swingFrom).divideScalar(past), past, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, _rayHit)) from.copy(_rayHit).addScaledVector(_rayDir, -0.15);
     const dir = _rayDir.subVectors(aim, from);
     if (dir.lengthSq() < 0.04) dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
     dir.normalize();
@@ -295,6 +302,7 @@ export class CombatAbilities extends ElementalCombat {
       shot,
       arrow: loosed,
       ground: surface && !met ? this.arrowGround(surface.collider, to) : undefined,
+      into: surface && !met ? this.matterOf(surface.collider, to) : undefined,
       timer: flight,
       kind: 'single',
       center: to,
@@ -324,6 +332,7 @@ export class CombatAbilities extends ElementalCombat {
       kind: 'area',
       center,
       radius: 1.1,
+      swing: { facing, reach: cls.basicRange, down: false },
       line: { from, to, width: THRUST_HALF_WIDTH },
       baseDamage: damage,
       color: cls.basicColor,
@@ -346,12 +355,52 @@ export class CombatAbilities extends ElementalCombat {
   }
 
   /** What an arrow goes into there, for the look of it. */
-  private arrowGround(collider: Rapier.Collider | null, at: THREE.Vector3): ArrowGround {
+  private arrowGround(collider: Rapier.Collider | null, at: THREE.Vector3): 'earth' | 'wood' | 'stone' {
     const layer = collider ? collider.collisionGroups() >>> 16 : 0;
     if (layer & LAYER.TERRAIN) return 'earth';
     // A slim upright cylinder is a trunk.
     if (layer & LAYER.MEMBER || (collider && collider.shapeType() === RAPIER.ShapeType.Cylinder && collider.radius() < 0.9)) return 'wood';
     return this.world.matterAt(at.x, at.z) === 'stone' ? 'stone' : 'wood';
+  }
+
+  /** #153: what a wall, a trunk, a raised block or the ground at a point is, for the ear. */
+  private matterOf(collider: Rapier.Collider | null, at: THREE.Vector3): Matter {
+    const cover = this.elements.cover.near(at.x, at.z, 0.3);
+    if (cover) return cover.kind === 'ice' ? 'ice' : 'stone';
+    const ground = this.arrowGround(collider, at);
+    return ground === 'earth' ? this.groundMatter(at.x, at.z, at.y) : ground;
+  }
+
+  /** The ground there, frozen over or not. */
+  private groundMatter(x: number, z: number, y: number): Matter {
+    return this.elements.surfaces.sample(x, z).ice > 0.35 ? 'ice' : this.world.groundMatter(x, z, y);
+  }
+
+  /** #153: what a basic swing runs into besides bodies; null is thin air. */
+  private swingMeets(swing: NonNullable<PendingStrike['swing']>, point: THREE.Vector3): Matter | null {
+    const from = _swingFrom.copy(this.playerPos);
+    from.y += 1.1;
+    let nearest = swing.reach;
+    let collider: Rapier.Collider | null = null;
+    for (const turn of SWING_RAYS) {
+      _rayDir.set(Math.sin(swing.facing + turn), 0, Math.cos(swing.facing + turn));
+      const hit = this.world.physics.raycast(from, _rayDir, nearest, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, _rayHit);
+      if (!hit) continue;
+      nearest = hit.distance;
+      collider = hit.collider;
+      point.copy(hit.point);
+    }
+    if (collider) {
+      const matter = this.matterOf(collider, point);
+      // Uphill the ground is only close; a cliff is really struck.
+      if (matter === 'stone' || !(collider.collisionGroups() >>> 16 & LAYER.TERRAIN)) return matter;
+    }
+    const ahead = swing.reach * 0.6;
+    point.set(from.x + Math.sin(swing.facing) * ahead, this.playerPos.y, from.z + Math.cos(swing.facing) * ahead);
+    if (this.airborne) return null;
+    // Wading, every swing goes through the water.
+    if (this.world.groundMatter(this.playerPos.x, this.playerPos.z, this.playerPos.y) === 'water') return 'water';
+    return swing.down ? this.groundMatter(point.x, point.z, this.playerPos.y) : null;
   }
 
   /** #86, #89: rune shots leave from the hand (or both) of that gesture; staff, wand and bow from their focus. */
@@ -425,6 +474,7 @@ export class CombatAbilities extends ElementalCombat {
           baseDamage: rawDamage,
           color: cls.basicColor,
           heavy: false,
+          swing: { facing, reach: Math.hypot(target.x - this.playerPos.x, target.z - this.playerPos.z), down: false },
         });
       });
     } else {
@@ -437,6 +487,7 @@ export class CombatAbilities extends ElementalCombat {
         const shot = this.elements.launch('basic', from, to, flight, 0.25, 0, 'bolt');
         let loosed: number | undefined;
         let ground: ArrowGround | undefined;
+        let struck: Matter = this.world.matterAt(target.x, target.z);
         if (arrow) {
           // Low enough to go into the trunk, not the leaves; to its real face when a ray finds one.
           const into = _arrowEnd.copy(to).setY(Math.min(to.y, groundY + 1.7));
@@ -446,6 +497,7 @@ export class CombatAbilities extends ElementalCombat {
           if (face) into.copy(face.point);
           else into.addScaledVector(dir, -Math.min(target.radius * 0.5, length * 0.5));
           ground = this.arrowGround(face?.collider ?? null, into);
+          if (face) struck = this.matterOf(face.collider, into);
           loosed = this.looseArrow(from, into, flight, shot);
         } else this.vfx.bolt(from, to, cls.basicColor, 1, shot);
         this.audio.cast('bolt');
@@ -455,6 +507,7 @@ export class CombatAbilities extends ElementalCombat {
           shot,
           arrow: loosed,
           ground,
+          into: struck,
           timer: flight,
           kind: 'single',
           center: to,
@@ -728,6 +781,7 @@ export class CombatAbilities extends ElementalCombat {
         strike.baseDamage *= this.elements.at(strike.shot);
         if (strike.shot.dead) {
           // An orb still goes off where stone stopped it; a bolt is just gone.
+          if (strike.kind === 'single' && strike.shot.stopped === 'wall') this.events.emit('meet', { matter: this.elements.cover.near(strike.shot.x, strike.shot.z, 1)?.kind === 'ice' ? 'ice' : (strike.into ?? 'stone'), point: new THREE.Vector3(strike.shot.x, strike.shot.y, strike.shot.z), under: false });
           if (strike.kind === 'single' || strike.shot.stopped !== 'wall') continue;
           strike.center.set(strike.shot.x, strike.shot.y, strike.shot.z);
           strike.baseDamage = strike.fullDamage ?? 0;
@@ -760,6 +814,7 @@ export class CombatAbilities extends ElementalCombat {
           heavy: Boolean(strike.crit),
           color: strike.color,
         });
+        if (strike.into) this.events.emit('meet', { matter: strike.into, point: strike.center.clone(), under: false });
         this.audio.impact(Boolean(strike.crit));
         if (killed && !strike.frame) {
           this.shake(0.2, 0.3);
@@ -797,6 +852,11 @@ export class CombatAbilities extends ElementalCombat {
           craterDepth: strike.craterDepth ?? (strike.heavy ? 0.9 : 0.36),
           spare: strike.spareCaster ? this.footing() : undefined,
         });
+        if (strike.swing) {
+          const point = new THREE.Vector3();
+          const matter = this.swingMeets(strike.swing, point);
+          if (matter) this.events.emit('meet', { matter, point, under: targets.length > 0 });
+        }
         this.audio.impact(strike.heavy);
         this.shake(strike.heavy ? 0.4 : 0.14, strike.heavy ? 0.55 : 0.22);
         this.combatKick(strike.heavy ? 2.8 : 0.6);
@@ -2129,6 +2189,9 @@ export class CombatAbilities extends ElementalCombat {
 
 const _rayFrom = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
+const _swingFrom = new THREE.Vector3();
+/** Across the arc of a swing, radians off the way it goes. */
+const SWING_RAYS = [0, -0.45, 0.45];
 const _rayHit = new THREE.Vector3();
 const _hand = new THREE.Vector3();
 const _arrowEnd = new THREE.Vector3();

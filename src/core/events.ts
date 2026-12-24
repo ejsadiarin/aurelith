@@ -6,6 +6,7 @@
  * instance emits `hit` with its direction, point, weight and source.
  */
 import type * as THREE from 'three';
+import type { Matter } from '../audio/matter';
 import type { Enemy, HitWeight } from '../game/Enemies';
 
 export type { HitWeight } from '../game/Enemies';
@@ -42,8 +43,18 @@ export interface WorldDamageEvent {
   point: THREE.Vector3;
   radius: number;
   amount: number;
+  /** What broke, for the ear. */
+  matter?: Matter;
   /** Opened by a slash, a stretch at a time: no full-screen frame. */
   frameless?: boolean;
+}
+
+/** #153: a basic attack met the world: a wall, a trunk, the ground, water. Heard, nothing else. */
+export interface MeetEvent {
+  matter: Matter;
+  point: THREE.Vector3;
+  /** A body took the blow as well: the world answers under it. */
+  under: boolean;
 }
 
 export interface PlayerHurtEvent {
@@ -64,6 +75,7 @@ export interface CombatEventMap {
   kill: KillEvent;
   cast: CastEvent;
   worldDamage: WorldDamageEvent;
+  meet: MeetEvent;
   playerHurt: PlayerHurtEvent;
   statusDamage: StatusDamageEvent;
   [key: string]: unknown;

@@ -479,7 +479,8 @@ try {
   else if (flag('--compare')) await compareHits(newPage, option('--compare')!);
   else {
     const rows = await cueRows(newPage, flag('--wav') ? '.shots/cues' : undefined);
-    const trims = new Map<string, [number, number]>();
+    // Measuring only some, the others keep theirs.
+    const trims = new Map<string, [number, number]>(option('--only') ? Object.entries(CUE_TRIM).map(([id, [a, b]]) => [id, [a, b]]) : []);
     console.log('cue                       part     tier      raw    trim  result  target   peak  whine  centroid  length');
     for (const r of rows) {
       const wanted = Math.min(MAX_LIFT, Math.round((r.target - r.lufs) * 10) / 10);

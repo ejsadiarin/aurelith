@@ -2,7 +2,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { choose, PIECES } from '../src/audio/music/pieces';
 import { mulberry32 } from '../src/world/noise';
 import { describe, expect, it } from 'vitest';
-import { CUES, CUE_IDS, SAMPLE_FAMILIES, footSurface, pickIndex, resolveCue, vary } from '../src/audio/cues';
+import { BODIES, MATTERS, TOUCHES, bodyOf, footSurface, groundMatter, touchOf, type GroundQuery } from '../src/audio/matter';
+import { CUES, CUE_IDS, SAMPLE_FAMILIES, pickIndex, resolveCue, vary } from '../src/audio/cues';
 import * as THREE from 'three';
 import { AudioBridge, type AudioBridgeHost } from '../src/core/AudioBridge';
 import { TypedEventBus, type CombatEventMap } from '../src/core/events';
@@ -157,13 +158,50 @@ describe('spatial audio (#17)', () => {
   });
 });
 
-describe('footsteps (#17)', () => {
-  it('picks the surface from where the hero stands', () => {
-    expect(footSurface('halo-fields', false, false)).toBe('grass');
-    expect(footSurface('mountains', false, false)).toBe('stone');
-    expect(footSurface('emberwick', false, false)).toBe('dirt');
-    expect(footSurface('emberwick', true, false)).toBe('wood');
-    expect(footSurface('halo-fields', false, true)).toBe('dirt');
+describe('what a blow meets (#153)', () => {
+  const ground = (o: Partial<GroundQuery>): string => groundMatter({ region: 'halo-fields', y: 1, up: 1, path: 5, deck: false, shore: false, paved: false, ...o });
+
+  it('knows the ground', () => {
+    expect(ground({})).toBe('grass');
+    expect(ground({ path: -0.2 })).toBe('earth');
+    expect(ground({ region: 'mountains' })).toBe('stone');
+    expect(ground({ region: 'sundered-spires', y: 2 })).toBe('grass');
+    expect(ground({ region: 'sundered-spires', y: 12 })).toBe('stone');
+    expect(ground({ up: 0.5 })).toBe('stone');
+    expect(ground({ paved: true })).toBe('stone');
+    expect(ground({ region: 'beach' })).toBe('sand');
+    expect(ground({ shore: true })).toBe('sand');
+    expect(ground({ region: 'pale-steppe' })).toBe('snow');
+    expect(ground({ region: 'beach', deck: true })).toBe('wood');
+    expect(footSurface('snow')).toBe('dirt');
+    expect(footSurface('ice')).toBe('stone');
+  });
+
+  it('knows the bodies and the weapons', () => {
+    expect(bodyOf({ kind: 'husk' })).toBe('bone');
+    expect(bodyOf({ kind: 'husk', elite: true })).toBe('armour');
+    expect(bodyOf({ kind: 'golem' })).toBe('stone');
+    expect(bodyOf({ kind: 'warden' })).toBe('armour');
+    expect(bodyOf({ kind: 'wisp' })).toBe('spirit');
+    expect(bodyOf({ kind: 'dummy', dummy: { type: 'sentinel' } })).toBe('straw');
+    expect([touchOf('katana'), touchOf('greataxe'), touchOf('wand'), touchOf('bow')]).toEqual(['edge', 'axe', 'force', 'arrow']);
+  });
+
+  it('has a sound for every meeting', () => {
+    for (const body of BODIES) for (const end of ['', ':strong']) expect(CUES[`body:${body}${end}`], body).toBeDefined();
+    for (const matter of MATTERS) {
+      expect(CUES[`destroy:${matter}`], matter).toBeDefined();
+      for (const touch of TOUCHES) expect(CUES[`strike:${matter}:${touch}`], `${matter} ${touch}`).toBeDefined();
+    }
+  });
+
+  it('brings down rubble only where there is stone', () => {
+    const grit = (id: string, part: 'release' | 'impact' = 'release'): boolean => CUES[id][part]!.samples!.some((l) => l.family === 'hit_dust' || l.family.startsWith('rock_'));
+    for (const hand of WEAPON_FAMILIES) {
+      expect(grit(`basic:${hand}`, 'impact'), hand).toBe(false);
+      expect(grit(`basic:${hand}:strong`), hand).toBe(false);
+    }
+    expect(BODIES.filter((b) => grit(`body:${b}`))).toEqual(['stone']);
   });
 });
 
@@ -192,12 +230,15 @@ describe('combat bus to cues (#108)', () => {
     const audio = { cue: (id: string, o: { part?: string }) => played.push(`${id} ${o.part}`), holdShot: (id: string) => played.push(`${id} held`) };
     const host = { audio, events, camera: new THREE.PerspectiveCamera(), playerPos: new THREE.Vector3(), classId: () => 'warrior', weapon: () => weapon, takeChargeRatio: () => 0 };
     const bridge = new AudioBridge(host as unknown as AudioBridgeHost);
-    const hit = (o: object): void => events.emit('hit', { source: 'basic', weight: 'light', crit: false, target: { alive: true }, point: new THREE.Vector3(), ...o } as unknown as CombatEventMap['hit']);
+    const hit = (o: object): void => events.emit('hit', { source: 'basic', weight: 'light', crit: false, target: { kind: 'husk', alive: true }, point: new THREE.Vector3(), ...o } as unknown as CombatEventMap['hit']);
     hit({});
     hit({});
     hit({ crit: true });
-    hit({ target: { alive: false } });
-    expect(played).toEqual(['basic:katana impact', 'basic:katana:strong undefined']);
+    hit({ target: { kind: 'husk', alive: false } });
+    // Each with the body it goes into.
+    expect(played).toEqual(['basic:katana impact', 'body:bone undefined', 'basic:katana:strong undefined', 'body:bone:strong undefined']);
+    events.emit('meet', { matter: 'stone', point: new THREE.Vector3(), under: false });
+    expect(played.at(-1)).toBe('strike:stone:edge undefined');
     // An arrow is heard when it leaves the string, not at the press.
     weapon = 'bow';
     events.emit('cast', { id: 'basic', source: 'player', point: new THREE.Vector3() });
@@ -211,8 +252,8 @@ describe('combat bus to cues (#108)', () => {
       for (const layer of layers) {
         expect(layer.synth ?? [], hand).toEqual([]);
         expect(layer.samples!.some((l) => l.family === 'hit_body' || l.family === 'hit_force'), hand).toBe(true);
-        // Three layers and more, so ten in a row never come out the same.
-        expect(layer.samples!.length, hand).toBeGreaterThanOrEqual(4);
+        // With the body's own answer three layers and more, so ten in a row never come out the same.
+        expect(layer.samples!.length, hand).toBeGreaterThanOrEqual(3);
       }
     }
   });

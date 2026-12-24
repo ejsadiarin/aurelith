@@ -5,7 +5,8 @@ import type { WeaponFamily } from '../game/builds';
 import { CAMERA } from './cameraRig';
 import { defaultLoadout, slotActionFor, type UltimateId } from '../game/loadout';
 import type { ChargeSpell } from '../game/aimShapes';
-import { CUE_IDS, footSurface } from '../audio/cues';
+import { CUE_IDS } from '../audio/cues';
+import { footSurface } from '../audio/matter';
 import { stereoSide } from '../audio/spatial';
 import { AudioBridge } from './AudioBridge';
 import { onTouch } from '../visuals/vfx/touch';
@@ -428,9 +429,7 @@ export class GameBase {
       const now = performance.now();
       if (now - lastStep < 140 || this.mode !== 'playing') return;
       lastStep = now;
-      const terrain = this.world.heightAt(at.x, at.z);
-      const onDeck = this.playerPos.y > terrain + 0.12;
-      const surface = footSurface(regionAt(at.x, at.z, terrain).id, onDeck, this.trainingRun);
+      const surface = footSurface(this.world.groundMatter(at.x, at.z, this.playerPos.y));
       this.audio.cue(`step:${surface}`, { at, gain: this.playerSpeed > 6 ? 1.25 : 0.9 });
     };
 

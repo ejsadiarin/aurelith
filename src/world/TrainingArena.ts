@@ -25,7 +25,7 @@ export const ARENA = {
 } as const;
 
 /** Rounded-square distance: 45 along the axes, softened corners. */
-function arenaRadius(x: number, z: number): number {
+export function arenaRadius(x: number, z: number): number {
   const ex = Math.max(0, Math.abs(x) - 31);
   const ez = Math.max(0, Math.abs(z) - 31);
   return 31 + Math.hypot(ex, ez);
