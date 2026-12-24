@@ -61,21 +61,30 @@ describe('audio cues (#17)', () => {
     expect(readdirSync('public/assets/audio/sfx').filter((f) => f.endsWith('.ogg')).sort()).toEqual(wanted.sort());
   });
 
-  it('the beach opens with its recording and returns to it most (#144)', () => {
+  it('the beach plays its recording by day, the lullaby and the written tune by turns in the evening (#144, #138)', () => {
     const beach = PIECES.beach!;
-    const main = beach.forms.length;
-    expect(choose(beach, -1, Math.random)).toBe(main);
-    const heard = new Map<number, number>();
-    let last = -1;
+    const [day, lullaby] = [beach.forms.length, beach.forms.length + 1];
     const rnd = mulberry32(7);
-    for (let i = 0; i < 2000; i++) {
-      const next = choose(beach, last, rnd);
-      if (next !== main) expect(next).not.toBe(last);
-      heard.set(next, (heard.get(next) ?? 0) + 1);
+    expect([choose(beach, -1, rnd), choose(beach, day, rnd), choose(beach, 0, rnd)]).toEqual([day, day, day]);
+    let last = choose(beach, -1, rnd, true);
+    expect(last).toBe(lullaby);
+    const heard = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const next = choose(beach, last, rnd, true);
+      expect(next === lullaby).toBe(last !== lullaby);
+      heard.add((last = next));
+    }
+    expect(heard.has(day)).toBe(false);
+    expect(heard.size).toBe(beach.forms.length + 1);
+    // A place without recordings: its tune, never the same way twice in a row.
+    const valley = PIECES.skyfall!;
+    last = choose(valley, -1, rnd);
+    expect(last).toBe(0);
+    for (let i = 0; i < 40; i++) {
+      const next = choose(valley, last, rnd, i > 20);
+      expect(next).not.toBe(last);
       last = next;
     }
-    expect(heard.size).toBe(main + 2);
-    expect(heard.get(main)! / 2000).toBeGreaterThan(0.55);
     for (const take of beach.takes!) expect(existsSync(`public/assets/audio/music/${take.file}.ogg`)).toBe(true);
   });
 

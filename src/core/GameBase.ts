@@ -1172,10 +1172,16 @@ export class GameBase {
 
   /** Physics debug/test surface (#5): world stats and queries, plus click-to-move. */
   /** The place's mood and sound (#128): hold one with `hold(id)`, let go with `hold(null)`. */
-  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; quality: (steps: number) => void } {
+  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
     return {
       state: () => ({ id: mood.id, weights: { ...mood.weights }, lamps: mood.lamps.length, sound: { ...this.audio.scapeStats } }),
       hold: (id) => void (mood.forced = id),
+      // #138: set and hold an hour, or let the day run on from here.
+      hour: (h) => {
+        if (h === null) mood.held = null;
+        else mood.hour = mood.held = h;
+        return { hour: mood.hour, shares: [...mood.shares], light: mood.shine, night: mood.night };
+      },
       quality: (steps) => this.postFx.water.setQuality(steps),
     };
   }

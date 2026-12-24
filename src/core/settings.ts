@@ -5,6 +5,7 @@
  */
 import { DEFAULT_BINDINGS, migrateAttackKey, migrateMovedBindings, migrateParryKey, migrateLegacyBindings, sanitizeBindings, type ActionId } from './bindings';
 
+export type TimeOfDay = 'flow' | 'dawn' | 'day' | 'gold' | 'night';
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 export type ShadowQuality = 'off' | 'low' | 'high' | 'ultra';
 export type AntiAlias = 'off' | 'smaa' | 'msaa';
@@ -36,6 +37,8 @@ export interface GraphicsSettings {
   impactPass: boolean;
   /** Faceted low-poly terrain shading (#18 art toggle; not part of presets). */
   terrainFacets: boolean;
+  /** #138: the day passes, or one hour is held (not part of presets). */
+  timeOfDay: TimeOfDay;
   /** Active physics debris bodies (#5); the current debris field honours it. */
   debrisCap: number;
   /** Particle budget multiplier (#16), 0.25–1.5. */
@@ -114,7 +117,7 @@ export type SettingsSection = Exclude<keyof Settings, 'version' | 'autoDetected'
 
 export const STORAGE_KEY = 'aurelith.settings.v1';
 
-type PresetValues = Omit<GraphicsSettings, 'preset' | 'showFps' | 'fpsCap' | 'terrainFacets'>;
+type PresetValues = Omit<GraphicsSettings, 'preset' | 'showFps' | 'fpsCap' | 'terrainFacets' | 'timeOfDay'>;
 
 export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetValues> = {
   low: {
@@ -183,7 +186,7 @@ export function defaultSettings(): Settings {
   return {
     version: 8,
     autoDetected: false,
-    graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, fpsCap: 0, showFps: false },
+    graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, timeOfDay: 'flow', fpsCap: 0, showFps: false },
     audio: {
       master: 0.9,
       music: 0.8,
@@ -282,6 +285,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       godRays: bool(g.godRays, presetFor(g.preset, d).godRays),
       impactPass: bool(g.impactPass, d.graphics.impactPass),
       terrainFacets: bool(g.terrainFacets, d.graphics.terrainFacets),
+      timeOfDay: oneOf(g.timeOfDay, ['flow', 'dawn', 'day', 'gold', 'night'] as const, d.graphics.timeOfDay),
       debrisCap: Math.round(num(g.debrisCap, d.graphics.debrisCap, 40, 800)),
       particleBudget: num(g.particleBudget, d.graphics.particleBudget, 0.25, 1.5),
       fpsCap: oneOf(Number(g.fpsCap), [0, 30, 60, 120] as const, d.graphics.fpsCap),
@@ -469,7 +473,7 @@ export class SettingsStore {
       (block as Record<string, unknown>)[key] = value;
     }
     const sanitized = sanitizeSettings(next);
-    if (section === 'graphics' && key && key !== 'preset' && key !== 'fpsCap' && key !== 'showFps' && key !== 'terrainFacets') {
+    if (section === 'graphics' && key && key !== 'preset' && key !== 'fpsCap' && key !== 'showFps' && key !== 'terrainFacets' && key !== 'timeOfDay') {
       sanitized.graphics.preset = matchPreset(sanitized.graphics);
     }
     if (section === 'graphics' && key === 'preset' && sanitized.graphics.preset !== 'custom') {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DAY_MINUTES, FIRST_HOUR, HOURS, lightAt, type Light, PHASES, phaseShares, wrapHour } from './hours';
 import { outerness, sectorAt, type RegionId } from '../regions';
 
 /**
@@ -187,7 +188,11 @@ function pack(m: Mood): Row {
   ];
 }
 
-const PACKED = Object.fromEntries(IDS.map((id) => [id, pack(MOODS[id])])) as Record<MoodId, Row>;
+/** Each mood at dawn, by day, in the golden hour and at night (#138). */
+const PACKED = Object.fromEntries(IDS.map((id) => [id, PHASES.map((p) => pack({ ...MOODS[id], ...HOURS[id][p] }))])) as Record<MoodId, Row[]>;
+
+/** The canopy of the great golden tree: its middle, and how strongly it glows (vec4 15 of the block). */
+export const ELDER = { x: -52, y: 0, z: 28 };
 
 export interface Lamp {
   x: number;
@@ -208,8 +213,16 @@ export class MoodState {
   readonly haze = new THREE.Color();
   /** Settings → View distance: haze thins as this grows. */
   viewScale = 1;
+  shine = 1;
   /** #25 Dawnbringer: light drains away (0–1). */
   gloom = 0;
+  /** The time of day, 0–24, and whether it passes. A held hour is walked to, never jumped to. */
+  hour = FIRST_HOUR;
+  held: number | null = null;
+  /** Dawn, day, golden hour, night. */
+  readonly shares = new Float32Array([0, 1, 0, 0]);
+  /** How much of sun or moon shines (0 while they change places). */
+  private readonly light: Light = { x: 0, y: 1, z: 0, k: 1 };
   /** Debug and pictures: hold one mood whatever the place. */
   forced: MoodId | null = null;
   private readonly target = Object.fromEntries(IDS.map((id) => [id, 0])) as Record<MoodId, number>;
@@ -225,9 +238,26 @@ export class MoodState {
     return best;
   }
 
+  /** Night, as a share; the Training Grounds have none. */
+  get night(): number {
+    return this.shares[3] * (1 - this.weights.grounds);
+  }
+
+  private pass(dt: number): void {
+    if (this.held === null) this.hour = wrapHour(this.hour + (dt * 24) / (DAY_MINUTES * 60));
+    else {
+      const left = wrapHour(this.held - this.hour);
+      this.hour = left < 1e-3 ? this.held : wrapHour(this.hour + Math.min(left, dt * 3.5));
+    }
+    phaseShares(this.hour, this.shares);
+    // In small steps: shadows stand still between them instead of shimmering.
+    lightAt(Math.round(this.hour * 120) / 120, this.light);
+  }
+
   update(dt: number, time: number, x: number, y: number, z: number, zone: 'valley' | 'training', jump = false): void {
     if (this.forced) for (const id of IDS) this.target[id] = id === this.forced ? 1 : 0;
     else moodWeights(x, z, y, zone, this.target);
+    if (zone === 'valley') this.pass(dt);
     let gap = 0;
     for (const id of IDS) gap = Math.max(gap, Math.abs(this.target[id] - this.weights[id]));
     const k = !this.started || jump || gap > 0.9 ? 1 : 1 - Math.exp(-dt * 1.6);
@@ -238,9 +268,40 @@ export class MoodState {
     for (const id of IDS) {
       const w = this.weights[id];
       if (w < 1e-4) continue;
-      const row = PACKED[id];
-      for (let i = 0; i < row.length; i++) M[i] += row[i] * w;
+      if (id === 'grounds') {
+        const row = PACKED.grounds[1];
+        for (let i = 0; i < row.length; i++) M[i] += row[i] * w;
+        continue;
+      }
+      for (let p = 0; p < 4; p++) {
+        const share = w * this.shares[p];
+        if (share < 1e-4) continue;
+        const row = PACKED[id][p];
+        for (let i = 0; i < row.length; i++) M[i] += row[i] * share;
+      }
     }
+    // One sun and one moon over every place; the Training Grounds keep their own.
+    const { light } = this;
+    const own = this.weights.grounds;
+    M[20] = light.x * (1 - own) + PACKED.grounds[1][20] * own;
+    M[21] = light.y * (1 - own) + PACKED.grounds[1][21] * own;
+    M[22] = light.z * (1 - own) + PACKED.grounds[1][22] * own;
+    const shine = light.k + (1 - light.k) * own;
+    if (shine < 1) {
+      // Between the two the sky itself is the light: brighter shade, no disc, no side.
+      for (let i = 0; i < 3; i++) {
+        M[4 + i] *= 1 + 0.42 * (1 - shine);
+        // The side toward it takes the sky's colour, never black.
+        M[i] = M[4 + i] * 1.12 + (M[i] - M[4 + i] * 1.12) * shine;
+        M[16 + i] = M[12 + i] + (M[16 + i] - M[12 + i]) * shine;
+      }
+      M[3] *= shine;
+    }
+    this.shine = shine;
+    M[60] = ELDER.x;
+    M[61] = ELDER.y;
+    M[62] = ELDER.z;
+    M[63] = (1 - own) * (this.shares[3] + 0.3 * this.shares[2] + 0.2 * this.shares[0]);
     const l = Math.hypot(M[20], M[21], M[22]) || 1;
     M[20] /= l;
     M[21] /= l;

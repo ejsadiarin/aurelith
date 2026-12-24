@@ -9,6 +9,7 @@ import {
   SPELLS,
   starterEquipment,
 } from './content';
+import { FIRST_HOUR, wrapHour } from '../world/anime/hours';
 import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
 import { HERO_CLASSES, isClassId, type HeroClassDefinition } from './classes';
 import { HEROES, isHeroId } from './heroes';
@@ -73,8 +74,8 @@ export const BASE_MOVE_SPEED = 6.35;
  * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`); v10 (#80) no classes: the
  * `staff` slot is `weapon` plus `offhand`, mastery and two builds. Older saves migrate.
  */
-export const SAVE_VERSION = 10;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export const SAVE_VERSION = 11;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 export { BAG_CAPACITY };
 
 export interface AddItemResult {
@@ -157,6 +158,8 @@ export class Pilgrim {
   bossDefeated = false;
   itemsFound = 0;
   playTime = 0;
+  /** The time of day (#138): the world's clock runs, this keeps it for the save. */
+  hour = FIRST_HOUR;
   muted = false;
 
   cooldowns = Object.fromEntries((Object.keys(SPELLS) as SpellId[]).map((id) => [id, 0])) as Record<SpellId, number>;
@@ -872,6 +875,7 @@ export class Pilgrim {
     this.itemsFound = Math.max(0, isFiniteNumber(save.itemsFound) ? save.itemsFound : 0);
     this.playTime = Math.max(0, isFiniteNumber(save.playTime) ? save.playTime : 0);
     this.muted = Boolean(save.muted);
+    this.hour = isFiniteNumber(save.hour) ? wrapHour(save.hour) : FIRST_HOUR;
 
     if (save.shrinesLit && typeof save.shrinesLit === 'object') {
       this.litShrines = {
@@ -945,6 +949,7 @@ export class Pilgrim {
       bossDefeated: this.bossDefeated,
       itemsFound: this.itemsFound,
       playTime: Math.floor(this.playTime),
+      hour: Math.round(this.hour * 100) / 100,
       muted: this.muted,
       loadout: [...this.loadout],
       ultimate: this.ultimate,
@@ -1114,6 +1119,7 @@ export function migrateSave(save: SaveData): SaveData | null {
   const ruins = Array.isArray(world.ruins) ? world.ruins.filter((id): id is string => typeof id === 'string') : [];
   const voxel = Array.isArray(world.voxel) ? world.voxel.filter((op): op is number[] => Array.isArray(op) && op.every((v) => typeof v === 'number')) : [];
   const felled = Array.isArray(world.felled) ? world.felled.filter((id) => Number.isFinite(id)) : [];
+  // v10 → v11 (#138): no hour yet; `restore` starts it in the morning.
   // v5 → v6 (#25): no loadout yet → today's bindings exactly. v6 → v7 (#26): the default Ultimate.
   return { ...rest, ...common, world: { ...world, ruins, voxel, felled } };
 }

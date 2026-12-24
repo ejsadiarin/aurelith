@@ -14,7 +14,7 @@ import { OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
 const COUNT = 1500;
 const BOX = [34, 15, 34];
 
-/** Per mood: share of particles alive, then kind (0 petal, 1 leaf, 2 snow, 3 spore, 4 fluff). */
+/** Per mood: share of particles alive, then kind (0 petal, 1 leaf, 2 snow, 3 spore, 4 fluff, 5 firefly). */
 const AIR: Record<MoodId, [number, number]> = {
   skyfall: [0.16, 4],
   beach: [0.05, 4],
@@ -25,16 +25,20 @@ const AIR: Record<MoodId, [number, number]> = {
   cloudsea: [0.24, 1],
   grounds: [0, 4],
 };
+/** What takes its place by night (#138). */
+const NIGHT_AIR: Partial<Record<MoodId, [number, number]>> = { skyfall: [0.2, 5], beach: [0.05, 5], sakura: [0.3, 5], hearth: [0.12, 5], cloudsea: [0.1, 1] };
 const ORDER = Object.keys(AIR) as MoodId[];
+/** Every place by day, then every place by night. */
+const SLOTS = ORDER.length * 2;
 
 const COMMON_VERT = /* glsl */ `
   attribute vec4 aSeed;
-  uniform vec4 uShare[${ORDER.length}]; // cumulative weight, alive share, kind, -
+  uniform vec4 uShare[${SLOTS}]; // cumulative weight, alive share, kind, -
 `;
 
 export class Ambience {
   readonly mesh: THREE.InstancedMesh | THREE.Mesh;
-  private readonly shares: THREE.Vector4[] = ORDER.map((id) => new THREE.Vector4(0, AIR[id][0], AIR[id][1], 0));
+  private readonly shares: THREE.Vector4[] = [...ORDER.map((id) => AIR[id]), ...ORDER.map((id) => NIGHT_AIR[id] ?? AIR[id])].map(([alive, kind]) => new THREE.Vector4(0, alive, kind, 0));
 
   constructor() {
     const rnd = mulberry32(3131);
@@ -66,7 +70,7 @@ export class Ambience {
           float kind = 4.0;
           float alive = 0.0;
           float from = 0.0;
-          for (int i = 0; i < ${ORDER.length}; i++) {
+          for (int i = 0; i < ${SLOTS}; i++) {
             if (pick >= from && pick < uShare[i].x) { kind = uShare[i].z; alive = step(aSeed.w, uShare[i].y); }
             from = uShare[i].x;
           }
@@ -79,6 +83,7 @@ export class Ambience {
           else if (kind == 2.0) { v = vec3(0.55, -0.9, 0.2); sway = 0.35; }
           else if (kind == 3.0) { v = vec3(0.05, 0.1, 0.03); sway = 0.9; }
           else if (kind == 4.0) { v = vec3(0.6, 0.02, 0.25); sway = 0.8; }
+          else if (kind == 5.0) { v = vec3(0.04, 0.02, 0.02); sway = 1.5; }
           vec3 p = aSeed.xyz * box + v * t * (0.65 + 0.7 * aSeed.w);
           float ph = aSeed.w * 40.0;
           p += sway * vec3(sin(t * 0.9 + ph), 0.35 * sin(t * 1.3 + ph * 1.7), cos(t * 0.75 + ph * 1.3));
@@ -93,7 +98,7 @@ export class Ambience {
             vec3 axis = normalize(vec3(aSeed.x - 0.5, aSeed.y - 0.5, aSeed.z - 0.5) + 0.01);
             q = p + spin(axis, t * (1.2 + aSeed.y * 1.6) + ph) * vec3(position.x, position.y * 0.66, position.x * position.x * 0.35) * size;
           } else {
-            size *= kind == 2.0 ? 0.42 : kind == 3.0 ? 0.95 : 0.7;
+            size *= kind == 2.0 ? 0.42 : kind == 3.0 ? 0.95 : kind == 5.0 ? 1.15 : 0.7;
             vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
             vec3 u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
             q = p + (r * position.x + u * position.y) * size;
@@ -108,6 +113,9 @@ export class Ambience {
           else if (kind == 3.0) {
             float beat = 0.55 + 0.45 * sin(t * (0.8 + k) + ph);
             vTint = vec4(mix(vec3(0.35, 1.0, 0.85), vec3(1.0, 0.86, 0.42), step(0.55, k)) * 2.4 * beat, beat);
+          } else if (kind == 5.0) {
+            float beat = smoothstep(-0.2, 0.8, sin(t * (0.8 + k) + ph * 2.1));
+            vTint = vec4(mix(vec3(0.72, 1.0, 0.32), vec3(1.0, 0.82, 0.3), step(0.45, k)) * 2.5, beat);
           } else vTint = vec4(vec3(1.0, 0.99, 0.94) * light, 0.75);
           gl_Position = vFade > 0.001 ? projectionMatrix * viewMatrix * vec4(q, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
         }`,
@@ -130,7 +138,7 @@ export class Ambience {
             a = smoothstep(0.1, 0.0, abs(vUv.y) - (1.0 - vUv.x * vUv.x) * 0.72);
             col *= vUv.y > 0.0 ? 1.0 : 0.82;
           } else if (vKind < 2.5) a = smoothstep(1.0, 0.35, r);
-          else if (vKind < 3.5) a = smoothstep(0.34, 0.16, r) + 0.42 * pow(max(0.0, 1.0 - r), 2.2);
+          else if (vKind < 3.5 || vKind > 4.5) a = smoothstep(0.34, 0.16, r) + 0.42 * pow(max(0.0, 1.0 - r), 2.2);
           else a = smoothstep(1.0, 0.2, r) * 0.8;
           gl_FragColor = vec4(col, a * vTint.a * vFade);
         }`,
@@ -155,7 +163,8 @@ export class Ambience {
 
   update(): void {
     let sum = 0;
-    ORDER.forEach((id, i) => (this.shares[i].x = sum += mood.weights[id]));
+    ORDER.forEach((id, i) => (this.shares[i].x = sum += mood.weights[id] * (1 - mood.shares[3])));
+    ORDER.forEach((id, i) => (this.shares[ORDER.length + i].x = sum += mood.weights[id] * mood.shares[3]));
     this.mesh.visible = mood.weights.grounds < 0.99;
   }
 }

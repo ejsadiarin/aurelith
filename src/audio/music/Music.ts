@@ -86,6 +86,7 @@ export class Music {
   private lastForm = -1;
   private waiting = false;
   private calm = true;
+  private evening = false;
   readonly stats = { place: '' as string, title: '', performances: 0, notes: 0 };
 
   constructor(private readonly ctx: AudioContext, private readonly out: AudioNode, private readonly reverb: AudioNode) {
@@ -93,8 +94,9 @@ export class Music {
   }
 
   /** Call a few times a second: where we are, and whether all is calm. */
-  update(place: MoodId, calm: boolean): void {
+  update(place: MoodId, calm: boolean, evening = false): void {
     const t = this.ctx.currentTime;
+    this.evening = evening;
     this.calm = calm;
     if (place !== this.place) {
       this.place = place;
@@ -128,7 +130,7 @@ export class Music {
       return;
     }
     const forms = piece.forms;
-    const form = choose(piece, this.lastForm, Math.random);
+    const form = choose(piece, this.lastForm, Math.random, this.evening);
     this.waiting = true;
     const take = piece.takes?.[form - forms.length];
     if (take) {

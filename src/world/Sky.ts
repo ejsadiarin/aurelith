@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { hash1, mulberry32, TAU } from './noise';
 import { MOOD_GLSL } from './anime/light';
-import { LAMPS, MOOD } from './anime/moods';
+import { LAMPS, MOOD, mood } from './anime/moods';
 
 const SKY_RADIUS = 380;
 /** Heaped clouds stand on this circle round the eye (m); the camera sees 2600. */
@@ -354,5 +354,7 @@ export class Sky {
     }
     this.birdMesh.instanceMatrix.needsUpdate = true;
     this.birdUniforms.uTime.value = elapsed;
+    // They sleep at night.
+    this.birdMesh.visible = mood.shares[3] < 0.5;
   }
 }

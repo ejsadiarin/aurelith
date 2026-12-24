@@ -240,8 +240,19 @@ describe('builds (#80)', () => {
     expect(p.wield('katana')).toBe(true);
   });
 
+  it('a v10 save keeps its builds and gets a morning (#138)', () => {
+    const { hour: _hour, ...rest } = new Pilgrim(null, 'katana').toSave();
+    void _hour;
+    const p = new Pilgrim(migrateSave({ ...rest, version: 10 })!);
+    expect(p.builds).toEqual(rest.builds);
+    expect(p.hour).toBe(9);
+    p.hour = 21.5;
+    expect(new Pilgrim(p.toSave()).hour).toBe(21.5);
+  });
+
   it('migrates every older version without losing anything', () => {
-    for (let version = 1; version < SAVE_VERSION; version++) {
+    // Builds came with v10: what is older is made into them.
+    for (let version = 1; version < 10; version++) {
       for (const classId of CLASSES) {
         const skills = ['zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'breath', 'mend'];
         const old = oldSave(classId, version, skills);

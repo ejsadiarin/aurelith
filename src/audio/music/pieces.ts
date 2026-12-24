@@ -41,8 +41,8 @@ export interface Take {
   seconds: number;
   /** Against the written piece's loudness. */
   gain: number;
-  /** How often, where a written performance counts 1. */
-  often: number;
+  /** The hours it is for (#138). */
+  when: 'day' | 'evening';
 }
 
 export interface Piece {
@@ -66,24 +66,26 @@ export interface Piece {
   forms: Pass[][];
   /** Seconds of nature alone between performances. */
   rest: [number, number];
-  /** Recordings (#144); the first is what a visitor hears first. */
+  /** Recordings (#144). The written performances then belong to the evening, by turns with its recording. */
   takes?: readonly Take[];
 }
 
 /**
- * What to play next: 0… a written form, and after those the recordings.
- * A place opens with its first recording, or its first form; no written
- * performance or lesser recording comes twice in a row.
+ * What to play next: 0… a written form, and after those the recordings of
+ * this hour. A place opens with a recording if it has one, else with its first
+ * form; nothing comes twice in a row unless it is all there is.
  */
-export function choose(piece: Piece, last: number, rnd: () => number): number {
+export function choose(piece: Piece, last: number, rnd: () => number, evening = false): number {
   const { forms, takes = [] } = piece;
-  if (last < 0) return takes.length ? forms.length : 0;
-  // All the forms together weigh as much as one: they are one tune.
-  const one = takes.length ? 1 / forms.length : 1;
-  const odds = [...forms.map(() => one), ...takes.map((t) => t.often)].map((w, i) => (i === last && w <= 1 ? 0 : w));
-  let r = rnd() * odds.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < odds.length; i++) if ((r -= odds[i]) < 0) return i;
-  return odds.findIndex((w) => w > 0);
+  const mine = takes.flatMap((t, i) => ((t.when === 'evening') === evening ? [forms.length + i] : []));
+  if (last < 0) return mine[0] ?? 0;
+  const written = takes.length && !evening ? [] : forms.map((_, i) => i);
+  const all = [...written, ...mine];
+  if (all.length === 1) return all[0];
+  // By turns: after a written one the recording, after that a written one.
+  if (mine.length && last < forms.length) return mine[Math.floor(rnd() * mine.length)];
+  const rest = (mine.length ? written : all).filter((i) => i !== last);
+  return rest[Math.floor(rnd() * rest.length)];
 }
 
 export const PIECES: Record<MoodId, Piece | null> = {
@@ -108,10 +110,10 @@ export const PIECES: Record<MoodId, Piece | null> = {
       [{ play: 'B', lead: 'piano', comp: 'strum' }, { play: 'A', lead: 'strum', comp: 'marimba' }, { play: 'B', lead: 'strum', comp: 'marimba', loud: 0.85 }],
     ],
     rest: [20, 44],
-    // The owner's choice (2026-12-24): the first by day; the lullaby and the written tune are for the sunset, once there is one (#138).
+    // The owner's choice (2026-12-24): the first by day, the lullaby and the written tune when the sun goes down.
     takes: [
-      { title: 'Barefoot', file: 'beach_barefoot', seconds: 74.5, gain: 1.12, often: 4 },
-      { title: 'Low Tide Lullaby', file: 'beach_lullaby', seconds: 74.5, gain: 1.24, often: 1 },
+      { title: 'Barefoot', file: 'beach_barefoot', seconds: 74.5, gain: 1.12, when: 'day' },
+      { title: 'Low Tide Lullaby', file: 'beach_lullaby', seconds: 74.5, gain: 1.24, when: 'evening' },
     ],
   },
 

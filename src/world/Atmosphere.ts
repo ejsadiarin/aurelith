@@ -290,9 +290,10 @@ export class Atmosphere {
     this.mistPoints.visible = scale >= 0.65;
   }
 
-  update(elapsed: number): void {
-    this.shaftMaterial.opacity = 0.04 + Math.sin(elapsed * 0.16) * 0.01;
+  /** `day`: how much of the plain daylight they were painted for is there (#138). */
+  update(elapsed: number, day = 1): void {
+    this.shaftMaterial.opacity = (0.04 + Math.sin(elapsed * 0.16) * 0.01) * day;
     this.mistUniforms.uTime.value = elapsed;
-    this.rainbowMaterial.opacity = 0.065 + Math.sin(elapsed * 0.31 + 1.3) * 0.014;
+    this.rainbowMaterial.opacity = (0.065 + Math.sin(elapsed * 0.31 + 1.3) * 0.014) * day;
   }
 }

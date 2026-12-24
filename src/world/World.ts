@@ -34,7 +34,9 @@ import { GroundSnap } from './GroundSnap';
 import { applyZoneBounds } from './bounds';
 import { Veil } from './Veil';
 import { installAnimeLight } from './anime/light';
-import { mood } from './anime/moods';
+import { mood, ELDER } from './anime/moods';
+import { HELD, type Phase } from './anime/hours';
+import { FarLights, TreeFireflies } from './anime/NightLights';
 import { landAt } from './anime/ground';
 import { PLACE_SITES, Places, unpack, type Piece } from './anime/Places';
 import { LIGHTHOUSE, onPier, PILLARS, SKY_TEMPLE } from './anime/sites';
@@ -84,7 +86,7 @@ export interface WorldLocations {
 
 const SHADOW_RADIUS = 46;
 const _heard = [0, 0];
-const _near = { weights: mood.weights as Readonly<typeof mood.weights>, brook: 0, shore: 0, fall: 0, homes: 0 };
+const _near = { weights: mood.weights as Readonly<typeof mood.weights>, brook: 0, shore: 0, fall: 0, homes: 0, night: 0, evening: false };
 const _threats: Threat[] = [];
 /** How far ahead of the feet a mantle looks for the ledge top (m, #53). */
 const LEDGE_PROBE = 0.8;
@@ -538,6 +540,8 @@ export class World {
     for (const object of this.groves) object.promote();
     this.flora.retireTrees();
     add('elder', 'tree', 'elder', TREE_POS.x, TREE_POS.z, 1, 3);
+    ELDER.y = this.terrainField.heightAt(TREE_POS.x, TREE_POS.z) + 15;
+    this.treeFireflies ??= new TreeFireflies((x, z) => this.terrainField.heightAt(x, z));
     placements[placements.length - 1].destructible = false;
     // The great tree stands alone on its knoll.
     const open = (x: number, z: number): boolean => Math.hypot(x - TREE_POS.x, z - TREE_POS.z) > 13.5;
@@ -603,8 +607,10 @@ export class World {
   }
 
   /** #128: what a listener at (x, z) has around: running water, a shore, falling water, lit homes. */
-  surroundings(x: number, z: number): { weights: Readonly<typeof mood.weights>; brook: number; shore: number; fall: number; homes: number } {
+  surroundings(x: number, z: number): { weights: Readonly<typeof mood.weights>; brook: number; shore: number; fall: number; homes: number; night: number; evening: boolean } {
     const near = _near;
+    near.night = mood.night;
+    near.evening = mood.shares[2] + mood.shares[3] > 0.5;
     near.weights = mood.weights;
     near.brook = near.shore = near.fall = near.homes = 0;
     if (this.zoneId !== 'valley') return near;
@@ -620,6 +626,9 @@ export class World {
 
   private places: Places | null = null;
   private readonly ambience = new Ambience();
+  /** #138: lamps and windows seen from afar; the fireflies of the great tree. */
+  private readonly farLights = new FarLights();
+  private treeFireflies: TreeFireflies | null = null;
 
   /**
    * #25 Dawnbringer: dim the sun and the sky light (0 = normal, 1 = the valley's
@@ -632,7 +641,6 @@ export class World {
     this.gather = THREE.MathUtils.clamp(gather, 0, 1);
     mood.gloom = g;
     this.sun.intensity = SUN_INTENSITY * (1 - 0.62 * g);
-    this.sceneRef.environmentIntensity = ENVIRONMENT_INTENSITY * (1 - 0.55 * g);
   }
 
   /** #25: a storm of rubble thrown out from a big impact (pooled debris, budgeted). */
@@ -1300,10 +1308,13 @@ export class World {
     this.moodAt.copy(focus);
     updateAir(dt, elapsed, focus);
     // Characters and effects take the mood's light, kept bright enough to read.
-    this.sun.color.copy(mood.sun);
-    this.hemi.color.copy(mood.shade);
+    // By night they get more of the moon than the land does: a fight has to read (#138).
+    this.sun.color.copy(mood.sun).multiplyScalar(1 + 0.75 * mood.night);
+    this.hemi.color.copy(mood.shade).multiplyScalar(1 + 0.9 * mood.night);
     this.hemi.groundColor.copy(mood.shade).multiplyScalar(0.55);
+    this.sceneRef.environmentIntensity = ENVIRONMENT_INTENSITY * (1 - 0.55 * this.gloom) * (1 - 0.45 * mood.night);
     this.ambience.update();
+    this.farLights.update();
     this.sky.update(elapsed, focus);
     if (this.arena && this.zoneId === 'training') {
       this.arena.update(dt, elapsed, focus, this.viewCamera ?? undefined);
@@ -1316,7 +1327,8 @@ export class World {
       this.ruins.update(elapsed);
       this.shrines.update(dt, elapsed);
       this.arch.update(dt, elapsed);
-      this.atmosphere.update(elapsed);
+      this.atmosphere.update(elapsed, mood.shares[1]);
+      this.treeFireflies?.update();
       this.heroAt.copy(focus);
       gustUniforms.uGustNow.value = this.flora.windUniforms.uTime.value;
       this.terrainField.scars?.update(dt, focus.x, focus.z);
@@ -1410,6 +1422,11 @@ export class World {
     this.vegetation = Math.max(0.25, Math.min(1, scale));
     this.flora.setQuality(this.qualityScale * this.vegetation);
     this.grass.setDensity(this.qualityScale * this.vegetation);
+  }
+
+  /** Settings → Time of day (#138). */
+  setTimeOfDay(hold: Phase | 'flow'): void {
+    mood.held = hold === 'flow' ? null : HELD[hold];
   }
 
   /** Settings → Physics debris cap (#9). */

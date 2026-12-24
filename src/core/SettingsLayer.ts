@@ -124,6 +124,7 @@ export class SettingsLayer extends TrainingMode {
       this.postFx.water.setQuality(g.preset === 'low' ? 8 : g.preset === 'medium' ? 14 : g.preset === 'ultra' ? 30 : 22);
       this.postFx.setImpactEnabled(g.impactPass);
       this.world.setTerrainFacets(g.terrainFacets);
+      this.world.setTimeOfDay(g.timeOfDay);
       this.world.setDebrisBudget(g.debrisCap);
       particleBudget.scale = Math.min(1, g.particleBudget);
       this.fpsCap = g.fpsCap;

@@ -38,6 +38,21 @@ const AIR: Record<MoodId, Air> = {
   cloudsea: { surface: 0.4, mist: 0.6, shafts: 0.2, beam: 0.022, clouds: 0.62, aurora: 0, steps: 0 },
   grounds: { surface: 0, mist: 0, shafts: 0, beam: 0.05, clouds: 0, aurora: 0, steps: 0 },
 };
+/** What the hours change (#138). By night every small light tells, and mist holds it. */
+const NIGHT: Partial<Record<MoodId, Partial<Air>>> = {
+  skyfall: { surface: 1.25, mist: 0.8, shafts: 0.06, clouds: 0 },
+  beach: { surface: 1.1, mist: 0.6, clouds: 0 },
+  sakura: { surface: 1.25, mist: 0.9, shafts: 0.1, clouds: 0 },
+  hearth: { surface: 0.6, mist: 0.65, shafts: 0, clouds: 0 },
+  cloudsea: { surface: 1, mist: 0.7, shafts: 0.1, clouds: 0.1 },
+};
+/** Low sun: long beams. */
+const LOW: Partial<Record<MoodId, Partial<Air>>> = {
+  skyfall: { shafts: 0.2, clouds: 0.3 },
+  beach: { shafts: 0.07, clouds: 0.2 },
+  sakura: { shafts: 0.24, clouds: 0.2 },
+  hearth: { shafts: 0.1 },
+};
 const KEYS = Object.keys(AIR.skyfall) as Array<keyof Air>;
 const IDS = Object.keys(AIR) as MoodId[];
 
@@ -200,8 +215,15 @@ const now = Object.fromEntries(KEYS.map((k) => [k, 0])) as unknown as Air;
 export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
   for (const k of KEYS) {
     let sum = 0;
-    for (const id of IDS) sum += AIR[id][k] * mood.weights[id];
-    now[k] = sum;
+    const [dawn, , gold, night] = mood.shares;
+    for (const id of IDS) {
+      if (mood.weights[id] < 1e-4) continue;
+      const own = AIR[id][k];
+      const low = LOW[id]?.[k] ?? own;
+      const dark = NIGHT[id]?.[k] ?? own;
+      sum += (own + (low - own) * (dawn + gold) + (dark - own) * night) * mood.weights[id];
+    }
+    now[k] = k === 'clouds' || k === 'shafts' ? sum * mood.shine : sum;
   }
   glowMap.update(dt, time, hero, now.steps);
 }

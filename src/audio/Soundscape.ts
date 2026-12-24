@@ -25,6 +25,9 @@ export interface Surroundings {
   homes: number;
   /** No fight on. */
   calm: boolean;
+  /** Night, as a share, and whether the sun is setting or down (#138). */
+  night?: number;
+  evening?: boolean;
 }
 
 /** Bed levels per place, before what is near. */
@@ -37,6 +40,14 @@ export const BEDS: Record<MoodId, Partial<Record<Bed, number>>> = {
   aurora: { coldwind: 0.62 },
   cloudsea: { highwind: 0.55 },
   grounds: { breeze: 0.4 },
+};
+
+/** By night, where a place sounds otherwise then (#138). */
+export const NIGHT_BEDS: Partial<Record<MoodId, Partial<Record<Bed, number>>>> = {
+  skyfall: { crickets: 0.34, leaves: 0.18, breeze: 0.12 },
+  beach: { surf: 0.5, breeze: 0.12 },
+  sakura: { nightingale: 0.2, crickets: 0.16, leaves: 0.1 },
+  hearth: { crickets: 0.42 },
 };
 
 /** Beds that are recordings: the file under `audio/nature`. */
@@ -56,6 +67,13 @@ export const LIVES: Record<MoodId, Partial<Record<Life, number>>> = {
   grounds: { songbird: 14 },
 };
 
+const NIGHT_LIVES: Partial<Record<MoodId, Partial<Record<Life, number>>>> = {
+  skyfall: { owl: 26 },
+  beach: {},
+  sakura: { chimes: 13, temple: 46, owl: 40 },
+  hearth: { owl: 16, windbell: 21 },
+};
+
 /** Lives that are recordings, and how loud. */
 const CALLS: Partial<Record<Life, [file: string, level: number]>> = { owl: ['owl', 0.3], robin: ['robin', 0.11], blackbird: ['blackbird', 0.12], gull: ['gull', 0.13] };
 
@@ -66,7 +84,11 @@ export function bedLevels(s: Surroundings): Record<Bed, number> {
   const out: Record<Bed, number> = { breeze: 0, leaves: 0, brook: 0, lap: 0, fall: 0, crickets: 0, hearth: 0, coldwind: 0, shimmer: 0, highwind: 0, morning: 0, spring: 0, dusk: 0, nightingale: 0, surf: 0 };
   for (const id of Object.keys(BEDS) as MoodId[]) {
     const w = s.weights[id];
-    if (w > 0) for (const bed of Object.keys(BEDS[id]) as Bed[]) out[bed] += BEDS[id][bed]! * w;
+    if (w <= 0) continue;
+    const dark = NIGHT_BEDS[id];
+    const night = dark ? (s.night ?? 0) : 0;
+    for (const bed of Object.keys(BEDS[id]) as Bed[]) out[bed] += BEDS[id][bed]! * w * (1 - night);
+    if (dark && night > 0) for (const bed of Object.keys(dark) as Bed[]) out[bed] += dark[bed]! * w * night;
   }
   out.brook = s.brook * 0.45;
   out.lap = s.shore * 0.6;
@@ -144,7 +166,7 @@ export class Soundscape {
       this.stats.open[bed] = b.ready ? level : 0;
     }
     this.live(t);
-    this.music.update(this.place, around.calm);
+    this.music.update(this.place, around.calm, around.evening ?? false);
   }
 
   private get place(): MoodId {
@@ -179,7 +201,7 @@ export class Soundscape {
     for (const id of Object.keys(LIVES) as MoodId[]) {
       const w = around.weights[id];
       if (w < 0.25) continue;
-      for (const [life, every] of Object.entries(LIVES[id]) as Array<[Life, number]>) {
+      for (const [life, every] of Object.entries(((around.night ?? 0) > 0.5 && NIGHT_LIVES[id]) || LIVES[id]) as Array<[Life, number]>) {
         const key = `${id}:${life}`;
         const next = this.nextLife.get(key);
         if (next === undefined) {

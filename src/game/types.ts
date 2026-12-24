@@ -235,6 +235,8 @@ export interface SaveData {
   bossDefeated: boolean;
   itemsFound: number;
   playTime: number;
+  /** #138 (save v11): the time of day, 0–24. */
+  hour?: number;
   muted: boolean;
   savedAt: number;
   /** Terrain v2 (#18): replayable ground edits since the journey began. */

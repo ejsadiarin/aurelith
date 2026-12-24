@@ -1,3 +1,4 @@
+import { mood } from '../world/anime/moods';
 import { MatterView } from '../visuals/vfx/matter/MatterView';
 import { CAMERA } from './cameraRig';
 import { isChargeSpell } from '../game/aimShapes';
@@ -119,6 +120,7 @@ export class Game extends SettingsLayer {
     this.updateChargeVisual(dt);
     this.world.trample(this.enemies.all, this.playerPos);
     this.world.update(worldDt, this.elapsed, this.playerPos);
+    if (this.pilgrim) this.pilgrim.hour = mood.hour;
     this.applyDestructionFeedback();
     this.vfx.eye.copy(this.camera.position);
     this.vfx.update(worldDt, this.elapsed);
@@ -219,6 +221,7 @@ export class Game extends SettingsLayer {
     document.body.classList.toggle('is-training', this.trainingRun);
     this.pilgrim = new Pilgrim(save, start, heroId, sandbox);
     this.pilgrim.muted = this.preferredMuted;
+    mood.hour = mood.held ?? this.pilgrim.hour;
     this.mage.setHero(this.pilgrim.heroId);
     this.mage.setWeapon(this.pilgrim.family, this.pilgrim.equipped.offhand?.weight !== undefined);
     this.ui.setPilgrim(this.pilgrim);

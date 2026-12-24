@@ -40,6 +40,7 @@ uniform vec4 uLamp[${LAMP_MAX * 2}];
 #define M_WATER uMood[13].rgb
 #define M_WATER_K uMood[13].a
 #define M_CAUSTIC uMood[14].x
+#define M_ELDER uMood[15]
 /** Haze between the eye and a point \`ray\` away (world space): rgb and amount. */
 vec4 moodHaze(vec3 ray, float eyeY) {
   float d = length(ray);
@@ -108,7 +109,15 @@ const ANIME_LIGHTS = /* glsl */ `
   vec3 aLight = mix(aShade * (aUp * 0.16 + 0.84) * aOpen + M_BOUNCE * (0.5 - aUp * 0.5), M_SUN, aSun);
   // Where light turns to shade colour runs warm, as painters do it.
   aLight += vec3(0.16, 0.03, 0.0) * aSun * (1.0 - aSun) * 2.2 * M_SUN;
-  aLight += moodLamps(cameraPosition - aVw * length(vViewPosition), aNw);
+  vec3 aAt = cameraPosition - aVw * length(vViewPosition);
+  aLight += moodLamps(aAt, aNw);
+  if (M_ELDER.w > 0.01) {
+    // The great tree is lit from within: gold in its crown, spilling on trunk, roots and grass.
+    vec3 e = aAt - M_ELDER.xyz;
+    e.y *= e.y > 0.0 ? 0.9 : 0.62;
+    float d = dot(e, e) / 340.0;
+    aLight += vec3(1.5, 0.92, 0.34) * M_ELDER.w * exp(-d * 1.7) * (0.85 + 0.15 * sin(M_TIME * 0.6 + e.x * 0.35));
+  }
   #if NUM_POINT_LIGHTS > 0
     IncidentLight aIn;
     #pragma unroll_loop_start
