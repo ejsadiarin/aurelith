@@ -178,8 +178,15 @@ export interface InteractTarget {
 
 export const INTRO_DURATION = 3.25;
 /** Live walk bounds for the current zone. */
+import { WALK_BOUNDS } from '../world/bounds';
 export { WALK_BOUNDS as PLAYER_BOUNDS } from '../world/bounds';
-export const FLIGHT_BOUNDS = { maxX: 300, minZ: -300, maxZ: 300, ceiling: 128 };
+/** The whole walkable world (#136), out over the sea too; at least the old valley's reach. */
+export const FLIGHT_BOUNDS = {
+  get maxX(): number { return Math.max(300, WALK_BOUNDS.x); },
+  get minZ(): number { return Math.min(-300, WALK_BOUNDS.zMin); },
+  get maxZ(): number { return Math.max(300, WALK_BOUNDS.zMax); },
+  ceiling: 128,
+};
 export const FLIGHT_COLOR = 0xd8f7ff;
 /** Zoltraak: white light with a deep blue-violet edge. */
 export const ARCANE = 0x5b57ff;

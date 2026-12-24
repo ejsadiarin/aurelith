@@ -59,8 +59,8 @@ export class Wading {
     waterField.follow(this.at.x, this.at.z, level);
     waterField.strike(x, z, 0.35 + 0.45 * force, 0.16 + 0.42 * force, 0.7 + 0.6 * force);
     const water = this.matter;
-    const n = Math.round(34 + 200 * force);
-    water.water.spray(x, level + 0.05, z, n, { speed: 2 + 3.6 * force, spread: 0.72, size: 0.032 + 0.03 * force, dx: dx * 0.4, dy: 1, dz: dz * 0.4, radius: 0.22 + 0.3 * force, floor: level - 0.12 });
+    const n = Math.round(50 + 330 * force);
+    water.water.spray(x, level + 0.05, z, n, { speed: 2 + 3.6 * force, spread: 0.72, size: 0.026 + 0.018 * force, dx: dx * 0.4, dy: 1, dz: dz * 0.4, radius: 0.22 + 0.3 * force, floor: level - 0.12 });
     if (force > 0.35) water.spume(x, level, z, 0.55 + 0.75 * force);
   }
 
@@ -87,17 +87,18 @@ export class Wading {
       this.splash(feet.x, feet.z, Math.max(level, feet.y - 0.2), 0.3, sin, cos);
       this.cue('water:splash', feet, 0.7);
     }
-    this.wasIn = here;
+    // The very edge of the run-up is not in it yet.
+    this.wasIn = here && (this.wasIn || this.depth > 0.04);
     if (here && hero.visible) {
       const deep = Math.min(1, this.depth / 0.9);
       const pace = Math.min(1, hero.speed / 6);
       // Legs cut the water; a body to the waist shoves it; a swimmer lies along it.
-      const lies = hero.swimming ? 0.75 * Math.min(1, hero.speed / 1.5) : 0;
+      const lies = hero.swimming ? 0.95 * Math.min(1, hero.speed / 1.5) : 0;
       const r = hero.swimming ? 0.36 : 0.26 + 0.24 * deep;
       const push = (hero.swimming ? 0.014 : 0.006 + 0.016 * deep) * (1 - 0.8 * hero.under);
       const foam = (0.05 + 0.5 * pace) * (0.35 + 0.65 * deep) * (1 - 0.7 * hero.under);
       // A swimmer's trail starts at the kicking feet, thicker with every kick.
-      waterField.body(0, feet.x - sin * lies, feet.z - cos * lies, r, push, hero.speed > 0.4 ? foam * (hero.swimming ? 0.25 + 0.7 * (1 - this.stroke) ** 2 : 0.5) : 0.01);
+      waterField.body(0, feet.x - sin * lies, feet.z - cos * lies, r, push, hero.speed > 0.4 ? foam * (hero.swimming ? 0.3 + 0.3 * (1 - this.stroke) : 0.27) : 0.01);
       if (hero.swimming) this.swimStrokes(dt, feet, level, hero, sin, cos);
       else if (hero.speed > 1.5 && hero.grounded) {
         // Shins throw it forward and to the sides.
@@ -147,8 +148,8 @@ export class Wading {
       return;
     }
     this.cue('water:stroke', feet, 0.45 + hero.speed * 0.09);
-    const back = 0.75;
-    waterField.strike(feet.x - sin * back, feet.z - cos * back, 0.26, 0.09, 0.55);
+    const back = 1;
+    waterField.strike(feet.x - sin * back, feet.z - cos * back, 0.3, 0.08, 0.16);
     this.matter.water.spray(feet.x - sin * back, level, feet.z - cos * back, Math.round(12 + hero.speed * 6), { speed: 1.5 + hero.speed * 0.3, spread: 0.7, size: 0.03, dx: -sin * 0.35, dy: 1, dz: -cos * 0.35, radius: 0.18, floor: level - 0.1 });
   }
 

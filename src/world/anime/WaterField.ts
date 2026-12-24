@@ -92,7 +92,7 @@ const SIM = /* glsl */ `
     // Steep water breaks by itself.
     thick += smoothstep(0.012, 0.05, abs(round_.r - h)) * 0.06;
     thick = min(thick, 1.6);
-    lace = min(max(lace, thick * 0.62), 0.9);
+    lace = min(max(lace, thick * 0.56), 0.8);
     vec2 rim = smoothstep(vec2(0.5), vec2(0.44), abs(vUv - 0.5));
     h = clamp(h + v, -0.7, 0.7) * mix(0.9, 1.0, rim.x * rim.y);
     gl_FragColor = vec4(h, v, thick, lace);

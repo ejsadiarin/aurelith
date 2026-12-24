@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -18,6 +18,8 @@ import type { SpellId } from '../src/game/types';
 interface Scene {
   /** The player's own camera instead of a fixed one. */
   follow?: boolean;
+  /** Turned with the mouse beforehand to look along this yaw. */
+  look?: number;
   title: string;
   note: string;
   /** Off camera: the hero at a place, looking along `yaw`. */
@@ -195,7 +197,20 @@ function court(): Scene[] {
   ];
 }
 
-const all = { hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+/** In the sea (#153): the player's own camera and keys: in, along the surf, swimming, a dive, a leap, off the pier, and out again. */
+function swim(): Scene[] {
+  const run = (key: string, from: number, to: number): [number, string][] => [[from, `down:${key}`], [to, `up:${key}`]];
+  const scene = (title: string, note: string, at: Scene['at'], seconds: number, ...list: [number, string][][]): Scene => ({ title, note, at, seconds, follow: true, look: at[2], beats: list.flat().sort((a, b) => a[0] - b[0]) });
+  return [
+    scene('Into the sea', 'running in, wading', [-70, 870, 0], 6.2, run('KeyW', 0.3, 6.2)),
+    scene('Along the surf', '', [-92, 888, Math.PI / 2 - 0.35], 6.4, run('KeyW', 0.3, 2.6), run('KeyW', 4, 6.4)),
+    scene('Swimming', 'Shift dives, held: faster; Space leaps', [-70, 910, 0], 8.4, run('KeyW', 0.2, 8.2), run('ShiftLeft', 2.6, 5.6), run('Space', 6, 6.2)),
+    { ...scene('Off the pier', '', [-38, 896, -0.5], 3.8, run('KeyW', 0.3, 3), run('Space', 1.2, 1.4)), setup: '__a.teleport(-38, 897, 3); __a.arts.face(-0.5)' },
+    scene('Out again', 'wet clothes', [-70, 903, Math.PI + 0.3], 5.6, run('KeyW', 0.2, 5)),
+  ];
+}
+
+const all = { swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -210,11 +225,11 @@ const page = await context.newPage();
 const errors = captureErrors(page);
 // A second listener on whatever the game sends to the speakers.
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
-await openGame(page, url, `play=1&${reel === 'world' || reel === 'court' ? 'sandbox=1' : 'training=1'}&seed=1&debug=1`);
+await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1`);
 await waitForPlaying(page, { timeout: 60_000 });
 await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${reel === 'court' ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
-await debug(page, `(() => { ${reel === 'court' ? '' : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
+await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
 await page.waitForTimeout(3500);
 // Picture and sound start together: a green flash marks the moment in the picture.
 await page.evaluate(`(() => { const r = new MediaRecorder(window.__tap.stream, { audioBitsPerSecond: 256000 }); window.__chunks = []; r.ondataavailable = (e) => window.__chunks.push(e.data); r.onstart = () => { window.__t0 = performance.now(); const f = document.createElement('div'); f.className = 'sr-flash'; document.body.append(f); setTimeout(() => f.remove(), 400); }; r.start(); window.__rec = r; })()`);
@@ -222,11 +237,21 @@ await page.waitForTimeout(700);
 const clock = (): Promise<number> => page.evaluate('(performance.now() - window.__t0) / 1000');
 const heard = async (): Promise<{ t: number; id: string }[]> => (await debug<{ heard: { t: number; id: string }[] }>(page, '__a.audio.state()')).heard;
 const cuts: [number, number][] = [];
+/** The player's camera starts out looking up the map. */
+let looking = Math.PI;
 for (const scene of scenes) {
   const [x, z, yaw] = scene.at;
   const [side, back, up, look] = scene.cam ?? [3.3, 1.7, 1.9, 1.5];
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
   await debug(page, `(async () => { __a.training?.clear?.(); ${reel === 'court' ? '' : 'for (const e of __a.hollow.list()) __a.hollow.hit?.(e.id, 99999);'} __a.teleport(${x}, ${z}); __a.arts.face(${yaw}); ${scene.setup ?? ''}; const y = __a.state().player.pos.y; ${scene.follow ? '__a.clearCamera()' : `__a.camera({ x: ${x + cos * side - sin * back}, y: y + ${up}, z: ${z - sin * side - cos * back} }, { x: ${x + sin * look}, y: y + 1.1, z: ${z + cos * look} })`}; document.querySelector('.sr-cap').innerHTML = ${JSON.stringify(`${scene.title}<small>${scene.note}</small>`)}; })()`);
+  if (scene.look !== undefined) {
+    const by = Math.atan2(Math.sin(scene.look - looking), Math.cos(scene.look - looking));
+    await page.mouse.move(640, 300);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(640 - by / 0.0045, 300, { steps: 6 });
+    await page.mouse.up({ button: 'right' });
+    looking = scene.look;
+  }
   // The last scene dies away, the weapon is up, a string of blows is forgotten.
   await page.waitForTimeout(reel === 'hits' || reel === 'world' ? 750 : 1300);
   // A guard's film starts a second before the blow it answers.

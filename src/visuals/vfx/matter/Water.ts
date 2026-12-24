@@ -190,7 +190,9 @@ const DROP_VERT = /* glsl */ `
     vec3 along = speed > 0.3 ? v / speed : vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
     vec3 side = normalize(cross(along, eye));
     vP = position.xy;
-    vWorld = iDrop.xyz + side * position.x * iDrop.w + along * position.y * iDrop.w * (1.0 + min(speed * 0.16, 2.6) + max(0.0, speed - 13.0) * 1.5);
+    // A drop before the lens is still a drop, not a ball.
+    float size = iDrop.w * clamp(length(cameraPosition - iDrop.xyz) / 5.0, 0.15, 1.0);
+    vWorld = iDrop.xyz + side * position.x * size + along * position.y * size * (1.0 + min(speed * 0.16, 2.6) + max(0.0, speed - 13.0) * 1.5);
     vFoam = iSpeed.w;
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
     vViewZ = -mvPosition.z;

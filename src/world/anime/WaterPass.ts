@@ -112,7 +112,7 @@ const VERT = /* glsl */ `
     p.y += 0.03 * sin(M_TIME * 0.05);
     vFlow.z = 0.12;
     #ifdef PATCH
-    p.y += fieldAt(p).r * smoothstep(0.0, 0.4, p.y + 0.4);
+    p.y += fieldAt(p).r * smoothstep(9.0, 17.0, off);
     #endif
     vec4 w = vec4(p, 1.0);
     #else
@@ -291,7 +291,7 @@ const FRAG = /* glsl */ `
       float web = sqrt(b1 * b2) * 1.25 + b3 * 0.55 * (0.4 + b1) + min(b1, b2) * 0.6;
       web = web * web;
       float lit = smoothstep(0.02, 0.3, dot(col, vec3(0.3333)));
-      col += (min(col, 0.42) * vec3(1.0, 1.12, 0.86) + vec3(0.03, 0.07, 0.045)) * M_SUN * web * min(M_CAUSTIC, 1.2) * 1.2 * lit * smoothstep(0.03, 0.5, deep) * smoothstep(6.0, 1.2, deep) * exp(-dist * 0.013) * (1.0 - foam * 0.7);
+      col += (min(col, 0.42) * vec3(1.0, 1.12, 0.86) + vec3(0.03, 0.07, 0.045)) * M_SUN * web * min(M_CAUSTIC, 1.2) * lit * smoothstep(0.03, 0.5, deep) * smoothstep(6.0, 1.2, deep) * exp(-dist * 0.013) * (1.0 - foam * 0.7);
     }
     float thick = deep * mix(1.0, 1.7, 1.0 - abs(dir.y));
     vec3 own = M_WATER;
@@ -359,7 +359,8 @@ const FRAG = /* glsl */ `
     // Sparks, not plates: only the finest ripples catch the sun.
     vec2 fine = (train(xz, vec2(0.6, -0.8), 0.71, 0.3) + train(xz, vec2(-0.8, -0.6), 0.47, 0.22)) * 0.11;
     float glint = smoothstep(0.3, 0.75, pow(max(dot(normalize(n - vec3(fine.x, 0.0, fine.y) * mix(0.5, 1.0, near_)), half_), 0.0), 1500.0)) * (1.0 - foam);
-    col += M_SUN * glint * 0.9 * (1.0 - air.a);
+    glint *= mix(1.0, smoothstep(0.45, 0.8, ink(xz + t * 0.21, 0.53).g * ink(xz - t * 0.17, 1.9).r * 1.7), near_);
+    col += M_SUN * glint * 0.6 * (1.0 - air.a);
     if (foam > 0.004) {
       // It has a thickness: the side to the sun is white, the other falls into blue shade.
       float lee = near_ > 0.02 ? foamOf(fp - normalize(sunway + 1e-4) * 0.07, much, near_) : foam;
