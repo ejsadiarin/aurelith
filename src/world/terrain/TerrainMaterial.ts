@@ -33,6 +33,8 @@ export interface TerrainMaterialOptions {
   /** Height where bare rock starts to take over. */
   rockHeight: number;
   grid?: { x: number; z: number; half: number; y: number };
+  /** The mask is a window round the eye (centre x, z, fade from, to); `paint` then holds the coarse mask of all of it. */
+  window?: THREE.Vector4;
 }
 
 /** Metres per texture repeat per layer. */
@@ -116,6 +118,7 @@ export class TerrainMaterial {
       uMaskT: { value: fields.mask.transform },
       uDamage: { value: fields.damage.texture },
       uDamageT: { value: fields.damage.transform },
+      uWindow: { value: options.window ?? new THREE.Vector4(0, 0, 0, 0) },
       uPaint: { value: fields.paint.texture },
       uPaintT: { value: fields.paint.transform },
       uRing: { value: new THREE.Vector3(options.ringHalf || 1, options.ringHalf > 0 ? 1 : 0, options.rockHeight) },
@@ -166,6 +169,7 @@ uniform sampler2D uMask;
 uniform vec4 uMaskT;
 uniform sampler2D uDamage;
 uniform vec4 uDamageT;
+uniform vec4 uWindow;
 uniform sampler2D uPaint;
 uniform vec4 uPaintT;
 uniform vec3 uRing;
@@ -243,6 +247,11 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
 
   // Paths, beds and shores from the authored mask.
   vec4 tMask = texture(uMask, (xz - uMaskT.xy) * uMaskT.zw);
+  vec4 tPaint = texture(uPaint, (xz - uPaintT.xy) * uPaintT.zw);
+  if (uWindow.w > 0.0) {
+    tMask = mix(tMask, tPaint, smoothstep(uWindow.z, uWindow.w, distance(xz, uWindow.xy)));
+    tPaint = vec4(0.0);
+  }
   float broken = 0.64 + 0.36 * smoothstep(0.34, 0.78, tNoise(xz * 0.72 + vec2(2.4, -1.1)));
   float pathW = tMask.r * 0.88 * broken;
   if (pathW > 0.004) {
@@ -266,7 +275,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   // Gentle ground low on it keeps its meadow.
   ringW *= 1.0 - smoothstep(0.8, 0.92, ny) * (1.0 - smoothstep(12.0, 20.0, tW.y));
   // Beyond the ring rolling hills stay green; only the far wall turns to rock.
-  float rockStart = uRing.z + uRing.y * smoothstep(1.1, 1.5, e) * 10.0;
+  float rockStart = uRing.z + uRing.y * (smoothstep(1.1, 1.5, e) * 10.0 + smoothstep(1.5, 2.6, e) * 45.0);
   float rockW = clamp(max(max(ringW * 0.96, smoothstep(rockStart, rockStart + 9.0, tW.y) * 0.86), smoothstep(0.76, 0.58, ny) * 0.85), 0.0, 1.0);
   if (rockW > 0.01) {
     vec3 rc = rockC * mix(0.8, 1.06, smoothstep(0.45, 0.9, ny + sunDot * 0.2));
@@ -277,12 +286,11 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     rc = mix(rc, turf.rgb, smoothstep(0.48, 0.78, patchN + ny * 0.2) * 0.6 * max(low, snow));
     rc = tRock(rc, tW, gN);
     // High ground wears snow where it is flat enough.
-    rc = mix(rc, vec3(0.93, 0.96, 1.0), smoothstep(26.0, 44.0, tW.y + patchN * 12.0) * smoothstep(0.45, 0.72, ny) * 0.9);
+    rc = mix(rc, vec3(0.93, 0.96, 1.0), smoothstep(105.0, 165.0, tW.y + patchN * 40.0) * smoothstep(0.45, 0.72, ny) * 0.9);
     col = mix(col, rc, rockW);
   }
 
   // Authored floors (Training Grounds flagstones, sandstone).
-  vec4 tPaint = texture(uPaint, (xz - uPaintT.xy) * uPaintT.zw);
   // Paint sits on real stone: the rock layer breaks up the flat colour.
   if (tPaint.a > 0.004) {
     vec3 stone = tLayer(tPaint.rgb, 3, xz * 1.35, tPaint.a);
@@ -348,7 +356,7 @@ ${GROUND_COLOR}
   normal = normalize((viewMatrix * vec4(tSplatN, 0.0)).xyz);`,
         );
     };
-    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v5';
+    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v6';
     this.material = material;
   }
 

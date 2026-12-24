@@ -5,12 +5,14 @@ import { clamp, distToSegment, fbm2, hash3, lerp, noise2, ridged2, smoothstep } 
 import { Scars, shownDepth, type ScarBrush } from './terrain/Scars';
 import { FINE, HeightStore, TILE, TILE_METERS } from './terrain/HeightStore';
 import { TerrainChunks, type ChunkStats } from './terrain/TerrainChunks';
+import { MaskWindow } from './terrain/MaskWindow';
 import { TerrainMaterial } from './terrain/TerrainMaterial';
 import { WorldField, emptyField } from './terrain/TerrainTextures';
 import { loadTerrainLayers } from './terrain/TerrainLayers';
+import { inland, landDistance, MOVED, rimAt, RIVERS, ROADS, type RiverNode } from './atlas';
 
-/** Terrain v2 (#18): the whole map is 768 m; the old 220 m valley is its heart. */
-export const TERRAIN_SIZE = 768;
+/** The whole map (#136): 3 km, a multiple of the largest chunk (512 m); the old 220 m valley is its heart. */
+export const TERRAIN_SIZE = 3072;
 export const TERRAIN_HALF = TERRAIN_SIZE / 2;
 /** Half extent of the valley's rampart ring (the original 220 m map). */
 export const RING_HALF = 110;
@@ -42,26 +44,33 @@ export interface WaterBody {
   causeway?: { ax: number; az: number; bx: number; bz: number; width: number };
 }
 
-/** Glasswater Lake (#20), beyond the north-west pass. */
+const GLASS = MOVED.glasswater;
+/** Glasswater Lake (#20): its south shore, shrine isle and causeway as first built, the open water beyond them wider (#136). */
 export const LAKE: WaterBody = {
-  x: -30,
-  z: -186,
-  radius: 50,
+  x: -30 + GLASS.x,
+  z: -224 + GLASS.z,
+  radius: 98,
   level: 1.3,
   phase: 3.7,
-  squash: 1.22,
+  squash: 1.24,
   kind: 'pond',
-  depth: 3.6,
+  depth: 4.6,
   islands: [
-    { x: -46, z: -193, r: 11, top: 3.9 },
-    { x: -6, z: -176, r: 6.5, top: 2.9 },
-    { x: -70, z: -170, r: 5, top: 2.6 },
+    { x: -46 + GLASS.x, z: -193 + GLASS.z, r: 11, top: 3.9 },
+    { x: -6 + GLASS.x, z: -176 + GLASS.z, r: 6.5, top: 2.9 },
+    { x: -70 + GLASS.x, z: -170 + GLASS.z, r: 5, top: 2.6 },
+    { x: 32 + GLASS.x, z: -214 + GLASS.z, r: 13, top: 4.2 },
+    { x: -92 + GLASS.x, z: -238 + GLASS.z, r: 10, top: 3.4 },
+    { x: -40 + GLASS.x, z: -262 + GLASS.z, r: 7, top: 2.8 },
   ],
-  causeway: { ax: -38, az: -146, bx: -44, bz: -184, width: 1.7 },
+  causeway: { ax: -38 + GLASS.x, az: -146 + GLASS.z, bx: -44 + GLASS.x, bz: -184 + GLASS.z, width: 1.7 },
 };
 
 /** The Frost Mere on the Pale Steppe (#128): still black water between ice pans, the Hollow Ring on its far shore. */
-export const MERE: WaterBody = { x: 216, z: -66, radius: 21, level: 0.5, phase: 1.9, squash: 1.12, kind: 'pond', depth: 2.2 };
+export const MERE: WaterBody = { x: 216 + MOVED.steppe.x, z: -66 + MOVED.steppe.z, radius: 21, level: 0.5, phase: 1.9, squash: 1.12, kind: 'pond', depth: 2.2 };
+
+/** Where the falls of the sky isles land, north of the valley. */
+export const ISLE_POOL: WaterBody = { x: 4, z: -178, radius: 17, level: 1.3, phase: 0.6, squash: 1.25, kind: 'pond', depth: 2.4 };
 
 export const WATER_BODIES: WaterBody[] = [
   { x: 49, z: -13, radius: 9.8, level: 0.72, phase: 0.8, squash: 0.86, kind: 'pond' },
@@ -69,9 +78,10 @@ export const WATER_BODIES: WaterBody[] = [
   { x: 58.5, z: -12, radius: 3.1, level: 0.72, phase: 1.4, squash: 1, kind: 'splash' },
   LAKE,
   MERE,
+  ISLE_POOL,
 ];
 
-const LAKES = [LAKE, MERE];
+const LAKES = [LAKE, MERE, ISLE_POOL];
 
 /** 1 on an island's dry crown or the causeway, 0 in open water (#20). */
 export function islandness(x: number, z: number, body: WaterBody): number {
@@ -123,7 +133,7 @@ export const STREAM_NODES: StreamNode[] = [
 export const STREAM_WIDTH = 2.1;
 
 /** Emberwick's village shelf (#24): flat to `inner`, blended out by `outer`. */
-export const EMBER_SHELF = { x: 132, z: 166, level: 9.6, inner: 46, outer: 66 };
+export const EMBER_SHELF = { x: 132 + MOVED.ember.x, z: 166 + MOVED.ember.z, level: 9.6, inner: 46, outer: 66 };
 
 /** The brook under Emberwick's bridge (#24): north to south across the west of the shelf. */
 export const EMBER_BROOK: StreamNode[] = [
@@ -134,28 +144,42 @@ export const EMBER_BROOK: StreamNode[] = [
   { x: 94, z: 176, level: 7.95 },
   { x: 91, z: 190, level: 7.9 },
   { x: 87, z: 206, level: 7.8 },
-];
+].map((n) => ({ x: n.x + MOVED.ember.x, z: n.z + MOVED.ember.z, level: n.level }));
 
-/** The Glowbrook (#128): clear water winding through the glowcaps of Whisperwood. */
-export const GLOW_BROOK: StreamNode[] = [
-  { x: -149, z: 122, level: 0.8 },
-  { x: -151, z: 108, level: 0.45 },
-  { x: -153, z: 96, level: 0.2 },
-  { x: -160, z: 86, level: 0.12 },
-  { x: -170, z: 80, level: 0.05 },
-  { x: -180, z: 76, level: -0.05 },
-  { x: -190, z: 70, level: -0.2 },
-  { x: -199, z: 64, level: -0.45 },
-  { x: -210, z: 58, level: -0.75 },
-  { x: -223, z: 52, level: -0.95 },
-  { x: -238, z: 46, level: -1.05 },
-];
+/** The Glowbrook (#128): from the foot of the peaks through the glowcaps of Whisperwood down to the sea. */
+export const GLOW_BROOK: StreamNode[] = RIVERS.find((r) => r.name === 'glowbrook')!.nodes;
 
-/** Brooks of the outer lands: half width of the water, and how far the banks run out. */
+/**
+ * Running water of the outer lands: half width of the water, and how far the
+ * banks run out. Rivers come in reaches, so a point only asks the near ones.
+ */
 export const BROOKS: Array<{ nodes: StreamNode[]; half: number; bank: number }> = [
   { nodes: EMBER_BROOK, half: 1.3, bank: 7 },
-  { nodes: GLOW_BROOK, half: 1.9, bank: 8 },
+  ...RIVERS.flatMap((r) => reaches(r.nodes).map((nodes) => ({ nodes, half: r.half, bank: r.half * 3 + 6 }))),
 ];
+
+/** Twelve nodes at a time, each reach starting where the last ended; none under the lake. */
+function reaches(nodes: readonly RiverNode[]): RiverNode[][] {
+  const out: RiverNode[][] = [];
+  let run: RiverNode[] = [];
+  const close = (): void => {
+    if (run.length > 1) out.push(run);
+    run = [];
+  };
+  for (const n of nodes) {
+    if (pondNorm(n.x, n.z, LAKE) < 0.93) {
+      close();
+      continue;
+    }
+    run.push(n);
+    if (run.length === 12) {
+      close();
+      run = [n];
+    }
+  }
+  close();
+  return out;
+}
 
 /** Distance to a brook's centre line, and the water level there. */
 export function brookAt(nodes: readonly StreamNode[], x: number, z: number, out: number[]): number {
@@ -181,6 +205,17 @@ const BROOK_BOUNDS = BROOKS.map(({ nodes, bank }) => ({
   minZ: Math.min(...nodes.map((n) => n.z)) - bank,
   maxZ: Math.max(...nodes.map((n) => n.z)) + bank,
 }));
+
+/** Distance to the nearest river as a share of its ford (0 in midstream, 1 where a road is a road again). */
+function riverDistance(x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i < BROOKS.length; i++) {
+    const b = BROOK_BOUNDS[i];
+    if (BROOKS[i].half < 2 || x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    best = Math.min(best, brookAt(BROOKS[i].nodes, x, z, _brook) / (BROOKS[i].half * 2.6));
+  }
+  return best;
+}
 
 interface FlattenZone {
   x: number;
@@ -397,6 +432,10 @@ export interface PathSpec {
    * sampled heights at their ends, so a road can climb a cliff (#20).
    */
   ramps?: Array<[number, number]>;
+  /** How far the ground beside the road is eased to it (m, default 2.4). */
+  shoulder?: number;
+  /** A long road over open land: its height runs smoothly from end to end. */
+  smooth?: boolean;
 }
 
 export const PATH_SPECS: PathSpec[] = [
@@ -501,45 +540,37 @@ export const PATH_SPECS: PathSpec[] = [
       [-36, -9],
     ],
   },
-  // Roads to the outer regions (#20), each through a pass in the ring.
+  // The valley's ends of the roads to the other lands (#20), each through a pass in the ring.
   {
-    name: 'Ember Lane',
+    name: 'Shore Road',
     width: 1.4,
-    points: [
-      [0, 14], [2, 26], [3.5, 38], [5, 50], [6.5, 62], [7.5, 74], [8.5, 85], [9, 94], [11, 106], [15, 118],
-      [24, 129], [38, 138], [55, 146], [72, 153], [84, 162], [95, 166],
-      // #24: over the brook bridge and on through Emberwick's square.
-      [110, 166], [124, 166], [140, 166], [156, 166], [172, 167],
-    ],
-    ramps: [[7, 13]],
+    points: [[0, 14], [2, 26], [3.5, 38], [5, 50], [6.5, 62], [7.5, 74], [8.5, 85], [9, 94], [11, 106], [15, 118]],
   },
   {
     name: 'Wood Path',
     width: 1.2,
-    points: [
-      [-52, 28], [-62, 24], [-72, 20], [-82, 16], [-92, 13], [-100.5, 11], [-110, 12], [-121, 15], [-134, 21],
-      [-147, 30], [-159, 41], [-170, 52], [-178, 60],
-    ],
+    points: [[-52, 28], [-62, 24], [-72, 20], [-82, 16], [-92, 13], [-100.5, 11], [-110, 12], [-121, 15], [-134, 14]],
   },
   {
     name: 'Lakeward Road',
     width: 1.3,
-    points: [
-      [-36, -9], [-43, -22], [-50, -35], [-57, -48], [-63, -60], [-68, -72], [-71, -81], [-74, -92], [-75, -104],
-      [-71, -116], [-63, -126], [-52, -134], [-42, -141],
-    ],
-    ramps: [[8, 12]],
+    points: [[-36, -9], [-43, -22], [-50, -35], [-57, -48], [-63, -60], [-68, -72], [-71, -81], [-74, -92], [-75, -104], [-71, -116]],
   },
   {
-    name: 'Steppe Road',
+    name: 'Ember Lane',
     width: 1.4,
-    points: [
-      [31, 30], [42, 33], [52, 36], [58, 38], [62, 39.5], [66, 41], [72, 42], [80, 43], [89.5, 43], [100, 41],
-      [113, 36], [127, 28], [141, 18], [155, 7], [167, -5], [178, -16],
-    ],
+    points: [[31, 30], [42, 33], [52, 36], [58, 38], [62, 39.5], [66, 41], [72, 42], [80, 43], [89.5, 43], [100, 41]],
     // Climbs the escarpment on a long diagonal.
     ramps: [[0, 8]],
   },
+  // Emberwick's own street: over the brook bridge and through its square (#24).
+  {
+    name: 'Ember Street',
+    width: 1.4,
+    points: ([[95, 166], [110, 166], [124, 166], [140, 166], [156, 166], [172, 167]] as Array<[number, number]>).map(([x, z]) => [x + MOVED.ember.x, z + MOVED.ember.z]),
+  },
+  // From land to land (#136).
+  ...ROADS.map((r): PathSpec => ({ name: r.name, width: r.minor ? 1.1 : 1.6, points: r.points, shoulder: r.minor ? 6 : 9, smooth: true })),
 ];
 
 /* ------------------------------------------------------------------ */
@@ -557,17 +588,22 @@ interface PathSegment {
   ha: number;
   hb: number;
   width: number;
+  shoulder: number;
 }
 
+/** Edge distances are exact up to this far; beyond it a point is simply far from any path. */
+const PATH_FAR = 24;
+const PATH_CELL = 16;
+const pathKey = (i: number, j: number): number => (j + 512) * 1024 + i + 512;
+
 class PathNetwork {
-  private segments: PathSegment[] = [];
-  /** The same by path, with the bounds of each: most points lie near none. */
-  private readonly lines: Array<{ minX: number; maxX: number; minZ: number; maxZ: number; segments: PathSegment[] }> = [];
+  /** Segments by the 16 m cells they matter in. */
+  private readonly cells = new Map<number, PathSegment[]>();
 
   constructor(specs: PathSpec[], sample: (x: number, z: number) => number) {
     for (const spec of specs) {
       const pts = spec.points;
-      const heights = pts.map(([x, z]) => sample(x, z));
+      let heights = pts.map(([x, z]) => sample(x, z));
       for (const [i0, i1] of spec.ramps ?? []) {
         let total = 0;
         for (let i = i0; i < i1; i++) total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
@@ -577,10 +613,12 @@ class PathNetwork {
           heights[i] = lerp(heights[i0], heights[i1], run / total);
         }
       }
-      const first = this.segments.length;
+      // Hollows and bumps shorter than some 60 m are bridged and cut.
+      if (spec.smooth) for (let pass = 0; pass < 10; pass++) heights = heights.map((h, i) => (i === 0 || i === heights.length - 1 ? h : h * 0.5 + (heights[i - 1] + heights[i + 1]) * 0.25));
+      const shoulder = spec.shoulder ?? 2.4;
       for (let i = 0; i < pts.length - 1; i++) {
-        const reach = spec.width + 2.4;
-        this.segments.push({
+        const reach = spec.width + shoulder;
+        const s: PathSegment = {
           minX: Math.min(pts[i][0], pts[i + 1][0]) - reach,
           maxX: Math.max(pts[i][0], pts[i + 1][0]) + reach,
           minZ: Math.min(pts[i][1], pts[i + 1][1]) - reach,
@@ -592,51 +630,57 @@ class PathNetwork {
           ha: heights[i],
           hb: heights[i + 1],
           width: spec.width,
-        });
+          shoulder,
+        };
+        const far = PATH_FAR + spec.width;
+        for (let cj = Math.floor((Math.min(s.az, s.bz) - far) / PATH_CELL); cj <= Math.floor((Math.max(s.az, s.bz) + far) / PATH_CELL); cj++) {
+          for (let ci = Math.floor((Math.min(s.ax, s.bx) - far) / PATH_CELL); ci <= Math.floor((Math.max(s.ax, s.bx) + far) / PATH_CELL); ci++) {
+            const key = pathKey(ci, cj);
+            const list = this.cells.get(key);
+            if (list) list.push(s);
+            else this.cells.set(key, [s]);
+          }
+        }
       }
-      const own = this.segments.slice(first);
-      this.lines.push({ minX: Math.min(...own.map((q) => q.minX)), maxX: Math.max(...own.map((q) => q.maxX)), minZ: Math.min(...own.map((q) => q.minZ)), maxZ: Math.max(...own.map((q) => q.maxZ)), segments: own });
     }
+  }
+
+  private near(x: number, z: number): PathSegment[] | undefined {
+    return this.cells.get(pathKey(Math.floor(x / PATH_CELL), Math.floor(z / PATH_CELL)));
   }
 
   /** Blend the terrain toward a smooth path surface within the trail corridor. */
   flatten(x: number, z: number, h: number): number {
-    let bestEdge = Infinity;
+    const list = this.near(x, z);
+    if (!list) return h;
     let targetSum = 0;
     let weightSum = 0;
-    for (const line of this.lines) {
-      if (x < line.minX || x > line.maxX || z < line.minZ || z > line.maxZ) continue;
-      for (const s of line.segments) {
-        if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
-        const abx = s.bx - s.ax;
-        const abz = s.bz - s.az;
-        const denom = abx * abx + abz * abz;
-        let t = denom > 1e-9 ? ((x - s.ax) * abx + (z - s.az) * abz) / denom : 0;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const dx = x - (s.ax + abx * t);
-        const dz = z - (s.az + abz * t);
-        const d = Math.sqrt(dx * dx + dz * dz);
-        const edge = d - s.width;
-        if (edge < bestEdge) bestEdge = edge;
-        const target = s.ha + (s.hb - s.ha) * t;
-        const w = 1 - smoothstep(s.width * 0.55, s.width + 2.4, d);
-        if (w > 0) {
-          targetSum += target * w;
-          weightSum += w;
-        }
+    for (const s of list) {
+      if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
+      const abx = s.bx - s.ax;
+      const abz = s.bz - s.az;
+      const denom = abx * abx + abz * abz;
+      let t = denom > 1e-9 ? ((x - s.ax) * abx + (z - s.az) * abz) / denom : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const dx = x - (s.ax + abx * t);
+      const dz = z - (s.az + abz * t);
+      const d = Math.sqrt(dx * dx + dz * dz);
+      const w = 1 - smoothstep(s.width * 0.55, s.width + s.shoulder, d);
+      if (w > 0) {
+        targetSum += (s.ha + (s.hb - s.ha) * t) * w;
+        weightSum += w;
       }
     }
-    if (weightSum > 1e-5) {
-      const target = targetSum / weightSum;
-      h = lerp(h, target, Math.min(1, weightSum * 0.88));
-    }
+    if (weightSum > 1e-5) h = lerp(h, targetSum / weightSum, Math.min(1, weightSum * 0.88));
     return h;
   }
 
-  /** Signed distance to the nearest path edge (negative = on the trail). */
+  /** Signed distance to the nearest path edge (negative = on the trail), at most `PATH_FAR`. */
   edgeDistance(x: number, z: number): number {
-    let best = Infinity;
-    for (const s of this.segments) {
+    const list = this.near(x, z);
+    let best = PATH_FAR;
+    if (!list) return best;
+    for (const s of list) {
       const abx = s.bx - s.ax;
       const abz = s.bz - s.az;
       const denom = abx * abx + abz * abz;
@@ -658,7 +702,8 @@ function eastEscarpment(x: number, z: number): number {
   const ridge = fbm2(x * 0.09 + 4.2, z * 0.09 - 7.3, 3);
   const fallFocus = 0.62 + 0.38 * Math.exp(-Math.pow((z + 12) / 30, 2));
   // The plateau steps back down to the outer lands well beyond the ring.
-  const far = 1 - smoothstep(150, 205, x);
+  const far = (1 - smoothstep(122, 178, x)) * (1 - smoothstep(150, 230, Math.abs(z)));
+  if (far <= 0) return 0;
   return Math.pow(t, 0.82) * (9.4 + ridge * 4.4) * fallFocus * far;
 }
 
@@ -721,29 +766,23 @@ function boundaryLift(x: number, z: number, out: number[]): number {
   return Math.max(0, Math.min(h * 0.68, 19));
 }
 
-/**
- * Beyond the ring (#18): broad rolling lowlands for #20's biomes, then a
- * mountain wall that frames the edge of the world (#23 replaces its look).
- */
+/** The rolling ground just beyond the ring (#18), as the first small world had it. */
 function outerLands(x: number, z: number, e: number): number {
   const w = smoothstep(1.02, 1.45, e);
-  let h = 0;
-  if (w > 0) {
-    const roll = (fbm2(x * 0.0065 + 3.3, z * 0.0065 - 1.7, 3) - 0.5) * 15;
-    const swell = (fbm2(x * 0.021 - 6.1, z * 0.021 + 2.8, 2) - 0.5) * 3.5;
-    h += w * (roll + swell + 1.2);
-  }
-  const r = Math.max(Math.abs(x), Math.abs(z)) + (fbm2(x * 0.012 + 9.2, z * 0.012 - 4.1, 2) - 0.5) * 36;
-  const wall = smoothstep(262, 320, r);
-  if (wall > 0) h += wall * (16 + ridged2(x * 0.017 + 2.2, z * 0.017 - 8.3, 3) * 34 + fbm2(x * 0.05, z * 0.05, 2) * 6);
-  return h;
+  if (w <= 0) return 0;
+  const roll = (fbm2(x * 0.0065 + 3.3, z * 0.0065 - 1.7, 3) - 0.5) * 15;
+  const swell = (fbm2(x * 0.021 - 6.1, z * 0.021 + 2.8, 2) - 0.5) * 3.5;
+  return w * (roll + swell + 1.2);
 }
-
 
 const _edgeOut = [0];
 
-/** Analytic surface before trails and water. */
-function rawHeight(x: number, z: number): number {
+/**
+ * The first world, some 520 m across: the valley, and round it the ground its
+ * places were built on. `rawHeight` keeps the valley and carries the ground of
+ * each place to where the place stands now.
+ */
+function firstWorld(x: number, z: number): number {
   const macro = fbm2(x * 0.017 + 31.7, z * 0.017 - 12.1, 4);
   const meso = fbm2(x * 0.052 - 7.2, z * 0.052 + 3.8, 3);
   const micro = fbm2(x * 0.17 + 1.3, z * 0.17 - 4.6, 2);
@@ -800,10 +839,131 @@ function regionShape(x: number, z: number, h: number): number {
   // Whisperwood (west / south-west): rolling hills.
   const wood = bearingWeight(x, z, 162, 66) * outer;
   if (wood > 0) h += wood * (fbm2(x * 0.024 - 5.5, z * 0.024 + 8.1, 3) - 0.42) * 6.5;
-  // Emberwick shelf (south-east), flat for the village of #24.
+  return h;
+}
+
+/** Ground that moved with its place: centre in the first world, and how far it is kept whole and blended. */
+const KEPT = [
+  { ...MOVED.glasswater, cx: -40, cz: -165, inner: 45, outer: 110 },
+  { ...MOVED.steppe, cx: 205, cz: -55, inner: 62, outer: 135 },
+  { ...MOVED.ember, cx: 128, cz: 166, inner: 72, outer: 140 },
+  { ...MOVED.whisper, cx: -186, cz: 66, inner: 62, outer: 135 },
+];
+
+/** Knolls of the Cloudsea Peaks, jittered over a grid. */
+function knollsAt(x: number, z: number, floor: number): number {
+  const cell = 118;
+  const gx = Math.floor(x / cell);
+  const gz = Math.floor(z / cell);
+  let top = floor;
+  for (let j = gz - 1; j <= gz + 1; j++) {
+    for (let i = gx - 1; i <= gx + 1; i++) {
+      const k = hash3(i, j, 3, 71);
+      if (k < 0.2) continue;
+      const px = (i + 0.2 + 0.6 * hash3(i, j, 1, 71)) * cell;
+      const pz = (j + 0.2 + 0.6 * hash3(i, j, 2, 71)) * cell;
+      const a = Math.atan2(z - pz, x - px);
+      const r = (13 + 21 * hash3(i, j, 4, 71)) * (1 + 0.16 * Math.sin(a * 3 + k * 20) + 0.08 * Math.sin(a * 7 + k * 50));
+      const d = Math.hypot(x - px, z - pz);
+      if (d > r + 26) continue;
+      // They stand clear of the road up and of the temple's own height.
+      const open = smoothstep(26, 60, spurDistance(px, pz)) * smoothstep(0.98, 0.8, landDistance('peaks', px, pz));
+      const high = floor + (9 + 13 * hash3(i, j, 5, 71)) * open;
+      top = Math.max(top, lerp(floor, high, 1 - smoothstep(r * 0.35, r + 26, d)));
+    }
+  }
+  return top;
+}
+
+/** The long shoulder that carries the road up through the clouds, then the temple's height: x, z, height. */
+const SPUR: Array<[number, number, number]> = [[-440, -583, 14], [-520, -620, 22], [-580, -655, 31], [-640, -690, 40], [-740, -742, 47], [-800, -765, 48]];
+
+function spurDistance(x: number, z: number, out = _spur): number {
+  let best = Infinity;
+  for (let i = 0; i < SPUR.length - 1; i++) {
+    const [a, b] = [SPUR[i], SPUR[i + 1]];
+    const d = distToSegment(x, z, a[0], a[1], b[0], b[1], _along);
+    if (d < best) {
+      best = d;
+      out[0] = a[2] + (b[2] - a[2]) * _along[0];
+    }
+  }
+  return best;
+}
+const _spur = [0];
+
+/** The open land between the places (#136): broad hills, each land in its own way, the rim, the shore. */
+function openLand(x: number, z: number): number {
+  const broad = fbm2(x * 0.0026 + 11.3, z * 0.0026 - 4.2, 3) - 0.5;
+  const mid = fbm2(x * 0.0092 - 3.1, z * 0.0092 + 6.6, 3) - 0.5;
+  const small = fbm2(x * 0.052 - 7.2, z * 0.052 + 3.8, 2) - 0.5;
+  let h = 8 + broad * 30 + mid * 13 + small * 1.3;
+  h += 5 * smoothstep(-560, -1000, z);
+  // Hollows stay above the sea, and no hill out here reaches the clouds.
+  if (h < 4) h = 1.4 + 2.6 * Math.exp((h - 4) / 2.6);
+  if (h > 18) h = 26 - 8 * Math.exp((18 - h) / 8);
+
+  const steppe = 1 - smoothstep(0.72, 1.12, landDistance('steppe', x, z));
+  if (steppe > 0) h = lerp(h, 6 + broad * 14 + Math.sin(x * 0.021 + z * 0.008) * 1.5 + mid * 4, steppe * 0.8);
+  const flowers = 1 - smoothstep(0.62, 1.1, landDistance('flowers', x, z));
+  if (flowers > 0) {
+    // Long round hills, one behind the other.
+    const wave = Math.sin(x * 0.026 + 2.2 * Math.sin(z * 0.011)) * 0.5 + Math.sin(z * 0.031 + x * 0.009) * 0.5;
+    h = lerp(h, 13 + wave * 7.5 + small * 0.6, flowers);
+  }
+  const wood = 1 - smoothstep(0.7, 1.05, landDistance('whisper', x, z));
+  if (wood > 0) h = lerp(h, 6 + broad * 12 + (fbm2(x * 0.024 - 5.5, z * 0.024 + 8.1, 3) - 0.42) * 7, wood * 0.85);
+  const peaks = 1 - smoothstep(0.66, 1.06, landDistance('peaks', x, z));
+  if (peaks > 0) {
+    const floor = 17 + broad * 16 + mid * 12;
+    h = lerp(h, knollsAt(x, z, floor), peaks);
+    const d = spurDistance(x, z);
+    if (d < 130) h = lerp(h, Math.max(h, lerp(h, _spur[0] + small * 1.5, 1 - smoothstep(16, 120, d))), smoothstep(0, 0.4, peaks));
+  }
+  const rim = rimAt(x, z);
+  if (rim > 0) {
+    // Bent out of the noise's own grid.
+    const bx = x + (noise2(x * 0.004 + 2, z * 0.004) - 0.5) * 190 + z * 0.45;
+    const bz = z + (noise2(x * 0.004, z * 0.004 + 5) - 0.5) * 190 - x * 0.45;
+    const ridge = ridged2(bx * 0.0042 + 2.2, bz * 0.0042 - 8.3, 4);
+    h += rim * (120 + ridge * 190 + mid * 40);
+  }
+  return h;
+}
+
+/** The shore: sand rising gently from the sea, the bed falling away. */
+function shoreHeight(x: number, z: number, h: number): number {
+  const d = inland(x, z);
+  if (d >= 250) return h;
+  if (d <= 0) return Math.max(-14, 0.25 + d * 0.045);
+  const sand = 0.25 + d * 0.035;
+  // A soft dune line where the grass begins.
+  const dune = smoothstep(38, 62, d) * (1 - smoothstep(70, 120, d)) * (0.5 + noise2(x * 0.03, z * 0.03) * 1.3);
+  return Math.max(Math.min(sand, 1.2), lerp(sand + dune, h, smoothstep(50, 250, d)));
+}
+
+/** Analytic surface before trails and water. */
+function rawHeight(x: number, z: number): number {
+  const r = Math.max(Math.abs(x), Math.abs(z));
+  const home = 1 - smoothstep(165, 300, r);
+  let h = home >= 1 ? 0 : openLand(x, z);
+  if (home > 0) h = lerp(h, firstWorld(x, z), home);
+  for (const k of KEPT) {
+    const fx = x - k.x;
+    const fz = z - k.z;
+    const d = Math.hypot(fx - k.cx, fz - k.cz);
+    if (d < k.outer) h = lerp(h, firstWorld(fx, fz), 1 - smoothstep(k.inner, k.outer, d));
+  }
+  if (z > 100) h = shoreHeight(x, z, h);
+  return waterside(x, z, h);
+}
+
+/** Emberwick's shelf, and the beds and banks of brooks, rivers and lakes. */
+function waterside(x: number, z: number, h: number): number {
   const ember = Math.hypot(x - EMBER_SHELF.x, z - EMBER_SHELF.z);
   if (ember < EMBER_SHELF.outer) {
-    h = lerp(h, EMBER_SHELF.level + (noise2(x * 0.05, z * 0.05) - 0.5) * 0.4, 1 - smoothstep(EMBER_SHELF.inner, EMBER_SHELF.outer, ember));
+    const [fx, fz] = [x - MOVED.ember.x, z - MOVED.ember.z];
+    h = lerp(h, EMBER_SHELF.level + (noise2(fx * 0.05, fz * 0.05) - 0.5) * 0.4, 1 - smoothstep(EMBER_SHELF.inner, EMBER_SHELF.outer, ember));
   }
   // The brooks' beds and banks (#24, #128).
   for (let i = 0; i < BROOKS.length; i++) {
@@ -822,9 +982,9 @@ function regionShape(x: number, z: number, h: number): number {
     if (Math.abs(x - lake.x) > reach || Math.abs(z - lake.z) > reach) continue;
     const d = pondNorm(x, z, lake);
     if (d >= 2.2) continue;
-    const rim = lake.level + 0.55 + Math.max(0, d - 0.95) * 2.4;
-    h = lerp(h, Math.max(h, rim), 1 - smoothstep(1.5, 2.2, d));
-    h = lerp(h, Math.min(h, lake.level + 0.7 + Math.max(0, d - 0.95) * 4), 1 - smoothstep(1.0, 1.25, d));
+    const out = Math.max(0, d - 0.95) * lake.radius * 0.05;
+    h = lerp(h, Math.max(h, lake.level + 0.55 + out), 1 - smoothstep(1.5, 2.2, d));
+    h = lerp(h, Math.min(h, lake.level + 0.7 + out * 1.7), 1 - smoothstep(1.0, 1.25, d));
   }
   return h;
 }
@@ -835,12 +995,14 @@ function regionShape(x: number, z: number, h: number): number {
  */
 export interface TerrainLayout {
   id: string;
-  /** World size in metres (a multiple of 256: four 64-cell LOD levels). */
+  /** World size in metres (a multiple of 256, of 512 when larger than 1 km). */
   size: number;
   /** Half extent of the rock ring shading (0 = none). */
   ringHalf: number;
   /** Half extent of the baked path/water mask (0 = none). */
   maskHalf?: number;
+  /** An open world: path and water mask in a window round the eye, a coarse one for all of it (#136). */
+  farMask?: boolean;
   /** Half extent of the baked `paint` field. */
   paintHalf?: number;
   /** Analytic surface before trails and water are baked in. */
@@ -863,7 +1025,7 @@ export const VALLEY_LAYOUT: TerrainLayout = {
   id: 'valley',
   size: TERRAIN_SIZE,
   ringHalf: RING_HALF,
-  maskHalf: 276,
+  farMask: true,
   rawHeight,
   paths: [...PATH_SPECS, ...YARD_PATHS.map((line, i): PathSpec => ({ name: `Emberwick yard ${i}`, width: 0.45, points: line.map(([x, z]): [number, number] => [EMBER_SHELF.x + x, EMBER_SHELF.z + z]) }))],
   stream: STREAM_NODES,
@@ -1037,7 +1199,7 @@ export class Terrain {
   private readonly protectedCells = new Map<number, Array<[number, number, number, number]>>();
   private readonly reshapeListeners: ReshapeListener[] = [];
   private readonly damage: WorldField;
-  private render: { material: TerrainMaterial; chunks: TerrainChunks; mask: WorldField; paint: WorldField } | null = null;
+  private render: { material: TerrainMaterial; chunks: TerrainChunks; mask: WorldField; paint: WorldField; window: MaskWindow | null } | null = null;
   private readonly root = new THREE.Group();
   private lastCarveMs = 0;
   /** The healing world: skills open the ground for the eye only (Scars.ts). Null: edits are real and last. */
@@ -1052,7 +1214,9 @@ export class Terrain {
     this.water = layout.water;
     this.store = new HeightStore(layout.size, (x, z) => this.computeHeight(x, z));
     this.tilesPerSide = Math.round(layout.size / TILE_METERS);
-    this.damage = new WorldField(-this.half, -this.half, this.half, this.half, 1);
+    // Lasting damage is for the valley and the arena; the open world heals (Scars.ts).
+    const hurt = Math.min(this.half, 384);
+    this.damage = new WorldField(-hurt, -hurt, hurt, hurt, 1);
     this.root.name = `terrain-${layout.id}`;
   }
 
@@ -1087,16 +1251,17 @@ export class Terrain {
 
   private ensureRender(): NonNullable<Terrain['render']> {
     if (this.render) return this.render;
-    const mask = this.buildMask();
-    const paint = this.buildPaint();
+    const window = this.layout.farMask ? new MaskWindow(this.bakeMask) : null;
+    const mask = window ? window.field : this.buildMask();
+    const paint = window ? this.buildFarMask() : this.buildPaint();
     const material = new TerrainMaterial(
       { mask, damage: this.damage, paint },
-      { ringHalf: this.layout.ringHalf, rockHeight: 5, grid: this.layout.grid },
+      { ringHalf: this.layout.ringHalf, rockHeight: 5, grid: this.layout.grid, window: window?.fade },
     );
     material.facets = this.facetAmount;
     const chunks = new TerrainChunks(this.store, material.material);
     this.root.add(chunks.group);
-    this.render = { material, chunks, mask, paint };
+    this.render = { material, chunks, mask, paint, window };
     // CC0 photo layers replace the procedural ones when they arrive.
     void loadTerrainLayers().then((layers) => {
       if (layers && this.render?.material === material) material.setLayers(layers.albedo, layers.normal, layers.means);
@@ -1108,69 +1273,82 @@ export class Terrain {
   private buildMask(): WorldField {
     const half = this.layout.maskHalf ?? 0;
     if (half <= 0) return emptyField();
-    const field = new WorldField(-half, -half, half, half, half > 200 ? 0.75 : 0.5);
-    const data = field.data;
-    const valley = this.layout.id === 'valley';
-    for (let j = 0; j < field.depth; j++) {
-      const z = field.z(j);
-      for (let i = 0; i < field.width; i++) {
-        const x = field.x(i);
-        const o = (j * field.width + i) * 4;
-        const edge = this.paths.edgeDistance(x, z);
-        if (edge < 0.65) {
-          let pm = 1 - smoothstep(-0.1, 0.65, edge);
-          // The spawn clearing is deliberately allowed to grow green again.
-          if (valley) pm *= 1 - (1 - smoothstep(6, 13, Math.hypot(x, z - 10))) * 0.9;
-          data[o] = Math.round(pm * 255);
-        }
-        let waterLevel = -Infinity;
-        let near = false;
-        // Sand lies in a strip along the water, not up the meadow.
-        let strip = 1;
-        for (const body of this.water) {
-          const norm = pondNorm(x, z, body);
-          if (norm < 1.14) {
-            near = true;
-            strip = 1 - smoothstep(0.8, 2.6, (norm - 1) * body.radius);
-            if (body.level > waterLevel) waterLevel = body.level;
-          }
-        }
-        this.stream.sample(x, z, _streamSample);
-        if (_streamSample[0] < STREAM_WIDTH + 2.2) {
-          near = true;
-          if (_streamSample[1] > waterLevel) waterLevel = _streamSample[1];
-        }
-        let brook = 0;
-        if (valley) {
-          for (let k = 0; k < BROOKS.length; k++) {
-            const b = BROOK_BOUNDS[k];
-            if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
-            const d = brookAt(BROOKS[k].nodes, x, z, _brook);
-            if (d > BROOKS[k].half + 2) continue;
-            near = true;
-            waterLevel = Math.max(waterLevel, _brook[0]);
-            brook = Math.max(brook, 1 - smoothstep(BROOKS[k].half * 0.8, BROOKS[k].half * 1.25, d));
-          }
-        }
-        if (!near) continue;
-        const y = this.computeHeight(x, z);
-        let wet = brook;
-        for (const body of this.water) {
-          const d = pondNorm(x, z, body);
-          if (d < 1.02 && y < body.level + 0.35) wet = Math.max(wet, 1 - smoothstep(0.85, 1.1, d));
-        }
-        if (_streamSample[0] < STREAM_WIDTH * 0.8 && y < _streamSample[1] + 0.3) {
-          wet = Math.max(wet, 1 - smoothstep(STREAM_WIDTH * 0.45, STREAM_WIDTH * 0.95, _streamSample[0]));
-        }
-        data[o + 1] = Math.round(wet * 255);
-        if (wet <= 0 && Number.isFinite(waterLevel) && y < waterLevel + 0.32) {
-          data[o + 2] = Math.round(smoothstep(waterLevel + 0.32, waterLevel + 0.08, y) * strip * 255);
-        }
-      }
-    }
+    return this.bakeAll(new WorldField(-half, -half, half, half, 0.5));
+  }
+
+  /** The same for all of an open world, 4 m a texel: roads and rivers seen from afar. */
+  private buildFarMask(): WorldField {
+    const half = this.half - 256;
+    return this.bakeAll(new WorldField(-half, -half, half, half, 4));
+  }
+
+  private bakeAll(field: WorldField): WorldField {
+    for (let j = 0; j < field.depth; j++) for (let i = 0; i < field.width; i++) this.bakeMask(field.x(i), field.z(j), field.data, (j * field.width + i) * 4);
     field.texture.needsUpdate = true;
     return field;
   }
+
+  /** One texel: trodden path, water's bed, shore. */
+  private readonly bakeMask = (x: number, z: number, data: Uint8Array, o: number): void => {
+    const valley = this.layout.id === 'valley';
+    const edge = this.paths.edgeDistance(x, z);
+    if (edge < 0.65) {
+      let pm = 1 - smoothstep(-0.1, 0.65, edge);
+      // The spawn clearing is deliberately allowed to grow green again.
+      if (valley) pm *= 1 - (1 - smoothstep(6, 13, Math.hypot(x, z - 10))) * 0.9;
+      data[o] = Math.round(pm * 255);
+    }
+    let waterLevel = -Infinity;
+    let near = false;
+    // Sand lies in a strip along the water, not up the meadow.
+    let strip = 1;
+    let bed = 0;
+    for (const body of this.water) {
+      if (Math.abs(x - body.x) > body.radius * 2 || Math.abs(z - body.z) > body.radius * 2) continue;
+      const norm = pondNorm(x, z, body);
+      if (norm < 1.14) {
+        near = true;
+        strip = 1 - smoothstep(0.8, 2.6, (norm - 1) * body.radius);
+        if (body.level > waterLevel) waterLevel = body.level;
+      }
+    }
+    this.stream.sample(x, z, _streamSample);
+    if (_streamSample[0] < STREAM_WIDTH + 2.2) {
+      near = true;
+      if (_streamSample[1] > waterLevel) waterLevel = _streamSample[1];
+    }
+    if (valley) {
+      for (let k = 0; k < BROOKS.length; k++) {
+        const b = BROOK_BOUNDS[k];
+        if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+        const d = brookAt(BROOKS[k].nodes, x, z, _brook);
+        if (d > BROOKS[k].half + 2) continue;
+        near = true;
+        waterLevel = Math.max(waterLevel, _brook[0]);
+        bed = Math.max(bed, 1 - smoothstep(BROOKS[k].half * 0.8, BROOKS[k].half * 1.25, d));
+      }
+      // Sand darkens where the sea has been.
+      if (z > 300) {
+        const d = inland(x, z);
+        if (d < 7) data[o + 1] = Math.round((1 - smoothstep(0, 7, d)) * 0.5 * 255);
+      }
+    }
+    if (!near) return;
+    const y = this.computeHeight(x, z);
+    let wet = bed;
+    for (const body of this.water) {
+      if (Math.abs(x - body.x) > body.radius * 2 || Math.abs(z - body.z) > body.radius * 2) continue;
+      const d = pondNorm(x, z, body);
+      if (d < 1.02 && y < body.level + 0.35) wet = Math.max(wet, 1 - smoothstep(0.85, 1.1, d));
+    }
+    if (_streamSample[0] < STREAM_WIDTH * 0.8 && y < _streamSample[1] + 0.3) {
+      wet = Math.max(wet, 1 - smoothstep(STREAM_WIDTH * 0.45, STREAM_WIDTH * 0.95, _streamSample[0]));
+    }
+    data[o + 1] = Math.max(data[o + 1], Math.round(wet * 255));
+    if (wet <= 0 && Number.isFinite(waterLevel) && y < waterLevel + 0.32) {
+      data[o + 2] = Math.round(smoothstep(waterLevel + 0.32, waterLevel + 0.08, y) * strip * 255);
+    }
+  };
 
   /** Authored floor colours (layout.paint) baked at 1 m. */
   private buildPaint(): WorldField {
@@ -1209,6 +1387,7 @@ export class Terrain {
     // A teleport or zone swap: show full detail at once rather than pop in.
     const jump = Math.hypot(camera.x - this.lastView.x, camera.z - this.lastView.z) > 40;
     this.lastView.copy(camera);
+    render.window?.update(camera.x, camera.z, force || jump);
     render.chunks.select(camera, this.heightAt(camera.x, camera.z), budgetMs, force || jump, frustum);
   }
 
@@ -1224,8 +1403,13 @@ export class Terrain {
 
   /** Exact final surface before water, trails and regions are baked into the grid. */
   private computeHeight(x: number, z: number): number {
-    let h = this.layout.rawHeight(x, z);
-    h = this.paths.flatten(x, z, h);
+    const raw = this.layout.rawHeight(x, z);
+    let h = this.paths.flatten(x, z, raw);
+    // Roads ford the rivers: no causeway dams them.
+    if (h !== raw && this.layout.id === 'valley') {
+      const d = riverDistance(x, z);
+      if (d < 1) h = lerp(raw, h, smoothstep(0.35, 1, d));
+    }
 
     // Stream bed (before ponds, so the pools can win at either end).
     this.stream.sample(x, z, _streamSample);
@@ -1239,6 +1423,7 @@ export class Terrain {
 
     // Pool basins.
     for (const body of this.water) {
+      if (Math.abs(x - body.x) > body.radius * 2 || Math.abs(z - body.z) > body.radius * 2) continue;
       const d = pondNorm(x, z, body);
       if (d < 1.2) {
         if (body.depth !== undefined) {
@@ -1801,7 +1986,12 @@ export class Terrain {
   /** 1 inside water, 0 on dry land. margin > 0 grows the shore. */
   waterMask(x: number, z: number, margin = 0): number {
     let mask = 0;
+    if (z > 300 && this.layout.id === 'valley') {
+      const d = inland(x, z);
+      if (d < margin * 8) mask = 1 - smoothstep(-2, Math.max(0.1, margin * 8), d);
+    }
     for (const body of this.water) {
+      if (Math.abs(x - body.x) > body.radius * 3 || Math.abs(z - body.z) > body.radius * 3) continue;
       const d = pondNorm(x, z, body);
       if (d < 1 + margin) mask = Math.max(mask, (1 - smoothstep(0.9, 1.0 + margin, d)) * (1 - islandness(x, z, body)));
     }

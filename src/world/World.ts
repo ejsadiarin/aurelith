@@ -10,6 +10,7 @@ import {
   WATERFALL_POS,
   Terrain,
   BROOKS,
+  ISLE_POOL,
   LAKE,
   WATER_BODIES,
   brookAt,
@@ -44,6 +45,7 @@ import { BladeGrass, springStep, type Spring } from './BladeGrass';
 import { smoothstep } from './noise';
 import { ScatterField } from './scatter/ScatterField';
 import { type Placement, scatter, scatterChecksum, type ScatterSampler } from './scatter/rules';
+import { inland } from './atlas';
 import { regionAt, SITES } from './regions';
 
 /** How faceted the ground reads with Settings → Faceted terrain on. */
@@ -91,6 +93,7 @@ export const WORLD_SEED = 20;
 /** Set-piece sites the scatter leaves open (#20; Emberwick's village is #24). */
 const RESERVED_SITES = [
   { x: SITES.emberwick.x, z: SITES.emberwick.z, r: 46 },
+  { x: ISLE_POOL.x, z: ISLE_POOL.z, r: 20 },
   { x: SITES.steppeStones.x, z: SITES.steppeStones.z, r: 17 },
   ...Object.values(PLACE_SITES),
 ];
@@ -992,7 +995,9 @@ export class World {
    * the shelf and Glasswater's causeway, > 0 over the deep bowl.
    */
   deepWater(x: number, z: number): number {
-    if (this.zoneId !== 'valley' || pondNorm(x, z, LAKE) > 1.05) return 0;
+    if (this.zoneId !== 'valley') return 0;
+    if (z > 400 && inland(x, z) < 0) return Math.max(0, -this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
+    if (pondNorm(x, z, LAKE) > 1.05) return 0;
     return Math.max(0, LAKE.level - this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
   }
 

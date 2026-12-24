@@ -52,21 +52,20 @@ export class FarRanges {
       fog: false,
       toneMapped: false,
     });
-    // Compass: north (−z) carries the sleeping peak behind the lake.
+    // Compass: north (−z) carries the sleeping peak behind the lake; the south is the sea's.
+    const k = 2.3;
     const stand: Array<[THREE.BufferGeometry, number, number, number, number]> = [
       [pieces.peak, 3, 700, 980, -44],
       [pieces.alps, 62, 670, 940, -38],
-      [pieces.alps, 128, 680, 900, -42],
-      [pieces.alps, 196, 675, 960, -40],
       [pieces.alps, 262, 670, 900, -36],
       [pieces.alps, 316, 690, 820, -46],
     ];
     for (const [geometry, bearing, distance, width, y] of stand) {
       const a = (bearing * Math.PI) / 180;
       const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(Math.sin(a) * distance, y, -Math.cos(a) * distance);
+      mesh.position.set(Math.sin(a) * distance * k, y * k, -Math.cos(a) * distance * k);
       mesh.rotation.y = -a + (bearing % 4 === 0 ? 0 : 0);
-      mesh.scale.set(width * (bearing % 3 === 0 ? 1 : -1), width * 0.92, width);
+      mesh.scale.set(width * k * (bearing % 3 === 0 ? 1 : -1), width * 0.92 * k, width * k);
       mesh.frustumCulled = false;
       mesh.renderOrder = -800;
       mesh.castShadow = mesh.receiveShadow = false;
@@ -95,7 +94,7 @@ export class CloudSea {
     const pos = new Float32Array(rings * spokes * 3);
     const index: number[] = [];
     for (let j = 0; j < rings; j++) {
-      const r = 1.5 * (820 / 1.5) ** (j / (rings - 1));
+      const r = 1.5 * (2100 / 1.5) ** (j / (rings - 1));
       for (let i = 0; i < spokes; i++) {
         const a = (i / spokes) * Math.PI * 2;
         pos.set([Math.cos(a) * r, 0, Math.sin(a) * r], (j * spokes + i) * 3);
@@ -107,7 +106,7 @@ export class CloudSea {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(index);
-    this.uniforms = { ...moodUniforms(), uShow: { value: 0 }, uAt: { value: new THREE.Vector2() } };
+    this.uniforms = { ...moodUniforms(), uShow: { value: 0 }, uDrop: { value: 0 }, uAt: { value: new THREE.Vector2() } };
     const shape = /* glsl */ `
       vec2 h2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
       float heads(vec2 p) {
@@ -134,6 +133,7 @@ export class CloudSea {
         ${MOOD_GLSL}
         ${shape}
         uniform vec2 uAt;
+        uniform float uDrop;
         varying vec3 vW;
         varying vec3 vN;
         varying float vHigh;
@@ -148,7 +148,7 @@ export class CloudSea {
           // Shaded steeper than it is, so every head has a lit and a dark side.
           vN = normalize(vec3((h - hx) * tall * 1.7 / e, 1.0, (h - hz) * tall * 1.7 / e));
           vHigh = h;
-          vW = vec3(p.x, ${CLOUD_SEA.level.toFixed(1)} + (h - 1.35) * tall, p.y);
+          vW = vec3(p.x, ${CLOUD_SEA.level.toFixed(1)} + uDrop + (h - 1.35) * tall, p.y);
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -187,8 +187,11 @@ export class CloudSea {
   }
 
   update(eye: THREE.Vector3, on: boolean): void {
-    const k = Math.min(1, Math.max(0, (eye.y - CLOUD_SEA.level - 1) / 7));
-    const show = on ? k * Math.min(1, mood.weights.cloudsea * 1.6) : 0;
+    // Walking or flying up through it, the sea rises out of the valleys below the eye.
+    const k = on ? Math.min(1, Math.max(0, (eye.y - CLOUD_SEA.level - 1) / 9), mood.weights.cloudsea * 1.6) : 0;
+    const show = Math.min(1, k * 7);
+    this.mesh.position.y = -20 * (1 - k) ** 1.5;
+    this.uniforms.uDrop.value = this.mesh.position.y;
     this.mesh.visible = show > 0.01;
     this.uniforms.uShow.value = show;
     (this.uniforms.uAt.value as THREE.Vector2).set(eye.x, eye.z);

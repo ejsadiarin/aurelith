@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Draws the plan of the bigger world (#136) from docs/world-plan/plan.json. python3 scripts/world-plan.py out.jpg"""
+"""Draws the plan of the bigger world (#136) from src/world/plan.json. python3 scripts/world-plan.py out.jpg"""
 import json, math, random, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-P = json.loads((ROOT / 'docs/world-plan/plan.json').read_text())
+P = json.loads((ROOT / 'src/world/plan.json').read_text())
 HALF, S = P['half'], 2600           # 1 px per metre
 F = '/usr/share/fonts/google-noto-vf/NotoSerif[wght].ttf'
 rng = np.random.default_rng(7); random.seed(7)

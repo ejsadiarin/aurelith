@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PAL } from './palette';
 import { LAKE, type Terrain } from './Terrain';
+import { MOVED } from './atlas';
 import { SITES } from './regions';
 import {
   MeshBuilder,
@@ -740,10 +741,11 @@ export class Ruins {
    * shallows, "where the aqueduct drank the sky".
    */
   private buildAqueduct(): void {
-    const ax = 34;
-    const az = -246;
-    const bx = -26;
-    const bz = -214;
+    const { x: ox, z: oz } = MOVED.glasswater;
+    const ax = 34 + ox;
+    const az = -246 + oz;
+    const bx = -26 + ox;
+    const bz = -214 + oz;
     const piers = 10;
     const dx = (bx - ax) / (piers - 1);
     const dz = (bz - az) / (piers - 1);

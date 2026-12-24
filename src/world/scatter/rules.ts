@@ -9,7 +9,8 @@
  * and landmark exclusion. Families name kit models without their letter
  * (`cloud`, `boulder`); the kit picks a member per placement.
  */
-import { mulberry32, fbm2, noise2 } from '../noise';
+import { fbm2, noise2 } from '../noise';
+import { landBox, landDistance, type LandId } from '../atlas';
 import { outerness, type RegionId } from '../regions';
 
 export interface ScatterSampler {
@@ -69,6 +70,8 @@ interface Layer {
   /** Leave the path corridor this wide (m beyond the edge). */
   pathGap?: number;
   destructible?: boolean;
+  /** Small things only grow thick in the heart of their land: share kept elsewhere. */
+  edge?: number;
 }
 
 export interface Biome {
@@ -85,7 +88,7 @@ export const BIOMES: Biome[] = [
       { name: 'giants', kind: 'tree', families: ['giant'], spacing: 17, density: 0.7, clump: { freq: 0.02, min: 0.34 }, scale: [0.9, 1.25], clearance: 1, radius: 3.4, maxSlope: 22, pathGap: 5, destructible: true },
       { name: 'glowtrees', kind: 'tree', families: ['glowtree'], spacing: 9.5, density: 0.85, clump: { freq: 0.03, min: 0.25 }, scale: [0.55, 1.35], clearance: 0.9, radius: 1.6, maxSlope: 26, pathGap: 1.6, destructible: true },
       { name: 'trees', kind: 'tree', families: ['cloud', 'round'], spacing: 9, density: 0.6, clump: { freq: 0.035, min: 0.42 }, scale: [1, 1.5], clearance: 1, radius: 1.8, maxSlope: 30, pathGap: 3.5, destructible: true },
-      { name: 'mushrooms', kind: 'mushroom', families: ['glowcap'], spacing: 1.9, density: 0.72, clump: { freq: 0.07, min: 0.46 }, scale: [0.7, 1.9], clearance: 0.5, radius: 0.35, pathGap: 0.3 },
+      { name: 'mushrooms', kind: 'mushroom', families: ['glowcap'], spacing: 1.9, density: 0.72, clump: { freq: 0.07, min: 0.46 }, scale: [0.7, 1.9], clearance: 0.5, radius: 0.35, pathGap: 0.3, edge: 0.3 },
       { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 4.4, density: 0.5, clump: { freq: 0.05, min: 0.36 }, scale: [0.9, 1.6], clearance: 0.7, radius: 0.8, pathGap: 1 },
       { name: 'rocks', kind: 'rock', families: ['boulder'], spacing: 12, density: 0.5, scale: [0.6, 1.7], clearance: 0.8, radius: 1.1, pathGap: 1.2, destructible: true },
     ],
@@ -139,6 +142,38 @@ export const BIOMES: Biome[] = [
     ],
   },
   {
+    // Behind the sand: round green trees, bushes in the dunes.
+    region: 'beach',
+    layers: [
+      { name: 'stones', kind: 'rock', families: ['boulder'], spacing: 24, density: 0.3, scale: [0.5, 1.6], clearance: 1, radius: 1.2, pathGap: 3, destructible: true },
+    ],
+  },
+  {
+    // Violet hills with a tree here and there.
+    region: 'flower-hills',
+    layers: [
+      { name: 'trees', kind: 'tree', families: ['round', 'cloud'], spacing: 27, density: 0.5, scale: [0.9, 1.4], clearance: 1, radius: 2, maxSlope: 28, pathGap: 4, destructible: true },
+      { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 9, density: 0.4, clump: { freq: 0.04, min: 0.44 }, scale: [0.8, 1.5], clearance: 0.7, radius: 0.8, pathGap: 1.2 },
+    ],
+  },
+  {
+    region: 'hot-springs',
+    layers: [
+      { name: 'trees', kind: 'tree', families: ['round', 'layers', 'cloud'], spacing: 9.5, density: 0.75, clump: { freq: 0.03, min: 0.38 }, scale: [0.8, 1.3], clearance: 1, radius: 1.9, maxSlope: 28, pathGap: 3, destructible: true },
+      { name: 'rocks', kind: 'rock', families: ['boulder'], spacing: 12, density: 0.45, scale: [0.6, 1.8], clearance: 0.8, radius: 1.1, pathGap: 1.4, destructible: true },
+      { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 6, density: 0.5, scale: [0.8, 1.5], clearance: 0.7, radius: 0.8, pathGap: 1 },
+    ],
+  },
+  {
+    // Autumn on the heights: layered maples and bare stone.
+    region: 'cloudsea-peaks',
+    layers: [
+      { name: 'maples', kind: 'tree', families: ['layers', 'round', 'layers'], spacing: 10, density: 0.7, clump: { freq: 0.026, min: 0.38 }, scale: [0.8, 1.35], clearance: 1, radius: 1.8, maxSlope: 32, pathGap: 3, destructible: true },
+      { name: 'rocks', kind: 'rock', families: ['boulder'], spacing: 15, density: 0.5, scale: [0.7, 2.6], clearance: 0.9, radius: 1.2, pathGap: 1.6, destructible: true },
+      { name: 'bushes', kind: 'bush', families: ['bush'], spacing: 8, density: 0.4, clump: { freq: 0.04, min: 0.4 }, scale: [0.8, 1.5], clearance: 0.7, radius: 0.8, pathGap: 1 },
+    ],
+  },
+  {
     region: 'mountains',
     layers: [
       { name: 'pines', kind: 'tree', families: ['pine'], spacing: 9, density: 0.6, clump: { freq: 0.03, min: 0.36 }, scale: [0.9, 1.5], clearance: 1, radius: 1.4, maxSlope: 32, destructible: true },
@@ -148,7 +183,33 @@ export const BIOMES: Biome[] = [
 ];
 
 /** Scatter limits: the walk bounds plus a margin of mountain foothills. */
-export const SCATTER_HALF = 278;
+export const SCATTER_HALF = 1310;
+
+const LAND_OF: Partial<Record<RegionId, LandId>> = { glasswater: 'glasswater', whisperwood: 'whisper', 'pale-steppe': 'steppe', emberwick: 'ember', 'hot-springs': 'springs', 'flower-hills': 'flowers', 'cloudsea-peaks': 'peaks' };
+
+/** No tree stands higher than this on the mountains (m). */
+const TREE_LINE = 118;
+
+/** The box a region can lie in: x from, to, z from, to. */
+function boxOf(region: RegionId, extent: number): [number, number, number, number] {
+  const land = LAND_OF[region];
+  const box = land ? landBox(land) : region === 'sundered-spires' ? [-130, 130, -130, 130] : region === 'beach' ? [-extent, extent, 330, extent] : [-extent, extent, -extent, extent];
+  return [Math.max(-extent, box[0]), Math.min(extent, box[1]), Math.max(-extent, box[2]), Math.min(extent, box[3])];
+}
+
+let _seed = 0;
+/** Each cell draws from its own stream, so nothing outside it can change what grows there. */
+function cellStream(seed: number, gx: number, gz: number): void {
+  let h = Math.imul(gx + 0x3f1d, 0x9e3779b1) ^ Math.imul(gz + 0x7a55, 0x85ebca6b) ^ seed;
+  h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35);
+  _seed = h ^ (h >>> 13);
+}
+function draw(): number {
+  _seed = (_seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), 1 | _seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
 
 /** A layer index (0–63) and a grid cell (≤ 2^16 per axis) make a stable id. */
 function placementId(layerIndex: number, gx: number, gz: number): number {
@@ -207,21 +268,23 @@ export function scatter(seed: number, sampler: ScatterSampler, regions?: readonl
     for (const layer of biome.layers) {
       const index = layerIndex++;
       if (regions && !regions.includes(biome.region)) continue;
-      const rnd = mulberry32((seed * 0x9e3779b1 + index * 0x85ebca6b) >>> 0);
-      const n = Math.ceil((extent * 2) / layer.spacing);
+      const stream = Math.imul(seed, 0x9e3779b1) + Math.imul(index, 0x85ebca6b);
       const ox = (index * 13.37) % 97;
-      for (let gx = 0; gx < n; gx++) {
-        for (let gz = 0; gz < n; gz++) {
-          // Draw every random number up front so a rejection never shifts later cells.
-          const jx = rnd();
-          const jz = rnd();
-          const keep = rnd();
-          const yawR = rnd();
-          const scaleR = rnd();
-          const tintR = rnd();
-          const famR = rnd();
-          const x = -extent + (gx + 0.15 + jx * 0.7) * layer.spacing;
-          const z = -extent + (gz + 0.15 + jz * 0.7) * layer.spacing;
+      const [x0, x1, z0, z1] = boxOf(biome.region, extent);
+      const land = LAND_OF[biome.region];
+      const cell = (v: number): number => Math.floor((v + SCATTER_HALF) / layer.spacing);
+      for (let gx = cell(x0); gx <= cell(x1); gx++) {
+        for (let gz = cell(z0); gz <= cell(z1); gz++) {
+          cellStream(stream, gx, gz);
+          const x = -SCATTER_HALF + (gx + 0.15 + draw() * 0.7) * layer.spacing;
+          const z = -SCATTER_HALF + (gz + 0.15 + draw() * 0.7) * layer.spacing;
+          const keep = draw();
+          // Most cells end here, before anything is asked of the land.
+          if (keep > layer.density) continue;
+          const yawR = draw();
+          const scaleR = draw();
+          const tintR = draw();
+          const famR = draw();
           if (Math.abs(x) > extent || Math.abs(z) > extent) continue;
           if (sampler.region(x, z) !== biome.region) continue;
           let density = layer.density;
@@ -233,10 +296,12 @@ export function scatter(seed: number, sampler: ScatterSampler, regions?: readonl
           // The valley's own flora reads as the near meadow; fewer extras near the ring.
           if (biome.region === 'halo-fields') density *= 0.4 + 0.6 * noise2(x * 0.07, z * 0.07);
           else if (biome.region !== 'sundered-spires' && biome.region !== 'mountains') density *= 0.35 + 0.65 * outerness(x, z);
+          if (layer.edge !== undefined && land) density *= layer.edge + (1 - layer.edge) * Math.min(1, Math.max(0, (0.42 - landDistance(land, x, z)) / 0.12));
           if (keep > density) continue;
           const scale = layer.scale[0] + (layer.scale[1] - layer.scale[0]) * scaleR;
           const r = layer.radius * scale;
           if (layer.island && (sampler.island?.(x, z) ?? 0) < 0.6) continue;
+          if (biome.region === 'mountains' && sampler.height(x, z) > TREE_LINE) continue;
           const water = sampler.water(x, z, layer.shore || layer.island ? 0.1 : 0.25);
           if (water > 0.01) continue;
           if (layer.shore && sampler.water(x, z, 0.9) <= 0.01) continue;

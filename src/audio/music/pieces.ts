@@ -57,6 +57,7 @@ export interface Piece {
 }
 
 export const PIECES: Record<MoodId, Piece | null> = {
+  beach: null,
   /** Halo Fields: a morning in 6/8, piano and harp. */
   skyfall: {
     title: 'First Light',

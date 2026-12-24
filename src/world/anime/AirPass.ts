@@ -30,6 +30,7 @@ interface Air {
 }
 const AIR: Record<MoodId, Air> = {
   skyfall: { surface: 0.3, mist: 0.5, shafts: 0.05, beam: 0.05, clouds: 0.5, aurora: 0, steps: 0 },
+  beach: { surface: 0.3, mist: 0.4, shafts: 0, beam: 0.05, clouds: 0.4, aurora: 0, steps: 0 },
   sakura: { surface: 0.4, mist: 0.6, shafts: 0.08, beam: 0.07, clouds: 0.36, aurora: 0, steps: 0 },
   hearth: { surface: 0.1, mist: 0.4, shafts: 0.04, beam: 0.06, clouds: 0.2, aurora: 0, steps: 0 },
   glowcap: { surface: 1.5, mist: 0.75, shafts: 0.7, beam: 0.16, clouds: 0, aurora: 0, steps: 1 },

@@ -4,8 +4,9 @@ import { mulberry32 } from '../noise';
 import { LAYER, type Physics } from '../../physics/Physics';
 import { withRockGrain } from '../rockGrain';
 import { CloudTowers, RingBreath } from './Wonders';
-import { GLOW_BROOK, LAKE, MERE, TREE_POS } from '../Terrain';
+import { GLOW_BROOK, ISLE_POOL, LAKE, MERE, TREE_POS } from '../Terrain';
 import { EMBERWICK } from '../village/Emberwick';
+import { MOVED } from '../atlas';
 import { CloudSea, FarRanges } from './Far';
 import { MOOD_GLSL } from './light';
 import { hang, withMarks, withSwing } from './made';
@@ -30,10 +31,10 @@ import { ChimneySmoke } from './Ambience';
 
 /** Ground the scatter leaves open for them. */
 export const PLACE_SITES = {
-  shrine: { x: -46, z: -193, r: 13 },
-  toriiShore: { x: -38, z: -143, r: 6 },
-  ring: { x: 230, z: -92, r: 15 },
-  redBridge: { x: -180, z: 76, r: 6 },
+  shrine: { x: -46 + MOVED.glasswater.x, z: -193 + MOVED.glasswater.z, r: 13 },
+  toriiShore: { x: -38 + MOVED.glasswater.x, z: -143 + MOVED.glasswater.z, r: 6 },
+  ring: { x: 230 + MOVED.steppe.x, z: -92 + MOVED.steppe.z, r: 15 },
+  redBridge: { x: -798, z: 74, r: 6 },
 } as const;
 
 export interface PlacesHost {
@@ -281,7 +282,7 @@ export class Places {
     const top = Number(this.pieces.get('isle-a')?.extras.top ?? 2);
     this.stand('tower', 4, 64 + top - 0.8, -212, 0.6);
     const falls: THREE.BufferGeometry[] = [];
-    const surf = LAKE.level;
+    const surf = ISLE_POOL.level;
     falls.push(ribbon(-8, 64.6, -182.6, 63.4 - surf, 4, [-0.12, 1], 5.5));
     falls.push(ribbon(13, 64.2, -183.6, 63 - surf, 2, [0.2, 1], 4.5));
     falls.push(ribbon(50, 84.6, -184.4, 82, 2.2, [0, 1], 3));
@@ -346,15 +347,19 @@ export class Places {
   private glasswater(): void {
     const g = this.host.ground;
     const s = PLACE_SITES.shrine;
+    // Laid out in the first world's metres.
+    const { x: ox, z: oz } = MOVED.glasswater;
+    const here = (at: Array<[number, number]>): Array<[number, number]> => at.map(([x, z]) => [x + ox, z + oz]);
+    const torii = (x: number, z: number, y: number | null, down: number, yaw: number, scale: number): void => void this.stand('torii', x + ox, (y ?? g(x + ox, z + oz)) - down, z + oz, yaw, scale);
     this.stand('shrine', s.x, g(s.x, s.z) - 0.35, s.z - 1.5, 0.06, 0.92);
     for (const dx of [-3, 0, 3]) this.lamp(s.x + dx, g(s.x, s.z) + 2.4, s.z + 3.2, 8, 0xffb45e, 0.9);
     // The great gate stands in the water, the causeway runs through it.
-    this.stand('torii', -41.2, LAKE.level - 0.75, -165, 0.17, 1.55);
-    this.stand('torii', PLACE_SITES.toriiShore.x + 0.2, g(-38, -143.6) - 0.1, -143.6, 0.35, 1.05);
-    this.stand('torii', -44.6, g(-44.6, -183.2) - 0.05, -183.2, 0.12, 0.95);
-    this.lanterns([[-40.6, -141.6], [-35.4, -142.8], [-46.6, -138.2], [-43.4, -134.6], [-55.2, -131.6], [-52.6, -127.8], [-47.6, -184.6], [-41.8, -184.2], [-50.8, -187.4], [-39.6, -187.6]]);
-    this.paving([[-63, -126], [-57, -130.4], [-52, -134], [-46, -138], [-41.6, -141], [-38.4, -144.4]], 1.05, 5);
-    this.paving([[-44.3, -182], [-45, -185], [-45.8, -188]], 1.05, 6);
+    torii(-41.2, -165, LAKE.level, 0.75, 0.17, 1.55);
+    torii(-37.8, -143.6, null, 0.1, 0.35, 1.05);
+    torii(-44.6, -183.2, null, 0.05, 0.12, 0.95);
+    this.lanterns(here([[-40.6, -141.6], [-35.4, -142.8], [-46.6, -138.2], [-43.4, -134.6], [-55.2, -131.6], [-52.6, -127.8], [-47.6, -184.6], [-41.8, -184.2], [-50.8, -187.4], [-39.6, -187.6]]));
+    this.paving(here([[-63, -126], [-57, -130.4], [-52, -134], [-46, -138], [-41.6, -141], [-38.4, -144.4]]), 1.05, 5);
+    this.paving(here([[-44.3, -182], [-45, -185], [-45.8, -188]]), 1.05, 6);
   }
 
   private steppe(): void {
@@ -390,7 +395,7 @@ export class Places {
       if (Math.hypot(x - site.x, z - site.z) > 9) put(x, z, 0.6 + rnd() * 1.1);
     }
     // A trail of them from the road, so the mere is found.
-    for (const [x, z, k] of [[180, -30, 0.7], [186, -42, 1], [193, -40, 0.6], [196, -52, 1.3], [174, -10, 0.55], [205, -34, 0.8], [168, -28, 0.9], [150, 6, 0.6]] as const) put(x, z, k);
+    for (const [x, z, k] of [[180, -30, 0.7], [186, -42, 1], [193, -40, 0.6], [196, -52, 1.3], [174, -10, 0.55], [205, -34, 0.8], [168, -28, 0.9], [150, 6, 0.6]] as const) put(x + MOVED.steppe.x, z + MOVED.steppe.z, k);
     kinds.forEach((list, i) => this.many(`crystal-${'abc'[i]}`, list));
     const ice: Array<Array<[number, number, number, number, number]>> = [[], [], []];
     for (let i = 0; i < 60; i++) {
@@ -441,12 +446,12 @@ export class Places {
     const g = this.host.ground;
     const b = PLACE_SITES.redBridge;
     // Square to the brook where the wood path ends.
-    const i = GLOW_BROOK.findIndex((n) => n.x === -180);
+    const i = GLOW_BROOK.reduce((best, n, k) => (Math.hypot(n.x - b.x, n.z - b.z) < Math.hypot(GLOW_BROOK[best].x - b.x, GLOW_BROOK[best].z - b.z) ? k : best), 0);
     const [a, c] = [GLOW_BROOK[i - 1], GLOW_BROOK[i + 1]];
     const across = Math.atan2(c.x - a.x, c.z - a.z);
     const bank = Math.max(g(b.x + Math.cos(across) * 3.6, b.z - Math.sin(across) * 3.6), g(b.x - Math.cos(across) * 3.6, b.z + Math.sin(across) * 3.6));
     this.stand('bridge', b.x, Math.max(bank, GLOW_BROOK[i].level + 0.35), b.z, across, 1.12);
-    this.lanterns([[-177.4, 70.6], [-181.6, 69.4], [-178.2, 82.6], [-182.6, 81.6]], 0.9);
+    this.lanterns([[2.6, -5.4], [-1.6, -6.6], [1.8, 6.6], [-2.6, 5.6]].map(([x, z]): [number, number] => [b.x + x, b.z + z]), 0.9);
   }
 
   /** Hanging lights under the great trees: call once the forest stands. */

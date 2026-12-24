@@ -13,6 +13,8 @@ import { RAMP_BARK, RAMP_FOLIAGE } from './kitFormat';
 import { glowMap } from '../anime/AirPass';
 import { RAMP_GLOW } from './floraFormat';
 import { LOOKS, lookRow, looksTexture, REGION_LOOKS, type Look, type LookId } from './looks';
+import { landDistance } from '../atlas';
+import { FarWoods, type FarTree } from './FarWoods';
 import type { KitModel, NatureKit } from './NatureKit';
 import type { Placement, ScatterKind } from './rules';
 
@@ -23,6 +25,9 @@ import type { Placement, ScatterKind } from './rules';
  * (A `BatchedMesh` was tried first: ANGLE on D3D12 has no multi-draw, so it
  * issued one draw per instance, ~2.4 ms at the start view.)
  *
+ * - Only the blocks round the eye take part (`BLOCK`, #136); trees farther out
+ *   are the painted cards of `FarWoods`. Colliders and slice sources come with
+ *   the blocks near by.
  * - LOD: a slice of instances is re-ranked every frame by camera distance
  *   (LOD0 → LOD1 → LOD2 proxy → hidden for small things far away); a change
  *   swap-removes the instance from one bucket and appends it to another.
@@ -44,7 +49,7 @@ function hpOf(kind: ScatterKind, scale: number): number {
 
 /** LOD distances (m, × sqrt(scale)): LOD0 until near, LOD1 until mid, LOD2 until far, then hidden. */
 const LOD: Record<ScatterKind, [number, number, number]> = {
-  tree: [34, 95, 420],
+  tree: [34, 95, 230],
   rock: [22, 70, 260],
   bush: [18, 42, 85],
   mushroom: [14, 28, 40],
@@ -53,6 +58,19 @@ const LOD: Record<ScatterKind, [number, number, number]> = {
 /** Instances re-ranked per frame (a full pass on a camera jump). */
 const LOD_SLICE = 2400;
 const GRID = 16;
+/** Blocks of placements, the distance within which they are drawn, and stand solid (m). */
+const BLOCK = 64;
+const DRAWN = 300;
+const SOLID = 120;
+
+interface Block {
+  x: number;
+  z: number;
+  list: number[];
+  drawn: boolean;
+  solid: boolean;
+  met: boolean;
+}
 const STUMP = -2;
 
 export interface ScatterHost {
@@ -222,6 +240,14 @@ export class ScatterField implements ScatterDamage {
   private readonly lod2Buckets = new Set<number>();
   private readonly stumpBucket: number;
   private cursor = 0;
+  private readonly blocks: Block[] = [];
+  /** Placements of the drawn blocks. */
+  private active: number[] = [];
+  private readonly seated: Uint8Array;
+  private blockAtX = Infinity;
+  private blockAtZ = Infinity;
+  private listed = false;
+  private woods: FarWoods | null = null;
   /** Multiplies every LOD distance (Settings → draw distance, perf checks). */
   lodScale = 1;
   private readonly lastEye = new THREE.Vector3(Infinity, 0, Infinity);
@@ -281,7 +307,7 @@ export class ScatterField implements ScatterDamage {
     for (let b = 0; b < geos.length; b++) {
       // Each bucket owns a shallow clone so its instanced tint can hang off it.
       const g = b === this.stumpBucket ? geos[b] : geos[b].clone();
-      const cap = Math.max(1, capacity[b]);
+      const cap = Math.max(1, Math.min(256, capacity[b]));
       const tint = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
       tint.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('aTint', tint);
@@ -314,6 +340,8 @@ export class ScatterField implements ScatterDamage {
     this.tints = new Float32Array(n * 3);
     this.sliceIndex = new Int32Array(n).fill(-1);
     this.colliders = new Array<Rapier.Collider | null>(n).fill(null);
+    this.seated = new Uint8Array(n);
+    const byBlock = new Map<number, Block>();
     const kinds: ScatterKind[] = ['tree', 'bush', 'rock', 'mushroom'];
     for (let i = 0; i < n; i++) {
       const p = kept[i];
@@ -326,15 +354,79 @@ export class ScatterField implements ScatterDamage {
       this.tints[i * 3] = lookRow(lookOf(p));
       this.tints[i * 3 + 1] = hash01(p.id * 3 + 1) * 2 - 1;
       this.tints[i * 3 + 2] = hash01(p.id * 5 + 2) * 2 - 1;
-      this.seat(i);
+      const bx = Math.floor(p.x / BLOCK);
+      const bz = Math.floor(p.z / BLOCK);
+      let block = byBlock.get(bx * 4096 + bz);
+      if (!block) {
+        block = { x: (bx + 0.5) * BLOCK, z: (bz + 0.5) * BLOCK, list: [], drawn: false, solid: false, met: false };
+        byBlock.set(bx * 4096 + bz, block);
+        this.blocks.push(block);
+      }
+      block.list.push(i);
       const key = this.cellKey(p.x, p.z);
       let list = this.grid.get(key);
       if (!list) this.grid.set(key, (list = []));
       list.push(i);
     }
-    this.addAllColliders();
+    this.plantFarWoods();
     this.stats.instances = n;
     this.stats.buildMs = performance.now() - t0;
+  }
+
+  /** All trees as cards for the long views. */
+  private plantFarWoods(): void {
+    const trees: FarTree[] = [];
+    const colors = new Map<LookId, [THREE.Color, THREE.Color, THREE.Color]>();
+    for (let i = 0; i < this.count; i++) {
+      const p = this.placements[i];
+      if (p.kind !== 'tree') continue;
+      const look = lookOf(p);
+      let c = colors.get(look);
+      if (!c) colors.set(look, (c = [new THREE.Color(LOOKS[look].lo), new THREE.Color(LOOKS[look].mid), new THREE.Color(LOOKS[look].hi)]));
+      const { height, radius } = this.models[i].asset;
+      trees.push({ x: p.x, y: this.host.heightAt(p.x, p.z) - 0.3, z: p.z, height: height * p.scale, width: radius * p.scale * (p.family.startsWith('pine') ? 3 : 2.1), reach: this.reach[i], pine: p.family.startsWith('pine') ? 1 : 0, lo: c[0], mid: c[1], hi: c[2] });
+    }
+    this.woods = new FarWoods(trees);
+    this.woods.from = LOD.tree[2];
+    this.group.add(this.woods.mesh);
+  }
+
+  /** The eye went on: which blocks are drawn, which stand solid. */
+  private stir(x: number, z: number): void {
+    this.blockAtX = x;
+    this.blockAtZ = z;
+    let changed = false;
+    for (const block of this.blocks) {
+      const d = Math.max(0, Math.hypot(block.x - x, block.z - z) - BLOCK * 0.71);
+      const drawn = d < DRAWN + (block.drawn ? 16 : 0);
+      const solid = d < SOLID + (block.solid ? 16 : 0);
+      if (drawn !== block.drawn) {
+        block.drawn = changed = true;
+        if (!drawn) {
+          block.drawn = false;
+          for (const i of block.list) {
+            if (this.state[i] !== 0) continue;
+            this.place(i, -1);
+            this.lodNow[i] = -1;
+          }
+        }
+      }
+      if (solid !== block.solid) {
+        block.solid = solid;
+        for (const i of block.list) {
+          if (!solid) this.removeCollider(i);
+          else if (this.state[i] === 0) this.addCollider(i);
+        }
+      }
+      if (solid && this.listed && !block.met) {
+        block.met = true;
+        for (const i of block.list) this.registerSource(i);
+      }
+    }
+    if (!changed) return;
+    this.active = [];
+    for (const block of this.blocks) if (block.drawn) for (const i of block.list) this.active.push(i);
+    this.cursor = 0;
   }
 
   /** Shadows on or off for every bucket that may cast (perf checks). */
@@ -344,10 +436,32 @@ export class ScatterField implements ScatterDamage {
 
   /* Buckets -------------------------------------------------------------- */
 
+  /** Room for more: twice the slots. The old buffers are let go. */
+  private grow(bucket: Bucket): void {
+    const { mesh } = bucket;
+    const cap = bucket.owner.length * 2;
+    const wider = (from: THREE.BufferAttribute, size: number): THREE.InstancedBufferAttribute => {
+      const data = new Float32Array(cap * size);
+      data.set(from.array as Float32Array);
+      const a = new THREE.InstancedBufferAttribute(data, size);
+      a.setUsage(THREE.DynamicDrawUsage);
+      return a;
+    };
+    const owner = new Int32Array(cap);
+    owner.set(bucket.owner);
+    bucket.owner = owner;
+    mesh.dispose();
+    mesh.geometry.dispose();
+    mesh.instanceMatrix = wider(mesh.instanceMatrix, 16);
+    bucket.tint = wider(bucket.tint, 3);
+    mesh.geometry.setAttribute('aTint', bucket.tint);
+  }
+
   /** Draw placement `i` from bucket `b` (or nothing, with -1). */
   private place(i: number, b: number): void {
     const from = this.bucketOf[i];
     if (from === b) return;
+    if (b >= 0 && !this.seated[i]) this.seat(i);
     if (from >= 0) {
       const bucket = this.buckets[from];
       const slot = this.slotOf[i];
@@ -364,6 +478,7 @@ export class ScatterField implements ScatterDamage {
     this.slotOf[i] = -1;
     if (b < 0) return;
     const bucket = this.buckets[b];
+    if (bucket.count >= bucket.owner.length) this.grow(bucket);
     const slot = bucket.count++;
     bucket.owner[slot] = i;
     this.slotOf[i] = slot;
@@ -400,11 +515,11 @@ export class ScatterField implements ScatterDamage {
     const caps = { 'cap-blue': 0x3fa8ff, 'cap-teal': 0x46ffbe, 'cap-violet': 0xd45cff } as Record<string, number>;
     for (let i = 0; i < this.count; i++) {
       const p = this.placements[i];
-      if (p.family === 'giant') giants.push({ x: p.x, y: this.py[i], z: p.z, scale: p.scale });
-      if (p.family === 'glowcap' && caps[lookOf(p)]) glowMap.glows.push({ x: p.x, y: this.py[i] + 0.55 * p.scale, z: p.z, reach: 1.5 + 1.9 * p.scale, color: new THREE.Color(caps[lookOf(p)]), power: lookOf(p) === 'cap-violet' ? 1.5 : lookOf(p) === 'cap-blue' ? 1.05 : 0.6 });
+      if (p.family === 'giant' && landDistance('whisper', p.x, p.z) < 0.4) giants.push({ x: p.x, y: this.yOf(i), z: p.z, scale: p.scale });
+      if (p.family === 'glowcap' && caps[lookOf(p)]) glowMap.glows.push({ x: p.x, y: this.yOf(i) + 0.55 * p.scale, z: p.z, reach: 1.5 + 1.9 * p.scale, color: new THREE.Color(caps[lookOf(p)]), power: lookOf(p) === 'cap-violet' ? 1.5 : lookOf(p) === 'cap-blue' ? 1.05 : 0.6 });
       if (p.family !== 'glowtree') continue;
       const h = this.models[i].asset.height * p.scale;
-      mood.lamps.push({ x: p.x, y: this.py[i] + h * 0.72, z: p.z, reach: 5 + 6 * p.scale, color: new THREE.Color(caps[lookOf(p)] ?? 0x54dcff), power: lookOf(p) === 'cap-violet' ? 2.1 : lookOf(p) === 'cap-blue' ? 1.6 : 1.05 });
+      mood.lamps.push({ x: p.x, y: this.yOf(i) + h * 0.72, z: p.z, reach: 5 + 6 * p.scale, color: new THREE.Color(caps[lookOf(p)] ?? 0x54dcff), power: lookOf(p) === 'cap-violet' ? 2.1 : lookOf(p) === 'cap-blue' ? 1.6 : 1.05 });
     }
     places.hang(giants);
     const looks: LookId[] = ['green', 'lime', 'cherry', 'deep', 'cherry-pale'];
@@ -431,30 +546,32 @@ export class ScatterField implements ScatterDamage {
     }
   }
 
-  /** Register trees and big rocks with the slice field (#21/#22). */
+  /** From now on trees and big rocks near by join the slice field (#21/#22). */
   registerSources(): void {
-    for (let i = 0; i < this.count; i++) {
-      const p = this.placements[i];
-      if (!p.destructible) continue;
-      const model = this.models[i];
-      const height = model.asset.height * p.scale;
-      if (p.kind === 'rock' && height < 0.9) continue;
-      const index = i;
-      this.sliceIndex[i] = this.host.slices.register({
-        id: `scatter-${p.id}`,
-        soup: () => this.soupOf(index),
-        matrix: (out) => this.matrixOf(index, out),
-        x: p.x,
-        z: p.z,
-        radius: Math.max(0.6, model.asset.radius * p.scale * (p.kind === 'tree' ? 0.55 : 0.9)),
-        height,
-        interior: (p.kind === 'tree' ? 'wood' : 'stone') as Interior,
-        available: () => this.state[index] === 0,
-        promote: () => this.breakInstance(index, 2),
-        restore: () => (this.heals ? this.growBack(index) : this.restoreInstance(index)),
-      });
-      this.stats.sources++;
-    }
+    this.listed = true;
+    this.blockAtX = Infinity;
+  }
+
+  private registerSource(i: number): void {
+    const p = this.placements[i];
+    if (!p.destructible || this.sliceIndex[i] >= 0) return;
+    const model = this.models[i];
+    const height = model.asset.height * p.scale;
+    if (p.kind === 'rock' && height < 0.9) return;
+    this.sliceIndex[i] = this.host.slices.register({
+      id: `scatter-${p.id}`,
+      soup: () => this.soupOf(i),
+      matrix: (out) => this.matrixOf(i, out),
+      x: p.x,
+      z: p.z,
+      radius: Math.max(0.6, model.asset.radius * p.scale * (p.kind === 'tree' ? 0.55 : 0.9)),
+      height,
+      interior: (p.kind === 'tree' ? 'wood' : 'stone') as Interior,
+      available: () => this.state[i] === 0,
+      promote: () => this.breakInstance(i, 2),
+      restore: () => (this.heals ? this.growBack(i) : this.restoreInstance(i)),
+    });
+    this.stats.sources++;
   }
 
   /* LOD ------------------------------------------------------------------ */
@@ -505,12 +622,15 @@ export class ScatterField implements ScatterDamage {
     if (this.heals) this.heal(dt);
     const jump = Math.hypot(eye.x - this.lastEye.x, eye.z - this.lastEye.z) > 40;
     this.lastEye.copy(eye);
-    const n = this.count;
-    if (n === 0) return;
+    if (this.count === 0) return;
+    if (Math.hypot(eye.x - this.blockAtX, eye.z - this.blockAtZ) > 12) this.stir(eye.x, eye.z);
+    if (this.woods) this.woods.from = LOD.tree[2] * this.lodScale - 6;
+    const n = this.active.length;
     this.flush();
+    if (n === 0) return;
     const steps = jump ? n : Math.min(n, LOD_SLICE);
     for (let k = 0; k < steps; k++) {
-      const i = this.cursor;
+      const i = this.active[this.cursor];
       this.cursor = (this.cursor + 1) % n;
       if (this.state[i] !== 0) continue;
       const dx = this.px[i] - eye.x;
@@ -530,7 +650,7 @@ export class ScatterField implements ScatterDamage {
     const lod = this.stats.lod;
     lod[0] = lod[1] = lod[2] = 0;
     let visible = 0;
-    for (let i = 0; i < this.count; i++) {
+    for (const i of this.active) {
       const l = this.lodNow[i];
       if (l >= 0 && this.state[i] === 0) {
         lod[l]++;
@@ -542,7 +662,12 @@ export class ScatterField implements ScatterDamage {
 
   /* Ground --------------------------------------------------------------- */
 
+  private yOf(i: number): number {
+    return this.seated[i] ? this.py[i] : this.host.heightAt(this.px[i], this.pz[i]);
+  }
+
   private seat(i: number): void {
+    this.seated[i] = 1;
     const p = this.placements[i];
     const kind = p.kind;
     // Trunks and rocks sink a little so the far terrain LODs never show a gap.
@@ -569,7 +694,7 @@ export class ScatterField implements ScatterDamage {
         if (!list) continue;
         for (const i of list) {
           if (this.px[i] < minX || this.px[i] > maxX || this.pz[i] < minZ || this.pz[i] > maxZ) continue;
-          this.seat(i);
+          if (this.seated[i]) this.seat(i);
         }
       }
     }
@@ -582,6 +707,8 @@ export class ScatterField implements ScatterDamage {
   /* Colliders ------------------------------------------------------------ */
 
   private addCollider(i: number): void {
+    if (this.colliders[i]) return;
+    if (!this.seated[i]) this.seat(i);
     const p = this.placements[i];
     const model = this.models[i];
     const h = model.asset.height * p.scale;
@@ -591,15 +718,6 @@ export class ScatterField implements ScatterDamage {
       const squash = 0.62 + hash01(p.id * 7 + 3) * 0.38;
       this.colliders[i] = this.host.physics.addCylinder(p.x, this.py[i] - 0.2, p.z, model.asset.radius * p.scale * 0.8, h * squash, LAYER.STATIC);
     }
-  }
-
-  private addAllColliders(): void {
-    let n = 0;
-    for (let i = 0; i < this.count; i++) {
-      this.addCollider(i);
-      if (this.colliders[i]) n++;
-    }
-    this.stats.colliders = n;
   }
 
   private removeCollider(i: number): void {
@@ -778,7 +896,7 @@ export class ScatterField implements ScatterDamage {
     this.lodNow[i] = -1;
     this.place(i, -1);
     this.seat(i);
-    this.addCollider(i);
+    if (Math.hypot(this.px[i] - this.eyeX, this.pz[i] - this.eyeZ) < SOLID) this.addCollider(i);
     if (!this.heals) this.lastEye.set(Infinity, 0, Infinity);
   }
 
@@ -831,6 +949,7 @@ export class ScatterField implements ScatterDamage {
   }
 
   dispose(): void {
+    this.woods?.dispose();
     for (let i = 0; i < this.count; i++) this.removeCollider(i);
     for (const bucket of this.buckets) {
       bucket.mesh.geometry.dispose();

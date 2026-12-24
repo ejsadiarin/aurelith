@@ -17,6 +17,7 @@ const BOX = [34, 15, 34];
 /** Per mood: share of particles alive, then kind (0 petal, 1 leaf, 2 snow, 3 spore, 4 fluff). */
 const AIR: Record<MoodId, [number, number]> = {
   skyfall: [0.16, 4],
+  beach: [0.05, 4],
   sakura: [0.42, 0],
   hearth: [0.3, 1],
   glowcap: [0.6, 3],

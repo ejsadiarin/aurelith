@@ -1,6 +1,6 @@
 /**
- * Walkable bounds per zone (#18). The valley's map is 768 m; its walkable
- * square is ±262 m (≈ 524 m), ringed by the far mountains. Near the edge a
+ * Walkable bounds per zone (#18). The open world is walkable
+ * for 2.6 km each way (#136), mountains on three sides, the sea on the fourth. Near the edge a
  * gentle push and the veil turn the player back instead of an invisible wall.
  * `WALK_BOUNDS` is live: `applyZoneBounds` swaps it when the zone changes.
  */
@@ -14,7 +14,7 @@ export interface WalkBounds {
 }
 
 export const ZONE_BOUNDS: Record<'valley' | 'training', WalkBounds> = {
-  valley: { x: 262, zMin: -262, zMax: 262, soft: 16 },
+  valley: { x: 1290, zMin: -1250, zMax: 1290, soft: 24 },
   training: { x: 71, zMin: -75, zMax: 71, soft: 0 },
 };
 

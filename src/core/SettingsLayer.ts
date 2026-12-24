@@ -5,7 +5,7 @@ import { SettingsSheet } from '../ui/SettingsSheet';
 import { CombatFeed } from '../ui/CombatFeed';
 import { TrainingMode } from './TrainingMode';
 
-const BASE_FAR = 900;
+const BASE_FAR = 2600;
 
 /**
  * Settings integration (#9): applies the typed settings store live to the

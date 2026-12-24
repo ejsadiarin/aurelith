@@ -46,25 +46,31 @@ export interface Mood {
   lamps: number;
 }
 
-export type MoodId = 'skyfall' | 'sakura' | 'hearth' | 'glowcap' | 'aurora' | 'cloudsea' | 'grounds';
+export type MoodId = 'skyfall' | 'beach' | 'sakura' | 'hearth' | 'glowcap' | 'aurora' | 'cloudsea' | 'grounds';
 
 export const MOODS: Record<MoodId, Mood> = {
   /** Halo Fields: a bright morning over the valley. */
   skyfall: {
     sunDir: [-0.58, 0.62, 0.42], sun: 0xfff6dd, sunPower: 1.06, shade: 0x86a8dc, bounce: 0xbfe08a, bouncePower: 0.2,
-    zenith: 0x1f74da, sky: 0x67b9f2, horizon: 0xddf4fb, haze: 0xb9e0f6, hazeSun: 0xf6f6e6, hazeFar: 620, hazeStart: 40, hazeMax: 0.94, low: 0, lowHeight: 20,
+    zenith: 0x1f74da, sky: 0x67b9f2, horizon: 0xddf4fb, haze: 0xb9e0f6, hazeSun: 0xf6f6e6, hazeFar: 950, hazeStart: 40, hazeMax: 0.94, low: 0, lowHeight: 20,
     cloud: [0x8fa3e2, 0xcfdcf8, 0xfffef8], cloudAmount: 1, cirrus: 0.75, stars: 0, aurora: 0, glow: 0.4, waterBody: 0x1b86b8, waterClear: 4.5, caustic: 0.5, lamps: 0.35,
+  },
+  /** The Beach: high noon over white sand and a clear turquoise sea. */
+  beach: {
+    sunDir: [-0.42, 0.8, 0.34], sun: 0xfff9e8, sunPower: 1.12, shade: 0x8fb6e4, bounce: 0xffe6b0, bouncePower: 0.26,
+    zenith: 0x1668d8, sky: 0x57b6f4, horizon: 0xd6f6fb, haze: 0xb4e6f6, hazeSun: 0xfdf8e2, hazeFar: 900, hazeStart: 60, hazeMax: 0.92, low: 0, lowHeight: 10,
+    cloud: [0x94b2e8, 0xd8e8fb, 0xffffff], cloudAmount: 1, cirrus: 0.5, stars: 0, aurora: 0, glow: 0.35, waterBody: 0x0fa3bd, waterClear: 7, caustic: 0.8, lamps: 0.3,
   },
   /** Glasswater: cherry blossoms round a clear lake. */
   sakura: {
     sunDir: [-0.6, 0.6, 0.5], sun: 0xfff5e4, sunPower: 1.06, shade: 0xb7b6f0, bounce: 0xf7b8d0, bouncePower: 0.24,
-    zenith: 0x3e8fe6, sky: 0x8ccbf5, horizon: 0xfde9f0, haze: 0xe3ddf6, hazeSun: 0xffe6e0, hazeFar: 420, hazeStart: 26, hazeMax: 0.94, low: 0, lowHeight: 10,
+    zenith: 0x3e8fe6, sky: 0x8ccbf5, horizon: 0xfde9f0, haze: 0xe3ddf6, hazeSun: 0xffe6e0, hazeFar: 640, hazeStart: 30, hazeMax: 0.94, low: 0, lowHeight: 10,
     cloud: [0xb6a6e6, 0xe9ddf8, 0xfffbf7], cloudAmount: 1, cirrus: 0.7, stars: 0, aurora: 0, glow: 0.4, waterBody: 0x2c8e9e, waterClear: 5.5, caustic: 0.55, lamps: 0.45,
   },
   /** Emberwick: autumn dusk, every window lit. */
   hearth: {
     sunDir: [-0.7, 0.34, 0.34], sun: 0xffc09a, sunPower: 1.02, shade: 0x9484d2, bounce: 0xe58a6a, bouncePower: 0.24,
-    zenith: 0x3a3f92, sky: 0x8a6bbe, horizon: 0xffb27a, haze: 0xb98cc0, hazeSun: 0xffb079, hazeFar: 210, hazeStart: 14, hazeMax: 0.93, low: 0.004, lowHeight: 3,
+    zenith: 0x3a3f92, sky: 0x8a6bbe, horizon: 0xffb27a, haze: 0xb98cc0, hazeSun: 0xffb079, hazeFar: 340, hazeStart: 18, hazeMax: 0.93, low: 0.004, lowHeight: 3,
     cloud: [0x6a58a8, 0xc98ab4, 0xffc38a], cloudAmount: 1, cirrus: 0.8, stars: 0.45, aurora: 0, glow: 0.45, waterBody: 0x3a4f8e, waterClear: 3, caustic: 0.2, lamps: 1,
   },
   /** Whisperwood: the glowcap forest, always just after nightfall. */
@@ -76,7 +82,7 @@ export const MOODS: Record<MoodId, Mood> = {
   /** Pale Steppe: snow and crystal under the northern lights. */
   aurora: {
     sunDir: [-0.5, 0.64, 0.42], sun: 0xb4ccff, sunPower: 0.6, shade: 0x3650a4, bounce: 0x58a8d8, bouncePower: 0.3,
-    zenith: 0x070e3e, sky: 0x122c78, horizon: 0x3a8cc0, haze: 0x3f78be, hazeSun: 0x8fc4f0, hazeFar: 300, hazeStart: 18, hazeMax: 0.92, low: 0.0015, lowHeight: 5,
+    zenith: 0x070e3e, sky: 0x122c78, horizon: 0x3a8cc0, haze: 0x3f78be, hazeSun: 0x8fc4f0, hazeFar: 430, hazeStart: 20, hazeMax: 0.92, low: 0.0015, lowHeight: 5,
     cloud: [0x23408e, 0x4b78c0, 0xa8d4f2], cloudAmount: 0.3, cirrus: 0, stars: 1, aurora: 1, glow: 0.1, waterBody: 0x0b3f86, waterClear: 3.6, caustic: 0.35, lamps: 1.1,
   },
   /** High over the valley: the last gold light above the clouds. */
@@ -100,6 +106,10 @@ export const REGION_MOOD: Record<RegionId, MoodId> = {
   emberwick: 'hearth',
   whisperwood: 'glowcap',
   'pale-steppe': 'aurora',
+  beach: 'beach',
+  'flower-hills': 'skyfall',
+  'hot-springs': 'sakura',
+  'cloudsea-peaks': 'skyfall',
   mountains: 'skyfall',
 };
 
@@ -115,7 +125,7 @@ export function moodWeights(x: number, z: number, y: number, zone: 'valley' | 't
     out.grounds = 1;
     return out;
   }
-  // The valley's light reaches through the passes; the outer sectors blend over some 40 m.
+  // The valley's light reaches through the passes; the lands beyond blend over some 90 m.
   const outer = outerness(x, z);
   if (outer > 0) {
     let n = 0;
@@ -136,7 +146,7 @@ export function moodWeights(x: number, z: number, y: number, zone: 'valley' | 't
 }
 
 const SPOTS: Array<[number, number]> = [[0, 0]];
-for (const r of [9, 20]) for (let i = 0; i < 8; i++) SPOTS.push([Math.cos((i * Math.PI) / 4) * r, Math.sin((i * Math.PI) / 4) * r]);
+for (const r of [20, 45]) for (let i = 0; i < 8; i++) SPOTS.push([Math.cos((i * Math.PI) / 4) * r, Math.sin((i * Math.PI) / 4) * r]);
 
 /** vec4s in the block; see `MOOD_GLSL` for what each holds. */
 export const MOOD_SIZE = 16;

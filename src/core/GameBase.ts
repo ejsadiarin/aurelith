@@ -350,7 +350,7 @@ export class GameBase {
       55,
       window.innerWidth / window.innerHeight,
       0.12,
-      900,
+      2600,
     );
     this.camera.position.set(0, 7, 26);
 

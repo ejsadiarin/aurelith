@@ -3,8 +3,8 @@ import { FINE, type HeightStore } from './HeightStore';
 
 /**
  * Chunked LOD terrain mesh (#18). A quadtree of square nodes, each a 64 × 64
- * cell grid: LOD 0 nodes are 32 m at 0.5 m spacing, LOD 3 roots are 256 m at
- * 4 m. Nodes near the camera split; every node carries a skirt that hides the
+ * cell grid: LOD 0 nodes are 32 m at 0.5 m spacing, LOD 4 roots are 512 m at
+ * 8 m (small worlds stop at LOD 3). Nodes near the camera split; every node carries a skirt that hides the
  * cracks between neighbouring levels. All nodes share one index buffer and a
  * pool of geometries (LRU), so moving around never allocates. Edits rewrite
  * only the touched rows of the nodes currently drawn (`addUpdateRange`); other
@@ -17,13 +17,12 @@ const GRID_VERTS = VERTS * VERTS;
 const SKIRT_VERTS = VERTS * 4;
 const TOTAL_VERTS = GRID_VERTS + SKIRT_VERTS;
 const SCRATCH = VERTS + 2;
-export const LOD_LEVELS = 4;
-const ROOT_LEVEL = LOD_LEVELS - 1;
+export const LOD_LEVELS = 5;
 /** A node at `level` splits when the camera is closer than this (m). */
-const SPLIT = [0, 42, 110, 236];
+const SPLIT = [0, 42, 110, 236, 480];
 /** Skirt drop per level (m): covers the worst LOD seam error. */
-const SKIRT = [0.6, 1.4, 3.2, 7];
-const POOL = 200;
+const SKIRT = [0.6, 1.4, 3.2, 7, 14];
+const POOL = 280;
 
 interface ChunkNode {
   key: number;
@@ -67,7 +66,7 @@ export class TerrainChunks {
   readonly stats: ChunkStats = {
     drawn: 0,
     inView: 0,
-    drawnPerLevel: [0, 0, 0, 0],
+    drawnPerLevel: new Array<number>(LOD_LEVELS).fill(0),
     cached: 0,
     builds: 0,
     buildsThisFrame: 0,
@@ -83,6 +82,7 @@ export class TerrainChunks {
   private readonly queue: number[] = [];
   private readonly index: THREE.BufferAttribute;
   private readonly roots: number;
+  private readonly rootLevel: number;
   private frame = 0;
   private budgetLeft = 0;
   private camX = 0;
@@ -94,7 +94,8 @@ export class TerrainChunks {
     private readonly material: THREE.Material,
   ) {
     this.group.name = 'terrain-chunks';
-    this.roots = Math.max(1, Math.round(store.size / this.nodeMeters(ROOT_LEVEL)));
+    this.rootLevel = store.size > 1024 ? LOD_LEVELS - 1 : LOD_LEVELS - 2;
+    this.roots = Math.max(1, Math.round(store.size / this.nodeMeters(this.rootLevel)));
     this.index = new THREE.BufferAttribute(buildIndex(), 1);
   }
 
@@ -118,7 +119,7 @@ export class TerrainChunks {
     this.queue.length = 0;
     this.nextDrawn.length = 0;
     for (let iz = 0; iz < this.roots; iz++) {
-      for (let ix = 0; ix < this.roots; ix++) this.visit(ROOT_LEVEL, ix, iz);
+      for (let ix = 0; ix < this.roots; ix++) this.visit(this.rootLevel, ix, iz);
     }
     // Hide what dropped out of the selection.
     for (const node of this.drawn) {

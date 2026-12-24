@@ -4,11 +4,10 @@
  * docs/WORLD_MAP.md draws the plan.
  *
  * The valley (inside the rampart ring, ±110 m) keeps its own named areas;
- * the outer lands between the ring and the mountain wall (±262 m walk
- * bounds) are split into four sectors by bearing from the valley centre,
- * with a noisy border so they blend rather than meet on a ruler line.
+ * beyond it the map of `atlas.ts` says whose land it is: the nearest place,
+ * along borders that wander, the sand along the sea, the mountains at the rim.
  */
-import { noise2 } from './noise';
+import { inland, MOVED, nearestLand, rimAt, SAND, type LandId } from './atlas';
 
 export type RegionId =
   | 'halo-fields'
@@ -17,6 +16,10 @@ export type RegionId =
   | 'glasswater'
   | 'pale-steppe'
   | 'emberwick'
+  | 'beach'
+  | 'flower-hills'
+  | 'hot-springs'
+  | 'cloudsea-peaks'
   | 'mountains';
 
 export interface Region {
@@ -44,50 +47,39 @@ export const REGIONS: Record<RegionId, Region> = {
   glasswater: { id: 'glasswater', name: 'Glasswater', title: 'Glasswater Lake', sub: 'Where the aqueduct drank the sky', minimap: '#2b5f6c' },
   'pale-steppe': { id: 'pale-steppe', name: 'Pale Steppe', title: 'The Pale Steppe', sub: 'Snow, crystal and northern lights', minimap: '#7b7448' },
   emberwick: { id: 'emberwick', name: 'Emberwick', title: 'Emberwick', sub: 'A village that kept its hearths lit', minimap: '#7a5338' },
+  beach: { id: 'beach', name: 'The Beach', title: 'The Long Beach', sub: 'White sand and a warm sea', minimap: '#d9c28c' },
+  'flower-hills': { id: 'flower-hills', name: 'Flower Hills', title: 'The Flower Hills', sub: 'Violet to the edge of the sky', minimap: '#7a68a8' },
+  'hot-springs': { id: 'hot-springs', name: 'Hot Springs', title: 'The Hot Springs', sub: 'Warm water among the bamboo', minimap: '#4f7f58' },
+  'cloudsea-peaks': { id: 'cloudsea-peaks', name: 'Cloudsea Peaks', title: 'The Cloudsea Peaks', sub: 'Where the road climbs out of the clouds', minimap: '#7d6a58' },
   mountains: { id: 'mountains', name: 'The Crownwall', title: 'The Crownwall', sub: 'The mountains at the edge of the light', minimap: '#4b4652' },
 };
 
 /** Rampart ring half-extent (Terrain.RING_HALF), repeated to keep this module pure. */
 const RING = 110;
-/** Where the mountain wall starts (the walk bounds, ±262 m). */
-const WALL = 262;
-
-/**
- * Sector borders by bearing atan2(z, x) in degrees (north is −z).
- * Pale Steppe east, Emberwick south-east to south, Whisperwood south-west to
- * west, Glasswater north-west to north-east.
- */
-const SECTORS: Array<{ id: RegionId; from: number; to: number }> = [
-  { id: 'pale-steppe', from: -38, to: 32 },
-  { id: 'emberwick', from: 32, to: 102 },
-  { id: 'whisperwood', from: 102, to: 222 },
-  { id: 'glasswater', from: 222, to: 322 },
-];
+const REGION_OF: Record<LandId, RegionId> = {
+  halo: 'halo-fields',
+  glasswater: 'glasswater',
+  peaks: 'cloudsea-peaks',
+  steppe: 'pale-steppe',
+  whisper: 'whisperwood',
+  ember: 'emberwick',
+  coast: 'beach',
+  springs: 'hot-springs',
+  flowers: 'flower-hills',
+};
 
 /** Region sites: the centre of each region's set-piece and road end. */
 export const SITES = {
-  glasswater: { x: -30, z: -186 },
-  steppeStones: { x: 186, z: -24 },
-  emberwick: { x: 132, z: 166 },
-  whisperwood: { x: -182, z: 62 },
+  glasswater: { x: -30 + MOVED.glasswater.x, z: -186 + MOVED.glasswater.z },
+  steppeStones: { x: 186 + MOVED.steppe.x, z: -24 + MOVED.steppe.z },
+  emberwick: { x: 132 + MOVED.ember.x, z: 166 + MOVED.ember.z },
+  whisperwood: { x: -182 + MOVED.whisper.x, z: 62 + MOVED.whisper.z },
 } as const;
 
-/** The bearing (degrees, 0–360) with a slow wobble so borders meander. */
-function bearing(x: number, z: number): number {
-  let deg = (Math.atan2(z, x) * 180) / Math.PI;
-  deg += (noise2(x * 0.012 + 3.1, z * 0.012 - 7.7) - 0.5) * 18;
-  return ((deg % 360) + 360) % 360;
-}
-
-/** The outer sector a point belongs to (ignores the ring and the wall). */
+/** Whose land a point is, sand and sea included (ignores the ring and the mountains). */
 export function sectorAt(x: number, z: number): RegionId {
-  const b = bearing(x, z);
-  for (const s of SECTORS) {
-    const from = (s.from + 360) % 360;
-    const to = (s.to + 360) % 360;
-    if (from < to ? b >= from && b < to : b >= from || b < to) return s.id;
-  }
-  return 'pale-steppe';
+  if (inland(x, z) < SAND) return 'beach';
+  return REGION_OF[nearestLand(x, z)];
 }
 
 /** 0 at the ring, 1 well into the outer lands (Chebyshev distance like the ring). */
@@ -100,8 +92,8 @@ export function outerness(x: number, z: number): number {
 /** The region at a point; height above 24 m inside the valley reads as the Spires. */
 export function regionAt(x: number, z: number, y = 0): Region {
   const r = Math.max(Math.abs(x), Math.abs(z));
-  if (r > WALL - 4) return REGIONS.mountains;
   if (r < RING * 0.84) return y > 24 ? REGIONS['sundered-spires'] : REGIONS['halo-fields'];
   if (r < RING * 1.14) return REGIONS['sundered-spires'];
+  if (rimAt(x, z) > 0.3) return REGIONS.mountains;
   return REGIONS[sectorAt(x, z)];
 }

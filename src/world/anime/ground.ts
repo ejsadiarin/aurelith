@@ -33,6 +33,10 @@ export const LANDS: Record<RegionId, Land> = {
   emberwick: { turf: 0xd2a566, bare: 0xc9a274, rock: 0xa89290, tip: [1.32, 1.12, 0.8], tall: 1.1, thick: 0.95, snow: 0, flowers: [0xfff4ee, 0xffffff, 0xd8b8ff, 0xffb08a], bloom: 0.6 },
   whisperwood: { turf: 0x3fc4b0, bare: 0x6fa9a4, rock: 0x5784a0, tip: [1.2, 1.32, 1.4], tall: 0.8, thick: 0.85, snow: 0, flowers: [0xff9ce0, 0xb8fff0, 0xe8d0ff, 0x9ce8ff], bloom: 0.7 },
   'pale-steppe': { turf: 0xeff5ff, bare: 0xc9d8ee, rock: 0x7f95c4, tip: [0.86, 0.96, 1.1], tall: 0.7, thick: 0.1, snow: 1, flowers: [0xffffff, 0xbfe0ff, 0x9fd0ff, 0xe6f2ff], bloom: 0.05 },
+  beach: { turf: 0xfaf0da, bare: 0xefdcb4, rock: 0xcbb49c, tip: [1.2, 1.15, 0.9], tall: 0.8, thick: 0, snow: 0.45, flowers: [0xffffff, 0xffd94f, 0xff9ab0, 0xffb6c8], bloom: 0 },
+  'flower-hills': { turf: 0xa78fdc, bare: 0xdcc3a0, rock: 0xb8a8c4, tip: [1.25, 1.1, 1.25], tall: 1.1, thick: 1, snow: 0, flowers: [0x9a6cf0, 0xc08cff, 0x7a58e0, 0xffe27a], bloom: 1 },
+  'hot-springs': { turf: 0x6fb257, bare: 0xd8c4a8, rock: 0xa8a2a0, tip: [1.25, 1.2, 0.9], tall: 0.9, thick: 0.9, snow: 0, flowers: [0xffffff, 0xffb7d2, 0xffe27a, 0xffd0a0], bloom: 0.45 },
+  'cloudsea-peaks': { turf: 0xa9b456, bare: 0xd8b88c, rock: 0xc4a184, tip: [1.32, 1.15, 0.82], tall: 0.85, thick: 0.85, snow: 0, flowers: [0xffffff, 0xffc94f, 0xffa27a, 0xffe9a0], bloom: 0.45 },
   mountains: { turf: 0x74a856, bare: 0xb9ad9c, rock: 0x98a4d2, tip: [1.25, 1.15, 0.9], tall: 0.8, thick: 0.6, snow: 0, flowers: [0xffffff, 0xffe27a, 0xc9b8ff, 0xffffff], bloom: 0.3 },
 };
 
@@ -45,8 +49,8 @@ export function landAt(x: number, z: number): RegionId {
   return sector === 'pale-steppe' || sector === 'whisperwood' ? sector : 'mountains';
 }
 
-const SIZE = 256;
-const HALF = 384;
+const SIZE = 512;
+const HALF = 1440;
 
 export interface GroundPaint {
   turf: THREE.DataTexture;
@@ -80,12 +84,12 @@ export function groundPaint(): GroundPaint {
     for (let i = 0; i < n; i++) {
       const x = -HALF + (i - 3.5) * step;
       const z = -HALF + (j - 3.5) * step;
-      const wx = x + (noise2(x * 0.045 + 5, z * 0.045) - 0.5) * 26;
-      const wz = z + (noise2(x * 0.045, z * 0.045 + 9) - 0.5) * 26;
+      const wx = x + (noise2(x * 0.045 + 5, z * 0.045) - 0.5) * 20;
+      const wz = z + (noise2(x * 0.045, z * 0.045 + 9) - 0.5) * 20;
       field.set(rows.get(landAt(wx, wz))!, (j * n + i) * 12);
     }
   }
-  for (let pass = 0; pass < 6; pass++) {
+  for (let pass = 0; pass < 2; pass++) {
     const out = new Float32Array(field.length);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {

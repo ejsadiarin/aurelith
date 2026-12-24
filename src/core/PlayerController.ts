@@ -223,7 +223,7 @@ export class PlayerController extends CameraDirector {
         nextX = this.playerPos.x;
         nextZ = this.playerPos.z;
       }
-      this.fireHint('deep-water', 'Too deep to wade. Fly over Glasswater, or take the stepping stones.', 4200);
+      this.fireHint('deep-water', 'Too deep to wade. Fly over it, or go round.', 4200);
     }
     if (this.moveTarget) {
       const before = distanceXZ(this.playerPos, this.moveTarget);

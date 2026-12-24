@@ -49,14 +49,20 @@ export const OVERLAY_GLSL = /* glsl */ `
 `;
 
 const VERT = /* glsl */ `
+  ${MOOD_GLSL}
   attribute vec4 aFlow;  // direction xz, speed, ripple scale
   varying vec3 vWorld;
   varying vec4 vFlow;
   varying float vZ;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
-    vWorld = w.xyz;
     vFlow = aFlow;
+    #ifdef SEA
+    // The sea breathes: a slow tide, and each wave running a little up the sand.
+    w.y += 0.05 * sin(M_TIME * 0.05) + aFlow.z * 0.055 * sin(M_TIME * 0.95 + position.x * 0.021 + 1.6 * sin(position.x * 0.007));
+    vFlow.z = 0.12;
+    #endif
+    vWorld = w.xyz;
     vec4 v = viewMatrix * w;
     vZ = -v.z;
     gl_Position = projectionMatrix * v;
@@ -156,7 +162,14 @@ const FRAG = /* glsl */ `
       col += (col + 0.1) * M_SUN * web * M_CAUSTIC * smoothstep(0.02, 0.35, deep) * smoothstep(4.0, 0.6, deep) * exp(-dist * 0.02);
     }
     float thick = deep * mix(1.0, 1.7, 1.0 - abs(dir.y));
-    vec3 body = mix(M_WATER, air.rgb, air.a);
+    vec3 own = M_WATER;
+    #ifdef SEA
+    own = mix(own * vec3(1.1, 1.45, 1.4), own * vec3(0.16, 0.36, 0.74), smoothstep(2.5, 13.0, deep));
+    // Slow swells, light on their backs.
+    float swell = vnoise(vWorld.xz * vec2(0.022, 0.06) + vec2(t * 0.02, t * 0.16));
+    own *= 0.86 + 0.3 * swell;
+    #endif
+    vec3 body = mix(own, air.rgb, air.a);
     col = mix(col, body, 1.0 - exp(-thick * M_WATER_K));
 
     // Mirror.
@@ -193,7 +206,11 @@ const FRAG = /* glsl */ `
       }
     }
     float cosv = max(dot(-dir, n), 0.0);
+    #ifdef SEA
+    float fres = (0.03 + 0.46 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.6, deep);
+    #else
     float fres = (0.03 + 0.82 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.3, deep);
+    #endif
     col = mix(col, seen, fres);
 
     // Foam: a lapping line, a broken second one, lace, and streaks on running water.
@@ -208,10 +225,27 @@ const FRAG = /* glsl */ `
       vec2 q = vec2(dot(at, wd), dot(at, vec2(-wd.y, wd.x)));
       foam = max(foam, smoothstep(0.66, 0.8, vnoise(q * vec2(0.5, 3.4)) * 0.7 + vnoise(q * vec2(1.3, 8.0)) * 0.42) * 0.42 * smoothstep(0.3, 1.0, speed));
     }
+    float white_ = 0.0;
+    #ifdef SEA
+    if (deep < 3.4) {
+      // Lines of surf, running in along lines of equal depth.
+      float off = deep / 0.045;
+      float phase = off / 19.0 + t * 0.15 + 1.3 * vnoise(vWorld.xz * 0.018) + 0.16 * vnoise(vWorld.xz * 0.16 + 5.0);
+      float f = fract(phase);
+      float one = hash21(vec2(floor(phase), 3.0));
+      float rise = smoothstep(70.0, 14.0, off) * (0.55 + 0.45 * one) * smoothstep(0.25, 0.5, vnoise(vWorld.xz * 0.03 + floor(phase) * 7.0) + 0.3 * smoothstep(30.0, 8.0, off));
+      float lace = smoothstep(0.02, 0.2, net(vWorld.xz * 0.75 + vec2(0.0, t * 0.1), t * 0.5) * (1.0 + dist * 0.01));
+      float crest = smoothstep(0.0, 0.03, f) * smoothstep(0.24, 0.06, f);
+      float wake = smoothstep(0.02, 0.06, f) * smoothstep(0.55, 0.08, f) * (1.0 - lace) * 0.75;
+      white_ = clamp(max(crest, wake) * rise, 0.0, 1.0);
+      // The last thin sheet over the sand.
+      white_ = max(white_, smoothstep(0.075, 0.0, deep) * (0.45 + 0.4 * lap));
+    }
+    #endif
     vec3 half_ = normalize(M_SUN_DIR - dir);
     float glint = smoothstep(0.35, 0.7, pow(max(dot(n, half_), 0.0), 900.0));
     vec3 white = mix(M_SHADE * 1.05, M_SUN, 0.72) + moodLamps(vWorld, n) * 0.6;
-    col = mix(col, mix(white, air.rgb, air.a), clamp(foam, 0.0, 1.0) * 0.9 * exp(-dist * 0.006));
+    col = mix(col, mix(white, air.rgb, air.a), clamp(max(foam * exp(-dist * 0.006), white_ * exp(-dist * 0.0012)), 0.0, 1.0) * 0.9);
     col += M_SUN * glint * 1.6 * (1.0 - air.a);
     // Lamps lay a soft path on the surface.
     col += moodLamps(vWorld, n) * 0.1;
@@ -219,8 +253,9 @@ const FRAG = /* glsl */ `
   }
 `;
 
-export function waterMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({ name: 'clear-water', uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+/** `sea`: swell, surf along the shallows, and deep blue beyond them. */
+export function waterMaterial(sea = false): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({ name: sea ? 'sea-water' : 'clear-water', defines: sea ? { SEA: 1 } : {}, uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
 }
 
 const _frustum = new THREE.Frustum();

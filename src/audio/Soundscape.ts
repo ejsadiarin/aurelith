@@ -30,6 +30,7 @@ export interface Surroundings {
 /** Bed levels per place, before what is near. */
 export const BEDS: Record<MoodId, Partial<Record<Bed, number>>> = {
   skyfall: { morning: 0.6, leaves: 0.22, breeze: 0.12 },
+  beach: { breeze: 0.3 },
   sakura: { spring: 0.42, leaves: 0.1 },
   hearth: { crickets: 0.5, dusk: 0.3 },
   glowcap: { nightingale: 0.42, shimmer: 0.4 },
@@ -46,6 +47,7 @@ type Life = 'songbird' | 'robin' | 'blackbird' | 'warbler' | 'chimes' | 'temple'
 /** Seconds between a place's small lives, on average. */
 export const LIVES: Record<MoodId, Partial<Record<Life, number>>> = {
   skyfall: { blackbird: 13 },
+  beach: {},
   sakura: { warbler: 17, robin: 15, chimes: 13, temple: 46 },
   hearth: { owl: 24, windbell: 21 },
   glowcap: { drip: 2.6, spore: 6 },

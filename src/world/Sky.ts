@@ -4,8 +4,8 @@ import { MOOD_GLSL } from './anime/light';
 import { LAMPS, MOOD } from './anime/moods';
 
 const SKY_RADIUS = 380;
-/** Heaped clouds stand on this circle round the eye (m); the camera sees 900. */
-const CLOUD_RADIUS = 830;
+/** Heaped clouds stand on this circle round the eye (m); the camera sees 2600. */
+const CLOUD_RADIUS = 2150;
 
 const moodUniforms = (): Record<string, THREE.IUniform> => ({ uMood: { value: MOOD }, uLamp: { value: LAMPS } });
 
