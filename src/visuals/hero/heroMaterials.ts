@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { createToonGradient, toon } from '../characters/ProceduralKit';
+import { FORGE, type WeaponLook } from './procedural/WeaponModels';
 
 export interface HeroMaterials {
   gradient: THREE.DataTexture;
@@ -75,6 +76,26 @@ export function createHeroMaterials(): HeroMaterials {
       blending: THREE.AdditiveBlending,
     }),
   };
+}
+
+/** #152: the modelled weapons on the classic heroes: the toon steps of their clothes, with metal and light of its own. */
+export function createWeaponLook(gradient: THREE.Texture): WeaponLook {
+  const glow = { value: 1 };
+  const surface = new THREE.MeshToonMaterial({ gradientMap: gradient, vertexColors: true, side: THREE.DoubleSide });
+  surface.name = 'hero-weapon';
+  surface.onBeforeCompile = (shader) => {
+    shader.uniforms.uForge = glow;
+    shader.vertexShader = FORGE.vertexHead + shader.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n${FORGE.vertexMain}`);
+    shader.fragmentShader = FORGE.fragmentHead + shader.fragmentShader.replace('#include <opaque_fragment>', `{
+      vec3 col = outgoingLight;
+      vec3 forgeV = normalize( vViewPosition );
+      ${FORGE.fragment}
+      outgoingLight = col;
+    }
+    #include <opaque_fragment>`);
+  };
+  surface.customProgramCacheKey = () => 'hero-weapon';
+  return { surface, glow };
 }
 
 export function disposeHeroMaterials(m: HeroMaterials): void {

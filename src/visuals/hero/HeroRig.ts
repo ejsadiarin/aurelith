@@ -13,7 +13,8 @@ import type { ClassId, HeroId } from '../../game/types';
 import { AnimGraph, type GraphInput } from './AnimGraph';
 import { PetHand, type Stroke } from './PetHand';
 import { FootIk, type GroundSampler } from './FootIk';
-import type { HeroMaterials } from './heroMaterials';
+import { createWeaponLook, type HeroMaterials } from './heroMaterials';
+import { WeaponDress, type WeaponModels } from './procedural/WeaponModels';
 import { ScabbardHold } from './ScabbardHold';
 import { UprightHold } from './UprightHold';
 import { WeaponPose, type SwingState } from './WeaponPose';
@@ -62,6 +63,8 @@ export interface RigInput extends GraphInput {
   elapsed: number;
   /** 0..1 held charge: the cape lifts on the gathered energy (#12). */
   charge?: number;
+  /** 0..1 of a spell in hand: the weapon's light swells with it (#152). */
+  glow?: number;
   /** Air acting on hair and cloth: wind minus body velocity, scaled (m/s², world). */
   airflow: THREE.Vector3;
   /** #89: the weapon's own choreography, while a basic attack plays. */
@@ -89,6 +92,8 @@ export interface HeroBody {
   readonly focus: THREE.Object3D;
   /** Left palm (spell glow / handAnchor). */
   readonly palm: THREE.Object3D;
+  /** #152: the held weapon is a model that carries its own crystal and light. */
+  readonly dressed: boolean;
   /** The held weapon's tip (smears). */
   readonly tip: THREE.Object3D | null;
   /** The left blade's tip, for a pair (#89). */
@@ -135,11 +140,13 @@ export class HeroRig implements HeroBody {
   private readonly carry: WeaponCarry;
   private readonly scabbard = new ScabbardHold();
   private family: WeaponFamily = 'staff';
+  private readonly dress: WeaponDress | null = null;
 
   constructor(
     readonly hero: HeroId,
     source: HeroSource,
     mats: HeroMaterials,
+    weapons: WeaponModels | null = null,
   ) {
     this.root.name = `hero-${hero}`;
     this.model = source.scene;
@@ -160,7 +167,12 @@ export class HeroRig implements HeroBody {
     const mannequinY = mannequinPelvis ? mannequinPelvis.getWorldPosition(new THREE.Vector3()).y : heroY;
     const pelvisScale = mannequinY > 0.01 ? heroY / mannequinY : 1;
 
-    const context: KitContext = { hero, bones: this.bones, mats, model: this.model };
+    if (weapons) {
+      const look = createWeaponLook(mats.gradient);
+      this.ownedMaterials.push(look.surface);
+      this.dress = new WeaponDress(weapons, look);
+    }
+    const context: KitContext = { hero, bones: this.bones, mats, model: this.model, dress: this.dress ?? undefined };
     this.kits = buildClassKits(context);
     this.arms = buildArms(context);
     this.weaponPose = new WeaponPose(context);
@@ -247,6 +259,7 @@ export class HeroRig implements HeroBody {
     // One world-matrix refresh for the posed skeleton; the springs walk their
     // chains from here without recursive updates (parents first: the root moved).
     this.root.updateWorldMatrix(true, true);
+    this.dress?.update(dt, this.family, input.stance?.drawn ?? 1, input.glow ?? 0);
     for (const system of [this.hairSprings, springs]) {
       system.force.copy(input.airflow);
       system.lift = (input.charge ?? 0) * 28;
@@ -314,6 +327,10 @@ export class HeroRig implements HeroBody {
     return this.arms.families[this.family].focus;
   }
 
+  get dressed(): boolean {
+    return this.dress?.has(this.family) ?? false;
+  }
+
   get tip(): THREE.Object3D | null {
     return this.arms.families[this.family].tip;
   }
@@ -358,6 +375,7 @@ export class HeroRig implements HeroBody {
   dispose(): void {
     this.graph.dispose();
     this.arms.bow.dispose();
+    this.dress?.dispose();
     for (const list of Object.values(this.cloths)) for (const cloth of list) cloth.dispose();
     this.root.traverse((object) => {
       const mesh = object as THREE.Mesh;

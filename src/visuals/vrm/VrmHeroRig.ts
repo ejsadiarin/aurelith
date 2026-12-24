@@ -24,6 +24,7 @@ import { ScabbardHold } from '../hero/ScabbardHold';
 import { WeaponPose } from '../hero/WeaponPose';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import type { KitContext } from '../hero/procedural/Gear';
+import { WeaponDress, type WeaponModels } from '../hero/procedural/WeaponModels';
 import { UprightHold } from '../hero/UprightHold';
 import { mapHumanoid } from './humanoid';
 import { SpringBones, type SpringCollider } from '../anim/SpringBones';
@@ -66,6 +67,7 @@ export class VrmHeroRig implements HeroBody {
   private readonly scabbard = new ScabbardHold();
   private family: WeaponFamily = 'staff';
   private readonly cel = new CelKit();
+  private readonly dress: WeaponDress | null;
   private cape: SpringCloth | null = null;
   private readonly capeSprings = new SpringBones();
   private readonly clothMaterials: MToonMaterial[] = [];
@@ -85,6 +87,7 @@ export class VrmHeroRig implements HeroBody {
     private readonly outfits: Outfits = {},
     /** #149: what they wear; only the traveller's clothes come with a cape. */
     readonly attire: Attire = 'traveller',
+    weapons: WeaponModels | null = null,
   ) {
     this.root.name = `vrm-${hero}`;
     this.model.name = 'vrm-model';
@@ -110,7 +113,8 @@ export class VrmHeroRig implements HeroBody {
     const blush = { value: 0.3 };
     this.materials = tuneMaterials(vrm, blush);
     this.dressMeshes();
-    const context = { hero, bones: this.bones, mats, model: this.model };
+    this.dress = weapons ? new WeaponDress(weapons, this.cel.look) : null;
+    const context: KitContext = { hero, bones: this.bones, mats, model: this.model, dress: this.dress ?? undefined };
     this.kits = buildVrmKits(context);
     // Welded into one cel mesh and hull each; the rune bands are light, not steel.
     this.arms = buildArms(context, (piece) => this.cel.weld(piece));
@@ -173,10 +177,12 @@ export class VrmHeroRig implements HeroBody {
     this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
+    this.staff.seat(arm.held[0]);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
     this.root.updateWorldMatrix(true, true);
+    this.dress?.update(dt, this.family, input.stance?.drawn ?? 1, input.glow ?? 0);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
     this.graph.watched = this.hasEye && this.eye.distanceTo(this.root.getWorldPosition(_watch)) < 3.2;
     this.vrm.nodeConstraintManager?.update();
@@ -235,6 +241,10 @@ export class VrmHeroRig implements HeroBody {
     return this.arms.families[this.family].focus;
   }
 
+  get dressed(): boolean {
+    return this.dress?.has(this.family) ?? false;
+  }
+
   get tip(): THREE.Object3D | null {
     return this.arms.families[this.family].tip;
   }
@@ -266,6 +276,7 @@ export class VrmHeroRig implements HeroBody {
     this.arms.bow.dispose();
     this.cape?.dispose();
     this.cel.dispose();
+    this.dress?.dispose();
     for (const texture of Object.values(this.outfits)) texture?.dispose();
     this.root.traverse((object) => {
       const mesh = object as THREE.Mesh;

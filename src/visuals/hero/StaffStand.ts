@@ -27,12 +27,22 @@ const REST: Record<'seraphine' | 'elian', [out: number, down: number, ahead: num
   seraphine: [0.6, 0.5, 0.36],
   elian: [0.52, 0.56, 0.44],
 };
+/** Her arm hangs against the skirt: a wand is held a little out and forward, or its grip goes through the leg (#152). */
+const WAND: [out: number, down: number, ahead: number] = [0.34, 0.74, 0.42];
+/** Which way each points, in hero space: the shaft upright, the wand at its carry angle (`Arms.CARRY`). */
+const SHAFT_UP = new THREE.Vector3(-0.09, 1, 0.03).normalize();
+const WAND_UP = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(0.75, 0, 0.15));
 /** How far the shaft may slide through the hand to stand on the ground, m. */
 const SLIDE = 0.55;
 
 export class StaffStand {
   weight = 0;
+  /** How far the shaft is slid through the hand now, m. */
+  private slide = 0;
   private readonly length: number;
+  private readonly arm: readonly THREE.Bone[];
+  /** The clip's own pose of the arm this frame. */
+  private readonly clip = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
   private readonly home = new Map<THREE.Object3D, { at: THREE.Vector3; foot: number }>();
 
   constructor(
@@ -41,6 +51,7 @@ export class StaffStand {
     private readonly lower: THREE.Bone,
     private readonly hand: THREE.Bone,
   ) {
+    this.arm = [upper, lower, hand];
     const at = (b: THREE.Object3D): THREE.Vector3 => b.getWorldPosition(new THREE.Vector3());
     this.length = at(upper).distanceTo(at(lower)) + at(lower).distanceTo(at(hand));
   }
@@ -69,13 +80,15 @@ export class StaffStand {
   /** `taken`: how far a two-handed stance or a swing has the arms already. */
   update(dt: number, held: Held | undefined, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D, speed: number, taken: number): void {
     const long = family === 'staff' || family === 'spear';
-    const quiet = long && (graph.state === 'loco' || graph.state === 'fidget' || graph.state === 'land' || graph.state === 'interact') && !graph.upperActive;
+    const wand = family === 'wand' && this.hero === 'seraphine';
+    const quiet = (long || (wand && !graph.relaxed)) && (graph.state === 'loco' || graph.state === 'fidget' || graph.state === 'land' || graph.state === 'interact') && !graph.upperActive;
     const want = quiet ? (1 - taken) * (1 - THREE.MathUtils.smoothstep(speed, 0.6, 3.4)) : 0;
-    this.weight = damp(this.weight, want, want < this.weight ? 13 : 7, dt);
+    this.slide = 0;
+    this.weight = damp(this.weight, want, want < this.weight ? (wand ? 7 : 13) : wand ? 3.5 : 7, dt);
     if (!held) return;
     const object = held.object;
     const home = this.homeOf(object);
-    if (this.weight < 0.002 || !long) {
+    if (this.weight < 0.002 || !(long || wand)) {
       if (long) object.position.copy(home.at);
       return;
     }
@@ -84,25 +97,41 @@ export class StaffStand {
     root.getWorldQuaternion(_root);
     this.hand.updateWorldMatrix(true, false);
     this.hand.getWorldPosition(_at);
-    const [out, down, ahead] = REST[this.hero];
+    const [out, down, ahead] = wand ? WAND : REST[this.hero];
     this.upper.getWorldPosition(_goal).add(_pole.set(-out, -down, ahead).multiplyScalar(this.length).applyQuaternion(_root));
     // Swung round in front of the hip, not through it.
     _goal.lerpVectors(_at, _goal, w).add(_pole.set(-0.09, 0, 0.05).multiplyScalar(Math.sin(Math.PI * w)).applyQuaternion(_root));
+    const arm = this.arm;
+    for (let i = 0; i < 3; i++) this.clip[i].copy(arm[i].quaternion);
     this.hand.getWorldQuaternion(_was);
     reach(this.upper, this.lower, this.hand, _goal, _pole.set(-0.75, -0.55, -0.35).normalize().applyQuaternion(_root));
     // The fist turns with the forearm, then the wrist brings the shaft upright.
     this.hand.getWorldQuaternion(_hand);
     _shaft.set(0, 1, 0).applyQuaternion(_was.copy(_hand).multiply(held.rest));
-    _up.set(-0.09, 1, 0.03).normalize().applyQuaternion(_root);
+    _up.copy(wand ? WAND_UP : SHAFT_UP).applyQuaternion(_root);
     _turn.setFromUnitVectors(_shaft, _up).slerp(_none, 1 - w);
     setWorld(this.hand, _hand.premultiply(_turn));
+    // The elbow's own way round comes in with the pose: taken whole from the first frame, the arm snapped into it.
+    const own = 1 - THREE.MathUtils.smoothstep(this.weight, 0, 0.6);
+    if (own > 0) {
+      for (let i = 0; i < 3; i++) arm[i].quaternion.slerp(this.clip[i], own);
+      this.upper.updateWorldMatrix(false, true);
+    }
 
+    if (wand) return;
     // The foot of the shaft on the ground under it.
     const scale = object.getWorldScale(_pole).y;
     this.hand.getWorldPosition(_at);
     const foot = root.getWorldPosition(_goal).y - _at.y;
     const slide = THREE.MathUtils.clamp(foot / _up.y / scale - home.foot, -SLIDE, SLIDE) * w;
-    _shaft.set(0, slide, 0).applyQuaternion(held.rest);
-    object.position.copy(home.at).add(_shaft);
+    this.slide = slide;
+    this.seat(held);
+  }
+
+  /** Call again once the shaft's turn is final: it is slid along itself, or it leaves the fist (#152). */
+  seat(held: Held | undefined): void {
+    if (!held || this.slide === 0) return;
+    const { object } = held;
+    object.position.copy(this.homeOf(object).at).add(_shaft.set(0, this.slide, 0).applyQuaternion(object.quaternion));
   }
 }

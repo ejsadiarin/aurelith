@@ -11,6 +11,7 @@ import type { Stance } from '../../game/stance';
 import type { AnimGraph } from './AnimGraph';
 import type { Arms, Held } from './procedural/Arms';
 import { attach, bonePos, buildScabbard, type KitContext } from './procedural/Gear';
+import type { ScabbardKind } from './procedural/WeaponModels';
 import { reach, setWorld } from './WeaponPose';
 
 type Side = 'l' | 'r';
@@ -76,6 +77,7 @@ export class WeaponCarry {
       const hand = ctx.bones.get(`hand_${s}`);
       return upper && lower && hand ? { upper, lower, hand } : null;
     };
+    const fitted = new Set<THREE.Object3D>();
     const items = Object.fromEntries(WEAPON_FAMILIES.map((id) => [id, []])) as unknown as Record<WeaponFamily, Item[]>;
     /**
      * A rest place: the weapon's grip at `at`, its +Y along `along`, and its −X
@@ -106,7 +108,7 @@ export class WeaponCarry {
       const sheath = rest.sheath ?? null;
       if (sheath) {
         anchor.add(sheath);
-        finish(sheath);
+        if (!fitted.has(sheath)) finish(sheath);
       }
       return {
         held,
@@ -128,6 +130,12 @@ export class WeaponCarry {
       if (item.sheath) this.sheaths.push({ family, object: item.sheath });
     };
 
+    /** #152: cut to the modelled blade where there is one. */
+    const scabbard = (kind: ScabbardKind, mirrored = false): THREE.Object3D => {
+      const sheath = ctx.dress?.scabbard(kind, mirrored);
+      if (sheath) fitted.add(sheath);
+      return sheath ?? buildScabbard(ctx.mats, kind);
+    };
     const up = v(0, 1, 0);
     const rearward = v(0, 0, -1);
     /** Drawn from the hip forward and across; from the back up over the shoulder. */
@@ -135,11 +143,11 @@ export class WeaponCarry {
     const backArc = v(-0.38, 0.2, 0);
     // Katana: thrust through the sash at the left hip, edge up, hilt forward.
     const katana = v(0.24, -0.42, -0.88).normalize();
-    add('katana', 'pelvis', v(hips.x + side + 0.03, hips.y + 0.1, hips.z + 0.17), katana, { edge: up }, { arm: 'r', pull: katana.clone().multiplyScalar(-0.3), arc: hipArc, sheath: buildScabbard(ctx.mats, 'katana') });
+    add('katana', 'pelvis', v(hips.x + side + 0.03, hips.y + 0.1, hips.z + 0.17), katana, { edge: up }, { arm: 'r', pull: katana.clone().multiplyScalar(-0.3), arc: hipArc, sheath: scabbard('katana') });
     const worn = items.katana[0]?.sheath;
     if (worn) arms.families.katana.scabbard = { object: worn, position: worn.position.clone(), rest: worn.quaternion.clone() };
     const sword = v(0.24, -0.74, -0.63).normalize();
-    add('longsword', 'pelvis', v(hips.x + side + 0.05, hips.y + 0.08, hips.z + 0.09), sword, { flat: v(1, 0, 0.3) }, { arm: 'r', pull: sword.clone().multiplyScalar(-0.34), arc: hipArc, sheath: buildScabbard(ctx.mats, 'longsword') });
+    add('longsword', 'pelvis', v(hips.x + side + 0.05, hips.y + 0.08, hips.z + 0.09), sword, { flat: v(1, 0, 0.3) }, { arm: 'r', pull: sword.clone().multiplyScalar(-0.34), arc: hipArc, sheath: scabbard('longsword') });
     // Twin longswords: crossed on the back, a hilt over each shoulder.
     for (const s of [1, -1] as const) {
       const blade = v(0.46 * s, -0.89, 0).normalize();
@@ -148,11 +156,11 @@ export class WeaponCarry {
         pull: blade.clone().multiplyScalar(-0.24),
         pole: v(-0.8 * s, 0.25, 0.5),
         arc: v(-0.3 * s, 0.2, 0),
-        sheath: buildScabbard(ctx.mats, 'twinblades'),
+        sheath: scabbard('twinblades', s < 0),
       });
     }
     // The greataxe on the back, head up over the right shoulder.
-    add('greataxe', 'spine_03', v(0.17, hips.y, back - 0.03), v(-0.48, 0.88, 0), { flat: rearward }, { arm: 'r', grab: 0.52, pull: v(0, 0.08, -0.05), pole: v(-0.85, 0.1, 0.45), arc: backArc });
+    add('greataxe', 'spine_03', v(0.17, hips.y, back - 0.055), v(-0.48, 0.88, 0), { flat: rearward }, { arm: 'r', grab: 0.52, pull: v(0, 0.08, -0.05), pole: v(-0.85, 0.1, 0.45), arc: backArc });
     add('bow', 'spine_03', v(0.01, chest.y - 0.08, back - 0.07), v(0.56, 0.83, 0), { flat: v(0, 0, -1) }, { arm: 'l', grab: 0.34, pole: v(0.85, 0.1, 0.45), arc: v(0.38, 0.2, 0) });
     // Wand: tucked in the belt at the right hip, grip up.
     add('wand', 'pelvis', v(hips.x - side - 0.07, hips.y + 0.14, hips.z + 0.02), v(-0.16, -0.95, -0.27), { flat: v(-1, 0, 0) }, { arm: 'r', pole: v(-0.7, -0.1, -0.7), arc: v(-0.12, 0, 0.1) });

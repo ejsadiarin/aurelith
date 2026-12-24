@@ -27,6 +27,7 @@ import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from '.
 import { FallbackHero } from './hero/procedural/FallbackHero';
 import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
+import { WeaponModels } from './hero/procedural/WeaponModels';
 import { vrmRigRequested } from './vrm/flag';
 import { BLADE_SWINGS } from '../combat/bladeSwings';
 import { castSpeed, FAMILY, type WeaponFamily } from '../game/builds';
@@ -238,6 +239,7 @@ export class Mage {
    * anime heroes (#75); each falls back to the classic rig on its own.
    */
   async attachAssets(assets: AssetLoader, vrm = vrmRigRequested()): Promise<boolean> {
+    const weaponsReady = WeaponModels.load(assets);
     const [anims, ...textures] = await Promise.all([
       assets.load<GLTF>('hero-anims'),
       ...Object.values(OUTFIT_TEXTURES).map((id) => assets.load<THREE.Texture>(id)),
@@ -256,17 +258,18 @@ export class Mage {
       texture.needsUpdate = true;
       outfit[key] = texture;
     });
+    const weapons = await weaponsReady;
     // #75: ?rig=vrm. A hero without a usable VRM keeps the classic rig.
     const avatars = vrm
-      ? await import('./vrm').then((module) => module.loadVrmHeroes(HERO_IDS, assets, anims, this.mats)).catch(() => ({}) as Partial<Record<HeroId, HeroBody>>)
+      ? await import('./vrm').then((module) => module.loadVrmHeroes(HERO_IDS, assets, anims, this.mats, 'traveller', weapons)).catch(() => ({}) as Partial<Record<HeroId, HeroBody>>)
       : {};
-    if (vrm) this.dress = async (hero, attire) => (await (await import('./vrm')).loadVrmHeroes([hero], assets, anims, this.mats, attire))[hero] ?? null;
+    if (vrm) this.dress = async (hero, attire) => (await (await import('./vrm')).loadVrmHeroes([hero], assets, anims, this.mats, attire, weapons))[hero] ?? null;
     for (const hero of HERO_IDS) {
       let rig: HeroBody | undefined = avatars[hero];
       if (!rig) {
         const instance = assets.instance(`hero-${hero}`);
         if (!instance) continue;
-        rig = new HeroRig(hero, { scene: instance.root, clips: anims.animations, clipRoot: anims.scene, textures: outfit }, this.mats);
+        rig = new HeroRig(hero, { scene: instance.root, clips: anims.animations, clipRoot: anims.scene, textures: outfit }, this.mats, weapons);
       }
       this.welcome(rig);
       this.rigs[hero] = rig;
@@ -621,6 +624,7 @@ export class Mage {
     input.elapsed = elapsed;
     input.stroke = this.stroke;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
+    input.glow = this.spellGlow;
     this.hurtT = Math.max(0, this.hurtT - dt);
     input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 ? 'hurt' : this.moved.for > 0 ? this.moved.mood : this.stroke.on ? 'tender' : this.actionMood();
     this.moved.for = Math.max(0, this.moved.for - dt);
@@ -751,7 +755,7 @@ export class Mage {
     const rig = this.rig;
     const focus = rig ? rig.focus : this.fallback?.focus;
     const palm = rig ? rig.palm : this.fallback?.palm;
-    if (focus) this.fx.mount(focus, this.family);
+    if (focus) this.fx.mount(focus, this.family, rig?.dressed ?? false);
     if (palm) {
       palm.add(this.handAnchor);
       palm.add(this.fx.palmGlow);

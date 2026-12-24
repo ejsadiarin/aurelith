@@ -8,6 +8,7 @@ import type { AssetLoader, VrmSource } from '../../assets/AssetLoader';
 import type { Attire, HeroId } from '../../game/types';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import { DYES, firstDyes } from '../../game/attire';
+import type { WeaponModels } from '../hero/procedural/WeaponModels';
 import { vrmOverride } from './flag';
 import { VrmHeroRig, type Outfits } from './VrmHeroRig';
 
@@ -26,6 +27,7 @@ export async function loadVrmHeroes(
   anims: GLTF,
   mats: HeroMaterials,
   attire: Attire = 'traveller',
+  weapons: WeaponModels | null = null,
 ): Promise<Partial<Record<HeroId, VrmHeroRig>>> {
   const out: Partial<Record<HeroId, VrmHeroRig>> = {};
   const override = vrmOverride();
@@ -52,7 +54,7 @@ export async function loadVrmHeroes(
         : await assets.load<VrmSource>(attire === 'traveller' ? `vrm-${hero}` : `vrm-${hero}-${attire}`);
       if (!source) return;
       try {
-        out[hero] = new VrmHeroRig(hero, await source.instance(), { root: anims.scene, clips: anims.animations }, mats, outfits, attire);
+        out[hero] = new VrmHeroRig(hero, await source.instance(), { root: anims.scene, clips: anims.animations }, mats, outfits, attire, weapons);
       } catch (error) {
         console.warn(`AURELITH assets: ${hero}'s VRM can't be used; keeping the current hero`, error);
       }

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { MToonMaterial } from '@pixiv/three-vrm';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FORGE, type WeaponLook } from '../hero/procedural/WeaponModels';
 import { LIFTED_SHADOWS, sinkOutline } from './materials';
 
 const _m = new THREE.Matrix4();
@@ -48,14 +49,22 @@ function capeTexture(cloth: number, trim: number): THREE.DataTexture {
 export class CelKit {
   private readonly surface: MToonMaterial;
   private readonly outline: MToonMaterial;
+  private readonly forged: MToonMaterial;
+  /** #152: the modelled weapons: the same cel surface with painted reflections and light of its own. */
+  readonly look: WeaponLook;
   private readonly cloths = new Map<number, MToonMaterial>();
 
   constructor() {
-    this.surface = this.make({ side: THREE.DoubleSide, vertexColors: true });
-    this.surface.name = 'vrm-weapon';
-    this.surface.ignoreVertexColor = false;
-    this.surface.shadeColorFactor.setRGB(0.42, 0.36, 0.5);
-    this.surface.parametricRimColorFactor.setRGB(0.5, 0.4, 0.26);
+    this.surface = this.steel('vrm-weapon');
+    this.forged = this.steel('vrm-weapon-forged');
+    const glow = { value: 1 };
+    (this.forged.uniforms as Record<string, THREE.IUniform>).uForge = glow;
+    this.forged.vertexShader = FORGE.vertexHead + this.forged.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n${FORGE.vertexMain}`);
+    this.forged.fragmentShader = FORGE.fragmentHead + this.forged.fragmentShader.replace('// -- MToon: Emission', `{
+      vec3 forgeV = viewDir;
+      ${FORGE.fragment}
+    }
+    // -- MToon: Emission`);
     this.outline = this.make({ side: THREE.BackSide, vertexColors: true });
     this.outline.name = 'vrm-weapon-outline';
     this.outline.isOutline = true;
@@ -66,6 +75,16 @@ export class CelKit {
     this.outline.outlineColorFactor.setRGB(0.2, 0.14, 0.2);
     this.outline.outlineLightingMixFactor = 1;
     sinkOutline(this.outline, 0.006);
+    this.look = { surface: this.forged, outline: this.outline, glow };
+  }
+
+  private steel(name: string): MToonMaterial {
+    const material = this.make({ side: THREE.DoubleSide, vertexColors: true });
+    material.name = name;
+    material.ignoreVertexColor = false;
+    material.shadeColorFactor.setRGB(0.42, 0.36, 0.5);
+    material.parametricRimColorFactor.setRGB(0.5, 0.4, 0.26);
+    return material;
   }
 
   /** A cel cape: painted folds in two tones and a trim along its edges. */
@@ -126,6 +145,7 @@ export class CelKit {
 
   dispose(): void {
     this.surface.dispose();
+    this.forged.dispose();
     this.outline.dispose();
     for (const material of this.cloths.values()) {
       material.map?.dispose();

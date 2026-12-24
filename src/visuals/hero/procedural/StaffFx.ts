@@ -87,8 +87,9 @@ export class StaffFx {
   /**
    * Re-home the orb on the held weapon's focus: the staff's living crystal, a
    * small one on the wand, a hidden spell origin in a bare palm (#88).
+   * A modelled weapon (`dressed`, #152) brings its own crystal and light.
    */
-  mount(focus: THREE.Object3D, family: WeaponFamily): void {
+  mount(focus: THREE.Object3D, family: WeaponFamily, dressed = false): void {
     focus.add(this.orb);
     this.bands = family === 'runehands';
     this.orb.position.set(0, 0, 0);
@@ -98,8 +99,8 @@ export class StaffFx {
     else this.orbBaseScale.set(0.34, 0.5, 0.34);
     this.orb.scale.copy(this.orbBaseScale);
     // #109: a bow is wood and string; its shots leave the arrow's point.
-    this.orb.visible = family !== 'runehands' && family !== 'bow';
-    const crowned = family === 'staff' || family === 'wand';
+    this.orb.visible = !dressed && family !== 'runehands' && family !== 'bow';
+    const crowned = !dressed && (family === 'staff' || family === 'wand');
     if (crowned) {
       focus.add(this.effects);
       this.effects.scale.setScalar(family === 'staff' ? 1 : 0.42);

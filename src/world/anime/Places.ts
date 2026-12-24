@@ -1,3 +1,4 @@
+import { seaLife, weathered } from './weathered';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from '../noise';
@@ -32,6 +33,9 @@ import { ChimneySmoke } from './Ambience';
  */
 
 /** Ground the scatter leaves open for them. */
+/** The Fallen Halo: x along the coast, and its turn. */
+export const COVE = { x: 138, yaw: 0.35 } as const;
+
 export const PLACE_SITES = {
   shrine: { x: -46 + MOVED.glasswater.x, z: -193 + MOVED.glasswater.z, r: 13 },
   toriiShore: { x: -38 + MOVED.glasswater.x, z: -143 + MOVED.glasswater.z, r: 6 },
@@ -96,15 +100,19 @@ export class Places {
   readonly made: THREE.MeshStandardMaterial;
   private readonly cliff: THREE.MeshStandardMaterial;
   readonly glow: THREE.MeshBasicMaterial;
+  private readonly rock = weathered('rock');
+  private readonly ring = weathered('ring');
+  private readonly weed = seaLife(0.16);
+  private readonly coral = seaLife(0.02);
   private readonly crystal: THREE.MeshStandardMaterial;
   private readonly fallUniforms: Record<string, THREE.IUniform>;
   /** What of it is drawn over the frame (falls, smoke): shown with the valley. */
   private readonly overlay: THREE.Object3D[] = [];
 
-  constructor(gltf: GLTF, private readonly host: PlacesHost, village: ReadonlyMap<string, Piece> = new Map()) {
+  constructor(gltf: GLTF, private readonly host: PlacesHost, village: ReadonlyMap<string, Piece> = new Map(), cove: ReadonlyMap<string, Piece> = new Map()) {
     this.group.name = 'places';
     this.pieces = unpack(gltf);
-    for (const [name, piece] of village) this.pieces.set(name, piece);
+    for (const [name, piece] of [...village, ...cove]) this.pieces.set(name, piece);
     for (const [name, of] of Object.entries(HANGS)) for (const part of [name, `${name}-glow`]) if (this.pieces.has(part)) hang(this.pieces.get(part)!.geometry, of);
     const paint = (roughness: number, grain: Parameters<typeof withRockGrain>[1]): THREE.MeshStandardMaterial =>
       withRockGrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness: 0, dithering: true }), grain);
@@ -122,6 +130,7 @@ export class Places {
     this.elder();
     this.heights();
     this.seaside();
+    this.cove();
     this.peaks();
     const alps = this.pieces.get('alps');
     const peak = this.pieces.get('peak');
@@ -152,6 +161,10 @@ export class Places {
     if (name.endsWith('-glow')) return this.glow;
     if (name.startsWith('isle') || name.startsWith('pillar')) return this.cliff;
     if (name.startsWith('crystal')) return this.crystal;
+    if (name.startsWith('halo')) return this.ring;
+    if (/^(headland|sea-arch|sea-stack|cove-rock)/.test(name)) return this.rock;
+    if (name.startsWith('seagrass')) return this.weed;
+    if (name.startsWith('coral')) return this.coral;
     return this.made;
   }
 
@@ -628,6 +641,62 @@ export class Places {
       left[`driftwood-${'ab'[i % 2]}`].push([px, g(px, pz) - 0.03, pz, rnd() * 6.28, 0.7 + rnd() * 0.8]);
     }
     for (const [name, at] of Object.entries(left)) this.many(name, at, name.startsWith('drift'));
+  }
+
+  /** The Fallen Halo (#153): a ring of the old sun's machinery, drowned in a bay under sandstone. */
+  private cove(): void {
+    if (!this.pieces.has('halo')) return;
+    const g = this.host.ground;
+    const bed = (x: number, z: number): number => Math.min(g(x, z), 0);
+    const shore = (x: number): number => {
+      let z = 790;
+      while (inland(x, z) > 0 && z < 1000) z += 0.5;
+      return z;
+    };
+    const { x, yaw: turn } = COVE;
+    const edge = shore(x);
+    this.stand('halo', x, bed(x, edge + 15) + 0.2, edge + 15, turn);
+    this.lamp(x, 3, edge + 13, 26, 0x7ff5e0, 1.1);
+    this.stand('halo-shard', x - 34, g(x - 34, shore(x - 34) - 9) - 0.35, shore(x - 34) - 9, 0.5);
+    this.stand('headland', x + 52, g(x + 52, shore(x + 52) - 14), shore(x + 52) - 10, 0.16);
+    const out = shore(x + 34);
+    this.stand('sea-arch', x + 36, bed(x + 36, out + 30), out + 30, 0.5);
+    for (const [dx, dz, s, yaw] of [[54, 46, 1, 0], [66, 62, 0.72, 1.9], [44, 64, 0.5, 3.1]] as const) this.stand('sea-stack', x + dx, bed(x + dx, out + dz), out + dz, yaw, s);
+    // Fallen stone: thick under the cliff, a few in the surf.
+    const rnd = mulberry32(1530);
+    const rocks: Array<Array<[number, number, number, number, number]>> = [[], [], []];
+    const rock = (kind: number, px: number, pz: number, s: number): void => {
+      const y = g(px, pz) - 0.28 * s;
+      const yaw = rnd() * 6.28;
+      rocks[kind].push([px, y, pz, yaw, s]);
+      if (kind === 2 || s < 0.6) return;
+      _m.compose(_v.set(px, y, pz), _q.setFromAxisAngle(_up, yaw), new THREE.Vector3(s, s, s));
+      this.collide(`cove-rock-${'abc'[kind]}`, _m.clone());
+    };
+    for (let i = 0; i < 74; i++) {
+      const px = x + 40 - 34 * rnd() ** 1.6 + rnd() * 4;
+      const pz = shore(px) - 13 + rnd() * 30;
+      if (Math.hypot(px - x, pz - edge - 15) < 15) continue;
+      rock(i % 9 === 0 ? 0 : i % 3 === 0 ? 1 : 2, px, pz, 0.5 + rnd() * 1.1);
+    }
+    for (const [dx, dz, k, s] of [[-19, 4, 0, 1.15], [-22, 7, 1, 1.3], [-16, 8, 2, 1.4], [-24, 1, 2, 1.1], [15, 2, 0, 0.9], [-46, -6, 1, 1.1], [-49, -4, 2, 1.3]] as const) rock(k, x + dx, edge + dz, s);
+    rocks.forEach((list, i) => this.many(`cove-rock-${'abc'[i]}`, list));
+    // Under the clear water: coral on the stones' lee, meadows of sea grass.
+    const life: Record<string, Array<[number, number, number, number, number]>> = { 'coral-a': [], 'coral-b': [], 'coral-c': [], 'seagrass-a': [], 'seagrass-b': [] };
+    const names = Object.keys(life);
+    for (let i = 0; i < 760; i++) {
+      const px = x - 78 + rnd() * 140;
+      const pz = shore(px) + 9 + rnd() ** 1.3 * 46;
+      const y = g(px, pz);
+      if (y > -0.75) continue;
+      // In drifts, each of one kind.
+      const drift = Math.sin(px * 0.16 + 1.3) + Math.sin(pz * 0.21 + px * 0.05) + rnd() * 0.7;
+      if (drift < 0.35) continue;
+      const kind = drift > 1.55 ? Math.floor(rnd() * 3) : 3 + (Math.sin(px * 0.09) > 0 ? 1 : 0);
+      const s = (0.7 + rnd() * 0.9) * Math.min(1, -y / 1.3);
+      life[names[kind]].push([px, y - 0.04, pz, rnd() * 6.28, s]);
+    }
+    for (const [name, at] of Object.entries(life)) this.many(name, at, false);
   }
 
   /** Where the road comes out above the clouds: columns of rock with maples on top, the sky temple. */

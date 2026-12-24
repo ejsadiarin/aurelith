@@ -534,8 +534,8 @@ async function main(): Promise<void> {
     );
     // #10: the skinned rig is live, in budget, and the graph follows the controller.
     if (!ran.hero.skinned) throw new Error('hero is not the skinned rig (assets missing?)');
-    // The anime heroes (#75) carry ~30k with outlines, at no measured frame cost over the classic 25k rig.
-    if (ran.hero.triangles > 32_000) throw new Error(`hero over budget: ${ran.hero.triangles} triangles`);
+    // The anime heroes (#75) carry ~30k with outlines; the modelled weapons (#152) up to ~12k more, at no measured frame cost.
+    if (ran.hero.triangles > 45_000) throw new Error(`hero over budget: ${ran.hero.triangles} triangles`);
     if (ran.hero.state !== 'loco') throw new Error(`graph state while running: ${ran.hero.state}`);
     if (hopped.hero.state !== 'air') throw new Error(`graph state while airborne: ${hopped.hero.state}`);
     console.log(`smoke: hero rig skinned · ${ran.hero.triangles} triangles · graph loco → air`);

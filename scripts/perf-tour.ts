@@ -29,6 +29,7 @@ const VIEWPOINTS: Array<[string, number, number]> = [
   ['whisperwood', -790, 56],
   ['pale steppe', 734, -704],
   ['beach', -30, 836],
+  ['fallen halo', 112, 836],
   ['cloudsea peaks', -716, -731],
   ['veil edge', 1262, 330],
 ];

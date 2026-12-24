@@ -33,6 +33,16 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'hero-tex-dawnsworn', url: 'assets/models/hero/tex-peasant-dawnsworn.webp', kind: 'texture', group: 'boot', bytes: 47_000 },
   { id: 'hero-tex-sunblade', url: 'assets/models/hero/tex-peasant-sunblade.webp', kind: 'texture', group: 'boot', bytes: 51_000 },
   { id: 'hero-tex-veilrunner', url: 'assets/models/hero/tex-ranger-veilrunner.webp', kind: 'texture', group: 'boot', bytes: 66_000 },
+  // #152 the weapons in their hands: assets-src/blender/weapons, scripts/assets/build-weapons.ts.
+  { id: 'weapon-katana', url: 'assets/models/weapons/katana.glb', kind: 'gltf', group: 'boot', bytes: 50_000 },
+  { id: 'weapon-longsword', url: 'assets/models/weapons/longsword.glb', kind: 'gltf', group: 'boot', bytes: 47_000 },
+  { id: 'weapon-twinblades', url: 'assets/models/weapons/twinblades.glb', kind: 'gltf', group: 'boot', bytes: 39_000 },
+  { id: 'weapon-greataxe', url: 'assets/models/weapons/greataxe.glb', kind: 'gltf', group: 'boot', bytes: 58_000 },
+  { id: 'weapon-spear', url: 'assets/models/weapons/spear.glb', kind: 'gltf', group: 'boot', bytes: 70_000 },
+  { id: 'weapon-staff', url: 'assets/models/weapons/staff.glb', kind: 'gltf', group: 'boot', bytes: 51_000 },
+  { id: 'weapon-wand', url: 'assets/models/weapons/wand.glb', kind: 'gltf', group: 'boot', bytes: 41_000 },
+  { id: 'weapon-runehands', url: 'assets/models/weapons/runehands.glb', kind: 'gltf', group: 'boot', bytes: 38_000 },
+  { id: 'weapon-bow', url: 'assets/models/weapons/bow.glb', kind: 'gltf', group: 'boot', bytes: 47_000 },
   // #75 anime heroes behind ?rig=vrm: VRoid's CC0 samples, regraded and packed
   // by scripts/assets/build-vrm.ts. Never fetched on the default rig.
   { id: 'vrm-seraphine', url: 'assets/models/vrm/seraphine.vrm', kind: 'vrm', group: 'lazy', bytes: 1_013_000 },
@@ -94,6 +104,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'creature-whale', url: 'assets/models/creatures/whale.glb', kind: 'gltf', group: 'lazy', bytes: 230648 },
   // #128 set-pieces of the anime world: assets-src/blender/world/export_places.py, scripts/assets/build-places.ts.
   { id: 'world-places', url: 'assets/world/places.glb', kind: 'gltf', group: 'boot', bytes: 1426264 },
+  // The Fallen Halo's cove (#153): assets-src/blender/world/cove.py.
+  { id: 'world-cove', url: 'assets/world/cove.glb', kind: 'gltf', group: 'boot', bytes: 1_440_000 },
   // Emberwick's houses: assets-src/blender/world/houses.py.
   { id: 'world-village', url: 'assets/world/village.glb', kind: 'gltf', group: 'boot', bytes: 1_962_000 },
   // Props modelled in Blender: assets-src/blender/props, `npm run assets:blender`;

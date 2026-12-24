@@ -172,7 +172,7 @@ export const GATES: readonly Gate[] = [
     // #75: the VRM heroes behind ?rig=vrm, their fallback and their contact sheets.
     id: 'vrm',
     script: 'vrm:check',
-    triggers: ['src/visuals/vrm/', 'src/visuals/Mage.ts', 'src/visuals/hero/', 'src/visuals/MirrorClones.ts', 'src/visuals/Afterimages.ts', 'src/assets/', 'src/combat/abilityAnims.ts', 'src/combat/swings.ts', 'public/assets/models/vrm/', 'public/assets/models/hero/'],
+    triggers: ['src/visuals/vrm/', 'src/visuals/Mage.ts', 'src/visuals/hero/', 'src/visuals/MirrorClones.ts', 'src/visuals/Afterimages.ts', 'src/assets/', 'src/combat/abilityAnims.ts', 'src/combat/swings.ts', 'public/assets/models/vrm/', 'public/assets/models/hero/', 'public/assets/models/weapons/'],
     browser: true,
     },
     {

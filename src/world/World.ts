@@ -561,7 +561,7 @@ export class World {
   }
 
   /** The set-pieces of #128; without their pack the land simply stands without them. */
-  raisePlaces(gltf: GLTF | null, village: GLTF | null = null): void {
+  raisePlaces(gltf: GLTF | null, village: GLTF | null = null, cove: GLTF | null = null): void {
     if (!gltf || this.places) return;
     const physics = this.valleyPhysics;
     const from = new THREE.Vector3();
@@ -575,7 +575,7 @@ export class World {
       top: (x, z) => (physics.raycast(from.set(x, 130, z), down, 130, WALK_BLOCKERS, hit) ? hit.y : this.terrainField.heightAt(x, z)),
       physics,
       wind: this.flora.windUniforms,
-    }, models);
+    }, models, cove ? unpack(cove) : undefined);
     this.places = places;
     this.group.add(places.group);
     this.valleyGroups.push(places.group);

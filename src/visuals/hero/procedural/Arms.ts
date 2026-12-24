@@ -122,7 +122,7 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
   const held = (object: THREE.Object3D): Held => ({ object, rest: object.quaternion.clone() });
   const arm = (family: WeaponFamily, built: { group: THREE.Object3D; focus: THREE.Object3D; tip: THREE.Object3D }, grip = right): Arm => {
     place(grip, built.group);
-    finish(built.group);
+    if (!ctx.dress?.wear(built.group, family, grip === left && family !== 'bow')) finish(built.group);
     const main = held(built.group);
     return {
       objects: [built.group],
@@ -155,7 +155,8 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
   const twinR = arm('twinblades', buildTwinBlade(m));
   const second = buildTwinBlade(m);
   place(left, second.group);
-  finish(second.group);
+  // The mirror of the first, as the hands are.
+  if (!ctx.dress?.wear(second.group, 'twinblades', true)) finish(second.group);
   twinR.objects.push(second.group);
   const off = held(second.group);
   twinR.held.push(off);
@@ -171,6 +172,8 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
   reach.name = 'rune-tip';
   for (const [grip, along] of [[right, -1], [left, 1]] as const) {
     const band = place(grip, buildRuneBand(m, along));
+    // Modelled for the left hand.
+    ctx.dress?.wear(band, 'runehands', along === -1);
     bands.push(band);
     if (along === -1) {
       palm.position.set(0, 0, 0.05);

@@ -13,12 +13,15 @@ import type { ClassId, HeroId } from '../../../game/types';
 import { TAU, revolve, type Ring } from '../../characters/ProceduralKit';
 import type { HeroMaterials } from '../heroMaterials';
 import type { CapeSpec } from './Cape';
+import type { WeaponDress } from './WeaponModels';
 
 export interface KitContext {
   hero: HeroId;
   bones: Map<string, THREE.Bone>;
   mats: HeroMaterials;
   model: THREE.Object3D;
+  /** #152: the modelled weapons, where they are loaded. */
+  dress?: WeaponDress;
 }
 
 /** A held item eased toward a carry angle in character space (staff, bow, long weapons). */

@@ -12,6 +12,10 @@ mkdirSync('.cache/assets-src/blender', { recursive: true });
 const log = execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/export_places.py', '--', RAW], { stdio: ['ignore', 'pipe', 'inherit'] }).toString();
 console.log(log.split('\n').filter((l) => /^\S+ +\d+$|triangles/.test(l)).join('\n'));
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', RAW, OUT], { stdio: 'inherit' });
+// The Fallen Halo's cove (#153).
+const COVE = resolve('.cache/assets-src/blender/cove.glb');
+execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/cove.py', '--', COVE], { stdio: ['ignore', 'ignore', 'inherit'] });
+execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', COVE, 'public/assets/world/cove.glb'], { stdio: 'inherit' });
 // Emberwick's houses, the same way.
 const HOUSES = resolve('.cache/assets-src/blender/village.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/export_village.py', '--', HOUSES], { stdio: ['ignore', 'ignore', 'inherit'] });
