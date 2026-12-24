@@ -7,10 +7,10 @@
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 const PLACES: Array<[string, number, number, string[]]> = [
-  ['Halo Fields', 0, 14, ['breeze', 'leaves']],
-  ['Glasswater', -40, -142, ['lap', 'leaves']],
+  ['Halo Fields', 0, 14, ['morning', 'leaves']],
+  ['Glasswater', -40, -142, ['lap', 'spring']],
   ['Emberwick', 124, 166, ['crickets', 'hearth']],
-  ['Whisperwood', -183, 72, ['brook', 'shimmer']],
+  ['Whisperwood', -183, 72, ['brook', 'nightingale']],
   ['Pale Steppe', 199, -48, ['coldwind']],
 ];
 
@@ -31,6 +31,7 @@ async function main(): Promise<void> {
     await debug(page, '__a.audio.init()');
     const beds = await debug<Array<{ bed: string; rms: number; peak: number; seam: number; ms: number }>>(page, '__a.audio.beds()');
     for (const b of beds) check(b.rms > 0.008 && b.peak < 1.2 && b.seam < 0.12, `bed ${b.bed.padEnd(9)} rms ${b.rms.toFixed(3)} · peak ${b.peak.toFixed(2)} · seam ${b.seam.toFixed(3)} · ${b.ms.toFixed(0)} ms`);
+    const titles = new Set<string>();
     for (const [name, x, z, want] of PLACES) {
       await debug(page, `__a.teleport(${x}, ${z})`);
       // Under load frames come slowly: give the beds time to open.
@@ -39,10 +40,12 @@ async function main(): Promise<void> {
         const open = await debug<Record<string, number>>(page, '__a.mood.state().sound.open');
         if (i > 6 && want.every((b) => (open?.[b] ?? 0) > 0.05)) break;
       }
-      const s = await debug<{ id: string; sound: { open: Record<string, number>; lives: number; phrases: number } }>(page, '__a.mood.state()');
+      const s = await debug<{ id: string; sound: { open: Record<string, number>; lives: number; music: { title: string; notes: number } } }>(page, '__a.mood.state()');
       const open = s.sound.open ?? {};
-      check(want.every((b) => (open[b] ?? 0) > 0.05), `${name} (${s.id}): ${Object.entries(open).filter(([, v]) => v > 0.02).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ')} · lives ${s.sound.lives} · phrases ${s.sound.phrases}`);
+      check(want.every((b) => (open[b] ?? 0) > 0.05), `${name} (${s.id}): ${Object.entries(open).filter(([, v]) => v > 0.02).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ')} · lives ${s.sound.lives} · plays "${s.sound.music.title}"`);
+      if (s.sound.music.title) titles.add(s.sound.music.title);
     }
+    check(titles.size === PLACES.length, `${titles.size} different pieces in ${PLACES.length} places`);
     const meter = await debug<{ peakDb: number }>(page, '__a.audio.state()');
     check(meter.peakDb < 0, `limiter peak ${meter.peakDb?.toFixed?.(1)} dBFS`);
     check(errors.length === 0, `no console errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);

@@ -48,4 +48,19 @@ Scenery comes before destruction. In the open world:
 - Blades and flowers start in the exact colour of the ground they stand on.
 - Paint brighter than white glows (window panes, embers): vertex colour above 1.
 - Anything transparent that may hang in front of water belongs in `waterScene` (see `overlayUniforms`).
-- A new place: a mood, a row in `LANDS`, looks in `scatter/looks.ts`, a biome in `rules.ts`, beds and a tune in `Soundscape.ts`, set-pieces in `Places.ts`.
+- A new place: a mood, a row in `LANDS`, looks in `scatter/looks.ts`, a biome in `rules.ts`, beds in `Soundscape.ts`, a piece in `audio/music/pieces.ts`, set-pieces in `Places.ts`.
+
+## Sound of the places (#134)
+Close your eyes and you know where you are. Each place has its own recorded air (`Soundscape.ts`) and its own composed piece round one old upright piano
+(`src/audio/music/`: `pieces.ts` the scores, `Sampler.ts` the instruments, `Music.ts` when they play). The old pad and choir only sound in fights.
+
+| Place | Piece | Key, metre | Colour | Air |
+| --- | --- | --- | --- | --- |
+| Halo Fields | First Light | G, 6/8 | harp, recorder | morning birds |
+| Glasswater | Petals on the Water | A flat, slow 4 | dan tranh, recorder | spring wood, lapping water |
+| Emberwick | Waltz for a Small Town | F, 3/4 | mouth organ | crickets, fire |
+| Whisperwood | Where the Caps Glow | C sharp minor, 5/4 | thumb piano, bowed bars, echo | nightingale, brook |
+| Pale Steppe | Under the Green Fire | E flat minor, almost still | wine glasses, hand chimes | whistling wind |
+| Above the clouds | Higher Than Birds | B flat, running harp | recorder, far organ | high wind |
+
+`scripts/place-reel.ts` renders each place in the game's mix (`REEL=1`: a blind reel), `scripts/place-sound.py` measures key, tuning, loudness, brightness.

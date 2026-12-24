@@ -1251,9 +1251,11 @@ export class GameBase {
     side: (x: number, y: number, z: number) => number;
     init: () => void;
     beds: typeof measureBeds;
+    place: AudioDirector['renderPlace'];
   } {
     return {
       beds: measureBeds,
+      place: (...args) => this.audio.renderPlace(...args),
       init: () => this.audio.init(),
       state: () => this.audio.debugState(),
       cues: () => [...CUE_IDS],

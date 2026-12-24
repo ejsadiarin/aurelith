@@ -1,4 +1,4 @@
-import { Soundscape, type Surroundings } from './Soundscape';
+import { renderPlace, Soundscape, type Surroundings } from './Soundscape';
 import { CUES, COMBAT_FAMILIES, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
 import { ChargeVoice, layerSeconds, playLayer, type CueSource } from './cuePlayer';
 import { makeSynthCtx, noise as synthNoise, tone as synthTone } from './synth';
@@ -19,7 +19,8 @@ const MOODS: Mood[] = ['explore', 'combat', 'boss', 'victory'];
 
 const MOOD_DEFS: Record<Mood, MoodDef> = {
   // Dm add9, airy and unresolved.
-  explore: { notes: [50, 57, 65, 72], cutoff: 1500, noteGain: 1, level: 0.95 },
+  // Silent since #134: in calm each place plays its own piece (`music/`).
+  explore: { notes: [50, 57, 65, 72], cutoff: 1500, noteGain: 1, level: 0.0001 },
   // Lower, tighter Dm7; the pulse does the rest.
   combat: { notes: [50, 53, 57, 60], cutoff: 880, noteGain: 0.9, level: 0.82 },
   // Dark low D pedal with an open fifth and minor colour.
@@ -28,8 +29,12 @@ const MOOD_DEFS: Record<Mood, MoodDef> = {
   victory: { notes: [50, 54, 57, 62, 66], cutoff: 2400, noteGain: 0.82, level: 0.92 },
 };
 
+/** The places' nature and music in the mix, before the player's volumes. */
+const NATURE_GAIN = 0.42;
+const TUNE_GAIN = 0.6;
+
 const CHOIR_LEVEL: Record<Mood, number> = {
-  explore: 0.5,
+  explore: 0.0001,
   combat: 0.16,
   boss: 0.95,
   victory: 0.72,
@@ -281,7 +286,7 @@ export class AudioDirector {
 
     this.source = { synth: makeSynthCtx(ctx, noise), samples: this.samples, lastPick: new Map(), rand: Math.random };
     void this.loadSamples(ctx);
-    this.scape = new Soundscape(ctx, noise, ambienceDuck, musicDuck, reverb);
+    this.scape = new Soundscape(ctx, ambienceDuck, musicDuck, reverb);
     this.scapeVolumes(this.scape, 0);
 
     ctx.onstatechange = () => {
@@ -308,8 +313,8 @@ export class AudioDirector {
 
   private scapeVolumes(scape: Soundscape, ramp: number): void {
     const now = scape.nature.context.currentTime;
-    scape.nature.gain.setTargetAtTime(0.42 * this.volumes.ambience, now, ramp);
-    scape.tune.gain.setTargetAtTime(0.4 * this.volumes.music, now, ramp);
+    scape.nature.gain.setTargetAtTime(NATURE_GAIN * this.volumes.ambience, now, ramp);
+    scape.tune.gain.setTargetAtTime(TUNE_GAIN * this.volumes.music, now, ramp);
   }
 
   /** What is around the listener; `calm` is the score's own say. */
@@ -317,9 +322,26 @@ export class AudioDirector {
     if (this.scape && this.engine?.started) this.scape.hear({ ...around, calm: this.currentMood !== 'combat' && this.currentMood !== 'boss' });
   }
 
+  /** A place rendered offline in the game's own mix, as 16-bit stereo PCM in base64 (checks, the blind reel). */
+  async renderPlace(place: Parameters<typeof renderPlace>[0], near: Parameters<typeof renderPlace>[1], form: number, seconds: number): Promise<string> {
+    const impulse = this.engine!.reverb.buffer!;
+    const master = 0.88 * this.volumes.master;
+    const b = await renderPlace(place, near, form, seconds, impulse, { nature: NATURE_GAIN * this.volumes.ambience * master, music: TUNE_GAIN * this.volumes.music * master });
+    const [l, r] = [b.getChannelData(0), b.getChannelData(1)];
+    const pcm = new Int16Array(b.length * 2);
+    for (let i = 0; i < b.length; i++) {
+      pcm[i * 2] = Math.max(-1, Math.min(1, l[i])) * 32767;
+      pcm[i * 2 + 1] = Math.max(-1, Math.min(1, r[i])) * 32767;
+    }
+    const bytes = new Uint8Array(pcm.buffer);
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(text);
+  }
+
   /** Beds playing, lives heard, phrases sung (checks). */
-  get scapeStats(): Soundscape['stats'] | null {
-    return this.scape?.stats ?? null;
+  get scapeStats(): (Soundscape['stats'] & { music: Soundscape['music']['stats'] }) | null {
+    return this.scape ? { ...this.scape.stats, music: { ...this.scape.music.stats } } : null;
   }
 
   private volumes = { master: 0.9, music: 0.8, sfx: 0.9, ambience: 0.8, voice: 1 };
@@ -842,7 +864,7 @@ export class AudioDirector {
     if (this.chimeTimer !== null) window.clearTimeout(this.chimeTimer);
     this.chimeTimer = window.setTimeout(() => {
       this.chimeTimer = null;
-      if (this.canMusic()) this.playChime();
+      if (this.canMusic() && this.currentMood !== 'explore') this.playChime();
       if (this.engine) this.scheduleChime(8000 + Math.random() * 12000);
     }, delay);
   }

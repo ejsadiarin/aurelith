@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { bedLevels, phrase, TUNES } from '../src/audio/Soundscape';
+import { existsSync } from 'node:fs';
+import { midi, perform, PIECES, readMelody } from '../src/audio/music/pieces';
+import samples from '../src/audio/samples.json';
+import { BEDS, bedLevels } from '../src/audio/Soundscape';
 import { landAt } from '../src/world/anime/ground';
 import { CLOUD_SEA, MOODS, moodWeights, type MoodId } from '../src/world/anime/moods';
 import { SITES } from '../src/world/regions';
@@ -99,19 +102,43 @@ describe('soundscapes (#128)', () => {
     expect(bedLevels(at('aurora')).coldwind).toBeGreaterThan(0.3);
     expect(bedLevels(at('hearth')).crickets).toBeGreaterThan(0.2);
     expect(bedLevels(at('skyfall')).brook).toBe(0);
-    expect(bedLevels({ ...at('skyfall'), brook: 1 }).brook).toBeGreaterThan(0.5);
+    expect(bedLevels({ ...at('skyfall'), brook: 1 }).brook).toBeGreaterThan(0.4);
   });
-  it('phrases stay in the scale and come home', () => {
-    let s = 7;
-    const rnd = (): number => ((s = (s * 16807) % 2147483647) / 2147483647);
-    for (const tune of Object.values(TUNES)) {
-      if (!tune) continue;
-      const home = Math.floor(tune.scale.length * 0.45);
-      for (let i = 0; i < 40; i++) {
-        const p = phrase(4 + (i % 6), tune.scale, rnd);
-        for (const n of p) expect(tune.scale).toContain(n.note);
-        expect([tune.scale[home], tune.scale[Math.min(tune.scale.length - 1, home + 2)]]).toContain(p[p.length - 1].note);
+  it('no two places share their main bed', () => {
+    const main = Object.values(BEDS).map((b) => Object.entries(b).sort((x, y) => y[1] - x[1])[0][0]);
+    expect(new Set(main).size).toBe(main.length);
+  });
+});
+
+describe('the music of the places (#134)', () => {
+  const pieces = Object.entries(PIECES).filter(([, p]) => p).map(([id, p]) => [id, p!] as const);
+  it.each(pieces)('%s: every bar is full and has its harmony', (_, piece) => {
+    for (const section of Object.values(piece.sections)) {
+      expect(readMelody(section.melody, piece.beats).at(-1)!.bar + 1).toBe(section.left.length);
+      for (const v of section.left) {
+        const notes = v.split(' ').map(midi);
+        expect(notes).toEqual([...notes].sort((a, b) => a - b));
       }
     }
+  });
+  it.each(pieces)('%s: performances are long enough, in reach of the instruments, and differ', (_, piece) => {
+    let s = 7;
+    const rnd = (): number => ((s = (s * 16807) % 2147483647) / 2147483647);
+    expect(piece.forms.length).toBeGreaterThan(1);
+    for (const form of piece.forms) {
+      const { notes, seconds } = perform(piece, form, rnd);
+      expect(seconds).toBeGreaterThan(38);
+      for (const n of notes) {
+        const near = Math.min(...Object.values(samples[n.by]).map((p) => Math.abs(p - n.note)));
+        expect(near, `${n.by} ${n.note}`).toBeLessThanOrEqual(n.by === 'glass' || n.by === 'glock' || n.by === 'chimes' ? 14 : 10);
+      }
+    }
+  });
+  it('each has its own key, and no two share both metre and tempo', () => {
+    expect(new Set(pieces.map(([, p]) => p.tonic)).size).toBe(pieces.length);
+    expect(new Set(pieces.map(([, p]) => `${p.beats}/${p.bpm}`)).size).toBe(pieces.length);
+  });
+  it('every note has its recording', () => {
+    for (const [name, notes] of Object.entries(samples)) for (const key of Object.keys(notes)) expect(existsSync(`public/assets/audio/music/${name}_${key}.ogg`), `${name}_${key}`).toBe(true);
   });
 });

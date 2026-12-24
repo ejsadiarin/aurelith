@@ -1,21 +1,18 @@
 import type { MoodId } from '../world/anime/moods';
+import { Music, renderPiece } from './music/Music';
 
 /**
- * How each place sounds (#128). Three things, all synthesized:
+ * How each place sounds (#128, #134). Two things here; the music is `music/`:
  *
- * - beds: loops of wind, leaves, running and lapping water, crickets, a
- *   hearth, a cold high wind, a glassy shimmer. Each is rendered once by an
- *   `OfflineAudioContext` the first time its place comes near (off the main
- *   thread) and then only mixed;
- * - small lives: birdsong, a bush warbler, wind chimes and a far temple bell,
- *   an owl, drips, singing ice, each now and then and somewhere else;
- * - a tune: a few soft notes on the place's own instrument (harp, koto, felt
- *   piano, celesta, glass, bamboo flute), then a long rest. Silent in combat.
- *
- * Every scale sits on D, like the score's pads, so places can overlap at
- * their borders.
+ * - beds: loops of a place's own air. Most are CC0 recordings (dawn birds,
+ *   crickets, a nightingale at night, a brook, a fire, wind whistling;
+ *   `scripts/assets/build-audio.py`), the rest are rendered once by an
+ *   `OfflineAudioContext`, which also stands in where a file is missing. No two
+ *   places share their main bed. A bed long unheard gives its memory back;
+ * - small lives: a robin, a bush warbler, wind chimes and a far temple bell,
+ *   an owl, drips, singing ice, each now and then and somewhere else.
  */
-export type Bed = 'breeze' | 'leaves' | 'brook' | 'lap' | 'fall' | 'crickets' | 'hearth' | 'coldwind' | 'shimmer' | 'highwind';
+export type Bed = 'breeze' | 'leaves' | 'brook' | 'lap' | 'fall' | 'crickets' | 'hearth' | 'coldwind' | 'shimmer' | 'highwind' | 'morning' | 'spring' | 'dusk' | 'nightingale';
 
 /** What the listener is near (0–1). */
 export interface Surroundings {
@@ -32,21 +29,24 @@ export interface Surroundings {
 
 /** Bed levels per place, before what is near. */
 export const BEDS: Record<MoodId, Partial<Record<Bed, number>>> = {
-  skyfall: { breeze: 0.55, leaves: 0.3 },
-  sakura: { breeze: 0.36, leaves: 0.34 },
-  hearth: { breeze: 0.22, leaves: 0.2, crickets: 0.34 },
-  glowcap: { shimmer: 0.5, crickets: 0.16, breeze: 0.12 },
-  aurora: { coldwind: 0.55, shimmer: 0.16 },
-  cloudsea: { highwind: 0.62, shimmer: 0.1 },
+  skyfall: { morning: 0.6, leaves: 0.22, breeze: 0.12 },
+  sakura: { spring: 0.42, leaves: 0.1 },
+  hearth: { crickets: 0.5, dusk: 0.3 },
+  glowcap: { nightingale: 0.42, shimmer: 0.4 },
+  aurora: { coldwind: 0.62 },
+  cloudsea: { highwind: 0.55 },
   grounds: { breeze: 0.4 },
 };
 
-type Life = 'songbird' | 'warbler' | 'chimes' | 'temple' | 'owl' | 'drip' | 'ice' | 'spore' | 'windbell';
+/** Beds that are recordings: the file under `audio/nature`. */
+const RECORDED: Partial<Record<Bed, string>> = { morning: 'morning', spring: 'spring', dusk: 'dusk', nightingale: 'nightingale', crickets: 'cricket', brook: 'brook', lap: 'lap', hearth: 'fire', coldwind: 'coldwind' };
+
+type Life = 'songbird' | 'robin' | 'blackbird' | 'warbler' | 'chimes' | 'temple' | 'owl' | 'drip' | 'ice' | 'spore' | 'windbell';
 
 /** Seconds between a place's small lives, on average. */
 export const LIVES: Record<MoodId, Partial<Record<Life, number>>> = {
-  skyfall: { songbird: 5.5 },
-  sakura: { warbler: 15, songbird: 12, chimes: 13, temple: 46 },
+  skyfall: { blackbird: 13 },
+  sakura: { warbler: 17, robin: 15, chimes: 13, temple: 46 },
   hearth: { owl: 24, windbell: 21 },
   glowcap: { drip: 2.6, spore: 6 },
   aurora: { ice: 7.5 },
@@ -54,73 +54,54 @@ export const LIVES: Record<MoodId, Partial<Record<Life, number>>> = {
   grounds: { songbird: 14 },
 };
 
-type Voice = 'harp' | 'koto' | 'piano' | 'celesta' | 'glass' | 'flute';
-
-/** Tunes: instrument, scale (MIDI), seconds per step, rest between phrases. */
-export const TUNES: Record<MoodId, { voice: Voice; scale: number[]; step: number; rest: [number, number]; level: number } | null> = {
-  skyfall: { voice: 'harp', scale: [62, 64, 66, 69, 71, 74, 76, 78, 81], step: 0.42, rest: [9, 17], level: 0.5 },
-  sakura: { voice: 'koto', scale: [62, 64, 67, 69, 71, 74, 76, 79, 81], step: 0.5, rest: [8, 15], level: 0.5 },
-  hearth: { voice: 'piano', scale: [57, 59, 62, 64, 66, 69, 71, 74, 76], step: 0.56, rest: [6, 12], level: 0.6 },
-  glowcap: { voice: 'celesta', scale: [66, 68, 69, 73, 74, 76, 78, 81, 85], step: 0.38, rest: [7, 14], level: 0.34 },
-  aurora: { voice: 'glass', scale: [62, 69, 71, 74, 76, 81, 83, 86], step: 0.95, rest: [8, 15], level: 0.36 },
-  cloudsea: { voice: 'flute', scale: [62, 64, 66, 69, 71, 74, 76], step: 0.85, rest: [9, 16], level: 0.42 },
-  grounds: null,
-};
+/** Lives that are recordings, and how loud. */
+const CALLS: Partial<Record<Life, [file: string, level: number]>> = { owl: ['owl', 0.3], robin: ['robin', 0.2], blackbird: ['blackbird', 0.22] };
 
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
 /** How loud each bed is for what is around the listener. Pure. */
 export function bedLevels(s: Surroundings): Record<Bed, number> {
-  const out: Record<Bed, number> = { breeze: 0, leaves: 0, brook: 0, lap: 0, fall: 0, crickets: 0, hearth: 0, coldwind: 0, shimmer: 0, highwind: 0 };
+  const out: Record<Bed, number> = { breeze: 0, leaves: 0, brook: 0, lap: 0, fall: 0, crickets: 0, hearth: 0, coldwind: 0, shimmer: 0, highwind: 0, morning: 0, spring: 0, dusk: 0, nightingale: 0 };
   for (const id of Object.keys(BEDS) as MoodId[]) {
     const w = s.weights[id];
     if (w > 0) for (const bed of Object.keys(BEDS[id]) as Bed[]) out[bed] += BEDS[id][bed]! * w;
   }
-  out.brook = s.brook * 0.75;
+  out.brook = s.brook * 0.45;
   out.lap = s.shore * 0.6;
   out.fall = s.fall * 0.8;
   out.hearth = s.homes * 0.5;
   return out;
 }
 
-/** A phrase: steps through the scale that wander and come home. Pure given `rnd`. */
-export function phrase(length: number, scale: readonly number[], rnd: () => number): Array<{ note: number; beats: number; soft: number }> {
-  const out: Array<{ note: number; beats: number; soft: number }> = [];
-  const home = Math.floor(scale.length * 0.45);
-  let at = home + Math.floor(rnd() * 3) - 1;
-  for (let i = 0; i < length; i++) {
-    const last = i === length - 1;
-    if (last) at = home + (rnd() < 0.5 ? 0 : 2);
-    else {
-      const step = rnd() < 0.68 ? 1 : 2;
-      // Up first, then down again.
-      at += (rnd() < (i < length / 2 ? 0.68 : 0.32) ? 1 : -1) * step;
-    }
-    at = Math.min(scale.length - 1, Math.max(0, at));
-    out.push({ note: scale[at], beats: last ? 3 : [1, 1, 1, 2, 0.5][Math.floor(rnd() * 5)], soft: 0.6 + 0.4 * Math.sin((Math.PI * (i + 0.7)) / length) });
-  }
-  return out;
-}
-
 /** Loudness (RMS) each loop is brought to. */
-const LOUDNESS: Record<Bed, number> = { breeze: 0.1, leaves: 0.055, brook: 0.09, lap: 0.08, fall: 0.12, crickets: 0.016, hearth: 0.07, coldwind: 0.11, shimmer: 0.045, highwind: 0.12 };
+const LOUDNESS: Record<Bed, number> = { breeze: 0.1, leaves: 0.055, brook: 0.09, lap: 0.08, fall: 0.12, crickets: 0.03, hearth: 0.05, coldwind: 0.11, shimmer: 0.045, highwind: 0.12, morning: 0.06, spring: 0.05, dusk: 0.045, nightingale: 0.05 };
+/** Creatures: they hush while there is fighting. */
+const CALLS_OR_BIRDS: Partial<Record<Life, true>> = { songbird: true, warbler: true, robin: true, blackbird: true, owl: true };
 const LOOP = 18;
 const BLEND = 3;
+
+interface BedVoice {
+  gain: GainNode;
+  ready: boolean;
+  /** Since when it has been unheard (context seconds), or 0. */
+  quiet: number;
+  source: AudioBufferSourceNode | null;
+}
 
 export class Soundscape {
   /** Nature, and the tunes: the mixer gives each its volume. */
   readonly nature: GainNode;
   readonly tune: GainNode;
-  private readonly beds = new Map<Bed, { gain: GainNode; ready: boolean }>();
+  private readonly beds = new Map<Bed, BedVoice>();
   private readonly nextLife = new Map<string, number>();
-  private nextTune = 0;
+  readonly music: Music;
+  private readonly calls = new Map<string, Promise<AudioBuffer | null>>();
   private last = -1;
   private around: Surroundings | null = null;
-  readonly stats: { open: Partial<Record<Bed, number>>; lives: number; phrases: number } = { open: {}, lives: 0, phrases: 0 };
+  readonly stats: { open: Partial<Record<Bed, number>>; lives: number } = { open: {}, lives: 0 };
 
   constructor(
     private readonly ctx: AudioContext,
-    private readonly noise: AudioBuffer,
     natureOut: AudioNode,
     tuneOut: AudioNode,
     reverb: AudioNode,
@@ -133,11 +114,7 @@ export class Soundscape {
     air.gain.value = 0.16;
     this.nature.connect(air);
     air.connect(reverb);
-    const hall = ctx.createGain();
-    hall.gain.value = 0.85;
-    this.tune.connect(hall);
-    hall.connect(reverb);
-    this.nextTune = ctx.currentTime + 5;
+    this.music = new Music(ctx, this.tune, reverb);
   }
 
   /** What is around now; call as often as you like. */
@@ -155,10 +132,17 @@ export class Soundscape {
         b = this.open(bed);
       }
       b.gain.gain.setTargetAtTime(Math.max(0.0001, level), t, 1.1);
+      if (level >= 0.02) b.quiet = 0;
+      else if (!b.quiet) b.quiet = t;
+      else if (b.ready && t - b.quiet > 25) {
+        b.source?.stop();
+        b.gain.disconnect();
+        this.beds.delete(bed);
+      }
       this.stats.open[bed] = b.ready ? level : 0;
     }
     this.live(t);
-    this.sing(t);
+    this.music.update(this.place, around.calm);
   }
 
   private get place(): MoodId {
@@ -168,18 +152,19 @@ export class Soundscape {
 
   /* Beds ------------------------------------------------------------------ */
 
-  private open(bed: Bed): { gain: GainNode; ready: boolean } {
+  private open(bed: Bed): BedVoice {
     const gain = this.ctx.createGain();
     gain.gain.value = 0.0001;
     gain.connect(this.nature);
-    const entry = { gain, ready: false };
+    const entry: BedVoice = { gain, ready: false, quiet: 0, source: null };
     this.beds.set(bed, entry);
-    void renderBed(bed, this.ctx.sampleRate).then((buffer) => {
+    void makeBed(bed, this.ctx).then((buffer) => {
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
       src.loop = true;
       src.connect(gain);
-      src.start(0, Math.random() * LOOP);
+      src.start(0, Math.random() * buffer.duration);
+      entry.source = src;
       entry.ready = true;
     });
     return entry;
@@ -202,7 +187,7 @@ export class Soundscape {
         if (t < next) continue;
         this.nextLife.set(key, t + every * (0.5 + Math.random()));
         // Birds hush while there is fighting.
-        if (!around.calm && (life === 'songbird' || life === 'warbler' || life === 'owl')) continue;
+        if (!around.calm && life in CALLS_OR_BIRDS) continue;
         this.sound(life, t + 0.05, w);
         this.stats.lives++;
       }
@@ -267,6 +252,20 @@ export class Soundscape {
   private sound(life: Life, t: number, w: number): void {
     const r = Math.random;
     const far = w * (0.35 + r() * 0.65);
+    const call = CALLS[life];
+    if (call) {
+      let file = this.calls.get(call[0]);
+      if (!file) this.calls.set(call[0], (file = fetchNature(call[0], this.ctx)));
+      void file.then((buffer) => {
+        if (!buffer) return;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = 0.94 + r() * 0.12;
+        src.connect(this.spot(call[1] * far, buffer.duration + 1));
+        src.start();
+      });
+      return;
+    }
     switch (life) {
       case 'songbird': {
         const out = this.spot(0.12 * far, 2.4);
@@ -305,11 +304,6 @@ export class Soundscape {
         this.strike(out, t, 146.8, [[1, 0.8, 7.5], [1.006, 0.6, 7], [2.01, 0.5, 4.5], [2.74, 0.32, 3], [4.1, 0.14, 1.6], [0.5, 0.5, 6]], 0.55, 0.012);
         break;
       }
-      case 'owl': {
-        const out = this.spot(0.13 * far, 2.6);
-        for (const [at, len, f] of [[0, 0.22, 392], [0.42, 0.14, 380], [0.62, 0.62, 372]]) this.whistle(out, t + at, [[0, f * 0.94], [len * 0.35, f], [len, f * 0.93]], 0.85);
-        break;
-      }
       case 'drip': {
         const out = this.spot(0.11 * w * (0.4 + r() * 0.6), 1.4);
         const f = 520 + r() * 900;
@@ -332,99 +326,30 @@ export class Soundscape {
       }
     }
   }
+}
 
-  /* Tunes ------------------------------------------------------------------ */
-
-  private sing(t: number): void {
-    if (t < this.nextTune) return;
-    const id = this.place;
-    const tune = TUNES[id];
-    if (!tune || !this.around!.calm || this.around!.weights[id] < 0.6) {
-      this.nextTune = t + 3;
-      return;
-    }
-    let at = t + 0.1;
-    const out = this.ctx.createGain();
-    out.gain.value = tune.level;
-    out.connect(this.tune);
-    const notes = phrase(5 + Math.floor(Math.random() * 5), tune.scale, Math.random);
-    notes.forEach(({ note, beats, soft }, i) => {
-      const long = beats * tune.step;
-      this.play(tune.voice, out, at, note, long, soft);
-      // The left hand: a low fifth under the first and the last note.
-      if ((i === 0 || i === notes.length - 1) && tune.voice !== 'flute' && tune.voice !== 'glass') this.play(tune.voice, out, at, note > 70 ? 50 : 57, long * 2, soft * 0.55);
-      at += long * (0.96 + Math.random() * 0.1);
-    });
-    window.setTimeout(() => out.disconnect(), (at - t + 7) * 1000);
-    this.nextTune = at + tune.rest[0] + Math.random() * (tune.rest[1] - tune.rest[0]);
-    this.stats.phrases++;
-  }
-
-  private play(voice: Voice, out: AudioNode, t: number, note: number, long: number, soft: number): void {
-    const f = hz(note);
-    const pan = this.ctx.createStereoPanner();
-    pan.pan.value = Math.min(0.5, Math.max(-0.5, (note - 72) / 32));
-    pan.connect(out);
-    switch (voice) {
-      case 'harp':
-        this.strike(pan, t, f, [[1, 1, 2.4], [2, 0.45, 1.5], [3, 0.2, 0.9], [4, 0.09, 0.5]], 0.3 * soft, 0.003);
-        break;
-      case 'koto':
-        this.strike(pan, t, f, [[1, 0.9, 2.0], [2.003, 0.62, 1.3], [3.01, 0.36, 0.8], [4.02, 0.22, 0.45], [5.04, 0.14, 0.3], [6.06, 0.08, 0.2]], 0.24 * soft, 0.002);
-        break;
-      case 'piano':
-        this.strike(pan, t, f, [[1, 1, 2.8], [2, 0.34, 1.8], [3, 0.12, 1.1], [4.01, 0.05, 0.6]], 0.32 * soft, 0.012);
-        break;
-      case 'celesta':
-        this.strike(pan, t, f, [[1, 1, 1.9], [3.0, 0.22, 0.8], [4.0, 0.3, 0.6]], 0.24 * soft, 0.003);
-        break;
-      case 'glass':
-        this.strike(pan, t, f, [[1, 1, 5], [1.003, 0.7, 5], [2.0, 0.24, 3], [3.4, 0.08, 1.4]], 0.2 * soft, 0.09);
-        break;
-      case 'flute': {
-        const o = this.ctx.createOscillator();
-        const o2 = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        const g2 = this.ctx.createGain();
-        const vib = this.ctx.createOscillator();
-        const depth = this.ctx.createGain();
-        const end = t + long * 1.05 + 0.25;
-        o.frequency.setValueAtTime(f * 0.97, t);
-        o.frequency.exponentialRampToValueAtTime(f, t + 0.12);
-        o2.frequency.value = f * 2;
-        g2.gain.value = 0.16;
-        vib.frequency.value = 4.8;
-        depth.gain.setValueAtTime(0, t);
-        depth.gain.linearRampToValueAtTime(f * 0.009, t + 0.5);
-        vib.connect(depth);
-        depth.connect(o.frequency);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.24 * soft, t + 0.16);
-        g.gain.setValueAtTime(0.24 * soft, end - 0.3);
-        g.gain.linearRampToValueAtTime(0.0001, end);
-        o.connect(g);
-        o2.connect(g2);
-        g2.connect(g);
-        g.connect(pan);
-        const breath = this.ctx.createBufferSource();
-        breath.buffer = this.noise;
-        breath.loop = true;
-        const band = this.ctx.createBiquadFilter();
-        band.type = 'bandpass';
-        band.frequency.value = f * 2;
-        band.Q.value = 1.4;
-        const bg = this.ctx.createGain();
-        bg.gain.value = 0.13;
-        breath.connect(band);
-        band.connect(bg);
-        bg.connect(g);
-        for (const s of [o, o2, vib, breath]) {
-          s.start(t);
-          s.stop(end + 0.05);
-        }
-      }
-    }
-  }
+/**
+ * A place as heard in calm: its beds and one performance, in the game's mix
+ * (`gains`: nature, music). For the checks and the blind reel.
+ */
+export async function renderPlace(place: MoodId, near: Omit<Surroundings, 'weights' | 'calm'>, form: number, seconds: number, impulse: AudioBuffer, gains: { nature: number; music: number }): Promise<AudioBuffer> {
+  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * impulse.sampleRate), impulse.sampleRate);
+  const add = (buffer: AudioBuffer, gain: number, loop: boolean): void => {
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = loop;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g);
+    g.connect(ctx.destination);
+    src.start();
+  };
+  const weights = Object.fromEntries((Object.keys(BEDS) as MoodId[]).map((id) => [id, id === place ? 1 : 0])) as Record<MoodId, number>;
+  const levels = bedLevels({ ...near, weights, calm: true });
+  for (const bed of Object.keys(levels) as Bed[]) if (levels[bed] >= 0.02) add(await makeBed(bed, ctx), levels[bed] * gains.nature, true);
+  const music = await renderPiece(place, form, seconds, impulse, Math.random);
+  if (music) add(music, gains.music, false);
+  return ctx.startRendering();
 }
 
 /** Each bed as numbers (checks): loudness, peak, the jump at its loop point against its usual step, render time. */
@@ -432,7 +357,7 @@ export async function measureBeds(): Promise<Array<{ bed: Bed; rms: number; peak
   const out: Array<{ bed: Bed; rms: number; peak: number; seam: number; ms: number }> = [];
   for (const bed of Object.keys(bedLevels({ weights: {} as Record<MoodId, number>, brook: 0, shore: 0, fall: 0, homes: 0, calm: true })) as Bed[]) {
     const t0 = performance.now();
-    const b = await renderBed(bed, 44100);
+    const b = await makeBed(bed, new OfflineAudioContext(2, 1, 44100));
     const ms = performance.now() - t0;
     const d = b.getChannelData(0);
     let sum = 0;
@@ -447,6 +372,39 @@ export async function measureBeds(): Promise<Array<{ bed: Bed; rms: number; peak
 }
 
 /* Beds, rendered ------------------------------------------------------------ */
+
+async function fetchNature(file: string, ctx: BaseAudioContext): Promise<AudioBuffer | null> {
+  try {
+    const res = await fetch(`${import.meta.env?.BASE_URL ?? '/'}assets/audio/nature/${file}.ogg`);
+    return res.ok ? await ctx.decodeAudioData(await res.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A bed's loop: the recording when there is one, else rendered. */
+async function makeBed(bed: Bed, ctx: BaseAudioContext): Promise<AudioBuffer> {
+  const file = RECORDED[bed];
+  const buffer = file ? await fetchNature(file, ctx) : null;
+  if (!buffer) return renderBed(bed, ctx.sampleRate);
+  level(buffer, LOUDNESS[bed]);
+  return buffer;
+}
+
+/** Bring a loop to a loudness (RMS), never over full scale. */
+function level(buffer: AudioBuffer, rms: number): void {
+  let sum = 0;
+  let peak = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) for (const v of buffer.getChannelData(c)) {
+    sum += v * v;
+    peak = Math.max(peak, Math.abs(v));
+  }
+  const gain = Math.min(rms / Math.sqrt(sum / (buffer.numberOfChannels * buffer.length)), 0.95 / peak);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const d = buffer.getChannelData(c);
+    for (let i = 0; i < d.length; i++) d[i] *= gain;
+  }
+}
 
 /** Render one bed to a seamless loop. */
 export async function renderBed(bed: Bed, rate: number): Promise<AudioBuffer> {
@@ -520,6 +478,10 @@ export async function renderBed(bed: Bed, rate: number): Promise<AudioBuffer> {
       wash('bandpass', 900, 0.5, 0.2, 0.8, 2.6, 0.5);
       break;
     case 'leaves':
+    case 'morning':
+    case 'spring':
+    case 'dusk':
+    case 'nightingale':
       wash('bandpass', 3600, 0.5, 0.42, 0.95, 1.7, 0.3);
       wash('highpass', 5200, 0.4, 0.16, 0.95, 1.1);
       break;
@@ -648,17 +610,6 @@ export async function renderBed(bed: Bed, rate: number): Promise<AudioBuffer> {
       to[i] = from[i] * Math.sin((k * Math.PI) / 2) + from[n + i] * Math.cos((k * Math.PI) / 2);
     }
   }
-  // Every loop as loud as its place in the mix wants, never over full scale.
-  let sum = 0;
-  let peak = 0;
-  for (let c = 0; c < 2; c++) for (const v of out.getChannelData(c)) {
-    sum += v * v;
-    peak = Math.max(peak, Math.abs(v));
-  }
-  const gain = Math.min(LOUDNESS[bed] / Math.sqrt(sum / (2 * n)), 0.95 / peak);
-  for (let c = 0; c < 2; c++) {
-    const d = out.getChannelData(c);
-    for (let i = 0; i < n; i++) d[i] *= gain;
-  }
+  level(out, LOUDNESS[bed]);
   return out;
 }
