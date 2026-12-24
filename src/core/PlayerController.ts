@@ -19,6 +19,8 @@ const _airJumpAt = new THREE.Vector3();
 const _flipCentre = new THREE.Vector3();
 /** Height (m) the double jump's flip turns about. */
 const FLIP_PIVOT = 0.95;
+/** How firmly a hang catches the hero (1/s, critically damped). */
+const HANG_RATE = 11;
 const _moved = new THREE.Vector3();
 const _pose = { rise: 0, forward: 0 };
 
@@ -44,6 +46,8 @@ export class PlayerController extends CameraDirector {
   private motionProbe: MotionProbe | null = null;
   private readonly bodyLean = spring();
   private readonly squashSpring = spring();
+  /** An art holds the hero in the air at this height (the Grand Circle); null: they fall as usual. */
+  protected hang: number | null = null;
 
   /** `__aurelith.motion` (#76): per-frame pose recording for `npm run motion:probe`. */
   debugMotion(): MotionProbe {
@@ -358,6 +362,7 @@ export class PlayerController extends CameraDirector {
     this.groundGrade = 0;
     this.mantle = null;
     this.leap = null;
+    this.hang = null;
     if (this.mage) this.mage.root.scale.set(1, 1, 1);
   }
 
@@ -389,6 +394,7 @@ export class PlayerController extends CameraDirector {
   protected land(ground: number): void {
     const fall = Math.max(0, -this.jumpVelocity);
     this.leap = null;
+    this.hang = null;
     this.airJumpsUsed = 0;
     this.airFlip = -1;
     this.airborne = false;
@@ -559,6 +565,15 @@ export class PlayerController extends CameraDirector {
       return;
     }
     if (!this.airborne) return;
+    if (this.hang !== null) {
+      // The rise or fall gives way softly and settles at the height it was caught at.
+      const k = Math.exp(-HANG_RATE * dt);
+      const off = this.airY - this.hang;
+      const pull = (this.jumpVelocity + HANG_RATE * off) * dt;
+      this.airY = this.hang + (off + pull) * k;
+      this.jumpVelocity = (this.jumpVelocity - HANG_RATE * pull) * k;
+      return;
+    }
     // Variable height: letting go early trims the rest of the rise.
     if (!this.jumpCut && this.jumpCutAllowed && this.jumpVelocity > 0 && !this.held('jump')) {
       this.jumpVelocity *= LOCOMOTION.jump.releaseCut;

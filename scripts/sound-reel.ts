@@ -162,7 +162,7 @@ function moving(): Scene[] {
     scene('Zoltraak: Barrage', 'running, then jumping', -7, 6, run('KeyD', 0.3, 5.4), press(0.8, 'KeyE'), jump(3), press(3.15, 'KeyE')),
     scene('Zoltraak: Skyfall', 'running, then jumping', 7, 6.6, run('KeyA', 0.3, 5.6), press(0.8, 'KeyR'), jump(3.3), press(3.45, 'KeyR')),
     scene('Zoltraak: Grand Circle', 'the Ultimate: running, stands to cast, runs on', -4, 6.4, run('KeyD', 0.3, 6), press(1, 'KeyT'), [[1.7, 'click:0,12']]),
-    scene('Zoltraak: Grand Circle', 'let go in a jump', 5, 6, run('KeyA', 0.3, 5.6), press(0.6, 'KeyT'), jump(1.2), [[1.4, 'click:0,12']]),
+    scene('Zoltraak: Grand Circle', 'in a double jump: hangs in the air to cast', 5, 6.4, run('KeyA', 0.3, 6), press(0.6, 'KeyT'), jump(1.2), jump(1.55), [[1.75, 'click:0,12']]),
   ];
 }
 

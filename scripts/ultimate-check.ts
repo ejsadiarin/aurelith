@@ -281,6 +281,28 @@ async function main(): Promise<void> {
       else fail(`Grand Circle: ${early} hits while written, ${hits} in all (20 expected)`);
       if (late.length === 0) ok('and no shader is linked for it');
       else fail(`Grand Circle linked ${late.join(', ')}`);
+      // Fired in a double jump: they hang there until it is spent, then come down.
+      const high = () => debug<{ airborne: boolean; jumpHeight: number }>(page, '(({ airborne, jumpHeight }) => ({ airborne, jumpHeight }))(__a.state().locomotion)');
+      await step(60);
+      await debug(page, '__a.ultimate.fill()');
+      await holdKey('Space', 14);
+      await step(4);
+      await holdKey('Space', 8);
+      const fired = await high();
+      await debug(page, '__a.ultimate.cast()');
+      const held: number[] = [];
+      for (let i = 0; i < 16; i++) {
+        await step(10);
+        const h = await high();
+        held.push(h.airborne ? h.jumpHeight : 0);
+      }
+      await step(90);
+      const after = await high();
+      const off = Math.max(...held.map((h) => Math.abs(h - fired.jumpHeight)));
+      const still = Math.max(...held.slice(5)) - Math.min(...held.slice(5));
+      const said = `fired at ${fired.jumpHeight.toFixed(2)} m, at most ${off.toFixed(2)} m from it, ${(still * 100).toFixed(1)} cm once settled`;
+      if (fired.jumpHeight > 1 && off < 0.6 && still < 0.05 && !after.airborne) ok(`the Grand Circle in the air: ${said}, then down`);
+      else fail(`the Grand Circle in the air: ${said}, ${after.airborne ? 'never lands' : 'lands'}; ${held.map((h) => h.toFixed(1)).join(' ')}`);
     }
 
     /* ---- 4. Chains of Dawn -------------------------------------------------- */

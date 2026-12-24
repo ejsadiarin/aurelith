@@ -70,6 +70,13 @@ export class ArcaneArts extends TempestArts {
     const points = this.pathPoints(path, 24);
     this.playerFacing = Math.atan2(points[points.length - 1].x - this.playerPos.x, points[points.length - 1].z - this.playerPos.z);
     this.moveTarget = null;
+    // Fired in the air, they hang there until it is spent.
+    this.jumpWindup = this.jumpBuffer = 0;
+    if (this.airborne && !this.flight.active) {
+      this.leap = null;
+      this.hang = this.airY;
+      this.jumpCut = true;
+    }
     this.mage.abortActions();
     this.mage.perform('zolgrand');
     this.grand = { t: 0, path, points, ticks: 0, emit: 0, poured: false, carried: 1 };
@@ -113,6 +120,7 @@ export class ArcaneArts extends TempestArts {
     zoltraakMotes(this.vfx.motes, g.points, 110, c.radius * 0.75, 0);
     circleMotes(this.vfx.motes, g.points[0], g.points[1], 3.1, 46, 0);
     this.grand = null;
+    this.hang = null;
   }
 
   private pour(g: NonNullable<ArcaneArts['grand']>, at: THREE.Vector3): void {
@@ -163,6 +171,7 @@ export class ArcaneArts extends TempestArts {
 
   private dropGrand(): void {
     this.grand = null;
+    this.hang = null;
     this.vfx.grandCircle.cancel();
     this.vfx.grandBeam.stop();
   }
