@@ -298,10 +298,12 @@ async function main(): Promise<void> {
       }
       await step(90);
       const after = await high();
-      const off = Math.max(...held.map((h) => Math.abs(h - fired.jumpHeight)));
+      // The circle's middle is their own: 1 m over the feet, and its rim clear of the ground.
+      const middle = Math.max(fired.jumpHeight, 2.3);
+      const settled = Math.abs(held[8] - middle);
       const still = Math.max(...held.slice(5)) - Math.min(...held.slice(5));
-      const said = `fired at ${fired.jumpHeight.toFixed(2)} m, at most ${off.toFixed(2)} m from it, ${(still * 100).toFixed(1)} cm once settled`;
-      if (fired.jumpHeight > 1 && off < 0.6 && still < 0.05 && !after.airborne) ok(`the Grand Circle in the air: ${said}, then down`);
+      const said = `fired at ${fired.jumpHeight.toFixed(2)} m, hangs at ${held[8].toFixed(2)} m in the middle of the circle, ${(still * 100).toFixed(1)} cm once settled`;
+      if (fired.jumpHeight > 1 && settled < 0.2 && still < 0.05 && !after.airborne) ok(`the Grand Circle in the air: ${said}, then down`);
       else fail(`the Grand Circle in the air: ${said}, ${after.airborne ? 'never lands' : 'lands'}; ${held.map((h) => h.toFixed(1)).join(' ')}`);
     }
 

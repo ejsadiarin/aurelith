@@ -10,8 +10,9 @@ export const ARCANE = {
   /**
    * The Grand Circle, an Ultimate: written over `gather` seconds in front of and
    * above the caster, then one beam as wide as a house wall for `pour` seconds.
+   * In the air (`air`) it opens round the caster's own middle, just ahead of them.
    */
-  zolgrand: { gather: 1.25, pour: 1.7, up: 2.9, ahead: 1.8, radius: 2.1, halfWidth: 2.5, every: 0.17, ticks: 10, damage: 1.25, dig: { radius: 2.8, width: 3, depth: 1.5, bore: 2.4, steps: 14, seconds: 0.7, clearance: 4.4, ahead: 5 } },
+  zolgrand: { gather: 1.25, pour: 1.7, up: 2.9, ahead: 1.8, air: { up: 1, ahead: 1.15, clear: 3.3 }, radius: 2.1, halfWidth: 2.5, every: 0.17, ticks: 10, damage: 1.25, dig: { radius: 2.8, width: 3, depth: 1.5, bore: 2.4, steps: 14, seconds: 0.7, clearance: 4.4, ahead: 5 } },
 } as const;
 
 export interface CirclePlace {

@@ -35,16 +35,23 @@ export class ArcaneArts extends TempestArts {
 
   // ---- the Grand Circle ---------------------------------------------------------------
 
-  /** It leaves the middle of the circle, over the caster's head and a step ahead. */
+  /** Where its middle hangs over the ground here: over the head of who stands, at the heart of who is in the air. */
+  private grandHeight(): number {
+    const c = ARCANE.zolgrand;
+    return Math.max(this.playerPos.y + c.air.up, this.groundHere() + (this.airborne || this.flight.active ? c.air.clear : c.up));
+  }
+
+  /** It leaves the middle of the circle, a step ahead of the caster. */
   protected override pathOrigin(spell: TravelSpell, ratio: number, aim: PathPoint, out: PathPoint): PathPoint {
     if (spell !== 'zolgrand') return super.pathOrigin(spell, ratio, aim, out);
     const c = ARCANE.zolgrand;
     const dx = aim.x - this.playerPos.x;
     const dz = aim.z - this.playerPos.z;
     const d = Math.hypot(dx, dz);
-    out.x = this.playerPos.x + (d > 0.05 ? dx / d : Math.sin(this.playerFacing)) * c.ahead;
-    out.y = this.playerPos.y + c.up;
-    out.z = this.playerPos.z + (d > 0.05 ? dz / d : Math.cos(this.playerFacing)) * c.ahead;
+    const ahead = this.airborne || this.flight.active ? c.air.ahead : c.ahead;
+    out.x = this.playerPos.x + (d > 0.05 ? dx / d : Math.sin(this.playerFacing)) * ahead;
+    out.y = this.grandHeight();
+    out.z = this.playerPos.z + (d > 0.05 ? dz / d : Math.cos(this.playerFacing)) * ahead;
     return out;
   }
 
@@ -70,11 +77,12 @@ export class ArcaneArts extends TempestArts {
     const points = this.pathPoints(path, 24);
     this.playerFacing = Math.atan2(points[points.length - 1].x - this.playerPos.x, points[points.length - 1].z - this.playerPos.z);
     this.moveTarget = null;
-    // Fired in the air, they hang there until it is spent.
+    // Fired in the air, they hang in the middle of it until it is spent (a low one lifts them to it).
     this.jumpWindup = this.jumpBuffer = 0;
     if (this.airborne && !this.flight.active) {
       this.leap = null;
-      this.hang = this.airY;
+      this.hang = points[0].y - ARCANE.zolgrand.air.up;
+      this.loco.halt();
       this.jumpCut = true;
     }
     this.mage.abortActions();
