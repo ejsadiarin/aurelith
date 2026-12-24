@@ -79,10 +79,11 @@ const VERT = /* glsl */ `
   #endif
   vec3 stand(vec2 at, float off, vec2 shore) {
     vec3 crest = seaCrest(at.x, off);
-    float tall = crest.z, lean = seaBreak(off, tall) * exp(-crest.y * crest.y * (crest.y > 0.0 ? 0.5 : 1.6));
+    float tall = crest.z, lean = seaBreak(off, tall) * exp(-crest.y * crest.y * (crest.y > 0.0 ? 0.5 : 1.1));
     float y = seaHeight(at.x, off);
-    // The top runs ahead of its foot: a lip that hangs over and falls.
-    vec2 to = shore * lean * tall * 1.5;
+    // The top runs ahead of its foot until the face stands upright; never past it, or the sheet folds
+    // and shows a line. The foam does the falling.
+    vec2 to = shore * lean * tall * (0.75 + 0.4 * shNoise(vec2(at.x * 0.7, crest.x * 5.0)));
     return vec3(at.x + to.x, y - lean * lean * 0.06, at.y + to.y);
   }
   #endif
@@ -243,7 +244,9 @@ const FRAG = /* glsl */ `
 
     // How much foam lies here, and how it moves with the water.
     vec2 fp = xz;
-    float much = stir.b * 0.9 + stir.a * 0.78;
+    // A trail is lace with holes, not a stripe.
+    float tears = smoothstep(0.3, 0.72, ink(xz, 3.4).r * 0.6 + ink(xz + 1.9, 1.3).r * 0.4);
+    float much = min(stir.b * 0.62, 0.66) * mix(0.55, 1.15, tears) + stir.a * mix(0.45, 1.25, tears);
     #ifdef SEA
     float off = vSea.y;
     vec3 crest = seaCrest(vSea.x, off);
@@ -257,6 +260,9 @@ const FRAG = /* glsl */ `
     // The lip and what tumbles down before it.
     float lip = vSea.z * smoothstep(-2.3, -0.5, behind) * smoothstep(1.5, 0.1, behind);
     much += lip * 1.25;
+    // Tongues of it spill down the face, further the longer it breaks.
+    float tongue = ink(vec2(vSea.x * 1.6, crest.y * 0.35 + crest.x * 5.0), 7.0).r;
+    much += vSea.z * smoothstep(-1.0 - 4.2 * tongue, -0.6 - 2.0 * tongue, crest.y) * smoothstep(0.6, -0.4, crest.y) * (0.35 + 0.75 * tongue);
     // What it leaves behind on the water, thinning.
     much += seaBreak(off, crest.z * 1.12) * smoothstep(-0.4, 0.8, behind) * exp(-max(behind, 0.0) * 0.19) * 0.82;
     much += smoothstep(58.0, 24.0, off) * smoothstep(0.52, 0.8, ink(xz + vec2(0.0, t * 0.2), 31.0).a) * 0.24;
@@ -291,19 +297,23 @@ const FRAG = /* glsl */ `
       float web = sqrt(b1 * b2) * 1.25 + b3 * 0.55 * (0.4 + b1) + min(b1, b2) * 0.6;
       web = web * web;
       float lit = smoothstep(0.02, 0.3, dot(col, vec3(0.3333)));
-      col += (min(col, 0.42) * vec3(1.0, 1.12, 0.86) + vec3(0.03, 0.07, 0.045)) * M_SUN * web * min(M_CAUSTIC, 1.2) * lit * smoothstep(0.03, 0.5, deep) * smoothstep(6.0, 1.2, deep) * exp(-dist * 0.013) * (1.0 - foam * 0.7);
+      // Nearly white, whatever the bed: light, not paint.
+      col += (vec3(min(dot(col, vec3(0.3, 0.5, 0.2)), 0.42)) * vec3(0.92, 1.06, 1.0) + vec3(0.035, 0.06, 0.055)) * M_SUN * web * min(M_CAUSTIC, 1.2) * lit * smoothstep(0.03, 0.5, deep) * smoothstep(6.0, 1.2, deep) * exp(-dist * 0.013) * (1.0 - foam * 0.7);
     }
     float thick = deep * mix(1.0, 1.7, 1.0 - abs(dir.y));
     vec3 own = M_WATER;
     float absorb = M_WATER_K;
     #ifdef SEA
+    // Ankle deep the sand turns pale under clear turquoise, not brown.
+    float pale = dot(col, vec3(0.45, 0.45, 0.1));
+    col = mix(col, pale * vec3(1.08, 1.66, 1.58) + vec3(0.0, 0.02, 0.022) * M_SUN, 0.8 * smoothstep(0.0, 0.2, deep) * (1.0 - 0.45 * smoothstep(1.0, 2.6, deep)));
     // Glass green where the sand shines through, emerald over the shelf, then the blue drops away.
     float open2 = dot(own, vec3(0.3333));
-    vec3 glassy = open2 * vec3(0.34, 2.05, 1.42), jade = open2 * vec3(0.02, 0.98, 0.78), abyss = open2 * vec3(0.012, 0.21, 0.5);
+    vec3 glassy = open2 * vec3(0.4, 2.0, 1.62), jade = open2 * vec3(0.02, 0.98, 0.78), abyss = open2 * vec3(0.012, 0.21, 0.5);
     float drop_ = smoothstep(1.7, 3.6, deep);
     own = mix(mix(glassy, jade, smoothstep(0.4, 1.7, deep)), abyss, drop_);
     // The bed itself is seen through green glass, greener with every hand of depth.
-    col *= mix(vec3(1.0), vec3(0.2, 1.02, 0.84), 1.0 - exp(-deep * 1.6));
+    col *= mix(vec3(1.0), vec3(0.22, 1.0, 0.9), 1.0 - exp(-deep * 1.1));
     own *= 0.78 + 0.44 * ink(xz + vec2(0.0, t * 0.5), 74.0).a;
     // Light comes through a wave as it stands up: green glass under the lip.
     float face = smoothstep(-3.4, -0.4, crest.y) * smoothstep(0.9, -0.3, crest.y) * crest.z;
@@ -315,12 +325,12 @@ const FRAG = /* glsl */ `
 
     // Mirror.
     // Smoother than it is, or what stands on the shore comes back as crumbs.
-    vec3 r = reflect(dir, normalize(mix(n, up, 0.45 + 0.35 * smoothstep(8.0, 60.0, dist))));
+    vec3 r = reflect(dir, normalize(mix(n, up, 0.62 + 0.26 * smoothstep(8.0, 50.0, dist))));
     r.y = abs(r.y) + 0.01;
     vec3 seen = mix(moodSky(normalize(r)), air.rgb, air.a * 0.5);
     vec3 vp = (viewMatrix * vec4(vWorld, 1.0)).xyz;
     vec3 vr = normalize((viewMatrix * vec4(r, 0.0)).xyz);
-    float jitter = hash21(gl_FragCoord.xy + fract(t) * 7.0);
+    float jitter = hash21(gl_FragCoord.xy) * 0.4;
     float stride = 0.25 + dist * 0.03;
     float far_ = 0.0;
     for (int i = 0; i < 32; i++) {
@@ -336,14 +346,18 @@ const FRAG = /* glsl */ `
       float over = -p.z - z;
       bool sky = z > uView.w * 0.98;
       if ((over > 0.0 && over < stride * 1.6 + 0.5) || (sky && far_ > 260.0)) {
-        if (!sky) for (int k = 0; k < 4; k++) {
+        if (!sky) for (int k = 0; k < 5; k++) {
           stride *= 0.5;
           far_ += (-(vp + vr * far_).z > linZ(s)) ? -stride : stride;
           c = uProj * vec4(vp + vr * far_, 1.0);
           s = c.xy / c.w * 0.5 + 0.5;
         }
         vec2 rim = smoothstep(vec2(0.0), vec2(0.09), s) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - s);
-        seen = mix(seen, min(texture2D(uFrame, s).rgb, vec3(6.0)), rim.x * rim.y);
+        // What the ray only slipped behind is no mirror image; the rest is drawn out softly, as ripples do.
+        float sure = sky ? 1.0 : smoothstep(0.4 + far_ * 0.05, 0.1 + far_ * 0.015, abs(-(vp + vr * far_).z - linZ(s)));
+        vec2 soft = vec2(uView.x, uView.y * 2.0) * 2.0;
+        vec3 found = texture2D(uFrame, s).rgb * 0.4 + (texture2D(uFrame, s + soft).rgb + texture2D(uFrame, s - soft).rgb) * 0.3;
+        seen = mix(seen, min(found, vec3(6.0)), rim.x * rim.y * sure * mix(1.0, 0.6, smoothstep(10.0, 60.0, far_)));
         break;
       }
     }

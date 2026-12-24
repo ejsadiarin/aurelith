@@ -60,6 +60,8 @@ interface Drop {
   floor: number;
   /** Rain falls at its own speed and splashes where it lands. */
   rain: boolean;
+  /** 0 a bead; 2… clear water stretched as it flies; 4… a sheet that tears. The fraction tells them apart. */
+  torn: number;
 }
 
 /** How water looks: the scene bent through it, sun, foam. Shared with the dragon (#116). */
@@ -176,7 +178,7 @@ const STREAM_FRAG = /* glsl */ `
 
 const DROP_VERT = /* glsl */ `
   attribute vec4 iDrop;  // xyz, size
-  attribute vec4 iSpeed; // velocity, foam
+  attribute vec4 iSpeed; // velocity, foam (from 2 on: torn water, see Drop.torn)
   varying vec2 vP;
   varying vec3 vWorld;
   varying float vViewZ;
@@ -193,6 +195,12 @@ const DROP_VERT = /* glsl */ `
     // A drop before the lens is still a drop, not a ball.
     float size = iDrop.w * clamp(length(cameraPosition - iDrop.xyz) / 5.0, 0.15, 1.0);
     vWorld = iDrop.xyz + side * position.x * size + along * position.y * size * (1.0 + min(speed * 0.16, 2.6) + max(0.0, speed - 13.0) * 1.5);
+    if (iSpeed.w >= 4.0) {
+      // Every sheet lies its own way.
+      float turn = (fract(iSpeed.w) - 0.5) * 2.4;
+      vec2 q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * position.xy;
+      vWorld = iDrop.xyz + (side * q.x * 0.8 + along * q.y * (1.0 + min(speed * 0.22, 1.2))) * size;
+    } else if (iSpeed.w >= 2.0) vWorld = iDrop.xyz + side * position.x * size * 0.55 + along * position.y * size * (1.0 + min(speed * 0.5, 3.0));
     vFoam = iSpeed.w;
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
     vViewZ = -mvPosition.z;
@@ -213,6 +221,25 @@ const DROP_FRAG = /* glsl */ `
     if (r > 1.0 || sceneGap(vViewZ) < 0.0) discard;
     vec3 eye = normalize(cameraPosition - vWorld);
     vec3 vn = vec3(vP, sqrt(1.0 - r));
+    if (vFoam >= 2.0) {
+      float seed = fract(vFoam);
+      float rim = r;
+      if (vFoam >= 4.0) {
+        // A sheet: ragged, full of holes, folded.
+        vec2 q = vP * 0.16 + seed * 7.0;
+        float a = texture2D(uNoise, q).r, b = texture2D(uNoise, q * 2.6 + 0.4).b;
+        float body = 1.05 - r + (a - 0.5) * 1.7 + (b - 0.5) * 0.9;
+        if (body < 0.42) discard;
+        rim = 0.45 + 0.55 * smoothstep(0.95, 0.42, body) * b * 1.6;
+        vn = normalize(vec3(vP * 0.3 + vec2(a - 0.5, b - 0.5) * 1.8, 1.0));
+      } else if (abs(vP.x) > 1.0 - 0.45 * (vP.y * 0.5 + 0.5)) discard;
+      vec3 n = normalize(vn * mat3(viewMatrix));
+      // Clear: what is behind, bent, with a bright edge and the sun in it.
+      vec3 clear_ = waterColor(n, eye, vViewZ, 0.06, 0.0);
+      gl_FragColor = vec4(mix(clear_, uFoam * 0.95, 0.1 + 0.5 * rim * rim), 1.0);
+      #include <fog_fragment>
+      return;
+    }
     vec3 n = normalize(vn * mat3(viewMatrix));
     gl_FragColor = vec4(waterColor(n, eye, vViewZ, 0.55, vFoam), 1.0);
     #include <fog_fragment>
@@ -540,7 +567,7 @@ export class Water {
     this.dropMesh.frustumCulled = false;
     this.dropMesh.renderOrder = 3;
     this.group.add(this.dropMesh);
-    for (let i = 0; i < DROPS; i++) this.drops.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0.05, t: 0, life: 1, floor: 0, rain: false });
+    for (let i = 0; i < DROPS; i++) this.drops.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0.05, t: 0, life: 1, floor: 0, rain: false, torn: 0 });
   }
 
   /** A body of water that runs along `points[0..count)`. */
@@ -699,12 +726,13 @@ export class Water {
     const d = this.drops[this.cursor];
     d.active = true;
     d.rain = false;
+    d.torn = 0;
     d.t = 0;
     return d;
   }
 
   /** Ballistic droplets thrown from a point, mostly along (dx, dy, dz). */
-  spray(x: number, y: number, z: number, n: number, o: { speed: number; spread?: number; size?: number; dx?: number; dy?: number; dz?: number; radius?: number; floor?: number }): void {
+  spray(x: number, y: number, z: number, n: number, o: { speed: number; spread?: number; size?: number; dx?: number; dy?: number; dz?: number; radius?: number; floor?: number; torn?: boolean }): void {
     const spread = o.spread ?? 1;
     const dir = _n.set(o.dx ?? 0, o.dy ?? 1, o.dz ?? 0);
     for (let i = 0; i < n; i++) {
@@ -719,6 +747,13 @@ export class Water {
       d.vy = dir.y * s + (Math.random() - 0.3) * spread * s * 0.8;
       d.vz = dir.z * s + (Math.random() - 0.5) * spread * s * 1.3;
       d.size = (o.size ?? 0.05) * (0.22 + Math.random() * Math.random() * Math.random() * 1.5);
+      if (o.torn) {
+        // Many fine drops, now and then a sheet that is gone sooner.
+        const sheet = Math.random() < 0.09;
+        d.torn = (sheet ? 4 : 2) + Math.random() * 0.98;
+        d.size = (o.size ?? 0.05) * (sheet ? 1.1 + Math.random() * 1.5 : 0.2 + Math.random() * Math.random() * 0.65);
+        if (sheet) d.life *= 0.4;
+      }
       d.floor = o.floor ?? this.groundAt(d.x + d.vx * 0.5, d.z + d.vz * 0.5);
     }
   }
@@ -827,7 +862,7 @@ export class Water {
         continue;
       }
       this.iDrop.setXYZW(n, d.x, d.y, d.z, d.size * Math.min(1, (d.life - d.t) * 5));
-      this.iSpeed.setXYZW(n, d.vx, d.vy, d.vz, d.size < 0.022 ? 0.85 : 0.3);
+      this.iSpeed.setXYZW(n, d.vx, d.vy, d.vz, d.torn || (d.size < 0.022 ? 0.85 : 0.3));
       n++;
     }
     this.dropGeometry.instanceCount = n;

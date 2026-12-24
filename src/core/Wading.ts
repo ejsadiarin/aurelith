@@ -60,7 +60,7 @@ export class Wading {
     waterField.strike(x, z, 0.35 + 0.45 * force, 0.16 + 0.42 * force, 0.7 + 0.6 * force);
     const water = this.matter;
     const n = Math.round(50 + 330 * force);
-    water.water.spray(x, level + 0.05, z, n, { speed: 2 + 3.6 * force, spread: 0.72, size: 0.026 + 0.018 * force, dx: dx * 0.4, dy: 1, dz: dz * 0.4, radius: 0.22 + 0.3 * force, floor: level - 0.12 });
+    water.water.spray(x, level + 0.05, z, n, { speed: 2 + 3.6 * force, spread: 0.72, size: 0.026 + 0.018 * force, dx: dx * 0.4, dy: 1, dz: dz * 0.4, radius: 0.22 + 0.3 * force, torn: true, floor: level - 0.12 });
     if (force > 0.35) water.spume(x, level, z, 0.55 + 0.75 * force);
   }
 
@@ -107,7 +107,7 @@ export class Wading {
           this.spray = 0.85;
           const side = Math.random() < 0.5 ? 1 : -1;
           this.matter.water.spray(feet.x + sin * 0.3 + cos * 0.14 * side, level + 0.03, feet.z + cos * 0.3 - sin * 0.14 * side, Math.round(8 + 18 * pace * (0.5 + 0.5 * deep)), {
-            speed: 1.4 + hero.speed * 0.3, spread: 0.55, size: 0.03, dx: sin * 0.75 + cos * 0.55 * side, dy: 0.75, dz: cos * 0.75 - sin * 0.55 * side, radius: 0.13, floor: level - 0.1,
+            speed: 1.4 + hero.speed * 0.3, spread: 0.55, size: 0.03, dx: sin * 0.75 + cos * 0.55 * side, dy: 0.75, dz: cos * 0.75 - sin * 0.55 * side, radius: 0.13, torn: true, floor: level - 0.1,
           });
         }
       }
@@ -150,7 +150,7 @@ export class Wading {
     this.cue('water:stroke', feet, 0.45 + hero.speed * 0.09);
     const back = 1;
     waterField.strike(feet.x - sin * back, feet.z - cos * back, 0.3, 0.08, 0.16);
-    this.matter.water.spray(feet.x - sin * back, level, feet.z - cos * back, Math.round(12 + hero.speed * 6), { speed: 1.5 + hero.speed * 0.3, spread: 0.7, size: 0.03, dx: -sin * 0.35, dy: 1, dz: -cos * 0.35, radius: 0.18, floor: level - 0.1 });
+    this.matter.water.spray(feet.x - sin * back, level, feet.z - cos * back, Math.round(12 + hero.speed * 6), { speed: 1.5 + hero.speed * 0.3, spread: 0.7, size: 0.03, dx: -sin * 0.35, dy: 1, dz: -cos * 0.35, radius: 0.18, torn: true, floor: level - 0.1 });
   }
 
   /** What has been under is wet, and dries from then on. */

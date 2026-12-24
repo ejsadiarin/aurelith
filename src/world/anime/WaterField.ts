@@ -64,10 +64,15 @@ const SIM = /* glsl */ `
     v *= 0.984;
     // Short choppy ripples die sooner than long ones.
     v = mix(v, round_.g, 0.05);
-    float thick = mix(s.b, round_.b, 0.1) * 0.978;
-    float lace = mix(s.a, round_.a, 0.035);
-    lace = max(lace * 0.9965 - 0.00035, 0.0);
     vec2 p = uMiddle + (vUv - 0.5) * ${FIELD_SIZE.toFixed(1)};
+    // Foam drifts apart on small eddies: a trail frays and widens as it ages.
+    float a0 = noise(p * 0.9 + 7.0), ax = noise(p * 0.9 + vec2(7.09, 7.0)), ay = noise(p * 0.9 + vec2(7.0, 7.09));
+    float b0 = noise(p * 2.7), bx = noise(p * 2.7 + vec2(0.09, 0.0)), by = noise(p * 2.7 + vec2(0.0, 0.09));
+    vec2 eddy = vec2(ay - a0, a0 - ax) * 0.11 + vec2(by - b0, b0 - bx) * 0.05;
+    vec4 torn = last(uv - eddy * e * 11.0);
+    float thick = mix(torn.b, round_.b, 0.1) * 0.972;
+    float lace = mix(torn.a, round_.a, 0.045);
+    lace = max(lace * 0.9965 - 0.00035, 0.0);
     for (int i = 0; i < ${STIRS}; i++) {
       if (i >= uCount) break;
       vec4 a = uFrom[i], b = uTo[i];
@@ -83,8 +88,16 @@ const SIM = /* glsl */ `
       }
       float along = clamp(dot(p - a.xy, way) / max(run * run, 1e-6), 0.0, 1.0);
       float off = length(p - a.xy - way * along) / a.z;
-      float rag = noise(p * 5.0 + uSeed) * 0.7 + noise(p * 13.0 - uSeed) * 0.5;
-      thick += b.z * (b.w > 0.0 ? 1.0 : 0.6 * smoothstep(0.004, 0.035, run)) * smoothstep(1.6, 0.2, off + (rag - 0.6) * 1.1);
+      // The rags stand still on the water: what passes over them cannot fill them in.
+      float rag = noise(p * 4.3 + 3.0) * 0.7 + noise(p * 11.0) * 0.5;
+      if (b.w > 0.0) thick += b.z * smoothstep(1.6, 0.2, off + (rag - 0.6) * 1.1);
+      else {
+        // Two frayed arms thrown to the sides, little and patchy between them; it comes in gusts.
+        float gust = smoothstep(0.25, 0.7, noise(p * 1.7 + floor(uSeed)));
+        float arms = smoothstep(0.55, 0.0, abs(off - 1.15 - (rag - 0.6) * 0.9)) * (0.35 + 0.65 * gust);
+        float mid = smoothstep(1.1, 0.1, off) * smoothstep(0.42, 0.8, rag);
+        thick += b.z * 0.6 * smoothstep(0.004, 0.035, run) * (arms * 1.5 + mid * 1.7);
+      }
       // A blow: a dent with a rim thrown up round it.
       float o2 = off * off;
       h += b.w * (o2 * 0.9 - 1.0) * exp(-o2 * 1.1);
@@ -241,7 +254,7 @@ class WaterField {
         n++;
       }
       u.uCount.value = n;
-      u.uSeed.value = (this.steps * 0.37) % 40;
+      u.uSeed.value = (this.steps * 0.03) % 40;
       u.uLast.value = this.targets[this.steps % 2].texture;
       this.steps++;
       renderer.setRenderTarget(this.targets[this.steps % 2]);

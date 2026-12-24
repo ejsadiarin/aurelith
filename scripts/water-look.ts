@@ -14,6 +14,8 @@ const POSES: Array<[string, number[], number[]]> = [
   ['along', [-62, 5, 872], [-30, 0, 886]],
   ['down', [-50, 7, 868], [-46, -1, 880]],
   ['out', [-30, 4, 866], [-20, 0, 910]],
+  // One wave as it stands up, falls and runs on.
+  ...[1, 2, 3, 4, 5, 6].map((i): [string, number[], number[]] => [`lip${i}`, [-66, 1.5, 892], [-54, 0.3, 898]]),
 ];
 /** In the water, the player's own camera behind the hero looking out to sea: name, where they start (z), keys held, seconds before the picture, how the camera then looks on (from the hero; none: the player's). */
 const ACTS: Array<[string, number, string[], number, number[]?]> = [
@@ -52,7 +54,7 @@ try {
   for (const [name, eye, look] of POSES) {
     if (only && !only.includes(name)) continue;
     await debug(page, `__a.camera({ x: ${eye[0]}, y: ${eye[1]}, z: ${eye[2]} }, { x: ${look[0]}, y: ${look[1]}, z: ${look[2]} })`);
-    await page.waitForTimeout(only?.includes('fps') ? 3000 : 700);
+    await page.waitForTimeout(only?.includes('fps') ? 3000 : /^lip[2-9]/.test(name) ? 1150 : 700);
     const s = await debug<{ fps: number; p95: number }>(page, '__a.state()');
     console.log(name, s.fps.toFixed(0), 'fps, p95', s.p95.toFixed(1), 'ms');
     await keep(name);
