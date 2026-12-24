@@ -579,7 +579,7 @@ export class SpellVfx {
     this.grandBeam = new LightBeam(scene);
     for (let i = 0; i < 4; i++) this.shotBeams.push(new LightBeam(scene));
     for (let i = 0; i < 9; i++) this.thinBeams.push(new LightBeam(scene));
-    for (let i = 0; i < 16; i++) this.shotCircles.push(new RuneCircle(scene, SHOT_LAYERS));
+    for (let i = 0; i < 28; i++) this.shotCircles.push(new RuneCircle(scene, SHOT_LAYERS));
     this.motes = new LightMotes(scene);
     this.goldSword = new GoldSword(scene, this.motes);
     this.strokeSlash = new StrokeSlash(scene);

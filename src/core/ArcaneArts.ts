@@ -76,6 +76,9 @@ export class ArcaneArts extends TempestArts {
     this.audio.cue('zolgrand_gather', { at: this.playerPos });
   }
 
+  /** The Barrage's circles still to fire: they keep their places round the caster, wherever they run. */
+  private barrage: { open: RuneCircle[]; place: (i: number, out: THREE.Vector3) => THREE.Vector3 } | null = null;
+
   private updateGrand(dt: number): void {
     const g = this.grand;
     if (!g || !this.pilgrim) return;
@@ -166,12 +169,16 @@ export class ArcaneArts extends TempestArts {
 
   protected override updateBladeArts(dt: number): void {
     super.updateBladeArts(dt);
-    if (this.mode === 'playing') this.updateGrand(dt);
+    if (this.mode !== 'playing') return;
+    this.updateGrand(dt);
+    this.barrage?.open.forEach((circle, i) => circle.carry(this.barrage!.place(i, _from)));
+    this.vfx.circle.leaveBehind(this.playerPos);
   }
 
   protected override resetBladeArts(): void {
     super.resetBladeArts();
     if (this.grand) this.dropGrand();
+    this.barrage = null;
   }
 
   // Nothing else is done while it is cast.
@@ -222,6 +229,7 @@ export class ArcaneArts extends TempestArts {
       return out.set(p.x + Math.cos(yaw) * -_place.right + Math.sin(yaw) * _place.ahead, p.y + _place.up, p.z + Math.sin(yaw) * _place.right + Math.cos(yaw) * _place.ahead);
     };
     const open: RuneCircle[] = [];
+    this.barrage = { open, place: circle };
     for (let i = 0; i < c.shots; i++) {
       const fires = c.first + i * c.every;
       this.scheduler.schedule(i * c.open, () => {
@@ -241,6 +249,9 @@ export class ArcaneArts extends TempestArts {
           _to.y = Math.max(at.y, this.world.heightAt(_to.x, _to.z)) + 0.1;
         }
         open[i]?.flare();
+        // It is the pool's again: the next art may take it.
+        delete open[i];
+        if (i === c.shots - 1 && this.barrage?.open === open) this.barrage = null;
         this.arcaneShot('zoltrain', enemy, c.damage, (i % 2 ? 1 : -1) * c.bend * (0.4 + rand() * 0.6), c.halfWidth, 1);
       });
     }

@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -16,6 +16,8 @@ import { SPELLS } from '../src/game/content';
 import type { SpellId } from '../src/game/types';
 
 interface Scene {
+  /** The player's own camera instead of a fixed one. */
+  follow?: boolean;
   title: string;
   note: string;
   /** Off camera: the hero at a place, looking along `yaw`. */
@@ -143,6 +145,27 @@ function arts(group: string): Scene[] {
   });
 }
 
+/** Zoltraak and its kin on the run: real keys, the player's own camera. */
+function moving(): Scene[] {
+  const setup = `__a.training.reset(); ${arm('staff')}; __a.settings.set('controls.castMode', 'skillshot'); __a.training.toggle('noCooldowns', true); __a.training.toggle('infiniteFocus', true); ['zoltraak','zoltrain','zolrain'].forEach((id, i) => __a.loadout.set(i, id)); __a.ultimate.set('zolgrand'); __a.ultimate.fill(); __a.training.spawn('sentinel', 0, 12); __a.training.spawn('sentinel', 2.2, 11); __a.training.spawn('sentinel', -2.2, 11)`;
+  const aim = '__a.aim.cursor(0, 12)';
+  const press = (t: number, key: string, held = 0.07): [number, string][] => [[t - 0.03, aim], [t, `down:${key}`], [t + held - 0.02, aim], [t + held, `up:${key}`]];
+  const beats = (...list: [number, string][][]): [number, string][] => list.flat().sort((a, b) => a[0] - b[0]);
+  const run = (key: string, from: number, to: number): [number, string][] => [[from, `down:${key}`], [to, `up:${key}`]];
+  const jump = (t: number): [number, string][] => run('Space', t, t + 0.12);
+  const scene = (title: string, note: string, x: number, seconds: number, ...list: [number, string][][]): Scene => ({ title, note, at: [x, 30, Math.PI], setup, beats: beats(...list), seconds, follow: true });
+  return [
+    scene('Zoltraak', 'taps while running', -6, 5, run('KeyD', 0.3, 2.5), run('KeyA', 2.55, 4.5), press(0.9, 'KeyQ'), press(1.5, 'KeyQ'), press(2.1, 'KeyQ'), press(3, 'KeyQ'), press(3.7, 'KeyQ')),
+    scene('Zoltraak', 'jump, double jump', 5, 4.4, run('KeyA', 0.3, 3.8), jump(0.7), press(0.95, 'KeyQ'), jump(2), jump(2.35), press(2.6, 'KeyQ')),
+    scene('Zoltraak, long range', 'held while running', -6, 5, run('KeyD', 0.3, 4.4), press(0.7, 'KeyQ', 2)),
+    scene('Zoltraak, long range', 'let go in the air', 6, 5, run('KeyA', 0.3, 4), press(0.6, 'KeyQ', 1.95), jump(2.25)),
+    scene('Zoltraak: Barrage', 'running, then jumping', -7, 6, run('KeyD', 0.3, 5.4), press(0.8, 'KeyE'), jump(3), press(3.15, 'KeyE')),
+    scene('Zoltraak: Skyfall', 'running, then jumping', 7, 6.6, run('KeyA', 0.3, 5.6), press(0.8, 'KeyR'), jump(3.3), press(3.45, 'KeyR')),
+    scene('Zoltraak: Grand Circle', 'the Ultimate: running, stands to cast, runs on', -4, 6.4, run('KeyD', 0.3, 6), press(1, 'KeyT'), [[1.7, 'click:0,12']]),
+    scene('Zoltraak: Grand Circle', 'let go in a jump', 5, 6, run('KeyA', 0.3, 5.6), press(0.6, 'KeyT'), jump(1.2), [[1.4, 'click:0,12']]),
+  ];
+}
+
 /** Guards, each put up as a Striker's blow comes down. */
 function guards(): Scene[] {
   const list: [SpellId, string, number][] = [['parry', 'katana', 0.13], ['parry', 'longsword', 0.13], ['parry', 'greataxe', 0.13], ['tower', 'longsword', 0.3], ['oath', 'longsword', 0.3], ['stillwater', 'katana', 0.3], ['rime', 'spear', 0.3], ['mirror', 'staff', 0.3], ['lattice', 'staff', 0.4], ['cloister', 'staff', 0.4], ['veil', 'staff', 0.5]];
@@ -157,7 +180,7 @@ function guards(): Scene[] {
   }));
 }
 
-const all = { hits, world, skills, guards }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { hits, world, skills, guards, moving }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -188,7 +211,7 @@ for (const scene of scenes) {
   const [x, z, yaw] = scene.at;
   const [side, back, up, look] = scene.cam ?? [3.3, 1.7, 1.9, 1.5];
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-  await debug(page, `(async () => { __a.training?.clear?.(); for (const e of __a.hollow.list()) __a.hollow.hit?.(e.id, 99999); __a.teleport(${x}, ${z}); __a.arts.face(${yaw}); ${scene.setup ?? ''}; const y = __a.state().player.pos.y; __a.camera({ x: ${x + cos * side - sin * back}, y: y + ${up}, z: ${z - sin * side - cos * back} }, { x: ${x + sin * look}, y: y + 1.1, z: ${z + cos * look} }); document.querySelector('.sr-cap').innerHTML = ${JSON.stringify(`${scene.title}<small>${scene.note}</small>`)}; })()`);
+  await debug(page, `(async () => { __a.training?.clear?.(); for (const e of __a.hollow.list()) __a.hollow.hit?.(e.id, 99999); __a.teleport(${x}, ${z}); __a.arts.face(${yaw}); ${scene.setup ?? ''}; const y = __a.state().player.pos.y; ${scene.follow ? '__a.clearCamera()' : `__a.camera({ x: ${x + cos * side - sin * back}, y: y + ${up}, z: ${z - sin * side - cos * back} }, { x: ${x + sin * look}, y: y + 1.1, z: ${z + cos * look} })`}; document.querySelector('.sr-cap').innerHTML = ${JSON.stringify(`${scene.title}<small>${scene.note}</small>`)}; })()`);
   // The last scene dies away, the weapon is up, a string of blows is forgotten.
   await page.waitForTimeout(reel === 'hits' || reel === 'world' ? 750 : 1300);
   // A guard's film starts a second before the blow it answers.
@@ -203,7 +226,15 @@ for (const scene of scenes) {
       await page.evaluate(`new Promise((done) => { const __a = window.__aurelith; const t = performance.now(); const f = () => { const e = __a.verbs.enemy(window.__foe); if ((e && e.windup > 0 && e.windup <= ${before}) || performance.now() - t > 1500) { ${cast}; done(0); } else requestAnimationFrame(f); }; f(); })`);
     } else if (what === 'V') await page.keyboard.press('KeyV');
     else if (what.startsWith('down:')) await page.keyboard.down(what.slice(5));
-    else if (what.startsWith('up:')) await page.keyboard.up(what.slice(3));
+    else if (what.startsWith('click:')) {
+      // A real click on a place in the world.
+      const [cx, cz] = what.slice(6).split(',').map(Number);
+      const spot = await debug<{ clientX: number; clientY: number }>(page, `__a.aim.project(${cx}, 0.8, ${cz})`);
+      await page.mouse.move(spot.clientX, spot.clientY);
+      await page.mouse.down();
+      await page.waitForTimeout(60);
+      await page.mouse.up();
+    } else if (what.startsWith('up:')) await page.keyboard.up(what.slice(3));
     else await debug(page, `(() => { ${what}; })()`);
   }
   await page.waitForTimeout(Math.max(0, (start + scene.seconds - (await clock())) * 1000));

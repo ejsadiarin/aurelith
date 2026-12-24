@@ -16,7 +16,7 @@ attribute vec2 along;  // metres from the circle, share of the whole
 uniform float uRadius;
 uniform float uHead;
 uniform float uOpen; // metres until it is full
-varying vec3 vN; varying vec3 vV; varying vec2 vAlong;
+varying vec3 vN; varying vec3 vV; varying vec2 vAlong; varying float vDown;
 void main() {
   // As wide as the circle's heart where it leaves it, full a few metres on; rounded off where it has got to.
   float open = 0.26 + 0.74 * smoothstep(0.0, uOpen, along.x);
@@ -24,17 +24,19 @@ void main() {
   vec3 p = axis + normal * uRadius * open;
   vec4 w = modelMatrix * vec4(p, 1.0);
   vN = normalize(mat3(modelMatrix) * normal); // Seen square on, however far down its length one looks.
-  vV = cameraPosition - w.xyz; vV -= way * dot(vV, way); vAlong = along;
+  vV = cameraPosition - w.xyz; vDown = smoothstep(0.93, 0.995, abs(dot(normalize(vV), way))); vV -= way * dot(vV, way); vAlong = along;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
 const FRAGMENT = /* glsl */ `
-varying vec3 vN; varying vec3 vV; varying vec2 vAlong;
+varying vec3 vN; varying vec3 vV; varying vec2 vAlong; varying float vDown;
 uniform float uTime; uniform float uFade; uniform float uHalo;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   float f = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
+  // Down its length there is no side to see: all of it shines.
+  f = max(f, 0.52 * vDown);
   float a = atan(vN.y, vN.x) * 1.9;
   // Long streaks running down it.
   float run = noise(vec2(a * 3.0, vAlong.x * 0.22 - uTime * 9.0)) * 0.6 + noise(vec2(a * 7.0, vAlong.x * 0.6 - uTime * 16.0)) * 0.4;

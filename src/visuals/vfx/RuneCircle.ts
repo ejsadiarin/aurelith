@@ -108,6 +108,8 @@ export class RuneCircle {
   private marked = false;
   /** Open, its shot still to come. */
   private waiting = false;
+  /** Seconds since its shot left. */
+  private since = 0;
   /** Seconds since it was last held: a hold nobody keeps up goes out by itself. */
   private idle = 0;
 
@@ -166,6 +168,17 @@ export class RuneCircle {
     this.waiting = true;
   }
 
+  /** An `open` circle goes with its caster until its shot leaves. */
+  carry(at: THREE.Vector3): void {
+    if (this.waiting) this.at.copy(at);
+  }
+
+  /** Its beam is over and whoever cast it has moved on: it does not hang there alone. */
+  leaveBehind(who: THREE.Vector3): void {
+    if (this.held || this.waiting || !this.shown || this.left < 0.28 || this.since < (this.charge > 0.5 ? 0.95 : 0.34)) return;
+    if (Math.hypot(who.x - this.at.x, who.z - this.at.z) > 2) this.left = 0.28;
+  }
+
   /** The shot of an `open` circle leaves. */
   flare(): void {
     if (!this.waiting) return;
@@ -187,6 +200,7 @@ export class RuneCircle {
     this.wantSize = long ? 1.35 : 0.92;
     if (!long) this.size = Math.max(this.size, 0.5);
     this.left = long ? CIRCLE_STAYS.long : CIRCLE_STAYS.tap;
+    this.since = 0;
   }
 
   /** Let go without a shot. */
@@ -199,6 +213,7 @@ export class RuneCircle {
   update(dt: number, elapsed: number): void {
     if (!this.shown) return;
     this.idle += dt;
+    this.since += dt;
     if (this.idle > 0.7) this.cancel();
     if (!this.held) {
       this.left -= dt;
