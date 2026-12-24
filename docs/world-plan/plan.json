@@ -1,0 +1,58 @@
+{
+  "note": "Plan of the bigger world (#136). Metres; x east, z south, 0,0 is today's start valley. Move a place here and re-run scripts/world-plan.py.",
+  "half": 1300,
+  "lands": [
+    {"id": "halo", "name": "Halo Fields", "x": 0, "z": 0, "rx": 330, "rz": 290, "color": "#7cc653", "label": [0, 150], "status": "today"},
+    {"id": "glasswater", "name": "Glasswater", "x": -60, "z": -590, "rx": 330, "rz": 270, "color": "#a5cf6d", "label": [-60, -400], "status": "today"},
+    {"id": "peaks", "name": "Cloudsea Peaks", "x": -800, "z": -760, "rx": 390, "rz": 380, "color": "#c9b088", "label": [-840, -470], "status": "today"},
+    {"id": "steppe", "name": "Pale Steppe", "x": 760, "z": -700, "rx": 470, "rz": 430, "color": "#e8f1fb", "label": [800, -395], "status": "today"},
+    {"id": "whisper", "name": "Whisperwood", "x": -800, "z": 60, "rx": 400, "rz": 350, "color": "#1f8a86", "label": [-800, 215], "status": "today"},
+    {"id": "ember", "name": "Emberwick", "x": 660, "z": 200, "rx": 400, "rz": 330, "color": "#e39a3c", "label": [660, 345], "status": "today"},
+    {"id": "coast", "name": "The Beach", "x": 80, "z": 780, "rx": 620, "rz": 170, "color": "#a9d468", "label": [90, 1010], "status": "new"},
+    {"id": "springs", "name": "Hot Springs", "x": -470, "z": -270, "rx": 190, "rz": 170, "color": "#8fc27a", "label": [-520, -150], "status": "idea"},
+    {"id": "flowers", "name": "Flower Hills", "x": -470, "z": 520, "rx": 270, "rz": 190, "color": "#b7a4e0", "label": [-470, 610], "status": "idea"}
+  ],
+  "coast": [[-1300, 430], [-1120, 520], [-960, 660], [-780, 700], [-600, 790], [-420, 800], [-250, 850], [-60, 860], [130, 850], [300, 880], [430, 990], [520, 1010], [590, 900], [760, 800], [950, 740], [1120, 620], [1300, 560]],
+  "rivers": [
+    {"name": "river", "w": 15, "pts": [[-560, -900], [-420, -800], [-270, -700], [-130, -630], [-20, -480], [90, -330], [130, -170], [150, -20], [210, 130], [330, 250], [390, 420], [330, 590], [230, 740], [190, 900]]},
+    {"name": "glowbrook", "w": 9, "pts": [[-640, -430], [-690, -260], [-800, -120], [-810, 60], [-890, 230], [-930, 420], [-900, 700]]}
+  ],
+  "lakes": [
+    {"x": -60, "z": -590, "rx": 135, "rz": 90},
+    {"x": 760, "z": -740, "rx": 85, "rz": 55, "ice": true},
+    {"x": -480, "z": -300, "rx": 26, "rz": 17},
+    {"x": -430, "z": -260, "rx": 19, "rz": 13}
+  ],
+  "islands": [{"x": -200, "z": 1100, "r": 50}, {"x": 860, "z": 1040, "r": 70}, {"x": -690, "z": 1010, "r": 80}, {"x": 210, "z": 1180, "r": 34}],
+  "roads": [
+    {"a": "Halo Fields", "b": "Glasswater", "pts": [[0, 0], [-30, -140], [30, -270], [-20, -390], [-60, -480]]},
+    {"a": "Halo Fields", "b": "Emberwick", "pts": [[0, 0], [130, 40], [280, 90], [460, 140], [665, 215]]},
+    {"a": "Halo Fields", "b": "Whisperwood", "pts": [[0, 0], [-150, 50], [-330, 20], [-520, 70], [-740, 60]]},
+    {"a": "Halo Fields", "b": "The Beach", "pts": [[0, 0], [30, 220], [-40, 400], [20, 600], [60, 800]]},
+    {"a": "Glasswater", "b": "Pale Steppe", "pts": [[-60, -480], [80, -462], [220, -520], [380, -590], [560, -640], [735, -680]]},
+    {"a": "Glasswater", "b": "Cloudsea Peaks", "pts": [[-60, -480], [-220, -490], [-360, -540], [-520, -620], [-680, -700]]},
+    {"a": "Pale Steppe", "b": "Emberwick", "pts": [[735, -680], [800, -480], [730, -280], [760, -60], [665, 215]]},
+    {"a": "Emberwick", "b": "The Beach", "pts": [[665, 215], [600, 430], [500, 610], [330, 720], [60, 800]]},
+    {"a": "Whisperwood", "b": "The Beach", "pts": [[-740, 60], [-650, 280], [-520, 460], [-360, 600], [-180, 760], [60, 800]]},
+    {"a": "Halo Fields", "b": "Hot Springs", "pts": [[-150, 50], [-260, -70], [-360, -200], [-450, -270], [-560, -430], [-680, -680]], "minor": true}
+  ],
+  "sights": [
+    {"icon": "tree", "name": "Great golden tree", "x": -95, "z": 45},
+    {"icon": "arch", "name": "Crownless Arch", "x": 30, "z": -120},
+    {"icon": "torii", "name": "Lake shrine", "x": -75, "z": -585},
+    {"icon": "ring", "name": "Hollow Ring", "x": 775, "z": -815},
+    {"icon": "village", "name": "The village", "x": 670, "z": 195},
+    {"icon": "mushroom", "name": "The Heartcap", "x": -850, "z": 20},
+    {"icon": "pagoda", "name": "Sky temple", "x": -820, "z": -770},
+    {"icon": "lighthouse", "name": "Lighthouse", "x": 500, "z": 965},
+    {"icon": "pier", "name": "Pier", "x": -40, "z": 872},
+    {"icon": "spring", "name": "Hot springs", "x": -470, "z": -285},
+    {"icon": "windmill", "name": "Windmill", "x": -500, "z": 500}
+  ],
+  "profile": {
+    "clouds": 150,
+    "line": [[0, 210], [130, 330], [260, 240], [330, 300], [430, 90], [640, 40], [760, 22], [900, 24], [1080, 34], [1290, 16], [1420, 26], [1650, 20], [1850, 14], [2050, 8], [2180, 1], [2300, -10], [2600, -30]],
+    "marks": [[130, "Cloudsea Peaks", "to 330 m"], [830, "Glasswater", "20 m"], [1410, "Halo Fields", "25 m"], [2110, "The Beach", "0 m"]]
+  },
+  "views": [[-640, -640], [330, -430], [230, 330], [505, 1000], [-330, 470]]
+}
