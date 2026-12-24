@@ -1001,7 +1001,7 @@ export const CUES: Record<string, AudioCue> = {
   'warden:fire': { release: L([s('fire_blast', 0.8, { rate: 0.85 }), s('fire_roar', 0.7, { rate: 0.85, at: 0.1 })]), priority: 5, tier: 'heavy' },
   'warden:cast': { release: L([s('warden_growl', 0.8), s('fire_whoosh', 1, { rate: 0.62 }), s('fire_roar', 0.6, { rate: 0.8, at: 0.15 })]), priority: 6, tier: 'heavy' },
   'warden:roar': { release: L([s('warden_roar', 1)]), priority: 8, tier: 'heavy' },
-  'warden:growl': { release: L([s('warden_growl', 1)]), priority: 5, tier: 'tell' },
+  'warden:growl': { release: L([s('warden_growl', 1)]), priority: 5, tier: 'soft' },
   'warden:step': { release: L([s('warden_step', 1)]), priority: 3, tier: 'soft' },
   'warden:draw': { release: L([s('warden_draw', 1)]), priority: 7, tier: 'heavy' },
   'enemy:tell': { release: mix(L([s('strain', 1)]), L([s('swish_heavy', 0.45, { rate: 0.62, at: 0.05 })], [{ k: 'whoosh', f0: 260, f1: 620, dur: 0.4, peak: 0.09, q: 1.4 }])), priority: 3, tier: 'tell' },
