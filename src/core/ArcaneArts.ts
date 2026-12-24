@@ -114,7 +114,7 @@ export class ArcaneArts extends TempestArts {
     this.vfx.grandCircle.fire(at, _n, true);
     this.vfx.grandBeam.fire(g.points, c.radius, c.pour);
     grandLoose(this.vfx.matter, this.vfx.kit, g.points);
-    this.audio.cue('zolgrand', { at: this.playerPos, part: 'release', aside: true });
+    this.events.emit('cast', { id: 'zolgrand', source: 'player', point: this.playerPos.clone() });
     this.impactFrame('critical', '#8f92ff');
     this.shake(0.9, 1.4);
     this.combatKick(9);

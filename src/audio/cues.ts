@@ -81,6 +81,7 @@ export const SAMPLE_FAMILIES = {
   zol_breath: 3,
   zol_big: 2,
   zol_grand: 1,
+  zol_draw: 1,
   zol_hit: 3,
   purple_draw: 1,
   purple_blast: 1,
@@ -563,7 +564,7 @@ export const CUES: Record<string, AudioCue> = {
     priority: 6,
     weight: 'cataclysm',
   },
-  zolgrand_gather: { release: L([s('void_in', 1, { rate: 1.02 })]), priority: 5, tier: 'heavy' },
+  zolgrand_gather: { release: L([s('zol_draw', 1)]), priority: 5, tier: 'heavy' },
   step: {
     release: mix(at(0.8, GALE.rush(1.4)), ARCANE.breath(0.25, 0.24)),
     // Arrival: a soft air-pop where the blink lands.

@@ -28,6 +28,8 @@ export interface AudioBridgeHost {
 const HIT_SPACING = 70;
 /** And between two things of the same matter breaking: a trench is one long tearing, not a drum roll. */
 const BREAK_SPACING = 170;
+/** Beams that pour: their one sound covers the blows they land and the ground they open, for this long (ms). */
+const POURS: Readonly<Record<string, number>> = { zolgrand: 2300 };
 /** What leaves the hand after a wind-up: heard when it does, not at the press. */
 const SHOTS = new Set(['mage', 'ranger', 'staff', 'wand', 'runehands', 'bow']);
 
@@ -40,6 +42,7 @@ export class AudioBridge {
   private lastStrong = -1e9;
   private readonly lastCharge = new Map<string, number>();
   private readonly offs: (() => void)[] = [];
+  private pourUntil = -1e9;
   private lastTell = 0;
   private frame = 0;
 
@@ -56,12 +59,14 @@ export class AudioBridge {
         const id = resolveCue(e.id, hand(), charge);
         if (!id) return;
         this.lastCharge.set(e.id, charge);
+        if (POURS[e.id]) this.pourUntil = performance.now() + POURS[e.id];
         if (e.id === 'basic' && SHOTS.has(hand())) audio.holdShot(id, host.playerPos);
         else audio.cue(id, { at: host.playerPos, part: 'release' });
       }),
       events.on('hit', (e) => {
         const now = performance.now();
         const key = e.source;
+        if (POURS[key] && now < this.pourUntil) return;
         const own = resolveCue(e.source, hand(), this.lastCharge.get(e.source) ?? 0);
         const id = own ?? 'enemy:hit';
         // A critical, a killing or a cratering blow of the weapon itself: the same hit with more behind it.
@@ -98,6 +103,7 @@ export class AudioBridge {
         const id = `destroy:${e.matter ?? (e.kind === 'prop' ? 'wood' : 'stone')}`;
         // Three bays of a wall going at once are one crash.
         const now = performance.now();
+        if (now < this.pourUntil) return;
         if (now - (this.lastHit.get(id) ?? -1e9) < BREAK_SPACING) return;
         this.lastHit.set(id, now);
         audio.cue(id, { at: e.point, gain: Math.min(1.2, 0.5 + e.radius * 0.12) });

@@ -85,25 +85,25 @@ def zol_breath(i):
     root = [220, 233.1, 207.7][i]; core = tones(t, [(root, 1), (root * 1.5, .7), (root * 2, .8), (root * 3, .5), (root * 4.02, .35), (root * 6, .28), (root * 8.03, .2), (root * 12, .12)], .006) * e[:, None]; core = np.tanh(core * 1.6)
     rushing = wide(sweep(t, 6500, 1600, 1.3, .06) * (1 + .5 * np.sin(2 * np.pi * 31 * k)), 13); hit = whole('boom2', .7, rate=1.25)
     x = put((norm(core), .62), (rushing, .75), (snap(hit, 1), .8), (snap(tear(.06, 24), 1), .5), (sub(130, 44, .5), .7), (hp(grains(.7, 160, (4000, 13000), (.4, 3), 1.2), 3500), .22, .03)); return room(balance(x, [-3, 0, -1, -2, -2, -1, -2, -4, -9], 8), .9, .26, 10000)
+def ray(t, hold, root, fall=3.4):
+    """Light held open: a low soft chord and a steady rush of air, quite even. Nothing in it beats, rings or crackles."""
+    n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .03) * np.where(k < hold, 1 - .15 * k / hold, .85 * np.exp(-(k - hold) * fall))
+    chord = norm(tones(t, [(root / 2, .8), (root, 1), (root * 1.5, .6), (root * 2, .45), (root * 3, .18)], .002, 3, .7) * e[:, None])
+    air_ = lp(bp(rng.standard_normal(n), 220, 5200), 3600) * e; return put((chord, .6), (norm(wide(air_, 13)), .6))
 def zol(i):
-    """A line of killing magic: a struck breath, then a chord of light forced through a point; the floor jumps, the air closes behind it."""
-    t = [1.05, 1., 1.1][i]; n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .012) * np.exp(-k * 5.2)
-    root = [220, 233.1, 207.7][i]; core = tones(t, [(root, 1), (root * 1.5, .7), (root * 2, .8), (root * 3, .5), (root * 4.02, .35), (root * 6, .28), (root * 8.03, .2), (root * 12, .12)], .006) * e[:, None]; core = np.tanh(core * 1.6)
-    rushing = wide(sweep(t, 6500, 1100, 1.2, .08) * (1 + .4 * np.sin(2 * np.pi * 31 * k)), 13); hit = whole('boom2', .8, rate=1.1); trail = wide(sweep(t, 900, 3600, 1.2, .3), 11)
-    x = put((norm(core), .55), (rushing, .95), (trail, .6, .03), (snap(hit, 1), .95), (whole('boom1', .9, rate=1.15), .7, .004), (snap(tear(.06, 24), 1), .5), (sub(125, 36, .75), .95), (hp(grains(.5, 90, (4000, 13000), (.4, 3), 1.2), 3500), .14, .03)); return room(balance(x, [1, 3, 0, -2, -2, -2, -3, -5, -10], 9), .9, .26, 9000)
+    """A line of killing magic: one deep soft blow, and the beam rushing out of it. No glide, no laser, no crackle."""
+    t = [1.1, 1.05, 1.15][i]; root = [220, 233.1, 207.7][i]
+    x = put((ray(t, .16, root, 5.5), .75), (wide(sweep(t, 5200, 700, 1.3, .1)), .8), (lp(whole('boom2', .9, rate=1.05), 2600), .95), (lp(whole('boom1', 1., rate=1.05), 1500), .8, .004), (sub(120, 34, .85), 1.)); return room(balance(x, [2, 3, 0, -2, -3, -3, -5, -8, -14], 8), .9, .24, 7000)
 def zol_big(i):
-    """The tap's own sound (`zol`), held open: the same struck breath, then a low chord and a gale poured for a second and a half. Nothing in it rings."""
-    t = 2.5; n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .012) * np.where(k < 1.05, 1 - .18 * k, .811 * np.exp(-(k - 1.05) * 3.2)); root = [220, 233.1][i]
-    core = tones(t, [(root / 4, .5), (root / 2, .9), (root, 1), (root * 1.5, .6), (root * 2, .4)], .006) * e[:, None]; core = np.tanh(core * 1.7)
-    pour = wide(bp(rng.standard_normal(n), 500, 7000) * e * (1 + .45 * np.sin(2 * np.pi * 31 * k)), 13); pour /= np.abs(pour).max()
-    head = zol(i); head = head[:secs(.9)] * np.linspace(1, 0, secs(.9))[:, None] ** .6
-    x = put((head, 1.1), (norm(core), .45), (pour, .55), (wide(sweep(1.9, 5000, 500, 1.2, .25)), .6, .05), (whole('boom1', 1.8, rate=.9), .95), (whole('boom3', 1.8), .5, .02), (sub(115, 32, 1.6), .95)); return room(balance(x, [2, 3, 0, -2, -3, -3, -4, -6, -11], 8), 1.5, .28, 8000)
+    """The tap's own blow, and the beam held open after it."""
+    root = [220, 233.1][i]; x = put((zol(i), 1.), (ray(2.5, 1.05, root), .85), (lp(whole('boom1', 1.8, rate=.9), 1500), .8), (sub(112, 31, 1.6), 1.)); return room(balance(x, [2, 3, 0, -2, -3, -3, -5, -8, -14], 7), 1.4, .26, 7000)
+def zol_draw(_):
+    """Before the Grand Circle: air and light drawn in, louder and brighter, and cut off. The beat of silence after it belongs to it."""
+    t = 1.08; n = secs(t); u = np.linspace(0, 1, n); w = wide(sweep(t, 160, 4200, 1.1, .97)); c = tones(t, [(110, 1), (165, .7), (220, .7), (330, .4)], .002, 3, .7) * (u ** 2)[:, None]
+    x = put((w, .9), (norm(c), .5), (np.sin(2 * np.pi * np.cumsum(34 + 40 * u ** 2) / R) * u ** 2, .6), t=t); return room(fade(balance(x, [0, 1, 0, -1, -2, -3, -5, -8, -14], 7), .05, .03), .12, .08)
 def zol_grand(_):
-    """The Grand Circle let go: the tap's strike a size up, the floor gone from under it, then a wall of wind and one low chord for as long as the beam pours."""
-    t = 3.4; n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .02) * np.where(k < 1.6, 1 - .1 * k, .84 * np.exp(-(k - 1.6) * 3.4)); r = 110
-    core = np.tanh(tones(t, [(r / 2, .8), (r, 1), (r * 1.5, .8), (r * 2, .7), (r * 3, .4)], .007) * e[:, None] * 1.8); pour = wide(bp(rng.standard_normal(n), 280, 6500) * e * (1 + .4 * np.sin(2 * np.pi * 23 * k)), 13); pour /= np.abs(pour).max()
-    head = zol(0); roar = air(drive(take('boom4', .2, 3., i=.001, o=1.6), 2), 1, 2500)
-    x = put((head, 1.1), (snap(tear(.2, 70), 1), .7), (whole('boom1', 2.4, rate=.8), 1.1), (whole('boom3', 2.4, rate=.9), .8, .03), (roar, .6, .02), (norm(core), .5), (pour, .6), (wide(sweep(2.4, 7000, 350, 1.3, .12)), .7, .03), (sub(98, 26, 2.6), 1.1)); return room(balance(x, [3, 3, 0, -2, -3, -3, -4, -6, -11], 9), 2., .3, 7000)
+    """The Grand Circle let go: the tap's blow, enormous. The floor drops out, and one great ray of light pours out of it and closes."""
+    x = put((zol(0), .7), (ray(3.6, 1.6, 146.8, 3.), .9), (ray(3.6, 1.6, 73.4, 3.), .6), (lp(whole('boom1', 2.8, rate=.7), 1200), 1.1), (lp(whole('boom3', 2.8, rate=.75), 900), .9, .015), (wide(sweep(2.6, 4200, 260, 1.4, .1)), .7), (sub(96, 24, 3.), 1.4)); return room(balance(x, [4, 4, 0, -2, -4, -4, -6, -9, -16], 8), 2.2, .3, 5500)
 def zol_hit(i): x = put((whole(['boom2', 'boom1', 'boom2'][i], .8, rate=[1.1, 1.25, .95][i]), 1), (sweep(.4, 7000, 900, 1.1, .04), .6), (zol_breath(i)[:secs(.35)] * np.linspace(1, 0, secs(.35))[:, None], .4), (grains(.6, 140, (1500, 9000), (1, 5)), .3, .02), (cut(*BODY[i], .3, rate=.8), .7)); return room(balance(x, [-2, 1, 0, -2, -3, -3, -4, -6, -11], 9), .8, .2)
 def purple_draw(_):
     """Everything drawn in: air, light, the pitch of the room itself."""
@@ -134,6 +134,6 @@ ELEMENTS = {
     'fire_whoosh': (-17, 4, fire_whoosh), 'fire_roar': (-15, 3, fire_roar), 'fire_loop': (-22, 1, fire_loop), 'fire_blast': (-13, 3, fire_blast),
     'splash': (-17, 4, splash), 'wave': (-17, 3, wave), 'water_loop': (-22, 1, water_loop),
     'wind_gust': (-18, 4, gust), 'wind_rush': (-17, 3, rush), 'wind_loop': (-22, 1, wind_loop), 'wind_slash': (-16, 4, wind_slash), 'cyclone_loop': (-18, 1, cyclone), 'swish': (-19, 5, swish), 'swish_heavy': (-17, 4, swish_heavy),
-    'zol_breath': (-15, 3, zol_breath), 'zol': (-15, 3, zol), 'zol_big': (-12, 2, zol_big), 'zol_grand': (-10, 1, zol_grand), 'zol_hit': (-15, 3, zol_hit), 'purple_draw': (-15, 1, purple_draw), 'purple_blast': (-10, 1, purple_blast), 'blast': (-13, 3, blast), 'void_in': (-18, 2, void_in),
+    'zol_breath': (-15, 3, zol_breath), 'zol': (-15, 3, zol), 'zol_big': (-12, 2, zol_big), 'zol_grand': (-10, 1, zol_grand), 'zol_draw': (-18, 1, zol_draw), 'zol_hit': (-15, 3, zol_hit), 'purple_draw': (-15, 1, purple_draw), 'purple_blast': (-10, 1, purple_blast), 'blast': (-13, 3, blast), 'void_in': (-18, 2, void_in),
     'earth_tear': (-15, 3, earth_tear),
 }

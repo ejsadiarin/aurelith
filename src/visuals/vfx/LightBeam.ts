@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Zoltraak's beam, the tap's and the Grand Circle's alike: a solid tube of white light with a deep
- * blue skin, laid once along the shot's flight. It leaves the circle as a point,
+ * blue skin, laid once along the shot's flight. It leaves the heart of the circle,
  * swells, pours, and closes to a thread. Two tubes over one set of rings, built
  * once; a cast only moves their vertices.
  */
@@ -18,8 +18,8 @@ uniform float uHead;
 uniform float uOpen; // metres until it is full
 varying vec3 vN; varying vec3 vV; varying vec2 vAlong;
 void main() {
-  // A point at the circle, full a few metres on; rounded off where it has got to.
-  float open = 0.1 + 0.9 * smoothstep(0.0, uOpen, along.x);
+  // As wide as the circle's heart where it leaves it, full a few metres on; rounded off where it has got to.
+  float open = 0.26 + 0.74 * smoothstep(0.0, uOpen, along.x);
   open *= sqrt(clamp((uHead - along.x) / (uOpen * 0.55), 0.0, 1.0));
   vec3 p = axis + normal * uRadius * open;
   vec4 w = modelMatrix * vec4(p, 1.0);
@@ -64,6 +64,8 @@ export class LightBeam {
   private seconds = 0;
   private radius = 1;
   private length = 1;
+  private readonly from = new THREE.Vector3();
+  private readonly dir = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
     const n = RINGS * (SIDES + 1);
@@ -138,19 +140,22 @@ export class LightBeam {
       }
     }
     for (const name of ['position', 'normal', 'axis', 'way', 'along']) g[name].needsUpdate = true;
+    this.from.copy(points[0]);
+    this.dir.subVectors(points[1], points[0]).normalize();
     this.t = 0;
     this.seconds = seconds;
     this.radius = radius;
     this.length = total;
     this.root.visible = true;
-    this.update(0, 0);
+    this.update(0, 0, this.from);
   }
 
   stop(): void {
     this.root.visible = false;
   }
 
-  update(dt: number, elapsed: number): void {
+  /** `eye`: the camera. From behind the circle the beam is on its far side: the circle is drawn over it. */
+  update(dt: number, elapsed: number, eye: THREE.Vector3): void {
     if (!this.root.visible) return;
     this.t += dt;
     const left = this.seconds - this.t;
@@ -160,7 +165,9 @@ export class LightBeam {
     // It bursts wide, settles, breathes, and closes to a thread.
     const swell = 1 + 0.45 * Math.exp(-this.t * 9) + 0.035 * Math.sin(elapsed * 47);
     const close = Math.min(1, left / shut);
+    const behind = _p.subVectors(eye, this.from).dot(this.dir) <= 0;
     for (const { mesh, size } of this.tubes) {
+      mesh.renderOrder = (behind ? 21 : 25) + (size > 1 ? 0 : 1);
       const u = mesh.material.uniforms;
       u.uRadius.value = this.radius * size * swell * close * close;
       u.uOpen.value = 1.2 + this.radius * 1.6;

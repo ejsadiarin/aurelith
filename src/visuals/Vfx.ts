@@ -673,8 +673,8 @@ export class SpellVfx {
     this.kit.update(step, elapsed);
     this.circle.update(step, elapsed);
     this.grandCircle.update(step, elapsed);
-    this.grandBeam.update(step, elapsed);
-    for (const beam of this.shotBeams) beam.update(step, elapsed);
+    this.grandBeam.update(step, elapsed, this.eye);
+    for (const beam of this.shotBeams) beam.update(step, elapsed, this.eye);
     this.arrows.update(step);
     this.matter.update(step, elapsed, this.eye);
     this.hex.update(step);

@@ -35,6 +35,7 @@ uniform float uFlash;
 uniform float uFade;
 uniform float uTime;
 uniform float uBand;
+uniform float uPour; // 1 while its beam runs: the middle is where the light comes through
 const float TAU = 6.2831853;
 float hash(float n) { return fract(sin(n * 78.233) * 43758.5453); }
 float line(float d, float w) { float a = fwidth(d) * 1.2; return 1.0 - smoothstep(w, w + a, abs(d)); }
@@ -70,14 +71,15 @@ void main() {
   lit += line(disc - 0.128, 0.006) * grown * 0.9;
   lit += (1.0 - smoothstep(0.075, 0.1, disc)) * grown * (0.55 + 0.45 * uCharge + uFlash * 0.4);
   lit += line(length(g6 - vec2(0.60, 0.0)) - 0.075, 0.006) * grown * 0.8;
+  lit += (1.0 - smoothstep(0.11, 0.17, r)) * uPour * 1.4;
   // The charge runs round the rune band; full, the whole band burns.
   float rim = smoothstep(0.775, 0.80, r) * (1.0 - smoothstep(0.93, 0.955, r)) * step(fract(a / TAU + 0.25), uCharge) * uDraw;
-  float heart = exp(-r * r * 60.0) * (0.12 + uCharge * 0.4 + uFlash * 0.6);
+  float heart = exp(-r * r * 60.0) * (0.12 + uCharge * 0.4 + uFlash * 0.6) + exp(-max(r - 0.15, 0.0) * 11.0) * uPour * 0.8;
   float near = exp(-abs(r - 0.96) * 26.0) + exp(-abs(petal) * 22.0) * grown * 0.6 + exp(-max(disc - 0.09, 0.0) * 18.0) * grown * 0.7;
   float glow = near * 0.42 * uDraw + rim * 0.3 + heart;
   // White lines, deep blue light round them, and a dark veil behind so they read against a bright sky.
   vec3 deep = vec3(0.10, 0.07, 1.0), white = vec3(0.86, 0.90, 1.25);
-  vec3 c = deep * glow * 1.15 + mix(deep, white, 0.85) * min(lit, 1.0) * (1.15 + uCharge * 0.35 + uFlash * 1.1);
+  vec3 c = deep * glow * 1.15 + mix(deep, white, 0.85) * min(lit, 1.0 + uPour * step(r, 0.17)) * (1.15 + uCharge * 0.35 + uFlash * 1.1);
   float alpha = clamp(lit + glow * 0.75 + 0.42 * uDraw * (1.0 - smoothstep(0.93, 0.97, r)), 0.0, 1.0);
   gl_FragColor = vec4(c * uFade, alpha * uFade);
 }`;
@@ -110,7 +112,7 @@ export class RuneCircle {
     this.root.visible = false;
     for (const layer of layers) {
       const material = new THREE.ShaderMaterial({
-        uniforms: { uDraw: { value: 0 }, uCharge: { value: 0 }, uFlash: { value: 0 }, uFade: { value: 0 }, uTime: { value: 0 }, uBand: { value: layer.band ? 1 : 0 } },
+        uniforms: { uDraw: { value: 0 }, uCharge: { value: 0 }, uFlash: { value: 0 }, uFade: { value: 0 }, uTime: { value: 0 }, uBand: { value: layer.band ? 1 : 0 }, uPour: { value: 0 } },
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
         transparent: true,
@@ -201,6 +203,7 @@ export class RuneCircle {
       u.uCharge.value = this.charge;
       u.uFlash.value = this.flash;
       u.uFade.value = fade * layer.light;
+      u.uPour.value = this.held || layer.band ? 0 : fade;
       u.uTime.value = elapsed;
     }
   }
