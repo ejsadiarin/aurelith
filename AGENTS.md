@@ -137,6 +137,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/audio/Soundscape.ts` | #128: how each place sounds: beds rendered once offline (wind, leaves, brook, shore, falls, crickets, hearth, cold wind, shimmer), small lives (birds, warbler, wind chimes, temple bell, owl, drips, ice) and a tune per place; fed by `World.surroundings` through `AudioBridge`; `npm run sound:check` |
 | `src/visuals/vfx/matter/Flakes.ts` | small solid things (#83): petals, reed leaves, stone chips and slabs that lever out of the ground; sunlit, one instanced draw per shape, part of `Matter` |
 | `src/visuals/vfx/RuneCircle.ts` | Zoltraak's magic circle: opens with a tap and stays with its beam; held, it is written as the charge fills (silent), a second circle and a front one join past the mark; `hold`, `fire`, `cancel` from `CombatAbilities.holdCircle`/`fireZoltraak` |
+| `src/visuals/vfx/LightBeam.ts`, `src/core/ArcaneArts.ts`, `src/combat/arcane.ts` | Zoltraak's beam: a tube of white light with a blue-violet skin laid along the flight (four in turn for plain shots, one for the Ultimate). `ArcaneArts`: Barrage, Skyfall and the Ultimate `zolgrand` (Grand Circle: 1.25 s written, 1.7 s poured, ten blows, digs through `openErasure`); check with `ULT_ONLY=grand` |
 | `src/visuals/vfx/kit/*` | VFX kit (#16): procedural tileable noise (`noise.ts`), shader library (`materials.ts`: ScrollingNoise with arc/beam/ring/disc/ribbon/sigil masks and hard-edged erosion + sweep reveal, Fresnel shell, toon fire, water ribbon, lightning ribbon, ground crack, `applyDissolve` patch), `VfxKit` pooled primitives (arc, ring, disc, sigil, crack, beam, dome, orb, plume; water/bolt/trail crossed ribbons; oldest-steal when full, zero GPU allocation per cast) |
 | `src/visuals/vfx/arts/*` | signature art layers (#16): anticipation → release → impact → dissipation for slashes, Hollow Purple, Rasengan, Zoltraak (pooled ribbons replace the per-cast tube geometry), Cleave, Thunder/Honoikazuchi, the eleven Tidal forms (per-form water shapes: crescent, thrust, spiral, dragon helix, whirl, wall), Starfall, Nova, Lance, Mend; `kit.distort` → `PostFx.shockWave` |
 | `src/visuals/EnemyModels.ts` | procedural Hollow wisp, golem and Warden models; `EnemyKind` (6 kinds) and the v2 `EnemyMotion` (state, stateTime, windup, distance) |
@@ -350,7 +351,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   blades and detonates them all; Chains binds 5 of 6 dummies and the recast yanks them; Legion's echo is 3 × 35 %; Gravity Repel
   throws dummies + bodies, Collapse gathers ≥ 30 bodies with the physics step ≤ 4 ms and launches them; the Warden's eclipse beam
   clashes with the Solar Cannon and mashing wins; balance vs the old arts' median. Shots/clips → `docs/shots/26/`.
-  `tests/animeArts2.test.ts`. `ULT_ONLY=cast,sanctum,requiem,chains,legion,gravity,clash,balance`.
+  `tests/animeArts2.test.ts`. `ULT_ONLY=cast,sanctum,requiem,grand,chains,legion,gravity,clash,balance`.
   `__a.ultimate.{state,fill,set,cast,eclipse,press}`.
 - Anime Arts I (#25): `npm run arts:check` (production preview, GPU, Training Grounds, real keys/clicks + fixed steps): on a fresh
   loadout Q E R F Z X C cast the 7 skills and 1 2 3 the buffs (#57); the Loadout tab (click art → slot) puts Moonfang on Q and the
