@@ -190,7 +190,7 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
     const at = bonePos(ctx, 'spine_03');
     attach(chest, quiver, v(0.04, at.y + 0.04, at.z - 0.155), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0, 0.5)));
   } else loose.add(quiver);
-  finish(quiver);
+  if (!ctx.dress?.wear(quiver, 'quiver')) finish(quiver);
   const bowArm = arm('bow', { group: bow.group, focus: bow.focus, tip: bowTip }, left);
   bowArm.objects.push(quiver);
   // The welded bow bends about its grip; the string and the arrow are their own.
@@ -208,12 +208,13 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
   if (forearm && left) {
     // Face points away from the palm (back of the forearm).
     const back = left.palm.clone().negate();
-    const up = left.fingers.clone();
+    // Its crown toward the elbow: in the guard, where the hand hangs below it, the sun stands upright.
+    const up = left.fingers.clone().negate();
     const x = new THREE.Vector3().crossVectors(up, back).normalize();
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, back));
     attach(forearm, shield, bonePos(ctx, 'lowerarm_l').lerp(bonePos(ctx, 'hand_l'), 0.55).addScaledVector(back, 0.075), q);
   } else loose.add(shield);
-  finish(shield);
+  if (!ctx.dress?.wear(shield, 'shield')) finish(shield);
 
   const families: Record<WeaponFamily, Arm> = {
     katana: arm('katana', buildKatana(m)),
