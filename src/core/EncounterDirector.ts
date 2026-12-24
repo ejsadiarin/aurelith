@@ -464,7 +464,7 @@ export class EncounterDirector extends TidalStance {
   });
 
   /** `window.__aurelith.boss` (#152). */
-  debugBoss(): { begin: () => void; state: () => BossPresence['state'] & { hp: number | null; mode: string }; wound: (ratio: number) => void; slay: () => void } {
+  debugBoss(): { begin: () => void; state: () => BossPresence['state'] & { hp: number | null; mode: string }; wound: (ratio: number) => void; slay: () => void; tough: (times: number) => void } {
     const boss = (): Enemy | null => this.enemies.activeBoss;
     return {
       begin: () => this.beginBossEncounter(),
@@ -472,6 +472,13 @@ export class EncounterDirector extends TidalStance {
       wound: (ratio) => {
         const b = boss();
         if (b) b.hp = b.maxHp * ratio;
+      },
+      // For films: as many times its health, so a scripted fight lasts.
+      tough: (times) => {
+        const b = boss();
+        if (!b) return;
+        b.maxHp *= times;
+        b.hp *= times;
       },
       slay: () => {
         const b = boss();
