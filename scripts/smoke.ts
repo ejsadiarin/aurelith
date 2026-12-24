@@ -332,7 +332,7 @@ async function main(): Promise<void> {
       ['interface.hudScale', 1.2, 'hudScale', '1.200'],
       ['interface.hudOpacity', 0.6, 'hudOpacity', '0.600'],
       ['interface.combatLog', true, 'combatLog', true],
-      ['interface.minimapSize', 'large', 'minimapSize', '168px'],
+      ['interface.mapScale', 1.3, 'mapSize', '1.300'],
       ['accessibility.shake', 0.25, 'shake', 0.25],
       ['accessibility.impactIntensity', 0.5, 'impactIntensity', 0.5],
       ['accessibility.reduceFlashing', true, 'reduceFlashes', true],

@@ -2,6 +2,7 @@ import { particleBudget } from '../visuals/vfx/Particles';
 import { GRAPHICS_PRESETS, detectPreset, type Settings, type SettingsSection } from './settings';
 import { ACTIONS, keyLabel } from './bindings';
 import { SettingsSheet } from '../ui/SettingsSheet';
+import { HudEditor } from '../ui/HudEditor';
 import { CombatFeed } from '../ui/CombatFeed';
 import { TrainingMode } from './TrainingMode';
 
@@ -16,6 +17,7 @@ const BASE_FAR = 2600;
 export class SettingsLayer extends TrainingMode {
   protected settingsSheet: SettingsSheet | null = null;
   protected combatFeed: CombatFeed | null = null;
+  private hudEditor: HudEditor | null = null;
   private fpsChip: HTMLElement | null = null;
   private fpsTimer = 0;
   private windowFocused = true;
@@ -43,6 +45,7 @@ export class SettingsLayer extends TrainingMode {
       window.clearInterval(this.fpsTimer);
       this.combatFeed?.dispose();
       this.settingsSheet?.dispose();
+      this.hudEditor?.dispose();
       this.fpsChip?.remove();
     });
 
@@ -67,12 +70,15 @@ export class SettingsLayer extends TrainingMode {
   }
 
   protected settingsSheetOpen(): boolean {
-    return Boolean(this.settingsSheet?.isOpen);
+    return Boolean(this.settingsSheet?.isOpen || this.hudEditor?.isOpen);
   }
 
   openSettings(tab?: SettingsSection): void {
     if (!this.settingsSheet) {
-      const sheet = new SettingsSheet(this.settings);
+      const sheet = new SettingsSheet(this.settings, {
+        available: () => this.mode === 'playing',
+        open: () => this.editHud(),
+      });
       this.settingsSheet = sheet;
       this.ui.registerOverlay({ isOpen: () => sheet.isOpen, close: () => sheet.close() });
     }
@@ -85,6 +91,18 @@ export class SettingsLayer extends TrainingMode {
     this.cancelCleave();
     this.settingsSheet.open(tab);
     this.audio.ui();
+  }
+
+  /** Settings → Interface → Edit HUD (#151): the sheet makes way for the HUD itself. */
+  private editHud(): void {
+    if (!this.hudEditor) {
+      const editor = new HudEditor(this.settings, (part) => this.ui.hudPartLimit(part));
+      this.hudEditor = editor;
+      this.ui.registerOverlay({ isOpen: () => editor.isOpen, close: () => editor.close() });
+    }
+    this.settingsSheet?.close();
+    this.ui.closePanels();
+    this.hudEditor.open();
   }
 
   /** Persisted settings with session-only URL overrides (`?quality=`, `?mute=1`). */
@@ -176,7 +194,14 @@ export class SettingsLayer extends TrainingMode {
       this.ui.setHudScale(i.hudScale, false);
       this.ui.setHudOpacity(i.hudOpacity, false);
       this.ui.setDamageNumberMode(i.damageNumbers);
-      this.ui.setMinimapSize(i.minimapSize);
+      this.ui.setHudParts({
+        bar: i.barScale,
+        map: i.mapScale,
+        vitals: i.vitalsScale,
+        objective: i.objectiveScale,
+        buttons: i.buttonsScale,
+        target: i.targetScale,
+      });
       if (i.combatLog && !this.combatFeed) {
         this.combatFeed = new CombatFeed(this.events, (hit) => this.enemyDisplayName(hit.target));
       }
@@ -275,7 +300,8 @@ export class SettingsLayer extends TrainingMode {
           starfallChip: document.querySelector('.spell-slot[data-spell="starfall"] .slot-key')?.textContent ?? '',
           hudScale: css.getPropertyValue('--hud-scale').trim(),
           hudOpacity: css.getPropertyValue('--hud-opacity').trim(),
-          minimapSize: css.getPropertyValue('--minimap-size').trim(),
+          barSize: css.getPropertyValue('--bar-size').trim(),
+          mapSize: css.getPropertyValue('--map-size').trim(),
           combatLog: Boolean(document.querySelector('.combat-feed:not(.hidden)')),
           shake: this.shakeScale,
           impactIntensity: this.impactIntensity,

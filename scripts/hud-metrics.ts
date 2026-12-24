@@ -2,7 +2,7 @@
  * HUD footprint audit (#8).
  *
  * Boots the game in the sandbox, measures the permanent HUD widgets at
- * 1440×900, asserts the total ≤ 9% and hotbar ≤ 3.5%, and checks that no
+ * 1440×900, asserts the total ≤ 9% and hotbar ≤ 4.3% (the owner chose the big bar, #151), and checks that no
  * visible gameplay text is below 11px. Also prints a mobile measurement.
  *
  *   npx tsx scripts/hud-metrics.ts
@@ -105,7 +105,7 @@ async function main(): Promise<void> {
       );
     }
     console.log(
-      `  TOTAL ${desktop.permanent.toFixed(2)}% (budget 9%) · hotbar ${desktop.hotbar.toFixed(2)}% (budget 3.5%)`,
+      `  TOTAL ${desktop.permanent.toFixed(2)}% (budget 9%) · hotbar ${desktop.hotbar.toFixed(2)}% (budget 4.3%)`,
     );
     const mobile = await measure(390, 844, url);
     console.log(
@@ -117,8 +117,8 @@ async function main(): Promise<void> {
       console.error(`FAIL: permanent HUD ${desktop.permanent.toFixed(2)}% > 9%`);
       failed = true;
     }
-    if (desktop.hotbar > 3.5) {
-      console.error(`FAIL: hotbar ${desktop.hotbar.toFixed(2)}% > 3.5%`);
+    if (desktop.hotbar > 4.3) {
+      console.error(`FAIL: hotbar ${desktop.hotbar.toFixed(2)}% > 4.3%`);
       failed = true;
     }
     if (desktop.minFont > 0 && desktop.minFont < 11) {

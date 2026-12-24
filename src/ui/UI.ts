@@ -25,6 +25,7 @@ import {
   statLines,
 } from '../game/content';
 import type { Pilgrim } from '../game/Pilgrim';
+import { HUD_PARTS, HUD_PART_RANGE, type HudPart } from '../core/settings';
 import { BackpackView } from './Backpack';
 import { HERO_CLASSES } from '../game/classes';
 import { HEROES, HERO_ORDER } from '../game/heroes';
@@ -771,11 +772,30 @@ export class UI {
     this.damageNumberMode = mode;
   }
 
-  /** Settings → Minimap size (#9). */
-  setMinimapSize(size: 'small' | 'medium' | 'large'): void {
-    const px = size === 'small' ? 96 : size === 'large' ? 168 : 128;
-    document.documentElement.style.setProperty('--minimap-size', `${px}px`);
+  private hudParts: Readonly<Record<HudPart, number>> | null = null;
+
+  /** The HUD editor (#151): each part's own size, multiplied with the HUD scale. */
+  setHudParts(sizes: Readonly<Record<HudPart, number>>): void {
+    if (!this.hudParts) {
+      // The bar's width changes with the window and the weapon.
+      const fit = (): void => this.setHudParts(this.hudParts!);
+      window.addEventListener('resize', fit);
+      new ResizeObserver(fit).observe(this.hotbar);
+    }
+    this.hudParts = sizes;
+    const style = document.documentElement.style;
+    for (const part of HUD_PARTS) style.setProperty(`--${part}-size`, Math.min(sizes[part], this.hudPartLimit(part)).toFixed(3));
   }
+
+  /** The largest a part can get: the skill bar never grows past the screen's sides. */
+  hudPartLimit(part: HudPart): number {
+    const width = part === 'bar' ? this.hotbar.offsetWidth : 0;
+    if (width === 0) return HUD_PART_RANGE.max;
+    const whole = Number(getComputedStyle(document.documentElement).getPropertyValue('--hud-scale')) || 1;
+    return Math.min(HUD_PART_RANGE.max, (window.innerWidth - 24) / width / whole);
+  }
+
+  private readonly hotbar = document.querySelector<HTMLElement>('.hotbar-wrap')!;
 
   /** Rebinding (#9): refresh every hotbar key chip and tooltip. */
   setKeyLabels(spells: Partial<Record<string, string>>): void {

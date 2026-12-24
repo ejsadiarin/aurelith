@@ -28,6 +28,7 @@
 /* ---------- field HUD while training ---------- */
 body.is-training .side-left,
 body.is-training .objective-card,
+body.is-training .utility-rail,
 body.is-training #hotbar-objective {
   display: none;
 }

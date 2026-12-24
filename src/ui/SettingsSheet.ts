@@ -34,6 +34,7 @@ type Control =
       disabled?: boolean;
     }
   | { kind: 'toggle'; path: string; label: string; hint?: string; when?: () => boolean }
+  | { kind: 'hud' }
   | { kind: 'bindings' };
 
 const pct = (value: number): string => `${Math.round(value * 100)}%`;
@@ -120,11 +121,11 @@ const TABS: Array<{ id: SettingsSection; label: string; controls: Control[] }> =
     id: 'interface',
     label: T.tabs.interface,
     controls: [
+      { kind: 'hud' },
       { kind: 'range', path: 'interface.hudScale', label: T.interface.hudScale, min: 0.75, max: 1.4, step: 0.05, format: pct },
       { kind: 'range', path: 'interface.hudOpacity', label: T.interface.hudOpacity, min: 0.35, max: 1, step: 0.05, format: pct },
       { kind: 'select', path: 'interface.damageNumbers', label: T.interface.damageNumbers, options: Object.entries(T.interface.damageOptions) },
       { kind: 'toggle', path: 'interface.combatLog', label: T.interface.combatLog, hint: T.interface.combatLogHint },
-      { kind: 'select', path: 'interface.minimapSize', label: T.interface.minimapSize, options: Object.entries(T.interface.minimapOptions) },
     ],
   },
   {
@@ -172,7 +173,10 @@ export class SettingsSheet {
   private lastFocus: HTMLElement | null = null;
   private readonly unsubscribe: () => void;
 
-  constructor(private readonly store: SettingsStore) {
+  constructor(
+    private readonly store: SettingsStore,
+    private readonly hudEditor: { available: () => boolean; open: () => void },
+  ) {
     const root = document.createElement('div');
     root.id = 'settings-layer';
     root.className = 'screen-layer settings-layer';
@@ -250,6 +254,10 @@ export class SettingsSheet {
 
   private renderControl(control: Control): string {
     if (control.kind === 'bindings') return this.renderBindings();
+    if (control.kind === 'hud') {
+      const ready = this.hudEditor.available();
+      return `<div class="set-row"><span class="set-label">${T.interface.editHud}<small>${ready ? T.interface.editHudHint : T.interface.editHudLater}</small></span><button type="button" class="btn btn-small" data-act="edit-hud"${ready ? '' : ' disabled'}>${T.interface.editHudOpen}</button></div>`;
+    }
     const hint = control.hint ? `<small>${escapeHtml(control.hint)}</small>` : '';
     const label = `<span class="set-label">${escapeHtml(control.label)}${hint}</span>`;
     if (control.kind === 'toggle') {
@@ -333,6 +341,9 @@ export class SettingsSheet {
     switch (target.dataset.act) {
       case 'close':
         this.close();
+        break;
+      case 'edit-hud':
+        this.hudEditor.open();
         break;
       case 'revert':
         if (this.openSnapshot) this.store.replace(this.openSnapshot);

@@ -34,6 +34,14 @@ export const GATES: readonly Gate[] = [
   { id: 'smoke', script: 'smoke', triggers: [], browser: true, parallel: true, env: { SMOKE_GPU: '1' } },
   { id: 'hud', script: 'hud:metrics', triggers: ['src/ui/', 'src/style.css', 'index.html'], browser: true, parallel: true },
   {
+    // #151: every HUD part resized with the real mouse at three screen sizes, and kept.
+    id: 'hudEditor',
+    script: 'hud:editor',
+    triggers: ['src/ui/HudEditor.ts', 'src/ui/hud.css', 'src/ui/anime.css', 'src/ui/SettingsSheet.ts', 'src/core/settings.ts', 'src/core/SettingsLayer.ts', 'index.html'],
+    browser: true,
+    parallel: true,
+  },
+  {
     id: 'audio',
     script: 'audio:check',
     triggers: ['src/audio/', 'src/core/AudioBridge.ts', 'public/assets/audio/'],

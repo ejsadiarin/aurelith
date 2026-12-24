@@ -268,7 +268,9 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   Options: `--url`, `--setup "<js>"`, `--frames`, `--size 1280x720`, `--out`, `--query`.
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
   `.shots/<name>/frame-*.png` (plus `docs/shots/<name>.gif` with ffmpeg).
-- HUD footprint: `npm run hud:metrics` (asserts total ≤9%, hotbar ≤3.5%, text ≥11px).
+- HUD footprint: `npm run hud:metrics` (asserts total ≤9%, hotbar ≤4.3%, text ≥11px).
+- HUD editor (#151): `npm run hud:editor` (production preview, real mouse, ~50 s): Settings → Interface → Edit HUD (`src/ui/HudEditor.ts`) resizes each
+  part (`HUD_PARTS`, `interface.<part>Scale`, 0.6–1.6, CSS `--<part>-scale` = whole HUD × part) at three screen sizes; sizes survive a reload.
 - Locomotion feel: `npm run loco:metrics` drives real key events at a fixed 60 Hz step and logs
   the velocity curve, 0→jog rise (0.15–0.25 s), walk/sprint speeds, the sprint pivot (sideways
   frames ≤ 2), jump anticipation/apex/variable height, the dash, and planted-foot drift per stance

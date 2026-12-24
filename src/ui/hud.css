@@ -6,6 +6,19 @@
 :root {
   --hud-scale: 1;
   --hud-opacity: 1;
+  /* Each part's own size, from the HUD editor (#151), times the whole HUD's. */
+  --bar-size: 1;
+  --map-size: 1;
+  --vitals-size: 1;
+  --objective-size: 1;
+  --buttons-size: 1;
+  --target-size: 1;
+  --bar-scale: calc(var(--hud-scale) * var(--bar-size));
+  --map-scale: calc(var(--hud-scale) * var(--map-size));
+  --vitals-scale: calc(var(--hud-scale) * var(--vitals-size));
+  --objective-scale: calc(var(--hud-scale) * var(--objective-size));
+  --buttons-scale: calc(var(--hud-scale) * var(--buttons-size));
+  --target-scale: calc(var(--hud-scale) * var(--target-size));
   --slot: 40px;
   --slot-gap: 4px;
   --hud-ink: #dff7ea;
@@ -40,7 +53,7 @@ body.in-game .hud-reveal {
   backdrop-filter: blur(6px) saturate(1.04);
   -webkit-backdrop-filter: blur(6px) saturate(1.04);
   clip-path: none;
-  transform: scale(var(--hud-scale));
+  transform: scale(var(--vitals-scale));
   transform-origin: top left;
   opacity: var(--hud-opacity);
 }
@@ -132,18 +145,18 @@ body.in-game .hud-reveal {
   left: auto;
   bottom: auto;
   z-index: 5;
-  transform: scale(var(--hud-scale));
+  transform: scale(var(--map-scale));
   transform-origin: top right;
   opacity: var(--hud-opacity);
 }
 
 .minimap-wrap {
-  width: var(--minimap-size, 128px);
+  width: 128px;
 }
 
 .minimap-ring {
-  width: var(--minimap-size, 128px);
-  height: var(--minimap-size, 128px);
+  width: 128px;
+  height: 128px;
 }
 
 #minimap {
@@ -171,7 +184,7 @@ body.in-game .hud-reveal {
 /* ---------- objective: one line under the minimap ---------- */
 .objective-card {
   position: fixed;
-  top: calc(var(--minimap-size, 128px) + 68px);
+  top: calc(12px + 184px * var(--map-scale));
   right: 12px;
   width: 220px;
   min-height: 0;
@@ -186,7 +199,7 @@ body.in-game .hud-reveal {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   clip-path: none;
-  transform: scale(var(--hud-scale));
+  transform: scale(var(--objective-scale));
   transform-origin: top right;
   opacity: var(--hud-opacity);
 }
@@ -251,14 +264,16 @@ body.hud-idle .objective-text {
 
 /* utility buttons: 24px row tucked beside the minimap */
 .utility-rail {
-  position: absolute;
-  top: -184px;
-  right: 140px;
+  position: fixed;
+  top: 12px;
+  right: calc(12px + 140px * var(--map-scale));
   display: flex;
   gap: 3px;
   margin: 0;
+  padding: 0;
+  border: 0;
   z-index: 6;
-  transform: scale(var(--hud-scale));
+  transform: scale(var(--buttons-scale));
   transform-origin: top right;
   opacity: var(--hud-opacity);
 }
@@ -298,7 +313,9 @@ body.hud-idle .objective-text {
   position: fixed;
   top: 12px;
   left: 50%;
-  transform: translateX(-50%) scale(var(--hud-scale));
+  transform: none;
+  translate: -50% 0;
+  scale: var(--target-scale);
   transform-origin: top center;
   width: 280px;
   opacity: var(--hud-opacity);
@@ -336,12 +353,25 @@ body.hud-idle .objective-text {
 
 .boss-ui {
   position: fixed;
-  top: 58px;
+  top: calc(12px + 46px * var(--target-scale));
+  transform-origin: top center;
+  animation: bossFade 1.2s ease both;
   left: 50%;
-  transform: translateX(-50%) scale(var(--hud-scale));
+  transform: none;
+  translate: -50% 0;
+  scale: var(--target-scale);
   width: 520px;
   max-width: 92vw;
   opacity: var(--hud-opacity);
+}
+
+/* The "is-visible" state used to replace the transform, and with it the size. */
+.target-ui.is-visible {
+  transform: none;
+}
+
+@keyframes bossFade {
+  from { opacity: 0; }
 }
 
 .boss-ornament,
@@ -378,7 +408,7 @@ body.hud-idle .objective-text {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
   backdrop-filter: blur(6px) saturate(1.04);
   -webkit-backdrop-filter: blur(6px) saturate(1.04);
-  transform: translateX(-50%) scale(var(--hud-scale));
+  transform: translateX(-50%) scale(var(--bar-scale));
   transform-origin: bottom center;
   opacity: var(--hud-opacity);
   pointer-events: none;
@@ -619,6 +649,11 @@ body.hud-in-combat .hotbar-wrap {
   min-font-size: 11px;
 }
 
+/* What hangs under a part moves with it. */
+.side-right {
+  top: calc(12px + 184px * var(--map-scale) + 68px * var(--objective-scale));
+}
+
 @media (max-width: 900px) {
   :root {
     --slot: 36px;
@@ -645,7 +680,7 @@ body.hud-in-combat .hotbar-wrap {
 
   .side-left {
     display: block;
-    transform: scale(calc(var(--hud-scale) * 0.78));
+    transform: scale(calc(var(--map-scale) * 0.78));
   }
 
   .minimap-wrap,

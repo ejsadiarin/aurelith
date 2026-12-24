@@ -62,6 +62,14 @@ describe('settings schema', () => {
     expect(legacy.controls.cameraRecenter).toBe(false);
   });
 
+  it('keeps a size for each HUD part, and reads the old map sizes (#151)', () => {
+    const old = sanitizeSettings({ version: 8, interface: { minimapSize: 'small', hudScale: 1.1 } }).interface;
+    expect(old).toMatchObject({ hudScale: 1.1, mapScale: 0.75, barScale: 1, vitalsScale: 1 });
+    expect(sanitizeSettings({ version: 8, interface: { minimapSize: 'large' } }).interface.mapScale).toBeCloseTo(1.3);
+    const wild = sanitizeSettings({ version: 8, interface: { barScale: 9, mapScale: 0, minimapSize: 'large', targetScale: 'big', buttonsScale: null } }).interface;
+    expect(wild).toMatchObject({ barScale: 1.6, mapScale: 0.6, targetScale: 1, buttonsScale: 1 });
+  });
+
   it('falls back to the save file mute flag', () => {
     const legacy = migrateLegacy(memoryStorage({ 'aurelith.save.v1': JSON.stringify({ muted: true }) }));
     expect(legacy.audio.muted).toBe(true);

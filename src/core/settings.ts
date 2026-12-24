@@ -11,7 +11,12 @@ export type ShadowQuality = 'off' | 'low' | 'high' | 'ultra';
 export type AntiAlias = 'off' | 'smaa' | 'msaa';
 export type BloomQuality = 'low' | 'high';
 export type DamageNumbers = 'off' | 'on' | 'merged';
-export type MinimapSize = 'small' | 'medium' | 'large';
+/** What the HUD editor can resize on its own (#151); `target` is the enemy and boss bar. */
+export const HUD_PARTS = ['bar', 'map', 'vitals', 'objective', 'buttons', 'target'] as const;
+export type HudPart = (typeof HUD_PARTS)[number];
+export const HUD_PART_RANGE = { min: 0.6, max: 1.6 } as const;
+/** The whole HUD, on top of each part's own size. */
+export const HUD_SCALE_RANGE = { min: 0.75, max: 1.4 } as const;
 
 export interface GraphicsSettings {
   preset: GraphicsPreset;
@@ -84,12 +89,11 @@ export interface ControlSettings {
  */
 export type CastMode = 'click' | 'skillshot' | 'quick';
 
-export interface InterfaceSettings {
+export interface InterfaceSettings extends Record<`${HudPart}Scale`, number> {
   hudScale: number;
   hudOpacity: number;
   damageNumbers: DamageNumbers;
   combatLog: boolean;
-  minimapSize: MinimapSize;
 }
 
 export interface AccessibilitySettings {
@@ -215,7 +219,12 @@ export function defaultSettings(): Settings {
       hudOpacity: 1,
       damageNumbers: 'merged',
       combatLog: false,
-      minimapSize: 'medium',
+      barScale: 1,
+      mapScale: 1,
+      vitalsScale: 1,
+      objectiveScale: 1,
+      buttonsScale: 1,
+      targetScale: 1,
     },
     accessibility: {
       shake: 1,
@@ -234,6 +243,10 @@ function num(value: unknown, fallback: number, min: number, max: number): number
   const n = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
+}
+
+function partScale(value: unknown, fallback = 1): number {
+  return value === null ? fallback : num(value, fallback, HUD_PART_RANGE.min, HUD_PART_RANGE.max);
 }
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -315,11 +328,17 @@ export function sanitizeSettings(raw: unknown): Settings {
       immersiveFullscreen: bool(c.immersiveFullscreen, d.controls.immersiveFullscreen),
     },
     interface: {
-      hudScale: num(i.hudScale, d.interface.hudScale, 0.75, 1.4),
+      hudScale: num(i.hudScale, d.interface.hudScale, HUD_SCALE_RANGE.min, HUD_SCALE_RANGE.max),
       hudOpacity: num(i.hudOpacity, d.interface.hudOpacity, 0.35, 1),
       damageNumbers: oneOf(i.damageNumbers, ['off', 'on', 'merged'] as const, d.interface.damageNumbers),
       combatLog: bool(i.combatLog, d.interface.combatLog),
-      minimapSize: oneOf(i.minimapSize, ['small', 'medium', 'large'] as const, d.interface.minimapSize),
+      barScale: partScale(i.barScale),
+      // Before the HUD editor (#151) the map came in three sizes.
+      mapScale: partScale(i.mapScale, i.minimapSize === 'small' ? 0.75 : i.minimapSize === 'large' ? 1.3 : 1),
+      vitalsScale: partScale(i.vitalsScale),
+      objectiveScale: partScale(i.objectiveScale),
+      buttonsScale: partScale(i.buttonsScale),
+      targetScale: partScale(i.targetScale),
     },
     accessibility: {
       shake: num(x.shake, d.accessibility.shake, 0, 1),
