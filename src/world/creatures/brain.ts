@@ -6,8 +6,8 @@
 
 export interface Land {
   ground(x: number, z: number): number;
-  /** Free of water, trunks and walls for something small. */
-  open(x: number, z: number): boolean;
+  /** Free of water, trunks and walls for something this wide (m from its middle). */
+  open(x: number, z: number, bulk: number): boolean;
   /** Trodden or paved: small pets are lost in the grass. */
   road(x: number, z: number): boolean;
 }
@@ -197,7 +197,7 @@ export class Bird implements Brain {
         const nx = b.x + Math.sin(b.yaw) * step;
         const nz = b.z + Math.cos(b.yaw) * step;
         const home = ways.perches[this.seat];
-        if (!land.open(nx, nz) || Math.hypot(nx - home.x, nz - home.z) > 5) b.yaw += 2.4 * dt * 4;
+        if (!land.open(nx, nz, 0.3) || Math.hypot(nx - home.x, nz - home.z) > 5) b.yaw += 2.4 * dt * 4;
         else {
           b.x = nx;
           b.z = nz;
@@ -310,6 +310,8 @@ export interface BeastWays {
   /** Stops and watches from this far, × shy (0: never). */
   wary: number;
   watch: string;
+  /** Half its length: how far it keeps from trunks and walls (m). */
+  bulk: number;
   /** Rests and strolls on streets and paths only. */
   onRoads?: boolean;
 }
@@ -336,7 +338,7 @@ export class Beast implements Brain {
       const r = Math.sqrt(rnd()) * ways.home.r;
       x = ways.home.x + Math.cos(a) * r;
       z = ways.home.z + Math.sin(a) * r;
-      if (land.open(x, z) && (!ways.onRoads || land.road(x, z))) break;
+      if (land.open(x, z, this.ways.bulk) && (!ways.onRoads || land.road(x, z))) break;
     }
     this.body = { x, y: land.ground(x, z), z, yaw: rnd() * TAU, pitch: 0, roll: 0, clip: 'idle', pace: 1 };
     this.rest = ways.rests[0].clip;
@@ -368,9 +370,9 @@ export class Beast implements Brain {
         x = home.x + Math.cos(a) * r;
         z = home.z + Math.sin(a) * r;
       }
-      let free = land.open(x, z) && (away !== null || !this.ways.onRoads || land.road(x, z));
+      let free = land.open(x, z, this.ways.bulk) && (away !== null || !this.ways.onRoads || land.road(x, z));
       const n = Math.max(2, Math.ceil(Math.hypot(x - b.x, z - b.z) / 1.5));
-      for (let i = 1; i < n && free; i++) free = land.open(b.x + ((x - b.x) * i) / n, b.z + ((z - b.z) * i) / n);
+      for (let i = 1; i < n && free; i++) free = land.open(b.x + ((x - b.x) * i) / n, b.z + ((z - b.z) * i) / n, this.ways.bulk);
       if (!free) continue;
       this.toX = x;
       this.toZ = z;
@@ -436,7 +438,7 @@ export class Beast implements Brain {
     if (this.speed > 0.05) {
       const nx = b.x + Math.sin(b.yaw) * this.speed * dt;
       const nz = b.z + Math.cos(b.yaw) * this.speed * dt;
-      if (land.open(nx, nz)) {
+      if (land.open(nx, nz, this.ways.bulk)) {
         b.x = nx;
         b.z = nz;
       } else this.clock = 0;

@@ -590,7 +590,7 @@ export class World {
     this.creatures = new Creatures(models, {
       ground: (x, z) => t.heightAt(x, z),
       road: (x, z) => t.pathEdge(x, z) < 0.2,
-      open: (x, z) => t.waterMask(x, z, 0.1) < 0.02 && !t.isProtected(x, z, 0.3) && !this.scatterField?.trunkAt(x, z, 0.7) && this.destruction.matterAt(x, z) === null,
+      open: (x, z, bulk) => t.waterMask(x, z, 0.1) < 0.02 && !t.isProtected(x, z, 0.3) && !this.scatterField?.trunkAt(x, z, bulk) && this.destruction.matterAt(x, z) === null,
     });
     this.group.add(this.creatures.group);
     this.valleyGroups.push(this.creatures.group);

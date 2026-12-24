@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { Beast, Bird, type BeastWays, type BirdWays, type Land, type Stir } from '../src/world/creatures/brain';
+import { EYRIE } from '../src/world/creatures/Creatures';
+import { PILLARS } from '../src/world/anime/sites';
 import { mulberry32 } from '../src/world/noise';
 
 const flat: Land = { ground: () => 0, open: () => true, road: () => true };
 const far: Stir = { x: 500, y: 0, z: 500, speed: 0, bang: null };
 const fox: BeastWays = {
-  home: { x: 0, z: 0, r: 15 }, shy: 7, wary: 1.9, watch: 'alert', flight: 17, walk: { clip: 'walk', speed: 0.8 }, run: { clip: 'run', speed: 5.6 },
+  home: { x: 0, z: 0, r: 15 }, shy: 7, bulk: 0.7, wary: 1.9, watch: 'alert', flight: 17, walk: { clip: 'walk', speed: 0.8 }, run: { clip: 'run', speed: 5.6 },
   rests: [{ clip: 'idle', for: [2, 4], often: 1 }],
 };
 const gull: BirdWays = {
@@ -84,6 +86,11 @@ describe('birds (#140)', () => {
     live(b, 1, { ...far, x: b.body.x + 2, z: b.body.z });
     expect(b.flying).toBe(true);
   });
+});
+
+it('the eagles fly clear of every pillar', () => {
+  expect(EYRIE.r).toBeGreaterThan(20);
+  for (const p of PILLARS) expect(Math.hypot(p.x - EYRIE.x, p.z - EYRIE.z) - p.r).toBeGreaterThan(EYRIE.r * 1.15);
 });
 
 it('every body is there', () => {

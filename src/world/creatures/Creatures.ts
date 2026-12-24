@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from '../noise';
 import { inland } from '../atlas';
-import { LIGHTHOUSE, PIER, SKY_TEMPLE } from '../anime/sites';
+import { LIGHTHOUSE, PIER, PILLARS, SKY_TEMPLE } from '../anime/sites';
 import { Beast, Bird, type BeastWays, type BirdWays, type Brain, type Land, type Perch, type Stir, type Taken } from './brain';
 import { Herd } from './Herd';
 
@@ -34,6 +34,21 @@ interface Group {
   brain(rnd: () => number, land: Land, herd: Herd, taken: Taken): Brain;
 }
 
+/** The widest clear air by the temple: the eagles' ring touches no pillar. */
+export const EYRIE = ((): { x: number; z: number; r: number } => {
+  let best = { x: SKY_TEMPLE.x as number, z: SKY_TEMPLE.z as number, r: 0 };
+  for (let i = -8; i <= 8; i++) {
+    for (let j = -8; j <= 8; j++) {
+      const x = SKY_TEMPLE.x + i * 9;
+      const z = SKY_TEMPLE.z + j * 9;
+      const r = Math.min(...PILLARS.map((p) => Math.hypot(p.x - x, p.z - z) - p.r));
+      if (r > best.r) best = { x, z, r };
+    }
+  }
+  // A bird's own ring is up to 1.15 times the round, and it swings a little wide.
+  return { ...best, r: Math.max(14, (best.r - 6) / 1.2) };
+})();
+
 const PIER_POSTS: Perch[] = Array.from({ length: 11 }, (_, i) => i).flatMap((i) => [-1.32, 1.32].map((dx) => ({ x: PIER.x + dx, z: PIER.z + (i * PIER.length) / 10, y: PIER.deck + 0.95 })));
 
 /** Spots on the wet sand between two x. */
@@ -57,21 +72,21 @@ const beasts = (ways: BeastWays) => (rnd: () => number, land: Land): Brain => ne
 
 const FOXY = { walk: { clip: 'walk', speed: 0.75 }, run: { clip: 'run', speed: 5.6 }, watch: 'alert', flight: 17, wary: 1.9 };
 const foxes = (x: number, z: number, r: number): BeastWays => ({
-  ...FOXY, home: { x, z, r }, shy: 7,
+  ...FOXY, home: { x, z, r }, shy: 7, bulk: 0.7,
   rests: [{ clip: 'idle', for: [3, 7], often: 3 }, { clip: 'sit', for: [6, 14], often: 3 }, { clip: 'sleep', for: [16, 40], often: 1.4 }, { clip: 'scratch', for: [2.4, 3.4], often: 1 }, { clip: 'bow', for: [2, 3], often: 0.5 }],
 });
 const pets = (x: number, z: number, r: number, run: number): BeastWays => ({
   ...foxes(x, z, r), onRoads: true, shy: 1.6, wary: 3, watch: 'sit', flight: 7, run: { clip: 'trot', speed: run },
 });
 const horses = (x: number, z: number, r: number): BeastWays => ({
-  home: { x, z, r }, shy: 8, wary: 1.8, watch: 'idle', flight: 34, walk: { clip: 'walk', speed: 1.25 }, run: { clip: 'run', speed: 8.4 },
+  home: { x, z, r }, shy: 8, bulk: 1.7, wary: 1.8, watch: 'idle', flight: 34, walk: { clip: 'walk', speed: 1.25 }, run: { clip: 'run', speed: 8.4 },
   rests: [{ clip: 'graze', for: [8, 22], often: 5 }, { clip: 'idle', for: [4, 10], often: 2 }],
 });
 
 export const GROUPS: Group[] = [
   { name: 'pier-gulls', kind: 'gull', coat: 'gull', count: 13, at: { x: PIER.x, z: PIER.z + 26, reach: 230 }, size: 0.4, brain: gulls([...PIER_POSTS, ...sand(PIER.x - 46, PIER.x + 46, 32, 11).filter((p) => Math.abs(p.x - PIER.x) > 3.5)], PIER.x, PIER.z + 34, 30) },
   { name: 'cape-gulls', kind: 'gull', coat: 'gull', count: 8, at: { x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, reach: 230 }, size: 0.4, brain: gulls(sand(430, 570, 24, 12), LIGHTHOUSE.x, LIGHTHOUSE.z + 6, 26) },
-  { name: 'peak-eagles', kind: 'eagle', coat: 'eagle', count: 3, at: { x: SKY_TEMPLE.x, z: SKY_TEMPLE.z, reach: 420 }, size: 0.42, brain: (rnd, land, _herd, taken) => new Bird({ perches: [], round: { x: SKY_TEMPLE.x + 20, z: SKY_TEMPLE.z + 10, r: 62, y: 38 }, shy: 0, speed: 10, air: [30, 60], rest: [0, 0], stroll: 0, rise: 1, settle: 1 }, taken, rnd, land) },
+  { name: 'peak-eagles', kind: 'eagle', coat: 'eagle', count: 3, at: { x: SKY_TEMPLE.x, z: SKY_TEMPLE.z, reach: 420 }, size: 0.42, brain: (rnd, land, _herd, taken) => new Bird({ perches: [], round: { ...EYRIE, y: 38 }, shy: 0, speed: 10, air: [30, 60], rest: [0, 0], stroll: 0, rise: 1, settle: 1 }, taken, rnd, land) },
   { name: 'ember-foxes', kind: 'fox', coat: 'red', count: 3, at: { x: 590, z: 262, reach: 150 }, size: 0.36, brain: beasts(foxes(590, 262, 22)) },
   { name: 'spirit-foxes', kind: 'fox', coat: 'spirit', count: 4, at: { x: -776, z: 74, reach: 120 }, size: 0.36, brain: beasts(foxes(-776, 74, 24)) },
   { name: 'arctic-foxes', kind: 'fox', coat: 'arctic', count: 3, at: { x: 732, z: -672, reach: 170 }, size: 0.36, brain: beasts(foxes(732, -672, 26)) },

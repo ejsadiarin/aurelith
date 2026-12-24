@@ -10,7 +10,7 @@ import { closeBrowser, debug, launchChromium, openGame, startPreview, waitForPla
 const near = { brook: 0, shore: 0, fall: 0, homes: 0 };
 const PLACES = [
   ['skyfall', near], ['sakura', { ...near, shore: 0.7 }], ['hearth', { ...near, homes: 0.7 }],
-  ['glowcap', { ...near, brook: 0.6 }], ['aurora', near], ['cloudsea', near],
+  ['beach', near], ['glowcap', { ...near, brook: 0.6 }], ['aurora', near], ['cloudsea', near],
 ] as const;
 const form = Number(process.argv[2] ?? 0);
 const seconds = Number(process.argv[3] ?? 30);
