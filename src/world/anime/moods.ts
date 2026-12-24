@@ -83,7 +83,7 @@ export const MOODS: Record<MoodId, Mood> = {
   cloudsea: {
     sunDir: [-0.82, 0.24, 0.42], sun: 0xffc98a, sunPower: 1.12, shade: 0x8e78be, bounce: 0xffb59a, bouncePower: 0.34,
     zenith: 0x4a62c4, sky: 0xec9a94, horizon: 0xffe3a0, haze: 0xf7bfa0, hazeSun: 0xffe7ae, hazeFar: 760, hazeStart: 40, hazeMax: 0.9, low: 0, lowHeight: 10,
-    cloud: [0x8a66b4, 0xf09a96, 0xffe9ba], cloudAmount: 1, cirrus: 0.9, stars: 0, aurora: 0, glow: 1, waterBody: 0x4f7fa8, waterClear: 4, caustic: 0.3, lamps: 0.7,
+    cloud: [0x8a66b4, 0xf09a96, 0xffe2b4], cloudAmount: 1, cirrus: 0.9, stars: 0, aurora: 0, glow: 1, waterBody: 0x4f7fa8, waterClear: 4, caustic: 0.3, lamps: 0.7,
   },
   /** Training Grounds: plain clear daylight, so skills read. */
   grounds: {

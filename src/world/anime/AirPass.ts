@@ -34,7 +34,7 @@ const AIR: Record<MoodId, Air> = {
   hearth: { surface: 0.1, mist: 0.4, shafts: 0.04, beam: 0.06, clouds: 0.2, aurora: 0, steps: 0 },
   glowcap: { surface: 1.5, mist: 0.75, shafts: 0.7, beam: 0.16, clouds: 0, aurora: 0, steps: 1 },
   aurora: { surface: 0.5, mist: 0.7, shafts: 0, beam: 0.1, clouds: 0, aurora: 0.85, steps: 0.35 },
-  cloudsea: { surface: 0.4, mist: 0.6, shafts: 0.2, beam: 0.022, clouds: 0, aurora: 0, steps: 0 },
+  cloudsea: { surface: 0.4, mist: 0.6, shafts: 0.2, beam: 0.022, clouds: 0.62, aurora: 0, steps: 0 },
   grounds: { surface: 0, mist: 0, shafts: 0, beam: 0.05, clouds: 0, aurora: 0, steps: 0 },
 };
 const KEYS = Object.keys(AIR.skyfall) as Array<keyof Air>;

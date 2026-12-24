@@ -145,7 +145,8 @@ export class CloudSea {
           float hx = billow(p + vec2(e, 0.0));
           float hz = billow(p + vec2(0.0, e));
           float tall = 17.0 + 16.0 * smoothstep(90.0, 520.0, r);
-          vN = normalize(vec3((h - hx) * tall / e, 1.0, (h - hz) * tall / e));
+          // Shaded steeper than it is, so every head has a lit and a dark side.
+          vN = normalize(vec3((h - hx) * tall * 1.7 / e, 1.0, (h - hz) * tall * 1.7 / e));
           vHigh = h;
           vW = vec3(p.x, ${CLOUD_SEA.level.toFixed(1)} + (h - 1.35) * tall, p.y);
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
@@ -162,8 +163,8 @@ export class CloudSea {
           vec3 dir = normalize(ray);
           vec3 n = normalize(vN);
           float wrap = dot(n, M_SUN_DIR) * 0.5 + 0.5;
-          float s = clamp(wrap * 1.5 - 0.68 + (vHigh - 1.0) * 0.8, 0.0, 1.0);
-          s = smoothstep(0.05, 0.85, s);
+          float s = clamp(wrap * 1.75 - 0.72 + (vHigh - 1.1) * 0.42, 0.0, 1.0);
+          s = smoothstep(0.02, 1.0, s);
           vec3 col = mix(mix(M_CLOUD_LO, M_CLOUD_MID, clamp(s * 2.0, 0.0, 1.0)), M_CLOUD_HI, clamp(s * 2.0 - 1.0, 0.0, 1.0));
           float rim = pow(1.0 - abs(dot(n, dir)), 3.0);
           float back = pow(max(dot(dir, M_SUN_DIR), 0.0), 3.0);
@@ -171,7 +172,7 @@ export class CloudSea {
           vec4 air = moodHaze(ray, cameraPosition.y);
           col = mix(col, air.rgb, air.a * 0.9);
           // Dithered in, and thinning where the eye passes through it.
-          float a = uShow * smoothstep(1.5, 14.0, length(ray));
+          float a = uShow * smoothstep(0.8, 4.0, length(ray));
           if (a < hash21(gl_FragCoord.xy + fract(M_TIME) * 61.0)) discard;
           gl_FragColor = vec4(col, 1.0);
         }`,

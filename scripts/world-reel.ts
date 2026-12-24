@@ -39,7 +39,7 @@ const PLACES: Place[] = [
   { id: 'healing', caption: 'The world heals', hero: [118, 168], seconds: 14, eye: [[-6, 3.6, -1.4], [-4.6, 3.9, -2.4]], look: [[2, 1.6, 9], [2.4, 1.6, 9]], act: "__a.cast('starfall', { target: { x: 120.5, z: 173.4 }, charge: 1 })" },
   { id: 'whisperwood', caption: 'Whisperwood · the glowcap brook', hero: [-196, 62], eye: [[7, 1.5, 7.5], [5, 2.5, 8.6]], look: [[-9, 1.4, -5], [-9, 2.2, -4]] },
   { id: 'steppe', caption: 'Pale Steppe · the Hollow Ring', hero: [212, -46], eye: [[-4, 2.2, 8], [0, 3.6, 9]], look: [[8, 3, -20], [9, 5, -26]] },
-  { id: 'cloudsea', caption: 'Above the valley · fly through the clouds', hero: [20, -30], fly: 7, eye: [[-6, 2.5, 11], [5, 4.5, 13]], look: [[6, -1, -24], [2, -3, -28]] },
+  { id: 'cloudsea', caption: 'Above the valley · fly through the clouds', hero: [20, -30], fly: 9, eye: [[-20, 4, 22], [16, 9, 30]], look: [[16, 4, -40], [-6, 6, -50]] },
 ];
 const SECONDS = 7;
 const FPS = 30;
