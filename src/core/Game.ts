@@ -64,6 +64,20 @@ export class Game extends SettingsLayer {
       return;
     }
 
+    this.bossPresence.update(dt, this.enemies.activeBoss);
+    if (this.mode === 'arrival') {
+      this.enemies.update(dt, this.elapsed, this.playerPos, false, this.camera);
+      this.mage.root.position.copy(this.playerPos);
+      this.mage.update(dt, this.elapsed, { speed: 0, casting: null, hurt: false });
+      this.world.update(dt, this.elapsed, this.playerPos);
+      this.updateArrival(dt);
+      this.vfx.eye.copy(this.camera.position);
+      this.vfx.update(dt, this.elapsed);
+      this.updateRipples(dt);
+      this.renderHUD(dt, true);
+      return;
+    }
+
     if (this.mode === 'dead' || this.mode === 'victory') {
       const dead = this.mode === 'dead';
       this.world.update(dt, this.elapsed, this.playerPos);
@@ -243,6 +257,7 @@ export class Game extends SettingsLayer {
     if (save && !this.trainingRun) this.world.restoreEdits(save.world);
     this.lastInteractLabel = '';
     this.uiBossVisible = false;
+    this.bossPresence.reset();
     this.playerPos.copy(this.world.spawnPoint);
     this.playerPos.y = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     this.playerFacing = Math.PI;
@@ -409,6 +424,7 @@ export class Game extends SettingsLayer {
     this.ui.showTitle(Pilgrim.hasSave(), wasTraining ? Pilgrim.load() : this.pilgrim.toSave());
     this.ui.hideBoss();
     this.uiBossVisible = false;
+    this.bossPresence.reset();
     this.ui.setInteraction(null);
     this.clearTarget();
     this.enemies.clearAllEnemies(true);
@@ -713,6 +729,7 @@ export class Game extends SettingsLayer {
 
   destroy(): void {
     this.destroyed = true;
+    this.bossPresence.dispose();
     for (const dispose of this.disposers) dispose();
     this.enemies.dispose();
     this.vfx.dispose();

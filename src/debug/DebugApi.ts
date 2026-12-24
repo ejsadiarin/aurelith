@@ -128,6 +128,8 @@ export interface AurelithDebugApi {
   readonly motion: ReturnType<Game['debugMotion']>;
   /** Shrine sieges (#14): `begin(id)`, `state()`, `at(id)`. */
   readonly siege: ReturnType<Game['debugSiege']>;
+  /** The Warden (#152): `begin()`, `state()`, `wound(ratio)`, `slay()`. */
+  readonly boss: ReturnType<Game['debugBoss']>;
   /** Post stack (#19): `state()`, `toneMapping('agx' | 'aces')`. */
   readonly post: ReturnType<Game['debugPost']>;
   feedback: {
@@ -242,6 +244,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get hollow() {
       return game.debugHollow();
+    },
+    get boss() {
+      return game.debugBoss();
     },
     get siege() {
       return game.debugSiege();

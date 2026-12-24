@@ -1,3 +1,4 @@
+import { BossPresence } from './BossPresence';
 import type { Beast } from '../world/creatures/brain';
 import type { CreatureKind } from '../world/creatures/Creatures';
 import { stalls } from '../world/village/Emberwick';
@@ -449,6 +450,44 @@ export class EncounterDirector extends TidalStance {
     };
   }
 
+  /** #152: the arrival, the dusk and the fall of a boss. */
+  protected readonly bossPresence = new BossPresence({
+    dread: (amount) => this.world.setDread(amount),
+    ground: (x, z) => this.world.groundAt(x, z, this.playerPos.y + 1.2, 6),
+    strike: () => {
+      this.audio.bossAwaken();
+      this.vfx.crownAwaken(this.world.locations.crown.clone());
+      this.shake(0.7, 0.8);
+    },
+  });
+
+  /** `window.__aurelith.boss` (#152). */
+  debugBoss(): { begin: () => void; state: () => BossPresence['state'] & { hp: number | null; mode: string }; wound: (ratio: number) => void; slay: () => void } {
+    const boss = (): Enemy | null => this.enemies.activeBoss;
+    return {
+      begin: () => this.beginBossEncounter(),
+      state: () => ({ ...this.bossPresence.state, hp: boss() ? boss()!.hp / boss()!.maxHp : null, mode: this.mode }),
+      wound: (ratio) => {
+        const b = boss();
+        if (b) b.hp = b.maxHp * ratio;
+      },
+      slay: () => {
+        const b = boss();
+        if (b) this.enemies.damage(b, b.hp + 1, false);
+      },
+    };
+  }
+
+  /** The arrival holds the fight: the Warden stands, the camera moves. */
+  protected updateArrival(dt: number): void {
+    const boss = this.enemies.activeBoss;
+    this.cameraFollowLive = false;
+    if (!boss || !this.bossPresence.arrive(dt, this.camera, this.cameraLookTarget, this.playerPos, boss, this.getFollowPosition())) {
+      this.mode = 'playing';
+      if (this.pilgrim) this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.5);
+    }
+  }
+
   protected beginBossEncounter(): void {
     if (!this.pilgrim || this.bossSpawned || this.pilgrim.bossDefeated) return;
     if (!this.pilgrim.sandbox && this.pilgrim.litShrineCount < 3) return;
@@ -458,7 +497,7 @@ export class EncounterDirector extends TidalStance {
     this.moveTarget = null;
     const crown = this.world.locations.crown;
     const entryZ = crown.z + 11;
-    this.playerPos.set(crown.x, this.world.heightAt(crown.x, entryZ), entryZ);
+    this.playerPos.set(crown.x, this.world.groundAt(crown.x, entryZ, this.world.heightAt(crown.x, entryZ) + 3, 6), entryZ);
     this.playerFacing = Math.PI;
     this.cameraYaw = 0;
     this.cameraPitch = CAMERA.defaultPitch;
@@ -480,17 +519,13 @@ export class EncounterDirector extends TidalStance {
     this.camera.lookAt(this.cameraLookTarget);
     this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.5);
     const boss = this.enemies.spawnBoss(this.pilgrim.level);
-    this.audio.bossAwaken();
     this.audio.setMood('boss');
     this.currentMood = 'boss';
-    this.vfx.crownAwaken(this.world.locations.crown.clone());
-    this.shake(0.8, 0.9);
-    this.ui.showBanner(
-      'THE CROWNLESS ARCH',
-      'The Hollow Warden',
-      'The dark that ate the sun turns to face you.',
-      5200,
-    );
+    this.keys.clear();
+    this.playerSpeed = 0;
+    boss.facing = Math.atan2(this.playerPos.x - boss.pos.x, this.playerPos.z - boss.pos.z);
+    this.bossPresence.begin();
+    this.mode = 'arrival';
     this.ui.setBoss(boss, 1);
     this.uiBossVisible = true;
     this.refreshQuest();
@@ -663,12 +698,7 @@ export class EncounterDirector extends TidalStance {
     this.audio.bossAwaken();
     this.ui.hideBoss();
     this.uiBossVisible = false;
-    this.ui.showBanner(
-      'THE HOLLOW SUN IS STILL',
-      'The Dawn Remembers',
-      'The fields will bloom for another hundred years.',
-      4500,
-    );
+    this.bossPresence.fallen();
     const legendary = createItem({ minRarity: 'legendary', level: (this.pilgrim.level ?? 1) + 2 });
     this.awardItem(legendary);
     this.refreshQuest();

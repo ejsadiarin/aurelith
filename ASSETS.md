@@ -17,6 +17,7 @@ per-icon authors credited below and in the title-screen credits. No login-walled
 | `public/assets/models/vrm/elian.vrm`, `elian-warrior.webp`, `elian-ranger.webp` | same page (`hairsample_male.zip` → `HairSample_Male.vrm`, sha256 `4af2194f90ba846f3b13…`) | VRoid Project (pixiv), uploaded by hecko | CC0 1.0: as above (`licenseName: CC0`) | 2026-12-22 | #75, reshaped into an adult with black hair, a long coat and plates of our own (#126), a muscular build and a fitted jerkin (#129) |
 | `public/assets/models/enemies/*.vrm` (`husk`, `huskf`, `vanguard`, `archer`, `golem`, `warden`, `wisp`, `flyer`, `man`, `man2`, `woman`, `woman2`) | same page: `avatarsample_d_darkness.zip`, `hairsample_male.zip`, `hairsample_female.zip`, `base_male.zip` | VRoid Project (pixiv), uploaded by hecko | CC0 1.0: each source's own VRM meta says `licenseName: CC0` (the build refuses any other) | 2026-12-23 | #124: reshaped, regraded and dressed by `scripts/assets/lib/enemies.ts`; armour, coats, masks, horns and wings are our own geometry. 9–13k triangles, one 1024 WebP sheet, meshopt |
 | `public/assets/models/props/crate.glb` | `assets-src/blender/props/crate.py` (this repo) | AURELITH | own work | 2026-12-22 | #74 Emberwick crate: 34 closed parts, 424 triangles, vertex colours; built by `npm run assets:blender -- crate` |
+| `public/assets/models/weapons/*.glb` | `assets-src/blender/weapons/build.py` (this repo) | AURELITH | own work | 2026-12-24 | #151 nine weapon families, 3.6k–6.9k triangles, 38–68 KB each; built by `node --import tsx scripts/assets/build-weapons.ts` |
 | `public/assets/fx/{burst,flame,puff,jet}-{light,body}.webp` | `assets-src/blender/fx/bake.py` (this repo) | AURELITH | own work | 2026-12-22 | #78 fire, smoke and dust: our own Blender fluid simulations baked to 64-frame lit sheets; `npm run assets:fx` |
 | `public/assets/models/kaykit-mage.glb` | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 (`Characters/gltf/Mage.glb`) | Kay Lousberg (KayKit) | CC0 1.0 | 2026-12-04 | optimized (meshopt, WebP 512, static tracks stripped, `--stylize`); Training Grounds showcase |
 | `public/assets/models/hollow/{husk,archer,warden,anims,blade,axe,crossbow,shield}.glb` | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 (`Characters/gltf/Skeleton_Minion`, `Skeleton_Rogue`, `Skeleton_Warrior`; `Assets/gltf/Skeleton_Blade`, `_Axe`, `_Crossbow`, `_Shield_Large_A`) | Kay Lousberg (KayKit) | CC0 1.0 (`LICENSE.txt` in the pack) | 2026-12-06 | #14 Hollow roster: meshes without clips plus one `anims.glb` of 36 shared-rig clips (Minion), built by `scripts/assets/build-hollow.ts` (meshopt, WebP 256); retinted to the Hollow palette at runtime; 1.07 MB total |
@@ -120,3 +121,8 @@ credited per author here and on the title screen.
 | icon | author | source |
 | --- | --- | --- |
 | _(none yet — original inline SVG sprite)_ | AURELITH | `index.html` |
+
+## Type and technique (#152)
+
+- Fonts, bundled through npm: El Messiri and Saira Semi Condensed (SIL OFL 1.1, `@fontsource/*`), beside Cinzel and Manrope. Added 2026-12-24.
+- `src/ui/HudFx.ts` follows techniques of Sakuga VFX (MIT, © 2026 Justin Finkelman, github.com/finktheartist/sakuga-vfx); no code or assets were copied.

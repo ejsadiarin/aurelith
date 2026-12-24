@@ -403,6 +403,7 @@ async function main(): Promise<void> {
     check(offered.join() === FAMILIES.filter((f) => f !== 'bow').join(), 'the start screen offers eight weapons, not the bow', offered.join());
     await noClassWords(title, 'start screen');
     await title.locator('.weapon-card[data-weapon="greataxe"]').click();
+    await title.locator('#class-begin').click();
     await waitForPlaying(title, { timeout: 180_000 });
     const s = await build(title);
     check(s.family === 'greataxe' && !s.sandbox && s.equipped.weapon?.rarity === 'common' && s.loadout[0] === 'sunrend', 'a journey starts with a common greataxe and its arts', `${s.family} ${s.equipped.weapon?.rarity} ${s.loadout.join(',')}`);

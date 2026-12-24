@@ -412,7 +412,7 @@ export class Minimap {
       const y = this.n(location.z);
       this.drawShrineRune(ctx, x, y, state.lit[id], state.activeShrine === id, elapsed);
       ctx.save();
-      ctx.font = '600 13px "Manrope", sans-serif';
+      ctx.font = '600 14px "Saira Semi Condensed", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = state.lit[id]
         ? 'rgba(184, 242, 219, .6)'

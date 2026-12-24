@@ -204,6 +204,9 @@ export interface Lamp {
   power: number;
 }
 
+/** How much red, green and blue a boss's dusk takes. */
+const DUSK = [0, 0.3, 0.42] as const;
+
 /** Blends the moods, eases between them and fills the shared block. */
 export class MoodState {
   readonly weights = Object.fromEntries(IDS.map((id) => [id, 0])) as Record<MoodId, number>;
@@ -216,6 +219,8 @@ export class MoodState {
   shine = 1;
   /** #25 Dawnbringer: light drains away (0–1). */
   gloom = 0;
+  /** #152: a boss's dusk: what light is left turns to embers. */
+  dread = 0;
   /** The time of day, 0–24, and whether it passes. A held hour is walked to, never jumped to. */
   hour = FIRST_HOUR;
   held: number | null = null;
@@ -312,7 +317,7 @@ export class MoodState {
     M[58] = z;
     if (this.gloom > 0) {
       const dark = 1 - 0.72 * this.gloom;
-      for (const at of [0, 4, 8, 12, 16, 28, 32, 36, 40, 44, 48]) for (let i = 0; i < 3; i++) M[at + i] *= dark;
+      for (const at of [0, 4, 8, 12, 16, 28, 32, 36, 40, 44, 48]) for (let i = 0; i < 3; i++) M[at + i] *= dark * (1 - this.dread * DUSK[i]);
     }
     this.sunDir.set(M[20], M[21], M[22]);
     this.sun.setRGB(M[0], M[1], M[2]);

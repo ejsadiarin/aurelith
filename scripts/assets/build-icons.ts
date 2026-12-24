@@ -1,45 +1,73 @@
 /**
  * Art icons (#151): npx tsx scripts/assets/build-icons.ts [name…]
- * Paints every shader of icons/paint.glsl.ts in headless Chromium, four samples
- * a pixel each way, and packs them into public/assets/icons/arts.webp with the
+ * Paints every shader of icons/paint.glsl.ts in headless Chromium, at 512 px,
+ * finishes them (bloom, contrast, grain) and packs them into public/assets/icons/arts.webp with the
  * order in src/ui/artIcons.ts. With names: only those, to .shots/hud/icons.png.
  */
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, launchChromium } from '../lib/harness';
-import { EMBLEM_LIB, EMBLEMS } from './icons/emblem.glsl';
-import { LIGHT, LIGHT_LIB } from './icons/light.glsl';
 import { ITEM_LIB, ITEMS } from './icons/items.glsl';
 import { MORE, MORE_LIB } from './icons/more.glsl';
 import { ICONS, LIB } from './icons/paint.glsl';
 
-const SIZE = 128;
+const SIZE = 160;
 const COLS = 10;
-const args = process.argv.slice(2);
-/** Other hands to choose from (#151): --style light|emblem → .shots/hud/<style>.webp, in the same places as the shipped sheet. */
-const style = args[0] === '--style' ? args[1] : null;
-const only = style ? args.slice(2) : args;
-const lit = Object.fromEntries(Object.entries(LIGHT).map(([k, v]) => [k, `${v}\n vec3 c = tone(h) * (1.0 - 0.3 * smoothstep(0.8, 1.45, length(p)));`]));
-const base = { ...ICONS, ...MORE };
-const arts = style === 'light' ? lit : style === 'emblem' ? EMBLEMS : base;
-const all: Record<string, string> = { ...base, ...arts, ...Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [`item-${k}`, v])) };
+const only = process.argv.slice(2);
+/** Samples a side of a tile before it is made small. */
+const BIG = 512;
+const all: Record<string, string> = { ...ICONS, ...MORE, ...Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [`item-${k}`, v])) };
 const names = Object.keys(all).filter((n) => !only.length || only.includes(n.replace('item-', '')));
+/** What is hot enough to bloom. */
+const HOT = `uniform sampler2D pic; void main() { vec4 v = texture(pic, gl_FragCoord.xy / HALF * 0.5); o = vec4(max(v.rgb - 0.72 * v.a, 0.0), v.a); }`;
+/**
+ * The last hand over every picture: bloom, a little local contrast, colour
+ * drained from the shadows, a vignette and fine grain. Things keep their clear
+ * ground: they bloom only on themselves.
+ */
+const FINISH = `uniform sampler2D pic, hot; uniform float thing;
+vec4 soft(sampler2D t, vec2 u, float l) { vec4 s = vec4(0.0); float r = exp2(l) / (2.0 * HALF); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += textureLod(t, u + vec2(x, y) * r, l) * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0); return s / 16.0; }
+void main() {
+  vec2 u = gl_FragCoord.xy / HALF * 0.5, p = u * 2.0 - 1.0; vec4 v = texture(pic, u); vec3 c = v.rgb;
+  vec4 wide = soft(pic, u, 5.0); float base = grey(wide.rgb) / max(wide.a, 0.05);
+  if (v.a > 0.0) { float g = grey(c) / v.a; c *= 1.0 + 0.22 * clamp((g - base) / (g + 0.12), -1.0, 0.8); }
+  vec3 glow = 0.35 * soft(hot, u, 3.0).rgb + 0.45 * soft(hot, u, 4.5).rgb + 0.4 * soft(hot, u, 6.0).rgb;
+  c += glow * mix(1.0, 0.5 * v.a, thing);
+  float g = grey(c); c = mix(vec3(g), c, mix(0.86, 1.04, smoothstep(0.03, 0.4, g)));
+  if (thing < 0.5) c *= 1.0 - 0.6 * smoothstep(0.65, 1.42, length(p));
+  c = mix(c, 1.0 - 0.18 * exp(-(c - 0.82) / 0.18), step(0.82, c));
+  c += (hash(floor(gl_FragCoord.xy / 4.0)) - 0.5) * 0.022 * v.a;
+  o = vec4(clamp(c, 0.0, max(v.a, 0.0)), v.a);
+}`;
 const browser = await launchChromium();
 const page = await browser.newPage();
-const shots: string[] = await page.evaluate(`((LIB, list, S) => {
+const shots: string[] = await page.evaluate(`((LIB, HOT, FINISH, list, S) => {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = S;
   const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true });
+  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('no float targets');
   const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const vert = make(gl.VERTEX_SHADER, '#version 300 es\\nvoid main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }');
+  const program = (name, src) => { const prog = gl.createProgram(); gl.attachShader(prog, vert);
+    try { gl.attachShader(prog, make(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float;\\nout vec4 o;\\n#define HALF ' + S / 2 + '.0\\n' + LIB + src)); } catch (e) { throw new Error(name + ': ' + e.message); }
+    gl.linkProgram(prog); return prog; };
+  const target = () => { const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, Math.log2(S) + 1, gl.RGBA16F, S, S);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); return { tex, fb }; };
+  const pic = target(), hot = target(), bright = program('hot', HOT), finish = program('finish', FINISH);
+  gl.viewport(0, 0, S, S);
+  const draw = (prog, to) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.fb : null); gl.drawArrays(gl.TRIANGLES, 0, 3); if (to) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, to.tex); gl.generateMipmap(gl.TEXTURE_2D); gl.bindTexture(gl.TEXTURE_2D, null); } };
   return list.map(([name, body]) => {
-    const prog = gl.createProgram();
-    try {
-      gl.attachShader(prog, make(gl.VERTEX_SHADER, '#version 300 es\\nvoid main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }'));
-      gl.attachShader(prog, make(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float;\\nout vec4 o;\\n' + LIB + (name.startsWith('item-') ? '\\nvec4 paint(vec2 p) { vec4 o = vec4(0.0); p *= 1.12;' + body + '\\nreturn clamp(o, 0.0, 1.0); }' : '\\nvec4 paint(vec2 p) {' + body + '\\nreturn vec4(clamp(c, 0.0, 1.0), 1.0); }') + '\\nvoid main() { vec4 v = paint(gl_FragCoord.xy / ' + S + '.0 * 2.0 - 1.0); o = vec4(v.rgb * v.a, v.a); }'));
-    } catch (e) { throw new Error(name + ': ' + e.message); }
-    gl.linkProgram(prog); gl.useProgram(prog); gl.viewport(0, 0, S, S); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const thing = name.startsWith('item-');
+    const prog = program(name, (thing ? 'vec4 paint(vec2 p) { vec4 o = vec4(0.0); p *= 1.12;' + body + '\\nreturn max(o, 0.0); }' : 'vec4 paint(vec2 p) {' + body + '\\nreturn vec4(max(c, 0.0), 1.0); }') + '\\nvoid main() { vec4 v = paint(gl_FragCoord.xy / HALF - 1.0); v.a = min(v.a, 1.0); o = vec4(v.rgb * v.a, v.a); }');
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.useProgram(prog); draw(prog, pic); gl.deleteProgram(prog);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pic.tex);
+    gl.useProgram(bright); gl.uniform1i(gl.getUniformLocation(bright, 'pic'), 0); draw(bright, hot);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, hot.tex);
+    gl.useProgram(finish); gl.uniform1i(gl.getUniformLocation(finish, 'pic'), 0); gl.uniform1i(gl.getUniformLocation(finish, 'hot'), 1); gl.uniform1f(gl.getUniformLocation(finish, 'thing'), thing ? 1 : 0); draw(finish, null);
     return canvas.toDataURL('image/png').split(',')[1];
   });
-})(${JSON.stringify(LIB + ITEM_LIB + MORE_LIB + LIGHT_LIB + EMBLEM_LIB)}, ${JSON.stringify(names.map((n) => [n, all[n]]))}, ${SIZE * 4})`);
+})(${JSON.stringify(LIB + ITEM_LIB + MORE_LIB)}, ${JSON.stringify(HOT)}, ${JSON.stringify(FINISH)}, ${JSON.stringify(names.map((n) => [n, all[n]]))}, ${BIG})`);
 await closeBrowser(browser);
 const tiles = await Promise.all(shots.map((s) => sharp(Buffer.from(s, 'base64')).resize(SIZE, SIZE, { kernel: 'lanczos3' }).png().toBuffer()));
 const rows = Math.ceil(names.length / COLS);
@@ -47,8 +75,6 @@ const sheet = sharp({ create: { width: SIZE * COLS, height: SIZE * rows, channel
 if (only.length) {
   mkdirSync('.shots/hud', { recursive: true });
   await sheet.png().toFile('.shots/hud/icons.png');
-} else if (style) {
-  await sheet.webp({ quality: 92 }).toFile(`.shots/hud/${style}.webp`);
 } else {
   mkdirSync('public/assets/icons', { recursive: true });
   await sheet.webp({ quality: 90 }).toFile('public/assets/icons/arts.webp');

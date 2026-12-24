@@ -1,10 +1,13 @@
 import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
+import { STRINGS } from './strings';
 import { hasPicture, iconFor, paintIcon, pictured } from './icons';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
 import { weaponIcon, weaponRow } from './weapons';
+import { hudFx } from './HudFx';
+import { WEAPON_LIGHT, WeaponStage } from './WeaponStage';
 
 /** #57: default key chip per loadout slot (7 skills, 3 buffs) until bindings arrive. */
 const SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
@@ -211,6 +214,8 @@ export class UI {
   private readonly hudTitle = byId('hud-title');
   private readonly journalPath = byId('journal-path');
   private readonly hpFill = byId('hud-hp-fill');
+  private readonly hpGhost = byId('hud-hp-ghost');
+  private readonly vitals = byId('hud-vitals');
   private readonly hpText = byId('hud-hp-text');
   private readonly mpFill = byId('hud-mp-fill');
   private readonly mpText = byId('hud-mp-text');
@@ -245,6 +250,7 @@ export class UI {
   private readonly bossName = byId('boss-name');
   private readonly bossSub = byId('boss-sub');
   private readonly bossFill = byId('boss-fill');
+  private readonly bossGhost = byId('boss-ghost');
   private readonly bossBreakFill = byId('boss-break-fill');
   private lastBossBreak = -1;
   private readonly bossPhase = byId('boss-phase');
@@ -586,8 +592,9 @@ export class UI {
     void this.classScreen.offsetWidth;
     this.classScreen.classList.add('is-visible');
     document.body.classList.add('class-select-open');
+    this.openWeaponStage();
     window.setTimeout(() => {
-      this.classGrid.querySelector<HTMLButtonElement>('.weapon-card')?.focus({ preventScroll: true });
+      this.classGrid.querySelector<HTMLButtonElement>(`[data-weapon="${this.chosenWeapon}"]`)?.focus({ preventScroll: true });
     }, 80);
   }
 
@@ -596,11 +603,13 @@ export class UI {
     document.body.classList.remove('class-select-open');
     window.clearTimeout(this.classHideTimer);
     if (immediate) {
+      this.closeWeaponStage();
       this.classScreen.classList.add('hidden');
       return;
     }
     this.classHideTimer = window.setTimeout(() => {
       if (!document.body.classList.contains('class-select-open')) {
+        this.closeWeaponStage();
         this.classScreen.classList.add('hidden');
       }
     }, 380);
@@ -612,26 +621,77 @@ export class UI {
     this.classGrid.innerHTML = WEAPON_FAMILIES.filter(hasArts).map((family) => {
       const cls = HERO_CLASSES[FAMILY[family].kit];
       const info = WEAPON_INFO[family];
-      return `<button class="weapon-card" type="button" data-weapon="${family}" style="--class-accent:${cls.accent};--class-accent-rgb:${cls.accentRgb}">
+      return `<button class="weapon-card" type="button" data-weapon="${family}" aria-pressed="false" style="--class-accent:${cls.accent};--class-accent-rgb:${cls.accentRgb}">
         <span class="weapon-emblem">${weaponIcon(family)}</span>
         <span class="weapon-name">${FAMILY[family].name}</span>
-        <span class="weapon-line">${info.line}</span>
         ${difficultyMark(info.difficulty)}
-        <span class="weapon-skills">${info.opens.map((art) => `<span>${SPELLS[art].name}</span>`).join('')}</span>
       </button>`;
     }).join('');
-    for (const card of this.classGrid.querySelectorAll<HTMLButtonElement>('.weapon-card')) {
-      card.addEventListener('click', () => {
-        const family = card.dataset.weapon as WeaponFamily;
-        this.sandboxChoice = this.sandboxToggle.checked;
-        this.hideClassSelect();
-        this.callbacks.onWeaponChosen(family, this.selectedHero, this.sandboxChoice);
-      });
-    }
+    const pick = (event: Event): WeaponFamily | null => ((event.target as HTMLElement).closest<HTMLElement>('.weapon-card')?.dataset.weapon as WeaponFamily | undefined) ?? null;
+    const choose = (event: Event): void => {
+      const family = pick(event);
+      if (family) this.chooseWeapon(family);
+    };
+    // A click or the keyboard's focus brings it on stage; Begin, or a double click, takes it.
+    this.classGrid.addEventListener('click', choose);
+    this.classGrid.addEventListener('focusin', choose);
+    this.classGrid.addEventListener('dblclick', (event) => {
+      if (pick(event)) this.beginWithWeapon();
+    });
+    byId('class-begin').addEventListener('click', () => this.beginWithWeapon());
     this.buildHeroChoice();
     this.classBack.addEventListener('click', () => {
       this.hideClassSelect();
     });
+  }
+
+  private chosenWeapon: WeaponFamily = 'katana';
+  private weaponStage: WeaponStage | null = null;
+
+  private beginWithWeapon(): void {
+    this.sandboxChoice = this.sandboxToggle.checked;
+    this.hideClassSelect();
+    this.callbacks.onWeaponChosen(this.chosenWeapon, this.selectedHero, this.sandboxChoice);
+  }
+
+  /** #152: the weapon on the stage, and what it does beside it. */
+  private chooseWeapon(family: WeaponFamily): void {
+    this.chosenWeapon = family;
+    for (const card of this.classGrid.querySelectorAll<HTMLElement>('.weapon-card')) card.setAttribute('aria-pressed', String(card.dataset.weapon === family));
+    const info = WEAPON_INFO[family];
+    const story = byId('weapon-story');
+    if (story.dataset.weapon !== family) {
+      story.dataset.weapon = family;
+      story.innerHTML = `<h3>${FAMILY[family].name}</h3>${difficultyMark(info.difficulty)}<p>${info.line}</p>
+        <ul>${info.opens.map((art) => `<li>${pictured(art, SPELLS[art].glyph)}<span><b>${SPELLS[art].name}</b><small>${SPELLS[art].description.split('. ')[0].replace(/\.$/, '')}.</small></span></li>`).join('')}</ul>`;
+    }
+    byId('class-select').style.setProperty('--weapon-light', `#${WEAPON_LIGHT[family].toString(16).padStart(6, '0')}`);
+    void this.weaponStage?.show(family);
+  }
+
+  private openWeaponStage(): void {
+    const host = byId('weapon-stage');
+    if (!this.weaponStage) {
+      const canvas = document.createElement('canvas');
+      host.replaceChildren(canvas);
+      try {
+        this.weaponStage = new WeaponStage(canvas, import.meta.env.BASE_URL ?? '/', (missing) => {
+          host.classList.toggle('is-missing', missing);
+          host.querySelector('.picture')?.remove();
+          if (missing) host.insertAdjacentHTML('beforeend', weaponIcon(this.chosenWeapon));
+        });
+      } catch {
+        // No second WebGL context to be had: the picture stands in.
+        host.innerHTML = weaponIcon(this.chosenWeapon);
+      }
+    }
+    this.weaponStage?.start();
+    this.chooseWeapon(this.chosenWeapon);
+  }
+
+  private closeWeaponStage(): void {
+    this.weaponStage?.dispose();
+    this.weaponStage = null;
   }
 
   private buildHeroChoice(): void {
@@ -1229,6 +1289,7 @@ export class UI {
     const xpPercent = Number((xpRatio * 100).toFixed(2));
     if (this.lastHpPercent !== hpPercent) {
       this.hpFill.style.width = `${hpPercent}%`;
+      this.hpGhost.style.width = `${hpPercent}%`;
       this.lastHpPercent = hpPercent;
     }
     if (this.lastMpPercent !== mpPercent) {
@@ -1300,7 +1361,7 @@ export class UI {
         const rounded = Math.round(ratio * 100) / 100;
         if (cd && this.slotCdRatio.get(spellId) !== rounded) {
           this.slotCdRatio.set(spellId, rounded);
-          cd.style.background = `conic-gradient(rgba(12, 18, 40, .74) ${rounded * 360}deg, transparent 0deg)`;
+          cd.style.background = `conic-gradient(rgba(10, 11, 12, .76) ${rounded * 360}deg, transparent 0deg)`;
         }
         const label = pilgrim.cooldowns[spellId] >= 1
           ? String(Math.ceil(pilgrim.cooldowns[spellId]))
@@ -1329,6 +1390,7 @@ export class UI {
         slot.classList.remove('ready-pulse');
         void slot.offsetWidth;
         slot.classList.add('ready-pulse');
+        if (spellId !== 'bolt') hudFx.ready(slot);
         window.setTimeout(() => slot.classList.remove('ready-pulse'), 520);
       }
       this.spellReady.set(spellId, ready);
@@ -1341,6 +1403,7 @@ export class UI {
     slot.classList.remove('cast-pulse');
     void slot.offsetWidth;
     slot.classList.add('cast-pulse');
+    if (spell !== 'bolt') hudFx.burst(slot);
     window.setTimeout(() => slot.classList.remove('cast-pulse'), 420);
   }
 
@@ -1654,7 +1717,7 @@ export class UI {
       this.lastBossPhase = phase;
       this.bossUi.dataset.phase = phase;
       this.bossSub.textContent =
-        ratio < 0.34 ? 'The dark is wearing thin.' : 'Keeper of the Crownless Arch';
+        STRINGS.boss.warden.phases[Number(phase) - 1];
       this.bossPhase.textContent =
         phase === '3' ? 'PHASE III · UNMADE' : phase === '2' ? 'PHASE II · THE HOLLOW' : 'PHASE I · THE KEEPER';
       this.bossUi.classList.remove('is-shifting');
@@ -1665,6 +1728,7 @@ export class UI {
     }
     const clamped = Math.max(0, Math.min(1, ratio));
     this.bossFill.style.width = `${clamped * 100}%`;
+    this.bossGhost.style.width = `${clamped * 100}%`;
     // #15 break gauge: poise spent (fills toward a break); flashes while broken.
     const spent = enemy.broken > 0 ? 1 : 1 - Math.max(0, Math.min(1, enemy.poise / Math.max(1, enemy.maxPoise)));
     const step = Math.round(spent * 50) / 50;
@@ -1805,6 +1869,9 @@ export class UI {
     this.screenFlash.classList.remove('is-hurt');
     void this.screenFlash.offsetWidth;
     this.screenFlash.classList.add('is-hurt');
+    this.vitals.classList.remove('is-jolted');
+    void this.vitals.offsetWidth;
+    this.vitals.classList.add('is-jolted');
   }
 
   toast(rarity: Rarity, eyebrow: string, title: string, sub: string, duration = 4300): void {

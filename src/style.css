@@ -19,9 +19,10 @@
   --ruby: #cc5c62;
   --violet: #d1a9de;
   --rarity: #d7d2c3;
-  --serif: 'Cinzel', 'Times New Roman', serif;
-  --prose: 'Cormorant Garamond', Georgia, serif;
-  --sans: 'Manrope Variable', 'Manrope', system-ui, sans-serif;
+  --serif: 'El Messiri', 'Cinzel', serif;
+  --legend: 'Cinzel', 'Times New Roman', serif;
+  --prose: 'Saira Semi Condensed', system-ui, sans-serif;
+  --sans: 'Saira Semi Condensed', 'Manrope Variable', system-ui, sans-serif;
   --outline: rgba(231, 198, 128, 0.24);
   --outline-soft: rgba(217, 227, 209, 0.1);
   --ui-pad: clamp(16px, 2.1vw, 30px);

@@ -563,7 +563,7 @@
         <span class="meta-rule">—</span>
         <span>HEADPHONES RECOMMENDED</span>
       </div>
-      <p class="title-credits">Icons: original inline SVG · Type: Cinzel, Cormorant Garamond, Manrope (SIL OFL) · Engine: Three.js (MIT) · Models: KayKit by Kay Lousberg (CC0)</p>
+      <p class="title-credits">Icons: original inline SVG · Type: Cinzel, El Messiri, Saira, Manrope (SIL OFL) · Engine: Three.js (MIT) · Models: KayKit by Kay Lousberg (CC0)</p>
       <div class="title-controls">
         <span><kbd>WASD</kbd> / Click to walk</span>
         <span class="dot"></span>
@@ -587,7 +587,11 @@
             <div id="hero-choice" class="hero-choice" role="group" aria-label="Choose your hero"></div>
           </div>
         </header>
-        <div id="class-grid" class="class-grid"></div>
+        <div class="weapon-choice">
+          <div id="class-grid" class="class-grid" role="group" aria-label="Weapons"></div>
+          <div id="weapon-stage" class="weapon-stage"></div>
+          <aside id="weapon-story" class="weapon-story" aria-live="polite"></aside>
+        </div>
         <div class="class-actions">
           <span class="class-hint">You can begin anew from the journal to choose another hero; a plain bow rides in your pack.</span>
           <label class="sandbox-toggle" title="Starts a testing run with every weapon, skill and relic unlocked.">
@@ -599,6 +603,7 @@
             </span>
           </label>
           <button id="class-back" class="btn btn-quiet" type="button">Return</button>
+          <button id="class-begin" class="btn btn-primary" type="button"><span class="btn-label">Begin</span></button>
         </div>
       </div>
     </section>
@@ -632,7 +637,7 @@
             </div>
             <div class="bar-row health-row">
               <span class="bar-icon">✦</span>
-              <div class="bar-track"><div id="hud-hp-fill" class="bar-fill hp"></div></div>
+              <div class="bar-track"><div id="hud-hp-ghost" class="hp-ghost"></div><div id="hud-hp-fill" class="bar-fill hp"></div></div>
               <span id="hud-hp-text" class="bar-text">120 / 120</span>
             </div>
             <div class="bar-row mana-row">
@@ -696,7 +701,7 @@
           <p id="boss-name">The Hollow Warden</p>
           <span class="boss-ornament">✦</span>
         </div>
-        <div class="boss-track"><div id="boss-fill" class="boss-fill"></div><i class="boss-tick"></i><i class="boss-tick tick-two"></i></div>
+        <div class="boss-track"><div id="boss-ghost" class="boss-ghost"></div><div id="boss-fill" class="boss-fill"></div><i class="boss-tick"></i><i class="boss-tick tick-two"></i></div>
         <div class="boss-break" title="Break gauge"><div id="boss-break-fill" class="boss-break-fill"></div></div>
         <div class="boss-meta">
           <span id="boss-phase" class="boss-phase">PHASE I · THE KEEPER</span>

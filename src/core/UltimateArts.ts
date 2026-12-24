@@ -1,3 +1,4 @@
+import { hudFx } from '../ui/HudFx';
 import * as THREE from 'three';
 import { CLASH, ClashState, beamsHeadOn, clashRates } from '../combat/beamClash';
 import { ART_ELEMENTS, ECLIPSE_POWER, ENEMY_ELEMENTS, powerOf } from '../combat/elements/table';
@@ -134,6 +135,7 @@ export class UltimateArts extends ControlArts {
       this.resonanceArc.style.strokeDasharray = `${pct} 100`;
       const slot = document.getElementById('btn-ultimate');
       slot?.style.setProperty('--charge', `${pct * 3.6}deg`);
+      if (slot && pct >= 100 && !slot.classList.contains('is-full')) hudFx.full(slot);
       slot?.classList.toggle('is-full', pct >= 100);
       this.portraitFrame?.classList.toggle('is-resonant', this.resonance.full && Boolean(this.pilgrim && this.pilgrim.abilityUnlocked(this.pilgrim.ultimate)));
     }

@@ -2,6 +2,7 @@ import { particleBudget } from '../visuals/vfx/Particles';
 import { GRAPHICS_PRESETS, detectPreset, type Settings, type SettingsSection } from './settings';
 import { ACTIONS, keyLabel } from './bindings';
 import { SettingsSheet } from '../ui/SettingsSheet';
+import { hudFx } from '../ui/HudFx';
 import { HudEditor } from '../ui/HudEditor';
 import { CombatFeed } from '../ui/CombatFeed';
 import { TrainingMode } from './TrainingMode';
@@ -46,6 +47,7 @@ export class SettingsLayer extends TrainingMode {
       this.combatFeed?.dispose();
       this.settingsSheet?.dispose();
       this.hudEditor?.dispose();
+      hudFx.dispose();
       this.fpsChip?.remove();
     });
 
@@ -213,6 +215,7 @@ export class SettingsLayer extends TrainingMode {
       this.shakeScale = x.shake;
       this.impactIntensity = x.impactIntensity;
       this.feedback?.setReduceFlashes(x.reduceFlashing);
+      hudFx.setCalm(x.reduceFlashing);
       this.enemies.highContrastTelegraphs = x.highContrastTelegraphs;
     }
   }

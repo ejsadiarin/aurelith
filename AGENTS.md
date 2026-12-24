@@ -269,6 +269,9 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
   `.shots/<name>/frame-*.png` (plus `docs/shots/<name>.gif` with ffmpeg).
 - HUD footprint: `npm run hud:metrics` (asserts total ≤9%, hotbar ≤4.3%, text ≥11px).
+- Relic-tech look, boss presence, weapon stage (#152): `npm run legend:check` (production preview, ~30 s): the Warden's arrival, skip, dusk per phase and fall (`src/core/BossPresence.ts`,
+  mode `arrival`, `World.setDread`; `__a.boss.{begin,state,wound,slay}`), and the eight weapons on the stage (`src/ui/WeaponStage.ts`, its own renderer, alive only on that screen). Models:
+  `/usr/bin/node --import tsx scripts/assets/build-weapons.ts [names] [--shots]`. Drawn HUD beats: `src/ui/HudFx.ts`. Styles, in order: `anime.css`, `panels.css`, `relic.css` (last word).
 - HUD editor (#151): `npm run hud:editor` (production preview, real mouse, ~50 s): Settings → Interface → Edit HUD (`src/ui/HudEditor.ts`) resizes each
   part (`HUD_PARTS`, `interface.<part>Scale`, 0.6–1.6, CSS `--<part>-scale` = whole HUD × part) at three screen sizes; sizes survive a reload.
 - Locomotion feel: `npm run loco:metrics` drives real key events at a fixed 60 Hz step and logs

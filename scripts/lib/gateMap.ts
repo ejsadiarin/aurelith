@@ -37,7 +37,15 @@ export const GATES: readonly Gate[] = [
     // #151: every HUD part resized with the real mouse at three screen sizes, and kept.
     id: 'hudEditor',
     script: 'hud:editor',
-    triggers: ['src/ui/HudEditor.ts', 'src/ui/hud.css', 'src/ui/anime.css', 'src/ui/SettingsSheet.ts', 'src/core/settings.ts', 'src/core/SettingsLayer.ts', 'index.html'],
+    triggers: ['src/ui/HudEditor.ts', 'src/ui/hud.css', 'src/ui/anime.css', 'src/ui/relic.css', 'src/ui/SettingsSheet.ts', 'src/core/settings.ts', 'src/core/SettingsLayer.ts', 'index.html'],
+    browser: true,
+    parallel: true,
+  },
+  {
+    // #152: the boss's arrival, dusk and fall; the weapon stage.
+    id: 'legend',
+    script: 'legend:check',
+    triggers: ['src/core/BossPresence.ts', 'src/ui/WeaponStage.ts', 'src/ui/relic.css', 'src/core/EncounterDirector.ts', 'public/assets/models/weapons/', 'index.html'],
     browser: true,
     parallel: true,
   },

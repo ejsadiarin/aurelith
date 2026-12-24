@@ -4,6 +4,16 @@
  * migrate here as they are touched.
  */
 export const STRINGS = {
+  boss: {
+    warden: {
+      line: 'Every champion sent to the Arch is still here.',
+      epithet: 'Devourer of the Sun',
+      name: 'The Hollow Warden',
+      fallenLine: 'The sun it swallowed is free',
+      fallen: 'Hollow Warden Fallen',
+      phases: ['Keeper of the Crownless Arch', 'The Hollow wakes in it', 'It has nothing left to guard'],
+    },
+  },
   settings: {
     title: 'Settings',
     eyebrow: 'THE PILGRIM’S PREFERENCES',

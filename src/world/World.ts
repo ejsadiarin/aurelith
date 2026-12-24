@@ -182,6 +182,9 @@ export class World {
   private readonly hemi: THREE.HemisphereLight;
   /** #25 Dawnbringer: the valley gives up its light (0..1) and the grass bends to the hero. */
   private gloom = 0;
+  /** Light an art draws in, and light a boss takes (#152). */
+  private drawnIn = 0;
+  private dread = 0;
   private gather = 0;
   /** #51: the gather's pull on the grass (signed attractor strength) as a spring. */
   private readonly grassPull: Spring = { x: 0, v: 0 };
@@ -689,17 +692,30 @@ export class World {
   private readonly farLights = new FarLights();
   private treeFireflies: TreeFireflies | null = null;
 
+  /** #152: a boss takes the light of the place and reddens what is left (0–1). */
+  setDread(amount: number): void {
+    this.dread = amount;
+    mood.dread = amount;
+    this.applyGloom();
+  }
+
+  private applyGloom(): void {
+    // The deeper of the two darknesses, not their sum.
+    this.gloom = Math.max(this.drawnIn, this.dread);
+    mood.gloom = this.gloom;
+    this.sun.intensity = SUN_INTENSITY * (1 - 0.62 * this.gloom);
+  }
+
   /**
    * #25 Dawnbringer: dim the sun and the sky light (0 = normal, 1 = the valley's
    * light all drawn into the sphere) and bend the grass in toward the hero (#51).
    */
   setGloom(amount: number, gather = amount): void {
     const g = THREE.MathUtils.clamp(amount, 0, 1);
-    if (Math.abs(g - this.gloom) < 1e-3 && Math.abs(gather - this.gather) < 1e-3) return;
-    this.gloom = g;
+    if (Math.abs(g - this.drawnIn) < 1e-3 && Math.abs(gather - this.gather) < 1e-3) return;
+    this.drawnIn = g;
     this.gather = THREE.MathUtils.clamp(gather, 0, 1);
-    mood.gloom = g;
-    this.sun.intensity = SUN_INTENSITY * (1 - 0.62 * g);
+    this.applyGloom();
   }
 
   /** #25: a storm of rubble thrown out from a big impact (pooled debris, budgeted). */

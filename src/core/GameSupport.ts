@@ -11,7 +11,7 @@ import { TIDAL_FORMS } from '../game/content';
 import type { Shot } from '../combat/elements/clash';
 import type { ArrowGround } from '../visuals/vfx/arts/arrowArts';
 
-export type GameMode = 'title' | 'intro' | 'playing' | 'dead' | 'victory';
+export type GameMode = 'title' | 'intro' | 'arrival' | 'playing' | 'dead' | 'victory';
 
 export type QualityPreset = 'low' | 'med' | 'high';
 
