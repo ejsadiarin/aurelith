@@ -58,6 +58,13 @@ export const GATES: readonly Gate[] = [
     env: { AURELITH_GPU: 'headless' },
   },
   {
+    // Animals: they live, flee and come back, and nothing in the game can touch them.
+    id: 'creatures',
+    script: 'creature:check',
+    triggers: ['src/world/creatures/', 'scripts/assets/build-creatures.ts', 'public/assets/models/creatures/'],
+    browser: true,
+  },
+  {
     // The open world heals: scars for the eye, trees that grow back, houses that stand.
     id: 'heal',
     script: 'heal:check',
