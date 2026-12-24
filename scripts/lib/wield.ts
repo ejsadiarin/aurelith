@@ -21,8 +21,12 @@ export async function wield(page: Page, art: string): Promise<void> {
     const { builds } = (window as unknown as { __aurelith: { builds: { wield: (family: string) => boolean; give: (slot: string, family: string) => string } } }).__aurelith;
     if (builds.wield(f)) return true;
     // A real journey owns only what it found: find one, then take it up by the same rules.
-    builds.give('weapon', f);
-    return builds.wield(f);
+    // What is found is random, and may ask for a higher level than the hero has.
+    for (let i = 0; i < 8; i++) {
+      builds.give('weapon', f);
+      if (builds.wield(f)) return true;
+    }
+    return false;
   }, family);
   if (ok) return;
   // Gear is locked for a few seconds after a fight, and the outer lands start fights.
