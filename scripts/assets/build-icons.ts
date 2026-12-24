@@ -10,17 +10,19 @@ import { closeBrowser, launchChromium } from '../lib/harness';
 import { EMBLEM_LIB, EMBLEMS } from './icons/emblem.glsl';
 import { LIGHT, LIGHT_LIB } from './icons/light.glsl';
 import { ITEM_LIB, ITEMS } from './icons/items.glsl';
+import { MORE, MORE_LIB } from './icons/more.glsl';
 import { ICONS, LIB } from './icons/paint.glsl';
 
-const SIZE = 144;
-const COLS = 8;
+const SIZE = 128;
+const COLS = 10;
 const args = process.argv.slice(2);
 /** Other hands to choose from (#151): --style light|emblem → .shots/hud/<style>.webp, in the same places as the shipped sheet. */
 const style = args[0] === '--style' ? args[1] : null;
 const only = style ? args.slice(2) : args;
 const lit = Object.fromEntries(Object.entries(LIGHT).map(([k, v]) => [k, `${v}\n vec3 c = tone(h) * (1.0 - 0.3 * smoothstep(0.8, 1.45, length(p)));`]));
-const arts = style === 'light' ? lit : style === 'emblem' ? EMBLEMS : ICONS;
-const all: Record<string, string> = { ...ICONS, ...arts, ...Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [`item-${k}`, v])) };
+const base = { ...ICONS, ...MORE };
+const arts = style === 'light' ? lit : style === 'emblem' ? EMBLEMS : base;
+const all: Record<string, string> = { ...base, ...arts, ...Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [`item-${k}`, v])) };
 const names = Object.keys(all).filter((n) => !only.length || only.includes(n.replace('item-', '')));
 const browser = await launchChromium();
 const page = await browser.newPage();
@@ -37,7 +39,7 @@ const shots: string[] = await page.evaluate(`((LIB, list, S) => {
     gl.linkProgram(prog); gl.useProgram(prog); gl.viewport(0, 0, S, S); gl.drawArrays(gl.TRIANGLES, 0, 3);
     return canvas.toDataURL('image/png').split(',')[1];
   });
-})(${JSON.stringify(LIB + ITEM_LIB + LIGHT_LIB + EMBLEM_LIB)}, ${JSON.stringify(names.map((n) => [n, all[n]]))}, ${SIZE * 4})`);
+})(${JSON.stringify(LIB + ITEM_LIB + MORE_LIB + LIGHT_LIB + EMBLEM_LIB)}, ${JSON.stringify(names.map((n) => [n, all[n]]))}, ${SIZE * 4})`);
 await closeBrowser(browser);
 const tiles = await Promise.all(shots.map((s) => sharp(Buffer.from(s, 'base64')).resize(SIZE, SIZE, { kernel: 'lanczos3' }).png().toBuffer()));
 const rows = Math.ceil(names.length / COLS);
