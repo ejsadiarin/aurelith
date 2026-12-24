@@ -1,5 +1,6 @@
 import { SCAR_GLSL, scarUniforms } from './Scars';
 import * as THREE from 'three';
+import { COURT, COURT_COLOR, COURT_GLOW, COURT_PARS } from '../court';
 import { PAL } from '../palette';
 import { MOOD, mood } from '../anime/moods';
 import { MOOD_GLSL } from '../anime/light';
@@ -127,6 +128,7 @@ export class TerrainMaterial {
       uPaintT: { value: fields.paint.transform },
       uRing: { value: new THREE.Vector3(options.ringHalf || 1, options.ringHalf > 0 ? 1 : 0, options.rockHeight) },
       uSunDir: { value: mood.sunDir },
+      uCourt: { value: new THREE.Vector4(COURT.x, COURT.z, options.ringHalf > 0 ? COURT.floor : 0, 0.35) },
     };
     for (const [name, hex] of Object.entries(PALETTE)) this.uniforms[name] = { value: lin(hex) };
     const paint = options.ringHalf > 0 ? groundPaint() : plainPaint('halo-fields');
@@ -189,6 +191,7 @@ uniform sampler2D uBare;
 uniform sampler2D uRockC;
 float tSoft;
 ${GROUND_PARS}
+${COURT_PARS}
 ${SCAR_GLSL}
 float tDetailFade;
 vec3 tPerturb;
@@ -350,6 +353,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     col = mix(col, stone, tPaint.a);
   }
 
+${COURT_COLOR}
   // Damage: exposed earth, ash and the ember rim.
   vec4 tDmg = texture(uDamage, (xz - uDamageT.xy) * uDamageT.zw);
   if (tScar.g > 0.003) {
@@ -403,6 +407,7 @@ ${GROUND_COLOR}
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
   totalEmissiveRadiance += gGlow;
+${COURT_GLOW}
   if (tFilm > 0.01) {
     // The sky lies on the wet sand.
     vec3 fd = normalize(vTWorld - cameraPosition);
@@ -416,12 +421,17 @@ ${GROUND_COLOR}
   normal = normalize((viewMatrix * vec4(tSplatN, 0.0)).xyz);`,
         );
     };
-    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v7';
+    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v8';
     this.material = material;
   }
 
   update(elapsed: number): void {
     this.uniforms.uCloudTime.value = elapsed;
+  }
+
+  /** How bright the Hollow Court's grooves burn (#152). */
+  set courtLight(value: number) {
+    (this.uniforms.uCourt.value as THREE.Vector4).w = value;
   }
 
   /** 0 = smooth, 1 = fully faceted low-poly shading. */

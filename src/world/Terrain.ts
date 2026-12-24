@@ -1,3 +1,4 @@
+import { courtGround } from './court';
 import { YARD_PATHS } from './village/yards';
 import * as THREE from 'three';
 import { rand } from '../core/rng';
@@ -954,6 +955,7 @@ function rawHeight(x: number, z: number): number {
     const d = Math.hypot(fx - k.cx, fz - k.cz);
     if (d < k.outer) h = lerp(h, firstWorld(fx, fz), 1 - smoothstep(k.inner, k.outer, d));
   }
+  h = courtGround(x, z, h);
   if (z <= 100) return waterside(x, z, h);
   h = shoreHeight(x, z, h);
   // Rivers end at the sea: no banks run on under it.

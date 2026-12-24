@@ -1,3 +1,4 @@
+import { COURT, courtGrass } from './court';
 import { groundMatter, type Matter } from '../audio/matter';
 import { gustUniforms } from './anime/gust';
 import type { StrokeSample } from '../destruction/SliceField';
@@ -109,6 +110,7 @@ const RESERVED_SITES = [
   { ...SKY_TEMPLE, r: 24 },
   ...PILLARS.map((p) => ({ x: p.x, z: p.z, r: p.r })),
   ...Object.values(PLACE_SITES),
+  { x: COURT.x, z: COURT.z, r: COURT.clear },
 ];
 /** Deepest water the hero wades through (m); deeper is swum over in flight (#20). */
 const WADE_DEPTH = 0.9;
@@ -783,6 +785,8 @@ export class World {
   private grassDensity(x: number, z: number): number {
     const t = this.terrainField;
     if (t.waterMask(x, z, 0.15) > 0.02) return 0;
+    const court = courtGrass(x, z);
+    if (court <= 0) return 0;
     const e = 0.7;
     const gx = t.heightAt(x + e, z) - t.heightAt(x - e, z);
     const gz = t.heightAt(x, z + e) - t.heightAt(x, z - e);
@@ -793,7 +797,7 @@ export class World {
     const lawn = 0.12 + 0.6 * (1 - smoothstep(6, 13, Math.hypot(x, z - 10)));
     d *= path < 0 ? lawn : lawn + (1 - lawn) * smoothstep(0, 1.2, path);
     if (t.isProtected(x, z)) d *= 0.2;
-    return d;
+    return d * court;
   }
 
   private scatterSampler(): ScatterSampler {

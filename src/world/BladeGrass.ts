@@ -392,7 +392,7 @@ export class BladeGrass {
         vec4 scar = scarAt(root);
         cell.r -= scar.x;
         float soil = texture(uDamage, (root - uDamageT.xy) * uDamageT.zw).g + scar.g;
-        float grows = step(r1, drift * bloom * smoothstep(0.25, 0.7, cell.g)) * (1.0 - smoothstep(0.2, 0.5, soil)) * (1.0 - smoothstep(${(FLOWER_RADIUS * 0.7).toFixed(1)}, ${FLOWER_RADIUS.toFixed(1)}, dist));
+        float grows = step(0.02, cell.g) * step(r1, drift * bloom * smoothstep(0.25, 0.7, cell.g)) * (1.0 - smoothstep(0.2, 0.5, soil)) * (1.0 - smoothstep(${(FLOWER_RADIUS * 0.7).toFixed(1)}, ${FLOWER_RADIUS.toFixed(1)}, dist));
         float high = (0.17 + aBlade.w * 0.19) * grows;
         float size = (0.036 + r2 * 0.026) * grows * (1.0 + min(dist, 40.0) * 0.022);
         float phase = uTime * 1.7 + root.x * 0.34 + root.y * 0.27;
@@ -446,7 +446,7 @@ export class BladeGrass {
         )
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    m.customProgramCacheKey = () => 'aurelith-meadow-flowers-2';
+    m.customProgramCacheKey = () => 'aurelith-meadow-flowers-3';
     return m;
   }
 
