@@ -76,6 +76,7 @@ export class SettingsLayer extends TrainingMode {
   }
 
   openSettings(tab?: SettingsSection): void {
+    this.ui.worldMap.close();
     if (!this.settingsSheet) {
       const sheet = new SettingsSheet(this.settings, {
         available: () => this.mode === 'playing',

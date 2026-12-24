@@ -42,6 +42,7 @@ import { Pilgrim } from '../game/Pilgrim';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
+import { STRINGS } from '../ui/strings';
 import { PerfHud } from '../ui/PerfHud';
 import { createRenderer, renderPixelRatio } from './Renderer';
 import { PostFx } from './PostFx';
@@ -456,6 +457,7 @@ export class GameBase {
       onUltimatePress: () => this.pressUltimate(),
       onJump: () => this.jump(),
       onPanelOpened: () => this.onPanelOpened(),
+      onMapRequest: () => this.toggleMap(),
       onPanelClosed: () => this.onPanelClosed(),
       onReturnToTitle: () => this.returnToTitle(),
       onAutoEquipChanged: (value) => this.setAutoEquip(value),
@@ -1131,6 +1133,30 @@ export class GameBase {
     void options;
   }
   protected toggleTrainingPanel(): void {}
+  /** #137: the world map (minimap click or its key), in play and over the journal. */
+  protected toggleMap(): void {
+    if (this.ui.worldMap.isOpen) {
+      this.ui.toggleMap();
+      return;
+    }
+    if (this.mode !== 'playing' || this.settingsSheetOpen()) return;
+    if (this.trainingRun) {
+      this.ui.showTutorial(STRINGS.map.noGrounds, 2600);
+      return;
+    }
+    this.ui.toggleMap();
+  }
+  /** `__aurelith.map`. */
+  debugMap() {
+    const map = this.ui.worldMap;
+    return {
+      state: () => map.state(),
+      toggle: () => this.toggleMap(),
+      close: () => map.close(),
+      look: (x: number, z: number, scale: number) => map.look(x, z, scale),
+      project: (x: number, z: number) => map.project(x, z),
+    };
+  }
   /** Is the action's bound key (or a hard-wired alternate) held? */
   protected held(action: ActionId): boolean {
     return this.bindings.isHeld(this.keys, action);

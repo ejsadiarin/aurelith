@@ -2,6 +2,7 @@ import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
 import { STRINGS } from './strings';
 import { hasPicture, iconFor, paintIcon, pictured } from './icons';
+import { WorldMap } from './map/WorldMap';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
@@ -84,7 +85,9 @@ export interface UICallbacks {
   onDash: () => void;
   onUltimatePress: () => void;
   onJump: () => void;
-  onPanelOpened: (panel: PanelName) => void;
+  onPanelOpened: (panel: PanelName | 'map') => void;
+  /** #137: the minimap was clicked. */
+  onMapRequest: () => void;
   onPanelClosed: () => void;
   onReturnToTitle: () => void;
   onAutoEquipChanged: (value: boolean) => void;
@@ -153,6 +156,9 @@ export class UI {
   private callbacks: UICallbacks;
   private pilgrim: Pilgrim | null = null;
   private minimap: Minimap | null = null;
+  /** #137: the world map, and where the hero stood at the last minimap update. */
+  readonly worldMap = new WorldMap({ opened: () => this.callbacks.onPanelOpened('map'), closed: () => this.callbacks.onPanelClosed() });
+  private readonly mapSnapshot = { x: 0, z: 0, facing: 0, lit: { verdant: false, tide: false, sun: false } as Record<ShrineId, boolean> };
   private openPanelName: PanelName | null = null;
   private selectedSkill: SkillId | null = null;
   private quest: QuestState = {
@@ -735,6 +741,26 @@ export class UI {
 
   attachMinimap(locations: MapLocations): void {
     this.minimap = new Minimap(this.minimapCanvas, locations);
+    this.registerOverlay({ isOpen: () => this.worldMap.isOpen, close: () => this.worldMap.close() });
+    byId('btn-map').addEventListener('click', (event) => {
+      (event.currentTarget as HTMLElement).blur();
+      this.callbacks.onMapRequest();
+    });
+    // The map is painted once the world has settled, in idle moments.
+    window.setTimeout(() => this.worldMap.prepare(), 6000);
+  }
+
+  /** #137: open the world map over a paused game, or close it. */
+  toggleMap(): void {
+    if (this.worldMap.isOpen) {
+      this.worldMap.close();
+      return;
+    }
+    if (this.isConfirmOpen()) return;
+    this.closePanels();
+    this.hideSpellTooltip();
+    this.hideTutorial();
+    this.worldMap.open(this.mapSnapshot);
   }
 
   hideBoot(): void {
@@ -889,6 +915,13 @@ export class UI {
       byId('btn-gear').title = `Backpack — ${spells.inventory}${spells.gear ? ` · ${spells.gear}` : ''}`;
     }
     if (spells.dash) this.btnDash.title = `Dash — ${spells.dash}`;
+    if (spells.map) {
+      this.worldMap.setKeyLabel(spells.map);
+      const button = byId('btn-map');
+      button.title = `${STRINGS.map.open} — ${spells.map}`;
+      button.querySelector('kbd')!.textContent = spells.map;
+      for (const row of document.querySelectorAll('.map-key')) row.textContent = spells.map;
+    }
   }
 
   hasOpenPanel(): boolean {
@@ -1219,6 +1252,7 @@ export class UI {
 
   openPanel(panel: PanelName): void {
     if (!this.pilgrim) return;
+    this.worldMap.close();
     this.hideSpellTooltip();
     if (this.openPanelName === panel) {
       this.closePanels();
@@ -2283,6 +2317,10 @@ export class UI {
     elapsed: number,
   ): void {
     if (!this.minimap) return;
+    this.mapSnapshot.x = player.x;
+    this.mapSnapshot.z = player.z;
+    this.mapSnapshot.facing = facing;
+    Object.assign(this.mapSnapshot.lit, this.quest.lit);
     this.minimap.update(
       {
         player,

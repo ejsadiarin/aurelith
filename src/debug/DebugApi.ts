@@ -94,6 +94,8 @@ export interface AurelithDebugApi {
   readonly loadout: ReturnType<Game['debugLoadout']>;
   /** Backpack (#58): `state()`, `open()`, `award(rarity, slot)`, `draught(n)`, `fill(n)`, `clear()`, `equip/use/discard(uid)`, `sort()`, `select(uid)`, `pickUp()`, `autoEquip(v)`, `hurt(hp)`. */
   readonly inventory: ReturnType<Game['debugInventory']>;
+  /** #137: the world map: state, toggle, close, look(x, z, px per m), project(x, z). */
+  readonly map: ReturnType<Game['debugMap']>;
   /** Anime Arts I (#25): `state()` (crescents, cannon, sphere, corona rhythm, last Hundredfold), `coronaPress()`. */
   readonly arts: ReturnType<Game['debugArts']>;
   /** #83: blade skills: the one running, how the last went, and test blows. */
@@ -208,6 +210,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get inventory() {
       return game.debugInventory();
+    },
+    get map() {
+      return game.debugMap();
     },
     get blades() {
       return game.debugBlades();
