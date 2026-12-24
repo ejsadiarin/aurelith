@@ -39,6 +39,7 @@ export class Wading {
   level = -Infinity;
   readonly wet: WetBody = { height: 0, amount: 0 };
   private wasIn = false;
+  private swam = false;
   private spray = 0;
   private stroke = 0;
 
@@ -49,7 +50,7 @@ export class Wading {
   ) {}
 
   reset(): void {
-    this.wasIn = false;
+    this.wasIn = this.swam = false;
     this.depth = 0;
     this.wet.amount = 0;
   }
@@ -86,7 +87,15 @@ export class Wading {
     } else if (!here && this.wasIn && !hero.grounded) {
       this.splash(feet.x, feet.z, Math.max(level, feet.y - 0.2), 0.3, sin, cos);
       this.cue('water:splash', feet, 0.7);
+    } else if (here && hero.swimming !== this.swam && this.depth > 0.5) {
+      // A leap from deep water never quite clears it, yet it breaks the surface twice.
+      const up = !hero.swimming && !hero.grounded;
+      if (up || hero.fall < -1.5) {
+        this.splash(feet.x, feet.z, level, up ? 0.32 : THREE.MathUtils.clamp(-hero.fall * 0.09, 0.3, 1), sin, cos);
+        this.cue('water:splash', feet, up ? 0.6 : 0.8);
+      }
     }
+    this.swam = hero.swimming;
     // The very edge of the run-up is not in it yet.
     this.wasIn = here && (this.wasIn || this.depth > 0.04);
     if (here && hero.visible) {

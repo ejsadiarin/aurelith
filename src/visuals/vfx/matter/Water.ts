@@ -231,7 +231,7 @@ const DROP_FRAG = /* glsl */ `
         float body = 1.05 - r + (a - 0.5) * 1.7 + (b - 0.5) * 0.9;
         if (body < 0.42) discard;
         rim = 0.45 + 0.55 * smoothstep(0.95, 0.42, body) * b * 1.6;
-        vn = normalize(vec3(vP * 0.3 + vec2(a - 0.5, b - 0.5) * 1.8, 1.0));
+        vn = normalize(vec3(vP * 0.3 + vec2(a - 0.5, b - 0.5) * 0.9, 1.0));
       } else if (abs(vP.x) > 1.0 - 0.45 * (vP.y * 0.5 + 0.5)) discard;
       vec3 n = normalize(vn * mat3(viewMatrix));
       // Clear: what is behind, bent, with a bright edge and the sun in it.
@@ -751,7 +751,7 @@ export class Water {
         // Many fine drops, now and then a sheet that is gone sooner.
         const sheet = Math.random() < 0.09;
         d.torn = (sheet ? 4 : 2) + Math.random() * 0.98;
-        d.size = (o.size ?? 0.05) * (sheet ? 1.1 + Math.random() * 1.5 : 0.2 + Math.random() * Math.random() * 0.65);
+        d.size = (o.size ?? 0.05) * (sheet ? 0.9 + Math.random() * 1.1 : 0.3 + Math.random() * Math.random() * 0.85);
         if (sheet) d.life *= 0.4;
       }
       d.floor = o.floor ?? this.groundAt(d.x + d.vx * 0.5, d.z + d.vz * 0.5);

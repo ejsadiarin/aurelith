@@ -296,7 +296,8 @@ const FRAG = /* glsl */ `
       float b1 = ink(q + vec2(t * 0.36, t * 0.23), 11.5).b, b2 = ink(vec2(q.y, -q.x) + vec2(-t * 0.31, t * 0.27), 9.3).b, b3 = ink(q * 1.0 + vec2(t * 0.2, -t * 0.34), 26.0).b;
       float web = sqrt(b1 * b2) * 1.25 + b3 * 0.55 * (0.4 + b1) + min(b1, b2) * 0.6;
       web = web * web;
-      float lit = smoothstep(0.02, 0.3, dot(col, vec3(0.3333)));
+      float lit = dot(col, vec3(0.3333));
+      lit = smoothstep(0.02, 0.3, lit) * (1.0 - 0.75 * smoothstep(0.42, 0.7, lit));
       // Nearly white, whatever the bed: light, not paint.
       col += (vec3(min(dot(col, vec3(0.3, 0.5, 0.2)), 0.42)) * vec3(0.92, 1.06, 1.0) + vec3(0.035, 0.06, 0.055)) * M_SUN * web * min(M_CAUSTIC, 1.2) * lit * smoothstep(0.03, 0.5, deep) * smoothstep(6.0, 1.2, deep) * exp(-dist * 0.013) * (1.0 - foam * 0.7);
     }
@@ -304,9 +305,9 @@ const FRAG = /* glsl */ `
     vec3 own = M_WATER;
     float absorb = M_WATER_K;
     #ifdef SEA
-    // Ankle deep the sand turns pale under clear turquoise, not brown.
+    // Ankle deep the sand turns pale under clear turquoise, not brown; what is pale already (hair, hands) stays.
     float pale = dot(col, vec3(0.45, 0.45, 0.1));
-    col = mix(col, pale * vec3(1.08, 1.66, 1.58) + vec3(0.0, 0.02, 0.022) * M_SUN, 0.8 * smoothstep(0.0, 0.2, deep) * (1.0 - 0.45 * smoothstep(1.0, 2.6, deep)));
+    col = mix(col, pale * vec3(1.08, 1.66, 1.58) + vec3(0.0, 0.02, 0.022) * M_SUN, 0.8 * smoothstep(0.0, 0.2, deep) * smoothstep(0.62, 0.34, pale) * (1.0 - 0.45 * smoothstep(1.0, 2.6, deep)));
     // Glass green where the sand shines through, emerald over the shelf, then the blue drops away.
     float open2 = dot(own, vec3(0.3333));
     vec3 glassy = open2 * vec3(0.4, 2.0, 1.62), jade = open2 * vec3(0.02, 0.98, 0.78), abyss = open2 * vec3(0.012, 0.21, 0.5);
