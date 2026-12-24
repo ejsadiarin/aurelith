@@ -20,7 +20,7 @@ import kit
 import stone
 from kit import Soup, fbm, noise, place, ridged, srgb
 
-ARGS = sys.argv[sys.argv.index("--") + 1 :]
+ARGS = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 BASALT = (srgb(0x17151A), srgb(0x36323A), srgb(0x6E666A))
 STATUE = (srgb(0x25232A), srgb(0x575257), srgb(0x988E88))
 total = 0
@@ -412,4 +412,5 @@ def main():
         preview(ARGS[1])
 
 
-main()
+if __name__ == "__main__":
+    main()

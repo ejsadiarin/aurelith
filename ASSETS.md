@@ -107,5 +107,6 @@ credited per author here and on the title screen.
 
 - Fonts, bundled through npm: El Messiri and Saira Semi Condensed (SIL OFL 1.1, `@fontsource/*`), beside Cinzel and Manrope. Added 2026-12-24.
 - `src/ui/HudFx.ts` follows techniques of Sakuga VFX (MIT, © 2026 Justin Finkelman, github.com/finktheartist/sakuga-vfx); no code or assets were copied.
+- `public/assets/models/boss/warden.glb`: own work, `assets-src/blender/boss/warden.py` (`scripts/assets/build-boss.sh`). 2026-12-25, #152. Its sounds (`warden_*.ogg`): `scripts/assets/forge/elements.py`, from the CC0 recordings already listed and synthesis.
 - `public/assets/world/court.glb`: own work, `assets-src/blender/world/court.py` (`scripts/assets/build-places.ts`). 2026-12-25, #152.
 - `public/assets/world/cove.glb`: own work, `assets-src/blender/world/cove.py` (`scripts/assets/build-places.ts`). 2026-12-24, #153.

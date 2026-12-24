@@ -1,3 +1,7 @@
+import type { Beat, Mark } from '../game/ai/warden';
+import { wardenErupt, wardenGale, wardenLand, wardenMark, wardenRoar, wardenSlam, wardenStep } from '../visuals/vfx/arts/wardenArts';
+import { hudFx } from '../ui/HudFx';
+import type { ArrivalBeat } from './BossPresence';
 import { COURT, courtDistance } from '../world/court';
 import { propMatter } from '../audio/matter';
 import { BossPresence } from './BossPresence';
@@ -466,6 +470,7 @@ export class EncounterDirector extends TidalStance {
       this.shake(0.7, 0.8);
     },
     raise: () => this.wardenRises(),
+    beat: (id) => this.arrivalBeat(id),
   });
 
   /** `window.__aurelith.boss` (#152). */
@@ -551,6 +556,69 @@ export class EncounterDirector extends TidalStance {
     this.setInteractPrompt(null);
   }
 
+  protected override giantNear(): number {
+    const boss = this.enemies.activeBoss;
+    if (!boss?.model.act) return 0;
+    return 1 - THREE.MathUtils.smoothstep(distanceXZ(this.playerPos, boss.pos), 13, 25) * 0.75;
+  }
+
+  /** What the Warden's moves do to the picture and the sound (#152). */
+  protected override onBossBeat(enemy: Enemy, beat: Beat, x: number, z: number, yaw: number): void {
+    const { matter: m, kit } = this.vfx;
+    const ground = (px: number, pz: number): number => this.world.heightAt(px, pz);
+    const y = ground(x, z);
+    const at = _vecA.set(x, y + 2, z);
+    // Near it the whole floor shakes; from the far side of the Court it is only felt.
+    const near = 1 - 0.6 * Math.min(1, distanceXZ(this.playerPos, enemy.pos) / 34);
+    if (beat === 'draw') this.audio.cue('warden:swing', { at });
+    else if (beat === 'swing') {
+      const back = enemy.mind?.move === 'back';
+      wardenGale(m, kit, x, y, z, yaw, 9, back ? -1 : 1);
+      this.shake(0.4 * near, 0.35);
+    } else if (beat === 'slam') {
+      wardenSlam(m, kit, x, y, z, yaw, ground);
+      this.audio.cue('warden:slam', { at });
+      this.shake(1.1 * near, 0.9);
+      this.combatKick(5 * near);
+    } else if (beat === 'erupt') {
+      wardenErupt(m, kit, x, y, z, ground);
+      this.audio.cue('warden:erupt', { at });
+      this.shake(1.2 * near, 1.1);
+      this.combatKick(6 * near);
+    } else if (beat === 'land') {
+      wardenLand(m, kit, x, y, z, ground);
+      this.audio.cue('warden:slam', { at });
+      this.shake(1.3 * near, 1);
+      this.combatKick(7 * near);
+    } else if (beat === 'cast') this.audio.cue('warden:cast', { at });
+    else if (beat === 'charge' || beat === 'inhale') this.audio.cue('warden:growl', { at });
+    else if (beat === 'roar') {
+      wardenRoar(m, kit, x, y, z);
+      this.audio.cue('warden:roar', { at });
+      this.shake(0.9, 1.6);
+      hudFx.focus(0.8);
+    }
+  }
+
+  protected override onBossStep(_enemy: Enemy, x: number, z: number, haste: number): void {
+    const y = this.world.heightAt(x, z);
+    wardenStep(this.vfx.matter, x, y, z, haste);
+    this.audio.cue('warden:step', { at: _vecA.set(x, y, z) });
+    const near = 1 - Math.min(1, Math.hypot(this.playerPos.x - x, this.playerPos.z - z) / 26);
+    this.shake((0.1 + 0.2 * haste) * near, 0.22);
+  }
+
+  private markHeard = -1;
+
+  protected override onBossMark(mark: Mark): void {
+    wardenMark(this.vfx.matter, this.vfx.kit, mark, (x, z) => this.world.heightAt(x, z));
+    // Seven lanes at once are one fire.
+    if (mark.leaves !== 'fire' || this.elapsed - this.markHeard < 0.2) return;
+    this.markHeard = this.elapsed;
+    this.audio.cue('warden:fire', { at: _vecA.set(mark.x, this.world.heightAt(mark.x, mark.z) + 1, mark.z) });
+    this.shake(0.35, 0.4);
+  }
+
   /** Set the hero down somewhere else in the valley, facing north. */
   protected standAt(x: number, z: number): void {
     this.playerPos.set(x, this.world.groundAt(x, z, this.world.heightAt(x, z) + 3, 6), z);
@@ -559,12 +627,35 @@ export class EncounterDirector extends TidalStance {
     this.mage.setFacing(Math.PI, true);
   }
 
+  /** The Warden's rising, as it sounds and as the floor feels it. */
+  private arrivalBeat(id: ArrivalBeat): void {
+    const boss = this.enemies.activeBoss;
+    if (!boss) return;
+    const { x, y, z } = boss.pos;
+    const at = _vecA.set(x, y + 3, z);
+    if (id === 'wake') this.audio.cue('warden:growl', { at });
+    else if (id === 'step') {
+      wardenStep(this.vfx.matter, x + 1.2, y, z + 0.9, 0.3);
+      this.audio.cue('warden:step', { at });
+      this.shake(0.35, 0.4);
+    } else if (id === 'draw') {
+      this.audio.cue('warden:draw', { at });
+      wardenStep(this.vfx.matter, x - 0.3, y, z + 2.9, 1);
+      this.shake(0.4, 0.7);
+    } else if (id === 'swing') this.audio.cue('warden:swing', { at });
+    else if (id === 'roar') {
+      this.audio.cue('warden:roar', { at });
+      this.shake(0.8, 1.8);
+    }
+  }
+
   /** The sword goes up: lightning takes it, and the ring of the floor answers. */
   private wardenRises(): void {
     const boss = this.enemies.activeBoss;
     if (!boss) return;
     const tip = _vecA.copy(boss.pos);
-    tip.y += boss.model.height * 1.45;
+    if (boss.model.place) boss.model.place('sword', tip, 0, 0, 7.2);
+    else tip.y += boss.model.height * 1.45;
     this.vfx.lightning(new THREE.Vector3(tip.x + 5, tip.y + 34, tip.z - 9), tip.clone(), 0xffb08a, 1.5);
     for (let i = 0; i < 5; i++) {
       const a = ((i - 2) / 5) * Math.PI * 1.5 + Math.PI;
@@ -745,12 +836,14 @@ export class EncounterDirector extends TidalStance {
 
   protected handleBossDefeated(): void {
     if (!this.pilgrim || this.pilgrim.bossDefeated) return;
+    const boss = this.enemies.all.find((e) => e.isBoss);
     this.impactFrame('critical', '#ffd27a');
     this.pilgrim.bossDefeated = true;
     this.pilgrim.invuln = 6;
     this.combatTimer = 0;
     this.bossSpawned = false;
-    this.victoryTimer = 3.5;
+    // It goes to its knees and burns away before the victory is counted.
+    this.victoryTimer = boss?.model.act ? 7.6 : 3.5;
     this.lastBossClear = this.elapsed;
     this.world.awakenCrown(true);
     this.vfx.crownAwaken((this.enemies.activeBoss?.pos ?? this.playerPos).clone());

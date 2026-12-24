@@ -89,6 +89,11 @@ export class CameraDirector extends GameBase {
     return 0;
   }
 
+  /** 0–1: how near a giant is (`EncounterDirector`). */
+  protected giantNear(): number {
+    return 0;
+  }
+
   private pivotOffset(distance: number, out: THREE.Vector3): THREE.Vector3 {
     const far = farness(distance);
     return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far), this.cameraHead.z * (1 - far));
@@ -144,6 +149,7 @@ export class CameraDirector extends GameBase {
     const lockFocus = playing ? this.lockFocus : null;
     const separation = lockFocus ? Math.hypot(lockFocus.x - this.playerPos.x, lockFocus.z - this.playerPos.z) : 0;
     this.lockPull = THREE.MathUtils.damp(this.lockPull, lockFocus ? Math.min(5, separation * 0.2) : 0, 3, dt);
+    this.giantPull = THREE.MathUtils.damp(this.giantPull, playing ? this.giantNear() : 0, 1.8, dt);
     if (lockFocus && separation > 0.5) {
       // Keep the target ahead of the hero: turn only when it leaves a ±16° dead-zone.
       const desired = Math.atan2(-(lockFocus.x - this.playerPos.x), -(lockFocus.z - this.playerPos.z));
@@ -155,7 +161,7 @@ export class CameraDirector extends GameBase {
       }
     }
     // Eased in log space, so the last metre to the face is as smooth as the first ten.
-    const goal = wanted + (this.flightCameraPull + this.sprintPull + this.lockPull) * farness(wanted);
+    const goal = wanted + (this.flightCameraPull + this.sprintPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull) * farness(wanted);
     this.cameraDistance = Math.exp(THREE.MathUtils.damp(Math.log(this.cameraDistance), Math.log(goal), this.flight.active ? 4.2 : 8, dt));
 
     // Auto re-centre behind a click-to-move run after 2 s without camera input.
@@ -178,7 +184,7 @@ export class CameraDirector extends GameBase {
     const stiffness = 0.15 + 0.85 * far;
     this.pivotOffset(this.cameraDistance, _anchor).add(this.playerPos);
     // #110: a leap out of sight is watched from below, with the ground it comes down on in view.
-    _anchor.y -= this.leapDrop();
+    _anchor.y += 2.1 * this.giantPull - this.leapDrop();
     if (!this.cameraFollowLive) {
       this.cameraBase.copy(this.camera.position).sub(boomOffset(this.cameraYaw, this.cameraPitch, this.cameraDistance, _boom));
       this.cameraBaseVelocity.set(0, 0, 0);
@@ -209,7 +215,7 @@ export class CameraDirector extends GameBase {
     _vecB.copy(_anchor).addScaledVector(this.cameraLead, far);
     if (lockFocus) {
       // Look between the two, nearer the hero.
-      _vecA.set(lockFocus.x, lockFocus.y + 1.2, lockFocus.z);
+      _vecA.set(lockFocus.x, lockFocus.y + 1.2 + 2.2 * this.giantPull, lockFocus.z);
       _vecB.lerp(_vecA, 0.42 * far);
     }
     smoothDampVec3(this.cameraLookTarget, _vecB, this.cameraLookVelocity, (slow ? 0.32 : 0.1) * this.cameraSmoothing * stiffness, dt);

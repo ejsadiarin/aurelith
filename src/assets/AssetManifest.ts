@@ -69,6 +69,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'enemy-archer', url: 'assets/models/enemies/archer.vrm', kind: 'vrm', group: 'lazy', bytes: 182_000 },
   { id: 'enemy-golem', url: 'assets/models/enemies/golem.vrm', kind: 'vrm', group: 'lazy', bytes: 188_000 },
   { id: 'enemy-warden', url: 'assets/models/enemies/warden.vrm', kind: 'vrm', group: 'lazy', bytes: 206_000 },
+  // #152: the Warden's own body: assets-src/blender/boss/warden.py, scripts/assets/build-boss.sh.
+  { id: 'boss-warden', url: 'assets/models/boss/warden.glb', kind: 'gltf', group: 'lazy', bytes: 1_305_000 },
   { id: 'enemy-wisp', url: 'assets/models/enemies/wisp.vrm', kind: 'vrm', group: 'lazy', bytes: 247_000 },
   { id: 'enemy-flyer', url: 'assets/models/enemies/flyer.vrm', kind: 'vrm', group: 'lazy', bytes: 235_000 },
   { id: 'enemy-man', url: 'assets/models/enemies/man.vrm', kind: 'vrm', group: 'lazy', bytes: 236_000 },

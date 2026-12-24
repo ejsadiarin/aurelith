@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
 
 const name = process.argv[2] ?? 'entrance';
-const AT = (process.env.LOOK_AT ?? '0.9,2.2,3.4,4.0,4.6,5.1,5.4,6.2,6.8,8.0,9.2,10.4').split(',').map(Number);
+const AT = (process.env.LOOK_AT ?? '1.6,2.3,2.9,3.8,4.6,5.6,6.6,7.3,7.8,8.08,8.6,9.1,9.6,11.2,12.6').split(',').map(Number);
 const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = captureErrors(page);

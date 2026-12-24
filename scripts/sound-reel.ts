@@ -188,9 +188,9 @@ function court(): Scene[] {
   const beats = (...list: [number, string][][]): [number, string][] => list.flat().sort((a, b) => a[0] - b[0]);
   return [
     {
-      title: '', note: '', at: [0, -40, Math.PI], follow: true, seconds: 25,
+      title: '', note: '', at: [0, -40, Math.PI], follow: true, seconds: 46,
       setup: `${arm('staff')}; __a.settings.set('controls.castMode', 'quick'); ['zoltraak','zoltrain','beam'].forEach((id, i) => __a.loadout.set(i, id)); __a.ultimate.set('zolgrand')`,
-      beats: beats([[0.2, '__a.boss.begin(); __a.boss.tough(3)']], run('KeyW', 11.2, 12.4), press(12.2, 'KeyQ'), run('KeyD', 12.6, 15.4), press(13.1, 'KeyQ'), press(14.1, 'KeyE'), run('KeyA', 16.6, 19), press(17.2, 'KeyQ'), [[18.6, '__a.ultimate.fill()']], run('Space', 19.3, 19.42), run('Space', 19.65, 19.77), press(19.9, 'KeyT')),
+      beats: beats([[0.2, '__a.boss.begin(); __a.boss.tough(14)']], run('KeyW', 13.4, 14.6), press(14.3, 'KeyQ'), run('KeyD', 14.8, 17.2), press(15.6, 'KeyQ'), press(16.6, 'KeyE'), run('KeyA', 17.6, 20), press(18.4, 'KeyQ'), [[20.4, '__a.boss.wound(0.6)']], run('KeyD', 21, 23.4), press(22.2, 'KeyE'), run('KeyS', 23.8, 25.4), press(25, 'KeyQ'), run('KeyA', 25.8, 28.2), press(27, 'KeyR'), [[28.4, '__a.boss.wound(0.3)']], run('KeyD', 29, 31.4), press(30.4, 'KeyQ'), [[31, '__a.ultimate.fill()']], run('Space', 31.8, 31.92), run('Space', 32.15, 32.27), press(32.4, 'KeyT'), run('KeyA', 36, 38), [[38.5, '__a.boss.slay()']]),
     },
   ];
 }

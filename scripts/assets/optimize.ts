@@ -38,6 +38,8 @@ interface Args {
   stylize: boolean;
   keepAnims: string[] | null;
   ktx2: boolean;
+  /** Keep vertex data no texture uses (a shader of ours reads it). */
+  keepAttributes: boolean;
 }
 
 function parseArgs(): Args {
@@ -57,6 +59,7 @@ function parseArgs(): Args {
     textureSize: Number(get('--texture-size') ?? 1024),
     simplifyRatio: get('--simplify') ? Number(get('--simplify')) : null,
     stylize: argv.includes('--stylize'),
+    keepAttributes: argv.includes('--keep-attributes'),
     keepAnims: get('--keep-anims')?.split(',').map((name) => name.trim()).filter(Boolean) ?? null,
     ktx2: argv.includes('--ktx2'),
   };
@@ -235,12 +238,12 @@ async function main(): Promise<void> {
 
   const transforms: Transform[] = [];
   if (args.keepAnims) transforms.push(keepAnimations(args.keepAnims));
-  transforms.push(dedup(), prune(), weld());
+  transforms.push(dedup(), prune({ keepAttributes: args.keepAttributes }), weld());
   if (args.simplifyRatio !== null) {
     await MeshoptSimplifier.ready;
     transforms.push(simplify({ simplifier: MeshoptSimplifier, ratio: args.simplifyRatio, error: 0.002 }));
   }
-  transforms.push(resample(), stripStaticTracks(), dedup(), prune());
+  transforms.push(resample(), stripStaticTracks(), dedup(), prune({ keepAttributes: args.keepAttributes }));
   if (args.stylize) transforms.push(stylizeTransform());
 
   let textureMode = 'webp';

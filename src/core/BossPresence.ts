@@ -1,3 +1,4 @@
+import { RISE_AT } from '../visuals/boss/moves';
 import * as THREE from 'three';
 import type { Enemy } from '../game/Enemies';
 import { STRINGS } from '../ui/strings';
@@ -6,12 +7,15 @@ import { smoothstep } from './GameSupport';
 
 /**
  * Seconds: the wide look with its line of legend, the rising (`raise`: when the
- * sword is overhead, from its start), the name on its face, the way back.
+ * sword stands at the sky, from its start), its face and its name, the way back.
+ * The body's own clock is `RISE_AT` in visuals/boss/moves.
  */
-export const ARRIVAL = { legend: 3.3, rise: 3.6, raise: 2.2, name: 2.4, back: 0.9 } as const;
+export const ARRIVAL = { legend: 2.5, rise: 6.7, raise: RISE_AT.sky - 2.5, name: 2.3, back: 1 } as const;
 const NAMED = ARRIVAL.legend + ARRIVAL.rise;
 const BACK = NAMED + ARRIVAL.name;
 export const ARRIVAL_LENGTH = BACK + ARRIVAL.back;
+export type ArrivalBeat = 'wake' | 'step' | 'draw' | 'swing' | 'roar';
+const BEATS: ReadonlyArray<readonly [at: number, beat: ArrivalBeat]> = [[RISE_AT.wake - 0.3, 'wake'], [4.0, 'step'], [5.5, 'step'], [6.35, 'draw'], [7.3, 'swing'], [RISE_AT.sky + 0.25, 'roar']];
 /** The day before the sword goes up: only a shade is on it. */
 const HUSH = 0.16;
 /** How much of the valley's light each phase takes (0–1). */
@@ -34,6 +38,8 @@ export interface PresenceHooks {
   strike: (arriving: boolean) => void;
   /** The greatsword stands overhead: the sky answers. */
   raise: () => void;
+  /** The sounds and shocks of its rising. */
+  beat: (id: ArrivalBeat) => void;
   /** The music of a phase; 0 ends it. */
   music: (phase: number) => void;
 }
@@ -116,8 +122,10 @@ export class BossPresence {
 
   /** Advance the arrival and put the camera where it belongs. True while it lasts. */
   arrive(dt: number, camera: THREE.PerspectiveCamera, lookAt: THREE.Vector3, hero: THREE.Vector3, boss: Enemy, follow: THREE.Vector3): boolean {
+    const before = this.time;
     this.time += dt;
     const t = this.time;
+    for (const [at, id] of BEATS) if (before < at && t >= at && t < BACK) this.hooks.beat(id);
     if (t >= ARRIVAL.legend + ARRIVAL.raise && !this.raised) {
       this.raised = true;
       this.hooks.sky(1);
@@ -134,25 +142,28 @@ export class BossPresence {
     _to.subVectors(hero, _boss).setY(0).normalize();
     _side.set(_to.z, 0, -_to.x);
     if (t < ARRIVAL.legend) {
-      // At the hero's heels, looking up at it.
+      // At the hero's heels, small before it.
       const k = smoothstep(t / ARRIVAL.legend);
       _pos.copy(hero).addScaledVector(_to, 3.7 - k * 0.9).addScaledVector(_side, -0.85 + k * 0.25);
       _pos.y = Math.max(hero.y, this.hooks.ground(_pos.x, _pos.z)) + 0.55;
       _look.copy(_boss);
-      _look.y += tall * (0.45 + 0.3 * k);
+      _look.y += tall * (0.42 + 0.12 * k);
     } else if (t < NAMED) {
-      // Before it, all of it in the picture, the black sun at its back: it stands up and up.
-      const k = (t - ARRIVAL.legend) / ARRIVAL.rise;
-      const jolt = t - ARRIVAL.legend - ARRIVAL.raise;
-      _pos.copy(_boss).addScaledVector(_to, tall * 2.15 - k * 1.1 + (jolt > 0 ? 0.7 * Math.exp(-jolt * 5) : 0)).addScaledVector(_side, 1.7 - k * 0.9);
-      _pos.y = Math.max(_boss.y, this.hooks.ground(_pos.x, _pos.z)) + 0.7;
+      // Low before it, all of it in the picture, the black sun at its back: it stands up and up,
+      // and the camera has to give way to hold it, then the sword.
+      const s = t - ARRIVAL.legend;
+      const up = smoothstep((s - 1.2) / 2.6);
+      const sky = smoothstep((t - RISE_AT.sky + 1.3) / 1.3);
+      const jolt = s - ARRIVAL.raise;
+      _pos.copy(_boss).addScaledVector(_to, tall * (1.15 + 0.35 * up + 1.35 * sky) + (jolt > 0 ? 0.9 * Math.exp(-jolt * 4) : 0)).addScaledVector(_side, 3.2 - s * 0.34);
+      _pos.y = Math.max(_boss.y, this.hooks.ground(_pos.x, _pos.z)) + 1.5 - 0.7 * up;
       _look.copy(_boss);
-      _look.y += tall * (0.5 + 0.22 * smoothstep(k * 1.6));
+      _look.y += tall * (0.36 + 0.2 * up + 0.42 * sky);
     } else {
       // Its face.
       const k = Math.min(1, (t - NAMED) / ARRIVAL.name);
-      _pos.copy(_boss).addScaledVector(_to, tall * 0.82 - k * 0.45).addScaledVector(_side, -1.2 + k * 0.35);
-      _pos.y = _boss.y + tall * 0.66;
+      _pos.copy(_boss).addScaledVector(_to, tall * 0.86 - k * 0.7).addScaledVector(_side, -1.9 + k * 0.6);
+      _pos.y = _boss.y + tall * 0.62;
       _look.copy(_boss);
       _look.y += tall * 0.8;
     }
@@ -172,16 +183,10 @@ export class BossPresence {
     return false;
   }
 
-  /** It kneels; it rises; the sword goes overhead, and comes down to rest as the camera leaves. */
+  /** Its body goes by this clock, from its knees to its stance. */
   private act(boss: Enemy, t: number): void {
-    const s = t - ARRIVAL.legend;
-    if (s < 0.45) boss.model.present?.('Fixing_Kneeling', 0.7, 0);
-    else if (s < 1.5) boss.model.present?.('Sword_Idle', 0.1, 1);
-    else if (t < BACK) {
-      // The blow's own wind-up, slowed, and held at its height.
-      const k = smoothstep((s - 1.5) / (ARRIVAL.raise - 1.5));
-      boss.model.present?.('Sword_Attack', 0.02 + 0.3 * k, 0.4);
-    } else boss.model.present?.(null);
+    if (t < BACK) boss.model.present?.('rise', t);
+    else if (t < BACK + 0.1) boss.model.present?.(null);
   }
 
   private stopArrival(): void {

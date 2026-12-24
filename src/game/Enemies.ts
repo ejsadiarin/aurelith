@@ -1,3 +1,5 @@
+import type { MoveName } from '../visuals/boss/moves';
+import { insideMark, WardenMind, type Beat, type Mark, type WardenHost } from './ai/warden';
 import * as THREE from 'three';
 import { WALK_BOUNDS } from '../world/bounds';
 import { DetailLod, pruneShadowCasters } from '../core/DetailLod';
@@ -53,10 +55,12 @@ export interface EnemyVisual {
   readonly clipPhase?: number;
   /** #152: hold a clip at a moment of it (an entrance); null hands the body back to its state. */
   present?(clip: string | null, time?: number, fade?: number): void;
+  /** #152: the Warden's own body: begin a move, how hard it burns, places on it, its footfalls. */
+  act?(move: MoveName, from?: number): void;
+  rage?: number;
+  place?(bone: string, out: THREE.Vector3, x?: number, y?: number, z?: number): THREE.Vector3;
+  onStep?: ((x: number, z: number, haste: number) => void) | null;
 }
-
-/** #152: the Warden's leap across the Court (m, s): from how far, how patient, how high. */
-const LEAP = { from: 13, patience: 2.4, reach: 34, time: 1.35, crouch: 0.3, height: 7, radius: 5.2 } as const;
 
 /** Metres from the hero beyond which nobody walks. */
 const FAR_OFF = 90;
@@ -89,6 +93,8 @@ const TUNE: Record<EnemyKind, AiTune> = {
   archer: { melee: false, windup: 0.9, active: 0.15, recover: 0.55, reach: 16, ring: 11, glint: false },
   flyer: { melee: false, windup: 0.65, active: 0.6, recover: 0.9, reach: 10, ring: 6.5, glint: false },
 };
+/** Rewritten from the move it is in (#152). */
+const WARDEN_TUNE: AiTune = { ...TUNE.warden, reach: 11 };
 const VANGUARD_TUNE: AiTune = { melee: true, windup: 0.95, active: 0.2, recover: 0.8, reach: 2.5, ring: 5.2, glint: true };
 /** At most this many melee Hollows engage at once. */
 export const MELEE_TOKENS = 2;
@@ -141,9 +147,8 @@ export interface Enemy {
   specialTimer: number;
   /** #26: the Warden's final-phase eclipse beam (windup, then a slow-turning pour). */
   eclipse: EclipseBeam | null;
-  /** #152: the Warden crossing the Court in one leap, and how long the hero has kept away. */
-  leap: { t: number; fromX: number; fromZ: number; toX: number; toZ: number } | null;
-  farTimer: number;
+  /** #152: the Warden's head. */
+  mind: WardenMind | null;
   /** It stands where it is put (its entrance). */
   posed: boolean;
   eclipseTurns: number;
@@ -223,6 +228,8 @@ interface Hazard {
   heavy: boolean;
   exploded: boolean;
   owner?: Enemy;
+  /** #152: a shape other than a plain disc, and what it leaves. */
+  mark?: Mark;
 }
 
 /** A ground telegraph as the element rules see it (#77). */
@@ -261,6 +268,10 @@ export interface EnemyEvents {
   onSoulArrive?: (enemy: Enemy) => void;
   /** #14: knocked into a wall (bonus damage dealt; small impact frame). */
   onWallSplat?: (enemy: Enemy) => void;
+  /** #152: the Warden strikes, roars, leaps; its feet; a mark of its that has gone off. */
+  onBossBeat?: (enemy: Enemy, beat: Beat, x: number, z: number, yaw: number) => void;
+  onBossStep?: (enemy: Enemy, x: number, z: number, haste: number) => void;
+  onBossMark?: (mark: Mark) => void;
 }
 
 /** Seconds a poise break staggers for (#15); the target takes BROKEN_DAMAGE meanwhile. */
@@ -343,22 +354,53 @@ uniform float uProgress;
 uniform float uTime;
 uniform float uContrast;
 uniform vec3 uColor;
+/** 0 a disc, 1 a ring, 2 a fan, 3 a lane (#152). */
+uniform float uShape;
+uniform float uInner;
+uniform float uHalf;
+/** Half width and length (m) of a lane; the radius twice for the rest. */
+uniform vec2 uSize;
 varying vec2 vDisc;
+float hzHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hzNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hzHash(i), hzHash(i + vec2(1.0, 0.0)), f.x), mix(hzHash(i + vec2(0.0, 1.0)), hzHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   float r = length(vDisc);
-  if (r > 1.0) discard;
-  float aa = fwidth(r) * 1.5;
-  float rim = smoothstep(0.92 - aa, 0.92, r);
-  float inside = 1.0 - smoothstep(uProgress - aa, uProgress, r);
-  float front = exp(-pow((r - uProgress) / 0.04, 2.0));
+  // How far the blow has come (0-1), and metres to the nearest edge of the shape.
+  float way = r;
+  float edge = (1.0 - r) * uSize.x;
+  vec2 m = vDisc * uSize.x;
+  if (uShape > 2.5) {
+    way = 0.5 - vDisc.y * 0.5;
+    m = vec2(vDisc.x * uSize.x, way * uSize.y);
+    edge = min((1.0 - abs(vDisc.x)) * uSize.x, min(way, 1.0 - way) * uSize.y);
+  } else if (uShape > 1.5) {
+    float a = abs(atan(vDisc.x, -vDisc.y));
+    edge = min(edge, (uHalf - a) * r * uSize.x);
+  } else if (uShape > 0.5) {
+    edge = min(edge, (r - uInner) * uSize.x);
+    way = (r - uInner) / (1.0 - uInner);
+  }
+  if (edge < 0.0) discard;
+  float aa = max(fwidth(way) * 1.5, 0.002);
+  float width = uShape < 0.5 ? 0.08 * uSize.x : 0.2;
+  float rim = 1.0 - smoothstep(width * 0.8, width, edge);
+  float inside = 1.0 - smoothstep(uProgress - aa, uProgress, way);
+  float front = exp(-pow((way - uProgress) / 0.04, 2.0));
   float heat = 0.35 + 0.65 * uProgress * uProgress;
   vec3 col = uColor * (0.7 + heat);
-  float a = rim * (0.55 + 0.4 * uProgress) + inside * (0.1 + 0.32 * uProgress) + front * 0.85 * heat;
+  // Heat crawls under the floor, brightest along the edge it cannot cross.
+  float crawl = uShape < 0.5 ? 1.0 : 0.55 + 0.9 * hzNoise(m * 0.9 + vec2(0.0, -uTime * 1.6));
+  float a = rim * (0.55 + 0.4 * uProgress) + inside * (0.1 + 0.32 * uProgress) * crawl + front * 0.85 * heat;
+  if (uShape > 0.5) a += exp(-edge * 1.6) * (0.12 + 0.2 * uProgress) * crawl;
   if (uContrast > 0.5) {
     float stripe = step(0.5, fract((vDisc.x + vDisc.y) * 3.0 - uTime * 0.6));
     col = mix(vec3(0.04), vec3(1.0), max(stripe * inside, max(rim, front)));
     a = max(rim, inside * 0.6 + front);
-    if (r > 0.975) { col = vec3(0.02); a = 0.9; }
+    if (edge < width * 0.3) { col = vec3(0.02); a = 0.9; }
   }
   gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
 }`;
@@ -446,7 +488,8 @@ export class EnemyManager {
   private tokenTimer = 0;
   private readonly bodies: Array<Body2 & { enemy: Enemy | null }> = [];
   private bodyCount = 0;
-  private readonly hazardGeo = new THREE.CircleGeometry(1, 48);
+  private readonly hazardGeo = new THREE.CircleGeometry(1, 72);
+  private readonly laneGeo = new THREE.PlaneGeometry(2, 2);
 
   constructor(
     private scene: THREE.Scene,
@@ -505,6 +548,10 @@ export class EnemyManager {
     if (this.boss && this.activeBoss) return this.boss;
     const boss = this.spawn('warden', at.x, at.z, 'boss', level, true, true);
     this.boss = boss;
+    if (boss.model.act) {
+      boss.mind = new WardenMind();
+      boss.model.onStep = (x, z, haste) => this.events.onBossStep?.(boss, x, z, haste);
+    }
     return boss;
   }
 
@@ -591,8 +638,7 @@ export class EnemyManager {
       summons: 0,
       specialTimer: 0,
       eclipse: null,
-      leap: null,
-      farTimer: 0,
+      mind: null,
       posed: false,
       eclipseTurns: 0,
       freezeTimer: 0,
@@ -1100,8 +1146,7 @@ export class EnemyManager {
       summons: 0,
       specialTimer: 6.5,
       eclipse: null,
-      leap: null,
-      farTimer: 0,
+      mind: null,
       posed: false,
       eclipseTurns: 0,
       freezeTimer: 0,
@@ -1158,7 +1203,8 @@ export class EnemyManager {
     const make = (): EnemyVisual[] => {
       const body = this.animeBody?.('vanguard', 1);
       // The anime bodies share one pair of programs and cast the heroes' kind of weapon.
-      if (body) return [body];
+      const warden = this.animeBody?.('warden', 1);
+      if (body) return warden ? [body, warden] : [body];
       const list: EnemyVisual[] = [
         new EnemyModel(this.scene, 'wisp'),
         new EnemyModel(this.scene, 'golem'),
@@ -1204,6 +1250,11 @@ export class EnemyManager {
   }
 
   private tune(enemy: Enemy): AiTune {
+    if (enemy.mind) {
+      // Its windups are its moves' own; `phaseTime` runs from the start of each.
+      WARDEN_TUNE.windup = enemy.phaseTime + enemy.mind.windup;
+      return WARDEN_TUNE;
+    }
     return enemy.elite ? VANGUARD_TUNE : TUNE[enemy.kind as EnemyKind];
   }
 
@@ -1331,7 +1382,6 @@ export class EnemyManager {
     enemy.phaseTime += dt;
     enemy.backward = false;
     let hover = FLYER_HOVER;
-    if (enemy.leap) return this.updateLeap(enemy, dt);
     const speed = enemy.speed * Math.min(enemy.slowFactor, enemy.statusSlow);
     if (enemy.drive && !staggered) {
       const dx = enemy.drive.x - enemy.pos.x;
@@ -1345,6 +1395,7 @@ export class EnemyManager {
       }
       return;
     }
+    if (enemy.mind && enemy.aggro && playerAlive && !enemy.posed) return this.updateWarden(enemy, enemy.mind, dt, player, staggered);
     if (staggered) {
       if (enemy.phase === 'windup' || enemy.phase === 'attack') this.interrupt(enemy);
     } else if (!(enemy.aggro && playerAlive)) {
@@ -1515,42 +1566,58 @@ export class EnemyManager {
           this.projectiles.glint(enemy.id, _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.6, enemy.pos.z));
         }
         if (enemy.eclipse) this.updateEclipse(enemy, player, dt);
-        // Nobody stays out of its reach for long.
-        enemy.farTimer = toPlayer > LEAP.from && !enemy.eclipse && enemy.phase !== 'windup' && enemy.phase !== 'attack' ? enemy.farTimer + dt : 0;
-        if (enemy.farTimer > LEAP.patience) this.beginLeap(enemy, player);
       }
     }
     if (flyer) enemy.airHeight = THREE.MathUtils.damp(enemy.airHeight, hover, enemy.phase === 'attack' ? 6 : 3, dt);
   }
 
-  /** It comes down where the hero stood when it left the ground: the ring on the floor says where. */
-  private beginLeap(enemy: Enemy, player: THREE.Vector3): void {
-    const dx = player.x - enemy.pos.x;
-    const dz = player.z - enemy.pos.z;
-    const d = Math.max(0.1, Math.hypot(dx, dz));
-    const far = Math.min(LEAP.reach, Math.max(0, d - 1.6));
-    enemy.farTimer = 0;
-    enemy.leap = { t: 0, fromX: enemy.pos.x, fromZ: enemy.pos.z, toX: enemy.pos.x + (dx / d) * far, toZ: enemy.pos.z + (dz / d) * far };
-    enemy.facing = Math.atan2(dx, dz);
-    enemy.specialTimer = Math.max(enemy.specialTimer, LEAP.time + 1.6);
-    enemy.attackTimer = Math.max(enemy.attackTimer, LEAP.time + 0.9);
-    const at = new THREE.Vector3(enemy.leap.toX, this.world.heightAt(enemy.leap.toX, enemy.leap.toZ), enemy.leap.toZ);
-    this.spawnHazard(at, LEAP.radius, LEAP.time, enemy.damage * 1.2, true, 0xff6f4f, enemy);
-    this.projectiles.glint(enemy.id, _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.6, enemy.pos.z));
+  /** #152: the Warden's own mind and body (`game/ai/warden.ts`). */
+  private updateWarden(enemy: Enemy, mind: WardenMind, dt: number, player: THREE.Vector3, staggered: boolean): void {
+    const host = this.wardenHost(enemy);
+    if (staggered) {
+      if (enemy.phase !== 'idle') {
+        this.cancelHazardsOf(enemy);
+        mind.stagger(host, enemy.broken > 0);
+        this.setPhase(enemy, 'idle');
+        enemy.airHeight = 0;
+      }
+      return;
+    }
+    const health = enemy.hp / enemy.maxHp;
+    if (enemy.model.rage !== undefined) enemy.model.rage = health < 0.34 ? 1.7 : health < 0.67 ? 1.3 : 1;
+    if (enemy.eclipse) {
+      // While it pours only the breath turns it.
+      mind.t += dt;
+      this.updateEclipse(enemy, player, dt);
+      if (enemy.eclipse) return;
+    }
+    this.heroAt.copy(player);
+    const speed = mind.update(enemy, dt, player, health, Math.min(enemy.slowFactor, enemy.statusSlow), host);
+    enemy.state = speed > 0 ? 'chase' : 'attack';
+    this.setPhase(enemy, mind.windup > 0 ? 'windup' : mind.busy ? 'recover' : 'approach');
+    // Its blows come from the ground marks; nothing else throws it into the air.
+    if (enemy.airHeight > 0) enemy.airVelocity = 0;
   }
 
-  private updateLeap(enemy: Enemy, dt: number): void {
-    const leap = enemy.leap!;
-    leap.t += dt;
-    // It gathers itself for a third of the time, then is up and down.
-    const u = THREE.MathUtils.clamp((leap.t / LEAP.time - LEAP.crouch) / (1 - LEAP.crouch), 0, 1);
-    enemy.pos.x = leap.fromX + (leap.toX - leap.fromX) * u;
-    enemy.pos.z = leap.fromZ + (leap.toZ - leap.fromZ) * u;
-    enemy.airVelocity = 0;
-    enemy.airHeight = 4 * LEAP.height * u * (1 - u);
-    if (u < 1) return;
-    enemy.airHeight = 0;
-    enemy.leap = null;
+  private wardenHost(enemy: Enemy): WardenHost {
+    return (this.hosts[enemy.id] ??= {
+      act: (move, from) => enemy.model.act?.(move, from),
+      mark: (mark) => this.layMark(mark, enemy),
+      beat: (beat, x, z, yaw) => this.events.onBossBeat?.(enemy, beat, x, z, yaw),
+      pour: (windup, duration) => {
+        this.beginEclipse(enemy, this.heroAt);
+        if (enemy.eclipse) Object.assign(enemy.eclipse, { windup, duration });
+      },
+      summon: (phase) => this.bossSummon(enemy, phase),
+      rand,
+    });
+  }
+
+  private readonly hosts: Record<number, WardenHost> = {};
+  private readonly heroAt = new THREE.Vector3();
+
+  private layMark(mark: Mark, owner: Enemy): void {
+    this.spawnHazard(_v1.set(mark.x, 0, mark.z), mark.radius, mark.delay, owner.damage * mark.damage, true, 0xff5a34, owner, mark);
   }
 
   /** #26: start the Warden's eclipse beam at the hero (also the harness's way in). */
@@ -1689,6 +1756,7 @@ export class EnemyManager {
     heavy: boolean,
     color = 0xff9a68,
     owner?: Enemy,
+    mark?: Mark,
   ): void {
     const y = this.world.heightAt(at.x, at.z) + 0.045;
     const root = new THREE.Group();
@@ -1702,6 +1770,10 @@ export class EnemyManager {
         uTime: { value: 0 },
         uContrast: { value: contrast ? 1 : 0 },
         uColor: { value: new THREE.Color(color) },
+        uShape: { value: mark ? ['disc', 'ring', 'fan', 'lane'].indexOf(mark.shape) : 0 },
+        uInner: { value: mark?.inner ? mark.inner / mark.radius : 0 },
+        uHalf: { value: mark?.half ?? Math.PI },
+        uSize: { value: mark?.shape === 'lane' ? new THREE.Vector2((mark.width ?? 2) / 2, mark.radius) : new THREE.Vector2(radius, radius) },
       },
       transparent: true,
       depthWrite: false,
@@ -1709,11 +1781,17 @@ export class EnemyManager {
       blending: contrast ? THREE.NormalBlending : THREE.AdditiveBlending,
       toneMapped: false,
     });
-    const disc = new THREE.Mesh(this.hazardGeo, mat);
+    const lane = mark?.shape === 'lane';
+    const disc = new THREE.Mesh(lane ? this.laneGeo : this.hazardGeo, mat);
     disc.rotation.x = -Math.PI / 2;
     disc.renderOrder = 7;
     root.add(disc);
-    root.scale.setScalar(radius);
+    if (lane) {
+      root.scale.set((mark.width ?? 2) / 2, 1, radius / 2);
+      root.position.x += (Math.sin(mark.yaw ?? 0) * radius) / 2;
+      root.position.z += (Math.cos(mark.yaw ?? 0) * radius) / 2;
+    } else root.scale.setScalar(radius);
+    root.rotation.y = mark?.yaw ?? 0;
     this.group.add(root);
     this.hazards.push({
       root,
@@ -1726,7 +1804,31 @@ export class EnemyManager {
       heavy,
       exploded: false,
       owner,
+      mark,
     });
+  }
+
+  /** #152: one of the Warden's marks: the shape itself decides who is in it, and what burns after. */
+  private markGoesOff(hazard: Hazard, mark: Mark, owner: Enemy, player: THREE.Vector3, playerAlive: boolean): void {
+    this.events.onBossMark?.(mark);
+    const at = _v2;
+    const slam = (x: number, z: number, r: number): void => this.elements?.slam('warden', owner.id, at.set(x, this.world.heightAt(x, z), z), r);
+    if (mark.leaves === 'fire') {
+      const yaw = mark.yaw ?? 0;
+      if (mark.shape === 'disc') slam(mark.x, mark.z, mark.radius);
+      else if (mark.shape === 'lane') for (let d = 2; d < mark.radius; d += 4) slam(mark.x + Math.sin(yaw) * d, mark.z + Math.cos(yaw) * d, (mark.width ?? 2) * 0.7);
+      else if (mark.shape === 'ring') {
+        const r = ((mark.inner ?? 0) + mark.radius) / 2;
+        const n = Math.round(r * 0.9);
+        for (let i = 0; i < n; i++) slam(mark.x + Math.sin((i / n) * Math.PI * 2) * r, mark.z + Math.cos((i / n) * Math.PI * 2) * r, (mark.radius - (mark.inner ?? 0)) * 0.42);
+      }
+    }
+    if (!playerAlive) return;
+    const from = _v1.set(mark.x, hazard.pos.y, mark.z);
+    const sheltered = distanceXZ(player, from) > 0.8 && Boolean(this.elements?.sheltered(from, player, 'warden', false));
+    if (sheltered) return;
+    if (insideMark(mark, player.x, player.z)) this.damagePlayer(hazard.damage, hazard.heavy, mark.shape === 'lane' ? player.clone().add(at.set(Math.sin(mark.yaw ?? 0), 0, Math.cos(mark.yaw ?? 0)).multiplyScalar(-1)) : from.clone(), owner, 'warden');
+    else if (insideMark(mark, player.x, player.z, 4)) this.events.onNearMiss?.(from, mark.radius, owner);
   }
 
   private fireWispBolt(enemy: Enemy, target: THREE.Vector3): void {
@@ -2243,6 +2345,10 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
 
       if (!hazard.exploded && progress >= 1) {
         hazard.exploded = true;
+        if (hazard.mark && hazard.owner) {
+          this.markGoesOff(hazard, hazard.mark, hazard.owner, player, playerAlive);
+          continue;
+        }
         this.vfx.impact(
           _v2.set(hazard.pos.x, hazard.pos.y + 0.25, hazard.pos.z),
           hazard.heavy ? 0xff7b55 : 0xffb37c,
@@ -2320,6 +2426,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
     this.scars.dispose();
     this.projectiles.dispose();
     this.hazardGeo.dispose();
+    this.laneGeo.dispose();
     this.scene.remove(this.group);
   }
 }
