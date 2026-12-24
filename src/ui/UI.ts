@@ -67,6 +67,8 @@ export interface TargetInfo {
   maxHp: number;
   kind: 'wisp' | 'golem' | 'warden' | 'husk' | 'archer' | 'flyer' | 'dummy';
   level: number;
+  /** How much stands between it and a break, 0–1. */
+  poise: number;
 }
 
 export interface UICallbacks {
@@ -230,6 +232,8 @@ export class UI {
   private readonly objectiveDots = byId('objective-dots');
   private readonly targetUi = byId('target-ui');
   private readonly targetKind = byId('target-kind');
+  private readonly targetGhost = byId('target-hp-ghost');
+  private readonly targetPoise = byId('target-poise-fill');
   private readonly targetName = byId('target-name-ui');
   private readonly targetLevel = byId('target-level-ui');
   private readonly targetFill = byId('target-hp-fill');
@@ -1520,20 +1524,20 @@ export class UI {
     }
     const kindLabel =
       target.kind === 'dummy'
-        ? 'TRAINING DUMMY'
+        ? 'Training dummy'
         : target.kind === 'golem' || target.name === 'Hollow Vanguard'
-          ? 'ELITE HOLLOW'
-          : 'HOLLOW';
+          ? 'Elite Hollow'
+          : 'Hollow';
     const threat =
       target.hp / target.maxHp < 0.3
-        ? 'NEAR UNMADE'
+        ? 'Near unmade'
         : target.kind === 'golem'
-          ? 'STONE-BOUND'
+          ? 'Stone-bound'
           : target.kind === 'husk'
-            ? 'BONE-BOUND'
+            ? 'Bone-bound'
             : target.kind === 'flyer'
-              ? 'ASH-WINGED'
-              : 'AETHER-THIN';
+              ? 'Ash-winged'
+              : 'Aether-thin';
     window.clearTimeout(this.targetHideTimer);
     this.targetCardShown = true;
     const entering = !this.targetUi.classList.contains('is-visible');
@@ -1550,16 +1554,23 @@ export class UI {
       this.lastTargetText = target.name;
       this.targetKind.textContent = kindLabel;
       this.targetName.textContent = target.name;
-      this.targetLevel.textContent = `LV ${target.level}`;
+      this.targetLevel.textContent = String(target.level);
     }
     setText(this.targetThreat, threat);
     const hpChanged = this.lastTargetHp !== Math.ceil(hp);
     if (hpChanged) {
       this.lastTargetHp = Math.ceil(hp);
       this.targetHpText.textContent = `${Math.ceil(hp)} / ${Math.ceil(target.maxHp)}`;
-      this.targetFill.style.width = `${Math.max(0, Math.min(1, hp / target.maxHp)) * 100}%`;
+      const share = `${Math.max(0, Math.min(1, hp / target.maxHp)) * 100}%`;
+      this.targetFill.style.width = share;
+      // A new target starts whole: no trail from the last one's wounds.
+      this.targetGhost.style.transition = nameChanged ? 'none' : '';
+      this.targetGhost.style.width = share;
     }
     this.targetUi.classList.toggle('is-low', hp / target.maxHp < 0.3);
+    this.targetUi.classList.toggle('is-elite', kindLabel === 'Elite Hollow');
+    const poise = `${Math.round(target.poise * 50) * 2}%`;
+    if (this.targetPoise.style.width !== poise) this.targetPoise.style.width = poise;
     const basic = this.spellSlots.find((slot) => slot.dataset.spell === 'bolt');
     basic?.classList.add('has-mark');
   }
@@ -1905,6 +1916,9 @@ export class UI {
     window.clearTimeout(this.lootHideTimer);
     this.lootItemId = item.id;
     this.lootName.textContent = item.name;
+    byId('loot-picture').innerHTML = pictured(iconFor(item), SLOT_META[item.slot].icon);
+    byId('loot-stars').innerHTML = '<i></i>'.repeat({ common: 2, rare: 3, epic: 4, legendary: 5 }[item.rarity]);
+    this.lootCompare.dataset.rarity = item.rarity;
     this.lootRarity.textContent = `${RARITY_META[item.rarity].label} ${SLOT_META[item.slot].label} · ${itemScore(item)} power${itemTraits(item) ? ` · ${itemTraits(item)}` : ''}`;
     this.lootRarity.style.color = RARITY_META[item.rarity].color;
     this.lootCompare.style.setProperty('--rarity', RARITY_META[item.rarity].color);
@@ -1929,6 +1943,7 @@ export class UI {
     this.lootCompare.classList.remove('is-visible');
     void this.lootCompare.offsetWidth;
     this.lootCompare.classList.add('is-visible');
+    if (item.rarity === 'legendary' || item.rarity === 'epic') hudFx.gleam(byId('loot-picture'));
     this.lootTimer = window.setTimeout(() => this.hideLoot(), 12000);
   }
 

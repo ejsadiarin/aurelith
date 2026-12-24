@@ -149,6 +149,13 @@ export class HudFx {
     for (let i = 0; i < 4; i++) this.glint(x + Math.cos(i * 2.3) * box.width * 0.72, y + Math.sin(i * 2.3) * box.width * 0.6, 14 - i * 2, 0.7, 0.18 + i * 0.07, GOLD);
   }
 
+  /** A treasure shows itself. */
+  gleam(element: Element): void {
+    const box = element.getBoundingClientRect();
+    this.glint(box.left + box.width * 0.72, box.top + box.height * 0.24, 34, 0.7, 0.28);
+    this.glint(box.left + box.width * 0.2, box.top + box.height * 0.7, 15, 0.6, 0.46, GOLD);
+  }
+
   /** Lines drawn in from the edges of the screen to a clear middle, redrawn twelve times a second. */
   focus(centreY: number, life = 0.62): void {
     this.add(life, (g, k, t) => {

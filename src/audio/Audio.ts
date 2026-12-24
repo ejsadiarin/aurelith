@@ -1,3 +1,4 @@
+import { BossMusic } from './music/BossMusic';
 import { renderPlace, Soundscape, type Surroundings } from './Soundscape';
 import { CUES, COMBAT_FAMILIES, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
 import { ChargeVoice, layerSeconds, playLayer, type CueSource } from './cuePlayer';
@@ -288,6 +289,15 @@ export class AudioDirector {
     void this.loadSamples(ctx);
     this.scape = new Soundscape(ctx, ambienceDuck, musicDuck, reverb);
     this.scapeVolumes(this.scape, 0);
+    const songs = ctx.createGain();
+    songs.gain.value = dbToGain(-8) * this.volumes.music;
+    songs.connect(musicDuck);
+    this.bossBus = songs;
+    this.bossMusic = new BossMusic(ctx, songs, import.meta.env?.BASE_URL ?? '/', (playing) => {
+      this.bossSong = playing;
+      if (this.engine?.started) this.applyMood(false);
+    });
+    this.bossMusic.phase(this.bossPhase);
 
     ctx.onstatechange = () => {
       if (ctx.state === 'running') this.startMusic();
@@ -362,6 +372,7 @@ export class AudioDirector {
       param.setTargetAtTime(Math.max(0.0001, value), now, 0.06);
     };
     ramp(e.musicBus.gain, dbToGain(-20) * volumes.music);
+    if (this.bossBus) ramp(this.bossBus.gain, dbToGain(-8) * volumes.music);
     ramp(e.sfxBus.gain, dbToGain(-7) * volumes.sfx);
     ramp(e.ambienceBus.gain, dbToGain(-20) * volumes.ambience);
     ramp(e.voiceBus.gain, volumes.voice);
@@ -374,6 +385,18 @@ export class AudioDirector {
     if (this.focusMuted === muted) return;
     this.focusMuted = muted;
     if (this.engine) this.applyMasterMute(this.engine, true);
+  }
+
+  private bossMusic: BossMusic | null = null;
+  private bossBus: GainNode | null = null;
+  /** A song is carrying the boss fight: the synthesized score stands back. */
+  private bossSong = false;
+  private bossPhase = 0;
+
+  /** #152: 0 no boss, 1–3 its phases. */
+  setBossPhase(phase: number): void {
+    this.bossPhase = phase;
+    this.bossMusic?.phase(phase);
   }
 
   setMood(mood: Mood): void {
@@ -831,18 +854,18 @@ export class AudioDirector {
     for (const mood of MOODS) {
       const layer = e.layers[mood];
       if (!layer) continue;
-      const target = mood === this.currentMood ? MOOD_DEFS[mood].level : 0.0001;
+      const target = mood === this.currentMood && !this.bossSong ? MOOD_DEFS[mood].level : 0.0001;
       layer.bus.gain.cancelScheduledValues(now);
       layer.bus.gain.setTargetAtTime(target, now, tc);
     }
 
     if (e.choirGain) {
-      const target = CHOIR_LEVEL[this.currentMood];
+      const target = this.bossSong ? 0.0001 : CHOIR_LEVEL[this.currentMood];
       e.choirGain.gain.cancelScheduledValues(now);
       e.choirGain.gain.setTargetAtTime(target, now, tc * 1.2);
     }
     if (e.bossDroneGain) {
-      const target = DRONE_LEVEL[this.currentMood];
+      const target = this.bossSong ? 0.0001 : DRONE_LEVEL[this.currentMood];
       e.bossDroneGain.gain.cancelScheduledValues(now);
       e.bossDroneGain.gain.setTargetAtTime(target, now, tc);
     }
@@ -884,7 +907,7 @@ export class AudioDirector {
 
   private heartbeat(): void {
     if (!this.canMusic()) return;
-    if (this.currentMood !== 'combat' && this.currentMood !== 'boss') return;
+    if ((this.currentMood !== 'combat' && this.currentMood !== 'boss') || this.bossSong) return;
     const e = this.engine;
     if (!e) return;
     const out = this.beginMusicVoice(1.2, 0);

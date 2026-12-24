@@ -713,15 +713,18 @@
       <div id="target-ui" class="target-ui hidden" data-kind="wisp">
         <span class="target-ornament target-ornament-left">✦</span>
         <div class="target-shell">
-          <div class="target-heading">
-            <span id="target-kind" class="target-kind">HOLLOW</span>
-            <span id="target-name-ui" class="target-name">Hollow Wisp</span>
-            <span id="target-level-ui" class="target-level">LV 1</span>
+          <span class="target-core" aria-hidden="true"><i></i><b id="target-level-ui">1</b></span>
+          <div class="target-main">
+            <div class="target-heading">
+              <span id="target-name-ui" class="target-name">Hollow Wisp</span>
+              <span id="target-kind" class="target-kind">Hollow</span>
+            </div>
+            <div class="target-health"><div id="target-hp-ghost" class="target-ghost"></div><div id="target-hp-fill" class="target-health-fill"></div></div>
+            <div class="target-poise"><div id="target-poise-fill"></div></div>
           </div>
-          <div class="target-health"><div id="target-hp-fill" class="target-health-fill"></div></div>
           <div class="target-foot">
             <span id="target-hp-text">38 / 38</span>
-            <span class="target-threat" id="target-threat">AETHER-THIN</span>
+            <span class="target-threat" id="target-threat">Aether-thin</span>
           </div>
         </div>
         <span class="target-ornament target-ornament-right">✦</span>
@@ -759,7 +762,8 @@
           <span id="tutorial-text">Click the meadow to walk</span>
         </div>
         <div id="loot-compare" class="loot-compare hidden" data-ui>
-          <p class="loot-eyebrow">A RELIC STIRS</p>
+          <div class="loot-art" aria-hidden="true"><span class="loot-rays"></span><span class="loot-rings"></span><span id="loot-picture" class="loot-picture"></span></div>
+          <p id="loot-stars" class="loot-stars" aria-hidden="true"></p>
           <h4 id="loot-name">Sunwrought Branch</h4>
           <p id="loot-rarity" class="loot-rarity">Legendary Staff</p>
           <div id="loot-stats" class="loot-stats"></div>

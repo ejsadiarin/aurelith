@@ -23,6 +23,8 @@ export interface PresenceHooks {
   ground: (x: number, z: number) => number;
   /** The blow under the name, and under each new phase. */
   strike: () => void;
+  /** The music of a phase; 0 ends it. */
+  music: (phase: number) => void;
 }
 
 /**
@@ -82,6 +84,7 @@ export class BossPresence {
     this.time = 0;
     this.named = false;
     this.phase = 1;
+    this.hooks.music(1);
     this.line.textContent = legend.line;
     this.write(legend.epithet, legend.name);
     this.root.classList.remove('is-named', 'is-fallen', 'is-shifting');
@@ -159,6 +162,7 @@ export class BossPresence {
       if (phase > this.phase && phase > 1) this.shift();
       this.phase = phase;
       this.root.dataset.phase = String(phase);
+      this.hooks.music(phase);
     }
     if (this.fallenTimer > 0) {
       this.fallenTimer -= dt;
@@ -202,6 +206,7 @@ export class BossPresence {
   /** Straight back to day (a new journey, the title). */
   reset(): void {
     this.stopArrival();
+    if (this.phase !== 0) this.hooks.music(0);
     this.phase = 0;
     this.root.dataset.phase = '0';
     this.fallenTimer = this.shiftTimer = 0;

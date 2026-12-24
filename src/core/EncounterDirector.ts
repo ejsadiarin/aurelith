@@ -77,6 +77,7 @@ export class EncounterDirector extends TidalStance {
             maxHp: this.selectedEnemy.maxHp,
             kind: this.selectedEnemy.kind,
             level: this.selectedEnemy.level,
+            poise: this.selectedEnemy.broken > 0 ? 0 : Math.max(0, Math.min(1, this.selectedEnemy.poise / Math.max(1, this.selectedEnemy.maxPoise))),
           }
         : null,
     );
@@ -453,6 +454,7 @@ export class EncounterDirector extends TidalStance {
   /** #152: the arrival, the dusk and the fall of a boss. */
   protected readonly bossPresence = new BossPresence({
     dread: (amount) => this.world.setDread(amount),
+    music: (phase) => this.audio.setBossPhase(phase),
     ground: (x, z) => this.world.groundAt(x, z, this.playerPos.y + 1.2, 6),
     strike: () => {
       this.audio.bossAwaken();

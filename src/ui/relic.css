@@ -501,3 +501,66 @@ body.boss-fight:not(.boss-arriving) .boss-track { animation: barDraw 1.1s cubic-
 @keyframes vitalsJolt { 0% { translate: -7px 3px; filter: brightness(1.9); } 14% { translate: 6px -3px; } 30% { translate: -4px -2px; filter: none; } 48% { translate: 3px 2px; } 68% { translate: -2px 0; } 100% { translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .spell-slot.cast-pulse, .vitals.is-jolted > * { animation: none; } }
 body.boss-fight .tutorial-chip { display: none; }
+
+/* ============================================================
+   The enemy you hold: its level in a turning core, its name, one line of light
+   ============================================================ */
+#target-ui { width: min(460px, 44vw); }
+#target-ui .target-shell { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 0 10px; align-items: center; padding: 0; background: none; clip-path: none; border: 0; }
+#target-ui .target-shell::before { content: ''; position: absolute; inset: -14px -46px -16px -20px; left: -20px; width: auto; height: auto; top: -14px; opacity: 1; z-index: -1; background: radial-gradient(ellipse 52% 60% at 46% 50%, rgba(10, 11, 12, 0.62), transparent); }
+#target-ui .target-shell::after { display: none; }
+.target-core { position: relative; width: 54px; height: 54px; display: grid; place-items: center; }
+.target-core::before { content: ''; position: absolute; inset: 9px; background: linear-gradient(135deg, color-mix(in srgb, var(--target-accent) 60%, #fff), color-mix(in srgb, var(--target-accent) 70%, #1a1206)); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%, 50% 0, 50% 9%, 9% 50%, 50% 91%, 91% 50%, 50% 9%); filter: drop-shadow(0 0 5px var(--target-accent)); }
+.target-core::after { content: ''; position: absolute; inset: 13px; background: rgba(12, 13, 14, 0.82); clip-path: var(--diamond); }
+.target-core i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 20deg, transparent 0 8%, var(--target-accent) 8% 27%, transparent 27% 41%, var(--target-accent) 41% 46%, transparent 46% 62%, var(--target-accent) 62% 88%, transparent 88%); -webkit-mask: radial-gradient(circle closest-side, transparent 91%, #000 93%); mask: radial-gradient(circle closest-side, transparent 91%, #000 93%); opacity: 0.75; animation: astrolabe 14s linear infinite; }
+.target-core b { position: relative; z-index: 1; font: 700 15px/1 var(--sans); color: #fffaf0; }
+#target-ui .target-heading { align-items: baseline; gap: 12px; margin-bottom: 5px; }
+#target-ui .target-name { flex: none; max-width: 76%; text-align: left; font: 600 20px/1.15 var(--serif); letter-spacing: 0.01em; color: #fffaf0; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.85); }
+#target-ui .target-kind { flex: 1; font: 600 13px/1 var(--sans); text-transform: none; color: color-mix(in srgb, var(--target-accent) 72%, #fff); text-shadow: 0 1px 3px #000; }
+#target-ui .target-health { height: 7px; margin: 0; border: 0; overflow: visible; background: linear-gradient(90deg, rgba(8, 9, 10, 0.8), rgba(8, 9, 10, 0.62)); box-shadow: 0 0 0 1px rgba(250, 241, 219, 0.28); clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+#target-ui .target-health::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), rgba(8, 9, 10, 0.75) calc(10% - 1.5px) 10%); }
+#target-ui .target-health-fill { background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--target-accent) 86%, #fff) 30%, var(--target-accent)); box-shadow: 0 0 12px var(--target-accent); transition: width 0.12s ease-out; }
+.target-ghost { position: absolute; inset: 0 auto 0 0; width: 100%; background: #ffd7b8; transition: width 0.6s cubic-bezier(0.5, 0, 0.2, 1) 0.4s; }
+#target-ui.is-low .target-health-fill { background: linear-gradient(180deg, #fff, #ff8a6a 34%, #e2452e); box-shadow: 0 0 14px #ff5a36; }
+/* Its poise, only where breaking it matters. */
+.target-poise { display: none; height: 2px; width: 62%; margin-top: 4px; background: rgba(250, 241, 219, 0.2); }
+.is-elite .target-poise { display: block; }
+.target-poise div { height: 100%; width: 100%; background: #fff3cf; box-shadow: 0 0 6px #f0ddb0; transition: width 0.15s ease-out; }
+#target-ui.is-visible .target-main { animation: targetIn 0.45s cubic-bezier(0.1, 0.8, 0.2, 1) both; }
+#target-ui.is-visible .target-core { animation: coreIn 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes targetIn { from { clip-path: inset(-20px 100% -20px 0); translate: -14px 0; } to { clip-path: inset(-20px -60px -20px 0); } }
+@keyframes coreIn { from { transform: rotate(-90deg) scale(0.3); opacity: 0; } }
+
+/* ============================================================
+   Something found: the thing itself in its own light
+   ============================================================ */
+.loot-compare { --rarity: #d7d2c3; right: 34px; bottom: 150px; width: 344px; padding: 0 0 0 128px; min-height: 128px; background: none; box-shadow: none; border: 0; overflow: visible; }
+.loot-compare::before { content: ''; position: absolute; z-index: -1; inset: -16px -34px -16px 38px; background: linear-gradient(90deg, transparent, rgba(12, 13, 14, 0.86) 22%, rgba(16, 17, 18, 0.8) 74%, transparent), linear-gradient(90deg, transparent 10%, var(--rarity) 34%, transparent 88%) 0 0 / 100% 1px no-repeat, linear-gradient(90deg, transparent 10%, var(--rarity) 34%, transparent 88%) 0 100% / 100% 1px no-repeat; background-blend-mode: normal; }
+.loot-compare::after { content: ''; position: absolute; z-index: -1; left: 38px; right: -34px; top: -17px; height: calc(100% + 34px); pointer-events: none; background: linear-gradient(90deg, transparent 12%, var(--rarity) 36%, transparent 86%) 0 0 / 100% 1.5px no-repeat, linear-gradient(90deg, transparent 12%, var(--rarity) 36%, transparent 86%) 0 100% / 100% 1.5px no-repeat; }
+.loot-art { position: absolute; left: -10px; top: 50%; width: 132px; height: 132px; margin-top: -66px; }
+.loot-art > * { position: absolute; inset: 0; }
+.loot-rays { inset: -26px; background: radial-gradient(circle closest-side, color-mix(in srgb, var(--rarity) 85%, #fff) 0, color-mix(in srgb, var(--rarity) 52%, transparent) 34%, transparent 82%); opacity: 0.72; }
+.loot-rays::after { content: ''; position: absolute; inset: 0; background: repeating-conic-gradient(from 6deg, transparent 0 11deg, color-mix(in srgb, var(--rarity) 60%, #fff) 13deg, transparent 17deg 30deg); -webkit-mask: radial-gradient(circle closest-side, transparent 30%, #000 44%, transparent 92%); mask: radial-gradient(circle closest-side, transparent 30%, #000 44%, transparent 92%); opacity: 0.55; animation: astrolabe 40s linear infinite; }
+.loot-rings { background: var(--astrolabe) center / contain no-repeat; opacity: 0.95; animation: astrolabe 60s linear infinite reverse; }
+.loot-picture { display: grid; place-items: center; }
+.loot-picture .picture { width: 104px; height: 104px; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55)); animation: lootFloat 3.4s ease-in-out infinite; }
+@keyframes lootFloat { 50% { translate: 0 -5px; } }
+.loot-stars { display: flex; gap: 4px; margin: 2px 0 5px; }
+.loot-stars i { width: 14px; height: 14px; background: linear-gradient(180deg, #fff, var(--rarity)); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); filter: drop-shadow(0 0 3px var(--rarity)); }
+.loot-compare h4 { font: 600 22px/1.15 var(--serif); color: #fffaf0; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
+.loot-compare .loot-rarity { margin: 3px 0 8px; font: 600 13px/1.3 var(--sans); }
+.loot-compare .loot-stats { padding-top: 0; border: 0; font-size: 14px; color: var(--text-dim); }
+.loot-compare .loot-stats strong { color: #fffaf0; font-weight: 700; }
+.loot-compare .loot-stats em { font-size: 12.5px; letter-spacing: 0; }
+.loot-compare .loot-actions { margin-top: 12px; gap: 9px; }
+.loot-compare .loot-actions .btn { min-height: 34px; font-size: 14px; }
+#btn-loot-equip { background: linear-gradient(180deg, #fffaf0, #efe0bb); color: #3a2f1a; box-shadow: inset 0 0 0 1px #fff, 0 0 14px color-mix(in srgb, var(--rarity) 50%, transparent); }
+#btn-loot-equip:hover { background: #fff; }
+.loot-compare.is-visible .loot-picture { animation: lootPop 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) 0.1s both; }
+.loot-compare.is-visible .loot-stars i { animation: starPop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.loot-stars i:nth-child(1) { animation-delay: 0.3s !important; } .loot-stars i:nth-child(2) { animation-delay: 0.37s !important; } .loot-stars i:nth-child(3) { animation-delay: 0.44s !important; } .loot-stars i:nth-child(4) { animation-delay: 0.51s !important; } .loot-stars i:nth-child(5) { animation-delay: 0.58s !important; }
+.loot-compare.is-visible::after { animation: barDraw 0.7s cubic-bezier(0.1, 0.8, 0.2, 1) both; }
+@keyframes lootPop { from { opacity: 0; scale: 0.4; rotate: -24deg; } }
+@keyframes starPop { from { opacity: 0; scale: 2.4; } }
+@media (max-width: 900px) { #target-ui { width: 250px; } #target-ui .target-name { font-size: 16px; } .loot-compare { width: 300px; right: 20px; } }
+@media (prefers-reduced-motion: reduce) { .target-core i, .loot-rays::after, .loot-rings, .loot-picture .picture { animation: none; } }
