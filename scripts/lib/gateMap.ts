@@ -42,6 +42,14 @@ export const GATES: readonly Gate[] = [
     parallel: true,
   },
   {
+    // #137: the world map opens and closes, marks the hero right at five places and never hitches.
+    id: 'map',
+    script: 'map:check',
+    triggers: ['src/ui/map/', 'src/ui/UI.ts', 'src/world/atlas.ts', 'src/world/plan.json', 'src/world/regions.ts', 'src/world/court.ts', 'src/world/village/Emberwick.ts', 'src/world/Crags.ts', 'src/core/bindings.ts', 'index.html'],
+    browser: true,
+    parallel: true,
+  },
+  {
     // #152: the boss's arrival, dusk and fall; the weapon stage.
     id: 'legend',
     script: 'legend:check',

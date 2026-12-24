@@ -1,0 +1,255 @@
+/* The world map (#137): a painted chart in a frame of black glass and pale gold. */
+.world-map {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 14px max(3vw, 24px) 10px;
+  background: linear-gradient(180deg, rgba(12, 14, 15, 0.95), rgba(18, 20, 21, 0.9) 30%, rgba(12, 14, 15, 0.95));
+  color: #f5f0e4;
+  font-family: var(--sans);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.16s ease, visibility 0.16s;
+  user-select: none;
+}
+.world-map.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.wm-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 0 10px 30px;
+  position: relative;
+  background: linear-gradient(90deg, var(--gold-line), var(--gold-soft) 40%, transparent) 0 100% / 100% 1px no-repeat;
+}
+.wm-head::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: calc(50% - 11px);
+  width: 13px;
+  height: 13px;
+  background: linear-gradient(135deg, #fff6dc, #cfae6a);
+  clip-path: var(--diamond);
+}
+.wm-head h2 {
+  margin: 0;
+  font: 600 28px/1.2 var(--serif);
+  color: #fbf3df;
+}
+.wm-where {
+  margin: 0 0 0 auto;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  color: rgba(236, 226, 201, 0.82);
+}
+
+.wm-frame {
+  position: relative;
+  min-height: 0;
+  padding: 5px;
+  border: 1px solid var(--gold-line);
+  background: rgba(10, 11, 12, 0.85);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+/* An inner hairline, the shade at the paper's rim and a diamond in each corner. */
+.wm-frame::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  border: 1px solid rgba(88, 70, 38, 0.55);
+  box-shadow: inset 0 0 70px rgba(78, 58, 26, 0.34), inset 0 0 0 5px rgba(247, 238, 212, 0.55), inset 0 0 0 6px rgba(88, 70, 38, 0.45);
+}
+.wm-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.wm-canvas.on-place { cursor: pointer; }
+.wm-canvas.is-dragging { cursor: grabbing; }
+
+/* The hero: the one aether mark on the chart. */
+.wm-me {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  --facing: 0rad;
+}
+.wm-me svg {
+  position: absolute;
+  left: -27px;
+  top: -27px;
+  width: 54px;
+  height: 54px;
+  overflow: visible;
+  rotate: var(--facing);
+}
+.wm-me .wm-arrow {
+  fill: #86e8d8;
+  stroke: #0d2a26;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 3px rgba(134, 232, 216, 0.9)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45));
+}
+.wm-me i {
+  position: absolute;
+  left: -15px;
+  top: -15px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #1d6f63;
+  box-shadow: 0 0 0 1px #c9fff1;
+  animation: wm-pulse 2.2s ease-out infinite;
+}
+@keyframes wm-pulse {
+  0% { transform: scale(0.45); opacity: 0.95; }
+  75%, 100% { transform: scale(1.55); opacity: 0; }
+}
+
+.wm-card {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: 300px;
+  padding: 12px 16px 12px 18px;
+  background: rgba(17, 19, 20, 0.94);
+  border: 1px solid var(--gold-soft);
+  border-left: 2px solid #f0ddb0;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.wm-card[hidden] { display: none; }
+.wm-card h3 {
+  margin: 0 0 4px;
+  font: 600 21px/1.25 var(--serif);
+  color: #fbf3df;
+}
+.wm-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(236, 228, 210, 0.9);
+}
+.wm-card small {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--gold-soft);
+  font-size: 12.5px;
+  color: rgba(226, 220, 206, 0.72);
+}
+.wm-card small b { color: #e9cb82; font-weight: 600; }
+.wm-card small b.is-lit { color: #86e8d8; }
+
+.wm-tools {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wm-round {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(19, 21, 22, 0.93);
+  box-shadow: inset 0 0 0 1px var(--gold-line), 0 3px 10px rgba(0, 0, 0, 0.35);
+  color: #f3e6c4;
+  cursor: pointer;
+}
+.wm-round svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.wm-round:hover {
+  background: #f6eccf;
+  color: #1c1a15;
+}
+.wm-round[data-map='me'] { margin-top: 6px; }
+
+.wm-foot {
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: rgba(226, 220, 206, 0.66);
+}
+.wm-foot kbd {
+  display: inline-block;
+  min-width: 14px;
+  padding: 1px 6px;
+  border: 1px solid var(--gold-soft);
+  border-radius: 4px;
+  font: 600 12px var(--sans);
+  color: #f3e6c4;
+}
+
+body.map-open .interaction-prompt,
+body.map-open .tutorial-chip,
+body.map-open .toast-stack,
+body.map-open .damage-layer {
+  visibility: hidden;
+}
+
+/* The minimap is the way in. */
+.minimap-wrap {
+  position: relative;
+}
+.minimap-open {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 128px;
+  height: 128px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.minimap-open:hover,
+.minimap-open:focus-visible {
+  box-shadow: 0 0 0 2px #fff3cf, 0 0 16px rgba(255, 231, 170, 0.55);
+  outline: none;
+}
+.minimap-open kbd {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(19, 21, 22, 0.9);
+  box-shadow: inset 0 0 0 1px var(--gold-line);
+  font: 600 11px/16px var(--sans);
+  color: #f6eedb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wm-me i { animation: none; opacity: 0; }
+}

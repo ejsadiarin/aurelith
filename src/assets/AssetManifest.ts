@@ -43,6 +43,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'weapon-wand', url: 'assets/models/weapons/wand.glb', kind: 'gltf', group: 'boot', bytes: 41_000 },
   { id: 'weapon-runehands', url: 'assets/models/weapons/runehands.glb', kind: 'gltf', group: 'boot', bytes: 38_000 },
   { id: 'weapon-bow', url: 'assets/models/weapons/bow.glb', kind: 'gltf', group: 'boot', bytes: 47_000 },
+  { id: 'weapon-shield', url: 'assets/models/weapons/shield.glb', kind: 'gltf', group: 'boot', bytes: 56_000 },
+  { id: 'weapon-quiver', url: 'assets/models/weapons/quiver.glb', kind: 'gltf', group: 'boot', bytes: 70_000 },
   // #75 anime heroes behind ?rig=vrm: VRoid's CC0 samples, regraded and packed
   // by scripts/assets/build-vrm.ts. Never fetched on the default rig.
   { id: 'vrm-seraphine', url: 'assets/models/vrm/seraphine.vrm', kind: 'vrm', group: 'lazy', bytes: 1_013_000 },

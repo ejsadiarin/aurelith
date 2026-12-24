@@ -1,5 +1,5 @@
 /**
- * Build the nine weapon models from assets-src/blender/weapons/build.py:
+ * Build the nine weapon models, the shield and the quiver from assets-src/blender/weapons/build.py:
  *
  *   node --import tsx scripts/assets/build-weapons.ts [names…] [--shots]     # no names = all
  *
@@ -16,6 +16,9 @@ import sharp from 'sharp';
 import { createIO } from './io';
 
 const FAMILIES = ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'staff', 'wand', 'runehands', 'bow'];
+/** Worn beside a weapon, not held: the longsword's shield and the bow's quiver. */
+const WORN = ['shield', 'quiver'];
+const ALL = [...FAMILIES, ...WORN];
 const MATERIALS = new Set(['steel', 'dark', 'gold', 'ivory', 'grip', 'accent', 'glow']);
 const TRIANGLES = [3000, 9000] as const;
 const MAX_KB = 400;
@@ -63,9 +66,9 @@ async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const shots = argv.includes('--shots');
   const names = argv.filter((a) => !a.startsWith('--'));
-  const unknown = names.filter((n) => !FAMILIES.includes(n));
-  if (unknown.length > 0) throw new Error(`unknown weapon ${unknown.join(', ')} (have: ${FAMILIES.join(', ')})`);
-  const list = names.length > 0 ? names : FAMILIES;
+  const unknown = names.filter((n) => !ALL.includes(n));
+  if (unknown.length > 0) throw new Error(`unknown weapon ${unknown.join(', ')} (have: ${ALL.join(', ')})`);
+  const list = names.length > 0 ? names : ALL;
   for (const dir of [RAW, OUT, SHOTS]) mkdirSync(dir, { recursive: true });
   execFileSync(
     process.env.BLENDER ?? 'blender',
@@ -76,7 +79,7 @@ async function main(): Promise<void> {
     execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', `${RAW}/${name}.glb`, `${OUT}/${name}.glb`], { stdio: ['ignore', 'pipe', 'inherit'] });
     await check(name);
   }
-  if (shots && list.length === FAMILIES.length) await sheet();
+  if (shots && FAMILIES.every((name) => list.includes(name))) await sheet();
 }
 
 main().catch((error) => {

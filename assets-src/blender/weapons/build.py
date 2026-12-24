@@ -1,4 +1,4 @@
-"""The nine weapon families as anime showpieces, one GLB each.
+"""The nine weapon families as anime showpieces, and the shield and quiver worn with them, one GLB each.
 
   /usr/bin/node --import tsx scripts/assets/build-weapons.ts [names…]     (raw GLB → optimized → checked)
   blender -b --factory-startup -P assets-src/blender/weapons/build.py -- [names…] --out DIR [--shots DIR]
@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from mathutils import Matrix, Vector  # noqa: E402
 
-from forge import TAU, Weapon, curve, edge_both, edge_one, lerp, ridge, slab  # noqa: E402
+from forge import TAU, Weapon, curve, edge_both, edge_one, lerp, ramp, ridge, slab  # noqa: E402
 
 FLAT_Y = Matrix.Rotation(math.pi / 2, 4, "X")  # A plate's plane → across the grip (its +Y → +Z).
 
@@ -490,7 +490,133 @@ def bow():
     return w
 
 
-WEAPONS = {f.__name__: f for f in (katana, longsword, twinblades, greataxe, spear, staff, wand, runehands, bow)}
+def shield():
+    """The longsword's partner: a domed face of dark metal, ivory wings and a gold sun, rayed at the four quarters."""
+    w = Weapon("shield", grip=0x8A5A3C, accent=0xE9A23B, glow=0xFFD24A)
+    dome = [(0.0, 0.036), (0.12, 0.03), (0.2, 0.017), (0.256, 0.004), (0.3, 0.004)]
+
+    def lay(root, tip, width, bow, half, section, lift=0.003, hook=0.0, n=9, wedge=False):
+        """A plume lying on the dome."""
+        at = [(k, ramp(dome, (Vector(root).lerp(Vector(tip), k)).length) + lift) for k in (0, 0.25, 0.5, 0.75, 1)]
+        return feather(w, root, tip, width, bow, half, section, n=n, z=at, hook=hook, wedge=wedge)
+
+    # The dish: dark, with a gold rim standing proud of it.
+    w.lathe([(0.0, -0.004), (0.14, -0.009), (0.235, -0.019), (0.268, -0.025, "gold"), (0.291, -0.024, "gold"), (0.303, -0.01, "gold"), (0.299, 0.007, "gold"),
+             (0.284, 0.018, "gold"), (0.264, 0.014, "gold"), (0.254, 0.004), (0.2, 0.017), (0.12, 0.03), (0.0, 0.036)], 56, "dark", at=FLAT_Y, angle=28)
+    w.ring(0.246, [(-0.0022, -0.001), (0.0022, -0.001), (0, 0.0024)], "ivory", centre=(0, 0, ramp(dome, 0.246)), steps=56)
+    # Wings: three plumes a side, sweeping up.
+    ivory = [(0, 0, 0.1, "gold"), (0.22, 0, 0.8, "ivory"), (0.55, 0, 1, "ivory"), (0.82, 0, 0.8, "gold"), (1, 0, 0.1, None)]
+    for m in (1, -1):
+        for i, (tx, ty, wd) in enumerate(((0.15, 0.19, 0.064), (0.215, 0.095, 0.058), (0.222, -0.012, 0.048))):
+            lay((0.018 * m, 0.03 - i * 0.028), (tx * m, ty), wd, m * -0.024, 0.0075 - i * 0.0008, ivory, lift=0.006 - i * 0.0012, hook=m * 0.022)
+        # Small gold blades under them.
+        lay((0.028 * m, -0.045), (0.14 * m, -0.165), 0.042, m * 0.014, 0.007, ridge("gold"), lift=0.002)
+        lay((0.022 * m, -0.062), (0.072 * m, -0.19), 0.028, m * 0.007, 0.006, ridge("steel"), lift=0.001)
+    # The tail: one long ivory point, a thread of light down it.
+    tail = lay((0.0, -0.035), (0.0, -0.238), 0.082, 0.0, 0.01, [(0, 0, 0.1, "gold"), (0.2, 0, 0.8, "ivory"), (0.5, 0, 1, "ivory"), (0.8, 0, 0.8, "gold"), (1, 0, 0.1, None)], lift=0.006, n=11)
+    w.inlay(tail, [[(0, -0.085), (0, -0.205)]], 0.0075, taper=True, sides=(1,))
+    # The crown of rays.
+    lay((0.0, 0.07), (0.0, 0.243), 0.036, 0.0, 0.0085, ridge("gold"), lift=0.006, wedge=True, n=5)
+    for m in (1, -1):
+        lay((0.03 * m, 0.072), (0.074 * m, 0.212), 0.024, 0.0, 0.0065, ridge("gold"), lift=0.005, wedge=True, n=4)
+    # A broken halo, burning low.
+    for start, end, mat in ((206, 252, "gold"), (288, 334, "gold"), (63, 79, "glow"), (101, 117, "glow")):
+        w.ring(0.205, [(-0.0042, -0.002), (0.0042, -0.002), (0.002, 0.0055), (-0.002, 0.0055)], mat, centre=(0, 0, ramp(dome, 0.205) + 0.001),
+               start=math.radians(start), end=math.radians(end), steps=10)
+    # The sun stone.
+    w.star((0, 0, 0.042), 0.112, 0.082, 0.04, 0.019, "gold")
+    w.lathe([(0.05, 0.036), (0.048, 0.058), (0.038, 0.064)], 12, "dark", at=FLAT_Y, angle=20)
+    w.lathe([(0.043, 0.052), (0.042, 0.066), (0.035, 0.068)], 12, "gold", at=FLAT_Y, angle=20)
+    w.lathe([(0.034, 0.06), (0.03, 0.074), (0.018, 0.085), (0.0, 0.09)], 10, "glow", at=FLAT_Y, flat=True)
+    # Points at the quarters, the lowest longest; small stones between.
+    for deg, reach, wd in ((90, 0.372, 0.066), (0, 0.352, 0.052), (180, 0.352, 0.052), (270, 0.41, 0.07)):
+        d = Vector((math.cos(math.radians(deg)), math.sin(math.radians(deg))))
+        s = Vector((-d.y, d.x))
+        feather(w, d * 0.27, d * reach, wd, 0, 0.014, ridge("gold"), n=4, wedge=True)
+        feather(w, d * 0.282, d * (reach - 0.028), wd * 0.36, 0, 0.017, ridge("ivory"), n=3, wedge=True)
+        for m in (1, -1):
+            feather(w, d * 0.281 + s * (m * 0.02), d * 0.325 + s * (m * 0.062), 0.022, m * -0.006, 0.008, ridge("gold"), n=4, hook=m * 0.008)
+    for deg in (45, 135, 225, 315):
+        x, y = math.cos(math.radians(deg)) * 0.278, math.sin(math.radians(deg)) * 0.278
+        w.lathe([(0.02, 0.008), (0.018, 0.022), (0.013, 0.024)], 8, "dark", at=Matrix.Translation((x, y, 0)) @ FLAT_Y, angle=20)
+        w.gem((x, y, 0.024), 0.011, 0.011, sides=6, squash=0.8)
+    # Behind: a gold ring, an ivory boss, the arm strap and the grip.
+    w.ring(0.175, [(-0.006, -0.003), (0.006, -0.003), (0.003, 0.004), (-0.003, 0.004)], "gold", centre=(0, 0, -0.013), steps=40)
+    w.lathe([(0.0, -0.022), (0.05, -0.016), (0.072, -0.006), (0.07, 0.0)], 20, "ivory", at=FLAT_Y, angle=25)
+    w.ring(0.072, [(-0.004, -0.004), (0.004, -0.004), (0.004, 0.003), (-0.004, 0.003)], "gold", centre=(0, 0, -0.011), steps=24)
+    for y, reach, wide in ((-0.115, 0.095, 0.03), (0.11, 0.115, 0.048)):
+        w.sweep([(-reach, y, -0.012), (-reach * 0.7, y, -0.044), (0, y, -0.05), (reach * 0.7, y, -0.044), (reach, y, -0.012)],
+                [(-wide / 2, -0.004), (wide / 2, -0.004), (wide / 2, 0.004), (-wide / 2, 0.004)], "grip", normals=(0, 0, -1))
+        for m in (1, -1):
+            w.lathe([(wide * 0.55, -0.02), (wide * 0.5, -0.006)], 8, "gold", at=Matrix.Translation((m * reach, y, 0)) @ FLAT_Y, angle=20)
+    return w
+
+
+def quiver():
+    """The bow's partner: dark hide bound in gold, an ivory leaf down its back, pale arrows."""
+    w = Weapon("quiver", grip=0x5B4632, accent=0x4F7D5A, glow=0xFFD970)
+    flat = 0.82
+    wall = [(-0.26, 0.05), (-0.1, 0.055), (0.08, 0.062), (0.245, 0.069)]
+    w.lathe([(0.052, -0.245), (0.056, -0.1), (0.063, 0.08), (0.07, 0.25), (0.06, 0.25), (0.052, 0.2), (0.0, 0.2)], 28, "dark", sz=flat, angle=30)
+    # Foot and mouth.
+    w.lathe([(0.0, -0.322), (0.012, -0.312), (0.03, -0.29), (0.052, -0.272), (0.059, -0.255), (0.057, -0.238), (0.05, -0.232)], 16, "gold", sz=flat, angle=25)
+    w.lathe([(0.067, 0.226), (0.078, 0.237), (0.08, 0.262), (0.074, 0.278), (0.064, 0.273), (0.062, 0.245)], 32, "gold", sz=flat, closed=True, angle=28)
+    for y in (-0.185, -0.015, 0.17):
+        r = ramp(wall, y) + 0.001
+        w.lathe([(r - 0.003, y - 0.02), (r + 0.004, y - 0.013), (r + 0.004, y + 0.013), (r - 0.003, y + 0.02)], 28, "gold", sz=flat, angle=22)
+        w.lathe([(r + 0.003, y - 0.005), (r + 0.0062, y), (r + 0.003, y + 0.005)], 28, "dark", sz=flat, angle=22)
+    w.wrap(-0.16, -0.045, lambda t: ramp(wall, lerp(-0.16, -0.045, t)) + 0.0014, 2.2, "accent", 0.008, 0.0016, sz=flat, steps=14)
+    w.wrap(0.19, 0.225, lambda t: ramp(wall, lerp(0.19, 0.225, t)) + 0.001, 2, "glow", 0.0035, 0.0012, sz=flat, cross=False, steps=16)
+
+    def panel(y0, y1, half, lift, names):
+        """A leaf-shaped plate curved round the side that faces away from the back (-Z)."""
+        rings = []
+        n = 12
+        for i in range(n + 1):
+            t = i / n
+            y = lerp(y0, y1, t)
+            a = half * max(0.04, math.sin(math.pi * lerp(0.02, 0.98, t)) ** 1.35)
+            r = ramp(wall, y) + lift
+            outer = [(math.cos(-math.pi / 2 + a * u) * r * (1 + 0.06 * (1 - abs(u))), y, math.sin(-math.pi / 2 + a * u) * r * flat * (1 + 0.06 * (1 - abs(u)))) for u in (-1, -0.7, 0, 0.7, 1)]
+            inner = [(math.cos(-math.pi / 2 + a * u) * (r - 0.006), y, math.sin(-math.pi / 2 + a * u) * (r - 0.006) * flat) for u in (0.9, 0, -0.9)]
+            rings.append(outer + inner)
+        w.rings(rings, names, angle=20)
+
+    edged = ["gold", "ivory", "ivory", "gold", "gold", "dark", "dark", "gold"]
+    panel(0.01, 0.152, 0.95, 0.0045, edged)
+    panel(-0.175, -0.035, 0.7, 0.0075, edged)
+    for y, up, down, rad in ((0.082, 0.038, 0.038, 0.014), (-0.105, 0.022, 0.022, 0.009)):
+        r = (ramp(wall, y) + 0.008) * flat
+        w.star((0, y, -r - 0.001), up * 1.5, rad * 1.9, rad * 0.8, 0.006, "gold")
+        w.gem((0, y, -r - 0.006), rad, up, down, sides=4, squash=0.55)
+    # Gold leaves climbing from the foot.
+    for m in (1, -1):
+        for i, (x, y, l) in enumerate(((0.012, -0.232, 0.085), (0.02, -0.225, 0.052))):
+            feather(w, (m * x, y), (m * (x + 0.026 + i * 0.012), y + l), 0.018, m * -0.006, 0.0045, ridge("gold"), n=5, z=-(ramp(wall, y) * flat) - 0.001 + i * 0.004, hook=m * 0.008)
+    # Arrows: ivory shafts, three vanes each, a gold nock.
+    spread = ((0.0, 0.0, 0.445), (-0.031, 0.01, 0.41), (0.03, 0.012, 0.425), (-0.012, -0.024, 0.39), (0.017, -0.022, 0.405), (0.004, 0.027, 0.385))
+    for k, (x, z, top) in enumerate(spread):
+        hold = Matrix.Translation((x, 0.16, z)) @ Matrix.Rotation(-x * 1.5, 4, "Z") @ Matrix.Rotation(z * 1.5, 4, "X")
+        w.frame = hold
+        high = top - 0.16
+        w.lathe([(0.0042, -0.02), (0.0042, high)], 6, "ivory", angle=60)
+        w.lathe([(0.0046, high - 0.004), (0.0076, high + 0.006), (0.0064, high + 0.017), (0.0022, high + 0.022)], 8, "gold", angle=25)
+        for y in (high - 0.135, high - 0.012):
+            w.lathe([(0.0046, y - 0.004), (0.0062, y), (0.0046, y + 0.004)], 8, "gold", angle=25)
+        vane = "accent" if k % 3 else "ivory"
+        for v in range(3):
+            w.frame = hold @ Matrix.Rotation(v * TAU / 3 + k * 0.7, 4, "Y")
+            y1 = high - 0.018
+            a = curve([(0.003, y1 - 0.11), (0.021, y1 - 0.082), (0.025, y1 - 0.03), (0.004, y1)], 4)
+            b = curve([(0.002, y1 - 0.11), (0.003, y1 - 0.075), (0.003, y1 - 0.035), (0.003, y1)], 4)
+            w.loft(a, b, 0.0013, [(0, 0, 0.6, "gold"), (0.18, 0, 1, vane), (1, 0, 0.6, None)])
+        w.frame = Matrix.Identity(4)
+    w.node = "cloth"
+    w.tassel((-0.074, 0.17, -0.012), 0.12, 0.0125, "accent", direction=(-0.08, -1, 0))
+    return w
+
+
+WEAPONS = {f.__name__: f for f in (katana, longsword, twinblades, greataxe, spear, staff, wand, runehands, bow, shield, quiver)}
 
 # Review shots: yaw, roll, then (suffix, centre, framed height, pixels).
 BIG = (900, 900)
@@ -503,6 +629,8 @@ VIEWS = {
     "staff": dict(yaw=22, roll=38, shots=[("", (0, 0.32), 1.66, BIG), ("-near", (0, 1.06), 0.5, BIG)]),
     "wand": dict(yaw=22, roll=30, shots=[("", (0, 0.215), 0.74, BIG), ("-near", (0, 0.43), 0.32, BIG)]),
     "runehands": dict(yaw=203, roll=58, pitch=-18, shots=[("", (-0.135, -0.02, -0.03), 0.52, BIG), ("-near", (-0.02, 0, -0.05), 0.2, BIG)]),
+    "shield": dict(yaw=24, roll=0, shots=[("", (0, -0.01), 0.86, BIG), ("-near", (0, 0.02), 0.34, BIG)]),
+    "quiver": dict(yaw=198, roll=18, shots=[("", (0, 0.06), 0.86, BIG), ("-near", (0, 0.0), 0.34, BIG)]),
     "bow": dict(yaw=-68, roll=14, shots=[("", (0, 0, -0.08), 1.5, BIG), ("-near", (0, 0.13, -0.02), 0.42, BIG)]),
 }
 
