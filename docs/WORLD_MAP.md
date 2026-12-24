@@ -1,5 +1,9 @@
 # World map: the Halo Fields and the outer lands (#20)
 
+> Since #136 the world is 2.6 km across. The map is `src/world/plan.json` (painted in `docs/world-plan/plan.jpg`);
+> how it is built is in `docs/WORLD_ART.md` → The bigger world. Coordinates of the outer places below are those of the
+> first, 520 m world: add the offset in `MOVED` (`src/world/atlas.ts`).
+
 The terrain is a 768 m square (`TERRAIN_SIZE`). The walk bounds are ±262 m, with the golden veil
 (`Veil.ts`) at the edge. North is **−z**, and the sun sits low in the west-south-west, forever.
 `src/world/regions.ts` is the single source of the regions, their sites, minimap colours and

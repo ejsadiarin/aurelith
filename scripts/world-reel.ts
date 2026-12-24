@@ -27,6 +27,8 @@ interface Place {
   fly?: number;
   /** Seconds, when not the usual. */
   seconds?: number;
+  /** Fly over the land instead: x, height over ground, z of the eye along the way; the look runs ahead. */
+  over?: V3[];
   /** Something happens: run when the film starts. */
   act?: string;
 }
@@ -39,6 +41,10 @@ const PLACES: Place[] = [
   { id: 'healing', caption: 'The world heals', hero: [656, 197], seconds: 14, eye: [[-6, 3.6, -1.4], [-4.6, 3.9, -2.4]], look: [[2, 1.6, 9], [2.4, 1.6, 9]], act: "__a.cast('starfall', { target: { x: 658.5, z: 202.4 }, charge: 1 })" },
   { id: 'whisperwood', caption: 'Whisperwood · the glowcap brook', hero: [-814, 60], eye: [[7, 1.5, 7.5], [5, 2.5, 8.6]], look: [[-9, 1.4, -5], [-9, 2.2, -4]] },
   { id: 'steppe', caption: 'Pale Steppe · the Hollow Ring', hero: [756, -720], eye: [[-4, 2.2, 8], [0, 3.6, 9]], look: [[8, 3, -20], [9, 5, -26]] },
+  { id: 'journey', caption: 'From the valley down to the sea · 2 min 45 s on foot', hero: [12, 200], eye: [[0, 0, 0], [0, 0, 0]], look: [[0, 0, 0], [0, 0, 0]], seconds: 15, over: [[4, 7, 60], [10, 13, 118], [34, 15, 220], [-20, 13, 340], [-38, 12, 420], [10, 13, 560], [34, 12, 700], [-6, 8, 790], [-36, 4.5, 838], [-38, 3.2, 872]] },
+  { id: 'lake', caption: 'Glasswater, grown wide', hero: [-60, -500], eye: [[0, 0, 0], [0, 0, 0]], look: [[0, 0, 0], [0, 0, 0]], seconds: 9, over: [[-40, 14, -400], [-66, 10, -490], [-80, 9, -560], [-86, 14, -620], [-60, 26, -720]] },
+  { id: 'climb', caption: 'The road up through the clouds', hero: [-560, -640], eye: [[0, 0, 0], [0, 0, 0]], look: [[0, 0, 0], [0, 0, 0]], seconds: 11, over: [[-400, 7, -565], [-500, 6, -612], [-600, 6, -668], [-690, 7, -716], [-760, 16, -770], [-740, 40, -860]] },
+  { id: 'river', caption: 'The river, from the lake to the sea', hero: [205, -60], eye: [[0, 0, 0], [0, 0, 0]], look: [[0, 0, 0], [0, 0, 0]], seconds: 10, over: [[205, 9, -60], [218, 8, 90], [290, 9, 240], [388, 10, 400], [340, 10, 590], [235, 10, 740], [190, 14, 880]] },
   { id: 'beach', caption: 'The Long Beach', hero: [-41, 851], eye: [[-7, 2.2, -13], [-2.5, 3.0, -9]], look: [[4, 1.4, 14], [3, 1.2, 24]] },
   { id: 'peaks', caption: 'Cloudsea Peaks · the sky temple', hero: [-716, -731], eye: [[8, 2.4, 6], [6, 6, 7]], look: [[-20, 6, -9], [-20, 9, -9]] },
   { id: 'cloudsea', caption: 'Above the valley · fly through the clouds', hero: [20, -30], fly: 9, eye: [[-20, 4, 22], [16, 9, 30]], look: [[16, 4, -40], [-6, 6, -50]] },
@@ -85,6 +91,7 @@ async function main(): Promise<void> {
     await waitForPlaying(page, { timeout: 120_000 });
     await page.mouse.click(640, 200);
     await debug(page, '__a.audio.init()');
+    if (places.some((q) => q.over)) await debug(page, "__a.hide('Seraphine', true)");
     await page.addStyleTag({ content: 'body * { visibility: hidden !important; } #game-root canvas { visibility: visible !important; }' });
     await debug(page, "__a.settings.preset('high')");
     for (const p of places) {
@@ -113,8 +120,21 @@ async function main(): Promise<void> {
       for (let f = 0; f < frames; f++) {
         const t = f / (frames - 1);
         const k = t * t * (3 - 2 * t);
+        if (p.over) {
+          // The hero goes along unseen, so light, sound and plants are those of the place.
+          const way = (u: number): V3 => {
+            const q = Math.min(0.9999, Math.max(0, u)) * (p.over!.length - 1);
+            const i = Math.floor(q);
+            const w = q - i;
+            const at = (j: number): V3 => p.over![Math.min(p.over!.length - 1, Math.max(0, j))];
+            return [0, 1, 2].map((c) => { const [a, b, d, e] = [at(i - 1)[c], at(i)[c], at(i + 1)[c], at(i + 2)[c]]; return 0.5 * (2 * b + (d - a) * w + (2 * a - 5 * b + 4 * d - e) * w * w + (3 * b - a - 3 * d + e) * w ** 3); }) as V3;
+          };
+          const [e, l] = [way(t * 0.9), way(t * 0.9 + 0.1)];
+          await debug(page, `(async () => { const g = (x, z) => Math.max(0, __a.terrain.heightAt(x, z)); const T = (globalThis.__soft ??= {}); const want = Math.max(g(${e[0]}, ${e[2]}), g(${l[0]}, ${l[2]}) - 4); if (${f} === 0) T.y = want; T.y += (want - T.y) * 0.06; const y = Math.max(T.y + ${e[1]}, g(${e[0]}, ${e[2]}) + 2); __a.teleport(${e[0]}, ${e[2]}); __a.camera({ x: ${e[0]}, y, z: ${e[2]} }, { x: ${l[0]}, y: y - 4, z: ${l[2]} }); await __a.step(2); })()`);
+        } else {
         const mix = (a: V3, b: V3): string => `{ x: ${at.x + a[0] + (b[0] - a[0]) * k}, y: ${at.y + a[1] + (b[1] - a[1]) * k}, z: ${at.z + a[2] + (b[2] - a[2]) * k} }`;
         await debug(page, `(async () => { __a.camera(${mix(...p.eye)}, ${mix(...p.look)}); await __a.step(2); })()`);
+        }
         const shot = await page.screenshot({ type: 'jpeg', quality: 93 });
         const framed = await sharp(shot).composite([{ input: label }]).jpeg({ quality: 93 }).toBuffer();
         if (f === Math.round(frames * (p.act ? 0.12 : 0.6))) await sharp(framed).resize(960).toFile(`${OUT}/world/${p.id}.jpg`);

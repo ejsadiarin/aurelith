@@ -24,6 +24,7 @@ import { World } from '../world/World';
 import type { VoxelTerrain } from '../world/VoxelTerrain';
 import { ContactShadows } from '../visuals/ContactShadows';
 import { regionAt } from '../world/regions';
+import { waterScene } from '../world/anime/WaterPass';
 import { LAYER } from '../physics/Physics';
 import type { BreakableTarget, Footing } from '../world/Destruction';
 import { EnemyManager, type AiPhase, type Enemy } from '../game/Enemies';
@@ -601,7 +602,8 @@ export class GameBase {
     // compileAsync gathers the materials synchronously, so the stand-ins can hide again at once.
     this.warmBodies?.show(true);
     try {
-      return this.renderer.compileAsync(this.scene, this.camera);
+      // Water, falls and what else is drawn over the frame live in a scene of their own.
+      return Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(waterScene, this.camera)]);
     } finally {
       this.warmBodies?.show(false);
       this.renderer.setRenderTarget(previous);

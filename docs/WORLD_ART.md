@@ -73,3 +73,18 @@ Close your eyes and you know where you are. Each place has its own recorded air 
 - A glow only counts beside a dark: darken the mood before raising a light.
 
 `anime/Wonders.ts`: the Hollow Ring's breath and motes; cloud towers and wisps above the clouds. Strides walked per pixel follow the preset (Low 0, High 14).
+
+## The bigger world (#136)
+
+- **One file is the map**: `src/world/plan.json`. Move a land, a road or the coast there, and both the game and the painted
+  plan follow. A finished place moves whole: change its offset in `MOVED` (`atlas.ts`); ground, water, set-pieces and
+  plants go with it.
+- **Heights** (`Terrain.rawHeight`): the first world's ground near the valley and under each moved place, `openLand` between
+  them (each land in its own way), then the shore, then `waterside` (village shelf, lakes, the nearest river last).
+  Roads ford the rivers. The sea is at 0; land within 250 m of it never dips under it.
+- **Near and far**: plants are placed for the whole land at boot (some 67,000, about 0.6 s) but drawn within 300 m, solid and
+  breakable within 120 m. Trees beyond 230 m are cards (`FarWoods`). Grass, path mask and physics follow the eye as well.
+- **The cloud sea** now rises out of the valleys as you walk up the road to the sky temple, so the Cloudsea Peaks can be
+  reached on foot. Pillars: `sites.ts`.
+- **Measure** a place with `npm run perf:tour`; `__a.hide(name, true)` takes a part of the picture away (`the-sea`,
+  `far-woods`, `scatter`, `terrain-valley` …) to see what it costs. Films: `scripts/world-reel.ts journey lake climb river`.

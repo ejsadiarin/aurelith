@@ -2121,6 +2121,8 @@ export class UI {
         this.announcedRegions.add(region.id);
         this.showBanner('Entering', region.title, region.sub, 4200);
       }
+    } else if (Math.max(Math.abs(player.x), Math.abs(player.z)) > 126) {
+      // The green land between the valley and its neighbours.
     } else if ((player.y ?? 0) > 24 || Math.hypot(player.x, player.z) > 72) {
       zone = 'Sundered Spires';
       hudZone = 'The Sundered Spires';
