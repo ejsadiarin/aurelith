@@ -26,8 +26,8 @@ export interface Coat {
   /** Longest fur, in the body's own units (0: none). */
   fur: number;
 }
-/** nose, iris, pupil, glint, lid, mouth, horn, beak, skin, mane */
-const PARTS = [0, 0x2a1e24, 0, 0x120c14, 0xffffff, 0x241820, 0x8a3a44, 0x4a3a38, 0xf2a53c, 0xe39a8e, 0x2a1e28];
+/** nose, iris, pupil, glint, lid, mouth, horn, beak, skin, mane, whisker */
+const PARTS = [0, 0x2a1e24, 0, 0x120c14, 0xffffff, 0x241820, 0x8a3a44, 0x4a3a38, 0xf2a53c, 0xe39a8e, 0x2a1e28, 0xfff6ec];
 
 interface Baked {
   from: number;
@@ -111,7 +111,7 @@ function detail(shader: Shader): void {
           diffuseColor.rgb *= mix(1.0, 0.8 + 0.3 * smoothstep(0.1, 0.72, rim) - 0.34 * smoothstep(0.74, 0.84, rim), vGroom.z);
           diffuseColor.rgb *= 1.0 - 0.12 * vGroom.z * smoothstep(0.05, 0.0, abs(c.x));
         }
-      } else if (vGroom.y > 9.5) {
+      } else if (vGroom.y > 9.5 && vGroom.y < 10.5) {
         vec2 lock_ = strand(vRest * vec3(40.0, 13.0, 40.0));
         diffuseColor.rgb *= 0.7 + 0.75 * lock_.y * smoothstep(0.7, 0.1, lock_.x);
       }`,
@@ -222,7 +222,7 @@ export class Herd {
       pose(shader, true);
       detail(shader);
     };
-    material.customProgramCacheKey = () => 'aurelith-creature-3';
+    material.customProgramCacheKey = () => 'aurelith-creature-4';
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     depth.onBeforeCompile = (shader) => pose(shader, false);
     depth.customProgramCacheKey = () => 'aurelith-creature-depth-1';

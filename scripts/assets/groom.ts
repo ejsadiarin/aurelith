@@ -10,9 +10,11 @@
  * - _GROOM: fur length (0–1), what it is when it isn't fur (`PART`), and how
  *   much the feather pattern shows.
  */
-export const PART = { fur: 0, nose: 1, iris: 2, pupil: 3, glint: 4, lid: 5, mouth: 6, horn: 7, beak: 8, skin: 9, mane: 10 } as const;
+import { clearOf, HEADS, sculpt, type Eye, type HeadStyle, type V3 } from './heads';
+import { horseHair, type Lock } from './locks';
 
-type V3 = [number, number, number];
+export const PART = { fur: 0, nose: 1, iris: 2, pupil: 3, glint: 4, lid: 5, mouth: 6, horn: 7, beak: 8, skin: 9, mane: 10, whisker: 11 } as const;
+
 export interface Source {
   positions: ArrayLike<number>;
   index: ArrayLike<number>;
@@ -57,9 +59,12 @@ interface Style {
   bends: Bend[];
   /** p: the point on the source body; on(bones): how much of it hangs on them; key: its palette key's share. */
   wear(p: V3, on: (bones: RegExp) => number, key: (k: number) => number): Wear;
-  /** Centre of the left eye on the source body, its size, turn outward, and slit (1 round … 0.3 cat). */
-  eye?: { at: V3; r: number; turn: number; slit: number; up: number };
-  /** Source eyes to flatten away: key and box. */
+  /** The left eye, on the source body. */
+  eye?: Eye;
+  /** A head of its own in place of the source's. */
+  head?: HeadStyle;
+  /** Hair that hangs. */
+  locks?: Lock[];
   levels: number;
 }
 
@@ -107,24 +112,18 @@ function coatLength(p: V3, on: (b: RegExp) => number): number {
 /** Inside of the ear: it opens forward. */
 const innerEar = (p: V3, on: (b: RegExp) => number): number => on(EAR) * step(1.045, 1.075, p[2]) * step(1.5, 1.55, p[1]);
 
-const plain = (): Wear => ({ dark: 0, light: 0, mark: 0, fold: 0, fur: 0, part: PART.fur, feather: 0 });
+/** The pale throat runs on into the head's. */
+const throat = (p: V3, on: (b: RegExp) => number): number => (1 - on(LEG)) * step(1.36, 1.24, p[1]) * step(0.72, 0.84, p[2]);
 
-function foxFace(w: Wear, p: V3, on: (b: RegExp) => number, key: (k: number) => number): Wear {
-  // The source's black: the tip of the nose (its eyes are replaced).
-  if (key(3) > 0.5 && p[2] > 1.4) return { ...w, part: PART.nose, fur: 0 };
-  // Inside the mouth.
-  if (on(/^mouth|head_tip/) > 0.4 && Math.abs(p[0]) < 0.055 && p[1] > 1.1 && p[1] < 1.165 && p[2] > 1.12 && p[2] < 1.36) return { ...w, part: PART.mouth, fur: 0 };
-  return w;
-}
+const plain = (): Wear => ({ dark: 0, light: 0, mark: 0, fold: 0, fur: 0, part: PART.fur, feather: 0 });
 
 export const STYLES: Record<string, Style> = {
   fox: {
     levels: 1,
+    head: HEADS.fox,
     bends: [
       { bones: TAIL, at: [0, 1.08, -1.4], scale: [1.18, 1.12, 1] },
-      { bones: EAR, at: [0.17, 1.5, 1.02], scale: [1.08, 1.16, 1], mirror: true },
     ],
-    eye: { at: [0.128, 1.4, 1.2], r: 0.05, turn: 0.72, slit: 0.55, up: 0.12 },
     wear(p, on, key) {
       const w = plain();
       const rough = 0.05 * noise(p[0] * 9, p[1] * 9, p[2] * 9);
@@ -134,30 +133,25 @@ export const STYLES: Record<string, Style> = {
       const cheek = on(HEAD) * step(1.29, 1.23, p[1] + rough * 0.6 - Math.abs(p[0]) * 0.18);
       const belly = step(0.86, 0.76, p[1] + rough) * on(TRUNK);
       const tip = on(TAIL) * step(-1.76, -1.9, p[2] + rough * 2.4);
-      w.light = clamp(Math.max(bib, cheek, belly, tip, innerEar(p, on) * 0.85, key(2) * 0.4 * (1 - on(TAIL))));
+      w.light = clamp(Math.max(bib, throat(p, on), cheek, belly, tip, innerEar(p, on) * 0.85, key(2) * 0.4 * (1 - on(TAIL))));
       // A darker saddle and a grizzled tail.
       w.mark = clamp(step(1.28, 1.42, p[1] + rough) * (1 - on(HEAD)) * 0.55 + on(TAIL) * (0.35 + 0.45 * noise(p[0] * 7, p[1] * 7, p[2] * 11)) * (1 - tip));
       w.fold = 0.4 * step(0.8, 0.7, p[1]) * on(THIGH);
       w.fur = coatLength(p, on);
-      return foxFace(w, p, on, key);
+      return w;
     },
   },
   cat: {
     levels: 1,
+    head: HEADS.cat,
     bends: [
-      // A short, broad face on a round skull.
-      { bones: MUZZLE, at: [0, 1.22, 1.19], scale: [1.18, 0.92, 0.36] },
-      { bones: /^head$/, at: [0, 1.36, 1.12], scale: [1.02, 1.04, 1.02] },
-      { bones: HEAD, at: [0, 1.3, 1.0], scale: [0.94, 0.94, 0.96] },
-      { bones: EAR, at: [0.16, 1.49, 1.02], scale: [1.02, 1.12, 0.95], move: [-0.012, -0.03, 0], mirror: true },
-      { bones: /^spine_[45]$/, at: [0, 1.24, 0.75], scale: [0.72, 0.74, 1] },
+      { bones: /^spine_[45]$/, at: [0, 1.24, 0.75], scale: [0.94, 0.84, 1] },
       { bones: /^(hips|spine_[123]|stomach)|shoulder|pelvis/, at: [0, 1.1, 0], scale: [0.8, 0.8, 1] },
       { bones: /leg_upper/, at: [0.15, 0.85, 0], scale: [0.84, 1, 0.9], mirror: true },
       { bones: LEG, at: [0.15, 0, 0], scale: [0.9, 1, 1], mirror: true },
       { bones: TAIL, at: [0, 1.08, -1.4], scale: [0.34, 0.34, 1.02] },
     ],
-    eye: { at: [0.112, 1.372, 1.212], r: 0.058, turn: 0.5, slit: 0.4, up: 0.08 },
-    wear(p, on, key) {
+    wear(p, on) {
       const w = plain();
       const wob = noise(p[0] * 6, p[1] * 6, p[2] * 6);
       const body = 1 - on(HEAD) - on(EAR);
@@ -171,29 +165,26 @@ export const STYLES: Record<string, Style> = {
       w.mark = clamp(Math.max(hoop * clamp(body) * (1 - on(TAIL)) * (1 - on(LEG)), bars, rings, brow, cheekbar * 0.7, spine) * 0.92);
       w.dark = on(TAIL) * step(-1.9, -2.0, p[2]);
       const rough = 0.04 * wob;
-      const bib = step(1.14, 0.98, p[1] + rough + Math.abs(p[0]) * 0.5) * step(0.46, 0.7, p[2]) * (1 - on(LEG));
+      const bib = step(1.3, 1.1, p[1] + rough + Math.abs(p[0]) * 0.7) * step(0.5, 0.78, p[2]) * (1 - on(LEG));
       const chin = on(HEAD) * step(1.27, 1.2, p[1] + rough * 0.5) * step(1.08, 1.16, p[2]);
       const paws = on(LEG) * step(0.17, 0.1, p[1] + rough);
-      w.light = clamp(Math.max(bib, chin, paws, step(0.84, 0.76, p[1]) * on(TRUNK), innerEar(p, on) * 0.5));
+      w.light = clamp(Math.max(bib, throat(p, on), chin, paws, step(0.84, 0.76, p[1]) * on(TRUNK), innerEar(p, on) * 0.5));
       if (innerEar(p, on) > 0.8) return { ...w, part: PART.skin, fur: 0.05 };
       w.mark *= 1 - w.light;
       w.fur = coatLength(p, on) * 0.62 + 0.1 * on(TAIL);
-      return foxFace(w, p, on, key);
+      return w;
     },
   },
   dog: {
     levels: 1,
+    head: HEADS.dog,
     bends: [
-      { bones: MUZZLE, at: [0, 1.2, 1.17], scale: [1.34, 1.2, 0.66] },
-      { bones: HEAD, at: [0, 1.32, 0.98], scale: [1.16, 1.14, 1.04] },
-      { bones: EAR, at: [0.17, 1.5, 1.02], scale: [0.98, 0.94, 1.1], move: [0.012, 0.012, 0], mirror: true },
       { bones: /^spine_[45]$/, at: [0, 1.2, 0.75], scale: [1.08, 1.04, 1] },
       { bones: /leg_upper/, at: [0.15, 0.85, 0], scale: [1.08, 1, 1.08], mirror: true },
       { bones: LEG, at: [0.15, 0, 0], scale: [1.3, 1, 1.16], mirror: true },
       { bones: TAIL, at: [0, 1.08, -0.84], scale: [0.92, 0.92, 0.86] },
     ],
-    eye: { at: [0.132, 1.4, 1.2], r: 0.044, turn: 0.62, slit: 0.95, up: 0.1 },
-    wear(p, on, key) {
+    wear(p, on) {
       const w = plain();
       const rough = 0.05 * noise(p[0] * 7, p[1] * 7, p[2] * 7);
       // Urajiro: the pale cheeks, chest, belly, legs' insides and tail's underside of a shiba.
@@ -202,15 +193,16 @@ export const STYLES: Record<string, Style> = {
       const bib = step(1.22, 1.04, p[1] + rough * 1.4 + Math.abs(p[0]) * 0.6) * step(0.42, 0.7, p[2]) * (1 - on(LEG));
       const legs = on(LEG) * Math.max(step(0.36, 0.2, p[1] + rough), step(0.14, 0.11, Math.abs(p[0])));
       const under = on(TAIL) * step(1.06, 0.98, p[1] + rough);
-      w.light = clamp(Math.max(cheek, spots, bib, legs, under, step(0.86, 0.76, p[1] + rough) * on(TRUNK), innerEar(p, on) * 0.8));
+      w.light = clamp(Math.max(cheek, spots, bib, throat(p, on), legs, under, step(0.86, 0.76, p[1] + rough) * on(TRUNK), innerEar(p, on) * 0.8));
       w.mark = clamp((step(1.3, 1.44, p[1] + rough) * (1 - on(HEAD)) * 0.6 + on(/^head$/) * step(1.45, 1.54, p[1]) * 0.35) * (1 - w.light));
-      w.fur = coatLength(p, on) * 0.9 + 0.12;
+      w.fur = coatLength(p, on) * 0.66 + 0.08;
       if (on(LEG) > 0.5 || on(MUZZLE) > 0.5) w.fur *= 0.6;
-      return foxFace(w, p, on, key);
+      return w;
     },
   },
   horse: {
     levels: 1,
+    locks: horseHair(),
     bends: [],
     wear(p, on, key) {
       const w = plain();
@@ -228,12 +220,12 @@ export const STYLES: Record<string, Style> = {
       w.fur = 0.09;
       return w;
     },
-    eye: { at: [0.098, 1.735, 1.245], r: 0.03, turn: 1.32, slit: 1, up: 0 },
+    eye: { at: [0.098, 1.735, 1.245], r: 0.034, turn: 1.25, slit: 1, up: 0, pupil: 0.6, lid: 0.25 },
   },
   gull: {
     levels: 1,
     bends: [{ bones: /^(head|mouth)/, at: [0, 0.55, 0.62], scale: [0.94, 0.94, 0.96] }],
-    eye: { at: [0.083, 0.625, 0.77], r: 0.02, turn: 1.3, slit: 1, up: 0.05 },
+    eye: { at: [0.092, 0.612, 0.798], r: 0.03, turn: 1.0, slit: 1, up: 0.08, pupil: 0.62 },
     wear(p, on, key) {
       const w = plain();
       if (on(/^mouth/) > 0.45) return { ...w, part: PART.beak, mark: key(4) };
@@ -249,7 +241,7 @@ export const STYLES: Record<string, Style> = {
   eagle: {
     levels: 1,
     bends: [],
-    eye: { at: [0.088, 0.63, 0.86], r: 0.022, turn: 1.2, slit: 1, up: 0 },
+    eye: { at: [0.078, 0.592, 0.788], r: 0.029, turn: 0.95, slit: 1, up: 0.05, lid: 0.45 },
     wear(p, on, key) {
       const w = plain();
       if (on(/^mouth/) > 0.45) return { ...w, part: PART.beak };
@@ -373,6 +365,13 @@ export function groom(source: Source, style: Style): Groomed {
     return out;
   };
   for (const q of points) q.p = bent(q.p, (bones) => share(q, bones), q.p[0] < 0 ? -1 : 1);
+  // Its own head goes on: the old one comes off, the neck runs into the new one.
+  if (style.head) {
+    const old = points.map((q) => share(q, HEAD) + share(q, EAR));
+    const kept: number[] = [];
+    for (let t = 0; t < tris.length; t += 3) if (old[tris[t]] + old[tris[t + 1]] + old[tris[t + 2]] < 1.8) kept.push(tris[t], tris[t + 1], tris[t + 2]);
+    tris = kept;
+  }
   let shape = { points, tris };
   for (let i = 0; i < style.levels; i++) shape = loop(shape.points, shape.tris);
   tris = shape.tris;
@@ -382,30 +381,110 @@ export function groom(source: Source, style: Style): Groomed {
     for (const v of q.key.values()) all += v;
     return style.wear(q.from, (bones) => share(q, bones), (k) => (q.key.get(k) ?? 0) / (all || 1));
   });
-  // Eyes of their own: a ball with lid, iris, pupil and a glint, on the head.
   const head = source.bones.indexOf('head');
-  if (style.eye && head >= 0) {
-    const { at: e, r, turn, slit, up } = style.eye;
-    const [cols, rows] = [18, 12];
+  const onHead = (p: V3): Point => ({ from: p, p, w: new Map([[head, 1]]), key: new Map() });
+  if (style.head && head >= 0) {
+    const { field: _field, ...own } = style.head;
+    const { positions: at, indices } = sculpt(style.head);
+    const first = shape.points.length;
+    for (let i = 0; i < at.length; i += 3) {
+      const p: V3 = [at[i], at[i + 1], at[i + 2]];
+      const q = onHead(p);
+      q.w = new Map(Object.entries(own.hang(p)).filter(([, v]) => v > 0).map(([bone, v]) => [source.bones.indexOf(bone), v]));
+      shape.points.push(q);
+      const { skin, ...paint } = own.paint(p);
+      wears.push({ ...plain(), ...paint, fur: paint.fur * clearOf(own.trims, p), ...(skin ? { part: PART.skin, fur: 0 } : {}) });
+    }
+    for (const i of indices) tris.push(first + i);
+    for (const trim of own.trims) {
+      const from = shape.points.length;
+      const rows = trim.kind === 'ball' ? 10 : trim.points.length - 1;
+      const cols = trim.kind === 'ball' ? 16 : 5;
+      const part = PART[trim.part === 'pink' ? 'skin' : trim.part];
+      for (let j = 0; j <= rows; j++) for (let i = 0; i < cols; i++) {
+        const t = (i / cols) * Math.PI * 2;
+        let p: V3;
+        if (trim.kind === 'ball') {
+          const a = (j / rows) * Math.PI;
+          const y = Math.cos(a);
+          // A nose narrows downward.
+          const w = Math.sin(a) * (1 + (trim.wedge ?? 0) * y);
+          p = [trim.at[0] + Math.sin(t) * w * trim.r[0], trim.at[1] + y * trim.r[1], trim.at[2] + Math.cos(t) * w * trim.r[2]];
+        } else {
+          const c = trim.points[j];
+          const [a, b] = [trim.points[Math.max(0, j - 1)], trim.points[Math.min(rows, j + 1)]];
+          const d = [0, 1, 2].map((k) => b[k] - a[k]);
+          const l = Math.hypot(...d) || 1;
+          const [dx, dy, dz] = d.map((v) => v / l);
+          // Across the line: one way in the face's plane, one toward the viewer.
+          const across = [-dy, dx, 0].map((v) => v / (Math.hypot(dx, dy) || 1));
+          const front = [dy * across[2] - dz * across[1], dz * across[0] - dx * across[2], dx * across[1] - dy * across[0]];
+          const r = trim.r * (trim.part === 'whisker' ? 1 - 0.8 * (j / rows) : 1 - 0.45 * (j / rows));
+          p = [0, 1, 2].map((k) => c[k] + (across[k] * Math.cos(t) + front[k] * Math.sin(t)) * r) as V3;
+        }
+        shape.points.push(onHead(p));
+        wears.push({ ...plain(), part });
+      }
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const [a, b] = [from + j * cols + i, from + j * cols + ((i + 1) % cols)];
+        const [d, f] = [a + cols, b + cols];
+        if (trim.kind === 'ball') tris.push(a, d, b, b, d, f);
+        else tris.push(a, b, d, b, f, d);
+      }
+    }
+  }
+  for (const lock of style.locks ?? []) {
+    const from = shape.points.length;
+    const cols = 6;
+    const rows = lock.points.length - 1;
+    lock.points.forEach((c, j) => {
+      const [a, b] = [lock.points[Math.max(0, j - 1)], lock.points[Math.min(rows, j + 1)]];
+      const d = c.map((_, k) => b[k] - a[k]);
+      const out = [d[1] * lock.flat[2] - d[2] * lock.flat[1], d[2] * lock.flat[0] - d[0] * lock.flat[2], d[0] * lock.flat[1] - d[1] * lock.flat[0]];
+      const l = Math.hypot(...out) || 1;
+      // Widest a third of the way down, to a point.
+      const t = j / rows;
+      const k = Math.max(0.05, Math.sin(Math.PI * Math.min(1, 0.22 + 0.78 * t)) ** 0.7);
+      for (let i = 0; i < cols; i++) {
+        const u = (i / cols) * Math.PI * 2;
+        const p = c.map((v, q) => v + lock.flat[q] * Math.cos(u) * lock.wide * k + (out[q] / l) * Math.sin(u) * lock.thin * k) as V3;
+        shape.points.push({ from: p, p, w: new Map(Object.entries(lock.hang[j]).map(([bone, v]) => [source.bones.indexOf(bone), v])), key: new Map() });
+        wears.push({ ...plain(), part: PART.mane, fold: 0.5 * step(0.35, 0, t) });
+      }
+    });
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const [a, b] = [from + j * cols + i, from + j * cols + ((i + 1) % cols)];
+      tris.push(a, a + cols, b, b, a + cols, b + cols);
+    }
+  }
+  // Eyes of their own: a low dome with lids, iris, pupil and two glints.
+  const eye = style.head?.eye ?? style.eye;
+  if (eye && head >= 0) {
+    const { at: e, r, turn, slit, up, tilt = 0, pupil = 0.46, tall = 0.92, dome = 0.62, lid = 0 } = eye;
+    const [cols, rows] = [36, 20];
     for (const side of [1, -1]) {
-      const c = bent([e[0] * side, e[1], e[2]], (bones) => (bones.test('head') ? 1 : 0), side);
+      const c = style.head ? ([e[0] * side, e[1], e[2]] as V3) : bent([e[0] * side, e[1], e[2]], (bones) => (bones.test('head') ? 1 : 0), side);
       const first = shape.points.length;
       const out: V3 = [Math.sin(turn) * side * Math.cos(up), Math.sin(up), Math.cos(turn) * Math.cos(up)];
-      const right: V3 = [out[2], 0, -out[0]].map((v) => v / Math.hypot(out[0], out[2])) as V3;
-      const top: V3 = [out[1] * right[2], out[2] * right[0] - out[0] * right[2], -out[1] * right[0]];
+      const flat: V3 = [out[2], 0, -out[0]].map((v) => v / Math.hypot(out[0], out[2])) as V3;
+      const rise: V3 = [out[1] * flat[2], out[2] * flat[0] - out[0] * flat[2], -out[1] * flat[0]];
+      const [ct, st] = [Math.cos(tilt), Math.sin(tilt) * side];
+      const right = flat.map((v, k) => v * ct + rise[k] * st) as V3;
+      const top = rise.map((v, k) => v * ct - flat[k] * st) as V3;
       for (let j = 0; j <= rows; j++) {
-        // From the middle of the gaze outward; the back half stays in the head.
+        // From the middle of the gaze outward; the back stays in the head.
         const a = (j / rows) * 1.75;
         for (let i = 0; i < cols; i++) {
           const t = (i / cols) * Math.PI * 2;
           const [u, v, d] = [Math.sin(a) * Math.cos(t), Math.sin(a) * Math.sin(t), Math.cos(a)];
-          const p = [0, 1, 2].map((k) => c[k] + (right[k] * u + top[k] * v * 0.92 + out[k] * d * 0.62) * r) as V3;
-          const round = Math.hypot(u / slit, v);
-          const glint = Math.hypot(u + 0.24 * side, v - 0.32) < 0.17;
-          const part = glint ? PART.glint : round < 0.46 ? PART.pupil : Math.hypot(u, v) < 0.8 && a < 1.2 ? PART.iris : PART.lid;
-          shape.points.push({ from: p, p, w: new Map([[head, 1]]), key: new Map() });
+          const p = [0, 1, 2].map((k) => c[k] + (right[k] * u + top[k] * v * tall + out[k] * d * dome) * r) as V3;
+          // The glints sit on the same side in both eyes: one light, one sky.
+          const glint = Math.hypot(u + 0.24, v - 0.34) < 0.2 || Math.hypot(u - 0.26, v + 0.36) < 0.1;
+          const open = a < 1.3 && Math.hypot(u, v > 0 ? v * (1.13 + lid) : v) < 0.87;
+          const part = !open ? PART.lid : glint ? PART.glint : Math.hypot(u / slit, v) < pupil ? PART.pupil : PART.iris;
+          shape.points.push(onHead(p));
           // The iris is darker under the lid.
-          wears.push({ ...plain(), part, fold: part === PART.iris ? clamp(0.5 + v * 0.8) : 0 });
+          wears.push({ ...plain(), part, fold: part === PART.iris ? clamp(0.42 + v * 0.8) : 0 });
         }
       }
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
@@ -416,14 +495,43 @@ export function groom(source: Source, style: Style): Groomed {
     }
   }
 
-  const n = shape.points.length;
+  // The round's own normals, before parts are parted.
+  const slope = new Float32Array(shape.points.length * 3);
+  for (let t = 0; t < tris.length; t += 3) {
+    const [a, b, c] = [shape.points[tris[t]].p, shape.points[tris[t + 1]].p, shape.points[tris[t + 2]].p];
+    const u = a.map((v, k) => b[k] - v);
+    const v = a.map((w, k) => c[k] - w);
+    const m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (let q = 0; q < 3; q++) for (let k = 0; k < 3; k++) slope[tris[t + q] * 3 + k] += m[k];
+  }
+  // A triangle is one part only: between two parts the numbers in between mean something else (a rim that glows).
+  const made = new Map<string, number>();
+  const verts: Array<{ q: Point; wear: Wear; i: number }> = [];
+  tris = tris.map((i, k) => {
+    const t = k - (k % 3);
+    const three = [tris[t], tris[t + 1], tris[t + 2]];
+    const parts = three.map((v) => wears[v].part);
+    const part = parts[1] === parts[2] ? parts[1] : parts[0];
+    const own = wears[i].part === part;
+    const donor = own ? i : three[parts.indexOf(part)];
+    const id = own ? `${i}` : `${i}:${donor}`;
+    let v = made.get(id);
+    if (v === undefined) {
+      v = verts.length;
+      made.set(id, v);
+      verts.push({ q: shape.points[i], wear: wears[donor], i });
+    }
+    return v;
+  });
+
+  const n = verts.length;
   const positions = new Float32Array(n * 3);
   const normals = new Float32Array(n * 3);
   const joints = new Uint8Array(n * 4);
   const weights = new Float32Array(n * 4);
   const color = new Uint8Array(n * 4);
   const groomed = new Uint8Array(n * 4);
-  shape.points.forEach((q, i) => {
+  verts.forEach(({ q, wear: w, i: at }, i) => {
     positions.set(q.p, i * 3);
     const top = [...q.w].sort((a, b) => b[1] - a[1]).slice(0, 4);
     const all = top.reduce((s, [, v]) => s + v, 0) || 1;
@@ -431,20 +539,10 @@ export function groom(source: Source, style: Style): Groomed {
       joints[i * 4 + k] = b;
       weights[i * 4 + k] = v / all;
     });
-    const w = wears[i];
+    const l = Math.hypot(slope[at * 3], slope[at * 3 + 1], slope[at * 3 + 2]) || 1;
+    for (let k = 0; k < 3; k++) normals[i * 3 + k] = slope[at * 3 + k] / l;
     color.set([w.dark, w.light, w.mark, w.fold].map((v) => Math.round(clamp(v) * 255)), i * 4);
     groomed.set([Math.round(clamp(w.fur) * 255), w.part * 20, Math.round(clamp(w.feather) * 255), 255], i * 4);
   });
-  for (let t = 0; t < tris.length; t += 3) {
-    const [a, b, c] = [tris[t] * 3, tris[t + 1] * 3, tris[t + 2] * 3];
-    const u = [0, 1, 2].map((k) => positions[b + k] - positions[a + k]);
-    const v = [0, 1, 2].map((k) => positions[c + k] - positions[a + k]);
-    const m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    for (const o of [a, b, c]) for (let k = 0; k < 3; k++) normals[o + k] += m[k];
-  }
-  for (let i = 0; i < n; i++) {
-    const l = Math.hypot(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]) || 1;
-    for (let k = 0; k < 3; k++) normals[i * 3 + k] /= l;
-  }
   return { positions, normals, joints, weights, color, groom: groomed, index: Uint32Array.from(tris) };
 }
