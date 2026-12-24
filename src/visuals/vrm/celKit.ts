@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { MToonMaterial } from '@pixiv/three-vrm';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FORGE, type WeaponLook } from '../hero/procedural/WeaponModels';
-import { LIFTED_SHADOWS, sinkOutline } from './materials';
+import { getWet, LIFTED_SHADOWS, sinkOutline, type Soak } from './materials';
 
 const _m = new THREE.Matrix4();
 const _inverse = new THREE.Matrix4();
@@ -54,7 +54,7 @@ export class CelKit {
   readonly look: WeaponLook;
   private readonly cloths = new Map<number, MToonMaterial>();
 
-  constructor() {
+  constructor(private readonly soak: Soak = { value: new THREE.Vector2(0, 0) }) {
     this.surface = this.steel('vrm-weapon');
     this.forged = this.steel('vrm-weapon-forged');
     const glow = { value: 1 };
@@ -98,6 +98,7 @@ export class CelKit {
       material.map = map;
       material.shadeMultiplyTexture = map;
       material.shadeColorFactor.setRGB(0.5, 0.42, 0.62);
+      getWet(material, 'cloth', this.soak);
       this.cloths.set(key, material);
     }
     return material;

@@ -73,6 +73,8 @@ export interface RigInput extends GraphInput {
   bow?: { nocked: boolean; aimed: boolean };
   /** #148: an animal's head under the free hand. */
   stroke?: Stroke;
+  /** #153: wet up to this height over the feet (m), and how much, 0…1. */
+  wet?: { height: number; amount: number };
   /** #95: whether the weapon is in hand or put away (absent: in hand). */
   stance?: Stance;
   /** What the hero is doing, for a face that can show it (#75). */

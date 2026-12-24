@@ -256,6 +256,14 @@ export class ActionVerbs extends AttackMove {
   /** #87: the one evade (Shift, or the second key): 3.4 m, i-frames, perfect-dodge window. */
   protected override performEvade(dirX?: number, dirZ?: number): boolean {
     const pilgrim = this.pilgrim;
+    if (this.swim.active && pilgrim && !pilgrim.dead && this.mode === 'playing' && !this.ui.hasOpenPanel()) {
+      if (!this.swimDive()) return false;
+      this.dodgeIframes = VERBS.iframes;
+      this.dodgeAge = 0;
+      this.dodgeOrigin.copy(this.playerPos);
+      pilgrim.invuln = Math.max(pilgrim.invuln, VERBS.iframes);
+      return true;
+    }
     if (
       !pilgrim ||
       pilgrim.dead ||
@@ -385,6 +393,7 @@ export class ActionVerbs extends AttackMove {
 
   /** The attack key went down. */
   protected pressAttack(): void {
+    if (this.afloat()) return;
     this.attackHeld = true;
     this.attackDown = 0;
     this.ensureAimPreview();
@@ -405,7 +414,7 @@ export class ActionVerbs extends AttackMove {
   }
 
   /** WASD, a jump, an evade, a skill or a new target: the attack stops. */
-  protected endAttack(): void {
+  protected override endAttack(): void {
     this.attackHeld = false;
     if (this.bufferedKey) this.buffer.clear();
   }
@@ -460,7 +469,7 @@ export class ActionVerbs extends AttackMove {
   /** A basic attack: one swing; a press during cooldown waits up to 0.25 s. */
   protected override tryBasicAttack(): boolean {
     const pilgrim = this.pilgrim;
-    if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return false;
+    if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.afloat(true)) return false;
     if (this.flight.active && !this.breakTarget) return this.diveStrike();
     if (!this.basicReady()) {
       this.buffer.press();

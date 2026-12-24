@@ -702,7 +702,7 @@ export class Water {
   }
 
   /** Ballistic droplets thrown from a point, mostly along (dx, dy, dz). */
-  spray(x: number, y: number, z: number, n: number, o: { speed: number; spread?: number; size?: number; dx?: number; dy?: number; dz?: number; radius?: number }): void {
+  spray(x: number, y: number, z: number, n: number, o: { speed: number; spread?: number; size?: number; dx?: number; dy?: number; dz?: number; radius?: number; floor?: number }): void {
     const spread = o.spread ?? 1;
     const dir = _n.set(o.dx ?? 0, o.dy ?? 1, o.dz ?? 0);
     for (let i = 0; i < n; i++) {
@@ -717,7 +717,7 @@ export class Water {
       d.vy = dir.y * s + (Math.random() - 0.3) * spread * s * 0.8;
       d.vz = dir.z * s + (Math.random() - 0.5) * spread * s * 1.3;
       d.size = (o.size ?? 0.05) * (0.22 + Math.random() * Math.random() * Math.random() * 1.5);
-      d.floor = this.groundAt(d.x + d.vx * 0.5, d.z + d.vz * 0.5);
+      d.floor = o.floor ?? this.groundAt(d.x + d.vx * 0.5, d.z + d.vz * 0.5);
     }
   }
 

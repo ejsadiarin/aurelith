@@ -395,6 +395,9 @@ export class GameBase {
     this.mage.root.position.copy(this.playerPos);
     this.mage.setFacing(this.playerFacing, true);
 
+    this.world.crowd = (into) => {
+      for (const e of this.enemies.all) if (e.alive && e.airHeight < 0.3) into.push(e.pos);
+    };
     this.world.standers = () => this.enemies.all.filter((e) => e.alive).map((e) => e.pos);
     this.enemies = new EnemyManager(this.scene, this.world, this.vfx, {
       onPlayerHit: (amount, heavy, source, attacker) => this.onPlayerHit(amount, heavy, source, attacker),
@@ -429,6 +432,10 @@ export class GameBase {
       const now = performance.now();
       if (now - lastStep < 140 || this.mode !== 'playing') return;
       lastStep = now;
+      if (this.footInWater(at)) {
+        this.audio.cue('step:water', { at, gain: this.playerSpeed > 6 ? 1.25 : 0.9 });
+        return;
+      }
       const surface = footSurface(this.world.groundMatter(at.x, at.z, this.playerPos.y));
       this.audio.cue(`step:${surface}`, { at, gain: this.playerSpeed > 6 ? 1.25 : 0.9 });
     };
@@ -1180,6 +1187,10 @@ export class GameBase {
       bossDefeated: false,
     };
   }
+  /** #153: swimming: the arms are not free (`PlayerController`). */
+  protected afloat(quiet = false): boolean { void quiet; return false; }
+  protected footInWater(at: THREE.Vector3): boolean { void at; return false; }
+  protected endAttack(): void {}
   protected cancelCharge(): void {}
   protected cancelCleave(): void {}
   protected cancelAim(): void {}

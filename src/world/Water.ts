@@ -3,7 +3,7 @@ import { PAL } from './palette';
 import { BROOKS, STREAM_NODES, STREAM_WIDTH, WATER_BODIES, type Terrain, pondRadiusAt } from './Terrain';
 import { MOOD_GLSL } from './anime/light';
 import { OVERLAY_GLSL, overlayUniforms, waterMaterial, waterScene } from './anime/WaterPass';
-import { buildSea } from './anime/Sea';
+import { buildSea, SeaPatch } from './anime/Sea';
 import { MeshBuilder, wornRock, trs } from './geometry';
 import { seatFoot, withSoftEdges } from './softShade';
 import { clamp, hash1, lerp, mulberry32, noise2, smoothstep, TAU } from './noise';
@@ -95,6 +95,8 @@ export class Water {
   readonly group = new THREE.Group();
   private readonly terrain: Terrain;
   private readonly sea: THREE.Mesh;
+  /** #153: the finer sheet of it round the hero. */
+  private readonly patch: SeaPatch;
   /** The clear surfaces: drawn by `WaterPass`, not with the world. */
   readonly surfaces: THREE.Mesh[] = [];
   private readonly fallUniforms: Record<string, THREE.IUniform>;
@@ -129,7 +131,8 @@ export class Water {
     }
 
     this.sea = buildSea();
-    waterScene.add(this.sea);
+    this.patch = new SeaPatch();
+    waterScene.add(this.sea, this.patch.mesh);
     this.surfaces.push(this.sea);
 
     const falls = this.buildFalls();
@@ -653,7 +656,8 @@ export class Water {
     return points;
   }
 
-  update(elapsed: number): void {
+  update(elapsed: number, hero?: { x: number; z: number }): void {
+    if (hero) this.patch.update(hero.x, hero.z, this.sea.visible);
     this.fallUniforms.uTime.value = elapsed;
     this.mistUniforms.uTime.value = elapsed;
     this.sparkleUniforms.uTime.value = elapsed;

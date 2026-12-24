@@ -325,6 +325,17 @@ export class Matter {
     }
   }
 
+  /** Fine spray that hangs over a splash for a moment (#153). */
+  spume(x: number, y: number, z: number, r: number): void {
+    for (let i = 0; i < 5; i++) {
+      const a = Math.random() * TAU;
+      this.volumes.spawn({
+        sheet: 'puff', x: x + Math.cos(a) * r * 0.3, y: y + 0.25 * r, z: z + Math.sin(a) * r * 0.3, vx: Math.cos(a) * r * 1.3, vz: Math.sin(a) * r * 1.3, vy: rnd(1.2, 2.4) * r * 0.7,
+        drag: 2.4, gravity: 2.4, size: r * 0.5, grow: r * rnd(1, 1.5), life: rnd(0.5, 0.9), snap: 1.6, from: 0.1, fadeOut: 0.7, opacity: 0.4, smoke: 0xe8f6fb, heat: 0,
+      });
+    }
+  }
+
   /** A breaking wall of water running out in front of (x, z), facing `yaw`. */
   wave(x: number, z: number, yaw: number, reach: number, span = 2.2, height = 1.9, duration = 1.15): void {
     this.water.wave(x, z, yaw, span, reach * 0.28, reach, height, duration);

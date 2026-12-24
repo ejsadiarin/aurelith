@@ -49,6 +49,8 @@ import type { SmallKind } from './creatures/flutter';
 import { SmallLife } from './creatures/SmallLife';
 import { outerness, sectorAt } from './regions';
 import { waterScene } from './anime/WaterPass';
+import { MOOD } from './anime/moods';
+import { seaHeight } from './anime/swash';
 import { updateAir } from './anime/AirPass';
 import { Ambience } from './anime/Ambience';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -1166,6 +1168,41 @@ export class World {
     return Math.max(0, LAKE.level - this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
   }
 
+  /** Level of the water at (x, z) with no wave on it: the sea, a lake, a pond, a river; -Infinity on dry land (#153). */
+  stillWater(x: number, z: number): number {
+    if (this.zoneId !== 'valley') return -Infinity;
+    if (z > 400 && inland(x, z) < 0) return 0;
+    return this.waterAt(x, z);
+  }
+
+  /** The surface as it stands there now, waves and run-up. */
+  waterTop(x: number, z: number): number {
+    if (this.zoneId !== 'valley') return -Infinity;
+    const land = z > 400 ? inland(x, z) : Infinity;
+    if (land < 12) return seaHeight(x, -land, MOOD[26]) + 0.03 * Math.sin(MOOD[26] * 0.05);
+    return this.waterAt(x, z);
+  }
+
+  /** Level of water within some steps of (x, z). */
+  nearWater(x: number, z: number): number {
+    if (this.zoneId !== 'valley') return -Infinity;
+    if (z > 400 && inland(x, z) < 18) return 0;
+    for (const body of WATER_BODIES) if (Math.hypot(x - body.x, z - body.z) < body.radius * 1.3 + 8) return body.level;
+    return this.waterAt(x, z);
+  }
+
+  /** The Hollow, collected without a new list each time: set by the game. */
+  crowd: (into: Array<{ x: number; y: number; z: number }>) => void = () => {};
+  private readonly stirring: Array<{ x: number; y: number; z: number }> = [];
+
+  /** Everyone but the hero who could stand in water. */
+  stirrers(): ReadonlyArray<{ x: number; y: number; z: number }> {
+    this.stirring.length = 0;
+    this.crowd(this.stirring);
+    this.creatures?.bodies(this.stirring);
+    return this.stirring;
+  }
+
   /** Push a flying position out of the sandstone formations. */
   resolveFlightCollision(position: THREE.Vector3, radius = 1.2): boolean {
     // #53: the Training slab is rock too: flight doesn't pass through it.
@@ -1454,7 +1491,7 @@ export class World {
       this.valleyPhysics.focusTerrain(focus.x, focus.z);
       this.valleyPhysics.step(dt);
       this.terrainField.update(elapsed, this.viewCamera ?? undefined);
-      this.water.update(elapsed);
+      this.water.update(elapsed, focus);
       this.flora.update(elapsed);
       this.ruins.update(elapsed);
       this.shrines.update(dt, elapsed);

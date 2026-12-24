@@ -70,12 +70,37 @@ export const LIFTED_SHADOWS = /* glsl */ `
 /** How flushed the hero's cheeks are, 0..1 (#149): `VrmFace` sets it. */
 export type Blush = { value: number };
 
+/** #153: how wet the body is: x the height in the world it is wet up to, y how much, 0…1. */
+export type Soak = { value: THREE.Vector2 };
+
+/** Wet cloth and hair turn dark and shine; wet skin only shines. */
+export function getWet(material: MToonMaterial, kind: Exclude<VrmMaterialClass, 'overlay'>, soak: Soak): void {
+  const [dark, shine] = { skin: [0.9, 0.55], hair: [0.66, 0.6], cloth: [0.56, 0.5] }[kind];
+  (material.uniforms as Record<string, THREE.IUniform>).uSoak = soak;
+  material.fragmentShader = material.fragmentShader
+    .replace('uniform float opacity;', 'uniform float opacity;\nuniform vec2 uSoak;')
+    .replace('// -- MToon: Emission', `#ifndef OUTLINE
+  if ( uSoak.y > 0.004 ) {
+    vec3 soakAt = cameraPosition - vViewPosition * mat3( viewMatrix );
+    // The edge of the wet creeps in tongues.
+    float soakRag = sin( soakAt.x * 23.0 + sin( soakAt.z * 17.0 ) * 1.6 ) * 0.03 + sin( soakAt.z * 41.0 + soakAt.x * 13.0 ) * 0.018;
+    float soakHow = smoothstep( 0.05, -0.05, soakAt.y - uSoak.x + soakRag ) * uSoak.y;
+    col *= mix( vec3( 1.0 ), vec3( ${f(dark)}, ${f(dark * 1.03)}, ${f(Math.min(1, dark * 1.09))} ), soakHow );
+    vec3 soakL = normalize( ( viewMatrix * vec4( M_SUN_DIR, 0.0 ) ).xyz );
+    float soakG = pow( max( dot( normal, normalize( soakL + viewDir ) ), 0.0 ), 60.0 );
+    float soakE = 1.0 - max( dot( viewDir, normal ), 0.0 );
+    col += ( M_SUN * smoothstep( 0.35, 0.6, soakG ) * 0.8 + M_SKY * soakE * soakE * soakE * 0.55 ) * soakHow * ${f(shine)};
+  }
+  #endif
+  // -- MToon: Emission`);
+}
+
 /**
  * #149, what an animator adds by hand after the two tones: a hard bright rim
  * on the side of the sun, a band of shine round the crown of the hair, and
  * blush on the cheeks, soft with a few short strokes over it.
  */
-function finish(material: MToonMaterial, kind: VrmMaterialClass, blush: Blush): void {
+function finish(material: MToonMaterial, kind: VrmMaterialClass, blush: Blush, soak: Soak): void {
   const rim = { skin: 0.3, overlay: 0, hair: 0.42, cloth: 0.3 }[kind];
   (material.uniforms as Record<string, THREE.IUniform>).uBlush = blush;
   const parts = [`
@@ -100,6 +125,7 @@ function finish(material: MToonMaterial, kind: VrmMaterialClass, blush: Blush): 
       col *= mix( vec3( 1.0 ), vec3( 1.0, 0.6, 0.58 ), clamp( soft * uBlush * 0.85, 0.0, 1.0 ) );
       col *= mix( vec3( 1.0 ), vec3( 0.93, 0.42, 0.4 ), line * smoothstep( 0.3, 0.9, uBlush ) * 0.75 );
     }`);
+  if (kind !== 'overlay') getWet(material, kind, soak);
   material.fragmentShader = material.fragmentShader
     .replace('uniform float opacity;', 'uniform float opacity;\nuniform float uBlush;')
     .replace('// -- MToon: Emission', `#ifndef OUTLINE
@@ -122,7 +148,7 @@ export function sinkOutline(material: MToonMaterial, metres: number): void {
 }
 
 /** Tune every MToon material in place. Returns them for `update(dt)` and disposal. */
-export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }): THREE.Material[] {
+export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak = { value: new THREE.Vector2(0, 0) }): THREE.Material[] {
   const seen = new Set<THREE.Material>();
   vrm.scene.traverse((object) => {
     const mesh = object as THREE.Mesh;
@@ -158,7 +184,7 @@ export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }): THREE.Mate
         material.outlineLightingMixFactor = 0.6;
         sinkOutline(material, tune.sink);
       }
-      finish(material, kind, blush);
+      finish(material, kind, blush, soak);
       material.vertexShader = material.vertexShader.replace('#include <shadowmap_vertex>', LIFTED_SHADOWS);
       for (const map of [material.map, material.shadeMultiplyTexture]) {
         if (map && map.anisotropy < 4) {
