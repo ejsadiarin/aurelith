@@ -312,19 +312,26 @@ export interface BeastWays {
   watch: string;
   /** Half its length: how far it keeps from trunks and walls (m). */
   bulk: number;
+  /** Lets itself be petted (#148): village pets trust anyone, wild ones whoever stood still a while. */
+  pet?: { tame: boolean; reach: number; clip: string };
   /** Rests and strolls on streets and paths only. */
   onRoads?: boolean;
 }
 
 export class Beast implements Brain {
   readonly body: Body;
-  state: 'rest' | 'walk' | 'watch' | 'run' = 'rest';
+  state: 'rest' | 'walk' | 'watch' | 'run' | 'come' | 'pet' = 'rest';
   private clock: number;
   private rest: string;
   private speed = 0;
   private toX = 0;
   private toZ = 0;
   private slope = 0;
+  /** Seconds someone has stood quietly near, and seconds it still remembers a kind hand. */
+  private calm = 0;
+  private fond = 0;
+  private came = false;
+  private side = 1;
 
   constructor(
     private readonly ways: BeastWays,
@@ -381,11 +388,57 @@ export class Beast implements Brain {
     return false;
   }
 
+  /** Toward someone, round whatever stands between: the least turn that is free, on the side it took before. */
+  private around(to: { x: number; z: number }, land: Land): void {
+    const b = this.body;
+    const aim = Math.atan2(to.x - b.x, to.z - b.z);
+    const free = (a: number): boolean => [0.06, 0.3, 0.7, 1.2].every((d) => land.open(b.x + Math.sin(a) * d, b.z + Math.cos(a) * d, this.ways.bulk));
+    let way = aim;
+    for (let k = 0; k < 13; k++) {
+      const turn = Math.ceil(k / 2) * 0.35 * (k % 2 ? this.side : -this.side);
+      if (!free(aim + turn)) continue;
+      way = aim + turn;
+      if (Math.abs(turn) > 0.3) this.side = Math.sign(turn);
+      break;
+    }
+    this.toX = b.x + Math.sin(way) * 2;
+    this.toZ = b.z + Math.cos(way) * 2;
+  }
+
+  /** At ease with whoever stands there. */
+  get easy(): boolean {
+    const { pet } = this.ways;
+    return pet !== undefined && (pet.tame || this.fond > 0 || this.calm > 4);
+  }
+
+  /** Near enough, and willing, to be petted. */
+  willing(stir: Stir): boolean {
+    const { pet } = this.ways;
+    if (!pet || !this.easy || this.state === 'run' || (this.state === 'pet' && this.clock > 1)) return false;
+    return stir.speed < 3 && Math.abs(stir.y - this.body.y) < 1.5 && Math.hypot(stir.x - this.body.x, stir.z - this.body.z) < pet.reach + (this.state === 'rest' && this.rest === 'sleep' ? 0.35 : 0.9);
+  }
+
+  /** A kind hand: it turns to it, leans in and stays a while. */
+  pet(): void {
+    this.state = 'pet';
+    this.clock = 4.2;
+    this.fond = 120;
+  }
+
   update(dt: number, stir: Stir, land: Land): void {
     const b = this.body;
     const { ways } = this;
     this.clock -= dt;
-    const scared = fright(b, stir, ways.shy);
+    const gap = Math.hypot(stir.x - b.x, stir.z - b.z);
+    this.fond = Math.max(0, this.fond - dt);
+    if (gap > 16 || stir.speed > 3) {
+      this.calm = 0;
+      this.came = false;
+    } else if (stir.speed < 0.5) this.calm += dt;
+    // At ease, only a loud blow or someone sprinting at it drives it off.
+    const loud = stir.bang !== null && stir.bang.age < 1.5 && Math.hypot(stir.bang.x - b.x, stir.bang.z - b.z) < 34;
+    if (loud) this.fond = this.calm = 0;
+    const scared = loud || (this.easy ? stir.speed > 6 && gap < Math.min(3, ways.shy) : fright(b, stir, ways.shy));
     if (scared && this.state !== 'run') {
       const from = stir.bang && stir.bang.age < 1.5 ? stir.bang : stir;
       if (this.aim(land, from)) {
@@ -393,9 +446,16 @@ export class Beast implements Brain {
         this.clock = 9;
       }
     }
-    const near = Math.hypot(stir.x - b.x, stir.z - b.z);
+    const near = gap;
     let want = 0;
+    let lean = 0;
     b.pace = 1;
+    // Someone stands there quietly: it comes to see, once.
+    if (ways.pet && !this.came && this.easy && this.calm > 1.5 && near < 11 && near > ways.pet.reach + 0.3 && (this.state === 'watch' || (this.state === 'rest' && this.rest !== 'sleep'))) {
+      this.came = true;
+      this.state = 'come';
+      this.clock = 24;
+    }
     switch (this.state) {
       case 'rest':
         b.clip = this.rest;
@@ -417,6 +477,34 @@ export class Beast implements Brain {
           this.pick();
         }
         break;
+      case 'come':
+        // Up to whoever waits there, and no nearer than a hand reaches.
+        this.around(stir, land);
+        want = ways.walk.speed;
+        if (near < ways.pet!.reach || stir.speed > 3) {
+          want = 0;
+          this.state = 'watch';
+          this.clock = 9;
+        }
+        break;
+      case 'pet': {
+        // One that sleeps sleeps on.
+        const asleep = this.rest === 'sleep' && b.clip === 'sleep';
+        if (!asleep && near > ways.pet!.reach + 0.08 && this.clock > 2.2) {
+          // The last step into the hand is its own.
+          this.around(stir, land);
+          want = ways.walk.speed;
+        } else if (!asleep) {
+          b.clip = ways.pet!.clip;
+          b.yaw = turnTo(b.yaw, Math.atan2(stir.x - b.x, stir.z - b.z), 2.6 * dt);
+          lean = Math.sin(this.clock * 2.6) * 0.075 * Math.min(1, this.clock, 4.2 - this.clock);
+        }
+        if (this.clock <= 0 || near > ways.pet!.reach + 1.6) {
+          this.state = asleep ? 'rest' : 'watch';
+          this.clock = 5;
+        }
+        break;
+      }
       case 'walk':
         want = ways.walk.speed;
         break;
@@ -426,7 +514,7 @@ export class Beast implements Brain {
     }
     if (want > 0) {
       const left = Math.hypot(this.toX - b.x, this.toZ - b.z);
-      if (left < 0.7 || this.clock <= 0) {
+      if ((left < 0.7 && this.state !== 'come' && this.state !== 'pet') || this.clock <= 0) {
         // Ran far enough: turn round and look.
         this.state = this.state === 'run' ? 'watch' : 'rest';
         this.clock = 2 + this.rnd() * 3;
@@ -441,7 +529,7 @@ export class Beast implements Brain {
       if (land.open(nx, nz, this.ways.bulk)) {
         b.x = nx;
         b.z = nz;
-      } else this.clock = 0;
+      } else if (this.state !== 'come' && this.state !== 'pet') this.clock = 0;
       const gait = this.speed > (ways.walk.speed + ways.run.speed) / 2 ? ways.run : ways.walk;
       if (want > 0 || this.speed > ways.walk.speed * 0.4) {
         b.clip = gait.clip;
@@ -453,5 +541,6 @@ export class Beast implements Brain {
     const behind = land.ground(b.x - Math.sin(b.yaw) * 0.6, b.z - Math.cos(b.yaw) * 0.6);
     this.slope += (Math.atan2(ahead - behind, 1.2) - this.slope) * ease(6, dt);
     b.pitch = this.slope;
+    b.roll += (lean - b.roll) * ease(7, dt);
   }
 }

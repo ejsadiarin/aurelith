@@ -774,6 +774,11 @@ export const CUES: Record<string, AudioCue> = {
   'step:stone': { release: L([s('step_stone', 0.3)]), priority: 0, tier: 'step' },
   'step:dirt': { release: L([s('step_dirt', 0.3)]), priority: 0, tier: 'step' },
   'step:wood': { release: L([s('step_wood', 0.32)]), priority: 0, tier: 'step' },
+  // #148: animals under a kind hand. A purr is a low flutter, some 24 beats a second, that swells with each breath.
+  'pet:cat': { release: L([s('cloth', 0.25)], Array.from({ length: 62 }, (_, i): SynthLayer => ({ k: 'sub', f0: 96, f1: 62, dur: 0.05, peak: 0.05 * (0.45 + 0.55 * Math.sin((i / 31) * Math.PI) ** 2), at: 0.25 + i * 0.042 }))), priority: 1, tier: 'soft' },
+  'pet:dog': { release: L([s('cloth', 0.3), s('cloth', 0.25, { at: 0.7 })], Array.from({ length: 8 }, (_, i): SynthLayer => ({ k: 'whoosh', f0: i % 2 ? 1500 : 1050, f1: i % 2 ? 1000 : 1400, dur: 0.15, peak: 0.03, q: 1.6, at: 0.4 + i * 0.19 }))), priority: 1, tier: 'soft' },
+  'pet:fox': { release: L([s('cloth', 0.28)], [0.5, 0.72, 1.3].map((at, i): SynthLayer => ({ k: 'zap', wave: 'sine', f0: 620 + i * 60, f1: 880, dur: 0.12, peak: 0.02, at }))), priority: 1, tier: 'soft' },
+  'pet:horse': { release: L([s('cloth', 0.35), s('cloth', 0.3, { at: 0.8 })], Array.from({ length: 11 }, (_, i): SynthLayer => ({ k: 'whoosh', f0: 520 - i * 18, f1: 300, dur: 0.07, peak: 0.07 * (1 - i / 14), q: 0.9, at: 0.7 + i * 0.05 }))), priority: 1, tier: 'soft' },
   'ui:ready': { release: L([s('ui_chime', 0.25)]), priority: 0, tier: 'faint' },
   'ui:denied': { release: L([s('ui_error', 0.3)], [sub(90, 60, 0.12, 0.05)]), priority: 0, tier: 'faint' },
 };

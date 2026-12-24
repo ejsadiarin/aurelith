@@ -1,7 +1,8 @@
 /**
  * Creatures (#140): npm run creature:check (production preview, GPU, sandbox).
  * Each place shows its own; they never block a step, take a target or a hit;
- * walking up and a loud blow send them off, and they come back; fps per place
+ * walking up and a loud blow send them off, and they come back; one comes to
+ * who stands still and is petted (#148); fps per place
  * with and without them.
  */
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
@@ -27,6 +28,24 @@ try {
   await debug(page, "__a.settings.preset('high')");
   const groups = [...new Set((await all()).map((c) => c.group))];
   check(groups.length >= 11, `${groups.length} groups, ${(await all()).length} animals`);
+
+  // #148: who stands still is visited, and the real key pets. First of all: the village's raid would follow the hero.
+  await run('__a.pause();');
+  const shy = (await of('ember-foxes'))[1];
+  await run(`__a.teleport(${shy.x + 30}, ${shy.z}); await __a.step(400, { render: false });`);
+  const calm = (await of('ember-foxes'))[1];
+  await run(`__a.teleport(${calm.x + 9.5}, ${calm.z}); await __a.step(2, { render: false });`);
+  const asked = (): Promise<string> => debug<string>(page, "__a.inventory.state().prompt ?? ''");
+  const early = await asked();
+  let label = '';
+  for (let k = 0; k < 120 && !label; k++) {
+    await run('await __a.step(20, { render: false });');
+    label = await asked();
+  }
+  await page.keyboard.press('KeyG');
+  await run('await __a.step(40, { render: false });');
+  check(early === '' && label === 'Pet the fox' && (await of('ember-foxes')).some((c) => c.state === 'pet'), `a fox comes to who waits ("${label}") and is petted`);
+  await debug(page, '__a.pause(false)');
 
   const places: Array<[string, number, number]> = [['pier-gulls', -38, 846], ['ember-foxes', 574, 250], ['spirit-foxes', -790, 58], ['arctic-foxes', 716, -690], ['village-dog', 662, 196], ['meadow-horses', 100, 300], ['peak-eagles', -760, -748]];
   for (const [group, x, z] of places) {

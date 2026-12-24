@@ -47,6 +47,38 @@ describe('beasts (#140)', () => {
     live(b, 0.1, { ...far, bang: { x: b.body.x + 15, z: b.body.z, age: 0 } });
     expect(b.state).toBe('run');
   });
+  it('a village pet comes to whoever stands still, and likes a hand (#148)', () => {
+    const cat = new Beast({ ...fox, shy: 1.6, pet: { tame: true, reach: 0.95, clip: 'sit' } }, mulberry32(4), flat);
+    const hero = { ...far, x: cat.body.x + 6, z: cat.body.z };
+    live(cat, 14, hero);
+    expect(Math.hypot(cat.body.x - hero.x, cat.body.z - hero.z)).toBeLessThan(1.2);
+    expect(cat.willing(hero)).toBe(true);
+    cat.pet();
+    live(cat, 1, hero);
+    expect([cat.state, cat.body.clip]).toEqual(['pet', 'sit']);
+    live(cat, 0.1, { ...hero, bang: { x: hero.x, z: hero.z, age: 0 } });
+    expect(cat.state).toBe('run');
+  });
+  it('a fox lets no one near who walks up, only who waits', () => {
+    const ways = { ...fox, pet: { tame: false, reach: 1.15, clip: 'sit' } };
+    const b = new Beast(ways, mulberry32(4), flat);
+    live(b, 0.2, { ...far, x: b.body.x + 3, z: b.body.z, speed: 5 });
+    expect(b.state).toBe('run');
+    const c = new Beast(ways, mulberry32(4), flat);
+    const hero = { ...far, x: c.body.x + 10, z: c.body.z };
+    live(c, 2, hero);
+    expect(c.easy).toBe(false);
+    live(c, 24, hero);
+    expect(c.willing(hero)).toBe(true);
+  });
+  it('walks round a bush on its way to someone', () => {
+    const cat = new Beast({ ...fox, shy: 1.6, pet: { tame: true, reach: 0.95, clip: 'sit' } }, mulberry32(4), flat);
+    const hero = { ...far, x: cat.body.x + 7, z: cat.body.z };
+    const bush = { x: cat.body.x + 3.5, z: cat.body.z };
+    const land: Land = { ...flat, open: (x, z) => Math.hypot(x - bush.x, z - bush.z) > 1.3 };
+    live(cat, 24, hero, () => expect(land.open(cat.body.x, cat.body.z, 0)).toBe(true), land);
+    expect(cat.willing(hero)).toBe(true);
+  });
   it('never step into what is closed to them', () => {
     const shut: Land = { ...flat, open: (x) => x < 6 };
     const b = new Beast(fox, mulberry32(11), shut);

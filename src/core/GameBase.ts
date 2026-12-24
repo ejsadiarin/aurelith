@@ -566,6 +566,8 @@ export class GameBase {
       this.mage.setTransparent(0.6);
       await this.compileScene();
       this.touchPrograms();
+      // The title went on while we waited and hid what is far off again (the animals): their shadows' programs link in this frame.
+      for (const object of hidden) object.visible = true;
       this.postFx.warmUp();
       // three reads UNPACK_ROW_LENGTH / SKIP_* back with blocking getParameter
       // calls on its first partial texture upload (the terrain damage field on
@@ -1289,7 +1291,7 @@ export class GameBase {
       orbs: () => this.vfx.activeOrbs(),
       arrows: () => this.vfx.arrows.list(),
       /** Linked programs, to name one that links late. */
-      programs: () => (this.renderer.info.programs ?? []).map((p) => `${p.name}#${p.id}:${p.cacheKey.length}`),
+      programs: () => (this.renderer.info.programs ?? []).map((p) => `${p.name}#${p.id}:${p.cacheKey.length}:${/aurelith-[\w-]+/.exec(p.cacheKey)?.[0] ?? p.cacheKey.slice(0, 40)}`),
       census: () => {
         const counts: Record<string, number> = {};
         this.scene.traverse((object) => {

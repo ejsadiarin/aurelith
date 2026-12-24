@@ -61,7 +61,7 @@ export const GATES: readonly Gate[] = [
     // Animals: they live, flee and come back, and nothing in the game can touch them.
     id: 'creatures',
     script: 'creature:check',
-    triggers: ['src/world/creatures/', 'scripts/assets/build-creatures.ts', 'public/assets/models/creatures/'],
+    triggers: ['src/world/creatures/', 'scripts/assets/build-creatures.ts', 'scripts/assets/groom.ts', 'scripts/assets/heads.ts', 'scripts/assets/locks.ts', 'public/assets/models/creatures/'],
     browser: true,
   },
   {

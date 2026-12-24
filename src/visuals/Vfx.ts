@@ -1416,6 +1416,16 @@ export class SpellVfx {
     }
   }
 
+  /** #148: a few warm motes rise from a petted animal. */
+  fondness(at: THREE.Vector3, spread: number): void {
+    if (this.disposed) return;
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * TAU;
+      const p = this.sparkP(at.x + Math.cos(a) * spread, at.y + rand(-0.05, 0.15), at.z + Math.sin(a) * spread, Math.cos(a) * 0.08, rand(0.22, 0.5), Math.sin(a) * 0.08, rand(1.2, 2.1), rand(0.018, 0.034), 0, i % 3 ? 0xffb7a0 : SOLAR, 1.3, -0.05, 0.6);
+      if (p) p.delay = 0.7 + i * 0.28;
+    }
+  }
+
   /** #133: a killing blow is a breath of dust carried along with it; the body does the rest (`DeathFx`). */
   enemyDeath(at: THREE.Vector3, height = 1.8, dir?: { x: number; z: number }): void {
     if (this.disposed) return;

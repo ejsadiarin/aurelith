@@ -58,6 +58,7 @@ export type GraphActionId =
   | 'victory'
   | 'fidget'
   | 'interact'
+  | 'kneel'
   | 'idle';
 
 /** The ability action pose, driven by the Mage's ActionTimeline (#12). */
@@ -142,6 +143,7 @@ const CLIP = {
   // The staff raised to the light (#12).
   victoryLoop: 'Idle_Torch_Loop',
   interact: 'Interact',
+  kneel: 'Fixing_Kneeling',
 } as const;
 
 /** Directional loops derived by scripts/assets/directional.ts, GAIT_DIRECTIONS order after forward. */
@@ -304,6 +306,8 @@ export class AnimGraph {
   // --- Base state
   private state_: BaseState = 'loco';
   private stateTime = 0;
+  /** The one-shot is the kneel, not the reach. */
+  private kneeling = false;
   private stateParam = 0;
   private moving = false;
   private braking = false;
@@ -507,7 +511,9 @@ export class AnimGraph {
         this.enter('fidget', opts.fade ?? 0.6);
         break;
       case 'interact':
-        this.enter('interact', opts.fade ?? 0.28);
+      case 'kneel':
+        this.kneeling = id === 'kneel';
+        this.enter('interact', opts.fade ?? (id === 'kneel' ? 0.42 : 0.28));
         break;
       case 'idle':
         this.action = null;
@@ -859,7 +865,7 @@ export class AnimGraph {
         this.phase = wrap01(this.contact[0] + 0.02);
         this.moving = input.speed > MOVE_OFF;
       }
-      if (state !== 'interact' || this.stateTime > 1.6 || input.speed > MOVE_ON) this.enter('loco', state === 'dash' ? BLEND.dashEnd : 0.36, state === 'dash' ? 0.35 : 0);
+      if (state !== 'interact' || this.stateTime > (this.kneeling ? 3.6 : 1.6) || input.speed > MOVE_ON) this.enter('loco', state === 'dash' ? BLEND.dashEnd : 0.36, state === 'dash' ? 0.35 : 0);
       return;
     }
     // Idle fidgets after a quiet while.
@@ -975,7 +981,8 @@ export class AnimGraph {
         this.at(this.manner.fidgets[this.fidgetIndex], time, legs, torso, 'base', 1);
         break;
       case 'interact':
-        this.at(CLIP.interact, time, legs, torso, 'base', 1);
+        if (this.kneeling) this.loop(CLIP.kneel, time, legs, torso, 'base', 1);
+        else this.at(CLIP.interact, time, legs, torso, 'base', 1);
         break;
     }
   }

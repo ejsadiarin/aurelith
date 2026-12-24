@@ -1,3 +1,4 @@
+import type { CreatureKind } from '../world/creatures/Creatures';
 import { EMBERWICK } from '../world/village/Emberwick';
 import { CAMERA } from './cameraRig';
 import * as THREE from 'three';
@@ -33,6 +34,8 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { TidalStance } from './TidalStance';
+
+const PET_LABEL: Partial<Record<CreatureKind, string>> = { cat: 'Pet the cat', dog: 'Pet the dog', fox: 'Pet the fox', horse: 'Stroke the horse' };
 
 /**
  * Shrines, the Warden, interaction, HUD presentation, loot and player death/respawn.
@@ -220,6 +223,11 @@ export class EncounterDirector extends TidalStance {
       }
     }
     if (!target) target = loot;
+    // #148: an animal within reach that is at ease.
+    if (!target && !this.inCombat && !this.flight.active) {
+      const friend = this.world.wildlife?.willing();
+      if (friend) target = { kind: 'pet', label: PET_LABEL[friend.kind] ?? 'Pet it', distance: distanceXZ(this.playerPos, _vecA.set(friend.x, 0, friend.z)) };
+    }
     this.setInteractPrompt(target);
     if (target?.kind === 'shrine') {
       this.fireHint('shrine', `Press ${this.keyOf('interact')} at the Halo Stone. The Hollow will come to stop you.`, 4500);
@@ -242,6 +250,8 @@ export class EncounterDirector extends TidalStance {
       this.beginBossEncounter();
     } else if (target.kind === 'loot' && target.lootId !== undefined) {
       this.pickUpLoot(target.lootId);
+    } else if (target.kind === 'pet') {
+      this.petAnimal();
     } else if (target.kind === 'restore') {
       const n = this.world.resetRegion('emberwick');
       this.ui.showBanner('VILLAGE RESTORATION', 'Emberwick', `${n} homes and hearths stand again.`, 4200);
@@ -249,6 +259,19 @@ export class EncounterDirector extends TidalStance {
       this.setInteractPrompt(null);
       this.save();
     }
+  }
+
+  /** #148: down on a knee for a small one, a hand to the neck of a horse. Any step ends it. */
+  protected petAnimal(): void {
+    const friend = this.world.wildlife?.willing();
+    if (!friend) return;
+    friend.brain.pet();
+    this.playerFacing = Math.atan2(friend.x - this.playerPos.x, friend.z - this.playerPos.z);
+    const tall = friend.kind === 'horse';
+    this.mage.play(tall ? 'interact' : 'kneel');
+    this.audio.cue(`pet:${friend.kind}`, { at: { x: friend.x, y: friend.y + 0.4, z: friend.z } });
+    this.vfx.fondness(_vecA.set(friend.x, friend.y + (tall ? 1.5 : 0.42), friend.z), tall ? 0.5 : 0.22);
+    this.setInteractPrompt(null);
   }
 
   /**

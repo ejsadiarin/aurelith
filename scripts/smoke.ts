@@ -185,6 +185,7 @@ async function main(): Promise<void> {
       type VfxStats = { geometries: number; materials: number; programs: number; vfxObjects: number };
       const settle = `(async () => { __aurelith.pause(); await __aurelith.step(240); __aurelith.resume(); const s = __aurelith.vfx.stats(); const c = __aurelith.vfx.census(); let v = 0; for (const k in c) if (/SpellVfx|vfx-/.test(k)) v += c[k]; return { ...s, vfxObjects: v }; })()`;
       const before = await debug<VfxStats>(page, settle);
+      const linked = await debug<string[]>(page, '__aurelith.vfx.programs()');
       await debug(page, `(async () => {
         const a = __aurelith; a.pause();
         const bars = ${JSON.stringify((['staff', 'katana', 'longsword'] as const).map((family) => [family, SPELLS.filter((s) => s !== 'breath' && weaponAllows(s, family) && (family === 'staff' || !weaponAllows(s, 'staff')) && (family !== 'longsword' || !weaponAllows(s, 'katana')))]))};
@@ -200,7 +201,8 @@ async function main(): Promise<void> {
       const after = await debug<VfxStats>(page, settle);
       const line = `vfx objects ${before.vfxObjects}→${after.vfxObjects}, materials ${before.materials}→${after.materials}, programs ${before.programs}→${after.programs}, geometries ${before.geometries}→${after.geometries}`;
       if (after.vfxObjects > before.vfxObjects || after.materials > before.materials || after.programs > before.programs) {
-        console.error(`vfx allocation drift after a second sweep: ${line}`);
+        const late = (await debug<string[]>(page, '__aurelith.vfx.programs()')).filter((q) => !linked.includes(q));
+        console.error(`vfx allocation drift after a second sweep: ${line}${late.length ? `; late: ${late.join(', ')}` : ''}`);
         failed = true;
       } else console.log(`vfx: a second sweep allocates nothing that stays (${line})`);
     }

@@ -78,14 +78,14 @@ const beasts = (ways: BeastWays) => (rnd: () => number, land: Land): Brain => ne
 
 const FOXY = { walk: { clip: 'walk', speed: 0.75 }, run: { clip: 'run', speed: 5.6 }, watch: 'alert', flight: 17, wary: 1.9 };
 const foxes = (x: number, z: number, r: number): BeastWays => ({
-  ...FOXY, home: { x, z, r }, shy: 7, bulk: 0.7,
+  ...FOXY, home: { x, z, r }, shy: 7, bulk: 0.7, pet: { tame: false, reach: 0.9, clip: 'sit' },
   rests: [{ clip: 'idle', for: [3, 7], often: 3 }, { clip: 'sit', for: [6, 14], often: 3 }, { clip: 'sleep', for: [16, 40], often: 1.4 }, { clip: 'scratch', for: [2.4, 3.4], often: 1 }, { clip: 'bow', for: [2, 3], often: 0.5 }],
 });
-const pets = (x: number, z: number, r: number, run: number): BeastWays => ({
-  ...foxes(x, z, r), onRoads: true, shy: 1.6, wary: 3, watch: 'sit', flight: 7, run: { clip: 'trot', speed: run },
+const pets = (x: number, z: number, r: number, run: number, reach: number): BeastWays => ({
+  ...foxes(x, z, r), pet: { tame: true, reach, clip: 'sit' }, onRoads: true, shy: 1.6, wary: 3, watch: 'sit', flight: 7, run: { clip: 'trot', speed: run },
 });
 const horses = (x: number, z: number, r: number): BeastWays => ({
-  home: { x, z, r }, shy: 8, bulk: 1.7, wary: 1.8, watch: 'idle', flight: 34, walk: { clip: 'walk', speed: 1.25 }, run: { clip: 'run', speed: 8.4 },
+  home: { x, z, r }, shy: 8, bulk: 1.7, pet: { tame: false, reach: 1.95, clip: 'idle' }, wary: 1.8, watch: 'idle', flight: 34, walk: { clip: 'walk', speed: 1.25 }, run: { clip: 'run', speed: 8.4 },
   rests: [{ clip: 'graze', for: [8, 22], often: 5 }, { clip: 'idle', for: [4, 10], often: 2 }],
 });
 
@@ -96,9 +96,9 @@ export const GROUPS: Group[] = [
   { name: 'ember-foxes', kind: 'fox', coat: 'red', count: 3, at: { x: 590, z: 262, reach: 150 }, size: 0.36, brain: beasts(foxes(590, 262, 22)) },
   { name: 'spirit-foxes', kind: 'fox', coat: 'spirit', count: 4, at: { x: -776, z: 74, reach: 120 }, size: 0.36, brain: beasts(foxes(-776, 74, 24)) },
   { name: 'arctic-foxes', kind: 'fox', coat: 'arctic', count: 3, at: { x: 732, z: -672, reach: 170 }, size: 0.36, brain: beasts(foxes(732, -672, 26)) },
-  { name: 'village-cats', kind: 'cat', coat: 'tabby', count: 2, at: { x: 662, z: 190, reach: 110 }, size: 0.23, brain: beasts(pets(662, 190, 13, 2.4)) },
-  { name: 'village-cat', kind: 'cat', coat: 'smoke', count: 1, at: { x: 688, z: 202, reach: 110 }, size: 0.23, brain: beasts(pets(688, 202, 10, 2.4)) },
-  { name: 'village-dog', kind: 'dog', coat: 'shiba', count: 1, at: { x: 676, z: 196, reach: 110 }, size: 0.31, brain: beasts(pets(676, 196, 15, 2.9)) },
+  { name: 'village-cats', kind: 'cat', coat: 'tabby', count: 2, at: { x: 662, z: 190, reach: 110 }, size: 0.23, brain: beasts(pets(662, 190, 13, 2.4, 0.74)) },
+  { name: 'village-cat', kind: 'cat', coat: 'smoke', count: 1, at: { x: 688, z: 202, reach: 110 }, size: 0.23, brain: beasts(pets(688, 202, 10, 2.4, 0.74)) },
+  { name: 'village-dog', kind: 'dog', coat: 'shiba', count: 1, at: { x: 676, z: 196, reach: 110 }, size: 0.31, brain: beasts(pets(676, 196, 15, 2.9, 0.8)) },
   { name: 'meadow-horses', kind: 'horse', coat: 'bay', count: 4, at: { x: 118, z: 318, reach: 300 }, size: 0.98, brain: beasts(horses(118, 318, 24)) },
   { name: 'pale-horses', kind: 'horse', coat: 'cream', count: 3, at: { x: 96, z: 346, reach: 300 }, size: 0.98, brain: beasts(horses(96, 346, 20)) },
 ];
@@ -158,6 +158,22 @@ export class Creatures {
       herd.near(eye, brains);
       herd.commit();
     }
+  }
+
+  /** The nearest one that would be petted, if any (#148). */
+  willing(): { kind: CreatureKind; x: number; y: number; z: number; brain: Beast } | null {
+    let best: ReturnType<Creatures['willing']> = null;
+    let near = Infinity;
+    for (const { group, herd, brains } of this.living) {
+      if (!herd.mesh.visible) continue;
+      for (const brain of brains) {
+        if (!(brain instanceof Beast) || !brain.willing(this.stir)) continue;
+        const { x, y, z } = brain.body;
+        const d = Math.hypot(x - this.stir.x, z - this.stir.z);
+        if (d < near) [near, best] = [d, { kind: group.kind, x, y, z, brain }];
+      }
+    }
+    return best;
   }
 
   /** Debug and checks: who is where, doing what. */
