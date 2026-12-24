@@ -404,6 +404,11 @@ export class Creatures {
     return null;
   }
 
+  /** Where the bodies near the hero are, into a list of the caller's. */
+  bodies(into: Array<{ x: number; y: number; z: number }>): void {
+    for (const { herd, brains } of this.living) if (herd.mesh.visible) for (const { body } of brains) into.push(body);
+  }
+
   /** The nearest one that would be petted, if any (#148). */
   willing(): { kind: CreatureKind; x: number; y: number; z: number; brain: Beast } | null {
     let best: ReturnType<Creatures['willing']> = null;

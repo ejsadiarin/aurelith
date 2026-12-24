@@ -1041,6 +1041,11 @@ export const CUES: Record<string, AudioCue> = {
   'step:stone': { release: L([s('step_stone', 0.3)]), priority: 0, tier: 'step' },
   'step:dirt': { release: L([s('step_dirt', 0.3)]), priority: 0, tier: 'step' },
   'step:wood': { release: L([s('step_wood', 0.32)]), priority: 0, tier: 'step' },
+  // #153: in the water: a foot, a splash, a whole body, a swimmer's pull.
+  'step:water': { release: L([s('drip', 0.35, { rate: 0.9 }), s('splash', 0.3, { rate: 1.35 })]), priority: 0, tier: 'step' },
+  'water:splash': { release: mix(TIDE.splash(1.1), L([s('drip', 0.4, { at: 0.12 })])), priority: 1, tier: 'basic' },
+  'water:plunge': { release: mix(L([s('splash_big', 0.9, { rate: 1.05 }), s('bubble', 0.6, { at: 0.14, rate: 0.8 }), s('bubble', 0.4, { at: 0.36, rate: 0.95 })])), priority: 2, tier: 'hit' },
+  'water:stroke': { release: L([s('water_loop', 0.5, { rate: 1.1, dur: 0.6, in: 0.12 }), s('splash', 0.25, { rate: 0.85, at: 0.1 })]), priority: 0, tier: 'faint' },
   // #148: animals under a kind hand. A purr is a low flutter, some 24 beats a second, that swells with each breath.
   'pet:cat': { release: L([s('cloth', 0.25)], Array.from({ length: 62 }, (_, i): SynthLayer => ({ k: 'sub', f0: 96, f1: 62, dur: 0.05, peak: 0.05 * (0.45 + 0.55 * Math.sin((i / 31) * Math.PI) ** 2), at: 0.25 + i * 0.042 }))), priority: 1, tier: 'soft' },
   'pet:dog': { release: L([s('cloth', 0.3), s('cloth', 0.25, { at: 0.7 })], Array.from({ length: 8 }, (_, i): SynthLayer => ({ k: 'whoosh', f0: i % 2 ? 1500 : 1050, f1: i % 2 ? 1000 : 1400, dur: 0.15, peak: 0.03, q: 1.6, at: 0.4 + i * 0.19 }))), priority: 1, tier: 'soft' },

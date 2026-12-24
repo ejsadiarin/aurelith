@@ -936,7 +936,11 @@ function openLand(x: number, z: number): number {
 function shoreHeight(x: number, z: number, h: number): number {
   const d = inland(x, z);
   if (d >= 250) return h;
-  if (d <= 0) return Math.max(-14, 0.25 + d * 0.045);
+  if (d <= 0) {
+    // A clear shelf to wade on, then the bed drops away under blue water (#153).
+    const drop = d < -28 ? smoothstep(30, 47, -d - noise2(x * 0.045 + 5, z * 0.045) * 9) * 2.9 : 0;
+    return Math.max(-14, 0.25 + d * 0.045 - drop);
+  }
   const sand = 0.25 + d * 0.035;
   // A soft dune line where the grass begins.
   const dune = smoothstep(38, 62, d) * (1 - smoothstep(70, 120, d)) * (0.5 + noise2(x * 0.03, z * 0.03) * 1.3);

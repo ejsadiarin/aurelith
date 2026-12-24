@@ -34,6 +34,11 @@ import { castSpeed, FAMILY, type WeaponFamily } from '../game/builds';
 import { needsWeapon, Stance, type StanceForce, type StanceState } from '../game/stance';
 
 export interface MageMotion {
+  /** #153: in water too deep to stand: 0 hanging upright … 1 stretched out along it; absent on land. */
+  swim?: number;
+  /** 0…1 under in a dive. */
+  dive?: number;
+  wet?: { height: number; amount: number };
   speed: number;
   casting: null | CastKind;
   hurt: boolean;
@@ -622,6 +627,9 @@ export class Mage {
       input.localVelocityX = 0;
     }
     input.elapsed = elapsed;
+    input.swim = motion.swim;
+    input.dive = motion.dive ?? 0;
+    input.wet = motion.wet;
     input.stroke = this.stroke;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
     input.glow = this.spellGlow;
@@ -632,6 +640,8 @@ export class Mage {
     // velocity, so the cape streams when running and lifts when falling.
     const gust = 0.55 + 0.45 * Math.sin(elapsed * 0.63) * Math.sin(elapsed * 1.7 + 1.3);
     input.airflow.set(0.9 * gust - this.velocity.x, -this.velocity.y * 0.8, 0.45 * gust - this.velocity.z).multiplyScalar(AIR_DRAG);
+    // Under water hair and cloth drift: slow, and lifted.
+    if (motion.swim !== undefined) input.airflow.multiplyScalar(0.55).y += 7;
 
     const rig = this.rig;
     if (rig) rig.update(dt, input);

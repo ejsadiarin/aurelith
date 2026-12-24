@@ -130,6 +130,9 @@ const CLIPS = [
   'Pistol_Aim_Neutral',
   'Interact',
   'Crouch_Idle_Loop',
+  // #153
+  'Swim_Idle_Loop',
+  'Swim_Fwd_Loop',
   // #12 ability poses
   'Pistol_Shoot',
   'Pistol_Idle_Loop',

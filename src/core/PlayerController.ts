@@ -9,8 +9,11 @@ import { boundaryPush } from '../world/bounds';
 import type { Mage } from '../visuals/Mage';
 import type { StanceForce } from '../game/stance';
 import { CameraDirector } from './CameraDirector';
+import { waterField } from '../world/anime/WaterField';
 import { spring, stepSpring } from '../visuals/anim/springs';
 import { MotionProbe } from '../debug/MotionProbe';
+import { Swim, SWIM, type SwimIntent } from '../game/Swim';
+import { Wading, type WaderState } from './Wading';
 
 const _push = [0, 0];
 const _intent = { dirX: 0, dirZ: 0, magnitude: 0 };
@@ -22,6 +25,8 @@ const FLIP_PIVOT = 0.95;
 /** How firmly a hang catches the hero (1/s, critically damped). */
 const HANG_RATE = 11;
 const _moved = new THREE.Vector3();
+const _swim: SwimIntent = { dirX: 0, dirZ: 0, magnitude: 0, fast: false, scale: 1 };
+const _wader: WaderState = { speed: 0, fall: 0, grounded: true, swimming: false, under: 0, visible: true };
 const _pose = { rise: 0, forward: 0 };
 
 /** A ledge pull-up in progress (#53). */
@@ -120,7 +125,9 @@ export class PlayerController extends CameraDirector {
     return (
       (this.pilgrim.stats.moveSpeed / BASE_MOVE_SPEED) *
       (this.chargeState.active ? 0.68 : 1) *
-      (this.tidalTimer > 0 ? 1.1 : 1)
+      (this.tidalTimer > 0 ? 1.1 : 1) *
+      // Water holds the legs back, more the deeper it is (#153).
+      (1 - 0.34 * THREE.MathUtils.clamp((this.wading?.depth ?? 0) / 1.2, 0, 1))
     );
   }
 
@@ -143,7 +150,12 @@ export class PlayerController extends CameraDirector {
 
   /** Walkable ground under the hero: terrain, or a deck/step/slab within a step of the feet (#5). */
   protected groundHere(): number {
-    return this.world.groundAt(this.playerPos.x, this.playerPos.z, this.playerPos.y);
+    return Math.max(this.world.groundAt(this.playerPos.x, this.playerPos.z, this.playerPos.y), this.buoy(this.playerPos.x, this.playerPos.z));
+  }
+
+  /** #153: in deep water the feet go no lower than this: the water carries. -Infinity where there is none. */
+  private buoy(x: number, z: number): number {
+    return this.world.waterTop(x, z) - SWIM.hang;
   }
 
   /**
@@ -178,6 +190,7 @@ export class PlayerController extends CameraDirector {
     this.sprintHold = shift ? this.sprintHold + dt : 0;
     this.updateJump(dt);
     if (this.dash) return this.updateDash(dt);
+    if (this.swim.active || this.lifted()) return this.updateSwim(dt);
 
     const intent = this.readMoveIntent();
     const grounded = !this.airborne;
@@ -199,7 +212,7 @@ export class PlayerController extends CameraDirector {
     );
     if (this.loco.pivoting && this.loco.speed > LOCOMOTION.pivot.minSpeed * 0.92 && this.dashEmit <= 0) {
       // Skid dust as the sprint bites into the ground.
-      this.vfx.jumpDust(this.playerPos.clone(), 0xe9d3a8, 0.7);
+      if (!this.inWater) this.vfx.jumpDust(this.playerPos.clone(), 0xe9d3a8, 0.7);
       this.dashEmit = 0.12;
     }
     this.dashEmit = Math.max(0, this.dashEmit - dt);
@@ -216,18 +229,6 @@ export class PlayerController extends CameraDirector {
       nextX += _push[0] * dt;
       nextZ += _push[1] * dt;
       if (veil > 0.35) this.fireHint('veil', 'The veil thickens. The last light does not reach beyond the mountains.', 4200);
-    }
-    // Glasswater's deep bowl (#20): wade the shelf and the causeway, slide
-    // along the drop-off instead of walking the lake bed.
-    const deepNext = this.world.deepWater(nextX, nextZ);
-    if (deepNext > 0 && deepNext >= this.world.deepWater(this.playerPos.x, this.playerPos.z)) {
-      if (this.world.deepWater(nextX, this.playerPos.z) <= 0) nextZ = this.playerPos.z;
-      else if (this.world.deepWater(this.playerPos.x, nextZ) <= 0) nextX = this.playerPos.x;
-      else {
-        nextX = this.playerPos.x;
-        nextZ = this.playerPos.z;
-      }
-      this.fireHint('deep-water', 'Too deep to wade. Fly over it, or go round.', 4200);
     }
     if (this.moveTarget) {
       const before = distanceXZ(this.playerPos, this.moveTarget);
@@ -286,6 +287,124 @@ export class PlayerController extends CameraDirector {
     this.resolveVertical(this.groundHere(), dt);
     if ((this.loco.speed > 0.05 || this.loco.pivoting) && !this.holdsFacing()) this.playerFacing = this.loco.heading;
     return this.loco.speed;
+  }
+
+  /** #153: in water too deep to stand. */
+  protected readonly swim = new Swim();
+  private wading: Wading | null = null;
+
+  /** No arts, no blows and no guard while swimming; says so. */
+  protected override afloat(quiet = false): boolean {
+    if (!this.swim.active) return false;
+    if (!quiet) this.fireHint('swim', 'Both arms are busy. Shift dives, Space leaps from the water.', 4200);
+    return true;
+  }
+
+  /** Feet in the water: they throw spray, not dust. */
+  protected get inWater(): boolean {
+    return (this.wading?.depth ?? 0) > 0.06;
+  }
+
+  /** The water has the feet off the ground. */
+  private lifted(): boolean {
+    if (this.leap || this.hang !== null || (this.airborne && this.jumpVelocity > 0)) return false;
+    const { x, y, z } = this.playerPos;
+    const level = this.world.waterTop(x, z);
+    if (level === -Infinity) return false;
+    // A wave passing over is no reason to swim: what counts is the calm depth.
+    if (this.world.stillWater(x, z) - this.world.groundAt(x, z, y) < SWIM.depth) return false;
+    return (this.airborne ? this.airY : y) <= level - SWIM.hang + 0.06;
+  }
+
+  private updateSwim(dt: number): number {
+    const { swim, playerPos } = this;
+    if (!swim.active) {
+      swim.enter(this.airborne ? this.airY : playerPos.y, this.loco.vx, this.loco.vz, this.airborne ? -this.jumpVelocity : 0, this.playerFacing);
+      this.airborne = false;
+      this.jumpOffset = 0;
+      this.jumpVelocity = 0;
+      this.jumpWindup = 0;
+      this.jumpBuffer = 0;
+      this.airJumpsUsed = 0;
+      this.airFlip = -1;
+      this.cancelCharge();
+      this.cancelAim();
+      this.cancelCleave();
+      this.mage.abortActions();
+      this.endAttack();
+    }
+    const intent = this.readMoveIntent();
+    Object.assign(_swim, intent);
+    _swim.fast = this.sprintHold > LOCOMOTION.sprintHoldDelay;
+    _swim.scale = this.pilgrim ? this.pilgrim.stats.moveSpeed / BASE_MOVE_SPEED : 1;
+    const level = this.world.waterTop(playerPos.x, playerPos.z);
+    swim.step(_swim, level, this.world.groundAt(playerPos.x, playerPos.z, playerPos.y), dt);
+    let nextX = THREE.MathUtils.clamp(playerPos.x + swim.vx * dt, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    let nextZ = THREE.MathUtils.clamp(playerPos.z + swim.vz * dt, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
+    const veil = boundaryPush(nextX, nextZ, _push);
+    if (veil > 0) {
+      nextX += _push[0] * dt;
+      nextZ += _push[1] * dt;
+      if (veil > 0.35) this.fireHint('veil', 'The veil thickens. The last light does not reach beyond the mountains.', 4200);
+    }
+    playerPos.y = swim.y;
+    const moved = this.collideMove(nextX, nextZ);
+    playerPos.x = moved.x;
+    playerPos.z = moved.z;
+    if (this.moveTarget && distanceXZ(playerPos, this.moveTarget) < 0.5) this.moveTarget = null;
+    this.playerFacing = swim.heading;
+    this.loco.reset(swim.heading);
+    const ground = this.world.groundAt(playerPos.x, playerPos.z, playerPos.y);
+    if (this.world.stillWater(playerPos.x, playerPos.z) - ground < SWIM.stand) {
+      // Ground under the feet: walk on out at the pace one came in.
+      swim.leave();
+      if (swim.speed > 0.4) this.loco.carry(swim.heading, swim.speed);
+      if (playerPos.y - ground > LOCOMOTION.jump.ledgeDrop) this.resolveVertical(ground, dt);
+    }
+    return swim.speed;
+  }
+
+  /** #153: a short dive forward, under the surface: the evade of a swimmer. */
+  protected swimDive(): boolean {
+    const intent = this.readMoveIntent();
+    const still = intent.magnitude <= 0.05;
+    const dx = still ? Math.sin(this.swim.heading) : intent.dirX;
+    const dz = still ? Math.cos(this.swim.heading) : intent.dirZ;
+    if (!this.swim.startDive(dx, dz)) return false;
+    this.moveTarget = null;
+    const { x, z } = this.playerPos;
+    this.wading?.splash(x + dx * 0.6, z + dz * 0.6, this.world.waterTop(x, z), 0.42, dx, dz);
+    this.audio.cue('water:splash', { at: this.playerPos });
+    return true;
+  }
+
+  /** What the water does with the hero, and they with it. */
+  private updateWading(dt: number): void {
+    this.wading ??= new Wading(this.world, this.vfx.matter, (id, at, gain) => this.audio.cue(id, { at, gain }));
+    _wader.speed = this.flight.active ? this.flightSpeed : this.playerSpeed;
+    _wader.fall = this.airborne ? this.jumpVelocity : this.swim.active ? this.swim.vy : this.fell;
+    _wader.grounded = !this.airborne && !this.flight.active;
+    _wader.swimming = this.swim.active;
+    _wader.under = this.swim.under;
+    this.fell = 0;
+    this.wading.update(dt, this.playerPos, _wader);
+  }
+
+  private swimLift = 0;
+
+  /** How fast the hero came down this frame, m/s, negative. */
+  private fell = 0;
+
+  /** A foot comes down in water: its ring. False on dry ground. */
+  protected override footInWater(at: THREE.Vector3): boolean {
+    return this.wading?.step(at, this.playerSpeed) ?? false;
+  }
+
+  /** `__aurelith.water` (#153). */
+  debugWater(): { state: () => Record<string, unknown> } {
+    return {
+      state: () => ({ swimming: this.swim.active, speed: this.swim.speed, under: this.swim.under, depth: this.wading?.depth ?? 0, level: this.world.waterTop(this.playerPos.x, this.playerPos.z), wet: { ...this.wading?.wet }, field: waterField.state }),
+    };
   }
 
   /**
@@ -363,6 +482,8 @@ export class PlayerController extends CameraDirector {
     this.mantle = null;
     this.leap = null;
     this.hang = null;
+    this.swim.leave();
+    this.wading?.reset();
     if (this.mage) this.mage.root.scale.set(1, 1, 1);
   }
 
@@ -393,6 +514,8 @@ export class PlayerController extends CameraDirector {
 
   protected land(ground: number): void {
     const fall = Math.max(0, -this.jumpVelocity);
+    this.fell = -fall;
+    const wet = this.world.waterTop(this.playerPos.x, this.playerPos.z) - ground > 0.08;
     this.leap = null;
     this.hang = null;
     this.airJumpsUsed = 0;
@@ -404,7 +527,7 @@ export class PlayerController extends CameraDirector {
     this.landSquashVelocity += Math.min(3.4, 0.7 + fall * 0.3);
     const heavy = fall > LOCOMOTION.jump.heavyLanding;
     _landAt.copy(this.playerPos);
-    this.vfx.jumpDust(_landAt.clone(), 0xf0e2c4, heavy ? 2.1 : 1 + fall * 0.04);
+    if (!wet) this.vfx.jumpDust(_landAt.clone(), 0xf0e2c4, heavy ? 2.1 : 1 + fall * 0.04);
     if (heavy) {
       this.kickVelocity.y -= 0.4 + Math.min(0.8, (fall - LOCOMOTION.jump.heavyLanding) * 0.08);
       this.addTrauma(0.08 + Math.min(0.12, fall * 0.008));
@@ -441,9 +564,15 @@ export class PlayerController extends CameraDirector {
 
   protected updateMage(dt: number): void {
     if (!this.mage) return;
+    this.updateWading(dt);
     this.mageLod.update(this.camera.position.distanceTo(this.playerPos));
     this.mage.root.position.copy(this.playerPos);
     this.mage.root.position.y -= this.world.sunkAt(this.playerPos);
+    // #153: how high a swimmer lies; eased, so that wading in and out has no step in it.
+    const [upright, flat] = SWIM.lift;
+    const lift = this.swim.active ? upright + (flat - upright) * Math.max(this.swim.stretched, this.swim.under) : 0;
+    this.swimLift = THREE.MathUtils.damp(this.swimLift, lift, this.airborne ? 9 : 5, dt);
+    this.mage.root.position.y += this.swimLift;
     this.mage.setFacing(this.playerFacing, false);
 
     // Whole-body lean: into acceleration, into the slope, with the jump arc
@@ -459,7 +588,9 @@ export class PlayerController extends CameraDirector {
     const drift = grounded ? this.loco.heading - this.playerFacing : 0;
     const along = Math.cos(drift);
     const travelLean = accelLean + slopeLean;
-    const pitchTarget = jumpLean + flightLean + travelLean * along;
+    // Head down into a dive, up out of it.
+    const diveLean = this.swim.active ? THREE.MathUtils.clamp(-this.swim.vy * 0.2, -0.5, 0.6) * Math.min(1, this.swim.speed / 3) : 0;
+    const pitchTarget = jumpLean + flightLean + diveLean + travelLean * along;
     stepSpring(this.bodyLean, pitchTarget, 1.95, 0.7, dt);
     this.bodyPitch = this.bodyLean.x;
     // #64: the double jump's front flip rides on top of the lean (eased, one turn).
@@ -514,7 +645,10 @@ export class PlayerController extends CameraDirector {
       verticalSpeed: this.airborne ? this.jumpVelocity : 0,
       dashing: this.dash !== null && !this.dash.skill,
       accel: this.loco.accel,
-      engaged: this.weaponWanted() || this.flight.active,
+      engaged: !this.swim.active && (this.weaponWanted() || this.flight.active),
+      swim: this.swim.active ? Math.max(this.swim.stretched, this.swim.under) : undefined,
+      dive: this.swim.under,
+      wet: this.wading?.wet,
     });
     this.afterimages?.update(dt);
 
@@ -610,6 +744,17 @@ export class PlayerController extends CameraDirector {
       this.airJump();
       return;
     }
+    if (this.swim.active) {
+      // A leap out of the water, over a gunwale or onto a pier.
+      if (this.swim.under > 0.3 || this.swim.y < this.world.waterTop(this.playerPos.x, this.playerPos.z) - SWIM.hang - 0.35) return;
+      const { vx, vz, heading } = this.swim;
+      this.swim.leave();
+      this.loco.carry(heading, Math.hypot(vx, vz));
+      this.launchJump();
+      this.jumpVelocity = SWIM.leap;
+      this.jumpCut = true;
+      return;
+    }
     if (this.jumpWindup > 0) return;
     // From a standstill, crouch first; from a run (or a coyote fall), go now.
     if (this.airborne || this.loco.speed > 1 || this.dash) this.launchJump();
@@ -648,7 +793,7 @@ export class PlayerController extends CameraDirector {
     this.jumpCutAllowed = this.held('jump');
     this.coyoteTimer = 0;
     this.landSquashVelocity -= 1.5;
-    this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 0.85);
+    if (!this.inWater) this.vfx.jumpDust(this.playerPos.clone(), 0xf0e2c4, 0.85);
     this.audio.jump();
   }
 
@@ -677,6 +822,7 @@ export class PlayerController extends CameraDirector {
 
   protected enterFlight(fromDoubleJump: boolean): void {
     if (!this.pilgrim || this.flight.active) return;
+    this.swim.leave();
     this.cancelCharge();
     this.cancelCleave();
     this.clearTarget();
@@ -708,7 +854,7 @@ export class PlayerController extends CameraDirector {
    * Flight's ground: the terrain, or the rock, deck or roof beneath the
    * hero (#53), so flight hovers over a slab top and lands on it.
    */
-  private readonly flightGround = (x: number, z: number): number => this.world.groundAt(x, z, this.flightProbeY, 120);
+  private readonly flightGround = (x: number, z: number): number => Math.max(this.world.groundAt(x, z, this.flightProbeY, 120), this.buoy(x, z));
 
   protected updateFlight(dt: number): number {
     if (!this.pilgrim || !this.flight.active) return 0;

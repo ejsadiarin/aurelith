@@ -98,12 +98,16 @@ export interface GraphInput {
   turnRate: number;
   /** Ground acceleration along travel (m/s²), for the additive lean. */
   accel: number;
+  /** #153: swimming, 0 upright … 1 stretched out; absent on land. */
+  swim?: number;
+  /** 0…1 under in a dive. */
+  dive?: number;
   /** Velocity in hero space (x = the hero's left, z = forward). Forward travel when absent. */
   localVelocityX?: number;
   localVelocityZ?: number;
 }
 
-type BaseState = 'loco' | 'air' | 'land' | 'dash' | 'flight' | 'knockdown' | 'death' | 'victory' | 'fidget' | 'interact';
+type BaseState = 'swim' | 'loco' | 'air' | 'land' | 'dash' | 'flight' | 'knockdown' | 'death' | 'victory' | 'fidget' | 'interact';
 
 /** Humanoid roles → bone names of the UAL skeleton. */
 const BONE = {
@@ -144,6 +148,8 @@ const CLIP = {
   victoryLoop: 'Idle_Torch_Loop',
   interact: 'Interact',
   kneel: 'Fixing_Kneeling',
+  tread: 'Swim_Idle_Loop',
+  swim: 'Swim_Fwd_Loop',
 } as const;
 
 /** Directional loops derived by scripts/assets/directional.ts, GAIT_DIRECTIONS order after forward. */
@@ -330,6 +336,8 @@ export class AnimGraph {
   /** 0..1 crouch left over from a running landing. */
   private dip = 0;
   private lastVertical = 0;
+  /** Clip seconds of the swimming stroke. */
+  private stroke = 0;
 
   // --- Blend requests of this frame, seconds (0 = none).
   private blendLower = 0;
@@ -824,6 +832,24 @@ export class AnimGraph {
       this.enter('loco', 0.36);
       return;
     }
+    if (input.swim !== undefined) {
+      if (state !== 'swim') {
+        this.enter('swim', 0.42);
+        this.stroke = 0;
+      }
+      return;
+    }
+    if (state === 'swim') {
+      this.airborneTime = 0;
+      this.fallSpeed = 0;
+      // Out of it by a leap, or feet on the ground again.
+      if (!input.grounded) this.enter('air', 0.2, AIR.jump);
+      else {
+        this.moving = input.speed > MOVE_ON;
+        this.enter('loco', 0.4);
+      }
+      return;
+    }
     if (input.flight > 0.35) {
       if (state !== 'flight') this.enter('flight', BLEND.flight);
       return;
@@ -957,6 +983,15 @@ export class AnimGraph {
       case 'dash': {
         // A held wide stride along the lunge, leaned into it additively.
         this.directional(legs, torso, 0.3);
+        break;
+      }
+      case 'swim': {
+        const along = input.swim ?? 0;
+        const under = input.dive ?? 0;
+        // The arms pull quicker the faster it goes; in a dive the body glides, arms back.
+        this.stroke += dt * (0.62 + 0.17 * input.speed) * (1 - 0.75 * under);
+        this.loop(CLIP.tread, time * 0.9, legs * (1 - along), torso * (1 - along), 'base', 0.9);
+        this.loop(CLIP.swim, this.stroke, legs * along, torso * along, 'swim', 1);
         break;
       }
       case 'flight': {

@@ -66,7 +66,8 @@ export class VrmHeroRig implements HeroBody {
   private readonly staff: StaffStand;
   private readonly scabbard = new ScabbardHold();
   private family: WeaponFamily = 'staff';
-  private readonly cel = new CelKit();
+  private readonly soak = { value: new THREE.Vector2(0, 0) };
+  private readonly cel = new CelKit(this.soak);
   private readonly dress: WeaponDress | null;
   private cape: SpringCloth | null = null;
   private readonly capeSprings = new SpringBones();
@@ -111,7 +112,7 @@ export class VrmHeroRig implements HeroBody {
 
     const clips = retargetClips(source, { root: this.model, nodes, manner: MANNERS[hero] });
     const blush = { value: 0.3 };
-    this.materials = tuneMaterials(vrm, blush);
+    this.materials = tuneMaterials(vrm, blush, this.soak);
     this.dressMeshes();
     this.dress = weapons ? new WeaponDress(weapons, this.cel.look) : null;
     const context: KitContext = { hero, bones: this.bones, mats, model: this.model, dress: this.dress ?? undefined };
@@ -165,7 +166,8 @@ export class VrmHeroRig implements HeroBody {
 
   update(dt: number, input: RigInput): void {
     const swing = input.swing ?? null;
-    this.graph.shapeHands(this.weaponPose.shape('r', swing), this.weaponPose.shape('l', swing));
+    const swims = input.swim !== undefined;
+    this.graph.shapeHands(swims ? 'open' : this.weaponPose.shape('r', swing), swims ? 'open' : this.weaponPose.shape('l', swing));
     this.graph.relaxed = input.stance?.relaxed ?? false;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
@@ -174,8 +176,10 @@ export class VrmHeroRig implements HeroBody {
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
     const arm = this.arms.families[this.family];
+    // Long shafts are walked with, not worn: nobody swims with one in the hand (#153).
+    if (this.family === 'staff' || this.family === 'spear') for (const held of arm.held) held.object.visible = !swims;
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
-    this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
+    if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
     this.staff.seat(arm.held[0]);
@@ -194,6 +198,7 @@ export class VrmHeroRig implements HeroBody {
       this.capeSprings.update(dt);
     }
     for (const material of this.materials) (material as { update?: (delta: number) => void }).update?.(dt);
+    this.soak.value.set(this.root.getWorldPosition(_watch).y + (input.wet?.height ?? 0), input.wet?.amount ?? 0);
     this.posed = true;
   }
 

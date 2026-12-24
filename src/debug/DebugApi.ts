@@ -126,6 +126,8 @@ export interface AurelithDebugApi {
   readonly verbs: ReturnType<Game['debugVerbs']>;
   /** Resting and fighting stance (#95): `state()`, `force('rest' | 'ready' | null, snap?)`. */
   readonly stance: ReturnType<Game['debugStance']>;
+  /** Being in the water (#153): `state()`: swimming, depth, wet, the field round the hero. */
+  readonly water: ReturnType<Game['debugWater']>;
   /** Motion probe (#76): `clear()`, `sample()` after each step, `mark(tag)`, `take()`, `hurt(x, z, heavy)`, `perform(id)`. */
   readonly motion: ReturnType<Game['debugMotion']>;
   /** Shrine sieges (#14): `begin(id)`, `state()`, `at(id)`. */
@@ -261,6 +263,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get verbs() {
       return game.debugVerbs();
+    },
+    get water() {
+      return game.debugWater();
     },
     get stance() {
       return game.debugStance();

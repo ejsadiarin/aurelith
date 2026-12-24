@@ -88,7 +88,7 @@ export class AttackMove extends EncounterDirector {
    * in reach, otherwise walk into reach first (attack-move).
    */
   protected startAttack(target: { enemy?: Enemy; breakable?: BreakableTarget }, run = false): void {
-    if (!this.pilgrim) return;
+    if (!this.pilgrim || this.afloat()) return;
     this.ensureAimPreview();
     this.stopChase('retarget');
     this.ringTimer = RING_LINGER;
@@ -154,7 +154,7 @@ export class AttackMove extends EncounterDirector {
     if (this.held('moveForward') || this.held('moveBack') || this.held('moveLeft') || this.held('moveRight')) {
       return this.stopChase('move');
     }
-    if (this.flight.active) return this.stopChase('flight');
+    if (this.flight.active || this.afloat(true)) return this.stopChase('flight');
     if (chase.enemy && (!chase.enemy.alive || chase.enemy.id !== chase.enemyId)) return this.stopChase('dead');
     if (chase.breakable && this.breakTarget !== chase.breakable) return this.stopChase('struck');
     const distance = this.chaseDistance(chase.enemy, chase.breakable);
