@@ -12,7 +12,7 @@
 import { PetHand } from '../hero/PetHand';
 import * as THREE from 'three';
 import { MToonMaterial, VRMUtils, type VRM } from '@pixiv/three-vrm';
-import type { ClassId, HeroId } from '../../game/types';
+import type { Attire, ClassId, HeroId } from '../../game/types';
 import { AnimGraph } from '../hero/AnimGraph';
 import { FootIk, type GroundSampler } from '../hero/FootIk';
 import { KIT_WEAPON, type HeroBody, type RigInput } from '../hero/HeroRig';
@@ -79,6 +79,8 @@ export class VrmHeroRig implements HeroBody {
     source: RetargetSource,
     mats: HeroMaterials,
     private readonly outfits: Outfits = {},
+    /** #149: what they wear; only the traveller's clothes come with a cape. */
+    readonly attire: Attire = 'traveller',
   ) {
     this.root.name = `vrm-${hero}`;
     this.model.name = 'vrm-model';
@@ -101,7 +103,8 @@ export class VrmHeroRig implements HeroBody {
     if (missing.length > 0) throw new Error(`VRM is missing humanoid bones: ${missing.join(', ')}`);
 
     const clips = retargetClips(source, { root: this.model, nodes, manner: MANNERS[hero] });
-    this.materials = tuneMaterials(vrm);
+    const blush = { value: 0.3 };
+    this.materials = tuneMaterials(vrm, blush);
     this.dressMeshes();
     const context = { hero, bones: this.bones, mats, model: this.model };
     this.kits = buildVrmKits(context);
@@ -111,7 +114,7 @@ export class VrmHeroRig implements HeroBody {
     this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece));
     const bone = (name: string): THREE.Bone => this.bones.get(name) as THREE.Bone;
     this.staff = new StaffStand(hero, bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'));
-    this.addCape(context);
+    if (attire === 'traveller') this.addCape(context);
     for (const material of this.materials) {
       if (material instanceof MToonMaterial && classify(material.name) === 'cloth') this.clothMaterials.push(material);
     }
@@ -123,7 +126,7 @@ export class VrmHeroRig implements HeroBody {
     this.graph.manner = MANNERS[hero];
     this.footIk = new FootIk(this.model, this.bones);
     this.graph.protect(this.footIk.touched, [this.bones.get('pelvis') as THREE.Bone]);
-    this.face = new VrmFace(vrm);
+    this.face = new VrmFace(vrm, blush);
     this.springs = new VrmSprings(vrm, this.root);
     this.setClass('mage');
     this.updateMatricesOnce();

@@ -13,7 +13,7 @@ import type { Stroke } from './hero/PetHand';
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import type { ClassId, HeroId } from '../game/types';
+import type { Attire, ClassId, HeroId } from '../game/types';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { applyFade, clamp, collectFadeEntries, damp, wrapAngle, type FadeEntry } from './characters/ProceduralKit';
 import { ActionTimeline, actionLength, type ActionAnim, type ActionHandlers } from '../combat/AnimEvents';
@@ -147,6 +147,12 @@ export class Mage {
   /** #109: what the bow does this frame. */
   private readonly bow = { nocked: false, aimed: false };
   private readonly rigs: Partial<Record<HeroId, HeroBody>> = {};
+  /** #149: their traveller's clothes and what else has been worn, by `hero:attire`. */
+  private readonly wardrobe = new Map<string, HeroBody>();
+  private attire: Attire = 'traveller';
+  private dress: ((hero: HeroId, attire: Attire) => Promise<HeroBody | null>) | null = null;
+  /** A new body needs its shaders before it is seen. */
+  onDress: ((root: THREE.Object3D) => Promise<unknown>) | null = null;
   private fallback: FallbackHero | null;
   private fadeEntries: FadeEntry[] = [];
   private alphaApplied = 1;
@@ -253,6 +259,7 @@ export class Mage {
     const avatars = vrm
       ? await import('./vrm').then((module) => module.loadVrmHeroes(HERO_IDS, assets, anims, this.mats)).catch(() => ({}) as Partial<Record<HeroId, HeroBody>>)
       : {};
+    if (vrm) this.dress = async (hero, attire) => (await (await import('./vrm')).loadVrmHeroes([hero], assets, anims, this.mats, attire))[hero] ?? null;
     for (const hero of HERO_IDS) {
       let rig: HeroBody | undefined = avatars[hero];
       if (!rig) {
@@ -260,11 +267,9 @@ export class Mage {
         if (!instance) continue;
         rig = new HeroRig(hero, { scene: instance.root, clips: anims.animations, clipRoot: anims.scene, textures: outfit }, this.mats);
       }
-      rig.root.visible = false;
-      rig.setGround(this.ground);
-      rig.footIk.onPlant = (side, at) => this.onFootPlant?.(side, at);
+      this.welcome(rig);
       this.rigs[hero] = rig;
-      this.spin.add(rig.root);
+      this.wardrobe.set(`${hero}:traveller`, rig);
     }
     if (!this.rigs.seraphine && !this.rigs.elian) return false;
     this.fallback?.dispose();
@@ -273,10 +278,40 @@ export class Mage {
     return true;
   }
 
+  private welcome(rig: HeroBody): void {
+    rig.root.visible = false;
+    rig.setGround(this.ground);
+    rig.footIk.onPlant = (side, at) => this.onFootPlant?.(side, at);
+    this.spin.add(rig.root);
+  }
+
+  /** #149: put on another set of clothes. Resolves false when there is none for this hero. */
+  async setAttire(attire: Attire): Promise<boolean> {
+    this.attire = attire;
+    const { hero } = this;
+    const key = `${hero}:${attire}`;
+    let rig = this.wardrobe.get(key);
+    if (!rig) {
+      const made = await this.dress?.(hero, attire);
+      if (!made) return false;
+      this.welcome(made);
+      await this.onDress?.(made.root);
+      this.wardrobe.set(key, made);
+      rig = made;
+    }
+    // Changed their mind while it was on its way.
+    if (this.attire !== attire) return false;
+    const worn = this.rigs[hero];
+    if (worn && worn !== rig) worn.root.visible = false;
+    this.rigs[hero] = rig;
+    this.applyLook();
+    return true;
+  }
+
   /** Terrain height under a point, for foot IK (#11). */
   setGroundSampler(sampler: GroundSampler | null): void {
     this.ground = sampler;
-    for (const rig of Object.values(this.rigs)) rig?.setGround(sampler);
+    for (const rig of [...Object.values(this.rigs), ...this.wardrobe.values()]) rig?.setGround(sampler);
   }
 
   /** The skinned rig in use, or null while the fallback stands in. */
@@ -288,6 +323,7 @@ export class Mage {
     if (!HERO_IDS.includes(hero)) return;
     this.hero = hero;
     this.applyLook();
+    if (this.wardrobe.has(`${hero}:traveller`)) void this.setAttire(this.attire);
   }
 
   /** Swap the visible class kit. Safe at any point in the model lifecycle. */
@@ -583,7 +619,7 @@ export class Mage {
     input.stroke = this.stroke;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
     this.hurtT = Math.max(0, this.hurtT - dt);
-    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 ? 'hurt' : this.actionMood();
+    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 ? 'hurt' : this.stroke.on ? 'tender' : this.actionMood();
     // Air on hair and cloth: a slow golden-hour breeze minus the body's own
     // velocity, so the cape streams when running and lifts when falling.
     const gust = 0.55 + 0.45 * Math.sin(elapsed * 0.63) * Math.sin(elapsed * 1.7 + 1.3);
@@ -623,7 +659,7 @@ export class Mage {
   }
 
   dispose(): void {
-    for (const rig of Object.values(this.rigs)) rig?.dispose();
+    for (const rig of new Set([...Object.values(this.rigs), ...this.wardrobe.values()])) rig?.dispose();
     this.fallback?.dispose();
     this.fx.dispose();
     this.trail.dispose();

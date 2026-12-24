@@ -39,11 +39,15 @@ export interface Tile {
   grade?: Grade;
   /** Class outfits: the same tile regraded, written as `<hero>-<class>.webp`. */
   outfits?: Partial<Record<'warrior' | 'ranger', Grade>>;
+  /** #149: the body's skin painted by place: `was` is the graded texel, or null where the source left the body out (under clothes). */
+  skin?: (joint: Joints) => (p: V3, was: Rgb | null) => Rgb;
   /** Outline strength of this tile, 0..1 (the face keeps its own mask). */
   outline?: number;
   /** #129: a garment cut from the body's own surface and painted by place (`Suit`). */
   suit?: Suit;
   suits?: Partial<Record<'warrior' | 'ranger', Suit>>;
+  /** How far the garment stands off the skin, m (default `SUIT_THICKNESS`). */
+  thick?: number;
 }
 
 /** Joint positions after the reshape, by VRoid name without prefix. */
@@ -79,6 +83,8 @@ export interface Recipe {
   tailor?: (t: Tailor, rect: (x: number, y: number, w: number, h: number) => UvRect) => void;
   /** #124: an enemy: no face morphs or cloth simulation; share of the source's triangles kept, by material. */
   enemy?: { keep: (material: string) => number };
+  /** #149: room the legs ask of cloth that hangs round them. */
+  stride?: number;
   /** Triangles to leave out, by source material and the name of the bone that carries them. */
   drop?: (material: string, bone: string, at: V3) => boolean;
 }
@@ -131,7 +137,7 @@ const skinAndCloth = (skin: string, dark: Stop[]): Grade => {
 /* Recipes                                                              */
 /* ------------------------------------------------------------------ */
 
-const SKIN_SHADE: Rgb = [0.96, 0.74, 0.7];
+const SKIN_SHADE: Rgb = [0.93, 0.77, 0.735];
 const CLOTH_SHADE: Rgb = [0.66, 0.6, 0.82];
 
 const GOLD: Stop[] = [
@@ -266,14 +272,16 @@ const bodice = (cloth: string, deep: string, panel: string, corset: string, trim
   const [waist, chest, neck, hip, knee] = [joint('C_Spine')[1] + 0.055, joint('C_UpperChest')[1], joint('C_Neck')[1], joint('L_UpperLeg')[1], joint('L_LowerLeg')[1]];
   const [arm, elbow, hand] = ['L_UpperArm', 'L_LowerArm', 'L_Hand'].map((n) => Math.abs(joint(n)[0]));
   const under = chest - 0.075;
+  const armY = joint('L_UpperArm')[1];
   return (p) => {
     const x = Math.abs(p[0]);
     const y = p[1];
     const front = p[2] < 0;
-    if (y > waist && x > arm - 0.004) {
+    if (y > armY - 0.052 && x > arm - 0.004) {
       if (x > hand - 0.012) return null;
       const u = (x - elbow) / (hand - elbow);
-      if (x < arm + 0.006) return t;
+      // The seam runs over the shoulder, not through the armpit.
+      if (x < arm + 0.006 && y > neck - 0.075) return t;
       if (u > 0.9 || Math.abs(u - 0.3) < 0.022) return t;
       if (u > 0.3) return Math.abs(Math.sin(u * 34)) < 0.12 ? d : l;
       return weave(c, p);
@@ -382,6 +390,329 @@ function longHair(t: Tailor): void {
       t.lock(`FrontHair${side}${i}`, path, path.map((_, q): V3 => (q < 3 ? m([-1, 0, -0.35]) : m([-0.3, 0, -1]))), (u) => 0.017 * Math.min(1, 0.5 + u * 2) * Math.pow(Math.max(0, 1 - u ** 4), 0.8) + 0.0005, (u) => 0.0065 * Math.pow(Math.max(0, 1 - u ** 4), 0.7) + 0.0004, 2, uv);
     }
   });
+}
+
+/* #149: ink and the seaside ------------------------------------------ */
+
+/** A drawn line: 1 on it, 0 beside it. `d` is the distance from it, `w` its half width, m. */
+const stroke = (d: number, w = 0.0016): number => 1 - smooth(w * 0.55, w * 1.7, Math.abs(d));
+/** Distance from a curve y = f(x) … only between `from` and `to`, thinning toward both ends. */
+const between = (v: number, from: number, to: number): number => {
+  const t = (v - from) / (to - from);
+  return t <= 0 || t >= 1 ? 0 : Math.min(1, 4.5 * Math.min(t, 1 - t));
+};
+const tint = (c: Rgb, by: Rgb, k: number): Rgb => c.map((v, i) => Math.round(v + (by[i] - v) * k)) as Rgb;
+
+const INK_FAIR = hex('#a8604f');
+const INK_TAN = hex('#8a4a36');
+
+/** Seraphine's bare skin: even and fair, a flush on knees and elbows, a few fine lines as an animator draws them. */
+const fairSkin = (joint: Joints) => {
+  const [base, flush] = [hex('#fde4d6'), hex('#f6b8a4')];
+  const [chest, neck, knee, foot] = ['C_UpperChest', 'C_Neck', 'L_LowerLeg', 'L_Foot'].map((n) => joint(n));
+  const elbow = Math.abs(joint('L_LowerArm')[0]);
+  const shoulder = Math.abs(joint('L_UpperArm')[0]);
+  return (p: V3, was: Rgb | null): Rgb => {
+    const x = Math.abs(p[0]);
+    const y = p[1];
+    const front = p[2] < chest[2] - 0.01;
+    // Hands keep their painted nails and knuckles.
+    const lit = was ? (was[0] * 0.3 + was[1] * 0.59 + was[2] * 0.11) / 255 : 0;
+    const c = was && lit > 0.62 && x > elbow + 0.1 && y > 1 ? was : base;
+    const legs = y < knee[1] + 0.12;
+    let warm = 0.32 * bell(y, knee[1] - 0.012, 0.03) * (legs ? 1 : 0) + (y > 1 ? 0.28 * bell(x, elbow, 0.022) + 0.22 * bell(x, shoulder + 0.02, 0.03) : 0);
+    if (y < foot[1]) warm += 0.18;
+    let ink = 0;
+    if (y > 1 && x < shoulder) {
+      // Collar bones, and the hollow between the shoulder blades.
+      if (front) ink = Math.max(ink, stroke(y - (neck[1] - 0.02 + 0.16 * (x - 0.02))) * between(x, 0.018, shoulder * 0.92));
+      else {
+        ink = Math.max(ink, stroke(p[0], 0.0013) * between(y, chest[1] - 0.05, neck[1] - 0.01));
+        ink = Math.max(ink, stroke(x - (0.062 + 0.1 * (chest[1] + 0.06 - y) ** 2 * 9)) * between(y, chest[1] - 0.045, chest[1] + 0.075));
+      }
+    }
+    if (legs && p[2] < knee[2]) ink = Math.max(ink, 0.7 * stroke(y - (knee[1] - 0.034 + 6 * (x - Math.abs(knee[0])) ** 2)) * between(x - Math.abs(knee[0]), -0.022, 0.022));
+    return tint(tint(c, flush, Math.min(0.5, warm)), INK_FAIR, ink * 0.62);
+  };
+};
+
+/** Elian's: the painted shorts and socks come off; a trained body's lines, drawn lightly. */
+const trainedSkin = (joint: Joints) => {
+  const [base, deep] = [hex('#f3d3b6'), hex('#dfa688')];
+  const [chest, neck, hips, knee] = ['C_UpperChest', 'C_Neck', 'C_Hips', 'L_LowerLeg'].map((n) => joint(n));
+  const [shoulder, elbow] = ['L_UpperArm', 'L_LowerArm'].map((n) => Math.abs(joint(n)[0]));
+  const under = chest[1] - 0.088;
+  return (p: V3, was: Rgb | null): Rgb => {
+    const x = Math.abs(p[0]);
+    const y = p[1];
+    const front = p[2] < chest[2] - 0.008;
+    const lit = was ? (was[0] * 0.3 + was[1] * 0.59 + was[2] * 0.11) / 255 : 0;
+    let c = was && lit > 0.72 && y > knee[1] - 0.06 ? was : base;
+    let ink = 0;
+    let soft = 0;
+    if (y > hips[1] - 0.02 && x < shoulder + 0.02) {
+      if (front) {
+        // Collar bones, chest, the line down the middle, three rows of belly, the flanks.
+        ink = Math.max(ink, stroke(y - (neck[1] - 0.018 + 0.12 * (x - 0.02))) * between(x, 0.02, shoulder * 0.95));
+        const pec = under + 0.034 * Math.min(1, Math.abs(x - 0.075) / 0.085) ** 2.4;
+        ink = Math.max(ink, stroke(y - pec, 0.002) * between(x, 0.006, 0.158));
+        soft = Math.max(soft, 0.55 * smooth(-0.022, 0, y - pec) * (y < pec ? 1 : 0) * between(x, 0.01, 0.15));
+        ink = Math.max(ink, stroke(p[0], 0.0015) * between(y, hips[1] + 0.09, chest[1] + 0.05) * 0.85);
+        for (const [k, at] of [[0, 0.052], [1, 0.104], [2, 0.155]] as const) ink = Math.max(ink, (0.75 - k * 0.1) * stroke(y - (under - at + 0.006 * Math.cos(x * 40))) * between(x, 0.006, 0.062));
+        ink = Math.max(ink, 0.7 * stroke(x - (0.07 + 0.012 * Math.sin((under - y) * 16))) * between(y, hips[1] + 0.06, under - 0.02));
+        // The hips' slant, into the waistband.
+        ink = Math.max(ink, 0.8 * stroke(x - (0.05 + 0.95 * (y - hips[1] + 0.0))) * between(y, hips[1] + 0.012, hips[1] + 0.09));
+        for (const at of [0.03, 0.058, 0.086]) ink = Math.max(ink, 0.5 * stroke(y - (under - at + 0.45 * (x - 0.12))) * between(x, 0.108, 0.136));
+      } else {
+        ink = Math.max(ink, stroke(p[0], 0.0019) * between(y, hips[1] + 0.03, neck[1]));
+        ink = Math.max(ink, 0.9 * stroke(x - (0.08 + 5.5 * (chest[1] + 0.02 - y) ** 2)) * between(y, chest[1] - 0.075, chest[1] + 0.085));
+        ink = Math.max(ink, 0.7 * stroke(x - (0.135 - 0.42 * (chest[1] - 0.1 - y))) * between(y, hips[1] + 0.1, chest[1] - 0.09));
+        soft = Math.max(soft, 0.35 * bell(x, 0, 0.016) * smooth(hips[1], chest[1], y));
+      }
+    }
+    if (y > 1.1 && x > shoulder) {
+      // Shoulder cap, the arm's own line, the elbow.
+      const u = (x - shoulder) / (elbow - shoulder);
+      ink = Math.max(ink, 0.85 * stroke((x - (shoulder + 0.118 - 6 * (y - 1.4) ** 2)) * 0.8, 0.0018) * (front || p[2] > 0.02 ? 1 : 0.2));
+      if (p[2] < chest[2]) ink = Math.max(ink, 0.55 * stroke(y - (joint('L_UpperArm')[1] - 0.012)) * between(u, 0.5, 0.92));
+      soft = Math.max(soft, 0.3 * bell(x, elbow, 0.02));
+    }
+    if (y < knee[1] + 0.14 && p[2] < knee[2]) {
+      const k = x - Math.abs(knee[0]);
+      ink = Math.max(ink, 0.7 * stroke(y - (knee[1] - 0.036 + 7 * k * k)) * between(k, -0.028, 0.028));
+      ink = Math.max(ink, 0.45 * stroke(y - (knee[1] + 0.036 - 7 * k * k)) * between(k, -0.026, 0.026));
+    }
+    c = tint(c, deep, soft);
+    return tint(c, INK_TAN, ink * 0.66);
+  };
+};
+
+/** Blossoms strewn over a cloth: `u`, `v` in metres. Null where the ground shows. */
+const blossoms = (u: number, v: number, cell: number, petal: Rgb, heart: Rgb): Rgb | null => {
+  const [i, j] = [Math.floor(u / cell), Math.floor(v / cell)];
+  const rnd = (k: number): number => {
+    const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  if (rnd(1) < 0.24) return null;
+  const x = u / cell - i - 0.5 - (rnd(2) - 0.5) * 0.3;
+  const y = v / cell - j - 0.5 - (rnd(3) - 0.5) * 0.3;
+  const r = Math.hypot(x, y) / (0.27 + 0.12 * rnd(4));
+  const a = Math.atan2(y, x) + rnd(5) * 6;
+  const edge = 0.72 + 0.28 * Math.abs(Math.cos(a * 2.5));
+  if (r > edge) return null;
+  if (r < 0.2) return heart;
+  return Math.abs(Math.sin(a * 2.5)) > 0.985 && r > 0.25 ? tint(petal, heart, 0.35) : petal;
+};
+const round = (p: V3, z: number, r: number): number => Math.atan2(p[0], -(p[2] - z)) * r;
+
+/** Seraphine: a one-piece with a high halter neck, deep sea blue, so it never passes for skin in a low sun, with gold edges and a sea-green panel down each side. */
+const onePiece: Suit = (joint) => {
+  const [blue, deep, sea, gold] = ['#24689a', '#174a74', '#3fb5ae', '#e6c070'].map(hex);
+  const [hip, chest, neck, waist] = [joint('L_UpperLeg'), joint('C_UpperChest'), joint('C_Neck'), joint('C_Spine')];
+  const [arm, armY] = [Math.abs(joint('L_UpperArm')[0]), joint('L_UpperArm')[1]];
+  return (p) => {
+    const x = Math.abs(p[0]);
+    const y = p[1];
+    const front = p[2] < chest[2];
+    // Above the armpit this far out is arm; below it, the side of the chest.
+    if (x > arm - 0.004 && y > armY - 0.052) return null;
+    // Out of the garment by this much (m, negative inside): neck, armholes, back, legs.
+    let out: number;
+    if (y > chest[1] - 0.03) {
+      const half = 0.175 - 0.057 * smooth(chest[1] - 0.03, chest[1] + 0.012, y) - 0.074 * smooth(chest[1] - 0.01, neck[1] + 0.02, y);
+      out = front ? Math.max(x - half, y - neck[1] - 0.026) : y - (chest[1] - 0.028);
+      // The halter closes behind the neck.
+      if (!front && y > neck[1] - 0.002 && y < neck[1] + 0.026) out = Math.abs(y - neck[1] - 0.012) - 0.014;
+    } else {
+      // Cut like short trousers: the sarong opens over cloth.
+      out = hip[1] - 0.125 - y;
+    }
+    if (out > 0) return null;
+    if (out > -0.0055) return gold;
+    if (y < hip[1] + 0.03) return weave(sea, p);
+    if (y < chest[1] - 0.05) {
+      // By the angle round the body: a line at a fixed width smears where the side turns away.
+      const turn = Math.atan2(x, Math.abs(p[2] - waist[2])) - 1.02;
+      if (Math.abs(turn) * 0.11 < 0.0022) return gold;
+      if (turn > 0) return weave(sea, p);
+    }
+    // A few soft folds where it gathers at the neck.
+    if (front && y > chest[1] - 0.05 && Math.abs(Math.sin(p[0] * 150 * (1 + (y - chest[1]) * 2))) < 0.09) return deep;
+    return weave(blue, p);
+  };
+};
+
+/** Her sarong: sea-green sinking into deep blue at the hem, white blossoms, a gold edge. */
+const sarongCloth: Grade = (data, w, h) => {
+  const [top, low, white, heart, gold] = ['#5cc4b8', '#1f6f9e', '#fbf4ee', '#f0b860', '#dcb468'].map(hex);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x / (w - 1);
+    const v = y / (h - 1);
+    const fold = Math.sin((u - 0.5) * 60 + Math.sin(v * 2.4 + u * 8) * 0.9) * (0.4 + 0.6 * v);
+    let c = tint(top, low, smooth(0.1, 0.95, v));
+    c = tint(c, fold < -0.45 ? hex('#1a4f78') : hex('#ffffff'), fold < -0.45 ? 0.24 : fold > 0.7 ? 0.14 : 0);
+    if (v > 0.3) c = blossoms(u * 1.3, v * 0.62, 0.085 + 0.02 * v, white, heart) ?? c;
+    const side = Math.min(u, 1 - u) * w;
+    if (v > 0.972 || side < w * 0.008) c = gold;
+    data.set(c, (y * w + x) * 4);
+  }
+};
+
+/** Elian: an open shirt with white blossoms over deep-water shorts. */
+const beachShirt: Suit = (joint) => {
+  const [ground, deep, white, heart, shorts, shortsDeep, cord] = ['#2c7f9c', '#1d5c78', '#f4f1ea', '#f0c070', '#28344f', '#1a2237', '#f1ede4'].map(hex);
+  const [hips, chest, neck, knee] = ['C_Hips', 'C_UpperChest', 'C_Neck', 'L_LowerLeg'].map((n) => joint(n));
+  const [arm, elbow] = ['L_UpperArm', 'L_LowerArm'].map((n) => Math.abs(joint(n)[0]));
+  const thigh = Math.abs(joint('L_UpperLeg')[0]);
+  const band = hips[1] + 0.03;
+  const leg = hips[1] - (hips[1] - knee[1]) * 0.5;
+  return (p) => {
+    const x = Math.abs(p[0]);
+    const y = p[1];
+    const front = p[2] < chest[2];
+    if (y <= band) {
+      if (y < leg) return null;
+      if (y < leg + 0.008) return cord;
+      if (y > band - 0.03) {
+        if (front && x > 0.006 && x < 0.011) return cord;
+        return Math.abs(Math.sin(round(p, hips[2], 0.13) * 260)) < 0.22 ? shortsDeep : shorts;
+      }
+      // A stripe down the outer seam.
+      if (x > thigh + 0.066 && Math.abs(p[2] - hips[2]) < 0.011) return cord;
+      return weave(shorts, p);
+    }
+    const sleeve = x > arm - 0.004 && y > chest[1] - 0.12;
+    if (sleeve) {
+      const u = (x - arm) / (elbow - arm);
+      if (u > 0.66) return null;
+      if (u > 0.62) return deep;
+      return blossoms(x + 2, Math.atan2(p[2] - joint('L_UpperArm')[2], y - joint('L_UpperArm')[1]) * 0.055 + 3, 0.062, white, heart) ?? weave(ground, p);
+    }
+    if (y > neck[1] + 0.012) return null;
+    if (front) {
+      const open = 0.05 + 0.055 * smooth(chest[1] + 0.03, hips[1] + 0.05, y) - 0.012 * smooth(chest[1], neck[1], y);
+      if (x < open) return null;
+      if (x < open + 0.013) return deep;
+    }
+    // Over the shoulders the print lies flat, seen from above.
+    if (y > chest[1] + 0.04) return blossoms(p[0] + 1, p[2] + 2, 0.066, white, heart) ?? weave(ground, p);
+    return blossoms(round(p, chest[2], 0.14) + 1, y, 0.066, white, heart) ?? weave(ground, p);
+  };
+};
+
+/** The same shirt's loose tails. */
+const shirtCloth: Grade = (data, w, h) => {
+  const [ground, deep, white, heart] = ['#2c7f9c', '#1d5c78', '#f4f1ea', '#f0c070'].map(hex);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [u, v] = [x / (w - 1), y / (h - 1)];
+    const fold = Math.sin(u * 44 + v * 3);
+    let c = blossoms(u * 0.86, v * 0.2, 0.066, white, heart) ?? tint(ground, deep, fold < -0.5 ? 0.5 : 0);
+    if (v > 0.95 || Math.min(u, 1 - u) < 0.01) c = deep;
+    data.set(c, (y * w + x) * 4);
+  }
+};
+
+/** A five-petalled flower facing `out`. */
+function flower(t: Tailor, at: V3, out: V3, size: number, petal: UvRect, heart: UvRect, node: number): void {
+  const l = Math.hypot(...out);
+  const n = out.map((v) => v / l) as V3;
+  const side: V3 = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [-n[2] / Math.hypot(n[0], n[2]), 0, n[0] / Math.hypot(n[0], n[2])];
+  const up: V3 = [n[1] * side[2] - n[2] * side[1], n[2] * side[0] - n[0] * side[2], n[0] * side[1] - n[1] * side[0]];
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2 + 0.3;
+    const d = side.map((v, i) => v * Math.cos(a) + up[i] * Math.sin(a)) as V3;
+    const c = at.map((v, i) => v + d[i] * size * 0.58) as V3;
+    const lean = n.map((v, i) => v - d[i] * 0.42) as V3;
+    t.plate(c, [size * 0.5, size * 0.5, size * 0.5], lean, d, [0, Math.PI * 2], [0.001, 0.95], [[node, 1]], petal, 5);
+  }
+  t.plate(at.map((v, i) => v + n[i] * size * 0.16) as V3, [size * 0.24, size * 0.24, size * 0.24], n, side, [0, Math.PI * 2], [0.001, 1.5], [[node, 1]], heart, 5);
+}
+
+/** A ring round a limb. */
+function band(t: Tailor, at: V3, along: V3, r: number, wide: number, node: number, uv: UvRect, squash = 1): void {
+  const l = Math.hypot(...along);
+  const d = along.map((v) => v / l) as V3;
+  const a: V3 = Math.abs(d[1]) > 0.7 ? [1, 0, 0] : [0, 1, 0];
+  const b: V3 = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]];
+  const ring = (k: number, q: number): { at: V3; a: V3; b: V3 } => ({ at: at.map((v, i) => v + d[i] * k) as V3, a: a.map((v) => v * q) as V3, b: b.map((v) => v * q * squash) as V3 });
+  t.loft([ring(-wide, r), ring(-wide * 0.6, r + 0.003), ring(wide * 0.6, r + 0.003), ring(wide, r)], [[node, 1]], uv, { cols: 17 });
+}
+
+/** The same person, dressed for the sea. */
+function seaside(from: Recipe, who: 'seraphine' | 'elian'): Recipe {
+  const woman = who === 'seraphine';
+  const sheets = from.sheets.map((sheet): Sheet => {
+    if (/SKIN/.test(sheet.name)) return { ...sheet, tiles: sheet.tiles.map((tile) => (tile.material?.source.includes('_Body_00_SKIN') ? { ...tile, grade: undefined, skin: woman ? fairSkin : trainedSkin } : tile)) };
+    if (!/CLOTH/.test(sheet.name)) return sheet;
+    return {
+      ...sheet,
+      // Light cloth in the sun: a paler shade than wool and leather.
+      shade: [0.8, 0.76, 0.9],
+      tiles: woman
+        ? [
+            { suit: onePiece, rect: [0, 0, 1280, 1280], thick: 0.0035 },
+            { paint: sarongCloth, rect: [0, 1280, 1280, 640] },
+            { paint: swatches('#5cc4b8', '#dcb468', '#fff6f2', '#f3a0b4', '#f0b860', '#fbf6ec'), rect: [0, 1920, 1280, 128] },
+            { material: /_HAIR_02/, rect: [1280, 512, 256, 512], grade: ramp(GOLD) },
+          ]
+        : [
+            { suit: beachShirt, rect: [0, 0, 1280, 1280], thick: 0.008 },
+            { paint: shirtCloth, rect: [0, 1280, 1280, 640] },
+            { paint: swatches('#2c7f9c', '#1d5c78', '#28344f', '#f1ede4', '#6b4a32', '#c6cfe0'), rect: [0, 1920, 1280, 128] },
+          ],
+    };
+  });
+  return {
+    ...from,
+    out: from.out.replace('.vrm', '-seaside.vrm'),
+    title: `${from.title} · seaside`,
+    stride: woman ? 1.3 : 1,
+    drop: (material) => /Tops|Shoes|Bottoms/.test(material),
+    sheets,
+    tailor: (t, rect) => {
+      const swatch = (k: number): UvRect => rect(160 * k + 24, 1920 + 20, 112, 88);
+      const hips = t.joint('C_Hips');
+      const z = hips.at[2] + 0.004;
+      if (woman) {
+        // The sarong is tied on her left hip and opens there when she strides.
+        const top = hips.at[1] + 0.045;
+        t.coat({ name: 'Sarong', arc: [0.62, Math.PI * 2 + 0.44], chains: 10, top, hem: 0.24, waist: [0.15, 0.128], skirt: [0.235, 0.228], z, front: 0, flare: (u) => 0.62 * smooth(0, 0.2, u) + 0.38 * u, uv: rect(0, 1280, 1280, 640) });
+        const wrap = (y: number, a: number, b: number): { at: V3; a: V3; b: V3 } => ({ at: [0, y, z], a: [a, 0, 0], b: [0, 0, b] });
+        t.loft([wrap(top + 0.014, 0.143, 0.121), wrap(top + 0.005, 0.152, 0.13), wrap(top - 0.013, 0.157, 0.135), wrap(top - 0.024, 0.153, 0.131)], [[hips.node, 1]], swatch(0), { cols: 33 });
+        const knot: V3 = [-0.09, top - 0.004, z - 0.117];
+        flower(t, knot, [-0.55, 0.12, -0.8], 0.034, swatch(2), swatch(4), hips.node);
+        const head = t.joint('C_Head');
+        flower(t, [-0.083, head.at[1] + 0.135, head.at[2] - 0.028], [-0.86, 0.22, -0.42], 0.034, swatch(2), swatch(4), head.node);
+        flower(t, [-0.092, head.at[1] + 0.102, head.at[2] - 0.004], [-0.95, 0.0, -0.2], 0.022, swatch(3), swatch(4), head.node);
+        t.both((side, m) => {
+          const [upper, arm, hand, foot, knee] = ['UpperArm', 'LowerArm', 'Hand', 'Foot', 'LowerLeg'].map((n) => t.joint(`${side}_${n}`));
+          const mix = (a: V3, b: V3, k: number): V3 => a.map((v, i) => v + (b[i] - v) * k) as V3;
+          if (side === 'L') band(t, mix(upper.at, arm.at, 0.52), m([1, 0, 0]), 0.0395, 0.006, upper.node, swatch(1));
+          band(t, mix(arm.at, hand.at, 0.9), m([1, 0, 0]), 0.0265, 0.004, arm.node, swatch(1));
+          if (side === 'R') band(t, mix(knee.at, foot.at, 0.9), [0, 1, 0], 0.037, 0.003, knee.node, swatch(1), 1.12);
+        });
+        longHair(t);
+        return;
+      }
+      const spine = t.joint('C_Spine');
+      t.coat({ name: 'Shirt', arc: [0.86, Math.PI * 2 - 0.86], chains: 6, top: spine.at[1] + 0.03, hem: hips.at[1] - 0.045, waist: [0.137, 0.115], skirt: [0.183, 0.163], z, front: 0, flare: (u) => u, uv: rect(0, 1280, 1280, 640) });
+      const [neck, chest] = [t.joint('C_Neck'), t.joint('C_UpperChest')];
+      const ring = (y: number, a: number, b: number, dz: number): { at: V3; a: V3; b: V3 } => ({ at: [0, y, neck.at[2] + dz], a: [a, 0, 0], b: [0, 0, b] });
+      // An open collar, turned down.
+      t.loft([ring(neck.at[1] - 0.012, 0.08, 0.076, 0.004), ring(neck.at[1] + 0.03, 0.078, 0.072, 0.008), ring(neck.at[1] + 0.012, 0.104, 0.09, 0.008)], [[neck.node, 0.35], [chest.node, 0.65]], swatch(1), { from: -Math.PI / 2 + 0.8, to: Math.PI * 1.5 - 0.8, cols: 25 });
+      t.both((side) => {
+        // Loose legs over the shorts.
+        const [thigh, knee] = [t.joint(`${side}_UpperLeg`), t.joint(`${side}_LowerLeg`)];
+        const s = side === 'L' ? -1 : 1;
+        const at = (k: number, r: number): { at: V3; a: V3; b: V3 } => ({ at: [thigh.at[0] + (knee.at[0] - thigh.at[0]) * k + s * 0.012, thigh.at[1] + (knee.at[1] - thigh.at[1]) * k, thigh.at[2] + (knee.at[2] - thigh.at[2]) * k + 0.004], a: [r, 0, 0], b: [0, 0, r * 1.06] });
+        t.loft([at(0.16, 0.088), at(0.34, 0.096), at(0.5, 0.1), at(0.6, 0.103)], [[thigh.node, 1]], swatch(2), { cols: 21 });
+        t.loft([at(0.585, 0.105), at(0.61, 0.105)], [[thigh.node, 1]], swatch(3), { cols: 21 });
+      });
+      const [arm, hand] = [t.joint('R_LowerArm'), t.joint('R_Hand')];
+      band(t, arm.at.map((v, i) => v + (hand.at[i] - v) * 0.88) as V3, [1, 0, 0], 0.034, 0.007, arm.node, swatch(4));
+    },
+  };
 }
 
 const RECIPES: Record<string, Recipe> = {
@@ -916,6 +1247,16 @@ async function build(id: string, recipe: Recipe): Promise<void> {
       const [x, y, w, h] = tile.rect;
       // A cut in the grade also hides triangles.
       const shape = sources.get(material) as Pixels;
+      if (tile.skin) {
+        const map = bodyMap(json, bin, materialNames, rebuilt, recipe, [0, 0, tex.width, tex.height]);
+        const paint = tile.skin(jointAt);
+        for (let i = 0; i < tex.width * tex.height; i++) {
+          if (!map.on[i]) continue;
+          const was = shape.data[i * 4 + 3] > 127 ? ([tex.data[i * 4], tex.data[i * 4 + 1], tex.data[i * 4 + 2]] as Rgb) : null;
+          tex.data.set([...paint([map.at[i * 3], map.at[i * 3 + 1], map.at[i * 3 + 2]], was), 255], i * 4);
+          shape.data[i * 4 + 3] = 255;
+        }
+      }
       for (let i = 3; i < shape.data.length; i += 4) shape.data[i] = Math.min(shape.data[i], tex.data[i]);
       // Bleed colour under transparent texels so filtering never pulls in black.
       const input = await sharp(bleed(tex), { raw: { width: tex.width, height: tex.height, channels: 4 } }).resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
@@ -985,7 +1326,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
   const barren = /_end$|Hood|Sleeve|Skirt/;
   const allJoints: number[][] = json.skins.map((s: Json) => [...s.joints]);
   if (recipe.drop?.('_Tops_01_CLOTH', '', [0, 0, 0])) for (const skin of json.skins) skin.joints = skin.joints.filter((node: number) => !barren.test(names[node]));
-  addBones(json, tailor);
+  addBones(json, tailor, recipe.stride ?? 1);
 
   let total = 0;
   const skinKeys = new Map<string, number>();
@@ -1031,7 +1372,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
       }));
       weights = join(weights, four(([, w]) => w));
       const pick = (from: ArrayLike<number>, size: number, grow = 0): number[] => copies.flatMap((v) => Array.from({ length: size }, (_, c) => from[v * size + c] + (grow ? (normal[v * 3 + c] / (Math.hypot(normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2]) || 1)) * grow : 0)));
-      position = join(position, pick(position, 3, SUIT_THICKNESS));
+      position = join(position, pick(position, 3, suitTile?.tile.thick ?? SUIT_THICKNESS));
       normal = join(normal, pick(normal, 3));
       joints = join(joints, pick(joints, 4));
       weights = join(weights, pick(weights, 4));
@@ -1252,7 +1593,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
 }
 
 /** New spring bones join the skeleton, every skin and VRM's physics, with the legs to swing against. */
-function addBones(json: Json, tailor: Tailor): void {
+function addBones(json: Json, tailor: Tailor, stride = 1): void {
   if (tailor.bones.length === 0) return;
   const base = json.nodes.length;
   const at = (node: number): V3 => (node >= base ? tailor.bones[node - base].at : tailor.joint(json.nodes[node].name.replace(/^J_Bip_/, '')).at);
@@ -1273,7 +1614,7 @@ function addBones(json: Json, tailor: Tailor): void {
     const knee = tailor.joint(`${side}_LowerLeg`);
     const foot = tailor.joint(`${side}_Foot`);
     for (const [from, to, radius] of [[hip, knee, 0.095], [knee, foot, 0.07]] as const) {
-      const colliders = [0, 0.33, 0.66, 1].map((t) => ({ offset: { x: (to.at[0] - from.at[0]) * t, y: (to.at[1] - from.at[1]) * t, z: (to.at[2] - from.at[2]) * t }, radius: radius * (1 - t * 0.2) }));
+      const colliders = [0, 0.33, 0.66, 1].map((t) => ({ offset: { x: (to.at[0] - from.at[0]) * t, y: (to.at[1] - from.at[1]) * t, z: (to.at[2] - from.at[2]) * t }, radius: radius * stride * (1 - (t * 0.2) / stride) }));
       groups.push(physics.colliderGroups.length);
       physics.colliderGroups.push({ node: from.node, colliders });
     }
@@ -1398,7 +1739,7 @@ async function main(): Promise<void> {
   await MeshoptSimplifier.ready;
   const at = process.argv.indexOf('--only');
   const only = at >= 0 ? process.argv[at + 1].split(',') : null;
-  const recipes = { ...RECIPES, ...enemyRecipes({ ramp, multiply, swatches, coatCloth }) };
+  const recipes = { ...RECIPES, 'seraphine-seaside': seaside(RECIPES.seraphine, 'seraphine'), 'elian-seaside': seaside(RECIPES.elian, 'elian'), ...enemyRecipes({ ramp, multiply, swatches, coatCloth }) };
   for (const [id, recipe] of Object.entries(recipes)) if (!only || only.includes(id) || (only[0] === 'enemies' && recipe.enemy)) await build(id, recipe);
 }
 

@@ -223,6 +223,7 @@ export class Game extends SettingsLayer {
     this.pilgrim.muted = this.preferredMuted;
     mood.hour = mood.held ?? this.pilgrim.hour;
     this.mage.setHero(this.pilgrim.heroId);
+    void this.wearAttire(this.pilgrim.attire);
     this.mage.setWeapon(this.pilgrim.family, this.pilgrim.equipped.offhand?.weight !== undefined);
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setLoadout(this.pilgrim.loadout);

@@ -1,3 +1,4 @@
+import type { Attire } from '../game/types';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
@@ -78,6 +79,8 @@ export interface UICallbacks {
   onPanelClosed: () => void;
   onReturnToTitle: () => void;
   onAutoEquipChanged: (value: boolean) => void;
+  /** #149: other clothes, looks only. */
+  onAttire: (attire: Attire) => void;
   onEquipItem: (itemId: string) => void;
   onDiscardItem: (itemId: string) => void;
   /** #58: drink a consumable stack from the backpack (by bag uid). */
@@ -464,11 +467,20 @@ export class UI {
     }, 4000);
   }
 
+  private showAttire(attire: Attire): void {
+    for (const button of byId('attire-list').querySelectorAll<HTMLElement>('[data-attire]')) {
+      const on = button.dataset.attire === attire;
+      button.classList.toggle('is-primary', on);
+      button.setAttribute('aria-pressed', String(on));
+    }
+  }
+
   setPilgrim(pilgrim: Pilgrim): void {
     this.pilgrim = pilgrim;
     this.selectedHero = pilgrim.heroId;
     this.sandboxChoice = pilgrim.sandbox;
     this.autoEquipToggle.checked = pilgrim.autoEquip;
+    this.showAttire(pilgrim.attire);
     this.applyClassIdentity();
   }
 
@@ -940,6 +952,12 @@ export class UI {
     });
     this.panelScrim.addEventListener('click', () => this.closePanels());
 
+    byId('attire-list').addEventListener('click', (event) => {
+      const attire = (event.target as HTMLElement).closest<HTMLElement>('[data-attire]')?.dataset.attire as Attire | undefined;
+      if (!attire) return;
+      this.callbacks.onAttire(attire);
+      this.showAttire(attire);
+    });
     this.autoEquipToggle.addEventListener('change', () => {
       if (!this.pilgrim) return;
       this.callbacks.onAutoEquipChanged(this.autoEquipToggle.checked);

@@ -240,6 +240,14 @@ describe('builds (#80)', () => {
     expect(p.wield('katana')).toBe(true);
   });
 
+  it('remembers what the hero wears (#149)', () => {
+    const p = new Pilgrim(null, 'staff');
+    expect(p.attire).toBe('traveller');
+    p.attire = 'seaside';
+    expect(new Pilgrim(p.toSave()).attire).toBe('seaside');
+    expect(new Pilgrim({ ...p.toSave(), attire: 'crown' as never }).attire).toBe('traveller');
+  });
+
   it('a v10 save keeps its builds and gets a morning (#138)', () => {
     const { hour: _hour, ...rest } = new Pilgrim(null, 'katana').toSave();
     void _hour;

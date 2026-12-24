@@ -7,22 +7,26 @@ import type { VRM } from '@pixiv/three-vrm';
 import { clamp, damp, hash01 } from '../characters/ProceduralKit';
 
 /** What the body is doing, for the face. */
-export type Mood = 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory';
+export type Mood = 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory' | 'tender';
 
 /** Expression weights per mood (three-vrm preset names; VRM 0.x names are mapped by the loader). */
 const LOOKS: Record<Mood, Readonly<Record<string, number>>> = {
-  calm: {},
+  // A face at rest is never blank: the corners of the mouth are up.
+  calm: { relaxed: 0.3 },
   focus: { angry: 0.4 },
   strike: { angry: 0.75, aa: 0.38 },
   hurt: { sad: 0.55, blink: 0.55, ih: 0.35 },
   dead: { blink: 1 },
-  victory: { happy: 0.55 },
+  victory: { happy: 0.7 },
+  tender: { happy: 0.42, relaxed: 0.45 },
 };
-const CHANNELS = ['happy', 'angry', 'sad', 'aa', 'ih', 'blink'] as const;
+/** Colour in the cheeks. */
+const FLUSH: Record<Mood, number> = { calm: 0.3, focus: 0.22, strike: 0.4, hurt: 0.45, dead: 0, victory: 0.75, tender: 1 };
+const CHANNELS = ['happy', 'relaxed', 'angry', 'sad', 'aa', 'ih', 'blink'] as const;
 type Channel = (typeof CHANNELS)[number];
 
 /** How fast a mood arrives, 1/s: blows land on the face at once, calm returns slowly. */
-const ATTACK: Record<Mood, number> = { calm: 5, focus: 9, strike: 26, hurt: 30, dead: 4, victory: 4 };
+const ATTACK: Record<Mood, number> = { calm: 5, focus: 9, strike: 26, hurt: 30, dead: 4, victory: 4, tender: 3 };
 
 const BLINK_CLOSE = 0.06;
 const BLINK_OPEN = 0.13;
@@ -38,7 +42,7 @@ const _to = new THREE.Vector3();
 const _front = new THREE.Vector3();
 
 export class VrmFace {
-  private readonly level: Record<Channel, number> = { happy: 0, angry: 0, sad: 0, aa: 0, ih: 0, blink: 0 };
+  private readonly level: Record<Channel, number> = { happy: 0, relaxed: 0, angry: 0, sad: 0, aa: 0, ih: 0, blink: 0 };
   private blinkIn = 1.6;
   private blinkT = -1;
   private glanceIn = 1;
@@ -49,7 +53,7 @@ export class VrmFace {
   private seed = 1;
   private mood: Mood = 'calm';
 
-  constructor(private readonly vrm: VRM) {
+  constructor(private readonly vrm: VRM, private readonly blush: { value: number } = { value: 0 }) {
     if (vrm.lookAt) vrm.lookAt.autoUpdate = false;
   }
 
@@ -67,6 +71,7 @@ export class VrmFace {
   /** `eye`: the camera's world position, or null when nothing has rendered yet. */
   update(dt: number, mood: Mood, eye: THREE.Vector3 | null): void {
     this.mood = mood;
+    this.blush.value = damp(this.blush.value, FLUSH[mood], 2.2, dt);
     this.express(dt, mood);
     this.look(dt, mood, eye);
   }
@@ -113,7 +118,7 @@ export class VrmFace {
     }
     let yaw = this.glanceYaw;
     let pitch = this.glancePitch;
-    if (mood !== 'calm') yaw = pitch = 0;
+    if (mood !== 'calm' && mood !== 'tender') yaw = pitch = 0;
     if (eye) {
       lookAt.getLookAtWorldPosition(_head);
       lookAt.getLookAtWorldDirection(_front);

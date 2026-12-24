@@ -73,7 +73,7 @@ export interface RigInput extends GraphInput {
   /** #95: whether the weapon is in hand or put away (absent: in hand). */
   stance?: Stance;
   /** What the hero is doing, for a face that can show it (#75). */
-  mood?: 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory';
+  mood?: 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory' | 'tender';
 }
 
 /**

@@ -7236,6 +7236,13 @@ button.bag-cell:hover,
   margin-top: 9px;
 }
 
+.attire-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .bag-btn {
   min-height: 26px;
   padding: 0 12px;

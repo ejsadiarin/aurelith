@@ -17,7 +17,6 @@
  */
 import * as THREE from 'three';
 import { MToonMaterial, type VRM } from '@pixiv/three-vrm';
-import { SUN_DIR } from '../../world/palette';
 
 export type VrmMaterialClass = 'skin' | 'overlay' | 'hair' | 'cloth';
 
@@ -59,15 +58,56 @@ const OUTLINE: Record<VrmMaterialClass, THREE.Color> = {
 /** How far toward the sun shadows are sampled, m: clear of the hero's own body and cape. */
 const SHADOW_LIFT = 1.1;
 
-const sun = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize().multiplyScalar(SHADOW_LIFT);
 const f = (n: number): string => n.toFixed(5);
 /** Runs after three's own shadow coordinates: re-projects them from the lifted point. */
 export const LIFTED_SHADOWS = /* glsl */ `
 #include <shadowmap_vertex>
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-  vDirectionalShadowCoord[ 0 ] = directionalShadowMatrix[ 0 ] * ( worldPosition + vec4( ${f(sun.x)}, ${f(sun.y)}, ${f(sun.z)}, 0.0 ) );
+  vDirectionalShadowCoord[ 0 ] = directionalShadowMatrix[ 0 ] * ( worldPosition + vec4( M_SUN_DIR * ${f(SHADOW_LIFT)}, 0.0 ) );
 #endif
 `;
+
+/** How flushed the hero's cheeks are, 0..1 (#149): `VrmFace` sets it. */
+export type Blush = { value: number };
+
+/**
+ * #149, what an animator adds by hand after the two tones: a hard bright rim
+ * on the side of the sun, a band of shine round the crown of the hair, and
+ * blush on the cheeks, soft with a few short strokes over it.
+ */
+function finish(material: MToonMaterial, kind: VrmMaterialClass, blush: Blush): void {
+  const rim = { skin: 0.3, overlay: 0, hair: 0.42, cloth: 0.3 }[kind];
+  (material.uniforms as Record<string, THREE.IUniform>).uBlush = blush;
+  const parts = [`
+    vec3 inkL = normalize( ( viewMatrix * vec4( M_SUN_DIR, 0.0 ) ).xyz );
+    float inkEdge = 1.0 - max( dot( viewDir, normal ), 0.0 );
+    float inkSun = smoothstep( -0.05, 0.3, dot( normal, inkL ) );`];
+  if (rim > 0) parts.push(`col += ( diffuseColor.rgb * 0.7 + 0.3 ) * M_SUN * smoothstep( 0.66, 0.72, inkEdge ) * inkSun * ${f(rim)};`);
+  if (kind === 'hair') parts.push(`
+    vec3 inkN = normalize( normal * mat3( viewMatrix ) );
+    float inkLock = sin( uv.x * 71.0 ) * 0.6 + sin( uv.x * 163.0 + 1.7 ) * 0.4;
+    float inkBand = inkN.y - 0.56 - 0.035 * inkLock;
+    float inkShine = smoothstep( 0.075, 0.05, abs( inkBand ) ) * ( 0.7 + 0.3 * step( -0.55, inkLock ) );
+    inkShine += 0.5 * smoothstep( 0.024, 0.012, abs( inkBand + 0.13 ) );
+    col += ( diffuseColor.rgb * 0.75 + vec3( 0.05, 0.055, 0.075 ) ) * ( M_SUN * 0.7 + 0.2 ) * inkShine * 0.62;`);
+  if (kind === 'skin') parts.push(`
+    if ( uBlush > 0.01 && uv.x < 0.5 && uv.y < 0.667 ) {
+      vec2 q = vec2( abs( uv.x * 2.0 - 0.5 ) - 0.148, uv.y * 1.5 - 0.636 );
+      float soft = exp( -dot( q / vec2( 0.058, 0.026 ), q / vec2( 0.058, 0.026 ) ) );
+      float along = q.x + q.y * 0.35;
+      float cell = fract( along * 62.0 ) - 0.5;
+      float line = smoothstep( 0.16, 0.06, abs( cell ) ) * smoothstep( 0.036, 0.028, abs( along ) ) * smoothstep( 0.017, 0.011, abs( q.y + 0.004 * sin( floor( along * 62.0 ) * 2.4 ) ) );
+      col *= mix( vec3( 1.0 ), vec3( 1.0, 0.6, 0.58 ), clamp( soft * uBlush * 0.85, 0.0, 1.0 ) );
+      col *= mix( vec3( 1.0 ), vec3( 0.93, 0.42, 0.4 ), line * smoothstep( 0.3, 0.9, uBlush ) * 0.75 );
+    }`);
+  material.fragmentShader = material.fragmentShader
+    .replace('uniform float opacity;', 'uniform float opacity;\nuniform float uBlush;')
+    .replace('// -- MToon: Emission', `#ifndef OUTLINE
+  {${parts.join('\n')}
+  }
+  #endif
+  // -- MToon: Emission`);
+}
 
 /**
  * Sink an outline hull `metres` behind the surface it wraps, so it draws the
@@ -82,7 +122,7 @@ export function sinkOutline(material: MToonMaterial, metres: number): void {
 }
 
 /** Tune every MToon material in place. Returns them for `update(dt)` and disposal. */
-export function tuneMaterials(vrm: VRM): THREE.Material[] {
+export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }): THREE.Material[] {
   const seen = new Set<THREE.Material>();
   vrm.scene.traverse((object) => {
     const mesh = object as THREE.Mesh;
@@ -118,6 +158,7 @@ export function tuneMaterials(vrm: VRM): THREE.Material[] {
         material.outlineLightingMixFactor = 0.6;
         sinkOutline(material, tune.sink);
       }
+      finish(material, kind, blush);
       material.vertexShader = material.vertexShader.replace('#include <shadowmap_vertex>', LIFTED_SHADOWS);
       for (const map of [material.map, material.shadeMultiplyTexture]) {
         if (map && map.anisotropy < 4) {

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { AssetLoader, VrmSource } from '../../assets/AssetLoader';
-import type { HeroId } from '../../game/types';
+import type { Attire, HeroId } from '../../game/types';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import { vrmOverride } from './flag';
 import { VrmHeroRig, type Outfits } from './VrmHeroRig';
@@ -16,6 +16,7 @@ export async function loadVrmHeroes(
   assets: AssetLoader,
   anims: GLTF,
   mats: HeroMaterials,
+  attire: Attire = 'traveller',
 ): Promise<Partial<Record<HeroId, VrmHeroRig>>> {
   const out: Partial<Record<HeroId, VrmHeroRig>> = {};
   const override = vrmOverride();
@@ -23,7 +24,7 @@ export async function loadVrmHeroes(
     heroes.map(async (hero) => {
       // An avatar under review wears only its own outfit.
       const outfits: Outfits = {};
-      if (!override) {
+      if (!override && attire === 'traveller') {
         for (const classId of ['warrior', 'ranger'] as const) {
           const texture = await assets.load<THREE.Texture>(`vrm-${hero}-${classId}`);
           if (!texture) continue;
@@ -36,10 +37,10 @@ export async function loadVrmHeroes(
       }
       const source = override
         ? await assets.loadEntry<VrmSource>({ id: `vrm:${override}`, url: override, kind: 'vrm', group: 'lazy' })
-        : await assets.load<VrmSource>(`vrm-${hero}`);
+        : await assets.load<VrmSource>(attire === 'traveller' ? `vrm-${hero}` : `vrm-${hero}-${attire}`);
       if (!source) return;
       try {
-        out[hero] = new VrmHeroRig(hero, await source.instance(), { root: anims.scene, clips: anims.animations }, mats, outfits);
+        out[hero] = new VrmHeroRig(hero, await source.instance(), { root: anims.scene, clips: anims.animations }, mats, outfits, attire);
       } catch (error) {
         console.warn(`AURELITH assets: ${hero}'s VRM can't be used; keeping the current hero`, error);
       }
