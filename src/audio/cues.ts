@@ -952,7 +952,8 @@ export const CUES: Record<string, AudioCue> = {
   'thud:heavy': { release: mix(BLOW.weight(0.7, 1.3), BLOW.chop(0.7, 0.7), BLOW.dust(0.9, 1, 0.8)), priority: 2, tier: 'blow' },
   'enemy:hit': { release: mix(BLOW.flesh(0.95), BLOW.weight(0.95, 0.6)), priority: 1, tier: 'hit' },
   'enemy:tell': { release: mix(L([s('strain', 1)]), L([s('swish_heavy', 0.45, { rate: 0.62, lp: 1300, at: 0.05 })], [{ k: 'whoosh', f0: 260, f1: 620, dur: 0.4, peak: 0.09, q: 1.4 }])), priority: 3, tier: 'tell' },
-  'enemy:death': { release: mix(L([s('soft_heavy', 0.5, { rate: 0.8 }), s('rock_crumble', 0.35, { rate: 1, lp: 2600 }), s('air', 0.4, { rate: 0.6, at: 0.1, lp: 2200 })]), BLOW.flesh(0.75, 0.5)), priority: 2, tier: 'soft' },
+  // It folds and goes to ash: a breath, no rubble.
+  'enemy:death': { release: mix(L([s('soft_heavy', 0.5, { rate: 0.8 }), s('cloth', 0.6, { rate: 0.75, at: 0.05 }), s('air', 0.55, { rate: 0.6, at: 0.1, lp: 2200 })]), BLOW.flesh(0.75, 0.5)), priority: 2, tier: 'soft' },
   'step:grass': { release: L([s('step_grass', 0.32)]), priority: 0, tier: 'step' },
   'step:stone': { release: L([s('step_stone', 0.3)]), priority: 0, tier: 'step' },
   'step:dirt': { release: L([s('step_dirt', 0.3)]), priority: 0, tier: 'step' },

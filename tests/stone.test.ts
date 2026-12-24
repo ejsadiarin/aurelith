@@ -1,3 +1,4 @@
+import { releaseAfter } from '../src/game/builds';
 import { describe, expect, it } from 'vitest';
 import { CUES } from '../src/audio/cues';
 import { ABILITIES } from '../src/combat/AbilityRegistry';
@@ -149,5 +150,13 @@ describe('the rules', () => {
       expect(g.getAttribute('position').count / 3).toBeLessThan(700);
       g.dispose();
     }
+  });
+});
+
+describe('a rock in slow hands', () => {
+  it('stays up until the staff, slower than the rest, lets go', () => {
+    expect(releaseAfter('staff', 'boulder', STONE.boulder.windup)).toBeGreaterThan(STONE.boulder.windup + 0.1);
+    expect(releaseAfter('wand', 'boulder', STONE.boulder.windup)).toBeLessThan(STONE.boulder.windup);
+    expect(releaseAfter('spear', 'boulder', STONE.boulder.windup)).toBe(STONE.boulder.windup);
   });
 });

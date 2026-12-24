@@ -209,6 +209,8 @@ export const castingStyle = (family: WeaponFamily): CastingStyle => (plain ? PLA
 /** Zoltraak and its kin are quick in any hand: they are thrown on the run. */
 const QUICK_SPELLS: ReadonlySet<string> = new Set(['zoltraak', 'zoltraak_charged', 'zoltrain', 'zolrain', 'basic', 'blink', 'parry_ward', 'step']);
 export const castSpeed = (family: WeaponFamily, action: string): number => (QUICK_SPELLS.has(action) ? Math.max(1, castingStyle(family).speed) : castingStyle(family).speed);
+/** Seconds until an action of `windup` seconds lets go in that hand: a slow staff takes longer. */
+export const releaseAfter = (family: WeaponFamily, action: string, windup: number): number => windup / castSpeed(family, action);
 /** Spells whose blast grows with the staff. */
 export const WIDE_SPELLS: ReadonlySet<string> = new Set(['starfall', 'nova', 'stormcloud', 'updraft', 'wildfire', 'cyclone']);
 

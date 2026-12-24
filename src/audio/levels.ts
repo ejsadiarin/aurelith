@@ -285,7 +285,7 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   'thud:heavy': [-3.8, 0],
   'enemy:hit': [-4.8, 0],
   'enemy:tell': [-7.3, 0],
-  'enemy:death': [-5.8, 0],
+  'enemy:death': [-5.7, 0],
   'step:grass': [1.1, 0],
   'step:stone': [2.5, 0],
   'step:dirt': [-5, 0],

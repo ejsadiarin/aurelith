@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { releaseAfter } from '../game/builds';
 import { STONE, boulderOf, boulderSeconds, pillarSpec, ridgeSpecs, shardDamage } from '../combat/stone';
 import { enemiesInCone } from '../combat/HitResolver';
 import type { Shot } from '../combat/elements/clash';
@@ -283,11 +284,12 @@ export class StoneArts extends UltimateArts {
       const z = r.pos.z;
       if (r.phase === 'torn') {
         // Thrown nothing: the hero was stopped before the release.
-        if (r.t > STONE.boulder.windup + 0.1 || this.mage.action.id !== 'boulder') {
+        const windup = releaseAfter(this.pilgrim?.family ?? 'staff', 'boulder', STONE.boulder.windup);
+        if (r.t > windup + 0.1 || this.mage.action.id !== 'boulder') {
           this.dropRock(i);
           continue;
         }
-        const u = Math.min(1, r.t / (STONE.boulder.windup * 0.8));
+        const u = Math.min(1, r.t / (windup * 0.8));
         const up = u * u * (3 - 2 * u);
         const p = this.playerPos;
         const f = this.playerFacing;

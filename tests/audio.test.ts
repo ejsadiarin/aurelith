@@ -202,6 +202,7 @@ describe('what a blow meets (#153)', () => {
       expect(grit(`basic:${hand}:strong`), hand).toBe(false);
     }
     expect(BODIES.filter((b) => grit(`body:${b}`))).toEqual(['stone']);
+    expect(grit('enemy:hit') || grit('enemy:death')).toBe(false);
   });
 });
 

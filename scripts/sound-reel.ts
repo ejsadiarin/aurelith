@@ -2,7 +2,9 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills [1/2 | boulder]
+ *
+ * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
  * Writes .shots/sound/<reel>.mp4 and prints what was heard in every scene.
  */
@@ -25,20 +27,25 @@ interface Scene {
 }
 
 const reel = process.argv[2] ?? 'hits';
+const part = process.argv[3];
+const name = part ? `${reel}-${part[0]}` : reel;
 const url = process.env.SOUND_URL ?? 'http://127.0.0.1:4171';
 const arm = (family: string): string => (family === 'runehands' ? "__a.builds.unequip('weapon')" : `__a.builds.armoury('weapon:${family}')`);
-const ahead = (kind: string, [x, z, yaw]: Scene['at'], d = 2.3): string => `__a.spawnEnemy('${kind}', ${x + Math.sin(yaw) * d}, ${z + Math.cos(yaw) * d}); __a.hollow.hold(true)`;
+const ahead = (kind: string, [x, z, yaw]: Scene['at'], d = 2.3): string => `window.__foe = __a.spawnEnemy('${kind}', ${x + Math.sin(yaw) * d}, ${z + Math.cos(yaw) * d}); __a.hollow.toughen(window.__foe, 5000); __a.hollow.hold(true)`;
 
 const NAMES: Record<string, string> = { katana: 'Katana', longsword: 'Longsword', twinblades: 'Twin blades', greataxe: 'Greataxe', spear: 'Spear', staff: 'Staff', wand: 'Wand', runehands: 'Runehands', bow: 'Bow' };
 const OPEN: Scene['at'] = [0, 20, 0];
 
+/** The last blow: up to where the first one threw it, and hardly alive. */
+const closeIn = ([, , yaw]: Scene['at']): string => `(() => { const e = __a.hollow.list().find((h) => h.id === window.__foe); if (e) __a.teleport(e.x - ${Math.sin(yaw) * 2.2}, e.z - ${Math.cos(yaw) * 2.2}); __a.arts.face(${yaw}); __a.hollow.toughen(window.__foe, 1); })()`;
+
 function hits(): Scene[] {
   return Object.entries(NAMES).flatMap(([family, title]): Scene[] => {
     const slow = family === 'greataxe' ? 0.5 : 0;
-    const blow = (note: string, at: Scene['at'], setup = ''): Scene => ({ title, note, at, setup: `${arm(family)}; ${setup}`, beats: [[0.25, 'V']], seconds: 1.5 + slow });
+    const blow = (note: string, at: Scene['at'], setup = ''): Scene => ({ title, note, at, setup: `${arm(family === 'katana' ? 'spear' : 'katana')}; ${arm(family)}; ${setup}`, beats: [[0.25, 'V']], seconds: 1.5 + slow });
     return [
-      { ...blow('only air', OPEN), beats: [[0.25, 'V'], [1.15 + slow, 'V']], seconds: 2.3 + slow * 2 },
-      blow('a Hollow husk: cloth and bone', OPEN, ahead('husk', OPEN)),
+      { ...blow(slow ? 'down on the stone floor, then only air' : 'only air', OPEN), beats: [[0.25, 'V'], [1.15 + slow, 'V']], seconds: 2.3 + slow * 2 },
+      { ...blow('a Hollow husk: cloth and bone, then the last blow', OPEN, ahead('husk', OPEN)), beats: [[0.25, 'V'], [1.2 + slow, closeIn(OPEN)], [1.25 + slow, 'V']], seconds: 2.7 + slow * 2 },
       blow('a Hollow vanguard: armour', OPEN, ahead('vanguard', OPEN)),
       blow('stone: a pillar', [-23, 32.7, 0], '__a.training.reset()'),
       blow('wood: a tree', [-34.6, 0, -Math.PI / 2], '__a.training.reset()'),
@@ -53,10 +60,11 @@ function world(): Scene[] {
   const snow: Scene['at'] = [752, -660, 0];
   const list: Scene[] = [];
   const add = (family: string, note: string, at: Scene['at'], foe = ''): void => {
-    list.push({ title: NAMES[family], note, at, setup: `${arm(family)}; ${foe ? ahead(foe, at) : ''}`, beats: [[0.25, 'V']], seconds: family === 'greataxe' ? 2.1 : 1.6 });
+    list.push({ title: NAMES[family], note, at, // Another weapon first: a string of blows starts over.
+      setup: `${arm(family === 'katana' ? 'spear' : 'katana')}; ${arm(family)}; ${foe ? ahead(foe, at) : ''}`, beats: [[0.25, 'V']], seconds: family === 'greataxe' ? 2.1 : 1.6 });
   };
   for (const family of ['katana', 'greataxe', 'staff']) add(family, 'a golem: stone', meadow, 'golem');
-  for (const family of ['katana', 'staff']) add(family, 'a wisp: hollow air', meadow, 'wisp');
+  for (const family of ['katana', 'twinblades']) add(family, 'a wisp: hollow air', meadow, 'wisp');
   add('greataxe', 'grass', meadow);
   add('greataxe', 'sand', sand);
   for (const family of ['katana', 'spear', 'greataxe']) add(family, 'water', sea);
@@ -71,14 +79,19 @@ function skills(): Scene[] {
     title,
     note,
     at,
-    setup: `${holding(id)}; ${foes([0, z], [1.6, z - 1.2])}`,
+    setup: `__a.training.reset(); ${holding(id)}; ${foes([0, z], [1.6, z - 1.2])}`,
     beats: [[0.4, id.startsWith('tidal') ? `__a.castTidal(${id.slice(5)})` : `__a.cast('${id}', { target: { x: 0, z: ${z} }${charge ? `, charge: ${charge}` : ''} })`]],
     seconds,
     cam: cam ?? [5.5, 5, 3.4, 7],
   });
   return [
     one('Zoltraak', 'arcane', 'zoltraak', 20, 2.4, 0.2),
-    one('Zoltraak, charged', 'arcane', 'zoltraak', 14, 3, 1),
+    {
+      // The key held as in play: only then is the breath of the charge heard.
+      ...one('Zoltraak, held and let go', 'arcane, charged', 'zoltraak', 14, 5, 1),
+      setup: `__a.training.reset(); __a.settings.set('controls.castMode', 'skillshot'); ${holding('zoltraak')}; __a.loadout.set(0, 'zoltraak'); ${foes([0, 14], [1.6, 12.8])}`,
+      beats: [[0.4, '__a.aim.cursor(0, 14)'], [0.5, 'down:KeyQ'], [2.6, 'up:KeyQ']],
+    },
     one('Flashcut', 'wind, katana', 'flashcut', 22, 2.4),
     one('Cyclone', 'wind', 'cyclone', 16, 4.6),
     one('Thunderclap', 'storm', 'thunder', 20, 3.2, 0.3),
@@ -89,17 +102,19 @@ function skills(): Scene[] {
     one('Frost Nova', 'frost', 'nova', 27, 3.2),
     one('Wildfire', 'fire', 'wildfire', 21, 3.6),
     one('Starfall', 'fire', 'starfall', 20, 4.2, 0.6),
-    one('Boulder', 'stone', 'boulder', 18, 3.4),
+    one('Boulder', 'stone', 'boulder', 18, 4.6),
     one('Moonfang Crescent', 'light', 'moonfang', 18, 2.8, 0.7),
     one('Dawnmend', 'light', 'mend', 22, 3),
     one('Hollow Purple', 'void', 'purple', 12, 4.8),
   ];
 }
 
-const scenes = { hits, world, skills }[reel]?.();
-if (!scenes) throw new Error(`no reel called ${reel}`);
+const all = { hits, world, skills }[reel]?.();
+if (!all) throw new Error(`no reel called ${reel}`);
+const half = /^(\d)\/(\d)$/.exec(part ?? '');
+const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
 const out = '.shots/sound';
-const raw = `${out}/rec-${reel}`;
+const raw = `${out}/rec-${name}`;
 rmSync(raw, { recursive: true, force: true });
 mkdirSync(raw, { recursive: true });
 const size = { width: 1280, height: 720 };
@@ -111,7 +126,7 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${reel === 'world' ? 'sandbox=1' : 'training=1'}&seed=1&debug=1`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: '#aurelith-perf{display:none!important}.sr-cap{position:fixed;left:0;right:0;bottom:150px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}' });
+await page.addStyleTag({ content: '#aurelith-perf,.training-panel{display:none!important}#ui{opacity:0!important}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}' });
 await page.mouse.click(640, 400);
 await debug(page, `(() => { __a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0); __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
 await page.waitForTimeout(3500);
@@ -127,12 +142,14 @@ for (const scene of scenes) {
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
   await debug(page, `(async () => { __a.training?.clear?.(); for (const e of __a.hollow.list()) __a.hollow.hit?.(e.id, 99999); __a.teleport(${x}, ${z}); __a.arts.face(${yaw}); ${scene.setup ?? ''}; const y = __a.state().player.pos.y; __a.camera({ x: ${x + cos * side - sin * back}, y: y + ${up}, z: ${z - sin * side - cos * back} }, { x: ${x + sin * look}, y: y + 1.1, z: ${z + cos * look} }); document.querySelector('.sr-cap').innerHTML = ${JSON.stringify(`${scene.title}<small>${scene.note}</small>`)}; })()`);
   // The last scene dies away, the weapon is up, a string of blows is forgotten.
-  await page.waitForTimeout(reel === 'skills' ? 1300 : 900);
+  await page.waitForTimeout(reel === 'skills' ? 1300 : 750);
   const from = (await heard()).at(-1)?.t ?? 0;
   const start = await clock();
   for (const [t, what] of scene.beats) {
     await page.waitForTimeout(Math.max(0, (start + t - (await clock())) * 1000));
     if (what === 'V') await page.keyboard.press('KeyV');
+    else if (what.startsWith('down:')) await page.keyboard.down(what.slice(5));
+    else if (what.startsWith('up:')) await page.keyboard.up(what.slice(3));
     else await debug(page, what);
   }
   await page.waitForTimeout(Math.max(0, (start + scene.seconds - (await clock())) * 1000));
@@ -152,6 +169,6 @@ for (let i = 0; i + 2 < pixels.length && zero < 0; i += 3) if (pixels[i + 1] > 1
 if (zero < 0) throw new Error('no flash in the picture');
 const parts = cuts.map(([a, b], i) => `[0:v]trim=${(zero + a).toFixed(3)}:${(zero + b).toFixed(3)},setpts=PTS-STARTPTS,fps=30[v${i}];[1:a]atrim=${a.toFixed(3)}:${b.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=0.03,afade=t=out:st=${(b - a - 0.08).toFixed(3)}:d=0.08[a${i}]`);
 const joined = `${parts.join(';')};${cuts.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${cuts.length}:v=1:a=1[v][m];[m]volume=6dB,alimiter=limit=0.89[a]`;
-execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-i', `${raw}/sound.webm`, '-filter_complex', joined, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '24', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', `${out}/${reel}.mp4`]);
-console.log(`${out}/${reel}.mp4  ${cuts.reduce((s, [a, b]) => s + b - a, 0).toFixed(0)} s, ${cuts.length} scenes, picture zero at ${zero.toFixed(2)} s`);
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-i', `${raw}/sound.webm`, '-filter_complex', joined, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '24', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', `${out}/${name}.mp4`]);
+console.log(`${out}/${name}.mp4  ${cuts.reduce((s, [a, b]) => s + b - a, 0).toFixed(0)} s, ${cuts.length} scenes, picture zero at ${zero.toFixed(2)} s`);
 if (errors.length) console.log('errors', errors.slice(0, 3));

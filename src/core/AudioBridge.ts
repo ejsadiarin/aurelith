@@ -26,6 +26,8 @@ export interface AudioBridgeHost {
 
 /** Minimum spacing (ms) between two impact cues of the same source (multi-hit arts). */
 const HIT_SPACING = 70;
+/** And between two things of the same matter breaking: a trench is one long tearing, not a drum roll. */
+const BREAK_SPACING = 170;
 /** What leaves the hand after a wind-up: heard when it does, not at the press. */
 const SHOTS = new Set(['mage', 'ranger', 'staff', 'wand', 'runehands', 'bow']);
 
@@ -86,7 +88,7 @@ export class AudioBridge {
         const id = `destroy:${e.matter ?? (e.kind === 'prop' ? 'wood' : 'stone')}`;
         // Three bays of a wall going at once are one crash.
         const now = performance.now();
-        if (now - (this.lastHit.get(id) ?? -1e9) < HIT_SPACING) return;
+        if (now - (this.lastHit.get(id) ?? -1e9) < BREAK_SPACING) return;
         this.lastHit.set(id, now);
         audio.cue(id, { at: e.point, gain: Math.min(1.2, 0.5 + e.radius * 0.12) });
       }),

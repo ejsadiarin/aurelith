@@ -1,3 +1,4 @@
+import { releaseAfter } from '../game/builds';
 import * as THREE from 'three';
 import { TIDE, laneAt, laneRuns, laneYaw, lanePoint, prisonAnswer, prisonDamage, running, tideWave, type PrisonEnd, type TideWave } from '../combat/waters';
 import { FROST, iceShardDamage, spearSeat } from '../combat/frost';
@@ -584,7 +585,7 @@ export class WaterArts extends StoneArts {
       const v = this.volleys[i];
       v.t += dt;
       if (v.thrown >= 0) v.thrown += dt;
-      else if (v.t > k.windup + 0.15 || this.mage.action.id !== 'icespears') {
+      else if (v.t > releaseAfter(this.pilgrim?.family ?? 'staff', 'icespears', k.windup) + 0.15 || this.mage.action.id !== 'icespears') {
         // Stopped before the throw: they fall to pieces.
         for (const s of v.spears) this.breakSpear(s);
         this.volleys.splice(i, 1);
