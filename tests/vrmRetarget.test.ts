@@ -249,17 +249,24 @@ describe('VRM retargeting (#75)', () => {
     const her = still('seraphine', 'Idle_Loop');
     const him = still('elian', 'Idle_Loop');
     const width = (at: (b: string) => THREE.Vector3): number => at('foot_l').x - at('foot_r').x;
-    expect(width(him)).toBeGreaterThan(width(her) * 2.5);
-    // Her weight is on the right leg and that hip is the higher one; his are level.
+    // He stands broader than she does, but with his feet under him (#149).
+    expect(width(him)).toBeGreaterThan(width(her) * 1.5);
+    expect(width(him)).toBeLessThan(0.26);
+    // Straight legs: no knee bows out past its hip and foot.
+    for (const s of ['_l', '_r']) {
+      const [hip, knee, foot] = ['thigh', 'calf', 'foot'].map((b) => him(`${b}${s}`));
+      expect(Math.abs(knee.x)).toBeLessThan(Math.max(Math.abs(hip.x), Math.abs(foot.x)) + 0.02);
+      expect(hip.distanceTo(foot)).toBeGreaterThan((hip.distanceTo(knee) + knee.distanceTo(foot)) * 0.97);
+    }
+    // Her weight is on the right leg and that hip is the higher one; his are nearly level.
     expect(her('pelvis').x).toBeLessThan(-0.03);
     expect(her('thigh_r').y - her('thigh_l').y).toBeGreaterThan(0.01);
-    expect(Math.abs(him('thigh_r').y - him('thigh_l').y)).toBeLessThan(0.003);
+    expect(Math.abs(him('thigh_r').y - him('thigh_l').y)).toBeLessThan(0.012);
     for (const at of [her, him]) for (const s of ['_l', '_r']) expect(at(`foot${s}`).y).toBeCloseTo(TARGET[`foot${s}`][2], 1);
-    // At rest a hand goes to the hip.
-    for (const hero of ['seraphine', 'elian'] as const) {
-      const at = still(hero, 'Idle_Rest');
-      expect(at('hand_l').distanceTo(at('pelvis'))).toBeLessThan(0.3);
-    }
+    // At rest her hand goes to the hip; his arms hang at full length (this figure's are short: level with the hips).
+    const rest = { her: still('seraphine', 'Idle_Rest'), him: still('elian', 'Idle_Rest') };
+    expect(rest.her('hand_l').distanceTo(rest.her('pelvis'))).toBeLessThan(0.3);
+    for (const s of ['_l', '_r']) expect(rest.him(`hand${s}`).y).toBeLessThan(rest.him('pelvis').y + 0.05);
   });
 
   it('aligns only bones both skeletons have', () => {
