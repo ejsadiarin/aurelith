@@ -36,6 +36,7 @@ import { installAnimeLight } from './anime/light';
 import { mood } from './anime/moods';
 import { landAt } from './anime/ground';
 import { PLACE_SITES, Places, unpack, type Piece } from './anime/Places';
+import { updateAir } from './anime/AirPass';
 import { Ambience } from './anime/Ambience';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { NatureKit } from './scatter/NatureKit';
@@ -1250,6 +1251,7 @@ export class World {
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
     mood.update(dt, elapsed, focus.x, focus.y, focus.z, this.zoneId, focus.distanceToSquared(this.moodAt) > 900);
     this.moodAt.copy(focus);
+    updateAir(dt, elapsed, focus);
     // Characters and effects take the mood's light, kept bright enough to read.
     this.sun.color.copy(mood.sun);
     this.hemi.color.copy(mood.shade);

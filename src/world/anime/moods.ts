@@ -69,21 +69,21 @@ export const MOODS: Record<MoodId, Mood> = {
   },
   /** Whisperwood: the glowcap forest, always just after nightfall. */
   glowcap: {
-    sunDir: [-0.35, 0.8, 0.4], sun: 0x9ff2f0, sunPower: 0.8, shade: 0x3e72b8, bounce: 0x3fc0d0, bouncePower: 0.32,
-    zenith: 0x0e3a5c, sky: 0x1c6b80, horizon: 0x48b7b4, haze: 0x2c8c97, hazeSun: 0x7fe6d8, hazeFar: 58, hazeStart: 7, hazeMax: 0.93, low: 0.012, lowHeight: 2.2,
-    cloud: [0x12405c, 0x1f6478, 0x4fa7a8], cloudAmount: 0.35, cirrus: 0.1, stars: 0.35, aurora: 0, glow: 0.05, waterBody: 0x0e5f84, waterClear: 3.6, caustic: 1.4, lamps: 1.15,
+    sunDir: [-0.35, 0.8, 0.4], sun: 0x8fe0f4, sunPower: 0.5, shade: 0x263f86, bounce: 0x1f7f9a, bouncePower: 0.22,
+    zenith: 0x0a1f48, sky: 0x103f66, horizon: 0x1f7a8c, haze: 0x12425f, hazeSun: 0x3fa8b4, hazeFar: 52, hazeStart: 9, hazeMax: 0.9, low: 0.01, lowHeight: 2.2,
+    cloud: [0x0c2448, 0x16405c, 0x3a8c98], cloudAmount: 0.35, cirrus: 0.1, stars: 0.7, aurora: 0, glow: 0.05, waterBody: 0x0a3f74, waterClear: 3.6, caustic: 1.7, lamps: 1.3,
   },
   /** Pale Steppe: snow and crystal under the northern lights. */
   aurora: {
-    sunDir: [-0.5, 0.64, 0.42], sun: 0xcfe4ff, sunPower: 0.9, shade: 0x4d70c0, bounce: 0x58a8d8, bouncePower: 0.3,
+    sunDir: [-0.5, 0.64, 0.42], sun: 0xb4ccff, sunPower: 0.6, shade: 0x3650a4, bounce: 0x58a8d8, bouncePower: 0.3,
     zenith: 0x070e3e, sky: 0x122c78, horizon: 0x3a8cc0, haze: 0x3f78be, hazeSun: 0x8fc4f0, hazeFar: 300, hazeStart: 18, hazeMax: 0.92, low: 0.0015, lowHeight: 5,
     cloud: [0x23408e, 0x4b78c0, 0xa8d4f2], cloudAmount: 0.3, cirrus: 0, stars: 1, aurora: 1, glow: 0.1, waterBody: 0x0b3f86, waterClear: 3.6, caustic: 0.35, lamps: 1.1,
   },
   /** High over the valley: the last gold light above the clouds. */
   cloudsea: {
     sunDir: [-0.82, 0.24, 0.42], sun: 0xffc98a, sunPower: 1.12, shade: 0x8e78be, bounce: 0xffb59a, bouncePower: 0.34,
-    zenith: 0x5c6fc0, sky: 0xf2a48c, horizon: 0xffe3a0, haze: 0xf7bfa0, hazeSun: 0xffe7ae, hazeFar: 380, hazeStart: 20, hazeMax: 0.94, low: 0, lowHeight: 10,
-    cloud: [0xb77ba6, 0xf3ae9e, 0xffeec4], cloudAmount: 1, cirrus: 0.9, stars: 0, aurora: 0, glow: 1, waterBody: 0x4f7fa8, waterClear: 4, caustic: 0.3, lamps: 0.7,
+    zenith: 0x4a62c4, sky: 0xec9a94, horizon: 0xffe3a0, haze: 0xf7bfa0, hazeSun: 0xffe7ae, hazeFar: 760, hazeStart: 40, hazeMax: 0.9, low: 0, lowHeight: 10,
+    cloud: [0x8a66b4, 0xf09a96, 0xffe9ba], cloudAmount: 1, cirrus: 0.9, stars: 0, aurora: 0, glow: 1, waterBody: 0x4f7fa8, waterClear: 4, caustic: 0.3, lamps: 0.7,
   },
   /** Training Grounds: plain clear daylight, so skills read. */
   grounds: {
@@ -237,6 +237,8 @@ export class MoodState {
     M[22] /= l;
     M[15] /= Math.max(0.3, this.viewScale);
     M[26] = time;
+    M[57] = x;
+    M[58] = z;
     if (this.gloom > 0) {
       const dark = 1 - 0.72 * this.gloom;
       for (const at of [0, 4, 8, 12, 16, 28, 32, 36, 40, 44, 48]) for (let i = 0; i < 3; i++) M[at + i] *= dark;

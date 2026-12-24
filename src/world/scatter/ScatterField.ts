@@ -10,6 +10,7 @@ import type { Soup } from '../../destruction/Slicer';
 import type { WindUniforms } from '../materials';
 import { PAL } from '../palette';
 import { RAMP_BARK, RAMP_FOLIAGE } from './kitFormat';
+import { glowMap } from '../anime/AirPass';
 import { RAMP_GLOW } from './floraFormat';
 import { LOOKS, lookRow, looksTexture, REGION_LOOKS, type Look, type LookId } from './looks';
 import type { KitModel, NatureKit } from './NatureKit';
@@ -137,7 +138,7 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
         vTop.a *= 0.8;
       } else if (aPaint.g < 0.38) {
         vPaint = vec3(0.02);
-        vGlowC = texelFetch(uLooks, ivec2(6, look), 0).rgb * (0.25 + lit * 1.15);
+        vGlowC = texelFetch(uLooks, ivec2(6, look), 0).rgb * (0.25 + lit * 1.15) * (1.0 + 0.9 * smoothstep(7.5, 1.5, distance(swayOrigin.xz, uMood[14].yz)) + 0.16 * sin(M_TIME * 1.1 + swayOrigin.x * 1.7 + swayOrigin.z));
         vTop.a = 0.0;
       } else if (aPaint.g < 0.63) {
         vPaint = mix(texelFetch(uLooks, ivec2(5, look), 0).rgb, texelFetch(uLooks, ivec2(4, look), 0).rgb, lit);
@@ -151,7 +152,7 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
       .replace('#include <color_fragment>', '#include <color_fragment>\n  // What stands right before the eye thins out instead of filling the picture.\n  float nearK = smoothstep(2.2, 4.8, length(vViewPosition));\n  if (nearK < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= nearK) discard;\n  diffuseColor.rgb *= mix(vPaint, vTop.rgb, smoothstep(0.5, 0.72, vUpN) * vTop.a);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vGlowC;');
   };
-  m.customProgramCacheKey = () => 'aurelith-nature-7';
+  m.customProgramCacheKey = () => 'aurelith-nature-8';
   return m;
 }
 
@@ -396,13 +397,14 @@ export class ScatterField implements ScatterDamage {
   /** #128: trees for the isles, lights in the forest: what needs both the kit and the set-pieces. */
   dress(places: { isleTrees: ReadonlyArray<readonly [number, number, number, number]>; hang(giants: Array<{ x: number; y: number; z: number; scale: number }>): void }): void {
     const giants: Array<{ x: number; y: number; z: number; scale: number }> = [];
-    const caps = { 'cap-blue': 0x54dcff, 'cap-teal': 0x5cffc4, 'cap-violet': 0xc06bff } as Record<string, number>;
+    const caps = { 'cap-blue': 0x3fa8ff, 'cap-teal': 0x46ffbe, 'cap-violet': 0xd45cff } as Record<string, number>;
     for (let i = 0; i < this.count; i++) {
       const p = this.placements[i];
       if (p.family === 'giant') giants.push({ x: p.x, y: this.py[i], z: p.z, scale: p.scale });
+      if (p.family === 'glowcap' && caps[lookOf(p)]) glowMap.glows.push({ x: p.x, y: this.py[i] + 0.55 * p.scale, z: p.z, reach: 1.5 + 1.9 * p.scale, color: new THREE.Color(caps[lookOf(p)]), power: lookOf(p) === 'cap-violet' ? 1.5 : lookOf(p) === 'cap-blue' ? 1.05 : 0.6 });
       if (p.family !== 'glowtree') continue;
       const h = this.models[i].asset.height * p.scale;
-      mood.lamps.push({ x: p.x, y: this.py[i] + h * 0.72, z: p.z, reach: 5 + 6 * p.scale, color: new THREE.Color(caps[lookOf(p)] ?? 0x54dcff), power: 1.25 });
+      mood.lamps.push({ x: p.x, y: this.py[i] + h * 0.72, z: p.z, reach: 5 + 6 * p.scale, color: new THREE.Color(caps[lookOf(p)] ?? 0x54dcff), power: lookOf(p) === 'cap-violet' ? 2.1 : lookOf(p) === 'cap-blue' ? 1.6 : 1.05 });
     }
     places.hang(giants);
     const looks: LookId[] = ['green', 'lime', 'cherry', 'deep', 'cherry-pale'];

@@ -37,6 +37,7 @@ import { ImpactEffect, type ImpactMode, type ImpactOptions } from './ImpactEffec
 import { PAL } from '../world/palette';
 import { mood } from '../world/anime/moods';
 import { MatterPass } from '../visuals/vfx/matter/MatterPass';
+import { AirPass } from '../world/anime/AirPass';
 import { WaterPass } from '../world/anime/WaterPass';
 
 export type AntiAliasMode = 'off' | 'smaa' | 'msaa';
@@ -113,6 +114,8 @@ export class PostFx {
   readonly matter: MatterPass;
   /** #128: clear water over the finished world, only while some is in view. */
   readonly water: WaterPass;
+  /** #135: glow, lit mist, beams, cloud shadows. */
+  readonly air: AirPass;
   /** How much matter is alive (0 skips the pass). */
   matterLoad: () => number = () => 0;
   private readonly renderPass: RenderPass;
@@ -163,6 +166,9 @@ export class PostFx {
 
     this.water = new WaterPass(camera);
     this.composer.addPass(this.water);
+
+    this.air = new AirPass(camera);
+    this.composer.addPass(this.air);
 
     this.matter = new MatterPass(scene, camera);
     this.composer.addPass(this.matter);
@@ -254,6 +260,7 @@ export class PostFx {
     if (this.raysOn) this.placeSun();
     this.matter.enabled = this.warming || this.matterLoad() > 0;
     this.water.enabled = this.warming || this.water.inView;
+    this.air.enabled = this.warming || this.air.wanted;
     const impact = this.impact.active;
     const shock = (this.shock as ShockWaveEffect & { active: boolean }).active;
     if (this.impactPass.enabled !== impact || this.shockPass.enabled !== shock) {

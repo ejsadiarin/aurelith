@@ -64,3 +64,12 @@ Close your eyes and you know where you are. Each place has its own recorded air 
 | Above the clouds | Higher Than Birds | B flat, running harp | recorder, far organ | high wind |
 
 `scripts/place-reel.ts` renders each place in the game's mix (`REEL=1`: a blind reel), `scripts/place-sound.py` measures key, tuning, loudness, brightness.
+
+## Light in the air (#135)
+`anime/AirPass.ts`, one pass over the finished frame, knows where in the world each pixel lies:
+- `glowMap`: a 128 m map round the hero of every small light (up to 900: lamps, glowcaps, footsteps on moss). It lights surfaces and mist. Add a light
+  with `glowMap.glows.push(...)`; `mood.lamps` are in it already.
+- beams of moon or sun, drifting cloud shadows, northern lights on the snow. How much of each a place has: the `AIR` table.
+- A glow only counts beside a dark: darken the mood before raising a light.
+
+`anime/Wonders.ts`: the Hollow Ring's breath and motes; cloud towers and wisps above the clouds. Strides walked per pixel follow the preset (Low 0, High 14).

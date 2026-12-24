@@ -120,6 +120,7 @@ export class SettingsLayer extends TrainingMode {
       this.postFx.setGodRays(g.godRays);
       this.postFx.setAmbientOcclusion(g.ambientOcclusion, g.preset === 'ultra' ? 'high' : 'low');
       this.postFx.setAntialias(g.antialias, g.preset === 'low' || g.preset === 'medium' ? 'low' : 'high');
+      this.postFx.air.setQuality(g.preset === 'low' ? 0 : g.preset === 'medium' ? 8 : g.preset === 'ultra' ? 22 : 14);
       this.postFx.water.setQuality(g.preset === 'low' ? 8 : g.preset === 'medium' ? 14 : g.preset === 'ultra' ? 30 : 22);
       this.postFx.setImpactEnabled(g.impactPass);
       this.world.setTerrainFacets(g.terrainFacets);

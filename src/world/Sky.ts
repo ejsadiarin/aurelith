@@ -52,10 +52,12 @@ const domeFrag = /* glsl */ `
   varying vec3 vDir;
   float curtain(vec2 p, float t) {
     // Folded sheets: the ridge of a slowly bending field.
-    p += 0.9 * vec2(vnoise(p * 0.45 + t * 0.05), vnoise(p * 0.45 + 7.7 - t * 0.04));
-    float a = abs(vnoise(p * vec2(0.42, 0.9) + vec2(t * 0.02, 0.0)) * 2.0 - 1.0);
-    float rays = 0.35 + 0.85 * vnoise(p * vec2(7.0, 5.0) + t * 0.12);
-    return pow(1.0 - a, 9.0) * rays;
+    p += vec2(t * 0.035, t * 0.012) + 1.15 * vec2(vnoise(p * 0.45 + t * 0.11), vnoise(p * 0.45 + 7.7 - t * 0.09));
+    float a = abs(vnoise(p * vec2(0.42, 0.9) + vec2(t * 0.05, 0.0)) * 2.0 - 1.0);
+    float rays = 0.25 + 1.1 * vnoise(p * vec2(8.0, 6.0) + vec2(t * 0.42, -t * 0.2));
+    // Pulses of light run along the folds.
+    float run = 0.65 + 0.6 * vnoise(p * 0.8 - vec2(t * 0.3, t * 0.12));
+    return pow(1.0 - a, 7.0) * rays * run;
   }
   vec3 aurora(vec3 dir, float t, float grain) {
     vec3 sum = vec3(0.0);
@@ -65,10 +67,10 @@ const domeFrag = /* glsl */ `
       float high = 0.62 + fi * fi * 0.75;
       vec2 p = dir.xz * (high / (dir.y + 0.09)) * 2.1;
       carry = mix(carry, curtain(p, t), 0.55);
-      vec3 tone = mix(mix(vec3(0.05, 1.0, 0.5), vec3(0.12, 0.72, 1.0), smoothstep(0.12, 0.5, fi)), vec3(0.5, 0.12, 1.0), smoothstep(0.45, 1.0, fi));
-      sum += carry * tone * exp(-fi * 2.6);
+      vec3 tone = mix(mix(vec3(0.05, 1.0, 0.5), vec3(0.12, 0.72, 1.0), smoothstep(0.12, 0.5, fi)), vec3(0.85, 0.16, 0.95), smoothstep(0.34, 0.85, fi));
+      sum += carry * tone * exp(-fi * 1.9);
     }
-    return sum * smoothstep(0.03, 0.22, dir.y) * 0.13;
+    return sum * smoothstep(0.03, 0.22, dir.y) * 0.17;
   }
   void main() {
     vec3 dir = normalize(vDir);
@@ -77,7 +79,7 @@ const domeFrag = /* glsl */ `
     float up = max(h, 0.0);
     if (M_CIRRUS > 0.01) {
       float k = 1.0 / (up + 0.22);
-      vec2 p = vec2(dir.x * 0.55 + dir.z * 0.25, dir.z * 1.9 - dir.x * 0.7) * k + vec2(M_TIME * 0.0022, 0.0);
+      vec2 p = vec2(dir.x * 0.55 + dir.z * 0.25, dir.z * 1.9 - dir.x * 0.7) * k + vec2(M_TIME * 0.007, M_TIME * 0.0016);
       p += 0.35 * vec2(vnoise(p * 1.3), vnoise(p * 1.3 + 9.0));
       float w = smoothstep(0.42, 0.78, fbm(p * 1.5)) * smoothstep(0.4, 0.66, vnoise(p * 0.55 + vec2(4.0, 9.0)));
       col = mix(col, M_CLOUD_HI, w * smoothstep(0.03, 0.2, h) * M_CIRRUS);
@@ -142,7 +144,9 @@ const cloudFrag = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vKind;
   void main() {
-    vec4 t = texture2D(uClouds, vUv);
+    // Edges boil slowly, so a cloud is never the same twice.
+    vec2 churn = vec2(sin(vUv.y * 70.0 + M_TIME * 0.21) + sin(vUv.x * 95.0 - M_TIME * 0.16), cos(vUv.x * 80.0 + M_TIME * 0.18)) * 0.0011;
+    vec4 t = texture2D(uClouds, vUv + churn);
     float s = mix(t.g, t.r, vKind.x) * 0.78 + t.b * 0.22;
     s = smoothstep(0.07, 0.62, s);
     vec3 col = mix(mix(M_CLOUD_LO, M_CLOUD_MID, clamp(s * 2.0, 0.0, 1.0)), M_CLOUD_HI, clamp(s * 2.0 - 1.0, 0.0, 1.0));
@@ -238,7 +242,7 @@ export class Sky {
     items.sort((a, b) => b[5] - a[5]);
     for (const [az, el, half, sprite, flip, dim] of items) {
       sky.push(az * rad, el * rad, half * rad, dim);
-      kind.push(sprite, flip, 0.00035 + 0.0006 * (1 - dim));
+      kind.push(sprite, flip, 0.0009 + 0.0024 * (1 - dim));
     }
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));

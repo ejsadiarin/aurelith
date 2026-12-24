@@ -1,0 +1,392 @@
+import * as THREE from 'three';
+import { Pass } from 'postprocessing';
+import { MOOD_GLSL } from './light';
+import { LAMPS, MOOD, mood, type MoodId } from './moods';
+
+/**
+ * Light you can feel in the air (#135), over the finished frame:
+ *
+ * - `glow`: a map round the eye of every small light (glowcaps, crystals,
+ *   lanterns, windows, the hero's footsteps on moss), hundreds at once. Each
+ *   pixel knows its place in the world from the depth, so ground, trunks and
+ *   people take the light of what glows beside them;
+ * - the ray to each pixel is walked through that map and through beams of
+ *   moon or sun, so mist lights up round a lamp and shafts stand in the wood;
+ * - shadows of drifting clouds cross the land, and the northern lights play
+ *   over the snow.
+ */
+interface Air {
+  /** Light on surfaces, light in the mist. */
+  surface: number;
+  mist: number;
+  /** Beams: strength, and how many to the metre. */
+  shafts: number;
+  beam: number;
+  /** Cloud shadows; northern lights on the ground. */
+  clouds: number;
+  aurora: number;
+  /** The hero's steps light the ground. */
+  steps: number;
+}
+const AIR: Record<MoodId, Air> = {
+  skyfall: { surface: 0.3, mist: 0.5, shafts: 0.05, beam: 0.05, clouds: 0.5, aurora: 0, steps: 0 },
+  sakura: { surface: 0.4, mist: 0.6, shafts: 0.08, beam: 0.07, clouds: 0.36, aurora: 0, steps: 0 },
+  hearth: { surface: 0.1, mist: 0.4, shafts: 0.04, beam: 0.06, clouds: 0.2, aurora: 0, steps: 0 },
+  glowcap: { surface: 1.5, mist: 0.75, shafts: 0.7, beam: 0.16, clouds: 0, aurora: 0, steps: 1 },
+  aurora: { surface: 0.5, mist: 0.7, shafts: 0, beam: 0.1, clouds: 0, aurora: 0.85, steps: 0.35 },
+  cloudsea: { surface: 0.4, mist: 0.6, shafts: 0.2, beam: 0.022, clouds: 0, aurora: 0, steps: 0 },
+  grounds: { surface: 0, mist: 0, shafts: 0, beam: 0.05, clouds: 0, aurora: 0, steps: 0 },
+};
+const KEYS = Object.keys(AIR.skyfall) as Array<keyof Air>;
+const IDS = Object.keys(AIR) as MoodId[];
+
+export interface Glow {
+  x: number;
+  y: number;
+  z: number;
+  reach: number;
+  color: THREE.Color;
+  power: number;
+}
+
+/** Metres the map covers, and its texels. */
+const SPAN = 128;
+const TEXELS = 256;
+const MAX = 900;
+const STEPS = 22;
+
+class GlowMap {
+  readonly target = new THREE.WebGLRenderTarget(TEXELS, TEXELS, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+  /** Centre x, z; ground height there; how strongly steps glow. */
+  readonly at = new THREE.Vector4(1e6, 1e6, 0, 0);
+  /** Lights that aren't lamps: they only live here. */
+  readonly glows: Glow[] = [];
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.Camera();
+  private readonly spot = new THREE.InstancedBufferAttribute(new Float32Array((MAX + STEPS) * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  private readonly tint = new THREE.InstancedBufferAttribute(new Float32Array((MAX + STEPS) * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  private readonly geometry = new THREE.InstancedBufferGeometry();
+  private readonly hero = new THREE.Vector3();
+  private readonly last = new THREE.Vector3(1e6, 0, 0);
+  private readonly steps: Array<{ x: number; y: number; z: number; born: number }> = [];
+  private clock = 0;
+
+  constructor() {
+    this.geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    this.geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    this.geometry.setAttribute('aSpot', this.spot);
+    this.geometry.setAttribute('aTint', this.tint);
+    const mesh = new THREE.Mesh(
+      this.geometry,
+      new THREE.ShaderMaterial({
+        name: 'glow-map',
+        uniforms: { uAt: { value: this.at }, uHero: { value: this.hero }, uMood: { value: MOOD }, uLamp: { value: LAMPS } },
+        vertexShader: /* glsl */ `
+          ${MOOD_GLSL}
+          attribute vec4 aSpot; // x, z, reach, height
+          attribute vec4 aTint; // rgb, phase
+          uniform vec4 uAt;
+          uniform vec3 uHero;
+          varying vec2 vP;
+          varying vec4 vC;
+          void main() {
+            vP = position.xy;
+            // Each breathes in its own time, and wakes as somebody comes near.
+            float breath = 0.82 + 0.18 * sin(M_TIME * (0.7 + 0.5 * fract(aTint.a * 7.3)) + aTint.a * 40.0);
+            float near = smoothstep(7.0, 1.5, distance(aSpot.xy, uHero.xz)) * uAt.w;
+            vec3 c = aTint.rgb * breath * (1.0 + 1.1 * near);
+            vC = vec4(c, dot(c, vec3(1.0)) * (aSpot.w - uAt.z));
+            vec2 at = (aSpot.xy + position.xy * aSpot.z - uAt.xy) / ${(SPAN / 2).toFixed(1)};
+            gl_Position = vec4(at, 0.0, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          varying vec2 vP;
+          varying vec4 vC;
+          void main() {
+            float k = max(0.0, 1.0 - length(vP));
+            gl_FragColor = vC * k * k;
+          }`,
+        blending: THREE.CustomBlending,
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.OneFactor,
+        blendSrcAlpha: THREE.OneFactor,
+        blendDstAlpha: THREE.OneFactor,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+  }
+
+  update(dt: number, time: number, hero: THREE.Vector3, steps: number): void {
+    this.hero.copy(hero);
+    this.at.w = steps;
+    this.clock -= dt;
+    if (this.last.distanceToSquared(hero) > 1.2 * 1.2) {
+      // Too far for a step: they were carried here.
+      if (this.last.distanceToSquared(hero) > 36) {
+        this.steps.length = 0;
+        this.clock = 0;
+      }
+      this.last.copy(hero);
+      if (steps > 0.02) this.steps.push({ x: hero.x, y: hero.y, z: hero.z, born: time });
+      if (this.steps.length > STEPS) this.steps.shift();
+    }
+    if (this.clock <= 0) {
+      this.clock = 0.3;
+      this.gather(hero);
+    }
+    const n = this.count;
+    let k = n;
+    for (const s of this.steps) {
+      const age = (time - s.born) / 5;
+      if (age >= 1 || age < 0) continue;
+      const p = Math.min(1, age * 14) * (1 - age) ** 2 * 0.62 * steps;
+      this.spot.setXYZW(k, s.x, s.z, 1.9 + age * 1.3, s.y + 0.1);
+      this.tint.setXYZW(k, 0.22 * p, 1.0 * p, 0.85 * p, 0);
+      k++;
+    }
+    this.geometry.instanceCount = k;
+    if (k > n) {
+      this.spot.addUpdateRange(n * 4, (k - n) * 4);
+      this.tint.addUpdateRange(n * 4, (k - n) * 4);
+      this.spot.needsUpdate = this.tint.needsUpdate = true;
+    }
+  }
+
+  private count = 0;
+
+  private gather(hero: THREE.Vector3): void {
+    // On whole texels, so nothing swims.
+    const cell = SPAN / TEXELS;
+    this.at.x = Math.round(hero.x / cell) * cell;
+    this.at.y = Math.round(hero.z / cell) * cell;
+    this.at.z = Math.round(hero.y);
+    let n = 0;
+    const power = MOOD[51];
+    const put = (l: Glow, k: number): void => {
+      const half = SPAN / 2 + l.reach;
+      if (n >= MAX || Math.abs(l.x - hero.x) > half || Math.abs(l.z - hero.z) > half) return;
+      this.spot.setXYZW(n, l.x, l.z, l.reach, l.y);
+      this.tint.setXYZW(n, l.color.r * k, l.color.g * k, l.color.b * k, (l.x * 0.37 + l.z * 0.71) % 1);
+      n++;
+    };
+    for (const l of mood.lamps) put(l, l.power * power * 0.55);
+    for (const l of this.glows) put(l, l.power * power);
+    this.count = n;
+    this.spot.clearUpdateRanges();
+    this.tint.clearUpdateRanges();
+    this.spot.addUpdateRange(0, n * 4);
+    this.tint.addUpdateRange(0, n * 4);
+    this.spot.needsUpdate = this.tint.needsUpdate = true;
+  }
+
+  render(renderer: THREE.WebGLRenderer): void {
+    renderer.setRenderTarget(this.target);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, false, false);
+    renderer.render(this.scene, this.camera);
+  }
+}
+
+export const glowMap = new GlowMap();
+
+const now = Object.fromEntries(KEYS.map((k) => [k, 0])) as unknown as Air;
+
+/** Once a frame, after the mood. */
+export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
+  for (const k of KEYS) {
+    let sum = 0;
+    for (const id of IDS) sum += AIR[id][k] * mood.weights[id];
+    now[k] = sum;
+  }
+  glowMap.update(dt, time, hero, now.steps);
+}
+
+const _clear = new THREE.Color();
+
+export class AirPass extends Pass {
+  private readonly material: THREE.ShaderMaterial;
+  /** Settings: beams and mist walked in this many strides (0: only the light on surfaces). */
+  private strides = 14;
+
+  constructor(private readonly view: THREE.PerspectiveCamera) {
+    super('AirPass');
+    this.needsDepthTexture = true;
+    this.material = new THREE.ShaderMaterial({
+      name: 'air',
+      uniforms: {
+        uBase: { value: null },
+        uDepth: { value: null },
+        uGlow: { value: glowMap.target.texture },
+        uAt: { value: glowMap.at },
+        uMood: { value: MOOD },
+        uLamp: { value: LAMPS },
+        uNear: { value: new THREE.Vector2(0.1, 900) },
+        uUnproject: { value: new THREE.Matrix4() },
+        uEye: { value: new THREE.Vector3() },
+        uFront: { value: new THREE.Vector3() },
+        uAir: { value: new THREE.Vector4() },
+        uSky: { value: new THREE.Vector4() },
+        uStrides: { value: 14 },
+      },
+      vertexShader: /* glsl */ `
+        uniform mat4 uUnproject;
+        uniform vec3 uEye;
+        varying vec2 vUv;
+        varying vec3 vRay;
+        void main() {
+          vUv = position.xy * 0.5 + 0.5;
+          vec4 far_ = uUnproject * vec4(position.xy, 1.0, 1.0);
+          vRay = far_.xyz / far_.w - uEye;
+          gl_Position = vec4(position.xy, 1.0, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${MOOD_GLSL}
+        uniform sampler2D uBase;
+        uniform highp sampler2D uDepth;
+        uniform sampler2D uGlow;
+        uniform vec4 uAt;
+        uniform vec2 uNear;
+        uniform vec3 uEye;
+        uniform vec3 uFront;
+        uniform vec4 uAir; // surface, mist, shafts, beam
+        uniform vec4 uSky; // clouds, aurora
+        uniform int uStrides;
+        varying vec2 vUv;
+        varying vec3 vRay;
+        float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        vec3 glowAt(vec3 p, float spread) {
+          vec2 q = (p.xz - uAt.xy) / ${SPAN.toFixed(1)};
+          vec4 g = texture2D(uGlow, q + 0.5);
+          float sum = g.r + g.g + g.b;
+          if (sum < 1e-3) return vec3(0.0);
+          float high = g.a / sum + uAt.z;
+          float off = abs(p.y - high) / spread;
+          vec2 rim = smoothstep(0.5, 0.42, abs(q));
+          return g.rgb * exp(-off * off) * rim.x * rim.y;
+        }
+        void main() {
+          vec4 base = texture2D(uBase, vUv);
+          vec3 col = base.rgb;
+          float raw = texture2D(uDepth, vUv).x;
+          vec3 dir = normalize(vRay);
+          float z = (uNear.x * uNear.y) / (uNear.y - raw * (uNear.y - uNear.x));
+          float dist = z / max(dot(dir, uFront), 1e-3);
+          bool sky = raw > 0.99999;
+          vec3 at = uEye + dir * dist;
+          float t = M_TIME;
+          if (!sky) {
+            float bright = max(col.r, max(col.g, col.b));
+            // What shines by itself needs no more light.
+            float takes = 1.0 - smoothstep(0.55, 1.25, bright);
+            if (uAir.x > 0.01) {
+              vec3 g = glowAt(at, 3.6) * uAir.x;
+              g /= 1.0 + 0.28 * max(g.r, max(g.g, g.b));
+              col += (col * 2.1 + 0.012) * g * takes;
+            }
+            float close = exp(-dist * 0.0035);
+            if (uSky.x > 0.01) {
+              // Shadows of the clouds, drifting with them.
+              vec2 q = (at.xz - M_SUN_DIR.xz / max(M_SUN_DIR.y, 0.2) * at.y) * 0.0085 + vec2(t * 0.032, t * 0.011);
+              float c = vnoise(q) * 0.62 + vnoise(q * 2.3 + 5.0) * 0.28 + vnoise(q * 5.1) * 0.1;
+              float k = smoothstep(0.46, 0.7, c) * uSky.x * close * smoothstep(0.1, 0.4, bright);
+              col *= mix(vec3(1.0), M_SHADE / max(M_SUN, 0.2) * 0.92, k);
+            }
+            if (uSky.y > 0.01) {
+              // Curtains of green and violet light wander over the snow.
+              vec2 q = at.xz * 0.021 + vec2(t * 0.045, -t * 0.03);
+              float a = vnoise(q + 0.8 * vnoise(q * 1.7 - t * 0.05));
+              float b = vnoise(q * 0.8 + 11.0 - t * 0.04);
+              vec3 light = vec3(0.08, 1.0, 0.62) * smoothstep(0.42, 0.8, a) + vec3(0.62, 0.22, 1.0) * smoothstep(0.5, 0.85, b) * 0.8;
+              col += col * light * uSky.y * close * takes;
+            }
+          }
+          if (uStrides > 0) {
+            float end = min(dist, 72.0);
+            float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+            vec3 lit = vec3(0.0);
+            float n = float(uStrides);
+            vec2 slope = M_SUN_DIR.xz / max(M_SUN_DIR.y, 0.22);
+            float forward = 0.45 + 0.9 * pow(max(dot(dir, M_SUN_DIR), 0.0), 3.0);
+            float from = 0.4;
+            for (int i = 0; i < 24; i++) {
+              if (i >= uStrides) break;
+              // Short strides near the eye, long ones far off.
+              float a = (float(i) + 1.0) / n;
+              float to = 0.4 + (end - 0.4) * a * a;
+              float s = mix(from, to, grain);
+              float len = to - from;
+              from = to;
+              vec3 p = uEye + dir * s;
+              float above = max(p.y - uAt.z, 0.0);
+              float mist = (0.35 + 0.65 * exp(-above * 0.22)) * (0.55 + 0.9 * vnoise(p.xz * 0.16 + vec2(t * 0.13, -t * 0.07) + p.y * 0.12));
+              vec3 here = glowAt(p, 2.7) * uAir.y;
+              if (uAir.z > 0.01) {
+                vec2 q = (p.xz - slope * (p.y - uAt.z)) * uAir.w;
+                float b = vnoise(q + t * 0.012) * 0.6 + vnoise(q * 2.7 + 3.0 - t * 0.02) * 0.4;
+                here += M_SUN * smoothstep(0.56, 0.74, b) * uAir.z * forward * smoothstep(1.0, 9.0, s);
+              }
+              lit += here * mist * len * exp(-s * 0.024);
+            }
+            lit *= 0.052;
+            col += lit / (1.0 + 1.25 * max(lit.r, max(lit.g, lit.b)));
+          }
+          gl_FragColor = vec4(col, base.a);
+        }`,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.fullscreenMaterial = this.material;
+  }
+
+  /** Anything to do here? */
+  get wanted(): boolean {
+    return now.surface + now.mist + now.shafts + now.clouds + now.aurora > 0.02;
+  }
+
+  setQuality(strides: number): void {
+    this.strides = strides;
+  }
+
+  override setDepthTexture(depth: THREE.Texture): void {
+    this.material.uniforms.uDepth.value = depth;
+  }
+
+  override render(renderer: THREE.WebGLRenderer, input: THREE.WebGLRenderTarget, output: THREE.WebGLRenderTarget | null): void {
+    const u = this.material.uniforms;
+    const auto = renderer.autoClear;
+    const shadows = renderer.shadowMap.autoUpdate;
+    const alpha = renderer.getClearAlpha();
+    renderer.getClearColor(_clear);
+    renderer.shadowMap.autoUpdate = false;
+    renderer.autoClear = false;
+    glowMap.render(renderer);
+    renderer.setClearColor(_clear, alpha);
+    u.uBase.value = input.texture;
+    u.uNear.value.set(this.view.near, this.view.far);
+    u.uUnproject.value.multiplyMatrices(this.view.matrixWorld, this.view.projectionMatrixInverse);
+    u.uEye.value.setFromMatrixPosition(this.view.matrixWorld);
+    this.view.getWorldDirection(u.uFront.value);
+    u.uAir.value.set(now.surface, now.mist, now.shafts, now.beam);
+    u.uSky.value.set(now.clouds, now.aurora, 0, 0);
+    u.uStrides.value = now.mist + now.shafts > 0.02 ? this.strides : 0;
+    renderer.setRenderTarget(this.renderToScreen ? null : output);
+    renderer.render(this.scene, this.camera);
+    renderer.autoClear = auto;
+    renderer.shadowMap.autoUpdate = shadows;
+  }
+
+  override dispose(): void {
+    this.material.dispose();
+    super.dispose();
+  }
+}

@@ -103,7 +103,7 @@ export class Ambience {
           float k = aSeed.z;
           if (kind == 0.0) vTint = vec4(mix(vec3(1.0, 0.45, 0.62), vec3(1.0, 0.82, 0.89), k) * light, 1.0);
           else if (kind == 1.0) vTint = vec4((k < 0.4 ? vec3(0.88, 0.2, 0.05) : k < 0.75 ? vec3(0.95, 0.42, 0.06) : vec3(1.0, 0.68, 0.16)) * light, 1.0);
-          else if (kind == 2.0) vTint = vec4(vec3(0.85, 0.92, 1.0) * (M_SUN * 0.55 + M_SHADE * 0.8), 0.9);
+          else if (kind == 2.0) vTint = vec4(vec3(0.85, 0.92, 1.0) * (M_SUN * 0.55 + M_SHADE * 0.8) + vec3(0.7, 1.0, 1.0) * 2.4 * pow(max(sin(t * (1.3 + k * 2.0) + ph), 0.0), 26.0), 0.9);
           else if (kind == 3.0) {
             float beat = 0.55 + 0.45 * sin(t * (0.8 + k) + ph);
             vTint = vec4(mix(vec3(0.35, 1.0, 0.85), vec3(1.0, 0.86, 0.42), step(0.55, k)) * 2.4 * beat, beat);

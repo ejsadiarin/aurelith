@@ -3,13 +3,14 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from '../noise';
 import { LAYER, type Physics } from '../../physics/Physics';
 import { withRockGrain } from '../rockGrain';
+import { CloudTowers, RingBreath } from './Wonders';
 import { GLOW_BROOK, LAKE, MERE, TREE_POS } from '../Terrain';
 import { EMBERWICK } from '../village/Emberwick';
 import { CloudSea, FarRanges } from './Far';
 import { MOOD_GLSL } from './light';
 import { hang, withMarks, withSwing } from './made';
 import { YARD_PATHS, YARD_THINGS } from '../village/yards';
-import { LAMPS, MOOD, mood } from './moods';
+import { CLOUD_SEA, LAMPS, MOOD, mood } from './moods';
 import { OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
 import { ChimneySmoke } from './Ambience';
 
@@ -84,6 +85,8 @@ export class Places {
   readonly sea = new CloudSea();
   /** Trees the flora kit should grow on the isles: x, y, z, scale. */
   readonly isleTrees: Array<[number, number, number, number]> = [];
+  private readonly farIsles: THREE.Object3D[] = [];
+  private readonly towers = new CloudTowers();
   private far: FarRanges | null = null;
   private readonly pieces: Map<string, Piece>;
   readonly made: THREE.MeshStandardMaterial;
@@ -262,6 +265,19 @@ export class Places {
         this.isleTrees.push([_v.x, _v.y, _v.z, trees[i + 3] * scale]);
       }
     }
+    // Isles far out, rank behind rank: out of reach, seen only from above the clouds.
+    const rnd = mulberry32(640);
+    const far: Record<string, Array<[number, number, number, number, number]>> = { 'isle-a': [], 'isle-b': [], 'isle-c': [] };
+    for (let i = 0; i < 22; i++) {
+      const a = ((i + rnd() * 0.7) / 22) * Math.PI * 2;
+      const r = 330 + rnd() * 330;
+      far[`isle-${'bcbca'[i % 5]}`].push([Math.cos(a) * r, 30 + rnd() * 62 + (i % 4 === 0 ? 45 : 0), Math.sin(a) * r, rnd() * 6.28, 1.3 + rnd() * 1.7]);
+    }
+    for (const [name, at] of Object.entries(far)) {
+      const from = this.group.children.length;
+      this.many(name, at, false);
+      this.farIsles.push(...this.group.children.slice(from));
+    }
     const top = Number(this.pieces.get('isle-a')?.extras.top ?? 2);
     this.stand('tower', 4, 64 + top - 0.8, -212, 0.6);
     const falls: THREE.BufferGeometry[] = [];
@@ -354,6 +370,8 @@ export class Places {
       disc.position.set(0, portal[2], 0);
       disc.name = 'hollow-ring-veil';
       ring.add(disc);
+      const breath = new RingBreath(new THREE.Vector3(site.x, y + portal[2], site.z), yaw, portal[3]);
+      this.overlay.push(breath.mesh);
       this.lamp(site.x + Math.sin(yaw) * 3, y + portal[2], site.z + Math.cos(yaw) * 3, 24, 0x4de8ff, 1.5);
     }
     const rnd = mulberry32(91);
@@ -402,7 +420,7 @@ export class Places {
         }
         void main() {
           float r = length(vUv);
-          float turn = uTime * 0.16 + (1.0 - r) * 2.6;
+          float turn = uTime * 0.3 + (1.0 - r) * (2.6 + 0.5 * sin(uTime * 0.7));
           vec2 p = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vUv;
           float arms = atan(p.y, p.x) * 3.0 + log(r + 0.08) * 5.0;
           float n = vnoise(vec2(sin(arms), cos(arms)) * r * 2.2 + 3.0) * 0.6 + vnoise(p * 6.0 + 9.0) * 0.25 + vnoise(p * 13.0) * 0.15;
@@ -410,7 +428,7 @@ export class Places {
           vec3 col = mix(vec3(0.01, 0.07, 0.4), vec3(0.04, 0.72, 0.66), k);
           col = mix(col, vec3(0.78, 1.0, 0.96), max(smoothstep(0.62, 0.78, n) * 0.7, smoothstep(0.3, 0.0, r)));
           col += vec3(0.2, 0.9, 1.0) * smoothstep(0.86, 1.0, r) * 0.9;
-          gl_FragColor = vec4(col * 1.1, 0.62 + k * 0.32);
+          gl_FragColor = vec4(col * (1.15 + 0.25 * sin(uTime * 0.7)), 0.62 + k * 0.32);
         }`,
       transparent: true,
       depthWrite: false,
@@ -570,6 +588,10 @@ export class Places {
     for (const o of this.overlay) o.visible = valley;
     this.far?.update(eye);
     this.sea.update(eye, valley);
+    this.towers.update(eye, valley);
+    // The sea of clouds closes over them on the way down.
+    const high = valley && eye.y > CLOUD_SEA.level + 5;
+    for (const o of this.farIsles) o.visible = high;
   }
 }
 
