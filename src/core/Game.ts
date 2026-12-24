@@ -626,6 +626,10 @@ export class Game extends SettingsLayer {
     return this.world.wildlife?.list() ?? [];
   }
 
+  debugSmallLife() {
+    return this.world.smallLife?.list() ?? [];
+  }
+
   debugHide(name: string, on: boolean): number {
     return this.world.hide(name, on);
   }

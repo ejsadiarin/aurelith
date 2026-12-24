@@ -41,6 +41,10 @@ import { landAt } from './anime/ground';
 import { PLACE_SITES, Places, unpack, type Piece } from './anime/Places';
 import { LIGHTHOUSE, onPier, PILLARS, SKY_TEMPLE } from './anime/sites';
 import { Creatures, type CreatureKind } from './creatures/Creatures';
+import type { Stir } from './creatures/brain';
+import type { SmallKind } from './creatures/flutter';
+import { SmallLife } from './creatures/SmallLife';
+import { outerness, sectorAt } from './regions';
 import { waterScene } from './anime/WaterPass';
 import { updateAir } from './anime/AirPass';
 import { Ambience } from './anime/Ambience';
@@ -586,6 +590,54 @@ export class World {
   }
 
   private creatures: Creatures | null = null;
+  /** #140: butterflies, moths, dragonflies, koi and drifting lights, round the viewer. */
+  private small: SmallLife | null = null;
+  private readonly smallStir: Stir = { x: 0, y: 0, z: 0, speed: 0, bang: null };
+
+  /** Before the boot's compile: it brings shaders of its own. */
+  raiseSmallLife(): void {
+    if (this.small) return;
+    const t = this.terrainField;
+    this.small = new SmallLife({
+      ground: (x, z) => t.heightAt(x, z),
+      water: (x, z) => (t.waterMask(x, z, 0) > 0.3 ? this.waterLevel(x, z) : -Infinity),
+      suits: (kind, x, z) => this.suits(kind, x, z),
+    });
+    this.group.add(this.small.group);
+    this.small.visible = this.zoneId === 'valley';
+  }
+
+  private waterLevel(x: number, z: number): number {
+    const level = this.terrainField.waterLevelNear(x, z);
+    if (level > -Infinity) return level;
+    for (const b of BROOKS) if (brookAt(b.nodes, x, z, _heard) < b.half) return _heard[0];
+    return level;
+  }
+
+  private suits(kind: SmallKind, x: number, z: number): number {
+    const region = outerness(x, z) > 0.5 ? sectorAt(x, z) : 'halo-fields';
+    const dark = mood.night;
+    const day = 1 - Math.min(1, dark * 2);
+    const t = this.terrainField;
+    switch (kind) {
+      case 'butterfly': {
+        const much = { 'flower-hills': 1, 'halo-fields': 0.9, 'hot-springs': 0.7, glasswater: 0.7, emberwick: 0.6 }[region as string] ?? 0;
+        return much > 0 && t.waterMask(x, z, 0) < 0.1 && t.pathEdge(x, z) > -0.4 ? much * day : 0;
+      }
+      case 'moth':
+        return region === 'whisperwood' ? 0.55 : region === 'beach' || region === 'pale-steppe' ? 0 : 0.3 * dark;
+      case 'glow':
+        return region === 'whisperwood' ? 0.4 + 0.6 * dark : 0;
+      case 'dragonfly':
+        return region !== 'pale-steppe' && region !== 'beach' && t.waterMask(x, z, 0.4) > 0.05 ? day : 0;
+      case 'koi':
+        return region !== 'pale-steppe' && region !== 'beach' && t.waterMask(x, z, 0) > 0.6 ? 1 : 0;
+    }
+  }
+
+  get smallLife(): SmallLife | null {
+    return this.small;
+  }
 
   /** #140: the animals, once their bodies are here. Without them the land is simply quieter. */
   raiseCreatures(models: ReadonlyMap<CreatureKind, GLTF>): void {
@@ -997,6 +1049,7 @@ export class World {
     const valley = zone === 'valley';
     for (const object of this.valleyGroups) object.visible = valley;
     this.water.setVisible(valley);
+    if (this.small) this.small.visible = valley;
     // It switches its own group with the density: a graphics change in the Grounds must not bring the valley's grass up there.
     this.grass.show(valley);
     if (this.arena) this.arena.group.visible = !valley;
@@ -1192,7 +1245,10 @@ export class World {
         if (!ev.quiet && ev.kind !== 'propHit') _threats.push({ x: ev.x, z: ev.z });
       }
       if (_threats.length > 0) this.villagers.alarm(_threats);
-      if (_threats.length > 0) this.creatures?.scare(_threats[0].x, _threats[0].z);
+      if (_threats.length > 0) {
+        this.creatures?.scare(_threats[0].x, _threats[0].z);
+        this.smallStir.bang = { x: _threats[0].x, z: _threats[0].z, age: 0 };
+      }
     }
     return events;
   }
@@ -1344,6 +1400,14 @@ export class World {
       this.grass.update(focus, this.viewCamera, dt);
       this.villagers.update(dt, elapsed, focus);
       this.creatures?.update(dt, focus, this.viewCamera?.position);
+      if (this.small) {
+        const s = this.smallStir;
+        const gone = Math.hypot(focus.x - s.x, focus.z - s.z);
+        s.speed += ((dt > 0 && gone < 3 ? gone / dt : 0) - s.speed) * Math.min(1, dt * 6);
+        [s.x, s.y, s.z] = [focus.x, focus.y, focus.z];
+        if (s.bang && (s.bang.age += dt) > 2) s.bang = null;
+        this.small.update(dt, s, mood.night);
+      }
       this.fires.update(dt, elapsed);
       this.veil.update(elapsed, focus);
     }

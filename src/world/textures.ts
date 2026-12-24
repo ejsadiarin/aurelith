@@ -171,36 +171,6 @@ export function petalTexture(size = 64): THREE.CanvasTexture {
   return finish(canvas);
 }
 
-/** Butterfly wings, white for tinting. */
-export function butterflyTexture(size = 64): THREE.CanvasTexture {
-  const { canvas, ctx } = makeCanvas(size, size);
-  const c = size / 2;
-  ctx.globalCompositeOperation = 'lighter';
-  for (const side of [-1, 1]) {
-    const g = ctx.createRadialGradient(c + side * c * 0.35, c * 0.58, 1, c + side * c * 0.4, c * 0.5, c * 0.46);
-    g.addColorStop(0, 'rgba(255,255,255,0.95)');
-    g.addColorStop(0.6, 'rgba(255,245,220,0.58)');
-    g.addColorStop(1, 'rgba(255,240,210,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(c + side * c * 0.29, c * 0.48, c * 0.3, c * 0.38, side * 0.5, 0, TAU);
-    ctx.ellipse(c + side * c * 0.23, c * 0.76, c * 0.2, c * 0.22, side * 0.8, 0, TAU);
-    ctx.fill();
-  }
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.strokeStyle = 'rgba(90,70,58,0.7)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(c, c * 0.32);
-  ctx.lineTo(c, c * 0.8);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(90,70,58,0.7)';
-  ctx.beginPath();
-  ctx.arc(c, c * 0.3, 2.2, 0, TAU);
-  ctx.fill();
-  return finish(canvas);
-}
-
 /** Low, drifting mist card. */
 export function mistTexture(size = 256): THREE.CanvasTexture {
   const { canvas, ctx } = makeCanvas(size, size);

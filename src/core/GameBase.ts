@@ -562,6 +562,7 @@ export class GameBase {
     // #20: the landscape grows before the compile so its material is warm.
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
     this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village')])));
+    this.world.raiseSmallLife();
     const kinds: CreatureKind[] = ['gull', 'eagle', 'fox', 'cat', 'dog', 'horse'];
     const bodies = await Promise.all(kinds.map(async (kind) => [kind, await this.assets.load<GLTF>(`creature-${kind}`)] as const));
     this.world.raiseCreatures(new Map(bodies.filter((b): b is [CreatureKind, GLTF] => b[1] !== null)));

@@ -35,7 +35,6 @@ import {
   TAU,
 } from './noise';
 import {
-  butterflyTexture,
   glowTexture,
   petalTexture,
   sparkleTexture,
@@ -228,7 +227,6 @@ export class Flora {
   /** Where the groves stand and what they are, for the flora kit to grow in their place. */
   readonly groves: Array<{ x: number; z: number; scale: number; kind: 'blossom' | 'golden' | 'green'; seed: number }> = [];
   private readonly blossomTrees: Array<{ x: number; y: number; z: number }> = [];
-  private readonly flowerPoints: Array<{ x: number; y: number; z: number }> = [];
   private readonly densityMeshes: Array<{ mesh: THREE.InstancedMesh; full: number; floor: number; base: Float32Array }> = [];
 
   constructor(terrain: Terrain, renderer: THREE.WebGLRenderer) {
@@ -761,7 +759,6 @@ export class Flora {
         const tint = rnd();
         _color.setRGB(0.88 + tint * 0.18, 0.86 + tint * 0.15, 0.84 + tint * 0.13);
         mesh.setColorAt(placed, _color);
-        this.flowerPoints.push({ x, y, z });
         placed++;
       }
       mesh.count = placed;
@@ -1338,86 +1335,6 @@ export class Flora {
     this.group.add(
       this.makeOrbPoints(glowCount, gPos, gPh, gSize, gSpeed, gDrift, gCol, sparkleTexture(128), 0.6, THREE.AdditiveBlending),
     );
-
-    /* Butterflies above the flower patches */
-    if (this.flowerPoints.length > 0) {
-      const count = 30;
-      const bPos = new Float32Array(count * 3);
-      const bPh = new Float32Array(count);
-      const bSize = new Float32Array(count);
-      const bRadius = new Float32Array(count);
-      const bCol = new Float32Array(count * 3);
-      for (let i = 0; i < count; i++) {
-        const p = this.flowerPoints[Math.floor(rnd() * this.flowerPoints.length)];
-        bPos[i * 3] = p.x;
-        bPos[i * 3 + 1] = p.y + 0.35 + rnd() * 0.6;
-        bPos[i * 3 + 2] = p.z;
-        bPh[i] = rnd();
-        bSize[i] = 0.12 + rnd() * 0.1;
-        bRadius[i] = 0.7 + rnd() * 1.4;
-        _color.setHex(i % 3 === 0 ? PAL.goldBright : PAL.ivory).lerp(new THREE.Color(PAL.blossom), rnd() * 0.4);
-        bCol[i * 3] = _color.r;
-        bCol[i * 3 + 1] = _color.g;
-        bCol[i * 3 + 2] = _color.b;
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
-      geo.setAttribute('aPhase', new THREE.BufferAttribute(bPh, 1));
-      geo.setAttribute('aSize', new THREE.BufferAttribute(bSize, 1));
-      geo.setAttribute('aRadius', new THREE.BufferAttribute(bRadius, 1));
-      geo.setAttribute('color', new THREE.BufferAttribute(bCol, 3));
-      geo.computeBoundingSphere();
-      const uniforms: Record<string, THREE.IUniform> = {
-        uTime: { value: 0 },
-        uPixelScale: { value: this.pixelScale },
-        uMap: { value: butterflyTexture(64) },
-      };
-      this.particleUniforms.push(uniforms);
-      const material = new THREE.ShaderMaterial({
-        uniforms,
-        vertexShader: /* glsl */ `
-          uniform float uTime;
-          uniform float uPixelScale;
-          attribute float aPhase;
-          attribute float aSize;
-          attribute float aRadius;
-          varying vec3 vColor;
-          varying float vAlpha;
-          void main() {
-            float t = uTime * 0.7 + aPhase * 6.2831;
-            vec3 p = position;
-            p.x += sin(t) * aRadius;
-            p.z += cos(t * 0.78) * aRadius * 0.8;
-            p.y += sin(t * 2.2) * 0.22;
-            vec4 mv = modelViewMatrix * vec4(p, 1.0);
-            gl_Position = projectionMatrix * mv;
-            vAlpha = 0.55 + 0.35 * sin(t * 3.0 + 1.4);
-            vColor = color;
-            gl_PointSize = clamp(aSize * uPixelScale / max(1.0, -mv.z), 1.0, 26.0);
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform sampler2D uMap;
-          varying vec3 vColor;
-          varying float vAlpha;
-          void main() {
-            vec4 tex = texture2D(uMap, gl_PointCoord);
-            gl_FragColor = vec4(vColor, tex.a * vAlpha);
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
-          }
-        `,
-        transparent: true,
-        depthWrite: false,
-        vertexColors: true,
-        blending: THREE.NormalBlending,
-        toneMapped: true,
-      });
-      const points = new THREE.Points(geo, material);
-      points.frustumCulled = false;
-      points.renderOrder = 6;
-      this.group.add(points);
-    }
   }
 
   update(elapsed: number): void {
