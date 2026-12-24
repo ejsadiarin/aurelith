@@ -6,9 +6,10 @@
 
 The terrain is a 768 m square (`TERRAIN_SIZE`). The walk bounds are ±262 m, with the golden veil
 (`Veil.ts`) at the edge. North is **−z**, and the sun sits low in the west-south-west, forever.
-`src/world/regions.ts` is the single source of the regions, their sites, minimap colours and
-banner lines. `regionAt(x, z, y)` drives the HUD, the "Entering…" banner, the minimap wash and
-the scatter rules.
+`src/world/regions.ts` is the single source of the regions, their sites and banner lines.
+`regionAt(x, z, y)` drives the HUD, the "Entering…" banner and the scatter rules. The world map
+and the minimap (#137, `src/ui/map/`) are painted from the same world data: move a place or a
+land and both follow.
 
 ```
                                N (−z)
