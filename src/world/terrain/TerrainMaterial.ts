@@ -1,7 +1,9 @@
 import { SCAR_GLSL, scarUniforms } from './Scars';
 import * as THREE from 'three';
 import { PAL } from '../palette';
-import { mood } from '../anime/moods';
+import { MOOD, mood } from '../anime/moods';
+import { MOOD_GLSL } from '../anime/light';
+import { SWASH_GLSL } from '../anime/swash';
 import { GROUND_PAINT_GLSL, groundPaint, plainPaint } from '../anime/ground';
 import { LAYER_COUNT, createProceduralLayers, type WorldField } from './TerrainTextures';
 import { GROUND_COLOR, GROUND_PARS, GROUND_ROUGHNESS, groundUniforms } from './GroundStates';
@@ -85,6 +87,8 @@ float tNoise(vec2 p) {
   float d = tHash(i + vec2(1.0, 1.0));
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
+/** Even over whole numbers, where tHash shows its weave. */
+float tGrain(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float tFbm2(vec2 p) { return (tNoise(p) * 0.6667 + tNoise(p * 2.03 + 7.1) * 0.3333); }
 float tFbm3(vec2 p) { return (tNoise(p) * 0.5714 + tNoise(p * 2.03 + 7.1) * 0.2857 + tNoise(p * 4.11 - 3.7) * 0.1429); }
 `;
@@ -133,7 +137,7 @@ export class TerrainMaterial {
 
     const material = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, dithering: true });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms, groundUniforms, scarUniforms);
+      Object.assign(shader.uniforms, { uMood: { value: MOOD } }, this.uniforms, groundUniforms, scarUniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\nvarying vec3 vTWorld;\nvarying vec3 vTNormal;\n${SCAR_GLSL}`)
         .replace(
@@ -177,6 +181,10 @@ uniform vec3 uSunDir;
 ${palette}
 ${NOISE_GLSL}
 ${GROUND_PAINT_GLSL}
+${MOOD_GLSL}
+${SWASH_GLSL}
+float tWet;
+float tFilm;
 uniform sampler2D uBare;
 uniform sampler2D uRockC;
 float tSoft;
@@ -240,7 +248,8 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   tSoft = 0.34;
   vec3 col = tLayer(turf.rgb, 0, xz, 1.0 - snow);
   vec2 landAt = (xz - uTurfT.xy) * uTurfT.z;
-  vec3 bareC = texture(uBare, landAt).rgb;
+  vec4 bare4 = texture(uBare, landAt);
+  vec3 bareC = bare4.rgb;
   vec3 rockC = texture(uRockC, landAt).rgb;
   // Snow: soft drifts, blue in the hollows.
   col = mix(col, turf.rgb * (0.97 + 0.05 * patchN) * mix(vec3(0.86, 0.92, 1.0), vec3(1.0), smoothstep(0.25, 0.6, hollow)), snow);
@@ -266,6 +275,47 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   if (tMask.b > 0.004) {
     vec3 sc = mix(bareC, vec3(dot(bareC, vec3(0.34))) * 1.12, 0.25) * (0.9 + fineN * 0.2);
     col = mix(col, tLayer(sc, 4, xz, tMask.b * 0.73), tMask.b * 0.73);
+  }
+
+  // Sand (#153): where no blade grows and it isn't snow. Wind ripples, grain, damp hollows, and the sea's wet line.
+  tWet = 0.0;
+  tFilm = 0.0;
+  float sandW = smoothstep(0.3, 0.04, bare4.a) * smoothstep(0.75, 0.5, snow) * smoothstep(16.0, 9.0, tW.y);
+  if (sandW > 0.01) {
+    float near_ = exp(-tDist * 0.03);
+    float drift = tFbm3(xz * 0.055 + 3.0);
+    // Near a whole-number corner, so the fine grain keeps its precision far from the origin.
+    vec2 fz = mod(xz, 97.0);
+    vec2 wind = xz + vec2(tNoise(xz * 0.24), tNoise(xz * 0.24 + 40.0)) * 3.4 + vec2(tNoise(xz * 0.9 + 7.0), tNoise(xz * 0.9 + 21.0)) * 0.62;
+    // Ripples across the wind, fading in patches; under water they run with the waves.
+    float rp = (wind.y * 0.94 + wind.x * 0.34) * 10.5;
+    float patch_ = smoothstep(0.42, 0.7, tFbm2(xz * 0.13 + 11.0)) * (1.0 - smoothstep(0.3, 0.8, tNoise(xz * 0.55 + 3.0)) * 0.6);
+    float ripple = sin(rp) * 0.5 + 0.5;
+    float slopeR = cos(rp) * patch_ * exp(-tDist * 0.055);
+    // Old footfalls and wind scour: soft dimples.
+    float dimple = tNoise(xz * 1.35 + 4.0) * 0.6 + tNoise(xz * 3.1) * 0.4;
+    vec3 sand = mix(vec3(0.55, 0.405, 0.255), vec3(0.76, 0.615, 0.43), smoothstep(0.25, 0.75, drift + (dimple - 0.5) * 0.25));
+    sand *= 0.9 + 0.13 * mix(0.5, ripple, patch_ * exp(-tDist * 0.05)) + 0.12 * (dimple - 0.5);
+    // Grain: dark and bright specks, close to the eye.
+    vec2 gi = floor(fz * 95.0);
+    float speck = tGrain(gi);
+    sand *= 1.0 + near_ * near_ * ((speck - 0.5) * 0.2 + step(0.988, speck) * 0.42 - step(speck, 0.02) * 0.3);
+    // Shell litter in drifts along the tide marks.
+    float tide = smoothstep(0.12, 0.0, abs(tW.y - 0.52 - 0.12 * tNoise(xz * 0.2))) + 0.35 * smoothstep(0.62, 0.8, drift);
+    vec2 si = floor(fz * 6.5);
+    vec2 sf = fract(fz * 6.5) - 0.5 - (vec2(tHash(si + 3.0), tHash(si + 8.0)) - 0.5) * 0.6;
+    float bit = step(0.86, tHash(si + 1.7)) * smoothstep(0.17, 0.12, length(sf * vec2(1.0, 1.0 + tHash(si) * 1.4)));
+    sand = mix(sand, mix(vec3(0.93, 0.87, 0.78), vec3(0.8, 0.55, 0.45), tHash(si + 5.0)), bit * tide * exp(-tDist * 0.04));
+    // Wet to where the last wave came, a film of water where it has just left.
+    vec3 sw = swashAt(xz.x);
+    float over = sw.y + 0.05 * (dimple - 0.5) - tW.y;
+    tWet = smoothstep(-0.05, 0.03, over) * sandW;
+    tFilm = smoothstep(0.0, 0.06, over) * sw.z * smoothstep(-0.3, -0.02, tW.y) * sandW;
+    float damp_ = smoothstep(0.95, 0.35, tW.y) * 0.4 * sandW;
+    sand *= mix(vec3(1.0), vec3(0.5, 0.42, 0.36), max(tWet, damp_));
+    col = mix(col, sand, sandW);
+    vec2 dg = vec2(tNoise(xz * 1.35 + vec2(4.12, 4.0)), tNoise(xz * 1.35 + vec2(4.0, 4.12))) - tNoise(xz * 1.35 + 4.0);
+    tPerturb += (vec3(0.34, 0.0, 0.94) * slopeR * 0.42 - vec3(dg.x, 0.0, dg.y) * 2.6 * exp(-tDist * 0.05)) * sandW * (1.0 - tFilm * 0.9);
   }
 
   // Cliff rock: the valley ring, high ground and steep faces.
@@ -349,14 +399,24 @@ ${GROUND_COLOR}
   }`,
         )
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${GROUND_ROUGHNESS}`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += gGlow;')
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+  totalEmissiveRadiance += gGlow;
+  if (tFilm > 0.01) {
+    // The sky lies on the wet sand.
+    vec3 fd = normalize(vTWorld - cameraPosition);
+    float fr = 0.1 + 0.9 * pow(1.0 - max(-fd.y, 0.0), 2.6);
+    totalEmissiveRadiance += mix(M_HORIZON, M_SKY, smoothstep(0.0, 0.5, -fd.y)) * fr * tFilm * 0.85;
+  }`,
+        )
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
   normal = normalize((viewMatrix * vec4(tSplatN, 0.0)).xyz);`,
         );
     };
-    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v6';
+    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v7';
     this.material = material;
   }
 

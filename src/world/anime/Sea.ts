@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { coastZ } from '../atlas';
+import { coastZ, inland } from '../atlas';
 import { waterMaterial } from './WaterPass';
 
 /** The coast is followed this far each way; beyond it the sea is open. */
 const REACH = 1760;
 const OPEN = 5200;
 /** Rows of the sheet, metres out from the waterline; the first lies under the sand. */
-const ROWS = [-48, -24, -8, 6, 22, 45, 80, 160, 420];
+const ROWS = [-60, ...Array.from({ length: 82 }, (_, i) => -44 + i * 1.3), 70, 80, 95, 115, 160, 260, 420];
 
 /**
  * The sea (#136): one flat sheet from under the sand to beyond the horizon,
@@ -16,7 +16,7 @@ const ROWS = [-48, -24, -8, 6, 22, 45, 80, 160, 420];
  */
 export function buildSea(): THREE.Mesh {
   const xs = [-OPEN, -3000, -2200];
-  for (let x = -REACH; x <= REACH; x += 14) xs.push(x);
+  for (let x = -REACH; x <= REACH; x += 3.5) xs.push(x);
   xs.push(2200, 3000, OPEN);
   const pos: number[] = [];
   const flow: number[] = [];
@@ -26,9 +26,10 @@ export function buildSea(): THREE.Mesh {
     const edge = coastZ(x);
     for (let j = 0; j < wide; j++) {
       const out = ROWS[j];
-      pos.push(x, 0, j < ROWS.length ? edge + out : OPEN);
-      // Drift toward the shore; z: how much of the swash a point takes; ripple size.
-      flow.push(0.35, -0.94, j < 5 ? 1 : 0, 2.6);
+      const z = j < ROWS.length ? edge + out : OPEN;
+      pos.push(x, 0, z);
+      // Drift toward the shore; z: metres out from the true waterline, bays and islands and all; ripple size.
+      flow.push(0.35, -0.94, j < ROWS.length ? Math.min(400, -inland(x, z)) : 400, 2.6);
       if (i === 0 || j === 0) continue;
       const [a, b, c, d] = [(i - 1) * wide + j - 1, i * wide + j - 1, (i - 1) * wide + j, i * wide + j];
       index.push(a, c, b, b, c, d);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 import { MOOD_GLSL } from './light';
+import { SWASH_GLSL } from './swash';
 import { LAMPS, MOOD } from './moods';
 import { SKY_GLSL } from '../Sky';
 
@@ -50,16 +51,20 @@ export const OVERLAY_GLSL = /* glsl */ `
 
 const VERT = /* glsl */ `
   ${MOOD_GLSL}
+  ${SWASH_GLSL}
   attribute vec4 aFlow;  // direction xz, speed, ripple scale
   varying vec3 vWorld;
   varying vec4 vFlow;
   varying float vZ;
+  varying float vOff;
   void main() {
+    vOff = 0.0;
     vec4 w = modelMatrix * vec4(position, 1.0);
     vFlow = aFlow;
     #ifdef SEA
-    // The sea breathes: a slow tide, and each wave running a little up the sand.
-    w.y += 0.05 * sin(M_TIME * 0.05) + aFlow.z * 0.055 * sin(M_TIME * 0.95 + position.x * 0.021 + 1.6 * sin(position.x * 0.007));
+    // The sea breathes: a slow tide, swells that rise and break, and each running up the sand.
+    vOff = aFlow.z;
+    w.y += 0.03 * sin(M_TIME * 0.05) + seaHeight(position.x, vOff);
     vFlow.z = 0.12;
     #endif
     vWorld = w.xyz;
@@ -71,6 +76,7 @@ const VERT = /* glsl */ `
 
 const FRAG = /* glsl */ `
   ${MOOD_GLSL}
+  ${SWASH_GLSL}
   ${SKY_GLSL}
   uniform sampler2D uFrame;
   uniform highp sampler2D uDepth;
@@ -80,6 +86,7 @@ const FRAG = /* glsl */ `
   varying vec3 vWorld;
   varying vec4 vFlow;
   varying float vZ;
+  varying float vOff;
   float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -138,11 +145,24 @@ const FRAG = /* glsl */ `
     vec2 slope = vec2(wave(at + vec2(e, 0.0), wd, wt) - h0, wave(at + vec2(0.0, e), wd, wt) - h0) / e;
     float bump = (0.045 + 0.05 * min(speed, 1.5)) / flat_;
     vec3 n = normalize(vec3(-slope.x * bump, 1.0, -slope.y * bump));
+    #ifdef SEA
+    float swell = 0.0;
+    vec3 shore = swashAt(vWorld.x);
+    if (vOff < 140.0) {
+      // The slope of the wave itself: its face darkens, its back takes the sky.
+      float se = 0.25 + dist * 0.004;
+      float here = seaHeight(vWorld.x, vOff);
+      vec2 g = vec2(seaHeight(vWorld.x + se, vOff) - here, seaHeight(vWorld.x, vOff + se) - here) / se;
+      swell = g.y;
+      n = normalize(n + vec3(-g.x, 0.0, -g.y) * 0.85);
+      slope += g * 2.2;
+    }
+    #endif
 
     // The bed, bent under the ripples; never something that stands in front.
     vec3 bed0 = eye + ray * (sceneZ / vZ);
     float deep0 = vWorld.y - bed0.y;
-    vec2 bend = slope * 0.022 * clamp(deep0, 0.0, 1.5) / (1.0 + dist * 0.12);
+    vec2 bend = slope * 0.034 * clamp(deep0, 0.0, 1.5) / (1.0 + dist * 0.1);
     vec2 uv1 = uv + bend;
     float z1 = linZ(uv1);
     if (z1 < vZ) { uv1 = uv; z1 = sceneZ; }
@@ -156,21 +176,42 @@ const FRAG = /* glsl */ `
 
     // Wet and webbed with light where it lies shallow.
     col *= mix(vec3(1.0), vec3(0.72, 0.8, 0.86), smoothstep(0.0, 0.25, deep));
+    #ifdef SEA
+    if (M_CAUSTIC > 0.01 && deep < 5.5 && dist < 130.0) {
+      // Broad bright bands, bent by the waves above them, a finer web inside.
+      vec2 q = bed.xz + 0.9 * vec2(vnoise(bed.xz * 0.45 + t * 0.22), vnoise(bed.xz * 0.45 + 9.0 - t * 0.2)) + slope * 0.12;
+      float wide = net(q * 0.42, t * 0.7), fine = net(q * 1.05 + 4.0, t * 1.05);
+      float web = pow(smoothstep(0.24, 0.0, wide), 2.0) * 1.25 + pow(smoothstep(0.2, 0.0, fine), 2.0) * 0.5;
+      col += (col * vec3(0.95, 1.08, 0.9) + vec3(0.03, 0.06, 0.03)) * M_SUN * web * M_CAUSTIC * 1.5 * smoothstep(0.03, 0.45, deep) * smoothstep(5.5, 1.0, deep) * exp(-dist * 0.014);
+    }
+    #else
     if (M_CAUSTIC > 0.01 && deep < 4.0) {
       vec2 q = bed.xz + 0.35 * vec2(vnoise(bed.xz * 1.3 + t * 0.3), vnoise(bed.xz * 1.3 + 9.0 - t * 0.25));
       float web = smoothstep(0.17, 0.0, net(q * 1.05, t * 0.9)) * 0.75 + smoothstep(0.16, 0.0, net(q * 1.9 + 4.0, t * 1.2)) * 0.45;
       col += (col + 0.1) * M_SUN * web * M_CAUSTIC * smoothstep(0.02, 0.35, deep) * smoothstep(4.0, 0.6, deep) * exp(-dist * 0.02);
     }
+    #endif
     float thick = deep * mix(1.0, 1.7, 1.0 - abs(dir.y));
     vec3 own = M_WATER;
     #ifdef SEA
-    own = mix(own * vec3(0.8, 1.5, 1.35), own * vec3(0.16, 0.36, 0.74), smoothstep(2.5, 13.0, deep));
-    // Slow swells, light on their backs.
-    float swell = vnoise(vWorld.xz * vec2(0.022, 0.06) + vec2(t * 0.02, t * 0.16));
-    own *= 0.86 + 0.3 * swell;
+    // Glass green where the sand shines through, emerald over the shelf, then the blue drops away.
+    float open2 = dot(own, vec3(0.3333));
+    vec3 glassy = open2 * vec3(0.3, 1.62, 1.12), jade = open2 * vec3(0.03, 0.98, 0.86), abyss = open2 * vec3(0.015, 0.24, 0.52);
+    own = mix(mix(glassy, jade, smoothstep(0.5, 2.4, deep)), abyss, smoothstep(2.2, 7.0, deep));
+    // The bed itself is seen through green glass, greener with every hand of depth.
+    col *= mix(vec3(1.0), vec3(0.3, 1.06, 0.84), 1.0 - exp(-deep * 1.15));
+    float drift = vnoise(vWorld.xz * vec2(0.022, 0.06) + vec2(t * 0.02, t * 0.16));
+    own *= 0.8 + 0.4 * drift;
+    // Light comes through a wave as it stands up.
+    own += glassy * clamp(swell * -1.6, 0.0, 0.9);
+    float absorb = M_WATER_K * mix(0.75, 1.5, smoothstep(1.0, 5.0, deep));
     #endif
     vec3 body = mix(own, air.rgb, air.a);
+    #ifdef SEA
+    col = mix(col, body, 1.0 - exp(-thick * absorb));
+    #else
     col = mix(col, body, 1.0 - exp(-thick * M_WATER_K));
+    #endif
 
     // Mirror.
     vec3 r = reflect(dir, n);
@@ -207,7 +248,7 @@ const FRAG = /* glsl */ `
     }
     float cosv = max(dot(-dir, n), 0.0);
     #ifdef SEA
-    float fres = (0.03 + 0.32 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.6, deep);
+    float fres = (0.03 + 0.52 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.6, deep);
     #else
     float fres = (0.03 + 0.82 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.3, deep);
     #endif
@@ -219,6 +260,10 @@ const FRAG = /* glsl */ `
     float dd = deep + wob;
     float run = clamp(speed * 2.0, 0.0, 1.0);
     float foam = smoothstep(mix(0.1 + lap * 0.05, 0.05, run), 0.02, dd);
+    #ifdef SEA
+    foam *= smoothstep(10.0, 24.0, vOff);
+    dd += 10.0 * smoothstep(24.0, 10.0, vOff);
+    #endif
     foam = max(foam, smoothstep(0.035, 0.0, abs(dd - 0.2 - lap * 0.1)) * smoothstep(0.42, 0.6, vnoise(vWorld.xz * 1.9 + 3.0)) * 0.75);
     if (dd < 0.6 && dist < 60.0) foam = max(foam, smoothstep(0.07, 0.015, net(at * 1.4 + wob * 2.0, t * 0.6)) * smoothstep(mix(0.6, 0.25, run), 0.05, dd) * mix(0.5, 0.25, run));
     if (speed > 0.3) {
@@ -227,25 +272,34 @@ const FRAG = /* glsl */ `
     }
     float white_ = 0.0;
     #ifdef SEA
-    if (deep < 4.4) {
-      // Lines of surf, running in along lines of equal depth.
-      float off = deep / 0.045;
-      float phase = off / 17.0 + t * 0.15 + 1.3 * vnoise(vWorld.xz * 0.018) + 0.16 * vnoise(vWorld.xz * 0.16 + 5.0);
-      float f = fract(phase);
-      float one = hash21(vec2(floor(phase), 3.0));
-      float rise = smoothstep(96.0, 20.0, off) * (0.55 + 0.45 * one) * smoothstep(0.25, 0.5, vnoise(vWorld.xz * 0.03 + floor(phase) * 7.0) + 0.3 * smoothstep(30.0, 8.0, off));
-      float lace = smoothstep(0.02, 0.2, net(vWorld.xz * 0.75 + vec2(0.0, t * 0.1), t * 0.5) * (1.0 + dist * 0.01));
-      float crest = smoothstep(0.0, 0.03, f) * smoothstep(0.36, 0.1, f);
-      float wake = smoothstep(0.02, 0.06, f) * smoothstep(0.8, 0.1, f) * (1.0 - lace) * 0.75;
-      white_ = clamp(max(crest, wake) * rise, 0.0, 1.0);
-      // The last thin sheet over the sand.
-      white_ = max(white_, smoothstep(0.075, 0.0, deep) * (0.45 + 0.4 * lap));
+    if (vOff < 70.0) {
+      float c = vOff / SEA_LENGTH + seaCount(vWorld.x), k = floor(c), f = c - k;
+      float near_ = 1.0 / (1.0 + dist * 0.012);
+      // Foam is torn: big rags, and a lace of bubbles inside them.
+      vec2 fp = vWorld.xz + vec2(0.0, t * 0.35);
+      float rag = vnoise(fp * 0.9 + k * 3.0) * 0.6 + vnoise(fp * 2.7 - k) * 0.4;
+      vec2 torn = vec2(vnoise(fp * 0.55 + 4.0), vnoise(fp * 0.55 + 13.0)) * 2.2 + vec2(vnoise(fp * 2.1), vnoise(fp * 2.1 + 6.0)) * 0.55;
+      float lace = 1.0 - smoothstep(0.02, 0.1 + 0.2 * vnoise(fp * 0.7 + 30.0), net(fp * 1.05 + torn, t * 0.45));
+      float fine = 1.0 - smoothstep(0.02, 0.22, net(fp * 3.1, t * 0.8));
+      float alive = smoothstep(34.0, 15.0, vOff) * smoothstep(0.24, 0.55, vnoise(vec2(vWorld.x * 0.05 + k * 7.0, k)) + 0.3 * smoothstep(22.0, 8.0, vOff));
+      // The breaking edge, thick; the rags it leaves on the water behind.
+      float edge = max(smoothstep(0.9, 0.985, f), smoothstep(0.17, 0.0, f));
+      float thick_ = edge * smoothstep(0.12, 0.42, rag + edge * 0.35);
+      float left = smoothstep(0.72, 0.08, f) * max(lace, fine * 0.55) * smoothstep(0.34, 0.6, rag + 0.25 * (1.0 - f));
+      white_ = clamp(max(thick_, left * 0.85) * alive, 0.0, 1.0);
+      // On the beach: a fat white lip in front, lace thinning behind it, gone as it drains.
+      float s_ = fract(seaCount(vWorld.x));
+      float run_ = smoothstep(9.0, 3.0, vOff) * smoothstep(0.98, 0.45, s_);
+      float lip = smoothstep(0.11, 0.015, deep + (rag - 0.5) * 0.07) * smoothstep(0.15, 0.45, rag + 0.25);
+      float web_ = max(lace, fine * 0.6) * smoothstep(0.42, 0.06, deep) * smoothstep(0.34, 0.66, rag + 0.1);
+      white_ = max(white_, max(lip, web_ * 0.8) * max(run_, 0.18));
+      white_ *= mix(1.0, 0.85 + 0.3 * fine, near_);
     }
     #endif
     vec3 half_ = normalize(M_SUN_DIR - dir);
     float glint = smoothstep(0.35, 0.7, pow(max(dot(n, half_), 0.0), 900.0));
     vec3 white = mix(M_SHADE * 1.05, M_SUN, 0.72) + moodLamps(vWorld, n) * 0.6;
-    col = mix(col, mix(white, air.rgb, air.a), clamp(max(foam * exp(-dist * 0.006), white_ * exp(-dist * 0.0012)), 0.0, 1.0) * 0.9);
+    col = mix(col, mix(white, air.rgb, air.a), clamp(max(foam * exp(-dist * 0.006), white_ * exp(-dist * 0.0012)), 0.0, 1.0) * 0.96);
     col += M_SUN * glint * 1.6 * (1.0 - air.a);
     // Lamps lay a soft path on the surface.
     col += moodLamps(vWorld, n) * 0.1;
