@@ -44,6 +44,7 @@ export type ActionId =
   | 'buff2'
   | 'buff3'
   | 'gear'
+  | 'map'
   | 'inventory'
   | 'skills'
   | 'mute'
@@ -127,6 +128,8 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'buff1', label: 'Buff slot 1', group: 'Arts', context: 'field', defaultCode: 'Digit1' },
   { id: 'buff2', label: 'Buff slot 2', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
   { id: 'buff3', label: 'Buff slot 3', group: 'Arts', context: 'field', defaultCode: 'Digit3' },
+  // #137: M mutes, so the map takes O.
+  { id: 'map', label: 'World map (also a click on the minimap)', group: 'Interface', context: 'field', defaultCode: 'KeyO' },
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
   { id: 'inventory', label: 'Backpack', group: 'Interface', context: 'field', defaultCode: 'KeyB' },
   { id: 'skills', label: 'Constellation', group: 'Interface', context: 'field', defaultCode: 'KeyK' },

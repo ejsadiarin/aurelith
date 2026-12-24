@@ -361,14 +361,14 @@ ${COURT_COLOR}
     tDmg = max(tDmg, vec4(tScar.a * (1.0 - snow * 0.7), tScar.g, rim * exp(-tScar.z * 1.1), 0.0));
   }
   if (tDmg.g > 0.004) {
-    vec3 ec = mix(uFresh, uSoil, smoothstep(0.3, 0.8, fineN));
+    vec3 ec = mix(mix(uFresh, uSoil, smoothstep(0.3, 0.8, fineN)), vec3(0.075, 0.06, 0.055), tCourtDead * 0.85);
     col = mix(col, tLayer(ec, 5, xz, tDmg.g), tDmg.g * 0.9);
   }
   col = mix(col, mix(uAsh, uBurnt, 0.32), tDmg.r * 0.72);
   // Life comes back along the closing edge.
   if (tScar.z > 2.2 && tScar.g > 0.003) {
     float seam = tScar.g * (1.0 - tScar.g) * 4.0;
-    col = mix(col, turf.rgb * 1.5 + vec3(0.12, 0.14, 0.04), seam * 0.6);
+    col = mix(col, turf.rgb * 1.5 + vec3(0.12, 0.14, 0.04), seam * 0.6 * (1.0 - tCourtDead));
   }
   col += uEmber * tDmg.b * vec3(0.18, 0.12, 0.08);
 
@@ -421,7 +421,7 @@ ${COURT_GLOW}
   normal = normalize((viewMatrix * vec4(tSplatN, 0.0)).xyz);`,
         );
     };
-    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v8';
+    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v9';
     this.material = material;
   }
 

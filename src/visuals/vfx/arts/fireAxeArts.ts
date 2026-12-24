@@ -95,7 +95,7 @@ export function faultFire(m: Matter, x: number, y: number, z: number, yaw: numbe
 /* ---- Cinderquake ------------------------------------------------------------------ */
 
 /** The axe in the ground at the feet: a ring of earth heaved up, fire in the cracks between. */
-export function cinderSlam(m: Matter, kit: VfxKit, x: number, y: number, z: number, radius: number, ground: (x: number, z: number) => number): void {
+export function cinderSlam(m: Matter, kit: VfxKit, x: number, y: number, z: number, radius: number, ground: (x: number, z: number) => number, rock = ROCK, scorched = SCORCHED): void {
   const n = Math.round(radius * 3.4);
   const big = Math.sqrt(radius / 4.2);
   for (let i = 0; i < n; i++) {
@@ -103,7 +103,7 @@ export function cinderSlam(m: Matter, kit: VfxKit, x: number, y: number, z: numb
     const sx = Math.cos(a);
     const sz = Math.sin(a);
     const r = radius * (i % 2 ? rnd(0.5, 0.62) : rnd(0.8, 0.95));
-    m.flakes.slab({ x: x + sx * r, z: z + sz * r, dx: sx, dz: sz, lean: rnd(0.55, 0.95), height: rnd(0.8, 1.6) * big, width: rnd(0.55, 1) * big, delay: r * 0.022, stand: rnd(1.5, 2.4), color: i % 3 ? ROCK : SCORCHED });
+    m.flakes.slab({ x: x + sx * r, z: z + sz * r, dx: sx, dz: sz, lean: rnd(0.55, 0.95), height: rnd(0.8, 1.6) * big, width: rnd(0.55, 1) * big, delay: r * 0.022, stand: rnd(1.5, 2.4), color: i % 3 ? rock : scorched });
     const px = x + sx * radius * 0.72;
     const pz = z + sz * radius * 0.72;
     m.volumes.spawn({ sheet: 'burst', x: px, y: ground(px, pz) + 0.4, z: pz, vx: sx * 4, vz: sz * 4, vy: rnd(1.5, 3.4), drag: 2.8, size: 0.7 * big, grow: rnd(1.8, 2.6) * big, life: rnd(0.6, 0.95), delay: radius * 0.015, snap: 1.9, from: 0.16, ramp: 'fire', smoke: 0x362a24 });

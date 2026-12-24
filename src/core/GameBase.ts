@@ -1,3 +1,4 @@
+import type { Beat, Mark } from '../game/ai/warden';
 import type { Attire } from '../game/types';
 import { sanitizeDyes } from '../game/attire';
 import type { ShotPath } from '../game/aimPath';
@@ -42,6 +43,7 @@ import { Pilgrim } from '../game/Pilgrim';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
+import { STRINGS } from '../ui/strings';
 import { PerfHud } from '../ui/PerfHud';
 import { createRenderer, renderPixelRatio } from './Renderer';
 import { PostFx } from './PostFx';
@@ -161,6 +163,8 @@ export class GameBase {
   /** #15 lock-on: the camera frames the hero and this point (null: free camera). */
   protected lockFocus: THREE.Vector3 | null = null;
   protected lockPull = 0;
+  /** #152: a giant stands near: 0–1, how much the camera gives way to hold all of it. */
+  protected giantPull = 0;
   protected dashEmit = 0;
   protected dashColor = 0x9ff6e7;
   protected dashCooldown = 0;
@@ -403,6 +407,9 @@ export class GameBase {
       onPlayerHit: (amount, heavy, source, attacker) => this.onPlayerHit(amount, heavy, source, attacker),
       onNearMiss: (source, radius) => this.onNearMiss(source, radius),
       onWindup: (enemy) => this.audioBridge?.tell(enemy.pos),
+      onBossBeat: (enemy, beat, x, z, yaw) => this.onBossBeat(enemy, beat, x, z, yaw),
+      onBossStep: (enemy, x, z, haste) => this.onBossStep(enemy, x, z, haste),
+      onBossMark: (mark) => this.onBossMark(mark),
       onEnemyDamaged: (enemy, amount, crit) => this.onEnemyDamaged(enemy, amount, crit),
       onEnemyDeath: (enemy) => this.onEnemyDeath(enemy),
       onGroupCleared: (groupId) => this.onGroupCleared(groupId),
@@ -463,6 +470,7 @@ export class GameBase {
       onUltimatePress: () => this.pressUltimate(),
       onJump: () => this.jump(),
       onPanelOpened: () => this.onPanelOpened(),
+      onMapRequest: () => this.toggleMap(),
       onPanelClosed: () => this.onPanelClosed(),
       onReturnToTitle: () => this.returnToTitle(),
       onAutoEquipChanged: (value) => this.setAutoEquip(value),
@@ -508,10 +516,11 @@ export class GameBase {
   /** three-vrm comes with the first anime body, never in the main chunk. */
   private async loadAnimeHollows(): Promise<AnimeKitData | null> {
     const [{ prepareAnimeKit }, { AnimeHollow }] = await Promise.all([import('../visuals/hollow/AnimeKit'), import('../visuals/hollow/AnimeHollow')]);
-    const kit = await prepareAnimeKit(this.assets);
+    const [kit, warden, { WardenBody }] = await Promise.all([prepareAnimeKit(this.assets), this.assets.load<GLTF>('boss-warden'), import('../visuals/boss/WardenBody')]);
     this.animeKit = kit;
     if (!kit) return null;
     this.enemies.animeBody = (kind, seed) => {
+      if (kind === 'warden' && warden) return new WardenBody(this.scene, warden);
       // Two of the walking dead: a man and a woman.
       const template = kit.templates[kind === 'husk' && seed % 2 === 1 ? 'huskf' : kind] ?? kit.templates[kind];
       return template ? new AnimeHollow(this.scene, template, seed) : null;
@@ -1138,6 +1147,30 @@ export class GameBase {
     void options;
   }
   protected toggleTrainingPanel(): void {}
+  /** #137: the world map (minimap click or its key), in play and over the journal. */
+  protected toggleMap(): void {
+    if (this.ui.worldMap.isOpen) {
+      this.ui.toggleMap();
+      return;
+    }
+    if (this.mode !== 'playing' || this.settingsSheetOpen()) return;
+    if (this.trainingRun) {
+      this.ui.showTutorial(STRINGS.map.noGrounds, 2600);
+      return;
+    }
+    this.ui.toggleMap();
+  }
+  /** `__aurelith.map`. */
+  debugMap() {
+    const map = this.ui.worldMap;
+    return {
+      state: () => map.state(),
+      toggle: () => this.toggleMap(),
+      close: () => map.close(),
+      look: (x: number, z: number, scale: number) => map.look(x, z, scale),
+      project: (x: number, z: number) => map.project(x, z),
+    };
+  }
   /** Is the action's bound key (or a hard-wired alternate) held? */
   protected held(action: ActionId): boolean {
     return this.bindings.isHeld(this.keys, action);
@@ -1149,6 +1182,9 @@ export class GameBase {
   protected castFromUI(spell: SpellId): void {}
   protected interact(): void {}
   protected respawn(): void {}
+  protected onBossBeat(_enemy: Enemy, _beat: Beat, _x: number, _z: number, _yaw: number): void {}
+  protected onBossStep(_enemy: Enemy, _x: number, _z: number, _haste: number): void {}
+  protected onBossMark(_mark: Mark): void {}
   protected continueAfterVictory(): void {}
   protected toggleMute(): void {}
   protected performEvade(dirX?: number, dirZ?: number): boolean {

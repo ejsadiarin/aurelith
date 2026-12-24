@@ -17,7 +17,7 @@ import kit
 import stone
 from kit import Soup, fbm, noise, place, ridged, smooth, srgb
 
-OUT = sys.argv[sys.argv.index("--") + 1]
+OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else ""
 SAND = (srgb(0x7A4632), srgb(0xBC7C55), srgb(0xE9C39A))
 GREY = (srgb(0x4C4A4C), srgb(0x87817A), srgb(0xC4BBAC))
 IVORY, DARK, GOLD = np.array(srgb(0xD9CDB4)), np.array(srgb(0x2C2B2C)), np.array(srgb(0xB98A3E))

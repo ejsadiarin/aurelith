@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { WEAPON_FAMILIES, type WeaponFamily } from '../src/game/builds';
+import { WEAPON_FAMILIES } from '../src/game/builds';
 import { createHeroMaterials, createWeaponLook } from '../src/visuals/hero/heroMaterials';
 import { buildFallbackArms } from '../src/visuals/hero/procedural/Arms';
-import { buildSword } from '../src/visuals/hero/procedural/Gear';
-import { SHEATHS, WeaponDress, WeaponModels, type ScabbardKind } from '../src/visuals/hero/procedural/WeaponModels';
+import { buildQuiver, buildShield, buildSword } from '../src/visuals/hero/procedural/Gear';
+import { SHEATHS, WeaponDress, WeaponModels, WORN_MODELS, type ModelId, type ScabbardKind } from '../src/visuals/hero/procedural/WeaponModels';
 
-const scenes: Partial<Record<WeaponFamily, THREE.Object3D>> = {};
+const scenes: Partial<Record<ModelId, THREE.Object3D>> = {};
 let models: WeaponModels;
 const mats = createHeroMaterials();
 const look = createWeaponLook(mats.gradient);
 
 beforeAll(async () => {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  for (const family of WEAPON_FAMILIES) {
+  for (const family of [...WEAPON_FAMILIES, ...WORN_MODELS]) {
     const file = readFileSync(`public/assets/models/weapons/${family}.glb`);
     const gltf = await new Promise<GLTF>((resolve, reject) => loader.parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '', resolve, reject));
     scenes[family] = gltf.scene;
@@ -113,6 +113,15 @@ describe('modelled weapons', () => {
     group.updateMatrixWorld(true);
     const end = new THREE.Vector3(0.05, -0.18, 0).applyMatrix4(cloth.matrixWorld).sub(cloth.getWorldPosition(new THREE.Vector3()));
     expect(end.normalize().y).toBeLessThan(-0.9);
+  });
+
+  it.each([['shield', buildShield], ['quiver', buildQuiver]] as const)('the %s is worn in place of the drawn one', (id, build) => {
+    const group = build(mats);
+    expect(new WeaponDress(models, look).wear(group, id)).toBe(true);
+    const drawn = group.getObjectByName(`${id}-model`) as THREE.Mesh;
+    expect(facing(drawn.geometry)).toBeGreaterThan(0.97);
+    // No ivory or gold of the old round shield and quiver is left beside it.
+    expect(group.children.filter((o) => (o as THREE.Mesh).isMesh && !o.name.startsWith(id))).toHaveLength(0);
   });
 
   it('the fallback hero still carries the procedural ones', () => {

@@ -200,6 +200,36 @@ function tuftGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+/** Where the rim's spires and buttes stand (the world map draws them there too, #137). */
+export const SPIRE_SITES: readonly SpireSpec[] = [
+  { x: 99, z: 2, radius: 7, height: 32, seed: 1101 },
+  { x: 95, z: 30, radius: 8.5, height: 49, seed: 1102 },
+  { x: 84, z: 56, radius: 7, height: 34, seed: 1103 },
+  { x: 58, z: 84, radius: 7.5, height: 44, seed: 1104 },
+  { x: 26, z: 92, radius: 7, height: 29, seed: 1105 },
+  { x: -8, z: 94, radius: 8, height: 53, seed: 1106 },
+  { x: -42, z: 88, radius: 7.5, height: 41, seed: 1107 },
+  { x: -74, z: 86, radius: 8.5, height: 57, seed: 1108 },
+  { x: -94, z: 64, radius: 7, height: 38, seed: 1109 },
+  { x: -101, z: 30, radius: 9, height: 50, seed: 1110 },
+  { x: -100, z: -8, radius: 7, height: 33, seed: 1111 },
+  { x: -92, z: -42, radius: 8, height: 47, seed: 1112 },
+  { x: -84, z: -72, radius: 6.5, height: 27, seed: 1113 },
+  { x: -58, z: -90, radius: 7, height: 55, seed: 1114 },
+  { x: -26, z: -92, radius: 7.5, height: 58, seed: 1115 },
+  { x: 22, z: -92, radius: 8, height: 62, seed: 1116 },
+  { x: 54, z: -90, radius: 9.5, height: 60, seed: 1117 },
+  { x: 84, z: -78, radius: 7, height: 49, seed: 1118 },
+  { x: 96, z: -40, radius: 8, height: 55, seed: 1119 },
+];
+
+export const MESA_SITES: readonly MesaSpec[] = [
+  { x: 86, z: 82, radius: 13, height: 16, seed: 2201 },
+  { x: 66, z: -98, radius: 12, height: 56, seed: 2203 },
+  { x: -104, z: 90, radius: 13, height: 30, seed: 2207 },
+  { x: -100, z: -94, radius: 12, height: 20, seed: 2211 },
+];
+
 /**
  * Sandstone spires, mesas and natural arches around the meadow rim.
  *
@@ -260,27 +290,7 @@ export class Crags {
   // them form the main gates: east (99,2)-(96,-40), south (26,92)-(-8,94),
   // west (-101,30)-(-100,-8), north (-26,-92)-(22,-92), plus wide diagonal
   // slots at (84,56)-(58,84) and (84,-78)-(96,-40).
-  readonly spires: SpireSpec[] = [
-    { x: 99, z: 2, radius: 7, height: 32, seed: 1101 },
-    { x: 95, z: 30, radius: 8.5, height: 49, seed: 1102 },
-    { x: 84, z: 56, radius: 7, height: 34, seed: 1103 },
-    { x: 58, z: 84, radius: 7.5, height: 44, seed: 1104 },
-    { x: 26, z: 92, radius: 7, height: 29, seed: 1105 },
-    { x: -8, z: 94, radius: 8, height: 53, seed: 1106 },
-    { x: -42, z: 88, radius: 7.5, height: 41, seed: 1107 },
-    { x: -74, z: 86, radius: 8.5, height: 57, seed: 1108 },
-    { x: -94, z: 64, radius: 7, height: 38, seed: 1109 },
-    { x: -101, z: 30, radius: 9, height: 50, seed: 1110 },
-    { x: -100, z: -8, radius: 7, height: 33, seed: 1111 },
-    { x: -92, z: -42, radius: 8, height: 47, seed: 1112 },
-    { x: -84, z: -72, radius: 6.5, height: 27, seed: 1113 },
-    { x: -58, z: -90, radius: 7, height: 55, seed: 1114 },
-    { x: -26, z: -92, radius: 7.5, height: 58, seed: 1115 },
-    { x: 22, z: -92, radius: 8, height: 62, seed: 1116 },
-    { x: 54, z: -90, radius: 9.5, height: 60, seed: 1117 },
-    { x: 84, z: -78, radius: 7, height: 49, seed: 1118 },
-    { x: 96, z: -40, radius: 8, height: 55, seed: 1119 },
-  ];
+  readonly spires: readonly SpireSpec[] = SPIRE_SITES;
 
   // Four flat-topped buttes at the corners of the aerial playground.
   /** Spire and mesa footprints (#20: the scatter keeps clear of them). */
@@ -288,12 +298,7 @@ export class Crags {
     return [...this.spires, ...this.mesas].map((s) => ({ x: s.x, z: s.z, radius: s.radius }));
   }
 
-  private readonly mesas: MesaSpec[] = [
-    { x: 86, z: 82, radius: 13, height: 16, seed: 2201 },
-    { x: 66, z: -98, radius: 12, height: 56, seed: 2203 },
-    { x: -104, z: 90, radius: 13, height: 30, seed: 2207 },
-    { x: -100, z: -94, radius: 12, height: 20, seed: 2211 },
-  ];
+  private readonly mesas: readonly MesaSpec[] = MESA_SITES;
 
   // Arch openings run radially through the ring, so a flyer can thread them
   // while crossing between the valley and the crags.

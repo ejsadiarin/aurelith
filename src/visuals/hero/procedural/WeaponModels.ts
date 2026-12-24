@@ -55,6 +55,11 @@ export interface WeaponLook {
   glow: { value: number };
 }
 
+/** Worn beside a weapon, built and dressed like one (#152): the longsword's shield and the bow's quiver. */
+export const WORN_MODELS = ['shield', 'quiver'] as const;
+export type ModelId = WeaponFamily | (typeof WORN_MODELS)[number];
+export const MODEL_IDS: readonly ModelId[] = [...WEAPON_FAMILIES, ...WORN_MODELS];
+
 interface Piece {
   geometry: THREE.BufferGeometry;
   hull: THREE.BufferGeometry;
@@ -147,7 +152,7 @@ function piece(meshes: readonly THREE.Mesh[], mirrored: boolean, hang?: 'top' | 
 }
 
 /** One GLB as merged, coloured pieces. The string is `BowString`'s to draw. */
-export function readModel(scene: THREE.Object3D, family: WeaponFamily, mirrored = false): Model | null {
+export function readModel(scene: THREE.Object3D, family: ModelId, mirrored = false): Model | null {
   scene.updateMatrixWorld(true);
   const found: Record<'body' | 'cloth' | 'float', THREE.Mesh[]> = { body: [], cloth: [], float: [] };
   scene.traverse((object) => {
@@ -281,27 +286,27 @@ function sheathGeometry(kind: ScabbardKind, mirrored: boolean): THREE.BufferGeom
 
 /* ------------------------------------------------------------------ */
 
-/** The nine models, read once and shared by every rig; a missing file leaves its family out. */
+/** The models, read once and shared by every rig; a missing file leaves its piece to `Gear.ts`. */
 export class WeaponModels {
   private readonly built = new Map<string, Model | null>();
 
-  constructor(private readonly scenes: Partial<Record<WeaponFamily, THREE.Object3D>>) {}
+  constructor(private readonly scenes: Partial<Record<ModelId, THREE.Object3D>>) {}
 
   static async load(assets: AssetLoader): Promise<WeaponModels> {
-    const files = await Promise.all(WEAPON_FAMILIES.map((family) => assets.load<GLTF>(`weapon-${family}`)));
-    const scenes: Partial<Record<WeaponFamily, THREE.Object3D>> = {};
-    WEAPON_FAMILIES.forEach((family, i) => {
+    const files = await Promise.all(MODEL_IDS.map((id) => assets.load<GLTF>(`weapon-${id}`)));
+    const scenes: Partial<Record<ModelId, THREE.Object3D>> = {};
+    MODEL_IDS.forEach((id, i) => {
       const scene = files[i]?.scene;
-      if (scene) scenes[family] = scene;
+      if (scene) scenes[id] = scene;
     });
     return new WeaponModels(scenes);
   }
 
-  has(family: WeaponFamily): boolean {
+  has(family: ModelId): boolean {
     return this.scenes[family] !== undefined;
   }
 
-  get(family: WeaponFamily, mirrored = false): Model | null {
+  get(family: ModelId, mirrored = false): Model | null {
     const key = `${family}:${mirrored}`;
     let model = this.built.get(key);
     if (model === undefined) {
@@ -342,8 +347,8 @@ const DRAG = 3.2;
 
 /** A rig's copies of the models: puts them on, sways and lights them. */
 export class WeaponDress {
-  private readonly cloths = new Map<WeaponFamily, Cloth[]>();
-  private readonly floats = new Map<WeaponFamily, Float[]>();
+  private readonly cloths = new Map<ModelId, Cloth[]>();
+  private readonly floats = new Map<ModelId, Float[]>();
   private readonly own: THREE.BufferGeometry[] = [];
   private time = 0;
 
@@ -370,7 +375,7 @@ export class WeaponDress {
   }
 
   /** Put a model in the place of what is drawn in `group`; its empties (focus, tip) stay. False: no model. */
-  wear(group: THREE.Object3D, family: WeaponFamily, mirrored = false): boolean {
+  wear(group: THREE.Object3D, family: ModelId, mirrored = false): boolean {
     const model = this.models.get(family, mirrored);
     if (!model) return false;
     for (const child of [...group.children]) {
@@ -440,6 +445,9 @@ export class WeaponDress {
     }
     const cloths = this.cloths.get(family);
     if (cloths) for (const cloth of cloths) this.sway(cloth, dt);
+    // The quiver's tassel stirs with the bow that owns it.
+    const worn = family === 'bow' ? this.cloths.get('quiver') : undefined;
+    if (worn) for (const cloth of worn) this.sway(cloth, dt);
   }
 
   private sway(cloth: Cloth, dt: number): void {

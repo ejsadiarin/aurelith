@@ -46,9 +46,9 @@ async function boss(browser: Browser, url: string): Promise<void> {
   const hero = await at();
   check(middle(foe) < 10 && middle(hero) < 40 && hero.z - foe.z > 25, 'in the Hollow Court, the whole floor between them', { hero, foe });
   const hp = await debug<number>(page, '__a.state().player.hp');
-  await step(215);
+  await step(330);
   check((await page.locator('.boss-presence.is-named').count()) === 0, 'it rises before it is named');
-  await step(215);
+  await step(240);
   check((await text('.bp-name')) === 'The Hollow Warden' && (await page.locator('.boss-presence.is-named').count()) === 1, 'then its name');
   await page.keyboard.press('Space');
   await step(70);

@@ -87,6 +87,13 @@ export const SAMPLE_FAMILIES = {
   purple_blast: 1,
   earth_tear: 3,
   light_bloom: 2,
+  // The Hollow Warden (#152).
+  warden_roar: 2,
+  warden_growl: 3,
+  warden_swing: 3,
+  warden_slam: 3,
+  warden_step: 3,
+  warden_draw: 1,
   // Kenney (#17).
   punch_heavy: 4,
   punch: 4,
@@ -987,6 +994,16 @@ export const CUES: Record<string, AudioCue> = {
   thud: { release: mix(BLOW.weight(0.9), BLOW.flesh(0.75, 0.5), BLOW.dust(0.5)), priority: 1, tier: 'basic' },
   'thud:heavy': { release: mix(BLOW.weight(0.7, 1.3), BLOW.chop(0.7, 0.7), BLOW.dust(0.9, 1, 0.8)), priority: 2, tier: 'blow' },
   'enemy:hit': { release: mix(BLOW.flesh(0.95), BLOW.weight(0.95, 0.6)), priority: 1, tier: 'hit' },
+  // #152: the Warden. The swing is started before the blow lands: it moans on its way.
+  'warden:swing': { release: L([s('warden_swing', 1)]), priority: 6, tier: 'heavy' },
+  'warden:slam': { release: L([s('warden_slam', 1), s('fire_blast', 0.5, { rate: 0.8, at: 0.05 })]), priority: 7, tier: 'heavy' },
+  'warden:erupt': { release: L([s('warden_slam', 1, { rate: 0.88 }), s('fire_blast', 0.9, { rate: 0.7, at: 0.04 }), s('fire_roar', 0.7, { rate: 0.75, at: 0.3 })]), priority: 7, tier: 'heavy' },
+  'warden:fire': { release: L([s('fire_blast', 0.8, { rate: 0.85 }), s('fire_roar', 0.7, { rate: 0.85, at: 0.1 })]), priority: 5, tier: 'heavy' },
+  'warden:cast': { release: L([s('warden_growl', 0.8), s('fire_whoosh', 1, { rate: 0.62 }), s('fire_roar', 0.6, { rate: 0.8, at: 0.15 })]), priority: 6, tier: 'heavy' },
+  'warden:roar': { release: L([s('warden_roar', 1)]), priority: 8, tier: 'heavy' },
+  'warden:growl': { release: L([s('warden_growl', 1)]), priority: 5, tier: 'soft' },
+  'warden:step': { release: L([s('warden_step', 1)]), priority: 3, tier: 'soft' },
+  'warden:draw': { release: L([s('warden_draw', 1)]), priority: 7, tier: 'heavy' },
   'enemy:tell': { release: mix(L([s('strain', 1)]), L([s('swish_heavy', 0.45, { rate: 0.62, at: 0.05 })], [{ k: 'whoosh', f0: 260, f1: 620, dur: 0.4, peak: 0.09, q: 1.4 }])), priority: 3, tier: 'tell' },
   // It folds and goes to ash: a breath, no rubble.
   'enemy:death': { release: mix(L([s('soft_heavy', 0.5, { rate: 0.8 }), s('cloth', 0.6, { rate: 0.75, at: 0.05 }), s('air', 0.55, { rate: 0.6, at: 0.1 })]), BLOW.flesh(0.75, 0.5)), priority: 2, tier: 'soft' },

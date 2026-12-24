@@ -113,6 +113,10 @@ export class InputController extends SkillShots {
       case 'swapBuild':
         this.swapBuild();
         break;
+      case 'map':
+        this.cancelAim();
+        this.toggleMap();
+        break;
       case 'gear':
       case 'inventory':
         this.ui.togglePanel('gear');
@@ -184,6 +188,7 @@ export class InputController extends SkillShots {
         if (action === 'gear' || action === 'inventory') this.ui.togglePanel('gear');
         else if (action === 'skills') this.ui.togglePanel('skills');
         else if (action === 'mute') this.toggleMute();
+        else if (action === 'map' && !event.repeat) this.toggleMap();
         return;
       }
       if (this.mode === 'title') {

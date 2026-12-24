@@ -42,10 +42,18 @@ export const GATES: readonly Gate[] = [
     parallel: true,
   },
   {
+    // #137: the world map opens and closes, marks the hero right at five places and never hitches.
+    id: 'map',
+    script: 'map:check',
+    triggers: ['src/ui/map/', 'src/ui/UI.ts', 'src/world/atlas.ts', 'src/world/plan.json', 'src/world/regions.ts', 'src/world/court.ts', 'src/world/village/Emberwick.ts', 'src/world/Crags.ts', 'src/core/bindings.ts', 'index.html'],
+    browser: true,
+    parallel: true,
+  },
+  {
     // #152: the boss's arrival, dusk and fall; the weapon stage.
     id: 'legend',
     script: 'legend:check',
-    triggers: ['src/core/BossPresence.ts', 'src/world/court.ts', 'src/world/anime/CourtScene.ts', 'public/assets/world/court.glb', 'src/ui/WeaponStage.ts', 'src/ui/relic.css', 'src/core/EncounterDirector.ts', 'public/assets/models/weapons/', 'index.html'],
+    triggers: ['src/core/BossPresence.ts', 'src/world/court.ts', 'src/world/anime/CourtScene.ts', 'src/visuals/boss/', 'src/game/ai/warden.ts', 'public/assets/world/court.glb', 'src/ui/WeaponStage.ts', 'src/ui/relic.css', 'src/core/EncounterDirector.ts', 'public/assets/models/weapons/', 'index.html'],
     browser: true,
     parallel: true,
   },

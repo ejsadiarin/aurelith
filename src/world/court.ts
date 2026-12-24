@@ -52,12 +52,14 @@ export function courtGrass(x: number, z: number): number {
 export const COURT_PARS = /* glsl */ `
 uniform vec4 uCourt;
 float tCourtGlow;
+float tCourtDead;
 /** A line of half width h at distance d, as sharp as the picture allows. */
 float cLine(float d, float h, float px) { return 1.0 - smoothstep(h - px * 0.5, h + px, abs(d)); }
 `;
 
 export const COURT_COLOR = /* glsl */ `
   tCourtGlow = 0.0;
+  tCourtDead = 0.0;
   vec2 cP = xz - uCourt.xy;
   float cR = length(cP);
   if (uCourt.z > 0.0 && cR < uCourt.z + 62.0) {
@@ -67,6 +69,7 @@ export const COURT_COLOR = /* glsl */ `
     vec3 cinder = mix(vec3(0.075, 0.068, 0.07), vec3(0.2, 0.18, 0.17), tFbm3(xz * 0.13 + 12.0));
     cinder = mix(cinder, vec3(0.3, 0.27, 0.25), smoothstep(0.55, 0.8, tFbm2(xz * 0.4 - 6.0)) * 0.5);
     col = mix(col, tLayer(cinder, 5, xz, cDead), cDead * 0.96);
+    tCourtDead = cDead;
   }
   if (uCourt.z > 0.0 && cR < uCourt.z + 6.0) {
     float cPx = max(max(fwidth(xz.x), fwidth(xz.y)), 0.002);

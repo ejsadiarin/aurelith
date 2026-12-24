@@ -350,4 +350,13 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   tide10: [-1.8, -1.2],
   'tidal:10': [-0.9, 1],
   tide11: [-0.9, 1],
+  'warden:swing': [-0.3, 0],
+  'warden:slam': [-5.1, 0],
+  'warden:erupt': [-5.9, 0],
+  'warden:fire': [-0.5, 0],
+  'warden:cast': [-0.2, 0],
+  'warden:roar': [-4.9, 0],
+  'warden:growl': [-7.1, 0],
+  'warden:step': [-5.6, 0],
+  'warden:draw': [-0.2, 0],
 };

@@ -4,6 +4,26 @@
  * migrate here as they are touched.
  */
 export const STRINGS = {
+  /** #137: the world map. */
+  map: {
+    title: 'World Map',
+    cartouche: ['The Lands of', 'the Hollow Sun', 'in its last light'] as const,
+    canvas: 'A painted map of the world. Drag to pan, wheel to zoom.',
+    open: 'World map',
+    close: 'Close the map',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    backToMe: 'Back to me',
+    hints: 'Drag to pan · Wheel to zoom · Click a place',
+    closeHint: 'close',
+    stones: (lit: number) => `${lit} of 3 Halo Stones lit`,
+    lit: 'Kindled',
+    unlit: 'Not yet kindled',
+    here: 'You are here',
+    away: (distance: string, bearing: string) => `${distance} to the ${bearing}`,
+    bearings: ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'],
+    noGrounds: 'The Training Grounds lie on no map.',
+  },
   boss: {
     warden: {
       line: 'Every champion sent to the Arch is still here.',

@@ -1,6 +1,6 @@
 """The elements as one feels them: thunder that tears and rolls, ice, fire, water, wind, earth, light and void."""
 from .dsp import *
-from .hits import BODY, SNAPS, STONES, HEAVY, SWORDS, spl, SPL2, JUMP, stone_burst, ice_hit
+from .hits import TAPS, PLATE, BODY, SNAPS, STONES, HEAVY, SWORDS, spl, SPL2, JUMP, stone_burst, ice_hit
 
 ST = 'commons/Storm_thunderbolts.ogg'
 
@@ -137,3 +137,32 @@ ELEMENTS = {
     'zol_breath': (-15, 3, zol_breath), 'zol': (-15, 3, zol), 'zol_big': (-12, 2, zol_big), 'zol_grand': (-10, 1, zol_grand), 'zol_draw': (-18, 1, zol_draw), 'zol_hit': (-15, 3, zol_hit), 'purple_draw': (-15, 1, purple_draw), 'purple_blast': (-10, 1, purple_blast), 'blast': (-13, 3, blast), 'void_in': (-18, 2, void_in),
     'earth_tear': (-15, 3, earth_tear),
 }
+
+# ---- the Hollow Warden (#152)
+def throat(t, f0, f1, i, rough=.55):
+    """A throat the size of a man: torn cords, a chest under them, breath through teeth."""
+    n = secs(t); k = np.arange(n) / R; u = k / t
+    f = f1 + (f0 - f1) * np.sin(np.pi * np.clip(u * 1.15, 0, 1)) ** .7; f = f * (1 + .05 * lp(rng.standard_normal(n), 9) / .02 * .02 + .035 * np.sin(2 * np.pi * (23 + 3 * i) * k))
+    ph = 2 * np.pi * np.cumsum(f) / R; cord = sum(np.sin(ph * h + rng.uniform(0, 6)) / h ** .8 for h in range(1, 26)); cord = cord + .8 * sum(np.sin(ph * h / 2) / h for h in range(1, 14, 2))
+    flutter = 1 - rough * (.5 + .5 * np.sign(np.sin(ph * .5 + 1.5 * np.sin(2 * np.pi * 7 * k)))) * lp(np.abs(rng.standard_normal(n)), 60) / .8
+    src = drive(cord * flutter, 3.2) + .5 * noise(t) * np.clip(flutter, 0, 1)
+    o = .35 + .65 * np.sin(np.pi * np.clip(u * 1.1, 0, 1)); y = 0
+    for a, w, g in ((240, 90, 1), (430, 130, .9), (820, 200, .75), (1500, 380, .5), (2700, 700, .34), (4300, 1300, .18)): y = y + bp(src, max(40, a - w), a + w) * g * (o if a > 500 else 1)
+    return fade(norm(y) * np.minimum(1, u * 9) * np.clip((1 - u) * 3.2, 0, 1) ** .8, .02, .3)
+def warden_roar(i):
+    t = [3.1, 2.7][i]; v = throat(t, [92, 78][i], [44, 40][i], i); w = speed(v, .74)
+    return room(balance(put((v, 1), (w, .9), (take('flamethrower', FT[i], 2.4, i=.3, o=1.2), .35, .15), (sub(62, 30, t * .8), .7)), [1, 2, 0, -1, -2, -3, -5, -9, -16], 10), 2.6, .3)
+def warden_growl(i):
+    t = [1.9, 1.5, 2.2][i]; return room(balance(put((throat(t, [52, 60, 47][i], [36, 40, 34][i], i, .8), 1), (sub(48, 34, t), .5)), [1, 2, 0, -2, -4, -6, -9, -13, -20], 9), 1.6, .24)
+def warden_swing(i):
+    """Eight metres of iron through the air: it moans before it comes, tears past, and drags the wind after it."""
+    s = [.86, .78, .94][i]; x = put((speed(take('sword_whoosh_big', [5.86, 11.85, 13.76][i], .5, i=.05, o=.25), .5), 1), (sweep(1.05 * s, 90, 950, 1.3, .46), 1), (sweep(.8 * s, 500, 3800, 1., .5), .6, .1), (sweep(1.1 * s, 45, 130, .8, .5), .9), (take(['gusty', 'gusty2', 'tornado'][i], [2, 10, 8][i], 1.5, i=.45, o=.8), .5), (throat(.9, 58, 40, i, .9), .2), (fire_whoosh(i).mean(1), .42, .3 * s))
+    return room(balance(wide(air(x, .5, 3000)), [1, 1, 0, -1, -1, -2, -4, -8, -15], 10), .9, .18)
+def warden_slam(i):
+    x = put((blast(i).mean(1), 1), (earth_tear(i).mean(1), .8, .02), (cut(*HEAVY[i + 1], .8, rate=.55), 1), (cut('sword_taps', TAPS[i], .4, rate=.6), .4), (sub(66, 24, 1.8), 1), (cracks(1.6, 120, (300, 4200), 1.1), .4, .1)); return room(balance(x, [2, 3, 1, -1, -3, -4, -6, -9, -15], 11), 1.8, .24)
+def warden_step(i): return room(balance(put((cut(*HEAVY[i], .5, rate=.6), 1), (sub(58, 30, .5), 1), (cut(*STONES[i], .4, rate=.7), .5), (cut(*PLATE[i], .3, rate=.6), .3, .03), (cracks(.4, 20, (400, 3000), 1.4), .2, .03)), [2, 2, 0, -2, -4, -5, -7, -10, -16], 9), .8, .18)
+def warden_draw(_):
+    """The sword comes out of the stones."""
+    a = speed(take('slide', 3.4, 2.4, i=.1, o=.6), .7); x = put((a, 1), (speed(take('slide', 9.7, 1.8, i=.2, o=.5), .5), .8, .2), (cut('sword_taps', TAPS[1], .5, rate=.45), .7, 2.3), (sweep(2.6, 180, 1100, 2.4, .85), .35), (cracks(2.4, 160, (400, 4500), .8), .3), (sub(50, 40, 2.4), .5)); return room(balance(x, [-2, 0, 0, 0, -1, -2, -4, -7, -13], 9), 1.6, .24)
+
+ELEMENTS.update({'warden_roar': (-10, 2, warden_roar), 'warden_growl': (-17, 3, warden_growl), 'warden_swing': (-12, 3, warden_swing), 'warden_slam': (-10, 3, warden_slam), 'warden_step': (-17, 3, warden_step), 'warden_draw': (-14, 1, warden_draw)})
