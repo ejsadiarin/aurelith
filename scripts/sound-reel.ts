@@ -145,6 +145,7 @@ for (const scene of scenes) {
   await page.waitForTimeout(reel === 'skills' ? 1300 : 750);
   const from = (await heard()).at(-1)?.t ?? 0;
   const start = await clock();
+  const t0 = await page.evaluate<number>('window.__tap.context.currentTime');
   for (const [t, what] of scene.beats) {
     await page.waitForTimeout(Math.max(0, (start + t - (await clock())) * 1000));
     if (what === 'V') await page.keyboard.press('KeyV');
@@ -154,7 +155,7 @@ for (const scene of scenes) {
   }
   await page.waitForTimeout(Math.max(0, (start + scene.seconds - (await clock())) * 1000));
   cuts.push([start, await clock()]);
-  console.log(`${scene.title.padEnd(18)} ${scene.note.padEnd(30)} ${(await heard()).filter((h) => h.t > from && !h.id.startsWith('step:')).map((h) => h.id.replace(' release', '')).join(', ')}`);
+  console.log(`${scene.title.padEnd(18)} ${scene.note.padEnd(30)} ${(await heard()).filter((h) => h.t > from && !h.id.startsWith('step:')).map((h) => `${h.id.replace(' release', '')}@${(h.t - t0).toFixed(2)}`).join(', ')}`);
 }
 const audio = (await page.evaluate(`new Promise((done) => { window.__rec.onstop = () => { const f = new FileReader(); f.onload = () => done(f.result.split(',')[1]); f.readAsDataURL(new Blob(window.__chunks)); }; window.__rec.stop(); })`)) as string;
 writeFileSync(`${raw}/sound.webm`, Buffer.from(audio, 'base64'));
@@ -168,7 +169,7 @@ let zero = -1;
 for (let i = 0; i + 2 < pixels.length && zero < 0; i += 3) if (pixels[i + 1] > 180 && pixels[i] < 90 && pixels[i + 2] < 90) zero = i / 3 / 25;
 if (zero < 0) throw new Error('no flash in the picture');
 const parts = cuts.map(([a, b], i) => `[0:v]trim=${(zero + a).toFixed(3)}:${(zero + b).toFixed(3)},setpts=PTS-STARTPTS,fps=30[v${i}];[1:a]atrim=${a.toFixed(3)}:${b.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=0.03,afade=t=out:st=${(b - a - 0.08).toFixed(3)}:d=0.08[a${i}]`);
-const joined = `${parts.join(';')};${cuts.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${cuts.length}:v=1:a=1[v][m];[m]volume=6dB,alimiter=limit=0.89[a]`;
+const joined = `${parts.join(';')};${cuts.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${cuts.length}:v=1:a=1[v][m];[m]volume=2dB,alimiter=limit=0.89:level=false[a]`;
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-i', `${raw}/sound.webm`, '-filter_complex', joined, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '24', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', `${out}/${name}.mp4`]);
 console.log(`${out}/${name}.mp4  ${cuts.reduce((s, [a, b]) => s + b - a, 0).toFixed(0)} s, ${cuts.length} scenes, picture zero at ${zero.toFixed(2)} s`);
 if (errors.length) console.log('errors', errors.slice(0, 3));

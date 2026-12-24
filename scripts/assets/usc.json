@@ -1,0 +1,474 @@
+{
+ "axe_hits": [
+  "Red_Library_Tools",
+  "R15-09-Axe Hits.flac"
+ ],
+ "axe_chop": [
+  "Red_Library_Tools",
+  "R15-10-Chopping Wood.flac"
+ ],
+ "axe_thud": [
+  "Red_Library_Tools",
+  "R15-11-Axe Thuds.flac"
+ ],
+ "axe_door": [
+  "Red_Library_Impacts",
+  "R27-18-Axe Hits Wood Door.flac"
+ ],
+ "axe_tree": [
+  "SSE_Library_WOOD",
+  "IMPACT/WOODImpt_Two people chopping a tree with axes_CS_USC.flac"
+ ],
+ "machete": [
+  "SSE_Library_WOOD",
+  "IMPACT/WOODImpt_Cutting or chopping with large knife or machete_CS_USC.flac"
+ ],
+ "foley_chop": [
+  "Red_Library_Foley_Props_2",
+  "R22-30-Foley Chop Wood.flac"
+ ],
+ "smash_wood": [
+  "Red_Library_Foley_Props_2",
+  "R22-32-Chop and Smash Wood Objects.flac"
+ ],
+ "stick_break": [
+  "Red_Library_Foley_Props_4",
+  "R27-08-Snap and Break Large Stick or Limb.flac"
+ ],
+ "sticks_break": [
+  "Red_Library_Foley_Props_4",
+  "R27-09-Sticks or Bones Break.flac"
+ ],
+ "sword_wood": [
+  "Red_Library_Weapons_Swords",
+  "R19-45-Sword or Metal Objects hit Wood.flac"
+ ],
+ "arrow_wood": [
+  "SSE_Library_WEAPONS",
+  "ARROW/WEAPArro_Arrow being shot into hard wood_CS_USC.flac"
+ ],
+ "arrow_hard": [
+  "SSE_Library_WEAPONS",
+  "ARROW/WEAPArro_Hard arrow thud into wooden po_CS_USC.flac"
+ ],
+ "arrow_soft": [
+  "SSE_Library_WEAPONS",
+  "ARROW/WEAPArro_Hard arrow thuds into soft wood_CS_USC.flac"
+ ],
+ "arrows_by": [
+  "SSE_Library_WEAPONS",
+  "ARROW/WEAPArro_Five arrows whoosh by_CS_USC.flac"
+ ],
+ "bow_shoot": [
+  "SSE_Library_WEAPONS",
+  "ARROW/WEAPArro_Shooting arrows from bow; indoors_CS_USC.flac"
+ ],
+ "ram": [
+  "SSE_Library_WOOD",
+  "IMPACT/WOODImpt_Battering ram hits castle door; big wooden_CS_USC.flac"
+ ],
+ "sword_hits": [
+  "Red_Library_Weapons_Swords",
+  "R26-32-Single Sword Hits.flac"
+ ],
+ "sword_big": [
+  "Red_Library_Weapons_Swords",
+  "R26-33-Single Large Sword Hits.flac"
+ ],
+ "sword_taps": [
+  "Red_Library_Weapons_Swords",
+  "R27-02-Swords Taps and Hits Metal.flac"
+ ],
+ "sword_rings": [
+  "Red_Library_Weapons_Swords",
+  "R27-03-Large Sword Rings.flac"
+ ],
+ "sword_slides": [
+  "Red_Library_Weapons_Swords",
+  "R28-04-Sword Hits ans Slides.flac"
+ ],
+ "sword_stab": [
+  "Red_Library_Weapons_Swords",
+  "R26-30-Sword Stabs or Scrapes.flac"
+ ],
+ "sword_whoosh1": [
+  "Red_Library_Weapons_Swords",
+  "R26-27-Sword Whooshes.flac"
+ ],
+ "sword_whoosh2": [
+  "Red_Library_Weapons_Swords",
+  "R26-28-Sword Whooshes.flac"
+ ],
+ "sword_whoosh3": [
+  "Red_Library_Weapons_Swords",
+  "R26-29-Sword Whooshes.flac"
+ ],
+ "sword_whoosh_big": [
+  "Red_Library_Weapons_Swords",
+  "R26-31-Large Sword Whooshes.flac"
+ ],
+ "sword_fence": [
+  "SSE_Library_WEAPONS",
+  "SWORD/WEAPSwrd_Light swords fencing_CS_USC.flac"
+ ],
+ "sword_fight": [
+  "Red_Library_Weapons_Swords",
+  "R19-43-Sword Fight.flac"
+ ],
+ "sword_object": [
+  "SSE_Library_WEAPONS",
+  "SWORD/WEAPSwrd_Hitting large object with sword_CS_USC.flac"
+ ],
+ "sword_plunge": [
+  "Red_Library_Weapons_Swords",
+  "R27-07-Sword Plunges and Retracts.flac"
+ ],
+ "armor": [
+  "SSE_Library_WEAPONS",
+  "ARMOR/WEAPArmr_metal armor helmet open & close; hinges and_CS_USC.flac"
+ ],
+ "anvil": [
+  "SSE_Library_METAL",
+  "IMPACT/METLImpt_Blacksmith hitting anvil with hammer; two_CS_USC.flac"
+ ],
+ "metal_hits": [
+  "SSE_Library_METAL",
+  "IMPACT/METLImpt_Metal hits against metal; foley_CS_USC.flac"
+ ],
+ "metal_misc": [
+  "SSE_Library_METAL",
+  "IMPACT/METLImpt_Misc metal hitting metal; good tone; bad_CS_USC.flac"
+ ],
+ "metal_scrape": [
+  "SSE_Library_METAL",
+  "FRICTION/METLFric_Sliding metal scrapes_CS_USC.flac"
+ ],
+ "whip1": [
+  "SSE_Library_WEAPONS",
+  "WHIP/WEAPWhip_Whip swishes; several_CS_USC.flac"
+ ],
+ "whip2": [
+  "SSE_Library_WEAPONS",
+  "WHIP/WEAPWhip_Whip whoosh_CS_USC.flac"
+ ],
+ "swishes": [
+  "SSE_Library_SWOOSHES",
+  "SWISH/SWSH_Processed swishes_CS_USC.flac"
+ ],
+ "knives": [
+  "Red_Library_Foley_Props_4",
+  "R27-04-Knives Hit and Slide.flac"
+ ],
+ "foley_hits": [
+  "Red_Library_Foley_Props_4",
+  "R27-05-Foley Hits - Leather Wood Metal.flac"
+ ],
+ "sweeteners": [
+  "Red_Library_Impacts",
+  "R29-27-Short Impact Sweeteners.flac"
+ ],
+ "dig1": [
+  "SSE_Library_DIRT_SAND",
+  "MISC/DIRTMisc_Digging with shovel; poking ground_CS_USC.flac"
+ ],
+ "dig2": [
+  "Red_Library_Tools",
+  "R08-57-Digging with Shovel.flac"
+ ],
+ "dirt_fall": [
+  "SSE_Library_DIRT_SAND",
+  "MOVEMENT/DIRTMvmt_Falling rock & dirt debris_CS_USC.flac"
+ ],
+ "leaves": [
+  "Red_Library_Foley_Props_3",
+  "R22-38-Crush Leaves and Twigs.flac"
+ ],
+ "brush": [
+  "Red_Library_Foley_Props_2",
+  "R18-06-Straw or Brush Rattles and Crackles.flac"
+ ],
+ "struggle_dirt": [
+  "Red_Library_Foley_Props_1",
+  "R09-55-Struggle in Dirt.flac"
+ ],
+ "snow_fall": [
+  "SSE_Library_SNOW",
+  "IMPACT/SNOWImpt_Body falls in hard snow_CS_USC.flac"
+ ],
+ "sandbags": [
+  "Red_Library_Impacts",
+  "R28-56-Sand Bags Dropped onto Wood Floor.flac"
+ ],
+ "pick": [
+  "Red_Library_Tools",
+  "R28-57-Dig Tunnel with Pick and Shovel.flac"
+ ],
+ "stone_tools": [
+  "Red_Library_Tools",
+  "R26-21-Metal Hand Tools on Stone.flac"
+ ],
+ "stone_wall": [
+  "Red_Library_Foley_Props_4",
+  "R26-22-Hitting Objects on Stone Wall with Breakage.flac"
+ ],
+ "stone_heavy": [
+  "SSE_Library_ROCKS",
+  "CRASH & DEBRIS/ROCKCrsh_Heavy stone falling onto stone_CS_USC.flac"
+ ],
+ "rocks": [
+  "SSE_Library_NATURAL_DISASTER",
+  "AVALANCHE/NATDAval_Rocks falling_CS_USC.flac"
+ ],
+ "boulders": [
+  "SSE_Library_NATURAL_DISASTER",
+  "AVALANCHE/NATDAval_Boulders fall down mountain and crash explosively_CS_USC.flac"
+ ],
+ "slide": [
+  "GOLD_TAPE_43_Seismic_Effects",
+  "G43-02-Thunderous Rockslide.flac"
+ ],
+ "slide_small": [
+  "GOLD_TAPE_43_Seismic_Effects",
+  "G43-05-Small Rockslide.flac"
+ ],
+ "quarry": [
+  "GOLD_TAPE_43_Seismic_Effects",
+  "G43-07-Rocks Fall in Quarry.flac"
+ ],
+ "ice_slab": [
+  "SSE_Library_ICE",
+  "CRASH & DEBRIS/ICECrsh_Cement slab falling onto ice; ice crash;_CS_USC.flac"
+ ],
+ "ice_drop": [
+  "SSE_Library_ICE",
+  "CRASH & DEBRIS/ICECrsh_Dropping large piece of ice onto cement;_CS_USC.flac"
+ ],
+ "ice_avalanche": [
+  "SSE_Library_NATURAL_DISASTER",
+  "AVALANCHE/NATDAval_Ice avalanche sliding & breaking up; weird_CS_USC.flac"
+ ],
+ "splash1": [
+  "Red_Library_Water_2",
+  "R23-25-Water Splash.flac"
+ ],
+ "splash2": [
+  "Red_Library_Water_2",
+  "R27-12-Heavy Splashing in Water.flac"
+ ],
+ "splash3": [
+  "GOLD_TAPE_53_54_Water",
+  "G54-01-Water Splash and Splosh.flac"
+ ],
+ "splash_reverb": [
+  "GOLD_TAPE_53_54_Water",
+  "G54-08-Reverberant Splash.flac"
+ ],
+ "jump_in": [
+  "Red_Library_Water_2",
+  "R23-45-Jumping Into Water.flac"
+ ],
+ "dive": [
+  "GOLD_TAPE_53_54_Water",
+  "G54-25-Swimmer Diving.flac"
+ ],
+ "wave_hits": [
+  "GOLD_TAPE_53_54_Water",
+  "G53-05-Heavy Wave Hits.flac"
+ ],
+ "surf_rocks": [
+  "GOLD_TAPE_53_54_Water",
+  "G53-11-Big Surf on Rocks.flac"
+ ],
+ "surf_close": [
+  "SSE_Library_WATER",
+  "SURF/WATRSurf_Close up surf_CS_USC.flac"
+ ],
+ "big_waves": [
+  "Red_Library_Water_2",
+  "R25-03-Four Big Ocean Waves.flac"
+ ],
+ "bubbles": [
+  "GOLD_TAPE_53_54_Water",
+  "G54-06-Bubbles and Splashes.flac"
+ ],
+ "oar": [
+  "Red_Library_Water_2",
+  "R23-38-Oar Splash.flac"
+ ],
+ "hose": [
+  "SSE_Library_WATER",
+  "SPRAY/WATRSpray_Fire Hose_CS_USC.flac"
+ ],
+ "rapids": [
+  "GOLD_TAPE_53_54_Water",
+  "G53-23-Big River Rapids.flac"
+ ],
+ "big_flow": [
+  "SSE_Library_WATER",
+  "FLOW/WATRFlow_large water flowing movement_CS_USC.flac"
+ ],
+ "depth": [
+  "SSE_Library_EXPLOSIONS",
+  "REAL/EXPLReal_Underwater explosions; 3 takes_CS_USC.flac"
+ ],
+ "thunder_fox": [
+  "GOLD_TAPE_46_Thunderstorm_Rain",
+  "G46-12-Thunderclap Fox.flac"
+ ],
+ "thunder_treble": [
+  "GOLD_TAPE_46_Thunderstorm_Rain",
+  "G46-06-Treble-Heavy Thunder Crack.flac"
+ ],
+ "thunder_roll": [
+  "GOLD_TAPE_46_Thunderstorm_Rain",
+  "G46-10-Thunderclap and Roll.flac"
+ ],
+ "thunder_castle": [
+  "SSE_Library_WEATHER",
+  "THUNDER/THUN_Thunder claps; Universal?s ?Castle Thunder?_CS_USC.flac"
+ ],
+ "thunder_long": [
+  "SSE_Library_WEATHER",
+  "THUNDER/THUN_Thunder claps with long ring out; variation_CS_USC.flac"
+ ],
+ "arcs_huge": [
+  "SSE_Library_ELECTRICITY",
+  "ARC/ELECArc_Huge electrical arcs_CS_USC.flac"
+ ],
+ "arcs": [
+  "SSE_Library_ELECTRICITY",
+  "ARC/ELECArc_Electrical arcing and sparking_CS_USC.flac"
+ ],
+ "discharge": [
+  "GOLD_TAPE_32_Electricity",
+  "G32-01-Giant Electrical Discharge.flac"
+ ],
+ "massive": [
+  "GOLD_TAPE_32_Electricity",
+  "G32-10-Massive Electrical Discharges.flac"
+ ],
+ "sparks": [
+  "SSE_Library_ELECTRICITY",
+  "SPARKS/ELECSprk_Huge hissing electric sparks nearby_CS_USC.flac"
+ ],
+ "elec_boom": [
+  "SSE_Library_ELECTRICITY",
+  "ZAP/ELECZap_Machine made electrical lightning explosions_CS_USC.flac"
+ ],
+ "jacob": [
+  "GOLD_TAPE_32_Electricity",
+  "G32-05-Jacob_s Ladder.flac"
+ ],
+ "tornado": [
+  "SSE_Library_WIND",
+  "DESIGNED/WINDDsgn_Tornado wind; canvas wind machine_CS_USC.flac"
+ ],
+ "stormy": [
+  "SSE_Library_WIND",
+  "DESIGNED/WINDDsgn_Stormy wind made from overlapping sped up_CS_USC.flac"
+ ],
+ "gusty": [
+  "SSE_Library_WIND",
+  "GUST/WIND_Gusty desert wind_CS_USC.flac"
+ ],
+ "gusty2": [
+  "SSE_Library_WIND",
+  "GENERAL/WIND_Jim Cook?s wind; bluster; prairie wind_CS_USC.flac"
+ ],
+ "torch_wave": [
+  "Red_Library_Fire",
+  "R27-33-Torch Pulled Back and Forth.flac"
+ ],
+ "torch_light": [
+  "Red_Library_Fire",
+  "R09-72-Lighting of Torch.flac"
+ ],
+ "flare": [
+  "SSE_Library_FIRE",
+  "WHOOSH/FIREWhsh_Flare whoosh_CS_USC.flac"
+ ],
+ "flamethrower": [
+  "SSE_Library_FIRE",
+  "BURST/FIREBrst_Flame thrower_CS_USC.flac"
+ ],
+ "gas": [
+  "SSE_Library_FIRE",
+  "GAS/FIREGas_Igniting gas jets; trike and gas flame_CS_USC.flac"
+ ],
+ "molotov": [
+  "Red_Library_Fire",
+  "R28-08-Torch or Molotov Cocktail.flac"
+ ],
+ "napalm": [
+  "SSE_Library_EXPLOSIONS",
+  "REAL/EXPLReal_Napalm bomb explosion_CS_USC.flac"
+ ],
+ "fire_close": [
+  "Red_Library_Fire",
+  "R09-66-Close Up Burning Fire.flac"
+ ],
+ "fire_crackle": [
+  "SSE_Library_FIRE",
+  "BURNING/FIREBurn_Heavy fire crackle_CS_USC.flac"
+ ],
+ "big_fire": [
+  "Red_Library_Fire",
+  "R28-02-Large Fire Burning.flac"
+ ],
+ "boom1": [
+  "SSE_Library_EXPLOSIONS",
+  "REAL/EXPLReal_Single heavy explosions 1_CS_USC.flac"
+ ],
+ "boom2": [
+  "SSE_Library_EXPLOSIONS",
+  "REAL/EXPLReal_Heavy sharp explosion with reverb_CS_USC.flac"
+ ],
+ "boom3": [
+  "SSE_Library_EXPLOSIONS",
+  "REAL/EXPLReal_Large explosion with debris_CS_USC.flac"
+ ],
+ "boom4": [
+  "SSE_Library_EXPLOSIONS",
+  "REAL/EXPLReal_Violent explosion and debris; 2 takes_CHS_USC.flac"
+ ],
+ "rumble": [
+  "SSE_Library_DESIGNED",
+  "RUMBLE/DSGNRmbl_Low and ominous sound; gathering storm; Paramount_CS_USC.flac"
+ ],
+ "genie": [
+  "SSE_Library_MAGIC",
+  "SHIMMER/MAGShim_Genie appearing from and returning to a bottle_CS_USC.flac"
+ ],
+ "ghost": [
+  "SSE_Library_MAGIC",
+  "ELEMENTAL/MAGElem_Spooky eerie ghost wind; synthesized tape_CS_USC.flac"
+ ],
+ "scifi_by": [
+  "SSE_Library_SWOOSHES",
+  "WHOOSH/WHSH_Scifi swish by_CS_USC.flac"
+ ],
+ "firework": [
+  "SSE_Library_SWOOSHES",
+  "WHOOSH/WHSH-FIREWORKS_Fireworks launching swooshes_CS_USC.flac"
+ ],
+ "extinguisher": [
+  "SSE_Library_AIR",
+  "BURST/AIRBrst_Steam or fire extinguisher blasts_CS_USC.flac"
+ ],
+ "force_field": [
+  "GOLD_TAPE_32_Electricity",
+  "G32-15-Force Field.flac"
+ ],
+ "catapult": [
+  "Red_Library_Weapons_Misc",
+  "R01-03-Catapult Launch and Hit Target.flac"
+ ],
+ "fence_break": [
+  "SSE_Library_DESTRUCTION",
+  "CRASH & DEBRIS/DESTRCrsh_Old rattling car crashes through wooden fence_CS_USC.flac"
+ ],
+ "stone_fall": [
+  "GOLD_TAPE_43_Seismic_Effects",
+  "G43-08-Large Rock Rolls Down Hill.flac"
+ ]
+}

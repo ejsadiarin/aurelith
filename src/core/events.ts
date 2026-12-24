@@ -57,6 +57,12 @@ export interface MeetEvent {
   under: boolean;
 }
 
+/** #153: a skill went off and struck nobody: it sounds where it came down all the same. */
+export interface LandEvent {
+  source: string;
+  point: THREE.Vector3;
+}
+
 export interface PlayerHurtEvent {
   amount: number;
   heavy: boolean;
@@ -76,6 +82,7 @@ export interface CombatEventMap {
   cast: CastEvent;
   worldDamage: WorldDamageEvent;
   meet: MeetEvent;
+  land: LandEvent;
   playerHurt: PlayerHurtEvent;
   statusDamage: StatusDamageEvent;
   [key: string]: unknown;

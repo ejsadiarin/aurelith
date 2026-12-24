@@ -1,5 +1,5 @@
 /**
- * Recorded sound effects (#108): cut, clean, shape and level the CC0 and
+ * Recorded sound effects (#108; the crisp ones are designed in `forge/`, #153): cut, clean, shape and level the CC0 and
  * public-domain recordings into `public/assets/audio/sfx/<family>_<n>.ogg`.
  *
  *   npx tsx scripts/assets/build-sfx.ts [family…]
@@ -71,36 +71,6 @@ const hit = (src: string, t: number, af: string, o: Partial<Take> = {}): Take =>
 
 /** Family → loudness of its loudest 400 ms (LUFS) and its takes. */
 const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
-  // Storm.
-  thunder_crack: {
-    lufs: -14,
-    takes: [
-      { src: STORM, ss: 88.42, t: 1.9, af: 'highpass=f=45', out: 1.2 },
-      { src: STORM, ss: 67.93, t: 1.9, af: 'highpass=f=45', out: 1.2 },
-      { src: STORM, ss: 91.95, t: 1.7, af: 'highpass=f=45,treble=g=4:f=2500', in: 0.01, out: 1 },
-      { src: STORM, ss: 88.42, t: 1.5, rate: 1.22, af: 'highpass=f=60', out: 0.8 },
-    ],
-  },
-  thunder_roll: {
-    lufs: -18,
-    takes: [
-      { src: STORM, ss: 89.2, t: 4.6, af: 'highpass=f=40', in: 0.25, out: 2.6 },
-      { src: STORM, ss: 35.2, t: 4.2, af: 'highpass=f=40', in: 0.2, out: 2.6 },
-      { src: `${SFX2}thunder_01.ogg`, ss: 0.4, t: 4.4, af: 'highpass=f=40', in: 0.15, out: 2 },
-    ],
-  },
-  spark: {
-    lufs: -24,
-    takes: [
-      { src: 'oga-electricity/spark.wav', ss: 0.13, af: 'highpass=f=500', out: 0.1 },
-      { src: 'oga-electricity/continuousspark.wav', af: 'highpass=f=500', out: 0.05 },
-      { src: 'oga-electricity/continuousspark.wav', rate: 1.3, af: 'highpass=f=500', out: 0.05 },
-    ],
-  },
-  // Gale.
-  wind_gust: { lufs: -20, takes: [gust(41, 1.9), gust(52, 2.1), gust(75, 1.8), gust(120, 2)] },
-  wind_rush: { lufs: -19, takes: [gust(51.6, 1.7, 2.1), gust(76, 1.28, 2.1), gust(121, 1.66, 2.3)] },
-  wind_loop: { lufs: -22, takes: [{ src: ARWEN, ss: 48, t: 7, af: WIND_EQ, loop: 1.5 }] },
   wind_howl: { lufs: -24, takes: [{ src: 'commons/Howling_wind.ogg', ss: 62, t: 3.6, rate: 0.62, af: 'highpass=f=120,lowpass=f=1400', in: 1.4, out: 2.4 }] },
   air: {
     lufs: -20,
@@ -110,133 +80,26 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
       { src: `${SFX2}air_03.ogg`, rate: 0.72, af: 'treble=g=-3:f=5000', in: 0.04, out: 0.15 },
     ],
   },
-  // Tide.
-  splash: {
-    lufs: -18,
-    takes: [
-      { src: `${WATER}splash_04.ogg`, out: 0.3 },
-      { src: `${WATER}splash_08.ogg`, out: 0.2 },
-      { src: `${WATER}splash_07.ogg`, out: 0.3 },
-      { src: 'oga-avalanche25/25_sounds_from_avalanche_minigame.x/Misc/splash.ogg', out: 0.2 },
-    ],
-  },
-  splash_big: {
-    lufs: -16,
-    takes: [
-      { src: `${CANNON}cannon_miss_1.ogg`, af: 'highpass=f=50', out: 0.7 },
-      { src: `${CANNON}cannon_miss_1.ogg`, rate: 0.78, af: 'highpass=f=45,treble=g=4:f=3000', out: 0.9, with: { src: `${WATER}splash_08.ogg`, gain: 0.35 } },
-    ],
-  },
-  wave: {
-    lufs: -20,
-    takes: [
-      { src: BEACH(3), af: 'highpass=f=70', in: 0.25, out: 0.9 },
-      { src: BEACH(1), ss: 0.4, t: 2.4, af: 'highpass=f=70', in: 0.3, out: 1.1 },
-      { src: BEACH(2), af: 'highpass=f=70', in: 0.2, out: 0.9 },
-    ],
-  },
-  water_loop: { lufs: -24, takes: [{ src: `${WATER}loop_water_02.ogg`, t: 6.4, af: 'highpass=f=90', loop: 0.8 }] },
   rain_loop: { lufs: -24, takes: [{ src: 'oga-rain-loopable/Rain_OGG.x/1.ogg', ss: 4, t: 7, af: 'highpass=f=200', loop: 1 }] },
   drip: { lufs: -24, takes: [1, 2, 3].map((n) => ({ src: `oga-tinysized/tinysized.x/sfx-cc0/water-drop-0${n}.wav`, t: 0.35, out: 0.15 })) },
   bubble: { lufs: -22, takes: [{ src: `${WATER}bubble_01.ogg`, out: 0.2 }, { src: `${WATER}bubble_02.ogg`, out: 0.1 }] },
-  // Solar.
-  fire_whoosh: {
-    lufs: -18,
-    takes: [
-      { src: 'oga-flare-ignition/ignition.flac', t: 0.95, af: 'highpass=f=70,treble=g=-4:f=5000', in: 0.05, out: 0.4 },
-      { src: `${RPG}spell_fire_06.ogg`, af: 'highpass=f=60,bass=g=4:f=180', out: 0.3 },
-      { src: `${RPG}spell_fire_07.ogg`, rate: 0.85, af: 'highpass=f=60', out: 0.25 },
-      { src: `${RPG}spell_fire_05.ogg`, af: 'highpass=f=60,bass=g=4:f=180', out: 0.3 },
-    ],
-  },
-  fire_roar: {
-    lufs: -17,
-    takes: [
-      { src: 'oga-flare-ignition/ignition.flac', t: 0.95, rate: 0.5, af: 'highpass=f=45,bass=g=4:f=140,treble=g=-6:f=4000', in: 0.18, out: 0.9, with: { src: 'oga-catching-fire/flame_0.ogg', rate: 0.35, gain: 0.45, af: 'highpass=f=50', in: 0.2, out: 0.6 } },
-      { src: 'oga-flare-ignition/ignition.flac', ss: 0.15, t: 0.8, rate: 0.4, af: 'highpass=f=45,treble=g=-5:f=4000', in: 0.25, out: 1, with: { src: 'oga-catching-fire/flame_0.ogg', rate: 0.3, gain: 0.5, af: 'highpass=f=50', in: 0.2, out: 0.8 } },
-    ],
-  },
-  fire_loop: { lufs: -24, takes: [{ src: 'oga-fire-crackling/fire-1.wav', af: 'highpass=f=110,treble=g=7:f=2000', loop: 0.35 }] },
-  // Frost.
-  ice_crack: {
-    lufs: -21,
-    takes: [
-      { src: 'oga-ice-spells/icespells.x/ice.wav', t: 0.8, out: 0.3 },
-      { src: SNAPS, ss: 24.45, t: 0.5, af: 'highpass=f=300', out: 0.3 },
-      { src: SNAPS, ss: 44.25, t: 0.5, af: 'highpass=f=300', out: 0.3 },
-      { src: `${ICE}.ogg`, out: 0.2 },
-    ],
-  },
-  ice_shatter: { lufs: -18, takes: [{ src: `${ICE}33.ogg`, out: 0.4 }, { src: `${ICE}4.ogg`, out: 0.3 }, { src: `${ICE}5.ogg`, out: 0.2 }] },
-  ice_freeze: {
-    lufs: -22,
-    takes: [
-      { src: 'oga-freeze-spell/freeze.wav', ss: 0.35, t: 1.5, af: 'highpass=f=250', in: 0.15, out: 0.7 },
-      { src: 'oga-freeze-spell/freeze.wav', ss: 0.8, t: 1.1, rate: 1.25, af: 'highpass=f=300', in: 0.1, out: 0.5, with: { src: 'oga-ice-spells/icespells.x/coldsnap.wav', t: 0.8, gain: 0.6, out: 0.3 } },
-    ],
-  },
-  // Stone.
-  rock_hit: {
-    lufs: -17,
-    takes: [
-      { src: GRAVEL, ss: 48.38, t: 0.55, af: 'highpass=f=50,bass=g=5:f=160', out: 0.35 },
-      { src: GRAVEL, ss: 42.28, t: 0.7, af: 'highpass=f=50,bass=g=5:f=160', out: 0.4 },
-      { src: GRAVEL, ss: 55.02, t: 0.6, af: 'highpass=f=50,bass=g=5:f=160', out: 0.35 },
-      { src: `${RPG}stones_04.ogg`, rate: 0.6, af: 'highpass=f=50,bass=g=5:f=160', out: 0.2 },
-    ],
-  },
-  rock_crumble: {
-    lufs: -20,
-    takes: [
-      { src: GRAVEL, ss: 16.75, t: 1.6, af: 'highpass=f=60', in: 0.02, out: 0.8 },
-      { src: GRAVEL, ss: 41.5, t: 1.7, af: 'highpass=f=60', in: 0.05, out: 0.8 },
-      { src: `${RPG}stones_03.ogg`, rate: 0.75, af: 'highpass=f=60,bass=g=4:f=200', out: 0.4 },
-    ],
-  },
-  rock_burst: {
-    lufs: -16,
-    takes: [
-      { src: `${CANNON}cannon_hit_wall_no_splash.ogg`, af: 'highpass=f=45', out: 0.8 },
-      { src: `${CANNON}cannon_hit_wall_no_splash.ogg`, rate: 0.82, af: 'highpass=f=40', out: 1 },
-    ],
-  },
-  rock_slide: { lufs: -21, takes: [{ src: 'oga-cave-in/cave_in_-_starninjas_0.ogg', ss: 0.2, t: 3, rate: 0.85, af: 'highpass=f=60,treble=g=-8:f=3000,bass=g=5:f=200', in: 0.2, out: 1.8 }] },
-  // Blasts.
-  blast: {
-    lufs: -14,
-    takes: [
-      { src: `${CANNON}cannon_fire_1.ogg`, t: 2.6, af: 'highpass=f=32,treble=g=5:f=1500', out: 1.6 },
-      { src: `${CANNON}cannon_fire_1.ogg`, t: 2.2, rate: 0.84, af: 'highpass=f=30,treble=g=7:f=1500', out: 1.6 },
-    ],
-  },
-  // Void: the same storm and blast heard backwards, drawn in instead of thrown out.
-  void_in: {
-    lufs: -20,
-    takes: [
-      { src: STORM, ss: 88.42, t: 1.2, rate: 0.9, af: 'highpass=f=40,lowpass=f=1500', reverse: true, in: 0.7, out: 0.04 },
-      { src: `${CANNON}cannon_fire_1.ogg`, t: 1.3, af: 'highpass=f=35,treble=g=4:f=900,lowpass=f=1800', reverse: true, in: 0.8, out: 0.04 },
-    ],
-  },
-  // Steel and bow.
-  swish: { lufs: -20, takes: [swing('16', 1.3), swing('17', 1.25), swing('22', 1.2), swing('15', 1.25), swing('16', 1.12)] },
-  swish_heavy: { lufs: -18, takes: [swing('17', 0.82, HEAVY_EQ), swing('08', 0.85, HEAVY_EQ), swing('14', 0.85, HEAVY_EQ), swing('22', 0.85, HEAVY_EQ)] },
   // Leather and steel, no whistle: the edge of the sound stops at about 4 kHz.
   draw: {
     lufs: -24,
     takes: [
-      { src: `${WEAR}seax-unsheathe-01.wav`, af: 'highpass=f=90,lowpass=f=3800', in: 0.02, out: 0.12, snap: true },
-      { src: `${WEAR}seax-unsheathe-03.wav`, af: 'highpass=f=90,lowpass=f=3800', in: 0.02, out: 0.12, snap: true },
-      { src: `${WEAR}knife-sheathe-04.wav`, rate: 0.9, af: 'highpass=f=90,lowpass=f=3400', in: 0.02, out: 0.15, snap: true },
+      { src: `${WEAR}seax-unsheathe-01.wav`, af: 'highpass=f=90,lowpass=f=7500', in: 0.02, out: 0.12, snap: true },
+      { src: `${WEAR}seax-unsheathe-03.wav`, af: 'highpass=f=90,lowpass=f=7500', in: 0.02, out: 0.12, snap: true },
+      { src: `${WEAR}knife-sheathe-04.wav`, rate: 0.9, af: 'highpass=f=90,lowpass=f=6500', in: 0.02, out: 0.15, snap: true },
     ],
   },
   // Blade on blade, without the bell that hung over it.
   clang: {
     lufs: -19,
     takes: [
-      hit(`${WM}metal_hit_03.ogg`, 0.45, 'highpass=f=90,lowpass=f=3000', { rate: 0.85 }),
-      hit(`${BREAK}metal_hit_03.ogg`, 0.4, 'highpass=f=90,lowpass=f=2400,lowpass=f=3400', { rate: 0.85 }),
+      hit(`${WM}metal_hit_03.ogg`, 0.45, 'highpass=f=90,lowpass=f=6000', { rate: 0.85 }),
+      hit(`${BREAK}metal_hit_03.ogg`, 0.4, 'highpass=f=90,lowpass=f=2400,lowpass=f=6500', { rate: 0.85 }),
       hit(`${MEAT}Metal.flac`, 0.35, 'highpass=f=70,lowpass=f=2800,lowpass=f=3600'),
-      hit(`${WM}metal_hit_01.ogg`, 0.35, 'highpass=f=90,lowpass=f=2400,lowpass=f=3400', { rate: 0.85, with: { ...hit(`${BREAK}metal_hit_05.ogg`, 0.16, 'highpass=f=60'), gain: 0.4 } }),
+      hit(`${WM}metal_hit_01.ogg`, 0.35, 'highpass=f=90,lowpass=f=2400,lowpass=f=6500', { rate: 0.85, with: { ...hit(`${BREAK}metal_hit_05.ogg`, 0.16, 'highpass=f=60'), gain: 0.4 } }),
     ],
   },
   bow_shot: {
@@ -248,27 +111,15 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
     ],
   },
   arrow_fly: { lufs: -24, takes: ['16', '22', '17'].map((n) => ({ src: `${BAMBOO}${n}.flac`, rate: 1.7, af: 'highpass=f=700,treble=g=8:f=3000', in: 0.01, out: 0.12 })) },
-  arrow_thud: { lufs: -20, takes: [1, 2, 3].map((n) => ({ src: `${BREAK}wood_hit_0${n}.ogg`, t: 0.3, af: 'highpass=f=70', out: 0.12 })) },
-  // Landed hits, by the job each layer has. The contact: an edge going in.
-  hit_cut: {
-    lufs: -22,
-    takes: [
-      hit(`${MEAT}Meat02.flac`, 0.2, 'highpass=f=200,treble=g=4:f=1500,lowpass=f=5000'),
-      hit(`${MEAT}Meat01.flac`, 0.16, 'highpass=f=200,lowpass=f=3200,lowpass=f=4600'),
-      hit(`${SFX2}metal_hit_01.ogg`, 0.13, 'highpass=f=250,treble=g=4:f=1500,lowpass=f=4600'),
-      hit(`${BREAK}hit_06.ogg`, 0.16, 'highpass=f=250,treble=g=5:f=1500,lowpass=f=4800'),
-      hit(`${MEAT}Meat02.flac`, 0.17, 'highpass=f=200,treble=g=4:f=1500,lowpass=f=5000', { rate: 1.16 }),
-    ],
-  },
   // A smack on something that gives.
   hit_flesh: {
     lufs: -20,
     takes: [
-      hit(`${PUNCH}01.flac`, 0.2, 'highpass=f=80,lowpass=f=3800'),
-      hit(`${PUNCH}05.flac`, 0.2, 'highpass=f=80,lowpass=f=3800'),
-      hit(`${PUNCH}04.flac`, 0.2, 'highpass=f=80,lowpass=f=3800'),
-      hit(`${WM}wood_hit_08.ogg`, 0.14, 'highpass=f=80,lowpass=f=3400', { rate: 0.9 }),
-      hit(`${PUNCH}01.flac`, 0.2, 'highpass=f=80,lowpass=f=3800', { rate: 0.88 }),
+      hit(`${PUNCH}01.flac`, 0.2, 'highpass=f=80,lowpass=f=7500'),
+      hit(`${PUNCH}05.flac`, 0.2, 'highpass=f=80,lowpass=f=7500'),
+      hit(`${PUNCH}04.flac`, 0.2, 'highpass=f=80,lowpass=f=7500'),
+      hit(`${WM}wood_hit_08.ogg`, 0.14, 'highpass=f=80,lowpass=f=6500', { rate: 0.9 }),
+      hit(`${PUNCH}01.flac`, 0.2, 'highpass=f=80,lowpass=f=7500', { rate: 0.88 }),
     ],
   },
   // The weight behind it, 70–180 Hz, gone in a sixth of a second.
@@ -285,9 +136,9 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
   hit_chop: {
     lufs: -20,
     takes: [
-      hit(`${MEAT}Wood.flac`, 0.24, 'highpass=f=60,lowpass=f=3800', { rate: 0.85 }),
+      hit(`${MEAT}Wood.flac`, 0.24, 'highpass=f=60,lowpass=f=7500', { rate: 0.85 }),
       hit(`${WM}wood_slam_01.ogg`, 0.16, 'highpass=f=60,lowpass=f=3600', { rate: 0.85 }),
-      hit(`${WM}metal_slam_01.ogg`, 0.26, 'highpass=f=60,lowpass=f=3400', { rate: 0.9 }),
+      hit(`${WM}metal_slam_01.ogg`, 0.26, 'highpass=f=60,lowpass=f=6500', { rate: 0.9 }),
       hit(`${BREAK}hit_08.ogg`, 0.18, 'highpass=f=60,lowpass=f=3600', { rate: 0.8 }),
     ],
   },
@@ -295,7 +146,7 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
   hit_plate: {
     lufs: -24,
     takes: [
-      hit(`${BREAK}metal_hit_04.ogg`, 0.12, 'highpass=f=150,lowpass=f=3400'),
+      hit(`${BREAK}metal_hit_04.ogg`, 0.12, 'highpass=f=150,lowpass=f=6500'),
       hit(`${BREAK}metal_hit_02.ogg`, 0.13, 'highpass=f=150,lowpass=f=3200'),
       hit(`${BREAK}metal_hit_06.ogg`, 0.11, 'highpass=f=150,lowpass=f=2800'),
       hit(`${SFX2}metal_hit_01.ogg`, 0.13, 'highpass=f=150,lowpass=f=2800', { rate: 0.85 }),
@@ -305,43 +156,20 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
   hit_dust: {
     lufs: -26,
     takes: [
-      { src: `${BREAK}rock_falling_02.ogg`, af: 'highpass=f=150,lowpass=f=3000', in: 0.02, out: 0.15 },
+      { src: `${BREAK}rock_falling_02.ogg`, af: 'highpass=f=150,lowpass=f=6000', in: 0.02, out: 0.15 },
       { src: `${WM}wood_falling_04.ogg`, rate: 0.8, af: 'highpass=f=150,lowpass=f=2400', in: 0.02, out: 0.15 },
       { src: `${BREAK}rock_falling_01.ogg`, t: 0.5, rate: 0.85, af: 'highpass=f=150,lowpass=f=2400', in: 0.02, out: 0.3 },
       { src: `${WEAR}quiver-leather-squeeze-08.wav`, af: 'highpass=f=150,lowpass=f=2600', in: 0.01, out: 0.15 },
     ],
   },
-  // Dry bone and the wood of a frame: a short knock with nothing under it.
-  hit_bone: {
-    lufs: -23,
-    takes: [
-      hit(`${WM}wood_hit_05.ogg`, 0.12, 'highpass=f=260,lowpass=f=3600'),
-      hit(`${WM}wood_hit_06.ogg`, 0.12, 'highpass=f=260,lowpass=f=3600'),
-      hit(`${WM}wood_hit_07.ogg`, 0.12, 'highpass=f=260,lowpass=f=3600'),
-      hit(`${WM}wood_hit_09.ogg`, 0.12, 'highpass=f=260,lowpass=f=3600'),
-    ],
-  },
-  // Steel dragged a hand's width over something hard.
-  scrape: {
-    lufs: -26,
-    takes: [1, 2, 4].map((n) => ({ src: `${WEAR}sword-table-leg-scrape-0${n}.wav`, t: 0.24, af: 'highpass=f=300,lowpass=f=3400,lowpass=f=4600', in: 0.004, out: 0.17, snap: true })),
-  },
-  // Packed soil: a dead thump and a little of it thrown up.
-  hit_earth: {
-    lufs: -21,
-    takes: ([[1, 1], [2, 4], [1, 5]] as const).map(([step, fall], i) => ({
-      ...hit(`${SFX2}footstep_0${step}.ogg`, 0.24, 'highpass=f=60,lowpass=f=1800,equalizer=f=120:t=o:w=1:g=5', { rate: 0.72 + i * 0.05 }),
-      with: { src: `${BREAK}rock_falling_0${fall}.ogg`, t: 0.4, af: 'highpass=f=200,lowpass=f=1700', in: 0.01, out: 0.28, gain: 0.28, at: 0.04 },
-    })),
-  },
   // A wall of pressed air: a soft front, a low body, a breath after it.
   hit_force: {
     lufs: -20,
     takes: [
-      hit(`${PUNCH}02.flac`, 0.28, 'highpass=f=50,lowpass=f=3000,equalizer=f=110:t=o:w=1:g=4', { with: { src: `${SFX2}air_03.ogg`, ss: 0.03, t: 0.3, rate: 0.7, gain: 0.6, af: 'highpass=f=300,lowpass=f=2600,lowpass=f=3600', in: 0.004, out: 0.3 } }),
-      hit(`${BREAK}hit_07.ogg`, 0.32, 'highpass=f=50,lowpass=f=3000', { with: { src: `${SFX2}air_03.ogg`, ss: 0.05, t: 0.25, rate: 0.6, gain: 0.6, af: 'highpass=f=300,lowpass=f=2600,lowpass=f=3600', in: 0.004, out: 0.3 } }),
-      hit(`${PUNCH}03.flac`, 0.28, 'highpass=f=50,lowpass=f=3000,equalizer=f=110:t=o:w=1:g=4', { rate: 0.92, with: { src: `${SFX2}air_01.ogg`, ss: 0.35, t: 0.28, rate: 0.75, gain: 0.6, af: 'highpass=f=300,lowpass=f=2600,lowpass=f=3600', in: 0.004, out: 0.3 } }),
-      hit(`${PUNCH}04.flac`, 0.26, 'highpass=f=50,lowpass=f=3000', { rate: 0.85, with: { src: `${SFX2}air_03.ogg`, ss: 0.02, t: 0.3, rate: 0.62, gain: 0.6, af: 'highpass=f=300,lowpass=f=2400,lowpass=f=3400', in: 0.004, out: 0.3 } }),
+      hit(`${PUNCH}02.flac`, 0.28, 'highpass=f=50,lowpass=f=3000,equalizer=f=110:t=o:w=1:g=4', { with: { src: `${SFX2}air_03.ogg`, ss: 0.03, t: 0.3, rate: 0.7, gain: 0.6, af: 'highpass=f=300,lowpass=f=7000', in: 0.004, out: 0.3 } }),
+      hit(`${BREAK}hit_07.ogg`, 0.32, 'highpass=f=50,lowpass=f=6000', { with: { src: `${SFX2}air_03.ogg`, ss: 0.05, t: 0.25, rate: 0.6, gain: 0.6, af: 'highpass=f=300,lowpass=f=7000', in: 0.004, out: 0.3 } }),
+      hit(`${PUNCH}03.flac`, 0.28, 'highpass=f=50,lowpass=f=3000,equalizer=f=110:t=o:w=1:g=4', { rate: 0.92, with: { src: `${SFX2}air_01.ogg`, ss: 0.35, t: 0.28, rate: 0.75, gain: 0.6, af: 'highpass=f=300,lowpass=f=7000', in: 0.004, out: 0.3 } }),
+      hit(`${PUNCH}04.flac`, 0.26, 'highpass=f=50,lowpass=f=6000', { rate: 0.85, with: { src: `${SFX2}air_03.ogg`, ss: 0.02, t: 0.3, rate: 0.62, gain: 0.6, af: 'highpass=f=300,lowpass=f=2400,lowpass=f=6500', in: 0.004, out: 0.3 } }),
     ],
   },
   // An enemy draws itself up: leather and harness taking the strain.

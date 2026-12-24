@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { choose, PIECES } from '../src/audio/music/pieces';
 import { mulberry32 } from '../src/world/noise';
 import { describe, expect, it } from 'vitest';
-import { BODIES, MATTERS, TOUCHES, bodyOf, footSurface, groundMatter, touchOf, type GroundQuery } from '../src/audio/matter';
+import { BODIES, HARD_BODIES, bodyCue, MATTERS, TOUCHES, bodyOf, footSurface, groundMatter, touchOf, type GroundQuery } from '../src/audio/matter';
 import { CUES, CUE_IDS, SAMPLE_FAMILIES, pickIndex, resolveCue, vary } from '../src/audio/cues';
 import * as THREE from 'three';
 import { AudioBridge, type AudioBridgeHost } from '../src/core/AudioBridge';
@@ -30,7 +30,7 @@ describe('audio cues (#17)', () => {
   });
 
   it('a held charge opens up as it fills (#108)', () => {
-    for (const id of ['rasengan', 'zoltraak', 'thunder', 'moonfang', 'cannon', 'dawnbringer', 'gravity']) {
+    for (const id of ['rasengan', 'thunder', 'moonfang', 'cannon', 'dawnbringer', 'gravity']) {
       const c = CUES[id].charge;
       expect(c, id).toBeDefined();
       expect(c!.to, id).toBeGreaterThan(c!.from);
@@ -129,7 +129,7 @@ describe('audio cues (#17)', () => {
   });
 
   it('cataclysm cues are the signature arts', () => {
-    expect(CUES.purple.weight).toBe('cataclysm');
+    expect(CUES.purple_go.weight).toBe('cataclysm');
     expect(CUES.honoikazuchi.weight).toBe('cataclysm');
   });
 });
@@ -188,11 +188,21 @@ describe('what a blow meets (#153)', () => {
   });
 
   it('has a sound for every meeting', () => {
-    for (const body of BODIES) for (const end of ['', ':strong']) expect(CUES[`body:${body}${end}`], body).toBeDefined();
+    for (const body of BODIES) for (const hand of WEAPON_FAMILIES) for (const strong of [false, true]) expect(CUES[bodyCue(body, hand, strong)], `${body} ${hand}`).toBeDefined();
     for (const matter of MATTERS) {
       expect(CUES[`destroy:${matter}`], matter).toBeDefined();
       for (const touch of TOUCHES) expect(CUES[`strike:${matter}:${touch}`], `${matter} ${touch}`).toBeDefined();
     }
+  });
+
+  it('steel rings on steel, magic breaks on it', () => {
+    expect([...HARD_BODIES]).toEqual(['armour', 'stone']);
+    expect(CUES[bodyCue('armour', 'katana', false)].release.samples![0].family).toBe('steel_hit');
+    expect(CUES[bodyCue('armour', 'staff', true)].release.samples![0].family).toBe('magic_steel');
+  });
+
+  it('holding a Zoltraak makes no sound', () => {
+    expect(CUES.zoltraak.charge).toBeUndefined();
   });
 
   it('brings down rubble only where there is stone', () => {
@@ -201,7 +211,7 @@ describe('what a blow meets (#153)', () => {
       expect(grit(`basic:${hand}`, 'impact'), hand).toBe(false);
       expect(grit(`basic:${hand}:strong`), hand).toBe(false);
     }
-    expect(BODIES.filter((b) => grit(`body:${b}`))).toEqual(['stone']);
+    expect(BODIES.filter((b) => grit(bodyCue(b, 'greataxe', false)))).toEqual(['stone']);
     expect(grit('enemy:hit') || grit('enemy:death')).toBe(false);
   });
 });

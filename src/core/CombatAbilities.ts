@@ -754,6 +754,7 @@ export class CombatAbilities extends ElementalCombat {
       this.shake(0.15, 0.3);
       this.combatKick(2);
       const targets = this.enemies.enemiesInRadius(center, nova.radius);
+      if (targets.length === 0) this.events.emit('land', { source: 'nova', point: center.clone() });
       for (const enemy of targets) {
         const { damage, crit } = this.rollDamage(nova.damage);
         this.applyHit(enemy, damage, crit, 'nova', 'medium');
@@ -852,6 +853,7 @@ export class CombatAbilities extends ElementalCombat {
           craterDepth: strike.craterDepth ?? (strike.heavy ? 0.9 : 0.36),
           spare: strike.spareCaster ? this.footing() : undefined,
         });
+        if (strike.source && strike.source !== 'basic' && targets.length === 0) this.events.emit('land', { source: strike.source, point: strike.center.clone() });
         if (strike.swing) {
           const point = new THREE.Vector3();
           const matter = this.swingMeets(strike.swing, point);
@@ -1563,6 +1565,7 @@ export class CombatAbilities extends ElementalCombat {
         const strike = new THREE.Vector3(aim.x, ground + 0.15, aim.z);
         this.vfx.lightning(new THREE.Vector3(aim.x, ground + 18, aim.z), strike, STORM, 1.2);
         this.elements.blast('thunder', strike, 2.1);
+        this.events.emit('land', { source: 'thunder', point: strike.clone() });
         this.audio.cast('bolt');
         this.audio.impact(false);
         this.world.damageDestruction(aim, 2.1, this.pilgrim.stats.spellPower * 1.8, {

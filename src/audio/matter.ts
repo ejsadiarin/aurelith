@@ -11,6 +11,8 @@ import type { RegionId } from '../world/regions';
 export type Body = 'bone' | 'armour' | 'stone' | 'spirit' | 'straw';
 /** What the world is made of. */
 export type Matter = 'stone' | 'wood' | 'leaf' | 'earth' | 'grass' | 'sand' | 'snow' | 'water' | 'ice';
+/** Bodies that answer an edge, an axe, magic and an arrow each in their own way. */
+export const HARD_BODIES: ReadonlySet<Body> = new Set<Body>(['armour', 'stone']);
 /** How a weapon meets it: an edge, an axe head, a push of magic or a fist, an arrow. */
 export type Touch = 'edge' | 'axe' | 'force' | 'arrow';
 
@@ -28,6 +30,11 @@ export function bodyOf(target: { kind: ActorKind; elite?: boolean; dummy?: { typ
 
 const TOUCH: Record<string, Touch> = { greataxe: 'axe', staff: 'force', wand: 'force', runehands: 'force', mage: 'force', bow: 'arrow', ranger: 'arrow' };
 export const touchOf = (hand: string): Touch => TOUCH[hand] ?? 'edge';
+
+/** The cue a body answers a weapon with. */
+export function bodyCue(body: Body, hand: string, strong: boolean): string {
+  return `body:${body}${HARD_BODIES.has(body) ? `:${touchOf(hand)}` : ''}${strong ? ':strong' : ''}`;
+}
 
 export interface GroundQuery {
   region: RegionId;

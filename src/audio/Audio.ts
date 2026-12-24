@@ -198,14 +198,15 @@ export class AudioDirector {
     }
 
     const master = ctx.createGain();
-    master.gain.value = this.effectiveMuted ? 0.0001 : 0.88 * this.volumes.master;
+    master.gain.value = this.effectiveMuted ? 0.0001 : 1.08 * this.volumes.master;
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -12;
-    compressor.knee.value = 18;
-    compressor.ratio.value = 4;
-    compressor.attack.value = 0.004;
-    compressor.release.value = 0.28;
+    // Gentle, and slow enough to let an attack through: the crispness is in it (#153).
+    compressor.threshold.value = -9;
+    compressor.knee.value = 10;
+    compressor.ratio.value = 2.2;
+    compressor.attack.value = 0.018;
+    compressor.release.value = 0.2;
     master.connect(compressor);
     // #17: a brick-wall limiter after the glue compressor, metered.
     const limiter = ctx.createDynamicsCompressor();
@@ -259,9 +260,14 @@ export class AudioDirector {
     ambienceBus.connect(musicSend);
     musicSend.connect(reverb);
 
+    // The hall gets the air of an effect, not its weight: low notes in it are mud.
     const sfxSend = ctx.createGain();
-    sfxSend.gain.value = 0.14;
-    sfxBus.connect(sfxSend);
+    sfxSend.gain.value = 0.1;
+    const sfxAir = ctx.createBiquadFilter();
+    sfxAir.type = 'highpass';
+    sfxAir.frequency.value = 420;
+    sfxBus.connect(sfxAir);
+    sfxAir.connect(sfxSend);
     sfxSend.connect(reverb);
 
     const noise = this.makeNoiseBuffer(ctx, 3);
@@ -341,7 +347,7 @@ export class AudioDirector {
   /** A place rendered offline in the game's own mix, as 16-bit stereo PCM in base64 (checks, the blind reel). */
   async renderPlace(place: Parameters<typeof renderPlace>[0], near: Parameters<typeof renderPlace>[1], form: number, seconds: number): Promise<string> {
     const impulse = this.engine!.reverb.buffer!;
-    const master = 0.88 * this.volumes.master;
+    const master = 1.08 * this.volumes.master;
     const b = await renderPlace(place, near, form, seconds, impulse, { nature: NATURE_GAIN * this.volumes.ambience * master, music: TUNE_GAIN * this.volumes.music * master });
     const [l, r] = [b.getChannelData(0), b.getChannelData(1)];
     const pcm = new Int16Array(b.length * 2);
@@ -898,7 +904,7 @@ export class AudioDirector {
 
   private applyMasterMute(e: AudioEngine, ramp: boolean): void {
     const now = e.ctx.currentTime;
-    const target = this.effectiveMuted ? 0.0001 : Math.max(0.0001, 0.88 * this.volumes.master);
+    const target = this.effectiveMuted ? 0.0001 : Math.max(0.0001, 1.08 * this.volumes.master);
     e.master.gain.cancelScheduledValues(now);
     if (ramp) {
       e.master.gain.setTargetAtTime(target, now, this.effectiveMuted ? 0.05 : 0.3);
@@ -1081,8 +1087,9 @@ export class AudioDirector {
     const part = opts.part ?? 'release';
     const gain = opts.gain ?? 1;
     let played = false;
-    // The HRTF panner answers 7 ms late: a weapon's own blows go round it.
-    const blow = id.startsWith('basic:');
+    // The HRTF panner answers 7 ms late and takes four fifths of the top off a sound (#153):
+    // the fight goes round it, steps and animals keep it.
+    const blow = cue.priority > 0 && !id.startsWith('call:');
     // Footsteps and calls are not the fight.
     if (cue.priority > 0) this.cuedAt = e.ctx.currentTime;
     if (part !== 'impact') {

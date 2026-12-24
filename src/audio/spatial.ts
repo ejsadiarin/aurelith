@@ -11,18 +11,18 @@ export interface Vec3 {
   z: number;
 }
 
-/** Tuned for a 768 m map: full level within 6 m, gentle rolloff, silent past 260 m. */
+/** Tuned for a camera that stands 10 m behind the hero: a skill 20 m out keeps its power, a fight 100 m away is far. */
 export const PANNER = {
   distanceModel: 'inverse' as DistanceModelType,
   refDistance: 6,
   maxDistance: 260,
-  rolloffFactor: 1.15,
+  rolloffFactor: 0.55,
 };
 
 /** Air absorption: a low-pass cutoff (Hz) that falls with distance. */
 export function airCutoff(distance: number): number {
   const d = Math.max(0, distance);
-  return Math.max(1400, 18000 / (1 + d / 28));
+  return Math.max(1400, 21000 / (1 + d / 90));
 }
 
 /** Inverse-distance gain the panner applies (WebAudio's inverse model). */

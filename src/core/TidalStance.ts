@@ -377,7 +377,7 @@ export class TidalStance extends CombatAbilities {
     dir.normalize();
     this.playerFacing = Math.atan2(dir.x, dir.z);
     this.spellFlourish(VOID, 1.8);
-    this.audio.cast('nova');
+    this.audio.cue('purple_go', { at: start, part: 'impact' });
     this.vfx.streakBurst(start, 0xff4f83, 1.2, 6);
     this.vfx.streakBurst(start, AZURE, 1.2, 6);
     this.vfx.convergence(start);
@@ -421,8 +421,7 @@ export class TidalStance extends CombatAbilities {
       this.world.breakRock(point, PURPLE.burst, this.footing());
       voidCollapse(this.vfx.matter, point.x, point.y, point.z, low ? 5.6 : 5);
       this.vfx.kit.distort(point.x, point.y, point.z, 1);
-      this.audio.cast('beam');
-      this.audio.impact(true);
+      this.audio.cue('purple_end', { at: point });
       this.world.debrisStorm(point.x, point.z, PURPLE.end, 36);
       this.shake(0.9, 1);
       this.combatKick(8);

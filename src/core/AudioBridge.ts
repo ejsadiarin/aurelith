@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { AudioDirector } from '../audio/Audio';
 import { CUES, resolveCue } from '../audio/cues';
-import { bodyOf, touchOf } from '../audio/matter';
+import { bodyCue, bodyOf, HARD_BODIES, touchOf } from '../audio/matter';
 import type { CombatEventMap, TypedEventBus } from './events';
 
 /**
@@ -69,16 +69,26 @@ export class AudioBridge {
         // One swing through several enemies is one sound; only a strong blow among them speaks as well.
         if (now - (this.lastHit.get(key) ?? -1e9) < HIT_SPACING && !(strong && now - this.lastStrong >= HIT_SPACING)) return;
         this.lastHit.set(key, now);
+        // A skill lands with its own element; a weapon's blow sounds of the body it goes into (#153).
+        const body = e.source === 'basic' || !own ? bodyOf(e.target) : null;
+        // Plate and stone are not cut: they are what is heard, the blade behind them.
+        const gain = body && HARD_BODIES.has(body) ? 0.4 : 1;
         if (strong) {
           this.lastStrong = now;
-          audio.cue(`${id}:strong`, { at: e.point });
-        } else if (own) audio.cue(id, { at: e.point, part: 'impact' });
-        else audio.cue(id, { at: e.point });
-        // A skill lands with its own element; a weapon's blow sounds of the body it goes into (#153).
-        if (e.source === 'basic' || !own) audio.cue(`body:${bodyOf(e.target)}${strong ? ':strong' : ''}`, { at: e.point });
+          audio.cue(`${id}:strong`, { at: e.point, gain });
+        } else if (own) audio.cue(id, { at: e.point, part: 'impact', gain });
+        else audio.cue(id, { at: e.point, gain });
+        if (body) audio.cue(bodyCue(body, hand(), strong), { at: e.point });
       }),
       events.on('meet', (e) => {
         audio.cue(`strike:${e.matter}:${touchOf(hand())}`, { at: e.point, gain: e.under ? 0.5 : 1 });
+      }),
+      events.on('land', (e) => {
+        const id = resolveCue(e.source, hand(), this.lastCharge.get(e.source) ?? 0);
+        const now = performance.now();
+        if (!id || now - (this.lastHit.get(e.source) ?? -1e9) < HIT_SPACING) return;
+        this.lastHit.set(e.source, now);
+        audio.cue(id, { at: e.point, part: 'impact' });
       }),
       events.on('kill', (e) => {
         audio.cue('enemy:death', { at: e.target.pos });

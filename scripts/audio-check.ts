@@ -79,7 +79,7 @@ try {
 
   if (runs('mix')) {
     // Ducking + impact silence.
-    for (const id of ['purple', 'honoikazuchi']) {
+    for (const id of ['purple_go', 'honoikazuchi']) {
       await page.waitForTimeout(2200);
       const t0 = (await state()).busLog.at(-1)?.t ?? 0;
       await debug(page, `__a.audio.cue('${id}', 'impact')`);
