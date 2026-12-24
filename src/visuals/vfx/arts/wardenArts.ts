@@ -44,6 +44,35 @@ export function wardenGale(m: Matter, kit: VfxKit, x: number, y: number, z: numb
     puff(m, x + sx * r, y + 0.25, z + sz * r, sx * rnd(4, 9) + sz * way * rnd(4, 8), rnd(0.8, 2.6), sz * rnd(4, 9) - sx * way * rnd(4, 8), 1.3, 1.7, 0.75, ASH);
     if (i % 3 === 0) m.volumes.spawn({ sheet: 'jet', x: x + sx * r, y: y + 2.4, z: z + sz * r, vx: sz * way * 12 + sx * 4, vz: -sx * way * 12 + sz * 4, vy: 0.4, drag: 3, align: 'along', ax: sz * way, ay: 0, az: -sx * way, size: rnd(1.6, 2.4), grow: rnd(3.4, 4.6), aspect: 0.5, life: rnd(0.4, 0.6), delay: i * 0.006, fadeOut: 0.6, fps: 52, ramp: 'fire', smoke: 0x33281f });
   }
+  // A crescent of fire comes off the edge and flies on, past where the iron stops.
+  for (let i = 0; i < 13; i++) {
+    const v = i / 12;
+    const a = yaw - way * 1.35 + way * 2.7 * v;
+    const [sx, sz] = [Math.sin(a), Math.cos(a)];
+    const mid = 1 - Math.abs(v - 0.5) * 1.1;
+    m.volumes.spawn({ sheet: 'jet', x: x + sx * reach * 0.82, y: y + 1.5 + 0.7 * v, z: z + sz * reach * 0.82, vx: sx * 13 + sz * way * 5, vz: sz * 13 - sx * way * 5, vy: 0.5, drag: 1.7, align: 'along', ax: sz * way, ay: 0.06, az: -sx * way, size: 1.5 + mid, grow: 2.6 + 2.2 * mid, aspect: 0.42, life: rnd(0.45, 0.65), delay: v * 0.09, fadeOut: 0.55, fps: 50, ramp: 'fire', smoke: 0x33281f });
+  }
+  // The edge itself: a white-hot line inside red, laid through the air twice.
+  for (let k = 0; k < 3; k++) {
+    for (let i = 0; i < N; i++) {
+      const v = i / (N - 1);
+      const a = yaw - way * 1.75 + way * 3.4 * v;
+      const r = reach * (0.86 + k * 0.11);
+      _pts[i].set(x + Math.sin(a) * r, y + 1.9 + k * 0.35 + 0.8 * Math.sin(v * Math.PI), z + Math.cos(a) * r);
+    }
+    kit.ribbon('trail', _pts, N, { width: 0.75 - k * 0.2, duration: 0.42 + k * 0.1, delay: k * 0.03, reveal: 0.32, erode: 0.7, core: 0xfff0cc, mid: 0xff7a2a, edge: 0x8a1408, intensity: 1.9 - k * 0.4, opacity: 0.85 });
+  }
+  // Under it the floor is scored, and glows a while.
+  for (let i = 0; i < 9; i++) {
+    const a0 = yaw - way * 1.3 + way * 0.29 * i;
+    const a1 = a0 + way * 0.31;
+    const r = reach * (0.74 + 0.05 * Math.sin(i * 2.3));
+    m.ground.line('heat', x + Math.sin(a0) * r, z + Math.cos(a0) * r, x + Math.sin(a1) * r, z + Math.cos(a1) * r, 0.32, 1);
+    if (i % 2 === 0) {
+      sparks(m, x + Math.sin(a0) * r, y + 0.35, z + Math.cos(a0) * r, 1.5);
+      chips(m, x + Math.sin(a0) * r, y + 0.2, z + Math.cos(a0) * r, 3, 8, Math.cos(a0) * way * 0.8, -Math.sin(a0) * way * 0.8, 0.1);
+    }
+  }
   m.light(x + Math.sin(yaw) * 4, y + 2.6, z + Math.cos(yaw) * 4, 0xff7a34, 30, 20, 0.5, 0.3);
   kit.distort(x + Math.sin(yaw) * 5, y + 1.5, z + Math.cos(yaw) * 5, 0.7);
 }
@@ -127,6 +156,75 @@ export function wardenLand(m: Matter, kit: VfxKit, x: number, y: number, z: numb
   cinderSlam(m, kit, x, y, z, 6.2, ground, SLAB, BURNT);
   m.dustRing(x, y, z, 5.5, ASH, 16, 2.2);
   kit.distort(x, y + 1, z, 1);
+}
+
+const SKY = 24;
+const _bolt = Array.from({ length: SKY * 2 - 1 }, () => new THREE.Vector3());
+const _half = Array.from({ length: SKY }, () => new THREE.Vector3());
+
+/** A strike out of the Court's sky, as jagged as the real thing: halved and thrown aside, again and again. */
+export function courtBolt(m: Matter, kit: VfxKit, x: number, y: number, z: number, power: number, ground = true): void {
+  const last = _bolt.length - 1;
+  _bolt[0].set(x + rnd(-14, 14), y + 66, z + rnd(-10, 4));
+  _bolt[last].set(x, y, z);
+  // 46 steps: thrown aside less the finer it gets.
+  const split = (a: number, b: number, off: number): void => {
+    if (b - a < 2) return;
+    const c = (a + b) >> 1;
+    _bolt[c].lerpVectors(_bolt[a], _bolt[b], (c - a) / (b - a));
+    _bolt[c].x += rnd(-off, off);
+    _bolt[c].y += rnd(-off, off) * 0.35;
+    _bolt[c].z += rnd(-off, off) * 0.5;
+    split(a, c, off * 0.56);
+    split(c, b, off * 0.56);
+  };
+  split(0, last, 9);
+  const look = { core: 0xffffff, mid: 0xffb491, edge: 0xff3a18, intensity: 2.6 };
+  for (const from of [0, SKY - 1]) {
+    for (let i = 0; i < SKY; i++) _half[i].copy(_bolt[from + i]);
+    kit.ribbon('bolt', _half, SKY, { ...look, width: 0.75 + power * 0.5, duration: 0.34 + power * 0.12, delay: from ? 0.02 : 0, reveal: 0.16 });
+  }
+  for (let k = 0; k < 3; k++) {
+    // A fork leaves the way down and dies in the air.
+    const at = 8 + Math.floor(Math.random() * 28);
+    const way = Math.random() < 0.5 ? -1 : 1;
+    const n = 9;
+    _half[0].copy(_bolt[at]);
+    for (let i = 1; i < n; i++) _half[i].set(_half[i - 1].x + way * rnd(0.2, 3.2), _half[i - 1].y - rnd(0.4, 2.6), _half[i - 1].z + rnd(-1, 1));
+    kit.ribbon('bolt', _half, n, { ...look, width: 0.34 + power * 0.2, duration: 0.26, delay: 0.02, reveal: 0.3, taper: true, intensity: 1.8 });
+  }
+  m.light(x, y + 5, z, 0xff8a60, 50 * power, 40, 0.3, 0.7);
+  if (ground) m.fireBurst(x, y, z, 1.6 + power);
+}
+
+/** Fire licks along the blade while a blow gathers in it (`u` 0–1), one place a frame. */
+export function wardenKindle(m: Matter, x: number, y: number, z: number, u: number): void {
+  if (Math.random() > 0.35 + 0.5 * u) return;
+  m.fireTrail(x, y, z, 0.4 + u * 0.7);
+}
+
+/** The point of the sword over the flagstones as it walks. */
+export function wardenDrag(m: Matter, x: number, y: number, z: number): void {
+  sparks(m, x, y + 0.15, z, 0.9);
+  m.ground.stamp('heat', x, z, 0.5);
+}
+
+/** The sword comes out of the floor over `seconds`: grit, cracks that glow, sparks, and at the end the stone lets go. */
+export function wardenPull(m: Matter, kit: VfxKit, x: number, y: number, z: number, seconds: number, ground: Ground): void {
+  for (let i = 0; i < 9; i++) {
+    const u = (i / 8) ** 0.7;
+    const a = rnd(0, TAU);
+    puff(m, x + Math.sin(a) * 0.5, y + 0.15, z + Math.cos(a) * 0.5, Math.sin(a) * rnd(1, 2.4), rnd(0.5, 1.4) + u, Math.cos(a) * rnd(1, 2.4), 0.45 + 0.4 * u, 1.3, 0.6, ASH, u * seconds);
+    m.volumes.spawn({ sheet: 'burst', x: x + rnd(-0.3, 0.3), y: y + 0.2, z: z + rnd(-0.3, 0.3), size: 0.25, grow: 0.8 + 0.8 * u, life: 0.26, delay: u * seconds, snap: 2.4, from: 0.17, to: 0.7, ramp: 'sun', smoke: 0x6a5c50, glow: 0.9 });
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + rnd(-0.3, 0.3);
+    const l = rnd(1.6, 3.6);
+    m.ground.line('heat', x, z, x + Math.sin(a) * l, z + Math.cos(a) * l, 0.2, 1);
+    m.flakes.slab({ x: x + Math.sin(a) * 0.8, z: z + Math.cos(a) * 0.8, dx: Math.sin(a), dz: Math.cos(a), lean: rnd(0.7, 1.1), height: rnd(0.4, 0.9), width: rnd(0.5, 0.9), delay: seconds - 0.05 + rnd(0, 0.06), stand: rnd(2.5, 4), color: i % 2 ? SLAB : BURNT });
+  }
+  m.volumes.spawn({ sheet: 'burst', x, y: ground(x, z) + 0.6, z, vy: 4, drag: 2, size: 0.9, grow: 3, life: 0.8, delay: seconds, snap: 1.9, from: 0.16, ramp: 'fire', smoke: 0x2f2521 });
+  kit.distort(x, y + 1, z, 0.3);
 }
 
 /** One footfall of something this heavy. */

@@ -4,7 +4,7 @@ import type { EnemyMotion } from '../EnemyModels';
 import { SpringBones } from '../anim/SpringBones';
 import { BladeWake } from './BladeWake';
 import { gait, MOVES, STRIDE, type MoveName } from './moves';
-import { AT, POSE_SIZE, samplePose, type Move, type Pose } from './pose';
+import { AT, live, performMove, POSE_SIZE, strainAt, type Move, type Pose } from './pose';
 import { WardenRig } from './WardenRig';
 import { wardenMaterial, wardenUniforms } from './wardenMaterial';
 
@@ -165,7 +165,11 @@ export class WardenBody {
   }
 
   private target(out: Pose, time: number, elapsed: number): Pose {
-    if (this.move) return samplePose((MOVES[this.move] as Move).keys, time, out);
+    if (this.move) {
+      const move = MOVES[this.move] as Move;
+      performMove(move, time, out);
+      return this.dying ? out : live(out, elapsed, strainAt(move, time));
+    }
     return gait(this.phase, this.go, this.haste, elapsed, out);
   }
 

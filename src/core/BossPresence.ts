@@ -10,17 +10,45 @@ import { smoothstep } from './GameSupport';
  * sword stands at the sky, from its start), its face and its name, the way back.
  * The body's own clock is `RISE_AT` in visuals/boss/moves.
  */
-export const ARRIVAL = { legend: 2.5, rise: 6.7, raise: RISE_AT.sky - 2.5, name: 2.3, back: 1 } as const;
+export const ARRIVAL = { legend: 3.1, rise: 11.4, raise: RISE_AT.sky - 3.1, name: 2.4, back: 1 } as const;
 const NAMED = ARRIVAL.legend + ARRIVAL.rise;
 const BACK = NAMED + ARRIVAL.name;
 export const ARRIVAL_LENGTH = BACK + ARRIVAL.back;
-export type ArrivalBeat = 'wake' | 'step' | 'draw' | 'swing' | 'roar';
-const BEATS: ReadonlyArray<readonly [at: number, beat: ArrivalBeat]> = [[RISE_AT.wake - 0.3, 'wake'], [4.0, 'step'], [5.5, 'step'], [6.35, 'draw'], [7.3, 'swing'], [RISE_AT.sky + 0.25, 'roar']];
+export type ArrivalBeat = 'air' | 'far' | 'breath' | 'wake' | 'neck' | 'growl' | 'gather' | 'strain' | 'step' | 'spine' | 'draw' | 'turn' | 'lift' | 'roar' | 'lower';
+/** What is heard and felt, on the body's clock. `draw` and `turn` begin early: their own peaks fall on `free` and `sky`. */
+export const BEATS: ReadonlyArray<readonly [at: number, beat: ArrivalBeat]> = [
+  [0.05, 'air'], [1.1, 'far'], [2.0, 'breath'], [RISE_AT.wake - 0.1, 'wake'], [4.15, 'neck'], [4.85, 'growl'], [5.8, 'gather'], [6.3, 'strain'],
+  [7.55, 'step'], [8.3, 'spine'], [RISE_AT.stand - 0.1, 'step'], [RISE_AT.free - 1.75, 'draw'], [RISE_AT.sky - 1.5, 'turn'], [RISE_AT.free + 0.05, 'lift'],
+  [RISE_AT.sky + 0.35, 'roar'], [13.9, 'neck'], [15.4, 'breath'], [RISE_AT.down + 0.15, 'lower'],
+];
+
+/**
+ * One look of the camera, in the Warden's own space (m: its left, up, ahead),
+ * from its first moment to its last; every cut falls on a movement.
+ */
+interface Shot {
+  from: number;
+  eye: readonly [number, number, number, number, number, number];
+  look: readonly [number, number, number, number, number, number];
+  fov: number;
+}
+const SHOTS: readonly Shot[] = [
+  // Its bowed head and the claw on the stones, as the coals catch.
+  { from: ARRIVAL.legend, eye: [3.4, 1.0, 8.6, 2.5, 1.5, 7.7], look: [0.5, 3.0, 1.2, 0.2, 3.7, 1.2], fov: 40 },
+  // From the side: all of its height, as it hauls itself up.
+  { from: 5.75, eye: [-13.5, 1.0, 8.0, -12.0, 1.7, 9.6], look: [0, 3.0, 0.9, 0, 4.9, 0.8], fov: 44 },
+  // The sword in the floor, until it is out.
+  { from: 9.6, eye: [-3.9, 0.7, 7.9, -3.4, 1.0, 7.4], look: [-0.4, 1.5, 2.5, -0.7, 2.5, 2.2], fov: 46 },
+  // From its feet, up and up, after the point.
+  { from: RISE_AT.free + 0.1, eye: [2.4, 0.7, 11.5, 3.6, 0.7, 21], look: [-0.8, 4.4, 0.5, -0.6, 8.9, 0], fov: 57 },
+];
 /** The day before the sword goes up: only a shade is on it. */
 const HUSH = 0.16;
 /** How much of the valley's light each phase takes (0–1). */
 const DREAD = [0, 0.4, 0.5, 0.62] as const;
 const ASH = 26;
+/** The look at the hero's heels, and the one at its face. */
+const FOV = { heels: 50, face: 38 } as const;
 
 const _boss = new THREE.Vector3();
 const _to = new THREE.Vector3();
@@ -40,6 +68,8 @@ export interface PresenceHooks {
   raise: () => void;
   /** The sounds and shocks of its rising. */
   beat: (id: ArrivalBeat) => void;
+  /** Nothing plays but the wind: the song is held back for the sword. */
+  hush: () => void;
   /** The music of a phase; 0 ends it. */
   music: (phase: number) => void;
 }
@@ -61,6 +91,7 @@ export class BossPresence {
   private raised = false;
   private level = 0;
   private phase = 0;
+  private fov = 60;
   private fallenTimer = 0;
   private shiftTimer = 0;
 
@@ -97,13 +128,15 @@ export class BossPresence {
     return { arriving: this.arriving, time: this.time, dread: this.level, phase: this.phase };
   }
 
-  begin(): void {
+  /** `fov`: the player's own, given back at the end. */
+  begin(fov: number): void {
+    this.fov = fov;
     const legend = STRINGS.boss.warden;
     this.time = 0;
     this.named = this.raised = false;
     this.phase = 1;
     this.hooks.sky(0.62, true);
-    this.hooks.music(1);
+    this.hooks.hush();
     this.line.textContent = legend.line;
     this.write(legend.epithet, legend.name);
     this.root.classList.remove('is-named', 'is-fallen', 'is-shifting', 'is-coming');
@@ -129,6 +162,7 @@ export class BossPresence {
     if (t >= ARRIVAL.legend + ARRIVAL.raise && !this.raised) {
       this.raised = true;
       this.hooks.sky(1);
+      this.hooks.music(1);
       if (t < BACK) this.hooks.raise();
     }
     if (t >= NAMED && !this.named && t < BACK) {
@@ -138,27 +172,34 @@ export class BossPresence {
       hudFx.focus(0.62);
     }
     const tall = boss.model.height;
+    // The sky darkens as the sword goes up, before it breaks.
+    if (before < RISE_AT.free && t >= RISE_AT.free && t < BACK) this.hooks.sky(0.8);
     _boss.copy(boss.pos);
     _to.subVectors(hero, _boss).setY(0).normalize();
     _side.set(_to.z, 0, -_to.x);
+    let fov: number = t < ARRIVAL.legend ? FOV.heels : FOV.face;
     if (t < ARRIVAL.legend) {
       // At the hero's heels, small before it.
       const k = smoothstep(t / ARRIVAL.legend);
-      _pos.copy(hero).addScaledVector(_to, 3.7 - k * 0.9).addScaledVector(_side, -0.85 + k * 0.25);
+      _pos.copy(hero).addScaledVector(_to, 5 - k * 1.1).addScaledVector(_side, -1.2 + k * 0.3);
       _pos.y = Math.max(hero.y, this.hooks.ground(_pos.x, _pos.z)) + 0.55;
       _look.copy(_boss);
       _look.y += tall * (0.42 + 0.12 * k);
     } else if (t < NAMED) {
-      // Low before it, all of it in the picture, the black sun at its back: it stands up and up,
-      // and the camera has to give way to hold it, then the sword.
-      const s = t - ARRIVAL.legend;
-      const up = smoothstep((s - 1.2) / 2.6);
-      const sky = smoothstep((t - RISE_AT.sky + 1.3) / 1.3);
-      const jolt = s - ARRIVAL.raise;
-      _pos.copy(_boss).addScaledVector(_to, tall * (1.15 + 0.35 * up + 1.35 * sky) + (jolt > 0 ? 0.9 * Math.exp(-jolt * 4) : 0)).addScaledVector(_side, 3.2 - s * 0.34);
-      _pos.y = Math.max(_boss.y, this.hooks.ground(_pos.x, _pos.z)) + 1.5 - 0.7 * up;
-      _look.copy(_boss);
-      _look.y += tall * (0.36 + 0.2 * up + 0.42 * sky);
+      let i = SHOTS.length - 1;
+      while (i > 0 && t < SHOTS[i].from) i--;
+      const shot = SHOTS[i];
+      const end = SHOTS[i + 1]?.from ?? NAMED;
+      const last = i === SHOTS.length - 1;
+      // The last one is up with the sword; the others never quite come to rest.
+      const u = last ? smoothstep((t - shot.from) / (RISE_AT.sky + 0.25 - shot.from)) * 0.94 + 0.06 * ((t - shot.from) / (end - shot.from)) : (t - shot.from) / (end - shot.from);
+      const { eye, look } = shot;
+      const jolt = t - RISE_AT.sky;
+      const push = last && jolt > 0 ? 0.9 * Math.exp(-jolt * 4) : 0;
+      this.put(_pos, eye[0] + (eye[3] - eye[0]) * u, eye[1] + (eye[4] - eye[1]) * u, eye[2] + (eye[5] - eye[2]) * u + push);
+      this.put(_look, look[0] + (look[3] - look[0]) * u, look[1] + (look[4] - look[1]) * u, look[2] + (look[5] - look[2]) * u);
+      _pos.y = Math.max(_pos.y, this.hooks.ground(_pos.x, _pos.z) + 0.45);
+      fov = shot.fov;
     } else {
       // Its face.
       const k = Math.min(1, (t - NAMED) / ARRIVAL.name);
@@ -175,12 +216,23 @@ export class BossPresence {
       _pos.lerp(follow, back);
       _look.lerp(_side.copy(hero).setY(hero.y + 1.55), back);
     }
+    fov += (this.fov - fov) * back;
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
     camera.position.copy(_pos);
     lookAt.copy(_look);
     camera.lookAt(lookAt);
     if (t < ARRIVAL_LENGTH) return true;
     this.stopArrival();
     return false;
+  }
+
+  /** A place in the Warden's own space (`_boss`, `_to`, `_side`), in the world. */
+  private put(out: THREE.Vector3, left: number, up: number, ahead: number): void {
+    out.copy(_boss).addScaledVector(_side, left).addScaledVector(_to, ahead);
+    out.y += up;
   }
 
   /** Its body goes by this clock, from its knees to its stance. */

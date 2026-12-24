@@ -48,7 +48,7 @@ async function boss(browser: Browser, url: string): Promise<void> {
   const hp = await debug<number>(page, '__a.state().player.hp');
   await step(330);
   check((await page.locator('.boss-presence.is-named').count()) === 0, 'it rises before it is named');
-  await step(240);
+  await step(540);
   check((await text('.bp-name')) === 'The Hollow Warden' && (await page.locator('.boss-presence.is-named').count()) === 1, 'then its name');
   await page.keyboard.press('Space');
   await step(70);

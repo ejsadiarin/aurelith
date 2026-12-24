@@ -1,10 +1,12 @@
 import type { Beat, Mark } from '../game/ai/warden';
-import { wardenErupt, wardenGale, wardenLand, wardenMark, wardenRoar, wardenSlam, wardenStep } from '../visuals/vfx/arts/wardenArts';
+import { courtBolt, wardenDrag, wardenErupt, wardenGale, wardenKindle, wardenLand, wardenMark, wardenPull, wardenRoar, wardenSlam, wardenStep } from '../visuals/vfx/arts/wardenArts';
 import { hudFx } from '../ui/HudFx';
 import type { ArrivalBeat } from './BossPresence';
+import { mood } from '../world/anime/moods';
 import { COURT, courtDistance } from '../world/court';
 import { propMatter } from '../audio/matter';
 import { BossPresence } from './BossPresence';
+import { CourtStorm } from './CourtStorm';
 import type { Beast } from '../world/creatures/brain';
 import type { CreatureKind } from '../world/creatures/Creatures';
 import { stalls } from '../world/village/Emberwick';
@@ -462,9 +464,11 @@ export class EncounterDirector extends TidalStance {
     dread: (amount) => this.world.setDread(amount),
     sky: (amount, now) => this.world.setCourtSky(amount, now),
     music: (phase) => this.audio.setBossPhase(phase),
+    hush: () => this.audio.hushForBoss(),
     ground: (x, z) => this.world.groundAt(x, z, this.playerPos.y + 1.2, 6),
     strike: (arriving) => {
       this.audio.bossAwaken();
+      if (arriving && this.enemies.activeBoss) this.audio.cue('warden:name', { at: this.enemies.activeBoss.pos });
       // Under its name nothing may stand before its face.
       if (!arriving) this.vfx.crownAwaken((this.enemies.activeBoss?.pos ?? this.world.locations.crown).clone());
       this.shake(0.7, 0.8);
@@ -548,7 +552,8 @@ export class EncounterDirector extends TidalStance {
     this.keys.clear();
     this.playerSpeed = 0;
     boss.facing = Math.atan2(this.playerPos.x - boss.pos.x, this.playerPos.z - boss.pos.z);
-    this.bossPresence.begin();
+    this.bossPresence.begin(this.baseFov);
+    this.storm.clear();
     this.mode = 'arrival';
     this.ui.setBoss(boss, 1);
     this.uiBossVisible = true;
@@ -570,7 +575,11 @@ export class EncounterDirector extends TidalStance {
     const at = _vecA.set(x, y + 2, z);
     // Near it the whole floor shakes; from the far side of the Court it is only felt.
     const near = 1 - 0.6 * Math.min(1, distanceXZ(this.playerPos, enemy.pos) / 34);
-    if (beat === 'draw') this.audio.cue('warden:swing', { at });
+    if (beat === 'draw') {
+      this.audio.cue('warden:swing', { at });
+      this.audio.cue('warden:effort', { at });
+    } else if (beat === 'move') this.audio.cue('warden:move', { at });
+    else if (beat === 'hurt') this.audio.cue('warden:hurt', { at });
     else if (beat === 'swing') {
       const back = enemy.mind?.move === 'back';
       wardenGale(m, kit, x, y, z, yaw, 9, back ? -1 : 1);
@@ -600,15 +609,64 @@ export class EncounterDirector extends TidalStance {
     }
   }
 
-  protected override onBossStep(_enemy: Enemy, x: number, z: number, haste: number): void {
+  protected override onBossStep(enemy: Enemy, x: number, z: number, haste: number): void {
     const y = this.world.heightAt(x, z);
     wardenStep(this.vfx.matter, x, y, z, haste);
     this.audio.cue('warden:step', { at: _vecA.set(x, y, z) });
+    // Every other step the point of the sword goes over the flagstones behind it.
+    this.dragging = !this.dragging;
+    if (this.dragging && enemy.model.place) {
+      const tip = enemy.model.place('sword', _vecB, 0, 0, 7.1);
+      const floor = this.world.heightAt(tip.x, tip.z);
+      if (tip.y - floor < 1.2) {
+        tip.y = floor;
+        wardenDrag(this.vfx.matter, tip.x, tip.y, tip.z);
+        this.audio.cue('warden:drag', { at: tip });
+      }
+    }
     const near = 1 - Math.min(1, Math.hypot(this.playerPos.x - x, this.playerPos.z - z) / 26);
     this.shake((0.1 + 0.2 * haste) * near, 0.22);
   }
 
   private markHeard = -1;
+  private dragging = false;
+  private breathIn = 4;
+
+  /** The storm over the Court: seen, then heard, all through the arrival and the fight. */
+  private readonly storm = new CourtStorm(COURT, {
+    bolt: (x, z, power, y) => {
+      courtBolt(this.vfx.matter, this.vfx.kit, x, y ?? this.world.heightAt(x, z), z, power, y === undefined);
+    },
+    flash: (amount) => {
+      if (!this.settings.get().accessibility.reduceFlashing) mood.flash = Math.max(mood.flash, amount);
+    },
+    thunder: (x, z, near) => {
+      // From its side of the sky, near enough to fill it: loudness is the cue's own.
+      const eye = this.camera.position;
+      const d = Math.max(1, Math.hypot(x - eye.x, z - eye.z));
+      const k = Math.min(1, (near ? 9 : 15) / d);
+      this.audio.cue(near ? 'thunder:near' : 'thunder:far', { at: _vecD.set(eye.x + (x - eye.x) * k, eye.y + 5, eye.z + (z - eye.z) * k) });
+      this.shake(near ? 0.3 : 0.1, 0.5);
+    },
+    rand: Math.random,
+  });
+
+  /** What goes on round the Warden whatever it does: the storm, its breath, fire on a blade that is about to come. */
+  protected updateCourt(dt: number): void {
+    const boss = this.enemies.activeBoss;
+    const { arriving, phase } = this.bossPresence.state;
+    // In the arrival the strikes belong to the sword.
+    this.storm.update(dt, boss?.model.act && !arriving && this.mode === 'playing' ? phase : 0, this.camera.position);
+    if (!boss?.mind || !boss.model.place || arriving || this.mode !== 'playing') return;
+    if (boss.mind.windup > 0.04 && boss.mind.windup < 0.75) {
+      const at = boss.model.place('sword', _vecB, 0, 0, 2.4 + Math.random() * 4.8);
+      wardenKindle(this.vfx.matter, at.x, at.y, at.z, 1 - boss.mind.windup / 0.75);
+    }
+    this.breathIn -= dt;
+    if (this.breathIn > 0 || boss.mind.busy) return;
+    this.breathIn = 4 + Math.random() * 3.5;
+    this.audio.cue(Math.random() < 0.4 ? 'warden:growl' : 'warden:breath', { at: boss.model.place('Head', _vecB) });
+  }
 
   protected override onBossMark(mark: Mark): void {
     wardenMark(this.vfx.matter, this.vfx.kit, mark, (x, z) => this.world.heightAt(x, z));
@@ -631,39 +689,67 @@ export class EncounterDirector extends TidalStance {
   private arrivalBeat(id: ArrivalBeat): void {
     const boss = this.enemies.activeBoss;
     if (!boss) return;
+    const m = this.vfx.matter;
     const { x, y, z } = boss.pos;
-    const at = _vecA.set(x, y + 3, z);
-    if (id === 'wake') this.audio.cue('warden:growl', { at });
-    else if (id === 'step') {
-      wardenStep(this.vfx.matter, x + 1.2, y, z + 0.9, 0.3);
-      this.audio.cue('warden:step', { at });
+    const [ux, uz] = [Math.sin(boss.facing), Math.cos(boss.facing)];
+    const at = _vecA.set(x + ux * 1.5, y + 3, z + uz * 1.5);
+    // Where the sword stands in the floor.
+    const [sx, sz] = [x + ux * 2.9 - uz * 0.4, z + uz * 2.9 + ux * 0.4];
+    if (id === 'air') this.audio.cue('court:air', { at: this.camera.position });
+    else if (id === 'far') this.storm.strike(x - 52, z - 96, 0.7);
+    else if (id === 'breath') this.audio.cue('warden:breath', { at });
+    else if (id === 'wake') {
+      this.audio.cue('warden:wake', { at });
+      if (boss.model.place) boss.model.place('Head', at, 0, 0.1, 0.5);
+      m.light(at.x, at.y, at.z, 0xff5a22, 26, 12, 1.6, 0.3);
+      this.shake(0.22, 0.6);
+    } else if (id === 'neck' || id === 'spine') this.audio.cue('warden:bones', { at, gain: id === 'spine' ? 1.2 : 1 });
+    else if (id === 'growl') this.audio.cue('warden:growl', { at });
+    else if (id === 'gather') this.audio.cue('warden:move', { at });
+    else if (id === 'strain') {
+      this.audio.cue('warden:strain', { at });
+      this.shake(0.12, 2.6);
+    } else if (id === 'step') {
+      wardenStep(m, x + uz * 1.2, y, z + uz * 0.9, 0.3);
+      this.audio.cue('warden:step', { at, gain: 1.2 });
       this.shake(0.35, 0.4);
     } else if (id === 'draw') {
-      this.audio.cue('warden:draw', { at });
-      wardenStep(this.vfx.matter, x - 0.3, y, z + 2.9, 1);
-      this.shake(0.4, 0.7);
-    } else if (id === 'swing') this.audio.cue('warden:swing', { at });
-    else if (id === 'roar') {
+      this.audio.cue('warden:draw', { at: _vecB.set(sx, y + 1, sz) });
+      wardenPull(m, this.vfx.kit, sx, y, sz, 1.75, (px, pz) => this.world.heightAt(px, pz));
+      this.shake(0.22, 1.7);
+    } else if (id === 'turn') this.audio.cue('court:turn', { at: this.camera.position });
+    else if (id === 'lift') {
+      this.audio.cue('warden:lift', { at });
+      this.shake(0.5, 0.5);
+    } else if (id === 'roar') {
       this.audio.cue('warden:roar', { at });
-      this.shake(0.8, 1.8);
+      this.audio.duck(-7, 2.2, 1.4);
+      this.shake(0.8, 2.2);
+    } else {
+      this.audio.cue('warden:swing', { at, gain: 0.7 });
+      this.audio.cue('warden:move', { at });
     }
   }
 
-  /** The sword goes up: lightning takes it, and the ring of the floor answers. */
+  /** The sword goes up: lightning takes it, the ring of the floor answers, and the sky after it. */
   private wardenRises(): void {
     const boss = this.enemies.activeBoss;
     if (!boss) return;
     const tip = _vecA.copy(boss.pos);
     if (boss.model.place) boss.model.place('sword', tip, 0, 0, 7.2);
     else tip.y += boss.model.height * 1.45;
-    this.vfx.lightning(new THREE.Vector3(tip.x + 5, tip.y + 34, tip.z - 9), tip.clone(), 0xffb08a, 1.5);
+    courtBolt(this.vfx.matter, this.vfx.kit, tip.x, tip.y, tip.z, 1.2, false);
+    // The frame of ink hides the first; the sword takes two more in plain sight.
+    this.storm.strike(tip.x, tip.z, 1.1, 0.3, tip.y);
+    this.storm.strike(tip.x, tip.z, 0.9, 0.95, tip.y);
+    if (!this.settings.get().accessibility.reduceFlashing) mood.flash = 1;
+    this.audio.cue('thunder:near', { at: tip });
     for (let i = 0; i < 5; i++) {
-      const a = ((i - 2) / 5) * Math.PI * 1.5 + Math.PI;
-      const at = new THREE.Vector3(COURT.x + Math.sin(a) * 27, 0, COURT.z + Math.cos(a) * 27);
-      at.y = this.world.heightAt(at.x, at.z);
-      this.scheduler.schedule(0.12 + i * 0.09, () => this.vfx.lightning(new THREE.Vector3(at.x, at.y + 32, at.z - 4), at, 0xffb08a, 1.3));
+      const a = [-0.5, 0.75, -1.05, 0.4, 1.15][i] + Math.PI;
+      this.storm.strike(COURT.x + Math.sin(a) * 40, COURT.z + Math.cos(a) * 40, 0.6, 0.2 + i * 0.17);
     }
-    this.audio.cue('skyclap', { at: boss.pos, part: 'impact' });
+    this.storm.strike(COURT.x + 58, COURT.z - 92, 1, 1.5);
+    this.storm.strike(COURT.x - 74, COURT.z - 80, 0.8, 2.9);
     this.impactFrame('critical', '#ff7a45');
     this.shake(1, 1.2);
   }
@@ -850,6 +936,7 @@ export class EncounterDirector extends TidalStance {
     this.audio.bossAwaken();
     this.ui.hideBoss();
     this.uiBossVisible = false;
+    if (boss?.model.act) this.audio.cue('warden:fall', { at: boss.pos });
     this.bossPresence.fallen();
     const legendary = createItem({ minRarity: 'legendary', level: (this.pilgrim.level ?? 1) + 2 });
     this.awardItem(legendary);

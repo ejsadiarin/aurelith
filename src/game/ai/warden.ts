@@ -29,7 +29,7 @@ export interface Mark {
 }
 
 /** Moments the picture and the sound go by. */
-export type Beat = 'draw' | 'swing' | 'slam' | 'erupt' | 'cast' | 'land' | 'roar' | 'inhale' | 'pour' | 'charge';
+export type Beat = 'draw' | 'swing' | 'slam' | 'erupt' | 'cast' | 'land' | 'roar' | 'inhale' | 'pour' | 'charge' | 'move' | 'hurt';
 
 export interface WardenSelf {
   pos: { x: number; z: number };

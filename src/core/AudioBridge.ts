@@ -120,6 +120,12 @@ export class AudioBridge {
   }
 
   update(): void {
+    this.listen();
+    if (++this.frame % 12 === 0) this.host.audio.surroundings(this.host.surroundings());
+  }
+
+  /** The ears go where the camera goes: every mode with a moving camera needs this, or its sounds stay behind. */
+  listen(): void {
     const cam = this.host.camera;
     cam.getWorldDirection(_fwd);
     _up.set(0, 1, 0).applyQuaternion(cam.quaternion);
@@ -133,7 +139,6 @@ export class AudioBridge {
     _cam.up.y = _up.y;
     _cam.up.z = _up.z;
     this.host.audio.update(_cam);
-    if (++this.frame % 12 === 0) this.host.audio.surroundings(this.host.surroundings());
   }
 
   dispose(): void {

@@ -4,11 +4,12 @@ from concurrent.futures import ProcessPoolExecutor
 from . import dsp
 from .elements import ELEMENTS
 from .hits import HITS
+from .warden import WARDEN, WIDE
 
 OUT = dsp.SRC.parents[2] / 'public/assets/audio/sfx'
-ALL = {**HITS, **ELEMENTS}
+ALL = {**HITS, **ELEMENTS, **WARDEN}
 #: Beds and big moments keep their width; a hit is a point in the world, its panner gives it a side.
-STEREO = {'warden_roar', 'warden_swing', 'warden_slam', 'warden_draw', 'light_bloom', 'thunder_crack', 'thunder_roll', 'fire_loop', 'water_loop', 'cyclone_loop', 'wind_loop', 'zol_big', 'zol_grand', 'zol_draw', 'purple_draw', 'purple_blast', 'wave', 'wind_gust', 'wind_slash', 'fire_roar', 'fire_blast', 'blast'}
+STEREO = {'warden_roar', 'warden_swing', 'warden_slam', 'warden_draw', 'light_bloom', 'thunder_crack', 'thunder_roll', 'fire_loop', 'water_loop', 'cyclone_loop', 'wind_loop', 'zol_big', 'zol_grand', 'zol_draw', 'purple_draw', 'purple_blast', 'wave', 'wind_gust', 'wind_slash', 'fire_roar', 'fire_blast', 'blast'} | WIDE
 
 def one(job):
     fam, i = job; want, _, make = ALL[fam]; dsp.reseed(zlib.crc32(f'{fam}{i}'.encode())); x = make(i); np = dsp.np

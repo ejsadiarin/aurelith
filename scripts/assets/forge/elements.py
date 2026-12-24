@@ -161,8 +161,5 @@ def warden_swing(i):
 def warden_slam(i):
     x = put((blast(i).mean(1), 1), (earth_tear(i).mean(1), .8, .02), (cut(*HEAVY[i + 1], .8, rate=.55), 1), (cut('sword_taps', TAPS[i], .4, rate=.6), .4), (sub(66, 24, 1.8), 1), (cracks(1.6, 120, (300, 4200), 1.1), .4, .1)); return room(balance(x, [2, 3, 1, -1, -3, -4, -6, -9, -15], 11), 1.8, .24)
 def warden_step(i): return room(balance(put((cut(*HEAVY[i], .5, rate=.6), 1), (sub(58, 30, .5), 1), (cut(*STONES[i], .4, rate=.7), .5), (cut(*PLATE[i], .3, rate=.6), .3, .03), (cracks(.4, 20, (400, 3000), 1.4), .2, .03)), [2, 2, 0, -2, -4, -5, -7, -10, -16], 9), .8, .18)
-def warden_draw(_):
-    """The sword comes out of the stones."""
-    a = speed(take('slide', 3.4, 2.4, i=.1, o=.6), .7); x = put((a, 1), (speed(take('slide', 9.7, 1.8, i=.2, o=.5), .5), .8, .2), (cut('sword_taps', TAPS[1], .5, rate=.45), .7, 2.3), (sweep(2.6, 180, 1100, 2.4, .85), .35), (cracks(2.4, 160, (400, 4500), .8), .3), (sub(50, 40, 2.4), .5)); return room(balance(x, [-2, 0, 0, 0, -1, -2, -4, -7, -13], 9), 1.6, .24)
 
-ELEMENTS.update({'warden_roar': (-10, 2, warden_roar), 'warden_growl': (-17, 3, warden_growl), 'warden_swing': (-12, 3, warden_swing), 'warden_slam': (-10, 3, warden_slam), 'warden_step': (-17, 3, warden_step), 'warden_draw': (-14, 1, warden_draw)})
+ELEMENTS.update({'warden_roar': (-10, 2, warden_roar), 'warden_growl': (-17, 3, warden_growl), 'warden_swing': (-12, 3, warden_swing), 'warden_slam': (-10, 3, warden_slam), 'warden_step': (-17, 3, warden_step)})

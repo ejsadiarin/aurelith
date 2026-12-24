@@ -1601,7 +1601,10 @@ export class EnemyManager {
 
   private wardenHost(enemy: Enemy): WardenHost {
     return (this.hosts[enemy.id] ??= {
-      act: (move, from) => enemy.model.act?.(move, from),
+      act: (move, from) => {
+        enemy.model.act?.(move, from);
+        this.events.onBossBeat?.(enemy, move === 'reel' || move === 'broken' ? 'hurt' : 'move', enemy.pos.x, enemy.pos.z, enemy.facing);
+      },
       mark: (mark) => this.layMark(mark, enemy),
       beat: (beat, x, z, yaw) => this.events.onBossBeat?.(enemy, beat, x, z, yaw),
       pour: (windup, duration) => {

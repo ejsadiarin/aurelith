@@ -409,6 +409,18 @@ export class AudioDirector {
   setBossPhase(phase: number): void {
     this.bossPhase = phase;
     this.bossMusic?.phase(phase);
+    // Gone before its song began: the score comes back.
+    if (phase === 0 && this.bossSong) {
+      this.bossSong = false;
+      if (this.engine?.started) this.applyMood(false);
+    }
+  }
+
+  /** #152: a boss is coming and its song waits: the score falls silent, the song is made ready. */
+  hushForBoss(): void {
+    this.bossSong = true;
+    this.bossMusic?.ready();
+    if (this.engine?.started) this.applyMood(false);
   }
 
   setMood(mood: Mood): void {

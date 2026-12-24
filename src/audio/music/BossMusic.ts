@@ -38,6 +38,11 @@ export class BossMusic {
     return buffer;
   }
 
+  /** Fetch the first song, so it can begin on the beat. */
+  ready(): void {
+    void this.load('keeper');
+  }
+
   /** 0: no boss. 1 and 2: the fight. 3: the last phase. */
   phase(phase: number): void {
     const wanted: Song | null = phase === 0 ? null : phase >= 3 ? 'unmade' : 'keeper';

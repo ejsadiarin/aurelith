@@ -66,6 +66,7 @@ export class Game extends SettingsLayer {
 
     this.bossPresence.update(dt, this.enemies.activeBoss);
     this.holdCourt(dt);
+    this.updateCourt(dt);
     if (this.mode === 'arrival') {
       this.enemies.update(dt, this.elapsed, this.playerPos, false, this.camera);
       this.mage.root.position.copy(this.playerPos);
@@ -76,6 +77,7 @@ export class Game extends SettingsLayer {
       this.vfx.update(dt, this.elapsed);
       this.updateRipples(dt);
       this.renderHUD(dt, true);
+      this.audioBridge.update();
       return;
     }
 
@@ -89,6 +91,7 @@ export class Game extends SettingsLayer {
       else this.updateVictoryCamera(dt);
       this.updateRipples(dt);
       this.renderHUD(dt, false);
+      this.audioBridge.listen();
       return;
     }
 

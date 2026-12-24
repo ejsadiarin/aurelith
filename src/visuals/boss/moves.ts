@@ -16,7 +16,7 @@ export const STANCE: Pose = pose({
 });
 
 const P = (spec: PoseSpec, from: Pose = STANCE): Pose => pose(spec, from);
-const move = (hit: number, length: number, keys: Array<[number, Pose]>, cut?: readonly [number, number]): Move => ({ hit, length, cut, keys: keys.map(([t, p]): Key => ({ t, pose: p })) });
+const move = (hit: number, length: number, keys: Array<[number, Pose]>, cut?: readonly [number, number]): Move => ({ hit, length, cut, keys: keys.map(([t, p]): Key => ({ t, pose: p })), flow: 0.22 });
 
 /* ---- the sword ------------------------------------------------------------------------ */
 
@@ -162,8 +162,8 @@ const PRAYER = P({
   handL: [2.35, 1.0, 1.55], fingers: [0.15, -0.35, 0.93], palm: [0, -0.95, -0.2], elbowL: [1, 0.5, -0.4],
 });
 
-/** The arrival, second by second (`BossPresence` plays it by its own clock). */
-export const RISE_AT = { wake: 2.6, stand: 4.3, sky: 8.0, down: 10.6, end: 12.2 } as const;
+/** The arrival, second by second (`BossPresence` plays it by its own clock); `free`: the point leaves the stones. */
+export const RISE_AT = { wake: 3.6, stand: 9.0, free: 11.05, sky: 12.4, down: 16.1, end: 18.2 } as const;
 const breathe = (p: Pose, up: number): Pose => pose({ chest: [p[AT.chest] - 0.05 * up, 0, 0], shoulderR: [-0.05 + 0.09 * up, 0.4], shoulderL: [-0.05 + 0.09 * up, 0.4], fury: 0.22 + 0.14 * up }, p);
 const LOOKS = P({ head: [-0.55, 0, 0], jaw: 0.18, fury: 0.9 }, PRAYER);
 // It hauls itself up by the sword: one foot, the weight over it, the back last of all.
@@ -171,6 +171,11 @@ const HAUL = P({
   hip: [0.2, -1.7, 0.3], hipTurn: [0.34, 0.08, -0.05], chest: [0.5, 0, 0.05], head: [-0.7, -0.08, 0], jaw: 0.3, shoulderR: [0.3, 0.3], shoulderL: [0.32, 0.3],
   footR: [-1.05, 0.12, -1.3, -0.2, 0.85], footL: [1.2, 0, 1.0, 0.22, 0], fury: 1.0,
   handL: [2.2, 1.35, 1.75], fingers: [0.1, -0.5, 0.85], palm: [0, -0.9, -0.3], elbowL: [1, 0.55, -0.4],
+}, PRAYER);
+// First it lets its weight sink back, as anyone does who has to get up under a load.
+const GATHER = P({
+  hip: [-0.1, -2.28, -0.42], hipTurn: [0.3, -0.05, 0.03], chest: [0.66, 0, -0.03], head: [-0.5, 0.05, 0], jaw: 0.22, shoulderR: [0.2, 0.42], shoulderL: [0.24, 0.42],
+  handL: [2.3, 1.05, 1.65], fingers: [0.12, -0.42, 0.9], palm: [0, -0.94, -0.25], elbowL: [1, 0.6, -0.4], fury: 0.95, curl: 0.2,
 }, PRAYER);
 const HALF = P({
   hip: [0.12, -1.05, 0.25], hipTurn: [0.3, 0, 0], chest: [0.5, 0, 0.02], head: [-0.65, 0, 0], jaw: 0.2, shoulderR: [0.12, 0.3], shoulderL: [0.12, 0.3], handR: [-0.3, 3.3, 2.9],
@@ -181,6 +186,17 @@ const STANDS = P({
   hip: [0, -0.35, 0.05], hipTurn: [0.08, 0, 0], chest: [0.28, 0, 0], head: [-0.32, 0, 0], jaw: 0.12, shoulderR: [0.05, 0.2], shoulderL: [0.05, 0.2], handR: [-0.35, 4.0, 2.75],
   footR: [-1.4, 0, -0.55, -0.4, 0], footL: [1.35, 0, 0.6, 0.35, 0], fury: 1.1,
   handL: [2.6, 3.3, 1.2], fingers: [0, -0.85, 0.5], palm: [-0.75, -0.35, 0.3], elbowL: [1, 0.15, -0.7], curl: 0.4,
+}, PRAYER);
+// Its full height: the back last of all, and the shoulders over it.
+const TALL = P({
+  hip: [0.16, -0.12, 0.0], hipTurn: [0.0, -0.1, 0.03], chest: [0.06, -0.06, -0.02], head: [-0.12, 0.05, 0], jaw: 0.25, shoulderR: [0.1, 0.12], shoulderL: [0.22, -0.05], handR: [-0.4, 4.15, 2.6],
+  footR: [-1.4, 0, -0.55, -0.42, 0], footL: [1.35, 0, 0.6, 0.35, 0], fury: 1.2,
+  handL: [2.75, 3.35, 0.85], fingers: [0.05, -0.85, 0.5], palm: [-0.7, -0.35, 0.4], elbowL: [1, 0.1, -0.8], curl: 0.2,
+}, PRAYER);
+// It leans into the pull.
+const PULLS = P({
+  hip: [-0.2, -0.5, 0.12], hipTurn: [0.14, -0.2, -0.03], chest: [0.36, -0.2, 0.06], head: [-0.42, 0.25, 0], jaw: 0.45, shoulderR: [-0.1, 0.3], shoulderL: [0.1, 0.1], handR: [-0.55, 4.5, 2.6], fury: 1.35,
+  footR: [-1.42, 0, -0.62, -0.46, 0], footL: [1.35, 0, 0.65, 0.35, 0], handL: [2.5, 3.2, 1.6], fingers: [-0.1, -0.7, 0.7], palm: [-0.7, -0.4, 0.3], elbowL: [1, 0.15, -0.7], curl: 0.6,
 }, PRAYER);
 // The sword comes out of the ground, and goes on going up.
 const DRAWN = P({
@@ -222,12 +238,21 @@ export const MOVES = {
   broken: move(0, 3.2, [[0, STANCE], [0.25, REEL], [0.75, BROKEN], [1.7, P({ chest: [0.56, 0.05, 0.1], fury: 0.45 }, BROKEN)], [2.4, P({ hip: [0.1, -1.4, 0.2], chest: [0.7, 0, 0], head: [-0.4, 0, 0], footR: [-1.2, 0.02, -1.0, -0.4, 0.4], fury: 0.9 }, BROKEN)], [3.2, STANCE]]),
   /** It goes back to its knees, as it was found. */
   fall: move(0, 4.6, [[0, STANCE], [0.3, REEL], [1.0, P({ hip: [0, -1.2, -0.1], fury: 1.4 }, HALF)], [1.7, P({ chest: [0.5, 0, 0], fury: 1.0 }, PRAYER)], [2.4, P({ fury: 0.5 }, PRAYER)], [3.4, P({ chest: [0.62, 0, 0.05], head: [0.75, 0, 0.1], fury: 0.12 }, PRAYER)], [4.6, P({ chest: [0.7, 0, 0.06], head: [0.85, 0, 0.12], fury: 0 }, PRAYER)]]),
-  rise: move(RISE_AT.sky, RISE_AT.end, [
-    [0, breathe(PRAYER, 0)], [0.9, breathe(PRAYER, 1)], [1.8, breathe(PRAYER, 0)], [RISE_AT.wake, LOOKS], [3.4, P({ chest: [0.5, 0, 0] }, LOOKS)],
-    [4.0, HAUL], [4.45, P({ hip: [0.24, -1.68, 0.38] }, HAUL)], [5.1, HALF], [5.4, P({ hip: [0.1, -1.0, 0.24] }, HALF)], [6.1, STANDS], [6.35, STANDS],
-    [6.9, DRAWN], [7.4, SWINGS_OUT], [RISE_AT.sky, SKYWARD], [9.2, P({ chest: [-0.3, -0.12, 0.1], jaw: 1.05, fury: 3 }, SKYWARD)], [RISE_AT.down, P({ jaw: 0.4, fury: 2 }, SKYWARD)],
-    [11.3, P({ hip: [-0.3, -0.6, 0.2], chest: [0.35, -0.2, 0.06], handR: [-3.1, 4.6, 1.2], blade: [-0.65, -0.3, 0.7], edge: [0, -0.92, -0.35], fury: 1.4 })], [RISE_AT.end, STANCE],
-  ]),
+  /**
+   * From its knees to a sword at the sky, in one breath: nothing on it ever
+   * stands still, the parts go one after another, the blade takes a single arc.
+   */
+  rise: {
+    ...move(RISE_AT.sky, RISE_AT.end, [
+      [0, breathe(PRAYER, 0)], [1.3, breathe(PRAYER, 1)], [2.7, breathe(PRAYER, 0)], [RISE_AT.wake + 0.35, P({ head: [0.1, 0, 0.06], fury: 0.8, chest: [0.46, 0, 0] }, PRAYER)], [5.0, LOOKS],
+      [6.0, GATHER], [7.2, HAUL], [8.2, HALF], [RISE_AT.stand, STANDS], [9.7, TALL], [10.35, PULLS],
+      [RISE_AT.free, DRAWN], [11.65, SWINGS_OUT], [RISE_AT.sky, SKYWARD], [13.3, P({ chest: [-0.33, -0.14, 0.1], hip: [-0.16, 0.04, -0.12], jaw: 1.1, fury: 3 }, SKYWARD)],
+      [14.7, P({ jaw: 0.6, chest: [-0.2, -0.08, 0.08], head: [-0.16, 0.12, -0.04], fury: 2.4 }, SKYWARD)], [RISE_AT.down, P({ jaw: 0.35, head: [-0.05, 0.14, 0], chest: [-0.12, -0.1, 0.08], fury: 2 }, SKYWARD)],
+      [17.1, P({ hip: [-0.3, -0.6, 0.2], chest: [0.35, -0.2, 0.06], handR: [-3.1, 4.6, 1.2], blade: [-0.65, -0.3, 0.7], edge: [0, -0.92, -0.35], fury: 1.4 })], [RISE_AT.end, STANCE],
+    ]),
+    flow: 0.75, loose: 2.6,
+    strain: [[0, 0.1], [5, 0.2], [6.2, 0.8], [7.6, 1], [9, 0.5], [9.7, 0.35], [10.4, 1], [RISE_AT.free, 0.5], [RISE_AT.sky, 0.35], [13, 0.6], [16, 0.4]],
+  } as Move,
 } satisfies Record<string, Move>;
 export type MoveName = keyof typeof MOVES;
 
@@ -258,6 +283,13 @@ export function gait(phase: number, go: number, haste: number, time: number, out
   out[AT.jaw] += 0.06 * (1 + late) * still;
   out[AT.curl] += 0.14 * Math.sin(time * 0.9) * still;
   out[AT.fury] += 0.14 * b;
+  // The weight goes from foot to foot, and the point of the sword wanders with it.
+  const lean = Math.sin(time * 0.55) * still;
+  out[AT.hip] += 0.13 * lean;
+  out[AT.hipTurn + 1] += 0.07 * lean;
+  out[AT.hipTurn + 2] += 0.02 * lean;
+  out[AT.chest + 1] -= 0.1 * Math.sin(time * 0.55 - 0.5) * still;
+  out[AT.handR + 2] += 0.16 * Math.sin(time * 0.55 - 0.9) * still;
   if (go <= 0.001) return out;
   const stride = STRIDE.walk + (STRIDE.charge - STRIDE.walk) * haste;
   const down = 0.64 - 0.16 * haste;

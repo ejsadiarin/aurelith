@@ -219,6 +219,10 @@ const COURT_SKY: ReadonlyArray<readonly [at: number, r: number, g: number, b: nu
   [48, 0.36, 0.085, 0.035],
 ];
 
+/** What lightning lights (place in the block, how much): shade, haze, sky, clouds most of all; and its colour. */
+const FLASHED: ReadonlyArray<readonly [at: number, k: number]> = [[4, 0.14], [12, 0.12], [28, 0.05], [32, 0.12], [36, 0.16], [40, 0.12], [44, 0.4], [48, 0.5]];
+const FLASH = [1, 0.56, 0.44] as const;
+
 /** How much red, green and blue a boss's dusk takes. */
 const DUSK = [0, 0.3, 0.42] as const;
 
@@ -239,6 +243,8 @@ export class MoodState {
   /** #152: how much of the Hollow Court's own sky stands overhead, and where it is going. */
   court = 0;
   courtTo = 0;
+  /** #152: lightning in the sky: it is there at once and gone in a breath (0–1). */
+  flash = 0;
   /** The time of day, 0–24, and whether it passes. A held hour is walked to, never jumped to. */
   hour = FIRST_HOUR;
   held: number | null = null;
@@ -345,6 +351,10 @@ export class MoodState {
       M[at] += (r - M[at]) * this.court;
       M[at + 1] += (g - M[at + 1]) * this.court;
       M[at + 2] += (b - M[at + 2]) * this.court;
+    }
+    if (this.flash > 0) {
+      for (const [at, k] of FLASHED) for (let i = 0; i < 3; i++) M[at + i] += FLASH[i] * k * this.flash;
+      this.flash = this.flash < 0.01 ? 0 : this.flash * Math.exp(-dt * 8.5);
     }
     this.sunDir.set(M[20], M[21], M[22]);
     this.sun.setRGB(M[0], M[1], M[2]);
