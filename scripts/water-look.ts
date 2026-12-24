@@ -1,6 +1,6 @@
 /**
  * The water in pictures (#153): npx tsx scripts/water-look.ts <tag> [pose,pose…]
- * → .shots/water/<tag>-<pose>.jpg and <tag>.jpg, all in one; `fps` as a pose measures the beach.   (LOOK_URL a running preview)
+ * → .shots/water/<tag>-<pose>.jpg and <tag>.jpg, all in one; `fps` as a pose measures the beach.   (LOOK_URL a running preview, LOOK_TIME day|dawn|gold|night, LOOK_HERO elian)
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -46,7 +46,7 @@ const keep = async (name: string): Promise<void> => {
 };
 try {
   mkdirSync('.shots/water', { recursive: true });
-  await openGame(page, process.env.LOOK_URL ?? 'http://127.0.0.1:4181', 'play=1&sandbox=1&seed=1&debug=1&mute=1');
+  await openGame(page, process.env.LOOK_URL ?? 'http://127.0.0.1:4181', `play=1&sandbox=1&seed=1&debug=1&mute=1${process.env.LOOK_HERO ? `&hero=${process.env.LOOK_HERO}&class=warrior` : ''}`);
   await waitForPlaying(page, { timeout: 60_000 });
   await page.addStyleTag({ content: '#aurelith-perf,#ui{display:none!important}' });
   await debug(page, `(() => { __a.settings.preset('high'); __a.settings.set('graphics.timeOfDay','${process.env.LOOK_TIME ?? 'day'}'); __a.settings.set('graphics.fpsCap', 0); __a.teleport(-30, 862); })()`);

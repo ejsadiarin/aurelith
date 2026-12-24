@@ -8,7 +8,7 @@
  *
  * Writes .shots/sound/<reel>.mp4 and prints what was heard in every scene.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
 import { holding } from './lib/wield';
@@ -229,8 +229,11 @@ await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 
 await waitForPlaying(page, { timeout: 60_000 });
 await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${reel === 'court' ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
-await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
+// Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.
+await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
 await page.waitForTimeout(3500);
+// Whether a still picture is the game's fault or the recorder's: every frame the game took too long over.
+await page.evaluate(`(() => { window.__gaps = []; let last = performance.now(); const f = () => { const n = performance.now(); if (n - last > 120) window.__gaps.push([(last - window.__t0) / 1000, (n - last) / 1000]); last = n; requestAnimationFrame(f); }; f(); })()`);
 // Picture and sound start together: a green flash marks the moment in the picture.
 await page.evaluate(`(() => { const r = new MediaRecorder(window.__tap.stream, { audioBitsPerSecond: 256000 }); window.__chunks = []; r.ondataavailable = (e) => window.__chunks.push(e.data); r.onstart = () => { window.__t0 = performance.now(); const f = document.createElement('div'); f.className = 'sr-flash'; document.body.append(f); setTimeout(() => f.remove(), 400); }; r.start(); window.__rec = r; })()`);
 await page.waitForTimeout(700);
@@ -281,6 +284,7 @@ for (const scene of scenes) {
   cuts.push([start, await clock()]);
   console.log(`${scene.title.padEnd(18)} ${scene.note.padEnd(30)} ${(await heard()).filter((h) => h.t > from && !h.id.startsWith('step:')).map((h) => `${h.id.replace(' release', '')}@${(h.t - t0).toFixed(2)}`).join(', ')}`);
 }
+const gaps = await page.evaluate<[number, number][]>('window.__gaps');
 const audio = (await page.evaluate(`new Promise((done) => { window.__rec.onstop = () => { const f = new FileReader(); f.onload = () => done(f.result.split(',')[1]); f.readAsDataURL(new Blob(window.__chunks)); }; window.__rec.stop(); })`)) as string;
 writeFileSync(`${raw}/sound.webm`, Buffer.from(audio, 'base64'));
 await context.close();
@@ -297,3 +301,7 @@ const joined = `${parts.join(';')};${cuts.map((_, i) => `[v${i}][a${i}]`).join('
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-i', `${raw}/sound.webm`, '-filter_complex', joined, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '24', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', `${out}/${name}.mp4`]);
 console.log(`${out}/${name}.mp4  ${cuts.reduce((s, [a, b]) => s + b - a, 0).toFixed(0)} s, ${cuts.length} scenes, picture zero at ${zero.toFixed(2)} s`);
 if (errors.length) console.log('errors', errors.slice(0, 3));
+// Where the picture stands still for longer than an eye forgives.
+const still = spawnSync('ffmpeg', ['-i', `${out}/${name}.mp4`, '-vf', 'freezedetect=n=0.0005:d=0.3', '-an', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
+for (const [, at, long] of still.matchAll(/freeze_start: ([\d.]+)[\s\S]*?freeze_duration: ([\d.]+)/g)) console.log(`still picture at ${at} s for ${long} s`);
+for (const [at, long] of gaps) if (cuts.some(([a, b]) => at < b && at + long > a)) console.log(`the game itself stood still at ${at.toFixed(2)} s for ${long.toFixed(2)} s`);
