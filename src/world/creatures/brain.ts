@@ -663,13 +663,13 @@ export class Passing implements Brain {
     if (s.beside && !flies && s.clock < COMPANY) s.clock = COMPANY;
     if (s.beside && s.clock < COMPANY) {
       // Beside and a little ahead, where they are seen.
-      const tx = stir.x + Math.sin(this.way) * 13 + Math.cos(this.way) * 11 * s.side;
-      const tz = stir.z + Math.cos(this.way) * 13 - Math.sin(this.way) * 11 * s.side;
+      const tx = stir.x + Math.sin(this.way) * 25 + Math.cos(this.way) * 10 * s.side;
+      const tz = stir.z + Math.cos(this.way) * 25 - Math.sin(this.way) * 10 * s.side;
       const gap = (tx - s.x) * Math.sin(this.way) + (tz - s.z) * Math.cos(this.way);
       const off = (tx - s.x) * Math.cos(this.way) - (tz - s.z) * Math.sin(this.way);
       s.yaw = turnTo(s.yaw, this.way + Math.max(-0.7, Math.min(0.7, off * 0.045)), 0.9 * dt);
       s.speed += (Math.max(6, stir.speed + Math.max(-6, Math.min(12, gap * 0.35))) - s.speed) * ease(1.6, dt);
-      s.y += (stir.y + 1.5 - s.y) * ease(0.7, dt);
+      s.y += (stir.y + 3.2 - s.y) * ease(0.7, dt);
     } else if (s.beside) {
       s.yaw += 0.12 * s.side * dt;
       s.speed += (13 - s.speed) * ease(0.6, dt);

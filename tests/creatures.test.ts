@@ -162,7 +162,7 @@ describe('a passing skein (#140)', () => {
       for (const b of all) b.update(1 / 60, hero, flat);
       const d = Math.min(...all.map(({ body: b }) => Math.hypot(b.x - hero.x, b.y - hero.y, b.z - hero.z)));
       close = Math.min(close, d);
-      if (d < 16) near += 1 / 60;
+      if (d < 24) near += 1 / 60;
       if (near > 5 && all.every((b) => b.body.y < -400)) gone = true;
     }
     expect(near).toBeGreaterThan(12);
