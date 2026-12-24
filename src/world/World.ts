@@ -850,6 +850,12 @@ export class World {
     return { ...field.stats, lod: [...field.stats.lod], rulesMs: this.scatterRulesMs, source: this.scatterSource, checksum: scatterChecksum(field.placements) };
   }
 
+  /** #137: the trees that stand in the world (the scatter and the islands'), for the maps. */
+  mapTrees(): Array<{ x: number; z: number; look: string; scale: number }> {
+    const isles = this.places?.isleTrees.map(([x, , z, scale, autumn]) => ({ x, z, look: autumn ? 'amber' : 'green', scale })) ?? [];
+    return [...(this.scatterField?.mapTrees() ?? []), ...isles];
+  }
+
   get scatter(): ScatterField | null {
     return this.scatterField;
   }

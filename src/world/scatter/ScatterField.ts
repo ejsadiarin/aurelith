@@ -510,6 +510,11 @@ export class ScatterField implements ScatterDamage {
   }
 
   /** #128: trees for the isles, lights in the forest: what needs both the kit and the set-pieces. */
+  /** #137: every tree this field holds, with the look it wears, for the world map. */
+  mapTrees(): Array<{ x: number; z: number; look: LookId; scale: number }> {
+    return this.placements.filter((p) => p.kind === 'tree').map((p) => ({ x: p.x, z: p.z, look: lookOf(p), scale: p.scale }));
+  }
+
   dress(places: { isleTrees: ReadonlyArray<readonly [number, number, number, number, number?]>; hang(giants: Array<{ x: number; y: number; z: number; scale: number }>): void }): void {
     const giants: Array<{ x: number; y: number; z: number; scale: number }> = [];
     const caps = { 'cap-blue': 0x3fa8ff, 'cap-teal': 0x46ffbe, 'cap-violet': 0xd45cff } as Record<string, number>;

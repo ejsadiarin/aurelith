@@ -413,6 +413,17 @@ export function drawCartouche(ctx: CanvasRenderingContext2D, x: number, y: numbe
   const size = Math.min(34, room / 9);
   ctx.save();
   ctx.translate(x, y);
+  // A clearing of bare paper, so the words stand off the cloud and line work.
+  ctx.save();
+  ctx.scale(1, 0.72);
+  const half0 = Math.min(room * 0.52, size * 7.2);
+  const clearing = ctx.createRadialGradient(0, size * 0.5, 0, 0, size * 0.5, half0);
+  clearing.addColorStop(0, 'rgba(236, 227, 201, 0.95)');
+  clearing.addColorStop(0.66, 'rgba(236, 227, 201, 0.86)');
+  clearing.addColorStop(1, 'rgba(236, 227, 201, 0)');
+  ctx.fillStyle = clearing;
+  ctx.fillRect(-half0, -half0 + size * 0.5, half0 * 2, half0 * 2);
+  ctx.restore();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#4a4126';
