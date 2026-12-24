@@ -4,24 +4,30 @@ import { mulberry32 } from '../noise';
 import { inland } from '../atlas';
 import { LIGHTHOUSE, PIER, PILLARS, SKY_TEMPLE } from '../anime/sites';
 import { Beast, Bird, type BeastWays, type BirdWays, type Brain, type Land, type Perch, type Stir, type Taken } from './brain';
-import { Herd } from './Herd';
+import { Herd, type Coat } from './Herd';
 
 /** Life that belongs to its place (#140). Nothing here can be hurt, blocks a step or takes a skill. */
 export type CreatureKind = 'gull' | 'eagle' | 'fox' | 'cat' | 'dog' | 'horse';
 
-/** Coats: a colour per key of the body (`KINDS` in scripts/assets/build-creatures.ts). */
+/** Coats: base, points, belly, marking, eyes, and how long the fur is. */
 const COATS = {
-  gull: [0xfbf6ee, 0xf2a53c, 0xaab6cc, 0x2c3044, 0xe0643a, 0x6f7c98, 0xc98a34],
-  eagle: [0x6b4432, 0xf6ecdc, 0x9a6a42, 0xf0ac3c, 0xe58a5a, 0x2a2028],
-  red: [0xe2792f, 0x4a2c2c, 0xfff1dc, 0x241c28, 0xb85a26],
-  arctic: [0xf2f6ff, 0xb9c8e6, 0xffffff, 0x232c4c, 0xd6e2f6],
-  spirit: [0x7fdcd8, 0x3f8fc0, 0xe6fff8, 0x123a5e, 0xa8f0e4],
-  tabby: [0xd98c46, 0xf5cf94, 0xd98a94, 0xfff4e2, 0x2c2028],
-  smoke: [0x59607a, 0x8c94ac, 0xc98a9a, 0xe8e6f0, 0x20202e],
-  shiba: [0xf6dfc0, 0xc4703a, 0x2e2630, 0xa86444, 0xd98c4c],
-  bay: [0x8a4f30, 0xb9774a, 0x2a1e28, 0x4a3030, 0x5e3628, 0x7a4038, 0xb0685a],
-  cream: [0xe6cfa6, 0xf4e6c8, 0xfff8ea, 0x8a7460, 0xc9ab82, 0xb07a6a, 0xd09a8a],
-} as const;
+  gull: { base: 0xfffaf2, dark: 0x2c3044, light: 0xffffff, mark: 0xa3b0c8, iris: 0xf0c04a, fur: 0 },
+  eagle: { base: 0x5e3c2e, dark: 0x33222a, light: 0xf8efe0, mark: 0x8f6444, iris: 0xf6b83c, fur: 0 },
+  red: { base: 0xd96f28, dark: 0x3c262a, light: 0xfff2e0, mark: 0xa84a22, iris: 0xe8a53a, fur: 0.115 },
+  arctic: { base: 0xf4f7ff, dark: 0xc3d0ea, light: 0xffffff, mark: 0xd8e3f6, iris: 0x8ac4ee, fur: 0.14 },
+  spirit: { base: 0x86dcd8, dark: 0x2f78b0, light: 0xeafff8, mark: 0x4fb0cc, iris: 0xfff0a0, fur: 0.14 },
+  tabby: { base: 0xe0a062, dark: 0x6a3a26, light: 0xfff1de, mark: 0xa85a2c, iris: 0x9fc85a, fur: 0.075 },
+  smoke: { base: 0x8d93a6, dark: 0x2c2c3a, light: 0xf1f0f6, mark: 0x4c5064, iris: 0xf0b848, fur: 0.085 },
+  shiba: { base: 0xd98a48, dark: 0x3a2826, light: 0xfff3e2, mark: 0xb0602e, iris: 0x4a2a20, fur: 0.095 },
+  bay: { base: 0x8c4f30, dark: 0x2c1f26, light: 0xf6ead8, mark: 0xa86a44, iris: 0x3a2018, fur: 0 },
+  cream: { base: 0xe8d2aa, dark: 0xa88a6c, light: 0xfffaee, mark: 0xf6e8cc, iris: 0x4a3020, parts: { 10: 0xfff4de }, fur: 0 },
+} satisfies Record<string, Coat>;
+
+/** How they carry their tails against the fox's clips (rad per bone). */
+const CARRY: Partial<Record<CreatureKind, Record<string, number>>> = {
+  cat: { tail_1: 0.55, tail_2: 0.4, tail_3: 0.25, tail_4: -0.5 },
+  dog: { tail_1: 1.0, tail_2: 0.95, tail_3: 0.95, tail_4: 0.8 },
+};
 
 interface Group {
   name: string;
@@ -92,7 +98,7 @@ export const GROUPS: Group[] = [
   { name: 'arctic-foxes', kind: 'fox', coat: 'arctic', count: 3, at: { x: 732, z: -672, reach: 170 }, size: 0.36, brain: beasts(foxes(732, -672, 26)) },
   { name: 'village-cats', kind: 'cat', coat: 'tabby', count: 2, at: { x: 662, z: 190, reach: 110 }, size: 0.23, brain: beasts(pets(662, 190, 13, 2.4)) },
   { name: 'village-cat', kind: 'cat', coat: 'smoke', count: 1, at: { x: 688, z: 202, reach: 110 }, size: 0.23, brain: beasts(pets(688, 202, 10, 2.4)) },
-  { name: 'village-dog', kind: 'dog', coat: 'shiba', count: 1, at: { x: 676, z: 196, reach: 110 }, size: 0.34, brain: beasts(pets(676, 196, 15, 2.9)) },
+  { name: 'village-dog', kind: 'dog', coat: 'shiba', count: 1, at: { x: 676, z: 196, reach: 110 }, size: 0.31, brain: beasts(pets(676, 196, 15, 2.9)) },
   { name: 'meadow-horses', kind: 'horse', coat: 'bay', count: 4, at: { x: 118, z: 318, reach: 300 }, size: 0.98, brain: beasts(horses(118, 318, 24)) },
   { name: 'pale-horses', kind: 'horse', coat: 'cream', count: 3, at: { x: 96, z: 346, reach: 300 }, size: 0.98, brain: beasts(horses(96, 346, 20)) },
 ];
@@ -115,7 +121,7 @@ export class Creatures {
       const model = models.get(group.kind);
       if (!model) return;
       const rnd = mulberry32(1400 + k * 97);
-      const herd = new Herd(group.name, model, COATS[group.coat], Array.from({ length: group.count }, () => group.size * (0.9 + rnd() * 0.2)));
+      const herd = new Herd(group.name, model, COATS[group.coat], Array.from({ length: group.count }, () => group.size * (0.9 + rnd() * 0.2)), CARRY[group.kind]);
       const taken: Taken = new Set();
       const brains = Array.from({ length: group.count }, () => group.brain(rnd, land, herd, taken));
       brains.forEach((b, i) => herd.set(i, b.body, 0));
@@ -130,7 +136,7 @@ export class Creatures {
     this.stir.bang = { x, z, age: 0 };
   }
 
-  update(dt: number, hero: THREE.Vector3): void {
+  update(dt: number, hero: THREE.Vector3, eye: THREE.Vector3 = hero): void {
     const { stir } = this;
     const moved = Math.hypot(hero.x - stir.x, hero.z - stir.z);
     // Carried here, not run.
@@ -149,13 +155,14 @@ export class Creatures {
         brains[i].update(Math.min(dt, 0.1), stir, this.land);
         herd.set(i, brains[i].body, dt);
       }
+      herd.near(eye, brains);
       herd.commit();
     }
   }
 
   /** Debug and checks: who is where, doing what. */
-  list(): Array<{ group: string; x: number; y: number; z: number; clip: string; state: string; visible: boolean }> {
-    return this.living.flatMap(({ group, herd, brains }) => brains.map((b) => ({ group: group.name, x: b.body.x, y: b.body.y, z: b.body.z, clip: b.body.clip, state: (b as Bird | Beast).state, visible: herd.mesh.visible })));
+  list(): Array<{ group: string; x: number; y: number; z: number; yaw: number; clip: string; state: string; visible: boolean }> {
+    return this.living.flatMap(({ group, herd, brains }) => brains.map((b) => ({ group: group.name, x: b.body.x, y: b.body.y, z: b.body.z, yaw: b.body.yaw, clip: b.body.clip, state: (b as Bird | Beast).state, visible: herd.mesh.visible })));
   }
 
   dispose(): void {

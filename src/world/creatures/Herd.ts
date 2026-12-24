@@ -11,6 +11,23 @@ const FPS = 24;
 /** Seconds from one clip into the next. */
 const FADE = 0.28;
 const TEXELS = 3;
+/** Layers the fur is grown from, and from how near the eye (m) it is drawn. */
+const SHELLS = 14;
+const FUR_NEAR = 26;
+
+/** What an animal is painted with (sRGB). `parts` by `PART` of scripts/assets/groom.ts, where they differ from `PARTS`. */
+export interface Coat {
+  base: number;
+  dark: number;
+  light: number;
+  mark: number;
+  iris: number;
+  parts?: Partial<Record<number, number>>;
+  /** Longest fur, in the body's own units (0: none). */
+  fur: number;
+}
+/** nose, iris, pupil, glint, lid, mouth, horn, beak, skin, mane */
+const PARTS = [0, 0x2a1e24, 0, 0x120c14, 0xffffff, 0x241820, 0x8a3a44, 0x4a3a38, 0xf2a53c, 0xe39a8e, 0x2a1e28];
 
 interface Baked {
   from: number;
@@ -55,6 +72,116 @@ const POSE_GLSL = /* glsl */ `
   }
 `;
 
+type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
+
+const CELLS_GLSL = /* glsl */ `
+  float cHash(vec3 p) { p = fract(p * vec3(0.1031, 0.11369, 0.13787)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
+  /** Nearest of the scattered strands: x distance, y its own number. */
+  vec2 strand(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    vec2 best = vec2(9.0, 0.0);
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+      vec3 g = vec3(x, y, z);
+      float h = cHash(i + g);
+      vec3 r = g + vec3(h, fract(h * 17.31), fract(h * 41.7)) - f;
+      float d = dot(r, r);
+      if (d < best.x) best = vec2(d, fract(h * 7.77));
+    }
+    return vec2(sqrt(best.x), best.y);
+  }
+`;
+
+/** What is painted finer than the mesh: short hair, rows of feathers, wet noses and eyes. */
+function detail(shader: Shader): void {
+  shader.vertexShader = `attribute vec3 aGroom;\nvarying vec3 vGroom;\nvarying vec3 vRest;\n${shader.vertexShader}`.replace('#include <color_vertex>', '#include <color_vertex>\nvGroom = aGroom;\nvRest = position;');
+  shader.fragmentShader = `varying vec3 vGroom;\nvarying vec3 vRest;\n${CELLS_GLSL}\n${shader.fragmentShader}`
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      if (vGroom.y < 0.5) {
+        // Hair lies along the body: long, thin cells.
+        vec2 lie = strand(vRest * vec3(58.0, 44.0, 17.0));
+        diffuseColor.rgb *= 0.86 + 0.24 * lie.y - 0.1 * smoothstep(0.35, 0.75, lie.x);
+        if (vGroom.z > 0.05) {
+          // Feathers in staggered rows, each pale at its rim.
+          vec2 q = vec2(abs(vRest.x) * 11.0, vRest.z * 9.0 + abs(vRest.x) * 2.0);
+          float row = floor(q.y);
+          vec2 c = vec2(fract(q.x + 0.5 * mod(row, 2.0)) - 0.5, fract(q.y));
+          float rim = length(vec2(c.x * 1.5, c.y * 0.9));
+          diffuseColor.rgb *= mix(1.0, 0.8 + 0.3 * smoothstep(0.1, 0.72, rim) - 0.34 * smoothstep(0.74, 0.84, rim), vGroom.z);
+          diffuseColor.rgb *= 1.0 - 0.12 * vGroom.z * smoothstep(0.05, 0.0, abs(c.x));
+        }
+      } else if (vGroom.y > 9.5) {
+        vec2 lock_ = strand(vRest * vec3(40.0, 13.0, 40.0));
+        diffuseColor.rgb *= 0.7 + 0.75 * lock_.y * smoothstep(0.7, 0.1, lock_.x);
+      }`,
+    )
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  if (vGroom.y > 3.5 && vGroom.y < 4.5) totalEmissiveRadiance += vec3(0.55);\n  if (vGroom.y > 1.5 && vGroom.y < 2.5) totalEmissiveRadiance += diffuseColor.rgb * 0.22;');
+}
+
+/** Fur: each layer keeps only the strands that reach it, combed back and sagging. */
+function strands(shader: Shader): void {
+  shader.vertexShader = `attribute vec3 aGroom;\nattribute float aShell;\nuniform float uFur;\nvarying vec3 vRest;\nvarying vec2 vTuft;\n${shader.vertexShader}`.replace(
+    'vec3 transformed = (stance * vec4(position, 1.0)).xyz;',
+    `vec3 lay = vec3(0.0, -0.32, -1.0);
+    lay = normalize(lay - normal * dot(lay, normal) + vec3(0.0, 0.0, -1e-4));
+    float tall = uFur * aGroom.x;
+    vec3 grown = position + (normal * aShell * (1.0 - 0.3 * aShell) + lay * aShell * aShell * 0.75) * tall;
+    vec3 transformed = (stance * vec4(grown, 1.0)).xyz;
+    vRest = position;
+    vTuft = vec2(aShell, aGroom.x);`,
+  );
+  shader.fragmentShader = `varying vec3 vRest;\nvarying vec2 vTuft;\n${CELLS_GLSL}\n${shader.fragmentShader}`.replace(
+    '#include <color_fragment>',
+    `#include <color_fragment>
+    // Locks of hair, and single hairs in them.
+    vec2 tuft = strand(vRest * 30.0);
+    vec2 hair = strand(vRest * 74.0);
+    float reach = 0.45 + 0.55 * mix(hair.y, tuft.y, 0.5) - 0.3 * tuft.x;
+    if (vTuft.x > reach || hair.x > 0.62 * (1.0 - vTuft.x / max(reach, 0.05)) + 0.12) discard;
+    diffuseColor.rgb *= mix(0.64, 1.16, vTuft.x) * (0.9 + 0.2 * hair.y);`,
+  );
+}
+
+/** The furry part of a body, once per layer. */
+function shells(body: THREE.BufferGeometry): THREE.BufferGeometry {
+  const groom = body.getAttribute('aGroom');
+  const index = body.index!.array;
+  const kept: number[] = [];
+  const slot = new Map<number, number>();
+  const tris: number[] = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const three = [index[t], index[t + 1], index[t + 2]];
+    if (three.some((v) => groom.getY(v) > 0.5 || groom.getX(v) < 0.03)) continue;
+    for (const v of three) {
+      let k = slot.get(v);
+      if (k === undefined) {
+        k = kept.length;
+        slot.set(v, k);
+        kept.push(v);
+      }
+      tris.push(k);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'color', 'aGroom', 'aBone', 'aWeight']) {
+    const a = body.getAttribute(name);
+    const data = new Float32Array(kept.length * SHELLS * a.itemSize);
+    for (let l = 0; l < SHELLS; l++) kept.forEach((v, i) => {
+      for (let c = 0; c < a.itemSize; c++) data[(l * kept.length + i) * a.itemSize + c] = a.getComponent(v, c);
+    });
+    g.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
+  }
+  const layer = new Float32Array(kept.length * SHELLS);
+  for (let l = 0; l < SHELLS; l++) layer.fill((l + 1) / SHELLS, l * kept.length, (l + 1) * kept.length);
+  g.setAttribute('aShell', new THREE.BufferAttribute(layer, 1));
+  const all = new Uint32Array(tris.length * SHELLS);
+  for (let l = 0; l < SHELLS; l++) for (let i = 0; i < tris.length; i++) all[l * tris.length + i] = tris[i] + l * kept.length;
+  g.setIndex(new THREE.BufferAttribute(all, 1));
+  for (const name of ['aPose', 'aPoseB']) g.setAttribute(name, body.getAttribute(name));
+  return g;
+}
+
 export class Herd {
   readonly mesh: THREE.InstancedMesh;
   readonly clips = new Map<string, Baked>();
@@ -62,16 +189,18 @@ export class Herd {
   private readonly pose: THREE.InstancedBufferAttribute;
   private readonly poseB: THREE.InstancedBufferAttribute;
   private readonly texture: THREE.DataTexture;
+  /** The fur: the same animals, layer over layer. Null for smooth ones. */
+  readonly coat: THREE.InstancedMesh | null = null;
 
-  /** `paint`: the colour of each key (sRGB hex); `scale`: per animal. */
-  constructor(name: string, gltf: GLTF, paint: readonly number[], private readonly scales: readonly number[]) {
+  /** `scales`: one per animal. */
+  constructor(name: string, gltf: GLTF, paint: Coat, private readonly scales: readonly number[], carry: Readonly<Record<string, number>> = {}) {
     let skin: THREE.SkinnedMesh | null = null;
     gltf.scene.traverse((o) => {
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) skin = o as THREE.SkinnedMesh;
     });
     if (!skin) throw new Error(`creature ${name}: no skinned body`);
     const source = skin as THREE.SkinnedMesh;
-    const { data, width, height } = this.bake(gltf, source);
+    const { data, width, height } = this.bake(gltf, source, carry);
     this.texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
     this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter;
     this.texture.needsUpdate = true;
@@ -89,8 +218,11 @@ export class Herd {
       if (normals) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', 'mat4 stance = posed();\nvec3 objectNormal = normalize(mat3(stance) * normal);');
     };
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, dithering: true });
-    material.onBeforeCompile = (shader) => pose(shader, true);
-    material.customProgramCacheKey = () => 'aurelith-creature-1';
+    material.onBeforeCompile = (shader) => {
+      pose(shader, true);
+      detail(shader);
+    };
+    material.customProgramCacheKey = () => 'aurelith-creature-3';
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     depth.onBeforeCompile = (shader) => pose(shader, false);
     depth.customProgramCacheKey = () => 'aurelith-creature-depth-1';
@@ -100,6 +232,23 @@ export class Herd {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+    if (paint.fur > 0) {
+      const fur = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, dithering: true });
+      fur.onBeforeCompile = (shader) => {
+        pose(shader, true);
+        shader.uniforms.uFur = { value: paint.fur };
+        strands(shader);
+      };
+      fur.customProgramCacheKey = () => 'aurelith-creature-fur-2';
+      const grown = shells(geometry);
+      this.coat = new THREE.InstancedMesh(grown, fur, count);
+      // The same animals: poses and places are shared, not copied.
+      this.coat.instanceMatrix = this.mesh.instanceMatrix;
+      this.coat.name = `creature-${name}-fur`;
+      this.coat.receiveShadow = true;
+      this.coat.frustumCulled = false;
+      this.mesh.add(this.coat);
+    }
     const first = [...this.clips.values()][0];
     for (let i = 0; i < count; i++) this.ones.push({ clip: first, time: i * 0.37, last: first, lastTime: 0, fade: 0 });
   }
@@ -109,7 +258,7 @@ export class Herd {
     return this.clips.get(clip)?.seconds ?? 0;
   }
 
-  private bake(gltf: GLTF, source: THREE.SkinnedMesh): { data: Float32Array; width: number; height: number } {
+  private bake(gltf: GLTF, source: THREE.SkinnedMesh, carry: Readonly<Record<string, number>>): { data: Float32Array; width: number; height: number } {
     const { bones, boneInverses } = source.skeleton;
     let rows = 0;
     for (const clip of gltf.animations) {
@@ -119,6 +268,8 @@ export class Herd {
     }
     const width = bones.length * TEXELS;
     const data = new Float32Array(width * rows * 4);
+    // Bones carried another way than the clip has them: a cat's tail, a shiba's curl.
+    const carried = bones.filter((b) => carry[b.name]).map((b) => [b, carry[b.name]] as const);
     const mixer = new THREE.AnimationMixer(gltf.scene);
     for (const clip of gltf.animations) {
       const baked = this.clips.get(clip.name)!;
@@ -127,6 +278,7 @@ export class Herd {
       for (let f = 0; f < baked.frames; f++) {
         // The last frame of a loop is its first: it is not stored twice.
         mixer.setTime((f / baked.frames) * clip.duration);
+        for (const [bone, turn] of carried) bone.rotateX(turn);
         gltf.scene.updateMatrixWorld(true);
         for (let b = 0; b < bones.length; b++) {
           _m.multiplyMatrices(bones[b].matrixWorld, boneInverses[b]);
@@ -141,25 +293,32 @@ export class Herd {
     return { data, width, height: rows };
   }
 
-  /** The body in its bind pose, painted: keys to colours, a little darker underneath. */
-  private body(source: THREE.SkinnedMesh, paint: readonly number[]): THREE.BufferGeometry {
+  /** The body in its bind pose, painted by its markings. */
+  private body(source: THREE.SkinnedMesh, paint: Coat): THREE.BufferGeometry {
     const from = source.geometry;
     const n = from.getAttribute('position').count;
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(n * 3);
     const nor = new Float32Array(n * 3);
     const col = new Float32Array(n * 3);
+    const groom = new Float32Array(n * 3);
     const bone = new Float32Array(n * 4);
     const weight = new Float32Array(n * 4);
     const turn = new THREE.Matrix3().getNormalMatrix(source.bindMatrix);
-    const colors = paint.map((hex) => new THREE.Color(hex));
-    const [P, N, K, J, W] = ['position', 'normal', 'color', 'skinIndex', 'skinWeight'].map((name) => from.getAttribute(name));
+    const [base, dark, light, mark] = [paint.base, paint.dark, paint.light, paint.mark].map((hex) => new THREE.Color(hex));
+    const parts = PARTS.map((hex, k) => new THREE.Color(k === 2 ? paint.iris : (paint.parts?.[k] ?? hex)));
+    const [P, N, K, G, J, W] = ['position', 'normal', 'color', '_groom', 'skinIndex', 'skinWeight'].map((name) => from.getAttribute(name));
+    const c = new THREE.Color();
     for (let i = 0; i < n; i++) {
       _p.fromBufferAttribute(P, i).applyMatrix4(source.bindMatrix).toArray(pos, i * 3);
       _p.fromBufferAttribute(N, i).applyMatrix3(turn).normalize().toArray(nor, i * 3);
-      const c = colors[Math.min(colors.length - 1, Math.round(K.getX(i) * 255))];
-      const shade = 0.93 + 0.09 * _p.y;
-      col.set([c.r * shade, c.g * shade, c.b * shade], i * 3);
+      const part = Math.round((G.getY(i) * 255) / 20);
+      const fold = K.getW(i);
+      if (part === 0) c.copy(base).lerp(mark, K.getZ(i)).lerp(dark, K.getX(i)).lerp(light, K.getY(i));
+      else c.copy(parts[part] ?? base);
+      c.multiplyScalar(1 - 0.38 * fold);
+      c.toArray(col, i * 3);
+      groom.set([G.getX(i), part, G.getZ(i)], i * 3);
       let sum = 0;
       for (let k = 0; k < 4; k++) sum += W.getComponent(i, k);
       for (let k = 0; k < 4; k++) {
@@ -170,6 +329,7 @@ export class Herd {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aGroom', new THREE.BufferAttribute(groom, 3));
     g.setAttribute('aBone', new THREE.BufferAttribute(bone, 4));
     g.setAttribute('aWeight', new THREE.BufferAttribute(weight, 4));
     if (from.index) g.setIndex(Array.from(from.index.array));
@@ -201,11 +361,18 @@ export class Herd {
     this.mesh.setMatrixAt(i, _m.compose(_p.set(body.x, body.y, body.z), _q, _s.setScalar(this.scales[i])));
   }
 
+  /** Fur is for close looks: `eye` is where the camera is. */
+  near(eye: THREE.Vector3, brains: ReadonlyArray<{ body: Body }>): void {
+    if (this.coat) this.coat.visible = brains.some(({ body }) => Math.hypot(body.x - eye.x, body.y - eye.y, body.z - eye.z) < FUR_NEAR);
+  }
+
   commit(): void {
     this.pose.needsUpdate = this.poseB.needsUpdate = this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
+    this.coat?.geometry.dispose();
+    (this.coat?.material as THREE.Material | undefined)?.dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
     this.mesh.customDepthMaterial?.dispose();

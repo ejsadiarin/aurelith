@@ -1331,7 +1331,7 @@ export class World {
       this.grass.setAttractor(focus.x, this.heightAt(focus.x, focus.z), focus.z, GATHER_PULL_RADIUS, pull.x);
       this.grass.update(focus, this.viewCamera, dt);
       this.villagers.update(dt, elapsed, focus);
-      this.creatures?.update(dt, focus);
+      this.creatures?.update(dt, focus, this.viewCamera?.position);
       this.fires.update(dt, elapsed);
       this.veil.update(elapsed, focus);
     }
