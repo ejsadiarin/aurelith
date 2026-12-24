@@ -47,7 +47,7 @@ try {
   await openGame(page, process.env.LOOK_URL ?? 'http://127.0.0.1:4181', 'play=1&sandbox=1&seed=1&debug=1&mute=1');
   await waitForPlaying(page, { timeout: 60_000 });
   await page.addStyleTag({ content: '#aurelith-perf,#ui{display:none!important}' });
-  await debug(page, "(() => { __a.settings.preset('high'); __a.settings.set('graphics.timeOfDay','day'); __a.settings.set('graphics.fpsCap', 0); __a.teleport(-30, 862); })()");
+  await debug(page, `(() => { __a.settings.preset('high'); __a.settings.set('graphics.timeOfDay','${process.env.LOOK_TIME ?? 'day'}'); __a.settings.set('graphics.fpsCap', 0); __a.teleport(-30, 862); })()`);
   await page.waitForTimeout(4500);
   for (const [name, eye, look] of POSES) {
     if (only && !only.includes(name)) continue;
