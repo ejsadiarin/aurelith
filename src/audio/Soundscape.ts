@@ -29,11 +29,11 @@ export interface Surroundings {
 
 /** Bed levels per place, before what is near. */
 export const BEDS: Record<MoodId, Partial<Record<Bed, number>>> = {
-  skyfall: { morning: 0.6, leaves: 0.22, breeze: 0.12 },
+  skyfall: { morning: 0.36, leaves: 0.22, breeze: 0.12 },
   beach: { surf: 0.62, breeze: 0.1 },
-  sakura: { spring: 0.42, leaves: 0.1 },
+  sakura: { spring: 0.26, leaves: 0.1 },
   hearth: { crickets: 0.5, dusk: 0.3 },
-  glowcap: { nightingale: 0.42, shimmer: 0.4 },
+  glowcap: { nightingale: 0.3, shimmer: 0.4 },
   aurora: { coldwind: 0.62 },
   cloudsea: { highwind: 0.55 },
   grounds: { breeze: 0.4 },
@@ -57,7 +57,7 @@ export const LIVES: Record<MoodId, Partial<Record<Life, number>>> = {
 };
 
 /** Lives that are recordings, and how loud. */
-const CALLS: Partial<Record<Life, [file: string, level: number]>> = { owl: ['owl', 0.3], robin: ['robin', 0.2], blackbird: ['blackbird', 0.22], gull: ['gull', 0.2] };
+const CALLS: Partial<Record<Life, [file: string, level: number]>> = { owl: ['owl', 0.3], robin: ['robin', 0.11], blackbird: ['blackbird', 0.12], gull: ['gull', 0.13] };
 
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
@@ -270,7 +270,7 @@ export class Soundscape {
     }
     switch (life) {
       case 'songbird': {
-        const out = this.spot(0.12 * far, 2.4);
+        const out = this.spot(0.075 * far, 2.4);
         const base = 2500 + r() * 1700;
         let at = t;
         const n = 2 + Math.floor(r() * 5);
@@ -284,7 +284,7 @@ export class Soundscape {
       }
       case 'warbler': {
         // The bush warbler of cherry season: one long clear note, then a turn.
-        const out = this.spot(0.14 * far, 2.6);
+        const out = this.spot(0.085 * far, 2.6);
         this.whistle(out, t, [[0, 1580], [0.12, 1640], [0.95, 1650]], 0.85);
         this.whistle(out, t + 1.0, [[0, 2300], [0.09, 3100], [0.16, 2500]], 1);
         this.whistle(out, t + 1.19, [[0, 2050], [0.13, 2550], [0.36, 1900]], 0.85);
