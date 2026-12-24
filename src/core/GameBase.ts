@@ -454,6 +454,7 @@ export class GameBase {
       onVictoryContinue: () => this.continueAfterVictory(),
       onToggleMute: () => this.toggleMute(),
       onDash: () => void this.performEvade(),
+      onUltimatePress: () => this.pressUltimate(),
       onJump: () => this.jump(),
       onPanelOpened: () => this.onPanelOpened(),
       onPanelClosed: () => this.onPanelClosed(),
@@ -532,6 +533,9 @@ export class GameBase {
   protected warmArts(): void {}
 
   /** #149: change clothes. The first time their body is fetched and its shaders are linked before it shows. */
+  /** #151: the Ultimate's slot was clicked. */
+  protected pressUltimate(): void {}
+
   /** #148: orders from the backpack. */
   protected tellCompanion(_what: 'follow' | 'home' | 'rename' | 'release', _i: number, _name?: string): void {}
 

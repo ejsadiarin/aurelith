@@ -132,11 +132,18 @@ export class UltimateArts extends ControlArts {
     if (pct !== this.lastArc && this.resonanceArc) {
       this.lastArc = pct;
       this.resonanceArc.style.strokeDasharray = `${pct} 100`;
+      const slot = document.getElementById('btn-ultimate');
+      slot?.style.setProperty('--charge', `${pct * 3.6}deg`);
+      slot?.classList.toggle('is-full', pct >= 100);
       this.portraitFrame?.classList.toggle('is-resonant', this.resonance.full && Boolean(this.pilgrim && this.pilgrim.abilityUnlocked(this.pilgrim.ultimate)));
     }
   }
 
   // ---- the Ultimate key ------------------------------------------
+
+  protected override pressUltimate(): void {
+    this.castUltimate();
+  }
 
   protected castUltimate(): void {
     const pilgrim = this.pilgrim;

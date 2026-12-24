@@ -5,6 +5,7 @@
  * gear slot, right-click or double-click to equip or drink. Keepsakes (the
  * kindled Halo Stones) are shown below and never take a slot.
  */
+import { iconFor, pictured } from './icons';
 import { RARITY_META, SLOT_META, itemScore, itemTraits, statLines } from '../game/content';
 import { BAG_CAPACITY, CONSUMABLES, type BagEntry } from '../game/inventory';
 import type { Pilgrim } from '../game/Pilgrim';
@@ -234,7 +235,7 @@ export class BackpackView {
       }
       const name = entry.kind === 'gear' ? entry.item.name : CONSUMABLES[entry.id].name;
       cells.push(`<button type="button" class="bag-cell rarity-${rarity}${entry.uid === this.selected ? ' is-selected' : ''}" style="--rarity:${meta.color}" data-uid="${escapeHtml(entry.uid)}" data-kind="${entry.kind}" draggable="${entry.kind === 'gear'}" aria-label="${escapeHtml(name)}" data-ui>
-        <svg><use href="#${entryIcon(entry)}"></use></svg>${badge}
+        ${pictured(entry.kind === 'gear' ? iconFor(entry.item) : `item-${entry.id}`, entryIcon(entry))}${badge}
       </button>`);
     }
     this.grid.innerHTML = cells.join('');

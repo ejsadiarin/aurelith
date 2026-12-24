@@ -1,9 +1,10 @@
 /** #85: the one-click weapon row, shared by the Loadout tab and the backpack. */
+import { pictured } from './icons';
 import { FAMILY, WEAPON_INFO, type WeaponFamily } from '../game/builds';
 import type { Pilgrim } from '../game/Pilgrim';
 
 export function weaponIcon(family: WeaponFamily): string {
-  return `<svg aria-hidden="true"><use href="#${WEAPON_INFO[family].icon}"></use></svg>`;
+  return pictured(`item-${family}`, WEAPON_INFO[family].icon);
 }
 
 /** Every family in the sandbox, else the ones carried; `data-wield` on each. */

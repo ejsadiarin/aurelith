@@ -11,10 +11,14 @@ import './style.css';
 import './ui/hud.css';
 import './ui/training.css';
 import './ui/settings.css';
+import './ui/anime.css';
+import { loadIcons } from './ui/icons';
 import { Game, type GameOptions, type QualityPreset } from './core/Game';
 import { setSeed } from './core/rng';
 import type { ClassId, HeroId } from './game/types';
 import { initPhysics } from './physics/Physics';
+
+loadIcons(import.meta.env.BASE_URL ?? '/');
 
 /** Real boot progress (#4): world built → fonts → boot assets → shader warm-up. */
 function setBootProgress(ratio: number, label: string): void {

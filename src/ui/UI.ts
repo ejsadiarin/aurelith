@@ -1,5 +1,6 @@
 import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
+import { iconFor, paintIcon, pictured } from './icons';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
@@ -75,6 +76,7 @@ export interface UICallbacks {
   onVictoryContinue: () => void;
   onToggleMute: () => void;
   onDash: () => void;
+  onUltimatePress: () => void;
   onJump: () => void;
   onPanelOpened: (panel: PanelName) => void;
   onPanelClosed: () => void;
@@ -355,6 +357,11 @@ export class UI {
       badge.textContent = key;
       badge.title = `${SPELLS[id].name} — ${key}`;
     }
+    const slot = byId('btn-ultimate');
+    slot.title = `${SPELLS[id].name} — ${key}`;
+    slot.querySelector('.slot-key')!.textContent = key;
+    slot.querySelector('use')?.setAttribute('href', `#${SPELLS[id].glyph}`);
+    paintIcon(slot.querySelector('.slot-icon'), id);
     if (this.openPanelName === 'skills') this.renderLoadout();
   }
 
@@ -376,6 +383,7 @@ export class UI {
       if (!art) {
         slot.dataset.spell = '';
         slot.querySelector('.slot-icon use')?.setAttribute('href', '');
+        paintIcon(slot.querySelector('.slot-icon'), null);
         const label = slot.querySelector('.slot-name');
         if (label) label.textContent = '';
         slot.title = 'Empty slot';
@@ -385,6 +393,7 @@ export class UI {
       const meta = SPELLS[art];
       slot.dataset.spell = art;
       slot.querySelector('.slot-icon use')?.setAttribute('href', `#${meta.glyph}`);
+      paintIcon(slot.querySelector('.slot-icon'), art);
       const name = slot.querySelector('.slot-name');
       if (name) name.textContent = meta.name;
       const key = this.keyLabels[SLOT_ACTIONS[index]] ?? SLOT_KEYS[index];
@@ -534,6 +543,9 @@ export class UI {
     const weapon = FAMILY[family].name;
     document.body.classList.toggle('shot-only', !hasArts(family));
     this.hudTitle.textContent = weapon;
+    byId('hero-card').innerHTML = `<strong>${hero.name}</strong><span>${weapon}</span>`;
+    // #151: slots that hold from the start what the page says they hold.
+    for (const slot of this.spellSlots) if (slot.dataset.slot !== undefined) paintIcon(slot.querySelector('.slot-icon'), slot.dataset.spell || null);
     this.hudTitle.title = `${hero.name} · ${weapon}`;
     this.journalPath.textContent = `In hand · ${weapon}. ${WEAPON_INFO[family].line}`;
     this.vitalsPanel.classList.toggle('sandbox', this.pilgrim.sandbox);
@@ -542,9 +554,10 @@ export class UI {
     document.documentElement.style.setProperty('--class-accent', cls.accent);
     document.documentElement.style.setProperty('--class-accent-rgb', cls.accentRgb);
     document.documentElement.style.setProperty('--hero-accent', hero.accent);
-    document.documentElement.style.setProperty('--hero-full', `url('${HERO_FULL[this.pilgrim.heroId]}')`);
+    document.documentElement.style.setProperty('--hero-full', `url('${HERO_FULL[this.pilgrim.heroId][this.pilgrim.classId]}')`);
     const basic = this.spellSlots.find((slot) => slot.dataset.spell === 'bolt');
     if (basic) {
+      paintIcon(basic.querySelector('.slot-icon'), family === 'staff' ? 'bolt' : `item-${family}`);
       basic.style.setProperty('--school', cls.accent);
       basic.style.setProperty('--school-soft', `rgba(${cls.accentRgb}, 0.16)`);
       basic.title = `${cls.basicName} — ${this.keyLabels.attack ?? 'V'}, or double-click a Hollow`;
@@ -953,6 +966,8 @@ export class UI {
       button.addEventListener('blur', () => this.hideSpellTooltip());
     });
 
+    paintIcon(this.btnDash.querySelector('.slot-icon'), 'step');
+    byId('btn-ultimate').addEventListener('click', () => this.callbacks.onUltimatePress());
     this.btnDash.addEventListener('click', () => {
       this.hideSpellTooltip();
       this.callbacks.onDash();
@@ -1260,7 +1275,7 @@ export class UI {
         const rounded = Math.round(ratio * 100) / 100;
         if (cd && this.slotCdRatio.get(spellId) !== rounded) {
           this.slotCdRatio.set(spellId, rounded);
-          cd.style.background = `conic-gradient(rgba(4, 14, 17, .8) ${rounded * 360}deg, transparent 0deg)`;
+          cd.style.background = `conic-gradient(rgba(12, 18, 40, .74) ${rounded * 360}deg, transparent 0deg)`;
         }
         const label = pilgrim.cooldowns[spellId] >= 1
           ? String(Math.ceil(pilgrim.cooldowns[spellId]))
@@ -2032,7 +2047,7 @@ export class UI {
           ? `<button type="button" class="bag-btn" data-unequip="${slot}" data-ui title="Take off">✕</button>`
           : '';
         return `<article class="equipped-row rarity-${item.rarity}" data-slot="${slot}" style="--rarity:${meta.color}" title="${escapeHtml(item.flavor)}">
-          <span class="equipped-icon"><svg><use href="#${SLOT_META[slot].icon}"></use></svg></span>
+          <span class="equipped-icon">${pictured(iconFor(item), SLOT_META[slot].icon)}</span>
           <div class="equipped-copy">
             <p class="relic-slot">${SLOT_META[slot].label} · ${meta.label}</p>
             <p class="equipped-name">${escapeHtml(item.name)}</p>
@@ -2074,8 +2089,8 @@ export class UI {
         const meta = SPELLS[id];
         const unlocked = pilgrim.abilityUnlocked(id);
         const need = pilgrim.kindled(id) ? pilgrim.needFor(id) : null;
-        return `<div class="attunement-row ${unlocked ? 'is-attuned' : ''}">
-          <span class="attune-glyph"><svg><use href="#${meta.glyph}"></use></svg></span>
+        return `<div class="attunement-row ${unlocked ? 'is-attuned' : ''}" title="${escapeHtml(meta.name)}">
+          <span class="attune-glyph">${pictured(id, meta.glyph)}</span>
           <span>${meta.name}</span>
           <em>${unlocked ? key : (need ?? 'Dormant')}</em>
         </div>`;

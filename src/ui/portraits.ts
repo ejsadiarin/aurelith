@@ -1,6 +1,6 @@
 /**
  * HUD, class-select and cut-in portraits, rendered from the hero lab
- * (`npm run portraits`, and `-- --rig vrm` for the anime heroes, #75).
+ * (`npm run portraits`); the anime heroes from the game itself (`scripts/hero-portraits.ts`, #151).
  */
 import type { ClassId, HeroId } from '../game/types';
 import { vrmRigRequested } from '../visuals/vrm/flag';
@@ -18,8 +18,12 @@ import vrmRanger from '../assets/vrm/seraphine-ranger-bust.webp';
 import vrmElianMage from '../assets/vrm/elian-mage-bust.webp';
 import vrmElianWarrior from '../assets/vrm/elian-warrior-bust.webp';
 import vrmElianRanger from '../assets/vrm/elian-ranger-bust.webp';
-import vrmFullSeraphine from '../assets/vrm/seraphine-full.webp';
-import vrmFullElian from '../assets/vrm/elian-full.webp';
+import vrmFullSeraphineMage from '../assets/vrm/seraphine-mage-full.webp';
+import vrmFullSeraphineWarrior from '../assets/vrm/seraphine-warrior-full.webp';
+import vrmFullSeraphineRanger from '../assets/vrm/seraphine-ranger-full.webp';
+import vrmFullElianMage from '../assets/vrm/elian-mage-full.webp';
+import vrmFullElianWarrior from '../assets/vrm/elian-warrior-full.webp';
+import vrmFullElianRanger from '../assets/vrm/elian-ranger-full.webp';
 
 const vrm = vrmRigRequested();
 
@@ -33,6 +37,12 @@ export const HERO_PORTRAITS: Record<HeroId, Record<ClassId, string>> = vrm
       elian: { mage: portraitElianMage, warrior: portraitElianWarrior, ranger: portraitElianRanger },
     };
 
-export const HERO_FULL: Record<HeroId, string> = vrm
-  ? { seraphine: vrmFullSeraphine, elian: vrmFullElian }
-  : { seraphine: fullSeraphine, elian: fullElian };
+export const HERO_FULL: Record<HeroId, Record<ClassId, string>> = vrm
+  ? {
+      seraphine: { mage: vrmFullSeraphineMage, warrior: vrmFullSeraphineWarrior, ranger: vrmFullSeraphineRanger },
+      elian: { mage: vrmFullElianMage, warrior: vrmFullElianWarrior, ranger: vrmFullElianRanger },
+    }
+  : {
+      seraphine: { mage: fullSeraphine, warrior: fullSeraphine, ranger: fullSeraphine },
+      elian: { mage: fullElian, warrior: fullElian, ranger: fullElian },
+    };
