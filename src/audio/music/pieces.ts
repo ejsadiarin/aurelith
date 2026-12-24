@@ -33,6 +33,18 @@ export interface Pass {
   loud?: number;
 }
 
+/** A finished recording that takes its turn with the written performances. */
+export interface Take {
+  title: string;
+  /** In public/assets/audio/music. */
+  file: string;
+  seconds: number;
+  /** Against the written piece's loudness. */
+  gain: number;
+  /** How often, where a written performance counts 1. */
+  often: number;
+}
+
 export interface Piece {
   title: string;
   /** Tonic (0 = C) and beats per minute, for the checks and the curious. */
@@ -54,6 +66,24 @@ export interface Piece {
   forms: Pass[][];
   /** Seconds of nature alone between performances. */
   rest: [number, number];
+  /** Recordings (#144); the first is what a visitor hears first. */
+  takes?: readonly Take[];
+}
+
+/**
+ * What to play next: 0… a written form, and after those the recordings.
+ * A place opens with its first recording, or its first form; no written
+ * performance or lesser recording comes twice in a row.
+ */
+export function choose(piece: Piece, last: number, rnd: () => number): number {
+  const { forms, takes = [] } = piece;
+  if (last < 0) return takes.length ? forms.length : 0;
+  // All the forms together weigh as much as one: they are one tune.
+  const one = takes.length ? 1 / forms.length : 1;
+  const odds = [...forms.map(() => one), ...takes.map((t) => t.often)].map((w, i) => (i === last && w <= 1 ? 0 : w));
+  let r = rnd() * odds.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < odds.length; i++) if ((r -= odds[i]) < 0) return i;
+  return odds.findIndex((w) => w > 0);
 }
 
 export const PIECES: Record<MoodId, Piece | null> = {
@@ -78,6 +108,11 @@ export const PIECES: Record<MoodId, Piece | null> = {
       [{ play: 'B', lead: 'piano', comp: 'strum' }, { play: 'A', lead: 'strum', comp: 'marimba' }, { play: 'B', lead: 'strum', comp: 'marimba', loud: 0.85 }],
     ],
     rest: [20, 44],
+    // The owner's choice (2026-12-24): the first by day; the lullaby and the written tune are for the sunset, once there is one (#138).
+    takes: [
+      { title: 'Barefoot', file: 'beach_barefoot', seconds: 74.5, gain: 1.12, often: 4 },
+      { title: 'Low Tide Lullaby', file: 'beach_lullaby', seconds: 74.5, gain: 1.24, often: 1 },
+    ],
   },
 
   /** Halo Fields: a morning in 6/8, piano and harp. */

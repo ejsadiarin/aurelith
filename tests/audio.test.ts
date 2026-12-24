@@ -1,4 +1,6 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import { choose, PIECES } from '../src/audio/music/pieces';
+import { mulberry32 } from '../src/world/noise';
 import { describe, expect, it } from 'vitest';
 import { CUES, CUE_IDS, SAMPLE_FAMILIES, footSurface, pickIndex, resolveCue, vary } from '../src/audio/cues';
 import * as THREE from 'three';
@@ -57,6 +59,24 @@ describe('audio cues (#17)', () => {
   it('the files on disk are exactly the families in the table', () => {
     const wanted = Object.entries(SAMPLE_FAMILIES).flatMap(([f, n]) => Array.from({ length: n }, (_, i) => `${f}_${i}.ogg`));
     expect(readdirSync('public/assets/audio/sfx').filter((f) => f.endsWith('.ogg')).sort()).toEqual(wanted.sort());
+  });
+
+  it('the beach opens with its recording and returns to it most (#144)', () => {
+    const beach = PIECES.beach!;
+    const main = beach.forms.length;
+    expect(choose(beach, -1, Math.random)).toBe(main);
+    const heard = new Map<number, number>();
+    let last = -1;
+    const rnd = mulberry32(7);
+    for (let i = 0; i < 2000; i++) {
+      const next = choose(beach, last, rnd);
+      if (next !== main) expect(next).not.toBe(last);
+      heard.set(next, (heard.get(next) ?? 0) + 1);
+      last = next;
+    }
+    expect(heard.size).toBe(main + 2);
+    expect(heard.get(main)! / 2000).toBeGreaterThan(0.55);
+    for (const take of beach.takes!) expect(existsSync(`public/assets/audio/music/${take.file}.ogg`)).toBe(true);
   });
 
   it('every cue has a measured level', () => {
