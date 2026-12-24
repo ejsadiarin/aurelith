@@ -272,7 +272,7 @@ const GRACE: Manner = {
   },
 };
 
-/** Elian: planted wide, chest up, the shoulders doing the walking. */
+/** Elian: upright and at ease, legs straight under him, the shoulders doing the walking. */
 const POWER: Manner = {
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Idle_Roll: { from: 'Idle_Loop', seconds: 2.8 } },
   rest: 'Idle_Rest',
@@ -283,7 +283,7 @@ const POWER: Manner = {
     if (GAIT.test(f.clip)) {
       const run = f.clip.startsWith('Walk') ? 0 : f.clip.startsWith('Jog') ? 1 : 2;
       const k = FORWARD_GAIT.test(f.clip) ? 1 : 0.5;
-      if (k === 1) f.stance = [1.12, 1.0, 0.95][run];
+      if (k === 1) f.stance = [0.8, 0.85, 0.85][run];
       // Level hips; the shoulders roll over the planted leg and drive round.
       f.pelvis.x += 0.014 * k * f.load;
       f.pelvis.y -= [0.012, 0.01, 0][run];
@@ -291,30 +291,35 @@ const POWER: Manner = {
       f.turn('chest', 'y', [0.13, 0.1, 0.08][run] * k * f.lead);
       f.turn('neck', 'y', -[0.13, 0.1, 0.08][run] * k * f.lead);
       f.turn('neck', 'z', [0.055, 0.05, 0.035][run] * k * f.load);
-      f.turn('chest', 'x', [-0.08, -0.02, 0.02][run]);
-      f.turn('neck', 'x', [0.05, 0.01, 0][run]);
+      f.turn('chest', 'x', [-0.03, -0.01, 0.02][run]);
+      f.turn('neck', 'x', [0.02, 0.01, 0][run]);
       // Arms carried off a broad back.
-      const wide = [0.17, 0.15, 0.1][run];
+      const wide = [0.09, 0.1, 0.08][run];
       f.turn('arm_l', 'z', wide);
       f.turn('arm_r', 'z', -wide);
-      f.feet.l.out = f.feet.r.out = f.feet.l.knee = f.feet.r.knee = [0.14, 0.08, 0.04][run];
+      f.feet.l.out = f.feet.r.out = f.feet.l.knee = f.feet.r.knee = [0.05, 0.04, 0.02][run];
       return;
     }
     if (STANDING.test(f.clip) || f.clip === 'Idle_FoldArms_Loop') {
       const breath = wave(f.u);
-      f.pelvis.x = 0;
-      f.pelvis.y -= 0.022;
-      f.feet.r = { at: [-0.185, -0.055], dy: 0, dz: 0, out: 0.32, knee: 0.26, hang: null, point: 0 };
-      f.feet.l = { at: [0.185, 0.055], dy: 0, dz: 0, out: 0.26, knee: 0.2, hang: null, point: 0 };
-      f.turn('chest', 'x', -0.1 - 0.012 * breath);
-      f.turn('neck', 'x', 0.11);
+      // Straight legs a hip's width apart, a little more weight on the right one (#149: no wide squat, no bowed knees).
+      f.pelvis.x = -0.018 + 0.003 * breath;
+      f.pelvis.y += 0.045;
+      f.turn('pelvis', 'z', -0.035);
+      f.turn('trunk', 'z', 0.03);
+      f.feet.r = { at: [-0.098, -0.025], dy: 0, dz: 0, out: 0.14, knee: 0.02, hang: null, point: 0 };
+      f.feet.l = { at: [0.112, 0.05], dy: 0, dz: 0, out: 0.2, knee: 0.05, hang: null, point: 0 };
+      f.turn('chest', 'x', -0.025 - 0.012 * breath);
+      f.turn('neck', 'x', 0.03);
       if (f.clip === 'Idle_FoldArms_Loop') return;
       f.turn('shoulder_l', 'y', -0.07);
       f.turn('shoulder_r', 'y', 0.07);
-      f.turn('arm_l', 'z', 0.15);
-      f.turn('arm_r', 'z', -0.15);
-      // A thumb in the belt.
-      if (f.clip === 'Idle_Rest') f.hand('l', f.onHips(0.185, 0.05, 0.075), v(1, 0.05, -0.35), v(-0.5, -0.72, 0.45), v(-0.75, 0.1, -0.6), 1);
+      // Arms hang loose beside him, elbows a little back. The right one only when it holds nothing.
+      if (/^Idle_(Loop|Rest|Roll)$/.test(f.clip)) {
+        const sway = 0.006 * breath;
+        f.hand('l', f.onHips(0.268, -0.075, 0.035 + sway), v(0.35, 0, -1), v(-0.1, -1, 0.16), v(-1, 0.05, -0.12), 1);
+        if (f.clip !== 'Idle_Loop') f.hand('r', f.onHips(-0.268, -0.075, 0.03 - sway), v(-0.35, 0, -1), v(0.1, -1, 0.16), v(1, 0.05, -0.12), 1);
+      }
       if (f.clip === 'Idle_Roll') {
         // Loosens the neck and the shoulders, as before a fight.
         const on = smooth(0, 0.15, f.u) * (1 - smooth(0.85, 1, f.u));

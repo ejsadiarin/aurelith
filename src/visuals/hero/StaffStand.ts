@@ -25,7 +25,7 @@ const _none = new THREE.Quaternion();
 /** Of the arm's length: how far out, down and forward of the shoulder the hand holds it. */
 const REST: Record<'seraphine' | 'elian', [out: number, down: number, ahead: number]> = {
   seraphine: [0.6, 0.5, 0.36],
-  elian: [0.62, 0.48, 0.46],
+  elian: [0.52, 0.56, 0.44],
 };
 /** How far the shaft may slide through the hand to stand on the ground, m. */
 const SLIDE = 0.55;

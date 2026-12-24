@@ -198,7 +198,7 @@ const womanly = (p: V3): V3 => {
   return [x, y, z];
 };
 
-/** #129: a fighter: a chest that stands out over a thin waist, round shoulders. */
+/** #129: a fighter: a flat, firm chest over a thin waist, shoulders that are broad but not padded. */
 const manly = (p: V3): V3 => {
   let [x, y, z] = p;
   const side = Math.sign(x) || 1;
@@ -209,9 +209,9 @@ const manly = (p: V3): V3 => {
   const back = bell(y, 1.34, 0.1) * smooth(0.0, 0.06, z) * torso;
   x += side * Math.min(w, 0.15) * (0.13 * bell(y, 1.33, 0.09) * torso - 0.11 * waist);
   z *= 1 - 0.08 * waist;
-  z += -0.044 * chest + 0.014 * back;
+  z += -0.012 * chest + 0.01 * back;
   // Deltoids, upper arms and forearms.
-  const round = y > 1.25 ? 0.2 * bell(w, 0.18, 0.05) + 0.12 * bell(w, 0.265, 0.05) + 0.08 * bell(w, 0.42, 0.05) : 0;
+  const round = y > 1.25 ? 0.13 * bell(w, 0.18, 0.05) + 0.1 * bell(w, 0.265, 0.05) + 0.08 * bell(w, 0.42, 0.05) : 0;
   y = 1.4 + (y - 1.4) * (1 + round);
   z *= 1 + round;
   return [x, y, z];
@@ -244,13 +244,13 @@ const MAN: Shape = {
   parts: {
     Hips: { scale: [1.0, 1.02, 1.03] },
     Spine: { scale: [1.0, 1.04, 1.04] },
-    Chest: { scale: [1.09, 1.04, 1.1] },
-    UpperChest: { scale: [1.23, 1.04, 1.15] },
+    Chest: { scale: [1.07, 1.04, 1.03] },
+    UpperChest: { scale: [1.16, 1.04, 1.03] },
     Neck: { scale: [1.14, 1.08, 1.14] },
     Head: { scale: [0.93, 0.95, 0.95] },
-    Shoulder: { scale: [1.48, 1.04, 1.14] },
-    UpperArm: { scale: [1.07, 1.24, 1.26] },
-    LowerArm: { scale: [1.07, 1.16, 1.18] },
+    Shoulder: { scale: [1.38, 1.04, 1.1] },
+    UpperArm: { scale: [1.07, 1.18, 1.19] },
+    LowerArm: { scale: [1.07, 1.14, 1.15] },
     Hand: { scale: [1.12, 1.12, 1.12] },
     UpperLeg: { scale: [1.06, 1.1, 1.08] },
     LowerLeg: { scale: [1.06, 1.12, 1.08] },
@@ -488,13 +488,15 @@ const trainedSkin = (joint: Joints) => {
 };
 
 /** Blossoms strewn over a cloth: `u`, `v` in metres. Null where the ground shows. */
-const blossoms = (u: number, v: number, cell: number, petal: Rgb, heart: Rgb): Rgb | null => {
+const blossoms = (u: number, v: number, cell: number, petal: Rgb, heart: Rgb, whole: (u: number, v: number) => boolean = () => true): Rgb | null => {
   const [i, j] = [Math.floor(u / cell), Math.floor(v / cell)];
   const rnd = (k: number): number => {
     const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
     return s - Math.floor(s);
   };
   if (rnd(1) < 0.24) return null;
+  // Only where all of it fits.
+  if (!whole((i + 0.5 + (rnd(2) - 0.5) * 0.3) * cell, (j + 0.5 + (rnd(3) - 0.5) * 0.3) * cell)) return null;
   const x = u / cell - i - 0.5 - (rnd(2) - 0.5) * 0.3;
   const y = v / cell - j - 0.5 - (rnd(3) - 0.5) * 0.3;
   const r = Math.hypot(x, y) / (0.27 + 0.12 * rnd(4));
@@ -564,7 +566,6 @@ const beachShirt: Suit = (joint) => {
   const [ground, deep, white, heart, shorts, shortsDeep, cord] = ['#2c7f9c', '#1d5c78', '#f4f1ea', '#f0c070', '#28344f', '#1a2237', '#f1ede4'].map(hex);
   const [hips, chest, neck, knee] = ['C_Hips', 'C_UpperChest', 'C_Neck', 'L_LowerLeg'].map((n) => joint(n));
   const [arm, elbow] = ['L_UpperArm', 'L_LowerArm'].map((n) => Math.abs(joint(n)[0]));
-  const thigh = Math.abs(joint('L_UpperLeg')[0]);
   const band = hips[1] + 0.03;
   const leg = hips[1] - (hips[1] - knee[1]) * 0.5;
   return (p) => {
@@ -578,8 +579,6 @@ const beachShirt: Suit = (joint) => {
         if (front && x > 0.006 && x < 0.011) return cord;
         return Math.abs(Math.sin(round(p, hips[2], 0.13) * 260)) < 0.22 ? shortsDeep : shorts;
       }
-      // A stripe down the outer seam.
-      if (x > thigh + 0.066 && Math.abs(p[2] - hips[2]) < 0.011) return cord;
       return weave(shorts, p);
     }
     const sleeve = x > arm - 0.004 && y > chest[1] - 0.12;
@@ -596,8 +595,8 @@ const beachShirt: Suit = (joint) => {
       if (x < open + 0.013) return deep;
     }
     // Over the shoulders the print lies flat, seen from above.
-    if (y > chest[1] + 0.04) return blossoms(p[0] + 1, p[2] + 2, 0.066, white, heart) ?? weave(ground, p);
-    return blossoms(round(p, chest[2], 0.14) + 1, y, 0.066, white, heart) ?? weave(ground, p);
+    if (y > chest[1] + 0.04) return blossoms(p[0] + 1, p[2] + 2, 0.066, white, heart, (_, v) => Math.abs(v - 2 - chest[2]) < 0.03) ?? weave(ground, p);
+    return blossoms(round(p, chest[2], 0.14) + 1, y, 0.066, white, heart, (u, v) => v < chest[1] + 0.012 && (!front || Math.abs(u - 1) > 0.115)) ?? weave(ground, p);
   };
 };
 
