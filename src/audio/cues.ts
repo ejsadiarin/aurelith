@@ -80,7 +80,7 @@ export type SynthLayer =
   /** Saturated low noise: rumble. */
   | { k: 'crunch'; f0: number; f1: number; dur: number; peak: number; at?: number }
   /** A soft pitched sweep. Never a saw or a square: those are the sci-fi guns #108 took out. */
-  | { k: 'zap'; wave: 'sine' | 'triangle'; f0: number; f1: number; dur: number; peak: number; at?: number }
+  | { k: 'zap'; wave: 'sine' | 'triangle' | 'sawtooth'; f0: number; f1: number; dur: number; peak: number; at?: number }
   | { k: 'bell'; midi: number; dur: number; peak: number; at?: number }
   /** A wordless choir chord that swells and fades. */
   | { k: 'choir'; midi: readonly number[]; dur: number; peak: number; at?: number }
@@ -314,6 +314,9 @@ const TIDAL: AudioCue[] = [
   // Eleventh, Dead Calm: one drop on still water.
   { release: L([s('drip', 1, { rate: 0.8 }), s('water_loop', 0.25, { rate: 0.7, dur: 1.2, in: 0.4 })], [bell(74, 1.6, 0.02, 0.02)]), impact: L([s('drip', 1, { rate: 0.9 }), s('swish', 0.4, { rate: 1.2 })]), priority: 2, tier: 'soft' },
 ];
+
+/** A pure voice: one swept tone. */
+const zapAt = (wave: 'sine' | 'triangle' | 'sawtooth', f0: number, f1: number, dur: number, peak: number, at: number): SynthLayer => ({ k: 'zap', wave, f0, f1, dur, peak, at });
 
 export const CUES: Record<string, AudioCue> = {
   // ---- basic attacks: a swing and a hit, a string and an arrow, a small spell ------------
@@ -779,6 +782,21 @@ export const CUES: Record<string, AudioCue> = {
   'pet:dog': { release: L([s('cloth', 0.3), s('cloth', 0.25, { at: 0.7 })], Array.from({ length: 8 }, (_, i): SynthLayer => ({ k: 'whoosh', f0: i % 2 ? 1500 : 1050, f1: i % 2 ? 1000 : 1400, dur: 0.15, peak: 0.03, q: 1.6, at: 0.4 + i * 0.19 }))), priority: 1, tier: 'soft' },
   'pet:fox': { release: L([s('cloth', 0.28)], [0.5, 0.72, 1.3].map((at, i): SynthLayer => ({ k: 'zap', wave: 'sine', f0: 620 + i * 60, f1: 880, dur: 0.12, peak: 0.02, at }))), priority: 1, tier: 'soft' },
   'pet:horse': { release: L([s('cloth', 0.35), s('cloth', 0.3, { at: 0.8 })], Array.from({ length: 11 }, (_, i): SynthLayer => ({ k: 'whoosh', f0: 520 - i * 18, f1: 300, dur: 0.07, peak: 0.07 * (1 - i / 14), q: 0.9, at: 0.7 + i * 0.05 }))), priority: 1, tier: 'soft' },
+  'pet:wolf': { release: L([s('cloth', 0.3)], [zapAt('sine', 210, 150, 0.7, 0.03, 0.5), zapAt('sine', 190, 240, 0.4, 0.02, 1.3)]), priority: 1, tier: 'soft' },
+  'pet:rabbit': { release: L([s('cloth', 0.22)], Array.from({ length: 6 }, (_, i): SynthLayer => ({ k: 'whoosh', f0: 1900, f1: 1500, dur: 0.05, peak: 0.014, q: 2, at: 0.5 + i * 0.14 }))), priority: 1, tier: 'soft' },
+  'pet:deer': { release: L([s('cloth', 0.3), s('cloth', 0.26, { at: 0.8 })], [zapAt('triangle', 470, 360, 0.24, 0.02, 0.9)]), priority: 1, tier: 'soft' },
+  'pet:doe': { release: L([s('cloth', 0.3), s('cloth', 0.26, { at: 0.8 })], [zapAt('triangle', 560, 430, 0.22, 0.02, 0.9)]), priority: 1, tier: 'soft' },
+  // #140: what animals say, from where they are.
+  'call:duck': { release: at(3.6, L([], [0, 0.2, 0.38, 0.55].map((at, i) => zapAt('sawtooth', 390 - i * 14, 270 - i * 10, 0.13, 0.05 * (1 - i * 0.16), at)))), priority: 0, tier: 'soft' },
+  'call:crow': { release: at(3.0, L([], [0, 0.42, 0.86].flatMap((at) => [zapAt('sawtooth', 640, 470, 0.26, 0.045, at), zapAt('sawtooth', 668, 452, 0.26, 0.03, at + 0.012)]))), priority: 0, tier: 'soft' },
+  'call:chicken': { release: at(2.6, L([], [0, 0.24, 0.45, 0.66].map((at) => zapAt('triangle', 520, 600, 0.08, 0.04, at)).concat(zapAt('triangle', 610, 820, 0.12, 0.05, 0.92), zapAt('triangle', 820, 540, 0.3, 0.05, 1.02)))), priority: 0, tier: 'soft' },
+  'call:songbird': { release: at(1.5, L([], [[0, 3300, 4300], [0.11, 4100, 3300], [0.24, 3400, 4500], [0.33, 4400, 3500], [0.46, 3900, 3900], [0.55, 3900, 3900], [0.64, 3900, 3700]].map(([at, f0, f1]) => zapAt('sine', f0, f1, 0.085, 0.022, at)))), priority: 0, tier: 'faint' },
+  'call:heron': { release: at(3.2, L([], Array.from({ length: 9 }, (_, i) => zapAt('triangle', 760 - i * 9, 690 - i * 9, 0.075, 0.045 * (1 - i * 0.07), i * 0.068)))), priority: 0, tier: 'soft' },
+  'call:deer': { release: at(3.6, L([], [zapAt('triangle', 540, 390, 0.34, 0.035, 0)])), priority: 0, tier: 'soft' },
+  // One long breath: up, held, and falling away, with a paler voice above it.
+  'call:wolf': { release: L([], [zapAt('sine', 290, 470, 1.1, 0.06, 0), zapAt('sine', 470, 480, 2.1, 0.07, 0.6), zapAt('sine', 480, 340, 1.5, 0.05, 2.1), zapAt('triangle', 940, 960, 2, 0.008, 0.7)]), priority: 1, tier: 'soft' },
+  // Slow and very low, answered once.
+  'call:whale': { release: L([], [zapAt('sine', 92, 168, 2.4, 0.09, 0), zapAt('sine', 168, 118, 2.2, 0.08, 1.8), zapAt('sine', 336, 240, 2, 0.02, 1.9), zapAt('sine', 210, 310, 1.8, 0.05, 4), zapAt('sine', 310, 150, 2.8, 0.05, 5.3)]), priority: 1, tier: 'soft' },
   'ui:ready': { release: L([s('ui_chime', 0.25)]), priority: 0, tier: 'faint' },
   'ui:denied': { release: L([s('ui_error', 0.3)], [sub(90, 60, 0.12, 0.05)]), priority: 0, tier: 'faint' },
 };

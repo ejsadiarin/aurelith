@@ -80,6 +80,18 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'creature-cat', url: 'assets/models/creatures/cat.glb', kind: 'gltf', group: 'lazy', bytes: 274480 },
   { id: 'creature-dog', url: 'assets/models/creatures/dog.glb', kind: 'gltf', group: 'lazy', bytes: 281984 },
   { id: 'creature-horse', url: 'assets/models/creatures/horse.glb', kind: 'gltf', group: 'lazy', bytes: 202668 },
+  { id: 'creature-wolf', url: 'assets/models/creatures/wolf.glb', kind: 'gltf', group: 'lazy', bytes: 472544 },
+  { id: 'creature-deer', url: 'assets/models/creatures/deer.glb', kind: 'gltf', group: 'lazy', bytes: 288312 },
+  { id: 'creature-doe', url: 'assets/models/creatures/doe.glb', kind: 'gltf', group: 'lazy', bytes: 286720 },
+  { id: 'creature-rabbit', url: 'assets/models/creatures/rabbit.glb', kind: 'gltf', group: 'lazy', bytes: 251200 },
+  { id: 'creature-songbird', url: 'assets/models/creatures/songbird.glb', kind: 'gltf', group: 'lazy', bytes: 132764 },
+  { id: 'creature-crow', url: 'assets/models/creatures/crow.glb', kind: 'gltf', group: 'lazy', bytes: 140704 },
+  { id: 'creature-heron', url: 'assets/models/creatures/heron.glb', kind: 'gltf', group: 'lazy', bytes: 193752 },
+  { id: 'creature-duck', url: 'assets/models/creatures/duck.glb', kind: 'gltf', group: 'lazy', bytes: 168092 },
+  { id: 'creature-chicken', url: 'assets/models/creatures/chicken.glb', kind: 'gltf', group: 'lazy', bytes: 161188 },
+  { id: 'creature-crab', url: 'assets/models/creatures/crab.glb', kind: 'gltf', group: 'lazy', bytes: 128320 },
+  { id: 'creature-turtle', url: 'assets/models/creatures/turtle.glb', kind: 'gltf', group: 'lazy', bytes: 157556 },
+  { id: 'creature-whale', url: 'assets/models/creatures/whale.glb', kind: 'gltf', group: 'lazy', bytes: 230648 },
   // #128 set-pieces of the anime world: assets-src/blender/world/export_places.py, scripts/assets/build-places.ts.
   { id: 'world-places', url: 'assets/world/places.glb', kind: 'gltf', group: 'boot', bytes: 1426264 },
   // Emberwick's houses: assets-src/blender/world/houses.py.

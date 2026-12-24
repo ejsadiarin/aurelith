@@ -27,7 +27,7 @@ try {
   await waitForPlaying(page, { timeout: 120_000 });
   await debug(page, "__a.settings.preset('high')");
   const groups = [...new Set((await all()).map((c) => c.group))];
-  check(groups.length >= 11, `${groups.length} groups, ${(await all()).length} animals`);
+  check(groups.length >= 35, `${groups.length} groups, ${(await all()).length} animals`);
 
   // #148: who stands still is visited, and the real key pets. First of all: the village's raid would follow the hero.
   await run('__a.pause();');
@@ -47,7 +47,7 @@ try {
   check(early === '' && label === 'Pet the fox' && (await of('ember-foxes')).some((c) => c.state === 'pet'), `a fox comes to who waits ("${label}") and is petted`);
   await debug(page, '__a.pause(false)');
 
-  const places: Array<[string, number, number]> = [['pier-gulls', -38, 846], ['ember-foxes', 574, 250], ['spirit-foxes', -790, 58], ['arctic-foxes', 716, -690], ['village-dog', 662, 196], ['meadow-horses', 100, 300], ['peak-eagles', -760, -748]];
+  const places: Array<[string, number, number]> = [['pier-gulls', -38, 846], ['ember-foxes', 574, 250], ['spirit-foxes', -790, 58], ['arctic-foxes', 716, -690], ['village-dog', 662, 196], ['meadow-horses', 100, 300], ['peak-eagles', -760, -748], ['field-rabbits', 20, 50], ['lake-cranes', -62, -545], ['village-hens', 668, 200], ['steppe-wolves', 750, -716], ['beach-crabs', -14, 846], ['flower-rabbits', -462, 508]];
   for (const [group, x, z] of places) {
     await debug(page, `__a.teleport(${x}, ${z})`);
     await page.waitForTimeout(1300);
@@ -56,6 +56,15 @@ try {
     const withThem = await fps();
     check(near > 0 && withThem >= 60, `${group}: ${near} in sight, ${withThem.toFixed(0)} fps`);
   }
+
+  // Small life turns up by itself, each kind in its place and hour.
+  await run('__a.pause();');
+  for (const [kind, x, z, hour] of [['butterfly', 20, 60, 11], ['dragonfly', 40, -6, 11], ['koi', 40, -6, 11], ['glow', -776, 74, 22.5], ['moth', -776, 74, 22.5]] as const) {
+    await run(`__a.mood.hour(${hour}); __a.teleport(${x}, ${z}); await __a.step(600, { render: false });`);
+    const n = await debug<number>(page, `__a.small().filter((s) => s.kind === '${kind}' && s.shown > 0.6).length`);
+    check(n >= 5, `${kind}: ${n} within ten seconds`);
+  }
+  await run('__a.mood.hour(11);');
 
   // Up close: a fox makes off, nothing stops the hero, nothing can be aimed at.
   await run("__a.pause(); __a.teleport(620, 290); await __a.step(5, { render: false });");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
-import { Beast, Bird, type BeastWays, type BirdWays, type Land, type Stir } from '../src/world/creatures/brain';
-import { EYRIE } from '../src/world/creatures/Creatures';
+import { Beast, Bird, newSkein, Passing, room, type BeastWays, type BirdWays, type Land, type Stir } from '../src/world/creatures/brain';
+import { EYRIE, KINDS } from '../src/world/creatures/Creatures';
 import { PILLARS } from '../src/world/anime/sites';
 import { mulberry32 } from '../src/world/noise';
 
@@ -120,11 +120,85 @@ describe('birds (#140)', () => {
   });
 });
 
+/** A pond 1 m deep, its shallows 6 to 8 m from the middle. */
+const pond: Land = { ground: (x, z) => (Math.hypot(x, z) < 6 ? -1 : Math.hypot(x, z) < 8 ? -0.2 : 0.3), water: (x, z) => (Math.hypot(x, z) < 8 ? 0 : -Infinity), open: (x, z) => Math.hypot(x, z) > 8, road: () => true };
+
+describe('at the water (#140)', () => {
+  it('ducks stay afloat and off the bank, whoever comes', () => {
+    const duck = new Beast({ ...fox, home: { x: 0, z: 0, r: 5 }, wet: 'swim', bulk: 0.6 }, mulberry32(3), pond);
+    live(duck, 120, () => ({ ...far, x: Math.sin(duck.body.x) * 7, z: 3, speed: 3 }), () => {
+      expect(duck.body.y).toBe(0);
+      expect(Math.hypot(duck.body.x, duck.body.z)).toBeLessThan(6.2);
+    }, pond);
+  });
+  it('a heron walks in the shallows, neither on land nor in the deep', () => {
+    expect([room(pond, 0, 0, 0.5, 'wade'), room(pond, 7, 0, 0.5, 'wade'), room(pond, 9, 0, 0.5, 'wade')]).toEqual([false, true, false]);
+    const heron = new Bird({ ...gull, perches: [{ x: 7, z: 0 }, { x: 0, z: 7 }], wet: 'wade', habits: ['peck'], rest: [300, 400] }, new Set(), mulberry32(2), pond);
+    live(heron, 60, far, () => {
+      if (!heron.flying) expect(room(pond, heron.body.x, heron.body.z, 0.3, 'wade')).toBe(true);
+    }, pond);
+  });
+  it('birds stay on their perches at night', () => {
+    const b = new Bird({ ...gull, rest: [2, 3] }, new Set(), mulberry32(4), flat);
+    live(b, 80, { ...far, dark: 1 });
+    expect(b.flying).toBe(false);
+  });
+});
+
+describe('a passing skein (#140)', () => {
+  const flight = (): Passing[] => {
+    const one = newSkein();
+    const rnd = mulberry32(5);
+    return Array.from({ length: 7 }, (_, i) => new Passing(i, one, rnd));
+  };
+  it('comes up beside someone who flies, keeps company, never touches, and leaves', () => {
+    const all = flight();
+    const hero = { ...far, x: 0, y: 40, z: 0, speed: 16 };
+    let near = 0;
+    let close = Infinity;
+    let gone = false;
+    for (let t = 0; t < 80; t += 1 / 60) {
+      hero.z += 16 / 60;
+      for (const b of all) b.update(1 / 60, hero, flat);
+      const d = Math.min(...all.map(({ body: b }) => Math.hypot(b.x - hero.x, b.y - hero.y, b.z - hero.z)));
+      close = Math.min(close, d);
+      if (d < 16) near += 1 / 60;
+      if (near > 5 && all.every((b) => b.body.y < -400)) gone = true;
+    }
+    expect(near).toBeGreaterThan(12);
+    expect(close).toBeGreaterThan(2);
+    expect(gone).toBe(true);
+  });
+  it('passes high over a walker, and not at night', () => {
+    const all = flight();
+    let low = Infinity;
+    let seen = false;
+    live2(all, 60, { ...far, x: 0, y: 0, z: 0 }, (y) => {
+      if (y > -400) {
+        seen = true;
+        low = Math.min(low, y);
+      }
+    });
+    expect(seen).toBe(true);
+    expect(low).toBeGreaterThan(25);
+    const dark = flight();
+    let up = false;
+    live2(dark, 60, { ...far, x: 0, y: 0, z: 0, dark: 1 }, (y) => (up ||= y > -400));
+    expect(up).toBe(false);
+  });
+});
+function live2(all: Passing[], seconds: number, stir: Stir, each: (y: number) => void): void {
+  for (let t = 0; t < seconds; t += 1 / 60) for (const b of all) {
+    b.update(1 / 60, stir, flat);
+    each(b.body.y);
+  }
+}
+
 it('the eagles fly clear of every pillar', () => {
   expect(EYRIE.r).toBeGreaterThan(20);
   for (const p of PILLARS) expect(Math.hypot(p.x - EYRIE.x, p.z - EYRIE.z) - p.r).toBeGreaterThan(EYRIE.r * 1.15);
 });
 
 it('every body is there', () => {
-  for (const k of ['gull', 'eagle', 'fox', 'cat', 'dog', 'horse']) expect(existsSync(`public/assets/models/creatures/${k}.glb`)).toBe(true);
+  for (const k of KINDS) expect(existsSync(`public/assets/models/creatures/${k}.glb`)).toBe(true);
 });

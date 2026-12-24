@@ -10,7 +10,7 @@
  * - _GROOM: fur length (0–1), what it is when it isn't fur (`PART`), and how
  *   much the feather pattern shows.
  */
-import { clearOf, HEADS, sculpt, type Eye, type HeadStyle, type V3 } from './heads';
+import { clearOf, HEADS, sculpt, type Eye, type HeadStyle, type Trim, type V3 } from './heads';
 import { horseHair, type Lock } from './locks';
 
 export const PART = { fur: 0, nose: 1, iris: 2, pupil: 3, glint: 4, lid: 5, mouth: 6, horn: 7, beak: 8, skin: 9, mane: 10, whisker: 11 } as const;
@@ -35,7 +35,7 @@ export interface Groomed {
 }
 
 /** What a point wears: shares of dark, light, mark; folds; fur; part; feathers. */
-interface Wear {
+export interface Wear {
   dark: number;
   light: number;
   mark: number;
@@ -55,7 +55,7 @@ interface Bend {
   mirror?: boolean;
 }
 
-interface Style {
+export interface Style {
   bends: Bend[];
   /** p: the point on the source body; on(bones): how much of it hangs on them; key: its palette key's share. */
   wear(p: V3, on: (bones: RegExp) => number, key: (k: number) => number): Wear;
@@ -63,6 +63,8 @@ interface Style {
   eye?: Eye;
   /** A head of its own in place of the source's. */
   head?: HeadStyle;
+  /** Small things set on the head, where it keeps the body's own. */
+  trims?: Trim[];
   /** Hair that hangs. */
   locks?: Lock[];
   levels: number;
@@ -89,7 +91,7 @@ function noise(x: number, y: number, z: number): number {
   return n * 2 - 1;
 }
 
-const HEAD = /^(head|nose|mouth|head_tip|mouth_tip)$/;
+const HEAD = /^(head|nose|mouth|head_tip|mouth_tip|head_leaf)$/;
 const MUZZLE = /^(nose|mouth|head_tip|mouth_tip)$/;
 const EAR = /^ear/;
 const TAIL = /^tail/;
@@ -115,9 +117,89 @@ const innerEar = (p: V3, on: (b: RegExp) => number): number => on(EAR) * step(1.
 /** The pale throat runs on into the head's. */
 const throat = (p: V3, on: (b: RegExp) => number): number => (1 - on(LEG)) * step(1.36, 1.24, p[1]) * step(0.72, 0.84, p[2]);
 
-const plain = (): Wear => ({ dark: 0, light: 0, mark: 0, fold: 0, fur: 0, part: PART.fur, feather: 0 });
+export const plain = (): Wear => ({ dark: 0, light: 0, mark: 0, fold: 0, fur: 0, part: PART.fur, feather: 0 });
+
+/** A deer out of the horse: slender, short-tailed, with a head of its own. */
+const deer = (head: HeadStyle): Style => ({
+  levels: 1,
+  head,
+  bends: [
+    { bones: /^(spine_[123]|ribcage|hips)|pelvis|scapula/, at: [0, 1.34, 0], scale: [0.7, 0.76, 0.94] },
+    { bones: /humerus|leg_upper/, at: [0.15, 1.1, 0], scale: [0.66, 1, 0.9], mirror: true },
+    { bones: /front_leg_(lower|ankle|foot|leaf)/, at: [0.15, 0, 0.6], scale: [0.62, 1, 0.64], mirror: true },
+    { bones: /back_leg_(lower|ankle|foot|toe|leaf)/, at: [0.18, 0, -0.72], scale: [0.6, 1, 0.68], mirror: true },
+    { bones: /^spine_[45]$/, at: [0, 1.5, 0.76], scale: [0.62, 0.84, 0.86] },
+    // The neck's open end goes inside the new one.
+    { bones: /^(spine_6|head)$/, at: [0, 1.66, 0.94], scale: [0.45, 0.62, 0.62] },
+    { bones: TAIL, at: [0, 1.36, -0.66], scale: [1.35, 0.95, 0.2] },
+  ],
+  wear(p, on) {
+    const w = plain();
+    const wob = noise(p[0] * 5, p[1] * 5, p[2] * 5);
+    if (on(/leaf|toe/) * step(0.075, 0.05, p[1]) > 0.5) return { ...w, part: PART.horn };
+    const trunk = on(/^(spine|ribcage|hips)|pelvis|scapula|humerus|leg_upper/);
+    // White spots in rows, a dark line along the back, a white belly and rump.
+    const [u, v] = [p[2] * 8.5 + (Math.floor(p[1] * 8) % 2) * 0.5, p[1] * 8];
+    const spot = step(0.27, 0.17, Math.hypot(u - Math.floor(u) - 0.5 + 0.2 * wob, v - Math.floor(v) - 0.5));
+    const rump = step(-0.62, -0.74, p[2]) * step(0.95, 1.05, p[1]);
+    w.light = clamp(Math.max(spot * trunk * step(1.05, 1.14, p[1]) * step(1.52, 1.46, p[1]) * step(0.55, 0.4, p[2]), step(1.03, 0.94, p[1]) * on(/^(ribcage|spine|hips)/), rump, step(0.1, 0.05, Math.abs(p[0])) * step(0.8, 0.86, p[2]) * step(1.5, 1.3, p[1]) * 0.8, 0.5 * step(0.6, 0.4, p[1]) * on(/leg/) * step(0.17, 0.12, Math.abs(p[0]))));
+    w.dark = clamp(on(TAIL) * step(1.36, 1.4, p[1]) * 0.8) * (1 - w.light);
+    w.mark = clamp(step(0.06, 0.02, Math.abs(p[0])) * step(1.4, 1.46, p[1]) + 0.4 * step(1.35, 1.5, p[1])) * (1 - w.light);
+    w.fur = on(TAIL) > 0.5 ? 0.9 : 0.3 * (1 - on(/leg_(lower|ankle|foot|toe)/));
+    return w;
+  },
+});
 
 export const STYLES: Record<string, Style> = {
+  deer: deer(HEADS.deer),
+  doe: deer(HEADS.doe),
+  wolf: {
+    levels: 1,
+    head: HEADS.wolf,
+    bends: [
+      { bones: /^spine_[45]$/, at: [0, 1.2, 0.72], scale: [1.2, 1.14, 1.04] },
+      { bones: /^(hips|spine_[123]|stomach)|shoulder|pelvis/, at: [0, 1.12, 0], scale: [1.02, 1.02, 1] },
+      { bones: /leg_upper/, at: [0.15, 0.85, 0], scale: [1.2, 1, 1.12], mirror: true },
+      { bones: LEG, at: [0.15, 0, 0], scale: [1.42, 1, 1.22], mirror: true },
+      { bones: TAIL, at: [0, 1.08, -0.84], scale: [0.84, 0.84, 0.78] },
+    ],
+    wear(p, on) {
+      const w = plain();
+      const rough = 0.07 * noise(p[0] * 7, p[1] * 7, p[2] * 7);
+      const grizzle = 0.5 + 0.5 * noise(p[0] * 16, p[1] * 16, p[2] * 9);
+      const saddle = step(1.12, 1.32, p[1] + rough) * (1 - on(HEAD));
+      const bib = step(1.2, 1.02, p[1] + rough * 1.5 + Math.abs(p[0]) * 0.5) * step(0.42, 0.7, p[2]) * (1 - on(LEG));
+      const legs = on(LEG) * Math.max(step(0.4, 0.2, p[1] + rough), step(0.13, 0.1, Math.abs(p[0])));
+      w.light = clamp(Math.max(bib, throat(p, on), legs, step(0.88, 0.76, p[1] + rough) * on(TRUNK)));
+      w.mark = clamp((saddle * (0.45 + 0.55 * grizzle) + on(TAIL) * step(1.02, 1.12, p[1]) * 0.7) * (1 - w.light));
+      w.dark = clamp(Math.max(on(TAIL) * step(-1.55, -1.72, p[2] + rough), saddle * step(0.09, 0.02, Math.abs(p[0])) * 0.6 * grizzle));
+      w.fur = coatLength(p, on) * 0.95 + 0.1 * step(0.3, 0.7, p[2]) * step(1.05, 1.3, p[1]);
+      if (on(LEG) > 0.5) w.fur *= 0.7;
+      return w;
+    },
+  },
+  whale: {
+    levels: 2,
+    bends: [],
+    wear(p, on) {
+      const w = plain();
+      const wob = noise(p[0] * 3, p[1] * 3, p[2] * 3);
+      const fin = on(/fin/);
+      const belly = step(-0.02, -0.16, p[1] + 0.05 * wob) * step(-1.2, -0.5, p[2]) * (1 - fin);
+      w.light = clamp(Math.max(belly, fin * step(-0.2, -0.5, p[1]) * 0.35));
+      // Throat pleats.
+      w.fold = belly * step(0.1, 0.5, p[2]) * step(0.1, 0.8, Math.sin(p[0] * 58)) * 0.9;
+      w.mark = clamp(0.5 + 0.7 * wob) * (1 - w.light) * step(-0.1, 0.35, p[1] + 0.1);
+      w.dark = clamp(Math.max(on(/back_fin|tail_[678]/) * 0.5, fin * 0.35)) * (1 - w.light);
+      // Stars on its back and flanks.
+      const cell = [p[0] * 6.5, p[1] * 6.5, p[2] * 6.5].map(Math.floor);
+      const h = hash(cell[0], cell[1], cell[2]);
+      const at = [h, (h * 17.3) % 1, (h * 41.7) % 1].map((v, k) => (cell[k] + 0.25 + 0.5 * v) / 6.5);
+      if (h > 0.55 && w.light < 0.2 && Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < 0.022 + 0.022 * ((h * 91) % 1)) w.part = PART.glint;
+      return w;
+    },
+    eye: { at: [0.5, -0.02, 0.98], r: 0.05, turn: 1.35, slit: 1, up: -0.02, pupil: 0.6, lid: 0.3 },
+  },
   fox: {
     levels: 1,
     head: HEADS.fox,
@@ -396,7 +478,9 @@ export function groom(source: Source, style: Style): Groomed {
       wears.push({ ...plain(), ...paint, fur: paint.fur * clearOf(own.trims, p), ...(skin ? { part: PART.skin, fur: 0 } : {}) });
     }
     for (const i of indices) tris.push(first + i);
-    for (const trim of own.trims) {
+  }
+  if (head >= 0) {
+    for (const trim of style.head?.trims ?? style.trims ?? []) {
       const from = shape.points.length;
       const rows = trim.kind === 'ball' ? 10 : trim.points.length - 1;
       const cols = trim.kind === 'ball' ? 16 : 5;

@@ -26,7 +26,7 @@ import { World } from '../world/World';
 import type { VoxelTerrain } from '../world/VoxelTerrain';
 import { ContactShadows } from '../visuals/ContactShadows';
 import { regionAt } from '../world/regions';
-import type { CreatureKind } from '../world/creatures/Creatures';
+import { KINDS, type CreatureKind } from '../world/creatures/Creatures';
 import { waterScene } from '../world/anime/WaterPass';
 import { LAYER } from '../physics/Physics';
 import type { BreakableTarget, Footing } from '../world/Destruction';
@@ -563,8 +563,7 @@ export class GameBase {
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
     this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village')])));
     this.world.raiseSmallLife();
-    const kinds: CreatureKind[] = ['gull', 'eagle', 'fox', 'cat', 'dog', 'horse'];
-    const bodies = await Promise.all(kinds.map(async (kind) => [kind, await this.assets.load<GLTF>(`creature-${kind}`)] as const));
+    const bodies = await Promise.all(KINDS.map(async (kind) => [kind, await this.assets.load<GLTF>(`creature-${kind}`)] as const));
     this.world.raiseCreatures(new Map(bodies.filter((b): b is [CreatureKind, GLTF] => b[1] !== null)));
     await this.vfx.matter.load(import.meta.env.BASE_URL ?? '/');
     // Rehearse every VFX once far below the world so lazily-made materials

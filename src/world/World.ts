@@ -600,11 +600,16 @@ export class World {
     const t = this.terrainField;
     this.small = new SmallLife({
       ground: (x, z) => t.heightAt(x, z),
-      water: (x, z) => (t.waterMask(x, z, 0) > 0.3 ? this.waterLevel(x, z) : -Infinity),
+      water: (x, z) => this.waterAt(x, z),
       suits: (kind, x, z) => this.suits(kind, x, z),
     });
     this.group.add(this.small.group);
     this.small.visible = this.zoneId === 'valley';
+  }
+
+  /** The level of pond, brook or river there; -Infinity on dry land. */
+  private waterAt(x: number, z: number): number {
+    return this.terrainField.waterMask(x, z, 0) > 0.3 ? this.waterLevel(x, z) : -Infinity;
   }
 
   private waterLevel(x: number, z: number): number {
@@ -644,6 +649,8 @@ export class World {
     if (this.creatures || models.size === 0) return;
     const t = this.terrainField;
     this.creatures = new Creatures(models, {
+      water: (x, z) => this.waterAt(x, z),
+      roofs: () => this.destruction.marks('chimney'),
       ground: (x, z) => t.heightAt(x, z),
       road: (x, z) => t.pathEdge(x, z) < 0.2,
       open: (x, z, bulk) => t.waterMask(x, z, 0.1) < 0.02 && !t.isProtected(x, z, 0.3) && !this.scatterField?.trunkAt(x, z, bulk) && this.destruction.matterAt(x, z) === null,
@@ -1399,7 +1406,7 @@ export class World {
       this.grass.setAttractor(focus.x, this.heightAt(focus.x, focus.z), focus.z, GATHER_PULL_RADIUS, pull.x);
       this.grass.update(focus, this.viewCamera, dt);
       this.villagers.update(dt, elapsed, focus);
-      this.creatures?.update(dt, focus, this.viewCamera?.position);
+      this.creatures?.update(dt, focus, this.viewCamera?.position, mood.night);
       if (this.small) {
         const s = this.smallStir;
         const gone = Math.hypot(focus.x - s.x, focus.z - s.z);

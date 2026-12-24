@@ -100,6 +100,11 @@ export class Game extends SettingsLayer {
       this.updateEmberwick(dt);
       this.updateInteractionTarget();
       this.updatePat();
+      const heard = this.world.wildlife?.heard;
+      if (heard) {
+        this.audio.cue(`call:${heard.kind}`, { at: heard });
+        this.world.wildlife!.heard = null;
+      }
       this.updateVictoryCountdown(dt);
       this.updateAim(dt);
       if (this.pilgrim) {

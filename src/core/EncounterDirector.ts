@@ -36,7 +36,7 @@ import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { TidalStance } from './TidalStance';
 
-const PET_LABEL: Partial<Record<CreatureKind, string>> = { cat: 'Pet the cat', dog: 'Pet the dog', fox: 'Pet the fox', horse: 'Stroke the horse' };
+const PET_LABEL: Partial<Record<CreatureKind, string>> = { cat: 'Pet the cat', dog: 'Pet the dog', fox: 'Pet the fox', horse: 'Stroke the horse', wolf: 'Pet the wolf', rabbit: 'Pet the rabbit', deer: 'Stroke the stag', doe: 'Stroke the deer' };
 
 /**
  * Shrines, the Warden, interaction, HUD presentation, loot and player death/respawn.
@@ -268,7 +268,7 @@ export class EncounterDirector extends TidalStance {
     if (!friend) return;
     friend.brain.pet();
     this.playerFacing = Math.atan2(friend.x - this.playerPos.x, friend.z - this.playerPos.z);
-    const tall = friend.kind === 'horse';
+    const tall = friend.kind === 'horse' || friend.kind === 'deer' || friend.kind === 'doe';
     // By turns a hand over the head and one under the chin.
     this.patted = this.pats++ % 2 === 0 ? friend.brain : null;
     if (!tall) this.mage.play('kneel');

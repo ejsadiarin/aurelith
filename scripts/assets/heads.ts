@@ -32,7 +32,7 @@ export interface Eye {
 /** A small thing set on the face: an ellipsoid or a line. */
 export type Trim =
   | { kind: 'ball'; at: V3; r: V3; part: 'nose' | 'pink' | 'mouth'; wedge?: number }
-  | { kind: 'line'; points: V3[]; r: number; part: 'mouth' | 'whisker' };
+  | { kind: 'line'; points: V3[]; r: number; part: 'mouth' | 'whisker' | 'mane' };
 
 export interface HeadPaint {
   dark: number;
@@ -50,24 +50,26 @@ export interface HeadStyle {
   hang(p: V3): Hang;
   eye: Eye;
   trims: Trim[];
+  /** The space it is sculpted in, where it is not the fox's. */
+  box?: [V3, V3];
 }
 
-const clamp = (v: number, a = 0, b = 1): number => Math.min(b, Math.max(a, v));
-const step = (a: number, b: number, v: number): number => {
+export const clamp = (v: number, a = 0, b = 1): number => Math.min(b, Math.max(a, v));
+export const step = (a: number, b: number, v: number): number => {
   const t = clamp((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
-const melt = (a: number, b: number, k: number): number => {
+export const melt = (a: number, b: number, k: number): number => {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
   return Math.min(a, b) - h * h * k * 0.25;
 };
-const ball = (p: V3, c: V3, r: V3): number => {
+export const ball = (p: V3, c: V3, r: V3): number => {
   const k = Math.hypot((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2]);
   const g = Math.hypot((p[0] - c[0]) / r[0] ** 2, (p[1] - c[1]) / r[1] ** 2, (p[2] - c[2]) / r[2] ** 2);
   return g < 1e-6 ? -Math.min(...r) : (k * (k - 1)) / g;
 };
 /** A capsule that tapers from a to b. */
-const taper = (p: V3, a: V3, b: V3, ra: number, rb: number): number => {
+export const taper = (p: V3, a: V3, b: V3, ra: number, rb: number): number => {
   const d = [0, 1, 2].map((i) => b[i] - a[i]);
   const t = clamp(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2));
   return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t, p[2] - a[2] - d[2] * t) - ra - (rb - ra) * t;
@@ -160,6 +162,27 @@ const foxField = (p: V3): number => {
   return melt(d, ear(x, FOX_EAR), 0.045);
 };
 
+const WOLF_EAR: Ear = { base: [0.155, 1.53, 0.99], tip: [0.215, 1.78, 1.0], wide: 0.13, thick: 0.056, open: 0.32 };
+const wolfField = (p: V3): number => {
+  const x: V3 = [Math.abs(p[0]), p[1], p[2]];
+  let d = ball(x, [0, 1.405, 1.0], [0.262, 0.215, 0.262]);
+  d = melt(d, ball(x, [0.175, 1.29, 0.97], [0.165, 0.17, 0.16]), 0.1);
+  d = melt(d, taper(x, [0, 1.345, 1.17], [0, 1.285, 1.47], 0.115, 0.066), 0.08);
+  d = melt(d, ball(x, [0, 1.232, 1.33], [0.056, 0.036, 0.13]), 0.04);
+  d = melt(d, taper(x, [0, 1.3, 0.98], [0, 1.08, 0.74], 0.2, 0.25), 0.09);
+  return melt(d, ear(x, WOLF_EAR), 0.045);
+};
+const DEER_EAR: Ear = { base: [0.088, 1.885, 1.105], tip: [0.3, 2.02, 1.07], wide: 0.074, thick: 0.034, open: 0.25 };
+const deerField = (p: V3): number => {
+  const x: V3 = [Math.abs(p[0]), p[1], p[2]];
+  let d = ball(x, [0, 1.81, 1.17], [0.108, 0.115, 0.145]);
+  d = melt(d, taper(x, [0, 1.775, 1.25], [0, 1.655, 1.475], 0.082, 0.05), 0.07);
+  d = melt(d, ball(x, [0, 1.655, 1.49], [0.052, 0.045, 0.04]), 0.03);
+  d = melt(d, ball(x, [0.055, 1.755, 1.2], [0.055, 0.07, 0.085]), 0.05);
+  d = melt(d, taper(x, [0, 1.77, 1.1], [0, 1.54, 0.86], 0.094, 0.104), 0.07);
+  return melt(d, ear(x, DEER_EAR), 0.03);
+};
+
 /** A line laid on the face through x, y. */
 const laid = (field: (p: V3) => number, list: Array<[number, number]>, sink = 0.002): V3[] => list.map(([x, y]) => [x, y, faceZ(field, x, y) - sink]);
 const mirrored = (list: Array<[number, number]>): Array<[number, number]> => list.map(([x, y]) => [-x, y]);
@@ -172,13 +195,80 @@ SHIBA_EYE.at[2] = faceZ(shibaField, SHIBA_EYE.at[0], SHIBA_EYE.at[1]);
 const FOX_EYE: Eye = { at: [0.112, 1.402, 0], r: 0.054, turn: 0.55, up: 0.05, tilt: 0.38, slit: 0.7, pupil: 0.62, tall: 0.84, dome: 0.38, lid: 0.3 };
 FOX_EYE.at[2] = faceZ(foxField, FOX_EYE.at[0], FOX_EYE.at[1]);
 
+const WOLF_EYE: Eye = { at: [0.11, 1.412, 0], r: 0.045, turn: 0.52, up: 0.04, tilt: 0.42, slit: 1, pupil: 0.46, tall: 0.78, dome: 0.38, lid: 0.42 };
+WOLF_EYE.at[2] = faceZ(wolfField, WOLF_EYE.at[0], WOLF_EYE.at[1]);
+/** A deer's eyes sit at the side: found along x, not from the front. */
+const DEER_EYE: Eye = { at: [0.2, 1.822, 1.215], r: 0.036, turn: 1.05, up: 0.06, slit: 1, pupil: 0.72, tall: 0.92, dome: 0.5, lid: 0.22 };
+while (deerField(DEER_EYE.at) > 0) DEER_EYE.at[0] -= 0.001;
+DEER_EYE.at[0] -= 0.008;
+
 const toEye = (p: V3, e: Eye): number => Math.hypot(Math.abs(p[0]) - e.at[0], p[1] - e.at[1], p[2] - e.at[2]) / e.r;
 
 const CAT_MOUTH: Array<[number, number]> = [[0, 1.302], [0.003, 1.28], [0.018, 1.263], [0.04, 1.258], [0.062, 1.266], [0.078, 1.281]];
 const FOX_MOUTH: Array<[number, number]> = [[0, 1.236], [0.014, 1.23], [0.034, 1.236], [0.055, 1.247], [0.076, 1.262], [0.092, 1.279]];
+const WOLF_MOUTH: Array<[number, number]> = [[0, 1.262], [0.018, 1.25], [0.042, 1.252], [0.066, 1.264], [0.088, 1.283], [0.104, 1.302]];
+/** Antlers: a beam that sweeps up and back, with three points. */
+const ANTLER: V3[][] = [
+  [[0.055, 1.9, 1.13], [0.085, 2.0, 1.07], [0.17, 2.12, 0.98], [0.255, 2.27, 0.95], [0.285, 2.42, 1.0], [0.26, 2.54, 1.07]],
+  [[0.08, 1.98, 1.08], [0.09, 2.03, 1.18], [0.075, 2.11, 1.27]],
+  [[0.19, 2.15, 0.97], [0.21, 2.25, 1.06], [0.19, 2.35, 1.15]],
+  [[0.27, 2.3, 0.95], [0.33, 2.4, 0.9], [0.36, 2.5, 0.89]],
+];
+const antlers = (): Trim[] => [1, -1].flatMap((side) => ANTLER.map((line, i): Trim => ({ kind: 'line', part: 'mane', r: i ? 0.015 : 0.024, points: line.map(([x, y, z]): V3 => [x * side, y, z]) })));
 const DOG_MOUTH: Array<[number, number]> = [[0, 1.29], [0.002, 1.272], [0.02, 1.256], [0.045, 1.254], [0.07, 1.264], [0.094, 1.284], [0.108, 1.303]];
 
+const deer = (buck: boolean): HeadStyle => ({
+  field: deerField,
+  box: [[-0.36, 1.34, 0.66], [0.36, 2.12, 1.6]],
+  eye: DEER_EYE,
+  hang: (p) => {
+    const back = step(1.12, 0.94, p[2]) * step(1.86, 1.7, p[1]);
+    const { t } = inEar(p, DEER_EAR);
+    const up = Math.abs(p[0]) > 0.06 ? step(0.05, 0.4, t) : 0;
+    return { head: (1 - up) * (1 - back), spine_6: (1 - up) * back * 0.6, spine_5: (1 - up) * back * 0.4, [`ear_1_${p[0] < 0 ? 'r' : 'l'}`]: up };
+  },
+  trims: [{ kind: 'ball', at: [0, 1.672, 1.524], r: [0.036, 0.026, 0.016], part: 'nose', wedge: 0.3 }, ...(buck ? antlers() : [])],
+  paint(p) {
+    const x = Math.abs(p[0]);
+    const { t } = inEar(p, DEER_EAR);
+    const onEar = x > 0.07 ? step(0.02, 0.2, t) : 0;
+    const eye = toEye(p, DEER_EYE);
+    const muzzle = step(1.43, 1.47, p[2]) * step(1.7, 1.66, p[1]);
+    const jaw = step(1.72, 1.68, p[1] + (p[2] - 1.2) * 0.5) * step(1.14, 1.24, p[2]);
+    const light = clamp(Math.max(jaw, muzzle, step(1.7, 1.2, eye) * 0.8, dished(p, DEER_EAR) && t > 0.16 ? 0.9 : 0));
+    return { light, dark: onEar * step(0.8, 0.95, t), mark: 0.5 * step(0.05, 0.02, x) * step(1.24, 1.3, p[2]) * (1 - light), skin: false, fold: 0, fur: (0.25 - 0.1 * step(1.2, 1.35, p[2])) * step(1, 1.8, eye) };
+  },
+});
+
 export const HEADS: Record<string, HeadStyle> = {
+  deer: deer(true),
+  doe: deer(false),
+  wolf: {
+    field: wolfField,
+    box: [[-0.42, 0.82, 0.44], [0.42, 1.86, 1.6]],
+    eye: WOLF_EYE,
+    hang: hangWith(WOLF_EAR, 0.94),
+    trims: [
+      { kind: 'ball', at: [0, 1.318, faceZ(wolfField, 0, 1.318) + 0.002], r: [0.043, 0.031, 0.026], part: 'nose', wedge: 0.3 },
+      { kind: 'line', points: laid(wolfField, WOLF_MOUTH), r: 0.0058, part: 'mouth' },
+      { kind: 'line', points: laid(wolfField, mirrored(WOLF_MOUTH)), r: 0.0058, part: 'mouth' },
+    ],
+    paint(p) {
+      const x = Math.abs(p[0]);
+      const { t, d } = inEar(p, WOLF_EAR);
+      const onEar = x > 0.08 ? step(0.02, 0.2, t) : 0;
+      const eye = toEye(p, WOLF_EYE);
+      // A dark brow and bridge over pale cheeks, and a pale spot over each eye.
+      const cheek = step(0.02, -0.02, p[1] - 1.318 - 0.28 * Math.max(0, x - 0.09) + 0.06 * step(1.1, 1.4, p[2])) * step(0.86, 0.98, p[2]);
+      const dot = step(1.2, 0.75, Math.hypot((x - 0.08) / 0.036, (p[1] - 1.488) / 0.026)) * step(1.08, 1.14, p[2]);
+      const light = clamp(Math.max(cheek, dot, step(1.24, 1.16, p[1]) * step(0.8, 0.94, p[2]))) * (1 - onEar);
+      return {
+        light, dark: Math.max(onEar * step(0.55, 0.85, t) * step(0.01, -0.01, d) * 0.8, 0.5 * step(1.5, 1.2, eye)), mark: clamp(step(0.1, 0.03, x) * step(1.33, 1.38, p[1]) + 0.7 * step(1.44, 1.52, p[1])) * (1 - light), skin: false, fold: 0,
+        fur: (0.32 + 0.6 * step(0.17, 0.28, x) * step(1.44, 1.32, p[1])) * (1 - 0.82 * step(1.16, 1.27, p[2])) * (1 - 0.72 * onEar) * step(1.0, 1.8, eye),
+        ...(dished(p, WOLF_EAR) && t > 0.24 ? { light: 0.6, dark: 0, fur: 0.22 } : {}),
+      };
+    },
+  },
   fox: {
     field: foxField,
     eye: FOX_EYE,
@@ -268,16 +358,14 @@ export const HEADS: Record<string, HeadStyle> = {
 export function clearOf(trims: readonly Trim[], p: V3): number {
   let near = 1;
   for (const t of trims) {
-    if (t.kind === 'line' && t.part === 'whisker') continue;
+    if (t.kind === 'line' && t.part !== 'mouth') continue;
     for (const q of t.kind === 'ball' ? [t.at] : t.points) near = Math.min(near, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) - (t.kind === 'ball' ? t.r[0] : 0));
   }
   return step(0.006, 0.05, near);
 }
 
 /** The head as a mesh. */
-export function sculpt(style: HeadStyle): { positions: Float32Array; indices: Uint32Array } {
-  const scale = 0.0165;
-  const [lo, hi]: [V3, V3] = [[-0.4, 0.86, 0.52], [0.4, 1.86, 1.52]];
+export function sculpt(style: Pick<HeadStyle, 'field' | 'box'>, [lo, hi]: [V3, V3] = style.box ?? [[-0.4, 0.86, 0.52], [0.4, 1.86, 1.52]], scale = 0.0165): { positions: Float32Array; indices: Uint32Array } {
   const [nx, ny, nz] = [0, 1, 2].map((i) => Math.ceil((hi[i] - lo[i]) / scale) + 1);
   const sdf = new Float32Array(nx * ny * nz);
   for (let z = 0, k = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, k++) sdf[k] = style.field([lo[0] + x * scale, lo[1] + y * scale, lo[2] + z * scale]);

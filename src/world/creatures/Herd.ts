@@ -196,7 +196,7 @@ export class Herd {
   readonly coat: THREE.InstancedMesh | null = null;
 
   /** `scales`: one per animal. */
-  constructor(name: string, gltf: GLTF, paint: Coat, private readonly scales: readonly number[], carry: Readonly<Record<string, number>> = {}) {
+  constructor(name: string, gltf: GLTF, paint: Coat, private readonly scales: readonly number[], carry: Readonly<Record<string, number>> = {}, private readonly sideways = false) {
     let skin: THREE.SkinnedMesh | null = null;
     gltf.scene.traverse((o) => {
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) skin = o as THREE.SkinnedMesh;
@@ -366,7 +366,7 @@ export class Herd {
     const b = once ? Math.min(clip.frames - 1, f + 1) : (f + 1) % clip.frames;
     this.pose.setXYZW(i, clip.from + a, clip.from + b, at - f, one.fade * one.fade * (3 - 2 * one.fade));
     this.poseB.setX(i, one.last.from + (Math.floor((one.lastTime / one.last.seconds) * one.last.frames) % one.last.frames));
-    _q.setFromEuler(_e.set(-body.pitch, body.yaw, body.roll, 'YXZ'));
+    _q.setFromEuler(this.sideways ? _e.set(-body.roll, body.yaw - Math.PI / 2, -body.pitch, 'YXZ') : _e.set(-body.pitch, body.yaw, body.roll, 'YXZ'));
     this.mesh.setMatrixAt(i, _m.compose(_p.set(body.x, body.y, body.z), _q, _s.setScalar(this.scales[i])));
   }
 

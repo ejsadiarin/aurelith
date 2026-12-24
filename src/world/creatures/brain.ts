@@ -10,6 +10,24 @@ export interface Land {
   open(x: number, z: number, bulk: number): boolean;
   /** Trodden or paved: small pets are lost in the grass. */
   road(x: number, z: number): boolean;
+  /** The water's level there; -Infinity on dry land. */
+  water?(x: number, z: number): number;
+  /** Roofs' ridges and chimneys. */
+  roofs?(): ReadonlyArray<{ x: number; y: number; z: number }>;
+}
+
+/** How a kind takes to water: keeps out of it, stands in the shallows, or lives on it. */
+export type Wet = 'dry' | 'wade' | 'swim';
+
+/** Room for it there? */
+export function room(land: Land, x: number, z: number, bulk: number, wet: Wet = 'dry'): boolean {
+  if (wet === 'dry' || !land.water) return land.open(x, z, bulk);
+  const deep = land.water(x, z) - land.ground(x, z);
+  if (wet === 'wade') return deep > 0.02 && deep < 0.42;
+  // A swimmer keeps its whole length off the bank.
+  if (deep < 0.3) return false;
+  for (let k = 0; k < 4; k++) if (land.water(x + Math.sin(k * 1.571) * bulk, z + Math.cos(k * 1.571) * bulk) - land.ground(x + Math.sin(k * 1.571) * bulk, z + Math.cos(k * 1.571) * bulk) < 0.12) return false;
+  return true;
 }
 
 export interface Body {
@@ -33,6 +51,8 @@ export interface Stir {
   z: number;
   speed: number;
   bang: { x: number; z: number; age: number } | null;
+  /** Night, as a share: birds stay on their perches. */
+  dark?: number;
 }
 
 export interface Brain {
@@ -77,6 +97,13 @@ export interface BirdWays {
   /** Seconds the take-off and landing clips last. */
   rise: number;
   settle: number;
+  /** Clips it plays now and then while it stands. */
+  habits?: readonly string[];
+  wet?: Wet;
+  /** It hops where others walk. */
+  hops?: boolean;
+  /** Works through the night too. */
+  nightly?: boolean;
 }
 
 /** Perches taken, shared by a flock. */
@@ -132,7 +159,7 @@ export class Bird implements Brain {
   /** A free perch well away from the hero, near ones first by chance. */
   private choose(stir: Stir): number {
     const { perches, shy } = this.ways;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 8 && perches.length > 0; k++) {
       const i = Math.floor(this.rnd() * perches.length);
       if (!this.taken.has(i) && Math.hypot(perches[i].x - stir.x, perches[i].z - stir.z) > shy * 2.6) return i;
     }
@@ -159,6 +186,7 @@ export class Bird implements Brain {
   }
 
   private stay = 0;
+  private habit = 'idle';
 
   update(dt: number, stir: Stir, land: Land): void {
     const b = this.body;
@@ -166,7 +194,7 @@ export class Bird implements Brain {
     this.clock -= dt;
     if (!this.flying) {
       this.stay += dt;
-      if (fright(b, stir, ways.shy) || this.stay > ways.rest[0] + (ways.rest[1] - ways.rest[0]) * ((this.seat * 0.37) % 1)) {
+      if (fright(b, stir, ways.shy) || (!(stir.dark! > 0.6 && !ways.nightly) && this.stay > ways.rest[0] + (ways.rest[1] - ways.rest[0]) * ((this.seat * 0.37) % 1))) {
         this.stay = 0;
         // Up and away from whoever comes.
         const away = Math.atan2(b.x - stir.x, b.z - stir.z);
@@ -179,13 +207,15 @@ export class Bird implements Brain {
     b.pace = 1;
     switch (this.state) {
       case 'stand':
-        b.clip = 'idle';
+        b.clip = this.habit;
         if (this.clock <= 0) {
+          this.habit = ways.habits && this.rnd() < 0.55 ? ways.habits[Math.floor(this.rnd() * ways.habits.length)] : 'idle';
           // On a post there is nowhere to walk to.
           const still = ways.perches[this.seat]?.y !== undefined || this.rnd() < 0.35;
           if (still) this.enter('stand', this.between([2, 7]));
           else {
-            this.enter(this.rnd() < 0.25 ? 'hop' : 'walk', this.between([0.9, 2.6]));
+            this.habit = 'idle';
+            this.enter(ways.hops || (!ways.wet && this.rnd() < 0.25) ? 'hop' : 'walk', this.between([0.9, 2.6]));
             b.yaw += (this.rnd() - 0.5) * 2.4;
           }
         }
@@ -197,7 +227,7 @@ export class Bird implements Brain {
         const nx = b.x + Math.sin(b.yaw) * step;
         const nz = b.z + Math.cos(b.yaw) * step;
         const home = ways.perches[this.seat];
-        if (!land.open(nx, nz, 0.3) || Math.hypot(nx - home.x, nz - home.z) > 5) b.yaw += 2.4 * dt * 4;
+        if (!room(land, nx, nz, 0.3, ways.wet) || Math.hypot(nx - home.x, nz - home.z) > 5) b.yaw += 2.4 * dt * 4;
         else {
           b.x = nx;
           b.z = nz;
@@ -296,6 +326,8 @@ export interface Gait {
   clip: string;
   /** Speed (m/s) at which its feet do not slide. */
   speed: number;
+  /** Played this much faster than that asks for: bounding covers more ground than its feet do. */
+  quick?: number;
 }
 
 export interface BeastWays {
@@ -316,6 +348,7 @@ export interface BeastWays {
   pet?: { tame: boolean; reach: number; clip: string };
   /** Rests and strolls on streets and paths only. */
   onRoads?: boolean;
+  wet?: Wet;
 }
 
 export class Beast implements Brain {
@@ -347,12 +380,20 @@ export class Beast implements Brain {
       const r = Math.sqrt(rnd()) * ways.home.r;
       x = ways.home.x + Math.cos(a) * r;
       z = ways.home.z + Math.sin(a) * r;
-      if (land.open(x, z, this.ways.bulk) && (!ways.onRoads || land.road(x, z))) break;
+      if (this.room(land, x, z) && (!ways.onRoads || land.road(x, z))) break;
     }
-    this.body = { x, y: land.ground(x, z), z, yaw: rnd() * TAU, pitch: 0, roll: 0, clip: 'idle', pace: 1 };
+    this.body = { x, y: this.ground(land, x, z), z, yaw: rnd() * TAU, pitch: 0, roll: 0, clip: 'idle', pace: 1 };
     this.rest = ways.rests[0].clip;
     this.clock = rnd() * 4;
     this.pick();
+  }
+
+  private room(land: Land, x: number, z: number): boolean {
+    return room(land, x, z, this.ways.bulk, this.ways.wet);
+  }
+
+  private ground(land: Land, x: number, z: number): number {
+    return this.ways.wet === 'swim' && land.water ? Math.max(land.ground(x, z), land.water(x, z)) : land.ground(x, z);
   }
 
   private pick(): void {
@@ -379,9 +420,9 @@ export class Beast implements Brain {
         x = home.x + Math.cos(a) * r;
         z = home.z + Math.sin(a) * r;
       }
-      let free = land.open(x, z, this.ways.bulk) && (away !== null || !this.ways.onRoads || land.road(x, z));
+      let free = this.room(land, x, z) && (away !== null || !this.ways.onRoads || land.road(x, z));
       const n = Math.max(2, Math.ceil(Math.hypot(x - b.x, z - b.z) / 1.5));
-      for (let i = 1; i < n && free; i++) free = land.open(b.x + ((x - b.x) * i) / n, b.z + ((z - b.z) * i) / n, this.ways.bulk);
+      for (let i = 1; i < n && free; i++) free = this.room(land, b.x + ((x - b.x) * i) / n, b.z + ((z - b.z) * i) / n);
       if (!free) continue;
       this.toX = x;
       this.toZ = z;
@@ -394,7 +435,7 @@ export class Beast implements Brain {
   private around(to: { x: number; z: number }, land: Land): void {
     const b = this.body;
     const aim = Math.atan2(to.x - b.x, to.z - b.z);
-    const free = (a: number): boolean => [0.06, 0.3, 0.7, 1.2].every((d) => land.open(b.x + Math.sin(a) * d, b.z + Math.cos(a) * d, this.ways.bulk));
+    const free = (a: number): boolean => [0.06, 0.3, 0.7, 1.2].every((d) => this.room(land, b.x + Math.sin(a) * d, b.z + Math.cos(a) * d));
     let way = aim;
     for (let k = 0; k < 13; k++) {
       const turn = Math.ceil(k / 2) * 0.35 * (k % 2 ? this.side : -this.side);
@@ -538,21 +579,141 @@ export class Beast implements Brain {
     if (this.speed > 0.05) {
       const nx = b.x + Math.sin(b.yaw) * this.speed * dt;
       const nz = b.z + Math.cos(b.yaw) * this.speed * dt;
-      if (land.open(nx, nz, this.ways.bulk)) {
+      if (this.room(land, nx, nz)) {
         b.x = nx;
         b.z = nz;
       } else if (this.state !== 'come' && this.state !== 'pet') this.clock = 0;
       const gait = this.speed > (ways.walk.speed + ways.run.speed) / 2 ? ways.run : ways.walk;
       if (want > 0 || this.speed > ways.walk.speed * 0.4) {
         b.clip = gait.clip;
-        b.pace = Math.max(0.5, this.speed / gait.speed);
+        b.pace = Math.max(0.5, this.speed / gait.speed) * (gait.quick ?? 1);
       }
     }
-    b.y = land.ground(b.x, b.z);
-    const ahead = land.ground(b.x + Math.sin(b.yaw) * 0.6, b.z + Math.cos(b.yaw) * 0.6);
-    const behind = land.ground(b.x - Math.sin(b.yaw) * 0.6, b.z - Math.cos(b.yaw) * 0.6);
+    b.y = this.ground(land, b.x, b.z);
+    const ahead = this.ground(land, b.x + Math.sin(b.yaw) * 0.6, b.z + Math.cos(b.yaw) * 0.6);
+    const behind = this.ground(land, b.x - Math.sin(b.yaw) * 0.6, b.z - Math.cos(b.yaw) * 0.6);
     this.slope += (Math.atan2(ahead - behind, 1.2) - this.slope) * ease(6, dt);
     b.pitch = this.slope;
     b.roll += (lean - b.roll) * ease(7, dt);
+  }
+}
+
+/* Passing by --------------------------------------------------------------- */
+
+/** One flight of birds, shared by all in it. */
+export interface Skein {
+  on: boolean;
+  /** Seconds until the next, or how long this one has been there. */
+  clock: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  /** Beside someone who flies; else high over whoever walks below. */
+  beside: boolean;
+  side: number;
+}
+export const newSkein = (): Skein => ({ on: false, clock: 12, x: 0, y: -500, z: 0, yaw: 0, speed: 0, beside: false, side: 1 });
+
+/** Seconds a skein keeps company, and between two. */
+const COMPANY = 26;
+const APART: [number, number] = [35, 90];
+
+/**
+ * A bird of a skein (#140): they come from behind and fly beside whoever flies,
+ * a wing's breadth off, then draw away; over a walker they pass high above. The
+ * first of them leads.
+ */
+export class Passing implements Brain {
+  readonly body: Body = { x: 0, y: -500, z: 0, yaw: 0, pitch: 0, roll: 0, clip: 'glide', pace: 1 };
+  state: 'away' | 'pass' = 'away';
+  private beat: number;
+  private lastX = 0;
+  private lastZ = 0;
+  private way = 0;
+
+  constructor(private readonly i: number, private readonly skein: Skein, private readonly rnd: () => number) {
+    this.beat = i * 0.6;
+  }
+
+  private lead(dt: number, stir: Stir, land: Land): void {
+    const s = this.skein;
+    if (Math.hypot(stir.x - this.lastX, stir.z - this.lastZ) > 0.02) this.way = Math.atan2(stir.x - this.lastX, stir.z - this.lastZ);
+    this.lastX = stir.x;
+    this.lastZ = stir.z;
+    const flies = stir.y - Math.max(0, land.ground(stir.x, stir.z)) > 9 && stir.speed > 4;
+    if (!s.on) {
+      s.clock -= dt * (flies ? 5 : 1);
+      if (s.clock > 0 || (stir.dark ?? 0) > 0.6) return;
+      s.on = true;
+      s.beside = flies;
+      s.clock = 0;
+      s.side = this.rnd() < 0.5 ? -1 : 1;
+      s.yaw = flies ? this.way : this.rnd() * TAU;
+      const back = flies ? 55 : 170;
+      const out = (flies ? 24 : 20 + this.rnd() * 40) * s.side;
+      s.x = stir.x - Math.sin(s.yaw) * back + Math.cos(s.yaw) * out;
+      s.z = stir.z - Math.cos(s.yaw) * back - Math.sin(s.yaw) * out;
+      s.y = flies ? stir.y + 5 : Math.max(stir.y, land.ground(stir.x, stir.z)) + 34 + this.rnd() * 14;
+      s.speed = flies ? stir.speed + 8 : 10;
+      return;
+    }
+    s.clock += dt;
+    if (s.beside && !flies && s.clock < COMPANY) s.clock = COMPANY;
+    if (s.beside && s.clock < COMPANY) {
+      // Beside and a little ahead, where they are seen.
+      const tx = stir.x + Math.sin(this.way) * 13 + Math.cos(this.way) * 11 * s.side;
+      const tz = stir.z + Math.cos(this.way) * 13 - Math.sin(this.way) * 11 * s.side;
+      const gap = (tx - s.x) * Math.sin(this.way) + (tz - s.z) * Math.cos(this.way);
+      const off = (tx - s.x) * Math.cos(this.way) - (tz - s.z) * Math.sin(this.way);
+      s.yaw = turnTo(s.yaw, this.way + Math.max(-0.7, Math.min(0.7, off * 0.045)), 0.9 * dt);
+      s.speed += (Math.max(6, stir.speed + Math.max(-6, Math.min(12, gap * 0.35))) - s.speed) * ease(1.6, dt);
+      s.y += (stir.y + 1.5 - s.y) * ease(0.7, dt);
+    } else if (s.beside) {
+      s.yaw += 0.12 * s.side * dt;
+      s.speed += (13 - s.speed) * ease(0.6, dt);
+      s.y += 2.4 * dt;
+    }
+    // Over whatever rises in their way.
+    s.y = Math.max(s.y, land.ground(s.x, s.z) + 7);
+    s.x += Math.sin(s.yaw) * s.speed * dt;
+    s.z += Math.cos(s.yaw) * s.speed * dt;
+    if (Math.hypot(s.x - stir.x, s.z - stir.z) > 230 || s.clock > 90) {
+      s.on = false;
+      s.clock = APART[0] + (APART[1] - APART[0]) * this.rnd();
+    }
+  }
+
+  update(dt: number, stir: Stir, land: Land): void {
+    const { body: b, skein: s, i } = this;
+    if (i === 0) this.lead(dt, stir, land);
+    if (!s.on) {
+      this.state = 'away';
+      b.y = -500;
+      return;
+    }
+    this.beat += dt;
+    // A wedge: every second one on the other arm, each off the wing before it.
+    const arm = i % 2 ? 1 : -1;
+    const row = Math.ceil(i / 2);
+    const out = arm * row * 2.3 + 0.3 * Math.sin(this.beat * 0.5 + i);
+    const back = row * 2.1 + 0.4 * Math.sin(this.beat * 0.37 + i * 2);
+    const x = s.x - Math.sin(s.yaw) * back + Math.cos(s.yaw) * out;
+    const z = s.z - Math.cos(s.yaw) * back - Math.sin(s.yaw) * out;
+    const y = s.y + 0.35 * Math.sin(this.beat * 0.6 + i * 1.3);
+    const fresh = this.state === 'away';
+    this.state = 'pass';
+    const k = fresh ? 1 : ease(3, dt);
+    b.x += Math.sin(s.yaw) * s.speed * dt;
+    b.z += Math.cos(s.yaw) * s.speed * dt;
+    b.x += (x - b.x) * k;
+    b.z += (z - b.z) * k;
+    b.y += (y - b.y) * k;
+    const before = b.yaw;
+    b.yaw = fresh ? s.yaw : turnTo(b.yaw, s.yaw, 1.4 * dt);
+    b.roll += (Math.max(-0.5, Math.min(0.5, (-(b.yaw - before) / Math.max(dt, 1e-3)) * 0.8)) - b.roll) * ease(2, dt);
+    // Some strokes, then a rest on the wing, one after the other down the line.
+    b.clip = Math.sin(this.beat * 0.8) > -0.25 ? 'flap' : 'glide';
   }
 }
