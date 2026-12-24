@@ -62,11 +62,13 @@ export class WeaponCarry {
     ctx: KitContext,
     private readonly arms: Arms,
     finish: (piece: THREE.Object3D) => void = () => {},
+    /** Nearer to the body than its bones say, for slim hips (m). */
+    slim = 0,
   ) {
     const hips = bonePos(ctx, 'pelvis');
     const chest = bonePos(ctx, 'spine_03');
     /** Out from the middle of the body to just clear of a hip. */
-    const side = Math.abs(bonePos(ctx, 'thigh_l').x - hips.x) + 0.1;
+    const side = Math.abs(bonePos(ctx, 'thigh_l').x - hips.x) + 0.1 - slim;
     const back = chest.z - 0.15;
     const limb = (s: Side): Item['arm'] => {
       const upper = ctx.bones.get(`upperarm_${s}`);

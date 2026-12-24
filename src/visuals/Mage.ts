@@ -622,7 +622,8 @@ export class Mage {
     input.stroke = this.stroke;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
     this.hurtT = Math.max(0, this.hurtT - dt);
-    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 ? 'hurt' : this.stroke.on ? 'tender' : this.actionMood();
+    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 ? 'hurt' : this.moved.for > 0 ? this.moved.mood : this.stroke.on ? 'tender' : this.actionMood();
+    this.moved.for = Math.max(0, this.moved.for - dt);
     // Air on hair and cloth: a slow golden-hour breeze minus the body's own
     // velocity, so the cape streams when running and lifts when falling.
     const gust = 0.55 + 0.45 * Math.sin(elapsed * 0.63) * Math.sin(elapsed * 1.7 + 1.3);
@@ -703,6 +704,14 @@ export class Mage {
       _smearBase.lerp(_smearTip, 0.4);
     }
     trail.push(_smearBase, _smearTip);
+  }
+
+  private readonly moved: { mood: 'laugh' | 'surprise'; for: number } = { mood: 'laugh', for: 0 };
+
+  /** Something happened that shows on the face for a moment (#149). */
+  emote(mood: 'laugh' | 'surprise', seconds: number): void {
+    this.moved.mood = mood;
+    this.moved.for = seconds;
   }
 
   /** Bearing down through the windup, a shout as it lands. */

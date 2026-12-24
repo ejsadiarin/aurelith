@@ -161,6 +161,8 @@ export interface GraphManner {
 /** Idle fidgets (one cycle each): gesture while talking, fold the arms, a nod. */
 const FIDGETS = ['Idle_Talking_Loop', 'Idle_FoldArms_Loop', 'Yes'] as const;
 
+/** What they do when someone looks from near: nothing that brings an arm before the face. */
+const NEAR_FIDGETS = new Set(['Idle_Roll']);
 /** Hands a fidget needs empty. */
 const FIDGET_HANDS: Record<string, string> = { Idle_Hair: 'l', Idle_Talking_Loop: 'lr', Idle_FoldArms_Loop: 'lr' };
 
@@ -355,6 +357,8 @@ export class AnimGraph {
   private idleTime = 0;
   private nextFidget = 7;
   private fidgetIndex = 0;
+  /** Someone looks at the face from near: no arm goes up before it. */
+  watched = false;
   private airborneTime = 0;
   private fallSpeed = 0;
   private breath = 0;
@@ -882,7 +886,7 @@ export class AnimGraph {
         for (let k = 0; k < fidgets.length; k++) {
           const at = (this.fidgetIndex + step + k) % fidgets.length;
           const hands = FIDGET_HANDS[fidgets[at]] ?? '';
-          if (!this.clips.has(fidgets[at]) || (hands.includes('l') && this.gripTarget.l > 0) || (hands.includes('r') && this.gripTarget.r > 0)) continue;
+          if ((this.watched && !NEAR_FIDGETS.has(fidgets[at])) || !this.clips.has(fidgets[at]) || (hands.includes('l') && this.gripTarget.l > 0) || (hands.includes('r') && this.gripTarget.r > 0)) continue;
           this.fidgetIndex = at;
           this.enter('fidget', 0.6);
           break;
@@ -892,7 +896,8 @@ export class AnimGraph {
     }
     if (state === 'fidget') {
       const fidget = this.clips.get(this.manner.fidgets[this.fidgetIndex]);
-      if (input.speed > 0.2 || this.overlaid || !fidget || this.stateTime > fidget.duration - 0.45) {
+      const inTheWay = this.watched && !NEAR_FIDGETS.has(this.manner.fidgets[this.fidgetIndex]);
+      if (input.speed > 0.2 || this.overlaid || !fidget || inTheWay || this.stateTime > fidget.duration - 0.45) {
         this.moving = input.speed > MOVE_OFF;
         this.enter('loco', input.speed > 0.2 ? 0.24 : 0.6);
       }

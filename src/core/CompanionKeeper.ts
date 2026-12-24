@@ -12,6 +12,8 @@ export interface KeeperHost {
   /** Kneel (or reach out) toward the animal, food in hand. */
   give(friend: { kind: CreatureKind; x: number; y: number; z: number; brain: Beast }): void;
   say(eyebrow: string, title: string, sub: string): void;
+  /** It shows on the hero's face. */
+  glad(): void;
   key(): string;
   changed(): void;
   scene: THREE.Object3D;
@@ -178,6 +180,7 @@ export class CompanionKeeper {
     pilgrim.companions.push(one);
     this.beasts.set(one, beast);
     this.last = one;
+    this.host.glad();
     this.host.say('A NEW COMPANION', one.name, order === 'follow' ? `${one.name} follows you. ${this.host.key()} sends ${one.name} home; names are in the backpack.` : `${MOST_BESIDE} walk with you already: ${one.name} waits in Emberwick.`);
     this.host.changed();
     return one;

@@ -7,7 +7,7 @@ import type { VRM } from '@pixiv/three-vrm';
 import { clamp, damp, hash01 } from '../characters/ProceduralKit';
 
 /** What the body is doing, for the face. */
-export type Mood = 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory' | 'tender';
+export type Mood = 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory' | 'tender' | 'laugh' | 'shy' | 'surprise';
 
 /** Expression weights per mood (three-vrm preset names; VRM 0.x names are mapped by the loader). */
 const LOOKS: Record<Mood, Readonly<Record<string, number>>> = {
@@ -19,14 +19,24 @@ const LOOKS: Record<Mood, Readonly<Record<string, number>>> = {
   dead: { blink: 1 },
   victory: { happy: 0.7 },
   tender: { happy: 0.42, relaxed: 0.45 },
+  laugh: { happy: 0.95, aa: 0.42 },
+  // Looked at from very near: eyes aside, a small smile.
+  shy: { relaxed: 0.5, sad: 0.16, blink: 0.18 },
+  surprise: { Surprised: 0.9, oh: 0.3 },
 };
 /** Colour in the cheeks. */
-const FLUSH: Record<Mood, number> = { calm: 0.3, focus: 0.22, strike: 0.4, hurt: 0.45, dead: 0, victory: 0.75, tender: 1 };
-const CHANNELS = ['happy', 'relaxed', 'angry', 'sad', 'aa', 'ih', 'blink'] as const;
+const FLUSH: Record<Mood, number> = { calm: 0.3, focus: 0.22, strike: 0.4, hurt: 0.45, dead: 0, victory: 0.75, tender: 1, laugh: 0.9, shy: 1.5, surprise: 0.35 };
+const CHANNELS = ['happy', 'relaxed', 'angry', 'sad', 'aa', 'ih', 'oh', 'Surprised', 'blink'] as const;
 type Channel = (typeof CHANNELS)[number];
 
 /** How fast a mood arrives, 1/s: blows land on the face at once, calm returns slowly. */
-const ATTACK: Record<Mood, number> = { calm: 5, focus: 9, strike: 26, hurt: 30, dead: 4, victory: 4, tender: 3 };
+const ATTACK: Record<Mood, number> = { calm: 5, focus: 9, strike: 26, hurt: 30, dead: 4, victory: 4, tender: 3, laugh: 9, shy: 2.6, surprise: 24 };
+
+/** Someone looks from nearer than this (m), this long (s): shy for a while, then used to it. */
+const SHY_RANGE = 1.15;
+const SHY_AFTER = 3.2;
+const SHY_FOR = 4.2;
+const SHY_REST = 14;
 
 const BLINK_CLOSE = 0.06;
 const BLINK_OPEN = 0.13;
@@ -41,8 +51,17 @@ const _head = new THREE.Vector3();
 const _to = new THREE.Vector3();
 const _front = new THREE.Vector3();
 
+/** How a face laughs: how far the mouth opens, and how much the lids close beyond what its smile does. */
+export interface Laughter {
+  mouth: number;
+  squint: number;
+}
+
 export class VrmFace {
-  private readonly level: Record<Channel, number> = { happy: 0, relaxed: 0, angry: 0, sad: 0, aa: 0, ih: 0, blink: 0 };
+  private readonly level: Record<Channel, number> = { happy: 0, relaxed: 0, angry: 0, sad: 0, aa: 0, ih: 0, oh: 0, Surprised: 0, blink: 0 };
+  private stared = 0;
+  private shyFor = 0;
+  private clock = 0;
   private blinkIn = 1.6;
   private blinkT = -1;
   private glanceIn = 1;
@@ -53,7 +72,7 @@ export class VrmFace {
   private seed = 1;
   private mood: Mood = 'calm';
 
-  constructor(private readonly vrm: VRM, private readonly blush: { value: number } = { value: 0 }) {
+  constructor(private readonly vrm: VRM, private readonly blush: { value: number } = { value: 0 }, private readonly laughter: Laughter = { mouth: 1, squint: 0 }) {
     if (vrm.lookAt) vrm.lookAt.autoUpdate = false;
   }
 
@@ -70,10 +89,35 @@ export class VrmFace {
 
   /** `eye`: the camera's world position, or null when nothing has rendered yet. */
   update(dt: number, mood: Mood, eye: THREE.Vector3 | null): void {
+    this.clock += dt;
+    mood = this.bashful(dt, mood, eye);
     this.mood = mood;
     this.blush.value = damp(this.blush.value, FLUSH[mood], 2.2, dt);
     this.express(dt, mood);
     this.look(dt, mood, eye);
+  }
+
+  /** A calm face stared at from close by turns shy. */
+  private bashful(dt: number, mood: Mood, eye: THREE.Vector3 | null): Mood {
+    const lookAt = this.vrm.lookAt;
+    let near = false;
+    if (mood === 'calm' && eye && lookAt) {
+      lookAt.getLookAtWorldPosition(_head);
+      lookAt.getLookAtWorldDirection(_front);
+      _to.copy(eye).sub(_head);
+      const d = _to.length();
+      near = d < SHY_RANGE && _to.dot(_front) > d * CONTACT_COS;
+    }
+    if (this.shyFor > 0) {
+      this.shyFor -= dt;
+      if (mood !== 'calm') this.shyFor = 0;
+      else if (this.shyFor > 0) return 'shy';
+      this.stared = -SHY_REST;
+      return mood;
+    }
+    this.stared = near || this.stared < 0 ? this.stared + dt : 0;
+    if (near && this.stared > SHY_AFTER) this.shyFor = SHY_FOR;
+    return mood;
   }
 
   private express(dt: number, mood: Mood): void {
@@ -99,9 +143,11 @@ export class VrmFace {
     // Smiling and wincing already narrow the eyes: don't close them past shut.
     const narrowed = clamp(1 - this.level.happy - this.level.angry * 0.3, 0, 1);
     for (const channel of CHANNELS) {
-      if (channel !== 'blink') manager.setValue(channel, this.level[channel]);
+      // A laugh comes in breaths.
+      if (channel !== 'blink') manager.setValue(channel, this.level[channel] * (channel === 'aa' || channel === 'oh' || channel === 'Surprised' ? this.laughter.mouth : 1) * (channel === 'aa' && mood === 'laugh' ? 0.62 + 0.38 * Math.sin(this.clock * 15) : 1));
     }
-    manager.setValue('blink', clamp(Math.max(this.level.blink, lid), 0, 1) * narrowed);
+    const squint = mood === 'laugh' ? this.laughter.squint * this.level.happy : 0;
+    manager.setValue('blink', Math.max(clamp(Math.max(this.level.blink, lid), 0, 1) * narrowed, squint));
     manager.update();
   }
 
@@ -119,7 +165,13 @@ export class VrmFace {
     let yaw = this.glanceYaw;
     let pitch = this.glancePitch;
     if (mood !== 'calm' && mood !== 'tender') yaw = pitch = 0;
-    if (eye) {
+    if (mood === 'shy') {
+      // Down and aside, with a peek now and then.
+      const peek = Math.sin(this.clock * 1.9) > 0.78;
+      yaw = peek ? 0 : 21;
+      pitch = peek ? 0 : 12;
+    }
+    if (eye && (mood !== 'shy' || yaw === 0)) {
       lookAt.getLookAtWorldPosition(_head);
       lookAt.getLookAtWorldDirection(_front);
       _to.copy(eye).sub(_head);

@@ -43,6 +43,8 @@ const FACE_SMOOTHING = 0.6;
 /** Cloth atlases by class, or by dye (`game/attire.ts`) for clothes that aren't the traveller's; `mage` is the one baked into the VRM. */
 export type Outfits = Partial<Record<string, THREE.Texture | null>>;
 
+const _watch = new THREE.Vector3();
+
 export class VrmHeroRig implements HeroBody {
   readonly root = new THREE.Group();
   readonly bones = new Map<string, THREE.Bone>();
@@ -113,7 +115,7 @@ export class VrmHeroRig implements HeroBody {
     // Welded into one cel mesh and hull each; the rune bands are light, not steel.
     this.arms = buildArms(context, (piece) => this.cel.weld(piece));
     this.weaponPose = new WeaponPose(context);
-    this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece));
+    this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece), hero === 'elian' ? 0.045 : 0);
     const bone = (name: string): THREE.Bone => this.bones.get(name) as THREE.Bone;
     this.staff = new StaffStand(hero, bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'));
     if (attire === 'traveller') this.addCape(context);
@@ -128,7 +130,7 @@ export class VrmHeroRig implements HeroBody {
     this.graph.manner = MANNERS[hero];
     this.footIk = new FootIk(this.model, this.bones);
     this.graph.protect(this.footIk.touched, [this.bones.get('pelvis') as THREE.Bone]);
-    this.face = new VrmFace(vrm, blush);
+    this.face = new VrmFace(vrm, blush, hero === 'seraphine' ? { mouth: 0.5, squint: 0.78 } : { mouth: 1, squint: 0 });
     this.springs = new VrmSprings(vrm, this.root);
     this.setClass('mage');
     this.updateMatricesOnce();
@@ -176,6 +178,7 @@ export class VrmHeroRig implements HeroBody {
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
     this.root.updateWorldMatrix(true, true);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
+    this.graph.watched = this.hasEye && this.eye.distanceTo(this.root.getWorldPosition(_watch)) < 3.2;
     this.vrm.nodeConstraintManager?.update();
     this.springs.update(dt, input.airflow, (input.charge ?? 0) * 28);
     if (this.cape) {

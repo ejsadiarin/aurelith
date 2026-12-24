@@ -118,7 +118,11 @@ export class EncounterDirector extends TidalStance {
         enemy.alive && enemy.aggro && distanceXZ(this.playerPos, enemy.pos) < 25,
     );
     const bossActive = Boolean(this.enemies.activeBoss);
+    const calm = !this.inCombat;
     this.inCombat = this.combatTimer > 0 || nearbyAggro || bossActive || this.activeShrine !== null;
+    // #149: taken by surprise after a quiet while.
+    if (calm && this.inCombat && this.quietFor > 12) this.mage.emote('surprise', 0.9);
+    this.quietFor = this.inCombat ? 0 : this.quietFor + dt;
     if (!this.inCombat && this.mode === 'playing') {
       // The hero recovers in safety; the Pilgrim handles the actual regeneration.
     }
@@ -287,6 +291,7 @@ export class EncounterDirector extends TidalStance {
         wildlife: () => this.world.wildlife,
         give: (friend) => this.petAnimal(friend, true),
         say: (eyebrow, title, sub) => this.ui.toast('rare', eyebrow, title, sub, 4200),
+        glad: () => this.mage.emote('laugh', 3),
         key: () => this.keyOf('companion'),
         changed: () => {
           this.audio.pickup(1);
@@ -323,6 +328,8 @@ export class EncounterDirector extends TidalStance {
     const tall = friend.kind === 'horse' || friend.kind === 'deer' || friend.kind === 'doe';
     // By turns a hand over the head and one under the chin.
     this.patted = !fed && this.pats++ % 2 === 0 ? friend.brain : null;
+    // #149: every third one makes them laugh.
+    if (!fed && this.pats % 3 === 0) this.mage.emote('laugh', 2.4);
     if (!tall) this.mage.play('kneel');
     else if (!this.patted) this.mage.play('interact');
     this.audio.cue(`pet:${friend.kind}`, { at: { x: friend.x, y: friend.y + 0.4, z: friend.z } });
@@ -330,6 +337,7 @@ export class EncounterDirector extends TidalStance {
     this.setInteractPrompt(null);
   }
 
+  private quietFor = 0;
   private pats = 0;
   private patted: Beast | null = null;
 

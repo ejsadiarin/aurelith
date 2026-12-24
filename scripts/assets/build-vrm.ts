@@ -406,6 +406,62 @@ const tint = (c: Rgb, by: Rgb, k: number): Rgb => c.map((v, i) => Math.round(v +
 const INK_FAIR = hex('#a8604f');
 const INK_TAN = hex('#8a4a36');
 
+/** A fold drawn as an animator does: a line, and a soft shade on its lower side. */
+const crease = (d: number, w = 0.0015): number => Math.max(stroke(d, w), 0.34 * smooth(-0.0002, 0.0012, d) * (1 - smooth(0.0035, 0.0095, d)));
+
+/**
+ * #149: folds where cloth pulls: from the armpit over chest and shoulder, at
+ * the bend of the elbow and above the cuff, at the waist, from the crotch over
+ * the thighs, and round the ankles of the boots. Each in a darker tone of what
+ * it lies on; leather and trims take them more faintly by their own colour.
+ */
+const creased = (suit: Suit): Suit => (joint) => {
+  const paint = suit(joint);
+  const [armX, elbow, hand] = ['L_UpperArm', 'L_LowerArm', 'L_Hand'].map((n) => Math.abs(joint(n)[0]));
+  const [armY, armZ] = [joint('L_UpperArm')[1], joint('L_LowerArm')[2]];
+  const [hips, hip, knee, foot] = ['C_Hips', 'L_UpperLeg', 'L_LowerLeg', 'L_Foot'].map((n) => joint(n)[1]);
+  const legX = Math.abs(joint('L_LowerLeg')[0]);
+  return (p) => {
+    const c = paint(p);
+    if (!c) return c;
+    const x = Math.abs(p[0]);
+    const y = p[1];
+    const front = p[2] < 0;
+    let k = 0;
+    const add = (v: number): void => { if (v > k) k = v; };
+    if (x > armX + 0.012 && y > armY - 0.075) {
+      const v = y - armY;
+      // The bend of the elbow: short lines fanning from its inner side.
+      if (p[2] < armZ + 0.012) for (const q of [-2, -1, 0, 1, 2]) add(crease((x - elbow - q * 0.013 - q * 0.75 * Math.abs(v + 0.004)) * (q < 0 ? -1 : 1), 0.0014) * between(v + 0.1, 0.066 + 0.006 * Math.abs(q), 0.13 - 0.007 * Math.abs(q)));
+      // Cloth gathers above the cuff, and hangs a little under the upper arm.
+      for (const q of [0, 1, 2]) add(0.75 * crease(x - (hand - 0.052 - q * 0.017) - 0.3 * v * (q % 2 ? 1 : -1), 0.0012) * between(v + 0.1, 0.07, 0.13));
+      add(0.8 * crease(-(v + 0.02 + 0.1 * (x - armX)), 0.0013) * between(x, armX + 0.03, elbow - 0.045));
+    }
+    // From the armpit: over the chest in front, over the blade behind.
+    const [ax, ay] = [x - (armX - 0.004), y - (armY - 0.062)];
+    const r = Math.hypot(ax, ay);
+    const a = Math.atan2(ay, -ax);
+    if (y > hips + 0.1) for (const [at, from, to] of (front ? [[0.95, 0.018, 0.088], [0.52, 0.02, 0.07], [0.08, 0.022, 0.082], [-0.5, 0.02, 0.066]] : [[0.8, 0.02, 0.1], [0.3, 0.022, 0.085], [-0.35, 0.022, 0.1]]) as ReadonlyArray<readonly [number, number, number]>) add(crease(r * Math.sin(a - at) + 1.6 * (r - from) * (r - to), 0.0014) * between(r, from, to) * (Math.abs(a - at) < 1 ? 1 : 0));
+    // At the waist, in from the sides.
+    if (x < armX) for (const q of [0, 1, 2]) add(0.85 * crease(-(y - (hips + 0.062 + q * 0.024 + (q % 2 ? -0.22 : 0.26) * (x - 0.1))), 0.0013) * between(x, 0.052 + 0.012 * q, 0.15));
+    // Over the thighs, from where the legs meet.
+    if (front && y < hip + 0.05) for (const at of [0.5, 0.2, -0.15]) {
+      const [tx, ty] = [x - 0.008, y - (hip - 0.035)];
+      const d = Math.hypot(tx, ty);
+      add(0.85 * crease(-d * Math.sin(Math.atan2(ty, tx) - at), 0.0013) * between(d, 0.022, 0.1 - 0.02 * Math.abs(at)) * (tx > 0 ? 1 : 0));
+    }
+    // The knee, and the ankle.
+    if (y < hip - 0.1) {
+      const w = x - legX;
+      add(0.7 * crease(y - (knee - 0.03 + 5 * w * w), 0.0013) * between(w, -0.034, 0.034) * (front ? 1 : 0.6));
+      add(0.6 * crease(-(y - (knee + 0.034 - 4 * w * w)), 0.0012) * between(w, -0.03, 0.03) * (front ? 0 : 1));
+      const round = Math.atan2(w, -(p[2] - 0.02));
+      for (const q of [0, 1, 2]) add(0.8 * crease(y - (foot + 0.028 + q * 0.019 + 0.006 * Math.sin(round * 2 + q * 2.3)), 0.0013) * (0.55 + 0.45 * Math.sin(round * 1.5 + q * 2)));
+    }
+    return k > 0 ? tint(c, [c[0] * 0.42 + 8, c[1] * 0.34 + 4, c[2] * 0.46 + 14], k * 0.85) : c;
+  };
+};
+
 /** Seraphine's bare skin: even and fair, a flush on knees and elbows, a few fine lines as an animator draws them. */
 const fairSkin = (joint: Joints) => {
   const [base, flush] = [hex('#fde4d6'), hex('#f6b8a4')];
@@ -840,11 +896,11 @@ const RECIPES: Record<string, Recipe> = {
         quality: 88,
         tiles: [
           {
-            suit: bodice('#86476a', '#33203a', '#4a2c52', '#52304f', '#dcb468', '#3a2738'),
+            suit: creased(bodice('#86476a', '#33203a', '#4a2c52', '#52304f', '#dcb468', '#3a2738')),
             rect: [0, 0, 1280, 1280],
             suits: {
-              warrior: bodice('#a5353c', '#2c1820', '#47202a', '#5a1f28', '#e0b660', '#3a2022'),
-              ranger: bodice('#4b8265', '#1f2c28', '#2b4a3c', '#5c4128', '#c9a05a', '#42301f'),
+              warrior: creased(bodice('#a5353c', '#2c1820', '#47202a', '#5a1f28', '#e0b660', '#3a2022')),
+              ranger: creased(bodice('#4b8265', '#1f2c28', '#2b4a3c', '#5c4128', '#c9a05a', '#42301f')),
             },
           },
           {
@@ -984,11 +1040,11 @@ const RECIPES: Record<string, Recipe> = {
         quality: 88,
         tiles: [
           {
-            suit: jerkin('#33405f', '#121622', '#232b42', '#4a3a34', '#c6cfe0'),
+            suit: creased(jerkin('#33405f', '#121622', '#232b42', '#4a3a34', '#c6cfe0')),
             rect: [0, 0, 1280, 1280],
             suits: {
-              warrior: jerkin('#6e2430', '#1c0c10', '#43161f', '#4a2f26', '#d2ac62'),
-              ranger: jerkin('#3a6350', '#101c18', '#5a4230', '#38271b', '#c39a5c'),
+              warrior: creased(jerkin('#6e2430', '#1c0c10', '#43161f', '#4a2f26', '#d2ac62')),
+              ranger: creased(jerkin('#3a6350', '#101c18', '#5a4230', '#38271b', '#c39a5c')),
             },
           },
           {
