@@ -7,21 +7,28 @@
  *   npx tsx scripts/audio-levels.ts --wav      # also write .shots/cues/<id>.<part>.wav to look at
  *   npx tsx scripts/audio-levels.ts --against 44341ef   # held charges, that commit against now
  *   npx tsx scripts/audio-levels.ts --audition # .shots/audition.mp3 (needs ffmpeg), with its list
+ *   npx tsx scripts/audio-levels.ts --tone [file.json] [--only basic,enemy]  # brightness, ringing, attack and body of every cue, worst first
+ *   npx tsx scripts/audio-levels.ts --compare 'bf1a56e' # .shots/sound/<weapon>.mp3 and skills.mp3, that commit then now
  *
  * `--against` and `--audition` run the whole AudioDirector (buses, reverb,
  * compressor, limiter) of each commit on an OfflineAudioContext, music off.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import type { Page } from 'playwright';
 import { CUES, cueTier, targetLufs, type AudioCue } from '../src/audio/cues';
 import { CUE_TRIM } from '../src/audio/levels';
+import { BASIC_ANIMS } from '../src/combat/abilityAnims';
+import { shotSeconds } from '../src/combat/freeShot';
+import { FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../src/game/builds';
+
 import { CHARGE_MAX, type ChargeSpell } from '../src/game/aimShapes';
 import { closeBrowser, launchChromium } from './lib/harness';
 import { measure, type Levels } from './lib/loudness';
+import { meanTone, shrill, toneHead, toneLine, toneOf, type Tone } from './audio-tone';
 
 const RATE = 44100;
 const SFX = 'public/assets/audio/sfx';
@@ -33,7 +40,7 @@ const MAX_LIFT = 6;
 type Part = 'release' | 'impact';
 
 const flag = (name: string): boolean => process.argv.includes(name);
-const option = (name: string): string | undefined => process.argv[process.argv.indexOf(name) + 1 || Infinity];
+const option = (name: string): string | undefined => (flag(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 
 async function bundle(entry: string, dir: string): Promise<string> {
   const out = await build({
@@ -135,6 +142,7 @@ interface Row {
   /** Highest level of the last 5 ms, dBFS: a sound that is cut off. */
   end: number;
   target: number;
+  tone: Tone;
 }
 
 const partsOf = (cue: AudioCue): Part[] => (cue.impact || cue.tail ? ['release', 'impact'] : ['release']);
@@ -144,13 +152,17 @@ async function cueRows(newPage: () => Promise<Page>, dir?: string): Promise<Row[
   const page = await openPage(newPage, files, await bundle(CUE_ENTRY, 'src/audio'));
   await page.evaluate('window.__load()');
   const rows: Row[] = [];
+  const only = option('--only')?.split(',');
   for (const [id, cue] of Object.entries(CUES)) {
+    if (only && !only.some((o) => id.startsWith(o))) continue;
     for (const part of partsOf(cue)) {
       const takes: Levels[] = [];
+      const tones: Tone[] = [];
       let end = -Infinity;
       for (let seed = 1; seed <= TAKES; seed++) {
         const pcm = floats(await page.evaluate<string>(`window.__render(${JSON.stringify(id)}, '${part}', ${seed})`));
         takes.push(measure(pcm, RATE));
+        if (flag('--tone')) tones.push(toneOf(pcm, RATE));
         for (const v of pcm.subarray(-RATE * 0.005)) end = Math.max(end, 20 * Math.log10(Math.abs(v) + 1e-9));
         if (dir && seed === 1) {
           const trim = 10 ** ((CUE_TRIM[id]?.[part === 'release' ? 0 : 1] ?? 0) / 20);
@@ -169,6 +181,7 @@ async function cueRows(newPage: () => Promise<Page>, dir?: string): Promise<Row[
         seconds,
         end,
         target: targetLufs(cue, part, seconds),
+        tone: tones.length ? meanTone(tones) : toneOf(new Float32Array(1), RATE),
       });
     }
   }
@@ -211,16 +224,19 @@ type Event = [number, string, ...unknown[]];
 
 /** Plays `events` through the AudioDirector of `commit` (or of the working tree); interleaved stereo. */
 async function play(newPage: () => Promise<Page>, commit: string | null, seconds: number, events: Event[], music = 0): Promise<Float32Array> {
-  const git = (path: string): Buffer => execFileSync('git', ['show', `${commit}:${path}`], { maxBuffer: 1 << 26 });
   const files: Record<string, string> = {};
   let dir = 'src/audio';
+  let sfx = SFX;
   let temp: string | null = null;
   if (commit) {
-    temp = dir = mkdtempSync(join(tmpdir(), 'audio-'));
-    const ls = (path: string): string[] => execFileSync('git', ['ls-tree', '-r', '--name-only', commit, path]).toString().trim().split('\n');
-    for (const f of ls('src/audio')) writeFileSync(join(dir, f.split('/').pop()!), git(f));
-    for (const f of ls(SFX)) files[f.split('/').pop()!] = git(f).toString('base64');
-  } else for (const f of readdirSync(SFX)) files[f] = readFileSync(join(SFX, f)).toString('base64');
+    temp = mkdtempSync(join(tmpdir(), 'audio-'));
+    // The whole of src: the director imports from outside its folder.
+    const tar = execFileSync('git', ['archive', commit, 'src', SFX], { maxBuffer: 1 << 30 });
+    execFileSync('tar', ['-x', '-C', temp], { input: tar });
+    dir = join(temp, 'src/audio');
+    sfx = join(temp, SFX);
+  }
+  for (const f of readdirSync(sfx)) files[f] = readFileSync(join(sfx, f)).toString('base64');
   try {
     const page = await openPage(newPage, files, await bundle(DIRECTOR_ENTRY, dir));
     const pcm = floats(await page.evaluate<string>(`window.__play(${seconds}, ${JSON.stringify(events)}, ${music})`));
@@ -332,6 +348,124 @@ async function audition(newPage: () => Promise<Page>): Promise<void> {
   console.log(`${text}\n${resolve('.shots/audition.mp3')} (${(all.length / 2 / RATE).toFixed(1)} s)`);
 }
 
+// ---- tone ------------------------------------------------------------------------------------
+
+/** The synthesized casts and impacts from before the cues, heard through the director. */
+const LEGACY: [string, string, unknown][] = [
+  ['legacy cast bolt', 'cast', 'bolt'],
+  ['legacy cast nova', 'cast', 'nova'],
+  ['legacy cast beam', 'cast', 'beam'],
+  ['legacy cast heal', 'cast', 'heal'],
+  ['legacy impact', 'impact', false],
+  ['legacy impact heavy', 'impact', true],
+  ['witch time', 'witchTime', undefined],
+  ['hurt', 'hurt', undefined],
+];
+
+async function toneTable(newPage: () => Promise<Page>): Promise<void> {
+  const rows = (await cueRows(newPage)).map((r) => ({ name: `${r.id} ${r.part}`, tone: r.tone }));
+  for (const [name, method, arg] of LEGACY) {
+    const pcm = mono(await play(newPage, null, 3, [[0.1, method, arg]])).subarray(Math.round(RATE * 0.1));
+    rows.push({ name, tone: toneOf(pcm, RATE) });
+  }
+  rows.sort((a, b) => shrill(b.tone) - shrill(a.tone));
+  console.log(`${'sound'.padEnd(34)} ${toneHead}`);
+  for (const r of rows) console.log(`${r.name.padEnd(34)} ${toneLine(r.tone)}`);
+  const file = option('--tone');
+  if (file?.endsWith('.json')) writeFileSync(file, JSON.stringify(Object.fromEntries(rows.map((r) => [r.name, r.tone])), null, 1));
+}
+
+// ---- that commit, then now --------------------------------------------------------------------
+
+const HERE = { x: 0, y: 0, z: -4 };
+const LEGACY_HEAVY = new Set(['greataxe']);
+
+/** Blows of a weapon as the game reports them: the press, the pose letting go, the contact. */
+function blows(hand: WeaponFamily, n: number, held: boolean, strong: boolean): { events: Event[]; seconds: number; contacts: number[] } {
+  const events: Event[] = [];
+  const contacts: number[] = [];
+  const anims = BASIC_ANIMS[hand];
+  const shot = FAMILY[hand].kit !== 'warrior';
+  const id = `basic:${hand}`;
+  let t = 0.05;
+  for (let i = 0; i < n + (strong ? 1 : 0); i++) {
+    const last = i === n;
+    if (last) t += 0.15;
+    const go = t + anims[i % anims.length].windup;
+    const contact = go + (shot ? shotSeconds(hand === 'bow' ? 'arrow' : 'bolt', 7) : 0.02);
+    events.push([t, ...(shot && held ? (['holdShot', id, HERE] as [string, ...unknown[]]) : (['cue', id, { at: HERE, part: 'release' }] as [string, ...unknown[]]))]);
+    events.push(shot ? [go, 'cast', 'bolt'] : [go, 'impact', LEGACY_HEAVY.has(hand)]);
+    events.push(last ? [contact, 'cue', `${id}:strong`, { at: HERE }] : [contact, 'cue', id, { at: HERE, part: 'impact' }]);
+    events.push([contact, 'impact', false]);
+    contacts.push(contact);
+    t += Math.max(FAMILY[hand].basicCooldown, 0.42);
+  }
+  return { events, seconds: t + 0.9, contacts };
+}
+
+function mp3(name: string, parts: Float32Array[]): number {
+  const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    all.set(p, at);
+    at += p.length;
+  }
+  // One gain for the whole file: before and after keep their real difference.
+  let peak = 0;
+  for (const v of all) peak = Math.max(peak, Math.abs(v));
+  for (let i = 0; i < all.length; i++) all[i] *= 0.8 / peak;
+  const file = `.shots/sound/${name}`;
+  writeFileSync(`${file}.wav`, wav(all, 2));
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', `${file}.wav`, '-b:a', '192k', `${file}.mp3`]);
+  rmSync(`${file}.wav`);
+  return all.length / 2 / RATE;
+}
+
+const quiet = (seconds: number): Float32Array => new Float32Array(Math.round(seconds * RATE) * 2);
+
+/** [cue, part, name] */
+const CHANGED: [string, Part, string][] = JSON.parse(existsSync('.shots/sound/changed.json') ? readFileSync('.shots/sound/changed.json', 'utf8') : '[]');
+
+async function compareHits(newPage: () => Promise<Page>, commit: string): Promise<void> {
+  mkdirSync('.shots/sound', { recursive: true });
+  if (!flag('--skills')) {
+    for (const hand of WEAPON_FAMILIES) {
+      if (option('--only') && !option('--only')!.split(',').includes(hand)) continue;
+      const a = blows(hand, 5, false, false);
+      const b = blows(hand, 5, true, true);
+      const was = await play(newPage, commit, a.seconds, a.events);
+      const now = await play(newPage, null, b.seconds, b.events);
+      const seconds = mp3(hand, [was, quiet(1), now]);
+      const late = b.contacts.map((c) => {
+        // The first sample that jumps 6 dB over the 10 ms before the contact.
+        const x = mono(now);
+        const at = Math.round(c * RATE);
+        let before = 1e-4;
+        for (let i = at - 441; i < at; i++) before = Math.max(before, Math.abs(x[i]));
+        let i = at;
+        while (i < at + 4410 && Math.abs(x[i]) < before * 2) i++;
+        return ((i - at) / RATE) * 1000;
+      });
+      console.log(`${hand.padEnd(11)} ${seconds.toFixed(1)} s, now from ${(a.seconds + 1).toFixed(1)} s; heard after the contact: ${late.map((v) => v.toFixed(0)).join(' ')} ms`);
+    }
+    return;
+  }
+  const parts: Float32Array[] = [];
+  const lines: string[] = [];
+  let t = 0;
+  for (const [id, part, name] of CHANGED) {
+    for (const from of [commit, null]) {
+      const x = await play(newPage, from, 2.6, [[0.05, 'cue', id, { at: HERE, part }]]);
+      lines.push(`${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}  ${name}, ${from ? 'before' : 'after'}`);
+      parts.push(x, quiet(from ? 0.3 : 0.9));
+      t += 2.6 + (from ? 0.3 : 0.9);
+    }
+  }
+  mp3('skills', parts);
+  writeFileSync('.shots/sound/skills.txt', `${lines.join('\n')}\n`);
+  console.log(lines.join('\n'));
+}
+
 // ---- run -------------------------------------------------------------------------------------
 
 const browser = await launchChromium(true);
@@ -341,6 +475,8 @@ try {
   mkdirSync('.shots/cues', { recursive: true });
   if (flag('--against')) failed = !(await compareCharges(newPage, option('--against') ?? OLD));
   else if (flag('--audition')) await audition(newPage);
+  else if (flag('--tone')) await toneTable(newPage);
+  else if (flag('--compare')) await compareHits(newPage, option('--compare')!);
   else {
     const rows = await cueRows(newPage, flag('--wav') ? '.shots/cues' : undefined);
     const trims = new Map<string, [number, number]>();

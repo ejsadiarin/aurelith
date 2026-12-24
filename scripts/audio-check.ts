@@ -6,6 +6,7 @@
  *    music/ambience bus gain dips ≥ 8 dB and recovers; the SFX gate closes
  *  - positional: a source to the camera's left is heard on the left (the
  *    stereo-side maths, and a real PannerNode rendered offline: L > R)
+ *  - real blows with every weapon: one swing and one hit each, no synthesized cast or impact beside them
  *  - stress: 120 cues in 3 s never exceed 32 voices; limiter peak < 0 dBFS
  *  - mute: with Settings → Audio → Muted, the output stays silent
  *
@@ -20,6 +21,7 @@ interface AudioState {
   maxVoices: number;
   peakDb: number;
   cues: number;
+  heard: { t: number; id: string }[];
   samples: { state: string; families: number; buffers: number; bytes: number };
   busLog: { t: number; music: number; ambience: number; sfx: number; lowpass: number }[];
 }
@@ -111,6 +113,27 @@ try {
   await debug(page, '__a.clearCamera()');
   if (side < -0.3 && offline.l > offline.r * 2) ok(`positional: an attacker to the camera's left is on the left (side ${side.toFixed(2)}); offline PannerNode L ${offline.l.toFixed(3)} > R ${offline.r.toFixed(3)}`);
   else fail(`positional: side ${side.toFixed(2)}, offline L ${offline.l.toFixed(3)} R ${offline.r.toFixed(3)}`);
+
+  // Real blows, real time: the attack key on a dummy, weapon by weapon.
+  const report: string[] = [];
+  await debug(page, `(() => { __a.training.toggle('godMode', true); __a.training.toggle('freezeDummies', true); })()`);
+  for (const family of ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'staff', 'wand', 'runehands', 'bow']) {
+    await debug(page, family === 'runehands' ? `__a.builds.unequip('weapon')` : `__a.builds.armoury('weapon:${family}')`);
+    await debug(page, `(() => { __a.training.clear(); const p = __a.state().player.pos; __a.training.spawn('sentinel', p.x, p.z + 3); __a.arts.face(0); })()`);
+    await page.waitForTimeout(500);
+    const from = (await state()).heard.at(-1)?.t ?? 0;
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('KeyV');
+      await page.waitForTimeout(1500);
+    }
+    const heard = (await state()).heard.filter((e) => e.t > from).map((e) => e.id);
+    const swings = heard.filter((h) => h === `basic:${family} release`).length;
+    const lands = heard.filter((h) => h === `basic:${family} impact` || h === `basic:${family}:strong release`).length;
+    const strays = heard.filter((h) => /^synth|^thud|^ui|^enemy:hit/.test(h));
+    if (swings === 3 && lands === 3 && strays.length === 0) report.push(family);
+    else fail(`${family}: ${swings} swings, ${lands} hits of 3; ${heard.join(', ')}`);
+  }
+  if (report.length === 9) ok(`three blows with each of ${report.length} weapons: three swings, three hits, no synthesized sound beside them`);
 
   // Stress: voices and the limiter.
   await debug(page, '__a.audio.resetMeter()');

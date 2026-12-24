@@ -34,7 +34,7 @@ export function playLayer(src: CueSource, layer: CueLayer, out: AudioNode, t: nu
   const { ctx } = s;
   for (const l of layer.samples ?? []) {
     const buffers = src.samples.get(l.family);
-    if (!buffers?.length) continue;
+    if (!buffers?.length || (l.odds !== undefined && rand() >= l.odds)) continue;
     const i = pickIndex(l.family, rand, src.lastPick.get(l.family) ?? -1) % buffers.length;
     src.lastPick.set(l.family, i);
     const v = vary(rand);
@@ -78,7 +78,7 @@ export function playLayer(src: CueSource, layer: CueLayer, out: AudioNode, t: nu
         shimmer(s, out, at, l.dur, l.midi.map(midiToFreq), l.n ?? 10, peak, rand);
         break;
       case 'static':
-        sparkle(s, out, at, l.dur, peak, l.hp ?? 1800, rand);
+        sparkle(s, out, at, l.dur, peak, l.hp ?? 900, rand);
         break;
       case 'splash':
         noise(s, out, at, l.dur, { type: 'bandpass', f0: l.f0 * r * 2.2, f1: l.f0 * r * 0.6, peak, attack: 0.008, q: 0.8 });

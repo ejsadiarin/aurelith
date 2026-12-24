@@ -25,6 +25,8 @@ export interface AudioBridgeHost {
 
 /** Minimum spacing (ms) between two impact cues of the same source (multi-hit arts). */
 const HIT_SPACING = 70;
+/** What leaves the hand after a wind-up: heard when it does, not at the press. */
+const SHOTS = new Set(['mage', 'ranger', 'staff', 'wand', 'runehands', 'bow']);
 
 const _fwd = new THREE.Vector3();
 const _up = new THREE.Vector3();
@@ -32,6 +34,7 @@ const _cam = { at: { x: 0, y: 0, z: 0 }, forward: { x: 0, y: 0, z: -1 }, up: { x
 
 export class AudioBridge {
   private readonly lastHit = new Map<string, number>();
+  private lastStrong = -1e9;
   private readonly lastCharge = new Map<string, number>();
   private readonly offs: (() => void)[] = [];
   private lastTell = 0;
@@ -50,15 +53,22 @@ export class AudioBridge {
         const id = resolveCue(e.id, hand(), charge);
         if (!id) return;
         this.lastCharge.set(e.id, charge);
-        audio.cue(id, { at: host.playerPos, part: 'release' });
+        if (e.id === 'basic' && SHOTS.has(hand())) audio.holdShot(id, host.playerPos);
+        else audio.cue(id, { at: host.playerPos, part: 'release' });
       }),
       events.on('hit', (e) => {
         const now = performance.now();
         const key = e.source;
-        if (now - (this.lastHit.get(key) ?? -1e9) < HIT_SPACING) return;
-        this.lastHit.set(key, now);
         const id = resolveCue(e.source, hand(), this.lastCharge.get(e.source) ?? 0) ?? 'enemy:hit';
-        audio.cue(id, { at: e.point, part: 'impact' });
+        // A critical, a killing or a cratering blow of the weapon itself: the same hit with more behind it.
+        const strong = e.source === 'basic' && (e.crit || e.target?.alive === false || (e.weight === 'heavy' && hand() !== 'greataxe'));
+        // One swing through several enemies is one sound; only a strong blow among them speaks as well.
+        if (now - (this.lastHit.get(key) ?? -1e9) < HIT_SPACING && !(strong && now - this.lastStrong >= HIT_SPACING)) return;
+        this.lastHit.set(key, now);
+        if (strong) {
+          this.lastStrong = now;
+          audio.cue(`${id}:strong`, { at: e.point });
+        } else audio.cue(id, { at: e.point, part: 'impact' });
       }),
       events.on('kill', (e) => {
         audio.cue('enemy:death', { at: e.target.pos });

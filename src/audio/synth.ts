@@ -229,12 +229,18 @@ export function sparkle(s: SynthCtx, dest: AudioNode, when: number, dur: number,
   const f = ctx.createBiquadFilter();
   f.type = 'highpass';
   f.frequency.value = highpass;
+  // Sparks crackle; they do not hiss.
+  const soft = ctx.createBiquadFilter();
+  soft.type = 'lowpass';
+  soft.frequency.value = 3600;
+  soft.Q.value = 0.5;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, when);
   g.gain.linearRampToValueAtTime(peak, when + dur * 0.3);
   g.gain.linearRampToValueAtTime(0.0001, when + dur);
   src.connect(f);
-  f.connect(g);
+  f.connect(soft);
+  soft.connect(g);
   g.connect(dest);
   src.start(when, rand() * 1.5);
   src.stop(when + dur + 0.02);

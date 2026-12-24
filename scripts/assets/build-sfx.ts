@@ -32,6 +32,8 @@ interface Take {
   reverse?: boolean;
   /** Seamless loop: the last `loop` seconds are crossfaded into the first. */
   loop?: number;
+  /** Cut the silence before the sound, so a hit speaks with its contact. */
+  snap?: boolean;
   /** Mixed on top, with a gain. */
   with?: Take & { gain: number; at?: number };
 }
@@ -45,12 +47,15 @@ const WATER = 'oga-40-cc0-water/water-splash-slime-sfx.x/';
 const BAMBOO = 'oga-swish-bamboo/swoshes.x/swosh-';
 const RPG = 'oga-80rpg/80-CC0-RPG-SFX_0.x/';
 const BREAK = 'oga-breaking75/sfx_breaking_and_falling.x/bfh1_';
-const KNIVES = 'oga-fantasy-weapons/weapons-apparel.x/sfx/sword-knife-clash-';
 const LEATHER = 'oga-fantasy-weapons/weapons-apparel.x/sfx/quiver-leather-squeeze-';
 const BOW = 'oga-battle-sfx/battle_sound_effects_0.x/battle_sound_effects/Bow.wav';
 const ICE = 'oga-ice-shatter/IceShatters_0.x/IceShatters/LedasLuzta';
 const BEACH = (n: number): string => `oga-beach-ocean-waves/wave_0${n}_cc0-18363__jasinski__alkaibeach.flac`;
 const CANNON = 'oga-battle-at-sea/';
+const WM = 'oga-100-metal-wood/100-CC0-wood-metal-SFX.x/';
+const MEAT = 'oga-impact/qubodupImpact.x/qubodupImpact/qubodupImpact';
+const PUNCH = 'oga-punch/qubodupPunch.x/qubodupPunch/qubodupPunch';
+const WEAR = 'oga-fantasy-weapons/weapons-apparel.x/sfx/';
 
 /** The storm's microphone is mostly rumble: take the rumble down and lift the air. */
 const WIND_EQ = 'highpass=f=140,equalizer=f=250:t=q:w=0.8:g=-5,treble=g=16:f=2200';
@@ -60,6 +65,9 @@ const HEAVY_EQ = 'highpass=f=300,highpass=f=240,equalizer=f=600:t=o:w=1:g=-9,tre
 
 const gust = (ss: number, t: number, rate = 1): Take => ({ src: ARWEN, ss, t, rate, af: WIND_EQ, in: (t / rate) * 0.38, out: (t / rate) * 0.55 });
 const swing = (n: string, rate: number, af = SWING_EQ): Take => ({ src: `${BAMBOO}${n}.flac`, rate, af, in: 0.015, out: 0.12 });
+
+/** One layer of a landed hit: `t` seconds from the contact, gone by its end. */
+const hit = (src: string, t: number, af: string, o: Partial<Take> = {}): Take => ({ src, t, af, in: 0.0005, out: t * 0.7, snap: true, ...o });
 
 /** Family → loudness of its loudest 400 ms (LUFS) and its takes. */
 const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
@@ -212,8 +220,25 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
   // Steel and bow.
   swish: { lufs: -20, takes: [swing('16', 1.3), swing('17', 1.25), swing('22', 1.2), swing('15', 1.25), swing('16', 1.12)] },
   swish_heavy: { lufs: -18, takes: [swing('17', 0.82, HEAVY_EQ), swing('08', 0.85, HEAVY_EQ), swing('14', 0.85, HEAVY_EQ), swing('22', 0.85, HEAVY_EQ)] },
-  draw: { lufs: -24, takes: ['22', '20', '24'].map((n) => ({ src: `${KNIVES}${n}.wav`, t: 0.6, af: 'treble=g=-6:f=6000', in: 0.03, out: 0.25 })) },
-  clang: { lufs: -19, takes: ['09', '14', '16', '28'].map((n) => ({ src: `${KNIVES}${n}.wav`, t: 1.1, af: 'treble=g=-5:f=7000', out: 0.7 })) },
+  // Leather and steel, no whistle: the edge of the sound stops at about 4 kHz.
+  draw: {
+    lufs: -24,
+    takes: [
+      { src: `${WEAR}seax-unsheathe-01.wav`, af: 'highpass=f=90,lowpass=f=3800', in: 0.02, out: 0.12, snap: true },
+      { src: `${WEAR}seax-unsheathe-03.wav`, af: 'highpass=f=90,lowpass=f=3800', in: 0.02, out: 0.12, snap: true },
+      { src: `${WEAR}knife-sheathe-04.wav`, rate: 0.9, af: 'highpass=f=90,lowpass=f=3400', in: 0.02, out: 0.15, snap: true },
+    ],
+  },
+  // Blade on blade, without the bell that hung over it.
+  clang: {
+    lufs: -19,
+    takes: [
+      hit(`${WM}metal_hit_03.ogg`, 0.45, 'highpass=f=90,lowpass=f=3000', { rate: 0.85 }),
+      hit(`${BREAK}metal_hit_03.ogg`, 0.4, 'highpass=f=90,lowpass=f=2400,lowpass=f=3400', { rate: 0.85 }),
+      hit(`${MEAT}Metal.flac`, 0.35, 'highpass=f=70,lowpass=f=2800,lowpass=f=3600'),
+      hit(`${WM}metal_hit_01.ogg`, 0.35, 'highpass=f=90,lowpass=f=2400,lowpass=f=3400', { rate: 0.85, with: { ...hit(`${BREAK}metal_hit_05.ogg`, 0.16, 'highpass=f=60'), gain: 0.4 } }),
+    ],
+  },
   bow_shot: {
     lufs: -21,
     takes: [
@@ -224,6 +249,87 @@ const FAMILIES: Record<string, { lufs: number; takes: Take[] }> = {
   },
   arrow_fly: { lufs: -24, takes: ['16', '22', '17'].map((n) => ({ src: `${BAMBOO}${n}.flac`, rate: 1.7, af: 'highpass=f=700,treble=g=8:f=3000', in: 0.01, out: 0.12 })) },
   arrow_thud: { lufs: -20, takes: [1, 2, 3].map((n) => ({ src: `${BREAK}wood_hit_0${n}.ogg`, t: 0.3, af: 'highpass=f=70', out: 0.12 })) },
+  // Landed hits, by the job each layer has. The contact: an edge going in.
+  hit_cut: {
+    lufs: -22,
+    takes: [
+      hit(`${MEAT}Meat02.flac`, 0.2, 'highpass=f=200,treble=g=4:f=1500,lowpass=f=5000'),
+      hit(`${MEAT}Meat01.flac`, 0.16, 'highpass=f=200,lowpass=f=3200,lowpass=f=4600'),
+      hit(`${SFX2}metal_hit_01.ogg`, 0.13, 'highpass=f=250,treble=g=4:f=1500,lowpass=f=4600'),
+      hit(`${BREAK}hit_06.ogg`, 0.16, 'highpass=f=250,treble=g=5:f=1500,lowpass=f=4800'),
+      hit(`${MEAT}Meat02.flac`, 0.17, 'highpass=f=200,treble=g=4:f=1500,lowpass=f=5000', { rate: 1.16 }),
+    ],
+  },
+  // A smack on something that gives.
+  hit_flesh: {
+    lufs: -20,
+    takes: [
+      hit(`${PUNCH}01.flac`, 0.2, 'highpass=f=80,lowpass=f=3800'),
+      hit(`${PUNCH}05.flac`, 0.2, 'highpass=f=80,lowpass=f=3800'),
+      hit(`${PUNCH}04.flac`, 0.2, 'highpass=f=80,lowpass=f=3800'),
+      hit(`${WM}wood_hit_08.ogg`, 0.14, 'highpass=f=80,lowpass=f=3400', { rate: 0.9 }),
+      hit(`${PUNCH}01.flac`, 0.2, 'highpass=f=80,lowpass=f=3800', { rate: 0.88 }),
+    ],
+  },
+  // The weight behind it, 70–180 Hz, gone in a sixth of a second.
+  hit_body: {
+    lufs: -22,
+    takes: [
+      hit(`${BREAK}metal_hit_05.ogg`, 0.16, 'highpass=f=55,lowpass=f=700,bass=g=3:f=120'),
+      hit(`${PUNCH}03.flac`, 0.2, 'highpass=f=55,lowpass=f=900,equalizer=f=115:t=o:w=1:g=5'),
+      hit(`${PUNCH}02.flac`, 0.2, 'highpass=f=55,lowpass=f=900,equalizer=f=115:t=o:w=1:g=5'),
+      hit(`${MEAT}Stone.flac`, 0.12, 'highpass=f=55,lowpass=f=700,equalizer=f=115:t=o:w=1:g=4'),
+    ],
+  },
+  // An axe into bone and timber.
+  hit_chop: {
+    lufs: -20,
+    takes: [
+      hit(`${MEAT}Wood.flac`, 0.24, 'highpass=f=60,lowpass=f=3800', { rate: 0.85 }),
+      hit(`${WM}wood_slam_01.ogg`, 0.16, 'highpass=f=60,lowpass=f=3600', { rate: 0.85 }),
+      hit(`${WM}metal_slam_01.ogg`, 0.26, 'highpass=f=60,lowpass=f=3400', { rate: 0.9 }),
+      hit(`${BREAK}hit_08.ogg`, 0.18, 'highpass=f=60,lowpass=f=3600', { rate: 0.8 }),
+    ],
+  },
+  // Dull armour: steel that is worn, not hung up.
+  hit_plate: {
+    lufs: -24,
+    takes: [
+      hit(`${BREAK}metal_hit_04.ogg`, 0.12, 'highpass=f=150,lowpass=f=3400'),
+      hit(`${BREAK}metal_hit_02.ogg`, 0.13, 'highpass=f=150,lowpass=f=3200'),
+      hit(`${BREAK}metal_hit_06.ogg`, 0.11, 'highpass=f=150,lowpass=f=2800'),
+      hit(`${SFX2}metal_hit_01.ogg`, 0.13, 'highpass=f=150,lowpass=f=2800', { rate: 0.85 }),
+    ],
+  },
+  // What comes off it: grit, cloth, splinters settling.
+  hit_dust: {
+    lufs: -26,
+    takes: [
+      { src: `${BREAK}rock_falling_02.ogg`, af: 'highpass=f=150,lowpass=f=3000', in: 0.02, out: 0.15 },
+      { src: `${WM}wood_falling_04.ogg`, rate: 0.8, af: 'highpass=f=150,lowpass=f=2400', in: 0.02, out: 0.15 },
+      { src: `${BREAK}rock_falling_01.ogg`, t: 0.5, rate: 0.85, af: 'highpass=f=150,lowpass=f=2400', in: 0.02, out: 0.3 },
+      { src: `${WEAR}quiver-leather-squeeze-08.wav`, af: 'highpass=f=150,lowpass=f=2600', in: 0.01, out: 0.15 },
+    ],
+  },
+  // A wall of pressed air: a soft front, a low body, a breath after it.
+  hit_force: {
+    lufs: -20,
+    takes: [
+      hit(`${PUNCH}02.flac`, 0.28, 'highpass=f=50,lowpass=f=3000,equalizer=f=110:t=o:w=1:g=4', { with: { src: `${SFX2}air_03.ogg`, ss: 0.03, t: 0.3, rate: 0.7, gain: 0.6, af: 'highpass=f=300,lowpass=f=2600,lowpass=f=3600', in: 0.004, out: 0.3 } }),
+      hit(`${BREAK}hit_07.ogg`, 0.32, 'highpass=f=50,lowpass=f=3000', { with: { src: `${SFX2}air_03.ogg`, ss: 0.05, t: 0.25, rate: 0.6, gain: 0.6, af: 'highpass=f=300,lowpass=f=2600,lowpass=f=3600', in: 0.004, out: 0.3 } }),
+      hit(`${PUNCH}03.flac`, 0.28, 'highpass=f=50,lowpass=f=3000,equalizer=f=110:t=o:w=1:g=4', { rate: 0.92, with: { src: `${SFX2}air_01.ogg`, ss: 0.35, t: 0.28, rate: 0.75, gain: 0.6, af: 'highpass=f=300,lowpass=f=2600,lowpass=f=3600', in: 0.004, out: 0.3 } }),
+      hit(`${PUNCH}04.flac`, 0.26, 'highpass=f=50,lowpass=f=3000', { rate: 0.85, with: { src: `${SFX2}air_03.ogg`, ss: 0.02, t: 0.3, rate: 0.62, gain: 0.6, af: 'highpass=f=300,lowpass=f=2400,lowpass=f=3400', in: 0.004, out: 0.3 } }),
+    ],
+  },
+  // An enemy draws itself up: leather and harness taking the strain.
+  strain: {
+    lufs: -24,
+    takes: [
+      { src: `${LEATHER}07.wav`, rate: 0.72, af: 'highpass=f=110,lowpass=f=2200', in: 0.02, out: 0.15, snap: true },
+      { src: `${LEATHER}08.wav`, rate: 0.68, af: 'highpass=f=110,lowpass=f=2200', in: 0.02, out: 0.15, snap: true },
+      { src: `${LEATHER}05.wav`, rate: 0.72, af: 'highpass=f=110,lowpass=f=2200', in: 0.02, out: 0.2, snap: true },
+    ],
+  },
 };
 
 function chain(take: Take): string {
@@ -237,7 +343,7 @@ function chain(take: Take): string {
 function decode(take: Take): Float32Array {
   const path = `${SRC}/${take.src}`;
   if (!existsSync(path)) throw new Error(`missing source ${path} (see ASSETS.md)`);
-  const cut = [...(take.ss ? ['-ss', String(take.ss)] : []), ...(take.t ? ['-t', String(take.t)] : [])];
+  const cut = [...(take.ss ? ['-ss', String(take.ss)] : []), ...(take.t && !take.snap ? ['-t', String(take.t)] : [])];
   const raw = execFileSync('ffmpeg', ['-v', 'error', ...cut, '-i', path, '-af', chain(take), '-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-'], { maxBuffer: 1 << 28 });
   let x = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + (raw.byteLength & ~3)));
   if (take.loop) {
@@ -247,6 +353,13 @@ function decode(take: Take): Float32Array {
     // Equal power: the two ends are unrelated noise.
     for (let i = 0; i < n; i++) y[i] = x[i] * Math.sin((i / n) * Math.PI * 0.5) + x[len + i] * Math.cos((i / n) * Math.PI * 0.5);
     return y;
+  }
+  if (take.snap) {
+    let peak = 0;
+    for (const v of x) peak = Math.max(peak, Math.abs(v));
+    let first = 0;
+    while (Math.abs(x[first]) < peak * 0.06) first++;
+    x = x.slice(Math.max(0, first - 20), take.t ? Math.min(x.length, first + Math.round((take.t / (take.rate ?? 1)) * RATE)) : undefined);
   }
   const fi = Math.round((take.in ?? 0.002) * RATE);
   const fo = Math.round((take.out ?? 0.02) * RATE);

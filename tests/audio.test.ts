@@ -184,4 +184,36 @@ describe('combat bus to cues (#108)', () => {
     expect(played).toEqual(['basic:greataxe release', 'tide3 release', 'tidal:2 impact', 'basic:warrior release']);
     bridge.dispose();
   });
+
+  it('one swing through several enemies is one sound, and a strong blow has its own', () => {
+    const played: string[] = [];
+    const events = new TypedEventBus<CombatEventMap>();
+    let weapon = 'katana';
+    const audio = { cue: (id: string, o: { part?: string }) => played.push(`${id} ${o.part}`), holdShot: (id: string) => played.push(`${id} held`) };
+    const host = { audio, events, camera: new THREE.PerspectiveCamera(), playerPos: new THREE.Vector3(), classId: () => 'warrior', weapon: () => weapon, takeChargeRatio: () => 0 };
+    const bridge = new AudioBridge(host as unknown as AudioBridgeHost);
+    const hit = (o: object): void => events.emit('hit', { source: 'basic', weight: 'light', crit: false, target: { alive: true }, point: new THREE.Vector3(), ...o } as unknown as CombatEventMap['hit']);
+    hit({});
+    hit({});
+    hit({ crit: true });
+    hit({ target: { alive: false } });
+    expect(played).toEqual(['basic:katana impact', 'basic:katana:strong undefined']);
+    // An arrow is heard when it leaves the string, not at the press.
+    weapon = 'bow';
+    events.emit('cast', { id: 'basic', source: 'player', point: new THREE.Vector3() });
+    expect(played.at(-1)).toBe('basic:bow held');
+    bridge.dispose();
+  });
+
+  it('no landed blow is made of a bell, a ping or a swept tone', () => {
+    for (const hand of WEAPON_FAMILIES) {
+      const layers = [CUES[`basic:${hand}`].impact!, CUES[`basic:${hand}:strong`].release];
+      for (const layer of layers) {
+        expect(layer.synth ?? [], hand).toEqual([]);
+        expect(layer.samples!.some((l) => l.family === 'hit_body' || l.family === 'hit_force'), hand).toBe(true);
+        // Three layers and more, so ten in a row never come out the same.
+        expect(layer.samples!.length, hand).toBeGreaterThanOrEqual(4);
+      }
+    }
+  });
 });

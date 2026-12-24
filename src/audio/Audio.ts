@@ -147,12 +147,18 @@ export class AudioDirector {
   private pendingLegacy: { cast: CastKind | null; impact: boolean | null; flush: boolean } = { cast: null, impact: null, flush: false };
   private cuedRelease = false;
   private cuedImpact = false;
+  /** When something in the fight last had a cue of its own. */
+  private cuedAt = -Infinity;
+  /** A shot's sound, waiting for the moment it leaves the hand. */
+  private heldShot: { id: string; at: Vec3; until: number } | null = null;
   private charge: ChargeVoice | null = null;
   /** Bus-gain log for the ducking proof (debug). */
   private readonly busLog: { t: number; music: number; ambience: number; sfx: number; lowpass: number }[] = [];
   private peakDb = -Infinity;
   private readonly peakBuf = new Float32Array(2048);
   private cuesPlayed = 0;
+  /** What sounded last, newest at the end (debug). */
+  private readonly heard: { t: number; id: string }[] = [];
   private lastLogT = 0;
   /** Scheduled envelopes (exact; `AudioParam.value` read per frame lags automation). */
   private duckEnv = { start: -1, g: 1, hold: 0, release: 0 };
@@ -406,15 +412,25 @@ export class AudioDirector {
   }
 
   /**
-   * Legacy synthesized cast (kept as the fallback for anything without a cue).
-   * Deferred one microtask: when a cue release plays in the same task (the
-   * `cast` event), the cue replaces it.
+   * A cast leaves the hand: a held shot sounds now. The synthesized cast is only
+   * for a machine whose recordings did not load. Deferred one microtask: when a
+   * cue plays in the same task, the cue replaces it.
    */
   cast(kind: CastKind): void {
+    const shot = this.heldShot;
+    this.heldShot = null;
+    if (shot && this.engine && this.engine.ctx.currentTime < shot.until) this.cue(shot.id, { at: shot.at });
+    if (this.samplesState === 'ready') return;
     this.pendingLegacy.cast = kind;
     this.scheduleLegacyFlush();
   }
 
+  /** Hold a shot's release until `cast()`: the pose lets go a moment after the press. */
+  holdShot(id: string, at: Vec3): void {
+    this.heldShot = this.engine ? { id, at, until: this.engine.ctx.currentTime + 0.8 } : null;
+  }
+
+  /** Something met something. A swing, a skill or a landed hit has its own cue; anything else gets a plain thud. */
   impact(heavy = false): void {
     this.pendingLegacy.impact = (this.pendingLegacy.impact ?? false) || heavy;
     this.scheduleLegacyFlush();
@@ -429,13 +445,22 @@ export class AudioDirector {
       this.pendingLegacy.impact = null;
       this.pendingLegacy.flush = false;
       if (cast && !this.cuedRelease) this.playLegacyCast(cast);
-      if (impact !== null && !this.cuedImpact && !this.cuedRelease) this.playLegacyImpact(impact);
+      if (impact !== null && !this.cuedImpact && !this.cuedRelease) {
+        if (this.samplesState !== 'ready') this.playLegacyImpact(impact);
+        else if (this.engine && this.engine.ctx.currentTime - this.cuedAt > 0.7) this.cue(impact ? 'thud:heavy' : 'thud');
+      }
       this.cuedRelease = false;
       this.cuedImpact = false;
     });
   }
 
+  private note(id: string): void {
+    this.heard.push({ t: this.engine?.ctx.currentTime ?? 0, id });
+    if (this.heard.length > 60) this.heard.shift();
+  }
+
   private playLegacyCast(kind: CastKind): void {
+    this.note(`synth cast ${kind}`);
     if (kind === 'bolt') {
       const out = this.beginSfx(0.9, this.randomPan(0.35));
       if (!out || !this.engine) return;
@@ -507,6 +532,7 @@ export class AudioDirector {
   }
 
   private playLegacyImpact(heavy: boolean): void {
+    this.note('synth impact');
     const dur = heavy ? 1.25 : 0.8;
     const out = this.beginSfx(dur, this.randomPan(0.25));
     if (!out || !this.engine) return;
@@ -585,15 +611,14 @@ export class AudioDirector {
     this.noise(out, t + 0.2, 2.6, { type: 'bandpass', f0: 1500, f1: 2600, peak: 0.025, attack: 0.9, q: 1.2 });
   }
 
-  /** #15 perfect dodge: a bright glass chime over a falling hush (witch time). */
+  /** #15 perfect dodge: the air drawn out of the moment, and a low note under it (witch time). */
   witchTime(): void {
-    const out = this.beginSfx(1.8, 0);
+    if (this.cue('witchtime')) return;
+    const out = this.beginSfx(1.4, 0);
     if (!out || !this.engine) return;
     const t = this.engine.ctx.currentTime + 0.008;
-    this.bell(out, t, midiToFreq(91), 1.4, 0.07, -0.2);
-    this.bell(out, t + 0.06, midiToFreq(98), 1.2, 0.045, 0.25);
-    this.tone(out, t, 1.2, { type: 'sine', f0: 880, f1: 220, peak: 0.04, attack: 0.02, cutoff: 1800 });
-    this.noise(out, t, 1.0, { type: 'bandpass', f0: 4200, f1: 900, peak: 0.03, attack: 0.01, q: 0.8 });
+    this.tone(out, t, 1.1, { type: 'sine', f0: 220, f1: 82, peak: 0.08, attack: 0.02, cutoff: 600 });
+    this.noise(out, t, 1.0, { type: 'bandpass', f0: 1400, f1: 300, peak: 0.05, attack: 0.02, q: 0.8 });
   }
 
   /** #15 parry: a metallic ring with a hard transient; `cue` when given. */
@@ -1017,14 +1042,14 @@ export class AudioDirector {
     return true;
   }
 
-  private connectPositional(e: AudioEngine, duration: number, at: Vec3): GainNode {
+  private connectPositional(e: AudioEngine, duration: number, at: Vec3, blow: boolean): GainNode {
     const ctx = e.ctx;
     const input = ctx.createGain();
     const air = ctx.createBiquadFilter();
     air.type = 'lowpass';
     const d = Math.hypot(at.x - this.listenerAt.x, at.y - this.listenerAt.y, at.z - this.listenerAt.z);
     air.frequency.value = airCutoff(d);
-    const panner = makePanner(ctx, at, this.hrtf);
+    const panner = makePanner(ctx, at, this.hrtf && !blow);
     input.connect(air);
     air.connect(panner);
     panner.connect(e.sfxBus);
@@ -1056,22 +1081,27 @@ export class AudioDirector {
     const part = opts.part ?? 'release';
     const gain = opts.gain ?? 1;
     let played = false;
+    // The HRTF panner answers 7 ms late: a weapon's own blows go round it.
+    const blow = id.startsWith('basic:');
+    // Footsteps and calls are not the fight.
+    if (cue.priority > 0) this.cuedAt = e.ctx.currentTime;
     if (part !== 'impact') {
       if (!opts.aside) this.cuedRelease = true;
       const dur = layerSeconds(cue.release, this.samples);
-      const out = this.beginSfx(dur, 0, cue.priority, opts.at);
+      const out = this.beginSfx(dur, 0, cue.priority, opts.at, blow);
       if (out) {
-        playLayer(src, cue.release, out, e.ctx.currentTime + 0.005, gain * cueTrim(id, 'release'));
+        playLayer(src, cue.release, out, e.ctx.currentTime + 0.001, gain * cueTrim(id, 'release'));
         played = true;
       }
     }
     if (part !== 'release' && (cue.impact || cue.tail)) {
       this.cuedImpact = true;
       const delay = part === 'both' ? 0.35 : 0;
-      const t = e.ctx.currentTime + 0.005 + delay;
+      // Now: a blow is heard with its contact, not a frame after it.
+      const t = e.ctx.currentTime + 0.001 + delay;
       const silence = cue.weight === 'cataclysm' ? 0.075 : 0;
       const dur = Math.max(layerSeconds(cue.impact, this.samples), layerSeconds(cue.tail, this.samples) + 0.04 + silence);
-      const out = this.beginSfx(dur + delay, 0, cue.priority + 1, opts.at);
+      const out = this.beginSfx(dur + delay, 0, cue.priority + 1, opts.at, blow);
       if (out) {
         const level = gain * cueTrim(id, 'impact');
         if (cue.impact) playLayer(src, cue.impact, out, t, level);
@@ -1086,7 +1116,10 @@ export class AudioDirector {
         this.duck(-6, 0.15 + delay, 0.35);
       }
     }
-    if (played) this.cuesPlayed++;
+    if (played) {
+      this.cuesPlayed++;
+      this.note(`${id} ${part}`);
+    }
     // The dedupe flags live for this task only.
     this.scheduleLegacyFlush();
     return played;
@@ -1213,6 +1246,7 @@ export class AudioDirector {
     maxVoices: number;
     peakDb: number;
     cues: number;
+    heard: { t: number; id: string }[];
     samples: { state: string; families: number; buffers: number; bytes: number };
     busLog: { t: number; music: number; ambience: number; sfx: number; lowpass: number }[];
   } {
@@ -1225,6 +1259,7 @@ export class AudioDirector {
       maxVoices: this.maxVoices,
       peakDb: Math.round(this.peakDb * 100) / 100,
       cues: this.cuesPlayed,
+      heard: this.heard.slice(),
       samples: { state: this.samplesState, families: this.samples.size, buffers, bytes: this.samplesBytes },
       busLog: this.busLog.slice(-1000),
     };
@@ -1236,11 +1271,11 @@ export class AudioDirector {
 
   // -------------------------------------------------------------------- sfx
 
-  private beginSfx(duration: number, pan: number, priority = 1, at?: Vec3): GainNode | null {
+  private beginSfx(duration: number, pan: number, priority = 1, at?: Vec3, blow = false): GainNode | null {
     const e = this.engine;
     if (!e || e.ctx.state !== 'running' || this._muted || !this.pageVisible()) return null;
     if (!this.claimVoice(priority, duration)) return null;
-    if (at) return this.connectPositional(e, duration + 0.4, at);
+    if (at) return this.connectPositional(e, duration + 0.4, at, blow);
     const input = this.connectVoice(e.ctx, e.sfxBus, duration + 0.4, pan, true);
     this.voices[this.voices.length - 1].input = input;
     return input;
