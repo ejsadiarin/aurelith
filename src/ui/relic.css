@@ -372,6 +372,10 @@ body.boss-fight:not(.boss-arriving) .boss-track { animation: barDraw 1.1s cubic-
 
 /* Under the HUD: its red never hides a cooldown. */
 .boss-presence { position: fixed; inset: 0; z-index: 19; pointer-events: none; overflow: hidden; }
+/* The way to the Court is a cut to black; the picture comes up out of it. */
+.bp-black { position: absolute; inset: 0; background: #030202; opacity: 0; }
+.is-coming .bp-black { animation: bpBlack 1.5s ease-in both; }
+@keyframes bpBlack { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
 .bp-bar { position: absolute; left: 0; right: 0; height: 12.5vh; background: #050404; transition: transform 0.9s cubic-bezier(0.6, 0, 0.2, 1); }
 .bp-bar.is-top { top: 0; transform: translateY(-101%); }
 .bp-bar.is-low { bottom: 0; transform: translateY(101%); }

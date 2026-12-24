@@ -1,3 +1,4 @@
+import { COURT, courtDistance } from '../world/court';
 import { propMatter } from '../audio/matter';
 import { BossPresence } from './BossPresence';
 import type { Beast } from '../world/creatures/brain';
@@ -455,13 +456,16 @@ export class EncounterDirector extends TidalStance {
   /** #152: the arrival, the dusk and the fall of a boss. */
   protected readonly bossPresence = new BossPresence({
     dread: (amount) => this.world.setDread(amount),
+    sky: (amount, now) => this.world.setCourtSky(amount, now),
     music: (phase) => this.audio.setBossPhase(phase),
     ground: (x, z) => this.world.groundAt(x, z, this.playerPos.y + 1.2, 6),
-    strike: () => {
+    strike: (arriving) => {
       this.audio.bossAwaken();
-      this.vfx.crownAwaken(this.world.locations.crown.clone());
+      // Under its name nothing may stand before its face.
+      if (!arriving) this.vfx.crownAwaken((this.enemies.activeBoss?.pos ?? this.world.locations.crown).clone());
       this.shake(0.7, 0.8);
     },
+    raise: () => this.wardenRises(),
   });
 
   /** `window.__aurelith.boss` (#152). */
@@ -494,6 +498,12 @@ export class EncounterDirector extends TidalStance {
     this.cameraFollowLive = false;
     if (!boss || !this.bossPresence.arrive(dt, this.camera, this.cameraLookTarget, this.playerPos, boss, this.getFollowPosition())) {
       this.mode = 'playing';
+      if (boss) {
+        boss.posed = false;
+        // It lost sight of them while nobody could be hurt.
+        boss.aggro = true;
+        boss.model.present?.(null);
+      }
       if (this.pilgrim) this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.5);
     }
   }
@@ -505,10 +515,8 @@ export class EncounterDirector extends TidalStance {
     this.activeShrine = null;
     this.clearTarget();
     this.moveTarget = null;
-    const crown = this.world.locations.crown;
-    const entryZ = crown.z + 11;
-    this.playerPos.set(crown.x, this.world.groundAt(crown.x, entryZ, this.world.heightAt(crown.x, entryZ) + 3, 6), entryZ);
-    this.playerFacing = Math.PI;
+    this.resetSkillModes();
+    this.standAt(COURT.x, COURT.z + COURT.entry - 6);
     this.cameraYaw = 0;
     this.cameraPitch = CAMERA.defaultPitch;
     this.cameraChosen = false;
@@ -528,7 +536,8 @@ export class EncounterDirector extends TidalStance {
     this.cameraLookTarget.copy(this.playerPos).add(_vecA.set(0, 1.55, 0));
     this.camera.lookAt(this.cameraLookTarget);
     this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.5);
-    const boss = this.enemies.spawnBoss(this.pilgrim.level);
+    const boss = this.enemies.spawnBoss(this.pilgrim.level, { x: COURT.x, z: COURT.z - 6 });
+    boss.posed = true;
     this.audio.setMood('boss');
     this.currentMood = 'boss';
     this.keys.clear();
@@ -540,6 +549,46 @@ export class EncounterDirector extends TidalStance {
     this.uiBossVisible = true;
     this.refreshQuest();
     this.setInteractPrompt(null);
+  }
+
+  /** Set the hero down somewhere else in the valley, facing north. */
+  protected standAt(x: number, z: number): void {
+    this.playerPos.set(x, this.world.groundAt(x, z, this.world.heightAt(x, z) + 3, 6), z);
+    this.playerFacing = Math.PI;
+    this.mage.root.position.copy(this.playerPos);
+    this.mage.setFacing(Math.PI, true);
+  }
+
+  /** The sword goes up: lightning takes it, and the ring of the floor answers. */
+  private wardenRises(): void {
+    const boss = this.enemies.activeBoss;
+    if (!boss) return;
+    const tip = _vecA.copy(boss.pos);
+    tip.y += boss.model.height * 1.45;
+    this.vfx.lightning(new THREE.Vector3(tip.x + 5, tip.y + 34, tip.z - 9), tip.clone(), 0xffb08a, 1.5);
+    for (let i = 0; i < 5; i++) {
+      const a = ((i - 2) / 5) * Math.PI * 1.5 + Math.PI;
+      const at = new THREE.Vector3(COURT.x + Math.sin(a) * 27, 0, COURT.z + Math.cos(a) * 27);
+      at.y = this.world.heightAt(at.x, at.z);
+      this.scheduler.schedule(0.12 + i * 0.09, () => this.vfx.lightning(new THREE.Vector3(at.x, at.y + 32, at.z - 4), at, 0xffb08a, 1.3));
+    }
+    this.audio.cue('skyclap', { at: boss.pos, part: 'impact' });
+    this.impactFrame('critical', '#ff7a45');
+    this.shake(1, 1.2);
+  }
+
+  /** The fight stays on the floor: past its edge the ground itself pushes back. */
+  protected holdCourt(dt: number): void {
+    const boss = this.enemies.activeBoss;
+    if (!boss || !this.bossSpawned) return;
+    for (const pos of [this.playerPos, boss.pos]) {
+      const d = courtDistance(pos.x, pos.z);
+      if (d <= COURT.fight || d > COURT.clear + 60) continue;
+      const k = 1 - ((d - COURT.fight) / d) * (1 - Math.exp(-9 * dt));
+      pos.x = COURT.x + (pos.x - COURT.x) * k;
+      pos.z = COURT.z + (pos.z - COURT.z) * k;
+      if (pos === this.playerPos) this.fireHint('court-edge', 'The Court does not let go of anyone while the Warden stands.', 3800);
+    }
   }
 
   protected onGroupCleared(groupId: string): void {
@@ -704,7 +753,7 @@ export class EncounterDirector extends TidalStance {
     this.victoryTimer = 3.5;
     this.lastBossClear = this.elapsed;
     this.world.awakenCrown(true);
-    this.vfx.crownAwaken(this.world.locations.crown.clone());
+    this.vfx.crownAwaken((this.enemies.activeBoss?.pos ?? this.playerPos).clone());
     this.audio.bossAwaken();
     this.ui.hideBoss();
     this.uiBossVisible = false;

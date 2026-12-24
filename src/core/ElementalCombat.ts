@@ -1,3 +1,4 @@
+import { COURT, courtDistance } from '../world/court';
 import * as THREE from 'three';
 import { ElementSystem } from '../combat/elements/ElementSystem';
 import { wallPlan, type WallPlan } from '../game/aimShapes';
@@ -80,7 +81,7 @@ export class ElementalCombat extends PlayerController {
     const world = this.world;
     if (world.zone !== 'valley') return arenaFuel(x, z);
     const ground = world.ground;
-    if (ground.pathEdge(x, z) < 0.2 || ground.isProtected(x, z)) return 0;
+    if (courtDistance(x, z) < COURT.clear || ground.pathEdge(x, z) < 0.2 || ground.isProtected(x, z)) return 0;
     const region = regionAt(x, z).id;
     return region === 'mountains' || region === 'sundered-spires' ? 0.3 : 1;
   }

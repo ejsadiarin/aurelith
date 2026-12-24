@@ -214,7 +214,7 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
   const rawHeight = (mesh.geometry.boundingBox as THREE.Box3).max.y;
   dress(surface, outline, rawHeight, spec.glow);
 
-  const names = new Set([...COMMON, ...Object.values(spec.moves)]);
+  const names = new Set([...COMMON, ...Object.values(spec.moves), ...(variant === 'warden' ? ['Fixing_Kneeling'] : [])]);
   const wanted = anims.animations.filter((clip) => names.has(clip.name));
   const clips = new Map(retargetClips({ root: anims.scene, clips: wanted }, { root: model, nodes, stance: variant === 'golem' ? 1.25 : 0.95 }).map((clip) => [clip.name, clip]));
   for (const clip of clips.values()) bend(clip, spec.posture, clip.name === 'LayToIdle' || clip.name === 'Death01' ? 0.4 : 1);

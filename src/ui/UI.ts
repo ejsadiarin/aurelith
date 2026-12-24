@@ -2303,7 +2303,10 @@ export class UI {
     let hudZone = 'The Halo Fields';
     const region = regionAt(player.x, player.z, player.y ?? 0);
     const outer = region.id !== 'halo-fields' && region.id !== 'sundered-spires';
-    if (outer) {
+    if (region.name === 'Hollow Court') {
+      zone = region.name;
+      hudZone = region.title;
+    } else if (outer) {
       zone = region.name;
       hudZone = region.title;
       if (!this.announcedRegions.has(region.id)) {

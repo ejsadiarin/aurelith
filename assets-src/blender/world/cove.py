@@ -320,4 +320,5 @@ def main():
     print("cove", total, "triangles")
 
 
-main()
+if __name__ == "__main__":
+    main()

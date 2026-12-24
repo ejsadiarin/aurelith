@@ -65,6 +65,7 @@ export class Game extends SettingsLayer {
     }
 
     this.bossPresence.update(dt, this.enemies.activeBoss);
+    this.holdCourt(dt);
     if (this.mode === 'arrival') {
       this.enemies.update(dt, this.elapsed, this.playerPos, false, this.camera);
       this.mage.root.position.copy(this.playerPos);
@@ -467,6 +468,12 @@ export class Game extends SettingsLayer {
   protected continueAfterVictory(): void {
     this.ui.hideVictory();
     this.mode = 'playing';
+    // Back under the Arch, where they came from.
+    if (this.world.zone === 'valley') {
+      const crown = this.world.locations.crown;
+      this.standAt(crown.x, crown.z + 11);
+      this.resetLocomotion();
+    }
     this.victoryTimer = 0;
     this.audio.setMood('explore');
     this.currentMood = 'explore';

@@ -1,4 +1,5 @@
-import { COURT, courtGrass } from './court';
+import { COURT, courtDistance, courtGrass } from './court';
+import { CourtScene } from './anime/CourtScene';
 import { groundMatter, type Matter } from '../audio/matter';
 import { gustUniforms } from './anime/gust';
 import type { StrokeSample } from '../destruction/SliceField';
@@ -595,6 +596,16 @@ export class World {
     for (const w of this.destruction.marks('window')) mood.lamps.push({ x: w.x, y: w.y, z: w.z, reach: 4.6, color: new THREE.Color(0xffa648), power: 1.0 });
   }
 
+  /** #152: what stands round the Hollow Court. */
+  private court: CourtScene | null = null;
+
+  raiseCourt(gltf: GLTF | null): void {
+    if (!gltf || this.court || !this.places) return;
+    this.court = new CourtScene(unpack(gltf), { ground: (x, z) => this.terrainField.heightAt(x, z), physics: this.valleyPhysics, glow: this.places.glow });
+    this.group.add(this.court.group);
+    this.valleyGroups.push(this.court.group);
+  }
+
   private creatures: Creatures | null = null;
   /** #140: butterflies, moths, dragonflies, koi and drifting lights, round the viewer. */
   private small: SmallLife | null = null;
@@ -699,14 +710,24 @@ export class World {
   setDread(amount: number): void {
     this.dread = amount;
     mood.dread = amount;
+    // The black sun and the grooves in the floor burn up as the day goes.
+    if (this.court) this.court.light = Math.min(1, 0.3 + amount * 1.35);
+    this.terrainField.courtLight = 0.35 + amount * 1.5;
     this.applyGloom();
+  }
+
+  /** #152: the Hollow Court's burning sky (0–1); `now` without a passage. */
+  setCourtSky(amount: number, now = false): void {
+    mood.courtTo = amount;
+    if (now) mood.court = amount;
   }
 
   private applyGloom(): void {
     // The deeper of the two darknesses, not their sum.
     this.gloom = Math.max(this.drawnIn, this.dread);
     mood.gloom = this.gloom;
-    this.sun.intensity = SUN_INTENSITY * (1 - 0.62 * this.gloom);
+    // Under a boss's sky the figures keep more of their light: a fight has to read.
+    this.sun.intensity = SUN_INTENSITY * (1 - (this.dread >= this.drawnIn ? 0.3 : 0.62) * this.gloom);
   }
 
   /**
@@ -1122,7 +1143,7 @@ export class World {
       path: terrain.pathEdge(x, z),
       deck,
       shore: this.zoneId === 'valley' && terrain.waterMask(x, z, 0.1) > 0.05,
-      paved: this.zoneId === 'training' && arenaRadius(x, z) < 47,
+      paved: this.zoneId === 'training' ? arenaRadius(x, z) < 47 : courtDistance(x, z) < COURT.floor,
     });
   }
 
@@ -1467,6 +1488,7 @@ export class World {
       this.veil.update(elapsed, focus);
     }
 
+    if (this.zoneId === 'valley') this.court?.update(this.viewCamera ? this.viewCamera.position : focus);
     this.places?.update(this.viewCamera ? this.viewCamera.position : focus, this.zoneId === 'valley');
     this.followSun(focus);
   }

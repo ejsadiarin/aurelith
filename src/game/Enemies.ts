@@ -51,7 +51,12 @@ export interface EnemyVisual {
   ashPoint?(out: THREE.Vector3): void;
   /** v2: where the base loop is (0..1): instances of a kind must not move in lockstep. */
   readonly clipPhase?: number;
+  /** #152: hold a clip at a moment of it (an entrance); null hands the body back to its state. */
+  present?(clip: string | null, time?: number, fade?: number): void;
 }
+
+/** #152: the Warden's leap across the Court (m, s): from how far, how patient, how high. */
+const LEAP = { from: 13, patience: 2.4, reach: 34, time: 1.35, crouch: 0.3, height: 7, radius: 5.2 } as const;
 
 /** Metres from the hero beyond which nobody walks. */
 const FAR_OFF = 90;
@@ -136,6 +141,11 @@ export interface Enemy {
   specialTimer: number;
   /** #26: the Warden's final-phase eclipse beam (windup, then a slow-turning pour). */
   eclipse: EclipseBeam | null;
+  /** #152: the Warden crossing the Court in one leap, and how long the hero has kept away. */
+  leap: { t: number; fromX: number; fromZ: number; toX: number; toZ: number } | null;
+  farTimer: number;
+  /** It stands where it is put (its entrance). */
+  posed: boolean;
   eclipseTurns: number;
   lastHit?: HitInfo;
   freezeTimer: number;
@@ -491,10 +501,9 @@ export class EnemyManager {
     return spawned;
   }
 
-  spawnBoss(level: number): Enemy {
+  spawnBoss(level: number, at: { x: number; z: number } = { x: this.world.locations.crown.x, z: this.world.locations.crown.z + 1 }): Enemy {
     if (this.boss && this.activeBoss) return this.boss;
-    const crown = this.world.locations.crown;
-    const boss = this.spawn('warden', crown.x, crown.z + 1, 'boss', level, true, true);
+    const boss = this.spawn('warden', at.x, at.z, 'boss', level, true, true);
     this.boss = boss;
     return boss;
   }
@@ -582,6 +591,9 @@ export class EnemyManager {
       summons: 0,
       specialTimer: 0,
       eclipse: null,
+      leap: null,
+      farTimer: 0,
+      posed: false,
       eclipseTurns: 0,
       freezeTimer: 0,
       knockVX: 0,
@@ -1088,6 +1100,9 @@ export class EnemyManager {
       summons: 0,
       specialTimer: 6.5,
       eclipse: null,
+      leap: null,
+      farTimer: 0,
+      posed: false,
       eclipseTurns: 0,
       freezeTimer: 0,
       knockVX: 0,
@@ -1316,6 +1331,7 @@ export class EnemyManager {
     enemy.phaseTime += dt;
     enemy.backward = false;
     let hover = FLYER_HOVER;
+    if (enemy.leap) return this.updateLeap(enemy, dt);
     const speed = enemy.speed * Math.min(enemy.slowFactor, enemy.statusSlow);
     if (enemy.drive && !staggered) {
       const dx = enemy.drive.x - enemy.pos.x;
@@ -1334,6 +1350,7 @@ export class EnemyManager {
     } else if (!(enemy.aggro && playerAlive)) {
       if (enemy.phase !== 'idle') this.setPhase(enemy, 'idle');
       enemy.state = 'idle';
+      if (enemy.posed) return;
       enemy.wanderTimer -= dt;
       if (enemy.wanderTimer <= 0) {
         enemy.wanderTimer = 2.4 + rand() * 4.5;
@@ -1498,9 +1515,42 @@ export class EnemyManager {
           this.projectiles.glint(enemy.id, _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.6, enemy.pos.z));
         }
         if (enemy.eclipse) this.updateEclipse(enemy, player, dt);
+        // Nobody stays out of its reach for long.
+        enemy.farTimer = toPlayer > LEAP.from && !enemy.eclipse && enemy.phase !== 'windup' && enemy.phase !== 'attack' ? enemy.farTimer + dt : 0;
+        if (enemy.farTimer > LEAP.patience) this.beginLeap(enemy, player);
       }
     }
     if (flyer) enemy.airHeight = THREE.MathUtils.damp(enemy.airHeight, hover, enemy.phase === 'attack' ? 6 : 3, dt);
+  }
+
+  /** It comes down where the hero stood when it left the ground: the ring on the floor says where. */
+  private beginLeap(enemy: Enemy, player: THREE.Vector3): void {
+    const dx = player.x - enemy.pos.x;
+    const dz = player.z - enemy.pos.z;
+    const d = Math.max(0.1, Math.hypot(dx, dz));
+    const far = Math.min(LEAP.reach, Math.max(0, d - 1.6));
+    enemy.farTimer = 0;
+    enemy.leap = { t: 0, fromX: enemy.pos.x, fromZ: enemy.pos.z, toX: enemy.pos.x + (dx / d) * far, toZ: enemy.pos.z + (dz / d) * far };
+    enemy.facing = Math.atan2(dx, dz);
+    enemy.specialTimer = Math.max(enemy.specialTimer, LEAP.time + 1.6);
+    enemy.attackTimer = Math.max(enemy.attackTimer, LEAP.time + 0.9);
+    const at = new THREE.Vector3(enemy.leap.toX, this.world.heightAt(enemy.leap.toX, enemy.leap.toZ), enemy.leap.toZ);
+    this.spawnHazard(at, LEAP.radius, LEAP.time, enemy.damage * 1.2, true, 0xff6f4f, enemy);
+    this.projectiles.glint(enemy.id, _v1.set(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.6, enemy.pos.z));
+  }
+
+  private updateLeap(enemy: Enemy, dt: number): void {
+    const leap = enemy.leap!;
+    leap.t += dt;
+    // It gathers itself for a third of the time, then is up and down.
+    const u = THREE.MathUtils.clamp((leap.t / LEAP.time - LEAP.crouch) / (1 - LEAP.crouch), 0, 1);
+    enemy.pos.x = leap.fromX + (leap.toX - leap.fromX) * u;
+    enemy.pos.z = leap.fromZ + (leap.toZ - leap.fromZ) * u;
+    enemy.airVelocity = 0;
+    enemy.airHeight = 4 * LEAP.height * u * (1 - u);
+    if (u < 1) return;
+    enemy.airHeight = 0;
+    enemy.leap = null;
   }
 
   /** #26: start the Warden's eclipse beam at the hero (also the harness's way in). */

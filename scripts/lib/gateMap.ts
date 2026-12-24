@@ -45,7 +45,7 @@ export const GATES: readonly Gate[] = [
     // #152: the boss's arrival, dusk and fall; the weapon stage.
     id: 'legend',
     script: 'legend:check',
-    triggers: ['src/core/BossPresence.ts', 'src/ui/WeaponStage.ts', 'src/ui/relic.css', 'src/core/EncounterDirector.ts', 'public/assets/models/weapons/', 'index.html'],
+    triggers: ['src/core/BossPresence.ts', 'src/world/court.ts', 'src/world/anime/CourtScene.ts', 'public/assets/world/court.glb', 'src/ui/WeaponStage.ts', 'src/ui/relic.css', 'src/core/EncounterDirector.ts', 'public/assets/models/weapons/', 'index.html'],
     browser: true,
     parallel: true,
   },

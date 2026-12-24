@@ -204,6 +204,21 @@ export interface Lamp {
   power: number;
 }
 
+/** The sky over the Hollow Court while the Warden stands (#152), linear, by its place in the block. */
+const COURT_SKY: ReadonlyArray<readonly [at: number, r: number, g: number, b: number]> = [
+  [0, 1.5, 0.84, 0.58], // sun
+  [4, 0.4, 0.27, 0.33], // shade
+  [8, 0.3, 0.12, 0.07], // bounce
+  [12, 0.17, 0.045, 0.032], // haze
+  [16, 0.42, 0.12, 0.05], // haze toward the sun
+  [28, 0.012, 0.005, 0.01], // zenith
+  [32, 0.075, 0.018, 0.018], // sky
+  [36, 0.42, 0.105, 0.04], // horizon
+  [40, 0.016, 0.007, 0.01], // clouds: belly, body, lit edge
+  [44, 0.06, 0.018, 0.018],
+  [48, 0.36, 0.085, 0.035],
+];
+
 /** How much red, green and blue a boss's dusk takes. */
 const DUSK = [0, 0.3, 0.42] as const;
 
@@ -221,6 +236,9 @@ export class MoodState {
   gloom = 0;
   /** #152: a boss's dusk: what light is left turns to embers. */
   dread = 0;
+  /** #152: how much of the Hollow Court's own sky stands overhead, and where it is going. */
+  court = 0;
+  courtTo = 0;
   /** The time of day, 0–24, and whether it passes. A held hour is walked to, never jumped to. */
   hour = FIRST_HOUR;
   held: number | null = null;
@@ -318,6 +336,15 @@ export class MoodState {
     if (this.gloom > 0) {
       const dark = 1 - 0.72 * this.gloom;
       for (const at of [0, 4, 8, 12, 16, 28, 32, 36, 40, 44, 48]) for (let i = 0; i < 3; i++) M[at + i] *= dark * (1 - this.dread * DUSK[i]);
+    }
+    if (this.court !== this.courtTo) {
+      this.court += (this.courtTo - this.court) * (1 - Math.exp(-dt * (this.courtTo > this.court ? 3 : 0.9)));
+      if (Math.abs(this.court - this.courtTo) < 0.004) this.court = this.courtTo;
+    }
+    if (this.court > 0) for (const [at, r, g, b] of COURT_SKY) {
+      M[at] += (r - M[at]) * this.court;
+      M[at + 1] += (g - M[at + 1]) * this.court;
+      M[at + 2] += (b - M[at + 2]) * this.court;
     }
     this.sunDir.set(M[20], M[21], M[22]);
     this.sun.setRGB(M[0], M[1], M[2]);

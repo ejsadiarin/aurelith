@@ -13,8 +13,8 @@ const Z = -300;
 const POSES: Array<[string, number[], number[]]> = [
   ['entry', [0, 2.6, 41], [0, 7, -20]],
   ['above', [26, 34, 44], [0, 0, -4]],
-  ['sign', [6, 4.2, 20], [-1, 0, 4]],
-  ['rim', [-14, 3, -10], [-60, 6, 20]],
+  ['knights', [-22, 2.4, -16], [-50, 6, -22]],
+  ['ring', [8, 2, -22], [0, 17, -64]],
 ];
 const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 1440, height: 810 } });

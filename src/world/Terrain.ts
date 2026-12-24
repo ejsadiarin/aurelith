@@ -1255,6 +1255,11 @@ export class Terrain {
   }
 
   /** 0 = smooth, 1 = fully faceted (Settings → Faceted terrain). */
+  /** #152: how bright the Hollow Court's floor burns. */
+  set courtLight(value: number) {
+    if (this.render) this.render.material.courtLight = value;
+  }
+
   get facets(): number {
     return this.facetAmount;
   }

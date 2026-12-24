@@ -4,9 +4,16 @@ import { STRINGS } from '../ui/strings';
 import { hudFx } from '../ui/HudFx';
 import { smoothstep } from './GameSupport';
 
-/** Seconds: the walk-up, the name, and the way back behind the hero. */
-export const ARRIVAL = { legend: 2.6, name: 3.4, back: 0.9 } as const;
-export const ARRIVAL_LENGTH = ARRIVAL.legend + ARRIVAL.name + ARRIVAL.back;
+/**
+ * Seconds: the wide look with its line of legend, the rising (`raise`: when the
+ * sword is overhead, from its start), the name on its face, the way back.
+ */
+export const ARRIVAL = { legend: 3.3, rise: 3.6, raise: 2.2, name: 2.4, back: 0.9 } as const;
+const NAMED = ARRIVAL.legend + ARRIVAL.rise;
+const BACK = NAMED + ARRIVAL.name;
+export const ARRIVAL_LENGTH = BACK + ARRIVAL.back;
+/** The day before the sword goes up: only a shade is on it. */
+const HUSH = 0.16;
 /** How much of the valley's light each phase takes (0–1). */
 const DREAD = [0, 0.4, 0.5, 0.62] as const;
 const ASH = 26;
@@ -21,8 +28,12 @@ export interface PresenceHooks {
   /** Take light out of the world and redden what is left. */
   dread: (amount: number) => void;
   ground: (x: number, z: number) => number;
+  /** The sky of the Court; `now`: without a passage. */
+  sky: (amount: number, now?: boolean) => void;
   /** The blow under the name, and under each new phase. */
-  strike: () => void;
+  strike: (arriving: boolean) => void;
+  /** The greatsword stands overhead: the sky answers. */
+  raise: () => void;
   /** The music of a phase; 0 ends it. */
   music: (phase: number) => void;
 }
@@ -41,6 +52,7 @@ export class BossPresence {
   private readonly epithet: HTMLElement;
   private time = -1;
   private named = false;
+  private raised = false;
   private level = 0;
   private phase = 0;
   private fallenTimer = 0;
@@ -56,7 +68,7 @@ export class BossPresence {
       const at = (i * 61.8) % 100;
       ash += `<i style="left:${at.toFixed(1)}%;--d:${(7 + ((i * 3.7) % 7)).toFixed(1)}s;--w:${(-(i * 1.9) % 13).toFixed(1)}s;--s:${(2 + (i % 4)).toFixed(0)}px;--x:${(((i * 47) % 160) - 80).toFixed(0)}px"></i>`;
     }
-    root.innerHTML = `<div class="bp-pulse"></div><div class="bp-ash" aria-hidden="true">${ash}</div>
+    root.innerHTML = `<div class="bp-black"></div><div class="bp-pulse"></div><div class="bp-ash" aria-hidden="true">${ash}</div>
       <div class="bp-bar is-top"></div><div class="bp-bar is-low"></div>
       <p class="bp-line"></p>
       <div class="bp-title"><p class="bp-epithet"></p><h2 class="bp-name"></h2><span class="bp-rule"></span></div>`;
@@ -82,13 +94,14 @@ export class BossPresence {
   begin(): void {
     const legend = STRINGS.boss.warden;
     this.time = 0;
-    this.named = false;
+    this.named = this.raised = false;
     this.phase = 1;
+    this.hooks.sky(0.62, true);
     this.hooks.music(1);
     this.line.textContent = legend.line;
     this.write(legend.epithet, legend.name);
-    this.root.classList.remove('is-named', 'is-fallen', 'is-shifting');
-    this.root.classList.add('is-arriving');
+    this.root.classList.remove('is-named', 'is-fallen', 'is-shifting', 'is-coming');
+    this.root.classList.add('is-arriving', 'is-coming');
     document.body.classList.add('boss-arriving');
     window.addEventListener('keydown', this.skip, true);
     window.addEventListener('pointerdown', this.skip, true);
@@ -98,17 +111,22 @@ export class BossPresence {
   private readonly skip = (event: Event): void => {
     event.preventDefault();
     event.stopPropagation();
-    if (this.time > 0.6) this.time = Math.max(this.time, ARRIVAL.legend + ARRIVAL.name);
+    if (this.time > 0.6) this.time = Math.max(this.time, BACK);
   };
 
   /** Advance the arrival and put the camera where it belongs. True while it lasts. */
   arrive(dt: number, camera: THREE.PerspectiveCamera, lookAt: THREE.Vector3, hero: THREE.Vector3, boss: Enemy, follow: THREE.Vector3): boolean {
     this.time += dt;
     const t = this.time;
-    if (t >= ARRIVAL.legend && !this.named) {
+    if (t >= ARRIVAL.legend + ARRIVAL.raise && !this.raised) {
+      this.raised = true;
+      this.hooks.sky(1);
+      if (t < BACK) this.hooks.raise();
+    }
+    if (t >= NAMED && !this.named && t < BACK) {
       this.named = true;
       this.root.classList.add('is-named');
-      this.hooks.strike();
+      this.hooks.strike(true);
       hudFx.focus(0.62);
     }
     const tall = boss.model.height;
@@ -122,15 +140,24 @@ export class BossPresence {
       _pos.y = Math.max(hero.y, this.hooks.ground(_pos.x, _pos.z)) + 0.55;
       _look.copy(_boss);
       _look.y += tall * (0.45 + 0.3 * k);
-    } else {
-      // Under it, rising slowly along it.
-      const k = Math.min(1, (t - ARRIVAL.legend) / ARRIVAL.name);
-      _pos.copy(_boss).addScaledVector(_to, tall * 1.55 + 1.2 - k * 0.7).addScaledVector(_side, -1.1 + k * 0.5);
-      _pos.y = Math.max(_boss.y, this.hooks.ground(_pos.x, _pos.z)) + 0.5 + k * 0.35;
+    } else if (t < NAMED) {
+      // Before it, all of it in the picture, the black sun at its back: it stands up and up.
+      const k = (t - ARRIVAL.legend) / ARRIVAL.rise;
+      const jolt = t - ARRIVAL.legend - ARRIVAL.raise;
+      _pos.copy(_boss).addScaledVector(_to, tall * 2.15 - k * 1.1 + (jolt > 0 ? 0.7 * Math.exp(-jolt * 5) : 0)).addScaledVector(_side, 1.7 - k * 0.9);
+      _pos.y = Math.max(_boss.y, this.hooks.ground(_pos.x, _pos.z)) + 0.7;
       _look.copy(_boss);
-      _look.y += tall * (0.62 + 0.1 * k);
+      _look.y += tall * (0.5 + 0.22 * smoothstep(k * 1.6));
+    } else {
+      // Its face.
+      const k = Math.min(1, (t - NAMED) / ARRIVAL.name);
+      _pos.copy(_boss).addScaledVector(_to, tall * 0.82 - k * 0.45).addScaledVector(_side, -1.2 + k * 0.35);
+      _pos.y = _boss.y + tall * 0.66;
+      _look.copy(_boss);
+      _look.y += tall * 0.8;
     }
-    const back = smoothstep(Math.max(0, (t - ARRIVAL.legend - ARRIVAL.name) / ARRIVAL.back));
+    this.act(boss, t);
+    const back = smoothstep(Math.max(0, (t - BACK) / ARRIVAL.back));
     if (back > 0) {
       this.root.classList.remove('is-arriving', 'is-named');
       document.body.classList.remove('boss-arriving');
@@ -145,9 +172,21 @@ export class BossPresence {
     return false;
   }
 
+  /** It kneels; it rises; the sword goes overhead, and comes down to rest as the camera leaves. */
+  private act(boss: Enemy, t: number): void {
+    const s = t - ARRIVAL.legend;
+    if (s < 0.45) boss.model.present?.('Fixing_Kneeling', 0.7, 0);
+    else if (s < 1.5) boss.model.present?.('Sword_Idle', 0.1, 1);
+    else if (t < BACK) {
+      // The blow's own wind-up, slowed, and held at its height.
+      const k = smoothstep((s - 1.5) / (ARRIVAL.raise - 1.5));
+      boss.model.present?.('Sword_Attack', 0.02 + 0.3 * k, 0.4);
+    } else boss.model.present?.(null);
+  }
+
   private stopArrival(): void {
     this.time = -1;
-    this.root.classList.remove('is-arriving', 'is-named');
+    this.root.classList.remove('is-arriving', 'is-named', 'is-coming');
     document.body.classList.remove('boss-arriving');
     window.removeEventListener('keydown', this.skip, true);
     window.removeEventListener('pointerdown', this.skip, true);
@@ -161,6 +200,7 @@ export class BossPresence {
     if (phase !== this.phase) {
       if (phase > this.phase && phase > 1) this.shift();
       this.phase = phase;
+      if (phase === 0) this.hooks.sky(0);
       this.root.dataset.phase = String(phase);
       this.hooks.music(phase);
     }
@@ -175,7 +215,7 @@ export class BossPresence {
       this.shiftTimer -= dt;
       if (this.shiftTimer <= 0) this.root.classList.remove('is-shifting');
     }
-    const target = DREAD[phase];
+    const target = this.arriving && !this.raised ? HUSH : DREAD[phase];
     if (this.level === target) return;
     // It comes quickly and goes slowly: the sun returns over a few breaths.
     this.level = THREE.MathUtils.damp(this.level, target, target > this.level ? 1.5 : 0.9, dt);
@@ -185,14 +225,14 @@ export class BossPresence {
 
   private darken(): void {
     this.dusk.classList.toggle('hidden', this.level === 0);
-    this.dusk.style.opacity = Math.min(1, this.level * 1.6).toFixed(3);
+    this.dusk.style.opacity = Math.min(1, this.level * 0.62).toFixed(3);
     this.hooks.dread(this.level);
   }
 
   private shift(): void {
     this.shiftTimer = 1.6;
     this.root.classList.add('is-shifting');
-    this.hooks.strike();
+    this.hooks.strike(false);
     hudFx.focus(0.45, 0.8);
   }
 
@@ -210,6 +250,7 @@ export class BossPresence {
   /** Straight back to day (a new journey, the title). */
   reset(): void {
     this.stopArrival();
+    this.hooks.sky(0, true);
     if (this.phase !== 0) this.hooks.music(0);
     this.phase = 0;
     this.root.dataset.phase = '0';

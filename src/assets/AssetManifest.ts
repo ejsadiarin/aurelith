@@ -106,6 +106,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-places', url: 'assets/world/places.glb', kind: 'gltf', group: 'boot', bytes: 1426264 },
   // The Fallen Halo's cove (#153): assets-src/blender/world/cove.py.
   { id: 'world-cove', url: 'assets/world/cove.glb', kind: 'gltf', group: 'boot', bytes: 1_440_000 },
+  // The Hollow Court (#152): assets-src/blender/world/court.py.
+  { id: 'world-court', url: 'assets/world/court.glb', kind: 'gltf', group: 'boot', bytes: 1_300_000 },
   // Emberwick's houses: assets-src/blender/world/houses.py.
   { id: 'world-village', url: 'assets/world/village.glb', kind: 'gltf', group: 'boot', bytes: 1_962_000 },
   // Props modelled in Blender: assets-src/blender/props, `npm run assets:blender`;

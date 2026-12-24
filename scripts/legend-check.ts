@@ -39,21 +39,42 @@ async function boss(browser: Browser, url: string): Promise<void> {
   check((await page.locator('.bp-line').textContent())!.length > 10, 'with a line of its legend');
   await page.waitForTimeout(600);
   check((await page.locator('#hud-vitals').evaluate((el) => getComputedStyle(el.closest('.hud-top')!).opacity)) === '0', 'the HUD makes way');
+  const at = (): Promise<{ x: number; z: number }> => debug(page, '__a.state().player.pos');
+  const warden = (): Promise<{ x: number; z: number }> => debug(page, "__a.state().enemies.find((e) => e.kind === 'warden').pos");
+  const middle = (p: { x: number; z: number }): number => Math.hypot(p.x - 400, p.z + 300);
+  const foe = await warden();
+  const hero = await at();
+  check(middle(foe) < 10 && middle(hero) < 40 && hero.z - foe.z > 25, 'in the Hollow Court, the whole floor between them', { hero, foe });
   const hp = await debug<number>(page, '__a.state().player.hp');
-  await step(150);
+  await step(215);
+  check((await page.locator('.boss-presence.is-named').count()) === 0, 'it rises before it is named');
+  await step(215);
   check((await text('.bp-name')) === 'The Hollow Warden' && (await page.locator('.boss-presence.is-named').count()) === 1, 'then its name');
   await page.keyboard.press('Space');
   await step(70);
   s = await state();
   check(s.mode === 'playing' && !s.arriving, 'a key goes straight to the fight', s);
   check((await debug<number>(page, '__a.state().player.hp')) >= hp, 'nothing hurts the hero meanwhile');
-  const at = (): Promise<{ x: number; z: number }> => debug(page, '__a.state().player.pos');
   const from = await at();
   await page.keyboard.down('s');
   await step(30);
   await page.keyboard.up('s');
   const to = await at();
   check(Math.hypot(to.x - from.x, to.z - from.z) > 0.5, 'and the hero answers to the keys', { from, to });
+  // It crosses the floor in a leap to whoever stays away, and nobody leaves the floor.
+  await debug(page, "__a.teleport(400, -262)");
+  let best = 0;
+  let was = await warden();
+  for (let i = 0; i < 30 && best < 10; i++) {
+    await step(30);
+    const now = await warden();
+    best = Math.max(best, Math.hypot(now.x - was.x, now.z - was.z) * 2);
+    was = now;
+  }
+  check(best >= 10, 'the Warden leaps to a hero who keeps away', best);
+  await debug(page, '__a.teleport(452, -300)');
+  await step(90);
+  check(middle(await at()) < 44.5, 'the Court holds the hero in while it stands', await at());
   const dusk: number[] = [];
   for (const ratio of [0.9, 0.5, 0.2]) {
     await debug(page, `__a.boss.wound(${ratio})`);

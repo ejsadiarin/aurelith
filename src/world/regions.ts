@@ -7,6 +7,7 @@
  * beyond it the map of `atlas.ts` says whose land it is: the nearest place,
  * along borders that wander, the sand along the sea, the mountains at the rim.
  */
+import { COURT, courtDistance } from './court';
 import { inland, MOVED, nearestLand, rimAt, SAND, type LandId } from './atlas';
 
 export type RegionId =
@@ -89,10 +90,14 @@ export function outerness(x: number, z: number): number {
   return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 }
 
+/** #152: a place of its own within the Halo Fields' borders. */
+const HOLLOW_COURT: Region = { ...REGIONS['halo-fields'], name: 'Hollow Court', title: 'The Hollow Court', sub: 'Every champion sent to the Arch is still here', minimap: '#3a2f2e' };
+
 /** The region at a point; height above 24 m inside the valley reads as the Spires. */
 export function regionAt(x: number, z: number, y = 0): Region {
   const r = Math.max(Math.abs(x), Math.abs(z));
   if (r < RING * 0.84) return y > 24 ? REGIONS['sundered-spires'] : REGIONS['halo-fields'];
+  if (courtDistance(x, z) < COURT.clear) return HOLLOW_COURT;
   if (r < RING * 1.14) return REGIONS['sundered-spires'];
   if (rimAt(x, z) > 0.3) return REGIONS.mountains;
   return REGIONS[sectorAt(x, z)];

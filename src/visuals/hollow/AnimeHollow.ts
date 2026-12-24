@@ -134,6 +134,22 @@ export class AnimeHollow {
     return next;
   }
 
+  /** #152: hold a clip at a moment of it; null hands the body back to its state. */
+  present(clip: string | null, time = 0, fade = 0.5): void {
+    if (clip === null) {
+      if (this.presented) this.release(0.45);
+      this.presented = null;
+      return;
+    }
+    if (this.presented !== clip) {
+      this.presented = clip;
+      this.play(clip, 0, Math.max(fade, 0.02), time);
+    }
+    if (this.oneShot) this.oneShot.time = Math.min(time, this.oneShot.getClip().duration - 0.01);
+  }
+
+  private presented: string | null = null;
+
   /** Leave a one-shot and return to the gait. */
   private release(fade = 0.2): void {
     const shot = this.oneShot;
@@ -184,7 +200,7 @@ export class AnimeHollow {
         if (this.base) this.base.timeScale = this.rate;
       }
     }
-    if (this.oneShot && (state === 'idle' || state === 'move') && !this.oneShot.isRunning()) this.release();
+    if (this.oneShot && !this.presented && (state === 'idle' || state === 'move') && !this.oneShot.isRunning()) this.release();
 
     const push = this.hovers ? 0.05 : 0.02;
     this.lean = damp(this.lean, motion.moving ? Math.min(this.hovers ? 0.45 : 0.1, motion.speed * push) : 0, 6, dt);

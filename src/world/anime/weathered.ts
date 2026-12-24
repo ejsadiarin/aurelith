@@ -125,8 +125,16 @@ const SEA_BELT = /* glsl */ `
     c = mix(c, mix(vec3(0.03, 0.085, 0.028), vec3(0.1, 0.2, 0.05), weNoise(p * 7.0)), weed * 0.85);
 `;
 
-export function weathered(kind: 'rock' | 'ring'): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kind === 'rock' ? 0.95 : 0.6, metalness: 0, dithering: true });
+/** The Hollow Court's stone (#152): no beds in what was carved, no lichen, no sand: soot, ash and long black streaks. */
+const BASALT = ROCK.replace('0.72 + 0.56 * fineBeds', '0.9 + 0.2 * fineBeds')
+  .replace('c * vec3(1.12, 0.92, 0.78)', 'c * vec3(1.1, 0.97, 0.92)')
+  .replace('0.34 * smoothstep(0.55, 0.85, streak)', '0.55 * smoothstep(0.45, 0.8, streak)')
+  .replace('vec3(0.7, 0.56, 0.38) * (0.88', 'vec3(0.2, 0.185, 0.18) * (0.88')
+  .replace('lich * 0.5 * mid_', 'lich * 0.0')
+  .replace('fineBeds * 0.055', 'fineBeds * 0.02');
+
+export function weathered(kind: 'rock' | 'ring' | 'basalt'): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kind === 'ring' ? 0.6 : 0.95, metalness: 0, dithering: true });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWe;\nvarying vec3 vWeN;\nvarying float vWeA;')
@@ -145,7 +153,7 @@ export function weathered(kind: 'rock' | 'ring'): THREE.MeshStandardMaterial {
   }`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${MOOD_GLSL}\n${SWASH_GLSL}\n${PARS}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n  float weHeight = 0.0;${(kind === 'rock' ? ROCK : RING).replace('WE_SEA', SEA_BELT)}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n  float weHeight = 0.0;${{ rock: ROCK, ring: RING, basalt: BASALT }[kind].replace('WE_SEA', SEA_BELT)}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.32, max(weWet, weMetal * 0.8));')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = max(metalnessFactor, weMetal * 0.9);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = weBump(normal, -vViewPosition, weHeight);');

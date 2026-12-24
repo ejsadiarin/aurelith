@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -180,7 +180,22 @@ function guards(): Scene[] {
   }));
 }
 
-const all = { hits, world, skills, guards, moving }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+/** The Hollow Court: the whole entrance, then the fight, with the HUD and the game's own camera. */
+function court(): Scene[] {
+  const aim = "(() => { const e = __a.state().enemies.find((f) => f.kind === 'warden'); if (e) __a.aim.cursor(e.pos.x, e.pos.z); })()";
+  const press = (t: number, key: string, held = 0.07): [number, string][] => [[t - 0.03, aim], [t, `down:${key}`], [t + held, `up:${key}`]];
+  const run = (key: string, from: number, to: number): [number, string][] => [[from, `down:${key}`], [to, `up:${key}`]];
+  const beats = (...list: [number, string][][]): [number, string][] => list.flat().sort((a, b) => a[0] - b[0]);
+  return [
+    {
+      title: '', note: '', at: [0, -40, Math.PI], follow: true, seconds: 25,
+      setup: `${arm('staff')}; __a.settings.set('controls.castMode', 'quick'); ['zoltraak','zoltrain','beam'].forEach((id, i) => __a.loadout.set(i, id)); __a.ultimate.set('zolgrand')`,
+      beats: beats([[0.2, '__a.boss.begin(); __a.boss.tough(3)']], run('KeyW', 11.2, 12.4), press(12.2, 'KeyQ'), run('KeyD', 12.6, 15.4), press(13.1, 'KeyQ'), press(14.1, 'KeyE'), run('KeyA', 16.6, 19), press(17.2, 'KeyQ'), [[18.6, '__a.ultimate.fill()']], run('Space', 19.3, 19.42), run('Space', 19.65, 19.77), press(19.9, 'KeyT')),
+    },
+  ];
+}
+
+const all = { hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -195,11 +210,11 @@ const page = await context.newPage();
 const errors = captureErrors(page);
 // A second listener on whatever the game sends to the speakers.
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
-await openGame(page, url, `play=1&${reel === 'world' ? 'sandbox=1' : 'training=1'}&seed=1&debug=1`);
+await openGame(page, url, `play=1&${reel === 'world' || reel === 'court' ? 'sandbox=1' : 'training=1'}&seed=1&debug=1`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: '#aurelith-perf,.training-panel{display:none!important}#ui{opacity:0!important}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}' });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${reel === 'court' ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
-await debug(page, `(() => { __a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0); __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
+await debug(page, `(() => { ${reel === 'court' ? '' : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
 await page.waitForTimeout(3500);
 // Picture and sound start together: a green flash marks the moment in the picture.
 await page.evaluate(`(() => { const r = new MediaRecorder(window.__tap.stream, { audioBitsPerSecond: 256000 }); window.__chunks = []; r.ondataavailable = (e) => window.__chunks.push(e.data); r.onstart = () => { window.__t0 = performance.now(); const f = document.createElement('div'); f.className = 'sr-flash'; document.body.append(f); setTimeout(() => f.remove(), 400); }; r.start(); window.__rec = r; })()`);
@@ -211,7 +226,7 @@ for (const scene of scenes) {
   const [x, z, yaw] = scene.at;
   const [side, back, up, look] = scene.cam ?? [3.3, 1.7, 1.9, 1.5];
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-  await debug(page, `(async () => { __a.training?.clear?.(); for (const e of __a.hollow.list()) __a.hollow.hit?.(e.id, 99999); __a.teleport(${x}, ${z}); __a.arts.face(${yaw}); ${scene.setup ?? ''}; const y = __a.state().player.pos.y; ${scene.follow ? '__a.clearCamera()' : `__a.camera({ x: ${x + cos * side - sin * back}, y: y + ${up}, z: ${z - sin * side - cos * back} }, { x: ${x + sin * look}, y: y + 1.1, z: ${z + cos * look} })`}; document.querySelector('.sr-cap').innerHTML = ${JSON.stringify(`${scene.title}<small>${scene.note}</small>`)}; })()`);
+  await debug(page, `(async () => { __a.training?.clear?.(); ${reel === 'court' ? '' : 'for (const e of __a.hollow.list()) __a.hollow.hit?.(e.id, 99999);'} __a.teleport(${x}, ${z}); __a.arts.face(${yaw}); ${scene.setup ?? ''}; const y = __a.state().player.pos.y; ${scene.follow ? '__a.clearCamera()' : `__a.camera({ x: ${x + cos * side - sin * back}, y: y + ${up}, z: ${z - sin * side - cos * back} }, { x: ${x + sin * look}, y: y + 1.1, z: ${z + cos * look} })`}; document.querySelector('.sr-cap').innerHTML = ${JSON.stringify(`${scene.title}<small>${scene.note}</small>`)}; })()`);
   // The last scene dies away, the weapon is up, a string of blows is forgotten.
   await page.waitForTimeout(reel === 'hits' || reel === 'world' ? 750 : 1300);
   // A guard's film starts a second before the blow it answers.
