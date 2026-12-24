@@ -64,8 +64,8 @@ void main() {
   float rim = smoothstep(0.80, 0.83, r) * (1.0 - smoothstep(0.92, 0.95, r)) * step(fract(a / TAU + 0.25), uCharge) * uDraw;
   float heart = exp(-r * r * 60.0) * (0.12 + uCharge * 0.3 + uFlash * 0.5);
   float glow = exp(-abs(r - 0.7) * 7.0) * 0.006 * uDraw + rim * 0.05 + heart;
-  vec3 violet = vec3(0.50, 0.24, 1.0), pale = vec3(0.93, 0.82, 1.0);
-  vec3 c = violet * glow * 1.5 + mix(violet, pale, 0.34 + 0.4 * uFlash) * lit * (0.95 + uCharge * 0.2 + uFlash * 1.1);
+  vec3 violet = vec3(0.52, 0.10, 1.0), pale = vec3(0.80, 0.46, 1.0);
+  vec3 c = violet * glow * 1.5 + mix(violet, pale, 0.22 + 0.5 * uFlash) * lit * (0.95 + uCharge * 0.2 + uFlash * 1.1);
   float alpha = clamp(lit + glow * 0.6, 0.0, 1.0);
   gl_FragColor = vec4(c * uFade, alpha * uFade);
 }`;

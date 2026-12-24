@@ -282,11 +282,11 @@ export function timeToLand(height: number, velocity: number, gravity: number = L
 }
 
 /** #53: may an airborne hero with feet at `feetY` (took off from `takeoffY`) mantle onto a lip at `ledgeTop`? */
-export function canMantle(ledgeTop: number, feetY: number, takeoffY: number): boolean {
+export function canMantle(ledgeTop: number, feetY: number, takeoffY: number, maxHeight: number = LOCOMOTION.mantle.maxHeight): boolean {
   if (!Number.isFinite(ledgeTop)) return false;
   const rise = ledgeTop - feetY;
   const m = LOCOMOTION.mantle;
-  return rise >= m.minRise && rise <= m.reach && ledgeTop - takeoffY <= m.maxHeight;
+  return rise >= m.minRise && rise <= m.reach && ledgeTop - takeoffY <= maxHeight;
 }
 
 /** Pull-up time for a lip `rise` metres above the feet. */

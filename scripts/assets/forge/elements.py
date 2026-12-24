@@ -79,20 +79,26 @@ def tones(t, fs, detune=.004, voices=5, vib=5.):
     for f, g in fs:
         for v in range(voices): c = f * (1 + rng.uniform(-detune, detune)); s = np.sin(2 * np.pi * c * k + rng.random() * 6 + .6 * np.sin(2 * np.pi * vib * rng.uniform(.8, 1.2) * k + rng.random() * 6)); p = rng.uniform(.2, .8); y += np.stack([s * p, s * (1 - p)], 1) * g / voices
     return y
-def zol(i):
-    """A line of killing magic: a struck breath, then a chord of light forced through a point. No glide, no laser."""
+def zol_breath(i):
+    """The light one, for the staff's own shots and the Solar Lance: a struck breath, then a chord of light forced through a point. No glide, no laser."""
     t = [.85, .8, .9][i]; n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .012) * np.exp(-k * 5.2)
     root = [220, 233.1, 207.7][i]; core = tones(t, [(root, 1), (root * 1.5, .7), (root * 2, .8), (root * 3, .5), (root * 4.02, .35), (root * 6, .28), (root * 8.03, .2), (root * 12, .12)], .006) * e[:, None]; core = np.tanh(core * 1.6)
     rushing = wide(sweep(t, 6500, 1600, 1.3, .06) * (1 + .5 * np.sin(2 * np.pi * 31 * k)), 13); hit = whole('boom2', .7, rate=1.25)
     x = put((norm(core), .62), (rushing, .75), (snap(hit, 1), .8), (snap(tear(.06, 24), 1), .5), (sub(130, 44, .5), .7), (hp(grains(.7, 160, (4000, 13000), (.4, 3), 1.2), 3500), .22, .03)); return room(balance(x, [-3, 0, -1, -2, -2, -1, -2, -4, -9], 8), .9, .26, 10000)
+def zol(i):
+    """A line of killing magic: a struck breath, then a chord of light forced through a point; the floor jumps, the air closes behind it."""
+    t = [1.05, 1., 1.1][i]; n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .012) * np.exp(-k * 5.2)
+    root = [220, 233.1, 207.7][i]; core = tones(t, [(root, 1), (root * 1.5, .7), (root * 2, .8), (root * 3, .5), (root * 4.02, .35), (root * 6, .28), (root * 8.03, .2), (root * 12, .12)], .006) * e[:, None]; core = np.tanh(core * 1.6)
+    rushing = wide(sweep(t, 6500, 1100, 1.2, .08) * (1 + .4 * np.sin(2 * np.pi * 31 * k)), 13); hit = whole('boom2', .8, rate=1.1); trail = wide(sweep(t, 900, 3600, 1.2, .3), 11)
+    x = put((norm(core), .55), (rushing, .95), (trail, .6, .03), (snap(hit, 1), .95), (whole('boom1', .9, rate=1.15), .7, .004), (snap(tear(.06, 24), 1), .5), (sub(125, 36, .75), .95), (hp(grains(.5, 90, (4000, 13000), (.4, 3), 1.2), 3500), .14, .03)); return room(balance(x, [1, 3, 0, -2, -2, -2, -3, -5, -10], 9), .9, .26, 9000)
 def zol_big(i):
-    """The tap's own sound (`zol`), held open: the same chord, the same struck breath, poured for a second and a half."""
+    """The tap's own sound (`zol`), held open: the same struck breath, then a low chord and a gale poured for a second and a half. Nothing in it rings."""
     t = 2.5; n = secs(t); k = np.arange(n) / R; e = np.minimum(1, k / .012) * np.where(k < 1.05, 1 - .18 * k, .811 * np.exp(-(k - 1.05) * 3.2)); root = [220, 233.1][i]
-    core = tones(t, [(root / 2, .5), (root, 1), (root * 1.5, .7), (root * 2, .8), (root * 3, .5), (root * 4.02, .35), (root * 6, .28), (root * 8.03, .2), (root * 12, .12)], .006) * e[:, None]; core = np.tanh(core * 1.7)
-    pour = wide(bp(rng.standard_normal(n), 1100, 9500) * e * (1 + .5 * np.sin(2 * np.pi * 31 * k)), 13); pour /= np.abs(pour).max()
+    core = tones(t, [(root / 4, .5), (root / 2, .9), (root, 1), (root * 1.5, .6), (root * 2, .4)], .006) * e[:, None]; core = np.tanh(core * 1.7)
+    pour = wide(bp(rng.standard_normal(n), 500, 7000) * e * (1 + .45 * np.sin(2 * np.pi * 31 * k)), 13); pour /= np.abs(pour).max()
     head = zol(i); head = head[:secs(.9)] * np.linspace(1, 0, secs(.9))[:, None] ** .6
-    x = put((head, 1.1), (norm(core), .5), (pour, .42), (whole('boom1', 1.6), .75), (sub(120, 40, 1.4), .7), (hp(grains(2., 340, (4000, 13000), (.4, 3), 1), 3500), .16, .05)); return room(balance(x, [-2, 0, -1, -2, -2, -1, -2, -4, -9], 6), 1.5, .28, 10000)
-def zol_hit(i): x = put((whole(['boom2', 'boom1', 'boom2'][i], .8, rate=[1.1, 1.25, .95][i]), 1), (sweep(.4, 7000, 900, 1.1, .04), .6), (zol(i)[:secs(.35)] * np.linspace(1, 0, secs(.35))[:, None], .4), (grains(.6, 140, (1500, 9000), (1, 5)), .3, .02), (cut(*BODY[i], .3, rate=.8), .7)); return room(balance(x, [-2, 1, 0, -2, -3, -3, -4, -6, -11], 9), .8, .2)
+    x = put((head, 1.1), (norm(core), .45), (pour, .55), (wide(sweep(1.9, 5000, 500, 1.2, .25)), .6, .05), (whole('boom1', 1.8, rate=.9), .95), (whole('boom3', 1.8), .5, .02), (sub(115, 32, 1.6), .95)); return room(balance(x, [2, 3, 0, -2, -3, -3, -4, -6, -11], 8), 1.5, .28, 8000)
+def zol_hit(i): x = put((whole(['boom2', 'boom1', 'boom2'][i], .8, rate=[1.1, 1.25, .95][i]), 1), (sweep(.4, 7000, 900, 1.1, .04), .6), (zol_breath(i)[:secs(.35)] * np.linspace(1, 0, secs(.35))[:, None], .4), (grains(.6, 140, (1500, 9000), (1, 5)), .3, .02), (cut(*BODY[i], .3, rate=.8), .7)); return room(balance(x, [-2, 1, 0, -2, -3, -3, -4, -6, -11], 9), .8, .2)
 def purple_draw(_):
     """Everything drawn in: air, light, the pitch of the room itself."""
     t = .72 if not isinstance(_, float) else _; n = secs(t); k = np.arange(n) / R; u = k / t; r = whole('boom1', 2.)[::-1]; r = np.pad(r, (max(0, n - len(r)), 0))[-n:]; f = 34 + 70 * u ** 2; hum = np.sin(2 * np.pi * np.cumsum(f) / R) * u ** 1.5; growl = np.tanh(3 * np.sin(2 * np.pi * np.cumsum(f * 2.01) / R)) * u ** 2
@@ -122,6 +128,6 @@ ELEMENTS = {
     'fire_whoosh': (-17, 4, fire_whoosh), 'fire_roar': (-15, 3, fire_roar), 'fire_loop': (-22, 1, fire_loop), 'fire_blast': (-13, 3, fire_blast),
     'splash': (-17, 4, splash), 'wave': (-17, 3, wave), 'water_loop': (-22, 1, water_loop),
     'wind_gust': (-18, 4, gust), 'wind_rush': (-17, 3, rush), 'wind_loop': (-22, 1, wind_loop), 'wind_slash': (-16, 4, wind_slash), 'cyclone_loop': (-18, 1, cyclone), 'swish': (-19, 5, swish), 'swish_heavy': (-17, 4, swish_heavy),
-    'zol': (-15, 3, zol), 'zol_big': (-12, 2, zol_big), 'zol_hit': (-15, 3, zol_hit), 'purple_draw': (-15, 1, purple_draw), 'purple_blast': (-10, 1, purple_blast), 'blast': (-13, 3, blast), 'void_in': (-18, 2, void_in),
+    'zol_breath': (-15, 3, zol_breath), 'zol': (-15, 3, zol), 'zol_big': (-12, 2, zol_big), 'zol_hit': (-15, 3, zol_hit), 'purple_draw': (-15, 1, purple_draw), 'purple_blast': (-10, 1, purple_blast), 'blast': (-13, 3, blast), 'void_in': (-18, 2, void_in),
     'earth_tear': (-15, 3, earth_tear),
 }

@@ -1084,7 +1084,7 @@ export const SPELLS: Record<
     cooldown: 14,
     glyph: 'i-glacier',
     school: 'Frost',
-    description: 'Raise a wall of ice for 14 s; drag to draw where it stands. It stops steps, shots and beams. Run along its foot or on top of it and you slide, fast. Fire melts it to water, stone bursts it into shards.' + rangeNote('glacier'),
+    description: 'Raise a wall of ice for 14 s; drag to draw where it stands. It stops steps, shots and beams. Run along its foot, or double jump onto it, and you slide, fast. Fire melts it to water, stone bursts it into shards.' + rangeNote('glacier'),
     requiresSkill: 'glacier',
   },
   // #107.

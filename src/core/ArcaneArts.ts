@@ -119,7 +119,7 @@ export class ArcaneArts extends TempestArts {
       beamPoint(_from, _to, bend, i / (POINTS - 1), _pt);
       this.shotPoints[i].set(_pt.x, _pt.y, _pt.z);
     }
-    shotBeam(this.vfx.kit, this.vfx.matter, this.shotPoints, art === 'zolrain' ? 0.5 : 0.2);
+    shotBeam(this.vfx.kit, this.vfx.matter, this.shotPoints, art === 'zolrain' ? 0.68 : 0.3);
     shotLand(this.vfx.kit, this.vfx.matter, _to.x, _to.y, _to.z, this.world.heightAt(_to.x, _to.z), big);
     if (!this.pilgrim) return;
     if (enemy?.alive && carried > 0 && damage > 0) {

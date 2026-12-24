@@ -78,6 +78,7 @@ export const SAMPLE_FAMILIES = {
   wind_slash: 4,
   cyclone_loop: 1,
   zol: 3,
+  zol_breath: 3,
   zol_big: 2,
   zol_hit: 3,
   purple_draw: 1,
@@ -321,7 +322,7 @@ const ARCANE = {
   /** Air stirring round a spell: a breath, never a ping. */
   breath: (dur = 0.5, gain = 0.4): CueLayer => L([s('air', gain, { rate: 0.7, lp: 1900, dur }), s('wind_gust', gain, { rate: 1.3, lp: 1500, dur: Math.max(0.4, dur) })]),
   /** A clean line of air, the shot itself. */
-  rush: (r = 1): CueLayer => L([s('wind_rush', 0.8, { rate: 1.05 * r }), s('zol', 0.35, { rate: 1.25 * r, dur: 0.4 })]),
+  rush: (r = 1): CueLayer => L([s('wind_rush', 0.8, { rate: 1.05 * r }), s('zol_breath', 0.35, { rate: 1.25 * r, dur: 0.4 })]),
   /** Where it lands: a pressure wave and the grit it lifts. */
   land: (r = 1): CueLayer => L([s('zol_hit', 1, { rate: r })]),
 };
@@ -581,7 +582,7 @@ export const CUES: Record<string, AudioCue> = {
   },
   beam: {
     // A lance of the sun: struck like Zoltraak, but it burns.
-    release: mix(SOLAR.kindle(1.15), L([s('zol', 0.7, { rate: 0.9 }), s('fire_blast', 0.35, { rate: 1.35, dur: 0.8 })])),
+    release: mix(SOLAR.kindle(1.15), L([s('zol_breath', 0.7, { rate: 0.9 }), s('fire_blast', 0.35, { rate: 1.35, dur: 0.8 })])),
     impact: mix(L([s('zol_hit', 0.6, { rate: 0.95 })]), SOLAR.kindle(1.3)),
     priority: 4,
     tier: 'heavy',
@@ -646,7 +647,7 @@ export const CUES: Record<string, AudioCue> = {
   emberbrand_out: { release: L([s('air', 0.9, { rate: 0.6 }), s('fire_loop', 0.4, { dur: 0.6 })]), priority: 4, tier: 'soft' },
   sunfall: { release: mix(CLOTH(0.6), at(0.8, STEEL.heave(0.85)), at(0.5, SOLAR.kindle(0.8))), impact: STEEL.chop(0.8), priority: 4 },
   sunfall_leap: { release: mix(FEET(0.8), at(0.7, GALE.breath(1.4)), at(0.5, SOLAR.kindle(0.9))), priority: 3 },
-  sunfall_land: { release: mix(SOLAR.blast(0.9), STONE.hit(0.75), after(0.25, STONE.fall(0.4))), tier: 'roar', priority: 5, weight: 'heavy' },
+  sunfall_land: { release: mix(L([s('fire_blast', 1, { rate: 0.9, dur: 1.3 })]), STONE.hit(0.75)), tier: 'roar', priority: 5, weight: 'heavy' },
   noon: { release: mix(CLOTH(0.6), at(0.5, STEEL.heave(0.9)), at(0.4, SOLAR.kindle(0.8))), priority: 3 },
   noon_high: { release: mix(STEEL.plate(0.6), FEET(0.6, 0.6), SOLAR.roar(0.9), LIGHT.choir(1.8, 0.16, [50, 57, 62])), priority: 5 },
   noon_out: { release: mix(L([s('air', 0.6, { rate: 0.6 }), s('fire_loop', 0.5, { dur: 1 })]), LIGHT.choir(1.2, 0.08, [45, 50])), priority: 4, tier: 'soft' },
@@ -741,7 +742,7 @@ export const CUES: Record<string, AudioCue> = {
   skyclap: {
     release: mix(STORM.charge(1.1, 0.3), L([s('wind_gust', 0.4, { rate: 1.1 }), s('thunder_roll', 0.3, { lp: 400, dur: 1.3, in: 0.4 })])),
     impact: mix(STORM.crack(0.85), after(0.05, L([s('thunder_crack', 0.6, { rate: 1.15 })]))),
-    tail: after(0.3, STORM.roll(0.7, 0.9)),
+    tail: after(0.3, L([s('thunder_roll', 0.7, { rate: 0.9, dur: 0.9 })])),
     tier: 'heavy',
     priority: 5,
     weight: 'heavy',
@@ -896,8 +897,9 @@ export const CUES: Record<string, AudioCue> = {
   reed: { release: STEEL.draw(1.2), impact: STEEL.cut(1.3), priority: 2, tier: 'basic' },
   reed_cut: { release: STEEL.swing(1.4), priority: 1, tier: 'basic' },
   reed_last: { release: mix(STEEL.heave(1), at(0.6, GALE.rush(1.1))), priority: 4 },
-  shieldrush: { release: mix(STEEL.plate(0.8), CLOTH(0.7, 0.4)), impact: mix(L([s('punch_heavy', 0.9)], [sub(120, 44, 0.3, 0.14)]), STEEL.plate(0.75)), priority: 4 },
-  shieldrush_run: { release: mix(FEET(0.72, 0.7), after(0.16, FEET(0.75, 0.7)), after(0.31, FEET(0.73, 0.7)), at(0.6, GALE.breath(1.6))), priority: 3 },
+  // Nothing of steel before it meets something.
+  shieldrush: { release: CLOTH(0.7, 0.4), impact: mix(L([s('punch_heavy', 0.9)], [sub(120, 44, 0.3, 0.14)]), STEEL.plate(0.75)), priority: 4, tier: 'basic', impactTier: 'hit' },
+  shieldrush_run: { release: mix(FEET(0.72, 0.7), after(0.16, FEET(0.75, 0.7)), after(0.31, FEET(0.73, 0.7)), at(0.6, GALE.breath(1.6))), priority: 3, tier: 'soft' },
   shieldrush_block: { release: mix(STEEL.clang(0.9), STEEL.plate(1.1)), priority: 4 },
   shieldrush_slam: { release: mix(STONE.burst(1.05), STEEL.plate(0.6)), priority: 5, weight: 'heavy' },
   oath: { release: mix(STEEL.plate(0.65), FEET(0.75, 0.5)), impact: STEEL.chop(0.9), priority: 4 },

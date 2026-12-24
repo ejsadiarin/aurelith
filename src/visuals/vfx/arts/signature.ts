@@ -50,19 +50,19 @@ export function zoltraakBeam(kit: VfxKit, matter: Matter, points: readonly THREE
   const r = rampOf(color);
   // The long shot pours; a tap is one stroke.
   const dur = charged ? 1.05 : 0.44;
-  kit.ribbon('trail', _pts, count, { width: Math.max(0.26, width), duration: dur + 0.08, reveal: 0.18, erode: 0.4, taper: false, core: 0xffffff, mid: r.core, edge: r.mid, intensity: charged ? 3 : 2.5 });
+  kit.ribbon('trail', _pts, count, { width: Math.max(0.26, width), duration: dur + 0.08, reveal: 0.18, erode: 0.4, taper: false, core: 0xffffff, mid: r.mid, edge: 0x7a22ff, intensity: charged ? 2.8 : 2.5 });
   zoltraakSheath(matter, _pts, count, width, charged);
   // #118: a halo as wide as the shot is dangerous, rings where it broke through the air. Its circle is `RuneCircle`.
-  kit.ribbon('trail', _pts, count, { width: Math.max(0.7, width * 2.6), duration: dur + 0.25, reveal: 0.16, erode: 0.3, taper: false, core: r.mid, mid: 0x8a4dff, edge: 0x3a12a8, intensity: 1.1, opacity: 0.75 });
+  kit.ribbon('trail', _pts, count, { width: Math.max(0.7, width * 2.6), duration: dur + 0.25, reveal: 0.16, erode: 0.3, taper: false, core: r.mid, mid: 0x8a2eff, edge: 0x3f0fa8, intensity: 1.1, opacity: 0.75 });
   const a = _pts[0];
   for (let k = 1; k <= (charged ? 5 : 3); k++) {
     const i = Math.min(count - 2, Math.round((k / (charged ? 6 : 4)) * (count - 1)));
     _n.subVectors(_pts[i + 1], _pts[i]).normalize();
-    kit.spawn('ring', { x: _pts[i].x, y: _pts[i].y, z: _pts[i].z, normal: _n, from: 0.25, to: charged ? 2.3 : 1.05, duration: 0.42, delay: k * 0.022, erode: 0.35, core: 0xffffff, mid: 0xc9a2ff, edge: 0x5a2fd0, intensity: 1.5 });
+    kit.spawn('ring', { x: _pts[i].x, y: _pts[i].y, z: _pts[i].z, normal: _n, from: 0.35, to: charged ? 2.9 : 1.6, duration: 0.42, delay: k * 0.022, erode: 0.35, core: 0xffffff, mid: 0xb768ff, edge: 0x5a18c8, intensity: 1.5 });
   }
   const to = _pts[count - 1];
-  matter.light(a.x, a.y, a.z, 0xb48cff, charged ? 22 : 12, 12, 0.22);
-  matter.light(to.x, to.y, to.z, 0xb48cff, charged ? 34 : 18, 16, 0.3);
+  matter.light(a.x, a.y, a.z, 0xa64dff, charged ? 22 : 12, 12, 0.22);
+  matter.light(to.x, to.y, to.z, 0xa64dff, charged ? 34 : 18, 16, 0.3);
   if (charged) kit.distort(to.x, to.y, to.z, 0.5);
 }
 

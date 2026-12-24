@@ -181,7 +181,8 @@ export const INTRO_DURATION = 3.25;
 export { WALK_BOUNDS as PLAYER_BOUNDS } from '../world/bounds';
 export const FLIGHT_BOUNDS = { maxX: 300, minZ: -300, maxZ: 300, ceiling: 128 };
 export const FLIGHT_COLOR = 0xd8f7ff;
-export const ARCANE = 0xc8ffe6;
+/** Zoltraak's purple. */
+export const ARCANE = 0xa64dff;
 export const VOID = 0x8a4dff;
 export const AZURE = 0x4adfff;
 export const TIDE = 0x6fd8ee;

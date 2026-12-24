@@ -1591,7 +1591,7 @@ export class SpellVfx {
       return;
     }
     // #16: the beam is two pooled ribbons (no per-cast geometry).
-    const w = clamp(width, 0.05, 1.4) * (charged ? 0.68 : 1);
+    const w = clamp(width, 0.05, 1.4);
     Arts.zoltraakBeam(this.kit, this.matter, points, color, w, charged);
 
     _v.set(dx / len, dy / len, dz / len);

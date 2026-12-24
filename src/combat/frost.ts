@@ -23,7 +23,8 @@ export const FROST = {
   glacier: {
     width: 10.4,
     bow: 0.7,
-    height: 2.35,
+    /** As tall as the Bastion (`COVER.stone.height`). */
+    height: 3.5,
     thick: 1.5,
     segments: 7,
     hp: 5,

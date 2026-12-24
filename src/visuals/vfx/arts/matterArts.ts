@@ -491,11 +491,11 @@ export function zoltraakSheath(m: Matter, points: readonly THREE.Vector3[], coun
     const s = width * (charged ? 2.6 : 3.2);
     m.volumes.spawn({
       sheet: 'jet', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2, vx: _d.x * 9, vy: _d.y * 9, vz: _d.z * 9, drag: 3, align: 'along', ax: _d.x, ay: _d.y, az: _d.z,
-      size: Math.max(len * 1.7, s), grow: Math.max(len * 2, s * 1.5), aspect: Math.min(0.5, (s / Math.max(len * 1.7, s)) * 0.8), life: rnd(0.22, 0.38), delay: (i / count) * 0.05, fadeOut: 0.6, ramp: 'void', smoke: 0x8878a0, opacity: 0.75, fps: 70,
+      size: Math.max(len * 1.7, s), grow: Math.max(len * 2, s * 1.5), aspect: Math.min(0.5, (s / Math.max(len * 1.7, s)) * 0.8), life: rnd(0.22, 0.38), delay: (i / count) * 0.05, fadeOut: 0.6, ramp: 'void', smoke: 0x8462a8, opacity: 0.75, fps: 70,
     });
   }
   const end = points[count - 1];
-  strikeBurst(m, end.x, end.y - 0.3, end.z, charged ? 2 : 1, 0xb48cff);
+  strikeBurst(m, end.x, end.y - 0.3, end.z, charged ? 2.2 : 1.3, 0xa64dff);
   zoltraakWake(m, points, count, charged ? 1.6 : 1);
 }
 
@@ -517,12 +517,12 @@ export function zoltraakWake(m: Matter, points: readonly THREE.Vector3[], count:
     _d.lerpVectors(points[seg - 1], points[seg], Math.min(1, (d - gone) / (len || 1)));
     const a = Math.random() * TAU;
     const v = rnd(0.6, 2.6) * s;
-    m.flakes.spawn({ kind: 'petal', x: _d.x, y: _d.y, z: _d.z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 + 0.7, vz: Math.sin(a * 1.7) * v, size: rnd(0.05, 0.13) * s, life: rnd(0.8, 1.7), color: k % 4 === 0 ? 0xffffff : k % 2 ? 0xc9a2ff : 0x9a6bff });
+    m.flakes.spawn({ kind: 'petal', x: _d.x, y: _d.y, z: _d.z, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 + 0.7, vz: Math.sin(a * 1.7) * v, size: rnd(0.05, 0.13) * s, life: rnd(0.8, 1.7), color: k % 4 === 0 ? 0xffffff : k % 2 ? 0xc07dff : 0x9a3dff });
   }
   // The violet air left behind hangs a moment longer than the light.
   for (let i = 2; i < count; i += 3) {
     const q = points[i];
-    m.volumes.spawn({ sheet: 'puff', x: q.x, y: q.y, z: q.z, vy: 0.5, size: 0.35 * s, grow: 1.1 * s, life: rnd(0.7, 1.1), snap: 1.3, from: 0.15, fadeOut: 0.8, opacity: 0.4, smoke: 0xa884e8, heat: 0 });
+    m.volumes.spawn({ sheet: 'puff', x: q.x, y: q.y, z: q.z, vy: 0.5, size: 0.35 * s, grow: 1.1 * s, life: rnd(0.7, 1.1), snap: 1.3, from: 0.15, fadeOut: 0.8, opacity: 0.4, smoke: 0x9a5ce0, heat: 0 });
   }
 }
 

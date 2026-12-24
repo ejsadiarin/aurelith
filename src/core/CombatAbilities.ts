@@ -724,15 +724,11 @@ export class CombatAbilities extends ElementalCombat {
       }
       this.audio.cast('beam');
       this.audio.impact(true);
+      // It burns the ground it runs over; it digs nothing and breaks nothing.
       const scar = this.pathScar(beam.path);
-      if (scar) {
-        this.world.damageDestructionLine(scar.from, scar.to, 1.9, beam.damage, {
-          heavy: true,
-          color: 0xffd37d,
-          craterRadius: scar.low ? 2.3 : 0,
-          craterDepth: 0.5,
-          spare: this.footing(),
-        });
+      if (scar?.low) {
+        this.vfx.matter.ground.line('char', scar.from.x, scar.from.z, scar.to.x, scar.to.z, 1.1, 0.9);
+        this.vfx.matter.ground.line('heat', scar.from.x, scar.from.z, scar.to.x, scar.to.z, 0.7, 0.8);
       }
       this.shake(0.32, 0.5);
       this.combatKick(4);
@@ -1470,7 +1466,7 @@ export class CombatAbilities extends ElementalCombat {
     this.spellFlourish(ARCANE, charged ? 1.75 : 1.1);
     this.vfx.streakBurst(from, ARCANE, charged ? 1.5 : 0.8, charged ? 9 : 5);
     const beam = this.pathPoints(path, 24);
-    this.vfx.arcaneLaser(beam, ARCANE, charged ? 0.14 : 0.3, charged);
+    this.vfx.arcaneLaser(beam, ARCANE, charged ? 0.8 : 0.52, charged);
     _circleDir.subVectors(beam[1], beam[0]).normalize();
     this.vfx.circle.fire(_circleAt.copy(beam[0]).addScaledVector(_circleDir, CIRCLE_AHEAD), _circleDir, charged);
     this.lastZoltraakAt = this.elapsed;

@@ -4,7 +4,7 @@ import type { Matter } from '../matter/Matter';
 import { zoltraakWake } from './matterArts';
 
 /** Looks of Zoltraak's kin (#112): plain circles of violet light, thin quick shots, small hard impacts. */
-const ARCANE = { core: 0xffffff, mid: 0xc9a2ff, edge: 0x5a2fd0 };
+const ARCANE = { core: 0xe8ccff, mid: 0xb768ff, edge: 0x5a18c8 };
 
 /** A circle that opens facing `normal` and waits until its shot has gone. */
 export function circleOpen(kit: VfxKit, x: number, y: number, z: number, normal: THREE.Vector3, size: number, seconds: number, spin: number): void {

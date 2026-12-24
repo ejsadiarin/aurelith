@@ -206,6 +206,9 @@ const PRIORITY: Record<ProfileName, number> = {
   onecut: 7,
 };
 
+/** Arts whose impact frame has their own colour instead of the profile's gold. */
+const ACCENTS: Readonly<Record<string, string>> = { zoltraak: '#b56cff' };
+
 /** #83: arts whose blows are read from the steel and the target alone: no full-screen frame, even on a kill. */
 const FRAMELESS: ReadonlySet<string> = new Set(['moonfang', 'zoltrain', 'zolrain', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'faultline', 'stonebreaker', 'chainbolt', 'reaction:shock', 'stormcloud', 'cyclone', 'firestorm', 'waterspout', 'updraft', 'wildfire', 'undertow', 'icicle', 'skybolt', 'skyspear', 'heron', 'windshear', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'winteredge', 'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier', 'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict', 'elsewhere', 'lodestone', 'recoil', ...Array.from({ length: 11 }, (_, i) => `tidal${i}`)]);
 
@@ -332,7 +335,7 @@ export class FeedbackDirector {
     this.host.spawnDamageNumber(hit);
     if (FRAMELESS.has(hit.source) || hit.frameless) return;
     // The greataxe's plain swing keeps its weight, not the ink frame.
-    this.impact(name === 'heavy' && hit.source === 'basic' ? 'medium' : name, hit.point);
+    this.impact(name === 'heavy' && hit.source === 'basic' ? 'medium' : name, hit.point, ACCENTS[hit.source]);
   }
 
   private onKill(kill: KillEvent): void {
@@ -342,7 +345,7 @@ export class FeedbackDirector {
     const source = kill.target.lastHit?.source ?? '';
     if (FRAMELESS.has(source)) return;
     // One ink frame, not the negative.
-    this.impact(source === 'stillwater' ? 'heavy' : 'finisher', kill.target.pos);
+    this.impact(source === 'stillwater' ? 'heavy' : 'finisher', kill.target.pos, ACCENTS[source]);
   }
 
   private onWorldDamage(hurt: WorldDamageEvent): void {
@@ -376,7 +379,7 @@ export class FeedbackDirector {
   }
 
   /** Trigger an impact frame at a world point (or screen centre). */
-  impact(name: ProfileName, point?: THREE.Vector3): void {
+  impact(name: ProfileName, point?: THREE.Vector3, accent?: string): void {
     const profile = this.profiles[name];
     const priority = PRIORITY[name];
     if (this.activeFrames > 0 && priority < this.activePriority) return;
@@ -402,7 +405,7 @@ export class FeedbackDirector {
       center,
       frames: profile.frames ?? 1,
       intensity: this.intensityValue,
-      accent: profile.accent ?? '#ffe4a8',
+      accent: accent ?? profile.accent ?? '#ffe4a8',
       chroma: (profile.chroma ?? 0) * this.intensityValue,
       blur: (profile.blur ?? 0) * this.intensityValue,
     });

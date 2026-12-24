@@ -736,6 +736,33 @@ async function main(): Promise<void> {
       const top = await run0(-4.4, 22, 20);
       check(!dry.sliding && foot.sliding && foot.far > dry.far + 1, `along its foot the hero slides on for ${foot.far.toFixed(1)} m (${dry.far.toFixed(1)} on dry ground)`, JSON.stringify({ dry, foot }));
       check(top.sliding, 'and so along its top', JSON.stringify(top));
+      // As tall as the Bastion: one jump does not reach the top, a double jump does.
+      const jumpAt = async (twice: boolean): Promise<number> => {
+        await run(`(() => { __a.teleport(0, 25.4); __a.arts.face(Math.PI); __a.clearCamera(); })()`);
+        await step(40);
+        const y0 = (await game()).player.pos.y;
+        await page.keyboard.down('w');
+        await page.keyboard.down('Space');
+        await step(20);
+        await page.keyboard.up('Space');
+        await step(2);
+        if (twice) {
+          await page.keyboard.down('Space');
+          await step(2);
+        }
+        let most = 0;
+        for (let i = 0; i < 40; i++) {
+          await step(2);
+          most = Math.max(most, (await game()).player.pos.y - y0);
+        }
+        await page.keyboard.up('Space');
+        await page.keyboard.up('w');
+        await step(30);
+        return most;
+      };
+      const once = await jumpAt(false);
+      const twice = await jumpAt(true);
+      check(once < 2 && twice > 3.3, `a double jump gets up on it (${twice.toFixed(1)} m; one jump ${once.toFixed(1)} m)`, JSON.stringify({ once, twice }));
       await raise(20);
       await place('starfall', 0, 20, 150);
       const melted = (await waters()).last;

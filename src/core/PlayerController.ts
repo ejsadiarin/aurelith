@@ -292,7 +292,7 @@ export class PlayerController extends CameraDirector {
     const m = LOCOMOTION.mantle;
     const feet = this.airY;
     const top = this.world.ledgeAhead(this.playerPos.x, this.playerPos.z, dirX, dirZ, feet, m.reach);
-    if (!canMantle(top, feet, this.jumpFromY)) return false;
+    if (!canMantle(top, feet, this.jumpFromY, this.mantleHeight(dirX, dirZ))) return false;
     // A rising jump that will clear the lip anyway keeps its arc.
     const j = LOCOMOTION.jump;
     if (this.jumpVelocity > 0 && feet + (this.jumpVelocity * this.jumpVelocity) / (2 * j.gravity) > top - this.world.playerMover.stepHeight + 0.08) return false;
@@ -312,6 +312,11 @@ export class PlayerController extends CameraDirector {
     this.moveTarget = null;
     this.landSquashVelocity -= 1.2;
     return true;
+  }
+
+  /** Highest lip over the take-off ground the hero may pull up onto, moving along (dirX, dirZ). */
+  protected mantleHeight(_dirX: number, _dirZ: number): number {
+    return LOCOMOTION.mantle.maxHeight;
   }
 
   /** Pull-up in progress: rise onto the lip, roll over it, land. */

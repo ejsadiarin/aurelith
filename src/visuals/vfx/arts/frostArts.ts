@@ -74,8 +74,8 @@ export function glacierBurst(m: Matter, kit: VfxKit, x: number, y: number, z: nu
   const speed = reach * 1.5;
   for (let i = 0; i < 5; i++) {
     const side = rnd(-1.3, 1.3);
-    m.crystals.shards(x + dz * side, y + rnd(0.5, 1.7), z - dx * side, 5 + blocks * 2, speed * 0.45, rnd(0.18, 0.5), dx * 1.9, dz * 1.9);
-    breath(m, x + dz * side, y + rnd(0.4, 1.6), z - dx * side, dx * speed * 0.8, rnd(0.3, 1.6), dz * speed * 0.8, 1.9, rnd(1, 1.5), 0.5);
+    m.crystals.shards(x + dz * side, y + rnd(0.5, 2.7), z - dx * side, 5 + blocks * 2, speed * 0.45, rnd(0.18, 0.5), dx * 1.9, dz * 1.9);
+    breath(m, x + dz * side, y + rnd(0.4, 2.5), z - dx * side, dx * speed * 0.8, rnd(0.3, 1.6), dz * speed * 0.8, 1.9, rnd(1, 1.5), 0.5);
   }
   m.light(x, y + 1.2, z, 0xc8ecff, 16, 10, 0.3);
   kit.distort(x, y + 1, z, 0.45);

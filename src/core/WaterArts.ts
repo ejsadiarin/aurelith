@@ -739,7 +739,7 @@ export class WaterArts extends StoneArts {
     this.audio.cue('glacier_rise', { at: _a.set(x, cover.y, z) });
     this.shake(0.32, 0.5);
     this.combatKick(2.8);
-    this.fireHint('glacier', 'Glacier. Run along its foot, or jump up and run on top: you slide. Fire melts it, stone bursts it.', 5200);
+    this.fireHint('glacier', 'Glacier. Run along its foot, or double jump onto it and run on top: you slide. Fire melts it, stone bursts it.', 5200);
   }
 
   /** Stone broke a block: what goes in the same blow is one volley of shards. */
@@ -789,6 +789,12 @@ export class WaterArts extends StoneArts {
   /** The Glacier whose top or glazed foot the hero runs on. */
   private slidesOn(): Cover | null {
     return this.elements.glacierNear(this.playerPos.x, this.playerPos.z, FROST.glacier.glaze + 0.5);
+  }
+
+  /** Its own top is always in reach of a double jump. */
+  protected override mantleHeight(dirX: number, dirZ: number): number {
+    const own = this.elements.glacierNear(this.playerPos.x + dirX, this.playerPos.z + dirZ, 1) !== null;
+    return Math.max(super.mantleHeight(dirX, dirZ), own ? FROST.glacier.height + 0.4 : 0);
   }
 
   protected override speedScale(): number {
