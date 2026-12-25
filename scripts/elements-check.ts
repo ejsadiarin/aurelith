@@ -714,18 +714,18 @@ async function main(): Promise<void> {
       // Frostbreak: chills who is dry, freezes who is soaked; the second cast bursts it and shatters them; stone ends it.
       await melee();
       await run(`(() => { __a.training.toggle('noCooldowns', false); __a.settings.set('controls.castMode', 'click'); })()`);
-      const [dry, soaked] = [(await spawn('sentinel', -1, 22))!, (await spawn('sentinel', 0.6, 18))!];
+      const [plain, wetOne] = [(await spawn('sentinel', -1, 22))!, (await spawn('sentinel', 0.6, 18))!];
       await run(`__a.elements.paint('tide', 0.6, 18, 1.6)`);
       await step(20);
       await place('frostbreak', 0, 18, 45);
-      const [d1, s1, row] = [await statusOf(dry), await statusOf(soaked), await waters()];
+      const [d1, s1, row] = [await statusOf(plain), await statusOf(wetOne), await waters()];
       check((d1.chilled ?? 0) > 0 && !d1.frozen && (s1.frozen ?? 0) > 0 && row.last?.hits === 2, 'Frostbreak chills who is dry and freezes who is soaked', JSON.stringify({ d1, s1, row: row.last }));
       await shot('frostbreak');
       const shattered = (await state()).reactions.shatter ?? 0;
       await place('frostbreak', 0, 18, 8);
       await shot('frostbreak-burst');
       await step(30);
-      check(((await state()).reactions.shatter ?? 0) > shattered && !(await statusOf(soaked)).frozen && (await waters()).last?.hits === 4, 'cast again, the ice bursts and shatters who is frozen in it', JSON.stringify((await waters()).last));
+      check(((await state()).reactions.shatter ?? 0) > shattered && !(await statusOf(wetOne)).frozen && (await waters()).last?.hits === 4, 'cast again, the ice bursts and shatters who is frozen in it', JSON.stringify((await waters()).last));
       check((await run<number>(`__a.state().cooldowns.frostbreak`)) > 5, 'then it rests');
       await melee();
       await run('(async () => { __a.elements.cover(0, 24, 0, 1); await __a.step(40); })()');
