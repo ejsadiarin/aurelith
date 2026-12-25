@@ -26,6 +26,7 @@ K.fresh()
 SUN_AT = P(0, 0.42, 5.02)  # the middle of the broken sun disc
 SHARD = P(0.0, -1.02, 4.62)
 TURN = 0.62
+LIFT = 0.65  # they are built standing, then raised off the floor
 
 # ---------------------------------------------------------------- painted cloth
 
@@ -149,7 +150,7 @@ def art(name, him, base, second, ink, wide=1.0, long=1.0, res=1400, seed=0, side
     return A, B
 
 
-def robe(name, pics, gold=0xE0A94A, through=0.22, rough=0.72, sheen=0.35, sheer=0.0, ember=22.0):
+def robe(name, pics, gold=0xE0A94A, through=0.22, rough=0.72, sheen=0.35, sheer=0.0, ember=7.0):
     """Cloth painted by `art`: thread shines, burnt hems glow, frost glitters."""
     m, g, b, out = K._mat(name)
     uv, p = g.uv(), K._where(g)
@@ -810,9 +811,9 @@ def shard():
     g.put(b.inputs["Base Color"], g.mix((0.05, 0.018, 0.01), (0.16, 0.05, 0.02), n))
     b.inputs["Roughness"].default_value = 0.22
     g.put(b.inputs["Emission Color"], g.mix((1.0, 0.22, 0.02), (1.0, 0.62, 0.2), k))
-    g.put(b.inputs["Emission Strength"], k * 13.0 + n.step(0.4, 0.8) * 0.9)
+    g.put(b.inputs["Emission Strength"], k * 6.0 + n.step(0.4, 0.8) * 0.9)
     K._bump(g, b, n + c, 0.5, 0.02)
-    core = K.glow("core", 0xFFE3A6, 16)
+    core = K.glow("core", 0xFFD58A, 3.2)
     for s, mat in ((-1, m), (1, ICE_SHARD)):
         pts = []
         for z, r in ((-0.50, 0.012), (-0.34, 0.08), (-0.12, 0.17), (0.08, 0.19), (0.25, 0.14), (0.42, 0.07), (0.60 if s > 0 else 0.52, 0.01)):
@@ -846,7 +847,7 @@ def shard():
     flames(items, "shardfire")
 
 
-ICE_SHARD = ice("iceshard", 0x9FD2F5, 1.6, 0.35, 0.35)
+ICE_SHARD = ice("iceshard", 0x8CC6F2, 0.5, 0.35, 0.35)
 
 
 def sector(c, R, r0, r1, a0, a1, mat, thick=0.03, relief=None, jag=0.0, seed=0, na=None, nr=30, bow=0.0, cut=None):
@@ -1173,12 +1174,10 @@ def shell():
 
 def armillary():
     """The great brass rings that once told the sun's road, broken and hanging."""
-    c = P(0.0, 6.5, 11.2)
+    c = P(0.0, 8.5, 12.6)
     marks = lambda U, V, A, r: smooth(np.cos(A * 180), 0.3, 0.6) * (V > 0.62) * (V < 0.84) + smooth(np.cos(A * 36), 0.90, 0.95) * (V > 0.2) * (V < 0.84)
     big = lambda R, r, w, a0, a1, s, th=0.28: sector(c, R, r, r + w, a0, a1, BRASS, th, marks, 0.05, s, na=int(500 * (a1 - a0) / TAU) + 200, nr=26)
     big(rot(0.25, 0, 0.12), 5.4, 0.55, -2.55, 2.75, 3)
-    big(rot(1.15, 0.25, 0.3), 4.7, 0.42, -2.0, 3.6, 4)
-    big(rot(0.1, 0.35, 1.05), 4.1, 0.36, 0.5, 5.9, 5)
     big(rot(0.6, -0.7, -0.4), 3.3, 0.3, 0.0, 4.4, 6)
     d = unit(P(0.32, 0.1, 1))
     tube([c - d * 5.9, c - d * 3, c + d * 3.2], [0.02, 0.10, 0.11], BRASS, 20, gilded=0.5)
@@ -1318,6 +1317,9 @@ def build():
     commands()
     hems(sk["him"], sk["her"])
     K.say("hands, fire and ice")
+    from mathutils import Matrix
+    for o in bpy.data.objects:
+        o.matrix_world = Matrix.Translation((0, 0, LIFT)) @ o.matrix_world
     if HALL:
         patch = floor()
         at = pillars()
@@ -1357,28 +1359,28 @@ if VIEW == "mask":
 
 sky.light(0.34, 0)
 warm, cold = 0xFF9A48, 0x9CCBFF
-S_ = SHARD
-K.lamp("POINT", S_ + P(-0.16, -0.36, 0.10), (0, 0, 0), 64, 0xFFB268, 0.16)
-K.lamp("POINT", S_ + P(0.18, -0.36, 0.12), (0, 0, 0), 58, 0xB4D8FF, 0.16)
+S_ = SHARD + P(0, 0, LIFT)
+K.lamp("POINT", S_ + P(-0.16, -0.36, 0.10), (0, 0, 0), 46, 0xFFB268, 0.16).visible_glossy = False
+K.lamp("POINT", S_ + P(0.18, -0.36, 0.12), (0, 0, 0), 40, 0xB4D8FF, 0.16).visible_glossy = False
 # Pale light falls through the broken dome on to shoulders, hoods and the disc.
-K.lamp("SPOT", (0.6, 7.5, 17.0), (0, 0.2, 4.0), 7500, 0xE9EEFF, 1.0).data.spot_size = 0.62
+K.lamp("SPOT", (0.6, 7.5, 17.0), (0, 0.2, 4.6), 12000, 0xE9EEFF, 1.0).data.spot_size = 0.62
 # The two halves of the hall light each its own.
 K.lamp("AREA", (-6.5, 2.6, 3.2), (-0.8, 0, 3.6), 520, 0xFF6A1C, 3.0)
 K.lamp("AREA", (6.5, 2.6, 4.2), (0.8, 0, 3.6), 520, 0x78B4FF, 3.0)
 K.lamp("AREA", (9.0, 2.0, 9.5), (11, 9, 3), 1300, 0x86BBFF, 4.0)
 K.lamp("AREA", (4.0, -9.0, 7.0), (3.0, 1, 1.0), 260, 0x9CC4FF, 4.0)
 K.lamp("AREA", (-4.0, -9.0, 6.0), (-3.0, 1, 1.0), 150, 0xFF9A55, 4.0)
-K.lamp("POINT", FIG["him"]["ha"][-1] + P(-0.5, -0.4, 0.7), (0, 0, 0), 70, 0xFF7A2A, 0.3)
-K.lamp("POINT", FIG["her"]["ha"][1] + P(0.3, -0.5, 0.75), (0, 0, 0), 26, 0x9CCBFF, 0.3)
+K.lamp("POINT", FIG["him"]["ha"][-1] + P(-0.5, -0.4, 0.7 + LIFT), (0, 0, 0), 70, 0xFF7A2A, 0.3)
+K.lamp("POINT", FIG["her"]["ha"][1] + P(0.3, -0.5, 0.75 + LIFT), (0, 0, 0), 26, 0x9CCBFF, 0.3)
 
 if VIEW == "wide":
     arm, at = K.hero("seraphine", (-2.55, -5.1, 0.0), -0.28, dict(J_Bip_R_UpperArm=(0.45, 0.1, -1), J_Bip_R_LowerArm=(0.35, 0.75, -0.2), J_Bip_L_UpperArm=(-0.3, -0.1, -1), J_Bip_L_LowerArm=(-0.25, 0.2, -1), J_Bip_R_UpperLeg=(0.1, 0.08, -1), J_Bip_L_UpperLeg=(-0.1, -0.12, -1)))
     staff(at("J_Bip_R_Hand"), K.wood("w2", 0x46341F), K.steel("o2", 0x3A3A3E, 0xA87A38))
-    K.camera((0.55, -14.0, 0.75), (0.0, 0, 3.95), 29.5)
+    K.camera((0.45, -13.4, 0.85), (0.0, 0, 3.85), 32)
 elif VIEW == "close":
-    K.camera((-0.45, -6.6, 4.35), (0.0, 0, 4.78), 52, focus=6.0, fstop=2.0)
+    K.camera((-0.3, -6.9, 4.7), (0.0, 0, 5.22), 50, focus=6.0, fstop=2.0)
 elif VIEW == "hands":
-    K.camera((0.0, -4.6, 4.5), (0.0, 0, 4.5), 60)
+    K.camera((0.0, -4.6, 5.1), (0.0, 0, 5.1), 60)
 
 
 def air(d):
@@ -1414,5 +1416,5 @@ class Eye:
 
 
 K.bpy = Eye(bpy)
-K.shoot("suns-" + VIEW, sky, (1920, 1080), 110, fog=0.020 if HALL else 0.0, fog_height=7.0, fog_base=0.0, haze=0.006 if HALL else 0.0, patch=0.8, fog_color=air, far=300.0,
-        grade=dict(exposure=1.15, bloom=0.34, rays=0.35, rays_from=0.6, contrast=0.14, saturation=1.08, vignette=0.26, lift=(0.004, 0.004, 0.012)))
+K.shoot("suns-" + VIEW, sky, (1920, 1080), 110, fog=0.014 if HALL else 0.0, fog_height=7.0, fog_base=0.0, haze=0.006 if HALL else 0.0, patch=0.8, fog_color=air, far=300.0,
+        grade=dict(exposure=1.15, bloom=0.24, rays=0.18, rays_from=0.6, contrast=0.14, saturation=1.08, vignette=0.26, lift=(0.004, 0.004, 0.012)))
