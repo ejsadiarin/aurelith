@@ -110,8 +110,9 @@ class Base:
 class Rig:
     """TPOSE: the joints at rest; POSED: in the drawing's stance; BEND: the turn each bone has there."""
 
-    def __init__(self, base, posed, hand, curl=0.2, head=1.0):
-        """`posed`: the joints as drawn; arms and fingers follow from them. `hand`, `head`: their size against the base body's."""
+    def __init__(self, base, posed, hand, curl=0.2, head=1.0, splay=None):
+        """`posed`: the joints as drawn; arms and fingers follow from them. `hand`, `head`: their size against the base body's.
+        `splay`: his legs stand apart in the drawing, the toes this far (radians) outward; at rest they hang straight."""
         self.base, self.hand = base, hand
         self.POSED, self.TPOSE, self.BEND, self.PARENT = dict(posed), {}, {}, {}
         for n in ("Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"):
@@ -133,6 +134,16 @@ class Rig:
                     self.TPOSE[n] = self.TPOSE[f"Bip_{s}_Hand"] + (base.was(n) - base.was(f"Bip_{s}_Hand")) * hand
                     self.BEND[n] = self.BEND[up] @ (about(P(1, 0, 0), 0.75 if k == 1 else 0.0) @ about(P(0, 0, x), 0.12 if k == 1 else 0.0) if f == "Thumb" else about(P(0, 0, x), -curl))
                     self.POSED[n] = self.POSED[up] + self.BEND[up] @ (self.TPOSE[n] - self.TPOSE[up])
+        if splay is not None:
+            for s, x in (("L", -1), ("R", 1)):
+                hip, knee, ankle, toe = (f"Bip_{s}_{n}" for n in ("UpperLeg", "LowerLeg", "Foot", "ToeBase"))
+                for a, c in ((hip, knee), (knee, ankle)):
+                    d = posed[c] - posed[a]
+                    down = P(0, -math.hypot(d[0], d[1]), d[2])
+                    self.TPOSE[c], self.BEND[a] = self.TPOSE[a] + down, turn(down, d)
+                self.BEND[ankle] = self.BEND[toe] = about(P(0, 1, 0), -x * splay)
+                self.TPOSE[toe] = self.TPOSE[ankle] + posed[toe] - posed[ankle]
+                self.POSED[toe] = posed[ankle] + self.BEND[ankle] @ (posed[toe] - posed[ankle])
         self.BONES = list(self.TPOSE)
         for n in self.BONES:
             self.BEND.setdefault(n, np.eye(3))
@@ -210,6 +221,22 @@ def normals(v, f):
     m = np.zeros((inv.max() + 1, 3))
     np.add.at(m, inv, n)
     return unit(m[inv])
+
+
+def calm(v, f, times):
+    """Normals without the small unevenness of the surface: what a painter's two tones want."""
+    n = normals(v, f)
+    _k, i = np.unique(np.round(v * 2e4).astype(np.int64), axis=0, return_inverse=True)
+    i = i.ravel()
+    m = np.zeros((i.max() + 1, 3))
+    m[i] = n
+    e = i[np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])]
+    for _ in range(times):
+        q = m.copy() * 2
+        np.add.at(q, e[:, 0], m[e[:, 1]])
+        np.add.at(q, e[:, 1], m[e[:, 0]])
+        m = unit(q)
+    return m[i]
 
 
 def quads(nu, nv, closed=False):
@@ -295,6 +322,73 @@ def pen(pts, x, y, w, soft=0.25):
         u = (i + t) / n
         d = np.minimum(d, np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) - w * np.clip(4 * u * (1 - u), 0, 1) ** 0.7)
     return 1 - smooth(d, -soft, soft)
+
+
+RGB = lambda *h: [np.array([c >> 16 & 255, c >> 8 & 255, c & 255], float) for c in h]
+mixed = lambda a, b, k: a + (b - a) * np.asarray(k)[..., None]
+line = lambda d, half, soft=0.35: 1 - smooth(np.abs(d), half - soft, half + soft)
+wiggle = lambda x, seed: np.sin(x * 1.7 + seed) * 0.6 + np.sin(x * 3.9 + seed * 2.3) * 0.4
+
+
+# ---------------------------------------------------------------- the base body, fitted
+
+
+def bare_body(rig, parts):
+    """The base body's skin (`parts`: which of its pieces): points, chart, weights by the rig's own bones, triangles."""
+    base = rig.base
+    mesh, joints = base.mesh("Body")
+    prims = [p for p in mesh["primitives"] if "Body_00_SKIN" in base.material(p)]
+    a = prims[0]["attributes"]
+    v, uv, jn, w = (base.acc(a[k]) for k in ("POSITION", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"))
+    v, uv = v.astype(float), uv.astype(float)
+    names = []
+    for n in joints:
+        while n not in rig.BONES:
+            n = base.J["nodes"][base.up[base.node["J_" + n]]]["name"][2:] if "J_" + n in base.node else "Bip_C_Hips"
+        names.append(n)
+    w0 = np.zeros((len(v), len(rig.BONES)))
+    for k in range(4):
+        np.add.at(w0, (np.arange(len(v)), np.array([rig.BONES.index(n) for n in names])[jn[:, k].astype(int)]), w[:, k])
+    f = np.concatenate([base.acc(prims[i]["indices"]).reshape(-1, 3).astype(int) for i in parts])
+    used, inv = np.unique(f, return_inverse=True)
+    return v[used], uv[used], w0[used], inv.reshape(-1, 3)
+
+
+def into_stance(rig, v, w0, foot=None):
+    """The base body bent into the drawing's stance, every limb as long as it is drawn. `foot`: a bare foot's size against the base body's."""
+    out = np.zeros_like(v)
+    after = dict(Shoulder="UpperArm", UpperArm="LowerArm", LowerArm="Hand", UpperLeg="LowerLeg", LowerLeg="Foot", Hips="Spine", Spine="Chest", Chest="UpperChest", UpperChest="Neck", Neck="Head")
+    for i, n in enumerate(rig.BONES):
+        k = w0[:, i]
+        if not k.any():
+            continue
+        a, last = rig.base.was(n), n.split("_")[-1]
+        m = np.eye(3)
+        if last in after:
+            c = n.replace(last, after[last])
+            d0, d1 = rig.base.was(c) - a, rig.TPOSE[c] - rig.TPOSE[n]
+            ax = int(np.argmax(np.abs(d0)))
+            m[ax, ax] = abs(d1[ax] / d0[ax])
+        elif any(q in n for q in ("Hand", *ARM[2:])):
+            m = m * rig.hand
+        elif foot and last in ("Foot", "ToeBase"):
+            m = m * foot
+        out += k[:, None] * (rig.POSED[n] + (v - a) @ (rig.BEND[n] @ m).T)
+    return out
+
+
+def extent(mask, x, rr, lo, hi, step=5.5):
+    """Row by row, from where to where a part reaches: (row, least, most)."""
+    o = []
+    for q in np.arange(lo, hi, step):
+        m = mask & (np.abs(rr - q) < step * 1.1)
+        o.append([q, x[m].min(), x[m].max()] if m.sum() > 6 else [q, np.nan, np.nan])
+    o = np.array(o)
+    for i in (1, 2):
+        g = np.isfinite(o[:, i])
+        o[:, i] = np.interp(o[:, 0], o[g, 0], o[g, i])
+        o[:, i] = np.convolve(np.pad(o[:, i], 1, "edge"), [0.25, 0.5, 0.25], "valid")
+    return o
 
 
 # ---------------------------------------------------------------- the drawings

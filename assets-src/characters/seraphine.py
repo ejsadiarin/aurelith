@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, Base, Model, P, Rig, Weights, at, blur, curve, cut_along, finer, grid_uv, grow, inside, near, normals, outward, pen, quads, sample, shrink, smooth, spread, to_line, unit
+from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, sample, shrink, smooth, spread, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
@@ -36,7 +36,6 @@ SHEET = {k: np.asarray(Image.open(f"{DIR}/{f}").convert("RGB")).astype(np.float3
 # The head's sheet is larger: from rows, offs and z to its pixels.
 H4 = 2.235
 r4 = lambda r: 12 + (r - TOP) * H4
-RGB = lambda *h: [np.array([c >> 16 & 255, c >> 8 & 255, c & 255], float) for c in h]
 
 PLUM, PLUM_LOW, VIOLET, CORSET, LEG, BOOT, WRAP, BELT = RGB(0x98447B, 0x713261, 0x412750, 0x3B2545, 0x382241, 0x362040, 0x4B2856, 0x33223B)
 GOLD, GOLD_LIT, GOLD_LOW, INK, LINING, SOLE_ = RGB(0xE8C27C, 0xF8E3AC, 0xC0904A, 0x1C1124, 0xB5AAD0, 0x35223F)
@@ -105,39 +104,8 @@ BONES = rig.BONES
 SHADE = dict(cloth=(0.66, 0.58, 0.74), skin=(0.95, 0.79, 0.78), hair=(0.94, 0.905, 0.885))
 
 
-def calm(v, f, times):
-    """Normals without the small unevenness of the surface: what a painter's two tones want."""
-    n = normals(v, f)
-    _k, i = np.unique(np.round(v * 2e4).astype(np.int64), axis=0, return_inverse=True)
-    i = i.ravel()
-    m = np.zeros((i.max() + 1, 3))
-    m[i] = n
-    e = i[np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])]
-    for _ in range(times):
-        q = m.copy() * 2
-        np.add.at(q, e[:, 0], m[e[:, 1]])
-        np.add.at(q, e[:, 1], m[e[:, 0]])
-        m = unit(q)
-    return m[i]
-
-
 def body():
-    mesh, joints = base.mesh("Body")
-    prims = [p for p in mesh["primitives"] if "Body_00_SKIN" in base.material(p)]
-    a = prims[0]["attributes"]
-    v, uv, jn, w = (base.acc(a[k]) for k in ("POSITION", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"))
-    v, uv = v.astype(float), uv.astype(float)
-    names = []
-    for n in joints:
-        while n not in BONES:
-            n = base.J["nodes"][base.up[base.node["J_" + n]]]["name"][2:] if "J_" + n in base.node else "Bip_C_Hips"
-        names.append(n)
-    w0 = np.zeros((len(v), len(BONES)))
-    for k in range(4):
-        np.add.at(w0, (np.arange(len(v)), np.array([BONES.index(n) for n in names])[jn[:, k].astype(int)]), w[:, k])
-    f = np.concatenate([base.acc(prims[i]["indices"]).reshape(-1, 3).astype(int) for i in ((0, 1, 2) if SEA else (0, 2))])
-    used, inv = np.unique(f, return_inverse=True)
-    v, uv, w0, f = v[used], uv[used], w0[used], inv.reshape(-1, 3)
+    v, uv, w0, f = bare_body(rig, (0, 1, 2) if SEA else (0, 2))
     v, f, (uv, w0) = finer(v, f, [uv, w0])
     # Arms as thick as they are drawn, before they bend: rings about each bone.
     along = np.full(len(v), -1.0)
@@ -157,39 +125,9 @@ def body():
         cc = np.stack([np.interp(t, rows, c[:, i]) for i in (0, 1)], 1)
         rr = np.stack([np.interp(t, rows, r[:, i]) for i in (0, 1)], 1)
         v[:, 1:] += ((cc + (v[:, 1:] - cc) * want / rr) - v[:, 1:]) * k
-    out = np.zeros_like(v)
-    after = dict(Shoulder="UpperArm", UpperArm="LowerArm", LowerArm="Hand", UpperLeg="LowerLeg", LowerLeg="Foot", Hips="Spine", Spine="Chest", Chest="UpperChest", UpperChest="Neck", Neck="Head")
-    for i, n in enumerate(BONES):
-        k = w0[:, i]
-        if not k.any():
-            continue
-        a, last = base.was(n), n.split("_")[-1]
-        m = np.eye(3)
-        if last in after:
-            c = n.replace(last, after[last])
-            d0, d1 = base.was(c) - a, rig.TPOSE[c] - rig.TPOSE[n]
-            ax = int(np.argmax(np.abs(d0)))
-            m[ax, ax] = abs(d1[ax] / d0[ax])
-        elif any(q in n for q in ("Hand", *ARM[2:])):
-            m = m * rig.hand
-        elif SEA and last in ("Foot", "ToeBase"):
-            m = m * FOOT
-        out += k[:, None] * (rig.POSED[n] + (v - a) @ (rig.BEND[n] @ m).T)
-    v = out
+    v = into_stance(rig, v, w0, FOOT if SEA else None)
     arm = w0[:, [i for i, n in enumerate(BONES) if any(q in n for q in ARM)]].sum(1)
     r, trunk = row(v), arm < 0.35
-
-    def extent(mask, x, rr, lo, hi, step=5.5):
-        o = []
-        for q in np.arange(lo, hi, step):
-            m = mask & (np.abs(rr - q) < step * 1.1)
-            o.append([q, x[m].min(), x[m].max()] if m.sum() > 6 else [q, np.nan, np.nan])
-        o = np.array(o)
-        for i in (1, 2):
-            g = np.isfinite(o[:, i])
-            o[:, i] = np.interp(o[:, 0], o[g, 0], o[g, i])
-            o[:, i] = np.convolve(np.pad(o[:, i], 1, "edge"), [0.25, 0.5, 0.25], "valid")
-        return o
 
     x, z = v[:, 0] / S, zed(v)
     ex, ez = extent(trunk, np.abs(x), r, 150, 482), extent(trunk, z, r, 150, 482)
@@ -272,11 +210,6 @@ def body():
 def lit(q, amount=0.1):
     """A little of a painter's light from above and before."""
     return 1 + amount * (0.55 * q.n[:, 1] - 0.45 * q.n[:, 2] - 0.25)
-
-
-mixed = lambda a, b, k: a + (b - a) * np.asarray(k)[..., None]
-line = lambda d, half, soft=0.35: 1 - smooth(np.abs(d), half - soft, half + soft)
-wiggle = lambda x, seed: np.sin(x * 1.7 + seed) * 0.6 + np.sin(x * 3.9 + seed * 2.3) * 0.4
 
 
 def gold(c, d, half, shine=0.0, ink=0.55):
