@@ -1002,7 +1002,16 @@ export class World {
     // 20+ m over the heightfield and is still the ground under the feet.
     if (fromY + 0.38 <= terrain) return terrain;
     const surface = this.physics.surfaceBelow(x, z, fromY + 0.38, depth);
-    return surface > terrain ? surface : terrain;
+    // #175: the floor of a moored boat, exact and without waiting for the physics step.
+    const boat = this.zoneId === 'valley' ? (this.places?.boatFloor(x, z, fromY + 0.38) ?? -Infinity) : -Infinity;
+    return Math.max(surface, boat, terrain);
+  }
+
+  /** #175: brings the moored boats up to date; feet standing in one go with it. */
+  floatBoats(feet: THREE.Vector3, standing: boolean): void {
+    if (this.zoneId !== 'valley' || !this.places || feet.z < 600) return;
+    this.places.float();
+    if (standing) this.places.carry(feet);
   }
 
   /**

@@ -20,6 +20,15 @@ export const waterScene = new THREE.Scene();
 waterScene.name = 'water-surfaces';
 waterScene.matrixAutoUpdate = false;
 
+/**
+ * The moored boats (#175): into each boat's own space, and half length, half beam
+ * and gunwale. No sea is drawn inside them, though their floors lie below it.
+ */
+export const hullUniforms = {
+  uHull: { value: [new THREE.Matrix4(), new THREE.Matrix4()] },
+  uHullSize: { value: [new THREE.Vector4(1, 1, -1e4, 0), new THREE.Vector4(1, 1, -1e4, 0)] },
+};
+
 const uniforms = {
   uMood: { value: MOOD },
   uLamp: { value: LAMPS },
@@ -31,6 +40,7 @@ const uniforms = {
   uSteps: { value: 22 },
   ...fieldUniforms,
   ...inkUniforms,
+  ...hullUniforms,
   /** The finer sheet of sea round the hero (`Sea.ts`): middle x, z, half its width, half of what its coast map covers. */
   uPatch: { value: new THREE.Vector4(0, 0, 0, 1) },
   uCoast: { value: null as THREE.Texture | null },
@@ -268,7 +278,28 @@ const FRAG = /* glsl */ `
     float open_ = 0.1 + 0.9 * smoothstep(1.15, 0.3, body * (0.2 + much * 0.72));
     return body * mix(1.0, holes, open_);
   }
+  #ifdef SEA
+  uniform mat4 uHull[2];
+  uniform vec4 uHullSize[2];
+  /** Inside a boat's planks (the outline of \`hull\` in shore.py). */
+  bool inHull(vec3 at) {
+    for (int i = 0; i < 2; i++) {
+      vec3 p = (uHull[i] * vec4(at, 1.0)).xyz;
+      float q = p.x / uHullSize[i].x, a = abs(q);
+      // The planks curve in from the gunwale to the keel: no wider than they are at this height, or
+      // the water round the boat is cut away too.
+      float keel = -0.818 * uHullSize[i].z, up = (p.y - keel) / (uHullSize[i].z * (1.0 + 0.5 * pow(a, 2.4)) - keel);
+      if (a >= 1.0 || up <= 0.0 || up >= 1.0) continue;
+      float round_ = pow(up, 1.25);
+      if (abs(p.z) < uHullSize[i].y * pow(1.0 - pow(a, q > 0.0 ? 2.6 : 4.0), 0.8) * sqrt(round_ * (2.0 - round_))) return true;
+    }
+    return false;
+  }
+  #endif
   void main() {
+    #ifdef SEA
+    if (inHull(vWorld)) discard;
+    #endif
     #if defined( SEA ) && ! defined( PATCH )
     // Near the hero the finer sheet lies here instead.
     vec2 xz_ = vWorld.xz;
