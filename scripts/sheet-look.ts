@@ -35,7 +35,7 @@ await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).
     __lab.step(3);
     let top = r.root; while (top.parent) top = top.parent;
     top.traverse((o) => {
-      if (o.isLight) { o.intensity *= 0.7; o.color?.set(0xffffff); o.groundColor?.set(0xd8dae2); if (o.shadow) o.castShadow = false; }
+      if (o.isLight) { o.intensity *= 0.82; o.color?.set(0xffffff); o.groundColor?.set(0xd8dae2); if (o.shadow) o.castShadow = false; }
       if (o.isMesh && /^runehands/.test(o.name)) o.layers.mask = 0;
       if (o.isMesh && o.geometry.type === 'CircleGeometry') o.visible = false;
     });

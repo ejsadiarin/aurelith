@@ -49,12 +49,12 @@ const TUNE: Record<VrmMaterialClass, Tune> = {
 
 /** Characters built from drawings (`Painted` in the material's name): inked like them, dark and heavier, with deeper shade. */
 const INKED: Record<VrmMaterialClass, Tune> = {
-  skin: { ...TUNE.skin, shift: 0.1, outline: 0.0036, sink: 0.002, rim: 0.05 },
+  skin: { ...TUNE.skin, shift: 0.1, outline: 0.003, sink: 0.002, rim: 0.05 },
   overlay: TUNE.overlay,
-  hair: { ...TUNE.hair, shift: -0.05, outline: 0.0034, sink: 0.008, rim: 0.2 },
-  cloth: { ...TUNE.cloth, shift: -0.12, outline: 0.0034, sink: 0.012, rim: 0.25 },
+  hair: { ...TUNE.hair, shift: -0.05, outline: 0.0028, sink: 0.008, rim: 0.2 },
+  cloth: { ...TUNE.cloth, shift: -0.12, outline: 0.003, sink: 0.012, rim: 0.25 },
 };
-const INK = new THREE.Color(0x1a0a10);
+const INK = new THREE.Color(0x2c0f14);
 
 const _grey = new THREE.Color();
 const RIM = new THREE.Color(0xffd9a0);

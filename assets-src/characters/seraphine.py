@@ -28,13 +28,14 @@ RGB = lambda *h: [np.array([c >> 16 & 255, c >> 8 & 255, c & 255], float) for c 
 
 PLUM, PLUM_LOW, VIOLET, CORSET, LEG, BOOT, WRAP, BELT = RGB(0x8E4A76, 0x683A5F, 0x483655, 0x37293D, 0x3B2C42, 0x3D2C44, 0x4B3254, 0x352D3C)
 GOLD, GOLD_LIT, GOLD_LOW, INK, LINING, SOLE_ = RGB(0xDDB164, 0xF5DC98, 0xAE7C38, 0x1C1124, 0xA594BC, 0x2E2A36)
-SKIN, SKIN_LOW, IVORY, IVORY_LIT, IVORY_LOW, STRAND, LINE, NECK = RGB(0xF6E0D7, 0xEDB9AE, 0xE9DDC9, 0xFBF6EA, 0xD0BFA3, 0x9C8060, 0x5C3B32, 0xDFA99B)
+SKIN, SKIN_LOW, IVORY, IVORY_LIT, IVORY_LOW, STRAND, LINE, NECK, OUTLINE = RGB(0xF6E0D7, 0xEDB9AE, 0xE9DDC9, 0xFBF6EA, 0xD0BFA3, 0x9C8060, 0x5C3B32, 0xE3B0A3, 0x4A1F22)
 
 # ---------------------------------------------------------------- measured
 #        row   half width, front, back: the trunk
-TRUNK = [[146, 16.6, 611, 646], [160, 16.8, 610, 648], [168, 17.8, 609, 651], [176, 24, 606.5, 655], [184, 45, 601.5, 660], [190, 59, 597.5, 663], [198, 69, 591, 664], [206, 72, 583, 665], [220, 69, 568, 663], [235, 64.5, 554.5, 660], [250, 61.5, 545, 656], [262, 59, 543, 653], [274, 55.5, 547, 650], [286, 51.5, 557, 648], [300, 48, 564.5, 646], [325, 44.6, 568.5, 644], [340, 46.5, 569, 645], [356, 53, 568, 647], [370, 60, 567, 650], [384, 67, 568, 654], [398, 72.5, 570, 660], [412, 76.5, 572, 666], [426, 79.5, 573.5, 670], [440, 81.3, 574.5, 672], [454, 81.5, 574, 672], [484, 80.5, 574.5, 667]]
+TRUNK = [[146, 16.6, 611, 646], [160, 16.8, 610, 648], [168, 17.8, 609, 651], [176, 24, 606.5, 655], [184, 45, 601.5, 660], [190, 60, 597, 663], [198, 70.5, 589, 665], [206, 73.5, 580, 666], [220, 70.5, 564, 664], [235, 66.5, 550, 660], [250, 64, 539, 655], [262, 62, 537, 652], [274, 58, 542, 649], [286, 52.5, 555, 647], [300, 48.5, 563.5, 645], [325, 44.5, 568, 643], [340, 46.8, 568.5, 644.5], [356, 54.5, 567.5, 647], [370, 62.5, 566.5, 650.5], [384, 70, 567.5, 655], [398, 76, 569, 661.5], [412, 80.2, 571, 668], [426, 83.2, 573, 673], [440, 85, 574, 675.5], [454, 85, 573.5, 675.5], [484, 84, 574, 669]]
 #        row   middle, half width, front, back: a leg
-LEGS = [[440, 45.5, 38.0, 575.5, 672.5], [454, 45.5, 37.8, 575.1, 672.4], [484, 44, 37.4, 575.4, 666.6], [508, 43, 35.1, 576.3, 664.7], [532, 42.5, 33.2, 579.2, 661.8], [556, 41.5, 31.3, 582.0, 658.0], [580, 40.3, 28.7, 584.9, 655.1], [604, 39, 26.4, 589.6, 652.4], [628, 38, 23.8, 593.5, 649.5], [652, 38.3, 22.6, 596.4, 649.6], [676, 41, 21.5, 603.3, 651.7], [700, 44, 23.3, 607.4, 659.6], [724, 45, 25.6, 609.5, 666.5], [748, 45.2, 26.3, 610.5, 669.0], [772, 44.6, 24.3, 612.5, 667.5], [796, 44, 20.9, 615.3, 663.7], [820, 43.3, 17.9, 616.1, 659.9], [844, 42.7, 15.0, 618.0, 656.0], [868, 42, 13.0, 618.9, 653.1], [892, 41, 13.5, 617.0, 652.0], [910, 40.6, 14, 615.0, 653.0]]
+LEGS = [[440, 45.5, 39.8, 574, 675.5], [454, 45.5, 39.5, 573.5, 675.5], [484, 44, 39, 574, 669], [508, 43, 36.6, 575, 667], [532, 42.5, 34.4, 577.6, 664], [556, 41.5, 32.4, 580.5, 660], [580, 40.3, 29.7, 583.5, 657], [604, 39, 27.3, 588.4, 654], [628, 38, 24.6, 592.4, 651], [652, 38.3, 23.4, 595.4, 650.6], [676, 41, 22.2, 602, 652.6], [700, 44, 24, 606, 660.6], [724, 45, 26.5, 608.4, 667.6], [748, 45.2, 27.2, 609.4, 670], [772, 44.6, 25.1, 611.4, 668.6], [796, 44, 21.6, 614.3, 664.6], [820, 43.3, 18.5, 615.3, 660.6], [844, 42.7, 15.5, 617.2, 656.8], [868, 42, 13.6, 618, 654], [892, 41, 13.4, 617, 652], [910, 40.6, 13.9, 615, 653]]
+#        row   middle, half width, front, back: a boot, to the sole
 BOOTS = [[872, 41.9, 13.7, 617.6, 653.8], [884, 41.4, 13.9, 616.9, 653], [893, 41, 14.6, 616, 653], [899, 41, 16.2, 613.8, 655], [905, 40.8, 16, 613.6, 655], [911, 40.6, 14.7, 614.6, 653.6], [920, 40.2, 15, 613, 654], [930, 40, 16, 610.4, 656.5], [941, 39.9, 17, 606.4, 659.5], [952, 39.8, 17.9, 598.6, 661], [960, 39.7, 18.5, 592, 660.6], [966, 39.6, 19.2, 585, 648], [972, 39.5, 19.9, 577.5, 634], [978, 39.5, 20.5, 569, 627], [983, 39.5, 21, 561.5, 622], [987, 39.5, 21.4, 557.6, 618], [990.5, 39.5, 21.6, 556, 615], [993.5, 39.5, 21.6, 556, 612.5]]
 #        row   half width, front, back: the hair's outline
 SHELL = [[18.7, 0.4, 628, 630], [19.1, 6, 621, 637], [20.4, 13, 613, 644], [22.8, 20.6, 604, 653], [25.4, 26.8, 597, 660], [32.4, 35.8, 582, 670], [39.6, 41.8, 573.7, 676.6], [46.7, 46, 568, 681], [53.9, 49, 564, 684.7], [61, 51.2, 562, 687], [68.2, 52.8, 560.7, 689], [75.4, 53.7, 561, 690], [90, 54, 565, 690.5], [110, 54, 566, 690.5], [126, 54, 570, 690.5], [147, 55, 575, 692], [170, 57, 580, 694], [200, 60, 590, 697], [235, 62.5, 600, 700], [270, 62.5, 600, 704], [300, 58.5, 600, 709], [340, 52, 600, 716], [380, 44, 600, 722], [432, 34, 600, 726]]
@@ -189,6 +190,21 @@ def body():
     k = (1 - smooth(arm, 0.02, 0.5)) * smooth(r, 143, 152)
     v[:, 0] += ((tx + (lx - tx) * leg) - x) * S * k
     v[:, 2] += ((tz + (lz - tz) * leg) - z) * S * k
+    # The base body's collarbones and tendons go: neck and shoulders are one clean line.
+    _k, i = np.unique(np.round(v * 2e4).astype(np.int64), axis=0, return_inverse=True)
+    i = i.ravel()
+    m = np.zeros((i.max() + 1, 3))
+    m[i] = v
+    e = np.unique(np.sort(i[np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])], 1), axis=0)
+    r = row(m)
+    soft = (smooth(r, 154, 164) * (1 - smooth(r, 196, 214)) * (1 - smooth(np.abs(off(m)), 40, 58)))[:, None]
+    deg = np.bincount(e.ravel(), minlength=len(m))[:, None]
+    for _ in range(26):
+        q = np.zeros_like(m)
+        np.add.at(q, e[:, 0], m[e[:, 1]])
+        np.add.at(q, e[:, 1], m[e[:, 0]])
+        m = m + (q / np.maximum(deg, 1) - m) * soft * 0.6
+    v = m[i]
     f = f[row(v[f]).min(1) < 896]
     n = calm(v, f, 22)
     c = along[f].mean(1)
@@ -261,14 +277,17 @@ def suit(q):
     fp = 1 + (fold(q, "plum") - 1) * np.where(t < 0, 1 - 0.85 * smooth(r, 205, 225), 0.35)
     c = mixed(PLUM_LOW, PLUM, smooth(fp, 0.76, 0.96)) * (0.9 + 0.1 * fp)[:, None]
     # Under the bust, a soft shadow.
-    c = mixed(c, PLUM_LOW, 0.9 * front * smooth(r - 262 + 6.5 * np.exp(-(((a - 30) / 13) ** 2)) - 3 * np.exp(-((a / 9) ** 2)), -0.5, 0.5) * (t < 0))
-    c = mixed(c, PLUM_LOW * 0.72, 0.9 * front * smooth(r - 277 + 5 * np.exp(-((a / 12) ** 2)), -0.4, 0.4) * (t < 0))  # and the darker core of it
+    c = mixed(c, PLUM_LOW, 0.9 * front * smooth(r - 257 - 2.5 * ((a - 31) / 22) ** 2 * (a > 31) - 1.2 * np.sin(a * 0.24), -0.4, 0.4) * (t < 0))
+    c = mixed(c, PLUM_LOW * 0.72, 0.95 * front * smooth(r - 281 + 15 * np.clip(np.abs(a - 30) / 26, 0, 1.2) ** 2.2, -0.4, 0.4) * (t < 0))  # and the darker core of it
     c = mixed(c, PLUM_LOW, 0.55 * smooth(r, 180, 160) * smooth(q.n[:, 2], -0.2, 0.5) * (t < 0.1) * (r < 185))
     # Shadows: beside the body, in the armpit, under the hair.
     c = mixed(c, PLUM_LOW * 0.9, 0.8 * smooth(a - 0.35 * np.maximum(250 - r, 0), 46, 48) * smooth(r, 212, 224) * (t < 0.02) * front)
     c = mixed(c, PLUM_LOW, 0.8 * smooth(-q.n[:, 1], 0.28, 0.36) * (t > 0) * (t < 1.0))
+    for x0, y0, x1, y1, b in ((63, 214, 44, 224, -3), (64, 226, 46, 233, -2.5), (62, 238, 50, 243, -1.5)):
+        u = np.clip((x0 - a) / (x0 - x1), 0, 1)
+        c = mixed(c, PLUM_LOW * 0.9, line(r - (y0 + (y1 - y0) * u + b * np.sin(np.pi * u)), 0.55 * np.sin(np.pi * np.clip(u, 0.02, 0.98)) ** 0.7, 0.25) * (a < x0) * (a > x1) * front * (t < 0.05) * 0.9)
     # The dark front: the collar, then the V.
-    edge = np.interp(r, [150, 172, 178, 184, 188, 192, 200, 213, 227, 240, 251, 273], [15.4, 15.4, 17, 21.5, 26.5, 30.3, 32, 27.8, 21.6, 14.9, 10, 7])
+    edge = curve([[150, 15.4], [170, 15.4], [177, 17], [183, 21.5], [188, 27.5], [192, 31], [198, 31.6], [206, 30], [218, 25.6], [230, 20], [242, 14.2], [252, 10], [262, 8], [274, 7]], r)[:, 0]
     v_ = (edge - a) * front - (1 - front) * 9
     v_ = np.where(r < 189, np.maximum(v_, np.interp(r, [150, 170, 178, 184, 188], [624.5, 624, 618, 606, 590]) - z), v_)
     c = mixed(c, VIOLET * (0.86 + 0.14 * fold(q, "dark", 0.6))[:, None], smooth(v_, -0.3, 0.3) * (r < 273.5) * (t < 0.2))
@@ -327,7 +346,7 @@ def suit(q):
     # Skin: neck and hands.
     bare = (t > 1.89) | (r < 153) & (t < 0)
     flesh = mixed(SKIN, SKIN_LOW, np.where(t > 1.8, 0.45 * smooth(q.n[:, 1], 0.1, -0.5), 1.0))
-    flesh = np.where((t > 1.8)[:, None], flesh, mixed(NECK, NECK * 0.86, smooth(z, 612, 640)))
+    flesh = np.where((t > 1.8)[:, None], flesh, mixed(NECK, SKIN_LOW, smooth(r, 146, 154) * 0.5))
     return np.where(bare[:, None], flesh, c)
 
 
@@ -390,8 +409,8 @@ def crown(q):
     k = np.maximum(np.abs(a) - 0.0, 0)
     mk = lambda u, w: type("Q", (), dict(uv=np.stack([u, w], 1)))
     side = a + np.sign(a) * 0.5 * smooth(r, 75, 22) * np.sin(np.clip(np.abs(a), 0, math.pi))
-    c1 = strands(21, 64, dark=1.0, wide=0.6)(mk(fan / 120 + 0.5, v * 0.9))
-    c2_ = strands(22, 120, dark=0.95, wide=0.5)(mk(side / math.tau + 0.5, np.clip((r - 19) / 410, 0, 1) ** 0.6))
+    c1 = strands(21, 40, dark=0.7, wide=0.8)(mk(fan / 120 + 0.5, v * 0.9))
+    c2_ = strands(22, 78, dark=0.7, wide=0.65)(mk(side / math.tau + 0.5, np.clip((r - 19) / 410, 0, 1) ** 0.6))
     edge = np.abs(fan) - 35.5
     front = (1 - smooth(edge, -0.4, 0.4)) * (np.abs(a) < 1.3) * (r < 97)
     c = mixed(c2_, c1, front)
@@ -402,16 +421,16 @@ def crown(q):
     jag = 3.2 * np.sin(fan * 0.55) + 2.2 * np.sin(fan * 1.31 + 1) + 1.4 * np.sin(fan * 2.9)
     jag2 = 3.0 * np.sin(a * 23) + 2.4 * np.sin(a * 47 + 1) + 1.5 * np.sin(a * 101)
     j = np.where(front > 0.5, jag, jag2)
-    c = mixed(c, IVORY_LIT, 0.8 * smooth(r - 44 - j * 0.7, -0.6, 0.6) * (1 - smooth(r - 53 - j * 1.2, -0.6, 0.6)))
+    c = mixed(c, IVORY_LIT, 0.5 * smooth(r - 44 - j * 0.7, -0.6, 0.6) * (1 - smooth(r - 53 - j * 1.2, -0.6, 0.6)))
     # The fringe's border and the long lines the sheet has.
     ln = line(edge, 0.24, 0.2) * (np.abs(a) < 1.3) * (r > 22) * (r < 97)
     for at_ in (-26.5, -12.2, -5.4, 6.4, 12.6, 20.6):
         ln = np.maximum(ln, line(fan - at_ - 0.5 * np.sin(r * 0.09 + at_), 0.2, 0.18) * front * smooth(np.abs(r - 58), 4, 12))
     ln = np.maximum(ln, line(o + 0.25 * np.sin(r), 0.3, 0.2) * (r < 26) * (np.abs(a) < 1.57))  # the parting
-    c = mixed(c, LINE, ln * 0.85)
+    c = mixed(c, mixed(LINE, STRAND, 0.55), ln * 0.8)
     d = np.where((np.abs(a) < 0.8) & (r > 48) & (r < 97), within(FRINGE, o, r), 9)
     d = np.where((r > 250) & (np.abs(a) > 1.6), within(TIPS, o, r), d)
-    c = mixed(c, mixed(LINE, np.array([166.0, 120, 104]), 0.4), (1 - smooth(d, 0.12, 0.42)) * 0.9)
+    c = mixed(c, mixed(LINE, np.array([166.0, 120, 104]), 0.4), (1 - smooth(d, 0.12, 0.4)) * 0.9)
     return c * (1 - 0.10 * smooth(r, 200, 430))[:, None]
 
 
@@ -525,7 +544,7 @@ def hair(bv, bw, arm, cheek):
 
     made = {}
     rl, rw = (150, 180, 212, 244, 282), (140, 172, 206, 240, 280)
-    chart("lock", 460, 1050, strands(11, 34)); chart("lockb", 260, 560, strands(12, 20)); chart("wisp", 360, 900, strands(13, 30)); chart("trail", 360, 1100, strands(14, 30))
+    chart("lock", 460, 1050, strands(11, 24, dark=0.65)); chart("lockb", 260, 560, strands(12, 20)); chart("wisp", 360, 900, strands(13, 22, dark=0.65)); chart("trail", 360, 1100, strands(14, 22, dark=0.65))
     lock("lock", LOCK, "lock", lambda sg, v, q, ro: own("Lock", rl, sg, q, ro, v), 20, clear=True)
     follow = lambda pre, rr: lambda sg, v, q, ro: rig.column(made[pre, sg], "Bip_C_Head", np.interp(row(v), [rr[0] - 15, *[y + 12 for y in rr[:-1]]], np.arange(5))).done()
     lock("lockb", LOCK_B, "lockb", follow("Lock", rl), 12, clear=True)
@@ -577,8 +596,8 @@ def hair(bv, bw, arm, cheek):
 def ears():
     T = np.linspace(0, 1, 26)
     s_ = np.linspace(-1, 1, 15)
-    mid = curve([[0, 42, 622, 106.5], [0.11, 47, 627, 105.5], [0.25, 54, 634, 102.5], [0.45, 64, 644, 98.5], [0.65, 74, 654, 94], [0.85, 85, 664, 89.5], [1, 93, 672, 86.5]], T)
-    high = curve([[0, 13.5], [0.11, 15.6], [0.25, 14.2], [0.45, 11.2], [0.65, 7.8], [0.85, 3.8], [1, 0.2]], T)[:, 0]
+    mid = curve([[0, 42, 622, 107], [0.11, 47, 627, 106.6], [0.25, 54, 634, 104.2], [0.45, 64, 644, 100.6], [0.65, 74, 654, 97], [0.85, 85, 664, 93.4], [1, 94, 672, 90.6]], T)
+    high = curve([[0, 13.5], [0.11, 13.6], [0.25, 11.6], [0.45, 8.4], [0.65, 5.7], [0.85, 2.8], [1, 0.35]], T)[:, 0]
 
     def blade(sg, back):
         U, V = np.meshgrid(s_, T)
@@ -594,16 +613,20 @@ def ears():
         return v, f
 
     def paint(q):
-        # The sheet's own ear, seen from the side.
+        # The sheet's own ear, as the front shows it.
         s, t = q.uv[:, 0] * 2 - 1, q.uv[:, 1]
-        z = np.interp(t, [0, 0.11, 0.25, 0.45, 0.65, 0.85, 1], [623.5, 627, 634, 644, 654, 664, 671])
-        m = np.interp(t, [0, 0.11, 0.25, 0.45, 0.65, 0.85, 1], [106, 105.6, 102.4, 97.6, 93, 88.4, 84.4])
-        h = np.interp(t, [0, 0.11, 0.25, 0.45, 0.65, 0.85, 1], [13, 15.4, 14, 11.2, 7.8, 3.9, 0.6])
-        c = sample(EAR, 1117 + (z - 567) * H4, r4(m + s * h * 0.95))
-        return mixed(c, SKIN, 0.5 * smooth(t, 0.06, 0.0)) * np.array([1.0, 0.985, 0.97])
+        o = np.maximum(np.interp(t, [0, 0.11, 0.25, 0.45, 0.65, 0.85, 1], [42, 47, 54, 64, 74, 85, 92.4]), 51.6)
+        top, low = np.interp(o, [50.5, 60, 72, 82, 93], [95.6, 95.1, 94.1, 93.1, 91.8]), np.interp(o, [46.9, 50.5, 60, 72, 82, 93], [118.6, 116.6, 110.6, 104, 97.9, 91.9])
+        c = sample(EAR, 280.8 - o * H4, r4((top + low) / 2 + s * (low - top) / 2 * 0.93))
+        h = np.interp(t, T, high)
+        d = np.minimum((1 - np.abs(s)) * h, (1 - t) * 40)
+        c = c * np.array([1.0, 0.95, 0.94])
+        return mixed(c, OUTLINE, 1 - smooth(d, 0.3, 0.62))
 
     im = SHEET[4][:400]
-    EAR = spread(im, shrink((im[..., 0] - im[..., 1] > 14) & (im[..., 0] > 215), 1))
+    k = (im[..., 0] - im[..., 1] > 11) & (im[..., 0] > 212)
+    k[:, 178:] = False
+    EAR = spread(im, shrink(k, 1))
     chart("ear", 260, 520, paint)
     chart("earback", 64, 64, lambda q: mixed(SKIN, SKIN_LOW, 0.3 + 0 * q.uv[:, 0]))
     for sg in (1, -1):
@@ -807,8 +830,9 @@ def boots():
 FACEW = [[52, 47], [68, 45.5], [80, 44], [92, 42.3], [104, 39.6], [112, 37.4], [119, 35.2], [126, 31.8], [131, 28.4], [136, 23.8], [140, 18.8], [144.5, 11.6], [147.5, 6.4], [150, 2.6], [151, 0.8]]
 #        row   the profile's edge in the side view, z
 PROFILE = [[78, 571], [92, 572.5], [101, 575.4], [106, 574], [111, 571.4], [115, 568.4], [118.4, 566.4], [121.5, 569.6], [125, 573.4], [129, 573.6], [132, 575.4], [135, 575.8], [139, 579.4], [144, 580.6], [147.5, 581.6], [150, 584]]
-EYE = (20.5, 101.9)  # off, row
-IRIS = (6.2, 6.4)
+EYE = (20.6, 101.9)  # off, row
+EYES = 1.07  # their size against the sheet's: at the game's distance they read smaller
+IRIS = (6.1 * EYES, 6.75 * EYES)
 
 
 def face():
@@ -883,15 +907,15 @@ def face():
         k = np.maximum(1 - smooth(np.hypot(o / 9.5, (r - 133.4) / 4), 0.75, 1), 1 - smooth(np.hypot(o / 3.4, (r - 120) / 6.2), 0.7, 1))
         c = np.repeat(SKIN[None], len(o), 0)
         c = mixed(c, SKIN_LOW, 0.62 * smooth(r, 93, 82))  # under the fringe
-        c = mixed(c, SKIN_LOW, 0.55 * smooth(a - curve(FACEW, r)[:, 0], -5, 0) * smooth(r, 90, 110))
-        c = mixed(c, NECK, smooth(q.under, 0.5, 0.62) * smooth(r, 138, 143))  # under the jaw, a hard edge
+        c = mixed(c, SKIN_LOW, 0.28 * smooth(a - curve(FACEW, r)[:, 0], -7, 0) * smooth(r, 84, 100) * (1 - smooth(r, 126, 138)))
+        c = mixed(c, NECK, smooth(q.under, 0.72, 0.9) * smooth(r, 146, 149))  # beneath the jaw only
         c = c + (d - np.array([244, 226, 220.0])) * k[:, None] * 1.25
         # Round the eyes: rose above, the fold of the lid.
         ex, er = a - EYE[0], r - EYE[1]
         c = mixed(c, RGB(0xF3B9B0)[0], 0.5 * np.exp(-((ex - 2) / 11) ** 2 - ((er + 8) / 3.6) ** 2))
         c = mixed(c, RGB(0xF3B9B0)[0], 0.32 * np.exp(-((ex - 6) / 8) ** 2 - ((er - 8) / 3) ** 2))
-        lid = er + 10.2 - 0.018 * (ex - 1) ** 2 + 0.04 * ex
-        c = mixed(c, RGB(0xB9706A)[0], line(lid, 0.32, 0.25) * smooth(ex, -10, -5) * (1 - smooth(ex, 6, 11)) * 0.8)
+        lid = er - curve([[-10.5, -4.1], [-6.3, -6.8], [-3.1, -8.0], [1, -8.7], [6, -8.5], [10, -7.8]], ex)[:, 0] * EYES
+        c = mixed(c, RGB(0xB5625C)[0], line(lid, 0.36 * smooth(ex, 10, -3) + 0.12, 0.2) * smooth(ex, -10.6, -9.5) * (1 - smooth(ex, 5, 9.5)) * 0.85)
         c = mixed(c, RGB(0xFFF7F2)[0], np.exp(-((o / 1.4) ** 2) - ((r - 116.5) / 2.4) ** 2) * 0.6)  # light on the nose
         return c
 
@@ -906,18 +930,25 @@ def face():
     def iris(q):
         x, y = (q.uv - 0.5).T * 2.24  # 1 at the rim
         k = np.hypot(x, y)
-        deep, mid, low, glow = RGB(0x0A3D58, 0x137593, 0x3DBAC6, 0xA4F0E8)
-        c = mixed(deep, mid, smooth(y, -0.75, -0.1))
-        c = mixed(c, low, smooth(y, -0.15, 0.5))
-        c = mixed(c, glow, (1 - smooth(np.hypot(x / 0.62, (y - 0.62) / 0.3), 0.5, 1.05)) * 0.85)
-        c = mixed(c, deep, (0.35 * smooth(np.sin(np.arctan2(y, x) * 17), 0.5, 0.9)) * smooth(k, 0.4, 0.6) * smooth(-y, -0.6, 0.2))
-        c = mixed(c, RGB(0x9FE6E6)[0], line(k - 0.37, 0.05, 0.04) * 0.6)
-        c = mixed(c, RGB(0x082B40)[0], 1 - smooth(np.hypot(x, y * 0.86), 0.25, 0.3))
-        c = mixed(c, RGB(0x0B3148)[0], smooth(k, 0.87, 0.95) * (0.55 + 0.45 * smooth(-y, -0.75, 0.1)))
-        c = mixed(c, deep * 0.62, 0.75 * smooth(y, -0.12, -0.6))  # the lid's shadow
-        c = mixed(c, np.array([255.0, 255, 255]), 1 - smooth(np.hypot((x + 0.36) / 0.25, (y + 0.36) / 0.21), 0.86, 1.05))
-        c = mixed(c, np.array([240.0, 255, 255]), 0.9 * (1 - smooth(np.hypot((x - 0.4) / 0.12, (y - 0.36) / 0.12), 0.8, 1.1)))
-        return np.concatenate([c, 255 * (1 - smooth(k, 0.97, 1.04))[:, None]], 1)
+        night, deep, mid, low, glow = RGB(0x10283A, 0x1A5274, 0x2A86AC, 0x53C6CC, 0x9DEBDD)
+        c = mixed(deep, mid, smooth(y, -0.6, 0.0))
+        bay = 0.18 + 0.1 * np.cos(x * 7.5)  # the light half ends in scallops
+        c = mixed(c, low, smooth(y - bay, -0.05, 0.08))
+        c = mixed(c, glow, smooth(y - 0.52 - 0.1 * np.cos(x * 6), -0.08, 0.12) * 0.8)
+        c = mixed(c, mid, 0.5 * smooth(np.sin(np.arctan2(y - 0.1, x) * 14), 0.55, 0.9) * smooth(k, 0.45, 0.6) * (y < 0.4))
+        p = np.hypot(x / 0.92, y - 0.16)
+        c = mixed(c, RGB(0xA9E4E6)[0], (1 - smooth(np.abs(p - 0.30), 0.03, 0.07)) * smooth(y, -0.05, 0.25))
+        c = mixed(c, night, 1 - smooth(np.hypot(x / 0.21, (y - 0.13) / 0.24), 0.92, 1.05))
+        c = mixed(c, night, smooth(k + 0.05 * np.abs(x), 0.85, 0.93))
+        c = mixed(c, night, 0.7 * smooth(y, -0.38, -0.62))  # the lash's shadow
+        return np.concatenate([c, 255 * (1 - smooth(k, 0.98, 1.03))[:, None]], 1)
+
+    # The light in both eyes comes from one side.
+    def spark(q):
+        x, y = q.ex * q.sg, q.er
+        a = 1 - smooth(np.hypot((x - 3.6 + 0.25 * y) / 1.25, (y + 1.7) / 0.85), 0.85, 1.05)
+        b = 0.75 * (1 - smooth(np.hypot((x + 3.9) / 0.8, (y - 1.7) / 0.8), 0.7, 1.1))
+        return np.concatenate([np.full((len(x), 3), 255.0), 255 * np.maximum(a, b)[:, None]], 1)
 
     chart("iris", 320, 320, iris)
     f = tri[key("EyeIris")]
@@ -927,7 +958,7 @@ def face():
         k = on[np.sign(off(v2[on])) == sg]
         lo, hi = v2[k].min(0), v2[k].max(0)
         u = (v2[k] - (lo + hi) / 2) / ((hi - lo) / 2)
-        v2[k, 0], v2[k, 1] = X(sg * (EYE[0] - 0.3)) + u[:, 0] * IRIS[0] * 1.12 * S, Y(EYE[1] - 0.7) + u[:, 1] * IRIS[1] * 1.12 * S
+        v2[k, 0], v2[k, 1] = X(sg * EYE[0]) + u[:, 0] * IRIS[0] * 1.12 * S, Y(EYE[1] - 1.1 * EYES) + u[:, 1] * IRIS[1] * 1.12 * S
         uv[k] = np.stack([0.5 - u[:, 0] / 2, 0.5 - u[:, 1] / 2], 1)
     piece("iris", f, uv, "iris", "lash", v2, m=m1 * 0)
     im = np.asarray(base.image(next(p for p in mesh["primitives"] if "FaceMouth" in base.material(p))).resize((256, 256))).astype(np.float32)
@@ -936,10 +967,11 @@ def face():
     piece("mouth", tri[key("FaceMouth")], base.acc(one["attributes"]["TEXCOORD_0"]).astype(float), "mouth", "eye")
 
     # Lashes and brows: drawn on cards that lie on the lids and go with them.
-    def card(name, box, step, source, lift, draw, px=16):
+    def card(name, box, step, source, lift, draw, px=16, solo=False):
         (e0, e1), (r0, r1) = box
         gx, gy = np.meshgrid(np.linspace(e0, e1, int((e1 - e0) / step) + 1), np.linspace(r0, r1, int((r1 - r0) / step) + 1))
-        chart(name, int((e1 - e0) * px), int((r1 - r0) * px), draw)
+        for n in (name + "1", name + "-1") if solo else (name,):
+            chart(n, int((e1 - e0) * px), int((r1 - r0) * px), draw)
         src = np.unique(np.concatenate([tri[key(k)] for k in source]))
         for sg in (1, -1):
             x, y = X(sg * (EYE[0] + gx.ravel())), Y(EYE[1] + gy.ravel())
@@ -952,11 +984,11 @@ def face():
             k /= k.sum(1, keepdims=True)
             vv = np.stack([x, y, k @ v1[pick, 2] - lift], 1)
             f = outward(vv, quads(gx.shape[1], gx.shape[0]), P(x.mean(), y.mean(), 0.05))
-            put(name + str(sg), vv, f, grid_uv(gx.shape[1], gx.shape[0]), name, head(len(vv)), "lash", morph=np.einsum("nk,mkc->mnc", k, m1[:, pick]), extra=dict(ex=gx.ravel(), er=gy.ravel()))
+            put(name + str(sg), vv, f, grid_uv(gx.shape[1], gx.shape[0]), name + str(sg) if solo else name, head(len(vv)), "lash", morph=np.einsum("nk,mkc->mnc", k, m1[:, pick]), extra=dict(ex=gx.ravel(), er=gy.ravel(), sg=np.full(gx.size, float(sg))))
 
     # The eye as traced from sheet 04, in units from its middle: e outward, r down.
-    up = np.array([(-10.8, 2.2), (-7.9, -1.0), (-4.5, -3.9), (-0.6, -5.5), (3.8, -6.2), (8.3, -6.2), (12.7, -5.8), (17.6, -6.2)])
-    lo_ = np.array([(-10.8, 2.2), (-6.9, -0.5), (-4.4, -1.7), (0, -2.5), (5.1, -3.1), (8.8, -3.2), (10.6, -2.4), (10.3, -0.5), (9.0, 2.4), (11.2, 0.4), (13.6, -2.4), (17.6, -6.2)])
+    up = np.array([(-10.2, 0.9), (-8.9, -1.1), (-6.6, -3.5), (-3.5, -5.1), (0, -5.9), (2.9, -6.3), (7.4, -6.5), (10.6, -6.2), (12.8, -5.2), (16.8, -4.3)]) * EYES
+    lo_ = np.array([(-10.2, 0.9), (-7.9, -0.3), (-5.8, -1.7), (-3.5, -2.8), (0.4, -3.5), (4.2, -3.5), (6.8, -3.3), (9, -2.7), (10.7, -2.2), (10.4, 0.2), (9.6, 2.1), (8.0, 3.9), (10.6, 1.5), (12.8, -0.4), (14.6, -2.7), (16.8, -4.3)]) * EYES
 
     def bow(p, n=60):
         t = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
@@ -971,26 +1003,31 @@ def face():
         n = np.stack([-d[:, 1], d[:, 0]], 1) * w * (1 - t)
         return (m + n).tolist() + (m - n)[::-1].tolist()
 
-    lashes += [flick((8.4, -5.6), (10.4, -6.6), (11.6, -8.6), 0.8), flick((10.8, -5.0), (13, -5.6), (14.6, -7.2), 0.75), flick((5.2, -6.0), (7.0, -7.2), (7.9, -8.8), 0.65), flick((12.4, -3.4), (14.8, -2.6), (16.2, -2.0), 0.6)]
-    under = [((-6.4, 4.6), (-3, 5.6)), ((-3, 5.6), (3, 5.8)), ((3, 5.8), (6.4, 5.0)), ((6.4, 5.0), (8.8, 3.1)), ((7.6, 4.3), (8.8, 5.4)), ((5.0, 5.6), (5.8, 6.7)), ((9.0, 2.9), (10.6, 3.4))]
+    lashes += [(np.array(flick(*[np.array(p) for p in f[:3]], f[3])) * EYES).tolist() for f in (((10.2, -5.8), (11.5, -6.7), (13.0, -7.8), 0.55), ((5.6, -6.0), (6.8, -7.0), (8.0, -8.6), 0.6), ((0.8, -5.8), (1.3, -6.5), (1.5, -7.3), 0.3), ((-6.6, -3.2), (-8.8, -2.6), (-10.6, -1.2), 0.42), ((13.2, -4.6), (14.4, -5.6), (15.2, -6.4), 0.35))]
+    E_ = lambda *q: [(x * EYES, y * EYES) for x, y in q]
+    under = [E_((8.0, 3.9), (6.8, 5.1), (4.2, 5.8), (1.7, 6.0), (-2.8, 5.8), (-5.7, 5.2)), E_((6.9, 5.0), (8.2, 5.4)), E_((4.5, 5.8), (5.0, 6.7)), E_((9.4, 3.2), (10.2, 3.6)), E_((11.4, 1.6), (12.2, 1.8))]
 
     def lash(q):
         x, y = q.ex, q.er
         d = np.max([inside(p, x, y) for p in lashes], 0)
         a = smooth(d, -0.14, 0.14)
         l = np.min([to_line(np.array(p), x, y) for p in under], 0)
-        a2 = (1 - smooth(l, 0.08, 0.3)) * smooth(np.abs(x + 1), 0, 9) * 0.85
-        c = mixed(RGB(0x33161F)[0], RGB(0x5A2632)[0], smooth(np.abs(x - 3), 5, 13) * 0.6)
+        a2 = (1 - smooth(l, 0.1, 0.32)) * (0.3 + 0.7 * smooth(x, 0, 5)) * 0.9
+        c = mixed(RGB(0x2A1218)[0], RGB(0x5E2A2E)[0], 0.75 * np.exp(-(((x + 1.5) / 5) ** 2) - ((y + 4.6 - 0.05 * x * x) / 0.6) ** 2))
         return np.concatenate([mixed(RGB(0x6E3A3E)[0], c, a > a2), 255 * np.maximum(a, a2)[:, None]], 1)
 
+    card("spark", ((-7, 7), (-5, 5)), 2.0, ("EyeIris",), 0.0016, spark, 18, solo=True)
     card("lash", ((-14, 19), (-11, 11)), 1.0, ("FaceEyeline", "FaceEyelash"), 0.0042, lash, 18)
 
     def brow(q):
         x, y = q.ex, q.er
-        m = -12.9 + 3.9 * smooth(-x, -3, 13) - 1.3 * smooth(x, -2, 9) + 1.0 * smooth(x, 9, 17)
-        w = 0.8 * smooth(x, -13, -8) * (1 - 0.8 * smooth(x, 0, 15)) + 0.03
-        a = (1 - smooth(np.abs(y - m), w - 0.15, w + 0.25)) * smooth(x, -13, -12) * (1 - smooth(x, 15, 16.5))
-        return np.concatenate([np.repeat(RGB(0x6E5542)[0][None], len(x), 0), 255 * a[:, None]], 1)
+        top = curve([[-11.1, -10.4], [-8.9, -12.1], [-4.7, -13.7], [1.7, -14.7], [6.5, -15.0], [15.1, -14.8]], x)[:, 0]
+        low = curve([[-11.1, -10.3], [-9.2, -10.7], [-4.7, -12.2], [1.7, -13.8], [4, -14.6], [15.1, -14.6]], x)[:, 0]
+        on = (x > -11.1) * (1 - smooth(x, 13, 15))
+        body = smooth(np.minimum(y - top, low - y), -0.12, 0.12)
+        edge_ = np.maximum(1 - smooth(np.abs(y - top), 0.1, 0.32), (1 - smooth(np.abs(y - low), 0.06, 0.24)) * (x < 4) * 0.8)
+        c = mixed(RGB(0xC2A684)[0], RGB(0x6B5238)[0], edge_)
+        return np.concatenate([c, 255 * (np.maximum(body * 0.85, edge_ * 0.9) * on)[:, None]], 1)
 
     card("brow", ((-14, 18), (-18, -8)), 1.6, ("FaceBrow",), 0.0015, brow, 16)
 
