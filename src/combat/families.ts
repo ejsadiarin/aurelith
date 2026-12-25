@@ -223,9 +223,9 @@ export const FAMILIES = {
   /** #117. A thrust every so often, each with a bullet of lightning; `spread` radians in all. */
   stormpoints: { tell: 0.22, seconds: 2.6, every: 0.1, reach: 6.6, halfWidth: 0.8, turn: 11, point: 0.14, bullet: 0.2, range: 22, speed: 78, spread: 0.1 },
   /** #122. Up to five dashes, each opened by the one before it landing. */
-  swallow: { tell: 0.06, least: 3.5, length: 8, /** Past the one it was aimed at (m). */ over: 1.6, dash: 0.12, halfWidth: 1.3, damage: 1, last: 2.1 },
+  swallow: { tell: 0.06, /** Always this far, wherever the cursor is, so the range can be learnt. */ length: 8, dash: 0.12, halfWidth: 1.3, damage: 1, last: 2.1 },
   /** What the dash leaves behind it: a cut every so often, and a last one. */
-  wake: { tell: 0.26, least: 6, length: 15, dash: 0.16, halfWidth: 1.9, damage: 1.2, every: 0.17, cuts: 12, cut: 0.29, last: 1.45, perTempo: 0.04, slow: 0.4 },
+  wake: { tell: 0.26, /** Always this far. */ length: 15, dash: 0.16, halfWidth: 1.9, damage: 1.2, every: 0.17, cuts: 12, cut: 0.29, last: 1.45, perTempo: 0.04, slow: 0.4 },
   /** #121. */
   hallow: { tell: 0.52, radius: 7, seconds: 7, every: 0.5, damage: 1.4, /** Knocked back a step when it is planted (m/s), and how far past the rim it slows (m). */ push: 1.6, past: 1.5, tick: 0.1, slow: 0.4, /** Share of full health each beat. */ heal: 0.016, /** Share of a blow that gets through. */ through: 0.65 },
   verdict: { tell: 0.34, fall: 0.5, range: 15, pick: 3.5, radius: 2.8, damage: 2.4, hold: 1.7, heal: 0.06, shield: 0.08 },

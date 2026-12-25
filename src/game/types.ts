@@ -208,6 +208,8 @@ export interface DerivedStats extends ItemStats {
   maxMana: number;
   spellPower: number;
   attackPower: number;
+  /** One basic blow against a body (`basicBlow`). */
+  basicBlow: number;
   critChance: number;
   critMultiplier: number;
   cooldownReduction: number;

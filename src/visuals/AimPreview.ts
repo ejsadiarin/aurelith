@@ -6,7 +6,7 @@
  * building members) into preallocated buffers (no per-frame allocation). In
  * flight the travel strip lies level at the hero's altitude, where the art
  * actually flies. #62: an art whose flight bends or falls (the Rasengan's
- * throw, a spammed Zoltraak's curve) hands in its path instead, and the strip
+ * throw) hands in its path instead, and the strip
  * follows it: at the path's own heights, or draped. Also hosts the
  * basic-attack range ring.
  */
@@ -28,6 +28,8 @@ export interface AimPath {
   air: boolean;
   /** Level fire: the whole strip lies on the ground, also under the hand it leaves from. */
   flat?: boolean;
+  /** One straight line: drawn at its own heights all the way, never draped. */
+  ruled?: boolean;
   /** #96: why it ends there, for the end mark. */
   end: 'point' | 'surface' | 'range';
 }
@@ -39,10 +41,16 @@ const AIR_ABOVE = 2.2;
 const LIFT = 0.07;
 const DISC_RINGS = 7;
 const DISC_SEGMENTS = 56;
-const RING_SEGMENTS = 72;
+const RING_SEGMENTS = 96;
+/** Rows of the arrow head, base to tip, so it drapes too. */
+const HEAD_ROWS = 8;
+/** Thickest a drawn edge gets (m). */
+const EDGE = 0.17;
 /** One strip row per path point. */
 const STRIP_SEGMENTS = PATH_POINTS - 1;
-/** Ember red for "can't cast here / now" (ART_BIBLE ember family). */
+/** The ring of an art's furthest reach is a hint, not a shape of its own: fainter the nearer it lies. */
+const rangeOpacity = (range: number): number => 0.36 + Math.min(0.26, range * 0.009);
+/** Ember red for "can't cast now" (cooldown, Focus). Out of range is never red: the shape stays at its range. */
 const INVALID = new THREE.Color(0xff5a46);
 
 const VERTEX = /* glsl */ `
@@ -67,6 +75,9 @@ const FRAGMENT = /* glsl */ `
   uniform float uKind;
   uniform float uSolid;
   uniform float uReach;
+  uniform float uHalf;
+  uniform float uBody;
+  uniform float uJoined;
   varying vec2 vShape;
   varying vec2 vWorld;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -90,24 +101,36 @@ const FRAGMENT = /* glsl */ `
     } else if (uKind < 2.5) {
       float across = abs(vShape.x);
       float meters = vShape.y * uReach;
-      float edge = smoothstep(0.72, 0.95, across) * (1.0 - smoothstep(0.95, 1.0, across));
+      // The edge is a line of its own width, however wide the strip.
+      float inward = (1.0 - across) * uHalf;
+      float thick = min(uHalf * 0.26, ${EDGE.toFixed(2)});
+      float edge = 1.0 - smoothstep(thick * 0.45, thick, inward);
       float fill = 0.15 * grain;
-      float chevron = smoothstep(0.82, 1.0, fract(meters * 0.28 - uTime * 0.9 + across * 0.35)) * 0.32;
-      float tip = smoothstep(0.0, 1.2, uReach - meters);
-      alpha = (fill + edge * 0.8 + chevron) * tip;
+      float chevron = smoothstep(0.82, 1.0, fract(meters * 0.28 - uTime * 0.9 + across * 0.35)) * 0.32 * (1.0 - uJoined);
+      // Under an arrow head the body runs right up to it; else it fades out.
+      float tip = mix(smoothstep(0.0, 1.2, uReach - meters), 1.0, uJoined) * smoothstep(0.0, 0.5, meters + 0.12);
+      alpha = (fill + edge * 0.72 + chevron) * tip;
       if (meters > uSolid + 0.01) {
         // Ghost reach: what a fuller charge would cover.
         float dash = step(0.45, fract(meters * 0.4 - uTime * 0.6));
         alpha = (0.05 + edge * 0.38) * (0.4 + 0.6 * dash);
       }
     } else {
+      // One outline with the body: the two slanted sides, and the base where it stands out past the body.
       float across = abs(vShape.x);
-      alpha = (0.35 + 0.55 * smoothstep(0.55, 1.0, across)) * (1.0 - smoothstep(0.92, 1.0, vShape.y));
+      float wide = uHalf * (1.0 - vShape.y);
+      float slant = (1.0 - across) * wide * uReach / length(vec2(uReach, uHalf));
+      float base = across * wide > uBody ? vShape.y * uReach : 9.0;
+      float thick = min(uBody * 0.26, ${EDGE.toFixed(2)});
+      alpha = 0.15 * grain + 0.72 * (1.0 - smoothstep(thick * 0.45, thick, min(slant, base)));
     }
     vec3 color = mix(uColor, uInvalidColor, uInvalid);
     gl_FragColor = vec4(color * (0.9 + 0.25 * grain), alpha * uOpacity);
   }
 `;
+
+/** Halfway to white: a school's deep colour is lost on sunlit ground. */
+const paler = (hex: number): number => ((hex >> 1) & 0x7f7f7f) + 0x808080;
 
 function material(kind: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -122,6 +145,9 @@ function material(kind: number): THREE.ShaderMaterial {
       uKind: { value: kind },
       uSolid: { value: 0 },
       uReach: { value: 1 },
+      uHalf: { value: 1 },
+      uBody: { value: 0 },
+      uJoined: { value: 0 },
     },
     transparent: true,
     depthWrite: false,
@@ -215,11 +241,21 @@ function stripPiece(): Piece {
   return piece(count, shape, index, 2);
 }
 
-/** Arrow head: a 4-segment fan per side; aShape = (across, along). */
+/** Arrow head: rows from the base to the tip; aShape = (across −1…1, along 0…1). */
 function headPiece(): Piece {
-  // Vertices: tip, then left/right base corners and a notch on the axis.
-  const shape = new Float32Array([0, 1, -1, 0, 1, 0, 0, 0.3]);
-  return piece(4, shape, [0, 1, 3, 0, 3, 2], 3);
+  const shape = new Float32Array((HEAD_ROWS + 1) * 6);
+  const index: number[] = [];
+  for (let row = 0; row <= HEAD_ROWS; row++) {
+    for (let k = 0; k < 3; k++) {
+      shape[(row * 3 + k) * 2] = k - 1;
+      shape[(row * 3 + k) * 2 + 1] = row / HEAD_ROWS;
+      if (row < HEAD_ROWS && k < 2) {
+        const a = row * 3 + k;
+        index.push(a, a + 1, a + 4, a, a + 4, a + 3);
+      }
+    }
+  }
+  return piece((HEAD_ROWS + 1) * 3, shape, index, 3);
 }
 
 export class AimPreview {
@@ -281,7 +317,7 @@ export class AimPreview {
     const invalidMix = invalid ? 1 : 0;
     const flight = path !== null && path.air;
     const showStrip = aim.kind === 'line' || aim.kind === 'arrow';
-    const showRange = aim.range > 0 && aim.kind === 'circle';
+    const showRange = aim.range > 0;
     let showDisc = aim.radius > 0;
     let showLanding = false;
     let showCap = false;
@@ -303,22 +339,33 @@ export class AimPreview {
     }
     if (aim.fan > 0) this.layFan(heroX, heroZ, aim);
     else if (showDisc) this.layDisc(this.disc, discX, discZ, aim.radius);
-    if (showRange) this.layRing(this.range, heroX, heroZ, aim.range - 0.09, aim.range + 0.09);
+    if (showRange) {
+      // Wider the further out it lies, or it breaks up in the distance.
+      const half = 0.07 + aim.range * 0.0045;
+      this.layRing(this.range, heroX, heroZ, aim.range - half, aim.range + half);
+    }
+    const showHead = aim.kind === 'arrow' && !path;
+    const strip = this.strip.mesh.material.uniforms;
+    strip.uHalf.value = Math.max(0.05, aim.halfWidth);
+    strip.uJoined.value = showHead ? 1 : 0;
     if (showStrip && path) {
       this.layPath(path, aim.halfWidth);
-      this.strip.mesh.material.uniforms.uSolid.value = path.solid;
-      this.strip.mesh.material.uniforms.uReach.value = Math.max(0.01, path.length);
+      strip.uSolid.value = path.solid;
+      strip.uReach.value = Math.max(0.01, path.length);
     } else if (showStrip) {
       // Start a little ahead of the hero so the strip doesn't paint the feet.
       const start = Math.min(0.6, aim.reach * 0.2);
-      this.layStrip(heroX, heroZ, aim.dirX, aim.dirZ, start, aim.reach, aim.halfWidth);
-      this.strip.mesh.material.uniforms.uSolid.value = aim.length - start;
-      this.strip.mesh.material.uniforms.uReach.value = Math.max(0.01, aim.reach - start);
+      // The body ends where the head begins: nothing lies over anything.
+      const headHalf = aim.halfWidth + 0.55;
+      const headLength = showHead ? Math.min(headHalf * 1.35, aim.length * 0.5) : 0;
+      const end = Math.max(start + 0.01, aim.reach - headLength);
+      this.layStrip(heroX, heroZ, aim.dirX, aim.dirZ, start, end, aim.halfWidth);
+      strip.uSolid.value = showHead ? end : aim.length - start;
+      strip.uReach.value = Math.max(0.01, end - start);
+      if (showHead) this.layHead(heroX + aim.dirX * end, heroZ + aim.dirZ * end, aim.dirX, aim.dirZ, headHalf, headLength, aim.halfWidth);
     }
-    const showHead = aim.kind === 'arrow' && !path;
-    if (showHead) this.layHead(heroX + aim.dirX * aim.length, heroZ + aim.dirZ * aim.length, aim.dirX, aim.dirZ, aim.halfWidth * 2.1);
     this.setVisible(this.disc, showDisc, color, invalidMix, this.opacity * (aim.fan > 0 ? 0.6 : aim.kind === 'arrow' ? 0.75 : 1), time);
-    this.setVisible(this.range, showRange, color, invalidMix, this.opacity * 0.7, time);
+    this.setVisible(this.range, showRange, paler(color), 0, this.opacity * rangeOpacity(aim.range), time);
     this.setVisible(this.strip, showStrip, color, invalidMix, this.opacity, time);
     this.setVisible(this.head, showHead, color, invalidMix, this.opacity, time);
     this.setVisible(this.landing, showLanding, color, invalidMix, this.opacity, time);
@@ -329,7 +376,7 @@ export class AimPreview {
   hide(dt: number): void {
     if (!this.active) return;
     this.opacity = damp(this.opacity, 0, 22, dt);
-    for (const p of this.aimPieces) p.mesh.material.uniforms.uOpacity.value = this.opacity * (p === this.range ? 0.7 : 1);
+    for (const p of this.aimPieces) p.mesh.material.uniforms.uOpacity.value = this.opacity * (p === this.range ? 0.4 : 1);
     if (this.opacity < 0.02) {
       this.active = false;
       this.opacity = 0;
@@ -534,7 +581,7 @@ export class AimPreview {
       const cz = q[s * 3 + 2];
       // How much this row is in the air (0 lies on the surface).
       const clear = path.air && !path.flat ? cy - this.heightAt(cx, cz) : 0;
-      const air = Math.min(1, Math.max(0, (clear - DRAPE_BELOW) / (AIR_ABOVE - DRAPE_BELOW)));
+      const air = path.ruled ? 1 : Math.min(1, Math.max(0, (clear - DRAPE_BELOW) / (AIR_ABOVE - DRAPE_BELOW)));
       const tx = q[b] - q[a];
       const ty = q[b + 1] - q[a + 1];
       const tz = q[b + 2] - q[a + 2];
@@ -577,17 +624,19 @@ export class AimPreview {
     this.strip.attribute.needsUpdate = true;
   }
 
-  private layHead(tx: number, tz: number, dx: number, dz: number, halfWidth: number): void {
+  private layHead(bx: number, bz: number, dx: number, dz: number, halfWidth: number, length: number, body: number): void {
     const pos = this.head.positions;
-    const length = halfWidth * 1.5;
-    const px = -dz;
-    const pz = dx;
-    const bx = tx - dx * length;
-    const bz = tz - dz * length;
-    this.setVertex(pos, 0, tx + dx * 0.2, tz + dz * 0.2);
-    this.setVertex(pos, 1, bx - px * halfWidth, bz - pz * halfWidth);
-    this.setVertex(pos, 2, bx + px * halfWidth, bz + pz * halfWidth);
-    this.setVertex(pos, 3, tx - dx * length * 0.7, tz - dz * length * 0.7);
+    for (let row = 0; row <= HEAD_ROWS; row++) {
+      const along = row / HEAD_ROWS;
+      const half = halfWidth * (1 - along);
+      const x = bx + dx * length * along;
+      const z = bz + dz * length * along;
+      for (let k = 0; k < 3; k++) this.setVertex(pos, row * 3 + k, x - dz * half * (k - 1), z + dx * half * (k - 1));
+    }
     this.head.attribute.needsUpdate = true;
+    const u = this.head.mesh.material.uniforms;
+    u.uHalf.value = halfWidth;
+    u.uReach.value = Math.max(0.01, length);
+    u.uBody.value = body;
   }
 }

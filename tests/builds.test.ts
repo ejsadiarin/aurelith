@@ -81,6 +81,13 @@ describe('builds (#80)', () => {
     expect(FAMILY.runehands.basicRange).toBeLessThan(FAMILY.wand.basicRange);
   });
 
+  it('criticals are rare: under 10 % on a new journey, never above 20 %', () => {
+    for (const family of WEAPON_FAMILIES) {
+      expect(new Pilgrim(null, family).stats.critChance).toBeLessThan(0.1);
+      expect(new Pilgrim(null, family, 'seraphine', true).stats.critChance).toBeLessThanOrEqual(0.2);
+    }
+  });
+
   it('a two-handed weapon stows the off-hand, never loses it, and refuses with a full bag', () => {
     const p = new Pilgrim(null, 'warrior');
     p.autoEquip = false;
@@ -121,6 +128,7 @@ describe('builds (#80)', () => {
     const staff = p.equipped.weapon!.id;
     expect(p.swapBuild()).toBe(true); // B starts as a copy
     const sword = createItem({ slot: 'weapon', family: 'longsword' });
+    sword.mastery = 1;
     p.addItem(sword);
     p.equipFromBag(sword.id);
     expect(p.setLoadoutSlot(0, 'moonfang')).toBe(true);

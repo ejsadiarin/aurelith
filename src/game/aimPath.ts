@@ -36,10 +36,12 @@ export interface TravelProfile {
   stop: PathStop;
   /** Height over the ground a bare ground point is raised to in level fire (m). */
   lift: number;
+  /** Never rides the terrain: one straight line from the hand. */
+  ruled?: boolean;
 }
 
 export const TRAVEL: Record<TravelSpell, TravelProfile> = {
-  zoltraak: { shape: 'straight', end: 'point', stop: 'solid', lift: 1.05 },
+  zoltraak: { shape: 'straight', end: 'point', stop: 'solid', lift: 1.05, ruled: true },
   zolgrand: { shape: 'straight', end: 'through', stop: 'ground', lift: 2.8 },
   beam: { shape: 'straight', end: 'through', stop: 'rock', lift: 1.1 },
   purple: { shape: 'straight', end: 'through', stop: 'ground', lift: 1.15 },
@@ -55,7 +57,7 @@ export const TRAVEL: Record<TravelSpell, TravelProfile> = {
 };
 
 /** The charged Zoltraak flies on and cuts clean through. */
-const ZOLTRAAK_LONG: TravelProfile = { shape: 'straight', end: 'through', stop: 'ground', lift: 1.05 };
+const ZOLTRAAK_LONG: TravelProfile = { shape: 'straight', end: 'through', stop: 'ground', lift: 1.05, ruled: true };
 
 /** An uncharged Moonfang is stopped by rock (#102); the grown fang goes through. */
 const MOONFANG_LIGHT: TravelProfile = { shape: 'straight', end: 'through', stop: 'rock', lift: 1.1 };
@@ -128,10 +130,12 @@ export interface ShotPath {
   range: number;
   /** Level fire: it rides the terrain at body height. */
   level: boolean;
+  /** One straight line, whatever the ground does. */
+  ruled: boolean;
 }
 
 export function createShotPath(): ShotPath {
-  return { xyz: new Float32Array(PATH_POINTS * 3), length: 0, end: 'point', beyond: false, range: 0, level: false };
+  return { xyz: new Float32Array(PATH_POINTS * 3), length: 0, end: 'point', beyond: false, range: 0, level: false, ruled: false };
 }
 
 export function copyShotPath(from: ShotPath, to: ShotPath): ShotPath {
@@ -141,6 +145,7 @@ export function copyShotPath(from: ShotPath, to: ShotPath): ShotPath {
   to.beyond = from.beyond;
   to.range = from.range;
   to.level = from.level;
+  to.ruled = from.ruled;
   return to;
 }
 
@@ -160,8 +165,6 @@ export interface ShotRequest {
   aim: PathPoint;
   /** The hero's feet. */
   heroY: number;
-  /** Sideways bow of a spammed Zoltraak (m), else 0. */
-  bend: number;
   /** Override the art's range (the preview's ghost of a filling charge). */
   reach?: number;
 }
@@ -172,7 +175,6 @@ const curve = {
   to: { x: 0, y: 0, z: 0 } as PathPoint,
   shape: 'straight' as TravelProfile['shape'],
   level: false,
-  bend: 0,
   /** Level fire: clearance at the hand and at the target, and the ease distance. */
   c0: 0,
   c1: 0,
@@ -191,7 +193,7 @@ function evaluate(u: number, out: PathPoint): PathPoint {
     out.y = from.y + (to.y - from.y) * u + Math.sin(u * Math.PI) * LOB_RISE;
     return out;
   }
-  beamPoint(from, to, curve.bend, u, out);
+  beamPoint(from, to, 0, u, out);
   if (curve.level) {
     const k = Math.min(1, (u * curve.flat) / curve.ease);
     const s = k * k * (3 - 2 * k);
@@ -225,11 +227,12 @@ export function buildShotPath(req: ShotRequest, world: PathWorld, out: ShotPath)
   copy(req.aim, to);
   curve.world = world;
   curve.shape = profile.shape;
-  curve.bend = profile.end === 'point' && profile.shape === 'straight' ? req.bend : 0;
 
   const under = world.ground(to.x, to.z);
   const level = req.heroY - under < LEVEL_DROP && to.y - under <= LEVEL_CLEARANCE;
   if (level && to.y - under < ON_GROUND && profile.lift > 0) to.y = under + profile.lift;
+  // A long shot goes on past its mark: level with the hand over the mark's ground, or it would dive into the earth behind it.
+  if (level && profile.ruled && profile.end === 'through') to.y = under + from.y - world.ground(from.x, from.z);
   let dx = to.x - from.x;
   let dz = to.z - from.z;
   let flat = Math.hypot(dx, dz);
@@ -242,8 +245,9 @@ export function buildShotPath(req: ShotRequest, world: PathWorld, out: ShotPath)
   out.range = range;
   out.beyond = chord > range + 1e-6;
   const through = profile.end === 'through';
-  curve.level = level && profile.shape === 'straight';
+  curve.level = level && profile.shape === 'straight' && !profile.ruled;
   out.level = curve.level;
+  out.ruled = Boolean(profile.ruled);
   curve.c0 = from.y - world.ground(from.x, from.z);
   curve.c1 = to.y - world.ground(to.x, to.z);
   curve.ease = Math.max(EASE_MIN, Math.min(flat, range));

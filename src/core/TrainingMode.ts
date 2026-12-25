@@ -210,7 +210,8 @@ export class TrainingMode extends InputController {
     const pilgrim = this.pilgrim;
     if (!training || !pilgrim) return;
     if (training.toggles.noCooldowns) {
-      for (const key of Object.keys(pilgrim.cooldowns) as SpellId[]) pilgrim.cooldowns[key] = 0;
+      // Not the basic attack: its cooldown is the weapon's own pace, and hammering would beat ten times a second.
+      for (const key of Object.keys(pilgrim.cooldowns) as SpellId[]) if (key !== 'bolt') pilgrim.cooldowns[key] = 0;
       this.dashCooldown = 0;
       // #107: the Ultimate is always ready too.
       this.resonance.fill();

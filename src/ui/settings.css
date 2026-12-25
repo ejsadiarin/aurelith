@@ -328,7 +328,7 @@
 /* ---------- combat feed ---------- */
 .combat-feed {
   position: fixed;
-  top: calc(12px + 62px * var(--vitals-scale));
+  top: calc(12px + 78px * var(--vitals-scale));
   left: 12px;
   z-index: 6;
   width: 240px;

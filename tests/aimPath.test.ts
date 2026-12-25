@@ -20,7 +20,7 @@ const p = (x: number, y: number, z: number): PathPoint => ({ x, y, z });
 const flat: PathWorld = { ground: () => 0, solid: () => 1 };
 
 function shot(spell: TravelSpell, aim: PathPoint, more: Partial<ShotRequest> = {}, world = flat) {
-  return buildShotPath({ spell, charged: false, from: p(0, (more.heroY ?? 0) + 1.7, 0), aim, heroY: 0, bend: 0, ...more }, world, createShotPath());
+  return buildShotPath({ spell, charged: false, from: p(0, (more.heroY ?? 0) + 1.7, 0), aim, heroY: 0, ...more }, world, createShotPath());
 }
 
 /** A 1.8 m body standing on the ground at (x, z). */
@@ -131,12 +131,19 @@ describe('solids, bends and arcs (#96)', () => {
     expect(pathEnd(shot('purple', p(0, 0, 20), {}, wall), p(0, 0, 0)).z).toBeGreaterThan(30);
   });
 
-  it('bows a spammed Zoltraak and hits on the bow', () => {
-    const path = shot('zoltraak', p(0, 0, 16), { bend: 1.5 });
-    const mid = pathAtParam(path, 0.5, p(0, 0, 0));
-    expect(Math.abs(mid.x)).toBeCloseTo(1.5, 2);
-    expect(body(path, mid.x, mid.z, 0.6)).toBeGreaterThan(0);
-    expect(body(path, -mid.x, mid.z, 0.6)).toBe(-1);
+  it('a Zoltraak is one straight line, tap or long shot, whatever the ground does', () => {
+    const hills: PathWorld = { ground: (_x, z) => Math.sin(z * 0.4) * 0.5, solid: () => 1 };
+    for (const [charged, z, least] of [[false, 16, 15], [true, 16, 81]] as const) {
+      const path = buildShotPath({ spell: 'zoltraak', charged, from: p(0, 1.7, 0), aim: p(3, hills.ground(3, z), z), heroY: 0 }, hills, createShotPath());
+      const a = pathAtParam(path, 0, p(0, 0, 0));
+      const b = pathEnd(path, p(0, 0, 0));
+      for (const u of [0.2, 0.5, 0.8]) {
+        const q = pathAtParam(path, u, p(0, 0, 0));
+        expect(q.x).toBeCloseTo(a.x + (b.x - a.x) * u, 4);
+        expect(q.y).toBeCloseTo(a.y + (b.y - a.y) * u, 4);
+      }
+      expect(path.length).toBeGreaterThan(least);
+    }
   });
 
   it('a Rasengan flies the orb arc', () => {

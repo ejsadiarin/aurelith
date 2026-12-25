@@ -18,6 +18,8 @@ import { HEROES, isHeroId } from './heroes';
 import {
   ARMOUR,
   ART_REQUIREMENT,
+  basicBlow,
+  CRIT,
   FAMILY,
   MASTERY_MAX,
   attunementOf,
@@ -559,9 +561,9 @@ export class Pilgrim {
       (100 + (this.level - 1) * 10 + gear.mana + (has('well') ? 30 : 0)) * cls.manaMul,
     );
     const critChance = clamp(
-      0.055 + gear.crit / 100 + (has('crit') ? 0.08 : 0) + cls.critAdd,
+      CRIT.base + (gear.crit / 100) * CRIT.gear + (has('crit') ? CRIT.skill : 0) + cls.critAdd,
       0,
-      0.7,
+      CRIT.max,
     );
     const critMultiplier = 1.75 + (has('sunbrand') ? 0.35 : 0);
     const cooldownReduction = clamp(gear.haste / 100 * 0.35 + (has('zenith') ? 0.12 : 0), 0, 0.42);
@@ -580,6 +582,7 @@ export class Pilgrim {
       maxMana,
       spellPower,
       attackPower,
+      basicBlow: basicBlow(equipped.weapon?.family ?? 'runehands', basePower + gear.power),
       critChance,
       critMultiplier,
       cooldownReduction,

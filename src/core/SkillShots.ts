@@ -3,6 +3,7 @@ import { SPELLS } from '../game/content';
 import {
   AIM_SHAPES,
   clipAim,
+  flatRange,
   createAimResult,
   isAimSpell,
   isChargeSpell as holds,
@@ -285,10 +286,9 @@ export class SkillShots extends SecondHand {
       path = this.wallPath(aim, aiming);
       aim.kind = 'line';
     } else if (airborne) lineY = this.playerPos.y + 0.15;
-    const invalid = blocked || aim.clamped;
     const cam = this.camera.position;
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
-    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[spell].color, invalid, dt, this.elapsed, lineY, path);
+    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[spell].color, blocked, dt, this.elapsed, lineY, path);
     this.previewLineY = lineY;
   }
 
@@ -328,6 +328,7 @@ export class SkillShots extends SecondHand {
     }
     strip.air = true;
     strip.flat = shot.level;
+    strip.ruled = shot.ruled;
     return strip;
   }
 
@@ -361,6 +362,7 @@ export class SkillShots extends SecondHand {
     path.solid = length;
     path.air = false;
     path.flat = false;
+    path.ruled = false;
     return path;
   }
 
@@ -398,7 +400,8 @@ export class SkillShots extends SecondHand {
       aim.length = shot.end === 'range' ? shot.range : shot.length;
       aim.clamped = shot.beyond;
       aim.halfWidth = pathHalfWidth(spell, aim.charged, ratio);
-      aim.range = 0;
+      const high = input.heroY - this.world.heightAt(input.heroX, input.heroZ);
+      aim.range = flatRange(Math.max(shot.range, aim.reach), Math.max(0, high));
       if (spell === 'gravity') aim.radius = 4.5;
       if (spell === 'zoltraak' && aim.charged) aim.reach = aim.length;
     }
@@ -434,10 +437,9 @@ export class SkillShots extends SecondHand {
     /** #56: preview vertices, the level line height, and the surface (terrain vs drape) under each sampled vertex. */
     /** #55: the last screen-drawn Cleave (samples, eye, cuts). */
     cleave: () => SkillShots['lastCleaveStroke'];
-    /** #62: the preview strip's centreline, the next Zoltraak bend, the last Zoltraak hit path. */
+    /** #62: the preview strip's centreline, the last Zoltraak hit path. */
     path: () => {
       preview: { path: boolean; points: Array<[number, number, number]> } | null;
-      bend: number;
       zoltraak: Array<{ x: number; y: number; z: number }>;
       /** #96: the aimed art's path (what the preview draws), and where its live effects are. */
       flight: { end: string; length: number; points: Array<[number, number, number]> } | null;
@@ -455,7 +457,6 @@ export class SkillShots extends SecondHand {
       cleave: () => this.lastCleaveStroke,
       path: () => ({
         preview: this.aimPreview ? this.aimPreview.centreline() : null,
-        bend: this.zoltraakBendNow(false),
         zoltraak: this.lastZoltraakPath,
         flight: this.aiming && isTravelSpell(this.aiming.spell) ? xyz(this.previewPath, this.pathPoints(this.previewPath, 49)) : null,
         effects: this.liveEffects(),

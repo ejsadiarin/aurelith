@@ -2,7 +2,7 @@ import { GUARDS } from '../combat/guards';
 import { WARDS } from '../combat/wards';
 import { rangeNote } from './aimShapes';
 import type { ClassId, Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
-import { FAMILY, SCHOOLS, isWeaponFamily, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
+import { CRIT, FAMILY, SCHOOLS, isWeaponFamily, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
 import { pick, randRange, rand as rng } from '../core/rng';
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
@@ -185,7 +185,7 @@ export function itemScore(item: Item): number {
     item.power * 2.4 +
       item.hp * 0.18 +
       item.mana * 0.14 +
-      item.crit * 3.4 +
+      item.crit * CRIT.gear * 3.4 +
       item.haste * 2.2 +
       item.move * 1.3 +
       (RARITIES.indexOf(item.rarity) + 1) * 3,
@@ -197,7 +197,7 @@ export function statLines(item: Item): { label: string; value: string; key: stri
   if (item.power) lines.push({ label: 'Spellpower', value: `+${item.power}`, key: 'power' });
   if (item.hp) lines.push({ label: 'Vitality', value: `+${item.hp}`, key: 'hp' });
   if (item.mana) lines.push({ label: 'Focus', value: `+${item.mana}`, key: 'mana' });
-  if (item.crit) lines.push({ label: 'Critical', value: `+${item.crit}%`, key: 'crit' });
+  if (item.crit) lines.push({ label: 'Critical', value: `+${(item.crit * CRIT.gear).toFixed(1)}%`, key: 'crit' });
   if (item.haste) lines.push({ label: 'Tempo', value: `+${item.haste}%`, key: 'haste' });
   if (item.move) lines.push({ label: 'Grace', value: `+${item.move}%`, key: 'move' });
   return lines;
@@ -570,7 +570,7 @@ export const SPELLS: Record<
     cooldown: 7.5,
     glyph: 'i-zoltraak',
     school: 'Arcane',
-    description: 'A piercing arcane laser that bends toward a marked Hollow. Hold to charge a straight long-range sniper shot.' + rangeNote('zoltraak'),
+    description: 'A piercing arcane laser, straight to the cursor. Hold to charge a long-range sniper shot.' + rangeNote('zoltraak'),
     requiresSkill: 'zoltraak',
   },
   purple: {
@@ -651,7 +651,7 @@ export const SPELLS: Record<
     cooldown: 16,
     glyph: 'i-corona',
     school: 'Eclipse',
-    description: 'Passive: strike again within a heartbeat of a blow landing and the sun goes black: a 2.5× critical. Active: for 6 s the heartbeat is twice as wide.',
+    description: 'For 6 s your blows find a critical far more often (+25%). Strike again within a heartbeat of a blow landing and the sun goes black: a 2.5× critical.',
     requiresSkill: 'corona',
   },
   cannon: {
@@ -1187,7 +1187,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-swallow',
     school: 'Blades',
-    description: 'Dash through them. Each dash that lands opens the next, up to five, and every one builds tempo; the fifth hits hardest.',
+    description: 'Dash 8 m, through whoever stands there. Each dash that lands opens the next, up to five, and every one builds tempo; the fifth hits hardest.',
   },
   wake: {
     name: 'Wake of Blades',
@@ -1195,7 +1195,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-wake',
     school: 'Blades',
-    description: 'Dash up to 15 m and leave the way behind you full of cuts for two seconds: they slow whoever stands in them. It can be cast twice: cross the first with the second. Tempo makes every cut heavier.',
+    description: 'Dash 15 m and leave the way behind you full of cuts for two seconds: they slow whoever stands in them. It can be cast twice: cross the first with the second. Tempo makes every cut heavier.',
   },
   hallow: {
     name: 'Hallowed Ground',

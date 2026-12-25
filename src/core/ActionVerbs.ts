@@ -33,6 +33,9 @@ const BLADE_EVADES: readonly Evade[] = [
   { anim: 'vault', style: 'roll', duration: 0.36 },
 ];
 
+/** The dive strike hits a body like this many basic blows: near a skill, for the height it takes. */
+const DIVE_BLOWS = 5;
+
 export const VERBS = {
   /** #103: the attack key held this long with no lock shows the reach ring (s). */
   holdRing: 0.2,
@@ -554,7 +557,7 @@ export class ActionVerbs extends AttackMove {
     this.showPlayerStatus('DIVE STRIKE');
     this.mage.perform('dive');
     const center = new THREE.Vector3(target.pos.x, this.world.heightAt(target.pos.x, target.pos.z) + 0.3, target.pos.z);
-    this.queueCrater(center, pilgrim.stats.attackPower * cls.basicDamage * 2.2, cls.basicColor, 0.32);
+    this.queueCrater(center, pilgrim.stats.basicBlow * DIVE_BLOWS, cls.basicColor, 0.32);
     this.audio.dash();
     this.fovKick = Math.min(10, this.fovKick + 3.6);
     return true;

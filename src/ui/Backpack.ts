@@ -35,11 +35,11 @@ function entryIcon(entry: BagEntry): string {
 }
 
 function compareLines(item: Item, current: Item | null): string {
+  const figure = (value: string): number => Number(value.replace('+', '').replace('%', ''));
+  const worn = new Map(current ? statLines(current).map((line) => [line.key, figure(line.value)]) : []);
   return statLines(item)
     .map((line) => {
-      const currentValue = current ? (current[line.key as keyof Item] as number) : 0;
-      const numeric = Number(line.value.replace('+', '').replace('%', ''));
-      const delta = numeric - currentValue;
+      const delta = figure(line.value) - (worn.get(line.key) ?? 0);
       return `<span class="${delta > 0 ? 'up' : delta < 0 ? 'down' : 'same'}">${line.label} <strong>${line.value}</strong></span>`;
     })
     .join('');

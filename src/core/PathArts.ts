@@ -295,7 +295,7 @@ export class PathArts extends StormArts {
     if (b.phase === 'tell') {
       if (b.t < s.tell) return;
       // Through the one it was aimed at, never short of them.
-      const reach = THREE.MathUtils.clamp(distanceXZ(this.spot, p) + s.over, s.least, s.length);
+      const reach = s.length;
       this.rush(reach, s.dash, b.yaw);
       this.audio.cue('swallow_go', { at: p });
       this.phase('move');
@@ -343,7 +343,7 @@ export class PathArts extends StormArts {
         wakeGather(this.vfx.matter, p.x, p.y, p.z, b.yaw, b.t / s.tell);
       }
       if (b.t < s.tell) return;
-      this.rush(THREE.MathUtils.clamp(distanceXZ(this.spot, p), s.least, s.length), s.dash, b.yaw);
+      this.rush(s.length, s.dash, b.yaw);
       this.audio.cue('wake', { at: p, part: 'impact' });
       this.fovKick = Math.min(9, this.fovKick + 4);
       this.phase('move');

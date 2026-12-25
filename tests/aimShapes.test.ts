@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIM_SHAPES, PURPLE_RADIUS, clipAim, createAimResult, isAimSpell, resolveAim, type AimInput } from '../src/game/aimShapes';
+import { AIM_SHAPES, PURPLE_RADIUS, clipAim, createAimResult, isAimSpell, resolveAim, type AimInput, type AimSpell } from '../src/game/aimShapes';
 import { SPELLS } from '../src/game/content';
 import type { SpellId } from '../src/game/types';
 
@@ -10,6 +10,17 @@ describe('skill-shot aim shapes (#31)', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) {
       expect(isAimSpell(id)).toBe(id !== 'bolt' && id !== 'cleave' && id !== 'reed');
     }
+  });
+
+  it('Swallow Chain and Wake of Blades always go their full range, near cursor or far', () => {
+    for (const [spell, length] of [['swallow', 8], ['wake', 15]] as const) {
+      for (const cursorZ of [1, 9, 60]) expect(resolveAim(spell, { ...base, cursorX: 0, cursorZ }, createAimResult()).length).toBe(length);
+    }
+  });
+
+  it('says how far each art reaches, for the ring round the hero', () => {
+    const range = (spell: AimSpell): number => resolveAim(spell, { ...base, cursorX: 0, cursorZ: 90 }, createAimResult()).range;
+    expect([range('zoltraak'), range('zoltrain'), range('swallow'), range('beam'), range('bastion')]).toEqual([28, 34, 8, 22, 18]);
   });
 
   it('clamps the Starfall circle to its range and keeps its radius', () => {

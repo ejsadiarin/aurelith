@@ -28,7 +28,8 @@ weaves, waits and punishes.
 - **Swapping:** any time out of combat. Two saved builds; no swapping mid-fight.
 - **Sandbox and Training Grounds give everything** (owner, 2026-12-22, #85): every weapon and piece of gear, every element, full mastery,
   swapping at any time. The held weapon still decides the arts: no blade arts with a staff, no spells with a blade.
-- **Basic attacks are simple** (#86): 3–4 swings for variety, equal damage each, no combo, no finisher; blades swing faster.
+- **Basic attacks are simple** (#86): 3–4 swings for variety, equal damage each, no combo, no finisher; blades swing faster. They are what happens between skills (owner, 2026-12-26): two digits at every level, about 100 for the greataxe (`basicBlow` in `builds.ts`); props and houses still feel the weapon's full force.
+- **Criticals are rare** (owner, 2026-12-26): 3–12 % (`CRIT`). Black Corona's six seconds are when they come often (+25 %), and only then does a blow on the beat become a 2.5× eclipse, at most one every 1.2 s.
 - **One evade on Shift** (#87): a flicker with magic, a roll or a smoke dash with blades; the same distance for all; no double-tap.
 - Armour weight: light = 2 dodges and quick; medium = balanced; heavy = 1 dodge, slower, small hits don't interrupt you.
 

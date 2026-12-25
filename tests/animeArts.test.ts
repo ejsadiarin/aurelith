@@ -125,53 +125,82 @@ describe('loadout (#25, #57)', () => {
 });
 
 describe('Black Corona timing (#25)', () => {
-  it('a press within 60 ms after contact earns a Corona; 61 ms does not', () => {
+  const stance = (): CoronaRhythm => {
+    const r = new CoronaRhythm();
+    r.activate();
+    return r;
+  };
+
+  it('outside the stance timing earns nothing', () => {
     const r = new CoronaRhythm();
     r.contact(10);
-    expect(r.press(10.059)).toBe(true);
+    expect(r.press(10.02)).toBe(false);
+    r.press(11);
+    expect(r.contact(11.02)).toBe(false);
+    expect(r.pending).toBe(0);
+  });
+
+  it('in the stance a press within 120 ms after contact earns a Corona; 121 ms does not', () => {
+    const r = stance();
+    r.contact(10);
+    expect(r.press(10.119)).toBe(true);
     expect(r.pending).toBeGreaterThan(0);
-    const late = new CoronaRhythm();
+    const late = stance();
     late.contact(10);
-    expect(late.press(10.061)).toBe(false);
+    expect(late.press(10.121)).toBe(false);
     expect(late.pending).toBe(0);
   });
 
-  it('a press up to 60 ms before the contact counts when the blow lands', () => {
-    const r = new CoronaRhythm();
+  it('a press up to 120 ms before the contact counts when the blow lands', () => {
+    const r = stance();
     expect(r.press(5)).toBe(false);
-    expect(r.contact(5.05)).toBe(true);
-    const early = new CoronaRhythm();
+    expect(r.contact(5.1)).toBe(true);
+    const early = stance();
     early.press(5);
-    expect(early.contact(5.07)).toBe(false);
+    expect(early.contact(5.13)).toBe(false);
+  });
+
+  it('hammering the key is not a Corona every blow: at most five in one stance', () => {
+    const r = stance();
+    let landed = 0;
+    for (let t = 0; t < CORONA.activeDuration; t += 0.05) {
+      r.press(t);
+      // Twin blades: a contact every 0.3 s.
+      if (Math.round(t / 0.05) % 6 === 0) {
+        if (r.consume()) landed++;
+        r.contact(t);
+      }
+      r.update(0.05);
+    }
+    expect(landed).toBeGreaterThan(2);
+    expect(landed).toBeLessThanOrEqual(5);
   });
 
   it('each Corona stacks "in the zone" (+10 % window, max 3) for 8 s', () => {
-    const r = new CoronaRhythm();
+    const r = stance();
     for (let i = 0; i < 5; i++) {
-      r.contact(i);
-      r.press(i + 0.01);
+      r.contact(i * 2);
+      r.press(i * 2 + 0.01);
       expect(r.consume()).toBe(true);
     }
     expect(r.stacks).toBe(CORONA.maxStacks);
-    expect(r.window).toBeCloseTo(0.06 * 1.3, 6);
-    // With stacks, 70 ms is now inside the window.
+    expect(r.window).toBeCloseTo(CORONA.window * 1.3, 6);
     r.contact(20);
-    expect(r.press(20.07)).toBe(true);
+    expect(r.press(20.14)).toBe(true);
     r.update(CORONA.buffDuration + 0.1);
     expect(r.stacks).toBe(0);
-    expect(r.window).toBeCloseTo(0.06, 6);
+    expect(r.window).toBeCloseTo(CORONA.window, 6);
   });
 
-  it('the active art widens the window to 120 ms for 6 s; an earned Corona expires', () => {
-    const r = new CoronaRhythm();
-    r.activate();
-    expect(r.window).toBeCloseTo(0.12, 6);
+  it('the stance ends after 6 s; an earned Corona expires', () => {
+    const r = stance();
     r.contact(1);
     expect(r.press(1.11)).toBe(true);
     r.update(CORONA.pendingLife + 0.01);
     expect(r.consume()).toBe(false);
-    r.update(6);
-    expect(r.window).toBeCloseTo(0.06, 6);
+    expect(r.active).toBe(true);
+    r.update(CORONA.activeDuration);
+    expect(r.active).toBe(false);
   });
 });
 

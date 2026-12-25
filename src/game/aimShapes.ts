@@ -119,7 +119,7 @@ export type AimShape =
    * Travel arrow from the hero toward the cursor, `min`–`max` long. `blastRadius`
    * (+ `blastPerCharge` × charge) draws the landing circle.
    */
-  | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number; /** #127: a dash that ends this far past the cursor. */ over?: number }
+  | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number }
   /** #115: a fan from the hero toward the cursor, `half` radians to either side. */
   | { kind: 'fan'; length: number; half: number }
   /** Ring around the hero; Frost Nova scales with the pilgrim's `novaScale`. */
@@ -256,8 +256,8 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   // #113.
   silence: { shape: { kind: 'self', radius: FAMILIES.silence.range }, color: 0xffe98a },
   stormpoints: { shape: { kind: 'line', length: FAMILIES.stormpoints.range, halfWidth: 0.9, fixed: true }, color: 0xbfe0ff },
-  swallow: { shape: { kind: 'arrow', min: FAMILIES.swallow.least, max: FAMILIES.swallow.length, halfWidth: 0.7, over: FAMILIES.swallow.over }, color: 0xdfe6ff },
-  wake: { shape: { kind: 'arrow', min: FAMILIES.wake.least, max: FAMILIES.wake.length, halfWidth: FAMILIES.wake.halfWidth }, color: 0xc9b4ff },
+  swallow: { shape: { kind: 'arrow', min: FAMILIES.swallow.length, max: FAMILIES.swallow.length, halfWidth: 0.7 }, color: 0xdfe6ff },
+  wake: { shape: { kind: 'arrow', min: FAMILIES.wake.length, max: FAMILIES.wake.length, halfWidth: FAMILIES.wake.halfWidth }, color: 0xc9b4ff },
   hallow: { shape: { kind: 'self', radius: FAMILIES.hallow.radius }, color: 0xffdf8a },
   verdict: { shape: { kind: 'circle', radius: FAMILIES.verdict.radius, range: FAMILIES.verdict.range }, color: 0xffdf8a },
   elsewhere: { shape: { kind: 'circle', radius: 1, range: HANDS.elsewhere.range }, color: 0x7fbcff },
@@ -304,7 +304,7 @@ export interface AimResult {
   radius: number;
   /** Half the angle of a fan (radians), 0 when it is no fan. */
   fan: number;
-  /** Cast range around the hero (range ring), 0 when none. */
+  /** How far the art reaches from the hero: the ring drawn round them, 0 when none. */
   range: number;
   /** True when the cursor was beyond range and the point was pulled in. */
   clamped: boolean;
@@ -405,11 +405,12 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
           : out.length;
       out.pointX = input.heroX + dx * out.length;
       out.pointZ = input.heroZ + dz * out.length;
-      out.range = 0;
+      // A long shot's ring grows with its charge.
+      out.range = shape.chargedLength !== undefined ? Math.max(shape.length, out.reach) : full;
       return out;
     }
     case 'arrow': {
-      const travel = Math.min(shape.max, Math.max(shape.min, distance + (shape.over ?? 0)));
+      const travel = Math.min(shape.max, Math.max(shape.min, distance));
       out.clamped = distance > shape.max;
       out.length = travel;
       out.reach = travel;
@@ -429,6 +430,7 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
       out.length = shape.width;
       out.reach = shape.width;
       out.halfWidth = shape.halfWidth;
+      out.range = flat;
       return out;
     }
     case 'fan': {
@@ -514,22 +516,6 @@ export interface PathPoint {
   x: number;
   y: number;
   z: number;
-}
-
-/** A Zoltraak within this many seconds of the last one is a "spam" cast and curves. */
-export const ZOLTRAAK_SPAM_WINDOW = 0.8;
-/** Peak sideways bend of a curved Zoltraak (m), before the side sign. */
-export const ZOLTRAAK_BEND_MIN = 0.8;
-export const ZOLTRAAK_BEND_MAX = 1.6;
-
-/**
- * Sideways bend of the next Zoltraak: 0 (straight) for a single tap or a
- * charged shot; for a spam cast `side · (0.8…1.6 m)` from a pre-rolled `roll` (0–1).
- */
-export function zoltraakBend(sinceLast: number, charged: boolean, roll: number, side: number): number {
-  if (charged || !(sinceLast <= ZOLTRAAK_SPAM_WINDOW)) return 0;
-  const r = Math.min(1, Math.max(0, roll));
-  return (side < 0 ? -1 : 1) * (ZOLTRAAK_BEND_MIN + (ZOLTRAAK_BEND_MAX - ZOLTRAAK_BEND_MIN) * r);
 }
 
 /**

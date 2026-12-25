@@ -1417,7 +1417,7 @@ export class UI {
       this.lastXpPercent = xpPercent;
     }
     const hpLabel = pilgrim.shield
-      ? `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp} · ${Math.ceil(pilgrim.shield)} shield`
+      ? `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp} +${Math.ceil(pilgrim.shield)}`
       : `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp}`;
     setText(this.hpText, hpLabel);
     setText(this.mpText, `${Math.ceil(pilgrim.mana)} / ${pilgrim.stats.maxMana}`);

@@ -60,7 +60,7 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { ElementalCombat } from './ElementalCombat';
-import { AIM_SHAPES, zoltraakBend } from '../game/aimShapes';
+import { AIM_SHAPES } from '../game/aimShapes';
 
 /** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
 /** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
@@ -78,6 +78,8 @@ const CLEAVE_REACH = 160;
 
 /** Half width of a spear thrust's hit line (m), before the target's own radius. */
 const THRUST_HALF_WIDTH = 0.7;
+/** The dive strike meets the world with this many blows' force. */
+const DIVE_FORCE = 2.2;
 
 /** The tilt of the cuts a swing leaves in the air; a crossed pair leaves two. */
 function slashRolls(anim: ActionAnim): number[] | undefined {
@@ -110,7 +112,7 @@ export class CombatAbilities extends ElementalCombat {
     if (this.pilgrim.cooldowns.bolt > 0) return false;
     const cls = this.pilgrim.heroClass;
     const stats = this.pilgrim.stats;
-    const rawDamage = stats.attackPower * cls.basicDamage;
+    const rawDamage = stats.basicBlow;
     // A deliberately clicked tree/rock/hut wins over any nearby Hollow.
     if (this.breakTarget) {
       const breakable = this.breakTarget;
@@ -244,7 +246,7 @@ export class CombatAbilities extends ElementalCombat {
     const pilgrim = this.pilgrim;
     if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.cooldowns.bolt > 0) return false;
     const cls = pilgrim.heroClass;
-    const rawDamage = pilgrim.stats.attackPower * cls.basicDamage;
+    const rawDamage = pilgrim.stats.basicBlow;
     const snap = this.freeAimSnap();
     const at: PathPoint = { x: 0, y: 0, z: 0 };
     if (snap) {
@@ -639,7 +641,6 @@ export class CombatAbilities extends ElementalCombat {
         from: this.pathOrigin(spell, ratio, _aimAt, _origin),
         aim: _aimAt,
         heroY: this.playerPos.y,
-        bend: spell === 'zoltraak' ? this.zoltraakBendNow(charged) : 0,
         reach,
       },
       this.pathWorld,
@@ -807,7 +808,7 @@ export class CombatAbilities extends ElementalCombat {
           );
           this.arrowLands = false;
         }
-        this.world.damageDestruction(strike.center, 1.05, strike.baseDamage, {
+        this.world.damageDestruction(strike.center, 1.05, this.forceOf(strike), {
           heavy: Boolean(strike.crit),
           color: strike.color,
         });
@@ -841,7 +842,7 @@ export class CombatAbilities extends ElementalCombat {
             killedAny = true;
           }
         }
-        this.world.damageDestruction(strike.center, strike.radius, strike.baseDamage, {
+        this.world.damageDestruction(strike.center, strike.radius, this.forceOf(strike), {
           heavy: strike.heavy,
           color: strike.color,
           craterRadius:
@@ -862,11 +863,21 @@ export class CombatAbilities extends ElementalCombat {
     }
   }
 
+  /** What a blow does to props and houses: a basic one meets them with the weapon's full force. */
+  private forceOf(strike: PendingStrike): number {
+    if (strike.source !== 'basic' || !this.pilgrim) return strike.baseDamage;
+    return this.pilgrim.stats.attackPower * this.pilgrim.heroClass.basicDamage * (strike.heavy ? DIVE_FORCE : 1);
+  }
+
+  protected critChance(): number {
+    return this.pilgrim?.stats.critChance ?? 0;
+  }
+
   protected rollDamage(base: number, spread?: number): { damage: number; crit: boolean } {
     if (!this.pilgrim) return { damage: base, crit: false };
     return rollDamageRoll(
       base,
-      this.pilgrim.stats.critChance,
+      this.critChance(),
       this.pilgrim.stats.critMultiplier,
       rand,
       spread,
@@ -1434,26 +1445,14 @@ export class CombatAbilities extends ElementalCombat {
     this.combatKick(2.2);
   }
 
-  /** #62: when the last Zoltraak fired, which side the next spam curve takes, and its pre-rolled size. */
-  protected lastZoltraakAt = -Infinity;
-  protected zoltraakSide = 1;
-  protected zoltraakRoll = 0.5;
   /** Harness: the last Zoltraak's hit path. */
   protected lastZoltraakPath: Array<{ x: number; y: number; z: number }> = [];
-
-  /** The bend the next Zoltraak would take if cast now (the preview and the cast agree). */
-  protected zoltraakBendNow(charged: boolean): number {
-    return zoltraakBend(this.elapsed - this.lastZoltraakAt, charged, this.zoltraakRoll, this.zoltraakSide);
-  }
 
   protected fireZoltraak(ratio: number, committed: ShotPath | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
     const selected = !committed && !charged ? this.uncursored() : null;
     const path = committed ?? this.buildShot('zoltraak', ratio, this.shotAim(selected));
-    // #62: a single tap flies straight; spammed taps bow, alternating sides
-    // (the preview shows the same bend); the charged sniper never bends.
-    const bend = this.zoltraakBendNow(charged);
     // #77: walls and hostile skills on the line stop it.
     const { from, end, carried } = this.beamThrough('zoltraak', path, charged ? 1 : 0.8, ratio);
     this.lastShot = { spell: 'zoltraak', path };
@@ -1468,11 +1467,6 @@ export class CombatAbilities extends ElementalCombat {
     this.vfx.arcaneLaser(beam, ARCANE, charged ? 0.62 : 0.4, charged);
     _circleDir.subVectors(beam[1], beam[0]).normalize();
     this.vfx.circle.fire(_circleAt.copy(beam[0]).addScaledVector(_circleDir, CIRCLE_AHEAD), _circleDir, charged);
-    this.lastZoltraakAt = this.elapsed;
-    if (!charged) {
-      if (bend !== 0) this.zoltraakSide = -this.zoltraakSide;
-      this.zoltraakRoll = rand();
-    }
     this.audio.cast('beam');
     this.audio.impact(charged);
     this.castKind = 'beam';

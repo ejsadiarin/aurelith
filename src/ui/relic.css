@@ -229,14 +229,29 @@
 .ultimate-ring { clip-path: none; border-radius: 50%; }
 .ultimate-slot .slot-icon { inset: 6px !important; }
 .hotbar-wrap .ultimate-slot .slot-key { bottom: -9px; }
-/* ---------- vitals: two lines of light ---------- */
-.vitals-body { background: linear-gradient(90deg, rgba(14, 16, 17, 0.62), rgba(14, 16, 17, 0.28) 70%, transparent); clip-path: none; }
-.portrait-frame { box-shadow: 0 0 0 1px var(--gold-line); border-radius: 50%; }
-.vitals .bar-track { height: 7px; background: rgba(8, 9, 10, 0.55); clip-path: none; border-radius: 4px; box-shadow: 0 0 0 1px rgba(250, 241, 219, 0.26); }
-.vitals .mana-row .bar-track { height: 4px; }
+/* ---------- vitals: who you are, then health and Focus with their numbers ---------- */
+.vitals { width: 288px; height: 70px; }
+.portrait-frame { width: 70px; height: 70px; flex-basis: 70px; box-shadow: 0 0 0 1px var(--gold-line); border-radius: 50%; }
+.vitals-body { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 70px; padding: 0 14px 0 20px; background: linear-gradient(90deg, rgba(14, 16, 17, 0.66), rgba(14, 16, 17, 0.42) 72%, transparent); clip-path: none; }
+.vitals .identity-row { display: block; min-height: 0; margin: 0; }
+.vitals .identity-row > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.vitals .combat-state { display: none; }
+.vitals .hud-name { overflow: hidden; font: 700 15px/1.1 var(--sans); letter-spacing: 0.01em; color: #fff; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); white-space: nowrap; }
+.vitals .hud-title { flex: none; margin: 0; font: 600 11px/1.1 var(--sans); letter-spacing: 0; color: #ecdcae; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.vitals.sandbox .hud-title::after { display: none; }
+.vitals .bar-row { position: relative; display: block; margin: 0; }
+.vitals .bar-track { height: 16px; width: 100%; background: rgba(8, 9, 10, 0.62); clip-path: none; border-radius: 4px; box-shadow: 0 0 0 1px rgba(250, 241, 219, 0.26); }
+.vitals .mana-row .bar-track { height: 14px; width: 100%; }
 .vitals .bar-fill { border-radius: 4px; }
-.vitals .bar-fill.hp { background: linear-gradient(180deg, #e9ffb8, #a5d94a 60%, #86bf36); }
-.vitals .bar-fill.mp { background: linear-gradient(180deg, #d6fff6, #6fdccb 60%, #46b9a8); }
+/* Deep enough for white figures to stand on. */
+.vitals .bar-fill.hp { background: linear-gradient(180deg, #86b83c, #5c8f27 60%, #4a7a1e); }
+.vitals .bar-fill.mp { background: linear-gradient(180deg, #3fa99c, #22857a 60%, #1a7067); }
+.vitals .bar-label,
+.vitals .bar-text { position: absolute; z-index: 2; top: 0; width: auto; padding: 0; background: none; opacity: 1; color: #fff; font: 700 11px/16px var(--sans); font-variant-numeric: tabular-nums; letter-spacing: 0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); pointer-events: none; }
+.vitals .bar-label { left: 7px; }
+.vitals .bar-text { right: 7px; }
+.vitals .mana-row .bar-label,
+.vitals .mana-row .bar-text { line-height: 14px; }
 .vitals .level-chip { background: rgba(14, 16, 17, 0.9); border-color: var(--gold-line); }
 
 /* ---------- objective and menu buttons: marks on the picture, no boxes ---------- */

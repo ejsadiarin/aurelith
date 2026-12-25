@@ -444,8 +444,12 @@ export class AnimeArts extends ActionVerbs {
     const killed = super.applyHit(enemy, amount, crit, source, blackCorona ? 'heavy' : weight);
     if (blackCorona) this.coronaBlow(enemy);
     if (this.corona.contact(this.elapsed)) this.coronaEarned();
-    this.coronaRhythmTick(enemy);
+    if (this.corona.active) this.coronaRhythmTick(enemy);
     return killed;
+  }
+
+  protected override critChance(): number {
+    return super.critChance() + (this.corona.active ? CORONA.critBonus : 0);
   }
 
   private coronaEarned(): void {
