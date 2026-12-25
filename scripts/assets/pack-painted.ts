@@ -19,6 +19,8 @@ const DIR = 'public/assets/models/vrm';
 const WARDROBE: Record<string, Array<[RegExp, number, number]>> = {
   field: [[/Liner/, 2900, 0.006], [/HAIR/, 11300, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 12300, 0.002]],
   town: [[/Liner/, 5000, 0.006], [/HAIR/, 11000, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 10500, 0.002]],
+  // Elian from his sheets (elian.py): steel on his shoulders, skirts and a cape whose linings keep every triangle.
+  drawn: [[/Liner/, 4000, 0.006], [/HAIR/, 11600, 0.002], [/Skin_SKIN/, 4300, 0.001], [/Steel/, 1000, 0.002], [/Gold/, 300, 0.002], [/_CLOTH/, 11000, 0.002]],
   ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 10500, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
 };
 const BUDGET: Array<[RegExp, number, number]> = WARDROBE[hero.split('-')[1]] ?? (hero.endsWith('-seaside')
@@ -159,7 +161,8 @@ console.log(`${hero}.vrm: ${out.length >> 10} KB (sheet ${sheet.length >> 10}) Â
 const small = (image: sharp.Sharp): Promise<Buffer> => image.removeAlpha().webp({ quality: 84, smartSubsample: true }).toBuffer();
 const painted = ['ivory', 'lagoon', 'coral', 'midnight'].filter((name) => existsSync(`${from}.${name}.png`));
 const colours: Array<[string, () => Promise<Buffer>]> = painted.map((name) => [name, () => small(sharp(`${from}.${name}.png`).resize(2048, 2048))]);
-if (!painted.length) {
+// Elian's navy lies outside the hues the dyes turn: his other colours come when he has some.
+if (!painted.length && !hero.startsWith('elian')) {
   const { data, info } = await sharp(picture).resize(2048, 2048).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   for (const [name, to] of Object.entries(DYES)) colours.push([name, () => small(sharp(dye(data, to), { raw: { width: info.width, height: info.height, channels: 4 } }))]);
 }

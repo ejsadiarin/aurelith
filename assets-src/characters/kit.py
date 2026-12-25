@@ -110,9 +110,10 @@ class Base:
 class Rig:
     """TPOSE: the joints at rest; POSED: in the drawing's stance; BEND: the turn each bone has there."""
 
-    def __init__(self, base, posed, hand, curl=0.2, head=1.0, splay=None):
+    def __init__(self, base, posed, hand, curl=0.2, head=1.0, splay=None, thumb=0.75):
         """`posed`: the joints as drawn; arms and fingers follow from them. `hand`, `head`: their size against the base body's.
-        `splay`: his legs stand apart in the drawing, the toes this far (radians) outward; at rest they hang straight."""
+        `splay`: his legs stand apart in the drawing, the toes this far (radians) outward; at rest they hang straight.
+        `thumb`: how far it stands off the hand's own plane there (less than 0: toward the palm)."""
         self.base, self.hand = base, hand
         self.POSED, self.TPOSE, self.BEND, self.PARENT = dict(posed), {}, {}, {}
         for n in ("Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"):
@@ -132,7 +133,7 @@ class Rig:
                 for k in (1, 2, 3):
                     n, up = f"Bip_{s}_{f}{k}", f"Bip_{s}_Hand" if k == 1 else f"Bip_{s}_{f}{k-1}"
                     self.TPOSE[n] = self.TPOSE[f"Bip_{s}_Hand"] + (base.was(n) - base.was(f"Bip_{s}_Hand")) * hand
-                    self.BEND[n] = self.BEND[up] @ (about(P(1, 0, 0), 0.75 if k == 1 else 0.0) @ about(P(0, 0, x), 0.12 if k == 1 else 0.0) if f == "Thumb" else about(P(0, 0, x), -curl))
+                    self.BEND[n] = self.BEND[up] @ (about(P(1, 0, 0), thumb if k == 1 else 0.0) @ about(P(0, 0, x), 0.12 if k == 1 else 0.0) if f == "Thumb" else about(P(0, 0, x), -curl))
                     self.POSED[n] = self.POSED[up] + self.BEND[up] @ (self.TPOSE[n] - self.TPOSE[up])
         if splay is not None:
             for s, x in (("L", -1), ("R", 1)):

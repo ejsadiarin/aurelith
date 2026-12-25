@@ -30,13 +30,13 @@ f4 = lambda *q: [((x - 229) / H4, 166 + (y - 496) / H4) for x, y in q]
 s4 = lambda *q: [(546 + (x - 948) / 2.8, 166 + (y - 483) / 2.76) for x, y in q]
 b4 = lambda *q: [(-(x - 1524) / H4, 166 + (y - 496) / H4) for x, y in q]
 
-JACKET, JACKET_LIT, JACKET_LOW, SLEEVE, SLEEVE_LOW, COLLAR, INK = RGB(0x2E426D, 0x35497A, 0x253558, 0x26355B, 0x1D2744, 0x233153, 0x0D101C)
-COAT, COAT_LOW, LINING, LINING_LOW, TRIM, TRIM_LOW = RGB(0x253457, 0x1D2848, 0x556898, 0x3E5080, 0xE6EBF7, 0xBCC6E4)
-TROUSER, TROUSER_LIT, TROUSER_LOW, SHOE, SHOE_LIT, SHOE_LOW, BLACK, BLACK_LIT = RGB(0x282C3B, 0x343A4C, 0x1B1E2A, 0x292A36, 0x3E404F, 0x1A1A23, 0x262732, 0x363847)
-STRAP, STRAP_LIT, STRAP_LOW, STEEL, STEEL_LIT, STEEL_LOW = RGB(0x57453F, 0x6E5A50, 0x3C2E2F, 0x6779B0, 0x8897CD, 0x4C5C92)
+JACKET, JACKET_LIT, JACKET_LOW, SLEEVE, SLEEVE_LOW, COLLAR, INK = RGB(0x293C60, 0x30446D, 0x213050, 0x212F4E, 0x19233C, 0x213050, 0x0D101C)
+COAT, COAT_LOW, LINING, LINING_LOW, TRIM, TRIM_LOW = RGB(0x223152, 0x1B2642, 0x52648F, 0x3B4B76, 0xE6EBF7, 0xBCC6E4)
+TROUSER, TROUSER_LIT, TROUSER_LOW, SHOE, SHOE_LIT, SHOE_LOW, BLACK, BLACK_LIT = RGB(0x232733, 0x2C3140, 0x171A24, 0x24252F, 0x383A47, 0x17171F, 0x24252F, 0x33353F)
+STRAP, STRAP_LIT, STRAP_LOW, STEEL, STEEL_LIT, STEEL_LOW = RGB(0x4C3C38, 0x604F47, 0x35292A, 0x5C6FA0, 0x7787B6, 0x465586)
 SILVER, SILVER_LIT, SILVER_LOW = RGB(0xC8CCD8, 0xF4F6FC, 0x8F96AC)
-SKIN, SKIN_LOW, NECK, ROSE, OUTLINE = RGB(0xFBE5D8, 0xE9B8AC, 0xE2AFA3, 0xDC9F95, 0x2A1518)
-HAIR, HAIR_LIT, HAIR_LOW, GLOSS, STRAND = RGB(0x272A36, 0x353946, 0x191A23, 0x4C5064, 0x0A0A11)
+SKIN, SKIN_LOW, NECK, ROSE, OUTLINE = RGB(0xFFEEE2, 0xEBBFB2, 0xDFA99C, 0xDC9F95, 0x2A1518)
+HAIR, HAIR_LIT, HAIR_LOW, GLOSS, STRAND = RGB(0x22242F, 0x2C2F3B, 0x181921, 0x474B5E, 0x08080E)
 
 # ---------------------------------------------------------------- measured
 #        row   half width, front, back: the trunk
@@ -48,14 +48,14 @@ HEM_ = [[872, 61.7, 26, 602, 652.6], [890, 62.3, 25.2, 602, 652.4], [904, 62.8, 
 #        along the arm (0 shoulder, 1 elbow, 2 wrist), half width from the front, from the side
 SLEEVES = [[0.0, 27, 32], [0.3, 27, 31.5], [0.6, 26.4, 30.6], [0.8, 24.8, 28.6], [0.92, 25.4, 27.6], [1.0, 24.4, 28.2], [1.1, 25.2, 29], [1.25, 25, 28.4], [1.45, 21, 22.5], [1.7, 14.5, 15.5], [1.9, 11.6, 13], [2.0, 11.2, 12.8]]
 #        row   front edge (off, z), outermost (off, z), back edge (off, z): the skirts of the coat
-COATS = [[404, 24, 547, 70.5, 603, 0.8, 653], [411, 24.6, 546.5, 73, 604, 0.8, 656], [431, 26, 546.5, 82, 607, 0.8, 660], [451, 27.6, 547, 88.6, 610, 0.8, 664], [471, 29.2, 547.4, 93.2, 612, 0.8, 667], [511, 32.6, 548.5, 101.8, 616, 0.8, 672], [540, 35.2, 549.5, 107.8, 619, 0.9, 676], [571, 38, 551, 114.4, 622, 1.6, 680], [611, 41.6, 552.5, 122.4, 625, 3, 685.5], [671, 45.8, 555.5, 134, 629, 5.2, 693.5], [711, 48.6, 557.5, 141.4, 632, 6.6, 698.5], [771, 52.4, 560, 152, 636, 9, 706], [831, 56, 562.5, 161, 640, 11.4, 713], [853, 57.4, 563.5, 164, 642, 12.2, 715.5]]
+COATS = [[404, 24, 544.5, 71, 601, 0.8, 654], [411, 24.6, 542.8, 73.5, 602, 0.8, 657], [431, 26, 539.8, 81.5, 604, 0.8, 661], [451, 27.6, 538.2, 88, 606, 0.8, 663.5], [471, 29.2, 537.6, 92.6, 608, 0.8, 665], [511, 32.6, 540.5, 101, 612, 0.8, 667.5], [540, 35.2, 544.5, 107, 615, 0.9, 670.5], [571, 38, 548.5, 113.6, 618, 1.6, 674.5], [611, 41.6, 552, 121.6, 622, 3, 681], [671, 45.8, 555.5, 133.2, 627, 5.2, 689.5], [711, 48.6, 557.5, 141, 631, 6.6, 695], [771, 52.4, 560, 151, 636, 9, 703], [831, 56, 562.5, 159.5, 640, 11.4, 711.5], [853, 57.4, 563.5, 162, 642, 12.2, 714.5]]
 HEM = 852.0
 #        row   half width, middle (z), edge (z): the cape, over the skirts
-CAPE = [[185, 31, 653.5, 643], [196, 33.4, 660.5, 650], [212, 36, 669, 659], [230, 39.5, 674.5, 665], [250, 44, 676.5, 667.5], [300, 55, 676.5, 666], [340, 66.5, 676.5, 662], [380, 79, 676.5, 657], [430, 88.5, 677, 653], [480, 95.5, 679.5, 651.5], [540, 104, 686, 654.5], [600, 111.5, 693.5, 660], [660, 118.5, 701.5, 666], [716, 125, 709.5, 671.5], [760, 130, 716, 676]]
+CAPE = [[185, 31, 653.5, 643], [196, 33.4, 660.5, 650], [212, 36, 669, 659], [230, 39, 673.5, 665], [250, 42.5, 675, 667], [300, 51, 674, 664], [340, 58.5, 673, 660], [380, 66.5, 672, 655], [430, 78, 671.5, 651], [480, 90, 673, 648.5], [540, 101, 678.5, 651], [600, 110.5, 686.5, 657], [660, 118, 695.5, 664], [716, 124.5, 704, 670.5], [760, 129.5, 710.5, 676]]
 CAPE_HEM = [(-140, 754), (-131, 749), (-100, 733), (-66, 729), (-32, 727), (0, 722), (31, 727), (66, 728), (100, 733), (127, 748), (140, 752)]
 CAPE_SLITS = [[(24, 520), (31.5, 790), (72, 790)], [(-33, 647), (-32, 790), (-88, 790)]]
 #        row   half width, front, back: the hair as one mass, without the locks that leave it
-SHELL = [[29.6, 0.5, 594, 597], [30.4, 10, 584, 607], [32.4, 20, 575, 617.5], [36.5, 32, 566, 628.5], [43.5, 43, 557, 640], [52.5, 50, 549.6, 649], [62, 53.6, 544.4, 654.6], [76, 56.6, 539, 659.6], [88, 57.4, 536.8, 661], [98, 56, 536.4, 660.4], [108, 52, 537, 657.4], [118, 46.5, 539, 653], [128, 41, 545, 648.4], [138, 36, 555, 643.6], [148, 31, 568, 638.6], [158, 27, 580, 635.4], [168, 24.5, 588, 634]]
+SHELL = [[29.6, 0.5, 594, 597], [30.4, 10, 584, 607], [32.4, 20, 575, 617.5], [36.5, 32, 566, 628.5], [43.5, 43, 557, 640], [52.5, 50, 549.6, 649], [62, 53.6, 544.4, 654.6], [76, 56.6, 539, 659.6], [88, 57.4, 536.8, 661], [98, 56, 536.4, 660.4], [108, 52, 537, 657.4], [118, 46.5, 539, 654], [128, 41, 545, 650.4], [138, 36.5, 555, 646.4], [148, 32, 568, 642.6], [158, 28.6, 580, 640], [168, 26.5, 588, 639]]
 
 # ---------------------------------------------------------------- the body and its bones
 
@@ -73,11 +73,11 @@ SPLAY = math.radians(21)
 for s, x in (("L", 1), ("R", -1)):
     m = lambda o, r, z: XYZ(x * o, r, z)
     posed |= {f"Bip_{s}_{n}": m(*q) for n, q in dict(Shoulder=(14, 204, 618), UpperArm=(90, 217, 638), LowerArm=ELBOW, Hand=WRIST, UpperLeg=(43.5, 465, 609), LowerLeg=(52.4, 692, 617), Foot=ANKLE, ToeBase=(62.8, 982, 566)).items()}
-rig = Rig(base, posed, 1.0 * TALL / 1.96, curl=0.16, head=HEAD, splay=SPLAY)
+rig = Rig(base, posed, 1.0 * TALL / 1.96, curl=0.16, head=HEAD, splay=SPLAY, thumb=-0.25)
 model = Model(rig)
 put, chart = model.put, model.chart
 BONES = rig.BONES
-SHADE = dict(cloth=(0.70, 0.70, 0.80), skin=(0.93, 0.76, 0.73), hair=(0.80, 0.80, 0.86))
+SHADE = dict(cloth=(0.77, 0.77, 0.76), skin=(0.95, 0.80, 0.77), hair=(0.82, 0.82, 0.84))
 
 
 def body():
@@ -152,11 +152,11 @@ def body():
         np.add.at(q, e[:, 1], m[e[:, 0]])
         m = m + (q / np.maximum(deg, 1) - m) * soft * (1.0 if step % 2 == 0 else -1.04)
     v = m[i]
-    keep = row(v[f]).min(1) < 902
+    keep = (row(v[f]).min(1) < 890) & (row(v[f]).max(1) > 146)
     f = f[keep]
     n = calm(v, f, 20)
     c = along[f].mean(1)
-    flesh = (c > 1.72) | (row(v[f]).mean(1) < 184) & (c < 0) & (np.abs(off(v[f])).mean(1) < 27)
+    flesh = (c > 1.72) | (row(v[f]).mean(1) < 184) & (c < 0) & (np.abs(off(v[f])).mean(1) < np.where(row(v[f]).mean(1) < 171, 60, 27))
     full = Weights(rig, len(v))
     full.w[:, : w0.shape[1]] = w0
     ww = full.done()
@@ -181,9 +181,11 @@ def harness(p, t):
     behind = smooth(z, 606, 616)
     ahead_ = to_line([(63, 180), (61, 192), (36.8, 260), (35.6, 304)], o, r)
     back_ = to_line([(63, 180), (60.5, 192), (39.4, 257), (42.6, 306)], o, r)
-    over = np.where(r > 306, 20, ahead_ * (1 - behind) + back_ * behind) + 40 * (t > 0.18)
-    chest = r - (309.6 - 9.6 * np.clip(o / 77, 0, 1)) * (1 - behind) - (307 - 3.0 * np.clip(o / 77, 0, 1) ** 2) * behind + 40 * (t > 0.0) * (o > 84)
-    band = np.where((t > 0.3) & (t < 1.0), (t - 0.635) * 137.5, 20)
+    over = np.where(r > 306, 20, ahead_ * (1 - behind) + back_ * behind) + 400 * (t > 0.18)
+    chest = r - (309.6 - 9.6 * np.clip(o / 77, 0, 1)) * (1 - behind) - (307 - 3.0 * np.clip(o / 77, 0, 1) ** 2) * behind + 400 * ((r < 285) | (t > 0.0) & (o > 84))
+    a, b = (np.array(posed[n]) for n in ("Bip_L_UpperArm", "Bip_L_LowerArm"))
+    d = unit(b - a)
+    band = np.where((t > 0.3) & (t < 1.0), ((np.stack([-np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1) - a) @ d) / S - 86, 20)
     return over, chest, band
 
 
@@ -217,7 +219,7 @@ def suit(q):
     c = np.repeat(JACKET[None], len(r), 0)
     side = a - np.interp(r, [240, 290, 312, 340, 385], [70, 60, 55, 52, 54])
     c = mixed(c, JACKET_LOW, smooth(a - 39.8, -0.3, 0.3) * (r > 305) * 0.45 * fr)
-    c = mixed(c, JACKET_LOW * 0.92, smooth(side, -0.5, 0.5) * (r > 236) * 0.85 * (t < 0.3))
+    c = mixed(c, JACKET_LOW * 0.92, smooth(side, -0.5, 0.5) * smooth(r, 252, 286) * 0.85 * (t < 0.3))
     for l, w_ in (([(82, 236), (74, 262), (62, 284)], 3.0), ([(70, 252), (63, 268), (58, 290)], 1.6), ([(74, 226), (76, 240), (73, 252)], 0.9)):
         c = mixed(c, JACKET_LOW * 0.9, 0.7 * fr * pen(l, a, r, w_, 0.7))
     c = mixed(c, JACKET_LIT, 0.55 * fr * pen([(12, 222), (24, 216), (46, 221)], a, r, 2.6, 1.4))
@@ -272,8 +274,8 @@ def suit(q):
     # Trousers: a fly, folds that run from the crotch, a crease, folds at the knee.
     l_ = np.interp(r, *np.array(LEGS)[:, :2].T)
     d = a - l_
-    legs = mixed(TROUSER, TROUSER_LIT, 0.55 * smooth(q.n[:, 1] * 0.3 - nz * 0.5 + q.n[:, 0] * -np.sign(o) * 0.55, 0.42, 0.5) * (r > 520))
-    legs = mixed(legs, TROUSER_LOW, 0.55 * smooth(-d, 14, 15.5) * (r > 512) * smooth(r, 512, 600))
+    legs = mixed(TROUSER, TROUSER_LIT, 0.55 * smooth(q.n[:, 1] * 0.3 - nz * 0.5 + q.n[:, 0] * -np.sign(o) * 0.55, 0.42, 0.5) * smooth(r, 520, 620))
+    legs = mixed(legs, TROUSER_LOW, 0.55 * smooth(-d, 14, 15.5) * smooth(r, 512, 600))
     for l, w_ in (([(3, 505), (20, 512), (38, 528)], 2.2), ([(4, 498), (24, 496), (46, 488)], 1.6), ([(6, 515), (18, 532), (26, 556)], 1.8), ([(10, 480), (26, 474), (40, 462)], 0.9)):
         legs = mixed(legs, TROUSER_LOW, 0.85 * fr * pen(l, a, r, w_, 0.5))
     for l, w_ in (([(2, 500), (24, 510), (56, 504)], 1.8), ([(6, 470), (30, 480), (60, 474)], 1.0)):
@@ -291,11 +293,11 @@ def suit(q):
     # Skin: the neck in the collar's opening, the hands.
     flesh = mixed(SKIN, NECK, smooth(r, 176, 172) * 0.0)
     jaw = r - (155 + 0.40 * np.abs(a - 2)) - np.where(o > 0, 0, 0)
-    neck = mixed(mixed(SKIN, NECK, 0.12), NECK, np.where(z < 612, smooth(np.interp(a, [0, 10, 20, 24], [188, 180, 164, 158]) - r, -0.5, 0.5), smooth(152 - r, -0.5, 0.5)))
+    neck = mixed(mixed(SKIN, NECK, 0.12), NECK, smooth(np.interp(r, [138, 150, 172, 185], [613, 607, 593, 588]) - z, -0.5, 0.5))
     neck = mixed(neck, NECK * 0.82, 0.8 * line(z - (616 - (r - 140) * 0.5), 0.35) * smooth(np.abs(q.n[:, 0]), 0.4, 0.8))
     hand = mixed(np.repeat(SKIN[None], len(r), 0), SKIN_LOW, 0.5 * smooth(q.n[:, 1], 0.05, -0.45))
     hand = mixed(hand, SKIN_LOW, 0.75 * (1 - smooth(t, 1.93, 1.99)))  # the cuff's shade
-    bare = (t > 1.72) | (r < 186) & (t < 0) & (a < 27)
+    bare = (t > 1.72) | (r < 186) & (t < 0) & (a < np.where(r < 172, 60, 27))
     return np.where(bare[:, None], np.where((t > 1)[:, None], hand, neck), c)
 
 
@@ -308,8 +310,8 @@ def lock_paint(seed, n_lines, r0=None, gloss=True):
         v, x = q.uv[:, 1], np.sin(q.uv[:, 0] * math.tau)
         r, back = row(q.p), smooth(zed(q.p), 600, 640)
         c = mixed(HAIR, HAIR_LOW, 0.75 * smooth(r + 26 * back, 84, 150))
-        c = mixed(c, HAIR_LOW, 0.8 * smooth(x + 0.12 * np.sin(v * 8 + seed), 0.42, 0.5))
-        c = mixed(c, HAIR_LIT, 0.75 * smooth(-x + 0.1 * np.sin(v * 7 + seed), 0.5, 0.58) * smooth(v, 0.05, 0.25) * (1 - smooth(r, 90, 130)))
+        c = mixed(c, HAIR_LOW, 0.6 * smooth(x + 0.12 * np.sin(v * 8 + seed), 0.42, 0.5))
+        c = mixed(c, HAIR_LIT, 0.5 * smooth(-x + 0.1 * np.sin(v * 7 + seed), 0.5, 0.58) * smooth(v, 0.05, 0.25) * (1 - smooth(r, 90, 130)))
         if gloss:
             c = shine(c, q, x * 3 + seed)
         for at_, a, b, k in lines:
@@ -344,7 +346,7 @@ FRINGE = [
 ]
 #        the sides, seen from his left: (z, row)
 SIDES = [
-    s4((930, 40), (1330, 40), (1330, 330), (1262, 340), (1240, 372), (1228, 400), (1215, 425), (1205, 466), (1194, 440), (1185, 458), (1172, 412), (1160, 434), (1160, 415), (1146, 388), (1168, 352), (1166, 322), (1152, 300), (1138, 304), (1126, 316), (1119, 345), (1107, 364), (1094, 335), (1090, 340), (1081, 366), (1080, 334), (1052, 308), (1022, 280), (1000, 262)),
+    s4((930, 40), (1330, 40), (1330, 330), (1262, 340), (1240, 372), (1228, 400), (1215, 425), (1205, 466), (1194, 440), (1185, 458), (1172, 412), (1160, 434), (1160, 415), (1146, 388), (1168, 352), (1166, 322), (1152, 300), (1138, 304), (1126, 316), (1119, 345), (1107, 364), (1094, 335), (1090, 340), (1081, 366), (1080, 334), (1068, 326), (1056, 306), (1046, 318), (1034, 296), (1016, 316), (1006, 290), (990, 316), (976, 300), (962, 322), (930, 330)),
 ]
 BACK = [b4((1340, 40), (1710, 40), (1690, 330), (1640, 372), (1606, 420), (1598, 476), (1586, 452), (1573, 480), (1562, 450), (1541, 484), (1537, 464), (1524, 489), (1511, 462), (1509, 485), (1491, 450), (1489, 480), (1476, 448), (1456, 482), (1448, 455), (1442, 420), (1410, 372), (1360, 330))]
 within = lambda polys, x, y: np.max([inside(p, x, y) for p in polys], 0)
@@ -372,17 +374,17 @@ def crown(q):
     # Locks fan out from the crown; each has a shaded side and an ink line between it and the next.
     fan = a + 0.10 * np.sin(r * 0.045 + a * 3) * smooth(r, 30, 90)
     rnd = np.random.default_rng(3)
-    edges = np.sort((np.arange(26) + rnd.uniform(-0.32, 0.32, 26)) / 26 * math.tau - math.pi)
-    i = np.clip(np.searchsorted(edges, fan) - 1, 0, 25)
+    edges = np.sort((np.arange(19) + rnd.uniform(-0.3, 0.3, 19)) / 19 * math.tau - math.pi)
+    i = np.clip(np.searchsorted(edges, fan) - 1, 0, 18)
     nxt = np.append(edges[1:], edges[0] + math.tau)[i]
     f = (fan - edges[i]) / (nxt - edges[i])
     wide = np.maximum(np.interp(r, [30, 40, 60, 90, 160], [3, 26, 48, 57, 40]), 1)
-    c = mixed(c, HAIR_LOW, 0.75 * smooth(f + 0.1 * np.sin(r * 0.09 + i), 0.72, 0.76) * smooth(r, 34, 48))
+    c = mixed(c, HAIR_LOW, 0.75 * smooth(f + 0.1 * np.sin(r * 0.09 + i), 0.72, 0.76) * smooth(r, 34, 48) * 0.7)
     c = mixed(c, HAIR_LIT, 0.55 * (1 - smooth(np.abs(f - 0.22), 0.09, 0.12)) * smooth(r, 34, 44) * (1 - smooth(r, 84, 110)))
     c = shine(c, q, 0)
     d = np.minimum(f, 1 - f) * (nxt - edges[i]) * wide
     c = mixed(c, STRAND, (1 - smooth(d, 0.22, 0.55)) * 0.85 * smooth(np.sin(i * 7.7) * 20 + r, 26, 40))
-    for j in range(40):
+    for j in range(16):
         at_, top, end = rnd.uniform(-math.pi, math.pi), rnd.uniform(36, 90), rnd.uniform(60, 150)
         if end < top + 22:
             end = top + 22
@@ -419,18 +421,20 @@ def hair():
 
     count = [0]
 
-    def strand(pts, wide, thick=0.5, hold=None, top=0.55, nv=11, nu=9, lines=2, taper=0.8):
+    def strand(pts, wide, thick=0.5, hold=None, top=0.55, nv=11, nu=9, lines=2, taper=0.8, sunk=3.4, full=0.62):
         """A lock along points (off, row, z), `wide` px at its broadest, its flat side to the head, running out in a point."""
         q = np.array(pts, float)
         s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
         t = np.linspace(0, 1, nv) ** 0.92
         c = curve(np.concatenate([s_[:, None], q], 1), t * s_[-1])
         p = XYZ(*c.T)
-        T = unit(np.gradient(p, axis=0))
         out = unit(p - XYZ(0, np.clip(c[:, 1] + 6, 82, 118), 600))
+        p = p - out * (sunk * S * (1 - smooth(t, 0, 0.3 if sunk < 5 else 0.5)))[:, None]  # its root lies under the others
+        T = unit(np.gradient(p, axis=0))
         N = unit(out - T * (out * T).sum(1, keepdims=True))
         B = np.cross(T, N)
-        w = np.maximum(wide * (top + (1 - top) * smooth(t, 0, 0.35)) * np.clip((1 - t) / 0.62, 0, 1) ** taper, 0.12) * S
+        w = np.maximum(wide * (top + (1 - top) * smooth(t, 0, 0.35)) * np.clip((1 - t) / full, 0, 1) ** taper, 0.12) * S
+        w[0] *= 0.5  # its root is not seen as a cut
         b = np.linspace(0, math.tau, nu)
         th = np.minimum(w * thick, 4.2 * S)
         v = (p[:, None] + B[:, None] * (w[:, None] * np.sin(b))[..., None] + N[:, None] * (th[:, None] * np.cos(b))[..., None]).reshape(-1, 3)
@@ -438,7 +442,7 @@ def hair():
         f = outward(v, f, np.repeat(p, nu, 0)[f].mean(1))
         i = count[0] = count[0] + 1
         chart(f"lock{i}", int(np.clip(wide * 11, 60, 150)), int(np.clip(s_[-1] * 3.2, 60, 380)), lock_paint(i, lines))
-        put(f"lock{i}", v, f, grid_uv(nu, nv), f"lock{i}", head(len(v)) if hold is None else hold(t.repeat(nu), v), "hair", keep=True)
+        put(f"lock{i}", v, f, grid_uv(nu, nv), f"lock{i}", head(len(v)) if hold is None else hold(t.repeat(nu), v), "hair", n=unit(normals(v, f) * 0.45 + np.repeat(out, nu, 0) * 0.55), keep=94)
 
     # On the head: the fringe's locks, the sides', the back's, each a little above the one mass.
     def before(pts, wide, lift=1.6, **k):
@@ -460,9 +464,12 @@ def hair():
     before([(232, 128), (258, 180), (268, 240), (262, 300), (268, 363)], 4.0, thick=0.4, lines=2, lift=1.0)
     before([(220, 130), (192, 180), (186, 240), (194, 300), (223, 360)], 4.4, thick=0.4, lines=2, lift=1.0)
     before([(214, 126), (168, 172), (148, 230), (150, 290), (137, 330)], 6.4, thick=0.34, lines=3, lift=1.2)
-    before([(244, 126), (290, 172), (306, 230), (314, 290), (322, 362)], 6.4, thick=0.34, lines=3, lift=1.2)
-    before([(206, 120), (138, 170), (114, 236), (118, 306), (141, 387)], 6.8, thick=0.36, lines=3, lift=2.0)
-    before([(252, 120), (322, 170), (346, 236), (342, 306), (321, 386)], 6.8, thick=0.36, lines=3, lift=2.0)
+    before([(244, 126), (290, 172), (302, 226), (306, 280), (317, 338)], 6.0, thick=0.34, lines=2, lift=1.2)
+    # The locks at the temples: over the outer end of the brow, then in to the cheek before the ear.
+    for sg in (1, -1):
+        strand([(sg * 6, 35, 578), (sg * 27, 48, 562), (sg * 42, 74, 557), (sg * 42.5, 98, 565), (sg * 33, 127, 581)], 9.6, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
+        strand([(sg * 8, 34.5, 581), (sg * 34, 46, 572), (sg * 50, 72, 570), (sg * 48.5, 98, 578), (sg * 38, 126, 591)], 9.0, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
+        strand([(sg * 5, 36, 575), (sg * 22, 52, 556), (sg * 35, 78, 548), (sg * 37.5, 98, 551), (sg * 33, 118, 560)], 7.6, 0.3, lines=2, nv=13, taper=0.75, full=0.45)
     aside([(1040, 118), (1052, 190), (1072, 270), (1082, 366)], 5.6, thick=0.36, lines=3, lift=1.2)
     aside([(1046, 114), (1082, 180), (1104, 260), (1107, 365)], 6.6, thick=0.36, lines=3, lift=1.8)
     aside([(1052, 112), (1112, 170), (1150, 235), (1171, 318)], 7.4, thick=0.34, lines=3, lift=2.2)
@@ -481,7 +488,7 @@ def hair():
     # What leaves it: the locks of the outline, from the front (his left, his right), from the side (before, behind).
     def out(pts, zs, wide, thick=0.75, **k):
         q = np.array(f4(*pts))
-        strand(np.stack([q[:, 0], q[:, 1], np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(zs)), zs)], 1), wide, thick, **k)
+        strand(np.stack([q[:, 0], q[:, 1], np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(zs)), zs)], 1), wide * 1.2, thick, **dict(dict(top=0.8, taper=0.9, sunk=7), **k))
 
     out([(262, 118), (300, 114), (345, 146), (380, 180), (411, 194)], (590, 598, 604), 7.4, 0.62, lines=3)
     out([(196, 118), (150, 118), (108, 146), (76, 180), (45, 192)], (590, 598, 604), 7.4, 0.62, lines=3)
@@ -498,12 +505,12 @@ def hair():
         q = np.array(s4(*pts))
         x = np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(os_)), os_)
         for sg in (1, -1) if both else (1,):
-            strand(np.stack([sg * x, q[:, 1], q[:, 0]], 1), wide, thick, **k)
+            strand(np.stack([sg * x, q[:, 1], q[:, 0]], 1), wide * 1.2, thick, **dict(dict(top=0.8, taper=0.9, sunk=7), **k))
 
     along_side([(1034, 122), (1000, 116), (960, 126), (922, 129)], (0, -10, -20), 6.0, 0.55)
     along_side([(985, 136), (950, 170), (930, 200), (907, 227)], (14, 22, 26), 6.4, 0.6)
     along_side([(985, 140), (944, 184), (924, 232), (900, 295)], (-14, -24, -30), 6.6, 0.6)
-    along_side([(928, 230), (920, 270), (922, 306), (918, 343)], (20, 21, 20), 5.4, 0.55)
+    along_side([(940, 200), (922, 256), (922, 306), (918, 343)], (3, 6, 8), 5.4, 0.55)
     along_side([(1090, 108), (1160, 104), (1210, 126), (1240, 146), (1273, 153)], (8, 14, 18), 7.6, 0.6, lines=3)
     along_side([(1226, 150), (1254, 180), (1274, 208), (1297, 241)], (-12, -20, -22), 7.4, 0.62)
     along_side([(1262, 210), (1274, 240), (1282, 264), (1290, 289)], (22, 24, 25), 6.4, 0.6)
@@ -514,10 +521,10 @@ def hair():
     # From the crown: one over each side, one back, and the curl that stands up (sheets 02 and 06 have it lean to his right).
     crown_ = lambda name, pts: (lambda nm: lambda t, v: rig.column(nm, "Bip_C_Head", t * (len(pts) - 0.4)).done())(rig.chain(name, pts, "Bip_C_Head"))
     tip = lambda name, q: crown_(name, [XYZ(*p) for p in q])
-    out([(224, 122), (204, 102), (178, 95), (148, 101), (114, 121)], (592, 586, 580), 4.2, 0.6, hold=tip("HairTuftR_", [(-9, 28, 588), (-18, 25.5, 585)]))
-    along_side([(1042, 116), (1070, 98), (1120, 89), (1160, 95), (1206, 112)], (2, 6, 10), 4.8, 0.55, hold=tip("HairTuftB_", [(5, 29, 592), (7, 26, 610)]))
+    out([(224, 122), (204, 102), (178, 95), (148, 101), (114, 121)], (592, 586, 580), 4.2, 0.6, sunk=2, hold=tip("HairTuftR_", [(-9, 28, 588), (-18, 25.5, 585)]))
+    along_side([(1042, 116), (1070, 98), (1120, 89), (1160, 95), (1206, 112)], (2, 6, 10), 4.8, 0.55, sunk=2, hold=tip("HairTuftB_", [(5, 29, 592), (7, 26, 610)]))
     curl = [(0.6, 37, 583), (0.2, 28, 580.5), (-0.4, 21, 579), (-4.5, 15, 582), (-12, 11.6, 588), (-23, 11.8, 594)]
-    strand(curl, 3.3, 0.85, hold=tip("HairCurl_", [curl[0], (-0.2, 24, 580), (-6, 14, 583)]), top=0.75, nv=14, lines=1, taper=0.75)
+    strand(curl, 3.3, 0.85, sunk=0, hold=tip("HairCurl_", [curl[0], (-0.2, 24, 580), (-6, 14, 583)]), top=0.75, nv=14, lines=1, taper=0.75)
 
 
 # ---------------------------------------------------------------- collar, belt, skirts, cape, shoulders, cuffs, shoes
@@ -591,11 +598,11 @@ def collars(bv, bw, arm):
     stand("stand", 2.6, ([0, 20, 60, 180], [170, 169.5, 166, 160]), ([0, 40, 60, 180], [201, 198, 192, 186]), lambda h: 31 - 2.2 * h, lambda h: 575.5 + 3.5 * h, lambda h: 645 - 1.5 * h, 1.6, inner)
     # The neck runs on up behind the jaw and under the hair.
     ro = np.linspace(112, 172, 13)
-    v = rings([[112, 34, 596, 656], [122, 32.5, 598, 652], [132, 30.5, 600, 648], [142, 27.5, 599, 643.5], [152, 24.2, 594, 640], [162, 22.4, 590, 638], [174, 22.4, 588.5, 637]], ro, 34)
+    v = rings([[112, 32, 596, 648], [122, 30.6, 598, 645.5], [132, 28.6, 600, 642.5], [142, 26, 599, 639.6], [152, 23.8, 594, 637.4], [162, 22.4, 590, 636.4], [174, 22.4, 588.5, 636.4]], ro, 34)
 
     def nape(q):
         r, a = row(q.p), np.abs(off(q.p))
-        c = mixed(SKIN, NECK, np.where(zed(q.p) < 614, smooth(np.interp(a, [0, 10, 20, 26, 34], [190, 180, 164, 156, 146]) - r, -0.5, 0.5), smooth(150 - r, -0.5, 0.5)))
+        c = mixed(SKIN, NECK, smooth(np.interp(r, [126, 138, 150, 172, 185], [622, 613, 607, 593, 588]) - zed(q.p), -0.5, 0.5))
         return mixed(c, NECK * 0.82, 0.8 * line(zed(q.p) - (622 - (r - 140) * 0.5), 0.35) * smooth(np.abs(q.n[:, 0]), 0.4, 0.8))
 
     chart("nape", 420, 160, nape)
@@ -648,17 +655,18 @@ def hem_white(c, d, wide, gap, thin, dark):
 
 
 def skirts():
-    NU, NV = 41, 34
-    k_, r_ = np.meshgrid(np.linspace(0, 1, NU), np.concatenate([np.linspace(404, 470, 8), np.linspace(484, HEM, NV - 8)]))
+    # Few triangles, but the very same ones outside and in, or the lining shows through at a run.
+    NU, NV = 25, 21
+    k_, r_ = np.meshgrid(np.linspace(0, 1, NU), np.concatenate([np.linspace(404, 470, 5), np.linspace(494, HEM, NV - 5)]))
 
     def surface(k, r):
         xf, zf, xs, zs, xb, zb = curve(COATS, r).T
         m = 0.46
         a, b = np.clip(k / m, 0, 1) * math.pi / 2, np.clip((k - m) / (1 - m), 0, 1) * math.pi / 2
-        e = 0.92
+        e = 0.78 + 0.14 * smooth(r, 520, 680)
         x = np.where(k < m, xf + (xs - xf) * np.sin(a) ** e, xb + (xs - xb) * np.cos(b) ** e)
         z = np.where(k < m, zs - (zs - zf) * np.cos(a) ** e, zs + (zb - zs) * np.sin(b) ** e)
-        slant = 0.5 * (k < m) * smooth(r, 420, 520)  # the front turns its corner on a slant
+        slant = 0.42 * (k < m) * smooth(r, 580, 700)  # the front turns its corner on a slant
         x, z = x + (xf + (xs - xf) * k / m - x) * slant, z + (zf + (zs - zf) * k / m - z) * slant
         d = 1.7 * smooth(r, 480, 820) * np.sin(k * math.tau * 3.5 + 0.8)
         return x + d * np.sin(np.pi * k), z - d * np.cos(np.pi * k), r - 11.5 * np.sin(np.pi * np.clip(k * 1.04, 0, 1)) ** 0.8 * smooth(r, 560, HEM)
@@ -720,9 +728,9 @@ def skirts():
             rig.column(names[i], "Bip_C_Hips", d, w, np.clip(1 - np.abs(g - i), 0, 1))
         ww = w.done()
         uv = np.stack([k_.ravel(), (r_.ravel() - 404) / (HEM - 404)], 1)
-        put("coat" + s, v, f, uv, "coat", ww, n=n, extra=extra, keep=1500)
+        put("coat" + s, v, f, uv, "coat", ww, n=n, extra=extra, keep=True)
         deep = 0.0004 + 0.0026 * smooth(np.minimum(np.minimum(extra["front"], extra["back"]), HEM - r_.ravel()), 0, 4)
-        put("lining" + s, v - n * deep[:, None], f[:, ::-1], uv, "lining", ww, "liner", n=-n, extra=extra, keep=1500)
+        put("lining" + s, v - n * deep[:, None], f[:, ::-1], uv, "lining", ww, "liner", n=-n, extra=extra, keep=True)
 
     # From the side the sheets show the far skirt's front before the near one's, whichever side one stands on: cloth that only its inside shows.
     def inner(q):
@@ -736,7 +744,7 @@ def skirts():
     chart("inner", 160, 460, inner)
     ro, u = np.linspace(414, HEM, 24), np.linspace(0, 1, 5)
     x, z, _ = surface(np.zeros(len(ro)), ro)
-    ahead = np.interp(ro, [414, 500, 700, 853], [6, 14, 33, 47])
+    ahead = np.interp(ro, [414, 500, 700, 853], [1.5, 9, 31, 47])
     for s, sg in (("L", 1), ("R", -1)):
         v = XYZ(sg * (x[:, None] - 1.0 * u), ro[:, None], z[:, None] + 1.5 - (ahead + 1.5)[:, None] * u).reshape(-1, 3)
         f = quads(len(u), len(ro))
@@ -746,8 +754,8 @@ def skirts():
 
 
 def cape(bv, bw, arm):
-    NU, NV = 53, 60
-    u_, r_ = np.meshgrid(np.linspace(-1, 1, NU), np.concatenate([np.linspace(185, 240, 10), np.linspace(250, 500, 16), np.linspace(508, 760, NV - 26)]))
+    NU, NV = 25, 27
+    u_, r_ = np.meshgrid(np.linspace(-1, 1, NU), np.concatenate([np.linspace(185, 240, 6), np.linspace(262, 500, 9), np.linspace(520, 760, NV - 15)]))
 
     def surface(u, r):
         w, zm, ze = curve(CAPE, r).T
@@ -785,11 +793,11 @@ def cape(bv, bw, arm):
             c = mixed(c, COAT * 1.2, 0.5 * (1 - smooth(np.abs(u - at_), 0.012, 0.02)) * smooth(r, 260, 360))
         c = mixed(c, COAT_LOW * 0.8, 0.8 * (1 - smooth(r, 188, 192)))
         # White down both sides and round the tails; one side of each slit has it broad.
-        on = smooth(r, 300, 420)
+        on = smooth(r, 226, 260)
         c = mixed(c, TRIM, line(q.side - 7.4, 1.2) * on)
         c = mixed(c, TRIM, line(q.hem - 23, 1.9) * (q.slit > 2.4) * (q.side > 5))
         broad = np.minimum(np.minimum(q.hem - 14.5, q.side - 3.2), np.where((q.x < 32) & (q.x > 0) | (q.x < -33) & (q.x > -50), q.slit - 3.8, 9))
-        broad = np.where(r < 330, 9, broad)
+        broad = np.where(r < 236, 9, broad)
         c = mixed(c, INK, line(broad, 0.6) * 0.8)
         c = mixed(c, TRIM, 1 - smooth(broad, -0.35, 0.35))
         return mixed(c, TRIM_LOW, 0.5 * (c.min(1) > 180) * (np.sin(u * math.pi * 3.6 + 0.4) > 0.6))
@@ -804,8 +812,8 @@ def cape(bv, bw, arm):
     chart("capeinside", 240, 460, lining)
     uv = np.stack([(u + 1) / 2, (r - 185) / 575], 1)
     extra = dict(u=u, r=r, hem=hem, slit=slit, side=side, x=x)
-    put("cape", v, f, uv, "cape", ww, n=n, extra=extra, keep=1500)
-    put("capeinside", v - n * (0.0004 + 0.0022 * smooth(np.minimum(np.minimum(hem, slit), side), 0, 4))[:, None], f[:, ::-1], uv, "capeinside", ww, "liner", n=-n, extra=extra, keep=1500)
+    put("cape", v, f, uv, "cape", ww, n=n, extra=extra, keep=True)
+    put("capeinside", v - n * (0.0004 + 0.0022 * smooth(np.minimum(np.minimum(hem, slit), side), 0, 4))[:, None], f[:, ::-1], uv, "capeinside", ww, "liner", n=-n, extra=extra, keep=True)
 
 
 def shoulders():
@@ -927,7 +935,7 @@ def shoes():
             c = mixed(c, TROUSER_LOW, 0.85 * smooth(np.abs(q.n[:, 0]), 0.6, 0.8) * pen(l, z, r, w_, 0.4))
         for l, w_ in (([(-20, 922), (0, 930), (20, 922)], 1.6), ([(-16, 940), (2, 936), (18, 942)], 1.0)):
             c = mixed(c, TROUSER_LOW, 0.85 * smooth(nz, 0.3, 0.5) * pen(l, d, r, w_, 0.4))
-        return mixed(mixed(c, TROUSER_LOW * 0.7, q.inn), INK, line(r - 954.6, 0.3) * 0.7)
+        return mixed(mixed(c, TROUSER_LOW * 0.7, q.inn), INK, line(r - 954.6, 0.3) * 0.7) * lit(q, 0.1)[:, None]
 
     chart("legging", 640, 260, legging)
     for s, sg in (("L", 1), ("R", -1)):
@@ -948,9 +956,9 @@ def shoes():
         e = 1 / np.interp(ro, [940, 985], [1.0, 1.22])[:, None]
         sx, cz = np.sign(np.sin(a)) * np.abs(np.sin(a)) ** e, np.sign(np.cos(a)) * np.abs(np.cos(a)) ** e
         z = (t[:, 1] + t[:, 2])[:, None] / 2 - (t[:, 2] - t[:, 1])[:, None] / 2 * cz
-        waist = lambda z: 1 - 0.20 * smooth(z, 575, 612) + 0.03 * smooth(z, 625, 650)
+        waist = lambda z: 1 - 0.17 * smooth(z, 575, 612) + 0.05 * smooth(z, 622, 645)
         loaf("shoe", x0 + t[:, 0, None] * sx * waist(z), np.repeat(ro[:, None], 37, 1), z, "shoe")
-        for name, rows_, z0, z1, half in (("welt", (991, 991.4, 998, 998.6), 516.6, 655.6, 24.4), ("sole", (998, 998.4, 1003.4, 1004), 516.8, 594, 24.2), ("heel", (985, 985.6, 1003.4, 1004), 606, 656, 21.6)):
+        for name, rows_, z0, z1, half in (("welt", (991, 991.4, 998, 998.6), 516.6, 655.6, 24.4), ("sole", (998, 998.4, 1003.4, 1004), 516.8, 594, 24.2), ("heel", (985, 985.6, 1003.4, 1004), 606, 654.8, 20.4)):
             sq = 1 / 1.35
             sx, cz = np.sign(np.sin(a)) * np.abs(np.sin(a)) ** sq, np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (sq if name != "heel" else 0.5)
             rr = np.array([rows_[0], rows_[1], rows_[2], rows_[3], rows_[3]])
@@ -988,7 +996,7 @@ FACEW = [[50, 44], [68, 44], [84, 43], [98, 40.6], [108, 38.8], [118, 37.2], [12
 PROFILE = [[84, 556], [100, 556.5], [112, 557.6], [119, 555.6], [125, 551.4], [131, 546.8], [132.6, 546.4], [136, 549.4], [140, 553.6], [144, 554.2], [147.4, 557.4], [151, 558.4], [155, 561.2], [159, 563], [163, 565.4], [166, 570]]
 EYE = (21.1, 111.8)  # off, row
 EYES = 1.05
-IRIS = (5.7 * EYES, 6.5 * EYES)
+IRIS = (5.65 * EYES, 5.6 * EYES)
 eye_ = lambda *q: np.array([((x - 291) / H4, (y - 342) / H4) for x, y in q]) * EYES  # traced on sheet 04, his left eye
 
 
@@ -1055,7 +1063,10 @@ def face():
         a = np.abs(o)
         c = np.repeat(SKIN[None], len(o), 0)
         c = mixed(c, SKIN_LOW, 0.16 * smooth(a - curve(FACEW, r)[:, 0], -7, 0) * smooth(r, 96, 112) * (1 - smooth(r, 142, 156)))
-        c = mixed(c, SKIN_LOW, 0.95 * smooth(within(FRINGE, o - 0.7, r - 2.8), -0.35, 0.35))  # the fringe's shade, hard-edged
+        z = zed(q.p)
+        ahead = 1 - smooth(z, 564, 572)
+        c = mixed(c, SKIN_LOW, 0.95 * smooth(within(FRINGE, o - 0.7, r - 2.8), -0.35, 0.35) * ahead)  # the fringe's shade, hard-edged
+        c = mixed(c, SKIN_LOW, 0.95 * smooth(within(SIDES, z + 0.8, r - 2.6), -0.35, 0.35) * (1 - ahead))
         c = mixed(c, SKIN_LOW, 0.7 * smooth(r, 96, 90))
         c = mixed(c, NECK, smooth(q.under, 0.62, 0.8) * smooth(r, 156, 160))
         c = mixed(c, NECK, smooth(zed(q.p), 598, 603) * smooth(r, 128, 134))
@@ -1138,7 +1149,7 @@ def face():
         k = on[np.sign(off(v2[on])) == sg]
         lo, hi = v2[k].min(0), v2[k].max(0)
         u = (v2[k] - (lo + hi) / 2) / ((hi - lo) / 2)
-        v2[k, 0], v2[k, 1] = X(sg * EYE[0]) + u[:, 0] * IRIS[0] * 1.12 * S, Y(EYE[1] - 0.5 * EYES) + u[:, 1] * IRIS[1] * 1.12 * S
+        v2[k, 0], v2[k, 1] = X(sg * EYE[0]) + u[:, 0] * IRIS[0] * 1.12 * S, Y(EYE[1] - 0.45 * EYES) + u[:, 1] * IRIS[1] * 1.12 * S
         uv[k] = np.stack([0.5 - u[:, 0] / 2, 0.5 - u[:, 1] / 2], 1)
     piece("iris", f, uv, "iris", "lash", v2, m=m1 * 0)
     im = np.asarray(base.image(next(p for p in mesh["primitives"] if "FaceMouth" in base.material(p))).resize((256, 256))).astype(np.float32)
@@ -1227,7 +1238,7 @@ if __name__ == "__main__":
         colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.076), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.06)]
     named = lambda n, **k: dict(name=f"Eli_Painted_{n}", **k)
     sheet = model.write(OUT, "Elian",
-        dict(face=named("Face_SKIN", shade=SHADE["skin"], outline=True), eye=named("Eye_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.88))),
+        dict(face=named("Face_SKIN", shade=(0.97, 0.87, 0.84), outline=True), eye=named("Eye_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84))),
         # stiffness, gravity, drag, radius, what it lies on
         dict(HairTuft=(1.4, 0.02, 0.35, 0.006, []), HairCurl=(1.3, 0.0, 0.3, 0.006, []), **({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.022, [0, 1, 2, 3, 4, 5])))))), colliders)
     if len(sys.argv) > 3:
