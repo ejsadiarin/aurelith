@@ -723,6 +723,7 @@ REELS.mark = [
   { id: 'aimed', caption: 'Flashcut, aimed a little beside them: it lands', setup: `${calm}; ${katana}; ${dummies([1.4, 22.1])}; ${markOne(0)}`, beats: [[0.3, hover(0, 20)], [1, skill('flashcut', 18)]], seconds: 3.4 },
   { id: 'wide', caption: 'Aimed well beside them: it misses, and leaves you open', setup: `${calm}; ${katana}; ${dummies([3.4, 22.8])}; ${markOne(0)}`, beats: [[0.3, hover(0, 20)], [1, skill('flashcut', 18)]], seconds: 3.4 },
   { id: 'chain', caption: 'Through them and back, four times · the camera never turns', setup: `${calm}; ${katana}; ${dummies([0, 24])}; ${markOne(0)}`, beats: [[0.3, hover(0, 24)], [0.6, skill('flashcut', 18)], [2.0, skill('flashcut', 30)], [3.4, skill('flashcut', 18)], [4.8, skill('flashcut', 30)]], seconds: 6.6 },
+  { id: 'through', caption: 'Somebody between you and the camera is seen through', setup: `${calm}; ${katana}; __a.spawnEnemy('golem', 0, 33.4); __a.spawnEnemy('husk', 1.6, 33); __a.hollow.hold(true)`, beats: [], seconds: 2.4 },
   { id: 'camera', caption: 'The camera stays yours · 4 looks at the marked enemy, once', setup: `${calm}; ${katana}; ${dummies([10, 31])}; ${markOne(0)}`, beats: [[2, `${key('Digit4', true)}; ${key('Digit4', false)}`]], seconds: 4.4 },
 ];
 

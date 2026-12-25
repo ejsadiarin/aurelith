@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PAL } from '../world/palette';
 import { MeshBuilder, trs } from '../world/geometry';
 import type { EnemyMotion } from '../visuals/EnemyModels';
+import { withPeek } from '../visuals/peek';
 
 /**
  * Training dummies (#7). They run through the same EnemyManager pipeline as
@@ -207,13 +208,13 @@ export class DummyModel {
   constructor(readonly type: DummyType) {
     const config = DUMMY_TYPES[type];
     this.root.name = `dummy-${type}`;
-    this.material = new THREE.MeshStandardMaterial({
+    this.material = withPeek(new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.9,
       metalness: 0.02,
       emissive: 0xffffff,
       emissiveIntensity: 0,
-    });
+    }));
     this.root.add(this.visual);
     this.visual.scale.setScalar(config.scale);
     const flyer = type === 'flyer';

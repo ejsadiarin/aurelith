@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withPeek } from '../peek';
 
 /** Uniforms a Warden shares over all its surfaces. */
 export interface WardenUniforms {
@@ -191,7 +192,7 @@ export function wardenMaterial(uniforms: WardenUniforms): THREE.MeshStandardMate
       );
   };
   material.customProgramCacheKey = () => 'aurelith-warden-3';
-  return material;
+  return withPeek(material);
 }
 
 export function wardenUniforms(): WardenUniforms {

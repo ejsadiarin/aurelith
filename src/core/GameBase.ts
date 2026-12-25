@@ -64,6 +64,7 @@ import { SettingsStore } from './settings';
 import type { InputGuards } from './KeyboardCapture';
 import { BindingMap, keyLabel, type ActionId } from './bindings';
 import type { Afterimages } from '../visuals/Afterimages';
+import { aimPeek } from '../visuals/peek';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 
@@ -775,6 +776,7 @@ export class GameBase {
     this.rewarmIfLightsChanged();
     this.renderer.info.reset();
     this.placeContactShadows();
+    aimPeek(this.renderer, this.camera, this.cameraFollowLive && !this.cameraOverride && this.mode === 'playing' ? this.playerPos : null);
     this.postFx.render();
     this.captureRenderInfo();
   }

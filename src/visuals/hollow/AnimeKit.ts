@@ -18,6 +18,7 @@ import { CelKit } from '../vrm/celKit';
 import { mapHumanoid } from '../vrm/humanoid';
 import { DrawnFace, drawFace, faceUniforms, measureLocks, paintScalp } from '../vrm/drawnFace';
 import { LIFTED_SHADOWS, sinkOutline } from '../vrm/materials';
+import { PEEK_CUT, PEEK_PARS, sharePeek } from '../peek';
 import { retargetClips } from '../vrm/retarget';
 import { HOLLOW_EMBER } from './HollowKit';
 
@@ -130,6 +131,8 @@ function patch(material: MToonMaterial, tall: number, glow: number): void {
   const outline = material.isOutline;
   material.fragmentShader = material.fragmentShader
     .replace('void main() {', `${DISSOLVE_GLSL}\nvoid main() {\n  float dField = uDissolve > 0.0 ? dissolveField() : 1.0;\n  if (uDissolve > 0.0 && dField < uDissolve) discard;`)
+    .replace('#include <dithering_pars_fragment>', `#include <dithering_pars_fragment>\n${PEEK_PARS}`)
+    .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${PEEK_CUT}`)
     .replace(
       '#include <alphatest_fragment>',
       outline
@@ -144,6 +147,7 @@ function patch(material: MToonMaterial, tall: number, glow: number): void {
   totalEmissiveRadiance += vec3(0.55, 0.42, 0.34) * uFlash;
   if (vUv.x > 0.625 && vUv.x < 0.75 && vUv.y < 0.125) totalEmissiveRadiance += diffuseColor.rgb * uGlow;`,
     );
+  sharePeek(material.uniforms as unknown as Uniforms);
   Object.assign(material.uniforms, {
     uDissolve: { value: 0 },
     uFlash: { value: 0 },
@@ -161,6 +165,7 @@ export function ownMaterial(source: MToonMaterial, uniforms: HollowUniforms): MT
   const own = copy.uniforms as unknown as Uniforms;
   own.uDissolve = uniforms.dissolve;
   own.uFlash = uniforms.flash;
+  sharePeek(own);
   for (const name of ['uTall', 'uEdge', 'uGlow']) own[name] = (source.uniforms as unknown as Uniforms)[name];
   return copy;
 }
