@@ -166,6 +166,8 @@ class Hand {
   /** Elbow direction (hero space): shown, and where the running blend found it. */
   readonly pole = new THREE.Vector3(0, -1, 0);
   readonly poleFrom = new THREE.Vector3(0, -1, 0);
+  /** The ready stance's own elbow direction, if it has one. */
+  elbow: THREE.Vector3 | null = null;
   /** The clip's own hand, this frame and last. */
   readonly clipP = new THREE.Vector3();
   readonly clipQ = new THREE.Quaternion();
@@ -473,6 +475,7 @@ export class WeaponPose {
     if (sourceR === 'clip') right.set(right.clipP, right.clipQ, right.lastP, right.lastQ);
     else if (swing) right.set(goal.right, goal.rightQ, before.right, before.rightQ);
     else right.set(goal.right, goal.rightQ);
+    right.elbow = (ready && stance?.elbow) || null;
     right.follow(sourceR, sourceR === 'swing' ? key : 0, seconds(sourceR), dt);
     this.solve(right);
 
@@ -563,7 +566,8 @@ export class WeaponPose {
     _wrist.sub(_p.copy(hand.offset).applyQuaternion(_q).multiplyScalar(hand.hand.getWorldScale(_h).x));
     if (!clip) {
       hand.upper.getWorldPosition(_s);
-      elbowPole(hand.side, _p.subVectors(_wrist, _s).applyQuaternion(_rootInv), _pole);
+      if (hand.elbow) _pole.copy(hand.elbow).normalize();
+      else elbowPole(hand.side, _p.subVectors(_wrist, _s).applyQuaternion(_rootInv), _pole);
     }
     // The elbow swings over with the blend, starting and ending at rest.
     const u = hand.span > 0 ? 1 - hand.left / hand.span : 1;

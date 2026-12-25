@@ -44,6 +44,8 @@ export interface TwoHand {
   /** Left hand, metres along the haft from the right, and its turn about the haft. */
   along: number;
   twist: number;
+  /** Where the right elbow points, when down beside the ribs would put the arm into them. */
+  elbow?: THREE.Vector3;
 }
 
 export interface Arm {
@@ -88,7 +90,7 @@ function twoHand(grip: THREE.Vector3, shaft: THREE.Vector3, along: number, palmR
 }
 
 const TWO_HAND: Partial<Record<WeaponFamily, TwoHand>> = {
-  katana: twoHand(v(-0.03, -0.25, 0.27), v(0.16, 0.6, 0.78), -0.15, v(1, 0, 0), v(-1, 0, 0)),
+  katana: { ...twoHand(v(-0.12, -0.17, 0.27), v(0.2, 0.6, 0.78), -0.15, v(1, 0, 0), v(-1, 0, 0)), elbow: v(-1, -0.6, 0) },
   greataxe: twoHand(v(-0.19, -0.33, 0.21), v(0.6, 0.76, 0.22), 0.4, v(0.2, -0.1, -1), v(-0.2, 0.1, -1)),
   spear: twoHand(v(-0.24, -0.34, 0.09), v(0.46, 0.3, 0.83), 0.38, v(1, 0.3, -0.2), v(-0.3, 1, -0.2)),
 };
