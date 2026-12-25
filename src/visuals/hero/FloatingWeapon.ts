@@ -34,8 +34,17 @@ const FROM: Partial<Record<School, { side: 1 | -1; round?: 1 | -1; up?: number }
 };
 /** The right hand holds a weapon: over there it keeps higher and wider. */
 const RIGHT = { up: 0.24, wide: 1.25 };
-/** Seconds the turn round the hero takes, and how far out. */
-const ROUND = { seconds: 0.85, out: 0.45 };
+/**
+ * How fast each goes (1/s): from shoulder to shoulder, back for a spell, into it; the least for its
+ * turning; seconds once round the hero, and how long it stays in the cast. A staff is long and heavy:
+ * it gathers way slowly (`heavy`), and never leans further than `lean` (radians) to the enemy.
+ */
+const PACE = {
+  wand: { heavy: false, idle: 2.6, gather: 17, cast: 26, turn: 6, round: 0.85, stay: 0.12, lean: Math.PI },
+  staff: { heavy: true, idle: 2.4, gather: 9, cast: 9, turn: 4, round: 1.7, stay: 0.4, lean: 0.7 },
+} as const;
+/** How far out it goes round the hero, m. */
+const ROUND_OUT = 0.45;
 /** Seconds without a spell until it wanders to the other shoulder. */
 const WANDER = 3.2;
 /** While the hand gathers, and as the spell leaves: on the left, mirrored for the right. */
@@ -82,6 +91,8 @@ export class FloatingWeapon {
   private out = 0;
   private height = 0;
   private readonly turn = new THREE.Quaternion();
+  /** What a heavy one follows: the goal, already softened once, so it neither starts nor stops short. */
+  private readonly soft = { around: 0, out: 0, height: 0, turn: new THREE.Quaternion() };
   private side: 1 | -1 = 1;
   /** Seconds since the last spell or change of side. */
   private quiet = 0;
@@ -113,10 +124,18 @@ export class FloatingWeapon {
     this.family = family;
     this.settle(p.x, p.y, p.z);
     this.turn.copy(q);
+    this.follow();
     this.lag.set(0, 0, 0);
     this.side = -1;
     this.quiet = 0;
     this.round = 1;
+  }
+
+  private follow(): void {
+    this.soft.around = this.around;
+    this.soft.out = this.out;
+    this.soft.height = this.height;
+    this.soft.turn.copy(this.turn);
   }
 
   private settle(x: number, y: number, z: number): void {
@@ -159,18 +178,19 @@ export class FloatingWeapon {
 
     let spot = REST[family];
     // From shoulder to shoulder it takes its time.
-    let rate = 2.6;
+    const pace = PACE[family];
+    let rate: number = pace.idle;
     if (led && swing && spec) {
       const live = spec.release + spec.active;
-      if (swing.time < spec.release - STRIKE) [spot, rate] = [led[0], 17];
-      else if (swing.time < live + 0.12) [spot, rate] = [led[1], 26];
+      if (swing.time < spec.release - STRIKE) [spot, rate] = [led[0], pace.gather];
+      else if (swing.time < live + pace.stay) [spot, rate] = [led[1], pace.cast];
       if (swing.time < spec.release) this.round = 1;
       else if (from?.round && this.round >= 1 && swing.time >= live && swing.time - dt < live) {
         this.round = 0;
         this.way = from.round;
       }
     }
-    this.round = Math.min(1, this.round + dt / ROUND.seconds);
+    this.round = Math.min(1, this.round + dt / pace.round);
     const { side } = this;
     const right = side === -1;
     const calm = led ? 0.25 : 1;
@@ -182,12 +202,24 @@ export class FloatingWeapon {
     const out = Math.hypot(x, z) * (right ? RIGHT.wide : 1) + Math.sin(this.time * 1.1) * 0.03 * calm;
     const height = this.chest + at[1] + (right ? RIGHT.up : 0) + (led ? (from?.up ?? 0) : 0) + Math.sin(this.time * 1.7) * 0.045 * calm;
     _d.set(to[0] * side + Math.sin(this.time * 1.3) * 0.06 * calm, to[1] + (led && swing ? swing.aim * to[2] : 0), to[2]).normalize();
+    const lean = Math.acos(THREE.MathUtils.clamp(_d.y, -1, 1));
+    if (lean > pace.lean) {
+      _d.setY(0).normalize().multiplyScalar(Math.sin(pace.lean));
+      _d.y = Math.cos(pace.lean);
+    }
     _q.setFromUnitVectors(UP, _d).multiply(_twist.setFromAxisAngle(UP, Math.sin(this.time * 0.5) * 0.5));
     const k = fresh ? 1 : 1 - Math.exp(-rate * dt);
-    this.around += (around - this.around) * k;
-    this.out += (out - this.out) * k;
-    this.height += (height - this.height) * k;
-    this.turn.slerp(_q, fresh ? 1 : 1 - Math.exp(-Math.max(rate, 6) * dt));
+    const kt = fresh ? 1 : 1 - Math.exp(-Math.max(rate, pace.turn) * dt);
+    const { soft } = this;
+    const heavy = pace.heavy && !fresh;
+    soft.around += (around - soft.around) * (heavy ? k : 1);
+    soft.out += (out - soft.out) * (heavy ? k : 1);
+    soft.height += (height - soft.height) * (heavy ? k : 1);
+    soft.turn.slerp(_q, heavy ? kt : 1);
+    this.around += (soft.around - this.around) * k;
+    this.out += (soft.out - this.out) * k;
+    this.height += (soft.height - this.height) * k;
+    this.turn.slerp(soft.turn, kt);
     if (this.weight < 0.002) return;
 
     // From where it is worn to where it hovers, out round the shoulder.
@@ -198,7 +230,7 @@ export class FloatingWeapon {
     const u = this.round * this.round * (3 - 2 * this.round);
     const swirl = u * TAU * this.way;
     const angle = this.around + swirl;
-    const far = this.out + Math.sin(Math.PI * u) * ROUND.out;
+    const far = this.out + Math.sin(Math.PI * u) * ROUND_OUT;
     _p.set(Math.sin(angle) * far + side * 0.2 * Math.sin(Math.PI * w), this.height + Math.sin(Math.PI * u) * 0.12, Math.cos(angle) * far).add(this.lag);
     root.localToWorld(_p);
     _back.lerp(_p, w);

@@ -229,6 +229,7 @@ function swaps(): Scene[] {
     front('Twin blades + runehands', 'Chain Lightning, Riptide', 'runehands', 'twinblades', 4.8, cast(0.4, 'chainbolt'), cast(2.4, 'riptide', 22)),
     front('Bow + runehands', 'Chain Lightning, then a shot', 'runehands', 'bow', 4, cast(0.4, 'chainbolt'), cast(2.6, 'bolt')),
     { title: 'The glide', note: 'jump held in a fall', at: [0, 16, 0], look: 0, follow: true, setup: `${arm('katana')}; __a.training.reset(); const k = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : 'o', bubbles: true })); k('keydown', 'KeyO'); k('keyup', 'KeyO'); k('keydown', 'Space'); await new Promise((r) => setTimeout(r, 2600)); k('keyup', 'Space')`, beats: [[0, 'down:KeyW'], [0.3, '__a.verbs.drop()'], [0.8, 'down:Space'], [9, 'up:Space'], [9.4, 'up:KeyW']], seconds: 10 },
+    { title: 'The glide', note: 'and again, turning', at: [0, 16, 0], look: 0, follow: true, setup: `${arm('katana')}; __a.training.reset(); const k = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : 'o', bubbles: true })); k('keydown', 'KeyO'); k('keyup', 'KeyO'); k('keydown', 'Space'); await new Promise((r) => setTimeout(r, 2600)); k('keyup', 'Space')`, beats: [[0, 'down:KeyW'], [0.3, '__a.verbs.drop()'], [0.8, 'down:Space'], [3, 'down:KeyD'], [4.6, 'up:KeyD'], [9, 'up:Space'], [9.4, 'up:KeyW']], seconds: 10 },
   ];
 }
 
