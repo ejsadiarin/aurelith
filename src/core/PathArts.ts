@@ -102,7 +102,7 @@ export class PathArts extends StormArts {
 
   // ---- Silence ---------------------------------------------------------------------------
 
-  /** The locked enemy first (#127), then from one to the nearest next, the charged ones first. */
+  /** The one under the cursor first (#127, #178), then from one to the nearest next, the charged ones first. */
   private planSilence(): void {
     const s = FAMILIES.silence;
     this.cut = [];
@@ -113,11 +113,25 @@ export class PathArts extends StormArts {
       this.playerPos,
       s.steps,
       s.range,
-      this.lockTarget ? left.indexOf(this.lockTarget) : -1,
+      this.nearestAim(left),
     );
     for (const i of order) this.way.push(left[i]);
     const first = this.way[0];
     if (first && this.blade) this.blade.yaw = Math.atan2(first.pos.x - this.playerPos.x, first.pos.z - this.playerPos.z);
+  }
+
+  /** Which of them the cursor points at, within a few steps; -1 for none. */
+  private nearestAim(among: Enemy[]): number {
+    if (!this.aimPoint) return -1;
+    let best = -1;
+    let near = 4;
+    for (let i = 0; i < among.length; i++) {
+      const d = distanceXZ(among[i].pos, this.aimPoint) - among[i].radius;
+      if (d >= near) continue;
+      near = d;
+      best = i;
+    }
+    return best;
   }
 
   private nextStep(b: Running): void {
@@ -207,7 +221,7 @@ export class PathArts extends StormArts {
     const s = FAMILIES.stormpoints;
     const p = this.playerPos;
     // The point goes where the cursor goes, all the while.
-    const at = this.aimPoint ?? (this.lockTarget?.alive ? this.lockTarget.pos : null);
+    const at = this.aimPoint ?? this.uncursored()?.pos;
     if (at && distanceXZ(at, p) > 0.6) b.yaw = turnToward(b.yaw, Math.atan2(at.x - p.x, at.z - p.z), s.turn * dt);
     this.playerFacing = b.yaw;
     if (b.phase === 'tell') {
@@ -427,7 +441,7 @@ export class PathArts extends StormArts {
 
   private markVerdict(aim: THREE.Vector3): void {
     const s = FAMILIES.verdict;
-    let on: Enemy | null = this.lockTarget?.alive && distanceXZ(this.lockTarget.pos, this.playerPos) <= s.range ? this.lockTarget : null;
+    let on: Enemy | null = null;
     let best: number = s.pick;
     if (!on) for (const enemy of this.enemies.all) {
       const d = distanceXZ(enemy.pos, aim) - enemy.radius;

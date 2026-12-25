@@ -121,6 +121,25 @@ export class CameraDirector extends GameBase {
     return this.chargeState.active || this.cleave.armed || this.cleave.drawing || this.mage.action.id !== null;
   }
 
+  /** #178: a dash went past the marked enemy, who now stands towards the camera: ease back until both are in view. */
+  private passedPull(mark: THREE.Vector3, distance: number): number {
+    const dx = mark.x - this.playerPos.x;
+    const dz = mark.z - this.playerPos.z;
+    const behind = dx * Math.sin(this.cameraYaw) + dz * Math.cos(this.cameraYaw);
+    if (behind <= 0 || Math.hypot(dx, dz) > 16) return 0;
+    return THREE.MathUtils.clamp(behind + 7 - distance, 0, 7);
+  }
+
+  /** #178: one press turns the camera to the mark, then lets go. */
+  private lookAtMark(mark: THREE.Vector3 | null, dt: number): void {
+    if (this.lookLeft <= 0) return;
+    this.lookLeft -= dt;
+    if (!mark) return;
+    const want = Math.atan2(-(mark.x - this.playerPos.x), -(mark.z - this.playerPos.z));
+    this.cameraYaw = dampAngle(this.cameraYaw, want, 12, dt);
+    if (Math.abs(Math.atan2(Math.sin(want - this.cameraYaw), Math.cos(want - this.cameraYaw))) < 0.02) this.lookLeft = 0;
+  }
+
   protected updateFollowCamera(dt: number, slow: boolean): void {
     const playing = this.mode === 'playing';
     const pullTarget =
@@ -147,9 +166,12 @@ export class CameraDirector extends GameBase {
       dt,
     );
     // #15 lock-on: pull back with the separation so both stay in frame.
-    const lockFocus = playing ? this.lockFocus : null;
+    const mark = playing ? this.lockFocus : null;
+    // #178: the camera is the player's; only the setting ties it to the mark.
+    const lockFocus = this.cameraFollowsMark ? mark : null;
     const separation = lockFocus ? Math.hypot(lockFocus.x - this.playerPos.x, lockFocus.z - this.playerPos.z) : 0;
-    this.lockPull = THREE.MathUtils.damp(this.lockPull, lockFocus ? Math.min(5, separation * 0.2) : 0, 3, dt);
+    this.lockPull = THREE.MathUtils.damp(this.lockPull, lockFocus ? Math.min(5, separation * 0.2) : mark ? this.passedPull(mark, wanted) : 0, 3, dt);
+    this.lookAtMark(mark, dt);
     this.giantPull = THREE.MathUtils.damp(this.giantPull, playing ? this.giantNear() : 0, 1.8, dt);
     if (lockFocus && separation > 0.5) {
       // Keep the target ahead of the hero: turn only when it leaves a ±16° dead-zone.
@@ -214,6 +236,11 @@ export class CameraDirector extends GameBase {
     this.cameraLead.lerp(this.cameraLeadTarget, 1 - Math.exp(-2.8 * dt));
 
     _vecB.copy(_anchor).addScaledVector(this.cameraLead, far);
+    if (!lockFocus && this.lockPull > 0.01) {
+      // #178: eased back for somebody behind the hero: look down a little nearer the camera, the heading stays.
+      _vecB.x += Math.sin(this.cameraYaw) * this.lockPull * 0.5 * far;
+      _vecB.z += Math.cos(this.cameraYaw) * this.lockPull * 0.5 * far;
+    }
     if (lockFocus) {
       // Look between the two, nearer the hero.
       _vecA.set(lockFocus.x, lockFocus.y + 1.2 + 2.2 * this.giantPull, lockFocus.z);

@@ -365,7 +365,7 @@ export class TidalStance extends CombatAbilities {
     if (!this.pilgrim) return;
     let path = this.shotPath;
     if (!path) {
-      const enemy = !this.castAimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+      const enemy = this.castAimed ? null : this.uncursored();
       path = this.buildShot('purple', 0, enemy || this.aimPoint ? this.shotAim(enemy) : target);
     }
     this.lastShot = { spell: 'purple', path };

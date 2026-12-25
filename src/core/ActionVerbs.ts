@@ -45,7 +45,6 @@ export const VERBS = {
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
-const _lockAim = new THREE.Vector3();
 const _candidates: LockCandidate[] = [];
 
 export interface VerbsSnapshot {
@@ -170,6 +169,12 @@ export class ActionVerbs extends AttackMove {
     else this.lockOnPressed();
   }
 
+  /** #178: a tap turns the camera to the marked enemy once. */
+  protected lookPressed(): void {
+    if (this.lockTarget?.alive) this.lookLeft = 0.6;
+    else this.showPlayerStatus('NOBODY MARKED');
+  }
+
   protected cycleLock(dir: 1 | -1): void {
     if (!this.lockTarget) return;
     const next = this.enemyById(cycleLockTarget(this.lockCandidates(), this.playerPos, this.viewDir(), this.lockTarget.id, dir));
@@ -226,25 +231,15 @@ export class ActionVerbs extends AttackMove {
     if (screen) this.reticle.style.transform = `translate(${screen.x.toFixed(1)}px, ${screen.y.toFixed(1)}px) translate(-50%, -50%) rotate(45deg)`;
   }
 
-  /** Aim point while locked: projectiles and charge arts auto-aim at the target. */
-  protected lockAimPoint(): THREE.Vector3 | null {
-    const target = this.lockTarget;
-    if (!target?.alive) return null;
-    // #96: arts fly at the body, not the feet.
-    this.aimSurface.copy(target.pos).y += target.model.height * 0.55;
-    this.aimSurfaceOf = _lockAim;
-    return _lockAim.copy(target.pos);
-  }
-
-  /** Locked on: the feet go where the keys say, the body keeps facing the target (#48). */
+  /** With the camera on the mark (#178, a setting): the feet go where the keys say, the body keeps facing it (#48). */
   protected override holdsFacing(): boolean {
-    return Boolean(this.lockTarget?.alive) && !this.flight.active && !this.gliding;
+    return this.cameraFollowsMark && Boolean(this.lockTarget?.alive) && !this.flight.active && !this.gliding;
   }
 
-  /** Face the lock target at every speed; the gait strafes, backs away and circles. */
+  /** Then it faces the mark at every speed; the gait strafes, backs away and circles. */
   protected override updateFacing(dt: number): void {
     const target = this.lockTarget;
-    if (target?.alive && !this.flight.active && !this.gliding && !(this.dash && !this.dash.keepFacing)) {
+    if (this.cameraFollowsMark && target?.alive && !this.flight.active && !this.gliding && !(this.dash && !this.dash.keepFacing)) {
       const yaw = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
       this.playerFacing = dampAngle(this.playerFacing, yaw, 14, dt);
     }
@@ -374,12 +369,11 @@ export class ActionVerbs extends AttackMove {
   /** #97: the parry verb is the guard skill this weapon has (`GuardArts`). */
   protected performParry(): void {}
 
-  /** The direction a guard faces: the locked target if any, else where the hero faces. */
+  /** The direction a guard faces: where the cursor is (#178: a mark raises no shield for you), else where the hero faces. */
   protected guardDirection(out: THREE.Vector3): THREE.Vector3 {
-    const target = this.lockTarget?.alive ? this.lockTarget : null;
-    if (target) {
-      out.set(target.pos.x - this.playerPos.x, 0, target.pos.z - this.playerPos.z);
-      if (out.lengthSq() > 1e-4) return out.normalize();
+    if (this.aimPoint) {
+      out.set(this.aimPoint.x - this.playerPos.x, 0, this.aimPoint.z - this.playerPos.z);
+      if (out.lengthSq() > 0.09) return out.normalize();
     }
     return out.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
   }

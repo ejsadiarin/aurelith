@@ -187,7 +187,7 @@ export class TempestArts extends WaterArts {
     this.gather = null;
     const last = this.begin('chainbolt');
     const from = this.hand(new THREE.Vector3());
-    const first = this.castAimed ? this.enemies.nearest(target, c.seek) : this.selectedEnemy?.alive ? this.selectedEnemy : this.enemies.nearest(target, c.seek * 1.5);
+    const first = this.castAimed ? this.enemies.nearest(target, c.seek) : (this.uncursored() ?? this.enemies.nearest(target, c.seek));
     this.shake(0.16, 0.24);
     this.combatKick(2.2);
     this.fireHint('chainbolt', 'Chain Lightning. It leaps further out of the soaked and shocks the pool they stand in. Raised stone ends it.', 5000);

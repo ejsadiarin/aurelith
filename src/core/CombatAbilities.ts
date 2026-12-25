@@ -1081,9 +1081,8 @@ export class CombatAbilities extends ElementalCombat {
       this.playerPos.y,
       this.playerPos.z + Math.cos(this.playerFacing) * 7,
     );
-    if (this.selectedEnemy?.alive && (spell === 'starfall' || spell === 'beam')) {
-      return this.selectedEnemy.pos.clone();
-    }
+    const marked = this.uncursored();
+    if (marked && (spell === 'starfall' || spell === 'beam')) return marked.pos.clone();
     if (this.aimPoint) {
       const point = this.aimPoint.clone();
       const dist = distanceXZ(this.playerPos, point);
@@ -1179,7 +1178,7 @@ export class CombatAbilities extends ElementalCombat {
     if (!this.pilgrim) return;
     let path = this.shotPath;
     if (!path) {
-      const enemy = !this.castAimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+      const enemy = this.castAimed ? null : this.uncursored();
       path = this.buildShot('beam', 0, enemy || this.aimPoint ? this.shotAim(enemy) : target);
     }
     this.lastShot = { spell: 'beam', path };
@@ -1450,7 +1449,7 @@ export class CombatAbilities extends ElementalCombat {
   protected fireZoltraak(ratio: number, committed: ShotPath | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
-    const selected = !committed && !charged && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const selected = !committed && !charged ? this.uncursored() : null;
     const path = committed ?? this.buildShot('zoltraak', ratio, this.shotAim(selected));
     // #62: a single tap flies straight; spammed taps bow, alternating sides
     // (the preview shows the same bend); the charged sniper never bends.
@@ -1512,7 +1511,7 @@ export class CombatAbilities extends ElementalCombat {
   protected fireRasengan(ratio: number, committed: ShotPath | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
-    const enemy = !committed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const enemy = committed ? null : this.uncursored();
     // #62: an aimed throw flies the drawn arc.
     const path = committed ?? this.buildShot('rasengan', ratio, this.shotAim(enemy));
     this.lastShot = { spell: 'rasengan', path };
@@ -1567,9 +1566,7 @@ export class CombatAbilities extends ElementalCombat {
       // Aimed (#31): the chain starts at the Hollow nearest the preview circle (r 4).
       const first = aimed
         ? this.enemies.nearest(aim, AIM_SHAPES.thunder.shape.kind === 'circle' ? AIM_SHAPES.thunder.shape.radius : 4)
-        : this.selectedEnemy?.alive
-          ? this.selectedEnemy
-          : this.enemies.nearest(aim, 26);
+        : (this.uncursored() ?? this.enemies.nearest(aim, this.aimPoint ? 4 : 26));
       const points: THREE.Vector3[] = [];
       this.mage.root.updateMatrixWorld(true);
       points.push(this.mage.staffOrb.getWorldPosition(new THREE.Vector3()));
@@ -1637,7 +1634,7 @@ export class CombatAbilities extends ElementalCombat {
       return;
     }
 
-    const enemy = !aimed && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    const enemy = aimed ? null : this.uncursored();
     const target = enemy
       ? new THREE.Vector3(enemy.pos.x, enemy.pos.y, enemy.pos.z)
       : new THREE.Vector3(aim.x, this.world.heightAt(aim.x, aim.z), aim.z);

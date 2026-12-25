@@ -4,6 +4,7 @@
  * for its weapon, never for an attunement. Damage is in units of spell power,
  * strength against skills and cover in clash power (`elements/table.ts`).
  */
+import { LAST_STEP } from './lastStep';
 
 export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'windshear' | 'emberbrand' | 'thunderstep' | 'crescendo' | 'sunfall' | 'eclipsecut' | 'noon' | 'winteredge'
   // #110: the fire axe. #111: storm and gale for the katana, lightning for the spear.
@@ -62,7 +63,7 @@ export const FAMILIES = {
     /** Over a wall it goes as high as it must, up to this (m). */
     most: 7.5,
     range: 15,
-    pick: 2.8,
+    pick: LAST_STEP.beside,
     /** Comes down this far past the target: a spear's length, so the thrust back is the tip's. */
     past: 3,
     reach: 5.2,
@@ -112,7 +113,7 @@ export const FAMILIES = {
     top: 0.42,
     fall: 0.74,
     range: 12,
-    pick: 3,
+    pick: LAST_STEP.beside,
     /** Lands this far short of the one it was aimed at: the axe comes down on them. */
     short: 1.9,
     radius: 4.6,
@@ -205,7 +206,7 @@ export const FAMILIES = {
     /** Seconds after the leap at which there is nothing left to see but the sky. */
     gone: 0.13,
     range: 16,
-    pick: 3,
+    pick: LAST_STEP.beside,
     radius: 3.6,
     damage: 2.5,
     rim: 0.7,

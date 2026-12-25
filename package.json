@@ -25,6 +25,7 @@
     "assets:fetch": "bash scripts/fetch-assets.sh",
     "assets:inspect": "tsx scripts/assets/inspect.ts",
     "assets:optimize": "tsx scripts/assets/optimize.ts",
+    "mark:check": "tsx scripts/mark-check.ts",
     "builds:check": "tsx scripts/builds-check.ts",
     "props:check": "tsx scripts/props-check.ts",
     "second:check": "tsx scripts/second-check.ts",

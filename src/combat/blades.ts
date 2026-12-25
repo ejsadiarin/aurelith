@@ -4,6 +4,7 @@
  * Rival (#82) can run the same rules. Damage is in units of spell power.
  */
 import type { FamilySkillId } from './families';
+import { LAST_STEP } from './lastStep';
 import { isPerfectGuard } from './pace';
 
 export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker' | FamilySkillId;
@@ -23,7 +24,7 @@ export const BLADES = {
   },
   /** The answer finds its target broken (`BROKEN_DAMAGE`), so it does more than this says. */
   stillwater: { window: 0.6, reach: 9, halfWidth: 1.4, step: 2.6, damage: 1.6 },
-  petal: { crouch: 0.16, air: 0.5, height: 2.5, range: 9, radius: 2.4, /** How near the aim a target is picked. */ pick: 2.6, past: 1.5, damage: 2.5 },
+  petal: { crouch: 0.16, air: 0.5, height: 2.5, range: 9, radius: 2.4, /** How near the aim a target is picked. */ pick: LAST_STEP.beside, past: 1.5, damage: 2.5 },
   reed: {
     windup: 0.12,
     every: 0.115,

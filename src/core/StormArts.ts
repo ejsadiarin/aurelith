@@ -118,7 +118,7 @@ export class StormArts extends FireArts {
   private aimSkyclap(aim: THREE.Vector3): void {
     const s = FAMILIES.skyclap;
     const p = this.playerPos;
-    let at: Enemy | null = this.lockTarget?.alive && distanceXZ(this.lockTarget.pos, p) <= s.range ? this.lockTarget : null;
+    let at: Enemy | null = null;
     let best: number = s.pick;
     if (!at) {
       for (const enemy of this.enemies.all) {

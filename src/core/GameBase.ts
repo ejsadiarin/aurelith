@@ -167,6 +167,10 @@ export class GameBase {
   /** #15 lock-on: the camera frames the hero and this point (null: free camera). */
   protected lockFocus: THREE.Vector3 | null = null;
   protected lockPull = 0;
+  /** #178: the camera and the body stay with the marked enemy (a setting, off by default). */
+  protected cameraFollowsMark = false;
+  /** #178: seconds left of a look at the mark, asked for with one key. */
+  protected lookLeft = 0;
   /** #152: a giant stands near: 0–1, how much the camera gives way to hold all of it. */
   protected giantPull = 0;
   protected dashEmit = 0;
@@ -252,6 +256,14 @@ export class GameBase {
   protected aimSurfaceOf: THREE.Vector3 | null = null;
   /** True while a skill-shot cast's delayed release runs (Hollow Purple ignores the mark). */
   protected castAimed = false;
+
+  /**
+   * #178: a marked Hollow never aims a skill; the cursor does. Only with no cursor at
+   * all (it left the window) does an art fall back on the mark.
+   */
+  protected uncursored(): Enemy | null {
+    return !this.aimPoint && this.selectedEnemy?.alive ? this.selectedEnemy : null;
+  }
   /** Context menu, key capture, immersive fullscreen and the leave prompt (#32). */
   protected inputGuards: InputGuards | null = null;
   protected cameraSmoothing = 1;

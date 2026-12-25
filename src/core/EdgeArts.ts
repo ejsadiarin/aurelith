@@ -72,8 +72,7 @@ export class EdgeArts extends TwinArts {
   private aimSunfall(aim: THREE.Vector3): void {
     const s = FAMILIES.sunfall;
     const p = this.playerPos;
-    const locked = this.lockTarget?.alive && distanceXZ(this.lockTarget.pos, p) <= s.range + s.short ? this.lockTarget : null;
-    let at: Enemy | null = locked;
+    let at: Enemy | null = null;
     let best: number = s.pick;
     if (!at) {
       for (const enemy of this.enemies.all) {

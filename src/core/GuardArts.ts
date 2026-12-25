@@ -458,8 +458,8 @@ export class GuardArts extends PathArts {
     super.updateFacing(dt);
     const guard = this.guard;
     if (guard?.id !== 'tower') return;
-    // The shield follows the lock or the cursor, slowly enough to be got behind.
-    const at = this.lockTarget?.alive ? this.lockTarget.pos : this.aimPoint;
+    // The shield follows the cursor, slowly enough to be got behind.
+    const at = this.aimPoint ?? this.uncursored()?.pos;
     if (at && distanceXZ(at, this.playerPos) > 0.6) {
       const want = Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z);
       const turn = Math.atan2(Math.sin(want - this.playerFacing), Math.cos(want - this.playerFacing));

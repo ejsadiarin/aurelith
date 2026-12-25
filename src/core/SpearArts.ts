@@ -363,8 +363,8 @@ export class SpearArts extends BladeArts {
     const held = this.mage.rig?.tip?.parent ?? null;
     this.point(_tip);
     const from = held ? held.getWorldPosition(new THREE.Vector3()) : _tip.clone();
-    // At the locked one's body, or the aimed point on the ground.
-    const lock = this.lockTarget?.alive ? this.lockTarget : null;
+    // At the body under the cursor (#178), or the aimed point on the ground.
+    const lock = this.hoveredEnemy?.alive ? this.hoveredEnemy : this.uncursored();
     const to = new THREE.Vector3();
     const reach = Math.min(s.range, Math.max(3, distanceXZ(this.spot, p)));
     if (lock && distanceXZ(lock.pos, p) <= s.range) to.copy(lock.pos).setY(lock.pos.y + lock.model.height * 0.55);
@@ -573,8 +573,7 @@ export class SpearArts extends BladeArts {
   private aimVault(aim: THREE.Vector3): void {
     const h = FAMILIES.heron;
     const p = this.playerPos;
-    const locked = this.lockTarget?.alive ? this.lockTarget : null;
-    let over: Enemy | null = locked && distanceXZ(locked.pos, p) <= h.range + locked.radius ? locked : null;
+    let over: Enemy | null = null;
     let best: number = h.pick;
     if (!over) {
       for (const enemy of this.enemies.all) {

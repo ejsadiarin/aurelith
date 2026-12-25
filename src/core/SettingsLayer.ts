@@ -184,6 +184,7 @@ export class SettingsLayer extends TrainingMode {
       this.baseFov = c.fov;
       this.cameraSmoothing = c.cameraSmoothing;
       this.cameraRecenter = c.cameraRecenter;
+      this.cameraFollowsMark = c.cameraFollowsMark;
       this.clickToMove = c.clickToMove;
       if (!c.clickToMove) this.moveTarget = null;
       this.toggleCharge = c.toggleCharge;

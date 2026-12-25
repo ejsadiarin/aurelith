@@ -369,11 +369,20 @@ export class TwinArts extends SpearArts {
 
   // ---- Crescendo --------------------------------------------------------------------------
 
-  /** Whoever is nearest in front of the blades; the lock first. */
+  /** #178: whoever the cursor is nearest to, within reach; without a cursor, whoever is nearest. */
   private partner(reach: number): Enemy | null {
     const p = this.playerPos;
-    if (this.lockTarget?.alive && distanceXZ(this.lockTarget.pos, p) < reach + this.lockTarget.radius) return this.lockTarget;
-    return this.enemies.nearest(p, reach);
+    if (!this.aimPoint) return this.enemies.nearest(p, reach);
+    let best: Enemy | null = null;
+    let near = Number.POSITIVE_INFINITY;
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive || distanceXZ(enemy.pos, p) >= reach + enemy.radius) continue;
+      const d = distanceXZ(enemy.pos, this.aimPoint);
+      if (d >= near) continue;
+      near = d;
+      best = enemy;
+    }
+    return best;
   }
 
   private turnToNearest(): void {

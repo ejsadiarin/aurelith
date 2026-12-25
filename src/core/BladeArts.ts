@@ -1,3 +1,4 @@
+import { EARNING, LAST_STEP, STEERED, lastStep, type StepTarget } from '../combat/lastStep';
 import * as THREE from 'three';
 import { BLADES, SKILL_BUFFER, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
 import type { ActionId } from '../combat/abilityAnims';
@@ -167,7 +168,14 @@ export class BladeArts extends ArcaneArts {
     const p = this.playerPos;
     const dx = aim.x - p.x;
     const dz = aim.z - p.z;
-    const yaw = Math.hypot(dx, dz) > 0.05 ? Math.atan2(dx, dz) : this.playerFacing;
+    let yaw = Math.hypot(dx, dz) > 0.05 ? Math.atan2(dx, dz) : this.playerFacing;
+    const goes = STEERED[id];
+    if (goes !== undefined) {
+      const aimed = yaw;
+      yaw = lastStep(p.x, p.z, aimed, goes, this.steppable());
+      const far = Math.hypot(dx, dz);
+      if (yaw !== aimed) aim.set(p.x + Math.sin(yaw) * far, aim.y, p.z + Math.cos(yaw) * far);
+    }
     this.playerFacing = yaw;
     this.pressedAt = this.elapsed;
     this.lastBlade = { id, hits: 0, power: 0, blowAt: -1, missed: false, slammed: false, taken: 0, shield: false, travelled: 0, interrupted: false };
@@ -202,6 +210,10 @@ export class BladeArts extends ArcaneArts {
       this.flurry.start();
       this.mage.perform('reed_a');
     } else this.beginSkill(id, aim);
+  }
+
+  private *steppable(): Generator<StepTarget> {
+    for (const enemy of this.enemies.all) if (enemy.alive) yield { x: enemy.pos.x, z: enemy.pos.z, radius: enemy.radius };
   }
 
   /** The skills of `FamilyArts` (#83, #101), built on this layer: the press, and every step while one runs. */
@@ -321,6 +333,11 @@ export class BladeArts extends ArcaneArts {
   }
 
   protected endBlade(): void {
+    // #178: a dash that landed is ready again soon; one that missed rests in full.
+    const last = this.lastBlade;
+    if (last && last.hits > 0 && this.pilgrim && this.blade?.id === last.id && EARNING.has(last.id)) {
+      this.pilgrim.cooldowns[last.id] = Math.min(this.pilgrim.cooldowns[last.id], LAST_STEP.earned);
+    }
     this.still.lower();
     this.oath.lower();
     this.blade = null;
@@ -447,8 +464,7 @@ export class BladeArts extends ArcaneArts {
 
   private aimPetal(aim: THREE.Vector3): void {
     const { pick, range, crouch, air, radius } = BLADES.petal;
-    const locked = this.lockTarget?.alive ? this.lockTarget : null;
-    let target: Enemy | null = locked && distanceXZ(locked.pos, this.playerPos) <= range + locked.radius ? locked : null;
+    let target: Enemy | null = null;
     let best: number = pick;
     if (!target) {
       for (const enemy of this.enemies.all) {
@@ -541,8 +557,8 @@ export class BladeArts extends ArcaneArts {
       this.endBlade();
       return;
     }
-    // The cone follows the lock or the cursor, slowly enough to step out of.
-    const at = this.lockTarget?.alive ? this.lockTarget.pos : this.aimPoint;
+    // The cone follows the cursor, slowly enough to step out of.
+    const at = this.aimPoint ?? this.uncursored()?.pos;
     if (at && distanceXZ(at, p) > 0.6) b.yaw = turnToward(b.yaw, Math.atan2(at.x - p.x, at.z - p.z), 3.2 * dt);
     const cuts = this.flurry.step(dt, this.reedKeyHeld());
     for (let i = 0; i < cuts; i++) {
@@ -691,8 +707,9 @@ export class BladeArts extends ArcaneArts {
     const filled = (power - base) / (most - base);
     const blows = this.oath.blows;
     this.oath.lower();
-    const locked = this.lockTarget?.alive ? this.lockTarget : this.selectedEnemy?.alive ? this.selectedEnemy : this.enemies.nearest(this.playerPos, range + 1);
-    if (locked && distanceXZ(locked.pos, this.playerPos) < range + 2) this.blade.yaw = Math.atan2(locked.pos.x - this.playerPos.x, locked.pos.z - this.playerPos.z);
+    // #178: struck where the cursor is; without one, at whoever is nearest.
+    const at = this.aimPoint ?? (this.uncursored() ?? this.enemies.nearest(this.playerPos, range + 1))?.pos;
+    if (at && distanceXZ(at, this.playerPos) > 0.3) this.blade.yaw = Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z);
     this.phase('end');
     const yaw = this.blade.yaw;
     this.mage.perform('oath_strike', {

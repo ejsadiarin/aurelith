@@ -72,6 +72,8 @@ export interface ControlSettings {
   /** Follow-camera smoothing multiplier, 0.5 (snappy) – 2 (floaty). */
   cameraSmoothing: number;
   cameraRecenter: boolean;
+  /** #178: the camera keeps the marked enemy in front (off: the camera is the player's alone). */
+  cameraFollowsMark: boolean;
   clickToMove: boolean;
   /** Press once to charge, again to release (Zoltraak, Rasengan, Thunder). */
   toggleCharge: boolean;
@@ -208,6 +210,7 @@ export function defaultSettings(): Settings {
       fov: 55,
       cameraSmoothing: 1,
       cameraRecenter: true,
+      cameraFollowsMark: false,
       clickToMove: true,
       toggleCharge: false,
       parryNotice: '',
@@ -321,6 +324,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       fov: num(c.fov, d.controls.fov, 50, 90),
       cameraSmoothing: num(c.cameraSmoothing, d.controls.cameraSmoothing, 0.5, 2),
       cameraRecenter: bool(c.cameraRecenter, d.controls.cameraRecenter),
+      cameraFollowsMark: bool(c.cameraFollowsMark, d.controls.cameraFollowsMark),
       clickToMove: bool(c.clickToMove, d.controls.clickToMove),
       toggleCharge: bool(c.toggleCharge, d.controls.toggleCharge),
       parryNotice: parry.dropped || (typeof c.parryNotice === 'string' ? c.parryNotice.slice(0, 40) : ''),

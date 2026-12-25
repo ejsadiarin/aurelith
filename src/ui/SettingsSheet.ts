@@ -103,6 +103,7 @@ const TABS: Array<{ id: SettingsSection; label: string; controls: Control[] }> =
       { kind: 'range', path: 'controls.fov', label: T.controls.fov, min: 50, max: 90, step: 1, format: (v) => `${Math.round(v)}°` },
       { kind: 'range', path: 'controls.cameraSmoothing', label: T.controls.cameraSmoothing, min: 0.5, max: 2, step: 0.05, format: (v) => `${v.toFixed(2)}×` },
       { kind: 'toggle', path: 'controls.cameraRecenter', label: T.controls.cameraRecenter },
+      { kind: 'toggle', path: 'controls.cameraFollowsMark', label: T.controls.cameraFollowsMark, hint: T.controls.cameraFollowsMarkHint },
       { kind: 'toggle', path: 'controls.clickToMove', label: T.controls.clickToMove },
       { kind: 'select', path: 'controls.castMode', label: T.controls.castMode, options: Object.entries(T.controls.castOptions), hint: T.controls.castModeHint },
       { kind: 'toggle', path: 'controls.toggleCharge', label: T.controls.toggleCharge },

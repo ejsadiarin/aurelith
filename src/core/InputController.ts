@@ -102,6 +102,10 @@ export class InputController extends SkillShots {
         event.preventDefault();
         this.lockOnPressed();
         break;
+      case 'lookAtMark':
+        event.preventDefault();
+        this.lookPressed();
+        break;
       case 'ultimate':
         event.preventDefault();
         this.stopChase('cast');
@@ -464,7 +468,7 @@ export class InputController extends SkillShots {
     if (this.lockTarget?.alive) return;
     this.selectEnemy(enemy);
     this.markFacingOff = true;
-    this.fireHint('mark', 'The Hollow is marked. Double-click it to lock on, close in and strike.', 3600);
+    this.fireHint('mark', 'The Hollow is marked. Double-click it to close in and strike. Skills go where you point.', 3600);
   }
 
   protected createAimMarker(): { group: THREE.Group; ring: THREE.Mesh } {
@@ -547,13 +551,6 @@ export class InputController extends SkillShots {
   }
 
   protected updatePointerAim(): void {
-    const locked = this.lockAimPoint();
-    if (locked) {
-      // Locked on (#15): arts and projectiles aim at the target.
-      this.aimPoint = locked;
-      this.aimMarker.visible = false;
-      return;
-    }
     if (!this.pointerInside || this.ui.hasOpenPanel()) {
       this.aimMarker.visible = false;
       this.renderer.domElement.classList.remove('enemy-hover');

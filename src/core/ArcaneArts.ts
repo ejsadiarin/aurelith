@@ -72,7 +72,7 @@ export class ArcaneArts extends TempestArts {
       super.releaseUltimate(id, aim);
       return;
     }
-    const path = aim?.path ? copyShotPath(aim.path, createShotPath()) : this.buildShot('zolgrand', 0, this.shotAim(this.selectedEnemy?.alive ? this.selectedEnemy : null));
+    const path = aim?.path ? copyShotPath(aim.path, createShotPath()) : this.buildShot('zolgrand', 0, this.shotAim(this.uncursored()));
     this.lastShot = { spell: 'zolgrand', path };
     const points = this.pathPoints(path, 24);
     this.playerFacing = Math.atan2(points[points.length - 1].x - this.playerPos.x, points[points.length - 1].z - this.playerPos.z);

@@ -2,7 +2,7 @@
  * Action-combat verbs check (#15), production preview, GPU, Training Grounds:
  *  - #103 lock-on by mouse: middle click on every dummy type with the reticle, switches on another, lets go on the
  *    locked one or empty ground, the wheel zooms; one click only marks, a double click locks, closes in and keeps
- *    attacking; Tab does nothing and focus stays; the camera turns to frame a target 90° off
+ *    attacking; Tab does nothing and focus stays; with the setting on the camera frames a target 90° off
  *  - #86 basic attacks: per weapon family a real click → attack-move; every
  *    non-crit swing deals the same damage; swings rotate with no immediate
  *    repeat; hits per second rank twin blades and katana > longsword > spear >
@@ -241,7 +241,8 @@ async function main(): Promise<void> {
       await debug(page, `(__a.verbs.unlock(), __a.teleport(${P.x}, ${P.z}), __a.training.clear())`);
       await step(60);
 
-      // The camera turns to frame a target 90° to the right.
+      // #178: with the setting on, the camera turns to frame a target 90° to the right (off by default: mark-check).
+      await debug(page, `__a.settings.set('controls.cameraFollowsMark', true)`);
       await debug(page, '__a.training.clear()');
       const side = await spawn('sentinel', P.x + 13, P.z);
       await step(4);
@@ -251,7 +252,7 @@ async function main(): Promise<void> {
       if (s && s.clientX > 1280 * 0.15 && s.clientX < 1280 * 0.85) ok(`lock framing: a target 90° off swings into frame (screen x ${Math.round(s.clientX)} of 1280)`);
       else fail(`lock framing: target at ${s ? Math.round(s.clientX) : 'off-screen'}`);
       await shot('lock-framing');
-      await debug(page, '__a.verbs.unlock()');
+      await debug(page, `(__a.verbs.unlock(), __a.settings.set('controls.cameraFollowsMark', false))`);
     }
 
     /* ---- 2. Basic attacks (#86) ---------------------------------------- */

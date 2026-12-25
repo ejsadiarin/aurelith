@@ -96,6 +96,8 @@ export const STRINGS = {
       fov: 'Field of view',
       cameraSmoothing: 'Camera smoothing',
       cameraRecenter: 'Re-centre camera behind click-to-move runs',
+      cameraFollowsMark: 'Camera follows the marked enemy',
+      cameraFollowsMarkHint: 'Off: a mark shows who you attack, and the camera stays yours. Skills go to the cursor either way.',
       clickToMove: 'Click the ground to move',
       toggleCharge: 'Charge arts: press to start, press again to release',
       castMode: 'Cast mode',

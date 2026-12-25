@@ -164,10 +164,10 @@ export class AnimeArts extends ActionVerbs {
     }
   }
 
-  /** The Hollow an art flies at when there was no cursor to aim it: the lock or the marked one. */
+  /** The Hollow an art flies at when there was no cursor to aim it: the marked one. */
   private markedEnemy(): Enemy | null {
     if (this.frozenAim) return null;
-    return this.lockTarget?.alive ? this.lockTarget : this.selectedEnemy?.alive ? this.selectedEnemy : null;
+    return this.uncursored();
   }
 
   /** #96: the dawnbringer leaves the raised hands and lands a sphere's height over the spot. */
@@ -536,8 +536,8 @@ export class AnimeArts extends ActionVerbs {
       this.stopCannon();
       return;
     }
-    // Steer slowly toward the cursor (or the lock): around, out and up or down (#96).
-    const locked = this.lockTarget?.alive ? this.lockTarget : null;
+    // Steer slowly toward the cursor: around, out and up or down (#96).
+    const locked = this.uncursored();
     if (locked || this.aimPoint) {
       const goal = this.shotAim(locked, _goal);
       const wantYaw = Math.atan2(goal.x - this.playerPos.x, goal.z - this.playerPos.z);

@@ -132,6 +132,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #178: skills go to the cursor, a mark turns no camera, dashes earn their next.
+    id: 'mark',
+    script: 'mark:check',
+    triggers: ['src/core/ActionVerbs.ts', 'src/core/InputController.ts', 'src/core/CameraDirector.ts', 'src/core/BladeArts.ts', 'src/core/CombatAbilities.ts', 'src/combat/lastStep.ts', 'src/core/SkillShots.ts'],
+    browser: true,
+  },
+  {
     // #83: the katana's and longsword's own skills, their counters and the weapon lock.
     id: 'blades',
     script: 'blades:check',

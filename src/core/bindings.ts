@@ -29,6 +29,7 @@ export type ActionId =
   | 'companion'
   | 'attack'
   | 'lockOn'
+  | 'lookAtMark'
   | 'ultimate'
   | 'swapBuild'
   | 'sheathe'
@@ -113,7 +114,9 @@ export const ACTIONS: ActionInfo[] = [
   // #69: the basic attack (towards the cursor, or at the locked target); held, it keeps attacking.
   { id: 'attack', label: 'Attack (hold to keep attacking)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
   // #15 action verbs. #103: the mouse locks on; no key does unless the player binds one.
-  { id: 'lockOn', label: 'Lock on · cycle (also middle mouse, double click)', group: 'Combat', context: 'always', defaultCode: '' },
+  { id: 'lockOn', label: 'Mark an enemy · next (also middle mouse, double click)', group: 'Combat', context: 'always', defaultCode: '' },
+  // #178: the camera is free; this turns it to the mark once.
+  { id: 'lookAtMark', label: 'Look at the marked enemy', group: 'Combat', context: 'field', defaultCode: 'Digit4' },
   { id: 'dodge', label: 'Evade (second key)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
   { id: 'swapBuild', label: 'Swap build (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyH' },
