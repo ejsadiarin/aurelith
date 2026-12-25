@@ -327,12 +327,12 @@ def shine(c, q, seed):
     """The band of gloss round the head: tongues, long and short, that end in points."""
     r, a = row(q.p), np.arctan2(off(q.p), -(zed(q.p) - 600))
     mid = np.interp(np.abs(a), [0, 0.8, 1.6, 2.3, math.pi], [59, 56, 52, 50, 57])
-    u = a * 9.5
+    u = a * 8.0
     cell, f = np.floor(u), u - np.floor(u)
     h = np.sin(cell * 12.9898 + 4.1) * 43758.5453
     h = h - np.floor(h)
     up, low = (2.5 + 6 * h) * (1 - np.abs(2 * f - 1) ** 1.5), (3.5 + 8 * ((h * 7.3) % 1)) * (1 - np.abs(2 * ((f * 2) % 1) - 1))
-    on = smooth(np.minimum(r - (mid - up), (mid + low) - r), -0.35, 0.35) * (h > 0.22)
+    on = smooth(np.minimum(r - (mid - up), (mid + low) - r), -0.35, 0.35) * (h > 0.36)
     return mixed(c, mixed(GLOSS, HAIR_LIT, 0.25 + 0.4 * ((h * 3.7) % 1)), on * 0.9)
 
 
@@ -490,8 +490,8 @@ def hair():
         q = np.array(f4(*pts))
         strand(np.stack([q[:, 0], q[:, 1], np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(zs)), zs)], 1), wide * 1.2, thick, **dict(dict(top=0.8, taper=0.9, sunk=7), **k))
 
-    out([(262, 118), (300, 114), (345, 146), (380, 180), (411, 194)], (590, 598, 604), 7.4, 0.62, lines=3)
-    out([(196, 118), (150, 118), (108, 146), (76, 180), (45, 192)], (590, 598, 604), 7.4, 0.62, lines=3)
+    out([(262, 118), (300, 114), (345, 146), (380, 180), (411, 194)], (590, 598, 604), 7.4, 0.62, lines=3, top=0.3)
+    out([(196, 118), (150, 118), (108, 146), (76, 180), (45, 192)], (590, 598, 604), 7.4, 0.62, lines=3, top=0.3)
     out([(366, 184), (388, 222), (402, 254), (420, 280)], (606, 610, 606), 6.4, 0.66)
     out([(92, 184), (72, 222), (57, 252), (35, 279)], (606, 610, 606), 6.4, 0.66)
     out([(388, 252), (396, 286), (400, 310), (409, 331)], (590, 588, 586), 5.4, 0.62)
@@ -511,7 +511,7 @@ def hair():
     along_side([(985, 136), (950, 170), (930, 200), (907, 227)], (14, 22, 26), 6.4, 0.6)
     along_side([(985, 140), (944, 184), (924, 232), (900, 295)], (-14, -24, -30), 6.6, 0.6)
     along_side([(940, 200), (922, 256), (922, 306), (918, 343)], (3, 6, 8), 5.4, 0.55)
-    along_side([(1090, 108), (1160, 104), (1210, 126), (1240, 146), (1273, 153)], (8, 14, 18), 7.6, 0.6, lines=3)
+    along_side([(1090, 108), (1160, 104), (1210, 126), (1240, 146), (1273, 153)], (8, 14, 18), 7.6, 0.6, lines=3, top=0.3)
     along_side([(1226, 150), (1254, 180), (1274, 208), (1297, 241)], (-12, -20, -22), 7.4, 0.62)
     along_side([(1262, 210), (1274, 240), (1282, 264), (1290, 289)], (22, 24, 25), 6.4, 0.6)
     along_side([(1266, 240), (1272, 270), (1280, 290), (1296, 310)], (-8, -10, -10), 6.4, 0.6)
@@ -522,7 +522,7 @@ def hair():
     crown_ = lambda name, pts: (lambda nm: lambda t, v: rig.column(nm, "Bip_C_Head", t * (len(pts) - 0.4)).done())(rig.chain(name, pts, "Bip_C_Head"))
     tip = lambda name, q: crown_(name, [XYZ(*p) for p in q])
     out([(224, 122), (204, 102), (178, 95), (148, 101), (114, 121)], (592, 586, 580), 4.2, 0.6, sunk=2, hold=tip("HairTuftR_", [(-9, 28, 588), (-18, 25.5, 585)]))
-    along_side([(1042, 116), (1070, 98), (1120, 89), (1160, 95), (1206, 112)], (2, 6, 10), 4.8, 0.55, sunk=2, hold=tip("HairTuftB_", [(5, 29, 592), (7, 26, 610)]))
+    along_side([(1042, 116), (1070, 98), (1120, 89), (1160, 95), (1206, 112)], (2, 6, 10), 3.8, 0.6, sunk=2, hold=tip("HairTuftB_", [(5, 29, 592), (7, 26, 610)]))
     curl = [(0.6, 37, 583), (0.2, 28, 580.5), (-0.4, 21, 579), (-4.5, 15, 582), (-12, 11.6, 588), (-23, 11.8, 594)]
     strand(curl, 3.3, 0.85, sunk=0, hold=tip("HairCurl_", [curl[0], (-0.2, 24, 580), (-6, 14, 583)]), top=0.75, nv=14, lines=1, taper=0.75)
 
@@ -672,8 +672,8 @@ def skirts():
         return x + d * np.sin(np.pi * k), z - d * np.cos(np.pi * k), r - 11.5 * np.sin(np.pi * np.clip(k * 1.04, 0, 1)) ** 0.8 * smooth(r, 560, HEM)
 
     cols = np.linspace(0.03, 0.97, 5)
-    down = tuple(410 + (HEM - 410) * k for k in (0, 0.2, 0.4, 0.6, 0.8, 0.98))
-    KNOTS = [410 + (HEM - 410) * k for k in (0, 0.1, 0.3, 0.5, 0.7, 0.9)]
+    down = tuple(470 + (HEM - 470) * k for k in (0, 0.25, 0.5, 0.75, 0.98))
+    KNOTS, HOLD = [408, 450, 500] + [470 + (HEM - 470) * k for k in (0.375, 0.625, 0.87)], [0, 1, 2, 3, 4, 5]
 
     def border(c, q, dark):
         c = np.where((q.back < 14)[:, None], mixed(mixed(c, INK, line(q.back - q.slit, 0.55) * (q.slit > 0.8) * 0.75), TRIM, (1 - smooth(q.back - q.slit, -0.35, 0.35)) * (q.slit > 0.3)), c)
@@ -720,10 +720,12 @@ def skirts():
         names = []
         for i, q in enumerate(cols):
             pts = [surface(np.array([q]), np.array([float(ro)])) for ro in down]
-            names.append(rig.chain(f"Coat_{s}{i}_", [XYZ(sg * a[0], c[0], b[0]) for a, b, c in pts], "Bip_C_Hips"))
+            # Each hangs from a bone at the hip that the game slides aside when he raises the thigh (OpenCoat.ts).
+            flap = rig.chain(f"Flap_{s}{i}_", [XYZ(sg * a[0], c[0], b[0]) for a, b, c in [surface(np.array([q]), np.array([436.0]))]], "Bip_C_Hips")
+            names.append(flap + rig.chain(f"Coat_{s}{i}_", [XYZ(sg * a[0], c[0], b[0]) for a, b, c in pts], flap[0]))
         ends[s] = names
         w = Weights(rig, len(v))
-        d, g = np.interp(r_.ravel(), KNOTS, np.arange(6)), np.interp(k_.ravel(), cols, np.arange(5))
+        d, g = np.interp(r_.ravel(), KNOTS, HOLD), np.interp(k_.ravel(), cols, np.arange(5))
         for i in range(5):
             rig.column(names[i], "Bip_C_Hips", d, w, np.clip(1 - np.abs(g - i), 0, 1))
         ww = w.done()
@@ -749,7 +751,7 @@ def skirts():
         v = XYZ(sg * (x[:, None] - 1.0 * u), ro[:, None], z[:, None] + 1.5 - (ahead + 1.5)[:, None] * u).reshape(-1, 3)
         f = quads(len(u), len(ro))
         inward = np.cross(v[f[0, 1]] - v[f[0, 0]], v[f[0, 2]] - v[f[0, 0]])[0] * sg > 0
-        w = rig.column(ends[s][0], "Bip_C_Hips", np.interp(row(v), KNOTS, np.arange(6)))
+        w = rig.column(ends[s][0], "Bip_C_Hips", np.interp(row(v), KNOTS, HOLD))
         put("inner" + s, v, f if inward else f[:, ::-1], grid_uv(len(u), len(ro)), "inner", w.done(), "liner", n=np.repeat(P(sg, 0, 0)[None], len(v), 0), extra=dict(r=row(v), w=np.repeat(ahead + 1.5, len(u))), keep=60)
 
 
