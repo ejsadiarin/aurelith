@@ -37,11 +37,11 @@ def bronze():
     n1 = g.noise(p, 1.3, 7, 0.5, rough=0.65)
     n2 = g.noise(p, 11.0, 6, rough=0.65)
     n3 = g.noise(p, 46.0, 3, rough=0.6)
-    pat = (pat + (n2 - 0.5) * 0.75 + (n1 - 0.5) * 0.5).step(0.36, 0.62)
+    pat = (pat + (n2 - 0.5) * 0.75 + (n1 - 0.5) * 0.5).step(0.46, 0.74)
     bare = (bare * 1.2 + (n2 - 0.5) * 0.8).step(0.42, 0.8)
-    metal = g.scale(g.mix(srgb(0x2B1D12), srgb(0x5F4123), n1.step(0.3, 0.7)), tone)
+    metal = g.scale(g.mix(srgb(0x3A2614), srgb(0x80572B), n1.step(0.3, 0.7)), tone)
     metal = g.mix(metal, srgb(0xB98A50), bare * 0.85)
-    green = g.mix(srgb(0x173F3A), srgb(0x5C9C86), (n2 * 0.7 + n3 * 0.5 - 0.1).step(0.3, 0.75))
+    green = g.mix(srgb(0x25403A), srgb(0x7FA692), (n2 * 0.7 + n3 * 0.5 - 0.1).step(0.3, 0.75))
     col = g.mix(metal, g.scale(green, tone), pat * (1.0 - bare * 0.75))
     col = g.mix(col, srgb(0x080B0C), (lime * n1.step(0.3, 0.6)).sat() * 0.85)
     ao = K._ao(g, 0.35)
@@ -49,7 +49,7 @@ def bronze():
     g.put(b.inputs["Base Color"], col)
     g.put(b.inputs["Metallic"], (1.0 - pat * 0.85).sat())
     g.put(b.inputs["Roughness"], (0.3 + pat * 0.32 + (n3 - 0.5) * 0.25 - bare * 0.06).sat())
-    b.inputs["Coat Weight"].default_value = 0.45  # rain runs over it
+    b.inputs["Coat Weight"].default_value = 0.12  # rain runs over it
     b.inputs["Coat Roughness"].default_value = 0.12
     K._bump(g, b, n2 * 0.5 + n3 * 0.3 + pat * n3 * 0.5, 0.45, 0.03)
     return m
@@ -421,7 +421,7 @@ RB = rot(0, 0, -0.22) @ rot(0, 0.15, 0) @ rot(-0.36, 0, 0)
 CB = P(-0.15, -1.15, 7.35)  # the middle of its mouth
 bell_at = lambda *a: CB + RB @ P(*a)
 RIM = 2.12
-BELL_PROFILE = [(2.0, -0.02), (2.12, 0.0), (2.16, 0.1), (2.1, 0.3), (1.99, 0.55), (1.93, 1.0), (1.87, 1.8), (1.79, 2.6), (1.68, 3.2), (1.5, 3.68), (1.2, 4.02), (0.8, 4.22), (0.4, 4.3), (0.02, 4.32)]
+BELL_PROFILE = [(2.36, -0.04), (2.5, -0.02), (2.55, 0.1), (2.46, 0.3), (2.24, 0.6), (2.02, 1.05), (1.87, 1.8), (1.79, 2.6), (1.68, 3.2), (1.5, 3.68), (1.2, 4.02), (0.8, 4.22), (0.4, 4.3), (0.02, 4.32)]
 
 
 def bell_shell():
@@ -541,10 +541,10 @@ def bell_shell():
     # Its crust: heavy at the rim, thinning upward in patches.
     rnd = np.random.default_rng(4)
     w = (np.exp(-Z / 0.24) * smooth(fbm(q, 1.1, 3, 70), -0.2, 0.25) + 0.05 * np.exp(-Z / 1.6) * smooth(fbm(q, 0.8, 3, 71), 0.1, 0.35)) * (~gone) * R
-    i = rnd.choice(M, 2600, p=(w / w.sum()).ravel())
-    crust(out.reshape(-1, 3)[i] @ RB.T + CB, norm.reshape(-1, 3)[i] @ RB.T, rnd.gamma(2.2, 0.0115, 2600) + 0.013, 5, 0.3)
+    i = rnd.choice(M, 1300, p=(w / w.sum()).ravel())
+    crust(out.reshape(-1, 3)[i] @ RB.T + CB, norm.reshape(-1, 3)[i] @ RB.T, rnd.gamma(2.2, 0.0115, 1300) + 0.013, 5, 0.3)
     iz = np.nonzero(z < 0.06)[0]
-    low = np.array([(1.98 * math.sin(x), -1.98 * math.cos(x), rnd.uniform(-0.06, 0.1)) for x in rnd.uniform(-PI, PI, 700)])
+    low = np.array([(2.38 * math.sin(x), -2.38 * math.cos(x), rnd.uniform(-0.06, 0.1)) for x in rnd.uniform(-PI, PI, 700)])
     crust(low @ RB.T + CB, np.repeat((RB @ P(0, 0, -1))[None], 700, 0) + low @ RB.T * 0.2, rnd.gamma(2.4, 0.012, 700) + 0.014, 6, 0.4)
     return ob
 
@@ -557,14 +557,14 @@ def bell_dress():
         pts = [bell_at(0.62 * math.cos(t) * (1 + 0.25 * math.sin(t * 2) ** 2), sg * 0.16 + 0.1 * sg * math.sin(t), 4.18 + 0.85 * math.sin(t) ** 0.8) for t in a]
         tube(pts, 0.13 + 0.05 * np.abs(np.sin(a * 6)), BRONZE, 18, rough=0.02, seed=3, tone=0.9)
     K.studs([bell_at(0, 0, 5.12)], 0.26, BRONZE, 0)
-    for i in range(34):
+    for i in range(15):
         a = rnd.choice([rnd.uniform(-PI, PI), rnd.normal(-0.9, 0.35), rnd.normal(1.5, 0.4)])
-        ribbon(bell_at(2.13 * math.sin(a), -2.13 * math.cos(a), rnd.uniform(0.0, 0.5)), rnd.uniform(0.9, 3.0) * (0.6 if abs(a) < 0.55 else 1), rnd.uniform(0.05, 0.13), 100 + i, 0.2)
+        ribbon(bell_at(2.5 * math.sin(a), -2.5 * math.cos(a), rnd.uniform(0.0, 0.5)), rnd.uniform(0.9, 3.0) * (0.6 if abs(a) < 0.55 else 1), rnd.uniform(0.05, 0.13), 100 + i, 0.2)
     # Torn rope, once wound round the shoulder of the bell.
     a = np.linspace(-PI * 0.9, PI * 1.15, 90)
     tube([bell_at((1.62 + 0.09 * math.sin(t * 3)) * math.sin(t), -(1.62 + 0.09 * math.sin(t * 3)) * math.cos(t), 3.5 + 0.1 * math.sin(t * 2 + 1) + 0.03 * t) for t in a], 0.085, ROPE, 14, flutes=3, twist=9, tone=0.9)
-    for i, (x, L) in enumerate(((-1.25, 3.4), (-0.95, 2.2), (1.35, 3.0), (2.4, 2.6), (-2.2, 2.8))):
-        p = bell_at(2.12 * math.sin(x), -2.12 * math.cos(x), 0.2)
+    for i, (x, L) in enumerate(((-1.25, 3.4), (1.45, 3.0), (2.4, 2.6))):
+        p = bell_at(2.5 * math.sin(x), -2.5 * math.cos(x), 0.2)
         q = bell_at(1.75 * math.sin(x), -1.75 * math.cos(x), 3.45)
         m = bell_at(2.1 * math.sin(x), -2.1 * math.cos(x), 1.9)
         rope([q, m, p, p + P(0.1 * L, 0, -L * 0.5), p + P(0.24 * L, 0.05, -L)], 0.05, seed=i)
@@ -713,9 +713,9 @@ def eyeball(c, r, aim, power=1.0, seed=1):
     if m is None:
         m, gr, b, _ = K._mat("eye%.2f" % power)
         cc = gr.attr("Col")
-        gr.put(b.inputs["Base Color"], gr.scale(cc, 0.5))
+        gr.put(b.inputs["Base Color"], gr.scale(cc, 0.1))
         gr.put(b.inputs["Emission Color"], cc)
-        b.inputs["Emission Strength"].default_value = 1.15 * power
+        b.inputs["Emission Strength"].default_value = 0.6 * power
         b.inputs["Roughness"].default_value = 0.08
         b.inputs["Coat Weight"].default_value = 1.0
         b.inputs["Coat Roughness"].default_value = 0.03
@@ -1082,7 +1082,7 @@ def sand():
     foam = np.zeros_like(x)
     for k, (o, w) in enumerate(((0.7, 0.16), (2.1, 0.1), (3.9, 0.14), (6.3, 0.09))):  # lines the last waves left
         ln = up - o - 1.1 * noise(np.stack([x * 0.35, x * 0 + k * 7, x * 0], -1), 1.0, 20 + k) - 0.4 * noise(np.stack([x * 1.3, x * 0 + k * 7, x * 0], -1), 1.0, 24 + k)
-        foam = np.maximum(foam, np.exp(-((ln / w) ** 2)) * (0.95 - 0.12 * k) + 0.5 * np.exp(-np.clip(ln, 0, 9) / 0.01) * 0)
+        foam = np.maximum(foam, np.exp(-((ln / w) ** 2)) * (0.6 - 0.1 * k) * smooth(noise(np.stack([x * 0.9, y * 0.9, x * 0 + k], -1), 1.0, 40 + k), -0.2, 0.5) + 0.5 * np.exp(-np.clip(ln, 0, 9) / 0.01) * 0)
         foam = np.maximum(foam, (ln < 0) * np.exp(ln / 0.7) * 0.5 * (0.6 + fbm(p, 1.5, 3, 30 + k)))
     # The hero's steps down the beach.
     dent = np.zeros_like(x)
@@ -1312,7 +1312,7 @@ def _lay_on(px, name):
     for s in np.linspace(-0.5, 0.5, 7):
         X, Y, Z = to_screen(dr[:, :3] + dr[:, 3:6] * (s * 0.02))
         r = dr[:, 6] * 0.42 * F / Z
-        e = np.clip(r * r * 1.6, 0, 1.0) * L / 7 * 2.6
+        e = np.clip(r * r * 1.6, 0, 0.5) * L / 7 * 1.3
         for dx in (0, 1):
             for dy in (0, 1):
                 ix, iy = np.floor(X - 0.5).astype(int) + dx, np.floor(Y - 0.5).astype(int) + dy
@@ -1395,11 +1395,13 @@ sky.light(0.7, 5.0, 0xC6DDE6, 0.012)
 # The eye lights the rim, the folds round it and the feelers.
 lamp = K.lamp
 g = unit(P(-6, -17, 1.5) - EYE)
-lamp("POINT", EYE + g * 1.15, (0, 0, 0), 75, 0xF2E3A0, 0.3)
-lamp("POINT", bell_at(0.0, -1.3, 0.75), (0, 0, 0), 32, 0xF2E3A0, 0.2)
+lamp("POINT", EYE + g * 1.15, (0, 0, 0), 60, 0xF2E3A0, 0.3).visible_glossy = False
+lamp("POINT", bell_at(0.0, -1.3, 0.75), (0, 0, 0), 16, 0xF2E3A0, 0.2).visible_glossy = False
 # The pale night over the beach, from the front and the left, so the dark side still speaks.
-lamp("AREA", (-13, -19, 17), (0, 0, 7), 9500, 0xA8C8D0, 13)
-lamp("AREA", (14, -6, 12), (1, 0, 7), 2200, 0x7FA8B8, 8)
+lamp("AREA", (-13, -19, 17), (0, 0, 7), 8000, 0xA8C8D0, 13).visible_glossy = False
+k_ = lamp("SPOT", (-10, -13, 15), tuple(bell_at(0, -1.0, 2.6)), 9000, 0xD6E6E4, 0.8)  # on the bronze
+k_.data.spot_size, k_.data.spot_blend = 0.36, 0.9
+lamp("AREA", (14, -6, 12), (1, 0, 7), 2200, 0x7FA8B8, 8).visible_glossy = False
 
 if VIEW == "wide":
     HERO[2] = float(sand_z(HERO[0:1], HERO[1:2])[0]) - 0.02
@@ -1420,6 +1422,9 @@ elif VIEW == "look":  # any place, in plain light: --from x,y,z --to x,y,z
 else:
     K.camera((-5.6, -12.2, 4.4), (-0.25, -0.6, 8.1), 40, focus=12.4, fstop=1.6)
 
+for o in bpy.data.objects:  # weed on the near sand mirrors the moon like wire
+    if o.get("part") == "ruins" and o.type == "MESH" and any(m and m.name.startswith("kelp") for m in o.data.materials):
+        o.hide_render = True
 bpy.context.view_layer.update()  # with --regrade nothing else brings the camera's matrix up to date
 _finish = K.post.finish
 K.post.finish = lambda px, path, **kw: _finish(lay_on(px, "bell-" + VIEW).astype(np.float32), path, **kw)
