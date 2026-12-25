@@ -397,7 +397,7 @@ export class PathArts extends StormArts {
     const p = this.playerPos;
     const at = new THREE.Vector3(p.x, this.soilAt(p.x, p.z), p.z);
     this.blow(s.damage);
-    hallowPlant(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, s.radius, s.seconds);
+    hallowPlant(this.vfx.matter, this.vfx.kit, at, s.radius, s.seconds);
     this.hallow = { t: 0, tick: 0, beat: 0, at };
     for (const enemy of this.enemies.enemiesInRadius(at, s.radius)) {
       if (enemy.airHeight > 3) continue;
@@ -410,12 +410,12 @@ export class PathArts extends StormArts {
     this.shake(0.5, 0.45);
     this.combatKick(4);
     this.showPlayerStatus(`HALLOWED GROUND · ${s.seconds} s`);
-    this.fireHint('hallow', 'Hallowed Ground. Stand in it: it heals you, blows do less, nothing knocks you down, and they can hardly move.', 5200);
+    this.fireHint('hallow', 'Hallowed Ground. It goes with you: it heals you, blows do less, nothing knocks you down, and they can hardly move.', 5200);
     this.endBlade();
   }
 
   private hallowed(): boolean {
-    return this.hallow !== null && distanceXZ(this.playerPos, this.hallow.at) <= FAMILIES.hallow.radius + 0.4;
+    return this.hallow !== null;
   }
 
   private stepHallow(dt: number): void {
@@ -423,6 +423,7 @@ export class PathArts extends StormArts {
     if (!h || !this.pilgrim) return;
     const s = FAMILIES.hallow;
     h.t += dt;
+    h.at.set(this.playerPos.x, this.soilAt(this.playerPos.x, this.playerPos.z), this.playerPos.z);
     if (h.t >= s.seconds) {
       this.hallow = null;
       return;
@@ -435,7 +436,6 @@ export class PathArts extends StormArts {
       enemy.slowTimer = Math.max(enemy.slowTimer, s.every + 0.2);
       if (distanceXZ(enemy.pos, h.at) <= s.radius + enemy.radius) this.fling(enemy, s.tick, 'light', 'hallow');
     }
-    if (!this.hallowed()) return;
     const healed = this.pilgrim.heal(this.pilgrim.stats.maxHp * s.heal);
     if (healed > 0) this.showPlayerHeal(healed);
   }

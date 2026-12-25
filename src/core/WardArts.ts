@@ -139,7 +139,7 @@ export class WardArts extends GuardArts implements WardRules {
     this.barriers.push({ id, cells: new HexBarrier(seats, wall ? WARDS.lattice.cell : WARDS.cloister.cell), panel, pos, yaw, life: wall ? WARDS.lattice.life : WARDS.cloister.life });
     barrierRaise(this.vfx, x, y, z);
     this.audio.cue('ward_rise', { at: pos });
-    this.fireHint(id, wall ? 'Halo Lattice. Your own arts pass through it. Stone shatters it.' : 'Cloister. It stays where you raised it. Each cell breaks by itself, so mind the holes.', 5000);
+    this.fireHint(id, wall ? 'Halo Lattice. Your own arts pass through it. Stone shatters it.' : 'Cloister. It goes where you go. Each cell breaks by itself, so mind the holes.', 5000);
   }
 
   private dropBarrier(b: Standing, from: THREE.Vector3 | null = null): void {
@@ -511,6 +511,7 @@ export class WardArts extends GuardArts implements WardRules {
     super.updateBladeArts(dt);
     if (!this.pilgrim || this.mode !== 'playing') return;
     for (const b of [...this.barriers]) {
+      if (b.id === 'cloister') this.vfx.hex.place(b.panel, b.pos.copy(this.playerPos));
       b.life -= dt;
       if (b.cells.charged > 0) {
         b.cells.charged -= dt;

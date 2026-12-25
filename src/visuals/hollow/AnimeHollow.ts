@@ -157,6 +157,29 @@ export class AnimeHollow {
 
   private presented: string | null = null;
 
+  private dizzy = 0;
+  /** What a stun bends on top of the clip, and how the clip had it. */
+  private hung: { bone: THREE.Object3D; was: THREE.Quaternion; share: number }[] = [];
+
+  private hang(clock: number): void {
+    if (this.dizzy < 0.01) {
+      // The clip has them to itself again.
+      this.hung.length = 0;
+      return;
+    }
+    if (this.hung.length === 0) {
+      for (const [name, share] of [['spine_02', 0.3], ['spine_03', 0.3], ['Head', 0.8]] as const) {
+        const bone = this.model.getObjectByName(name);
+        if (bone) this.hung.push({ bone, was: bone.quaternion.clone(), share });
+      }
+    }
+    for (const { bone, was, share } of this.hung) {
+      was.copy(bone.quaternion);
+      bone.rotateX(this.dizzy * share * (0.55 + 0.3 * Math.sin(clock * 4)));
+      bone.rotateZ(this.dizzy * share * 0.5 * Math.cos(clock * 4));
+    }
+  }
+
   /** Leave a one-shot and return to the gait. */
   private release(fade = 0.2): void {
     const shot = this.oneShot;
@@ -211,8 +234,12 @@ export class AnimeHollow {
 
     const push = this.hovers ? 0.05 : 0.02;
     this.lean = damp(this.lean, motion.moving ? Math.min(this.hovers ? 0.45 : 0.1, motion.speed * push) : 0, 6, dt);
-    this.model.rotation.x = this.lean;
     const clock = elapsed + this.offset;
+    // Stunned: it reels round its own feet, head hanging.
+    this.dizzy = damp(this.dizzy, motion.dizzy ?? 0, 9, dt);
+    const reel = this.dizzy * 0.11;
+    this.model.rotation.x = this.lean + Math.cos(clock * 4) * reel;
+    this.model.rotation.z = Math.sin(clock * 4) * reel;
     if (this.variant === 'wisp') {
       this.model.position.y = 0.2 + Math.sin(clock * 1.9) * 0.07;
       this.model.rotation.z = Math.sin(clock * 1.3) * 0.05;
@@ -225,7 +252,9 @@ export class AnimeHollow {
     this.pending += dt;
     this.frame++;
     if (this.frame % every !== 0) return;
+    for (const { bone, was } of this.hung) bone.quaternion.copy(was);
     this.mixer.update(this.pending);
+    this.hang(clock);
     if (this.wings.length > 0) this.beat(this.pending, state);
     this.pending = 0;
   }
