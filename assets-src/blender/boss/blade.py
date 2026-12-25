@@ -403,12 +403,60 @@ def concept():
     argv, sys.argv = sys.argv, ["blade"]
     exec(compile(src, path, "exec"), g)
     sys.argv = argv
+    laid_out(g)
     g["J"].update(
         pelvis=P(0, 0, 0.98), waist=P(0, 0, 1.12), chest=P(0, 0, 1.34), neck=P(0, -0.005, 1.55), head=P(0, -0.018, 1.715),
         **{f"{n}{q}": P(x * a, b, c) for q, x in (("R", -1), ("L", 1)) for n, a, b, c in (("sh", 0.18, 0.005, 1.485), ("el", 0.345, 0.02, 1.245), ("ha", 0.492, -0.068, 0.915), ("hip", 0.085, 0, 0.92), ("kn", 0.112, -0.012, 0.51), ("an", 0.12, 0.015, 0.12))},
     )
     g["FACE"], g["BLADE"], g["SAYA"] = unit(P(0, -1, 0)), P(0, -1, 0), P(0, 1, 0)
     return g
+
+
+def laid_out(g):
+    """What the concept turns on a lathe or winds in a ring gets a sheet of its own too, and no face reaches back over the seam."""
+    K = g["K"]
+    mesh, lathe = K.mesh, K.lathe
+
+    def seamed(name, v, f, uv=None, **kw):
+        if name == "scarf" and uv is None:
+            i = np.arange(len(v))
+            uv = np.stack([(i % 240) / 240, (i // 240) / (len(v) // 240)], 1)
+        me = mesh(name, v, f, uv=uv, **kw)
+        if uv is None:
+            return me
+        q, n, at = unwrapped(me, "UV")
+        first = np.repeat(at, n)
+        for c in (0, 1):
+            top = np.repeat(np.maximum.reduceat(q[:, c], at), n)
+            low = np.repeat(np.minimum.reduceat(q[:, c], at), n)
+            if q[:, c].max() <= 1.0001 and len(first):
+                q[:, c] += (top - low > 0.5) & (q[:, c] < 0.5) & (name != "mask")
+        me.uv_layers["UV"].data.foreach_set("uv", q.astype(np.float32).ravel())
+        return me
+
+    def turned(profile, mat, *a, sides=96, **kw):
+        ob = lathe(profile, mat, *a, sides=sides, **kw)
+        me = ob.data
+        i = np.empty(len(me.loops), np.int32)
+        me.loops.foreach_get("vertex_index", i)
+        me.uv_layers.new(name="UV")
+        q, n, at = np.stack([(i % sides) / sides, (i // sides) / (len(me.vertices) / sides)], 1), *unwrapped(me, "UV")[1:]
+        q[:, 0] += (np.repeat(np.maximum.reduceat(q[:, 0], at), n) > 0.5 + np.repeat(np.minimum.reduceat(q[:, 0], at), n)) & (q[:, 0] < 0.5) & (np.repeat(n, n) == 4)
+        me.uv_layers["UV"].data.foreach_set("uv", q.astype(np.float32).ravel())
+        return ob
+
+    K.mesh, K.lathe, g["lathe"] = seamed, turned, turned
+
+
+def unwrapped(me, layer):
+    """A sheet's places by corner, how many corners each face has, and its first."""
+    q = np.empty(len(me.loops) * 2, np.float32)
+    me.uv_layers[layer].data.foreach_get("uv", q)
+    n = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get("loop_total", n)
+    at = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get("loop_start", at)
+    return q.reshape(-1, 2).astype(float), n, at
 
 
 def garments(g, R):
@@ -427,14 +475,18 @@ def garments(g, R):
     put_, grid_ = g["put"], g["grid"]
     hull = put_(v, f, None, "hull")
     ground = put_(P(-6, -4, 0.03, 6, -4, 0.03, 6, 4, 0.03, -6, 4, 0.03).reshape(4, 3), np.array([[0, 1, 2, 3]]), None, "floor")
-    # Between the legs a wall of still air: neither leg's cloth goes over to the other.
-    wall = put_(P(0, -0.6, 0.0, 0, 0.6, 0.0, 0, 0.6, 0.86, 0, -0.6, 0.86).reshape(4, 3), np.array([[0, 1, 2, 3]]), None, "wall")
+    # Between the legs a wall of still air: neither leg's cloth goes over to the other. A wall holds on the side it faces only, so each leg has its own.
+    wall = lambda x: put_(P(0, -0.6, 0.0, 0, 0.6, 0.0, 0, 0.6, 0.86, 0, -0.6, 0.86).reshape(4, 3), np.array([[0, 1, 2, 3][:: x]]), None, "wall")
     legs = [g["hakama_leg"]("R"), g["hakama_leg"]("L")]
     for p, x in zip(legs, (-1, 1)):
         v = p[0]
         low = sm(1.0 - v[:, 2], 0.05, 0.3)
         v[:, 0] = np.where(v[:, 0] * x < 0.02 * low, x * (0.02 * low + 0.12 * np.abs(v[:, 0]) * low) + (1 - low) * v[:, 0], v[:, 0])
-    out = g["drape"](legs, [hull, ground, wall], frames=30, stiff=7, gap=0.008, mass=0.25, tag="hakama-rest")
+    out = []
+    for p, x in zip(legs, (-1, 1)):
+        w = wall(x)
+        out += g["drape"]([p], [hull, ground, w], frames=30, stiff=7, gap=0.008, mass=0.25, tag="hakama-rest" + "RL"[x > 0])
+        bpy.data.objects.remove(w)
     for p, v in zip(legs, out):
         S = 1 - p[2][:, 1]
         t = 0.75 + 0.4 * fbm(v, 5.0, 3, 2)
@@ -462,7 +514,7 @@ def garments(g, R):
         wave = 0.026 * np.sin(U * 5 + S * 4 + sw * 9) * (1.1 - 0.5 * S) + 0.03 * (ridged(n, 1.6, 3, 4) - 0.5) + 0.008 * np.sin(U * 13 + S * 9)
         v = (a0 + d * (S * L * m)[..., None] + side * (U * wd)[..., None] + up * (wave * smooth(S, 0, 0.12))[..., None]).reshape(-1, 3)
         torn((v, grid_(nu, nv, False), np.stack([U * 0.5 + 0.5, 1 - S], -1).reshape(-1, 2), None), v, g["REDTORN"], "ribbon-" + q, 0.0)
-    for o in (hull, ground, wall, *over):
+    for o in (hull, ground, *over):
         bpy.data.objects.remove(o)
 
 
@@ -549,6 +601,8 @@ def hold(phase, name, mat, v, uv):
 
 #      triangles each, by the start of a name
 BUDGET = dict(torso=11000, collar=2600, sash=2600, tube=0.34, charm=1.0, finger=1100, palm=2600, thumb=900, wraps=5200, tekko=0.5, arm=900, foot=2600, mask=5200, cowl=2400, scarf=5200, hakama=15000, sleeve=11000, tail=9500, studs=1.0, ribbon=9500)
+#      how much of the sheet, against its size
+SHARE = dict(mask=2.2, charm=1.5, finger=1.2, palm=1.2, thumb=1.2, wraps=1.1, arm=0.35, cowl=0.4)
 SIZE = int(os.environ.get("BLADE_SIZE", 4096))
 
 
@@ -577,10 +631,17 @@ def gather(g):
 
 
 def real(o, name):
-    """An object as a plain mesh, its modifiers done."""
+    """An object as a plain mesh where it stands, its modifiers done; of a thick sheet the underside is material 1."""
+    for m in [m for m in o.modifiers if m.type == "SOLIDIFY"]:
+        if m.thickness < 1e-5:  # two sheets in one place
+            o.modifiers.remove(m)
+        elif len(o.data.materials) == 1:
+            o.data.materials.append(o.data.materials[0])
+            m.material_offset = 1
+    bpy.context.view_layer.update()
     me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()), preserve_all_data_layers=True, depsgraph=bpy.context.evaluated_depsgraph_get())
+    me.transform(o.matrix_world)
     q = bpy.data.objects.new(name, me)
-    q.matrix_world = o.matrix_world.copy()
     bpy.context.scene.collection.objects.link(q)
     return q
 
@@ -624,18 +685,56 @@ def bake_figure():
         highs.append(hi)
         lows.append((phase, stem, hi.data.materials[0].name if hi.data.materials else "", lo))
         bpy.data.objects.remove(o)
-    # One sheet for all of it.
+    # One sheet for all of it. What the concept laid out itself keeps that, in metres; the rest is cut up by the way it faces.
+    melted_ = []
     for _p, _s, _m, lo in lows:
         me = lo.data
+        own = "UV" in me.uv_layers
         a = me.uv_layers.new(name="atlas", do_init=False)
         me.uv_layers.active = a
         a.active_render = True
+        if not own:
+            melted_.append(lo)
+    only(melted_, melted_[0])
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(75), island_margin=0.0, area_weight=0.5)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    g["K"].say("cut up", len(melted_), "of", len(lows))
+    for _p, stem, _m, lo in lows:
+        me = lo.data
+        q, n, at = unwrapped(me, "atlas" if lo in melted_ else "UV")
+        vi = np.empty(len(me.loops), np.int32)
+        me.loops.foreach_get("vertex_index", vi)
+        c = points(me)[vi]
+        nxt = np.arange(len(vi)) + 1
+        nxt[at + n - 1] = at
+        e, d = c[nxt] - c, q[nxt] - q
+        if lo in melted_:
+            tri = np.arange(len(at))[n == 3]
+            i = at[tri]
+            real_ = np.linalg.norm(np.cross(c[i + 1] - c[i], c[i + 2] - c[i]), axis=1).sum()
+            flat = np.abs((q[i + 1] - q[i])[:, 0] * (q[i + 2] - q[i])[:, 1] - (q[i + 1] - q[i])[:, 1] * (q[i + 2] - q[i])[:, 0]).sum()
+            q *= math.sqrt(real_ / max(flat, 1e-12))
+        else:
+            # |edge|² = (su du)² + (sv dv)²: how long the sheet is each way.
+            A = d ** 2
+            L = (e ** 2).sum(1)
+            m = L > 1e-12
+            su, sv = np.sqrt(np.maximum(np.linalg.lstsq(A[m], L[m], rcond=None)[0], 1e-6))
+            q = q * (su, sv)
+            under = np.empty(len(me.polygons), np.int32)
+            me.polygons.foreach_get("material_index", under)
+            under = np.repeat(under == 1, n)
+            q[under] = q[under] * 0.3 + (50, 0)
+        q *= SHARE.get(stem.split("-")[0], 1.0)
+        me.uv_layers["atlas"].data.foreach_set("uv", q.astype(np.float32).ravel())
+    g["K"].say("measured")
     only([l[3] for l in lows], lows[0][3])
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=0.0, area_weight=0.3)
-    bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(rotate=True, margin=0.0008, shape_method="AABB")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, margin=0.0012, margin_method="FRACTION", shape_method="AABB")
     bpy.ops.object.mode_set(mode="OBJECT")
     g["K"].say("unwrapped")
     s = bpy.context.scene
@@ -643,7 +742,7 @@ def bake_figure():
     s.cycles.device = "CPU"
     s.cycles.use_denoising = False
     b = s.render.bake
-    b.use_selected_to_active, b.use_clear, b.margin = True, False, 6
+    b.use_selected_to_active, b.use_clear, b.margin = True, False, 4
     mats = {m for hi in highs for m in hi.data.materials if m}
     sheets = {}
     for name in ("color", "orm", "normal"):
@@ -748,7 +847,7 @@ def bake_figure():
         for t, sock, by in outs.values():
             t.links.new(by[name], sock)
         only([*highs, whole], whole)
-        bpy.ops.object.bake(type="NORMAL" if name == "normal" else "EMIT", margin=6, use_clear=False)
+        bpy.ops.object.bake(type="NORMAL" if name == "normal" else "EMIT", margin=4, use_clear=False)
         if name == "orm":
             big, small = np.empty(SIZE * SIZE * 4, np.float32), np.empty((SIZE // 2) ** 2 * 4, np.float32)
             sheets[name].pixels.foreach_get(big)
@@ -761,7 +860,8 @@ def bake_figure():
         sheets[name].save()
         g["K"].say("baked", name)
     # Into the figure: a vertex for every corner of the sheet it has.
-    for lo, (ids, ww) in joined:
+    grown = {}
+    for (_p, stem, _m, _l), (lo, (ids, ww)) in zip(lows, joined):
         me = lo.data
         me.calc_loop_triangles()
         tri = np.empty(len(me.loop_triangles) * 3, np.int32)
@@ -777,7 +877,10 @@ def bake_figure():
         _u, one, inv = np.unique(keys, axis=0, return_index=True, return_inverse=True)
         v = points(me)
         k = vi[one]
+        was = grown.get(stem, (0, 0, 0))
+        grown[stem] = (was[0] + len(me.vertices), was[1] + len(k), was[2] + len(tri) // 3)
         put(v[k], inv.ravel()[tri].reshape(-1, 3), n.reshape(-1, 3)[k], (1, 1, 1), "baked", 0, (ids[k], ww[k]), np.stack([uv[one, 0], 1 - uv[one, 1]], 1))
+    print("points, points on the sheet, triangles:", grown)
 
 
 bake_figure()
