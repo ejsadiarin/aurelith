@@ -1470,14 +1470,15 @@ export class UI {
         }
         const label = pilgrim.cooldowns[spellId] >= 1
           ? String(Math.ceil(pilgrim.cooldowns[spellId]))
-          : pilgrim.cooldowns[spellId].toFixed(1);
+          : (Math.ceil(pilgrim.cooldowns[spellId] * 10) / 10).toFixed(1);
         if (cd && this.slotCdLabel.get(spellId) !== label) {
           this.slotCdLabel.set(spellId, label);
           cd.dataset.cd = label;
         }
         slot.classList.add('cooling');
       } else {
-        if (cd && this.slotCdRatio.get(spellId) !== 0) {
+        // The sweep of a long cooldown rounds to nothing before its number does: either one still showing is cleared.
+        if (cd && (this.slotCdRatio.get(spellId) !== 0 || this.slotCdLabel.get(spellId))) {
           this.slotCdRatio.set(spellId, 0);
           this.slotCdLabel.set(spellId, '');
           cd.style.background = 'transparent';

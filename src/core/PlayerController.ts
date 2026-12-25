@@ -75,7 +75,7 @@ export class PlayerController extends CameraDirector {
   /** #95: the draw / sheathe key. */
   protected toggleSheathe(): void {
     if (this.mode !== 'playing' || !this.pilgrim || this.pilgrim.dead || this.ui.hasOpenPanel()) return;
-    this.mage.toggleStance(this.weaponWanted() || this.flight.active);
+    this.mage.toggleStance();
   }
 
   /** Camera-relative WASD, or the click-to-move target with arrival. */

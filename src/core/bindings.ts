@@ -120,7 +120,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'dodge', label: 'Evade (second key)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
   { id: 'swapBuild', label: 'Swap build (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyH' },
-  { id: 'sheathe', label: 'Draw / sheathe (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyL' },
+  { id: 'sheathe', label: 'Draw / sheathe the weapon', group: 'Combat', context: 'field', defaultCode: 'KeyL' },
   { id: 'skill1', label: 'Skill slot 1', group: 'Arts', context: 'field', defaultCode: 'KeyQ' },
   { id: 'skill2', label: 'Skill slot 2', group: 'Arts', context: 'field', defaultCode: 'KeyE' },
   { id: 'skill3', label: 'Skill slot 3', group: 'Arts', context: 'field', defaultCode: 'KeyR' },

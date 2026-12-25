@@ -322,8 +322,9 @@ async function main(): Promise<void> {
     await gaitSlide('sprint', ['KeyW', 'ShiftLeft']);
 
     // ---- locked strafing (#48) ----------------------------------------------
-    // Locked on, the hero circles and backs away at a jog without skating, and
-    // keeps facing the target.
+    // With the camera on the mark (#178, a setting) the hero circles and backs away at a
+    // jog without skating, and keeps facing the target. Room behind: a wall reads as skating.
+    await debug(page, "__a.settings.set('controls.cameraFollowsMark', true)");
     for (const [label, keys] of [
       ['strafe right (locked)', ['KeyD']],
       ['strafe left (locked)', ['KeyA']],
@@ -333,7 +334,7 @@ async function main(): Promise<void> {
       const target = await debug<{ x: number; z: number }>(
         page,
         `(async () => {
-          __a.verbs.unlock(); __a.training.clear(); __a.teleport(0, 30); await __a.step(20, { render: false });
+          __a.verbs.unlock(); __a.training.clear(); __a.teleport(0, 18); await __a.step(20, { render: false });
           const p = __a.state().player.pos;
           const id = __a.training.spawn('sentinel', p.x, p.z - 8)[0];
           await __a.step(4, { render: false });
@@ -351,7 +352,7 @@ async function main(): Promise<void> {
       if (off > 8) fail(`${label}: facing ${off.toFixed(0)}° off the target`);
       await record(30);
     }
-    await debug(page, '(__a.verbs.unlock(), __a.training.clear())');
+    await debug(page, "(__a.verbs.unlock(), __a.training.clear(), __a.settings.set('controls.cameraFollowsMark', false))");
 
     if (errors.length) {
       failed = true;

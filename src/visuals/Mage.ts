@@ -471,9 +471,9 @@ export class Mage {
     this.drawing.force(stance, snap);
   }
 
-  /** #95: draw or put away by hand; `engaged` (a fight) refuses. */
-  toggleStance(engaged: boolean): void {
-    this.drawing.toggle(engaged || this.timeline.id !== null || this.chargeSpell !== null);
+  /** #95: draw or put away by hand. */
+  toggleStance(): void {
+    this.drawing.toggle();
   }
 
   /** #95: the stance in numbers (debug API). */
@@ -727,7 +727,8 @@ export class Mage {
 
     if (motion.engaged !== undefined) {
       const busy = (this.timeline.id !== null && needsWeapon(this.timeline.id)) || this.chargeSpell !== null;
-      this.drawing.update(dt, motion.engaged || busy || this.hurtT > 0);
+      if (this.hurtT > 0) this.drawing.struck();
+      this.drawing.update(dt, motion.engaged, busy);
     }
 
     const input = this.rigInput;

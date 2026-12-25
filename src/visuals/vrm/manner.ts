@@ -233,8 +233,11 @@ export interface Manner {
   pose(f: PoseFrame): void;
   /** Clips of their own, made from another: name → source and length. */
   extra: Record<string, { from: string; seconds?: number }>;
-  /** Clips of their own played in place of the shared ones: ours → theirs, and how much of `pose`'s shaping goes on top. */
-  takes: Record<string, { from: string; much: number }>;
+  /**
+   * Clips of their own played in place of the shared ones: ours → theirs, how much of `pose`'s shaping goes on top,
+   * and how much longer they step than the clip does (a clip made for a slower pace would patter at ours).
+   */
+  takes: Record<string, { from: string; much: number; stride?: number }>;
   /** The idle once the weapon is put away, and what they do when left standing. */
   rest: string;
   fidgets: readonly string[];
@@ -267,7 +270,7 @@ const AIR = /^(Jump_Loop|NinjaJump_Idle_Loop)$/;
 /** Seraphine: long lines, the weight on one hip, one foot before the other. */
 const GRACE: Manner = {
   // The clips bring the sway of the hips along; the run is upright and light, the elbows close.
-  takes: { Walk_Loop: { from: 'Walk_Her', much: 0.4 }, Jog_Fwd_Loop: { from: 'Run_Her', much: 0.35 } },
+  takes: { Walk_Loop: { from: 'Walk_Her', much: 0.4, stride: 0.95 }, Jog_Fwd_Loop: { from: 'Run_Her', much: 0.35, stride: 1.3 } },
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Hair: { from: 'Idle_Loop', seconds: 3.4 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Hair', 'Idle_Talking_Loop', 'Yes'],
@@ -370,7 +373,7 @@ const GRACE: Manner = {
 /** Elian: upright and at ease, legs straight under him, the shoulders doing the walking. */
 const POWER: Manner = {
   // A long unhurried stride with quiet arms; at full speed low and driving.
-  takes: { Walk_Loop: { from: 'Walk_Him', much: 0.6 }, Sprint_Loop: { from: 'Sprint_Him', much: 0.3 } },
+  takes: { Walk_Loop: { from: 'Walk_Him', much: 0.6, stride: 1.25 }, Sprint_Loop: { from: 'Sprint_Him', much: 0.3, stride: 1.45 } },
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Roll: { from: 'Idle_Loop', seconds: 2.8 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Roll', 'Idle_FoldArms_Loop', 'Yes'],

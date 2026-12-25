@@ -367,6 +367,7 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
     const times = Float32Array.from({ length: count }, (_, i) => (i / (count - 1)) * duration);
     const values = new Map(names.map((name) => [name, new Float32Array(count * 4)]));
     const travel = new Float32Array(count * 3);
+    const longer = clip.name === clipName ? 1 : (manner?.takes[clipName]?.stride ?? 1);
 
     for (let f = 0; f < count; f++) {
       // A clip longer than its source runs it slower, so it still closes its loop.
@@ -411,6 +412,7 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
         const height = own?.flat ? 0 : soleHeight(leg.soleFrom, footNode.worldP, footTurn, toeTurn) * scale;
         ankleAt.copy(footNode.worldP).sub(leg.footFrom.position).multiplyScalar(scale).add(leg.footTo.position);
         ankleAt.x = centre + (ankleAt.x - centre) * (held ? held.stance : (target.stance ?? 1));
+        ankleAt.z = pelvisAt.z + (ankleAt.z - pelvisAt.z) * longer;
         if (own) {
           if (own.at) {
             ankleAt.x = own.hang === null ? own.at[0] : pelvisAt.x + own.at[0];
