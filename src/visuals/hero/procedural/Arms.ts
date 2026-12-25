@@ -97,7 +97,8 @@ const TWO_HAND: Partial<Record<WeaponFamily, TwoHand>> = {
 const CARRY: Partial<Record<WeaponFamily, { x: number; z: number; weight: number }>> = {
   staff: { x: 0.14, z: -0.1, weight: 0.85 },
   bow: { x: 0.1, z: 0.12, weight: 0.65 },
-  katana: { x: -1.95, z: 0.36, weight: 0.8 },
+  // #176: held out ahead; pointing back it looked sheathed.
+  katana: { x: 1.2, z: 0.32, weight: 0.8 },
   wand: { x: 0.75, z: 0.15, weight: 0.6 },
   // Low ready, points down and apart so the pair never crosses.
   twinblades: { x: 2.2, z: 0.5, weight: 0.7 },
