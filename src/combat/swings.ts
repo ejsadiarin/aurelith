@@ -74,6 +74,8 @@ export interface SwingSpec {
   /** `haft`: holds the same weapon; `own`: its own path; `free`: the body clip has it. */
   left: 'haft' | 'own' | 'free';
   hands?: { r: HandShape; l: HandShape };
+  /** #176: the left blade is turned over in the grip, its point past the little finger. */
+  turned?: boolean;
   /** #83: until then (s) the blade is in its scabbard. */
   sheathed?: number;
   /** Which blade draws a trail; a thrust draws a line along its way. */

@@ -51,6 +51,8 @@ export interface Arm {
   held: Held[];
   /** Spell origin (`Mage.staffOrb` parent). */
   focus: THREE.Object3D;
+  /** #176: the left palm, where the hands themselves are the weapon. */
+  leftFocus?: THREE.Object3D;
   /** Smear end; its parent's origin is the grip. */
   tip: THREE.Object3D;
   /** The other blade's, when the left hand holds one too. */
@@ -168,6 +170,9 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
   const bands: THREE.Object3D[] = [];
   const palm = new THREE.Object3D();
   palm.name = 'rune-focus';
+  const leftPalm = new THREE.Object3D();
+  leftPalm.name = 'rune-focus-left';
+  leftPalm.position.set(0, 0, 0.05);
   const reach = new THREE.Object3D();
   reach.name = 'rune-tip';
   for (const [grip, along] of [[right, -1], [left, 1]] as const) {
@@ -180,9 +185,9 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
       // The sweep runs from the wrist out past the fingers.
       reach.position.set(-0.16, 0, 0);
       band.add(palm, reach);
-    }
+    } else band.add(leftPalm);
   }
-  const runehands: Arm = { objects: bands, held: [], uprights: [], focus: palm, tip: reach, fists: { r: false, l: false } };
+  const runehands: Arm = { objects: bands, held: [], uprights: [], focus: palm, leftFocus: leftPalm, tip: reach, fists: { r: false, l: false } };
 
   const quiver = buildQuiver(m);
   const chest = ctx.bones.get('spine_03');

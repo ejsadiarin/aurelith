@@ -20,6 +20,7 @@ import { FAMILY, type WeaponFamily } from '../../game/builds';
 import { WeaponCarry } from '../hero/WeaponCarry';
 import { buildArms, showArms, type Arms } from '../hero/procedural/Arms';
 import { StaffStand } from '../hero/StaffStand';
+import { GripTurn } from '../hero/GripTurn';
 import { ScabbardHold } from '../hero/ScabbardHold';
 import { WeaponPose } from '../hero/WeaponPose';
 import type { HeroMaterials } from '../hero/heroMaterials';
@@ -66,6 +67,7 @@ export class VrmHeroRig implements HeroBody {
   private readonly carry: WeaponCarry;
   private readonly staff: StaffStand;
   private readonly scabbard = new ScabbardHold();
+  private readonly grip = new GripTurn();
   private family: WeaponFamily = 'staff';
   private readonly soak = { value: new THREE.Vector2(0, 0) };
   private readonly faceBend = faceUniforms();
@@ -203,6 +205,7 @@ export class VrmHeroRig implements HeroBody {
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root, this.other);
     this.staff.seat(arm.held[0]);
+    this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
@@ -263,8 +266,9 @@ export class VrmHeroRig implements HeroBody {
     return this.springs.lastMs + this.capeSprings.lastMs;
   }
 
-  focusOf(family: WeaponFamily): THREE.Object3D {
-    return this.arms.families[family].focus;
+  focusOf(family: WeaponFamily, hand: 'l' | 'r'): THREE.Object3D {
+    const arm = this.arms.families[family];
+    return (hand === 'l' && arm.leftFocus) || arm.focus;
   }
 
   get focus(): THREE.Object3D {

@@ -53,6 +53,8 @@ if (wants('cast') || wants('basic')) {
       __a.builds.wield('${first}'); __a.builds.second('${second}');
       for (const art of ${JSON.stringify(mine)}) {
         __a.teleport(0, 18); await __a.step(8, { render: false });
+        // Chains need someone to bind.
+        __a.training.clear(); if (art === 'chains') __a.training.spawn('sentinel', 0, 26);
         const went = __a.cast(art, { target: { x: 0, z: 26 }, charge: art === 'cannon' ? 0.6 : 0.3 });
         let hand = __a.builds.state().casting;
         for (let i = 0; i < 14 && hand !== '${second}'; i++) { await __a.step(1, { render: false }); hand = __a.builds.state().casting; }
@@ -60,6 +62,7 @@ if (wants('cast') || wants('basic')) {
         const during = __a.builds.state().casting + '/' + __a.builds.state().hand;
         let back = 0;
         while (__a.builds.state().casting !== '${first}' && back++ < 40) await __a.step(15, { render: false });
+        await __a.step(4, { render: false });
         out.push([art, during, __a.builds.state().hand, went]);
       }
       return out;

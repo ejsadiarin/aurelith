@@ -17,6 +17,8 @@ import { HandArts } from './HandArts';
 
 /** Seconds the second weapon stays out after its skill, so the next one of its own costs nothing. */
 const LINGER = 0.55;
+/** …and a free hand that gathered and has nothing to cast. */
+const UNUSED = 0.12;
 /** The flash as it changes hands, by weapon. */
 const FLASH: Record<WeaponFamily, number> = {
   katana: 0x9ff5e6, longsword: 0xffe3a0, twinblades: 0xb8f7b0, greataxe: 0xff9a4a, spear: 0x8fdcff,
@@ -41,14 +43,19 @@ export class SecondHand extends HandArts {
     }));
   }
 
-  /** Take up the weapon that casts `spell`; true when that is a change. */
-  private weaponFor(spell: SpellId): boolean {
+  /** Take up the weapon that casts `spell`; true when that is a change. `slow`: a free hand takes its time to gather. */
+  private weaponFor(spell: SpellId, slow = false): boolean {
     const family = this.pilgrim?.wielder(spell);
     if (!family) return false;
     const free = this.freeCast(spell);
     if (!free) return this.takeUpWeapon(family);
     // A hand still warm from the last spell, or called away while it gathered: straight to the cast (#176).
-    if (!this.mage.gathering) this.mage.gather(free, family, SECOND_DRAW, true);
+    if (!this.mage.gathering) {
+      const warm = this.mage.casting === family;
+      this.idle = 0;
+      this.mage.gather(free, family, SECOND_DRAW, !slow);
+      if (!warm) this.announce(family);
+    }
     return false;
   }
 
@@ -85,7 +92,7 @@ export class SecondHand extends HandArts {
     if (!borrowed || this.mode !== 'playing' || this.blade || this.ui.hasOpenPanel() || pilgrim.dead || !pilgrim.abilityUnlocked(spell) || pilgrim.cooldowns[spell] > 0 || pilgrim.mana < this.costOf(spell)) {
       super.castSpell(spell);
       // It did not go after all: the hand goes back to the weapon.
-      if (this.mage.gathering) this.mage.endFree();
+      if (this.mage.gathering && !this.chargeState.active) this.mage.endFree();
       return;
     }
     // A heavy art still holds the body: the skill's own buffer waits for it.
@@ -104,15 +111,23 @@ export class SecondHand extends HandArts {
 
   protected override beginCharge(spell: Parameters<HandArts['beginCharge']>[0]): void {
     super.beginCharge(spell);
-    if (this.chargeState.active && this.chargeState.spell === spell) this.weaponFor(spell);
+    if (this.chargeState.active && this.chargeState.spell === spell) this.weaponFor(spell, true);
   }
 
   protected override executeChargedSpell(spell: Parameters<HandArts['executeChargedSpell']>[0], ratio: number): boolean {
     const went = super.executeChargedSpell(spell, ratio);
+    // #176: the same for a free hand that has not gathered yet.
+    if (went && this.mage.gatherLeft > 0) this.mage.wait(this.mage.gatherLeft);
     // A charge let go at once: its weapon was still on the way.
     const since = this.elapsed - this.takenAt;
     if (went && since < SECOND_DRAW && this.mage.hand !== this.pilgrim?.family) this.mage.wait(SECOND_DRAW - since);
     return went;
+  }
+
+  /** #176: the haul on chains already cast is the same hand's. */
+  protected override performAbility(...args: Parameters<HandArts['performAbility']>): ReturnType<HandArts['performAbility']> {
+    if (args[0] === 'chains_yank') this.weaponFor('chains');
+    return super.performAbility(...args);
   }
 
   /** An Ultimate has paid with the gauge: its weapon comes at once. */
@@ -156,7 +171,8 @@ export class SecondHand extends HandArts {
     if (!pilgrim || this.mage.casting === pilgrim.family) return;
     const busy = this.mage.action.id !== null || this.chargeState.active || this.blade !== null || this.guard !== null || this.cannon !== null || this.weaponAway;
     this.idle = busy ? 0 : this.idle + dt;
-    if (this.idle < LINGER && !pilgrim.dead) return;
+    // Gathered for nothing (a charge let go, a step that needs no pose): back to the weapon.
+    if (this.idle < (this.mage.gathering ? UNUSED : LINGER) && !pilgrim.dead) return;
     if (this.mage.hand === pilgrim.family) this.mage.endFree();
     else this.takeUpWeapon(pilgrim.family);
   }

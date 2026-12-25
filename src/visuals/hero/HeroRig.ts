@@ -15,6 +15,7 @@ import { PetHand, type Stroke } from './PetHand';
 import { FootIk, type GroundSampler } from './FootIk';
 import { createWeaponLook, type HeroMaterials } from './heroMaterials';
 import { WeaponDress, type WeaponModels } from './procedural/WeaponModels';
+import { GripTurn } from './GripTurn';
 import { ScabbardHold } from './ScabbardHold';
 import { UprightHold } from './UprightHold';
 import { WeaponPose, type SwingState } from './WeaponPose';
@@ -92,8 +93,8 @@ export interface HeroBody {
   readonly footIk: FootIk;
   /** Spell origin of the held weapon. */
   readonly focus: THREE.Object3D;
-  /** #176: that of any weapon worn, in the hand or not. */
-  focusOf(family: WeaponFamily): THREE.Object3D;
+  /** #176: that of any weapon worn, in the hand or not; where the hands themselves are the weapon, the palm of `hand`. */
+  focusOf(family: WeaponFamily, hand: 'l' | 'r'): THREE.Object3D;
   /** Left palm (spell glow / handAnchor). */
   readonly palm: THREE.Object3D;
   /** #152: the held weapon is a model that carries its own crystal and light. */
@@ -145,6 +146,7 @@ export class HeroRig implements HeroBody {
   private readonly weaponPose: WeaponPose;
   private readonly carry: WeaponCarry;
   private readonly scabbard = new ScabbardHold();
+  private readonly grip = new GripTurn();
   private family: WeaponFamily = 'staff';
   private readonly dress: WeaponDress | null = null;
 
@@ -277,6 +279,7 @@ export class HeroRig implements HeroBody {
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root, this.other);
+    this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
@@ -348,8 +351,9 @@ export class HeroRig implements HeroBody {
     for (const collider of colliders) this.hairSprings.addCollider(collider);
   }
 
-  focusOf(family: WeaponFamily): THREE.Object3D {
-    return this.arms.families[family].focus;
+  focusOf(family: WeaponFamily, hand: 'l' | 'r'): THREE.Object3D {
+    const arm = this.arms.families[family];
+    return (hand === 'l' && arm.leftFocus) || arm.focus;
   }
 
   get focus(): THREE.Object3D {

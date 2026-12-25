@@ -40,6 +40,8 @@ export interface TrainingHost {
   wield(family: WeaponFamily): void;
   /** #112: weapon, bar and Ultimate of a playstyle. */
   playstyle(id: string): boolean;
+  /** #176: two weapons, their keys filled. */
+  pair(first: WeaponFamily, second: WeaponFamily | null): void;
   currentWeapon(): WeaponFamily;
   currentSecond(): WeaponFamily | null;
   /** #25: the art loadout (keys 5–0). */
@@ -115,6 +117,7 @@ export class TrainingDirector {
       setLoadoutSlot: (slot, art) => this.panel.setLoadout(this.host.setLoadoutSlot(slot, art)),
       wield: (family) => this.host.wield(family),
       playstyle: (id) => void this.host.playstyle(id),
+      pair: (first, second) => this.host.pair(first, second),
       exit: () => this.host.exit(),
       collapsedChanged: (collapsed) => {
         this.collapsed = collapsed;

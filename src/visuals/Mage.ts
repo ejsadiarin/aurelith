@@ -378,7 +378,7 @@ export class Mage {
   }
 
   /** #176: a spell of `lender` cast with the free hand, and the seconds its gathering takes. */
-  private free: { action: ActionId; anim: ActionAnim; lender: WeaponFamily; lead: number; time: number; begun: boolean } | null = null;
+  private free: { cast: FreeHandCast; lender: WeaponFamily; lead: number; time: number; begun: boolean } | null = null;
 
   /** The weapon whose skill is being cast: the one in the hand, or the one lending to the free hand (#176). */
   get casting(): WeaponFamily {
@@ -386,21 +386,29 @@ export class Mage {
   }
 
   /**
-   * #176: the free hand starts on `anim` while the weapon stays where it is. The
-   * `perform` of its action runs on from there, any other ends it; `ready`: it has gathered already.
+   * #176: the free hand starts on `cast` while the weapon stays where it is. The
+   * `perform` of one of its actions runs on from there, any other ends it. Until
+   * then it stays gathered; `ready`: it is so from the start.
    */
-  gather({ action, anim }: FreeHandCast, lender: WeaponFamily, lead: number, ready = false): void {
-    this.free = { action, anim, lender, lead, time: ready ? lead : 0, begun: false };
+  gather(cast: FreeHandCast, lender: WeaponFamily, lead: number, ready = false): void {
+    this.free = { cast, lender, lead, time: ready ? lead : 0, begun: false };
     this.aimPitch = 0;
     this.swingKey++;
     this.basicIndex = -1;
-    this.drawing.act(ready ? anim.windup : lead + anim.windup);
+    this.drawing.act(lead);
+    // The arms are the gesture's, not the charge clip's.
+    this.rig?.graph.setCharge(null, 0);
     this.mountFocus();
   }
 
-  /** #176: the free hand gathers, its spell not yet begun. */
+  /** #176: the free hand gathers (or holds a charge), its spell not yet begun. */
   get gathering(): boolean {
     return this.free !== null && !this.free.begun;
+  }
+
+  /** Seconds the free hand still has to gather. */
+  get gatherLeft(): number {
+    return this.free ? this.free.lead - this.free.time : 0;
   }
 
   /** The free hand has nothing more to cast. */
@@ -465,10 +473,11 @@ export class Mage {
   perform(id: ActionId, handlers: ActionHandlers = {}, at?: THREE.Vector3): ActionAnim {
     let spec: ActionAnim;
     // #176: what comes after the free hand's spell is the held weapon's again.
-    if (this.free && (this.free.begun || this.free.action !== id)) this.endFree();
+    const own = this.free && !this.free.begun ? this.free.cast.actions.get(id) : undefined;
+    if (!own) this.endFree();
     const free = this.free;
-    if (free) {
-      spec = free.anim;
+    if (free && own) {
+      spec = own;
       free.begun = true;
     } else if (id === 'basic') {
       // #86: the weapon's swings in rotation, never the same twice running.
@@ -544,7 +553,7 @@ export class Mage {
     if (spell && spell !== this.chargeSpell) this.drawing.act(STANCE_CHARGE_DRAW);
     this.chargeSpell = spell;
     this.chargeRatio = ratio;
-    this.rig?.graph.setCharge(spell ? CHARGE_LOOPS[spell] : null, ratio);
+    this.rig?.graph.setCharge(spell && !this.free ? CHARGE_LOOPS[spell] : null, ratio);
   }
 
   /** Dash/jump cancel: true when no action blocks it (the recovery is cancelled). */
@@ -555,7 +564,7 @@ export class Mage {
   /** Drop pending actions without firing them (death, respawn, run reset). */
   abortActions(): void {
     this.timeline.abort();
-    this.endFree();
+    if (this.free?.begun) this.endFree();
     this.drawing.reset();
     this.rig?.resetSprings();
     this.setCharge(null);
@@ -597,7 +606,10 @@ export class Mage {
     this.motionCastLast = motion.casting;
     if (motion.hurt && !this.motionHurtLast) this.hurt();
     this.motionHurtLast = motion.hurt;
-    if (motion.dead) this.abortActions();
+    if (motion.dead) {
+      this.endFree();
+      this.abortActions();
+    }
 
     // Facing: shortest-angle damped turn.
     const before = this.currentFacing;
@@ -657,15 +669,18 @@ export class Mage {
       this.rig?.graph.setAction(null);
     }
     const free = this.free;
-    if (free && !free.begun) {
-      free.time = Math.min(free.lead, free.time + dt);
-      if (!this.swing || this.swing.key !== this.swingKey) this.swing = { path: pathOf(free.anim.swing!), time: 0, key: this.swingKey, blend: free.anim.blend ?? 0.15, aim: 0 };
-      this.swing.time = free.time;
-    } else if (pose && spec?.swing) {
-      // A new state per attack only: the clock moves on in place.
-      if (!this.swing || this.swing.key !== this.swingKey) this.swing = { path: pathOf(spec.swing), time: 0, key: this.swingKey, blend: spec.blend ?? 0.12, aim: this.aimPitch };
-      this.swing.time = this.timeline.time + (free?.lead ?? 0);
-      if (free) this.swing.aim = this.aimPitch;
+    // #176: the gathering, held at its end while a charge goes on; an action that has to wait for it waits.
+    const gathers = free !== null && (!free.begun || (free.time < free.lead && this.timeline.time <= 0));
+    const path = gathers ? free.cast.gather : pose ? spec?.swing : undefined;
+    if (path) {
+      if (gathers) free.time = Math.min(free.lead, free.time + dt);
+      // A new state per movement only: the clock moves on in place.
+      if (!this.swing || this.swing.key !== this.swingKey) this.swing = { path: pathOf(path), time: 0, key: this.swingKey, blend: spec?.blend ?? 0.12, aim: this.aimPitch };
+      if (free) {
+        this.swing.path = pathOf(path);
+        this.swing.aim = this.aimPitch;
+      }
+      this.swing.time = gathers ? free.time : this.timeline.time + (free?.lead ?? 0);
     } else this.swing = null;
     this.rigInput.swing = this.swing;
     this.rigInput.stance = this.drawing;
@@ -673,7 +688,7 @@ export class Mage {
     this.bow.nocked = drawing && this.timeline.time > NOCKED && this.timeline.time < spec.windup;
     this.bow.aimed = drawing && this.timeline.time < spec.windup + BOW_STAYS;
     this.rigInput.bow = this.bow;
-    if (this.chargeSpell) this.rig?.graph.setCharge(CHARGE_LOOPS[this.chargeSpell], this.chargeRatio);
+    if (this.chargeSpell && !this.free) this.rig?.graph.setCharge(CHARGE_LOOPS[this.chargeSpell], this.chargeRatio);
     if (this.castKind) {
       this.castTime += dt;
       if (this.castTime >= this.glowFor) this.castKind = null;
@@ -852,8 +867,10 @@ export class Mage {
   private mountFocus(): void {
     const rig = this.rig;
     const lender = this.free?.lender;
-    const focus = rig ? (lender ? rig.focusOf(lender) : rig.focus) : this.fallback?.focus;
-    const palm = rig ? rig.palm : this.fallback?.palm;
+    const hand = this.free?.cast.hand ?? 'l';
+    const focus = rig ? (lender ? rig.focusOf(lender, hand) : rig.focus) : this.fallback?.focus;
+    // Beside a bow it is the right palm that glows.
+    const palm = rig ? (lender && hand === 'r' ? rig.focusOf(lender, 'r') : rig.palm) : this.fallback?.palm;
     if (focus) this.fx.mount(focus, lender ?? this.family, rig?.dressed ?? false);
     if (palm) {
       palm.add(this.handAnchor);

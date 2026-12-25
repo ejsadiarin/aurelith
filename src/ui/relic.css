@@ -290,6 +290,7 @@
 .tp-title { font: 600 17px/1 var(--serif); }
 .tp-tab[aria-selected='true'],
 .tp-weapon[aria-pressed='true'],
+.tp-pick[aria-pressed='true'],
 .tp-seg-btn[aria-pressed='true'] { background: linear-gradient(180deg, rgba(240, 221, 176, 0.5), rgba(240, 221, 176, 0.16)); color: #fff9ea; }
 :is(.tp-btn, .tp-rule, .tp-weapon, .tp-style, .tp-seg-btn, .tp-art, .tp-leave) { clip-path: none; border-radius: 2px; }
 .tp-rule[aria-pressed='true'] i { background: #cfae6a; }

@@ -7,9 +7,9 @@ import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS } from '../game/loadou
 const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
-import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, pairAllows, type WeaponFamily } from '../game/builds';
+import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, pairAllows, weaponAllows, type WeaponFamily } from '../game/builds';
 import type { SpellId } from '../game/types';
-import { PLAYSTYLES } from './presets';
+import { PAIRS, PLAYSTYLES, type Playstyle } from './presets';
 import type { TrainingSnapshot } from './TrainingStats';
 
 export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies';
@@ -23,7 +23,7 @@ export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: strin
 };
 
 /** #123: what one comes here for first. */
-const TABS = [['styles', 'Playstyles'], ['field', 'Field'], ['numbers', 'Numbers'], ['more', 'More']] as const;
+const TABS = [['styles', 'Playstyles'], ['pairs', 'Pairs'], ['field', 'Field'], ['numbers', 'Numbers'], ['more', 'More']] as const;
 type TabId = (typeof TABS)[number][0];
 
 export const TIME_SCALES = [0.1, 0.25, 0.5, 1] as const;
@@ -45,6 +45,8 @@ export interface TrainingPanelCallbacks {
   wield: (family: WeaponFamily) => void;
   /** #112. */
   playstyle: (id: string) => void;
+  /** #176: these two weapons, with keys to match. */
+  pair: (first: WeaponFamily, second: WeaponFamily | null) => void;
   exit: () => void;
   collapsedChanged: (collapsed: boolean) => void;
 }
@@ -84,6 +86,23 @@ function abilityName(source: string): string {
   return source.replace(/^tidal:/, '');
 }
 
+/** A playstyle or a ready-made pair as a card; its keys and its combo open once it is taken. */
+function styleCard(s: Playstyle): string {
+  const keys = [...s.skills, ...s.buffs, s.ultimate].map((id, i) => {
+    const key = i < s.skills.length ? TP_SLOT_KEYS[i] : i < s.skills.length + s.buffs.length ? TP_SLOT_KEYS[SKILL_SLOTS + i - s.skills.length] : 'T';
+    return `<span title="${SPELLS[id].name}"><kbd>${key}</kbd>${pictured(id, SPELLS[id].glyph)}</span>`;
+  });
+  return `<button type="button" class="tp-style${s.second ? ' is-pair' : ''}" data-style="${s.id}" aria-pressed="false">
+              <span class="tp-style-icon">${weaponIcon(s.family)}${s.second ? weaponIcon(s.second) : ''}</span>
+              <span class="tp-style-text"><b>${s.name}</b><em>${FAMILY[s.family].name}${s.second ? ` + ${FAMILY[s.second].name.toLowerCase()}` : ''}</em><small>${s.line}</small></span>
+              ${difficultyMark(s.difficulty)}
+              <span class="tp-style-more">
+                <span class="tp-keys">${keys.join('')}</span>
+                <span class="tp-combo">${s.combo}</span>
+              </span>
+            </button>`;
+}
+
 /**
  * The Training Grounds side panel (#7): compact, collapsible, docked top
  * right where the minimap and objective live in the field. Built as its own
@@ -99,6 +118,7 @@ export class TrainingPanel {
   private readonly spellsEl: HTMLElement;
   private readonly logEl: HTMLElement;
   private readonly countEl: HTMLElement;
+  private readonly nowEl: HTMLElement;
   private readonly toggles = new Map<TrainingToggle, HTMLButtonElement>();
   private readonly scales = new Map<number, HTMLButtonElement>();
   private readonly weaponButtons = new Map<WeaponFamily, HTMLButtonElement>();
@@ -130,17 +150,7 @@ export class TrainingPanel {
       <div class="tp-body" data-el="body">
         <div class="tp-page" data-page="styles">
           <div class="tp-styles">
-            ${PLAYSTYLES.map(
-              (s) => `<button type="button" class="tp-style" data-style="${s.id}" aria-pressed="false">
-              <span class="tp-style-icon">${weaponIcon(s.family)}</span>
-              <span class="tp-style-text"><b>${s.name}</b><em>${FAMILY[s.family].name}</em><small>${s.line}</small></span>
-              ${difficultyMark(s.difficulty)}
-              <span class="tp-style-more">
-                <span class="tp-keys">${[...s.skills, ...s.buffs, s.ultimate].map((id, i) => `<span title="${SPELLS[id].name}"><kbd>${i < s.skills.length ? TP_SLOT_KEYS[i] : i < s.skills.length + s.buffs.length ? TP_SLOT_KEYS[SKILL_SLOTS + i - s.skills.length] : 'T'}</kbd>${pictured(id, SPELLS[id].glyph)}</span>`).join('')}</span>
-                <span class="tp-combo">${s.combo}</span>
-              </span>
-            </button>`,
-            ).join('')}
+            ${PLAYSTYLES.map(styleCard).join('')}
           </div>
           <h4>Or only the weapon</h4>
           <div class="tp-weapons">
@@ -149,6 +159,21 @@ export class TrainingPanel {
                 `<button type="button" class="tp-weapon" data-weapon="${family}" title="${WEAPON_INFO[family].line}" aria-pressed="false">${weaponIcon(family)}<b>${FAMILY[family].name}</b>${difficultyMark(WEAPON_INFO[family].difficulty)}</button>`,
             ).join('')}
           </div>
+        </div>
+        <div class="tp-page" data-page="pairs" hidden>
+          <h4>In your hand</h4>
+          <div class="tp-picks">
+            ${WEAPON_FAMILIES.map((family) => `<button type="button" class="tp-pick" data-first="${family}" aria-pressed="false">${weaponIcon(family)}<b>${FAMILY[family].name}</b></button>`).join('')}
+          </div>
+          <h4>Second weapon</h4>
+          <div class="tp-picks">
+            <button type="button" class="tp-pick" data-beside="" aria-pressed="true">${svg('<circle cx="12" cy="12" r="7"/><path d="M7 17L17 7"/>')}<b>None</b></button>
+            ${WEAPON_FAMILIES.map((family) => `<button type="button" class="tp-pick" data-beside="${family}" aria-pressed="false">${weaponIcon(family)}<b>${FAMILY[family].name}</b></button>`).join('')}
+          </div>
+          <h4>On your keys now</h4>
+          <ol class="tp-now" data-el="now"></ol>
+          <h4>Ready-made pairs</h4>
+          <div class="tp-styles">${PAIRS.map(styleCard).join('')}</div>
         </div>
         <div class="tp-page" data-page="field" hidden>
           <h4>Dummies <span data-el="count" class="tp-count">0</span></h4>
@@ -221,6 +246,7 @@ export class TrainingPanel {
     this.spellsEl = el('spells');
     this.logEl = el('log');
     this.countEl = el('count');
+    this.nowEl = el('now');
 
     root.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((button) => {
       this.toggles.set(button.dataset.toggle as TrainingToggle, button);
@@ -264,6 +290,8 @@ export class TrainingPanel {
     } else if (cast) this.callbacks.cast(cast);
     else if (cue) this.callbacks.audition(cue);
     else if (weapon) this.callbacks.wield(weapon);
+    else if (target.dataset.first) this.callbacks.pair(target.dataset.first as WeaponFamily, this.second);
+    else if (target.dataset.beside !== undefined) this.callbacks.pair(this.held ?? 'staff', (target.dataset.beside || null) as WeaponFamily | null);
     else if (target.dataset.style) this.callbacks.playstyle(target.dataset.style);
     else if (act === 'clear') this.callbacks.clearDummies();
     else if (act === 'reset-world') this.callbacks.resetWorld();
@@ -287,17 +315,33 @@ export class TrainingPanel {
   setLoadout(loadout: ReadonlyArray<string | null>): void {
     this.bar = loadout.slice(0, SKILL_SLOTS).join();
     this.markStyle();
+    this.renderNow(loadout);
     this.root.querySelectorAll<HTMLSelectElement>('select[data-loadout-slot]').forEach((select) => {
       const art = loadout[Number(select.dataset.loadoutSlot)] ?? '';
       if (select.value !== art) select.value = art;
     });
   }
 
+  /** #176: what each key casts, and which of the two weapons it comes from. */
+  private renderNow(loadout: ReadonlyArray<string | null>): void {
+    const { held, second } = this;
+    this.nowEl.innerHTML = loadout
+      .map((art, slot) => {
+        const key = `<kbd>${TP_SLOT_KEYS[slot]}</kbd>`;
+        if (!art) return `<li class="is-empty">${key}<span>Empty</span></li>`;
+        const id = art as SpellId;
+        const lent = held !== null && second !== null && !weaponAllows(id, held);
+        return `<li class="${lent ? 'is-lent' : ''}">${key}${pictured(id, SPELLS[id].glyph)}<span>${SPELLS[id].name}${lent ? `<em>${FAMILY[second].name}</em>` : ''}</span></li>`;
+      })
+      .join('');
+  }
+
   private bar = '';
   private held: WeaponFamily | null = null;
+  private second: WeaponFamily | null = null;
   private markStyle(): void {
-    for (const style of PLAYSTYLES) {
-      const mine = style.family === this.held && Array.from({ length: SKILL_SLOTS }, (_, i) => style.skills[i] ?? null).join() === this.bar;
+    for (const style of [...PLAYSTYLES, ...PAIRS]) {
+      const mine = style.family === this.held && (style.second ?? null) === this.second && Array.from({ length: SKILL_SLOTS }, (_, i) => style.skills[i] ?? null).join() === this.bar;
       this.root.querySelector(`[data-style="${style.id}"]`)?.setAttribute('aria-pressed', String(mine));
     }
   }
@@ -328,6 +372,13 @@ export class TrainingPanel {
   /** #85: mark the held weapon and offer only what it can do. */
   setWeapon(held: WeaponFamily, second: WeaponFamily | null = null): void {
     this.held = held;
+    this.second = second;
+    this.root.querySelectorAll<HTMLButtonElement>('.tp-pick').forEach((pick) => {
+      const { first, beside } = pick.dataset;
+      pick.setAttribute('aria-pressed', String(first !== undefined ? first === held : beside === (second ?? '')));
+      // One weapon cannot stand beside itself.
+      if (beside) pick.disabled = beside === held;
+    });
     this.markStyle();
     for (const [family, button] of this.weaponButtons) button.setAttribute('aria-pressed', String(family === held));
     this.root.querySelector<HTMLElement>('[data-fold="loadout"]')?.toggleAttribute('hidden', !hasArts(held) && !(second && hasArts(second)));

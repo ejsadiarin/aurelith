@@ -1,5 +1,5 @@
 import { BUFF_SLOTS, SKILL_SLOTS } from '../game/loadout';
-import { PLAYSTYLES } from '../training/presets';
+import { PAIRS, PLAYSTYLES, pairStyle, type Playstyle } from '../training/presets';
 import { InputController } from './InputController';
 import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
 import { isDummyType } from '../game/Dummy';
@@ -129,6 +129,9 @@ export class TrainingMode extends InputController {
         this.wieldWeapon(family);
       },
       playstyle: (id) => this.takePlaystyle(id),
+      pair: (first, second) => {
+        this.takePair(first, second);
+      },
       currentWeapon: () => this.pilgrim?.family ?? 'staff',
       currentSecond: () => this.pilgrim?.second ?? null,
       currentLoadout: () => this.pilgrim?.loadout ?? [],
@@ -140,9 +143,20 @@ export class TrainingMode extends InputController {
 
   /** #112: a playstyle's weapon, bar and Ultimate in one step. */
   protected takePlaystyle(id: string): boolean {
-    const style = PLAYSTYLES.find((s) => s.id === id);
+    const style = PLAYSTYLES.find((s) => s.id === id) ?? PAIRS.find((s) => s.id === id);
+    return style !== undefined && this.takeStyle(style.family, style.second ?? null, style);
+  }
+
+  /** #176: any two weapons, their keys filled. */
+  protected takePair(first: WeaponFamily, second: WeaponFamily | null): boolean {
+    return this.takeStyle(first, second === first ? null : second, pairStyle(first, second === first ? null : second));
+  }
+
+  private takeStyle(first: WeaponFamily, second: WeaponFamily | null, style: Pick<Playstyle, 'skills' | 'buffs' | 'ultimate'> & { combo?: string }): boolean {
     const pilgrim = this.pilgrim;
-    if (!style || !pilgrim || !this.wieldWeapon(style.family)) return false;
+    // The second weapon first goes down, so that a longsword can take its shield back.
+    if (!pilgrim || (pilgrim.second && !this.carrySecond(null)) || !this.wieldWeapon(first)) return false;
+    if (second && !this.carrySecond(second)) return false;
     this.cancelCharge();
     this.cancelAim();
     pilgrim.setBar([...Array.from({ length: SKILL_SLOTS }, (_, i) => style.skills[i] ?? null), ...Array.from({ length: BUFF_SLOTS }, (_, i) => style.buffs[i] ?? null)]);
@@ -150,7 +164,7 @@ export class TrainingMode extends InputController {
     this.ui.setLoadout(pilgrim.loadout);
     this.ui.renderLoadout();
     this.training?.syncBuild();
-    this.ui.showTutorial(style.combo, 12000);
+    if (style.combo) this.ui.showTutorial(style.combo, 12000);
     return true;
   }
 
@@ -185,7 +199,9 @@ export class TrainingMode extends InputController {
     showcase: () => string | null;
     /** #24: 'cottage' | 'tower' | 'trees' 13–16 m ahead of the hero. */
     prefab: (kind: string) => number;
-    /** #112: take a playstyle (`src/training/presets.ts`). */
+    /** #176: two weapons with their keys filled. */
+    pair: (first: WeaponFamily, second: WeaponFamily | null) => boolean;
+    /** #112: take a playstyle or a ready-made pair (`src/training/presets.ts`). */
     playstyle: (id: string) => boolean;
   } {
     const director = this.ensureTraining();
@@ -200,6 +216,7 @@ export class TrainingMode extends InputController {
       clear: () => this.enemies.clearDummies(),
       reset: () => director.resetWorld(),
       prefab: (kind) => (kind === 'cottage' || kind === 'tower' || kind === 'trees' ? director.spawnPrefab(kind) : 0),
+      pair: (first, second) => this.takePair(first, second),
       playstyle: (id) => this.takePlaystyle(id),
       resetStats: () => director.stats.reset(),
       stats: () => director.report(),

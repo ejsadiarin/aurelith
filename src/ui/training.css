@@ -39,7 +39,7 @@ body.is-training #hotbar-objective {
   top: 12px;
   right: 12px;
   z-index: 40;
-  width: 324px;
+  width: clamp(324px, 26vw, 400px);
   max-height: calc(100vh - 24px);
   display: flex;
   flex-direction: column;
@@ -176,7 +176,7 @@ body.is-training #hotbar-objective {
 /* ---------- tabs (#123) ---------- */
 .tp-tabs {
   display: grid;
-  grid-template-columns: 1.35fr 1fr 1.15fr 0.85fr;
+  grid-template-columns: 1.35fr 0.9fr 0.85fr 1.15fr 0.8fr;
   border-block: 1px solid rgba(231, 182, 95, 0.16);
 }
 
@@ -389,6 +389,95 @@ body.is-training #hotbar-objective {
 
 .tp-combo {
   font: 500 12px/1.42 var(--sans);
+}
+
+/* ---------- pairs (#176) ---------- */
+.tp-picks {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.tp-pick {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  padding: 5px 2px 6px;
+  border: 0;
+  color: inherit;
+  background: var(--tile);
+  cursor: pointer;
+}
+
+.tp-pick:hover {
+  background: var(--tile-hover);
+}
+
+.tp-pick:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.tp-pick .picture,
+.training-panel .tp-pick > svg {
+  width: 32px;
+  height: 32px;
+}
+
+.tp-pick b {
+  font: 600 11px/1.15 var(--sans);
+  text-align: center;
+}
+
+.tp-now {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tp-now li {
+  display: grid;
+  grid-template-columns: 14px 26px minmax(0, 1fr);
+  gap: 7px;
+  align-items: center;
+  min-height: 30px;
+}
+
+.tp-now li.is-empty {
+  grid-template-columns: 14px minmax(0, 1fr);
+  color: var(--parchment-dim);
+}
+
+.tp-now kbd {
+  font: 600 12px/1 var(--sans);
+  color: var(--gold);
+}
+
+.tp-now .picture {
+  width: 26px;
+  height: 26px;
+}
+
+.tp-now span {
+  display: grid;
+  font: 600 12px/1.2 var(--sans);
+}
+
+.tp-now em {
+  font: 500 11px/1.2 var(--sans);
+  color: var(--parchment-dim);
+}
+
+.tp-style.is-pair {
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+}
+
+.tp-style.is-pair .tp-style-icon {
+  display: flex;
 }
 
 /* ---------- weapons ---------- */

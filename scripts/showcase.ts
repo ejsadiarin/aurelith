@@ -108,6 +108,26 @@ const aimed = (t: number, spell: string, x: number, z: number, hold = 0): Array<
   [t + 1.0, mouse('down')],
   [t + 1.05 + hold, mouse('up')],
 ];
+/** #176: the free hand with every weapon; charges by the real key and mouse button. */
+const pressed = (t: number, spell: string, z: number, hold: number): Array<[number, string]> => [
+  [t, `__a.loadout.set(0, '${spell}'); ${point(0, z)}; ${key('KeyQ', true)}; ${key('KeyQ', false)}`],
+  [t + 0.25, mouse('down')],
+  [t + 0.3 + hold, mouse('up')],
+];
+const FREE_CAM: Scene['cam'] = [[3.6, 2, 26.6], [0, 1.15, 29.2]];
+const FOES: Array<[number, number]> = [[0, 24], [2, 22.6], [-2, 22.6]];
+REELS.gestures = [
+  { id: 'katana', caption: 'Katana · Updraft, Wildfire, Water Prison', setup: pair('katana', 'runehands', ...FOES), beats: [[0.3, lent('updraft', 24)], [1.7, lent('wildfire', 23)], [3.2, lent('waterprison', 24)]], seconds: 4.8, cam: FREE_CAM },
+  { id: 'longsword', caption: 'Longsword · Boulder, Halo Lattice, then a cut', setup: pair('longsword', 'runehands', ...FOES), beats: [[0.3, lent('boulder', 23)], [2, lent('lattice', 25)], [3.2, "__a.cast('bolt')"]], seconds: 4.2, cam: FREE_CAM },
+  { id: 'twins', caption: 'Twin longswords · the left blade turns over in the grip', setup: pair('twinblades', 'runehands', ...FOES), beats: [[0.3, lent('chainbolt', 24)], [1.6, lent('riptide', 22)], [3.2, lent('updraft', 24)]], seconds: 4.6, cam: FREE_CAM },
+  { id: 'twins-slow', caption: 'Half speed · the turn of the blade', setup: pair('twinblades', 'runehands'), beats: [[0.3, lent('riptide', 22)]], slow: true, seconds: 3.4, cam: [[1.4, 1.7, 27.2], [0.1, 1.05, 29.7]] },
+  { id: 'axe', caption: 'Greataxe · it rests on the shoulder while the hand casts', setup: pair('greataxe', 'runehands', ...FOES), beats: [[0.3, lent('glacier', 24)], [1.8, lent('lodestone', 23)], [3.2, "__a.cast('recoil', { target: { x: 0, z: 22 } })"]], seconds: 4.6, cam: FREE_CAM },
+  { id: 'spear', caption: 'Spear · Storm Cloud, Halo Lattice', setup: pair('spear', 'runehands', ...FOES), beats: [[0.3, lent('stormcloud', 23)], [1.9, lent('lattice', 24)]], seconds: 3.6, cam: FREE_CAM },
+  { id: 'bow', caption: 'Bow · the left hand holds it, so the right one casts', setup: pair('bow', 'runehands', ...FOES), beats: [[0.3, lent('chainbolt', 24)], [1.6, lent('waterprison', 24)], [2.9, "__a.cast('bolt')"]], seconds: 4.2, cam: [[-3.4, 2, 26.6], [0, 1.15, 29.2]] },
+  { id: 'charge', caption: 'Charged with the mouse held · the hand gathers as long as you hold', setup: pair('katana', 'runehands', [0, 20]), beats: [...pressed(0.3, 'rasengan', 20, 1.1), ...pressed(2.9, 'gravity', 19, 1.2)], seconds: 6, cam: [[4.4, 2.2, 27], [0, 1.3, 28.8]] },
+  { id: 'run', caption: 'On the run · the legs keep running, the hand casts', setup: pair('katana', 'runehands', [6, 20], [9, 20]), beats: [[0.2, key('KeyD', true)], [0.8, "__a.cast('zoltraak', { target: { x: 7, z: 20 }, charge: 0 })"], [1.4, "__a.cast('chainbolt', { target: { x: 7, z: 20 } })"], [2.4, key('KeyD', false)]], seconds: 3, follow: [[0, [2.2, 1.6, -3]]] },
+  { id: 'wand', caption: 'Wand · Elsewhere: two fingers, and gone', setup: pair('wand', 'runehands', [0, 24]), beats: [[0.4, lent('elsewhere', 24)], [1.7, lent('lodestone', 27)]], seconds: 3.4, cam: [[5, 2.4, 28.6], [0, 1.1, 26]] },
+];
 const takeWing = `${key('KeyO', true)}; ${key('KeyO', false)}; ${key('Space', true)}; await __a.step(75); ${key('Space', false)}; await __a.step(40)`;
 const ground: Shot = [[9, 6.5, 41], [0, 0.5, 19]];
 const high: Shot = [[13, 19, 47], [0, 4, 19]];
