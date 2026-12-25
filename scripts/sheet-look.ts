@@ -14,6 +14,7 @@ const VIEWS: Record<string, [number, number, number, number]> = {
   face: [0, 1.54, 0.42, 1.05], face34: [35, 1.54, 0.42, 1.05], faceleft: [90, 1.54, 0.42, 1.05], faceback: [180, 1.54, 0.42, 1.05], face34r: [-35, 1.54, 0.42, 1.05],
   body: [0, 1.2, 0.72, 0.8], bodyleft: [90, 1.2, 0.72, 0.8], body34: [35, 1.2, 0.72, 0.8], bodyback: [180, 1.2, 0.72, 0.8],
   feet: [25, 0.12, 0.32, 1.1], feetleft: [90, 0.12, 0.32, 1.1], feetback: [180, 0.12, 0.32, 1.1], eyes: [0, 1.575, 0.12, 1.6], eyes34: [30, 1.575, 0.12, 1.6], earleft: [90, 1.575, 0.13, 1.4], ear34: [40, 1.575, 0.2, 1.4],
+  toes: [12, 0.05, 0.16, 1.6], toestop: [50, 0.05, 0.16, 1.6],
   hand: [0, 0.94, 0.3, 2.4], handleft: [90, 0.94, 0.3, 1.2], handin: [-90, 0.94, 0.3, 1.2],
 };
 /** The views are set for a sheet 1.72 m tall; the heroine is 1.86 m. */

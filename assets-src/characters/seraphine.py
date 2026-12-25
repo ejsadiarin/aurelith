@@ -226,6 +226,15 @@ def body():
         np.add.at(q, e[:, 0], m[e[:, 1]])
         np.add.at(q, e[:, 1], m[e[:, 0]])
         m = m + (q / np.maximum(deg, 1) - m) * soft * 0.6
+    if SEA:  # The foot is a smooth shape; its front ends in a wall that the toes cover.
+        soft = smooth(row(m), 896, 916)[:, None]
+        for step in range(24):
+            q = np.zeros_like(m)
+            np.add.at(q, e[:, 0], m[e[:, 1]])
+            np.add.at(q, e[:, 1], m[e[:, 0]])
+            m = m + (q / np.maximum(deg, 1) - m) * soft * (0.5 if step % 2 == 0 else -0.52)
+        z, wall = zed(m), 562 + 0.42 * np.maximum(np.abs(off(m)) - 28, 0)
+        m[:, 2] += np.where((z < wall) & (row(m) > 930), (wall - z) * 0.85, 0) * S
     v = m[i]
     if not SEA:
         f = f[row(v[f]).min(1) < 896]
@@ -1204,12 +1213,12 @@ def face():
 # ---------------------------------------------------------------- by the sea (#149): a one-piece, a wrapped skirt, flowers, gold
 
 SEAS = dict(  # cloth, its shade, side panel, trim, skirt above, below, its folds, blossoms, their hearts
-    ivory=(0xFBF6EC, 0xDDD2D6, 0xF1E8DE, 0xE0B25C, 0x62C6BA, 0x1F6C9C, 0x1A4F78, 0xFFF8F0, 0xF2BC5E),
+    ivory=(0xFCF8F2, 0xE6D4CE, 0xF1E8DE, 0xE0B25C, 0x62C6BA, 0x1F6C9C, 0x1A4F78, 0xFFF8F0, 0xF2BC5E),
     lagoon=(0x2B72A6, 0x1B5080, 0x46BCB4, 0xEAC678, 0x62C6BA, 0x1F6C9C, 0x1A4F78, 0xFFF8F0, 0xF2BC5E),
     coral=(0xE2655A, 0xB2444A, 0xF4966E, 0xF2D088, 0xFFC680, 0xDC586E, 0x9A3A5C, 0xFFF6EC, 0xF6C65A),
     midnight=(0x3A3666, 0x24204A, 0x6452AC, 0xD6DAEE, 0x8472CC, 0x2C2662, 0x191540, 0xEAE0FF, 0xF2D68A))
 #        row   half width, front, back: the skirt
-SKIRT = [[366, 64.5, 561, 657], [372, 67, 560.5, 659], [388, 76, 562, 665], [405, 83, 564, 671], [430, 90, 566, 681], [460, 94, 567, 686], [520, 98, 567, 689], [600, 104, 565, 693], [700, 113, 561, 700], [850, 127, 554, 709]]
+SKIRT = [[366, 64.5, 561, 657], [372, 67, 560.5, 659], [388, 76, 562, 665], [405, 83, 564, 671], [430, 90, 564, 681], [460, 94, 564, 686], [520, 98, 563.5, 689], [600, 104, 562.5, 693], [700, 113, 561, 700], [850, 127, 554, 709]]
 
 
 def seaside(bv, bw, arm, b):
@@ -1222,10 +1231,12 @@ def seaside(bv, bw, arm, b):
     front = 1 - smooth(z - (t[:, 1] + t[:, 2]) / 2 - 2, -3, 3)
 
     # How far within the garment a point is, px: a high neck that closes behind it, free shoulders, legs like short trousers.
-    half = np.interp(r, [150, 172, 180, 190, 204, 220, 236, 250, 260, 264], [22, 22, 25, 30, 38, 47, 55, 61, 68, 99])
+    half = np.interp(r, [150, 172, 180, 190, 204, 220, 236, 260], [22, 22, 25, 30, 38, 47, 54, 54])
     before = np.minimum(half - a, r - 161)
-    behind = np.maximum(r - np.interp(a, [0, 30, 60, 80], [264, 262, 260, 260]), 6 - np.abs(r - 167))
-    g = np.minimum(before * front + behind * (1 - front), 506 + 5 * np.cos(np.clip((a - 44) / 40, -1.5, 1.5) * 2) - r)
+    collar = 6 - np.abs(r - 167)
+    # Under the arm the edge is told by its depth: the side is too upright there for a width to say where it runs.
+    under_arm = r - curve([[530, 224], [540, 229], [548, 238], [558, 248], [572, 256], [592, 260.5], [612, 262], [700, 263]], z)[:, 0]
+    g = np.minimum(np.maximum(before * front + collar * (1 - front), under_arm), 506 + 5 * np.cos(np.clip((a - 44) / 40, -1.5, 1.5) * 2) - r)
     g = np.minimum(g, (0.3 - arm) * 40)
     ext = np.concatenate([b["uv"], b["n"], np.clip(g, -9, 9)[:, None], bw], 1)
     sv, sw, sf = cut_along(bv + b["n"] * 0.0036, ext, f, g)
@@ -1272,8 +1283,8 @@ def seaside(bv, bw, arm, b):
             c = mixed(c, SKIN_LOW * 0.94, 0.7 * fr * pen(l, d, r, 0.4, 0.3))
         c = mixed(c, SKIN_LOW, 0.4 * smooth(nz, 0.3, 0.8) * np.exp(-(((r - 662) / 7) ** 2)))
         # Feet: rosy toes, a line between each, small nails.
-        toe = smooth(z, 582, 566) * (r > 925)
-        c = mixed(c, SKIN_LOW, 0.5 * toe)
+        toe = smooth(z, 578, 562) * (r > 925)
+        c = mixed(c, SKIN_LOW, 0.12 * toe)
         c = mixed(c, SKIN_LOW, 0.4 * smooth(z, 650, 662) * (r > 930))
         return c
 
@@ -1281,35 +1292,85 @@ def seaside(bv, bw, arm, b):
     chart("body", 1500, 1500, bare)
     put("bare", bv, f[~under], b["uv"], "body", full.done(), "skin", n=b["n"], extra=dict(arm=b["along"]))
 
+    # Toes: rounded, side by side, each with a small nail.
+    def toes(q):
+        y, a = q.uv[:, 1], (q.uv[:, 0] - 0.5) * math.tau  # 0 at the root, 1 at the tip; 0 on top
+        c = mixed(np.repeat(SKIN[None], len(y), 0), SKIN_LOW, 0.12 + 0.4 * smooth(y, 0.45, 1.0))
+        c = mixed(c, SKIN_LOW, 0.6 * smooth(np.abs(a), 1.25, 1.9) * smooth(y, 0.25, 0.6))
+        d = np.hypot(a / 0.72, (y - 0.76) / 0.15)
+        c = mixed(c, SKIN_LOW * 0.9, smooth(d, 1.16, 1.04))
+        return mixed(c, np.array([255.0, 214, 208]), smooth(d, 1.04, 0.94))
+
+    chart("toe", 224, 224, toes)
+    foot = lambda p: near(rig, p, bv, bw, 6, r > 930).done()
+    skin_ = np.where(r > 920)[0]
+
+    def into_foot(p, n, y):
+        """At its root a toe is lit as the foot under it, so no edge shows there."""
+        d = np.linalg.norm(p[:, None] - bv[skin_][None], axis=2)
+        w_ = np.exp(-((d / 0.006) ** 2)) + 1e-9 / (d + 1e-6)
+        return unit(n + (unit(w_ @ b["n"][skin_]) - n) * (1 - smooth(y, 0.3, 0.72))[:, None])
+
+    #                off, width, height, tip, root
+    for i, (o_, wd, hg, tip, root) in enumerate([(28.6, 6.0, 5.6, 541, 574), (38.0, 3.9, 4.6, 542.5, 577), (45.2, 3.6, 4.4, 547, 580), (51.9, 3.4, 4.2, 552.5, 583), (58.0, 3.3, 4.0, 559, 587)]):
+        for sg in (-1, 1):
+            t_, a_ = np.meshgrid(np.linspace(0, 1, 9), np.linspace(-math.pi, math.pi, 13), indexing="ij")
+            y = 1 - (1 - t_) ** 1.5
+            fat = np.sqrt(np.clip(1 - np.clip((y - 0.72) / 0.28, 0, 1) ** 2.2, 0, 1)) * (0.9 + 0.12 * np.exp(-(((y - 0.7) / 0.2) ** 2)))
+            mid = 975.6 - hg - 5.2 * (1 - y) ** 1.6 - 1.2 * np.exp(-(((y - 0.4) / 0.2) ** 2))
+            v = XYZ(sg * (o_ + wd * fat * np.sin(a_) + 1.5 * (1 - y) * (0.3 if i else 0.0)), mid - hg * fat * np.cos(a_), root + (tip - root) * y)
+            p, q = v.reshape(-1, 3), quads(13, 9)
+            put(f"toe{i}{sg}", p, q := outward(p, q, np.repeat(v.mean(1), 13, 0)[q].mean(1)), grid_uv(13, 9), "toe", foot(p), "skin", n=into_foot(p, normals(p, q), y.ravel()), keep=True)
+
     # The skirt: wound once round her and tied on her left hip; its two ends part toward the hem.
-    NU, NV, OPEN = 129, 46, math.radians(33)
+    NU, NV, OPEN = 73, 21, math.radians(33)
     k_, u_ = np.meshgrid(np.linspace(0, 1, NU), np.linspace(0, 1, NV))
     k, u = k_.ravel(), u_.ravel()
+
+    # Fuller than a round at its corners, where the thighs are. Turns are counted by the length of the cloth, or the blossoms stretch front and back.
+    FULL = 0.72
+    fuller = lambda a: (np.sign(np.sin(a)) * np.abs(np.sin(a)) ** FULL, np.sign(np.cos(a)) * np.abs(np.cos(a)) ** FULL)
+    folds_ = lambda k: k * math.tau * 10 + 1.5 * np.sin(k * math.tau * 2 + 0.5) + 0.8 * np.sin(k * math.tau * 5 + 2)
+    turns = np.linspace(-math.tau, 2 * math.tau, 3 * 7200 + 1)
+    fx, fz = fuller(turns)
+    long_ = np.concatenate([[0], np.cumsum(np.hypot(np.diff(fx), 0.64 * np.diff(fz)))])
 
     def skirt(k, u):
         hem = 846 - 64 * np.exp(-k / 0.05) - 40 * np.exp(-(1 - k) / 0.05) - 5 * np.sin(k * math.tau * 3 + 1)
         r = 368 + (hem - 368) * u
         w, zf, zb = curve(SKIRT, r).T
         # From the slit back round to it; both ends lean away from each other below.
-        a = OPEN + 0.02 + 0.34 * u**1.3 + k * (math.tau - 0.04 - 0.54 * u**1.3) + 0.16 * (1 - u) ** 2 * k
-        pleat = (1.2 + 3.4 * smooth(u, 0.05, 0.9)) * np.sin(k * math.tau * 11 + 0.9 * np.sin(k * 9)) * smooth(u, 0.0, 0.35)
+        a0 = OPEN + 0.02 + 0.34 * u**1.3
+        a1 = a0 + math.tau - 0.04 - 0.54 * u**1.3 + 0.16 * (1 - u) ** 2
+        s0, s1 = np.interp(a0, turns, long_), np.interp(a1, turns, long_)
+        a = np.interp(s0 + (s1 - s0) * k, long_, turns)
+        pleat = (1.2 + 3.4 * smooth(u, 0.05, 0.9)) * np.sin(folds_(k)) * smooth(u, 0.0, 0.35)
         lift_ = 2.2 * k + pleat + 3 * smooth(u, 0.5, 1) * np.sin(k * math.tau * 3)
         w, d, m = w + lift_, (zb - zf) / 2 + lift_, (zf + zb) / 2
-        # Fuller than a round at its corners, where the thighs are.
-        e = 0.72
-        return w * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** e, r, m - d * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** e
+        sx, cz = fuller(a)
+        return w * sx, r, m - d * cz
 
     x, rr, zz = skirt(k, u)
     v = XYZ(x, rr, zz)
     sfc = quads(NU, NV)
     sfc = outward(v, sfc, np.stack([np.zeros(len(sfc)), v[sfc][..., 1].mean(1), np.full(len(sfc), Z(618))], 1))
     n = normals(v, sfc)
-    cols, down = np.linspace(0.05, 0.95, 9), (0.0, 0.2, 0.4, 0.6, 0.8, 0.97)
-    names = [rig.chain(f"Coat_S{i}_", [XYZ(*skirt(np.array(q), np.array(y))) for y in down], "Bip_C_Hips") for i, q in enumerate(cols)]
+    # Down to the knee the cloth goes with the thigh under it, or a raised knee comes through; below, chains swing from there.
+    cols, down = np.linspace(0.04, 0.96, 12), (0.58, 0.72, 0.85, 0.98)
+    # The middle, front and back, hangs from the hips: half way between two legs that part.
+    aside = [skirt(np.array(q), np.array(0.58))[0] / 104 for q in cols]
+    legs = ["Bip_C_Hips" if abs(q) < 0.24 else "Bip_L_UpperLeg" if q > 0 else "Bip_R_UpperLeg" for q in aside]
+    names = [rig.chain(f"Coat_S{i}_", [XYZ(*skirt(np.array(q), np.array(y))) for y in down], legs[i]) for i, q in enumerate(cols)]
     w = Weights(rig, len(v))
-    d, c_ = np.interp(u, [0.02, 0.12, 0.3, 0.5, 0.7, 0.9], np.arange(6)), np.interp(k, cols, np.arange(9))
-    for i in range(9):
-        rig.column(names[i], "Bip_C_Hips", d, w, np.clip(1 - np.abs(c_ - i), 0, 1))
+    d, c_ = np.interp(u, [0.52, 0.66, 0.79, 0.93], np.arange(4)), np.interp(k, cols, np.arange(12))
+    for i in range(12):
+        rig.column(names[i], legs[i], d, w, np.clip(1 - np.abs(c_ - i), 0, 1))
+    thigh = Weights(rig, len(v))
+    mine = smooth(x / curve(SKIRT, rr)[:, 0], -0.45, 0.45)
+    thigh.add("Bip_L_UpperLeg", mine).add("Bip_R_UpperLeg", 1 - mine)
+    skin = near(rig, v, bv, bw, 24, arm < 0.05)
+    a_, b_ = smooth(u, 0.05, 0.22)[:, None], smooth(u, 0.4, 0.62)[:, None]
+    w.w = skin.w * (1 - a_) + a_ * (thigh.w * (1 - b_) + w.w * b_)
     ww = w.done()
 
     rnd = np.random.default_rng(12)
@@ -1324,9 +1385,11 @@ def seaside(bv, bw, arm, b):
         k, u = q.uv.T
         x, y = k * 660, u * 478
         c = mixed(HIGH, LOW, smooth(u, 0.12, 0.98))
-        fold_ = np.sin(k * math.tau * 11 + 0.9 * np.sin(k * 9) - 0.9)
-        c = mixed(c, mixed(c, FOLDED, 0.42), smooth(fold_, 0.45 - 0.2 * u, 0.55 - 0.2 * u) * smooth(u, 0.03, 0.12))
-        c = mixed(c, np.clip(c * 1.13 + 8, 0, 255), smooth(-fold_, 0.72, 0.8) * smooth(u, 0.05, 0.2) * 0.7)
+        fold_ = np.sin(folds_(k) - 0.9)
+        # Each fold starts as a point below the waist, some higher, some lower, and widens toward the hem.
+        thin = 0.62 - 0.4 * u + 0.22 * np.sin(k * math.tau * 3 + 1) + 0.9 * np.exp(-u / (0.13 + 0.07 * np.sin(k * math.tau * 4)))
+        c = mixed(c, mixed(c, FOLDED, 0.42), smooth(fold_ - thin, -0.04, 0.04))
+        c = mixed(c, np.clip(c * 1.13 + 8, 0, 255), smooth(-fold_ - thin * 0.5, 0.52, 0.6) * smooth(u, 0.05, 0.2) * 0.6)
         # Folds that gather at the knot.
         for e in (0.0, 1.0):
             for h, to in ((0.05, 0.22), (0.1, 0.16), (0.16, 0.1)):
@@ -1352,13 +1415,13 @@ def seaside(bv, bw, arm, b):
 
     chart("skirt", 1650, 1160, flowered)
     uv = np.stack([k, u], 1)
-    put("skirt", v, sfc, uv, "skirt", ww, n=n)
+    put("skirt", v, sfc, uv, "skirt", ww, n=n, keep=True)
     chart("skirtin", 200, 300, lambda q: mixed(mixed(HIGH, PETAL, 0.35), mixed(LOW, PETAL, 0.25), smooth(q.uv[:, 1], 0.1, 0.95)) * (0.9 + 0.08 * np.sin(q.uv[:, 0] * 70))[:, None])
-    put("skirtin", v - n * 0.0022, sfc[:, ::-1], uv, "skirtin", ww, "liner", n=-n)
+    put("skirtin", v - n * 0.0022, sfc[:, ::-1], uv, "skirtin", ww, "liner", n=-n, keep=True)  # the very triangles of the outside, or one shows through the other
     # The roll at the waist, and the two short ends of the knot.
     hold = lambda p: near(rig, p, bv, bw, 8, arm < 0.05).done()
-    prof = [(364.5, -3), (364, 1.5), (366, 4.2), (370, 5.2), (374, 4.4), (376.6, 2), (377, -3)]
-    ring = rings([[q[0], *q[1:]] for q in SKIRT], [r for r, _ in prof], 56)
+    prof = [(362.5, -3), (361.5, 2), (363.5, 5.4), (368, 7), (373, 6.2), (376.6, 3.6), (377.5, -2)]
+    ring = rings([[q[0], *q[1:]] for q in SKIRT], [r for r, _ in prof], 56, square=1 / FULL)
     out = unit((ring - P(0, 0, Z(609))) * P(1, 0, 1))
     chart("roll", 900, 60, lambda q: mixed(mixed(HIGH, FOLDED, 0.12), mixed(HIGH, FOLDED, 0.5), smooth(np.sin(q.uv[:, 0] * 190 + q.uv[:, 1] * 5), 0.55, 0.75)))
     around("roll", ring + out * np.array([h for _, h in prof])[:, None, None] * S, "roll", hold)
@@ -1430,13 +1493,13 @@ def seaside(bv, bw, arm, b):
         d = unit(along_)
         s1 = unit(np.cross(d, P(0, 0, 1)))
         s2 = np.cross(d, s1)
-        a, b_ = np.meshgrid(np.linspace(0, math.tau, 33), np.linspace(0, math.tau, 9))
+        a, b_ = np.meshgrid(np.linspace(0, math.tau, 25), np.linspace(0, math.tau, 7))
         c = np.cos(a)[..., None] * s1 * ra + np.sin(a)[..., None] * s2 * rb
         o = unit(c)
         v = at_ + (c + o * (1.3 * np.cos(b_))[..., None] + d * (wide * np.sin(b_))[..., None]) * S
         p = v.reshape(-1, 3)
-        f = quads(33, 9)
-        put(name, p, outward(p, f, np.repeat((at_ + c * S)[:1], 9, 0).reshape(-1, 3)[f].mean(1)), grid_uv(33, 9), "gold", w(p), "gold")
+        f = quads(25, 7)
+        put(name, p, outward(p, f, np.repeat((at_ + c * S)[:1], 7, 0).reshape(-1, 3)[f].mean(1)), grid_uv(25, 7), "gold", w(p), "gold")
 
     j = rig.POSED
     mix = lambda a, b, k: j[a] + (j[b] - j[a]) * k
@@ -1490,6 +1553,6 @@ if __name__ == "__main__":
     sheet = model.write(OUT, "Seraphine",
         dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name="Ser_Painted_Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name="Ser_Painted_HAIR", shade=SHADE["hair"], outline=True), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92))),
         # stiffness, gravity, drag, radius, what it lies on
-        dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), Coat=(1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
+        dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), Coat=(0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
     if len(sys.argv) > 3:
         Image.fromarray(sheet[..., :3]).resize((2048, 2048)).save(sys.argv[3])

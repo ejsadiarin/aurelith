@@ -108,6 +108,10 @@ Try it in the game before packing: `?play=1&training=1&vrm=/.cache/seraphine-she
   hidden (linings: 45,000 → 2,400 without a visible change). Mark what is seen from nearest with `keep=True`.
 - **Trims that wobble after packing**: raise the weight of the UVs in the simplifier, and the clothes' share.
 - **Clothes that poke through**: thighs lie at the corners of the hip, outside a round; use a fuller curve than an ellipse.
+- **A skirt**: down to the knee it moves with the thigh under it, chains swing from there, and the middle panels hang from the hips (`seaside`, the skirt's weights). Hung from the hips
+  alone, a raised knee comes through. A leg that steps out of the slit is wanted (owner). Outside and lining keep the very same triangles (`keep=True`), or one shows through the other.
+- **Blossoms and stripes that stretch**: space the cloth by its true length, not by its angle.
+- **Bare feet**: toes are parts of their own whose roots are lit like the foot under them. The ground's contact shadow is drawn before the hero (`CAST_ORDER`).
 - **Changing what a hero wears by default** touches saves: bump `SAVE_VERSION`, migrate, add a test.
 - Outline ink sinks behind the surface (`sink`): too little and every strand gets a black line.
 

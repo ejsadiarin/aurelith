@@ -32,6 +32,9 @@ void main() {
 }
 `;
 
+/** Draw order of a body that stands on its own blob. */
+export const CAST_ORDER = 2;
+
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 const _p = new THREE.Vector3();
@@ -50,7 +53,9 @@ export class ContactShadows {
     const material = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      transparent: true,
+      // Blended, yet drawn with the solid things: after the ground and before the hero (CAST_ORDER), or it would lie over bare toes.
+      transparent: false,
+      blending: THREE.CustomBlending,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,

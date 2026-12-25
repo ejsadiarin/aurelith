@@ -50,7 +50,7 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'vrm-seraphine', url: 'assets/models/vrm/seraphine.vrm', kind: 'vrm', group: 'lazy', bytes: 950_000 },
   { id: 'vrm-elian', url: 'assets/models/vrm/elian.vrm', kind: 'vrm', group: 'lazy', bytes: 682_000 },
   // #149: the same two dressed for the sea; fetched when they are first worn.
-  { id: 'vrm-seraphine-seaside', url: 'assets/models/vrm/seraphine-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 880_000 },
+  { id: 'vrm-seraphine-seaside', url: 'assets/models/vrm/seraphine-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 930_000 },
   { id: 'vrm-elian-seaside', url: 'assets/models/vrm/elian-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 655_000 },
   { id: 'vrm-seraphine-seaside-lagoon', url: 'assets/models/vrm/seraphine-seaside-lagoon.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
   { id: 'vrm-seraphine-seaside-coral', url: 'assets/models/vrm/seraphine-seaside-coral.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },

@@ -23,6 +23,7 @@ import { StaffStand } from '../hero/StaffStand';
 import { GripTurn } from '../hero/GripTurn';
 import { ScabbardHold } from '../hero/ScabbardHold';
 import { WeaponPose } from '../hero/WeaponPose';
+import { CAST_ORDER } from '../ContactShadows';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import type { KitContext } from '../hero/procedural/Gear';
 import { WeaponDress, type WeaponModels } from '../hero/procedural/WeaponModels';
@@ -364,6 +365,7 @@ export class VrmHeroRig implements HeroBody {
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const kind = classify(materials[0]?.name ?? '');
       mesh.castShadow = kind !== 'overlay';
+      if (kind !== 'overlay') mesh.renderOrder = CAST_ORDER;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       // Eye and brow cards are alpha-cut: as flat-coloured ghosts they would show as slabs.
