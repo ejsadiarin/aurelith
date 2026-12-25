@@ -371,6 +371,9 @@ const HOLD: Record<'gale' | 'storm' | 'solar' | 'light' | 'void', ChargeLayer> =
   void: { beds: [{ family: 'wind_loop', gain: 1, rate: 0.55 }], from: 260, to: 800, notes: [38, 45], shimmer: 0.12, gain: 0.65 },
 };
 
+/** #163: the wind of a glide, the recording itself, brighter with speed. */
+export const GLIDE_WIND: ChargeLayer = { beds: [{ family: 'wind_loop', gain: 1, rate: 1.05 }], from: 900, to: 7000, notes: [], gain: 2 };
+
 /** The eleven Water Forms: one element, each its own size, movement and weight. */
 const TIDAL: AudioCue[] = [
   // First, Water Surface Slash: one clean cut through water.
@@ -673,8 +676,8 @@ export const CUES: Record<string, AudioCue> = {
   // Dry grass catching, a handful at a time.
   wildfire_catch: { release: mix(at(0.5, SOLAR.kindle(1.3)), SOLAR.burn(1.2, 0.8)), priority: 1, tier: 'faint' },
   // #160: the second weapon comes out: steel from its scabbard, or a breath of light.
-  second_steel: { release: STEEL.draw(1.28), priority: 2, tier: 'soft' },
-  second_magic: { release: L([s('zol_draw', 1, { rate: 1.25, dur: 0.6 }), s('ui_chime', 0.5, { rate: 1.2 })]), priority: 2, tier: 'soft' },
+  second_steel: { release: mix(STEEL.draw(1.12), after(0.05, STEEL.swing(1.15), 0.5)), priority: 3, tier: 'skill' },
+  second_magic: { release: L([s('zol_draw', 1, { rate: 1.25, dur: 0.6 }), s('wind_rush', 0.5, { rate: 1.2 })]), priority: 3, tier: 'skill' },
   emberbrand: { release: mix(STEEL.draw(1.1), L([s('fire_loop', 0.5, { dur: 0.6, in: 0.2 })])), priority: 3, tier: 'soft' },
   emberbrand_light: { release: mix(SOLAR.kindle(0.9), SOLAR.burn(1.4, 0.6), at(0.4, STEEL.draw(0.9))), priority: 4 },
   // Quenched: a hiss.

@@ -1,4 +1,4 @@
-import { BUFF_SLOTS, SKILL_SLOTS } from '../game/loadout';
+import { BUFF_SLOTS, SKILL_SLOTS, type UltimateId } from '../game/loadout';
 import { PAIRS, PLAYSTYLES, pairStyle, type Playstyle } from '../training/presets';
 import { InputController } from './InputController';
 import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
@@ -88,6 +88,7 @@ export class TrainingMode extends InputController {
     if (!this.pilgrim || this.mode !== 'playing') return;
     // Training tools are for the Grounds and sandbox runs, never a real journey.
     if (!this.trainingRun && !this.pilgrim.sandbox) return;
+    this.ui.closePicker();
     this.ensureTraining().togglePanel();
   }
 
@@ -117,10 +118,8 @@ export class TrainingMode extends InputController {
       cast: (ability) => {
         return this.debugCast(ability);
       },
-      setLoadoutSlot: (slot, art) => {
-        this.setLoadoutSlot(slot, art as SpellId);
-        return this.pilgrim?.loadout ?? [];
-      },
+      setLoadoutSlot: (slot, art) => void this.setLoadoutSlot(slot, art as SpellId),
+      pickSkill: (slot, anchor) => this.ui.openPicker(slot, anchor),
       audition: (cue) => {
         this.audio.init();
         this.audio.cue(cue, { part: 'both', at: this.playerPos });
@@ -135,10 +134,24 @@ export class TrainingMode extends InputController {
       currentWeapon: () => this.pilgrim?.family ?? 'staff',
       currentSecond: () => this.pilgrim?.second ?? null,
       currentLoadout: () => this.pilgrim?.loadout ?? [],
+      currentUltimate: () => this.pilgrim?.ultimate ?? null,
       exit: () => this.returnToTitle(),
     });
     this.disposers.push(() => this.training?.dispose());
     return this.training;
+  }
+
+  /** Wherever a key changes, the panel's list follows. */
+  override setLoadoutSlot(slot: number, art: SpellId): boolean {
+    const done = super.setLoadoutSlot(slot, art);
+    if (done) this.training?.syncBuild();
+    return done;
+  }
+
+  override setUltimateChoice(id: UltimateId): boolean {
+    const done = super.setUltimateChoice(id);
+    if (done) this.training?.syncBuild();
+    return done;
   }
 
   /** #112: a playstyle's weapon, bar and Ultimate in one step. */

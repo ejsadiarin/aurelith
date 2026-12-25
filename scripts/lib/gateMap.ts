@@ -232,7 +232,7 @@ export const GATES: readonly Gate[] = [
   // #74: Blender-built props: shown, solid, breakable, and replaced by the procedural prop without their GLB.
   { id: 'props', script: 'props:check', triggers: ['src/world/props/', 'src/world/village/prefabs.ts', 'src/assets/', 'public/assets/models/props/', 'src/world/geometry.ts'], browser: true, parallel: true },
   // #160: every pair of weapons casts what either knows, with the right one in the hand.
-  { id: 'pairs', script: 'pairs:check', triggers: ['src/training/', 'src/ui/training.css', 'src/core/TrainingMode.ts', 'src/core/SecondHand.ts'], browser: true, parallel: true },
+  { id: 'pairs', script: 'pairs:check', triggers: ['src/training/', 'src/ui/training.css', 'src/ui/SkillPicker.ts', 'src/ui/skillPicker.css', 'src/core/TrainingMode.ts', 'src/core/SecondHand.ts'], browser: true, parallel: true },
   { id: 'second', script: 'second:check', triggers: ['src/combat/freeHand.ts', 'src/core/SecondHand.ts', 'src/game/builds.ts', 'src/game/Pilgrim.ts', 'src/visuals/hero/WeaponCarry.ts', 'src/ui/LoadoutView.ts', 'src/ui/weapons.ts'], browser: true },
   { id: 'village', script: 'village:check', triggers: ['src/world/village/', 'src/core/EncounterDirector.ts'], browser: true },
   {

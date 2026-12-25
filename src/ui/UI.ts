@@ -8,6 +8,7 @@ import type { WorldTree } from './map/woods';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
+import { SkillPicker, type PickSlot } from './SkillPicker';
 import { weaponIcon, weaponRow, secondRow, SECOND_NOTE } from './weapons';
 import { hudFx } from './HudFx';
 import { WEAPON_LIGHT, WeaponStage } from './WeaponStage';
@@ -80,6 +81,8 @@ export interface UICallbacks {
   /** Title-screen "Training Grounds" (#7). */
   onTraining: (heroId: HeroId) => void;
   onSpell: (spell: SpellId) => void;
+  /** #176: may the skills on the keys change now? Not in a fight. */
+  canSwapSkills: () => boolean;
   onInteract: () => void;
   onRespawn: () => void;
   onVictoryContinue: () => void;
@@ -387,6 +390,7 @@ export class UI {
     slot.querySelector('.slot-key')!.textContent = key;
     slot.querySelector('use')?.setAttribute('href', `#${SPELLS[id].glyph}`);
     paintIcon(slot.querySelector('.slot-icon'), id);
+    this.markLenders();
     if (this.openPanelName === 'skills') this.renderLoadout();
   }
 
@@ -560,14 +564,14 @@ export class UI {
     this.refreshPanels();
   }
 
-  /** #160: the skills on the bar that the second weapon lends carry its picture. */
+  /** #160, #176: with two weapons worn, each skill on the bar carries the picture of the one it comes from. */
   private markLenders(): void {
     const { pilgrim } = this;
     if (!pilgrim) return;
-    for (const slot of this.spellSlots) {
-      const spell = slot.dataset.spell as SpellId | '' | undefined;
-      const from = spell && spell !== 'bolt' && spell in SPELLS ? pilgrim.wielder(spell) : null;
-      const lender = from && from !== pilgrim.family ? from : '';
+    const ultimate = byId('btn-ultimate');
+    for (const slot of [...this.spellSlots, ultimate]) {
+      const spell = (slot === ultimate ? pilgrim.ultimate : slot.dataset.spell) as SpellId | '' | undefined;
+      const lender = (pilgrim.second && spell && spell !== 'bolt' && spell in SPELLS && pilgrim.wielder(spell)) || '';
       if ((slot.dataset.lender ?? '') === lender) continue;
       slot.dataset.lender = lender;
       slot.querySelector('.slot-lender')?.remove();
@@ -785,6 +789,7 @@ export class UI {
     if (this.isConfirmOpen()) return;
     this.closePanels();
     this.hideSpellTooltip();
+    this.picker.close();
     this.hideTutorial();
     this.worldMap.open(this.mapSnapshot);
   }
@@ -796,6 +801,7 @@ export class UI {
   }
 
   showTitle(hasSave: boolean, save: SaveData | null = null, completed = save?.bossDefeated ?? false): void {
+    this.picker.close();
     this.hasSave = hasSave;
     this.selectedHero = save?.heroId === 'elian' ? 'elian' : 'seraphine';
     this.sandboxChoice = Boolean(save?.sandbox);
@@ -1039,7 +1045,7 @@ export class UI {
   }
 
   private showSpellTooltip(button: HTMLButtonElement): void {
-    if (!this.spellTooltip || !this.pilgrim) return;
+    if (!this.spellTooltip || !this.pilgrim || this.picker.isOpen()) return;
     const spell = button.dataset.spell as SpellId;
     const cls = this.pilgrim.heroClass;
     const meta = spell === 'bolt'
@@ -1097,12 +1103,38 @@ export class UI {
     this.btnTitleSound.addEventListener('click', () => this.callbacks.onToggleMute());
   }
 
+  /** #176: click a key to swap its skill. */
+  private readonly picker = new SkillPicker({
+    pilgrim: () => this.pilgrim,
+    keyOf: (slot) => (slot === 'ultimate' ? this.keyLabels.ultimate ?? 'T' : this.keyLabels[SLOT_ACTIONS[slot]] ?? SLOT_KEYS[slot]),
+    choose: (slot, art) => (slot === 'ultimate' ? this.callbacks.onUltimate(art as UltimateId) : this.callbacks.onLoadout(slot, art)),
+  });
+
+  closePicker(): void {
+    this.picker.close();
+  }
+
+  openPicker(slot: PickSlot, anchor: HTMLElement): void {
+    this.hideSpellTooltip();
+    this.picker.toggle(slot, anchor);
+  }
+
+  /** A mouse click on a key of the bar swaps its skill, out of a fight; in one it casts, and a finger always casts. */
+  private pickFor(event: MouseEvent, slot: PickSlot, button: HTMLElement): boolean {
+    if ((event as PointerEvent).pointerType !== 'mouse' || !this.callbacks.canSwapSkills()) return false;
+    // A key in focus would take the next Space for a click.
+    button.blur();
+    this.openPicker(slot, button);
+    return true;
+  }
+
   private bindHud(): void {
     this.createSpellTooltip();
     document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]').forEach((button) => {
-      button.addEventListener('click', () => {
+      button.addEventListener('click', (event) => {
         this.hideSpellTooltip();
         const spell = button.dataset.spell as SpellId | undefined;
+        if (button.dataset.slot !== undefined && this.pickFor(event, Number(button.dataset.slot), button)) return;
         if (!spell) return;
         this.callbacks.onSpell(spell);
       });
@@ -1113,7 +1145,9 @@ export class UI {
     });
 
     paintIcon(this.btnDash.querySelector('.slot-icon'), 'step');
-    byId('btn-ultimate').addEventListener('click', () => this.callbacks.onUltimatePress());
+    byId('btn-ultimate').addEventListener('click', (event) => {
+      if (!this.pickFor(event, 'ultimate', byId('btn-ultimate'))) this.callbacks.onUltimatePress();
+    });
     this.btnDash.addEventListener('click', () => {
       this.hideSpellTooltip();
       this.callbacks.onDash();
@@ -1277,6 +1311,7 @@ export class UI {
   }
 
   openPanel(panel: PanelName): void {
+    this.picker.close();
     if (!this.pilgrim) return;
     this.worldMap.close();
     this.hideSpellTooltip();

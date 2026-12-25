@@ -374,6 +374,6 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   'court:turn': [-1.9, 0],
   'thunder:far': [0.1, 0],
   'thunder:near': [-1.2, 0],
-  second_steel: [4.7, 0],
-  second_magic: [4.5, 0],
+  second_steel: [6, 0],
+  second_magic: [6, 0],
 };

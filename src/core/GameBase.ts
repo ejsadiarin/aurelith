@@ -468,6 +468,7 @@ export class GameBase {
         this.startTraining({ hero: heroId });
       },
       onSpell: (spell) => this.castFromUI(spell),
+      canSwapSkills: () => this.canSwapSkills(),
       onInteract: () => this.interact(),
       onRespawn: () => this.respawn(),
       onVictoryContinue: () => this.continueAfterVictory(),
@@ -1191,6 +1192,7 @@ export class GameBase {
   }
   openSettings(): void {}
   protected castFromUI(spell: SpellId): void {}
+  protected canSwapSkills(): boolean { return false; }
   protected interact(): void {}
   protected respawn(): void {}
   protected onBossBeat(_enemy: Enemy, _beat: Beat, _x: number, _z: number, _yaw: number): void {}

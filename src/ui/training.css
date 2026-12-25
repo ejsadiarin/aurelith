@@ -433,21 +433,39 @@ body.is-training #hotbar-objective {
 .tp-now {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 10px;
+  gap: 5px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.tp-now li {
+.tp-now-key {
+  position: relative;
   display: grid;
-  grid-template-columns: 14px 26px minmax(0, 1fr);
+  grid-template-columns: 14px 30px minmax(0, 1fr);
   gap: 7px;
   align-items: center;
-  min-height: 30px;
+  width: 100%;
+  height: 100%;
+  min-height: 40px;
+  padding: 4px 22px 4px 6px;
+  color: inherit;
+  text-align: left;
+  background: rgba(243, 234, 214, 0.06);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
 }
 
-.tp-now li.is-empty {
+.tp-now-key:hover {
+  background: rgba(243, 234, 214, 0.15);
+}
+
+.tp-now-key.is-picking {
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+}
+
+.tp-now-key.is-empty {
   grid-template-columns: 14px minmax(0, 1fr);
   color: var(--parchment-dim);
 }
@@ -458,17 +476,32 @@ body.is-training #hotbar-objective {
 }
 
 .tp-now .picture {
-  width: 26px;
-  height: 26px;
+  display: block;
+  width: 30px;
+  height: 30px;
 }
 
-.tp-now span {
-  display: grid;
+.tp-now-key > span:not(.picture) {
   font: 600 12px/1.2 var(--sans);
 }
 
-.tp-now em {
+/* The weapon a skill comes from. */
+.tp-now i {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+.tp-now i .picture {
+  width: 20px;
+  height: 20px;
+}
+
+.tp-body h4 small {
+  margin-left: 6px;
   font: 500 11px/1.2 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--parchment-dim);
 }
 

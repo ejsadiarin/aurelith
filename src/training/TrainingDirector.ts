@@ -3,6 +3,7 @@ import type * as THREE from 'three';
 import type { CombatEventBus } from '../core/events';
 import type { EnemyManager } from '../game/Enemies';
 import { DUMMY_ORDER, isDummyType, type DummyType } from '../game/Dummy';
+import type { PickSlot } from '../ui/SkillPicker';
 import { HitboxOverlay } from './HitboxOverlay';
 import { TrainingPanel, TIME_SCALES, type TrainingToggle } from './TrainingPanel';
 import { TrainingStats, type TrainingSnapshot } from './TrainingStats';
@@ -34,8 +35,10 @@ export interface TrainingHost {
   cast(ability: string): boolean;
   /** #17: audition an audio cue. */
   audition(cue: string): void;
-  /** #25: write an art slot; returns the loadout after the change. */
-  setLoadoutSlot(slot: number, art: string): ReadonlyArray<string | null>;
+  /** #25: write an art slot; the panel follows through `syncBuild`. */
+  setLoadoutSlot(slot: number, art: string): void;
+  /** #176: the popup that swaps the skill of a key, beside `anchor`. */
+  pickSkill(slot: PickSlot, anchor: HTMLElement): void;
   /** #85: take a weapon in hand, in place. */
   wield(family: WeaponFamily): void;
   /** #112: weapon, bar and Ultimate of a playstyle. */
@@ -46,6 +49,7 @@ export interface TrainingHost {
   currentSecond(): WeaponFamily | null;
   /** #25: the art loadout (keys 5–0). */
   currentLoadout(): ReadonlyArray<string | null>;
+  currentUltimate(): string | null;
   exit(): void;
 }
 
@@ -114,7 +118,8 @@ export class TrainingDirector {
       resetStats: () => this.stats.reset(),
       cast: (ability) => this.host.cast(ability),
       audition: (cue) => this.host.audition(cue),
-      setLoadoutSlot: (slot, art) => this.panel.setLoadout(this.host.setLoadoutSlot(slot, art)),
+      setLoadoutSlot: (slot, art) => this.host.setLoadoutSlot(slot, art),
+      pickSkill: (slot, anchor) => this.host.pickSkill(slot, anchor),
       wield: (family) => this.host.wield(family),
       playstyle: (id) => void this.host.playstyle(id),
       pair: (first, second) => this.host.pair(first, second),
@@ -164,7 +169,7 @@ export class TrainingDirector {
   /** #85: the panel's weapon row, picker and art buttons follow what is held. */
   syncBuild(): void {
     this.panel.setWeapon(this.host.currentWeapon(), this.host.currentSecond());
-    this.panel.setLoadout(this.host.currentLoadout());
+    this.panel.setLoadout(this.host.currentLoadout(), this.host.currentUltimate());
   }
 
   deactivate(): void {

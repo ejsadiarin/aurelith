@@ -278,11 +278,11 @@ async function main(): Promise<void> {
     else ok('another key switches the aim; the click casts the new art');
     await step(40);
 
-    // Hotbar: clicking an art's slot aims; a canvas click casts at the preview.
+    // Hotbar: tapping an art's slot aims; a canvas click casts at the preview. A mouse click swaps the skill instead (#176, pairs-check).
     await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); })()`);
     await step(4);
     t0 = await castTime();
-    await page.click('.spell-slot[data-spell="starfall"]');
+    await page.evaluate(`document.querySelector('.spell-slot[data-spell="starfall"]').click()`);
     await step(2);
     const slotAim = (await aim()).aiming;
     const slotAt = await cursor(target.x, target.z);

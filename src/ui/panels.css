@@ -649,7 +649,7 @@ body.class-select-open .title-screen > * { visibility: hidden; }
 }
 .lo-lender { right: 5px; bottom: 5px; }
 .lo-lender .picture { width: 26px; height: 26px; }
-.slot-lender { right: -3px; bottom: -3px; z-index: 3; }
+.slot-lender { right: -4px; top: -4px; z-index: 3; }
 .slot-lender .picture { width: 20px; height: 20px; }
 .lo-lender .picture,
 .slot-lender .picture {

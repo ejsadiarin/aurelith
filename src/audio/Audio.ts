@@ -1,6 +1,6 @@
 import { BossMusic } from './music/BossMusic';
 import { renderPlace, Soundscape, type Surroundings } from './Soundscape';
-import { CUES, COMBAT_FAMILIES, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
+import { CUES, COMBAT_FAMILIES, GLIDE_WIND, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
 import { ChargeVoice, layerSeconds, playLayer, type CueSource } from './cuePlayer';
 import { makeSynthCtx, noise as synthNoise, tone as synthTone } from './synth';
 import { airCutoff, makePanner, placeListener, type Vec3 } from './spatial';
@@ -1189,44 +1189,27 @@ export class AudioDirector {
     g.linearRampToValueAtTime(1, when + seconds + 0.01);
   }
 
-  private wind: { out: GainNode; tone: BiquadFilterNode; src: AudioBufferSourceNode; level: number } | null = null;
+  private wind: ChargeVoice | null = null;
 
-  /** #163: the soft wind of a glide, 0..1; synthesized, called every frame. */
+  /** #163: the wind of a glide, 0..1, called every frame. */
   glide(level: number): void {
     const e = this.engine;
     if (!e) return;
     const now = e.ctx.currentTime;
-    if (!this.wind) {
-      if (level <= 0 || e.ctx.state !== 'running') return;
-      const src = e.ctx.createBufferSource();
-      src.buffer = e.noise;
-      src.loop = true;
-      const tone = e.ctx.createBiquadFilter();
-      tone.type = 'lowpass';
-      tone.frequency.value = 320;
-      tone.Q.value = 0.4;
-      const floor = e.ctx.createBiquadFilter();
-      floor.type = 'highpass';
-      floor.frequency.value = 110;
-      const out = e.ctx.createGain();
-      out.gain.value = 0;
-      src.connect(tone).connect(floor).connect(out).connect(e.sfxBus);
-      src.start(now, Math.random() * e.noise.duration * 0.5);
-      this.wind = { out, tone, src, level: 0 };
-    }
-    const wind = this.wind;
-    if (Math.abs(level - wind.level) < 0.03 && level > 0) return;
-    if (level === 0 && wind.level > 0) {
-      // Gone: it dies away, and the next glide starts a new one.
-      wind.out.gain.setTargetAtTime(0, now, 0.18);
-      wind.src.stop(now + 1.2);
-      wind.src.onended = () => wind.out.disconnect();
+    if (level <= 0) {
+      const voice = this.wind;
       this.wind = null;
+      if (!voice) return;
+      voice.stop(now, false);
+      window.setTimeout(() => voice.disconnect(), 1000);
       return;
     }
-    wind.level = level;
-    wind.out.gain.setTargetAtTime(level * 0.11, now, 0.35);
-    wind.tone.frequency.setTargetAtTime(260 + 420 * level, now, 0.5);
+    if (!this.wind) {
+      if (!this.source || e.ctx.state !== 'running' || this._muted) return;
+      this.wind = new ChargeVoice(this.source, e.sfxBus, GLIDE_WIND, now);
+    }
+    // Short of full, where a held charge would settle down.
+    this.wind.set(Math.min(level, 0.99), now);
   }
 
   /** The breath of a held art (#108): it brightens and swells with the charge, and never climbs in pitch. */

@@ -1,5 +1,6 @@
 import { CUE_IDS } from '../audio/cues';
 import { pictured } from '../ui/icons';
+import type { PickSlot } from '../ui/SkillPicker';
 import { weaponIcon } from '../ui/weapons';
 import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS } from '../game/loadout';
 
@@ -40,6 +41,8 @@ export interface TrainingPanelCallbacks {
   cast: (ability: string) => void;
   /** #25: the Training ability picker writes the run's art loadout. */
   setLoadoutSlot: (slot: number, art: string) => void;
+  /** #176: the popup that swaps the skill of a key, beside `anchor`. */
+  pickSkill: (slot: PickSlot, anchor: HTMLElement) => void;
   /** #17: play an audio cue (release + impact) for the audition fold. */
   audition: (cue: string) => void;
   wield: (family: WeaponFamily) => void;
@@ -170,7 +173,7 @@ export class TrainingPanel {
             <button type="button" class="tp-pick" data-beside="" aria-pressed="true">${svg('<circle cx="12" cy="12" r="7"/><path d="M7 17L17 7"/>')}<b>None</b></button>
             ${WEAPON_FAMILIES.map((family) => `<button type="button" class="tp-pick" data-beside="${family}" aria-pressed="false">${weaponIcon(family)}<b>${FAMILY[family].name}</b></button>`).join('')}
           </div>
-          <h4>On your keys now</h4>
+          <h4>On your keys now <small>click one to swap it</small></h4>
           <ol class="tp-now" data-el="now"></ol>
           <h4>Ready-made pairs</h4>
           <div class="tp-styles">${PAIRS.map(styleCard).join('')}</div>
@@ -289,6 +292,7 @@ export class TrainingPanel {
       this.callbacks.setTimeScale(Number(scale));
     } else if (cast) this.callbacks.cast(cast);
     else if (cue) this.callbacks.audition(cue);
+    else if (target.dataset.pick) this.callbacks.pickSkill(target.dataset.pick === 'ultimate' ? 'ultimate' : Number(target.dataset.pick), target);
     else if (weapon) this.callbacks.wield(weapon);
     else if (target.dataset.first) this.callbacks.pair(target.dataset.first as WeaponFamily, this.second);
     else if (target.dataset.beside !== undefined) this.callbacks.pair(this.held ?? 'staff', (target.dataset.beside || null) as WeaponFamily | null);
@@ -312,10 +316,10 @@ export class TrainingPanel {
   }
 
   /** Reflect the current loadout in the picker, and which playstyle it is, if it is one. */
-  setLoadout(loadout: ReadonlyArray<string | null>): void {
+  setLoadout(loadout: ReadonlyArray<string | null>, ultimate: string | null): void {
     this.bar = loadout.slice(0, SKILL_SLOTS).join();
     this.markStyle();
-    this.renderNow(loadout);
+    this.renderNow(loadout, ultimate);
     this.root.querySelectorAll<HTMLSelectElement>('select[data-loadout-slot]').forEach((select) => {
       const art = loadout[Number(select.dataset.loadoutSlot)] ?? '';
       if (select.value !== art) select.value = art;
@@ -323,17 +327,21 @@ export class TrainingPanel {
   }
 
   /** #176: what each key casts, and which of the two weapons it comes from. */
-  private renderNow(loadout: ReadonlyArray<string | null>): void {
+  private renderNow(loadout: ReadonlyArray<string | null>, ultimate: string | null): void {
     const { held, second } = this;
-    this.nowEl.innerHTML = loadout
-      .map((art, slot) => {
-        const key = `<kbd>${TP_SLOT_KEYS[slot]}</kbd>`;
-        if (!art) return `<li class="is-empty">${key}<span>Empty</span></li>`;
-        const id = art as SpellId;
-        const lent = held !== null && second !== null && !weaponAllows(id, held);
-        return `<li class="${lent ? 'is-lent' : ''}">${key}${pictured(id, SPELLS[id].glyph)}<span>${SPELLS[id].name}${lent ? `<em>${FAMILY[second].name}</em>` : ''}</span></li>`;
-      })
-      .join('');
+    if (!held || (!hasArts(held) && !(second && hasArts(second)))) {
+      this.nowEl.innerHTML = '';
+      return;
+    }
+    const row = (art: string | null, slot: PickSlot): string => {
+      const key = `<kbd>${slot === 'ultimate' ? 'T' : TP_SLOT_KEYS[slot]}</kbd>`;
+      const open = (more: string): string => `<li><button type="button" class="tp-now-key${more}" data-pick="${slot}">${key}`;
+      if (!art) return `${open(' is-empty')}<span>Empty</span></button></li>`;
+      const id = art as SpellId;
+      const from = second !== null && !weaponAllows(id, held) ? second : held;
+      return `${open(from === second ? ' is-lent' : '')}${pictured(id, SPELLS[id].glyph)}<span>${SPELLS[id].name}</span><i title="${FAMILY[from].name}">${weaponIcon(from)}</i></button></li>`;
+    };
+    this.nowEl.innerHTML = [...loadout.map(row), row(ultimate, 'ultimate')].join('');
   }
 
   private bar = '';

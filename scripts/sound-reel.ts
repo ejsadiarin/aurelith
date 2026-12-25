@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -215,7 +215,24 @@ function swim(): Scene[] {
   ];
 }
 
-const all = { swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+/** #176: the free hand's spells, a second blade drawn, and the glide: what was too quiet to hear. */
+function swaps(): Scene[] {
+  const at: Scene['at'] = [0, 30, Math.PI];
+  const worn = (first: string, second: string, near = 24): string => `__a.training.reset(); __a.builds.wield('${first}'); __a.builds.second('${second}'); ${[[0, near], [2, 22.6], [-2, 22.6]].map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join('; ')}`;
+  const cast = (t: number, id: string, z = 24): [number, string] => [t, `__a.cast('${id}', { target: { x: 0, z: ${z} } })`];
+  const cam: Scene['cam'] = [3.6, -3.4, 2, 0.8];
+  const front = (title: string, note: string, second: string, first: string, seconds: number, ...beats: [number, string][]): Scene => ({ title, note, at, setup: worn(first, second, second === 'greataxe' ? 27.7 : 24), beats, seconds, cam });
+  return [
+    front('Katana + greataxe', 'cut, cut, the axe comes out, cut', 'greataxe', 'katana', 6, [0.4, 'V'], [0.9, 'V'], cast(2, 'faultline'), [4.8, 'V']),
+    front('Katana + runehands', 'Updraft, Wildfire, Water Prison', 'runehands', 'katana', 6.6, cast(0.4, 'updraft'), cast(2.4, 'wildfire', 23), cast(4.4, 'waterprison')),
+    front('Greataxe + runehands', 'Glacier, Lodestone, Recoil', 'runehands', 'greataxe', 6.6, cast(0.4, 'glacier'), cast(2.4, 'lodestone', 23), cast(4.4, 'recoil', 22)),
+    front('Twin blades + runehands', 'Chain Lightning, Riptide', 'runehands', 'twinblades', 4.8, cast(0.4, 'chainbolt'), cast(2.4, 'riptide', 22)),
+    front('Bow + runehands', 'Chain Lightning, then a shot', 'runehands', 'bow', 4, cast(0.4, 'chainbolt'), cast(2.6, 'bolt')),
+    { title: 'The glide', note: 'jump held in a fall', at: [0, 16, 0], look: 0, follow: true, setup: `${arm('katana')}; __a.training.reset(); const k = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : 'o', bubbles: true })); k('keydown', 'KeyO'); k('keyup', 'KeyO'); k('keydown', 'Space'); await new Promise((r) => setTimeout(r, 2600)); k('keyup', 'Space')`, beats: [[0, 'down:KeyW'], [0.3, '__a.verbs.drop()'], [0.8, 'down:Space'], [9, 'up:Space'], [9.4, 'up:KeyW']], seconds: 10 },
+  ];
+}
+
+const all = { swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
