@@ -73,6 +73,33 @@ const CELL = 4;
 /** The sheet moves in steps of this, so its points stand still under the waves. */
 const SNAP = 0.5;
 
+/** Columns along the crest and rows over its profile; the vertex shader puts them in place (`curlAt`). */
+function curlStrip(): THREE.BufferGeometry {
+  const columns = 170;
+  // Close together at the tip of the lip and in the hollow.
+  const rows = [0, 0.05, 0.1, 0.15, 0.2, 0.23];
+  for (let i = 0; i <= 24; i++) rows.push(0.25 + i * 0.01);
+  rows.push(0.495, 0.5, 0.505);
+  for (let i = 1; i <= 22; i++) rows.push(0.5 + i * 0.01);
+  for (let i = 1; i <= 16; i++) rows.push(0.72 + i * 0.01);
+  rows.push(0.9, 0.93, 0.96, 1);
+  const pos: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i <= columns; i++) {
+    rows.forEach((v, j) => {
+      pos.push((i / columns) * 68 - 34, 0, v);
+      if (i === 0 || j === 0) return;
+      const [a, b, c, d] = [(i - 1) * rows.length + j - 1, i * rows.length + j - 1, (i - 1) * rows.length + j, i * rows.length + j];
+      index.push(a, c, b, b, c, d);
+    });
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aFlow', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 4), 4));
+  g.setIndex(index);
+  return g;
+}
+
 /**
  * The sea round the hero (#153), fine enough for a lip that curls and for the
  * waves a body makes: it lies in place of the big sheet there. How far out each
@@ -80,6 +107,8 @@ const SNAP = 0.5;
  */
 export class SeaPatch {
   readonly mesh: THREE.Mesh;
+  /** The crest that breaks here, a strip folded over itself. */
+  private readonly curl: THREE.Mesh;
   private readonly data = new Uint16Array(CELLS * CELLS * 4);
   private readonly map = new THREE.DataTexture(this.data, CELLS, CELLS, THREE.RGBAFormat, THREE.HalfFloatType);
   private readonly far = new Float32Array((CELLS + 2) * (CELLS + 2));
@@ -113,6 +142,11 @@ export class SeaPatch {
     this.mesh.name = 'the-sea';
     this.mesh.renderOrder = -1;
     this.mesh.visible = false;
+    this.curl = new THREE.Mesh(curlStrip(), waterMaterial('curl'));
+    this.curl.name = 'the-sea';
+    this.curl.renderOrder = -1;
+    this.curl.frustumCulled = false;
+    this.mesh.add(this.curl);
     this.map.minFilter = this.map.magFilter = THREE.LinearFilter;
     this.map.needsUpdate = true;
     patchUniforms.uCoast.value = this.map;

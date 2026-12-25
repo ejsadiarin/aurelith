@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import type { World } from '../world/World';
 import type { Matter } from '../visuals/vfx/matter/Matter';
 import { waterField } from '../world/anime/WaterField';
+import { MOOD } from '../world/anime/moods';
+import { seaHeight, surfAt } from '../world/anime/swash';
+import { coastZ, inland } from '../world/atlas';
 
 /** Others that stir the water: nearest first, no more than this. */
 const OTHERS = 9;
@@ -41,6 +44,7 @@ export class Wading {
   private wasIn = false;
   private swam = false;
   private spray = 0;
+  private thrown = 0;
   private stroke = 0;
 
   constructor(
@@ -123,6 +127,7 @@ export class Wading {
     }
     this.soak(dt, here, hero);
     if (near > -Infinity) this.others(feet);
+    this.surf(dt, feet);
     waterField.update(dt);
   }
 
@@ -178,6 +183,22 @@ export class Wading {
       return;
     }
     wet.amount = Math.max(0, wet.amount - dt / DRY);
+  }
+
+  /** Where the lip of a curling wave comes down, water is thrown up again. */
+  private surf(dt: number, feet: THREE.Vector3): void {
+    if (feet.z < 400 || inland(feet.x, feet.z) > 24 || inland(feet.x, feet.z) < -40) return;
+    this.thrown += dt * 70;
+    while (this.thrown >= 1) {
+      this.thrown--;
+      const x = feet.x + (Math.random() - 0.5) * 50;
+      const wave = surfAt(x, MOOD[26]);
+      if (wave.curl < 0.5 || wave.stage < 0.6 || wave.stage > 1.35) continue;
+      let z = coastZ(x) + wave.crest;
+      for (let i = 0; i < 3; i++) z += wave.crest + inland(x, z);
+      const level = seaHeight(x, wave.crest - 3.4, MOOD[26]);
+      this.matter.water.spray(x, level + 0.2, z - 1.7, 5, { speed: 2.6, spread: 0.7, size: 0.04, dy: 1, dz: -0.45, radius: 0.45, torn: true, floor: level - 0.1 });
+    }
   }
 
   private others(feet: THREE.Vector3): void {

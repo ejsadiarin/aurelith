@@ -10,6 +10,8 @@ import type { Mage } from '../visuals/Mage';
 import type { StanceForce } from '../game/stance';
 import { CameraDirector } from './CameraDirector';
 import { waterField } from '../world/anime/WaterField';
+import { surfAt } from '../world/anime/swash';
+import { MOOD } from '../world/anime/moods';
 import { spring, stepSpring } from '../visuals/anim/springs';
 import { MotionProbe } from '../debug/MotionProbe';
 import { Swim, SWIM, type SwimIntent } from '../game/Swim';
@@ -403,7 +405,7 @@ export class PlayerController extends CameraDirector {
   /** `__aurelith.water` (#153). */
   debugWater(): { state: () => Record<string, unknown> } {
     return {
-      state: () => ({ swimming: this.swim.active, speed: this.swim.speed, under: this.swim.under, depth: this.wading?.depth ?? 0, level: this.world.waterTop(this.playerPos.x, this.playerPos.z), wet: { ...this.wading?.wet }, field: waterField.state }),
+      state: () => ({ swimming: this.swim.active, speed: this.swim.speed, under: this.swim.under, depth: this.wading?.depth ?? 0, level: this.world.waterTop(this.playerPos.x, this.playerPos.z), wet: { ...this.wading?.wet }, field: waterField.state, tide: MOOD[26], surf: surfAt(this.playerPos.x, MOOD[26]) }),
     };
   }
 

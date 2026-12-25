@@ -70,6 +70,9 @@ const VERT = /* glsl */ `
   varying vec3 vSea;     // x and distance out of the water that stands here, how far it breaks
   varying vec3 vUp;
   varying vec2 vShore;   // the way to the shore
+  #ifdef CURL
+  varying vec4 vCurl;    // place on the profile (see curlAt), how far along the curl is, how much of it there is, height over the trough
+  #endif
   #ifdef PATCH
   uniform sampler2D uCoast;
   uniform vec2 uCoastAt;
@@ -86,10 +89,90 @@ const VERT = /* glsl */ `
     vec2 to = shore * lean * tall * (0.75 + 0.4 * shNoise(vec2(at.x * 0.7, crest.x * 5.0)));
     return vec3(at.x + to.x, y - lean * lean * 0.06, at.y + to.y);
   }
+  #ifdef CURL
+  /** The strip that curls lies only where the finer sheet does. */
+  float curlNear(vec2 at) { vec2 far_ = abs(at - uPatch.xy); return smoothstep(33.0, 27.0, far_.x) * smoothstep(32.0, 26.0, far_.y); }
+  /** How far the crest has left the flat sheet, 0…1. */
+  float curlOpen(vec2 curl) { return curl.x * smoothstep(-0.35, 0.25, curl.y) * (1.0 - smoothstep(1.15, 1.9, curl.y)); }
+  /** How far out a place is. */
+  vec3 coastAt(vec2 at) { return texture2D(uCoast, (at - uCoastAt) / uPatch.w * 0.5 + 0.5).xyz; }
+  /**
+   * The profile of a breaking wave: v 0 on its back, 0.25 the crest, 0.5 the tip of the lip, 0.72 under
+   * its root, 0.88 the trough, 1 before the wave. x: metres toward the shore from the crest; y: height.
+   * One sheet folded over itself, so there is a true hollow and no seam.
+   */
+  vec2 curlAt(float v, float x, float crest, vec2 curl) {
+    float top = seaHeight(x, crest), low = seaHeight(x, crest - 3.6);
+    float h = max(top - low, 0.05);
+    float reach = 1.5 * h;
+    float s = v < 0.25 ? mix(-3.4, -0.12, v * 4.0) : v < 0.88 ? mix(-0.12, reach, (v - 0.25) / 0.63) : mix(reach, 3.6, (v - 0.88) / 0.12);
+    vec2 lies = vec2(s, seaHeight(x, crest - s));
+    float open_ = curlOpen(curl);
+    if (open_ < 0.001 || v < 0.0 || v > 1.0) return lies;
+    // Ragged along its edge: some of it is ahead.
+    float ahead = (shNoise(vec2(x * 1.1, crest * 0.25)) - 0.5) * 0.18;
+    float thrown = clamp(0.25 + curl.y * 0.8 + ahead, 0.12, 1.02);
+    vec2 p = lies;
+    if (v >= 0.25 && v < 0.72) {
+      bool under = v > 0.5;
+      float t = under ? (0.72 - v) / 0.22 : (v - 0.25) / 0.25;
+      float u = t * thrown;
+      // Water thrown forward: up a little, then falling.
+      p = vec2(-0.12 + 1.42 * h * u, top + h * (0.16 * u - 1.08 * u * u));
+      if (under) {
+        float thick = h * 0.3 * (1.0 - t * t) * (0.55 + 0.45 * (1.0 - t));
+        p += vec2(-0.35, -1.0) * thick;
+      }
+    } else if (v >= 0.72 && v < 0.88) {
+      float q = (v - 0.72) / 0.16;
+      vec2 root = vec2(-0.12 - 0.35 * h * 0.3, top - h * 0.3);
+      p = vec2(mix(root.x, reach, pow(q, 1.5)) - 0.34 * h * sin(3.14159 * pow(q, 0.8)), low + (root.y - low) * pow(1.0 - q, 1.9));
+    } else if (v >= 0.88) p.y = low;
+    p = mix(lies, p, open_);
+    // Where it has fallen it boils.
+    float boil = curl.x * smoothstep(0.75, 1.15, curl.y) * smoothstep(1.9, 1.5, curl.y) * smoothstep(0.1, 0.3, v) * smoothstep(1.0, 0.9, v);
+    if (boil > 0.0) p.y += boil * h * (0.3 * shNoise(vec2(x * 1.5, v * 9.0 - M_TIME * 1.4)) + 0.3 * shNoise(vec2(x * 3.4 + 9.0, v * 19.0 - M_TIME * 2.3)) - 0.22);
+    return p;
+  }
+  #endif
   #endif
   void main() {
     vFlow = aFlow;
-    #ifdef SEA
+    #ifdef CURL
+    // Along the crest that stands in the surf here.
+    float x = uPatch.x + position.x;
+    float c = seaCount(x), k = ceil(c + 6.0 / SEA_LENGTH);
+    float crest_ = (k - c) * SEA_LENGTH;
+    vec2 at = vec2(x, uPatch.y);
+    vec3 coast = coastAt(at);
+    for (int i = 0; i < 5; i++) {
+      at.y += clamp((crest_ - coast.x) / max(-coast.z, 0.45), -14.0, 14.0);
+      coast = coastAt(at);
+    }
+    vShore = normalize(coast.yz + vec2(0.0, -1e-4));
+    vec2 curl = seaCurl(k, x, crest_);
+    curl.x *= curlNear(vec2(x, at.y));
+    // Off the map, or a shore that turns away: nothing here.
+    float there = step(abs(coast.x - crest_), 0.6);
+    float e = 0.012;
+    vec2 q = curlAt(position.z, x, crest_, curl), qa = curlAt(max(position.z - e, 0.0), x, crest_, curl), qb = curlAt(min(position.z + e, 1.0), x, crest_, curl);
+    // The next column, for the slope along the crest.
+    float x2 = x + 0.4, c2 = seaCount(x2), crest2 = (k - c2) * SEA_LENGTH;
+    vec2 curl2 = seaCurl(k, x2, crest2);
+    curl2.x *= curlNear(vec2(x2, at.y));
+    vec2 qx = curlAt(position.z, x2, crest2, curl2);
+    vec3 p = vec3(at.x + vShore.x * q.x, q.y, at.y + vShore.y * q.x);
+    vec3 along = vec3(0.4 * -vShore.y, qx.y - q.y, 0.4 * vShore.x) + vec3(vShore.x, 0.0, vShore.y) * (qx.x - q.x);
+    vec2 d = qb - qa;
+    vUp = normalize(cross(vec3(vShore.x * d.x, d.y, vShore.y * d.x) + vec3(0.0, 1e-5, 0.0), along));
+    if (position.z < 0.25 && vUp.y < 0.0) vUp = -vUp;
+    float low = seaHeight(x, crest_ - 3.6);
+    vSea = vec3(x, crest_ - q.x, seaBreak(crest_, seaCrest(x, crest_).z));
+    vCurl = vec4(position.z, curl.y, curlOpen(curl) * there, (q.y - low) / max(seaHeight(x, crest_) - low, 0.05));
+    p.y += 0.03 * sin(M_TIME * 0.05) + fieldAt(p).r * smoothstep(9.0, 17.0, crest_ - q.x);
+    vFlow.z = 0.12;
+    vec4 w = vec4(p, 1.0);
+    #elif defined( SEA )
     #ifdef PATCH
     vec2 at = uPatch.xy + position.xz * uPatch.z;
     vec3 coast = texture2D(uCoast, (at - uCoastAt) / uPatch.w * 0.5 + 0.5).xyz;
@@ -146,6 +229,13 @@ const FRAG = /* glsl */ `
   varying vec3 vUp;
   varying vec2 vShore;
   uniform vec4 uPatch;
+  /** The strip that curls lies only where the finer sheet does. */
+  float curlNear(vec2 at) { vec2 far_ = abs(at - uPatch.xy); return smoothstep(33.0, 27.0, far_.x) * smoothstep(32.0, 26.0, far_.y); }
+  /** How far the crest has left the flat sheet, 0…1. */
+  float curlOpen(vec2 curl) { return curl.x * smoothstep(-0.35, 0.25, curl.y) * (1.0 - smoothstep(1.15, 1.9, curl.y)); }
+  #ifdef CURL
+  varying vec4 vCurl;
+  #endif
   #endif
   float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float vnoise(vec2 p) {
@@ -181,6 +271,15 @@ const FRAG = /* glsl */ `
     vec2 inPatch = abs(xz_ - uPatch.xy);
     if (max(inPatch.x, inPatch.y) < uPatch.z - 2.4) discard;
     #endif
+    #ifdef CURL
+    if (vCurl.z < 0.01) discard;
+    #elif defined( PATCH )
+    // Nor where a crest curls: that is a sheet of its own.
+    if (vSea.y < 30.0) {
+      vec3 w_ = seaCrest(vSea.x, vSea.y);
+      if (w_.y < 2.8 && w_.y > -3.0 && curlOpen(seaCurl(w_.x, vSea.x, vSea.y - w_.y)) * curlNear(vWorld.xz + vShore * w_.y) > 0.02) discard;
+    }
+    #endif
     vec2 uv = gl_FragCoord.xy * uView.xy;
     float sceneZ = linZ(uv);
     if (sceneZ < vZ) discard;
@@ -204,6 +303,9 @@ const FRAG = /* glsl */ `
     slope += train(xz, normalize(vec2(0.75, -0.66)), 3.7, 0.62) * 0.13 * wind;
     slope += train(xz, normalize(vec2(-0.86, -0.5)), 1.35, 0.4) * 0.09 * wind * near_;
     vec3 up = normalize(vUp);
+    #ifdef CURL
+    if (dot(up, dir) > 0.0) up = -up;
+    #endif
     #else
     vec2 flow = vFlow.xy;
     float speed = vFlow.z, size = vFlow.w;
@@ -261,18 +363,44 @@ const FRAG = /* glsl */ `
     float behind = crest.y + ragged * 1.5;
     // The lip and what tumbles down before it.
     float lip = vSea.z * smoothstep(-2.3, -0.5, behind) * smoothstep(1.5, 0.1, behind);
-    much += lip * 1.25;
+    // A wave about to curl is clear glass, until its lip has fallen.
+    vec2 curl = off < 46.0 ? seaCurl(crest.x, vSea.x, off - crest.y) : vec2(0.0);
+    #ifdef PATCH
+    curl.x *= curlNear(xz + vShore * crest.y);
+    #else
+    curl.x = 0.0;
+    #endif
+    float clear_ = 1.0 - curl.x * smoothstep(-1.4, -0.6, curl.y) * smoothstep(1.3, 0.9, curl.y);
+    much += lip * 1.25 * clear_;
     // Tongues of it spill down the face, further the longer it breaks.
     float tongue = ink(vec2(vSea.x * 1.6, crest.y * 0.35 + crest.x * 5.0), 7.0).r;
-    much += vSea.z * smoothstep(-1.0 - 4.2 * tongue, -0.6 - 2.0 * tongue, crest.y) * smoothstep(0.6, -0.4, crest.y) * (0.35 + 0.75 * tongue);
+    much += vSea.z * smoothstep(-1.0 - 4.2 * tongue, -0.6 - 2.0 * tongue, crest.y) * smoothstep(0.6, -0.4, crest.y) * (0.35 + 0.75 * tongue) * clear_;
     // What it leaves behind on the water, thinning.
-    much += seaBreak(off, crest.z * 1.12) * smoothstep(-0.4, 0.8, behind) * exp(-max(behind, 0.0) * 0.19) * 0.82;
+    much += seaBreak(off, crest.z * 1.12) * smoothstep(-0.4, 0.8, behind) * exp(-max(behind, 0.0) * 0.19) * 0.82 * clear_;
+    #ifdef CURL
+    float v_ = vCurl.x, on_ = smoothstep(0.1, 0.5, vCurl.z);
+    // Drawn along the sheet, not from above: it hangs over.
+    float folded = smoothstep(0.22, 0.3, v_) * smoothstep(0.88, 0.79, v_);
+    fp = mix(fp, vec2(vSea.x, v_ * 4.6 - t * 0.35 + crest.x * 5.0), step(0.5, folded));
+    float torn_ = ink(vec2(vSea.x, crest.x * 3.0 + t * 0.12), 4.7).r;
+    // A white edge on the lip, threads drawn up the face, and the white it falls into.
+    much += on_ * smoothstep(-0.1, 0.35, curl.y) * smoothstep(0.03 + 0.09 * torn_, 0.0, abs(v_ - 0.495)) * 1.2;
+    much += on_ * smoothstep(0.72, 0.84, v_) * smoothstep(0.98, 0.89, v_) * smoothstep(0.55, 1.0, curl.y + (torn_ - 0.5) * 0.4 + (ink(xz, 3.1).r - 0.5) * 0.9) * 1.1;
+    // Nothing of it at the ends, where the flat sheet takes over.
+    float inside_ = smoothstep(0.02, 0.24, v_) * smoothstep(0.995, 0.9, v_);
+    much += on_ * inside_ * smoothstep(0.95, 1.5, curl.y + (torn_ - 0.5) * 0.5 + (ink(xz, 5.3).r - 0.5) * 0.6) * 0.8;
+    much += on_ * folded * smoothstep(0.55, 0.85, ink(vec2(vSea.x * 5.0, v_ * 1.1 - t * 0.1), 5.3).r) * 0.3;
+    #endif
     much += smoothstep(58.0, 24.0, off) * smoothstep(0.52, 0.8, ink(xz + vec2(0.0, t * 0.2), 31.0).a) * 0.24;
     // On the sand: a thick white edge in front, lace behind it, gone as it drains.
     float beach = smoothstep(12.0, 6.0, off);
     float runs = beach * smoothstep(0.0, 0.05, s_) * smoothstep(1.0, 0.5, s_);
     much += smoothstep(0.1, 0.005, deep) * max(runs, 0.25 * beach) * 1.25;
     much += smoothstep(0.44, 0.03, deep) * (runs * 0.6 + 0.08) * smoothstep(17.0, 7.0, off);
+    #ifdef CURL
+    // Broken water is torn, not a blanket.
+    much *= mix(1.0, 0.45 + 0.75 * ink(xz + vec2(0.0, t * 0.15), 3.3).r, on_ * inside_ * smoothstep(0.8, 1.2, curl.y));
+    #endif
     // Whatever stands in it wears a ring.
     much += smoothstep(0.05, 0.0, deep) * smoothstep(9.0, 14.0, off) * 0.62;
     #else
@@ -322,9 +450,23 @@ const FRAG = /* glsl */ `
     float face = smoothstep(-3.4, -0.4, crest.y) * smoothstep(0.9, -0.3, crest.y) * crest.z;
     own += glassy * face * (0.45 + 0.6 * vSea.z);
     absorb *= mix(1.25, 1.9, drop_) + face * 0.9;
+    #ifdef CURL
+    own += glassy * 0.25 * on_ * smoothstep(0.3, 1.0, vCurl.w);
+    #endif
     #endif
     vec3 body = mix(own, air.rgb, air.a);
     col = mix(col, body, 1.0 - exp(-thick * absorb));
+    #ifdef CURL
+    {
+      // The hollow is dark glass; where the lip is thin the sun comes through it.
+      float thin = smoothstep(0.27, 0.47, v_) * smoothstep(0.7, 0.52, v_);
+      float hollow = smoothstep(0.52, 0.66, v_) * smoothstep(0.86, 0.74, v_);
+      float streak = 0.75 + 0.5 * ink(vec2(vSea.x * 1.7, v_ * 2.2 - t * 0.1), 6.1).a;
+      vec3 glass = mix(jade * 0.75 + abyss * 0.5, jade * 0.28 + abyss * 0.75, hollow) * streak;
+      glass += glassy * thin * (0.55 + 0.45 * max(dot(-dir, M_SUN_DIR) * -0.5 + 0.5, 0.0));
+      col = mix(col, glass, on_ * folded * 0.86);
+    }
+    #endif
 
     // Mirror.
     // Smoother than it is, or what stands on the shore comes back as crumbs.
@@ -403,9 +545,9 @@ const FRAG = /* glsl */ `
   }
 `;
 
-/** `sea`: swell, surf along the shallows, and deep blue beyond them; `patch`: its finer sheet round the hero. */
-export function waterMaterial(kind: 'still' | 'sea' | 'patch' = 'still'): THREE.ShaderMaterial {
-  const defines: Record<string, number> = kind === 'still' ? {} : kind === 'sea' ? { SEA: 1 } : { SEA: 1, PATCH: 1 };
+/** `sea`: swell, surf along the shallows, and deep blue beyond them; `patch`: its finer sheet round the hero; `curl`: the crests that hang over, in place of the sheet there. */
+export function waterMaterial(kind: 'still' | 'sea' | 'patch' | 'curl' = 'still'): THREE.ShaderMaterial {
+  const defines: Record<string, number> = kind === 'still' ? {} : kind === 'sea' ? { SEA: 1 } : kind === 'patch' ? { SEA: 1, PATCH: 1 } : { SEA: 1, PATCH: 1, CURL: 1 };
   // They hide each other, not the world: what stands before them is read from its own depth.
   return new THREE.ShaderMaterial({ name: `${kind}-water`, defines, uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, depthTest: true, depthWrite: true, fog: false, toneMapped: false });
 }

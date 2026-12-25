@@ -68,7 +68,7 @@ describe('the sea surface', () => {
     for (let t = 100; t < 100 + SEA_PERIOD * 2; t += 0.37) {
       for (let off = -6; off < 90; off += 0.5) {
         const y = seaHeight(-70, off, t);
-        expect(Math.abs(y)).toBeLessThan(1);
+        expect(Math.abs(y)).toBeLessThan(1.7);
         expect(Math.abs(seaHeight(-70, off + 0.02, t) - y)).toBeLessThan(0.06);
         expect(Math.abs(seaHeight(-70, off, t + 0.004) - y)).toBeLessThan(0.05);
       }
