@@ -14,7 +14,7 @@ import { TIDAL_FORMS } from '../src/game/content';
 import { SLOT_CATEGORY } from '../src/game/loadout';
 import type { SpellId } from '../src/game/types';
 
-const SPELLS: SpellId[] = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step', 'zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder', 'ward'];
+const SPELLS: SpellId[] = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step', 'zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'];
 
 describe('audio cues (#17)', () => {
   it('every ability has a unique cue with release and impact layers', () => {

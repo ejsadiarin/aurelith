@@ -1,3 +1,4 @@
+import type { EffectChip } from '../ui/EffectRow';
 import { EARNING, LAST_STEP, STEERED, lastStep, type StepTarget } from '../combat/lastStep';
 import * as THREE from 'three';
 import { BLADES, SKILL_BUFFER, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
@@ -857,6 +858,11 @@ export class BladeArts extends ArcaneArts {
     this.audio.cue('rally_light', { at: p });
     this.showPlayerStatus('RALLYING LIGHT · 8 s');
     this.fireHint('rally', 'For 8 s light hits do not interrupt you, and every blow you land adds a little shield.', 4800);
+  }
+
+  protected override effects(out: EffectChip[]): void {
+    super.effects(out);
+    if (this.rallyTimer > 0) out.push({ id: 'rally', ring: this.rallyTimer / BLADES.rally.seconds, text: `${Math.ceil(this.rallyTimer)}` });
   }
 
   private updateRally(dt: number): void {

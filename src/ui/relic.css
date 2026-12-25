@@ -594,3 +594,40 @@ body.boss-fight .tutorial-chip { display: none; }
 /* Its fall is one quiet picture: what was won is told after it. */
 :is(.toast-stack, .loot-compare, .tutorial-chip) { transition: opacity 0.5s ease; }
 body.boss-fallen :is(.toast-stack, .loot-compare, .tutorial-chip) { opacity: 0 !important; pointer-events: none; }
+
+/* ---------- what is running or stored up, above the bar ---------- */
+.effects { position: absolute; bottom: calc(100% + 8px); left: 50%; display: flex; align-items: flex-end; gap: 9px; transform: translateX(-50%); pointer-events: none; }
+.effects:not(.is-empty) ~ .charge-meter, .effects:not(.is-empty) ~ .flight-hud { bottom: calc(100% + 66px); }
+.effect { display: grid; grid-template-columns: auto auto; column-gap: 8px; justify-items: center; align-items: center; }
+.effect-ring { position: relative; width: 34px; height: 34px; padding: 3px; border-radius: 50%; background: conic-gradient(#ffe6a8 calc(var(--left, 1) * 360deg), rgba(14, 16, 17, 0.62) 0deg); box-shadow: 0 0 0 1px rgba(14, 16, 17, 0.6), 0 1px 5px rgba(8, 9, 10, 0.4); }
+.effect-icon { display: block; width: 100%; height: 100%; border-radius: 50%; background-color: #15181a; }
+.has-painted-icons .effect-icon.is-painted { background-image: var(--icon-sheet); background-size: var(--icon-size); }
+.effect b { grid-column: 1; color: #fffaf0; font: 700 13px/1.15 var(--sans); font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #0c0d0e, 0 0 3px #0c0d0e, 0 1px 2px #0c0d0e; }
+.effect-side { display: none; }
+.effect.is-low .effect-ring { background: conic-gradient(#ff8d80 calc(var(--left, 1) * 360deg), rgba(14, 16, 17, 0.62) 0deg); }
+.effect.is-hot .effect-ring { box-shadow: 0 0 0 1px rgba(14, 16, 17, 0.6), 0 0 12px 2px #ffc961; }
+/* Tempo: the number beside its picture, a pip for each blow. */
+.effect.is-stored { order: -1; grid-template-columns: auto auto auto; padding: 4px 11px 4px 5px; background: linear-gradient(90deg, rgba(14, 16, 17, 0.7), rgba(14, 16, 17, 0.42)); border-radius: 22px; }
+.effect.is-stored b { grid-column: 2; min-width: 1.15em; font-size: 24px; text-align: center; }
+.effect.is-stored .effect-side { display: grid; gap: 4px; }
+.effect em { color: #f0e6cf; font: 600 12px/1 var(--sans); white-space: nowrap; }
+.effect-pips { display: flex; align-items: flex-end; gap: 3px; height: 11px; }
+.effect-pips i { width: 6px; height: 7px; background: rgba(250, 241, 219, 0.24); transform: skewX(-14deg); }
+.effect-pips i.is-step { height: 11px; }
+.effect-pips i.is-lit { background: #ffd777; }
+.effect-pips i.is-step.is-lit { background: #fff3cc; }
+.effect.is-stored.is-none { opacity: 0.62; }
+
+/* A dash that comes back on a hit: one tick for each clean hit in this row, on the rim. */
+.slot-row { position: absolute; inset: -5px; pointer-events: none; }
+.slot-row i { position: absolute; top: 50%; left: 50%; width: 11px; height: 14px; margin: -7px -5.5px; background: rgba(250, 241, 219, 0.5); clip-path: polygon(58% 0, 12% 56%, 45% 56%, 34% 100%, 88% 40%, 54% 40%, 78% 0); transform: rotate(var(--at)) translateY(calc(var(--slot, 50px) * -0.5 - 3px)); filter: drop-shadow(0 0 1px #0c0d0e); }
+.slot-row i:nth-child(1) { --at: -27deg; }
+.slot-row i:nth-child(2) { --at: 0deg; }
+.slot-row i:nth-child(3) { --at: 27deg; }
+.slot-row i.is-lit { background: #ffd35c; }
+.slot-row.is-won i.is-lit { background: #fff6d2; filter: drop-shadow(0 0 2px #ffb52e) drop-shadow(0 0 5px #ffb52e); }
+
+/* A key and what it does, over something in the world. */
+.world-callout { position: fixed; top: 0; left: 0; z-index: 30; display: flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; background: rgba(14, 16, 17, 0.78); border-radius: 16px; color: #fffaf0; font: 600 14px/1 var(--sans); pointer-events: none; }
+.world-callout.hidden { display: none; }
+.world-callout kbd { min-width: 22px; padding: 4px 5px; background: #c9a6ff; border-radius: 11px; color: #17121f; font: 700 14px/1 var(--sans); text-align: center; }

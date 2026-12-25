@@ -930,9 +930,9 @@ export class Pilgrim {
   }
 
   /** The time left for the next cast of the run starts over. */
-  renewRepeats(spell: SpellId): void {
+  renewRepeats(spell: SpellId, seconds = REPEATS[spell]?.window ?? 0): void {
     const run = this.repeats.get(spell);
-    if (run) run.window = REPEATS[spell]!.window;
+    if (run) run.window = seconds;
   }
 
   /** What casting it now costs (focus, before other reductions). */
@@ -950,6 +950,14 @@ export class Pilgrim {
     return stacked ? Math.max(0, stacked.stacks - (this.spent.get(spell)?.length ?? 0)) : null;
   }
 
+  /** A dash that comes back on a hit: clean hits so far in this row, and how many there can be; null for any other skill. */
+  rowOf(spell: SpellId): { hits: number; most: number } | null {
+    const most = IN_A_ROW[spell];
+    if (!most) return null;
+    const row = this.rows.get(spell);
+    return { hits: row ? most - row.left : 0, most };
+  }
+
   /** The number on its slot and the ring round it: how far the next stack is, or what is left of the time for the next cast. */
   countOf(spell: SpellId): { left: number; ring: number } | null {
     const stacks = this.stacksLeft(spell);
@@ -957,11 +965,6 @@ export class Pilgrim {
       let ring = 0;
       for (const s of this.spent.get(spell) ?? []) ring = Math.max(ring, 1 - s.left / s.total);
       return { left: stacks, ring: this.spent.get(spell)?.length ? ring : 1 };
-    }
-    if (IN_A_ROW[spell]) {
-      const row = this.rows.get(spell);
-      if (row) return { left: row.left, ring: clamp(row.wait / Math.max(0.1, row.total), 0, 1) };
-      return this.cooldowns[spell] > 0 ? null : { left: IN_A_ROW[spell]!, ring: 1 };
     }
     const run = this.repeats.get(spell);
     return run ? { left: run.left, ring: clamp(run.window / REPEATS[spell]!.window, 0, 1) } : null;

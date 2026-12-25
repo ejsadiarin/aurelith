@@ -489,6 +489,8 @@ export class EnemyManager {
   readonly scars: CutScars;
   readonly projectiles = new HollowProjectiles();
   private readonly stars = new StunStars();
+  /** Seconds the hero is still stunned: the swirl stands over them too. */
+  heroStun = 0;
   /** #77: statuses, surfaces, cover and clashes (set by `ElementSystem`). */
   elements: ElementSystem | null = null;
   private tokenHolders = new Set<number>();
@@ -2297,7 +2299,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
         if (enemy.stunned === 0 && !enemy.dummy) enemy.unstunnable = STUN.rest;
       }
       const dizzy = this.dizzy(enemy);
-      if (dizzy > 0 && enemy.airHeight < 0.3) this.stars.add(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.14, enemy.pos.z, 0.26 + enemy.radius * 0.35, elapsed, dizzy);
+      if (dizzy > 0 && (enemy.airHeight < 0.3 || hovering)) this.stars.add(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.62, enemy.pos.z, 0.26 + enemy.radius * 0.35, elapsed, dizzy);
       if (!hovering && (enemy.airHeight > 0 || enemy.airVelocity !== 0)) {
         enemy.airVelocity -= 20 * dt;
         enemy.airHeight += enemy.airVelocity * dt;
@@ -2382,6 +2384,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       this.updateBar(enemy, camera);
     }
     this.elements?.chips.end();
+    if (this.heroStun > 0) this.stars.add(player.x, player.y + 1.86, player.z, 0.36, elapsed, this.heroStun);
     this.stars.end();
 
     this.deathFx.update(dt, elapsed, player);

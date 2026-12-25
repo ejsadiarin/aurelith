@@ -14,7 +14,6 @@ export const ART_ICONS: Readonly<Record<string, number>> = {
   'riptide': 9,
   'breath': 10,
   'boulder': 11,
-  'ward': 12,
   'mirror': 13,
   'mend': 14,
   'purple': 15,

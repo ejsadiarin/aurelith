@@ -38,7 +38,7 @@ interface AimState {
   chase: { active: boolean; target: number | 'prop' | null; moving: boolean; reach: number; ring: boolean; inReach: boolean; lastEnd: string | null };
 }
 
-const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'cyclone', 'rasengan', 'thunder', 'ward', 'mend'];
+const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'cyclone', 'rasengan', 'thunder', 'cloister', 'mend'];
 const ARTS: Array<{ spell: string; code: string; kind: string }> = [
   // #57: the check slots these 7 skills on Q E R F Z X C (LOADOUT below); buffs on 1 2 3.
   { spell: 'starfall', code: 'KeyQ', kind: 'circle' },
@@ -49,7 +49,7 @@ const ARTS: Array<{ spell: string; code: string; kind: string }> = [
   { spell: 'cyclone', code: 'KeyZ', kind: 'line' },
   { spell: 'rasengan', code: 'KeyX', kind: 'arrow' },
   { spell: 'thunder', code: 'KeyC', kind: 'circle' },
-  { spell: 'ward', code: 'Digit1', kind: 'self' },
+  { spell: 'cloister', code: 'Digit1', kind: 'self' },
   { spell: 'breath', code: 'Digit3', kind: 'self' },
 ];
 
@@ -117,7 +117,7 @@ async function main(): Promise<void> {
 
     if (runs('base')) {
     // ---- #54 click-cast (default): the key arms the preview, left click casts ----------
-    const SELF_NOW = new Set(['nova', 'mend', 'ward', 'breath']);
+    const SELF_NOW = new Set(['nova', 'mend', 'cloister', 'breath']);
     const CHARGE = new Set(['zoltraak', 'rasengan', 'thunder']);
     const mode0 = (await aim()).mode;
     if (mode0 !== 'click') fail(`default cast mode is ${mode0}, not click`);

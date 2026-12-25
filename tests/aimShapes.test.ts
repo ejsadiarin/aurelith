@@ -83,7 +83,7 @@ describe('skill-shot aim shapes (#31)', () => {
     expect(out.radius).toBeCloseTo(6.1 * 1.5);
     expect(out.pointX).toBe(4);
     expect(out.pointZ).toBe(2);
-    expect(AIM_SHAPES.ward.shape.kind).toBe('self');
+    expect(AIM_SHAPES.cloister.shape.kind).toBe('self');
   });
 
   it('aims ahead of the hero when the cursor is off the world', () => {

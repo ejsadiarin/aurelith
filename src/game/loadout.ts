@@ -17,7 +17,8 @@ export const SLOT_CATEGORY = {
   beam: 'skill',
   mend: 'buff',
   step: 'utility',
-  ward: 'buff',
+  // The sphere round the hero; Aegis Ward became this one, on its place in the pool.
+  cloister: 'buff',
   zoltraak: 'skill',
   purple: 'ultimate',
   rasengan: 'skill',
@@ -74,7 +75,6 @@ export const SLOT_CATEGORY = {
   winteredge: 'skill',
   // #104.
   lattice: 'skill',
-  cloister: 'skill',
   veil: 'skill',
   rime: 'skill',
   galewheel: 'skill',
@@ -130,7 +130,6 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   beam: 'attack',
   mend: 'support',
   step: 'movement',
-  ward: 'defence',
   zoltraak: 'attack',
   purple: 'attack',
   rasengan: 'attack',
@@ -268,7 +267,7 @@ export const LOADOUT_SIZE = SLOT_ACTIONS.length;
 
 export const DEFAULT_LOADOUT: readonly LoadoutArt[] = [
   'starfall', 'zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova',
-  'ward', 'mend', 'corona',
+  'cloister', 'mend', 'corona',
 ];
 
 /** #107: arts that left the bar: three became Ultimates. A key that held one is filled anew by `loadoutFor`. */
@@ -276,6 +275,11 @@ const LEFT_THE_BAR: ReadonlySet<unknown> = new Set(['cleave', 'purple', 'dawnbri
 
 export function isLoadoutArt(id: unknown): id is LoadoutArt {
   return typeof id === 'string' && (LOADOUT_ARTS as readonly string[]).includes(id);
+}
+
+/** An art under the name it has today: Aegis Ward became Cloister. */
+function renamed(id: unknown): unknown {
+  return id === 'ward' ? 'cloister' : id;
 }
 
 /** Which kind of slot this index is. */
@@ -303,9 +307,9 @@ export function migrateLegacyLoadout(old: readonly unknown[]): LoadoutSlot[] {
   const arts = old.filter(isLoadoutArt);
   // Always seven, or the buffs would slide onto other keys.
   const skills = ['starfall', ...arts.filter((a) => SLOT_CATEGORY[a] === 'skill'), 'nova', 'beam', ...DEFAULT_LOADOUT.slice(0, SKILL_SLOTS)];
-  const buffs = [...arts.filter((a) => SLOT_CATEGORY[a] === 'buff'), 'ward', 'mend', 'breath'];
+  const buffs = [...arts.filter((a) => SLOT_CATEGORY[a] === 'buff'), 'cloister', 'mend', 'breath'];
   const unique = (list: string[], n: number): string[] => list.filter((a, i) => list.indexOf(a) === i).slice(0, n);
-  const order: readonly string[] = ['ward', 'mend', 'breath', 'corona'];
+  const order: readonly string[] = ['cloister', 'mend', 'breath', 'corona'];
   const buffSlots = unique(buffs, BUFF_SLOTS).sort((x, y) => order.indexOf(x) - order.indexOf(y));
   return sanitizeLoadout([...unique(skills, SKILL_SLOTS), ...buffSlots]);
 }
@@ -317,13 +321,13 @@ export function migrateLegacyLoadout(old: readonly unknown[]): LoadoutSlot[] {
  * pool. A slot left empty (null) stays empty.
  */
 export function sanitizeLoadout(raw: unknown): LoadoutSlot[] {
-  if (Array.isArray(raw) && raw.length === 6) return migrateLegacyLoadout(raw);
+  if (Array.isArray(raw) && raw.length === 6) return migrateLegacyLoadout(raw.map(renamed));
   const out: LoadoutSlot[] = new Array(LOADOUT_SIZE).fill(null);
   const used = new Set<LoadoutArt>();
   const empty = new Set<number>();
   if (Array.isArray(raw)) {
     for (let i = 0; i < LOADOUT_SIZE; i++) {
-      const id = raw[i];
+      const id = renamed(raw[i]);
       if (id === null || LEFT_THE_BAR.has(id)) empty.add(i);
       else if (isLoadoutArt(id) && fitsSlot(id, i) && !used.has(id)) {
         out[i] = id;
@@ -345,7 +349,7 @@ export function sanitizeLoadout(raw: unknown): LoadoutSlot[] {
  * which keys held an art that left the bar, to give them the weapon's next skill.
  */
 export function carryLoadout(raw: unknown): LoadoutSlot[] {
-  return Array.isArray(raw) && raw.length === LOADOUT_SIZE ? raw.map((art) => (typeof art === 'string' && art in SLOT_CATEGORY ? (art as LoadoutSlot) : null)) : sanitizeLoadout(raw);
+  return Array.isArray(raw) && raw.length === LOADOUT_SIZE ? raw.map(renamed).map((art) => (typeof art === 'string' && art in SLOT_CATEGORY ? (art as LoadoutSlot) : null)) : sanitizeLoadout(raw);
 }
 
 /** A bar of an earlier version, its retired arts included. */
@@ -370,9 +374,9 @@ const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
   twinblades: bar(['swallow', 'windshear', 'wake', 'hundredfold', 'thunderstep', 'parry', 'crescendo'], ['corona', 'emberbrand']),
   greataxe: bar(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc', 'parry', 'unbowed'], ['noon', 'corona']),
   spear: bar(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', 'parry', 'heron'], ['corona']),
-  staff: bar(['starfall', 'zoltraak', 'cannon', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']),
-  wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'mirror'], ['ward', 'mend']),
-  runehands: bar(['lodestone', 'recoil', 'elsewhere', 'chains', 'rasengan', 'mirror', 'cloister'], ['ward', 'mend']),
+  staff: bar(['starfall', 'zoltraak', 'cannon', 'rasengan', 'mirror', 'thunder', 'nova'], ['cloister', 'mend']),
+  wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'mirror'], ['cloister', 'mend']),
+  runehands: bar(['lodestone', 'recoil', 'elsewhere', 'chains', 'rasengan', 'mirror', 'gravity'], ['cloister', 'mend']),
   bow: bar([], []),
 };
 
@@ -397,9 +401,9 @@ const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (strin
   twinblades: [was(['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang'], ['corona']), was(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona'])],
   greataxe: [was(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut'], ['corona', 'noon']), was(['cleave', 'moonfang'], ['corona']), was(['cleave', 'moonfang', 'parry'], ['corona']), was(['faultline', 'cleave', 'moonfang', 'parry'], ['corona'])],
   spear: [was(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7'], ['corona']), was(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']), was(['moonfang', 'cleave'], ['breath', 'corona']), was(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
-  staff: [was(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']), was(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend'])],
-  wand: [was(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'zolring'], ['ward', 'mend'])],
-  runehands: [was(['rasengan', 'nova', 'gravity', 'bastion', 'mirror', 'thunder', 'chains'], ['ward', 'mend']), was(['rasengan', 'nova', 'gravity', 'bastion', 'zolring', 'thunder', 'chains'], ['ward', 'mend'])],
+  staff: [was(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['cloister', 'mend']), was(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['cloister', 'mend'])],
+  wand: [was(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'zolring'], ['cloister', 'mend'])],
+  runehands: [was(['lodestone', 'recoil', 'elsewhere', 'chains', 'rasengan', 'mirror', 'cloister'], ['cloister', 'mend']), was(['rasengan', 'nova', 'gravity', 'bastion', 'mirror', 'thunder', 'chains'], ['cloister', 'mend']), was(['rasengan', 'nova', 'gravity', 'bastion', 'zolring', 'thunder', 'chains'], ['cloister', 'mend'])],
 };
 
 /**
@@ -410,7 +414,7 @@ const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (strin
 export function loadoutFor(family: WeaponFamily, raw: unknown, second: WeaponFamily | null = null): LoadoutSlot[] {
   // A bar that an older save already brought through `sanitizeLoadout` has lost its retired arts.
   const same = (former: readonly (string | null)[], bar: readonly unknown[]): boolean =>
-    bar.length === LOADOUT_SIZE && former.every((art, i) => (bar[i] ?? null) === art || (LEFT_THE_BAR.has(art) && bar[i] === null));
+    bar.length === LOADOUT_SIZE && former.every((art, i) => (renamed(bar[i]) ?? null) === art || (LEFT_THE_BAR.has(art) && bar[i] === null));
   if (Array.isArray(raw) && FORMER_LOADOUT[family]?.some((former) => same(former, raw))) return defaultLoadout(family);
   const loadout = sanitizeLoadout(raw);
   if (FAMILY[family].blade) {

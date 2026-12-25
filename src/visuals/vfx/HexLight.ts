@@ -9,7 +9,7 @@ import type { HexSeat } from '../../combat/hexCells';
  * one instanced draw, made at boot.
  */
 const PANELS = 5;
-const CELLS = 112;
+const CELLS = 162;
 const BITS = 460;
 const SHOTS = 6;
 const CAPACITY = PANELS * CELLS + BITS + SHOTS * 3;

@@ -54,6 +54,12 @@ export function lodestoneHang(m: Matter, kit: VfxKit, x: number, y: number, z: n
 }
 
 /** The cursor is on it and Elsewhere could take it: a ring round the ball. */
+/** Somebody within its reach as it opens: a blue ring closes about their feet. */
+export function lodestoneHolds(kit: VfxKit, x: number, y: number, z: number, girth: number): void {
+  kit.spawn('ring', { x, y: y + 0.12, z, from: 3.4 + girth * 2, to: 1 + girth * 2, duration: 0.45, erode: 0.35, ...BLUE, intensity: 2.4 });
+  kit.spawn('ring', { x, y: y + 0.1, z, from: 1 + girth * 2, to: 1.1 + girth * 2, duration: 1.6, erode: 0.4, ...BLUE, intensity: 1.3, opacity: 0.8 });
+}
+
 export function lodestoneMarked(kit: VfxKit, x: number, y: number, z: number): void {
   kit.spawn('ring', { x, y, z, from: 1.25, to: 1.15, duration: 0.09, erode: 0.2, core: 0xffffff, mid: 0xc9a6ff, edge: 0x8f6bff, intensity: 1.6 });
 }

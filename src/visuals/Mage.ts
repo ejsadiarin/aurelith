@@ -596,9 +596,17 @@ export class Mage {
     this.rig?.graph.setAction(null);
   }
 
-  /** Big arts and knockdowns hold the player still. */
+  /** Seconds left of a stun: the hero reels, holds their head and can do nothing. */
+  stunned = 0;
+
+  stun(seconds: number): void {
+    this.abortActions();
+    this.stunned = Math.max(this.stunned, seconds);
+  }
+
+  /** Big arts, knockdowns and a stun hold the player still. */
   get rootLocked(): boolean {
-    return this.timeline.rootLocked || this.rig?.graph.state === 'knockdown';
+    return this.stunned > 0 || this.timeline.rootLocked || this.rig?.graph.state === 'knockdown';
   }
 
   /** Current action (debug/metrics). */
@@ -756,10 +764,12 @@ export class Mage {
     input.dive = motion.dive ?? 0;
     input.wet = motion.wet;
     input.stroke = this.stroke;
+    this.stunned = input.dead ? 0 : Math.max(0, this.stunned - dt);
+    input.stunned = this.stunned;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
     input.glow = this.spellGlow;
     this.hurtT = Math.max(0, this.hurtT - dt);
-    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 ? 'hurt' : this.moved.for > 0 ? this.moved.mood : this.stroke.on ? 'tender' : this.actionMood();
+    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 || this.stunned > 0 ? 'hurt' : this.moved.for > 0 ? this.moved.mood : this.stroke.on ? 'tender' : this.actionMood();
     this.moved.for = Math.max(0, this.moved.for - dt);
     // Air on hair and cloth: a slow golden-hour breeze minus the body's own
     // velocity, so the cape streams when running and lifts when falling.

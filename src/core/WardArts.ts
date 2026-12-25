@@ -1,5 +1,6 @@
+import type { EffectChip } from '../ui/EffectRow';
 import * as THREE from 'three';
-import { hexDome, hexWall } from '../combat/hexCells';
+import { hexSphere, hexWall } from '../combat/hexCells';
 import { bastionArc } from '../combat/elements/CoverField';
 import type { WardRules } from '../combat/elements/ElementSystem';
 import type { Shot } from '../combat/elements/clash';
@@ -54,7 +55,7 @@ interface Wheel {
 }
 
 const WALL_CELLS = hexWall(WARDS.lattice.width, WARDS.lattice.height, WARDS.lattice.spacing, WARDS.lattice.bend);
-const DOME_CELLS = hexDome(WARDS.cloister.radius);
+const DOME_CELLS = hexSphere(WARDS.cloister.radius, WARDS.cloister.lift);
 const CHARGED = { tint: 0xffe25a, fill: 1.25 };
 /** Hollow this heavy walk through a barrier and break it on the way. */
 const SMASH = { every: 0.35, power: 4 };
@@ -135,17 +136,36 @@ export class WardArts extends GuardArts implements WardRules {
     const wall = id === 'lattice';
     const seats = wall ? WALL_CELLS : DOME_CELLS;
     const pos = new THREE.Vector3(x, y, z);
-    const panel = this.vfx.hex.raise(seats, pos, yaw, { tint: HEX_WHITE, edge: 0.95, fill: wall ? 0.6 : 0.34, from: wall ? [0, 0, 0] : [0, 0, WARDS.cloister.radius], speed: wall ? 13 : 11 });
-    this.barriers.push({ id, cells: new HexBarrier(seats, wall ? WARDS.lattice.cell : WARDS.cloister.cell), panel, pos, yaw, life: wall ? WARDS.lattice.life : WARDS.cloister.life });
+    const panel = this.vfx.hex.raise(seats, pos, yaw, { tint: HEX_WHITE, edge: wall ? 0.95 : 0.4, fill: wall ? 0.6 : 0.08, from: wall ? [0, 0, 0] : [0, WARDS.cloister.lift, WARDS.cloister.radius], speed: 13 });
+    this.barriers.push({ id, cells: wall ? new HexBarrier(seats, WARDS.lattice.cell) : new HexBarrier(seats, WARDS.cloister.cell * (this.pilgrim?.hasSkill('cloister') ? WARDS.cloister.kindled : 1), WARDS.cloister.least), panel, pos, yaw, life: wall ? WARDS.lattice.life : WARDS.cloister.life });
     barrierRaise(this.vfx, x, y, z);
+    if (!wall) this.openCloister();
     this.audio.cue('ward_rise', { at: pos });
     this.fireHint(id, wall ? 'Halo Lattice. Your own arts pass through it. Stone shatters it.' : 'Cloister. It goes where you go. Each cell breaks by itself, so mind the holes.', 5000);
+  }
+
+  /** The circle round the hero lights up, and whoever stood that near is pushed out to its edge. */
+  private openCloister(): void {
+    const p = this.playerPos;
+    const { radius, hold } = WARDS.cloister;
+    this.vfx.setWard(true, p, radius);
+    this.shake(0.12, 0.24);
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive || enemy.dying || enemy.isBoss || enemy.kind === 'golem') continue;
+      const d = distanceXZ(enemy.pos, p);
+      if (d >= hold || Math.abs(enemy.pos.y - p.y) > radius) continue;
+      _a.set(enemy.pos.x - p.x, 0, enemy.pos.z - p.z);
+      if (d < 0.05) _a.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
+      // A push of 1 carries about two metres.
+      this.enemies.react(enemy, _a.normalize(), (hold + 0.4 - d) / 1.9, 0, 0.2);
+    }
   }
 
   private dropBarrier(b: Standing, from: THREE.Vector3 | null = null): void {
     const i = this.barriers.indexOf(b);
     if (i >= 0) this.barriers.splice(i, 1);
-    this.vfx.hex.end(b.panel, from, 8);
+    this.vfx.hex.end(b.panel, from, 11);
+    if (b.id === 'cloister') this.vfx.wardBreak(this.playerPos);
     this.audio.cue('ward_break', { at: b.pos });
   }
 
@@ -224,7 +244,12 @@ export class WardArts extends GuardArts implements WardRules {
   private crossing(b: Standing, from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): Crossing | null {
     const a = this.local(b.pos, b.yaw, from, _a);
     const c = this.local(b.pos, b.yaw, to, _b);
-    if (b.id === 'cloister') return crossDome(a.x, a.y, a.z, c.x, c.y, c.z, WARDS.cloister.radius, _cross);
+    if (b.id === 'cloister') {
+      const { radius, lift } = WARDS.cloister;
+      const met = crossDome(a.x, a.y - lift, a.z, c.x, c.y - lift, c.z, radius, _cross);
+      if (met) met.y += lift;
+      return met;
+    }
     const { width, height, bend } = WARDS.lattice;
     return crossWall(a.x, a.y, a.z, c.x, c.y, c.z, width, height, bend, _cross);
   }
@@ -276,7 +301,7 @@ export class WardArts extends GuardArts implements WardRules {
     for (const enemy of this.enemies.all) {
       if (!enemy.alive || enemy.dying) continue;
       const at = this.local(b.pos, b.yaw, enemy.pos, _a);
-      if (at.y > (wall ? WARDS.lattice.height : WARDS.cloister.radius) || at.y < -2) continue;
+      if (at.y > (wall ? WARDS.lattice.height : WARDS.cloister.radius) || at.y < (wall ? -2 : -WARDS.cloister.radius)) continue;
       let nx = 0;
       let nz: number;
       let depth: number;
@@ -291,13 +316,13 @@ export class WardArts extends GuardArts implements WardRules {
         cell = b.cells.at(at.x, 1.1, at.z - f);
       } else {
         const d = Math.hypot(at.x, at.z);
-        const { hold, radius } = WARDS.cloister;
+        const { hold, radius, lift } = WARDS.cloister;
         // Whoever is already well inside is inside.
         if (d > hold || d < hold - 0.7) continue;
         nx = at.x / d;
         nz = at.z / d;
         depth = hold - d;
-        const k = Math.sqrt(1 - (0.7 / radius) ** 2) * radius;
+        const k = Math.sqrt(radius ** 2 - (0.7 - lift) ** 2);
         cell = b.cells.at(nx * k, 0.7, nz * k);
       }
       if (cell < 0) continue;
@@ -453,6 +478,13 @@ export class WardArts extends GuardArts implements WardRules {
         const by = attacker?.pos ?? source;
         _from.set(by.x, this.playerPos.y + 1.1, by.z);
         const from = _from.clone();
+        // Cloister is all round the hero: a blow from within its edge meets the cell on that side just the same.
+        const near = distanceXZ(from, this.playerPos);
+        if (near < WARDS.cloister.radius + 0.1 && this.barriers.some((b) => b.id === 'cloister')) {
+          const k = (WARDS.cloister.radius + 0.1) / Math.max(near, 1e-3);
+          if (near < 1e-3) from.z += WARDS.cloister.radius + 0.1;
+          else from.set(this.playerPos.x + (from.x - this.playerPos.x) * k, from.y, this.playerPos.z + (from.z - this.playerPos.z) * k);
+        }
         const to = this.playerPos.clone().setY(this.playerPos.y + 1.1);
         for (const b of [...this.barriers]) {
           const met = this.crossing(b, from, to);
@@ -511,11 +543,14 @@ export class WardArts extends GuardArts implements WardRules {
     super.updateBladeArts(dt);
     if (!this.pilgrim || this.mode !== 'playing') return;
     for (const b of [...this.barriers]) {
-      if (b.id === 'cloister') this.vfx.hex.place(b.panel, b.pos.copy(this.playerPos));
+      if (b.id === 'cloister') {
+        this.vfx.hex.place(b.panel, b.pos.copy(this.playerPos));
+        this.vfx.setWard(true, this.playerPos, WARDS.cloister.radius);
+      }
       b.life -= dt;
       if (b.cells.charged > 0) {
         b.cells.charged -= dt;
-        if (b.cells.charged <= 0) this.vfx.hex.recolor(b.panel, { tint: HEX_WHITE, fill: b.id === 'lattice' ? 0.6 : 0.34 });
+        if (b.cells.charged <= 0) this.vfx.hex.recolor(b.panel, { tint: HEX_WHITE, fill: b.id === 'lattice' ? 0.6 : 0.08 });
       }
       if (b.life <= 0) this.dropBarrier(b);
       else this.holdBodies(b);
@@ -524,6 +559,17 @@ export class WardArts extends GuardArts implements WardRules {
     this.updateRime();
     this.updateWheel(dt);
     if (this.touched.size > 200) this.touched.clear();
+  }
+
+  protected override effects(out: EffectChip[]): void {
+    super.effects(out);
+    const b = this.barriers.find((x) => x.id === 'cloister');
+    if (b) {
+      const { least, life } = WARDS.cloister;
+      const whole = (b.cells.standing / b.cells.seats.length - least) / (1 - least);
+      out.push({ id: 'cloister', ring: b.life / life, text: `${Math.ceil(b.life)}`, low: whole < 0.4 });
+    }
+    if (this.wheel) out.push({ id: 'galewheel', ring: this.wheel.life / WARDS.galewheel.life, text: `${Math.ceil(this.wheel.life)}` });
   }
 
   private updateVeil(dt: number): void {

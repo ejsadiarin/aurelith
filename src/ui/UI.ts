@@ -1,3 +1,5 @@
+import { EffectRow } from './EffectRow';
+import { LOCOMOTION } from '../game/Locomotion';
 import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
 import { STRINGS } from './strings';
@@ -222,9 +224,8 @@ export class UI {
   private readonly flightStateLabel = byId('flight-state');
   private readonly flightSpeed = byId('flight-speed');
   private readonly flightAltitude = byId('flight-altitude');
-  private readonly wardMeter = byId('ward-meter');
-  private readonly wardTime = byId('ward-time');
-  private readonly wardFill = byId('ward-fill');
+  /** What is running or stored up, above the bar. */
+  readonly effects = new EffectRow(byId('effects'));
   private readonly chargeMeter = byId('charge-meter');
   private readonly chargeName = byId('charge-name');
   private readonly chargeHint = byId('charge-hint');
@@ -347,7 +348,6 @@ export class UI {
   private lastFlightSpeed = -1;
   private lastFlightAltitude = -1;
   private lastFlightState = '';
-  private lastWardTime = -1;
 
   constructor(callbacks: UICallbacks) {
     this.callbacks = callbacks;
@@ -881,7 +881,7 @@ export class UI {
     this.hideSpellTooltip();
     this.clearTargetUI();
     this.setFlight(null);
-    this.setWard(null);
+    this.effects.show([]);
   }
 
   setMuted(muted: boolean): void {
@@ -1495,6 +1495,7 @@ export class UI {
       // Stacks, too: the ring round the number is the next one coming back (or, in a run, the time left for the next cast).
       const count = unlocked ? pilgrim.countOf(spellId) : null;
       if (count || slot.dataset.left) this.showCount(slot, count);
+      this.showRow(slot, unlocked ? pilgrim.rowOf(spellId) : null, pilgrim.cooldowns[spellId] <= 0.02);
       slot.classList.remove('no-mana');
       const cd = this.slotCds.get(spellId);
       if (!unlocked) {
@@ -1551,6 +1552,49 @@ export class UI {
     }
   }
 
+  private readonly slotRows = new Map<HTMLElement, { mark: HTMLElement; shown: string }>();
+
+  /** A dash that comes back on a hit: three ticks on its rim, one lit for each clean hit in this row. They glow while the next one is won. */
+  private showRow(slot: HTMLElement, row: { hits: number; most: number } | null, ready: boolean): void {
+    let at = this.slotRows.get(slot);
+    if (!row && !at) return;
+    if (!at) {
+      const mark = document.createElement('span');
+      mark.className = 'slot-row';
+      mark.setAttribute('aria-hidden', 'true');
+      at = { mark, shown: '' };
+      slot.append(mark);
+      this.slotRows.set(slot, at);
+    }
+    const shown = row ? `${row.hits}/${row.most}${row.hits > 0 && ready ? '!' : ''}` : '';
+    if (at.shown === shown) return;
+    at.shown = shown;
+    slot.dataset.row = shown;
+    at.mark.innerHTML = row ? Array.from({ length: row.most }, (_, i) => `<i class="${i < row.hits ? 'is-lit' : ''}"></i>`).join('') : '';
+    at.mark.classList.toggle('is-won', shown.endsWith('!'));
+  }
+
+  private callout: HTMLElement | null = null;
+
+  /** A key and what it does, at a place on the screen (over something in the world); null: none. */
+  setCallout(at: { x: number; y: number; key: string; text: string } | null): void {
+    if (!at) {
+      this.callout?.classList.add('hidden');
+      return;
+    }
+    if (!this.callout) {
+      this.callout = document.createElement('div');
+      this.callout.className = 'world-callout hidden';
+      this.callout.innerHTML = '<kbd></kbd><span></span>';
+      document.body.append(this.callout);
+    }
+    const [key, text] = this.callout.children;
+    if (key.textContent !== at.key) key.textContent = at.key;
+    if (text.textContent !== at.text) text.textContent = at.text;
+    this.callout.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
+    this.callout.classList.remove('hidden');
+  }
+
   private showCount(slot: HTMLElement, count: { left: number; ring: number } | null): void {
     let badge = this.slotCounts.get(slot);
     if (!badge) {
@@ -1591,7 +1635,7 @@ export class UI {
     const cd = this.btnDash.querySelector<HTMLElement>('.slot-cd');
     if (!cd) return;
     if (value > 0.02) {
-      const ratio = Math.max(0, Math.min(1, value / 0.5));
+      const ratio = Math.max(0, Math.min(1, value / LOCOMOTION.dash.cooldown));
       cd.style.background = `conic-gradient(rgba(4, 14, 17, .76) ${ratio * 360}deg, transparent 0deg)`;
       cd.dataset.cd = (Math.ceil(value * 10) / 10).toFixed(1);
       this.btnDash.classList.add('cooling');
@@ -1633,22 +1677,6 @@ export class UI {
     this.flightHud.classList.toggle('is-landing', state.landing);
     const dashName = this.btnDash.querySelector('.slot-name');
     if (dashName) dashName.textContent = state.landing ? 'Landing' : state.boosting ? 'Boosting' : 'Boost';
-  }
-
-  setWard(state: { remaining: number; ratio: number } | null): void {
-    const active = Boolean(state);
-    this.wardMeter.classList.toggle('hidden', !active);
-    if (!state) {
-      this.lastWardTime = -1;
-      return;
-    }
-    const rounded = Math.ceil(state.remaining * 10) / 10;
-    if (rounded !== this.lastWardTime) {
-      this.lastWardTime = rounded;
-      this.wardTime.textContent = `${rounded.toFixed(1)}s`;
-    }
-    this.wardFill.style.transform = `scaleX(${Math.max(0, Math.min(1, state.ratio)).toFixed(3)})`;
-    this.wardMeter.classList.toggle('is-low', state.ratio < 0.28);
   }
 
   setCharge(

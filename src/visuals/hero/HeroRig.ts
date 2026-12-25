@@ -6,6 +6,7 @@
  *
  * Origin at the feet, facing +Z.
  */
+import { DizzyPose } from '../anim/Dizzy';
 import { FAMILY, type WeaponFamily } from '../../game/builds';
 import type { Stance } from '../../game/stance';
 import * as THREE from 'three';
@@ -74,6 +75,8 @@ export interface RigInput extends GraphInput {
   bow?: { nocked: boolean; aimed: boolean };
   /** #148: an animal's head under the free hand. */
   stroke?: Stroke;
+  /** Seconds of a stun still to come. */
+  stunned?: number;
   /** #153: wet up to this height over the feet (m), and how much, 0…1. */
   wet?: { height: number; amount: number };
   /** #95: whether the weapon is in hand or put away (absent: in hand). */
@@ -268,6 +271,8 @@ export class HeroRig implements HeroBody {
     this.graph.setGrip(fists.r, fists.l || this.arms.shield.visible);
   }
 
+  private dizzy: DizzyPose | null = null;
+
   update(dt: number, input: RigInput): void {
     const swing = input.swing ?? null;
     this.graph.shapeHands(this.weaponPose.shape('r', swing), this.weaponPose.shape('l', swing));
@@ -286,6 +291,9 @@ export class HeroRig implements HeroBody {
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
+    // One hand keeps the weapon; bare hands both go to the head.
+    const reeling = (input.stunned ?? 0) > 0;
+    if (reeling || this.dizzy) (this.dizzy ??= new DizzyPose((name) => this.bones.get(name))).lay(dt, reeling, input.elapsed, this.root, 1, true, this.family === 'runehands');
     const springs = this.classSprings[this.classId];
     // One world-matrix refresh for the posed skeleton; the springs walk their
     // chains from here without recursive updates (parents first: the root moved).

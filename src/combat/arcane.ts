@@ -4,7 +4,7 @@
  */
 export const ARCANE = {
   /** Circles open round the shoulders and fire one after another, each beam to its own place in a fan that ends `least`–`range` m away, at most `wide` m across. One enemy is struck by `most` of them. */
-  zoltrain: { shots: 12, open: 0.035, first: 0.3, every: 0.075, damage: 0.4, most: 5, halfWidth: 0.75, range: 26, least: 6, wide: 7, half: 0.4 },
+  zoltrain: { shots: 12, open: 0.035, first: 0.3, every: 0.075, damage: 0.32, most: 5, halfWidth: 0.75, range: 26, least: 6, wide: 7, half: 0.4 },
   /** Circles open high over the mark; each shot comes straight down. */
   zolrain: { shots: 5, height: 17, open: 0.06, first: 0.6, every: 0.11, damage: 0.45, radius: 1.5, bore: 0.8, spread: 5 },
   /** What Zoltraak writes on whoever it strikes: `every` seconds at most one (a charged shot `long`), up to `most`, gone after `life`. */

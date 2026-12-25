@@ -163,7 +163,6 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
     shape: { kind: 'circle', radius: 4, range: SKILL_RANGE.thunder.short, chargedRadius: 5.4, chargeAt: 0.62 },
     color: 0xbfe9ff,
   },
-  ward: { shape: { kind: 'self', radius: 3.2 }, color: 0xc8fbff },
   // #25 Anime Arts I.
   moonfang: {
     shape: { kind: 'line', length: SKILL_RANGE.moonfang.short, halfWidth: 1.6, fixed: true, chargedLength: SKILL_RANGE.moonfang.charged, chargedHalfWidth: 3.4, chargeAt: 0.6 },

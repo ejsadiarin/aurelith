@@ -600,7 +600,6 @@ export const CUES: Record<string, AudioCue> = {
     priority: 2,
     tier: 'soft',
   },
-  ward: { release: mix(LIGHT.bloom(), LIGHT.choir(1.4, 0.2), LIGHT.bells(0.7)), impact: PANE(0.9), tier: 'heavy', priority: 3 },
   rasengan: {
     charge: HOLD.gale,
     release: mix(GALE.rush(0.95), L([s('wind_loop', 0.7, { rate: 1.8, dur: 0.9, in: 0.05 })])),

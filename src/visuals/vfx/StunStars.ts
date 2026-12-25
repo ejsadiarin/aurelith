@@ -1,27 +1,45 @@
 import * as THREE from 'three';
 
 /**
- * The stars over the head of whoever is stunned: four small gold ones going
- * round, tilted, and gone as the stun runs out. One draw for all of them.
+ * Over the head of whoever is stunned: a swirl that turns, lying tilted like a
+ * plate, and four gold stars going round its rim. It winds itself up as the
+ * stun runs out. One draw for all of them.
  */
-const CAPACITY = 64;
-const EACH = 4;
+const CAPACITY = 80;
+const STARS = 4;
+const EACH = STARS + 1;
+/** How flat the swirl lies: its height over its width. */
+const TILT = 0.42;
 
 const VERTEX = /* glsl */ `
 attribute vec4 aAt; // where, and how large
-attribute vec2 aTurn; // its own spin, how bright
-varying vec2 vP; varying float vBright;
+attribute vec4 aTurn; // its own spin, how bright, a swirl (1) or a star (0), how far a swirl is unwound
+varying vec2 vP; varying float vBright; varying vec3 vSwirl;
 void main() {
-  vP = uv * 2.0 - 1.0; vBright = aTurn.y;
+  vP = uv * 2.0 - 1.0; vBright = aTurn.y; vSwirl = aTurn.xzw;
   float c = cos(aTurn.x), s = sin(aTurn.x);
   vec4 v = viewMatrix * vec4(aAt.xyz, 1.0);
-  v.xy += mat2(c, s, -s, c) * vP * aAt.w;
+  // The swirl keeps its plate still and turns in it.
+  v.xy += (aTurn.z > 0.5 ? vP * vec2(1.0, ${TILT.toFixed(2)}) : mat2(c, s, -s, c) * vP) * aAt.w;
   gl_Position = projectionMatrix * v;
 }`;
 
 const FRAGMENT = /* glsl */ `
-varying vec2 vP; varying float vBright;
+varying vec2 vP; varying float vBright; varying vec3 vSwirl;
 void main() {
+  if (vSwirl.y > 0.5) {
+    // Two arms wound round the middle, thick outside and running to a point; dark edges, so it reads on snow too.
+    float q = length(vP), arm = abs(fract(atan(vP.y, vP.x) / 6.2831853 * 2.0 + q * 2.6 - vSwirl.x) - 0.5) * 2.0;
+    float thick = mix(0.2, 0.52, q), aa = fwidth(arm) * 1.2;
+    float lit = smoothstep(1.0 - thick - aa, 1.0 - thick + aa, arm);
+    float edge = smoothstep(1.0 - thick - 0.2 - aa, 1.0 - thick - 0.2 + aa, arm);
+    float in_ = smoothstep(vSwirl.z, vSwirl.z - 0.06, q) * smoothstep(0.03, 0.1, q);
+    vec3 c = mix(vec3(0.32, 0.17, 0.03), mix(vec3(1.0, 0.98, 0.86), vec3(1.0, 0.8, 0.28), q), lit);
+    float alpha = max(lit, edge * 0.75) * in_ * vBright;
+    if (alpha < 0.02) discard;
+    gl_FragColor = vec4(c, alpha);
+    return;
+  }
   float a = atan(vP.x, vP.y), r = length(vP), w = 1.2566371;
   float t = abs(mod(a + w * 0.5, w) - w * 0.5);
   // A five-pointed star: the straight edge from a tip to the notch beside it.
@@ -41,7 +59,7 @@ void main() {
 export class StunStars {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly at = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4).setUsage(THREE.DynamicDrawUsage);
-  private readonly turn = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  private readonly turn = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4).setUsage(THREE.DynamicDrawUsage);
   private count = 0;
 
   constructor() {
@@ -64,14 +82,18 @@ export class StunStars {
     this.count = 0;
   }
 
-  /** Stars over a head at (x, y, z), `wide` m across; `left`: seconds of the stun still to come. */
+  /** Swirl and stars over a head at (x, y, z), `wide` m across; `left`: seconds of the stun still to come. */
   add(x: number, y: number, z: number, wide: number, time: number, left: number): void {
     if (this.count + EACH > CAPACITY) return;
     const bright = Math.min(1, left / 0.25);
-    for (let i = 0; i < EACH; i++) {
-      const a = time * 4.2 + (i / EACH) * Math.PI * 2;
-      this.at.setXYZW(this.count, x + Math.cos(a) * wide, y + Math.sin(a + 0.8) * wide * 0.22, z + Math.sin(a) * wide, 0.15 + wide * 0.07);
-      this.turn.setXY(this.count, time * 2.5 + i, bright);
+    y += wide * 0.45;
+    this.at.setXYZW(this.count, x, y, z, wide * 1.25);
+    this.turn.setXYZW(this.count, time * 1.5, bright, 1, 0.35 + 0.65 * Math.min(1, left / 0.6));
+    this.count++;
+    for (let i = 0; i < STARS; i++) {
+      const a = time * 4.2 + (i / STARS) * Math.PI * 2;
+      this.at.setXYZW(this.count, x + Math.cos(a) * wide * 1.3, y + Math.sin(a + 0.8) * wide * 0.3, z + Math.sin(a) * wide * 1.3, 0.12 + wide * 0.12);
+      this.turn.setXYZW(this.count, time * 2.5 + i, bright, 0, 0);
       this.count++;
     }
   }

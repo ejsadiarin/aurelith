@@ -78,7 +78,7 @@ describe('older bars (#83)', () => {
   it('the key of an art that became an Ultimate takes the next skill of the weapon’s own bar (#107)', () => {
     const mine = ['moonfang', 'cleave', 'flashcut', null, null, null, null, 'corona', null, null];
     expect(loadoutFor('katana', mine)).toEqual(['moonfang', 'thunderstep', 'flashcut', null, null, null, null, 'corona', null, null]);
-    expect(loadoutFor('staff', ['purple', 'starfall', 'dawnbringer', null, null, null, null, 'ward', null, null])).toEqual(['zoltraak', 'starfall', 'cannon', null, null, null, null, 'ward', null, null]);
+    expect(loadoutFor('staff', ['purple', 'starfall', 'dawnbringer', null, null, null, null, 'ward', null, null])).toEqual(['zoltraak', 'starfall', 'cannon', null, null, null, null, 'cloister', null, null]);
   });
   it('a save goes through it for the weapon in hand and every remembered one', () => {
     const p = new Pilgrim(null, 'spear', 'seraphine', true);

@@ -1,3 +1,4 @@
+import type { EffectChip } from '../ui/EffectRow';
 import type { Beat, Mark } from '../game/ai/warden';
 import { courtBolt, wardenDrag, wardenErupt, wardenGale, wardenKindle, wardenLand, wardenMark, wardenPull, wardenRoar, wardenSlam, wardenStep } from '../visuals/vfx/arts/wardenArts';
 import { hudFx } from '../ui/HudFx';
@@ -57,6 +58,9 @@ const _threats: Array<{ x: number; z: number }> = [];
 const STALLS = stalls();
 
 export class EncounterDirector extends TidalStance {
+  private readonly chips: EffectChip[] = [];
+  private effectsDue = 0;
+
   protected renderHUD(dt: number, inCombat: boolean): void {
     if (!this.pilgrim) return;
     this.ui.updateVitals(this.pilgrim, inCombat);
@@ -72,11 +76,13 @@ export class EncounterDirector extends TidalStance {
       this.ui.setFlight(null);
       this.ui.setDashCooldown(this.dashCooldown);
     }
-    this.ui.setWard(
-      this.wardTimer > 0
-        ? { remaining: this.wardTimer, ratio: this.wardHp / Math.max(1, this.wardMaxHp) }
-        : null,
-    );
+    this.effectsDue -= dt;
+    if (this.effectsDue <= 0) {
+      this.effectsDue = 0.05;
+      this.chips.length = 0;
+      this.effects(this.chips);
+      this.ui.effects.show(this.chips);
+    }
     this.ui.setTarget(
       this.selectedEnemy?.alive
         ? {
@@ -1083,21 +1089,6 @@ export class EncounterDirector extends TidalStance {
     void attacker;
     if (!this.pilgrim || this.mode !== 'playing') return;
     this.lastCombatAt = this.elapsed;
-    if (this.wardTimer > 0 && this.wardHp > 0) {
-      const absorbed = Math.min(this.wardHp, amount);
-      this.wardHp -= absorbed;
-      amount -= absorbed;
-      this.vfx.wardImpact(this.playerPos.clone(), 3.2, heavy);
-      const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.8, this.playerPos.z);
-      if (screen) this.ui.spawnCombatText(screen.x, screen.y, `AEGIS −${Math.round(absorbed)}`, 'status');
-      this.audio.impact(false);
-      this.shake(0.08, 0.18);
-      if (this.wardHp <= 0.5) this.breakWard();
-      if (amount <= 0.5) {
-        this.ui.updateVitals(this.pilgrim, true);
-        return;
-      }
-    }
     if (this.godMode) {
       // Training rule: the hit still reads (so dodges can be judged) but
       // the hero takes nothing.

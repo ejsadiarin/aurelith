@@ -22,7 +22,6 @@ export type ActiveAbilityId =
   | 'beam'
   | 'mend'
   | 'step'
-  | 'ward'
   | 'purple'
   | 'breath'
   | 'bastion'
@@ -42,7 +41,6 @@ export interface AbilityRuntime {
   castBeam(target: THREE.Vector3): void;
   castMend(): void;
   castStep(target: THREE.Vector3): void;
-  castWard(): void;
   castHollowPurple(target: THREE.Vector3): void;
   enterTidalBreathing(): void;
   /** #77: a curved stone wall. */
@@ -105,10 +103,6 @@ const DEFINITIONS: Record<
   step: {
     weight: 'light',
     cast: (runtime, target) => runtime.castStep(target),
-  },
-  ward: {
-    weight: 'light',
-    cast: (runtime) => runtime.castWard(),
   },
   purple: {
     weight: 'cataclysm',

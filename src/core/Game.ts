@@ -103,7 +103,6 @@ export class Game extends SettingsLayer {
       this.playerSpeed = this.updateMovement(dt);
       this.updateFacing(dt);
       this.updateCombatState(dt);
-      this.updateWard(dt);
       this.updateVerbs(dt);
       this.updateStrikes(dt);
       this.scheduler.update(dt);
@@ -399,10 +398,7 @@ export class Game extends SettingsLayer {
     this.flightCameraRoll = 0;
     this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
     this.ui.setFlight(null);
-    this.wardTimer = 0;
-    this.wardHp = 0;
     this.vfx.setWard(false, null);
-    this.ui.setWard(null);
   }
 
   protected onPanelOpened(): void {

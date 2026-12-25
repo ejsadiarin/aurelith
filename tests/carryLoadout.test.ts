@@ -10,7 +10,7 @@ describe('a bar the player edited, from before the three became Ultimates', () =
     const bar = loadoutFor('staff', edited);
     edited.forEach((art, i) => {
       if (i === 2 || i === 5) expect(bar[i], `key ${i}`).toBeTruthy();
-      else expect(bar[i], `key ${i}`).toBe(art);
+      else expect(bar[i], `key ${i}`).toBe((art as string) === 'ward' ? 'cloister' : art);
     });
     expect(bar).not.toContain('purple');
     expect(bar).not.toContain('dawnbringer');

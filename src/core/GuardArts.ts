@@ -1,3 +1,4 @@
+import { StunGuard } from '../combat/pace';
 import * as THREE from 'three';
 import { GUARDS, isGuardSkill, mirrorUp, parryPhase, parryRefund, towerBlow, towerDone, type GuardSkillId } from '../combat/guards';
 import { fromFront } from '../combat/blades';
@@ -62,9 +63,34 @@ export class GuardArts extends PathArts {
   private readonly rungAt = new THREE.Vector3();
   private readonly tally = { parried: 0, missed: 0, turned: 0, returned: 0, blocked: 0, perfect: 0, broken: 0, through: 0 };
 
+  // ---- stunned ---------------------------------------------------------------
+
+  private readonly stunGuard = new StunGuard();
+
+  /** Somebody stuns the hero: whatever they were about to do is gone, and for a moment they only reel. Again and again takes less and less. */
+  protected stunHero(seconds: number): boolean {
+    if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing' || this.pilgrim.invuln > 0) return false;
+    const held = this.stunGuard.take(seconds, this.elapsed);
+    if (held <= 0) return false;
+    this.cancelAim();
+    this.cancelCharge();
+    this.stopChase('cast');
+    this.moveTarget = null;
+    this.dropBlade();
+    this.mage.stun(held);
+    this.audio.hurt();
+    this.showPlayerStatus('STUNNED');
+    return true;
+  }
+
+  protected reeling(): boolean {
+    return this.mage.stunned > 0;
+  }
+
   // ---- casting ---------------------------------------------------------------
 
   protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
+    if (this.reeling()) return;
     // #83: no guard without the spear in hand.
     if (isGuardSkill(spell) && this.emptyHanded()) return;
     const guard = this.guard;
@@ -524,9 +550,18 @@ export class GuardArts extends PathArts {
 
   /** Harness surface (`__aurelith.guards`). */
   debugGuards(): {
+    /** Stun the hero, as a rival's Rune Mirror would. */
+    stunHero: (seconds?: number) => boolean;
+    /** Stun an enemy as Rune Mirror does. */
+    stun: (id: number, seconds?: number) => boolean;
     state: () => { up: { id: string; since: number; missed: boolean } | null; tally: GuardArts['tally']; returning: number; open: boolean };
   } {
     return {
+      stunHero: (seconds = GUARDS.mirror.stun) => this.stunHero(seconds),
+      stun: (id, seconds = GUARDS.mirror.stun) => {
+        const enemy = this.enemies.all.find((e) => e.id === id);
+        return enemy ? this.enemies.stun(enemy, seconds) : false;
+      },
       state: () => ({
         up: this.guard ? { id: this.guard.id, since: this.elapsed - this.guard.at, missed: this.guard.missed } : null,
         tally: { ...this.tally },

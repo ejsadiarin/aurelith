@@ -26,7 +26,7 @@ const NEW_ARTS: SpellId[] = ['moonfang', 'hundredfold', 'corona', 'cannon', 'daw
 
 describe('loadout (#25, #57)', () => {
   it('7 skills on Q E R F Z X C and 3 buffs on 1 2 3 by default', () => {
-    expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'ward', 'mend', 'corona']);
+    expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'cloister', 'mend', 'corona']);
     const keys = ART_SLOT_ACTIONS.map((action) => DEFAULT_BINDINGS[action]);
     expect(keys).toEqual(['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3']);
     expect(Object.values(DEFAULT_BINDINGS)).not.toContain('Mouse2');
@@ -37,26 +37,26 @@ describe('loadout (#25, #57)', () => {
   it('every ability has a slot category; skills and buffs are the pools', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
     expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT, ...NEW_ARTS.filter((id) => id !== 'dawnbringer')]));
-    expect(LOADOUT_ARTS).toHaveLength(88); // 81 skills (#107: eleven water forms, three arts fewer; #110–#112: nine; #113: nine) + 7 buffs
+    expect(LOADOUT_ARTS).toHaveLength(87); // 80 skills (#107: eleven water forms, three arts fewer; #110–#112: nine; #113: nine) + 7 buffs
     for (const id of ['cleave', 'purple', 'dawnbringer', 'risingsun'] as const) expect(SLOT_CATEGORY[id]).toBe('ultimate');
     expect(SLOT_CATEGORY.starfall).toBe('skill');
-    expect(SLOT_CATEGORY.ward).toBe('buff');
+    expect(SLOT_CATEGORY.cloister).toBe('buff');
     expect(SLOT_CATEGORY.corona).toBe('buff');
   });
 
   it('sanitizes garbage, duplicates and wrong-kind entries into 7 + 3 unique entries', () => {
     expect(sanitizeLoadout(undefined)).toEqual([...DEFAULT_LOADOUT]);
-    const repaired = sanitizeLoadout(['moonfang', 'moonfang', 'ward', 7, 'cannon', 'cleave', 'gravity', 'nova', 'starfall', 'corona', 'breath']);
+    const repaired = sanitizeLoadout(['moonfang', 'moonfang', 'cloister', 7, 'cannon', 'cleave', 'gravity', 'nova', 'starfall', 'corona', 'breath']);
     // #107: Cleave is an Ultimate now; its key waits for the weapon's own bar (`loadoutFor`).
-    expect(repaired).toEqual(['moonfang', 'starfall', 'zoltraak', 'beam', 'cannon', null, 'gravity', 'ward', 'mend', 'corona']);
+    expect(repaired).toEqual(['moonfang', 'starfall', 'zoltraak', 'beam', 'cannon', null, 'gravity', 'cloister', 'mend', 'corona']);
     expect(new Set(repaired).size).toBe(10);
   });
 
   it('a #25 six-art loadout migrates onto the new slots', () => {
-    expect(sanitizeLoadout(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'])).toEqual(['starfall', 'zoltraak', 'rasengan', 'thunder', 'nova', 'beam', 'chains', 'ward', 'mend', 'breath']);
+    expect(sanitizeLoadout(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'])).toEqual(['starfall', 'zoltraak', 'rasengan', 'thunder', 'nova', 'beam', 'chains', 'cloister', 'mend', 'breath']);
     const custom = sanitizeLoadout(['moonfang', 'corona', 'cannon', 'breath', 'chains', 'gravity']);
     expect(custom.slice(0, 7)).toEqual(['starfall', 'moonfang', 'cannon', 'chains', 'gravity', 'nova', 'beam']);
-    expect(custom.slice(7)).toEqual(['ward', 'breath', 'corona']);
+    expect(custom.slice(7)).toEqual(['cloister', 'breath', 'corona']);
   });
 
   it('assigning an entry already slotted swaps; a buff never lands in a skill slot', () => {

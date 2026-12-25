@@ -5,6 +5,7 @@
  * ground covered. Wraiths and the winged hover, sway and flap on top.
  */
 import * as THREE from 'three';
+import { DizzyPose } from '../anim/Dizzy';
 import { DEATH } from './DeathFx';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { MToonMaterial } from '@pixiv/three-vrm';
@@ -92,6 +93,7 @@ export class AnimeHollow {
       if (bone) this.wings.push({ bone, side: side === 'l' ? 1 : -1, outer: part === 'b' });
     }
 
+    this.dizzy = new DizzyPose((name) => this.model.getObjectByName(name));
     this.mixer = new THREE.AnimationMixer(this.model);
     this.setBase(template.spec.moves.idle, 0);
     // Golden-ratio steps, so Hollows spawned together start well apart (#61).
@@ -157,28 +159,8 @@ export class AnimeHollow {
 
   private presented: string | null = null;
 
-  private dizzy = 0;
-  /** What a stun bends on top of the clip, and how the clip had it. */
-  private hung: { bone: THREE.Object3D; was: THREE.Quaternion; share: number }[] = [];
-
-  private hang(clock: number): void {
-    if (this.dizzy < 0.01) {
-      // The clip has them to itself again.
-      this.hung.length = 0;
-      return;
-    }
-    if (this.hung.length === 0) {
-      for (const [name, share] of [['spine_02', 0.3], ['spine_03', 0.3], ['Head', 0.8]] as const) {
-        const bone = this.model.getObjectByName(name);
-        if (bone) this.hung.push({ bone, was: bone.quaternion.clone(), share });
-      }
-    }
-    for (const { bone, was, share } of this.hung) {
-      was.copy(bone.quaternion);
-      bone.rotateX(this.dizzy * share * (0.55 + 0.3 * Math.sin(clock * 4)));
-      bone.rotateZ(this.dizzy * share * 0.5 * Math.cos(clock * 4));
-    }
-  }
+  /** Stunned: it reels and holds its head. */
+  private readonly dizzy: DizzyPose;
 
   /** Leave a one-shot and return to the gait. */
   private release(fade = 0.2): void {
@@ -199,6 +181,7 @@ export class AnimeHollow {
     const { flash, dissolve } = this.uniforms;
     if (flash.value > 0) flash.value = Math.max(0, flash.value - dt * 6);
     if (this.dying) {
+      this.dizzy.lift();
       this.deathTime += dt;
       const k = (this.deathTime / this.slow - DEATH.rest) / DEATH.burn;
       dissolve.value = k <= 0 ? 0 : Math.min(1.02, 0.02 + k);
@@ -235,9 +218,8 @@ export class AnimeHollow {
     const push = this.hovers ? 0.05 : 0.02;
     this.lean = damp(this.lean, motion.moving ? Math.min(this.hovers ? 0.45 : 0.1, motion.speed * push) : 0, 6, dt);
     const clock = elapsed + this.offset;
-    // Stunned: it reels round its own feet, head hanging.
-    this.dizzy = damp(this.dizzy, motion.dizzy ?? 0, 9, dt);
-    const reel = this.dizzy * 0.11;
+    // Stunned: it reels round its own feet.
+    const reel = this.dizzy.weight * 0.13;
     this.model.rotation.x = this.lean + Math.cos(clock * 4) * reel;
     this.model.rotation.z = Math.sin(clock * 4) * reel;
     if (this.variant === 'wisp') {
@@ -252,9 +234,9 @@ export class AnimeHollow {
     this.pending += dt;
     this.frame++;
     if (this.frame % every !== 0) return;
-    for (const { bone, was } of this.hung) bone.quaternion.copy(was);
+    this.dizzy.lift();
     this.mixer.update(this.pending);
-    this.hang(clock);
+    this.dizzy.lay(this.pending, (motion.dizzy ?? 0) > 0.05, clock, this.model, this.height / 1.7, true, this.weapon === null);
     if (this.wings.length > 0) this.beat(this.pending, state);
     this.pending = 0;
   }

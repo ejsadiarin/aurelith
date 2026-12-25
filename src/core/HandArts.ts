@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Enemy } from '../game/Enemies';
 import type { SpellId } from '../game/types';
 import { HANDS, stonePull } from '../combat/hands';
-import { elsewhereCome, elsewhereGo, lodestoneHang, lodestoneMarked, lodestoneSent, lodestoneShut, recoilBlast, recoilGather } from '../visuals/vfx/arts/handArts';
+import { elsewhereCome, elsewhereGo, lodestoneHang, lodestoneHolds, lodestoneMarked, lodestoneSent, lodestoneShut, recoilBlast, recoilGather } from '../visuals/vfx/arts/handArts';
 import { LAYER } from '../physics/Physics';
 import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
 import { WardArts } from './WardArts';
@@ -25,6 +25,8 @@ const isHand = (id: SpellId): id is HandSkill => id === 'elsewhere' || id === 'l
 
 export class HandArts extends WardArts {
   private push: { t: number; yaw: number } | null = null;
+  /** Elsewhere was pressed with the cursor on the stone: it is the stone that goes, wherever the cursor is by then. Until when that holds. */
+  private pointedAt = -Infinity;
 
   protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
     const pilgrim = this.pilgrim;
@@ -33,10 +35,11 @@ export class HandArts extends WardArts {
       return;
     }
     if (this.push) return;
+    if (spell === 'elsewhere' && this.elapsed >= this.pointedAt) this.pointedAt = -Infinity;
     const aim = this.getAimTarget(spell, spell === 'elsewhere' ? HANDS.elsewhere.range : HANDS.lodestone.range).clone();
     // On the ball itself, Elsewhere takes the stone. An aimed one was set on it already.
     const at = this.stoneAt;
-    const takes = spell === 'elsewhere' && at !== null && (distanceXZ(aim, at) < 0.5 || (!this.skillShotPoint && this.stoneMarked()));
+    const takes = spell === 'elsewhere' && at !== null && (this.elapsed < this.pointedAt || distanceXZ(aim, at) < 0.5 || (!this.skillShotPoint && this.stoneMarked()));
     const before = pilgrim.cooldowns[spell];
     super.castSpell(spell);
     if (!(before <= 0 && pilgrim.cooldowns[spell] > 0)) return;
@@ -168,6 +171,12 @@ export class HandArts extends WardArts {
   private hangStone(aim: THREE.Vector3): void {
     this.newStone('hang', aim);
     this.audio.cue('lodestone', { at: this.stone!.at, part: 'release' });
+    // Everyone it holds feels it at once.
+    for (const enemy of this.enemies.enemiesInRadius(this.stone!.at, HANDS.lodestone.radius)) {
+      this.drawIn(enemy, this.stone!, 0);
+      lodestoneHolds(this.vfx.kit, enemy.pos.x, this.world.heightAt(enemy.pos.x, enemy.pos.z), enemy.pos.z, enemy.radius);
+      this.showEnemyStatus(enemy, 'SLOWED');
+    }
     this.fireHint('lodestone', `Lodestone. ${this.artKeyOf('lodestone')} again sends it off towards the cursor, with everyone it holds.`, 4800);
   }
 
@@ -197,7 +206,8 @@ export class HandArts extends WardArts {
     this.vfx.kit.distort(s.at.x, s.at.y, s.at.z, 0.4);
     this.audio.cue('elsewhere', { at: s.at, part: 'release' });
     this.mage.perform('chains_yank');
-    this.pilgrim?.renewRepeats('lodestone');
+    this.pointedAt = -Infinity;
+    this.pilgrim?.renewRepeats('lodestone', HANDS.lodestone.waits);
     this.setAway(true);
     this.fireHint('lodestone-away', `The stone is elsewhere. ${this.artKeyOf('lodestone')} sets it down where you point, and everyone comes together there.`, 5200);
   }
@@ -208,7 +218,31 @@ export class HandArts extends WardArts {
     this.ui.setSkillFace('lodestone', on ? 'lodestone-away' : null);
   }
 
+  /** Elsewhere's key with the cursor on the stone: no aiming, it goes at once. True: that is what was meant. */
+  protected callStone(): boolean {
+    if (!this.takesStone()) return false;
+    this.cancelAim();
+    // Long enough for a second weapon to be on its way.
+    this.pointedAt = this.elapsed + 0.6;
+    this.castSpell('elsewhere');
+    return true;
+  }
+
+  private stoneCalls = false;
+
+  /** While the cursor is on it, Elsewhere's slot shows the stone, and its key stands beside the ball. */
+  private showCall(on: boolean): void {
+    if (on !== this.stoneCalls) {
+      this.stoneCalls = on;
+      this.ui.setSkillFace('elsewhere', on ? 'lodestone-away' : null);
+    }
+    const at = on ? this.stoneAt : null;
+    const screen = at ? this.projectWorld(at.x, at.y + 1.15, at.z) : null;
+    this.ui.setCallout(screen ? { x: screen.x, y: screen.y, key: this.artKeyOf('elsewhere'), text: 'Elsewhere' } : null);
+  }
+
   private stepStone(dt: number): void {
+    this.showCall(this.stoneAt !== null && this.takesStone());
     // Not set down in time: it is lost.
     if (this.away && this.pilgrim?.repeatsLeft('lodestone') === 0) this.setAway(false);
     const s = this.stone;
@@ -227,7 +261,7 @@ export class HandArts extends WardArts {
     }
     s.at.y = THREE.MathUtils.damp(s.at.y, this.world.heightAt(s.at.x, s.at.z) + h.height, 8, dt);
     const u = s.phase === 'fly' ? 1 : Math.min(1, s.t / 0.25);
-    const marked = s.phase === 'hang' && this.takesStone();
+    const marked = this.stoneCalls && s.phase === 'hang';
     lodestoneHang(this.vfx.matter, this.vfx.kit, s.at.x, s.at.y, s.at.z, (marked ? 0.75 : 0.55) * u, h.radius, s.at.y - h.height);
     if (marked) lodestoneMarked(this.vfx.kit, s.at.x, s.at.y, s.at.z);
     for (const enemy of this.enemies.enemiesInRadius(s.at, h.radius)) this.drawIn(enemy, s, dt);
@@ -358,6 +392,7 @@ export class HandArts extends WardArts {
     if (this.pilgrim.dead) {
       this.stone = null;
       this.setAway(false);
+      this.showCall(false);
       this.push = null;
       return;
     }
@@ -369,6 +404,7 @@ export class HandArts extends WardArts {
     super.resetBladeArts();
     this.stone = null;
     this.setAway(false);
+    this.showCall(false);
     this.push = null;
   }
 }

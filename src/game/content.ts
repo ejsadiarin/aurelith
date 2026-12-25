@@ -499,10 +499,9 @@ export function tideIndex(id: string): number {
 export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; window: number; cost: number }>> = {
   sunfall: { times: 3, gap: 0.2, window: 5, cost: 0.4 },
   swallow: { times: 5, gap: 0.04, window: 1.5, cost: 0.4 },
-  wake: { times: 2, gap: 0.2, window: 3, cost: 0.5 },
   elsewhere: { times: 2, gap: 0.12, window: 3, cost: 0.6 },
   // Hung, then thrown (or, taken away by Elsewhere, set down again: the window starts over).
-  lodestone: { times: 2, gap: 0.35, window: 4.6, cost: 0 },
+  lodestone: { times: 2, gap: 0.35, window: 3.6, cost: 0 },
 };
 
 /** Skills kept in stacks: each one spent comes back by itself after the skill's cooldown, side by side. `gap`: seconds between two casts. */
@@ -619,14 +618,6 @@ export const SPELLS: Record<
     school: 'Ultimate',
     description: 'Ultimate (full Resonance). Draw a line across the world: what it touches first falls apart along it, rock, houses and Hollow alike.',
     requiresSkill: 'cleave',
-  },
-  ward: {
-    name: 'Aegis Ward',
-    cost: 30,
-    cooldown: 16,
-    glyph: 'i-ward',
-    school: 'Aegis',
-    description: 'Raise a hexagonal sphere of woven aether around you. It absorbs damage until it shatters.',
   },
   thunder: {
     name: 'Thunderclap',
@@ -964,7 +955,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-crescendo',
     school: 'Twin longswords',
-    description: 'Spend your tempo: 3 to 8 running cuts and a crossed one, heavier the more you had. Blows with the twin longswords build tempo; a swing at nothing drops it. A cut that finds nobody ends it and leaves you open.',
+    description: 'Spend your tempo: 3 to 8 running cuts and a crossed one, heavier the more you had. Every blow you land with the twin longswords adds one, up to ten; a swing at nothing, or 4 s without a blow, takes them all. Every second one is a cut more. The row above your skills shows them. A cut that finds nobody ends it and leaves you open.',
   },
   sunfall: {
     name: 'Sunfall',
@@ -1014,8 +1005,7 @@ export const SPELLS: Record<
     cooldown: WARDS.cloister.cooldown,
     glyph: 'i-cloister',
     school: 'Light',
-    description: 'A dome of hexagons all round you for 7 s, against every side at once. It goes where you go and pushes aside whoever is in the way. Its cells are thinner than the Lattice, and a hole stays a hole.',
-    requiresSkill: 'cloister',
+    description: 'A sphere of shining hexagons all round you for 7 s. It goes where you go, also through the air, stops shots and blows from every side and keeps everyone at its edge. Every cell breaks by itself, and a hole stays a hole.',
   },
   veil: {
     name: 'Rainveil',
@@ -1148,7 +1138,7 @@ export const SPELLS: Record<
     cooldown: 7,
     glyph: 'i-galedraw',
     school: 'Gale',
-    description: `One rising draw looses a thin blade of wind 16 m ahead. Whoever it cuts is airborne for ${airTime(FAMILIES.galedraw.launch).toFixed(1)} s. Over burning ground (Sunrend) it takes the fire up, carries it along and lets it go in a fan at the end.`,
+    description: `One rising draw looses a thin blade of wind ${FAMILIES.galedraw.length} m ahead. Whoever it cuts is airborne for ${airTime(FAMILIES.galedraw.launch).toFixed(1)} s. Over burning ground (Sunrend) it takes the fire up, carries it along and lets it go in a fan at the end.`,
   },
   skyclap: {
     name: 'Skyclap',
@@ -1197,7 +1187,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-wake',
     school: 'Blades',
-    description: 'Dash 15 m and leave the way behind you full of cuts for two seconds: they slow whoever stands in them. It can be cast twice: cross the first with the second. Tempo makes every cut heavier.',
+    description: 'Dash 15 m and leave the way behind you full of cuts for two seconds: they slow whoever stands in them. Tempo makes every cut heavier.',
   },
   hallow: {
     name: 'Hallowed Ground',
@@ -1205,7 +1195,7 @@ export const SPELLS: Record<
     cooldown: 16,
     glyph: 'i-hallow',
     school: 'Light',
-    description: 'Drive the sword into the ground: a 7 m ring of light goes with you for 7 s. It knocks them back a step and slows whoever is in it or at its edge, and as long as it lasts you heal, take less and cannot be knocked down.',
+    description: 'Drive the sword into the ground: a 7 m ring of light goes with you for 7 s. It slows whoever is in it or at its edge and knocks them back a step, again and again, and as long as it lasts you heal, take less and cannot be knocked down.',
   },
   verdict: {
     name: 'Verdict',
@@ -1221,7 +1211,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-elsewhere',
     school: 'Void',
-    description: 'Be somewhere else, up to 14 m away. Aim at an enemy and you stand behind them. Twice in a row. Cast on your own Lodestone, it sends the stone instead of you.',
+    description: 'Be somewhere else, up to 14 m away. Aim at an enemy and you stand behind them. Twice in a row. With the cursor on your own Lodestone, it sends the stone instead of you.',
   },
   lodestone: {
     name: 'Lodestone',
@@ -1229,7 +1219,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-lodestone',
     school: 'Void',
-    description: 'A blue weight hangs where you point for 4 s. Everyone within 7.5 m is slowed, then drawn in, harder and harder. Cast again to send it off towards the cursor with whoever it holds; it shuts on them at the end. Cast Elsewhere on it and it is gone: you have 4 s to set it down wherever you like, where it pulls everyone together and bursts.',
+    description: 'A blue weight hangs where you point for 3 s. Everyone within 7.5 m is slowed, then drawn in, harder and harder. Cast again to send it off towards the cursor with whoever it holds; it shuts on them at the end. Put the cursor on it and press Elsewhere, and it is gone: you have 4 s to set it down wherever you like, where it pulls everyone together and bursts.',
   },
   recoil: {
     name: 'Recoil',

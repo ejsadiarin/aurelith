@@ -25,7 +25,7 @@ describe('Bastion (#77)', () => {
   it('joins the skill pool without touching the default slots or old loadouts', () => {
     expect(SKILL_ARTS).toContain('bastion');
     expect(DEFAULT_LOADOUT).not.toContain('bastion');
-    const saved = ['moonfang', 'cannon', 'chains', 'gravity', 'nova', 'beam', 'zolring', 'ward', 'breath', 'corona'];
+    const saved = ['moonfang', 'cannon', 'chains', 'gravity', 'nova', 'beam', 'zolring', 'cloister', 'breath', 'corona'];
     expect(sanitizeLoadout(saved)).toEqual(saved);
     expect(assignArt(DEFAULT_LOADOUT, 0, 'bastion')[0]).toBe('bastion');
     expect(assignArt(DEFAULT_LOADOUT, 8, 'bastion')).toEqual([...DEFAULT_LOADOUT]);

@@ -81,7 +81,7 @@ await scene('quake', 'Cinderquake (Z): a far smaller crater', [[-3, 21], [3, 22]
 await scene('steps', 'Thunderstep (E): back after a hit, three in a row', [[0, 19], [1, 14], [0, 9], [3, 9]], 6.4, [...art(0.3, 'KeyE', 0, 17), ...art(2.1, 'KeyE', 0.6, 11), ...art(3.9, 'KeyE', 0, 6)], 'wind-ember');
 await scene('flash', 'Flashcut (Q): one step, deeper', [[0, 19], [0.8, 15]], 2.6, art(0.3, 'KeyQ', 0, 13), 'wind-ember');
 const run4: Beat[] = [[1.2, down('KeyD')], [2.2, up('KeyD')], [2.2, down('KeyW')], [3.4, up('KeyW')], [3.4, down('KeyA')], [4.6, up('KeyA')]];
-await scene('dome', 'Cloister (X): it goes where you go, and pushes them aside', [[1, 19], [5, 16], [-3, 14]], 5.6, [[0.4, press('KeyX')], ...run4], 'plain-foes');
+await scene('dome', 'Cloister (1): all round you, wherever you go, in the air too', [[1, 19], [5, 16], [-3, 14]], 6.6, [[0.4, press('Digit1')], ...run4, [4.8, press('Space')], [5.2, press('Space')]], 'plain-foes');
 await scene('hallow', 'Hallowed Ground (F): the ring goes with you', [[1, 19], [5, 16], [-3, 14]], 5.6, [...art(0.3, 'KeyF', 0, 21), ...run4], 'oath');
 await scene('rain', 'Rainfall (Q), then Ice Spears (E): soaked at once', [[-2, 13], [1, 12], [3, 14]], 4.2, [...art(0.4, 'KeyQ', 0.6, 13), ...art(1.3, 'KeyE', 0.6, 13)], 'winter');
 await scene('stun', 'Rune Mirror (F): whoever strikes it is stunned', [[0, 21]], 4.5, [[0.2, mirrorWhenStruck]], 'plain', 'striker');

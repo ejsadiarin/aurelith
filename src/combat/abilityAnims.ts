@@ -20,7 +20,6 @@ export type ActionId =
   | 'beam'
   | 'mend'
   | 'step'
-  | 'ward'
   | 'purple'
   | 'breath'
   | 'cleave'
@@ -289,8 +288,6 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   mend: full('Fixing_Kneeling', 0.6, 0.3, 0.2, 0.4, { strike: [0.1, 0.3, 0.75, 0.95, 1.3] }),
   // Phase Step: a short low dash.
   step: full('Sword_Dash', 0.2, 0.06, 0.1, 0.18, { strike: [0.2, 0.24, 0.32, 0.36, 0.6] }),
-  // Aegis Ward: guard raised.
-  ward: upper('Sword_Block', 0.1, 0.18, 0.12, 0.32, { keys: [[0, 0.02], [0.1, 0.18], [0.3, 0.45], [0.62, 0.86]] }),
   // Hollow Purple: arms crossed, then thrown open and forward. Root-locked.
   purple: full('Push_Loop', 0.25, 0.55, 0.2, 0.45, {
     rootLock: true,

@@ -39,7 +39,7 @@ try {
   await place('plain');
   const foe = (await d<number[]>("__a.training.spawn('runner', 0, 18)"))[0];
   await d("__a.training.toggle('freezeDummies', true)");
-  await page.keyboard.press('KeyX');
+  await page.keyboard.press('Digit1');
   await step(30);
   const from = await hero();
   await page.keyboard.down('KeyW');
@@ -55,7 +55,7 @@ try {
   await page.keyboard.up('KeyW');
   const ran = Math.hypot((await hero()).x - from.x, (await hero()).z - from.z);
   check(ran > 4 && off < 0.35, `Cloister goes along: ${ran.toFixed(1)} m run, ${off.toFixed(2)} m behind at most`);
-  check(near > 1.4, `who stands in the way is pushed aside (${near.toFixed(2)} m at the nearest)`);
+  check(near > 2.9, `who stands in the way is pushed aside (${near.toFixed(2)} m at the nearest)`);
   await page.keyboard.press('Space');
   await step(14);
   const [air, up] = [await hero(), await dome()];
@@ -134,7 +134,7 @@ try {
   // On a slope in the valley.
   await openGame(page, url, 'play=1&sandbox=1&seed=17&debug=1&mute=1&hero=seraphine');
   await waitForPlaying(page);
-  await d(`(async () => { __a.pause(); __a.settings.set('controls.castMode', 'click'); __a.builds.wield('longsword'); __a.loadout.set(3, 'hallow'); __a.loadout.set(5, 'cloister'); __a.teleport(18, 40); await __a.step(60, { render: false }); })()`);
+  await d(`(async () => { __a.pause(); __a.settings.set('controls.castMode', 'click'); __a.builds.wield('longsword'); __a.loadout.set(3, 'hallow'); __a.loadout.set(7, 'rally'); __a.teleport(18, 40); await __a.step(60, { render: false }); })()`);
   await d("__a.cast('hallow', { target: { x: 18, z: 36 } })");
   await step(60);
   await page.keyboard.down('KeyW');

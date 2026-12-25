@@ -450,7 +450,7 @@ export const SKILL_NODES: SkillNode[] = [
     id: 'cloister',
     name: 'Cloister',
     epithet: 'A room with no door',
-    description: 'Unlocks Cloister: a dome of hexagons around the place where you stand.',
+    description: 'Every cell of your Cloister holds a quarter more.',
     flavor: 'For as long as it lasts, nothing outside has ever happened.',
     cost: 1,
     requires: 'lattice',

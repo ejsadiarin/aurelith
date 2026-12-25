@@ -168,7 +168,7 @@ describe('builds (#80)', () => {
     for (const art of ['nova', 'purple', 'starfall', 'sanctum'] as const) expect(p.abilityUnlocked(art), art).toBe(true);
     expect(p.wield('katana')).toBe(true);
     for (const art of ['breath', 'cleave', 'moonfang', 'requiem'] as const) expect(p.abilityUnlocked(art), art).toBe(true);
-    for (const art of ['nova', 'purple', 'ward', 'sanctum'] as const) expect(p.abilityUnlocked(art), art).toBe(false);
+    for (const art of ['nova', 'purple', 'cloister', 'sanctum'] as const) expect(p.abilityUnlocked(art), art).toBe(false);
     expect(p.setLoadoutSlot(0, 'purple')).toBe(false);
     expect(p.wield('runehands')).toBe(true);
     expect([p.family, p.equipped.weapon, p.abilityUnlocked('nova'), p.abilityUnlocked('cleave')]).toEqual(['runehands', null, true, false]);

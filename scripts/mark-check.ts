@@ -174,7 +174,7 @@ async function main(): Promise<void> {
       check(near.rest > 2.5, 'a hit does not bring it back: it is one long step', `${near.rest.toFixed(2)} s`);
       // Thunderstep: three in a row, then it rests.
       const rests: number[] = [];
-      const left: (number | null)[] = [];
+      const left: (string | null)[] = [];
       await reset('katana');
       await spawn(0, 27);
       for (let i = 0; i < 3; i++) {
@@ -186,10 +186,10 @@ async function main(): Promise<void> {
           if ((await run<{ running: unknown }>('__a.blades.state()')).running === null) break;
         }
         rests.push(await cooldown('thunderstep'));
-        left.push(await run<number | null>(`__a.aim.count('thunderstep')?.left ?? null`));
+        left.push(await run<string | null>(`document.querySelector('.spell-slot[data-spell="thunderstep"]')?.dataset.row ?? null`));
       }
       check(rests[0] <= 1.2 && rests[1] <= 1.2 && rests[2] > 3, 'Thunderstep comes back after a hit, three in a row, then rests', rests.map((r) => r.toFixed(1)).join(' '));
-      check(left.join() === '2,1,', 'and its icon counts them', left.join(' '));
+      check(left.map((l) => l?.[0]).join() === '1,2,0', 'and a tick lights on its icon for each', left.join(' '));
       check(wide.rest > 2.5, 'a miss rests in full', `${wide.rest.toFixed(2)} s`);
     }
     check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '));

@@ -101,7 +101,6 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   zolgrand_gather: [6, 0],
   glide_breath: [-10.2, 0],
   step: [-5.5, 4.1],
-  ward: [2.2, 6],
   rasengan: [1.4, 0.6],
   starfall: [2.4, 0.1],
   beam: [-1.2, 3],

@@ -211,7 +211,7 @@ async function main(): Promise<void> {
       const buffs = await debug<string[]>(page, '__a.loadout.get()');
       const buffChip = await page.$eval('.spell-slot[data-slot="7"]', (el) => (el as HTMLElement).dataset.spell);
       const buffOptions = await page.$$eval('select[data-loadout-slot="7"] option:not([disabled])', (els) => els.map((el) => (el as HTMLOptionElement).value));
-      if (picked[1] === 'boulder' && staffOptions.includes('starfall') && !staffOptions.includes('cleave') && buffs[7] === 'corona' && buffChip === 'corona' && !buffOptions.includes('starfall') && !buffOptions.includes('ward')) ok(`Training Grounds picker writes the loadout (skill 2 = Boulder, buff 1 = Black Corona; a staff is offered no blade art, a katana buff slot no spell: ${buffOptions.join(', ')})`);
+      if (picked[1] === 'boulder' && staffOptions.includes('starfall') && !staffOptions.includes('cleave') && buffs[7] === 'corona' && buffChip === 'corona' && !buffOptions.includes('starfall') && !buffOptions.includes('cloister')) ok(`Training Grounds picker writes the loadout (skill 2 = Boulder, buff 1 = Black Corona; a staff is offered no blade art, a katana buff slot no spell: ${buffOptions.join(', ')})`);
       else fail(`training picker: ${buffs.join(',')} · buff chip ${buffChip} · options ${buffOptions.join(',')}`);
 
       // Persistence: a sandbox journey saves the loadout; reload + Continue restores it.

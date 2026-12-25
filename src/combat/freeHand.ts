@@ -224,7 +224,6 @@ const CASTS: Partial<Record<SpellId, { gesture: GestureId; actions: readonly Cas
   cloister: { gesture: 'raise', actions: ['cloister'] },
   veil: { gesture: 'raise', actions: ['veil'] },
   galewheel: { gesture: 'sweep', actions: ['galewheel'] },
-  ward: { gesture: 'ward', actions: ['ward'] },
   mend: { gesture: 'mend', actions: ['mend'] },
 };
 

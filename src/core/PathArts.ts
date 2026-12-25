@@ -1,3 +1,4 @@
+import type { EffectChip } from '../ui/EffectRow';
 import * as THREE from 'three';
 import type { BladeSkillId } from '../combat/blades';
 import { chainOrder } from '../combat/chainOrder';
@@ -6,7 +7,7 @@ import type { Enemy, HitWeight } from '../game/Enemies';
 import type { SpellId } from '../game/types';
 import { gustOff, gustTrail } from '../visuals/vfx/arts/windArts';
 import {
-  hallowBreath, hallowPlant, pointBullet, pointHit, pointThrust, silenceHush, silenceOpen, silenceStep, swallowPass, verdictLand, verdictMark, verdictFall, wakeGather, wakeOpen, wakeSlash,
+  hallowBreath, hallowPlant, hallowShove, pointBullet, pointHit, pointThrust, silenceHush, silenceOpen, silenceStep, swallowPass, verdictLand, verdictMark, verdictFall, wakeGather, wakeOpen, wakeSlash,
 } from '../visuals/vfx/arts/pathArts';
 import { thunderGo } from '../visuals/vfx/arts/stormBladeArts';
 import { thunderCoil } from '../visuals/vfx/arts/familyArts';
@@ -58,7 +59,7 @@ export class PathArts extends StormArts {
   private stepped = false;
   private readonly bullets: Bullet[] = [];
   private readonly wakes: Wake[] = [];
-  private hallow: { t: number; tick: number; beat: number; at: THREE.Vector3 } | null = null;
+  private hallow: { t: number; tick: number; beat: number; at: THREE.Vector3; /** When each was last knocked back. */ shoved: Map<number, number> } | null = null;
   private verdict: { t: number; at: THREE.Vector3; on: Enemy | null; sword: number } | null = null;
   private readonly soilAt = (x: number, z: number): number => this.world.heightAt(x, z);
 
@@ -364,7 +365,7 @@ export class PathArts extends StormArts {
     this.wakes.push({ a, b: to, t: 0, beat: 0, more: tempo * s.perTempo });
     this.shake(0.4, 0.35);
     this.combatKick(4.6);
-    this.fireHint('wake', 'Wake of Blades. What you left behind keeps cutting: hold them in it, and cross it with a second one.', 4800);
+    this.fireHint('wake', 'Wake of Blades. What you left behind keeps cutting: hold them in it.', 4800);
     this.endBlade();
   }
 
@@ -398,12 +399,13 @@ export class PathArts extends StormArts {
     const at = new THREE.Vector3(p.x, this.soilAt(p.x, p.z), p.z);
     this.blow(s.damage);
     hallowPlant(this.vfx.matter, this.vfx.kit, at, s.radius, s.seconds);
-    this.hallow = { t: 0, tick: 0, beat: 0, at };
+    this.hallow = { t: 0, tick: 0, beat: 0, at, shoved: new Map() };
     for (const enemy of this.enemies.enemiesInRadius(at, s.radius)) {
       if (enemy.airHeight > 3) continue;
       this.cutDown(enemy, s.damage, 'medium', 'hallow');
       // A step back, no more.
       if (enemy.alive) this.enemies.react(enemy, this.aside(enemy, at.x, at.z, b.yaw), s.push, 0, 0.2);
+      this.hallow.shoved.set(enemy.id, 0);
     }
     this.world.damageDestruction(at, 2.4, (this.pilgrim?.stats.spellPower ?? 0) * s.damage, { heavy: true, color: 0xffdf8a, craterRadius: 0, spare: this.footing() });
     this.audio.cue('hallow', { at, part: 'impact' });
@@ -418,6 +420,12 @@ export class PathArts extends StormArts {
     return this.hallow !== null;
   }
 
+  protected override effects(out: EffectChip[]): void {
+    super.effects(out);
+    const h = this.hallow;
+    if (h) out.push({ id: 'hallow', ring: 1 - h.t / FAMILIES.hallow.seconds, text: `${Math.ceil(FAMILIES.hallow.seconds - h.t)}` });
+  }
+
   private stepHallow(dt: number): void {
     const h = this.hallow;
     if (!h || !this.pilgrim) return;
@@ -428,6 +436,16 @@ export class PathArts extends StormArts {
       this.hallow = null;
       return;
     }
+    let shoved = false;
+    for (const enemy of this.enemies.enemiesInRadius(h.at, s.radius)) {
+      if (enemy.airHeight > 1.5 || h.t - (h.shoved.get(enemy.id) ?? -Infinity) < s.again) continue;
+      h.shoved.set(enemy.id, h.t);
+      const out = this.aside(enemy, h.at.x, h.at.z, this.playerFacing);
+      this.enemies.react(enemy, out, s.shove, 0, 0.12);
+      hallowShove(this.vfx.matter, this.vfx.kit, enemy.pos.x, enemy.pos.y, enemy.pos.z, out.x, out.z);
+      shoved = true;
+    }
+    if (shoved) this.audio.cue('ward_hit', { at: h.at });
     if (h.t < h.tick) return;
     h.tick += s.every;
     hallowBreath(this.vfx.matter, this.vfx.kit, h.at.x, this.soilAt, h.at.z, s.radius, h.beat++);

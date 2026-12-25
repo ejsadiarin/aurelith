@@ -204,7 +204,8 @@ export const FAMILIES = {
   risingsun: { /** Raised and grown, then swung down (s). */ gather: 1.72, radius: 6, speed: 17, damage: 1.1 },
   /** #111. One thin upright blade of wind. */
   galedraw: {
-    tell: 0.26, length: 16, speed: 42, halfWidth: 1.6, damage: 1.9,
+    // Longer than Windshear, which is wider.
+    tell: 0.26, length: 22, speed: 46, halfWidth: 1.6, damage: 1.9,
     /** Upward speed (m/s) of whoever it cuts: `airTime` seconds off the ground. */
     launch: 9,
     /** Over burning ground it takes the fire up from this far to either side (m), strikes `rides` times as hard, and lets the fire go in a fan at the end: metres, half its angle, damage. */
@@ -238,7 +239,7 @@ export const FAMILIES = {
   /** What the dash leaves behind it: a cut every so often, and a last one. */
   wake: { tell: 0.26, /** Always this far. */ length: 15, dash: 0.16, halfWidth: 1.9, damage: 1.2, every: 0.17, cuts: 12, cut: 0.29, last: 1.45, perTempo: 0.04, slow: 0.4 },
   /** #121. */
-  hallow: { tell: 0.52, radius: 7, seconds: 7, every: 0.5, damage: 1.4, /** Knocked back a step when it is planted (m/s), and how far past the rim it slows (m). */ push: 1.6, past: 1.5, tick: 0.1, slow: 0.4, /** Share of full health each beat. */ heal: 0.016, /** Share of a blow that gets through. */ through: 0.65 },
+  hallow: { tell: 0.52, radius: 7, seconds: 7, every: 0.5, damage: 1.4, /** Knocked back a step when it is planted (m/s), and how far past the rim it slows (m). */ push: 1.6, past: 1.5, tick: 0.1, slow: 0.4, /** As it goes along: whoever comes over the rim is knocked back a step, and again this often (s) while in it. */ shove: 0.55, again: 2, /** Share of full health each beat. */ heal: 0.016, /** Share of a blow that gets through. */ through: 0.65 },
   verdict: { tell: 0.34, fall: 0.5, range: 15, pick: 3.5, radius: 2.8, damage: 2.4, hold: 1.7, heal: 0.06, shield: 0.08 },
   winteredge: { tell: 0.32, range: 5.2, halfAngle: 1.05, damage: 2.45, /** The ground under the sweep freezes: how far out, how wide (m). */ at: 2.8, radius: 2.4, top: 2.3 },
 } as const;
@@ -283,6 +284,11 @@ export class Tempo {
   /** Too long since the last blow: it is gone. */
   settle(now: number): void {
     if (this.count > 0 && now - this.at > FAMILIES.tempo.rest) this.count = 0;
+  }
+
+  /** Share left of the time in which the next blow has to land. */
+  left(now: number): number {
+    return this.count > 0 ? Math.max(0, 1 - (now - this.at) / FAMILIES.tempo.rest) : 0;
   }
 
   /** Share of a swing's cooldown left at this tempo. */

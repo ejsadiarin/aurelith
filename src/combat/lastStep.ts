@@ -21,7 +21,7 @@ export const LAST_STEP = {
 export const STEERED: Partial<Record<SpellId, number>> = { flashcut: 12, shieldrush: 7, thunderstep: 8, swallow: 9.6, wake: 15 };
 
 /** How many of a dash that comes back may follow one another before it rests in full, hits or not. */
-export const IN_A_ROW: Partial<Record<SpellId, number>> = { thunderstep: 3 };
+export const IN_A_ROW: Partial<Record<SpellId, number>> = { thunderstep: 3, shieldrush: 3, petal: 3, heron: 3, skyclap: 3 };
 
 /** Dashes and leaps that come back when they land. (Flashcut is one long step: it never does.) (Swallow Chain and Wake of Blades have runs of their own.) */
 export const EARNING: ReadonlySet<SpellId> = new Set<SpellId>(['shieldrush', 'thunderstep', 'petal', 'heron', 'skyclap']);

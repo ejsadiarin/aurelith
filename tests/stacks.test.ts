@@ -1,3 +1,4 @@
+import { HANDS } from '../src/combat/hands';
 import { describe, expect, it } from 'vitest';
 import { resolveAim, createAimResult } from '../src/game/aimShapes';
 import { ARCANE } from '../src/combat/arcane';
@@ -56,8 +57,8 @@ describe('skills in stacks', () => {
     const p = mage();
     p.startCooldown('lodestone', 9);
     expect([p.repeatsLeft('lodestone'), p.castCost('lodestone', 24)]).toEqual([1, 0]);
-    p.tick(4, true);
-    p.renewRepeats('lodestone');
+    p.tick(3, true);
+    p.renewRepeats('lodestone', HANDS.lodestone.waits);
     p.tick(4, true);
     expect(p.repeatsLeft('lodestone')).toBe(1);
     p.startCooldown('lodestone', 9);

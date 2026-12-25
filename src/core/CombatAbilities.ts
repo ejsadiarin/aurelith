@@ -987,7 +987,6 @@ export class CombatAbilities extends ElementalCombat {
     castBeam: (target) => this.castBeam(target),
     castMend: () => this.castMend(),
     castStep: (target) => this.castStep(target),
-    castWard: () => this.castWard(),
     castHollowPurple: (target) => this.castHollowPurple(target),
     enterTidalBreathing: () => this.enterTidalBreathing(),
     castBastion: (target) => this.castBastion(target),
@@ -1400,50 +1399,6 @@ export class CombatAbilities extends ElementalCombat {
     if (spell === 'zoltraak') this.performAbility(ratio >= 0.55 ? 'zoltraak_charged' : 'zoltraak', () => this.fireZoltraak(ratio, path));
     else if (spell === 'rasengan') this.performAbility('rasengan', () => this.fireRasengan(ratio, path));
     else if (spell === 'thunder') this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio, aim));
-  }
-
-  protected castWard(): void {
-    if (!this.pilgrim) return;
-    this.wardTimer = 6.5;
-    this.wardMaxHp = (this.pilgrim.stats.maxHp * 0.45 + 100) * this.pilgrim.damageMultiplier('ward');
-    this.wardHp = this.wardMaxHp;
-    this.spellFlourish(0xc8fbff, 1.45);
-    this.vfx.setWard(true, this.playerPos.clone(), 3.2, 1);
-    this.vfx.wardImpact(this.playerPos.clone(), 3.2, false);
-    this.audio.cast('nova');
-    this.audio.impact(false);
-    this.castKind = 'nova';
-    this.castTimer = 0.7;
-    this.combatTimer = 6;
-    this.impactFrame('magic', '#c8fbff');
-    this.shake(0.16, 0.28);
-    this.fireHint('ward', 'Aegis Ward. The sphere drinks the blow until it shatters.', 5200);
-  }
-
-  protected updateWard(dt: number): void {
-    if (this.wardTimer <= 0) return;
-    this.wardTimer = Math.max(0, this.wardTimer - dt);
-    if (this.wardTimer <= 0) {
-      this.breakWard();
-      return;
-    }
-    this.vfx.setWard(
-      true,
-      this.playerPos,
-      3.2,
-      Math.max(0.05, this.wardHp / Math.max(1, this.wardMaxHp)),
-    );
-  }
-
-  protected breakWard(): void {
-    if (this.wardTimer <= 0 && this.wardHp <= 0) return;
-    this.wardTimer = 0;
-    this.wardHp = 0;
-    this.vfx.wardBreak(this.playerPos.clone());
-    this.vfx.setWard(false, null);
-    this.audio.impact(false);
-    this.shake(0.3, 0.4);
-    this.combatKick(2.2);
   }
 
   /** Harness: the last Zoltraak's hit path. */

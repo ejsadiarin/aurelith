@@ -1,3 +1,4 @@
+import type { EffectChip } from '../ui/EffectRow';
 import * as THREE from 'three';
 import { CORONA, CoronaRhythm } from '../combat/BlackCorona';
 import { HUNDREDFOLD, pickHundredfoldTargets, scheduleHundredfold } from '../combat/hundredfold';
@@ -450,6 +451,14 @@ export class AnimeArts extends ActionVerbs {
 
   protected override critChance(): number {
     return super.critChance() + (this.corona.active ? CORONA.critBonus : 0);
+  }
+
+  protected override effects(out: EffectChip[]): void {
+    super.effects(out);
+    const c = this.corona;
+    if (c.active) out.push({ id: 'corona', ring: c.activeTimer / CORONA.activeDuration, text: `${Math.ceil(c.activeTimer)}` });
+    // The Coronas struck in time: each widens the next one's moment.
+    if (c.stacks > 0) out.push({ id: 'corona', ring: c.buffTimer / CORONA.buffDuration, text: `×${c.stacks}`, hot: true });
   }
 
   private coronaEarned(): void {

@@ -94,19 +94,32 @@ try {
   // Left alone it shuts by itself.
   await place(ring);
   await hang(0, 8);
-  await step(250);
-  check((await stone()) === null && (await cool('lodestone')) > 5, 'left alone, it shuts after 4 s and rests');
+  await step(190);
+  check((await stone()) === null && (await cool('lodestone')) > 5, 'left alone, it shuts after 3 s and rests');
 
-  // Elsewhere on the stone.
+  // Elsewhere with the cursor on the ball: its key alone takes it, in every cast mode, also while the hero runs.
+  for (const mode of ['skillshot', 'quick', 'click']) {
+    await d(`__a.settings.set('controls.castMode', 'click')`);
+    await place(ring);
+    await hang(-1, 8);
+    await d(`__a.settings.set('controls.castMode', '${mode}')`);
+    if (mode === 'quick') { await page.keyboard.down('KeyD'); await step(12); }
+    const hung = (await stone()) as { x: number; y: number; z: number };
+    await at(hung.x, hung.z, hung.y);
+    const said = await page.evaluate(() => { const c = document.querySelector('.world-callout'); return `${c?.classList.contains('hidden') ? '' : c?.textContent} ${document.querySelector('.spell-slot[data-spell="elsewhere"]')?.classList.contains('is-away')}`; });
+    await page.keyboard.press('KeyR');
+    await step(14);
+    if (mode === 'quick') await page.keyboard.up('KeyD');
+    check(said === 'RElsewhere true' && (await stone()) === 'away', `${mode}: over the ball the key shows (${said}), and R takes the ball at once`);
+  }
+  await d(`__a.settings.set('controls.castMode', 'click')`);
   await place([...ring, [8, 13], [10, 10]]);
   await hang(-1, 8);
-  await page.keyboard.press('KeyR');
-  await step(40);
   const ball = (await stone()) as { x: number; y: number; z: number };
   await at(ball.x, ball.z, ball.y);
   await shot('elsewhere-on-stone');
   const hero = await d<{ x: number; z: number }>('(({ x, z }) => ({ x, z }))(__a.state().player.pos)');
-  await click();
+  await page.keyboard.press('KeyR');
   await step(20);
   const stood = await d<{ x: number; z: number }>('(({ x, z }) => ({ x, z }))(__a.state().player.pos)');
   check((await stone()) === 'away', 'Elsewhere on the ball takes it away');
@@ -127,6 +140,30 @@ try {
   const near = gap.map((v, i) => [v, heap[i]]).filter(([v]) => v < 7);
   check((await stone()) === null && near.length >= 3 && near.every(([, v]) => v < 3), `set down, it pulls everyone together and bursts: ${near.map(([a, b]) => `${a.toFixed(1)}→${b.toFixed(1)}`).join(' ')}`);
   check((await cool('lodestone')) > 5, 'then it rests');
+
+  // The same with the runehands as second weapon, and with Elsewhere's second cast.
+  await d(`__a.training.pair('katana', 'runehands')`);
+  await place(ring);
+  const keyOf = (id: string): Promise<string> => page.evaluate((q) => `Key${document.querySelector(`.spell-slot[data-spell="${q}"] .slot-key`)?.textContent}`, id);
+  const [stoneKey, goKey] = [await keyOf('lodestone'), await keyOf('elsewhere')];
+  await page.keyboard.press(goKey);
+  await step(30);
+  await at(3, 12);
+  await click();
+  await step(30);
+  await page.keyboard.press(stoneKey);
+  await step(30);
+  const here = await d<{ x: number; z: number }>('(({ x, z }) => ({ x, z }))(__a.state().player.pos)');
+  await at(here.x, here.z - 7);
+  await click();
+  await step(30);
+  const lent = await stone();
+  if (lent && lent !== 'away') await at(lent.x, lent.z, lent.y);
+  await page.keyboard.press(goKey);
+  await page.mouse.move(200, 500);
+  await step(30);
+  check((await stone()) === 'away', `lent to a katana (${stoneKey}, ${goKey}), as the second of Elsewhere's two casts, and with the cursor gone on: still the ball`);
+  await d(`__a.training.playstyle('infinite')`);
 
   // Recoil: far and wide.
   await place([[0, 2], [9, 8], [-9, 8], [0, 24]], 'sentinel');

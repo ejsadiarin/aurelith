@@ -193,6 +193,19 @@ export function hallowBreath(m: Matter, kit: VfxKit, x: number, y: (x: number, z
   m.light(x, y(x, z) + 1.6, z, 0xffd98a, 9, radius * 2, 0.6);
 }
 
+/** Somebody is knocked back: the light stands up before them and throws them off, along (dx, dz). */
+export function hallowShove(m: Matter, kit: VfxKit, x: number, y: number, z: number, dx: number, dz: number): void {
+  const fx = x - dx * 0.7;
+  const fz = z - dz * 0.7;
+  kit.spawn('ring', { x: fx, y: y + 1, z: fz, from: 0.3, to: 2.2, duration: 0.32, erode: 0.4, ...GOLD, intensity: 2.4, opacity: 0.9, yaw: Math.atan2(dx, dz), pitch: Math.PI / 2 });
+  for (let i = -2; i <= 2; i++) {
+    const sx = fx - dz * i * 0.3;
+    const sz = fz + dx * i * 0.3;
+    needle(m, sx, y + 0.1, sz, sx + dx * 0.5, y + 1.9 - Math.abs(i) * 0.35, sz + dz * 0.5, 0.12, 0.35, SUNLIGHT, 2.2, 0.01 * Math.abs(i), 0.3);
+    puff(m, fx, y + 0.15, fz, dx * rnd(3, 5) - dz * i, rnd(0.3, 0.9), dz * rnd(3, 5) + dx * i, 0.5, 0.9, 0.5, 0xb8a078);
+  }
+}
+
 /* ---- Verdict --------------------------------------------------------------------------------- */
 
 export function verdictMark(kit: VfxKit, x: number, y: number, z: number, radius: number, seconds: number): void {

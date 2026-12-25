@@ -660,6 +660,7 @@ export class PlayerController extends CameraDirector {
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     const dashU = this.dash ? Math.min(1, this.dash.t / this.dash.dur) : 1;
+    this.enemies.heroStun = this.mage.stunned;
     this.mage.update(dt, this.elapsed, {
       strafe: this.holdsFacing() || this.dash !== null || this.loco.pivoting,
       speed: this.flight.active ? this.flightSpeed : this.playerSpeed,

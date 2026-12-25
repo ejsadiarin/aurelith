@@ -7,7 +7,7 @@ export const STRINGS = {
   /** #137: the world map. */
   /** What the bar says of the two moves everyone has. */
   moves: {
-    dash: { name: 'Dash', pace: 'Cooldown 0.6 s', description: 'A quick step out of the way, 3.4 m, whatever you carry. Nothing hurts you for the first 0.25 s. Step away just before a blow lands and the world slows down around you.' },
+    dash: { name: 'Dash', pace: 'Cooldown 2 s', description: 'A quick step out of the way, 3.4 m, whatever you carry. Nothing hurts you for the first 0.25 s. Step away just before a blow lands and the world slows down around you.' },
     boost: { name: 'Boost', pace: 'In flight', description: 'Fly faster for as long as you hold it.' },
     jump: { name: 'Jump', pace: 'Twice in the air', description: 'Jump, and once more in the air. Hold it while you fall to glide.' },
   },

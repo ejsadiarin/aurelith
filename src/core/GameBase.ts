@@ -1,3 +1,4 @@
+import type { EffectChip } from '../ui/EffectRow';
 import { FACE_BEND } from '../visuals/vrm/drawnFace';
 import type { Beat, Mark } from '../game/ai/warden';
 import type { Attire } from '../game/types';
@@ -120,9 +121,6 @@ export class GameBase {
   protected flightCameraPull = 0;
   protected flightCameraRoll = 0;
   protected flightEmit = 0;
-  protected wardTimer = 0;
-  protected wardHp = 0;
-  protected wardMaxHp = 1;
   protected hurtTimer = 0;
   protected moveTarget: THREE.Vector3 | null = null;
   protected selectedEnemy: Enemy | null = null;
@@ -1757,7 +1755,8 @@ export class GameBase {
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {}
   protected beginCharge(spell: ChargeSpell): void {}
   protected beginCleave(): void {}
-  protected updateWard(dt: number): void {}
+  /** What the hero has stored up or running, for the row above the skill bar: each layer of skills adds its own. */
+  protected effects(out: EffectChip[]): void { void out; }
   /* Filled by later layers (CameraDirector, Game). */
   protected update(dt: number): void {}
   protected applyCameraOverride(): void {}

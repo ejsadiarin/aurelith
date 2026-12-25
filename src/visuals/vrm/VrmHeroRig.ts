@@ -9,6 +9,7 @@
  *
  * Origin at the feet, facing +Z.
  */
+import { DizzyPose } from '../anim/Dizzy';
 import { PetHand } from '../hero/PetHand';
 import * as THREE from 'three';
 import { MToonMaterial, VRMUtils, type VRM } from '@pixiv/three-vrm';
@@ -213,6 +214,8 @@ export class VrmHeroRig implements HeroBody {
     this.graph.setGrip(fists.r, fists.l || this.arms.shield.visible);
   }
 
+  private dizzy: DizzyPose | null = null;
+
   update(dt: number, input: RigInput): void {
     const swing = input.swing ?? null;
     const swims = input.swim !== undefined;
@@ -236,6 +239,9 @@ export class VrmHeroRig implements HeroBody {
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
+    // One hand keeps the weapon; bare hands both go to the head.
+    const reeling = (input.stunned ?? 0) > 0;
+    if (reeling || this.dizzy) (this.dizzy ??= new DizzyPose((name) => this.bones.get(name))).lay(dt, reeling, input.elapsed, this.root, 1, true, this.family === 'runehands');
     this.root.updateWorldMatrix(true, true);
     this.dress?.update(dt, this.family, input.stance?.drawn ?? 1, input.glow ?? 0);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);

@@ -44,7 +44,6 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   nova: spell('frost'),
   thunder: spell('storm'),
   mend: spell('light'),
-  ward: spell('light'),
   chains: spell('light'),
   sanctum: spell('light'),
   purple: spell('void'),

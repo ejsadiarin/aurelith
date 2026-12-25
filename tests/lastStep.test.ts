@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Pilgrim } from '../src/game/Pilgrim';
-import { EARNING, LAST_STEP, STEERED, lastStep } from '../src/combat/lastStep';
+import { EARNING, IN_A_ROW, LAST_STEP, STEERED, lastStep } from '../src/combat/lastStep';
 
 const deg = Math.PI / 180;
 const at = (angle: number, d: number, radius = 0.5) => ({ x: Math.sin(angle * deg) * d, z: Math.cos(angle * deg) * d, radius });
@@ -9,15 +9,21 @@ describe('a dash that comes back (Thunderstep)', () => {
   const cast = (p: Pilgrim, hit: boolean): number => { p.startCooldown('thunderstep', 8); p.landed('thunderstep', hit, LAST_STEP.earned); return p.cooldowns.thunderstep; };
   it('is ready soon after a hit, three times in a row at most', () => {
     const p = new Pilgrim(null, 'mage');
-    expect(p.countOf('thunderstep')).toEqual({ left: 3, ring: 1 });
+    // No number on it: that would read as three stacks.
+    expect(p.countOf('thunderstep')).toBeNull();
+    expect(p.rowOf('thunderstep')).toEqual({ hits: 0, most: 3 });
     expect(cast(p, true)).toBe(LAST_STEP.earned);
-    expect(p.countOf('thunderstep')?.left).toBe(2);
+    expect(p.rowOf('thunderstep')?.hits).toBe(1);
     p.tick(1.3, true);
     expect(cast(p, true)).toBe(LAST_STEP.earned);
-    expect(p.countOf('thunderstep')?.left).toBe(1);
+    expect(p.rowOf('thunderstep')?.hits).toBe(2);
     p.tick(1.3, true);
     expect(cast(p, true)).toBeGreaterThan(5);
-    expect(p.countOf('thunderstep')).toBeNull();
+    expect(p.rowOf('thunderstep')?.hits).toBe(0);
+  });
+  it('every dash that comes back has the same limit', () => {
+    for (const id of EARNING) expect(IN_A_ROW[id], id).toBe(3);
+    expect(new Pilgrim(null, 'mage').rowOf('flashcut')).toBeNull();
   });
   it('a miss rests in full; a pause as long as its rest starts the count over', () => {
     const p = new Pilgrim(null, 'mage');
@@ -25,7 +31,7 @@ describe('a dash that comes back (Thunderstep)', () => {
     p.tick(9, true);
     cast(p, true);
     p.tick(9, true);
-    expect(p.countOf('thunderstep')?.left).toBe(3);
+    expect(p.rowOf('thunderstep')?.hits).toBe(0);
   });
   it('Flashcut is one step', () => {
     expect(EARNING.has('flashcut')).toBe(false);
