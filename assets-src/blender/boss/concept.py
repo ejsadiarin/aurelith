@@ -839,7 +839,7 @@ def shoot(name, sky, size=(1920, 1080), samples=96, fog=0.012, fog_height=14.0, 
         # The depth once more with everything opaque: torn cloth speckles the pass of the picture itself.
         flat = bpy.data.materials.new("flat")
         s.view_layers[0].material_override = flat
-        c.use_denoising, c.samples, c.max_bounces, c.use_adaptive_sampling = False, 12, 0, False
+        c.use_denoising, c.samples, c.max_bounces, c.use_adaptive_sampling = False, 96 if s.camera.data.dof.use_dof else 16, 0, False
         s.render.filepath = exr[:-4] + "-depth.exr"
         bpy.ops.render.render(write_still=True)
         s.view_layers[0].material_override = None

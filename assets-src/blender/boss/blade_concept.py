@@ -1236,6 +1236,7 @@ def build():
     if "cloth" not in SKIP:
         garments(R)
     c = bpy.data.collections.new("figure")  # what the near lamps may touch
+    c.use_fake_user = True
     for o in bpy.context.scene.collection.objects:
         c.objects.link(o)
     ground()
@@ -1283,8 +1284,8 @@ Night.moon = 1.0
 K.lamp("SUN", tuple(unit(P(-0.3, 1.0, 0.62)) * 40), (0, 0, 0), 5.0, 0xCFE6F2, 0.02)
 # Mist lit by the moon throws a soft, cold light back on the figure, most from the left.
 for l in (
-    K.lamp("AREA", (-3.4, -1.7, 2.7), (0, 0, 1.0), 260, 0xB9DCEC, 0.9),
-    K.lamp("AREA", (-1.2, -6.0, 2.6), (0, 0, 1.1), 110, 0xA9D0E2, 2.4),
+    K.lamp("AREA", (-3.4, -1.7, 2.7), (0, 0, 1.0), 260 if VIEW == "wide" else 420, 0xC6DEE8, 0.9 if VIEW == "wide" else 0.5),
+    K.lamp("AREA", (-1.2, -6.0, 2.6), (0, 0, 1.1), 110 if VIEW == "wide" else 38, 0xA9D0E2, 2.4),
     K.lamp("AREA", (3.6, -0.9, 1.9), (0.1, 0, 1.0), 60, 0xBFD6DC, 0.9),
 ):
     l.light_linking.receiver_collection = bpy.data.collections["figure"]
@@ -1303,5 +1304,5 @@ else:
     K.camera((0.5, -2.45, 1.12), (0.06, 0, 1.33), 45, focus=2.35, fstop=2.8)
 
 moonfog = lambda d: sky.air(d) * sky.power * 1.15 + np.array(srgb(0xDCEBE6)) * (0.1 * np.exp(-(sky.disc_(d)[1] / 1.5) ** 2))[..., None]
-K.shoot("blade-" + VIEW, sky, (1920, 1080), 110, fog=0.022, fog_height=2.6, fog_base=0.0, haze=0.0055, patch=0.8, fog_color=moonfog, far=180.0,
-        grade=dict(exposure=1.12, bloom=0.4, rays=0.22, rays_from=0.6, contrast=0.16, saturation=1.06, vignette=0.24, lift=(0.0, 0.006, 0.014)))
+K.shoot("blade-" + VIEW, sky, (1920, 1080), 110, fog=0.022, fog_height=2.6, fog_base=0.0, haze=0.0055 if VIEW == "wide" else 0.0045, patch=0.8, fog_color=moonfog, far=180.0,
+        grade=dict(exposure=1.12, bloom=0.4, rays=0.22, rays_from=0.6, contrast=0.16 if VIEW == "wide" else 0.24, saturation=1.06, vignette=0.24, lift=(0.0, 0.006, 0.014)))
