@@ -238,13 +238,13 @@ export class ActionVerbs extends AttackMove {
 
   /** Locked on: the feet go where the keys say, the body keeps facing the target (#48). */
   protected override holdsFacing(): boolean {
-    return Boolean(this.lockTarget?.alive) && !this.flight.active;
+    return Boolean(this.lockTarget?.alive) && !this.flight.active && !this.gliding;
   }
 
   /** Face the lock target at every speed; the gait strafes, backs away and circles. */
   protected override updateFacing(dt: number): void {
     const target = this.lockTarget;
-    if (target?.alive && !this.flight.active && !(this.dash && !this.dash.keepFacing)) {
+    if (target?.alive && !this.flight.active && !this.gliding && !(this.dash && !this.dash.keepFacing)) {
       const yaw = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
       this.playerFacing = dampAngle(this.playerFacing, yaw, 14, dt);
     }
@@ -435,7 +435,7 @@ export class ActionVerbs extends AttackMove {
     const lock = this.lockTarget?.alive ? this.lockTarget : null;
     this.breakTarget = null;
     // In flight: the dive strike, as for a click.
-    if (this.flight.active) {
+    if (this.flight.active || this.divesFromGlide()) {
       this.tryBasicAttack();
       return;
     }
@@ -470,7 +470,7 @@ export class ActionVerbs extends AttackMove {
   protected override tryBasicAttack(): boolean {
     const pilgrim = this.pilgrim;
     if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.afloat(true)) return false;
-    if (this.flight.active && !this.breakTarget) return this.diveStrike();
+    if ((this.flight.active || this.divesFromGlide()) && !this.breakTarget) return this.diveStrike();
     if (!this.basicReady()) {
       this.buffer.press();
       this.bufferedKey = false;
@@ -513,7 +513,12 @@ export class ActionVerbs extends AttackMove {
     });
   }
 
-  /** Attacking while flying: dive onto the target with a cratering strike. */
+  /** #163: high enough on the wind, with someone to fall on. Else an attack is an ordinary blow. */
+  private divesFromGlide(): boolean {
+    return this.gliding && this.clearance() > LOCOMOTION.glide.dive && Boolean(this.selectedEnemy?.alive || this.enemies.nearest(this.playerPos, 26));
+  }
+
+  /** Attacking while flying or gliding: dive onto the target with a cratering strike. */
   private diveStrike(): boolean {
     const pilgrim = this.pilgrim!;
     const cls = pilgrim.heroClass;
@@ -525,12 +530,8 @@ export class ActionVerbs extends AttackMove {
     }
     this.dives++;
     pilgrim.startCooldown('bolt', cls.basicCooldown * 1.6);
-    this.flight.reset();
-    this.flightAmount = 0;
-    this.flightSpeed = 0;
-    this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
-    this.airborne = true;
-    this.airY = this.playerPos.y;
+    this.leaveFlight();
+    this.endGlide();
     // A dive strike never turns into a ledge mantle (#53).
     this.jumpFromY = -Infinity;
     this.jumpVelocity = -16;
@@ -567,6 +568,7 @@ export class ActionVerbs extends AttackMove {
     dodge: (x?: number, z?: number) => boolean;
     parry: () => void;
     attack: () => boolean;
+    drop: () => void;
     press: () => boolean;
     jump: () => void;
     enemy: (id: number) => { airHeight: number; broken: number; stagger: number; poise: number; maxPoise: number; alive: boolean; windup: number; guardBroken: number } | null;
@@ -583,6 +585,8 @@ export class ActionVerbs extends AttackMove {
         return this.lockTarget?.id ?? null;
       },
       unlock: () => this.setLock(null),
+      // #163: out of flight into a free fall.
+      drop: () => this.leaveFlight(),
       dodge: (x, z) => this.performEvade(x, z),
       parry: () => this.performParry(),
       attack: () => this.tryBasicAttack(),

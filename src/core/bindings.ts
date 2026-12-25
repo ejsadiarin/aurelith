@@ -102,7 +102,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'moveBack', label: 'Move back', group: 'Movement', context: 'always', defaultCode: 'KeyS' },
   { id: 'moveLeft', label: 'Move left', group: 'Movement', context: 'always', defaultCode: 'KeyA' },
   { id: 'moveRight', label: 'Move right', group: 'Movement', context: 'always', defaultCode: 'KeyD' },
-  { id: 'jump', label: 'Jump · rise in flight', group: 'Movement', context: 'always', defaultCode: 'Space' },
+  { id: 'jump', label: 'Jump · hold to glide · rise in flight', group: 'Movement', context: 'always', defaultCode: 'Space' },
   { id: 'dash', label: 'Evade · hold to sprint', group: 'Movement', context: 'always', defaultCode: 'ShiftLeft' },
   { id: 'walk', label: 'Walk (hold)', group: 'Movement', context: 'always', defaultCode: 'ControlLeft' },
   { id: 'flight', label: 'Take flight / land', group: 'Movement', context: 'field', defaultCode: 'KeyO' },

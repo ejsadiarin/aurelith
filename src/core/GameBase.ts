@@ -175,6 +175,8 @@ export class GameBase {
   protected jumpOffset = 0;
   protected jumpVelocity = 0;
   protected airborne = false;
+  /** #163: arms spread on the wind, sinking slowly. */
+  protected gliding = false;
   /** Ground locomotion model (#11): velocity, heading, gait, pivot. */
   protected readonly loco = new LocomotionModel();
   /** Absolute height while airborne; `jumpOffset` is derived from it. */

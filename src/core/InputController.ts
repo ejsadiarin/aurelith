@@ -325,7 +325,7 @@ export class InputController extends SkillShots {
       this.breakTarget = null;
       if (this.flight.active) {
         this.clearTarget();
-        this.showPlayerStatus('WASD STEERS · F TO LAND');
+        this.showPlayerStatus(`WASD STEERS · ${this.keyOf('flight').toUpperCase()} TO LAND`);
         return;
       }
       this.clearTarget();

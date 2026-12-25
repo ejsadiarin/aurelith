@@ -221,7 +221,7 @@ async function main(): Promise<void> {
     else fail(`cut slab: stump ${stump.toFixed(2)} (crown ${crown.toFixed(2)}), fell ${s.fell}, drift ${(s.drift * 100).toFixed(1)} cm, y ${s.y.toFixed(2)}`);
 
     // ---- 4. Valley: flight lands on a spire crown -------------------------------------------
-    await debug(page, `(async () => { __a.start({ classId: 'mage' }); await __a.voxels.ready(); })()`);
+    await debug(page, `(async () => { __a.start({ classId: 'mage', sandbox: true }); await __a.voxels.ready(); })()`);
     await debug(page, '__a.pause()');
     const spires = await debug<Array<{ id: string; bounds: number[] }>>(page, '__a.voxels.info()');
     const spire = spires[0];
