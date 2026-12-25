@@ -1,4 +1,4 @@
-"""Seraphine out of her model sheets (#155): python3 assets-src/characters/seraphine.py <folder of sheets> <out.vrm>
+"""Seraphine out of her model sheets (#155): python3 assets-src/characters/seraphine.py <folder of sheets> <out.vrm> [sheet.png] [--seaside [dye]]
 
 The sheets are pictures 1536 × 1024 (01 base body, 02 outfit without coat, 03 whole outfit, 04 head,
 05 the clothes alone, hands and boots, 06 the whole outfit once more, refined: the last word on colours and trims). All tables count in
@@ -14,13 +14,19 @@ from PIL import Image
 
 from kit import ARM, Base, Model, P, Rig, Weights, at, blur, curve, cut_along, finer, grid_uv, grow, inside, near, normals, outward, pen, quads, sample, shrink, smooth, spread, to_line, unit
 
+SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
+if SEA:
+    DYE = (sys.argv[sys.argv.index("--seaside") + 1 :] or ["ivory"])[0]
+    sys.argv = sys.argv[: sys.argv.index("--seaside")]
 DIR, OUT = sys.argv[1], sys.argv[2]
 SOLE, TOP, TALL, CX, CZ = 1000.0, 19.0, 1.86, 260.0, 620.0
 S = TALL / (SOLE - TOP)
-Y = lambda r: (SOLE - np.asarray(r, float)) * S
+FOOT = 1.12  # the bare foot against the base body's
+GROUND = 925 + 0.087 * FOOT / S if SEA else SOLE  # the row she stands on: barefoot she is as much smaller as her heels were high
+Y = lambda r: (GROUND - np.asarray(r, float)) * S
 X = lambda o: -np.asarray(o, float) * S
 Z = lambda z: (np.asarray(z, float) - CZ) * S
-row, off, zed = (lambda p: SOLE - p[..., 1] / S), (lambda p: -p[..., 0] / S), (lambda p: p[..., 2] / S + CZ)
+row, off, zed = (lambda p: GROUND - p[..., 1] / S), (lambda p: -p[..., 0] / S), (lambda p: p[..., 2] / S + CZ)
 XYZ = lambda o, r, z: np.stack(np.broadcast_arrays(X(o), Y(r), Z(z)), -1)
 SHEET = {k: np.asarray(Image.open(f"{DIR}/{f}").convert("RGB")).astype(np.float32) for k, f in {1: "01-base-body.png", 2: "02-outfit-no-coat.png", 3: "03-outfit-full.png", 4: "04-head.png"}.items()}
 # The head's sheet is larger: from rows, offs and z to its pixels.
@@ -79,6 +85,9 @@ ELBOW, WRIST = (107, 335, 645), (152, 434, 624)
 for s, x in (("L", 1), ("R", -1)):
     m = lambda o, r, z: XYZ(x * o, r, z)
     posed |= {f"Bip_{s}_{n}": m(*q) for n, q in dict(Shoulder=(14, 196, 632), UpperArm=(65, 203, 637), LowerArm=ELBOW, Hand=WRIST, UpperLeg=(42, 408, 621), LowerLeg=(39.5, 655, 623), Foot=(40.5, 925, 635), ToeBase=(39.5, 978, 585)).items()}
+if SEA:
+    for s in "LR":
+        posed[f"Bip_{s}_ToeBase"] = posed[f"Bip_{s}_Foot"] + (base.was(f"Bip_{s}_ToeBase") - base.was(f"Bip_{s}_Foot")) * FOOT
 rig = Rig(base, posed, 0.94 * TALL / 1.72, curl=0.1, head=HEAD)
 model = Model(rig)
 put, chart = model.put, model.chart
@@ -116,7 +125,7 @@ def body():
     w0 = np.zeros((len(v), len(BONES)))
     for k in range(4):
         np.add.at(w0, (np.arange(len(v)), np.array([BONES.index(n) for n in names])[jn[:, k].astype(int)]), w[:, k])
-    f = np.concatenate([base.acc(prims[i]["indices"]).reshape(-1, 3).astype(int) for i in (0, 2)])
+    f = np.concatenate([base.acc(prims[i]["indices"]).reshape(-1, 3).astype(int) for i in ((0, 1, 2) if SEA else (0, 2))])
     used, inv = np.unique(f, return_inverse=True)
     v, uv, w0, f = v[used], uv[used], w0[used], inv.reshape(-1, 3)
     v, f, (uv, w0) = finer(v, f, [uv, w0])
@@ -153,6 +162,8 @@ def body():
             m[ax, ax] = abs(d1[ax] / d0[ax])
         elif any(q in n for q in ("Hand", *ARM[2:])):
             m = m * rig.hand
+        elif SEA and last in ("Foot", "ToeBase"):
+            m = m * FOOT
         out += k[:, None] * (rig.POSED[n] + (v - a) @ (rig.BEND[n] @ m).T)
     v = out
     arm = w0[:, [i for i, n in enumerate(BONES) if any(q in n for q in ARM)]].sum(1)
@@ -198,7 +209,7 @@ def body():
     qx, qz = sg_ * (l[:, 0] + l[:, 1] * np.sign(np.sin(b_)) * np.abs(np.sin(b_)) ** 0.94), m_ - d_ * np.sign(np.cos(b_)) * np.abs(np.cos(b_)) ** 0.94
     lx, lz = lx + (qx - lx) * ro_, lz + (qz - lz) * ro_
     leg = smooth(r, 462, 482)
-    k = (1 - smooth(arm, 0.02, 0.5)) * smooth(r, 143, 152)
+    k = (1 - smooth(arm, 0.02, 0.5)) * smooth(r, 143, 152) * (1 - smooth(r, 880, 912) if SEA else 1)
     v[:, 0] += ((tx + (lx - tx) * leg) - x) * S * k
     v[:, 2] += ((tz + (lz - tz) * leg) - z) * S * k
     # The base body's collarbones and tendons go: neck and shoulders are one clean line.
@@ -216,8 +227,11 @@ def body():
         np.add.at(q, e[:, 1], m[e[:, 0]])
         m = m + (q / np.maximum(deg, 1) - m) * soft * 0.6
     v = m[i]
-    f = f[row(v[f]).min(1) < 896]
+    if not SEA:
+        f = f[row(v[f]).min(1) < 896]
     n = calm(v, f, 22)
+    if SEA:
+        return v, w0, arm, dict(f=f, n=n, uv=uv, along=along)
     c = along[f].mean(1)
     flesh = (c > 1.89) | (row(v[f]).mean(1) < 153) & (c < 0)
     full = Weights(rig, len(v))
@@ -555,9 +569,9 @@ def hair(bv, bw, arm, cheek):
         k = smooth(r, 54, 64) * (1 - smooth(r, 94, 108))
         return np.maximum(out, o + np.maximum(on - o, 0) * k)
 
-    def lock(name, tab, chart_, hold, nu=16, top=0.0, clear=False, flat=1.0):
+    def lock(name, tab, chart_, hold, nu=12, top=0.0, clear=False, flat=1.0):
         t0 = np.array(tab, float)
-        ro = np.linspace(t0[0, 0], t0[-1, 0], 46)
+        ro = np.linspace(t0[0, 0], t0[-1, 0], 34)
         t = curve(tab, ro)
         t[:, 2:] = np.maximum(t[:, 2:], 0.25)
         for sg in (1, -1):
@@ -581,7 +595,7 @@ def hair(bv, bw, arm, cheek):
             v = XYZ(sg * (q[:, 0, None] + (tx * w)[:, None] * sn + tz[:, None] * k + push), ro[:, None], q[:, 1, None] + (tz * w)[:, None] * sn - tx[:, None] * k).reshape(-1, 3)
             f = quads(nu + 1, len(ro))
             f = outward(v, f, np.repeat(XYZ(sg * q[:, 0], ro, q[:, 1]), nu + 1, 0)[f].mean(1))
-            put(f"{name}{sg}", v, f, grid_uv(nu + 1, len(ro)), chart_, hold(sg, v, q, ro), "hair")
+            put(f"{name}{sg}", v, f, grid_uv(nu + 1, len(ro)), chart_, hold(sg, v, q, ro), "hair", keep=True)
 
     def own(prefix, parent_rows, sg, q, ro, v):
         nm = rig.chain(f"FrontHair_{prefix}{'L' if sg > 0 else 'R'}_", [XYZ(sg * np.interp(y, ro, q[:, 0]), y, np.interp(y, ro, q[:, 1])) for y in parent_rows], "Bip_C_Head")
@@ -591,11 +605,11 @@ def hair(bv, bw, arm, cheek):
     made = {}
     rl, rw = (150, 180, 212, 244, 282), (140, 172, 206, 240, 280)
     chart("lock", 440, 1050, strands(11, 18, dark=0.6, long=5)); chart("lockb", 260, 560, strands(12, 10, dark=0.6, long=3)); chart("wisp", 360, 900, strands(13, 16, dark=0.6, long=4)); chart("trail", 360, 1100, strands(14, 16, dark=0.6, long=3))
-    lock("lock", LOCK, "lock", lambda sg, v, q, ro: own("Lock", rl, sg, q, ro, v), 20, clear=True)
+    lock("lock", LOCK, "lock", lambda sg, v, q, ro: own("Lock", rl, sg, q, ro, v), 14, clear=True)
     follow = lambda pre, rr: lambda sg, v, q, ro: rig.column(made[pre, sg], "Bip_C_Head", np.interp(row(v), [rr[0] - 15, *[y + 12 for y in rr[:-1]]], np.arange(5))).done()
-    lock("lockb", LOCK_B, "lockb", follow("Lock", rl), 12, clear=True)
-    lock("wisp", WISP, "wisp", lambda sg, v, q, ro: own("Wisp", rw, sg, q, ro, v), 16)
-    lock("wispb", WISP_B, "lockb", follow("Wisp", rw), 12)
+    lock("lockb", LOCK_B, "lockb", follow("Lock", rl), 8, clear=True)
+    lock("wisp", WISP, "wisp", lambda sg, v, q, ro: own("Wisp", rw, sg, q, ro, v), 12)
+    lock("wispb", WISP_B, "lockb", follow("Wisp", rw), 8)
     for i, (sg, r0, r1, o0, o1, back, wide) in enumerate(TRAIL):
         ro = np.linspace(r0, r1, 46)
         u = (ro - r0) / (r1 - r0)
@@ -1172,7 +1186,7 @@ def face():
         return np.concatenate([mixed(RGB(0x6E3A3E)[0], c, a > a2), 255 * np.maximum(a, a2)[:, None]], 1)
 
     card("spark", ((-7, 7), (-5, 5)), 2.0, ("EyeIris",), 0.0016, spark, 18, solo=True)
-    card("lash", ((-14, 19), (-11, 11)), 1.0, ("FaceEyeline", "FaceEyelash"), 0.0042, lash, 18)
+    card("lash", ((-14, 19), (-11, 11)), 1.5, ("FaceEyeline", "FaceEyelash"), 0.0042, lash, 18)
 
     def brow(q):
         x, y = q.ex, q.er
@@ -1187,22 +1201,294 @@ def face():
     card("brow", ((-14, 18), (-18, -8)), 1.6, ("FaceBrow",), 0.0015, brow, 16)
 
 
+# ---------------------------------------------------------------- by the sea (#149): a one-piece, a wrapped skirt, flowers, gold
+
+SEAS = dict(  # cloth, its shade, side panel, trim, skirt above, below, its folds, blossoms, their hearts
+    ivory=(0xFBF6EC, 0xDDD2D6, 0xF1E8DE, 0xE0B25C, 0x62C6BA, 0x1F6C9C, 0x1A4F78, 0xFFF8F0, 0xF2BC5E),
+    lagoon=(0x2B72A6, 0x1B5080, 0x46BCB4, 0xEAC678, 0x62C6BA, 0x1F6C9C, 0x1A4F78, 0xFFF8F0, 0xF2BC5E),
+    coral=(0xE2655A, 0xB2444A, 0xF4966E, 0xF2D088, 0xFFC680, 0xDC586E, 0x9A3A5C, 0xFFF6EC, 0xF6C65A),
+    midnight=(0x3A3666, 0x24204A, 0x6452AC, 0xD6DAEE, 0x8472CC, 0x2C2662, 0x191540, 0xEAE0FF, 0xF2D68A))
+#        row   half width, front, back: the skirt
+SKIRT = [[366, 64.5, 561, 657], [372, 67, 560.5, 659], [388, 76, 562, 665], [405, 83, 564, 671], [430, 90, 566, 681], [460, 94, 567, 686], [520, 98, 567, 689], [600, 104, 565, 693], [700, 113, 561, 700], [850, 127, 554, 709]]
+
+
+def seaside(bv, bw, arm, b):
+    SUIT, SUIT_LOW, PANEL, TRIM, HIGH, LOW, FOLDED, PETAL, HEART = RGB(*SEAS[DYE])
+    trim = lambda c, d, half: mixed(mixed(c, mixed(TRIM * 0.45, INK, 0.3), line(d, half + 0.45)), mixed(mixed(TRIM, np.array([255.0, 244, 214]), smooth(-d / half, 0.1, 0.75) * 0.55), TRIM * 0.8, smooth(d / half, 0.35, 0.95) * 0.7), line(d, half))
+    full = Weights(rig, len(bv))
+    full.w[:, : bw.shape[1]] = bw
+    r, a, z, f = row(bv), np.abs(off(bv)), zed(bv), b["f"]
+    t = curve(TRUNK, r)
+    front = 1 - smooth(z - (t[:, 1] + t[:, 2]) / 2 - 2, -3, 3)
+
+    # How far within the garment a point is, px: a high neck that closes behind it, free shoulders, legs like short trousers.
+    half = np.interp(r, [150, 172, 180, 190, 204, 220, 236, 250, 260, 264], [22, 22, 25, 30, 38, 47, 55, 61, 68, 99])
+    before = np.minimum(half - a, r - 161)
+    behind = np.maximum(r - np.interp(a, [0, 30, 60, 80], [264, 262, 260, 260]), 6 - np.abs(r - 167))
+    g = np.minimum(before * front + behind * (1 - front), 506 + 5 * np.cos(np.clip((a - 44) / 40, -1.5, 1.5) * 2) - r)
+    g = np.minimum(g, (0.3 - arm) * 40)
+    ext = np.concatenate([b["uv"], b["n"], np.clip(g, -9, 9)[:, None], bw], 1)
+    sv, sw, sf = cut_along(bv + b["n"] * 0.0036, ext, f, g)
+
+    def cloth(q):
+        r, o, z = row(q.p), off(q.p), zed(q.p)
+        a, nz = np.abs(o), q.n[:, 2]
+        fr = 1 - smooth(nz, 0.0, 0.25)
+        c = np.repeat(SUIT[None], len(r), 0) * lit(q, 0.06)[:, None]
+        turn_ = np.arctan2(a, np.abs(z - 612)) - np.interp(r, [250, 330, 400], [1.02, 0.98, 1.05])
+        side = turn_ * np.interp(r, [250, 330, 400], [62, 46, 72])
+        c = mixed(c, PANEL, smooth(side, -0.3, 0.3) * (r > 246))
+        # The soft shade her other clothes have too: under the bust, at the waist's sides.
+        bs = np.interp(a, [0, 9, 25, 43, 53, 61], [276, 275, 271, 262, 266, 288])
+        c = mixed(c, SUIT_LOW, 0.55 * fr * smooth(r - bs, -0.5, 0.5) * smooth(r, 300, 284))
+        c = mixed(c, SUIT_LOW, 0.5 * smooth(a - np.interp(r, [290, 325, 372], [43, 36, 52]), -0.4, 0.4) * smooth(r, 288, 300) * (nz < 0.4))
+        for l in ([(6, 178), (12, 190), (15, 206)], [(16, 177), (23, 188), (29, 200)], [(2, 180), (4, 196), (5, 214)], [(47, 250), (39, 243), (30, 243)]):
+            c = mixed(c, SUIT_LOW, 0.8 * fr * pen(l, a, r, 0.6))
+        # Seams from the neck down to the waist, one down each side.
+        seam = a - curve([[172, 13], [200, 25], [232, 35], [262, 35], [290, 28], [325, 22.5], [372, 28]], np.clip(r, 172, 372))[:, 0]
+        c = np.where((fr > 0.5)[:, None], trim(c, seam, 0.75), c)
+        c = np.where((r > 247)[:, None], trim(c, side, 0.75), c)
+        return trim(c, q.g - 1.5, 1.6)
+
+    chart("sea", 1800, 1800, cloth)
+    ww = Weights(rig, len(sv))
+    ww.w[:, : bw.shape[1]] = sw[:, 6:]
+    put("onepiece", sv, sf, sw[:, :2], "sea", ww.done(), "pale", n=unit(sw[:, 2:5]), extra=dict(g=sw[:, 5]))
+
+    # Her own skin wherever the cloth leaves it.
+    def bare(q):
+        r, o, z, t = row(q.p), off(q.p), zed(q.p), q.arm
+        a, nz = np.abs(o), q.n[:, 2]
+        fr = 1 - smooth(nz, -0.1, 0.2)
+        c = np.repeat(SKIN[None], len(r), 0)
+        c = mixed(c, mixed(NECK, SKIN_LOW, 0.4), smooth(r, 158, 146) * (t < 0))
+        c = mixed(c, SKIN_LOW, 0.4 * smooth(q.n[:, 1], 0.0, -0.55) * (t > 0))  # the arm's underside
+        c = mixed(c, SKIN_LOW, 0.55 * fr * pen([(24, 190), (40, 187.5), (57, 188)], a, r, 0.7, 0.5) * (t < 0.2))  # collarbone
+        c = mixed(c, SKIN_LOW, 0.4 * np.exp(-(((t - 0.98) / 0.07) ** 2)) * smooth(nz, 0, 0.6))  # the elbow
+        c = mixed(c, SKIN_LOW, 0.35 * np.exp(-(((t - 0.12) / 0.14) ** 2)) * (t > 0) * smooth(np.abs(q.n[:, 0]), 0.3, 0.9))  # a little sun on the shoulder
+        d = a - np.interp(r, [640, 690], [38.3, 42])
+        c = mixed(c, SKIN_LOW, 0.42 * fr * np.exp(-((d / 11) ** 2) - ((r - 662) / 13) ** 2))  # the knee
+        for l in ([(-9, 676), (-3, 681), (5, 679)], [(-10, 645), (-8, 655), (-10, 664)]):
+            c = mixed(c, SKIN_LOW * 0.94, 0.7 * fr * pen(l, d, r, 0.4, 0.3))
+        c = mixed(c, SKIN_LOW, 0.4 * smooth(nz, 0.3, 0.8) * np.exp(-(((r - 662) / 7) ** 2)))
+        # Feet: rosy toes, a line between each, small nails.
+        toe = smooth(z, 582, 566) * (r > 925)
+        c = mixed(c, SKIN_LOW, 0.5 * toe)
+        c = mixed(c, SKIN_LOW, 0.4 * smooth(z, 650, 662) * (r > 930))
+        return c
+
+    under = (g[f].min(1) > 12) | ((r[f].min(1) > 268) & (r[f].max(1) < 480) & (arm[f].max(1) < 0.1))  # hidden for good
+    chart("body", 1500, 1500, bare)
+    put("bare", bv, f[~under], b["uv"], "body", full.done(), "skin", n=b["n"], extra=dict(arm=b["along"]))
+
+    # The skirt: wound once round her and tied on her left hip; its two ends part toward the hem.
+    NU, NV, OPEN = 129, 46, math.radians(33)
+    k_, u_ = np.meshgrid(np.linspace(0, 1, NU), np.linspace(0, 1, NV))
+    k, u = k_.ravel(), u_.ravel()
+
+    def skirt(k, u):
+        hem = 846 - 64 * np.exp(-k / 0.05) - 40 * np.exp(-(1 - k) / 0.05) - 5 * np.sin(k * math.tau * 3 + 1)
+        r = 368 + (hem - 368) * u
+        w, zf, zb = curve(SKIRT, r).T
+        # From the slit back round to it; both ends lean away from each other below.
+        a = OPEN + 0.02 + 0.34 * u**1.3 + k * (math.tau - 0.04 - 0.54 * u**1.3) + 0.16 * (1 - u) ** 2 * k
+        pleat = (1.2 + 3.4 * smooth(u, 0.05, 0.9)) * np.sin(k * math.tau * 11 + 0.9 * np.sin(k * 9)) * smooth(u, 0.0, 0.35)
+        lift_ = 2.2 * k + pleat + 3 * smooth(u, 0.5, 1) * np.sin(k * math.tau * 3)
+        w, d, m = w + lift_, (zb - zf) / 2 + lift_, (zf + zb) / 2
+        # Fuller than a round at its corners, where the thighs are.
+        e = 0.72
+        return w * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** e, r, m - d * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** e
+
+    x, rr, zz = skirt(k, u)
+    v = XYZ(x, rr, zz)
+    sfc = quads(NU, NV)
+    sfc = outward(v, sfc, np.stack([np.zeros(len(sfc)), v[sfc][..., 1].mean(1), np.full(len(sfc), Z(618))], 1))
+    n = normals(v, sfc)
+    cols, down = np.linspace(0.05, 0.95, 9), (0.0, 0.2, 0.4, 0.6, 0.8, 0.97)
+    names = [rig.chain(f"Coat_S{i}_", [XYZ(*skirt(np.array(q), np.array(y))) for y in down], "Bip_C_Hips") for i, q in enumerate(cols)]
+    w = Weights(rig, len(v))
+    d, c_ = np.interp(u, [0.02, 0.12, 0.3, 0.5, 0.7, 0.9], np.arange(6)), np.interp(k, cols, np.arange(9))
+    for i in range(9):
+        rig.column(names[i], "Bip_C_Hips", d, w, np.clip(1 - np.abs(c_ - i), 0, 1))
+    ww = w.done()
+
+    rnd = np.random.default_rng(12)
+    bloom = []  # where the blossoms lie: along, down (px of the cloth), size, turn
+    for i in range(900):
+        y = rnd.uniform(0.2, 0.93)
+        p = (rnd.uniform(8, 652), y * 478, rnd.uniform(15, 21) * (0.62 + 0.45 * y), rnd.uniform(0, 7))
+        if all(math.hypot(p[0] - q[0], p[1] - q[1]) > (p[2] + q[2]) * (1.75 - 0.6 * y) for q in bloom):
+            bloom.append(p)
+
+    def flowered(q):
+        k, u = q.uv.T
+        x, y = k * 660, u * 478
+        c = mixed(HIGH, LOW, smooth(u, 0.12, 0.98))
+        fold_ = np.sin(k * math.tau * 11 + 0.9 * np.sin(k * 9) - 0.9)
+        c = mixed(c, mixed(c, FOLDED, 0.42), smooth(fold_, 0.45 - 0.2 * u, 0.55 - 0.2 * u) * smooth(u, 0.03, 0.12))
+        c = mixed(c, np.clip(c * 1.13 + 8, 0, 255), smooth(-fold_, 0.72, 0.8) * smooth(u, 0.05, 0.2) * 0.7)
+        # Folds that gather at the knot.
+        for e in (0.0, 1.0):
+            for h, to in ((0.05, 0.22), (0.1, 0.16), (0.16, 0.1)):
+                c = mixed(c, mixed(c, FOLDED, 0.55), pen([(abs(e - 0.004) * 660, 8 + 60 * h), (abs(e - h * 0.6) * 660, 14 + 160 * h), (abs(e - h * 1.5) * 660, 478 * to)], x, y, 1.5, 0.5))
+        for bx, by, size, turn_ in bloom:
+            dx, dy = x - bx, y - by
+            on = np.abs(dx) + np.abs(dy) < size * 1.6
+            if not on.any():
+                continue
+            dx, dy = dx[on], dy[on]
+            h, an = np.hypot(dx, dy) / size, np.arctan2(dy, dx) + turn_
+            petal = np.cos(an * 2.5) ** 2
+            edge = 0.36 + 0.64 * petal**0.42 - 0.1 * np.exp(-((np.cos(an * 2.5) ** 2 - 1) ** 2) / 0.004)
+            m = np.repeat(PETAL[None], len(h), 0)
+            m = mixed(m, mixed(PETAL, HEART, 0.55), smooth(h, 0.5, 0.12))
+            m = mixed(m, mixed(PETAL, LOW, 0.35), line(np.abs(np.sin(an * 2.5)) * h * size, 0.5, 0.4) * smooth(h, 0.75, 0.3) * 0.6)
+            m = mixed(m, HEART, 1 - smooth(h, 0.13, 0.17))
+            c[on] = mixed(mixed(c[on], mixed(LOW, INK, 0.25), (1 - smooth(h - edge, 0.02, 0.09)) * 0.45), m, 1 - smooth(h - edge, -0.03, 0.02))
+        e = np.minimum(k, 1 - k) * 660
+        c = trim(c, e - 2.2, 2.4)
+        c = np.where((e > 5)[:, None], trim(c, y - 478 + 17, 1.1), c)
+        return trim(c, y - 478 + 5, 5.2)
+
+    chart("skirt", 1650, 1160, flowered)
+    uv = np.stack([k, u], 1)
+    put("skirt", v, sfc, uv, "skirt", ww, n=n)
+    chart("skirtin", 200, 300, lambda q: mixed(mixed(HIGH, PETAL, 0.35), mixed(LOW, PETAL, 0.25), smooth(q.uv[:, 1], 0.1, 0.95)) * (0.9 + 0.08 * np.sin(q.uv[:, 0] * 70))[:, None])
+    put("skirtin", v - n * 0.0022, sfc[:, ::-1], uv, "skirtin", ww, "liner", n=-n)
+    # The roll at the waist, and the two short ends of the knot.
+    hold = lambda p: near(rig, p, bv, bw, 8, arm < 0.05).done()
+    prof = [(364.5, -3), (364, 1.5), (366, 4.2), (370, 5.2), (374, 4.4), (376.6, 2), (377, -3)]
+    ring = rings([[q[0], *q[1:]] for q in SKIRT], [r for r, _ in prof], 56)
+    out = unit((ring - P(0, 0, Z(609))) * P(1, 0, 1))
+    chart("roll", 900, 60, lambda q: mixed(mixed(HIGH, FOLDED, 0.12), mixed(HIGH, FOLDED, 0.5), smooth(np.sin(q.uv[:, 0] * 190 + q.uv[:, 1] * 5), 0.55, 0.75)))
+    around("roll", ring + out * np.array([h for _, h in prof])[:, None, None] * S, "roll", hold)
+    knot = np.array([38.0, 371, 559.5])  # off, row, z
+
+    def ribbon(name, line_, wide, chart_, uvs=1.0):
+        """A strip of cloth along points (off, row, z), as wide as told, seen from both sides."""
+        q = np.array(line_, float)
+        t = np.linspace(0, len(q) - 1, 16)
+        c = np.stack([np.interp(t, np.arange(len(q)), q[:, i]) for i in range(3)], 1)
+        c[1:-1] = (c[:-2] + 2 * c[1:-1] + c[2:]) / 4
+        w_ = np.interp(t / t[-1], np.linspace(0, 1, len(wide)), wide)
+        e = np.linspace(-1, 1, 5)
+        flat = np.stack([c[:, 0, None] + w_[:, None] * e * 0.94, np.repeat(c[:, 1, None], 5, 1) + w_[:, None] * e * 0.3, c[:, 2, None] + 1.2 * e**2 + w_[:, None] * e * 0.3], -1).reshape(-1, 3)
+        for sd in (1, -1):
+            p = XYZ(flat[:, 0], flat[:, 1], flat[:, 2] - 0.7 * sd)
+            f = quads(5, 16)
+            nf = np.cross(p[f[0, 1]] - p[f[0, 0]], p[f[0, 2]] - p[f[0, 0]])
+            put(f"{name}{sd}", p, f if (nf[2] < 0) == (sd > 0) else f[:, ::-1], grid_uv(5, 16), chart_, hold(p))
+
+    chart("tie", 120, 300, lambda q: trim(mixed(mixed(HIGH, FOLDED, 0.05), mixed(HIGH, FOLDED, 0.45), pen([(0.5, 0.0), (0.42, 0.3), (0.3, 0.75)], q.uv[:, 0], q.uv[:, 1], 0.05, 0.02)), (np.minimum(np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]) * 14, (1 - q.uv[:, 1]) * 40)) - 1.2, 1.1))
+    ribbon("tie1", [(36, 372, 557), (31, 386, 554), (27, 404, 554), (25, 424, 555)], (3, 6, 7.5, 7), "tie")
+    ribbon("tie2", [(40, 372, 557), (46, 385, 554.5), (49, 400, 555), (53, 414, 557)], (3, 5.5, 6.5, 6), "tie")
+
+    # Flowers: five round petals that lie open, a heart of gold.
+    chart("petal", 160, 160, lambda q: petal_paint(q, PETAL, np.array([246.0, 196, 190])))
+    chart("petal2", 160, 160, lambda q: petal_paint(q, np.array([247.0, 176, 188]), np.array([224.0, 104, 134])))
+    chart("heart", 48, 48, lambda q: mixed(HEART, HEART * 0.72, smooth(q.uv[:, 1], 0.4, 0.9)))
+
+    def petal_paint(q, light, deep):
+        y, x = q.uv[:, 1], q.uv[:, 0] - 0.5
+        c = mixed(light, deep, smooth(y, 0.55, 0.0) * 0.75)
+        c = mixed(c, deep, 0.5 * pen([(0.0, 0.05), (0.01, 0.4), (0.0, 0.75)], x, y, 0.018, 0.012))
+        for sd in (-1, 1):
+            c = mixed(c, deep, 0.35 * pen([(0.05 * sd, 0.08), (0.14 * sd, 0.35), (0.22 * sd, 0.62)], x, y, 0.014, 0.012))
+        return c
+
+    def flower(name, at_, way, size, chart_, w):
+        at_, n = XYZ(*at_), unit(np.array(way, float))
+        s1 = unit(np.cross(n, P(0, 1, 0)))
+        s2 = np.cross(n, s1)
+        y, x = np.meshgrid(np.linspace(0, 1, 6), np.linspace(-1, 1, 7), indexing="ij")
+        for j in range(5):
+            an = j / 5 * math.tau + 0.3
+            d, e = s1 * math.cos(an) + s2 * math.sin(an), -s1 * math.sin(an) + s2 * math.cos(an)
+            wide = 0.50 * np.sin(np.clip(y * 0.86 + 0.1, 0, 1) * math.pi) ** 0.75
+            up = 0.10 + 0.30 * y - 0.34 * y**2 + 0.10 * x**2 + 0.05 * np.sin(j * 2.1) * y
+            v = at_ + size * S * ((y * (1 - 0.10 * x**2))[..., None] * d + (x * wide)[..., None] * e + (up + 0.02 * (j % 2))[..., None] * n).reshape(6, 7, 3)
+            p, f = v.reshape(-1, 3), quads(7, 6)
+            if np.cross(p[f[0, 1]] - p[f[0, 0]], p[f[0, 2]] - p[f[0, 0]]) @ n < 0:
+                f = f[:, ::-1]
+            u_ = grid_uv(7, 6)
+            put(f"{name}{j}", p, f, u_, chart_, w(p))
+            put(f"{name}{j}b", p - n * 0.0006, f[:, ::-1], u_, chart_, w(p))
+        a, b_ = np.meshgrid(np.linspace(0, math.tau, 11), np.linspace(0.02, 1.5, 5))
+        v = at_ + size * S * 0.17 * (np.sin(b_)[..., None] * (np.cos(a)[..., None] * s1 + np.sin(a)[..., None] * s2) + (np.cos(b_) + 0.8)[..., None] * n)
+        p = v.reshape(-1, 3)
+        put(name + "h", p, outward(p, quads(11, 5), at_), grid_uv(11, 5), "heart", w(p), "gold")
+
+    on = lambda name: lambda p: Weights(rig, len(p)).add(name, 1.0).done()
+    flower("hipflower", knot, (-0.45, 0.1, -0.9), 15, "petal", hold)
+    flower("hairflower", (55.5, 70, 606), (-0.93, 0.18, -0.34), 13.5, "petal", on("Bip_C_Head"))
+    flower("hairflower2", (56.5, 86, 616), (-0.98, -0.02, -0.12), 8.5, "petal2", on("Bip_C_Head"))
+
+    # Gold: one band round her left arm, one round each wrist, one round the right ankle.
+    chart("gold", 256, 48, lambda q: mixed(mixed(TRIM, np.array([255.0, 246, 220]), smooth(np.sin(q.uv[:, 0] * 19), 0.5, 0.8) * 0.8), TRIM * 0.7, smooth(q.uv[:, 1], 0.55, 0.9) * 0.6))
+
+    def hoop(name, at_, along_, ra, rb, wide, w):
+        d = unit(along_)
+        s1 = unit(np.cross(d, P(0, 0, 1)))
+        s2 = np.cross(d, s1)
+        a, b_ = np.meshgrid(np.linspace(0, math.tau, 33), np.linspace(0, math.tau, 9))
+        c = np.cos(a)[..., None] * s1 * ra + np.sin(a)[..., None] * s2 * rb
+        o = unit(c)
+        v = at_ + (c + o * (1.3 * np.cos(b_))[..., None] + d * (wide * np.sin(b_))[..., None]) * S
+        p = v.reshape(-1, 3)
+        f = quads(33, 9)
+        put(name, p, outward(p, f, np.repeat((at_ + c * S)[:1], 9, 0).reshape(-1, 3)[f].mean(1)), grid_uv(33, 9), "gold", w(p), "gold")
+
+    j = rig.POSED
+    mix = lambda a, b, k: j[a] + (j[b] - j[a]) * k
+
+    def girth(at_, d, pick):
+        """The limb's own middle and half breadths where a hoop goes round it."""
+        d = unit(d)
+        m = pick & (np.abs((bv - at_) @ d) < 0.012)
+        s1 = unit(np.cross(d, P(0, 0, 1)))
+        s2 = np.cross(d, s1)
+        x, y = (bv[m] - at_) @ s1, (bv[m] - at_) @ s2
+        return at_ + s1 * (x.min() + x.max()) / 2 + s2 * (y.min() + y.max()) / 2, np.ptp(x) / 2 / S + 0.9, np.ptp(y) / 2 / S + 0.9
+
+    t = b["along"]
+    for name, a, c, k, wide, pick, bone in (
+        ("armband", "Bip_L_UpperArm", "Bip_L_LowerArm", 0.55, 3.0, (t > 0.3) & (t < 0.8) & (bv[:, 0] < 0), "Bip_L_UpperArm"),
+        ("wristL", "Bip_L_LowerArm", "Bip_L_Hand", 0.9, 1.7, (t > 1.6) & (bv[:, 0] < 0), "Bip_L_LowerArm"),
+        ("wristR", "Bip_R_LowerArm", "Bip_R_Hand", 0.9, 1.7, (t > 1.6) & (bv[:, 0] > 0), "Bip_R_LowerArm"),
+        ("anklet", "Bip_R_LowerLeg", "Bip_R_Foot", 0.93, 1.5, (r > 800) & (bv[:, 0] > 0), "Bip_R_LowerLeg")):
+        p0, d = mix(a, c, k), j[c] - j[a]
+        c0, ra, rb = girth(p0, d, pick)
+        hoop(name, c0, d, ra, rb, wide, on(bone))
+
+
 if __name__ == "__main__":
-    bv, bw, arm = body()
-    chart("body", 2420, 2420, suit)
+    if SEA:
+        bv, bw, arm, bodied = body()
+    else:
+        bv, bw, arm = body()
+        chart("body", 2420, 2420, suit)
     face()
     hair(bv, bw, arm, next(p for p in model.parts if p["name"] == "face")["v"])
     ears()
-    girdle(bv, bw, arm)
-    if "BARE" not in os.environ:  # to compare with sheet 02
+    if SEA:
+        seaside(bv, bw, arm, bodied)
+    else:
+        girdle(bv, bw, arm)
+    if SEA:
+        pass
+    elif "BARE" not in os.environ:  # to compare with sheet 02
         coat(bv, bw, arm)
-    boots()
+    if not SEA:
+        boots()
     down = lambda a, b, k: [(rig.TPOSE[b] - rig.TPOSE[a]) * t for t in np.linspace(0, 1, k)]
     colliders = [("Bip_C_UpperChest", [P(0, 0.05, 0.01), P(0, -0.03, 0.01)], 0.09), ("Bip_C_Hips", [P(-0.04, -0.01, 0.0), P(0.04, -0.01, 0.0)], 0.108)]
     for s in "LR":
         colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.073), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.054)]
+    if SEA and DYE != "ivory":  # another colour of the same clothes: only the picture differs
+        Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
+        sys.exit()
     sheet = model.write(OUT, "Seraphine",
-        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name="Ser_Painted_Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name="Ser_Painted_HAIR", shade=SHADE["hair"], outline=True), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92))),
+        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name="Ser_Painted_Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name="Ser_Painted_HAIR", shade=SHADE["hair"], outline=True), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92))),
         # stiffness, gravity, drag, radius, what it lies on
         dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), Coat=(1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
     if len(sys.argv) > 3:

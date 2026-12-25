@@ -1,0 +1,121 @@
+# How to make an anime character for AURELITH
+
+Written on 2026-12-25 after Seraphine (#155), whom the owner approved with "YES finally this looks like her". Read it before you build or change a
+hero, a rival or a villager. Elian is next. It says what worked, what cost us rounds, and in which order to work.
+
+**The target look** (owner): Genshin Impact and Wuthering Waves. For us that means:
+
+- an adult, slender, long-legged figure with clear proportions; attractive and elegant, never sexualised, never childlike;
+- the face is drawn: large deep eyes, thin calm brows, a dark lash line, a tiny nose and mouth, a clean jaw;
+- two clean tones per material with a soft, **warm** shade: rose on skin, beige on pale hair, a deeper hue of itself on cloth. Never grey, never black;
+- dark thin ink round the figure and its big shapes, not between every strand;
+- crisp trims, few and deliberate folds, long drawn strands in the hair.
+
+## The short version
+
+1. **Get sheets first.** Not one picture: several views at one scale (list below). The model can only be as sure as the sheet.
+2. **Measure, don't judge.** Stand the model in the drawing's own stance, lay both outlines over each other, compare colours at the same places.
+3. **Build from tables** in the sheet's pixels, **paint by formula**. Sample the sheet's pixels only for tiny things.
+4. **Fix the figure first, then colour, then the face, then hair, then trims.** A wrong proportion makes every detail look wrong.
+5. **Look at every picture at full size** beside the sheet, from the front, the side, the back and three quarters, and then in the game.
+6. **Pack late.** Shrinking is a separate step that must not change the look.
+
+## What went wrong, and what each thing cost
+
+| Round | What the owner said | The real cause | What fixed it |
+| --- | --- | --- | --- |
+| 1 | "she looks like a kid" | 1.72 m tall, large head, round face, soft light lines | 1.86 m with hair, the sheet's head-to-body ratio, dark ink, a sharp jaw |
+| 2 | "doesn't look feminine", "dirt in her chin", "overly fierce" | We compared arms-down pictures with an arms-out drawing, so waist and hips hid behind the arms, and nobody noticed; a shade patch under the jaw; brows too thick and steep | Widths measured row by row; no painted shade on the chin; eyes, brows and lashes traced at 14 times their size |
+| 3 | "YES finally this looks like her" | See the next section | |
+
+Paths that looked promising and were worse:
+
+- **Copying the sheet's pixels onto the hair**: blotchy. At 2.2 px per unit there is nothing to copy. Paint strands by formula.
+- **Judging colours in the lab under its film curve** (ACES): it greyed everything, so we "corrected" paint that was right.
+- **Lightening darks by eye** (`lift`): replaced by the exact inverse of the game's curve.
+- **More strands, more folds, more contrast**: reads as scratches. Fewer, longer, tapered strokes (`kit.pen`) read as drawn.
+- **Dropping VRM**: it was never the limit. VRM is only the container for bones, expressions and springs.
+
+## What made it click
+
+Several things landed in one round, so no single one deserves all the credit. In order of how much they changed, as far as we can tell:
+
+1. **The drawing's stance.** `kit.py` writes `<model>.pose.json`; `sheet-look.ts` poses the model with it. From then on both figures could be laid over each other.
+2. **Measuring** (`scripts/sheet-diff.py`): outlines in blue (only the sheet) and red (only the model), widths by row. It showed the body was already right within
+   1–2 px and the hair, coat and arms were not. We stopped reworking what was fine.
+3. **True colours.** The game's film curve (Khronos neutral) takes the smallest channel down, which turned dark plum into violet. `Model.toe()` gives the paint
+   exactly what the curve will take, and colours land within a few points of the sheet.
+4. **Sheets 5 and 6**: the clothes without hair in front of them, the back, the hands, the boots. They answered questions we had been guessing at.
+5. **Naming the style.** "Genshin Impact, Wuthering Waves" turned *correct* into *right*: warm soft shade instead of grey, ink round the hair as a whole, one shaded side
+   and a few long lines per lock, less rim light. A measurement tells you where a line goes, not how it should feel. **Ask for the style reference on day one.**
+6. **Cloth with one side.** The sheet's front view shows lining behind the legs, and so does its back view: impossible for real cloth. Single-sided surfaces (`webback`,
+   `webfront`, `inner`) show only from the side they are drawn from. When two views contradict each other, look for a one-sided surface before you compromise.
+
+## What to ask the owner for
+
+Prompts and scripts are in the notes repo (memory: *refine-loop*, *character-workflow-reference*). One character needs, at one scale on a plain grey ground, arms held away from the body:
+
+1. base body in a plain layer: front, side, back; 2. the outfit without coat or cape, four views; 3. the whole outfit, four views;
+4. the head, large: front, three quarters, side (**bigger is better: this one limits the eyes and ears**); 5. the clothes alone with their back visible, hands (back and palm),
+   boots from three sides; 6. the whole outfit once more after refining.
+
+Later sheets overrule earlier ones for colours and trims. Check that front and side agree in height before you measure: image models drift by a few pixels, sometimes 5–10.
+
+## The files
+
+| What | Where |
+| --- | --- |
+| Shared: base body, rig, weights, cutting, charts, baking, VRM writer | `assets-src/characters/kit.py` |
+| Seraphine: her tables, parts and paint; `--seaside [ivory\|lagoon\|coral\|midnight]` for the beach | `assets-src/characters/seraphine.py` |
+| Pictures in the drawing's stance, beside the sheets, measured | `scripts/sheet-look.ts`, `scripts/sheet-look.py`, `scripts/sheet-diff.py` (outlines), `scripts/sheet-tone.py` (colours) |
+| Packing for the game | `scripts/assets/pack-painted.ts` |
+| Portraits | `scripts/hero-portraits.ts <hero>` |
+| Shade, ink, rim for characters with `Painted` in their materials' names | `src/visuals/vrm/materials.ts` (`INKED`, `INK`) |
+| Face kept drawn from every angle | `src/visuals/vrm/drawnFace.ts` |
+
+A new character gets a file of its own like `seraphine.py`, with its own tables; what both need moves into `kit.py`. The base body for men is `base_male.zip` of the same CC0
+set. The face's expression shapes and the blush mask expect the base body's face: keep its points and warp them.
+
+```bash
+D=~/personal/aurelith-notes/references/2026-12-25-seraphine-sheets
+setsid ./node_modules/.bin/vite --port 5181 --strictPort > .logs/vite5181.log 2>&1 &     # the lab
+python3 assets-src/characters/seraphine.py $D .cache/seraphine-sheet.vrm sheet.png       # 20 s
+./node_modules/.bin/tsx scripts/sheet-look.ts /.cache/seraphine-sheet.vrm new            # 12 s, all views → .shots/look/
+python3 scripts/sheet-look.py $D new && python3 scripts/sheet-diff.py $D new 6           # beside the sheets; measured
+BARE=1 python3 assets-src/characters/seraphine.py $D .cache/bare.vrm                     # without the coat, to compare with sheet 2
+./node_modules/.bin/tsx scripts/assets/pack-painted.ts .cache/seraphine-sheet.vrm seraphine
+```
+
+Try it in the game before packing: `?play=1&training=1&vrm=/.cache/seraphine-sheet.vrm` on the dev server.
+
+## How it is built
+
+- **Units.** Every table counts in pixels of one sheet: `row` down the front view, `off` from the body's middle (+ her left), `z` across the side view. Read numbers straight off the picture.
+- **Body.** The CC0 base, its triangles cut in four, then each row of trunk, legs and arms scaled to the measured half width, front and back.
+- **Edges are geometry.** Fringe, hair tips and necklines are outlines cut into the mesh (`cut_along`), never alpha. They stay sharp at any distance.
+- **Clothes.** Tight ones are paint on the body, or a copy of the skin pushed out 3–4 mm and cut; loose ones are surfaces from a function of (along, down) hung on spring chains.
+- **Paint** is a function of a point's place, normal and chart, baked at 4096. Trims are distances to a line (`gold`), folds are `pen` strokes, shade is a second flat colour with a hard edge.
+- **Hair**: one shell for the skull and back, ribbons for the locks before the ears, loose strands (`TRAIL`, `SWEEP`, `CURL`) for the side view. Each lock: one shaded side, 3–5 lines that run its length.
+- **Eyes** are traced from the head sheet and drawn 7 % larger than there, because they read small in the game.
+- **Ears**: carve the hollow gently, paint the detail, and light them with the *uncarved* normals, or the toon shade breaks into blotches.
+
+## Traps
+
+- **A posed picture that shows the game's stance**: the game leaves some bones out of the automatic update. Tell each bone its new place (`updateMatrix`, `updateWorldMatrix`); `sheet-look.ts` does.
+- **`smooth(x, a, b)` with an edge that varies**: a must stay below b, or it paints stripes. Move `x` instead.
+- **"no room"** when packing charts: make a chart smaller, or lay a long one on its side. Dark dashes along a seam: the chart's margin (fixed in `bake`).
+- **Budget**: `npm run smoke` allows a hero 45,000 triangles with the weapon in hand, the heaviest weapons take about 9,000: keep the body near 35,500. Raise nothing, simplify what is
+  hidden (linings: 45,000 → 2,400 without a visible change). Mark what is seen from nearest with `keep=True`.
+- **Trims that wobble after packing**: raise the weight of the UVs in the simplifier, and the clothes' share.
+- **Clothes that poke through**: thighs lie at the corners of the hip, outside a round; use a fuller curve than an ellipse.
+- **Changing what a hero wears by default** touches saves: bump `SAVE_VERSION`, migrate, add a test.
+- Outline ink sinks behind the surface (`sink`): too little and every strand gets a black line.
+
+## Before you show it
+
+1. Outline shared with the sheet ≥ 0.90 from the front, and nothing red or blue you can't explain.
+2. Colours within about 10 of the sheet at a dozen places.
+3. Front, side, back, three quarters, eyes close, ears close, hands, feet: each looked at in full size.
+4. All expressions; every weapon at rest and ready; running, striking; noon and night in the valley.
+5. `tsc`, unit tests, `smoke`, `vrm:check`.
+6. Tell the owner plainly what still differs. That list is what the next round is made of.

@@ -1,10 +1,12 @@
 /**
  * Pack a character built from model sheets (assets-src/characters) for the game: npx tsx scripts/assets/pack-painted.ts <in.vrm> <hero>
- * → public/assets/models/vrm/<hero>.vrm, and <hero>-warrior.webp, <hero>-ranger.webp: her clothes in the other colours.
+ * → public/assets/models/vrm/<hero>.vrm, and <hero>-warrior.webp, <hero>-ranger.webp: her clothes in the other colours. Where the builder
+ *   painted other colours itself (<in>.<dye>.png beside the model), those are packed instead.
  *
  * The same picture and the same shapes, smaller: quantized normals and weights, meshopt buffers, a WebP sheet, and only the
  * morph targets an expression uses. Triangles go where neither the outline nor the paint would move by a hair's breadth.
  */
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
@@ -14,7 +16,7 @@ const [from, hero] = process.argv.slice(2);
 const DIR = 'public/assets/models/vrm';
 
 /** How many triangles each material may keep, and how far its surface may move, m: the game allows a hero 45,000 with a weapon in hand. */
-const BUDGET: Array<[RegExp, number, number]> = [[/Liner/, 2600, 0.005], [/HAIR/, 10500, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]];
+const BUDGET: Array<[RegExp, number, number]> = [[/Liner/, 2400, 0.006], [/HAIR/, 12300, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]];
 
 /** What the plum, the violets and the lavender become: hue of the plum, hue of the violets, how strong, how light. */
 const DYES: Record<string, [number, number, number, number]> = { warrior: [354, 344, 1.0, 1.0], ranger: [152, 166, 0.72, 0.86] };
@@ -70,8 +72,12 @@ for (const mesh of json.meshes) {
       const [p, normal, uv] = [read(a.POSITION), read(a.NORMAL), read(a.TEXCOORD_0)];
       const extra = new Float32Array((p.length / 3) * 5);
       for (let i = 0; i < p.length / 3; i++) extra.set([normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
+      // What is seen from nearest, the strands before her face, stays as it was made.
+      const still = new Uint8Array(p.length / 3);
+      for (const [a0, a1] of primitive.extras?.keep ?? []) still.fill(1, a0, a1);
+      delete primitive.extras;
       const [, most, move] = BUDGET.find(([name]) => name.test(material.name))!;
-      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], null, Math.min(was, most) * 3, move, ['LockBorder', 'ErrorAbsolute']);
+      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], still, Math.min(was, most) * 3, move, ['LockBorder', 'ErrorAbsolute']);
     }
     console.log(`  ${material.name}: ${was} → ${index.length / 3}`);
     // Only the points that are still in use.
@@ -133,9 +139,15 @@ const out = writer.finish(json);
 await writeFile(`${DIR}/${hero}.vrm`, out);
 console.log(`${hero}.vrm: ${out.length >> 10} KB (sheet ${sheet.length >> 10}) · ${triangles} triangles · ${used.length} morph targets`);
 
-const { data, info } = await sharp(picture).resize(2048, 2048).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-await Promise.all(Object.entries(DYES).map(async ([name, colours]) => {
-  const webp = await sharp(dye(data, colours), { raw: { width: info.width, height: info.height, channels: 4 } }).removeAlpha().webp({ quality: 84, smartSubsample: true }).toBuffer();
+const small = (image: sharp.Sharp): Promise<Buffer> => image.removeAlpha().webp({ quality: 84, smartSubsample: true }).toBuffer();
+const painted = ['ivory', 'lagoon', 'coral', 'midnight'].filter((name) => existsSync(`${from}.${name}.png`));
+const colours: Array<[string, () => Promise<Buffer>]> = painted.map((name) => [name, () => small(sharp(`${from}.${name}.png`).resize(2048, 2048))]);
+if (!painted.length) {
+  const { data, info } = await sharp(picture).resize(2048, 2048).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (const [name, to] of Object.entries(DYES)) colours.push([name, () => small(sharp(dye(data, to), { raw: { width: info.width, height: info.height, channels: 4 } }))]);
+}
+await Promise.all(colours.map(async ([name, make]) => {
+  const webp = await make();
   await writeFile(`${DIR}/${hero}-${name}.webp`, webp);
   console.log(`${hero}-${name}.webp: ${webp.length >> 10} KB`);
 }));

@@ -379,9 +379,9 @@ class Model:
         self.lift = lift
         self.rig, self.size, self.parts, self.charts = rig, size, [], {}
 
-    def put(self, name, v, f, uv, chart, w, material="cloth", n=None, morph=None, extra=None):
-        """`uv` 0..1 on the chart; `extra`: more values a point carries for the paint."""
-        self.parts.append(dict(name=name, v=v, f=f, uv=uv, chart=chart, w=w, material=material, n=normals(v, f) if n is None else n, morph=morph, extra=extra or {}))
+    def put(self, name, v, f, uv, chart, w, material="cloth", n=None, morph=None, extra=None, keep=False):
+        """`uv` 0..1 on the chart; `extra`: more values a point carries for the paint; `keep`: the packer leaves its shape alone."""
+        self.parts.append(dict(name=name, v=v, f=f, uv=uv, chart=chart, w=w, material=material, n=normals(v, f) if n is None else n, morph=morph, extra=extra or {}, keep=keep))
 
     def chart(self, name, w, h, paint, at=None):
         """`paint(q)`: colours (n, 3 or 4) for points with q.p, q.n, q.uv and what else the part carries. The first part put on a chart is the one painted."""
@@ -458,6 +458,19 @@ class Model:
                 sheet[y - 4 : y + img.shape[0] + 4, x - 4 : x + img.shape[1] + 4] = np.pad(img, ((4, 4), (4, 4), (0, 0)), "edge")
         return sheet
 
+    def toe(self, rgb):
+        # The game's film curve (Khronos neutral) takes the least of the three channels down, so darks turn garish: the paint
+        # is given what the curve will take, and a colour comes out as it was mixed.
+        c = rgb / np.float32(255)
+        c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+        low = c.min(-1, keepdims=True)
+        c = c + (np.where(low < 0.04, np.sqrt(low / 6.25), low + 0.04) - low) * self.lift
+        c = np.clip(c, 0, 1)
+        return (np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055) * 255 + 0.5).astype(np.uint8)
+
+    def recolour(self):
+        return self.toe(self.bake()[..., :3])
+
     def write(self, out, title, materials, springs, colliders):
         """`materials`: key → name, shade, blend (None, 'cut', 'blend'), outline. `springs`: prefix → stiffness, gravity, drag, radius, collider groups."""
         rig, base = self.rig, self.rig.base
@@ -472,13 +485,15 @@ class Model:
             inv = np.linalg.inv(M)
             c = self.charts[p["chart"]]
             used, ix = np.unique(p["f"], return_inverse=True)
-            g = groups.setdefault(p["material"], dict(v=[], n=[], uv=[], j=[], w=[], f=[], m=[], base=0))
+            g = groups.setdefault(p["material"], dict(v=[], n=[], uv=[], j=[], w=[], f=[], m=[], base=0, keep=[]))
             g["v"].append(np.einsum("nij,nj->ni", inv, p["v"] - T)[used])
             g["n"].append(unit(np.einsum("nij,nj->ni", inv, p["n"]))[used])
             g["uv"].append((p["uv"][used] * (c["w"], c["h"]) + c["at"]) / self.size)
             g["j"].append(ids[used]); g["w"].append(ww[used])
             g["f"].append(ix.reshape(-1, 3) + g["base"])
             g["m"].append(p["morph"][:, used] if p["morph"] is not None else None)
+            if p["keep"]:
+                g["keep"].append([g["base"], g["base"] + len(used)])
             g["base"] += len(used)
         nodes = [dict(name="Root", children=[1])]
         index = {n: i + 1 for i, n in enumerate(order)}
@@ -508,6 +523,8 @@ class Model:
             g = groups[k]
             c = lambda n, ty: np.concatenate(g[n]).astype(ty)
             d = dict(attributes=dict(POSITION=add(c("v", np.float32), "VEC3", 5126, 34962, True), NORMAL=add(c("n", np.float32), "VEC3", 5126, 34962), TEXCOORD_0=add(c("uv", np.float32), "VEC2", 5126, 34962), JOINTS_0=add(c("j", np.uint16), "VEC4", 5123, 34962), WEIGHTS_0=add(c("w", np.float32), "VEC4", 5126, 34962)), indices=add(c("f", np.uint32).reshape(-1, 1), "SCALAR", 5125, 34963), material=keys.index(k))
+            if g["keep"]:
+                d["extras"] = dict(keep=g["keep"])
             if g["m"][0] is not None:
                 d["targets"] = [dict(POSITION=add(q, "VEC3", 5126, 34962, True)) for q in np.concatenate(g["m"], 1).astype(np.float32)]
             print(k, g["base"], "points", sum(map(len, g["f"])), "triangles")
@@ -520,14 +537,7 @@ class Model:
             ibm[i, 3, :3] = -rig.TPOSE[n]
         skin = dict(inverseBindMatrices=add(ibm.reshape(-1, 16), "MAT4", 5126), joints=[index[n] for n in order], skeleton=1)
         nodes += [dict(name="Face", mesh=0, skin=0), dict(name="Body", mesh=1, skin=0), dict(name="secondary")]
-        # The game's film curve (Khronos neutral) takes the least of the three channels down, so darks turn garish: the paint
-        # is given what the curve will take, and a colour comes out as it was mixed.
-        c = sheet[..., :3] / np.float32(255)
-        c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-        low = c.min(-1, keepdims=True)
-        c = c + (np.where(low < 0.04, np.sqrt(low / 6.25), low + 0.04) - low) * self.lift
-        c = np.clip(c, 0, 1)
-        sheet[..., :3] = (np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055) * 255 + 0.5).astype(np.uint8)
+        sheet[..., :3] = self.toe(sheet[..., :3])
         buf = io.BytesIO()
         Image.fromarray(sheet, "RGBA").save(buf, "PNG", compress_level=1)
         picture = blob(buf.getvalue())
