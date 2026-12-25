@@ -371,9 +371,6 @@ const HOLD: Record<'gale' | 'storm' | 'solar' | 'light' | 'void', ChargeLayer> =
   void: { beds: [{ family: 'wind_loop', gain: 1, rate: 0.55 }], from: 260, to: 800, notes: [38, 45], shimmer: 0.12, gain: 0.65 },
 };
 
-/** #163: the wind of a glide: warm and soft, under everything else, coming and going (`Audio.glide`). */
-export const GLIDE_WIND: ChargeLayer = { beds: [{ family: 'wind_loop', gain: 1, rate: 0.8 }], from: 380, to: 1900, notes: [], gain: 0.75 };
-
 /** The eleven Water Forms: one element, each its own size, movement and weight. */
 const TIDAL: AudioCue[] = [
   // First, Water Surface Slash: one clean cut through water.
@@ -587,8 +584,8 @@ export const CUES: Record<string, AudioCue> = {
     weight: 'cataclysm',
   },
   zolgrand_gather: { release: L([s('zol_draw', 1)]), priority: 5, tier: 'heavy' },
-  // The air taking hold as a glide opens.
-  glide_open: { release: GALE.breath(0.8), priority: 1, tier: 'faint' },
+  // One breath of air under a glide: no low end and never a steady tone, or it turns into an engine.
+  glide_breath: { release: L([s('wind_gust', 1, { rate: 0.72, hp: 420, lp: 2600, in: 0.8 })]), priority: 1, tier: 'faint' },
   step: {
     release: mix(at(0.8, GALE.rush(1.4)), ARCANE.breath(0.25, 0.24)),
     // Arrival: a soft air-pop where the blink lands.

@@ -17,6 +17,8 @@ import { HandArts } from './HandArts';
 
 /** Seconds the second weapon stays out after its skill, so the next one of its own costs nothing. */
 const LINGER = 0.55;
+/** Seconds the first weapon takes to come back, when nothing hurries it. */
+const RETURN = 0.3;
 /** …and a free hand that gathered and has nothing to cast. */
 const UNUSED = 0.12;
 /** The flash as it changes hands, by weapon. */
@@ -74,8 +76,8 @@ export class SecondHand extends HandArts {
     this.audio.cue(FAMILY[family].blade ? 'second_steel' : 'second_magic', { at: this.playerPos });
   }
 
-  private takeUpWeapon(family: WeaponFamily): boolean {
-    if (!this.mage.take(family, SECOND_DRAW)) return false;
+  private takeUpWeapon(family: WeaponFamily, seconds = SECOND_DRAW): boolean {
+    if (!this.mage.take(family, seconds)) return false;
     this.idle = 0;
     this.takenAt = this.elapsed;
     // Coming back is quiet: only a borrowed weapon announces itself.
@@ -106,7 +108,7 @@ export class SecondHand extends HandArts {
       this.idle = 0;
       this.mage.gather(free, family, SECOND_DRAW);
       this.announce(family);
-    } else this.takeUpWeapon(family);
+    } else if (this.takeUpWeapon(family)) this.mage.lead(spell);
   }
 
   protected override beginCharge(spell: Parameters<HandArts['beginCharge']>[0]): void {
@@ -161,6 +163,7 @@ export class SecondHand extends HandArts {
         try {
           this.castSpell(next.spell);
         } finally {
+          this.mage.endLead();
           this.skillShotPoint = skillShotPoint;
           this.skillShotPath = skillShotPath;
           this.wallLine = wallLine;
@@ -174,6 +177,6 @@ export class SecondHand extends HandArts {
     // Gathered for nothing (a charge let go, a step that needs no pose): back to the weapon.
     if (this.idle < (this.mage.gathering ? UNUSED : LINGER) && !pilgrim.dead) return;
     if (this.mage.hand === pilgrim.family) this.mage.endFree();
-    else this.takeUpWeapon(pilgrim.family);
+    else this.takeUpWeapon(pilgrim.family, RETURN);
   }
 }

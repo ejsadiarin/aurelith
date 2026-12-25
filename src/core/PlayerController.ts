@@ -591,7 +591,7 @@ export class PlayerController extends CameraDirector {
     // and flight pitch. A slightly underdamped spring so it settles alive.
     const grounded = !this.airborne && !this.flight.active;
     this.glideAmount = THREE.MathUtils.damp(this.glideAmount, this.gliding ? 1 : 0, this.airborne ? 5 : 11, dt);
-    this.audio.glide(this.gliding ? 0.55 + 0.45 * Math.min(1, this.loco.speed / LOCOMOTION.glide.speed) : 0);
+    this.audio.glide(this.gliding);
     const jumpLean = this.gliding ? GLIDE_LEAN[0] + GLIDE_LEAN[1] * Math.min(1, this.loco.speed / LOCOMOTION.glide.speed) : this.airborne ? THREE.MathUtils.clamp(this.jumpVelocity * 0.014, -0.07, 0.075) : 0;
     const flightLean = this.flightPitch * this.flightAmount;
     const accelLean = grounded ? THREE.MathUtils.clamp(this.loco.accel * 0.0034, -0.11, 0.075) : 0;
@@ -705,7 +705,7 @@ export class PlayerController extends CameraDirector {
     if (this.gliding && !this.flight.active) this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
     this.gliding = false;
     this.carriedDown = false;
-    this.audio.glide(0);
+    this.audio.glide(false);
   }
 
   /** #163: jump held in a fall opens the glide; letting go, a rise or anything that moves the hero ends it. */

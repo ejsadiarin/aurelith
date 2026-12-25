@@ -1,13 +1,14 @@
 /**
  * A staff or wand carried as the second weapon (#176) is on nobody's back in a
- * fight: it floats beside the shoulder and casts by itself. The free hand's
- * gesture leads it (`combat/freeHand`): it draws back while the hand gathers,
- * goes with the cast, and drifts home. Runs after the carry has set it on the
- * back, where it stays at rest.
+ * fight: it hovers round the shoulders and casts by itself. The free hand's
+ * gesture leads it (`combat/freeHand`), the element says from which side: it
+ * goes there round the back, never through the hero, and stays until the next
+ * spell or until it wanders. Runs after the carry has set it on the back or in
+ * the belt, where it is at rest.
  */
 import * as THREE from 'three';
 import type { GestureId } from '../../combat/freeHand';
-import type { WeaponFamily } from '../../game/builds';
+import type { School, WeaponFamily } from '../../game/builds';
 import { damp } from '../characters/ProceduralKit';
 import type { SwingState } from './WeaponPose';
 import type { Held } from './procedural/Arms';
@@ -16,12 +17,28 @@ type V3 = readonly [number, number, number];
 /** The grip, metres from the chest (+X the hero's left, +Z ahead), and where the head points. */
 type Spot = readonly [at: V3, to: V3];
 
-/** Both on the left; beside a bow everything is mirrored, as the hand is. */
+/** At the left shoulder, a little behind. */
 const REST: Record<'staff' | 'wand', Spot> = {
-  staff: [[0.56, -0.08, -0.2], [0.1, 1, -0.1]],
-  wand: [[0.46, 0.2, -0.06], [0.12, 1, 0.12]],
+  staff: [[0.56, -0.02, -0.24], [0.1, 1, -0.1]],
+  wand: [[0.48, 0.22, -0.16], [0.12, 1, 0.12]],
 };
-/** While the hand gathers, and as the spell leaves. */
+/** Which shoulder a spell leaves from (1 left, −1 right), and whether the weapon goes once round the hero after it. No entry: the other one than last time. */
+const FROM: Partial<Record<School, { side: 1 | -1; round?: 1 | -1; up?: number }>> = {
+  solar: { side: 1 },
+  gale: { side: -1, round: -1 },
+  frost: { side: -1 },
+  tide: { side: 1, round: 1 },
+  storm: { side: 1, up: 0.28 },
+  stone: { side: -1 },
+  light: { side: 1, up: 0.12 },
+};
+/** The right hand holds a weapon: over there it keeps higher and wider. */
+const RIGHT = { up: 0.24, wide: 1.25 };
+/** Seconds the turn round the hero takes, and how far out. */
+const ROUND = { seconds: 0.85, out: 0.45 };
+/** Seconds without a spell until it wanders to the other shoulder. */
+const WANDER = 3.2;
+/** While the hand gathers, and as the spell leaves: on the left, mirrored for the right. */
 const LED: Record<GestureId, readonly [gather: Spot, cast: Spot]> = {
   cast: [[[0.52, 0, -0.32], [0.1, 0.9, -0.45]], [[0.42, 0.12, 0.32], [-0.06, 0.45, 0.9]]],
   hurl: [[[0.44, 0.34, -0.3], [0.05, 0.45, -0.9]], [[0.38, 0.24, 0.42], [-0.05, 0.1, 1]]],
@@ -51,6 +68,8 @@ const _backQ = new THREE.Quaternion();
 const _scale = new THREE.Vector3();
 const _world = new THREE.Matrix4();
 
+const TAU = Math.PI * 2;
+
 export const floats = (family: WeaponFamily | null): family is 'staff' | 'wand' => family === 'staff' || family === 'wand';
 
 export class FloatingWeapon {
@@ -58,8 +77,18 @@ export class FloatingWeapon {
   private weight = 0;
   private family: WeaponFamily | null = null;
   private time = 0;
-  private readonly at = new THREE.Vector3();
+  /** Round the hero: from straight ahead by way of the left, 0…2π, so no way between two places leads through the front. */
+  private around = 0;
+  private out = 0;
+  private height = 0;
   private readonly turn = new THREE.Quaternion();
+  private side: 1 | -1 = 1;
+  /** Seconds since the last spell or change of side. */
+  private quiet = 0;
+  private key = -1;
+  /** 0…1 of a turn round the hero, and which way. */
+  private round = 1;
+  private way = 1;
   /** How far it hangs behind the hero's own movement (hero space), m. */
   private readonly lag = new THREE.Vector3();
   private readonly was = new THREE.Vector3();
@@ -67,22 +96,56 @@ export class FloatingWeapon {
   /** `chest`: its height over the root, m. */
   constructor(private readonly chest: number) {}
 
+  /** The weapon in the air now. */
+  get aloft(): WeaponFamily | null {
+    return this.weight > 0.3 ? this.family : null;
+  }
+
   /** Nothing floats now. */
   rest(): void {
     this.weight = 0;
     this.family = null;
   }
 
-  update(dt: number, held: Held, family: 'staff' | 'wand', first: WeaponFamily, up: boolean, swing: SwingState | null, root: THREE.Object3D): void {
+  /** Let go by the hand at `p`, `q` (hero space). */
+  release(p: THREE.Vector3, q: THREE.Quaternion, family: 'staff' | 'wand'): void {
+    this.weight = 1;
+    this.family = family;
+    this.settle(p.x, p.y, p.z);
+    this.turn.copy(q);
+    this.lag.set(0, 0, 0);
+    this.side = -1;
+    this.quiet = 0;
+    this.round = 1;
+  }
+
+  private settle(x: number, y: number, z: number): void {
+    this.around = (Math.atan2(x, z) + TAU) % TAU;
+    this.out = Math.hypot(x, z);
+    this.height = y;
+  }
+
+  update(dt: number, held: Held, family: 'staff' | 'wand', up: boolean, swing: SwingState | null, root: THREE.Object3D): void {
     const object = held.object;
     const hand = object.parent;
     if (!hand) return;
     this.time += dt;
+    this.quiet += dt;
     const fresh = this.family !== family;
     this.family = family;
     const spec = swing?.path.spec;
     const gesture = spec?.gesture;
     const led = swing && spec && gesture ? LED[gesture] : null;
+    const from = led && spec?.school ? FROM[spec.school] : undefined;
+    if (led && swing && swing.key !== this.key) {
+      this.key = swing.key;
+      this.side = from?.side ?? (this.side === 1 ? -1 : 1);
+    }
+    if (led) this.quiet = 0;
+    else if (this.quiet > WANDER) {
+      this.quiet = 0;
+      this.side = this.side === 1 ? -1 : 1;
+    }
     // Gone out of a fight; a spell calls it out at once.
     this.weight = damp(this.weight, up || led ? 1 : 0, led ? 20 : 5, dt);
 
@@ -95,32 +158,52 @@ export class FloatingWeapon {
     this.was.copy(_now);
 
     let spot = REST[family];
-    let rate = 7;
+    // From shoulder to shoulder it takes its time.
+    let rate = 2.6;
     if (led && swing && spec) {
-      if (swing.time < spec.release - STRIKE) [spot, rate] = [led[0], 15];
-      else if (swing.time < spec.release + spec.active + 0.12) [spot, rate] = [led[1], 26];
+      const live = spec.release + spec.active;
+      if (swing.time < spec.release - STRIKE) [spot, rate] = [led[0], 17];
+      else if (swing.time < live + 0.12) [spot, rate] = [led[1], 26];
+      if (swing.time < spec.release) this.round = 1;
+      else if (from?.round && this.round >= 1 && swing.time >= live && swing.time - dt < live) {
+        this.round = 0;
+        this.way = from.round;
+      }
     }
-    const side = first === 'bow' ? -1 : 1;
+    this.round = Math.min(1, this.round + dt / ROUND.seconds);
+    const { side } = this;
+    const right = side === -1;
     const calm = led ? 0.25 : 1;
     const [at, to] = spot;
-    _p.set(at[0] * side, this.chest + at[1] + Math.sin(this.time * 1.7) * 0.035 * calm, at[2] + Math.cos(this.time * 1.1) * 0.015 * calm);
-    _d.set(to[0] * side + Math.sin(this.time * 1.3) * 0.04 * calm, to[1] + (led ? swing!.aim * to[2] : 0), to[2]).normalize();
+    const x = at[0] * side;
+    const z = at[2];
+    // It is never still: a slow drift about its place, up and down and nearer and farther.
+    const around = ((Math.atan2(x, z) + TAU) % TAU) + Math.sin(this.time * 0.9) * 0.2 * calm;
+    const out = Math.hypot(x, z) * (right ? RIGHT.wide : 1) + Math.sin(this.time * 1.1) * 0.03 * calm;
+    const height = this.chest + at[1] + (right ? RIGHT.up : 0) + (led ? (from?.up ?? 0) : 0) + Math.sin(this.time * 1.7) * 0.045 * calm;
+    _d.set(to[0] * side + Math.sin(this.time * 1.3) * 0.06 * calm, to[1] + (led && swing ? swing.aim * to[2] : 0), to[2]).normalize();
     _q.setFromUnitVectors(UP, _d).multiply(_twist.setFromAxisAngle(UP, Math.sin(this.time * 0.5) * 0.5));
     const k = fresh ? 1 : 1 - Math.exp(-rate * dt);
-    this.at.lerp(_p, k);
-    this.turn.slerp(_q, k);
+    this.around += (around - this.around) * k;
+    this.out += (out - this.out) * k;
+    this.height += (height - this.height) * k;
+    this.turn.slerp(_q, fresh ? 1 : 1 - Math.exp(-Math.max(rate, 6) * dt));
     if (this.weight < 0.002) return;
 
-    // From where it is worn to where it floats, out round the shoulder.
+    // From where it is worn to where it hovers, out round the shoulder.
     hand.updateWorldMatrix(true, false);
     object.updateMatrix();
     _world.multiplyMatrices(hand.matrixWorld, object.matrix).decompose(_back, _backQ, _scale);
     const w = this.weight;
-    _p.copy(this.at).add(this.lag);
-    _p.x += side * 0.25 * Math.sin(Math.PI * w);
+    const u = this.round * this.round * (3 - 2 * this.round);
+    const swirl = u * TAU * this.way;
+    const angle = this.around + swirl;
+    const far = this.out + Math.sin(Math.PI * u) * ROUND.out;
+    _p.set(Math.sin(angle) * far + side * 0.2 * Math.sin(Math.PI * w), this.height + Math.sin(Math.PI * u) * 0.12, Math.cos(angle) * far).add(this.lag);
     root.localToWorld(_p);
     _back.lerp(_p, w);
-    _backQ.slerp(_q.copy(_root).multiply(this.turn), w);
+    _q.copy(_root).multiply(_twist.setFromAxisAngle(UP, swirl)).multiply(this.turn);
+    _backQ.slerp(_q, w);
     hand.getWorldQuaternion(_hand);
     object.quaternion.copy(_hand.invert()).multiply(_backQ);
     object.position.copy(hand.worldToLocal(_back));

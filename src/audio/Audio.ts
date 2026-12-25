@@ -1,6 +1,6 @@
 import { BossMusic } from './music/BossMusic';
 import { renderPlace, Soundscape, type Surroundings } from './Soundscape';
-import { CUES, COMBAT_FAMILIES, GLIDE_WIND, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
+import { CUES, COMBAT_FAMILIES, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
 import { ChargeVoice, layerSeconds, playLayer, type CueSource } from './cuePlayer';
 import { makeSynthCtx, noise as synthNoise, tone as synthTone } from './synth';
 import { airCutoff, makePanner, placeListener, type Vec3 } from './spatial';
@@ -1189,29 +1189,18 @@ export class AudioDirector {
     g.linearRampToValueAtTime(1, when + seconds + 0.01);
   }
 
-  private wind: ChargeVoice | null = null;
+  private nextBreath = 0;
 
-  /** #163: the wind of a glide, 0..1, called every frame. */
-  glide(level: number): void {
+  /** #163: a glide, called every frame: now and then a soft breath of air, and quiet between them. */
+  glide(gliding: boolean): void {
     const e = this.engine;
     if (!e) return;
     const now = e.ctx.currentTime;
-    if (level <= 0) {
-      const voice = this.wind;
-      this.wind = null;
-      if (!voice) return;
-      voice.stop(now, false);
-      window.setTimeout(() => voice.disconnect(), 1000);
-      return;
+    if (!gliding) this.nextBreath = 0;
+    else if (now >= this.nextBreath) {
+      this.cue('glide_breath', { gain: 0.32 + Math.random() * 0.13 });
+      this.nextBreath = now + 2.8 + Math.random() * 1.6;
     }
-    if (!this.wind) {
-      if (!this.source || e.ctx.state !== 'running' || this._muted) return;
-      this.wind = new ChargeVoice(this.source, e.sfxBus, GLIDE_WIND, now);
-      this.cue('glide_open');
-    }
-    // Long, slow breaths of it, never twice the same.
-    const gust = 0.5 + 0.3 * Math.sin(now * 1.15) + 0.2 * Math.sin(now * 0.47 + 1);
-    this.wind.set(level * (0.25 + 0.7 * gust), now);
   }
 
   /** The breath of a held art (#108): it brightens and swells with the charge, and never climbs in pitch. */

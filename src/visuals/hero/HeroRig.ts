@@ -258,7 +258,8 @@ export class HeroRig implements HeroBody {
     this.other = other;
     showArms(this.arms, family, this.shieldWorn, other);
     this.weaponPose.shield = this.arms.shield.visible;
-    this.weaponPose.reset();
+    this.weaponPose.change();
+    this.carry.handOver();
     this.carry.show(first, family === first ? other : family);
     this.graph.setClass(FAMILY[family].kit);
     const { fists } = this.arms.families[family];

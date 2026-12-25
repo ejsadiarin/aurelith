@@ -131,12 +131,26 @@ REELS.gestures = [
 /** On the side the staff floats. */
 const FLOAT_CAM: Scene['cam'] = [[-3.4, 2, 26.4], [-0.2, 1.3, 29.3]];
 REELS.floating = [
-  { id: 'rest', caption: 'Katana + staff · it leaves the back as the fight begins, and floats beside you', setup: `${pair('katana', 'staff', [0, 27.8])}; __a.stance.force('rest', true)`, beats: [[1, "__a.cast('bolt')"], [1.6, "__a.cast('bolt')"], [2.2, "__a.cast('bolt')"]], seconds: 4, cam: [[2.6, 2, 33], [0.1, 1.2, 29.6]] },
-  { id: 'katana', caption: 'Katana + staff · Starfall, Thunderclap, Frost Nova', setup: pair('katana', 'staff', ...FOES), beats: [[0.4, lent('starfall', 22)], [2.2, lent('thunder', 23)], [3.8, lent('nova', 26)]], seconds: 5.6, cam: FLOAT_CAM },
-  { id: 'slow', caption: 'Half speed · the hand leads, the staff follows', setup: pair('katana', 'staff', [0, 20]), beats: [[0.3, lent('zoltraak', 20)]], slow: true, seconds: 3, cam: [[-2.5, 1.9, 27], [-0.2, 1.3, 29.5]] },
-  { id: 'axe', caption: 'Greataxe + wand · Zoltraak, Chain Lightning, then the axe', setup: pair('greataxe', 'wand', [0, 25.5], [2, 23], [-2, 23]), beats: [[0.4, lent('zoltraak', 24)], [1.7, lent('chainbolt', 24)], [3.1, "__a.cast('bolt')"]], seconds: 4.8, cam: FLOAT_CAM },
-  { id: 'spear', caption: 'Staff + spear · while the spear fights, the staff floats', setup: pair('staff', 'spear', [0, 27]), beats: [[0.4, lent('stormpoints', 26)], [4, lent('starfall', 25)]], seconds: 6.2, cam: FLOAT_CAM },
-  { id: 'run', caption: 'In play · running, cutting, casting', setup: pair('katana', 'staff', [6, 20], [9, 20]), beats: [[0.2, key('KeyD', true)], [1, lent('zoltraak', 20)], [2, lent('chainbolt', 20)], [3.2, key('KeyD', false)], [3.5, "__a.cast('bolt')"]], seconds: 4.6 },
+  { id: 'idle', caption: 'Katana + staff · it hovers round your shoulders while you fight', setup: `${pair('katana', 'staff', [0, 27.8])}; __a.stance.force('rest', true)`, beats: [[0.6, "__a.cast('bolt')"], [1.2, "__a.cast('bolt')"], [5, "__a.cast('bolt')"]], seconds: 8, cam: [[1.6, 2.2, 33.4], [0, 1.3, 29.6]] },
+  { id: 'sides', caption: 'Fire on the left · wind on the right, and once round you', setup: pair('katana', 'staff', [0, 22]), beats: [[0.5, lent('starfall', 21)], [2.3, lent('cyclone', 21)], [4.6, lent('wildfire', 22)]], seconds: 6.6, cam: [[1.2, 2.5, 34], [0, 1.3, 28.5]] },
+  { id: 'more', caption: 'Ice on the right · water circles you · lightning from above', setup: pair('longsword', 'staff', [0, 22]), beats: [[0.5, lent('icespears', 21)], [2.8, lent('riptide', 21)], [5.2, lent('thunder', 22)]], seconds: 7, cam: [[1.2, 2.5, 34], [0, 1.3, 28.5]] },
+  { id: 'wand', caption: 'Twin longswords + wand · Zoltraak, from one side and then the other', setup: pair('twinblades', 'wand', [0, 20]), beats: [[0.4, lent('zoltraak', 20)], [1.5, lent('zoltraak', 20)], [2.6, lent('zoltraak', 20)]], seconds: 4.2, cam: [[1, 2.2, 33], [0, 1.4, 28.5]] },
+  { id: 'spear', caption: 'Staff + spear · it leaves the hand, hovers, and comes back', setup: pair('staff', 'spear', [0, 26.8]), beats: [[0.6, lent('icicle', 26)], [3, lent('undertow', 25)]], seconds: 5.4, cam: [[1.8, 2.2, 33.4], [0, 1.3, 29.2]] },
+];
+/** #176: one blade after the other, close and at half speed. */
+const BLADE_CAM: Scene['cam'] = [[-3.2, 1.9, 27.2], [0, 1.1, 29.6]];
+const blades = (id: string, first: string, second: string, art: string, z: number, caption: string, more: Array<[number, string]> = [], slow = true): Scene => ({ id, caption, setup: pair(first, second, [0, 26.6]), beats: [[0.3, lent(art, z)], ...more], slow, seconds: slow ? 4.6 : 5, cam: BLADE_CAM });
+REELS.bowstaff = [
+  { id: 'bow', caption: 'Bow + staff', setup: pair('bow', 'staff', [0, 22]), beats: [[0.4, "__a.cast('bolt')"], [1.6, lent('starfall', 21)], [3.2, lent('zoltraak', 21)]], seconds: 4.6, cam: [[-2.6, 2, 26.8], [0, 1.3, 29.4]] },
+  { id: 'axe', caption: 'Greataxe + staff', setup: pair('greataxe', 'staff', [0, 22]), beats: [[0.4, lent('icespears', 21)], [2.4, lent('cyclone', 21)]], seconds: 4.4, cam: [[2, 2.2, 33.4], [0, 1.3, 29.2]] },
+];
+REELS.changes = [
+  blades('axe', 'katana', 'greataxe', 'faultline', 22, 'Katana to greataxe · half speed'),
+  blades('sword', 'greataxe', 'longsword', 'sunder', 26.6, 'Greataxe to longsword · half speed'),
+  blades('twins', 'katana', 'twinblades', 'windshear', 24, 'Katana to twin longswords · half speed'),
+  blades('spear', 'longsword', 'spear', 'icicle', 26, 'Longsword to spear · half speed'),
+  blades('draw', 'spear', 'katana', 'galedraw', 25, 'Spear to katana · half speed'),
+  { ...blades('flow', 'katana', 'greataxe', 'sunrend', 26.6, 'Full speed · cut, cut, the axe, cut', [], false), beats: [[0.3, "__a.cast('bolt')"], [0.8, "__a.cast('bolt')"], [1.5, lent('sunrend', 26.6)], [3.3, "__a.cast('bolt')"], [3.8, "__a.cast('bolt')"]] },
 ];
 const takeWing = `${key('KeyO', true)}; ${key('KeyO', false)}; ${key('Space', true)}; await __a.step(75); ${key('Space', false)}; await __a.step(40)`;
 const ground: Shot = [[9, 6.5, 41], [0, 0.5, 19]];

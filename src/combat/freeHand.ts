@@ -13,7 +13,7 @@
  * Pure data: no three.js.
  */
 import type { SpellId } from '../game/types';
-import { SECOND_DRAW, weaponAllows, type WeaponFamily } from '../game/builds';
+import { ART_REQUIREMENT, SECOND_DRAW, weaponAllows, type WeaponFamily } from '../game/builds';
 import { ACTION_ANIMS, type ActionId } from './abilityAnims';
 import { actionLength, type ActionAnim } from './AnimEvents';
 import type { HandShape, SwingKey, SwingSpec, V3 } from './swings';
@@ -261,6 +261,7 @@ const SEEN = { windup: 0.05, active: 0.05, recovery: 0.25 };
 
 function swingOf(first: WeaponFamily, hold: Hold, art: SpellId, id: GestureId, own: Pick<ActionAnim, 'windup' | 'active' | 'recovery'>): SwingSpec {
   const gesture = GESTURES[id];
+  const need = ART_REQUIREMENT[art];
   const hands = EXACT[art] ?? timed(gesture, own);
   const last = hands.length - 1;
   const keys = hands.map((key, i): SwingKey => ({ ...key, ...(i === 0 || i === last ? hold.near : hold.low) }));
@@ -271,6 +272,7 @@ function swingOf(first: WeaponFamily, hold: Hold, art: SpellId, id: GestureId, o
     release: SECOND_DRAW + own.windup,
     active: own.active,
     gesture: id,
+    school: need.kind === 'spell' ? need.school : undefined,
     left: 'own',
     shot: hold.left ? 'r' : 'l',
     hands: hold.left ? { r: shape, l: 'fist' } : { r: 'fist', l: shape },

@@ -504,7 +504,14 @@ export class WeaponPose {
     this.solve(left);
   }
 
-  /** After a teleport or a change of weapon: nothing to carry over. */
+  /** Another weapon in the hands: they go on from where they are. */
+  change(): void {
+    if (this.right) this.right.key = NaN;
+    if (this.left) this.left.key = NaN;
+    this.haftKey = -3;
+  }
+
+  /** After a teleport: nothing to carry over. */
   reset(): void {
     this.right?.forget();
     this.left?.forget();

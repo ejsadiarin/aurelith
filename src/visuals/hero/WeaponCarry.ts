@@ -34,6 +34,10 @@ interface Item {
   pull: THREE.Vector3;
   pole: THREE.Vector3;
   arc: THREE.Vector3;
+  /** Where it was last seen (hero space), and from there on its way after a change of weapons (#176): seconds left. */
+  shown: { p: THREE.Vector3; q: THREE.Quaternion };
+  from: { p: THREE.Vector3; q: THREE.Quaternion };
+  left: number;
 }
 
 const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
@@ -51,6 +55,9 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _axis = new THREE.Vector3();
 const _pole = new THREE.Vector3();
+/** Seconds a weapon let go of takes home, or one without a scabbard into the hand. */
+const HOMEWARD = 0.24;
+const _m = new THREE.Matrix4();
 /** A walking staff stands nearly plumb. */
 const PLUMB = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0, -0.06));
 
@@ -160,6 +167,9 @@ export class WeaponCarry {
         pull: rest.pull ?? v(0, 0, 0),
         pole: rest.pole ?? v(-0.6, -0.5, 0.3),
         arc: rest.arc ?? v(0, 0, 0),
+        shown: { p: v(0, 0, 0), q: new THREE.Quaternion() },
+        from: { p: v(0, 0, 0), q: new THREE.Quaternion() },
+        left: 0,
       };
     };
     const add = (family: WeaponFamily, ...rest: Parameters<typeof place> extends [Held, ...infer R] ? R : never): void => {
@@ -233,6 +243,50 @@ export class WeaponCarry {
     }
   }
 
+  /** #176: a weapon is put away and another taken up: both go on from where they are now. */
+  handOver(): void {
+    for (const family of WEAPON_FAMILIES) for (const item of this.items[family]) {
+      item.from.p.copy(item.shown.p);
+      item.from.q.copy(item.shown.q);
+      item.left = item.held.object.visible ? HOMEWARD : 0;
+    }
+    this.caught = this.floating.aloft;
+  }
+  /** What is taken up now was floating: it comes to the hand, not out of a belt. */
+  private caught: WeaponFamily | null = null;
+
+  /** The rest of the way home, or into the hand. */
+  private travel(item: Item, dt: number, root: THREE.Object3D): void {
+    if (item.left <= 0) return;
+    item.left -= dt;
+    const u = Math.min(1, 1 - item.left / HOMEWARD);
+    const e = u * u * (3 - 2 * u);
+    const object = item.held.object;
+    const hand = object.parent;
+    if (!hand) return;
+    hand.updateWorldMatrix(true, false);
+    object.updateMatrix();
+    _m.multiplyMatrices(hand.matrixWorld, object.matrix).decompose(_goalP, _goalQ, _s);
+    _p.copy(item.from.p).addScaledVector(item.arc, Math.sin(Math.PI * e) * 0.8);
+    root.localToWorld(_p);
+    _goalP.lerpVectors(_p, _goalP, e);
+    _q.copy(_root).multiply(item.from.q).slerp(_goalQ, e);
+    hand.getWorldQuaternion(_handQ);
+    object.quaternion.copy(_handQ.invert()).multiply(_q);
+    object.position.copy(hand.worldToLocal(_goalP));
+  }
+
+  /** Remember where it is seen now. */
+  private note(item: Item, root: THREE.Object3D): void {
+    const object = item.held.object;
+    if (!object.parent) return;
+    object.parent.updateWorldMatrix(true, false);
+    object.updateMatrix();
+    _m.multiplyMatrices(object.parent.matrixWorld, object.matrix).decompose(_p, _q, _s);
+    item.shown.p.copy(root.worldToLocal(_p));
+    item.shown.q.copy(_rootInv).multiply(_q);
+  }
+
   /** `other`: the weapon that is worn while `family` is in use (#160); a staff or wand floats, led by the `swing` of the free hand (#176). */
   update(dt: number, stance: Stance, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D, other: WeaponFamily | null = null, swing: SwingState | null = null): void {
     const arm = this.arms.families[family];
@@ -242,12 +296,23 @@ export class WeaponCarry {
     root.updateWorldMatrix(true, false);
     root.getWorldQuaternion(_root);
     _rootInv.copy(_root).invert();
-    if (!walkingStaff(family)) for (const item of this.items[family]) this.move(item, stance);
+    if (stance.weapon >= 1 && stance.reach <= 0 || this.caught !== family) this.caught = null;
+    if (!walkingStaff(family) && !this.caught) for (const item of this.items[family]) this.move(item, stance);
     if (other) for (const item of this.items[other]) this.move(item, AWAY);
-    if (floats(other)) this.floating.update(dt, this.arms.families[other].held[0], other, family, !stance.relaxed, swing, root);
-    else this.floating.rest();
+    if (floats(other)) {
+      const item = this.items[other][0];
+      // Out of the hand into the air, not by way of the back.
+      if (item.left > 0) this.floating.release(item.from.p, item.from.q, other);
+      item.left = 0;
+      this.floating.update(dt, item.held, other, !stance.relaxed, swing, root);
+    } else this.floating.rest();
     if (this.shield && this.arms.shield.visible) this.move(this.shield, stance);
     if (walkingStaff(family) && stance.drawn < 1) this.plant(arm.held[0], 1 - stance.drawn);
+    // One that comes out of a scabbard is brought by the hand itself (`move`).
+    for (const item of this.items[family]) if (!item.arm || family === 'wand') this.travel(item, dt, root);
+    if (other) for (const item of this.items[other]) this.travel(item, dt, root);
+    for (const item of this.items[family]) this.note(item, root);
+    if (other) for (const item of this.items[other]) this.note(item, root);
   }
 
   /** A staff or spear stays in the hand and stands upright beside the walker. */

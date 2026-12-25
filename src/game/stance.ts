@@ -46,13 +46,17 @@ export class Stance {
   /** Seconds of the running quick draw; 0 = none. */
   private quick = 0;
 
+  /** #176: seconds a change of weapons takes (0 = none), and how far it is. */
+  private changing = 0;
+  private changed = 0;
+
   get forced(): StanceForce {
     return this.force_;
   }
 
   /** The body carries itself relaxed. */
   get relaxed(): boolean {
-    return this.quick === 0 && this.drawn < 0.5;
+    return this.quick === 0 && this.changing === 0 && this.drawn < 0.5;
   }
 
   /** New journey, respawn, teleport: whatever is wanted next is simply so. */
@@ -82,6 +86,7 @@ export class Stance {
       return;
     }
     const seconds = Math.min(STANCE.quick, release * 0.7);
+    this.changing = 0;
     if (seconds < 0.01) this.snap(true);
     else {
       this.quick = this.quick > 0 ? Math.min(this.quick, seconds) : seconds;
@@ -93,6 +98,11 @@ export class Stance {
   swap(seconds: number): void {
     this.snap(false);
     this.act(seconds);
+    // The whole way, only faster: hand to the hilt, out, and up.
+    this.quick = 0;
+    this.drawn = 1;
+    this.changing = seconds;
+    this.changed = 0;
   }
 
   /** The draw / put away key; does nothing in a fight. */
@@ -116,6 +126,14 @@ export class Stance {
       this.snap(want);
       return;
     }
+    if (this.changing > 0) {
+      const p = (this.changed += dt / this.changing);
+      this.reach = smooth(p < 0.3 ? p / 0.3 : (1 - p) / 0.7);
+      this.weapon = smooth((p - 0.26) / 0.1);
+      this.out = smooth((p - 0.3) / 0.4);
+      if (p >= 0.999) this.snap(true);
+      return;
+    }
     if (this.quick > 0) {
       const step = dt / this.quick + 1e-6;
       this.weapon = Math.min(1, this.weapon + step);
@@ -136,7 +154,7 @@ export class Stance {
   }
 
   private snap(ready: boolean): void {
-    this.quick = 0;
+    this.quick = this.changing = 0;
     this.drawn = this.weapon = this.out = ready ? 1 : 0;
     this.reach = 0;
     this.state = ready ? 'ready' : 'rest';

@@ -31,7 +31,8 @@ import { WeaponModels } from './hero/procedural/WeaponModels';
 import { vrmRigRequested } from './vrm/flag';
 import type { FreeHandCast } from '../combat/freeHand';
 import { BLADE_SWINGS } from '../combat/bladeSwings';
-import { castSpeed, FAMILY, type WeaponFamily } from '../game/builds';
+import { castSpeed, FAMILY, SECOND_DRAW, type WeaponFamily } from '../game/builds';
+import type { SwingSpec } from '../combat/swings';
 import { needsWeapon, Stance, type StanceForce, type StanceState } from '../game/stance';
 
 export interface MageMotion {
@@ -377,6 +378,21 @@ export class Mage {
     return true;
   }
 
+  /** #176: the windup a weapon is drawn into, held until its skill is performed. */
+  private leading: SwingSpec | null = null;
+
+  /** The body goes into the windup of `skill` while its weapon is still on the way. */
+  lead(skill: string): void {
+    const id = skill as ActionId;
+    const swing = ((this.family === 'twinblades' && TWIN_ANIMS[id]) || ACTION_ANIMS[id as keyof typeof ACTION_ANIMS])?.swing ?? null;
+    if (swing) this.swingKey++;
+    this.leading = swing;
+  }
+
+  endLead(): void {
+    this.leading = null;
+  }
+
   /** #176: a spell of `lender` cast with the free hand, and the seconds its gathering takes. */
   private free: { cast: FreeHandCast; lender: WeaponFamily; lead: number; time: number; begun: boolean } | null = null;
 
@@ -413,6 +429,7 @@ export class Mage {
 
   /** The free hand has nothing more to cast. */
   endFree(): void {
+    this.leading = null;
     if (!this.free) return;
     this.free = null;
     this.mountFocus();
@@ -472,6 +489,8 @@ export class Mage {
    */
   perform(id: ActionId, handlers: ActionHandlers = {}, at?: THREE.Vector3): ActionAnim {
     let spec: ActionAnim;
+    const lead = this.leading;
+    this.leading = null;
     // #176: what comes after the free hand's spell is the held weapon's again.
     const own = this.free && !this.free.begun ? this.free.cast.actions.get(id) : undefined;
     if (!own) this.endFree();
@@ -499,8 +518,8 @@ export class Mage {
     if (needsWeapon(id)) this.drawing.act(spec.windup);
     this.timeline.start(id, spec, handlers);
     this.actionKey++;
-    // The gathering and the spell are one movement.
-    if (!free) this.swingKey++;
+    // The gathering and the spell are one movement, and so are the draw and the blow.
+    if (!free && (!lead || lead !== spec.swing)) this.swingKey++;
     this.stageClip = '';
     this.castKind = id === 'mend' ? 'heal' : 'bolt';
     this.castTime = 0;
@@ -671,16 +690,17 @@ export class Mage {
     const free = this.free;
     // #176: the gathering, held at its end while a charge goes on; an action that has to wait for it waits.
     const gathers = free !== null && (!free.begun || (free.time < free.lead && this.timeline.time <= 0));
-    const path = gathers ? free.cast.gather : pose ? spec?.swing : undefined;
+    const leading = !gathers && !pose ? this.leading : null;
+    const path = gathers ? free.cast.gather : pose ? spec?.swing : (leading ?? undefined);
     if (path) {
       if (gathers) free.time = Math.min(free.lead, free.time + dt);
       // A new state per movement only: the clock moves on in place.
-      if (!this.swing || this.swing.key !== this.swingKey) this.swing = { path: pathOf(path), time: 0, key: this.swingKey, blend: spec?.blend ?? 0.12, aim: this.aimPitch };
+      if (!this.swing || this.swing.key !== this.swingKey) this.swing = { path: pathOf(path), time: 0, key: this.swingKey, blend: leading ? SECOND_DRAW : (spec?.blend ?? 0.12), aim: this.aimPitch };
       if (free) {
         this.swing.path = pathOf(path);
         this.swing.aim = this.aimPitch;
       }
-      this.swing.time = gathers ? free.time : this.timeline.time + (free?.lead ?? 0);
+      this.swing.time = gathers ? free.time : leading ? 0 : this.timeline.time + (free?.lead ?? 0);
     } else this.swing = null;
     this.rigInput.swing = this.swing;
     this.rigInput.stance = this.drawing;

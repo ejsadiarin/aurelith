@@ -187,6 +187,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/training/*` | Training Grounds director, side panel, DPS stats, hitbox overlay |
 | `src/combat/HitProbe.ts` | records hit-query shapes for the hitbox overlay |
 | `src/game/*` | content tables, classes, enemies, flight, Pilgrim stats, skills |
+| `src/visuals/hero/FloatingWeapon.ts` | a staff or wand as second weapon (#176) hovers round the shoulders and casts by itself: `LED` places it per gesture, `FROM` picks the side per element. A change of blades is one movement: `Stance.swap`, `Mage.lead` (the windup begins on the way), `WeaponCarry.handOver` (the other one travels home). Films: `showcase floating`, `showcase changes` |
 | `src/ui/SkillPicker.ts` | click a key, take another skill for it (#176): one popup for the bar (right click, out of a fight; a left click always casts) and the Pairs tab's key list; skills by weapon, each with its weapon's picture. `npm run pairs:check` |
 | `src/ui/UI.ts`, `src/ui/Minimap.ts` | DOM HUD, panels, journal; the minimap (the world map's painting and marks round the hero) |
 | `src/audio/Audio.ts` | generative score (+ #17 combat percussion layer) and the mixer (#17): music/ambience duck stage, hitstop low-pass, SFX gate (impact silence), limiter + analyser meter, 32 voices with priority stealing; cue engine (`cue`, `chargeStart/Level/Stop`); every cue part is trimmed to its loudness tier (`levels.ts`, #108); legacy synth casts/impacts kept as a fallback, deduped per task against cues |
