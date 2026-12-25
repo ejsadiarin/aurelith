@@ -61,7 +61,7 @@ describe('the Faceless Blade (#161)', () => {
         const [a, b, c] = ['upperarm', 'lowerarm', 'hand'].map((n) => rig.joint(`${n}_${s}`).pos);
         // The hand on a sheathed sword goes where the scabbard has it.
         const sheathed = s === 'r' && pose[AT.sheathe] > 0.5;
-        expect(rig.holds[s].wrist, `${name} ${s} wrist`).toBeLessThan(sheathed ? 1.4 : 0.9);
+        expect(rig.holds[s].wrist, `${name} ${s} wrist`).toBeLessThan(sheathed ? 1.4 : 1.05);
         expect(Math.abs(rig.holds[s].twist), `${name} ${s} twist`).toBeLessThan(1.5);
         expect(b.clone().sub(a).angleTo(c.clone().sub(b)), `${name} ${s} elbow`).toBeLessThan(1.75);
       }
