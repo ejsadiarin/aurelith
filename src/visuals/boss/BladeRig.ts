@@ -94,7 +94,7 @@ export class BladeRig extends PoseRig {
       _thumb.copy(along).addScaledVector(_fore, -along.dot(_fore));
       _back.copy(_bent).addScaledVector(_fore, -_bent.dot(_fore)).negate();
       hold.twist = Math.atan2(_side.crossVectors(_back, _thumb).dot(_fore), _back.dot(_thumb)) * out;
-      return wall(hold.wrist, WRIST) + wall(hold.twist, TWIST) + 0.7 * swivel * swivel + (0.12 + 2.4 * strict) * roll * roll + 60 * Math.max(0, long - a - b + 0.02);
+      return wall(hold.wrist, WRIST) + wall(hold.twist, TWIST) + 0.7 * swivel * swivel + (0.12 + 0.9 * strict) * roll * roll + 60 * Math.max(0, long - a - b + 0.02);
     };
     let best = Infinity;
     let [swivel, roll] = [hold.swivel, hold.roll];
