@@ -47,6 +47,15 @@ const TUNE: Record<VrmMaterialClass, Tune> = {
   cloth: { toony: 0.92, shift: -0.02, shade: 0xffffff, outline: 0.0026, sink: 0.04, rim: 0.6 },
 };
 
+/** Characters built from drawings (`Painted` in the material's name): inked like them, dark and heavier, with deeper shade. */
+const INKED: Record<VrmMaterialClass, Tune> = {
+  skin: { ...TUNE.skin, shift: 0.1, outline: 0.0036, sink: 0.002, rim: 0.05 },
+  overlay: TUNE.overlay,
+  hair: { ...TUNE.hair, shift: -0.05, outline: 0.0034, sink: 0.008, rim: 0.2 },
+  cloth: { ...TUNE.cloth, shift: -0.12, outline: 0.0034, sink: 0.012, rim: 0.25 },
+};
+const INK = new THREE.Color(0x1a0a10);
+
 const _grey = new THREE.Color();
 const RIM = new THREE.Color(0xffd9a0);
 const OUTLINE: Record<VrmMaterialClass, THREE.Color> = {
@@ -109,7 +118,8 @@ function finish(material: MToonMaterial, kind: VrmMaterialClass, blush: Blush, s
     float inkEdge = 1.0 - max( dot( viewDir, normal ), 0.0 );
     float inkSun = smoothstep( -0.05, 0.3, dot( normal, inkL ) );`];
   if (rim > 0) parts.push(`col += ( diffuseColor.rgb * 0.7 + 0.3 ) * M_SUN * smoothstep( 0.66, 0.72, inkEdge ) * inkSun * ${f(rim)};`);
-  if (kind === 'hair') parts.push(`
+  // Hair painted with its own gloss (assets-src/characters) needs no second one.
+  if (kind === 'hair' && !/Painted/.test(material.name)) parts.push(`
     vec3 inkN = normalize( normal * mat3( viewMatrix ) );
     float inkLock = sin( uv.x * 71.0 ) * 0.6 + sin( uv.x * 163.0 + 1.7 ) * 0.4;
     float inkBand = inkN.y - 0.56 - 0.035 * inkLock;
@@ -159,7 +169,8 @@ export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak 
       seen.add(material);
       if (!(material instanceof MToonMaterial)) continue;
       const kind = classify(material.name);
-      const tune = TUNE[kind];
+      const painted = /Painted/.test(material.name);
+      const tune = (painted ? INKED : TUNE)[kind];
       material.shadingToonyFactor = tune.toony;
       material.shadingShiftFactor = tune.shift;
       material.shadeColorFactor.multiply(new THREE.Color(tune.shade));
@@ -181,12 +192,13 @@ export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak 
       if (material.isOutline) {
         material.outlineWidthMode = 'screenCoordinates';
         material.outlineWidthFactor = tune.outline;
-        material.outlineColorFactor.copy(OUTLINE[kind]);
+        material.outlineColorFactor.copy(painted ? INK : OUTLINE[kind]);
         material.outlineLightingMixFactor = 0.6;
         sinkOutline(material, tune.sink);
       }
       finish(material, kind, blush, soak);
-      if (face) drawFace(material, face, kind === 'hair' ? 0.05 : 0);
+      // Painted hair keeps its locks where its drawings have them.
+      if (face) drawFace(material, face, kind === 'hair' && !painted ? 0.05 : 0, painted ? 0.2 : 0.95);
       material.vertexShader = material.vertexShader.replace('#include <shadowmap_vertex>', LIFTED_SHADOWS);
       for (const map of [material.map, material.shadeMultiplyTexture]) {
         if (map && map.anisotropy < 4) {

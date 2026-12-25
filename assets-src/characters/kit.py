@@ -1,0 +1,555 @@
+"""What a character built from model sheets needs, whoever it is: the CC0 base body, bones, weights, shapes, and the paint.
+
+  - Paint is baked: every part has its own unwrapped chart, and a function gives the colour of each point of the body
+    (its place, its normal, its chart), so a seam runs on round the body and stays crisp however small the drawing was.
+  - Edges (a fringe, the tips of hair, a cut-out) are cut into the mesh (`cut_along`), never into the picture.
+
+Space: VRM 0 (it looks to -z, its left is -x, y up), metres. Parts are made in the drawing's stance; `write` takes them back to the T pose.
+"""
+import io
+import json
+import math
+import multiprocessing
+import struct
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+P = lambda *a: np.array(a, float)
+unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
+FINGERS = ("Index", "Middle", "Ring", "Little", "Thumb")
+ARM = ("Arm", "Hand", *FINGERS)
+
+
+def smooth(x, a, b):
+    t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def at(table, y):
+    t = np.array(table, float)
+    return np.stack([np.interp(y, t[:, 0], t[:, i]) for i in range(1, t.shape[1])], -1)
+
+
+def curve(table, y):
+    """Like `at`, without corners (Catmull-Rom through the rows)."""
+    t = np.array(table, float)
+    y = np.clip(np.asarray(y, float), t[0, 0], t[-1, 0])
+    i = np.clip(np.searchsorted(t[:, 0], y, "right") - 1, 0, len(t) - 2)
+    h = t[i + 1, 0] - t[i, 0]
+    u = ((y - t[i, 0]) / h)[..., None]
+    d = np.gradient(t[:, 1:], t[:, 0], axis=0)
+    a, b, da, db = t[i, 1:], t[i + 1, 1:], d[i] * h[..., None], d[i + 1] * h[..., None]
+    return (2 * u**3 - 3 * u**2 + 1) * a + (u**3 - 2 * u**2 + u) * da + (-2 * u**3 + 3 * u**2) * b + (u**3 - u**2) * db
+
+
+def turn(a, b):
+    """The least turn that takes direction a to b."""
+    a, b = unit(a), unit(b)
+    v, c = np.cross(a, b), a @ b
+    K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + K + K @ K / (1 + c)
+
+
+def about(axis, a):
+    x, y, z = unit(np.asarray(axis, float))
+    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K
+
+
+# ---------------------------------------------------------------- the base body's file
+
+
+class Base:
+    TYPES = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+    WIDE = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4, MAT4=16)
+
+    def __init__(self, path):
+        b = open(path, "rb").read()
+        n = struct.unpack("<I", b[12:16])[0]
+        self.J, self.BIN = json.loads(b[20 : 20 + n]), b[28 + n :]
+        assert self.J["extensions"]["VRM"]["meta"]["licenseName"] == "CC0"
+        self.node = {n["name"]: i for i, n in enumerate(self.J["nodes"])}
+        self.up = {c: i for i, d in enumerate(self.J["nodes"]) for c in d.get("children", [])}
+        self.world = {}
+        for r in self.J["scenes"][0]["nodes"]:
+            self._walk(r, np.zeros(3))
+
+    def _walk(self, i, p):
+        self.world[i] = p + np.array(self.J["nodes"][i].get("translation", [0, 0, 0]), float)
+        for c in self.J["nodes"][i].get("children", []):
+            self._walk(c, self.world[i])
+
+    def acc(self, i):
+        a = self.J["accessors"][i]
+        v = self.J["bufferViews"][a["bufferView"]]
+        w = self.WIDE[a["type"]]
+        return np.frombuffer(self.BIN, self.TYPES[a["componentType"]], a["count"] * w, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, w).copy()
+
+    def was(self, name):
+        return self.world[self.node["J_" + name]]
+
+    def mesh(self, name):
+        m = next(m for m in self.J["meshes"] if m["name"].startswith(name))
+        node = next(n for n in self.J["nodes"] if n.get("mesh") == self.J["meshes"].index(m))
+        return m, [self.J["nodes"][j]["name"][2:] for j in self.J["skins"][node["skin"]]["joints"]]
+
+    def material(self, prim):
+        return self.J["materials"][prim["material"]]["name"]
+
+    def image(self, prim):
+        img = self.J["images"][self.J["textures"][self.J["materials"][prim["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
+        v = self.J["bufferViews"][img["bufferView"]]
+        o = v.get("byteOffset", 0)
+        return Image.open(io.BytesIO(self.BIN[o : o + v["byteLength"]])).convert("RGBA")
+
+
+# ---------------------------------------------------------------- bones and weights
+
+
+class Rig:
+    """TPOSE: the joints at rest; POSED: in the drawing's stance; BEND: the turn each bone has there."""
+
+    def __init__(self, base, posed, hand, curl=0.2, head=1.0):
+        """`posed`: the joints as drawn; arms and fingers follow from them. `hand`, `head`: their size against the base body's."""
+        self.base, self.hand = base, hand
+        self.POSED, self.TPOSE, self.BEND, self.PARENT = dict(posed), {}, {}, {}
+        for n in ("Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"):
+            self.TPOSE[f"Bip_C_{n}"] = posed[f"Bip_C_{n}"]
+        for s, x in (("L", -1), ("R", 1)):
+            for n in ("Shoulder", "UpperLeg", "LowerLeg", "Foot", "ToeBase"):
+                self.TPOSE[f"Bip_{s}_{n}"] = posed[f"Bip_{s}_{n}"]
+            a, e, h = (posed[f"Bip_{s}_{n}"] for n in ("UpperArm", "LowerArm", "Hand"))
+            out = P(x, 0, 0)
+            self.TPOSE[f"Bip_{s}_UpperArm"] = a
+            self.TPOSE[f"Bip_{s}_LowerArm"] = a + out * np.linalg.norm(e - a)
+            self.TPOSE[f"Bip_{s}_Hand"] = self.TPOSE[f"Bip_{s}_LowerArm"] + out * np.linalg.norm(h - e)
+            self.BEND[f"Bip_{s}_UpperArm"] = turn(out, e - a)
+            self.BEND[f"Bip_{s}_LowerArm"] = turn(out, h - e)
+            self.BEND[f"Bip_{s}_Hand"] = turn(out, P(x * 0.12, -1, 0.02))
+            for f in FINGERS:
+                for k in (1, 2, 3):
+                    n, up = f"Bip_{s}_{f}{k}", f"Bip_{s}_Hand" if k == 1 else f"Bip_{s}_{f}{k-1}"
+                    self.TPOSE[n] = self.TPOSE[f"Bip_{s}_Hand"] + (base.was(n) - base.was(f"Bip_{s}_Hand")) * hand
+                    self.BEND[n] = self.BEND[up] @ about(P(0, 0, x), -(curl / 2 if f == "Thumb" else curl))
+                    self.POSED[n] = self.POSED[up] + self.BEND[up] @ (self.TPOSE[n] - self.TPOSE[up])
+        self.BONES = list(self.TPOSE)
+        for n in self.BONES:
+            self.BEND.setdefault(n, np.eye(3))
+            self.PARENT[n] = None if n == "Bip_C_Hips" else base.J["nodes"][base.up[base.node["J_" + n]]]["name"][2:]
+        self.head = lambda q: posed["Bip_C_Head"] + (np.asarray(q) - base.was("Bip_C_Head")) * head
+        for s in "LR":
+            n = f"Adj_{s}_FaceEye"
+            self.TPOSE[n] = self.POSED[n] = self.head(base.was(n))
+            self.BEND[n], self.PARENT[n] = np.eye(3), "Bip_C_Head"
+            self.BONES.append(n)
+        self.NAMES = list(self.BONES)  # chains are added
+
+    def chain(self, prefix, pts, parent):
+        out = []
+        for k, p in enumerate(pts):
+            n = f"Sec_{prefix}{k}"
+            self.NAMES.append(n)
+            self.TPOSE[n] = self.POSED[n] = np.asarray(p, float)
+            self.BEND[n], self.PARENT[n] = np.eye(3), parent if k == 0 else out[-1]
+            out.append(n)
+        return out
+
+    def column(self, names, first, d, w=None, k=1.0):
+        """Weights down a chain: `d` 0 at `first` (what holds the chain), 1 its first joint free, and on."""
+        w = Weights(self, len(d)) if w is None else w
+        d = np.clip(d, 0, len(names) - 1e-6)
+        j = d.astype(int)
+        for q in range(len(names) + 1):
+            w.w[:, self.NAMES.index(first if q == 0 else names[q - 1])] += k * (np.where(j == q, 1 - (d - j), 0) + np.where(j + 1 == q, d - j, 0))
+        return w
+
+
+class Weights:
+    """Weights while a part is made: any bones, the four strongest in the end."""
+
+    def __init__(self, rig, n):
+        self.rig, self.w = rig, np.zeros((n, 320), np.float32)
+
+    def add(self, name, k):
+        self.w[:, self.rig.NAMES.index(name)] += k
+        return self
+
+    def done(self):
+        w = self.w[:, : len(self.rig.NAMES)]
+        top = np.argsort(-w, 1)[:, :4]
+        ww = np.take_along_axis(w, top, 1)
+        ww /= np.maximum(ww.sum(1, keepdims=True), 1e-9)
+        return np.where(ww > 0, top, 0), ww
+
+
+def near(rig, v, bv, bw, k=6, only=None):
+    """The body's weights at the nearest points of it."""
+    pick = np.arange(len(bv)) if only is None else np.nonzero(only)[0]
+    out = Weights(rig, len(v))
+    for i in range(0, len(v), 1500):
+        d = ((v[i : i + 1500, None] - bv[pick][None]) ** 2).sum(-1)
+        ix = np.argpartition(d, k, 1)[:, :k]
+        w = 1 / (np.take_along_axis(d, ix, 1) + 1e-6)
+        w /= w.sum(1, keepdims=True)
+        out.w[i : i + 1500, : bw.shape[1]] = (bw[pick][ix] * w[..., None]).sum(1)
+    return out
+
+
+# ---------------------------------------------------------------- shapes
+
+
+def normals(v, f):
+    n = np.zeros_like(v)
+    q = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    for i in range(3):
+        np.add.at(n, f[:, i], q)
+    # Points in one place share their normal.
+    _k, inv = np.unique(np.round(v * 2e4).astype(np.int64), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    m = np.zeros((inv.max() + 1, 3))
+    np.add.at(m, inv, n)
+    return unit(m[inv])
+
+
+def quads(nu, nv, closed=False):
+    i, j = np.meshgrid(np.arange(nu if closed else nu - 1), np.arange(nv - 1))
+    a, b = j * nu + i, j * nu + (i + 1) % nu
+    c, d = a + nu, b + nu
+    q = np.stack([a, b, d, c], -1).reshape(-1, 4)
+    return np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
+
+
+def outward(v, f, centre):
+    """Faces turned to look away from `centre` (a point, or one for every face)."""
+    q = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    return f[:, ::-1] if (q * (v[f].mean(1) - centre)).sum() < 0 else f
+
+
+def grid_uv(nu, nv):
+    u, v = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv))
+    return np.stack([u.ravel(), v.ravel()], 1)
+
+
+def finer(v, f, extras):
+    """Every triangle in four."""
+    e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
+    u, ei = np.unique(e, axis=0, return_inverse=True)
+    ei = ei.ravel().reshape(3, -1).T + len(v)
+    mix = lambda x: np.concatenate([x, (x[u[:, 0]] + x[u[:, 1]]) / 2])
+    f = np.concatenate([np.stack([f[:, 0], ei[:, 0], ei[:, 2]], 1), np.stack([f[:, 1], ei[:, 1], ei[:, 0]], 1), np.stack([f[:, 2], ei[:, 2], ei[:, 1]], 1), ei])
+    return mix(v), f, [mix(x) for x in extras]
+
+
+def cut_along(v, w, f, g):
+    """Points `v` (with `w` going along) and triangles, cut where `g`, a value for every point, passes zero: what is above it stays."""
+    g = np.where(np.abs(g) < 1e-4, 1e-4, g)
+    on = g > 0
+    n = on[f].sum(1)
+    mixed = (n == 1) | (n == 2)
+    m, lone = f[mixed], n[mixed] == 1
+    k = np.argmax(on[m] == lone[:, None], 1)  # the corner that is alone on its side
+    a, b, c = (np.take_along_axis(m, ((k + i) % 3)[:, None], 1)[:, 0] for i in range(3))
+    e = np.sort(np.concatenate([np.stack([a, b], 1), np.stack([a, c], 1)]), 1)
+    u, ix = np.unique(e, axis=0, return_inverse=True)
+    ix = ix.ravel() + len(v)
+    t = (g[u[:, 0]] / (g[u[:, 0]] - g[u[:, 1]]))[:, None]
+    p, q = ix[: len(m)], ix[len(m) :]
+    f2 = np.concatenate([f[n == 3], np.stack([a, p, q], 1)[lone], np.stack([p, b, c], 1)[~lone], np.stack([p, c, q], 1)[~lone]])
+    mix = lambda x: np.concatenate([x, x[u[:, 0]] * (1 - t) + x[u[:, 1]] * t])
+    v, w = mix(v), mix(w)
+    used, inv = np.unique(f2, return_inverse=True)
+    return v[used], w[used], inv.reshape(-1, 3)
+
+
+def inside(poly, x, y):
+    """How far within a closed outline a point lies (negative: outside)."""
+    q = np.array(poly, float)
+    r = np.roll(q, -1, 0)
+    d, odd = np.full(x.shape, 1e9), np.zeros(x.shape, bool)
+    for (ax, ay), (bx, by) in zip(q, r):
+        t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / max((bx - ax) ** 2 + (by - ay) ** 2, 1e-9), 0, 1)
+        d = np.minimum(d, np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)))
+        odd ^= ((ay > y) != (by > y)) & (x < (bx - ax) * (y - ay) / (by - ay if by != ay else 1e-9) + ax)
+    return np.where(odd, d, -d)
+
+
+def to_line(pts, x, y):
+    """How far a point lies from a line of points."""
+    d = np.full(x.shape, 1e9)
+    for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
+        t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / max((bx - ax) ** 2 + (by - ay) ** 2, 1e-9), 0, 1)
+        d = np.minimum(d, np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)))
+    return d
+
+
+# ---------------------------------------------------------------- the drawings
+
+
+def grow(m, r):
+    for ax in (0, 1):
+        n = m.shape[ax]
+        c = np.concatenate([np.zeros_like(np.take(m, [0], ax), np.int32), np.cumsum(m, ax, dtype=np.int32)], ax)
+        i = np.arange(n)
+        m = np.take(c, np.minimum(i + r + 1, n), ax) > np.take(c, np.maximum(i - r, 0), ax)
+    return m
+
+
+shrink = lambda m, r: ~grow(~m, r)
+
+
+def spread(rgb, m):
+    """Colour where the mask is false, from the nearest colours there are (a pyramid)."""
+    n = rgb.shape[2]
+    c, w = (rgb * m[..., None]).astype(np.float32), m.astype(np.float32)
+    levels = [(c, w)]
+    while min(levels[-1][1].shape) > 2:
+        c, w = levels[-1]
+        h, k = (w.shape[0] + 1) // 2, (w.shape[1] + 1) // 2
+        cc, ww = np.zeros((h, k, n), np.float32), np.zeros((h, k), np.float32)
+        for i in (0, 1):
+            for j in (0, 1):
+                a = w[i::2, j::2]
+                ww[: a.shape[0], : a.shape[1]] += a
+                cc[: a.shape[0], : a.shape[1]] += c[i::2, j::2]
+        k_ = np.maximum(ww, 1e-6)
+        levels.append((cc / k_[..., None] * np.minimum(ww, 1)[..., None], np.minimum(ww, 1)))
+    c, w = levels[-1]
+    c = c / np.maximum(w, 1e-6)[..., None]
+    for cc, ww in levels[-2::-1]:
+        up = np.asarray([np.asarray(Image.fromarray(c[..., i]).resize((ww.shape[1], ww.shape[0]), Image.BILINEAR)) for i in range(n)]).transpose(1, 2, 0)
+        c = cc + up * (1 - ww)[..., None]
+    return c
+
+
+def blur(a, r):
+    if a.ndim == 3:
+        return np.stack([blur(a[..., i], r) for i in range(a.shape[2])], -1)
+    return _blur(a.astype(np.float32), r)
+
+
+def _blur(a, r):
+    n = max(int(r * 3), 1)
+    k = np.exp(-0.5 * (np.arange(-n, n + 1) / r) ** 2)
+    k /= k.sum()
+    for ax in (0, 1):
+        q = np.pad(a, [(n, n) if i == ax else (0, 0) for i in (0, 1)], "edge")
+        a = sum(np.take(q, np.arange(a.shape[ax]) + i, ax) * k[i] for i in range(2 * n + 1))
+    return a
+
+
+def sample(img, x, y):
+    """A picture between its pixels, by cubics: no steps when it is enlarged."""
+    one = img.ndim == 2
+    im = img[..., None] if one else img
+    h, w = im.shape[:2]
+    x, y = np.clip(x - 0.5, 0, w - 1.001), np.clip(y - 0.5, 0, h - 1.001)
+    i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+    u, v = x - i, y - j
+    # B-splines: smooth, and a little soft.
+    ker = lambda t: ((1 - t) ** 3 / 6, (3 * t**3 - 6 * t**2 + 4) / 6, (-3 * t**3 + 3 * t**2 + 3 * t + 1) / 6, t**3 / 6)
+    ku, kv = ker(u), ker(v)
+    out = 0
+    for a in range(4):
+        for b in range(4):
+            out = out + im[np.clip(j + b - 1, 0, h - 1), np.clip(i + a - 1, 0, w - 1)] * (ku[a] * kv[b])[..., None]
+    return out[..., 0] if one else out
+
+
+# ---------------------------------------------------------------- parts, their charts, the file
+
+
+class Model:
+    def __init__(self, rig, size=4096, lift=0.9):
+        self.lift = lift
+        self.rig, self.size, self.parts, self.charts = rig, size, [], {}
+
+    def put(self, name, v, f, uv, chart, w, material="cloth", n=None, morph=None, extra=None):
+        """`uv` 0..1 on the chart; `extra`: more values a point carries for the paint."""
+        self.parts.append(dict(name=name, v=v, f=f, uv=uv, chart=chart, w=w, material=material, n=normals(v, f) if n is None else n, morph=morph, extra=extra or {}))
+
+    def chart(self, name, w, h, paint, at=None):
+        """`paint(q)`: colours (n, 3 or 4) for points with q.p, q.n, q.uv and what else the part carries. The first part put on a chart is the one painted."""
+        self.charts[name] = dict(w=w, h=h, paint=paint, at=at)
+
+    def pack(self):
+        free = [(0, 0, self.size, self.size)]
+
+        def take(x, y, w, h):
+            nonlocal free
+            out = []
+            for a, b, c, d in free:
+                if x >= a + c or x + w <= a or y >= b + d or y + h <= b:
+                    out.append((a, b, c, d))
+                    continue
+                out += [r for r in ((a, b, x - a, d), (x + w, b, a + c - x - w, d), (a, b, c, y - b), (a, y + h, c, b + d - y - h)) if r[2] > 8 and r[3] > 8]
+            free = [r for i, r in enumerate(out) if not any(i != j and r[0] >= q[0] and r[1] >= q[1] and r[0] + r[2] <= q[0] + q[2] and r[1] + r[3] <= q[1] + q[3] and (r != q or i > j) for j, q in enumerate(out))]
+
+        for c in sorted(self.charts.values(), key=lambda c: (c["at"] is None, -max(c["w"], c["h"]))):
+            if c["at"] is None:
+                fit = [r for r in free if r[2] >= c["w"] + 8 and r[3] >= c["h"] + 8]
+                assert fit, ("no room", c["w"], c["h"], free)
+                r = min(fit, key=lambda r: min(r[2] - c["w"], r[3] - c["h"]))
+                c["at"] = (r[0] + 4, r[1] + 4)
+            take(c["at"][0] - 4, c["at"][1] - 4, c["w"] + 8, c["h"] + 8)
+
+    def _bake(self, name):
+        c = self.charts[name]
+        done = np.zeros((c["h"], c["w"]), bool)
+        img = np.zeros((c["h"], c["w"], 4), np.float32)
+        for p in [p for p in self.parts if p["chart"] == name]:
+            ids = Image.new("I", (c["w"], c["h"]), 0)
+            d = ImageDraw.Draw(ids)
+            q = p["uv"] * (c["w"], c["h"])
+            for i, t in enumerate(q[p["f"]].reshape(-1, 6).tolist()):
+                d.polygon(t, fill=i + 1, outline=i + 1)
+            ids = np.asarray(ids)
+            ys, xs = np.nonzero((ids > 0) & ~done)
+            if not len(ys):
+                continue
+            f = p["f"][ids[ys, xs] - 1]
+            a, b, e = (q[f[:, i]] for i in range(3))
+            pt = np.stack([xs + 0.5, ys + 0.5], 1)
+            den = (b[:, 0] - a[:, 0]) * (e[:, 1] - a[:, 1]) - (e[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+            den = np.where(np.abs(den) < 1e-9, 1e-9, den)
+            k1 = ((pt[:, 0] - a[:, 0]) * (e[:, 1] - a[:, 1]) - (e[:, 0] - a[:, 0]) * (pt[:, 1] - a[:, 1])) / den
+            k2 = ((b[:, 0] - a[:, 0]) * (pt[:, 1] - a[:, 1]) - (pt[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])) / den
+            k = np.clip(np.stack([1 - k1 - k2, k1, k2], 1), -0.5, 1.5)
+            k /= k.sum(1, keepdims=True)
+            mix = lambda x: (x[f] * (k[..., None] if x.ndim == 2 else k)).sum(1)
+            pt = type("Points", (), dict(p=mix(p["v"]), n=unit(mix(p["n"])), uv=mix(p["uv"]), **{n: mix(np.asarray(x, float)) for n, x in p["extra"].items()}))
+            for i in range(0, 1 if len(xs) < 400000 else len(xs), 400000):  # in pieces: less memory
+                cut = pt if len(xs) < 400000 else type("Points", (), {n: x[i : i + 400000] for n, x in vars(pt).items() if isinstance(x, np.ndarray)})
+                at_ = slice(i, i + 400000) if len(xs) >= 400000 else slice(None)
+                rgb = c["paint"](cut)
+                img[ys[at_], xs[at_], :3] = rgb[:, :3]
+                img[ys[at_], xs[at_], 3] = rgb[:, 3] if rgb.shape[1] == 4 else 255
+            bad = ~np.isfinite(img[ys, xs]).all(1)
+            img[ys[bad], xs[bad]] = 0
+            done[ys, xs] = ~bad
+        return np.clip(np.where(done[..., None], img, spread(img, done)), 0, 255).astype(np.uint8)
+
+    def bake(self):
+        """Every chart painted, a few at a time side by side."""
+        global _MODEL
+        self.pack()
+        _MODEL = self
+        sheet = np.zeros((self.size, self.size, 4), np.uint8)
+        names = sorted(self.charts, key=lambda n: -self.charts[n]["w"] * self.charts[n]["h"])
+        with multiprocessing.get_context("fork").Pool(5) as pool:
+            for name, img in zip(names, pool.imap(_paint, names)):
+                x, y = self.charts[name]["at"]
+                sheet[y : y + img.shape[0], x : x + img.shape[1]] = img
+        return sheet
+
+    def write(self, out, title, materials, springs, colliders):
+        """`materials`: key → name, shade, blend (None, 'cut', 'blend'), outline. `springs`: prefix → stiffness, gravity, drag, radius, collider groups."""
+        rig, base = self.rig, self.rig.base
+        sheet = self.bake()
+        order = list(rig.NAMES)
+        A = np.stack([rig.BEND[n] for n in order])
+        t = np.stack([rig.POSED[n] - rig.BEND[n] @ rig.TPOSE[n] for n in order])
+        groups = {}
+        for p in self.parts:
+            ids, ww = p["w"]
+            M, T = (A[ids] * ww[..., None, None]).sum(1), (t[ids] * ww[..., None]).sum(1)
+            inv = np.linalg.inv(M)
+            c = self.charts[p["chart"]]
+            used, ix = np.unique(p["f"], return_inverse=True)
+            g = groups.setdefault(p["material"], dict(v=[], n=[], uv=[], j=[], w=[], f=[], m=[], base=0))
+            g["v"].append(np.einsum("nij,nj->ni", inv, p["v"] - T)[used])
+            g["n"].append(unit(np.einsum("nij,nj->ni", inv, p["n"]))[used])
+            g["uv"].append((p["uv"][used] * (c["w"], c["h"]) + c["at"]) / self.size)
+            g["j"].append(ids[used]); g["w"].append(ww[used])
+            g["f"].append(ix.reshape(-1, 3) + g["base"])
+            g["m"].append(p["morph"][:, used] if p["morph"] is not None else None)
+            g["base"] += len(used)
+        nodes = [dict(name="Root", children=[1])]
+        index = {n: i + 1 for i, n in enumerate(order)}
+        for n in order:
+            up = rig.PARENT[n]
+            nodes.append(dict(name="J_" + n, translation=[float(x) for x in rig.TPOSE[n] - (rig.TPOSE[up] if up else 0)]))
+        for n in order:
+            if rig.PARENT[n]:
+                nodes[index[rig.PARENT[n]]].setdefault("children", []).append(index[n])
+        blobs, views, accs = [], [], []
+
+        def blob(raw, **k):
+            views.append(dict(buffer=0, byteOffset=sum(map(len, blobs)), byteLength=len(raw), **k))
+            blobs.append(raw + b"\0" * (-len(raw) % 4))
+            return len(views) - 1
+
+        def add(a, kind, comp, target=None, bounds=False):
+            d = dict(bufferView=blob(a.tobytes(), **({"target": target} if target else {})), componentType=comp, count=len(a), type=kind)
+            if bounds:
+                d["min"], d["max"] = [float(x) for x in a.min(0)], [float(x) for x in a.max(0)]
+            accs.append(d)
+            return len(accs) - 1
+
+        keys = list(materials)
+
+        def prim(k):
+            g = groups[k]
+            c = lambda n, ty: np.concatenate(g[n]).astype(ty)
+            d = dict(attributes=dict(POSITION=add(c("v", np.float32), "VEC3", 5126, 34962, True), NORMAL=add(c("n", np.float32), "VEC3", 5126, 34962), TEXCOORD_0=add(c("uv", np.float32), "VEC2", 5126, 34962), JOINTS_0=add(c("j", np.uint16), "VEC4", 5123, 34962), WEIGHTS_0=add(c("w", np.float32), "VEC4", 5126, 34962)), indices=add(c("f", np.uint32).reshape(-1, 1), "SCALAR", 5125, 34963), material=keys.index(k))
+            if g["m"][0] is not None:
+                d["targets"] = [dict(POSITION=add(q, "VEC3", 5126, 34962, True)) for q in np.concatenate(g["m"], 1).astype(np.float32)]
+            print(k, g["base"], "points", sum(map(len, g["f"])), "triangles")
+            return d
+
+        faces = [k for k in keys if k in groups and groups[k]["m"][0] is not None]
+        meshes = [dict(name="Face", primitives=[prim(k) for k in faces]), dict(name="Body", primitives=[prim(k) for k in keys if k in groups and k not in faces])]
+        ibm = np.tile(np.eye(4, dtype=np.float32), (len(order), 1, 1))
+        for i, n in enumerate(order):
+            ibm[i, 3, :3] = -rig.TPOSE[n]
+        skin = dict(inverseBindMatrices=add(ibm.reshape(-1, 16), "MAT4", 5126), joints=[index[n] for n in order], skeleton=1)
+        nodes += [dict(name="Face", mesh=0, skin=0), dict(name="Body", mesh=1, skin=0), dict(name="secondary")]
+        # The game's light deepens the darks: they are painted lighter by as much.
+        c = sheet[..., :3] / 255.0
+        sheet[..., :3] = (np.clip(c ** (self.lift + (1 - self.lift) * c), 0, 1) * 255).astype(np.uint8)
+        buf = io.BytesIO()
+        Image.fromarray(sheet, "RGBA").save(buf, "PNG", compress_level=1)
+        picture = blob(buf.getvalue())
+        V = base.J["extensions"]["VRM"]
+        find = lambda i: index[base.J["nodes"][i]["name"][2:]]
+        props = []
+        for k in keys:
+            m = materials[k]
+            q = json.loads(json.dumps(V["materialProperties"][0]))
+            blend, cut = m.get("blend") == "blend", m.get("blend") == "cut"
+            q["name"] = m["name"]
+            q["floatProperties"] |= {"_BlendMode": 2 if blend else 1 if cut else 0, "_SrcBlend": 5 if blend else 1, "_DstBlend": 10 if blend else 0, "_ZWrite": 0 if blend else 1, "_Cutoff": 0.5, "_OutlineWidthMode": 1 if m.get("outline") else 0, "_OutlineWidth": 0.12, "_CullMode": 2}
+            q["vectorProperties"] = {"_Color": [1, 1, 1, 1], "_ShadeColor": [*m.get("shade", (1, 1, 1)), 1], "_MainTex": [0, 0, 1, 1], "_ShadeTexture": [0, 0, 1, 1], "_EmissionColor": [0, 0, 0, 0], "_OutlineColor": [0.06, 0.05, 0.09, 1]}
+            q["textureProperties"] = {"_MainTex": 0, "_ShadeTexture": 0}
+            q["keywordMap"] = {"_ALPHABLEND_ON": True} if blend else {"_ALPHATEST_ON": True} if cut else {}
+            q["tagMap"] = {"RenderType": "Transparent" if blend else "TransparentCutout" if cut else "Opaque"}
+            q["renderQueue"] = 3000 if blend else 2450 if cut else 2000
+            props.append(q)
+        shapes = json.loads(json.dumps(V["blendShapeMaster"]))
+        for g in shapes["blendShapeGroups"]:
+            g["materialValues"] = []
+            g["binds"] = [dict(b, mesh=0) for b in g["binds"]]
+        groups_ = [dict(node=index[n], colliders=[dict(offset=dict(x=float(p[0]), y=float(p[1]), z=float(-p[2])), radius=r) for p in pts]) for n, pts, r in colliders]
+        roots = lambda pre: [index[n] for n in order if n.startswith("Sec_" + pre) and not rig.PARENT[n].startswith("Sec_")]
+        bones = [dict(comment=n, stiffiness=st, gravityPower=gr, gravityDir=dict(x=0, y=-1, z=0), dragForce=dr, center=-1, hitRadius=r, bones=roots(n), colliderGroups=on) for n, (st, gr, dr, r, on) in springs.items()]
+        vrm = dict(exporterVersion="aurelith kit.py", specVersion="0.0", meta=dict(V["meta"], title=title, texture=-1),
+            humanoid=dict(V["humanoid"], humanBones=[dict(b, node=find(b["node"])) for b in V["humanoid"]["humanBones"] if base.J["nodes"][b["node"]]["name"][2:] in index]),
+            firstPerson=dict(V["firstPerson"], firstPersonBone=index["Bip_C_Head"], meshAnnotations=[]), blendShapeMaster=shapes, materialProperties=props, secondaryAnimation=dict(boneGroups=bones, colliderGroups=groups_))
+        doc = dict(asset=dict(version="2.0", generator="aurelith kit.py"), extensionsUsed=["KHR_materials_unlit", "VRM"], scene=0, scenes=[dict(nodes=[0, len(nodes) - 3, len(nodes) - 2, len(nodes) - 1])], nodes=nodes, meshes=meshes, skins=[skin],
+            materials=[dict(name=materials[k]["name"], pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0, roughnessFactor=0.9), extensions=dict(KHR_materials_unlit={}), **({"alphaMode": "BLEND"} if materials[k].get("blend") == "blend" else {})) for k in keys],
+            textures=[dict(source=0, sampler=0)], samplers=[dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071)], images=[dict(name="sheet", mimeType="image/png", bufferView=picture)],
+            accessors=accs, bufferViews=views, buffers=[dict(byteLength=sum(map(len, blobs)))], extensions=dict(VRM=vrm))
+        js = json.dumps(doc).encode()
+        js += b" " * (-len(js) % 4)
+        data = b"".join(blobs)
+        with open(out, "wb") as o:
+            o.write(struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(data)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(data), 0x004E4942) + data)
+        print("joints", len(order), "file", (len(js) + len(data)) // 1024, "KB")
+        return sheet
+
+
+_MODEL = None
+
+
+def _paint(name):
+    return _MODEL._bake(name)

@@ -54,7 +54,7 @@ vec3 drawnFace( vec3 p ) {
   vec3 eye = off - vec3( side * abs( uFaceIris.x ), uFaceIris.yz );
   vec3 q = eye / vec3( 0.034, 0.036, 0.04 );
   float near = exp( -dot( q, q ) ) * profile;
-  off.z += eye.z * near * 0.95;
+  off.z += eye.z * near * EYE_OPEN;
   off.y += eye.y * near * 0.16;
 
   #ifdef FACE_LOCKS
@@ -78,11 +78,11 @@ vec3 drawnFace( vec3 p ) {
 `;
 
 /** Give a material the bend. Its outline must have it too. `tuck`: side locks further out than this (m) are tucked off the near eye;
- * `'locks'`: whole strands move, as `measureLocks` found them (hair of few points would smear). */
-export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck: number | 'locks' = 0): void {
+ * `open`: how far the near eye opens in profile. `'locks'`: whole strands move, as `measureLocks` found them (hair of few points would smear). */
+export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck: number | 'locks' = 0, open = 0.95): void {
   shareFace(material, uniforms);
   material.vertexShader = material.vertexShader
-    .replace('#include <common>', `#include <common>\n${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
+    .replace('#include <common>', `#include <common>\n#define EYE_OPEN ${open.toFixed(2)}\n${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
     .replace('#include <skinning_vertex>', 'transformed = drawnFace( transformed );\n#include <skinning_vertex>');
 }
 
