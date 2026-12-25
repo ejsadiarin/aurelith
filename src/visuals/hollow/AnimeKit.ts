@@ -16,7 +16,7 @@ import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from '.
 import { attach, buildBow, buildGreataxe, buildSword, handGrip, type KitContext } from '../hero/procedural/Gear';
 import { CelKit } from '../vrm/celKit';
 import { mapHumanoid } from '../vrm/humanoid';
-import { DrawnFace, drawFace, faceUniforms, measureLocks } from '../vrm/drawnFace';
+import { DrawnFace, drawFace, faceUniforms, measureLocks, paintScalp } from '../vrm/drawnFace';
 import { LIFTED_SHADOWS, sinkOutline } from '../vrm/materials';
 import { retargetClips } from '../vrm/retarget';
 import { HOLLOW_EMBER } from './HollowKit';
@@ -216,7 +216,12 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
   const { mesh, surface, outline } = weld(vrm.scene);
   const uv = mesh.geometry.getAttribute('uv');
   const drawn = DrawnFace.of(mesh);
-  if (drawn) measureLocks(mesh.geometry, drawn.uniforms, (v) => onHair(uv.getX(v) * 1024, uv.getY(v) * 1024));
+  const isHair = (v: number): boolean => onHair(uv.getX(v) * 1024, uv.getY(v) * 1024);
+  if (drawn) {
+    measureLocks(mesh.geometry, drawn.uniforms, isHair);
+    // The winged one's horns grow out of the skull there.
+    if (variant === 'woman' || variant === 'woman2' || variant === 'wisp') paintScalp(mesh.geometry, drawn.uniforms, isHair);
+  }
   mesh.geometry.computeBoundingBox();
   const rawHeight = (mesh.geometry.boundingBox as THREE.Box3).max.y;
   dress(surface, outline, rawHeight, spec.glow);

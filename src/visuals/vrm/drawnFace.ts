@@ -188,3 +188,25 @@ export function measureLocks(geometry: THREE.BufferGeometry, face: FaceUniforms,
   }
   geometry.setAttribute('faceLock', new THREE.BufferAttribute(out, 1));
 }
+
+/** Thin hair shows the skull between its strands: from here up (m over the eyes) and back it takes the hair's colour. */
+const SCALP = { up: 0.07, behind: 0.035 };
+
+/** Paint the skull under the hair with the hair's own spot on the sheet. Bodies without hair keep their skin. */
+export function paintScalp(geometry: THREE.BufferGeometry, face: FaceUniforms, isHair: (vertex: number) => boolean): void {
+  const position = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  const mid = face.uFaceMid.value;
+  const iris = face.uFaceIris.value;
+  let crown = -1;
+  for (let i = 0; i < position.count; i++) if (isHair(i) && (crown < 0 || position.getY(i) > position.getY(crown))) crown = i;
+  if (crown < 0) return;
+  const u = uv.getX(crown);
+  const v = uv.getY(crown);
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i) - mid.y;
+    if (isHair(i) || y < SCALP.up || y > 0.2 || Math.abs(position.getX(i) - mid.x) > 0.1) continue;
+    const z = position.getZ(i) - mid.z;
+    if (z > iris.z + SCALP.behind && z < 0.12) uv.setXY(i, u, v);
+  }
+}
