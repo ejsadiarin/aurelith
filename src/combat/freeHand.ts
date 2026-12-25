@@ -218,6 +218,7 @@ const CASTS: Partial<Record<SpellId, { gesture: GestureId; actions: readonly Cas
   waterprison: { gesture: 'pull', actions: ['waterprison'] },
   rainfall: { gesture: 'raise', actions: ['rainfall'] },
   icespears: { gesture: 'hurl', actions: ['icespears'] },
+  frostbreak: { gesture: 'raise', actions: ['frostbreak', 'frostbreak_burst'] },
   glacier: { gesture: 'raise', actions: ['glacier'] },
   mirror: { gesture: 'ward', actions: ['parry_ward'] },
   lattice: { gesture: 'ward', actions: ['lattice'] },

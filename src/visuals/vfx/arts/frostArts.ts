@@ -44,6 +44,37 @@ export function spearStick(m: Matter, x: number, y: number, z: number, dx: numbe
   }
 }
 
+/* ---- Frostbreak --------------------------------------------------------------- */
+
+/** One row of it breaks out of the ground, along (dx, dz): tall in the middle, leaning on the way it runs. */
+export function frostRow(m: Matter, x: number, z: number, dx: number, dz: number, half: number, u: number, ground: (x: number, z: number) => number, stand: number): void {
+  for (let i = -2; i <= 2; i++) {
+    const side = (i / 2) * half * 0.85 + rnd(-0.25, 0.25);
+    const on = rnd(-0.4, 0.4);
+    const px = x - dz * side + dx * on;
+    const pz = z + dx * side + dz * on;
+    const mid = 1 - Math.abs(i) * 0.28;
+    m.crystals.spawn({ x: px, y: ground(px, pz) - 0.12, z: pz, dx: dx * rnd(0.35, 0.7) - dz * i * 0.24, dy: 1, dz: dz * rnd(0.35, 0.7) + dx * i * 0.24, length: (1.15 + u * 0.9) * mid * rnd(0.85, 1.25), width: rnd(0.3, 0.5) * (0.7 + mid * 0.5), delay: Math.abs(i) * 0.025, stand: stand + rnd(0, 0.3) });
+  }
+  const y = ground(x, z);
+  m.crystals.shards(x, y + 0.4, z, 3, 4, 0.12, dx * 0.6, dz * 0.6);
+  for (const side of [-1, 1]) breath(m, x - dz * side * half * 0.6, y + 0.35, z + dx * side * half * 0.6, dx * 3 - dz * side * 2, 0.7, dz * 3 + dx * side * 2, 1.5, rnd(0.8, 1.3), 0.42);
+  m.ground.stamp('ice', x, z, half + 0.4);
+}
+
+/** A row bursts: it is thrown up and out in pieces. */
+export function frostBurst(m: Matter, kit: VfxKit, x: number, y: number, z: number, dx: number, dz: number, half: number): void {
+  m.crystals.shatter(x, z, half + 0.7, -1, 8);
+  for (const side of [-1, 0, 1]) {
+    const px = x - dz * side * half * 0.6;
+    const pz = z + dx * side * half * 0.6;
+    m.crystals.shards(px, y + 0.7, pz, 5, 8.5, rnd(0.14, 0.34), dx * 0.4 - dz * side * 0.7, dz * 0.4 + dx * side * 0.7);
+    breath(m, px, y + 0.6, pz, -dz * side * 4, rnd(1.6, 3.4), dx * side * 4, 1.9, rnd(0.8, 1.3), 0.5);
+  }
+  m.light(x, y + 1, z, 0xc8ecff, 11, 8, 0.2);
+  kit.distort(x, y + 0.8, z, 0.18);
+}
+
 /* ---- Glacier ------------------------------------------------------------------- */
 
 /** A block comes up: broken ice along its foot on both sides, and cold rolling off it. */

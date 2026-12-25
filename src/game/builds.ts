@@ -93,6 +93,7 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   waterprison: spell('tide'),
   rainfall: spell('tide'),
   icespears: spell('frost'),
+  frostbreak: spell('frost'),
   glacier: spell('frost'),
   // #107: the katana's water path; the spear has the two that thrust and drag.
   tide1: only('katana'),

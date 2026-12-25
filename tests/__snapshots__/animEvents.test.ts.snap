@@ -31,6 +31,8 @@ exports[`AnimEvents action timeline (#12) > the pose timing of #76 left every ga
   "faultline": "0.62 0.14 0.72 0.98 lock",
   "flashcut": "0.25 0.2 0.37 0.5 lock",
   "flashcut_miss": "0.36 0.04 0.2 0.4 lock",
+  "frostbreak": "0.16 0.12 0.28 0.28",
+  "frostbreak_burst": "0.1 0.12 0.3 0.22",
   "galedraw": "0.26 0.12 0.56 0.46 lock",
   "galewheel": "0.12 0.12 0.28 0.24",
   "glacier": "0.24 0.16 0.36 0.4 lock",

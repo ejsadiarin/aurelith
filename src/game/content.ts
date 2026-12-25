@@ -5,6 +5,7 @@ import { rangeNote } from './aimShapes';
 import type { ClassId, Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
 import { CRIT, FAMILY, SCHOOLS, isWeaponFamily, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
 import { pick, randRange, rand as rng } from '../core/rng';
+import { FROST } from '../combat/frost';
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 
@@ -500,6 +501,8 @@ export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; wind
   sunfall: { times: 3, gap: 0.2, window: 5, cost: 0.4 },
   swallow: { times: 5, gap: 0.04, window: 1.5, cost: 0.4 },
   elsewhere: { times: 2, gap: 0.12, window: 3, cost: 0.6 },
+  // The second one bursts what the first one raised.
+  frostbreak: { times: 2, gap: 0.3, window: 4, cost: 0.3 },
   // Hung, then thrown (or, taken away by Elsewhere, set down again: the window starts over).
   lodestone: { times: 2, gap: 0.35, window: 3.6, cost: 0 },
 };
@@ -1069,6 +1072,14 @@ export const SPELLS: Record<
     school: 'Frost',
     description: 'Five lances of ice form over your shoulders and fly one after another. They stick where they land and chill; what is soaked freezes solid. Raised stone stops them.' + rangeNote('icespears'),
     requiresSkill: 'icespears',
+  },
+  frostbreak: {
+    name: 'Frostbreak',
+    cost: 26,
+    cooldown: 9,
+    glyph: 'i-icespears',
+    school: 'Frost',
+    description: `Ice breaks out of the ground, ${FROST.frostbreak.length} m ahead: whoever is soaked freezes, everyone else is chilled. Cast again within 4 s and all of it bursts; whoever is frozen shatters.`,
   },
   glacier: {
     name: 'Glacier',

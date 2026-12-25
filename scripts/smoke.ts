@@ -71,6 +71,7 @@ const SPELLS = [
   'rainfall',
   // #101 Frost.
   'icespears',
+  'frostbreak',
   'glacier',
 ] as const;
 

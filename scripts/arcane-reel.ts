@@ -43,6 +43,26 @@ const mirrorWhenStruck = async (): Promise<void> => {
   }
   await page.keyboard.press('KeyF');
 };
+/** A guard's key as the next blow of a Hollow is about to land: a swing, an archer's bolt, an Ashwing's dive. */
+const WINDUP: Record<string, number> = { husk: 0.55, vanguard: 0.95, golem: 0.85 };
+interface Seen { kind: string; phase: string; phaseTime: number; x: number; z: number; elite: boolean }
+const meet = (code: string) => async (): Promise<void> => {
+  let loosed = -1;
+  for (let i = 0; i < 260; i++) {
+    const [list, me, arrows] = await d<[Seen[], { x: number; z: number }, number]>('[__a.hollow.list().filter((e) => !e.dying), __a.state().player.pos, __a.hollow.fx().arrows]');
+    loosed = arrows > 0 ? loosed + 1 : -1;
+    const now = list.some((e) => {
+      const far = Math.hypot(e.x - me.x, e.z - me.z);
+      if (e.kind === 'archer') return loosed >= 0 && loosed / 30 > far / 26 - 0.12;
+      if (e.kind === 'flyer') return e.phase === 'attack' && far < 3.4;
+      const windup = WINDUP[e.kind];
+      return windup !== undefined && e.phase === 'windup' && e.phaseTime > windup - 0.11;
+    });
+    if (now) break;
+    await frameOut();
+  }
+  await page.keyboard.press(code);
+};
 const frameOut = async (): Promise<void> => {
   await d('__a.step(2)');
   const frame = await page.screenshot({ type: 'jpeg', quality: 88 });
@@ -84,7 +104,14 @@ const run4: Beat[] = [[1.2, down('KeyD')], [2.2, up('KeyD')], [2.2, down('KeyW')
 await scene('dome', 'Cloister (1): all round you, wherever you go, in the air too', [[1, 19], [5, 16], [-3, 14]], 6.6, [[0.4, press('Digit1')], ...run4, [4.8, press('Space')], [5.2, press('Space')]], 'plain-foes');
 await scene('hallow', 'Hallowed Ground (F): the ring goes with you', [[1, 19], [5, 16], [-3, 14]], 5.6, [...art(0.3, 'KeyF', 0, 21), ...run4], 'oath');
 await scene('rain', 'Rainfall (Q), then Ice Spears (E): soaked at once', [[-2, 13], [1, 12], [3, 14]], 4.2, [...art(0.4, 'KeyQ', 0.6, 13), ...art(1.3, 'KeyE', 0.6, 13)], 'winter');
+await scene('winter', 'Winter Court: Rainfall (Q), Frostbreak (E), and E again', [[-1.4, 14], [1, 12], [0.4, 17]], 6, [...art(0.4, 'KeyQ', 0, 14), ...art(2, 'KeyE', 0, 14), [3.6, press('KeyE')]], 'winter-foes');
 await scene('stun', 'Rune Mirror (F): whoever strikes it is stunned', [[0, 21]], 4.5, [[0.2, mirrorWhenStruck]], 'plain', 'striker');
+const meets = (caption: string, id: string, kind: string, mobs: number[][], code: string, seconds = 5): Promise<void> => scene(id, caption, mobs, seconds, [[0.1, meet(code)], [2.6, meet(code)]], 'oath-foes', kind);
+await meets("Parry (X): a vanguard's blow", 'parry-blow', 'vanguard', [[0, 20]], 'KeyX');
+await meets("Parry (X): an archer's bolt", 'parry-bolt', 'archer', [[0, 13]], 'KeyX', 6);
+await meets("Parry (X): an Ashwing's dive", 'parry-dive', 'flyer', [[0, 15]], 'KeyX', 6);
+await meets("Oath's Answer (E): take the blow, give it back", 'oath-answer', 'golem', [[0, 20]], 'KeyE');
+await meets('Tower Guard (C): met as it goes up, the blow costs nothing', 'tower-meets', 'vanguard', [[0, 20]], 'KeyC');
 film.stdin.end();
 await once(film, 'close');
 await closeBrowser(browser);

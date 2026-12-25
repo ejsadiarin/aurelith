@@ -88,6 +88,7 @@ export type SpellId =
   | 'rainfall'
   // #101: Frost.
   | 'icespears'
+  | 'frostbreak'
   | 'glacier'
   // #110: the greataxe's fire.
   | 'sunrend'
