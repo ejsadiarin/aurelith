@@ -1,5 +1,6 @@
 import { seaLife, weathered } from './weathered';
 import * as THREE from 'three';
+import type * as Rapier from '@dimforge/rapier3d-compat';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from '../noise';
 import { LAYER, type Physics } from '../../physics/Physics';
@@ -15,7 +16,9 @@ import { MOOD_GLSL } from './light';
 import { hang, withMarks, withSwing } from './made';
 import { YARD_PATHS, YARD_THINGS } from '../village/yards';
 import { CLOUD_SEA, LAMPS, MOOD, mood } from './moods';
-import { OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
+import { hullUniforms, OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
+import { carry, floatStep, floorAt, onBoard, ROWBOAT, SAILBOAT, type Hull, type Mooring, type Pose } from './floating';
+import { seaHeight } from './swash';
 import { ChimneySmoke } from './Ambience';
 
 /**
@@ -87,12 +90,28 @@ export function unpack(gltf: GLTF): Map<string, Piece> {
   return out;
 }
 
+interface Moored {
+  o: THREE.Object3D;
+  hull: Hull;
+  mooring: Mooring;
+  pose: Pose;
+  was: Pose;
+  collider: Rapier.Collider | null;
+}
+
+/** The sea as it is drawn (`World.waterTop` out there, with the tide of the sheet). */
+const seaAt = (x: number, z: number, t: number): number => seaHeight(x, -inland(x, z), t) + 0.03 * Math.sin(t * 0.05);
+
 export class Places {
   readonly group = new THREE.Group();
   readonly sea = new CloudSea();
   /** Trees the flora kit should grow on the isles: x, y, z, scale. */
   readonly isleTrees: Array<[x: number, y: number, z: number, scale: number, autumn?: number]> = [];
+  /** The ones out at sea, going round. */
   private readonly boats: Array<{ o: THREE.Object3D; x: number; z: number; yaw: number; sails: number }> = [];
+  /** The ones tied up by the pier (#175): they ride the water, with a floor and a hull that move with them. */
+  private readonly moored: Moored[] = [];
+  private floated = -Infinity;
   private readonly farIsles: THREE.Object3D[] = [];
   private readonly towers = new CloudTowers();
   private far: FarRanges | null = null;
@@ -192,12 +211,62 @@ export class Places {
     return group;
   }
 
-  private collide(name: string, matrix: THREE.Matrix4): void {
+  private moor(name: string, hull: Hull, mooring: Mooring): void {
+    const o = this.stand(name, mooring.x, 0, mooring.z, mooring.yaw, 1, false);
+    if (!o) return;
+    o.rotation.order = 'YZX';
+    const collider = this.collide(name, new THREE.Matrix4());
+    const pose: Pose = { x: mooring.x, y: 0, z: mooring.z, yaw: mooring.yaw, pitch: 0, roll: 0 };
+    const i = this.moored.length;
+    hullUniforms.uHullSize.value[i].set(hull.halfLength, hull.halfBeam, hull.gunwale, 0);
+    this.moored.push({ o, hull, mooring, pose, was: { ...pose }, collider });
+  }
+
+  /** Moves the moored boats to where the water has them now. Once a moment of the shared clock. */
+  float(): void {
+    const t = MOOD[26];
+    const dt = t - this.floated;
+    if (dt === 0) return;
+    this.floated = t;
+    for (let i = 0; i < this.moored.length; i++) {
+      const { o, hull, mooring, pose, was, collider } = this.moored[i];
+      Object.assign(was, pose);
+      // After a jump of the clock or a long way off, straight onto the water.
+      floatStep(pose, hull, mooring, seaAt, t, dt > 0 && dt < 0.5 ? dt : 0);
+      o.position.set(pose.x, pose.y, pose.z);
+      o.rotation.set(pose.roll, pose.yaw, pose.pitch, 'YZX');
+      o.updateMatrixWorld(true);
+      collider?.setTranslation(o.position);
+      collider?.setRotation(o.quaternion);
+      hullUniforms.uHull.value[i].copy(o.matrixWorld).invert();
+    }
+  }
+
+  /** Feet that stand in a boat go with it, from where it was before the last `float`. */
+  carry(feet: THREE.Vector3): void {
+    for (const b of this.moored) if (carry(b.was, b.pose, b.hull, feet)) break;
+    // Each move of a boat carries only once.
+    for (const b of this.moored) Object.assign(b.was, b.pose);
+  }
+
+  /** The floor of a moored boat at (x, z) not above `fromY`, or -Infinity. */
+  boatFloor(x: number, z: number, fromY: number): number {
+    for (let i = 0; i < this.moored.length; i++) {
+      const { pose, hull } = this.moored[i];
+      const spot = onBoard(pose, hull, x, z);
+      if (!spot) continue;
+      const y = floorAt(pose, hull, spot);
+      if (y <= fromY) return y;
+    }
+    return -Infinity;
+  }
+
+  private collide(name: string, matrix: THREE.Matrix4): Rapier.Collider | null {
     const g = this.pieces.get(name)!.geometry;
     const src = g.getAttribute('position').array as Float32Array;
     const v = new Float32Array(src.length);
     for (let i = 0; i < v.length; i += 3) _v.fromArray(src, i).applyMatrix4(matrix).toArray(v, i);
-    this.host.physics.addTrimesh(v, g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: v.length / 3 }, (_, i) => i), LAYER.STATIC);
+    return this.host.physics.addTrimesh(v, g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: v.length / 3 }, (_, i) => i), LAYER.STATIC);
   }
 
   /** Many small copies in one draw: x, y, z, yaw, scale. */
@@ -614,8 +683,11 @@ export class Places {
       if (o) this.boats.push({ o, x: bx, z: bz, yaw, sails });
     };
     const head = PIER.z + PIER.length;
-    boat('sailboat', PIER.x + 6.4, head - 4, 1.72, 0);
-    boat('rowboat', PIER.x - 5.6, head + 1.5, 0.5, 0);
+    // Out where the bed leaves water under its keel.
+    this.moor('sailboat', SAILBOAT, { x: PIER.x + 6.4, z: head + 1.5, yaw: 1.72, rope: 0.3 });
+    this.moor('rowboat', ROWBOAT, { x: PIER.x - 5.6, z: head + 1.5, yaw: 0.5, rope: 0.22 });
+    // Onto the water at once: their hulls must not stand where they were made.
+    this.float();
     for (const [bx, bz, yaw, r] of [[-120, 1120, 0.4, 120], [330, 1210, 2.6, 150], [-420, 1230, 4.4, 130]] as const) boat('sailboat', bx, bz, yaw, r);
     const shoreAt = (px: number, d: number): number => {
       let pz = PIER.z - 140;
@@ -781,11 +853,11 @@ export class Places {
       const t = this.host.wind.uTime.value;
       this.boats.forEach(({ o, x, z, yaw, sails }, i) => {
         // The ones out at sea go round slowly in wide rings.
-        const a = sails ? yaw + (t * 1.6) / sails : 0;
-        if (sails) o.position.set(x + Math.cos(a) * sails, 0, z + Math.sin(a) * sails * 0.5);
-        o.position.y = 0.05 + 0.09 * Math.sin(t * 0.9 + i * 2);
-        o.rotation.set(0.035 * Math.sin(t * 0.8 + i), sails ? -Math.atan2(Math.cos(a) * 0.5, -Math.sin(a)) : yaw + 0.05 * Math.sin(t * 0.23 + i), 0.05 * Math.sin(t * 0.67 + i * 3));
+        const a = yaw + (t * 1.6) / sails;
+        o.position.set(x + Math.cos(a) * sails, 0.05 + 0.09 * Math.sin(t * 0.9 + i * 2), z + Math.sin(a) * sails * 0.5);
+        o.rotation.set(0.035 * Math.sin(t * 0.8 + i), -Math.atan2(Math.cos(a) * 0.5, -Math.sin(a)), 0.05 * Math.sin(t * 0.67 + i * 3));
       });
+      this.float();
     }
     this.far?.update(eye);
     this.sea.update(eye, valley);

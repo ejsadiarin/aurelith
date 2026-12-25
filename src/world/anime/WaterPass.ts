@@ -20,6 +20,15 @@ export const waterScene = new THREE.Scene();
 waterScene.name = 'water-surfaces';
 waterScene.matrixAutoUpdate = false;
 
+/**
+ * The moored boats (#175): into each boat's own space, and half length, half beam
+ * and gunwale. No sea is drawn inside them, though their floors lie below it.
+ */
+export const hullUniforms = {
+  uHull: { value: [new THREE.Matrix4(), new THREE.Matrix4()] },
+  uHullSize: { value: [new THREE.Vector4(1, 1, -1e4, 0), new THREE.Vector4(1, 1, -1e4, 0)] },
+};
+
 const uniforms = {
   uMood: { value: MOOD },
   uLamp: { value: LAMPS },
@@ -31,6 +40,7 @@ const uniforms = {
   uSteps: { value: 22 },
   ...fieldUniforms,
   ...inkUniforms,
+  ...hullUniforms,
   /** The finer sheet of sea round the hero (`Sea.ts`): middle x, z, half its width, half of what its coast map covers. */
   uPatch: { value: new THREE.Vector4(0, 0, 0, 1) },
   uCoast: { value: null as THREE.Texture | null },
@@ -268,7 +278,39 @@ const FRAG = /* glsl */ `
     float open_ = 0.1 + 0.9 * smoothstep(1.15, 0.3, body * (0.2 + much * 0.72));
     return body * mix(1.0, holes, open_);
   }
+  #ifdef SEA
+  uniform mat4 uHull[2];
+  uniform vec4 uHullSize[2];
+  /**
+   * Metres from a moored boat's planks (the outline of \`hull\` in shore.py) at this point's height,
+   * negative inside them; 9 away from every boat, over it or under it.
+   */
+  float hullGap(vec3 at) {
+    float gap = 9.0;
+    for (int i = 0; i < 2; i++) {
+      vec4 size = uHullSize[i];
+      if (size.z < 0.0) continue;
+      vec3 p = (uHull[i] * vec4(at, 1.0)).xyz;
+      float reach = size.x + 1.2;
+      if (dot(p.xz, p.xz) > reach * reach) continue;
+      float a = min(abs(p.x) / size.x, 1.0);
+      // The planks curve in from the gunwale to the keel.
+      float keel = -0.818 * size.z, up = (p.y - keel) / (size.z * (1.0 + 0.5 * pow(a, 2.4)) - keel);
+      if (up <= 0.0 || up >= 1.0) continue;
+      float round_ = pow(up, 1.25);
+      // A little inside the curve: the planks are flat between their corners.
+      float wide = 0.955 * size.y * pow(1.0 - pow(a, p.x > 0.0 ? 2.6 : 4.0), 0.8) * sqrt(round_ * (2.0 - round_));
+      float past = max(abs(p.x) - size.x, 0.0), side = abs(p.z) - wide;
+      gap = min(gap, past > 0.0 ? length(vec2(past, max(side, 0.0))) : side);
+    }
+    return gap;
+  }
+  #endif
   void main() {
+    #ifdef SEA
+    float gap = hullGap(vWorld);
+    if (gap < 0.0) discard;
+    #endif
     #if defined( SEA ) && ! defined( PATCH )
     // Near the hero the finer sheet lies here instead.
     vec2 xz_ = vWorld.xz;
@@ -350,6 +392,12 @@ const FRAG = /* glsl */ `
     float fair = smoothstep(0.45, 0.72, dot(col, vec3(0.45, 0.45, 0.1)));
     bool open_ = z1 > uView.w * 0.98;
     if (open_) deep = 30.0;
+    #ifdef SEA
+    // A boat's own planks under the surface: white paint is not hair, and it is as wet as the sand.
+    float wood = gap < 1.2 && hullGap(bed) < 0.08 ? smoothstep(0.0, 0.05, deep) : 0.0;
+    fair *= 1.0 - wood;
+    col *= mix(vec3(1.0), vec3(0.28, 0.6, 0.68), wood);
+    #endif
     vec4 air = moodHaze(ray, eye.y);
 
     // How much foam lies here, and how it moves with the water.
@@ -421,8 +469,22 @@ const FRAG = /* glsl */ `
       much += smoothstep(0.62, 0.95, run_) * 0.75 * smoothstep(0.3, 1.0, speed);
     }
     #endif
+    #ifdef SEA
+    // Where it laps a boat: a thin broken line, and a wash while a wave goes by.
+    float lapped = 0.0;
+    if (gap < 1.0) {
+      float wash = crest.z * smoothstep(-2.0, -0.3, crest.y) * smoothstep(4.5, 0.5, crest.y);
+      float torn_by = ink(xz + vec2(t * 0.11, -t * 0.07), 2.3).r * 0.6 + ink(xz - t * 0.05, 0.9).r * 0.4;
+      float width = 0.05 + 0.1 * torn_by + 0.14 * wash;
+      lapped = smoothstep(width, width * 0.25, gap) * smoothstep(0.36, 0.58, torn_by + 0.2 * wash);
+      much += wash * smoothstep(0.75, 0.05, gap) * 0.75;
+    }
+    #endif
     much = clamp(much, 0.0, 1.35);
     float foam = foamOf(fp, much, near_);
+    #ifdef SEA
+    foam = max(foam, lapped * 0.8);
+    #endif
 
     // Wet and webbed with light where it lies shallow; foam throws a shadow down there.
     col *= mix(vec3(1.0), vec3(0.74, 0.82, 0.86), smoothstep(0.0, 0.25, deep));

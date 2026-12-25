@@ -140,6 +140,7 @@ export class Game extends SettingsLayer {
     }
 
     this.updateTraining(dt);
+    this.world.floatBoats(this.playerPos, !this.airborne && !this.flight.active && !this.swim.active);
     this.updateFollowCamera(dt, false);
     this.updateMage(dt);
     this.updateChargeVisual(dt);
