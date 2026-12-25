@@ -67,6 +67,9 @@ Later sheets overrule earlier ones for colours and trims. Check that front and s
 | --- | --- |
 | Shared: base body, rig, weights, cutting, charts, baking, VRM writer | `assets-src/characters/kit.py` |
 | Seraphine: her tables, parts and paint; `--seaside [ivory\|lagoon\|coral\|midnight]` for the beach | `assets-src/characters/seraphine.py` |
+| Elian: his own tables, parts and paint on the male base; a first full version, `elian-drawn.vrm`, waits for the owner's word | `assets-src/characters/elian.py` |
+| A coat split in front that falls open round a raised thigh (`Sec_Flap_*`) | `src/visuals/vrm/OpenCoat.ts` |
+| Where each character's figures stand on the sheets: add yours here first | `scripts/sheet_layout.py` |
 | Pictures in the drawing's stance, beside the sheets, measured | `scripts/sheet-look.ts`, `scripts/sheet-look.py`, `scripts/sheet-diff.py` (outlines), `scripts/sheet-tone.py` (colours) |
 | Packing for the game | `scripts/assets/pack-painted.ts` |
 | Portraits | `scripts/hero-portraits.ts <hero>` |
@@ -77,6 +80,7 @@ A new character gets a file of its own like `seraphine.py`, with its own tables;
 set. The face's expression shapes and the blush mask expect the base body's face: keep its points and warp them.
 
 ```bash
+# Elian: python3 assets-src/characters/elian.py <his sheets> .cache/eli.vrm; HERO=elian TALL=1.96 before sheet-look.ts; pack as elian-drawn
 D=~/personal/aurelith-notes/references/2026-12-25-seraphine-sheets
 setsid ./node_modules/.bin/vite --port 5181 --strictPort > .logs/vite5181.log 2>&1 &     # the lab
 python3 assets-src/characters/seraphine.py $D .cache/seraphine-sheet.vrm sheet.png       # 20 s
@@ -107,6 +111,10 @@ Try it in the game before packing: `?play=1&training=1&vrm=/.cache/seraphine-she
 - **Budget**: `npm run smoke` allows a hero 45,000 triangles with the weapon in hand, the heaviest weapons take about 9,000: keep the body near 35,500. Raise nothing, simplify what is
   hidden (linings: 45,000 → 2,400 without a visible change). Mark what is seen from nearest with `keep=True`.
 - **Trims that wobble after packing**: raise the weight of the UVs in the simplifier, and the clothes' share.
+- **Straight trims on a body of few triangles** wobble with the base body's own chart. Chart the clothes as the plain views from before and behind (`before`, `behind` in
+  `elian.py`), rolled out a little toward the sides: then every triangle that is left still shows them straight.
+- **A lash or brow card whose edge shows as a thin line** from afar: leave a clear margin inside its chart.
+- **Legs that stand apart in the drawing**: `Rig(splay=…)` hangs them straight at rest and turns the toes; the tables stay in the drawing's stance.
 - **Clothes that poke through**: thighs lie at the corners of the hip, outside a round; use a fuller curve than an ellipse.
 - **A skirt**: hung from the hips alone, a raised knee comes through; tied to both thighs, it stretches at a run. `src/visuals/vrm/OpenSkirt.ts` moves a ring of bones (`Fan`): with the thighs
   while she stands and walks, round to the back when she runs, so her legs are free (the owner's wish). Chains swing from the knee down. Outside and lining keep the very same triangles

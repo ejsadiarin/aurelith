@@ -169,7 +169,7 @@ def body():
     lean = np.abs(o) - np.interp(r, [217, 350, 476], [90, 125, 159.5])
     for part, on, side, drop, z0, z1 in (("", ~sleeve, 1.0, 0, 585, 628), ("arms", sleeve, np.tanh(lean / 4), 340, 634, 646)):
         for name, on2, deep in (("before", ahead, soft_(z - z0)), ("behind", ~ahead, soft_(z1 - z))):
-            u = o + np.sign(o) * (0.55 * side * deep + (66 if drop else 0))
+            u = o + (np.sign(o) if drop else np.tanh(o / 14)) * (0.55 * side * deep + (66 if drop else 0))
             plain = np.stack([np.clip((u + 240) / 480, 0, 1), np.clip((r + drop - 140) / 765, 0, 1)], 1)
             put(name + part, v, f[~flesh & on & on2], plain, name, ww, "cloth", n=n, extra=dict(arm=along))
     return v, w0, arm, dict(f=f, n=n, uv=uv, along=along)
@@ -349,7 +349,7 @@ FRINGE = [
 ]
 #        the sides, seen from his left: (z, row)
 SIDES = [
-    s4((930, 40), (1330, 40), (1330, 330), (1262, 340), (1240, 372), (1228, 400), (1215, 425), (1205, 466), (1194, 440), (1185, 458), (1172, 412), (1160, 434), (1160, 415), (1146, 388), (1168, 352), (1166, 322), (1152, 300), (1138, 304), (1126, 316), (1119, 345), (1107, 364), (1094, 335), (1090, 340), (1081, 366), (1080, 334), (1068, 326), (1056, 306), (1046, 318), (1034, 296), (1016, 316), (1006, 290), (990, 316), (976, 300), (962, 322), (930, 330)),
+    s4((930, 40), (1330, 40), (1330, 330), (1262, 340), (1240, 372), (1228, 400), (1215, 425), (1205, 466), (1194, 440), (1185, 458), (1172, 412), (1160, 434), (1160, 415), (1146, 388), (1168, 352), (1166, 322), (1152, 300), (1138, 304), (1126, 316), (1119, 345), (1107, 364), (1094, 335), (1090, 340), (1081, 366), (1080, 334), (1070, 322), (1056, 300), (1044, 306), (1032, 284), (1018, 296), (1008, 276), (994, 300), (976, 300), (962, 322), (930, 330)),
 ]
 BACK = [b4((1340, 40), (1710, 40), (1690, 330), (1640, 372), (1606, 420), (1598, 476), (1586, 452), (1573, 480), (1562, 450), (1541, 484), (1537, 464), (1524, 489), (1511, 462), (1509, 485), (1491, 450), (1489, 480), (1476, 448), (1456, 482), (1448, 455), (1442, 420), (1410, 372), (1360, 330))]
 within = lambda polys, x, y: np.max([inside(p, x, y) for p in polys], 0)
@@ -446,7 +446,7 @@ def hair():
         f = outward(v, f, np.repeat(p, nu, 0)[f].mean(1))
         i = count[0] = count[0] + 1
         chart(f"lock{i}", int(np.clip(wide * 11, 60, 150)), int(np.clip(s_[-1] * 3.2, 60, 380)), lock_paint(i, lines))
-        put(f"lock{i}", v, f, grid_uv(nu, nv), f"lock{i}", head(len(v)) if hold is None else hold(t.repeat(nu), v), "hair", n=unit(normals(v, f) * 0.45 + np.repeat(out, nu, 0) * 0.55), keep=94)
+        put(f"lock{i}", v, f, grid_uv(nu, nv), f"lock{i}", head(len(v)) if hold is None else hold(t.repeat(nu), v), "hair", n=unit(normals(v, f) * 0.45 + np.repeat(out, nu, 0) * 0.55), keep=84)
 
     # On the head: the fringe's locks, the sides', the back's, each a little above the one mass.
     def before(pts, wide, lift=1.6, **k):
@@ -471,9 +471,9 @@ def hair():
     before([(244, 126), (290, 172), (302, 226), (306, 280), (317, 338)], 6.0, thick=0.34, lines=2, lift=1.2)
     # The locks at the temples: over the outer end of the brow, then in to the cheek before the ear.
     for sg in (1, -1):
-        strand([(sg * 6, 35, 578), (sg * 27, 48, 562), (sg * 42, 74, 557), (sg * 42.5, 98, 565), (sg * 33, 127, 581)], 9.6, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
-        strand([(sg * 8, 34.5, 581), (sg * 34, 46, 572), (sg * 50, 72, 570), (sg * 48.5, 98, 578), (sg * 38, 126, 591)], 9.0, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
-        strand([(sg * 5, 36, 575), (sg * 22, 52, 556), (sg * 35, 78, 548), (sg * 37.5, 98, 551), (sg * 33, 118, 560)], 7.6, 0.3, lines=2, nv=13, taper=0.75, full=0.45)
+        strand([(sg * 6, 35, 578), (sg * 27, 48, 562), (sg * 43, 72, 561), (sg * 44, 97, 575), (sg * 33.5, 127, 588)], 9.0, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
+        strand([(sg * 8, 34.5, 581), (sg * 34, 46, 572), (sg * 51, 72, 575), (sg * 49, 98, 587), (sg * 38, 126.5, 598)], 9.0, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
+        strand([(sg * 5, 36, 575), (sg * 22, 52, 556), (sg * 36, 74, 550), (sg * 42, 90, 558), (sg * 43, 106, 570)], 7.6, 0.3, lines=2, nv=13, taper=0.75, full=0.45)
     aside([(1040, 118), (1052, 190), (1072, 270), (1082, 366)], 5.6, thick=0.36, lines=3, lift=1.2)
     aside([(1046, 114), (1082, 180), (1104, 260), (1107, 365)], 6.6, thick=0.36, lines=3, lift=1.8)
     aside([(1052, 112), (1112, 170), (1150, 235), (1171, 318)], 7.4, thick=0.34, lines=3, lift=2.2)
@@ -522,6 +522,9 @@ def hair():
     along_side([(1262, 280), (1262, 316), (1256, 346), (1250, 377)], (16, 18, 18), 5.6, 0.55, both=True, sunk=12)
     along_side([(1240, 330), (1236, 366), (1230, 390), (1232, 414)], (8, 9, 9), 5.2, 0.55, both=True, sunk=12)
     along_side([(1222, 380), (1214, 420), (1210, 440), (1215, 460)], (12, 13, 13), 4.6, 0.55, both=True, sunk=12)
+    for sg in (1, -1):  # and between back and side, for whoever stands at three quarters
+        for q, wide in (([(26, 42, 622), (43, 56, 632), (54, 69, 637), (60, 77, 641)], 7.4), ([(34, 58, 636), (45, 78, 645), (50, 92, 648), (54, 102, 651)], 7.0), ([(30, 78, 645), (40, 98, 649), (45, 111, 648), (48, 119, 649)], 6.2), ([(44, 66, 618), (55, 88, 624), (58, 101, 626), (61, 109, 629)], 6.2)):
+            strand([(sg * o, r, z) for o, r, z in q], wide * 1.1, 0.6, top=0.7, taper=0.9, sunk=7)
     # From the crown: one over each side, one back, and the curl that stands up (sheets 02 and 06 have it lean to his right).
     crown_ = lambda name, pts: (lambda nm: lambda t, v: rig.column(nm, "Bip_C_Head", t * (len(pts) - 0.4)).done())(rig.chain(name, pts, "Bip_C_Head"))
     tip = lambda name, q: crown_(name, [XYZ(*p) for p in q])
@@ -1167,7 +1170,7 @@ def face():
     chart("mouth", 256, 256, lambda q: sample(im, q.uv[:, 0] * 256, q.uv[:, 1] * 256))
     piece("mouth", tri[key("FaceMouth")], base.acc(one["attributes"]["TEXCOORD_0"]).astype(float), "mouth", "eye", v1 + P(0, 0, 0.0005))
 
-    # Lashes and brows: drawn on cards that lie on the lids and go with them.
+    # Lashes and brows: drawn on cards that lie on the lids and go with them. Their charts keep a clear margin, or a neighbour shows as a thin line from afar.
     def card(name, box, step, source, lift, draw, px=16, solo=False):
         (e0, e1), (r0, r1) = box
         gx, gy = np.meshgrid(np.linspace(e0, e1, int((e1 - e0) / step) + 1), np.linspace(r0, r1, int((r1 - r0) / step) + 1))
@@ -1185,7 +1188,7 @@ def face():
             k /= k.sum(1, keepdims=True)
             vv = np.stack([x, y, k @ v1[pick, 2] - lift], 1)
             f = outward(vv, quads(gx.shape[1], gx.shape[0]), P(x.mean(), y.mean(), 0.05))
-            put(name + str(sg), vv, f, grid_uv(gx.shape[1], gx.shape[0]), name + str(sg) if solo else name, head(len(vv)), "lash", morph=np.einsum("nk,mkc->mnc", k, m1[:, pick]), extra=dict(ex=gx.ravel(), er=gy.ravel(), sg=np.full(gx.size, float(sg))))
+            put(name + str(sg), vv, f, grid_uv(gx.shape[1], gx.shape[0]) * 0.92 + 0.04, name + str(sg) if solo else name, head(len(vv)), "lash", morph=np.einsum("nk,mkc->mnc", k, m1[:, pick]), extra=dict(ex=gx.ravel(), er=gy.ravel(), sg=np.full(gx.size, float(sg))))
 
     def bow(p, n=60):
         t = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
