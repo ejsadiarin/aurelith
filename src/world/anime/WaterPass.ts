@@ -193,7 +193,9 @@ const FRAG = /* glsl */ `
     float near_ = smoothstep(34.0, 7.0, dist);
 
     // Its shape: the swell under several trains of waves, the wind's patches, whoever moves in it.
-    vec4 stir = fieldAt(vWorld);
+    vec2 inField = abs(xz - uFieldAt.xy) * uFieldAt.z;
+    bool stirred = max(inField.x, inField.y) < 0.5 && abs(vWorld.y - uFieldAt.w) < 1.6;
+    vec4 stir = stirred ? fieldAt(vWorld) : vec4(0.0);
     vec2 slope;
     #ifdef SEA
     float gust = ink(xz + vec2(t * 1.3, t * 0.5), 150.0).a * 0.6 + ink(xz + vec2(t * 0.6, -t * 0.9), 47.0).a * 0.4;
@@ -216,7 +218,7 @@ const FRAG = /* glsl */ `
     slope += mix(train(a1, wd, 1.0 * size, 0.2), train(a2, wd, 1.0 * size, 0.2), swap) * 0.05 * wind * near_;
     vec3 up = vec3(0.0, 1.0, 0.0);
     #endif
-    if (uFieldAt.w > -5e3) {
+    if (stirred) {
       float e = 0.11;
       vec2 g = vec2(fieldAt(vWorld + vec3(e, 0.0, 0.0)).r - fieldAt(vWorld - vec3(e, 0.0, 0.0)).r, fieldAt(vWorld + vec3(0.0, 0.0, e)).r - fieldAt(vWorld - vec3(0.0, 0.0, e)).r) / (2.0 * e);
       slope += clamp(g, -1.3, 1.3) * 0.72;
@@ -245,7 +247,7 @@ const FRAG = /* glsl */ `
     // How much foam lies here, and how it moves with the water.
     vec2 fp = xz;
     // A trail is lace with holes, not a stripe.
-    float tears = smoothstep(0.3, 0.72, ink(xz, 3.4).r * 0.6 + ink(xz + 1.9, 1.3).r * 0.4);
+    float tears = stir.a + stir.b < 0.01 ? 0.0 : smoothstep(0.3, 0.72, ink(xz, 3.4).r * 0.6 + ink(xz + 1.9, 1.3).r * 0.4);
     float much = min(stir.b * 0.62, 0.66) * mix(0.55, 1.15, tears) + stir.a * mix(0.45, 1.25, tears);
     #ifdef SEA
     float off = vSea.y;
@@ -326,55 +328,64 @@ const FRAG = /* glsl */ `
 
     // Mirror.
     // Smoother than it is, or what stands on the shore comes back as crumbs.
-    vec3 r = reflect(dir, normalize(mix(n, up, 0.62 + 0.26 * smoothstep(8.0, 50.0, dist))));
-    r.y = abs(r.y) + 0.01;
-    vec3 seen = mix(moodSky(normalize(r)), air.rgb, air.a * 0.5);
-    vec3 vp = (viewMatrix * vec4(vWorld, 1.0)).xyz;
-    vec3 vr = normalize((viewMatrix * vec4(r, 0.0)).xyz);
-    float jitter = hash21(gl_FragCoord.xy) * 0.4;
-    float stride = 0.25 + dist * 0.03;
-    float far_ = 0.0;
-    for (int i = 0; i < 32; i++) {
-      if (float(i) >= uSteps) break;
-      far_ += stride * (i == 0 ? 0.3 + jitter : 1.0);
-      stride *= 1.24;
-      vec3 p = vp + vr * far_;
-      if (p.z > -uView.z) break;
-      vec4 c = uProj * vec4(p, 1.0);
-      vec2 s = c.xy / c.w * 0.5 + 0.5;
-      if (s.x < 0.0 || s.x > 1.0 || s.y > 1.0 || s.y < 0.0) break;
-      float z = linZ(s);
-      float over = -p.z - z;
-      bool sky = z > uView.w * 0.98;
-      if ((over > 0.0 && over < stride * 1.6 + 0.5) || (sky && far_ > 260.0)) {
-        if (!sky) for (int k = 0; k < 5; k++) {
-          stride *= 0.5;
-          far_ += (-(vp + vr * far_).z > linZ(s)) ? -stride : stride;
-          c = uProj * vec4(vp + vr * far_, 1.0);
-          s = c.xy / c.w * 0.5 + 0.5;
-        }
-        vec2 rim = smoothstep(vec2(0.0), vec2(0.09), s) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - s);
-        // What the ray only slipped behind is no mirror image; the rest is drawn out softly, as ripples do.
-        float sure = sky ? 1.0 : smoothstep(0.4 + far_ * 0.05, 0.1 + far_ * 0.015, abs(-(vp + vr * far_).z - linZ(s)));
-        vec2 soft = vec2(uView.x, uView.y * 2.0) * 2.0;
-        vec3 found = texture2D(uFrame, s).rgb * 0.4 + (texture2D(uFrame, s + soft).rgb + texture2D(uFrame, s - soft).rgb) * 0.3;
-        seen = mix(seen, min(found, vec3(6.0)), rim.x * rim.y * sure * mix(1.0, 0.6, smoothstep(10.0, 60.0, far_)));
-        break;
-      }
-    }
     float cosv = max(dot(-dir, n), 0.0);
     #ifdef SEA
     float fres = (0.03 + 0.5 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.6, deep);
     #else
     float fres = (0.03 + 0.82 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.3, deep);
     #endif
-    col = mix(col, seen, fres);
+    // Looking down there is next to nothing to see in it, under thick foam nothing.
+    if (fres * (1.0 - foam) > 0.035) {
+      vec3 r = reflect(dir, normalize(mix(n, up, 0.62 + 0.26 * smoothstep(8.0, 50.0, dist))));
+      r.y = abs(r.y) + 0.01;
+      vec3 seen = vec3(0.0);
+      float hit = 0.0;
+      vec3 vp = (viewMatrix * vec4(vWorld, 1.0)).xyz;
+      vec3 vr = normalize((viewMatrix * vec4(r, 0.0)).xyz);
+      float jitter = hash21(gl_FragCoord.xy) * 0.4;
+      float stride = 0.25 + dist * 0.03;
+      float far_ = 0.0;
+      for (int i = 0; i < 32; i++) {
+        if (float(i) >= uSteps) break;
+        far_ += stride * (i == 0 ? 0.3 + jitter : 1.0);
+        stride *= 1.24;
+        vec3 p = vp + vr * far_;
+        if (p.z > -uView.z) break;
+        vec4 c = uProj * vec4(p, 1.0);
+        vec2 s = c.xy / c.w * 0.5 + 0.5;
+        if (s.x < 0.0 || s.x > 1.0 || s.y > 1.0 || s.y < 0.0) break;
+        float z = linZ(s);
+        float over = -p.z - z;
+        bool sky = z > uView.w * 0.98;
+        if ((over > 0.0 && over < stride * 1.6 + 0.5) || (sky && far_ > 260.0)) {
+          if (!sky) for (int k = 0; k < 5; k++) {
+            stride *= 0.5;
+            far_ += (-(vp + vr * far_).z > linZ(s)) ? -stride : stride;
+            c = uProj * vec4(vp + vr * far_, 1.0);
+            s = c.xy / c.w * 0.5 + 0.5;
+          }
+          vec2 rim = smoothstep(vec2(0.0), vec2(0.09), s) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - s);
+          // What the ray only slipped behind is no mirror image; the rest is drawn out softly, as ripples do.
+          float sure = sky ? 1.0 : smoothstep(0.4 + far_ * 0.05, 0.1 + far_ * 0.015, abs(-(vp + vr * far_).z - linZ(s)));
+          vec2 soft = vec2(uView.x, uView.y * 2.0) * 2.0;
+          vec3 found = texture2D(uFrame, s).rgb * 0.4 + (texture2D(uFrame, s + soft).rgb + texture2D(uFrame, s - soft).rgb) * 0.3;
+          hit = rim.x * rim.y * sure * mix(1.0, 0.6, smoothstep(10.0, 60.0, far_));
+          seen = min(found, vec3(6.0));
+          break;
+        }
+      }
+      if (hit < 0.99) seen = mix(mix(moodSky(normalize(r)), air.rgb, air.a * 0.5), seen, hit);
+      col = mix(col, seen, fres);
+    } else col = mix(col, M_SKY, fres);
 
     vec3 half_ = normalize(M_SUN_DIR - dir);
     // Sparks, not plates: only the finest ripples catch the sun.
-    vec2 fine = (train(xz, vec2(0.6, -0.8), 0.71, 0.3) + train(xz, vec2(-0.8, -0.6), 0.47, 0.22)) * 0.11;
-    float glint = smoothstep(0.3, 0.75, pow(max(dot(normalize(n - vec3(fine.x, 0.0, fine.y) * mix(0.5, 1.0, near_)), half_), 0.0), 1500.0)) * (1.0 - foam);
-    glint *= mix(1.0, smoothstep(0.45, 0.8, ink(xz + t * 0.21, 0.53).g * ink(xz - t * 0.17, 1.9).r * 1.7), near_);
+    float glint = 0.0;
+    if (dot(n, half_) > 0.965) {
+      vec2 fine = (train(xz, vec2(0.6, -0.8), 0.71, 0.3) + train(xz, vec2(-0.8, -0.6), 0.47, 0.22)) * 0.11;
+      glint = smoothstep(0.3, 0.75, pow(max(dot(normalize(n - vec3(fine.x, 0.0, fine.y) * mix(0.5, 1.0, near_)), half_), 0.0), 1500.0)) * (1.0 - foam);
+      glint *= mix(1.0, smoothstep(0.45, 0.8, ink(xz + t * 0.21, 0.53).g * ink(xz - t * 0.17, 1.9).r * 1.7), near_);
+    }
     col += M_SUN * glint * 0.6 * (1.0 - air.a);
     if (foam > 0.004) {
       // It has a thickness: the side to the sun is white, the other falls into blue shade.
