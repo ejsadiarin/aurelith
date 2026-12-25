@@ -219,10 +219,11 @@ export class FireArts extends EdgeArts {
       this.cutDown(enemy, c.damage * (1 - (1 - c.rim) * u), 'heavy', 'cinderquake');
       if (enemy.alive) this.enemies.react(enemy, this.awayFrom(enemy, at, b.yaw), 0.5, 5, 0.7);
     }
-    cinderSlam(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, c.radius, this.soil);
+    // The slabs stand close round the axe; the fire goes on to the edge.
+    cinderSlam(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, c.radius * 0.62, this.soil);
     this.elements.blast('cinderquake', at, c.radius);
-    this.world.damageDestruction(at, c.radius, (this.pilgrim?.stats.spellPower ?? 0) * c.damage, { heavy: true, color: 0xff8a3a, craterRadius: c.radius * 0.85, craterDepth: 1.7, spare: this.footing() });
-    this.world.debrisStorm(at.x, at.z, c.radius, 24);
+    this.world.damageDestruction(at, c.radius, (this.pilgrim?.stats.spellPower ?? 0) * c.damage, { heavy: true, color: 0xff8a3a, craterRadius: c.crater, craterDepth: 0.75, spare: this.footing() });
+    this.world.debrisStorm(at.x, at.z, c.radius, 14);
     // #115: the ground breaks again further out, a moment later, and takes down what stands there.
     const turn = this.elapsed;
     for (let i = 0; i < 9; i++) {
@@ -233,7 +234,7 @@ export class FireArts extends EdgeArts {
         if (!this.pilgrim || this.mode !== 'playing') return;
         const spot = new THREE.Vector3(x, this.soil(x, z), z);
         cinderErupt(this.vfx.matter, this.vfx.kit, x, spot.y, z, true);
-        this.world.damageDestruction(spot, 3, this.pilgrim.stats.spellPower * c.damage, { heavy: true, color: 0xff8a3a, craterRadius: 1.8, craterDepth: 0.7, spare: this.footing() });
+        this.world.damageDestruction(spot, 3, this.pilgrim.stats.spellPower * c.damage, { heavy: true, color: 0xff8a3a, craterRadius: 0.9, craterDepth: 0.25, spare: this.footing() });
         this.world.breakRock(spot.setY(spot.y + 1.4), 2.6, this.footing());
       });
     }

@@ -1,3 +1,4 @@
+import { FAMILIES, airTime } from '../combat/families';
 import { GUARDS } from '../combat/guards';
 import { WARDS } from '../combat/wards';
 import { rangeNote } from './aimShapes';
@@ -495,18 +496,21 @@ export function tideIndex(id: string): number {
 }
 
 /** #115: skills that can be cast several times in a row before they rest. `gap` and `window` in seconds; `cost` is the share of focus each one after the first takes. */
-export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; window: number; cost: number; /** The aim stays up for the next click. */ held?: boolean }>> = {
-  zoltrain: { times: 5, gap: 0.3, window: 3, cost: 0.4, held: true },
+export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; window: number; cost: number }>> = {
   sunfall: { times: 3, gap: 0.2, window: 5, cost: 0.4 },
   swallow: { times: 5, gap: 0.04, window: 1.5, cost: 0.4 },
   wake: { times: 2, gap: 0.2, window: 3, cost: 0.5 },
   elsewhere: { times: 2, gap: 0.12, window: 3, cost: 0.6 },
+  // Hung, then thrown (or, taken away by Elsewhere, set down again: the window starts over).
+  lodestone: { times: 2, gap: 0.35, window: 4.6, cost: 0 },
 };
 
 /** Skills kept in stacks: each one spent comes back by itself after the skill's cooldown, side by side. `gap`: seconds between two casts. */
 export const CHARGES: Partial<Record<SpellId, { stacks: number; gap: number }>> = {
   zoltraak: { stacks: 5, gap: 0.35 },
   zolrain: { stacks: 3, gap: 0.4 },
+  // One is thrown to its end before the next begins.
+  zoltrain: { stacks: 3, gap: 1.1 },
 };
 
 export const SPELLS: Record<
@@ -730,10 +734,10 @@ export const SPELLS: Record<
   flashcut: {
     name: 'Flashcut',
     cost: 26,
-    cooldown: 8,
+    cooldown: 5,
     glyph: 'i-flashcut',
     school: 'Katana',
-    description: 'Hand to the hilt for a quarter second, then a 12 m dash on the wind. Everything you pass is cut as you stop; fire on the way is fanned, steam blown open. Hit nothing and you stand open for a moment.',
+    description: 'Hand to the hilt for a quarter second, then one 12 m dash on the wind. Everything you pass is cut deep as you stop; fire on the way is fanned, steam blown open. Hit nothing and you stand open for a moment.',
   },
   stillwater: {
     name: 'Stillwater',
@@ -952,7 +956,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-thunderstep',
     school: 'Blade · Storm',
-    description: 'A crackle, then 8 m as lightning, cutting everyone on the way. From soaked ground it runs 14 m. Raised stone grounds it, and you with it.',
+    description: 'A crackle, then 8 m as lightning, cutting everyone on the way. Cut somebody and it is ready again after 1.2 s, three times in a row at most. From soaked ground it runs 14 m. Raised stone grounds it, and you with it.',
   },
   crescendo: {
     name: 'Crescendo',
@@ -1144,7 +1148,7 @@ export const SPELLS: Record<
     cooldown: 7,
     glyph: 'i-galedraw',
     school: 'Gale',
-    description: 'One rising draw looses a thin blade of wind 16 m ahead. Whoever it cuts is thrown into the air.',
+    description: `One rising draw looses a thin blade of wind 16 m ahead. Whoever it cuts is airborne for ${airTime(FAMILIES.galedraw.launch).toFixed(1)} s. Over burning ground (Sunrend) it takes the fire up, carries it along and lets it go in a fan at the end.`,
   },
   skyclap: {
     name: 'Skyclap',
@@ -1217,7 +1221,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-elsewhere',
     school: 'Void',
-    description: 'Be somewhere else, up to 14 m away. Aim at an enemy and you stand behind them. Twice in a row.',
+    description: 'Be somewhere else, up to 14 m away. Aim at an enemy and you stand behind them. Twice in a row. Cast on your own Lodestone, it sends the stone instead of you.',
   },
   lodestone: {
     name: 'Lodestone',
@@ -1225,7 +1229,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-lodestone',
     school: 'Void',
-    description: 'A blue weight hangs where you point for 2 s and goes where the cursor goes. Everyone within 7.5 m is dragged along, then it shuts on them.',
+    description: 'A blue weight hangs where you point for 4 s. Everyone within 7.5 m is slowed, then drawn in, harder and harder. Cast again to send it off towards the cursor with whoever it holds; it shuts on them at the end. Cast Elsewhere on it and it is gone: you have 4 s to set it down wherever you like, where it pulls everyone together and bursts.',
   },
   recoil: {
     name: 'Recoil',
@@ -1233,15 +1237,15 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-recoil',
     school: 'Void',
-    description: 'Let go of the opposite: a red burst from the fingertips drives everything in a 12 m fan away from you, walls included.',
+    description: 'Let go of the opposite: a red burst from the fingertips drives everything in a wide 18 m fan away from you, walls included.',
   },
   zoltrain: {
     name: 'Zoltraak: Barrage',
-    cost: 16,
+    cost: 18,
     cooldown: 12,
     glyph: 'i-zoltrain',
     school: 'Arcane',
-    description: 'Five beams fan out to the place you point at, through everyone on the way. It stays in your hand: click again for the next volley, five in all.',
+    description: 'Twelve circles open around you and fire one after another, fanning out to the place you point at, through everyone on the way. Three stacks, each coming back by itself.',
     requiresSkill: 'zoltraak',
   },
   zolrain: {

@@ -12,6 +12,9 @@ export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'winds
   // #113: Silence for the katana, Thousand Points for the spear, two for the twin longswords, two for the longsword.
   | 'silence' | 'stormpoints' | 'swallow' | 'wake' | 'hallow' | 'verdict';
 
+/** Seconds somebody thrown up at `launch` m/s is off the ground (`Enemies`: 20 m/s²). */
+export const airTime = (launch: number): number => (2 * launch) / 20;
+
 export const FAMILIES = {
   /** The spear's point: a blow landing in the last part of its reach does more. */
   tip: { from: 0.66, damage: 1.25 },
@@ -169,6 +172,8 @@ export const FAMILIES = {
     tell: 0.5,
     /** The blow itself, and how far it reaches for fires to set off (m). */
     radius: 7,
+    /** The hole it leaves (m): the axe's own, not the whole blow's. */
+    crater: 2.6,
     reach: 12,
     damage: 3.4,
     rim: 0.6,
@@ -198,7 +203,13 @@ export const FAMILIES = {
   },
   risingsun: { /** Raised and grown, then swung down (s). */ gather: 1.72, radius: 6, speed: 17, damage: 1.1 },
   /** #111. One thin upright blade of wind. */
-  galedraw: { tell: 0.26, length: 16, speed: 42, halfWidth: 1.6, damage: 1.9, launch: 9 },
+  galedraw: {
+    tell: 0.26, length: 16, speed: 42, halfWidth: 1.6, damage: 1.9,
+    /** Upward speed (m/s) of whoever it cuts: `airTime` seconds off the ground. */
+    launch: 9,
+    /** Over burning ground it takes the fire up from this far to either side (m), strikes `rides` times as hard, and lets the fire go in a fan at the end: metres, half its angle, damage. */
+    lifts: 3, rides: 1.3, fan: 7, half: 0.7, burst: 1.1,
+  },
   skyclap: {
     tell: 0.22,
     air: 0.52,

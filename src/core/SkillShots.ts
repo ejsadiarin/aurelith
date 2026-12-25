@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { REPEATS } from '../game/content';
 import {
   AIM_SHAPES,
   clipAim,
@@ -25,6 +24,7 @@ import { LAYER } from '../physics/Physics';
 import { FROST } from '../combat/frost';
 import { COVER } from '../combat/elements/CoverField';
 import { WARDS, wallFace } from '../combat/wards';
+import { HANDS } from '../combat/hands';
 import { SecondHand } from './SecondHand';
 
 
@@ -37,8 +37,6 @@ interface AimingState {
   charging: boolean;
   /** Clicked between two casts: the click goes off as soon as the skill is ready, held or let go. */
   wait?: 'held' | 'let go';
-  /** A Barrage that has begun: it stays up for the next click while volleys are left. */
-  run?: boolean;
   /** #77: where a Bastion line drag began (left button held). */
   anchor?: { x: number; z: number };
 }
@@ -58,8 +56,7 @@ const _aim: PathPoint = { x: 0, y: 0, z: 0 };
 const _pt: PathPoint = { x: 0, y: 0, z: 0 };
 /** Dashes: their preview ends at the wall that stops them. */
 const DASHES: ReadonlySet<AimSpell> = new Set<AimSpell>(['step', 'flashcut', 'shieldrush', 'swallow', 'wake', 'thunderstep']);
-/** Seconds a run may take to begin (a second weapon comes out first). */
-const RUN_STARTS = 0.6;
+const _throw = { x: 0, z: 0, dirX: 0, dirZ: 1 };
 const _wall: WallPlan = { x: 0, z: 0, dirX: 0, dirZ: 1, width: 0 };
 
 /** A path as plain numbers for the harness. */
@@ -80,6 +77,7 @@ const isChargeSpell = (spell: AimSpell): spell is ChargeSpell & AimSpell => hold
 export class SkillShots extends SecondHand {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
+  private readonly throwAim: AimResult = createAimResult();
   private readonly aimInput: AimInput = {
     heroX: 0,
     heroZ: 0,
@@ -276,8 +274,6 @@ export class SkillShots extends SecondHand {
       this.skillShotPath = null;
       this.wallLine = null;
     }
-    // More of it to come (or on its way from the second weapon): the aim stays up.
-    if (REPEATS[spell]?.held && !this.aiming && !this.pilgrim.resting(spell)) this.aiming = { spell, code: null, time: 0, charging: false, run: true };
     return true;
   }
 
@@ -286,8 +282,6 @@ export class SkillShots extends SecondHand {
     const aiming = this.aiming;
     if (!aiming) return;
     this.aiming = null;
-    // Put away in the middle of a run: it rests from here on.
-    if (aiming.run) this.pilgrim?.endRepeats(aiming.spell);
     if (isChargeSpell(aiming.spell) && this.chargeState.active && this.chargeState.spell === aiming.spell) {
       this.cancelCharge();
     }
@@ -319,12 +313,6 @@ export class SkillShots extends SecondHand {
       this.letGoKept(aiming);
       if (this.aiming !== aiming) return;
     }
-    if (aiming.run && aiming.time > RUN_STARTS && pilgrim.repeatsLeft(aiming.spell) === 0) {
-      // Its time ran out, or it never went.
-      this.aiming = null;
-      preview?.hide(dt);
-      return;
-    }
     const ratio = this.aimRatio(aiming.spell);
     const aim = this.resolveCurrentAim(aiming.spell, ratio);
     const blocked = !charging && (pilgrim.resting(aiming.spell) || pilgrim.mana < this.costOf(aiming.spell));
@@ -352,12 +340,43 @@ export class SkillShots extends SecondHand {
   private showNextDash(dt: number): boolean {
     const pilgrim = this.pilgrim;
     if (!pilgrim || pilgrim.dead || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.castMode === 'quick') return false;
-    if (this.dash || !this.quickRepeat('swallow')) return false;
+    if (this.dash) return false;
+    if (this.quickRepeat('lodestone') && this.stoneThrow(_throw)) {
+      this.showThrow(dt);
+      return true;
+    }
+    if (!this.quickRepeat('swallow')) return false;
     const aim = this.resolveCurrentAim('swallow', 0);
     const cam = this.camera.position;
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
     this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES.swallow.color, false, dt, this.elapsed, Number.NaN, null);
     return true;
+  }
+
+  /** Where the hanging Lodestone would go if it were sent off now: an arrow from the stone, not from the hero. */
+  private showThrow(dt: number): void {
+    const { reach } = HANDS.lodestone;
+    const aim = this.throwAim;
+    aim.kind = 'arrow';
+    aim.dirX = _throw.dirX;
+    aim.dirZ = _throw.dirZ;
+    aim.pointX = _throw.x + _throw.dirX * reach;
+    aim.pointZ = _throw.z + _throw.dirZ * reach;
+    aim.length = aim.reach = reach;
+    aim.halfWidth = 0.45;
+    const cam = this.camera.position;
+    this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
+    this.ensureAimPreview().show(aim, _throw.x, _throw.z, AIM_SHAPES.lodestone.color, false, dt, this.elapsed, Number.NaN, null);
+  }
+
+  /** Elsewhere with the cursor on the stone: it is the stone that goes. */
+  private aimAtStone(aim: AimResult): void {
+    const at = this.stoneAt;
+    if (!at) return;
+    aim.pointX = at.x;
+    aim.pointZ = at.z;
+    aim.radius = 1.7;
+    aim.clamped = false;
   }
 
   /**
@@ -436,6 +455,7 @@ export class SkillShots extends SecondHand {
     input.area = this.style.area;
     input.reach = this.style.reach;
     const aim = resolveAim(spell, input, this.aimResult);
+    if (spell === 'elsewhere' && this.stoneMarked()) this.aimAtStone(aim);
     if (DASHES.has(spell) && aim.length > 0) {
       const y = this.playerPos.y + 0.9;
       _from.set(this.playerPos.x, y, this.playerPos.z);
@@ -485,6 +505,8 @@ export class SkillShots extends SecondHand {
     };
     /** Runes on the enemies and the last Convergence; stacks, volleys and rest of a skill. */
     runes: () => ReturnType<SkillShots['runeState']>;
+    /** The Lodestone: hanging, flying, gathering, or away. */
+    stone: () => ReturnType<SkillShots['stoneState']>;
     count: (spell: SpellId) => { left: number; ring: number; resting: boolean } | null;
     /** Put the cursor over a world point (drives the real pointer raycast). */
     cursor: (x: number, z: number) => { clientX: number; clientY: number } | null;
@@ -512,6 +534,7 @@ export class SkillShots extends SecondHand {
     return {
       cleave: () => this.lastCleaveStroke,
       runes: () => this.runeState(),
+      stone: () => this.stoneState(),
       count: (spell) => {
         const count = this.pilgrim?.countOf(spell);
         return count && this.pilgrim ? { ...count, resting: this.pilgrim.resting(spell) } : null;

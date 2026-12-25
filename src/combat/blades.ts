@@ -20,7 +20,7 @@ export const BLADES = {
     opens: 0.08,
     /** Nothing cut: this long without defence (s). */
     missOpen: 0.4,
-    damage: 2.75,
+    damage: 3.9,
   },
   /** The answer finds its target broken (`BROKEN_DAMAGE`), so it does more than this says. */
   stillwater: { window: 0.6, reach: 9, halfWidth: 1.4, step: 2.6, damage: 1.6 },

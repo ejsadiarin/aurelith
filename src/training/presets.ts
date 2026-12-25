@@ -47,12 +47,12 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   {
     id: 'plain', name: 'The Plain Mage', line: 'Zoltraak on the move, behind hexagon shields.', family: 'staff', difficulty: 1,
     skills: ['zoltraak', 'zoltrain', 'zolrain', 'mirror', 'lattice', 'cloister', 'zolring'], buffs: ['ward', 'mend'], ultimate: 'zolgrand',
-    combo: 'Every Zoltraak that strikes writes a rune on them, up to five. Zoltraak (Q) for one, Barrage (E, then click on) for a crowd, Skyfall (R) for one who hides. At five runes: Convergence (C). It gives a Zoltraak back, so begin again. Full Resonance: the Grand Circle (T).',
+    combo: 'Every Zoltraak that strikes writes a rune on them, up to five. Zoltraak (Q) for one, Barrage (E) for a crowd, Skyfall (R) for one who hides. At five runes: Convergence (C). It gives a Zoltraak back, so begin again. Full Resonance: the Grand Circle (T).',
   },
   {
     id: 'infinite', name: 'Red and Blue', line: 'Draw them in, throw them off, stand behind them.', family: 'runehands', difficulty: 3,
     skills: ['lodestone', 'recoil', 'elsewhere', 'chains', 'rasengan', 'mirror', 'cloister'], buffs: ['ward', 'mend'], ultimate: 'purple',
-    combo: 'Lodestone (Q) drags them together, Chains (F) keep them there, Elsewhere (R) puts you where they all stand in one line, then T: Hollow Purple through all of it. Recoil (E) when they get close.',
+    combo: 'Lodestone (Q) slows them and draws them in; Q again sends it off with them. Or put the cursor on the stone and cast Elsewhere (R): it is gone, and Q sets it down where you like, everyone in one heap. Chains (F) keep them there, Recoil (E) blows them away, or T: Hollow Purple through all of it.',
   },
   {
     id: 'wildfire', name: 'Burning Season', line: 'Stand still and burn everything. For many enemies.', family: 'staff', difficulty: 1,

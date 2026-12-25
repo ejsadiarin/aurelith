@@ -1,7 +1,7 @@
 /**
  * Zoltraak and its kin as a kit (production preview, Training Grounds, real keys and mouse, fixed steps): stacks are spent
- * and come back one by one, a click between two casts is kept, a Barrage gives five volleys from one key and its fan
- * strikes everyone on the way once, runes are written, Convergence spends them and gives a stack back.
+ * and come back one by one, a click between two casts is kept, a Barrage fires its beams one after another across
+ * everyone in its fan, runes are written, Convergence spends them and gives a stack back.
  * Usage: npm run arcane:check   (SMOKE_URL: a preview that is up; ARCANE_SHOTS=0) → docs/shots/zoltraak/
  */
 import { mkdirSync } from 'node:fs';
@@ -79,7 +79,7 @@ try {
   }
   check(back.length === 5 && back[1] - back[0] > 10 && back[4] - back[0] < 240, `they come back one by one, side by side (frames ${back.join(' ')})`);
 
-  // The Barrage: one key, five clicks, and everyone in its way.
+  // The Barrage: three stacks, twelve beams one after another, and everyone in their way.
   await place([[1.7, 10], [-1.7, 9], [2.9, 7.4], [-2.9, 7.4], [9, 8]]);
   await at(0, 6);
   await page.keyboard.press('KeyE');
@@ -89,34 +89,24 @@ try {
   await shot('barrage-aim');
   const fan = (await d<{ preview: { length: number; radius: number } }>('__a.aim.state()')).preview.radius;
   check(Math.abs(fan - 12) < 0.6, `the fan ends at the cursor (${fan.toFixed(1)} m)`);
-  const struck: number[] = [];
-  for (let i = 0; i < 5; i++) {
-    const before = await hits('zoltrain');
-    await click();
-    if (i === 1) { await step(9); await shot('barrage'); }
-    await step(i === 1 ? 14 : 23);
-    struck.push((await hits('zoltrain')) - before);
-  }
-  check(struck.every((n) => n === 4), `each volley strikes the four in the fan once, never the one beside it (${struck.join(' ')})`);
-  check((await count('zoltrain')) === null && (await d<unknown>('__a.aim.state().aiming')) === null, 'after the fifth it is put away');
-  await step(1);
-  await page.keyboard.press('KeyE');
-  await step(3);
-  check((await d<{ cooldowns: { zoltrain: number } }>('__a.state()')).cooldowns.zoltrain > 5, 'and rests');
-  await page.keyboard.press('KeyE');
-
-  // Right click in the middle ends the run.
-  await place([[0, 8]]);
-  await step(400);
-  await at(0, 8);
-  await page.keyboard.press('KeyE');
-  await step(2);
   await click();
-  await step(24);
-  const mid = await count('zoltrain');
-  await page.mouse.click(640, 300, { button: 'right' });
-  await step(2);
-  check(mid?.left === 4 && (await count('zoltrain')) === null, `a right click ends it after one volley (${mid?.left} were left)`);
+  const frames: number[] = [];
+  for (let i = 0, last = 0; i < 96; i++) {
+    await step(1);
+    const now = await hits('zoltrain');
+    if (now > last) frames.push(i);
+    last = now;
+    if (i === 14 || i === 40 || i === 60) await shot(`barrage-${i}`);
+  }
+  const total = await hits('zoltrain');
+  check(frames.length >= 7 && frames[frames.length - 1] - frames[0] > 30, `the beams strike one after another (${frames.length} times in ${frames[frames.length - 1] - frames[0]} frames)`);
+  check(total >= 8 && total <= 20, `everyone in the fan is struck by some of them, by five at most (${total} hits on four)`);
+  for (let i = 0; i < 2; i++) { await page.keyboard.press('KeyE'); await step(2); await click(); await step(70); }
+  check((await count('zoltrain'))!.left === 0 && (await count('zoltrain'))!.resting, 'three stacks, then it rests');
+  await page.keyboard.press('KeyE');
+  await step(20);
+  await shot('ring-resting');
+  await page.keyboard.press('KeyE');
 
   // Skyfall: three stacks.
   await place([[0, 8], [2, 9]]);

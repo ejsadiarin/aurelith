@@ -139,6 +139,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // Lodestone hung, sent off, taken away and set down again; Recoil's fan; the bar's hovers.
+    id: 'hands',
+    script: 'hands:check',
+    triggers: ['src/core/HandArts.ts', 'src/combat/hands.ts', 'src/visuals/vfx/arts/handArts.ts', 'src/core/SkillShots.ts', 'src/game/Pilgrim.ts'],
+    browser: true,
+  },
+  {
     // #178: skills go to the cursor, a mark turns no camera, dashes earn their next.
     id: 'mark',
     script: 'mark:check',

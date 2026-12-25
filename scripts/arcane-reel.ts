@@ -1,6 +1,6 @@
 /**
  * A captioned film of Zoltraak's kit with the HUD in the picture, on real keys and clicks (a preview that is up: SMOKE_URL):
- * npx tsx scripts/arcane-reel.ts [stacks,barrage,skyfall,combo,run] → .shots/showcase/arcane.mp4
+ * npx tsx scripts/arcane-reel.ts [stacks,barrage,skyfall,combo,run | pull,send,away,recoil | ride,quake,steps,flash] → .shots/showcase/arcane.mp4 (REEL_OUT: another name)
  */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -12,7 +12,7 @@ const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const d = <T,>(js: string): Promise<T> => debug<T>(page, js);
 mkdirSync('.shots/showcase', { recursive: true });
-const film = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23', '-preset', 'veryfast', '-movflags', '+faststart', '.shots/showcase/arcane.mp4'], { stdio: ['pipe', 'inherit', 'inherit'] });
+const film = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23', '-preset', 'veryfast', '-movflags', '+faststart', `.shots/showcase/${process.env.REEL_OUT ?? 'arcane'}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
 
 type Beat = [number, () => Promise<unknown>];
 const press = (code: string) => (): Promise<unknown> => page.keyboard.press(code);
@@ -22,6 +22,11 @@ const point = async (x: number, z: number, y = 1.05): Promise<void> => {
   const p = await d<{ clientX: number; clientY: number }>(`__a.aim.project(${x}, ${y}, ${z})`);
   await page.mouse.move(p.clientX, p.clientY);
 };
+/** The cursor on the hanging Lodestone. */
+const onStone = async (): Promise<void> => {
+  const s = await d<{ x: number; y: number; z: number } | null>('__a.aim.stone()');
+  if (s) await point(s.x, s.z, s.y);
+};
 const click = async (): Promise<void> => {
   await page.mouse.down();
   await d('__a.step(1, { render: false })');
@@ -30,9 +35,9 @@ const click = async (): Promise<void> => {
 /** A skill's key, then its click where it should go. */
 const art = (at: number, code: string, x: number, z: number, y?: number): Beat[] => [[at, press(code)], [at + 0.07, () => point(x, z, y)], [at + 0.14, click]];
 
-async function scene(id: string, caption: string, mobs: number[][], seconds: number, beats: Beat[]): Promise<void> {
+async function scene(id: string, caption: string, mobs: number[][], seconds: number, beats: Beat[], style = 'plain', kind = 'vanguard'): Promise<void> {
   if (only.length && !only.includes(id)) return;
-  await d(`(async () => { __a.training.reset(); __a.training.clear(); __a.teleport(0, 24); ${JSON.stringify(mobs)}.forEach(([x, z]) => __a.training.spawn('sentinel', x, z)); __a.arts.face(Math.PI); await __a.step(560, { render: false }); document.getElementById('reel-caption').textContent = ${JSON.stringify(caption)}; await __a.step(2); })()`);
+  await d(`(async () => { __a.training.playstyle('${style}'); __a.training.reset(); __a.training.clear(); __a.teleport(0, 24); ${JSON.stringify(style !== 'plain' ? [] : mobs)}.forEach(([x, z]) => __a.training.spawn('sentinel', x, z)); __a.arts.face(Math.PI); await __a.step(700, { render: false }); ${style !== 'plain' ? `${JSON.stringify(mobs)}.forEach(([x, z]) => __a.spawnEnemy('${kind}', x, z)); await __a.step(20, { render: false });` : ''} document.getElementById('reel-caption').textContent = ${JSON.stringify(caption)}; await __a.step(2); })()`);
   const left = [...beats].sort((a, b) => a[0] - b[0]);
   for (let f = 0; f < seconds * 30; f++) {
     while (left.length && left[0][0] <= f / 30) await left.shift()![1]();
@@ -44,15 +49,25 @@ async function scene(id: string, caption: string, mobs: number[][], seconds: num
 
 await openGame(page, process.env.SMOKE_URL ?? 'http://127.0.0.1:4171', 'play=1&training=1&seed=17&debug=1&mute=1&hero=seraphine');
 await waitForPlaying(page);
-await page.addStyleTag({ content: `[style*="z-index: 9999"] { opacity: 0 !important } #tutorial, .tutorial, .zone-title, .region-banner { display: none !important }
+await page.addStyleTag({ content: `[style*="z-index: 9999"] { opacity: 0 !important } #tutorial, .tutorial, .zone-title, .region-banner, #banner, #toasts, .toasts, .toast, #toast-stack, .loot-compare, .loot-card, .hint, .perf-hud { display: none !important }
 #reel-caption { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 100000; padding: 7px 16px; background: rgba(12, 13, 15, .78); color: #fff; font: 600 19px system-ui; border-radius: 6px }` });
-await d(`(() => { const c = document.createElement('div'); c.id = 'reel-caption'; document.body.append(c); __a.training.panel(false); __a.pause(); __a.settings.set('controls.castMode', 'click'); __a.training.playstyle('plain'); __a.training.toggle('noCooldowns', false); __a.training.toggle('infiniteFocus', true); })()`);
+await d(`(() => { const c = document.createElement('div'); c.id = 'reel-caption'; document.body.append(c); __a.training.panel(false); __a.pause(); __a.settings.set('controls.castMode', 'click'); __a.training.playstyle('plain'); __a.training.toggle('noCooldowns', false); __a.training.toggle('infiniteFocus', true); __a.training.toggle('godMode', true); })()`);
 
 await scene('stacks', 'Zoltraak: five stacks, each comes back by itself', [[0, 13]], 9, [0.3, 0.8, 1.3, 1.8, 2.3].flatMap((t) => art(t, 'KeyQ', 0, 13, 2.2)));
-await scene('barrage', 'Barrage: one key, five clicks, everyone in the fan', [[1.7, 15.5], [-1.7, 14.5], [3, 12], [-3, 12]], 4, [[0.3, press('KeyE')], [0.7, () => point(0, 11)], ...[1, 1.4, 1.8, 2.2, 2.6].map((t): Beat => [t, click])]);
+await scene('barrage', 'Barrage: three stacks, the beams one after another', [[1.7, 15.5], [-1.7, 14.5], [3, 12], [-3, 12]], 5.6, [0.3, 1.8, 3.3].flatMap((t) => art(t, 'KeyE', 0, 11)));
 await scene('skyfall', 'Skyfall: three stacks', [[-2, 13], [2, 12]], 3.6, [...art(0.3, 'KeyR', -2, 13), ...art(0.9, 'KeyR', 2, 12), ...art(1.5, 'KeyR', 0, 12.5)]);
 await scene('combo', 'The combination: write five runes, then Convergence (C)', [[0, 14], [2.6, 13]], 6.2, [...art(0.3, 'KeyR', 1, 13.6), ...[1.3, 1.8, 2.3].flatMap((t) => art(t, 'KeyQ', 0, 14, 2.2)), ...art(3.1, 'KeyC', 1, 13.6)]);
 await scene('run', 'WASD runs. The ring shows how far a skill reaches', [[4, 6]], 4.6, [[0.2, down('KeyD')], [1.2, up('KeyD')], [1.2, down('KeyW')], [1.8, press('KeyE')], [2, () => page.mouse.move(700, 300)], [3, up('KeyW')], [3, down('KeyA')], [4.4, up('KeyA')]]);
+const crowd = [[4, 15], [-4.4, 14], [1, 10.5], [-2, 11]];
+const heap: Beat[] = art(0.3, 'KeyQ', 0, 14);
+await scene('pull', 'Lodestone (Q): it slows them, then draws them in', crowd, 4.8, heap, 'infinite');
+await scene('send', 'Q again: it goes off towards the cursor, with them', crowd, 5, [...heap, [2, () => point(9, 13)], [2.6, press('KeyQ')]], 'infinite');
+await scene('away', 'Elsewhere (R) on the ball, then Q: set down anywhere', [...crowd, [7, 11], [8, 14]], 6.6, [...heap, [1.6, press('KeyR')], [1.8, onStone], [2.1, click], ...art(3.1, 'KeyQ', 5, 13), ...art(4.4, 'KeyE', 5, 13)], 'infinite');
+await scene('recoil', 'Recoil (E): farther and wider', [[0, 10], [7, 15], [-7, 15], [3, 9], [-3, 9]], 2.8, art(0.3, 'KeyE', 0, 14), 'infinite');
+await scene('ride', 'Sunrend (F), then Gale Draw (R): the wind takes the fire along', [[-2, 13], [2, 12], [0, 8], [1.5, 3]], 5.4, [...art(0.3, 'KeyF', 0, 12), ...art(2.2, 'KeyR', 0, 8)], 'wind-ember');
+await scene('quake', 'Cinderquake (Z): a far smaller crater', [[-3, 21], [3, 22]], 3.4, [[0.3, press('KeyZ')]], 'wind-ember');
+await scene('steps', 'Thunderstep (E): back after a hit, three in a row', [[0, 19], [1, 14], [0, 9], [3, 9]], 6.4, [...art(0.3, 'KeyE', 0, 17), ...art(2.1, 'KeyE', 0.6, 11), ...art(3.9, 'KeyE', 0, 6)], 'wind-ember');
+await scene('flash', 'Flashcut (Q): one step, deeper', [[0, 19], [0.8, 15]], 2.6, art(0.3, 'KeyQ', 0, 13), 'wind-ember');
 film.stdin.end();
 await once(film, 'close');
 await closeBrowser(browser);

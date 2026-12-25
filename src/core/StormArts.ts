@@ -4,7 +4,8 @@ import type { Shot } from '../combat/elements/clash';
 import { FAMILIES } from '../combat/families';
 import type { EdgeElement } from '../combat/elements/table';
 import type { Enemy, HitWeight } from '../game/Enemies';
-import { galeFly, galeLift, galeLoose, lanceBolt, skyJump, skyRise, skyStrike, skyWarn } from '../visuals/vfx/arts/stormBladeArts';
+import { sunrendWall } from '../visuals/vfx/arts/fireAxeArts';
+import { galeFire, galeFireBurst, galeFly, galeLift, galeLoose, lanceBolt, skyJump, skyRise, skyStrike, skyWarn } from '../visuals/vfx/arts/stormBladeArts';
 import { thunderCoil } from '../visuals/vfx/arts/familyArts';
 import type { Running } from './BladeArts';
 import { FireArts } from './FireArts';
@@ -25,6 +26,8 @@ interface WindBlade {
   edge: EdgeElement | null;
   beat: number;
   struck: Set<number>;
+  /** Metres of burning ground it has taken up; the fire rides on it. */
+  fire: number;
 }
 
 const _a = new THREE.Vector3();
@@ -76,7 +79,7 @@ export class StormArts extends FireArts {
     this.elements.edge = this.edge;
     const shot = this.elements.launch('galedraw', _a, _b, (g.length - 1) / g.speed, g.halfWidth, 0, 'wave');
     this.elements.edge = null;
-    this.winds.push({ x: p.x, z: p.z, yaw: b.yaw, head: 0.5, shot, edge: this.edge, beat: 0, struck: new Set() });
+    this.winds.push({ x: p.x, z: p.z, yaw: b.yaw, head: 0.5, shot, edge: this.edge, beat: 0, struck: new Set(), fire: 0 });
     // Timber in its way is split upright; stone is not.
     this.world.slicePath([{ x: p.x + ux * 0.8, z: p.z + uz * 0.8 }, { x: p.x + ux * g.length, z: p.z + uz * g.length }], 0.9, { x: p.x, z: p.z }, null, { roll: 1.1, top: 3.4, rock: false });
     this.audio.cue('galedraw', { at: p, part: 'impact' });
@@ -93,24 +96,79 @@ export class StormArts extends FireArts {
     const from = w.head;
     w.head = Math.min(g.length, w.head + g.speed * dt);
     const share = this.elements.at(w.shot, Math.max(0, w.head - 1));
-    if (share <= 0) return true;
+    if (share <= 0) {
+      this.letFireGo(w, from);
+      return true;
+    }
     _a.set(w.x + ux * from, 0, w.z + uz * from);
     _b.set(w.x + ux * w.head, 0, w.z + uz * w.head);
-    // Fire on its way goes along with it.
-    if (!w.edge && this.elements.isBurning(_b.x, _b.z)) w.edge = 'solar';
+    // Fire on its way goes along with it, and the ground is left dark behind.
+    const lifted = this.elements.liftFire(_a.x, _a.z, _b.x, _b.z, g.lifts);
+    if (lifted > 0) {
+      if (w.fire === 0) {
+        this.elements.announce('gather', 'gale', _b.x, _b.z, 2, ux, uz);
+        this.audio.cue('sunrend', { at: _b, part: 'impact', gain: 0.6, aside: true });
+      }
+      w.fire += lifted;
+      w.edge = 'solar';
+    }
+    const soil = (x: number, z: number): number => this.world.heightAt(x, z);
+    if (w.fire > 0) galeFire(this.vfx.matter, _b.x, soil, _b.z, w.yaw, g.speed, w.head / g.length, Math.min(1, w.fire / 40), g.lifts, w.beat);
     galeFly(this.vfx.matter, _b.x, this.world.heightAt(_b.x, _b.z), _b.z, w.yaw, g.speed, w.head / g.length, w.edge === 'solar', w.beat++);
-    this.elements.markLine('galedraw', _a, _b, g.halfWidth * 0.8);
+    // Bare wind fans what burns; with the fire on its back it leaves none behind (Wildfire still runs before it).
+    if (w.fire === 0) this.elements.markLine('galedraw', _a, _b, g.halfWidth * 0.8);
+    else this.elements.onWind?.(_b.x, _b.z, ux, uz, g.halfWidth);
     this.elements.edge = w.edge;
     for (const enemy of this.enemies.enemiesAlongLine(_a, _b, g.halfWidth)) {
       if (w.struck.has(enemy.id) || enemy.airHeight > 4) continue;
       w.struck.add(enemy.id);
-      this.smite(enemy, g.damage * share, 'medium', 'galedraw');
+      this.smite(enemy, g.damage * share * (w.fire > 0 ? g.rides : 1), 'medium', 'galedraw');
       if (!enemy.alive) continue;
       galeLift(this.vfx.matter, this.vfx.kit, enemy.pos.x, enemy.pos.y, enemy.pos.z);
       this.enemies.react(enemy, _dir.set(ux, 0, uz), 0.12, g.launch, 0.8);
     }
     this.elements.edge = null;
-    return w.head >= g.length;
+    if (w.head < g.length) return false;
+    this.letFireGo(w, w.head);
+    return true;
+  }
+
+  /** Where the blade of wind ends, the fire it carried goes on: a fan of it, over everyone there. */
+  private letFireGo(w: WindBlade, head: number): void {
+    if (w.fire === 0 || !this.pilgrim) return;
+    const g = FAMILIES.galedraw;
+    const x = w.x + Math.sin(w.yaw) * head;
+    const z = w.z + Math.cos(w.yaw) * head;
+    const soil = (px: number, pz: number): number => this.world.heightAt(px, pz);
+    galeFireBurst(this.vfx.matter, this.vfx.kit, x, soil(x, z), z, w.yaw);
+    this.elements.announce('spread', 'gale', x, z, 3, Math.sin(w.yaw), Math.cos(w.yaw));
+    this.audio.cue('sunrend', { at: _tip.set(x, soil(x, z) + 1, z), part: 'impact', aside: true });
+    this.shake(0.3, 0.3);
+    const struck = new Set<Enemy>();
+    const rows = 4;
+    for (let k = 0; k < rows; k++) {
+      const d = (g.fan * (k + 1)) / rows;
+      this.scheduler.schedule(k * 0.06, () => {
+        if (!this.pilgrim || this.mode !== 'playing') return;
+        for (let i = -2; i <= 2; i++) {
+          const yaw = w.yaw + (i / 2) * g.half;
+          const px = x + Math.sin(yaw) * d;
+          const pz = z + Math.cos(yaw) * d;
+          sunrendWall(this.vfx.matter, px, soil, pz, yaw, Math.max(0.5, d * 0.17), 16, k / rows, k + i + 2);
+          this.elements.kindle(px, pz, 0.8 + d * 0.1, 0.25);
+        }
+        for (const enemy of this.enemies.enemiesInRadius(_tip.set(x, soil(x, z), z), d)) {
+          const dx = enemy.pos.x - x;
+          const dz = enemy.pos.z - z;
+          const off = Math.abs(Math.atan2(dx * Math.cos(w.yaw) - dz * Math.sin(w.yaw), dx * Math.sin(w.yaw) + dz * Math.cos(w.yaw)));
+          if (struck.has(enemy) || enemy.airHeight > 4 || (off > g.half + 0.25 && Math.hypot(dx, dz) > 1.6)) continue;
+          struck.add(enemy);
+          this.elements.edge = 'solar';
+          this.smite(enemy, g.burst, 'medium', 'galedraw');
+          this.elements.edge = null;
+        }
+      });
+    }
   }
 
   // ---- Skyclap ---------------------------------------------------------------------------------

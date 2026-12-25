@@ -560,9 +560,9 @@ export const CUES: Record<string, AudioCue> = {
     weight: 'heavy',
     tier: 'ultimate',
   },
-  // A barrage of light shots.
+  // A barrage of light shots, one by one.
   zoltrain: {
-    release: mix(...[0.13, 0.15, 0.18].map((t, i) => after(t, L([s('zol', 0.6, { rate: 1.15 + (i % 3) * 0.09, dur: 0.5 })])))),
+    release: mix(...Array.from({ length: 12 }, (_, i) => after(0.3 + i * 0.075, L([s('zol', i % 3 ? 0.42 : 0.6, { rate: 1.12 + ((i * 5) % 4) * 0.07, dur: 0.4 })])))),
     impact: L([s('zol_hit', 0.9, { rate: 1.15 })]),
     tier: 'heavy',
     priority: 4,
@@ -862,6 +862,9 @@ export const CUES: Record<string, AudioCue> = {
   },
   // Bare hands (#119): air shutting, a weight humming, and the opposite let go.
   elsewhere: { release: mix(GALE.rush(1.7), L([], [sub(150, 60, 0.18, 0.12)])), priority: 4 },
+  // Hanging, it hums on every 1.6 s; thrown, the air goes with it.
+  lodestone_hum: { release: L([s('wind_gust', 0.34, { rate: 0.62, in: 0.5 })], [sub(46, 60, 1.9, 0.14)]), priority: 2, tier: 'faint' },
+  lodestone_throw: { release: mix(VOID.drop(0.8), GALE.rush(0.85)), priority: 4 },
   lodestone: { release: L([s('wind_gust', 0.5, { rate: 0.7 })], [sub(44, 70, 1.9, 0.16)]), impact: L([s('blast', 0.6, { rate: 0.8 })], [sub(110, 34, 0.5, 0.2)]), priority: 4, weight: 'heavy' },
   recoil: { release: L([], [sub(60, 180, 0.3, 0.12)]), impact: mix(L([s('blast', 0.9, { rate: 1.05 })], [sub(140, 36, 0.5, 0.2)]), at(0.7, GALE.rush(0.8))), priority: 5, weight: 'heavy' },
   gravity_launch: {

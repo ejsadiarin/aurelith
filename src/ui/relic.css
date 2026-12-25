@@ -229,6 +229,11 @@
 .ultimate-ring { clip-path: none; border-radius: 50%; }
 .ultimate-slot .slot-icon { inset: 6px !important; }
 .hotbar-wrap .ultimate-slot .slot-key { bottom: -9px; }
+/* The stone Elsewhere took away: it waits to be set down. */
+.spell-slot.is-away::before { box-shadow: inset 0 0 0 1.5px #c9a6ff, 0 0 0 3px rgba(14, 16, 17, 0.4), 0 0 0 3.5px #8f6bff; }
+.spell-slot.is-away .slot-icon { animation: awayBreath 0.9s ease-in-out infinite; }
+@keyframes awayBreath { 50% { filter: brightness(1.45); } }
+@media (prefers-reduced-motion: reduce) { .spell-slot.is-away .slot-icon { animation: none; } }
 /* ---------- vitals: who you are, then health and Focus with their numbers ---------- */
 .vitals { width: 288px; height: 70px; }
 .portrait-frame { width: 70px; height: 70px; flex-basis: 70px; box-shadow: 0 0 0 1px var(--gold-line); border-radius: 50%; }
@@ -351,7 +356,9 @@
 .settings-sheet .settings-tab:focus-visible { outline: none; }
 
 /* ---------- repairs ---------- */
-.basic-slot, .basic-slot:focus { border: 0; outline: 0; box-shadow: none; }
+/* The lens draws its own ring: nothing square round it, hovered, marked, focused or pulsing. */
+.spell-slot:is(*, :hover, :focus, :focus-visible, .has-mark, .cast-pulse, .ready-pulse) { border: 0; outline: 0; box-shadow: none; }
+.spell-slot:hover::before { box-shadow: inset 0 0 0 1.5px #fffaf0, 0 0 0 3px rgba(14, 16, 17, 0.4), 0 0 0 3.5px var(--sunlit); }
 body.is-training .hotbar-wrap { left: calc(50% - 100px); }
 #banner div { -webkit-mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent); mask: radial-gradient(ellipse 50% 52% at 50% 50%, #000 62%, transparent); }
 .tp-style[aria-pressed='true'] { background: linear-gradient(180deg, rgba(240, 221, 176, 0.3), rgba(240, 221, 176, 0.1)); box-shadow: inset 0 0 0 1px var(--gold-line); }

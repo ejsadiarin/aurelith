@@ -507,9 +507,12 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - The other blades (#83, #101): `BLADES_ONLY=spear,twin,axe,winter npm run blades:check`: each skill's hits, its tell, its counter and an interaction;
   `lock` and `flat` cover them too. Their poses: `npm run motion:probe -- --only skills-spear,skills-twinblades,skills-greataxe,skills-katana`. `npm run showcase -- families [--only undertow,…]` films each skill and interaction. `tests/families.test.ts`.
   `__a.families.{state,twin,edge}()`: the thrown spear and ice spikes; tempo, brand, shears; High Noon and shots swallowed.
-- Zoltraak's kit (#112): `npm run arcane:check` (production preview, real keys and mouse): stacks spent and back one by one, a click kept through the gap, five
-  Barrage volleys from one key, runes written and spent by Convergence. Skills with stacks: `CHARGES` in `content.ts` (rules in `Pilgrim`: `stacksLeft`, `inGap`,
-  `resting`, `countOf`); runs of casts: `REPEATS` (`held`: the aim stays up). Shots → `docs/shots/zoltraak/`. `tests/stacks.test.ts`. `__a.aim.{runes,count}`.
+- Zoltraak's kit (#112): `npm run arcane:check` (production preview, real keys and mouse): stacks spent and back one by one, a click kept through the gap, a
+  Barrage of twelve beams one after another (three stacks), runes written and spent by Convergence. Skills with stacks: `CHARGES` in `content.ts` (rules in `Pilgrim`: `stacksLeft`, `inGap`,
+  `resting`, `countOf`); runs of casts: `REPEATS`; dashes that come back on a hit, at most so many in a row: `IN_A_ROW` (`combat/lastStep.ts`, `Pilgrim.landed`). Shots → `docs/shots/zoltraak/`. `tests/stacks.test.ts`. `__a.aim.{runes,count}`.
+- Runehands: `npm run hands:check` (production preview, real keys and mouse): Lodestone hangs, slows, draws in slowly (`stonePull`), is sent off by its key (`REPEATS`), or taken by Elsewhere
+  with the cursor on the ball (`HandArts.stoneMarked`; the slot shows `lodestone-away`) and set down anywhere; Recoil's fan; the reach ring red while a skill rests; Dash's hover; nothing square
+  round a slot. `__a.aim.stone()`. Film: `SMOKE_URL=… npx tsx scripts/arcane-reel.ts pull,send,away,recoil`. Shots → `docs/shots/hands/`.
 - Builds (#80): `npm run builds:check` (production preview, real keys): a v9 save loads with nothing lost; a staff refuses blade arts, frost spells need frost, a longsword unlocks Cleave; a two-handed weapon returns the off-hand to the bag; the sandbox casts every art bare-handed. Shots → `docs/shots/80/`. `tests/builds.test.ts`.
   `__a.builds.{state,equip,unequip,armoury,swap,give}`.
 - Input ownership (#32): `npm run input:check` (from the title, real input): leave guard on/off, fullscreen +

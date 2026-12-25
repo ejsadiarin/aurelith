@@ -335,9 +335,7 @@ export class BladeArts extends ArcaneArts {
   protected endBlade(): void {
     // #178: a dash that landed is ready again soon; one that missed rests in full.
     const last = this.lastBlade;
-    if (last && last.hits > 0 && this.pilgrim && this.blade?.id === last.id && EARNING.has(last.id)) {
-      this.pilgrim.cooldowns[last.id] = Math.min(this.pilgrim.cooldowns[last.id], LAST_STEP.earned);
-    }
+    if (last && this.pilgrim && this.blade?.id === last.id && EARNING.has(last.id)) this.pilgrim.landed(last.id, last.hits > 0, LAST_STEP.earned);
     this.still.lower();
     this.oath.lower();
     this.blade = null;

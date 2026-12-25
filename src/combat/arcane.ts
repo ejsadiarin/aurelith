@@ -3,8 +3,8 @@
  * layouts, pure. Damage is in units of spell power.
  */
 export const ARCANE = {
-  /** One volley: circles behind the shoulders, their beams spread like a fan and all land `least`–`range` m away, at most `wide` m across. One enemy is struck once per volley. */
-  zoltrain: { shots: 5, first: 0.13, every: 0.018, damage: 0.8, halfWidth: 0.75, range: 26, least: 6, wide: 7, half: 0.4 },
+  /** Circles open round the shoulders and fire one after another, each beam to its own place in a fan that ends `least`–`range` m away, at most `wide` m across. One enemy is struck by `most` of them. */
+  zoltrain: { shots: 12, open: 0.035, first: 0.3, every: 0.075, damage: 0.4, most: 5, halfWidth: 0.75, range: 26, least: 6, wide: 7, half: 0.4 },
   /** Circles open high over the mark; each shot comes straight down. */
   zolrain: { shots: 5, height: 17, open: 0.06, first: 0.6, every: 0.11, damage: 0.45, radius: 1.5, bore: 0.8, spread: 5 },
   /** What Zoltraak writes on whoever it strikes: `every` seconds at most one (a charged shot `long`), up to `most`, gone after `life`. */
@@ -26,15 +26,18 @@ export interface CirclePlace {
   ahead: number;
 }
 
-/** Where circle `i` of a volley hangs: an arc behind the shoulders; every other volley fires from a second one, higher and wider. */
-export function barragePlace(i: number, volley: number, out: CirclePlace = { right: 0, up: 0, ahead: 0 }): CirclePlace {
-  const row = volley % 2;
-  const a = ((i / (ARCANE.zoltrain.shots - 1)) * 2 - 1) * (row ? 0.95 : 1.25);
-  const r = row ? 3 : 2.1;
+/** Shot `i` of a Barrage takes this place in the fan (0 the left edge … `shots` − 1 the right): now here, now there, every place once. */
+export const barrageOrder = (i: number): number => (i * 5 + 5) % ARCANE.zoltrain.shots;
+
+/** Where the circle of place `k` in the fan hangs: two arcs behind the shoulders, by turns. */
+export function barragePlace(k: number, out: CirclePlace = { right: 0, up: 0, ahead: 0 }): CirclePlace {
+  const row = k % 2;
+  const a = ((k / (ARCANE.zoltrain.shots - 1)) * 2 - 1) * 1.5;
+  const r = row ? 3.2 : 2.2;
   // To the caster's right is where the fan's last beam goes: no two of them cross.
   out.right = Math.sin(a) * r;
-  out.up = 1.35 + Math.cos(a) * r * 0.62;
-  out.ahead = -0.6 - row * 0.3;
+  out.up = 1.5 + Math.cos(a) * r * 0.66;
+  out.ahead = -0.6 - row * 0.35;
   return out;
 }
 
@@ -43,10 +46,10 @@ export function fanHalf(length: number, half: number, wide = Infinity): number {
   return Math.min(half, Math.atan(wide / 2 / length));
 }
 
-/** How far to the side (radians, right positive) beam `i` of a volley goes. */
-export function barrageTurn(i: number, length: number): number {
+/** How far to the side (radians, right positive) the beam of place `k` goes. */
+export function barrageTurn(k: number, length: number): number {
   const c = ARCANE.zoltrain;
-  return ((i / (c.shots - 1)) * 2 - 1) * fanHalf(length, c.half, c.wide);
+  return ((k / (c.shots - 1)) * 2 - 1) * fanHalf(length, c.half, c.wide);
 }
 
 /** How near (m, level) a point comes to the line from `a` to `b`, and how high the line is there. */

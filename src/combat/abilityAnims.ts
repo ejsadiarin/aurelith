@@ -363,7 +363,7 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   icespears: full('OverhandThrow', 0.2, 0.5, 0.5, 0.34, { rootLock: true, ...HURL }),
   glacier: full('Farm_PlantSeed', 0.25, 0.24, 0.16, 0.36, { rootLock: true, strike: [0.05, 0.24, 0.6, 0.72, 0.85], tail: { seconds: 0.15, to: 0.95 } }),
   // #112: an open hand held out while the circles fire past it; the staff lifted to the sky and brought down.
-  zoltrain: upper('Spell_Simple_Enter', 0.1, 0.08, 0.16, 0.3, { blend: 0.07, keys: [[0, 0.2], [0.08, 0.46], [0.24, 0.52], [0.54, 0.53]] }),
+  zoltrain: upper('Spell_Simple_Enter', 0.1, 0.1, 0.95, 0.3, { blend: 0.08, keys: [[0, 0.2], [0.1, 0.46], [1.05, 0.52], [1.35, 0.53]] }),
   zolrain: full('Spell_Simple_Enter', 0, 0.24, 0.2, 0.4, { strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
   // Convergence: the circles set with an open hand, then the hand shuts on them.
   zolring: full('Melee_Hook', 0.05, 0.16, 0.14, 0.34, { ...HOOK }),

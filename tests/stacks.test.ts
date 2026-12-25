@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveAim, createAimResult } from '../src/game/aimShapes';
+import { ARCANE } from '../src/combat/arcane';
 import { CHARGES, SPELLS } from '../src/game/content';
 import { migrateSave, Pilgrim, type SaveData } from '../src/game/Pilgrim';
 
@@ -43,11 +44,24 @@ describe('skills in stacks', () => {
     p.readyAll();
     expect([p.stacksLeft('zoltraak'), p.cooldowns.zoltraak]).toEqual([5, CHARGES.zoltraak!.gap]);
   });
-  it('a Barrage counts its volleys and rests after the fifth', () => {
+  it('a Barrage is kept in three stacks and thrown to its end before the next', () => {
     const p = mage();
-    for (let i = 4; i > 0; i--) { p.startCooldown('zoltrain', 12); expect([p.repeatsLeft('zoltrain'), p.resting('zoltrain')]).toEqual([i, false]); p.tick(0.31, true); }
+    expect(p.stacksLeft('zoltrain')).toBe(3);
     p.startCooldown('zoltrain', 12);
-    expect([p.repeatsLeft('zoltrain'), p.resting('zoltrain'), p.countOf('zoltrain')]).toEqual([0, true, null]);
+    expect([p.stacksLeft('zoltrain'), p.inGap('zoltrain'), p.repeatsLeft('zoltrain')]).toEqual([2, true, 0]);
+    const { first, every, shots } = ARCANE.zoltrain;
+    expect(p.cooldowns.zoltrain).toBeGreaterThanOrEqual(first + every * (shots - 1) - 0.05);
+  });
+  it('a Lodestone taken away gets its whole time again, and rests once it is set down', () => {
+    const p = mage();
+    p.startCooldown('lodestone', 9);
+    expect([p.repeatsLeft('lodestone'), p.castCost('lodestone', 24)]).toEqual([1, 0]);
+    p.tick(4, true);
+    p.renewRepeats('lodestone');
+    p.tick(4, true);
+    expect(p.repeatsLeft('lodestone')).toBe(1);
+    p.startCooldown('lodestone', 9);
+    expect([p.repeatsLeft('lodestone'), p.resting('lodestone')]).toEqual([0, true]);
   });
   it('the Barrage fan ends at the cursor, inside its range', () => {
     const at = (z: number) => ({ ...resolveAim('zoltrain', { heroX: 0, heroZ: 0, facing: 0, cursorX: 0, cursorZ: z, ratio: 0, novaScale: 1 }, createAimResult()) });

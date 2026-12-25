@@ -47,11 +47,11 @@ const HEAD_ROWS = 8;
 /** Thickest a drawn edge gets (m). */
 const EDGE = 0.17;
 /** Half the thickness of the ring of the reach, as a share of its distance: about 14 px across on a 900 px screen, dark edges included. */
-const REACH_LINE = 0.0078;
+const REACH_LINE = 0.0062;
 /** One strip row per path point. */
 const STRIP_SEGMENTS = PATH_POINTS - 1;
-/** The ring of an art's furthest reach: quieter than the shape itself up close, plain to see far out. */
-const rangeOpacity = (range: number): number => 0.62 + Math.min(0.38, range * 0.015);
+/** The ring of an art's furthest reach: glass, quieter than the shape itself; a little plainer far out. */
+const rangeOpacity = (range: number): number => 0.8 + Math.min(0.2, range * 0.008);
 /** Ember red for "can't cast now" (cooldown, Focus). Out of range is never red: the shape stays at its range. */
 const INVALID = new THREE.Color(0xff5a46);
 
@@ -106,11 +106,11 @@ const FRAGMENT = /* glsl */ `
       float band = 1.0 - abs(vShape.x * 2.0 - 1.0);
       alpha = smoothstep(0.0, 0.7, band) * 0.55 * grain;
     } else if (uKind > 3.5) {
-      // A light line between two dark ones: light alone is lost on sunlit grass.
+      // A thin light line one sees through, in a breath of shade: light alone is lost on sunlit grass.
       float off = abs(vShape.x * 2.0 - 1.0);
-      float core = 1.0 - smoothstep(0.34, 0.5, off);
-      float dark = (1.0 - smoothstep(0.55, 1.0, off)) * 0.62;
-      gl_FragColor = vec4(mix(vec3(0.03, 0.03, 0.05), uColor * 1.15, core), max(core * 0.92, dark) * uOpacity);
+      float core = 1.0 - smoothstep(0.16, 0.42, off);
+      float dark = (1.0 - smoothstep(0.3, 1.0, off)) * 0.26;
+      gl_FragColor = vec4(mix(vec3(0.03, 0.03, 0.05), mix(uColor * 1.15, uInvalidColor, uInvalid), core), max(core * 0.58, dark) * uOpacity);
       return;
     } else if (uKind < 2.5) {
       float across = abs(vShape.x);
@@ -377,7 +377,7 @@ export class AimPreview {
       if (showHead) this.layHead(heroX + aim.dirX * end, heroZ + aim.dirZ * end, aim.dirX, aim.dirZ, headHalf, headLength, aim.halfWidth);
     }
     this.setVisible(this.disc, showDisc, color, invalidMix, this.opacity * (aim.fan > 0 ? 0.9 : aim.kind === 'arrow' ? 0.75 : 1), time);
-    this.setVisible(this.range, showRange, paler(color), 0, this.opacity * rangeOpacity(aim.range), time);
+    this.setVisible(this.range, showRange, paler(color), invalidMix, this.opacity * rangeOpacity(aim.range), time);
     this.setVisible(this.strip, showStrip, color, invalidMix, this.opacity, time);
     this.setVisible(this.head, showHead, color, invalidMix, this.opacity, time);
     this.setVisible(this.landing, showLanding, color, invalidMix, this.opacity, time);

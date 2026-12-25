@@ -405,7 +405,7 @@ export class UI {
       const art = loadout[index];
       if ((slot.dataset.spell ?? '') === (art ?? '')) continue;
       slot.classList.toggle('is-empty', !art);
-      slot.classList.remove('locked', 'cooling', 'no-mana', 'ready-pulse');
+      slot.classList.remove('locked', 'cooling', 'no-mana', 'ready-pulse', 'is-away');
       slot.dataset.need = '';
       const cd = slot.querySelector<HTMLElement>('.slot-cd');
       if (cd) {
@@ -437,6 +437,14 @@ export class UI {
     if (this.pilgrim) this.updateHotbarStates(this.pilgrim);
     this.markLenders();
     if (this.openPanelName === 'skills') this.renderLoadout();
+  }
+
+  /** A skill that has become something else for a moment shows another picture (`face`), null its own again. */
+  setSkillFace(spell: SpellId, face: string | null): void {
+    const slot = this.spellSlotsById.get(spell);
+    if (!slot) return;
+    paintIcon(slot.querySelector('.slot-icon'), face ?? spell);
+    slot.classList.toggle('is-away', face !== null);
   }
 
   private cacheHotbarRefs(): void {
@@ -1049,6 +1057,10 @@ export class UI {
 
   private showSpellTooltip(button: HTMLButtonElement): void {
     if (!this.spellTooltip || !this.pilgrim || this.picker.isOpen()) return;
+    if (button === this.btnDash || button === this.btnJump) {
+      this.showMoveTooltip(button);
+      return;
+    }
     const ultimate = button.id === 'btn-ultimate';
     const spell = ultimate ? this.pilgrim.ultimate : (button.dataset.spell as SpellId);
     const cls = this.pilgrim.heroClass;
@@ -1066,7 +1078,6 @@ export class UI {
     if (!meta) return;
     const unlocked = this.pilgrim.abilityUnlocked(spell);
     const cooldown = this.pilgrim.cooldowns[spell];
-    const rect = button.getBoundingClientRect();
     const stateText = ultimate
       ? button.classList.contains('is-full') ? 'Ready.' : 'Strike, dodge and parry to fill it.'
       : !unlocked
@@ -1087,6 +1098,26 @@ export class UI {
       <p class="tt-cooldown">${full}</p>
       <p class="tt-description">${meta.description}</p>
       <div class="tt-foot"><span>${ultimate ? 'ULTIMATE' : unlocked ? 'ATTUNED' : 'DORMANT'}</span><span>${stateText}</span></div>`;
+    this.placeSpellTooltip(button, !unlocked && !ultimate);
+  }
+
+  /** Dash and Jump are no skills, but they answer a hover like one. */
+  private showMoveTooltip(button: HTMLButtonElement): void {
+    if (!this.spellTooltip) return;
+    const flying = document.body.classList.contains('flying');
+    const text = STRINGS.moves[button === this.btnJump ? 'jump' : flying ? 'boost' : 'dash'];
+    this.spellTooltip.innerHTML = `
+      <p class="tt-school">MOVEMENT · NO COST</p>
+      <h4>${text.name}</h4>
+      <p class="tt-cooldown">${text.pace}</p>
+      <p class="tt-description">${text.description}</p>
+      <div class="tt-foot"><span>ALWAYS YOURS</span><span>${button.classList.contains('cooling') ? 'Recovering.' : 'Ready.'}</span></div>`;
+    this.placeSpellTooltip(button, false);
+  }
+
+  private placeSpellTooltip(button: HTMLButtonElement, locked: boolean): void {
+    if (!this.spellTooltip) return;
+    const rect = button.getBoundingClientRect();
     const halfWidth = 142;
     const center = Math.min(
       window.innerWidth - halfWidth,
@@ -1094,7 +1125,7 @@ export class UI {
     );
     this.spellTooltip.style.left = `${center}px`;
     this.spellTooltip.style.top = `${rect.top - 14}px`;
-    this.spellTooltip.classList.toggle('is-locked', !unlocked && !ultimate);
+    this.spellTooltip.classList.toggle('is-locked', locked);
     this.spellTooltip.classList.add('is-visible');
   }
 
@@ -1164,8 +1195,10 @@ export class UI {
       this.callbacks.onUltimatePress();
     });
     const ultimate = byId<HTMLButtonElement>('btn-ultimate');
-    for (const on of ['mouseenter', 'focus']) ultimate.addEventListener(on, () => this.showSpellTooltip(ultimate));
-    for (const off of ['mouseleave', 'blur']) ultimate.addEventListener(off, () => this.hideSpellTooltip());
+    for (const button of [ultimate, this.btnDash, this.btnJump]) {
+      for (const on of ['mouseenter', 'focus']) button.addEventListener(on, () => this.showSpellTooltip(button));
+      for (const off of ['mouseleave', 'blur']) button.addEventListener(off, () => this.hideSpellTooltip());
+    }
     byId('btn-ultimate').addEventListener('contextmenu', (event) => this.pickFor(event, 'ultimate', byId('btn-ultimate')));
     this.btnDash.addEventListener('click', () => {
       this.hideSpellTooltip();

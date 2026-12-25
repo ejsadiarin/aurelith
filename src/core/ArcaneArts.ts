@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ARCANE, barragePlace, barrageTurn, besideBeam, shareCircles, skyfallPlace, writeRune, type CirclePlace, type Runes } from '../combat/arcane';
+import { ARCANE, barrageOrder, barragePlace, barrageTurn, besideBeam, shareCircles, skyfallPlace, writeRune, type CirclePlace, type Runes } from '../combat/arcane';
 import type { HitWeight } from './events';
-import { CHARGES, REPEATS } from '../game/content';
+import { CHARGES } from '../game/content';
 import { damp } from '../visuals/characters/ProceduralKit';
 import { copyShotPath, createShotPath, groundRun, pathHalfWidth, pathPointAt, type ShotPath, type TravelSpell } from '../game/aimPath';
 import type { PathPoint } from '../game/aimShapes';
@@ -14,7 +14,7 @@ import { rand } from './rng';
 import { TempestArts } from './TempestArts';
 
 /**
- * Zoltraak's kin (#112): the Barrage (volleys that fan out to one place),
+ * Zoltraak's kin (#112): the Barrage (a fan of beams, one after another),
  * Skyfall (straight down from high above), Convergence (every rune the others
  * wrote, fired inward) and the Grand Circle, its Ultimate. Numbers: `combat/arcane`.
  */
@@ -246,36 +246,36 @@ export class ArcaneArts extends TempestArts {
       .sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z));
   }
 
-  /** One volley of the Barrage: five beams that part on the way and land side by side. */
+  /** The Barrage: circles open round the shoulders and fire one by one, each to its own place in the fan. */
   protected override castBarrage(target: THREE.Vector3): void {
     const c = ARCANE.zoltrain;
     const p = this.playerPos;
     const far = Math.hypot(target.x - p.x, target.z - p.z);
     const yaw = far > 0.1 ? Math.atan2(target.x - p.x, target.z - p.z) : this.playerFacing;
     const length = Math.min(c.range * this.style.reach, Math.max(c.least, far));
-    const volley = Math.max(0, (REPEATS.zoltrain?.times ?? 1) - 1 - (this.pilgrim?.repeatsLeft('zoltrain') ?? 0));
     const top = target.y;
     this.playerFacing = yaw;
     this.castKind = 'beam';
-    this.castTimer = c.first + 0.2;
+    this.castTimer = c.first + c.shots * c.every;
     // Ahead (a) and to the right (r) of the caster.
     const at = (a: number, r: number, out: THREE.Vector3): THREE.Vector3 => out.set(p.x + Math.sin(yaw) * a - Math.cos(yaw) * r, 0, p.z + Math.cos(yaw) * a + Math.sin(yaw) * r);
     const circle = (i: number, out: THREE.Vector3): THREE.Vector3 => {
-      barragePlace(i, volley, _place);
+      barragePlace(barrageOrder(i), _place);
       return at(_place.ahead, _place.right, out).setY(p.y + _place.up);
     };
     const end = (i: number, out: THREE.Vector3): THREE.Vector3 => {
-      const turn = barrageTurn(i, length);
+      const turn = barrageTurn(barrageOrder(i), length);
       at(Math.cos(turn) * length, Math.sin(turn) * length, out);
       return out.setY(Math.max(top, this.world.heightAt(out.x, out.z)) + 0.1);
     };
     const open: RuneCircle[] = [];
     this.barrage = { open, place: circle };
-    // Whoever two of them reach is struck once.
-    const struck = new Set<Enemy>();
+    const struck = new Map<Enemy, number>();
     for (let i = 0; i < c.shots; i++) {
       const fires = c.first + i * c.every;
-      open[i] = this.vfx.openCircle(circle(i, _from), _n.subVectors(end(i, _to), _from).normalize(), 0.46, fires);
+      this.scheduler.schedule(i * c.open, () => {
+        open[i] = this.vfx.openCircle(circle(i, _from), _n.subVectors(end(i, _to), _from).normalize(), 0.52, fires - i * c.open);
+      });
       this.scheduler.schedule(fires, () => {
         if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing') return;
         circle(i, _from);
@@ -284,27 +284,28 @@ export class ArcaneArts extends TempestArts {
         // It is the pool's again: the next art may take it.
         delete open[i];
         if (i === c.shots - 1 && this.barrage?.open === open) this.barrage = null;
-        this.volleyBeam(struck, i % 2 === 0);
+        this.barrageBeam(struck, i % 3 === 0);
       });
     }
-    this.fireHint('zoltrain', 'Barrage. It stays in your hand: click again for the next volley, five in all.', 4600);
+    this.fireHint('zoltrain', 'Barrage. Twelve beams, one after another, across everything in the fan.', 4600);
   }
 
-  /** One beam of a volley from `_from` to `_to`: through everyone, and into whatever stops it. */
-  private volleyBeam(struck: Set<Enemy>, digs: boolean): void {
+  /** One beam of a Barrage from `_from` to `_to`: through everyone, and into whatever stops it. */
+  private barrageBeam(struck: Map<Enemy, number>, digs: boolean): void {
     const c = ARCANE.zoltrain;
     const carried = this.elements.beam('zoltrain', _from, _to, 0.5, 0).strength;
     this.thinShot(0.17, 5, 1);
     if (!this.pilgrim) return;
     for (const enemy of this.enemies.all) {
-      if (!enemy.alive || struck.has(enemy)) continue;
+      const times = struck.get(enemy) ?? 0;
+      if (!enemy.alive || times >= c.most) continue;
       besideBeam(enemy.pos.x, enemy.pos.z, _from.x, _from.y, _from.z, _to.x, _to.y, _to.z, _gap);
       if (_gap.gap > c.halfWidth + enemy.radius || _gap.y < enemy.pos.y - 0.8 || _gap.y > enemy.pos.y + enemy.model.height + 1.3) continue;
-      struck.add(enemy);
+      struck.set(enemy, times + 1);
       const rolled = this.rollDamage(this.pilgrim.stats.spellPower * c.damage * carried);
       this.applyHit(enemy, rolled.damage, rolled.crit, 'zoltrain', 'light');
     }
-    // Every other one: five volleys are not to bury the place in rubble.
+    // Every third one: three Barrages are not to bury the place in rubble.
     if (digs) this.world.damageDestruction(_to, 0.9, this.pilgrim.stats.spellPower * 0.4, { heavy: false, color: VIOLET, craterRadius: 0.5, craterDepth: 0.1, spare: this.footing() });
   }
 

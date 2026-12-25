@@ -1,3 +1,4 @@
+import { IN_A_ROW } from '../combat/lastStep';
 import {
   ITEM_SLOTS,
   RARITY_META,
@@ -896,6 +897,25 @@ export class Pilgrim {
     return seconds;
   }
 
+  /**
+   * #178: a dash that comes back when it lands. One with a number in `IN_A_ROW` does so only until that many have
+   * followed one another; the count starts over once it has rested its whole time since the last.
+   */
+  landed(spell: SpellId, hit: boolean, earned: number): void {
+    const most = IN_A_ROW[spell];
+    const row = this.rows.get(spell);
+    const left = (row?.left ?? most ?? Infinity) - 1;
+    if (!hit || left <= 0) {
+      this.rows.delete(spell);
+      return;
+    }
+    const rest = this.cooldowns[spell];
+    if (most) this.rows.set(spell, { left, wait: rest, total: rest });
+    this.cooldowns[spell] = Math.min(rest, earned);
+  }
+
+  private readonly rows = new Map<SpellId, { left: number; wait: number; total: number }>();
+
   /** #115: casts left of a skill that is in the middle of its run, 0 when it is not. */
   repeatsLeft(spell: SpellId): number {
     return this.repeats.get(spell)?.left ?? 0;
@@ -907,6 +927,12 @@ export class Pilgrim {
     if (!run) return;
     this.repeats.delete(spell);
     this.cooldowns[spell] = run.seconds;
+  }
+
+  /** The time left for the next cast of the run starts over. */
+  renewRepeats(spell: SpellId): void {
+    const run = this.repeats.get(spell);
+    if (run) run.window = REPEATS[spell]!.window;
   }
 
   /** What casting it now costs (focus, before other reductions). */
@@ -931,6 +957,11 @@ export class Pilgrim {
       let ring = 0;
       for (const s of this.spent.get(spell) ?? []) ring = Math.max(ring, 1 - s.left / s.total);
       return { left: stacks, ring: this.spent.get(spell)?.length ? ring : 1 };
+    }
+    if (IN_A_ROW[spell]) {
+      const row = this.rows.get(spell);
+      if (row) return { left: row.left, ring: clamp(row.wait / Math.max(0.1, row.total), 0, 1) };
+      return this.cooldowns[spell] > 0 ? null : { left: IN_A_ROW[spell]!, ring: 1 };
     }
     const run = this.repeats.get(spell);
     return run ? { left: run.left, ring: clamp(run.window / REPEATS[spell]!.window, 0, 1) } : null;
@@ -971,6 +1002,7 @@ export class Pilgrim {
   cool(dt: number): void {
     for (const spell of Object.keys(this.cooldowns) as SpellId[]) this.cooldowns[spell] = Math.max(0, this.cooldowns[spell] - dt);
     this.restoreStacks(dt);
+    for (const [spell, row] of this.rows) if ((row.wait -= dt) <= 0) this.rows.delete(spell);
   }
 
   /** Training: every skill ready at once. The breath between two casts of the same one stays, as basics keep the weapon's pace. */
@@ -1029,6 +1061,7 @@ export class Pilgrim {
     for (const spell of Object.keys(this.cooldowns) as SpellId[]) this.cooldowns[spell] = 0;
     this.repeats.clear();
     this.spent.clear();
+    this.rows.clear();
   }
 
   private restore(raw: SaveData): void {

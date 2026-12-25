@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ARCANE, barragePlace, barrageTurn, besideBeam, shareCircles, skyfallPlace, writeRune } from '../src/combat/arcane';
+import { ARCANE, barrageOrder, barragePlace, barrageTurn, besideBeam, shareCircles, skyfallPlace, writeRune } from '../src/combat/arcane';
+import { HANDS, stonePull } from '../src/combat/hands';
 import { weaponAllows } from '../src/game/builds';
 import { SLOT_CATEGORY } from '../src/game/loadout';
 import { PLAYSTYLES } from '../src/training/presets';
@@ -20,17 +21,22 @@ describe('playstyles (#112)', () => {
 describe('Zoltraak’s kin (#112)', () => {
   it('no two circles of the barrage hang in the same place, and none under the feet', () => {
     const seen = new Set<string>();
-    for (const volley of [0, 1])
-      for (let i = 0; i < ARCANE.zoltrain.shots; i++) {
-        const p = barragePlace(i, volley);
-        expect(p.up).toBeGreaterThan(0.6);
-        // The beam to the right leaves from the right.
-        if (i !== 2) expect(Math.sign(p.right)).toBe(Math.sign(barrageTurn(i, 12)));
-        seen.add(`${p.right.toFixed(2)},${p.up.toFixed(2)}`);
-      }
-    expect(seen.size).toBe(ARCANE.zoltrain.shots * 2);
+    const { shots } = ARCANE.zoltrain;
+    for (let k = 0; k < shots; k++) {
+      const p = barragePlace(k);
+      expect(p.up).toBeGreaterThan(0.6);
+      // The beam to the right leaves from the right.
+      expect(Math.sign(p.right)).toBe(Math.sign(barrageTurn(k, 12)));
+      seen.add(`${p.right.toFixed(2)},${p.up.toFixed(2)}`);
+    }
+    expect(seen.size).toBe(shots);
   });
-  it('a volley is never wider than its place, and leaves nobody standing between two beams', () => {
+  it('the shots of a barrage take every place in the fan once, never two neighbours in a row', () => {
+    const order = Array.from({ length: ARCANE.zoltrain.shots }, (_, i) => barrageOrder(i));
+    expect(new Set(order).size).toBe(order.length);
+    for (let i = 1; i < order.length; i++) expect(Math.abs(order[i] - order[i - 1])).toBeGreaterThan(1);
+  });
+  it('a barrage is never wider than its place, and leaves nobody standing between two beams', () => {
     const c = ARCANE.zoltrain;
     for (const length of [c.least, 12, c.range]) {
       const x = Array.from({ length: c.shots }, (_, i) => Math.sin(barrageTurn(i, length)) * length);
@@ -57,5 +63,27 @@ describe('Zoltraak’s kin (#112)', () => {
       const p = skyfallPlace(i);
       expect(Math.hypot(p.x, p.z)).toBeLessThanOrEqual(ARCANE.zolrain.spread);
     }
+  });
+});
+
+describe('the Lodestone as a black hole', () => {
+  const h = HANDS.lodestone;
+  it('hardly pulls at first, then more and more, and the more the nearer', () => {
+    expect(stonePull(4, 0.1)).toBeLessThan(0.1);
+    expect(stonePull(4, 0.7)).toBeLessThan(stonePull(4, h.ramp));
+    expect(stonePull(6, 2)).toBeLessThan(stonePull(2, 2));
+    expect(stonePull(h.radius, 2)).toBe(0);
+  });
+  it('someone at its rim who walks away slowed is still drawn in before it shuts', () => {
+    // A husk's 3.1 m/s, slowed, straight away from it.
+    let d = h.radius - 0.5;
+    for (let t = 0; t < h.seconds; t += 1 / 60) d -= (stonePull(d, t) - 3.1 * h.slow) / 60;
+    expect(d).toBeLessThan(h.radius - 0.5);
+    // Whoever stands their ground is at its heart in time.
+    d = 6;
+    let t = 0;
+    while (d > h.core && t < h.seconds) { d -= stonePull(d, t) / 60; t += 1 / 60; }
+    expect(t).toBeGreaterThan(1.2);
+    expect(t).toBeLessThan(2.6);
   });
 });

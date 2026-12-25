@@ -490,6 +490,14 @@ export class ElementSystem {
     else if (this.surfaces.clearSteam(center.x, center.z, radius + 2.5) > 2) this.announce('disperse', 'gale', center.x, center.z, radius, dx, dz);
   }
 
+  /** Fire along a line goes with the wind that passes over it: the ground is left dark. How many cells burned. */
+  liftFire(ax: number, az: number, bx: number, bz: number, radius: number): number {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / radius));
+    let taken = 0;
+    for (let i = 0; i <= n; i++) taken += this.surfaces.liftFire(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, radius);
+    return taken;
+  }
+
   /** #101: set one patch of ground alight without a word: fire going on by itself. `burn`: damage per second, in spell power. */
   kindle(x: number, z: number, radius: number, burn: number): void {
     const by = this.heroPaint();

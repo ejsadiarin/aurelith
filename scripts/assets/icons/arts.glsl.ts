@@ -219,6 +219,9 @@ export const ARTS: Record<string, string> = {
   // A blue weight that everything falls to.
   lodestone: on('deep', `float r = length(p), a = atan(p.y, p.x); ${rune('deep', 'p', 0.88, 0.6)} ${each(5, `${arc('deep', 'p', '0.92 - 0.05 * k', 'k * 1.2566 + 0.3', '2.1', '0.3', 'k + 1.0')}`)} float inn = rays(a, 4.0, r); c += ${M('deep')} * 0.9 * pow(inn, 2.0) * smoothstep(0.95, 0.35, r) * smoothstep(0.3, 0.45, r);
     ${each(6, `float b = k * 1.047 + 0.45; vec2 at = polar(b, 0.62 + 0.13 * sin(k * 2.0)); ${rock('block(p, at, vec2(0.06, 0.05), k)', 8, 'k', 'vec3(0.1, 0.4, 1.0)')}`)} c = globe(c, p, 0.36, 1.2, ${E.deep}, 2.0); ${flare('deep', 'vec2(0.0)', 0.5)} ${motes('deep', 3)}`),
+  // The weight, taken away: its place, and what is left of it.
+  'lodestone-away': on('dark', `float r = length(p), a = atan(p.y, p.x); ${each(4, `${arc('arcane', 'p', '0.9 - 0.09 * k', 'k * 1.5708 + 0.9', '1.7', '0.26', 'k + 3.0')}`)} vec3 ball = ${M('void')} * 0.5 * veins(rot(4.0 * (1.0 - r)) * p * 2.4) + vec3(0.02, 0.0, 0.06); c = mix(c, ball, smoothstep(0.42, 0.38, r)); c = hoop(c, p, 0.42, 0.05, 1.8, ${M('void')}, ${H('void')}, 2.0); c += ${M('void')} * 0.8 * exp(-abs(r - 0.42) * 9.0);
+    ${each(4, `float b = k * 1.5708 + 0.7854; vec2 q = rot(-b) * p; float tip = smoothstep(0.03, 0.0, abs(q.y) - 0.09 * smoothstep(0.84, 0.56, q.x)) * step(0.56, q.x) * step(q.x, 0.84); c = mix(c, ${H('void')} * 1.3, tip);`)} ${flare('arcane', 'vec2(0.0)', 0.4)} ${motes('void', 6)}`),
   // Everything away from the fingertip.
   recoil: on('red', `vec2 o = vec2(-0.6, 0.0), q = p - o; ${each(3, `${arc('red', 'q', '0.72 + 0.37 * k', '-0.9 + 0.08 * k', '1.8 - 0.16 * k', '0.2 + 0.03 * k', 'k + 2.0')}`)} c = globe(c, q, 0.27, 1.5, ${E.red}, 2.0); ${flare('red', 'o', 0.7)} ${motes('red', 3)}`, 'vec2(-0.4, 0.0)'),
   // The hollow sun, over its own ground.

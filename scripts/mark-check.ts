@@ -171,7 +171,25 @@ async function main(): Promise<void> {
       check(near.hits === 1, 'Flashcut aimed 10° beside an enemy lands');
       check(wide.hits === 0, 'aimed 25° beside, it misses');
       check(gone.hits === 0, 'one who left after the press is missed: the dash does not follow');
-      check(near.rest <= 1.2 && near.rest > 0.5, 'a hit brings it back soon', `${near.rest.toFixed(2)} s`);
+      check(near.rest > 2.5, 'a hit does not bring it back: it is one long step', `${near.rest.toFixed(2)} s`);
+      // Thunderstep: three in a row, then it rests.
+      const rests: number[] = [];
+      const left: (number | null)[] = [];
+      await reset('katana');
+      await spawn(0, 27);
+      for (let i = 0; i < 3; i++) {
+        await run(`(async () => { __a.teleport(0, 30); __a.arts.face(Math.PI); await __a.step(4); })()`);
+        for (let k = 0; k < 90 && (await cooldown('thunderstep')) > 0; k++) await step(2);
+        await run(`__a.cast('thunderstep', { target: { x: 0, z: 20 }, charge: 1 })`);
+        for (let k = 0; k < 80; k++) {
+          await step(1);
+          if ((await run<{ running: unknown }>('__a.blades.state()')).running === null) break;
+        }
+        rests.push(await cooldown('thunderstep'));
+        left.push(await run<number | null>(`__a.aim.count('thunderstep')?.left ?? null`));
+      }
+      check(rests[0] <= 1.2 && rests[1] <= 1.2 && rests[2] > 3, 'Thunderstep comes back after a hit, three in a row, then rests', rests.map((r) => r.toFixed(1)).join(' '));
+      check(left.join() === '2,1,', 'and its icon counts them', left.join(' '));
       check(wide.rest > 2.5, 'a miss rests in full', `${wide.rest.toFixed(2)} s`);
     }
     check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '));
