@@ -1,12 +1,15 @@
 """Sheets above, model below, at one scale: python3 scripts/sheet-look.py <folder of sheets> <name> → .shots/look/<name>-{body,head}.jpg"""
 import sys
 from PIL import Image
+from sheet_layout import layout
 D, N = sys.argv[1], sys.argv[2]
-R = {k: Image.open(f"{D}/{f}").convert("RGB") for k, f in {2: "02-outfit-no-coat.png", 3: "03-outfit-full.png", 4: "04-head.png"}.items()}
-S = 1.72 / 981
-def cut(n, cx, mid, tall, wide, h, scale=1.0, y0=1000.0):
+L = layout(D)
+B, H4 = L["body"], L["head"]
+R = {k: Image.open(f"{D}/{L['files'][k]}").convert("RGB") for k in (B, 4)}
+S = 1.72 / L["px"]
+def cut(n, cx, mid, tall, wide, h, scale=1.0):
     px = tall / S * scale
-    y = y0 - mid / S if n != 4 else 12 + (1000 - mid / S - 19) * 2.235
+    y = L["sole"][B] - mid / S if n != 4 else H4["y0"] + (L["sole"][B] - mid / S - H4["r0"]) * scale
     b = (cx - px * wide / 2, y - px / 2, cx + px * wide / 2, y + px / 2)
     im = Image.new("RGB", (round(px * wide), round(px)), R[n].getpixel((3, 3)))
     im.paste(R[n], (-round(b[0]), -round(b[1])))
@@ -26,7 +29,7 @@ def lay(rows, out):
 want = sys.argv[3].split(",") if len(sys.argv) > 3 else ["body", "head"]
 if "body" in want:
     H = 1000
-    lay([[cut(3, 264, 0.86, 1.8, 0.5, H), mine("front", H), cut(3, 626, 0.86, 1.8, 0.4, H), mine("left", H), cut(3, 979, 0.86, 1.8, 0.5, H), mine("back", H), mine("front34", H)]], f".shots/look/{N}-sheet-body.jpg")
+    lay([[cut(B, L["middle"][B]["front"], 0.86, 1.8, 0.5, H), mine("front", H), cut(B, L["middle"][B]["left"], 0.86, 1.8, 0.4, H), mine("left", H), cut(B, L["middle"][B]["back"], 0.86, 1.8, 0.5, H), mine("back", H), mine("front34", H)]], f".shots/look/{N}-sheet-body.jpg")
 if "head" in want:
     H = 640
-    lay([[cut(4, 281, 1.54, 0.42, 1.05, H, 2.235), cut(4, 765, 1.54, 0.42, 1.05, H, 2.235), cut(4, 1235, 1.54, 0.42, 1.05, H, 2.235)], [mine(v, H) for v in ("face", "face34", "faceleft")]], f".shots/look/{N}-sheet-head.jpg")
+    lay([[cut(4, x, 1.54, 0.42, 1.05, H, H4["scale"]) for x in H4["at"]], [mine(v, H) for v in ("face", "face34", "faceleft")]], f".shots/look/{N}-sheet-head.jpg")

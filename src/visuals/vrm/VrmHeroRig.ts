@@ -134,7 +134,8 @@ export class VrmHeroRig implements HeroBody {
     this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece), hero === 'elian' ? 0.045 : 0);
     const bone = (name: string): THREE.Bone => this.bones.get(name) as THREE.Bone;
     this.staff = new StaffStand(hero, bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'));
-    if (attire === 'traveller') this.addCape(context);
+    // A model built from its own sheets brings its cape with it (`Sec_CoatCape…`, assets-src/characters/elian.py).
+    if (attire === 'traveller' && !scene.getObjectByName('J_Sec_CoatCape0_0')) this.addCape(context);
     for (const material of this.materials) {
       if (!(material instanceof MToonMaterial) || classify(material.name) !== 'cloth') continue;
       this.clothMaterials.push(material);

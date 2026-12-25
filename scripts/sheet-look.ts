@@ -2,6 +2,7 @@
  * A character beside the sheets it was built from: npx tsx scripts/sheet-look.ts <seraphine|elian|/path.vrm> [name] [views,by,name]
  * → .shots/look/<name>-<view>.png; scripts/sheet-look.py lays them out. LAB_URL: a vite that is up.
  * A model that brings its drawing's stance (<file>.pose.json, from kit.py) stands in it; STANCE=game: as the game has her stand; POSE: the stance file of a packed one.
+ * HERO: whose rig wears the file (seraphine). TALL: his or her height, m.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { closeBrowser, launchChromium } from './lib/harness';
@@ -28,7 +29,7 @@ await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).
   const page = await browser.newPage({ viewport: { width: 800, height: 1100 } });
   page.on('console', (m) => /no bone/.test(m.text()) && console.log(m.text()));
   page.on('pageerror', (e) => console.log(String(e).slice(0, 300)));
-  await page.goto(`${process.env.LAB_URL ?? 'http://localhost:5181'}/hero-lab.html?hero=${file ? 'seraphine' : who}${file ? `&vrm=${who}` : ''}&bg=%23c4c8ce&hud=0`);
+  await page.goto(`${process.env.LAB_URL ?? 'http://localhost:5181'}/hero-lab.html?hero=${file ? (process.env.HERO ?? 'seraphine') : who}${file ? `&vrm=${who}` : ''}&bg=%23c4c8ce&hud=0`);
   await page.waitForFunction('window.__lab?.ready', null, { timeout: 40_000 });
   await page.evaluate(`(() => {
     const m = __lab.slots[0].mage, r = m.rig;
