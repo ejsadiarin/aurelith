@@ -1,7 +1,7 @@
 /**
  * A character beside the sheets it was built from: npx tsx scripts/sheet-look.ts <seraphine|elian|/path.vrm> [name] [views,by,name]
  * → .shots/look/<name>-<view>.png; scripts/sheet-look.py lays them out. LAB_URL: a vite that is up.
- * A model that brings its drawing's stance (<file>.pose.json, from kit.py) stands in it; STANCE=game: as the game has her stand.
+ * A model that brings its drawing's stance (<file>.pose.json, from kit.py) stands in it; STANCE=game: as the game has her stand; POSE: the stance file of a packed one.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { closeBrowser, launchChromium } from './lib/harness';
@@ -20,7 +20,7 @@ const VIEWS: Record<string, [number, number, number, number]> = {
 const K = Number(process.env.TALL ?? 1.86) / 1.72;
 const browser = await launchChromium();
 const file = who.startsWith('/');
-const stance = file && process.env.STANCE !== 'game' && existsSync(`.${who}.pose.json`) ? readFileSync(`.${who}.pose.json`, 'utf8') : 'null';
+const stance = file && process.env.STANCE !== 'game' && existsSync(process.env.POSE ?? `.${who}.pose.json`) ? readFileSync(process.env.POSE ?? `.${who}.pose.json`, 'utf8') : 'null';
 const all = Object.entries(VIEWS).filter(([v]) => !only || only.split(',').includes(v));
 const half = Math.ceil(all.length / 2);
 await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).map(async (views) => {

@@ -77,3 +77,6 @@ realistic motion clashes with the anime style).
   `scripts/assets/directional.ts` derives them (#76): the forward loop, played backwards for the rear half and
   aligned on the left foot's mid-stance, with the stride turned along the travel, the hips half-way toward it,
   the chest and head turned back to the facing, and the legs re-solved. Retune through `DIRECTIONAL` in `build-hero.ts`.
+- **Seraphine from her model sheets (#155):** `python3 assets-src/characters/seraphine.py <folder of sheets> .cache/seraphine-sheet.vrm`, then
+  `npx tsx scripts/assets/pack-painted.ts .cache/seraphine-sheet.vrm seraphine`, then `npx tsx scripts/hero-portraits.ts seraphine`. Compare with the
+  sheets: `scripts/sheet-look.ts`, `scripts/sheet-look.py`, `scripts/sheet-diff.py`. `build-vrm.ts` still makes her seaside clothes, on the older body.

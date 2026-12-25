@@ -247,7 +247,11 @@ describe('builds (#80)', () => {
     expect(new Pilgrim(p.toSave()).attire).toBe('seaside');
     expect(new Pilgrim({ ...p.toSave(), attire: 'crown' as never }).attire).toBe('traveller');
     // Colours: her swimsuit is ivory until another is chosen.
-    expect(p.dyes).toEqual({ traveller: 'weapon', seaside: 'ivory' });
+    expect(p.dyes).toEqual({ traveller: 'mage', seaside: 'ivory' });
+    // A save from before the new Seraphine moves to her drawn colours; Elian's stays by weapon.
+    const old = { ...p.toSave(), version: 14, dyes: { traveller: 'weapon', seaside: 'coral' } };
+    expect(new Pilgrim(old).dyes).toEqual({ traveller: 'mage', seaside: 'coral' });
+    expect(new Pilgrim({ ...old, heroId: 'elian' }).dyes.traveller).toBe('weapon');
     p.dyes.seaside = 'coral';
     expect(new Pilgrim(p.toSave()).dyes.seaside).toBe('coral');
     expect(new Pilgrim({ ...p.toSave(), dyes: { seaside: 'plaid' } }).dyes.seaside).toBe('ivory');

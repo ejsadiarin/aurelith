@@ -1,0 +1,141 @@
+/**
+ * Pack a character built from model sheets (assets-src/characters) for the game: npx tsx scripts/assets/pack-painted.ts <in.vrm> <hero>
+ * → public/assets/models/vrm/<hero>.vrm, and <hero>-warrior.webp, <hero>-ranger.webp: her clothes in the other colours.
+ *
+ * The same picture and the same shapes, smaller: quantized normals and weights, meshopt buffers, a WebP sheet, and only the
+ * morph targets an expression uses. Triangles go where neither the outline nor the paint would move by a hair's breadth.
+ */
+import { readFile, writeFile } from 'node:fs/promises';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import sharp from 'sharp';
+import { parseGlb, readAccessor, Writer } from './build-vrm';
+
+const [from, hero] = process.argv.slice(2);
+const DIR = 'public/assets/models/vrm';
+
+/** How many triangles each material may keep, and how far its surface may move, m: the game allows a hero 45,000 with a weapon in hand. */
+const BUDGET: Array<[RegExp, number, number]> = [[/Liner/, 2600, 0.005], [/HAIR/, 10500, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]];
+
+/** What the plum, the violets and the lavender become: hue of the plum, hue of the violets, how strong, how light. */
+const DYES: Record<string, [number, number, number, number]> = { warrior: [354, 344, 1.0, 1.0], ranger: [152, 166, 0.72, 0.86] };
+
+function dye(data: Uint8Array, [plum, violet, strong, light]: [number, number, number, number]): Uint8Array {
+  const out = Uint8Array.from(data);
+  for (let i = 0; i < out.length; i += 4) {
+    const [r, g, b] = [out[i], out[i + 1], out[i + 2]];
+    const v = Math.max(r, g, b);
+    const c = v - Math.min(r, g, b);
+    if (c < 6) continue;
+    const h = (v === r ? ((g - b) / c + 6) % 6 : v === g ? (b - r) / c + 2 : (r - g) / c + 4) * 60;
+    // Skin, hair and gold lie on the warm side and stay.
+    const on = Math.min(Math.max((h - 236) / 10, 0), 1) * Math.min(Math.max((346 - h) / 8, 0), 1);
+    if (on <= 0) continue;
+    const k = Math.min(Math.max((h - 278) / 36, 0), 1);
+    const to = (violet + (plum - violet) * k) / 60;
+    const s = (c / v) * strong;
+    const value = v * light;
+    const f = (n: number): number => {
+      const q = (n + to) % 6;
+      return value - value * s * Math.max(0, Math.min(q, 4 - q, 1));
+    };
+    [f(5), f(3), f(1)].forEach((x, j) => (out[i + j] = Math.round(out[i + j] + (x - out[i + j]) * on)));
+  }
+  return out;
+}
+
+await MeshoptEncoder.ready;
+await MeshoptSimplifier.ready;
+const { json, bin } = parseGlb(await readFile(from));
+const vrm = json.extensions.VRM;
+const writer = new Writer();
+const view = json.bufferViews[json.images[0].bufferView];
+const picture = bin.subarray(view.byteOffset, view.byteOffset + view.byteLength);
+
+const used: number[] = [];
+for (const group of vrm.blendShapeMaster.blendShapeGroups) {
+  group.binds = group.binds.filter((b: { weight: number }) => b.weight > 0);
+  for (const bind of group.binds) if (!used.includes(bind.index)) used.push(bind.index);
+}
+for (const group of vrm.blendShapeMaster.blendShapeGroups) for (const bind of group.binds) bind.index = used.indexOf(bind.index);
+
+let triangles = 0;
+for (const mesh of json.meshes) {
+  for (const primitive of mesh.primitives) {
+    const read = (at: number): Float32Array => readAccessor(json, bin, at).array;
+    const a = primitive.attributes;
+    let index = Uint32Array.from(readAccessor(json, bin, primitive.indices).array);
+    const material = json.materials[primitive.material];
+    const was = index.length / 3;
+    if (!primitive.targets?.length) {
+      const [p, normal, uv] = [read(a.POSITION), read(a.NORMAL), read(a.TEXCOORD_0)];
+      const extra = new Float32Array((p.length / 3) * 5);
+      for (let i = 0; i < p.length / 3; i++) extra.set([normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
+      const [, most, move] = BUDGET.find(([name]) => name.test(material.name))!;
+      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], null, Math.min(was, most) * 3, move, ['LockBorder', 'ErrorAbsolute']);
+    }
+    console.log(`  ${material.name}: ${was} → ${index.length / 3}`);
+    // Only the points that are still in use.
+    const kept = [...new Set(index)];
+    const at = new Map(kept.map((v, i) => [v, i]));
+    index = index.map((v) => at.get(v)!);
+    const n = kept.length;
+    let order = Uint32Array.from(kept);
+    // Cards that blend keep their order; the rest is laid out as the graphics card likes it.
+    if (material.alphaMode !== 'BLEND') {
+      const [remap] = MeshoptEncoder.reorderMesh(index, true, true);
+      order = new Uint32Array(n);
+      remap.forEach((to, i) => (order[to] = kept[i]));
+    }
+    const take = <T extends { [i: number]: number }>(all: ArrayLike<number>, size: number, into: T): T => {
+      order.forEach((v, i) => {
+        for (let c = 0; c < size; c++) into[i * size + c] = all[v * size + c];
+      });
+      return into;
+    };
+    const normal = read(a.NORMAL);
+    const nq = new Int8Array(n * 4);
+    const weights = read(a.WEIGHTS_0);
+    const wq = new Uint16Array(n * 4);
+    order.forEach((v, i) => {
+      const l = Math.hypot(normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2]) || 1;
+      for (let c = 0; c < 3; c++) nq[i * 4 + c] = Math.round((normal[v * 3 + c] / l) * 127);
+      const w = [0, 1, 2, 3].map((c) => weights[v * 4 + c]);
+      const sum = w.reduce((x, y) => x + y, 0) || 1;
+      const q = w.map((x) => Math.round((x / sum) * 65535));
+      q[q.indexOf(Math.max(...q))] += 65535 - q.reduce((x, y) => x + y, 0);
+      wq.set(q, i * 4);
+    });
+    const joints = readAccessor(json, bin, a.JOINTS_0).array as Uint16Array;
+    if (joints.some((j) => j > 255)) throw new Error('a point follows a joint past the 256th');
+    const targets = primitive.targets?.length ? used.map((t) => ({ POSITION: writer.accessor(take(read(primitive.targets[t].POSITION), 3, new Float32Array(n * 3)), 'VEC3', 5126, { bounds: true, float: 12 }) })) : undefined;
+    primitive.attributes = {
+      POSITION: writer.accessor(take(read(a.POSITION), 3, new Float32Array(n * 3)), 'VEC3', 5126, { bounds: true, float: 15 }),
+      NORMAL: writer.accessor(nq, 'VEC3', 5120, { normalized: true, stride: 4 }),
+      TEXCOORD_0: writer.accessor(take(read(a.TEXCOORD_0), 2, new Float32Array(n * 2)), 'VEC2', 5126, { float: 15 }),
+      JOINTS_0: writer.accessor(take(joints, 4, new Uint8Array(n * 4)), 'VEC4', 5121),
+      WEIGHTS_0: writer.accessor(wq, 'VEC4', 5123, { normalized: true }),
+    };
+    if (targets) primitive.targets = targets;
+    primitive.indices = writer.accessor(n < 65536 ? Uint16Array.from(index) : index, 'SCALAR', n < 65536 ? 5123 : 5125, { indices: true });
+    triangles += index.length / 3;
+  }
+  if (mesh.primitives[0].targets) mesh.extras = { targetNames: used.map((t) => `m${t}`) };
+}
+for (const skin of json.skins) skin.inverseBindMatrices = writer.accessor(readAccessor(json, bin, skin.inverseBindMatrices).array, 'MAT4', 5126);
+
+const sheet = await sharp(picture).webp({ quality: 88, alphaQuality: 100, smartSubsample: true, effort: 5 }).toBuffer();
+json.images = [{ name: 'sheet', mimeType: 'image/webp', bufferView: writer.raw(sheet) }];
+json.textures = [{ sampler: 0, extensions: { EXT_texture_webp: { source: 0 } } }];
+json.extensionsUsed = ['KHR_materials_unlit', 'KHR_mesh_quantization', 'EXT_texture_webp', 'EXT_meshopt_compression', 'VRM'];
+json.extensionsRequired = ['KHR_mesh_quantization', 'EXT_texture_webp', 'EXT_meshopt_compression'];
+json.asset.extras = { source: 'assets-src/characters', license: 'CC0-1.0 (body)', built: 'scripts/assets/pack-painted.ts' };
+const out = writer.finish(json);
+await writeFile(`${DIR}/${hero}.vrm`, out);
+console.log(`${hero}.vrm: ${out.length >> 10} KB (sheet ${sheet.length >> 10}) · ${triangles} triangles · ${used.length} morph targets`);
+
+const { data, info } = await sharp(picture).resize(2048, 2048).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+await Promise.all(Object.entries(DYES).map(async ([name, colours]) => {
+  const webp = await sharp(dye(data, colours), { raw: { width: info.width, height: info.height, channels: 4 } }).removeAlpha().webp({ quality: 84, smartSubsample: true }).toBuffer();
+  await writeFile(`${DIR}/${hero}-${name}.webp`, webp);
+  console.log(`${hero}-${name}.webp: ${webp.length >> 10} KB`);
+}));

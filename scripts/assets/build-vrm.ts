@@ -1108,7 +1108,7 @@ const RECIPES: Record<string, Recipe> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
 
-function parseGlb(buffer: Buffer): { json: Json; bin: Buffer } {
+export function parseGlb(buffer: Buffer): { json: Json; bin: Buffer } {
   if (buffer.toString('ascii', 0, 4) !== 'glTF') throw new Error('not a GLB');
   const length = buffer.readUInt32LE(12);
   return { json: JSON.parse(buffer.toString('utf8', 20, 20 + length)), bin: buffer.subarray(20 + length + 8) };
@@ -1117,7 +1117,7 @@ function parseGlb(buffer: Buffer): { json: Json; bin: Buffer } {
 const ARRAYS: Record<number, any> = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const SIZE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 
-function readAccessor(json: Json, bin: Buffer, index: number): { array: any; size: number; type: string } {
+export function readAccessor(json: Json, bin: Buffer, index: number): { array: any; size: number; type: string } {
   const a = json.accessors[index];
   const v = json.bufferViews[a.bufferView];
   const size = SIZE[a.type];
@@ -1133,7 +1133,7 @@ function readAccessor(json: Json, bin: Buffer, index: number): { array: any; siz
 }
 
 /** Collects meshopt-compressed buffer views. */
-class Writer {
+export class Writer {
   readonly bufferViews: Json[] = [];
   readonly accessors: Json[] = [];
   private readonly chunks: Uint8Array[] = [];
@@ -1837,7 +1837,7 @@ async function main(): Promise<void> {
   for (const [id, recipe] of Object.entries(recipes)) if (!only || only.includes(id) || (only[0] === 'enemies' && recipe.enemy)) await build(id, recipe);
 }
 
-main().catch((error) => {
+if (process.argv[1]?.endsWith('build-vrm.ts')) main().catch((error) => {
   console.error(error);
   process.exit(1);
 });

@@ -46,8 +46,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'weapon-shield', url: 'assets/models/weapons/shield.glb', kind: 'gltf', group: 'boot', bytes: 56_000 },
   { id: 'weapon-quiver', url: 'assets/models/weapons/quiver.glb', kind: 'gltf', group: 'boot', bytes: 70_000 },
   // #75 anime heroes behind ?rig=vrm: VRoid's CC0 samples, regraded and packed
-  // by scripts/assets/build-vrm.ts. Never fetched on the default rig.
-  { id: 'vrm-seraphine', url: 'assets/models/vrm/seraphine.vrm', kind: 'vrm', group: 'lazy', bytes: 1_013_000 },
+  // by scripts/assets/build-vrm.ts; Seraphine is built from her model sheets (#155, assets-src/characters, pack-painted.ts).
+  { id: 'vrm-seraphine', url: 'assets/models/vrm/seraphine.vrm', kind: 'vrm', group: 'lazy', bytes: 950_000 },
   { id: 'vrm-elian', url: 'assets/models/vrm/elian.vrm', kind: 'vrm', group: 'lazy', bytes: 682_000 },
   // #149: the same two dressed for the sea; fetched when they are first worn.
   { id: 'vrm-seraphine-seaside', url: 'assets/models/vrm/seraphine-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 880_000 },
@@ -58,8 +58,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'vrm-elian-seaside-ivory', url: 'assets/models/vrm/elian-seaside-ivory.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
   { id: 'vrm-elian-seaside-coral', url: 'assets/models/vrm/elian-seaside-coral.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
   { id: 'vrm-elian-seaside-midnight', url: 'assets/models/vrm/elian-seaside-midnight.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
-  { id: 'vrm-seraphine-warrior', url: 'assets/models/vrm/seraphine-warrior.webp', kind: 'texture', group: 'lazy', bytes: 319_000 },
-  { id: 'vrm-seraphine-ranger', url: 'assets/models/vrm/seraphine-ranger.webp', kind: 'texture', group: 'lazy', bytes: 286_000 },
+  { id: 'vrm-seraphine-warrior', url: 'assets/models/vrm/seraphine-warrior.webp', kind: 'texture', group: 'lazy', bytes: 128_000 },
+  { id: 'vrm-seraphine-ranger', url: 'assets/models/vrm/seraphine-ranger.webp', kind: 'texture', group: 'lazy', bytes: 133_000 },
   { id: 'vrm-elian-warrior', url: 'assets/models/vrm/elian-warrior.webp', kind: 'texture', group: 'lazy', bytes: 50_000 },
   { id: 'vrm-elian-ranger', url: 'assets/models/vrm/elian-ranger.webp', kind: 'texture', group: 'lazy', bytes: 45_000 },
   // #14 Hollow roster: KayKit Character Pack Skeletons (CC0), built by

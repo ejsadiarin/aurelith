@@ -25,9 +25,9 @@ export const DYES: Record<Attire, readonly Dye[]> = {
   ],
 };
 
-/** What each set of clothes is dyed. Elian's shirt was blue from the start; Seraphine's swimsuit is ivory. */
+/** What each set of clothes is dyed. Elian's shirt was blue from the start; Seraphine's swimsuit is ivory, and she wears the plum of her model sheets with every weapon until another is chosen (#155). */
 export type Dyes = Record<Attire, string>;
-export const firstDyes = (hero: HeroId): Dyes => ({ traveller: 'weapon', seaside: hero === 'elian' ? 'lagoon' : 'ivory' });
+export const firstDyes = (hero: HeroId): Dyes => ({ traveller: hero === 'seraphine' ? 'mage' : 'weapon', seaside: hero === 'elian' ? 'lagoon' : 'ivory' });
 
 export function sanitizeDyes(raw: unknown, hero: HeroId): Dyes {
   const out = firstDyes(hero);
