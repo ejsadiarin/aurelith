@@ -461,52 +461,10 @@ def hair():
         chart(f"lock{i}", int(np.clip(wide * 11, 60, 150)), int(np.clip(s_[-1] * 3.2, 60, 380)), lock_paint(i, lines))
         put(f"lock{i}", v, f, grid_uv(nu, nv), f"lock{i}", head(len(v)) if hold is None else hold(t.repeat(nu), v), "hair", n=unit(normals(v, f) * 0.45 + np.repeat(out, nu, 0) * 0.55), keep=fine)
 
-    # On the head: the fringe's locks, the sides', the back's, each a little above the one mass.
-    def before(pts, wide, lift=1.6, **k):
-        q = np.array(f4(*pts))
-        strand(np.stack([q[:, 0], q[:, 1], on_shell(q[:, 0], q[:, 1], lift * np.linspace(0.2, 1, len(q)))], 1), wide, **k)
-
-    def aside(pts, wide, lift=1.4, **k):
-        q = np.array(s4(*pts))
-        x = beside(q[:, 0], q[:, 1]) + lift * np.linspace(0.2, 1, len(q))
-        for sg in (1, -1):
-            strand(np.stack([sg * x, q[:, 1], q[:, 0]], 1), wide, **k)
-
-    def behind_(pts, wide, lift=1.6, both=True, **k):
-        q = np.array(b4(*pts))
-        for sg in (1, -1) if both else (1,):
-            strand(np.stack([sg * q[:, 0], q[:, 1], on_shell(q[:, 0], q[:, 1], lift * np.linspace(0.2, 1, len(q)), True)], 1), wide, **k)
-
-    if "NOLOCK" in os.environ:
-        before = aside = behind_ = lambda *a, **k: None
-    before([(226, 128), (212, 180), (212, 240), (226, 310), (265, 373)], 7.4, thick=0.3, lines=4, taper=0.62)
-    before([(232, 128), (258, 180), (268, 240), (262, 300), (268, 363)], 4.0, thick=0.4, lines=2, lift=1.0)
-    before([(220, 130), (192, 180), (186, 240), (194, 300), (223, 360)], 4.4, thick=0.4, lines=2, lift=1.0)
-    before([(214, 126), (168, 172), (148, 230), (150, 290), (137, 330)], 6.4, thick=0.34, lines=3, lift=1.2)
-    before([(244, 126), (290, 172), (302, 226), (306, 280), (317, 338)], 6.0, thick=0.34, lines=2, lift=1.2)
-    # The locks at the temples: over the outer end of the brow, then in to the cheek before the ear.
-    for sg in (1, -1) if "NOLOCK" not in os.environ else ():
-        strand([(sg * 6, 35, 578), (sg * 27, 48, 562), (sg * 43, 72, 561), (sg * 44, 97, 575), (sg * 33.5, 127, 588)], 9.0, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
-        strand([(sg * 8, 34.5, 581), (sg * 34, 46, 572), (sg * 51, 72, 575), (sg * 49, 98, 587), (sg * 38, 126.5, 598)], 9.0, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
-        strand([(sg * 5, 36, 575), (sg * 22, 52, 556), (sg * 36, 74, 550), (sg * 42, 90, 558), (sg * 43, 106, 570)], 7.6, 0.3, lines=2, nv=13, taper=0.75, full=0.45)
+    # The temples. (Short strands laid over the rest of the hair broke its calm masses: none there.)
     for sg in (1, -1):
         strand([(sg * 14, 36, 570), (sg * 32, 54, 558), (sg * 41.5, 80, 560), (sg * 43.5, 104, 571), (sg * 40, 122, 582)], 7.6, 0.34, lines=2, nv=18, nu=11, taper=0.9, full=0.7, fine=220)
         strand([(sg * 16, 36, 576), (sg * 40, 54, 572), (sg * 49, 80, 578), (sg * 47.5, 106, 588), (sg * 43, 127, 595)], 7.6, 0.34, lines=2, nv=18, nu=11, taper=0.9, full=0.7, fine=220)
-    aside([(1040, 118), (1052, 190), (1072, 270), (1082, 366)], 5.6, thick=0.36, lines=3, lift=1.2)
-    aside([(1046, 114), (1082, 180), (1104, 260), (1107, 365)], 6.6, thick=0.36, lines=3, lift=1.8)
-    aside([(1052, 112), (1112, 170), (1150, 235), (1171, 318)], 7.4, thick=0.34, lines=3, lift=2.2)
-    aside([(1058, 110), (1140, 150), (1196, 220), (1218, 294)], 7.4, thick=0.34, lines=3, lift=2.4)
-    aside([(1066, 106), (1160, 128), (1226, 196), (1250, 284)], 7.0, thick=0.34, lines=3, lift=2.4)
-    aside([(1168, 250), (1186, 310), (1178, 372), (1159, 436)], 5.4, thick=0.36, lines=2, lift=1.0, sunk=9)
-    aside([(1200, 260), (1212, 330), (1204, 396), (1184, 460)], 5.8, thick=0.36, lines=2, lift=1.2, sunk=9)
-    behind_([(1520, 126), (1500, 200), (1504, 262), (1528, 312)], 7.6, lift=2.2, both=False, thick=0.32, lines=3)
-    behind_([(1506, 126), (1462, 190), (1454, 256), (1488, 334)], 7.2, lift=2.0, thick=0.32, lines=3)
-    behind_([(1490, 122), (1426, 180), (1406, 250), (1420, 330)], 7.0, lift=1.8, thick=0.32, lines=3)
-    behind_([(1524, 280), (1512, 360), (1514, 430), (1524, 490)], 6.8, lift=1.2, both=False, thick=0.34, lines=3, sunk=9)
-    behind_([(1488, 290), (1474, 360), (1482, 430), (1508, 486)], 5.4, lift=1.4, thick=0.34, lines=2, sunk=9)
-    behind_([(1456, 290), (1446, 360), (1462, 430), (1489, 481)], 5.2, lift=1.4, thick=0.34, lines=2, sunk=9)
-    behind_([(1430, 300), (1426, 370), (1440, 430), (1455, 483)], 4.6, lift=1.2, thick=0.34, lines=2, sunk=9)
-
     # What leaves it: the locks of the outline, from the front (his left, his right), from the side (before, behind).
     def out(pts, zs, wide, thick=0.75, **k):
         q = np.array(f4(*pts))
