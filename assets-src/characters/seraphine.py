@@ -233,6 +233,11 @@ def body():
             np.add.at(q, e[:, 0], m[e[:, 1]])
             np.add.at(q, e[:, 1], m[e[:, 0]])
             m = m + (q / np.maximum(deg, 1) - m) * soft * (0.5 if step % 2 == 0 else -0.52)
+        # Slimmer above the ankle, a soft bone on each side, and a heel that does not stand out.
+        ro_, sg_ = row(m), np.sign(m[:, 0])
+        slim = 1 - 0.09 * np.exp(-(((ro_ - 908) / 16) ** 2))
+        mx = X(40.5) * -sg_
+        m[:, 0] = np.where(ro_ > 860, mx + (m[:, 0] - mx) * slim, m[:, 0])
         z, wall = zed(m), 562 + 0.42 * np.maximum(np.abs(off(m)) - 28, 0)
         m[:, 2] += np.where((z < wall) & (row(m) > 930), (wall - z) * 0.85, 0) * S
     v = m[i]
@@ -1286,20 +1291,30 @@ def seaside(bv, bw, arm, b):
         toe = smooth(z, 578, 562) * (r > 925)
         c = mixed(c, SKIN_LOW, 0.12 * toe)
         c = mixed(c, SKIN_LOW, 0.4 * smooth(z, 650, 662) * (r > 930))
+        c = mixed(c, SKIN_LOW, 0.5 * np.exp(-((np.hypot((z - 632) / 7, (r - 926) / 8) - 1) ** 2) / 0.12) * smooth(r, 924, 932) * smooth(np.abs(q.n[:, 0]), 0.6, 0.9))  # under the ankle bone
+        c = mixed(c, SKIN_LOW, 0.5 * smooth(q.n[:, 1], -0.2, -0.7) * (r > 930))
         return c
 
     under = (g[f].min(1) > 12) | ((r[f].min(1) > 268) & (r[f].max(1) < 480) & (arm[f].max(1) < 0.1))  # hidden for good
     chart("body", 1500, 1500, bare)
-    put("bare", bv, f[~under], b["uv"], "body", full.done(), "skin", n=b["n"], extra=dict(arm=b["along"]))
+    feet_ = r[f].min(1) > 884
+    for name, on, most in (("bare", ~under & ~feet_, None), ("feet", feet_, 1900)):
+        put(name, bv, f[on], b["uv"], "body", full.done(), "skin", n=b["n"], extra=dict(arm=b["along"]), keep=most or False)
 
     # Toes: rounded, side by side, each with a small nail.
     def toes(q):
         y, a = q.uv[:, 1], (q.uv[:, 0] - 0.5) * math.tau  # 0 at the root, 1 at the tip; 0 on top
         c = mixed(np.repeat(SKIN[None], len(y), 0), SKIN_LOW, 0.12 + 0.4 * smooth(y, 0.45, 1.0))
-        c = mixed(c, SKIN_LOW, 0.6 * smooth(np.abs(a), 1.25, 1.9) * smooth(y, 0.25, 0.6))
-        d = np.hypot(a / 0.72, (y - 0.76) / 0.15)
-        c = mixed(c, SKIN_LOW * 0.9, smooth(d, 1.16, 1.04))
-        return mixed(c, np.array([255.0, 214, 208]), smooth(d, 1.04, 0.94))
+        return mixed(c, SKIN_LOW, 0.6 * smooth(np.abs(a), 1.25, 1.9) * smooth(y, 0.25, 0.6))
+
+    def nail(q):
+        x, y = q.uv[:, 0] * 2 - 1, q.uv[:, 1] * 2 - 1  # y 1 at the tip
+        d = np.hypot(x, y)
+        c = mixed(np.array([250.0, 196, 192]), np.array([255.0, 226, 220]), smooth(y, 0.5, -0.75))
+        c = mixed(c, np.array([255.0, 250, 246]), 0.9 * smooth(np.hypot((x + 0.3) / 0.26, (y - 0.1) / 0.5), 1.05, 0.9))
+        return mixed(c, np.array([206.0, 134, 128]), smooth(d, 0.84, 0.93))
+
+    chart("nail", 96, 96, nail)
 
     chart("toe", 224, 224, toes)
     foot = lambda p: near(rig, p, bv, bw, 6, r > 930).done()
@@ -1314,13 +1329,23 @@ def seaside(bv, bw, arm, b):
     #                off, width, height, tip, root
     for i, (o_, wd, hg, tip, root) in enumerate([(28.6, 6.0, 5.6, 541, 574), (38.0, 3.9, 4.6, 542.5, 577), (45.2, 3.6, 4.4, 547, 580), (51.9, 3.4, 4.2, 552.5, 583), (58.0, 3.3, 4.0, 559, 587)]):
         for sg in (-1, 1):
-            t_, a_ = np.meshgrid(np.linspace(0, 1, 9), np.linspace(-math.pi, math.pi, 13), indexing="ij")
-            y = 1 - (1 - t_) ** 1.5
-            fat = np.sqrt(np.clip(1 - np.clip((y - 0.72) / 0.28, 0, 1) ** 2.2, 0, 1)) * (0.9 + 0.12 * np.exp(-(((y - 0.7) / 0.2) ** 2)))
-            mid = 975.6 - hg - 5.2 * (1 - y) ** 1.6 - 1.2 * np.exp(-(((y - 0.4) / 0.2) ** 2))
-            v = XYZ(sg * (o_ + wd * fat * np.sin(a_) + 1.5 * (1 - y) * (0.3 if i else 0.0)), mid - hg * fat * np.cos(a_), root + (tip - root) * y)
-            p, q = v.reshape(-1, 3), quads(13, 9)
-            put(f"toe{i}{sg}", p, q := outward(p, q, np.repeat(v.mean(1), 13, 0)[q].mean(1)), grid_uv(13, 9), "toe", foot(p), "skin", n=into_foot(p, normals(p, q), y.ravel()), keep=True)
+            def place(t_, a_, out=0.0):
+                """A point of the toe: 0 its root to 1 its tip, a turn from its top, px off its surface."""
+                y = 1 - (1 - t_) ** 1.5
+                fat = np.sqrt(np.clip(1 - np.clip((y - 0.72) / 0.28, 0, 1) ** 2.2, 0, 1)) * (0.88 + 0.14 * np.exp(-(((y - 0.7) / 0.2) ** 2)))
+                mid = 975.6 - hg - 5.2 * (1 - y) ** 1.6 - 1.2 * np.exp(-(((y - 0.4) / 0.2) ** 2))
+                return XYZ(sg * (o_ + (wd * fat + out) * np.sin(a_) + 1.5 * (1 - y) * (0.3 if i else 0.0)), mid - (hg * fat + out) * np.cos(a_), root + (tip - root) * y), y
+
+            v, y = place(*np.meshgrid(np.linspace(0, 1, 9), np.linspace(-math.pi, math.pi, 15), indexing="ij"))
+            p, q = v.reshape(-1, 3), quads(15, 9)
+            put(f"toe{i}{sg}", p, q := outward(p, q, np.repeat(v.mean(1), 15, 0)[q].mean(1)), grid_uv(15, 9), "toe", foot(p), "skin", n=into_foot(p, normals(p, q), y.ravel()), keep=True)
+            # The nail: a small plate that lies on the toe.
+            ro, tu = np.meshgrid(np.array([0.0, 0.55, 1.0]), np.linspace(0, math.tau, 15), indexing="ij")
+            nx, ny = ro * np.sign(np.sin(tu)) * np.abs(np.sin(tu)) ** 0.8, ro * np.sign(np.cos(tu)) * np.abs(np.cos(tu)) ** 0.8
+            nv, _y = place(0.625 + 0.135 * ny, nx * (0.62 if i == 0 else 0.7), 0.42 - 0.25 * ro**3)
+            np_, nf = nv.reshape(-1, 3), quads(15, 3)
+            nf = nf[np.array([len(np.unique(np.round(np_[g], 7), axis=0)) == 3 for g in nf])]
+            put(f"nail{i}{sg}", np_, outward(np_, nf, np.repeat((np_.mean(0) - P(0, 0.01, 0))[None], len(nf), 0)), np.stack([nx.ravel() * 0.5 + 0.5, ny.ravel() * 0.5 + 0.5], 1), "nail", foot(np_), "liner", keep=True)
 
     # The skirt: wound once round her and tied on her left hip; its two ends part toward the hem.
     NU, NV, OPEN = 73, 21, math.radians(33)
@@ -1355,22 +1380,17 @@ def seaside(bv, bw, arm, b):
     sfc = quads(NU, NV)
     sfc = outward(v, sfc, np.stack([np.zeros(len(sfc)), v[sfc][..., 1].mean(1), np.full(len(sfc), Z(618))], 1))
     n = normals(v, sfc)
-    # Down to the knee the cloth goes with the thigh under it, or a raised knee comes through; below, chains swing from there.
-    cols, down = np.linspace(0.04, 0.96, 12), (0.58, 0.72, 0.85, 0.98)
-    # The middle, front and back, hangs from the hips: half way between two legs that part.
-    aside = [skirt(np.array(q), np.array(0.58))[0] / 104 for q in cols]
-    legs = ["Bip_C_Hips" if abs(q) < 0.24 else "Bip_L_UpperLeg" if q > 0 else "Bip_R_UpperLeg" for q in aside]
-    names = [rig.chain(f"Coat_S{i}_", [XYZ(*skirt(np.array(q), np.array(y))) for y in down], legs[i]) for i, q in enumerate(cols)]
+    # Round the hips a ring of bones that the game moves (OpenSkirt.ts): with the thighs while she stands and walks, or a raised
+    # knee comes through; round to the back when she runs. Chains swing from the knee down.
+    cols, down = np.linspace(0.0, 1.0, 14), (0.58, 0.72, 0.85, 0.98)
+    fans = [rig.chain(f"Fan{i}_", [XYZ(*skirt(np.array(q), np.array(0.3)))], "Bip_C_Hips")[0] for i, q in enumerate(cols)]
+    names = [rig.chain(f"Coat_S{i}_", [XYZ(*skirt(np.array(q), np.array(y))) for y in down], fans[i]) for i, q in enumerate(cols)]
     w = Weights(rig, len(v))
-    d, c_ = np.interp(u, [0.52, 0.66, 0.79, 0.93], np.arange(4)), np.interp(k, cols, np.arange(12))
-    for i in range(12):
-        rig.column(names[i], legs[i], d, w, np.clip(1 - np.abs(c_ - i), 0, 1))
-    thigh = Weights(rig, len(v))
-    mine = smooth(x / curve(SKIRT, rr)[:, 0], -0.45, 0.45)
-    thigh.add("Bip_L_UpperLeg", mine).add("Bip_R_UpperLeg", 1 - mine)
-    skin = near(rig, v, bv, bw, 24, arm < 0.05)
-    a_, b_ = smooth(u, 0.05, 0.22)[:, None], smooth(u, 0.4, 0.62)[:, None]
-    w.w = skin.w * (1 - a_) + a_ * (thigh.w * (1 - b_) + w.w * b_)
+    d, c_ = np.interp(u, [0.52, 0.66, 0.79, 0.93], np.arange(4)), np.interp(k, cols, np.arange(14))
+    for i in range(14):
+        rig.column(names[i], fans[i], d, w, np.clip(1 - np.abs(c_ - i), 0, 1))
+    a_ = smooth(u, 0.02, 0.15)[:, None]
+    w.w = near(rig, v, bv, bw, 24, arm < 0.05).w * (1 - a_) + a_ * w.w
     ww = w.done()
 
     rnd = np.random.default_rng(12)
@@ -1493,13 +1513,13 @@ def seaside(bv, bw, arm, b):
         d = unit(along_)
         s1 = unit(np.cross(d, P(0, 0, 1)))
         s2 = np.cross(d, s1)
-        a, b_ = np.meshgrid(np.linspace(0, math.tau, 25), np.linspace(0, math.tau, 7))
+        a, b_ = np.meshgrid(np.linspace(0, math.tau, 21), np.linspace(0, math.tau, 6))
         c = np.cos(a)[..., None] * s1 * ra + np.sin(a)[..., None] * s2 * rb
         o = unit(c)
         v = at_ + (c + o * (1.3 * np.cos(b_))[..., None] + d * (wide * np.sin(b_))[..., None]) * S
         p = v.reshape(-1, 3)
-        f = quads(25, 7)
-        put(name, p, outward(p, f, np.repeat((at_ + c * S)[:1], 7, 0).reshape(-1, 3)[f].mean(1)), grid_uv(25, 7), "gold", w(p), "gold")
+        f = quads(21, 6)
+        put(name, p, outward(p, f, np.repeat((at_ + c * S)[:1], 6, 0).reshape(-1, 3)[f].mean(1)), grid_uv(21, 6), "gold", w(p), "gold")
 
     j = rig.POSED
     mix = lambda a, b, k: j[a] + (j[b] - j[a]) * k

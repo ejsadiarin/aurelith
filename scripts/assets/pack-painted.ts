@@ -18,7 +18,7 @@ const DIR = 'public/assets/models/vrm';
 /** How many triangles each material may keep, and how far its surface may move, m: the game allows a hero 45,000 with a weapon in hand. */
 const BUDGET: Array<[RegExp, number, number]> = hero.endsWith('-seaside')
   // More skin shows at the beach, bare feet with their toes, and there is less cloth.
-  ? [[/Liner/, 3800, 0.006], [/HAIR/, 12300, 0.002], [/Skin_SKIN/, 6100, 0.003], [/Pale_CLOTH/, 3000, 0.003], [/_CLOTH/, 4400, 0.004]]
+  ? [[/Liner/, 4650, 0.006], [/HAIR/, 11300, 0.002], [/Skin_SKIN/, 7300, 0.003], [/Pale_CLOTH/, 3000, 0.003], [/_CLOTH/, 4300, 0.004]]
   : [[/Liner/, 2400, 0.006], [/HAIR/, 12300, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]];
 
 /** What the plum, the violets and the lavender become: hue of the plum, hue of the violets, how strong, how light. */
@@ -77,7 +77,16 @@ for (const mesh of json.meshes) {
       for (let i = 0; i < p.length / 3; i++) extra.set([normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
       // What is seen from nearest, the strands before her face, stays as it was made.
       const still = new Uint8Array(p.length / 3);
-      for (const [a0, a1] of primitive.extras?.keep ?? []) still.fill(1, a0, a1);
+      for (const [a0, a1, count] of primitive.extras?.keep ?? []) {
+        if (count) {
+          // A part with a number of its own is made simpler by itself first.
+          const part = index.filter((_v, i) => index[i - (i % 3)] >= a0 && index[i - (i % 3)] < a1);
+          const rest = index.filter((_v, i) => index[i - (i % 3)] < a0 || index[i - (i % 3)] >= a1);
+          const [less] = MeshoptSimplifier.simplifyWithAttributes(part, p, 3, extra, 5, [0.3, 0.3, 0.3, 4, 4], null, count * 3, 0.004, ['LockBorder', 'ErrorAbsolute']);
+          index = Uint32Array.from([...rest, ...less]);
+        }
+        still.fill(1, a0, a1);
+      }
       delete primitive.extras;
       const [, most, move] = BUDGET.find(([name]) => name.test(material.name))!;
       [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], still, Math.min(was, most) * 3, move, ['LockBorder', 'ErrorAbsolute']);

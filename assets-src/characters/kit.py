@@ -492,8 +492,8 @@ class Model:
             g["j"].append(ids[used]); g["w"].append(ww[used])
             g["f"].append(ix.reshape(-1, 3) + g["base"])
             g["m"].append(p["morph"][:, used] if p["morph"] is not None else None)
-            if p["keep"]:
-                g["keep"].append([g["base"], g["base"] + len(used)])
+            if p["keep"]:  # True: every triangle stays; a number: so many stay, whatever else is given up
+                g["keep"].append([g["base"], g["base"] + len(used), *([] if p["keep"] is True else [int(p["keep"])])])
             g["base"] += len(used)
         nodes = [dict(name="Root", children=[1])]
         index = {n: i + 1 for i, n in enumerate(order)}
@@ -561,7 +561,7 @@ class Model:
             g["materialValues"] = []
             g["binds"] = [dict(b, mesh=0) for b in g["binds"]]
         groups_ = [dict(node=index[n], colliders=[dict(offset=dict(x=float(p[0]), y=float(p[1]), z=float(-p[2])), radius=r) for p in pts]) for n, pts, r in colliders]
-        roots = lambda pre: [index[n] for n in order if n.startswith("Sec_" + pre) and not rig.PARENT[n].startswith("Sec_")]
+        roots = lambda pre: [index[n] for n in order if n.startswith("Sec_" + pre) and not rig.PARENT[n].startswith("Sec_" + pre)]
         bones = [dict(comment=n, stiffiness=st, gravityPower=gr, gravityDir=dict(x=0, y=-1, z=0), dragForce=dr, center=-1, hitRadius=r, bones=roots(n), colliderGroups=on) for n, (st, gr, dr, r, on) in springs.items()]
         vrm = dict(exporterVersion="aurelith kit.py", specVersion="0.0", meta=dict(V["meta"], title=title, texture=-1),
             humanoid=dict(V["humanoid"], humanBones=[dict(b, node=find(b["node"])) for b in V["humanoid"]["humanBones"] if base.J["nodes"][b["node"]]["name"][2:] in index]),

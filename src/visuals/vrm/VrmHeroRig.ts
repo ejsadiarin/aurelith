@@ -24,6 +24,7 @@ import { GripTurn } from '../hero/GripTurn';
 import { ScabbardHold } from '../hero/ScabbardHold';
 import { WeaponPose } from '../hero/WeaponPose';
 import { CAST_ORDER } from '../ContactShadows';
+import { OpenSkirt } from './OpenSkirt';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import type { KitContext } from '../hero/procedural/Gear';
 import { WeaponDress, type WeaponModels } from '../hero/procedural/WeaponModels';
@@ -61,6 +62,7 @@ export class VrmHeroRig implements HeroBody {
   private readonly materials: THREE.Material[];
   private readonly face: VrmFace;
   private readonly springs: VrmSprings;
+  private readonly skirt: OpenSkirt | null;
   private readonly arms: Arms;
   private readonly stringAt = new THREE.Vector3();
   private readonly upright = new UprightHold();
@@ -141,6 +143,7 @@ export class VrmHeroRig implements HeroBody {
     this.footIk = new FootIk(this.model, this.bones);
     this.graph.protect(this.footIk.touched, [this.bones.get('pelvis') as THREE.Bone]);
     this.face = new VrmFace(vrm, blush, hero === 'seraphine' ? { mouth: 0.5, squint: 0.78 } : { mouth: 1, squint: 0 });
+    this.skirt = OpenSkirt.of(vrm.scene, this.bones.get('thigh_l'), this.bones.get('thigh_r'));
     this.springs = new VrmSprings(vrm, this.root);
     this.setClass('mage');
     this.updateMatricesOnce();
@@ -216,6 +219,7 @@ export class VrmHeroRig implements HeroBody {
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
     this.graph.watched = this.hasEye && this.eye.distanceTo(this.root.getWorldPosition(_watch)) < 3.2;
     this.vrm.nodeConstraintManager?.update();
+    this.skirt?.update(dt, input.grounded ? input.speed : Math.max(input.speed, 3.6));
     this.springs.update(dt, input.airflow, (input.charge ?? 0) * 28);
     if (this.cape) {
       this.capeSprings.force.copy(input.airflow);
