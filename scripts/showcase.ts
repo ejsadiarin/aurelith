@@ -716,6 +716,16 @@ REELS.styles = [
   style('thousand', 'Ten Thousand Cuts · twin longswords, tempo', [[0, 27.4], [1.6, 26]], [[0.4, 'Q', 0, 27], [1.1, 'Q', 0, 27], [1.8, 'Q', 0, 27], [2.5, 'Q', 0, 27], [3.2, 'Q', 0, 27], [4.4, 'R', 0, 20], [5.4, 'R', 0, 30], [6.8, 'C', 0, 26]], 9),
 ];
 
+// #178: a mark, not a lock. All from the game's own camera.
+const markOne = (i: number): string => `__a.verbs.lock(__a.state().enemies[${i}].id)`;
+REELS.mark = [
+  { id: 'cursor', caption: 'Marked: the one on the left · Zoltraak still goes to your cursor', setup: `${calm}; ${staffIn}; ${dummies([-6, 23], [1.5, 17])}; ${markOne(0)}`, beats: [[0.3, hover(1.5, 17)], [0.8, cast('zoltraak', 17, 0, 1.5)], [1.6, cast('zoltraak', 17, 0, 1.5)], [2.3, hover(5, 18)], [2.8, cast('zoltraak', 18, 0, 5)]], seconds: 4.2 },
+  { id: 'aimed', caption: 'Flashcut, aimed a little beside them: it lands', setup: `${calm}; ${katana}; ${dummies([1.4, 22.1])}; ${markOne(0)}`, beats: [[0.3, hover(0, 20)], [1, skill('flashcut', 18)]], seconds: 3.4 },
+  { id: 'wide', caption: 'Aimed well beside them: it misses, and leaves you open', setup: `${calm}; ${katana}; ${dummies([3.4, 22.8])}; ${markOne(0)}`, beats: [[0.3, hover(0, 20)], [1, skill('flashcut', 18)]], seconds: 3.4 },
+  { id: 'chain', caption: 'Through them and back, four times · the camera never turns', setup: `${calm}; ${katana}; ${dummies([0, 24])}; ${markOne(0)}`, beats: [[0.3, hover(0, 24)], [0.6, skill('flashcut', 18)], [2.0, skill('flashcut', 30)], [3.4, skill('flashcut', 18)], [4.8, skill('flashcut', 30)]], seconds: 6.6 },
+  { id: 'camera', caption: 'The camera stays yours · 4 looks at the marked enemy, once', setup: `${calm}; ${katana}; ${dummies([10, 31])}; ${markOne(0)}`, beats: [[2, `${key('Digit4', true)}; ${key('Digit4', false)}`]], seconds: 4.4 },
+];
+
 const argv = process.argv.slice(2);
 const flag = (name: string): string => {
   const i = argv.indexOf(`--${name}`);
