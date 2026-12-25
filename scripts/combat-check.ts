@@ -667,9 +667,11 @@ async function main(): Promise<void> {
       const v = await verbs();
       await shot('witch-time');
       // World 0.3×, hero 1×: the runner covers less ground; the hero runs full speed.
+      // Both at a full run: the way up to it is no part of the comparison.
+      await page.keyboard.down('w');
+      await step(18);
       const r0 = await runnerPos();
       const h0 = await hero();
-      await page.keyboard.down('w');
       await step(12);
       const r1 = await runnerPos();
       const h1 = await hero();
@@ -679,9 +681,10 @@ async function main(): Promise<void> {
       }
       await page.keyboard.up('w');
       await step(90, false);
+      await page.keyboard.down('w');
+      await step(18);
       const r2 = await runnerPos();
       const h2 = await hero();
-      await page.keyboard.down('w');
       await step(12);
       const r3 = await runnerPos();
       const h3 = await hero();
