@@ -22,6 +22,8 @@ interface Scene {
   look?: number;
   title: string;
   note: string;
+  /** Wait off camera until this is true in the page. */
+  until?: string;
   /** Off camera: the hero at a place, looking along `yaw`. */
   at: [x: number, z: number, yaw: number];
   setup?: string;
@@ -201,11 +203,14 @@ function court(): Scene[] {
 function swim(): Scene[] {
   const run = (key: string, from: number, to: number): [number, string][] => [[from, `down:${key}`], [to, `up:${key}`]];
   const scene = (title: string, note: string, at: Scene['at'], seconds: number, ...list: [number, string][][]): Scene => ({ title, note, at, seconds, follow: true, look: at[2], beats: list.flat().sort((a, b) => a[0] - b[0]) });
+  const curls = (stage: number): string => `(() => { const s = __a.water.state().surf; return s.curl > 0.8 && Math.abs(s.stage - ${stage}) < 0.05; })()`;
   return [
     scene('Into the sea', 'running in, wading', [-70, 870, 0], 6.2, run('KeyW', 0.3, 6.2)),
+    { ...scene('A wave that curls', 'from the side', [-72, 872, 0], 5.4), until: curls(-0.35), look: undefined, beats: [[0, '__a.camera({ x: -82, y: 1.15, z: 882.6 }, { x: -64, y: 0.7, z: 890.5 })']] },
+    { ...scene('A wave that curls', 'from the shore', [-66, 876, 0.25], 7), until: curls(-0.3) },
     scene('Along the surf', '', [-92, 888, Math.PI / 2 - 0.35], 6.4, run('KeyW', 0.3, 2.6), run('KeyW', 4, 6.4)),
     scene('Swimming', 'Shift dives, held: faster; Space leaps', [-70, 910, 0], 8.4, run('KeyW', 0.2, 8.2), run('ShiftLeft', 2.6, 5.6), run('Space', 6, 6.2)),
-    { ...scene('Off the pier', '', [-38, 896, -0.5], 3.8, run('KeyW', 0.3, 3), run('Space', 1.2, 1.4)), setup: '__a.teleport(-38, 897, 3); __a.arts.face(-0.5)' },
+    { ...scene('Off the pier', '', [-38, 897, 0.12], 3.8, run('KeyW', 0.3, 3), run('Space', 1.2, 1.4)), setup: '__a.teleport(-38, 897, 3); __a.arts.face(0.12)' },
     scene('Out again', 'wet clothes', [-70, 903, Math.PI + 0.3], 5.6, run('KeyW', 0.2, 5)),
   ];
 }
@@ -258,7 +263,8 @@ for (const scene of scenes) {
   // The last scene dies away, the weapon is up, a string of blows is forgotten.
   await page.waitForTimeout(reel === 'hits' || reel === 'world' ? 750 : 1300);
   // A guard's film starts a second before the blow it answers.
-  if (scene.beats[0][1].startsWith('guard:')) await page.waitForFunction('(() => { const e = __aurelith.verbs.enemy(window.__foe); return !!e && e.windup > 0.8; })()', null, { timeout: 8000, polling: 16 }).catch(() => console.log('  no blow came'));
+  if (scene.beats[0]?.[1].startsWith('guard:')) await page.waitForFunction('(() => { const e = __aurelith.verbs.enemy(window.__foe); return !!e && e.windup > 0.8; })()', null, { timeout: 8000, polling: 16 }).catch(() => console.log('  no blow came'));
+  if (scene.until) await page.waitForFunction(scene.until.replaceAll('__a', 'window.__aurelith'), null, { timeout: 90_000, polling: 30 }).catch(() => console.log('  waited in vain'));
   const from = (await heard()).at(-1)?.t ?? 0;
   const start = await clock();
   const t0 = await page.evaluate<number>('window.__tap.context.currentTime');

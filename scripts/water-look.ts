@@ -22,6 +22,7 @@ const ACTS: Array<[string, number, string[], number, number[]?]> = [
   ['wade', 880, ['KeyW'], 2.6],
   ['wade-side', 890, ['KeyD'], 1.8, [2.5, 2, 5]],
   ['stand', 893, [], 2.5, [2.2, 1.2, 3.2]],
+  ['ankle', 872, ['KeyW'], 1.7],
   ['swim', 912, ['KeyW'], 3.4],
   ['swim-side', 912, ['KeyW'], 3.4, [4.5, 1.6, -0.5]],
   ['tread', 915, [], 3, [2, 1.4, 3.2]],
