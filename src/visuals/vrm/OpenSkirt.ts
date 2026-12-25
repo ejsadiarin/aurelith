@@ -77,7 +77,9 @@ export class OpenSkirt {
     if (!skeleton || !left || !right) return null;
     const { bones, boneInverses } = skeleton as THREE.Skeleton;
     const inverse = (bone: THREE.Object3D): THREE.Matrix4 => boneInverses[bones.indexOf(bone as THREE.Bone)];
-    const found = bones.filter((b) => /Sec_Fan\d/.test(b.name));
+    // By their numbers: merging the skeletons shuffles the bones, and the turns below are counted in the order they were wound.
+    const order = (b: THREE.Bone): number => Number(/Sec_Fan(\d+)/.exec(b.name)?.[1]);
+    const found = bones.filter((b) => /Sec_Fan\d/.test(b.name)).sort((a, b) => order(a) - order(b));
     const hips = found[0].parent as THREE.Object3D;
     if (![hips, left, right].every(inverse)) return null;
     const rests = found.map((bone) => inverse(bone).clone().invert());

@@ -16,10 +16,15 @@ const [from, hero] = process.argv.slice(2);
 const DIR = 'public/assets/models/vrm';
 
 /** How many triangles each material may keep, and how far its surface may move, m: the game allows a hero 45,000 with a weapon in hand. */
-const BUDGET: Array<[RegExp, number, number]> = hero.endsWith('-seaside')
+const WARDROBE: Record<string, Array<[RegExp, number, number]>> = {
+  field: [[/Liner/, 2900, 0.006], [/HAIR/, 11300, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 12300, 0.002]],
+  town: [[/Liner/, 5000, 0.006], [/HAIR/, 11000, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 10500, 0.002]],
+  ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 10500, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
+};
+const BUDGET: Array<[RegExp, number, number]> = WARDROBE[hero.split('-')[1]] ?? (hero.endsWith('-seaside')
   // More skin shows at the beach, bare feet with their toes, and there is less cloth.
   ? [[/Liner/, 4650, 0.006], [/HAIR/, 11300, 0.002], [/Skin_SKIN/, 7300, 0.003], [/Pale_CLOTH/, 3000, 0.003], [/_CLOTH/, 4300, 0.004]]
-  : [[/Liner/, 2400, 0.006], [/HAIR/, 12300, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]];
+  : [[/Liner/, 2400, 0.006], [/HAIR/, 12300, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]]);
 
 /** What the plum, the violets and the lavender become: hue of the plum, hue of the violets, how strong, how light. */
 const DYES: Record<string, [number, number, number, number]> = { warrior: [354, 344, 1.0, 1.0], ranger: [152, 166, 0.72, 0.86] };

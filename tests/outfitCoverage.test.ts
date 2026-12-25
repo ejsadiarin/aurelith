@@ -49,7 +49,7 @@ function height(json: Json, node: number): number {
 }
 
 describe('anime heroes', () => {
-  for (const hero of ['seraphine', 'elian']) {
+  for (const hero of ['seraphine', 'seraphine-field', 'seraphine-town', 'seraphine-ritual', 'elian']) {
     it(`${hero}: from the hips to the knees, skin is painted tights or under opaque cloth`, async () => {
       const { json, view, read } = await load(`public/assets/models/vrm/${hero}.vrm`);
       const bone = (name: string): number => height(json, json.extensions.VRM.humanoid.humanBones.find((b: Json) => b.bone === name).node);

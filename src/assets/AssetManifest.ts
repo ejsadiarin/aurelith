@@ -51,6 +51,16 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'vrm-elian', url: 'assets/models/vrm/elian.vrm', kind: 'vrm', group: 'lazy', bytes: 682_000 },
   // #149: the same two dressed for the sea; fetched when they are first worn.
   { id: 'vrm-seraphine-seaside', url: 'assets/models/vrm/seraphine-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 930_000 },
+  // Her wardrobe (assets-src/characters/wardrobe.py).
+  { id: 'vrm-seraphine-field', url: 'assets/models/vrm/seraphine-field.vrm', kind: 'vrm', group: 'lazy', bytes: 950_000 },
+  { id: 'vrm-seraphine-field-warrior', url: 'assets/models/vrm/seraphine-field-warrior.webp', kind: 'texture', group: 'lazy', bytes: 140_000 },
+  { id: 'vrm-seraphine-field-ranger', url: 'assets/models/vrm/seraphine-field-ranger.webp', kind: 'texture', group: 'lazy', bytes: 140_000 },
+  { id: 'vrm-seraphine-town', url: 'assets/models/vrm/seraphine-town.vrm', kind: 'vrm', group: 'lazy', bytes: 950_000 },
+  { id: 'vrm-seraphine-town-warrior', url: 'assets/models/vrm/seraphine-town-warrior.webp', kind: 'texture', group: 'lazy', bytes: 140_000 },
+  { id: 'vrm-seraphine-town-ranger', url: 'assets/models/vrm/seraphine-town-ranger.webp', kind: 'texture', group: 'lazy', bytes: 140_000 },
+  { id: 'vrm-seraphine-ritual', url: 'assets/models/vrm/seraphine-ritual.vrm', kind: 'vrm', group: 'lazy', bytes: 950_000 },
+  { id: 'vrm-seraphine-ritual-warrior', url: 'assets/models/vrm/seraphine-ritual-warrior.webp', kind: 'texture', group: 'lazy', bytes: 140_000 },
+  { id: 'vrm-seraphine-ritual-ranger', url: 'assets/models/vrm/seraphine-ritual-ranger.webp', kind: 'texture', group: 'lazy', bytes: 140_000 },
   { id: 'vrm-elian-seaside', url: 'assets/models/vrm/elian-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 655_000 },
   { id: 'vrm-seraphine-seaside-lagoon', url: 'assets/models/vrm/seraphine-seaside-lagoon.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
   { id: 'vrm-seraphine-seaside-coral', url: 'assets/models/vrm/seraphine-seaside-coral.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },

@@ -10,7 +10,7 @@ import {
   starterEquipment,
 } from './content';
 import { type Companion, sanitizeCompanions } from './companions';
-import { type Dyes, firstDyes, sanitizeDyes } from './attire';
+import { attireFor, type Dyes, firstDyes, sanitizeDyes } from './attire';
 import { FIRST_HOUR, wrapHour } from '../world/anime/hours';
 import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
 import { HERO_CLASSES, isClassId, type HeroClassDefinition } from './classes';
@@ -972,7 +972,7 @@ export class Pilgrim {
     this.muted = Boolean(save.muted);
     this.companions = sanitizeCompanions(save.companions);
     this.dyes = sanitizeDyes(save.dyes, this.heroId);
-    this.attire = save.attire === 'seaside' ? 'seaside' : 'traveller';
+    this.attire = attireFor(this.heroId, save.attire);
     this.hour = isFiniteNumber(save.hour) ? wrapHour(save.hour) : FIRST_HOUR;
 
     if (save.shrinesLit && typeof save.shrinesLit === 'object') {

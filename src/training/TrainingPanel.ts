@@ -9,7 +9,7 @@ const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, pairAllows, weaponAllows, type WeaponFamily } from '../game/builds';
-import { ATTIRES, DYES, PARTS, partColours } from '../game/attire';
+import { ATTIRES, DYES, PARTS, partColours, WARDROBE } from '../game/attire';
 import { HEROES } from '../game/heroes';
 import type { Attire, HeroId, SpellId } from '../game/types';
 import { PAIRS, PLAYSTYLES, type Playstyle } from './presets';
@@ -359,7 +359,10 @@ export class TrainingPanel {
   /** What is worn now; `own` are the colours of one's own, if there are any. */
   setLook({ hero, attire, dye }: Look, own: ReadonlyArray<string | null> | null): void {
     this.root.querySelectorAll<HTMLElement>('[data-hero]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hero === hero)));
-    this.root.querySelectorAll<HTMLElement>('[data-attire]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.attire === attire)));
+    this.root.querySelectorAll<HTMLElement>('[data-attire]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.attire === attire));
+      b.hidden = !WARDROBE[hero].includes(b.dataset.attire as Attire);
+    });
     // Built anew only for other clothes: an open colour picker must keep its square.
     const [dyes, paints] = ['dyes', 'paints'].map((name) => this.root.querySelector<HTMLElement>(`[data-el="${name}"]`)!);
     const key = `${hero}:${attire}`;

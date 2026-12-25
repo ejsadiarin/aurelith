@@ -9,7 +9,7 @@ import { AssetShowcase } from '../training/AssetShowcase';
 import { ARENA } from '../world/TrainingArena';
 import type { WeaponFamily } from '../game/builds';
 import type { World } from '../world/World';
-import { firstDyes } from '../game/attire';
+import { attireFor, firstDyes } from '../game/attire';
 import type { Attire, ClassId, HeroId, SpellId } from '../game/types';
 
 /**
@@ -158,7 +158,8 @@ export class TrainingMode extends InputController {
       pilgrim.dyes = firstDyes(hero);
       this.mage.setHero(hero);
     }
-    const worn = await this.wearAttire(attire, dye);
+    const own = attireFor(hero, attire);
+    const worn = await this.wearAttire(own, own === attire ? dye : undefined);
     if (this.pilgrim) this.ui.setPilgrim(this.pilgrim);
     return worn;
   }

@@ -29,7 +29,7 @@ export function setTints(tints: Tints, hero: HeroId, attire: Attire, colours: Re
 /** Which of the paint is whose: 1 coat and dress by their hues, 2 pale cloth but its gold, 3 and 4 what is blue or green (part 0, part 1). */
 function modeOf(material: string, hero: HeroId, attire: Attire): number {
   if (hero === 'elian') return 3;
-  if (attire === 'traveller') return 1;
+  if (attire !== 'seaside') return 1;
   return /Pale/.test(material) ? 2 : 4;
 }
 

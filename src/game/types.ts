@@ -222,7 +222,7 @@ export interface DerivedStats extends ItemStats {
 export type SavedBagEntry = { kind: 'gear'; item: Item } | { kind: 'consumable'; id: ConsumableId; count: number };
 
 /** #149: what the hero wears; looks only. */
-export type Attire = 'traveller' | 'seaside';
+export type Attire = 'traveller' | 'seaside' | 'field' | 'town' | 'ritual';
 
 export interface SaveData {
   /** #149 (save v12). */
