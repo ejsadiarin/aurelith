@@ -29,6 +29,7 @@ import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
 import { WeaponModels } from './hero/procedural/WeaponModels';
 import { vrmRigRequested } from './vrm/flag';
+import type { FreeHandCast } from '../combat/freeHand';
 import { BLADE_SWINGS } from '../combat/bladeSwings';
 import { castSpeed, FAMILY, type WeaponFamily } from '../game/builds';
 import { needsWeapon, Stance, type StanceForce, type StanceState } from '../game/stance';
@@ -370,9 +371,43 @@ export class Mage {
     this.basicIndex = -1;
     this.classId = FAMILY[family].kit;
     this.rig?.take(family, family === this.first ? this.second : this.first, this.first);
+    this.endFree();
     this.mountFocus();
     this.drawing.swap(seconds);
     return true;
+  }
+
+  /** #176: a spell of `lender` cast with the free hand, and the seconds its gathering takes. */
+  private free: { action: ActionId; anim: ActionAnim; lender: WeaponFamily; lead: number; time: number; begun: boolean } | null = null;
+
+  /** The weapon whose skill is being cast: the one in the hand, or the one lending to the free hand (#176). */
+  get casting(): WeaponFamily {
+    return this.free?.lender ?? this.family;
+  }
+
+  /**
+   * #176: the free hand starts on `anim` while the weapon stays where it is. The
+   * `perform` of its action runs on from there, any other ends it; `ready`: it has gathered already.
+   */
+  gather({ action, anim }: FreeHandCast, lender: WeaponFamily, lead: number, ready = false): void {
+    this.free = { action, anim, lender, lead, time: ready ? lead : 0, begun: false };
+    this.aimPitch = 0;
+    this.swingKey++;
+    this.basicIndex = -1;
+    this.drawing.act(ready ? anim.windup : lead + anim.windup);
+    this.mountFocus();
+  }
+
+  /** #176: the free hand gathers, its spell not yet begun. */
+  get gathering(): boolean {
+    return this.free !== null && !this.free.begun;
+  }
+
+  /** The free hand has nothing more to cast. */
+  endFree(): void {
+    if (!this.free) return;
+    this.free = null;
+    this.mountFocus();
   }
 
   /** #160: the running action waits this long before it starts. */
@@ -429,7 +464,13 @@ export class Mage {
    */
   perform(id: ActionId, handlers: ActionHandlers = {}, at?: THREE.Vector3): ActionAnim {
     let spec: ActionAnim;
-    if (id === 'basic') {
+    // #176: what comes after the free hand's spell is the held weapon's again.
+    if (this.free && (this.free.begun || this.free.action !== id)) this.endFree();
+    const free = this.free;
+    if (free) {
+      spec = free.anim;
+      free.begun = true;
+    } else if (id === 'basic') {
       // #86: the weapon's swings in rotation, never the same twice running.
       const set = BASIC_ANIMS[this.family];
       // #89: after a rest the hero is back in the ready stance, and so is the rotation.
@@ -449,7 +490,8 @@ export class Mage {
     if (needsWeapon(id)) this.drawing.act(spec.windup);
     this.timeline.start(id, spec, handlers);
     this.actionKey++;
-    this.swingKey++;
+    // The gathering and the spell are one movement.
+    if (!free) this.swingKey++;
     this.stageClip = '';
     this.castKind = id === 'mend' ? 'heal' : 'bolt';
     this.castTime = 0;
@@ -513,6 +555,7 @@ export class Mage {
   /** Drop pending actions without firing them (death, respawn, run reset). */
   abortActions(): void {
     this.timeline.abort();
+    this.endFree();
     this.drawing.reset();
     this.rig?.resetSprings();
     this.setCharge(null);
@@ -599,7 +642,7 @@ export class Mage {
     // #120: a spell goes as fast as the hands that cast it.
     const held = Math.min(this.waiting, dt);
     this.waiting = this.timeline.id ? this.waiting - held : 0;
-    this.timeline.update((dt - held) * (this.timeline.id ? castSpeed(this.family, this.timeline.id) : 1));
+    this.timeline.update((dt - held) * (this.timeline.id ? castSpeed(this.casting, this.timeline.id) : 1));
     if (this.timeline.id !== 'basic') this.sinceBasic += dt;
     const pose = this.timeline.pose();
     const spec = this.timeline.spec;
@@ -613,10 +656,16 @@ export class Mage {
       this.stageClip = '';
       this.rig?.graph.setAction(null);
     }
-    if (pose && spec?.swing) {
+    const free = this.free;
+    if (free && !free.begun) {
+      free.time = Math.min(free.lead, free.time + dt);
+      if (!this.swing || this.swing.key !== this.swingKey) this.swing = { path: pathOf(free.anim.swing!), time: 0, key: this.swingKey, blend: free.anim.blend ?? 0.15, aim: 0 };
+      this.swing.time = free.time;
+    } else if (pose && spec?.swing) {
       // A new state per attack only: the clock moves on in place.
       if (!this.swing || this.swing.key !== this.swingKey) this.swing = { path: pathOf(spec.swing), time: 0, key: this.swingKey, blend: spec.blend ?? 0.12, aim: this.aimPitch };
-      this.swing.time = this.timeline.time;
+      this.swing.time = this.timeline.time + (free?.lead ?? 0);
+      if (free) this.swing.aim = this.aimPitch;
     } else this.swing = null;
     this.rigInput.swing = this.swing;
     this.rigInput.stance = this.drawing;
@@ -633,7 +682,7 @@ export class Mage {
     this.spellGlow = damp(this.spellGlow, casting ? 1 : 0, casting ? 13 : 4, dt);
     const charging = this.chargeSpell !== null;
     this.spellGlow = Math.max(this.spellGlow, charging ? 0.4 + 0.6 * this.chargeRatio : 0);
-    this.palmIntensity = damp(this.palmIntensity, (casting || charging) && this.classId === 'mage' ? 1 : 0, casting ? 14 : 5, dt);
+    this.palmIntensity = damp(this.palmIntensity, (casting || charging || (free !== null && !free.begun)) && (this.classId === 'mage' || free !== null) ? 1 : 0, casting ? 14 : 5, dt);
 
     if (motion.engaged !== undefined) {
       const busy = (this.timeline.id !== null && needsWeapon(this.timeline.id)) || this.chargeSpell !== null;
@@ -802,9 +851,10 @@ export class Mage {
 
   private mountFocus(): void {
     const rig = this.rig;
-    const focus = rig ? rig.focus : this.fallback?.focus;
+    const lender = this.free?.lender;
+    const focus = rig ? (lender ? rig.focusOf(lender) : rig.focus) : this.fallback?.focus;
     const palm = rig ? rig.palm : this.fallback?.palm;
-    if (focus) this.fx.mount(focus, this.family, rig?.dressed ?? false);
+    if (focus) this.fx.mount(focus, lender ?? this.family, rig?.dressed ?? false);
     if (palm) {
       palm.add(this.handAnchor);
       palm.add(this.fx.palmGlow);

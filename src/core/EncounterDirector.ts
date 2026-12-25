@@ -1254,9 +1254,9 @@ export class EncounterDirector extends TidalStance {
   private readonly offBuildEvents = [
     this.events.on('hit', () => {
       this.lastCombatAt = this.elapsed;
-      const level = this.pilgrim?.gainMastery(1, this.mage.hand);
+      const level = this.pilgrim?.gainMastery(1, this.mage.casting);
       if (level && this.pilgrim && !this.pilgrim.sandbox) {
-        this.ui.toast('rare', 'MASTERY', `${FAMILY[this.mage.hand].name} · level ${level}`, 'Practice opens finer arms.', 3600);
+        this.ui.toast('rare', 'MASTERY', `${FAMILY[this.mage.casting].name} · level ${level}`, 'Practice opens finer arms.', 3600);
       }
     }),
     this.events.on('statusDamage', () => {
@@ -1358,6 +1358,7 @@ export class EncounterDirector extends TidalStance {
           family: p.family,
           second: p.second,
           hand: this.mage.hand,
+          casting: this.mage.casting,
           stats: { ...p.stats },
           classId: p.classId,
           sandbox: p.sandbox,

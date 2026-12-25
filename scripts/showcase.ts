@@ -32,6 +32,8 @@ interface Scene {
   when?: Array<[string, string]>;
   /** A page still (the DOM included) instead of the game canvas, held for `seconds`. */
   still?: boolean;
+  /** Half speed: one game frame per picture. */
+  slow?: boolean;
 }
 
 const side: Scene['cam'] = [[11, 5, 31], [0, 1.3, 23]];
@@ -48,6 +50,12 @@ const pair = (first: string, second: string, ...at: Array<[number, number]>): st
 const lent = (id: string, z: number, charge = 0): string => `__a.cast('${id}', { target: { x: 0, z: ${z} }, charge: ${charge} })`;
 
 const REELS: Record<string, Scene[]> = {
+  freehand: [
+    { id: 'body', caption: 'Lodestone, then Recoil · the katana stays in the hand', setup: `${pair('katana', 'runehands', [-1.5, 22], [1.5, 22])}; __a.arts.face(Math.PI)`, beats: [[0.6, lent('lodestone', 22)], [3.4, "__a.cast('recoil', { target: { x: 0, z: 22 } })"]], seconds: 5.2, cam: [[2.5, 1.75, 27.4], [0.1, 1.05, 29.7]] },
+    { id: 'slow', caption: 'Half speed · the hand lets go of the hilt, casts, and takes hold again', setup: `${pair('katana', 'runehands')}; __a.arts.face(Math.PI)`, beats: [[0.4, lent('lodestone', 22)], [3.4, "__a.cast('recoil', { target: { x: 0, z: 22 } })"]], slow: true, seconds: 6, cam: [[0.9, 1.6, 27.3], [0.05, 1.05, 29.8]] },
+    { id: 'fight', caption: 'In a fight · cut, Lodestone, cut, Recoil, cut', setup: pair('katana', 'runehands', [-2.4, 25.5], [2.4, 25.5], [0, 27.6]), beats: [[0.4, "__a.cast('bolt')"], [0.95, "__a.cast('bolt')"], [1.55, lent('lodestone', 26)], [2.5, "__a.cast('bolt')"], [3.05, "__a.cast('bolt')"], [3.8, "__a.cast('recoil', { target: { x: 0, z: 22 } })"], [4.9, "__a.cast('bolt')"]], seconds: 6.2, cam: [[6, 2.7, 32.4], [0, 1.1, 27.8]] },
+    { id: 'game', caption: 'From the game camera', setup: pair('katana', 'runehands', [-2.4, 24], [2.4, 24], [0, 26]), beats: [[0.4, lent('lodestone', 24.5)], [2.7, "__a.cast('recoil', { target: { x: 0, z: 22 } })"], [3.9, "__a.cast('bolt')"]], seconds: 5 },
+  ],
   second: [
     { id: 'rest', caption: 'Two weapons, both worn: katana and greataxe', setup: `${pair('katana', 'greataxe', [0, 12])}; __a.stance.force('rest', true)`, beats: [], seconds: 3, cam: [[1.9, 2.1, 33.2], [0, 1.1, 30]] },
     { id: 'hands', caption: 'Katana + runehands · Lodestone pulls them in, Flashcut goes through, Recoil throws them off', setup: pair('katana', 'runehands', [-2.5, 21], [2.5, 21], [0, 18]), beats: [[0.4, lent('lodestone', 21)], [2.5, lent('flashcut', 16)], [4.4, "__a.cast('recoil', { target: { x: 0, z: 22 } })"], [5.8, "__a.cast('bolt')"], [6.3, "__a.cast('bolt')"]], seconds: 7.6, cam: [[11, 4.4, 33], [0, 1.2, 23.5]] },
@@ -700,8 +708,8 @@ try {
           const game = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0];
           const film = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
           const g = film.getContext('2d', { willReadFrequently: true });
-          globalThis.__film = async (caption) => {
-            await __a.step(2);
+          globalThis.__film = async (caption, steps = 2) => {
+            await __a.step(steps);
             g.drawImage(game, 0, 0, 1280, 720);
             // #103: the lock reticle is DOM, so it is redrawn here; then the mouse, where a scene moves one.
             const mark = document.querySelector('.lock-reticle');
@@ -793,7 +801,7 @@ try {
         while (beats.length && beats[0][0] * FPS <= f) await debug(page, `(() => { ${beats.shift()![1]}; })()`);
         const eye = scene.follow?.filter(([t]) => t * FPS <= f).at(-1)?.[1];
         if (eye) await debug(page, `(() => { const p = __a.state().player.pos; __a.camera({ x: p.x + ${eye[0]}, y: p.y + ${eye[1]}, z: p.z + ${eye[2]} }, { x: p.x, y: p.y + 0.95, z: p.z }); })()`);
-        const jpg = Buffer.from(await debug<string>(page, `__film(${JSON.stringify(scene.caption)})`), 'base64');
+        const jpg = Buffer.from(await debug<string>(page, `__film(${JSON.stringify(scene.caption)}, ${scene.slow ? 1 : 2})`), 'base64');
         if (!ff.stdin.write(jpg)) await once(ff.stdin, 'drain');
         if (stills.includes(f)) tiles.push(await sharp(jpg).resize(640).toBuffer());
       }

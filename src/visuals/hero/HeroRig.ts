@@ -92,6 +92,8 @@ export interface HeroBody {
   readonly footIk: FootIk;
   /** Spell origin of the held weapon. */
   readonly focus: THREE.Object3D;
+  /** #176: that of any weapon worn, in the hand or not. */
+  focusOf(family: WeaponFamily): THREE.Object3D;
   /** Left palm (spell glow / handAnchor). */
   readonly palm: THREE.Object3D;
   /** #152: the held weapon is a model that carries its own crystal and light. */
@@ -344,6 +346,10 @@ export class HeroRig implements HeroBody {
       : { stiffness: 2.4, drag: 0.5, gravity: 0.2, hitRadius: 0.012, windScale: 0.2 };
     for (const strand of strands) this.hairSprings.addChain(strand, settings, 0.04);
     for (const collider of colliders) this.hairSprings.addCollider(collider);
+  }
+
+  focusOf(family: WeaponFamily): THREE.Object3D {
+    return this.arms.families[family].focus;
   }
 
   get focus(): THREE.Object3D {

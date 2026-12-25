@@ -263,6 +263,10 @@ export class VrmHeroRig implements HeroBody {
     return this.springs.lastMs + this.capeSprings.lastMs;
   }
 
+  focusOf(family: WeaponFamily): THREE.Object3D {
+    return this.arms.families[family].focus;
+  }
+
   get focus(): THREE.Object3D {
     return this.arms.families[this.family].focus;
   }

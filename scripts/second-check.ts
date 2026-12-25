@@ -1,12 +1,13 @@
 /**
  * The second weapon (#160) in the real game: every pair casts every skill it knows with the right weapon in
  * the hand, the first one is back afterwards, a basic blow never comes from the second, the bodies carry both.
- *   npx tsx scripts/second-check.ts        SECOND_URL, SECOND_ONLY=cast,basic,keys,rest,ui
+ *   npx tsx scripts/second-check.ts        SECOND_URL, SECOND_ONLY=cast,basic,keys,rest,ui, SECOND_SHARE=0/2 (a share of the casts)
  * Pictures → .shots/second/.
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { WEAPON_FAMILIES, hasArts, weaponAllows, type WeaponFamily } from '../src/game/builds';
+import { freeHandCast } from '../src/combat/freeHand';
 import { LOADOUT_ARTS, isUltimate } from '../src/game/loadout';
 import { closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
 
@@ -33,7 +34,7 @@ async function open(hero: string, width = 1280, height = 720) {
   await debug(page, "(async () => { __a.training.clear(); __a.training.toggle('noCooldowns', true); __a.training.toggle('infiniteFocus', true); await __a.step(60, { render: false }); __a.pause(); })()");
   return page;
 }
-interface State { family: string; second: string | null; hand: string; stats: Record<string, number>; loadout: (string | null)[] }
+interface State { family: string; second: string | null; hand: string; casting: string; stats: Record<string, number>; loadout: (string | null)[] }
 const state = '__a.builds.state()';
 
 if (wants('cast') || wants('basic')) {
@@ -41,7 +42,9 @@ if (wants('cast') || wants('basic')) {
   const wrong: string[] = [];
   let casts = 0;
   // Each borrowed skill once, from a different first weapon each time, so every weapon lends and every weapon waits.
+  const [share, shares] = (process.env.SECOND_SHARE ?? '0/1').split('/').map(Number);
   for (const [n, [first, second]] of pairs.entries()) {
+    if (n % shares !== share || !wants('cast')) continue;
     const lent = LOADOUT_ARTS.filter((art) => !isUltimate(art) && !weaponAllows(art, first) && weaponAllows(art, second));
     const mine = lent.filter((_, i) => i % 8 === n % 8);
     if (!hasArts(second)) continue;
@@ -51,25 +54,27 @@ if (wants('cast') || wants('basic')) {
       for (const art of ${JSON.stringify(mine)}) {
         __a.teleport(0, 18); await __a.step(8, { render: false });
         const went = __a.cast(art, { target: { x: 0, z: 26 }, charge: art === 'cannon' ? 0.6 : 0.3 });
-        let hand = __a.builds.state().hand;
-        for (let i = 0; i < 14 && hand !== '${second}'; i++) { await __a.step(1, { render: false }); hand = __a.builds.state().hand; }
+        let hand = __a.builds.state().casting;
+        for (let i = 0; i < 14 && hand !== '${second}'; i++) { await __a.step(1, { render: false }); hand = __a.builds.state().casting; }
         await __a.step(20, { render: false });
-        const during = __a.builds.state().hand;
+        const during = __a.builds.state().casting + '/' + __a.builds.state().hand;
         let back = 0;
-        while (__a.builds.state().hand !== '${first}' && back++ < 40) await __a.step(15, { render: false });
+        while (__a.builds.state().casting !== '${first}' && back++ < 40) await __a.step(15, { render: false });
         out.push([art, during, __a.builds.state().hand, went]);
       }
       return out;
     })()`);
     for (const [art, during, after, went] of got) {
       casts++;
-      if (!went || during !== second || after !== first) wrong.push(`${first}+${second} ${art}: went ${went}, hand ${during}, after ${after}`);
+      // #176: what the free hand casts leaves the first weapon in the hand.
+      const holds = freeHandCast(first, second, art as Parameters<typeof freeHandCast>[2]) ? first : second;
+      if (!went || during !== `${second}/${holds}` || after !== first) wrong.push(`${first}+${second} ${art}: went ${went}, hand ${during}, after ${after}`);
     }
   }
-  check(wrong.length === 0, `${casts} borrowed casts over ${pairs.length} pairs used the second weapon and gave the first one back`);
+  if (wants('cast')) check(wrong.length === 0 && casts > 0, `${casts} borrowed casts over ${pairs.length / shares} pairs used the second weapon and gave the first one back`);
   for (const line of wrong.slice(0, 20)) console.log(`     ${line}`);
 
-  const basics = await debug<string[]>(page, `(async () => {
+  const basics = !wants('basic') ? [] : await debug<string[]>(page, `(async () => {
     const out = [];
     for (const [first, second] of ${JSON.stringify(pairs.filter((_, i) => i % 3 === 0))}) {
       __a.builds.wield(first); __a.builds.second(second); await __a.step(4, { render: false });
@@ -80,7 +85,7 @@ if (wants('cast') || wants('basic')) {
     }
     return out;
   })()`);
-  check(basics.length === 0, `a basic attack is always the first weapon's ${basics.join(', ')}`);
+  if (wants('basic')) check(basics.length === 0, `a basic attack is always the first weapon's ${basics.join(', ')}`);
   await page.close();
 }
 
@@ -90,9 +95,11 @@ if (wants('keys')) {
   const cool = await debug<string>(page, "document.querySelector('.spell-slot[data-slot=\"0\"]').dataset.lender");
   check(cool === 'runehands', `the hotbar marks the lent skill (${cool})`);
   await page.keyboard.press('q');
-  const drawn = await debug<{ hand: string; action: string | null }>(page, "(async () => { await __a.step(2); return { hand: __a.builds.state().hand, action: __a.state().hero.action.id }; })()");
-  check(drawn.hand === 'runehands' && drawn.action === null, `the real key brings the hands out first (${drawn.hand}, action ${drawn.action})`);
+  const drawn = await debug<{ hand: string; held: string; action: string | null }>(page, "(async () => { await __a.step(2); return { hand: __a.builds.state().casting, held: __a.builds.state().hand, action: __a.state().hero.action.id }; })()");
+  check(drawn.hand === 'runehands' && drawn.held === 'katana' && drawn.action === null, `the real key starts the free hand, the katana stays (${drawn.hand}, holds ${drawn.held}, action ${drawn.action})`);
   const frames = await debug<number>(page, "(async () => { let n = 2; while (__a.state().hero.action.id === null && n < 40) { await __a.step(1); n++; } return n; })()");
+  const after = await debug<string[]>(page, "(async () => { __a.training.clear(); __a.training.spawn('sentinel', 0, 21.6); let n = 0; while (__a.state().hero.action.id !== 'basic' && n++ < 60) { __a.cast('bolt'); await __a.step(1); } const s = __a.builds.state(); return [s.casting, s.hand, __a.state().hero.action.id]; })()");
+  check(after.join() === 'katana,katana,basic', `a basic blow after it is the katana's (${after})`);
   check(frames >= 8 && frames <= 12, `the skill starts ${frames} frames after the key (0.15 s = 9)`);
   await page.close();
 }

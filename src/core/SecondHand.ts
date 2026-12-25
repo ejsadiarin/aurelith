@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FAMILY, SECOND_DRAW, type WeaponFamily } from '../game/builds';
+import { freeHandCast, type FreeHandCast } from '../combat/freeHand';
 import type { UltimateId } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import type { GameOptions } from './GameSupport';
@@ -9,7 +10,9 @@ import { HandArts } from './HandArts';
  * The second weapon (#160). It lends its skills and nothing else: a skill only
  * it knows brings it out in a flash (`SECOND_DRAW`, the price of variety), and
  * once the skill is over the first weapon is back in the hand. Basics, guard,
- * evade, speed and stats never leave the first one (`Pilgrim`).
+ * evade, speed and stats never leave the first one (`Pilgrim`). Spells the free
+ * hand can cast (`combat/freeHand`, #176) leave the first weapon where it is;
+ * the same seconds are then their gathering.
  */
 
 /** Seconds the second weapon stays out after its skill, so the next one of its own costs nothing. */
@@ -41,20 +44,35 @@ export class SecondHand extends HandArts {
   /** Take up the weapon that casts `spell`; true when that is a change. */
   private weaponFor(spell: SpellId): boolean {
     const family = this.pilgrim?.wielder(spell);
-    return family ? this.takeUpWeapon(family) : false;
+    if (!family) return false;
+    const free = this.freeCast(spell);
+    if (!free) return this.takeUpWeapon(family);
+    // A hand still warm from the last spell, or called away while it gathered: straight to the cast (#176).
+    if (!this.mage.gathering) this.mage.gather(free, family, SECOND_DRAW, true);
+    return false;
+  }
+
+  /** #176: how the free hand casts `spell` while the first weapon is held, if it can. */
+  private freeCast(spell: SpellId): FreeHandCast | null {
+    const pilgrim = this.pilgrim;
+    const family = pilgrim?.wielder(spell);
+    if (!pilgrim || !family || family === pilgrim.family || this.mage.hand !== pilgrim.family) return null;
+    return freeHandCast(pilgrim.family, family, spell);
+  }
+
+  private announce(family: WeaponFamily): void {
+    this.mage.root.updateMatrixWorld(true);
+    this.mage.staffOrb.getWorldPosition(_at);
+    this.vfx.streakBurst(_at, FLASH[family], 0.55, 7);
+    this.audio.cue(FAMILY[family].blade ? 'second_steel' : 'second_magic', { at: this.playerPos });
   }
 
   private takeUpWeapon(family: WeaponFamily): boolean {
     if (!this.mage.take(family, SECOND_DRAW)) return false;
     this.idle = 0;
     this.takenAt = this.elapsed;
-    this.mage.root.updateMatrixWorld(true);
-    this.mage.staffOrb.getWorldPosition(_at);
     // Coming back is quiet: only a borrowed weapon announces itself.
-    if (family !== this.pilgrim?.family) {
-      this.vfx.streakBurst(_at, FLASH[family], 0.55, 7);
-      this.audio.cue(FAMILY[family].blade ? 'second_steel' : 'second_magic', { at: this.playerPos });
-    }
+    if (family !== this.pilgrim?.family) this.announce(family);
     return true;
   }
 
@@ -63,9 +81,11 @@ export class SecondHand extends HandArts {
     // One at a time: what is on its way comes first.
     if (this.coming) return;
     const family = pilgrim?.wielder(spell);
-    const borrowed = pilgrim && family && family !== pilgrim.family && family !== this.mage.hand;
+    const borrowed = pilgrim && family && family !== pilgrim.family && family !== this.mage.casting;
     if (!borrowed || this.mode !== 'playing' || this.blade || this.ui.hasOpenPanel() || pilgrim.dead || !pilgrim.abilityUnlocked(spell) || pilgrim.cooldowns[spell] > 0 || pilgrim.mana < this.costOf(spell)) {
       super.castSpell(spell);
+      // It did not go after all: the hand goes back to the weapon.
+      if (this.mage.gathering) this.mage.endFree();
       return;
     }
     // A heavy art still holds the body: the skill's own buffer waits for it.
@@ -74,7 +94,12 @@ export class SecondHand extends HandArts {
       return;
     }
     this.coming = { spell, left: SECOND_DRAW, point: this.skillShotPoint?.clone() ?? null, path: this.skillShotPath, wall: this.wallLine };
-    this.takeUpWeapon(family);
+    const free = this.freeCast(spell);
+    if (free) {
+      this.idle = 0;
+      this.mage.gather(free, family, SECOND_DRAW);
+      this.announce(family);
+    } else this.takeUpWeapon(family);
   }
 
   protected override beginCharge(spell: Parameters<HandArts['beginCharge']>[0]): void {
@@ -99,6 +124,7 @@ export class SecondHand extends HandArts {
   /** Forget a skill on its way (death, a change of gear). */
   protected dropComing(): void {
     this.coming = null;
+    this.mage.endFree();
   }
 
   /** Per frame while playing: let the waiting skill go, and put the second weapon back when it is done. */
@@ -107,7 +133,10 @@ export class SecondHand extends HandArts {
     const next = this.coming;
     if (next) {
       next.left -= dt;
-      if (!pilgrim || pilgrim.dead || this.mage.rootLocked) this.coming = null;
+      if (!pilgrim || pilgrim.dead || this.mage.rootLocked) {
+        this.coming = null;
+        this.mage.endFree();
+      }
       else if (next.left <= 0) {
         this.coming = null;
         const { skillShotPoint, skillShotPath, wallLine } = this;
@@ -124,9 +153,11 @@ export class SecondHand extends HandArts {
       }
       return;
     }
-    if (!pilgrim || this.mage.hand === pilgrim.family) return;
+    if (!pilgrim || this.mage.casting === pilgrim.family) return;
     const busy = this.mage.action.id !== null || this.chargeState.active || this.blade !== null || this.guard !== null || this.cannon !== null || this.weaponAway;
     this.idle = busy ? 0 : this.idle + dt;
-    if (this.idle >= LINGER || pilgrim.dead) this.takeUpWeapon(pilgrim.family);
+    if (this.idle < LINGER && !pilgrim.dead) return;
+    if (this.mage.hand === pilgrim.family) this.mage.endFree();
+    else this.takeUpWeapon(pilgrim.family);
   }
 }

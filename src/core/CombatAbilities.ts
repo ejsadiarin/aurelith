@@ -995,7 +995,7 @@ export class CombatAbilities extends ElementalCombat {
 
   /** #120: what the weapon in hand does to a spell. */
   protected get style(): CastingStyle {
-    return castingStyle(this.mage.hand);
+    return castingStyle(this.mage.casting);
   }
 
   /** Focus a skill costs now. */
