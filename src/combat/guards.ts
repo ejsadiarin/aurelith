@@ -26,8 +26,8 @@ export const GUARDS = {
     window: 0.5,
     /** A returned shot, in spell power. */
     damage: 1.6,
-    /** The small stagger of a turned blow (s) and its push. */
-    stagger: 0.6,
+    /** How long whoever it answers is stunned (s), and the push. */
+    stun: 1.2,
     push: 0.6,
     /** The returned shot (m/s). */
     speed: 34,

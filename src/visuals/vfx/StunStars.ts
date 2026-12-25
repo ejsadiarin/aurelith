@@ -1,0 +1,90 @@
+import * as THREE from 'three';
+
+/**
+ * The stars over the head of whoever is stunned: four small gold ones going
+ * round, tilted, and gone as the stun runs out. One draw for all of them.
+ */
+const CAPACITY = 64;
+const EACH = 4;
+
+const VERTEX = /* glsl */ `
+attribute vec4 aAt; // where, and how large
+attribute vec2 aTurn; // its own spin, how bright
+varying vec2 vP; varying float vBright;
+void main() {
+  vP = uv * 2.0 - 1.0; vBright = aTurn.y;
+  float c = cos(aTurn.x), s = sin(aTurn.x);
+  vec4 v = viewMatrix * vec4(aAt.xyz, 1.0);
+  v.xy += mat2(c, s, -s, c) * vP * aAt.w;
+  gl_Position = projectionMatrix * v;
+}`;
+
+const FRAGMENT = /* glsl */ `
+varying vec2 vP; varying float vBright;
+void main() {
+  float a = atan(vP.x, vP.y), r = length(vP), w = 1.2566371;
+  float t = abs(mod(a + w * 0.5, w) - w * 0.5);
+  // A five-pointed star: the straight edge from a tip to the notch beside it.
+  vec2 p = r * vec2(cos(t), sin(t)), tip = vec2(0.86, 0.0), notch = 0.42 * vec2(cos(w * 0.5), sin(w * 0.5));
+  // Below nought inside: how far the point is past the edge, along its outward normal.
+  vec2 e = notch - tip, out_ = normalize(vec2(e.y, -e.x));
+  float d = dot(p - tip, out_);
+  float body = smoothstep(0.02, -0.02, d), rim = smoothstep(-0.13, -0.06, d) * body;
+  float shade = smoothstep(-0.7, 0.7, vP.y);
+  vec3 gold = mix(vec3(1.0, 0.62, 0.12), vec3(1.0, 0.93, 0.55), shade);
+  vec3 c = mix(gold, vec3(0.30, 0.15, 0.02), rim);
+  float alpha = body * vBright;
+  if (alpha < 0.02) discard;
+  gl_FragColor = vec4(c, alpha);
+}`;
+
+export class StunStars {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private readonly at = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  private readonly turn = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  private count = 0;
+
+  constructor() {
+    const quad = new THREE.PlaneGeometry(2, 2);
+    const g = new THREE.InstancedBufferGeometry();
+    g.setIndex(quad.index);
+    g.setAttribute('position', quad.getAttribute('position'));
+    g.setAttribute('uv', quad.getAttribute('uv'));
+    g.setAttribute('aAt', this.at);
+    g.setAttribute('aTurn', this.turn);
+    g.instanceCount = 0;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'stun-stars', vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, toneMapped: false }));
+    this.mesh.name = 'stun-stars';
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 41;
+    this.mesh.visible = false;
+  }
+
+  begin(): void {
+    this.count = 0;
+  }
+
+  /** Stars over a head at (x, y, z), `wide` m across; `left`: seconds of the stun still to come. */
+  add(x: number, y: number, z: number, wide: number, time: number, left: number): void {
+    if (this.count + EACH > CAPACITY) return;
+    const bright = Math.min(1, left / 0.25);
+    for (let i = 0; i < EACH; i++) {
+      const a = time * 4.2 + (i / EACH) * Math.PI * 2;
+      this.at.setXYZW(this.count, x + Math.cos(a) * wide, y + Math.sin(a + 0.8) * wide * 0.22, z + Math.sin(a) * wide, 0.15 + wide * 0.07);
+      this.turn.setXY(this.count, time * 2.5 + i, bright);
+      this.count++;
+    }
+  }
+
+  end(): void {
+    this.mesh.visible = this.count > 0;
+    this.mesh.geometry.instanceCount = this.count;
+    if (this.count) this.at.needsUpdate = this.turn.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.mesh.removeFromParent();
+  }
+}

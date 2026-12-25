@@ -56,7 +56,7 @@ describe('blade skills (#83): who may use them', () => {
       expect(CUES[art], art).toBeTruthy();
       if (art !== 'reed') expect(AIM_SHAPES[art as AimSpell], art).toBeTruthy();
       expect(SPELLS[art].requiresSkill).toBeUndefined();
-      expect(SPELLS[art].cooldown).toBeGreaterThanOrEqual(5);
+      expect(SPELLS[art].cooldown).toBeGreaterThanOrEqual(4);
       expect(SPELLS[art].cooldown).toBeLessThanOrEqual(14);
       if (art !== 'rally') expect(attackOf(art, 'warrior'), art).not.toBeNull();
     }

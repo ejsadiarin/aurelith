@@ -1128,7 +1128,7 @@ async function main(): Promise<void> {
       const gap = pos ? Math.hypot(pos.x - P.x, pos.z - P.z) : 0;
       for (let i = 0; i < 3; i++) await debug(page, `__a.blades.strikeHero(5, ${P.x + 4}, ${P.z})`);
       const holed = (await vitals()).hp;
-      await step(300, false);
+      await step(380, false);
       say(held >= h1 && gap > 1.6 && holed < held && (await wards()).barriers.length === 0, `Cloister stops blows from four sides and holds a husk ${gap.toFixed(2)} m off; through a hole the blow lands; it goes out by itself`, { h1, held, holed, gap, w: await wards() });
 
       // Rainveil: slow, weak shots; soaked waders; steam, ice, storm.

@@ -327,7 +327,10 @@ export class GuardArts extends PathArts {
       return;
     }
     this.tally.turned++;
-    if (attacker?.alive) this.enemies.react(attacker, dir.clone(), GUARDS.mirror.push, 0, GUARDS.mirror.stagger);
+    if (attacker?.alive) {
+      this.enemies.react(attacker, dir.clone(), GUARDS.mirror.push, 0, 0);
+      this.enemies.stun(attacker, GUARDS.mirror.stun);
+    }
     this.showPlayerStatus('TURNED');
   }
 
@@ -371,7 +374,10 @@ export class GuardArts extends PathArts {
       if (target?.alive) {
         const rolled = this.rollDamage(this.pilgrim.stats.spellPower * GUARDS.mirror.damage);
         this.applyHit(target, rolled.damage, rolled.crit, 'mirror', 'medium');
-        if (target.alive) this.enemies.react(target, _dir.copy(r.to).sub(this.playerPos).setY(0).normalize(), GUARDS.mirror.push, 0, GUARDS.mirror.stagger);
+        if (target.alive) {
+          this.enemies.react(target, _dir.copy(r.to).sub(this.playerPos).setY(0).normalize(), GUARDS.mirror.push, 0, 0);
+          this.enemies.stun(target, GUARDS.mirror.stun);
+        }
         this.tally.returned++;
       }
       mirrorLand(this.vfx, r.pos);

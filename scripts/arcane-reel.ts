@@ -1,6 +1,6 @@
 /**
  * A captioned film of Zoltraak's kit with the HUD in the picture, on real keys and clicks (a preview that is up: SMOKE_URL):
- * npx tsx scripts/arcane-reel.ts [stacks,barrage,skyfall,combo,run | pull,send,away,recoil | ride,quake,steps,flash] → .shots/showcase/arcane.mp4 (REEL_OUT: another name)
+ * npx tsx scripts/arcane-reel.ts [stacks,barrage,skyfall,combo,run | pull,send,away,recoil | ride,quake,steps,flash | dome,hallow,rain,stun] → .shots/showcase/arcane.mp4 (REEL_OUT: another name)
  */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -35,15 +35,27 @@ const click = async (): Promise<void> => {
 /** A skill's key, then its click where it should go. */
 const art = (at: number, code: string, x: number, z: number, y?: number): Beat[] => [[at, press(code)], [at + 0.07, () => point(x, z, y)], [at + 0.14, click]];
 
+/** Rune Mirror's key as the nearest blow is on its way. */
+const mirrorWhenStruck = async (): Promise<void> => {
+  for (let i = 0; i < 200; i++) {
+    if (await d<boolean>("__a.state().enemies.some((e) => (__a.verbs.enemy(e.id)?.windup ?? 9) <= 0.2 && __a.verbs.enemy(e.id).windup > 0)")) break;
+    await frameOut();
+  }
+  await page.keyboard.press('KeyF');
+};
+const frameOut = async (): Promise<void> => {
+  await d('__a.step(2)');
+  const frame = await page.screenshot({ type: 'jpeg', quality: 88 });
+  if (!film.stdin.write(frame)) await once(film.stdin, 'drain');
+};
+
 async function scene(id: string, caption: string, mobs: number[][], seconds: number, beats: Beat[], style = 'plain', kind = 'vanguard'): Promise<void> {
   if (only.length && !only.includes(id)) return;
-  await d(`(async () => { __a.training.playstyle('${style}'); __a.training.reset(); __a.training.clear(); __a.teleport(0, 24); ${JSON.stringify(style !== 'plain' ? [] : mobs)}.forEach(([x, z]) => __a.training.spawn('sentinel', x, z)); __a.arts.face(Math.PI); await __a.step(700, { render: false }); ${style !== 'plain' ? `${JSON.stringify(mobs)}.forEach(([x, z]) => __a.spawnEnemy('${kind}', x, z)); await __a.step(20, { render: false });` : ''} document.getElementById('reel-caption').textContent = ${JSON.stringify(caption)}; await __a.step(2); })()`);
+  await d(`(async () => { __a.training.playstyle('${style.replace('-foes', '')}'); __a.training.reset(); __a.training.clear(); __a.teleport(0, 24); ${JSON.stringify(style !== 'plain' ? [] : mobs)}.forEach(([x, z]) => __a.training.spawn('${kind === 'striker' ? kind : 'sentinel'}', x, z)); __a.arts.face(Math.PI); await __a.step(700, { render: false }); ${style !== 'plain' ? `${JSON.stringify(mobs)}.forEach(([x, z]) => __a.spawnEnemy('${kind}', x, z)); await __a.step(20, { render: false });` : ''} document.getElementById('reel-caption').textContent = ${JSON.stringify(caption)}; await __a.step(2); })()`);
   const left = [...beats].sort((a, b) => a[0] - b[0]);
   for (let f = 0; f < seconds * 30; f++) {
     while (left.length && left[0][0] <= f / 30) await left.shift()![1]();
-    await d('__a.step(2)');
-    const frame = await page.screenshot({ type: 'jpeg', quality: 88 });
-    if (!film.stdin.write(frame)) await once(film.stdin, 'drain');
+    await frameOut();
   }
 }
 
@@ -68,6 +80,11 @@ await scene('ride', 'Sunrend (F), then Gale Draw (R): the wind takes the fire al
 await scene('quake', 'Cinderquake (Z): a far smaller crater', [[-3, 21], [3, 22]], 3.4, [[0.3, press('KeyZ')]], 'wind-ember');
 await scene('steps', 'Thunderstep (E): back after a hit, three in a row', [[0, 19], [1, 14], [0, 9], [3, 9]], 6.4, [...art(0.3, 'KeyE', 0, 17), ...art(2.1, 'KeyE', 0.6, 11), ...art(3.9, 'KeyE', 0, 6)], 'wind-ember');
 await scene('flash', 'Flashcut (Q): one step, deeper', [[0, 19], [0.8, 15]], 2.6, art(0.3, 'KeyQ', 0, 13), 'wind-ember');
+const run4: Beat[] = [[1.2, down('KeyD')], [2.2, up('KeyD')], [2.2, down('KeyW')], [3.4, up('KeyW')], [3.4, down('KeyA')], [4.6, up('KeyA')]];
+await scene('dome', 'Cloister (X): it goes where you go, and pushes them aside', [[1, 19], [5, 16], [-3, 14]], 5.6, [[0.4, press('KeyX')], ...run4], 'plain-foes');
+await scene('hallow', 'Hallowed Ground (F): the ring goes with you', [[1, 19], [5, 16], [-3, 14]], 5.6, [...art(0.3, 'KeyF', 0, 21), ...run4], 'oath');
+await scene('rain', 'Rainfall (Q), then Ice Spears (E): soaked at once', [[-2, 13], [1, 12], [3, 14]], 4.2, [...art(0.4, 'KeyQ', 0.6, 13), ...art(1.3, 'KeyE', 0.6, 13)], 'winter');
+await scene('stun', 'Rune Mirror (F): whoever strikes it is stunned', [[0, 21]], 4.5, [[0.2, mirrorWhenStruck]], 'plain', 'striker');
 film.stdin.end();
 await once(film, 'close');
 await closeBrowser(browser);

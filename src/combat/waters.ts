@@ -49,7 +49,9 @@ export const TIDE = {
   },
   rainfall: {
     /** The cloud gathers (s). */
-    tell: 0.6,
+    tell: 0.1,
+    /** The first drops reach the ground (s after that). */
+    lands: 0.2,
     radius: 6,
     seconds: 6,
     top: 8.5,

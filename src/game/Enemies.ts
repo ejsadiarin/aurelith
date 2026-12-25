@@ -1,3 +1,4 @@
+import { StunStars } from '../visuals/vfx/StunStars';
 import type { MoveName } from '../visuals/boss/moves';
 import { insideMark, WardenMind, type Beat, type Mark, type WardenHost } from './ai/warden';
 import * as THREE from 'three';
@@ -175,6 +176,9 @@ export interface Enemy {
   launched: boolean;
   /** #15: seconds left of a poise-break stagger (takes 1.3× damage). */
   broken: number;
+  /** Seconds left of a stun: it cannot move or act; `unstunnable`: until it can be stunned again. */
+  stunned: number;
+  unstunnable: number;
   knockdown: number;
   /** Aim point of the current windup (archer bolt, flyer swoop). */
   aim: THREE.Vector3;
@@ -274,6 +278,8 @@ export interface EnemyEvents {
   onBossMark?: (mark: Mark) => void;
 }
 
+/** `halt`: what a boss, or whoever was stunned `rest` seconds ago, feels of it; `heavy`: the share a golem or an elite takes. */
+const STUN = { halt: 0.35, heavy: 0.6, rest: 3 };
 /** Seconds a poise break staggers for (#15); the target takes BROKEN_DAMAGE meanwhile. */
 export const BREAK_STAGGER = 2;
 export const BROKEN_DAMAGE = 1.3;
@@ -482,6 +488,7 @@ export class EnemyManager {
   /** #60: glowing Cleave scars on Hollow that survived the stroke. */
   readonly scars: CutScars;
   readonly projectiles = new HollowProjectiles();
+  private readonly stars = new StunStars();
   /** #77: statuses, surfaces, cover and clashes (set by `ElementSystem`). */
   elements: ElementSystem | null = null;
   private tokenHolders = new Set<number>();
@@ -500,7 +507,7 @@ export class EnemyManager {
     scene.add(this.group);
     this.deathFx = new DeathFx<Enemy>((enemy) => this.events.onSoulArrive?.(enemy));
     this.scars = new CutScars(this.group);
-    this.group.add(this.deathFx.group, this.projectiles.group);
+    this.group.add(this.deathFx.group, this.projectiles.group, this.stars.mesh);
   }
 
   get activeBoss(): Enemy | null {
@@ -657,6 +664,8 @@ export class EnemyManager {
       circleSign: 1,
       launched: false,
       broken: 0,
+      stunned: 0,
+      unstunnable: 0,
       knockdown: 0,
       aim: new THREE.Vector3(),
       groundSpeed: 0,
@@ -1165,6 +1174,8 @@ export class EnemyManager {
       circleSign: rand() < 0.5 ? -1 : 1,
       launched: false,
       broken: 0,
+      stunned: 0,
+      unstunnable: 0,
       knockdown: 0,
       aim: new THREE.Vector3(),
       groundSpeed: 0,
@@ -1743,6 +1754,27 @@ export class EnemyManager {
     this.breakPoise(enemy, 'PARRIED');
   }
 
+  /** Stunned: it can neither move nor act. Heavier ones shake it off sooner; a boss is only halted for a breath. False: it did not take. */
+  stun(enemy: Enemy, seconds: number): boolean {
+    if (!enemy.alive || enemy.dying) return false;
+    if (enemy.isBoss || enemy.unstunnable > 0) {
+      enemy.staggerTimer = Math.max(enemy.staggerTimer, STUN.halt);
+      return false;
+    }
+    this.cancelHazardsOf(enemy);
+    if (enemy.dummy) enemy.dummy.windup = enemy.dummy.model.windup = 0;
+    else if (enemy.phase === 'windup' || enemy.phase === 'attack') this.interrupt(enemy);
+    enemy.stunned = Math.max(enemy.stunned, seconds * (enemy.kind === 'golem' || enemy.elite ? STUN.heavy : 1));
+    enemy.staggerTimer = Math.max(enemy.staggerTimer, enemy.stunned);
+    this.events.onStatus?.(enemy, 'STUNNED');
+    return true;
+  }
+
+  /** How dizzy it is (0–1) and how long yet: a stun, or its guard broken. */
+  private dizzy(enemy: Enemy): number {
+    return enemy.isBoss || !enemy.alive ? 0 : Math.max(enemy.stunned, enemy.broken);
+  }
+
   /** Poise broken: a 2 s stagger with 1.3× damage taken (#15). */
   private breakPoise(enemy: Enemy, status: string | null): void {
     enemy.poise = enemy.maxPoise;
@@ -2184,6 +2216,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
 
     this.refreshGroup(dt, player);
     this.elements?.chips.begin();
+    this.stars.begin();
     this.frame++;
     if (this.pendingCuts.length > 0) this.runCuts();
     for (const enemy of this.enemies) {
@@ -2257,6 +2290,14 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       }
       const hovering = (Boolean(enemy.dummy && enemy.dummy.config.hover > 0) || enemy.kind === 'flyer');
       if (enemy.broken > 0) enemy.broken = Math.max(0, enemy.broken - dt);
+      enemy.unstunnable = Math.max(0, enemy.unstunnable - dt);
+      if (enemy.stunned > 0) {
+        enemy.stunned = Math.max(0, enemy.stunned - dt);
+        enemy.staggerTimer = Math.max(enemy.staggerTimer, enemy.stunned);
+        if (enemy.stunned === 0 && !enemy.dummy) enemy.unstunnable = STUN.rest;
+      }
+      const dizzy = this.dizzy(enemy);
+      if (dizzy > 0 && enemy.airHeight < 0.3) this.stars.add(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.14, enemy.pos.z, 0.26 + enemy.radius * 0.35, elapsed, dizzy);
       if (!hovering && (enemy.airHeight > 0 || enemy.airVelocity !== 0)) {
         enemy.airVelocity -= 20 * dt;
         enemy.airHeight += enemy.airVelocity * dt;
@@ -2306,7 +2347,13 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       enemy.model.root.rotation.x = THREE.MathUtils.damp(enemy.model.root.rotation.x, 0, 10, dt);
       enemy.model.root.scale.y = THREE.MathUtils.damp(enemy.model.root.scale.y, 1, 8, dt);
       const camDistance = camera.position.distanceTo(enemy.pos);
-      if (enemy.dummy) enemy.model.update(dt, elapsed, { moving, speed });
+      if (enemy.dummy) {
+        // It reels on its post.
+        const reel = Math.min(1, dizzy * 3) * 0.13;
+        enemy.model.root.rotation.z = Math.sin(elapsed * 4.2) * reel;
+        if (reel > 0) enemy.model.root.rotation.x = Math.cos(elapsed * 4.2) * reel;
+        enemy.model.update(dt, elapsed, { moving, speed });
+      }
       else {
         // Gait follows the ground actually covered (no foot sliding), knockback excluded.
         const covered = Math.hypot(enemy.pos.x - _prev.x, enemy.pos.z - _prev.z) / Math.max(dt, 1e-4);
@@ -2327,6 +2374,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
         _motion.windup = this.tune(enemy).windup;
         _motion.backward = enemy.backward;
         _motion.distance = camDistance;
+        _motion.dizzy = Math.min(1, dizzy * 3);
         enemy.model.update(dt, elapsed, _motion);
       }
       enemy.lod.update(camDistance);
@@ -2334,6 +2382,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       this.updateBar(enemy, camera);
     }
     this.elements?.chips.end();
+    this.stars.end();
 
     this.deathFx.update(dt, elapsed, player);
     this.scars.update(dt);
@@ -2427,6 +2476,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
     this.clearAllEnemies(true);
     this.deathFx.dispose();
     this.scars.dispose();
+    this.stars.dispose();
     this.projectiles.dispose();
     this.hazardGeo.dispose();
     this.laneGeo.dispose();

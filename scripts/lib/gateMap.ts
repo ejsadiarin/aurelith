@@ -140,6 +140,12 @@ export const GATES: readonly Gate[] = [
   },
   {
     // Lodestone hung, sent off, taken away and set down again; Recoil's fan; the bar's hovers.
+    id: 'defence',
+    script: 'defence:check',
+    triggers: ['src/core/WardArts.ts', 'src/core/GuardArts.ts', 'src/core/PathArts.ts', 'src/combat/wards.ts', 'src/combat/guards.ts', 'src/visuals/vfx/StunStars.ts'],
+    browser: true,
+  },
+  {
     id: 'hands',
     script: 'hands:check',
     triggers: ['src/core/HandArts.ts', 'src/combat/hands.ts', 'src/visuals/vfx/arts/handArts.ts', 'src/core/SkillShots.ts', 'src/game/Pilgrim.ts'],

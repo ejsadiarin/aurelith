@@ -58,7 +58,7 @@ exports[`AnimEvents action timeline (#12) > the pose timing of #76 left every ga
   "points_a": "0.07 0.06 0.23 0.18",
   "points_b": "0.07 0.06 0.23 0.18",
   "purple": "0.55 0.2 0.45 0.75 lock",
-  "rainfall": "0.3 0.2 0.42 0.5 lock",
+  "rainfall": "0.14 0.14 0.36 0.28",
   "rally": "0.34 0.3 0.36 0.6",
   "rasengan": "0.14 0.12 0.3 0.26 lock",
   "reed_a": "0.05 0.17 0.08 0.05",

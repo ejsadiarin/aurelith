@@ -22,7 +22,7 @@ export const WARDS = {
     life: 7,
     cell: 3.2,
   },
-  cloister: { cost: 32, cooldown: 18, radius: 2, life: 5.5, cell: 2.4, /** Bodies are held out at this distance (m). */ hold: 1.85 },
+  cloister: { cost: 32, cooldown: 18, radius: 2, life: 7, cell: 2.4, /** Bodies are held out at this distance (m). */ hold: 1.85 },
   /** Both barriers. */
   barrier: {
     /** Stone breaks a cell this much harder and jars its neighbours; anything else hardly does. */

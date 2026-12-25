@@ -519,11 +519,11 @@ export class WaterArts extends StoneArts {
         r.puff = 0.09;
         rainMist(m, r.x, r.z, k.radius, this.ground);
       }
+      // The first drops are still on their way down.
+      if (t < k.lands) continue;
       r.tick -= dt;
       if (r.tick > 0) continue;
       r.tick += k.every;
-      // The first drops are still on their way down.
-      if (t < 0.45) continue;
       const at = _a.set(r.x, this.ground(r.x, r.z), r.z);
       this.elements.mark('rainfall', at, k.radius * 0.96);
       for (const enemy of this.enemies.enemiesInRadius(at, k.radius)) {

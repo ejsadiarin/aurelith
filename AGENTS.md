@@ -513,6 +513,8 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 - Runehands: `npm run hands:check` (production preview, real keys and mouse): Lodestone hangs, slows, draws in slowly (`stonePull`), is sent off by its key (`REPEATS`), or taken by Elsewhere
   with the cursor on the ball (`HandArts.stoneMarked`; the slot shows `lodestone-away`) and set down anywhere; Recoil's fan; the reach ring red while a skill rests; Dash's hover; nothing square
   round a slot. `__a.aim.stone()`. Film: `SMOKE_URL=… npx tsx scripts/arcane-reel.ts pull,send,away,recoil`. Shots → `docs/shots/hands/`.
+- Defences that go along: `npm run defence:check` (real keys): Cloister and Hallowed Ground stay with a running, jumping hero, Rainfall soaks within half a second, Rune Mirror stuns
+  (`Enemies.stun`: stars from `visuals/vfx/StunStars.ts`; heavier ones 60 %, bosses only halt; 3 s before the same one can be stunned again). Shots → `docs/shots/defence/`. Film: `scripts/arcane-reel.ts dome,hallow,rain,stun`.
 - Builds (#80): `npm run builds:check` (production preview, real keys): a v9 save loads with nothing lost; a staff refuses blade arts, frost spells need frost, a longsword unlocks Cleave; a two-handed weapon returns the off-hand to the bag; the sandbox casts every art bare-handed. Shots → `docs/shots/80/`. `tests/builds.test.ts`.
   `__a.builds.{state,equip,unequip,armoury,swap,give}`.
 - Input ownership (#32): `npm run input:check` (from the title, real input): leave guard on/off, fullscreen +

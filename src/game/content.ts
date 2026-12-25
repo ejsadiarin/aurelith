@@ -774,7 +774,7 @@ export const SPELLS: Record<
   oath: {
     name: 'Oath’s Answer',
     cost: 20,
-    cooldown: 10,
+    cooldown: 4,
     glyph: 'i-oath',
     school: 'Longsword',
     description: 'Plant your feet and guard for up to 0.8 s. What you hold back returns as one heavy strike. Press again to answer early.',
@@ -782,7 +782,7 @@ export const SPELLS: Record<
   sunder: {
     name: 'Sunder',
     cost: 34,
-    cooldown: 12,
+    cooldown: 8,
     glyph: 'i-sunder',
     school: 'Longsword',
     description: 'A slow overhead blow that splits the ground 15 m ahead, as wide as a cart. Stone breaks out all along it and throws whoever stands there into the air.',
@@ -810,7 +810,7 @@ export const SPELLS: Record<
     cooldown: GUARDS.mirror.cooldown,
     glyph: 'i-mirror',
     school: 'Guard',
-    description: 'Raise a pane of shining hexagons for half a second. It sends a shot back at whoever fired it, and turns a blow aside with a small stagger.',
+    description: 'Raise a pane of shining hexagons for half a second. It sends a shot back at whoever fired it, and turns a blow aside. Either way whoever struck is stunned for a moment.',
   },
   tower: {
     name: 'Tower Guard',
@@ -1014,7 +1014,7 @@ export const SPELLS: Record<
     cooldown: WARDS.cloister.cooldown,
     glyph: 'i-cloister',
     school: 'Light',
-    description: 'A dome of hexagons where you stand, for 5.5 s, against every side at once. It does not follow you, its cells are thinner than the Lattice, and a hole stays a hole.',
+    description: 'A dome of hexagons all round you for 7 s, against every side at once. It goes where you go and pushes aside whoever is in the way. Its cells are thinner than the Lattice, and a hole stays a hole.',
     requiresSkill: 'cloister',
   },
   veil: {
@@ -1067,7 +1067,7 @@ export const SPELLS: Record<
     cooldown: 14,
     glyph: 'i-rainfall',
     school: 'Tide',
-    description: 'Six seconds of rain over a 6 m circle. It soaks everyone under it, you too, floods the ground and puts out fire. Lightning runs through the whole pool; frost makes a field of ice of it.' + rangeNote('rainfall'),
+    description: 'Six seconds of rain over a 6 m circle, falling at once. It soaks everyone under it, you too, floods the ground and puts out fire. Lightning runs through the whole pool; frost makes a field of ice of it.' + rangeNote('rainfall'),
     requiresSkill: 'rainfall',
   },
   // #101: the Frost set.
@@ -1205,7 +1205,7 @@ export const SPELLS: Record<
     cooldown: 16,
     glyph: 'i-hallow',
     school: 'Light',
-    description: 'Drive the sword into the ground: a 7 m ring of light for 7 s. It knocks them back a step and slows whoever is in it or at its edge, and while you stand in it you heal, take less and cannot be knocked down.',
+    description: 'Drive the sword into the ground: a 7 m ring of light goes with you for 7 s. It knocks them back a step and slows whoever is in it or at its edge, and as long as it lasts you heal, take less and cannot be knocked down.',
   },
   verdict: {
     name: 'Verdict',

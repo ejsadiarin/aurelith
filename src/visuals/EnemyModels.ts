@@ -43,6 +43,8 @@ export interface EnemyMotion {
   windup?: number;
   /** Walking backwards (archer kiting). */
   backward?: boolean;
+  /** Stunned: how much it reels (0–1). */
+  dizzy?: number;
   /** Camera distance, for animation LOD. */
   distance?: number;
 }
