@@ -672,6 +672,9 @@ export const CUES: Record<string, AudioCue> = {
   wildfire: { release: mix(CLOTH(0.7), SOLAR.kindle(0.9), at(0.4, GALE.breath(1.2))), impact: mix(SOLAR.roar(1.1), at(0.5, SOLAR.kindle())), tier: 'roar', priority: 4 },
   // Dry grass catching, a handful at a time.
   wildfire_catch: { release: mix(at(0.5, SOLAR.kindle(1.3)), SOLAR.burn(1.2, 0.8)), priority: 1, tier: 'faint' },
+  // #160: the second weapon comes out: steel from its scabbard, or a breath of light.
+  second_steel: { release: STEEL.draw(1.28), priority: 2, tier: 'soft' },
+  second_magic: { release: L([s('zol_draw', 1, { rate: 1.25, dur: 0.6 }), s('ui_chime', 0.5, { rate: 1.2 })]), priority: 2, tier: 'soft' },
   emberbrand: { release: mix(STEEL.draw(1.1), L([s('fire_loop', 0.5, { dur: 0.6, in: 0.2 })])), priority: 3, tier: 'soft' },
   emberbrand_light: { release: mix(SOLAR.kindle(0.9), SOLAR.burn(1.4, 0.6), at(0.4, STEEL.draw(0.9))), priority: 4 },
   // Quenched: a hiss.
@@ -710,7 +713,7 @@ export const CUES: Record<string, AudioCue> = {
   icicle: { release: mix(at(0.8, STEEL.swing(0.9)), at(0.6, FROST.chill(0.4))), impact: mix(STEEL.cut(1.1), at(0.6, FROST.crack(1.1))), tier: 'heavy', impactTier: 'skill', priority: 4 },
   icicle_grow: { release: L([s('ice_spike', 1, { rate: 0.92 })]), priority: 5 },
   icespears: { release: mix(FROST.creep(1.1), at(0.4, FROST.chill(0.7))), impact: L([s('ice_hit', 1), s('hit_cut', 0.4)]), priority: 4 },
-  icespears_form: { release: mix(at(0.8, FROST.crack(1.35)), at(0.7, FROST.chill(0.3))), priority: 2, tier: 'faint' },
+  icespears_form: { release: mix(at(0.8, FROST.crack(1.35)), at(0.7, FROST.chill(0.3))), priority: 2, tier: 'soft' },
   icespears_throw: { release: mix(STEEL.swing(1.3), at(0.7, FROST.chill(0.3))), priority: 3, tier: 'soft' },
   icespears_stick: { release: L([s('ice_hit', 0.8), s('ice_spike', 0.6, { rate: 1.2 })]), priority: 3 },
   glacier: { release: mix(FROST.creep(0.65), L([s('creak', 0.35, { rate: 0.7 })], [sub(46, 74, 0.6, 0.1)])), impact: mix(L([s('punch_heavy', 0.6, { rate: 0.9 })]), FROST.crack(0.8)), priority: 4, weight: 'heavy' },

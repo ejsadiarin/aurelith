@@ -251,9 +251,9 @@ export class TwinArts extends SpearArts {
     if (this.brandLeft <= 0) return;
     this.brandLeft -= dt;
     const p = this.playerPos;
-    const family = this.pilgrim!.family;
-    // Another weapon in the hand: the fire stayed on the old one.
-    if (this.brandLeft <= 0 || (family !== 'twinblades' && family !== 'longsword')) {
+    const pilgrim = this.pilgrim!;
+    // The burning weapon was put down for good: the fire stayed on it.
+    if (this.brandLeft <= 0 || !(pilgrim.carries('twinblades') || pilgrim.carries('longsword'))) {
       this.brandLeft = 0;
       return;
     }
@@ -268,7 +268,7 @@ export class TwinArts extends SpearArts {
     }
     this.brandBeat -= dt;
     this.brandGlow -= dt;
-    if (this.brandBeat > 0) return;
+    if (this.brandBeat > 0 || !this.burning()) return;
     this.brandBeat = 0.022;
     this.eachBlade((grip, tip, i) => {
       const last = this.lastTip[i];
@@ -284,7 +284,8 @@ export class TwinArts extends SpearArts {
 
   /** The steel is alight: whatever it does, it does burning. */
   protected burning(): boolean {
-    return this.brandLeft > 0;
+    const { hand } = this.mage;
+    return this.brandLeft > 0 && (hand === 'twinblades' || hand === 'longsword');
   }
 
   /** #100: burning steel stays burning steel, whatever it is drawn through. */

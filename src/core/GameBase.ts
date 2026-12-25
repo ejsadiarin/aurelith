@@ -492,6 +492,9 @@ export class GameBase {
       onWield: (family) => {
         this.wieldWeapon(family);
       },
+      onSecond: (family) => {
+        this.carrySecond(family);
+      },
       onUnequip: (slot) => this.unequipItem(slot),
       onSwapBuild: () => this.swapBuild(),
       onArmoury: (key) => this.wearArmoury(key),
@@ -725,7 +728,7 @@ export class GameBase {
     if (save) {
       if (save.heroId === 'seraphine' || save.heroId === 'elian') this.mage.setHero(save.heroId);
       const held = save.equipped?.weapon?.family;
-      if (held) this.mage.setWeapon(held, save.equipped?.offhand?.weight !== undefined);
+      if (held) this.mage.setWeapon(held, save.equipped?.offhand?.weight !== undefined, save.second);
       else if (save.classId) this.mage.setClass(save.classId);
     }
     this.ui.showTitle(Pilgrim.hasSave(), save);
@@ -1240,6 +1243,8 @@ export class GameBase {
   protected unequipItem(slot: 'weapon' | 'offhand'): void {}
   protected wieldWeapon(family: WeaponFamily): boolean { void family; return false; }
   protected swapBuild(): void {}
+  protected carrySecond(family: WeaponFamily | null): boolean { void family; return false; }
+  protected dropComing(): void {}
   /** #95: whether the weapon should be out; each layer adds what it knows. */
   protected weaponWanted(): boolean {
     return this.inCombat;

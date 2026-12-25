@@ -28,6 +28,10 @@ import {
   SCHOOLS,
   WEAPON_FAMILIES,
   weaponAllows,
+  wielderOf,
+  pairAllows,
+  hasArts,
+  type BuildView,
   masteryLevel,
   masteryXpFor,
   type School,
@@ -75,10 +79,10 @@ export const BASE_MOVE_SPEED = 6.35;
  * v5 (#20) `world.felled`; v6 (#25) `loadout`; v7 (#26) `ultimate`; v8 (#58) `bag`
  * (the backpack replaces the gear-only `inventory`); v9 (#57) the loadout is 7 skills +
  * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`); v10 (#80) no classes: the
- * `staff` slot is `weapon` plus `offhand`, mastery and two builds. Older saves migrate.
+ * `staff` slot is `weapon` plus `offhand`, mastery and two builds; v14 (#160) `second`. Older saves migrate.
  */
-export const SAVE_VERSION = 13;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+export const SAVE_VERSION = 14;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 export { BAG_CAPACITY };
 
 export interface AddItemResult {
@@ -147,6 +151,9 @@ export class Pilgrim {
   /** Cached from `equipped` by `recompute`. */
   attunement: School[] = [];
   focus: School | null = null;
+  /** #160: the second weapon as chosen; `second` says whether it is there. */
+  secondChoice: WeaponFamily | null = null;
+  private secondView: { family: WeaponFamily; attunement: readonly School[] } | null = null;
   private heroClassCache: { family: WeaponFamily; value: HeroClassDefinition } | null = null;
   autoEquip = true;
 
@@ -208,6 +215,59 @@ export class Pilgrim {
   /** The family in hand; bare hands draw runes. */
   get family(): WeaponFamily {
     return this.equipped.weapon?.family ?? 'runehands';
+  }
+
+  /** #160: the weapon carried beside the one in hand: it lends its skills, never a stat. */
+  get second(): WeaponFamily | null {
+    return this.secondView?.family ?? null;
+  }
+
+  /** Which of the two weapons casts `art`; null when neither can. No allocation. */
+  wielder(art: SpellId): WeaponFamily | null {
+    return wielderOf(art, this.view, this.secondView);
+  }
+
+  /** Whether either weapon has skills at all: the bow has only its shot. */
+  get hasSkills(): boolean {
+    return hasArts(this.family) || (this.second !== null && hasArts(this.second));
+  }
+
+  /** Is `family` worn, as the first or the second weapon? */
+  carries(family: WeaponFamily): boolean {
+    return this.family === family || this.second === family;
+  }
+
+  /**
+   * #160: carry `family` as the second weapon (null: none). It takes the place a
+   * shield or focus has. False when it is not there, is the first one already,
+   * or the backpack has no room for what the off hand held.
+   */
+  setSecond(family: WeaponFamily | null): boolean {
+    if (family !== null) {
+      if (family === this.family || !this.ownedFamilies().includes(family)) return false;
+      if (this.equipped.offhand && !this.unequip('offhand')) return false;
+    }
+    this.secondChoice = family;
+    this.refreshSecond();
+    if (!pairAllows(this.ultimate, this.family, this.second)) this.ultimate = defaultUltimate(this.family);
+    return true;
+  }
+
+  /** The best of the chosen family in the backpack that mastery allows; bare hands are always there. */
+  private refreshSecond(): void {
+    const family = this.secondChoice;
+    this.secondView = null;
+    if (family === null || family === this.family || this.equipped.offhand) return;
+    if (this.sandbox) this.secondView = { family, attunement: SCHOOLS };
+    else if (family === 'runehands') this.secondView = { family, attunement: this.attunement };
+    else {
+      let best: Item | null = null;
+      for (const entry of this.bag) {
+        if (entry.kind !== 'gear' || entry.item.family !== family || (entry.item.mastery ?? 1) > this.masteryLevel(family)) continue;
+        if (!best || itemScore(entry.item) > itemScore(best)) best = entry.item;
+      }
+      if (best) this.secondView = { family, attunement: attunementOf([...Object.values(this.equipped), best]) };
+    }
   }
 
   /** #80: the kit (visuals, audio, combos, parry, dodge, elements) the weapon plays as. */
@@ -304,10 +364,13 @@ export class Pilgrim {
     if (after !== before) {
       this.familyLoadouts[before] = [...this.loadout];
       const remembered = this.familyLoadouts[after];
-      this.loadout = remembered ? loadoutFor(after, remembered) : defaultLoadout(after);
-      if (!weaponAllows(this.ultimate, after)) this.ultimate = defaultUltimate(after);
+      // #160: taking up the second weapon puts the first one in its place; a shield takes that place.
+      if (this.secondChoice === after) this.secondChoice = before;
+      this.loadout = remembered ? loadoutFor(after, remembered, this.secondChoice) : defaultLoadout(after);
     }
+    if (this.equipped.offhand) this.secondChoice = null;
     this.recompute();
+    if (after !== before && !pairAllows(this.ultimate, after, this.second)) this.ultimate = defaultUltimate(after);
   }
 
   /** Sandbox and the Training Grounds lock nothing (owner's rule). */
@@ -315,9 +378,8 @@ export class Pilgrim {
     return this.sandbox ? MASTERY_MAX : masteryLevel(this.mastery[family] ?? 0);
   }
 
-  /** Hits landed with the family in hand; returns the new level when it rises. */
-  gainMastery(xp = 1): number | null {
-    const family = this.family;
+  /** Hits landed with `family`; returns the new level when it rises. */
+  gainMastery(xp = 1, family: WeaponFamily = this.family): number | null {
     const before = masteryLevel(this.mastery[family] ?? 0);
     this.mastery[family] = Math.min(masteryXpFor(MASTERY_MAX), (this.mastery[family] ?? 0) + Math.max(0, xp));
     const after = masteryLevel(this.mastery[family]!);
@@ -327,10 +389,19 @@ export class Pilgrim {
   /** #85: the sandbox attunes every school; the held weapon still decides. */
   private readonly sandboxView: { family: WeaponFamily; attunement: readonly School[] } = { family: 'staff', attunement: SCHOOLS };
 
-  usable(art: SpellId): Usability {
-    if (!this.sandbox) return canUse(art, this);
+  /** The first weapon and what it is attuned to. */
+  private get view(): BuildView {
+    if (!this.sandbox) return this;
     this.sandboxView.family = this.family;
-    return canUse(art, this.sandboxView);
+    return this.sandboxView;
+  }
+
+  usable(art: SpellId): Usability {
+    const first = canUse(art, this.view);
+    if (first.ok || !this.secondView) return first;
+    const second = canUse(art, this.secondView);
+    // Neither: the weapon that knows the skill says what is missing.
+    return second.ok || weaponAllows(art, this.secondView.family) ? second : first;
   }
 
   /** Why the build cannot use `art` (null when it can). No allocation: the HUD asks every frame. */
@@ -365,7 +436,7 @@ export class Pilgrim {
         if (!best || !this.equipFromBag(best.id)) return false;
       }
     }
-    if (family === 'longsword' && !this.equipped.offhand) {
+    if (family === 'longsword' && !this.equipped.offhand && this.secondChoice === null) {
       if (this.sandbox) this.wearArmoury('offhand:shield');
       else {
         const shield = this.bag.find((entry) => entry.kind === 'gear' && entry.item.slot === 'offhand' && entry.item.weight);
@@ -523,6 +594,7 @@ export class Pilgrim {
   recompute(initial = false): void {
     this.attunement = attunementOf(Object.values(this.equipped));
     this.focus = focusOf(this.equipped.robe);
+    this.refreshSecond();
     const old = this.stats;
     this.stats = this.computeStats(this.equipped);
     if (initial) {
@@ -569,6 +641,7 @@ export class Pilgrim {
     }
 
     if (!addGear(this.bag, item)) return { action: 'full' };
+    if (item.family) this.refreshSecond();
     this.itemsFound += 1;
     return { action: 'stored' };
   }
@@ -642,7 +715,7 @@ export class Pilgrim {
   private snapshotBuild(): SavedBuild {
     const items = emptyItems();
     for (const slot of ITEM_SLOTS) items[slot] = this.equipped[slot]?.id ?? null;
-    return { items, loadout: [...this.loadout] };
+    return { items, loadout: [...this.loadout], second: this.secondChoice };
   }
 
   /**
@@ -682,7 +755,12 @@ export class Pilgrim {
       this.equipped = equipped;
       this.bag = bag;
     });
-    if (target) this.loadout = loadoutFor(this.family, target.loadout);
+    if (target) {
+      this.secondChoice = this.equipped.offhand || target.second === this.family ? null : (target.second ?? null);
+      this.refreshSecond();
+      this.loadout = loadoutFor(this.family, target.loadout, this.secondChoice);
+      if (!pairAllows(this.ultimate, this.family, this.second)) this.ultimate = defaultUltimate(this.family);
+    }
     return true;
   }
 
@@ -708,7 +786,9 @@ export class Pilgrim {
   }
 
   discard(uid: string): BagEntry | null {
-    return removeEntry(this.bag, uid);
+    const gone = removeEntry(this.bag, uid);
+    this.refreshSecond();
+    return gone;
   }
 
   sortBag(): void {
@@ -928,7 +1008,8 @@ export class Pilgrim {
       if (isWeaponFamily(family) && isFiniteNumber(xp)) this.mastery[family] = Math.max(0, xp);
     }
     for (const [family, arts] of Object.entries(save.familyLoadouts ?? {})) {
-      if (isWeaponFamily(family)) this.familyLoadouts[family] = loadoutFor(family, arts);
+      // What a second weapon knew stays on the bar; `loadoutFor` sorts it out when the weapon is taken up.
+      if (isWeaponFamily(family)) this.familyLoadouts[family] = carryLoadout(arts);
     }
     this.builds = [sanitizeBuild(save.builds?.[0]), sanitizeBuild(save.builds?.[1])];
     this.activeBuild = save.activeBuild === 1 ? 1 : 0;
@@ -937,9 +1018,10 @@ export class Pilgrim {
     this.bag = sanitizeBag(Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory), BAG_CAPACITY + 2);
 
     // #83: only now is the weapon known that this bar belongs to.
-    this.loadout = loadoutFor(this.family, save.loadout);
-    if (!weaponAllows(this.ultimate, this.family)) this.ultimate = defaultUltimate(this.family);
+    this.secondChoice = isWeaponFamily(save.second) && save.second !== this.family && !this.equipped.offhand ? save.second : null;
+    this.loadout = loadoutFor(this.family, save.loadout, this.secondChoice);
     this.recompute(true);
+    if (!pairAllows(this.ultimate, this.family, this.second)) this.ultimate = defaultUltimate(this.family);
     this.hp = this.stats.maxHp;
     this.mana = this.stats.maxMana;
   }
@@ -962,6 +1044,7 @@ export class Pilgrim {
       familyLoadouts: { ...this.familyLoadouts },
       builds: structuredClone(this.builds),
       activeBuild: this.activeBuild,
+      second: this.secondChoice,
       autoEquip: this.autoEquip,
       shrinesLit: { ...this.litShrines },
       bossDefeated: this.bossDefeated,
@@ -1030,7 +1113,7 @@ function sanitizeBuild(raw: SavedBuild | null | undefined): SavedBuild | null {
   if (!raw || typeof raw !== 'object' || !raw.items) return null;
   const items = emptyItems();
   for (const slot of ITEM_SLOTS) items[slot] = typeof raw.items[slot] === 'string' ? raw.items[slot] : null;
-  return { items, loadout: carryLoadout(raw.loadout) };
+  return { items, loadout: carryLoadout(raw.loadout), second: isWeaponFamily(raw.second) ? raw.second : null };
 }
 
 /** The same relic as a weapon of `family`: rarity, level and stats are kept. */

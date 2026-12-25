@@ -232,10 +232,11 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
   return arms;
 }
 
-/** Only the held family shows; the shield only beside a one-handed weapon. */
-export function showArms(arms: Arms, family: WeaponFamily, shield: boolean): void {
+/** The held family shows, and the one carried beside it (#160); the shield only beside a one-handed weapon. */
+export function showArms(arms: Arms, family: WeaponFamily, shield: boolean, other: WeaponFamily | null = null): void {
   for (const id of WEAPON_FAMILIES) for (const object of arms.families[id].objects) object.visible = false;
   for (const object of arms.families[family].objects) object.visible = true;
+  if (other) for (const object of arms.families[other].objects) object.visible = true;
   const worn = shield && FAMILY[family].hands === 1;
   arms.shield.visible = worn;
 }

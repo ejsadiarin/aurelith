@@ -4,7 +4,7 @@
  * Constellation's Loadout tab or the Training Grounds picker and saved with the
  * journey (save v9; a six-art v6–v8 loadout migrates). Pure data, unit-tested.
  */
-import { ART_REQUIREMENT, FAMILY, weaponAllows, type WeaponFamily } from './builds';
+import { ART_REQUIREMENT, FAMILY, pairAllows, type WeaponFamily } from './builds';
 import type { SpellId } from './types';
 
 /** Ability categories: skills on Q–C, buffs on 1–3, the dash step, the Ultimate. */
@@ -405,9 +405,9 @@ const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (strin
 /**
  * #83: a saved bar in the hands of `family`. One never touched since the old
  * default takes the new one; otherwise only blade arts this blade no longer
- * knows leave it, and their keys stay empty.
+ * knows leave it, and their keys stay empty. What the second weapon knows stays (#160).
  */
-export function loadoutFor(family: WeaponFamily, raw: unknown): LoadoutSlot[] {
+export function loadoutFor(family: WeaponFamily, raw: unknown, second: WeaponFamily | null = null): LoadoutSlot[] {
   // A bar that an older save already brought through `sanitizeLoadout` has lost its retired arts.
   const same = (former: readonly (string | null)[], bar: readonly unknown[]): boolean =>
     bar.length === LOADOUT_SIZE && former.every((art, i) => (bar[i] ?? null) === art || (LEFT_THE_BAR.has(art) && bar[i] === null));
@@ -415,7 +415,7 @@ export function loadoutFor(family: WeaponFamily, raw: unknown): LoadoutSlot[] {
   const loadout = sanitizeLoadout(raw);
   if (FAMILY[family].blade) {
     loadout.forEach((art, i) => {
-      if (art && ART_REQUIREMENT[art].kind === 'blade' && !weaponAllows(art, family)) loadout[i] = null;
+      if (art && ART_REQUIREMENT[art].kind === 'blade' && !pairAllows(art, family, second)) loadout[i] = null;
     });
   }
   if (!Array.isArray(raw)) return loadout;

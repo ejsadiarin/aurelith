@@ -24,7 +24,7 @@ import { LAYER } from '../physics/Physics';
 import { FROST } from '../combat/frost';
 import { COVER } from '../combat/elements/CoverField';
 import { WARDS, wallFace } from '../combat/wards';
-import { HandArts } from './HandArts';
+import { SecondHand } from './SecondHand';
 
 
 interface AimingState {
@@ -70,7 +70,7 @@ function xyz(path: { end: string; length: number }, points: THREE.Vector3[]): { 
 /** Held to charge. #107: an Ultimate never is; Dawnbringer gathers by itself. */
 const isChargeSpell = (spell: AimSpell): spell is ChargeSpell & AimSpell => holds(spell) && !isUltimate(spell);
 
-export class SkillShots extends HandArts {
+export class SkillShots extends SecondHand {
   protected aiming: AimingState | null = null;
   protected readonly aimResult: AimResult = createAimResult();
   private readonly aimInput: AimInput = {

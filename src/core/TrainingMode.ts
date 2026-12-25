@@ -130,6 +130,7 @@ export class TrainingMode extends InputController {
       },
       playstyle: (id) => this.takePlaystyle(id),
       currentWeapon: () => this.pilgrim?.family ?? 'staff',
+      currentSecond: () => this.pilgrim?.second ?? null,
       currentLoadout: () => this.pilgrim?.loadout ?? [],
       exit: () => this.returnToTitle(),
     });

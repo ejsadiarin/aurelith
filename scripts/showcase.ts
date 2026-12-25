@@ -43,7 +43,17 @@ const cast = (id: string, z = 20, charge = 0.3, x = 0): string => `${holding(id)
 const dummies = (...at: Array<[number, number]>): string => at.map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join(';');
 const key = (code: string, down: boolean): string => `window.dispatchEvent(new KeyboardEvent('key${down ? 'down' : 'up'}', { code: '${code}', key: '${code.replace('Key', '').toLowerCase()}', bubbles: true }))`;
 
+/** #160: a pair of weapons, before the scene starts. */
+const pair = (first: string, second: string, ...at: Array<[number, number]>): string => `__a.builds.wield('${first}'); __a.builds.second('${second}'); ${dummies(...at)}`;
+const lent = (id: string, z: number, charge = 0): string => `__a.cast('${id}', { target: { x: 0, z: ${z} }, charge: ${charge} })`;
+
 const REELS: Record<string, Scene[]> = {
+  second: [
+    { id: 'rest', caption: 'Two weapons, both worn: katana and greataxe', setup: `${pair('katana', 'greataxe', [0, 12])}; __a.stance.force('rest', true)`, beats: [], seconds: 3, cam: [[1.9, 2.1, 33.2], [0, 1.1, 30]] },
+    { id: 'hands', caption: 'Katana + runehands · Lodestone pulls them in, Flashcut goes through, Recoil throws them off', setup: pair('katana', 'runehands', [-2.5, 21], [2.5, 21], [0, 18]), beats: [[0.4, lent('lodestone', 21)], [2.5, lent('flashcut', 16)], [4.4, "__a.cast('recoil', { target: { x: 0, z: 22 } })"], [5.8, "__a.cast('bolt')"], [6.3, "__a.cast('bolt')"]], seconds: 7.6, cam: [[11, 4.4, 33], [0, 1.2, 23.5]] },
+    { id: 'axe', caption: 'Katana + greataxe · light cuts, then the axe comes off the back', setup: pair('katana', 'greataxe', [0, 25.5], [1.6, 24]), beats: [[0.3, "__a.cast('bolt')"], [0.8, "__a.cast('bolt')"], [1.3, "__a.cast('bolt')"], [1.9, lent('faultline', 20)], [4.4, "__a.cast('bolt')"], [4.9, "__a.cast('bolt')"]], seconds: 6.2, cam: [[6.5, 2.8, 31], [0, 1.2, 27]] },
+    { id: 'staff', caption: 'Staff + spear · the spear drags them near, the staff burns the place', setup: pair('staff', 'spear', [0, 21], [1.5, 19.5]), beats: [[0.4, lent('undertow', 20)], [3, lent('starfall', 25, 0.4)], [5.4, lent('icicle', 22)]], seconds: 7.4, cam: [[8, 3.6, 33], [0, 1.4, 25]] },
+  ],
   skills: [
     { id: 'starfall', caption: 'Starfall · fire that burns and leaves scorched ground', setup: dummies([0, 20]), beats: [[0.3, cast('starfall', 20, 0.9)]], seconds: 4, cam: wide },
     { id: 'nova', caption: 'Frost Nova · real ice spikes', setup: dummies([0, 26], [3, 27]), beats: [[0.3, cast('nova', 26)]], seconds: 3.6, cam: wide },

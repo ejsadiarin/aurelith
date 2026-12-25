@@ -6,7 +6,7 @@
  *
  * Origin at the feet, facing +Z.
  */
-import type { WeaponFamily } from '../../game/builds';
+import { FAMILY, type WeaponFamily } from '../../game/builds';
 import type { Stance } from '../../game/stance';
 import * as THREE from 'three';
 import type { ClassId, HeroId } from '../../game/types';
@@ -109,7 +109,9 @@ export interface HeroBody {
   /** Expressions, on the rigs that have a face to move (debug API). */
   readonly faceState?: Record<string, number | string>;
   /** The kit, plus the weapon family and shield actually worn (#88). */
-  setClass(classId: ClassId, family?: WeaponFamily, shield?: boolean): void;
+  setClass(classId: ClassId, family?: WeaponFamily, shield?: boolean, second?: WeaponFamily | null): void;
+  /** #160: use one of the two weapons worn; the clothes stay those of `first`. */
+  take(family: WeaponFamily, other: WeaponFamily | null, first: WeaponFamily): void;
   setGround(sampler: GroundSampler | null): void;
   update(dt: number, input: RigInput): void;
   resetSprings(): void;
@@ -207,12 +209,14 @@ export class HeroRig implements HeroBody {
     this.setClass('mage');
   }
 
-  setClass(classId: ClassId, family: WeaponFamily = KIT_WEAPON[classId], shield = family === 'longsword'): void {
+  setClass(classId: ClassId, family: WeaponFamily = KIT_WEAPON[classId], shield = family === 'longsword', second: WeaponFamily | null = null): void {
     this.classId = classId;
     this.family = family;
-    showArms(this.arms, family, shield);
+    this.other = second;
+    this.shieldWorn = shield;
+    showArms(this.arms, family, shield, second);
     this.weaponPose.shield = this.arms.shield.visible;
-    this.carry.show(family);
+    this.carry.show(family, second);
     const outfit = CLASS_OUTFIT[classId];
     for (const part of ['peasant', 'ranger'] as const) {
       const visible = part === outfit.part;
@@ -241,6 +245,22 @@ export class HeroRig implements HeroBody {
 
   private petHand: PetHand | null = null;
 
+  /** The weapon worn while the other is in use (#160). */
+  private other: WeaponFamily | null = null;
+  private shieldWorn = false;
+
+  take(family: WeaponFamily, other: WeaponFamily | null, first: WeaponFamily): void {
+    this.family = family;
+    this.other = other;
+    showArms(this.arms, family, this.shieldWorn, other);
+    this.weaponPose.shield = this.arms.shield.visible;
+    this.weaponPose.reset();
+    this.carry.show(first, family === first ? other : family);
+    this.graph.setClass(FAMILY[family].kit);
+    const { fists } = this.arms.families[family];
+    this.graph.setGrip(fists.r, fists.l || this.arms.shield.visible);
+  }
+
   update(dt: number, input: RigInput): void {
     const swing = input.swing ?? null;
     this.graph.shapeHands(this.weaponPose.shape('r', swing), this.weaponPose.shape('l', swing));
@@ -254,7 +274,7 @@ export class HeroRig implements HeroBody {
     const arm = this.arms.families[this.family];
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
-    if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
+    if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root, this.other);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);

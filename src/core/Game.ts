@@ -126,6 +126,7 @@ export class Game extends SettingsLayer {
       }
       this.updateVictoryCountdown(dt);
       this.updateAim(dt);
+      this.updateSecondHand(dt);
       if (this.pilgrim) {
         this.pilgrim.playTime += dt;
         this.saveAccumulator += dt;
@@ -249,7 +250,7 @@ export class Game extends SettingsLayer {
     this.mage.setHero(this.pilgrim.heroId);
     void this.wearAttire(this.pilgrim.attire);
     this.companions.restore();
-    this.mage.setWeapon(this.pilgrim.family, this.pilgrim.equipped.offhand?.weight !== undefined);
+    this.mage.setWeapon(this.pilgrim.family, this.pilgrim.equipped.offhand?.weight !== undefined, this.pilgrim.second);
     this.ui.setPilgrim(this.pilgrim);
     this.ui.setLoadout(this.pilgrim.loadout);
     this.ui.setUltimate(this.pilgrim.ultimate);

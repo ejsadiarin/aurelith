@@ -637,3 +637,35 @@ body.class-select-open .title-screen > * { visibility: hidden; }
 .spell-slot.cast-pulse .slot-icon { animation: slotFlash 0.3s ease-out; }
 .spell-slot:focus-visible { outline: none; }
 .spell-slot:focus-visible::before { background: var(--sunlit); }
+
+/* ---------- #160: the second weapon ---------- */
+.lo-slot,
+.lo-card { position: relative; }
+.lo-lender,
+.slot-lender {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+.lo-lender { right: 5px; bottom: 5px; }
+.lo-lender .picture { width: 26px; height: 26px; }
+.slot-lender { right: -3px; bottom: -3px; z-index: 3; }
+.slot-lender .picture { width: 20px; height: 20px; }
+.lo-lender .picture,
+.slot-lender .picture {
+  display: block;
+  border-radius: 50%;
+  background-color: #1a1c1d;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75);
+}
+.weapon-none {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 12px auto;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.55;
+}
+:is(#panel-gear, #panel-skills) .weapon-row-second .weapon-pick .picture { width: 38px; height: 38px; }
+:is(#panel-gear, #panel-skills) .weapon-row-second .weapon-none { width: 20px; height: 20px; margin: 9px auto; }

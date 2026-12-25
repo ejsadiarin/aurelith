@@ -190,6 +190,8 @@ export interface Item {
 export interface SavedBuild {
   items: Record<ItemSlot, string | null>;
   loadout: (SpellId | null)[];
+  /** #160: the second weapon (save v14). */
+  second?: WeaponFamily | null;
 }
 
 export interface ItemStats {
@@ -262,6 +264,8 @@ export interface SaveData {
   familyLoadouts?: Partial<Record<WeaponFamily, (SpellId | null)[]>>;
   builds?: [SavedBuild | null, SavedBuild | null];
   activeBuild?: 0 | 1;
+  /** #160 (save v14): the second weapon, by family; it stays in the backpack. */
+  second?: WeaponFamily | null;
 }
 
 export interface SavedWorld {

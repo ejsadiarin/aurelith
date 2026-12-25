@@ -8,7 +8,7 @@ import type { WorldTree } from './map/woods';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
-import { weaponIcon, weaponRow } from './weapons';
+import { weaponIcon, weaponRow, secondRow, SECOND_NOTE } from './weapons';
 import { hudFx } from './HudFx';
 import { WEAPON_LIGHT, WeaponStage } from './WeaponStage';
 
@@ -110,6 +110,8 @@ export interface UICallbacks {
   onUltimate: (id: UltimateId) => void;
   /** #85: take a weapon family in hand (Loadout tab, backpack). */
   onWield: (family: WeaponFamily) => void;
+  /** #160: the weapon carried beside it. */
+  onSecond: (family: WeaponFamily | null) => void;
   /** #80: take the weapon or off-hand off, swap builds, wear an armoury piece (sandbox). */
   onUnequip: (slot: 'weapon' | 'offhand') => void;
   onSwapBuild: () => void;
@@ -426,6 +428,7 @@ export class UI {
     this.slotCdRatio.clear();
     this.cacheHotbarRefs();
     if (this.pilgrim) this.updateHotbarStates(this.pilgrim);
+    this.markLenders();
     if (this.openPanelName === 'skills') this.renderLoadout();
   }
 
@@ -553,7 +556,23 @@ export class UI {
     this.applyClassIdentity();
     this.setLoadout(this.pilgrim.loadout);
     this.updateHotbarStates(this.pilgrim);
+    this.markLenders();
     this.refreshPanels();
+  }
+
+  /** #160: the skills on the bar that the second weapon lends carry its picture. */
+  private markLenders(): void {
+    const { pilgrim } = this;
+    if (!pilgrim) return;
+    for (const slot of this.spellSlots) {
+      const spell = slot.dataset.spell as SpellId | '' | undefined;
+      const from = spell && spell !== 'bolt' && spell in SPELLS ? pilgrim.wielder(spell) : null;
+      const lender = from && from !== pilgrim.family ? from : '';
+      if ((slot.dataset.lender ?? '') === lender) continue;
+      slot.dataset.lender = lender;
+      slot.querySelector('.slot-lender')?.remove();
+      if (lender) slot.insertAdjacentHTML('beforeend', `<i class="slot-lender" title="From the ${FAMILY[lender].name.toLowerCase()}">${weaponIcon(lender)}</i>`);
+    }
   }
 
   private applyClassIdentity(): void {
@@ -564,7 +583,7 @@ export class UI {
     this.journalHeroName.textContent = hero.name;
     const family = this.pilgrim.family;
     const weapon = FAMILY[family].name;
-    document.body.classList.toggle('shot-only', !hasArts(family));
+    document.body.classList.toggle('shot-only', !this.pilgrim.hasSkills);
     this.hudTitle.textContent = weapon;
     byId('hero-card').innerHTML = `<strong>${hero.name}</strong><span>${weapon}</span>`;
     // #151: slots that hold from the start what the page says they hold.
@@ -2108,6 +2127,8 @@ export class UI {
       <p class="build-weapon">${profile.name}${mastery}</p>
       <p class="equipped-stats">Can use: ${can}${focus}</p>
       ${weaponRow(pilgrim)}
+      <p class="armoury-label" title="${SECOND_NOTE}">Second weapon</p>
+      ${secondRow(pilgrim)}
       ${pilgrim.sandbox ? this.armoury(pilgrim) : ''}
       <div class="build-tabs">${builds}</div>
     </div>`;
@@ -2157,6 +2178,11 @@ export class UI {
       const wield = target.closest<HTMLElement>('[data-wield]');
       if (wield) {
         this.callbacks.onWield(wield.dataset.wield as WeaponFamily);
+        return;
+      }
+      const second = target.closest<HTMLElement>('[data-second]');
+      if (second) {
+        this.callbacks.onSecond((second.dataset.second || null) as WeaponFamily | null);
         return;
       }
       const piece = target.closest<HTMLElement>('[data-armoury]');
@@ -2232,7 +2258,7 @@ export class UI {
 
     const slotted: Array<[string, SpellId]> = pilgrim.loadout.flatMap((art, i) => (art ? [[this.keyLabels[SLOT_ACTIONS[i]] ?? SLOT_KEYS[i], art]] : []));
     slotted.push([this.keyLabels.ultimate ?? 'T', pilgrim.ultimate]);
-    this.attunementList.innerHTML = !hasArts(pilgrim.family) ? '<p class="equipped-stats">The bow has only its shot.</p>' : slotted
+    this.attunementList.innerHTML = !pilgrim.hasSkills ? '<p class="equipped-stats">The bow has only its shot.</p>' : slotted
       .map(([key, id]) => {
         const meta = SPELLS[id];
         const unlocked = pilgrim.abilityUnlocked(id);

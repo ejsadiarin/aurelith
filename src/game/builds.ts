@@ -314,6 +314,24 @@ export function canUse(art: SpellId, build: BuildView): Usability {
   return build.attunement.includes(need.school) ? OK : NEEDS_SCHOOL[need.school];
 }
 
+/**
+ * #160: a second weapon lends its skills and nothing else: basics, guard, evade,
+ * speed and every stat stay the first one's. Which of the two casts `art`: the
+ * first if it can, else the second, else neither.
+ */
+export function wielderOf(art: SpellId, first: BuildView, second: BuildView | null): WeaponFamily | null {
+  if (canUse(art, first).ok) return first.family;
+  return second && canUse(art, second).ok ? second.family : null;
+}
+
+/** #160: whether either weapon knows `art`, schools aside. */
+export function pairAllows(art: SpellId, first: WeaponFamily, second: WeaponFamily | null): boolean {
+  return weaponAllows(art, first) || (second !== null && weaponAllows(art, second));
+}
+
+/** #160: seconds it takes to bring the second weapon out: the price of variety. */
+export const SECOND_DRAW = 0.15;
+
 /** The requirement as a label: "Blade", "Katana, longsword or spear", "Frost spell". */
 export function requirementLabel(art: SpellId): string {
   const need = ART_REQUIREMENT[art];

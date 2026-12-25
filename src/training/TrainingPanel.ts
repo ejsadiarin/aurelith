@@ -7,7 +7,7 @@ import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS } from '../game/loadou
 const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
-import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, weaponAllows, type WeaponFamily } from '../game/builds';
+import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, pairAllows, type WeaponFamily } from '../game/builds';
 import type { SpellId } from '../game/types';
 import { PLAYSTYLES } from './presets';
 import type { TrainingSnapshot } from './TrainingStats';
@@ -326,20 +326,20 @@ export class TrainingPanel {
   }
 
   /** #85: mark the held weapon and offer only what it can do. */
-  setWeapon(held: WeaponFamily): void {
+  setWeapon(held: WeaponFamily, second: WeaponFamily | null = null): void {
     this.held = held;
     this.markStyle();
     for (const [family, button] of this.weaponButtons) button.setAttribute('aria-pressed', String(family === held));
-    this.root.querySelector<HTMLElement>('[data-fold="loadout"]')?.toggleAttribute('hidden', !hasArts(held));
+    this.root.querySelector<HTMLElement>('[data-fold="loadout"]')?.toggleAttribute('hidden', !hasArts(held) && !(second && hasArts(second)));
     this.root.querySelectorAll<HTMLOptionElement>('select[data-loadout-slot] option').forEach((option) => {
       if (!option.value) return;
-      const allowed = weaponAllows(option.value as SpellId, held);
+      const allowed = pairAllows(option.value as SpellId, held, second);
       option.disabled = !allowed;
       option.hidden = !allowed;
     });
     this.root.querySelectorAll<HTMLButtonElement>('[data-cast]').forEach((button) => {
       const cast = button.dataset.cast ?? '';
-      button.disabled = !weaponAllows(cast as SpellId, held);
+      button.disabled = !pairAllows(cast as SpellId, held, second);
     });
   }
 

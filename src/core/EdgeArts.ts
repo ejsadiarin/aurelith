@@ -52,7 +52,7 @@ export class EdgeArts extends TwinArts {
     if (id === 'sunfall') this.aimSunfall(aim);
     else if (id === 'eclipsecut') {
       this.swallowed = 0;
-      this.quick = this.pilgrim?.family === 'katana';
+      this.quick = this.mage.hand === 'katana';
       if (this.quick) this.mage.perform('eclipsecut_k');
     }
   }
@@ -272,7 +272,7 @@ export class EdgeArts extends TwinArts {
   private updateNoon(dt: number): void {
     const n = this.noon;
     if (!n.high && n.out <= 0) return;
-    if (this.pilgrim?.family !== 'greataxe') {
+    if (!this.pilgrim?.carries('greataxe')) {
       n.end();
       return;
     }

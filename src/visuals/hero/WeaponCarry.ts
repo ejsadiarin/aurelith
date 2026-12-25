@@ -22,6 +22,8 @@ interface Item {
   home: THREE.Vector3;
   /** The rest place: a node on the body with the weapon's transform there. */
   anchor: THREE.Object3D;
+  /** Its own rest place, and those it has as the second weapon (#160). */
+  places: { own: THREE.Object3D; deep: THREE.Object3D; mirror: THREE.Object3D };
   sheath: THREE.Object3D | null;
   /** The arm that reaches for it (none: it swings round by itself). */
   arm: { upper: THREE.Bone; lower: THREE.Bone; hand: THREE.Bone } | null;
@@ -52,7 +54,23 @@ const _pole = new THREE.Vector3();
 const PLUMB = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0, -0.06));
 
 /** Carried in the right hand at rest: the long shafts are walked with. */
+/** #160: at rest beside another weapon. */
+const AWAY = { weapon: 0, reach: 0, out: 0 } as const;
+/** How much further from the back the second weapon hangs when the first is there too, m. */
+const BEHIND = 0.075;
+/** Which way a weapon on the back leans: its top over the left (1) or right shoulder. Absent: it hangs at a hip. */
+const LEAN: Partial<Record<WeaponFamily, -1 | 0 | 1>> = { twinblades: 0, greataxe: -1, bow: 1, staff: 1, spear: 1 };
+
 const walkingStaff = (family: WeaponFamily): boolean => family === 'staff' || family === 'spear';
+
+/** Which of its places the second weapon takes, so the two never lie in each other. */
+export function placeBeside(first: WeaponFamily, second: WeaponFamily): 'own' | 'deep' | 'mirror' {
+  const a = LEAN[first];
+  const b = LEAN[second];
+  const hip = (family: WeaponFamily): boolean => family === 'katana' || family === 'longsword';
+  if (a === undefined || b === undefined) return hip(first) && hip(second) ? 'deep' : 'own';
+  return a === b ? 'mirror' : 'deep';
+}
 
 export class WeaponCarry {
   private readonly items: Record<WeaponFamily, Item[]>;
@@ -77,6 +95,9 @@ export class WeaponCarry {
       const hand = ctx.bones.get(`hand_${s}`);
       return upper && lower && hand ? { upper, lower, hand } : null;
     };
+    /** The turn that points +Y along `y` with the flat toward `z` (at right angles). */
+    const facing = (y: THREE.Vector3, z: THREE.Vector3): THREE.Quaternion => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v(0, 0, 0).crossVectors(y, z), y, z));
+    const rearward = v(0, 0, -1);
     const fitted = new Set<THREE.Object3D>();
     const items = Object.fromEntries(WEAPON_FAMILIES.map((id) => [id, []])) as unknown as Record<WeaponFamily, Item[]>;
     /**
@@ -101,10 +122,25 @@ export class WeaponCarry {
         z.copy(face.flat).addScaledVector(y, -face.flat.dot(y)).normalize();
         x.crossVectors(y, z);
       }
-      const anchor = new THREE.Object3D();
-      anchor.name = 'rest-place';
-      const parent = ctx.bones.get(bone);
-      if (parent) attach(parent, anchor, at, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)));
+      const seat = (on: 'pelvis' | 'spine_03', where: THREE.Vector3, turn: THREE.Quaternion): THREE.Object3D => {
+        const node = new THREE.Object3D();
+        node.name = 'rest-place';
+        const parent = ctx.bones.get(on);
+        if (parent) attach(parent, node, where, turn);
+        return node;
+      };
+      const turn = facing(y, z);
+      const anchor = seat(bone, at, turn);
+      // #160: as the second weapon it hangs behind the first one, leaning the other way if they would lie along each other…
+      const places = { own: anchor, deep: anchor, mirror: anchor };
+      if (bone === 'spine_03') {
+        const behind = at.clone().add(v(0, 0, -BEHIND));
+        places.deep = seat(bone, behind, turn);
+        places.mirror = seat(bone, behind.setX(2 * chest.x - at.x), facing(v(-y.x, y.y, y.z), v(-z.x, z.y, z.z)));
+      } else if (rest.sheath) {
+        // …and a second blade for the same hip goes on the back, its hilt over the left shoulder.
+        places.deep = places.mirror = seat('spine_03', v(chest.x + 0.19, chest.y + 0.23, back - 0.02), facing(v(-0.42, -0.9, 0).normalize(), rearward));
+      }
       const sheath = rest.sheath ?? null;
       if (sheath) {
         anchor.add(sheath);
@@ -114,6 +150,7 @@ export class WeaponCarry {
         held,
         home: held.object.position.clone(),
         anchor,
+        places,
         sheath,
         arm: rest.arm ? limb(rest.arm) : null,
         grab: rest.grab ?? 0,
@@ -137,7 +174,6 @@ export class WeaponCarry {
       return sheath ?? buildScabbard(ctx.mats, kind);
     };
     const up = v(0, 1, 0);
-    const rearward = v(0, 0, -1);
     /** Drawn from the hip forward and across; from the back up over the shoulder. */
     const hipArc = v(0.1, 0, 0.18);
     const backArc = v(-0.38, 0.2, 0);
@@ -164,6 +200,9 @@ export class WeaponCarry {
     add('bow', 'spine_03', v(0.01, chest.y - 0.08, back - 0.07), v(0.56, 0.83, 0), { flat: v(0, 0, -1) }, { arm: 'l', grab: 0.34, pole: v(0.85, 0.1, 0.45), arc: v(0.38, 0.2, 0) });
     // Wand: tucked in the belt at the right hip, grip up.
     add('wand', 'pelvis', v(hips.x - side - 0.07, hips.y + 0.14, hips.z + 0.02), v(-0.16, -0.95, -0.27), { flat: v(-1, 0, 0) }, { arm: 'r', pole: v(-0.7, -0.1, -0.7), arc: v(-0.12, 0, 0.1) });
+    // #160: the long shafts are walked with; only beside another weapon do they go on the back.
+    add('staff', 'spine_03', v(chest.x - 0.13, chest.y - 0.34, back - 0.04), v(0.46, 0.89, 0), { flat: rearward }, {});
+    add('spear', 'spine_03', v(chest.x - 0.13, chest.y - 0.34, back - 0.04), v(0.46, 0.89, 0), { flat: rearward }, {});
 
     const shield = arms.shield;
     if (shield.parent) {
@@ -174,12 +213,25 @@ export class WeaponCarry {
     this.show('staff');
   }
 
-  /** The scabbards of what is carried stay on the body, drawn or not. */
-  show(family: WeaponFamily): void {
-    for (const sheath of this.sheaths) sheath.object.visible = sheath.family === family;
+  /**
+   * The scabbards of what is carried stay on the body, drawn or not. `second`
+   * (#160) is carried beside `first` and makes way for it.
+   */
+  show(first: WeaponFamily, second: WeaponFamily | null = null): void {
+    for (const sheath of this.sheaths) sheath.object.visible = sheath.family === first || sheath.family === second;
+    const place = second === null ? 'own' : placeBeside(first, second);
+    for (const family of WEAPON_FAMILIES) for (const item of this.items[family]) {
+      const anchor = item.places[family === second ? place : 'own'];
+      if (item.sheath && item.anchor !== anchor) anchor.add(item.sheath);
+      item.anchor = anchor;
+      // Back to the grip: whoever holds it next finds it there.
+      item.held.object.position.copy(item.home);
+      item.held.object.quaternion.copy(item.held.rest);
+    }
   }
 
-  update(stance: Stance, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D): void {
+  /** `other`: the weapon that is worn while `family` is in use (#160). */
+  update(stance: Stance, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D, other: WeaponFamily | null = null): void {
     const arm = this.arms.families[family];
     const away = stance.relaxed && stance.reach < 0.3;
     // At rest the hands are open, but for the walking staff.
@@ -187,7 +239,8 @@ export class WeaponCarry {
     root.updateWorldMatrix(true, false);
     root.getWorldQuaternion(_root);
     _rootInv.copy(_root).invert();
-    for (const item of this.items[family]) this.move(item, stance);
+    if (!walkingStaff(family)) for (const item of this.items[family]) this.move(item, stance);
+    if (other) for (const item of this.items[other]) this.move(item, AWAY);
     if (this.shield && this.arms.shield.visible) this.move(this.shield, stance);
     if (walkingStaff(family) && stance.drawn < 1) this.plant(arm.held[0], 1 - stance.drawn);
   }
@@ -203,7 +256,7 @@ export class WeaponCarry {
     held.object.quaternion.copy(_handQ.invert().multiply(_q));
   }
 
-  private move(item: Item, stance: Stance): void {
+  private move(item: Item, stance: Pick<Stance, 'weapon' | 'reach' | 'out'>): void {
     const object = item.held.object;
     const hand = object.parent;
     if (!hand) return;

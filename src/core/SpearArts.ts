@@ -555,10 +555,15 @@ export class SpearArts extends BladeArts {
     if (this.lastBlade?.id === 'skybolt') this.lastBlade.hits++;
   }
 
+  /** #160: the weapon has left the hand and is coming back to it. */
+  protected get weaponAway(): boolean {
+    return this.spear !== null;
+  }
+
   private recoverSpear(): void {
     this.elements.end(this.spear?.shot ?? null);
     this.spear = null;
-    if (this.inHand) this.inHand.visible = this.pilgrim?.family === 'spear';
+    if (this.inHand) this.inHand.visible = this.pilgrim?.carries('spear') ?? false;
     this.inHand = null;
     if (this.likeness) this.likeness.root.visible = false;
   }

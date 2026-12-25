@@ -369,9 +369,13 @@ export class FireArts extends EdgeArts {
     if (!this.mage.rootLocked && this.mage.tryCancelAction() && !this.dash) this.mage.perform('dayarc_catch');
   }
 
+  protected override get weaponAway(): boolean {
+    return this.axe !== null || super.weaponAway;
+  }
+
   private recoverAxe(): void {
     this.axe = null;
-    if (this.axeHand) this.axeHand.visible = this.pilgrim?.family === 'greataxe';
+    if (this.axeHand) this.axeHand.visible = this.pilgrim?.carries('greataxe') ?? false;
     this.axeHand = null;
     if (this.axeCopy) this.axeCopy.root.visible = false;
   }

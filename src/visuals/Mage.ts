@@ -169,6 +169,9 @@ export class Mage {
   /** #88: the weapon family in hand (`runehands`: none) and whether a shield is worn. */
   private family: WeaponFamily = 'staff';
   private shield = false;
+  /** #160: the build's first weapon and the one it carries beside it; `family` is whichever is in use. */
+  private first: WeaponFamily = 'staff';
+  private second: WeaponFamily | null = null;
 
   /** #95: drawn or put away. */
   private readonly drawing = new Stance();
@@ -344,13 +347,38 @@ export class Mage {
   }
 
   /** #88: what is held decides the models, the hold and the attacks. */
-  setWeapon(family: WeaponFamily, shield = false): void {
+  setWeapon(family: WeaponFamily, shield = false, second: WeaponFamily | null = null): void {
     if (family !== this.family) this.basicIndex = -1;
-    this.family = family;
+    this.family = this.first = family;
+    this.second = second === family ? null : second;
     this.shield = shield;
     this.classId = FAMILY[family].kit;
     this.applyLook();
   }
+
+  /** The weapon in use (#160): the first, but for a skill of the second. */
+  get hand(): WeaponFamily {
+    return this.family;
+  }
+
+  /** #160: use the other of the two worn weapons, out of its place within `seconds`. False when it is in use, or isn't worn. */
+  take(family: WeaponFamily, seconds: number): boolean {
+    if (family === this.family || (family !== this.first && family !== this.second)) return false;
+    this.family = family;
+    this.basicIndex = -1;
+    this.classId = FAMILY[family].kit;
+    this.rig?.take(family, family === this.first ? this.second : this.first, this.first);
+    this.mountFocus();
+    this.drawing.swap(seconds);
+    return true;
+  }
+
+  /** #160: the running action waits this long before it starts. */
+  wait(seconds: number): void {
+    this.waiting = Math.max(this.waiting, seconds);
+  }
+
+  private waiting = 0;
 
   setFacing(yaw: number, immediate = false): void {
     this.targetFacing = yaw;
@@ -567,7 +595,9 @@ export class Mage {
     // Cast glow clocks.
     // Ability timeline: fires release markers, then poses the action.
     // #120: a spell goes as fast as the hands that cast it.
-    this.timeline.update(dt * (this.timeline.id ? castSpeed(this.family, this.timeline.id) : 1));
+    const held = Math.min(this.waiting, dt);
+    this.waiting = this.timeline.id ? this.waiting - held : 0;
+    this.timeline.update((dt - held) * (this.timeline.id ? castSpeed(this.family, this.timeline.id) : 1));
     if (this.timeline.id !== 'basic') this.sinceBasic += dt;
     const pose = this.timeline.pose();
     const spec = this.timeline.spec;
@@ -751,7 +781,11 @@ export class Mage {
       const rig = this.rigs[hero];
       if (!rig) continue;
       rig.root.visible = hero === this.hero;
-      if (hero === this.hero) rig.setClass(this.classId, this.family, this.shield);
+      if (hero === this.hero) {
+        // New clothes in the middle of a borrowed skill: they are the first weapon's.
+        rig.setClass(FAMILY[this.first].kit, this.first, this.shield, this.second);
+        if (this.family !== this.first) rig.take(this.family, this.first, this.first);
+      }
     }
     this.fallback?.setLook(this.hero, this.classId, this.family, this.shield);
     this.mountFocus();

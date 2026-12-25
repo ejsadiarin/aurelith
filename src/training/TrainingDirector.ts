@@ -41,6 +41,7 @@ export interface TrainingHost {
   /** #112: weapon, bar and Ultimate of a playstyle. */
   playstyle(id: string): boolean;
   currentWeapon(): WeaponFamily;
+  currentSecond(): WeaponFamily | null;
   /** #25: the art loadout (keys 5–0). */
   currentLoadout(): ReadonlyArray<string | null>;
   exit(): void;
@@ -159,7 +160,7 @@ export class TrainingDirector {
 
   /** #85: the panel's weapon row, picker and art buttons follow what is held. */
   syncBuild(): void {
-    this.panel.setWeapon(this.host.currentWeapon());
+    this.panel.setWeapon(this.host.currentWeapon(), this.host.currentSecond());
     this.panel.setLoadout(this.host.currentLoadout());
   }
 

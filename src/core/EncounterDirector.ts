@@ -1246,9 +1246,9 @@ export class EncounterDirector extends TidalStance {
   private readonly offBuildEvents = [
     this.events.on('hit', () => {
       this.lastCombatAt = this.elapsed;
-      const level = this.pilgrim?.gainMastery(1);
+      const level = this.pilgrim?.gainMastery(1, this.mage.hand);
       if (level && this.pilgrim && !this.pilgrim.sandbox) {
-        this.ui.toast('rare', 'MASTERY', `${FAMILY[this.pilgrim.family].name} · level ${level}`, 'Practice opens finer arms.', 3600);
+        this.ui.toast('rare', 'MASTERY', `${FAMILY[this.mage.hand].name} · level ${level}`, 'Practice opens finer arms.', 3600);
       }
     }),
     this.events.on('statusDamage', () => {
@@ -1264,7 +1264,8 @@ export class EncounterDirector extends TidalStance {
     this.cancelAim();
     this.cancelCleave();
     if (this.tidalTimer > 0 && !pilgrim.abilityUnlocked('breath')) this.exitTidal();
-    this.mage.setWeapon(pilgrim.family, pilgrim.equipped.offhand?.weight !== undefined);
+    this.dropComing();
+    this.mage.setWeapon(pilgrim.family, pilgrim.equipped.offhand?.weight !== undefined, pilgrim.second);
     this.ui.setUltimate(pilgrim.ultimate);
     this.ui.refreshBuild();
     this.training?.syncBuild();
@@ -1325,6 +1326,20 @@ export class EncounterDirector extends TidalStance {
     return true;
   }
 
+  /** #160: carry `family` beside the weapon in hand (null: nothing). */
+  protected override carrySecond(family: WeaponFamily | null): boolean {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || this.gearLocked()) return false;
+    if (!pilgrim.setSecond(family)) {
+      this.audio.ui();
+      this.showPlayerStatus(pilgrim.bagFull ? 'BACKPACK FULL' : 'NOT TO HAND');
+      return false;
+    }
+    this.audio.pickup(1);
+    this.onBuildChanged();
+    return true;
+  }
+
   /** #80 harness surface (`__aurelith.builds`). */
   debugBuilds() {
     return {
@@ -1333,6 +1348,9 @@ export class EncounterDirector extends TidalStance {
         if (!p) return null;
         return {
           family: p.family,
+          second: p.second,
+          hand: this.mage.hand,
+          stats: { ...p.stats },
           classId: p.classId,
           sandbox: p.sandbox,
           attunement: [...p.attunement],
@@ -1354,6 +1372,8 @@ export class EncounterDirector extends TidalStance {
       },
       equip: (uid: string) => this.equipItem(uid),
       wield: (family: WeaponFamily) => this.wieldWeapon(family),
+      /** #160: the second weapon. */
+      second: (family: WeaponFamily | null) => this.carrySecond(family),
       /** #120: spells as they are, in no weapon's style. */
       plain: (on: boolean) => castPlain(on),
       unequip: (slot: 'weapon' | 'offhand') => this.unequipItem(slot),

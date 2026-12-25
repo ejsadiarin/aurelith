@@ -3,18 +3,19 @@
  * keys, then the skills this weapon can use; the rest folded away under
  * "Needs another weapon". Pick a skill and a key, or drag it there.
  */
-import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, difficultyMark, hasArts, requirementLabel, weaponAllows, type WeaponFamily } from '../game/builds';
+import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, difficultyMark, pairAllows, requirementLabel, weaponAllows, type WeaponFamily } from '../game/builds';
 import { SPELLS } from '../game/content';
 import { LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, SLOT_CATEGORY, ULTIMATES, fitsSlot, isLoadoutArt, isUltimate, roleMix, type LoadoutArt, type UltimateId } from '../game/loadout';
 import type { Pilgrim } from '../game/Pilgrim';
 import type { SpellId } from '../game/types';
 import { pictured } from './icons';
-import { weaponIcon, weaponRow } from './weapons';
+import { SECOND_NOTE, secondRow, weaponIcon, weaponRow } from './weapons';
 
 export interface LoadoutViewCallbacks {
   onLoadout: (slot: number, art: SpellId) => void;
   onUltimate: (id: UltimateId) => void;
   onWield: (family: WeaponFamily) => void;
+  onSecond: (family: WeaponFamily | null) => void;
 }
 
 export interface LoadoutKeys {
@@ -72,6 +73,12 @@ export class LoadoutView {
       this.callbacks.onWield(wield.dataset.wield as WeaponFamily);
       return;
     }
+    const second = target.closest<HTMLElement>('[data-second]');
+    if (second) {
+      this.pick = null;
+      this.callbacks.onSecond((second.dataset.second || null) as WeaponFamily | null);
+      return;
+    }
     const art = target.closest<HTMLElement>('[data-loadout-art]');
     if (art) {
       if (art.classList.contains('is-locked')) return;
@@ -111,16 +118,20 @@ export class LoadoutView {
           ${difficultyMark(WEAPON_INFO[family].difficulty)}
         </div>
       </div>
-      ${weaponRow(pilgrim)}`;
-    if (!hasArts(family)) {
+      ${weaponRow(pilgrim)}
+      <h4 class="lo-label">Second weapon <small>${SECOND_NOTE}</small></h4>
+      ${secondRow(pilgrim)}`;
+    const { second } = pilgrim;
+    const allows = (art: SpellId): boolean => pairAllows(art, family, second);
+    if (!pilgrim.hasSkills) {
       this.pick = null;
       this.body.innerHTML = `${held}
-      <p class="lo-shot">The bow has only its shot: no skills, buffs or Ultimate. Take up another weapon for those.</p>`;
+      <p class="lo-shot">The bow has only its shot: no skills, buffs or Ultimate. Take up another weapon for those, or carry one beside it.</p>`;
       return;
     }
-    if (this.pick && !weaponAllows(this.pick, family)) this.pick = null;
-    const usable = LOADOUT_ARTS.filter((art) => weaponAllows(art, family));
-    const others = [...LOADOUT_ARTS, ...ULTIMATES].filter((art) => !weaponAllows(art, family));
+    if (this.pick && !allows(this.pick)) this.pick = null;
+    const usable = LOADOUT_ARTS.filter(allows);
+    const others = [...LOADOUT_ARTS, ...ULTIMATES].filter((art) => !allows(art));
     // Ready arts first, then those still asleep or unattuned.
     const cards = [...usable].sort((a, b) => Number(pilgrim.abilityUnlocked(b)) - Number(pilgrim.abilityUnlocked(a)));
     const groups = new Map<string, SpellId[]>();
@@ -132,9 +143,9 @@ export class LoadoutView {
       <div class="lo-slots">${pilgrim.loadout.slice(0, SKILL_SLOTS).map((_, i) => this.slot(pilgrim, i)).join('')}</div>
       <div class="lo-slots lo-second">
         ${pilgrim.loadout.slice(SKILL_SLOTS).map((_, i) => this.slot(pilgrim, i + SKILL_SLOTS)).join('')}
-        ${ULTIMATES.filter((id) => weaponAllows(id, family)).map((id) => this.ultimate(pilgrim, id)).join('')}
+        ${ULTIMATES.filter(allows).map((id) => this.ultimate(pilgrim, id)).join('')}
       </div>
-      <h4 class="lo-label">${FAMILY[family].name} skills <small>${usable.length} to choose from</small></h4>
+      <h4 class="lo-label">${FAMILY[family].name}${second ? ` and ${FAMILY[second].name}` : ''} skills <small>${usable.length} to choose from</small></h4>
       <div class="lo-cards">${cards.map((art) => this.card(pilgrim, art)).join('')}</div>
       <details class="lo-other"${this.otherOpen ? ' open' : ''}>
         <summary data-ui>Needs another weapon <small>${others.length}</small></summary>
@@ -143,6 +154,13 @@ export class LoadoutView {
           .join('')}
       </details>`;
     this.body.scrollTop = scroll;
+  }
+
+  /** #160: the second weapon's mark on what it lends. */
+  private lender(pilgrim: Pilgrim, art: SpellId): string {
+    const { second } = pilgrim;
+    if (!second || weaponAllows(art, pilgrim.family) || !weaponAllows(art, second)) return '';
+    return `<i class="lo-lender" title="From the ${FAMILY[second].name.toLowerCase()}">${weaponIcon(second)}</i>`;
   }
 
   private slot(pilgrim: Pilgrim, index: number): string {
@@ -156,7 +174,7 @@ export class LoadoutView {
     }
     const need = pilgrim.needFor(art);
     return `<button type="button" class="lo-slot${pilgrim.abilityUnlocked(art) ? '' : ' is-locked'}${open}" data-loadout-slot="${index}" data-ui title="${kind} key ${key}: ${SPELLS[art].name}${need ? ` (${need})` : ''}">
-        <b>${key}</b>${icon(art)}<span>${SPELLS[art].name}</span>${role(art)}</button>`;
+        <b>${key}</b>${icon(art)}<span>${SPELLS[art].name}</span>${role(art)}${this.lender(pilgrim, art)}</button>`;
   }
 
   private ultimate(pilgrim: Pilgrim, id: UltimateId): string {
@@ -164,7 +182,7 @@ export class LoadoutView {
     const unlocked = pilgrim.abilityUnlocked(id);
     const why = unlocked ? SPELLS[id].description : (pilgrim.kindled(id) && pilgrim.needFor(id)) || 'Kindle it in the Stars view first.';
     return `<button type="button" class="lo-slot lo-ultimate${unlocked ? '' : ' is-locked'}${on ? ' is-on' : ''}" data-ultimate="${id}" data-ui title="Ultimate, at full Resonance. ${why}">
-        <b>${this.keys.ultimate()}</b>${icon(id)}<span>${SPELLS[id].name}</span></button>`;
+        <b>${this.keys.ultimate()}</b>${icon(id)}<span>${SPELLS[id].name}</span>${this.lender(pilgrim, id)}</button>`;
   }
 
   private card(pilgrim: Pilgrim, art: LoadoutArt): string {
@@ -178,7 +196,8 @@ export class LoadoutView {
         <span class="lo-card-name">${meta.name}</span>
         ${slot >= 0 ? `<b>${this.keys.slot(slot)}</b>` : ''}
         <span class="lo-card-text">${meta.description}</span>
-        <em>${role(art)}${why || `${kind} · ${requirementLabel(art)}`}</em>
+        <em>${role(art)}${why || `${kind} · ${pilgrim.second ? `with the ${FAMILY[pilgrim.wielder(art) ?? pilgrim.family].name.toLowerCase()}` : requirementLabel(art)}`}</em>
+        ${this.lender(pilgrim, art)}
       </button>`;
   }
 }

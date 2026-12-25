@@ -89,6 +89,12 @@ export class Stance {
     }
   }
 
+  /** #160: another weapon is taken up: it starts from its own rest place. */
+  swap(seconds: number): void {
+    this.snap(false);
+    this.act(seconds);
+  }
+
   /** The draw / put away key; does nothing in a fight. */
   toggle(engaged: boolean): void {
     if (engaged) return;

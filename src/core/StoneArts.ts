@@ -284,7 +284,7 @@ export class StoneArts extends UltimateArts {
       const z = r.pos.z;
       if (r.phase === 'torn') {
         // Thrown nothing: the hero was stopped before the release.
-        const windup = releaseAfter(this.pilgrim?.family ?? 'staff', 'boulder', STONE.boulder.windup);
+        const windup = releaseAfter(this.mage.hand, 'boulder', STONE.boulder.windup);
         if (r.t > windup + 0.1 || this.mage.action.id !== 'boulder') {
           this.dropRock(i);
           continue;

@@ -16,7 +16,7 @@ import type { Attire, ClassId, HeroId } from '../../game/types';
 import { AnimGraph } from '../hero/AnimGraph';
 import { FootIk, type GroundSampler } from '../hero/FootIk';
 import { KIT_WEAPON, type HeroBody, type RigInput } from '../hero/HeroRig';
-import type { WeaponFamily } from '../../game/builds';
+import { FAMILY, type WeaponFamily } from '../../game/builds';
 import { WeaponCarry } from '../hero/WeaponCarry';
 import { buildArms, showArms, type Arms } from '../hero/procedural/Arms';
 import { StaffStand } from '../hero/StaffStand';
@@ -143,12 +143,14 @@ export class VrmHeroRig implements HeroBody {
     this.updateMatricesOnce();
   }
 
-  setClass(classId: ClassId, family: WeaponFamily = KIT_WEAPON[classId], shield = family === 'longsword'): void {
+  setClass(classId: ClassId, family: WeaponFamily = KIT_WEAPON[classId], shield = family === 'longsword', second: WeaponFamily | null = null): void {
     this.classId = classId;
     this.family = family;
-    showArms(this.arms, family, shield);
+    this.other = second;
+    this.shieldWorn = shield;
+    showArms(this.arms, family, shield, second);
     this.weaponPose.shield = this.arms.shield.visible;
-    this.carry.show(family);
+    this.carry.show(family, second);
     const worn = this.dye === 'weapon' ? classId : this.dye;
     const outfit = this.outfits[worn] ?? this.outfits.mage;
     if (outfit) {
@@ -164,6 +166,22 @@ export class VrmHeroRig implements HeroBody {
     const { fists } = this.arms.families[family];
     this.graph.setGrip(fists.r, fists.l || this.arms.shield.visible);
     this.resetSprings();
+  }
+
+  /** The weapon worn while the other is in use (#160). */
+  private other: WeaponFamily | null = null;
+  private shieldWorn = false;
+
+  take(family: WeaponFamily, other: WeaponFamily | null, first: WeaponFamily): void {
+    this.family = family;
+    this.other = other;
+    showArms(this.arms, family, this.shieldWorn, other);
+    this.weaponPose.shield = this.arms.shield.visible;
+    this.weaponPose.reset();
+    this.carry.show(first, family === first ? other : family);
+    this.graph.setClass(FAMILY[family].kit);
+    const { fists } = this.arms.families[family];
+    this.graph.setGrip(fists.r, fists.l || this.arms.shield.visible);
   }
 
   update(dt: number, input: RigInput): void {
@@ -183,7 +201,7 @@ export class VrmHeroRig implements HeroBody {
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
     if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
-    if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root);
+    if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root, this.other);
     this.staff.seat(arm.held[0]);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);

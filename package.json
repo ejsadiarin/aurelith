@@ -27,6 +27,7 @@
     "assets:optimize": "tsx scripts/assets/optimize.ts",
     "builds:check": "tsx scripts/builds-check.ts",
     "props:check": "tsx scripts/props-check.ts",
+    "second:check": "tsx scripts/second-check.ts",
     "assets:fx": "tsx scripts/assets/build-fx.ts",
     "assets:blender": "tsx scripts/assets/build-blender.ts",
     "assets:hero": "tsx scripts/assets/build-hero.ts",

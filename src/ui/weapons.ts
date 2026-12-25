@@ -1,6 +1,6 @@
 /** #85: the one-click weapon row, shared by the Loadout tab and the backpack. */
 import { pictured } from './icons';
-import { FAMILY, WEAPON_INFO, type WeaponFamily } from '../game/builds';
+import { FAMILY, WEAPON_INFO, hasArts, type WeaponFamily } from '../game/builds';
 import type { Pilgrim } from '../game/Pilgrim';
 
 export function weaponIcon(family: WeaponFamily): string {
@@ -15,3 +15,18 @@ export function weaponRow(pilgrim: Pilgrim): string {
   });
   return `<div class="weapon-row" role="group" aria-label="Weapon">${buttons.join('')}</div>`;
 }
+
+/** #160: what may be carried beside the first weapon, and nothing; `data-second` on each. */
+export function secondRow(pilgrim: Pilgrim): string {
+  const pick = (family: WeaponFamily | null, label: string, picture: string, title: string): string => {
+    const on = pilgrim.second === family;
+    return `<button type="button" class="weapon-pick${on ? ' is-held' : ''}" data-second="${family ?? ''}" data-ui aria-pressed="${on}" title="${title}">${picture}<span>${label}</span></button>`;
+  };
+  const others = pilgrim.ownedFamilies().filter((family) => family !== pilgrim.family);
+  return `<div class="weapon-row weapon-row-second" role="group" aria-label="Second weapon">
+      ${pick(null, 'None', '<i class="weapon-none"></i>', 'One weapon only. Nothing is lost by it.')}
+      ${others.map((family) => pick(family, FAMILY[family].name, weaponIcon(family), hasArts(family) ? `Lends its skills: ${WEAPON_INFO[family].line}` : 'Carried on the back. It has no skills to lend.')).join('')}
+    </div>`;
+}
+
+export const SECOND_NOTE = 'Lends its skills. Basic attacks, guard and every stat stay with the first weapon.';
