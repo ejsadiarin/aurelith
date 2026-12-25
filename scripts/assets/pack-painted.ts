@@ -20,7 +20,7 @@ const WARDROBE: Record<string, Array<[RegExp, number, number]>> = {
   field: [[/Liner/, 2900, 0.006], [/HAIR/, 11300, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 12300, 0.002]],
   town: [[/Liner/, 5000, 0.006], [/HAIR/, 11000, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 10500, 0.002]],
   // Elian from his sheets (elian.py): steel on his shoulders, skirts and a cape whose linings keep every triangle.
-  drawn: [[/Liner/, 4000, 0.006], [/HAIR/, 11600, 0.002], [/Skin_SKIN/, 4300, 0.001], [/Steel/, 1000, 0.002], [/Gold/, 300, 0.002], [/_CLOTH/, 11000, 0.002]],
+  drawn: [[/Liner/, 4000, 0.006], [/HAIR/, 10100, 0.002], [/Skin_SKIN/, 4300, 0.001], [/Steel/, 1500, 0.0012], [/Gold/, 300, 0.002], [/_CLOTH/, 9700, 0.002]],
   ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 10500, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
 };
 const BUDGET: Array<[RegExp, number, number]> = WARDROBE[hero.split('-')[1]] ?? (hero.endsWith('-seaside')
@@ -96,7 +96,7 @@ for (const mesh of json.meshes) {
       }
       delete primitive.extras;
       const [, most, move] = BUDGET.find(([name]) => name.test(material.name))!;
-      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], still, Math.min(was, most) * 3, move, ['LockBorder', 'ErrorAbsolute']);
+      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], still, Math.min(index.length / 3, most) * 3, move, ['LockBorder', 'ErrorAbsolute']);
     }
     console.log(`  ${material.name}: ${was} → ${index.length / 3}`);
     // Only the points that are still in use.

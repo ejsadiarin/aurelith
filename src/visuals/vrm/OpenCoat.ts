@@ -11,8 +11,8 @@ import * as THREE from 'three';
 import { clamp, damp } from '../characters/ProceduralKit';
 
 /** Radians a thigh is raised forward: from the first the skirt gives way, at the second it is fully aside. */
-const GIVES = 0.2;
-const ASIDE = 0.8;
+const GIVES = 0.05;
+const ASIDE = 0.75;
 /** Where the front edge lies then: its turn from the front, radians. */
 const EDGE = THREE.MathUtils.degToRad(98);
 /** Gathered cloth stands a little further off the body, m. */
@@ -92,7 +92,7 @@ export class OpenCoat {
       _m.multiplyMatrices(side.thigh.matrixWorld, side.inverse).premultiply(_hips).decompose(_p, _q, _s);
       _down.set(0, -1, 0).applyQuaternion(_q);
       const k = clamp((Math.atan2(-_down.z, -_down.y) - GIVES) / (ASIDE - GIVES), 0, 1);
-      const want = k * k * (3 - 2 * k);
+      const want = k * (2 - k);
       side.amount = damp(side.amount, want, want > side.amount ? 26 : 2.6, dt);
       const [first, last] = [flaps[0].turn, flaps[flaps.length - 1].turn];
       const edge = first + (Math.max(EDGE, first) - first) * side.amount;
