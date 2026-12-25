@@ -45,7 +45,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 
 ## Direction (owner decisions, 2026-12-22)
 
-- **Work goes straight to `main`.** Only the owner plays the game for now.
+- **Work reaches players through the local `main`**: worktree → local `main` → GitHub → homelab (Release flow, below; owner, 2026-12-26). Only the owner plays the game for now.
 - **Characters become anime characters: VRM + `@pixiv/three-vrm`** (#75). The engine side comes first with a CC0 stand-in; the
   owner's VRoid Studio models come later. They are the default look now.
 - **Art direction 2** (`docs/ART_BIBLE.md` → Direction 2, #78): skills are matter, not glow; the ground is a rich, tangible material. How the
@@ -207,7 +207,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 
 Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** first. Summary:
 
-1. **Branching.** Work on `main` with small, focused commits (Conventional Commits: `feat(combat): …`, `fix(ui): …`). Reference this issue in the commit body (`Refs #N`, and `Closes #N` on the final commit). Push to `origin main` after every green milestone, not only at the end.
+1. **Branching.** Work in a worktree on a branch of its own, or on `main`, with small, focused commits (Conventional Commits: `feat(combat): …`, `fix(ui): …`). Reference this issue in the commit body (`Refs #N`, and `Closes #N` on the final commit). After every green milestone, not only at the end, bring it to the local `main` and push from there (Release flow, below). Never push a worktree's branch to `origin main`.
 2. **Gates (all must pass before each push).** `npm run gates` runs the ones a change needs (below plus the feature checks its
    paths trigger). Run `npm run gates -- --all` once per wave and before a release. When adding a check, add it to
    `scripts/lib/gateMap.ts` with the paths that trigger it.
@@ -217,7 +217,7 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
    - Measure, don't assume, that FPS didn't regress. Use the perf HUD (`?debug=1`) or `npm run perf:tour`, and say which machine measured it (fps differs a lot between orion and WSLg). Budget: ≥ 60 fps at 1440×900 on the host GPU and ≥ 30 fps on a laptop iGPU. Note before/after numbers in the issue comment.
 3. **Visual verification.** Capture screenshots or a short clip with the Playwright scripts in `scripts/` (from #2). Commit them to `docs/shots/<issue-number>/` only if they are small (<300 KB each, JPEG/WebP). Always describe what you verified in the closing comment.
 4. **Redeploy** (the owner plays from other devices). See `docs/DEPLOY.md`:
-   - **Tailnet production on homelab**: `git push origin main`, then `scripts/deploy-homelab.sh`. It pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.117.44.99:4180/` for the game. Don't deploy to sirius during the owner's k3s migration.
+   - **Tailnet production on homelab**: follow the Release flow below; its last step is `scripts/deploy-homelab.sh`. It pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.117.44.99:4180/` for the game. Don't deploy to sirius during the owner's k3s migration.
    - **The dev machine you're on** (orion or absolute; see Environment): `scripts/deploy.sh all` restarts the local preview (:4180, restart after every build: preview caches the file list) and Vite dev (:5173, HMR). Verify with `curl -sf http://127.0.0.1:4180/ | grep -q AURELITH` and the same for :5173. On orion other tailnet devices can play them directly; on absolute (WSL NAT) only that machine can.
 5. **Close-out comment** on the issue covering:
    - what changed, with key files
@@ -244,6 +244,24 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
 - Save data (v10: `weapon`/`offhand`, mastery, builds) is `localStorage 'aurelith.save'`; bump `SaveData.version` and migrate when the shape
   changes. The training run uses `aurelith.training` and never touches the main save.
 
+## Release flow
+
+The local `main` (the repo's main checkout, not a worktree) is where all work comes together. "Redeploy", "deploy" and "make it live" mean all
+four steps, in this order:
+
+1. **Commit** in the worktree; gates green there.
+2. **Merge into the local `main`**, in the main checkout (the first line of `git worktree list`): `git fetch origin`, `git merge --ff-only origin/main`,
+   then `git merge <branch>`. Resolve conflicts here. If the merge brought in work the branch was not tested with, run the gates again.
+3. **Push from the local `main`**, if it is ahead: `git push origin main`.
+4. **Deploy to homelab**: `scripts/deploy-homelab.sh` from the main checkout. It goes in over SSH, pulls `main` from GitHub, rebuilds and checks the page.
+
+Afterwards the local `main`, `origin/main` and the commit in `scripts/deploy-homelab.sh status` are the same. Say so, or say what differs.
+
+- Never `git push origin HEAD:main` from a worktree, and never deploy what is not on the local `main`.
+- Several worktrees ready at once: merge them one after another, then push and deploy once. Leave out unfinished (`wip`) branches and name them.
+- The main checkout may hold uncommitted files of the owner's (screenshots in `docs/shots`). Never discard, stash or commit them. If they block a
+  merge, copy them aside, restore only the blocking ones, merge, copy them back and compare checksums.
+
 ## Deployment
 
 Production is homelab since 2026-12-22 (details in `docs/DEPLOY.md`); sirius is paused during the owner's k3s migration.
@@ -257,7 +275,7 @@ Production is homelab since 2026-12-22 (details in `docs/DEPLOY.md`); sirius is 
 
 `scripts/deploy.sh` is idempotent: it kills only the listener on the target port, rebuilds production,
 starts a detached Vite process under `.logs/` and waits for HTTP 200; `status` shows PIDs, ports, HTTP
-codes and the served commit. `scripts/deploy-homelab.sh` deploys origin/main (push first; the first
+codes and the served commit. `scripts/deploy-homelab.sh` deploys origin/main (steps 1–3 of the Release flow first; the first
 run clones the repo).
 
 - Production for other devices: <http://100.117.44.99:4180/> (homelab).

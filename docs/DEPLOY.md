@@ -12,6 +12,8 @@ AURELITH is a static web app. The server only sends files (HTML, JS, WASM, model
 address. Sirius is paused while the owner moves homelab's services to k3s there. Homelab is also a k3s worker; AURELITH stays a plain Docker
 Compose project beside its other containers, on its own port. When k3s takes over, the same image can run as a Deployment.
 
+**Order:** worktree → local `main` → `git push origin main` → `scripts/deploy-homelab.sh`. See *Release flow* in `AGENTS.md`.
+
 ## sirius (Docker)
 
 ```sh
