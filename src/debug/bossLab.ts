@@ -46,6 +46,8 @@ const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const url = new URLSearchParams(location.search).get('model') ?? `/assets/models/boss/${BLADE ? 'blade' : 'warden'}.glb`;
 const gltf = await loader.loadAsync(url);
+const images = new THREE.TextureLoader();
+const [color, normal, orm] = BLADE ? await Promise.all(['color', 'normal', 'orm'].map((n) => images.loadAsync(`/assets/models/boss/blade-${n}.webp`))) : [];
 
 type View = { eye: [number, number, number]; look: [number, number, number] };
 const VIEWS: Record<string, View> = {
@@ -73,7 +75,7 @@ if (BLADE) Object.assign(VIEWS, {
 function sheet(move: string, times: number[], view = 'front', cols = 4): string {
   const rows = Math.ceil(times.length / cols);
   const [w, h] = [Math.floor(innerWidth / cols), Math.floor(innerHeight / rows)];
-  const body: BossBody<string> = BLADE ? (new BladeBody(scene, gltf) as unknown as BossBody<string>) : (new WardenBody(scene, gltf) as unknown as BossBody<string>);
+  const body: BossBody<string> = BLADE ? (new BladeBody(scene, gltf, { color, normal, orm }) as unknown as BossBody<string>) : (new WardenBody(scene, gltf) as unknown as BossBody<string>);
   let gone = 0;
   const speed = move === 'walk' ? (BLADE ? 1.3 : 2.2) : move === 'charge' ? 7.5 : 0;
   const run = (to: number, from: number): void => {
@@ -150,7 +152,7 @@ function night(): void {
 function roll(beats: Beat[], shots: Shot[]): void {
   if (!film) night();
   else film.body.dispose();
-  film = { body: new BladeBody(scene, gltf) as unknown as BossBody<string>, beats, shots, t: 0, i: 0, gone: 0, go: 'stand', yaw: 0, focus: new THREE.Vector3() };
+  film = { body: new BladeBody(scene, gltf, { color, normal, orm }) as unknown as BossBody<string>, beats, shots, t: 0, i: 0, gone: 0, go: 'stand', yaw: 0, focus: new THREE.Vector3() };
   // The cloth comes to rest before anybody looks.
   const first = beats[0]?.[0] === 0 && beats[0][1] in MOVES ? beats[0][1] : null;
   if (first) film.body.present(first, 0);

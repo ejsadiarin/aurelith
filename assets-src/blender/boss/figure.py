@@ -35,8 +35,8 @@ def names():
     return list(BONES)
 
 
-def put(v, f, n, col, kind, heat=0.0, w=None):
-    """w: a bone's name (rigid) or (indices Nx4, weights Nx4)."""
+def put(v, f, n, col, kind, heat=0.0, w=None, atlas=None):
+    """w: a bone's name (rigid) or (indices Nx4, weights Nx4). atlas (N, 2): where its baked picture is."""
     v = np.asarray(v, float)
     N = len(v)
     col = np.broadcast_to(np.asarray(col, float), (N, 3))
@@ -52,7 +52,7 @@ def put(v, f, n, col, kind, heat=0.0, w=None):
     f = np.asarray(f, np.int64)
     if f.shape[1] == 4:
         f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
-    PARTS.append((v, f, stone.normals(v, f) if n is None else n, col, kind, heat, j, ww))
+    PARTS.append((v, f, stone.normals(v, f) if n is None else n, col, kind, heat, j, ww, np.zeros((N, 2)) if atlas is None else atlas))
     return len(f)
 
 
@@ -173,6 +173,9 @@ def write(path, name):
         "POSITION": add(v, 5126, "VEC3", 34962, True), "NORMAL": add(n, 5126, "VEC3", 34962), "COLOR_0": add(col, 5126, "VEC3", 34962),
         "TEXCOORD_0": add(uv, 5126, "VEC2", 34962), "JOINTS_0": add(j, 5121, "VEC4", 34962), "WEIGHTS_0": add(w, 5126, "VEC4", 34962),
     }
+    baked = np.concatenate([p[8] for p in PARTS]).astype(np.float32)
+    if baked.any():
+        attr["TEXCOORD_1"] = add(baked, 5126, "VEC2", 34962)
     idx = add(f.ravel(), 5125, "SCALAR", 34963)
     m = add(ibm, 5126, "MAT4")
     nodes.append({"name": name, "mesh": 0, "skin": 0})

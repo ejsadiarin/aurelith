@@ -8,6 +8,16 @@ export interface BladeUniforms extends BossUniforms {
   uFury: { value: number };
   /** How far the ink has run over the mask: 0 as it comes, 1 at the end. */
   uInk: { value: number };
+  uSheet: { value: THREE.Texture | null };
+  uSheetNormal: { value: THREE.Texture | null };
+  uSheetOrm: { value: THREE.Texture | null };
+}
+
+/** The baked sheet: colour, normals, and shade, roughness, metal. */
+export interface BladeSheet {
+  color: THREE.Texture;
+  normal: THREE.Texture;
+  orm: THREE.Texture;
 }
 
 const PARS = /* glsl */ `
@@ -24,28 +34,28 @@ float wdRough;
 vec3 wdGlow;
 ${BOSS_GLSL}
 float blBurn() { return clamp(wdNoise(vRest * 9.0) * 0.55 + wdNoise(vRest * 31.0) * 0.3 + 0.3 * (1.0 - clamp(vRest.y / 2.0, 0.0, 1.0)), 0.02, 0.98); }
-/** One stroke of a wide brush down the paper: wet above, dry and streaked below. */
-float blInk(vec2 uv) {
-  float u = uv.x, v = uv.y;
-  vec3 p = vec3(u, v * 1.3, 0.0);
-  float c = 0.012 * sin(v * 5.0) + 0.02 * (v - 0.4);
-  float wid = 0.072 * (0.55 + 0.75 * exp(-pow((v - 0.12) / 0.14, 2.0)) + 0.25 * v) * smoothstep(0.035, 0.075, v) * (1.0 - 0.75 * smoothstep(0.72, 0.93, v));
-  wid *= 1.0 + 0.55 * uInk * v;
-  float e = abs(u - c) + 0.02 * (wdFbm(p * 22.0) - 0.5);
-  float w = max(fwidth(u), 0.003);
-  float ink = 1.0 - smoothstep(wid - w, wid + w, e);
-  float lo = 1.0 - 1.35 * smoothstep(0.25, 0.9, v) * (1.0 - 0.8 * uInk);
-  float dry = smoothstep(lo - 0.05, lo + 0.1, wdNoise(vec3((u - c) * 170.0, v * 5.0, 1.0)) * 1.7 - 0.85 + 0.7 * (wdFbm(p * vec3(40.0, 8.0, 1.0)) - 0.5));
-  ink *= (1.0 - dry * 0.95) * step(v, 0.93);
-  // Tears of it, further with every wound.
-  float col = floor(u * 34.0);
+/** Ink that runs down the paper, further with every phase; the stroke itself is on the sheet. */
+float blTears(vec2 uv) {
+  float col = floor(uv.x * 34.0);
   float run = wdHash(vec3(col, 3.0, 1.0));
-  float thread = 1.0 - smoothstep(0.15, 0.32, abs(fract(u * 34.0) - 0.5));
-  ink = max(ink, thread * step(0.55, run) * step(abs(u), 0.3) * step(v, 0.3 + run * uInk * 0.75) * step(0.2, v) * step(0.02, uInk));
-  vec2 cell = floor(uv * vec2(12.0, 16.0));
-  vec2 dot_ = fract(uv * vec2(12.0, 16.0)) - 0.5;
-  ink = max(ink, step(0.965, wdHash(vec3(cell, 5.0))) * (1.0 - smoothstep(0.05, 0.09, length(dot_ + 0.5 * vec2(wdHash(vec3(cell, 1.0)) - 0.5, wdHash(vec3(cell, 2.0)) - 0.5)))));
-  return clamp(ink, 0.0, 1.0);
+  float thread = 1.0 - smoothstep(0.15, 0.32, abs(fract(uv.x * 34.0) - 0.5));
+  return thread * step(0.55, run) * step(abs(uv.x), 0.3) * step(uv.y, 0.3 + run * uInk * 0.75) * step(0.2, uv.y) * step(0.02, uInk);
+}
+uniform sampler2D uSheet;
+uniform sampler2D uSheetNormal;
+uniform sampler2D uSheetOrm;
+varying vec2 vSheet;
+/** The sheet's own axes on this surface, from its slopes. */
+vec3 blNormal(vec3 n, vec3 view, vec2 uv, vec3 t, float side) {
+  vec3 q0 = dFdx(view), q1 = dFdy(view);
+  vec2 s0 = dFdx(uv), s1 = dFdy(uv);
+  vec3 q1p = cross(q1, n), q0p = cross(n, q0);
+  vec3 T = q1p * s0.x + q0p * s1.x;
+  vec3 B = q1p * s0.y + q0p * s1.y;
+  float det = max(dot(T, T), dot(B, B));
+  float k = det == 0.0 ? 0.0 : inversesqrt(det);
+  // The sheet lies upside down (glTF), so its second axis is turned back.
+  return normalize(T * (t.x * k * side) - B * (t.y * k * side) + n * t.z);
 }
 `;
 
@@ -58,7 +68,18 @@ const BODY = /* glsl */ `
     vec3 c = diffuseColor.rgb;
     wdMetal = 0.0; wdRough = 0.85; wdHeight = 0.0; wdGlow = vec3(0.0);
     float broad = wdFbm(p * 6.0);
-    if (kind < 0.32) {
+    if (kind > 0.96) {
+      // The figure of the picture, as it was baked.
+      c = texture2D(uSheet, vSheet).rgb;
+      vec3 orm = texture2D(uSheetOrm, vSheet).rgb;
+      c *= mix(0.45, 1.0, orm.r);
+      wdRough = orm.g;
+      wdMetal = orm.b;
+      if (uInk > 0.02 && p.y > 1.58 && p.y < 1.85 && p.z > 0.05 && abs(p.x) < 0.09) c = mix(c, vec3(0.006, 0.006, 0.009), blTears(vec2(p.x / 0.161, (1.833 - p.y) / 0.245)));
+      float wet = 1.0 - smoothstep(0.1, 0.42, p.y + 0.12 * (broad - 0.5));
+      c *= 1.0 - 0.35 * wet;
+      wdRough = mix(wdRough, 0.6, wet * 0.6);
+    } else if (kind < 0.32) {
       // Cloth. Its hems are eaten away, not cut.
       bool wrap_ = kind > 0.16 && kind < 0.24;
       float fine = kind < 0.08 ? 620.0 : 480.0;
@@ -76,30 +97,6 @@ const BODY = /* glsl */ `
       c *= 1.0 - 0.45 * wet;
       wdRough = mix(0.92, 0.74, wet);
       wdHeight = weave * 0.0002 * near_ + wdNoise(p * vec3(40.0, 9.0, 40.0)) * 0.0035 * mid_;
-      // Bamboo leaves dyed into the robe, a shade lighter.
-      if (kind < 0.08 && edge > 0.001) {
-        vec2 q = vec2(atan(p.x, p.z) * 2.4, p.y * 6.0);
-        q += vec2(q.y * 0.55, 0.0);
-        vec2 i = floor(q);
-        vec2 f = fract(q) - 0.5;
-        float a = (wdHash(vec3(i, 2.0)) - 0.5) * 1.4;
-        f = mat2(cos(a), -sin(a), sin(a), cos(a)) * f;
-        float leaf = 1.0 - smoothstep(0.0, 0.02, abs(f.x) - 0.085 * max(0.0, 1.0 - pow(f.y / 0.46, 2.0)) * (1.0 - f.y * 0.8));
-        leaf *= smoothstep(0.004, 0.014, abs(f.x)) * step(0.42, wdHash(vec3(i, 9.0)));
-        c = mix(c, vec3(0.09, 0.125, 0.17) * (0.7 + 0.6 * broad), leaf * 0.75);
-      }
-    } else if (kind < 0.4) {
-      vec2 uv = vec2(p.x / (0.087 * 1.85), (1.843 - p.y) / 0.245);
-      float fibre = wdFbm(p * vec3(180.0, 60.0, 180.0));
-      c *= 0.86 + 0.22 * fibre;
-      float fold = min(abs(uv.y - 0.5 - 0.02 * uv.x), abs(uv.x - 0.2 + 0.06 * uv.y) * 0.6);
-      wdHeight = -0.0011 * exp(-fold / 0.012) + 0.0007 * fibre * near_ + 0.003 * wdNoise(p * 22.0);
-      c *= 1.0 - 0.22 * exp(-fold / 0.01) - 0.28 * smoothstep(0.84, 1.05, uv.y + 0.1 * broad);
-      float ink = blInk(uv);
-      c = mix(c, vec3(0.006, 0.006, 0.009), ink);
-      wdRough = mix(0.8, 0.34, ink);
-      // Paper holds the light: the one pale thing on it.
-      wdGlow = c * 0.16;
     } else if (kind < 0.48) {
       // Sedge: stalks laid from the crown outward.
       vec2 r = vec2(p.x, p.z - 0.008);
@@ -157,14 +154,14 @@ export function bladeMaterial(uniforms: BladeUniforms): THREE.MeshStandardMateri
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nvarying vec2 vWhat;\nuniform mat4 uRest;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRest = (uRest * vec4(position, 1.0)).xyz;\n  vWhat = uv;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nvarying vec2 vWhat;\nvarying vec2 vSheet;\nattribute vec2 uv1;\nuniform mat4 uRest;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRest = (uRest * vec4(position, 1.0)).xyz;\n  vWhat = uv;\n  vSheet = uv1;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${BODY}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(wdRough, 0.06, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(wdMetal, 0.0, 1.0);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = wdBump(normal, -vViewPosition, wdHeight);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  if (vWhat.x > 0.96) normal = blNormal(normal, -vViewPosition, vSheet, texture2D(uSheetNormal, vSheet).xyz * 2.0 - 1.0, faceDirection);\n  else normal = wdBump(normal, -vViewPosition, wdHeight);')
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -180,10 +177,16 @@ export function bladeMaterial(uniforms: BladeUniforms): THREE.MeshStandardMateri
   }`,
       );
   };
-  material.customProgramCacheKey = () => 'aurelith-blade-1';
+  material.customProgramCacheKey = () => 'aurelith-blade-2';
   return withPeek(material);
 }
 
-export function bladeUniforms(): BladeUniforms {
-  return { uTime: { value: 0 }, uFury: { value: 0 }, uInk: { value: 0 }, uDissolve: { value: 0 }, uFlash: { value: 0 }, uRest: { value: new THREE.Matrix4() } };
+export function bladeUniforms(sheet: BladeSheet): BladeUniforms {
+  for (const t of [sheet.color, sheet.normal, sheet.orm]) {
+    t.flipY = false;
+    t.anisotropy = 8;
+    t.colorSpace = t === sheet.color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.needsUpdate = true;
+  }
+  return { uSheet: { value: sheet.color }, uSheetNormal: { value: sheet.normal }, uSheetOrm: { value: sheet.orm }, uTime: { value: 0 }, uFury: { value: 0 }, uInk: { value: 0 }, uDissolve: { value: 0 }, uFlash: { value: 0 }, uRest: { value: new THREE.Matrix4() } };
 }

@@ -1,9 +1,12 @@
 """The Faceless Blade (#161), the body the game moves: blender -b -P blade.py -- <raw.glb>
 
-The figure of the concept (`blade_concept.py`) at rest: a man's size, arms
-hanging a little out, the bones unturned. Its cloth hangs on chains the game
-swings: hems, tails, sleeves, scarf, hair, rope. UV.x is what a surface is
-(KIND), UV.y how near its torn edge (cloth), how hard its edge (steel).
+The figure of the concept picture itself: `blade_concept.py` is run with its
+joints at rest (arms a little out, no wind), its cloth falls again, and what
+comes out is thinned to what a game can carry, with the fine work baked into
+one sheet (<raw>-color, -normal, -orm.png). Hat, hair, sword and scabbard are
+made here, for the game's shader. Bones rest unturned; the cloth hangs on
+chains the game swings. UV.x is what a surface is (KIND), UV.y how hard its
+edge (steel), UV1 its place on the sheet.
 """
 import math
 import os
@@ -11,18 +14,16 @@ import sys
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "world")]
 import numpy as np
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
-
+from mathutils import Matrix
+import bpy
 import figure
 import kit
 import stone
-from court import Solids
 from figure import BONES, bone, curve, nearness, put, tube, write
 from kit import fbm, noise, ridged, smooth, srgb
 
 OUT = sys.argv[sys.argv.index("--") + 1]
-KIND = dict(robe=0.04, hakama=0.12, wrap=0.2, scarf=0.28, paper=0.36, straw=0.44, rope=0.52, glove=0.6, steel=0.68, lacquer=0.76, iron=0.84, hair=0.92)
+KIND = dict(robe=0.04, hakama=0.12, wrap=0.2, scarf=0.28, paper=0.36, straw=0.44, rope=0.52, glove=0.6, steel=0.68, lacquer=0.76, iron=0.84, hair=0.92, baked=1.0)
 figure.KIND.update(KIND)
 C = {k: np.array(srgb(v)) for k, v in dict(robe=0x262C3A, robe2=0x12151E, tunic=0x2A303E, indigo=0x141824, under=0x74767A, hakama=0x34373F, hakama2=0x181A20, scarf=0x982C25, scarf2=0x450F0E, wrap=0x9A978C, wrap2=0x4C4A44, glove=0x26262B, rope=0xA8905E, rope2=0x5E4B2C, straw=0xB2925A, straw2=0x57431F, paper=0xEDE8DB, hair=0x0B0C11, dark=0x08090C, iron=0x3A3B40, gold=0x9A7438, lacquer=0x0B0C13, steel=0xB9C2CA, steel2=0x6A747E, ray=0xC9C2AE).items()}
 P = lambda *a: np.array(a, float)
@@ -138,157 +139,16 @@ def ring(angle, dirs):
     s = np.append((a - a[0]) % math.tau, math.tau)
     for i in range(len(names)):
         t = (g - s[i]) / (s[i + 1] - s[i])
-        m = (t >= 0) & (t < 1)
+        m = (t >= 0) & ((t < 1) | (i == len(names) - 1))
         out[names[i]][m] += 1 - t[m]
         out[names[(i + 1) % len(names)]][m] += t[m]
     return out
-
-
-def skin(s, voxel, tris, wear, col, kind, names, sharp=5.0):
-    v, f = s.melt(1.0, voxel, tris, wear or (lambda v, n: v))
-    n = stone.normals(v, f)
-    put(v, f, n, col(v) if callable(col) else col, kind, 0, names if isinstance(names, str) else nearness(v, names, sharp))
-    return v, f
-
-
-def shade(v, a, b, scale=9.0, seed=1):
-    t = np.clip(0.5 + 0.7 * fbm(v * scale, 1.0, 4, seed), 0, 1)[:, None]
-    return b + (a - b) * t
 
 
 def surface(v, f, col, kind, heat, w):
     """A sheet: its normals from its own faces (the shader lights both sides)."""
     v = v.reshape(-1, 3)
     put(v, f, stone.normals(v, np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]) if f.shape[1] == 4 else f), col, kind, heat, w)
-
-
-# ------------------------------------------------------------------ the trunk
-
-
-class Skin:
-    def __init__(self, v, f):
-        self.t = BVHTree.FromPolygons([tuple(p) for p in v], [tuple(int(i) for i in q) for q in f])
-
-    def lay(self, q, off):
-        flat = q.reshape(-1, 3)
-        off = np.broadcast_to(off, q.shape[:-1]).ravel()
-        out = np.empty_like(flat)
-        for i, a in enumerate(flat):
-            c, n, _i, _d = self.t.find_nearest(Vector(a))
-            out[i] = np.array(c) + np.array(n) * off[i]
-        return out.reshape(q.shape)
-
-
-TRUNK = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "clavicle_l", "clavicle_r"]
-
-
-def band(on, path, width, off, col, kind, k=70, m=9, folds=0.0, seed=0, puff=0.004, names=TRUNK):
-    """A folded strip of cloth lying on the skin along a path."""
-    c = on.lay(curve(*path, k=k), 0.02)
-    T = unit(np.gradient(c, axis=0))
-    near = on.lay(c, 0.0)
-    side = unit(np.cross(T, unit(c - near)))
-    u = np.linspace(-1, 1, m)
-    q = c[:, None] + side[:, None] * (u[None, :, None] * width * 0.5)
-    L = np.linspace(0, 1, k)[:, None]
-    # Its rims come down to the skin, so it reads as thick.
-    h = off * (1 - 0.75 * np.abs(u[None]) ** 6) + puff * (1 - u[None] ** 4) + folds * ridged(np.stack([u[None] * width * 9 + L * 0, L * 0.9 + u[None] * 0.3, L * 0 + u[None] * 0 + seed], -1), 2.2, 3, seed)
-    for _ in range(3):
-        q = on.lay(q, h)
-        q[1:-1] = (q[:-2] + q[1:-1] * 2 + q[2:]) / 4
-    v = q.reshape(-1, 3)
-    f = grid(m, k, False)
-    n = stone.normals(v, f)
-    if ((v - on.lay(v, 0.0)) * n).sum() < 0:
-        f = f[:, ::-1]
-    surface(v, f, shade(v, col, col * 0.55, 14.0, seed), kind, 0, nearness(v, names))
-
-
-def torso():
-    s = Solids()
-    s.ball((0, 0, 0.98), (0.16, 0.125, 0.12))
-    s.limb((0, 0, 1.0), (0, 0.0, 1.12), 0.13, 0.12)
-    s.ball((0, 0.0, 1.13), (0.16, 0.125, 0.12))
-    s.ball((0, 0.0, 1.22), (0.165, 0.125, 0.13))
-    s.ball((0, 0.0, 1.34), (0.18, 0.13, 0.18))
-    s.ball((0, -0.045, 1.4), (0.13, 0.09, 0.1))
-    s.limb((0, 0.0, 1.46), (0, -0.005, 1.56), 0.11, 0.062)
-    s.limb((0, 0, 1.55), (0, -0.015, 1.68), 0.055, 0.055)
-    for x in (-1, 1):
-        s.limb((0, 0.0, 1.45), (x * 0.18, 0.005, 1.49), 0.1, 0.078)
-        s.limb((x * 0.18, 0.005, 1.485), (x * 0.26, 0.012, 1.36), 0.07, 0.06)
-    kept = []
-
-    def folds(v, n):
-        kept.append(v.copy())
-        x = np.abs(v[:, 0])
-        a = x * 0.8 + (v[:, 2] - 1.1) * 0.6
-        b = -x * 0.6 + (v[:, 2] - 1.1) * 0.8
-        h = ridged(np.stack([a, b * 0.22, v[:, 1] * 0.7], 1), 7.0, 3, 3)
-        return v + n * (0.017 * (h - 0.55) + 0.005 * fbm(v, 14.0, 3, 2))[:, None]
-
-    v, f = skin(s, 0.0075, 15000, folds, lambda v: shade(v, C["tunic"], C["robe2"], 9.0, 2), "robe", TRUNK + ["upperarm_l", "upperarm_r"])
-    v0 = kept[0]
-    from mathutils.kdtree import KDTree
-
-    t = KDTree(len(v0))
-    for i, a in enumerate(v0):
-        t.insert(a, i)
-    t.balance()
-    return Skin(np.array([v0[t.find(a)[1]] for a in v]), f)
-
-
-def dress(on):
-    n = P(0, 0, 1.56)
-
-    def flap(x, off, w, col, inn, k, m, folds, puff, short=6):
-        path = [n + P(-x * 0.01, 0.1, 0.012), n + P(x * 0.06, 0.045, 0.0), n + P(x * (0.078 + inn), -0.05, -0.035), P(x * (0.05 + inn), -0.2, 1.42), P(x * (-0.03 + inn), -0.2, 1.28), P(x * (-0.1 + inn), -0.17, 1.13)][:short]
-        band(on, path, w, off, col, "robe", 60, m, folds, k, puff)
-
-    flap(-1, 0.007, 0.05, C["under"], -0.028, 0, 8, 0.002, 0.004, 4)
-    flap(1, 0.011, 0.05, C["under"], -0.028, 1, 8, 0.002, 0.004, 4)
-    flap(-1, 0.012, 0.17, C["tunic"], 0.075, 4, 22, 0.018, 0.0)
-    flap(-1, 0.024, 0.044, C["indigo"], 0.0, 2, 8, 0.002, 0.005)
-    flap(1, 0.02, 0.17, C["tunic"], 0.075, 5, 22, 0.018, 0.0)
-    flap(1, 0.032, 0.046, C["indigo"], 0.0, 3, 8, 0.002, 0.005)
-    w0 = P(0, 0, 1.09)
-    for i in range(4):
-        z = -0.055 + 0.036 * i
-        a = np.linspace(0, math.tau, 14)
-        tilt = (0.016, -0.02, 0.012, -0.013)[i]
-        band(on, [w0 + P(0.24 * math.sin(t), -0.24 * math.cos(t), z + tilt * math.sin(t + i)) for t in a], 0.052, 0.03 + 0.004 * (i % 2), C["under"] * 0.8 if i == 1 else C["indigo"], "robe", 90, 8, 0.007, 11 + i, names=["pelvis", "spine_01", "spine_02"])
-    # A rope of straw over it, its knot, its ends.
-    for i, z in enumerate((-0.02, 0.006)):
-        a = np.linspace(0, math.tau, 160)
-        p = on.lay(np.stack([0.24 * np.sin(a), -0.24 * np.cos(a), w0[2] + z + 0.012 * np.sin(a + 1)], 1), 0.05)
-        p = np.stack([np.convolve(np.concatenate([p[-11:-1, c], p[:, c], p[1:11, c]]), np.ones(21) / 21, "valid") for c in range(3)], 1)
-        rope(p, 0.0115, ["pelvis", "spine_01"], i)
-    for i in range(3):
-        a = np.linspace(0, math.tau, 30)
-        X, Y = P(math.cos(i * 1.1), -0.2, math.sin(i * 1.1)), P(-math.sin(i * 1.1) * 0.7, -0.75, math.cos(i * 1.1) * 0.7)
-        rope(KNOT + X * (np.cos(a) * 0.027)[:, None] + Y * (np.sin(a) * 0.02)[:, None], 0.0105, "pelvis", i)
-    chain = [f"cord_{k}" for k in range(4)]
-    r = np.random.default_rng(3)
-    for i, (dx, L) in enumerate(((-0.02, 0.34), (0.028, 0.27))):
-        pts = curve(KNOT, KNOT + P(dx * 0.6, -0.02, -0.05), KNOT + P(dx, -0.026, -L * 0.55), KNOT + P(dx * 1.2 + 0.01, -0.03, -L), k=44)
-        w = lambda v: Weights(len(v)).chain(chain, (KNOT[2] - v[:, 2]) / 0.085).done()
-        rope(pts, 0.0105, w, i)
-        for _ in range(16):
-            d = unit(P(0, 0, -1) + r.normal(0, 0.24, 3))
-            tube([pts[-1] - d * 0.01, pts[-1] + d * 0.035, pts[-1] + d * r.uniform(0.05, 0.08)], [0.0022, 0.0018, 0.0006], C["rope"] * 0.9, "rope", w, 4)
-    # Paper charms on threads.
-    r = np.random.default_rng(9)
-    for i, a in enumerate((-1.25, -0.85, -0.35, 0.95, 1.4)):
-        b = on.lay(w0 + P(0.25 * math.sin(a), -0.25 * math.cos(a), -0.03), 0.066)
-        L, W = r.uniform(0.11, 0.16), 0.036
-        U, S = np.meshgrid(np.linspace(-0.5, 0.5, 4), np.linspace(0, 1, 9))
-        side, o = P(math.cos(a), math.sin(a), 0), P(math.sin(a), -math.cos(a), 0)
-        v = b + P(0, 0, -0.045) + side * (U * W)[..., None] + o * (0.03 * S + 0.008 * np.sin(S * 5 + i))[..., None] + P(0, 0, -1) * (S * L)[..., None]
-        ink = ((np.abs(U) < 0.3) & (np.arange(9)[:, None] % 2 == 1)).ravel()
-        q = "a" if a < 0 else "c"
-        w = lambda v: Weights(len(v)).chain([f"tail_{q}{k}" for k in range(4)], 0.6 + (1.04 - v[:, 2]) / 0.14).done()
-        surface(v, grid(4, 9, False), C["paper"] * 0.75 * np.where(ink, 0.45, 1.0)[:, None], "wrap", 0, w(v.reshape(-1, 3)))
-        tube([b, b + P(0, 0, -0.045)], 0.0018, C["scarf"], "rope", w, 4)
 
 
 def rope(p, r, w, seed=0):
@@ -313,293 +173,23 @@ def rope(p, r, w, seed=0):
     surface(v, f, col, "rope", 0, w(v) if callable(w) else w)
 
 
-# ------------------------------------------------------------------ limbs
-
-
-def lathe_between(a, b, ra, rb, shape, col, kind, names, nz=60, na=24, seed=0):
-    a, b = np.array(a, float), np.array(b, float)
-    L = np.linalg.norm(b - a)
-    T = unit(b - a)
-    X = unit(np.cross(T, P(0, 1, 0.1)))
-    Y = np.cross(T, X)
-    t, z = np.meshgrid(np.linspace(0, math.tau, na, endpoint=False), np.linspace(0, 1, nz))
-    r, tone = shape(t, z, ra + (rb - ra) * z, L)
-    v = a + T * (z * L)[..., None] + X * (np.cos(t) * r)[..., None] + Y * (np.sin(t) * r)[..., None]
-    v = v.reshape(-1, 3)
-    f = grid(na, nz, True)
-    cen = a + T * (z.ravel() * L)[:, None]
-    if ((v - cen) * stone.normals(v, f)).sum() < 0:
-        f = f[:, ::-1]
-    surface(v, f, col(v, tone.ravel()) if callable(col) else col, kind, 0, names if isinstance(names, str) else nearness(v, names))
-
-
-def wraps(a, b, ra, rb, names, seed, turns=9):
-    def shape(t, z, r, L):
-        k = (z * turns + t / math.tau + 0.1 * np.sin(t * 2 + seed + z * 9)) % 1
-        q = np.stack([np.sin(t) * 0.05, np.cos(t) * 0.05, z * L], -1)
-        return r + 0.0055 * k ** 0.7 * (1 - smooth(k, 0.9, 1.0)) + 0.003 * fbm(q, 40.0, 3, seed) + 0.007 * np.sin(z * PI), 0.35 + 0.75 * k ** 0.6 * (1 - smooth(k, 0.88, 1.0)) + 0.3 * fbm(q, 25.0, 3, seed + 3)
-
-    lathe_between(a, b, ra, rb, shape, lambda v, k: C["wrap2"] + (C["wrap"] - C["wrap2"]) * np.clip(k, 0, 1.1)[:, None], "wrap", names, int(turns * 9), 22, seed)
-
-
-def hand(at, elbow, r, name, flip, seed):
-    """A gloved hand closed round a bar that points forward (the thumb's side)."""
-    Z = P(0, -1, 0)
-    Y = -unit(np.asarray(elbow) - at)
-    Y = unit(Y - Z * (Y @ Z))
-    X = np.cross(Y, Z) * flip
-    W = lambda x, y, z: at + X * x + Y * y + Z * z
-    rg = lambda a, rad, z: W(math.cos(a) * rad, math.sin(a) * rad, z)
-    q = Solids()
-    knuckles = []
-    for k in range(4):
-        z = (1.5 - k) * 0.0222
-        s = (1.0, 1.06, 1.02, 0.88)[k]
-        sl = 0.004 * (k - 1.5)
-        j = [rg(-0.35 + sl, r + 0.0255, z * 0.95), rg(0.75, r + 0.024 * s, z), rg(1.95, r + 0.0125, z - 0.001), rg(2.85, r + 0.0095, z - 0.002)]
-        for i, (ra, rb) in enumerate(((0.0112, 0.0106), (0.0104, 0.0094), (0.0094, 0.0084))):
-            q.limb(j[i], j[i + 1], ra * s, rb * s, 14)
-        q.ball(j[1], (0.0118 * s,) * 3)
-        knuckles.append(j[0])
-    wrist = W(0.02, -0.092, -0.006)
-    for k, kn in enumerate(knuckles):
-        q.limb(kn, W(0.024, -0.075, 0.012 - 0.012 * k), 0.0135, 0.016, 14)
-    q.limb(W(0.02, -0.03, -0.02), W(0.02, -0.08, -0.008), 0.02, 0.022)
-    q.limb(W(0.018, -0.07, -0.002), wrist, 0.025, 0.025)
-    q.limb(W(0.012, -0.06, 0.018), W(0.0, -r - 0.018, 0.036), 0.019, 0.015)
-    t = [W(0.002, -r - 0.018, 0.036), rg(-2.2, r + 0.016, 0.045), rg(-3.0, r + 0.0125, 0.043), rg(-3.75, r + 0.0125, 0.039)]
-    for i, (ra, rb) in enumerate(((0.0145, 0.0125), (0.0125, 0.0112), (0.0112, 0.0095))):
-        q.limb(t[i], t[i + 1], ra, rb, 14)
-    skin(q, 0.0026, 9000, lambda v, n: v + n * (0.0014 * ridged(v, 50.0, 2, seed))[:, None], lambda v: shade(v, C["glove"] * 1.5, C["glove"] * 0.6, 40.0, seed), "glove", name)
-    # A guard of cloth over the back of the hand.
-    U, V = np.meshgrid(np.linspace(-1, 1, 9), np.linspace(0, 1, 12))
-    v = W(0, 0, 0) + X * (0.041 + r * 0.55 + 0.006 * (1 - U ** 2) - 0.012 * U ** 2 - 0.004 * V + 0.0012 * np.sin(U * 9 + V * 7))[..., None] + Y * (-0.002 - 0.095 * V + 0.012 * (1 - np.abs(U)) * (1 - V))[..., None] + Z * (U * (0.04 - 0.006 * V))[..., None]
-    f = grid(9, 12, False)
-    if (stone.normals(v.reshape(-1, 3), f) @ X).sum() < 0:
-        f = f[:, ::-1]
-    surface(v, f, shade(v.reshape(-1, 3), C["tunic"], C["robe2"], 30.0, seed), "robe", 0, name)
-    return wrist
-
-
-def arms():
-    for s, x, g, r in (("r", -1, GRIP_R, 0.0165), ("l", 1, GRIP_L, 0.021)):
-        E = BONES[f"lowerarm_{s}"]["at"]
-        w = hand(g, E, r, f"hand_{s}", 1 if s == "r" else -1, 3 if s == "r" else 5)
-        d = unit(E - w)
-        wraps(E - d * 0.0, w - d * 0.012, 0.05, 0.031, [f"lowerarm_{s}", f"hand_{s}"], 2 if s == "r" else 7, 9)
-        a = np.linspace(0, math.tau * 3, 40)
-        F1 = unit(np.cross(d, P(0, 1, 0)))
-        F2 = np.cross(d, F1)
-        tube(w + d * 0.02 + F1 * (0.036 * np.cos(a))[:, None] + F2 * (0.036 * np.sin(a))[:, None] + d * (a / a[-1] * 0.018)[:, None], 0.0028, C["scarf"], "rope", f"lowerarm_{s}", 5)
-        q = Solids()
-        q.limb(BONES[f"upperarm_{s}"]["at"], E, 0.062, 0.052)
-        skin(q, 0.012, 900, None, C["indigo"], "robe", [f"upperarm_{s}", f"lowerarm_{s}", f"clavicle_{s}"])
-
-
-def legs():
-    for s, x in (("l", 1), ("r", -1)):
-        a = BONES[f"foot_{s}"]["at"]
-        K = BONES[f"calf_{s}"]["at"]
-        g = lambda f, o, z: P(a[0] + x * -o, a[1] - f, z)
-        q = Solids()
-        q.limb(a + P(0, 0, 0.03), g(-0.035, 0, 0.055), 0.045, 0.04)
-        q.limb(a, g(0.08, 0.0, 0.05), 0.045, 0.036)
-        q.limb(g(0.06, 0.012, 0.045), g(0.125, 0.018, 0.036), 0.034, 0.028)
-        q.limb(g(0.05, -0.018, 0.04), g(0.12, -0.02, 0.033), 0.033, 0.027)
-        q.limb(g(0.12, 0.026, 0.034), g(0.19, 0.03, 0.03), 0.021, 0.017)
-        for o, L in ((0.0, 0.18), (-0.016, 0.17), (-0.032, 0.155)):
-            q.limb(g(0.11, o - 0.006, 0.032), g(L, o - 0.008, 0.028), 0.019, 0.015)
-        F = [f"foot_{s}", f"ball_{s}"]
-        skin(q, 0.005, 2600, lambda v, n: v + n * (0.003 * ridged(v, 20.0, 3, 3))[:, None], lambda v: shade(v, C["tunic"], C["robe2"], 20.0, 3), "robe", F)
-        for i in range(24):
-            f = -0.07 + 0.012 * i
-            w = 0.042 - 0.008 * smooth(-f, 0.0, 0.07) - 0.02 * smooth(f, 0.15, 0.2)
-            t = np.linspace(-1, 1, 6)
-            tube(np.array([g(f, u * w - 0.002, 0.008) for u in t]), 0.0076, C["straw"] * (0.75 + 0.2 * (i % 2)), "rope", lambda v: nearness(v, F), 5)
-        for p in ([g(0.135, 0.008, 0.02), g(0.12, 0.006, 0.07), g(0.05, 0.035, 0.075), g(-0.02, 0.05, 0.06)], [g(0.135, 0.008, 0.02), g(0.12, 0.004, 0.07), g(0.05, -0.04, 0.075), g(-0.02, -0.05, 0.06)]):
-            tube(curve(*p, k=12), 0.006, C["rope"], "rope", lambda v: nearness(v, F), 6)
-        t = np.linspace(0, math.tau * 2, 30)
-        tube(np.stack([a[0] + 0.05 * np.cos(t), a[1] + 0.05 * np.sin(t), 0.11 + 0.03 * t / t[-1]], 1), 0.0055, C["rope"], "rope", f"foot_{s}", 6)
-        wraps(K + P(0, 0.01, -0.02), a + P(0, 0, 0.02), 0.064, 0.044, [f"calf_{s}", f"foot_{s}"], 21, 10)
-        q = Solids()
-        q.limb(BONES[f"thigh_{s}"]["at"], K, 0.095, 0.065)
-        skin(q, 0.016, 700, None, C["hakama2"], "hakama", ["pelvis", f"thigh_{s}", f"calf_{s}"])
-
-
-# ------------------------------------------------------------------ cloth
-
-
-def hakama():
-    """Pleated trousers: rings from the sash down, a saw of knife pleats that deepens to the hem."""
-    nu, nv = 120, 44
-    for s, x in (("l", 1), ("r", -1)):
-        S = np.linspace(0, 1, nv)
-        A, SS = np.meshgrid(np.linspace(0, math.tau, nu, endpoint=False), S)
-        top, low = 1.07, 0.055
-        z = top + (low - top) * S
-        cx = x * np.interp(S, [0, 0.14, 0.5, 1], [0.04, 0.085, 0.12, 0.135])
-        rx = np.interp(S, [0, 0.12, 0.45, 0.8, 1], [0.105, 0.125, 0.155, 0.205, 0.235])
-        ry = np.interp(S, [0, 0.12, 0.45, 0.8, 1], [0.128, 0.15, 0.165, 0.205, 0.235])
-        pl = (A / math.tau * 15) % 1
-        pl = np.where(pl < 0.78, pl / 0.78, (1 - pl) / 0.22) - 0.5
-        amp = (0.012 + 0.03 * SS) * smooth(SS, -0.05, 0.08)
-        soft = 0.016 * np.sin(A * 3 + SS * 4 + x) * SS + 0.012 * fbm(np.stack([np.sin(A), np.cos(A), SS * 2.2], -1), 2.2, 3, 5 if x > 0 else 9) * SS
-        rr = pl * amp + soft
-        X = (rx[:, None] + rr) * np.sin(A)
-        # Between the legs there is no room for all of it.
-        inner = X * x < 0
-        X = np.where(inner, (rx * np.interp(S, [0, 0.2, 0.6, 1], [0.35, 0.6, 0.72, 0.8]))[:, None] * np.sin(A) + 1.25 * rr * np.sin(A), X)
-        X = np.where(inner & (np.abs(np.sin(A)) > 0.5), X - x * 0.02 * np.sin(A * 9 + SS * 3) * smooth(SS, 0.1, 0.5), X)
-        v = np.stack([cx[:, None] + X, -(ry[:, None] + rr) * np.cos(A), z[:, None] + 0 * A], -1).reshape(-1, 3)
-        a = np.arctan2(np.sin(A) * x, np.cos(A)).ravel()  # 0 front, + outward
-        zz = v[:, 2]
-        up = smooth(zz, 0.42, 0.6)
-        w = Weights(len(v)).near(v, ["pelvis", f"thigh_{s}"], up, 4.0)
-        hip = smooth(zz, 0.86, 1.0)
-        w.w *= (1 - hip)[:, None]
-        w.add("pelvis", hip)
-        for d, k in ring(a, dict(f=0.0, o=PI / 2, b=PI, i=-PI / 2)).items():
-            w.chain([f"hem_{s}{d}{j}" for j in range(3)], np.clip((0.56 - zz) / 0.16, 0, 3), (1 - up) * (1 - hip) * k)
-        t = np.clip(0.55 + 0.5 * fbm(v, 5.0, 3, 2) + 0.55 * pl.ravel() * (0.4 + 0.6 * SS.ravel()), 0, 1.2)[:, None]
-        col = C["hakama2"] + (C["hakama"] - C["hakama2"]) * t
-        col = col * (1 - 0.6 * inner.ravel() * smooth(np.abs(np.sin(A)).ravel(), 0.3, 0.9))[:, None]
-        surface(v, grid(nu, nv, True)[:, ::-1], col, "hakama", 0.75 * smooth(SS.ravel(), 0.9, 1.0), w.done())
-
-
-def sleeves():
-    """Wide, open below the elbow, cut short and frayed; the pocket hangs."""
-    nu, nv = 64, 34
-    for s, x in (("l", 1), ("r", -1)):
-        S = np.linspace(0, 1, nv)
-        c = curve(P(x * 0.085, 0, 1.485), P(x * 0.18, 0.005, 1.475), P(x * 0.265, 0.012, 1.37), P(x * 0.345, 0.018, 1.23), P(x * 0.405, 0.0, 1.08), P(x * 0.44, -0.015, 0.93), k=nv)
-        T = unit(np.gradient(c, axis=0))
-        X = unit(np.cross(P(0, -1, 0), T)) * x  # outward
-        Y = np.cross(T, X)
-        Y *= np.sign(Y[:, 1])[:, None]  # to the back
-        A, SS = np.meshgrid(np.linspace(0, math.tau, nu, endpoint=False), S)
-        r = np.interp(S, [0, 0.12, 0.45, 0.75, 1], [0.078, 0.078, 0.092, 0.125, 0.145])[:, None]
-        fold = 0.011 * np.sin(A * 7 + SS * 5 + x) * smooth(SS, 0.15, 0.7) + 0.02 * ridged(np.stack([np.sin(A) * 0.35, np.cos(A) * 0.35, SS * 0.9], -1), 3.0, 3, 6) * smooth(SS, 0.0, 0.3) - 0.008
-        back = 1 + 0.38 * np.clip(np.cos(A), 0, 1) * smooth(SS, 0.3, 1.0)
-        v = c[:, None] + X[:, None] * (np.sin(A) * (r * 0.86 + fold))[..., None] + Y[:, None] * (np.cos(A) * (r * back + fold))[..., None]
-        v = v.reshape(-1, 3)
-        up = 1 - smooth(SS.ravel(), 0.5, 0.68)
-        w = Weights(len(v)).near(v, [f"clavicle_{s}", f"upperarm_{s}", f"lowerarm_{s}", "spine_03"], up, 5.0)
-        a = A.ravel()  # 0 back, + outward
-        dirs = dict(b=0.35, f=PI - 0.35, u=-PI / 2)
-        for d, k in ring(a, dirs).items():
-            w.chain([f"slv_{s}{d}{j}" for j in range(3)], np.clip((SS.ravel() - 0.56) / 0.147, 0, 3), (1 - up) * k)
-        t = np.clip(0.5 + 0.5 * fbm(v, 7.0, 3, 2) + 14 * fold.ravel(), 0, 1.2)[:, None]
-        col = C["robe2"] + (C["robe"] - C["robe2"]) * t
-        f = grid(nu, nv, True)
-        cen = np.repeat(c, nu, 0)
-        if ((v - cen) * stone.normals(v, f)).sum() < 0:
-            f = f[:, ::-1]
-        surface(v, f, col, "robe", smooth(SS.ravel(), 0.76, 1.0), w.done())
-
-
-def tails():
-    nu, nv = 26, 34
-    for i, (q, (a0, L)) in enumerate(TAILS.items()):
-        half = 0.44 if abs(a0) < 1 else 0.5
-        U, S = np.meshgrid(np.linspace(-1, 1, nu), np.linspace(0, 1, nv))
-        a = a0 + half * U * (1 + 0.12 * S)
-        r = 0.168 + 0.14 * S * 1.0 + 0.02 * np.sin(U * 6 + i * 2 + S * 2) * smooth(S, 0.03, 0.4) + 0.01 * np.sin(U * 13 + i) * S
-        v = np.stack([r * np.sin(a), -r * 0.86 * np.cos(a), 1.055 - L * S - 0.03 * U * U * S], -1).reshape(-1, 3)
-        w = Weights(len(v)).chain([f"tail_{q}{k}" for k in range(4)], S.ravel() * 4 + 0.25, 1.0)
-        pin = 1 - smooth(S.ravel(), 0.02, 0.2)
-        w.w *= (1 - pin)[:, None]
-        w.add("pelvis", pin)
-        t = np.clip(0.45 + 0.5 * fbm(v, 6.0, 3, i) + 0.35 * np.sin(U * 6 + i * 2 + S * 2).ravel(), 0, 1.2)[:, None]
-        col = C["robe2"] + (C["robe"] - C["robe2"]) * t
-        f = grid(nu, nv, False)
-        if (stone.normals(v, f) * v * P(1, 1, 0)).sum() < 0:
-            f = f[:, ::-1]
-        torn = np.maximum(smooth(S.ravel(), 0.55, 1.0), 0.8 * smooth(np.abs(U.ravel()), 0.86, 1.0) * smooth(S.ravel(), 0.1, 0.5))
-        surface(v, f, col, "robe", torn, w.done())
-
-
-def scarf():
-    n = P(0, -0.005, 1.555)
-    for i, (z, rx, ry, h, th, tx, ty) in enumerate(((-0.022, 0.115, 0.11, 0.036, 0.03, 0.1, -0.1), (0.018, 0.098, 0.1, 0.036, 0.028, -0.1, 0.16), (0.05, 0.086, 0.094, 0.026, 0.024, 0.1, -0.06))):
-        nu, nv = 84, 22
-        A, B = np.meshgrid(np.linspace(0, math.tau, nu, endpoint=False), np.linspace(0, math.tau, nv, endpoint=False))
-        q = np.stack([np.cos(A) * 0.25, np.sin(A) * 0.25, np.sin(B) * 0.7 + i], -1)
-        cr = ridged(q, 1.9, 4, 3 + i) - 0.4
-        k = 1 + 0.55 * cr + 0.12 * np.sin(B * 6 + A * 3 + 3 * fbm(q, 1.2, 2, i))
-        wob = 0.35 * np.sin(A * 2 + i) + 0.2 * np.sin(A * 3 + 2 * i)
-        rr = np.cos(B) * th * k
-        zz = np.sin(B + wob * 0.4) * h * k + z + tx * rx * np.sin(A) + ty * ry * np.cos(A)
-        v = (np.stack([(rx + rr) * np.sin(A), -(ry + rr) * np.cos(A), zz], -1) + n + P(0, -0.012, 0) * i).reshape(-1, 3)
-        f = np.concatenate([grid(nu, nv, True), np.stack([(nv - 1) * nu + np.arange(nu), (nv - 1) * nu + (np.arange(nu) + 1) % nu, (np.arange(nu) + 1) % nu, np.arange(nu)], 1)])
-        mid = (np.stack([rx * np.sin(A), -ry * np.cos(A), z + 0 * A], -1) + n).reshape(-1, 3)
-        if ((v - mid) * stone.normals(v, f)).sum() < 0:
-            f = f[:, ::-1]
-        t = np.clip(0.6 + 1.1 * cr, 0, 1.15).ravel()[:, None]
-        surface(v, f, C["scarf2"] + (C["scarf"] - C["scarf2"]) * t, "scarf", 0, nearness(v, ["spine_03", "neck_01"], 3.0))
-    # The two long ends.
-    for q, (a0, m, L, sw) in SCARF.items():
-        d = unit(P(-0.25 + sw * 1.4, 1, -0.75))
-        side = unit(np.cross(d, P(0, 0, 1)))
-        up = np.cross(side, d)
-        nu, nv = 22, m * 9
-        U, S = np.meshgrid(np.linspace(-1, 1, nu), np.linspace(0, 1, nv))
-        wd = (0.05 + (0.165 if q == "m" else 0.1) * smooth(S, 0, 0.45)) * (1 - 0.12 * smooth(S, 0.8, 1))
-        wave = 0.03 * np.sin(U * 5 + S * 4 + sw * 9) * (1.1 - 0.5 * S) + 0.012 * np.sin(U * 11 + S * 9)
-        v = (a0 + d * (S * L * m)[..., None] + side * (U * wd)[..., None] + up * (wave * smooth(S, 0, 0.12))[..., None]).reshape(-1, 3)
-        w = Weights(len(v)).chain([f"scarf_{q}{k}" for k in range(m)], S.ravel() * m, 1.0)
-        pin = 1 - smooth(S.ravel(), 0.0, 0.06)
-        w.w *= (1 - pin)[:, None]
-        w.add("spine_03", pin)
-        t = np.clip(0.55 + 0.4 * fbm(v, 5.0, 3, 4) + 8 * wave.ravel(), 0, 1.15)[:, None]
-        torn = np.maximum(smooth(S.ravel(), 0.6, 1.0), 0.9 * smooth(np.abs(U.ravel()), 0.8, 1.0) * smooth(S.ravel(), 0.12, 0.5))
-        surface(v, grid(nu, nv, False), C["scarf2"] + (C["scarf"] - C["scarf2"]) * t, "scarf", torn, w.done())
-
-
 # ------------------------------------------------------------------ the head
 
 
-def head():
+def hair():
+    """Black, tied low; loose locks from under the brim, past the mask."""
     c = P(0, -0.018, 1.725)
-    s = Solids()
-    s.ball(c + P(0, 0.012, 0.02), (0.082, 0.098, 0.108))
-    s.limb(c + P(0, -0.012, -0.05), c + P(0, -0.02, -0.08), 0.066, 0.055)
-    skin(s, 0.007, 3000, lambda v, n: v + n * (0.006 * ridged((v - c) * (1, 1, 0.35), 16.0, 3, 6))[:, None], C["dark"], "robe", ["neck_01", "Head"])
-    # The mask: an egg of stiff paper, creased, a hint of brow and nose under it. Its ink is the shader's.
-    nu, nv = 44, 60
-    U, V = np.meshgrid(np.linspace(-1, 1, nu), np.linspace(0, 1, nv))
-    zz = 0.118 - 0.245 * V
-    half = 1.12 * np.where(V < 0.42, np.sqrt(np.clip(1 - ((0.42 - V) / 0.47) ** 2, 0, 1)), np.clip(1 - ((V - 0.42) / 0.6) ** 2.3, 0, 1) ** 0.62)
-    half = np.maximum(half, 0.02)
-    A = U * half * (1 + 0.02 * noise(np.stack([V, U * 0, U * 0], -1), 14.0, 3))
-    rx, ry = 0.087 * (1 - 0.18 * smooth(V, 0.45, 1.0)), 0.112
-    d = np.stack([np.sin(A) * rx, -np.cos(A) * ry, zz], -1)
-    x = d[..., 0] / 0.087
-    nose = 0.017 * np.exp(-((x / 0.17) ** 2)) * smooth(V, 0.36, 0.62) * (1 - smooth(V, 0.63, 0.7))
-    brow = 0.006 * np.exp(-(((V - 0.36) / 0.05) ** 2)) * (1 - smooth(np.abs(x), 0.55, 0.9)) - 0.006 * np.exp(-(((V - 0.46) / 0.05) ** 2)) * np.exp(-(((np.abs(x) - 0.42) / 0.2) ** 2))
-    chin = 0.006 * np.exp(-(((V - 0.9) / 0.07) ** 2)) * np.exp(-((x / 0.35) ** 2))
-    d[..., 1] -= nose + brow + chin + 0.004
-    d[..., 1] += 0.012 * smooth(np.abs(U), 0.8, 1.0) * fbm(np.stack([V, np.sign(U), U * 0], -1), 6.0, 2, 8)
-    v = (c + d).reshape(-1, 3)
-    f = grid(nu, nv, False)
-    if (stone.normals(v, f)[:, 1]).sum() > 0:
-        f = f[:, ::-1]
-    surface(v, f, C["paper"], "paper", 0, "Head")
-    for q in (-1, 1):
-        b = c + P(q * 0.083, -0.03, 0.035)
-        tube(curve(b, c + P(q * 0.095, 0.02, 0.04), c + P(q * 0.07, 0.09, 0.035), c + P(0, 0.115, 0.03), k=14), 0.0028, C["scarf"], "rope", "Head", 5)
-    hat()
-    # Black hair, tied low.
     r = np.random.default_rng(3)
     chain = [f"hair_{k}" for k in range(5)]
     root = P(0, 0.085, 1.675)
     ax = unit(P(0, 0.3, -1))
-    for i in range(110):
+    for i in range(240):
         o = r.normal(0, 1, 3)
         L = r.uniform(0.34, 0.58)
         t = np.linspace(0, 1, 13)[:, None]
         p = root + o * 0.011 * (1 + 2.0 * t * (1 - 0.3 * t)) + ax * L * t + P(0, 0.05, 0) * np.sin(t * 3) * L * 0.5 + r.normal(0, 1, 3) * 0.014 * t ** 2
         w = lambda v: Weights(len(v)).chain(chain, np.clip((v - root) @ ax / 0.104, 0, 5)).done()
-        tube(p, 0.0062 * (1 - 0.8 * t[:, 0] ** 2), C["hair"] * r.uniform(0.7, 1.6), "hair", w, 4, flat=0.45)
+        tube(p, 0.0036 * (1 - 0.8 * t[:, 0] ** 2), C["hair"] * r.uniform(0.7, 1.6), "hair", w, 4, flat=0.45)
     for i in range(16):  # loose locks from under the brim, past the mask
         q = r.choice([-1, 1])
         b = c + P(q * r.uniform(0.07, 0.09), r.uniform(-0.05, 0.03), 0.05)
@@ -778,13 +368,423 @@ def cord(chain, at, step, L):
         tube(e + d * np.linspace(0, r.uniform(0.045, 0.065), 4)[:, None], [0.0014, 0.0016, 0.0014, 0.0005], C["scarf"], "rope", w, 3)
 
 
+
+# ------------------------------------------------------------------ the figure of the picture, at rest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def concept():
+    """The concept's own functions, told to stand straight. Every change to them is here."""
+    path = os.path.join(HERE, "blade_concept.py")
+    src = open(path).read()
+    src = src[: src.index("def hash_(a, s):")] + "\n" + src[src.index("class Night(K.Sky):") : src.index('if not K.reuse("blade"):')]
+
+    def sub(a, b, n=1):
+        nonlocal src
+        assert src.count(a) == n, (a, src.count(a))
+        src = src.replace(a, b)
+
+    # It looks straight ahead, its feet too.
+    sub('R = limb(J["neck"], J["waist"], P(0.35, -1, 0))', 'R = limb(J["neck"], J["waist"], P(0, -1, 0))')
+    sub('(("R", unit(P(-0.35, -1, 0))), ("L", unit(P(1, -0.45, 0))))', '(("R", unit(P(0, -1, 0))), ("L", unit(P(0, -1, 0))))')
+    sub("d = unit(P(0.25, -1, 0))", "d = unit(P(0, -1, 0))")
+    # The scabbard is held with the thumb to its mouth.
+    sub('("L", SAYA, 0.021, -1)', '("L", -SAYA, 0.021, -1)')
+    # No wind in the ropes and charms.
+    sub("pts = curve(k, k + P(dx * 0.6, -0.03, -0.05), k + P(dx - 0.05, -0.035, -L * 0.55), k + P(dx - 0.13, -0.02, -L), k=200)", "pts = curve(k, k + P(dx * 0.5, -0.02, -0.05), k + P(dx * 0.8, -0.026, -L * 0.55), k + P(dx * 0.9, -0.03, -L), k=200)")
+    sub("d = unit(P(-0.45, 0, -1) + r.normal(0, 0.22, 3))", "d = unit(P(0, 0, -1) + r.normal(0, 0.22, 3))")
+    sub("drop = b + P(-0.012, -0.006, -0.05)", "drop = b + P(0, 0, -0.05)")
+    sub("P(-1, 0, 0) * (lift * S ** 1.5 * L)[..., None]", "R @ P(math.sin(a), -math.cos(a), 0) * (0.25 * lift * S ** 1.5 * L)[..., None]")
+    # Hat, hair and weapons are the game's own.
+    i, j = src.index("    hat(c + R @ P(0.0, 0.012, 0.088)"), src.index("def strands(paths")
+    src = src[:i] + "\n\n" + src[j:]
+    g = {"__file__": path, "__name__": "blade_concept"}
+    argv, sys.argv = sys.argv, ["blade"]
+    exec(compile(src, path, "exec"), g)
+    sys.argv = argv
+    g["J"].update(
+        pelvis=P(0, 0, 0.98), waist=P(0, 0, 1.12), chest=P(0, 0, 1.34), neck=P(0, -0.005, 1.55), head=P(0, -0.018, 1.715),
+        **{f"{n}{q}": P(x * a, b, c) for q, x in (("R", -1), ("L", 1)) for n, a, b, c in (("sh", 0.18, 0.005, 1.485), ("el", 0.345, 0.02, 1.245), ("ha", 0.492, -0.068, 0.915), ("hip", 0.085, 0, 0.92), ("kn", 0.112, -0.012, 0.51), ("an", 0.12, 0.015, 0.12))},
+    )
+    g["FACE"], g["BLADE"], g["SAYA"] = unit(P(0, -1, 0)), P(0, -1, 0), P(0, 1, 0)
+    return g
+
+
+def garments(g, R):
+    """The concept's cloth, let fall in still air."""
+    K, J, sm, torn = g["K"], g["J"], g["smooth"], g["torn"]
+    s = g["Solids"]()
+    s.limb(J["pelvis"], J["chest"], 0.15, 0.17)
+    s.limb(J["chest"], J["neck"], 0.17, 0.09)
+    s.ball(J["pelvis"], (0.17, 0.145, 0.13))
+    for q in "RL":
+        s.limb(J["hip" + q], J["kn" + q], 0.098, 0.07)
+        s.limb(J["kn" + q], J["an" + q], 0.07, 0.05)
+        s.limb(J["sh" + q], J["el" + q], 0.07, 0.052)
+        s.limb(J["el" + q], J["ha" + q], 0.052, 0.036)
+    v, f = s.melt(1.0, 0.02, 7000, lambda v, n: v)
+    put_, grid_ = g["put"], g["grid"]
+    hull = put_(v, f, None, "hull")
+    ground = put_(P(-6, -4, 0.03, 6, -4, 0.03, 6, 4, 0.03, -6, 4, 0.03).reshape(4, 3), np.array([[0, 1, 2, 3]]), None, "floor")
+    # Between the legs a wall of still air: neither leg's cloth goes over to the other.
+    wall = put_(P(0, -0.6, 0.0, 0, 0.6, 0.0, 0, 0.6, 0.86, 0, -0.6, 0.86).reshape(4, 3), np.array([[0, 1, 2, 3]]), None, "wall")
+    legs = [g["hakama_leg"]("R"), g["hakama_leg"]("L")]
+    for p, x in zip(legs, (-1, 1)):
+        v = p[0]
+        low = sm(1.0 - v[:, 2], 0.05, 0.3)
+        v[:, 0] = np.where(v[:, 0] * x < 0.02 * low, x * (0.02 * low + 0.12 * np.abs(v[:, 0]) * low) + (1 - low) * v[:, 0], v[:, 0])
+    out = g["drape"](legs, [hull, ground, wall], frames=30, stiff=7, gap=0.008, mass=0.25, tag="hakama-rest")
+    for p, v in zip(legs, out):
+        S = 1 - p[2][:, 1]
+        t = 0.75 + 0.4 * fbm(v, 5.0, 3, 2)
+        g["hang"](p, v, g["HAKAMA"], "hakama", col=np.repeat(t[:, None], 3, 1), mask=np.stack([S * 0, S * 0, 0.8 * sm(S, 0.72, 1.0)], 1))
+    sl = [g["sleeve"]("R"), g["sleeve"]("L")]
+    out = g["drape"](sl, [hull], frames=30, stiff=4, gap=0.007, mass=0.2, tag="sleeves-rest")
+    for p, v in zip(sl, out):
+        torn(p, v, g["ROBE"], "sleeve", thick=0.0)
+    over = [bpy.data.objects.new("o", o.data) for o in bpy.data.objects if o.name.startswith("hakama")]
+    for o in over:
+        bpy.context.scene.collection.objects.link(o)
+    tl = g["tail"]
+    tails = [tl(-0.8, 0.5, 0.6, 1, R, 0.0), tl(0.8, 2.3, 0.72, 2, R, 0.0), tl(2.1, 3.9, 0.95, 3, R, 0.0), tl(3.7, 5.35, 0.88, 5, R, 0.0)]
+    out = g["drape"](tails, [hull, *over, ground], frames=24, stiff=4, gap=0.008, mass=0.2, gravity=0.6, tag="tails-rest")
+    for p, v in zip(tails, out):
+        torn(p, v, g["ROBE"], "tail", thick=0.0)
+    for q, (a0, m, L, sw) in SCARF.items():
+        d = unit(P(-0.25 + sw * 1.4, 1, -0.75))
+        side = unit(np.cross(d, P(0, 0, 1)))
+        up = np.cross(side, d)
+        nu, nv = 44, m * 18
+        U, S = np.meshgrid(np.linspace(-1, 1, nu), np.linspace(0, 1, nv))
+        wd = (0.05 + (0.165 if q == "m" else 0.1) * smooth(S, 0, 0.45)) * (1 - 0.12 * smooth(S, 0.8, 1))
+        n = np.stack([U * 0.9, S * 1.6, U * 0 + sw * 7], -1)
+        wave = 0.026 * np.sin(U * 5 + S * 4 + sw * 9) * (1.1 - 0.5 * S) + 0.03 * (ridged(n, 1.6, 3, 4) - 0.5) + 0.008 * np.sin(U * 13 + S * 9)
+        v = (a0 + d * (S * L * m)[..., None] + side * (U * wd)[..., None] + up * (wave * smooth(S, 0, 0.12))[..., None]).reshape(-1, 3)
+        torn((v, grid_(nu, nv, False), np.stack([U * 0.5 + 0.5, 1 - S], -1).reshape(-1, 2), None), v, g["REDTORN"], "ribbon-" + q, 0.0)
+    for o in (hull, ground, wall, *over):
+        bpy.data.objects.remove(o)
+
+
+# ------------------------------------------------------------------ which bone holds what
+
+TRUNK = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "clavicle_l", "clavicle_r"]
+
+
+def hold(phase, name, mat, v, uv):
+    near = lambda *n, sharp=5.0: Weights(len(v)).near(v, list(n), 1.0, sharp)
+    s = "l" if v[:, 0].mean() > 0 else "r"
+    x = 1 if s == "l" else -1
+    if phase == "torso":
+        return near(*TRUNK, "upperarm_l", "upperarm_r")
+    if phase == "dress":
+        if name.startswith("collar"):
+            return near(*TRUNK)
+        if name.startswith("sash"):
+            return near("pelvis", "spine_01", "spine_02")
+        if name.startswith("charm") or (mat == "thread" or mat == "red"):
+            q = "a" if v[:, 0].mean() < 0 else "c"
+            return Weights(len(v)).chain([f"tail_{q}{k}" for k in range(4)], np.clip(0.6 + (1.04 - v[:, 2]) / 0.14, 0, 4))
+        if v[:, 2].min() < 1.0 and v[:, 1].max() < -0.1:
+            return Weights(len(v)).chain([f"cord_{k}" for k in range(4)], np.clip((KNOT[2] - 0.02 - v[:, 2]) / 0.085, 0, 4))
+        return near("pelvis", "spine_01")
+    if phase == "arms":
+        if name.startswith("wraps"):
+            return near(f"lowerarm_{s}", f"hand_{s}")
+        if name.startswith("arm"):
+            return near(f"upperarm_{s}", f"lowerarm_{s}", f"clavicle_{s}")
+        return Weights(len(v)).add(f"lowerarm_{s}" if mat == "red" else f"hand_{s}", 1.0)
+    if phase == "feet":
+        return near(f"calf_{s}", f"foot_{s}") if name.startswith("wraps") else near(f"foot_{s}", f"ball_{s}")
+    if phase == "head":
+        return near("neck_01", "Head") if name.startswith("cowl") else Weights(len(v)).add("Head", 1.0)
+    if phase == "neck":
+        return near("spine_03", "neck_01", sharp=3.0)
+    zz = v[:, 2]
+    if name.startswith("hakama"):
+        a = uv[:, 0] * math.tau
+        a = np.arctan2(np.sin(a) * x, np.cos(a))
+        up = smooth(zz, 0.42, 0.6)
+        w = near("pelvis", f"thigh_{s}", sharp=4.0)
+        hip = smooth(zz, 0.86, 1.0)
+        w.w *= (up * (1 - hip))[:, None]
+        w.add("pelvis", hip)
+        for d, k in ring(a, dict(f=0.0, o=PI / 2, b=PI, i=-PI / 2)).items():
+            w.chain([f"hem_{s}{d}{j}" for j in range(3)], np.clip((0.56 - zz) / 0.16, 0, 3), (1 - up) * (1 - hip) * k)
+        return w
+    if name.startswith("sleeve"):
+        S = np.clip((1 - uv[:, 1]) / 0.93, 0, 1)
+        A, E, H = (BONES[f"{b}_{s}"]["at"] for b in ("upperarm", "lowerarm", "hand"))
+        c = curve(A, E, H, k=60)
+        i = np.argmin(((v[:, None] - c[None]) ** 2).sum(-1), 1)
+        T = unit(np.gradient(c, axis=0))[i]
+        X = unit(np.cross(P(0, -1, 0), T)) * x
+        Y = np.cross(T, X)
+        Y *= np.where(Y[:, 1:2] < 0, -1, 1)
+        d = v - c[i]
+        a = np.arctan2((d * X).sum(1), (d * Y).sum(1))
+        up = 1 - smooth(S, 0.52, 0.76)
+        w = near(f"clavicle_{s}", f"upperarm_{s}", f"lowerarm_{s}", "spine_03")
+        w.w *= up[:, None]
+        for q, k in ring(a, dict(b=0.35, f=PI - 0.35, u=-PI / 2)).items():
+            w.chain([f"slv_{s}{q}{j}" for j in range(3)], np.clip((1.2 - zz) / 0.115, 0, 3), (1 - up) * k)
+        return w
+    if name.startswith("tail"):
+        a = np.arctan2(v[:, 0], -v[:, 1] / 0.86)
+        pin = 1 - smooth(1.06 - zz, 0.01, 0.12)
+        w = Weights(len(v)).add("pelvis", pin)
+        for q, k in ring(a, {q: t[0] for q, t in TAILS.items()}).items():
+            w.chain([f"tail_{q}{j}" for j in range(4)], np.clip((1.04 - zz) / (TAILS[q][1] / 4), 0, 4), k * (1 - pin))
+        return w
+    if name.startswith("ribbon"):
+        q = name[7]
+        m = SCARF[q][1]
+        S = 1 - uv[:, 1]
+        pin = 1 - smooth(S, 0.0, 0.06)
+        return Weights(len(v)).add("spine_03", pin).chain([f"scarf_{q}{k}" for k in range(m)], S * m, 1 - pin)
+    raise KeyError((phase, name))
+
+
+# ------------------------------------------------------------------ thinned, unwrapped, baked
+
+#      triangles each, by the start of a name
+BUDGET = dict(torso=11000, collar=2600, sash=2600, tube=0.34, charm=1.0, finger=1100, palm=2600, thumb=900, wraps=5200, tekko=0.5, arm=900, foot=2600, mask=5200, cowl=2400, scarf=5200, hakama=15000, sleeve=11000, tail=9500, studs=1.0, ribbon=9500)
+SIZE = int(os.environ.get("BLADE_SIZE", 4096))
+
+
+def gather(g):
+    """The concept's objects by the function that made them."""
+    out, seen = [], set(bpy.data.objects)
+
+    def step(phase, fn, *a):
+        r = fn(*a)
+        for o in sorted((o for o in bpy.data.objects if o not in seen and o.type == "MESH"), key=lambda o: o.name):
+            out.append((phase, o))
+            seen.add(o)
+        g["K"].say(phase)
+        return r
+
+    g["mats"]()
+    seen.update(bpy.data.objects)
+    on, R = step("torso", g["torso"])
+    step("dress", g["dress"], on, R)
+    step("arms", g["arms"])
+    step("feet", g["feet"])
+    step("head", g["head"])
+    step("neck", g["neck_wrap"])
+    step("cloth", garments, g, R)
+    return out
+
+
+def real(o, name):
+    """An object as a plain mesh, its modifiers done."""
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()), preserve_all_data_layers=True, depsgraph=bpy.context.evaluated_depsgraph_get())
+    q = bpy.data.objects.new(name, me)
+    q.matrix_world = o.matrix_world.copy()
+    bpy.context.scene.collection.objects.link(q)
+    return q
+
+
+def only(objects, active):
+    bpy.context.view_layer.update()
+    for o in bpy.context.view_layer.objects:
+        if o:
+            o.select_set(False)
+    for o in objects:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = active
+
+
+def points(me):
+    v = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get("co", v)
+    return v.reshape(-1, 3).astype(float)
+
+
+def bake_figure():
+    g = concept()
+    made = gather(g)
+    highs, lows = [], []
+    for i, (phase, o) in enumerate(made):
+        stem = o.name.split(".")[0]
+        hi = real(o, f"hi{i}")
+        tris = sum(len(p.vertices) - 2 for p in hi.data.polygons)
+        want = BUDGET[stem.split("-")[0]]
+        lo = real(o, f"lo{i}")
+        ratio = want if want <= 1 else min(1.0, want / tris)
+        if ratio < 1:
+            m = lo.modifiers.new("thin", "DECIMATE")
+            m.ratio = ratio
+            new = bpy.data.meshes.new_from_object(lo.evaluated_get(bpy.context.evaluated_depsgraph_get()), preserve_all_data_layers=True, depsgraph=bpy.context.evaluated_depsgraph_get())
+            lo.modifiers.clear()
+            lo.data = new
+        lo.data.polygons.foreach_set("use_smooth", np.ones(len(lo.data.polygons), bool))
+        if "sharp_edge" in lo.data.attributes:
+            lo.data.attributes.remove(lo.data.attributes["sharp_edge"])
+        highs.append(hi)
+        lows.append((phase, stem, hi.data.materials[0].name if hi.data.materials else "", lo))
+        bpy.data.objects.remove(o)
+    # One sheet for all of it.
+    for _p, _s, _m, lo in lows:
+        me = lo.data
+        a = me.uv_layers.new(name="atlas", do_init=False)
+        me.uv_layers.active = a
+        a.active_render = True
+    only([l[3] for l in lows], lows[0][3])
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=0.0, area_weight=0.3)
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, margin=0.0008, shape_method="AABB")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    g["K"].say("unwrapped")
+    s = bpy.context.scene
+    s.render.engine = "CYCLES"
+    s.cycles.device = "CPU"
+    s.cycles.use_denoising = False
+    b = s.render.bake
+    b.use_selected_to_active, b.use_clear, b.margin = True, False, 6
+    mats = {m for hi in highs for m in hi.data.materials if m}
+    sheets = {}
+    for name in ("color", "orm", "normal"):
+        im = bpy.data.images.new(name, SIZE, SIZE, alpha=False, float_buffer=False)
+        im.colorspace_settings.is_data = name != "color"
+        im.generated_color = dict(color=(0.02, 0.022, 0.03, 1), orm=(1, 0.8, 0, 1), normal=(0.5, 0.5, 1, 1))[name]
+        sheets[name] = im
+    target = bpy.data.materials.new("sheet")
+    target.use_nodes = True
+    slot = target.node_tree.nodes.new("ShaderNodeTexImage")
+    target.node_tree.nodes.active = slot
+    for _p, _s, _m, lo in lows:
+        lo.data.materials.clear()
+        lo.data.materials.append(target)
+    outs = {}
+    for m in mats:
+        t = m.node_tree
+        out = next(n for n in t.nodes if n.bl_idname == "ShaderNodeOutputMaterial" and n.inputs[0].links)
+        p = next(n for n in t.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+
+        def feed(sock, to):
+            if sock.links:
+                t.links.new(sock.links[0].from_socket, to)
+            elif to.type == "RGBA" and sock.type != "RGBA":
+                to.default_value = (sock.default_value,) * 3 + (1,)
+            else:
+                to.default_value = sock.default_value
+
+        col = t.nodes.new("ShaderNodeEmission")
+        feed(p.inputs["Base Color"], col.inputs[0])
+        mix = t.nodes.new("ShaderNodeCombineColor")
+        feed(p.inputs["Roughness"], mix.inputs[1])
+        feed(p.inputs["Metallic"], mix.inputs[2])
+        orm = t.nodes.new("ShaderNodeEmission")
+        t.links.new(mix.outputs[0], orm.inputs[0])
+        outs[m] = (t, out.inputs[0], dict(color=col.outputs[0], orm=orm.outputs[0], normal=p.outputs[0]))
+    # Weights go by the parts as they lie.
+    joined = []
+    for phase, stem, mat, lo in lows:
+        me = lo.data
+        v = points(me)
+        at = np.zeros((len(v), 2))
+        if "UV" in me.uv_layers:
+            idx = np.empty(len(me.loops), np.int32)
+            me.loops.foreach_get("vertex_index", idx)
+            q = np.empty(len(me.loops) * 2, np.float32)
+            me.uv_layers["UV"].data.foreach_get("uv", q)
+            at[idx] = q.reshape(-1, 2)
+        w = hold(phase, stem, mat, v, at)
+        loose = w.w.sum(1) < 1e-4
+        if loose.any():
+            print("no bone:", phase, stem, int(loose.sum()), "of", len(v))
+            # Its neighbour's bones.
+            held = np.nonzero(~loose)[0]
+            for i in np.nonzero(loose)[0]:
+                w.w[i] = w.w[held[np.argmin(((v[held] - v[i]) ** 2).sum(1))]]
+        joined.append((lo, w.done()))
+
+    def copies(apart):
+        """All the thin parts as one, each `apart` metres from the last, so no layer sees another's rays."""
+        out = []
+        for i, l in enumerate(lows):
+            c = bpy.data.objects.new("copy", l[3].data.copy())
+            c.data.transform(Matrix.Translation((apart * (i % 20), apart * (i // 20), 0)))
+            bpy.context.scene.collection.objects.link(c)
+            out.append(c)
+        only(out, out[0])
+        bpy.ops.object.join()
+        return out[0]
+
+    for o in bpy.data.objects:
+        o.hide_render = True
+    # Where one part shades another: all of it in place, once.
+    whole = copies(0.0)
+    shade_ = bpy.data.images.new("ao", SIZE // 2, SIZE // 2, alpha=False)
+    shade_.colorspace_settings.is_data = True
+    shade_.generated_color = (1, 1, 1, 1)
+    slot.image = shade_
+    b.use_selected_to_active = False
+    s.cycles.samples = 24
+    s.world = bpy.data.worlds.new("w")
+    s.world.light_settings.distance = 0.12
+    only([whole], whole)
+    bpy.ops.object.bake(type="AO", margin=4, use_clear=False)
+    bpy.data.objects.remove(whole)
+    g["K"].say("shaded")
+    STEP = 3.0
+    for i, hi in enumerate(highs):
+        hi.matrix_world = Matrix.Translation((STEP * (i % 20), STEP * (i // 20), 0)) @ hi.matrix_world
+        hi.hide_render = False
+    # One object: the baker tries every ray on every object there is, and 250 of them take an hour.
+    only(highs, highs[0])
+    bpy.ops.object.join()
+    highs = [highs[0]]
+    g["K"].say("apart")
+    whole = copies(STEP)
+    b.use_selected_to_active = True
+    b.cage_extrusion, b.max_ray_distance = 0.004, 0.016
+    for name in ("color", "orm", "normal"):
+        slot.image = sheets[name]
+        s.cycles.samples = 4
+        for t, sock, by in outs.values():
+            t.links.new(by[name], sock)
+        only([*highs, whole], whole)
+        bpy.ops.object.bake(type="NORMAL" if name == "normal" else "EMIT", margin=6, use_clear=False)
+        if name == "orm":
+            big, small = np.empty(SIZE * SIZE * 4, np.float32), np.empty((SIZE // 2) ** 2 * 4, np.float32)
+            sheets[name].pixels.foreach_get(big)
+            shade_.pixels.foreach_get(small)
+            big = big.reshape(SIZE, SIZE, 4)
+            big[..., 0] = small.reshape(SIZE // 2, SIZE // 2, 4)[..., 0].repeat(2, 0).repeat(2, 1)
+            sheets[name].pixels.foreach_set(big.ravel())
+        sheets[name].filepath_raw = OUT.replace(".glb", f"-{name}.png")
+        sheets[name].file_format = "PNG"
+        sheets[name].save()
+        g["K"].say("baked", name)
+    # Into the figure: a vertex for every corner of the sheet it has.
+    for lo, (ids, ww) in joined:
+        me = lo.data
+        me.calc_loop_triangles()
+        tri = np.empty(len(me.loop_triangles) * 3, np.int32)
+        me.loop_triangles.foreach_get("loops", tri)
+        vi = np.empty(len(me.loops), np.int32)
+        me.loops.foreach_get("vertex_index", vi)
+        uv = np.empty(len(me.loops) * 2, np.float32)
+        me.uv_layers["atlas"].data.foreach_get("uv", uv)
+        uv = uv.reshape(-1, 2)
+        n = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertex_normals.foreach_get("vector", n)
+        keys = np.concatenate([vi[:, None], np.round(uv * SIZE * 4).astype(np.int64)], 1)
+        _u, one, inv = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+        v = points(me)
+        k = vi[one]
+        put(v[k], inv.ravel()[tri].reshape(-1, 3), n.reshape(-1, 3)[k], (1, 1, 1), "baked", 0, (ids[k], ww[k]), np.stack([uv[one, 0], 1 - uv[one, 1]], 1))
+
+
+bake_figure()
 kit.fresh(kit.Mood())
-on = torso()
-for part in (lambda: dress(on), arms, legs, hakama, sleeves, tails, scarf, head, sword):
-    before = sum(len(p[1]) for p in figure.PARTS)
+for part in (hat, hair, sword):
     part()
-    print("part", part.__name__, sum(len(p[1]) for p in figure.PARTS) - before)
-# The paint is made for a lit sheet of paper; what is not finite must not reach the game.
 for p in figure.PARTS:
     assert np.isfinite(p[0]).all() and np.isfinite(p[2]).all() and np.isfinite(p[7]).all()
+    assert (p[7].sum(1) > 0.99).all(), "a point no bone holds"
 write(OUT, "blade")

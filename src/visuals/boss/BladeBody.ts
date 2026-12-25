@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { EnemyMotion } from '../EnemyModels';
 import { BladeRig } from './BladeRig';
-import { bladeMaterial, bladeUniforms, type BladeUniforms } from './bladeMaterial';
+import { bladeMaterial, bladeUniforms, type BladeSheet, type BladeUniforms } from './bladeMaterial';
 import { bladeGait, BLADE_MOVES, BLADE_STRIDE, type BladeMove, type Heading } from './bladeMoves';
 import { BossBody, type BossSpec } from './BossBody';
 import { AT } from './pose';
@@ -10,7 +10,7 @@ import { AT } from './pose';
 /** Against the model's own metres. */
 const SIZE = 1.12;
 
-const spec = (way: Heading): BossSpec<BladeMove> => ({
+const spec = (way: Heading, sheet: BladeSheet): BossSpec<BladeMove> => ({
   name: 'blade', height: 2.05, slow: 2.6, carry: 15, size: 0.22,
   death: { move: 'farewell', rest: 5.4, burn: 2.6 },
   blade: { near: 0.62, tip: 1.76, life: 0.26, steps: 9 },
@@ -19,7 +19,7 @@ const spec = (way: Heading): BossSpec<BladeMove> => ({
   moves: BLADE_MOVES, stride: { walk: BLADE_STRIDE.walk * SIZE, charge: BLADE_STRIDE.charge * SIZE },
   gait: (phase, go, haste, time, out) => bladeGait(phase, go, haste, time, out, way),
   rig: (bones) => new BladeRig(bones),
-  uniforms: bladeUniforms(),
+  uniforms: bladeUniforms(sheet),
   material: (u) => bladeMaterial(u as BladeUniforms),
   hang(springs, bones) {
     // Gravity and stiffness count by the 120th of a second, wind in m/s²: 0.08 is what a stone feels.
@@ -71,9 +71,9 @@ export class BladeBody extends BossBody<BladeMove> {
   /** Metres a second over the ground, as it really goes. */
   private pace = 0;
 
-  constructor(scene: THREE.Object3D, gltf: GLTF) {
+  constructor(scene: THREE.Object3D, gltf: GLTF, sheet: BladeSheet) {
     const way: Heading = { x: 0, z: 1 };
-    super(scene, gltf, spec(way));
+    super(scene, gltf, spec(way, sheet));
     this.way = way;
     // A head over a man's height, with the hat.
     this.model.scale.setScalar(SIZE);
