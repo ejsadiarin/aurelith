@@ -52,8 +52,15 @@ WISP_B = [[120, 53, 655, 1, 3], [150, 60, 655, 5, 6], [180, 72, 652, 6.5, 6], [2
 TRAIL = [(1, 120, 392, 26, 27, 2.6, 8.5), (-1, 120, 378, 30, 31, 2.6, 8), (1, 150, 340, 44, 45, 2, 7), (-1, 150, 350, 45, 42, 2, 7.5), (1, 100, 418, 9, 9, 3, 9), (-1, 100, 408, 10, 12, 3, 9)]
 #        locks under the back hair, for whoever looks from the side: sign, rows, off, z at the top and the tip, half depth
 SWEEP = [(1, 180, 372, 40, 672, 690, 13), (-1, 180, 366, 41, 672, 688, 13), (1, 170, 424, 30, 682, 704, 14), (-1, 170, 418, 31, 682, 702, 14), (1, 200, 462, 16, 690, 722, 13), (-1, 200, 452, 17, 690, 718, 13), (1, 230, 402, 37, 690, 728, 8), (-1, 230, 396, 38, 690, 726, 8)]
+#        strands that leave the back hair and curl at their ends: off, then row, z, half depth
+CURL = [(11, [(195, 690, 0.6), (250, 711, 3.6), (300, 731, 4.4), (350, 744, 4.2), (400, 743, 3.6), (440, 732, 2.4), (468, 718, 0.25)]),
+    (-15, [(205, 690, 0.6), (270, 716, 3.4), (330, 744, 3.8), (380, 755, 3.2), (420, 751, 2.4), (452, 739, 0.25)]),
+    (22, [(225, 684, 0.6), (300, 710, 6), (360, 725, 7), (415, 729, 6), (455, 721, 3.4), (484, 705, 0.25)]),
+    (-24, [(225, 684, 0.6), (300, 706, 6), (360, 717, 7), (408, 718, 5.4), (446, 710, 3), (472, 696, 0.25)]),
+    (41, [(180, 680, 0.5), (240, 703, 2.2), (290, 724, 2.4), (330, 737, 2), (358, 737, 1.4), (384, 729, 0.25)]),
+    (-43, [(170, 678, 0.5), (230, 699, 2.2), (280, 719, 2.4), (318, 732, 2), (346, 733, 1.4), (370, 726, 0.25)])]
 #        row   front edge (off, z), outermost (off, z), back edge (off, z): the coat's panels
-COAT = [[360, 46, 577, 61, 611, 40, 652], [368, 48.5, 577, 66, 613, 42, 656], [380, 51.5, 576, 73.5, 617, 43, 661], [400, 55, 575, 83, 620, 44, 671], [420, 58, 574, 90.5, 622, 45, 679], [440, 60.5, 574, 97, 624, 45.5, 685], [460, 63, 574, 102, 626, 46, 690], [500, 67.5, 575, 107, 629, 46, 696], [556, 72.5, 576, 114, 632, 46, 701], [652, 79, 576, 127.5, 636, 46, 708], [748, 87, 575, 141.5, 640, 46, 716], [848, 95, 574, 154.5, 645, 46, 724]]
+COAT = [[360, 46, 577, 61, 611, 40, 652], [368, 48.5, 577, 66, 613, 42, 656], [380, 51.5, 576, 73.5, 617, 43, 661], [400, 55, 576, 83, 620, 44, 671], [420, 58, 576.5, 90.5, 622, 45, 679], [440, 60.5, 577.5, 97, 624, 45.5, 685], [460, 63, 579, 102, 626, 46, 690], [500, 67.5, 581.5, 107, 629, 46, 696], [556, 72.5, 584, 114, 632, 46, 701], [652, 79, 587, 127.5, 636, 46, 708], [748, 87, 589.5, 141.5, 640, 46, 716], [848, 95, 592, 154.5, 645, 46, 724]]
 HEM = 846.0
 #        the hole over the hip, in the side view: z, row
 HIP = [(585, 366), (603, 366), (608, 378), (618, 386), (640, 391), (658, 396), (672, 410), (678, 428), (675, 448), (656, 476), (632, 463), (608, 441), (596, 420), (588, 392)]
@@ -348,8 +355,10 @@ def suit(q):
     # Sleeves: folds at the bend, a band, the wraps, a band.
     sleeve = (t > 0.08) & (t < 1.2)
     c = np.where(sleeve[:, None], mixed(c, PLUM_LOW, 0.85 * smooth(q.n[:, 0] * np.sign(o) + 0.07 * np.sin(r * 0.11), 0.3, 0.38)), c)
-    for l, w_ in (([(114, 306), (101, 314), (88, 312)], 1.9), ([(118, 319), (106, 329), (91, 331)], 2.3), ([(121, 333), (111, 341), (101, 343)], 1.7), ([(84, 262), (79, 271), (77, 284)], 1.0)):
+    for l, w_ in (([(79, 299), (97, 310), (114, 317)], 1.15), ([(96, 325), (108, 321), (118, 325)], 0.9), ([(92, 330), (104, 334), (113, 330)], 2.1), ([(98, 343), (108, 340), (119, 343)], 0.7), ([(84, 262), (79, 271), (77, 284)], 1.0)):
         c = np.where(sleeve[:, None], mixed(c, PLUM_LOW, 0.9 * pen(l, a, r, w_, 0.3) * smooth(np.abs(q.n[:, 2]), 0.25, 0.45)), c)
+    for l, w_ in (([(658, 300), (646, 297), (631, 307)], 1.3), ([(648, 311), (636, 312), (629, 318)], 1.1), ([(660, 322), (650, 328), (637, 327)], 1.5)):
+        c = np.where(sleeve[:, None], mixed(c, PLUM_LOW, 0.9 * pen(l, z, r, w_, 0.3) * smooth(-q.n[:, 0] * np.sign(o), 0.6, 0.8)), c)
     # A band lies aslant round the upper arm.
     aslant = ((a - 62) * 51 - (r - 238) * 34) / 61.3 + 2.2 * np.sin(np.clip((r - 238) / 51, 0, 1) * np.pi)
     c = np.where(((t > 0.1) & (t < 0.9))[:, None], gold(c, aslant, 1.7, wiggle(r * 0.09, 5)), c)
@@ -581,7 +590,7 @@ def hair(bv, bw, arm, cheek):
 
     made = {}
     rl, rw = (150, 180, 212, 244, 282), (140, 172, 206, 240, 280)
-    chart("lock", 460, 1050, strands(11, 18, dark=0.6, long=5)); chart("lockb", 260, 560, strands(12, 10, dark=0.6, long=3)); chart("wisp", 360, 900, strands(13, 16, dark=0.6, long=4)); chart("trail", 360, 1100, strands(14, 16, dark=0.6, long=3))
+    chart("lock", 440, 1050, strands(11, 18, dark=0.6, long=5)); chart("lockb", 260, 560, strands(12, 10, dark=0.6, long=3)); chart("wisp", 360, 900, strands(13, 16, dark=0.6, long=4)); chart("trail", 360, 1100, strands(14, 16, dark=0.6, long=3))
     lock("lock", LOCK, "lock", lambda sg, v, q, ro: own("Lock", rl, sg, q, ro, v), 20, clear=True)
     follow = lambda pre, rr: lambda sg, v, q, ro: rig.column(made[pre, sg], "Bip_C_Head", np.interp(row(v), [rr[0] - 15, *[y + 12 for y in rr[:-1]]], np.arange(5))).done()
     lock("lockb", LOCK_B, "lockb", follow("Lock", rl), 12, clear=True)
@@ -610,6 +619,20 @@ def hair(bv, bw, arm, cheek):
         v = XYZ(sg * (ox[:, None] + np.minimum(wz * 0.35, 3.4)[:, None] * np.sin(b)), ro[:, None], zc[:, None] - wz[:, None] * np.cos(b)).reshape(-1, 3)
         f = outward(v, quads(13, 40), np.repeat(XYZ(sg * ox, ro, zc), 13, 0)[quads(13, 40)].mean(1))
         put(f"sweep{i}", v, f, grid_uv(13, 40), "trail", held(v), "hair")
+
+    for i, (o0, line_) in enumerate(CURL):
+        ro = np.linspace(line_[0][0], line_[-1][0], 54)
+        zc, wz = curve(line_, ro).T
+        wz = np.maximum(wz, 0.25)
+        u, b = (ro - ro[0]) / np.ptp(ro), np.linspace(0, math.tau, 13)
+        ox = o0 * (1 - 0.2 * u) + 2.5 * np.sin(u * 5 + i)
+        # Across its own way, so it keeps its breadth where it bends.
+        g = np.gradient(zc, ro)
+        along = np.sqrt(1 + g**2)
+        v = XYZ(ox[:, None] + np.minimum(wz * 0.5, 2.8)[:, None] * np.sin(b), ro[:, None] + (wz * g / along)[:, None] * np.cos(b), zc[:, None] - (wz / along)[:, None] * np.cos(b)).reshape(-1, 3)
+        f = quads(13, 54)
+        f = outward(v, f, np.repeat(XYZ(ox, ro, zc), 13, 0)[f].mean(1))
+        put(f"curl{i}", v, f, grid_uv(13, 54), "trail", held(v), "hair")
 
     # The pin, on the fringe at her left.
     pts = np.array([(330.5, 94.5), (359, 96.5), (366, 104.5), (352, 120.5), (353.3, 137), (350.4, 137), (344.5, 121), (357, 107.5), (331.5, 103.5)])
@@ -641,53 +664,84 @@ def hair(bv, bw, arm, cheek):
 # ---------------------------------------------------------------- ears
 
 
+# The ear as sheet 04 has it from the side (z, row): its outline, what is hollow, the shell, the ridge between.
+e4 = lambda *q: np.array([(604.1 + (x - 860) / 13.63, 87.5 + y / 13.63) for x, y in q])
+EAR_TOP = [[625, 93.7], [629, 90.2], [635, 88], [651, 86.8], [672, 84]]
+EAR_LOW = [[625, 117.5], [629, 118.7], [633, 118.4], [640, 114], [651, 106.8], [662, 96.6], [672, 84.6]]
+HOLLOW = e4((1205, 335), (1232, 285), (1247, 245), (1238, 205), (1234, 170), (1262, 140), (1330, 112), (1450, 72), (1560, 36), (1690, -14), (1640, 60), (1560, 135), (1480, 205), (1400, 262), (1320, 295), (1250, 315))
+SHELL_IN = e4((1205, 335), (1232, 285), (1247, 245), (1238, 205), (1234, 170), (1262, 142), (1310, 140), (1342, 170), (1345, 215), (1322, 255), (1290, 285), (1250, 312))
+RIDGE = e4((1330, 118), (1395, 200), (1318, 292))
+
+
 def ears():
-    T = np.linspace(0, 1, 26)
-    s_ = np.linspace(-1, 1, 15)
-    mid = curve([[0, 42, 622, 107], [0.11, 47, 627, 106.6], [0.25, 54, 634, 104.2], [0.45, 64, 644, 100.6], [0.65, 74, 654, 97], [0.85, 85, 664, 93.4], [1, 94, 672, 90.6]], T)
-    high = curve([[0, 13.5], [0.11, 13.6], [0.25, 11.6], [0.45, 8.4], [0.65, 5.7], [0.85, 2.8], [1, 0.35]], T)[:, 0]
+    T = np.linspace(0, 1, 48)
+    s_ = np.linspace(-1, 1, 37)
+    mid = curve([[0, 42, 622, 107], [0.11, 47, 627, 106.4], [0.25, 54, 634, 103.8], [0.45, 64, 644, 99.6], [0.65, 74, 654, 95.6], [0.85, 85, 664, 91.4], [1, 94, 672, 88.4]], T)
+    high = curve([[0, 13.6], [0.11, 14.2], [0.25, 13], [0.45, 9.9], [0.65, 6.9], [0.85, 3.5], [1, 0.35]], T)[:, 0]
+
+    def own(q):
+        """A point of the drawn ear on this one: px along it, px across it."""
+        t = np.clip((q[:, 0] - 625) / 47, 0, 1)
+        a, b = np.interp(q[:, 0], *np.array(EAR_TOP).T), np.interp(q[:, 0], *np.array(EAR_LOW).T)
+        return np.stack([t * 56, (q[:, 1] - (a + b) / 2) / ((b - a) / 2) * np.interp(t, T, high)], 1)
+
+    hollow, shell, ridge = own(HOLLOW), own(SHELL_IN), own(RIDGE)
+
+    def relief(x, y):
+        """How deep it is carved, px."""
+        d = 1.6 * smooth(inside(hollow, x, y), 0.2, 3.2) + 1.8 * smooth(inside(shell, x, y), 0.2, 3.4)
+        return d - 1.3 * pen(ridge, x, y, 1.5, 0.8)
 
     def blade(sg, back):
         U, V = np.meshgrid(s_, T)
         h = high[:, None]
         cup = (np.abs(U) ** 2.2) * h * 0.34 * (1 - 0.5 * V) - 0.12 * h
-        deep = np.where(back, cup - (1 - np.abs(U) ** 4) * np.minimum(h * 0.3, 2.6) - 0.5, cup)
-        o = mid[:, 0, None] + deep * 0.66
-        z = mid[:, 1, None] - deep * 0.75
-        r = mid[:, 2, None] + U * h
-        v = XYZ(sg * o, r, z).reshape(-1, 3)
-        f = quads(len(s_), len(T))
-        f = outward(v, f, v[f].mean(1) + (P(-sg * -0.66, 0, 0.75) if not back else P(sg * -0.66, 0, -0.75)) * P(1, 1, 1))
-        return v, f
+        flat = np.where(back, cup - (1 - np.abs(U) ** 4) * np.minimum(h * 0.3 + 2.4 * (1 - V), 5) - 0.5, cup)
+        deep = flat if back else flat - relief(V * 56, U * h) * np.minimum(h / 9, 1) * (1 - np.abs(U) ** 6)
+        make = lambda d: XYZ(sg * (mid[:, 0, None] + d * 0.66), mid[:, 2, None] + U * h, mid[:, 1, None] - d * 0.75).reshape(-1, 3)
+        v, f = make(deep), quads(len(s_), len(T))
+        f = outward(v, f, v[f].mean(1) + (P(-sg * -0.66, 0, 0.75) if not back else P(sg * -0.66, 0, -0.75)))
+        return v, f, make(flat)
 
     def paint(q):
-        # The sheet's own ear, as the front shows it.
-        s, t = q.uv[:, 0] * 2 - 1, q.uv[:, 1]
-        o = np.maximum(np.interp(t, [0, 0.11, 0.25, 0.45, 0.65, 0.85, 1], [42, 47, 54, 64, 74, 85, 92.4]), 51.6)
-        top, low = np.interp(o, [50.5, 60, 72, 82, 93], [95.6, 95.1, 94.1, 93.1, 91.8]), np.interp(o, [46.9, 50.5, 60, 72, 82, 93], [118.6, 116.6, 110.6, 104, 97.9, 91.9])
-        c = sample(EAR, 280.8 - o * H4, r4((top + low) / 2 + s * (low - top) / 2 * 0.93))
+        s, t = q.uv[:, 1] * 2 - 1, q.uv[:, 0]
         h = np.interp(t, T, high)
+        x, y = t * 56, s * h
+        rose, warm, deep, core, ink = RGB(0xF9C3BE, 0xF5AEAD, 0xEE9A9C, 0xE3868B, 0x8E3F43)
+        c = mixed(SKIN, SKIN_LOW, 0.45 * smooth(s, 0.35, 0.95))
+        c = mixed(c, RGB(0xFFFBF8)[0], 0.8 * pen([(9, -h[0] * 0 - 10.2), (22, -9.0), (40, -4.2)], x, y, 0.8, 0.5))  # light on the rolled rim
+        a = inside(hollow, x, y)
+        on = smooth(a, -0.15, 0.2)
+        k = mixed(rose, warm, smooth(-y + 0.05 * x, -1.0, 1.4))
+        # Under the rim it is dark, in a wedge that runs out toward the tip.
+        top = -y - np.interp(x, hollow[4:10, 0], -hollow[4:10, 1])
+        k = mixed(k, deep, smooth(top, -3.4 * (1 - x / 62), -3.4 * (1 - x / 62) + 0.7) * smooth(x, 8, 12))
+        k = mixed(k, RGB(0xFBD3CD)[0], pen(ridge, x, y, 1.5, 0.35) * 0.95)
+        k = mixed(k, RGB(0xFBD3CD)[0], pen([(18, 2.2), (30, 1.6), (44, -0.6)], x, y, 0.7, 0.4) * 0.6)
+        b = inside(shell, x, y)
+        k = mixed(k, deep, smooth(b, 0, 0.35))
+        k = mixed(k, core, smooth(b, 0.9, 1.4) * smooth(y - 0.4 * x, 2, -3))
+        c = mixed(c, k, on)
+        # The pen follows the hollow round the shell and out under the rim.
+        near_ = to_line(hollow[:10], x, y)
+        c = mixed(c, ink, (1 - smooth(near_, 0.12 + 0.12 * (x < 14), 0.42)) * (0.85 - 0.6 * smooth(x, 12, 36)))
         d = np.minimum((1 - np.abs(s)) * h, (1 - t) * 40)
-        c = mixed(c, SKIN, 0.25)
-        return mixed(c, OUTLINE, 1 - smooth(d, 0.3, 0.62))
+        return mixed(c, OUTLINE, 1 - smooth(d, 0.16, 0.42))
+
+    chart("ear", 900, 380, paint)
+    chart("earback", 64, 64, lambda q: mixed(SKIN, SKIN_LOW, 0.3 + 0 * q.uv[:, 0]))
+    for sg in (1, -1):
+        for back in (False, True):
+            v, f, flat = blade(sg, back)
+            f = f if ((np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) @ P(-sg * 0.66, 0, -0.75)).sum() > 0) != back else f[:, ::-1]
+            # Its light is the smooth blade's: what is carved is drawn.
+            put(f"ear{sg}{back}", v, f, grid_uv(len(s_), len(T))[:, ::-1], "earback" if back else "ear", Weights(rig, len(v)).add("Bip_C_Head", 1.0).done(), "skin", n=normals(flat, f))
 
     # The head behind the jaw: neck and nape run on up under the hair.
     ro = np.linspace(106, 151, 12)
     v = rings([[106, 36, 604, 668], [120, 31, 605, 660], [132, 24.5, 607, 653], [142, 18.6, 610, 648], [151, 16.4, 611.5, 645.5]], ro, 32)
     chart("nape", 128, 128, lambda q: mixed(NECK, SKIN_LOW, smooth(row(q.p), 136, 112) * 0.6))
     around("nape", v, "nape", lambda p: Weights(rig, len(p)).add("Bip_C_Head", 1 - smooth(row(p), 138, 151)).add("Bip_C_Neck", smooth(row(p), 138, 151) + 1e-6).done(), "skin")
-
-    im = SHEET[4][:400]
-    k = (im[..., 0] - im[..., 1] > 11) & (im[..., 0] > 212)
-    k[:, 178:] = False
-    EAR = spread(im, shrink(k, 1))
-    chart("ear", 260, 520, paint)
-    chart("earback", 64, 64, lambda q: mixed(SKIN, SKIN_LOW, 0.3 + 0 * q.uv[:, 0]))
-    for sg in (1, -1):
-        for back in (False, True):
-            v, f = blade(sg, back)
-            f = f if ((np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) @ P(-sg * 0.66, 0, -0.75)).sum() > 0) != back else f[:, ::-1]
-            put(f"ear{sg}{back}", v, f, grid_uv(len(s_), len(T)), "earback" if back else "ear", Weights(rig, len(v)).add("Bip_C_Head", 1.0).done(), "skin")
 
 
 # ---------------------------------------------------------------- belt, coat, boots
@@ -772,6 +826,9 @@ def coat(bv, bw, arm):
         e = 0.9
         x = np.where(k < m, xf + (xs - xf) * np.sin(a) ** e, xb + (xs - xb) * np.cos(b) ** e)
         z = np.where(k < m, zs - (zs - zf) * np.cos(a) ** e, zs + (zb - zs) * np.sin(b) ** e)
+        # The front turns the corner on a slant, so its trim shows from the front and from the side.
+        slant = 0.55 * (k < m) * smooth(r, 380, 480)
+        x, z = x + (xf + (xs - xf) * k / m - x) * slant, z + (zf + (zs - zf) * k / m - z) * slant
         # Pleats, deeper to the hem.
         d = 1.9 * smooth(r, 470, 800) * np.sin(k * math.tau * 4.5 + 0.6)
         return x + d * np.sin(np.pi * k), z - d * np.cos(np.pi * k), r - 5.5 * np.sin(np.pi * k) * smooth(r, 600, HEM)
@@ -829,6 +886,23 @@ def coat(bv, bw, arm):
         put("coat" + s, v, f, uv, "coat", ww, n=n, extra=dict(r=r, w=wide))
         ends[s] = names
         put("lining" + s, v - n * (0.0004 + 0.0026 * smooth(np.minimum(np.minimum(k, 1 - k) * wide, HEM - r), 0, 4))[:, None], f[:, ::-1], uv, "lining", ww, "liner", n=-n, extra=dict(r=r, w=wide))
+    # From the side the sheets show the far panel's front before the near one's, on either side: again cloth that only its inside shows.
+    def inner(q):
+        c = mixed(LINING * 0.8, LINING * 0.6, smooth(np.sin(q.uv[:, 0] * 9 + 0.6), 0.1, 0.4))
+        c = mixed(c, LINING * 0.5, smooth(q.r, 640, 420))
+        c = gold(c, q.r - (HEM - 7.5), 7.3, wiggle(q.uv[:, 0] * 5, 2))
+        return gold(c, (1 - q.uv[:, 0]) * q.w - 1.8, 2.8, wiggle(q.r * 0.02, 1))
+
+    chart("inner", 180, 800, inner)
+    ro, u = np.linspace(400, HEM, 40), np.linspace(0, 1, 9)
+    x, z, _ = surface(np.zeros(len(ro)), ro)
+    ahead = np.interp(ro, [400, 500, 846], [2, 13, 46])
+    for s, sg in (("L", 1), ("R", -1)):
+        v = XYZ(sg * (x[:, None] - 1.2 * u), ro[:, None], z[:, None] + 2 - (ahead + 2)[:, None] * u).reshape(-1, 3)
+        f = quads(len(u), len(ro))
+        inward = np.cross(v[f[0, 1]] - v[f[0, 0]], v[f[0, 2]] - v[f[0, 0]])[0] * sg > 0  # she has her left at -x
+        w = rig.column(ends[s][0], "Bip_C_Hips", np.interp(row(v), [366, 415, 508, 602, 696, 790], np.arange(6)))
+        put("inner" + s, v, f if inward else f[:, ::-1], grid_uv(len(u), len(ro)), "inner", w.done(), "liner", n=np.repeat(P(sg, 0, 0)[None], len(v), 0), extra=dict(r=row(v), w=np.repeat(ahead + 2, len(u))))
     # The sheets draw the lining behind her legs from the front and from behind. Both are true with cloth that has one side only:
     # a web between the two back edges that shows from the front, one between the front edges that shows from behind.
     nu, ro = 25, np.linspace(392, HEM - 44, 40)
@@ -989,6 +1063,7 @@ def face():
         c = mixed(c, SKIN_LOW, 0.62 * smooth(r, 93, 82))  # under the fringe
         c = mixed(c, SKIN_LOW, 0.2 * smooth(a - curve(FACEW, r)[:, 0], -7, 0) * smooth(r, 84, 100) * (1 - smooth(r, 126, 138)))
         c = mixed(c, NECK, smooth(q.under, 0.72, 0.9) * smooth(r, 146, 149))  # beneath the jaw only
+        c = mixed(c, mixed(NECK, SKIN_LOW, 0.4), smooth(zed(q.p), 604, 610) * smooth(r, 116, 122))  # behind the jaw it is neck
         c = c + (d - np.array([244, 226, 220.0])) * k[:, None] * 1.25
         # Round the eyes: rose above, the fold of the lid.
         ex, er = a - EYE[0], r - EYE[1]
