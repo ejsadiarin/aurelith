@@ -159,7 +159,7 @@ export class AnimeHollow {
 
   private presented: string | null = null;
 
-  /** Stunned: it reels and holds its head. */
+  /** Stunned: its upper body goes round. */
   private readonly dizzy: DizzyPose;
 
   /** Leave a one-shot and return to the gait. */
@@ -218,10 +218,8 @@ export class AnimeHollow {
     const push = this.hovers ? 0.05 : 0.02;
     this.lean = damp(this.lean, motion.moving ? Math.min(this.hovers ? 0.45 : 0.1, motion.speed * push) : 0, 6, dt);
     const clock = elapsed + this.offset;
-    // Stunned: it reels round its own feet.
-    const reel = this.dizzy.weight * 0.13;
-    this.model.rotation.x = this.lean + Math.cos(clock * 4) * reel;
-    this.model.rotation.z = Math.sin(clock * 4) * reel;
+    this.model.rotation.x = this.lean;
+    this.model.rotation.z = 0;
     if (this.variant === 'wisp') {
       this.model.position.y = 0.2 + Math.sin(clock * 1.9) * 0.07;
       this.model.rotation.z = Math.sin(clock * 1.3) * 0.05;
@@ -236,7 +234,7 @@ export class AnimeHollow {
     if (this.frame % every !== 0) return;
     this.dizzy.lift();
     this.mixer.update(this.pending);
-    this.dizzy.lay(this.pending, (motion.dizzy ?? 0) > 0.05, clock, this.model, this.height / 1.7, true, this.weapon === null);
+    this.dizzy.lay(this.pending, (motion.dizzy ?? 0) > 0.05, clock);
     if (this.wings.length > 0) this.beat(this.pending, state);
     this.pending = 0;
   }

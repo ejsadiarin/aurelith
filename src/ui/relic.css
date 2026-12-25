@@ -229,11 +229,14 @@
 .ultimate-ring { clip-path: none; border-radius: 50%; }
 .ultimate-slot .slot-icon { inset: 6px !important; }
 .hotbar-wrap .ultimate-slot .slot-key { bottom: -9px; }
-/* The stone Elsewhere took away: it waits to be set down. */
+/* A combination is set up: the stone Elsewhere took away waits to be set down (or, with the cursor on it, to be taken). A light runs round the rim. */
 .spell-slot.is-away::before { box-shadow: inset 0 0 0 1.5px #c9a6ff, 0 0 0 3px rgba(14, 16, 17, 0.4), 0 0 0 3.5px #8f6bff; }
 .spell-slot.is-away .slot-icon { animation: awayBreath 0.9s ease-in-out infinite; }
+@property --run { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.spell-slot.is-away::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(from var(--run), #8f6bff, #f1e6ff 18%, #8f6bff 36%, #5fb4ff 60%, #f1e6ff 74%, #8f6bff); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); filter: drop-shadow(0 0 5px #a884ff) drop-shadow(0 0 10px #8f6bff); animation: awayRun 1.4s linear infinite; pointer-events: none; }
+@keyframes awayRun { to { --run: 360deg; } }
 @keyframes awayBreath { 50% { filter: brightness(1.45); } }
-@media (prefers-reduced-motion: reduce) { .spell-slot.is-away .slot-icon { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .spell-slot.is-away .slot-icon, .spell-slot.is-away::after { animation: none; } }
 /* ---------- vitals: who you are, then health and Focus with their numbers ---------- */
 .vitals { width: 288px; height: 70px; }
 .portrait-frame { width: 70px; height: 70px; flex-basis: 70px; box-shadow: 0 0 0 1px var(--gold-line); border-radius: 50%; }

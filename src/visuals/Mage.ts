@@ -596,7 +596,7 @@ export class Mage {
     this.rig?.graph.setAction(null);
   }
 
-  /** Seconds left of a stun: the hero reels, holds their head and can do nothing. */
+  /** Seconds left of a stun: the hero reels and can do nothing. */
   stunned = 0;
 
   stun(seconds: number): void {

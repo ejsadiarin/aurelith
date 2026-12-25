@@ -1,7 +1,8 @@
 /**
  * Status chips (#77): small round tokens above a health bar, one per status,
  * draining as it runs out. Each has its own silhouette as well as its own
- * colour. One instanced draw for the whole field; nothing pulses or flashes.
+ * colour. One instanced draw for the whole field; nothing pulses or flashes, only a
+ * stun's swirl turns slowly. Over the hero's head too.
  */
 import * as THREE from 'three';
 import { ELEMENT_COLOR } from './table';
@@ -13,8 +14,11 @@ const SIZE = 0.24;
 const GAP = 0.27;
 const CELL = 64;
 
+/** What is no element's: a stun, a slow. */
+type ChipId = StatusId | 'stunned' | 'slowed';
+
 /** Atlas order. */
-const CHIPS: ReadonlyArray<{ id: StatusId; color: number; full: number; draw: (c: CanvasRenderingContext2D) => void }> = [
+const CHIPS: ReadonlyArray<{ id: ChipId; color: number; full: number; draw: (c: CanvasRenderingContext2D) => void }> = [
   {
     id: 'burning',
     color: ELEMENT_COLOR.solar,
@@ -90,7 +94,41 @@ const CHIPS: ReadonlyArray<{ id: StatusId; color: number; full: number; draw: (c
       c.closePath();
     },
   },
+  {
+    id: 'stunned',
+    color: 0xffd15c,
+    full: 1,
+    draw: (c) => {
+      // A swirl, wound twice, thick outside; it turns slowly (`SWIRL`).
+      const at = (t: number, off: number): [number, number] => {
+        const r = 3 + 16 * t + off * (1 + 2.2 * t);
+        const a = t * Math.PI * 4;
+        return [32 + Math.cos(a) * r, 32 + Math.sin(a) * r];
+      };
+      for (let i = 0; i <= 60; i++) c.lineTo(...at(i / 60, 1));
+      for (let i = 60; i >= 0; i--) c.lineTo(...at(i / 60, -1));
+      c.closePath();
+    },
+  },
+  {
+    id: 'slowed',
+    color: 0x8fb4e8,
+    full: 1,
+    draw: (c) => {
+      // Two arrowheads pointing down.
+      for (const y of [17, 32]) {
+        c.moveTo(17, y);
+        c.lineTo(32, y + 13);
+        c.lineTo(47, y);
+        c.lineTo(47, y + 6);
+        c.lineTo(32, y + 19);
+        c.lineTo(17, y + 6);
+        c.closePath();
+      }
+    },
+  },
 ];
+const SWIRL = CHIPS.findIndex((chip) => chip.id === 'stunned');
 
 function atlas(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -132,6 +170,7 @@ void main() {
 
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uAtlas;
+uniform float uTurn;
 uniform vec3 uColor[${CHIPS.length}];
 varying vec2 vUv;
 varying float vChip;
@@ -141,7 +180,9 @@ void main() {
   float r = length(p);
   if (r > 1.0) discard;
   int chip = int(vChip + 0.5);
-  float glyph = texture2D(uAtlas, vec2((vChip + vUv.x) / ${CHIPS.length}.0, vUv.y)).r;
+  vec2 g = vUv - 0.5;
+  if (chip == ${SWIRL}) g = mat2(cos(uTurn), sin(uTurn), -sin(uTurn), cos(uTurn)) * g;
+  float glyph = texture2D(uAtlas, vec2((vChip + clamp(g.x + 0.5, 0.0, 1.0)) / ${CHIPS.length}.0, g.y + 0.5)).r;
   vec3 color = uColor[chip];
   // The ring runs down clockwise from the top.
   float turn = atan(p.x, p.y) / 6.2831853;
@@ -171,7 +212,7 @@ export class StatusChips {
     const material = new THREE.ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
-      uniforms: { uAtlas: { value: this.texture }, uColor: { value: CHIPS.map((c) => new THREE.Color(c.color)) } },
+      uniforms: { uTurn: { value: 0 }, uAtlas: { value: this.texture }, uColor: { value: CHIPS.map((c) => new THREE.Color(c.color)) } },
       transparent: true,
       depthTest: false,
       depthWrite: false,
@@ -188,12 +229,14 @@ export class StatusChips {
     return this.count;
   }
 
-  begin(): void {
+  begin(time = 0): void {
     this.count = 0;
+    this.mesh.material.uniforms.uTurn.value = (time * 3.2) % (Math.PI * 2);
   }
 
-  /** Chips for one target, centred on (x, y, z). */
-  add(state: ElementState, x: number, y: number, z: number): void {
+  /** Chips for one target, centred on (x, y, z). `stunned`: share of a stun still to come. */
+  add(state: ElementState, x: number, y: number, z: number, stunned = 0, slowed = false): void {
+    const left = (s: ElementState, i: number): number => (CHIPS[i].id === 'stunned' ? stunned : CHIPS[i].id === 'slowed' ? (slowed ? 1 : 0) : elementShare(s, i));
     let n = 0;
     for (let i = 0; i < CHIPS.length; i++) if (left(state, i) > 0) n++;
     if (n === 0 || this.count + n > MAX) return;
@@ -228,8 +271,8 @@ export class StatusChips {
   }
 }
 
-function left(state: ElementState, chip: number): number {
-  const { id, full } = CHIPS[chip];
+function elementShare(state: ElementState, chip: number): number {
+  const { id, full } = CHIPS[chip] as { id: StatusId; full: number };
   // A boss under ice is only slowed: show the chill.
   if (state.brittle && state.frozen.t > 0) return id === 'chilled' ? state.frozen.t / STATUS.frozen.duration : id === 'frozen' ? 0 : state[id].t / full;
   return state[id].t / full;

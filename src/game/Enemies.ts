@@ -1,4 +1,3 @@
-import { StunStars } from '../visuals/vfx/StunStars';
 import type { MoveName } from '../visuals/boss/moves';
 import { insideMark, WardenMind, type Beat, type Mark, type WardenHost } from './ai/warden';
 import * as THREE from 'three';
@@ -278,8 +277,8 @@ export interface EnemyEvents {
   onBossMark?: (mark: Mark) => void;
 }
 
-/** `halt`: what a boss, or whoever was stunned `rest` seconds ago, feels of it; `heavy`: the share a golem or an elite takes. */
-const STUN = { halt: 0.35, heavy: 0.6, rest: 3 };
+/** `halt`: what a boss, or whoever was stunned `rest` seconds ago, feels of it; `full`: what its icon counts as a whole one; `heavy`: the share a golem or an elite takes. */
+const STUN = { full: 1.2, halt: 0.35, heavy: 0.6, rest: 3 };
 /** Seconds a poise break staggers for (#15); the target takes BROKEN_DAMAGE meanwhile. */
 export const BREAK_STAGGER = 2;
 export const BROKEN_DAMAGE = 1.3;
@@ -488,8 +487,7 @@ export class EnemyManager {
   /** #60: glowing Cleave scars on Hollow that survived the stroke. */
   readonly scars: CutScars;
   readonly projectiles = new HollowProjectiles();
-  private readonly stars = new StunStars();
-  /** Seconds the hero is still stunned: the swirl stands over them too. */
+  /** Seconds the hero is still stunned: its icon stands over them too. */
   heroStun = 0;
   /** #77: statuses, surfaces, cover and clashes (set by `ElementSystem`). */
   elements: ElementSystem | null = null;
@@ -509,7 +507,7 @@ export class EnemyManager {
     scene.add(this.group);
     this.deathFx = new DeathFx<Enemy>((enemy) => this.events.onSoulArrive?.(enemy));
     this.scars = new CutScars(this.group);
-    this.group.add(this.deathFx.group, this.projectiles.group, this.stars.mesh);
+    this.group.add(this.deathFx.group, this.projectiles.group);
   }
 
   get activeBoss(): Enemy | null {
@@ -2217,8 +2215,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
     this.ambientRespawn += dt;
 
     this.refreshGroup(dt, player);
-    this.elements?.chips.begin();
-    this.stars.begin();
+    this.elements?.chips.begin(elapsed);
     this.frame++;
     if (this.pendingCuts.length > 0) this.runCuts();
     for (const enemy of this.enemies) {
@@ -2299,7 +2296,6 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
         if (enemy.stunned === 0 && !enemy.dummy) enemy.unstunnable = STUN.rest;
       }
       const dizzy = this.dizzy(enemy);
-      if (dizzy > 0 && (enemy.airHeight < 0.3 || hovering)) this.stars.add(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.62, enemy.pos.z, 0.26 + enemy.radius * 0.35, elapsed, dizzy);
       if (!hovering && (enemy.airHeight > 0 || enemy.airVelocity !== 0)) {
         enemy.airVelocity -= 20 * dt;
         enemy.airHeight += enemy.airVelocity * dt;
@@ -2351,7 +2347,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       const camDistance = camera.position.distanceTo(enemy.pos);
       if (enemy.dummy) {
         // It reels on its post.
-        const reel = Math.min(1, dizzy * 3) * 0.13;
+        const reel = Math.min(1, dizzy * 3) * 0.07;
         enemy.model.root.rotation.z = Math.sin(elapsed * 4.2) * reel;
         if (reel > 0) enemy.model.root.rotation.x = Math.cos(elapsed * 4.2) * reel;
         enemy.model.update(dt, elapsed, { moving, speed });
@@ -2383,9 +2379,9 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
 
       this.updateBar(enemy, camera);
     }
+    // What the hero suffers from stands over their head as well.
+    if (this.elements && playerAlive) this.elements.chips.add(this.elements.hero, player.x, player.y + 2.02, player.z, this.heroStun / STUN.full, this.elements.heroSlow < 1);
     this.elements?.chips.end();
-    if (this.heroStun > 0) this.stars.add(player.x, player.y + 1.86, player.z, 0.36, elapsed, this.heroStun);
-    this.stars.end();
 
     this.deathFx.update(dt, elapsed, player);
     this.scars.update(dt);
@@ -2472,14 +2468,13 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       const show = enemy.aggro || this.selected === enemy || enemy.hp < enemy.maxHp;
       enemy.bar.root.visible = show && ratio > 0.001;
     }
-    this.elements?.chips.add(enemy.elements, enemy.pos.x, top + 0.42 + 0.24, enemy.pos.z);
+    this.elements?.chips.add(enemy.elements, enemy.pos.x, top + 0.42 + 0.24, enemy.pos.z, this.dizzy(enemy) / STUN.full, enemy.slowFactor < 0.95 && enemy.slowTimer > 0);
   }
 
   dispose(): void {
     this.clearAllEnemies(true);
     this.deathFx.dispose();
     this.scars.dispose();
-    this.stars.dispose();
     this.projectiles.dispose();
     this.hazardGeo.dispose();
     this.laneGeo.dispose();
