@@ -33,6 +33,9 @@ export const CHANNELS = {
   footL: 5,
   /** The fire in it. */
   fury: 1,
+  /** A sword that goes back into its scabbard: how much it is held there (0–1), and how deep it is (0–1). */
+  sheathe: 1,
+  depth: 1,
 } as const;
 
 export type Channel = keyof typeof CHANNELS;
@@ -76,6 +79,20 @@ export interface Move {
   loose?: number;
   /** Where it strains: [seconds, 0–1], in order. */
   strain?: ReadonlyArray<readonly [number, number]>;
+  /** Metres it has gone forward by a time: [seconds, metres], in order. Whoever moves the body goes by it. */
+  travel?: ReadonlyArray<readonly [number, number]>;
+  /** Turned round itself by a time: [seconds, rad to its left]. A look only; it ends where it began. */
+  turn?: ReadonlyArray<readonly [number, number]>;
+}
+
+/** Along a track of [seconds, value] (a move's `travel` or `turn`), easing from one to the next; 0 without one. */
+export function trackAt(s: ReadonlyArray<readonly [number, number]> | undefined, t: number): number {
+  if (!s || t <= s[0][0]) return 0;
+  let i = 0;
+  while (i < s.length - 1 && t >= s[i + 1][0]) i++;
+  if (i === s.length - 1) return s[i][1];
+  const u = (t - s[i][0]) / (s[i + 1][0] - s[i][0]);
+  return s[i][1] + (s[i + 1][1] - s[i][1]) * u * u * (3 - 2 * u);
 }
 
 /**
@@ -110,22 +127,22 @@ export function strainAt(move: Move, t: number): number {
 }
 
 /** What never stops in something this large: breath, weight going from foot to foot, and the shake of a load. */
-export function live(out: Pose, time: number, strain: number): Pose {
+export function live(out: Pose, time: number, strain: number, size = 1): Pose {
   const breath = Math.sin(time * 1.5);
   const late = Math.sin(time * 1.5 - 0.8);
   const sway = Math.sin(time * 0.62);
   const shake = strain * strain * (Math.sin(time * 41) * 0.6 + Math.sin(time * 57.3 + 1.3) * 0.4);
   out[AT.chest] -= 0.035 * breath * (1 + strain * 0.5) - 0.007 * shake;
   out[AT.chest + 2] += 0.018 * sway;
-  out[AT.hip] += 0.06 * sway;
-  out[AT.hip + 1] += 0.035 * breath;
+  out[AT.hip] += 0.06 * sway * size;
+  out[AT.hip + 1] += 0.035 * breath * size;
   out[AT.shoulderR] += 0.05 * late;
   out[AT.shoulderL] += 0.06 * late + 0.012 * shake;
   out[AT.head] += 0.035 * late + 0.006 * shake;
   out[AT.head + 1] += 0.03 * Math.sin(time * 0.47 + 1);
-  out[AT.handL + 1] += 0.07 * late * (1 - strain);
+  out[AT.handL + 1] += 0.07 * late * (1 - strain) * size;
   out[AT.curl] += 0.05 * Math.sin(time * 0.9);
-  out[AT.handR + 1] += 0.022 * shake;
+  out[AT.handR + 1] += 0.022 * shake * size;
   out[AT.jaw] += 0.04 * (1 + late);
   return out;
 }

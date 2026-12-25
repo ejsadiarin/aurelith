@@ -1,16 +1,12 @@
 import * as THREE from 'three';
 import { withPeek } from '../peek';
+import type { BossUniforms } from './BossBody';
+import { BOSS_GLSL } from './glsl';
 
 /** Uniforms a Warden shares over all its surfaces. */
-export interface WardenUniforms {
-  [name: string]: THREE.IUniform;
-  uTime: { value: number };
+export interface WardenUniforms extends BossUniforms {
   /** How hard the sun in it burns: 0 cold, 1 as it fights, 2 in its last phase. */
   uFury: { value: number };
-  uDissolve: { value: number };
-  uFlash: { value: number };
-  /** Quantized mesh space → the rest pose in metres. */
-  uRest: { value: THREE.Matrix4 };
 }
 
 const PARS = /* glsl */ `
@@ -24,15 +20,7 @@ float wdHeight;
 float wdMetal;
 float wdRough;
 vec3 wdGlow;
-float wdHash(vec3 p) { p = fract(p * vec3(0.1031, 0.103, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-float wdNoise(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(wdHash(i), wdHash(i + vec3(1, 0, 0)), f.x), mix(wdHash(i + vec3(0, 1, 0)), wdHash(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(wdHash(i + vec3(0, 0, 1)), wdHash(i + vec3(1, 0, 1)), f.x), mix(wdHash(i + vec3(0, 1, 1)), wdHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-float wdFbm(vec3 p) { return wdNoise(p) * 0.53 + wdNoise(p * 2.07 + 3.1) * 0.27 + wdNoise(p * 4.3 - 5.2) * 0.2; }
-/** Distance to the seams of a broken crust. */
+${BOSS_GLSL}/** Distance to the seams of a broken crust. */
 float wdCrust(vec3 p) {
   p += (vec3(wdNoise(p * 1.7), wdNoise(p * 1.7 + 11.0), wdNoise(p * 1.7 + 23.0)) - 0.5) * 0.55;
   vec3 i = floor(p), f = fract(p);
@@ -44,15 +32,6 @@ float wdCrust(vec3 p) {
     if (d < a) { b = a; a = d; } else if (d < b) b = d;
   }
   return sqrt(b) - sqrt(a);
-}
-vec3 wdBump(vec3 n, vec3 view, float h) {
-  vec3 dx = dFdx(view), dy = dFdy(view);
-  vec3 r1 = cross(dy, n), r2 = cross(n, dx);
-  float det = dot(dx, r1);
-  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-  vec3 b = abs(det) * n - g;
-  float l = dot(b, b);
-  return l > 1e-14 ? b * inversesqrt(l) : n;
 }
 vec3 wdFire(float k) { return mix(mix(vec3(0.5, 0.02, 0.0), vec3(1.0, 0.2, 0.02), smoothstep(0.0, 0.5, k)), vec3(1.0, 0.72, 0.28), smoothstep(0.55, 1.0, k)); }
 float wdBurn() { return clamp((wdNoise(vRest * 1.6) * 0.5 + wdNoise(vRest * 5.0) * 0.33 + wdNoise(vRest * 14.0) * 0.17 - 0.5) * 1.5 + 0.3 + 0.4 * (1.0 - clamp(vRest.y / 9.0, 0.0, 1.0)), 0.02, 0.99); }

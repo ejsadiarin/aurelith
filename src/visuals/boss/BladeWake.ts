@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 
-const SAMPLES = 84;
+const SAMPLES = 128;
 const ACROSS = 5;
+
+/** What it is made of: the Warden's fire, or the Blade's ink with moonlight on its edge. */
+export type WakeLook = 'fire' | 'ink';
 
 /**
  * What the Warden's sword leaves in the air (#152): a sheet of fire torn off
@@ -17,7 +20,7 @@ export class BladeWake {
   private time = 0;
   private quiet = 1;
 
-  constructor() {
+  constructor(private readonly look: WakeLook = 'fire') {
     const g = new THREE.BufferGeometry();
     const n = SAMPLES * ACROSS;
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -37,7 +40,8 @@ export class BladeWake {
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
-        name: 'warden-wake',
+        name: `${look}-wake`,
+        defines: look === 'ink' ? { INK: 1 } : {},
         uniforms: { uTime: { value: 0 }, uHeat: { value: 1 } },
         vertexShader: /* glsl */ `
           attribute float aAge;
@@ -68,6 +72,15 @@ export class BladeWake {
             float age = clamp(vAge, 0.0, 1.0);
             if (age >= 1.0) discard;
             float life = 1.0 - age;
+            #ifdef INK
+            // One stroke of a wide brush: wet and black behind a line of moonlight, dry and streaked where it ends.
+            float hair = n(vec3(vOut * 46.0, age * 1.3, 7.0)) * 0.6 + n(vec3(vOut * 120.0, age * 2.6, 2.0)) * 0.4;
+            float wet = smoothstep(0.1, 0.75, vOut) * smoothstep(age * 1.15 - 0.1, age * 1.15 + 0.12, hair * (0.35 + 0.75 * vOut) + 0.1);
+            float line = smoothstep(0.93, 0.985, vOut) * smoothstep(0.6, 0.0, age);
+            float sheen = smoothstep(0.62, 0.9, hair) * smoothstep(0.35, 1.0, vOut) * life * life * 0.35;
+            vec3 col = vec3(0.012, 0.016, 0.026) * wet + vec3(0.72, 0.9, 1.0) * (line * 1.5 * uHeat + sheen);
+            float a = clamp(wet * 0.92 * smoothstep(1.0, 0.55, age) + line, 0.0, 1.0);
+            #else
             // Fire, thickest at the point, eaten away from the hilt outwards and from behind.
             float t = n(vP * 1.1 + vec3(0.0, -uTime * 2.0, 0.0)) * 0.6 + n(vP * 3.1 + vec3(0.0, -uTime * 4.0, 0.0)) * 0.4;
             float body = smoothstep(age * 1.25 - 0.12, age * 1.25 + 0.22, t * (0.45 + 0.75 * vOut) + 0.12);
@@ -79,6 +92,7 @@ export class BladeWake {
             float dark = body * (1.0 - fire) * life * smoothstep(0.3, 0.9, age) * 0.5;
             vec3 col = hot * fire * 1.15 + vec3(1.0, 0.72, 0.42) * edge * 0.9 + vec3(0.9, 0.82, 0.76) * scratch * 0.42;
             float a = clamp(fire * 0.75 + edge + scratch * 0.3 + dark, 0.0, 1.0);
+            #endif
             gl_FragColor = vec4(col, a);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -93,7 +107,7 @@ export class BladeWake {
         fog: false,
       }),
     );
-    this.mesh.name = 'warden-wake';
+    this.mesh.name = `${look}-wake`;
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.renderOrder = 6;
@@ -132,9 +146,9 @@ export class BladeWake {
       for (let k = 0; k < ACROSS; k++) {
         const u = k / (ACROSS - 1);
         const at = (i * ACROSS + k) * 3;
-        const v = u * (1 + 0.1 * old);
+        const v = u * (1 + (this.look === 'ink' ? 0.03 : 0.1) * old);
         p[at] = this.near[s * 3] + (this.far[s * 3] - this.near[s * 3]) * v;
-        p[at + 1] = this.near[s * 3 + 1] + (this.far[s * 3 + 1] - this.near[s * 3 + 1]) * v + old * old * 0.9;
+        p[at + 1] = this.near[s * 3 + 1] + (this.far[s * 3 + 1] - this.near[s * 3 + 1]) * v + old * old * (this.look === 'ink' ? 0.05 : 0.9);
         p[at + 2] = this.near[s * 3 + 2] + (this.far[s * 3 + 2] - this.near[s * 3 + 2]) * v;
         a[i * ACROSS + k] = old;
       }
