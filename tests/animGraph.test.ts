@@ -11,6 +11,7 @@ import { poseAt, type ActionAnim } from '../src/combat/AnimEvents';
 import { ACTION_ANIMS, BASIC_ANIMS } from '../src/combat/abilityAnims';
 import { AnimGraph, type GraphInput } from '../src/visuals/hero/AnimGraph';
 import { FootIk } from '../src/visuals/hero/FootIk';
+import { MANNERS } from '../src/visuals/vrm/manner';
 
 let gltf: GLTF;
 
@@ -309,5 +310,53 @@ describe('hero animation graph (#76)', () => {
     hero.input.dashing = false;
     hero.run(0.6);
     expect(hero.at('Head').y - hero.at('pelvis').y).toBeGreaterThan(0.45);
+  });
+});
+
+describe('the heroes’ own gaits (#143)', () => {
+  const clip = (name: string): THREE.AnimationClip => gltf.animations.find((c) => c.name === name) as THREE.AnimationClip;
+
+  /** Middle of the left foot's time on the ground, 0..1. */
+  const step = (name: string): number => {
+    const root = gltf.scene.clone(true);
+    const mixer = new THREE.AnimationMixer(root);
+    mixer.clipAction(clip(name)).play();
+    const ball = root.getObjectByName('ball_l') as THREE.Object3D;
+    const y = Array.from({ length: 60 }, (_, i) => {
+      mixer.setTime((i / 60) * clip(name).duration);
+      root.updateMatrixWorld(true);
+      return ball.getWorldPosition(new THREE.Vector3()).y;
+    });
+    const low = Math.min(...y) + 0.02;
+    let [sin, cos] = [0, 0];
+    y.forEach((v, i) => {
+      if (v <= low) [sin, cos] = [sin + Math.sin((i / 60) * Math.PI * 2), cos + Math.cos((i / 60) * Math.PI * 2)];
+    });
+    return Math.atan2(sin, cos) / (Math.PI * 2);
+  };
+
+  it('are in the library, and close their loop', () => {
+    for (const { takes } of Object.values(MANNERS)) {
+      for (const [ours, { from }] of Object.entries(takes)) {
+        expect(clip(ours), ours).toBeDefined();
+        expect(clip(from), from).toBeDefined();
+        for (const track of clip(from).tracks) {
+          const size = track.getValueSize();
+          const [a, b] = [track.values.slice(0, size), track.values.slice(-size)];
+          const same = Math.abs(a.reduce((sum, v, i) => sum + v * b[i], 0));
+          if (size === 4) expect(same, `${from} ${track.name}`).toBeGreaterThan(0.999);
+        }
+      }
+    }
+  });
+
+  it('step with the gaits they are blended with', () => {
+    const walk = step('Walk_Loop');
+    for (const { takes } of Object.values(MANNERS)) {
+      for (const { from } of Object.values(takes)) {
+        const off = step(from) - walk;
+        expect(Math.abs(off - Math.round(off)), from).toBeLessThan(0.05);
+      }
+    }
   });
 });

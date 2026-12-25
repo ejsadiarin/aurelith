@@ -180,7 +180,7 @@ Every weapon has skills that **set up** (wet, burning, charged, lifted, gathered
 | **Cinderquake** | greataxe | the ground breaks 7 m round (3.4) and again further out; every fire within 12 m goes up |
 | **Day's Arc**, **Unbowed** | greataxe | the axe thrown and caught; stand and take it, then give it back |
 | **Gale Draw**, **Skyclap** | katana | lift them; fall as lightning and jump to everyone charged |
-| **Silence** | katana | through up to six, the charged first; a quiet beat; then every cut opens (2.4, ×1.6 on a charge). Ends the combination |
+| **Silence** | katana | one enemy within 9 m, then only on to charged ones within 7 m of the last, four at most; a quiet beat in which the hero can be struck; then every cut opens (1.7, ×1.6 on a charge). Ends the combination |
 | **Water forms** `tide1`–`tide11` | katana (6 and 7 also spear) | ordinary skills; Tidal Breathing is a buff for them. Constant Flux is a dragon that circles, then dives |
 | **Stormlance** | spear | lightning 19 m down a line; ice on it bursts into a live pool |
 | **Thousand Points** | spear | 2.6 s of thrusts, each with a bullet of lightning; follows the cursor |

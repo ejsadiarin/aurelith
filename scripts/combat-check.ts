@@ -196,6 +196,16 @@ async function main(): Promise<void> {
         ok(`middle click locks ${a}, switches to ${b}, lets go on it and on empty ground, takes the best in view; the wheel zooms to ${further.toFixed(1)} m on the same target`);
       } else fail(`middle: ${first} → ${switched}, wheel ${wheeled} (${away} → ${further} m), same ${same}, ground ${ground}, best ${best}`);
 
+      // In a crowd a click beside another Hollow lets go too, and nothing stays marked.
+      await debug(page, '__a.verbs.unlock()');
+      await middle(await at(a));
+      await step(60);
+      const beside = await at(b);
+      const crowd = await middle({ clientX: beside.clientX + 40, clientY: beside.clientY });
+      const left = (await verbs()).selected;
+      if (crowd === null && left === null) ok('middle click beside another Hollow lets go of the lock, and the mark goes with it');
+      else fail(`middle click in a crowd: lock ${crowd}, still marked ${left}`);
+
       // Tab: no lock, no cycle, and focus doesn't move.
       await debug(page, '__a.verbs.unlock()');
       const focused = (): Promise<string> => page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`);

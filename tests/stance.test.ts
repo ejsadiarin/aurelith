@@ -67,17 +67,43 @@ describe('stance (#95)', () => {
     expect(s.state).toBe('ready');
   });
 
-  it('draws and puts away by hand out of combat only', () => {
+  it('draws and puts away by hand', () => {
     const s = rested();
-    s.toggle(false);
+    s.toggle();
     run(s, 20);
     expect(s.state).toBe('ready');
-    s.toggle(true);
-    run(s, 1);
-    expect(s.state).toBe('ready');
-    s.toggle(false);
+    s.toggle();
     run(s, 1);
     expect(s.state).toBe('rest');
+  });
+
+  it('puts away by hand with enemies about, until it is used, struck or asked for', () => {
+    const away = (): Stance => {
+      const s = rested();
+      run(s, 1, true);
+      s.toggle();
+      run(s, 30, true);
+      expect(s.state).toBe('rest');
+      return s;
+    };
+    const used = away();
+    used.act(0.2);
+    run(used, 5, true);
+    expect(used.state).toBe('ready');
+    const hit = away();
+    hit.struck();
+    run(hit, 1, true);
+    expect(hit.state).toBe('ready');
+    const asked = away();
+    asked.toggle();
+    run(asked, 1, true);
+    expect(asked.state).toBe('ready');
+    // The fight over, the next one draws it as ever.
+    const next = away();
+    run(next, 1);
+    expect(next.state).toBe('rest');
+    run(next, 1, true);
+    expect(next.state).toBe('ready');
   });
 
   it('can be held by another system until an attack', () => {

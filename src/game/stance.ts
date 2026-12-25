@@ -13,6 +13,8 @@ export const STANCE = {
   sheathe: 0.7,
   /** Longest a draw takes under an action: it is in the hand before the release. */
   quick: 0.1,
+  /** A katana goes home along its scabbard, and comes out of it: that takes its time. */
+  katana: { draw: 0.5, sheathe: 1.35 },
 } as const;
 
 /** Arts that move the body only: they don't bring the weapon out. */
@@ -36,11 +38,15 @@ export class Stance {
   /** 0..1 how far the weapon has come out, once the hand has it. */
   out = 1;
   state: StanceState = 'ready';
+  /** Seconds of a calm draw and sheathe with the weapon in use. */
+  pace: { readonly draw: number; readonly sheathe: number } = STANCE;
   private force_: StanceForce = null;
   /** Seconds since the last fight. */
   private quiet = 0;
   /** Drawn by hand: stays out until put away or a fight takes over. */
   private held = false;
+  /** Put away by hand with a fight about: stays so until the weapon is used, the hero is struck, or the fight is over. */
+  private away = false;
   /** Take the wanted stance at once on the next update. */
   private fresh = false;
   /** Seconds of the running quick draw; 0 = none. */
@@ -49,6 +55,11 @@ export class Stance {
   /** #176: seconds a change of weapons takes (0 = none), and how far it is. */
   private changing = 0;
   private changed = 0;
+
+  /** On its way in or out, and in no hurry. */
+  get calm(): boolean {
+    return this.quick === 0 && this.changing === 0 && this.drawn > 0 && this.drawn < 1;
+  }
 
   get forced(): StanceForce {
     return this.force_;
@@ -62,7 +73,7 @@ export class Stance {
   /** New journey, respawn, teleport: whatever is wanted next is simply so. */
   reset(): void {
     this.quiet = Infinity;
-    this.held = false;
+    this.held = this.away = false;
     this.fresh = true;
     this.quick = 0;
   }
@@ -78,7 +89,7 @@ export class Stance {
   act(release: number): void {
     this.force_ = null;
     this.quiet = 0;
-    this.held = false;
+    this.held = this.away = false;
     this.fresh = false;
     if (this.weapon >= 1 && this.reach <= 0) {
       this.drawn = this.out = 1;
@@ -94,6 +105,12 @@ export class Stance {
     }
   }
 
+  /** A blow landed on the hero: up comes the weapon. */
+  struck(): void {
+    this.away = false;
+    this.quiet = 0;
+  }
+
   /** #160: another weapon is taken up: it starts from its own rest place. */
   swap(seconds: number): void {
     this.snap(false);
@@ -105,22 +122,27 @@ export class Stance {
     this.changed = 0;
   }
 
-  /** The draw / put away key; does nothing in a fight. */
-  toggle(engaged: boolean): void {
-    if (engaged) return;
+  /** The draw / put away key: always answers, also with enemies about. */
+  toggle(): void {
     const out = this.state === 'ready' || this.state === 'drawing';
     this.force_ = null;
+    this.away = out;
     this.held = !out;
     this.quiet = STANCE.linger;
     this.quick = 0;
   }
 
-  update(dt: number, engaged: boolean): void {
-    if (engaged) {
-      this.quiet = 0;
+  /** `engaged`: a fight is about. `busy`: the weapon is in use this moment. */
+  update(dt: number, engaged: boolean, busy = false): void {
+    if (engaged || busy) {
+      if (!this.away) this.quiet = 0;
       this.held = false;
-    } else this.quiet += dt;
-    const want = this.force_ ? this.force_ === 'ready' : engaged || this.held || this.quiet < STANCE.linger;
+    } else {
+      this.away = false;
+      this.quiet += dt;
+    }
+    const calm = !this.away && (engaged || this.held || this.quiet < STANCE.linger);
+    const want = this.force_ ? this.force_ === 'ready' : busy || calm;
     if (this.fresh) {
       this.fresh = false;
       this.snap(want);
@@ -143,7 +165,7 @@ export class Stance {
       return;
     }
     const before = this.drawn;
-    this.drawn = want ? Math.min(1, before + dt / STANCE.draw) : Math.max(0, before - dt / STANCE.sheathe);
+    this.drawn = want ? Math.min(1, before + dt / this.pace.draw) : Math.max(0, before - dt / this.pace.sheathe);
     this.state = this.drawn >= 1 ? 'ready' : this.drawn <= 0 ? 'rest' : want ? 'drawing' : 'sheathing';
     if (this.drawn === before) return;
     // The hand goes to the weapon, takes it half way through, and brings it out.

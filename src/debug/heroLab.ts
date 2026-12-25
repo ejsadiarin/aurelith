@@ -17,6 +17,7 @@ import { AssetLoader } from '../assets/AssetLoader';
 import type { ClassId, HeroId } from '../game/types';
 import { installAnimeLight } from '../world/anime/light';
 import { mood } from '../world/anime/moods';
+import { MANNERS, type Manner } from '../visuals/vrm/manner';
 import { Mage, type ActionId, type MageActionId, type MageMotion } from '../visuals/Mage';
 
 interface Slot {
@@ -124,6 +125,19 @@ async function setup(opts: { layout?: string; hero?: HeroId; classId?: ClassId; 
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   step(0.5);
+}
+
+/** One hero beside themselves, each with other clips of their own (#143). */
+async function lineup(rows: Array<{ hero: HeroId; takes: Manner['takes']; classId?: ClassId }>, gap = 1.2): Promise<void> {
+  for (const slot of slots) slot.mage.dispose();
+  slots.length = 0;
+  for (const [i, { hero, takes, classId }] of rows.entries()) {
+    const manner = MANNERS[hero];
+    const own = manner.takes;
+    manner.takes = takes;
+    slots.push(await make(hero, classId ?? 'mage', (i - (rows.length - 1) / 2) * gap, 0, true));
+    manner.takes = own;
+  }
 }
 
 /** Turn every hero to `yaw` (0 faces the camera). */
@@ -295,7 +309,7 @@ function tone(exposure: number): void {
   renderer.toneMappingExposure = exposure;
 }
 
-const lab = { tone, silhouette, ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
+const lab = { lineup, tone, silhouette, ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
 (window as unknown as { __lab: typeof lab }).__lab = lab;
 
 addEventListener('resize', () => {

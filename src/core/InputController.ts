@@ -282,10 +282,10 @@ export class InputController extends SkillShots {
         return;
       }
       if (event.button === 1) {
-        // Middle mouse: lock on / off (#15), or move the lock to the Hollow under it (#103).
+        // Middle mouse: lock on / off (#15), or move the lock to the Hollow right under it (#103).
         event.preventDefault();
         updatePointer(event);
-        this.lockClick(this.pickEnemy() ?? this.pickEnemyNearScreen(event.clientX, event.clientY));
+        this.lockClick(this.pickEnemy(), this.pickEnemyNearScreen(event.clientX, event.clientY));
         return;
       }
       if (event.button !== 0) return;

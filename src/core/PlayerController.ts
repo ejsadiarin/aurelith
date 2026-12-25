@@ -72,10 +72,18 @@ export class PlayerController extends CameraDirector {
     return { state: () => this.mage.stanceState(), force: (stance, snap) => this.mage.setStance(stance, snap) };
   }
 
+  private bladeOut = 1;
+  /** The katana's click as it goes home. */
+  private hearSheathe(): void {
+    const { state, drawn } = this.mage.stanceState();
+    if (this.mage.hand === 'katana' && state === 'sheathing' && this.bladeOut > 0.3 && drawn <= 0.3) this.audio.cue('hundredfold_sheathe', { at: this.playerPos });
+    this.bladeOut = drawn;
+  }
+
   /** #95: the draw / sheathe key. */
   protected toggleSheathe(): void {
     if (this.mode !== 'playing' || !this.pilgrim || this.pilgrim.dead || this.ui.hasOpenPanel()) return;
-    this.mage.toggleStance(this.weaponWanted() || this.flight.active);
+    this.mage.toggleStance();
   }
 
   /** Camera-relative WASD, or the click-to-move target with arrival. */
@@ -668,6 +676,7 @@ export class PlayerController extends CameraDirector {
       dive: this.swim.under,
       wet: this.wading?.wet,
     });
+    this.hearSheathe();
     this.afterimages?.update(dt);
 
     if (this.pilgrim) {

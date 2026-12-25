@@ -216,7 +216,10 @@ export const FAMILIES = {
   },
   stormlance: { tell: 0.2, length: 19, halfWidth: 1.05, damage: 2.4 },
   /** #116. Through one after the other, then the quiet, then all of it. */
-  silence: { tell: 0.16, range: 13, steps: 6, step: 0.075, alone: 9, hush: 0.52, damage: 2.4, /** Whoever carried a charge takes this much more (×). */ charged: 1.6 },
+  silence: {
+    tell: 0.16, /** To the first of them, and from one to the next (m). */ range: 9, leap: 7, /** The first, then only those who carry a charge. */ steps: 4,
+    step: 0.075, /** One step ahead with nobody near (m). */ alone: 4, hush: 0.52, damage: 1.7, /** Whoever carried a charge takes this much more (×). */ charged: 1.6,
+  },
   /** #117. A thrust every so often, each with a bullet of lightning; `spread` radians in all. */
   stormpoints: { tell: 0.22, seconds: 2.6, every: 0.1, reach: 6.6, halfWidth: 0.8, turn: 11, point: 0.14, bullet: 0.2, range: 22, speed: 78, spread: 0.1 },
   /** #122. Up to five dashes, each opened by the one before it landing. */

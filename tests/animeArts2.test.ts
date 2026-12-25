@@ -115,7 +115,7 @@ describe('Anime Arts II data (#26)', () => {
     expect(DEFAULT_BINDINGS.ultimate).toBe('KeyT');
     expect(DEFAULT_BINDINGS.lockOn).toBe('');
     expect(DEFAULT_BINDINGS.attack).toBe('KeyV');
-    const field = ACTIONS.map((a) => DEFAULT_BINDINGS[a.id]);
+    const field = ACTIONS.map((a) => DEFAULT_BINDINGS[a.id]).filter((code) => code !== '');
     expect(new Set(field).size).toBe(field.length);
   });
 

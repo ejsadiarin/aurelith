@@ -4,6 +4,7 @@
  * and every program is linked by the boot warm-up. Both rigs use this.
  */
 import * as THREE from 'three';
+import { gripFrame } from '../../anim/swingPath';
 import { FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../../../game/builds';
 import { BowString } from './BowString';
 import {
@@ -44,6 +45,8 @@ export interface TwoHand {
   /** Left hand, metres along the haft from the right, and its turn about the haft. */
   along: number;
   twist: number;
+  /** Where the right elbow points (the left one mirrors it), where the swings' own rule would flare it or put it into the ribs. */
+  elbow?: THREE.Vector3;
 }
 
 export interface Arm {
@@ -60,7 +63,7 @@ export interface Arm {
   uprights: Upright[];
   twoHand?: TwoHand;
   /** #83: the one at the hip (hung there by `WeaponCarry`), for `ScabbardHold` to slip over the blade. */
-  scabbard?: { object: THREE.Object3D; position: THREE.Vector3; rest: THREE.Quaternion };
+  scabbard?: { object: THREE.Object3D; position: THREE.Vector3; rest: THREE.Quaternion; /** The left hand has it (`Sheathing`). */ busy?: boolean };
   /** Finger curl per hand. */
   fists: { r: boolean; l: boolean };
 }
@@ -87,8 +90,21 @@ function twoHand(grip: THREE.Vector3, shaft: THREE.Vector3, along: number, palmR
   return { grip, frame: right, along, twist: 2 * Math.atan2(turn.y, turn.w) };
 }
 
+/** The same with straight wrists: each palm lies as the forearm brings it, from an elbow that hangs along `elbow`. */
+function atEase(grip: THREE.Vector3, shaft: THREE.Vector3, along: number, elbow: THREE.Vector3): TwoHand {
+  const y = shaft.clone().normalize();
+  const palm = (side: 'l' | 'r', hand: THREE.Vector3): THREE.Vector3 => {
+    const s = side === 'l' ? 1 : -1;
+    // Upper arm hanging from the shoulder, the elbow beside the waist.
+    const from = v(s * 0.15, -0.15, 0.02);
+    return v(0, 0, 1).applyQuaternion(gripFrame(side, y, hand.clone().sub(from)));
+  };
+  return { ...twoHand(grip, shaft, along, palm('r', grip), palm('l', grip.clone().addScaledVector(y, along))), elbow };
+}
+
 const TWO_HAND: Partial<Record<WeaponFamily, TwoHand>> = {
-  katana: twoHand(v(-0.03, -0.25, 0.27), v(0.16, 0.6, 0.78), -0.15, v(1, 0, 0), v(-1, 0, 0)),
+  // At ease before the waist, a little to the left: the elbows hang beside it, the forearms run straight into the hands.
+  katana: atEase(v(-0.055, -0.175, 0.265), v(0.14, 0.78, 0.62), -0.15, v(-0.62, -1, -0.15)),
   greataxe: twoHand(v(-0.19, -0.33, 0.21), v(0.6, 0.76, 0.22), 0.4, v(0.2, -0.1, -1), v(-0.2, 0.1, -1)),
   spear: twoHand(v(-0.24, -0.34, 0.09), v(0.46, 0.3, 0.83), 0.38, v(1, 0.3, -0.2), v(-0.3, 1, -0.2)),
 };

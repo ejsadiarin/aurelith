@@ -23,7 +23,7 @@ const MAX = CONSUMABLES.draught.maxStack;
 describe('backpack (#58)', () => {
   it('B opens the backpack and no default key is bound twice', () => {
     expect(DEFAULT_BINDINGS.inventory).toBe('KeyB');
-    const field = ACTIONS.filter((a) => a.context !== 'tidal').map((a) => DEFAULT_BINDINGS[a.id]);
+    const field = ACTIONS.filter((a) => a.context !== 'tidal').map((a) => DEFAULT_BINDINGS[a.id]).filter((code) => code !== '');
     expect(new Set(field).size).toBe(field.length);
   });
 

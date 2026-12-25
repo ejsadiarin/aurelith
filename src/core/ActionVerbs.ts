@@ -159,14 +159,22 @@ export class ActionVerbs extends AttackMove {
   }
 
   /**
-   * #103: middle mouse. Another Hollow under the cursor takes the lock; the locked
-   * one or empty ground lets it go; with no lock, empty ground takes the best in view.
+   * #103: middle mouse. With no lock it takes the Hollow under or near the cursor, else the best in view.
+   * With a lock it lets go and the mark is gone; only a click right on another Hollow moves the lock there
+   * (one merely near the cursor must not: in a crowd there would be no way out).
    */
-  protected lockClick(enemy: Enemy | null): void {
+  protected lockClick(under: Enemy | null, near: Enemy | null): void {
     if (!this.pilgrim || this.mode !== 'playing') return;
-    if (enemy && enemy !== this.lockTarget) this.setLock(enemy);
-    else if (this.lockTarget) this.setLock(null);
-    else this.lockOnPressed();
+    if (!this.lockTarget) {
+      const enemy = under ?? near;
+      if (enemy) this.setLock(enemy);
+      else this.lockOnPressed();
+    } else if (under && under !== this.lockTarget) this.setLock(under);
+    else {
+      this.setLock(null);
+      this.clearTarget();
+      this.audio.ui();
+    }
   }
 
   /** #178: a tap turns the camera to the marked enemy once. */
@@ -208,7 +216,12 @@ export class ActionVerbs extends AttackMove {
       this.endAttack();
       if (next) this.setLock(next);
     }
-    if (this.lockTarget && this.selectedEnemy !== this.lockTarget) this.selectEnemy(this.lockTarget);
+    if (this.lockTarget && this.selectedEnemy !== this.lockTarget) {
+      // A click on the ground takes the mark off: the lock puts it back, and the walk goes on.
+      const walk = this.moveTarget;
+      this.selectEnemy(this.lockTarget);
+      this.moveTarget = walk;
+    }
     this.updateReticle();
   }
 

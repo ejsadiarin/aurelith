@@ -1171,7 +1171,7 @@ export const SPELLS: Record<
     cooldown: 13,
     glyph: 'i-silence',
     school: 'Storm',
-    description: 'Pass through up to six within 13 m as one line of lightning, the charged ones first. The blade goes home, nothing moves for a breath, and then every cut opens at once. Whoever carried a charge takes far more.',
+    description: 'One line of lightning through an enemy within 9 m, then on to those who carry a charge, up to four in all. The blade goes home, nothing moves for a breath, and then every cut opens at once. Whoever carried a charge takes far more.',
   },
   stormpoints: {
     name: 'Thousand Points',

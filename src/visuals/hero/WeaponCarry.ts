@@ -13,6 +13,7 @@ import type { Arms, Held } from './procedural/Arms';
 import { attach, bonePos, buildScabbard, type KitContext } from './procedural/Gear';
 import type { ScabbardKind } from './procedural/WeaponModels';
 import { FloatingWeapon, floats } from './FloatingWeapon';
+import { Sheathing } from './Sheathing';
 import { reach, setWorld, type SwingState } from './WeaponPose';
 
 type Side = 'l' | 'r';
@@ -39,6 +40,9 @@ interface Item {
   from: { p: THREE.Vector3; q: THREE.Quaternion };
   left: number;
 }
+
+/** From the grip to the mouth of the scabbard, along the blade, m. */
+const KATANA_MOUTH = 0.14;
 
 const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
@@ -84,6 +88,8 @@ export class WeaponCarry {
   private readonly items: Record<WeaponFamily, Item[]>;
   private readonly shield: Item | null = null;
   private readonly floating: FloatingWeapon;
+  /** The katana's way into its scabbard and out. */
+  private readonly sheathing: Sheathing;
   private readonly sheaths: Array<{ family: WeaponFamily; object: THREE.Object3D }> = [];
 
   constructor(
@@ -223,6 +229,7 @@ export class WeaponCarry {
       this.shield = place({ object: shield, rest: shield.quaternion.clone() }, 'spine_03', v(0, chest.y - 0.24, back - 0.01), up, { flat: rearward }, { arc: v(0.34, 0.05, 0) });
     }
     this.items = items;
+    this.sheathing = new Sheathing(ctx, KATANA_MOUTH);
     this.show('staff');
   }
 
@@ -297,7 +304,7 @@ export class WeaponCarry {
     root.getWorldQuaternion(_root);
     _rootInv.copy(_root).invert();
     if (stance.weapon >= 1 && stance.reach <= 0 || this.caught !== family) this.caught = null;
-    if (!walkingStaff(family) && !this.caught) for (const item of this.items[family]) this.move(item, stance);
+    if (!walkingStaff(family) && !this.caught && !this.slide(dt, stance, family, graph, root)) for (const item of this.items[family]) this.move(item, stance);
     if (other) for (const item of this.items[other]) this.move(item, AWAY);
     if (floats(other)) {
       const item = this.items[other][0];
@@ -313,6 +320,19 @@ export class WeaponCarry {
     if (other) for (const item of this.items[other]) this.travel(item, dt, root);
     for (const item of this.items[family]) this.note(item, root);
     if (other) for (const item of this.items[other]) this.note(item, root);
+  }
+
+  /** A katana goes home along its scabbard; false when the plain way has it. */
+  private slide(dt: number, stance: Stance, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D): boolean {
+    const { scabbard } = this.arms.families.katana;
+    const item = this.items.katana[0];
+    if (!scabbard || !item) return false;
+    // On the back beside another blade it has no left hand to help it.
+    const calm = family === 'katana' && stance.calm && item.anchor === item.places.own;
+    const on = this.sheathing.update(dt, 1 - stance.drawn, calm, stance.state === 'drawing', item.held.object, item.home, item.anchor, scabbard, root);
+    scabbard.busy = on && calm;
+    if (scabbard.busy) graph.setGrip(this.sheathing.fists.r, this.sheathing.fists.l);
+    return on;
   }
 
   /** A staff or spear stays in the hand and stands upright beside the walker. */

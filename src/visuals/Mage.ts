@@ -33,7 +33,7 @@ import type { FreeHandCast } from '../combat/freeHand';
 import { BLADE_SWINGS } from '../combat/bladeSwings';
 import { castSpeed, FAMILY, SECOND_DRAW, type WeaponFamily } from '../game/builds';
 import type { SwingSpec } from '../combat/swings';
-import { needsWeapon, Stance, type StanceForce, type StanceState } from '../game/stance';
+import { needsWeapon, STANCE, Stance, type StanceForce, type StanceState } from '../game/stance';
 
 export interface MageMotion {
   /** #153: in water too deep to stand: 0 hanging upright … 1 stretched out along it; absent on land. */
@@ -471,9 +471,9 @@ export class Mage {
     this.drawing.force(stance, snap);
   }
 
-  /** #95: draw or put away by hand; `engaged` (a fight) refuses. */
-  toggleStance(engaged: boolean): void {
-    this.drawing.toggle(engaged || this.timeline.id !== null || this.chargeSpell !== null);
+  /** #95: draw or put away by hand. */
+  toggleStance(): void {
+    this.drawing.toggle();
   }
 
   /** #95: the stance in numbers (debug API). */
@@ -727,7 +727,9 @@ export class Mage {
 
     if (motion.engaged !== undefined) {
       const busy = (this.timeline.id !== null && needsWeapon(this.timeline.id)) || this.chargeSpell !== null;
-      this.drawing.update(dt, motion.engaged || busy || this.hurtT > 0);
+      this.drawing.pace = this.family === 'katana' ? STANCE.katana : STANCE;
+      if (this.hurtT > 0) this.drawing.struck();
+      this.drawing.update(dt, motion.engaged, busy);
     }
 
     const input = this.rigInput;

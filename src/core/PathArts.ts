@@ -54,6 +54,8 @@ export class PathArts extends StormArts {
   /** Silence: who is still to be passed, who was cut, and who among them carried a charge. */
   private way: Enemy[] = [];
   private cut: Array<{ enemy: Enemy; charged: boolean }> = [];
+  /** The first step is done: with nobody to go to, there is no second. */
+  private stepped = false;
   private readonly bullets: Bullet[] = [];
   private readonly wakes: Wake[] = [];
   private hallow: { t: number; tick: number; beat: number; at: THREE.Vector3 } | null = null;
@@ -102,18 +104,25 @@ export class PathArts extends StormArts {
 
   // ---- Silence ---------------------------------------------------------------------------
 
-  /** The one under the cursor first (#127, #178), then from one to the nearest next, the charged ones first. */
+  /** The one under the cursor first (#127, #178); from there it leaps only to those who carry a charge. */
   private planSilence(): void {
     const s = FAMILIES.silence;
     this.cut = [];
     this.way = [];
-    const left = this.enemies.all.filter((e) => e.alive && e.airHeight < 6 && distanceXZ(e.pos, this.playerPos) <= s.range + e.radius);
+    this.stepped = false;
+    const near = (e: Enemy): boolean => distanceXZ(e.pos, this.playerPos) <= s.range + e.radius;
+    const all = this.enemies.all.filter((e) => e.alive && e.airHeight < 6);
+    const reach = all.filter(near);
+    const aimed = this.nearestAim(reach);
+    const start = aimed >= 0 ? reach[aimed] : reach.length > 0 ? reach[chainOrder(reach.map((e) => ({ x: e.pos.x, z: e.pos.z, charged: e.elements.charged.t > 0 })), this.playerPos, 1, s.leap)[0]] : null;
+    if (!start) return;
+    const left = all;
     const order = chainOrder(
       left.map((e) => ({ x: e.pos.x, z: e.pos.z, charged: e.elements.charged.t > 0 })),
       this.playerPos,
       s.steps,
-      s.range,
-      this.nearestAim(left),
+      s.leap,
+      left.indexOf(start),
     );
     for (const i of order) this.way.push(left[i]);
     const first = this.way[0];
@@ -144,9 +153,11 @@ export class PathArts extends StormArts {
       this.rush(distanceXZ(to.pos, p) + to.radius + 1.5, s.step, b.yaw);
     } else {
       this.carried = null;
-      if (this.cut.length === 0 && !to) this.rush(s.alone, s.step * 1.4, b.yaw);
-      else return this.sheathe();
+      // Nobody near: one short step ahead, and it is over.
+      if (this.stepped || to) return this.sheathe();
+      this.rush(s.alone, s.step * 1.4, b.yaw);
     }
+    this.stepped = true;
     this.phase('move');
   }
 
@@ -164,7 +175,8 @@ export class PathArts extends StormArts {
   private updateSilence(b: Running): void {
     const s = FAMILIES.silence;
     const p = this.playerPos;
-    if (this.pilgrim) this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.12);
+    // Untouched on the way; in the breath before the cuts open the hero stands there for all to strike.
+    if (this.pilgrim && b.phase !== 'hold') this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.12);
     if (b.phase === 'tell') {
       if (b.t > this.beat * 0.03) thunderCoil(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, Math.min(1, this.beat++ / 4));
       if (b.t < s.tell) return;
@@ -210,7 +222,7 @@ export class PathArts extends StormArts {
       this.combatKick(7);
       if (charged > 0) this.showPlayerStatus(`SILENCE ×${this.cut.length}`);
     } else if (this.lastBlade) this.lastBlade.missed = true;
-    this.fireHint('silence', 'Silence. End on it: whoever still carries a charge is struck far harder.', 4600);
+    this.fireHint('silence', 'Silence. It leaps on only to those who carry a charge: charge them first, then end on it.', 4600);
     this.cut = [];
     this.endBlade();
   }
