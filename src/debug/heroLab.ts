@@ -289,7 +289,13 @@ function setFollow(offset: { x: number; y: number; z: number } | null): void {
   follow = offset;
 }
 
-const lab = { silhouette, ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
+/** The game's own curve, or the plain one for pictures beside a drawing: a colour comes out as it is painted. */
+function tone(exposure: number): void {
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = exposure;
+}
+
+const lab = { tone, silhouette, ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
 (window as unknown as { __lab: typeof lab }).__lab = lab;
 
 addEventListener('resize', () => {

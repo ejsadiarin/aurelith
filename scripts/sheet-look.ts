@@ -1,8 +1,9 @@
 /**
  * A character beside the sheets it was built from: npx tsx scripts/sheet-look.ts <seraphine|elian|/path.vrm> [name] [views,by,name]
  * → .shots/look/<name>-<view>.png; scripts/sheet-look.py lays them out. LAB_URL: a vite that is up.
+ * A model that brings its drawing's stance (<file>.pose.json, from kit.py) stands in it; STANCE=game: as the game has her stand.
  */
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { closeBrowser, launchChromium } from './lib/harness';
 
 const [who = 'seraphine', name = 'new', only = ''] = process.argv.slice(2);
@@ -13,15 +14,18 @@ const VIEWS: Record<string, [number, number, number, number]> = {
   face: [0, 1.54, 0.42, 1.05], face34: [35, 1.54, 0.42, 1.05], faceleft: [90, 1.54, 0.42, 1.05], faceback: [180, 1.54, 0.42, 1.05], face34r: [-35, 1.54, 0.42, 1.05],
   body: [0, 1.2, 0.72, 0.8], bodyleft: [90, 1.2, 0.72, 0.8], body34: [35, 1.2, 0.72, 0.8], bodyback: [180, 1.2, 0.72, 0.8],
   feet: [25, 0.12, 0.32, 1.1], feetleft: [90, 0.12, 0.32, 1.1], feetback: [180, 0.12, 0.32, 1.1], eyes: [0, 1.575, 0.12, 1.6], eyes34: [30, 1.575, 0.12, 1.6],
+  hand: [0, 0.94, 0.3, 2.4], handleft: [90, 0.94, 0.3, 1.2], handin: [-90, 0.94, 0.3, 1.2],
 };
 /** The views are set for a sheet 1.72 m tall; the heroine is 1.86 m. */
 const K = Number(process.env.TALL ?? 1.86) / 1.72;
 const browser = await launchChromium();
 const file = who.startsWith('/');
+const stance = file && process.env.STANCE !== 'game' && existsSync(`.${who}.pose.json`) ? readFileSync(`.${who}.pose.json`, 'utf8') : 'null';
 const all = Object.entries(VIEWS).filter(([v]) => !only || only.split(',').includes(v));
 const half = Math.ceil(all.length / 2);
 await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).map(async (views) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 1100 } });
+  page.on('console', (m) => /no bone/.test(m.text()) && console.log(m.text()));
   page.on('pageerror', (e) => console.log(String(e).slice(0, 300)));
   await page.goto(`${process.env.LAB_URL ?? 'http://localhost:5181'}/hero-lab.html?hero=${file ? 'seraphine' : who}${file ? `&vrm=${who}` : ''}&bg=%23c4c8ce&hud=0`);
   await page.waitForFunction('window.__lab?.ready', null, { timeout: 40_000 });
@@ -30,6 +34,7 @@ await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).
     r.face.update = () => {};
     for (const e of r.vrm.expressionManager.expressions) e.weight = 0;
     r.vrm.expressionManager.update();
+    __lab.tone(${process.env.TONE ?? 1.05});
     __lab.turn(0);
     m.setWeapon('runehands'); m.setStance('rest', true);
     __lab.step(3);
@@ -39,6 +44,24 @@ await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).
       if (o.isMesh && /^runehands/.test(o.name)) o.layers.mask = 0;
       if (o.isMesh && o.geometry.type === 'CircleGeometry') o.visible = false;
     });
+    // The drawing's stance: every bone as built, then the turns it was built with.
+    const pose = ${stance};
+    if (pose) {
+      const M = r.root.matrixWorld.constructor;
+      const parts = { Thumb: ['Metacarpal', 'Proximal', 'Distal'], other: ['Proximal', 'Intermediate', 'Distal'] };
+      r.vrm.humanoid.resetRawPose();
+      r.vrm.springBoneManager?.reset();
+      for (const [n, m] of Object.entries(pose)) {
+        const [, s, rest] = n.split('_');
+        const f = /^(Thumb|Index|Middle|Ring|Little)([123])$/.exec(rest);
+        const b = r.vrm.humanoid.getRawBoneNode((s === 'L' ? 'left' : 'right') + (f ? f[1] + (parts[f[1]] ?? parts.other)[f[2] - 1] : rest));
+        if (!b) { console.log('no bone', n); continue; }
+        const q = new M().set(m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, 0, 0, 0, 1);
+        b.quaternion.setFromRotationMatrix(q);
+      }
+      // The game leaves bones alone that it did not move itself: each is told its new place.
+      r.vrm.scene.traverse((o) => { o.updateMatrix(); o.updateWorldMatrix(false, false); });
+    }
   })()`);
   for (const [view, [turn, mid, high, wide]] of views) {
     const [middle, tall] = [mid * K, high * K];

@@ -1,16 +1,18 @@
 """Seraphine out of her model sheets (#155): python3 assets-src/characters/seraphine.py <folder of sheets> <out.vrm>
 
-The sheets are pictures 1536 × 1024 (01 base body, 02 outfit without coat, 03 whole outfit, 04 head). All tables count in
+The sheets are pictures 1536 × 1024 (01 base body, 02 outfit without coat, 03 whole outfit, 04 head,
+05 the clothes alone, hands and boots, 06 the whole outfit once more, refined: the last word on colours and trims). All tables count in
 pixels of sheet 02: `row` down its front view, `off` from the body's middle (+ her left), `z` across its side view.
 The shapes, colours and folds are the sheets'; trims, seams and strands are drawn by formula, so they are sharp from near.
 """
 import math
+import os
 import sys
 
 import numpy as np
 from PIL import Image
 
-from kit import ARM, Base, Model, P, Rig, Weights, at, blur, curve, cut_along, finer, grid_uv, grow, inside, near, normals, outward, quads, sample, shrink, smooth, spread, to_line, unit
+from kit import ARM, Base, Model, P, Rig, Weights, at, blur, curve, cut_along, finer, grid_uv, grow, inside, near, normals, outward, pen, quads, sample, shrink, smooth, spread, to_line, unit
 
 DIR, OUT = sys.argv[1], sys.argv[2]
 SOLE, TOP, TALL, CX, CZ = 1000.0, 19.0, 1.86, 260.0, 620.0
@@ -26,9 +28,9 @@ H4 = 2.235
 r4 = lambda r: 12 + (r - TOP) * H4
 RGB = lambda *h: [np.array([c >> 16 & 255, c >> 8 & 255, c & 255], float) for c in h]
 
-PLUM, PLUM_LOW, VIOLET, CORSET, LEG, BOOT, WRAP, BELT = RGB(0x8E4A76, 0x683A5F, 0x483655, 0x37293D, 0x3B2C42, 0x3D2C44, 0x4B3254, 0x352D3C)
-GOLD, GOLD_LIT, GOLD_LOW, INK, LINING, SOLE_ = RGB(0xDDB164, 0xF5DC98, 0xAE7C38, 0x1C1124, 0xA594BC, 0x2E2A36)
-SKIN, SKIN_LOW, IVORY, IVORY_LIT, IVORY_LOW, STRAND, LINE, NECK, OUTLINE = RGB(0xF6E0D7, 0xEDB9AE, 0xE9DDC9, 0xFBF6EA, 0xD0BFA3, 0x9C8060, 0x5C3B32, 0xE3B0A3, 0x4A1F22)
+PLUM, PLUM_LOW, VIOLET, CORSET, LEG, BOOT, WRAP, BELT = RGB(0x98447B, 0x713261, 0x412750, 0x3B2545, 0x382241, 0x362040, 0x4B2856, 0x33223B)
+GOLD, GOLD_LIT, GOLD_LOW, INK, LINING, SOLE_ = RGB(0xE8C27C, 0xF8E3AC, 0xC0904A, 0x1C1124, 0xB5AAD0, 0x35223F)
+SKIN, SKIN_LOW, IVORY, IVORY_LIT, IVORY_LOW, STRAND, LINE, NECK, OUTLINE = RGB(0xFFF0EA, 0xF5CCC3, 0xF1E9DC, 0xFDFAF4, 0xDCCFBD, 0xA08A70, 0x5C3B32, 0xEFC4BA, 0x4A1F22)
 
 # ---------------------------------------------------------------- measured
 #        row   half width, front, back: the trunk
@@ -38,7 +40,7 @@ LEGS = [[440, 45.5, 39.8, 574, 675.5], [454, 45.5, 39.5, 573.5, 675.5], [484, 44
 #        row   middle, half width, front, back: a boot, to the sole
 BOOTS = [[872, 41.9, 13.7, 617.6, 653.8], [884, 41.4, 13.9, 616.9, 653], [893, 41, 14.6, 616, 653], [899, 41, 16.2, 613.8, 655], [905, 40.8, 16, 613.6, 655], [911, 40.6, 14.7, 614.6, 653.6], [920, 40.2, 15, 613, 654], [930, 40, 16, 610.4, 656.5], [941, 39.9, 17, 606.4, 659.5], [952, 39.8, 17.9, 598.6, 661], [960, 39.7, 18.5, 592, 660.6], [966, 39.6, 19.2, 585, 648], [972, 39.5, 19.9, 577.5, 634], [978, 39.5, 20.5, 569, 627], [983, 39.5, 21, 561.5, 622], [987, 39.5, 21.4, 557.6, 618], [990.5, 39.5, 21.6, 556, 615], [993.5, 39.5, 21.6, 556, 612.5]]
 #        row   half width, front, back: the hair's outline
-SHELL = [[18.7, 0.4, 628, 630], [19.1, 6, 621, 637], [20.4, 13, 613, 644], [22.8, 20.6, 604, 653], [25.4, 26.8, 597, 660], [32.4, 35.8, 582, 670], [39.6, 41.8, 573.7, 676.6], [46.7, 46, 568, 681], [53.9, 49, 564, 684.7], [61, 51.2, 562, 687], [68.2, 52.8, 560.7, 689], [75.4, 53.7, 561, 690], [90, 54, 565, 690.5], [110, 54, 566, 690.5], [126, 54, 570, 690.5], [147, 55, 575, 692], [170, 57, 580, 694], [200, 60, 590, 697], [235, 62.5, 600, 700], [270, 62.5, 600, 704], [300, 58.5, 600, 709], [340, 52, 600, 716], [380, 44, 600, 722], [432, 34, 600, 726]]
+SHELL = [[18.7, 0.4, 628, 630], [19.1, 6, 621, 637], [20.4, 13, 613, 644], [22.8, 20.6, 604, 653], [25.4, 26.8, 597, 660], [32.4, 35.8, 582, 670], [39.6, 41.8, 573.7, 676.6], [46.7, 46, 568, 681], [53.9, 49, 564, 684.7], [61, 51.2, 562, 687], [68.2, 52.8, 560.7, 689], [75.4, 53.7, 561, 690], [90, 54, 565, 690.5], [110, 54, 566, 690.5], [126, 54, 570, 690.5], [147, 55, 575, 692], [170, 57, 580, 694], [200, 60, 590, 698], [235, 62.5, 600, 703], [270, 62.5, 600, 709], [300, 58.5, 600, 716], [340, 52, 600, 726], [380, 44, 600, 734], [432, 34, 600, 739]]
 FOLD = lambda r: np.interp(r, [40, 88, 120, 150, 190, 230, 300, 356, 400, 432], [626, 632, 640, 645, 655, 662, 665, 673, 684, 692])  # where the back hair's sheet ends to the front
 #        row   middle (off), middle (z), half width, half depth: the long lock before each ear
 LOCK = [[44, 31, 592, 1, 2], [53, 37.5, 592.5, 3, 6], [62, 43.4, 593.6, 5, 10], [72, 47, 597, 6, 12], [82, 48.2, 603, 7, 13], [92, 46.8, 609, 8, 14], [107, 44.4, 611.5, 8.8, 14], [126, 42, 610, 7.8, 13], [145, 40.4, 604, 7, 11.4], [163, 41.4, 596, 7.6, 11.4], [182, 45, 584, 9.4, 12.4], [200.5, 50.3, 574, 11, 11], [219, 55.5, 568, 10.8, 10], [232, 57.6, 565, 9.8, 9], [259, 57.6, 559, 6.6, 6], [275, 54, 555.5, 4, 3.8], [290, 49, 553, 0.4, 0.4]]
@@ -47,10 +49,12 @@ LOCK_B = [[150, 45, 607, 1, 3], [170, 48, 600, 4, 6], [190, 53, 588, 6, 7], [210
 WISP = [[86, 47, 645, 1, 3], [104, 49.5, 646, 3.6, 7.5], [124, 52, 646, 5.6, 8.4], [145, 57.5, 645, 7, 8.4], [174, 71.5, 642, 8.6, 8], [203, 92, 638, 7, 7.2], [220, 100, 636, 6.4, 6.6], [240, 104, 634, 5.6, 5.8], [262, 103.5, 632, 4, 4.4], [280, 99.5, 631, 2, 2.2], [298, 93, 630, 0.2, 0.2]]
 WISP_B = [[120, 53, 655, 1, 3], [150, 60, 655, 5, 6], [180, 72, 652, 6.5, 6], [210, 86, 648, 6, 6], [240, 94, 645, 5, 5], [262, 95, 643, 3, 3.4], [278, 92.5, 642, 0.3, 0.3]]
 #        strands on the back hair: sign, rows, off at the top and the tip, how far behind
-TRAIL = [(1, 120, 392, 26, 27, 5, 8.5), (-1, 120, 378, 30, 31, 5, 8), (1, 150, 340, 44, 45, 3, 7), (-1, 150, 350, 45, 42, 3, 7.5), (1, 100, 418, 9, 9, 6, 9), (-1, 100, 408, 10, 12, 6, 9)]
+TRAIL = [(1, 120, 392, 26, 27, 2.6, 8.5), (-1, 120, 378, 30, 31, 2.6, 8), (1, 150, 340, 44, 45, 2, 7), (-1, 150, 350, 45, 42, 2, 7.5), (1, 100, 418, 9, 9, 3, 9), (-1, 100, 408, 10, 12, 3, 9)]
+#        locks under the back hair, for whoever looks from the side: sign, rows, off, z at the top and the tip, half depth
+SWEEP = [(1, 180, 372, 40, 672, 690, 13), (-1, 180, 366, 41, 672, 688, 13), (1, 170, 424, 30, 682, 704, 14), (-1, 170, 418, 31, 682, 702, 14), (1, 200, 462, 16, 690, 722, 13), (-1, 200, 452, 17, 690, 718, 13), (1, 230, 402, 37, 690, 728, 8), (-1, 230, 396, 38, 690, 726, 8)]
 #        row   front edge (off, z), outermost (off, z), back edge (off, z): the coat's panels
-COAT = [[360, 46, 577, 61, 611, 40, 652], [368, 48.5, 577, 66, 613, 42, 656], [380, 51.5, 576, 73.5, 617, 43, 661], [400, 55, 576, 83, 620, 44, 671], [420, 58, 577, 90.5, 622, 45, 679], [440, 60.5, 579, 97, 624, 45.5, 685], [460, 63, 581.5, 102, 626, 46, 690], [500, 67.5, 585.5, 108, 629, 46, 695], [556, 72.5, 589, 115.5, 632, 46, 698], [652, 79, 593.5, 130, 636, 46, 704], [748, 87, 596, 144.5, 640, 46, 710], [836, 94, 598, 155.5, 644, 46, 715]]
-HEM = 834.0
+COAT = [[360, 46, 577, 61, 611, 40, 652], [368, 48.5, 577, 66, 613, 42, 656], [380, 51.5, 576, 73.5, 617, 43, 661], [400, 55, 575, 83, 620, 44, 671], [420, 58, 574, 90.5, 622, 45, 679], [440, 60.5, 574, 97, 624, 45.5, 685], [460, 63, 574, 102, 626, 46, 690], [500, 67.5, 575, 107, 629, 46, 696], [556, 72.5, 576, 114, 632, 46, 701], [652, 79, 576, 127.5, 636, 46, 708], [748, 87, 575, 141.5, 640, 46, 716], [848, 95, 574, 154.5, 645, 46, 724]]
+HEM = 846.0
 #        the hole over the hip, in the side view: z, row
 HIP = [(585, 366), (603, 366), (608, 378), (618, 386), (640, 391), (658, 396), (672, 410), (678, 428), (675, 448), (656, 476), (632, 463), (608, 441), (596, 420), (588, 392)]
 GIRDLE = [[334, 51, 566, 650], [338, 52, 565, 651], [352, 58, 564, 653], [366, 64.5, 562, 657], [369, 65.5, 562, 658]]
@@ -68,11 +72,11 @@ ELBOW, WRIST = (107, 335, 645), (152, 434, 624)
 for s, x in (("L", 1), ("R", -1)):
     m = lambda o, r, z: XYZ(x * o, r, z)
     posed |= {f"Bip_{s}_{n}": m(*q) for n, q in dict(Shoulder=(14, 196, 632), UpperArm=(65, 203, 637), LowerArm=ELBOW, Hand=WRIST, UpperLeg=(42, 408, 621), LowerLeg=(39.5, 655, 623), Foot=(40.5, 925, 635), ToeBase=(39.5, 978, 585)).items()}
-rig = Rig(base, posed, 0.9 * TALL / 1.72, head=HEAD)
+rig = Rig(base, posed, 0.94 * TALL / 1.72, curl=0.1, head=HEAD)
 model = Model(rig)
 put, chart = model.put, model.chart
 BONES = rig.BONES
-SHADE = dict(cloth=(0.6, 0.52, 0.7), skin=(0.9, 0.68, 0.66), hair=(0.8, 0.72, 0.68))
+SHADE = dict(cloth=(0.66, 0.58, 0.74), skin=(0.95, 0.79, 0.78), hair=(0.94, 0.905, 0.885))
 
 
 def calm(v, f, times):
@@ -276,16 +280,21 @@ def suit(q):
     # The trunk: plum above, corset and leggings below.
     fp = 1 + (fold(q, "plum") - 1) * np.where(t < 0, 1 - 0.85 * smooth(r, 205, 225), 0.35)
     c = mixed(PLUM_LOW, PLUM, smooth(fp, 0.76, 0.96)) * (0.9 + 0.1 * fp)[:, None]
-    # Under the bust, a soft shadow.
-    c = mixed(c, PLUM_LOW, 0.9 * front * smooth(r - 257 - 2.5 * ((a - 31) / 22) ** 2 * (a > 31) - 1.2 * np.sin(a * 0.24), -0.4, 0.4) * (t < 0))
-    c = mixed(c, PLUM_LOW * 0.72, 0.95 * front * smooth(r - 281 + 15 * np.clip(np.abs(a - 30) / 26, 0, 1.2) ** 2.2, -0.4, 0.4) * (t < 0))  # and the darker core of it
+    bs = np.interp(a, [0, 9, 25, 43, 53, 61], [273.4, 273.4, 270.5, 262, 266, 288])
+    c = mixed(c, PLUM_LOW, 0.8 * front * smooth(r - bs, -0.5, 0.5) * (t < 0))  # under the bust, one clean shade
+    c = mixed(c, PLUM * 1.16, 0.45 * front * pen([(54, 226), (57, 240), (54, 252)], a, r, 1.5, 0.6) * (t < 0))
+    for l in ([(51, 229), (43, 221), (31, 219)], [(47, 236), (39, 230), (30, 232)]):  # folds over it
+        c = mixed(c, PLUM_LOW * 0.86, 0.7 * front * pen(l, a, r, 0.8) * (t < 0.05))
+    c = mixed(c, INK, 0.6 * front * pen([(51, 256), (43, 270), (36, 287)], a, r, 0.32, 0.2) * (t < 0))
+    # Between the shoulder blades.
+    behind = 1 - front
+    for l in ([(38, 208), (22, 213), (4, 221)], [(30, 199), (16, 203), (3, 206)]):
+        c = mixed(c, PLUM_LOW, 0.55 * behind * pen(l, a, r, 2.2, 0.8) * (t < 0))
+    c = mixed(c, PLUM_LOW * 0.8, 0.8 * behind * line(r - 176 - 0.02 * a * a, 0.35) * (a < 26))
     c = mixed(c, PLUM_LOW, 0.55 * smooth(r, 180, 160) * smooth(q.n[:, 2], -0.2, 0.5) * (t < 0.1) * (r < 185))
     # Shadows: beside the body, in the armpit, under the hair.
-    c = mixed(c, PLUM_LOW * 0.9, 0.8 * smooth(a - 0.35 * np.maximum(250 - r, 0), 46, 48) * smooth(r, 212, 224) * (t < 0.02) * front)
+    c = mixed(c, PLUM_LOW, 0.7 * smooth(np.hypot((z - 640) / 20, (r - 232) / 26), 1.02, 0.98) * smooth(np.abs(q.n[:, 0]), 0.5, 0.7) * (t < 0.02))  # in the armpit
     c = mixed(c, PLUM_LOW, 0.8 * smooth(-q.n[:, 1], 0.28, 0.36) * (t > 0) * (t < 1.0))
-    for x0, y0, x1, y1, b in ((63, 214, 44, 224, -3), (64, 226, 46, 233, -2.5), (62, 238, 50, 243, -1.5)):
-        u = np.clip((x0 - a) / (x0 - x1), 0, 1)
-        c = mixed(c, PLUM_LOW * 0.9, line(r - (y0 + (y1 - y0) * u + b * np.sin(np.pi * u)), 0.55 * np.sin(np.pi * np.clip(u, 0.02, 0.98)) ** 0.7, 0.25) * (a < x0) * (a > x1) * front * (t < 0.05) * 0.9)
     # The dark front: the collar, then the V.
     edge = curve([[150, 15.4], [170, 15.4], [177, 17], [183, 21.5], [188, 27.5], [192, 31], [198, 31.6], [206, 30], [218, 25.6], [230, 20], [242, 14.2], [252, 10], [262, 8], [274, 7]], r)[:, 0]
     v_ = (edge - a) * front - (1 - front) * 9
@@ -300,19 +309,25 @@ def suit(q):
     c = c + (gold(c, vg, 1.25, 0.3) - c) * on[:, None]
     c = mixed(c, INK, line(o, 0.45) * front * (r > 156) * (r < 273) * (t < 0.2))
     c = mixed(c, INK, line(r - 273.4, 0.4) * (a < 9) * front * (t < 0.2) * 0.8)
-    # The arch over each shoulder.
-    arch = (a - (70.5 - (r - 190) * 0.42)) * 0.92
-    k = (r < 216) * (r > 170) * (t < 0.45)
-    w = 2.0 * (1 - 0.6 * smooth(r, 206, 216))
+    # The arch over each shoulder: before it ends at the arm, behind it runs on into a chevron.
+    side = smooth(z, 628, 650)
+    arch = (a - (70.5 - (r - 190) * 0.4) * (1 - side) - np.interp(r, [170, 182, 228], [61, 59, 45]) * side) * 0.93
+    k = np.where(z > 640, r < 227.5, r < 217) * (r > 170) * (t < 0.45)
+    w = 2.3 * np.where(z > 640, 1, 1 - 0.8 * smooth(r, 200, 217))
     c = c + (gold(c, arch, w, 0.4) - c) * k[:, None]
+    chevron = (r - 247 + a * 0.42) * 0.92
+    c = c + (gold(c, chevron, 2.1, 0.3) - c) * ((a < 46.5) * (z > 632) * (t < 0.05))[:, None]
     # The corset.
-    top = 285.2 + 1.9 * np.exp(-((a / 22) ** 2)) * front
+    top = 284.5 + 8.5 * np.clip(1 - a / 44, 0, 1)
+    top = top + (np.interp(a, [0, 40, 53, 60], [269, 250, 262, 272]) - top) * smooth(z, 612, 634)
     low = (r > top) & (t < 0)
     cor = CORSET * (0.84 + 0.18 * fold(q, "dark", 0.8))[:, None]
     cor = mixed(cor, INK, line(a - np.interp(r, [288, 325, 340], [30, 26, 28]), 0.4) * front * 0.75)
-    cor = mixed(cor, INK, line(a - 47 + 0.1 * (r - 320), 0.4) * smooth(nz, 0, 0.3) * 0.6)
-    lace = line(a, 5.9, 0.3) * front * (r > 288.5) * (r < 345)
-    chev = (r - 289 + a * 0.85) % 10.4
+    cor = mixed(cor, INK, line(a - 38 + 0.1 * (r - 320), 0.4) * smooth(nz, 0, 0.3) * 0.6)
+    cor = mixed(cor, PLUM_LOW, line(a, 2.1, 0.3) * smooth(nz, 0, 0.3) * 0.9)
+    cor = mixed(cor, CORSET * 1.3, smooth(np.abs(q.n[:, 0]), 0.62, 0.7) * (1 - smooth(np.abs(q.n[:, 0]), 0.86, 0.94)) * 0.6)
+    lace = line(a, 5.9, 0.3) * front * (r > 294.5) * (r < 345)
+    chev = (r - 294 - a * 0.85) % 9.6
     cor = mixed(cor, INK, lace)
     cor = mixed(cor, mixed(GOLD, GOLD_LIT, smooth(chev, 3.4, 1.4) * 0.5), lace * smooth(chev, 0.0, 0.45) * (1 - smooth(chev, 3.6, 4.1)) * smooth(a, 0.0, 0.3))
     c = np.where(low[:, None], cor, c)
@@ -326,15 +341,18 @@ def suit(q):
         legs = mixed(legs, INK, line(r - y + 0.42 * (36 - a), 0.45 * w_) * smooth(a, 12, 20) * (1 - smooth(a, 40, 52)) * front * 0.8)
     c = np.where(((r > 350) & (t < 0))[:, None], legs, c)
     c = c * light[:, None]
-    c = np.where((t < 0.2)[:, None], gold(c, r - top, 1.7, wiggle(o * 0.08, 1)), c)
+    c = np.where((t < 0)[:, None], gold(c, (r - top) * (1 - 0.1 * smooth(z, 612, 634)), 1.7, wiggle(o * 0.08, 1)), c)
     for y, h in ((531.8, 3.1), (659.3, 2.4)):
         mid = np.where(o > 0, 42, -42)
         c = np.where((r > 500)[:, None], gold(c, r - y - 0.9 * nz, h, wiggle(o * 0.1, 2)), c)
     # Sleeves: folds at the bend, a band, the wraps, a band.
-    bend = np.exp(-(((t - 0.98) / 0.12) ** 2))
-    for i, (at_, tilt) in enumerate(((0.9, 0.5), (0.98, -0.35), (1.05, 0.3))):
-        d = (t - at_) * 137 + tilt * (z - 645) * 0.5
-        c = np.where((t > 0.6)[:, None], mixed(c, PLUM_LOW, line(d, 0.9 + 1.5 * bend, 0.3) * smooth(np.cos(np.arctan2(z - 645, a - 107) + i * 1.9), 0.35, 0.6) * (bend > 0.25) * 0.9), c)
+    sleeve = (t > 0.08) & (t < 1.2)
+    c = np.where(sleeve[:, None], mixed(c, PLUM_LOW, 0.85 * smooth(q.n[:, 0] * np.sign(o) + 0.07 * np.sin(r * 0.11), 0.3, 0.38)), c)
+    for l, w_ in (([(114, 306), (101, 314), (88, 312)], 1.9), ([(118, 319), (106, 329), (91, 331)], 2.3), ([(121, 333), (111, 341), (101, 343)], 1.7), ([(84, 262), (79, 271), (77, 284)], 1.0)):
+        c = np.where(sleeve[:, None], mixed(c, PLUM_LOW, 0.9 * pen(l, a, r, w_, 0.3) * smooth(np.abs(q.n[:, 2]), 0.25, 0.45)), c)
+    # A band lies aslant round the upper arm.
+    aslant = ((a - 62) * 51 - (r - 238) * 34) / 61.3 + 2.2 * np.sin(np.clip((r - 238) / 51, 0, 1) * np.pi)
+    c = np.where(((t > 0.1) & (t < 0.9))[:, None], gold(c, aslant, 1.7, wiggle(r * 0.09, 5)), c)
     wr = (t - 1.2) * 109
     wraps = WRAP * (1 + 0.05 * np.sin(wr * 0.8))[:, None] * light[:, None]
     wd = (wr + 0.16 * (z - 634) + 0.8 * np.sin((z - 634) * 0.12 + np.floor(wr / 9) * 2)) % 9.2
@@ -350,7 +368,7 @@ def suit(q):
     return np.where(bare[:, None], flesh, c)
 
 
-def strands(seed, n=26, dark=0.9, wide=1.0):
+def strands(seed, n=26, dark=0.9, wide=1.0, long=0):
     """Hair on a lock: runs of light and shade down its length, a few fine lines."""
     rnd = np.random.default_rng(seed)
     runs = [(rnd.random(), rnd.uniform(0.012, 0.045) * wide, rnd.uniform(-0.05, 0.05) * wide, rnd.uniform(-0.2, 0.8), rnd.uniform(0.35, 0.9), rnd.random() * 6, rnd.uniform(0.45, 0.95)) for _ in range(n)]
@@ -371,6 +389,14 @@ def strands(seed, n=26, dark=0.9, wide=1.0):
             else:
                 h = (0.0014 + 0.0045 * wide) * pen
                 c = mixed(c, STRAND, (1 - smooth(np.abs(uu), h * 0.5, h + 0.0004)) * k * dark * (pen > 0.02))
+        if long:
+            # What an animator draws last: one side of the lock in shade, and a few lines that run its whole length and split at the tip.
+            x = np.sin(u * math.tau)
+            c = mixed(c, IVORY_LOW, 0.75 * smooth(x + 0.10 * np.sin(v * 9 + seed), 0.5, 0.56) * smooth(v, 0.03, 0.2))
+            for i in range(long):
+                at_, a, b = -0.75 + 1.5 * (i + 0.5) / long + rnd.uniform(-0.12, 0.12), rnd.uniform(-0.1, 0.35), rnd.uniform(0.7, 1.1)
+                t = np.clip((v - a) / (b - a), 0, 1)
+                c = mixed(c, STRAND, (1 - smooth(np.abs(x - at_ * (1 - 0.25 * v) - 0.05 * np.sin(v * 6 + i)), 0.012, 0.045)) * np.clip(4 * t * (1 - t), 0, 1) ** 0.5 * 0.7)
         return c
 
     return paint
@@ -387,7 +413,7 @@ FRINGE = [
     f1((690, 250), (965, 250), (962, 640), (950, 760), (912, 945), (806, 945), (757, 820), (722, 700)),
     f1((915, 250), (1062, 250), (1050, 480), (1042, 690), (1012, 800), (976, 925), (958, 860), (955, 740)),
     f1((1050, 250), (1200, 250), (1196, 440), (1252, 620), (1294, 735), (1316, 885), (1268, 868), (1238, 852), (1163, 720), (1108, 600), (1070, 440)),
-    f1((1170, 250), (1430, 250), (1430, 900), (1392, 850), (1332, 690), (1256, 450), (1196, 430)),
+    f1((1170, 250), (1500, 250), (1490, 700), (1452, 930), (1392, 850), (1332, 690), (1256, 450), (1196, 430)),
 ]
 c2 = lambda *q: [(-(x / 3 + 800 - 975), 130 + y / 3) for x, y in q]  # sheet 02's back at three times
 TIPS = [
@@ -409,11 +435,22 @@ def crown(q):
     k = np.maximum(np.abs(a) - 0.0, 0)
     mk = lambda u, w: type("Q", (), dict(uv=np.stack([u, w], 1)))
     side = a + np.sign(a) * 0.5 * smooth(r, 75, 22) * np.sin(np.clip(np.abs(a), 0, math.pi))
-    c1 = strands(21, 40, dark=0.7, wide=0.8)(mk(fan / 120 + 0.5, v * 0.9))
-    c2_ = strands(22, 78, dark=0.7, wide=0.65)(mk(side / math.tau + 0.5, np.clip((r - 19) / 410, 0, 1) ** 0.6))
+    c1 = strands(21, 24, dark=0.6, wide=0.8)(mk(fan / 120 + 0.5, v * 0.9))
+    c2_ = strands(22, 66, dark=0.6, wide=0.65)(mk(side / math.tau + 0.5, np.clip((r - 19) / 410, 0, 1) ** 0.6))
     edge = np.abs(fan) - 35.5
     front = (1 - smooth(edge, -0.4, 0.4)) * (np.abs(a) < 1.3) * (r < 97)
     c = mixed(c2_, c1, front)
+    # Long lines over the sides and down the back, each its own length, and the soft shade that lies along some.
+    rnd = np.random.default_rng(5)
+    for i in range(34):
+        at_, top, end = -3.05 + 6.1 * (i + rnd.uniform(0.2, 0.8)) / 34, rnd.choice([21, 24, 60, 110, 170]), rnd.choice([120, 210, 300, 380, 440])
+        if end < top + 60:
+            end = top + 120
+        t = np.clip((r - top) / (end - top), 0, 1)
+        w = np.clip(4 * t * (1 - t), 0, 1) ** 0.5
+        d = (side - at_ - 0.022 * np.sin(r * 0.03 + i)) * 52
+        c = mixed(c, IVORY_LOW, (1 - smooth(np.abs(d - 1.2 * w), 1.1 * w, 1.1 * w + 0.3)) * (w > 0.02) * (1 - front) * (0.8 if i % 2 else 0.35))
+        c = mixed(c, STRAND, (1 - smooth(np.abs(d), 0.16 * w, 0.16 * w + 0.22)) * (w > 0.02) * (1 - front) * 0.75)
     # Shade where strands leave the parting and where they end.
     c = mixed(c, IVORY_LOW, 0.55 * smooth(r, 34, 24) * front)
     c = mixed(c, IVORY_LOW, 0.35 * smooth(r, 72, 92) * front)
@@ -458,8 +495,8 @@ def hair(bv, bw, arm, cheek):
     # What of it is hair: the fringe by its drawing, the sides to the ear, the length behind, its tips.
     o = off(v)
     fringe = np.where(r > 48, within(FRINGE, o, r), 4)
-    fringe = np.where(r < 46, 4, np.minimum(fringe, np.interp(np.abs(o), [35, 40, 46, 60], [95.5, 87, 74, 68]) - r))
-    sides = np.minimum(np.interp(ang, [44, 52, 62, 74, 82, 90, 110], [76, 70, 70, 84, 92, 93, 97]) - r, 5)
+    fringe = np.where(r < 46, 4, np.minimum(fringe, np.interp(np.abs(o), [35, 39, 46, 50, 60], [95.5, 93, 89, 80, 70]) - r))
+    sides = np.minimum(np.interp(ang, [44, 52, 62, 74, 82, 90, 110], [91, 90, 88, 87, 92, 93, 97]) - r, 5)
     ahead = np.where(ang < 45, fringe, sides)
     behind = np.minimum((ang - np.interp(r, [80, 90, 112, 150, 432], [96, 97, 104, 100, 96])) * 0.5, np.where(r < 235, 5, within(TIPS, o, r)))
     g = np.maximum(ahead, behind)
@@ -544,7 +581,7 @@ def hair(bv, bw, arm, cheek):
 
     made = {}
     rl, rw = (150, 180, 212, 244, 282), (140, 172, 206, 240, 280)
-    chart("lock", 460, 1050, strands(11, 24, dark=0.65)); chart("lockb", 260, 560, strands(12, 20)); chart("wisp", 360, 900, strands(13, 22, dark=0.65)); chart("trail", 360, 1100, strands(14, 22, dark=0.65))
+    chart("lock", 460, 1050, strands(11, 18, dark=0.6, long=5)); chart("lockb", 260, 560, strands(12, 10, dark=0.6, long=3)); chart("wisp", 360, 900, strands(13, 16, dark=0.6, long=4)); chart("trail", 360, 1100, strands(14, 16, dark=0.6, long=3))
     lock("lock", LOCK, "lock", lambda sg, v, q, ro: own("Lock", rl, sg, q, ro, v), 20, clear=True)
     follow = lambda pre, rr: lambda sg, v, q, ro: rig.column(made[pre, sg], "Bip_C_Head", np.interp(row(v), [rr[0] - 15, *[y + 12 for y in rr[:-1]]], np.arange(5))).done()
     lock("lockb", LOCK_B, "lockb", follow("Lock", rl), 12, clear=True)
@@ -562,6 +599,17 @@ def hair(bv, bw, arm, cheek):
         f = quads(13, 46)
         f = outward(v, f, np.repeat(XYZ(sg * o, ro, zc), 13, 0)[f].mean(1))
         put(f"trail{i}", v, f, grid_uv(13, 46), "trail", held(v), "hair")
+
+    for i, (sg, r0, r1, o0, z0, z1, deep) in enumerate(SWEEP):
+        ro = np.linspace(r0, r1, 40)
+        u = (ro - r0) / (r1 - r0)
+        zc = z0 + (z1 - z0) * u**1.4 + 5 * np.sin(u * 5 + i)
+        wz = np.maximum(deep * smooth(u, 0, 0.3) * np.clip(1 - u, 0, 1) ** 0.55, 0.25)
+        b = np.linspace(0, math.tau, 13)
+        ox = o0 * (1 - 0.25 * u)
+        v = XYZ(sg * (ox[:, None] + np.minimum(wz * 0.35, 3.4)[:, None] * np.sin(b)), ro[:, None], zc[:, None] - wz[:, None] * np.cos(b)).reshape(-1, 3)
+        f = outward(v, quads(13, 40), np.repeat(XYZ(sg * ox, ro, zc), 13, 0)[quads(13, 40)].mean(1))
+        put(f"sweep{i}", v, f, grid_uv(13, 40), "trail", held(v), "hair")
 
     # The pin, on the fringe at her left.
     pts = np.array([(330.5, 94.5), (359, 96.5), (366, 104.5), (352, 120.5), (353.3, 137), (350.4, 137), (344.5, 121), (357, 107.5), (331.5, 103.5)])
@@ -620,8 +668,14 @@ def ears():
         c = sample(EAR, 280.8 - o * H4, r4((top + low) / 2 + s * (low - top) / 2 * 0.93))
         h = np.interp(t, T, high)
         d = np.minimum((1 - np.abs(s)) * h, (1 - t) * 40)
-        c = c * np.array([1.0, 0.95, 0.94])
+        c = mixed(c, SKIN, 0.25)
         return mixed(c, OUTLINE, 1 - smooth(d, 0.3, 0.62))
+
+    # The head behind the jaw: neck and nape run on up under the hair.
+    ro = np.linspace(106, 151, 12)
+    v = rings([[106, 36, 604, 668], [120, 31, 605, 660], [132, 24.5, 607, 653], [142, 18.6, 610, 648], [151, 16.4, 611.5, 645.5]], ro, 32)
+    chart("nape", 128, 128, lambda q: mixed(NECK, SKIN_LOW, smooth(row(q.p), 136, 112) * 0.6))
+    around("nape", v, "nape", lambda p: Weights(rig, len(p)).add("Bip_C_Head", 1 - smooth(row(p), 138, 151)).add("Bip_C_Neck", smooth(row(p), 138, 151) + 1e-6).done(), "skin")
 
     im = SHEET[4][:400]
     k = (im[..., 0] - im[..., 1] > 11) & (im[..., 0] > 212)
@@ -728,30 +782,30 @@ def coat(bv, bw, arm):
     def paint(q):
         k, r, z = q.uv[:, 0], q.r, zed(q.p)
         w = q.w  # how wide the cloth is here, px
-        c = np.repeat(PLUM[None] * 0.8, len(k), 0)
-        c = mixed(c, PLUM_LOW * 0.7, 0.9 * (1 - smooth(r - 4 * np.cos(k * 9), 381, 382)))
-        # Long folds, light on one side.
-        for u, a, b, l in ((0.17, 0.018, 0.03, 420), (0.36, 0.03, 0.055, 440), (0.585, 0.022, 0.05, 470), (0.8, 0.03, 0.05, 430)):
-            f = np.interp(r, [l, HEM], [a, b])
-            d = k - u - 0.012 * np.sin(r * 0.012 + u * 9)
-            c = mixed(c, PLUM_LOW * 0.72, (1 - smooth(np.abs(d), f * smooth(r, l - 10, l + 120), f * smooth(r, l - 10, l + 120) + 0.004)) * smooth(r, l - 5, l + 5) * 0.95)
-            c = mixed(c, INK, line(d - f * smooth(r, l - 10, l + 120), 0.0016, 0.0012) * smooth(r, l, l + 30) * 0.6)
-            c = mixed(c, PLUM * 1.02, line(d + f * 1.15, f * 0.22, f * 0.12) * smooth(r, l, l + 60) * 0.55)
+        c = np.repeat(PLUM[None] * 0.9, len(k), 0)
+        c = mixed(c, PLUM_LOW * 0.7, 0.9 * (1 - smooth(r, 380, 381)))
+        # Long folds: broad, quiet stripes, as sheet 06 has them.
+        for u, a, b, l in ((0.2, 0.012, 0.03, 430), (0.42, 0.03, 0.062, 450), (0.63, 0.02, 0.045, 480), (0.84, 0.03, 0.05, 440)):
+            f = np.interp(r, [l, HEM], [a, b]) * smooth(r, l - 10, l + 160)
+            d = k - u - 0.006 * np.sin(r * 0.012 + u * 9)
+            c = mixed(c, PLUM_LOW * 0.92, (1 - smooth(np.abs(d), f, f + 0.004)) * smooth(r, l - 5, l + 5) * 0.8)
+            c = mixed(c, PLUM_LOW * 0.6, line(d - f, 0.001, 0.0012) * smooth(r, l, l + 30) * 0.55)
         e = np.minimum(k, 1 - k) * w
-        c = gold(c, r - (HEM - 33), 1.4, 0.2)
-        c = c + (gold(c, r - (HEM - 7), 6.8, wiggle(k * 9, 2)) - c)
-        c = gold(c, e - 1.2, 2.1, wiggle(r * 0.02, 1))
+        c = gold(c, r - (HEM - 30), 1.6, 0.2)
+        c = c + (gold(c, r - (HEM - 7.5), 7.3, wiggle(k * 9, 2)) - c)
+        c = gold(c, e - 1.8, 2.8, wiggle(r * 0.02, 1))
         d = inside(HIP, z, r)
         c = mixed(c, LEG * 0.94, smooth(d, -0.3, 0.3))
         return mixed(c, INK, line(d, 0.55) * 0.85)
 
     def lining(q):
-        c = mixed(LINING * 0.78, LINING * 0.62, smooth(q.r, 700, 420))
+        c = mixed(LINING * 0.92, LINING * 0.7, smooth(q.r, 700, 420))
         c = mixed(c, LINING * 0.84, smooth(np.sin(q.uv[:, 0] * 28 + 1), 0.3, 0.6) * 0.5)
         return mixed(c, LINING * 1.2, line(q.r - (HEM - 14), 1, 0.6) * 0.6)
 
     chart("coat", 1150, 1250, paint)
     chart("lining", 220, 500, lining)
+    ends = {}
     for s, sg in (("L", 1), ("R", -1)):
         x, z, r = surface(k_.ravel(), r_.ravel())
         v = XYZ(sg * x, r, z)
@@ -773,7 +827,22 @@ def coat(bv, bw, arm):
         ww = w.done()
         uv = np.stack([k, (r - 361) / (HEM - 361)], 1)
         put("coat" + s, v, f, uv, "coat", ww, n=n, extra=dict(r=r, w=wide))
+        ends[s] = names
         put("lining" + s, v - n * (0.0004 + 0.0026 * smooth(np.minimum(np.minimum(k, 1 - k) * wide, HEM - r), 0, 4))[:, None], f[:, ::-1], uv, "lining", ww, "liner", n=-n, extra=dict(r=r, w=wide))
+    # The sheets draw the lining behind her legs from the front and from behind. Both are true with cloth that has one side only:
+    # a web between the two back edges that shows from the front, one between the front edges that shows from behind.
+    nu, ro = 25, np.linspace(392, HEM - 44, 40)
+    u, r = np.meshgrid(np.linspace(-1, 1, nu), ro)
+    for name, col, k, way in (("webback", 4, 0.985, -1), ("webfront", 0, 0.015, 1)):
+        x, z, _ = surface(np.full(len(ro), k), ro)
+        sag = 5 * np.cos(u * math.pi / 2) * smooth(r, 420, 800) * -way
+        v = XYZ(x[:, None] * u, r + 4 * np.cos(u * math.pi / 2), z[:, None] + sag - way * 1.5).reshape(-1, 3)
+        f = quads(nu, len(ro))
+        flip = np.cross(v[f[0, 1]] - v[f[0, 0]], v[f[0, 2]] - v[f[0, 0]])[2] * way < 0
+        w, d, side = Weights(rig, len(v)), np.interp(r.ravel(), [366, 415, 508, 602, 696, 790], np.arange(6)), smooth(u.ravel(), -0.9, 0.9)
+        rig.column(ends["L"][col], "Bip_C_Hips", d, w, side)
+        rig.column(ends["R"][col], "Bip_C_Hips", d, w, 1 - side)
+        put(name, v, f[:, ::-1] if flip else f, grid_uv(nu, len(ro)), "lining", w.done(), "liner", n=np.repeat(P(0, 0, way)[None], len(v), 0), extra=dict(r=r.ravel(), w=np.full(len(v), 90.0)))
 
 
 def boots():
@@ -792,9 +861,9 @@ def boots():
         c = mixed(c, INK, smooth(tip, -0.9, -0.4) * (q.n[:, 2] < 0.4))
         c = mixed(c, g, smooth(tip, -0.25, 0.25) * (q.n[:, 2] < 0.4))
         # The heel's.
-        h = np.minimum(np.interp(r, [936, 944, 952, 958, 962], [0, 3.6, 7.4, 8.4, 8]) - np.abs(o), np.minimum(r - 935, 962 - r))
-        c = mixed(c, INK, smooth(h, -0.9, -0.4) * (q.n[:, 2] > 0.3))
-        return mixed(c, mixed(GOLD, GOLD_LIT, smooth(-o, 0, 1) * 0.5), smooth(h, -0.25, 0.25) * (q.n[:, 2] > 0.3))
+        wing = np.maximum(pen([(4, 955), (11, 952), (14.5, 940)], np.abs(o), r, 2.3), pen([(3, 957), (8, 958), (11, 953)], np.abs(o), r, 1.6)) * (q.n[:, 2] > 0.1) * (z > 632)
+        rim = np.maximum(pen([(4, 955), (11, 952), (14.5, 939)], np.abs(o), r, 2.9), pen([(3, 957), (8, 958), (11, 953)], np.abs(o), r, 2.2)) * (q.n[:, 2] > 0.1) * (z > 632)
+        return mixed(mixed(c, INK, rim), mixed(GOLD, GOLD_LOW, smooth(r, 955, 962)), wing)
 
     chart("boot", 900, 560, upper)
     chart("sole", 160, 100, lambda q: mixed(SOLE_, SOLE_ * 1.5, 0.5 * smooth(q.n[:, 1], 0.2, 0.8)))
@@ -811,9 +880,20 @@ def boots():
             return Weights(rig, len(p)).add(f"Bip_{s}_LowerLeg", 1 - foot).add(f"Bip_{s}_Foot", foot - toe).add(f"Bip_{s}_ToeBase", toe).done()
 
         around("boot" + s, v, "boot", held)
+        # The jewel at the heel: four facets.
+        back = lambda r_, o_: np.interp(r_, ro, t[:, 3]) - (1 - math.sqrt(1 - (o_ / 18) ** 2)) * 24
+        g = np.array([(0, 936, back(936, 0) - 0.5), (8, 951, back(951, 8) + 1), (0, 965, 665.5), (-8, 951, back(951, 8) + 1), (0, 951.5, back(951, 0) + 5.5)])
+        tri = np.array([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)])
+        p = XYZ(sg * 39.6 + g[:, 0], g[:, 1], g[:, 2])
+        p, tri = p[tri].reshape(-1, 3), np.arange(12).reshape(-1, 3)
+        tri = outward(p, tri, XYZ(sg * 39.6, 957, 640))
+        uvj = np.stack([np.repeat([0.12, 0.37, 0.62, 0.87], 3), np.tile([0.3, 0.5, 0.7], 4)], 1) + np.tile([[-0.08, 0], [0.08, 0], [0, 0.1]], (4, 1))
+        if s == "L":
+            chart("jewel", 128, 64, lambda q: np.stack([GOLD, GOLD_LOW, GOLD, GOLD_LIT])[np.clip((q.uv[:, 0] * 4).astype(int), 0, 3)])
+        put("jewel" + s, p, tri, uvj, "jewel", held(p), "gold")
         # Sole and arch, then the heel: rounded boxes from station to station.
         #        z, top, bottom, half width
-        flat = [[555.2, 992, 1000.5, 4], [556.2, 991.5, 1001, 9], [558.5, 991.5, 1001, 13.6], [563, 991.5, 1001, 17.8], [570, 991.5, 1001, 20.8], [580, 991.5, 1001, 22], [595, 991.8, 1001, 21.4], [608, 992, 1001, 18.6], [613, 991.5, 1000, 17], [621, 984, 992.5, 14.8], [630, 973, 982.5, 13.2], [638, 966.5, 976, 12.4], [648, 961.5, 973, 12], [657, 959, 972, 11.4], [661.5, 958.5, 972, 9], [662.6, 959, 971, 5]]
+        flat = [[555.1, 996, 996.4, 0.2], [555.2, 992, 1000.5, 4], [556.2, 991.5, 1001, 9], [558.5, 991.5, 1001, 13.6], [563, 991.5, 1001, 17.8], [570, 991.5, 1001, 20.8], [580, 991.5, 1001, 22], [595, 991.8, 1001, 21.4], [608, 992, 1001, 18.6], [613, 991.5, 1000, 17], [621, 984, 992.5, 14.8], [630, 973, 982.5, 13.2], [638, 966.5, 976, 12.4], [648, 961.5, 973, 12], [657, 959, 972, 11.4], [661.5, 958.5, 972, 9], [662.6, 959, 971, 5]]
         q = np.array(flat)
         shape = np.array([(-1, 0.12), (-0.94, 0), (0.94, 0), (1, 0.12), (1, 0.9), (0.93, 1), (-0.93, 1), (-1, 0.9), (-1, 0.12)])
         v = np.stack([XYZ(sg * (39.6 + shape[:, 0] * h), a + shape[:, 1] * (b - a), z) for z, a, b, h in flat])
@@ -907,7 +987,7 @@ def face():
         k = np.maximum(1 - smooth(np.hypot(o / 9.5, (r - 133.4) / 4), 0.75, 1), 1 - smooth(np.hypot(o / 3.4, (r - 120) / 6.2), 0.7, 1))
         c = np.repeat(SKIN[None], len(o), 0)
         c = mixed(c, SKIN_LOW, 0.62 * smooth(r, 93, 82))  # under the fringe
-        c = mixed(c, SKIN_LOW, 0.28 * smooth(a - curve(FACEW, r)[:, 0], -7, 0) * smooth(r, 84, 100) * (1 - smooth(r, 126, 138)))
+        c = mixed(c, SKIN_LOW, 0.2 * smooth(a - curve(FACEW, r)[:, 0], -7, 0) * smooth(r, 84, 100) * (1 - smooth(r, 126, 138)))
         c = mixed(c, NECK, smooth(q.under, 0.72, 0.9) * smooth(r, 146, 149))  # beneath the jaw only
         c = c + (d - np.array([244, 226, 220.0])) * k[:, None] * 1.25
         # Round the eyes: rose above, the fold of the lid.
@@ -930,7 +1010,7 @@ def face():
     def iris(q):
         x, y = (q.uv - 0.5).T * 2.24  # 1 at the rim
         k = np.hypot(x, y)
-        night, deep, mid, low, glow = RGB(0x10283A, 0x1A5274, 0x2A86AC, 0x53C6CC, 0x9DEBDD)
+        night, deep, mid, low, glow = RGB(0x10283A, 0x1B4F6E, 0x2E80A2, 0x56BBC2, 0x9CE0D6)
         c = mixed(deep, mid, smooth(y, -0.6, 0.0))
         bay = 0.18 + 0.1 * np.cos(x * 7.5)  # the light half ends in scallops
         c = mixed(c, low, smooth(y - bay, -0.05, 0.08))
@@ -964,7 +1044,7 @@ def face():
     im = np.asarray(base.image(next(p for p in mesh["primitives"] if "FaceMouth" in base.material(p))).resize((256, 256))).astype(np.float32)
     im = np.dstack([np.where(im[..., 3:] < 128, np.array([128.0, 44, 48]), im[..., :3])])
     chart("mouth", 256, 256, lambda q: sample(im, q.uv[:, 0] * 256, q.uv[:, 1] * 256))
-    piece("mouth", tri[key("FaceMouth")], base.acc(one["attributes"]["TEXCOORD_0"]).astype(float), "mouth", "eye")
+    piece("mouth", tri[key("FaceMouth")], base.acc(one["attributes"]["TEXCOORD_0"]).astype(float), "mouth", "eye", v1 + P(0, 0, 0.0005))
 
     # Lashes and brows: drawn on cards that lie on the lids and go with them.
     def card(name, box, step, source, lift, draw, px=16, solo=False):
@@ -1039,7 +1119,8 @@ if __name__ == "__main__":
     hair(bv, bw, arm, next(p for p in model.parts if p["name"] == "face")["v"])
     ears()
     girdle(bv, bw, arm)
-    coat(bv, bw, arm)
+    if "BARE" not in os.environ:  # to compare with sheet 02
+        coat(bv, bw, arm)
     boots()
     down = lambda a, b, k: [(rig.TPOSE[b] - rig.TPOSE[a]) * t for t in np.linspace(0, 1, k)]
     colliders = [("Bip_C_UpperChest", [P(0, 0.05, 0.01), P(0, -0.03, 0.01)], 0.09), ("Bip_C_Hips", [P(-0.04, -0.01, 0.0), P(0.04, -0.01, 0.0)], 0.108)]

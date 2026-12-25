@@ -111,7 +111,8 @@ export function getWet(material: MToonMaterial, kind: Exclude<VrmMaterialClass, 
  * blush on the cheeks, soft with a few short strokes over it.
  */
 function finish(material: MToonMaterial, kind: VrmMaterialClass, blush: Blush, soak: Soak): void {
-  const rim = { skin: 0.3, overlay: 0, hair: 0.42, cloth: 0.3 }[kind];
+  // A drawing has its light painted in: only a thread more from the sun.
+  const rim = { skin: 0.3, overlay: 0, hair: 0.42, cloth: 0.3 }[kind] * (/Painted/.test(material.name) ? 0.3 : 1);
   (material.uniforms as Record<string, THREE.IUniform>).uBlush = blush;
   const parts = [`
     vec3 inkL = normalize( ( viewMatrix * vec4( M_SUN_DIR, 0.0 ) ).xyz );
@@ -174,7 +175,7 @@ export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak 
       material.shadingToonyFactor = tune.toony;
       material.shadingShiftFactor = tune.shift;
       material.shadeColorFactor.multiply(new THREE.Color(tune.shade));
-      if (kind === 'hair') {
+      if (kind === 'hair' && !painted) {
         // The authored shade is a pink blush: right on skin, but it turned pale hair
         // flat pink against the sun. Keep how dark it is, drop most of the colour.
         const c = material.shadeColorFactor;

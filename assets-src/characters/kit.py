@@ -131,7 +131,7 @@ class Rig:
                 for k in (1, 2, 3):
                     n, up = f"Bip_{s}_{f}{k}", f"Bip_{s}_Hand" if k == 1 else f"Bip_{s}_{f}{k-1}"
                     self.TPOSE[n] = self.TPOSE[f"Bip_{s}_Hand"] + (base.was(n) - base.was(f"Bip_{s}_Hand")) * hand
-                    self.BEND[n] = self.BEND[up] @ about(P(0, 0, x), -(curl / 2 if f == "Thumb" else curl))
+                    self.BEND[n] = self.BEND[up] @ (about(P(1, 0, 0), 0.75 if k == 1 else 0.0) @ about(P(0, 0, x), 0.12 if k == 1 else 0.0) if f == "Thumb" else about(P(0, 0, x), -curl))
                     self.POSED[n] = self.POSED[up] + self.BEND[up] @ (self.TPOSE[n] - self.TPOSE[up])
         self.BONES = list(self.TPOSE)
         for n in self.BONES:
@@ -283,6 +283,20 @@ def to_line(pts, x, y):
     return d
 
 
+def pen(pts, x, y, w, soft=0.25):
+    """A stroke of a pen along a bent line, pointed at both ends: 1 on it, 0 beside it."""
+    q = np.array(pts, float)
+    if len(q) == 3:
+        t = np.linspace(0, 1, 9)[:, None]
+        q = (1 - t) ** 2 * q[0] + 2 * t * (1 - t) * (2 * q[1] - (q[0] + q[2]) / 2) + t**2 * q[2]
+    n, d = len(q) - 1, np.full(x.shape, 1e9)
+    for i, ((ax, ay), (bx, by)) in enumerate(zip(q[:-1], q[1:])):
+        t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / max((bx - ax) ** 2 + (by - ay) ** 2, 1e-9), 0, 1)
+        u = (i + t) / n
+        d = np.minimum(d, np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) - w * np.clip(4 * u * (1 - u), 0, 1) ** 0.7)
+    return 1 - smooth(d, -soft, soft)
+
+
 # ---------------------------------------------------------------- the drawings
 
 
@@ -360,7 +374,8 @@ def sample(img, x, y):
 
 
 class Model:
-    def __init__(self, rig, size=4096, lift=0.9):
+    def __init__(self, rig, size=4096, lift=1.0):
+        """`lift`: how much of the film curve's toe is made good."""
         self.lift = lift
         self.rig, self.size, self.parts, self.charts = rig, size, [], {}
 
@@ -439,7 +454,8 @@ class Model:
         with multiprocessing.get_context("fork").Pool(5) as pool:
             for name, img in zip(names, pool.imap(_paint, names)):
                 x, y = self.charts[name]["at"]
-                sheet[y : y + img.shape[0], x : x + img.shape[1]] = img
+                # Its edge runs on into the margin: no dark seam where two ends of a chart meet.
+                sheet[y - 4 : y + img.shape[0] + 4, x - 4 : x + img.shape[1] + 4] = np.pad(img, ((4, 4), (4, 4), (0, 0)), "edge")
         return sheet
 
     def write(self, out, title, materials, springs, colliders):
@@ -504,9 +520,14 @@ class Model:
             ibm[i, 3, :3] = -rig.TPOSE[n]
         skin = dict(inverseBindMatrices=add(ibm.reshape(-1, 16), "MAT4", 5126), joints=[index[n] for n in order], skeleton=1)
         nodes += [dict(name="Face", mesh=0, skin=0), dict(name="Body", mesh=1, skin=0), dict(name="secondary")]
-        # The game's light deepens the darks: they are painted lighter by as much.
-        c = sheet[..., :3] / 255.0
-        sheet[..., :3] = (np.clip(c ** (self.lift + (1 - self.lift) * c), 0, 1) * 255).astype(np.uint8)
+        # The game's film curve (Khronos neutral) takes the least of the three channels down, so darks turn garish: the paint
+        # is given what the curve will take, and a colour comes out as it was mixed.
+        c = sheet[..., :3] / np.float32(255)
+        c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+        low = c.min(-1, keepdims=True)
+        c = c + (np.where(low < 0.04, np.sqrt(low / 6.25), low + 0.04) - low) * self.lift
+        c = np.clip(c, 0, 1)
+        sheet[..., :3] = (np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055) * 255 + 0.5).astype(np.uint8)
         buf = io.BytesIO()
         Image.fromarray(sheet, "RGBA").save(buf, "PNG", compress_level=1)
         picture = blob(buf.getvalue())
@@ -544,6 +565,10 @@ class Model:
         data = b"".join(blobs)
         with open(out, "wb") as o:
             o.write(struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(data)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(data), 0x004E4942) + data)
+        # The turns that put her into the drawing's stance, for pictures beside it (scripts/sheet-look.ts).
+        local = lambda n: (rig.BEND[rig.PARENT[n]].T if rig.PARENT[n] else np.eye(3)) @ rig.BEND[n]
+        with open(out + ".pose.json", "w") as o:
+            json.dump({n: local(n).T.ravel().round(6).tolist() for n in order if not np.allclose(local(n), np.eye(3))}, o)
         print("joints", len(order), "file", (len(js) + len(data)) // 1024, "KB")
         return sheet
 
