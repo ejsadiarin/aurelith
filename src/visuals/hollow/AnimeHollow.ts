@@ -10,6 +10,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { MToonMaterial } from '@pixiv/three-vrm';
 import { damp, hash01 } from '../characters/ProceduralKit';
 import type { EnemyMotion } from '../EnemyModels';
+import { DrawnFace, shareFace } from '../vrm/drawnFace';
 import { ownMaterial, type AnimeTemplate, type AnimeVariant, type HollowUniforms } from './AnimeKit';
 
 /** Beyond this the outline is thinner than a pixel. */
@@ -78,6 +79,12 @@ export class AnimeHollow {
     if (!big) this.surface.color.offsetHSL(0, 0, (hash01(seed * 2.9) - 0.5) * 0.12);
     const body = this.model.getObjectByName('hollow-body') as THREE.SkinnedMesh;
     body.material = [this.surface, this.outline];
+    const drawn = DrawnFace.of(body);
+    if (drawn) {
+      shareFace(this.surface, drawn.uniforms);
+      shareFace(this.outline, drawn.uniforms);
+      body.onBeforeRender = (_renderer, _scene, camera) => drawn.watch(camera);
+    }
     this.weapon = this.model.getObjectByName('hollow-weapon') ?? null;
     this.feet = ['ball_l', 'ball_r'].map((n) => this.model.getObjectByName(n)).filter((b): b is THREE.Object3D => Boolean(b));
     for (const side of ['l', 'r'] as const) for (const part of ['a', 'b'] as const) {

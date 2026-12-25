@@ -17,6 +17,7 @@
  */
 import * as THREE from 'three';
 import { MToonMaterial, type VRM } from '@pixiv/three-vrm';
+import { drawFace, type FaceUniforms } from './drawnFace';
 
 export type VrmMaterialClass = 'skin' | 'overlay' | 'hair' | 'cloth';
 
@@ -148,7 +149,7 @@ export function sinkOutline(material: MToonMaterial, metres: number): void {
 }
 
 /** Tune every MToon material in place. Returns them for `update(dt)` and disposal. */
-export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak = { value: new THREE.Vector2(0, 0) }): THREE.Material[] {
+export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak = { value: new THREE.Vector2(0, 0) }, face?: FaceUniforms): THREE.Material[] {
   const seen = new Set<THREE.Material>();
   vrm.scene.traverse((object) => {
     const mesh = object as THREE.Mesh;
@@ -185,6 +186,7 @@ export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak 
         sinkOutline(material, tune.sink);
       }
       finish(material, kind, blush, soak);
+      if (face) drawFace(material, face, kind === 'hair' ? 0.05 : 0);
       material.vertexShader = material.vertexShader.replace('#include <shadowmap_vertex>', LIFTED_SHADOWS);
       for (const map of [material.map, material.shadeMultiplyTexture]) {
         if (map && map.anisotropy < 4) {

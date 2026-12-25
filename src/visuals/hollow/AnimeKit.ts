@@ -16,6 +16,7 @@ import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from '.
 import { attach, buildBow, buildGreataxe, buildSword, handGrip, type KitContext } from '../hero/procedural/Gear';
 import { CelKit } from '../vrm/celKit';
 import { mapHumanoid } from '../vrm/humanoid';
+import { drawFace, faceUniforms } from '../vrm/drawnFace';
 import { LIFTED_SHADOWS, sinkOutline } from '../vrm/materials';
 import { retargetClips } from '../vrm/retarget';
 import { HOLLOW_EMBER } from './HollowKit';
@@ -300,6 +301,8 @@ function dress(surface: MToonMaterial, outline: MToonMaterial, tall: number, glo
     m.rimLightingMixFactor = 1;
     m.rimMultiplyTexture = m.map;
     patch(m, tall, glow);
+    // Every clone brings its own head: `ownMaterial` copies, `AnimeHollow` points it there.
+    drawFace(m, faceUniforms());
     m.needsUpdate = true;
   }
   outline.outlineWidthMode = 'screenCoordinates';

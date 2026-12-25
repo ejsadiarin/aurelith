@@ -15,6 +15,8 @@
 import * as THREE from 'three';
 import { AssetLoader } from '../assets/AssetLoader';
 import type { ClassId, HeroId } from '../game/types';
+import { installAnimeLight } from '../world/anime/light';
+import { mood } from '../world/anime/moods';
 import { Mage, type ActionId, type MageActionId, type MageMotion } from '../visuals/Mage';
 
 interface Slot {
@@ -22,6 +24,10 @@ interface Slot {
   hero: HeroId;
   classId: ClassId;
 }
+
+// The heroes' shaders read the game's light (#154): the Training Grounds' own.
+installAnimeLight();
+mood.update(0, 0, 0, 0, 0, 'training', true);
 
 const params = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });

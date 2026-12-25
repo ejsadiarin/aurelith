@@ -31,6 +31,7 @@ import { SpringBones, type SpringCollider } from '../anim/SpringBones';
 import { SpringCloth } from '../hero/procedural/Cape';
 import { CelKit } from './celKit';
 import { buildVrmKits, CAPES, type VrmKits } from './kit';
+import { DrawnFace, faceUniforms } from './drawnFace';
 import { classify, smoothFaceNormals, tuneMaterials } from './materials';
 import { MANNERS } from './manner';
 import { retargetClips, type RetargetSource } from './retarget';
@@ -67,6 +68,7 @@ export class VrmHeroRig implements HeroBody {
   private readonly scabbard = new ScabbardHold();
   private family: WeaponFamily = 'staff';
   private readonly soak = { value: new THREE.Vector2(0, 0) };
+  private readonly faceBend = faceUniforms();
   private readonly cel = new CelKit(this.soak);
   private readonly dress: WeaponDress | null;
   private cape: SpringCloth | null = null;
@@ -112,7 +114,7 @@ export class VrmHeroRig implements HeroBody {
 
     const clips = retargetClips(source, { root: this.model, nodes, manner: MANNERS[hero] });
     const blush = { value: 0.3 };
-    this.materials = tuneMaterials(vrm, blush, this.soak);
+    this.materials = tuneMaterials(vrm, blush, this.soak, this.faceBend);
     this.dressMeshes();
     this.dress = weapons ? new WeaponDress(weapons, this.cel.look) : null;
     const context: KitContext = { hero, bones: this.bones, mats, model: this.model, dress: this.dress ?? undefined };
@@ -329,7 +331,6 @@ export class VrmHeroRig implements HeroBody {
 
   private dressMeshes(): void {
     const head = this.bones.get('Head') as THREE.Bone;
-    let watching = false;
     this.vrm.scene.traverse((object) => {
       const mesh = object as THREE.SkinnedMesh;
       if (!mesh.isMesh) return;
@@ -341,14 +342,13 @@ export class VrmHeroRig implements HeroBody {
       // Eye and brow cards are alpha-cut: as flat-coloured ghosts they would show as slabs.
       if (kind === 'overlay') mesh.userData.noGhost = true;
       if (kind === 'skin' && mesh.isSkinnedMesh && mesh.morphTargetInfluences?.length) smoothFaceNormals(mesh, head, FACE_SMOOTHING);
-      if (!watching) {
-        watching = true;
-        // The gaze needs the camera, and the facade never sees one: note it as we are drawn.
-        mesh.onBeforeRender = (_renderer, _scene, camera) => {
-          this.eye.setFromMatrixPosition(camera.matrixWorld);
-          this.hasEye = true;
-        };
-      }
+      const drawn = mesh.isSkinnedMesh ? DrawnFace.of(mesh, this.faceBend) : null;
+      // The gaze and the drawn face need the camera, and the facade never sees one: note it as we are drawn.
+      mesh.onBeforeRender = (_renderer, _scene, camera) => {
+        this.eye.setFromMatrixPosition(camera.matrixWorld);
+        this.hasEye = true;
+        drawn?.watch(camera);
+      };
     });
   }
 }

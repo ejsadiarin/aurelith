@@ -118,6 +118,8 @@ export interface AurelithDebugApi {
   readonly audio: ReturnType<Game['debugAudio']>;
   /** VFX (#16): `stats()` → geometries, textures, programs, scene materials, objects. */
   readonly vfx: ReturnType<Game['debugVfx']>;
+  /** Drawn faces (#154): `bend(0…1)` (0 = as modelled), `at(name?)` → where a head is and faces (`enemy-husk`, `enemy-woman`; the hero without a name). */
+  readonly faces: ReturnType<Game['debugFaces']>;
   /** Hollow roster (#14): `list()`, `feet(id)`, `fx()`, `kit()`, `force(id, phase)`, `hold(on)`. */
   readonly hollow: ReturnType<Game['debugHollow']>;
   /** Element rules (#77): `state()`, `surfaces(x?, z?)`, `paint(element, x, z, r)`, `status(id | 'hero', status?)`, `clear()`, `cover(x, z, dirX, dirZ, width)`. */
@@ -248,6 +250,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get vfx() {
       return game.debugVfx();
+    },
+    get faces() {
+      return game.debugFaces();
     },
     get hollow() {
       return game.debugHollow();

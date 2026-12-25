@@ -1,3 +1,4 @@
+import { FACE_BEND } from '../visuals/vrm/drawnFace';
 import type { Beat, Mark } from '../game/ai/warden';
 import type { Attire } from '../game/types';
 import { sanitizeDyes } from '../game/attire';
@@ -65,6 +66,9 @@ import { BindingMap, keyLabel, type ActionId } from './bindings';
 import type { Afterimages } from '../visuals/Afterimages';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
+
+const _faceAt = new THREE.Vector3();
+const _faceHero = new THREE.Vector3();
 
 /**
  * Game state, services, construction, perf/debug primitives and save helpers.
@@ -1409,6 +1413,34 @@ export class GameBase {
           materials: materials.size,
           objects,
         };
+      },
+    };
+  }
+
+  /** #154: the bend that makes faces look drawn, and where to find a head. */
+  debugFaces(): { bend: (k?: number) => number; at: (name?: string) => { x: number; y: number; z: number; yaw: number; size: number } | null } {
+    return {
+      bend: (k) => (FACE_BEND.value = k ?? FACE_BEND.value),
+      at: (name) => {
+        let root: THREE.Object3D | undefined = this.mage.root;
+        if (name) {
+          const { x, z } = this.mage.root.position;
+          let near = Infinity;
+          root = undefined;
+          this.scene.traverseVisible((o) => {
+            if (o.name !== name) return;
+            const d = o.getWorldPosition(_faceAt).setY(0).distanceTo(_faceHero.set(x, 0, z));
+            if (d < near) [near, root] = [d, o];
+          });
+        }
+        let head: THREE.Object3D | undefined;
+        root?.traverseVisible((o) => { if (o.name === 'Head') head = o; });
+        if (!head) return null;
+        head.updateWorldMatrix(true, false);
+        const at = head.localToWorld(new THREE.Vector3(0, 0.055, 0));
+        // VRM 0 heads look along their own −Z.
+        const to = head.localToWorld(new THREE.Vector3(0, 0.055, -1)).sub(at);
+        return { x: at.x, y: at.y, z: at.z, yaw: Math.atan2(to.x, to.z), size: to.length() };
       },
     };
   }
