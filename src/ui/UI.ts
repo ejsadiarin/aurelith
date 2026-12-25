@@ -1046,7 +1046,8 @@ export class UI {
 
   private showSpellTooltip(button: HTMLButtonElement): void {
     if (!this.spellTooltip || !this.pilgrim || this.picker.isOpen()) return;
-    const spell = button.dataset.spell as SpellId;
+    const ultimate = button.id === 'btn-ultimate';
+    const spell = ultimate ? this.pilgrim.ultimate : (button.dataset.spell as SpellId);
     const cls = this.pilgrim.heroClass;
     const meta = spell === 'bolt'
       ? {
@@ -1063,7 +1064,9 @@ export class UI {
     const unlocked = this.pilgrim.abilityUnlocked(spell);
     const cooldown = this.pilgrim.cooldowns[spell];
     const rect = button.getBoundingClientRect();
-    const stateText = !unlocked
+    const stateText = ultimate
+      ? button.classList.contains('is-full') ? 'Ready.' : 'Strike, dodge and parry to fill it.'
+      : !unlocked
       ? meta.requiresSkill
         ? 'Kindle this star in the Constellation.'
         : 'Not yet attuned.'
@@ -1074,13 +1077,13 @@ export class UI {
           : 'Ready.';
     // What it takes with the gear worn now.
     const wait = (spell === 'bolt' ? this.pilgrim.basicCooldown : meta.cooldown) * (1 - this.pilgrim.stats.cooldownReduction);
-    const full = wait > 0 ? `Cooldown ${Number(wait.toFixed(wait < 10 ? 1 : 0))} s` : 'No cooldown';
+    const full = ultimate ? 'Needs full Resonance' : wait > 0 ? `Cooldown ${Number(wait.toFixed(wait < 10 ? 1 : 0))} s` : 'No cooldown';
     this.spellTooltip.innerHTML = `
       <p class="tt-school">${meta.school.toUpperCase()} · ${meta.cost > 0 ? `${meta.cost} FOCUS` : 'NO COST'}</p>
       <h4>${meta.name}</h4>
       <p class="tt-cooldown">${full}</p>
       <p class="tt-description">${meta.description}</p>
-      <div class="tt-foot"><span>${unlocked ? 'ATTUNED' : 'DORMANT'}</span><span>${stateText}</span></div>`;
+      <div class="tt-foot"><span>${ultimate ? 'ULTIMATE' : unlocked ? 'ATTUNED' : 'DORMANT'}</span><span>${stateText}</span></div>`;
     const halfWidth = 142;
     const center = Math.min(
       window.innerWidth - halfWidth,
@@ -1088,7 +1091,7 @@ export class UI {
     );
     this.spellTooltip.style.left = `${center}px`;
     this.spellTooltip.style.top = `${rect.top - 14}px`;
-    this.spellTooltip.classList.toggle('is-locked', !unlocked);
+    this.spellTooltip.classList.toggle('is-locked', !unlocked && !ultimate);
     this.spellTooltip.classList.add('is-visible');
   }
 
@@ -1157,6 +1160,9 @@ export class UI {
       this.hideSpellTooltip();
       this.callbacks.onUltimatePress();
     });
+    const ultimate = byId<HTMLButtonElement>('btn-ultimate');
+    for (const on of ['mouseenter', 'focus']) ultimate.addEventListener(on, () => this.showSpellTooltip(ultimate));
+    for (const off of ['mouseleave', 'blur']) ultimate.addEventListener(off, () => this.hideSpellTooltip());
     byId('btn-ultimate').addEventListener('contextmenu', (event) => this.pickFor(event, 'ultimate', byId('btn-ultimate')));
     this.btnDash.addEventListener('click', () => {
       this.hideSpellTooltip();

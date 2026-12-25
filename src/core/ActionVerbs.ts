@@ -216,7 +216,12 @@ export class ActionVerbs extends AttackMove {
       this.endAttack();
       if (next) this.setLock(next);
     }
-    if (this.lockTarget && this.selectedEnemy !== this.lockTarget) this.selectEnemy(this.lockTarget);
+    if (this.lockTarget && this.selectedEnemy !== this.lockTarget) {
+      // A click on the ground takes the mark off: the lock puts it back, and the walk goes on.
+      const walk = this.moveTarget;
+      this.selectEnemy(this.lockTarget);
+      this.moveTarget = walk;
+    }
     this.updateReticle();
   }
 
