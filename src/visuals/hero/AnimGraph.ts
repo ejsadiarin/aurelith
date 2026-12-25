@@ -1151,7 +1151,8 @@ export class AnimGraph {
   /** The Sunblade stands sword-ready; the others, and anyone at rest, idle relaxed. */
   private idleClip(): string {
     if (this.relaxed_ && this.gripTarget.l === 0 && this.clips.has(this.manner.rest)) return this.manner.rest;
-    return this.classId === 'warrior' && !this.relaxed_ && this.clips.has('Sword_Idle') ? 'Sword_Idle' : CLIP.idle;
+    if (this.classId !== 'warrior' || this.relaxed_) return CLIP.idle;
+    return this.clips.has('Sword_Ready') ? 'Sword_Ready' : this.clips.has('Sword_Idle') ? 'Sword_Idle' : CLIP.idle;
   }
 
   /** Read the target pose from the mixer; on a switch, also where it was one step ago. */

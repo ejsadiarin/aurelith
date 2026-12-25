@@ -246,6 +246,10 @@ const _c = new THREE.Vector3();
 const _axis = new THREE.Vector3();
 const _bend = new THREE.Vector3();
 const _knee = new THREE.Vector3();
+const _ahead = new THREE.Vector3();
+const _out = new THREE.Vector3();
+/** Furthest a knee may point across the body, radians. */
+const INWARD = 0.3;
 const _turn = new THREE.Quaternion();
 
 /** Height of the lowest sole point given the ankle position and the foot/toe turns from rest. */
@@ -320,6 +324,9 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
       {
         side,
         goal: new THREE.Vector3(),
+        /** Standing straight: the knee gives forward, not in toward the other. */
+        ahead: false,
+        yaw: 0,
         soleFrom,
         soleTo,
         hip: at(to, 'thigh').position.clone().sub(pelvisTo),
@@ -381,13 +388,20 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
         const footNode = sampler.get(`foot${leg.side}`) as SourceNode;
         // Where the clip puts this foot, scaled to these legs.
         footTurn.copy(footNode.worldQ).multiply(_turn.copy(leg.footFrom.rotation).invert());
+        const own = held?.feet[leg.side === '_l' ? 'l' : 'r'];
         const ballNode = sampler.get(`ball${leg.side}`);
-        if (ballNode && leg.ballFrom) toeTurn.copy(ballNode.worldQ).multiply(_turn.copy(leg.ballFrom.rotation).invert());
+        if (own?.flat) {
+          footTurn.identity();
+          toeTurn.identity();
+          for (const [bone, q] of [['thigh', thigh], ['calf', calf], ['foot', world.get(`foot${leg.side}`)], ['ball', world.get(`ball${leg.side}`)]] as const) {
+            const still = to.get(`${bone}${leg.side}`);
+            if (still) q?.copy(still.rotation);
+          }
+        } else if (ballNode && leg.ballFrom) toeTurn.copy(ballNode.worldQ).multiply(_turn.copy(leg.ballFrom.rotation).invert());
         else toeTurn.copy(footTurn);
-        const height = soleHeight(leg.soleFrom, footNode.worldP, footTurn, toeTurn) * scale;
+        const height = own?.flat ? 0 : soleHeight(leg.soleFrom, footNode.worldP, footTurn, toeTurn) * scale;
         ankleAt.copy(footNode.worldP).sub(leg.footFrom.position).multiplyScalar(scale).add(leg.footTo.position);
         ankleAt.x = centre + (ankleAt.x - centre) * (held ? held.stance : (target.stance ?? 1));
-        const own = held?.feet[leg.side === '_l' ? 'l' : 'r'];
         if (own) {
           if (own.at) {
             ankleAt.x = own.hang === null ? own.at[0] : pelvisAt.x + own.at[0];
@@ -415,6 +429,8 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
         ankleAt.y += height - soleHeight(leg.soleTo, ankleAt, footTurn, toeTurn);
         if (own) ankleAt.y += own.dy;
         leg.goal.copy(ankleAt);
+        leg.ahead = own?.flat ?? false;
+        leg.yaw = own ? (leg.side === '_l' ? own.knee : -own.knee) : 0;
       }
       const hips = world.get('pelvis') as THREE.Quaternion;
       const hipsRest = (to.get('pelvis') as RestBone).rotation;
@@ -429,7 +445,7 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
         }
         pelvisAt.y -= Math.min(drop, 0.12);
       }
-      for (const leg of legs) solveLeg(leg, pelvisAt, hips, hipsRest, world.get(`thigh${leg.side}`) as THREE.Quaternion, world.get(`calf${leg.side}`) as THREE.Quaternion, to, leg.goal);
+      for (const leg of legs) solveLeg(leg, pelvisAt, hips, hipsRest, world.get(`thigh${leg.side}`) as THREE.Quaternion, world.get(`calf${leg.side}`) as THREE.Quaternion, to, leg.goal, manner?.knees ?? 0.5);
 
       for (const name of names) {
         const parent = parents.get(name) as { name: string | null; offset: THREE.Quaternion };
@@ -451,7 +467,7 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
 
 /** Turn `thigh` and `calf` (world) so the ankle reaches `goal`; the knee keeps the clip's bend plane. */
 function solveLeg(
-  leg: { side: string; hip: THREE.Vector3; shin: THREE.Vector3; ankle: THREE.Vector3 },
+  leg: { side: string; hip: THREE.Vector3; shin: THREE.Vector3; ankle: THREE.Vector3; ahead: boolean; yaw: number },
   pelvisAt: THREE.Vector3,
   pelvisQ: THREE.Quaternion,
   pelvisRest: THREE.Quaternion,
@@ -459,6 +475,7 @@ function solveLeg(
   calf: THREE.Quaternion,
   rest: RestPose,
   goal: THREE.Vector3,
+  open: number,
 ): void {
   const thighRest = (rest.get(`thigh${leg.side}`) as RestBone).rotation;
   const calfRest = (rest.get(`calf${leg.side}`) as RestBone).rotation;
@@ -470,11 +487,22 @@ function solveLeg(
   _axis.subVectors(goal, hip);
   const d = THREE.MathUtils.clamp(_axis.length(), Math.abs(l1 - l2) + 1e-4, (l1 + l2) * MAX_REACH);
   _axis.normalize();
-  _bend.copy(toKnee).addScaledVector(_axis, -toKnee.dot(_axis));
+  _bend.copy(leg.ahead ? _z.set(Math.sin(leg.yaw), 0, Math.cos(leg.yaw)) : toKnee);
+  _bend.addScaledVector(_axis, -_bend.dot(_axis));
   // A straight leg has no bend of its own: the shin says which way it folds.
   if (_bend.lengthSq() < 1e-6) _bend.copy(toAnkle).negate().addScaledVector(_axis, toAnkle.dot(_axis));
   if (_bend.lengthSq() < 1e-8) _bend.copy(FORWARD).addScaledVector(_axis, -FORWARD.dot(_axis));
   _bend.normalize();
+  // Knees point where the body faces: past `open` to the outside they are brought back, or the legs make a diamond.
+  _ahead.copy(FORWARD).applyQuaternion(_turn.copy(pelvisRest).invert().premultiply(pelvisQ));
+  _ahead.addScaledVector(_axis, -_ahead.dot(_axis));
+  if (_ahead.lengthSq() > 0.05) {
+    _ahead.normalize();
+    const outward = leg.side === '_l' ? -1 : 1;
+    const angle = Math.atan2(_out.crossVectors(_ahead, _bend).dot(_axis), _ahead.dot(_bend)) * outward;
+    const most = angle > open ? open + (angle - open) * 0.12 : angle < -INWARD ? -INWARD : angle;
+    if (most !== angle) _bend.copy(_ahead).applyAxisAngle(_axis, most * outward);
+  }
   const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
   _knee.copy(_axis).multiplyScalar(along).addScaledVector(_bend, Math.sqrt(Math.max(0, l1 * l1 - along * along)));
   thigh.premultiply(_turn.setFromUnitVectors(_x.copy(toKnee).normalize(), _y.copy(_knee).normalize()));

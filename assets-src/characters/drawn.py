@@ -8,9 +8,12 @@
 Space: VRM 0 (it looks to -z, its left is -x, y up), metres. Everything is made
 in the drawing's stance (arms down) and taken back to the T pose at the end.
 """
+import glob
+import hashlib
 import io
 import json
 import math
+import os
 import struct
 import sys
 
@@ -62,20 +65,22 @@ def at(table, y):
 
 
 #        row   half width, front and back in the side view: the trunk
-TRUNK = [[455, 47, 290, 384], [485, 50, 286, 392], [520, 95, 268, 410], [560, 138, 240, 425], [600, 160, 205, 432], [650, 172, 152, 432], [700, 178, 128, 425], [750, 171, 143, 415], [790, 152, 164, 405], [820, 147, 165, 398], [850, 135, 166, 392], [900, 128, 169, 386], [950, 141, 167, 388], [1000, 160, 162, 396], [1050, 181, 160, 408], [1100, 194, 162, 420], [1150, 205, 164, 428], [1200, 214, 168, 432], [1250, 222, 173, 430], [1300, 226, 177, 422]]
+TRUNK = [[455, 55, 286, 394], [478, 57, 283, 399], [492, 66, 278, 404], [505, 92, 273, 409], [520, 122, 264, 414], [538, 143, 252, 420], [560, 150, 240, 425], [600, 160, 205, 432], [650, 172, 152, 432], [700, 178, 128, 425], [750, 171, 143, 415], [790, 152, 164, 405], [820, 147, 165, 398], [850, 135, 166, 392], [900, 128, 169, 386], [950, 141, 167, 388], [1000, 160, 162, 396], [1050, 181, 160, 408], [1100, 194, 162, 420], [1150, 205, 164, 428], [1200, 214, 168, 432], [1250, 222, 173, 430], [1300, 226, 177, 422]]
 #        row   middle from the body's middle, half width, front, back: a leg
 LEG = [[1200, 118, 100, 168, 432], [1300, 126, 101, 177, 422], [1400, 128, 103, 189, 408], [1500, 123, 95, 202, 404], [1600, 110, 77, 217, 398], [1700, 101, 68, 238, 389], [1780, 102, 57, 250, 390], [1850, 107, 62, 264, 408], [1900, 112, 70, 275, 424], [1980, 111, 72, 285, 432], [2100, 107, 60, 296, 425], [2300, 92, 42, 304, 402], [2450, 92, 40, 300, 400]]
 #        row   middle, half width, front, back: a boot, from its top to the sole
 BOOT = [[1998, 111, 76, 288, 438], [2012, 111, 78, 286, 438], [2030, 111, 76, 289, 436], [2100, 107, 66, 292, 428], [2200, 98, 50, 298, 414], [2265, 93, 51, 300, 411], [2290, 92, 52, 298, 414], [2312, 95, 43, 296, 412], [2345, 95, 47, 290, 416], [2380, 93, 53, 262, 424], [2410, 92, 56, 228, 428], [2436, 92, 62, 178, 431], [2452, 93, 65, 148, 432], [2470, 94, 68, 130, 433], [2486, 94, 70, 124, 433], [2496, 94, 71, 121, 434], [2540, 94, 71, 121, 434], [2552, 94, 66, 126, 430]]
 #        row   middle, half width, front, back: a sleeve (the arm in it leans out)
 SLEEVE = [[640, 243, 48, 380, 480], [700, 246, 52, 355, 500], [760, 258, 58, 345, 512], [830, 268, 62, 336, 514], [900, 272, 56, 346, 508], [940, 290, 58, 347, 503], [1000, 295, 57, 352, 501], [1060, 309, 65, 346, 500], [1120, 320, 68, 332, 496], [1152, 326, 69, 326, 492]]
-CUFF = [[1152, 328, 76, 320, 497], [1160, 330, 79, 316, 499], [1200, 334, 80, 314, 498], [1245, 342, 78, 312, 494], [1258, 343, 74, 316, 488]]
+CUFF = [[1149, 327, 62, 334, 484], [1152, 328, 76, 320, 497], [1160, 330, 79, 316, 499], [1200, 334, 80, 314, 498], [1245, 342, 78, 312, 494], [1258, 343, 74, 316, 488]]
 #        row   front edge (from the middle, side view), widest (from the middle, side view), back
 COAT = [[640, 215, 400, 232, 440, 468], [700, 205, 340, 228, 430, 468], [780, 190, 300, 222, 400, 462], [850, 170, 274, 220, 385, 458], [900, 166, 268, 217, 380, 458], [1000, 177, 274, 222, 385, 470], [1060, 184, 288, 232, 395, 490], [1120, 192, 306, 246, 405, 506], [1200, 204, 328, 268, 420, 522], [1300, 226, 352, 292, 440, 543], [1400, 241, 378, 314, 455, 560], [1600, 263, 406, 348, 490, 601], [1800, 277, 435, 376, 525, 643], [2000, 287, 460, 404, 560, 692], [2100, 289, 468, 420, 575, 702], [2250, 289, 476, 424, 585, 702]]
 #        row   half width, front, back: the hair as one shell
 SHELL = [[68, 12, 318, 372], [74, 48, 282, 402], [86, 78, 250, 428], [100, 100, 220, 443], [125, 121, 188, 461], [150, 134, 170, 474], [200, 147, 157, 490], [250, 151, 153, 496], [300, 152, 156, 498], [350, 153, 290, 499], [400, 155, 320, 502], [440, 158, 352, 508], [500, 166, 408, 524], [560, 178, 448, 541], [600, 187, 476, 554], [650, 197, 505, 572], [700, 206, 528, 591], [750, 214, 546, 607], [800, 221, 560, 622], [850, 226, 572, 634], [900, 229, 582, 640], [950, 226, 578, 638], [1025, 215, 560, 610]]
 #        row   middle of a front lock (from the middle, side view), half width, half depth
-LOCK = [[105, 62, 262, 16, 10], [150, 92, 276, 16, 18], [200, 108, 290, 17, 24], [260, 113, 312, 17, 26], [330, 114, 318, 17, 25], [400, 112, 318, 17, 23], [450, 109, 312, 18, 20], [500, 107, 296, 18, 18], [550, 111, 272, 22, 18], [600, 118, 246, 24, 17], [650, 126, 224, 22, 14], [700, 132, 212, 15, 10], [740, 131, 216, 8, 6], [764, 128, 226, 2, 2]]
+LOCK = [[105, 62, 262, 16, 10], [150, 92, 276, 16, 18], [200, 113, 290, 22, 24], [260, 118, 312, 22, 26], [330, 117, 318, 20, 25], [400, 112, 318, 17, 23], [450, 109, 312, 18, 20], [500, 107, 296, 18, 18], [550, 111, 272, 22, 18], [600, 118, 246, 24, 17], [650, 126, 224, 22, 14], [700, 132, 212, 15, 10], [740, 131, 216, 8, 6], [764, 128, 226, 2, 2]]
+#        the strand at the temple: it rounds the head off beside the eye
+TEMPLE = [[180, 116, 262, 6, 14], [215, 118, 256, 10, 26], [250, 120, 254, 11, 30], [275, 124, 254, 12, 30], [300, 128, 255, 12, 28], [325, 130, 257, 10, 23], [350, 129, 260, 8, 16], [380, 126, 264, 4, 8], [398, 124, 267, 1, 2]]
 #        the same for the strand behind it, before the shoulder
 LOCK2 = [[288, 144, 352, 6, 10], [320, 146, 362, 12, 18], [360, 149, 376, 14, 22], [420, 154, 392, 15, 24], [480, 163, 410, 15, 22], [530, 172, 428, 12, 16], [570, 178, 446, 5, 8], [585, 180, 452, 1, 2]]
 
@@ -194,8 +199,13 @@ for s in "LR":
 def grow(m, r):
     if r < 1:
         return m
-    im = Image.fromarray((m * 255).astype(np.uint8))
-    return np.asarray(im.filter(ImageFilter.MaxFilter(2 * r + 1))) > 127
+    # A square of 2r + 1: how many are set along each axis, from running sums.
+    for ax in (0, 1):
+        n = m.shape[ax]
+        c = np.concatenate([np.zeros_like(np.take(m, [0], ax), np.int32), np.cumsum(m, ax, dtype=np.int32)], ax)
+        i = np.arange(n)
+        m = np.take(c, np.minimum(i + r + 1, n), ax) > np.take(c, np.maximum(i - r, 0), ax)
+    return m
 
 
 def shrink(m, r):
@@ -263,6 +273,19 @@ def joined(m, seed, steps=260):
     return out
 
 
+def outside(im, loose=24):
+    """The ground round a figure: what is of its colour and hangs together with the picture's edge. Ink stops it."""
+    near_ = np.abs(im - im[4, 4]).max(-1) < loose
+    h, w = (near_.shape[0] // 2) * 2, (near_.shape[1] // 2) * 2
+    n = near_[:h, :w].reshape(h // 2, 2, w // 2, 2).all((1, 3))
+    q = Image.fromarray(np.pad(n, 1, constant_values=True).astype(np.uint8) * 255)
+    ImageDraw.floodfill(q, (0, 0), 128)
+    m = (np.asarray(q)[1:-1, 1:-1] == 128).repeat(2, 0).repeat(2, 1)
+    out = np.zeros(near_.shape, bool)
+    out[:h, :w] = m
+    return grow(out, 1)
+
+
 def paint(img):
     lum = img @ P(0.3, 0.59, 0.11).astype(np.float32)
     r, g, b = img[..., 0], img[..., 1], img[..., 2]
@@ -288,7 +311,7 @@ def layer(name, view, rgb, alpha=None, box=None, zoom=1):
     img = np.dstack([np.clip(rgb, 0, 255), np.clip(a, 0, 1) * 255])[y0:y1, x0:x1]
     if alpha is not None or zoom > 1:
         im = Image.fromarray(img.astype(np.uint8), "RGBA")
-        cut_ = im.getchannel("A").filter(ImageFilter.GaussianBlur(1.0)) if alpha is not None and alpha.dtype == bool else im.getchannel("A")
+        cut_ = im.getchannel("A").filter(ImageFilter.GaussianBlur(1.7 if zoom > 1 else 1.0)) if alpha is not None and alpha.dtype == bool else im.getchannel("A")
         size = (im.width * zoom, im.height * zoom)
         rgb_ = im.convert("RGB").resize(size, Image.LANCZOS)
         img = np.dstack([np.asarray(rgb_), np.asarray(cut_.resize(size, Image.BICUBIC))]).astype(float)
@@ -310,7 +333,7 @@ def make_layers():
     yy, xx = np.mgrid[0:H, 0:W]
     # Body, front: no coat, no hair, no ground, no ink of its outline.
     locks = region((H, W), [(355, 440), (400, 440), (398, 560), (384, 620), (376, 700), (372, 770), (352, 765), (325, 690), (330, 620), (345, 560)], [(576, 440), (622, 440), (632, 560), (650, 620), (655, 690), (628, 765), (606, 770), (600, 700), (590, 620), (578, 560)])
-    locks &= grow(f["navy"], 2)
+    locks = grow(locks & grow(f["navy"], 2), 5)
     keep = shrink(~(f["white"] | locks | f["skin"] & (yy < 455)), 4) & (yy > 448)
     upper = shrink(f["skin"], 3) & (yy > 500) & (yy < 700) & (np.abs(xx - CX) > 150) & (np.abs(xx - CX) < 232)
     outer = np.interp(yy[:, 0], *np.array([[448, 60], [500, 90], [520, 176], [600, 176], [700, 180], [790, 153], [850, 136], [900, 129], [1000, 160], [1050, 181], [1150, 203], [1300, 227], [1400, 232], [1600, 189], [1700, 171], [1780, 160], [1900, 182], [1980, 185], [2576, 185]], float).T)
@@ -331,7 +354,13 @@ def make_layers():
     ink = np.abs(np.abs(xx - CX) - hole) < 1.6
     body = np.where(((np.abs(xx - CX) > hole) & (yy < 700) & (yy > 495))[..., None], bare, cloth_)
     body = np.where((ink & (yy > 505) & (yy < 690))[..., None], 28.0, body)
-    layer("body", "front", body, box=(230, 440, 746, 2060))
+    # Beside the locks the top is plain cloth: its own colour of that row, no trace of strap, hair or skin.
+    mid_ = (np.abs(xx - CX) < 84) & on
+    tone = np.array([np.median(body[y][mid_[y]], 0) if mid_[y].sum() > 20 else (40, 42, 50) for y in range(H)])
+    tone = np.stack([np.convolve(np.pad(tone[:, i], 6, "edge"), np.ones(13) / 13, "valid") for i in range(3)], 1)
+    w_ = smooth(np.abs(xx - CX), 78, 100) * smooth(yy, 496, 520) * (1 - smooth(yy, 772, 792))
+    body = body + (tone[:, None] - body) * w_[..., None]
+    layer("body", "front", body.astype(np.float32), box=(230, 440, 746, 2060))
     skin = shrink(f["skin"] & (yy > 490) & (yy < 800) & (np.abs(xx - CX) > 150), 4)
     layer("arms", "front", spread(F, skin), box=(230, 500, 746, 820))
     rows = body[1185:2060, 280:440]
@@ -356,29 +385,53 @@ def make_layers():
     m = shrink((y3 > 2175) & (b["lum"] < 125) & ~b["white"], 3)
     layer("bootback", "back", spread(B, m), box=(290, 1970, 690, 2570))
     # The coat: whatever is white on it, and what lies on it.
-    def coat(im, k, yy, xx, on):
-        ground = (np.abs(im - im[4, 4]).max(-1) < 13) | (np.abs(k["lum"] - 199) < 16) & (k["img_b"] > 3) & (k["img_b"] < 15)
-        solid = k["white"] & ~grow(shrink(ground, 1), 2)
-        # Thin lines (seams, stitches) belong to it; the ink round it does not.
-        fine = shrink(grow(solid, 2), 2)
-        inner = shrink(fine, 5) | shrink(on, 5)
-        base = stretch(im, shrink(solid, 4) & ~grow(on, 3))
+    def coat(im, k, yy, xx, on, ban=None):
+        ban = np.zeros(yy.shape, bool) if ban is None else ban
+        solid = k["white"] & ~k["skin"] & ~outside(im) & ~ban
+        solid = shrink(grow(solid, 1), 1)
+        # Folds, seams and stitches belong to it; the ink round it does not.
+        inner = shrink(shrink(grow(solid, 4), 4) & ~grow(ban, 2), 6) | shrink(on, 5)
+        base = stretch(im, shrink(solid, 5) & ~grow(on, 3))
         return np.where(inner[..., None], im, base)
     band = region((H, W), [(700, 770), (822, 745), (852, 870), (704, 925)])
     lace = region((H, W), [(772, 900), (846, 896), (862, 1052), (806, 1058)])
     pocket = region((H, W), [(166, 838), (220, 806), (228, 830), (172, 858)])
-    layer("coatfront", "front", coat(F, f, yy, xx, (band | lace | pocket) & ~f["skin"]), box=(60, 590, 920, 2250))
+    tab = region((H, W), [(832, 1168), (912, 1168), (912, 1262), (832, 1262)])
+    layer("coatfront", "front", coat(F, f, yy, xx, pocket, grow(band | lace | tab, 3)), box=(60, 590, 920, 1290))
+    # The coat's own body: what the sleeves hide is filled from what is beside it.
+    arm_ = (yy > 700) & (yy < 1440) & (np.abs(xx - CX) > np.interp(yy, [700, 760, 1000, 1240, 1300, 1440], [212, 208, 212, 222, 236, 250]))
+    # Its left front edge is spoilt in the drawing: the right one, mirrored.
+    panel = coat(F, f, yy, xx, pocket & False, arm_)
+    panel = np.where((xx > CX)[..., None], panel[:, np.clip(2 * int(CX) - np.arange(W), 0, W - 1)], panel)
+    layer("panelfront", "front", panel, box=(180, 590, 800, 2250))
+    im_ = Image.fromarray(np.where((region((H2, W2), [(300, 740), (406, 740), (406, 910), (300, 910)]))[..., None], P(38, 39, 46), SD).astype(np.uint8))
+    d = ImageDraw.Draw(im_)
+    for a, b_ in (((341, 776), (397, 886)), ((397, 776), (341, 886))):
+        d.line((*a, *b_), fill=(16, 16, 22), width=11)
+        d.line((*a, *b_), fill=(186, 192, 212), width=6)
+    crossed = np.asarray(im_).astype(np.float32)
+    # The armband by itself: the collar lies over it in every drawing.
+    for n, view, im, poly, box in (("bandfront", "front", F, [(718, 838), (765, 792), (796, 768), (816, 764), (843, 864), (714, 914)], (690, 730, 870, 940)), ("bandside", "side", crossed, [(330, 770), (404, 770), (475, 766), (508, 772), (517, 868), (404, 884), (330, 892)], (320, 720, 540, 920)), ("bandback", "back", B, [(176, 768), (284, 800), (284, 898), (146, 864)], (110, 720, 310, 930))):
+        layer(n, view, np.where(region(im.shape[:2], poly)[..., None], im, P(38, 39, 46).astype(np.float32)), box=box)
+    tile("beltplain", [0x37333A, 0x37333A], (32, 32))
+    tile("bandplain", [0x26272E, 0x26272E], (32, 32))
     band = region((H2, W2), [(330, 790), (412, 738), (515, 740), (528, 880), (352, 905)])
     lace = region((H2, W2), [(398, 872), (492, 868), (492, 1045), (398, 1045)])
     glove = region((H2, W2), [(300, 1240), (430, 1240), (430, 1420), (300, 1420)])
     out = glove | region((H2, W2), [(180, 1500), (395, 1500), (470, 2110), (180, 2130)]) | region((H2, W2), [(100, 1040), (300, 1040), (300, 1240), (370, 1500), (100, 1500)])
-    side = coat(np.where(out[..., None], SD[4, 4], SD), dict(s, white=s["white"] & ~out), y2, x2, band | lace)
-    layer("coatside", "side", side, box=(240, 590, 710, 2240))
+    over = region((H2, W2), [(452, 560), (720, 560), (720, 1040), (560, 1040), (512, 760), (478, 660)])  # hair before the collar
+    side = coat(SD, s, y2, x2, band | lace, out | over)
+    layer("coatside", "side", side, box=(240, 590, 710, 1290))
+    arm_ = region((H2, W2), [(300, 700), (560, 700), (540, 1000), (520, 1260), (440, 1440), (300, 1440)])
+    layer("panelside", "side", coat(SD, s, y2, x2, band & False, out | over | arm_), box=(240, 590, 710, 2240))
     band = region((H3, W3), [(158, 746), (290, 780), (290, 918), (128, 868)])
     lace = region((H3, W3), [(120, 895), (190, 895), (180, 1050), (118, 1050)])
     pocket = region((H3, W3), [(764, 796), (816, 826), (816, 850), (764, 818)])
     hair = shrink(b["navy"] | b["dark"], 1) & (y3 < 1030) & (np.abs(x3 - 485) < 232)
-    layer("coatback", "back", coat(B, dict(b, white=b["white"] & ~grow(hair, 3)), y3, x3, band | lace | pocket), box=(40, 595, 940, 2245))
+    tab = region((H3, W3), [(84, 1160), (190, 1160), (190, 1262), (84, 1262)])
+    layer("coatback", "back", coat(B, b, y3, x3, band & False, grow(hair | band | lace | pocket | tab, 3)), box=(40, 595, 940, 1290))
+    arm_ = (y3 > 720) & (y3 < 1260) & (np.abs(x3 - 485) > np.interp(y3, [720, 900, 1060, 1260], [196, 205, 216, 236]))
+    layer("panelback", "back", coat(B, b, y3, x3, band & False, grow(hair, 3) | arm_), box=(175, 595, 795, 2245))
     # Hair: cut out along its own outline.
     def cut(k, yes):
         core = grow(shrink(k["navy"] & yes, 1), 3)
@@ -387,25 +440,26 @@ def make_layers():
     y4, x4 = np.mgrid[0:H4, 0:W4]
     m = cut(u, (y4 < 594) & (x4 < 560))
     m = joined(m | (y4 < 470) & (x4 < 560), y4 < 470)
-    layer("hairfront", "bust", spread(U, shrink(m, 1) & ~((y4 < 470) & u["white"] & (u["lum"] > 175))), m, box=(180, 325, 556, 600))
+    layer("hairfront", "bust", spread(U, shrink(m, 1) & ~((y4 < 470) & u["white"] & (u["lum"] > 175))), m, box=(180, 325, 556, 600), zoom=2)
     m = cut(u, (y4 < 800) & (x4 > 730) & (x4 < 1200))
     m |= (x4 > 1035) | (y4 < 480)
     m &= ~((y4 > 690) & (x4 > 930) & (x4 < 1035) | (y4 > 690) & (x4 < 925))
+    m &= ~region((H4, W4), [(846, 548), (916, 540), (916, 626), (846, 626)])  # brow and lashes are the face's
     m &= joined(m, y4 < 470) | (x4 > 925)
     ground = np.abs(U - U[4, 4]).max(-1) < 16
-    layer("hairside", "bustside", spread(U, shrink(m & ~grow(ground, 3) & ~grow(u["skin"], 1) & ~((y4 > 640) & (x4 > 930) & (x4 < 1075)) & (u["navy"] | u["dark"]) & ~grow(u["dark"] & (y4 > 640), 2), 2)), m, box=(730, 325, 1190, 800))
+    layer("hairside", "bustside", spread(U, shrink(m & ~grow(ground, 3) & ~grow(u["skin"], 1) & ~((y4 > 640) & (x4 > 930) & (x4 < 1075)) & (u["navy"] | u["dark"]) & ~grow(u["dark"] & (y4 > 640), 2), 2)), m, box=(730, 325, 1190, 800), zoom=2)
     m = b["navy"] | b["dark"]
     near_ = (np.abs(x3 - 485) < 230) & (y3 < 1030)
     m = grow(shrink(b["navy"] & near_, 1), 3) & m & near_
     m = joined(m, y3 < 600, 330)
-    full = m | (y3 < 860)
+    full = m | (y3 < 715)
     layer("hairback", "back", spread(B, shrink(m, 3) & (b["lum"] > 30)), full, box=(240, 45, 730, 1032))
     m = shrink(s["navy"] & (s["lum"] > 34) & (x2 > np.interp(y2, [380, 480, 600, 700, 900], [420, 455, 500, 545, 560])) & (y2 > 380) & (y2 < 1030), 3)
-    tips = (y2 < 870) | (x2 > 545) & (s["navy"] | s["dark"] | s["blue"])
+    tips = (y2 < 715) | (x2 > 545) & (s["navy"] | s["dark"] | s["blue"])
     layer("hairlow", "side", stretch(SD, m), tips, box=(340, 400, 650, 1032))
     m = shrink(region((H, W), [(355, 300), (396, 300), (398, 560), (384, 620), (376, 700), (372, 770), (352, 765), (325, 690), (330, 620), (345, 560)], [(580, 300), (622, 300), (632, 560), (650, 620), (655, 690), (628, 765), (606, 770), (600, 700), (590, 620), (578, 560)]) & f["navy"] & ~f["blue"], 2)
     layer("lockfront", "front", spread(F, m), box=(310, 200, 666, 775))
-    m = shrink(region((H2, W2), [(295, 250), (345, 250), (342, 440), (325, 520), (300, 580), (280, 640), (278, 750), (232, 700), (232, 640), (262, 560), (290, 480)]) & s["navy"], 2)
+    m = shrink(region((H2, W2), [(295, 250), (345, 250), (342, 440), (325, 520), (300, 580), (280, 640), (278, 750), (232, 700), (232, 640), (262, 560), (290, 480)]) & s["navy"] & (s["lum"] > 44), 2)
     layer("lockside", "side", spread(SD, m), box=(215, 190, 360, 765))
     # The face: no hair, no eyes; what is left is skin, the nose, the mouth and the blush.
     eyes = region((H4, W4), [(250, 540), (482, 540), (482, 622), (400, 622), (335, 622), (250, 622)])
@@ -437,6 +491,24 @@ def make_layers():
     tile("black", [0x26272E, 0x23242B], (32, 64))
     tile("trunkback", [0x24262D, 0x24262D, 0x26282F], (32, 64))
     tile("steel", [0x8A8FA0, 0x5A5E70], (32, 32))
+    tile("ink", [0x15151B, 0x15151B], (32, 32))
+    # The harness: webbing with stitched edges, a keeper and two buckles.
+    w_, h_ = 96, 768
+    im = Image.new("RGB", (w_, h_), (70, 74, 86))
+    d = ImageDraw.Draw(im)
+    d.rectangle((16, 0, 80, h_), fill=(84, 89, 102))
+    for x in (0, 1, 2, 3, 92, 93, 94, 95):
+        d.line((x, 0, x, h_), fill=(20, 20, 26))
+    for x in (14, 81):
+        for y in range(0, h_, 12):
+            d.line((x, y, x, y + 6), fill=(128, 133, 150))
+    for y in (110, 380, 610):
+        d.rectangle((3, y, 92, y + 26), fill=(56, 59, 69), outline=(18, 18, 24), width=3)
+    for y in (210, 480):
+        d.rectangle((2, y, 93, y + 58), fill=(108, 113, 128), outline=(18, 18, 24), width=4)
+        d.rectangle((14, y + 12, 81, y + 44), fill=(52, 55, 64), outline=(18, 18, 24), width=3)
+        d.rectangle((6, y + 60, 89, y + 70), fill=(196, 201, 216), outline=(18, 18, 24), width=2)
+    LAYERS["strapweb"] = dict(view=None, box=(0, 0, w_, h_), img=np.dstack([np.asarray(im).astype(float), np.full((h_, w_), 255.0)]))
 
 
 # ---------------------------------------------------------------- 2 the shapes
@@ -504,6 +576,8 @@ def outward(v, f, centre):
 
 def put(name, v, f, layers, w, material="cloth", n=None, morph=None, outline=True):
     """`layers`: the layer of every face, or one for all."""
+    if not outline and material == "cloth":
+        material = "plain"  # linings: ink round them would show through the gaps in what lies over them
     if isinstance(layers, str):
         layers = np.full(len(f), layers, object)
     PARTS.append(dict(name=name, v=v, f=f, layers=np.asarray(layers, object), w=w, material=material, n=normals(v, f) if n is None else n, morph=morph, outline=outline))
@@ -516,6 +590,16 @@ def facing(v, f, front, side, back, bias=(1.0, 1.0, 1.0), pair=True):
         n = np.tile((n[: len(n) // 2] + n[len(n) // 2 :]) / 2, (2, 1))
     k = np.stack([-n[:, 2] * bias[0], np.abs(n[:, 0]) * bias[1], n[:, 2] * bias[2]], 1)
     return np.array([front, side, back], object)[np.argmax(k, 1)]
+
+
+def by_column(lay, n):
+    """Every column of a sheet keeps to one drawing, so a seam runs once, down its length."""
+    col = np.arange(len(lay)) % n
+    out = lay.copy()
+    for c in range(n):
+        names, k = np.unique(lay[col == c].astype(str), return_counts=True)
+        out[col == c] = names[np.argmax(k)]
+    return out
 
 
 def rings(table, rows, nu, x0=0.0, sign=1, square=1.0):
@@ -534,7 +618,31 @@ def rings(table, rows, nu, x0=0.0, sign=1, square=1.0):
     return np.stack([x, y, z], -1)
 
 
+def cut_along(v, w, f, tags, g):
+    """The mesh with its triangles cut where `g` (a value for every point) passes zero. `tags` go with the faces."""
+    g = np.where(np.abs(g) < 1e-4, 1e-4, g)
+    on = g > 0
+    n = on[f].sum(1)
+    keep, mixed = f[(n == 0) | (n == 3)], (n == 1) | (n == 2)
+    m, lone = f[mixed], n[mixed] == 1
+    # First the corner that is alone on its side.
+    k = np.argmax(on[m] == lone[:, None], 1)
+    a, b, c = (np.take_along_axis(m, ((k + i) % 3)[:, None], 1)[:, 0] for i in range(3))
+    e = np.sort(np.concatenate([np.stack([a, b], 1), np.stack([a, c], 1)]), 1)
+    u, ix = np.unique(e, axis=0, return_inverse=True)
+    ix = ix.ravel() + len(v)
+    t = (g[u[:, 0]] / (g[u[:, 0]] - g[u[:, 1]]))[:, None]
+    p, q = ix[: len(m)], ix[len(m) :]
+    old = np.concatenate([np.nonzero(~mixed)[0], np.tile(np.nonzero(mixed)[0], 3)])
+    f2 = np.concatenate([keep, np.stack([a, p, q], 1), np.stack([p, b, c], 1), np.stack([p, c, q], 1)])
+    mix = lambda x: np.concatenate([x, x[u[:, 0]] * (1 - t) + x[u[:, 1]] * t])
+    return mix(v), mix(w), f2, [x[old] for x in tags]
+
+
 # ------------------------------------------------ the body
+
+HOLE = lambda r: np.interp(r, [440, 500, 530, 560, 600, 650, 700, 720, 760, 1000], [150, 147, 153, 159, 166, 173, 184, 188, 187, 187])
+THROAT = lambda z: np.interp(z, [290, 384], [458, 437])
 
 
 def body():
@@ -610,11 +718,24 @@ def body():
         return o
 
     x, z = v[:, 0] / S, v[:, 2] / S + CZ
+    # The measured rows without their corners.
+    fine = np.arange(440, 1330, 4.0)
+    q_ = at(TRUNK, fine)
+    q_ = np.stack([np.convolve(np.pad(q_[:, i], 6, "edge"), np.hanning(15)[1:-1] / np.hanning(15).sum(), "valid") for i in range(3)], 1)
+    trunk_ = np.concatenate([fine[:, None], q_], 1)
     ex, ez = extent(trunk, np.abs(x), r, 455, 1310), extent(trunk, z, r, 455, 1310)
-    t = at(TRUNK, r)
+    t = at(trunk_, r)
     e_x, e_z = at(ex, r), at(ez, r)
     tx = x * t[:, 0] / np.maximum(e_x[:, 1], 1)
     tz = t[:, 1] + (z - e_z[:, 0]) / np.maximum(e_z[:, 1] - e_z[:, 0], 1) * (t[:, 2] - t[:, 1])
+    # The waist is one smooth round: nothing of the base body's ribs and folds shows at its edge.
+    mid, deep = (t[:, 1] + t[:, 2]) / 2, (t[:, 2] - t[:, 1]) / 2
+    a_ = np.arctan2(tx / np.maximum(t[:, 0], 1), -(tz - mid) / np.maximum(deep, 1))
+    e_ = 2 / 2.35
+    rx = t[:, 0] * np.sign(np.sin(a_)) * np.abs(np.sin(a_)) ** e_
+    rz = mid - deep * np.sign(np.cos(a_)) * np.abs(np.cos(a_)) ** e_
+    round_ = smooth(r, 800, 846) * (1 - smooth(r, 1100, 1165)) * trunk
+    tx, tz = tx + (rx - tx) * round_, tz + (rz - tz) * round_
     lx, lz = tx.copy(), tz.copy()
     for s in (-1, 1):
         m = trunk & (np.sign(x) == s) & (r > 1200)
@@ -624,25 +745,75 @@ def body():
         a, b = at(a, r[m]), at(b, r[m])
         lx[m] = s * (l[:, 0] + ((x[m] * s - a[:, 0]) / (a[:, 1] - a[:, 0]) * 2 - 1) * l[:, 1])
         lz[m] = l[:, 2] + (z[m] - b[:, 0]) / (b[:, 1] - b[:, 0]) * (l[:, 3] - l[:, 2])
-    k = (1 - smooth(arm, 0.02, 0.5)) * smooth(r, 440, 470)
+    k = (1 - smooth(arm, 0.02, 0.5)) * smooth(r, 432, 456)
     v[:, 0] += ((tx + (lx - tx) * leg) - x) * S * k
     v[:, 2] += ((tz + (lz - tz) * leg) - z) * S * k
     keep = (r[f].min(1) < 2050) & ~((r[f].min(1) > 2040))
-    # What the hair and the sleeves never show.
     f, hand = f[keep], hand[keep]
-    r = row(v[:, 1])
-    lay = facing(v, f, "body", "legside", "legback", (1.0, 0.85, 1.0), False)
+    # Cloth ends in clean lines: the armholes, the throat.
+    arm_ = [i for i, n in enumerate(BONES) if any(q in n for q in ("Arm", "Hand", *FINGERS))]
+    hole = lambda v: np.where(row(v[:, 1]) < 1000, np.abs(v[:, 0]) / S - HOLE(row(v[:, 1])), 60.0)
+    collar = lambda v: THROAT(v[:, 2] / S + CZ) - row(v[:, 1])
+    for g in (hole, lambda v: hole(v) + 3.2, lambda v: hole(v) + 9, lambda v: hole(v) + 34, lambda v: hole(v) + 40, collar, lambda v: collar(v) + 3.0):
+        v, w0, f, (hand,) = cut_along(v, w0, f, [hand], g(v))
+    arm = w0[:, arm_].sum(1)
     c = v[f].mean(1)
-    rc = row(c[:, 1])
-    up = rc < 1240
-    nz = normals(v, f)[f].mean(1)[:, 2]
-    lay = np.where(up, np.where(nz < 0.35, "body", "trunkback"), lay)
-    armf = arm[f].mean(1) > 0.3
-    lay = np.where(armf & ((nz > 0.35) | (rc > 660)), "arms", lay)
-    lay = np.where(hand | (armf & (rc > 1225)), "glove", lay)
+    rc, nrm = row(c[:, 1]), normals(v, f)[f].mean(1)
+    nz = nrm[:, 2]
+    hf, cf = hole(v)[f].mean(1), collar(v)[f].mean(1)
+    top = rc < 735
+    armf = (arm[f].mean(1) > 0.3) & (rc > 700) | (hf > 0) & (rc < 1000) & (rc > 470)
+    bare = armf | (cf > 0) & (rc < 470)
+    lay = facing(v, f, "body", "legside", "legback", (1.0, 0.85, 1.0), False)
+    lay = np.where(rc < 1240, np.where(nz < 0.35, "body", "trunkback"), lay)
+    lay = np.where((rc > 838) & (rc < 1110) & (nz >= 0.35), "skin", lay)
+    ink = (hf > -3.2) & (hf <= 0) & top & (rc > 470) | (cf > -3) & (cf <= 0) & (rc < 470)
+    lay = np.where(ink & ~bare, "ink", lay)
+    lay = np.where(bare, "skin", lay)
+    lay = np.where(hand | (arm[f].mean(1) > 0.3) & (rc > 1225), "glove", lay)
     full = W(len(v))
     full.w[:, : w0.shape[1]] = w0
-    put("body", v, f, lay, full.done())
+    ww, nn = full.done(), normals(v, f)
+    flesh = (lay == "skin") | (lay == "body") & (rc > 838) & (rc < 1110)
+    put("body", v, f[~flesh], lay[~flesh], ww, n=nn)
+    put("flesh", v, f[flesh], lay[flesh], ww, "skin", n=nn)
+    # The harness: a strap over the shoulder, down before the armhole and away under the arm.
+    #       from the middle, row, side view
+    PATH = [[140, 520, 442], [136, 492, 400], [136, 508, 352], [138, 560, 312], [143, 625, 296], [158, 690, 312], [170, 745, 350], [166, 792, 392]]
+    wide = 19 * S
+    for sg in (-1, 1):
+        q = np.array(PATH, float)
+        q = np.stack([-sg * -q[:, 0] * S, Y(q[:, 1]), Z(q[:, 2])], 1)
+        cloth_ = np.unique(f[(lay == "body") | (lay == "trunkback") | (lay == "ink")])
+        # On the cloth, then even and smooth.
+        q = np.stack([v[cloth_[np.argsort(((v[cloth_] - p) ** 2).sum(1))[:6]]].mean(0) for p in q])
+        t = np.linspace(0, 1, 121)
+        q = np.stack([np.interp(t, np.linspace(0, 1, len(q)), q[:, i]) for i in range(3)], 1)
+        q = np.stack([np.convolve(np.pad(q[:, i], 12, "reflect", reflect_type="odd"), np.ones(25) / 25, "valid") for i in range(3)], 1)
+        run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
+
+        def across(p):
+            d = np.linalg.norm(p[:, None] - q[None], axis=-1)
+            i = d.argmin(1)
+            along = unit(q[np.minimum(i + 2, 120)] - q[np.maximum(i - 2, 0)])
+            off = p - q[i]
+            return d.min(1), run[i] + (off * along).sum(1), off, along
+
+        near_ = (np.linalg.norm(v[f].mean(1)[:, None] - q[None, ::6], axis=-1).min(1) < 3 * wide) & ~bare & ~hand
+        used, ix = np.unique(f[near_], return_inverse=True)
+        sv, sw, sf = v[used], np.concatenate([w0[used], nn[used]], 1), ix.reshape(-1, 3)
+        for edge in (wide, wide - 3.5 * S):
+            sv, sw, sf, _t = cut_along(sv, sw, sf, [], edge - across(sv)[0])
+        sf = sf[across(sv[sf].mean(1))[0] < wide]
+        used, ix = np.unique(sf, return_inverse=True)
+        sv, sn, sw, sf = sv[used], unit(sw[used, -3:]), sw[used, :-3], ix.reshape(-1, 3)
+        d, along_, off, tan = across(sv)
+        u = (np.cross(tan, sn) * off).sum(1) * sg / wide
+        k = W(len(sv))
+        k.w[:, : sw.shape[1]] = sw
+        LAYERS["strapweb%d" % sg] = LAYERS["strapweb"]
+        LAYERS_UV["strapweb%d" % sg] = ("given", np.stack([np.clip(u * 0.5 + 0.5, 0, 1), np.clip(along_ / run[-1], 0, 1)], 1))
+        put("harness%d" % sg, sv + sn * (np.clip((wide - d) / (3.5 * S), 0, 1) * 7 * S)[:, None], sf, "strapweb%d" % sg, k.done())
     return v, w0
 
 
@@ -662,13 +833,18 @@ def near(v, bv, bw, k=6, only=None):
 # ------------------------------------------------ hair
 
 
+def MID(r):
+    """The side view's line where the long hair's sheet ends: from the shoulders down behind collar and coat."""
+    return np.interp(r, [300, 420, 500, 600, 660, 760, 900, 1040], [325, 345, 385, 492, 522, 540, 552, 590])
+
+
 def hair(bv, bw):
     # The shell: closed round the crown, open under the fringe, long behind.
     rows = np.concatenate([np.array([68, 70, 74, 80, 88, 98, 110, 125]), np.arange(140, 1033, 12.0)])
     nu = 72
     t = at(SHELL, rows)
     a = np.linspace(-PI_, PI_, nu, endpoint=False)
-    mid = np.where(rows <= 300, (t[:, 1] + t[:, 2]) / 2, np.interp(rows, [300, 420, 1040], [325, 345, 590]))
+    mid = np.where(rows <= 300, (t[:, 1] + t[:, 2]) / 2, MID(rows))
     A, _ = np.meshgrid(a, rows)
     front = np.cos(A) > 0
     zf = np.where((rows <= 300)[:, None], mid[:, None] - (mid - t[:, 1])[:, None] * np.cos(A), mid[:, None] - 60 * np.cos(A) ** 1.0)
@@ -679,13 +855,14 @@ def hair(bv, bw):
     r, ang = row(v[:, 1]), np.abs(A).ravel()
     both = lambda q: np.tile((q[: len(q) // 2] + q[len(q) // 2 :]) / 2, 2)
     fr, fa = both(r[f].mean(1)), both(ang[f].mean(1))
-    f = f[(fr < 305) | (fa > np.radians(np.interp(fr, [305, 340, 380], [74, 80, 97])))]
+    f = f[(fr < 345) | (fa > np.radians(92))]
     f = outward(v, f, np.stack([np.zeros(len(f)), v[f][..., 1].mean(1) - 0.02, Z(np.interp(row(v[f][..., 1].mean(1)), rows, mid))], 1))
     c = v[f].mean(1)
     rc = both(row(c[:, 1]))
     round_ = both(fa_of(v, f))
     lay = facing(v, f, "hairfront", "hairside", "hairback", (1.0, 0.8, 1.15))
     lay = np.where((lay == "hairside") & (rc > 425), "hairlow", lay)
+    lay = np.where(rc > 600, "hairback", lay)
     lay = np.where((lay == "hairfront") & (rc > 235) & (round_ > 0.9), "hairside", lay)
     lay = np.where((lay == "hairfront") & (rc > 310), "hairside", lay)
     cap = len(v)
@@ -700,7 +877,7 @@ def hair(bv, bw):
         pts = []
         for ro in (440, 560, 680, 800, 920, 1030):
             h = at(SHELL, np.array([float(ro)]))[0]
-            m = np.interp(ro, [300, 420, 1040], [325, 345, 590])
+            m = MID(ro)
             zq = m - (h[2] - m) * math.cos(q) if math.cos(q) < 0 else m - 60 * math.cos(q)
             pts.append(P(h[0] * math.sin(q) * S, Y(ro), Z(zq)))
         names.append(chain(f"LongHair_{i}_", pts, "Bip_C_Head"))
@@ -709,7 +886,7 @@ def hair(bv, bw):
         w = W(len(v))
         r = row(v[:, 1])
         h = at(SHELL, r)
-        m = np.interp(r, [300, 420, 1040], [325, 345, 590])
+        m = MID(r)
         q = np.arctan2(v[:, 0] / S / np.maximum(h[:, 0], 1), -(v[:, 2] / S + CZ - m) / np.maximum(h[:, 2] - m, 1)) % math.tau
         g = np.interp(q, cols, np.arange(5))
         i = np.minimum(g.astype(int), 3)
@@ -731,24 +908,32 @@ def hair(bv, bw):
     rows_ = np.concatenate([rc, np.full(nu, 67.0)])
     zc = v[f].mean(1)[:, 2] / S + CZ
     zc = np.concatenate([both(zc[:-nu]), np.full(nu, 345.0)])
-    solid = (rows_ < 185) | (rows_ < 845) & ((zc > 400) | (rows_ > 345))
-    hn, hw = normals(v, f), held(v).done()
+    solid = (rows_ < 185) | (rows_ < 700) & ((zc > 400) | (rows_ > 345))
+    # Its edge sweeps from the temple back over the ear.
+    hn = normals(v, f)
+    pa = np.concatenate([ang, [0.0]])
+    sweep = lambda v, a: np.maximum(np.interp(row(v[:, 1]), [262, 285, 312, 330], [18, 6, -4, -40]), np.degrees(a) - np.interp(row(v[:, 1]), [262, 330], [90, 97]))
+    v, hn, f, (lay, solid) = cut_along(v, np.concatenate([hn, pa[:, None]], 1), f, [lay, solid], sweep(v, pa))
+    hn, pa = unit(hn[:, :3]), hn[:, 3]
+    on = sweep(np.stack([v[f][..., i].mean(1) for i in range(3)], 1), pa[f].mean(1)) > 0
+    f, lay, solid = f[on], lay[on], solid[on]
+    hw = held(v).done()
     put("hair", v, f[solid], lay[solid], hw, n=hn)
     put("haircut", v, f[~solid], lay[~solid], hw, "cut", n=hn, outline=False)
     # Its blue inside.
-    g = f[: -nu][(row(v[f[:-nu]][..., 1].mean(1)) > 320) & (row(v[f[:-nu]][..., 1].mean(1)) < 900)]
+    g = f[(row(v[f][..., 1].mean(1)) > 320) & (row(v[f][..., 1].mean(1)) < 900)]
     n = normals(v, f)
     vi = v - n * 0.006
     put("inside", vi, g[:, ::-1], "inner", held(vi).done(), outline=False)
     LAYERS_UV["inside"] = lambda q: np.stack([(np.arctan2(q[:, 0], q[:, 2]) / math.tau * 4) % 1, np.clip((row(q[:, 1]) - 300) / 730, 0, 1)], 1)
     # The two locks before the ears.
     ro = np.arange(196, 765, 10.0)
-    for s, sg, tab, ro in (("R", 1, LOCK, ro), ("L", -1, LOCK, ro), ("Ro", 1, LOCK2, np.arange(288, 586, 9.0)), ("Lo", -1, LOCK2, np.arange(288, 586, 9.0))):
+    for s, sg, tab, ro in (("R", 1, LOCK, ro), ("L", -1, LOCK, ro), ("Ro", 1, LOCK2, np.arange(288, 586, 9.0)), ("Lo", -1, LOCK2, np.arange(288, 586, 9.0)), ("Rt", 1, TEMPLE, np.arange(180, 399, 6.0)), ("Lt", -1, TEMPLE, np.arange(180, 399, 6.0))):
         t = at(tab, ro)
         for i, q in enumerate(ro):
             on = (np.abs(bv[:, 0] - sg * t[i, 0] * S) < 22 * S) & (np.abs(row(bv[:, 1]) - q) < 14)
             if tab is LOCK and q > 455 and on.any():
-                t[i, 1] = min(t[i, 1], bv[on, 2].min() / S + CZ - t[i, 3] - 5)
+                t[i, 1] = min(t[i, 1], bv[on, 2].min() / S + CZ - t[i, 3] - 9)
         t[:, 1] = np.convolve(np.pad(t[:, 1], 3, "edge"), np.ones(7) / 7, "valid")
         a = np.linspace(0, math.tau, 14, endpoint=False)
         x = sg * (t[:, 0, None] + t[:, 2, None] * np.sin(a)[None])
@@ -757,8 +942,8 @@ def hair(bv, bw):
         f = quads(14, len(ro), True)
         cen = np.repeat(np.stack([sg * t[:, 0] * S, Y(ro), Z(t[:, 1])], 1), 14, 0)
         f = outward(v, f, cen[f].mean(1))
-        nm = chain(f"FrontHair_{s}_", [P(sg * np.interp(q, ro, t[:, 0]) * S, Y(q), Z(np.interp(q, ro, t[:, 1]))) for q in ((330, 440, 550, 650, 760) if tab is LOCK else (300, 380, 450, 520, 585))], "Bip_C_Head")
-        d = np.interp(row(v[:, 1]), [330, 400, 500, 600, 710] if tab is LOCK else [300, 345, 415, 485, 550], [0, 1, 2, 3, 4])
+        nm = chain(f"FrontHair_{s}_", [P(sg * np.interp(q, ro, t[:, 0]) * S, Y(q), Z(np.interp(q, ro, t[:, 1]))) for q in ((330, 440, 550, 650, 760) if tab is LOCK else (300, 380, 450, 520, 585) if tab is LOCK2 else (250, 290, 330, 365, 402))], "Bip_C_Head")
+        d = np.interp(row(v[:, 1]), [330, 400, 500, 600, 710] if tab is LOCK else [300, 345, 415, 485, 550] if tab is LOCK2 else [250, 275, 310, 345, 385], [0, 1, 2, 3, 4])
         w = W(len(v))
         j = np.minimum(d.astype(int), 3)
         for q in range(5):
@@ -801,7 +986,7 @@ def coat(bv, bw):
     v = surface(K.ravel(), R_.ravel())
     f = quads(NU, NV, False)
     f = outward(v, f, np.stack([np.zeros(len(f)), v[f][..., 1].mean(1), np.full(len(f), Z(330))], 1))
-    lay = facing(v, f, "coatfront", "coatside", "coatback", (1.25, 1.0, 1.1))
+    lay = by_column(facing(v, f, "panelfront", "panelside", "panelback", (1.25, 1.0, 1.1)), NU - 1)
     # Eight chains, sewn on at the belt.
     cols = np.linspace(-1, 1, 8)
     names = [chain(f"Coat_{i}_", [surface(np.array([q]), np.array([float(ro)]))[0] for ro in (1110, 1340, 1570, 1800, 2030, 2200)], "Bip_C_Hips") for i, q in enumerate(cols)]
@@ -842,10 +1027,10 @@ def coat(bv, bw):
     vb = vb + nb * np.repeat([0.0, 0.008, 0.009, 0.008, 0.0], 41)[:, None]
     fb = quads(41, 5, False)
     fb = outward(vb, fb, P(0, Y(1075), Z(330)))
-    put("coatbelt", vb, fb, facing(vb, fb, "coatfront", "coatside", "coatback"), held(vb, KB.ravel()).done())
+    put("coatbelt", vb, fb, facing(vb, fb, "panelfront", "panelside", "panelback"), held(vb, KB.ravel()).done())
     for s, sg in (("L", -1), ("R", 1)):
         side = "coatside" if s == "L" else "coatback"
-        out = [("sleeve", SLEEVE, np.arange(648, 1153, 9.0), 0), ("cuff", CUFF, np.array([1151, 1153, 1160, 1180, 1200, 1225, 1245, 1256, 1262.0]), 0)]
+        out = [("sleeve", SLEEVE, np.arange(648, 1153, 9.0), 0), ("cuff", CUFF, np.array([1149, 1152, 1160, 1180, 1200, 1225, 1245, 1256, 1262.0]), 0)]
         if s == "L":
             band = [[748, 258, 60, 338, 516], [757, 259, 72, 330, 520], [830, 270, 74, 326, 522], [896, 276, 70, 332, 518], [906, 276, 60, 340, 512]]
             out.append(("band", band, np.array([748, 750, 757, 775, 800, 830, 860, 880, 896, 903, 906.0]), 0))
@@ -859,7 +1044,26 @@ def coat(bv, bw):
             cen = np.repeat(np.stack([sg * t[:, 0] * S, Y(ro), Z((t[:, 2] + t[:, 3]) / 2)], 1), 28, 0)
             f = quads(28, len(ro), True)
             f = outward(v, f, cen[f].mean(1))
-            lay = facing(v, f, "coatfront", side, "coatback", (1.0, 1.15 if s == "L" else 0.0, 1.0))
+            # Round the arm: the front drawing, then the side's with all that is sewn on, then the back's. Each a little drawn in, clear of its own ink edge.
+            col = (np.arange(len(f)) % 28 + 0.5) / 28 * 360  # 0 the front, 90 outward
+            if s == "L":
+                pick = np.where((col > 38) & (col < 152), "side", np.where((col >= 152) & (col < 270), "back", "front")).astype(object)
+            else:
+                pick = np.where((col > 90) & (col < 270), "back", "front").astype(object)
+            if name == "band":
+                pick = np.where((col > 350) | (col > 200), "plain", "side").astype(object)
+            small = cen + (v - cen) * ((0.86, 1, 0.86) if s == "L" else (0.74, 1, 0.74))
+            if name == "band":
+                # Once round at its own size: the skull looks outward, the cross to the front.
+                ang = np.tile(np.arange(28) / 28 * math.tau, len(ro))
+                small[:, 2] = Z(428) + (ang - math.pi / 2) * 84 * S
+            for q in ("front", "side", "back"):
+                src = LAYERS["bandside" if name == "band" else "coat" + q]
+                x0, y0, x1, y1 = src["box"]
+                key_ = f"{name}{s}{q}"
+                LAYERS[key_] = src
+                LAYERS_UV[key_] = ("given", (look(q, small) - (x0, y0)) / (x1 - x0, y1 - y0))
+            lay = np.array(["bandplain" if q == "plain" else f"{name}{s}{q}" for q in pick], object)
             w = near(v, bv, bw, 8, arms & (np.sign(bv[:, 0]) == sg))
             put(name + s, v, f, lay, w.done())
             if name == "cuff":
@@ -888,7 +1092,7 @@ def coat(bv, bw):
         mid = 1 - smooth(np.abs(v[:, 0]) / S, 60, 190)
         w.w *= (1 - mid)[:, None]
         w.add("Bip_C_UpperChest", mid)
-        put("collar" + s, v, f, facing(v, f, "coatfront", "coatside", "coatback", (1.1, 1.0, 1.0)), w.done())
+        put("collar" + s, v, f, by_column(facing(v, f, "coatfront", "coatside" if s == "L" else "coatback", "coatback", (1.1, 1.0 if s == "L" else 0.0, 1.0)), 48), w.done())
         vi = v - normals(v, f) * 0.004
         put("collarin" + s, vi, f[:, ::-1], "lining", w.done(), outline=False)
 
@@ -927,7 +1131,7 @@ def gear(bv, bw):
         put("boot" + s, v, f, lay, w.done())
     trunk = bw[:, [i for i, n in enumerate(BONES) if any(q in n for q in ("Arm", "Hand", *FINGERS))]].sum(1) < 0.05
 
-    def girdle(name, ro, off, layer_, table, nu=56, sg=1, tilt=0.0, only=trunk, back="black"):
+    def girdle(name, ro, off, layer_, table, nu=56, sg=1, tilt=0.0, only=trunk, back="black", reach=999):
         t = np.array(table, float)
         half = 1 if t.shape[1] == 4 else 2
         t = t.copy()
@@ -948,10 +1152,11 @@ def gear(bv, bw):
         cen = np.stack([np.full(len(f), middle), v[f][..., 1].mean(1), np.full(len(f), Z(295))], 1)
         f = outward(v, f, cen)
         n = normals(v, f)[f].mean(1)
-        put(name, v, f, np.where(n[:, 2] < 0.1, layer_, back).astype(object), near(v, bv, bw, 6, only).done())
+        both_ = lambda q: np.tile((q[: len(q) // 2] + q[len(q) // 2 :]) / 2, 2)
+        put(name, v, f, np.where((n[:, 2] < 0.1) & (both_(np.abs(v[f].mean(1)[:, 0])) / S < reach), layer_, back).astype(object), near(v, bv, bw, 6, only).done())
 
     girdle("band", np.array([806, 827, 847.0]), 6, "raw", TRUNK)
-    girdle("belt", np.array([1098, 1132, 1168.0]), 8, "raw", TRUNK)
+    girdle("belt", np.array([1098, 1132, 1168.0]), 8, "raw", TRUNK, reach=170, back="beltplain")
     leftleg = trunk & (bv[:, 0] < 0) & (row(bv[:, 1]) > 1330)
     girdle("strap", np.array([1428, 1455, 1482.0]), 5, "raw", LEG, 32, -1, -0.16, leftleg)
 
@@ -1030,6 +1235,9 @@ def face():
         ey, ex = 1.5505, 0.0415
         g = np.exp(-(((np.abs(out[..., 0]) - ex) / 0.036) ** 4) - ((out[..., 1] - 1.549) / 0.028) ** 4)
         out[..., 1] += g * ((ey - 1.549) - (out[..., 1] - 1.549) * 0.2)
+        # Fuller cheeks: at three quarters the far one is round, not a straight line to the chin.
+        g = np.exp(-(((np.abs(out[..., 0]) - 0.050) / 0.022) ** 2) - ((out[..., 1] - 1.512) / 0.024) ** 2) * (out[..., 2] < 0)
+        out[..., 2] -= g * 0.0055
         return out
 
     v1 = warp(v)
@@ -1159,6 +1367,12 @@ def pack():
     return sheet
 
 
+LIMIT = dict(
+    body=[[440, 60], [500, 90], [520, 138], [600, 138], [700, 146], [790, 128], [850, 104], [900, 98], [1000, 126], [1050, 150], [1110, 184], [1200, 206], [1300, 214], [1400, 220], [1600, 178], [1700, 160], [1780, 150], [1900, 170], [2576, 174]],
+    raw=[[790, 132], [860, 132], [1090, 168], [1180, 168], [1230, 260], [2576, 260]],
+)
+
+
 def places(layer_, v, given):
     l = LAYERS[layer_]
     x0, y0, x1, y1 = l["box"]
@@ -1172,7 +1386,12 @@ def places(layer_, v, given):
     elif l["view"] is None:
         q = np.full((len(v), 2), 0.5) * (w, h)
     else:
-        q = (look(l["view"], v) - (x0, y0)) * l.get("zoom", 1)
+        q = look(l["view"], v)
+        if layer_ in LIMIT:
+            # Round the side the last clean column goes on.
+            far = np.interp(q[:, 1], *np.array(LIMIT[layer_], float).T)
+            q[:, 0] = CX + np.clip(q[:, 0] - CX, -far, far)
+        q = (q - (x0, y0)) * l.get("zoom", 1)
     return (np.clip(q, 1.5, (w - 1.5, h - 1.5)) + l["at"]) / SHEET
 
 
@@ -1220,7 +1439,7 @@ def write():
         accs.append(d)
         return len(accs) - 1
 
-    mats = dict(cloth="Drawn_CLOTH", cut="Drawn_Cut_CLOTH", face="Drawn_Face_SKIN", eye="Drawn_Eye_FACE", lash="Drawn_Lash_FACE")
+    mats = dict(cloth="Drawn_CLOTH", cut="Drawn_Cut_CLOTH", skin="Drawn_Skin_SKIN", plain="Drawn_Plain_CLOTH", face="Drawn_Face_SKIN", eye="Drawn_Eye_FACE", lash="Drawn_Lash_FACE")
     keys = list(mats)
 
     def prim(k):
@@ -1233,7 +1452,7 @@ def write():
         print(k, g["base"], "points", sum(map(len, g["f"])), "triangles")
         return d
 
-    meshes = [dict(name="Face", primitives=[prim(k) for k in ("face", "eye", "lash")]), dict(name="Body", primitives=[prim(k) for k in ("cloth", "cut")])]
+    meshes = [dict(name="Face", primitives=[prim(k) for k in ("face", "eye", "lash")]), dict(name="Body", primitives=[prim(k) for k in ("cloth", "cut", "skin", "plain")])]
     ibm = np.tile(np.eye(4, dtype=np.float32), (len(order), 1, 1))
     for i, n in enumerate(order):
         ibm[i, 3, :3] = -TPOSE[n]
@@ -1254,8 +1473,8 @@ def write():
         q = json.loads(json.dumps(V["materialProperties"][0]))
         cut = k in ("cut", "lash")
         q["name"] = mats[k]
-        q["floatProperties"] |= {"_BlendMode": 2 if k == "lash" else 1 if cut else 0, "_SrcBlend": 5 if k == "lash" else 1, "_DstBlend": 10 if k == "lash" else 0, "_ZWrite": 0 if k == "lash" else 1, "_Cutoff": 0.5, "_OutlineWidthMode": 1 if k in ("cloth", "face") else 0, "_OutlineWidth": 0.12, "_CullMode": 2}
-        q["vectorProperties"] = {"_Color": [1, 1, 1, 1], "_ShadeColor": {"cloth": [0.88, 0.88, 0.96, 1], "cut": [0.88, 0.88, 0.96, 1], "face": [0.95, 0.8, 0.79, 1]}.get(k, [1, 1, 1, 1]), "_MainTex": [0, 0, 1, 1], "_ShadeTexture": [0, 0, 1, 1], "_EmissionColor": [0, 0, 0, 0], "_OutlineColor": [0.06, 0.05, 0.09, 1]}
+        q["floatProperties"] |= {"_BlendMode": 2 if k == "lash" else 1 if cut else 0, "_SrcBlend": 5 if k == "lash" else 1, "_DstBlend": 10 if k == "lash" else 0, "_ZWrite": 0 if k == "lash" else 1, "_Cutoff": 0.5, "_OutlineWidthMode": 1 if k in ("cloth", "face", "skin") else 0, "_OutlineWidth": 0.12, "_CullMode": 2}
+        q["vectorProperties"] = {"_Color": [1, 1, 1, 1], "_ShadeColor": {"cloth": [0.88, 0.88, 0.96, 1], "cut": [0.88, 0.88, 0.96, 1], "plain": [0.88, 0.88, 0.96, 1], "face": [0.95, 0.8, 0.79, 1], "skin": [0.95, 0.8, 0.79, 1]}.get(k, [1, 1, 1, 1]), "_MainTex": [0, 0, 1, 1], "_ShadeTexture": [0, 0, 1, 1], "_EmissionColor": [0, 0, 0, 0], "_OutlineColor": [0.06, 0.05, 0.09, 1]}
         q["textureProperties"] = {"_MainTex": 0, "_ShadeTexture": 0}
         q["keywordMap"] = {"_ALPHABLEND_ON": True} if k == "lash" else {"_ALPHATEST_ON": True} if cut else {}
         q["tagMap"] = {"RenderType": "Transparent" if k == "lash" else "TransparentCutout" if cut else "Opaque"}
@@ -1275,7 +1494,7 @@ def write():
     vrm = dict(exporterVersion="aurelith drawn.py", specVersion="0.0", meta=dict(V["meta"], title="Drawn test", texture=-1),
         humanoid=dict(V["humanoid"], humanBones=[dict(b, node=find(b["node"])) for b in V["humanoid"]["humanBones"] if J["nodes"][b["node"]]["name"][2:] in index]),
         firstPerson=dict(V["firstPerson"], firstPersonBone=index["Bip_C_Head"], meshAnnotations=[]), blendShapeMaster=shapes, materialProperties=props,
-        secondaryAnimation=dict(boneGroups=[spring("LongHair", 0.9, 0.12, 0.35, 0.02, [0]), spring("FrontHair", 0.9, 0.12, 0.35, 0.012, [0]), spring("Coat", 0.9, 0.18, 0.35, 0.02, [1, 2, 3, 4, 5])], colliderGroups=colliders))
+        secondaryAnimation=dict(boneGroups=[spring("LongHair", 1.0, 0.04, 0.35, 0.02, [0]), spring("FrontHair", 1.1, 0.03, 0.35, 0.012, [0]), spring("Coat", 1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])], colliderGroups=colliders))
     doc = dict(asset=dict(version="2.0", generator="aurelith drawn.py"), extensionsUsed=["KHR_materials_unlit", "VRM"], scene=0, scenes=[dict(nodes=[0, len(nodes) - 3, len(nodes) - 2, len(nodes) - 1])], nodes=nodes, meshes=meshes, skins=[skin],
         materials=[dict(name=mats[k], pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0, roughnessFactor=0.9), extensions=dict(KHR_materials_unlit={}), **({"alphaMode": "BLEND"} if k == "lash" else {"alphaMode": "MASK", "alphaCutoff": 0.5} if k == "cut" else {})) for k in keys],
         textures=[dict(source=0, sampler=0)], samplers=[dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071)], images=[dict(name="sheet", mimeType="image/png", bufferView=len(views) - 1)],
@@ -1288,8 +1507,24 @@ def write():
     print("joints", len(order), "file", (len(js) + len(data)) // 1024, "KB")
 
 
-if __name__ == "__main__":
+def painted():
+    """The cleaned drawings, kept between runs until the code that cleans them changes."""
+    here = open(__file__, "rb").read()
+    key = hashlib.sha1(here[: here.index(b"# ---------------------------------------------------------------- 2 the shapes")] + DIR.encode()).hexdigest()[:16]
+    kept = f"{OUT}.{key}.npz"
+    if os.path.exists(kept):
+        z = np.load(kept)
+        for n, m in json.loads(str(z["meta"])).items():
+            LAYERS[n] = dict(m, box=tuple(m["box"]), img=z[n].astype(float))
+        return
     make_layers()
+    for old in glob.glob(f"{OUT}.*.npz"):
+        os.remove(old)
+    np.savez(kept, meta=json.dumps({n: {k: ([int(q) for q in x] if k == "box" else x) for k, x in l.items() if k != "img"} for n, l in LAYERS.items()}), **{n: np.clip(l["img"], 0, 255).astype(np.uint8) for n, l in LAYERS.items()})
+
+
+if __name__ == "__main__":
+    painted()
     bv, bw = body()
     hair(bv, bw)
     coat(bv, bw)

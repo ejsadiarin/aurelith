@@ -24,13 +24,13 @@ const _none = new THREE.Quaternion();
 
 /** Of the arm's length: how far out, down and forward of the shoulder the hand holds it. */
 const REST: Record<'seraphine' | 'elian', [out: number, down: number, ahead: number]> = {
-  seraphine: [0.6, 0.5, 0.36],
-  elian: [0.52, 0.56, 0.44],
+  seraphine: [0.4, 0.64, 0.38],
+  elian: [0.42, 0.64, 0.42],
 };
 /** Her arm hangs against the skirt: a wand is held a little out and forward, or its grip goes through the leg (#152). */
 const WAND: [out: number, down: number, ahead: number] = [0.34, 0.74, 0.42];
 /** Which way each points, in hero space: the shaft upright, the wand at its carry angle (`Arms.CARRY`). */
-const SHAFT_UP = new THREE.Vector3(-0.09, 1, 0.03).normalize();
+const SHAFT_UP = new THREE.Vector3(-0.03, 1, 0.02).normalize();
 const WAND_UP = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(0.75, 0, 0.15));
 /** How far the shaft may slide through the hand to stand on the ground, m. */
 const SLIDE = 0.55;
@@ -104,7 +104,7 @@ export class StaffStand {
     const arm = this.arm;
     for (let i = 0; i < 3; i++) this.clip[i].copy(arm[i].quaternion);
     this.hand.getWorldQuaternion(_was);
-    reach(this.upper, this.lower, this.hand, _goal, _pole.set(-0.75, -0.55, -0.35).normalize().applyQuaternion(_root));
+    reach(this.upper, this.lower, this.hand, _goal, _pole.set(-0.45, -0.5, -0.75).normalize().applyQuaternion(_root));
     // The fist turns with the forearm, then the wrist brings the shaft upright.
     this.hand.getWorldQuaternion(_hand);
     _shaft.set(0, 1, 0).applyQuaternion(_was.copy(_hand).multiply(held.rest));

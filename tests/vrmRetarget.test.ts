@@ -258,15 +258,24 @@ describe('VRM retargeting (#75)', () => {
       expect(Math.abs(knee.x)).toBeLessThan(Math.max(Math.abs(hip.x), Math.abs(foot.x)) + 0.02);
       expect(hip.distanceTo(foot)).toBeGreaterThan((hip.distanceTo(knee) + knee.distanceTo(foot)) * 0.97);
     }
-    // Her weight is on the right leg and that hip is the higher one; his are nearly level.
-    expect(her('pelvis').x).toBeLessThan(-0.03);
-    expect(her('thigh_r').y - her('thigh_l').y).toBeGreaterThan(0.01);
-    expect(Math.abs(him('thigh_r').y - him('thigh_l').y)).toBeLessThan(0.012);
-    for (const at of [her, him]) for (const s of ['_l', '_r']) expect(at(`foot${s}`).y).toBeCloseTo(TARGET[`foot${s}`][2], 1);
-    // At rest her hand goes to the hip; his arms hang at full length (this figure's are short: level with the hips).
-    const rest = { her: still('seraphine', 'Idle_Rest'), him: still('elian', 'Idle_Rest') };
-    expect(rest.her('hand_l').distanceTo(rest.her('pelvis'))).toBeLessThan(0.3);
-    for (const s of ['_l', '_r']) expect(rest.him(`hand${s}`).y).toBeLessThan(rest.him('pelvis').y + 0.05);
+    // Both stand straight: the weight between the feet, hips and shoulders level, the head over them (owner, 2026-12-25).
+    for (const at of [her, him]) {
+      expect(Math.abs(at('pelvis').x)).toBeLessThan(0.01);
+      expect(Math.abs(at('thigh_r').y - at('thigh_l').y)).toBeLessThan(0.006);
+      expect(Math.abs(at('upperarm_r').y - at('upperarm_l').y)).toBeLessThan(0.01);
+      expect(Math.hypot(at('Head').x - at('pelvis').x, at('Head').z - at('pelvis').z)).toBeLessThan(0.04);
+      expect(Math.abs(at('foot_l').z - at('foot_r').z)).toBeLessThan(0.01);
+      for (const s of ['_l', '_r']) expect(at(`foot${s}`).y).toBeCloseTo(TARGET[`foot${s}`][2], 1);
+    }
+    // At rest the arms hang beside them, nearly at full length, alike on both sides.
+    for (const at of [still('seraphine', 'Idle_Rest'), still('elian', 'Idle_Rest')]) {
+      for (const s of ['_l', '_r']) {
+        const [upper, lower, hand] = ['upperarm', 'lowerarm', 'hand'].map((b) => at(`${b}${s}`));
+        expect(upper.y - hand.y).toBeGreaterThan((upper.distanceTo(lower) + lower.distanceTo(hand)) * 0.92);
+        expect(Math.abs(hand.x)).toBeGreaterThan(Math.abs(upper.x));
+      }
+      expect(Math.abs(at('hand_l').x + at('hand_r').x)).toBeLessThan(0.02);
+    }
   });
 
   it('aligns only bones both skeletons have', () => {

@@ -212,7 +212,7 @@ export class WeaponCarry {
     add('greataxe', 'spine_03', v(0.17, hips.y, back - 0.055), v(-0.48, 0.88, 0), { flat: rearward }, { arm: 'r', grab: 0.52, pull: v(0, 0.08, -0.05), pole: v(-0.85, 0.1, 0.45), arc: backArc });
     add('bow', 'spine_03', v(0.01, chest.y - 0.08, back - 0.07), v(0.56, 0.83, 0), { flat: v(0, 0, -1) }, { arm: 'l', grab: 0.34, pole: v(0.85, 0.1, 0.45), arc: v(0.38, 0.2, 0) });
     // Wand: tucked in the belt at the right hip, grip up.
-    add('wand', 'pelvis', v(hips.x - side - 0.07, hips.y + 0.14, hips.z + 0.02), v(-0.16, -0.95, -0.27), { flat: v(-1, 0, 0) }, { arm: 'r', pole: v(-0.7, -0.1, -0.7), arc: v(-0.12, 0, 0.1) });
+    add('wand', 'pelvis', v(hips.x - side + 0.01, hips.y + 0.12, hips.z - 0.1), v(-0.16, -0.95, -0.27), { flat: v(-1, 0, 0) }, { arm: 'r', pole: v(-0.7, -0.1, -0.7), arc: v(-0.12, 0, 0.1) });
     // #160: the long shafts are walked with; only beside another weapon do they go on the back.
     add('staff', 'spine_03', v(chest.x - 0.13, chest.y - 0.34, back - 0.04), v(0.46, 0.89, 0), { flat: rearward }, {});
     add('spear', 'spine_03', v(chest.x - 0.13, chest.y - 0.34, back - 0.04), v(0.46, 0.89, 0), { flat: rearward }, {});
