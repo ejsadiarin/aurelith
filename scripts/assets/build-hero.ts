@@ -17,7 +17,7 @@
  * Node names are tagged `<part>-<original>` (body, eyes, brows, hair, peasant,
  * ranger) so HeroRig can toggle outfits by prefix.
  */
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { PropertyType, type Document, type Node, type Transform } from '@gltf-transform/core';
@@ -37,6 +37,7 @@ import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { addDirectional, DIRECTIONS, type GaitShape } from './directional';
 import { createIO } from './io';
+import { addClips, readMoves, type MoveSpec } from './lib/moves';
 import { disposeAnimation, stripStaticTracks } from './optimize';
 
 const SRC = '.cache/assets-src';
@@ -172,6 +173,14 @@ const CLIPS = [
 const DIRECTIONAL: Array<[string, GaitShape]> = [
   ['Walk_Loop', { side: 0.8, back: 0.8, lift: 0.9, clear: 0.03, arms: 0.6, upright: 3 }],
   ['Jog_Fwd_Loop', { side: 0.74, back: 0.7, lift: 0.75, clear: 0.07, arms: 0.5, upright: 16 }],
+];
+
+/** Each hero's own gaits (#143), from Mesh2Motion (CC0), in step with ours; worn through `takes` in `src/visuals/vrm/manner.ts`. */
+const MOVES: MoveSpec[] = [
+  { file: 'walk-female', name: 'Walk_Her', inStepWith: 'Walk_Loop' },
+  { file: 'run-female', name: 'Run_Her', inStepWith: 'Walk_Loop' },
+  { file: 'walk-relaxed', name: 'Walk_Him', inStepWith: 'Walk_Loop' },
+  { file: 'run-anime', name: 'Sprint_Him', inStepWith: 'Walk_Loop' },
 ];
 
 /** Bones whose translation tracks survive; every other bone keeps its own rest length. */
@@ -483,13 +492,15 @@ async function buildAnims(): Promise<void> {
       derived++;
     }
   }
+  const own = await readMoves(readFileSync(UAL1), MOVES);
+  addClips(doc, own);
   // Clips only: no mannequin mesh or skin.
   for (const node of doc.getRoot().listNodes()) {
     node.getMesh()?.dispose();
     node.setSkin(null);
   }
   const keep = new Set(CLIPS);
-  for (const animation of doc.getRoot().listAnimations().slice(0, -derived)) {
+  for (const animation of doc.getRoot().listAnimations().slice(0, -(derived + own.length))) {
     if (!keep.has(animation.getName())) disposeAnimation(animation);
   }
   for (const skin of doc.getRoot().listSkins()) skin.dispose();

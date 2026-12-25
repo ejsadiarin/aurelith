@@ -39,6 +39,8 @@ export class PoseFrame {
   lead = 0;
   /** Width of the stance against the clip's. */
   stance = 1;
+  /** How much of the hero's shaping this clip still needs: a clip of their own brings its sway along. */
+  much = 1;
   readonly pelvis = new THREE.Vector3();
   readonly feet: Record<Side, FootStyle> = { l: { at: null, dy: 0, dz: 0, out: 0, knee: 0, hang: null, point: 0, flat: false }, r: { at: null, dy: 0, dz: 0, out: 0, knee: 0, hang: null, point: 0, flat: false } };
   private readonly groups: Record<string, THREE.Quaternion[]> = {};
@@ -231,6 +233,8 @@ export interface Manner {
   pose(f: PoseFrame): void;
   /** Clips of their own, made from another: name → source and length. */
   extra: Record<string, { from: string; seconds?: number }>;
+  /** Clips of their own played in place of the shared ones: ours → theirs, and how much of `pose`'s shaping goes on top. */
+  takes: Record<string, { from: string; much: number }>;
   /** The idle once the weapon is put away, and what they do when left standing. */
   rest: string;
   fidgets: readonly string[];
@@ -262,17 +266,19 @@ const AIR = /^(Jump_Loop|NinjaJump_Idle_Loop)$/;
 
 /** Seraphine: long lines, the weight on one hip, one foot before the other. */
 const GRACE: Manner = {
+  // The clips bring the sway of the hips along; the run is upright and light, the elbows close.
+  takes: { Walk_Loop: { from: 'Walk_Her', much: 0.4 }, Jog_Fwd_Loop: { from: 'Run_Her', much: 0.35 } },
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Hair: { from: 'Idle_Loop', seconds: 3.4 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Hair', 'Idle_Talking_Loop', 'Yes'],
-  feel: { sway: 1.3, push: 0.8, pace: 0.86, weight: 0.75 },
+  feel: { sway: 1.45, push: 0.7, pace: 0.86, weight: 0.6 },
   knees: 0.16,
   pose(f) {
     f.stance = 0.66;
     if (GAIT.test(f.clip)) {
       const run = f.clip.startsWith('Walk') ? 0 : f.clip.startsWith('Jog') ? 1 : 2;
       const ahead = FORWARD_GAIT.test(f.clip);
-      const k = ahead ? 1 : 0.45;
+      const k = (ahead ? 1 : 0.45) * f.much;
       if (ahead) f.stance = [0.3, 0.4, 0.5][run];
       // The hip rises over the leg that carries her and swings out over it.
       const roll = [0.13, 0.085, 0.055][run] * k * f.load;
@@ -319,6 +325,21 @@ const GRACE: Manner = {
       }
       return;
     }
+    if (f.clip === 'Jump_Land') {
+      // Down on the balls of her feet, one before the other, the knees soft; the arms open for balance and sink.
+      const down = 1 - smooth(0.3, 0.75, f.u);
+      f.pelvis.y += 0.13 * down;
+      f.stance = 0.45;
+      f.feet.l.dz = 0.09 * down;
+      f.feet.r.dz = -0.1 * down;
+      f.turn('trunk', 'x', -0.3 * down);
+      f.turn('neck', 'x', 0.12 * down);
+      f.turn('arm_l', 'z', 0.42 * down);
+      f.turn('arm_r', 'z', -0.42 * down);
+      f.turn('hand_l', 'z', 0.35 * down);
+      f.turn('hand_r', 'z', -0.2 * down);
+      return;
+    }
     if (AIR.test(f.clip)) {
       // A dancer in the air: one leg long, the other drawn up beside it, toes pointed, the arms low and soft.
       const drift = f.clip === 'Jump_Loop' ? 1 : 0;
@@ -348,17 +369,20 @@ const GRACE: Manner = {
 
 /** Elian: upright and at ease, legs straight under him, the shoulders doing the walking. */
 const POWER: Manner = {
+  // A long unhurried stride with quiet arms; at full speed low and driving.
+  takes: { Walk_Loop: { from: 'Walk_Him', much: 0.6 }, Sprint_Loop: { from: 'Sprint_Him', much: 0.3 } },
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Roll: { from: 'Idle_Loop', seconds: 2.8 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Roll', 'Idle_FoldArms_Loop', 'Yes'],
-  feel: { sway: 0.8, push: 1.2, pace: 1.12, weight: 1.35 },
+  feel: { sway: 0.7, push: 1.35, pace: 1.12, weight: 1.45 },
   knees: 0.36,
   pose(f) {
     f.stance = 0.98;
     if (GAIT.test(f.clip)) {
       const run = f.clip.startsWith('Walk') ? 0 : f.clip.startsWith('Jog') ? 1 : 2;
-      const k = FORWARD_GAIT.test(f.clip) ? 1 : 0.5;
-      if (k === 1) f.stance = [0.8, 0.85, 0.85][run];
+      const ahead = FORWARD_GAIT.test(f.clip);
+      const k = (ahead ? 1 : 0.5) * f.much;
+      if (ahead) f.stance = [0.8, 0.85, 0.85][run];
       // Level hips; the shoulders roll over the planted leg and drive round.
       f.pelvis.x += 0.014 * k * f.load;
       f.pelvis.y -= [0.012, 0.01, 0][run];
@@ -396,6 +420,18 @@ const POWER: Manner = {
         f.turn('shoulder_r', 'z', -0.13 * on * Math.sin(round * 1.33 + 1));
         f.turn('chest', 'y', 0.09 * on * Math.sin(round));
       }
+      return;
+    }
+    if (f.clip === 'Jump_Land') {
+      // He drops into it: feet wide and flat, the knees over them, the shoulders over the knees.
+      const down = 1 - smooth(0.35, 0.8, f.u);
+      f.stance = 1.25;
+      f.pelvis.y -= 0.05 * down;
+      f.turn('trunk', 'x', 0.1 * down);
+      f.turn('neck', 'x', -0.16 * down);
+      f.turn('arm_l', 'z', 0.16 * down);
+      f.turn('arm_r', 'z', -0.16 * down);
+      f.feet.l.out = f.feet.r.out = f.feet.l.knee = f.feet.r.knee = 0.22;
       return;
     }
     if (AIR.test(f.clip)) {

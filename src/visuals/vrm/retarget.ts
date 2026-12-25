@@ -262,6 +262,9 @@ function soleHeight(sole: Sole, ankle: THREE.Vector3, turn: THREE.Quaternion, to
   return ankle.y + Math.min(heel, ball, toe);
 }
 
+/** Clips made for one hero (`takes`): never played under their own name. */
+const OWN_CLIP = /_(Her|Him)$/;
+
 export interface RetargetSource {
   /** Root of the clip file's own skeleton. */
   root: THREE.Object3D;
@@ -347,7 +350,12 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
 
   const manner = target.manner;
   const held = manner ? new PoseFrame(world, to) : null;
-  const jobs = source.clips.map((clip) => ({ clip, name: clip.name, duration: clip.duration }));
+  // A clip of the hero's own takes the place, and the name, of the shared one.
+  const byName = new Map(source.clips.map((clip) => [clip.name, clip]));
+  const jobs = source.clips.filter((c) => !OWN_CLIP.test(c.name)).map((shared) => {
+    const clip = byName.get(manner?.takes[shared.name]?.from ?? '') ?? shared;
+    return { clip, name: shared.name, duration: clip.duration };
+  });
   for (const [name, { from: base, seconds }] of Object.entries(manner?.extra ?? {})) {
     const clip = source.clips.find((c) => c.name === base);
     if (clip) jobs.push({ clip, name, duration: seconds ?? clip.duration });
@@ -372,6 +380,7 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
       const centre = pelvisAt.x;
       if (held && manner) {
         held.begin(clipName, times[f], duration);
+        held.much = clip.name === clipName ? 1 : (manner.takes[clipName]?.much ?? 1);
         held.pelvis.copy(pelvisAt);
         const [l, r] = ['foot_l', 'foot_r'].map((name) => sampler.get(name)?.worldP);
         if (l && r) {

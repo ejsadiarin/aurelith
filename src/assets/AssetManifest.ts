@@ -29,7 +29,7 @@ export const ASSETS: readonly AssetEntry[] = [
   // (all CC0). Built by scripts/assets/build-hero.ts.
   { id: 'hero-seraphine', url: 'assets/models/hero/seraphine.glb', kind: 'gltf', group: 'boot', bytes: 492_000 },
   { id: 'hero-elian', url: 'assets/models/hero/elian.glb', kind: 'gltf', group: 'boot', bytes: 458_000 },
-  { id: 'hero-anims', url: 'assets/models/hero/anims.glb', kind: 'gltf', group: 'boot', bytes: 709_000 },
+  { id: 'hero-anims', url: 'assets/models/hero/anims.glb', kind: 'gltf', group: 'boot', bytes: 1_166_000 },
   { id: 'hero-tex-dawnsworn', url: 'assets/models/hero/tex-peasant-dawnsworn.webp', kind: 'texture', group: 'boot', bytes: 47_000 },
   { id: 'hero-tex-sunblade', url: 'assets/models/hero/tex-peasant-sunblade.webp', kind: 'texture', group: 'boot', bytes: 51_000 },
   { id: 'hero-tex-veilrunner', url: 'assets/models/hero/tex-ranger-veilrunner.webp', kind: 'texture', group: 'boot', bytes: 66_000 },
