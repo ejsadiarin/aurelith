@@ -18,12 +18,14 @@ const VIEWS: Record<string, [number, number, number, number]> = {
   toes: [12, 0.05, 0.16, 1.6], toestop: [50, 0.05, 0.16, 1.6],
   hand: [0, 0.94, 0.3, 2.4], handleft: [90, 0.94, 0.3, 1.2], handin: [-90, 0.94, 0.3, 1.2],
 };
+// The head all the way round, in steps: turn0 … turn90.
+for (let a = 0; a <= 90; a += 15) VIEWS[`turn${a}`] = [a, 1.54, 0.42, 1.05];
 /** The views are set for a sheet 1.72 m tall; the heroine is 1.86 m. */
 const K = Number(process.env.TALL ?? 1.86) / 1.72;
 const browser = await launchChromium();
 const file = who.startsWith('/');
 const stance = file && process.env.STANCE !== 'game' && existsSync(process.env.POSE ?? `.${who}.pose.json`) ? readFileSync(process.env.POSE ?? `.${who}.pose.json`, 'utf8') : 'null';
-const all = Object.entries(VIEWS).filter(([v]) => !only || only.split(',').includes(v));
+const all = Object.entries(VIEWS).filter(([v]) => (!only && !v.startsWith('turn')) || only.split(',').includes(v));
 const half = Math.ceil(all.length / 2);
 await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).map(async (views) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 1100 } });
@@ -38,6 +40,7 @@ await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).
     r.vrm.expressionManager.update();
     __lab.tone(${process.env.TONE ?? 1.05});
     __lab.turn(0);
+    ${process.env.BEND ? `r.vrm.scene.traverse((o) => { for (const x of [o.material].flat()) if (x?.uniforms?.uFaceBend) x.uniforms.uFaceBend.value = ${process.env.BEND}; });` : ''}
     m.setWeapon('runehands'); m.setStance('rest', true);
     __lab.step(3);
     let top = r.root; while (top.parent) top = top.parent;

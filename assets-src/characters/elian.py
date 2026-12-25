@@ -160,7 +160,13 @@ def body():
     full = Weights(rig, len(v))
     full.w[:, : w0.shape[1]] = w0
     ww = full.done()
-    put("skin", v, f[flesh], uv, "bare", ww, "skin", n=n, extra=dict(arm=along), keep=2900)
+    throat = flesh & (c < 0)
+    put("skin", v, f[flesh & ~throat], uv, "bare", ww, "skin", n=n, extra=dict(arm=along), keep=2700)
+    q = np.unique(f[throat])
+    print("neck: off", np.abs(off(v[q])).max(), "row", row(v[q]).min(), row(v[q]).max(), "z", zed(v[q]).min(), zed(v[q]).max())
+    a_ = np.arctan2(off(v), 613 - zed(v))
+    chart("neck", 900, 420, throat_)
+    put("neck", v, f[throat & (row(v[f]).min(1) > 169)], np.stack([np.clip(0.5 + a_ / math.tau * 0.99, 0, 1), np.clip((row(v) - 140) / 50, 0, 1)], 1), "neck", ww, "skin", n=unit(np.stack([v[:, 0] * 1.0, np.full(len(v), 0.016), v[:, 2] - Z(613)], 1)))
     # The clothes' charts are the plain views from before and behind: a straight trim stays straight however few triangles are left of the body.
     # Toward the sides they are rolled out a little, or a strap would smear there; the sleeves lie beside the legs.
     ahead, sleeve = n[f][..., 2].mean(1) < 0, c > 0.12
@@ -173,6 +179,13 @@ def body():
             plain = np.stack([np.clip((u + 240) / 480, 0, 1), np.clip((r + drop - 140) / 765, 0, 1)], 1)
             put(name + part, v, f[~flesh & on & on2], plain, name, ww, "cloth", n=n, extra=dict(arm=along))
     return v, w0, arm, dict(f=f, n=n, uv=uv, along=along)
+
+
+def throat_(q):
+    """The neck: light behind, the jaw's shade before it with one clean slanting edge, one thin line for the muscle."""
+    r, z, o = row(q.p), zed(q.p), off(q.p)
+    c = mixed(np.repeat(SKIN[None], len(r), 0), NECK, smooth(np.interp(r, [126, 138, 150, 172, 185], [618, 611, 604, 588, 580]) - z, -0.4, 0.4))
+    return mixed(c, NECK * 0.8, 0.8 * line(z - (618 - (r - 138) * 0.55), 0.3) * smooth(np.abs(o), 8, 14))
 
 
 STRAP_W = 6.1  # half a strap, px: they are painted, for a layer of their own would sink into a jacket of fewer triangles
@@ -425,7 +438,7 @@ def hair():
 
     count = [0]
 
-    def strand(pts, wide, thick=0.5, hold=None, top=0.55, nv=11, nu=9, lines=2, taper=0.8, sunk=3.4, full=0.62):
+    def strand(pts, wide, thick=0.5, hold=None, top=0.55, nv=11, nu=9, lines=2, taper=0.8, sunk=3.4, full=0.62, fine=84):
         """A lock along points (off, row, z), `wide` px at its broadest, its flat side to the head, running out in a point."""
         q = np.array(pts, float)
         s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
@@ -446,7 +459,7 @@ def hair():
         f = outward(v, f, np.repeat(p, nu, 0)[f].mean(1))
         i = count[0] = count[0] + 1
         chart(f"lock{i}", int(np.clip(wide * 11, 60, 150)), int(np.clip(s_[-1] * 3.2, 60, 380)), lock_paint(i, lines))
-        put(f"lock{i}", v, f, grid_uv(nu, nv), f"lock{i}", head(len(v)) if hold is None else hold(t.repeat(nu), v), "hair", n=unit(normals(v, f) * 0.45 + np.repeat(out, nu, 0) * 0.55), keep=84)
+        put(f"lock{i}", v, f, grid_uv(nu, nv), f"lock{i}", head(len(v)) if hold is None else hold(t.repeat(nu), v), "hair", n=unit(normals(v, f) * 0.45 + np.repeat(out, nu, 0) * 0.55), keep=fine)
 
     # On the head: the fringe's locks, the sides', the back's, each a little above the one mass.
     def before(pts, wide, lift=1.6, **k):
@@ -464,16 +477,21 @@ def hair():
         for sg in (1, -1) if both else (1,):
             strand(np.stack([sg * q[:, 0], q[:, 1], on_shell(q[:, 0], q[:, 1], lift * np.linspace(0.2, 1, len(q)), True)], 1), wide, **k)
 
+    if "NOLOCK" in os.environ:
+        before = aside = behind_ = lambda *a, **k: None
     before([(226, 128), (212, 180), (212, 240), (226, 310), (265, 373)], 7.4, thick=0.3, lines=4, taper=0.62)
     before([(232, 128), (258, 180), (268, 240), (262, 300), (268, 363)], 4.0, thick=0.4, lines=2, lift=1.0)
     before([(220, 130), (192, 180), (186, 240), (194, 300), (223, 360)], 4.4, thick=0.4, lines=2, lift=1.0)
     before([(214, 126), (168, 172), (148, 230), (150, 290), (137, 330)], 6.4, thick=0.34, lines=3, lift=1.2)
     before([(244, 126), (290, 172), (302, 226), (306, 280), (317, 338)], 6.0, thick=0.34, lines=2, lift=1.2)
     # The locks at the temples: over the outer end of the brow, then in to the cheek before the ear.
-    for sg in (1, -1):
+    for sg in (1, -1) if "NOLOCK" not in os.environ else ():
         strand([(sg * 6, 35, 578), (sg * 27, 48, 562), (sg * 43, 72, 561), (sg * 44, 97, 575), (sg * 33.5, 127, 588)], 9.0, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
         strand([(sg * 8, 34.5, 581), (sg * 34, 46, 572), (sg * 51, 72, 575), (sg * 49, 98, 587), (sg * 38, 126.5, 598)], 9.0, 0.3, lines=3, nv=14, taper=0.75, full=0.42)
         strand([(sg * 5, 36, 575), (sg * 22, 52, 556), (sg * 36, 74, 550), (sg * 42, 90, 558), (sg * 43, 106, 570)], 7.6, 0.3, lines=2, nv=13, taper=0.75, full=0.45)
+    for sg in (1, -1):
+        strand([(sg * 14, 36, 570), (sg * 32, 54, 558), (sg * 41.5, 80, 560), (sg * 43.5, 104, 571), (sg * 40, 122, 582)], 7.6, 0.34, lines=2, nv=18, nu=11, taper=0.9, full=0.7, fine=220)
+        strand([(sg * 16, 36, 576), (sg * 40, 54, 572), (sg * 49, 80, 578), (sg * 47.5, 106, 588), (sg * 43, 127, 595)], 7.6, 0.34, lines=2, nv=18, nu=11, taper=0.9, full=0.7, fine=220)
     aside([(1040, 118), (1052, 190), (1072, 270), (1082, 366)], 5.6, thick=0.36, lines=3, lift=1.2)
     aside([(1046, 114), (1082, 180), (1104, 260), (1107, 365)], 6.6, thick=0.36, lines=3, lift=1.8)
     aside([(1052, 112), (1112, 170), (1150, 235), (1171, 318)], 7.4, thick=0.34, lines=3, lift=2.2)
@@ -604,16 +622,11 @@ def collars(bv, bw, arm):
     stand("collar", 20.8, ([0, 35, 60, 90, 180], [156.5, 156.5, 158, 158.5, 154.5]), ([0, 35, 60, 90, 180], [197, 196, 188, 184, 186]), lambda h: 36 - 0.4 * h, lambda h: 580.5 + 0.5 * h, lambda h: 651 - 2 * h, 2.6, outer)
     stand("stand", 2.6, ([0, 20, 60, 180], [170, 169.5, 166, 160]), ([0, 40, 60, 180], [201, 198, 192, 186]), lambda h: 31 - 2.2 * h, lambda h: 575.5 + 3.5 * h, lambda h: 645 - 1.5 * h, 1.6, inner)
     # The neck runs on up behind the jaw and under the hair.
-    ro = np.linspace(112, 172, 13)
-    v = rings([[112, 32, 596, 648], [122, 30.6, 598, 645.5], [132, 28.6, 600, 642.5], [142, 26, 599, 639.6], [152, 23.8, 594, 637.4], [162, 22.4, 590, 636.4], [174, 22.4, 588.5, 636.4]], ro, 34)
+    ro = np.linspace(112, 174, 16)
+    v = rings([[112, 32, 596, 648], [122, 30.6, 598, 645.5], [132, 28.6, 600, 642.5], [142, 26, 599, 639.6], [152, 23.8, 594, 637.4], [162, 22.4, 590, 636.4], [174, 22.4, 588.5, 636.4]], ro, 48)
 
-    def nape(q):
-        r, a = row(q.p), np.abs(off(q.p))
-        c = mixed(SKIN, NECK, smooth(np.interp(r, [126, 138, 150, 172, 185], [622, 613, 607, 593, 588]) - zed(q.p), -0.5, 0.5))
-        return mixed(c, NECK * 0.82, 0.8 * line(zed(q.p) - (622 - (r - 140) * 0.5), 0.35) * smooth(np.abs(q.n[:, 0]), 0.4, 0.8))
-
-    chart("nape", 420, 160, nape)
-    around("nape", v, "nape", lambda p: Weights(rig, len(p)).add("Bip_C_Head", 1 - smooth(row(p), 138, 168)).add("Bip_C_Neck", smooth(row(p), 138, 168) + 1e-6).done(), "skin", keep=560)
+    chart("nape", 900, 340, throat_)
+    around("nape", v, "nape", lambda p: Weights(rig, len(p)).add("Bip_C_Head", 1 - smooth(row(p), 138, 168)).add("Bip_C_Neck", smooth(row(p), 138, 168) + 1e-6).done(), "skin", n=unit(np.stack([v.reshape(-1, 3)[:, 0], np.full(v.reshape(-1, 3).shape[0], 0.016), v.reshape(-1, 3)[:, 2] - Z(616)], 1)), keep=900)
 
 
 def belt(bv, bw, arm):
@@ -1004,9 +1017,11 @@ def shoes():
 
 # ---------------------------------------------------------------- the face
 
-FACEW = [[50, 44], [68, 44], [84, 43], [98, 40.6], [108, 38.8], [118, 37.2], [128.7, 34.7], [135.7, 31.5], [142.8, 27], [148, 22.8], [153.3, 16.7], [158.6, 9.8], [162, 5.6], [164.6, 2.9], [166.4, 0.8]]
+FACEW = [[50, 44], [68, 44], [84, 43.4], [98, 42], [108, 40.8], [118, 39.4], [128.7, 36.6], [135.7, 33.2], [142.8, 29.4], [148, 25.7], [153.3, 20.4], [158.6, 14], [162, 9.4], [164.6, 5.6], [166.4, 1.6]]
 #        row   the profile's edge in the side view, z
-PROFILE = [[84, 556], [100, 556.5], [112, 557.6], [119, 555.6], [125, 551.4], [131, 546.8], [132.6, 546.4], [136, 549.4], [140, 553.6], [144, 554.2], [147.4, 557.4], [151, 558.4], [155, 561.2], [159, 563], [163, 565.4], [166, 570]]
+PROFILE = [[84, 556], [100, 556.5], [112, 557.6], [119, 555.6], [125, 551.4], [131, 546.8], [132.6, 546.4], [136, 549.4], [140, 553.6], [144, 554.2], [147.4, 557.4], [151, 558.4], [155, 560.6], [159, 561.8], [162, 562.8], [164.5, 564.6], [166.2, 568]]
+#      the jaw's edge from the chin to the lobe, in the side view: (z, row)
+JAW = [[566, 166.2], [568.1, 166.3], [575.2, 164.8], [582.4, 162], [590.5, 157.8], [597.6, 152.3], [603, 144.4], [607, 134], [608.4, 130]]
 EYE = (21.1, 111.8)  # off, row
 EYES = 1.05
 IRIS = (5.65 * EYES, 5.6 * EYES)
@@ -1043,9 +1058,14 @@ def face():
         out[..., 1] += g * (-(EYE[1] - ey) + (r - ey) * 0.2) * S
         out[..., 0] += g * -np.sign(off(out)) * (EYE[0] - eo * np.interp(ey, now[:, 0], np.interp(now[:, 0], *np.array(FACEW).T) / now[:, 1])) * S
         a, r = np.abs(off(out)), row(out)
+        out[..., 2] += 0.26 * np.maximum(a - 17, 0) * smooth(r, 88, 100) * (1 - smooth(r, 122, 136)) * (1 - smooth(a, 37, 42)) * (zed(out) < 600) * S
         d = np.interp(r, side[:, 0], side[:, 1]) * smooth(r, 80, 92)
         nose = np.exp(-(((r - 129) / 9) ** 2))
         out[..., 2] += d * S * np.exp(-((a / (13 - 7.5 * nose)) ** 2)) * (out[..., 2] < 0)
+        # The chin stands forward, and from it the jaw's edge climbs straight to the corner under the ear.
+        out[..., 2] -= 4.6 * S * smooth(r, 156, 166) * smooth(zed(out), 568, 574) * (1 - smooth(zed(out), 584, 596))
+        z = zed(out)
+        out[..., 1] += np.maximum(r - np.interp(z, *np.array(JAW).T) - 0.4, 0) * smooth(z, 569, 574) * 0.9 * S
         return out
 
     side = np.array([[0, 0], [999, 0]], float)
@@ -1059,6 +1079,8 @@ def face():
     side = np.stack([rr[good], np.convolve(np.pad(d, 1, "edge"), [0.25, 0.5, 0.25], "valid")], 1)
     v1 = warp(v)
     m1 = np.stack([warp(v + d) - v1 for d in morph])
+    if "DUMP" in os.environ:
+        np.savez(os.environ["DUMP"], v=v1, v0=rig.head(v), **{f"f_{k}": x for k, x in tri.items()})
     head = lambda n: Weights(rig, n).add("Bip_C_Head", 1.0).done()
 
     def piece(name, f, uv, chart_, mat, verts=None, n=None, m=None, **extra):
@@ -1078,11 +1100,9 @@ def face():
         c = mixed(c, SKIN_LOW, 0.16 * smooth(a - curve(FACEW, r)[:, 0], -7, 0) * smooth(r, 96, 112) * (1 - smooth(r, 142, 156)))
         z = zed(q.p)
         ahead = 1 - smooth(z, 564, 572)
-        c = mixed(c, SKIN_LOW, 0.95 * smooth(within(FRINGE, o - 0.7, r - 2.8), -0.35, 0.35) * ahead)  # the fringe's shade, hard-edged
-        c = mixed(c, SKIN_LOW, 0.95 * smooth(within(SIDES, z + 0.8, r - 2.6), -0.35, 0.35) * (1 - ahead))
+        c = mixed(c, SKIN_LOW, 0.95 * smooth(within(FRINGE, o - 0.4, r - 1.7), -0.35, 0.35) * ahead)  # the fringe's shade, hard-edged
+        c = mixed(c, SKIN_LOW, 0.95 * smooth(within(SIDES, z + 0.4, r - 1.6), -0.35, 0.35) * smooth(z, 584, 590))
         c = mixed(c, SKIN_LOW, 0.7 * smooth(r, 96, 90))
-        c = mixed(c, NECK, smooth(q.under, 0.62, 0.8) * smooth(r, 156, 160))
-        c = mixed(c, NECK, smooth(zed(q.p), 598, 603) * smooth(r, 128, 134))
         # Nose: a thin line down the bridge, a short dark one beneath; mouth: two strokes, a tint for the lower lip.
         nose, m4 = RGB(0xCF8F85, 0x5A2E30)
         c = mixed(c, nose, 0.75 * pen(f4((228.6, 358), (228.4, 377), (228.8, 396)), o, r, 0.24, 0.2) * smooth(np.abs(r - 122.6), 0.6, 1.6))
@@ -1101,7 +1121,42 @@ def face():
     chart("face", cw, ch, paint, at=(x0, y0))
     f = tri[skin[0]]
     n = unit(normals(v1, f) * 0.3 + unit(v1 - XYZ(0, 104, 622)) * 0.7)
+    n[:, 1] = np.maximum(n[:, 1], -0.12)  # chin and cheeks are one light tone: the shade begins under the jaw
+    n = unit(n)
     piece("face", f, lambda p: np.stack([0.5 + off(p) / 100, (row(p) - TOP_) / 110], 1), "face", "face", n=n, under=-calm(v1, f, 1)[:, 1])
+
+    # The jaw's drawn line: a ribbon of ink along the open edge of the face, from the chin's side to under the lobe. It thins out where the drawing lets go of it.
+    fj = tri[skin[0]]
+    _q, same = np.unique(np.round(v1 * 2e4).astype(np.int64), axis=0, return_inverse=True)
+    same = same.ravel()
+    e_ = np.concatenate([fj[:, [0, 1]], fj[:, [1, 2]], fj[:, [2, 0]]])
+    k_ = np.sort(same[e_], 1)
+    _u, first, cnt = np.unique(k_, axis=0, return_index=True, return_counts=True)
+    rim = np.unique(e_[first[cnt == 1]])
+    _u, first = np.unique(same[rim], return_index=True)
+    rim = rim[first]
+    chart("jawink", 32, 32, lambda q: np.repeat(RGB(0x2A1518)[0][None], len(q.uv), 0))
+    for sg in (1, -1):
+        e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 129) & (zed(v1[rim]) > 566) & (zed(v1[rim]) < 612)]
+        e = e[np.argsort(-row(v1[e]) + zed(v1[e]) * 0.6)]
+        print("jaw's edge", [(round(float(zed(p))), round(float(row(p))), round(float(off(p)))) for p in v1[e]])
+        t0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(v1[e], axis=0), axis=1))])
+        t = np.linspace(0, t0[-1], 40)
+        ix = np.clip(np.searchsorted(t0, t) - 1, 0, len(e) - 2)
+        g = ((t - t0[ix]) / np.maximum(t0[ix + 1] - t0[ix], 1e-9))[:, None]
+        take = lambda a: a[..., e[ix], :] * (1 - g) + a[..., e[ix + 1], :] * g
+        mid, mm = take(v1), take(m1)
+        for _ in range(3):
+            mid[1:-1] = (mid[:-2] + 2 * mid[1:-1] + mid[2:]) / 4
+        T = unit(np.gradient(mid, axis=0))
+        o_ = unit(P(sg * -1.0, -0.55, 0.0) - T * (T @ P(sg * -1.0, -0.55, 0.0))[:, None])
+        side_ = np.cross(T, o_)
+        u = t / t0[-1]
+        wide = np.interp(u, [0, 0.1, 0.3, 0.5, 0.62, 0.8, 0.95, 1], [0.05, 0.4, 0.42, 0.12, 0.1, 0.42, 0.36, 0.1]) * S
+        vv = np.concatenate([mid + o_ * 0.35 * S + side_ * wide[:, None], mid + o_ * 0.35 * S - side_ * wide[:, None]])
+        f2 = np.array([[i, i + 1, i + 40] for i in range(39)] + [[i + 1, i + 41, i + 40] for i in range(39)])
+        f2 = np.concatenate([f2, f2[:, ::-1]])
+        put(f"jawink{sg}", vv, f2, np.full((80, 2), 0.5), "jawink", head(80), "lash", n=np.concatenate([o_, o_]), morph=np.concatenate([mm, mm], 1), keep=True)
 
     # The ears are the base body's; what is hollow in them is drawn, as sheet 04 has it.
     HOLLOW = s4((1130, 336), (1134, 322), (1141, 311), (1149, 306), (1157, 314), (1160, 330), (1157, 346), (1149, 360), (1138, 364), (1128, 372), (1127, 360), (1135, 348), (1132, 340))
@@ -1119,11 +1174,17 @@ def face():
     chart("ear", 300, 300, ear)
     v2 = v1.copy()
     on = np.unique(f)
-    # As far out as they are drawn, and close to the head.
-    a = np.abs(off(v2[on]))
-    print("ears: off", a.min(), a.max(), "row", row(v2[on]).min(), row(v2[on]).max(), "z", zed(v2[on]).min(), zed(v2[on]).max())
-    want = a.min() + (a - a.min()) * (48.6 - a.min()) / (a.max() - a.min())
-    v2[on, 0] = X(np.sign(off(v2[on])) * want)
+    # Where the side view has them: from the cheek back, round behind, a flat shell that stands off the head.
+    e = v2[on]
+    o_, r_, z_ = np.abs(off(e)), row(e), zed(e)
+    print("ears: off", o_.min(), o_.max(), "row", r_.min(), r_.max(), "z", z_.min(), z_.max())
+    u = np.clip((z_ - z_.min()) / np.ptp(z_), 0, 1)
+    z_ = z_ + 0.8 * u + 3.6 * smooth(u, 0.15, 0.7)
+    r_ = 116 + (r_ - 116) * np.where(r_ < 116, 0.96, 0.9)
+    shell = np.polyval(np.polyfit(u, o_, 2), u)
+    o_ = np.interp(u, [0, 0.25, 0.6, 1], [38.6, 41, 45, 48.4]) + np.clip(o_ - shell, -4, 4) * 0.45
+    o_ = np.where(u < 0.06, np.abs(off(e)), o_)
+    v2[on] = XYZ(np.sign(off(e)) * o_, r_, z_)
     uv = lambda p: np.stack([np.clip((zed(p) - 596) / 36, 0, 1), np.clip((row(p) - 98) / 38, 0, 1)], 1)
     used, inv = np.unique(f, return_inverse=True)
     for sg in (1, -1):  # one drawing for both: they are mirror images
@@ -1205,7 +1266,7 @@ def face():
         n = np.stack([-d[:, 1], d[:, 0]], 1) * w * (1 - t)
         return (m + n).tolist() + (m - n)[::-1].tolist()
 
-    lashes += [flick(*eye_(*q), w) for q, w in ((((274, 331), (268, 333), (262.5, 336.5)), 0.5), (((282, 329), (274, 330), (266, 333.4)), 0.45), (((316, 327), (324, 325.4), (329, 325)), 0.6), (((322, 340), (326, 347), (325, 356)), 0.5))]
+    lashes += [flick(*eye_(*q), w) for q, w in ((((274, 331), (268, 333), (262.5, 336.5)), 0.5), (((282, 329), (274, 330), (266, 333.4)), 0.45), (((316, 327), (324, 325.4), (329, 325)), 0.6))]
     under = [eye_((275, 353.6), (285, 355.4), (300, 355.8), (312, 353.2)), eye_((294, 356), (297, 357.6))]
 
     def lash(q):
@@ -1253,7 +1314,7 @@ if __name__ == "__main__":
         colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.087), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.066)]
     named = lambda n, **k: dict(name=f"Eli_Painted_{n}", **k)
     sheet = model.write(OUT, "Elian",
-        dict(face=named("Face_SKIN", shade=(0.97, 0.87, 0.84), outline=True), eye=named("Eye_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84))),
+        dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84))),
         # stiffness, gravity, drag, radius, what it lies on
         dict(HairTuft=(1.4, 0.02, 0.35, 0.006, []), HairCurl=(1.3, 0.0, 0.3, 0.006, []), **({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.022, [0, 1, 2, 3, 4, 5])))))), colliders)
     if len(sys.argv) > 3:
