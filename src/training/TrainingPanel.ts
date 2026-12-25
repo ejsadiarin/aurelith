@@ -261,6 +261,11 @@ export class TrainingPanel {
       this.weaponButtons.set(button.dataset.weapon as WeaponFamily, button);
     });
     root.addEventListener('click', this.onClick);
+    // As on the bar: the right button opens it too.
+    root.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      if ((event.target as HTMLElement).closest('[data-pick]')) this.onClick(event);
+    });
     root.addEventListener('change', (event) => {
       const select = (event.target as HTMLElement).closest<HTMLSelectElement>('select[data-loadout-slot]');
       if (!select) return;

@@ -28,6 +28,16 @@ describe('spells of the free hand (#176)', () => {
     expect(freeHandCast('katana', 'runehands', 'recoil')).toBe(freeHandCast('katana', 'runehands', 'recoil'));
   });
 
+  it('a staff or wand as second weapon lends the same way, led by the hand', () => {
+    for (const second of ['staff', 'wand'] as const) for (const first of others) {
+      if (first === second) continue;
+      for (const art of arts) {
+        if (!weaponAllows(art, second) || weaponAllows(art, first)) continue;
+        expect(freeHandCast(first, second, art)?.gather.gesture, `${first} + ${second}: ${art}`).toBeTruthy();
+      }
+    }
+  });
+
   it('fires, holds and lets go when the skill always did, and every action goes on from the same gathering', () => {
     for (const { cast } of casts) for (const [action, anim] of cast.actions) {
       const own = ACTION_ANIMS[action as keyof typeof ACTION_ANIMS];

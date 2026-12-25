@@ -128,6 +128,16 @@ REELS.gestures = [
   { id: 'run', caption: 'On the run · the legs keep running, the hand casts', setup: pair('katana', 'runehands', [6, 20], [9, 20]), beats: [[0.2, key('KeyD', true)], [0.8, "__a.cast('zoltraak', { target: { x: 7, z: 20 }, charge: 0 })"], [1.4, "__a.cast('chainbolt', { target: { x: 7, z: 20 } })"], [2.4, key('KeyD', false)]], seconds: 3, follow: [[0, [2.2, 1.6, -3]]] },
   { id: 'wand', caption: 'Wand · Elsewhere: two fingers, and gone', setup: pair('wand', 'runehands', [0, 24]), beats: [[0.4, lent('elsewhere', 24)], [1.7, lent('lodestone', 27)]], seconds: 3.4, cam: [[5, 2.4, 28.6], [0, 1.1, 26]] },
 ];
+/** On the side the staff floats. */
+const FLOAT_CAM: Scene['cam'] = [[-3.4, 2, 26.4], [-0.2, 1.3, 29.3]];
+REELS.floating = [
+  { id: 'rest', caption: 'Katana + staff · it leaves the back as the fight begins, and floats beside you', setup: `${pair('katana', 'staff', [0, 27.8])}; __a.stance.force('rest', true)`, beats: [[1, "__a.cast('bolt')"], [1.6, "__a.cast('bolt')"], [2.2, "__a.cast('bolt')"]], seconds: 4, cam: [[2.6, 2, 33], [0.1, 1.2, 29.6]] },
+  { id: 'katana', caption: 'Katana + staff · Starfall, Thunderclap, Frost Nova', setup: pair('katana', 'staff', ...FOES), beats: [[0.4, lent('starfall', 22)], [2.2, lent('thunder', 23)], [3.8, lent('nova', 26)]], seconds: 5.6, cam: FLOAT_CAM },
+  { id: 'slow', caption: 'Half speed · the hand leads, the staff follows', setup: pair('katana', 'staff', [0, 20]), beats: [[0.3, lent('zoltraak', 20)]], slow: true, seconds: 3, cam: [[-2.5, 1.9, 27], [-0.2, 1.3, 29.5]] },
+  { id: 'axe', caption: 'Greataxe + wand · Zoltraak, Chain Lightning, then the axe', setup: pair('greataxe', 'wand', [0, 25.5], [2, 23], [-2, 23]), beats: [[0.4, lent('zoltraak', 24)], [1.7, lent('chainbolt', 24)], [3.1, "__a.cast('bolt')"]], seconds: 4.8, cam: FLOAT_CAM },
+  { id: 'spear', caption: 'Staff + spear · while the spear fights, the staff floats', setup: pair('staff', 'spear', [0, 27]), beats: [[0.4, lent('stormpoints', 26)], [4, lent('starfall', 25)]], seconds: 6.2, cam: FLOAT_CAM },
+  { id: 'run', caption: 'In play · running, cutting, casting', setup: pair('katana', 'staff', [6, 20], [9, 20]), beats: [[0.2, key('KeyD', true)], [1, lent('zoltraak', 20)], [2, lent('chainbolt', 20)], [3.2, key('KeyD', false)], [3.5, "__a.cast('bolt')"]], seconds: 4.6 },
+];
 const takeWing = `${key('KeyO', true)}; ${key('KeyO', false)}; ${key('Space', true)}; await __a.step(75); ${key('Space', false)}; await __a.step(40)`;
 const ground: Shot = [[9, 6.5, 41], [0, 0.5, 19]];
 const high: Shot = [[13, 19, 47], [0, 4, 19]];

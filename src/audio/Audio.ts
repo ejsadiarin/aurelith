@@ -1207,9 +1207,11 @@ export class AudioDirector {
     if (!this.wind) {
       if (!this.source || e.ctx.state !== 'running' || this._muted) return;
       this.wind = new ChargeVoice(this.source, e.sfxBus, GLIDE_WIND, now);
+      this.cue('glide_open');
     }
-    // Short of full, where a held charge would settle down.
-    this.wind.set(Math.min(level, 0.99), now);
+    // Long, slow breaths of it, never twice the same.
+    const gust = 0.5 + 0.3 * Math.sin(now * 1.15) + 0.2 * Math.sin(now * 0.47 + 1);
+    this.wind.set(level * (0.25 + 0.7 * gust), now);
   }
 
   /** The breath of a held art (#108): it brightens and swells with the charge, and never climbs in pitch. */

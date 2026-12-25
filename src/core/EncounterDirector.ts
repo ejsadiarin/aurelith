@@ -1283,7 +1283,7 @@ export class EncounterDirector extends TidalStance {
   }
 
   protected override canSwapSkills(): boolean {
-    return this.mode === 'playing' && canSwapBuild(this.elapsed - this.lastCombatAt, this.pilgrim?.sandbox ?? false);
+    return this.mode === 'playing' && !this.gearLocked();
   }
 
   /** Gear and builds change out of a fight only (any time in sandbox); says so when it refuses. */

@@ -81,7 +81,7 @@ export interface UICallbacks {
   /** Title-screen "Training Grounds" (#7). */
   onTraining: (heroId: HeroId) => void;
   onSpell: (spell: SpellId) => void;
-  /** #176: may the skills on the keys change now? Not in a fight. */
+  /** #176: may the skills on the keys change now? Not in a fight; it says so itself. */
   canSwapSkills: () => boolean;
   onInteract: () => void;
   onRespawn: () => void;
@@ -1107,7 +1107,12 @@ export class UI {
   private readonly picker = new SkillPicker({
     pilgrim: () => this.pilgrim,
     keyOf: (slot) => (slot === 'ultimate' ? this.keyLabels.ultimate ?? 'T' : this.keyLabels[SLOT_ACTIONS[slot]] ?? SLOT_KEYS[slot]),
-    choose: (slot, art) => (slot === 'ultimate' ? this.callbacks.onUltimate(art as UltimateId) : this.callbacks.onLoadout(slot, art)),
+    choose: (slot, art) => {
+      // A fight may have begun since it opened.
+      if (!this.callbacks.canSwapSkills()) return;
+      if (slot === 'ultimate') this.callbacks.onUltimate(art as UltimateId);
+      else this.callbacks.onLoadout(slot, art);
+    },
   });
 
   closePicker(): void {
@@ -1119,25 +1124,24 @@ export class UI {
     this.picker.toggle(slot, anchor);
   }
 
-  /** A mouse click on a key of the bar swaps its skill, out of a fight; in one it casts, and a finger always casts. */
-  private pickFor(event: MouseEvent, slot: PickSlot, button: HTMLElement): boolean {
-    if ((event as PointerEvent).pointerType !== 'mouse' || !this.callbacks.canSwapSkills()) return false;
+  /** A right click on a key of the bar swaps its skill; a left click casts it, always. */
+  private pickFor(event: MouseEvent, slot: PickSlot, button: HTMLElement): void {
+    event.preventDefault();
     // A key in focus would take the next Space for a click.
     button.blur();
-    this.openPicker(slot, button);
-    return true;
+    if (this.callbacks.canSwapSkills()) this.openPicker(slot, button);
   }
 
   private bindHud(): void {
     this.createSpellTooltip();
     document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]').forEach((button) => {
-      button.addEventListener('click', (event) => {
+      button.addEventListener('click', () => {
         this.hideSpellTooltip();
         const spell = button.dataset.spell as SpellId | undefined;
-        if (button.dataset.slot !== undefined && this.pickFor(event, Number(button.dataset.slot), button)) return;
         if (!spell) return;
         this.callbacks.onSpell(spell);
       });
+      if (button.dataset.slot !== undefined) button.addEventListener('contextmenu', (event) => this.pickFor(event, Number(button.dataset.slot), button));
       button.addEventListener('mouseenter', () => this.showSpellTooltip(button));
       button.addEventListener('focus', () => this.showSpellTooltip(button));
       button.addEventListener('mouseleave', () => this.hideSpellTooltip());
@@ -1145,9 +1149,11 @@ export class UI {
     });
 
     paintIcon(this.btnDash.querySelector('.slot-icon'), 'step');
-    byId('btn-ultimate').addEventListener('click', (event) => {
-      if (!this.pickFor(event, 'ultimate', byId('btn-ultimate'))) this.callbacks.onUltimatePress();
+    byId('btn-ultimate').addEventListener('click', () => {
+      this.hideSpellTooltip();
+      this.callbacks.onUltimatePress();
     });
+    byId('btn-ultimate').addEventListener('contextmenu', (event) => this.pickFor(event, 'ultimate', byId('btn-ultimate')));
     this.btnDash.addEventListener('click', () => {
       this.hideSpellTooltip();
       this.callbacks.onDash();

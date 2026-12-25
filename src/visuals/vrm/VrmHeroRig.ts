@@ -203,7 +203,7 @@ export class VrmHeroRig implements HeroBody {
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
     if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
-    if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root, this.other);
+    if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing);
     this.staff.seat(arm.held[0]);
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);

@@ -13,7 +13,7 @@
  * Pure data: no three.js.
  */
 import type { SpellId } from '../game/types';
-import { SECOND_DRAW, type WeaponFamily } from '../game/builds';
+import { SECOND_DRAW, weaponAllows, type WeaponFamily } from '../game/builds';
 import { ACTION_ANIMS, type ActionId } from './abilityAnims';
 import { actionLength, type ActionAnim } from './AnimEvents';
 import type { HandShape, SwingKey, SwingSpec, V3 } from './swings';
@@ -34,7 +34,7 @@ interface Gesture {
   follow: Beat;
   end: Beat;
 }
-type GestureId = 'cast' | 'hurl' | 'push' | 'point' | 'raise' | 'press' | 'pull' | 'sweep' | 'ward' | 'seal' | 'mend';
+export type GestureId = 'cast' | 'hurl' | 'push' | 'point' | 'raise' | 'press' | 'pull' | 'sweep' | 'ward' | 'seal' | 'mend';
 
 /** Palm to the enemy, fingers up. */
 const FRONT_D: V3 = [-1, 0.03, 0];
@@ -270,6 +270,7 @@ function swingOf(first: WeaponFamily, hold: Hold, art: SpellId, id: GestureId, o
     id: `free-${first}-${id}`,
     release: SECOND_DRAW + own.windup,
     active: own.active,
+    gesture: id,
     left: 'own',
     shot: hold.left ? 'r' : 'l',
     hands: hold.left ? { r: shape, l: 'fist' } : { r: 'fist', l: shape },
@@ -306,7 +307,8 @@ const built = new Map<string, FreeHandCast>();
 export function freeHandCast(first: WeaponFamily, second: WeaponFamily, art: SpellId): FreeHandCast | null {
   const cast = CASTS[art];
   const hold = HOLDS[first];
-  if (second !== 'runehands' || !cast || !hold) return null;
+  // A staff or wand floats beside the shoulder and goes where the hand leads it (`hero/FloatingWeapon`).
+  if (!cast || !hold || !(second === 'runehands' || second === 'staff' || second === 'wand') || !weaponAllows(art, second)) return null;
   const key = `${first}:${art}`;
   let made = built.get(key);
   if (!made) built.set(key, (made = build(first, hold, art, cast)));

@@ -278,7 +278,7 @@ export class HeroRig implements HeroBody {
     const arm = this.arms.families[this.family];
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
-    if (input.stance) this.carry.update(input.stance, this.family, this.graph, this.root, this.other);
+    if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing);
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);

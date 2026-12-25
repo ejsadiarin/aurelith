@@ -9,6 +9,7 @@
  *
  * Pure data: no three.js.
  */
+import type { GestureId } from './freeHand';
 import type { WeaponFamily } from '../game/builds';
 
 export type V3 = readonly [number, number, number];
@@ -73,6 +74,8 @@ export interface SwingSpec {
   active: number;
   /** `haft`: holds the same weapon; `own`: its own path; `free`: the body clip has it. */
   left: 'haft' | 'own' | 'free';
+  /** #176: the free hand's gesture; a floating weapon goes where it leads. */
+  gesture?: GestureId;
   hands?: { r: HandShape; l: HandShape };
   /** #176: the left blade is turned over in the grip, its point past the little finger. */
   turned?: boolean;

@@ -12,7 +12,8 @@ import type { AnimGraph } from './AnimGraph';
 import type { Arms, Held } from './procedural/Arms';
 import { attach, bonePos, buildScabbard, type KitContext } from './procedural/Gear';
 import type { ScabbardKind } from './procedural/WeaponModels';
-import { reach, setWorld } from './WeaponPose';
+import { FloatingWeapon, floats } from './FloatingWeapon';
+import { reach, setWorld, type SwingState } from './WeaponPose';
 
 type Side = 'l' | 'r';
 
@@ -75,6 +76,7 @@ export function placeBeside(first: WeaponFamily, second: WeaponFamily): 'own' | 
 export class WeaponCarry {
   private readonly items: Record<WeaponFamily, Item[]>;
   private readonly shield: Item | null = null;
+  private readonly floating: FloatingWeapon;
   private readonly sheaths: Array<{ family: WeaponFamily; object: THREE.Object3D }> = [];
 
   constructor(
@@ -86,6 +88,7 @@ export class WeaponCarry {
   ) {
     const hips = bonePos(ctx, 'pelvis');
     const chest = bonePos(ctx, 'spine_03');
+    this.floating = new FloatingWeapon(chest.y);
     /** Out from the middle of the body to just clear of a hip. */
     const side = Math.abs(bonePos(ctx, 'thigh_l').x - hips.x) + 0.1 - slim;
     const back = chest.z - 0.15;
@@ -230,8 +233,8 @@ export class WeaponCarry {
     }
   }
 
-  /** `other`: the weapon that is worn while `family` is in use (#160). */
-  update(stance: Stance, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D, other: WeaponFamily | null = null): void {
+  /** `other`: the weapon that is worn while `family` is in use (#160); a staff or wand floats, led by the `swing` of the free hand (#176). */
+  update(dt: number, stance: Stance, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D, other: WeaponFamily | null = null, swing: SwingState | null = null): void {
     const arm = this.arms.families[family];
     const away = stance.relaxed && stance.reach < 0.3;
     // At rest the hands are open, but for the walking staff.
@@ -241,6 +244,8 @@ export class WeaponCarry {
     _rootInv.copy(_root).invert();
     if (!walkingStaff(family)) for (const item of this.items[family]) this.move(item, stance);
     if (other) for (const item of this.items[other]) this.move(item, AWAY);
+    if (floats(other)) this.floating.update(dt, this.arms.families[other].held[0], other, family, !stance.relaxed, swing, root);
+    else this.floating.rest();
     if (this.shield && this.arms.shield.visible) this.move(this.shield, stance);
     if (walkingStaff(family) && stance.drawn < 1) this.plant(arm.held[0], 1 - stance.drawn);
   }

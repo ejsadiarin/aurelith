@@ -88,6 +88,9 @@ async function main(): Promise<void> {
     await page.mouse.click(640, 360, { button: 'right' });
     const slot = await page.locator('.spell-slot[data-spell="starfall"]').boundingBox();
     if (slot) await page.mouse.click(slot.x + slot.width / 2, slot.y + slot.height / 2, { button: 'right' });
+    // That opened the skill popup (#176): its own Esc first, the journal's after it.
+    if (await page.isVisible('.skill-picker')) await page.keyboard.press('Escape');
+    else if (slot) fail('a right click on a skill key did not open the popup');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     const panelOpen = await debug<boolean>(page, `document.querySelector('.panel.open, .panel.visible, .panel:not([hidden])') !== null`);
