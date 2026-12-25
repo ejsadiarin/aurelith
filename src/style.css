@@ -2869,6 +2869,13 @@ body.boss-fight .zone-lockup {
   color: #f3e8d2;
 }
 
+.tt-cooldown {
+  margin: -3px 0 8px;
+  font-family: var(--prose);
+  font-size: 13px;
+  color: #e6c17c;
+}
+
 .tt-description {
   margin: 0 0 9px;
   font-family: var(--prose);

@@ -22,7 +22,7 @@ export class ScabbardHold {
   update(dt: number, arm: Arm, swing: SwingState | null): void {
     const scabbard = arm.scabbard;
     const hip = scabbard?.object.parent; // its rest place
-    if (!scabbard || !hip) return;
+    if (!scabbard || !hip || scabbard.busy) return;
     const sheathed = swing !== null && swing.time < (swing.path.spec.sheathed ?? 0);
     if (!sheathed && this.home < 0.002) {
       this.home = 0;

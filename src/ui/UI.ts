@@ -1072,9 +1072,13 @@ export class UI {
         : meta.cost > 0 && this.pilgrim.mana < meta.cost
           ? 'Not enough Focus.'
           : 'Ready.';
+    // What it takes with the gear worn now.
+    const wait = (spell === 'bolt' ? this.pilgrim.basicCooldown : meta.cooldown) * (1 - this.pilgrim.stats.cooldownReduction);
+    const full = wait > 0 ? `Cooldown ${Number(wait.toFixed(wait < 10 ? 1 : 0))} s` : 'No cooldown';
     this.spellTooltip.innerHTML = `
       <p class="tt-school">${meta.school.toUpperCase()} · ${meta.cost > 0 ? `${meta.cost} FOCUS` : 'NO COST'}</p>
       <h4>${meta.name}</h4>
+      <p class="tt-cooldown">${full}</p>
       <p class="tt-description">${meta.description}</p>
       <div class="tt-foot"><span>${unlocked ? 'ATTUNED' : 'DORMANT'}</span><span>${stateText}</span></div>`;
     const halfWidth = 142;

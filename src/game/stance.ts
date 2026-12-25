@@ -13,6 +13,8 @@ export const STANCE = {
   sheathe: 0.7,
   /** Longest a draw takes under an action: it is in the hand before the release. */
   quick: 0.1,
+  /** A katana goes home along its scabbard, and comes out of it: that takes its time. */
+  katana: { draw: 0.5, sheathe: 1.35 },
 } as const;
 
 /** Arts that move the body only: they don't bring the weapon out. */
@@ -36,6 +38,8 @@ export class Stance {
   /** 0..1 how far the weapon has come out, once the hand has it. */
   out = 1;
   state: StanceState = 'ready';
+  /** Seconds of a calm draw and sheathe with the weapon in use. */
+  pace: { readonly draw: number; readonly sheathe: number } = STANCE;
   private force_: StanceForce = null;
   /** Seconds since the last fight. */
   private quiet = 0;
@@ -51,6 +55,11 @@ export class Stance {
   /** #176: seconds a change of weapons takes (0 = none), and how far it is. */
   private changing = 0;
   private changed = 0;
+
+  /** On its way in or out, and in no hurry. */
+  get calm(): boolean {
+    return this.quick === 0 && this.changing === 0 && this.drawn > 0 && this.drawn < 1;
+  }
 
   get forced(): StanceForce {
     return this.force_;
@@ -156,7 +165,7 @@ export class Stance {
       return;
     }
     const before = this.drawn;
-    this.drawn = want ? Math.min(1, before + dt / STANCE.draw) : Math.max(0, before - dt / STANCE.sheathe);
+    this.drawn = want ? Math.min(1, before + dt / this.pace.draw) : Math.max(0, before - dt / this.pace.sheathe);
     this.state = this.drawn >= 1 ? 'ready' : this.drawn <= 0 ? 'rest' : want ? 'drawing' : 'sheathing';
     if (this.drawn === before) return;
     // The hand goes to the weapon, takes it half way through, and brings it out.

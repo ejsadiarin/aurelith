@@ -136,7 +136,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
   { id: 'inventory', label: 'Backpack', group: 'Interface', context: 'field', defaultCode: 'KeyB' },
   { id: 'skills', label: 'Constellation', group: 'Interface', context: 'field', defaultCode: 'KeyK' },
-  { id: 'mute', label: 'Mute', group: 'Interface', context: 'field', defaultCode: 'KeyM' },
+  { id: 'mute', label: 'Mute', group: 'Interface', context: 'field', defaultCode: '' },
   { id: 'training', label: 'Training panel', group: 'Interface', context: 'field', defaultCode: 'KeyY' },
   { id: 'settings', label: 'Settings', group: 'Interface', context: 'field', defaultCode: 'F10' },
   { id: 'fullscreen', label: 'Immersive fullscreen', group: 'Interface', context: 'field', defaultCode: 'F9' },

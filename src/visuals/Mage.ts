@@ -33,7 +33,7 @@ import type { FreeHandCast } from '../combat/freeHand';
 import { BLADE_SWINGS } from '../combat/bladeSwings';
 import { castSpeed, FAMILY, SECOND_DRAW, type WeaponFamily } from '../game/builds';
 import type { SwingSpec } from '../combat/swings';
-import { needsWeapon, Stance, type StanceForce, type StanceState } from '../game/stance';
+import { needsWeapon, STANCE, Stance, type StanceForce, type StanceState } from '../game/stance';
 
 export interface MageMotion {
   /** #153: in water too deep to stand: 0 hanging upright … 1 stretched out along it; absent on land. */
@@ -727,6 +727,7 @@ export class Mage {
 
     if (motion.engaged !== undefined) {
       const busy = (this.timeline.id !== null && needsWeapon(this.timeline.id)) || this.chargeSpell !== null;
+      this.drawing.pace = this.family === 'katana' ? STANCE.katana : STANCE;
       if (this.hurtT > 0) this.drawing.struck();
       this.drawing.update(dt, motion.engaged, busy);
     }
