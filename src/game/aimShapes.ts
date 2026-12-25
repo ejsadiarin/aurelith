@@ -12,6 +12,7 @@ import { FAMILIES } from '../combat/families';
 import { STONE } from '../combat/stone';
 import { WIDE_SPELLS } from './builds';
 import { TEMPEST } from '../combat/tempest';
+import { ARCANE, fanHalf } from '../combat/arcane';
 import { WARDS } from '../combat/wards';
 import { FROST } from '../combat/frost';
 import { TIDE } from '../combat/waters';
@@ -86,6 +87,7 @@ export const SKILL_RANGE = {
   rainfall: { short: 22, charged: 22 },
   icespears: { short: 30, charged: 30 },
   glacier: { short: 18, charged: 18 },
+  zolring: { short: ARCANE.zolring.range, charged: ARCANE.zolring.range },
 } as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
 
 /** The range sentence appended to an art's description. */
@@ -121,7 +123,7 @@ export type AimShape =
    */
   | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number }
   /** #115: a fan from the hero toward the cursor, `half` radians to either side. */
-  | { kind: 'fan'; length: number; half: number }
+  | { kind: 'fan'; length: number; half: number; /** Set: it ends at the cursor, no nearer than `min` m and never more than `wide` m across. */ min?: number; wide?: number }
   /** Ring around the hero; Frost Nova scales with the pilgrim's `novaScale`. */
   | { kind: 'self'; radius: number; scaleBy?: 'novaScale' }
   /** #77: a wall across the aim, `min`–`range` from the hero, or along a dragged line. */
@@ -176,7 +178,6 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   },
   // #26 Anime Arts II.
   chains: { shape: { kind: 'circle', radius: 9, range: SKILL_RANGE.chains.short }, color: 0xffd36b },
-  legion: { shape: { kind: 'self', radius: 3 }, color: 0xcfe8ff },
   gravity: { shape: { kind: 'line', length: SKILL_RANGE.gravity.short, halfWidth: 3, fixed: true }, color: 0xb99cff },
   sanctum: { shape: { kind: 'self', radius: 30 }, color: 0xffd36b },
   requiem: { shape: { kind: 'circle', radius: 12.5, range: SKILL_RANGE.requiem.short }, color: 0xfff6da },
@@ -250,8 +251,9 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   galedraw: { shape: { kind: 'line', length: FAMILIES.galedraw.length, halfWidth: FAMILIES.galedraw.halfWidth, fixed: true }, color: 0xc9f0e6 },
   skyclap: { shape: { kind: 'circle', radius: FAMILIES.skyclap.radius, range: FAMILIES.skyclap.range }, color: 0xffe98a },
   stormlance: { shape: { kind: 'line', length: FAMILIES.stormlance.length, halfWidth: FAMILIES.stormlance.halfWidth, fixed: true }, color: 0xbfe9ff },
-  zoltrain: { shape: { kind: 'circle', radius: 3.4, range: 34 }, color: 0x8f96ff },
+  zoltrain: { shape: { kind: 'fan', length: ARCANE.zoltrain.range, half: ARCANE.zoltrain.half, min: ARCANE.zoltrain.least, wide: ARCANE.zoltrain.wide }, color: 0x8f96ff },
   zolrain: { shape: { kind: 'circle', radius: 5, range: 40 }, color: 0x8f96ff },
+  zolring: { shape: { kind: 'circle', radius: ARCANE.zolring.radius, range: ARCANE.zolring.range }, color: 0x8f96ff },
   zolgrand: { shape: { kind: 'line', length: SKILL_RANGE.zolgrand.short, halfWidth: 2.5, fixed: true }, color: 0x8f96ff },
   // #113.
   silence: { shape: { kind: 'self', radius: FAMILIES.silence.range }, color: 0xffe98a },
@@ -434,10 +436,18 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
       return out;
     }
     case 'fan': {
-      out.pointX = input.heroX + dx * shape.length;
-      out.pointZ = input.heroZ + dz * shape.length;
-      out.radius = shape.length;
+      let length = shape.length;
       out.fan = shape.half;
+      if (shape.min !== undefined) {
+        const flat = Math.max(shape.min, flatRange(shape.length * (input.reach ?? 1), dy));
+        length = Math.min(flat, Math.max(shape.min, distance));
+        out.clamped = distance > flat;
+        out.range = flat;
+        out.fan = fanHalf(length, shape.half, shape.wide);
+      }
+      out.pointX = input.heroX + dx * length;
+      out.pointZ = input.heroZ + dz * length;
+      out.radius = length;
       return out;
     }
     case 'self': {

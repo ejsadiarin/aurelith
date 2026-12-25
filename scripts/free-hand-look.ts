@@ -16,7 +16,7 @@ const OUT = '.shots/freehand';
 mkdirSync(OUT, { recursive: true });
 const FIRST: WeaponFamily[] = ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'bow'];
 /** One spell for each gesture. */
-const ARTS: SpellId[] = ['chainbolt', 'boulder', 'riptide', 'zoltraak', 'updraft', 'nova', 'waterprison', 'wildfire', 'lattice', 'legion', 'mend'];
+const ARTS: SpellId[] = ['chainbolt', 'boulder', 'riptide', 'zoltraak', 'updraft', 'nova', 'waterprison', 'wildfire', 'lattice', 'zolring', 'mend'];
 const W = 200;
 const H = 250;
 

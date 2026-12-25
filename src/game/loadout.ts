@@ -31,7 +31,6 @@ export const SLOT_CATEGORY = {
   cannon: 'skill',
   dawnbringer: 'ultimate',
   chains: 'skill',
-  legion: 'skill',
   gravity: 'skill',
   sanctum: 'ultimate',
   requiem: 'ultimate',
@@ -107,6 +106,7 @@ export const SLOT_CATEGORY = {
   stormlance: 'skill',
   zoltrain: 'skill',
   zolrain: 'skill',
+  zolring: 'skill',
   zolgrand: 'ultimate',
   // #113.
   silence: 'skill',
@@ -143,7 +143,6 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   cannon: 'attack',
   dawnbringer: 'attack',
   chains: 'support',
-  legion: 'support',
   gravity: 'attack',
   sanctum: 'support',
   requiem: 'attack',
@@ -211,6 +210,7 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   stormlance: 'attack',
   zoltrain: 'attack',
   zolrain: 'attack',
+  zolring: 'attack',
   zolgrand: 'attack',
   // #113.
   silence: 'attack',
@@ -398,8 +398,8 @@ const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (strin
   greataxe: [was(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut'], ['corona', 'noon']), was(['cleave', 'moonfang'], ['corona']), was(['cleave', 'moonfang', 'parry'], ['corona']), was(['faultline', 'cleave', 'moonfang', 'parry'], ['corona'])],
   spear: [was(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7'], ['corona']), was(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']), was(['moonfang', 'cleave'], ['breath', 'corona']), was(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
   staff: [was(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['ward', 'mend']), was(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['ward', 'mend'])],
-  wand: [was(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'legion'], ['ward', 'mend'])],
-  runehands: [was(['rasengan', 'nova', 'gravity', 'bastion', 'mirror', 'thunder', 'chains'], ['ward', 'mend']), was(['rasengan', 'nova', 'gravity', 'bastion', 'legion', 'thunder', 'chains'], ['ward', 'mend'])],
+  wand: [was(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'zolring'], ['ward', 'mend'])],
+  runehands: [was(['rasengan', 'nova', 'gravity', 'bastion', 'mirror', 'thunder', 'chains'], ['ward', 'mend']), was(['rasengan', 'nova', 'gravity', 'bastion', 'zolring', 'thunder', 'chains'], ['ward', 'mend'])],
 };
 
 /**

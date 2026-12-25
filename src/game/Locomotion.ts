@@ -8,27 +8,26 @@
 const DEG = Math.PI / 180;
 
 export const LOCOMOTION = {
-  /** Gait speeds in m/s before class and gear multipliers. */
+  /** Gait speeds in m/s before class and gear multipliers. WASD runs (`sprint`); the jog is footwork: sideways and back with the eyes on an enemy. */
   walkSpeed: 2.2,
   jogSpeed: 5.2,
   sprintSpeed: 8.0,
   /**
-   * Ground acceleration and deceleration in m/s². 26 gives a 0 → jog rise of
-   * 0.2 s (10–90% in 0.16 s), inside the 0.15–0.25 s target; 38 rose in 0.11 s
-   * and read as a snap.
+   * Ground acceleration and deceleration in m/s². The run is what WASD does, so
+   * it gets the rise the jog had: 0 → run in 0.24 s. Quicker read as a snap.
    */
-  accel: 26,
-  decel: 30,
+  accel: 34,
+  decel: 38,
   airAccel: 12,
   airDecel: 5,
   /** Acceleration multiplier while the input points away from the heading. */
   turnInPlacePenalty: 0.55,
   /** Maximum heading turn rate per gait, rad/s. */
-  turnRate: { walk: 900 * DEG, jog: 720 * DEG, sprint: 420 * DEG },
+  turnRate: { walk: 900 * DEG, jog: 720 * DEG, sprint: 600 * DEG },
   /** #125: turning on the spot (below `spotTurnBelow`), rad/s: quick, but a turn the legs can follow. */
   spotTurnBelow: 1.1,
   spotTurnRate: 1080 * DEG,
-  /** Shift must be held this long (after the tap-dash) to sprint. */
+  /** Shift must be held this long (after the tap-dash) to swim fast. */
   sprintHoldDelay: 0.25,
   pivot: {
     /** Input reversal that triggers a skid-and-turn. */

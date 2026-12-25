@@ -10,6 +10,7 @@ import { circleMotes, zoltraakMotes } from './vfx/arts/arcaneArts';
 import { GoldSword } from './vfx/GoldSword';
 import { LightBeam } from './vfx/LightBeam';
 import { LightMotes } from './vfx/LightMotes';
+import { RuneMarks } from './vfx/RuneMarks';
 import { GRAND_LAYERS, SHOT_LAYERS, RuneCircle } from './vfx/RuneCircle';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
@@ -551,6 +552,8 @@ export class SpellVfx {
   private readonly shotCircles: RuneCircle[] = [];
   private nextCircle = 0;
   readonly motes: LightMotes;
+  /** What Zoltraak writes on whoever it strikes. */
+  readonly runes: RuneMarks;
   /** Verdict's. */
   readonly goldSword: GoldSword;
   /** #78: lit volumes, ice, water and skill light (drawn by the post stack's MatterPass). */
@@ -578,9 +581,10 @@ export class SpellVfx {
     this.grandCircle = new RuneCircle(scene, GRAND_LAYERS);
     this.grandBeam = new LightBeam(scene);
     for (let i = 0; i < 4; i++) this.shotBeams.push(new LightBeam(scene));
-    for (let i = 0; i < 9; i++) this.thinBeams.push(new LightBeam(scene));
-    for (let i = 0; i < 28; i++) this.shotCircles.push(new RuneCircle(scene, SHOT_LAYERS));
+    for (let i = 0; i < 20; i++) this.thinBeams.push(new LightBeam(scene));
+    for (let i = 0; i < 40; i++) this.shotCircles.push(new RuneCircle(scene, SHOT_LAYERS));
     this.motes = new LightMotes(scene);
+    this.runes = new RuneMarks(scene);
     this.goldSword = new GoldSword(scene, this.motes);
     this.strokeSlash = new StrokeSlash(scene);
     scene.add(this.matter.lights, this.arrows.mesh);
@@ -3374,6 +3378,7 @@ export class SpellVfx {
     for (const circle of this.shotCircles) circle.dispose();
     this.goldSword.dispose();
     this.motes.dispose();
+    this.runes.dispose();
 
     for (const r of this.rings) {
       r.active = false;

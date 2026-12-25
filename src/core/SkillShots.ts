@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SPELLS } from '../game/content';
+import { REPEATS } from '../game/content';
 import {
   AIM_SHAPES,
   clipAim,
@@ -35,6 +35,10 @@ interface AimingState {
   time: number;
   /** A charge art is charging for this aim (held key, or held left button in click mode). */
   charging: boolean;
+  /** Clicked between two casts: the click goes off as soon as the skill is ready, held or let go. */
+  wait?: 'held' | 'let go';
+  /** A Barrage that has begun: it stays up for the next click while volleys are left. */
+  run?: boolean;
   /** #77: where a Bastion line drag began (left button held). */
   anchor?: { x: number; z: number };
 }
@@ -54,6 +58,8 @@ const _aim: PathPoint = { x: 0, y: 0, z: 0 };
 const _pt: PathPoint = { x: 0, y: 0, z: 0 };
 /** Dashes: their preview ends at the wall that stops them. */
 const DASHES: ReadonlySet<AimSpell> = new Set<AimSpell>(['step', 'flashcut', 'shieldrush', 'swallow', 'wake', 'thunderstep']);
+/** Seconds a run may take to begin (a second weapon comes out first). */
+const RUN_STARTS = 0.6;
 const _wall: WallPlan = { x: 0, z: 0, dirX: 0, dirZ: 1, width: 0 };
 
 /** A path as plain numbers for the harness. */
@@ -121,6 +127,7 @@ export class SkillShots extends SecondHand {
   protected aimPointerDown(): void {
     const aiming = this.aiming;
     if (!aiming) return;
+    if (this.waits(aiming, 'held')) return;
     if (this.clickCast && isChargeSpell(aiming.spell) && !aiming.charging) {
       this.beginCharge(aiming.spell);
       if (this.chargeState.active && this.chargeState.spell === aiming.spell) {
@@ -138,9 +145,36 @@ export class SkillShots extends SecondHand {
     this.commitAim();
   }
 
+  /** Between two casts of the same skill a click is kept, not lost. */
+  private waits(aiming: AimingState, how: 'held' | 'let go'): boolean {
+    if (isUltimate(aiming.spell) || aiming.charging || !this.pilgrim?.inGap(aiming.spell)) return false;
+    aiming.wait = how;
+    return true;
+  }
+
+  /** The breath between two casts is over: the kept click goes off. */
+  private letGoKept(aiming: AimingState): void {
+    const how = aiming.wait;
+    if (!how || this.pilgrim?.inGap(aiming.spell)) return;
+    aiming.wait = undefined;
+    // A held key charges the next one; a click is a click.
+    if (aiming.code !== null && isChargeSpell(aiming.spell)) {
+      this.beginCharge(aiming.spell);
+      aiming.charging = this.chargeState.active && this.chargeState.spell === aiming.spell;
+      if (how === 'let go') this.commitAim();
+      return;
+    }
+    this.aimPointerDown();
+    if (how === 'let go') this.aimPointerUp();
+  }
+
   /** #54: left button released: a mouse-held charge fires at the preview. */
   protected aimPointerUp(): void {
     const aiming = this.aiming;
+    if (aiming?.wait) {
+      aiming.wait = 'let go';
+      return;
+    }
     if (aiming && ((this.clickCast && aiming.charging) || aiming.anchor)) this.commitAim();
   }
 
@@ -163,8 +197,13 @@ export class SkillShots extends SecondHand {
     if (this.aiming) this.cancelAim();
     this.stopChase('cast');
     if (this.cleave.armed) this.cancelCleave();
+    let wait: AimingState['wait'];
     if (isChargeSpell(spell)) {
-      if (code === null || this.clickCast) {
+      if (code !== null && !this.clickCast && pilgrim.inGap(spell)) {
+        // The key is down before the last one's breath is over: it starts charging then.
+        if (this.chargeState.active) this.cancelCharge();
+        wait = 'held';
+      } else if (code === null || this.clickCast) {
         // Hotbar click: aim now, cast the tap version on the confirming click.
         if (this.chargeState.active) this.cancelCharge();
       } else {
@@ -174,7 +213,7 @@ export class SkillShots extends SecondHand {
     } else if (this.chargeState.active) {
       this.cancelCharge();
     }
-    this.aiming = { spell, code: this.clickCast ? null : code, time: 0, charging: isChargeSpell(spell) && code !== null && !this.clickCast };
+    this.aiming = { spell, code: this.clickCast ? null : code, time: 0, charging: isChargeSpell(spell) && code !== null && !this.clickCast && !wait, wait };
     return true;
   }
 
@@ -203,6 +242,7 @@ export class SkillShots extends SecondHand {
     const aiming = this.aiming;
     if (!aiming || !this.pilgrim) return false;
     const { spell } = aiming;
+    if (this.waits(aiming, 'let go')) return false;
     const ratio = this.aimRatio(spell);
     this.resolveCurrentAim(spell, ratio);
     const aim = this.aimResult;
@@ -236,6 +276,8 @@ export class SkillShots extends SecondHand {
       this.skillShotPath = null;
       this.wallLine = null;
     }
+    // More of it to come (or on its way from the second weapon): the aim stays up.
+    if (REPEATS[spell]?.held && !this.aiming && !this.pilgrim.resting(spell)) this.aiming = { spell, code: null, time: 0, charging: false, run: true };
     return true;
   }
 
@@ -244,6 +286,8 @@ export class SkillShots extends SecondHand {
     const aiming = this.aiming;
     if (!aiming) return;
     this.aiming = null;
+    // Put away in the middle of a run: it rests from here on.
+    if (aiming.run) this.pilgrim?.endRepeats(aiming.spell);
     if (isChargeSpell(aiming.spell) && this.chargeState.active && this.chargeState.spell === aiming.spell) {
       this.cancelCharge();
     }
@@ -271,10 +315,19 @@ export class SkillShots extends SecondHand {
       return;
     }
     aiming.time += dt;
+    if (aiming.wait) {
+      this.letGoKept(aiming);
+      if (this.aiming !== aiming) return;
+    }
+    if (aiming.run && aiming.time > RUN_STARTS && pilgrim.repeatsLeft(aiming.spell) === 0) {
+      // Its time ran out, or it never went.
+      this.aiming = null;
+      preview?.hide(dt);
+      return;
+    }
     const ratio = this.aimRatio(aiming.spell);
     const aim = this.resolveCurrentAim(aiming.spell, ratio);
-    const meta = SPELLS[aiming.spell];
-    const blocked = !charging && (pilgrim.cooldowns[aiming.spell] > 0 || pilgrim.mana < meta.cost);
+    const blocked = !charging && (pilgrim.resting(aiming.spell) || pilgrim.mana < this.costOf(aiming.spell));
     const spell = aiming.spell;
     // #96: travelling arts show their flight; a dash arrow lies level in flight (#56).
     const airborne = this.flight.active || this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 1.5;
@@ -430,6 +483,9 @@ export class SkillShots extends SecondHand {
       lastCast: { id: string; x: number; z: number; time: number } | null;
       chase: ReturnType<SkillShots['chaseSnapshot']>;
     };
+    /** Runes on the enemies and the last Convergence; stacks, volleys and rest of a skill. */
+    runes: () => ReturnType<SkillShots['runeState']>;
+    count: (spell: SpellId) => { left: number; ring: number; resting: boolean } | null;
     /** Put the cursor over a world point (drives the real pointer raycast). */
     cursor: (x: number, z: number) => { clientX: number; clientY: number } | null;
     /** Screen position of a world point (for real mouse events in the harness). */
@@ -455,6 +511,11 @@ export class SkillShots extends SecondHand {
   } {
     return {
       cleave: () => this.lastCleaveStroke,
+      runes: () => this.runeState(),
+      count: (spell) => {
+        const count = this.pilgrim?.countOf(spell);
+        return count && this.pilgrim ? { ...count, resting: this.pilgrim.resting(spell) } : null;
+      },
       path: () => ({
         preview: this.aimPreview ? this.aimPreview.centreline() : null,
         zoltraak: this.lastZoltraakPath,

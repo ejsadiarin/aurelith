@@ -51,7 +51,6 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   gravity: spell('void'),
   zoltraak: spell('void'),
   rasengan: spell('gale'),
-  legion: spell('dark'),
   bastion: spell('stone'),
   flashcut: only('katana'),
   stillwater: only('katana'),
@@ -119,6 +118,7 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   stormlance: only('spear'),
   zoltrain: spell('void'),
   zolrain: spell('void'),
+  zolring: spell('void'),
   zolgrand: spell('void'),
   // #113.
   silence: only('katana'),
@@ -218,7 +218,7 @@ export function castPlain(on: boolean): void {
 }
 export const castingStyle = (family: WeaponFamily): CastingStyle => (plain ? PLAIN : (CASTING[family] ?? PLAIN));
 /** Zoltraak and its kin are quick in any hand: they are thrown on the run. */
-const QUICK_SPELLS: ReadonlySet<string> = new Set(['zoltraak', 'zoltraak_charged', 'zoltrain', 'zolrain', 'basic', 'blink', 'parry_ward', 'step']);
+const QUICK_SPELLS: ReadonlySet<string> = new Set(['zoltraak', 'zoltraak_charged', 'zoltrain', 'zolrain', 'zolring', 'basic', 'blink', 'parry_ward', 'step']);
 export const castSpeed = (family: WeaponFamily, action: string): number => (QUICK_SPELLS.has(action) ? Math.max(1, castingStyle(family).speed) : castingStyle(family).speed);
 /** Seconds until an action of `windup` seconds lets go in that hand: a slow staff takes longer. */
 export const releaseAfter = (family: WeaponFamily, action: string, windup: number): number => windup / castSpeed(family, action);

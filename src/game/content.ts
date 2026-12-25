@@ -495,11 +495,18 @@ export function tideIndex(id: string): number {
 }
 
 /** #115: skills that can be cast several times in a row before they rest. `gap` and `window` in seconds; `cost` is the share of focus each one after the first takes. */
-export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; window: number; cost: number }>> = {
+export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; window: number; cost: number; /** The aim stays up for the next click. */ held?: boolean }>> = {
+  zoltrain: { times: 5, gap: 0.3, window: 3, cost: 0.4, held: true },
   sunfall: { times: 3, gap: 0.2, window: 5, cost: 0.4 },
   swallow: { times: 5, gap: 0.04, window: 1.5, cost: 0.4 },
   wake: { times: 2, gap: 0.2, window: 3, cost: 0.5 },
   elsewhere: { times: 2, gap: 0.12, window: 3, cost: 0.6 },
+};
+
+/** Skills kept in stacks: each one spent comes back by itself after the skill's cooldown, side by side. `gap`: seconds between two casts. */
+export const CHARGES: Partial<Record<SpellId, { stacks: number; gap: number }>> = {
+  zoltraak: { stacks: 5, gap: 0.35 },
+  zolrain: { stacks: 3, gap: 0.4 },
 };
 
 export const SPELLS: Record<
@@ -566,11 +573,11 @@ export const SPELLS: Record<
   },
   zoltraak: {
     name: 'Zoltraak',
-    cost: 32,
-    cooldown: 7.5,
+    cost: 15,
+    cooldown: 8,
     glyph: 'i-zoltraak',
     school: 'Arcane',
-    description: 'A piercing arcane laser, straight to the cursor. Hold to charge a long-range sniper shot.' + rangeNote('zoltraak'),
+    description: 'A piercing arcane laser, straight to the cursor. Five stacks, each coming back by itself. Hold to charge a long-range sniper shot.' + rangeNote('zoltraak'),
     requiresSkill: 'zoltraak',
   },
   purple: {
@@ -681,15 +688,6 @@ export const SPELLS: Record<
     school: 'Dawn',
     description: 'Golden chains burst from sigils under up to five Hollow (or loose rubble) and hold them for 3 s. Cast again to yank everything chained into one crushing collision.' + rangeNote('chains'),
     requiresSkill: 'chains',
-  },
-  legion: {
-    name: 'Mirror Legion',
-    cost: 30,
-    cooldown: 18,
-    glyph: 'i-legion',
-    school: 'Aether',
-    description: 'Three mirror selves stand beside you for 8 s. Every blow you land, they echo from where they stand at 35 % strength. Then they fall away as petals.',
-    requiresSkill: 'legion',
   },
   gravity: {
     name: 'Twin Gravity',
@@ -1239,20 +1237,29 @@ export const SPELLS: Record<
   },
   zoltrain: {
     name: 'Zoltraak: Barrage',
-    cost: 34,
+    cost: 16,
     cooldown: 12,
     glyph: 'i-zoltrain',
     school: 'Arcane',
-    description: 'A dozen circles open around you and fire one after another, each on its own curve, at whatever stands where you point.',
+    description: 'Five beams fan out to the place you point at, through everyone on the way. It stays in your hand: click again for the next volley, five in all.',
     requiresSkill: 'zoltraak',
   },
   zolrain: {
     name: 'Zoltraak: Skyfall',
-    cost: 34,
-    cooldown: 13,
+    cost: 20,
+    cooldown: 14,
     glyph: 'i-zolrain',
     school: 'Arcane',
-    description: 'Circles open high above the place you mark and eight shots come straight down through roof and rock.',
+    description: 'Circles open high above the place you mark and five shots come straight down through roof and rock. Three stacks, each coming back by itself.',
+    requiresSkill: 'zoltraak',
+  },
+  zolring: {
+    name: 'Zoltraak: Convergence',
+    cost: 30,
+    cooldown: 11,
+    glyph: 'i-zolring',
+    school: 'Arcane',
+    description: 'Every Zoltraak, Barrage and Skyfall that strikes leaves a rune on the enemy, up to five. Convergence opens a circle for each rune around everyone near the mark, and all of them fire inward at once. Five runes call one more beam from above and give back a stack of Zoltraak.' + rangeNote('zolring'),
     requiresSkill: 'zoltraak',
   },
   zolgrand: {

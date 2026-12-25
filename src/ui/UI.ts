@@ -24,6 +24,7 @@ import {
   RARITIES,
   RARITY_META,
   ARMOURY,
+  CHARGES,
   SLOT_META,
   itemTraits,
   SPELLS,
@@ -192,6 +193,8 @@ export class UI {
   private readonly spellSlots = Array.from(document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]'));
   private readonly spellSlotsById = new Map<SpellId, HTMLButtonElement>();
   private readonly slotCds = new Map<SpellId, HTMLElement>();
+  /** The number on a slot whose skill has stacks or a run of casts. */
+  private readonly slotCounts = new WeakMap<HTMLElement, HTMLElement>();
   private readonly slotCdRatio = new Map<SpellId, number>();
   private readonly slotCdLabel = new Map<SpellId, string>();
 
@@ -1070,14 +1073,14 @@ export class UI {
       ? meta.requiresSkill
         ? 'Kindle this star in the Constellation.'
         : 'Not yet attuned.'
-      : cooldown > 0.05
+      : cooldown > 0.05 && this.pilgrim.resting(spell)
         ? `Recovering · ${cooldown.toFixed(1)}s`
         : meta.cost > 0 && this.pilgrim.mana < meta.cost
           ? 'Not enough Focus.'
           : 'Ready.';
     // What it takes with the gear worn now.
     const wait = (spell === 'bolt' ? this.pilgrim.basicCooldown : meta.cooldown) * (1 - this.pilgrim.stats.cooldownReduction);
-    const full = ultimate ? 'Needs full Resonance' : wait > 0 ? `Cooldown ${Number(wait.toFixed(wait < 10 ? 1 : 0))} s` : 'No cooldown';
+    const full = ultimate ? 'Needs full Resonance' : wait > 0 ? `Cooldown ${Number(wait.toFixed(wait < 10 ? 1 : 0))} s${CHARGES[spell] ? ` a stack · ${CHARGES[spell].stacks} stacks` : ''}` : 'No cooldown';
     this.spellTooltip.innerHTML = `
       <p class="tt-school">${meta.school.toUpperCase()} · ${meta.cost > 0 ? `${meta.cost} FOCUS` : 'NO COST'}</p>
       <h4>${meta.name}</h4>
@@ -1456,8 +1459,9 @@ export class UI {
         slot.title = need ? `${meta.name} — ${need}` : meta.name;
       }
       // #115: casts left in a run of them.
-      const left = String(pilgrim.repeatsLeft(spellId) || '');
-      if ((slot.dataset.left ?? '') !== left) slot.dataset.left = left;
+      // Stacks, too: the ring round the number is the next one coming back (or, in a run, the time left for the next cast).
+      const count = unlocked ? pilgrim.countOf(spellId) : null;
+      if (count || slot.dataset.left) this.showCount(slot, count);
       slot.classList.remove('no-mana');
       const cd = this.slotCds.get(spellId);
       if (!unlocked) {
@@ -1469,7 +1473,8 @@ export class UI {
         this.spellReady.set(spellId, false);
         continue;
       }
-      if (pilgrim.cooldowns[spellId] > 0.02) {
+      const resting = pilgrim.cooldowns[spellId] > 0.02 && pilgrim.resting(spellId);
+      if (resting) {
         const baseCooldown = spellId === 'bolt' ? pilgrim.basicCooldown : meta.cooldown;
         const effectiveCooldown = Math.max(0.1, baseCooldown * (1 - pilgrim.stats.cooldownReduction));
         const ratio = Math.max(0, Math.min(1, pilgrim.cooldowns[spellId] / effectiveCooldown));
@@ -1499,7 +1504,7 @@ export class UI {
       }
 
       const ready =
-        pilgrim.cooldowns[spellId] <= 0.02 &&
+        !resting &&
         (meta.cost === 0 || pilgrim.mana >= pilgrim.castCost(spellId, meta.cost));
       const wasReady = this.spellReady.get(spellId);
       if (wasReady === false && ready) {
@@ -1511,6 +1516,26 @@ export class UI {
       }
       this.spellReady.set(spellId, ready);
     }
+  }
+
+  private showCount(slot: HTMLElement, count: { left: number; ring: number } | null): void {
+    let badge = this.slotCounts.get(slot);
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'slot-count';
+      slot.append(badge);
+      this.slotCounts.set(slot, badge);
+    }
+    const left = count ? String(count.left) : '';
+    if (slot.dataset.left !== left) {
+      slot.dataset.left = left;
+      badge.textContent = left;
+      badge.classList.toggle('is-spent', left === '0');
+    }
+    const ring = count ? (Math.round(count.ring * 60) / 60).toFixed(3) : '';
+    if (slot.dataset.ring === ring) return;
+    slot.dataset.ring = ring;
+    badge.style.setProperty('--count-ring', ring || '1');
   }
 
   pulseSpell(spell: SpellId): void {

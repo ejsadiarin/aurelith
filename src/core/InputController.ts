@@ -788,7 +788,9 @@ export class InputController extends SkillShots {
       // #54: the key arms the preview; the same key again puts it away. Self
       // arts with nothing to aim or charge fire at once.
       if (this.aiming?.spell === art) {
-        if (!this.aiming.charging) this.cancelAim();
+        // In the middle of a Barrage its key is another volley, like a click.
+        if (this.aiming.run) this.commitAim();
+        else if (!this.aiming.charging) this.cancelAim();
         return;
       }
       if (!this.aimableSpell(art) || (AIM_SHAPES[art].shape.kind === 'self' && !isChargeSpell(art))) {

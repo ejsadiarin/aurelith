@@ -16,6 +16,7 @@ export type ActiveAbilityId =
   | TideForm
   | 'zoltrain'
   | 'zolrain'
+  | 'zolring'
   | 'starfall'
   | 'nova'
   | 'beam'
@@ -61,6 +62,7 @@ export interface AbilityRuntime {
   /** #112. */
   castBarrage(target: THREE.Vector3): void;
   castSkyfall(target: THREE.Vector3): void;
+  castConvergence(target: THREE.Vector3): void;
 }
 
 export interface AbilityDefinition {
@@ -168,6 +170,7 @@ const DEFINITIONS: Record<
   tide11: tide(10),
   zoltrain: { weight: 'medium', cast: (runtime, target) => runtime.castBarrage(target) },
   zolrain: { weight: 'medium', cast: (runtime, target) => runtime.castSkyfall(target) },
+  zolring: { weight: 'heavy', cast: (runtime, target) => runtime.castConvergence(target) },
 };
 
 export const ABILITIES: Record<ActiveAbilityId, AbilityDefinition> = Object.fromEntries(

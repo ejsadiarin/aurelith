@@ -41,31 +41,38 @@ const AIR_ABOVE = 2.2;
 const LIFT = 0.07;
 const DISC_RINGS = 7;
 const DISC_SEGMENTS = 56;
-const RING_SEGMENTS = 96;
+const RING_SEGMENTS = 160;
 /** Rows of the arrow head, base to tip, so it drapes too. */
 const HEAD_ROWS = 8;
 /** Thickest a drawn edge gets (m). */
 const EDGE = 0.17;
+/** Half the thickness of the ring of the reach, as a share of its distance: about 14 px across on a 900 px screen, dark edges included. */
+const REACH_LINE = 0.0078;
 /** One strip row per path point. */
 const STRIP_SEGMENTS = PATH_POINTS - 1;
-/** The ring of an art's furthest reach is a hint, not a shape of its own: fainter the nearer it lies. */
-const rangeOpacity = (range: number): number => 0.36 + Math.min(0.26, range * 0.009);
+/** The ring of an art's furthest reach: quieter than the shape itself up close, plain to see far out. */
+const rangeOpacity = (range: number): number => 0.62 + Math.min(0.38, range * 0.015);
 /** Ember red for "can't cast now" (cooldown, Focus). Out of range is never red: the shape stays at its range. */
 const INVALID = new THREE.Color(0xff5a46);
 
 const VERTEX = /* glsl */ `
   attribute vec2 aShape;
+  uniform float uKind;
   varying vec2 vShape;
   varying vec2 vWorld;
   void main() {
     vShape = aShape;
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xz;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    vec4 view = viewMatrix * world;
+    // The ring of the reach lies far out, where the ground is drawn coarser than it is and grass stands before it:
+    // nearer to the eye by a little, along its own line of sight, it is on top of both.
+    if (uKind > 3.5) { float d = length(view.xyz); view.xyz *= 1.0 - clamp(d * 0.07, 0.5, 4.0) / d; }
+    gl_Position = projectionMatrix * view;
   }
 `;
 
-// uKind: 0 area disc · 1 thin ring · 2 travel strip · 3 arrow head.
+// uKind: 0 area disc · 1 thin ring · 2 travel strip · 3 arrow head · 4 the ring of the reach.
 const FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
   uniform vec3 uInvalidColor;
@@ -98,6 +105,13 @@ const FRAGMENT = /* glsl */ `
     } else if (uKind < 1.5) {
       float band = 1.0 - abs(vShape.x * 2.0 - 1.0);
       alpha = smoothstep(0.0, 0.7, band) * 0.55 * grain;
+    } else if (uKind > 3.5) {
+      // A light line between two dark ones: light alone is lost on sunlit grass.
+      float off = abs(vShape.x * 2.0 - 1.0);
+      float core = 1.0 - smoothstep(0.34, 0.5, off);
+      float dark = (1.0 - smoothstep(0.55, 1.0, off)) * 0.62;
+      gl_FragColor = vec4(mix(vec3(0.03, 0.03, 0.05), uColor * 1.15, core), max(core * 0.92, dark) * uOpacity);
+      return;
     } else if (uKind < 2.5) {
       float across = abs(vShape.x);
       float meters = vShape.y * uReach;
@@ -152,7 +166,7 @@ function material(kind: number): THREE.ShaderMaterial {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    blending: kind === 4 ? THREE.NormalBlending : THREE.AdditiveBlending,
     toneMapped: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -207,7 +221,7 @@ function discPiece(): Piece {
 }
 
 /** Thin band of RING_SEGMENTS quads; aShape.x = 0 inner edge … 1 outer edge. */
-function ringPiece(): Piece {
+function ringPiece(kind = 1): Piece {
   const count = RING_SEGMENTS * 2;
   const shape = new Float32Array(count * 2);
   const index: number[] = [];
@@ -220,7 +234,7 @@ function ringPiece(): Piece {
     const b = ((s + 1) % RING_SEGMENTS) * 2;
     index.push(a, a + 1, b + 1, a, b + 1, b);
   }
-  return piece(count, shape, index, 1);
+  return piece(count, shape, index, kind);
 }
 
 /** Strip of STRIP_SEGMENTS quads; aShape = (across −1…1, along 0…1). */
@@ -261,7 +275,7 @@ function headPiece(): Piece {
 export class AimPreview {
   readonly group = new THREE.Group();
   private readonly disc = discPiece();
-  private readonly range = ringPiece();
+  private readonly range = ringPiece(4);
   private readonly strip = stripPiece();
   private readonly head = headPiece();
   /** #96: where a flight ends: a landing disc on a surface, a cap facing the eye in the air. */
@@ -340,9 +354,7 @@ export class AimPreview {
     if (aim.fan > 0) this.layFan(heroX, heroZ, aim);
     else if (showDisc) this.layDisc(this.disc, discX, discZ, aim.radius);
     if (showRange) {
-      // Wider the further out it lies, or it breaks up in the distance.
-      const half = 0.07 + aim.range * 0.0045;
-      this.layRing(this.range, heroX, heroZ, aim.range - half, aim.range + half);
+      this.layReach(heroX, heroZ, aim.range);
     }
     const showHead = aim.kind === 'arrow' && !path;
     const strip = this.strip.mesh.material.uniforms;
@@ -364,7 +376,7 @@ export class AimPreview {
       strip.uReach.value = Math.max(0.01, end - start);
       if (showHead) this.layHead(heroX + aim.dirX * end, heroZ + aim.dirZ * end, aim.dirX, aim.dirZ, headHalf, headLength, aim.halfWidth);
     }
-    this.setVisible(this.disc, showDisc, color, invalidMix, this.opacity * (aim.fan > 0 ? 0.6 : aim.kind === 'arrow' ? 0.75 : 1), time);
+    this.setVisible(this.disc, showDisc, color, invalidMix, this.opacity * (aim.fan > 0 ? 0.9 : aim.kind === 'arrow' ? 0.75 : 1), time);
     this.setVisible(this.range, showRange, paler(color), 0, this.opacity * rangeOpacity(aim.range), time);
     this.setVisible(this.strip, showStrip, color, invalidMix, this.opacity, time);
     this.setVisible(this.head, showHead, color, invalidMix, this.opacity, time);
@@ -376,7 +388,7 @@ export class AimPreview {
   hide(dt: number): void {
     if (!this.active) return;
     this.opacity = damp(this.opacity, 0, 22, dt);
-    for (const p of this.aimPieces) p.mesh.material.uniforms.uOpacity.value = this.opacity * (p === this.range ? 0.4 : 1);
+    for (const p of this.aimPieces) p.mesh.material.uniforms.uOpacity.value = this.opacity * (p === this.range ? 0.8 : 1);
     if (this.opacity < 0.02) {
       this.active = false;
       this.opacity = 0;
@@ -526,6 +538,28 @@ export class AimPreview {
       }
     }
     piece.attribute.needsUpdate = true;
+  }
+
+  /** The ring of the reach: as thick on the screen far out as up close, however flat the eye looks along the ground. */
+  private layReach(cx: number, cz: number, radius: number): void {
+    const pos = this.range.positions;
+    for (let i = 0; i < RING_SEGMENTS; i++) {
+      const a = (i / RING_SEGMENTS) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const dx = cx + c * radius - this.eye.x;
+      const dz = cz + s * radius - this.eye.z;
+      const flat = Math.hypot(dx, dz) || 1;
+      const up = Math.max(1, this.eye.y - this.heightAt(cx + c * radius, cz + s * radius));
+      const d = Math.hypot(flat, up);
+      // How much of its width the eye sees: all of it from the side, a sliver along the line of sight.
+      const along = (dx * c + dz * s) / flat;
+      const seen = Math.sqrt(1 - along * along + (along * up / d) ** 2) / d;
+      const half = Math.min(3.6, Math.max(0.12, REACH_LINE / seen));
+      this.setVertex(pos, i * 2, cx + c * (radius - half), cz + s * (radius - half));
+      this.setVertex(pos, i * 2 + 1, cx + c * (radius + half), cz + s * (radius + half));
+    }
+    this.range.attribute.needsUpdate = true;
   }
 
   private layRing(p: Piece, cx: number, cz: number, inner: number, outer: number): void {

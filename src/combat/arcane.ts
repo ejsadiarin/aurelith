@@ -3,10 +3,14 @@
  * layouts, pure. Damage is in units of spell power.
  */
 export const ARCANE = {
-  /** Circles open round the caster and fire one after another, each shot on a curve of its own. */
-  zoltrain: { shots: 12, open: 0.035, first: 0.34, every: 0.065, damage: 0.3, bend: 1.9, halfWidth: 0.5 },
+  /** One volley: circles behind the shoulders, their beams spread like a fan and all land `least`–`range` m away, at most `wide` m across. One enemy is struck once per volley. */
+  zoltrain: { shots: 5, first: 0.13, every: 0.018, damage: 0.8, halfWidth: 0.75, range: 26, least: 6, wide: 7, half: 0.4 },
   /** Circles open high over the mark; each shot comes straight down. */
-  zolrain: { shots: 8, height: 17, open: 0.06, first: 0.6, every: 0.11, damage: 0.45, radius: 1.5, bore: 0.8, spread: 5 },
+  zolrain: { shots: 5, height: 17, open: 0.06, first: 0.6, every: 0.11, damage: 0.45, radius: 1.5, bore: 0.8, spread: 5 },
+  /** What Zoltraak writes on whoever it strikes: `every` seconds at most one (a charged shot `long`), up to `most`, gone after `life`. */
+  runes: { most: 5, life: 8, every: 0.25, long: 2 },
+  /** Convergence: a circle per rune round each of them, all firing inward; at `runes.most` one more from above. */
+  zolring: { range: 30, radius: 6, ring: 3.1, opens: 0.03, fires: 0.55, damage: 0.55, last: 1.4, lastAfter: 0.16, height: 9, shots: 16, bare: 3 },
   /**
    * The Grand Circle, an Ultimate: written over `gather` seconds in front of and
    * above the caster, then one beam as wide as a house wall for `pour` seconds.
@@ -22,18 +26,63 @@ export interface CirclePlace {
   ahead: number;
 }
 
-/** Where circle `i` of the barrage hangs: two arcs behind the shoulders, opening outwards from the middle. */
-export function barragePlace(i: number, out: CirclePlace = { right: 0, up: 0, ahead: 0 }): CirclePlace {
-  const row = i % 2;
-  const n = ARCANE.zoltrain.shots / 2;
-  const k = Math.floor(i / 2);
-  // 0, 1, −1, 2, −2 … from the middle out.
-  const step = k % 2 ? (k + 1) / 2 : -k / 2;
-  const a = (step / n) * 2.3;
-  const r = row ? 3.3 : 2.3;
+/** Where circle `i` of a volley hangs: an arc behind the shoulders; every other volley fires from a second one, higher and wider. */
+export function barragePlace(i: number, volley: number, out: CirclePlace = { right: 0, up: 0, ahead: 0 }): CirclePlace {
+  const row = volley % 2;
+  const a = ((i / (ARCANE.zoltrain.shots - 1)) * 2 - 1) * (row ? 0.95 : 1.25);
+  const r = row ? 3 : 2.1;
+  // To the caster's right is where the fan's last beam goes: no two of them cross.
   out.right = Math.sin(a) * r;
-  out.up = 1.5 + Math.cos(a) * r * 0.72;
-  out.ahead = -0.7 - row * 0.35;
+  out.up = 1.35 + Math.cos(a) * r * 0.62;
+  out.ahead = -0.6 - row * 0.3;
+  return out;
+}
+
+/** Half the angle of a fan `length` m long that may be `wide` m across at its end. */
+export function fanHalf(length: number, half: number, wide = Infinity): number {
+  return Math.min(half, Math.atan(wide / 2 / length));
+}
+
+/** How far to the side (radians, right positive) beam `i` of a volley goes. */
+export function barrageTurn(i: number, length: number): number {
+  const c = ARCANE.zoltrain;
+  return ((i / (c.shots - 1)) * 2 - 1) * fanHalf(length, c.half, c.wide);
+}
+
+/** How near (m, level) a point comes to the line from `a` to `b`, and how high the line is there. */
+export function besideBeam(px: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, out: { gap: number; y: number }): { gap: number; y: number } {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const t = Math.min(1, Math.max(0, ((px - ax) * dx + (pz - az) * dz) / Math.max(1e-6, dx * dx + dz * dz)));
+  out.gap = Math.hypot(px - ax - dx * t, pz - az - dz * t);
+  out.y = ay + (by - ay) * t;
+  return out;
+}
+
+/** The runes one enemy carries. */
+export interface Runes { count: number; left: number; /** Seconds until another can be written. */ wait: number }
+
+/** A strike of Zoltraak's kin writes; true when a rune was added. */
+export function writeRune(runes: Runes, n = 1): boolean {
+  const c = ARCANE.runes;
+  if (runes.wait > 0) return false;
+  runes.wait = c.every;
+  runes.left = c.life;
+  const before = runes.count;
+  runes.count = Math.min(c.most, runes.count + n);
+  return runes.count > before;
+}
+
+/** How many circles each of them gets, the nearest first: one per rune, at least one, `ARCANE.zolring.shots` in all. */
+export function shareCircles(runes: readonly number[]): number[] {
+  let left: number = ARCANE.zolring.shots;
+  // Everyone gets one before anyone gets a second.
+  const out = runes.map(() => (left > 0 ? (left--, 1) : 0));
+  runes.forEach((n, i) => {
+    const more = Math.min(left, Math.max(0, n - 1), out[i] ? Infinity : 0);
+    out[i] += more;
+    left -= more;
+  });
   return out;
 }
 

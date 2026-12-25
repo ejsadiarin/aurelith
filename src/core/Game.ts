@@ -610,6 +610,7 @@ export class Game extends SettingsLayer {
     // so every art can be exercised regardless of the order in the script.
     this.pilgrim.mana = this.pilgrim.stats.maxMana;
     this.pilgrim.cooldowns[spell] = 0;
+    this.pilgrim.refill(spell, true);
     if (spell === 'bolt') {
       if (!this.selectedEnemy?.alive) {
         const near = this.enemies.nearest(this.playerPos, 18);

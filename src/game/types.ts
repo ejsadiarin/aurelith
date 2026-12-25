@@ -36,7 +36,6 @@ export type SpellId =
   | 'cannon'
   | 'dawnbringer'
   | 'chains'
-  | 'legion'
   | 'gravity'
   | 'sanctum'
   | 'requiem'
@@ -104,6 +103,7 @@ export type SpellId =
   // #112: Zoltraak's kin.
   | 'zoltrain'
   | 'zolrain'
+  | 'zolring'
   | 'zolgrand'
   // #113: the second pass.
   | 'silence'
@@ -142,7 +142,6 @@ export type SkillId =
   | 'cannon'
   | 'dawnbringer'
   | 'chains'
-  | 'legion'
   | 'gravity'
   | 'sanctum'
   | 'requiem'

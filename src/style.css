@@ -2719,22 +2719,30 @@ body.boss-fight .zone-lockup {
   content: '';
 }
 
-/* #115: casts left in a run (Sunfall ×3). */
-.spell-slot[data-left]:not([data-left=''])::before {
-  content: attr(data-left);
+/* #115: casts left in a run (Sunfall ×3), or stacks left (Zoltraak ×5). The ring round the number: the next stack
+   coming back, or the time left for the next cast. */
+.slot-count {
   position: absolute;
-  top: -7px;
-  right: -7px;
-  z-index: 3;
-  width: 19px;
-  height: 19px;
-  border: 0;
+  top: -8px;
+  right: -8px;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  transform: none;
-  background: #ffc35a;
+  background:
+    radial-gradient(closest-side, #ffc35a 66%, #14161a 70% 76%, transparent 78%),
+    conic-gradient(#fffaf0 calc(var(--count-ring, 1) * 1turn), #57431f 0);
   color: #2a1504;
-  font: 700 12px/19px var(--font-ui, system-ui, sans-serif);
+  font: 700 12px/24px var(--sans, system-ui, sans-serif);
   text-align: center;
+  pointer-events: none;
+}
+.slot-count:empty { display: none; }
+.slot-count.is-spent {
+  background:
+    radial-gradient(closest-side, #4d4940 66%, #14161a 70% 76%, transparent 78%),
+    conic-gradient(#fffaf0 calc(var(--count-ring, 1) * 1turn), #3a352c 0);
+  color: #f2ead9;
 }
 
 .spell-slot.cooling .slot-icon {

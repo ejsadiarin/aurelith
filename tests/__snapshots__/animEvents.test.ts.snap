@@ -43,7 +43,6 @@ exports[`AnimEvents action timeline (#12) > the pose timing of #76 left every ga
   "icespears": "0.5 0.5 0.34 1 lock",
   "icicle": "0.2 0.08 0.387 0.42 lock",
   "lattice": "0.16 0.2 0.32 0.36",
-  "legion": "0.18 0.1 0.3 0.28",
   "mend": "0.3 0.2 0.4 0.5",
   "moonfang": "0.08 0.1 0.3 0.18",
   "moonfang_charged": "0.12 0.14 0.4 0.26 lock",
@@ -120,9 +119,10 @@ exports[`AnimEvents action timeline (#12) > the pose timing of #76 left every ga
   "winteredge": "0.32 0.12 0.56 0.66 lock",
   "zolgrand": "1.25 1.75 0.45 3 lock",
   "zolrain": "0.24 0.2 0.4 0.44",
+  "zolring": "0.16 0.14 0.34 0.3",
   "zoltraak": "0.1 0.1 0.3 0.2",
   "zoltraak_charged": "0.12 0.16 0.4 0.28",
-  "zoltrain": "0.1 0.95 0.3 1.05",
+  "zoltrain": "0.08 0.16 0.3 0.24",
 }
 `;
 

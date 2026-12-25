@@ -8,13 +8,12 @@
  *    moving Runner all hit (training stats); expiry shatters it (golden grade)
  *  - requiem: 40–80 blades stick, then all detonate
  *  - chains: binds ≤ 5 dummies (rooted), the recast yanks them together
- *  - legion: clones echo a blow at 35 %
  *  - gravity: a tap Repels (bodies + dummies pushed); a hold gathers ≥ 30
  *    bodies with the physics step ≤ 4 ms; the release launches them
  *  - clash: a Warden's eclipse beam meets the Solar Cannon; mashing wins (clip)
  *  - balance: damage per focus of Chains / Gravity vs the median of the old arts
  *
- *   npm run ultimate:check   (ULT_ONLY=cast,sanctum,requiem,grand,chains,legion,gravity,clash,balance; ULT_SHOTS=0)
+ *   npm run ultimate:check   (ULT_ONLY=cast,sanctum,requiem,grand,chains,gravity,clash,balance; ULT_SHOTS=0)
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -51,7 +50,6 @@ interface UltState {
   eclipse: { id: number; t: number; yaw: number; pouring: boolean } | null;
   control: {
     chains: { bound: number; enemies: number; bodies: number; timer: number; yanking: boolean };
-    legion: { timer: number; clones: boolean };
     gravity: { singularity: { gathered: number; bodies: number; rocks: number; t: number } | null; shot: boolean; lastRepel: { bodies: number; enemies: number }; launched: number; stepMs: number };
   };
 }
@@ -340,37 +338,6 @@ async function main(): Promise<void> {
       s = await ult();
       if (s.control.chains.bodies > 0) ok(`Chains bind loose rubble (${s.control.chains.bodies} bodies)`);
       else console.log(`     (no rubble in reach to bind: ${JSON.stringify(s.control.chains)})`);
-    }
-
-    /* ---- 5. Mirror Legion ----------------------------------------------------- */
-    if (want('legion')) {
-      const P = await enter(true);
-      await setLoadout(1, 'legion');
-      await debug(page, `__a.training.spawn('sentinel', ${P.x}, ${P.z - 6})`);
-      await step(6);
-      await holdKey('KeyE', 4);
-      await step(40);
-      let s = await ult();
-      if (s.control.legion.timer > 6 && s.control.legion.clones) ok('Mirror Legion: 3 clones for 8 s');
-      else fail(`legion ${JSON.stringify(s.control.legion)}`);
-      await debug(page, `__a.camera({ x: ${P.x + 5}, y: 3, z: ${P.z - 7} }, { x: ${P.x}, y: 1.2, z: ${P.z} })`);
-      await resetStats();
-      await debug(page, '__a.verbs.press()');
-      await clip('legion', 30, 2);
-      await shot('legion');
-      await debug(page, '__a.clearCamera()');
-      // The blow has to land, then the clones' (0.06–0.16 s later): a staff swing outlasts the clip.
-      await step(40);
-      const st = await stats();
-      const echo = dmgOf(st, 'legion');
-      const basic = st.log.filter((l) => l.source === 'basic').reduce((a, l) => a + l.amount, 0);
-      const ratio = basic > 0 ? echo / basic : 0;
-      if (Math.abs(ratio - 1.05) < 0.2) ok(`3 clones echo the blow at 35 % each (echo/basic ${ratio.toFixed(2)})`);
-      else fail(`legion echo ratio ${ratio.toFixed(2)} (echo ${echo}, basic ${basic})`);
-      for (let i = 0; i < 80 && (await ult()).control.legion.timer > 0; i++) await step(10);
-      s = await ult();
-      if (s.control.legion.timer <= 0) ok('the clones dissolve in petals at 8 s');
-      else fail('clones never left');
     }
 
     /* ---- 6. Twin Gravity ------------------------------------------------------- */

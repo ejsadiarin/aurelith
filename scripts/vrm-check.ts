@@ -25,7 +25,7 @@ const SHOTS = process.env.VRM_SHOTS !== '0';
 const ONLY = process.env.VRM_ONLY?.split(',') ?? null;
 const want = (name: string): boolean => !ONLY || ONLY.includes(name);
 
-const ARTS = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer', 'chains', 'legion', 'gravity', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'parry', 'mirror', 'tower', 'upheaval', 'boulder', 'faultline', 'stonebreaker', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier', 'chainbolt', 'stormcloud', 'cyclone', 'updraft', 'wildfire'];
+const ARTS = ['bolt', 'starfall', 'nova', 'beam', 'mend', 'step', 'zoltraak', 'purple', 'rasengan', 'cleave', 'thunder', 'ward', 'moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer', 'chains', 'zolring', 'gravity', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'parry', 'mirror', 'tower', 'upheaval', 'boulder', 'faultline', 'stonebreaker', 'riptide', 'waterprison', 'rainfall', 'icespears', 'glacier', 'chainbolt', 'stormcloud', 'cyclone', 'updraft', 'wildfire'];
 const HEROES = ['seraphine', 'elian'] as const;
 const CLASSES = ['mage', 'warrior', 'ranger'] as const;
 
@@ -341,7 +341,7 @@ async function main(): Promise<void> {
       await cast('Tidal form 1', 'tidal0', 12, 50);
       await cast('Tidal form 4', 'tidal3', 16, 40);
       await debug(page, "__a.cast('breath')");
-      await cast('Mirror Legion', 'legion', 50, 25, 5);
+      await cast('Convergence', 'zolring', 50, 25, 5);
       await step(page, 900, false);
       await fresh();
       await debug(page, '__a.clearCamera()');

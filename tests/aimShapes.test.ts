@@ -20,7 +20,7 @@ describe('skill-shot aim shapes (#31)', () => {
 
   it('says how far each art reaches, for the ring round the hero', () => {
     const range = (spell: AimSpell): number => resolveAim(spell, { ...base, cursorX: 0, cursorZ: 90 }, createAimResult()).range;
-    expect([range('zoltraak'), range('zoltrain'), range('swallow'), range('beam'), range('bastion')]).toEqual([28, 34, 8, 22, 18]);
+    expect([range('zoltraak'), range('zoltrain'), range('swallow'), range('beam'), range('bastion')]).toEqual([28, 26, 8, 22, 18]);
   });
 
   it('clamps the Starfall circle to its range and keeps its radius', () => {

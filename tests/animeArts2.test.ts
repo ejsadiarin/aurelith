@@ -12,7 +12,7 @@ import { Pilgrim, SAVE_VERSION, migrateSave } from '../src/game/Pilgrim';
 import { SKILL_NODES } from '../src/game/skills';
 import type { SaveData, SpellId } from '../src/game/types';
 
-const ARTS: SpellId[] = ['chains', 'legion', 'gravity'];
+const ARTS: SpellId[] = ['chains', 'gravity'];
 
 describe('Resonance gauge (#26)', () => {
   it('fills from damage scaled by spell power, capped per blow', () => {
@@ -103,7 +103,7 @@ describe('Anime Arts II data (#26)', () => {
       if (id !== 'cleave') expect(id in AIM_SHAPES, id).toBe(true);
       expect(CUES[id], id).toBeTruthy();
     }
-    for (const a of ['chains', 'chains_yank', 'legion', 'gravity_repel', 'gravity_launch', 'sanctum', 'requiem']) {
+    for (const a of ['chains', 'chains_yank', 'gravity_repel', 'gravity_launch', 'sanctum', 'requiem']) {
       expect(ACTION_ANIMS[a as keyof typeof ACTION_ANIMS], a).toBeTruthy();
     }
     expect(CHARGE_SPELLS).toContain('gravity');
@@ -124,7 +124,7 @@ describe('Anime Arts II data (#26)', () => {
     delete v6.ultimate;
     const migrated = migrateSave(v6)!;
     expect(migrated.version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(15);
+    expect(SAVE_VERSION).toBe(16);
     expect(migrated.ultimate).toBe(DEFAULT_ULTIMATE);
     const pilgrim = new Pilgrim(null, 'mage', 'seraphine', true);
     expect(pilgrim.setUltimate('requiem')).toBe(false); // a staff (#85)

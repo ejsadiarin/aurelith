@@ -209,7 +209,6 @@ export class GameBase {
   protected readonly cameraLookVelocity = new THREE.Vector3();
   protected cameraFollowLive = false;
   protected cameraInputTimer = 0;
-  protected sprintPull = 0;
   protected cameraRecenter = true;
   /** Player settings (#9) and the rebindable action table built from them. */
   protected readonly settings = new SettingsStore();

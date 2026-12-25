@@ -373,9 +373,7 @@ export class UltimateArts extends ControlArts {
     // Cooldowns run at double speed inside.
     const pilgrim = this.pilgrim;
     if (pilgrim) {
-      for (const key of Object.keys(pilgrim.cooldowns) as SpellId[]) {
-        if (pilgrim.cooldowns[key] > 0) pilgrim.cooldowns[key] = Math.max(0, pilgrim.cooldowns[key] - dt * (cfg.cooldownRate - 1));
-      }
+      pilgrim.cool(dt * (cfg.cooldownRate - 1));
     }
     // Hollow inside are slowed and cannot leave.
     const R = cfg.radius - 1;

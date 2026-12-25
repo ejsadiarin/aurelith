@@ -132,6 +132,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // Zoltraak's kit: stacks, volleys, runes and Convergence with the real keys.
+    id: 'arcane',
+    script: 'arcane:check',
+    triggers: ['src/core/ArcaneArts.ts', 'src/combat/arcane.ts', 'src/core/SkillShots.ts', 'src/game/Pilgrim.ts'],
+    browser: true,
+  },
+  {
     // #178: skills go to the cursor, a mark turns no camera, dashes earn their next.
     id: 'mark',
     script: 'mark:check',
