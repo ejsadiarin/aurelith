@@ -16,7 +16,7 @@ import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from '.
 import { attach, buildBow, buildGreataxe, buildSword, handGrip, type KitContext } from '../hero/procedural/Gear';
 import { CelKit } from '../vrm/celKit';
 import { mapHumanoid } from '../vrm/humanoid';
-import { drawFace, faceUniforms } from '../vrm/drawnFace';
+import { DrawnFace, drawFace, faceUniforms, measureLocks } from '../vrm/drawnFace';
 import { LIFTED_SHADOWS, sinkOutline } from '../vrm/materials';
 import { retargetClips } from '../vrm/retarget';
 import { HOLLOW_EMBER } from './HollowKit';
@@ -70,6 +70,9 @@ export const SPECS: Record<AnimeVariant, Spec> = {
   woman: { ...FOLK, height: 1.7 },
   woman2: { ...FOLK, height: 1.66, moves: { ...FOLK.moves, idle: 'Idle_Loop' } },
 };
+
+/** The hair's two places on every sheet (`scripts/assets/lib/enemies.ts`), in its 1024 px. */
+const onHair = (u: number, v: number): boolean => (u > 768 && v > 128 && v < 384) || (u > 640 && u < 768 && v > 192 && v < 384);
 
 const COMMON = ['Hit_Chest', 'Hit_Head', 'Jump_Loop', 'LayToIdle', 'Death01', 'Walk_B_Loop'];
 
@@ -211,6 +214,9 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
   }
 
   const { mesh, surface, outline } = weld(vrm.scene);
+  const uv = mesh.geometry.getAttribute('uv');
+  const drawn = DrawnFace.of(mesh);
+  if (drawn) measureLocks(mesh.geometry, drawn.uniforms, (v) => onHair(uv.getX(v) * 1024, uv.getY(v) * 1024));
   mesh.geometry.computeBoundingBox();
   const rawHeight = (mesh.geometry.boundingBox as THREE.Box3).max.y;
   dress(surface, outline, rawHeight, spec.glow);
@@ -302,7 +308,7 @@ function dress(surface: MToonMaterial, outline: MToonMaterial, tall: number, glo
     m.rimMultiplyTexture = m.map;
     patch(m, tall, glow);
     // Every clone brings its own head: `ownMaterial` copies, `AnimeHollow` points it there.
-    drawFace(m, faceUniforms());
+    drawFace(m, faceUniforms(), 'locks');
     m.needsUpdate = true;
   }
   outline.outlineWidthMode = 'screenCoordinates';

@@ -36,6 +36,9 @@ uniform vec3 uFaceMid;
 uniform vec3 uFaceIris;
 uniform vec3 uFaceView;
 uniform float uFaceBend;
+#ifdef FACE_LOCKS
+  attribute float faceLock;
+#endif
 vec3 drawnFace( vec3 p ) {
   vec3 off = p - uFaceMid;
   float hold = uFaceBend * smoothstep( -0.165, -0.1, off.y ) * ( 1.0 - smoothstep( 0.17, 0.3, length( off ) ) );
@@ -54,6 +57,10 @@ vec3 drawnFace( vec3 p ) {
   off.z += eye.z * near * 0.95;
   off.y += eye.y * near * 0.16;
 
+  #ifdef FACE_LOCKS
+    float level = ( eye.y + 0.015 ) / 0.065;
+    off.z += faceLock * smoothstep( 0.0, 0.03, side * off.x ) * exp( -level * level ) * profile;
+  #endif
   #ifdef FACE_TUCK
     float tuck = smoothstep( FACE_TUCK, FACE_TUCK + 0.018, side * off.x ) * smoothstep( -0.035, -0.01, eye.z ) * smoothstep( 0.15, 0.03, eye.z );
     float low = ( eye.y + 0.02 ) / 0.06;
@@ -70,11 +77,12 @@ vec3 drawnFace( vec3 p ) {
 }
 `;
 
-/** Give a material the bend. Its outline must have it too. `tuck`: side locks further out than this (m) are tucked off the near eye. */
-export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck = 0): void {
+/** Give a material the bend. Its outline must have it too. `tuck`: side locks further out than this (m) are tucked off the near eye;
+ * `'locks'`: whole strands move, as `measureLocks` found them (hair of few points would smear). */
+export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck: number | 'locks' = 0): void {
   shareFace(material, uniforms);
   material.vertexShader = material.vertexShader
-    .replace('#include <common>', `#include <common>\n${tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
+    .replace('#include <common>', `#include <common>\n${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
     .replace('#include <skinning_vertex>', 'transformed = drawnFace( transformed );\n#include <skinning_vertex>');
 }
 
@@ -116,4 +124,67 @@ export class DrawnFace {
     _bone.multiplyMatrices(this.head.matrixWorld, this.inverse).invert();
     this.uniforms.uFaceView.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_bone);
   }
+}
+
+/** How far behind the middle of the eye a strand must start to leave it clear in profile, m. */
+const CLEAR = 0.03;
+
+/**
+ * For each strand of hair hanging beside an eye, how far back it must go to
+ * clear it: one length for the whole strand, kept as `faceLock`. `isHair` says
+ * which vertices are hair.
+ */
+export function measureLocks(geometry: THREE.BufferGeometry, face: FaceUniforms, isHair: (vertex: number) => boolean): void {
+  const position = geometry.getAttribute('position');
+  const index = geometry.index as THREE.BufferAttribute;
+  const out = new Float32Array(position.count);
+  // Strands: triangles joined by shared places (a seam splits a vertex, not the strand).
+  const parent = new Int32Array(position.count).map((_, i) => i);
+  const find = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const places = new Map<string, number>();
+  for (let i = 0; i < index.count; i += 3) {
+    if (!isHair(index.getX(i))) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = index.getX(i + k);
+      const key = `${Math.round(position.getX(v) * 1e4)},${Math.round(position.getY(v) * 1e4)},${Math.round(position.getZ(v) * 1e4)}`;
+      const same = places.get(key);
+      if (same === undefined) places.set(key, v);
+      else parent[find(v)] = find(same);
+      parent[find(v)] = find(index.getX(i));
+    }
+  }
+  const mid = face.uFaceMid.value;
+  const iris = face.uFaceIris.value;
+  interface Strand { front: number; sum: number; count: number; out: number }
+  const strands = new Map<number, Strand>();
+  // Where triangles cross eye height: long ones have no vertex there.
+  for (let i = 0; i < index.count; i += 3) {
+    if (!isHair(index.getX(i))) continue;
+    for (let k = 0; k < 3; k++) {
+      const a = index.getX(i + k);
+      const b = index.getX(i + ((k + 1) % 3));
+      for (let t = 0; t <= 1; t += 0.25) {
+        const at = (get: (v: number) => number): number => get(a) + (get(b) - get(a)) * t;
+        if (Math.abs(at((v) => position.getY(v)) - mid.y - iris.y) > 0.022) continue;
+        const z = at((v) => position.getZ(v)) - mid.z - iris.z;
+        const root = find(a);
+        const strand = strands.get(root) ?? { front: 9, sum: 0, count: 0, out: 0 };
+        strand.front = Math.min(strand.front, z);
+        strand.sum += z;
+        strand.out += Math.abs(at((v) => position.getX(v)) - mid.x);
+        strand.count++;
+        strands.set(root, strand);
+      }
+    }
+  }
+  for (const [root, { front, sum, count, out: x }] of strands) {
+    // The fringe before the eye, and what lies against the brow, stay.
+    if (sum / count < -0.02 || x / count < 0.04) continue;
+    const back = THREE.MathUtils.clamp(CLEAR - front, 0, 0.075);
+    if (back > 0) for (let v = 0; v < out.length; v++) if (find(v) === root) out[v] = back;
+  }
+  geometry.setAttribute('faceLock', new THREE.BufferAttribute(out, 1));
 }
