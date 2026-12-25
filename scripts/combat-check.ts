@@ -1283,6 +1283,23 @@ async function main(): Promise<void> {
       const dist = Math.hypot(down.x - P.x, down.z - (P.z - 12));
       if (dives === 1 && dist < 3 && down.y < up.y - 1) ok(`attacking in flight dives onto the target (from ${(up.y - P.y).toFixed(1)} m up to ${dist.toFixed(1)} m from it)`);
       else fail(`dive: dives ${dives}, distance ${dist.toFixed(1)}, y ${up.y.toFixed(1)} → ${down.y.toFixed(1)}`);
+      // #163: with flight off in fights, the glide is where a dive comes from.
+      await debug(page, `__a.teleport(${P.x}, ${P.z})`);
+      await step(90);
+      await page.keyboard.press('KeyO');
+      await page.keyboard.down('Space');
+      await step(110);
+      await debug(page, '__a.verbs.drop()');
+      await step(25);
+      const glides = await debug<boolean>(page, '__a.state().locomotion.gliding');
+      const wind = (await verbs()).dives;
+      await debug(page, '__a.verbs.press()');
+      await step(50);
+      await page.keyboard.up('Space');
+      const at = await hero();
+      const off = Math.hypot(at.x - P.x, at.z - (P.z - 12));
+      if (glides && (await verbs()).dives === wind + 1 && off < 3) ok(`attacking from a glide dives too (to ${off.toFixed(1)} m from the target)`);
+      else fail(`glide dive: gliding ${glides}, dives ${(await verbs()).dives - wind}, distance ${off.toFixed(1)}`);
     }
 
     /* ---- 8. Bindings in Settings -------------------------------------- */

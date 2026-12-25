@@ -10,6 +10,7 @@
  *  - jump phases: anticipation, airborne, landing squash
  *  - #64 double jump: a second Space in the air rises again (higher apex), a
  *    third does nothing, it never takes flight, and it resets on landing
+ *  - glide (#163): jump held in a fall sinks slowly, turns, keeps the double jump, and a plain held jump never glides
  *  - dash: lunge frames
  *  - foot slide per gait (#11 Part B): planted toe-ball drift per stance, ≤ 3 cm median
  *  - the same locked on (#48): strafing, backpedal and back-diagonal at a jog, facing the target
@@ -29,6 +30,7 @@ interface Sample {
   airborne: boolean;
   jumpHeight: number;
   flying: boolean;
+  gliding: boolean;
   windup: number;
   squash: number;
   dashing: boolean;
@@ -63,7 +65,7 @@ async function main(): Promise<void> {
             await __a.step(1, { render: false });
             const l = __a.state().locomotion;
             out.push({ speed: l.speed, vx: l.vx, vz: l.vz, facing: l.facing, gait: l.gait, pivoting: l.pivoting,
-              airborne: l.airborne, jumpHeight: l.jumpHeight, windup: l.windup, squash: l.squash, dashing: l.dashing, flying: l.flying });
+              airborne: l.airborne, jumpHeight: l.jumpHeight, gliding: l.gliding, windup: l.windup, squash: l.squash, dashing: l.dashing, flying: l.flying });
           }
           return out;
         })()`,
@@ -186,6 +188,55 @@ async function main(): Promise<void> {
     if (flew) fail('a double jump took flight');
     if (!landed) fail('did not land after the double jump');
     if (againRises !== 2) fail(`after landing the double jump did not reset (${againRises} rises)`);
+
+    // ---- #163 glide ------------------------------------------------------------
+    /** Drop the hero from 24 m over the open ground: high enough to fall, glide and turn. */
+    interface Air { y: number; x: number; z: number; vx: number; vz: number; gliding: boolean; airborne: boolean; flying: boolean }
+    const air = (frames: number): Promise<Air[]> =>
+      debug<Air[]>(page, `(async () => { const out = []; for (let i = 0; i < ${frames}; i++) { await __a.step(1, { render: false }); const s = __a.state(); const l = s.locomotion, p = s.player.pos; out.push({ y: p.y, x: p.x, z: p.z, vx: l.vx, vz: l.vz, gliding: l.gliding, airborne: l.airborne, flying: l.flying }); } return out; })()`);
+    if (jump.some((s) => s.gliding)) fail('a plain held jump glided');
+    await page.keyboard.press('KeyO');
+    await page.keyboard.down('Space');
+    await air(150);
+    await page.keyboard.up('Space');
+    await debug(page, '__a.verbs.drop()');
+    const drop = await air(20);
+    await page.keyboard.down('Space');
+    await page.keyboard.down('KeyW');
+    const caught = await air(60);
+    const ahead = await air(60);
+    const sink = (ahead[0].y - ahead[59].y) / (59 / FPS);
+    const pace = Math.hypot(ahead[59].vx, ahead[59].vz);
+    const climbs = ahead.some((s, i) => i > 0 && s.y > ahead[i - 1].y);
+    const from0 = Math.atan2(ahead[59].vx, ahead[59].vz);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.down('KeyD');
+    const bend = await air(30);
+    const turned = Math.abs(Math.atan2(Math.sin(Math.atan2(bend[29].vx, bend[29].vz) - from0), Math.cos(Math.atan2(bend[29].vx, bend[29].vz) - from0)));
+    await page.keyboard.up('KeyD');
+    await page.keyboard.up('Space');
+    // The first press spent the double jump; hand it back to see one out of a glide.
+    await debug(page, '__a.verbs.drop()');
+    const let0 = await air(3);
+    await page.keyboard.down('Space');
+    const second = await air(12);
+    const regained = await air(50);
+    await page.keyboard.up('Space');
+    const down = await air(240);
+    console.log(
+      `glide: falling ${((drop[18].y - drop[19].y) * FPS).toFixed(1)} m/s → sinks ${sink.toFixed(2)} m/s at ${pace.toFixed(1)} m/s ahead, turns ${((turned * 180) / Math.PI).toFixed(0)}° in 0.5 s, ` +
+        `let go ${!let0[2].gliding}, double jump out of it +${(Math.max(...second.map((s) => s.y)) - let0[2].y).toFixed(2)} m, glides again ${regained[49].gliding}, landed ${!down[239].airborne}`,
+    );
+    if (!caught[30].gliding) fail('holding jump in a fall did not glide');
+    if (sink < 1.6 || sink > 2.2) fail(`glide sinks ${sink.toFixed(2)} m/s (1.6–2.2)`);
+    if (climbs) fail('a glide climbed');
+    if (pace < 7 || pace > 9) fail(`glide speed ${pace.toFixed(1)} m/s (7–9)`);
+    if (turned < 0.5 || turned > 1.3) fail(`glide turned ${turned.toFixed(2)} rad in 0.5 s (0.5–1.3)`);
+    if (let0[2].gliding) fail('letting go did not end the glide');
+    if (Math.max(...second.map((s) => s.y)) < let0[2].y + 0.4) fail('no double jump out of a glide');
+    if (!regained[49].gliding) fail('the glide did not open again after the double jump');
+    if (down[239].airborne || down[239].flying) fail('did not land after the glide');
+    await debug(page, `(async () => { __a.teleport(0, 30); await __a.step(20, { render: false }); })()`);
 
     // ---- evade (#87) ---------------------------------------------------------
     await record(60);

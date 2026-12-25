@@ -276,7 +276,7 @@ export class CameraDirector extends GameBase {
     }
 
     const speedFov = Math.min(2.2, Math.max(0, this.playerSpeed - 2.5) * 0.36);
-    const flightFov = this.flight.active ? Math.min(9.2, this.flightSpeed * 0.24) : 0;
+    const flightFov = this.flight.active ? Math.min(9.2, this.flightSpeed * 0.24) : this.gliding ? 3 : 0;
     const targetFov = THREE.MathUtils.lerp(CAMERA.closeFov, this.baseFov + speedFov + flightFov + this.fovKick, far);
     this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 4.6, dt);
     const nextFov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);

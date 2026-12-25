@@ -2,7 +2,7 @@ import { meteorShare } from '../combat/families';
 import * as THREE from 'three';
 import { HERO_CLASSES } from '../game/classes';
 import { BASE_MOVE_SPEED } from '../game/Pilgrim';
-import { LOCOMOTION, LocomotionModel, arrivalSpeed, canMantle, mantleDuration, mantlePose, timeToLand } from '../game/Locomotion';
+import { LOCOMOTION, LocomotionModel, arrivalSpeed, canGlide, canMantle, glideFall, mantleDuration, mantlePose, timeToLand } from '../game/Locomotion';
 import { Afterimages } from '../visuals/Afterimages';
 import { PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, distanceXZ, dampAngle, smoothstep } from './GameSupport';
 import { boundaryPush } from '../world/bounds';
@@ -14,6 +14,7 @@ import { surfAt } from '../world/anime/swash';
 import { MOOD } from '../world/anime/moods';
 import { spring, stepSpring } from '../visuals/anim/springs';
 import { MotionProbe } from '../debug/MotionProbe';
+import { FightSense, FLIGHT_RULE, flightRefusal, type FlightClaim } from '../game/travel';
 import { Swim, SWIM, type SwimIntent } from '../game/Swim';
 import { Wading, type WaderState } from './Wading';
 
@@ -22,6 +23,10 @@ const _intent = { dirX: 0, dirZ: 0, magnitude: 0 };
 const _landAt = new THREE.Vector3();
 const _airJumpAt = new THREE.Vector3();
 const _flipCentre = new THREE.Vector3();
+const _glideWind = new THREE.Vector3();
+const _claim: FlightClaim = { training: false, sandbox: false, stones: 0, sealed: false, fight: false };
+/** #163: the body's lean on the wind, hanging still and added at full speed (rad). */
+const GLIDE_LEAN = [0.3, 0.5] as const;
 /** Height (m) the double jump's flip turns about. */
 const FLIP_PIVOT = 0.95;
 /** How firmly a hang catches the hero (1/s, critically damped). */
@@ -183,6 +188,7 @@ export class PlayerController extends CameraDirector {
       this.heroFreeze = Math.max(0, this.heroFreeze - dt);
       return 0;
     }
+    if (this.flight.active && this.calledDown) this.windDown();
     if (this.flight.active) {
       this.loco.reset(this.playerFacing);
       return this.updateFlight(dt);
@@ -198,7 +204,8 @@ export class PlayerController extends CameraDirector {
     const grounded = !this.airborne;
     const walk = this.held('walk');
     this.groundGrade = grounded ? this.sampleGrade(this.loco.heading) : 0;
-    this.loco.step(
+    if (this.gliding) this.loco.glide(intent, dt);
+    else this.loco.step(
       {
         dirX: intent.dirX,
         dirZ: intent.dirZ,
@@ -434,6 +441,7 @@ export class PlayerController extends CameraDirector {
     };
     this.jumpVelocity = 0;
     this.jumpBuffer = 0;
+    this.endGlide();
     this.moveTarget = null;
     this.landSquashVelocity -= 1.2;
     return true;
@@ -485,6 +493,7 @@ export class PlayerController extends CameraDirector {
     this.leap = null;
     this.hang = null;
     this.swim.leave();
+    this.endGlide();
     this.wading?.reset();
     if (this.mage) this.mage.root.scale.set(1, 1, 1);
   }
@@ -517,6 +526,7 @@ export class PlayerController extends CameraDirector {
   protected land(ground: number): void {
     const fall = Math.max(0, -this.jumpVelocity);
     this.fell = -fall;
+    this.endGlide();
     const wet = this.world.waterTop(this.playerPos.x, this.playerPos.z) - ground > 0.08;
     this.leap = null;
     this.hang = null;
@@ -580,7 +590,9 @@ export class PlayerController extends CameraDirector {
     // Whole-body lean: into acceleration, into the slope, with the jump arc
     // and flight pitch. A slightly underdamped spring so it settles alive.
     const grounded = !this.airborne && !this.flight.active;
-    const jumpLean = this.airborne ? THREE.MathUtils.clamp(this.jumpVelocity * 0.014, -0.07, 0.075) : 0;
+    this.glideAmount = THREE.MathUtils.damp(this.glideAmount, this.gliding ? 1 : 0, this.airborne ? 5 : 11, dt);
+    this.audio.glide(this.gliding ? 0.55 + 0.45 * Math.min(1, this.loco.speed / LOCOMOTION.glide.speed) : 0);
+    const jumpLean = this.gliding ? GLIDE_LEAN[0] + GLIDE_LEAN[1] * Math.min(1, this.loco.speed / LOCOMOTION.glide.speed) : this.airborne ? THREE.MathUtils.clamp(this.jumpVelocity * 0.014, -0.07, 0.075) : 0;
     const flightLean = this.flightPitch * this.flightAmount;
     const accelLean = grounded ? THREE.MathUtils.clamp(this.loco.accel * 0.0034, -0.11, 0.075) : 0;
     const slopeLean = grounded
@@ -606,14 +618,17 @@ export class PlayerController extends CameraDirector {
     const turnBank = grounded
       ? THREE.MathUtils.clamp(-this.loco.angularVelocity * this.loco.speed * 0.012, -0.21, 0.21)
       : 0;
+    const glideBank = this.gliding ? THREE.MathUtils.clamp(-this.loco.angularVelocity * 0.2, -0.42, 0.42) : 0;
     const strafeRoll = -travelLean * Math.sin(drift);
-    this.bodyRoll = THREE.MathUtils.damp(this.bodyRoll, this.flightBank * this.flightAmount + turnBank * along + strafeRoll, 7.5, dt);
+    this.bodyRoll = THREE.MathUtils.damp(this.bodyRoll, this.flightBank * this.flightAmount + turnBank * along + strafeRoll + glideBank, 7.5, dt);
     this.mage.root.rotation.z = this.bodyRoll;
-    if (flip !== 0) {
+    const aboutHips = flip !== 0 ? 1 : this.glideAmount;
+    if (aboutHips > 0.002) {
       // Turn about the body's middle, not the feet: shift the root so the hips stay put.
-      _flipCentre.set(0, FLIP_PIVOT, 0).applyEuler(this.mage.root.rotation);
+      const pivot = FLIP_PIVOT * aboutHips;
+      _flipCentre.set(0, pivot, 0).applyEuler(this.mage.root.rotation);
       this.mage.root.position.x -= _flipCentre.x;
-      this.mage.root.position.y += FLIP_PIVOT - _flipCentre.y;
+      this.mage.root.position.y += pivot - _flipCentre.y;
       this.mage.root.position.z -= _flipCentre.z;
     }
 
@@ -642,6 +657,7 @@ export class PlayerController extends CameraDirector {
       flightPitch: this.flightPitch,
       air: this.airborne && !this.flight.active && !this.leap ? 1 : 0,
       airVelocity: this.jumpVelocity,
+      glide: this.gliding,
       lunge: this.dash ? 1 - dashU * 0.5 : 0,
       grounded: !this.airborne || this.flight.active || this.leap !== null,
       verticalSpeed: this.airborne ? this.jumpVelocity : 0,
@@ -674,7 +690,96 @@ export class PlayerController extends CameraDirector {
     return Math.max(0, this.playerPos.y - THREE.MathUtils.lerp(leap.from, leap.to, Math.min(1, leap.t / leap.dur))) * 0.72;
   }
 
+  /** 0..1 eased glide, for turning the body about the hips. */
+  private glideAmount = 0;
+  /** A fight brought the hero down out of flight: the wind holds them without the key. */
+  private carriedDown = false;
+  protected readonly fight = new FightSense();
+
+  /** Hero's height over what is under them, while off the ground. */
+  protected clearance(): number {
+    return this.airY - this.groundHere();
+  }
+
+  protected endGlide(): void {
+    if (this.gliding && !this.flight.active) this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
+    this.gliding = false;
+    this.carriedDown = false;
+    this.audio.glide(0);
+  }
+
+  /** #163: jump held in a fall opens the glide; letting go, a rise or anything that moves the hero ends it. */
+  private updateGlide(): void {
+    const free = this.airborne && !this.leap && this.hang === null && !this.dash && this.airFlip < 0;
+    const wants = this.carriedDown || this.held('jump');
+    const was = this.gliding;
+    this.gliding = free && wants && this.jumpVelocity <= 0 && canGlide(this.jumpVelocity, was ? 0 : this.clearance(), was);
+    if (this.gliding === was) return;
+    if (this.gliding) {
+      this.loco.carry(this.loco.speed > 0.3 ? this.loco.heading : this.playerFacing, this.loco.speed);
+      this.vfx.flightBurst(_airJumpAt.set(this.playerPos.x, this.airY + 1, this.playerPos.z), 0xfff0c8, 0.4);
+      this.fovKick = Math.min(9, this.fovKick + 1.2);
+    } else this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
+  }
+
+  /** Whether a real fight is on (`FightSense`): called every playing frame. */
+  protected updateFight(dt: number): void {
+    let hunted = false;
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive || !enemy.aggro || enemy.dummy) continue;
+      const { x, y, z } = enemy.pos;
+      if (Math.hypot(x - this.playerPos.x, y - this.playerPos.y, z - this.playerPos.z) < FLIGHT_RULE.near) {
+        hunted = true;
+        break;
+      }
+    }
+    this.fight.update(dt, hunted);
+  }
+
+  private flightRefused(): 'stones' | 'fight' | null {
+    const p = this.pilgrim!;
+    _claim.training = this.trainingRun;
+    _claim.sandbox = p.sandbox;
+    _claim.stones = p.litShrineCount;
+    _claim.sealed = this.bossSpawned || this.activeShrine !== null;
+    _claim.fight = this.fight.on;
+    return flightRefusal(_claim);
+  }
+
+  /** In the air when a fight starts. */
+  private get calledDown(): boolean {
+    return this.flightRefused() === 'fight';
+  }
+
+  /** Flight ends without a landing: the hero is airborne on their own. */
+  protected leaveFlight(): void {
+    this.flight.reset();
+    this.flightAmount = 0;
+    this.flightSpeed = 0;
+    this.flightBoosting = false;
+    this.vfx.setFlightStreaks(false, this.playerPos, this.flight.velocity, 0, 0);
+    this.airborne = true;
+    this.airY = this.playerPos.y;
+    this.airJumpsUsed = 0;
+    this.airFlip = -1;
+  }
+
+  /** #163: a fight brings a flying hero down on the wind. */
+  private windDown(): void {
+    const { x, y, z } = this.flight.velocity;
+    const speed = Math.hypot(x, z);
+    this.leaveFlight();
+    this.loco.carry(speed > 0.5 ? Math.atan2(x, z) : this.playerFacing, Math.min(speed, LOCOMOTION.glide.speed * 1.4));
+    this.jumpFromY = this.airY;
+    this.jumpVelocity = THREE.MathUtils.clamp(y, -LOCOMOTION.glide.fastest, 0);
+    this.jumpCut = true;
+    this.carriedDown = true;
+    this.gliding = true;
+    this.ui.showTutorial('A fight. The wind sets you down, and will not lift you until it is over.', 4200);
+  }
+
   protected updateJump(dt: number): void {
+    this.updateGlide();
     this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     if (this.jumpWindup > 0) {
@@ -715,8 +820,16 @@ export class PlayerController extends CameraDirector {
       this.jumpVelocity *= LOCOMOTION.jump.releaseCut;
       this.jumpCut = true;
     }
+    if (this.gliding) {
+      this.jumpVelocity = glideFall(this.jumpVelocity, this.carriedDown ? this.clearance() : 0, this.carriedDown, dt);
+      this.airY += this.jumpVelocity * dt;
+      _airJumpAt.set(this.playerPos.x, this.airY, this.playerPos.z);
+      this.vfx.setFlightStreaks(true, _airJumpAt, _glideWind.set(this.loco.vx, 0, this.loco.vz), this.loco.speed * 0.75, 0);
+      return;
+    }
     this.jumpVelocity -= LOCOMOTION.jump.gravity * dt;
     this.airY += this.jumpVelocity * dt;
+    if (this.jumpVelocity < -7 && !this.hintSet.has('glide') && this.clearance() > 6) this.fireHint('glide', `Hold ${this.keyOf('jump')} in the air to glide.`, 4200);
   }
 
   protected jump(): void {
@@ -819,6 +932,18 @@ export class PlayerController extends CameraDirector {
       this.audio.ui();
       return;
     }
+    const refused = this.flightRefused();
+    if (refused) {
+      const left = FLIGHT_RULE.stones - this.pilgrim.litShrineCount;
+      this.ui.showTutorial(
+        refused === 'fight'
+          ? 'The wind will not lift you in the middle of a fight.'
+          : `Flight wakes with the third Halo Stone: ${left === 1 ? 'one more' : `${left} more`} to light. Until then, hold ${this.keyOf('jump')} in a fall to glide.`,
+        5200,
+      );
+      this.audio.ui();
+      return;
+    }
     this.enterFlight(false);
   }
 
@@ -831,6 +956,7 @@ export class PlayerController extends CameraDirector {
     this.moveTarget = null;
     this.dash = null;
     this.dashCooldown = 0;
+    this.endGlide();
     this.airborne = false;
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
@@ -847,7 +973,6 @@ export class PlayerController extends CameraDirector {
     this.vfx.flightBurst(this.playerPos.clone(), FLIGHT_COLOR, fromDoubleJump ? 1.2 : 1);
     this.audio.dash();
     this.fovKick = Math.min(9, this.fovKick + 3.2);
-    this.combatTimer = Math.max(this.combatTimer, 2);
   }
 
   /** Where this frame's flight ground probe starts (just above the body, #53). */

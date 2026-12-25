@@ -123,6 +123,7 @@ export class EncounterDirector extends TidalStance {
 
   protected updateCombatState(dt: number): void {
     this.combatTimer = Math.max(0, this.combatTimer - dt);
+    this.updateFight(dt);
     const nearbyAggro = this.enemies.all.some(
       (enemy) =>
         enemy.alive && enemy.aggro && distanceXZ(this.playerPos, enemy.pos) < 25,
@@ -801,11 +802,15 @@ export class EncounterDirector extends TidalStance {
       this.world.awakenCrown(true);
       this.vfx.crownAwaken(this.world.locations.crown.clone());
       this.audio.bossAwaken();
+      // #163: the wind that will carry them gathers round the hero.
+      this.fight.reset();
+      this.vfx.flightBurst(this.playerPos.clone(), FLIGHT_COLOR, 1.6);
+      this.vfx.flightLand(this.playerPos.clone(), FLIGHT_COLOR);
       this.ui.showBanner(
         'THREE LIGHTS, ONE DAWN',
-        'The Way Opens',
-        'The Crownless Arch remembers your name.',
-        5600,
+        'Flight Is Yours',
+        `Press ${this.keyOf('flight')}, and the wind lifts you.`,
+        6500,
       );
       this.ui.toast(
         'legendary',
@@ -844,6 +849,7 @@ export class EncounterDirector extends TidalStance {
     void amount;
     void crit;
     this.combatTimer = 6;
+    if (!enemy.dummy) this.fight.blow();
     // Damage numbers are spawned by the FeedbackDirector (#6) so they merge
     // multi-hits and follow the victim from the event bus.
   }
@@ -1110,6 +1116,7 @@ export class EncounterDirector extends TidalStance {
       source: source.clone(),
     });
     this.combatTimer = 6;
+    this.fight.blow();
     const steady = this.steadyFooting();
     if (!steady) this.hurtTimer = 0.45;
     // Heavy blows that take a real chunk knock the pilgrim down (i-frames while
@@ -1197,6 +1204,7 @@ export class EncounterDirector extends TidalStance {
     this.pendingArts = [];
     this.scheduler.clear();
     this.enemies.resetForRespawn();
+    this.fight.reset();
     this.clearTarget();
     this.ui.hideBoss();
     this.uiBossVisible = false;

@@ -91,6 +91,26 @@ export const LOCOMOTION = {
     /** Pull-up time for a full-height ledge (s); lower ones are quicker. */
     duration: 0.34,
   },
+  /** #163: the glide, for everyone: jump held while falling. It always sinks. */
+  glide: {
+    /** Fall speed at which held arms catch the wind (m/s). */
+    catchAt: 1.2,
+    /** Ground clearance it opens at (m): over a plain jump's apex, under a double jump's. */
+    clearance: 1.5,
+    sink: 1.9,
+    /** How fast a fall gives way to the sink (1/s). */
+    ease: 4.5,
+    speed: 8.6,
+    accel: 7,
+    /** Speed lost without input (m/s²): it drifts on. */
+    decel: 2.6,
+    turnRate: 115 * DEG,
+    /** A fight calling the hero down: sinks faster the higher it starts (m/s per m), up to `fastest`. */
+    called: 0.42,
+    fastest: 10,
+    /** Clearance (m) from which an attack is a dive strike. */
+    dive: 2.4,
+  },
 } as const;
 
 export type Gait = 'idle' | 'walk' | 'jog' | 'sprint';
@@ -188,6 +208,30 @@ export class LocomotionModel {
     return base * input.speedScale;
   }
 
+  /** #163: one step of a glide: slow turns, and speed only along the heading. */
+  glide(input: Pick<LocomotionInput, 'dirX' | 'dirZ' | 'magnitude'>, dt: number): void {
+    if (dt <= 0) return;
+    const g = LOCOMOTION.glide;
+    const steers = Math.hypot(input.dirX, input.dirZ) > 1e-4 && input.magnitude > 1e-3;
+    const headingBefore = this.heading;
+    const before = this.speedValue;
+    let target = 0;
+    if (steers) {
+      const delta = wrapAngle(Math.atan2(input.dirX, input.dirZ) - this.heading);
+      this.heading = wrapAngle(this.heading + Math.max(-g.turnRate * dt, Math.min(g.turnRate * dt, delta)));
+      // Turning back sheds speed first.
+      target = g.speed * Math.min(1, input.magnitude) * (0.35 + 0.65 * Math.max(0, Math.cos(delta)));
+    }
+    this.speedValue = approach(before, target, (target > before ? g.accel : g.decel) * dt);
+    this.vx = Math.sin(this.heading) * this.speedValue;
+    this.vz = Math.cos(this.heading) * this.speedValue;
+    this.pivoting = false;
+    this.gait = 'idle';
+    const k = 1 - Math.exp(-14 * dt);
+    this.accel += ((this.speedValue - before) / dt - this.accel) * k;
+    this.angularVelocity += (wrapAngle(this.heading - headingBefore) / dt - this.angularVelocity) * k;
+  }
+
   step(input: LocomotionInput, dt: number): void {
     if (dt <= 0) return;
     const L = LOCOMOTION;
@@ -264,6 +308,19 @@ export class LocomotionModel {
             ? 'jog'
             : 'sprint';
   }
+}
+
+/** Vertical speed of a glide after `dt`: eases to the sink from any fall, never up. `called`: down to a fight, quicker from high up. */
+export function glideFall(vy: number, clearance: number, called: boolean, dt: number): number {
+  const g = LOCOMOTION.glide;
+  const sink = called ? Math.min(g.fastest, Math.max(g.sink, clearance * g.called)) : g.sink;
+  return Math.min(0, -sink + (vy + sink) * Math.exp(-g.ease * dt));
+}
+
+/** May held arms catch the wind: falling, with room below? An open glide stays open down to the ground. */
+export function canGlide(vy: number, clearance: number, gliding: boolean): boolean {
+  const g = LOCOMOTION.glide;
+  return gliding ? vy <= 0 : vy <= -g.catchAt && clearance > g.clearance;
 }
 
 /**

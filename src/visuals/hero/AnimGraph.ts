@@ -91,6 +91,8 @@ export interface GraphInput {
   verticalSpeed: number;
   /** 0..1 levitation blend. */
   flight: number;
+  /** #163: gliding: arms spread, legs trailing. */
+  glide?: boolean;
   dashing: boolean;
   dead: boolean;
   victory: boolean;
@@ -107,7 +109,7 @@ export interface GraphInput {
   localVelocityZ?: number;
 }
 
-type BaseState = 'swim' | 'loco' | 'air' | 'land' | 'dash' | 'flight' | 'knockdown' | 'death' | 'victory' | 'fidget' | 'interact';
+type BaseState = 'swim' | 'loco' | 'air' | 'land' | 'dash' | 'flight' | 'glide' | 'knockdown' | 'death' | 'victory' | 'fidget' | 'interact';
 
 /** Humanoid roles → bone names of the UAL skeleton. */
 const BONE = {
@@ -203,6 +205,7 @@ const BLEND = {
   dash: 0.09,
   dashEnd: 0.24,
   flight: 0.45,
+  glide: 0.4,
   charge: 0.2,
   actionEnd: 0.32,
   actionEndMoving: 0.28,
@@ -223,6 +226,23 @@ const AIR = { fall: 0, jump: 1, leap: 2, tuck: 3 } as const;
 /** Wrist lag behind the forearm: seconds of its swing, and the most it may bend. */
 const DRAG_SECONDS = 0.022;
 const DRAG_MAX = 0.42;
+
+/**
+ * #163: where the limbs point on a glide, in hero space (x = the hero's left, z = ahead);
+ * the whole body leans forward on top of it. Parents before children.
+ */
+const GLIDE_POSE: ReadonlyArray<{ bone: string; tip: string; x: number; y: number; z: number; sway: number; arm: boolean }> = [
+  { bone: 'upperarm_l', tip: 'lowerarm_l', x: 0.93, y: 0.02, z: -0.3, sway: 1, arm: true },
+  { bone: 'lowerarm_l', tip: 'hand_l', x: 0.9, y: -0.1, z: -0.42, sway: 1.6, arm: true },
+  { bone: 'upperarm_r', tip: 'lowerarm_r', x: -0.93, y: 0.02, z: -0.3, sway: 1, arm: true },
+  { bone: 'lowerarm_r', tip: 'hand_r', x: -0.9, y: -0.1, z: -0.42, sway: 1.6, arm: true },
+  { bone: 'thigh_l', tip: 'calf_l', x: 0.05, y: -0.97, z: -0.12, sway: 0, arm: false },
+  { bone: 'calf_l', tip: 'foot_l', x: 0.02, y: -0.93, z: -0.34, sway: 0.4, arm: false },
+  { bone: 'thigh_r', tip: 'calf_r', x: -0.05, y: -0.96, z: 0.16, sway: 0, arm: false },
+  { bone: 'calf_r', tip: 'foot_r', x: -0.01, y: -0.8, z: -0.6, sway: 0.6, arm: false },
+  { bone: 'foot_l', tip: 'ball_l', x: 0.02, y: -0.9, z: 0.2, sway: 0, arm: false },
+  { bone: 'foot_r', tip: 'ball_r', x: -0.02, y: -0.95, z: 0.05, sway: 0, arm: false },
+];
 
 const wrap01 = (x: number): number => x - Math.floor(x);
 const wrapPi = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -269,6 +289,7 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _q3 = new THREE.Quaternion();
 const _v = new THREE.Vector3();
+const _aim = new THREE.Vector3();
 
 /** How much longer than the hips each joint takes to settle: overlap from the root outward. */
 function settleOf(name: string): number {
@@ -858,6 +879,12 @@ export class AnimGraph {
       if (state !== 'dash') this.enter('dash', BLEND.dash);
       return;
     }
+    if (!input.grounded && input.glide) {
+      if (state !== 'glide') this.enter('glide', BLEND.glide);
+      this.airborneTime = 1;
+      this.fallSpeed = -input.verticalSpeed;
+      return;
+    }
     if (!input.grounded) {
       this.airborneTime += dt;
       this.fallSpeed = Math.max(this.fallSpeed, -input.verticalSpeed);
@@ -872,7 +899,7 @@ export class AnimGraph {
       return;
     }
     if (!this.wasGrounded || state === 'air') {
-      if (state === 'air' || state === 'flight') this.touchDown(input);
+      if (state === 'air' || state === 'flight' || state === 'glide') this.touchDown(input);
       this.airborneTime = 0;
       this.fallSpeed = 0;
       if (state !== 'dash') return;
@@ -1000,6 +1027,9 @@ export class AnimGraph {
         this.loop(CLIP.fly, time, legs * (1 - hover), torso * (1 - hover), 'fly', 1);
         break;
       }
+      case 'glide':
+        this.loop(CLIP.fly, time * 0.5, legs, torso, 'base', 0.5);
+        break;
       case 'knockdown': {
         const knock = this.clips.get(CLIP.knockdown)?.duration ?? 0.8;
         const up = smoothstep(knock + 0.05, knock + 0.4, time);
@@ -1290,6 +1320,8 @@ export class AnimGraph {
       if (right) this.lean(right, Math.sin(t + 1.7) * k, Math.sin(t * 1.31 + 3.4) * k);
     }
 
+    this.spread(dt);
+
     // Head stabilisation: while moving, cancel most of the gait's head yaw so
     // the gaze holds the facing instead of swinging with the torso.
     this.headSteady = damp(this.headSteady, grounded && input.speed > 0.4 && this.state_ === 'loco' ? 0.7 : 0, 6, dt);
@@ -1354,6 +1386,48 @@ export class AnimGraph {
     const z = stepSpring(drag.z, sz, 5.5, 0.5, dt);
     const angle = Math.hypot(x, y, z);
     if (angle > 1e-4) this.turnHero(hand, _v.set(x / angle, y / angle, z / angle), angle);
+  }
+
+  /** #163: 0..1 of the glide's own arms and legs. */
+  private spreadArms = 0;
+  private spreadLegs = 0;
+
+  /** The glide: arms out and a little back like wings, legs long behind, looking ahead. */
+  private spread(dt: number): void {
+    const on = this.state_ === 'glide';
+    this.spreadArms = damp(this.spreadArms, on && !this.overlaid ? 1 : 0, on ? 6 : 10, dt);
+    this.spreadLegs = damp(this.spreadLegs, on ? 1 : 0, on ? 5 : 10, dt);
+    const { spreadArms: arms, spreadLegs: legs } = this;
+    if (arms < 0.004 && legs < 0.004) return;
+    const b = this.bones;
+    // The wind is never even: the wings give and take.
+    const sway = Math.sin(this.clock * 2.3) * 0.05 + Math.sin(this.clock * 3.9) * 0.03;
+    // A light bearing sweeps them back, a heavy one holds them wide.
+    const soft = clamp(1 - this.manner.feel.weight, -0.1, 0.4) * 1.4;
+    for (const limb of GLIDE_POSE) {
+      const from = b.get(limb.bone);
+      const to = b.get(limb.tip);
+      if (from && to) this.aimBone(from, to, limb.x, limb.y + sway * limb.sway, limb.z - (limb.arm ? soft : 0), limb.arm ? arms : legs);
+    }
+    const chest = b.get(BONE.upperChest);
+    const neck = b.get(BONE.neck);
+    const head = b.get(BONE.head);
+    if (chest) this.rotateHero(chest, 'x', -0.18 * legs);
+    if (neck) this.rotateHero(neck, 'x', -0.3 * legs);
+    if (head) this.rotateHero(head, 'x', -0.38 * legs);
+  }
+
+  /** Turn `bone` so that `tip` lies along (x, y, z) in hero space, by share `w`. */
+  private aimBone(bone: THREE.Object3D, tip: THREE.Object3D, x: number, y: number, z: number, w: number): void {
+    if (w < 0.004) return;
+    bone.getWorldPosition(_v);
+    tip.getWorldPosition(_aim).sub(_v);
+    this.root.getWorldQuaternion(_q).invert();
+    _aim.applyQuaternion(_q).normalize();
+    _v.set(x, y, z).normalize();
+    const angle = _aim.angleTo(_v);
+    _aim.cross(_v);
+    if (angle > 1e-3 && _aim.lengthSq() > 1e-8) this.turnHero(bone, _aim.normalize(), angle * w);
   }
 
   /** Tilt a joint about the hero's X (pitch) and Z (roll). */

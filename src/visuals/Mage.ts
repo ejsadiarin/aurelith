@@ -52,6 +52,8 @@ export interface MageMotion {
   air?: number;
   /** Vertical speed while airborne, m/s (positive rising). */
   airVelocity?: number;
+  /** #163: on the wind, arms spread. */
+  glide?: boolean;
   /** 0..1 dash lunge. */
   lunge?: number;
   // --- AnimGraph inputs (#10). All optional: derived from root motion when absent.
@@ -645,6 +647,7 @@ export class Mage {
     input.grounded = motion.grounded ?? !((motion.air ?? 0) > 0.5);
     input.verticalSpeed = motion.verticalSpeed ?? motion.airVelocity ?? this.velocity.y;
     input.flight = this.flightW;
+    input.glide = motion.glide ?? false;
     input.dashing = motion.dashing ?? (motion.lunge ?? 0) > 0.5;
     input.dead = motion.dead ?? false;
     input.victory = motion.victory ?? false;
@@ -670,6 +673,8 @@ export class Mage {
     // velocity, so the cape streams when running and lifts when falling.
     const gust = 0.55 + 0.45 * Math.sin(elapsed * 0.63) * Math.sin(elapsed * 1.7 + 1.3);
     input.airflow.set(0.9 * gust - this.velocity.x, -this.velocity.y * 0.8, 0.45 * gust - this.velocity.z).multiplyScalar(AIR_DRAG);
+    // On a glide the wind comes from below too, and never quite evenly.
+    if (motion.glide) input.airflow.multiplyScalar(2.1).y += 6 + 2.5 * Math.sin(elapsed * 5.3) + 1.5 * Math.sin(elapsed * 8.9 + 0.7);
     // Under water hair and cloth drift: slow, and lifted.
     if (motion.swim !== undefined) input.airflow.multiplyScalar(0.55).y += 7;
 

@@ -79,6 +79,8 @@ export interface GameStateSnapshot {
     lean: number;
     dashing: boolean;
     flying: boolean;
+    /** #163: on the wind with jump held. */
+    gliding: boolean;
     /** A ledge pull-up in progress (#53). */
     mantling: boolean;
   };
